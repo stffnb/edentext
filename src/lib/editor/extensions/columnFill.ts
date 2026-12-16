@@ -1,4 +1,5 @@
 import { lineRects, type LineRect } from './columns';
+import { headerRowCount } from '../../utils/headerRows';
 
 // Where a columns section's columns break, decided here instead of by the engine: only
 // Chromium applies CSS orphans/widows in a multi-column box, and no engine balances with
@@ -18,6 +19,9 @@ export type FillBlock = {
   keepNext: boolean;
   // A column break opens a column before it.
   breakBefore: boolean;
+  // A table cut between its rows: each slice fits whole, and a column it opens starts this
+  // far down, below the spacer row that reaches just past the column end.
+  rowLead?: number;
 };
 
 /** A column's start: before slice `unit` of block `block`. */
@@ -42,7 +46,11 @@ export function fillColumns(blocks: FillBlock[], height: number, count: number):
     let used = 0;
     let retry = false;
     const close = () => { heights[heights.length - 1] = used; return heights.length < count; };
-    const open = (block: number, unit: number) => { cuts.push({ block, unit }); heights.push(0); used = 0; };
+    const open = (block: number, unit: number) => {
+      cuts.push({ block, unit });
+      used = unit > 0 ? blocks[block].rowLead ?? 0 : 0;
+      heights.push(used);
+    };
     for (let b = 0; b < blocks.length && !retry; b++) {
       const B = blocks[b];
       const n = B.units.length;
@@ -52,10 +60,11 @@ export function fillColumns(blocks: FillBlock[], height: number, count: number):
       }
       opens[b] = used === 0;
       whole[b] = true;
+      const eps = B.rowLead === undefined ? FIT_EPS_PX : 0;
       for (let u = 0; u < n; ) {
         let at = u === 0 && used > 0 ? used + B.marginTop : used;
         let k = u;
-        while (k < n && at + B.units[k] <= height + FIT_EPS_PX) at += B.units[k++];
+        while (k < n && at + B.units[k] <= height + eps) at += B.units[k++];
         if (k === n) { used = at; break; }
         let keep = k;
         if (B.keepLines || n === 1) keep = u;
@@ -65,8 +74,9 @@ export function fillColumns(blocks: FillBlock[], height: number, count: number):
           keep = Math.max(keep, u);
         }
         // At a column's top a rule that would leave it empty yields.
-        if (keep === u && used === 0) keep = k;
-        if (keep === u && used === 0) return null; // one slice taller than the column
+        const top = used <= (u > 0 ? B.rowLead ?? 0 : 0);
+        if (keep === u && top) keep = k;
+        if (keep === u && top) return null; // one slice taller than the column
         if (keep === u && u === 0 && b > 0 && blocks[b - 1].keepNext && whole[b - 1] && !opens[b - 1] && !pushed.has(b - 1)) {
           pushed.add(b - 1);
           retry = true;
@@ -105,8 +115,79 @@ export function balanceColumns(blocks: FillBlock[], count: number, maxHeight: nu
 
 const TEXT_BLOCK = /^(P|H[1-9]|H10|UL|OL)$/;
 
-/** A measured block: its plan input and, per slice, the line it starts with (viewport). */
-export type MeasuredBlock = FillBlock & { lines: (LineRect | null)[] };
+/** A measured block: its plan input and, per slice, the line it starts with (viewport);
+ *  a table cut by its rows gives the row each slice starts with instead. */
+export type MeasuredBlock = FillBlock & { lines: (LineRect | null)[]; rows?: number[] };
+
+// How far a spacer row reaches past its column's end: a row starting short of it is torn.
+export const ROW_LEAD_PX = 0.5;
+
+let rowsTear: boolean | undefined;
+/** Whether the engine splits a table row between two columns despite `break-inside: avoid`
+ *  (WebKit, probed): the plan then cuts a table between rows itself, with a spacer row. */
+export function rowsTearInColumns(): boolean {
+  if (rowsTear !== undefined) return rowsTear;
+  const box = document.createElement('div');
+  box.style.cssText = 'position:absolute;left:-9999px;top:0;visibility:hidden;width:200px;height:40px;column-count:2;column-gap:0;column-fill:auto';
+  box.innerHTML = '<div style="height:30px"></div><table style="border-collapse:collapse"><tbody><tr style="break-inside:avoid"><td style="padding:0"><div style="height:20px"></div></td></tr></tbody></table>';
+  document.body.append(box);
+  rowsTear = box.querySelector('tr')!.getClientRects().length > 1;
+  box.remove();
+  return rowsTear;
+}
+
+// A row's own height: summed over its fragments, as WebKit splits one between columns.
+const rowHeight = (r: Element) => Array.from(r.getClientRects()).reduce((s, c) => s + c.height, 0);
+
+/** A table's rows, without the spacer rows the plan put between them. */
+export const tableRowEls = (table: Element): HTMLTableRowElement[] =>
+  Array.from(table.querySelectorAll<HTMLTableRowElement>(':scope > tbody > tr:not([data-col-spacer])'));
+
+// A table as slices between which a column may start: its rows, a row span or the repeated
+// header rows with the row after them kept as one; the space around the rows rides the ends.
+// Measured spanning the columns at one column's width: WebKit's rows in columns carry a
+// line pushed past a column end, which moves with the cut.
+function rowSlices(el: HTMLElement, scale: number): { units: number[]; rows: number[] } | null {
+  const table = el.querySelector<HTMLElement>(':scope > table');
+  if (!table || table.dataset.keepRows === 'true') return null;
+  const width = el.getClientRects()[0]?.width;
+  if (!width) return null;
+  el.style.setProperty('--col-measure-width', `${width / scale}px`);
+  el.dataset.colMeasure = '';
+  try {
+    return rowUnits(el, table, scale);
+  } finally {
+    delete el.dataset.colMeasure;
+    el.style.removeProperty('--col-measure-width');
+  }
+}
+
+function rowUnits(el: HTMLElement, table: HTMLElement, scale: number): { units: number[]; rows: number[] } | null {
+  const trs = tableRowEls(table);
+  const frags = Array.from(el.getClientRects()).filter((r) => r.height > 0);
+  if (!trs.length || !frags.length) return null;
+  const header = headerRowCount(table.dataset.repeatHeader, trs.length);
+  const units: number[] = [];
+  const rows: number[] = [];
+  let reach = 0;
+  trs.forEach((tr, r) => {
+    const h = rowHeight(tr);
+    if (r > 0 && r >= reach && r > header) { units.push(h); rows.push(r); }
+    else if (r > 0) units[units.length - 1] += h;
+    else { units.push(h); rows.push(0); }
+    for (const c of Array.from(tr.cells)) reach = Math.max(reach, r + c.rowSpan);
+  });
+  const first = trs[0].getClientRects()[0];
+  const lastRects = trs[trs.length - 1].getClientRects();
+  const last = lastRects[lastRects.length - 1];
+  if (!first || !last) return null;
+  const lead = first.top - frags[0].top;
+  const tail = frags[frags.length - 1].bottom - last.bottom;
+  if (lead < -1 || tail < -1) return null;
+  units[0] += Math.max(0, lead);
+  units[units.length - 1] += Math.max(0, tail);
+  return { units: units.map((u) => u / scale), rows };
+}
 
 // A block's slices from its rendered lines. Each line's box starts its half leading above
 // the glyphs (`lineRects` already lifts a line with emphasis marks); a line that ends a
@@ -177,14 +258,20 @@ export function measureColumnBlocks(children: HTMLElement[], scale: number): Mea
       out.push({ ...base, units: sliced.units, lines: sliced.lines });
       continue;
     }
+    const byRows = rowsTearInColumns() ? rowSlices(el, scale) : null;
+    if (byRows) {
+      out.push({ ...base, widow: false, rowLead: ROW_LEAD_PX, units: byRows.units, lines: byRows.units.map(() => null), rows: byRows.rows });
+      continue;
+    }
     // Anything else is one slice; it must not be cut, which the fill keeps to. A table the
     // engine cut between columns is measured by its rows, a row WebKit split by its parts.
     const frags = Array.from(el.getClientRects());
-    const trs = Array.from(el.querySelectorAll(':scope > table > tbody > tr'));
-    const rows = trs.map((r) => r.getBoundingClientRect());
-    const own = (r: Element) => Array.from(r.getClientRects()).reduce((s, c) => s + c.height, 0);
+    const table = el.querySelector(':scope > table');
+    const trs = table ? tableRowEls(table) : [];
+    const first = trs[0]?.getClientRects()[0];
+    const end = trs[trs.length - 1]?.getClientRects();
     const height = frags.length === 1 ? frags[0].height
-      : rows.length ? trs.reduce((s, r) => s + own(r), rows[0].top - frags[0].top + frags[frags.length - 1].bottom - rows[rows.length - 1].bottom) : NaN;
+      : first && end?.length ? trs.reduce((s, r) => s + rowHeight(r), first.top - frags[0].top + frags[frags.length - 1].bottom - end[end.length - 1].bottom) : NaN;
     if (!(height > 0)) return null;
     out.push({ ...base, units: [height / scale], lines: [null] });
   }

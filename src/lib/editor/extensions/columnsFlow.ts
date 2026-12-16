@@ -15,7 +15,7 @@ import {
 import { tabStopsKey } from './tabStops';
 import { writesLayout } from '../layoutWriter';
 import { changedRanges } from '../changedRanges';
-import { balanceColumns, fillColumns, measureColumnBlocks, type ColumnPlan, type MeasuredBlock } from './columnFill';
+import { balanceColumns, fillColumns, measureColumnBlocks, rowsTearInColumns, ROW_LEAD_PX, tableRowEls, type ColumnPlan, type MeasuredBlock } from './columnFill';
 
 // Cross-page column flow: keeps a columns chain's fragmentation in sync with the
 // page grid (split an overflowing fragment at a block or line boundary, pull a
@@ -75,7 +75,9 @@ export function getColumnsFlowDebug(view: EditorView): ColumnsFlowDebug | null {
 function blockHeightPx(el: Element, scale: number): number {
   let h = 0;
   for (const r of Array.from(el.getClientRects())) h += r.height;
-  for (const s of Array.from(el.querySelectorAll('[data-col-spacer]'))) h -= s.getBoundingClientRect().height;
+  for (const s of Array.from(el.querySelectorAll('[data-col-spacer]'))) {
+    for (const r of Array.from(s.getClientRects())) h -= r.height;
+  }
   return h / scale;
 }
 
@@ -90,13 +92,32 @@ function sectionBlocks(el: Element): HTMLElement[] {
 const SPACER_GAP_PX = 3;
 
 // What fills the rest of a column so the next line opens the next one: a block, inside a
-// paragraph too, since Firefox ignores a forced break there (probed).
-function columnSpacer(height: number): HTMLElement {
-  const el = document.createElement('div');
+// paragraph too, since Firefox ignores a forced break there (probed). Between two table
+// rows it is a row spanning the table's `columns`.
+function columnSpacer(height: number, columns = 0): HTMLElement {
+  const el = document.createElement(columns ? 'tr' : 'div');
   el.dataset.colSpacer = 'true';
   el.setAttribute('contenteditable', 'false');
   el.style.height = `${height}px`;
+  if (columns) {
+    const cell = document.createElement('td');
+    cell.colSpan = columns;
+    el.appendChild(cell);
+  }
   return el;
+}
+
+// WebKit paginates a cell's lines where it first estimates its row, before a spacer row
+// above has moved it, and keeps a line pushed past a column end it no longer meets: laid
+// out once more where they stand, the rows take their own heights again.
+function relayoutCells(section: HTMLElement): void {
+  if (!rowsTearInColumns()) return;
+  const tables = Array.from(section.querySelectorAll<HTMLElement>(':scope > .tableWrapper > table'));
+  if (!tables.length) return;
+  for (const t of tables) t.dataset.colRelayout = '';
+  void section.offsetHeight;
+  for (const t of tables) delete t.dataset.colRelayout;
+  void section.offsetHeight;
 }
 
 // Whether a section's content reaches past its box: below it, or into a column to its side.
@@ -164,8 +185,8 @@ export function linesWithin(lines: LineRect[], budgetPx: number, advance: number
 // The rendered rows of a table block (its TableView wrapper), or null when they do not
 // line up with the node's rows.
 function tableRows(blockEl: Element, table: PMNode): HTMLElement[] | null {
-  const body = blockEl.querySelector(':scope > table > tbody');
-  const rows = body ? Array.from(body.children).filter((r) => r.tagName === 'TR') as HTMLElement[] : [];
+  const el = blockEl.querySelector(':scope > table');
+  const rows = el ? tableRowEls(el) : [];
   return rows.length === table.childCount ? rows : null;
 }
 
@@ -596,12 +617,12 @@ export const ColumnsFlow = Extension.create({
         // The plan of a fragment's columns (columnFill.ts) at the fixed `height`, or balanced
         // below it: the drawn height and a spacer before each column's first line. Null where
         // the plan cannot be drawn, which leaves the columns to the engine.
-        type Drawn = { height: number; spacers: { pos: number; height: number }[] };
+        type Drawn = { height: number; spacers: { pos: number; height: number; columns?: number }[] };
         const planned = new WeakMap<PMNode, { sig: string; drawn: Drawn | null }>();
         // A fragment whose plan spilled past its box once: the engine fills it from then on.
         const spilled = new WeakSet<PMNode>();
         function shift(drawn: Drawn | null, by: number): Drawn | null {
-          return drawn && { height: drawn.height, spacers: drawn.spacers.map((s) => ({ pos: s.pos + by, height: s.height })) };
+          return drawn && { height: drawn.height, spacers: drawn.spacers.map((s) => ({ ...s, pos: s.pos + by })) };
         }
         // The first position on line `u` of a block's measured lines (from–to): searched by
         // the positions' coordinates, as a hit test misses a block scrolled out of view.
@@ -629,6 +650,14 @@ export const ColumnsFlow = Extension.create({
             let start = frag.pos + 1;
             for (let j = 0; j < block; j++) start += frag.node.child(j).nodeSize;
             const child = frag.node.child(block);
+            const rows = blocks[block].rows;
+            if (unit > 0 && rows) {
+              // Between two rows, a spacer row reaching just past the end of the box's column.
+              let at = start + 1;
+              for (let r = 0; r < rows[unit]; r++) at += child.child(r).nodeSize;
+              spacers.push({ pos: at, height: Math.round(height) - plan.heights[c] + ROW_LEAD_PX, columns: TableMap.get(child).width });
+              continue;
+            }
             let at: number | null = start;
             if (unit > 0) at = lineStartOf(blocks[block].lines, unit, start + 1, start + child.nodeSize - 1);
             if (at === null) return null;
@@ -638,13 +667,20 @@ export const ColumnsFlow = Extension.create({
         }
         function planFragment(frag: Fragment, el: HTMLElement, children: HTMLElement[], available: number, balanced: boolean, scale: number): Drawn | null {
           const { pos, node } = frag;
-          if (spilled.has(node)) return null;
           const count = Math.max(1, node.attrs.count as number);
-          let sig = `${balanced}|${Math.round(available)}|${scale}|${el.clientWidth}`;
-          for (const c of children) sig += `|${c.offsetHeight}`;
+          let sig = `${balanced}|${Math.round(available)}|${scale}|${el.clientWidth}|`;
           const known = planned.get(node);
+          // A plan that spilled past its box (a line measured short): the engine's own fill
+          // shows every line, so it takes this fragment over. One drawn for other room does not count.
+          if (el.dataset.colPlan !== undefined && known?.sig.startsWith(sig) && spillsOut(el, children)) spilled.add(node);
+          if (spilled.has(node)) return null;
+          for (const c of children) sig += `|${c.offsetHeight}`;
           if (known?.sig === sig) return shift(known.drawn, pos);
           const blocks = measureColumnBlocks(children, scale);
+          // Rows fit the box's own whole-px height exactly, or one is torn by the fraction.
+          if (blocks?.some((b) => b.rows)) {
+            available = Math.round(available);
+          }
           const plan: ColumnPlan | null = !blocks ? null
             : balanced ? balanceColumns(blocks, count, available) : fillColumns(blocks, available, count);
           const drawn = blocks && plan ? drawPlan(frag, blocks, plan, balanced ? Math.ceil(Math.max(...plan.heights)) + 1 : available) : null;
@@ -662,7 +698,7 @@ export const ColumnsFlow = Extension.create({
           const vm = readVerticalMargins(editorView.dom);
           const scale = getScale();
           const items: { from: number; to: number; height: number; plan: boolean }[] = [];
-          const widgets: { pos: number; height: number }[] = [];
+          const widgets: { pos: number; height: number; columns?: number }[] = [];
 
           for (let i = 0; i < frags.length; i++) {
             const { pos, node } = frags[i];
@@ -680,9 +716,6 @@ export const ColumnsFlow = Extension.create({
               available = band.end - top;
             }
             const children = sectionBlocks(el);
-            // A plan that spilled past its box (a line measured short): the engine's own
-            // fill shows every line, so it takes this fragment over.
-            if (el.dataset.colPlan !== undefined && spillsOut(el, children)) spilled.add(node);
 
             let height: number;
             let drawn: Drawn | null = null;
@@ -694,6 +727,10 @@ export const ColumnsFlow = Extension.create({
               // everything pours into column 1 (column 2 only once page 1 is full).
               const contentH = contentHeightPx(children, scale);
               height = Math.min(available, contentH + OPEN_HEIGHT_SLACK_PX);
+              // An engine tearing rows between columns gets a table's cut from the plan here too.
+              if (rowsTearInColumns() && children.some((c) => c.querySelector(':scope > table'))) {
+                drawn = planFragment(frags[i], el, children, Math.round(height), false, scale);
+              }
             } else {
               drawn = planFragment(frags[i], el, children, available, true, scale);
               if (!drawn) continue; // the engine balances it
@@ -707,17 +744,19 @@ export const ColumnsFlow = Extension.create({
           // positions, not its height. A split or join drops the decorations it replaces.
           const style = (height: number) => `height:${height}px;column-fill:auto;overflow:hidden`;
           const keyOf = (blocks: string[], spacers: string[]) => blocks.join('|') + '#' + spacers.join('|');
-          const key = keyOf(items.map((d) => `${d.from}:${d.to}:${style(d.height)}:${d.plan}`), widgets.map((w) => `${w.pos}:${w.height}`));
+          const key = keyOf(items.map((d) => `${d.from}:${d.to}:${style(d.height)}:${d.plan}`), widgets.map((w) => `${w.pos}:${w.height}:${w.columns ?? 0}`));
           const found = decorations.find();
           const live = keyOf(
             found.filter((d) => d.spec.block).map((d) => `${d.from}:${d.to}:${d.spec.block.style}:${d.spec.block['data-col-plan'] !== undefined}`),
-            found.filter((d) => d.spec.colSpacer !== undefined).map((d) => `${d.from}:${d.spec.colSpacer}`),
+            found.filter((d) => d.spec.colSpacer !== undefined).map((d) => `${d.from}:${d.spec.colSpacer}:${d.spec.colSpacerColumns}`),
           );
           if (key === live) return;
           decorations = items.length
             ? DecorationSet.create(editorView.state.doc, [
               ...items.map((d) => blockDeco(d.from, d.to, { style: style(d.height), ...(d.plan && { 'data-col-plan': '' }) })),
-              ...widgets.map((w) => Decoration.widget(w.pos, () => columnSpacer(w.height), { side: -1, key: `col-spacer:${w.height}`, colSpacer: w.height })),
+              ...widgets.map((w) => Decoration.widget(w.pos, () => columnSpacer(w.height, w.columns), {
+                side: -1, key: `col-spacer:${w.height}:${w.columns ?? 0}`, colSpacer: w.height, colSpacerColumns: w.columns ?? 0,
+              })),
             ])
             : DecorationSet.empty;
           // Re-render + let pageBreaks re-measure the new box heights: an answer to its pass,
@@ -725,6 +764,10 @@ export const ColumnsFlow = Extension.create({
           editorView.dispatch(
             editorView.state.tr.setMeta(FLOW_TX, true).setMeta(FORCE_PAGE_RECALC, true).setMeta(LAYOUT_ANSWER, true),
           );
+          for (const { from: pos } of items) {
+            const el = editorView.nodeDOM(pos);
+            if (el instanceof HTMLElement) relayoutCells(el);
+          }
         }
 
         // Live analysis of every fragment (same math as reflow/updateDecorations),
@@ -817,6 +860,13 @@ export const ColumnsFlow = Extension.create({
             passes = 0;
             splitAt.clear();
             if (rejoinChains()) return;
+          }
+          // Every frame after an update, budget or not: any layout may have moved a row.
+          if (rowsTearInColumns()) {
+            for (const { pos } of fragments()) {
+              const el = editorView.nodeDOM(pos);
+              if (el instanceof HTMLElement) relayoutCells(el);
+            }
           }
           // The budget covers the decoration update too: it asks for a page recalc, whose
           // new geometry can change the next height again — a pump of its own.
