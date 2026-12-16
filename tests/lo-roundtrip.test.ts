@@ -837,6 +837,17 @@ describe.skipIf(!SOFFICE)('LibreOffice round-trip (needs soffice on PATH)', () =
     const nxml = strFromU8(unzipSync(new Uint8Array(readFileSync(`${RT}/bibnout/bibn.odt`)))['content.xml']);
     const shown = [...nxml.matchAll(/<text:bibliography-mark\b[^>]*>([^<]*)</g)].map((m) => m[1]);
     check('LO bibliography: numbered citations keep their brackets', shown.length === 3 && shown.every((t) => /^\[\d+\]$/.test(t)), shown);
+
+    // The file's own brackets stay its own, both ways.
+    const round: N = { ...numbered, content: numbered.content.map((b: N) => (b.type === 'tableOfContents'
+      ? { ...b, attrs: { ...b.attrs, citeBrackets: { prefix: '(', suffix: ')' } } } : b)) };
+    writeFileSync(`${RT}/bibr.odt`, await buildOdt(round, margins, 'portrait'));
+    execSync(`soffice --headless --convert-to odt --outdir ${RT}/bibrout ${RT}/bibr.odt`, { stdio: 'pipe', timeout: 120000 });
+    const rbytes = new Uint8Array(readFileSync(`${RT}/bibrout/bibr.odt`));
+    const rshown = [...strFromU8(unzipSync(rbytes)['content.xml']).matchAll(/<text:bibliography-mark\b[^>]*>([^<]*)</g)].map((m) => m[1]);
+    check('LO bibliography: a file\'s own brackets show', rshown.length === 3 && rshown.every((t) => /^\(\d+\)$/.test(t)), rshown);
+    const rindex = importOdt(rbytes).content.content.find((b: N) => b.type === 'tableOfContents');
+    check('LO bibliography: its brackets come back', rindex?.attrs?.citeBrackets?.prefix === '(' && rindex?.attrs?.citeBrackets?.suffix === ')', rindex?.attrs);
   });
 
   it('survives a `soffice` re-save of named list styles', { timeout: 180000 }, async () => {

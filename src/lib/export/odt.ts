@@ -61,7 +61,7 @@ import { stampBookmarkEdges, bookmarkEdgesOf } from '../editor/extensions/bookma
 import { cleanIndexEntry, EDENTEXT_NS, indexPageText, type IndexEntryAttrs } from '../editor/extensions/indexEntry';
 import { indexKindOf, INDEX_TITLES, INDEX_COLUMN_GAP_CM, type IndexKind, leaderOfLevel, levelLeaders, pagelessLevels, tocSourceStyles } from '../editor/extensions/tableOfContents';
 import { citationText, isBibType } from '../editor/extensions/bibliographyEntry';
-import { isCitationStyle, rowTemplate, type CitationStyle } from '../utils/citationStyle';
+import { isCitationStyle, rowTemplate, SQUARE_BRACKETS, type CitationStyle, type CiteBrackets } from '../utils/citationStyle';
 import { defaultBulletChar, isSymbolFont, symbolFontChar } from '../utils/bulletListTypes';
 import { pictureBulletCharOf, pictureBulletFile, pictureBulletOf, pictureBulletSize } from '../utils/pictureBullet';
 import { CELL_FORMAT_SPECS, currencyParts, datePattern, isCellFormat, parseCellValue, type CellFormat } from '../utils/cellFormat';
@@ -1989,7 +1989,7 @@ function applyLinkedSections(odtBytes: Uint8Array, hrefs: string[]): Uint8Array 
 // One generated table of contents, collected by replaceTableOfContents and emitted by
 // applyToc. Entries are the cached heading→page rows (the node view keeps them current).
 type TocEntry = { text: string; level: number; page: number; pages?: number[]; see?: string };
-type TocExport = { kind: IndexKind; entries: TocEntry[]; title: string | null; maxLevel: number; leader: string | null; tabPosCm: number | null; pageNumbers: boolean; pageless: number[]; levelLeaders: (string | null)[] | null; numberless: number[]; levelStyles: (string | null)[] | null; citationStyle: CitationStyle; columns: ColumnsExport | null; seqCategory: string | null; seqName: string | null; sourceStyles: { style: string; level: number }[]; links: boolean };
+type TocExport = { kind: IndexKind; entries: TocEntry[]; title: string | null; maxLevel: number; leader: string | null; tabPosCm: number | null; pageNumbers: boolean; pageless: number[]; levelLeaders: (string | null)[] | null; numberless: number[]; levelStyles: (string | null)[] | null; citationStyle: CitationStyle; citeBrackets: CiteBrackets | null; columns: ColumnsExport | null; seqCategory: string | null; seqName: string | null; sourceStyles: { style: string; level: number }[]; links: boolean };
 
 // Swap each top-level tableOfContents node for a marker paragraph carrying the TOC
 // sentinel and collect its cached entries. Top-level only (like replacePageBreaks): a
@@ -2028,6 +2028,7 @@ function replaceTableOfContents(doc: TiptapNode, tocs: TocExport[]): TiptapNode 
         numberless: indexKindOf(child.attrs?.index) === 'toc' ? pagelessLevels(child.attrs?.numberlessLevels) ?? [] : [],
         levelStyles: Array.isArray(child.attrs?.levelStyles) ? (child.attrs!.levelStyles as (string | null)[]) : null,
         citationStyle: isCitationStyle(child.attrs?.citationStyle) ? child.attrs!.citationStyle : 'key',
+        citeBrackets: child.attrs?.citeBrackets && typeof child.attrs.citeBrackets === 'object' ? child.attrs.citeBrackets as CiteBrackets : null,
         seqCategory: typeof child.attrs?.seqCategory === 'string' && child.attrs.seqCategory ? child.attrs.seqCategory : null,
         seqName: typeof child.attrs?.seqName === 'string' ? child.attrs.seqName : null,
         sourceStyles: tocSourceStyles(child.attrs?.sourceStyles),
@@ -4633,15 +4634,18 @@ function lengthOfPageLayout(styles: string): number {
 // LibreOffice's two flags for a numbered bibliography — [1] before each row, rows in
 // citation order — live on the one text:bibliography-configuration in office:styles,
 // with the brackets: a configuration without them shows a bare number (probed).
-function applyBibliographyConfig(odtBytes: Uint8Array, numbered: boolean): Uint8Array {
-  if (!numbered) return odtBytes;
+function applyBibliographyConfig(odtBytes: Uint8Array, bib: TocExport | undefined): Uint8Array {
+  const numbered = bib?.citationStyle === 'numbered';
+  if (!bib || (!numbered && !bib.citeBrackets)) return odtBytes;
+  const { prefix, suffix } = bib.citeBrackets ?? SQUARE_BRACKETS;
   const files = unzipSync(odtBytes);
   const stylesBytes = files['styles.xml'];
   if (!stylesBytes) return odtBytes;
   const styles = strFromU8(stylesBytes);
   if (styles.includes('<text:bibliography-configuration')) return odtBytes;
   files['styles.xml'] = strToU8(styles.replace('</office:styles>',
-    '<text:bibliography-configuration text:prefix="[" text:suffix="]" text:numbered-entries="true" text:sort-by-position="true"/></office:styles>'));
+    `<text:bibliography-configuration text:prefix="${escapeXml(prefix)}" text:suffix="${escapeXml(suffix)}"`
+    + `${numbered ? ' text:numbered-entries="true"' : ''} text:sort-by-position="true"/></office:styles>`));
   return rezipOdt(files);
 }
 
@@ -7320,7 +7324,7 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
   const withNamedStyles = applyCharacterStyles(applyTextEffects(applyParagraphStyles(withParaBoxes)));
   const usedTables = new Set(tableStyleNames.filter((t): t is TableStyleRef => !!t).map(t => t.name));
   const withStyles = rewriteStylesXml(withNamedStyles, language ?? null, pageFormat, orientation, styles, usedStyleNames(withZones, styles, tocs), usedTables, new Set(listStyleRepoints.filter((n): n is string => !!n)), tabIntervalCm, margins.mirrored === true, rtl, notesSettings, hyphenate, pageNumbering, decor, lineNumbering, lineGrid, gutterOf(margins));
-  const withBib = applyBibliographyConfig(withStyles, tocs.some((t) => t.kind === 'bibliography' && t.citationStyle === 'numbered'));
+  const withBib = applyBibliographyConfig(withStyles, tocs.find((t) => t.kind === 'bibliography'));
   const cut = cutZones(withBib, zoneIds.size);
   zoneXml = cut.xml;
   const docZoneXml = Object.fromEntries(HF_ZONE_KEYS.map((key) =>

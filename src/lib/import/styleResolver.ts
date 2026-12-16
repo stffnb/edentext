@@ -1121,6 +1121,13 @@ export class StyleResolver {
     return cfg?.getAttributeNS(NS.text, 'numbered-entries') === 'true';
   }
 
+  // What the bibliography configuration puts round a citation; a configuration without
+  // a prefix or suffix puts nothing there (probed), none at all square brackets.
+  bibliographyBrackets(): { prefix: string; suffix: string } | null {
+    const cfg = this.stylesDoc?.getElementsByTagNameNS(NS.text, 'bibliography-configuration')[0];
+    return cfg ? { prefix: cfg.getAttributeNS(NS.text, 'prefix') ?? '', suffix: cfg.getAttributeNS(NS.text, 'suffix') ?? '' } : null;
+  }
+
   // The page's own decoration (storage/pageDecor.ts): background and border ride the
   // page layout, the watermark is a fontwork shape in the master page's header —
   // exactly where LibreOffice keeps all three (probed).

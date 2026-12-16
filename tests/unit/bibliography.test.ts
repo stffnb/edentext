@@ -59,6 +59,16 @@ describe('bibliography', () => {
     editor.destroy();
   });
 
+  it('labels citations with the bibliography\'s own brackets', () => {
+    const index = (citeBrackets: unknown) => ({ type: 'tableOfContents', attrs: { index: 'bibliography', citationStyle: 'numbered', citeBrackets, entries: [] } });
+    for (const [brackets, want] of [[null, ['[1]', '[2]', '[1]']], [{ prefix: '(', suffix: ')' }, ['(1)', '(2)', '(1)']]] as const) {
+      const editor = new Editor({ extensions, content: { ...doc.toJSON(), content: [...doc.toJSON().content, index(brackets)] } });
+      editor.commands.insertContentAt(1, 'x');
+      expect(bibliographyEntries(editor.state.doc).map((e) => e.text)).toEqual(want);
+      editor.destroy();
+    }
+  });
+
   it('leaves out a field the source has not got', () => {
     expect(bibRowText({ identifier: 'X', type: 'misc', fields: { title: 'Nur ein Titel' } }))
       .toBe('X: Nur ein Titel');

@@ -2195,6 +2195,8 @@ function convertToc(el: Element, ctx: Ctx, indexKind: IndexKind): Node {
     attrs.citationStyle = ctx.resolver.bibliographyNumbered() || source?.getAttributeNS(NS.text, 'numbered-entries') === 'true'
       ? 'numbered'
       : styles.find((st) => st && st !== 'key') ?? (cachedNumbers ? 'numbered' : 'key');
+    const brackets = ctx.resolver.bibliographyBrackets();
+    if (brackets && (brackets.prefix !== '[' || brackets.suffix !== ']')) attrs.citeBrackets = brackets;
   }
   const pages = attrs.pageNumbers !== false && indexKind !== 'bibliography';
   const entries: TocEntry[] = [];

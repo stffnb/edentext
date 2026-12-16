@@ -95,11 +95,17 @@ function surname(author: string): string {
 }
 
 /** What the citation itself shows in the text. */
-export function citationLabel(source: Source, style: CitationStyle, number = 0): string {
+// `brackets` is what a file's bibliography configuration puts round a number or short name
+// (LibreOffice's prefix and suffix), square ones where it names none.
+export type CiteBrackets = { prefix: string; suffix: string };
+export const SQUARE_BRACKETS: CiteBrackets = { prefix: '[', suffix: ']' };
+
+export function citationLabel(source: Source, style: CitationStyle, number = 0, brackets: CiteBrackets = SQUARE_BRACKETS): string {
   const author = surname(valueOf(source, 'author'));
   const year = valueOf(source, 'year');
-  if (style === 'numbered') return `[${number > 0 ? number : 1}]`;
-  if (style === 'key' || !author) return `[${source.identifier}]`;
+  const { prefix, suffix } = brackets;
+  if (style === 'numbered') return `${prefix}${number > 0 ? number : 1}${suffix}`;
+  if (style === 'key' || !author) return `${prefix}${source.identifier}${suffix}`;
   if (style === 'apa') return year ? `(${author}, ${year})` : `(${author})`;
   if (style === 'chicago') return year ? `(${author} ${year})` : `(${author})`;
   return `(${author})`;

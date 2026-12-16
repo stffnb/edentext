@@ -1,7 +1,7 @@
 import { Node, mergeAttributes } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { Plugin, PluginKey, type EditorState, type Transaction } from '@tiptap/pm/state';
-import { citationLabel, formatBibRow, isCitationStyle, type CitationStyle } from '../../utils/citationStyle';
+import { citationLabel, formatBibRow, isCitationStyle, SQUARE_BRACKETS, type CitationStyle, type CiteBrackets } from '../../utils/citationStyle';
 
 // One citation: an inline atom carrying the whole source record, which is what ODF
 // writes (every field is an attribute of text:bibliography-mark) and what lets the
@@ -84,6 +84,17 @@ export function documentCitationStyle(doc: PMNode): CitationStyle {
     return false;
   });
   return style;
+}
+
+// The brackets the bibliography index puts round a citation, square ones by default.
+export function documentCiteBrackets(doc: PMNode): CiteBrackets {
+  let out = SQUARE_BRACKETS;
+  doc.descendants((node) => {
+    if (node.type.name !== 'tableOfContents' || node.attrs.index !== 'bibliography') return true;
+    if (node.attrs.citeBrackets) out = node.attrs.citeBrackets as CiteBrackets;
+    return false;
+  });
+  return out;
 }
 
 declare module '@tiptap/core' {
@@ -200,12 +211,13 @@ const shownText = (attrs: Record<string, unknown>): string =>
 // Every citation's label brought up to date, or null when they all already agree.
 function relabelTr(state: EditorState): Transaction | null {
   const style = documentCitationStyle(state.doc);
+  const brackets = documentCiteBrackets(state.doc);
   const entries = bibliographyEntries(state.doc);
   const rank = sourceRanks(entries);
   const tr = state.tr;
   let changed = false;
   for (const e of entries) {
-    const label = citationLabel(e, style, rank.get(e.identifier) ?? 0);
+    const label = citationLabel(e, style, rank.get(e.identifier) ?? 0, brackets);
     if (label === e.text) continue;
     tr.setNodeAttribute(e.pos, 'text', label);
     changed = true;

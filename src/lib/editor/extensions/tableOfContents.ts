@@ -8,7 +8,7 @@ import { indexSeqCategory, seqCategoryOf } from './caption';
 import { blockText, headingNumbers } from './outline';
 import { indexEntries, indexPageText, indexRows } from './indexEntry';
 import { bibliographyEntries, bibliographyRows } from './bibliographyEntry';
-import { isCitationStyle, type CitationStyle } from '../../utils/citationStyle';
+import { isCitationStyle, type CitationStyle, type CiteBrackets } from '../../utils/citationStyle';
 import { t } from '../../i18n/i18n.svelte';
 import { Selection, type Transaction } from '@tiptap/pm/state';
 import type { NodeType, ResolvedPos } from '@tiptap/pm/model';
@@ -240,6 +240,16 @@ export const TableOfContents = Node.create({
           return isCitationStyle(v) ? v : 'key';
         },
         renderHTML: attrs => (attrs.citationStyle && attrs.citationStyle !== 'key' ? { 'data-toc-cite': String(attrs.citationStyle) } : {}),
+      },
+      // What the file puts round a numbered or key citation, `{ prefix, suffix }`; null is
+      // square brackets. ODF's bibliography configuration keeps it, beside the numbering.
+      citeBrackets: {
+        default: null as CiteBrackets | null,
+        parseHTML: (el) => {
+          const e = el as HTMLElement;
+          return e.hasAttribute('data-cite-prefix') ? { prefix: e.getAttribute('data-cite-prefix') ?? '', suffix: e.getAttribute('data-cite-suffix') ?? '' } : null;
+        },
+        renderHTML: attrs => (attrs.citeBrackets ? { 'data-cite-prefix': String(attrs.citeBrackets.prefix ?? ''), 'data-cite-suffix': String(attrs.citeBrackets.suffix ?? '') } : {}),
       },
       entries: {
         default: [] as TocEntry[] | null,

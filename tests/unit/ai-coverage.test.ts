@@ -300,6 +300,7 @@ const SCHEMA: Record<string, Entry> = {
   'tableOfContents.numberlessLevels': IMPORT,
   'tableOfContents.levelStyles': IMPORT,
   'tableOfContents.citationStyle': same('bibliographyEntry'),
+  'tableOfContents.citeBrackets': IMPORT,
   'tableOfContents.entries': na('built from the headings'),
   noteRef: check(['rewrite_paragraph', { paragraph: 1, html: 'Text<sup class="footnote">Note</sup>' }], (d) => !!first(d, 'noteRef')),
   'noteRef.id': same('noteRef'),
