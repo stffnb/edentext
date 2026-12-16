@@ -23,48 +23,72 @@ reaching `ROW_LEAD_PX` past the column end, so the next row opens the next colum
 last fragment of a document gets its table cuts from the plan too.
 
 A row taller than a column has no plan (one slice taller than the column): the section is
-left to the engine and marked `data-col-free-rows`, where rows may break, so the tall row
-starts below the rows before it and runs on into the next column, as in both word
-processors. With `avoid` Chromium pushed it to the next column and past the box's last one.
+left to the engine and marked `data-col-free-rows`, a balanced one too (no height then),
+where rows may break, so the tall row starts below the rows before it and runs on into the
+next column, as in both word processors. With `avoid` Chromium pushed it to the next column
+and past the box's last one. `rowsWithin`, which decides where the flow cuts a table at a
+page, opens each column as the plan does (`rowLeadPx`: the spacer's lead and the repeated
+header rows, a row fitting to the pixel): it once let rows the plan could not fit stay, so
+the fragment went to the engine and a row was pushed past its last column.
+
+## Repeated header rows
+
+LibreOffice repeats a table's header rows at the top of every column the table goes on in,
+and Word does the same in a section with columns (its Repeat Header Rows acts at every
+column break the table crosses, not only at a page's; taken from its documented layout,
+not probed here). The plan reserves their height as part of the cut's `rowLead`, and
+`drawPlan`'s spacer row gets a copy of each header row after it (`data-col-header`, a widget
+out of the rows `tableRowEls` reads, no caret, no pointer), rebuilt when the header changes.
+A continuation table on the next page does not repeat them yet.
 
 ## Firefox: rows of their own
 
 Firefox never fragments a table in a multi-column box (`tablesWholeInColumns`, a probe:
 two rows, the second not fitting, land in one column). There `:root[data-col-table-grid]`
-draws a table in a columns section by rows of its own, which do break:
+draws a table in a columns section as flex rows (`table`/`tbody` blocks, each `tr` a flex
+row), which break between rows and, in a free section, inside one. A cell takes its column's
+width `--col-N`, which `tableView.ts` writes beside the `<col>`s. In a table with merged cells
+`mergedCellPlaces` (columnsFlow.ts) places each cell by node decoration: its share of the
+row in percent, a start margin over the columns a cell from above spans
+(`data-col-after-span`), and for a cell spanning rows the height of the rows below it
+(`--span-below`), over which a `::after` draws it on with its own borders and fill. Not a
+negative margin: in a multi-column box Firefox grows the flex row by the item's overhang
+(probed). Such a cell's text taller than its first row grows that row, where a table grows
+the last row it spans. A grid broke between rows but never inside a grid item, so a tall
+row there was clipped.
 
-- **flex rows** (`table`/`tbody` blocks, each `tr` a flex row, each cell `flex-basis` its
-  column's width `--col-N`, which `tableView.ts` writes beside the `<col>`s). Flex rows also
-  break inside, so a row taller than a column splits as above.
-- **a grid** for a table with a cell spanning rows or columns (`--col-tracks`, `grid-column`
-  / `grid-row: span N` from the `colspan`/`rowspan` attributes up to 6, rows
-  `display: contents`). Firefox breaks a grid between its rows but never inside a grid item,
-  so there a row taller than a column is still clipped.
-
-A cell overlaps the one above and before by 1px, as collapsed borders would; `rowRects`
-measures a row off its own box, or a grid row off a cell spanning only it, less that pixel.
-The spacer row's cell carries its height too, since a grid row has no box.
+Collapsed borders draw a shared edge once, the wider winning. The flex rows draw it once
+too: a cell drops its top border below another row and its start border after another
+cell (`!important` over the cell's own style), so the edge is the border above or before,
+whatever its width; a row below a spacer row keeps its top, which closes the cut as
+LibreOffice does. Facing borders the commands write alike; where a file gives two widths,
+the one above or before is drawn.
 
 ## WebKit: stale pushes
 
 WebKit keeps a row's and its lines' push past a column end after a spacer row above has
 moved them on, and a cell laid out anew pushes again (probed: re-padding the cells tore the
-row once more). `relayoutCells` (each frame after an update and after the decorations
-change) lays the table out whole instead, by a moment's 1px narrower width
-(`table[data-col-relayout]`); a row's height is the sum of its fragments.
+row once more). `relayoutCells` lays the table out whole instead, by a moment's 1px narrower
+width (`table[data-col-relayout]`); a row's height is the sum of its fragments. It runs for
+a section only once its node, its decorations or the scale changed (`relayoutChanged`):
+measured on a 300-row table in two columns over seven pages, 3 ms a relayout, and every
+frame after an update ran it for every section, 22 a key (68 ms) and 7 a caret move;
+now 3 a key (11 ms) and none for a caret move.
 
 ## The space above a section
 
 A section box is `border-box`: the space above a page break keeps on it is padding, which
 `updateDecorations` takes off the plan's room (the box keeps its height), as `reflow` does.
+Such a section's top is measured by `offsetTop`, whole px, against a band starting at a
+fraction: the check that skips a section mid-move allows a pixel, or one opening a page
+with space above was never planned.
 
 ## Checks
 
 `tests/dom/columnFill.mjs` `checkColumnTables` (in `tests/dom/run.mjs`): a balanced section
 splits its table over both columns with the header kept with the row below, a table paging
-over two pages (with a row spanning both columns, Firefox's grid), a row taller than a
-column split, no row outside its section's box; then Enter and a letter in a cell of the
-paging table, and the same again.
-
-Not checked: the repeated header row at a column top (LibreOffice repeats it there, the
-editor repeats it only at a page top); a row span inside a Firefox grid taller than a column.
+over two pages (a row spanning both columns, 1.5pt borders), a row taller than a column
+below a cell spanning two rows split, a balanced section with space above; no row outside
+its section's box, a header copy at each column top of a repeating table and none
+elsewhere, and in Firefox each shared edge as wide as its border; then Enter and a letter
+in a cell of the paging table, and the same again.

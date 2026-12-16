@@ -43,31 +43,33 @@ export const fillDocx = () => docx(SECTIONS.map((ps, s) => ps.map(([inner, ppr],
   + para(run(`Between ${s + 1}`), single)).join(''));
 
 // Tables in columns: a balanced section's, with a repeated header row; one paging on over
-// two pages, with a row of one cell across both columns; one with a row taller than a column.
-const borders = ['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map((b) => `<w:${b} w:val="single" w:sz="4" w:space="0" w:color="000000"/>`).join('');
+// two pages, with a row of one cell across both columns and 1.5pt borders; one with a row
+// taller than a column below a cell spanning two rows; a balanced one below space above.
+const borders = (sz = 4) => ['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map((b) => `<w:${b} w:val="single" w:sz="${sz}" w:space="0" w:color="000000"/>`).join('');
 const cell = (paras) => `<w:tc><w:tcPr><w:tcW w:w="2200" w:type="dxa"/></w:tcPr>${paras.map((t) => para(run(t))).join('')}</w:tc>`;
 const row = (cells, header = false) => `<w:tr>${header ? '<w:trPr><w:tblHeader/></w:trPr>' : ''}${cells.map(cell).join('')}</w:tr>`;
-const table = (rows) => `<w:tbl><w:tblPr><w:tblW w:w="4400" w:type="dxa"/><w:tblBorders>${borders}</w:tblBorders></w:tblPr><w:tblGrid><w:gridCol w:w="2200"/><w:gridCol w:w="2200"/></w:tblGrid>${rows.join('')}</w:tbl>`;
+const table = (rows, sz) => `<w:tbl><w:tblPr><w:tblW w:w="4400" w:type="dxa"/><w:tblBorders>${borders(sz)}</w:tblBorders></w:tblPr><w:tblGrid><w:gridCol w:w="2200"/><w:gridCol w:w="2200"/></w:tblGrid>${rows.join('')}</w:tbl>`;
 const rowsOf = (n, lines) => Array.from({ length: n }, (_, i) => row([Array.from({ length: lines(i) }, (_, l) => `R${i + 1} line ${l + 1}`), [`cell ${i + 1}`]]));
 
 export const tableDocx = () => docx([
   para(run('Lead ' + words.repeat(4))) + table([row([['Head A'], ['Head B']], true), ...rowsOf(14, (i) => 2 + (i % 3))]) + para(run('End one'), cols),
   para(run('Between 1'), single),
-  para(run('Lead ' + words.repeat(2))) + table([...rowsOf(40, (i) => 2 + (i % 4)).slice(0, 20), `<w:tr>${cell(['Wide one', 'Wide two']).replace('<w:tcPr>', '<w:tcPr><w:gridSpan w:val="2"/>')}</w:tr>`, ...rowsOf(40, (i) => 2 + (i % 4)).slice(20)]) + para(run('End two'), cols),
+  para(run('Lead ' + words.repeat(2))) + table([...rowsOf(40, (i) => 2 + (i % 4)).slice(0, 20), `<w:tr>${cell(['Wide one', 'Wide two']).replace('<w:tcPr>', '<w:tcPr><w:gridSpan w:val="2"/>')}</w:tr>`, ...rowsOf(40, (i) => 2 + (i % 4)).slice(20)], 12) + para(run('End two'), cols),
   para(run('Between 2'), single),
-  para(run('Lead ' + words)) + table([...rowsOf(3, () => 3), row([Array.from({ length: 70 }, (_, l) => `Tall line ${l + 1}`), ['tall']]), ...rowsOf(3, () => 3)]) + para(run('End three'), cols),
+  para(run('Lead ' + words)) + table([...rowsOf(3, () => 3).map((r, i) => (i === 1 ? r.replace('<w:tcPr>', '<w:tcPr><w:vMerge w:val="restart"/>') : i === 2 ? r.replace(/<w:tcPr>.*?<\/w:tc>/, '<w:tcPr><w:tcW w:w="2200" w:type="dxa"/><w:vMerge/></w:tcPr><w:p/></w:tc>') : r)), row([Array.from({ length: 70 }, (_, l) => `Tall line ${l + 1}`), ['tall']]), ...rowsOf(3, () => 3)]) + para(run('End three'), cols),
   para(run('Between 3'), single),
+  // Opening a page with space above it, which the section keeps as its padding.
+  para(run('Opening'), '<w:pageBreakBefore/><w:spacing w:before="720" w:after="0"/>') + table([row([['Head C'], ['Head D']], true), ...rowsOf(12, () => 2)]) + para(run('End four'), cols),
+  para(run('Between 4'), single),
 ].join(''));
 
 // Per table row in a section: its column fragments, and whether it is taller than a column.
 export async function tableRowColumns(tab) {
   return tab.evaluate(() => [...document.querySelectorAll('.tiptap-host .tiptap > .columns-node')].map((sec) => {
     const box = sec.getBoundingClientRect();
-    const colHeight = parseFloat(getComputedStyle(sec).height);
-    return [...sec.querySelectorAll(':scope > .tableWrapper > table > tbody > tr:not([data-col-spacer])')].map((tr) => {
-      // A grid's row (Firefox) has no box: its first cell's stand in for it.
-      const own = [...tr.getClientRects()];
-      const rects = (own.length ? own : [...tr.cells[0].getClientRects()]).filter((r) => r.height > 2);
+    const colHeight = parseFloat(getComputedStyle(sec).height) - parseFloat(getComputedStyle(sec).paddingTop);
+    return [...sec.querySelectorAll(':scope > .tableWrapper > table > tbody > tr:not([data-col-spacer], [data-col-header])')].map((tr) => {
+      const rects = [...tr.getClientRects()].filter((r) => r.height > 2);
       const height = rects.reduce((s, r) => s + r.height, 0);
       const out = rects.some((r) => r.right > box.right + 1 || r.bottom > box.bottom + 1);
       return { parts: rects.length, left: Math.round(rects[0]?.left - box.left), tall: height > colHeight, out };
@@ -91,9 +93,10 @@ async function tablesHold(tab, check, what) {
 export async function checkColumnTables({ page: tab, check }) {
   await tab.setInputFiles('input.file-input[accept*=".odt"]',
     { name: 'tables.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: tableDocx() });
-  await tab.waitForFunction(() => document.querySelector('.tiptap')?.textContent.includes('Between 3'), null, { timeout: 30_000 });
+  await tab.waitForFunction(() => document.querySelector('.tiptap')?.textContent.includes('Between 4'), null, { timeout: 30_000 });
   await settle(tab, true);
   await tablesHold(tab, check, 'a table in columns breaks between its rows as LibreOffice does: the repeated header with the row below it, a row taller than a column split, none hidden');
+  await headersAndEdges(tab, check, 'tables in columns');
   // Enter in a cell of the paging table: the rows after it stay whole in every fragment.
   const at = await tab.evaluate(() => {
     const p = [...document.querySelectorAll('.tiptap-host .tiptap > .columns-node')[1].querySelectorAll('td p')].find((e) => e.textContent === 'R3 line 2');
@@ -108,6 +111,53 @@ export async function checkColumnTables({ page: tab, check }) {
   const typed = await tab.evaluate(() => [...document.querySelectorAll('.tiptap-host .columns-node td p')].some((p) => p.textContent === 'x'));
   check(typed, 'Enter and a letter typed in a cell of a table in columns');
   await tablesHold(tab, check, 'after Enter in a cell of a paging table in columns its rows stay whole and shown');
+  await headersAndEdges(tab, check, 'after Enter in a cell');
+}
+
+// The copies of a table's repeated header rows at the top of each column it goes on in,
+// as LibreOffice and Word draw them; where rows draw their own borders (Firefox's flex
+// rows) a shared edge is as wide as the border, as collapsed borders draw it.
+async function headersAndEdges(tab, check, what) {
+  const got = await tab.evaluate(() => [...document.querySelectorAll('.tiptap-host .tiptap > .columns-node')].map((sec) => {
+    const table = sec.querySelector(':scope > .tableWrapper > table');
+    if (!table) return null;
+    const box = sec.getBoundingClientRect();
+    const top = box.top + parseFloat(getComputedStyle(sec).paddingTop);
+    const rows = [...table.querySelectorAll(':scope > tbody > tr:not([data-col-spacer], [data-col-header])')];
+    const copies = [...table.querySelectorAll(':scope > tbody > tr[data-col-header]')].map((tr) => {
+      const r = tr.getBoundingClientRect();
+      const below = rows.find((row) => Math.abs(row.getBoundingClientRect().left - r.left) < 2 && row.getBoundingClientRect().top >= r.bottom - 3);
+      return { atTop: r.top - top < 4, onRow: !!below && below.getBoundingClientRect().top - r.bottom < 3, text: tr.textContent };
+    });
+    // Each pair of cells one above the other in a column, and each pair side by side.
+    let edges = [];
+    if (document.documentElement.dataset.colTableGrid !== undefined) {
+      const px = (el, p) => parseFloat(getComputedStyle(el)[p]);
+      rows.forEach((tr, i) => {
+        const next = rows[i + 1];
+        const cells = [...tr.cells];
+        if (tr.getClientRects().length === 1) cells.slice(1).forEach((c, k) => {
+          const a = cells[k].getBoundingClientRect();
+          const b = c.getBoundingClientRect();
+          edges.push(Math.round((b.left + px(c, 'borderLeftWidth') - (a.right - px(cells[k], 'borderRightWidth'))) * 10) / 10);
+        });
+        if (!next || next.previousElementSibling !== tr || tr.getClientRects().length > 1 || next.getClientRects().length > 1) return;
+        const a = cells[0].getBoundingClientRect();
+        const b = next.cells[0].getBoundingClientRect();
+        if (Math.abs(a.left - b.left) > 2 || cells[0].rowSpan > 1) return;
+        edges.push(Math.round((b.top + px(next.cells[0], 'borderTopWidth') - (a.bottom - px(cells[0], 'borderBottomWidth'))) * 10) / 10);
+      });
+    }
+    return { copies, edges: [...new Set(edges)], header: table.dataset.repeatHeader ?? null, pad: parseFloat(getComputedStyle(sec).paddingTop) };
+  }).filter(Boolean));
+  const heads = got.filter((t) => t.header);
+  const copied = heads.every((t) => t.copies.length >= 1 && t.copies.every((c) => c.atTop && c.onRow && /^Head/.test(c.text)));
+  const none = got.filter((t) => !t.header).every((t) => !t.copies.length);
+  const padded = got.some((t) => t.pad > 20 && t.header);
+  check(copied && none && padded, `${what}: the repeated header at each column's top (${JSON.stringify(heads.map((t) => t.copies))}), a section with space above (${padded})`);
+  const widths = got.map((t) => t.edges.join('/')).filter(Boolean);
+  // 0.5pt is 1px wide (Liberation's rounding aside), 1.5pt 2px: one line each, never two.
+  check(got.every((t) => t.edges.every((e) => e === 1 || e === 2 || e === 0.7 || e === 0.5)), `${what}: shared cell edges drawn once, as wide as their border (${widths.join(' ') || 'collapsed by the engine'})`);
 }
 
 // Per section, per paragraph: the column of each of its lines (LibreOffice 26.8's PDF).

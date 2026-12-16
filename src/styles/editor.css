@@ -1161,14 +1161,16 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
   line-height: 0;
   font-size: 0;
 }
+/* The copy of a table's repeated header rows at the top of a column it goes on in. */
+.paper .tiptap tr[data-col-header] {
+  pointer-events: none;
+  user-select: none;
+}
 /* An engine that never breaks a table between columns (Firefox) draws one there by rows of
-   its own: flex rows, which break inside too, or with a cell spanning rows or columns a
-   grid. A cell overlaps the one above and before by the 1px border, as collapsed borders
-   would; columnFill.ts measures a row less that pixel. */
+   its own: flex rows, which break between and inside rows. Each cell takes its column's
+   width `--col-N` (tableView.ts); in a table with merged cells columnsFlow.ts places them. */
 :root[data-col-table-grid] .paper .tiptap .columns-node > .tableWrapper > table {
   display: block;
-  box-sizing: border-box;
-  padding: 1px 0 0 1px;
 }
 :root[data-col-table-grid] .paper .tiptap .columns-node > .tableWrapper > table > colgroup {
   display: none;
@@ -1178,12 +1180,36 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
 }
 :root[data-col-table-grid] .paper .tiptap .columns-node > .tableWrapper > table > tbody > tr {
   display: flex;
-  margin-top: -1px;
 }
 :root[data-col-table-grid] .paper .tiptap .columns-node > .tableWrapper > table > tbody > tr > :is(td, th) {
   flex: 1 1 var(--col-w, 0);
   min-width: 0;
-  margin-left: -1px;
+}
+/* Collapsed borders draw a shared edge once: the cell above and the one before draw it,
+   whatever its width, and a row below a cut draws its own top again. */
+:root[data-col-table-grid] .paper .tiptap .columns-node > .tableWrapper > table > tbody > tr:not([data-col-spacer], [data-page-break-spacer]) + tr > :is(td, th) {
+  border-top-width: 0 !important;
+}
+:root[data-col-table-grid] .paper .tiptap .columns-node > .tableWrapper > table > tbody > tr > :is(td, th) + :is(td, th),
+:root[data-col-table-grid] .paper .tiptap .columns-node > .tableWrapper > table > tbody > tr > [data-col-after-span] {
+  border-inline-start-width: 0 !important;
+}
+/* A cell spanning rows is drawn on over the rows below its own (`--span-below`), its line
+   between them covered, its borders as its own. */
+:root[data-col-table-grid] .paper .tiptap .columns-node > .tableWrapper > table > tbody > tr > [data-col-span-rows]::after {
+  content: '';
+  position: absolute;
+  box-sizing: border-box;
+  top: 100%;
+  inset-inline-start: calc(-1 * var(--span-bs));
+  inset-inline-end: calc(-1 * var(--span-be));
+  height: calc(var(--span-below) + var(--span-bb));
+  border-style: inherit;
+  border-color: inherit;
+  border-width: inherit;
+  border-top-width: 0;
+  background: var(--span-bg);
+  pointer-events: none;
 }
 :root[data-col-table-grid] .paper .tiptap .columns-node > .tableWrapper > table > tbody > tr > :nth-child(1) { --col-w: var(--col-1); }
 :root[data-col-table-grid] .paper .tiptap .columns-node > .tableWrapper > table > tbody > tr > :nth-child(2) { --col-w: var(--col-2); }
@@ -1193,35 +1219,9 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
 :root[data-col-table-grid] .paper .tiptap .columns-node > .tableWrapper > table > tbody > tr > :nth-child(6) { --col-w: var(--col-6); }
 :root[data-col-table-grid] .paper .tiptap .columns-node > .tableWrapper > table > tbody > tr > :nth-child(7) { --col-w: var(--col-7); }
 :root[data-col-table-grid] .paper .tiptap .columns-node > .tableWrapper > table > tbody > tr > :nth-child(8) { --col-w: var(--col-8); }
-:root[data-col-table-grid] .paper .tiptap .columns-node > .tableWrapper > table:has(> tbody > tr:not([data-col-spacer], [data-page-break-spacer]) > :is([colspan]:not([colspan='1']), [rowspan]:not([rowspan='1']))) {
-  display: grid;
-  grid-template-columns: var(--col-tracks);
-}
-:root[data-col-table-grid] .paper .tiptap .columns-node > .tableWrapper > table:has(> tbody > tr:not([data-col-spacer], [data-page-break-spacer]) > :is([colspan]:not([colspan='1']), [rowspan]:not([rowspan='1']))) > tbody,
-:root[data-col-table-grid] .paper .tiptap .columns-node > .tableWrapper > table:has(> tbody > tr:not([data-col-spacer], [data-page-break-spacer]) > :is([colspan]:not([colspan='1']), [rowspan]:not([rowspan='1']))) > tbody > tr {
-  display: contents;
-}
-:root[data-col-table-grid] .paper .tiptap .columns-node > .tableWrapper > table:has(> tbody > tr:not([data-col-spacer], [data-page-break-spacer]) > :is([colspan]:not([colspan='1']), [rowspan]:not([rowspan='1']))) > tbody > tr > :is(td, th) {
-  margin: -1px 0 0 -1px;
-}
-:root[data-col-table-grid] .paper .tiptap .columns-node > .tableWrapper > table > tbody > tr:is([data-col-spacer], [data-page-break-spacer]) {
-  margin-top: 0;
-}
 :root[data-col-table-grid] .paper .tiptap .columns-node > .tableWrapper > table > tbody > tr:is([data-col-spacer], [data-page-break-spacer]) > td {
-  grid-column: 1 / -1;
   flex: 1 1 100%;
-  margin: 0;
 }
-:root[data-col-table-grid] .paper .tiptap .columns-node :is(td, th)[colspan='2'] { grid-column: span 2; }
-:root[data-col-table-grid] .paper .tiptap .columns-node :is(td, th)[colspan='3'] { grid-column: span 3; }
-:root[data-col-table-grid] .paper .tiptap .columns-node :is(td, th)[colspan='4'] { grid-column: span 4; }
-:root[data-col-table-grid] .paper .tiptap .columns-node :is(td, th)[colspan='5'] { grid-column: span 5; }
-:root[data-col-table-grid] .paper .tiptap .columns-node :is(td, th)[colspan='6'] { grid-column: span 6; }
-:root[data-col-table-grid] .paper .tiptap .columns-node :is(td, th)[rowspan='2'] { grid-row: span 2; }
-:root[data-col-table-grid] .paper .tiptap .columns-node :is(td, th)[rowspan='3'] { grid-row: span 3; }
-:root[data-col-table-grid] .paper .tiptap .columns-node :is(td, th)[rowspan='4'] { grid-row: span 4; }
-:root[data-col-table-grid] .paper .tiptap .columns-node :is(td, th)[rowspan='5'] { grid-row: span 5; }
-:root[data-col-table-grid] .paper .tiptap .columns-node :is(td, th)[rowspan='6'] { grid-row: span 6; }
 /* Inside the section the space above is a margin and the space below padding: every
    engine truncates a margin at a column break but keeps padding, so each column starts
    level (probed: LibreOffice does) and the two spacings still add up. */

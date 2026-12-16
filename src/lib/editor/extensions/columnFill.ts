@@ -117,7 +117,7 @@ const TEXT_BLOCK = /^(P|H[1-9]|H10|UL|OL)$/;
 
 /** A measured block: its plan input and, per slice, the line it starts with (viewport);
  *  a table cut by its rows gives the row each slice starts with instead. */
-export type MeasuredBlock = FillBlock & { lines: (LineRect | null)[]; rows?: number[] };
+export type MeasuredBlock = FillBlock & { lines: (LineRect | null)[]; rows?: number[]; headerRows?: number };
 
 // How far a spacer row reaches past its column's end: a row starting short of it is torn.
 export const ROW_LEAD_PX = 0.5;
@@ -144,35 +144,28 @@ export function rowsTearInColumns(): boolean {
   return rowsTear!;
 }
 /** Whether the engine never breaks a table between columns (Firefox, probed): a table in
- *  columns is drawn as a grid there, whose rows do break (`data-col-table-grid`, editor.css). */
+ *  columns is drawn as flex rows there, which do break (`data-col-table-grid`, editor.css). */
 export function tablesWholeInColumns(): boolean {
   if (tablesWhole === undefined) probeColumnTables();
   return tablesWhole!;
 }
 
-type Span = { top: number; bottom: number; height: number };
-// A row's boxes: its own, or where it draws none (a grid's row) one of its cells', less the
-// pixel a row drawn by rows of its own overlaps the one above by, so the rows add up.
-function rowRects(tr: HTMLTableRowElement): Span[] {
-  const cells = Array.from(tr.cells);
-  const box = tr.getClientRects().length ? tr : cells.find((c) => c.rowSpan === 1) ?? cells[0];
-  if (!box) return [];
-  const lap = Math.max(0, -parseFloat(getComputedStyle(box).marginTop) || 0);
-  return Array.from(box.getClientRects()).map((r, i) => (i ? r : { top: r.top + lap, bottom: r.bottom, height: r.height - lap }));
-}
+// A row's boxes, one per column it is drawn in.
+const rowRects = (tr: HTMLTableRowElement): DOMRect[] => Array.from(tr.getClientRects());
 
 /** A row's own height in viewport px: summed over its fragments, as WebKit splits one. */
 export const rowHeight = (r: HTMLTableRowElement): number => rowRects(r).reduce((s, c) => s + c.height, 0);
 
-/** A table's rows, without the spacer rows the plan put between them. */
+/** A table's rows, without the spacer rows and header copies the plan put between them. */
 export const tableRowEls = (table: Element): HTMLTableRowElement[] =>
-  Array.from(table.querySelectorAll<HTMLTableRowElement>(':scope > tbody > tr:not([data-col-spacer])'));
+  Array.from(table.querySelectorAll<HTMLTableRowElement>(':scope > tbody > tr:not([data-col-spacer], [data-col-header])'));
 
 // A table as slices between which a column may start: its rows, a row span or the repeated
 // header rows with the row after them kept as one; the space around the rows rides the ends.
 // Measured spanning the columns at one column's width: WebKit's rows in columns carry a
 // line pushed past a column end, which moves with the cut.
-function rowSlices(el: HTMLElement, scale: number): { units: number[]; rows: number[] } | null {
+type RowSlices = { units: number[]; rows: number[]; header: number; headerPx: number };
+function rowSlices(el: HTMLElement, scale: number): RowSlices | null {
   const table = el.querySelector<HTMLElement>(':scope > table');
   if (!table || table.dataset.keepRows === 'true') return null;
   const width = el.getClientRects()[0]?.width;
@@ -187,7 +180,7 @@ function rowSlices(el: HTMLElement, scale: number): { units: number[]; rows: num
   }
 }
 
-function rowUnits(el: HTMLElement, table: HTMLElement, scale: number): { units: number[]; rows: number[] } | null {
+function rowUnits(el: HTMLElement, table: HTMLElement, scale: number): RowSlices | null {
   const trs = tableRowEls(table);
   const frags = Array.from(el.getClientRects()).filter((r) => r.height > 0);
   if (!trs.length || !frags.length) return null;
@@ -211,7 +204,8 @@ function rowUnits(el: HTMLElement, table: HTMLElement, scale: number): { units: 
   if (lead < -1 || tail < -1) return null;
   units[0] += Math.max(0, lead);
   units[units.length - 1] += Math.max(0, tail);
-  return { units: units.map((u) => u / scale), rows };
+  const headerPx = trs.slice(0, header).reduce((sum, tr) => sum + rowHeight(tr), 0) / scale;
+  return { units: units.map((u) => u / scale), rows, header, headerPx };
 }
 
 // A block's slices from its rendered lines. Each line's box starts its half leading above
@@ -285,7 +279,8 @@ export function measureColumnBlocks(children: HTMLElement[], scale: number): Mea
     }
     const byRows = rowSlices(el, scale);
     if (byRows) {
-      out.push({ ...base, widow: false, rowLead: ROW_LEAD_PX, units: byRows.units, lines: byRows.units.map(() => null), rows: byRows.rows });
+      // A column the table goes on in opens with a copy of its repeated header rows.
+      out.push({ ...base, widow: false, rowLead: ROW_LEAD_PX + byRows.headerPx, units: byRows.units, lines: byRows.units.map(() => null), rows: byRows.rows, headerRows: byRows.header });
       continue;
     }
     // Anything else is one slice; it must not be cut, which the fill keeps to. A table the
