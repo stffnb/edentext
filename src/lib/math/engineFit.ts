@@ -8,7 +8,7 @@ const SLACK = 0.05;
 // inside msqrt/mroot too, leaving up to 0.42em blank after the radicand (STIX Two Math's
 // glyph assembly); all three do it for the inline-block a formula sits in. Right
 // margins take both back; they are kept per source, so a formula typeset off screen gets them.
-interface Fit { rads: string[]; math: string; size: string; fit: string | null; box: string }
+interface Fit { rads: string[]; fences: string[]; math: string; size: string; fit: string | null; box: string }
 const fitted = new Map<string, Fit>();
 const KEEP = 500;   // sources remembered; an editing session mints a new one per change
 
@@ -22,14 +22,16 @@ function scaleAt(el: Element): number {
 }
 
 const radicals = (root: ParentNode) => Array.from(root.querySelectorAll('msqrt, mroot')) as unknown as HTMLElement[];
+const fences = (root: ParentNode) => Array.from(root.querySelectorAll('mo[stretchy="true"]')) as unknown as HTMLElement[];
 const mathOf = (root: ParentNode) => root.querySelector('math') as unknown as HTMLElement | null;
 
 /** Puts the trims last measured for `key` on the formula under `root`. */
 export function applyFitted(root: ParentNode, key: string): void {
   const got = fitted.get(key);
-  const rads = radicals(root), math = mathOf(root);
-  if (!got || got.rads.length !== rads.length || !math) return;
+  const rads = radicals(root), fs = fences(root), math = mathOf(root);
+  if (!got || got.rads.length !== rads.length || got.fences.length !== fs.length || !math) return;
   rads.forEach((r, i) => { r.style.marginRight = got.rads[i]; });
+  fs.forEach((f, i) => { f.style.marginInline = got.fences[i]; });
   math.style.marginRight = got.math;
   math.style.fontSize = got.size;
   if (got.fit) math.setAttribute('data-fit', got.fit); else math.removeAttribute('data-fit');
@@ -80,6 +82,38 @@ export function fitRadicals(root: ParentNode): void {
   }
 }
 
+// STIX Two Math's vertical variants of the fences (ink heights, advances; 1/1000 em) and
+// their glyph assembly's advance (none: the largest variant). Fetched from its MATH table.
+const STEPS = [932, 1186, 1426, 1666, 1906, 2144, 2384, 2624, 2864, 3100, 3340, 3580, 3820];
+const PAREN = { w: [357, 381, 404, 427, 450, 473, 496, 519, 542, 564, 587, 610, 633], asm: 484 };
+const SQUARE = { w: [349, 370, 390, 409, 429, 449, 469, 488, 508, 528, 548, 567, 587], asm: 585 };
+const CURLY = { w: [327, 350, 372, 393, 415, 437, 458, 480, 501, 523, 545, 566, 588], asm: 600 };
+const ANGLE = { w: [339, 369, 397, 424, 452, 480, 508, 536, 564, 591, 619, 647, 675], asm: 0 };
+const VARIANTS: Record<string, { w: number[]; asm: number }> = {
+  '(': PAREN, ')': PAREN, '[': SQUARE, ']': SQUARE, '\u230a': SQUARE, '\u230b': SQUARE, '\u2308': SQUARE, '\u2309': SQUARE,
+  '{': CURLY, '}': CURLY, '\u27e8': ANGLE, '\u27e9': ANGLE, '|': { w: [267], asm: 267 }, '\u2016': { w: [427], asm: 427 },
+};
+
+/** Takes back the blank Chromium leaves round a stretched fence under `root`: it boxes the sign
+ *  at its widest variant and centres the one it draws (picked by height, the box's). Firefox
+ *  and WebKit box the drawn one, so nothing is left to take. */
+export function fitFences(root: ParentNode): void {
+  const all = fences(root);
+  if (!all.length) return;
+  const k = scaleAt(all[0]);
+  for (const mo of all) {
+    const v = VARIANTS[mo.textContent ?? ''];
+    const box = mo.getBoundingClientRect();
+    if (!v || !box.width) continue;
+    const fs = (parseFloat(getComputedStyle(mo).fontSize) || 16) * k;
+    const h = box.height / fs * 1000;
+    const i = STEPS.findIndex((s, j) => j < v.w.length && s >= h - 20);
+    const drawn = i >= 0 ? v.w[i] : v.asm || v.w[v.w.length - 1];
+    const blank = box.width / fs - drawn / 1000;
+    mo.style.marginInline = blank > SLACK ? `${-(blank / 2).toFixed(4)}em` : '';
+  }
+}
+
 // The math's right margin (em; null: leave it) that makes its inline-block holder end where
 // it does: wider by the estimate, or narrower (WebKit, a stretched accent). Reads only.
 function holderTrim(holder: HTMLElement): string | null {
@@ -105,7 +139,7 @@ export function fitFormulas(holders: HTMLElement[]): void {
     const math = mathOf(h), b = boxes[i];
     if (math && b) { math.style.fontSize = b.size; h.style.minWidth = b.box; }
   });
-  for (const h of live) fitRadicals(h);
+  for (const h of live) { fitRadicals(h); fitFences(h); }
   const trims = live.map(holderTrim);
   live.forEach((h, i) => {
     const math = mathOf(h);
@@ -114,7 +148,7 @@ export function fitFormulas(holders: HTMLElement[]): void {
     const key = h.dataset.fitKey;
     if (key == null) return;
     fitted.delete(key);
-    fitted.set(key, { rads: radicals(h).map((r) => r.style.marginRight), math: math.style.marginRight, size: math.style.fontSize, fit: math.getAttribute('data-fit'), box: h.style.minWidth });
+    fitted.set(key, { rads: radicals(h).map((r) => r.style.marginRight), fences: fences(h).map((f) => f.style.marginInline), math: math.style.marginRight, size: math.style.fontSize, fit: math.getAttribute('data-fit'), box: h.style.minWidth });
     if (fitted.size > KEEP) fitted.delete(fitted.keys().next().value!);
   });
 }
@@ -135,10 +169,13 @@ export function fitWhenPlaced(holder: HTMLElement, key: string): void {
   doc.fonts.addEventListener('loadingdone', () => fitFormulas(Array.from(doc.querySelectorAll<HTMLElement>('[data-fit-key]'))));
 }
 
-/** The radical's own right margin where `fitRadicals` set one, in screen px (0 or negative). */
-export function radicalTrim(el: Element): number {
-  if (el.localName !== 'msqrt' && el.localName !== 'mroot') return 0;
-  return Math.min(0, parseFloat(getComputedStyle(el).marginRight) || 0) * scaleAt(el);
+/** The blank `fitRadicals`/`fitFences` took back inside `el`'s box, in screen px (0 or positive). */
+export function fittedBlank(el: Element): { left: number; right: number } {
+  const fence = el.localName === 'mo' && (el as HTMLElement).style.marginInline !== '';
+  if (!fence && el.localName !== 'msqrt' && el.localName !== 'mroot') return { left: 0, right: 0 };
+  const cs = getComputedStyle(el), k = scaleAt(el);
+  const right = -Math.min(0, parseFloat(cs.marginRight) || 0) * k;
+  return { left: fence ? right : 0, right };
 }
 
 // WebKit sets a fixed accent whose mark has no wide forms in the font (every narrow one
@@ -154,12 +191,19 @@ const SLANT = 0.21;
 const TALL = /[A-Zbdfhklt\u0391-\u03a9\u03b2\u03b4\u03b6\u03b8\u03bb\u03be\u03c6\u03c8]/;
 
 /** Puts accents where the engine misplaces them under `root`: WebKit's narrow ones down onto
- *  their base, Chromium's and WebKit's over a single italic letter towards its slant, Gecko's braces. */
+ *  their base, Chromium's and WebKit's over a single italic letter towards its slant, Gecko's braces.
+ *  A table's columns are 0.8em apart (WebKit's 0.47em) and none at its edges, as TeX's and Gecko's. */
 export function lowerAccents(root: ParentNode): void {
+  root.querySelectorAll<HTMLElement>('mtd').forEach((td) => {
+    td.style.paddingLeft = td.previousElementSibling ? '0.4em' : '0';
+    td.style.paddingRight = td.nextElementSibling ? '0.4em' : '0';
+  });
   if (webkit) {
     root.querySelectorAll<HTMLElement>('mover[accent="true"] > mo[stretchy="false"]:not([mathsize])').forEach((mo) => {
       mo.style.marginBottom = '-0.53em';
     });
+    // Its under-brace glyph reaches higher: under a fraction's strut (spaced 'lo') 3.0pt, now 3.6 (C/F 3.75).
+    root.querySelectorAll('munder[accentunder="true"] > mfrac > mrow > mspace[depth="0.145em"]').forEach((s) => s.setAttribute('depth', '0.195em'));
     // A token in a face of its own (formulaFonts) left the stretched and large signs in
     // another face (⇌ blank, ∫ small): they then name the math font themselves.
     if (root.querySelector('mi[style*="font-family"], mn[style*="font-family"], mtext[style*="font-family"]')) {
@@ -167,6 +211,8 @@ export function lowerAccents(root: ParentNode): void {
     }
   }
   if (gecko) {
+    // Gecko spaces a table by its attributes on top of the cells' padding (a 3-row one 78px against 54).
+    root.querySelectorAll('mtable').forEach((t) => { t.setAttribute('rowspacing', '0'); t.setAttribute('columnspacing', '0'); });
     // Gecko sets a brace 0.05em further off its base, an under-brace's label 0.1em lower and
     // an over-brace's 0.05em higher (moved, as a margin there moved it 0.2em).
     root.querySelectorAll<HTMLElement>('mo').forEach((mo) => {

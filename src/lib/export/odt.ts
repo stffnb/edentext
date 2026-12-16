@@ -6017,7 +6017,7 @@ function declareEmbeddedFonts(xml: string, srcByFamily: Map<string, string>): st
 function formulaObjectXml(f: FormulaExport): string {
   const ast = parseLatex(f.latex);
   // The style is always written: a formula object that states none is read at full size.
-  return `<?xml version="1.0" encoding="UTF-8"?>${mathmlDocument(ast, f.display, f.latex, astToStarMath(ast), f.displayStyle, f.spacing)}`;
+  return `<?xml version="1.0" encoding="UTF-8"?>${mathmlDocument(ast, f.display, f.latex, astToStarMath(ast, f.fonts?.size, f.fonts?.scaleAll), f.displayStyle, f.spacing, { base: f.fonts?.size })}`;
 }
 
 // Resolve formula sentinels: swap each MTH{i}MTH for a <draw:frame> pointing at an

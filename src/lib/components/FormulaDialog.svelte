@@ -1,7 +1,8 @@
 <script lang="ts">
   import { t } from '../i18n/i18n.svelte';
   import { formulaMathml } from '../editor/extensions/formula';
-  import { fitRadicals, lowerAccents } from '../math/engineFit';
+  import type { FormulaFonts } from '../math/formulaFonts';
+  import { fitFences, fitRadicals, lowerAccents } from '../math/engineFit';
   // LibreOffice's Formula Editor, one dialog: typeset preview on top, LaTeX source
   // below, an element palette between them. The parent owns `open` and decides whether
   // Apply inserts a new formula or updates the one being edited.
@@ -11,6 +12,7 @@
     initialDisplay = false,
     displayStyle = null,
     spacing = null,
+    fonts = null,
     onApply,
   }: {
     open?: boolean;
@@ -19,6 +21,7 @@
     /** The edited formula's own style (formula.ts), kept by Apply. */
     displayStyle?: boolean | null;
     spacing?: 'lo' | null;
+    fonts?: FormulaFonts | null;
     onApply: (latex: string, display: boolean) => void;
   } = $props();
 
@@ -103,9 +106,9 @@
     else if (!open && el.open) el.close();
   });
 
-  const preview = $derived(formulaMathml(latex || '\\square ', display, displayStyle, spacing));
+  const preview = $derived(formulaMathml(latex || '\\square ', display, displayStyle, spacing, fonts));
   let previewEl = $state<HTMLElement | null>(null);
-  $effect(() => { void preview; if (previewEl) { lowerAccents(previewEl); fitRadicals(previewEl); } });
+  $effect(() => { void preview; if (previewEl) { lowerAccents(previewEl); fitRadicals(previewEl); fitFences(previewEl); } });
 
   function insert(snip: string) {
     const el = input;

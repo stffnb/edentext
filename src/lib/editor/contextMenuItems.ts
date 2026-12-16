@@ -342,7 +342,7 @@ function objectEntries(editor: Editor, node: PMNode | null, pos: number): MenuEn
     }
     case 'formula':
       return [{ kind: 'item', label: m.editFormula, run: () => window.dispatchEvent(new CustomEvent(EDIT_FORMULA_EVENT, {
-        detail: { pos, latex: node.attrs.latex, display: node.attrs.display },
+        detail: { pos, latex: node.attrs.latex, display: node.attrs.display, displayStyle: node.attrs.displayStyle, spacing: node.attrs.spacing, fonts: node.attrs.fonts ?? null },
       })) },
       ...(editor.can().numberEquation() ? [{ kind: 'item', label: m.numberEquation, run: () => whenUnlocked(() => editor.chain().focus().numberEquation().run()) } as MenuEntry] : []),
       sep];

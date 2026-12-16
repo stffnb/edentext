@@ -993,7 +993,8 @@ function convertFormulaFrame(frame: Element, ctx: Ctx): Node | null {
   const inline = obj.getElementsByTagNameNS(NS.math, 'math')[0];
   const mathEl = inline ?? loadFormulaObject(obj.getAttributeNS(NS.xlink, 'href'), ctx);
   if (!mathEl) return null;
-  const got = parseMathml(mathEl);
+  const fonts = inline ? null : readFormulaFonts(loadObjectDoc(objectFile(obj.getAttributeNS(NS.xlink, 'href'), 'settings.xml'), ctx));
+  const got = parseMathml(mathEl, fonts?.size);
   const latex = got.latex ?? astToLatex(got.ast);
   if (!latex.trim()) return null;
   const gp = ctx.resolver.frameGraphicProps(frame.getAttributeNS(NS.draw, 'style-name'));
@@ -1004,7 +1005,6 @@ function convertFormulaFrame(frame: Element, ctx: Ctx): Node | null {
   const own = style == null ? true : style === display ? null : style;
   // Spaced as LibreOffice draws it where LibreOffice wrote it (no LaTeX of ours) or we said so.
   const spacing = got.latex == null || got.spacing === 'lo' ? 'lo' : null;
-  const fonts = inline ? null : readFormulaFonts(loadObjectDoc(objectFile(obj.getAttributeNS(NS.xlink, 'href'), 'settings.xml'), ctx));
   return { type: 'formula', attrs: { latex, display, ...(spacing ? { spacing } : {}), ...(fonts ? { fonts } : {}), ...(own != null ? { displayStyle: own } : {}), ...formulaFrameBox(frame, ctx), ...(gap ? { wrapDist: gap } : {}) } };
 }
 

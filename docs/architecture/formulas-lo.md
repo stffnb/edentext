@@ -95,7 +95,11 @@ at it whatever the paragraph's size, 11pt in a measured guide) and each face's i
 switches (`Font…IsItalic`/`IsBold`, variables italic by default): both are read into `fonts`
 (`size`, `italic`, `bold`, only what differs from the defaults), drawn (the `<math>` at that
 size, which `boxFit` scales from; a switched token as `font-style`/`font-weight`) and written
-back. WebKit then drew a stretched or large sign in another face (⇌ blank, ∫ text-sized), so
+back. **Scale all brackets** (`IsScaleAllBrackets`, `fonts.scaleAll`) makes LibreOffice scale a plain
+pair as `left( right)`: drawn so on screen (`pairBrackets`), written back with the pair as StarMath's
+own `( … )` (a lone bracket stays `\(`); its MathML keeps `stretchy="false"`, as LibreOffice's.
+A headless re-save resets the object's settings (probed in 26.8: base size and this alike, a LibreOffice bug).
+WebKit then drew a stretched or large sign in another face (⇌ blank, ∫ text-sized), so
 there every `mo` names STIX itself; in Gecko that broke the integral, so only there.
 Word has no per-formula font: OMML's `m:mathFont` is one math font for the document, so DOCX drops it.
 

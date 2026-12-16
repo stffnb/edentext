@@ -553,10 +553,13 @@ describe.skipIf(!SOFFICE)('LibreOffice round-trip (needs soffice on PATH)', () =
       '\\overset{b}{a}', '\\underset{i}{\\overset{n}{x+y}}', '\\Gamma +\\varGamma ', '\\boldsymbol{a}', '\\widehat{ab}',
       '\\begin{matrix}a=1 \\\\ \\frac{b}{c}\\end{matrix}', '\\overbrace{a+b}^{n}', '\\underbrace{x}_{i}', '\\phantom{a}+b',
       '\\sout{acb}', 'b{\\tiny a}', 'b{\\mathsize{16pt} a}', '{\\Large x}', '\\overbrace{\\frac{a}{b}}^{n}', '\\mathit{pdf}(x)', '\\int_{0}^{1} x'];
+    const scaled = 'x(\\frac{a}{b}){\\mathsize{16pt} c}';
     const doc: N = { type: 'doc', content: [
       P(null, T('Inline: '), { type: 'formula', attrs: { latex: inline, display: false, fonts: { variables: 'Liberation Sans', numbers: 'Liberation Mono', size: 11, italic: { variables: false }, bold: { numbers: true } } } }, T(' im Text.')),
       P(null, F(block, true)),
       ...constructs.map((src) => P(null, T('F: '), F(src, false))),
+      // An 11pt object that scales all brackets: its size in points is against that base.
+      P(null, T('S: '), { type: 'formula', attrs: { latex: scaled, display: false, fonts: { size: 11, scaleAll: true } } }),
     ] };
     mkdirSync(RT, { recursive: true });
     writeFileSync(`${RT}/math.odt`, await buildOdt(doc, margins, 'portrait'));
@@ -565,13 +568,13 @@ describe.skipIf(!SOFFICE)('LibreOffice round-trip (needs soffice on PATH)', () =
 
     // LibreOffice keeps them as real formula sub-documents (it adds its own settings.xml).
     const names = Object.keys(unzipSync(resaved)).filter((p) => /content\.xml$/.test(p) && p !== 'content.xml');
-    check('LO math: every object survives as a sub-document', names.length === 2 + constructs.length, names);
+    check('LO math: every object survives as a sub-document', names.length === 3 + constructs.length, names);
 
     const res = importOdt(resaved);
     check('LO math: no warnings', res.warnings.length === 0, res.warnings);
     const found: N[] = [];
     (function walk(n: N) { if (n.type === 'formula') found.push(n); for (const c of n.content ?? []) walk(c); })(res.content);
-    check('LO math: every formula comes back', found.length === 2 + constructs.length, found.length);
+    check('LO math: every formula comes back', found.length === 3 + constructs.length, found.length);
     const lost = constructs.filter((src, i) => found[2 + i]?.attrs?.latex !== src)
       .map((src) => `${src} → ${found[2 + constructs.indexOf(src)]?.attrs?.latex}`);
     check('LO math: every construct survives', lost.length === 0, lost);
@@ -580,6 +583,12 @@ describe.skipIf(!SOFFICE)('LibreOffice round-trip (needs soffice on PATH)', () =
     check('LO math: inline source survives', found[0]?.attrs?.latex === inline, found[0]?.attrs?.latex);
     // The object's own fonts, base size and italic/bold switches ride its settings.xml; one left at the defaults stays unnamed.
     check('LO math: an object\'s fonts survive', JSON.stringify(found[0]?.attrs?.fonts) === '{"variables":"Liberation Sans","numbers":"Liberation Mono","size":11,"italic":{"variables":false},"bold":{"numbers":true}}' && !found[1]?.attrs?.fonts, found.slice(0, 2).map((f) => f.attrs?.fonts));
+    // Its plain pair goes out as StarMath's own, which LibreOffice scales (written back as it came); a
+    // headless re-save resets this object's settings to the defaults, so they are checked in our file.
+    const last = found[2 + constructs.length]?.attrs;
+    const ours = strFromU8(unzipSync(readFileSync(`${RT}/math.odt`))[`Formula${3 + constructs.length}/settings.xml`] ?? new Uint8Array());
+    check('LO math: a size against an 11pt base and plain brackets that scale survive', last?.latex === scaled
+      && /BaseFontHeight[^>]*>11</.test(ours) && /IsScaleAllBrackets[^>]*>true</.test(ours), [last, ours]);
     check('LO math: display source survives', found[1]?.attrs?.latex === block, found[1]?.attrs?.latex);
     // LibreOffice writes display="block" on every formula it re-saves, so the flag is
     // read off the paragraph instead — an inline formula must not come back displayed.

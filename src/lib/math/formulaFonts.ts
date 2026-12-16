@@ -1,13 +1,14 @@
 // The fonts an ODF formula object sets its letters in (its settings.xml, LibreOffice's
 // Format ▸ Fonts and Font Size): variables, function names, numbers and text, each italic or
-// bold, and the base size. Operators and brackets stay in the math font. See formulas-lo.md.
+// bold, the base size, and whether every bracket scales. Operators and brackets stay in the math font. See formulas-lo.md.
 
 import { cssFontFamily } from '../styles/styleSheet';
 
 export type FontKey = 'variables' | 'functions' | 'numbers' | 'text';
-/** Faces by name, the base size in pt and the italic/bold switches that differ from LibreOffice's. */
+/** Faces by name, the base size in pt, the italic/bold switches that differ from LibreOffice's
+ *  and its "scale all brackets" (Format ▸ Spacing ▸ Brackets). */
 export type FormulaFonts = Partial<Record<FontKey, string>> & {
-  size?: number; italic?: Partial<Record<FontKey, boolean>>; bold?: Partial<Record<FontKey, boolean>>;
+  size?: number; italic?: Partial<Record<FontKey, boolean>>; bold?: Partial<Record<FontKey, boolean>>; scaleAll?: boolean;
 };
 export const FORMULA_FONT_KEYS = ['variables', 'functions', 'numbers', 'text'] as const;
 const CONFIG: Record<FontKey, string> = { variables: 'Variables', functions: 'Functions', numbers: 'Numbers', text: 'Text' };
@@ -32,6 +33,7 @@ export function readFormulaFonts(settings: Document | null): FormulaFonts | null
   }
   const size = parseFloat(item('BaseFontHeight') ?? '');
   if (size > 0 && size !== DEFAULT_SIZE) out.size = size;
+  if (item('IsScaleAllBrackets') === 'true') out.scaleAll = true;
   return formulaFonts(out);
 }
 
@@ -58,6 +60,7 @@ export function formulaFonts(v: unknown): FormulaFonts | null {
   const italic = flags(o.italic), bold = flags(o.bold);
   if (italic) out.italic = italic;
   if (bold) out.bold = bold;
+  if (o.scaleAll === true) out.scaleAll = true;
   return Object.keys(out).length ? out : null;
 }
 
@@ -69,7 +72,8 @@ export function formulaSettingsXml(fonts: FormulaFonts): string {
   const items = FORMULA_FONT_KEYS.map((k) => (fonts[k] ? item(`FontName${CONFIG[k]}`, 'string', xmlEsc(fonts[k]!)) : '')
     + (fonts.italic?.[k] != null ? item(`Font${CONFIG[k]}IsItalic`, 'boolean', String(fonts.italic[k])) : '')
     + (fonts.bold?.[k] != null ? item(`Font${CONFIG[k]}IsBold`, 'boolean', String(fonts.bold[k])) : '')).join('')
-    + (fonts.size ? item('BaseFontHeight', 'short', String(Math.round(fonts.size))) : '');
+    + (fonts.size ? item('BaseFontHeight', 'short', String(Math.round(fonts.size))) : '')
+    + (fonts.scaleAll ? item('IsScaleAllBrackets', 'boolean', 'true') : '');
   return '<?xml version="1.0" encoding="UTF-8"?><office:document-settings xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"'
     + ' xmlns:config="urn:oasis:names:tc:opendocument:xmlns:config:1.0" office:version="1.3"><office:settings>'
     + `<config:config-item-set config:name="ooo:configuration-settings">${items}</config:config-item-set></office:settings></office:document-settings>`;

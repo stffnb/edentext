@@ -3,7 +3,7 @@
 // (never re-emitted verbatim), so nothing untrusted reaches the NodeView's innerHTML.
 
 import {
-  type MathNode, type TxtKind, row, txt, classify, FUNCS, ACCENTS, accentOf, accentNode, INVISIBLE, isFunc, isNaryOp,
+  type MathNode, type TxtKind, row, txt, pairBrackets, classify, FUNCS, ACCENTS, accentOf, accentNode, INVISIBLE, isFunc, isNaryOp,
   normColor, colored, joinColors, styledChar, sizeRatio, sizeOf, type StrikeDir,
   astToLatex, parseLatex,
 } from './latex';
@@ -43,10 +43,16 @@ const opensBracket = (n: MathNode | undefined): boolean => isOp(n) || ((n?.k ===
 // LibreOffice spacing: every neighbour in a row a tenth of the font apart (its 10 % horizontal
 // distance), operators and relations too, where TeX sets relations a quarter em off.
 let loSpacing = false;
+// The object's base size (pt), which a size in points is against, and LibreOffice's
+// "scale all brackets": a plain bracket pair stretches over what it holds, as a fence.
+let baseSize = 12;
+let scaleAll = false;
+export interface FormulaObject { base?: number; scaleAll?: boolean }
 const LO_GAP = '<mspace width="0.1em"/>';
 const INTEGRALS = /^[∫∬∭∮∯∰]$/;
 
-function rowMathml(xs: MathNode[]): string {
+function rowMathml(all: MathNode[]): string {
+  const xs = scaleAll ? pairBrackets(all) : all;
   if (loSpacing) {
     // A function name keeps its thin space before the argument (measured alike there), none
     // before a bracket: LibreOffice sets ln(x) tight.
@@ -162,7 +168,7 @@ export function astToMathml(n: MathNode): string {
     case 'phantom': return `<mphantom>${astToMathml(n.x)}</mphantom>`;
     // Chromium draws no menclose: the line is a background (printed too), where the others draw theirs.
     case 'strike': return `<menclose notation="${STRIKES[n.dir]}" style="background:${STRIKE_BG[n.dir]};print-color-adjust:exact">${astToMathml(n.x)}</menclose>`;
-    case 'size': return `<mstyle mathsize="${+(sizeRatio(n.size) * 100).toFixed(2)}%">${astToMathml(n.x)}</mstyle>`;
+    case 'size': return `<mstyle mathsize="${+(sizeRatio(n.size, baseSize) * 100).toFixed(2)}%">${astToMathml(n.x)}</mstyle>`;
     // MathML Core has no mathcolor (Chromium ignores it): the style carries it on screen.
     case 'color': return `<mstyle mathcolor="${n.color}" style="color:${n.color}">${astToMathml(n.x)}</mstyle>`;
   }
@@ -173,11 +179,13 @@ export type FormulaSpacing = 'lo' | null;
 
 // The full <math> element for one formula. `displayStyle` (default: as `display`) sets
 // fractions and limits at full size in an inline formula, or small in a displayed one.
-export function mathmlDocument(latexAst: MathNode, display: boolean, latex?: string, starMath?: string, displayStyle?: boolean | null, spacing: FormulaSpacing = null): string {
-  // A file (annotated) names its spacing, which its own application draws; the screen draws it.
+export function mathmlDocument(latexAst: MathNode, display: boolean, latex?: string, starMath?: string, displayStyle?: boolean | null, spacing: FormulaSpacing = null, object: FormulaObject | null = null): string {
+  // A file (annotated) names its spacing and scaling, which its own application draws; the screen draws them.
   loSpacing = spacing === 'lo' && latex == null;
+  scaleAll = !!object?.scaleAll && latex == null;
+  baseSize = object?.base ?? 12;
   let inner: string;
-  try { inner = astToMathml(latexAst); } finally { loSpacing = false; }
+  try { inner = astToMathml(latexAst); } finally { loSpacing = false; scaleAll = false; baseSize = 12; }
   // A table sets its cells small; one at full size throughout (LibreOffice's) keeps them so.
   const body = `<mrow>${inner}</mrow>`.replace(/<mtable>/g, displayStyle ? '<mtable displaystyle="true">' : '<mtable>');
   // The LaTeX source rides along so our own documents re-import losslessly; a foreign
@@ -228,13 +236,13 @@ let fromStarMath = false;
 // Several-letter <mi>s with no variant: StarMath tells an identifier (italic) from `func df`.
 let bareNames: MathNode[] = [];
 
-// mathsize as a size switch: LibreOffice writes points against its 12pt base.
+// mathsize as a size switch: LibreOffice writes points against the object's base.
 const NAMED_SIZE: Record<string, number> = { small: 0.8, normal: 1, big: 1.2 };
 function sized(el: Element, x: MathNode): MathNode {
   const v = (el.getAttribute('mathsize') ?? '').trim();
   const m = /^([\d.]+)\s*(pt|px|%|em)?$/.exec(v);
-  const ratio = NAMED_SIZE[v] ?? (m ? +m[1] / ({ pt: 12, px: 16, '%': 100, em: 1 }[m[2] ?? 'em'] ?? 1) : 1);
-  const size = sizeOf(ratio);
+  const ratio = NAMED_SIZE[v] ?? (m ? +m[1] / ({ pt: baseSize, px: baseSize * 4 / 3, '%': 100, em: 1 }[m[2] ?? 'em'] ?? 1) : 1);
+  const size = sizeOf(ratio, baseSize);
   return size != null ? { k: 'size', size, x } : x;
 }
 
@@ -429,14 +437,15 @@ function varied(s: string, variant: string, lone: boolean): MathNode {
 
 // The <math> root of an ODF formula → AST. Prefers our own LaTeX annotation when the
 // document is one we wrote, so a round trip is exact rather than merely equivalent.
-export function parseMathml(mathEl: Element): { latex: string | null; ast: MathNode; display: boolean; displayStyle: boolean | null; spacing: FormulaSpacing } {
+export function parseMathml(mathEl: Element, base = 12): { latex: string | null; ast: MathNode; display: boolean; displayStyle: boolean | null; spacing: FormulaSpacing } {
   const ann = Array.from(mathEl.getElementsByTagName('*'))
     .find(e => e.localName === 'annotation' && e.getAttribute('encoding') === 'application/x-tex');
   const sm = Array.from(mathEl.getElementsByTagName('*')).find(e => e.localName === 'annotation' && e.getAttribute('encoding') === 'StarMath 5.0');
   fromStarMath = !!sm?.textContent && !ann;
   bareNames = [];
   let ast: MathNode;
-  try { ast = parseMathmlNode(mathEl); } finally { fromStarMath = false; }
+  baseSize = base;
+  try { ast = parseMathmlNode(mathEl); } finally { fromStarMath = false; baseSize = 12; }
   const names = bareNames;
   bareNames = [];
   return {

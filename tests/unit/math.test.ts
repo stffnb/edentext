@@ -3,6 +3,7 @@ import { JSDOM } from 'jsdom';
 import { parseLatex, astToLatex } from '../../src/lib/math/latex';
 import { astToMathml, mathmlDocument, parseMathml } from '../../src/lib/math/mathml';
 import { astToOmml, ommlDocument, parseOmml } from '../../src/lib/math/omml';
+import { astToStarMath } from '../../src/lib/math/starmath';
 import { applyFormulaFonts, formulaSettingsXml, readFormulaFonts } from '../../src/lib/math/formulaFonts';
 
 const parseXml = (xml: string): Element => {
@@ -215,6 +216,19 @@ describe('MathML', () => {
       + item('FontNumbersIsBold', 'boolean', 'true') + item('FontTextIsItalic', 'boolean', 'false') + item('FontNameText', 'string', 'Liberation Serif')))!;
     expect(fonts).toEqual({ size: 11, italic: { variables: false }, bold: { numbers: true } });
     expect(readFormulaFonts(parseXml(formulaSettingsXml(fonts)).ownerDocument)).toEqual(fonts);
+    // "Scale all brackets" goes back as it came, and stretches a plain pair on screen only.
+    const scaled = readFormulaFonts(settings(item('IsScaleAllBrackets', 'boolean', 'true')))!;
+    expect(readFormulaFonts(parseXml(formulaSettingsXml(scaled)).ownerDocument)).toEqual({ scaleAll: true });
+    const pair = (src: string, file?: string) => parseXml(mathmlDocument(parseLatex(src), false, file, undefined, null, null, scaled));
+    expect(Array.from(pair('x(\\frac{a}{b}[c])').querySelectorAll('mo'), (m) => m.getAttribute('stretchy'))).toEqual(['true', 'true', 'true', 'true']);
+    expect(pair('x(\\frac{a}{b}[c]', 'x').querySelectorAll('mo[stretchy="true"]')).toHaveLength(0);
+    expect(pair('(a(b)', null as unknown as undefined).querySelectorAll('mo[stretchy="true"]')).toHaveLength(2);
+    expect(astToStarMath(parseLatex('x(\\frac{a}{b})\\{c\\}'), 11, true)).toBe('x ( {{a} over {b}} ) lbrace {c} rbrace');
+    // A size in points is against the object's base, read and written alike (LibreOffice's absolute `size 16`).
+    const big = parseXml('<math xmlns="http://www.w3.org/1998/Math/MathML"><mrow><mi>b</mi><mstyle mathsize="16pt"><mi>a</mi></mstyle><mstyle mathsize="13.2pt"><mi>c</mi></mstyle></mrow></math>');
+    expect(astToLatex(parseMathml(big, 11).ast)).toBe('b{\\mathsize{16pt} a}{\\large c}');
+    expect(astToStarMath(parseLatex('{\\mathsize{16pt} a}{\\large c}'), 11)).toBe('size 16 {a} size 13.2 {c}');
+    expect(mathmlDocument(parseLatex('{\\mathsize{16pt} a}'), false, undefined, undefined, null, null, { base: 11 })).toContain('mathsize="145.45%"');
     expect(readFormulaFonts(settings(item('BaseFontHeight', 'short', '12') + item('FontVariablesIsItalic', 'boolean', 'true')))).toBeNull();
     const drawn = document.createElement('span');
     drawn.innerHTML = mathmlDocument(parseLatex('x+2'), false);

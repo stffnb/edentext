@@ -2,7 +2,7 @@
 // object carries it as an annotation beside the MathML: LibreOffice builds its formula from
 // that text and reads the MathML alone poorly (it drops every accent, probed in 26.8).
 
-import { type MathNode, FUNCS, SYMBOLS, sizeRatio, colorHex, isBrace } from './latex';
+import { type MathNode, FUNCS, SYMBOLS, sizeRatio, colorHex, isBrace, pairBrackets } from './latex';
 
 const SM_COLORS = new Set(['black', 'blue', 'green', 'red', 'cyan', 'magenta', 'yellow', 'white', 'gray', 'lime', 'maroon', 'navy', 'olive', 'purple', 'silver', 'teal', 'aqua', 'fuchsia', 'orange']);
 
@@ -33,15 +33,25 @@ for (const [name, ch] of Object.entries(SYMBOLS)) {
   else if (/^var[A-Z]/.test(name)) GREEK_SM.set(ch, `%i${name.slice(3).toUpperCase()}`);
 }
 const quote = (s: string) => `"${s.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
-const group = (n: MathNode) => `{${astToStarMath(n)}}`;
+const group = (n: MathNode) => `{${starMath(n)}}`;
 
 function fenceSide(ch: string, side: 0 | 1): string {
   return FENCE_SM[ch]?.[side] ?? (/^[#%&"_^~`\\]$/.test(ch) ? 'none' : ch);
 }
 
-export function astToStarMath(n: MathNode): string {
+// The object's base size (pt): a size in points is written as it is, a named one against it.
+// Where it scales all brackets, a plain pair is StarMath's plain pair, which it then scales.
+let base = 12;
+let pairs: Set<MathNode> | null = null;
+export function astToStarMath(n: MathNode, objectBase?: number, scaleAll = false): string {
+  base = objectBase ?? 12;
+  pairs = scaleAll ? new Set() : null;
+  try { return starMath(n); } finally { base = 12; pairs = null; }
+}
+
+function starMath(n: MathNode): string {
   switch (n.k) {
-    case 'row': return n.xs.map(astToStarMath).join(' ');
+    case 'row': return (pairs ? pairBrackets(n.xs, pairs) : n.xs).map(starMath).join(' ');
     case 'txt':
       if (n.kind === 'f') return FUNCS.includes(n.s) ? `func ${n.s}` : quote(n.s);
       if (n.kind === 'n') return /^[0-9.]+$/.test(n.s) ? n.s : quote(n.s);
@@ -55,14 +65,15 @@ export function astToStarMath(n: MathNode): string {
       if (n.lim && isBrace(n.base) && n.base.k === 'acc') {
         const label = n.base.name === 'overbrace' ? n.sup : n.sub;
         const rest = n.base.name === 'overbrace' ? n.sub && ` csub ${group(n.sub)}` : n.sup && ` csup ${group(n.sup)}`;
-        const brace = `${group(n.base.x)} ${n.base.name} {${label ? astToStarMath(label) : ''}}`;
+        const brace = `${group(n.base.x)} ${n.base.name} {${label ? starMath(label) : ''}}`;
         return rest ? `{${brace}}${rest}` : brace;
       }
       const [l, h] = n.lim ? ['csub', 'csup'] : ['_', '^'];
       return `${group(n.base)}${n.sub ? ` ${l} ${group(n.sub)}` : ''}${n.sup ? ` ${h} ${group(n.sup)}` : ''}`;
     }
     case 'sqrt': return n.index ? `nroot ${group(n.index)} ${group(n.x)}` : `sqrt ${group(n.x)}`;
-    case 'fence': return `left ${fenceSide(n.open, 0)} ${astToStarMath(n.x)} right ${fenceSide(n.close, 1)}`;
+    case 'fence': if (pairs?.has(n)) return `${FENCE_SM[n.open][0]} ${group(n.x)} ${FENCE_SM[n.close][1]}`;
+      return `left ${fenceSide(n.open, 0)} ${starMath(n.x)} right ${fenceSide(n.close, 1)}`;
     // from/to and csub/csup set limits under and over the sign, _ and ^ beside it.
     case 'nary': {
       const name = NARY_SM[n.op];
@@ -76,12 +87,12 @@ export function astToStarMath(n: MathNode): string {
     case 'acc': if (isBrace(n)) return `${group(n.x)} ${n.name} {}`;
       return `${ACCENT_SM[n.name] ?? 'hat'} ${group(n.x)}`;
     case 'matrix': {
-      const body = `matrix {${n.rows.map((r) => r.map(astToStarMath).join(' # ')).join(' ## ')}}`;
+      const body = `matrix {${n.rows.map((r) => r.map(starMath).join(' # ')).join(' ## ')}}`;
       return n.open || n.close ? `left ${fenceSide(n.open, 0)} ${body} right ${fenceSide(n.close, 1)}` : body;
     }
     case 'phantom': return `phantom ${group(n.x)}`;
     case 'strike': return `overstrike ${group(n.x)}`;
-    case 'size': return `size ${+(sizeRatio(n.size) * 12).toFixed(2)} ${group(n.x)}`;
+    case 'size': return `size ${+(sizeRatio(n.size, base) * base).toFixed(2)} ${group(n.x)}`;
     // LibreOffice has a small gap (`) and a wide one (~).
     case 'space': return n.em >= 1 ? '~' : n.em > 0 ? '`' : '';
   }

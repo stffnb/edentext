@@ -47,8 +47,9 @@ declare module '@tiptap/core' {
 
 // The <math> markup for a formula, built from our own AST — never from foreign XML,
 // so setting it as innerHTML can't smuggle in scripted annotation-xml.
-export function formulaMathml(latex: string, display: boolean, displayStyle: boolean | null = null, spacing: FormulaSpacing = null): string {
-  return mathmlDocument(parseLatex(latex), display, undefined, undefined, displayStyle, spacing);
+// `fonts`: the object's settings, whose base size and bracket scaling change the layout too.
+export function formulaMathml(latex: string, display: boolean, displayStyle: boolean | null = null, spacing: FormulaSpacing = null, fonts: FormulaFonts | null = null): string {
+  return mathmlDocument(parseLatex(latex), display, undefined, undefined, displayStyle, spacing, fonts && { base: fonts.size, scaleAll: fonts.scaleAll });
 }
 
 export const Formula = Node.create({
@@ -163,8 +164,8 @@ export const Formula = Node.create({
  *  (the node view's, and the static print page's). */
 export function renderFormula(dom: HTMLElement, attrs: Record<string, unknown>): void {
   const style = (attrs.displayStyle ?? null) as boolean | null;
-  dom.innerHTML = formulaMathml(attrs.latex as string, !!attrs.display, style, attrs.spacing === 'lo' ? 'lo' : null);
   const fonts = formulaFonts(attrs.fonts);
+  dom.innerHTML = formulaMathml(attrs.latex as string, !!attrs.display, style, attrs.spacing === 'lo' ? 'lo' : null, fonts);
   applyFormulaFonts(dom, fonts);
   lowerAccents(dom);
   // A stored box sets the line as the file's own layout did; the formula is centred in it.
@@ -196,7 +197,7 @@ class FormulaView {
     this.dom.addEventListener('dblclick', (e) => {
       e.preventDefault();
       window.dispatchEvent(new CustomEvent(EDIT_FORMULA_EVENT, {
-        detail: { pos: getPos(), latex: this.node.attrs.latex, display: this.node.attrs.display, displayStyle: this.node.attrs.displayStyle, spacing: this.node.attrs.spacing },
+        detail: { pos: getPos(), latex: this.node.attrs.latex, display: this.node.attrs.display, displayStyle: this.node.attrs.displayStyle, spacing: this.node.attrs.spacing, fonts: formulaFonts(this.node.attrs.fonts) },
       }));
     });
   }

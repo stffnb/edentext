@@ -50,7 +50,8 @@ MathML `mover` with a stretchy ⏞, OMML `m:groupChr` in `m:limUpp`, StarMath `o
 `\phantom` (`mphantom`, `m:phant`), `\sout`/`\cancel`/`\bcancel`/`\xcancel` (`menclose`, a
 hidden `m:borderBox` with its strikes, StarMath `overstrike` for all four), the size switches
 `\tiny`…`\Huge` and `\mathsize{16pt}` for a file's size that matches none (`mstyle mathsize` in %,
-StarMath `size` in pt of its 12pt base, so LibreOffice's `size 16` round-trips; OMML has none). Chromium draws no `menclose`, so the line is also a
+StarMath `size` in pt; points are against the object's base size, 12pt unless its settings say
+otherwise, so LibreOffice's absolute `size 16` round-trips in an 11pt object too; OMML has none). Chromium draws no `menclose`, so the line is also a
 background gradient, where Firefox and WebKit draw theirs on top. A `-` operator is drawn as
 U+2212: Chromium sets `<mo>-</mo>` as a hyphen, a third of the minus' width; a `*` as U+2217, the
 centred asterisk LibreOffice and Word draw (the font's own sits raised). A brace stands off its
@@ -58,7 +59,7 @@ base's line box (0.65em up, 0.22em down) by 0.2em via widthless `mspace` struts 
 engines set an accent on the ink, WebKit's brace touched it. Probed at 12pt against LibreOffice:
 brace to `a+b` 3.1pt (C/F/W 3.1–3.2; Gecko's 0.05em extra taken back by `lowerAccents`), to `x` 5.9 (C 5.2), to a
 fraction's top 5.8: LibreOffice measures from its numerator's line, so spaced 'lo' the strut goes there (5.2).
-Under a fraction (spaced 'lo') a 0.145em strut under its denominator: 3.5 (C/F 3.75, W 3.0); a label
+Under a fraction (spaced 'lo') a 0.145em strut under its denominator: 3.5 (C/F 3.75, W 3.6 at 0.195em); a label
 under a brace 4.0 (moved 0.09em down, C/F/W 3.75–4.1), over one 2.6 (C/W 2.6–3.2, Gecko's moved to 3.0).
 **Not** supported, deliberately: `align` environments, `\substack`, user macros. An unknown macro degrades to `\text{name}` rather than vanishing. `\text{…}` is read verbatim
 (its `^`, `_` and spaces are characters, a `\{` the brace) and set as `mtext` with no-break spaces.
@@ -104,6 +105,10 @@ back with a negative `margin-right`, kept per source (the last 500) so the print
 screen gets it too; `formulaPicture`'s ink box subtracts it. Firefox and WebKit measure no blank.
 Every trim is in em of the unscaled font: client rects are divided by the page zoom's transform
 and the interface size's CSS zoom (`scaleAt`), or a formula laid out at 200 % overlapped by 0.42em.
+
+**Fences in Chromium** are boxed at the widest variant too, the drawn one centred (`\left[\frac{a}{b}\right]`
+27px, F/W 22): `fitFences` finds it by the box's height in STIX's variant table and takes half the blank
+off each side. Table columns are 0.8em apart, none at the edges (inline padding, Gecko's attributes off).
 
 The global reset (`global.css`) leaves MathML's own padding alone (`math * { padding: revert }`):
 a matrix spaces its cells and a fraction its bar by padding, and without it `1 2` read as `12`.

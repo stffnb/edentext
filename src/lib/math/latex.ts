@@ -24,18 +24,41 @@ export type MathNode =
 export type StrikeDir = 'h' | 'u' | 'd' | 'x';
 export const STRIKE_CMD: Record<StrikeDir, string> = { h: 'sout', u: 'cancel', d: 'bcancel', x: 'xcancel' };
 // The size switches, by their size against the formula's. A file's size that none matches is kept
-// in points of the formula's 12pt base (`\mathsize{16pt}`, LibreOffice's `size 16`).
+// in points against the object's base (`\mathsize{16pt}`, LibreOffice's `size 16`; 12pt unless its settings say).
 export const SIZES = { tiny: 0.5, scriptsize: 0.7, footnotesize: 0.8, small: 0.9, large: 1.2, Large: 1.44, LARGE: 1.728, huge: 2.074, Huge: 2.488 };
 export type SizeName = keyof typeof SIZES;
-export const sizeRatio = (size: SizeName | number): number => (typeof size === 'number' ? size / 12 : SIZES[size]);
-export function sizeOf(ratio: number): SizeName | number | null {
+export const sizeRatio = (size: SizeName | number, base = 12): number => (typeof size === 'number' ? size / base : SIZES[size]);
+export function sizeOf(ratio: number, base = 12): SizeName | number | null {
   if (!(ratio > 0) || Math.abs(ratio - 1) < 0.003) return null;
   const named = (Object.keys(SIZES) as SizeName[]).find((n) => Math.abs(SIZES[n] - ratio) < 0.003);
-  return named ?? Math.round(ratio * 1200) / 100;
+  return named ?? Math.round(ratio * base * 100) / 100;
 }
 
 export const row = (xs: MathNode[]): MathNode => (xs.length === 1 ? xs[0] : { k: 'row', xs });
 export const txt = (s: string, kind: TxtKind): MathNode => ({ k: 'txt', s, kind });
+
+const OPENS: Record<string, string> = { '(': ')', '[': ']', '{': '}', '⟨': '⟩', '⌊': '⌋', '⌈': '⌉' };
+const isTxt = (n: MathNode | undefined, s: string) => n?.k === 'txt' && n.kind === 'o' && n.s === s;
+/** A row's plain bracket pairs (same kind, nested ones too) as fences, for LibreOffice's
+ *  "scale all brackets"; `made` collects the fences so made. */
+export function pairBrackets(xs: MathNode[], made?: Set<MathNode>): MathNode[] {
+  const out: MathNode[] = [];
+  for (let i = 0; i < xs.length; i++) {
+    const n = xs[i], close = n.k === 'txt' && n.kind === 'o' ? OPENS[n.s] : undefined;
+    let depth = 0, j = i + 1;
+    for (; close && j < xs.length; j++) {
+      if (isTxt(xs[j], (n as { s: string }).s)) depth++;
+      else if (isTxt(xs[j], close) && !depth--) break;
+    }
+    if (!close || j >= xs.length) { out.push(n); continue; }
+    const fence: MathNode = { k: 'fence', open: (n as { s: string }).s, close, x: row(pairBrackets(xs.slice(i + 1, j), made)) };
+    made?.add(fence);
+    out.push(fence);
+    i = j;
+  }
+  return out;
+}
+
 const EMPTY: MathNode = { k: 'row', xs: [] };
 
 // ---- symbols ---------------------------------------------------------------
@@ -274,7 +297,7 @@ class Parser {
       if (Object.hasOwn(SIZES, this.peekCmd() ?? '') || this.peekCmd() === 'mathsize') {
         const cmd = this.readCmd();
         const pt = cmd === 'mathsize' ? parseFloat(this.rawGroup()) : NaN;
-        const size = cmd !== 'mathsize' ? cmd as SizeName : pt > 0 ? sizeOf(pt / 12) : null;
+        const size = cmd !== 'mathsize' ? cmd as SizeName : pt > 0 ? Math.round(pt * 100) / 100 : null;
         const x = row(this.parseUntil(stop));
         out.push(size == null ? x : { k: 'size', size, x });
         break;
