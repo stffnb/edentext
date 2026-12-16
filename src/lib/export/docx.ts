@@ -47,7 +47,7 @@ import { isCrossRefFormat, isCrossRefKind, type CrossRefFormat, type CrossRefKin
 import { cleanIndexEntry, indexPageText } from '../editor/extensions/indexEntry';
 import { indexKindOf, INDEX_TITLES, INDEX_COLUMN_GAP_CM, type IndexKind, leaderOfLevel, levelLeaders, pagelessLevels, tocSourceStyles } from '../editor/extensions/tableOfContents';
 import { bibSources, citationText, DOCX_BIB_FIELD, DOCX_SOURCE_TYPE, type BibSource } from '../editor/extensions/bibliographyEntry';
-import { DOCX_STYLE_NAME, isCitationStyle, type CitationStyle } from '../utils/citationStyle';
+import { docxBibStyle, isCitationStyle, type CitationStyle, type CiteBrackets } from '../utils/citationStyle';
 import { HEADER_SHADE } from '../editor/extensions/tableHeaderRow';
 import { parseBorderAttr, type BorderLine, type BorderSide } from '../editor/extensions/tableCellBorders';
 import { parseCellPadding, DEFAULT_CELL_PADDING } from '../editor/extensions/tableCellPadding';
@@ -316,6 +316,19 @@ function docCitationStyle(node: TiptapNode): CitationStyle {
     if (found !== 'key') return found;
   }
   return 'key';
+}
+
+// The brackets the bibliography index puts round a number or short name, if its own.
+function docCiteBrackets(node: TiptapNode): CiteBrackets | null {
+  if (node.type === 'tableOfContents' && node.attrs?.index === 'bibliography') {
+    const b = node.attrs.citeBrackets as CiteBrackets | null | undefined;
+    if (b && typeof b === 'object') return b;
+  }
+  for (const child of node.content ?? []) {
+    const found = docCiteBrackets(child);
+    if (found) return found;
+  }
+  return null;
 }
 
 // Word numbers footnotes and endnotes in separate files, so each class counts from 1.
@@ -2818,10 +2831,12 @@ function bibSourceXml(s: BibSource): string {
 // Post-pack pass: the sources the CITATION fields name. Word keeps them in a custom-XML
 // part of their own, which needs its properties part, two relationships and a content
 // type — none of which the package knows about, so all four are minted here.
-function applyBibliographyDocx(bytes: Uint8Array, sources: BibSource[], cite: CitationStyle): Uint8Array {
+function applyBibliographyDocx(bytes: Uint8Array, sources: BibSource[], cite: CitationStyle, brackets: CiteBrackets | null): Uint8Array {
   // The part is also the citation style's only carrier (its StyleName attribute), so a
   // non-default style still writes it with no sources in it.
   if (!sources.length && cite === 'key') return bytes;
+  // Word draws the brackets its style has, so the style is picked by them too.
+  const style = docxBibStyle(cite, brackets);
   const files = unzipSync(bytes);
   const relsPath = 'word/_rels/document.xml.rels';
   const rels = files[relsPath] ? strFromU8(files[relsPath]) : '';
@@ -2830,7 +2845,7 @@ function applyBibliographyDocx(bytes: Uint8Array, sources: BibSource[], cite: Ci
 
   files['customXml/item1.xml'] = strToU8(
     `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>`
-    + `<b:Sources xmlns:b="${B_NS}" SelectedStyle="\\${DOCX_STYLE_NAME[cite]}.XSL" StyleName="${DOCX_STYLE_NAME[cite]}">`
+    + `<b:Sources xmlns:b="${B_NS}" SelectedStyle="\\${style.file}" StyleName="${escapeXml(style.name)}"${style.version ? ` Version="${style.version}"` : ''}>`
     + sources.map(bibSourceXml).join('') + '</b:Sources>');
   files['customXml/itemProps1.xml'] = strToU8(
     `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>`
@@ -5782,7 +5797,7 @@ export async function buildDocx(
   const linked = applyOutlineNumberingDocx(applyListStylesDocx(styled, num.styleLinks()), outlineIndex);
   const formulas = applyPictureBulletsDocx(applyFormulasDocx(applyTextBoxesDocx(linked, docTextBoxes), docFormulas));
   const packed = applyKeptPicturesDocx(applyChartsDocx(docPictureMarks ? applyPictureMarksDocx(formulas) : formulas, docCharts), docKept);
-  const cited = applyBibliographyDocx(applyContentControlsDocx(applyPlaceholdersDocx(applyRubyDocx(packed, docRubies), docPlaceholders), docControls), docSources, docCitationStyle(docJson));
+  const cited = applyBibliographyDocx(applyContentControlsDocx(applyPlaceholdersDocx(applyRubyDocx(packed, docRubies), docPlaceholders), docControls), docSources, docCitationStyle(docJson), docCiteBrackets(docJson));
   // The note configuration goes out whether or not a note exists yet, as Word keeps its
   // own in settings.xml — a document numbering its first footnote from 3 must still say so.
   const withNotePr = applyNotePrDocx(applyDocVarsDocx(applyCustomPropsDocx(cited, props), props, docJson), notesSettings);

@@ -15,14 +15,24 @@ export type BibToken = { field: string } | { text: string };
 const F = (field: string): BibToken => ({ field });
 const T = (text: string): BibToken => ({ text });
 
-// Word's own names for the styles it ships, so a .docx says which one it is.
-export const DOCX_STYLE_NAME: Record<CitationStyle, string> = {
-  key: 'APA', numbered: 'ISO690Numerical', apa: 'APA', mla: 'MLA', chicago: 'Chicago',
+// Word's own styles (its style file and name), so a .docx says which one it is. Word's
+// brackets come from the style: IEEE cites [1], ISO 690 numerical (1).
+type DocxBibStyle = { file: string; name: string; version?: string };
+const DOCX_STYLES: Record<CitationStyle, DocxBibStyle> = {
+  key: { file: 'APA.XSL', name: 'APA' }, apa: { file: 'APA.XSL', name: 'APA' },
+  numbered: { file: 'IEEE2006OfficeOnline.xsl', name: 'IEEE', version: '2006' },
+  mla: { file: 'MLA.XSL', name: 'MLA' }, chicago: { file: 'CHICAGO.XSL', name: 'Chicago' },
 };
+const DOCX_ISO690: DocxBibStyle = { file: 'ISO690Nmerical.XSL', name: 'ISO 690 - Numerical Reference' };
+
+export function docxBibStyle(style: CitationStyle, brackets: CiteBrackets | null): DocxBibStyle {
+  return style === 'numbered' && brackets?.prefix === '(' && brackets.suffix === ')' ? DOCX_ISO690 : DOCX_STYLES[style];
+}
 
 const FROM_DOCX_STYLE: Record<string, CitationStyle> = {
   APA: 'apa', MLA: 'mla', Chicago: 'chicago', ChicagoAuthorDate: 'chicago',
-  ISO690Numerical: 'numbered', IEEE: 'numbered', IEEE2006: 'numbered',
+  ISO690Numerical: 'numbered', ISO690Nmerical: 'numbered', 'ISO 690 - Numerical Reference': 'numbered',
+  IEEE: 'numbered', IEEE2006: 'numbered',
 };
 
 export function citationStyleFromDocx(name: string): CitationStyle | null {

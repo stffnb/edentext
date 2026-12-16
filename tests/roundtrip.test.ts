@@ -2849,6 +2849,20 @@ describe('Leg 26: bibliography', () => {
     check('citations round-trip', cites(back.content as N) === WANT, cites(back.content as N));
     check('index round-trips as a bibliography', indexKind(back) === 'bibliography', indexKind(back));
   });
+
+  // Word's numbered citations take their brackets from the style: IEEE [1], ISO 690 (1).
+  it.each([[null, 'IEEE', '[', ']'], [{ prefix: '(', suffix: ')' }, 'ISO 690 - Numerical Reference', '(', ')']] as const)(
+    'DOCX: numbered citations keep their brackets %j', async (citeBrackets, styleName, open, close) => {
+      const numbered: N = { ...doc, content: doc.content.map((b: N) => (b.type === 'tableOfContents'
+        ? { ...b, attrs: { ...b.attrs, citationStyle: 'numbered', citeBrackets } }
+        : { ...b, content: b.content.map((c: N) => (c.type === 'bibliographyEntry'
+          ? { ...c, attrs: { ...c.attrs, text: `${open}${c.attrs.identifier === 'KAF01' ? 1 : 2}${close}` } } : c)) })) };
+      const bytes = await buildDocx(numbered, margins, 'portrait');
+      expect(strFromU8(unzipSync(bytes)['customXml/item1.xml'])).toContain(`StyleName="${styleName}"`);
+      const index = (importDocx(bytes).content.content as N[]).find((n) => n.type === 'tableOfContents');
+      expect(index?.attrs?.citationStyle).toBe('numbered');
+      expect(index?.attrs?.citeBrackets ?? null).toEqual(citeBrackets);
+    });
 });
 
 describe('Leg 27: per-section page size and orientation (ODT + DOCX)', () => {

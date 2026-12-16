@@ -493,7 +493,7 @@ export function importDocx(bytes: Uint8Array, convertedImages: ConvertedImages =
     shownHeaderParts([...groups.map((g) => g.sectPr), finalSectPr], ctx, oddEven), convertedImages);
 
   const result: OdtImportResult = {
-    content: foldSeqChapters({ type: 'doc', content: blocks }),
+    content: citeBracketsOf(foldSeqChapters({ type: 'doc', content: blocks })),
     styles: collectStyleSheet(ctx),
     notes: docNoteSettings(files),
     margins: withMirror(first.margins ?? sect.margins, mirrored),
@@ -3341,6 +3341,32 @@ function foldChapterNames(node: Node): void {
     c.splice(i, 3, { ...name, attrs: { ...name.attrs, display: 'number-and-name' } });
   }
   c.forEach(foldChapterNames);
+}
+
+// A numbered or short-name citation's brackets are its style's in Word, so they come back
+// from the results it cached: the bibliography index takes them where all agree.
+function citeBracketsOf(doc: Node): Node {
+  const indexes: Node[] = [], cites: Node[] = [];
+  const walk = (n: Node) => {
+    if (n.type === 'tableOfContents' && n.attrs?.index === 'bibliography') indexes.push(n);
+    else if (n.type === 'bibliographyEntry' && n.attrs?.text) cites.push(n);
+    n.content?.forEach(walk);
+  };
+  walk(doc);
+  const style = indexes[0]?.attrs?.citationStyle;
+  if (!cites.length || (style !== 'numbered' && style !== 'key')) return doc;
+  const found = new Set(cites.map((c) => {
+    const text = String(c.attrs!.text), id = String(c.attrs!.identifier ?? '');
+    const m = style === 'numbered' ? /^(\D{0,3}?)\d+(\D{0,3})$/.exec(text) : null;
+    const at = style === 'key' && id ? text.indexOf(id) : -1;
+    if (m) return JSON.stringify([m[1], m[2]]);
+    const around = [text.slice(0, at), text.slice(at + id.length)];
+    return at >= 0 && around.every((t) => t.length <= 3) ? JSON.stringify(around) : '';
+  }));
+  if (found.size !== 1 || found.has('')) return doc;
+  const [prefix, suffix] = JSON.parse([...found][0]) as [string, string];
+  if (prefix !== '[' || suffix !== ']') for (const n of indexes) n.attrs = { ...n.attrs, citeBrackets: { prefix, suffix } };
+  return doc;
 }
 
 // The citation style the sources part names, where it names one we know.
