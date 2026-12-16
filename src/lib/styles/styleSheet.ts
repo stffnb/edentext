@@ -9,7 +9,7 @@ import { effectCss, emphasisCss, EMPHASIS_OFF_CSS, isEmphasis, type CapsMode, ty
 import { cssColor, normalizeColor } from '../utils/color';
 import { featuresCss, normalizeFeatures } from '../utils/fontFeatures';
 import type { TextAnimation, TextCombine } from '../utils/eastAsianLayout';
-import { parseBorderAttr } from '../editor/extensions/tableCellBorders';
+import { cssBorder, parseBorderAttr, rulePad } from '../editor/extensions/tableCellBorders';
 
 const MAX_STYLE_NAME_LENGTH = 256;
 
@@ -636,8 +636,8 @@ function declarations(r: ResolvedStyle): string[] {
   for (const [key, side] of [['borderTop', 'top'], ['borderRight', 'right'], ['borderBottom', 'bottom'], ['borderLeft', 'left']] as const) {
     const b = parseBorderAttr(p[key]);
     drawn[side] = !!b && b !== 'none';
-    // A double line needs 3px (2.25pt) to show its two strokes.
-    if (b && b !== 'none') out.push(`border-${side}: ${b.line === 'double' ? Math.max(b.widthPt, 2.25) : b.widthPt}pt ${b.line} ${b.color}`);
+    // Whole pixels, as a block's own rule paints (cssBorder).
+    if (b && b !== 'none') out.push(`border-${side}: ${cssBorder(p[key]!)}`);
   }
   const boxed = !!background || Object.values(drawn).some(Boolean);
   // The rule and shading start where a hanging first line does (editor.css --box-hang).
@@ -650,7 +650,9 @@ function declarations(r: ResolvedStyle): string[] {
   const inline = 'padding-inline: calc(var(--pad-start, 0px) - var(--box-hang, 0px)) var(--pad-end, 0px)';
   if (finite(p.borderPadding)) {
     const pad = (side: string) => (drawn[side] ? `${p.borderPadding}pt` : '0px');
-    out.push(`--pad-left: ${pad('left')}`, `--pad-right: ${pad('right')}`, `padding-top: ${pad('top')}`, `padding-bottom: ${pad('bottom')}`, inline);
+    out.push(`--pad-left: ${pad('left')}`, `--pad-right: ${pad('right')}`, inline,
+      `padding-top: ${rulePad(p.borderPadding!, drawn.top ? p.borderTop : null)}`,
+      `padding-bottom: ${rulePad(p.borderPadding!, drawn.bottom ? p.borderBottom : null)}`);
   } else if (boxed) out.push(inline);
   return out;
 }

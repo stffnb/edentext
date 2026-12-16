@@ -3,7 +3,7 @@ import type { CommandProps } from '@tiptap/core';
 import { Plugin, PluginKey, TextSelection, type EditorState } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { Node as PMNode } from '@tiptap/pm/model';
-import { borderValue, cssBorder, parseBorderAttr, type BorderSpec } from './tableCellBorders';
+import { borderValue, cssBorder, parseBorderAttr, rulePad, type BorderSpec } from './tableCellBorders';
 import { normalizeColor } from '../../utils/color';
 import { blockDecorations, type BlockDeco } from '../blockDecorations';
 
@@ -128,7 +128,7 @@ export const ParagraphBox = Extension.create({
               if (ruled('borderLeft')) css.push(`--pad-left: ${pad}pt`);
               if (ruled('borderRight')) css.push(`--pad-right: ${pad}pt`);
               for (const side of ['borderTop', 'borderBottom'] as const) {
-                if (ruled(side)) css.push(`padding-${side.slice(6).toLowerCase()}: ${pad}pt`);
+                if (ruled(side)) css.push(`padding-${side.slice(6).toLowerCase()}: ${rulePad(pad, attributes[side] as string)}`);
               }
               return { 'data-pborder-pad': String(pad), style: css.join('; ') };
             },

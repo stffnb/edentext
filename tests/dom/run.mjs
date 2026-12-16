@@ -1814,6 +1814,28 @@ try {
   }));
   check(edges.length === 2 && edges.every((r) => Math.abs(r.skew) < 0.6),
     `a thin-topped cell sits below its row's thick top line (${edges.map((r) => `${r.h.toFixed(2)}/${r.skew.toFixed(2)}`).join(', ')})`);
+  // A hairline paints a whole pixel but takes its declared width, whichever cell declares
+  // the line between two rows, and under a paragraph too: else a long table drifts.
+  const hairRows = (top, bottom) => ({ type: 'table', content: Array.from({ length: 8 }, () => ({ type: 'tableRow',
+    content: [0, 1].map(() => ({ type: 'tableCell', attrs: { borderTop: top, borderBottom: bottom }, content: [{ type: 'paragraph', content: [words('row')] }] })) })) });
+  const ruledPara = (w) => ({ type: 'paragraph', attrs: { borderBottom: `${w}pt solid #000000`, borderPadding: 1, borderJoin: false }, content: [words('ruled')] });
+  const hairCases = [[null, null, 0.5], ['0.5pt solid #000000', 'none', 0.5], ['0.25pt solid #000000', 'none', 0.25], ['none', '0.25pt solid #000000', 0.25]];
+  await page.evaluate((d) => document.querySelector('.tiptap').editor.commands.setContent(d), { type: 'doc', content: [
+    ...hairCases.map(([t, b]) => hairRows(t, b)), ...[0.5, 0.25].map(ruledPara)] });
+  await settle(page, true);
+  const hair = await page.evaluate(() => {
+    const tables = Array.from(document.querySelectorAll('.tiptap table'), (t) => {
+      const ps = Array.from(t.querySelectorAll('tr'), (tr) => tr.querySelector('p').getBoundingClientRect());
+      return { line: ps[0].height, pitch: (ps[ps.length - 1].top - ps[0].top) / (ps.length - 1) };
+    });
+    return { tables, paras: Array.from(document.querySelectorAll('.tiptap > p[data-pborder-bottom]'), (p) => p.getBoundingClientRect().height) };
+  });
+  const lineH = hair.tables[0].line, px = (pt) => (pt * 96) / 72;
+  const offHair = [
+    ...hair.tables.map((t, i) => [`rows ${hairCases[i].slice(0, 2).join('/')}`, t.pitch, lineH + px(hairCases[i][2])]),
+    ...hair.paras.map((h, i) => [`${[0.5, 0.25][i]}pt rule`, h, lineH + px(1 + [0.5, 0.25][i])]),
+  ].filter(([, got, want]) => Math.abs(got - want) > 0.06);
+  check(!offHair.length, `a hairline takes its declared width in a row and under a paragraph (${offHair.map(([w, g, e]) => `${w}: ${g.toFixed(3)}px, not ${e.toFixed(3)}`).join('; ') || 'all within 0.06px'})`);
   // A table's move handle: a click selects the table whole, a drag puts it where it is
   // dropped, out of a cell, a box or into a list included, and one undo takes it back.
   const para = (t) => ({ type: 'paragraph', content: [{ type: 'text', text: t }] });

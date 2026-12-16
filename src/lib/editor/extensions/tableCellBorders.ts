@@ -116,6 +116,13 @@ export function borderOvershootPx(value: string): number {
   return Math.round((paintedPx(b) - declared) * 1000) / 1000;
 }
 
+// The gap between a paragraph's rule and its text, less what the painted rule takes beyond
+// its declared width, so a ruled block is as tall as the file lays it out.
+export function rulePad(padPt: number, rule: string | null | undefined): string {
+  const over = rule ? borderOvershootPx(rule) : 0;
+  return over > 0 ? `max(0px, calc(${padPt}pt - ${over}px))` : `${padPt}pt`;
+}
+
 // A row edge as LibreOffice spaces it, in either format: every cell of a row sits below the
 // widest line along its top edge and above the widest along its bottom (probed: one cell's
 // 3pt top lowers its neighbours' text 0.88mm). A collapsed CSS cell takes half its own line.
@@ -124,6 +131,10 @@ const paintedOf = (v: string | null | undefined) => {
   return b === 'none' ? 0 : b ? paintedPx(b) : 1;
 };
 const overOf = (v: string | null | undefined) => (v == null ? 1 - 2 / 3 : borderOvershootPx(v));
+const declaredOf = (v: string | null | undefined) => {
+  const b = parseBorderAttr(v);
+  return b === 'none' ? 0 : b ? b.widthPt : DEFAULT_BORDER_WIDTH_PT;
+};
 function rowEdges(block: PMNode): BlockDeco[] {
   const decos: BlockDeco[] = [];
   const edges = (table: PMNode, pos: number) => {
@@ -137,7 +148,9 @@ function rowEdges(block: PMNode): BlockDeco[] {
       const a = above != null ? table.nodeAt(above)?.attrs.borderBottom ?? null : undefined;
       const b = below != null ? table.nodeAt(below)?.attrs.borderTop ?? null : undefined;
       const pa = a === undefined ? -1 : paintedOf(a), pb = b === undefined ? -1 : paintedOf(b);
-      return pa > pb ? { px: pa, attr: a ?? null } : { px: pb, attr: b ?? null };
+      // Of two lines painted alike, the wider declared one is the line the row reserves.
+      const wider = pa === pb && a !== undefined && b !== undefined && declaredOf(a) > declaredOf(b);
+      return pa > pb || wider ? { px: pa, attr: a ?? null } : { px: pb, attr: b ?? null };
     };
     const widest = Array.from({ length: map.height + 1 }, (_, line) => {
       let best: { px: number; attr: string | null } | null = null;
@@ -155,17 +168,22 @@ function rowEdges(block: PMNode): BlockDeco[] {
       const rect = map.findCell(offset);
       const row = table.child(rect.top);
       if (row.attrs.fixedHeight) return;
-      const own = (line: number) => Math.max(0, ...Array.from({ length: rect.right - rect.left }, (_, k) => seg(line, rect.left + k)?.px ?? 0));
+      const own = (line: number) => Array.from({ length: rect.right - rect.left }, (_, k) => seg(line, rect.left + k))
+        .reduce<{ px: number; attr: string | null } | null>((w, s) => (s && (!w || s.px > w.px) ? s : w), null);
       const topMax = widest[rect.top], bottomMax = widest[rect.bottom];
-      const t = topMax ? (topMax.px - own(rect.top)) / 2 : 0;
+      const t = topMax ? (topMax.px - (own(rect.top)?.px ?? 0)) / 2 : 0;
+      // The line under the cell may be the next row's top: its excess is this cell's to take.
       const ownB = own(rect.bottom);
-      const b = bottomMax && bottomMax.px > ownB ? (bottomMax.px - ownB) / 2 + overOf(cell.attrs.borderBottom) - overOf(bottomMax.attr) : 0;
+      const overB = overOf(ownB ? ownB.attr : cell.attrs.borderBottom);
+      const pxB = Math.max(0, ownB?.px ?? 0);
+      const b = bottomMax && bottomMax.px > pxB ? (bottomMax.px - pxB) / 2 + overB - overOf(bottomMax.attr) : 0;
+      const r3 = (n: number) => Math.round(Math.max(0, n) * 1000) / 1000;
+      const lineOver = r3(overB) !== r3(overOf(cell.attrs.borderBottom)) ? `; --border-over: ${r3(overB)}px` : '';
       // The table's top line reserves its declared width, not the painted pixels.
       const over = rect.top === 0 && topMax ? Math.round(overOf(topMax.attr) * 1000) / 1000 : 0;
-      if (t <= 0 && b <= 0 && !over) return;
-      const r3 = (n: number) => Math.round(Math.max(0, n) * 1000) / 1000;
+      if (t <= 0 && b <= 0 && !over && !lineOver) return;
       decos.push({ from: pos + 1 + offset, to: pos + 1 + offset + cell.nodeSize,
-        attrs: { style: `--edge-pad-t: ${r3(t)}px; --edge-pad-b: ${r3(b)}px${over ? `; --edge-over-t: ${over}px` : ''}` } });
+        attrs: { style: `--edge-pad-t: ${r3(t)}px; --edge-pad-b: ${r3(b)}px${over ? `; --edge-over-t: ${over}px` : ''}${lineOver}` } });
     });
     return true;
   };
