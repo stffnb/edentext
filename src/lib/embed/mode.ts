@@ -10,11 +10,3 @@ export const embedded = (() => {
 export const collabKey = (() => {
   try { return /(?:^#|&)((?:collab|view)=[^&]*)/.exec(location.hash)?.[1] ?? null; } catch { return null; }
 })();
-
-// The "Powered by EdenText" notice embedding must keep (NOTICE.md); only a
-// build under the commercial license may switch it off.
-export const attribution = import.meta.env.VITE_EDENTEXT_ATTRIBUTION !== 'off';
-
-// Such a build embeds white-label: the chrome's logo, which NOTICE.md also requires,
-// goes with the notice. The About window, with its licence notices, stays in the menus.
-export const whiteLabel = embedded && !attribution;

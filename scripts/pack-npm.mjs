@@ -17,7 +17,7 @@ if (!existsSync(at('dist/index.html'))) throw new Error('no dist/: run npm run b
 const index = readFileSync(at('dist/index.html'), 'utf8');
 if (/goatcounter/.test(index)) throw new Error('dist/ was built with GOATCOUNTER; rebuild without it');
 const bundle = readFileSync(at('dist/assets', index.match(/assets\/(index-[^"]+\.js)/)[1]), 'utf8');
-if (!bundle.includes('Powered by')) throw new Error('dist/ was built without the attribution (VITE_EDENTEXT_ATTRIBUTION=off)');
+if (!bundle.includes('Powered by')) throw new Error('dist/ was built without the attribution');
 // The commit the build names (AGPL §13), from the version string the build stamped in.
 const commit = bundle.match(new RegExp(`${root.version.replaceAll('.', '\\.')} \\(([0-9a-f]+)\\)`))?.[1];
 

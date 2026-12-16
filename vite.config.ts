@@ -59,28 +59,6 @@ function localeChunks(): Plugin {
   };
 }
 
-// The EdenText start screen (index.html, between the splash markers: markup, style, input
-// guard) goes from a build with VITE_EDENTEXT_ATTRIBUTION=off: such a host shows its own
-// loading state, and the page background already has the theme's colour from the first paint.
-function splashScreen(): Plugin {
-  let off = false;
-  return {
-    name: 'splash-screen',
-    configResolved(config) {
-      off = config.env.VITE_EDENTEXT_ATTRIBUTION === 'off';
-    },
-    transformIndexHtml: {
-      order: 'pre',
-      handler(html) {
-        if (!off) return html;
-        const out = html.replace(/\/\*splash\*\/[\s\S]*?\/\*\/splash\*\/|<!--splash-->[\s\S]*?<!--\/splash-->/g, '');
-        if (out.includes('id="splash"') || out.includes('#splash {') || out.includes("getElementById('splash')")) throw new Error('index.html: the splash markers moved');
-        return out;
-      },
-    },
-  };
-}
-
 // The app's stylesheet loads as a preload, which holds back no engine's first paint, so #splash
 // shows at once (a script-added sheet would in WebKit); loaded, it turns into the stylesheet, and
 // main.ts mounts only once that applies (window.__edentextStyles), so the app never runs unstyled.
@@ -159,7 +137,7 @@ export default defineConfig({
   // Relative asset URLs, so the same build works at the domain root and under a
   // subpath (GitHub Pages project site). sw.js and the manifest are relative too.
   base: './',
-  plugins: [svelte(), splashScreen(), goatcounter(), localeChunks(), appStylesheet(), contentSecurityPolicy(), html2canvasNegativeZ()],
+  plugins: [svelte(), goatcounter(), localeChunks(), appStylesheet(), contentSecurityPolicy(), html2canvasNegativeZ()],
   // The browsers the bundle promises to parse in; the CI browser matrix runs the
   // engines behind them (docs/headless-testing.md).
   build: { target: 'baseline-widely-available' },

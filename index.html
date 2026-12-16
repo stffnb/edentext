@@ -34,7 +34,6 @@
           : matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
       } catch {}
       document.documentElement.classList.add('js');
-      /*splash*/
       // Embedded (`embed`, embed/mode.ts) the start screen says "Powered by" above the wordmark.
       if (new URLSearchParams(location.search).has('embed')) document.documentElement.classList.add('sp-embed');
       // The start screen stays out of automated runs (no test waits for it or sees it), and
@@ -68,7 +67,6 @@
         addEventListener('error', (e) => e.error && drop());
         addEventListener('unhandledrejection', drop);
       }
-      /*/splash*/
       // The picked language's catalog loads beside the app's module, not after it; the
       // build fills in the files (vite.config.ts), the choice follows appLanguage.ts.
       try {
@@ -96,7 +94,6 @@
       html[data-theme='dark'] { background: #2f2f31; }
       html[data-theme='allBlack'] { background: #0d1117; }
       html.js #static-intro { display: none; }
-      /*splash*/
       /* The start screen until the editor has painted (src/lib/utils/splash.ts), in the theme's
          background and the brand slate and clay. The plant grows, then one layer per typed prefix
          (.sp-t, from --t for --d) keeps the caret after kerned letters; .sp-w is the wordmark. */
@@ -152,11 +149,9 @@
       html.no-splash #splash { display: none; }
       @media (prefers-reduced-motion: reduce) { #splash { transition: none; } }
       @media print { #splash { display: none; } }
-      /*/splash*/
     </style>
   </head>
   <body>
-    <!--splash-->
     <div id="splash" aria-hidden="true">
       <svg viewBox="1.4 2.9 58.1 58.1">
         <defs>
@@ -182,7 +177,6 @@
       <span class="sp-by" dir="ltr">Powered by</span>
       <p dir="ltr"><span class="sp-t"></span><span class="sp-t" style="--t:0.250s;--d:0.065s">E</span><span class="sp-t" style="--t:0.315s;--d:0.065s">Ed</span><span class="sp-t" style="--t:0.380s;--d:0.065s">Ede</span><span class="sp-t" style="--t:0.445s;--d:0.065s">Eden</span><span class="sp-t" style="--t:0.510s;--d:0.065s">Eden<b>T</b></span><span class="sp-t" style="--t:0.575s;--d:0.065s">Eden<b>Te</b></span><span class="sp-t" style="--t:0.640s;--d:0.065s">Eden<b>Tex</b></span><span class="sp-w">Eden<b>Text</b></span></p>
     </div>
-    <!--/splash-->
     <div id="app">
       <!-- Static copy for crawlers and noscript; removed in main.ts before the app mounts. -->
       <div id="static-intro">

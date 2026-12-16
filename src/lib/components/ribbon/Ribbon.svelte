@@ -47,7 +47,7 @@
   import { aiEnabled } from '../../storage/ai.svelte';
   import { dictationAvailable } from '../../dictation/session.svelte';
   import { volatile } from '../../storage/docScope';
-  import { embedded, whiteLabel } from '../../embed/mode';
+  import { embedded } from '../../embed/mode';
   import { templateOffer } from '../../storage/hostConfig.svelte';
 
   let {
@@ -481,11 +481,9 @@
 
     <UiLanguagePicker />
 
-    {#if !whiteLabel}
     <button class="rb-logo-btn" onclick={() => run(onAbout)} title={t().about.label} aria-label={t().about.label}>
       <img src="favicon.svg" alt="" aria-hidden="true" />
     </button>
-    {/if}
   </div>
 
   {#if !collapsed}

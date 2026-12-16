@@ -76,7 +76,7 @@
   import { loadDocProperties, saveDocProperties, EMPTY_DOC_PROPERTIES, type DocProperties } from './lib/storage/docProperties';
   import { authorName, userName, setUserName } from './lib/storage/userName.svelte';
   import { uiScale } from './lib/storage/uiScale.svelte';
-  import { embedded, attribution, whiteLabel, collabKey } from './lib/embed/mode';
+  import { embedded, collabKey } from './lib/embed/mode';
   import CollabDialog, { type CollabNotice } from './lib/components/CollabDialog.svelte';
   import CollabPeople from './lib/components/CollabPeople.svelte';
   import CollabNews from './lib/components/CollabNews.svelte';
@@ -3090,11 +3090,9 @@
     <div class="toolbar-clip" id="primary-toolbar" bind:this={toolbarClipEl} onwheel={onToolbarWheel}>
       <div class="toolbar-stack" bind:this={toolbarStackEl} style="transform: translateX({-tbSign * tbScroll}px);">
   <header class:expanded={toolbarExpanded}>
-    {#if !whiteLabel}
     <button class="logo-btn" data-cmd="about" onclick={() => (aboutOpen = true)} aria-label={t().about.label} title={t().about.label}>
       <img src="EdenText.png" alt="EdenText" class="app-logo" />
     </button>
-    {/if}
     <Toolbar editor={activeEditor} tick={activeTick} onManageStyles={openStyleManager} scripts={numberingScripts(documentLanguage, documentLanguageOther, locale())} />
     <div class="header-actions">
       <CommandSearch variant="island" commands={islandCommands} onRun={runIslandCommand} onCancel={focusActiveEditor} />
@@ -3230,11 +3228,6 @@
               {#if collabOffered}
                 <button class="theme-option" data-cmd="collab" onclick={() => { exportMenuOpen = false; collabOpen = true; }} role="menuitem">
                   <span>{t().collab.menu}</span>
-                </button>
-              {/if}
-              {#if whiteLabel}
-                <button class="theme-option" data-cmd="about" onclick={() => { exportMenuOpen = false; aboutOpen = true; }} role="menuitem">
-                  <span>{t().about.label}</span>
                 </button>
               {/if}
             </div>
@@ -3568,7 +3561,7 @@
     </div>
     <div class="sb-right">
     <!-- Embedding must keep the notice (NOTICE.md); the app itself shows it too, as branding. -->
-    {#if attribution}<PoweredBy onAbout={embedded ? undefined : () => (aboutOpen = true)} />{/if}
+    <PoweredBy onAbout={embedded ? undefined : () => (aboutOpen = true)} />
     {#if sessionView && sessionView.status !== 'closed'}
       <!-- A paused binding takes the button over until an update fits again. -->
       <!-- A reader's button says so; the others show as circles before it. -->
