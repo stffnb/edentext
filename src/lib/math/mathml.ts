@@ -129,8 +129,8 @@ export function astToMathml(n: MathNode): string {
     }
     case 'space': return `<mspace width="${n.em}em"/>`;
     case 'phantom': return `<mphantom>${astToMathml(n.x)}</mphantom>`;
-    // Chromium draws no menclose: the line is a background, where the others draw theirs.
-    case 'strike': return `<menclose notation="${STRIKES[n.dir]}" style="background:${STRIKE_BG[n.dir]}">${astToMathml(n.x)}</menclose>`;
+    // Chromium draws no menclose: the line is a background (printed too), where the others draw theirs.
+    case 'strike': return `<menclose notation="${STRIKES[n.dir]}" style="background:${STRIKE_BG[n.dir]};print-color-adjust:exact">${astToMathml(n.x)}</menclose>`;
     case 'size': return `<mstyle mathsize="${+(SIZES[n.size] * 100).toFixed(1)}%">${astToMathml(n.x)}</mstyle>`;
     // MathML Core has no mathcolor (Chromium ignores it): the style carries it on screen.
     case 'color': return `<mstyle mathcolor="${n.color}" style="color:${n.color}">${astToMathml(n.x)}</mstyle>`;
