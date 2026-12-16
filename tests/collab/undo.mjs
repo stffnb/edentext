@@ -582,6 +582,7 @@ try {
     await load([P('Above.'), { type: 'table', content: Array.from({ length: 90 }, (_, r) => ({ type: 'tableRow', content: ['a', 'b'].map((c) => cell(`${c}${r} ${lorem}`)) })) }, P('Below.')]);
     await columns();
     const [cut] = await verify(shapes, (v) => v.every((s) => s.tables >= 2 && s.text === v[0].text) && v[0].tables === v[1].tables, (v) => `the flow cuts the table over pages on both (${json(v.map((s) => [s.parts, s.tables]))})`);
+    check(await idle() === 0, `and both are quiet after`);
     await typeAfter(a, 'a20 ', 'Aword ');
     await typeAfter(b, 'b70 ', 'Bword ');
     await pause(); await pause();

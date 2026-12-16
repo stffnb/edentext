@@ -169,8 +169,16 @@ function tableRows(blockEl: Element, table: PMNode): HTMLElement[] | null {
   return rows.length === table.childCount ? rows : null;
 }
 
+// A row's own height. WebKit ignores `break-inside: avoid` on a row in columns and splits
+// it between two, where its bounding box would span both columns: its fragments are summed.
+function rowHeight(row: Element, scale: number): number {
+  let h = 0;
+  for (const r of Array.from(row.getClientRects())) h += r.height;
+  return h / scale;
+}
+
 function rowHeights(rows: HTMLElement[], scale: number): number[] {
-  return rows.map((r) => r.getBoundingClientRect().height / scale);
+  return rows.map((r) => rowHeight(r, scale));
 }
 
 // How many rows fill `count` columns of `columnPx`, the first from flow offset `startPx`:
@@ -434,7 +442,7 @@ export const ColumnsFlow = Extension.create({
           const headIsJoinPrev = isJoinedPair(node.child(node.childCount - 1), headBlock);
           if (headBlock.type.name === 'table') {
             const first = tableRows(nextFirst, headBlock)?.[0];
-            const row = first ? first.getBoundingClientRect().height / scale : blockHeightPx(nextFirst, scale) / count;
+            const row = first ? rowHeight(first, scale) : blockHeightPx(nextFirst, scale) / count;
             return { headIsJoinPrev, need: Math.max(row, MIN_BLOCK_PX) };
           }
           const headLines = headBlock.type.name === 'paragraph' ? lineRects(nextFirst) : [];

@@ -178,11 +178,13 @@ export function measureColumnBlocks(children: HTMLElement[], scale: number): Mea
       continue;
     }
     // Anything else is one slice; it must not be cut, which the fill keeps to. A table the
-    // engine cut between columns is measured by its rows.
+    // engine cut between columns is measured by its rows, a row WebKit split by its parts.
     const frags = Array.from(el.getClientRects());
-    const rows = Array.from(el.querySelectorAll(':scope > table > tbody > tr'), (r) => r.getBoundingClientRect());
+    const trs = Array.from(el.querySelectorAll(':scope > table > tbody > tr'));
+    const rows = trs.map((r) => r.getBoundingClientRect());
+    const own = (r: Element) => Array.from(r.getClientRects()).reduce((s, c) => s + c.height, 0);
     const height = frags.length === 1 ? frags[0].height
-      : rows.length ? rows.reduce((s, r) => s + r.height, rows[0].top - frags[0].top + frags[frags.length - 1].bottom - rows[rows.length - 1].bottom) : NaN;
+      : rows.length ? trs.reduce((s, r) => s + own(r), rows[0].top - frags[0].top + frags[frags.length - 1].bottom - rows[rows.length - 1].bottom) : NaN;
     if (!(height > 0)) return null;
     out.push({ ...base, units: [height / scale], lines: [null] });
   }
