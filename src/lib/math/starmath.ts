@@ -9,7 +9,7 @@ const NARY_SM: Record<string, string> = {
 };
 const ACCENT_SM: Record<string, string> = {
   hat: 'hat', widehat: 'widehat', tilde: 'tilde', widetilde: 'widetilde', bar: 'bar', overline: 'overline',
-  underline: 'underline', vec: 'vec', dot: 'dot', ddot: 'ddot', check: 'check', breve: 'breve',
+  underline: 'underline', vec: 'vec', dot: 'dot', ddot: 'ddot', dddot: 'dddot', check: 'check', breve: 'breve',
   acute: 'acute', grave: 'grave', mathring: 'circle',
 };
 const FENCE_SM: Record<string, [string, string]> = {

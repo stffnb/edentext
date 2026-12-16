@@ -18,7 +18,7 @@ const roundTrip = (src: string) => astToLatex(parseLatex(src));
 const CONSTRUCTS = [
   '\\binom{n}{k}', '\\genfrac{}{}{0pt}{}{a}{b}', '\\underline{x+y}', '\\overline{AB}',
   '\\hat{x}', '\\widehat{xyz}', '\\tilde{a}', '\\widetilde{ab}', '\\bar{x}', '\\vec{v}', '\\dot{x}',
-  '\\ddot{x}', '\\check{x}', '\\breve{x}', '\\acute{x}', '\\grave{x}', '\\mathring{A}',
+  '\\ddot{x}', '\\dddot{x}', '\\check{x}', '\\breve{x}', '\\acute{x}', '\\grave{x}', '\\mathring{A}',
   '\\sin x', '\\sin ^{2}x+\\cos ^{2}x=1', 'a\\log b', '\\sin \\left(x\\right)', '\\exp \\left(-x\\right)',
   '\\lim_{n} a_{n}', '\\mathbb{R}^{n}', '\\mathcal{L}+\\mathfrak{g}', '\\mathbf{v}\\cdot \\mathbf{w}',
   'x\\in \\mathbb{N}', 'A\\Longrightarrow B', 'p\\therefore q', '\\square ',
@@ -56,15 +56,19 @@ describe('LaTeX parse ↔ serialize', () => {
   });
 
   // Imported sources that each broke the parser once: the n-ary swallowing the enclosing
-  // \right, a literal ^ from typed-in code, a run's trailing space.
+  // \right, a literal ^ from typed-in code, a run's trailing space, LibreOffice's text.
   it('re-serializes messy imported sources unchanged', () => {
     for (const src of [
+      '{}_{92}^{238}U',
+      'corr.\\text{^}2\\text{ }.\\text{*}\\text{a_b \\{c\\}}',
       '\\sigma ^{2}=\\int_{-pi}^{pi} [\\phi -{E\\left\\{\\phi \\right\\}]}^{2}pdf(\\phi )d\\phi ',
       'res=1./sqrt(2*L).*sqrt(1-corr.\\^2)./corr',
       '\\phi _{inf}=\\phi _{ref}+\\phi _{top}+\\phi _{atm}',
       'C\\left(r\\right)=\\sigma ^{2}-S(r)/2',
       '\\frac{1}{2*\\left(L-1\\right)}*\\left\\{\\sum_{r=0}^{L-2} \\frac{\\Gamma *\\left(L-\\frac{1}{2}\\right)}{\\Gamma *\\left(L-1\\right)}\\right\\}',
     ]) expect(roundTrip(src), src).toBe(src);
+    // Text is typeset as written: its caret is no superscript, its space stays.
+    expect(astToMathml(parseLatex('a\\text{^ b}'))).toBe('<mi>a</mi><mtext>^\u00a0b</mtext>');
   });
 });
 
@@ -99,7 +103,7 @@ describe('MathML', () => {
     // A function name is applied to what follows, with TeX's thin space, but none before a bracket.
     expect(astToMathml(parseLatex('\\sin x'))).toMatch(/⁡|&#x2061;/);
     expect(astToMathml(parseLatex('\\sin x'))).toContain('<mspace width="0.1667em"/>');
-    expect(astToMathml(parseLatex('\\sin (x)'))).not.toContain('<mspace');
+    for (const src of ['\\sin (x)', '\\sin \\left(x\\right)', '\\det \\begin{pmatrix}a\\end{pmatrix}']) expect(astToMathml(parseLatex(src)), src).not.toContain('<mspace');
   });
 
   it('reads every construct back from its presentation markup alone', () => {
@@ -134,6 +138,11 @@ describe('MathML', () => {
     expect(lo('<mrow><mo stretchy="true">(</mo><mtable><mtr><mtd><mi>n</mi></mtd></mtr><mtr><mtd><mi>k</mi></mtd></mtr></mtable><mo stretchy="true">)</mo></mrow>')).toBe('\\binom{n}{k}');
     expect(lo('<mrow><mi>a</mi><mo>\u2212</mo><mi>b</mi><mo>\u2217</mo><mi>c</mi></mrow>')).toBe('a-b*c');
     expect(lo('<mover accent="true"><mrow><mi>A</mi><mi>B</mi></mrow><mo>¯</mo></mover>')).toBe('\\overline{AB}');
+    expect(lo('<mrow><mi>arcoth</mi><mi mathvariant="italic">ab</mi></mrow>')).toBe('\\text{arcoth}ab');
+    expect(lo('<mmultiscripts><mi>U</mi><mprescripts/><mn>92</mn><mn>238</mn></mmultiscripts>')).toBe('{}_{92}^{238}U');
+    // left( … right) as mfenced, its brackets attributes, its children comma-separated.
+    expect(lo('<mfenced open="[" close="]"><mi>a</mi><mi>b</mi></mfenced>')).toBe('\\left[a,b\\right]');
+    expect(lo('<mfenced><mtable><mtr><mtd><mi>a</mi></mtd><mtd><mi>b</mi></mtd></mtr></mtable></mfenced>')).toBe('\\begin{pmatrix}a & b\\end{pmatrix}');
   });
 });
 
@@ -201,7 +210,9 @@ describe('OMML', () => {
     expect(read(`<m:bar><m:barPr><m:pos m:val="top"/></m:barPr>${x}</m:bar>`)).toBe('\\overline{x}');
     expect(read('<m:d><m:dPr/><m:e><m:f><m:fPr><m:type m:val="noBar"/></m:fPr><m:num><m:r><m:t>n</m:t></m:r></m:num>'
       + '<m:den><m:r><m:t>k</m:t></m:r></m:den></m:f></m:e></m:d>')).toBe('\\binom{n}{k}');
-    // LibreOffice's forms: a function name as a plain run, a binomial as an equation array.
+    // LibreOffice's forms: a function name as a plain run, a binomial as an equation array,
+    // a bar-less fraction as a bare one.
+    expect(read('<m:eqArr><m:e><m:r><m:t>a</m:t></m:r></m:e><m:e><m:r><m:t>b</m:t></m:r></m:e></m:eqArr>')).toBe('\\genfrac{}{}{0pt}{}{a}{b}');
     expect(read('<m:r><m:t>sin</m:t></m:r><m:r><m:t>x</m:t></m:r><m:r><m:t>\u2212</m:t></m:r><m:r><m:t>1</m:t></m:r>')).toBe('\\sin x-1');
     expect(read('<m:d><m:dPr><m:begChr m:val="("/><m:endChr m:val=")"/></m:dPr><m:e><m:eqArr><m:e><m:r><m:t>n</m:t></m:r></m:e>'
       + '<m:e><m:r><m:t>k</m:t></m:r></m:e></m:eqArr></m:e></m:d>')).toBe('\\binom{n}{k}');

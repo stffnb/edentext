@@ -24,15 +24,17 @@ function slot(n: MathNode): string {
 }
 
 // A function name (isFunc) is an operator: TeX sets a thin space on either side of
-// it next to an ordinary atom, none before an opening bracket or beside a binary operator.
+// it next to an ordinary atom, none before a bracket (a fence or a bracketed matrix too:
+// both formats set sin(a) tight) or beside a binary operator.
 const isOp = (n: MathNode | undefined): boolean => !n || n.k === 'space' || (n.k === 'txt' && n.kind === 'o');
+const opensBracket = (n: MathNode | undefined): boolean => isOp(n) || ((n?.k === 'fence' || n?.k === 'matrix') && !!n.open);
 
 function rowMathml(xs: MathNode[]): string {
   return xs.map((n, i) => {
     if (!isFunc(n)) return astToMathml(n);
     // The mrow keeps Firefox from adding a space of its own after the name.
     const lead = isOp(xs[i - 1]) || isFunc(xs[i - 1]) ? '' : THIN;
-    const trail = isOp(xs[i + 1]) ? '' : THIN;
+    const trail = opensBracket(xs[i + 1]) ? '' : THIN;
     return `${lead}<mrow>${astToMathml(n)}<mo>&#x2061;</mo></mrow>${trail}`;
   }).join('');
 }
@@ -41,6 +43,8 @@ export function astToMathml(n: MathNode): string {
   switch (n.k) {
     case 'row': return rowMathml(n.xs);
     case 'txt': {
+      // Spaces in a token are trimmed or collapsed: text holding one keeps it as a no-break space.
+      if (n.kind === 'f' && /\s/.test(n.s)) return `<mtext>${esc(n.s).replace(/\s/g, '\u00a0')}</mtext>`;
       if (n.kind === 'f') return `<mi mathvariant="normal">${esc(n.s)}</mi>`;
       // Multi-letter identifiers stay upright in MathML unless split, and a number
       // like 3.14 is one token — so emit the run whole and let the class pick the tag.
@@ -80,7 +84,7 @@ export function astToMathml(n: MathNode): string {
       // Only a wide accent stretches; a narrow one keeps its glyph whatever the base. The
       // vector arrow is a full arrow, set small as an accent (the combining one has no width).
       // No operator spacing: WebKit puts the arrow's (a relation's) inside the accent box.
-      const size = n.name === 'vec' ? ' mathsize="70%"' : '';
+      const size = n.name === 'vec' || n.name === 'dddot' ? ' mathsize="70%"' : '';
       const mark = `<mo stretchy="${a.wide ? 'true' : 'false'}" lspace="0" rspace="0"${size}>${esc(a.mathml)}</mo>`;
       return a.under
         ? `<munder accentunder="true">${slot(n.x)}${mark}</munder>`
@@ -144,13 +148,15 @@ export function parseMathmlNode(el: Element): MathNode {
       const s = el.textContent ?? '';
       const variant = el.getAttribute('mathvariant');
       // A function name is upright whatever the markup says (LibreOffice writes a bare <mi>sin</mi>).
+      // A name of several letters is upright unless marked italic, as MathML sets it (arcoth).
       const name = variant !== 'italic' && (FUNCS.includes(s) || s === 'lim');
-      return { k: 'txt', s, kind: name || (variant === 'normal' && Array.from(s).length > 1) ? 'f' : classify(Array.from(s)[0] ?? 'x') };
+      const upright = (variant == null || variant === 'normal') && Array.from(s).length > 1;
+      return { k: 'txt', s, kind: name || upright ? 'f' : classify(Array.from(s)[0] ?? 'x') };
     }
     case 'mn': return txt(el.textContent ?? '', 'n');
     // LibreOffice writes the minus and the asterisk typed as - and * as their math signs.
     case 'mo': return txt((el.textContent ?? '').replace(/^\u2212$/, '-').replace(/^\u2217$/, '*'), 'o');
-    case 'mtext': return { k: 'txt', s: el.textContent ?? '', kind: 'f' };
+    case 'mtext': return { k: 'txt', s: (el.textContent ?? '').replace(/\u00a0/g, ' '), kind: 'f' };
     case 'mfrac': {
       const frac: MathNode = { k: 'frac', num: one(el, 0), den: one(el, 1) };
       const thick = el.getAttribute('linethickness') ?? '';
@@ -165,6 +171,26 @@ export function parseMathmlNode(el: Element): MathNode {
     case 'munder': return under(el, cs);
     case 'mover': return over(el, cs);
     case 'munderover': return limits(one(el, 0), one(el, 1), one(el, 2));
+    // Scripts before a base (LibreOffice's lsub/lsup) ride an empty base in front of it.
+    case 'mmultiscripts': {
+      const at = cs.findIndex((c) => c.localName === 'mprescripts');
+      const pair = (list: Element[]): MathNode[] => (list.length ? [list[0], list[1]] : []).map((c) => (!c || c.localName === 'none' ? row([]) : parseMathmlNode(c)));
+      const script = (base: MathNode, [sub, sup]: MathNode[]): MathNode => {
+        const has = (n?: MathNode) => n && !(n.k === 'row' && !n.xs.length);
+        return has(sub) || has(sup) ? { k: 'script', base, sub: has(sub) ? sub : undefined, sup: has(sup) ? sup : undefined } : base;
+      };
+      const post = cs.slice(1, at < 0 ? undefined : at), pre = at < 0 ? [] : cs.slice(at + 1);
+      const main = script(cs[0] ? parseMathmlNode(cs[0]) : row([]), pair(post));
+      return pre.length ? row([script(row([]), pair(pre)), main]) : main;
+    }
+    // LibreOffice's left( … right): the brackets are attributes, the children comma-separated.
+    case 'mfenced': {
+      const at = (name: string, dflt: string) => (el.hasAttribute(name) ? el.getAttribute(name)! : dflt).trim();
+      const seps = Array.from(at('separators', ',').replace(/\s/g, ''));
+      const xs = cs.flatMap((c, i) => (i && seps.length ? [txt(seps[Math.min(i, seps.length) - 1], 'o'), parseMathmlNode(c)] : [parseMathmlNode(c)]));
+      const [open, close] = [at('open', '('), at('close', ')')];
+      return fence([...(open ? [txt(open, 'o')] : []), ...xs, ...(close ? [txt(close, 'o')] : [])]);
+    }
     case 'mtable':
       return {
         k: 'matrix',
@@ -236,8 +262,12 @@ function fence(xs: MathNode[]): MathNode {
     return { ...inner, open, close };
   }
   if (open && close) return { k: 'fence', open, close, x: inner };
-  return row(xs);
+  return row(xs.map(stacked));
 }
+
+// A bare table of one column and two rows is how LibreOffice writes a bar-less fraction.
+const stacked = (n: MathNode): MathNode => (n.k === 'matrix' && !n.open && !n.close && n.rows.length === 2 && n.rows.every((r) => r.length === 1)
+  ? { k: 'frac', num: n.rows[0][0], den: n.rows[1][0], noBar: true } : n);
 
 // The <math> root of an ODF formula → AST. Prefers our own LaTeX annotation when the
 // document is one we wrote, so a round trip is exact rather than merely equivalent.

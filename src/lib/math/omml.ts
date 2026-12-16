@@ -209,6 +209,11 @@ export function parseOmmlNode(el: Element): MathNode {
         .map(r => kids(r).map(parseOmmlNode));
       return { k: 'matrix', rows, open: '', close: '' };
     }
+    // Two stacked lines are a bar-less fraction (LibreOffice's form of one).
+    case 'eqArr': {
+      const lines = kids(el).map(parseOmmlNode);
+      return lines.length === 2 ? { k: 'frac', num: lines[0], den: lines[1], noBar: true } : row(lines);
+    }
     case 'limLow': return { k: 'nary', op: opOf(part(el, 'e')), lo: part(el, 'lim'), x: row([]), under: true };
     case 'limUpp': return { k: 'nary', op: opOf(part(el, 'e')), hi: part(el, 'lim'), x: row([]), under: true };
     default: return row(kids(el).map(parseOmmlNode));

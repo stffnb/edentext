@@ -84,14 +84,14 @@ export const ACCENTS: Record<string, AccentDef> = {
   bar: { mathml: '¯', omml: '̅' }, overline: { mathml: '_', omml: '‾', wide: true },
   underline: { mathml: '_', omml: '_', wide: true, under: true },
   vec: { mathml: '→', omml: '⃗' }, dot: { mathml: '˙', omml: '̇' },
-  ddot: { mathml: '¨', omml: '̈' }, check: { mathml: 'ˇ', omml: '̌' },
+  ddot: { mathml: '¨', omml: '̈' }, dddot: { mathml: '⋯', omml: '⃛' }, check: { mathml: 'ˇ', omml: '̌' },
   breve: { mathml: '˘', omml: '̆' }, acute: { mathml: '´', omml: '́' },
   grave: { mathml: '`', omml: '̀' }, mathring: { mathml: '˚', omml: '̊' },
 };
 // Every mark a file may use for an accent, spacing or combining, to its name.
 const ACCENT_BY_CHAR: Record<string, string> = {
   '^': 'hat', '̂': 'hat', '~': 'tilde', '̃': 'tilde', '̄': 'bar', '̅': 'bar',
-  '⃗': 'vec', '⃑': 'vec', '̇': 'dot', '̈': 'ddot', '̌': 'check',
+  '⃗': 'vec', '⃑': 'vec', '̇': 'dot', '̈': 'ddot', '⃛': 'dddot', '̌': 'check',
   '̆': 'breve', '́': 'acute', '̀': 'grave', '̊': 'mathring',
   '‾': 'overline', '_': 'underline', '̲': 'underline', '̱': 'underline',
 };
@@ -262,6 +262,8 @@ class Parser {
     return text;
   }
 
+  private peekBrace(): boolean { this.ws(); return this.src[this.i] === '{'; }
+
   private ws() { while (this.i < this.src.length && /\s/.test(this.src[this.i])) this.i++; }
 
   private peekCmd(): string | null {
@@ -333,6 +335,12 @@ class Parser {
     }
     if (name === 'left') return this.fence();
     if (name === 'begin') return this.environment();
+    // \text{…} is text: its ^, _ and spaces are characters, a \-escape the character it names.
+    if (name === 'text' && this.peekBrace()) {
+      const raw = this.rawGroup();
+      if (!/\\[A-Za-z]/.test(raw)) return { k: 'txt', s: raw.replace(/\\(.)/gu, '$1'), kind: 'f' };
+      this.i -= raw.length + 2;
+    }
     if (name === 'text' || name === 'mathrm' || name === 'mathit' || name === 'operatorname') {
       const g = this.group();
       return { k: 'txt', s: flatText(g), kind: name === 'mathit' ? 'i' : 'f' };
@@ -478,7 +486,7 @@ function charLatex(ch: string): string {
 
 function funcLatex(s: string): string {
   if (FUNCS.includes(s)) return `\\${s} `;
-  return `\\text{${s}}`;
+  return `\\text{${s.replace(/[{}\\]/g, '\\$&')}}`;
 }
 
 function fenceCmd(ch: string): string {

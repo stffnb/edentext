@@ -41,7 +41,8 @@ operators with limits, the accents by name (`acc.name`; `\overline`/`\underline`
 `\mathbb`/`\mathcal`/`\mathfrak`/`\mathbf`/`\mathsf`/`\mathtt` (as the Unicode letters), `matrix`/`pmatrix`/`bmatrix`/`Bmatrix`/`vmatrix`/`cases`, the upright function names, `\text{}`
 /`\mathrm{}`, greek + the common operators and relations, `{}` grouping, `&` / `\\`, and the
 spacing macros. **Not** supported, deliberately: `align` environments, `\substack`, user macros,
-color. An unknown macro degrades to `\text{name}` rather than vanishing.
+color. An unknown macro degrades to `\text{name}` rather than vanishing. `\text{…}` is read verbatim
+(its `^`, `_` and spaces are characters, a `\{` the brace) and set as `mtext` with no-break spaces.
 
 Two invariants the tests pin (`tests/unit/math.test.ts`, `tests/unit/docx-formula.test.ts`):
 
@@ -62,12 +63,12 @@ the MATH table and the operators survive it) is bundled and wired in `global.css
 `editor.css` puts it first in the `math` font stack. Word uses Cambria Math for the same job.
 
 **Accents.** A narrow accent is a spacing mark with `stretchy="false"` (`ˆ ˜ ¯ ˙ ¨ ˇ ˘ ´ \` ˚`,
-`\vec` an arrow at `mathsize="70%"`): a combining mark sat left of the letter in Chromium and
+`\vec` an arrow, `\dddot` a `⋯`, both at `mathsize="70%"`): a combining mark sat left of the letter in Chromium and
 `\vec`'s U+20D7 ran into the next word; only the wide ones (`\widehat`, `\widetilde`, `\overline`,
 `\underline`) stretch, both lines as `_` (WebKit drew a stretched U+203E a line too high). Every
 mark has `lspace`/`rspace` 0, or WebKit spaces the arrow inside the accent like a relation.
 OMML keeps Word's combining marks (`m:acc`), lines are `m:bar`. WebKit sets a narrow
-mark whose glyph has no wide variants ~0.53em above the base (probed; the arrow is fine), so
+mark whose glyph has no wide variants ~0.53em above the base (probed; the small arrow and dots are fine), so
 `lowerAccents` pulls it down inline there, detected by `@supports` features only WebKit has.
 
 **Function names** are `<mrow><mi mathvariant="normal">sin</mi><mo>&#x2061;</mo></mrow>` and a
@@ -78,8 +79,10 @@ mark whose glyph has no wide variants ~0.53em above the base (probed; the arrow 
 has (its min-max pass takes every variant and the glyph assembly: STIX U+221A 794…1212 units)
 but draws the chosen one, leaving up to 0.42em blank after the radicand. `fitRadicals` measures
 that blank once laid out (node view microtask, font load, dialog preview, picture) and takes it
-back with a negative `margin-right`, kept per source so the print page typeset off screen gets
-it too; `formulaPicture`'s ink box subtracts it. Firefox and WebKit measure no blank.
+back with a negative `margin-right`, kept per source (the last 500) so the print page typeset off
+screen gets it too; `formulaPicture`'s ink box subtracts it. Firefox and WebKit measure no blank.
+Every trim is in em of the unscaled font: client rects are divided by the page zoom's transform
+and the interface size's CSS zoom (`scaleAt`), or a formula laid out at 200 % overlapped by 0.42em.
 
 The global reset (`global.css`) leaves MathML's own padding alone (`math * { padding: revert }`):
 a matrix spaces its cells and a fraction its bar by padding, and without it `1 2` read as `12`.
@@ -117,7 +120,9 @@ sub-document whose root *is* the MathML — and two manifest entries (`Formula{n
   exactly, and **StarMath** (`starmath.ts`) in a second annotation: LibreOffice builds its formula
   from that and reads MathML alone poorly (26.8 dropped every accent and `\underline`, wrote
   `\binom` as a plain fraction). It strips our LaTeX, so after a re-save its MathML is parsed back
-  (`mtable` in round brackets = binomial, bare `<mi>sin</mi>`, U+2212/U+2217 as `-`/`*`), and
+  (`mtable` in round brackets = binomial, a bare two-row one or OMML `m:eqArr` = bar-less fraction,
+  `mfenced`, `mmultiscripts` as scripts on an empty base, a bare `<mi>sin</mi>` or several-letter
+  `<mi>` upright, U+2212/U+2217 as `-`/`*`), and
   every construct comes back exactly (`tests/lo-roundtrip.test.ts`, also via its OMML writer,
   which itself loses `⋃` and turns `\bar` into a bar).
 - **`display` is read off the paragraph, not the object** (`import/odt.ts` `aloneInParagraph`):
