@@ -154,8 +154,8 @@ function loNoise(node: N, fmt: Fmt): N {
   // Word centres a display formula's paragraph; LibreOffice reads that as its alignment.
   if (fmt === 'docx' && node.type === 'paragraph' && node.content?.length === 1 && node.content[0].type === 'formula' && node.content[0].attrs?.display && a.textAlign === 'center') delete a.textAlign;
   // LibreOffice typesets a formula on load and stores the box that took in its frame, and
-  // draws every formula object at full size, which a re-saved one then reads as.
-  if (node.type === 'formula') { delete a.width; delete a.height; delete a.drop; delete a.displayStyle; }
+  // draws every formula object at full size and with its own spacing, which a re-saved one then reads as.
+  if (node.type === 'formula') { delete a.width; delete a.height; delete a.drop; delete a.displayStyle; delete a.spacing; }
   if (node.attrs && !Object.keys(a).length) delete node.attrs;
   // A comment's date comes back in LibreOffice's local time; a tracked deletion wears
   // its review look (strike, underline) as formatting; a run in a character style has

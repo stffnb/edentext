@@ -58,8 +58,9 @@ function look(node: N, out: string[] = [], d = 0, from: Record<string, N> = {}):
     const same = (k: string) => from[k] !== undefined && from[k] === c.attrs?.[k];
     const marks = (c.marks ?? []).map((m: N) => `${m.type}${attrs(m.attrs ?? {}, (k) => from[k] === m.attrs?.[k])}`)
       .filter((m: string) => !m.endsWith(':{}') && !m.endsWith('{}')).join(',');
-    // A formula's size is what shows: its own style, else as its display flag.
-    const own = c.type === 'formula' ? (({ displayStyle, ...a }) => ({ ...a, big: displayStyle ?? a.display }))(c.attrs ?? {}) : c.attrs ?? {};
+    // A formula's size is what shows: its own style, else as its display flag. Its spacing
+    // is the reading application's.
+    const own = c.type === 'formula' ? (({ displayStyle, spacing: _, ...a }) => ({ ...a, big: displayStyle ?? a.display }))(c.attrs ?? {}) : c.attrs ?? {};
     out.push(`${' '.repeat(d)}${c.type}:${c.type === 'text' ? marks : attrs(own, same)}`);
     look(c, out, d + 1, c.type === 'text' ? from : { ...from, ...(c.attrs ?? {}) });
   }
@@ -173,9 +174,10 @@ describe.skipIf(!files.length)('the authored corpus', () => {
       // LibreOffice materialises an index field with no cached rows as the index plus an
       // empty paragraph, where the DOCX holds the field alone. Neither side is wrong.
       const trim = (o: string[]) => o.filter((row, i) => row !== 'paragraph:' || o[i - 1] !== 'tableOfContents:');
-      // An ODF formula object is drawn at full size inline too; OOXML has no such flag.
+      // An ODF formula object is drawn at full size inline too and spaced as LibreOffice
+      // spaces it; OOXML has neither.
       const styleless = (n: N): N => ({ ...n,
-        ...(n.type === 'formula' ? { attrs: Object.fromEntries(Object.entries(n.attrs).filter(([k]) => k !== 'displayStyle')) } : {}),
+        ...(n.type === 'formula' ? { attrs: Object.fromEntries(Object.entries(n.attrs).filter(([k]) => k !== 'displayStyle' && k !== 'spacing')) } : {}),
         content: n.content?.map(styleless) });
       expect(trim(outline(styleless(odt.content)))).toEqual(trim(outline(docx.content)));
       const margins = { top: 2, bottom: 2, left: 2, right: 2 };

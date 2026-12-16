@@ -187,6 +187,17 @@ describe('MathML', () => {
     expect(lo('<mrow><mi>b</mi><mstyle mathsize="5pt"><mi>a</mi></mstyle><mstyle mathsize="12pt"><mi>c</mi></mstyle></mrow>', 'b size 5{a} size 12 c')).toBe('b{\\tiny a}c');
   });
 
+  it('names LibreOffice spacing in a file and draws it only on screen', () => {
+    const src = 'a=b+\\sin x';
+    for (const spacing of ['lo', null] as const) {
+      const file = parseMathml(parseXml(mathmlDocument(parseLatex(src), false, src, undefined, true, spacing)));
+      expect([file.spacing, file.latex]).toEqual([spacing, src]);
+    }
+    // On screen the spacing is drawn, and the markup still reads as the same formula.
+    const shown = parseMathml(parseXml(mathmlDocument(parseLatex('a=b'), false, undefined, undefined, true, 'lo')));
+    expect(astToLatex(shown.ast).replace(/\\[,:;]/g, '')).toBe('a=b');
+  });
+
   it('carries a display style apart from display', () => {
     const doc = (style: boolean | null) => parseMathml(parseXml(mathmlDocument(parseLatex('\\frac{1}{2}'), false, undefined, undefined, style)));
     expect(doc(true).displayStyle).toBe(true);

@@ -143,7 +143,8 @@ export type FormulaSpacing = 'lo' | null;
 // The full <math> element for one formula. `displayStyle` (default: as `display`) sets
 // fractions and limits at full size in an inline formula, or small in a displayed one.
 export function mathmlDocument(latexAst: MathNode, display: boolean, latex?: string, starMath?: string, displayStyle?: boolean | null, spacing: FormulaSpacing = null): string {
-  loSpacing = spacing === 'lo';
+  // A file (annotated) names its spacing, which its own application draws; the screen draws it.
+  loSpacing = spacing === 'lo' && latex == null;
   let inner: string;
   try { inner = astToMathml(latexAst); } finally { loSpacing = false; }
   // A table sets its cells small; one at full size throughout (LibreOffice's) keeps them so.
@@ -155,7 +156,8 @@ export function mathmlDocument(latexAst: MathNode, display: boolean, latex?: str
     ? `<semantics>${body}<annotation encoding="application/x-tex">${esc(latex)}</annotation>${sm}</semantics>`
     : body;
   const style = displayStyle == null ? '' : ` displaystyle="${displayStyle}"`;
-  return `<math xmlns="${MATHML_NS}" display="${display ? 'block' : 'inline'}"${style}>${annotated}</math>`;
+  const named = spacing && latex != null ? ` data-spacing="${spacing}"` : '';
+  return `<math xmlns="${MATHML_NS}" display="${display ? 'block' : 'inline'}"${style}${named}>${annotated}</math>`;
 }
 
 // ---- parsing ---------------------------------------------------------------
@@ -376,7 +378,7 @@ function varied(s: string, variant: string, lone: boolean): MathNode {
 
 // The <math> root of an ODF formula → AST. Prefers our own LaTeX annotation when the
 // document is one we wrote, so a round trip is exact rather than merely equivalent.
-export function parseMathml(mathEl: Element): { latex: string | null; ast: MathNode; display: boolean; displayStyle: boolean | null } {
+export function parseMathml(mathEl: Element): { latex: string | null; ast: MathNode; display: boolean; displayStyle: boolean | null; spacing: FormulaSpacing } {
   const ann = Array.from(mathEl.getElementsByTagName('*'))
     .find(e => e.localName === 'annotation' && e.getAttribute('encoding') === 'application/x-tex');
   const sm = Array.from(mathEl.getElementsByTagName('*')).find(e => e.localName === 'annotation' && e.getAttribute('encoding') === 'StarMath 5.0');
@@ -388,6 +390,7 @@ export function parseMathml(mathEl: Element): { latex: string | null; ast: MathN
     latex: ann?.textContent?.trim() ? astToLatex(parseLatex(ann.textContent)) : null,
     ast: sm?.textContent && !ann ? applyStarMathHints(ast, sm.textContent) : ast,
     display: mathEl.getAttribute('display') === 'block',
+    spacing: mathEl.getAttribute('data-spacing') === 'lo' ? 'lo' : null,
     displayStyle: ({ true: true, false: false } as Record<string, boolean>)[mathEl.getAttribute('displaystyle')?.trim() ?? ''] ?? null,
   };
 }

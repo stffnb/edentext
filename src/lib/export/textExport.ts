@@ -588,7 +588,7 @@ export function htmlBody(doc: PMNode, look: HtmlLook): HTMLElement {
     const latex = span.getAttribute('data-formula') ?? '';
     const holder = document.createElement('span');
     const style = span.getAttribute('data-display-style');
-    holder.innerHTML = mathmlDocument(parseLatex(latex), span.getAttribute('data-display') === 'true', latex, undefined, style ? style === 'true' : null);
+    holder.innerHTML = mathmlDocument(parseLatex(latex), span.getAttribute('data-display') === 'true', latex, undefined, style ? style === 'true' : null, span.getAttribute('data-spacing') === 'lo' ? 'lo' : null);
     holder.firstElementChild?.setAttribute('alttext', latex);
     span.replaceWith(...Array.from(holder.childNodes));
   }

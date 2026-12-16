@@ -692,7 +692,7 @@ function replaceImages(node: TiptapNode, images: ImageExport[]): TiptapNode {
 
 // One formula, collected by replaceFormulas and emitted by applyFormulas as an
 // embedded ODF formula object (Formula{n}/content.xml) plus the frame referencing it.
-type FormulaExport = { latex: string; display: boolean; displayStyle: boolean; width: number | null; height: number | null; drop: number | null; margins: string };
+type FormulaExport = { latex: string; display: boolean; displayStyle: boolean; spacing: 'lo' | null; width: number | null; height: number | null; drop: number | null; margins: string };
 
 // Replace every inline `formula` node with an MTH-sentinel text run (carrying the
 // node's marks) and collect its source; mirrors replaceImages so the sentinel rides
@@ -710,7 +710,7 @@ function replaceFormulas(node: TiptapNode, formulas: FormulaExport[]): TiptapNod
       // `drop` counts to the margin box's bottom, from-top's y to its top (probed).
       const g = wrapGap(a.wrapDist);
       const drop = sized ? cm(a.drop) : null;
-      formulas.push({ latex, display: a.display === true, displayStyle: typeof a.displayStyle === 'boolean' ? a.displayStyle : a.display === true, width: sized ? cm(a.width) : null, height: sized ? cm(a.height) : null, drop: drop == null ? null : drop - g.top - g.bottom, margins: inlineMarginProps(a.wrapDist) });
+      formulas.push({ latex, display: a.display === true, displayStyle: typeof a.displayStyle === 'boolean' ? a.displayStyle : a.display === true, spacing: a.spacing === 'lo' ? 'lo' : null, width: sized ? cm(a.width) : null, height: sized ? cm(a.height) : null, drop: drop == null ? null : drop - g.top - g.bottom, margins: inlineMarginProps(a.wrapDist) });
       content.push({ type: 'text', text: `${MTH}${formulas.length - 1}${MTH}`, marks: child.marks });
       continue;
     }
@@ -6016,7 +6016,7 @@ function declareEmbeddedFonts(xml: string, srcByFamily: Map<string, string>): st
 function formulaObjectXml(f: FormulaExport): string {
   const ast = parseLatex(f.latex);
   // The style is always written: a formula object that states none is read at full size.
-  return `<?xml version="1.0" encoding="UTF-8"?>${mathmlDocument(ast, f.display, f.latex, astToStarMath(ast), f.displayStyle)}`;
+  return `<?xml version="1.0" encoding="UTF-8"?>${mathmlDocument(ast, f.display, f.latex, astToStarMath(ast), f.displayStyle, f.spacing)}`;
 }
 
 // Resolve formula sentinels: swap each MTH{i}MTH for a <draw:frame> pointing at an

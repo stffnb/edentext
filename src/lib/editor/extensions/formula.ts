@@ -99,7 +99,7 @@ export const Formula = Node.create({
       tag: 'math',
       getAttrs: (el: HTMLElement) => {
         const m = parseMathml(el);
-        return { latex: m.latex ?? astToLatex(m.ast), display: m.display, displayStyle: m.displayStyle };
+        return { latex: m.latex ?? astToLatex(m.ast), display: m.display, displayStyle: m.displayStyle, spacing: m.spacing };
       },
     }];
   },
