@@ -1,5 +1,5 @@
 <script lang="ts">
-  // AGPL-3.0-only with an additional term under section 7(b): see NOTICE.md.
+  // AGPL-3.0-only with additional terms under section 7: see NOTICE.md.
   // The attribution the status bar shows: required when embedded (NOTICE.md),
   // shown in the app itself as branding. Fixed English
   // wording, like the product name: it is a licence notice, not interface text.

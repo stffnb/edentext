@@ -225,8 +225,8 @@ vedi [docs/architecture/embed.md](../architecture/embed.md).
 L'applicazione ospitante può anche impostare lingua, tema e colore principale e disattivare l'assistente IA.
 In modalità incorporata l'editor
 mostra il logo di EdenText e la dicitura “Powered by EdenText”, che i termini della AGPL
-impongono di mantenere ([NOTICE.md](../../NOTICE.md)) e che solo una build white label con la
-[licenza commerciale](../../LICENSE.commercial.md) omette (`VITE_EDENTEXT_ATTRIBUTION=off`).
+impongono di mantenere ([NOTICE.md](../../NOTICE.md)); solo la
+[licenza commerciale](../../LICENSE.commercial.md) consente di ometterli.
 
 Per servire l’editor dal proprio server bastano i due pacchetti npm. `@edentext/app`
 contiene l’editor già compilato e lo copia tra i file statici (in alternativa c’è un plugin per
@@ -295,8 +295,8 @@ Grazie anche a Patrick R.
 
 Copyright © 2026 Steffen Becker · Made in Germany
 
-[AGPL-3.0](../../LICENSE), con una clausola aggiuntiva ai sensi della sezione 7(b) per la
-modalità incorporata ([NOTICE.md](../../NOTICE.md)). Per i casi d'uso a cui la AGPL non si
+[AGPL-3.0](../../LICENSE), con clausole aggiuntive ai sensi della sezione 7 sull'attribuzione dell'autore e sulle
+versioni modificate ([NOTICE.md](../../NOTICE.md)). Per i casi d'uso a cui la AGPL non si
 adatta è disponibile una [licenza commerciale](../../LICENSE.commercial.md). I caratteri e
 i dati linguistici inclusi mantengono le proprie licenze: vedi
 [THIRD-PARTY-NOTICES.md](../../THIRD-PARTY-NOTICES.md).

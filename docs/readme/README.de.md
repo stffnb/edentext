@@ -228,8 +228,7 @@ oder PDF zurück; siehe [docs/architecture/embed.md](../../docs/architecture/emb
 Die einbettende Anwendung kann außerdem Sprache, Theme und Akzentfarbe festlegen und den KI-Assistenten abschalten.
 Im Embed-Modus zeigt der Editor das EdenText-Logo und den Hinweis „Powered by EdenText“.
 Beides muss nach den AGPL-Bedingungen erhalten bleiben ([NOTICE.md](../../NOTICE.md)); nur
-ein White-Label-Build unter der [kommerziellen Lizenz](../../LICENSE.commercial.md)
-lässt es weg (`VITE_EDENTEXT_ATTRIBUTION=off`).
+die [kommerzielle Lizenz](../../LICENSE.commercial.md) erlaubt, es wegzulassen.
 
 Wer den Editor vom eigenen Server ausliefern will, installiert die beiden npm-Pakete.
 `@edentext/app` enthält den fertig gebauten Editor und kopiert ihn zu den statischen Dateien
@@ -298,7 +297,7 @@ Dank auch an Patrick R.
 
 Copyright © 2026 Steffen Becker · Made in Germany
 
-[AGPL-3.0](../../LICENSE), mit einer Zusatzbedingung nach deren Abschnitt 7(b) für den Embed-Modus ([NOTICE.md](../../NOTICE.md)). Wo die AGPL nicht passt, gibt es eine
+[AGPL-3.0](../../LICENSE), mit Zusatzbedingungen nach deren Abschnitt 7 zu Urhebervermerken und geänderten Fassungen ([NOTICE.md](../../NOTICE.md)). Wo die AGPL nicht passt, gibt es eine
 [kommerzielle Lizenz](../../LICENSE.commercial.md). Mitgelieferte Schriften und Sprachdaten
 behalten ihre eigenen Lizenzen – siehe [THIRD-PARTY-NOTICES.md](../../THIRD-PARTY-NOTICES.md).
 Das Hilfsskript und die npm-Werkzeuge stehen unter der MIT-Lizenz, eine Host-Seite kann

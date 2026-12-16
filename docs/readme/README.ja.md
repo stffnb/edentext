@@ -218,8 +218,8 @@ GitHub Pages でホストしている版が [edentext.app](https://edentext.app)
 ヘルパー `embed.js` でファイルを読み込み、ODT・DOCX・PDF として受け取れます。詳しくは
 [docs/architecture/embed.md](../../docs/architecture/embed.md) を参照してください。ホスト側から言語、テーマ、アクセントカラーを指定し、AI アシスタントをオフにすることもできます。埋め込みモードでは
 EdenText のロゴと「Powered by EdenText」という表示が出ます。これらは AGPL の条件により残す必要があり
-（[NOTICE.md](../../NOTICE.md)）、省略できるのは[商用ライセンス](../../LICENSE.commercial.md)による
-ホワイトラベルのビルド（`VITE_EDENTEXT_ATTRIBUTION=off`）だけです。
+（[NOTICE.md](../../NOTICE.md)）、省略が認められるのは[商用ライセンス](../../LICENSE.commercial.md)
+がある場合だけです。
 
 自分のサーバーからエディターを配信するには、2 つの npm パッケージをインストールします。
 `@edentext/app` はビルド済みのエディターで、静的ファイルの場所へコピーします（Vite プラグインでも可）。
@@ -288,7 +288,7 @@ Patrick R. さんにも感謝します。
 
 Copyright © 2026 Steffen Becker · ドイツ製
 
-[AGPL-3.0](../../LICENSE)（埋め込みモードには第 7 条 (b) に基づく追加条項があります。[NOTICE.md](../../NOTICE.md)）。AGPL が合わない用途には[商用ライセンス](../../LICENSE.commercial.md)
+[AGPL-3.0](../../LICENSE)（著作者の表示と改変版の表示について、第 7 条に基づく追加条項があります。[NOTICE.md](../../NOTICE.md)）。AGPL が合わない用途には[商用ライセンス](../../LICENSE.commercial.md)
 もあります。同梱のフォントと言語データにはそれぞれのライセンスが適用されます。詳しくは
 [THIRD-PARTY-NOTICES.md](../../THIRD-PARTY-NOTICES.md) をご覧ください。
 ヘルパーと npm 用のツールは MIT ライセンスなので、ホスト側のページは自身のライセンスに

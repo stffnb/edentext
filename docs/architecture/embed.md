@@ -17,9 +17,8 @@ Another web application can show EdenText in an iframe and keep the document its
   `saveRequest` to the host. The name field is read-only, and there is no unload warning
   and no `launchQueue`. Print, PDF, protection and document properties stay.
 - **Attribution.** The status bar shows `PoweredBy.svelte`, a link to the homepage; [`NOTICE.md`](../../NOTICE.md)
-  makes keeping it and the chrome's logo an AGPL §7(b) condition. Only a build with `VITE_EDENTEXT_ATTRIBUTION=off`
-  (commercial license) drops both (`whiteLabel`; the island's save menu gains About instead) and the start screen,
-  which otherwise stands 1.4 s in the frame on each load (fonts loading behind it, 3 s at most, no wait for `init`), with "Powered by" above the wordmark (`html.sp-embed`, from index.html's head script), taking no user input meanwhile; the helper's frame is lazy, so one further down loads, and shows it, as the reader scrolls there; an eager frame below the fold keeps it until its wordmark, as far as the frame can show it, is in the host page's viewport (an `IntersectionObserver`), then plays it from the top for 1.4 s, input held as always, so the attribution is seen once. No runtime switch.
+  makes keeping it, the chrome's logo and the name on the start screen additional terms under AGPL §7; no build
+  setting leaves them out. The start screen stands 1.4 s in the frame on each load (fonts loading behind it, 3 s at most, no wait for `init`), with "Powered by" above the wordmark (`html.sp-embed`, from index.html's head script), taking no user input meanwhile; the helper's frame is lazy, so one further down loads, and shows it, as the reader scrolls there; an eager frame below the fold keeps it until its wordmark, as far as the frame can show it, is in the host page's viewport (an `IntersectionObserver`), then plays it from the top for 1.4 s, input held as always, so the attribution is seen once. No runtime switch.
 
 ## Protocol (`src/lib/embed/bridge.ts`)
 
@@ -152,7 +151,7 @@ repository variable `NPM_PUBLISH` is `true`.
 
 **Licenses.** What runs in a host's page or build (helper, element, React component,
 copy tool, Vite plugin) is MIT (`packages/LICENSE`), so a host under any license can
-import it. The editor stays AGPL with the attribution term; `NOTICE.md` states that
+import it. The editor stays AGPL with the additional terms; `NOTICE.md` states that
 showing and driving it over messages leaves the host's code outside the AGPL. Each
 helper file opens with a `/*!` notice, which esbuild and terser keep and Vite 8 drops,
 so a host shipping third-party notices lists the helper with its MIT dependencies.

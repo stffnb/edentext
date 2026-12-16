@@ -228,8 +228,8 @@ servido por cada instancia, carga archivos en el editor y los recupera como ODT,
 La aplicación anfitriona también puede fijar el idioma, el tema y el color de énfasis, y desactivar el asistente de IA.
 En modo integrado el editor
 muestra el logotipo de EdenText y el aviso «Powered by EdenText», que los términos de la AGPL
-exigen conservar ([NOTICE.md](../../NOTICE.md)) y que solo omite una compilación de marca
-blanca con la [licencia comercial](../../LICENSE.commercial.md) (`VITE_EDENTEXT_ATTRIBUTION=off`).
+exigen conservar ([NOTICE.md](../../NOTICE.md)); solo la
+[licencia comercial](../../LICENSE.commercial.md) permite omitirlos.
 
 Para servir el editor desde tu propio servidor, instala los dos paquetes de npm.
 `@edentext/app` contiene el editor ya compilado y lo copia a tus archivos estáticos (o lo hace
@@ -300,7 +300,7 @@ Gracias también a Patrick R.
 
 Copyright © 2026 Steffen Becker · Hecho en Alemania
 
-[AGPL-3.0](../../LICENSE), con un término adicional según su sección 7(b) para el modo integrado ([NOTICE.md](../../NOTICE.md)). Si la AGPL no encaja, hay una [licencia comercial](../../LICENSE.commercial.md). Los tipos de letra y los datos lingüísticos incluidos conservan
+[AGPL-3.0](../../LICENSE), con términos adicionales según su sección 7 sobre la atribución de autoría y las versiones modificadas ([NOTICE.md](../../NOTICE.md)). Si la AGPL no encaja, hay una [licencia comercial](../../LICENSE.commercial.md). Los tipos de letra y los datos lingüísticos incluidos conservan
 sus propias licencias: consulta [THIRD-PARTY-NOTICES.md](../../THIRD-PARTY-NOTICES.md).
 El script auxiliar y las herramientas de npm están bajo la licencia MIT, así que una página
 anfitriona puede usarlos sea cual sea su propia licencia ([NOTICE.md](../../NOTICE.md)).

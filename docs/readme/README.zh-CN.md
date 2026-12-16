@@ -194,7 +194,7 @@ docker run -p 8080:80 ghcr.io/stffnb/edentext
 文件管理。每个实例都提供辅助脚本 `embed.js`，用于加载文件，并以 ODT、DOCX 或 PDF 格式取回；详见
 [docs/architecture/embed.md](../../docs/architecture/embed.md)。宿主应用还可以设置界面语言、主题和强调色，并关闭 AI 助手。在嵌入模式下，编辑器会显示
 EdenText 徽标和“Powered by EdenText”标识，AGPL 条款要求保留二者（[NOTICE.md](../../NOTICE.md)），
-只有依据[商业许可证](../../LICENSE.commercial.md)的白标构建（`VITE_EDENTEXT_ATTRIBUTION=off`）才会省略。
+只有[商业许可证](../../LICENSE.commercial.md)才允许省略。
 
 要从自己的服务器提供编辑器，请安装这两个 npm 包。`@edentext/app` 是构建好的编辑器，
 会把它复制到你的静态文件目录（也可以用 Vite 插件）；`@edentext/embed` 是辅助脚本，
@@ -260,7 +260,7 @@ EdenText 完全在浏览器中运行：`App.svelte` 围绕 TipTap 文档模型�
 
 Copyright © 2026 Steffen Becker · 德国制造
 
-[AGPL-3.0](../../LICENSE)，嵌入模式另有依据其第 7(b) 条的附加条款（[NOTICE.md](../../NOTICE.md)）。如果 AGPL 不适合你的用途，可以选择[商业许可证](../../LICENSE.commercial.md)。
+[AGPL-3.0](../../LICENSE)，另有依据其第 7 条、关于作者署名和修改版本的附加条款（[NOTICE.md](../../NOTICE.md)）。如果 AGPL 不适合你的用途，可以选择[商业许可证](../../LICENSE.commercial.md)。
 随附的字体和语言数据保留各自的许可证——参见 [THIRD-PARTY-NOTICES.md](../../THIRD-PARTY-NOTICES.md)。
 辅助脚本和 npm 工具采用 MIT 许可证，因此宿主页面无论自身采用何种许可证都可以使用（[NOTICE.md](../../NOTICE.md)）。
 

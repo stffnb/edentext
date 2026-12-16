@@ -229,8 +229,8 @@ DOCX, atau PDF; lihat [docs/architecture/embed.md](../../docs/architecture/embed
 Aplikasi host juga dapat mengatur bahasa, tema, dan warna aksen, serta mematikan asisten AI.
 Dalam mode sematan, editor
 menampilkan logo EdenText dan keterangan “Powered by EdenText”, yang wajib dipertahankan menurut
-ketentuan AGPL ([NOTICE.md](../../NOTICE.md)) dan hanya dihilangkan oleh build white-label di bawah
-[lisensi komersial](../../LICENSE.commercial.md) (`VITE_EDENTEXT_ATTRIBUTION=off`).
+ketentuan AGPL ([NOTICE.md](../../NOTICE.md)); hanya
+[lisensi komersial](../../LICENSE.commercial.md) yang mengizinkan keduanya dihilangkan.
 
 Untuk menjalankan editor dari server Anda sendiri, instal kedua paket npm. `@edentext/app`
 berisi editor yang sudah di-build dan menyalinnya ke file statis Anda, dengan plugin Vite sebagai
@@ -300,7 +300,7 @@ Terima kasih juga kepada Patrick R.
 
 Copyright © 2026 Steffen Becker · Dibuat di Jerman
 
-[AGPL-3.0](../../LICENSE), dengan ketentuan tambahan berdasarkan bagian 7(b) untuk mode sematan
+[AGPL-3.0](../../LICENSE), dengan ketentuan tambahan berdasarkan bagian 7 tentang atribusi pembuat dan versi yang diubah
 ([NOTICE.md](../../NOTICE.md)). [Lisensi komersial](../../LICENSE.commercial.md) tersedia
 untuk kebutuhan yang tidak cocok dengan AGPL. Font dan data bahasa yang disertakan tetap
 memakai lisensinya masing-masing — lihat [THIRD-PARTY-NOTICES.md](../../THIRD-PARTY-NOTICES.md).

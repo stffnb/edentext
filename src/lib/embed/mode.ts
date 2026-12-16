@@ -1,4 +1,4 @@
-// AGPL-3.0-only with an additional term under section 7(b): see NOTICE.md.
+// AGPL-3.0-only with additional terms under section 7: see NOTICE.md.
 // `?embed=1`: the app runs inside another application's iframe, which owns the file.
 // A module of its own, since docScope.ts reads it while the import graph is walked.
 export const embedded = (() => {

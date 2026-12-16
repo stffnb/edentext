@@ -213,8 +213,8 @@ GitHub Pages에서 호스팅하는 버전을 [edentext.app](https://edentext.app
 호스트에서 언어, 테마, 강조 색을 지정하고 AI 도우미를 끌 수도 있습니다.
 임베드 모드에서는 편집기에
 EdenText 로고와 “Powered by EdenText” 표시가 나타납니다. 이 표시는 AGPL 조건에 따라 유지해야 하며
-([NOTICE.md](../../NOTICE.md)), [상용 라이선스](../../LICENSE.commercial.md)에 따른
-화이트 라벨 빌드에서만 뺄 수 있습니다(`VITE_EDENTEXT_ATTRIBUTION=off`).
+([NOTICE.md](../../NOTICE.md)), [상용 라이선스](../../LICENSE.commercial.md)가
+있을 때만 뺄 수 있습니다.
 
 자체 서버에서 편집기를 제공하려면 npm 패키지 두 개를 설치합니다. `@edentext/app`에는
 빌드된 편집기가 들어 있으며 이를 정적 파일 위치로 복사합니다(Vite 플러그인도 사용 가능).
@@ -282,7 +282,7 @@ Patrick R. 님께도 감사드립니다.
 
 Copyright © 2026 Steffen Becker · 독일에서 제작
 
-[AGPL-3.0](../../LICENSE)이며, 임베드 모드에는 AGPL 제7조 (b)항에 따른 추가 조건이 있습니다
+[AGPL-3.0](../../LICENSE)이며, 저작자 표시와 수정판 표시에 관해 AGPL 제7조에 따른 추가 조건이 있습니다
 ([NOTICE.md](../../NOTICE.md)). AGPL이 맞지 않는 용도에는 [상용 라이선스](../../LICENSE.commercial.md)를
 이용할 수 있습니다. 함께 제공되는 글꼴과 언어 데이터에는 각각의 라이선스가 적용됩니다.
 자세한 내용은 [THIRD-PARTY-NOTICES.md](../../THIRD-PARTY-NOTICES.md)를 참고하십시오.

@@ -225,8 +225,8 @@ zob. [docs/architecture/embed.md](../../docs/architecture/embed.md).
 Aplikacja osadzająca może też ustawić język, motyw i kolor akcentu oraz wyłączyć asystenta AI.
 W trybie osadzenia edytor
 pokazuje logo EdenText i informację „Powered by EdenText”, które zgodnie z warunkami AGPL muszą
-pozostać ([NOTICE.md](../../NOTICE.md)) i które pomija jedynie kompilacja white-label na
-[licencji komercyjnej](../../LICENSE.commercial.md) (`VITE_EDENTEXT_ATTRIBUTION=off`).
+pozostać ([NOTICE.md](../../NOTICE.md)); pominąć je pozwala jedynie
+[licencja komercyjna](../../LICENSE.commercial.md).
 
 Aby udostępniać edytor z własnego serwera, należy zainstalować dwa pakiety npm. `@edentext/app`
 zawiera zbudowany edytor i kopiuje go do plików statycznych (alternatywnie służy do tego
@@ -295,7 +295,7 @@ Podziękowania również dla: Patrick R.
 
 Copyright © 2026 Steffen Becker · Stworzono w Niemczech
 
-[AGPL-3.0](../../LICENSE), z dodatkowym warunkiem na podstawie jej sekcji 7(b) dotyczącym trybu osadzenia
+[AGPL-3.0](../../LICENSE), z dodatkowymi warunkami na podstawie jej sekcji 7 dotyczącymi oznaczenia autorstwa i zmienionych wersji
 ([NOTICE.md](../../NOTICE.md)). Do zastosowań, do których AGPL się nie nadaje, dostępna jest
 [licencja komercyjna](../../LICENSE.commercial.md). Dołączone czcionki i dane językowe zachowują
 własne licencje – zob. [THIRD-PARTY-NOTICES.md](../../THIRD-PARTY-NOTICES.md).

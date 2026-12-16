@@ -223,8 +223,7 @@ zie [docs/architecture/embed.md](../../docs/architecture/embed.md).
 De host kan ook de taal, het thema en de accentkleur instellen en de AI-assistent uitschakelen.
 In de embedmodus toont de editor het EdenText-logo en de vermelding ‘Powered by EdenText’.
 Volgens de AGPL-voorwaarden moeten die blijven staan ([NOTICE.md](../../NOTICE.md)); alleen
-een white-labelbuild onder de [commerciële licentie](../../LICENSE.commercial.md) laat ze weg
-(`VITE_EDENTEXT_ATTRIBUTION=off`).
+de [commerciële licentie](../../LICENSE.commercial.md) staat toe ze weg te laten.
 
 Wie de editor vanaf de eigen server wil aanbieden, installeert de twee npm-pakketten. `@edentext/app`
 bevat de gebouwde editor en kopieert die naar je statische bestanden, met een Vite-plug-in als
@@ -293,7 +292,7 @@ Ook dank aan Patrick R.
 
 Copyright © 2026 Steffen Becker · Made in Germany
 
-[AGPL-3.0](../../LICENSE), met een aanvullende voorwaarde volgens artikel 7(b) daarvan voor de embedmodus
+[AGPL-3.0](../../LICENSE), met aanvullende voorwaarden volgens artikel 7 daarvan over de naamsvermelding en gewijzigde versies
 ([NOTICE.md](../../NOTICE.md)). Voor toepassingen waar de AGPL niet past, is er een
 [commerciële licentie](../../LICENSE.commercial.md). Meegeleverde lettertypen en taalgegevens houden
 hun eigen licenties, zie [THIRD-PARTY-NOTICES.md](../../THIRD-PARTY-NOTICES.md).
