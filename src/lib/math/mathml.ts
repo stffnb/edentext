@@ -31,6 +31,9 @@ function slot(n: MathNode): string {
   return n.k === 'row' && n.xs.length !== 1 ? `<mrow>${xml}</mrow>` : xml;
 }
 
+// A sign alone in a script is no binary operator: WebKit gave it a relation's space on either side.
+const lone = (xml: string) => (/^<mo>[^<]*<\/mo>$/.test(xml) ? xml.replace('<mo>', '<mo lspace="0" rspace="0">') : xml);
+
 // A function name (isFunc) is an operator: TeX sets a thin space on either side of
 // it next to an ordinary atom, none before a bracket (a fence or a bracketed matrix too:
 // both formats set sin(a) tight) or beside a binary operator.
@@ -64,7 +67,7 @@ function rowMathml(xs: MathNode[]): string {
 function braceBase(x: MathNode, over: boolean): string {
   const inner = x.k === 'row' && x.xs.length === 1 ? x.xs[0] : x;
   if (loSpacing && inner.k === 'frac') {
-    const num = over ? braceBase(inner.num, true) : slot(inner.num), den = over ? slot(inner.den) : braceBase(inner.den, false);
+    const num = over ? braceBase(inner.num, true) : slot(inner.num), den = over ? slot(inner.den) : `<mrow>${astToMathml(inner.den)}<mspace depth="0.145em"/></mrow>`;
     return `<mfrac${inner.noBar ? ' linethickness="0"' : ''}>${num}${den}</mfrac>`;
   }
   return `<mrow>${astToMathml(x)}${over ? '<mspace height="0.65em"/>' : '<mspace depth="0.22em"/>'}</mrow>`;
@@ -94,10 +97,12 @@ export function astToMathml(n: MathNode): string {
     case 'script': {
       const base = slot(n.base);
       if (n.lim && n.sub && n.sup) return `<munderover>${base}${slot(n.sub)}${slot(n.sup)}</munderover>`;
-      if (n.lim) return n.sub ? `<munder>${base}${slot(n.sub)}</munder>` : `<mover>${base}${slot(n.sup ?? row([]))}</mover>`;
-      if (n.sub && n.sup) return `<msubsup>${base}${slot(n.sub)}${slot(n.sup)}</msubsup>`;
-      if (n.sub) return `<msub>${base}${slot(n.sub)}</msub>`;
-      return `<msup>${base}${slot(n.sup ?? row([]))}</msup>`;
+      // LibreOffice sets a label 4pt under its brace at 12pt where the engines leave 3: moved, not resized.
+      const label = (x: MathNode) => (loSpacing && n.base.k === 'acc' && n.base.name === 'underbrace' ? `<mpadded voffset="-0.09em">${slot(x)}</mpadded>` : slot(x));
+      if (n.lim) return n.sub ? `<munder>${base}${label(n.sub)}</munder>` : `<mover>${base}${slot(n.sup ?? row([]))}</mover>`;
+      if (n.sub && n.sup) return `<msubsup>${base}${lone(slot(n.sub))}${lone(slot(n.sup))}</msubsup>`;
+      if (n.sub) return `<msub>${base}${lone(slot(n.sub))}</msub>`;
+      return `<msup>${base}${lone(slot(n.sup ?? row([])))}</msup>`;
     }
     case 'sqrt':
       return n.index
@@ -271,7 +276,11 @@ function parseElement(el: Element): MathNode {
     }
     case 'mn': return inherited && inherited !== 'normal' && inherited !== 'italic' ? varied(el.textContent ?? '', inherited, false) : txt(el.textContent ?? '', 'n');
     // LibreOffice writes the minus and the asterisk typed as - and * as their math signs.
-    case 'mo': return txt((el.textContent ?? '').replace(/^\u2212$/, '-').replace(/^\u2217$/, '*'), 'o');
+    case 'mo': {
+      const s = (el.textContent ?? '').replace(/^\u2212$/, '-').replace(/^\u2217$/, '*'), n = txt(s, 'o');
+      if (el.getAttribute('stretchy') === 'false' && BRACKETS.test(s)) fixed.add(n);
+      return n;
+    }
     case 'mtext': {
       const s = (el.textContent ?? '').replace(/\u00a0/g, ' ');
       const variant = el.getAttribute('mathvariant') ?? inherited;
@@ -374,6 +383,10 @@ function limits(base: MathNode, lo: MathNode | undefined, hi: MathNode | undefin
 const beside = (base: MathNode, lo: MathNode | undefined, hi: MathNode | undefined): MathNode =>
   (base.k === 'txt' && isNaryOp(base.s) ? limits(base, lo, hi, false) : { k: 'script', base, sub: lo, sup: hi });
 
+// Brackets marked not to stretch: LibreOffice's plain ( ), drawn at the text's size, where its
+// left( right) is an mfenced or a stretchy pair.
+const fixed = new WeakSet<MathNode>();
+
 // An mrow whose first/last child is a stretchy bracket is a fence — recovering it keeps
 // the LaTeX readable (\left( … \right)) and lets the OMML side emit an m:d. A table in
 // brackets is a bracketed matrix, and a single column of two in round ones the binomial
@@ -390,7 +403,7 @@ function fence(xs: MathNode[]): MathNode {
     }
     return { ...inner, open, close };
   }
-  if (open && close) return { k: 'fence', open, close, x: inner };
+  if (open && close && !fixed.has(xs[0]) && !fixed.has(xs[xs.length - 1])) return { k: 'fence', open, close, x: inner };
   return row(xs);
 }
 

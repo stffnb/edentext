@@ -8,7 +8,7 @@ const SLACK = 0.05;
 // inside msqrt/mroot too, leaving up to 0.42em blank after the radicand (STIX Two Math's
 // glyph assembly); all three do it for the inline-block a formula sits in. Right
 // margins take both back; they are kept per source, so a formula typeset off screen gets them.
-interface Fit { rads: string[]; math: string; size: string; box: string }
+interface Fit { rads: string[]; math: string; size: string; fit: string | null; box: string }
 const fitted = new Map<string, Fit>();
 const KEEP = 500;   // sources remembered; an editing session mints a new one per change
 
@@ -32,6 +32,7 @@ export function applyFitted(root: ParentNode, key: string): void {
   rads.forEach((r, i) => { r.style.marginRight = got.rads[i]; });
   math.style.marginRight = got.math;
   math.style.fontSize = got.size;
+  if (got.fit) math.setAttribute('data-fit', got.fit); else math.removeAttribute('data-fit');
   if (root instanceof HTMLElement) root.style.minWidth = got.box;
 }
 
@@ -41,18 +42,22 @@ export function applyFitted(root: ParentNode, key: string): void {
 const SHRINK = 0.85;
 function boxFit(holder: HTMLElement): { size: string; box: string } | null {
   const math = mathOf(holder);
+  // The object's own size (formulaFonts) is what a fit scales; none, the text's.
+  const base = math?.getAttribute('data-size') ?? '';
   if (!math || !holder.isConnected || !holder.classList.contains('formula-sized')) {
-    return holder.style.minWidth || math?.style.fontSize ? { size: '', box: '' } : null;
+    return holder.style.minWidth || (math && math.style.fontSize !== base) ? { size: base, box: '' } : null;
   }
   const k = scaleAt(holder);
   const fs = (parseFloat(getComputedStyle(holder).fontSize) || 16) * k;
-  const was = (parseFloat(math.style.fontSize) || 100) / 100;
+  const was = parseFloat(math.getAttribute('data-fit') ?? '') || 1;
   const natural = math.getBoundingClientRect().width / was;
   const stored = parseFloat(holder.style.width) * k || 0;
-  if (!natural || natural <= stored + SLACK * fs) return { size: '', box: '' };
+  math.removeAttribute('data-fit');
+  if (!natural || natural <= stored + SLACK * fs) return { size: base, box: '' };
   const fit = Math.max(SHRINK, stored / natural);
   const over = natural * fit > stored + SLACK * fs;
-  return { size: `${(fit * 100).toFixed(2)}%`, box: over ? `${(natural * fit / fs).toFixed(4)}em` : '' };
+  math.setAttribute('data-fit', fit.toFixed(4));
+  return { size: base ? `calc(${base} * ${fit.toFixed(4)})` : `${(fit * 100).toFixed(2)}%`, box: over ? `${(natural * fit / fs).toFixed(4)}em` : '' };
 }
 
 /** Trims the blank after every msqrt/mroot under `root`, innermost first. */
@@ -109,7 +114,7 @@ export function fitFormulas(holders: HTMLElement[]): void {
     const key = h.dataset.fitKey;
     if (key == null) return;
     fitted.delete(key);
-    fitted.set(key, { rads: radicals(h).map((r) => r.style.marginRight), math: math.style.marginRight, size: math.style.fontSize, box: h.style.minWidth });
+    fitted.set(key, { rads: radicals(h).map((r) => r.style.marginRight), math: math.style.marginRight, size: math.style.fontSize, fit: math.getAttribute('data-fit'), box: h.style.minWidth });
     if (fitted.size > KEEP) fitted.delete(fitted.keys().next().value!);
   });
 }
@@ -155,15 +160,22 @@ export function lowerAccents(root: ParentNode): void {
     root.querySelectorAll<HTMLElement>('mover[accent="true"] > mo[stretchy="false"]:not([mathsize])').forEach((mo) => {
       mo.style.marginBottom = '-0.53em';
     });
+    // A token in a face of its own (formulaFonts) left the stretched and large signs in
+    // another face (⇌ blank, ∫ small): they then name the math font themselves.
+    if (root.querySelector('mi[style*="font-family"], mn[style*="font-family"], mtext[style*="font-family"]')) {
+      root.querySelectorAll<HTMLElement>('mo').forEach((mo) => { mo.style.fontFamily = "'STIX Two Math', math"; });
+    }
   }
   if (gecko) {
-    // Gecko sets a brace 0.05em further off its base, and an under-brace's label 0.1em lower.
+    // Gecko sets a brace 0.05em further off its base, an under-brace's label 0.1em lower and
+    // an over-brace's 0.05em higher (moved, as a margin there moved it 0.2em).
     root.querySelectorAll<HTMLElement>('mo').forEach((mo) => {
       const over = mo.textContent === '\u23de';
       if (!over && mo.textContent !== '\u23df') return;
       mo.style[over ? 'marginBottom' : 'marginTop'] = '-0.047em';
       const outer = mo.parentElement?.parentElement, label = outer?.children[1] as HTMLElement | undefined;
       if (!over && label && outer!.children[0] === mo.parentElement) label.style.marginTop = '-0.1em';
+      if (over && label && outer!.children[0] === mo.parentElement) label.style.transform = 'translateY(0.07em)';
     });
     return;
   }

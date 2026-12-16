@@ -3,7 +3,7 @@ import { JSDOM } from 'jsdom';
 import { parseLatex, astToLatex } from '../../src/lib/math/latex';
 import { astToMathml, mathmlDocument, parseMathml } from '../../src/lib/math/mathml';
 import { astToOmml, ommlDocument, parseOmml } from '../../src/lib/math/omml';
-import { applyFormulaFonts } from '../../src/lib/math/formulaFonts';
+import { applyFormulaFonts, formulaSettingsXml, readFormulaFonts } from '../../src/lib/math/formulaFonts';
 
 const parseXml = (xml: string): Element => {
   const doc = new JSDOM(xml, { contentType: 'text/xml' }).window.document;
@@ -192,6 +192,9 @@ describe('MathML', () => {
     expect(lo('<mphantom><mstyle><mrow><mi>a</mi></mrow></mstyle></mphantom>', 'phantom a')).toBe('\\phantom{a}');
     expect(lo('<mrow><mi>b</mi><mstyle mathsize="5pt"><mi>a</mi></mstyle><mstyle mathsize="12pt"><mi>c</mi></mstyle></mrow>', 'b size 5{a} size 12 c')).toBe('b{\\mathsize{5pt} a}c');
     expect(lo('<mrow><mstyle mathsize="16pt"><mi>a</mi></mstyle><mstyle mathsize="6pt"><mi>c</mi></mstyle></mrow>', 'size 16 a size 6 c')).toBe('{\\mathsize{16pt} a}{\\tiny c}');
+    // Plain brackets stay at the text's size; left( right) stretch.
+    expect(lo('<mrow><mi>ln</mi><mrow><mo stretchy="false">(</mo><mi>x</mi><mo stretchy="false">)</mo></mrow></mrow>', 'ln(x)')).toBe('\\ln (x)');
+    expect(lo('<mrow><mi>f</mi><mrow><mo fence="true" stretchy="true">(</mo><mi>x</mi><mo fence="true" stretchy="true">)</mo></mrow></mrow>', 'f left(x right)')).toBe('f\\left(x\\right)');
   });
 
   it('sets an object\'s letters, numbers and text in its fonts, the signs in the math font', () => {
@@ -204,6 +207,19 @@ describe('MathML', () => {
     // An italic letter is the text face's italic, not a mathematical letter it lacks; Greek keeps the math font.
     expect([host.querySelector('mi')!.getAttribute('mathvariant'), style(host.querySelector('mi'))]).toEqual(['normal', expect.stringContaining('font-style: italic')]);
     expect(style(Array.from(host.querySelectorAll('mi')).find((e) => e.textContent === 'α'))).toBe('');
+    // The object's base size, upright variables, bold numbers: read, drawn and written back alike.
+    const settings = (items: string) => parseXml(`<office:document-settings xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:config="urn:oasis:names:tc:opendocument:xmlns:config:1.0"><config:config-item-set>${items}</config:config-item-set></office:document-settings>`).ownerDocument;
+    const item = (n: string, t: string, v: string) => `<config:config-item config:name="${n}" config:type="${t}">${v}</config:config-item>`;
+    const fonts = readFormulaFonts(settings(item('BaseFontHeight', 'short', '11') + item('FontVariablesIsItalic', 'boolean', 'false')
+      + item('FontNumbersIsBold', 'boolean', 'true') + item('FontTextIsItalic', 'boolean', 'false') + item('FontNameText', 'string', 'Liberation Serif')))!;
+    expect(fonts).toEqual({ size: 11, italic: { variables: false }, bold: { numbers: true } });
+    expect(readFormulaFonts(parseXml(formulaSettingsXml(fonts)).ownerDocument)).toEqual(fonts);
+    expect(readFormulaFonts(settings(item('BaseFontHeight', 'short', '12') + item('FontVariablesIsItalic', 'boolean', 'true')))).toBeNull();
+    const drawn = document.createElement('span');
+    drawn.innerHTML = mathmlDocument(parseLatex('x+2'), false);
+    applyFormulaFonts(drawn, fonts);
+    expect([drawn.querySelector('math')!.getAttribute('style'), drawn.querySelector('mi')!.getAttribute('mathvariant'), style(drawn.querySelector('mn'))])
+      .toEqual([expect.stringContaining('font-size: 11pt'), 'normal', expect.stringContaining('font-weight: bold')]);
   });
 
   it('names LibreOffice spacing in a file and draws it only on screen', () => {

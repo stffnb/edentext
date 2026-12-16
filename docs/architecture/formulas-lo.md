@@ -44,6 +44,11 @@ StarMath parser was not needed, since the MathML is otherwise complete.
 - **Limits** as the file has them: `munder`/`mover` (StarMath `from`/`to`, `csub`) put them
   under and over any operator, `msub`/`msup` (`_`/`^`) beside an n-ary sign; the StarMath
   export writes `_`/`^` for limits beside, or LibreOffice set our `\int_0^1` under the sign.
+- **Brackets.** A plain `( )` is `<mo stretchy="false">` and stays at the text's size, as
+  LibreOffice draws it (`left( right)` is an `mfenced` or a stretchy pair): it imports as plain
+  brackets, not `\left( \right)`. Chromium boxed a stretchy bracket at its widest variant,
+  which read as a gap in `ln (x)`.
+- **A sign alone in a script** (`NH_4^+`) has no operator space; WebKit gave it one.
 - **A sign typed as text** (`"="` → `<mtext>=</mtext>`) is read as the sign: LibreOffice draws
   both alike (probed), so it gets the operator's spacing here too.
 
@@ -83,6 +88,13 @@ face: a variable as the face's italic (`mathvariant="normal"` and `font-style`, 
 mathematical letters), a name with `&#x2061;` after it as a function, other upright names as text;
 signs, brackets and Greek stay in STIX. The page picture embeds those faces from the page's own
 `@font-face` rules. Gecko pads a slanted `mi` by its overhang (~0.08em), C/W set the face's advance.
+The settings also hold the object's base size (`BaseFontHeight`; LibreOffice draws the object
+at it whatever the paragraph's size, 11pt in a measured guide) and each face's italic and bold
+switches (`Font…IsItalic`/`IsBold`, variables italic by default): both are read into `fonts`
+(`size`, `italic`, `bold`, only what differs from the defaults), drawn (the `<math>` at that
+size, which `boxFit` scales from; a switched token as `font-style`/`font-weight`) and written
+back. WebKit then drew a stretched or large sign in another face (⇌ blank, ∫ text-sized), so
+there every `mo` names STIX itself; in Gecko that broke the integral, so only there.
 Word has no per-formula font: OMML's `m:mathFont` is one math font for the document, so DOCX drops it.
 
 ## The stored box

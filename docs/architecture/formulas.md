@@ -58,6 +58,8 @@ base's line box (0.65em up, 0.22em down) by 0.2em via widthless `mspace` struts 
 engines set an accent on the ink, WebKit's brace touched it. Probed at 12pt against LibreOffice:
 brace to `a+b` 3.1pt (C/F/W 3.1–3.2; Gecko's 0.05em extra taken back by `lowerAccents`), to `x` 5.9 (C 5.2), to a
 fraction's top 5.8: LibreOffice measures from its numerator's line, so spaced 'lo' the strut goes there (5.2).
+Under a fraction (spaced 'lo') a 0.145em strut under its denominator: 3.5 (C/F 3.75, W 3.0); a label
+under a brace 4.0 (moved 0.09em down, C/F/W 3.75–4.1), over one 2.6 (C/W 2.6–3.2, Gecko's moved to 3.0).
 **Not** supported, deliberately: `align` environments, `\substack`, user macros. An unknown macro degrades to `\text{name}` rather than vanishing. `\text{…}` is read verbatim
 (its `^`, `_` and spaces are characters, a `\{` the brace) and set as `mtext` with no-break spaces.
 

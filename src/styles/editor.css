@@ -727,7 +727,8 @@
 }
 /* A formula with the box its file stores (formula.ts): the box sets the line, in a display
    formula too, and the formula stands centred in it, out of the flow, so the box's bottom
-   is its baseline. */
+   is its baseline. At its own width: placed at 50 % it had only half the box, and Chromium
+   cut a text in it off there. */
 .paper .tiptap span.formula.formula-sized {
   display: inline-block;
   position: relative;
@@ -744,6 +745,7 @@
 }
 .paper .tiptap span.formula.formula-sized math {
   position: absolute;
+  width: max-content;
   left: 50%;
   top: 50%;
   transform: translate(-50%, -50%);

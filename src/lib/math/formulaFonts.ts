@@ -1,46 +1,75 @@
 // The fonts an ODF formula object sets its letters in (its settings.xml, LibreOffice's
-// Format ▸ Fonts): variables, function names, numbers and text. Operators and brackets
-// stay in the math font. See docs/architecture/formulas-lo.md.
+// Format ▸ Fonts and Font Size): variables, function names, numbers and text, each italic or
+// bold, and the base size. Operators and brackets stay in the math font. See formulas-lo.md.
 
 import { cssFontFamily } from '../styles/styleSheet';
 
-export type FormulaFonts = { variables?: string; functions?: string; numbers?: string; text?: string };
-export const FORMULA_FONT_KEYS = ['variables', 'functions', 'numbers', 'text'] as const;
-const CONFIG_NAME: Record<keyof FormulaFonts, string> = {
-  variables: 'FontNameVariables', functions: 'FontNameFunctions', numbers: 'FontNameNumbers', text: 'FontNameText',
+export type FontKey = 'variables' | 'functions' | 'numbers' | 'text';
+/** Faces by name, the base size in pt and the italic/bold switches that differ from LibreOffice's. */
+export type FormulaFonts = Partial<Record<FontKey, string>> & {
+  size?: number; italic?: Partial<Record<FontKey, boolean>>; bold?: Partial<Record<FontKey, boolean>>;
 };
-// LibreOffice's own default for all four: left out, as importers leave every default.
+export const FORMULA_FONT_KEYS = ['variables', 'functions', 'numbers', 'text'] as const;
+const CONFIG: Record<FontKey, string> = { variables: 'Variables', functions: 'Functions', numbers: 'Numbers', text: 'Text' };
+// LibreOffice's defaults, left out as importers leave every default: Liberation Serif for all
+// four, 12pt, variables italic, nothing bold.
 const DEFAULT_FONT = 'Liberation Serif';
+const DEFAULT_SIZE = 12;
+const italicByDefault = (k: FontKey) => k === 'variables';
 
 /** The fonts a formula object's settings.xml names, null where all are the default. */
 export function readFormulaFonts(settings: Document | null): FormulaFonts | null {
   if (!settings) return null;
   const items = Array.from(settings.getElementsByTagName('*')).filter((e) => e.localName === 'config-item');
+  const item = (name: string) => items.find((e) => e.getAttribute('config:name') === name)?.textContent?.trim();
   const out: FormulaFonts = {};
   for (const key of FORMULA_FONT_KEYS) {
-    const v = items.find((e) => e.getAttribute('config:name') === CONFIG_NAME[key])?.textContent?.trim();
+    const v = item(`FontName${CONFIG[key]}`);
     if (v && v !== DEFAULT_FONT) out[key] = v;
+    const it = item(`Font${CONFIG[key]}IsItalic`), b = item(`Font${CONFIG[key]}IsBold`);
+    if (it && (it === 'true') !== italicByDefault(key)) (out.italic ??= {})[key] = it === 'true';
+    if (b === 'true') (out.bold ??= {})[key] = true;
   }
-  return Object.keys(out).length ? out : null;
+  const size = parseFloat(item('BaseFontHeight') ?? '');
+  if (size > 0 && size !== DEFAULT_SIZE) out.size = size;
+  return formulaFonts(out);
 }
 
-/** A node's `fonts` attr, only the four keys and only names. */
+function flags(v: unknown): Partial<Record<FontKey, boolean>> | undefined {
+  if (!v || typeof v !== 'object') return undefined;
+  const out: Partial<Record<FontKey, boolean>> = {};
+  for (const key of FORMULA_FONT_KEYS) {
+    const f = (v as Record<string, unknown>)[key];
+    if (typeof f === 'boolean') out[key] = f;
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
+/** A node's `fonts` attr: the four names, the size and the switches, nothing else. */
 export function formulaFonts(v: unknown): FormulaFonts | null {
   if (!v || typeof v !== 'object') return null;
+  const o = v as Record<string, unknown>;
   const out: FormulaFonts = {};
   for (const key of FORMULA_FONT_KEYS) {
-    const s = (v as Record<string, unknown>)[key];
+    const s = o[key];
     if (typeof s === 'string' && s.trim()) out[key] = s.trim();
   }
+  if (typeof o.size === 'number' && o.size >= 1 && o.size <= 999) out.size = o.size;
+  const italic = flags(o.italic), bold = flags(o.bold);
+  if (italic) out.italic = italic;
+  if (bold) out.bold = bold;
   return Object.keys(out).length ? out : null;
 }
 
 const xmlEsc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
-/** A formula object's settings.xml naming its fonts; LibreOffice keeps its defaults for the rest. */
+/** A formula object's settings.xml with its fonts, size and switches; LibreOffice keeps its defaults for the rest. */
 export function formulaSettingsXml(fonts: FormulaFonts): string {
-  const items = FORMULA_FONT_KEYS.filter((k) => fonts[k])
-    .map((k) => `<config:config-item config:name="${CONFIG_NAME[k]}" config:type="string">${xmlEsc(fonts[k]!)}</config:config-item>`).join('');
+  const item = (name: string, type: string, v: string) => `<config:config-item config:name="${name}" config:type="${type}">${v}</config:config-item>`;
+  const items = FORMULA_FONT_KEYS.map((k) => (fonts[k] ? item(`FontName${CONFIG[k]}`, 'string', xmlEsc(fonts[k]!)) : '')
+    + (fonts.italic?.[k] != null ? item(`Font${CONFIG[k]}IsItalic`, 'boolean', String(fonts.italic[k])) : '')
+    + (fonts.bold?.[k] != null ? item(`Font${CONFIG[k]}IsBold`, 'boolean', String(fonts.bold[k])) : '')).join('')
+    + (fonts.size ? item('BaseFontHeight', 'short', String(Math.round(fonts.size))) : '');
   return '<?xml version="1.0" encoding="UTF-8"?><office:document-settings xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"'
     + ' xmlns:config="urn:oasis:names:tc:opendocument:xmlns:config:1.0" office:version="1.3"><office:settings>'
     + `<config:config-item-set config:name="ooo:configuration-settings">${items}</config:config-item-set></office:settings></office:document-settings>`;
@@ -53,24 +82,33 @@ function setStyle(el: Element, prop: string, value: string): void {
   else el.setAttribute('style', `${el.getAttribute('style') ?? ''}${prop}: ${value};`);
 }
 
-/** Sets the typeset <math>'s tokens in their fonts. An italic letter is drawn as the font's
- *  italic (mathvariant normal + font-style), since a text face has no mathematical letters. */
+/** Sets the typeset <math> under `root` at the object's size, its tokens in their faces and
+ *  styles. An italic letter in a text face is that face's italic (mathvariant normal and
+ *  font-style), since a text face has no mathematical letters. */
 export function applyFormulaFonts(root: Element, fonts: FormulaFonts | null): void {
   if (!fonts) return;
+  const math = root.localName === 'math' ? root : root.querySelector('math');
+  if (math && fonts.size) {
+    math.setAttribute('data-size', `${fonts.size}pt`);
+    setStyle(math, 'font-size', `${fonts.size}pt`);
+  }
   const stack = (name: string) => `${cssFontFamily(name)}, 'STIX Two Math', math`;
   for (const el of Array.from(root.querySelectorAll('mi, mn, mtext'))) {
     const s = el.textContent ?? '';
-    // Mathematical letters (\mathbb, \mathit's) and Greek keep the math font.
-    if (!/^[\p{Script=Latin}\d\s.,'’-]+$/u.test(s)) continue;
+    // Mathematical letters (\mathbb, \mathit's) and Greek keep the math font; text is text.
+    if (el.localName === 'mtext' ? /[\u{1D400}-\u{1D7FF}]/u.test(s) : !/^[\p{Script=Latin}\d\s.,'’-]+$/u.test(s)) continue;
     const variant = el.getAttribute('mathvariant');
-    const key: keyof FormulaFonts = el.localName === 'mn' ? 'numbers' : el.localName === 'mtext' ? 'text'
+    const key: FontKey = el.localName === 'mn' ? 'numbers' : el.localName === 'mtext' ? 'text'
       : variant === 'normal' ? (el.parentElement?.querySelector(':scope > mo')?.textContent === '⁡' ? 'functions' : 'text') : 'variables';
-    const name = fonts[key];
-    if (!name) continue;
-    setStyle(el, 'font-family', stack(name));
-    if (key === 'variables') {
+    const name = fonts[key], italic = fonts.italic?.[key], bold = fonts.bold?.[key];
+    if (!name && italic == null && !bold) continue;
+    if (name) setStyle(el, 'font-family', stack(name));
+    if (bold) setStyle(el, 'font-weight', 'bold');
+    // A variable is italic unless switched off: in a text face (or upright) by font-style alone.
+    const slanted = italic ?? italicByDefault(key);
+    if (key !== 'variables' || name || !slanted) {
       el.setAttribute('mathvariant', 'normal');
-      setStyle(el, 'font-style', 'italic');
+      setStyle(el, 'font-style', slanted ? 'italic' : 'normal');
     }
   }
 }
