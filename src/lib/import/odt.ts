@@ -46,7 +46,7 @@ import { dissolveGroup, groupJson, memberJson } from '../utils/frameGroups';
 import { boundedInt, IMPORT_LIMITS, parseImportXml } from './importLimits';
 import { astToLatex } from '../math/latex';
 import { parseMathml } from '../math/mathml';
-import { readFormulaFonts } from '../math/formulaFonts';
+import { formulaTextMode, readFormulaFonts } from '../math/formulaFonts';
 import { PX_PER_CM, cmToPx, type PageMargins } from '../storage/pageMargins';
 import type { Orientation } from '../storage/pageOrientation';
 import type { RecordLock } from '../storage/trackChanges.svelte';
@@ -993,17 +993,17 @@ function convertFormulaFrame(frame: Element, ctx: Ctx): Node | null {
   const inline = obj.getElementsByTagNameNS(NS.math, 'math')[0];
   const mathEl = inline ?? loadFormulaObject(obj.getAttributeNS(NS.xlink, 'href'), ctx);
   if (!mathEl) return null;
-  const read = inline ? null : readFormulaFonts(loadObjectDoc(objectFile(obj.getAttributeNS(NS.xlink, 'href'), 'settings.xml'), ctx));
-  const got = parseMathml(mathEl, read?.size, read?.greek);
-  // LibreOffice draws its object at the base size (12pt unless set) whatever the paragraph's.
-  const fonts = got.latex == null && !inline && !read?.size ? { ...read, size: 12 } : read;
+  const settings = inline ? null : loadObjectDoc(objectFile(obj.getAttributeNS(NS.xlink, 'href'), 'settings.xml'), ctx);
+  const fonts = readFormulaFonts(settings);
+  const got = parseMathml(mathEl, fonts?.size, fonts?.greek);
   const latex = got.latex ?? astToLatex(got.ast);
   if (!latex.trim()) return null;
   const gp = ctx.resolver.frameGraphicProps(frame.getAttributeNS(NS.draw, 'style-name'));
   const gap = (frame.getAttributeNS(NS.text, 'anchor-type') ?? gp['text:anchor-type']) === 'as-char' ? asCharGap(gp) : null;
   // LibreOffice draws every formula object at full size, its tables' cells too; only a
   // stated displaystyle (our own files) says otherwise.
-  const display = aloneInParagraph(frame), style = got.displayStyle;
+  // In its text mode LibreOffice draws limits beside the sign and fractions small: not display style.
+  const display = aloneInParagraph(frame), style = got.displayStyle ?? (formulaTextMode(settings) ? false : null);
   const own = style == null ? true : style === display ? null : style;
   // Spaced as LibreOffice draws it where LibreOffice wrote it (no LaTeX of ours) or we said so.
   const spacing = got.latex == null || got.spacing === 'lo' ? 'lo' : null;

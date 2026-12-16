@@ -25,7 +25,7 @@ const CONSTRUCTS = [
   '\\lim_{n} a_{n}', '\\mathbb{R}^{n}', '\\mathcal{L}+\\mathfrak{g}', '\\mathbf{v}\\cdot \\mathbf{w}',
   'x\\in \\mathbb{N}', 'A\\Longrightarrow B', 'p\\therefore q', '\\square ',
   '\\int\\limits_{0}^{1} x', '\\sum\\nolimits_{i} x', '\\textcolor{red}{a+b}', 'a\\textcolor[HTML]{1E90FF}{x}',
-  '\\left\\lceil a\\right\\rceil ', 'O\\limits_{0}^{1} a',
+  '\\left\\lceil a\\right\\rceil ', 'O\\limits_{0}^{1} a', '\\begin{array}{rl}a & b\\end{array}',
   '\\overset{b}{a}', '\\underset{i}{\\overset{n}{x+y}}', '\\underset{0}{\\frac{a}{b}}', '\\Gamma +\\varGamma ', '\\boldsymbol{a}',
   '\\begin{matrix}a=1 \\\\ \\frac{b}{c}\\end{matrix}',
   '\\overbrace{a+b}^{n}', '\\underbrace{x}_{i}', '\\overbrace{ab}', '\\phantom{a}+b', '\\sout{acb}', '\\cancel{x}',
@@ -188,6 +188,15 @@ describe('MathML', () => {
     const two = '<mtable><mtr><mtd><mi>a</mi></mtd></mtr><mtr><mtd><mi>b</mi></mtd></mtr></mtable>';
     expect(lo(two, 'binom a b')).toBe('\\genfrac{}{}{0pt}{}{a}{b}');
     expect(lo(two, 'stack{a # b}')).toBe('\\begin{matrix}a \\\\ b\\end{matrix}');
+    // Lost in its MathML: a cell's alignl/alignr, oper's name, a wideslash whole.
+    const aligned = lo(two, 'stack{a # alignl b}');
+    expect(aligned).toBe('\\begin{array}{c}a \\\\ \\multicolumn{1}{l}{b}\\end{array}');
+    expect(astToLatex(parseMathml(parseXml(mathmlDocument(parseLatex(aligned), true, aligned))).ast)).toBe(aligned);
+    expect(astToStarMath(parseLatex(aligned))).toBe('matrix {a ## alignl b}');
+    const oper = lo('<mrow><munderover><mo stretchy="false">O</mo><mn>0</mn><mn>1</mn></munderover><mi>a</mi></mrow>', 'oper Op from 0 to 1 a');
+    expect(oper).toBe('\\operatorname{Op}\\limits_{0}^{1} a');
+    expect(astToStarMath(parseLatex(oper))).toBe('oper Op from {0} to {1} {a}');
+    expect(lo('<mrow/>', 'a wideslash b')).toBe('{}^{a}{\\Large /}{}_{b}');
     // overstrike leaves the operand alone; nbold is written upright and drawn italic.
     expect(lo('<mrow><mi>x</mi><mo>+</mo><mi mathvariant="italic">acb</mi></mrow>', 'x + overstrike acb')).toBe('x+\\sout{\\mathit{acb}}');
     expect(lo('<mstyle mathvariant="normal"><mrow><mi>a</mi></mrow></mstyle>', 'nbold a')).toBe('a');

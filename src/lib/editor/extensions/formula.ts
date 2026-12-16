@@ -164,7 +164,9 @@ export const Formula = Node.create({
  *  (the node view's, and the static print page's). */
 export function renderFormula(dom: HTMLElement, attrs: Record<string, unknown>): void {
   const style = (attrs.displayStyle ?? null) as boolean | null;
-  const fonts = formulaFonts(attrs.fonts);
+  // LibreOffice draws its object at the base size (12pt unless set), whatever the paragraph's.
+  const own = formulaFonts(attrs.fonts);
+  const fonts = attrs.spacing === 'lo' && !own?.size ? { ...own, size: 12 } : own;
   dom.innerHTML = formulaMathml(attrs.latex as string, !!attrs.display, style, attrs.spacing === 'lo' ? 'lo' : null, fonts);
   applyFormulaFonts(dom, fonts);
   lowerAccents(dom);

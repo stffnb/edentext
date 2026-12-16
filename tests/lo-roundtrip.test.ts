@@ -552,7 +552,8 @@ describe.skipIf(!SOFFICE)('LibreOffice round-trip (needs soffice on PATH)', () =
       '\\int\\limits_{0}^{1} x', '\\sum\\nolimits_{i} x', '\\textcolor{red}{a+b}', 'a\\textcolor[HTML]{1E90FF}{x}',
       '\\overset{b}{a}', '\\underset{i}{\\overset{n}{x+y}}', '\\Gamma +\\varGamma ', '\\boldsymbol{a}', '\\widehat{ab}',
       '\\begin{matrix}a=1 \\\\ \\frac{b}{c}\\end{matrix}', '\\overbrace{a+b}^{n}', '\\underbrace{x}_{i}', '\\phantom{a}+b',
-      '\\sout{acb}', 'b{\\tiny a}', 'b{\\mathsize{16pt} a}', '{\\Large x}', '\\overbrace{\\frac{a}{b}}^{n}', '\\mathit{pdf}(x)', '\\int_{0}^{1} x'];
+      '\\sout{acb}', 'b{\\tiny a}', 'b{\\mathsize{16pt} a}', '{\\Large x}', '\\overbrace{\\frac{a}{b}}^{n}', '\\mathit{pdf}(x)', '\\int_{0}^{1} x',
+      '\\begin{array}{rl}a+b & c \\\\ \\multicolumn{1}{c}{d} & e\\end{array}', '\\operatorname{Op}\\limits_{0}^{1} a'];
     const scaled = 'x(\\frac{a}{b}){\\mathsize{16pt} c}';
     const doc: N = { type: 'doc', content: [
       P(null, T('Inline: '), { type: 'formula', attrs: { latex: inline, display: false, fonts: { variables: 'Liberation Sans', numbers: 'Liberation Mono', size: 11, italic: { variables: false }, bold: { numbers: true } } } }, T(' im Text.')),
@@ -609,7 +610,10 @@ describe.skipIf(!SOFFICE)('LibreOffice round-trip (needs soffice on PATH)', () =
     // where an operator's limits stand (m:limLoc) nor a run's colour.
     const loLossy: Record<string, string> = { '\\bar{x}': '\\overline{x}', '\\bigcup_{i=1}^{n} A_{i}': 'i=1nA_{i}', 'x\\text{a^b c}y': 'xa\\^bcy',
       '\\int\\limits_{0}^{1} x': '\\int_{0}^{1} x', '\\sum\\nolimits_{i} x': '\\sum_{i} x', '\\textcolor{red}{a+b}': 'a+b', 'a\\textcolor[HTML]{1E90FF}{x}': 'ax',
-      '\\underset{i}{\\overset{n}{x+y}}': 'x+\\underset{i}{\\overset{n}{y}}', '\\phantom{a}+b': '+b', 'b{\\tiny a}': 'ba', 'b{\\mathsize{16pt} a}': 'ba', '{\\Large x}': 'x', '\\mathit{pdf}(x)': 'pdf(x)' };
+      '\\underset{i}{\\overset{n}{x+y}}': 'x+\\underset{i}{\\overset{n}{y}}', '\\phantom{a}+b': '+b', 'b{\\tiny a}': 'ba', 'b{\\mathsize{16pt} a}': 'ba', '{\\Large x}': 'x', '\\mathit{pdf}(x)': 'pdf(x)',
+      // Its column alignment (m:mcJc) too; a word operator reaches OMML as a name with its lower limit.
+      '\\begin{array}{rl}a+b & c \\\\ \\multicolumn{1}{c}{d} & e\\end{array}': '\\begin{matrix}a+b & c \\\\ d & e\\end{matrix}',
+      '\\operatorname{Op}\\limits_{0}^{1} a': '\\underset{0}{Op}a' };
     const lostDocx = constructs.map((src, i) => [src, viaDocx[2 + i]?.attrs?.latex]).filter(([src, got]) => src !== got && loLossy[src] !== got).map(([a, b]) => `${a} → ${b}`);
     check('LO math: every construct survives DOCX', viaDocx.length === found.length && lostDocx.length === 0, lostDocx);
   });

@@ -73,14 +73,19 @@ export function formulaFonts(v: unknown): FormulaFonts | null {
 const xmlEsc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 /** A formula object's settings.xml with its fonts, size and switches; LibreOffice keeps its defaults for the rest. */
-export function formulaSettingsXml(fonts: FormulaFonts): string {
+/** The object's text mode (Format ▸ Text Mode): drawn as in a line, limits beside the sign. */
+export const formulaTextMode = (settings: Document | null): boolean =>
+  !!settings && Array.from(settings.getElementsByTagName('*')).some((e) => e.localName === 'config-item' && e.getAttribute('config:name') === 'IsTextMode' && e.textContent?.trim() === 'true');
+
+export function formulaSettingsXml(fonts: FormulaFonts, textMode = false): string {
   const item = (name: string, type: string, v: string) => `<config:config-item config:name="${name}" config:type="${type}">${v}</config:config-item>`;
   const items = FORMULA_FONT_KEYS.map((k) => (fonts[k] ? item(`FontName${CONFIG[k]}`, 'string', xmlEsc(fonts[k]!)) : '')
     + (fonts.italic?.[k] != null ? item(`Font${CONFIG[k]}IsItalic`, 'boolean', String(fonts.italic[k])) : '')
     + (fonts.bold?.[k] != null ? item(`Font${CONFIG[k]}IsBold`, 'boolean', String(fonts.bold[k])) : '')).join('')
     + (fonts.size ? item('BaseFontHeight', 'short', String(Math.round(fonts.size))) : '')
     + (fonts.scaleAll ? item('IsScaleAllBrackets', 'boolean', 'true') : '')
-    + item('GreekCharStyle', 'short', String(fonts.greek ?? 2));
+    + item('GreekCharStyle', 'short', String(fonts.greek ?? 2))
+    + (textMode ? item('IsTextMode', 'boolean', 'true') : '');
   return '<?xml version="1.0" encoding="UTF-8"?><office:document-settings xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"'
     + ' xmlns:config="urn:oasis:names:tc:opendocument:xmlns:config:1.0" office:version="1.3"><office:settings>'
     + `<config:config-item-set config:name="ooo:configuration-settings">${items}</config:config-item-set></office:settings></office:document-settings>`;

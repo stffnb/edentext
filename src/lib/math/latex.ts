@@ -13,7 +13,7 @@ export type MathNode =
   | { k: 'fence'; open: string; close: string; x: MathNode }
   | { k: 'nary'; op: string; lo?: MathNode; hi?: MathNode; x: MathNode; under: boolean }
   | { k: 'acc'; name: string; x: MathNode }
-  | { k: 'matrix'; rows: MathNode[][]; open: string; close: string }
+  | { k: 'matrix'; rows: MathNode[][]; open: string; close: string; align?: string[] } // align: per row, l/c/r per cell
   | { k: 'space'; em: number }
   | { k: 'color'; color: string; x: MathNode }
   | { k: 'phantom'; x: MathNode } // takes its room, draws nothing
@@ -35,6 +35,12 @@ export function sizeOf(ratio: number, base = 12): SizeName | number | null {
 }
 
 export const row = (xs: MathNode[]): MathNode => (xs.length === 1 ? xs[0] : { k: 'row', xs });
+// A table's cell alignment (StarMath's alignl/alignr, LaTeX's array): kept only where one is not centred.
+export const cellAlign = (n: { align?: string[] }, r: number, c: number): string => n.align?.[r]?.[c] ?? 'c';
+export const withAlign = (m: Extract<MathNode, { k: 'matrix' }>, align: string[][]): MathNode => {
+  if (align.some((r) => r.some((a) => a !== 'c'))) m.align = m.rows.map((r, i) => r.map((_, j) => align[i]?.[j] ?? 'c').join(''));
+  return m;
+};
 export const txt = (s: string, kind: TxtKind): MathNode => ({ k: 'txt', s, kind });
 
 const OPENS: Record<string, string> = { '(': ')', '[': ']', '{': '}', '⟨': '⟩', '⌊': '⌋', '⌈': '⌉' };
@@ -510,20 +516,26 @@ class Parser {
   private environment(): MathNode {
     const name = flatText(this.group());
     const fences = MATRIX_FENCES[name] ?? ['', ''];
-    const rows: MathNode[][] = [];
+    // array's column letters, and a cell's own in \multicolumn{1}{l}{…}.
+    const cols = name === 'array' ? flatText(this.group()).replace(/[^lcr]/g, '') : '';
+    const rows: MathNode[][] = [], align: string[][] = [[]];
     let cells: MathNode[] = [];
     for (;;) {
       if (this.peekCmd() === 'end') { this.readCmd(); this.group(); break; }
       if (this.i >= this.src.length) break;
+      this.ws();
+      let own = '';
+      if (this.peekCmd() === 'multicolumn') { this.readCmd(); this.group(); own = flatText(this.group()).replace(/[^lcr]/g, ''); }
+      align[rows.length].push(own || cols[cells.length] || 'c');
       cells.push(row(this.parseUntil('end')));
       this.ws();
       if (this.src[this.i] === '&') { this.i++; continue; }
-      if (this.src.startsWith('\\\\', this.i)) { this.i += 2; rows.push(cells); cells = []; continue; }
+      if (this.src.startsWith('\\\\', this.i)) { this.i += 2; rows.push(cells); cells = []; align.push([]); continue; }
       if (this.peekCmd() === 'end') { this.readCmd(); this.group(); break; }
       break;
     }
     if (cells.length) rows.push(cells);
-    return { k: 'matrix', rows, open: fences[0], close: fences[1] };
+    return withAlign({ k: 'matrix', rows, open: fences[0], close: fences[1] }, align);
   }
 }
 
@@ -592,7 +604,8 @@ function toLatex(n: MathNode): string {
       return `\\left${fenceCmd(n.open)}${toLatex(n.x)}\\right${fenceCmd(n.close)}`;
     case 'nary': {
       const name = NARY_BY_CHAR.get(n.op);
-      const op = name ? `\\${name}` : Array.from(n.op).map(charLatex).join('');
+      // A word of an operator (LibreOffice's `oper`) is one name, or it re-parsed as letters.
+      const op = name ? `\\${name}` : /^[A-Za-z]{2,}$/.test(n.op) ? `\\operatorname{${n.op}}` : Array.from(n.op).map(charLatex).join('');
       const lo = n.lo ? `_${braced(n.lo)}` : '';
       const hi = n.hi ? `^${braced(n.hi)}` : '';
       // Limits where the operator does not put them by default say so.
@@ -608,6 +621,16 @@ function toLatex(n: MathNode): string {
     case 'strike': return `\\${STRIKE_CMD[n.dir]}${braced(n.x)}`;
     case 'size': return `{\\${typeof n.size === 'number' ? `mathsize{${n.size}pt}` : n.size} ${toLatex(n.x)}}`;
     case 'matrix': {
+      if (n.align) {
+        // An array: a column's most common alignment (the first row's on a tie), another cell's own in \multicolumn.
+        const cols = Array.from({ length: Math.max(...n.rows.map((r) => r.length)) }, (_, c) => {
+          const all = n.rows.map((_, r) => cellAlign(n, r, c));
+          return all.reduce((best, a) => (all.filter((x) => x === a).length > all.filter((x) => x === best).length ? a : best), all[0]);
+        });
+        const cell = (c: MathNode, i: number, j: number) => (cellAlign(n, i, j) === cols[j] ? toLatex(c) : `\\multicolumn{1}{${cellAlign(n, i, j)}}${braced(c)}`);
+        const arr = `\\begin{array}{${cols.join('')}}${n.rows.map((r, i) => r.map((c, j) => cell(c, i, j)).join(' & ')).join(' \\\\ ')}\\end{array}`;
+        return n.open || n.close ? `\\left${fenceCmd(n.open || '.')}${arr}\\right${fenceCmd(n.close || '.')}` : arr;
+      }
       const env = matrixEnv(n.open, n.close);
       const body = n.rows.map(r => r.map(toLatex).join(' & ')).join(' \\\\ ');
       return `\\begin{${env}}${body}\\end{${env}}`;

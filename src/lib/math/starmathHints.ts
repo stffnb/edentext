@@ -2,7 +2,7 @@
 // the source (its parser is the complete one); the StarMath only settles what the MathML
 // writes alike for two things, matched in order and only where the counts agree.
 
-import { type MathNode, parseLatex, txt } from './latex';
+import { type MathNode, parseLatex, txt, withAlign } from './latex';
 
 // StarMath's words outside its quoted text.
 const words = (sm: string): string[] => sm.replace(/"(?:[^"\\]|\\.)*"/g, ' ').match(/%?[A-Za-z]+|[{}]|[^\s{}A-Za-z%]+/g) ?? [];
@@ -41,6 +41,13 @@ const greekChar = (name: string): string => {
  *  is the object's GreekCharStyle: 0 upright, 1 italic, 2 small letters italic. */
 export function applyStarMathHints(ast: MathNode, sm: string, bareNames: MathNode[] = [], greekStyle = 2): MathNode {
   const ws = words(sm);
+  // `a wideslash b`: LibreOffice writes an empty <mrow/>. The numerator raised, a large slash, the denominator low.
+  const slash = /^\s*(\{[^{}"]*\}|[^\s{}"]+)\s+wide(b?)slash\s+(\{[^{}"]*\}|[^\s{}"]+)\s*$/.exec(sm);
+  if (slash && ast.k === 'row' && !ast.xs.length) {
+    const part = (s: string) => parseLatex(s.replace(/^\{|\}$/g, ''));
+    return { k: 'row', xs: [{ k: 'script', base: { k: 'row', xs: [] }, sup: part(slash[1]) },
+      { k: 'size', size: 'Large', x: txt(slash[2] ? '∖' : '/', 'o') }, { k: 'script', base: { k: 'row', xs: [] }, sub: part(slash[3]) }] };
+  }
   blanks(sm, bareNames.filter((n) => n.k === 'txt' && !n.s));
   identifiers(ws, bareNames.filter((n) => n.k === 'txt' && n.s));
   const accs: MathNode[] = [], greek: MathNode[] = [], lostBinoms: MathNode[] = [];
@@ -53,6 +60,14 @@ export function applyStarMathHints(ast: MathNode, sm: string, bareNames: MathNod
   const smAccs = ws.filter((w) => w in SM_ACCENTS && w !== 'overstrike');
   if (smAccs.length === accs.length) accs.forEach((n, i) => { if (n.k === 'acc' && !/(?:line|brace)$/.test(n.name)) n.name = SM_ACCENTS[smAccs[i]]; });
   overstrikes(ast, sm);
+  alignments(ast, sm, ws);
+  // `oper Op`: LibreOffice's MathML keeps the name's first letter alone.
+  const opers = ws.flatMap((w, i) => (w === 'oper' && /^[A-Za-z]+$/.test(ws[i + 1] ?? '') ? [ws[i + 1]] : []));
+  const lostOps: MathNode[] = [];
+  each(ast, (n) => { if (n.k === 'nary' && opers.some((o) => o.length > 1 && o[0] === n.op)) lostOps.push(n); });
+  if (lostOps.length === opers.filter((o) => o.length > 1).length) {
+    opers.filter((o) => o.length > 1).forEach((o, i) => { const n = lostOps[i]; if (n.k === 'nary' && n.op === o[0]) n.op = o; });
+  }
   // %GAMMA and %iGAMMA are one <mo>: the name says italic, else the object's Greek style.
   const smGreek = ws.filter((w) => new RegExp(`^%i?(?:${GREEK_NAMES.join('|')})$`, 'i').test(w));
   if (smGreek.length === greek.length) {
@@ -116,6 +131,38 @@ function identifiers(ws: string[], names: MathNode[]): void {
     at = i + 1;
     if (!SM_FUNCS.has(n.s) && ws[i - 1] !== 'func' && ws[i - 1] !== 'nitalic' && /^[A-Za-z]+$/.test(n.s)) n.kind = 'i';
   }
+}
+
+// `alignl`/`alignr` in a stack's or matrix's cell: LibreOffice's MathML drops them. Each
+// table of the StarMath is matched to the tree's in order, where tables and cells agree.
+function alignments(ast: MathNode, sm: string, ws: string[]): void {
+  if (!ws.some((w) => w === 'alignl' || w === 'alignr') || ws.some((w) => w === 'binom' || w === 'newline')) return;
+  const text = sm.replace(/"(?:[^"\\]|\\.)*"/g, (q) => ' '.repeat(q.length));
+  const tables: string[][][] = [];
+  for (const m of text.matchAll(/\b(stack|matrix)\s*\{/g)) {
+    let depth = 1, i = m.index + m[0].length;
+    const start = i;
+    for (; i < text.length && depth; i++) depth += text[i] === '{' ? 1 : text[i] === '}' ? -1 : 0;
+    // Cells at the table's own # and rows at its ## (not inside a nested group).
+    const body = text.slice(start, i - 1), rows: string[][] = [[]];
+    let d = 0, last = 0;
+    for (let j = 0; j <= body.length; j++) {
+      d += body[j] === '{' ? 1 : body[j] === '}' ? -1 : 0;
+      if (d || (j < body.length && body[j] !== '#')) continue;
+      rows[rows.length - 1].push(body.slice(last, j));
+      if (body[j + 1] === '#') { rows.push([]); j++; }
+      last = j + 1;
+    }
+    const align = (c: string) => (/^\s*alignl\b/.test(c) ? 'l' : /^\s*alignr\b/.test(c) ? 'r' : 'c');
+    // A stack's # is its rows.
+    tables.push(m[1] === 'stack' ? rows.flat().map((c) => [align(c)]) : rows.map((r) => r.map(align)));
+  }
+  const nodes: MathNode[] = [];
+  each(ast, (n) => { if (n.k === 'matrix') nodes.push(n); });
+  if (nodes.length !== tables.length) return;
+  nodes.forEach((n, i) => {
+    if (n.k === 'matrix' && n.rows.length === tables[i].length && n.rows.every((r, j) => r.length === tables[i][j].length)) withAlign(n, tables[i]);
+  });
 }
 
 // `overstrike x`: LibreOffice's MathML keeps the operand alone. Its text is found in the

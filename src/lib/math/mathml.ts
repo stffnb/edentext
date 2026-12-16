@@ -4,7 +4,7 @@
 
 import {
   type MathNode, type TxtKind, row, txt, pairBrackets, classify, FUNCS, ACCENTS, accentOf, accentNode, INVISIBLE, isFunc, isNaryOp,
-  normColor, colored, joinColors, styledChar, sizeRatio, sizeOf, type StrikeDir,
+  normColor, colored, joinColors, styledChar, sizeRatio, sizeOf, cellAlign, withAlign, type StrikeDir,
   astToLatex, parseLatex,
 } from './latex';
 import { applyStarMathHints } from './starmathHints';
@@ -54,6 +54,12 @@ const TEXT_GAP = '<mspace width="0.22em"/>';
 // Text: an upright word of two letters or more that names no function (a lone letter is a symbol).
 const isText = (n: MathNode | undefined): boolean => n?.k === 'txt' && n.kind === 'f' && !isFunc(n) && /\p{L}.*\p{L}/u.test(n.s);
 const INTEGRALS = /^[∫∬∭∮∯∰]$/;
+const INT_GAP = '<mspace width="0.25em"/>';
+// A cell's alignment: Gecko and WebKit read columnalign (and text-align), Chromium only justify-items.
+const ALIGN_MTD: Record<string, string> = {
+  l: ' columnalign="left" style="text-align:left;justify-items:start"', r: ' columnalign="right" style="text-align:right;justify-items:end"',
+};
+const bareIntegral = (n: MathNode | undefined): boolean => n?.k === 'txt' && n.kind === 'o' && INTEGRALS.test(n.s);
 // The engines ignore an italic mathvariant: a name of several letters is the text face's italic,
 // as TeX's \mathit and LibreOffice set it (math italic letters copied and searched as symbols).
 const ITALIC_NAME = "font-family:'Liberation Serif',serif;font-style:italic";
@@ -63,7 +69,7 @@ function rowMathml(all: MathNode[]): string {
   if (loSpacing) {
     // A function name keeps its thin space before the argument (measured alike there), none
     // before a bracket: LibreOffice sets ln(x) tight.
-    return xs.map((n, i) => (!i ? '' : isFunc(xs[i - 1]) ? (!isOp(n) || n?.k !== 'txt' ? (opensBracket(n) ? '' : THIN) : BRACKETS.test(n.s) ? '' : LO_GAP) : isText(n) || isText(xs[i - 1]) ? TEXT_GAP : LO_GAP) + (isFunc(n) ? `<mrow>${astToMathml(n)}<mo>&#x2061;</mo></mrow>`
+    return xs.map((n, i) => (!i ? '' : isFunc(xs[i - 1]) ? (!isOp(n) || n?.k !== 'txt' ? (opensBracket(n) ? '' : THIN) : BRACKETS.test(n.s) ? '' : LO_GAP) : isText(n) || isText(xs[i - 1]) ? TEXT_GAP : bareIntegral(xs[i - 1]) ? INT_GAP : LO_GAP) + (isFunc(n) ? `<mrow>${astToMathml(n)}<mo>&#x2061;</mo></mrow>`
       : astToMathml(n))).join('');
   }
   return xs.map((n, i) => {
@@ -105,7 +111,8 @@ export function astToMathml(n: MathNode): string {
       // as LibreOffice and Word draw them; the font's own asterisk sits raised.
       const s = n.kind === 'o' && n.s === '-' ? '−' : n.kind === 'o' && n.s === '*' ? '∗' : n.s;
       // Spaced as LibreOffice, a sign has no space of its own, alone in a formula too (WebKit's had).
-      const tight = loSpacing && n.kind === 'o' ? ' lspace="0" rspace="0"' : '';
+      // A bare integral sign is drawn as one with limits (the nary case below), not at display size.
+      const tight = loSpacing && n.kind === 'o' ? `${INTEGRALS.test(n.s) ? ' largeop="false" mathsize="140%"' : ''} lspace="0" rspace="0"` : '';
       return `<${TAG_BY_KIND[n.kind]}${attr}${tight}>${esc(s)}</${TAG_BY_KIND[n.kind]}>`;
     }
     case 'frac': return `<mfrac${n.noBar ? ' linethickness="0"' : ''}>${slot(n.num)}${slot(n.den)}</mfrac>`;
@@ -142,7 +149,7 @@ export function astToMathml(n: MathNode): string {
       if (n.lo && n.hi) sign = `<${under ? 'munderover' : 'msubsup'}>${op}${slot(n.lo)}${slot(n.hi)}</${under ? 'munderover' : 'msubsup'}>`;
       else if (n.lo) sign = `<${under ? 'munder' : 'msub'}>${op}${slot(n.lo)}</${under ? 'munder' : 'msub'}>`;
       else if (n.hi) sign = `<${under ? 'mover' : 'msup'}>${op}${slot(n.hi)}</${under ? 'mover' : 'msup'}>`;
-      return `<mrow>${sign}${loInt ? '<mspace width="0.25em"/>' : ''}${astToMathml(n.x)}</mrow>`;
+      return `<mrow>${sign}${loInt ? INT_GAP : ''}${astToMathml(n.x)}</mrow>`;
     }
     case 'acc': {
       // A wide mark over one character is the narrow one: the engines stretch it to the
@@ -165,7 +172,7 @@ export function astToMathml(n: MathNode): string {
     }
     case 'matrix': {
       const body = n.rows
-        .map(r => `<mtr>${r.map(c => `<mtd>${astToMathml(c)}</mtd>`).join('')}</mtr>`)
+        .map((r, i) => `<mtr>${r.map((c, j) => `<mtd${ALIGN_MTD[cellAlign(n, i, j)] ?? ''}>${astToMathml(c)}</mtd>`).join('')}</mtr>`)
         .join('');
       const open = n.open ? `<mo stretchy="true">${esc(n.open)}</mo>` : '';
       const close = n.close ? `<mo stretchy="true">${esc(n.close)}</mo>` : '';
@@ -343,12 +350,15 @@ function parseElement(el: Element): MathNode {
       const [open, close] = [angle(at('open', '(')), angle(at('close', ')'))];
       return fence([...(open ? [txt(open, 'o')] : []), ...xs, ...(close ? [txt(close, 'o')] : [])]);
     }
-    case 'mtable':
-      return {
-        k: 'matrix',
-        rows: cs.map(r => kids(r).map(parseMathmlNode)),
-        open: '', close: '',
-      };
+    case 'mtable': {
+      // columnalign on the table (one per column), a row or a cell, the nearest winning.
+      const list = (e: Element | undefined) => (e ? attr(e, 'columnalign') ?? '' : '').trim().split(/\s+/);
+      const align = cs.map((r) => kids(r).map((c, j) => {
+        const own = list(c)[0] || list(r)[Math.min(j, list(r).length - 1)] || list(el)[Math.min(j, list(el).length - 1)];
+        return own === 'left' ? 'l' : own === 'right' ? 'r' : 'c';
+      }));
+      return withAlign({ k: 'matrix', rows: cs.map(r => kids(r).map(parseMathmlNode)), open: '', close: '' }, align);
+    }
     case 'mspace': {
       if (isStrut(el)) return STRUT;
       const w = parseFloat(attr(el, 'width') ?? '0');

@@ -2,7 +2,7 @@
 // object carries it as an annotation beside the MathML: LibreOffice builds its formula from
 // that text and reads the MathML alone poorly (it drops every accent, probed in 26.8).
 
-import { type MathNode, FUNCS, SYMBOLS, sizeRatio, colorHex, isBrace, pairBrackets } from './latex';
+import { type MathNode, FUNCS, SYMBOLS, sizeRatio, colorHex, isBrace, pairBrackets, cellAlign } from './latex';
 
 const SM_COLORS = new Set(['black', 'blue', 'green', 'red', 'cyan', 'magenta', 'yellow', 'white', 'gray', 'lime', 'maroon', 'navy', 'olive', 'purple', 'silver', 'teal', 'aqua', 'fuchsia', 'orange']);
 
@@ -76,7 +76,8 @@ function starMath(n: MathNode): string {
       return `left ${fenceSide(n.open, 0)} ${starMath(n.x)} right ${fenceSide(n.close, 1)}`;
     // from/to and csub/csup set limits under and over the sign, _ and ^ beside it.
     case 'nary': {
-      const name = NARY_SM[n.op];
+      // A word of an operator is `oper`'s name, which takes from/to as a sign does.
+      const name = NARY_SM[n.op] ?? (/^[A-Za-z]+$/.test(n.op) ? `oper ${n.op}` : undefined);
       const [l, h] = !n.under ? ['_', '^'] : name ? ['from', 'to'] : ['csub', 'csup'];
       const lo = n.lo ? ` ${l} ${group(n.lo)}` : '';
       const hi = n.hi ? ` ${h} ${group(n.hi)}` : '';
@@ -87,7 +88,8 @@ function starMath(n: MathNode): string {
     case 'acc': if (isBrace(n)) return `${group(n.x)} ${n.name} {}`;
       return `${ACCENT_SM[n.name] ?? 'hat'} ${group(n.x)}`;
     case 'matrix': {
-      const body = `matrix {${n.rows.map((r) => r.map(starMath).join(' # ')).join(' ## ')}}`;
+      const cell = (c: MathNode, i: number, j: number) => `${{ l: 'alignl ', r: 'alignr ' }[cellAlign(n, i, j)] ?? ''}${starMath(c)}`;
+      const body = `matrix {${n.rows.map((r, i) => r.map((c, j) => cell(c, i, j)).join(' # ')).join(' ## ')}}`;
       return n.open || n.close ? `left ${fenceSide(n.open, 0)} ${body} right ${fenceSide(n.close, 1)}` : body;
     }
     case 'phantom': return `phantom ${group(n.x)}`;

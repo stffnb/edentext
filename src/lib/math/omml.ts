@@ -1,7 +1,7 @@
 // OMML face of the formula AST — Word's math markup (`m:oMath`). Same contract as
 // mathml.ts: parse foreign OMML into the AST, never pass it through.
 
-import { type MathNode, row, txt, classify, naryIsUnder, FUNCS, ACCENTS, accentOf, accentNode, isFunc, colorHex, normColor, colored, joinColors, isBrace, type StrikeDir } from './latex';
+import { type MathNode, row, txt, classify, naryIsUnder, FUNCS, ACCENTS, accentOf, accentNode, isFunc, colorHex, normColor, colored, joinColors, isBrace, cellAlign, withAlign, type StrikeDir } from './latex';
 
 export const OMML_NS = 'http://schemas.openxmlformats.org/officeDocument/2006/math';
 const W_NS = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
@@ -78,7 +78,11 @@ export function astToOmml(n: MathNode): string {
     }
     case 'matrix': {
       const cols = Math.max(1, ...n.rows.map(r => r.length));
-      const props = `<m:mPr><m:mcs><m:mc><m:mcPr><m:count m:val="${cols}"/><m:mcJc m:val="center"/></m:mcPr></m:mc></m:mcs><m:ctrlPr/></m:mPr>`;
+      // OMML aligns a column, not a cell: the first row's alignment stands for its column.
+      const jc = (c: number) => ({ l: 'left', r: 'right' }[cellAlign(n, 0, c)] ?? 'center');
+      const mcs = Array.from({ length: cols }, (_, c) => `<m:mc><m:mcPr><m:count m:val="1"/><m:mcJc m:val="${jc(c)}"/></m:mcPr></m:mc>`).join('');
+      const props = n.align ? `<m:mPr><m:mcs>${mcs}</m:mcs><m:ctrlPr/></m:mPr>`
+        : `<m:mPr><m:mcs><m:mc><m:mcPr><m:count m:val="${cols}"/><m:mcJc m:val="center"/></m:mcPr></m:mc></m:mcs><m:ctrlPr/></m:mPr>`;
       const body = n.rows.map(r => `<m:mr>${r.map(c => slot('m:e', c)).join('')}</m:mr>`).join('');
       const table = `<m:m>${props}${body}</m:m>`;
       if (!n.open && !n.close) return table;
@@ -234,7 +238,13 @@ export function parseOmmlNode(el: Element): MathNode {
       const rows = Array.from(el.children)
         .filter(c => c.namespaceURI === OMML_NS && c.localName === 'mr')
         .map(r => kids(r).map(parseOmmlNode));
-      return { k: 'matrix', rows, open: '', close: '' };
+      // Each m:mc aligns m:count columns.
+      const mPr = mChild(el, 'mPr'), mcs = mPr && mChild(mPr, 'mcs');
+      const jcs = Array.from(mcs?.children ?? []).flatMap((mc) => {
+        const pr = mChild(mc, 'mcPr');
+        return Array<string>(Math.max(1, +(mVal(pr, 'count') ?? 1) || 1)).fill(({ left: 'l', right: 'r' } as Record<string, string>)[mVal(pr, 'mcJc') ?? ''] ?? 'c');
+      });
+      return withAlign({ k: 'matrix', rows, open: '', close: '' }, rows.map((r) => r.map((_, j) => jcs[j] ?? 'c')));
     }
     // Two stacked lines are a bar-less fraction (LibreOffice's form of one).
     case 'eqArr': {

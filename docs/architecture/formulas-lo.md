@@ -38,6 +38,13 @@ StarMath parser was not needed, since the MathML is otherwise complete.
   always writes it (2, as we draw TeX's Greek). Older files hold some letters as OpenSymbol
   private-use glyphs (`%sigma` U+E0C8); the StarMath name gives the letter back. The StarMath
   export names them (`%ialpha`, `%GAMMA`, `%iGAMMA`).
+- **Lost in its MathML**, put back from the StarMath: a cell's `alignl`/`alignr` in a `stack` or
+  `matrix` (the matrix's `align`: LaTeX `array` with `\multicolumn`, MathML `columnalign` plus
+  `text-align` for Gecko/WebKit and `justify-items` for Chromium, OMML per column), `oper Op`'s name
+  (only "O" is written; `\operatorname{Op}\limits`), and `a wideslash b` (an empty `<mrow/>`; drawn
+  as a raised a, a large slash, a lowered b). OMML keeps a word operator's lower limit only.
+- **Text mode** (`IsTextMode`): limits beside the sign, fractions small, so it imports as not display
+  style; an inline formula spaced `lo` that is not display style writes it back.
 - **Older files** prefix every attribute (`math:stretchy`, `math:encoding`): each is read plain
   or in the MathML namespace, or a whole guide's StarMath hints went unread.
 
@@ -73,7 +80,7 @@ probes land within 0.4pt. Only the screen draws it (node view, dialog preview, p
 pictures); our ODF object names it (`<math data-spacing="lo">`, which LibreOffice ignores),
 so it round-trips, and DOCX drops it: Word draws its TeX-like spacing. The RTF picture
 (`latexPicture`) takes it too. Firefox and WebKit measure as Chromium (within 0.1pt).
-An integral spaced so is the text-size sign at 140 % with a 0.25em space after it: LibreOffice
+An integral spaced so (with limits or bare) is the text-size sign at 140 % with a 0.25em space after it: LibreOffice
 draws `int x` 16.3pt tall at 12pt, STIX's display sign is 28pt and overran a stored box,
 clipping its upper limit (now 16.0pt; gap to `x` 5.0 against 4.9). Sums and products matched.
 Beside quoted text (`x "for" x`) it leaves ~0.22em (its PDF: 2.0 and 2.9pt at 11pt), so a word
@@ -104,7 +111,7 @@ signs, brackets and Greek stay in STIX. The page picture embeds those faces from
 `@font-face` rules. Gecko pads a slanted `mi` by its overhang (~0.08em), C/W set the face's advance.
 The settings also hold the object's base size (`BaseFontHeight`; LibreOffice draws the object
 at it whatever the paragraph's size, 11pt in a measured guide; absent, 12pt, so an object of
-LibreOffice's gets `size` 12 in a 9pt paragraph too) and each face's italic and bold
+spacing `lo` is drawn at 12pt in a 9pt paragraph too, the default left unstored) and each face's italic and bold
 switches (`Font…IsItalic`/`IsBold`, variables italic by default): both are read into `fonts`
 (`size`, `italic`, `bold`, only what differs from the defaults), drawn (the `<math>` at that
 size, which `boxFit` scales from; a switched token as `font-style`/`font-weight`) and written
