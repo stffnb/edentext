@@ -7,6 +7,7 @@ import { importOdt } from '../../src/lib/import/odt';
 import { buildDocx } from '../../src/lib/export/docx';
 import { importDocx } from '../../src/lib/import/docx';
 import { chapterOn, type ChapterStart } from '../../src/lib/utils/chapterField';
+import { builtinStyleSheet, DEFAULT_STYLE } from '../../src/lib/styles/styleSheet';
 
 type N = any;
 
@@ -43,14 +44,28 @@ describe('chapter field', () => {
 
   it('round-trips through DOCX as a STYLEREF field', async () => {
     const bytes = await buildDocx(doc, margins, 'portrait', hf);
-    // The numeric form (outline level) — Word resolves a quoted style name against the
-    // localized name, so "Heading 1" errors in any non-English Word.
+    // The numeric form names Heading 1 in any language — Word resolves a quoted style
+    // name against the localized name, so "Heading 1" errors in any non-English Word.
     const ftr = strFromU8(unzipSync(bytes)['word/footer1.xml']);
     expect(ftr).toContain('w:instr="STYLEREF 1 \\* MERGEFORMAT"');
     const back = importDocx(bytes);
     // Word caches the shown name in the field result, which the import drops — the
     // level is what the live field needs.
     expect(fieldOf(back.footer)?.attrs?.level).toBe(1);
+  });
+
+  // STYLEREF finds a style: headings in one of the file's own are named by it, or the
+  // field finds no Heading 1 and shows "Error! Reference source not found".
+  it.each([undefined, 'number', 'number-and-name'])('names the chapter style headings wear (%s)', async (display) => {
+    const sheet = builtinStyleSheet();
+    sheet.paragraph['Chapter Head'] = { name: 'Chapter Head', parent: DEFAULT_STYLE, next: null, para: {}, text: { bold: true } };
+    const own: N = { type: 'doc', content: [{ type: 'heading', attrs: { level: 1, styleName: 'Chapter Head' }, content: [{ type: 'text', text: 'Intro' }] }] };
+    const shown: N = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'chapterField', attrs: { level: 1, text: 'Intro', ...(display ? { display } : {}) } }] }] };
+    const bytes = await buildDocx(own, margins, 'portrait', { ...hf, footer: shown }, null, 'A4', sheet);
+    const ftr = strFromU8(unzipSync(bytes)['word/footer1.xml']);
+    expect(ftr).toMatch(/STYLEREF &quot;Chapter Head&quot;/);
+    expect(ftr).not.toMatch(/STYLEREF 1/);
+    expect(fieldOf(importDocx(bytes).footer)?.attrs).toMatchObject({ level: 1, ...(display ? { display } : {}) });
   });
 });
 

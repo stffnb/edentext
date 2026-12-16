@@ -112,6 +112,8 @@ let exportSheet: StyleSheet = builtinStyleSheet();
 let exportSpacingModel: SpacingModel = 'add';
 // Whether the export in flight has chapter numbering (`num-outline`).
 let exportOutline = false;
+// The paragraph style a level's headings wear where it is not that level's Heading style.
+let exportChapterStyles = new Map<number, string>();
 // The page's direction, which the document defaults carry as w:bidi: a block is
 // right-to-left by its own `dir`, else by the page.
 let exportPageRtl = false;
@@ -1032,12 +1034,41 @@ function styledFieldXml(instr: string, text: string, rPr: string): string {
 // the import folds back into one.
 function chapterFieldParts(node: TiptapNode): { instr: string; text: string }[] {
   const level = Number(node.attrs?.level) || 1, text = String(node.attrs?.text ?? '');
-  const name = { instr: `STYLEREF ${level} \\* MERGEFORMAT`, text };
+  const ref = styleRefTarget(level);
+  const name = { instr: `STYLEREF ${ref} \\* MERGEFORMAT`, text };
   const display = node.attrs?.display;
-  if (display === 'number') return [{ instr: `STYLEREF ${level} \\n`, text }];
-  if (display === 'plain-number') return [{ instr: `STYLEREF ${level} \\n \\t`, text }];
-  if (display === 'number-and-name') return [{ instr: `STYLEREF ${level} \\n`, text: '' }, { instr: ' ', text: ' ' }, name];
+  if (display === 'number') return [{ instr: `STYLEREF ${ref} \\n`, text }];
+  if (display === 'plain-number') return [{ instr: `STYLEREF ${ref} \\n \\t`, text }];
+  if (display === 'number-and-name') return [{ instr: `STYLEREF ${ref} \\n`, text: '' }, { instr: ' ', text: ' ' }, name];
   return [name];
+}
+
+// STYLEREF finds a style, not an outline level: the level's number means its Heading style,
+// so headings in a style of their own are named by it (else "Reference source not found").
+function styleRefTarget(level: number): string {
+  const own = exportChapterStyles.get(level);
+  return own ? `"${own}"` : String(level);
+}
+
+// Per heading level, the style most of its headings wear, where that is a style of the
+// file's own rather than the level's Heading style.
+function chapterStyles(doc: TiptapNode): Map<number, string> {
+  const counts = new Map<number, Map<string, number>>();
+  const walk = (n: TiptapNode) => {
+    if (n.type === 'heading') {
+      const level = Number(n.attrs?.level) || 1, style = styleOf(n);
+      const byStyle = counts.get(level) ?? new Map<string, number>();
+      counts.set(level, byStyle.set(style, (byStyle.get(style) ?? 0) + 1));
+    }
+    n.content?.forEach(walk);
+  };
+  walk(doc);
+  const out = new Map<number, string>();
+  for (const [level, byStyle] of counts) {
+    const [style] = [...byStyle].sort((a, b) => b[1] - a[1])[0];
+    if (style !== `Heading ${level}` && exportSheet.paragraph[style] && !style.includes('"')) out.set(level, style);
+  }
+  return out;
 }
 
 function dateTimeRun(node: TiptapNode): Inline[] {
@@ -1091,7 +1122,7 @@ function sequenceFieldParts(node: TiptapNode): { instr: string; text: string; ch
   return {
     instr: `SEQ ${name} \\* ${DOCX_SEQ_SWITCH[format] ?? 'ARABIC'}${level ? ` \\s ${level}` : ''}`,
     text: formatOrdinal(number, format),
-    chapter: level ? { instr: `STYLEREF ${level} \\s`, text: String(a.chapter ?? ''), sep: typeof a.chapterSep === 'string' ? a.chapterSep : '.' } : null,
+    chapter: level ? { instr: `STYLEREF ${styleRefTarget(level)} \\s`, text: String(a.chapter ?? ''), sep: typeof a.chapterSep === 'string' ? a.chapterSep : '.' } : null,
   };
 }
 
@@ -1256,8 +1287,8 @@ function inlineToRuns(content: TiptapNode[] = [], force: TextProps = {}, rtl = e
       out.push(new TextRun({ children: [PageNumber.TOTAL_PAGES], ...runPropsFromMarks(node.marks) }));
     } else if (node.type === 'chapterField') {
       // Word's running head: STYLEREF picks the heading of that level in force on the
-      // page. The numeric form means outline level; a style name would be looked up
-      // localized ("Heading 1" errors in a German Word, which wants "Überschrift 1").
+      // page. The numeric form names the level's Heading style in any UI language, where
+      // a quoted "Heading 1" is looked up localized; a style of the file's own is named.
       for (const f of chapterFieldParts(node)) {
         out.push(...(f.instr === ' ' ? [new TextRun({ text: ' ', ...runPropsFromMarks(node.marks) })] : styledField(f.instr, f.text, node.marks)));
       }
@@ -5446,6 +5477,7 @@ export async function buildDocx(
   exportTblIndToText = docxCompatMode(docxCompat) < 15;
   docJson = stampCombineIds(bakeCase(throughAtIndent(stampBookmarkEdges(seqRefBookmarks(stampSeqNames(pageFramesIntoText(alignDisplayFormulas(clampListLevels(docJson, DOCX_LIST_LEVELS)), hf?.pageCount, hf?.blockPages)))))));
   if (hf) hf = bakeZonesCase(hf);
+  exportChapterStyles = chapterStyles(docJson);
   exportSpacingModel = spacingModel;
   docFormulas = [];
   nextBookmarkId = 0;

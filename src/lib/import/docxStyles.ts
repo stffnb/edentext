@@ -694,6 +694,13 @@ export class DocxStyles {
     return this.styleOutlineLvl(this.basedOn.get(styleId) ?? null, seen);
   }
 
+  // The id of the paragraph style a field names by w:name or id, else null.
+  namedStyleId(name: string): string | null {
+    const want = name.trim().toLowerCase();
+    for (const [id, n] of this.paraStyleNames) if (n.toLowerCase() === want || id.toLowerCase() === want) return id;
+    return null;
+  }
+
   // The style's own w:jc, nearest along the w:basedOn chain (null if none in the chain).
   private styleAlign(styleId: string | null | undefined, seen = new Set<string>()): string | null {
     if (!styleId || seen.has(styleId)) return null;

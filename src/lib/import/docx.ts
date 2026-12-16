@@ -3028,7 +3028,7 @@ function convertInline(p: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockD
               node ??= liveField(instr, ctx, marks) ?? (ctx.zone ? null : indexEntryFromInstr(instr));
               // A field with no result (TC, one never updated) stays, showing nothing.
               if (!node && !button && !f.nested && keepsEmpty(instr) && hyperlinkFromInstr(instr) === undefined) node = foreignFieldNode(instr, '', marks);
-            } else if (f.kind === 'zone') node = zoneField(instr, marks, f.resultText);
+            } else if (f.kind === 'zone') node = zoneField(instr, marks, f.resultText, ctx);
             else if (f.kind === 'form') node = legacyControlNode(instr, f.ff, f.resultText, f.resultMarks ?? marks);
             else if (f.kind === 'date') node = f.live;
             else if (f.kind === 'seq') node = { ...f.live!, attrs: { ...f.live!.attrs, number: seqNumberOf(f.resultText) } };
@@ -3292,25 +3292,42 @@ function formulaNode(el: Element, ctx: Ctx): Node | null {
 // A field kept live: in a zone every page field, in the body the page number and count
 // (a running head means nothing outside a header or footer).
 function liveField(instr: string, ctx: Ctx, marks: Mark[] = [], cached = ''): Node | null {
-  const field = zoneField(instr, marks, cached);
+  const field = zoneField(instr, marks, cached, ctx);
   return field && (ctx.zone || field.type !== 'chapterField') ? field : null;
 }
 
 // A header/footer's page field: the page number, the page count or Word's running head
-// (STYLEREF on a heading style, the level riding in the — possibly localized — name).
+// (STYLEREF on a heading style: its level number, the outline level of the style it names,
+// else the digit in a — possibly localized — heading name).
 // The atom carries the field run's marks so its digits render in the run's font/size.
-function zoneField(instr: string, marks: Mark[] = [], cached = ''): Node | null {
+function zoneField(instr: string, marks: Mark[] = [], cached = '', ctx?: Ctx): Node | null {
   const withMarks = (n: Node): Node => (marks.length ? { ...n, marks } : n);
   if (/\bNUMPAGES\b/.test(instr)) return withMarks({ type: 'pageCount' });
   if (/\bPAGE\b/.test(instr)) return withMarks({ type: 'pageNumber' });
-  const m = /\bSTYLEREF\s+"?[^"\d]*(\d)/i.exec(instr);
+  const ref = /\bSTYLEREF\s+(?:"([^"]*)"|([^\\"]+?)(?=\s*(?:\\|$)))/i.exec(instr);
+  const name = ref ? ref[1] ?? ref[2] : '';
+  const level = /^\d$/.test(name) ? Number(name) : (ctx && name ? styleRefLevel(name, ctx) : null)
+    ?? Number(/^[^\d]*(\d)\s*$/.exec(name)?.[1] ?? 0);
   // The cached result is the chapter name a reader shows before it repaginates; the
   // editor's own layer overwrites it on the first pass.
-  if (!m) return null;
+  if (!level) return null;
   // `\n`/`\r`/`\w` show the heading's number, `\t` strips the text around its digits
   const number = /\\[nrw]\b/i.test(instr);
   const display = number ? (/\\t\b/i.test(instr) ? 'plain-number' : 'number') : null;
-  return withMarks({ type: 'chapterField', attrs: { level: Number(m[1]), text: cached, ...(display ? { display } : {}) } });
+  return withMarks({ type: 'chapterField', attrs: { level, text: cached, ...(display ? { display } : {}) } });
+}
+
+// The outline level of the style a STYLEREF names: the style's own, else the one its
+// paragraphs in the body state directly (a heading in a style of its own).
+function styleRefLevel(name: string, ctx: Ctx): number | null {
+  const id = ctx.styles.namedStyleId(name);
+  if (!id) return null;
+  const own = ctx.styles.styleOutlineLvl(id);
+  if (own != null) return own >= 0 && own <= 8 ? own + 1 : null;
+  const body = ctx.files['word/document.xml'];
+  const esc = id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const m = body && new RegExp(`<w:pStyle w:val="${esc}"/>(?:(?!</w:pPr>).)*?<w:outlineLvl w:val="([0-8])"/>`, 's').exec(strFromU8(body));
+  return m ? Number(m[1]) + 1 : null;
 }
 
 // The chapter's number, a space and its name, as the export writes number and name: one field.
