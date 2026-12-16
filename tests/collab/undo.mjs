@@ -513,6 +513,165 @@ try {
   await key(a, 'z');
   await verify(shapes, (v) => v.every((s) => s.text === plain.text && s.parts === 0), (v) => `and the columns go (${json(v.map((s) => s.parts))})`);
 
+  // Layout and field passes on fresh docs, A the repairer: what they derive is written once,
+  // both converge, each client's undo and redo are exact, an orphan square stays settled.
+  {
+    const ev = (page, code, arg) => page.evaluate(([c, x]) => new Function('ed', 'x', c)(document.querySelector('.tiptap-host .tiptap').editor, x), [code, arg]);
+    const shape = (page) => page.evaluate(() => {
+      const doc = document.querySelector('.tiptap-host .tiptap').editor.state.doc;
+      let parts = 0, tables = 0, squares = 0;
+      const toc = [], refs = [];
+      doc.forEach((n) => { if (n.type.name === 'columns') parts++; });
+      doc.descendants((n) => {
+        if (n.type.name === 'table') tables++;
+        if (n.type.name === 'image' && String(n.attrs.src).startsWith('data:image/svg+xml')) squares++;
+        if (n.type.name === 'tableOfContents') toc.push(JSON.stringify(n.attrs.entries));
+        if (n.type.name === 'crossRef') refs.push(n.attrs.text);
+      });
+      return { text: doc.textContent, parts, tables, squares, toc: toc.join(), refs: refs.join() };
+    });
+    const shapes = async () => [await shape(a), await shape(b)];
+    const exact = (text, label) => verify(shapes, (v) => v.every((s) => s.text === text), (v) => `${label} (${json(v.map((s) => [s.parts, s.text.length - text.length]))})`);
+    const load = async (content) => {
+      await a.evaluate((d) => document.querySelector('.tiptap-host .tiptap').editor.commands.setContent({ type: 'doc', content: d }), content);
+      await pause(); await pause();
+      for (const p of [a, b]) await p.evaluate(() => window.__yjsUndo.undoManager.clear());
+    };
+    // The updates either side sends while both stay idle.
+    const idle = async (ms = 3000) => {
+      let n = 0;
+      for (const end = Date.now() + ms; Date.now() < end;) {
+        await a.waitForTimeout(250);
+        for (const p of [a, b]) n += await p.evaluate(() => window.__yOut.length);
+        await relay();
+      }
+      return n;
+    };
+    const P = (text) => ({ type: 'paragraph', content: [{ type: 'text', text }] });
+    const H = (text) => ({ type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text }] });
+    const typeAfter = (page, after, text) => ev(page, `let at = null;
+      ed.state.doc.descendants((n, p) => { if (at === null && n.isText && n.text.includes(x[0])) at = p + n.text.indexOf(x[0]) + x[0].length; return at === null; });
+      ed.chain().focus().setTextSelection(at).insertContent(x[1]).run();`, [after, text]);
+    const typeInPart = (page, text, k0) => ev(page, `let k = 0, at = null;
+      ed.state.doc.forEach((n, o) => { if (n.type.name === 'columns' && ++k === x[1]) at = o + 6; });
+      ed.chain().focus().setTextSelection(at).insertContent(x[0]).run();`, [text, k0]);
+    const columns = async () => { await ev(a, 'ed.chain().focus().setTextSelection(3).setColumns(2).run()'); await pause(); await pause(); };
+
+    // A updates the contents while B types into a heading, before either hears the other.
+    await load([{ type: 'tableOfContents', attrs: { index: 'toc', entries: [{ text: 'Old', level: 1, page: 1 }] } },
+      ...['Alpha', 'Beta', 'Gamma'].flatMap((h) => [H(h), ...Array.from({ length: 12 }, (_, i) => P(`${h}${i} ${lorem.repeat(2)}`))])]);
+    let base = (await shape(a)).text;
+    await ev(a, 'ed.commands.updateIndexes()');
+    await typeAfter(b, 'Beta', ' Zed');
+    await pause(); await pause();
+    const [toc] = await verify(shapes, (v) => v[0].text === v[1].text && v[0].toc === v[1].toc && v[0].text.split('Beta Zed').length === 2 && v[0].text.replace(' Zed', '') === base,
+      (v) => `contents updated by A while B types into a heading: one text, the same rows (${json(v.map((s) => s.text.length - base.length))})`);
+    check(/Gamma/.test(toc.toc) && !/Old/.test(toc.toc) && await idle() === 0, `the rows are the headings, and both are quiet after (${toc.toc.slice(0, 80)})`);
+    await key(b, 'z');
+    await exact(base, `B's undo takes its heading typing alone`);
+    await key(a, 'z');
+    await verify(shapes, (v) => v.every((s) => s.text === base && s.toc === toc.toc), () => `A's undo changes nothing, an update being off the stack`);
+    await key(b, 'Shift+z');
+    await exact(toc.text, `B's redo gives the typing back`);
+    await ev(b, 'ed.commands.updateIndexes()');
+    await pause(); await pause();
+    await verify(shapes, (v) => v.every((s) => s.toc.includes('Beta Zed')) && v[0].toc === v[1].toc, () => `B's update reaches A`);
+
+    // A long table under whole-document columns: the flow cuts it over pages; both type in cells.
+    const cell = (t) => ({ type: 'tableCell', content: [P(t)] });
+    await load([P('Above.'), { type: 'table', content: Array.from({ length: 90 }, (_, r) => ({ type: 'tableRow', content: ['a', 'b'].map((c) => cell(`${c}${r} ${lorem}`)) })) }, P('Below.')]);
+    await columns();
+    const [cut] = await verify(shapes, (v) => v.every((s) => s.tables >= 2 && s.text === v[0].text) && v[0].tables === v[1].tables, (v) => `the flow cuts the table over pages on both (${json(v.map((s) => [s.parts, s.tables]))})`);
+    await typeAfter(a, 'a20 ', 'Aword ');
+    await typeAfter(b, 'b70 ', 'Bword ');
+    await pause(); await pause();
+    let [both] = await verify(shapes, (v) => v[0].text === v[1].text && v[0].text.split('Aword').length === 2 && v[0].text.split('Bword').length === 2, (v) => `typing in cells of two parts converges, each word once (${json(v.map((s) => s.text.length - cut.text.length))})`);
+    await key(a, 'z');
+    await exact(both.text.replace('Aword ', ''), `A's undo takes its cell word alone`);
+    await key(b, 'z');
+    await exact(cut.text, `B's undo its own`);
+    await key(a, 'Shift+z');
+    await exact(both.text.replace('Bword ', ''), `A's redo gives its word back`);
+    await key(a, 'z'); await key(a, 'z');
+    await verify(shapes, (v) => v.every((s) => s.parts === 0 && s.tables === 1 && s.text === cut.text), (v) => `A's undo of the columns gives one table back (${json(v.map((s) => [s.parts, s.tables]))})`);
+
+    // Footnotes long enough to run over pages; A and B type into two at once.
+    await load([...Array.from({ length: 24 }, (_, i) => ({ type: 'paragraph', content: [{ type: 'text', text: `N${i} ${lorem.repeat(2)}` }, { type: 'noteRef', attrs: { id: `n${i}`, kind: 'footnote', text: String(i + 1) } }] })),
+      { type: 'noteSection', content: Array.from({ length: 24 }, (_, i) => ({ type: 'note', attrs: { id: `n${i}`, kind: 'footnote', text: String(i + 1) }, content: [{ type: 'text', text: `Note${i} ${lorem.repeat(4)}` }] })) }]);
+    base = (await shape(a)).text;
+    await typeAfter(a, 'Note5 ', 'Anote ');
+    await typeAfter(b, 'Note19 ', 'Bnote ');
+    await pause(); await pause();
+    [both] = await verify(shapes, (v) => v[0].text === v[1].text && v[0].text.split('Anote').length === 2 && v[0].text.split('Bnote').length === 2, (v) => `typing in two footnotes over pages converges (${json(v.map((s) => s.text.length - base.length))})`);
+    check(await idle() === 0, `and both are quiet after`);
+    await key(b, 'z');
+    await exact(both.text.replace('Bnote ', ''), `B's undo takes its note text alone`);
+    await key(a, 'z');
+    await exact(base, `A's undo its own`);
+    await key(a, 'Shift+z'); await key(b, 'Shift+z');
+    await exact(both.text, `both redos give both back`);
+
+    // Page numbers in the body: typing moves pages, and the field rounds send nothing.
+    await load(Array.from({ length: 40 }, (_, i) => ({ type: 'paragraph', content: [{ type: 'text', text: `G${i} ${lorem.repeat(2)} page ` }, { type: 'pageNumber' }, { type: 'text', text: ' of ' }, { type: 'pageCount' }] })));
+    base = (await shape(a)).text;
+    await typeAfter(a, 'G1 ', `Along ${lorem.repeat(8)}`);
+    await typeAfter(b, 'G30 ', 'Bword ');
+    await pause(); await pause();
+    [both] = await verify(shapes, (v) => v[0].text === v[1].text && v[0].text.split('Bword').length === 2, (v) => `page numbers: both edits converge (${json(v.map((s) => s.text.length - base.length))})`);
+    check(await idle() === 0, `and the page number rounds send nothing`);
+    await key(a, 'z');
+    await exact(both.text.replace(`Along ${lorem.repeat(8)}`, ''), `A's undo takes its typing alone`);
+    await key(b, 'z');
+    await exact(base, `B's its own`);
+
+    // B's pages differ from A's: a page reference is the repairer's, written once.
+    const taller = await b.addStyleTag({ content: '.tiptap-host .tiptap p { line-height: 3 !important; }' });
+    await load([{ type: 'paragraph', content: [{ type: 'text', text: 'See page ' }, { type: 'crossRef', attrs: { name: 'tgt', format: 'page', text: '1' } }] },
+      ...Array.from({ length: 25 }, (_, i) => P(`F${i} ${lorem.repeat(3)}`)), { type: 'paragraph', content: [{ type: 'text', text: 'Target', marks: [{ type: 'bookmark', attrs: { name: 'tgt' } }] }] }]);
+    await typeAfter(b, 'F3 ', 'Bword ');
+    await pause(); await pause();
+    const quiet = await idle(4000);
+    const refs = await shapes();
+    check(quiet === 0 && refs[0].refs === refs[1].refs && refs[0].refs !== '1', `a page reference, pages differing per client, settles on the repairer's page (${quiet} updates, ${json(refs.map((s) => s.refs))})`);
+    await taller.evaluate((el) => el.remove());
+
+    // Three steps, each with a flow joined; undoing past the flows joined to redo items and
+    // redoing gives every step's text back exactly.
+    await load(Array.from({ length: 50 }, (_, i) => P(`C${i} ${lorem.repeat(2)}`)));
+    await columns();
+    const t = [(await shape(a)).text];
+    await typeInPart(a, `One ${lorem.repeat(5)}`, 2); await pause(); t.push((await shape(a)).text);
+    await typeInPart(a, `Two ${lorem.repeat(4)}`, 4); await pause(); t.push((await shape(a)).text);
+    await ev(a, `let k = 0, at = null; ed.state.doc.forEach((n, o) => { if (n.type.name === 'columns' && ++k === 3) at = o + 5; });
+      ed.chain().focus().setTextSelection({ from: at, to: at + 200 }).deleteSelection().run();`);
+    await pause(); t.push((await shape(a)).text);
+    for (let i = 2; i >= 0; i--) { await key(a, 'z'); await exact(t[i], `A's undo back to step ${i}`); }
+    for (let i = 1; i <= 3; i++) { await key(a, 'Shift+z'); await exact(t[i], `A's redo forward to step ${i}`); }
+    for (let i = 2; i >= 1; i--) { await key(a, 'z'); await exact(t[i], `A's undo again to step ${i}`); }
+    for (let i = 2; i <= 3; i++) { await key(a, 'Shift+z'); await exact(t[i], `A's redo again to step ${i}`); }
+
+    // A square whose paster left, settled by the repairer after its own typing: no undo of
+    // A's brings it back, also where the flow moved the text around it.
+    const SQ = 'data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20width=%2224%22%20height=%2224%22%20id=%22qzzzzzzzzk1%22%3E%3Crect%20width=%2224%22%20height=%2224%22%20fill=%22%23e5e7eb%22/%3E%3C/svg%3E';
+    for (const cols of [false, true]) {
+      const tag = cols ? 'columns: ' : '';
+      await load([{ type: 'paragraph', content: [{ type: 'text', text: 'Pic ' }, { type: 'image', attrs: { src: SQ, alt: 'Alt words' } }, { type: 'text', text: ' tail' }] },
+        ...Array.from({ length: cols ? 50 : 3 }, (_, i) => P(`C${i} ${lorem.repeat(2)}`))]);
+      if (cols) await columns();
+      const settled = (await shape(a)).text.replace('Pic  tail', 'Pic Alt words tail');
+      if (cols) await typeInPart(a, `Typed ${lorem.repeat(5)}`, 2);
+      else await ev(a, 'ed.chain().focus().setTextSelection(3).insertContent("Typed ").run()');
+      await pause();
+      await a.evaluate(async (u) => (await import(u)).dropOrphanPictures(document.querySelector('.tiptap-host .tiptap').editor.view, ['zzzzzzzz']), '/src/lib/editor/paste.ts');
+      await pause();
+      const [dropped] = await verify(shapes, (v) => v.every((s) => s.squares === 0 && s.text.includes('Alt words')) && v[0].text === v[1].text, (v) => `${tag}the repairer settles the orphan square as its alt text (${json(v.map((s) => s.squares))})`);
+      await key(a, 'z');
+      await verify(shapes, (v) => v.every((s) => s.squares === 0 && s.text === settled), (v) => `${tag}A's undo of its typing brings no square back (${json(v.map((s) => [s.squares, s.text.length - settled.length]))})`);
+      await key(a, 'Shift+z');
+      await verify(shapes, (v) => v.every((s) => s.squares === 0 && s.text === dropped.text), (v) => `${tag}A's redo gives the typing back, no square (${json(v.map((s) => [s.squares, s.text.length - dropped.text.length]))})`);
+    }
+  }
+
   check(!pageErrors.length, `no uncaught page errors ${pageErrors.join(' | ')}`);
 } catch (e) {
   check(false, `collab undo run threw: ${e}`);

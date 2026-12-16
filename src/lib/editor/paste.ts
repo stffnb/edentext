@@ -6,6 +6,7 @@ import type { EditorView } from '@tiptap/pm/view';
 import { inNote } from './extensions/notes';
 import { INDENT_MAX_CM } from './extensions/indent';
 import { RECORDING } from './extensions/trackChanges';
+import { SETTLED } from './yjsMoves';
 import { wordLists, wordPictures } from './wordPaste';
 import { ownStyles } from '../export/textExport';
 import { normalizeColor } from '../utils/color';
@@ -191,7 +192,7 @@ export function dropOrphanPictures(view: EditorView | null, gone?: Iterable<stri
   if (!view || view.isDestroyed) return;
   const tr = view.state.tr;
   const failed = settleSquares(tr, orphaned(gone && new Set(gone)));
-  if (tr.docChanged) view.dispatch(tr.setMeta('addToHistory', false).setMeta(RECORDING, true));
+  if (tr.docChanged) view.dispatch(tr.setMeta('addToHistory', false).setMeta(RECORDING, true).setMeta(SETTLED, true));
   if (!gone) notify(failed);
 }
 

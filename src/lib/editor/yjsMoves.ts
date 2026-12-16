@@ -106,6 +106,10 @@ function touched(tr: Y.Transaction, frag: Y.XmlFragment): Set<Y.Item> | null {
 
 type Step = Y.UndoManager['undoStack'][number];
 
+/** Meta of a write outside the history that settles for good (an orphan picture square): no
+ *  undo of this client's may take it back, so its moves are linked, never joined. */
+export const SETTLED = 'collabSettled';
+
 /** Adds what `tr` inserted and deleted to `step`, so undoing or redoing it takes `tr` along. */
 export function joinStep(step: Step, tr: Y.Transaction): void {
   const ins = Y.createDeleteSet();

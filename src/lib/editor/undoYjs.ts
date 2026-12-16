@@ -13,7 +13,7 @@ import { REPAIR_ORIGIN, attachRepair, bindingOf, repairKey } from './yjsRepair';
 import { RESCUED, attachRescue } from './yjsRescue';
 import { withMarks } from './yjsMarks';
 import './yjsRedo';
-import { Moves, addDeleted, alignLinks, joinStep, linkMoves, madeEmptied } from './yjsMoves';
+import { Moves, SETTLED, addDeleted, alignLinks, joinStep, linkMoves, madeEmptied } from './yjsMoves';
 import { isSplitPane } from './extensions/pageBreaks';
 
 // Origin of the side stores' writes into the shared doc (a `StateStep` mirrored).
@@ -328,7 +328,8 @@ export function attachYjsUndo(
   }
 
   // A write outside the history that moved text (the columns flow, a repair): this client's
-  // own joins the step last added (yjsMoves.ts), the rescue's and another client's are linked.
+  // own joins the step last added (yjsMoves.ts); the rescue's, a settled square's and another
+  // client's are linked.
   let current: StackItem | null = null;
   let rescuing = false;
   // Whether the body's last change, a rewrite aside, was this client's.
@@ -406,7 +407,7 @@ export function attachYjsUndo(
   let prev: number[] | null = null;
   const tracked = (tr: Transaction) => !tr.getMeta(ySyncPluginKey) && !tr.getMeta(STATE_RESTORED) && tr.getMeta('addToHistory') !== false;
   const before = ({ transaction: tr }: { transaction: Transaction }) => {
-    rescuing = !!tr.getMeta(RESCUED);
+    rescuing = !!tr.getMeta(RESCUED) || !!tr.getMeta(SETTLED);
     if (!tr.docChanged || !tracked(tr)) return;
     label = describeTransaction(tr);
     const c = tr.getMeta('composition') ?? null;
