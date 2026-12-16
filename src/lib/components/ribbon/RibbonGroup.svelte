@@ -57,12 +57,17 @@
   }
 
   /* A column of small buttons taller than the band wraps into a second column, rather
-     than pushing the group's label out of the ribbon at a larger interface size. */
+     than pushing the group's label out of the ribbon at a larger interface size. A grid
+     flowing into implicit columns, not a wrapping column flexbox: Safari sizes the latter
+     to its first column, so the wrapped one painted over the next buttons. The rows are as
+     many 18 px small buttons as the band holds; auto-fit drops the ones a column leaves
+     empty, so a short column stays centred as before. */
   .ribbon-group-items > :global(.rb-col) {
-    display: flex;
-    flex-direction: column;
-    flex-wrap: wrap;
-    align-content: flex-start;
+    display: grid;
+    grid-auto-flow: column;
+    grid-template-rows: repeat(auto-fit, minmax(18px, auto));
+    align-content: center;
+    gap: 2px;
     /* The band less its padding and the label row. */
     max-height: calc(var(--w-ribbon-h) - 19px);
   }

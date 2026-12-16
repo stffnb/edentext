@@ -56,6 +56,37 @@ try {
   check(shadedOn.every((c) => c !== 'rgba(0, 0, 0, 0)') && shadedOff.every((c) => c === 'rgba(0, 0, 0, 0)'),
     `field shading covers every field and switches off (${shadedOn[0]})`);
 
+  // No ribbon control paints over another on any tab: View ▸ Show's stack wraps its fourth
+  // toggle into a second column, which an engine sizing the stack to one column drew over
+  // Split. Each control is cut to its scrolling ancestors, as the style gallery clips tiles.
+  const overlaps = [];
+  for (const tab of await page.$$eval('button.ribbon-tab[data-tab]', (ts) => ts.map((t) => t.dataset.tab))) {
+    await page.click(`button.ribbon-tab[data-tab="${tab}"]`);
+    overlaps.push(...await page.evaluate((tab) => {
+      const shown = (el) => {
+        const r = el.getBoundingClientRect();
+        let [l, t, rt, b] = [r.left, r.top, r.right, r.bottom];
+        for (let p = el.parentElement; p; p = p.parentElement) {
+          const cs = getComputedStyle(p);
+          if (cs.overflowX === 'visible' && cs.overflowY === 'visible') continue;
+          const q = p.getBoundingClientRect();
+          [l, t, rt, b] = [Math.max(l, q.left), Math.max(t, q.top), Math.min(rt, q.right), Math.min(b, q.bottom)];
+        }
+        return rt - l > 1 && b - t > 1 && getComputedStyle(el).visibility !== 'hidden' ? { l, t, r: rt, b, el } : null;
+      };
+      const boxes = [...document.querySelectorAll('.ribbon-body :is(button, input, select)')].map(shown).filter(Boolean);
+      const name = (el) => el.getAttribute('aria-label') || el.textContent.trim().slice(0, 20) || el.className;
+      const out = [];
+      boxes.forEach((a, i) => boxes.slice(i + 1).forEach((b) => {
+        if (a.el.contains(b.el) || b.el.contains(a.el)) return;
+        if (Math.min(a.r, b.r) - Math.max(a.l, b.l) > 1.5 && Math.min(a.b, b.b) - Math.max(a.t, b.t) > 1.5) out.push(`${tab}: ${name(a.el)} / ${name(b.el)}`);
+      }));
+      return out;
+    }, tab));
+  }
+  await page.click('button.ribbon-tab[data-tab="home"]');
+  check(overlaps.length === 0, `no ribbon control overlaps another on any tab${overlaps.length ? `: ${overlaps.slice(0, 6).join('; ')}` : ''}`);
+
   // Autosave (1s debounce) persists the document across a reload.
   await page.waitForFunction(() => (localStorage.getItem('edentext-doc') ?? '').includes('Hello smoke'),
     null, { timeout: 10_000 });
