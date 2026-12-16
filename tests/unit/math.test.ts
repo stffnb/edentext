@@ -182,8 +182,8 @@ describe('MathML', () => {
       + `${body}<math:annotation math:encoding="StarMath 5.0">${sm}</math:annotation></math:semantics></math:math>`), 12, 0).ast);
     expect(old('<math:mrow><math:mo math:stretchy="false">\uE0C8</math:mo><math:mi/><math:mo>α</math:mo></math:mrow>', '%sigma ~ %ialpha')).toBe('\\text{σ}\\;\\;\\alpha ');
     expect(lo('<mrow><mi>a</mi><mi/><mi>b</mi></mrow>', 'a ` b')).toBe('a\\;b');
-    // An italic name is drawn in math italic letters: the engines ignore mathvariant="italic".
-    expect(astToMathml(parseLatex('\\mathit{pdf}'))).toContain('𝑝𝑑𝑓');
+    // An italic name is the text face's italic, its letters kept plain: the engines ignore mathvariant.
+    expect(astToMathml(parseLatex('\\mathit{pdf}'))).toMatch(/<mi mathvariant="italic" style="[^"]*font-style:italic">pdf</);
     expect(lo('<mfenced><mrow><mtable><mtr><mtd><mn>100</mn></mtd></mtr></mtable></mrow></mfenced>', 'left( binom 100 7 right)')).toBe('\\binom{100}{7}');
     const two = '<mtable><mtr><mtd><mi>a</mi></mtd></mtr><mtr><mtd><mi>b</mi></mtd></mtr></mtable>';
     expect(lo(two, 'binom a b')).toBe('\\genfrac{}{}{0pt}{}{a}{b}');

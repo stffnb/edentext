@@ -54,6 +54,9 @@ const TEXT_GAP = '<mspace width="0.22em"/>';
 // Text: an upright word of two letters or more that names no function (a lone letter is a symbol).
 const isText = (n: MathNode | undefined): boolean => n?.k === 'txt' && n.kind === 'f' && !isFunc(n) && /\p{L}.*\p{L}/u.test(n.s);
 const INTEGRALS = /^[∫∬∭∮∯∰]$/;
+// The engines ignore an italic mathvariant: a name of several letters is the text face's italic,
+// as TeX's \mathit and LibreOffice set it (math italic letters copied and searched as symbols).
+const ITALIC_NAME = "font-family:'Liberation Serif',serif;font-style:italic";
 
 function rowMathml(all: MathNode[]): string {
   const xs = scaleAll ? pairBrackets(all) : all;
@@ -97,12 +100,10 @@ export function astToMathml(n: MathNode): string {
       // of one identifier (\mathit) are italic, though MathML sets them upright.
       const attr = n.kind === 'o' && BRACKETS.test(n.s) ? ' stretchy="false"'
         : n.kind === 'i' && GREEK_CAP.test(n.s) ? ' mathvariant="normal"'
-          : n.kind === 'i' && Array.from(n.s).length > 1 ? ' mathvariant="italic"' : '';
+          : n.kind === 'i' && Array.from(n.s).length > 1 ? ` mathvariant="italic" style="${ITALIC_NAME}"` : '';
       // A hyphen typed as minus is the minus sign and an asterisk the centred one (U+2217),
       // as LibreOffice and Word draw them; the font's own asterisk sits raised.
-      // The engines ignore an italic mathvariant, so such a name is set in math italic letters.
-      const s = n.kind === 'o' && n.s === '-' ? '−' : n.kind === 'o' && n.s === '*' ? '∗'
-        : attr === ' mathvariant="italic"' ? Array.from(n.s, (ch) => styledChar('mathit', ch)).join('') : n.s;
+      const s = n.kind === 'o' && n.s === '-' ? '−' : n.kind === 'o' && n.s === '*' ? '∗' : n.s;
       // Spaced as LibreOffice, a sign has no space of its own, alone in a formula too (WebKit's had).
       const tight = loSpacing && n.kind === 'o' ? ' lspace="0" rspace="0"' : '';
       return `<${TAG_BY_KIND[n.kind]}${attr}${tight}>${esc(s)}</${TAG_BY_KIND[n.kind]}>`;

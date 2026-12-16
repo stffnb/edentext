@@ -80,7 +80,8 @@ Beside quoted text (`x "for" x`) it leaves ~0.22em (its PDF: 2.0 and 2.9pt at 11
 of two letters or more that names no function gets that gap. A gap typed as `` ` `` or `~` is an
 empty `<mi/>` in its MathML; the StarMath's runs of them become `\;` (grave, ~0.3em more in
 its PDF) or `\;\;` (tilde, ~0.65em). The engines ignore `mathvariant="italic"`, so an italic
-name of several letters is drawn in math italic letters (a text face takes it plain).
+name of several letters is set in Liberation Serif's italic (as LibreOffice's default face and TeX's
+`\mathit` draw it), its letters plain: math italic letters failed text search and copying.
 An italic identifier of several letters (`<mi>pdf</mi>`, StarMath `pdf`) is `\mathit{pdf}` and
 one StarMath identifier: as loose letters it re-parsed as a product the spacing set apart.
 Older LibreOffice writes it as a bare `<mi>df</mi>`, the same as `func df`; the StarMath tells
@@ -102,7 +103,8 @@ mathematical letters), a name with `&#x2061;` after it as a function, other upri
 signs, brackets and Greek stay in STIX. The page picture embeds those faces from the page's own
 `@font-face` rules. Gecko pads a slanted `mi` by its overhang (~0.08em), C/W set the face's advance.
 The settings also hold the object's base size (`BaseFontHeight`; LibreOffice draws the object
-at it whatever the paragraph's size, 11pt in a measured guide) and each face's italic and bold
+at it whatever the paragraph's size, 11pt in a measured guide; absent, 12pt, so an object of
+LibreOffice's gets `size` 12 in a 9pt paragraph too) and each face's italic and bold
 switches (`Font…IsItalic`/`IsBold`, variables italic by default): both are read into `fonts`
 (`size`, `italic`, `bold`, only what differs from the defaults), drawn (the `<math>` at that
 size, which `boxFit` scales from; a switched token as `font-style`/`font-weight`) and written

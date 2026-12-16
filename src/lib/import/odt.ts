@@ -993,8 +993,10 @@ function convertFormulaFrame(frame: Element, ctx: Ctx): Node | null {
   const inline = obj.getElementsByTagNameNS(NS.math, 'math')[0];
   const mathEl = inline ?? loadFormulaObject(obj.getAttributeNS(NS.xlink, 'href'), ctx);
   if (!mathEl) return null;
-  const fonts = inline ? null : readFormulaFonts(loadObjectDoc(objectFile(obj.getAttributeNS(NS.xlink, 'href'), 'settings.xml'), ctx));
-  const got = parseMathml(mathEl, fonts?.size, fonts?.greek);
+  const read = inline ? null : readFormulaFonts(loadObjectDoc(objectFile(obj.getAttributeNS(NS.xlink, 'href'), 'settings.xml'), ctx));
+  const got = parseMathml(mathEl, read?.size, read?.greek);
+  // LibreOffice draws its object at the base size (12pt unless set) whatever the paragraph's.
+  const fonts = got.latex == null && !inline && !read?.size ? { ...read, size: 12 } : read;
   const latex = got.latex ?? astToLatex(got.ast);
   if (!latex.trim()) return null;
   const gp = ctx.resolver.frameGraphicProps(frame.getAttributeNS(NS.draw, 'style-name'));

@@ -105,9 +105,7 @@ export function applyFormulaFonts(root: Element, fonts: FormulaFonts | null): vo
   }
   const stack = (name: string) => `${cssFontFamily(name)}, 'STIX Two Math', math`;
   for (const el of Array.from(root.querySelectorAll('mi, mn, mtext'))) {
-    // A several-letter italic name is set in math italic letters; a text face takes it plain.
-    const italicName = el.getAttribute('mathvariant') === 'italic';
-    const s = italicName ? (el.textContent ?? '').normalize('NFKC') : el.textContent ?? '';
+    const s = el.textContent ?? '';
     // Mathematical letters (\mathbb, \mathit's) and Greek keep the math font; text is text.
     if (el.localName === 'mtext' ? /[\u{1D400}-\u{1D7FF}]/u.test(s) : !/^[\p{Script=Latin}\d\s.,'’-]+$/u.test(s)) continue;
     const variant = el.getAttribute('mathvariant');
@@ -115,7 +113,6 @@ export function applyFormulaFonts(root: Element, fonts: FormulaFonts | null): vo
       : variant === 'normal' ? (el.parentElement?.querySelector(':scope > mo')?.textContent === '⁡' ? 'functions' : 'text') : 'variables';
     const name = fonts[key], italic = fonts.italic?.[key], bold = fonts.bold?.[key];
     if (!name && italic == null && !bold) continue;
-    if (italicName && (name || italic != null)) el.textContent = s;
     if (name) setStyle(el, 'font-family', stack(name));
     if (bold) setStyle(el, 'font-weight', 'bold');
     // A variable is italic unless switched off: in a text face (or upright) by font-style alone.
