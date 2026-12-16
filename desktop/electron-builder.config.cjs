@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
 // Version and metadata come from the web app, so a release never names two versions.
+const path = require('node:path');
 const root = require('../package.json');
 
 module.exports = {
@@ -47,4 +48,6 @@ module.exports = {
     maintainer: root.author,
     extraFiles: [{ from: 'flatpak', to: 'flatpak', filter: ['*.desktop', '*.metainfo.xml'] }],
   },
+  // Debian's place for the license note; fpm takes source=target as one more file.
+  deb: { fpm: [`${path.join(__dirname, 'deb', 'copyright')}=/usr/share/doc/edentext/copyright`] },
 };

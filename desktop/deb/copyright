@@ -1,0 +1,18 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: EdenText
+Upstream-Contact: Steffen Becker
+Source: https://github.com/stffnb/edentext
+
+Files: *
+Copyright: 2026 Steffen Becker
+License: AGPL-3.0-only AND LicenseRef-EdenText-NOTICE
+
+License: AGPL-3.0-only AND LicenseRef-EdenText-NOTICE
+ GNU Affero General Public License, version 3 only, with additional terms
+ under its section 7, set out in NOTICE.md.
+ .
+ The full license text is in /opt/EdenText/resources/app/LICENSE, the
+ additional terms in /opt/EdenText/resources/app/NOTICE.md. The licenses of
+ the third-party components follow in /opt/EdenText/resources/app/licenses.txt,
+ those of Electron and Chromium in /opt/EdenText/LICENSE.electron.txt and
+ /opt/EdenText/LICENSES.chromium.html.
