@@ -307,6 +307,7 @@ function parseElement(el: Element): MathNode {
     case 'mo': {
       const s = angle((el.textContent ?? '').replace(/^\u2212$/, '-').replace(/^\u2217$/, '*')), n = txt(s, 'o');
       if (attr(el, 'stretchy') === 'false' && BRACKETS.test(s)) fixed.add(n);
+      if (attr(el, 'stretchy') === 'true' && BRACKETS.test(s)) stretched.add(n);
       return n;
     }
     case 'mtext': {
@@ -421,14 +422,16 @@ const angle = (s: string) => s.replace(/^[\u3008\u2329]$/, '⟨').replace(/^[\u3
 // Brackets marked not to stretch: LibreOffice's plain ( ), drawn at the text's size, where its
 // left( right) is an mfenced or a stretchy pair.
 const fixed = new WeakSet<MathNode>();
+// A bracket marked to stretch alone at one end of a row is a one-sided fence (`left { … right none`).
+const stretched = new WeakSet<MathNode>();
 
 // An mrow whose first/last child is a stretchy bracket is a fence — recovering it keeps
 // the LaTeX readable (\left( … \right)) and lets the OMML side emit an m:d. A table in
 // brackets is a bracketed matrix, and a single column of two in round ones the binomial
 // coefficient LibreOffice writes that way.
 function fence(xs: MathNode[]): MathNode {
-  const isBracket = (n: MathNode | undefined) => n?.k === 'txt' && n.kind === 'o' && /^[([{|‖⟨⌊⌈]$/.test(n.s);
-  const isClose = (n: MathNode | undefined) => n?.k === 'txt' && n.kind === 'o' && /^[)\]}|‖⟩⌋⌉]$/.test(n.s);
+  const isBracket = (n: MathNode | undefined) => n?.k === 'txt' && n.kind === 'o' && /^[([{|‖⟨⟦⌊⌈]$/.test(n.s);
+  const isClose = (n: MathNode | undefined) => n?.k === 'txt' && n.kind === 'o' && /^[)\]}|‖⟩⟧⌋⌉]$/.test(n.s);
   const open = isBracket(xs[0]) ? (xs[0] as { s: string }).s : '';
   const close = xs.length >= 2 && isClose(xs[xs.length - 1]) ? (xs[xs.length - 1] as { s: string }).s : '';
   const inner = row(xs.slice(open ? 1 : 0, close ? -1 : undefined));
@@ -440,6 +443,9 @@ function fence(xs: MathNode[]): MathNode {
     if (!fixed.has(xs[0]) && !fixed.has(xs[xs.length - 1])) return { ...inner, open, close };
   }
   if (open && close && !fixed.has(xs[0]) && !fixed.has(xs[xs.length - 1])) return { k: 'fence', open, close, x: inner };
+  if (open && !close && xs.length >= 2 && stretched.has(xs[0])) return { k: 'fence', open, close: '', x: inner };
+  const end = xs[xs.length - 1];
+  if (!open && xs.length >= 2 && isClose(end) && stretched.has(end)) return { k: 'fence', open: '', close: (end as { s: string }).s, x: row(xs.slice(0, -1)) };
   return row(xs);
 }
 

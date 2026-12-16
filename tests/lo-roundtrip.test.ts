@@ -553,7 +553,8 @@ describe.skipIf(!SOFFICE)('LibreOffice round-trip (needs soffice on PATH)', () =
       '\\overset{b}{a}', '\\underset{i}{\\overset{n}{x+y}}', '\\Gamma +\\varGamma ', '\\boldsymbol{a}', '\\widehat{ab}',
       '\\begin{matrix}a=1 \\\\ \\frac{b}{c}\\end{matrix}', '\\overbrace{a+b}^{n}', '\\underbrace{x}_{i}', '\\phantom{a}+b',
       '\\sout{acb}', 'b{\\tiny a}', 'b{\\mathsize{16pt} a}', '{\\Large x}', '\\overbrace{\\frac{a}{b}}^{n}', '\\mathit{pdf}(x)', '\\int_{0}^{1} x',
-      '\\begin{array}{rl}a+b & c \\\\ \\multicolumn{1}{c}{d} & e\\end{array}', '\\operatorname{Op}\\limits_{0}^{1} a'];
+      '\\begin{array}{rl}a+b & c \\\\ \\multicolumn{1}{c}{d} & e\\end{array}', '\\operatorname{Op}\\limits_{0}^{1} a',
+      '\\langle a\\rangle +\\lceil b\\rceil ', '\\left\\llbracket a\\right\\rrbracket ', '\\left\\{a\\right.', 'a\\mid b\\parallel c', 'NH_{4}^{+}'];
     const scaled = 'x(\\frac{a}{b}){\\mathsize{16pt} c}';
     const doc: N = { type: 'doc', content: [
       P(null, T('Inline: '), { type: 'formula', attrs: { latex: inline, display: false, fonts: { variables: 'Liberation Sans', numbers: 'Liberation Mono', size: 11, italic: { variables: false }, bold: { numbers: true } } } }, T(' im Text.')),
@@ -584,12 +585,11 @@ describe.skipIf(!SOFFICE)('LibreOffice round-trip (needs soffice on PATH)', () =
     check('LO math: inline source survives', found[0]?.attrs?.latex === inline, found[0]?.attrs?.latex);
     // The object's own fonts, base size and italic/bold switches ride its settings.xml; one left at the defaults stays unnamed.
     check('LO math: an object\'s fonts survive', JSON.stringify(found[0]?.attrs?.fonts) === '{"variables":"Liberation Sans","numbers":"Liberation Mono","size":11,"italic":{"variables":false},"bold":{"numbers":true}}' && !found[1]?.attrs?.fonts, found.slice(0, 2).map((f) => f.attrs?.fonts));
-    // Its plain pair goes out as StarMath's own, which LibreOffice scales (written back as it came); a
-    // headless re-save resets this object's settings to the defaults, so they are checked in our file.
+    // Its plain pair goes out as StarMath's own, which LibreOffice scales (written back as it came),
+    // and LibreOffice keeps the object's settings (it ignores them without the ooo namespace).
     const last = found[2 + constructs.length]?.attrs;
-    const ours = strFromU8(unzipSync(readFileSync(`${RT}/math.odt`))[`Formula${3 + constructs.length}/settings.xml`] ?? new Uint8Array());
     check('LO math: a size against an 11pt base and plain brackets that scale survive', last?.latex === scaled
-      && /BaseFontHeight[^>]*>11</.test(ours) && /IsScaleAllBrackets[^>]*>true</.test(ours), [last, ours]);
+      && last?.fonts?.size === 11 && last?.fonts?.scaleAll === true, last);
     check('LO math: display source survives', found[1]?.attrs?.latex === block, found[1]?.attrs?.latex);
     // LibreOffice writes display="block" on every formula it re-saves, so the flag is
     // read off the paragraph instead — an inline formula must not come back displayed.
@@ -611,6 +611,8 @@ describe.skipIf(!SOFFICE)('LibreOffice round-trip (needs soffice on PATH)', () =
     const loLossy: Record<string, string> = { '\\bar{x}': '\\overline{x}', '\\bigcup_{i=1}^{n} A_{i}': 'i=1nA_{i}', 'x\\text{a^b c}y': 'xa\\^bcy',
       '\\int\\limits_{0}^{1} x': '\\int_{0}^{1} x', '\\sum\\nolimits_{i} x': '\\sum_{i} x', '\\textcolor{red}{a+b}': 'a+b', 'a\\textcolor[HTML]{1E90FF}{x}': 'ax',
       '\\underset{i}{\\overset{n}{x+y}}': 'x+\\underset{i}{\\overset{n}{y}}', '\\phantom{a}+b': '+b', 'b{\\tiny a}': 'ba', 'b{\\mathsize{16pt} a}': 'ba', '{\\Large x}': 'x', '\\mathit{pdf}(x)': 'pdf(x)',
+      // `divides` as a plain bar.
+      'a\\mid b\\parallel c': 'a|b\\parallel c',
       // Its column alignment (m:mcJc) too; a word operator comes back as letters under and over its limits.
       '\\begin{array}{rl}a+b & c \\\\ \\multicolumn{1}{c}{d} & e\\end{array}': '\\begin{matrix}a+b & c \\\\ d & e\\end{matrix}',
       '\\operatorname{Op}\\limits_{0}^{1} a': '\\underset{0}{\\overset{1}{Op}}a' };

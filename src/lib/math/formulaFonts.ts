@@ -79,15 +79,18 @@ export const formulaTextMode = (settings: Document | null): boolean =>
 
 export function formulaSettingsXml(fonts: FormulaFonts, textMode = false): string {
   const item = (name: string, type: string, v: string) => `<config:config-item config:name="${name}" config:type="${type}">${v}</config:config-item>`;
+  // A named face starts upright and light in LibreOffice, so its switches follow it even at their defaults.
   const items = FORMULA_FONT_KEYS.map((k) => (fonts[k] ? item(`FontName${CONFIG[k]}`, 'string', xmlEsc(fonts[k]!)) : '')
-    + (fonts.italic?.[k] != null ? item(`Font${CONFIG[k]}IsItalic`, 'boolean', String(fonts.italic[k])) : '')
-    + (fonts.bold?.[k] != null ? item(`Font${CONFIG[k]}IsBold`, 'boolean', String(fonts.bold[k])) : '')).join('')
+    + (fonts.italic?.[k] != null || fonts[k] ? item(`Font${CONFIG[k]}IsItalic`, 'boolean', String(fonts.italic?.[k] ?? italicByDefault(k))) : '')
+    + (fonts.bold?.[k] != null || fonts[k] ? item(`Font${CONFIG[k]}IsBold`, 'boolean', String(fonts.bold?.[k] ?? false)) : '')).join('')
     + (fonts.size ? item('BaseFontHeight', 'short', String(Math.round(fonts.size))) : '')
     + (fonts.scaleAll ? item('IsScaleAllBrackets', 'boolean', 'true') : '')
     + item('GreekCharStyle', 'short', String(fonts.greek ?? 2))
     + (textMode ? item('IsTextMode', 'boolean', 'true') : '');
+  // LibreOffice resolves the set's name `ooo:configuration-settings` as a QName: without the
+  // ooo namespace it ignores every item (probed).
   return '<?xml version="1.0" encoding="UTF-8"?><office:document-settings xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"'
-    + ' xmlns:config="urn:oasis:names:tc:opendocument:xmlns:config:1.0" office:version="1.3"><office:settings>'
+    + ' xmlns:config="urn:oasis:names:tc:opendocument:xmlns:config:1.0" xmlns:ooo="http://openoffice.org/2004/office" office:version="1.3"><office:settings>'
     + `<config:config-item-set config:name="ooo:configuration-settings">${items}</config:config-item-set></office:settings></office:document-settings>`;
 }
 

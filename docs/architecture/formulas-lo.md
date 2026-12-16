@@ -63,6 +63,10 @@ StarMath parser was not needed, since the MathML is otherwise complete.
   brackets, not `\left( \right)`. Chromium boxed a stretchy bracket at its widest variant,
   which read as a gap in `ln (x)`. Its `〈 〉` (U+3008) are read as `⟨ ⟩`: STIX has those, the
   CJK ones came from a fallback face as wide as a CJK character, and differently per engine.
+  Every stretchy pair is a fence, `⟦ ⟧` too, and a stretchy bracket alone at one end of its row
+  a one-sided one (`left lbrace … right none`). The StarMath export names brackets and `∣ ∤ ∥`
+  by their words (`\langle`, `left ldbracket`, `divides`), writes a number's digits as one and
+  quotes a sign alone in a group (`^{"+"}`): LibreOffice spaced `1 2` and drew `¿` for `^{+}`.
 - **A sign alone in a script** (`NH_4^+`) has no operator space; WebKit gave it one, and spaced
   'lo' every sign is set with none (WebKit spaced a formula of one sign, `∞`, as an operator).
 - **A sign typed as text** (`"="` → `<mtext>=</mtext>`) is read as the sign: LibreOffice draws
@@ -105,7 +109,9 @@ spacing belongs to the formula's origin, as its stored box does.
 An ODF formula object names its own fonts in its `settings.xml` (`FontNameVariables`,
 `…Functions`, `…Numbers`, `…Text`; LibreOffice's Format ▸ Fonts). `math/formulaFonts.ts` reads
 them into the node's `fonts` (LibreOffice's default Liberation Serif left out, as every default),
-writes them back as the object's own `settings.xml`, and `renderFormula` sets each token in its
+writes them back as the object's own `settings.xml` (it declares the `ooo` namespace, or LibreOffice
+ignores every item, and names a face's italic/bold switches with it, since a named face starts upright),
+and `renderFormula` sets each token in its
 face: a variable as the face's italic (`mathvariant="normal"` and `font-style`, a text face has no
 mathematical letters), a name with `&#x2061;` after it as a function, other upright names as text;
 signs, brackets and Greek stay in STIX. The page picture embeds those faces from the page's own

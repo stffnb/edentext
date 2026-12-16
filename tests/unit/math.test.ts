@@ -196,6 +196,8 @@ describe('MathML', () => {
     const oper = lo('<mrow><munderover><mo stretchy="false">O</mo><mn>0</mn><mn>1</mn></munderover><mi>a</mi></mrow>', 'oper Op from 0 to 1 a');
     expect(oper).toBe('\\operatorname{Op}\\limits_{0}^{1} a');
     expect(astToStarMath(parseLatex(oper))).toBe('oper Op from {0} to {1} {a}');
+    // Brackets and signs by their StarMath words, a number in one piece, a lone sign quoted.
+    expect(astToStarMath(parseLatex('\\langle a\\rceil \\left\\llbracket b\\right. a\\mid 12x^{-}'))).toBe('\\langle a \\rceil left ldbracket b right none a divides 12 {x} ^ {"-"}');
     expect(lo('<mrow/>', 'a wideslash b')).toBe('{}^{a}{\\Large /}{}_{b}');
     // overstrike leaves the operand alone; nbold is written upright and drawn italic.
     expect(lo('<mrow><mi>x</mi><mo>+</mo><mi mathvariant="italic">acb</mi></mrow>', 'x + overstrike acb')).toBe('x+\\sout{\\mathit{acb}}');
@@ -213,7 +215,10 @@ describe('MathML', () => {
     // Plain brackets stay at the text's size; left( right) stretch.
     expect(lo('<mrow><mi>ln</mi><mrow><mo stretchy="false">(</mo><mi>x</mi><mo stretchy="false">)</mo></mrow></mrow>', 'ln(x)')).toBe('\\ln (x)');
     expect(lo('<mrow><mi>f</mi><mrow><mo fence="true" stretchy="true">(</mo><mi>x</mi><mo fence="true" stretchy="true">)</mo></mrow></mrow>', 'f left(x right)')).toBe('f\\left(x\\right)');
-    expect(lo('<mrow><mo stretchy="false">〈</mo><mi>a</mi><mo stretchy="false">〉</mo></mrow>', 'langle a rangle')).toBe('⟨a⟩');
+    expect(lo('<mrow><mo stretchy="false">〈</mo><mi>a</mi><mo stretchy="false">〉</mo></mrow>', 'langle a rangle')).toBe('\\langle a\\rangle ');
+    // Every stretchy pair stays scalable, one-sided too.
+    expect(lo('<mrow><mo fence="true" stretchy="true">⟦</mo><mi>a</mi><mo fence="true" stretchy="true">⟧</mo></mrow>', 'left ldbracket a right rdbracket')).toBe('\\left\\llbracket a\\right\\rrbracket ');
+    expect(lo('<mrow><mo fence="true" stretchy="true">{</mo><mi>a</mi></mrow>', 'left lbrace a right none')).toBe('\\left\\{a\\right.');
     expect(lo('<mrow><mo stretchy="false">(</mo><mtable><mtr><mtd><mi>a</mi></mtd><mtd><mi>b</mi></mtd></mtr></mtable><mo stretchy="false">)</mo></mrow>', '( matrix{a # b} )')).toBe('(\\begin{matrix}a & b\\end{matrix})');
   });
 

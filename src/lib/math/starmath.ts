@@ -18,10 +18,14 @@ const FENCE_SM: Record<string, [string, string]> = {
   '(': ['(', '('], ')': [')', ')'], '[': ['[', '['], ']': [']', ']'], '{': ['lbrace', 'lbrace'], '}': ['rbrace', 'rbrace'],
   '|': ['lline', 'rline'], '‖': ['ldline', 'rdline'], '⟨': ['langle', 'langle'], '⟩': ['rangle', 'rangle'],
   '⌊': ['lfloor', 'lfloor'], '⌋': ['rfloor', 'rfloor'], '⌈': ['lceil', 'lceil'], '⌉': ['rceil', 'rceil'], '': ['none', 'none'],
+  '⟦': ['ldbracket', 'ldbracket'], '⟧': ['rdbracket', 'rdbracket'], '∣': ['lline', 'rline'], '∥': ['ldline', 'rdline'],
 };
 // A lone bracket is escaped, or StarMath would pair it; its own syntax characters are quoted.
+// Brackets and the signs it has a word for are written as that word, as LibreOffice writes them.
 const LONE: Record<string, string> = {
   '(': '\\(', ')': '\\)', '[': '\\[', ']': '\\]', '{': '\\{', '}': '\\}', '|': '\\lline', '‖': '\\ldline',
+  '⟨': '\\langle', '⟩': '\\rangle', '⌈': '\\lceil', '⌉': '\\rceil', '⌊': '\\lfloor', '⌋': '\\rfloor',
+  '⟦': '\\ldbracket', '⟧': '\\rdbracket', '∣': 'divides', '∤': 'ndivides', '∥': 'parallel',
 };
 
 // Greek by name, as LibreOffice draws it: small letters italic (%i…) as here, capitals upright
@@ -33,7 +37,12 @@ for (const [name, ch] of Object.entries(SYMBOLS)) {
   else if (/^var[A-Z]/.test(name)) GREEK_SM.set(ch, `%i${name.slice(3).toUpperCase()}`);
 }
 const quote = (s: string) => `"${s.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
-const group = (n: MathNode) => `{${starMath(n)}}`;
+// A sign alone in a group (`NH_4^+`) is quoted: StarMath reads + - ± ∓ as unary operators
+// there and draws an error mark for the missing operand.
+const SIGN = /^[-+±∓−]$/;
+const loneSign = (n: MathNode): boolean => n.k === 'txt' && n.kind === 'o' && SIGN.test(n.s)
+  || (n.k === 'row' && n.xs.filter((x) => x.k !== 'space').length === 1 && n.xs.some(loneSign));
+const group = (n: MathNode) => `{${loneSign(n) ? (n.k === 'row' ? n.xs : [n]).filter((x) => x.k !== 'space').map((x) => quote((x as { s: string }).s)).join('') : starMath(n)}}`;
 
 function fenceSide(ch: string, side: 0 | 1): string {
   return FENCE_SM[ch]?.[side] ?? (/^[#%&"_^~`\\]$/.test(ch) ? 'none' : ch);
@@ -51,7 +60,11 @@ export function astToStarMath(n: MathNode, objectBase?: number, scaleAll = false
 
 function starMath(n: MathNode): string {
   switch (n.k) {
-    case 'row': return (pairs ? pairBrackets(n.xs, pairs) : n.xs).map(starMath).join(' ');
+    // A number's digits are one StarMath number: apart, LibreOffice sets a gap between them.
+    case 'row': return (pairs ? pairBrackets(n.xs, pairs) : n.xs).map((x, i, xs) => {
+      const digits = (y: MathNode | undefined) => y?.k === 'txt' && y.kind === 'n' && /^[0-9.]+$/.test(y.s);
+      return `${i && !(digits(x) && digits(xs[i - 1])) ? ' ' : ''}${starMath(x)}`;
+    }).join('');
     case 'txt':
       if (n.kind === 'f') return FUNCS.includes(n.s) ? `func ${n.s}` : quote(n.s);
       if (n.kind === 'n') return /^[0-9.]+$/.test(n.s) ? n.s : quote(n.s);

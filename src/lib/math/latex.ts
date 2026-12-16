@@ -107,6 +107,7 @@ export const SYMBOLS: Record<string, string> = {
   leftharpoonup: '↼', rightharpoonup: '⇀', circlearrowleft: '↺', circlearrowright: '↻',
   vartriangle: '△', bigtriangleup: '△', bigtriangledown: '▽', bigcirc: '◯', lozenge: '◊',
   digamma: 'ϝ', varkappa: 'ϰ', backslash: '∖', smallsetminus: '∖', cdotp: '·',
+  langle: '⟨', rangle: '⟩', lceil: '⌈', rceil: '⌉', lfloor: '⌊', rfloor: '⌋', llbracket: '⟦', rrbracket: '⟧',
 };
 
 // n-ary operators: the ones whose limits sit under/over the sign in display style.
@@ -556,7 +557,7 @@ function flatText(n: MathNode): string {
 
 const FENCE_CMD: Record<string, string> = {
   '{': '\\{', '}': '\\}', '‖': '\\|', '⟨': '\\langle', '⟩': '\\rangle',
-  '⌊': '\\lfloor', '⌋': '\\rfloor', '⌈': '\\lceil', '⌉': '\\rceil', '': '.',
+  '⌊': '\\lfloor', '⌋': '\\rfloor', '⌈': '\\lceil', '⌉': '\\rceil', '⟦': '\\llbracket', '⟧': '\\rrbracket', '': '.',
 };
 const SPACE_CMD: Record<string, string> = { '0.167': '\\,', '0.222': '\\:', '0.278': '\\;', '-0.167': '\\!', '1': '\\quad', '2': '\\qquad' };
 
