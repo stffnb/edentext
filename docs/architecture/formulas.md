@@ -32,7 +32,7 @@ their `m:e`/child rows, so content survives even where structure doesn't — the
 LibreOffice makes routing OMML through StarMath.
 
 `src/lib/math/`: `latex.ts` (AST types, parser, serializer, symbol and accent tables), `mathml.ts`,
-`omml.ts`, `starmath.ts` (export only), `engineFit.ts` (per-engine layout fixes). AST kinds: `row`, `txt` (`i`/`n`/`o`/`f` = identifier/number/operator/upright name),
+`omml.ts`, `starmath.ts` (export only; `starmathHints.ts` reads what LibreOffice's MathML loses), `engineFit.ts` (per-engine layout fixes). AST kinds: `row`, `txt` (`i`/`n`/`o`/`f` = identifier/number/operator/upright name),
 `frac`, `script`, `sqrt`, `fence`, `nary`, `acc`, `matrix`, `space`, `color`.
 
 ## The LaTeX subset
@@ -41,7 +41,8 @@ LibreOffice makes routing OMML through StarMath.
 operators with limits, the accents by name (`acc.name`; `\overline`/`\underline` among them),
 `\mathbb`/`\mathcal`/`\mathfrak`/`\mathbf`/`\mathsf`/`\mathtt` (as the Unicode letters), `matrix`/`pmatrix`/`bmatrix`/`Bmatrix`/`vmatrix`/`cases`, the upright function names, `\text{}`
 /`\mathrm{}`, greek + the common operators and relations, `{}` grouping, `&` / `\\`, and the
-spacing macros, `\limits`/`\nolimits` (written only where they differ from the operator's
+spacing macros, `\overset`/`\underset` (a script over/under any base), `\varGamma`… (italic
+capitals; `\Gamma` is upright, as TeX, ISO, LibreOffice and Word set it), `\limits`/`\nolimits` (written only where they differ from the operator's
 default), `\textcolor{name}{…}`/`\textcolor[HTML]{RRGGBB}{…}` and `\color` (a CSS/MathML colour
 name — `green` is #008000 — or hex; a hex one of the table reads as its name; OMML stores hex,
 StarMath `color hex`). **Not** supported, deliberately: `align` environments, `\substack`, user macros. An unknown macro degrades to `\text{name}` rather than vanishing. `\text{…}` is read verbatim
@@ -122,28 +123,8 @@ sub-document whose root *is* the MathML — and two manifest entries (`Formula{n
   writes for its own formula frames. `bottom`/`baseline` was tried and drops the formula below
   the line.
 - The LaTeX rides in `<annotation encoding="application/x-tex">` so our own files re-import
-  exactly, and **StarMath** (`starmath.ts`) in a second annotation: LibreOffice builds its formula
-  from that and reads MathML alone poorly (26.8 dropped every accent and `\underline`, wrote
-  `\binom` as a plain fraction). It strips our LaTeX, so after a re-save its MathML is parsed back
-  (`mtable` in round brackets = binomial, a bare two-row one or OMML `m:eqArr` = bar-less fraction,
-  `mfenced`, `mmultiscripts` as scripts on an empty base, a bare `<mi>sin</mi>` or several-letter
-  `<mi>` upright, U+2212/U+2217 as `-`/`*`), and
-  every construct comes back exactly (`tests/lo-roundtrip.test.ts`, also via its OMML writer,
-  which itself loses `⋃` and turns `\bar` into a bar).
-- **Display style.** LibreOffice draws every formula object at full size, inline ones too (probed:
-  `a over b` beside text is as tall as alone), so a frame whose MathML states no `displaystyle`
-  imports with `displayStyle` true; the export always states it. LibreOffice ignores the
-  attribute, so an inline formula of ours stays small here and is drawn large there.
-- **Limits** as the file has them: `munder`/`mover` (StarMath `from`/`to`, `csub`) put them
-  under and over any operator, `msub`/`msup` (`_`/`^`) beside an n-ary sign; the StarMath
-  export writes `_`/`^` for limits beside, or LibreOffice set our `\int_0^1` under the sign.
-- **A sign typed as text** (`"="` → `<mtext>=</mtext>`) is read as the sign: LibreOffice draws
-  both alike (probed), so it gets the operator's spacing here too.
-- **A box narrower than the formula** (`engineFit.ts` `boxFit`): centred in it, ours reached over
-  the space before it. LibreOffice scales the object into its frame; ours runs up to a quarter
-  wider (operator spacing, STIX), and that small read as a smaller font. So it is set at most 15 %
-  smaller and the box widens by what still overflows (`min-width`). Measured on the formula
-  documents: growing alone 465 causes, neither 459, both 454 (from 458).
+  exactly, and **StarMath** (`starmath.ts`) in a second annotation. How LibreOffice's own MathML
+  and StarMath are read, display style, limits, stacks and the stored box: `formulas-lo.md`.
 - **`display` is read off the paragraph, not the object** (`import/odt.ts` `aloneInParagraph`):
   ODF has no inline/display flag, and LibreOffice writes `display="block"` on every formula it
   re-saves, so trusting the attribute turned every inline formula into a displayed one.

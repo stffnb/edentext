@@ -99,7 +99,8 @@ export async function bakeFormulas(root: HTMLElement, scale: number): Promise<vo
     img.style.cssText = `position: absolute; margin: 0; padding: 0; border: 0; max-width: none; `
       + `left: ${own.left - at.left - parseFloat(hcs.borderLeftWidth) + pic.x}px; top: ${own.top - at.top - parseFloat(hcs.borderTopWidth) + pic.y}px; `
       + `width: ${pic.width}px; height: ${pic.height}px`;
-    (math as unknown as HTMLElement).style.setProperty('color', 'transparent', 'important');
+    // A coloured part (\textcolor) sets its own colour, which would show through the picture.
+    for (const el of [math, ...Array.from(math.querySelectorAll('[style*="color"]'))]) (el as HTMLElement).style.setProperty('color', 'transparent', 'important');
     holder.appendChild(img);
   }));
 }

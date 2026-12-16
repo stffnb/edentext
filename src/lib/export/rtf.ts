@@ -591,7 +591,7 @@ class RtfWriter {
         const pic = this.mathPictures?.get(formulaKey(latex, n.attrs.display === true, formulaSizePt(n), styleOf(n)));
         const size = pic && pictureSize(pic.png, 'png');
         const pict = pic && size ? `{\\mmathPict{\\pict\\pngblip\\picw${size.w}\\pich${size.h}\\picwgoal${Math.round(pic.width * 15)}\\pichgoal${Math.round(pic.height * 15)}\n${hexLines(pic.png)}\n}}` : '';
-        return rtfMath(parseLatex(latex), n.attrs.display === true, rtfText, pict);
+        return rtfMath(parseLatex(latex), n.attrs.display === true, rtfText, pict, (hex) => this.color(hex));
       }
       case 'frameGroup': {
         let out = '';

@@ -35,6 +35,11 @@ export function astToOmml(n: MathNode): string {
     case 'txt': return `<m:r>${n.kind === 'f' ? '<m:rPr><m:sty m:val="p"/></m:rPr>' : ''}<m:t xml:space="preserve">${esc(n.s)}</m:t></m:r>`;
     case 'frac': return `<m:f><m:fPr>${n.noBar ? '<m:type m:val="noBar"/>' : ''}<m:ctrlPr/></m:fPr>${slot('m:num', n.num)}${slot('m:den', n.den)}</m:f>`;
     case 'script': {
+      // Over and under any base: Word's upper and lower limit, nested for both.
+      if (n.lim) {
+        const upp = n.sup ? `<m:limUpp><m:limUppPr><m:ctrlPr/></m:limUppPr>${slot('m:e', n.base)}${slot('m:lim', n.sup)}</m:limUpp>` : astToOmml(n.base);
+        return n.sub ? `<m:limLow><m:limLowPr><m:ctrlPr/></m:limLowPr><m:e>${upp}</m:e>${slot('m:lim', n.sub)}</m:limLow>` : upp;
+      }
       if (n.sub && n.sup) return `<m:sSubSup><m:sSubSupPr><m:ctrlPr/></m:sSubSupPr>${slot('m:e', n.base)}${slot('m:sub', n.sub)}${slot('m:sup', n.sup)}</m:sSubSup>`;
       if (n.sub) return `<m:sSub><m:sSubPr><m:ctrlPr/></m:sSubPr>${slot('m:e', n.base)}${slot('m:sub', n.sub)}</m:sSub>`;
       return `<m:sSup><m:sSupPr><m:ctrlPr/></m:sSupPr>${slot('m:e', n.base)}${slot('m:sup', n.sup ?? row([]))}</m:sSup>`;
@@ -223,8 +228,8 @@ export function parseOmmlNode(el: Element): MathNode {
       const lines = kids(el).map(parseOmmlNode);
       return lines.length === 2 ? { k: 'frac', num: lines[0], den: lines[1], noBar: true } : row(lines);
     }
-    case 'limLow': return { k: 'nary', op: opOf(part(el, 'e')), lo: part(el, 'lim'), x: row([]), under: true };
-    case 'limUpp': return { k: 'nary', op: opOf(part(el, 'e')), hi: part(el, 'lim'), x: row([]), under: true };
+    case 'limLow': return underOver(part(el, 'e'), part(el, 'lim'), 'sub');
+    case 'limUpp': return underOver(part(el, 'e'), part(el, 'lim'), 'sup');
     default: return row(joinColors(kids(el).map(parseOmmlNode)));
   }
 }
@@ -232,7 +237,19 @@ export function parseOmmlNode(el: Element): MathNode {
 const nonEmpty = (n: MathNode | undefined): MathNode | undefined =>
   n && n.k === 'row' && n.xs.length === 0 ? undefined : n;
 
-const opOf = (n: MathNode): string => (n.k === 'txt' ? n.s : 'lim');
+// A limit under or over an operator (lim, ∑ as text) makes it one with limits; over anything
+// else it is a script set there, the other one merged in where both are nested.
+function underOver(base: MathNode, lim: MathNode, at: 'sub' | 'sup'): MathNode {
+  const named = base.k === 'row' && base.xs.map((x) => (x.k === 'txt' ? x.s : '?')).join('') === 'lim';
+  if (named || (base.k === 'txt' && (base.kind === 'o' || base.s === 'lim'))) {
+    return { k: 'nary', op: named ? 'lim' : (base as { s: string }).s, [at === 'sub' ? 'lo' : 'hi']: lim, x: row([]), under: true };
+  }
+  if (base.k === 'nary' && base.under && base.x.k === 'row' && !base.x.xs.length && !base[at === 'sub' ? 'lo' : 'hi']) {
+    return { ...base, [at === 'sub' ? 'lo' : 'hi']: lim };
+  }
+  if (base.k === 'script' && base.lim && !base[at]) return { ...base, [at]: lim };
+  return { k: 'script', base, [at]: lim, lim: true };
+}
 
 const INTEGRALS = /^[∫-∳⨋-⨜]$/;
 export interface LimDefaults { intLim?: string | null; naryLim?: string | null }

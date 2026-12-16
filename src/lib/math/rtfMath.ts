@@ -8,15 +8,19 @@ import { astToLatex, type MathNode } from './latex';
 const unescapeXml = (s: string) => s.replace(/&(lt|gt|quot|amp);/g, (_m, e: string) => ({ lt: '<', gt: '>', quot: '"', amp: '&' })[e]!);
 
 /** The formula as an `\mmath` group; `text` writes RTF text (escaped, non-ASCII as `\u`),
- *  `pict` an `\mmathPict` group for a reader without math, inside it after the math. */
-export function rtfMath(ast: MathNode, display: boolean, text: (s: string) => string, pict = ''): string {
+ *  `pict` an `\mmathPict` group for a reader without math, inside it after the math;
+ *  `color` gives a colour's (RRGGBB) index in the document's colour table. */
+export function rtfMath(ast: MathNode, display: boolean, text: (s: string) => string, pict = '', color?: (hex: string) => number): string {
   let out = '';
-  // A run's colour (w:rPr) would need the document's colour table: the math keeps none.
-  for (const m of astToOmml(ast).replace(/<\/?w:[^>]*>/g, '').matchAll(/<(\/?)m:(\w+)((?:\s+[\w:]+="[^"]*")*)\s*(\/?)>|([^<]+)/g)) {
+  // A run's colour (w:rPr) is its `\cf`, the document's colour table's entry.
+  const omml = astToOmml(ast).replace(/<w:rPr><w:color w:val="([0-9A-Fa-f]{6})"\/><\/w:rPr>/g,
+    (_m, hex: string) => (color ? `<m:cf m:val="${color(hex.toLowerCase())}"/>` : ''));
+  for (const m of omml.replace(/<\/?w:[^>]*>/g, '').matchAll(/<(\/?)m:(\w+)((?:\s+[\w:]+="[^"]*")*)\s*(\/?)>|([^<]+)/g)) {
     const [, close, name, attrs, empty, chars] = m;
     if (chars !== undefined) { out += text(unescapeXml(chars)); continue; }
     // A run's text sits in the run itself; the control properties carry nothing here.
     if (name === 't' || name === 'ctrlPr') continue;
+    if (name === 'cf') { out += `\\cf${/m:val="(\d+)"/.exec(attrs)?.[1] ?? 0} `; continue; }
     if (close) { out += '}'; continue; }
     const val = /m:val="([^"]*)"/.exec(attrs)?.[1];
     out += `{\\m${name}${val !== undefined ? ` ${text(unescapeXml(val))}` : empty ? '' : ' '}${empty ? '}' : ''}`;
@@ -30,9 +34,10 @@ const isRun = (name: string) => name === 'r';
 
 /**
  * An `\mmath` group's inside (as RTF source) back to the formula, or null where it holds none.
- * `decode` turns a stretch of RTF text (escapes, `\u`, `\'hh`) into characters.
+ * `decode` turns a stretch of RTF text (escapes, `\u`, `\'hh`) into characters, `colors`
+ * is the colour table (`#RRGGBB` by `\cf` index).
  */
-export function mathFromRtf(src: string, decode: (rtf: string) => string): { latex: string; display: boolean } | null {
+export function mathFromRtf(src: string, decode: (rtf: string) => string, colors: (string | null | undefined)[] = []): { latex: string; display: boolean } | null {
   const xmlEsc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   const stack: { name: string; text: string; kids: boolean }[] = [];
   let xml = '';
@@ -78,10 +83,12 @@ export function mathFromRtf(src: string, decode: (rtf: string) => string): { lat
       i++;
       if (!e || !e.name) continue;
       const text = decode(e.text);
+      const cf = isRun(e.name) ? colors[+(/\\cf(\d+)/.exec(e.text)?.[1] ?? 0)] : null;
+      const rpr = cf ? `<w:rPr><w:color w:val="${cf.replace('#', '')}"/></w:rPr>` : '';
       if (written.has(e)) {
-        if (isRun(e.name) && text) xml += `<m:t xml:space="preserve">${xmlEsc(text)}</m:t>`;
+        if (isRun(e.name) && text) xml += `${rpr}<m:t xml:space="preserve">${xmlEsc(text)}</m:t>`;
         xml += `</m:${e.name}>`;
-      } else if (isRun(e.name)) xml += `<m:r><m:t xml:space="preserve">${xmlEsc(text)}</m:t></m:r>`;
+      } else if (isRun(e.name)) xml += `<m:r>${rpr}<m:t xml:space="preserve">${xmlEsc(text)}</m:t></m:r>`;
       else xml += text ? `<m:${e.name} m:val="${xmlEsc(text)}"/>` : `<m:${e.name}/>`;
       continue;
     }
@@ -92,7 +99,7 @@ export function mathFromRtf(src: string, decode: (rtf: string) => string): { lat
   }
   if (!/<m:oMath\b/.test(xml)) return null;
   try {
-    const doc = new DOMParser().parseFromString(`<m:root xmlns:m="${OMML_NS}">${xml}</m:root>`, 'application/xml');
+    const doc = new DOMParser().parseFromString(`<m:root xmlns:m="${OMML_NS}" xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">${xml}</m:root>`, 'application/xml');
     const el = doc.getElementsByTagNameNS(OMML_NS, 'oMath')[0];
     if (!el || doc.getElementsByTagName('parsererror').length) return null;
     const { ast } = parseOmml(el);

@@ -24,6 +24,8 @@ const CONSTRUCTS = [
   'x\\in \\mathbb{N}', 'A\\Longrightarrow B', 'p\\therefore q', '\\square ',
   '\\int\\limits_{0}^{1} x', '\\sum\\nolimits_{i} x', '\\textcolor{red}{a+b}', 'a\\textcolor[HTML]{1E90FF}{x}',
   '\\left\\lceil a\\right\\rceil ', 'O\\limits_{0}^{1} a',
+  '\\overset{b}{a}', '\\underset{i}{\\overset{n}{x+y}}', '\\underset{0}{\\frac{a}{b}}', '\\Gamma +\\varGamma ', '\\boldsymbol{a}',
+  '\\begin{matrix}a=1 \\\\ \\frac{b}{c}\\end{matrix}',
 ];
 
 describe('LaTeX parse ↔ serialize', () => {
@@ -151,8 +153,26 @@ describe('MathML', () => {
     expect(lo('<mrow><msub><mo>∑</mo><mi>i</mi></msub><mi>x</mi></mrow>')).toBe('\\sum\\nolimits_{i} x');
     expect(lo('<mrow><mi>a</mi><mtext>=</mtext><mi>b</mi><mtext>is</mtext></mrow>')).toBe('a=b\\text{is}');
     expect(lo('<msub><mi mathvariant="normal">H</mi><mn>2</mn></msub>')).toBe('\\text{H}_{2}');
+    // StarMath's csup/csub, stack and bold, a lone Greek capital as MathML sets it (italic).
+    expect(lo('<mover><mi>a</mi><mrow><mi>b</mi></mrow></mover>')).toBe('\\overset{b}{a}');
+    expect(lo('<mtable><mtr><mtd><mi>a</mi></mtd></mtr><mtr><mtd><mi>b</mi></mtd></mtr></mtable>')).toBe('\\begin{matrix}a \\\\ b\\end{matrix}');
+    expect(lo('<mstyle mathvariant="bold"><mi>a</mi><mn>2</mn><mtext>ab</mtext></mstyle>')).toBe('\\boldsymbol{a}\\mathbf{2ab}');
+    expect(lo('<mrow><mi>Γ</mi><mi mathvariant="normal">Δ</mi><mo>Θ</mo></mrow>')).toBe('\\varGamma \\Delta \\Theta ');
     expect(lo('<mrow><mstyle color="green"><mi>C</mi></mstyle><mi mathcolor="#00f">D</mi><mi mathcolor="#00e">E</mi></mrow>'))
       .toBe('\\textcolor{green}{C}\\textcolor{blue}{D}\\textcolor[HTML]{0000EE}{E}');
+  });
+
+  it('takes what LibreOffice\'s MathML loses from its StarMath', () => {
+    const lo = (body: string, sm: string) => astToLatex(parseMathml(parseXml(`<math xmlns="http://www.w3.org/1998/Math/MathML"><semantics>${body}`
+      + `<annotation encoding="StarMath 5.0">${sm}</annotation></semantics></math>`)).ast);
+    const hat = '<mover accent="true"><mi mathvariant="italic">ab</mi><mo stretchy="false">̂</mo></mover>';
+    expect(lo(hat, 'widehat ab')).toBe('\\widehat{ab}');
+    expect(lo(hat, 'hat ab')).toBe('\\hat{ab}');
+    expect(lo('<mrow><mo>Γ</mo><mo>Γ</mo></mrow>', '%iGAMMA %GAMMA')).toBe('\\varGamma \\Gamma ');
+    expect(lo('<mfenced><mrow><mtable><mtr><mtd><mn>100</mn></mtd></mtr></mtable></mrow></mfenced>', 'left( binom 100 7 right)')).toBe('\\binom{100}{7}');
+    const two = '<mtable><mtr><mtd><mi>a</mi></mtd></mtr><mtr><mtd><mi>b</mi></mtd></mtr></mtable>';
+    expect(lo(two, 'binom a b')).toBe('\\genfrac{}{}{0pt}{}{a}{b}');
+    expect(lo(two, 'stack{a # b}')).toBe('\\begin{matrix}a \\\\ b\\end{matrix}');
   });
 
   it('carries a display style apart from display', () => {

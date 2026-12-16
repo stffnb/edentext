@@ -94,7 +94,7 @@ Read directory-level `CLAUDE.md` files when touching that directory; read archit
 | Images, text boxes, wrap; several frames, Align | `docs/architecture/frames.md`, `docs/architecture/frame-groups.md` |
 | Tables and table styles; split, join, convert | `docs/architecture/tables.md`, `docs/architecture/table-editing.md` |
 | Formatting; variables and conditional text | `docs/architecture/formatting.md`, `docs/architecture/fields.md` |
-| Formulas | `docs/architecture/formulas.md` |
+| Formulas; formulas from LibreOffice | `docs/architecture/formulas.md`, `docs/architecture/formulas-lo.md` |
 | Footnotes and endnotes | `docs/architecture/notes.md` |
 | Password protection, Restrict Editing, shared sessions | `docs/architecture/encryption.md`, `docs/architecture/protection.md`, `docs/architecture/collab.md`, `docs/architecture/collab-relay.md` |
 | Headless testing, performance baselines | `docs/headless-testing.md`, `docs/architecture/perf.md` |

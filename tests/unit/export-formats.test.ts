@@ -266,7 +266,7 @@ describe('what a document holds at the formats\' edges', () => {
   });
 
   it('writes a formula into RTF as math, which reads back as the same formula', () => {
-    const sources = ['x^{2}+1', '\\frac{a}{b}+\\sqrt{x+1}', '\\sum_{i=1}^{n} i', '\\sqrt[3]{8}', '\\alpha \\leq \\beta', '\\left( a \\right)', 'a_{1}^{2}', '\\sin x', '{a < b} \\& c'];
+    const sources = ['x^{2}+1', '\\frac{a}{b}+\\sqrt{x+1}', '\\sum_{i=1}^{n} i', '\\sqrt[3]{8}', '\\alpha \\leq \\beta', '\\left( a \\right)', 'a_{1}^{2}', '\\sin x', '{a < b} \\& c', 'a\\textcolor{red}{b+c}', '\\overset{b}{a}'];
     const doc = schema.nodeFromJSON({ type: 'doc', content: sources.map((latex, i) => p(t('f '), { type: 'formula', attrs: { latex, display: i % 2 === 1 } })) });
     const rtf = rtfDocument(doc, page, { title: 'T' });
     expect(rtf).not.toMatch(/\\\\frac|\\\\sqrt/);

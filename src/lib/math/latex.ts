@@ -8,7 +8,7 @@ export type MathNode =
   | { k: 'row'; xs: MathNode[] }
   | { k: 'txt'; s: string; kind: TxtKind }
   | { k: 'frac'; num: MathNode; den: MathNode; noBar?: true }
-  | { k: 'script'; base: MathNode; sub?: MathNode; sup?: MathNode }
+  | { k: 'script'; base: MathNode; sub?: MathNode; sup?: MathNode; lim?: true } // lim: under/over
   | { k: 'sqrt'; x: MathNode; index?: MathNode }
   | { k: 'fence'; open: string; close: string; x: MathNode }
   | { k: 'nary'; op: string; lo?: MathNode; hi?: MathNode; x: MathNode; under: boolean }
@@ -31,6 +31,9 @@ export const SYMBOLS: Record<string, string> = {
   varphi: 'φ', chi: 'χ', psi: 'ψ', omega: 'ω',
   Gamma: 'Γ', Delta: 'Δ', Theta: 'Θ', Lambda: 'Λ', Xi: 'Ξ', Pi: 'Π',
   Sigma: 'Σ', Upsilon: 'Υ', Phi: 'Φ', Psi: 'Ψ', Omega: 'Ω',
+  // Capitals are upright (TeX, ISO, LibreOffice, Word); amsmath's italic ones are the math italic letters.
+  varGamma: '𝛤', varDelta: '𝛥', varTheta: '𝛩', varLambda: '𝛬', varXi: '𝛯', varPi: '𝛱',
+  varSigma: '𝛴', varUpsilon: '𝛶', varPhi: '𝛷', varPsi: '𝛹', varOmega: '𝛺',
   times: '×', div: '÷', pm: '±', mp: '∓', cdot: '⋅', ast: '∗', star: '⋆',
   circ: '∘', bullet: '∙', oplus: '⊕', ominus: '⊖', otimes: '⊗', odot: '⊙',
   le: '≤', leq: '≤', ge: '≥', geq: '≥', ne: '≠', neq: '≠', equiv: '≡',
@@ -119,6 +122,11 @@ const ALPHA: Record<string, [number, number, number | null, Record<string, strin
   mathsf: [0x1D5A0, 0x1D5BA, 0x1D7E2, {}],
   mathtt: [0x1D670, 0x1D68A, 0x1D7F6, {}],
 };
+// Math italic has no entry: its letters are plain math letters (h the Planck constant).
+export function styledChar(style: string, ch: string): string {
+  if (style === 'mathit') return /[A-Z]/.test(ch) ? String.fromCodePoint(0x1D434 + ch.charCodeAt(0) - 65) : ch === 'h' ? 'ℎ' : /[a-z]/.test(ch) ? String.fromCodePoint(0x1D44E + ch.charCodeAt(0) - 97) : ch;
+  return styled(style, ch);
+}
 function styled(style: string, ch: string): string {
   const [cap, small, digit, holes] = ALPHA[style];
   if (holes[ch]) return holes[ch];
@@ -394,6 +402,13 @@ class Parser {
       return { k: 'sqrt', x: this.group(), index };
     }
     if (name === 'textcolor') return colored(this.colorArg(), this.group());
+    // amsmath's \overset/\underset: a script over or under any base, nested for both.
+    if (name === 'overset' || name === 'underset') {
+      const script = this.group(), base = this.group();
+      const at = name === 'overset' ? 'sup' : 'sub';
+      if (base.k === 'script' && base.lim && !base[at]) return { ...base, [at]: script };
+      return { k: 'script', base, [at]: script, lim: true };
+    }
     if (name === 'left') return this.fence();
     if (name === 'begin') return this.environment();
     // \text{…} is text: its ^, _ and spaces are characters, a \-escape the character it names.
@@ -505,6 +520,10 @@ function toLatex(n: MathNode): string {
     case 'frac':
       return n.noBar ? `\\genfrac{}{}{0pt}{}${braced(n.num)}${braced(n.den)}` : `\\frac${braced(n.num)}${braced(n.den)}`;
     case 'script': {
+      if (n.lim) {
+        const over = n.sup ? `\\overset${braced(n.sup)}${braced(n.base)}` : toLatex(n.base);
+        return n.sub ? `\\underset${braced(n.sub)}{${over}}` : over;
+      }
       const base = needsBrace(n.base) ? braced(n.base) : toLatex(n.base);
       return base + (n.sub ? `_${braced(n.sub)}` : '') + (n.sup ? `^${braced(n.sup)}` : '');
     }

@@ -619,7 +619,7 @@ class Reader {
         if (g.dest !== 'body') break;
         const start = this.pos;
         this.skip();
-        const math = mathFromRtf(this.src.slice(start, this.pos - 1), (t) => this.plainText(t));
+        const math = mathFromRtf(this.src.slice(start, this.pos - 1), (t) => this.plainText(t), this.colors);
         if (math) this.inline({ type: 'formula', attrs: math });
         return true;
       }

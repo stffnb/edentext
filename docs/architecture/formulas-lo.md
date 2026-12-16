@@ -1,0 +1,56 @@
+# Formulas from LibreOffice
+
+How an ODF formula object written by LibreOffice is read (`math/mathml.ts`,
+`math/starmathHints.ts`) and what our export writes so LibreOffice draws it alike. The model and
+the other faces: `formulas.md`.
+
+## MathML and StarMath
+
+LibreOffice builds its formula from the StarMath annotation and reads MathML alone poorly (26.8
+dropped every accent and `\underline`, wrote `\binom` as a plain fraction). It strips our LaTeX,
+so after a re-save its MathML is parsed back (`mtable` in round brackets = binomial, `mfenced`,
+`mmultiscripts` as scripts on an empty base, a bare `<mi>sin</mi>` or several-letter `<mi>`
+upright, U+2212/U+2217 as `-`/`*`), and every construct comes back exactly
+(`tests/lo-roundtrip.test.ts`, also via its OMML writer, which itself loses `⋃`, turns `\bar`
+into a bar and sets `csub`/`csup` on the last token only).
+
+**The MathML stays the source; StarMath settles what it writes alike** (`starmathHints.ts`):
+`hat`/`widehat` (tilde, vec) share one mark, `%GAMMA`/`%iGAMMA` one `<mo>`, `binom` and `stack`
+one bare table, and `left( binom 100 7 right)` loses its second operand (a LibreOffice bug).
+The annotation's words are matched to the tree in order, only where the counts agree; a full
+StarMath parser was not needed, since the MathML is otherwise complete.
+
+- **Stacks.** A bare one-column table (`stack`, `newline`, `binom`) is drawn by LibreOffice with
+  every row at full size, so it is a `matrix`: as a bar-less fraction a fraction inside a row
+  was set at script size. Only a `binom` (the StarMath says so) is a bar-less fraction, which is
+  what our `\genfrac{}{}{0pt}{}` exports as, so that round-trips.
+- **Scripts over a letter** (`a csup b`: `<mover>` on a non-operator) are `\overset`/`\underset`,
+  OMML `m:limUpp`/`m:limLow`, StarMath `csup`/`csub`.
+- **Letter styles.** An `mstyle`'s `mathvariant` (`bold`, `ital`) reaches its tokens as the
+  Unicode mathematical letters, a lone letter bold italic; a lone `<mi>Γ</mi>` is italic, as
+  MathML sets it. LibreOffice writes `nbold` as `normal`, which reads upright.
+- **Greek.** LibreOffice writes a Greek letter as `<mo>`; small ones are italic here, capitals
+  upright unless `%i…`. The StarMath export names them (`%ialpha`, `%GAMMA`, `%iGAMMA`).
+
+## Display style, limits, signs
+
+- **Display style.** LibreOffice draws every formula object at full size, inline ones too (probed:
+  `a over b` beside text is as tall as alone), so a frame whose MathML states no `displaystyle`
+  imports with `displayStyle` true; the export always states it. LibreOffice ignores the
+  attribute, so an inline formula of ours stays small here and is drawn large there.
+- **Limits** as the file has them: `munder`/`mover` (StarMath `from`/`to`, `csub`) put them
+  under and over any operator, `msub`/`msup` (`_`/`^`) beside an n-ary sign; the StarMath
+  export writes `_`/`^` for limits beside, or LibreOffice set our `\int_0^1` under the sign.
+- **A sign typed as text** (`"="` → `<mtext>=</mtext>`) is read as the sign: LibreOffice draws
+  both alike (probed), so it gets the operator's spacing here too.
+
+## The stored box
+
+**A box narrower than the formula** (`engineFit.ts` `boxFit`): centred in it, ours reached over
+the space before it. LibreOffice scales the object into its frame; ours runs up to a quarter
+wider (operator spacing, STIX), and that small read as a smaller font. So it is set at most 15 %
+smaller and the box widens by what still overflows (`min-width`). Measured on the formula
+documents: growing alone 465 causes, neither 459, both 454 (from 458).
+
+**A wide accent over one character** is drawn with the narrow mark: the engines stretch
+`\widehat` to the font's next size, wider than the letter, and LibreOffice draws it narrow too.

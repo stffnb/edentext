@@ -2,7 +2,7 @@
 // object carries it as an annotation beside the MathML: LibreOffice builds its formula from
 // that text and reads the MathML alone poorly (it drops every accent, probed in 26.8).
 
-import { type MathNode, FUNCS, colorHex } from './latex';
+import { type MathNode, FUNCS, SYMBOLS, colorHex } from './latex';
 
 const SM_COLORS = new Set(['black', 'blue', 'green', 'red', 'cyan', 'magenta', 'yellow', 'white', 'gray', 'lime', 'maroon', 'navy', 'olive', 'purple', 'silver', 'teal', 'aqua', 'fuchsia', 'orange']);
 
@@ -24,6 +24,14 @@ const LONE: Record<string, string> = {
   '(': '\\(', ')': '\\)', '[': '\\[', ']': '\\]', '{': '\\{', '}': '\\}', '|': '\\lline', '‖': '\\ldline',
 };
 
+// Greek by name, as LibreOffice draws it: small letters italic (%i…) as here, capitals upright
+// unless they are the math italic ones.
+const GREEK_SM = new Map<string, string>();
+for (const [name, ch] of Object.entries(SYMBOLS)) {
+  if (/^[\u0391-\u03a9]$/.test(ch)) GREEK_SM.set(ch, `%${name.toUpperCase()}`);
+  else if (/^[\u03b1-\u03c9]$/.test(ch) && !name.startsWith('var')) GREEK_SM.set(ch, `%i${name}`);
+  else if (/^var[A-Z]/.test(name)) GREEK_SM.set(ch, `%i${name.slice(3).toUpperCase()}`);
+}
 const quote = (s: string) => `"${s.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
 const group = (n: MathNode) => `{${astToStarMath(n)}}`;
 
@@ -37,11 +45,14 @@ export function astToStarMath(n: MathNode): string {
     case 'txt':
       if (n.kind === 'f') return FUNCS.includes(n.s) ? `func ${n.s}` : quote(n.s);
       if (n.kind === 'n') return /^[0-9.]+$/.test(n.s) ? n.s : quote(n.s);
-      if (n.kind === 'i') return Array.from(n.s).join(' ');
+      if (n.kind === 'i') return Array.from(n.s, (ch) => GREEK_SM.get(ch) ?? ch).join(' ');
       if (LONE[n.s]) return LONE[n.s];
       return /[#%&"_^~`\\{}]/.test(n.s) ? quote(n.s) : n.s;
     case 'frac': return `${n.noBar ? 'binom' : ''} ${group(n.num)} ${n.noBar ? '' : 'over '}${group(n.den)}`.trim();
-    case 'script': return `${group(n.base)}${n.sub ? ` _ ${group(n.sub)}` : ''}${n.sup ? ` ^ ${group(n.sup)}` : ''}`;
+    case 'script': {
+      const [l, h] = n.lim ? ['csub', 'csup'] : ['_', '^'];
+      return `${group(n.base)}${n.sub ? ` ${l} ${group(n.sub)}` : ''}${n.sup ? ` ${h} ${group(n.sup)}` : ''}`;
+    }
     case 'sqrt': return n.index ? `nroot ${group(n.index)} ${group(n.x)}` : `sqrt ${group(n.x)}`;
     case 'fence': return `left ${fenceSide(n.open, 0)} ${astToStarMath(n.x)} right ${fenceSide(n.close, 1)}`;
     // from/to and csub/csup set limits under and over the sign, _ and ^ beside it.

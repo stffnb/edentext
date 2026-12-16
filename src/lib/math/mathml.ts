@@ -4,8 +4,10 @@
 
 import {
   type MathNode, type TxtKind, row, txt, classify, FUNCS, ACCENTS, accentOf, accentNode, INVISIBLE, isFunc, isNaryOp,
-  normColor, colored, joinColors,
+  normColor, colored, joinColors, styledChar,
+  astToLatex, parseLatex,
 } from './latex';
+import { applyStarMathHints } from './starmathHints';
 
 export const MATHML_NS = 'http://www.w3.org/1998/Math/MathML';
 
@@ -14,6 +16,8 @@ const esc = (s: string) =>
 
 const TAG_BY_KIND: Record<TxtKind, string> = { i: 'mi', n: 'mn', o: 'mo', f: 'mi' };
 
+const GREEK_CAP = /^[\u0391-\u03a9]$/;
+const NARROW: Record<string, string> = { widehat: 'hat', widetilde: 'tilde' };
 const BRACKETS = /^[([{|‖⟨⌊⌈)\]}⟩⌋⌉]$/;
 const THIN = '<mspace width="0.1667em"/>';
 
@@ -50,12 +54,18 @@ export function astToMathml(n: MathNode): string {
       // Multi-letter identifiers stay upright in MathML unless split, and a number
       // like 3.14 is one token — so emit the run whole and let the class pick the tag.
       // A bracket typed without \left stays glyph-height; only a fence stretches.
-      const attr = n.kind === 'o' && BRACKETS.test(n.s) ? ' stretchy="false"' : '';
+      // A Greek capital is upright, though MathML sets a lone <mi> italic; several letters
+      // of one identifier (\mathit) are italic, though MathML sets them upright.
+      const attr = n.kind === 'o' && BRACKETS.test(n.s) ? ' stretchy="false"'
+        : n.kind === 'i' && GREEK_CAP.test(n.s) ? ' mathvariant="normal"'
+          : n.kind === 'i' && Array.from(n.s).length > 1 ? ' mathvariant="italic"' : '';
       return `<${TAG_BY_KIND[n.kind]}${attr}>${esc(n.s)}</${TAG_BY_KIND[n.kind]}>`;
     }
     case 'frac': return `<mfrac${n.noBar ? ' linethickness="0"' : ''}>${slot(n.num)}${slot(n.den)}</mfrac>`;
     case 'script': {
       const base = slot(n.base);
+      if (n.lim && n.sub && n.sup) return `<munderover>${base}${slot(n.sub)}${slot(n.sup)}</munderover>`;
+      if (n.lim) return n.sub ? `<munder>${base}${slot(n.sub)}</munder>` : `<mover>${base}${slot(n.sup ?? row([]))}</mover>`;
       if (n.sub && n.sup) return `<msubsup>${base}${slot(n.sub)}${slot(n.sup)}</msubsup>`;
       if (n.sub) return `<msub>${base}${slot(n.sub)}</msub>`;
       return `<msup>${base}${slot(n.sup ?? row([]))}</msup>`;
@@ -81,7 +91,10 @@ export function astToMathml(n: MathNode): string {
       return `<mrow>${sign}${astToMathml(n.x)}</mrow>`;
     }
     case 'acc': {
-      const a = ACCENTS[n.name] ?? ACCENTS.hat;
+      // A wide mark over one character is the narrow one: the engines stretch it to the
+      // font's next size up, wider than the letter (LibreOffice draws the narrow one too).
+      const single = n.x.k === 'txt' && Array.from(n.x.s).length === 1;
+      const a = ACCENTS[single ? NARROW[n.name] ?? n.name : n.name] ?? ACCENTS.hat;
       // Only a wide accent stretches; a narrow one keeps its glyph whatever the base. The
       // vector arrow is a full arrow, set small as an accent (the combining one has no width).
       // No operator spacing: WebKit puts the arrow's (a relation's) inside the accent box.
@@ -149,19 +162,29 @@ export function parseMathmlNode(el: Element): MathNode {
 // Signs typed as LibreOffice text ("=") are drawn as the signs themselves.
 const SIGNS = /^(?:(?![|‖⟨⟩⌊⌋⌈⌉])[\p{Sm}*\-])+$/u;
 
+// The mathvariant an <mstyle> sets on the tokens inside it (LibreOffice's bold, ital).
+let inherited: string | null = null;
+
 function parseElement(el: Element): MathNode {
   const cs = kids(el);
   switch (el.localName) {
+    case 'mstyle': {
+      const was = inherited;
+      inherited = el.getAttribute('mathvariant') ?? inherited;
+      try { return fence(content(cs)); } finally { inherited = was; }
+    }
     case 'math':
     case 'semantics':
     case 'mrow':
-    case 'mstyle':
     case 'mpadded':
     case 'mtd':
       return fence(content(cs));
     case 'mi': {
       const s = el.textContent ?? '';
-      const variant = el.getAttribute('mathvariant');
+      const variant = el.getAttribute('mathvariant') ?? inherited;
+      if (variant && variant !== 'normal' && variant !== 'italic') return varied(s, variant, true);
+      // A lone Greek capital is italic in MathML unless marked upright: the math italic letter.
+      if (variant == null && GREEK_CAP.test(s)) return txt(String.fromCodePoint(0x1D6E2 + s.charCodeAt(0) - 0x391), 'i');
       // A function name is upright whatever the markup says (LibreOffice writes a bare <mi>sin</mi>).
       // A name of several letters is upright unless marked italic, as MathML sets it (arcoth);
       // a Latin letter marked upright is too (LibreOffice's func e, chemistry).
@@ -169,11 +192,13 @@ function parseElement(el: Element): MathNode {
       const upright = (variant === 'normal' && /^[A-Za-z]$/.test(s)) || ((variant == null || variant === 'normal') && Array.from(s).length > 1);
       return { k: 'txt', s, kind: name || upright ? 'f' : classify(Array.from(s)[0] ?? 'x') };
     }
-    case 'mn': return txt(el.textContent ?? '', 'n');
+    case 'mn': return inherited && inherited !== 'normal' && inherited !== 'italic' ? varied(el.textContent ?? '', inherited, false) : txt(el.textContent ?? '', 'n');
     // LibreOffice writes the minus and the asterisk typed as - and * as their math signs.
     case 'mo': return txt((el.textContent ?? '').replace(/^\u2212$/, '-').replace(/^\u2217$/, '*'), 'o');
     case 'mtext': {
       const s = (el.textContent ?? '').replace(/\u00a0/g, ' ');
+      const variant = el.getAttribute('mathvariant') ?? inherited;
+      if (variant && variant !== 'normal' && !/\s/.test(s) && s) return varied(s, variant, false);
       return SIGNS.test(s) ? txt(s.replace(/\u2212/g, '-'), 'o') : { k: 'txt', s, kind: 'f' };
     }
     case 'mfrac': {
@@ -255,15 +280,15 @@ function under(el: Element, cs: Element[]): MathNode {
 
 const isOperator = (n: MathNode) => n.k === 'txt' && n.kind === 'o';
 
-// A script under or over an operator is that operator's limit; on anything else it stays
-// a script. munder/mover put the limits under and over whatever the operator (LibreOffice's
-// `int from`), msub/msup beside it, which only an n-ary sign takes as limits.
+// A script under or over an operator is that operator's limit, over anything else a script
+// set there (StarMath's csup). munder/mover put the limits under and over whatever the
+// operator (LibreOffice's `int from`), msub/msup beside it, which only an n-ary sign takes.
 function limits(base: MathNode, lo: MathNode | undefined, hi: MathNode | undefined, under: boolean): MathNode {
   if (isOperator(base) || (base.k === 'txt' && base.kind === 'f' && base.s === 'lim')) {
     const op = (base as { s: string }).s;
     return { k: 'nary', op, lo, hi, x: row([]), under };
   }
-  return { k: 'script', base, sub: lo, sup: hi };
+  return { k: 'script', base, sub: lo, sup: hi, ...(under ? { lim: true as const } : {}) };
 }
 
 const beside = (base: MathNode, lo: MathNode | undefined, hi: MathNode | undefined): MathNode =>
@@ -286,21 +311,34 @@ function fence(xs: MathNode[]): MathNode {
     return { ...inner, open, close };
   }
   if (open && close) return { k: 'fence', open, close, x: inner };
-  return row(xs.map(stacked));
+  return row(xs);
 }
 
-// A bare table of one column and two rows is how LibreOffice writes a bar-less fraction.
-const stacked = (n: MathNode): MathNode => (n.k === 'matrix' && !n.open && !n.close && n.rows.length === 2 && n.rows.every((r) => r.length === 1)
-  ? { k: 'frac', num: n.rows[0][0], den: n.rows[1][0], noBar: true } : n);
+// A token in a letter style (mathvariant) as the Unicode mathematical letters; a lone
+// letter in a bold or italic one is italic too, as a lone <mi> is.
+const VARIANT: Record<string, [string, string]> = {
+  bold: ['mathbf', 'boldsymbol'], 'bold-italic': ['boldsymbol', 'boldsymbol'], italic: ['mathit', 'mathit'],
+  'double-struck': ['mathbb', 'mathbb'], script: ['mathcal', 'mathcal'], fraktur: ['mathfrak', 'mathfrak'],
+  'sans-serif': ['mathsf', 'mathsf'], monospace: ['mathtt', 'mathtt'],
+};
+function varied(s: string, variant: string, lone: boolean): MathNode {
+  const pair = VARIANT[variant];
+  if (!pair) return txt(s, classify(Array.from(s)[0] ?? 'x'));
+  const style = pair[lone && Array.from(s).length === 1 ? 1 : 0];
+  return row(Array.from(s, (ch) => { const t = styledChar(style, ch); return txt(t, classify(t)); }));
+}
 
 // The <math> root of an ODF formula → AST. Prefers our own LaTeX annotation when the
 // document is one we wrote, so a round trip is exact rather than merely equivalent.
 export function parseMathml(mathEl: Element): { latex: string | null; ast: MathNode; display: boolean; displayStyle: boolean | null } {
   const ann = Array.from(mathEl.getElementsByTagName('*'))
     .find(e => e.localName === 'annotation' && e.getAttribute('encoding') === 'application/x-tex');
+  const sm = Array.from(mathEl.getElementsByTagName('*')).find(e => e.localName === 'annotation' && e.getAttribute('encoding') === 'StarMath 5.0');
+  const ast = parseMathmlNode(mathEl);
   return {
-    latex: ann?.textContent?.trim() || null,
-    ast: parseMathmlNode(mathEl),
+    // Normalized: a trimmed source can lose the space a symbol's name ends in (\beta ).
+    latex: ann?.textContent?.trim() ? astToLatex(parseLatex(ann.textContent)) : null,
+    ast: sm?.textContent && !ann ? applyStarMathHints(ast, sm.textContent) : ast,
     display: mathEl.getAttribute('display') === 'block',
     displayStyle: ({ true: true, false: false } as Record<string, boolean>)[mathEl.getAttribute('displaystyle')?.trim() ?? ''] ?? null,
   };
