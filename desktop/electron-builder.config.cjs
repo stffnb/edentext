@@ -6,6 +6,7 @@ const root = require('../package.json');
 module.exports = {
   appId: 'io.github.stffnb.edentext',
   productName: 'EdenText',
+  copyright: `Copyright © 2026 ${root.author}`,
   extraMetadata: { name: 'edentext', version: root.version, description: root.description, author: root.author, homepage: root.homepage, license: root.license },
   files: ['main.mjs', 'preload.cjs', 'package.json'],
   // Rank Alternate: macOS offers the app under Open With without taking the default.
