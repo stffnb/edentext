@@ -180,7 +180,8 @@ click keeps it on until Escape, another click on the button or any other edit of
   formatting. Recording sees ordinary mark and markup steps (`formatChange`, `revFormat`).
 - **Trigger** (`extensions/formatPainter.ts`, body and zones): the mouse button coming up
   after a press in a view, wherever it comes up, never a selection change, so the keyboard
-  moves the caret without painting. Ctrl or Cmd held then also paints every paragraph the
+  moves the caret without painting. A press inside the selection collapses it first, so the
+  stroke selects anew instead of dragging that text away. Ctrl or Cmd held then also paints every paragraph the
   selection reaches into, with Shift those paragraphs and no character format: the keys
   LibreOffice's help names for adding the paragraph format and for painting it alone.
 - **Differences**: LibreOffice (26.2 help) picks at the end of a selection and paints the

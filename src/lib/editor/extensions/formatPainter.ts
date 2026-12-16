@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
 import { Extension } from '@tiptap/core';
-import { Plugin, PluginKey } from '@tiptap/pm/state';
+import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
 import type { EditorView } from '@tiptap/pm/view';
 import { paintFormat, type PaintOptions } from '../../utils/formatPainter';
 import { paintedFormat, painting, paintingOn, stopPainting } from '../formatPainter.svelte';
@@ -35,6 +35,9 @@ export const FormatPainter = Extension.create({
         handleDOMEvents: {
           mousedown(view, event) {
             if (!painting() || event.button !== 0) return false;
+            // A press inside the selection would drag that text away: the brush selects anew.
+            const { selection } = view.state;
+            if (!selection.empty && !event.shiftKey) view.dispatch(view.state.tr.setSelection(TextSelection.near(selection.$head)).setMeta('addToHistory', false));
             // The button may come up outside the page, and the selection is read in after it.
             window.addEventListener('mouseup', (up) => {
               const mod = up.ctrlKey || up.metaKey;
