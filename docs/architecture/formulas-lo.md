@@ -60,6 +60,11 @@ probes land within 0.4pt. Only the screen draws it (node view, dialog preview, p
 pictures); our ODF object names it (`<math data-spacing="lo">`, which LibreOffice ignores),
 so it round-trips, and DOCX drops it: Word draws its TeX-like spacing. The RTF picture
 (`latexPicture`) takes it too. Firefox and WebKit measure as Chromium (within 0.1pt).
+An integral spaced so is the text-size sign at 140 % with a 0.25em space after it: LibreOffice
+draws `int x` 16.3pt tall at 12pt, STIX's display sign is 28pt and overran a stored box,
+clipping its upper limit (now 16.0pt; gap to `x` 5.0 against 4.9). Sums and products matched.
+An italic identifier of several letters (`<mi>pdf</mi>`, StarMath `pdf`) is `\mathit{pdf}` and
+one StarMath identifier: as loose letters it re-parsed as a product the spacing set apart.
 
 A formula made here keeps TeX spacing, in an ODF document too, though LibreOffice draws it its
 own way: its source is TeX, a document is not bound to one format (Save As, PDF, RTF and HTML

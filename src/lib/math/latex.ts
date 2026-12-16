@@ -548,7 +548,9 @@ const braced = (n: MathNode): string => `{${toLatex(n)}}`;
 function toLatex(n: MathNode): string {
   switch (n.k) {
     case 'row': return n.xs.map(toLatex).join('');
-    case 'txt': return n.kind === 'f' ? funcLatex(n.s) : Array.from(n.s).map(charLatex).join('');
+    // Several letters of one italic identifier (a file's <mi>pdf</mi>) stay one: as loose
+    // letters they re-parse as a product, which LibreOffice spacing sets apart.
+    case 'txt': return n.kind === 'f' ? funcLatex(n.s) : n.kind === 'i' && /^[A-Za-z]{2,}$/.test(n.s) ? `\\mathit{${n.s}}` : Array.from(n.s).map(charLatex).join('');
     case 'frac':
       return n.noBar ? `\\genfrac{}{}{0pt}{}${braced(n.num)}${braced(n.den)}` : `\\frac${braced(n.num)}${braced(n.den)}`;
     case 'script': {

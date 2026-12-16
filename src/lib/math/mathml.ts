@@ -41,6 +41,7 @@ const opensBracket = (n: MathNode | undefined): boolean => isOp(n) || ((n?.k ===
 // distance), operators and relations too, where TeX sets relations a quarter em off.
 let loSpacing = false;
 const LO_GAP = '<mspace width="0.1em"/>';
+const INTEGRALS = /^[∫∬∭∮∯∰]$/;
 
 function rowMathml(xs: MathNode[]): string {
   if (loSpacing) {
@@ -98,13 +99,18 @@ export function astToMathml(n: MathNode): string {
     case 'nary': {
       // A named operator (lim) is no dictionary entry: the engines lead it with an infix
       // operator's thick space, at the formula's start too.
-      const op = Array.from(n.op).length > 1 ? `<mo lspace="0">${esc(n.op)}</mo>` : `<mo>${esc(n.op)}</mo>`;
+      const loInt = loSpacing && INTEGRALS.test(n.op);
+      // LibreOffice draws an integral at 1.36em where STIX's display one is 2.3em tall (probed):
+      // spaced as LibreOffice, it is the text-size sign at 140 %, its space after it an mspace
+      // (WebKit puts an embellished operator's rspace before its scripts).
+      const op = Array.from(n.op).length > 1 ? `<mo lspace="0">${esc(n.op)}</mo>`
+        : loInt ? `<mo largeop="false" mathsize="140%" lspace="0" rspace="0">${esc(n.op)}</mo>` : `<mo>${esc(n.op)}</mo>`;
       const under = n.under;
       let sign = op;
       if (n.lo && n.hi) sign = `<${under ? 'munderover' : 'msubsup'}>${op}${slot(n.lo)}${slot(n.hi)}</${under ? 'munderover' : 'msubsup'}>`;
       else if (n.lo) sign = `<${under ? 'munder' : 'msub'}>${op}${slot(n.lo)}</${under ? 'munder' : 'msub'}>`;
       else if (n.hi) sign = `<${under ? 'mover' : 'msup'}>${op}${slot(n.hi)}</${under ? 'mover' : 'msup'}>`;
-      return `<mrow>${sign}${astToMathml(n.x)}</mrow>`;
+      return `<mrow>${sign}${loInt ? '<mspace width="0.25em"/>' : ''}${astToMathml(n.x)}</mrow>`;
     }
     case 'acc': {
       // A wide mark over one character is the narrow one: the engines stretch it to the

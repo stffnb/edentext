@@ -45,7 +45,8 @@ export function astToStarMath(n: MathNode): string {
     case 'txt':
       if (n.kind === 'f') return FUNCS.includes(n.s) ? `func ${n.s}` : quote(n.s);
       if (n.kind === 'n') return /^[0-9.]+$/.test(n.s) ? n.s : quote(n.s);
-      if (n.kind === 'i') return Array.from(n.s, (ch) => GREEK_SM.get(ch) ?? ch).join(' ');
+      // Several Latin letters of one identifier are one StarMath identifier, drawn italic and tight.
+      if (n.kind === 'i') return /^[A-Za-z]{2,}$/.test(n.s) ? n.s : Array.from(n.s, (ch) => GREEK_SM.get(ch) ?? ch).join(' ');
       if (LONE[n.s]) return LONE[n.s];
       return /[#%&"_^~`\\{}]/.test(n.s) ? quote(n.s) : n.s;
     case 'frac': return `${n.noBar ? 'binom' : ''} ${group(n.num)} ${n.noBar ? '' : 'over '}${group(n.den)}`.trim();

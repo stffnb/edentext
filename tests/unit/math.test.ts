@@ -50,7 +50,7 @@ describe('LaTeX parse ↔ serialize', () => {
       '\\sin \\left(x\\right)',
       '\\begin{pmatrix}a & b \\\\ c & d\\end{pmatrix}',
       ...CONSTRUCTS,
-      'b{\\tiny a}', '{\\Large qv}+1', 'b{\\mathsize{16pt} a}', '{\\mathsize{10.5pt} x}',
+      'b{\\tiny a}', '{\\Large qv}+1', 'b{\\mathsize{16pt} a}', '{\\mathsize{10.5pt} x}', '\\mathit{pdf}(x)',
     ]) {
       expect(roundTrip(src), src).toBe(src);
       // A second pass must not drift either.
@@ -147,7 +147,7 @@ describe('MathML', () => {
     // Drawn as the signs LibreOffice and Word draw: the minus and the centred asterisk.
     expect(astToMathml(parseLatex('a-b*c'))).toMatch(/<mo>\u2212<\/mo>.*<mo>\u2217<\/mo>/);
     expect(lo('<mover accent="true"><mrow><mi>A</mi><mi>B</mi></mrow><mo>¯</mo></mover>')).toBe('\\overline{AB}');
-    expect(lo('<mrow><mi>arcoth</mi><mi mathvariant="italic">ab</mi></mrow>')).toBe('\\text{arcoth}ab');
+    expect(lo('<mrow><mi>arcoth</mi><mi mathvariant="italic">ab</mi></mrow>')).toBe('\\text{arcoth}\\mathit{ab}');
     expect(lo('<mmultiscripts><mi>U</mi><mprescripts/><mn>92</mn><mn>238</mn></mmultiscripts>')).toBe('{}_{92}^{238}U');
     // left( … right) as mfenced, its brackets attributes, its children comma-separated.
     expect(lo('<mfenced open="[" close="]"><mi>a</mi><mi>b</mi></mfenced>')).toBe('\\left[a,b\\right]');
@@ -171,15 +171,15 @@ describe('MathML', () => {
     const lo = (body: string, sm: string) => astToLatex(parseMathml(parseXml(`<math xmlns="http://www.w3.org/1998/Math/MathML"><semantics>${body}`
       + `<annotation encoding="StarMath 5.0">${sm}</annotation></semantics></math>`)).ast);
     const hat = '<mover accent="true"><mi mathvariant="italic">ab</mi><mo stretchy="false">̂</mo></mover>';
-    expect(lo(hat, 'widehat ab')).toBe('\\widehat{ab}');
-    expect(lo(hat, 'hat ab')).toBe('\\hat{ab}');
+    expect(lo(hat, 'widehat ab')).toBe('\\widehat{\\mathit{ab}}');
+    expect(lo(hat, 'hat ab')).toBe('\\hat{\\mathit{ab}}');
     expect(lo('<mrow><mo>Γ</mo><mo>Γ</mo></mrow>', '%iGAMMA %GAMMA')).toBe('\\varGamma \\Gamma ');
     expect(lo('<mfenced><mrow><mtable><mtr><mtd><mn>100</mn></mtd></mtr></mtable></mrow></mfenced>', 'left( binom 100 7 right)')).toBe('\\binom{100}{7}');
     const two = '<mtable><mtr><mtd><mi>a</mi></mtd></mtr><mtr><mtd><mi>b</mi></mtd></mtr></mtable>';
     expect(lo(two, 'binom a b')).toBe('\\genfrac{}{}{0pt}{}{a}{b}');
     expect(lo(two, 'stack{a # b}')).toBe('\\begin{matrix}a \\\\ b\\end{matrix}');
     // overstrike leaves the operand alone; nbold is written upright and drawn italic.
-    expect(lo('<mrow><mi>x</mi><mo>+</mo><mi mathvariant="italic">acb</mi></mrow>', 'x + overstrike acb')).toBe('x+\\sout{acb}');
+    expect(lo('<mrow><mi>x</mi><mo>+</mo><mi mathvariant="italic">acb</mi></mrow>', 'x + overstrike acb')).toBe('x+\\sout{\\mathit{acb}}');
     expect(lo('<mstyle mathvariant="normal"><mrow><mi>a</mi></mrow></mstyle>', 'nbold a')).toBe('a');
     expect(lo('<mstyle mathvariant="normal"><mi mathvariant="normal">a</mi></mstyle>', 'nitalic a')).toBe('\\text{a}');
     // Its braces, phantoms and sizes in points against its 12pt base.
