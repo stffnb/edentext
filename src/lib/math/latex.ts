@@ -18,17 +18,20 @@ export type MathNode =
   | { k: 'color'; color: string; x: MathNode }
   | { k: 'phantom'; x: MathNode } // takes its room, draws nothing
   | { k: 'strike'; dir: StrikeDir; x: MathNode }
-  | { k: 'size'; size: SizeName; x: MathNode };
+  | { k: 'size'; size: SizeName | number; x: MathNode };
 
 // A line through: horizontal, up or down the diagonal, or both diagonals.
 export type StrikeDir = 'h' | 'u' | 'd' | 'x';
 export const STRIKE_CMD: Record<StrikeDir, string> = { h: 'sout', u: 'cancel', d: 'bcancel', x: 'xcancel' };
-// The size switches, by their size against the formula's; a file's size snaps to the nearest.
+// The size switches, by their size against the formula's. A file's size that none matches is kept
+// in points of the formula's 12pt base (`\mathsize{16pt}`, LibreOffice's `size 16`).
 export const SIZES = { tiny: 0.5, scriptsize: 0.7, footnotesize: 0.8, small: 0.9, large: 1.2, Large: 1.44, LARGE: 1.728, huge: 2.074, Huge: 2.488 };
 export type SizeName = keyof typeof SIZES;
-export function nearestSize(ratio: number): SizeName | null {
-  if (!(ratio > 0) || Math.abs(Math.log(ratio)) < 0.05) return null;
-  return (Object.keys(SIZES) as SizeName[]).reduce((a, b) => (Math.abs(Math.log(SIZES[b] / ratio)) < Math.abs(Math.log(SIZES[a] / ratio)) ? b : a));
+export const sizeRatio = (size: SizeName | number): number => (typeof size === 'number' ? size / 12 : SIZES[size]);
+export function sizeOf(ratio: number): SizeName | number | null {
+  if (!(ratio > 0) || Math.abs(ratio - 1) < 0.003) return null;
+  const named = (Object.keys(SIZES) as SizeName[]).find((n) => Math.abs(SIZES[n] - ratio) < 0.003);
+  return named ?? Math.round(ratio * 1200) / 100;
 }
 
 export const row = (xs: MathNode[]): MathNode => (xs.length === 1 ? xs[0] : { k: 'row', xs });
@@ -268,9 +271,12 @@ class Parser {
         out.push(colored(color, row(this.parseUntil(stop))));
         break;
       }
-      if (Object.hasOwn(SIZES, this.peekCmd() ?? '')) {
-        const size = this.readCmd() as SizeName;
-        out.push({ k: 'size', size, x: row(this.parseUntil(stop)) });
+      if (Object.hasOwn(SIZES, this.peekCmd() ?? '') || this.peekCmd() === 'mathsize') {
+        const cmd = this.readCmd();
+        const pt = cmd === 'mathsize' ? parseFloat(this.rawGroup()) : NaN;
+        const size = cmd !== 'mathsize' ? cmd as SizeName : pt > 0 ? sizeOf(pt / 12) : null;
+        const x = row(this.parseUntil(stop));
+        out.push(size == null ? x : { k: 'size', size, x });
         break;
       }
       const n = this.atom();
@@ -575,7 +581,7 @@ function toLatex(n: MathNode): string {
     case 'acc': return `\\${n.name}${braced(n.x)}`;
     case 'phantom': return `\\phantom${braced(n.x)}`;
     case 'strike': return `\\${STRIKE_CMD[n.dir]}${braced(n.x)}`;
-    case 'size': return `{\\${n.size} ${toLatex(n.x)}}`;
+    case 'size': return `{\\${typeof n.size === 'number' ? `mathsize{${n.size}pt}` : n.size} ${toLatex(n.x)}}`;
     case 'matrix': {
       const env = matrixEnv(n.open, n.close);
       const body = n.rows.map(r => r.map(toLatex).join(' & ')).join(' \\\\ ');

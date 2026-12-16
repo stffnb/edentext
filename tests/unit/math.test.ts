@@ -50,7 +50,7 @@ describe('LaTeX parse ↔ serialize', () => {
       '\\sin \\left(x\\right)',
       '\\begin{pmatrix}a & b \\\\ c & d\\end{pmatrix}',
       ...CONSTRUCTS,
-      'b{\\tiny a}', '{\\Large qv}+1',
+      'b{\\tiny a}', '{\\Large qv}+1', 'b{\\mathsize{16pt} a}', '{\\mathsize{10.5pt} x}',
     ]) {
       expect(roundTrip(src), src).toBe(src);
       // A second pass must not drift either.
@@ -114,7 +114,7 @@ describe('MathML', () => {
   });
 
   it('reads every construct back from its presentation markup alone', () => {
-    for (const src of [...CONSTRUCTS, 'b{\\tiny a}', '\\frac{{\\Large qv}}{2}']) {
+    for (const src of [...CONSTRUCTS, 'b{\\tiny a}', '\\frac{{\\Large qv}}{2}', 'b{\\mathsize{16pt} a}']) {
       const el = parseXml(mathmlDocument(parseLatex(src), false));
       expect(astToLatex(parseMathml(el).ast), src).toBe(src);
     }
@@ -144,6 +144,8 @@ describe('MathML', () => {
     expect(lo('<mrow><mi>sin</mi><mi>x</mi></mrow>')).toBe('\\sin x');
     expect(lo('<mrow><mo stretchy="true">(</mo><mtable><mtr><mtd><mi>n</mi></mtd></mtr><mtr><mtd><mi>k</mi></mtd></mtr></mtable><mo stretchy="true">)</mo></mrow>')).toBe('\\binom{n}{k}');
     expect(lo('<mrow><mi>a</mi><mo>\u2212</mo><mi>b</mi><mo>\u2217</mo><mi>c</mi></mrow>')).toBe('a-b*c');
+    // Drawn as the signs LibreOffice and Word draw: the minus and the centred asterisk.
+    expect(astToMathml(parseLatex('a-b*c'))).toMatch(/<mo>\u2212<\/mo>.*<mo>\u2217<\/mo>/);
     expect(lo('<mover accent="true"><mrow><mi>A</mi><mi>B</mi></mrow><mo>¯</mo></mover>')).toBe('\\overline{AB}');
     expect(lo('<mrow><mi>arcoth</mi><mi mathvariant="italic">ab</mi></mrow>')).toBe('\\text{arcoth}ab');
     expect(lo('<mmultiscripts><mi>U</mi><mprescripts/><mn>92</mn><mn>238</mn></mmultiscripts>')).toBe('{}_{92}^{238}U');
@@ -184,7 +186,8 @@ describe('MathML', () => {
     expect(lo('<mover><mover><mrow><mi>b</mi></mrow><mo stretchy="false">⏞</mo></mover><mi>a</mi></mover>', '{b} overbrace a')).toBe('\\overbrace{b}^{a}');
     expect(lo('<munder><munder><mi>b</mi><mo stretchy="false">⏟</mo></munder><mi>f</mi></munder>', '{b} underbrace f')).toBe('\\underbrace{b}_{f}');
     expect(lo('<mphantom><mstyle><mrow><mi>a</mi></mrow></mstyle></mphantom>', 'phantom a')).toBe('\\phantom{a}');
-    expect(lo('<mrow><mi>b</mi><mstyle mathsize="5pt"><mi>a</mi></mstyle><mstyle mathsize="12pt"><mi>c</mi></mstyle></mrow>', 'b size 5{a} size 12 c')).toBe('b{\\tiny a}c');
+    expect(lo('<mrow><mi>b</mi><mstyle mathsize="5pt"><mi>a</mi></mstyle><mstyle mathsize="12pt"><mi>c</mi></mstyle></mrow>', 'b size 5{a} size 12 c')).toBe('b{\\mathsize{5pt} a}c');
+    expect(lo('<mrow><mstyle mathsize="16pt"><mi>a</mi></mstyle><mstyle mathsize="6pt"><mi>c</mi></mstyle></mrow>', 'size 16 a size 6 c')).toBe('{\\mathsize{16pt} a}{\\tiny c}');
   });
 
   it('names LibreOffice spacing in a file and draws it only on screen', () => {
@@ -302,6 +305,6 @@ describe('OMML', () => {
     const NS = ' xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"';
     const el = parseXml(`<m:oMath${NS}><m:r><m:t>2*L-1</m:t></m:r></m:oMath>`);
     expect(astToMathml(parseOmml(el).ast))
-      .toBe('<mn>2</mn><mo>*</mo><mi>L</mi><mo>−</mo><mn>1</mn>');
+      .toBe('<mn>2</mn><mo>∗</mo><mi>L</mi><mo>−</mo><mn>1</mn>');
   });
 });

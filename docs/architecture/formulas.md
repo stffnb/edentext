@@ -49,10 +49,14 @@ StarMath `color hex`). `\overbrace{x}^{n}`/`\underbrace{x}_{n}` (an accent, its 
 MathML `mover` with a stretchy ⏞, OMML `m:groupChr` in `m:limUpp`, StarMath `overbrace`),
 `\phantom` (`mphantom`, `m:phant`), `\sout`/`\cancel`/`\bcancel`/`\xcancel` (`menclose`, a
 hidden `m:borderBox` with its strikes, StarMath `overstrike` for all four), the size switches
-`\tiny`…`\Huge` (`mstyle mathsize` in %, StarMath `size` in pt of its 12pt base; a file's size
-snaps to the nearest, OMML has none). Chromium draws no `menclose`, so the line is also a
+`\tiny`…`\Huge` and `\mathsize{16pt}` for a file's size that matches none (`mstyle mathsize` in %,
+StarMath `size` in pt of its 12pt base, so LibreOffice's `size 16` round-trips; OMML has none). Chromium draws no `menclose`, so the line is also a
 background gradient, where Firefox and WebKit draw theirs on top. A `-` operator is drawn as
-U+2212: Chromium sets `<mo>-</mo>` as a hyphen, a third of the minus' width.
+U+2212: Chromium sets `<mo>-</mo>` as a hyphen, a third of the minus' width; a `*` as U+2217, the
+centred asterisk LibreOffice and Word draw (the font's own sits raised). A brace stands off its
+base's line box (0.65em up, 0.22em down) by 0.2em via widthless `mspace` struts as accents: the
+engines set an accent on the ink, WebKit's brace touched it. Probed at 12pt against LibreOffice:
+brace to `a+b` 3.1pt (C/W 3.1–3.8, F +1.3), to `x` 5.9 (C 5.2), to a fraction's top 5.8 (C 3.6).
 **Not** supported, deliberately: `align` environments, `\substack`, user macros. An unknown macro degrades to `\text{name}` rather than vanishing. `\text{…}` is read verbatim
 (its `^`, `_` and spaces are characters, a `\{` the brace) and set as `mtext` with no-break spaces.
 

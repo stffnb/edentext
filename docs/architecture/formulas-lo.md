@@ -58,8 +58,13 @@ against 0.9; after a function name both leave ~2.5. So an ODF formula LibreOffic
 between neighbours and no operator spacing (a thin space after a function name): the same
 probes land within 0.4pt. Only the screen draws it (node view, dialog preview, page
 pictures); our ODF object names it (`<math data-spacing="lo">`, which LibreOffice ignores),
-so it round-trips, and DOCX drops it: Word draws its TeX-like spacing. A formula made here
-keeps TeX spacing in an ODF file too, though LibreOffice will draw it its own way.
+so it round-trips, and DOCX drops it: Word draws its TeX-like spacing. The RTF picture
+(`latexPicture`) takes it too. Firefox and WebKit measure as Chromium (within 0.1pt).
+
+A formula made here keeps TeX spacing, in an ODF document too, though LibreOffice draws it its
+own way: its source is TeX, a document is not bound to one format (Save As, PDF, RTF and HTML
+draw our layout, Word TeX's), and spacing by format would redraw it on every Save As. The
+spacing belongs to the formula's origin, as its stored box does.
 
 ## The stored box
 

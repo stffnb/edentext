@@ -183,6 +183,8 @@ describe('a formula in HTML, EPUB and RTF', () => {
     let pictures = 0;
     back.descendants((n) => { if (n.type.name === 'image') pictures++; });
     expect(pictures).toBe(0);
+    // A formula spaced as LibreOffice draws it is pictured so, apart from its TeX-spaced twin.
+    expect(formulaKey('a=b', false, 12, null, 'lo')).not.toBe(formulaKey('a=b', false, 12));
   });
 });
 

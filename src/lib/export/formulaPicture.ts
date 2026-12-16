@@ -1,6 +1,6 @@
 import stixUrl from '../../assets/fonts/STIXTwoMath-Regular.woff2?url';
 import { parseLatex } from '../math/latex';
-import { mathmlDocument } from '../math/mathml';
+import { mathmlDocument, type FormulaSpacing } from '../math/mathml';
 import { fitRadicals, lowerAccents, radicalTrim } from '../math/engineFit';
 
 // A formula as a picture, typeset by the browser itself: its MathML in an SVG's
@@ -105,11 +105,11 @@ export async function bakeFormulas(root: HTMLElement, scale: number): Promise<vo
   }));
 }
 
-/** A formula from its source at `sizePt`, typeset off screen as the page sets it. */
-export async function latexPicture(latex: string, display: boolean, sizePt: number, displayStyle: boolean | null = null, scale = 3): Promise<FormulaPicture | null> {
+/** A formula from its source at `sizePt`, typeset off screen as the page sets it (spacing too). */
+export async function latexPicture(latex: string, display: boolean, sizePt: number, displayStyle: boolean | null = null, spacing: FormulaSpacing = null, scale = 3): Promise<FormulaPicture | null> {
   const host = document.createElement('div');
   host.style.cssText = `position: fixed; left: -100000px; top: 0; font-size: ${sizePt}pt; white-space: nowrap; color: #000`;
-  host.innerHTML = mathmlDocument(parseLatex(latex), display, undefined, undefined, displayStyle);
+  host.innerHTML = mathmlDocument(parseLatex(latex), display, undefined, undefined, displayStyle, spacing);
   const math = host.firstElementChild as HTMLElement | null;
   if (!math) return null;
   math.style.fontFamily = "'STIX Two Math', math, serif";

@@ -2,7 +2,7 @@
 // object carries it as an annotation beside the MathML: LibreOffice builds its formula from
 // that text and reads the MathML alone poorly (it drops every accent, probed in 26.8).
 
-import { type MathNode, FUNCS, SYMBOLS, SIZES, colorHex, isBrace } from './latex';
+import { type MathNode, FUNCS, SYMBOLS, sizeRatio, colorHex, isBrace } from './latex';
 
 const SM_COLORS = new Set(['black', 'blue', 'green', 'red', 'cyan', 'magenta', 'yellow', 'white', 'gray', 'lime', 'maroon', 'navy', 'olive', 'purple', 'silver', 'teal', 'aqua', 'fuchsia', 'orange']);
 
@@ -80,7 +80,7 @@ export function astToStarMath(n: MathNode): string {
     }
     case 'phantom': return `phantom ${group(n.x)}`;
     case 'strike': return `overstrike ${group(n.x)}`;
-    case 'size': return `size ${Math.round(SIZES[n.size] * 12)} ${group(n.x)}`;
+    case 'size': return `size ${+(sizeRatio(n.size) * 12).toFixed(2)} ${group(n.x)}`;
     // LibreOffice has a small gap (`) and a wide one (~).
     case 'space': return n.em >= 1 ? '~' : n.em > 0 ? '`' : '';
   }

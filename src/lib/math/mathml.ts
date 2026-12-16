@@ -4,7 +4,7 @@
 
 import {
   type MathNode, type TxtKind, row, txt, classify, FUNCS, ACCENTS, accentOf, accentNode, INVISIBLE, isFunc, isNaryOp,
-  normColor, colored, joinColors, styledChar, SIZES, nearestSize, type StrikeDir,
+  normColor, colored, joinColors, styledChar, sizeRatio, sizeOf, type StrikeDir,
   astToLatex, parseLatex,
 } from './latex';
 import { applyStarMathHints } from './starmathHints';
@@ -72,8 +72,9 @@ export function astToMathml(n: MathNode): string {
       const attr = n.kind === 'o' && BRACKETS.test(n.s) ? ' stretchy="false"'
         : n.kind === 'i' && GREEK_CAP.test(n.s) ? ' mathvariant="normal"'
           : n.kind === 'i' && Array.from(n.s).length > 1 ? ' mathvariant="italic"' : '';
-      // A hyphen typed as minus is drawn as the minus sign, as LibreOffice and Word do.
-      const s = n.kind === 'o' && n.s === '-' ? '−' : n.s;
+      // A hyphen typed as minus is the minus sign and an asterisk the centred one (U+2217),
+      // as LibreOffice and Word draw them; the font's own asterisk sits raised.
+      const s = n.kind === 'o' && n.s === '-' ? '−' : n.kind === 'o' && n.s === '*' ? '∗' : n.s;
       return `<${TAG_BY_KIND[n.kind]}${attr}>${esc(s)}</${TAG_BY_KIND[n.kind]}>`;
     }
     case 'frac': return `<mfrac${n.noBar ? ' linethickness="0"' : ''}>${slot(n.num)}${slot(n.den)}</mfrac>`;
@@ -115,9 +116,14 @@ export function astToMathml(n: MathNode): string {
       // No operator spacing: WebKit puts the arrow's (a relation's) inside the accent box.
       const size = n.name === 'vec' || n.name === 'dddot' ? ' mathsize="70%"' : '';
       const mark = `<mo stretchy="${a.wide ? 'true' : 'false'}" lspace="0" rspace="0"${size}>${esc(a.mathml)}</mo>`;
+      // A brace stands off its base's line box by a widthless strut accent (TeX kerns 3pt, LibreOffice
+      // ~0.25em): the engines set an accent on the ink, WebKit's brace touching it, and only Firefox
+      // reads mpadded's "+". The parser drops the struts.
+      const base = n.name === 'overbrace' ? `<mover accent="true"><mrow>${astToMathml(n.x)}<mspace height="0.65em"/></mrow><mspace height="0.2em"/></mover>`
+        : n.name === 'underbrace' ? `<munder accentunder="true"><mrow>${astToMathml(n.x)}<mspace depth="0.22em"/></mrow><mspace depth="0.05em"/></munder>` : slot(n.x);
       return a.under
-        ? `<munder accentunder="true">${slot(n.x)}${mark}</munder>`
-        : `<mover accent="true">${slot(n.x)}${mark}</mover>`;
+        ? `<munder accentunder="true">${base}${mark}</munder>`
+        : `<mover accent="true">${base}${mark}</mover>`;
     }
     case 'matrix': {
       const body = n.rows
@@ -131,7 +137,7 @@ export function astToMathml(n: MathNode): string {
     case 'phantom': return `<mphantom>${astToMathml(n.x)}</mphantom>`;
     // Chromium draws no menclose: the line is a background (printed too), where the others draw theirs.
     case 'strike': return `<menclose notation="${STRIKES[n.dir]}" style="background:${STRIKE_BG[n.dir]};print-color-adjust:exact">${astToMathml(n.x)}</menclose>`;
-    case 'size': return `<mstyle mathsize="${+(SIZES[n.size] * 100).toFixed(1)}%">${astToMathml(n.x)}</mstyle>`;
+    case 'size': return `<mstyle mathsize="${+(sizeRatio(n.size) * 100).toFixed(2)}%">${astToMathml(n.x)}</mstyle>`;
     // MathML Core has no mathcolor (Chromium ignores it): the style carries it on screen.
     case 'color': return `<mstyle mathcolor="${n.color}" style="color:${n.color}">${astToMathml(n.x)}</mstyle>`;
   }
@@ -172,8 +178,10 @@ const one = (el: Element, i: number): MathNode => {
 
 // A row's children without what only sets a function name apart: the invisible
 // function application and the thin space beside the name.
+const STRUT: MathNode = { k: 'row', xs: [] };
+const isStrut = (el: Element | undefined): boolean => el?.localName === 'mspace' && !el.hasAttribute('width') && (el.hasAttribute('height') || el.hasAttribute('depth'));
 function content(cs: Element[]): MathNode[] {
-  const xs = joinColors(cs.map(parseMathmlNode).filter((n) => !(n.k === 'txt' && n.kind === 'o' && INVISIBLE.test(n.s))));
+  const xs = joinColors(cs.map(parseMathmlNode).filter((n) => n !== STRUT && !(n.k === 'txt' && n.kind === 'o' && INVISIBLE.test(n.s))));
   const thin = (n: MathNode) => n.k === 'space' && Math.abs(n.em - 0.1667) < 0.001;
   return xs.filter((n, i) => !thin(n) || !(isFunc(xs[i - 1]) || isFunc(xs[i + 1])));
 }
@@ -199,8 +207,8 @@ function sized(el: Element, x: MathNode): MathNode {
   const v = (el.getAttribute('mathsize') ?? '').trim();
   const m = /^([\d.]+)\s*(pt|px|%|em)?$/.exec(v);
   const ratio = NAMED_SIZE[v] ?? (m ? +m[1] / ({ pt: 12, px: 16, '%': 100, em: 1 }[m[2] ?? 'em'] ?? 1) : 1);
-  const size = nearestSize(ratio);
-  return size ? { k: 'size', size, x } : x;
+  const size = sizeOf(ratio);
+  return size != null ? { k: 'size', size, x } : x;
 }
 
 function parseElement(el: Element): MathNode {
@@ -246,7 +254,7 @@ function parseElement(el: Element): MathNode {
       const s = (el.textContent ?? '').replace(/\u00a0/g, ' ');
       const variant = el.getAttribute('mathvariant') ?? inherited;
       if (variant && variant !== 'normal' && !/\s/.test(s) && s) return varied(s, variant, false);
-      return SIGNS.test(s) ? txt(s.replace(/\u2212/g, '-'), 'o') : { k: 'txt', s, kind: 'f' };
+      return SIGNS.test(s) ? txt(s.replace(/\u2212/g, '-').replace(/\u2217/g, '*'), 'o') : { k: 'txt', s, kind: 'f' };
     }
     case 'mfrac': {
       const frac: MathNode = { k: 'frac', num: one(el, 0), den: one(el, 1) };
@@ -259,8 +267,9 @@ function parseElement(el: Element): MathNode {
     case 'msub': return beside(one(el, 0), one(el, 1), undefined);
     case 'msup': return beside(one(el, 0), undefined, one(el, 1));
     case 'msubsup': return beside(one(el, 0), one(el, 1), one(el, 2));
-    case 'munder': return under(el, cs);
-    case 'mover': return over(el, cs);
+    // A strut over or under a base (a brace's gap) is no script.
+    case 'munder': return isStrut(cs[1]) ? one(el, 0) : under(el, cs);
+    case 'mover': return isStrut(cs[1]) ? one(el, 0) : over(el, cs);
     case 'munderover': return limits(one(el, 0), one(el, 1), one(el, 2), true);
     // Scripts before a base (LibreOffice's lsub/lsup) ride an empty base in front of it.
     case 'mmultiscripts': {
@@ -289,6 +298,7 @@ function parseElement(el: Element): MathNode {
         open: '', close: '',
       };
     case 'mspace': {
+      if (isStrut(el)) return STRUT;
       const w = parseFloat(el.getAttribute('width') ?? '0');
       return { k: 'space', em: Number.isFinite(w) ? w : 0.167 };
     }
