@@ -1197,7 +1197,15 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
   border-inline-start-width: 0 !important;
 }
 /* A cell spanning rows is drawn on over the rows below its own (`--span-below`), its line
-   between them covered, its borders as its own. */
+   between them covered, its borders as its own; its text runs on over them, so it does not
+   size its first row (columnsFlow.ts grows the last one where the text needs more). */
+:root[data-col-table-grid] .paper .tiptap .columns-node > .tableWrapper > table > tbody > tr > [data-col-span-rows] {
+  contain: size;
+}
+:root[data-col-table-grid] .paper .tiptap .columns-node > .tableWrapper > table > tbody > tr > [data-col-span-rows] > * {
+  position: relative;
+  z-index: 1;
+}
 :root[data-col-table-grid] .paper .tiptap .columns-node > .tableWrapper > table > tbody > tr > [data-col-span-rows]::after {
   content: '';
   position: absolute;

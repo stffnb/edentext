@@ -29,7 +29,9 @@ next column, as in both word processors. With `avoid` Chromium pushed it to the 
 and past the box's last one. `rowsWithin`, which decides where the flow cuts a table at a
 page, opens each column as the plan does (`rowLeadPx`: the spacer's lead and the repeated
 header rows, a row fitting to the pixel): it once let rows the plan could not fit stay, so
-the fragment went to the engine and a row was pushed past its last column.
+the fragment went to the engine and a row was pushed past its last column. A row taller than
+a column runs on from where it starts there, as the engine breaks it; one that would run past
+the last column goes to the next page (WebKit cut it off once a fragment started lower).
 
 ## Repeated header rows
 
@@ -39,7 +41,11 @@ column break the table crosses, not only at a page's; taken from its documented 
 not probed here). The plan reserves their height as part of the cut's `rowLead`, and
 `drawPlan`'s spacer row gets a copy of each header row after it (`data-col-header`, a widget
 out of the rows `tableRowEls` reads, no caret, no pointer), rebuilt when the header changes.
-A continuation table on the next page does not repeat them yet.
+A part the flow cut off at a page (`joinPrev`, opening its section) repeats the first part's
+header rows the same way (`continuationHeads`, copies before its first row; its own
+`repeatHeader` is not drawn, `headerRowsOf` reads the copies). They go in a pass of their own
+before the plan, which measures them as the first slice's lead: put in with the plan, the
+grown fragment read as a spilled one and was left to the engine.
 
 ## Firefox: rows of their own
 
@@ -53,8 +59,11 @@ row in percent, a start margin over the columns a cell from above spans
 (`data-col-after-span`), and for a cell spanning rows the height of the rows below it
 (`--span-below`), over which a `::after` draws it on with its own borders and fill. Not a
 negative margin: in a multi-column box Firefox grows the flex row by the item's overhang
-(probed). Such a cell's text taller than its first row grows that row, where a table grows
-the last row it spans. A grid broke between rows but never inside a grid item, so a tall
+(probed). Such a cell is `contain: size`, its text above the `::after`, so it does not size
+its first row; text taller than the rows it spans grows the last of them by a `min-height`
+on that row's cells (`spanGrowth`, from the cells' contents, not the grown rows), as
+LibreOffice and WebKit do. Chromium's own table shares the excess out over the rows (R108).
+A grid broke between rows but never inside a grid item, so a tall
 row there was clipped.
 
 Collapsed borders draw a shared edge once, the wider winning. The flex rows draw it once
@@ -88,7 +97,8 @@ with space above was never planned.
 `tests/dom/columnFill.mjs` `checkColumnTables` (in `tests/dom/run.mjs`): a balanced section
 splits its table over both columns with the header kept with the row below, a table paging
 over two pages (a row spanning both columns, 1.5pt borders), a row taller than a column
-below a cell spanning two rows split, a balanced section with space above; no row outside
-its section's box, a header copy at each column top of a repeating table and none
-elsewhere, and in Firefox each shared edge as wide as its border; then Enter and a letter
+below a cell spanning two rows split, a balanced section with space above, a cell spanning
+two one-line rows with eight lines; no row outside its section's box, a header copy at each
+column top of a repeating table and its parts on later pages and none elsewhere, the last
+spanned row grown (not in Chromium), and in Firefox each shared edge as wide as its border; then Enter and a letter
 in a cell of the paging table, and the same again.

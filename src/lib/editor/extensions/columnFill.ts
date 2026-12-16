@@ -160,6 +160,17 @@ export const rowHeight = (r: HTMLTableRowElement): number => rowRects(r).reduce(
 export const tableRowEls = (table: Element): HTMLTableRowElement[] =>
   Array.from(table.querySelectorAll<HTMLTableRowElement>(':scope > tbody > tr:not([data-col-spacer], [data-col-header])'));
 
+/** The rows a table repeats at a column's top: its own first rows, or on a continuation
+ *  (a part cut off at a page) the copies of its head's that open it. */
+export function headerRowsOf(table: Element): HTMLTableRowElement[] {
+  const rows = tableRowEls(table);
+  const own = headerRowCount((table as HTMLElement).dataset.repeatHeader, rows.length);
+  if (own) return rows.slice(0, own);
+  const out: HTMLTableRowElement[] = [];
+  for (let tr = rows[0]?.previousElementSibling; tr instanceof HTMLTableRowElement && tr.dataset.colHeader; tr = tr.previousElementSibling) out.unshift(tr);
+  return out;
+}
+
 // A table as slices between which a column may start: its rows, a row span or the repeated
 // header rows with the row after them kept as one; the space around the rows rides the ends.
 // Measured spanning the columns at one column's width: WebKit's rows in columns carry a
@@ -185,6 +196,7 @@ function rowUnits(el: HTMLElement, table: HTMLElement, scale: number): RowSlices
   const frags = Array.from(el.getClientRects()).filter((r) => r.height > 0);
   if (!trs.length || !frags.length) return null;
   const header = headerRowCount(table.dataset.repeatHeader, trs.length);
+  const repeated = headerRowsOf(table);
   const units: number[] = [];
   const rows: number[] = [];
   let reach = 0;
@@ -204,8 +216,8 @@ function rowUnits(el: HTMLElement, table: HTMLElement, scale: number): RowSlices
   if (lead < -1 || tail < -1) return null;
   units[0] += Math.max(0, lead);
   units[units.length - 1] += Math.max(0, tail);
-  const headerPx = trs.slice(0, header).reduce((sum, tr) => sum + rowHeight(tr), 0) / scale;
-  return { units: units.map((u) => u / scale), rows, header, headerPx };
+  const headerPx = repeated.reduce((sum, tr) => sum + rowHeight(tr), 0) / scale;
+  return { units: units.map((u) => u / scale), rows, header: repeated.length, headerPx };
 }
 
 // A block's slices from its rendered lines. Each line's box starts its half leading above

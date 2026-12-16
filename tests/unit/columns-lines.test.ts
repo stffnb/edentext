@@ -77,6 +77,10 @@ describe('rowsWithin', () => {
     expect(rowsWithin([30, 30, 30, 30, 30], 50, 100, 2)).toBe(4);
     // A row taller than a column still takes an empty one.
     expect(rowsWithin([150, 30], 0, 100, 2)).toBe(2);
+    // One below other rows runs on from where it starts, as the engine breaks it; one that
+    // would run past the last column is left for the next page.
+    expect(rowsWithin([60, 120, 10], 0, 100, 2)).toBe(3);
+    expect(rowsWithin([60, 150, 10], 0, 100, 2)).toBe(1);
   });
 });
 

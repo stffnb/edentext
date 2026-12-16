@@ -16,7 +16,7 @@ import { tabStopsKey } from './tabStops';
 import { writesLayout } from '../layoutWriter';
 import { headerRowCount } from '../../utils/headerRows';
 import { changedRanges } from '../changedRanges';
-import { balanceColumns, fillColumns, measureColumnBlocks, rowHeight, rowsTearInColumns, tablesWholeInColumns, ROW_LEAD_PX, tableRowEls, type ColumnPlan, type MeasuredBlock } from './columnFill';
+import { balanceColumns, fillColumns, measureColumnBlocks, rowHeight, rowsTearInColumns, tablesWholeInColumns, ROW_LEAD_PX, headerRowsOf, tableRowEls, type ColumnPlan, type MeasuredBlock } from './columnFill';
 
 // Cross-page column flow: keeps a columns chain's fragmentation in sync with the
 // page grid (split an overflowing fragment at a block or line boundary, pull a
@@ -228,6 +228,17 @@ export function rowsWithin(heights: number[], startPx: number, columnPx: number,
   let empty = at <= 0;
   let n = 0;
   for (const h of heights) {
+    if (h > columnPx) {
+      // Taller than a column: its section is left to the engine (data-col-free-rows), which
+      // breaks it where it starts, on into the next columns; past the last one it is cut.
+      const end = col * columnPx + at + h;
+      if (end > count * columnPx) break;
+      col = Math.floor(end / columnPx);
+      at = end - col * columnPx;
+      empty = at <= 0;
+      n++;
+      continue;
+    }
     if (!empty && at + h > columnPx) { col++; at = lead; }
     if (col >= count) break;
     at += h;
@@ -240,9 +251,15 @@ export function rowsWithin(heights: number[], startPx: number, columnPx: number,
 // Where a table's rows open a column they go on in: below the spacer row's lead and the
 // copy of its repeated header rows.
 function rowLeadPx(rows: HTMLTableRowElement[], scale: number): number {
-  const table = rows[0]?.closest('table') as HTMLElement | null;
-  const header = headerRowCount(table?.dataset.repeatHeader, rows.length);
-  return ROW_LEAD_PX + rows.slice(0, header).reduce((s, r) => s + rowHeight(r) / scale, 0);
+  const table = rows[0]?.closest('table');
+  return ROW_LEAD_PX + (table ? headerRowsOf(table) : []).reduce((s, r) => s + rowHeight(r) / scale, 0);
+}
+
+// The header copies above a continuation's first row, which its rows start below.
+function rowsTopPx(rows: HTMLTableRowElement[], scale: number): number {
+  let px = 0;
+  for (let tr = rows[0]?.previousElementSibling; tr instanceof HTMLTableRowElement && tr.dataset.colHeader; tr = tr.previousElementSibling) px += rowHeight(tr) / scale;
+  return px;
 }
 
 // Whether a table may be cut above row `r`: no cell of the rows above reaches into it.
@@ -444,7 +461,7 @@ export const ColumnsFlow = Extension.create({
           const block = frag.node.child(blockIndex);
           const rows = children[blockIndex] && tableRows(children[blockIndex], block);
           if (!rows || rows.length < 2) return false;
-          const fit = rowsWithin(rowHeights(rows, scale), startPx, columnPx, count, rowLeadPx(rows, scale));
+          const fit = rowsWithin(rowHeights(rows, scale), startPx + rowsTopPx(rows, scale), columnPx, count, rowLeadPx(rows, scale));
           const map = TableMap.get(block);
           let r = Math.min(fit, rows.length - 1);
           while (r > 0 && !rowBoundaryFree(map, r)) r--;
@@ -492,7 +509,7 @@ export const ColumnsFlow = Extension.create({
           const headIsJoinPrev = isJoinedPair(node.child(node.childCount - 1), headBlock);
           if (headBlock.type.name === 'table') {
             const first = tableRows(nextFirst, headBlock)?.[0];
-            const row = first ? rowHeight(first) / scale : blockHeightPx(nextFirst, scale) / count;
+            const row = first ? rowHeight(first) / scale + rowsTopPx([first], scale) : blockHeightPx(nextFirst, scale) / count;
             return { headIsJoinPrev, need: Math.max(row, MIN_BLOCK_PX) };
           }
           const headLines = headBlock.type.name === 'paragraph' ? lineRects(nextFirst) : [];
@@ -573,7 +590,7 @@ export const ColumnsFlow = Extension.create({
             const last = node.childCount - 1;
             const lastRows = node.child(last).type.name === 'table' ? tableRows(children[last], node.child(last)) : null;
             const overflows = lastRows
-              ? rowsWithin(rowHeights(lastRows, scale), spans.start[last], available, count, rowLeadPx(lastRows, scale)) < lastRows.length
+              ? rowsWithin(rowHeights(lastRows, scale), spans.start[last] + rowsTopPx(lastRows, scale), available, count, rowLeadPx(lastRows, scale)) < lastRows.length
               : usedPerColumn > available - SAFETY_PX;
             if (overflows) {
               // Overflow. Same first-block fit test (incl. margin) as pageBreaks'
@@ -723,7 +740,25 @@ export const ColumnsFlow = Extension.create({
         // The live markup of a table's first `count` rows, to repeat at a column's top.
         function headerCopies(tablePos: number, count: number): string[] {
           const table = (editorView.nodeDOM(tablePos) as HTMLElement | null)?.querySelector(':scope > table');
-          return table ? tableRowEls(table).slice(0, count).map(headerRowMarkup) : [];
+          return table ? headerRowsOf(table).slice(0, count).map(headerRowMarkup) : [];
+        }
+        // A table part a page cut off (joinPrev, opening its section) repeats the header rows
+        // of the table's first part, as both word processors repeat them on each new page.
+        function continuationHeads(frags: Fragment[]): { pos: number; heads: string[] }[] {
+          const out: { pos: number; heads: string[] }[] = [];
+          let head: { pos: number; node: PMNode } | null = null;
+          for (let i = 0; i < frags.length; i++) {
+            const { pos, node } = frags[i];
+            const adjacent = i > 0 && frags[i - 1].pos + frags[i - 1].node.nodeSize === pos;
+            node.forEach((child, offset) => {
+              const at = pos + 1 + offset;
+              if (child.type.name !== 'table') { head = null; return; }
+              if (!child.attrs.joinPrev || (offset === 0 && !adjacent)) { head = { pos: at, node: child }; return; }
+              const count = head ? headerRowCount(head.node.attrs.repeatHeader, head.node.childCount) : 0;
+              if (head && count) out.push({ pos: at + 1, heads: headerCopies(head.pos, count) });
+            });
+          }
+          return out;
         }
         // Firefox's flex rows (editor.css) place a table's cells by the order they come in: in a
         // table with merged cells each takes its share of the row, skips the columns a cell from
@@ -747,6 +782,7 @@ export const ColumnsFlow = Extension.create({
               for (let k = from; k < to; k++) w += widths[k];
               return Number.isFinite(total) && total > 0 ? `${Math.round((w / total) * 1e5) / 1e3}%` : `${Math.round(((to - from) / map.width) * 1e5) / 1e3}%`;
             };
+            const grow = spanGrowth(table, trs, scale);
             const seen = new Set<number>();
             for (let r = 0; r < map.height; r++) {
               let end = 0;
@@ -759,6 +795,7 @@ export const ColumnsFlow = Extension.create({
                 const cell = table.nodeAt(at);
                 if (!cell) continue;
                 let style = `box-sizing:border-box;flex:0 0 ${share(rect.left, rect.right)}`;
+                if (grow[r] && rect.bottom - rect.top === 1) style += `;min-height:${grow[r]}px`;
                 if (rect.left > end) style += `;margin-inline-start:${share(end, rect.left)}`;
                 let spans = false;
                 const dom = editorView.nodeDOM(tablePos + 1 + at);
@@ -781,6 +818,38 @@ export const ColumnsFlow = Extension.create({
           });
           return out;
         }
+        // A cell spanning rows takes no part in its first row's height (editor.css); its text
+        // taller than the rows it spans grows the last of them, as a table does: per row the
+        // height its cells of one row then take, or 0.
+        function spanGrowth(table: PMNode, trs: HTMLTableRowElement[], scale: number): number[] {
+          const need = (cell: HTMLElement) => {
+            const kids = Array.from(cell.children).filter((k) => getComputedStyle(k).position !== 'absolute');
+            if (!kids.length) return 0;
+            const cs = getComputedStyle(cell);
+            const top = kids[0].getBoundingClientRect().top - (parseFloat(getComputedStyle(kids[0]).marginTop) || 0) * scale;
+            const end = kids[kids.length - 1];
+            const bottom = end.getBoundingClientRect().bottom + (parseFloat(getComputedStyle(end).marginBottom) || 0) * scale;
+            return (bottom - top) / scale + ['borderTopWidth', 'paddingTop', 'paddingBottom', 'borderBottomWidth'].reduce((sum, p) => sum + (parseFloat(cs[p as 'paddingTop']) || 0), 0);
+          };
+          const natural = trs.map((tr, k) => Math.max(Number(table.maybeChild(k)?.attrs.rowHeight) || 0,
+            ...Array.from(tr.cells).filter((c) => c.rowSpan <= 1).map(need)));
+          const grow = trs.map(() => 0);
+          trs.forEach((tr, r) => {
+            for (const cell of Array.from(tr.cells)) {
+              const last = Math.min(r + cell.rowSpan, trs.length) - 1;
+              if (last <= r) continue;
+              let excess = need(cell);
+              for (let k = r; k <= last; k++) excess -= natural[k];
+              if (excess > 0.5) grow[last] = Math.max(grow[last], Math.ceil((natural[last] + excess) * 100) / 100);
+            }
+          });
+          return grow;
+        }
+        function leadDecos(leads: { pos: number; heads: string[] }[]): Decoration[] {
+          return leads.flatMap((l) => l.heads.map((html, k) => Decoration.widget(l.pos, () => headerCopyRow(html), {
+            side: -9 + Math.min(k, 8), key: `col-lead:${k}:${html}`, colLeadRow: true, ...(k === 0 && { colLead: l.heads.join('') }),
+          })));
+        }
 
         // Sequential-fill heights: a fragment with a continuation spans its page slot;
         // an open last fragment hugs its content (plus slack) so typing fills column 1
@@ -792,6 +861,21 @@ export const ColumnsFlow = Extension.create({
           const scale = getScale();
           const items: { from: number; to: number; height: number; plan: boolean; free: boolean }[] = [];
           const widgets: Drawn['spacers'] = [];
+          // A continuation's header copies go in first, so its plan is measured with them;
+          // its plan and spill memory are of the rows without them.
+          const leads = continuationHeads(frags);
+          const leadKey = leads.map((l) => `${l.pos}:${l.heads.join('')}`).join('|');
+          const liveLeads = decorations.find(undefined, undefined, (spec) => spec.colLead !== undefined);
+          if (leadKey !== liveLeads.map((d) => `${d.from}:${d.spec.colLead}`).join('|')) {
+            const doc = editorView.state.doc;
+            decorations = decorations.remove(decorations.find(undefined, undefined, (spec) => !!spec.colLeadRow)).add(doc, leadDecos(leads));
+            for (const { node } of frags) {
+              planned.delete(node);
+              spilled.delete(node);
+            }
+            editorView.dispatch(editorView.state.tr.setMeta(FLOW_TX, true).setMeta(FORCE_PAGE_RECALC, true).setMeta(LAYOUT_ANSWER, true));
+            return;
+          }
 
           for (let i = 0; i < frags.length; i++) {
             const { pos, node } = frags[i];
@@ -852,7 +936,7 @@ export const ColumnsFlow = Extension.create({
           const cells = tablesWholeInColumns() ? items.flatMap((d) => mergedCellPlaces(d.from, scale)) : [];
           const key = keyOf(
             [...items.map((d) => `${d.from}:${d.to}:${style(d.height)}:${d.plan}:${d.free}`), ...cells.map((c) => `${c.from}:${c.style}`)],
-            widgets.map((w, i) => `${w.pos}:${w.height}:${w.columns ?? 0}:${heads[i].join('')}`),
+            [...widgets.map((w, i) => `${w.pos}:${w.height}:${w.columns ?? 0}:${heads[i].join('')}`), ...leads.map((l) => `lead:${l.pos}:${l.heads.join('')}`)],
           );
           const found = decorations.find();
           const live = keyOf(
@@ -860,10 +944,13 @@ export const ColumnsFlow = Extension.create({
               ...found.filter((d) => d.spec.block).map((d) => `${d.from}:${d.to}:${d.spec.block.style}:${d.spec.block['data-col-plan'] !== undefined}:${d.spec.block['data-col-free-rows'] !== undefined}`),
               ...found.filter((d) => d.spec.colCell !== undefined).map((d) => `${d.from}:${d.spec.colCell}`),
             ],
-            found.filter((d) => d.spec.colSpacer !== undefined).map((d) => `${d.from}:${d.spec.colSpacer}:${d.spec.colSpacerColumns}:${d.spec.colHeads}`),
+            [
+              ...found.filter((d) => d.spec.colSpacer !== undefined).map((d) => `${d.from}:${d.spec.colSpacer}:${d.spec.colSpacerColumns}:${d.spec.colHeads}`),
+              ...found.filter((d) => d.spec.colLead !== undefined).map((d) => `lead:${d.from}:${d.spec.colLead}`),
+            ],
           );
           if (key === live) return;
-          decorations = items.length
+          decorations = items.length || leads.length
             ? DecorationSet.create(editorView.state.doc, [
               ...items.map((d) => blockDeco(d.from, d.to, { style: style(d.height), ...(d.plan && { 'data-col-plan': '' }), ...(d.free && { 'data-col-free-rows': '' }) })),
               ...cells.map((c) => Decoration.node(c.from, c.to, { style: c.style, ...(c.afterSpan && { 'data-col-after-span': '' }), ...(c.spans && { 'data-col-span-rows': '' }) }, { colCell: c.style })),
@@ -876,6 +963,7 @@ export const ColumnsFlow = Extension.create({
                   side: -9 + Math.min(k, 8), key: `col-head:${k}:${html}`, colHead: true,
                 })),
               ]),
+              ...leadDecos(leads),
             ])
             : DecorationSet.empty;
           // Re-render + let pageBreaks re-measure the new box heights: an answer to its pass,
@@ -972,7 +1060,7 @@ export const ColumnsFlow = Extension.create({
         function relayoutChanged(el: HTMLElement, pos: number, node: PMNode): void {
           if (!rowsTearInColumns()) return;
           const decos = decorations.find(pos, pos + node.nodeSize)
-            .map((d) => `${d.from - pos}:${d.spec.colSpacer ?? ''}:${d.spec.colHeads ?? ''}:${d.spec.block?.style ?? ''}`).join('|');
+            .map((d) => `${d.from - pos}:${d.spec.colSpacer ?? ''}:${d.spec.colHeads ?? d.spec.colLead ?? ''}:${d.spec.block?.style ?? ''}`).join('|');
           const last = relaid.get(el);
           const scale = getScale();
           if (last?.node === node && last.decos === decos && last.scale === scale) return;

@@ -86,7 +86,8 @@ function applyTableStyleAttr(node: PMNode, table: HTMLElement): void {
   else delete table.dataset.keepRows;
   if (node.attrs.keepNext === true) table.dataset.keepNext = 'true';
   else delete table.dataset.keepNext;
-  const header = headerRowCount(node.attrs.repeatHeader, node.childCount);
+  // A continuation (joinPrev) repeats its first part's rows instead, as copies (columnsFlow.ts).
+  const header = node.attrs.joinPrev ? 0 : headerRowCount(node.attrs.repeatHeader, node.childCount);
   if (header) table.dataset.repeatHeader = String(header);
   else delete table.dataset.repeatHeader;
   // A section can open with a table, so it carries the two flags a paragraph does.
