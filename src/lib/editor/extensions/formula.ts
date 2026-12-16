@@ -3,7 +3,7 @@ import type { Node as PMNode } from '@tiptap/pm/model';
 import { atomAttrTr, inlineMargin, parseWrapGap, wrapGapText, type WrapGap } from './image';
 import { cmToPx } from '../../storage/pageMargins';
 import { astToLatex, parseLatex } from '../../math/latex';
-import { mathmlDocument, parseMathml } from '../../math/mathml';
+import { mathmlDocument, parseMathml, type FormulaSpacing } from '../../math/mathml';
 import { fitWhenPlaced, lowerAccents } from '../../math/engineFit';
 
 // Inline atom for a mathematical formula. It stores only the LaTeX source; the MathML
@@ -21,6 +21,8 @@ export interface FormulaAttrs {
   /** Fractions and limits at full size (true) or small (false); null: as `display`. An ODF
    *  formula object is drawn at full size wherever it stands. */
   displayStyle?: boolean | null;
+  /** 'lo': spaced as LibreOffice draws a formula object (an ODF one's), null: as TeX and Word. */
+  spacing?: FormulaSpacing;
   /** The box a file stores for the formula, in cm, and how far the bottom of its margin
    *  box hangs below the baseline (null: centred on the character area). Gone once the
    *  source changes. */
@@ -42,8 +44,8 @@ declare module '@tiptap/core' {
 
 // The <math> markup for a formula, built from our own AST — never from foreign XML,
 // so setting it as innerHTML can't smuggle in scripted annotation-xml.
-export function formulaMathml(latex: string, display: boolean, displayStyle: boolean | null = null): string {
-  return mathmlDocument(parseLatex(latex), display, undefined, undefined, displayStyle);
+export function formulaMathml(latex: string, display: boolean, displayStyle: boolean | null = null, spacing: FormulaSpacing = null): string {
+  return mathmlDocument(parseLatex(latex), display, undefined, undefined, displayStyle, spacing);
 }
 
 export const Formula = Node.create({
@@ -72,6 +74,11 @@ export const Formula = Node.create({
         default: null,
         parseHTML: (el) => ({ true: true, false: false } as Record<string, boolean>)[el.getAttribute('data-display-style') ?? ''] ?? null,
         renderHTML: (attrs) => (attrs.displayStyle == null ? {} : { 'data-display-style': String(attrs.displayStyle) }),
+      },
+      spacing: {
+        default: null,
+        parseHTML: (el) => (el.getAttribute('data-spacing') === 'lo' ? 'lo' : null),
+        renderHTML: (attrs) => (attrs.spacing === 'lo' ? { 'data-spacing': 'lo' } : {}),
       },
       ...Object.fromEntries((['width', 'height', 'drop'] as const).map((name) => [name, {
         default: null,
@@ -148,7 +155,7 @@ export const Formula = Node.create({
  *  (the node view's, and the static print page's). */
 export function renderFormula(dom: HTMLElement, attrs: Record<string, unknown>): void {
   const style = (attrs.displayStyle ?? null) as boolean | null;
-  dom.innerHTML = formulaMathml(attrs.latex as string, !!attrs.display, style);
+  dom.innerHTML = formulaMathml(attrs.latex as string, !!attrs.display, style, attrs.spacing === 'lo' ? 'lo' : null);
   lowerAccents(dom);
   // A stored box sets the line as the file's own layout did; the formula is centred in it.
   const { width, height, drop } = attrs as unknown as FormulaAttrs;
@@ -179,7 +186,7 @@ class FormulaView {
     this.dom.addEventListener('dblclick', (e) => {
       e.preventDefault();
       window.dispatchEvent(new CustomEvent(EDIT_FORMULA_EVENT, {
-        detail: { pos: getPos(), latex: this.node.attrs.latex, display: this.node.attrs.display, displayStyle: this.node.attrs.displayStyle },
+        detail: { pos: getPos(), latex: this.node.attrs.latex, display: this.node.attrs.display, displayStyle: this.node.attrs.displayStyle, spacing: this.node.attrs.spacing },
       }));
     });
   }
@@ -190,7 +197,7 @@ class FormulaView {
 
   update(node: PMNode) {
     if (node.type.name !== 'formula') return false;
-    if ((['latex', 'display', 'displayStyle', 'width', 'height', 'drop', 'wrapDist'] as const).some((k) => node.attrs[k] !== this.node.attrs[k])) {
+    if ((['latex', 'display', 'displayStyle', 'spacing', 'width', 'height', 'drop', 'wrapDist'] as const).some((k) => node.attrs[k] !== this.node.attrs[k])) {
       this.node = node;
       this.dom.setAttribute('data-formula', (node.attrs.latex as string) ?? '');
       if (node.attrs.display) this.dom.setAttribute('data-display', 'true');

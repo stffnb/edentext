@@ -10,6 +10,7 @@
     initialLatex = '',
     initialDisplay = false,
     displayStyle = null,
+    spacing = null,
     onApply,
   }: {
     open?: boolean;
@@ -17,6 +18,7 @@
     initialDisplay?: boolean;
     /** The edited formula's own style (formula.ts), kept by Apply. */
     displayStyle?: boolean | null;
+    spacing?: 'lo' | null;
     onApply: (latex: string, display: boolean) => void;
   } = $props();
 
@@ -101,7 +103,7 @@
     else if (!open && el.open) el.close();
   });
 
-  const preview = $derived(formulaMathml(latex || '\\square ', display, displayStyle));
+  const preview = $derived(formulaMathml(latex || '\\square ', display, displayStyle, spacing));
   let previewEl = $state<HTMLElement | null>(null);
   $effect(() => { void preview; if (previewEl) { lowerAccents(previewEl); fitRadicals(previewEl); } });
 

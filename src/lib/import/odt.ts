@@ -1001,7 +1001,8 @@ function convertFormulaFrame(frame: Element, ctx: Ctx): Node | null {
   // stated displaystyle (our own files) says otherwise.
   const display = aloneInParagraph(frame), style = got.displayStyle;
   const own = style == null ? true : style === display ? null : style;
-  return { type: 'formula', attrs: { latex, display, ...(own != null ? { displayStyle: own } : {}), ...formulaFrameBox(frame, ctx), ...(gap ? { wrapDist: gap } : {}) } };
+  // LibreOffice draws it with its own spacing, whoever wrote it.
+  return { type: 'formula', attrs: { latex, display, spacing: 'lo', ...(own != null ? { displayStyle: own } : {}), ...formulaFrameBox(frame, ctx), ...(gap ? { wrapDist: gap } : {}) } };
 }
 
 // The frame's stored box is what LibreOffice lays the line out with: it never re-typesets

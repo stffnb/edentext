@@ -37,7 +37,17 @@ function slot(n: MathNode): string {
 const isOp = (n: MathNode | undefined): boolean => !n || n.k === 'space' || (n.k === 'txt' && n.kind === 'o');
 const opensBracket = (n: MathNode | undefined): boolean => isOp(n) || ((n?.k === 'fence' || n?.k === 'matrix') && !!n.open);
 
+// LibreOffice spacing: every neighbour in a row a tenth of the font apart (its 10 % horizontal
+// distance), operators and relations too, where TeX sets relations a quarter em off.
+let loSpacing = false;
+const LO_GAP = '<mspace width="0.1em"/>';
+
 function rowMathml(xs: MathNode[]): string {
+  if (loSpacing) {
+    // A function name keeps its thin space before the argument (measured alike there).
+    return xs.map((n, i) => (!i ? '' : isFunc(xs[i - 1]) ? THIN : LO_GAP) + (isFunc(n) ? `<mrow>${astToMathml(n)}<mo>&#x2061;</mo></mrow>`
+      : n.k === 'txt' && n.kind === 'o' ? astToMathml(n).replace(/^<mo/, '<mo lspace="0" rspace="0"') : astToMathml(n))).join('');
+  }
   return xs.map((n, i) => {
     if (!isFunc(n)) return astToMathml(n);
     // The mrow keeps Firefox from adding a space of its own after the name.
@@ -127,11 +137,17 @@ export function astToMathml(n: MathNode): string {
   }
 }
 
+/** Where a formula's spacing comes from: null TeX's (MathML's, Word's), 'lo' LibreOffice's. */
+export type FormulaSpacing = 'lo' | null;
+
 // The full <math> element for one formula. `displayStyle` (default: as `display`) sets
 // fractions and limits at full size in an inline formula, or small in a displayed one.
-export function mathmlDocument(latexAst: MathNode, display: boolean, latex?: string, starMath?: string, displayStyle?: boolean | null): string {
+export function mathmlDocument(latexAst: MathNode, display: boolean, latex?: string, starMath?: string, displayStyle?: boolean | null, spacing: FormulaSpacing = null): string {
+  loSpacing = spacing === 'lo';
+  let inner: string;
+  try { inner = astToMathml(latexAst); } finally { loSpacing = false; }
   // A table sets its cells small; one at full size throughout (LibreOffice's) keeps them so.
-  const body = `<mrow>${astToMathml(latexAst)}</mrow>`.replace(/<mtable>/g, displayStyle ? '<mtable displaystyle="true">' : '<mtable>');
+  const body = `<mrow>${inner}</mrow>`.replace(/<mtable>/g, displayStyle ? '<mtable displaystyle="true">' : '<mtable>');
   // The LaTeX source rides along so our own documents re-import losslessly; a foreign
   // reader ignores the annotation and renders the presentation markup (LibreOffice its StarMath).
   const sm = starMath != null ? `<annotation encoding="StarMath 5.0">${esc(starMath)}</annotation>` : '';

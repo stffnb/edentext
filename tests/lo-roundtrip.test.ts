@@ -575,6 +575,7 @@ describe.skipIf(!SOFFICE)('LibreOffice round-trip (needs soffice on PATH)', () =
     const lost = constructs.filter((src, i) => found[2 + i]?.attrs?.latex !== src)
       .map((src) => `${src} → ${found[2 + constructs.indexOf(src)]?.attrs?.latex}`);
     check('LO math: every construct survives', lost.length === 0, lost);
+    check('LO math: an ODF formula is spaced as LibreOffice draws it', found.every((f) => f.attrs?.spacing === 'lo'), found.map((f) => f.attrs?.spacing));
     check('LO math: inline source survives', found[0]?.attrs?.latex === inline, found[0]?.attrs?.latex);
     check('LO math: display source survives', found[1]?.attrs?.latex === block, found[1]?.attrs?.latex);
     // LibreOffice writes display="block" on every formula it re-saves, so the flag is

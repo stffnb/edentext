@@ -47,6 +47,19 @@ StarMath parser was not needed, since the MathML is otherwise complete.
 - **A sign typed as text** (`"="` → `<mtext>=</mtext>`) is read as the sign: LibreOffice draws
   both alike (probed), so it gets the operator's spacing here too.
 
+## Spacing
+
+LibreOffice sets every neighbour in a formula row a tenth of the font apart (its 10 %
+horizontal distance), relations and binary operators included; TeX, MathML and Word set
+`=` a quarter em off each side and letters tight. Probed at 12pt (ink gaps, LibreOffice
+26.8 PDF against Chromium): `a=b` 2.3pt against our 4.3, `a+b` 2.1 against 3.6, `ab` 2.5
+against 0.9; after a function name both leave ~2.5. So an imported ODF formula carries
+`spacing: 'lo'` (LibreOffice draws any formula object so, whoever wrote it), and `rowMathml`
+then puts a 0.1em `mspace` between neighbours and no operator spacing (a thin space after
+a function name): the same probes land within 0.4pt. Only the screen takes it (node view,
+dialog preview, pictures of the page); the files keep their application's spacing, so a
+DOCX formula stays TeX-spaced as Word draws it, and the attribute is not written anywhere.
+
 ## The stored box
 
 **A box narrower than the formula** (`engineFit.ts` `boxFit`): centred in it, ours reached over
