@@ -91,6 +91,7 @@ import { TableCellPadding } from './extensions/tableCellPadding';
 import { TableHeaderRow } from './extensions/tableHeaderRow';
 import { TableStyle } from './extensions/tableStyle';
 import { TrailingNode } from './extensions/trailingNode';
+import { CaretInText } from './extensions/caretInText';
 import { AutoList, emphasisRules } from './extensions/autoList';
 import { Overwrite } from './extensions/overwrite';
 import { Image } from './extensions/image';
@@ -492,6 +493,8 @@ export const extensions = [
   // Guarantees a paragraph after a trailing table so the cursor isn't trapped
   // and the user can keep writing below a table at the document's end.
   TrailingNode,
+  // A caret a command left between blocks goes into the nearest text.
+  CaretInText,
   // Undo and redo run on whichever history is in use (undo.ts).
   History.extend({
     addCommands: () => ({
