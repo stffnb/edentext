@@ -65,6 +65,10 @@ export const tableDocx = () => docx([
   para(run('Lead five')) + table([row([['Top'], ['x']]), row([Array.from({ length: 8 }, (_, l) => `Span line ${l + 1}`), ['one']]).replace('<w:tcPr>', '<w:tcPr><w:vMerge w:val="restart"/>'),
     row([['—'], ['two']]).replace(/<w:tcPr>.*?<\/w:tc>/, '<w:tcPr><w:tcW w:w="2200" w:type="dxa"/><w:vMerge/></w:tcPr><w:p/></w:tc>'), row([['After'], ['x']])]) + para(run('End five'), cols),
   para(run('Between 5'), single),
+  // The same on the page, outside any columns.
+  table([row([['Top'], ['x']]), row([Array.from({ length: 8 }, (_, l) => `Page span ${l + 1}`), ['one']]).replace('<w:tcPr>', '<w:tcPr><w:vMerge w:val="restart"/>'),
+    row([['—'], ['two']]).replace(/<w:tcPr>.*?<\/w:tc>/, '<w:tcPr><w:tcW w:w="2200" w:type="dxa"/><w:vMerge/></w:tcPr><w:p/></w:tc>'), row([['After'], ['x']])]),
+  para(run('End six')),
 ].join(''));
 
 // Per table row in a section: its column fragments, and whether it is taller than a column.
@@ -101,18 +105,19 @@ export async function checkColumnTables({ page: tab, check }) {
   await settle(tab, true);
   await tablesHold(tab, check, 'a table in columns breaks between its rows as LibreOffice does: the repeated header with the row below it, a row taller than a column split, none hidden');
   await headersAndEdges(tab, check, 'tables in columns');
-  // LibreOffice and Word grow the last row a cell spans where its text needs more room.
-  const span = await tab.evaluate(() => {
-    const table = [...document.querySelectorAll('.tiptap-host .tiptap > .columns-node table')].find((t) => t.textContent.includes('Span line 1'));
-    const rows = [...table.querySelectorAll(':scope > tbody > tr:not([data-col-spacer], [data-col-header])')];
-    const h = rows.map((r) => Math.round(r.getBoundingClientRect().height));
-    const text = [...table.querySelectorAll('p')].filter((p) => p.textContent.startsWith('Span line')).at(-1).getBoundingClientRect().bottom;
-    return { h, inside: text <= rows[2].getBoundingClientRect().bottom + 1 };
-  });
-  // Chromium's own table layout shares the excess out over the rows (a gap of its own, R108).
-  const shared = (process.env.BROWSER ?? 'chromium') === 'chromium';
-  check(span.inside && (shared || (Math.abs(span.h[1] - span.h[0]) <= 2 && span.h[2] > 3 * span.h[0])),
-    `a cell spanning rows grows the last of them, not its first (${JSON.stringify(span)})`);
+  // LibreOffice and Word grow the last row a cell spans where its text needs more room, in
+  // columns and on the page (Chromium's and Firefox's own tables share it out over the rows).
+  for (const [where, mark] of [['in columns', 'Span line'], ['on the page', 'Page span']]) {
+    const span = await tab.evaluate((mark) => {
+      const table = [...document.querySelectorAll('.tiptap-host .tiptap table')].find((t) => t.textContent.includes(`${mark} 1`));
+      const rows = [...table.querySelectorAll(':scope > tbody > tr:not([data-col-spacer], [data-col-header], [data-page-break-spacer])')];
+      const h = rows.map((r) => Math.round(r.getBoundingClientRect().height));
+      const text = [...table.querySelectorAll('p')].filter((p) => p.textContent.startsWith(mark)).at(-1).getBoundingClientRect().bottom;
+      return { h, inside: text <= rows[2].getBoundingClientRect().bottom + 1 && text >= rows[2].getBoundingClientRect().bottom - 4 };
+    }, mark);
+    check(span.inside && Math.abs(span.h[1] - span.h[0]) <= 2 && span.h[2] > 3 * span.h[0],
+      `a cell spanning rows grows the last of them, not its first, ${where} (${JSON.stringify(span)})`);
+  }
   // Enter in a cell of the paging table: the rows after it stay whole in every fragment.
   const at = await tab.evaluate(() => {
     const p = [...document.querySelectorAll('.tiptap-host .tiptap > .columns-node')[1].querySelectorAll('td p')].find((e) => e.textContent === 'R3 line 2');

@@ -62,7 +62,7 @@ negative margin: in a multi-column box Firefox grows the flex row by the item's 
 (probed). Such a cell is `contain: size`, its text above the `::after`, so it does not size
 its first row; text taller than the rows it spans grows the last of them by a `min-height`
 on that row's cells (`spanGrowth`, from the cells' contents, not the grown rows), as
-LibreOffice and WebKit do. Chromium's own table shares the excess out over the rows (R108).
+LibreOffice and WebKit do; elsewhere `tableRow.ts` grows that row (`tables.md`).
 A grid broke between rows but never inside a grid item, so a tall
 row there was clipped.
 
@@ -100,5 +100,5 @@ over two pages (a row spanning both columns, 1.5pt borders), a row taller than a
 below a cell spanning two rows split, a balanced section with space above, a cell spanning
 two one-line rows with eight lines; no row outside its section's box, a header copy at each
 column top of a repeating table and its parts on later pages and none elsewhere, the last
-spanned row grown (not in Chromium), and in Firefox each shared edge as wide as its border; then Enter and a letter
+spanned row grown (in columns and on the page), and in Firefox each shared edge as wide as its border; then Enter and a letter
 in a cell of the paging table, and the same again.
