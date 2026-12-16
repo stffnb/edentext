@@ -1,7 +1,7 @@
 // OMML face of the formula AST — Word's math markup (`m:oMath`). Same contract as
 // mathml.ts: parse foreign OMML into the AST, never pass it through.
 
-import { type MathNode, row, txt, classify, naryIsUnder, FUNCS, ACCENTS, accentOf, accentNode, isFunc, colorHex, normColor, colored, joinColors } from './latex';
+import { type MathNode, row, txt, classify, naryIsUnder, FUNCS, ACCENTS, accentOf, accentNode, isFunc, colorHex, normColor, colored, joinColors, isBrace, type StrikeDir } from './latex';
 
 export const OMML_NS = 'http://schemas.openxmlformats.org/officeDocument/2006/math';
 const W_NS = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
@@ -66,6 +66,11 @@ export function astToOmml(n: MathNode): string {
     }
     case 'acc': {
       // A line over or under a whole expression is Word's bar, any other accent its m:acc.
+      // A brace is Word's group character, its label a limit over (under) it.
+      if (isBrace(n)) {
+        const top = n.name === 'overbrace';
+        return `<m:groupChr><m:groupChrPr><m:chr m:val="${ACCENTS[n.name].omml}"/><m:pos m:val="${top ? 'top' : 'bot'}"/><m:vertJc m:val="${top ? 'bot' : 'top'}"/><m:ctrlPr/></m:groupChrPr>${slot('m:e', n.x)}</m:groupChr>`;
+      }
       if (n.name === 'overline' || n.name === 'underline') {
         return `<m:bar><m:barPr><m:pos m:val="${n.name === 'overline' ? 'top' : 'bot'}"/><m:ctrlPr/></m:barPr>${slot('m:e', n.x)}</m:bar>`;
       }
@@ -79,6 +84,14 @@ export function astToOmml(n: MathNode): string {
       if (!n.open && !n.close) return table;
       return `<m:d><m:dPr><m:begChr m:val="${attr(n.open)}"/><m:endChr m:val="${attr(n.close)}"/><m:ctrlPr/></m:dPr><m:e>${table}</m:e></m:d>`;
     }
+    case 'phantom': return `<m:phant><m:phantPr><m:show m:val="0"/><m:ctrlPr/></m:phantPr>${slot('m:e', n.x)}</m:phant>`;
+    case 'strike': {
+      const strikes = { h: ['strikeH'], u: ['strikeBLTR'], d: ['strikeTLBR'], x: ['strikeBLTR', 'strikeTLBR'] }[n.dir];
+      const pr = ['hideTop', 'hideBot', 'hideLeft', 'hideRight', ...strikes].map((p) => `<m:${p} m:val="1"/>`).join('');
+      return `<m:borderBox><m:borderBoxPr>${pr}<m:ctrlPr/></m:borderBoxPr>${slot('m:e', n.x)}</m:borderBox>`;
+    }
+    // A size switch has no OMML: Word sizes a run in points, the paragraph's font.
+    case 'size': return astToOmml(n.x);
     // OMML has no measured space; a run of blanks is the closest Word equivalent.
     case 'space': return `<m:r><m:t xml:space="preserve">${n.em >= 1 ? '  ' : ' '}</m:t></m:r>`;
     // A colour is each run's (w:rPr after m:rPr); a run already coloured inside keeps its own.
@@ -227,6 +240,25 @@ export function parseOmmlNode(el: Element): MathNode {
     case 'eqArr': {
       const lines = kids(el).map(parseOmmlNode);
       return lines.length === 2 ? { k: 'frac', num: lines[0], den: lines[1], noBar: true } : row(lines);
+    }
+    // Word's brace over or under; another group character keeps its content.
+    case 'groupChr': {
+      const pr = mChild(el, 'groupChrPr');
+      const name = accentOf(mVal(pr, 'chr') ?? '⏟');
+      const top = (mVal(pr, 'pos') ?? 'bot') === 'top';
+      return name === (top ? 'overbrace' : 'underbrace') ? { k: 'acc', name, x: part(el, 'e') } : part(el, 'e');
+    }
+    // A phantom shows its content unless m:show is off.
+    case 'phant': {
+      const pr = mChild(el, 'phantPr');
+      return pr && mChild(pr, 'show') && !mOn(pr, 'show') ? { k: 'phantom', x: part(el, 'e') } : part(el, 'e');
+    }
+    // A line through a box is a strike (the box itself is not modelled).
+    case 'borderBox': {
+      const pr = mChild(el, 'borderBoxPr');
+      const up = mOn(pr, 'strikeBLTR'), down = mOn(pr, 'strikeTLBR');
+      const dir: StrikeDir | null = up && down ? 'x' : up ? 'u' : down ? 'd' : mOn(pr, 'strikeH') ? 'h' : null;
+      return dir ? { k: 'strike', dir, x: part(el, 'e') } : part(el, 'e');
     }
     case 'limLow': return underOver(part(el, 'e'), part(el, 'lim'), 'sub');
     case 'limUpp': return underOver(part(el, 'e'), part(el, 'lim'), 'sup');

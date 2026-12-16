@@ -15,7 +15,21 @@ export type MathNode =
   | { k: 'acc'; name: string; x: MathNode }
   | { k: 'matrix'; rows: MathNode[][]; open: string; close: string }
   | { k: 'space'; em: number }
-  | { k: 'color'; color: string; x: MathNode };
+  | { k: 'color'; color: string; x: MathNode }
+  | { k: 'phantom'; x: MathNode } // takes its room, draws nothing
+  | { k: 'strike'; dir: StrikeDir; x: MathNode }
+  | { k: 'size'; size: SizeName; x: MathNode };
+
+// A line through: horizontal, up or down the diagonal, or both diagonals.
+export type StrikeDir = 'h' | 'u' | 'd' | 'x';
+export const STRIKE_CMD: Record<StrikeDir, string> = { h: 'sout', u: 'cancel', d: 'bcancel', x: 'xcancel' };
+// The size switches, by their size against the formula's; a file's size snaps to the nearest.
+export const SIZES = { tiny: 0.5, scriptsize: 0.7, footnotesize: 0.8, small: 0.9, large: 1.2, Large: 1.44, LARGE: 1.728, huge: 2.074, Huge: 2.488 };
+export type SizeName = keyof typeof SIZES;
+export function nearestSize(ratio: number): SizeName | null {
+  if (!(ratio > 0) || Math.abs(Math.log(ratio)) < 0.05) return null;
+  return (Object.keys(SIZES) as SizeName[]).reduce((a, b) => (Math.abs(Math.log(SIZES[b] / ratio)) < Math.abs(Math.log(SIZES[a] / ratio)) ? b : a));
+}
 
 export const row = (xs: MathNode[]): MathNode => (xs.length === 1 ? xs[0] : { k: 'row', xs });
 export const txt = (s: string, kind: TxtKind): MathNode => ({ k: 'txt', s, kind });
@@ -91,13 +105,17 @@ export const ACCENTS: Record<string, AccentDef> = {
   ddot: { mathml: '¨', omml: '̈' }, dddot: { mathml: '⋯', omml: '⃛' }, check: { mathml: 'ˇ', omml: '̌' },
   breve: { mathml: '˘', omml: '̆' }, acute: { mathml: '´', omml: '́' },
   grave: { mathml: '`', omml: '̀' }, mathring: { mathml: '˚', omml: '̊' },
+  overbrace: { mathml: '⏞', omml: '⏞', wide: true }, underbrace: { mathml: '⏟', omml: '⏟', wide: true, under: true },
 };
+// A brace's label is a script over (under) it, as TeX's \overbrace{x}^{n}.
+export const isBrace = (n: MathNode): boolean => n.k === 'acc' && (n.name === 'overbrace' || n.name === 'underbrace');
 // Every mark a file may use for an accent, spacing or combining, to its name.
 const ACCENT_BY_CHAR: Record<string, string> = {
   '^': 'hat', '̂': 'hat', '~': 'tilde', '̃': 'tilde', '̄': 'bar', '̅': 'bar',
   '⃗': 'vec', '⃑': 'vec', '̇': 'dot', '̈': 'ddot', '⃛': 'dddot', '̌': 'check',
   '̆': 'breve', '́': 'acute', '̀': 'grave', '̊': 'mathring',
   '‾': 'overline', '_': 'underline', '̲': 'underline', '̱': 'underline',
+  '⏞': 'overbrace', '︷': 'overbrace', '⏟': 'underbrace', '︸': 'underbrace',
 };
 for (const [name, a] of Object.entries(ACCENTS)) if (!a.wide) ACCENT_BY_CHAR[a.mathml] ??= name;
 export const accentOf = (ch: string): string | null => ACCENT_BY_CHAR[ch] ?? null;
@@ -243,11 +261,16 @@ class Parser {
       if (c === '}') break;
       if (stop && this.peekCmd() === stop) break;
       if (c === '&' || (c === '\\' && this.src.startsWith('\\\\', this.i))) break;
-      // \color colours the rest of its group.
+      // \color and the size switches set the rest of their group.
       if (this.peekCmd() === 'color') {
         this.readCmd();
         const color = this.colorArg();
         out.push(colored(color, row(this.parseUntil(stop))));
+        break;
+      }
+      if (Object.hasOwn(SIZES, this.peekCmd() ?? '')) {
+        const size = this.readCmd() as SizeName;
+        out.push({ k: 'size', size, x: row(this.parseUntil(stop)) });
         break;
       }
       const n = this.atom();
@@ -283,7 +306,7 @@ class Parser {
       // owns the rest, so put them back by returning a row.
       return { ...base, lo: sub, hi: sup, x: row(body) };
     }
-    return { k: 'script', base, sub, sup };
+    return { k: 'script', base, sub, sup, ...(isBrace(base) ? { lim: true as const } : {}) };
   }
 
   // A `{…}` group, a single character, or one command.
@@ -422,6 +445,9 @@ class Parser {
       return { k: 'txt', s: flatText(g), kind: name === 'mathit' ? 'i' : 'f' };
     }
     if (name in ACCENTS) return { k: 'acc', name, x: this.group() };
+    if (name === 'phantom') return { k: 'phantom', x: this.group() };
+    const strike = (Object.keys(STRIKE_CMD) as StrikeDir[]).find((d) => STRIKE_CMD[d] === name);
+    if (strike) return { k: 'strike', dir: strike, x: this.group() };
     if (name in NARY) return { k: 'nary', op: NARY[name], x: EMPTY, under: UNDER_LIMITS.has(name) };
     if (FUNCS.includes(name)) return { k: 'txt', s: name, kind: 'f' };
     if (name in SYMBOLS) return txt(SYMBOLS[name], classify(SYMBOLS[name]));
@@ -520,6 +546,7 @@ function toLatex(n: MathNode): string {
     case 'frac':
       return n.noBar ? `\\genfrac{}{}{0pt}{}${braced(n.num)}${braced(n.den)}` : `\\frac${braced(n.num)}${braced(n.den)}`;
     case 'script': {
+      if (n.lim && isBrace(n.base)) return toLatex(n.base) + (n.sub ? `_${braced(n.sub)}` : '') + (n.sup ? `^${braced(n.sup)}` : '');
       if (n.lim) {
         const over = n.sup ? `\\overset${braced(n.sup)}${braced(n.base)}` : toLatex(n.base);
         return n.sub ? `\\underset${braced(n.sub)}{${over}}` : over;
@@ -546,6 +573,9 @@ function toLatex(n: MathNode): string {
       return `\\textcolor${c}${braced(n.x)}`;
     }
     case 'acc': return `\\${n.name}${braced(n.x)}`;
+    case 'phantom': return `\\phantom${braced(n.x)}`;
+    case 'strike': return `\\${STRIKE_CMD[n.dir]}${braced(n.x)}`;
+    case 'size': return `{\\${n.size} ${toLatex(n.x)}}`;
     case 'matrix': {
       const env = matrixEnv(n.open, n.close);
       const body = n.rows.map(r => r.map(toLatex).join(' & ')).join(' \\\\ ');

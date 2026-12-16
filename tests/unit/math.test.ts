@@ -26,6 +26,8 @@ const CONSTRUCTS = [
   '\\left\\lceil a\\right\\rceil ', 'O\\limits_{0}^{1} a',
   '\\overset{b}{a}', '\\underset{i}{\\overset{n}{x+y}}', '\\underset{0}{\\frac{a}{b}}', '\\Gamma +\\varGamma ', '\\boldsymbol{a}',
   '\\begin{matrix}a=1 \\\\ \\frac{b}{c}\\end{matrix}',
+  '\\overbrace{a+b}^{n}', '\\underbrace{x}_{i}', '\\overbrace{ab}', '\\phantom{a}+b', '\\sout{acb}', '\\cancel{x}',
+  '\\bcancel{x}', '\\xcancel{x}',
 ];
 
 describe('LaTeX parse ↔ serialize', () => {
@@ -48,6 +50,7 @@ describe('LaTeX parse ↔ serialize', () => {
       '\\sin \\left(x\\right)',
       '\\begin{pmatrix}a & b \\\\ c & d\\end{pmatrix}',
       ...CONSTRUCTS,
+      'b{\\tiny a}', '{\\Large qv}+1',
     ]) {
       expect(roundTrip(src), src).toBe(src);
       // A second pass must not drift either.
@@ -111,7 +114,7 @@ describe('MathML', () => {
   });
 
   it('reads every construct back from its presentation markup alone', () => {
-    for (const src of CONSTRUCTS) {
+    for (const src of [...CONSTRUCTS, 'b{\\tiny a}', '\\frac{{\\Large qv}}{2}']) {
       const el = parseXml(mathmlDocument(parseLatex(src), false));
       expect(astToLatex(parseMathml(el).ast), src).toBe(src);
     }
@@ -173,6 +176,15 @@ describe('MathML', () => {
     const two = '<mtable><mtr><mtd><mi>a</mi></mtd></mtr><mtr><mtd><mi>b</mi></mtd></mtr></mtable>';
     expect(lo(two, 'binom a b')).toBe('\\genfrac{}{}{0pt}{}{a}{b}');
     expect(lo(two, 'stack{a # b}')).toBe('\\begin{matrix}a \\\\ b\\end{matrix}');
+    // overstrike leaves the operand alone; nbold is written upright and drawn italic.
+    expect(lo('<mrow><mi>x</mi><mo>+</mo><mi mathvariant="italic">acb</mi></mrow>', 'x + overstrike acb')).toBe('x+\\sout{acb}');
+    expect(lo('<mstyle mathvariant="normal"><mrow><mi>a</mi></mrow></mstyle>', 'nbold a')).toBe('a');
+    expect(lo('<mstyle mathvariant="normal"><mi mathvariant="normal">a</mi></mstyle>', 'nitalic a')).toBe('\\text{a}');
+    // Its braces, phantoms and sizes in points against its 12pt base.
+    expect(lo('<mover><mover><mrow><mi>b</mi></mrow><mo stretchy="false">⏞</mo></mover><mi>a</mi></mover>', '{b} overbrace a')).toBe('\\overbrace{b}^{a}');
+    expect(lo('<munder><munder><mi>b</mi><mo stretchy="false">⏟</mo></munder><mi>f</mi></munder>', '{b} underbrace f')).toBe('\\underbrace{b}_{f}');
+    expect(lo('<mphantom><mstyle><mrow><mi>a</mi></mrow></mstyle></mphantom>', 'phantom a')).toBe('\\phantom{a}');
+    expect(lo('<mrow><mi>b</mi><mstyle mathsize="5pt"><mi>a</mi></mstyle><mstyle mathsize="12pt"><mi>c</mi></mstyle></mrow>', 'b size 5{a} size 12 c')).toBe('b{\\tiny a}c');
   });
 
   it('carries a display style apart from display', () => {
@@ -279,6 +291,6 @@ describe('OMML', () => {
     const NS = ' xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"';
     const el = parseXml(`<m:oMath${NS}><m:r><m:t>2*L-1</m:t></m:r></m:oMath>`);
     expect(astToMathml(parseOmml(el).ast))
-      .toBe('<mn>2</mn><mo>*</mo><mi>L</mi><mo>-</mo><mn>1</mn>');
+      .toBe('<mn>2</mn><mo>*</mo><mi>L</mi><mo>−</mo><mn>1</mn>');
   });
 });

@@ -28,7 +28,10 @@ StarMath parser was not needed, since the MathML is otherwise complete.
   OMML `m:limUpp`/`m:limLow`, StarMath `csup`/`csub`.
 - **Letter styles.** An `mstyle`'s `mathvariant` (`bold`, `ital`) reaches its tokens as the
   Unicode mathematical letters, a lone letter bold italic; a lone `<mi>Γ</mi>` is italic, as
-  MathML sets it. LibreOffice writes `nbold` as `normal`, which reads upright.
+  MathML sets it. LibreOffice writes `nbold` as an `mstyle` `normal` and draws its letters italic,
+  so in a file with StarMath and none of our LaTeX that `normal` only undoes bold (`nitalic`
+  marks the `mi` itself). Its `overstrike` was written as the bare operand before 26.8 (now
+  `menclose`); the operand's text is found in the tree and struck.
 - **Greek.** LibreOffice writes a Greek letter as `<mo>`; small ones are italic here, capitals
   upright unless `%i…`. The StarMath export names them (`%ialpha`, `%GAMMA`, `%iGAMMA`).
 

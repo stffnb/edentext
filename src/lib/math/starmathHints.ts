@@ -12,6 +12,7 @@ const SM_ACCENTS: Record<string, string> = {
   acute: 'acute', bar: 'bar', breve: 'breve', check: 'check', circle: 'mathring', dot: 'dot', ddot: 'ddot',
   dddot: 'dddot', grave: 'grave', hat: 'hat', widehat: 'widehat', tilde: 'tilde', widetilde: 'widetilde',
   vec: 'vec', widevec: 'vec', harpoon: 'vec', wideharpoon: 'vec', overline: 'overline', underline: 'underline',
+  overbrace: 'overbrace', underbrace: 'underbrace',
 };
 
 // Each node of the tree, parents first (the order StarMath writes them).
@@ -24,7 +25,7 @@ function each(n: MathNode, fn: (n: MathNode) => void): void {
     case 'sqrt': if (n.index) each(n.index, fn); each(n.x, fn); break;
     case 'nary': if (n.lo) each(n.lo, fn); if (n.hi) each(n.hi, fn); each(n.x, fn); break;
     case 'matrix': n.rows.forEach((r) => r.forEach((c) => each(c, fn))); break;
-    case 'fence': case 'acc': case 'color': each(n.x, fn); break;
+    case 'fence': case 'acc': case 'color': case 'phantom': case 'strike': case 'size': each(n.x, fn); break;
   }
 }
 
@@ -41,7 +42,8 @@ export function applyStarMathHints(ast: MathNode, sm: string): MathNode {
     if (n.k === 'matrix' && n.open === '(' && n.close === ')' && n.rows.length === 1 && n.rows[0].length === 1) lostBinoms.push(n);
   });
   const smAccs = ws.filter((w) => w in SM_ACCENTS && w !== 'overstrike');
-  if (smAccs.length === accs.length) accs.forEach((n, i) => { if (n.k === 'acc' && !/line$/.test(n.name)) n.name = SM_ACCENTS[smAccs[i]]; });
+  if (smAccs.length === accs.length) accs.forEach((n, i) => { if (n.k === 'acc' && !/(?:line|brace)$/.test(n.name)) n.name = SM_ACCENTS[smAccs[i]]; });
+  overstrikes(ast, sm);
   // %GAMMA is upright, %iGAMMA italic; LibreOffice writes both as the same <mo>.
   const smGreek = ws.filter((w) => /^%i?[A-Za-z]+$/.test(w) && /^%i?(?:alpha|beta|gamma|delta|epsilon|zeta|eta|theta|iota|kappa|lambda|mu|nu|xi|omicron|pi|rho|sigma|tau|upsilon|phi|chi|psi|omega)$/i.test(w));
   if (smGreek.length === greek.length) {
@@ -70,4 +72,25 @@ export function applyStarMathHints(ast: MathNode, sm: string): MathNode {
     });
   }
   return ast;
+}
+
+// `overstrike x`: LibreOffice's MathML keeps the operand alone. Its text is found in the
+// tree (a token, or a row of them) and struck there, in order.
+function overstrikes(ast: MathNode, sm: string): void {
+  const flat = (n: MathNode): string | null => (n.k === 'txt' ? n.s : n.k === 'row' ? n.xs.map(flat).join('') : null);
+  const done = new Set<MathNode>();
+  each(ast, (n) => { if (n.k === 'strike') done.add(n.x); });
+  if (done.size) return; // a newer LibreOffice writes the strike (menclose)
+  for (const m of sm.matchAll(/\boverstrike\s*(\{[^{}"]*\}|[^\s{}"]+)/g)) {
+    const want = m[1].replace(/^\{|\}$/g, '').replace(/\s+/g, '');
+    let hit: MathNode | null = null;
+    each(ast, (n) => { if (!hit && !done.has(n) && n.k !== 'strike' && flat(n)?.replace(/\s+/g, '') === want) hit = n; });
+    if (!hit) continue;
+    const n = hit as MathNode;
+    done.add(n);
+    const x = { ...n } as MathNode;
+    for (const key of Object.keys(n)) delete (n as unknown as Record<string, unknown>)[key];
+    Object.assign(n, { k: 'strike', dir: 'h', x });
+    done.add(x);
+  }
 }

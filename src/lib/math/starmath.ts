@@ -2,7 +2,7 @@
 // object carries it as an annotation beside the MathML: LibreOffice builds its formula from
 // that text and reads the MathML alone poorly (it drops every accent, probed in 26.8).
 
-import { type MathNode, FUNCS, SYMBOLS, colorHex } from './latex';
+import { type MathNode, FUNCS, SYMBOLS, SIZES, colorHex, isBrace } from './latex';
 
 const SM_COLORS = new Set(['black', 'blue', 'green', 'red', 'cyan', 'magenta', 'yellow', 'white', 'gray', 'lime', 'maroon', 'navy', 'olive', 'purple', 'silver', 'teal', 'aqua', 'fuchsia', 'orange']);
 
@@ -50,6 +50,13 @@ export function astToStarMath(n: MathNode): string {
       return /[#%&"_^~`\\{}]/.test(n.s) ? quote(n.s) : n.s;
     case 'frac': return `${n.noBar ? 'binom' : ''} ${group(n.num)} ${n.noBar ? '' : 'over '}${group(n.den)}`.trim();
     case 'script': {
+      // A brace's label is its second operand; the other script goes on the whole.
+      if (n.lim && isBrace(n.base) && n.base.k === 'acc') {
+        const label = n.base.name === 'overbrace' ? n.sup : n.sub;
+        const rest = n.base.name === 'overbrace' ? n.sub && ` csub ${group(n.sub)}` : n.sup && ` csup ${group(n.sup)}`;
+        const brace = `${group(n.base.x)} ${n.base.name} {${label ? astToStarMath(label) : ''}}`;
+        return rest ? `{${brace}}${rest}` : brace;
+      }
       const [l, h] = n.lim ? ['csub', 'csup'] : ['_', '^'];
       return `${group(n.base)}${n.sub ? ` ${l} ${group(n.sub)}` : ''}${n.sup ? ` ${h} ${group(n.sup)}` : ''}`;
     }
@@ -65,11 +72,15 @@ export function astToStarMath(n: MathNode): string {
     }
     // Its own colour names are the CSS ones; anything else goes as hex.
     case 'color': return `color ${SM_COLORS.has(n.color) ? n.color : `hex ${colorHex(n.color)}`} ${group(n.x)}`;
-    case 'acc': return `${ACCENT_SM[n.name] ?? 'hat'} ${group(n.x)}`;
+    case 'acc': if (isBrace(n)) return `${group(n.x)} ${n.name} {}`;
+      return `${ACCENT_SM[n.name] ?? 'hat'} ${group(n.x)}`;
     case 'matrix': {
       const body = `matrix {${n.rows.map((r) => r.map(astToStarMath).join(' # ')).join(' ## ')}}`;
       return n.open || n.close ? `left ${fenceSide(n.open, 0)} ${body} right ${fenceSide(n.close, 1)}` : body;
     }
+    case 'phantom': return `phantom ${group(n.x)}`;
+    case 'strike': return `overstrike ${group(n.x)}`;
+    case 'size': return `size ${Math.round(SIZES[n.size] * 12)} ${group(n.x)}`;
     // LibreOffice has a small gap (`) and a wide one (~).
     case 'space': return n.em >= 1 ? '~' : n.em > 0 ? '`' : '';
   }

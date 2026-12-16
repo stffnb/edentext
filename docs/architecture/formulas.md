@@ -33,7 +33,7 @@ LibreOffice makes routing OMML through StarMath.
 
 `src/lib/math/`: `latex.ts` (AST types, parser, serializer, symbol and accent tables), `mathml.ts`,
 `omml.ts`, `starmath.ts` (export only; `starmathHints.ts` reads what LibreOffice's MathML loses), `engineFit.ts` (per-engine layout fixes). AST kinds: `row`, `txt` (`i`/`n`/`o`/`f` = identifier/number/operator/upright name),
-`frac`, `script`, `sqrt`, `fence`, `nary`, `acc`, `matrix`, `space`, `color`.
+`frac`, `script`, `sqrt`, `fence`, `nary`, `acc`, `matrix`, `space`, `color`, `phantom`, `strike`, `size`.
 
 ## The LaTeX subset
 
@@ -45,7 +45,15 @@ spacing macros, `\overset`/`\underset` (a script over/under any base), `\varGamm
 capitals; `\Gamma` is upright, as TeX, ISO, LibreOffice and Word set it), `\limits`/`\nolimits` (written only where they differ from the operator's
 default), `\textcolor{name}{…}`/`\textcolor[HTML]{RRGGBB}{…}` and `\color` (a CSS/MathML colour
 name — `green` is #008000 — or hex; a hex one of the table reads as its name; OMML stores hex,
-StarMath `color hex`). **Not** supported, deliberately: `align` environments, `\substack`, user macros. An unknown macro degrades to `\text{name}` rather than vanishing. `\text{…}` is read verbatim
+StarMath `color hex`). `\overbrace{x}^{n}`/`\underbrace{x}_{n}` (an accent, its label a script over/under it:
+MathML `mover` with a stretchy ⏞, OMML `m:groupChr` in `m:limUpp`, StarMath `overbrace`),
+`\phantom` (`mphantom`, `m:phant`), `\sout`/`\cancel`/`\bcancel`/`\xcancel` (`menclose`, a
+hidden `m:borderBox` with its strikes, StarMath `overstrike` for all four), the size switches
+`\tiny`…`\Huge` (`mstyle mathsize` in %, StarMath `size` in pt of its 12pt base; a file's size
+snaps to the nearest, OMML has none). Chromium draws no `menclose`, so the line is also a
+background gradient, where Firefox and WebKit draw theirs on top. A `-` operator is drawn as
+U+2212: Chromium sets `<mo>-</mo>` as a hyphen, a third of the minus' width.
+**Not** supported, deliberately: `align` environments, `\substack`, user macros. An unknown macro degrades to `\text{name}` rather than vanishing. `\text{…}` is read verbatim
 (its `^`, `_` and spaces are characters, a `\{` the brace) and set as `mtext` with no-break spaces.
 
 Two invariants the tests pin (`tests/unit/math.test.ts`, `tests/unit/docx-formula.test.ts`):
