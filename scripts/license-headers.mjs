@@ -10,9 +10,9 @@ const TEXT = 'SPDX-License-Identifier: AGPL-3.0-only — additional terms under 
 const COMMENT = {
   ts: (t) => `// ${t}`, mjs: (t) => `// ${t}`, js: (t) => `// ${t}`, cjs: (t) => `// ${t}`,
   css: (t) => `/* ${t} */`, svelte: (t) => `<!-- ${t} -->`, html: (t) => `<!-- ${t} -->`,
-  sh: (t) => `# ${t}`, py: (t) => `# ${t}`, bas: (t) => `' ${t}`,
+  sh: (t) => `# ${t}`, conf: (t) => `# ${t}`, py: (t) => `# ${t}`, bas: (t) => `' ${t}`,
 };
-const ROOTS = ['src', 'scripts', 'desktop', 'relay', 'tests', 'index.html', 'vite.config.ts', 'svelte.config.js'];
+const ROOTS = ['src', 'scripts', 'desktop', 'relay', 'docker', 'tests', 'index.html', 'vite.config.ts', 'svelte.config.js'];
 // Under another license or not ours: the MIT helper and packages, a third-party script.
 const EXCLUDE = [/^public\//, /^packages\//, /(^|\/)node_modules\//, /^scripts\/goatcounter\//];
 

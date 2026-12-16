@@ -1,4 +1,6 @@
 #!/bin/sh
+# SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 # Writes edentext.config.json and the /ai/, /stt/ and /relay proxies from EDENTEXT_* variables
 # at container start (docs/self-hosting.md); without them the file presets nothing and no proxy
 # exists. Keys reach nginx only.
