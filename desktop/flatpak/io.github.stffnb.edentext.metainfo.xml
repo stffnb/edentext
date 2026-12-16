@@ -3,7 +3,7 @@
 <component type="desktop-application">
   <id>io.github.stffnb.edentext</id>
   <metadata_license>CC0-1.0</metadata_license>
-  <project_license>AGPL-3.0-only</project_license>
+  <project_license>AGPL-3.0-only AND LicenseRef-EdenText-NOTICE</project_license>
   <name>EdenText</name>
   <summary>Word processor for OpenDocument and Word documents</summary>
   <developer id="io.github.stffnb">
