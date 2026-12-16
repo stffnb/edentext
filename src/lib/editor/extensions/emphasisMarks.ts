@@ -38,9 +38,13 @@ function emphasisStyles(sheet: StyleSheet = styleSheet()): string {
   return out.join('|');
 }
 
+// Two nested `em-run` spans per run (each its own element, `nodeName`): editor.css raises the
+// outer by the growth above and lowers the inner by the growth below, telling them by nesting.
+const RUN = (from: number, to: number): BlockDeco => ({ from, to, attrs: { nodeName: 'span', class: 'em-run' }, inline: true });
+
 // A run's own emphasis, else its character style's, else its paragraph style's; the cascade
-// in the CSS decides what is drawn, so a span here too many only costs an element. Each run is
-// an `em-run` span, which grows its lines; `glyphs` adds an `em-ch` span per marked character.
+// in the CSS decides what is drawn, so a span here too many only costs an element. Each run
+// grows its lines (`RUN`); `glyphs` adds an `em-ch` span per marked character.
 function textblockDecos(node: PMNode, at: number, out: BlockDeco[], sheet: StyleSheet, glyphs: boolean): void {
   let para: unknown;
   let paraRead = false;
@@ -54,7 +58,7 @@ function textblockDecos(node: PMNode, at: number, out: BlockDeco[], sheet: Style
     }
     if (!isEmphasis(e)) return;
     let pos = at + 1 + offset;
-    out.push({ from: pos, to: pos + child.nodeSize, attrs: { class: 'em-run' }, inline: true });
+    out.push(RUN(pos, pos + child.nodeSize), RUN(pos, pos + child.nodeSize));
     if (!glyphs) return;
     for (const g of graphemes(child.text)) {
       if (!BARE.test(g)) out.push({ from: pos, to: pos + g.length, attrs: { class: 'em-ch' }, inline: true });
@@ -194,15 +198,13 @@ function nearView(view: EditorView, above: number, below: number): [number, numb
  *  `em-run`), in CSS px of the element: pagination measures lines by their glyphs. The
  *  spans of one run share it, so `memo` keeps it per run element. */
 export function emphasisReach(text: Node, memo?: Map<Element, number>): number {
-  const run = text.parentElement?.closest('.em-run');
-  if (!run?.parentElement) return 0;
+  let run = text.parentElement?.closest('.em-run');
+  run = run?.parentElement?.closest('.em-run') ?? run;
+  if (!run) return 0;
   const known = memo?.get(run);
   if (known !== undefined) return known;
-  // The run grows its lines by up + down (its line height over its parent's) and is lifted
-  // by (up - down) / 2, which its relative `top` takes back.
-  const own = getComputedStyle(run);
-  const both = (parseFloat(own.lineHeight) || 0) - (parseFloat(getComputedStyle(run.parentElement).lineHeight) || 0);
-  const reach = Math.max(0, both / 2 + (parseFloat(own.top) || 0));
+  // The outer span is raised by the growth above, which its relative `top` takes back.
+  const reach = Math.max(0, parseFloat(getComputedStyle(run).top) || 0);
   memo?.set(run, reach);
   return reach;
 }
@@ -211,10 +213,10 @@ export function emphasisReach(text: Node, memo?: Map<Element, number>): number {
  *  viewport put into every run. */
 export function fillEmphasis(host: HTMLElement): void {
   const texts: Text[] = [];
-  host.querySelectorAll('.em-run').forEach((run) => {
+  host.querySelectorAll('.em-run .em-run').forEach((run) => {
     const walker = document.createTreeWalker(run, NodeFilter.SHOW_TEXT);
     for (let t = walker.nextNode() as Text | null; t; t = walker.nextNode() as Text | null) {
-      if (t.data && !t.parentElement?.classList.contains('em-ch') && !BARE.test(t.data)) texts.push(t);
+      if (t.data && !t.parentElement?.closest('.em-ch') && !BARE.test(t.data)) texts.push(t);
     }
   });
   for (const t of texts) t.replaceWith(glyphSpans(t.data));
@@ -262,9 +264,10 @@ export function wrapEmphasis(host: HTMLElement, sheet: StyleSheet = styleSheet()
     if (e === true || isEmphasis(e)) marked.push(t);
   }
   for (const t of marked) {
-    const run = document.createElement('span');
-    run.className = 'em-run';
-    run.append(glyphSpans(t.data));
+    const run = document.createElement('span'), inner = document.createElement('span');
+    run.className = inner.className = 'em-run';
+    inner.append(glyphSpans(t.data));
+    run.append(inner);
     t.replaceWith(run);
   }
 }

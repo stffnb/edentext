@@ -2298,24 +2298,29 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
   --em-over-down: 0.02em;
   --em-under-down: 0.29em;
 }
-/* A run's box, one per line it spans, is taller by up + down and lifted by half their difference,
-   which `top` takes back from the glyphs: it grows each of its lines by up above and down below,
-   alike in every engine, and a line holding marks above and below grows on both sides. */
+/* Two nested spans per run, of the text's own line height: the outer raised by the growth above,
+   the inner lowered from it by both, `top` taking each back from the glyphs. A shift grows a line
+   exactly; a taller box would not, as Chromium floors its half-leading to whole pixels. */
 .paper .tiptap .em-run {
   --em-f: calc(var(--em-on, 0) * var(--line-factor, 1) * var(--run-fixed, 1));
-  --em-u: calc(var(--em-over, 1) * var(--em-over-up) * var(--em-f));
-  --em-d: calc((var(--em-over, 1) * var(--em-over-down) + (1 - var(--em-over, 1)) * var(--em-under-down)) * var(--em-f));
-  --em-s: calc((var(--em-u) - var(--em-d)) / 2);
+  --em-up: calc(var(--em-over, 1) * var(--em-over-up) * var(--em-f));
+  --em-down: calc((var(--em-over, 1) * var(--em-over-down) + (1 - var(--em-over, 1)) * var(--em-under-down)) * var(--em-f));
+  --em-u: var(--em-up);
+  --em-d: var(--em-down);
   position: relative;
-  line-height: calc(1lh + var(--em-u) + var(--em-d));
-  vertical-align: var(--em-s);
-  top: var(--em-s);
+  vertical-align: var(--em-u);
+  top: var(--em-u);
+}
+.paper .tiptap .em-run .em-run {
+  vertical-align: calc(-1 * (var(--em-u) + var(--em-d)));
+  top: calc(-1 * (var(--em-u) + var(--em-d)));
 }
 /* On the line grid the line takes whole grid lines, the marks included, on the marks' side. */
 .paper[data-line-grid] .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, .toc-entry):not([data-snap-to-grid='false']):not(:is(.hf-zone, .textbox-node) *) .em-run:not(.textbox-node *) {
   --em-line: calc(max(1, var(--line-factor)) * var(--natural-line) * 1em + 0.01pt);
-  --em-s: calc((2 * var(--em-over, 1) - 1) * (round(up, var(--em-line) + var(--em-u) + var(--em-d), var(--grid-pitch)) - round(up, var(--em-line), var(--grid-pitch))) / 2);
-  line-height: var(--line-fixed, round(up, calc(var(--em-line) + var(--em-u) + var(--em-d)), var(--grid-pitch)));
+  --em-g: calc(round(up, var(--em-line) + var(--em-up) + var(--em-down), var(--grid-pitch)) - round(up, var(--em-line), var(--grid-pitch)));
+  --em-u: calc(var(--em-over, 1) * var(--em-g));
+  --em-d: calc((1 - var(--em-over, 1)) * var(--em-g));
 }
 .paper .tiptap .em-ch {
   position: relative;
