@@ -45,8 +45,9 @@ const INTEGRALS = /^[∫∬∭∮∯∰]$/;
 
 function rowMathml(xs: MathNode[]): string {
   if (loSpacing) {
-    // A function name keeps its thin space before the argument (measured alike there).
-    return xs.map((n, i) => (!i ? '' : isFunc(xs[i - 1]) ? THIN : LO_GAP) + (isFunc(n) ? `<mrow>${astToMathml(n)}<mo>&#x2061;</mo></mrow>`
+    // A function name keeps its thin space before the argument (measured alike there), none
+    // before a bracket: LibreOffice sets ln(x) tight.
+    return xs.map((n, i) => (!i ? '' : isFunc(xs[i - 1]) ? (!isOp(n) || n?.k !== 'txt' ? (opensBracket(n) ? '' : THIN) : BRACKETS.test(n.s) ? '' : LO_GAP) : LO_GAP) + (isFunc(n) ? `<mrow>${astToMathml(n)}<mo>&#x2061;</mo></mrow>`
       : n.k === 'txt' && n.kind === 'o' ? astToMathml(n).replace(/^<mo/, '<mo lspace="0" rspace="0"') : astToMathml(n))).join('');
   }
   return xs.map((n, i) => {
