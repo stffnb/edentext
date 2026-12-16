@@ -10,6 +10,16 @@ const SLACK = 0.05;
 // margins take both back; they are kept per source, so a formula typeset off screen gets them.
 interface Fit { rads: string[]; math: string }
 const fitted = new Map<string, Fit>();
+const KEEP = 500;   // sources remembered; an editing session mints a new one per change
+
+// Screen px per CSS px at `el`: the zoom scales every client rect but not the font size
+// the trims are reckoned in. Read off the nearest box wide enough to round finely.
+function scaleAt(el: Element): number {
+  for (let e: Element | null = el; e; e = e.parentElement) {
+    if (e instanceof HTMLElement && e.offsetWidth >= 100) return e.getBoundingClientRect().width / e.offsetWidth || 1;
+  }
+  return 1;
+}
 
 const radicals = (root: ParentNode) => Array.from(root.querySelectorAll('msqrt, mroot')) as unknown as HTMLElement[];
 const mathOf = (root: ParentNode) => root.querySelector('math') as unknown as HTMLElement | null;
@@ -27,17 +37,18 @@ export function applyFitted(root: ParentNode, key: string): void {
 export function fitRadicals(root: ParentNode): void {
   const rads = radicals(root).reverse();
   if (!rads.length || !rads[0].getBoundingClientRect().width) return;
+  const k = scaleAt(rads[0]);
   for (const rad of rads) {
     const box = rad.getBoundingClientRect();
     if (!box.width) continue;
     const cs = getComputedStyle(rad);
-    const fs = parseFloat(cs.fontSize) || 16;
+    const fs = (parseFloat(cs.fontSize) || 16) * k;
     let right = -Infinity;
     for (const kid of Array.from(rad.children)) {
       const r = kid.getBoundingClientRect();
-      if (r.width || r.height) right = Math.max(right, r.right + Math.min(0, parseFloat(getComputedStyle(kid).marginRight) || 0));
+      if (r.width || r.height) right = Math.max(right, r.right + Math.min(0, parseFloat(getComputedStyle(kid).marginRight) || 0) * k);
     }
-    const excess = box.right - (parseFloat(cs.paddingRight) || 0) - (parseFloat(cs.borderRightWidth) || 0) - right;
+    const excess = box.right - ((parseFloat(cs.paddingRight) || 0) + (parseFloat(cs.borderRightWidth) || 0)) * k - right;
     rad.style.marginRight = right > -Infinity && excess > SLACK * fs ? `${-(excess / fs).toFixed(4)}em` : '';
   }
 }
@@ -49,9 +60,10 @@ function holderTrim(holder: HTMLElement): string | null {
   if (!math || !holder.isConnected) return null;
   const cs = getComputedStyle(holder);
   if (cs.display !== 'inline-block' || holder.classList.contains('formula-sized')) return math.style.marginRight ? '' : null;
-  const fs = parseFloat(getComputedStyle(math).fontSize) || 16;
+  const k = scaleAt(holder);
+  const fs = (parseFloat(getComputedStyle(math).fontSize) || 16) * k;
   const had = (parseFloat(math.style.marginRight) || 0) * fs;
-  const room = holder.getBoundingClientRect().right - (parseFloat(cs.paddingRight) || 0) - (parseFloat(cs.borderRightWidth) || 0)
+  const room = holder.getBoundingClientRect().right - ((parseFloat(cs.paddingRight) || 0) + (parseFloat(cs.borderRightWidth) || 0)) * k
     - math.getBoundingClientRect().right;
   const want = had - room;
   if (Math.abs(want - had) < 0.02 * fs) return null;
@@ -68,7 +80,10 @@ export function fitFormulas(holders: HTMLElement[]): void {
     if (!math) return;
     if (trims[i] != null) math.style.marginRight = trims[i]!;
     const key = h.dataset.fitKey;
-    if (key != null) fitted.set(key, { rads: radicals(h).map((r) => r.style.marginRight), math: math.style.marginRight });
+    if (key == null) return;
+    fitted.delete(key);
+    fitted.set(key, { rads: radicals(h).map((r) => r.style.marginRight), math: math.style.marginRight });
+    if (fitted.size > KEEP) fitted.delete(fitted.keys().next().value!);
   });
 }
 
@@ -88,20 +103,21 @@ export function fitWhenPlaced(holder: HTMLElement, key: string): void {
   doc.fonts.addEventListener('loadingdone', () => fitFormulas(Array.from(doc.querySelectorAll<HTMLElement>('[data-fit-key]'))));
 }
 
-/** The radical's own right margin where `fitRadicals` set one, in px (0 or negative). */
+/** The radical's own right margin where `fitRadicals` set one, in screen px (0 or negative). */
 export function radicalTrim(el: Element): number {
   if (el.localName !== 'msqrt' && el.localName !== 'mroot') return 0;
-  return Math.min(0, parseFloat(getComputedStyle(el).marginRight) || 0);
+  return Math.min(0, parseFloat(getComputedStyle(el).marginRight) || 0) * scaleAt(el);
 }
 
 // WebKit sets a fixed accent whose mark has no wide forms in the font (every narrow one
-// but the arrow) about half an em above its base. Inline, so copies and pictures keep it.
+// but the small arrow and dots) about half an em above its base. Inline, so copies and
+// pictures keep it.
 const webkit = typeof CSS !== 'undefined' && CSS.supports('hanging-punctuation: first') && CSS.supports('font: -apple-system-body');
 
 /** Sets WebKit's narrow accents down onto their base under `root`; elsewhere nothing. */
 export function lowerAccents(root: ParentNode): void {
   if (!webkit) return;
-  root.querySelectorAll<HTMLElement>('mover[accent="true"] > mo[stretchy="false"]').forEach((mo) => {
-    if (mo.textContent !== '→') mo.style.marginBottom = '-0.53em';
+  root.querySelectorAll<HTMLElement>('mover[accent="true"] > mo[stretchy="false"]:not([mathsize])').forEach((mo) => {
+    mo.style.marginBottom = '-0.53em';
   });
 }
