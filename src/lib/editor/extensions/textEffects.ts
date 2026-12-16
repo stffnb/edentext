@@ -39,10 +39,10 @@ const EMPHASIS_MARK: Record<string, string> = { dot: '\u2022', circle: '\u25e6',
 export function emphasisCss(e: Emphasis): string {
   const [shape, pos] = e.split(' ');
   return `text-emphasis: ${EMPHASIS_CSS[shape]}; text-emphasis-position: ${pos === 'below' ? 'under' : 'over'} right; `
-    + `--em-shape: ${EMPHASIS_CSS[shape]}; --em-mark: '${EMPHASIS_MARK[shape]}'; --em-box: ''; --em-over: ${pos === 'below' ? 0 : 1}; --em-align: ${pos === 'below' ? 'top' : 'bottom'}`;
+    + `--em-shape: ${EMPHASIS_CSS[shape]}; --em-mark: '${EMPHASIS_MARK[shape]}'; --em-on: 1; --em-over: ${pos === 'below' ? 0 : 1}`;
 }
 /** A style's or run's marks switched off. */
-export const EMPHASIS_OFF_CSS = 'text-emphasis: none; --em-shape: none; --em-mark: none; --em-box: none';
+export const EMPHASIS_OFF_CSS = 'text-emphasis: none; --em-shape: none; --em-mark: none; --em-on: 0';
 
 // Word's w:em as LibreOffice maps it: below is only ever a dot there, and a disc has no
 // counterpart, so it goes out as a dot.

@@ -1,9 +1,9 @@
 import { Extension } from '@tiptap/core';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { AddMarkStep, RemoveMarkStep, ReplaceAroundStep, ReplaceStep } from '@tiptap/pm/transform';
-import { Decoration, DecorationSet } from '@tiptap/pm/view';
+import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
 import type { Node as PMNode } from '@tiptap/pm/model';
-import { blockDecorations, type BlockDeco } from '../blockDecorations';
+import type { BlockDeco } from '../blockDecorations';
 import { headingStyleName, resolveStyle, type StyleSheet } from '../../styles/styleSheet';
 import { styleSheet } from '../../styles/sheet.svelte';
 import { blockStyleName } from './paragraphStyle';
@@ -12,10 +12,10 @@ import { changedRanges } from '../changedRanges';
 import { isEmphasis } from './textEffects';
 
 // Emphasis marks (textEffects.ts) on the page: CSS text-emphasis grows a line by an amount of
-// each engine's own (Chromium +4.5pt, WebKit +6.9pt at 12pt), so in the editor every marked
-// character is an `em-ch` span drawing its mark and the line's extra height itself (editor.css).
+// each engine's own (Chromium +4.5pt, WebKit +6.9pt at 12pt), so in the editor each marked run
+// is an `em-run` span growing its lines and each marked character an `em-ch` span drawing its mark.
 
-const key = new PluginKey<DecorationSet>('emphasisMarks');
+const key = new PluginKey<State>('emphasisMarks');
 
 // No mark on a space, punctuation or a control character, as CSS draws none there.
 const BARE = /^[\p{Z}\p{P}\p{C}\s]*$/u;
@@ -39,8 +39,9 @@ function emphasisStyles(sheet: StyleSheet = styleSheet()): string {
 }
 
 // A run's own emphasis, else its character style's, else its paragraph style's; the cascade
-// in the CSS decides what is drawn, so a span here too many only costs an element.
-function textblockDecos(node: PMNode, at: number, out: BlockDeco[], sheet: StyleSheet): void {
+// in the CSS decides what is drawn, so a span here too many only costs an element. Each run is
+// an `em-run` span, which grows its lines; `glyphs` adds an `em-ch` span per marked character.
+function textblockDecos(node: PMNode, at: number, out: BlockDeco[], sheet: StyleSheet, glyphs: boolean): void {
   let para: unknown;
   let paraRead = false;
   node.forEach((child, offset) => {
@@ -53,6 +54,8 @@ function textblockDecos(node: PMNode, at: number, out: BlockDeco[], sheet: Style
     }
     if (!isEmphasis(e)) return;
     let pos = at + 1 + offset;
+    out.push({ from: pos, to: pos + child.nodeSize, attrs: { class: 'em-run' }, inline: true });
+    if (!glyphs) return;
     for (const g of graphemes(child.text)) {
       if (!BARE.test(g)) out.push({ from: pos, to: pos + g.length, attrs: { class: 'em-ch' }, inline: true });
       pos += g.length;
@@ -60,76 +63,173 @@ function textblockDecos(node: PMNode, at: number, out: BlockDeco[], sheet: Style
   });
 }
 
-function emphasisBlocks(block: PMNode): BlockDeco[] {
+function emphasisBlocks(block: PMNode, glyphs: boolean): BlockDeco[] {
   const out: BlockDeco[] = [];
   const sheet = styleSheet();
-  if (block.isTextblock) textblockDecos(block, 0, out, sheet);
+  if (block.isTextblock) textblockDecos(block, 0, out, sheet, glyphs);
   else block.descendants((node, pos) => {
     if (!node.isTextblock) return true;
-    textblockDecos(node, pos + 1, out, sheet);
+    textblockDecos(node, pos + 1, out, sheet, glyphs);
     return false;
   });
   return out;
 }
 
+type State = { set: DecorationSet; live: [number, number] };
+const LIVE = 'emphasisLive';
+
 export const EmphasisMarks = Extension.create({
   name: 'emphasisMarks',
 
   addProseMirrorPlugins() {
-    // Cached per block node, and afresh whenever the styles that set marks change.
-    let cache = new WeakMap<PMNode, BlockDeco[]>(), styles = emphasisStyles();
-    const build = (doc: PMNode) => {
-      const decos = blockDecorations(doc, cache, emphasisBlocks);
-      return decos.length ? DecorationSet.create(doc, decos) : DecorationSet.empty;
+    // The runs, which lay out the lines, everywhere; the marks, a span per character, only in the
+    // top-level blocks near the viewport (`live`): tens of thousands of spans were restyled at
+    // every pagination pass. Cached per block node, afresh when the styles that set marks change.
+    let caches = [new WeakMap<PMNode, BlockDeco[]>(), new WeakMap<PMNode, BlockDeco[]>()], styles = emphasisStyles();
+    const of = (block: PMNode, glyphs: boolean) => {
+      const cache = caches[+glyphs];
+      let own = cache.get(block);
+      if (!own) cache.set(block, (own = emphasisBlocks(block, glyphs)));
+      return own;
     };
-    return [new Plugin<DecorationSet>({
+    const inLive = (pos: number, end: number, live: [number, number]) => end > live[0] && pos < live[1];
+    const build = (doc: PMNode, live: [number, number]): State => {
+      const decos: Decoration[] = [];
+      doc.forEach((block, pos) => {
+        for (const d of of(block, inLive(pos, pos + block.nodeSize, live))) decos.push(Decoration.inline(pos + d.from, pos + d.to, d.attrs));
+      });
+      return { set: decos.length ? DecorationSet.create(doc, decos) : DecorationSet.empty, live };
+    };
+    // The top-level blocks touching [from, to) drawn afresh.
+    const redraw = (doc: PMNode, set: DecorationSet, from: number, to: number, live: [number, number]) => {
+      doc.nodesBetween(from, Math.min(to, doc.content.size), (block, pos) => {
+        const end = pos + block.nodeSize;
+        set = set.remove(set.find(pos, end));
+        const own = of(block, inLive(pos, end, live));
+        if (own.length) set = set.add(doc, own.map((d) => Decoration.inline(pos + d.from, pos + d.to, d.attrs)));
+        return false;
+      });
+      return set;
+    };
+    return [new Plugin<State>({
       key,
       state: {
-        init: (_, state) => build(state.doc),
+        init: (_, state) => build(state.doc, [0, 0]),
         apply: (tr, old) => {
+          const live: [number, number] | undefined = tr.getMeta(LIVE);
           if (tr.getMeta(SHEET_CHANGED) && emphasisStyles() !== styles) {
             styles = emphasisStyles();
-            cache = new WeakMap();
-            return build(tr.doc);
+            caches = [new WeakMap(), new WeakMap()];
+            return build(tr.doc, live ?? old.live);
+          }
+          if (live) {
+            const set = old.live[0] < old.live[1] ? redraw(tr.doc, old.set, old.live[0], old.live[1], live) : old.set;
+            return { set: redraw(tr.doc, set, live[0], live[1], live), live };
           }
           if (!tr.docChanged) return old;
+          const mapped: [number, number] = [tr.mapping.map(old.live[0], -1), tr.mapping.map(old.live[1], 1)];
           // A step that maps no positions (a block's style set in place) may change any block.
-          if (!tr.steps.every((s) => s instanceof ReplaceStep || s instanceof ReplaceAroundStep || s instanceof AddMarkStep || s instanceof RemoveMarkStep)) return build(tr.doc);
-          // A span per character makes a whole rebuild cost milliseconds a key in a long
-          // document, so only the top-level blocks an edit touched are drawn again.
-          let set = old.map(tr.mapping, tr.doc);
-          for (const { from, to } of changedRanges(tr)) {
-            tr.doc.nodesBetween(from, Math.min(to, tr.doc.content.size), (block, pos) => {
-              const end = pos + block.nodeSize;
-              set = set.remove(set.find(pos, end));
-              let own = cache.get(block);
-              if (!own) cache.set(block, (own = emphasisBlocks(block)));
-              if (own.length) set = set.add(tr.doc, own.map((d) => (d.inline ? Decoration.inline : Decoration.node)(pos + d.from, pos + d.to, d.attrs)));
-              return false;
-            });
-          }
-          return set;
+          if (!tr.steps.every((s) => s instanceof ReplaceStep || s instanceof ReplaceAroundStep || s instanceof AddMarkStep || s instanceof RemoveMarkStep)) return build(tr.doc, mapped);
+          // Only the top-level blocks an edit touched are drawn again.
+          let set = old.set.map(tr.mapping, tr.doc);
+          for (const { from, to } of changedRanges(tr)) set = redraw(tr.doc, set, from, to, mapped);
+          return { set, live: mapped };
         },
       },
-      props: { decorations: (state) => key.getState(state) },
+      props: { decorations: (state) => key.getState(state)?.set },
+      view: (view) => {
+        // A screen above the viewport to two below, widened by a scroll in strides, so most
+        // frames change nothing (as highlights.ts paints).
+        let frame = 0;
+        const place = () => {
+          frame = 0;
+          if (view.isDestroyed) return;
+          const st = key.getState(view.state);
+          if (!st || st.set === DecorationSet.empty) return;
+          const near = nearView(view, 1, 2);
+          if (near[0] >= st.live[0] && near[1] <= st.live[1]) return;
+          view.dispatch(view.state.tr.setMeta(LIVE, nearView(view, 2, 4)).setMeta('addToHistory', false));
+        };
+        const schedule = () => { frame ||= requestAnimationFrame(place); };
+        window.addEventListener('scroll', schedule, { capture: true, passive: true });
+        window.addEventListener('resize', schedule);
+        schedule();
+        return {
+          update: schedule,
+          destroy() {
+            window.removeEventListener('scroll', schedule, { capture: true });
+            window.removeEventListener('resize', schedule);
+            cancelAnimationFrame(frame);
+          },
+        };
+      },
     })];
   },
 });
 
+// The document span of the top-level blocks from `above` screens over the viewport to `below`
+// under it, by bisecting their rects; a page-grid cell is the view's viewport.
+function nearView(view: EditorView, above: number, below: number): [number, number] {
+  const doc = view.state.doc;
+  const starts: number[] = [];
+  doc.forEach((_, offset) => starts.push(offset));
+  const cell = (view.dom as HTMLElement).closest('.page-cell')?.getBoundingClientRect();
+  const top = cell?.top ?? 0, h = cell?.height ?? window.innerHeight;
+  const rect = (i: number) => (view.nodeDOM(starts[i]) as Element | null)?.getBoundingClientRect?.();
+  const bisect = (lo: number, before: (r: DOMRect) => boolean) => {
+    for (let hi = starts.length; lo < hi;) {
+      const mid = (lo + hi) >> 1, r = rect(mid);
+      if (!r) return -1;
+      if (before(r)) lo = mid + 1; else hi = mid;
+    }
+    return lo;
+  };
+  const first = bisect(0, (r) => r.bottom < top - above * h);
+  const last = first < 0 ? -1 : bisect(first, (r) => r.top <= top + below * h);
+  if (last < 0) return [0, doc.content.size];
+  return [starts[first] ?? doc.content.size, starts[last] ?? doc.content.size];
+}
+
 /** How far above its glyphs the line box of a text node starts for marks over it (editor.css's
- *  `em-ch::before`), in CSS px of the element: pagination measures lines by their glyphs. The
+ *  `em-run`), in CSS px of the element: pagination measures lines by their glyphs. The
  *  spans of one run share it, so `memo` keeps it per run element. */
 export function emphasisReach(text: Node, memo?: Map<Element, number>): number {
-  const el = text.parentElement;
-  if (!el?.classList.contains('em-ch')) return 0;
-  const run = el.parentElement ?? el;
+  const run = text.parentElement?.closest('.em-run');
+  if (!run?.parentElement) return 0;
   const known = memo?.get(run);
   if (known !== undefined) return known;
-  const box = getComputedStyle(el, '::before');
-  const reach = box.content === 'none' || box.verticalAlign !== 'bottom' ? 0
-    : Math.max(0, (parseFloat(box.lineHeight) || 0) - (parseFloat(getComputedStyle(el).lineHeight) || 0));
+  // The run grows its lines by up + down (its line height over its parent's) and is lifted
+  // by (up - down) / 2, which its relative `top` takes back.
+  const own = getComputedStyle(run);
+  const both = (parseFloat(own.lineHeight) || 0) - (parseFloat(getComputedStyle(run.parentElement).lineHeight) || 0);
+  const reach = Math.max(0, both / 2 + (parseFloat(own.top) || 0));
   memo?.set(run, reach);
   return reach;
+}
+
+/** A copy of the live page (the raster PDF) with the `em-ch` spans the editor draws only near the
+ *  viewport put into every run. */
+export function fillEmphasis(host: HTMLElement): void {
+  const texts: Text[] = [];
+  host.querySelectorAll('.em-run').forEach((run) => {
+    const walker = document.createTreeWalker(run, NodeFilter.SHOW_TEXT);
+    for (let t = walker.nextNode() as Text | null; t; t = walker.nextNode() as Text | null) {
+      if (t.data && !t.parentElement?.classList.contains('em-ch') && !BARE.test(t.data)) texts.push(t);
+    }
+  });
+  for (const t of texts) t.replaceWith(glyphSpans(t.data));
+}
+
+function glyphSpans(text: string): DocumentFragment {
+  const frag = document.createDocumentFragment();
+  for (const g of graphemes(text)) {
+    if (BARE.test(g)) { frag.append(g); continue; }
+    const span = document.createElement('span');
+    span.className = 'em-ch';
+    span.textContent = g;
+    frag.append(span);
+  }
+  return frag;
 }
 
 const BLOCK = 'p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10';
@@ -162,14 +262,9 @@ export function wrapEmphasis(host: HTMLElement, sheet: StyleSheet = styleSheet()
     if (e === true || isEmphasis(e)) marked.push(t);
   }
   for (const t of marked) {
-    const frag = document.createDocumentFragment();
-    for (const g of graphemes(t.data)) {
-      if (BARE.test(g)) { frag.append(g); continue; }
-      const span = document.createElement('span');
-      span.className = 'em-ch';
-      span.textContent = g;
-      frag.append(span);
-    }
-    t.replaceWith(frag);
+    const run = document.createElement('span');
+    run.className = 'em-run';
+    run.append(glyphSpans(t.data));
+    t.replaceWith(run);
   }
 }

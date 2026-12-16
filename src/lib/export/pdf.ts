@@ -13,7 +13,7 @@ import { pageDimsCm, type PageFormat } from '../storage/pageFormat';
 import { hfIsEmpty, type HfDoc, type HfSet } from '../storage/headerFooter';
 import { extensions } from '../editor/extensions';
 import { paraHides, runHidden } from '../editor/extensions/hiddenText';
-import { wrapEmphasis } from '../editor/extensions/emphasisMarks';
+import { fillEmphasis, wrapEmphasis } from '../editor/extensions/emphasisMarks';
 import { blockText } from '../editor/extensions/outline';
 import { columnPercents } from '../editor/extensions/tableView';
 import { effectiveOrderedDef, formatOrdinal } from '../utils/orderedListTypes';
@@ -97,6 +97,7 @@ function pageDims(format: PageFormat, orientation: Orientation): { pageW: number
 function buildClone(paper: HTMLElement, pageW: number, markup: boolean, hidden = false): { holder: HTMLElement; clone: HTMLElement; style: HTMLStyleElement } {
   const clone = paper.cloneNode(true) as HTMLElement;
   if (hidden && paper.classList.contains('show-formatting-marks')) keepHiddenText(clone, hidingStyles());
+  fillEmphasis(clone);
   clone.style.transform = 'none';
   clone.style.width = `${pageW}px`; // pin width so capture geometry can't drift on var inheritance
   clone.classList.remove('show-formatting-marks', 'field-shading', 'hf-editing');
