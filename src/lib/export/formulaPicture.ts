@@ -1,6 +1,7 @@
 import stixUrl from '../../assets/fonts/STIXTwoMath-Regular.woff2?url';
 import { parseLatex } from '../math/latex';
 import { mathmlDocument } from '../math/mathml';
+import { fitRadicals, lowerAccents, radicalTrim } from '../math/engineFit';
 
 // A formula as a picture, typeset by the browser itself: its MathML in an SVG's
 // foreignObject, drawn to a canvas, which no engine taints for a data: SVG (probed in
@@ -28,13 +29,14 @@ function mathFace(): Promise<string> {
 }
 
 // What the formula covers: an inline <math>'s own box is only its line's in Firefox, and a
-// stretched fence or a limit reaches past it, so every part counts.
+// stretched fence or a limit reaches past it, so every part counts. A fitted radical's
+// box still holds its blank (engineFit.ts), which its margin says.
 function inkBox(math: Element): DOMRect {
   let l = Infinity, t = Infinity, r = -Infinity, b = -Infinity;
   for (const el of [math, ...Array.from(math.querySelectorAll('*'))]) {
     const box = el.getBoundingClientRect();
     if (!box.width && !box.height) continue;
-    l = Math.min(l, box.left); t = Math.min(t, box.top); r = Math.max(r, box.right); b = Math.max(b, box.bottom);
+    l = Math.min(l, box.left); t = Math.min(t, box.top); r = Math.max(r, box.right + radicalTrim(el)); b = Math.max(b, box.bottom);
   }
   return l === Infinity ? new DOMRect() : new DOMRect(l, t, r - l, b - t);
 }
@@ -114,6 +116,8 @@ export async function latexPicture(latex: string, display: boolean, sizePt: numb
   document.body.appendChild(host);
   try {
     await document.fonts.load(`${sizePt}pt 'STIX Two Math'`).catch(() => null);
+    lowerAccents(math);
+    fitRadicals(math);
     return await formulaPicture(math, scale);
   } finally { host.remove(); }
 }

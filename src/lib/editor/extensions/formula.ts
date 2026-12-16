@@ -4,6 +4,7 @@ import { atomAttrTr, inlineMargin, parseWrapGap, wrapGapText, type WrapGap } fro
 import { cmToPx } from '../../storage/pageMargins';
 import { astToLatex, parseLatex } from '../../math/latex';
 import { mathmlDocument, parseMathml } from '../../math/mathml';
+import { fitWhenPlaced, lowerAccents } from '../../math/engineFit';
 
 // Inline atom for a mathematical formula. It stores only the LaTeX source; the MathML
 // the browser typesets, the ODF formula object and the DOCX OMML are all derived from
@@ -139,6 +140,8 @@ export const Formula = Node.create({
  *  (the node view's, and the static print page's). */
 export function renderFormula(dom: HTMLElement, attrs: Record<string, unknown>): void {
   dom.innerHTML = formulaMathml(attrs.latex as string, !!attrs.display);
+  lowerAccents(dom);
+  fitWhenPlaced(dom, `${attrs.display ? 1 : 0}${attrs.latex}`);
   // A stored box sets the line as the file's own layout did; the formula is centred in it.
   const { width, height, drop } = attrs as unknown as FormulaAttrs;
   const sized = !!width && !!height;

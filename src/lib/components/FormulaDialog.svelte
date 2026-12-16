@@ -1,6 +1,7 @@
 <script lang="ts">
   import { t } from '../i18n/i18n.svelte';
   import { formulaMathml } from '../editor/extensions/formula';
+  import { fitRadicals, lowerAccents } from '../math/engineFit';
   // LibreOffice's Formula Editor, one dialog: typeset preview on top, LaTeX source
   // below, an element palette between them. The parent owns `open` and decides whether
   // Apply inserts a new formula or updates the one being edited.
@@ -41,6 +42,8 @@
       { label: 'xᵢ', snip: '_{@}' },
       { label: 'x̄', snip: '\\bar{@}' },
       { label: 'v⃗', snip: '\\vec{@}' },
+      { label: 'x̲', snip: '\\underline{@}' },
+      { label: '(ⁿₖ)', snip: '\\binom{@}{}' },
       { label: '(⋯)', snip: '\\left(@\\right)' },
       { label: '[⋯]', snip: '\\left[@\\right]' },
       { label: '|⋯|', snip: '\\left|@\\right|' },
@@ -96,6 +99,8 @@
   });
 
   const preview = $derived(formulaMathml(latex || '\\square ', display));
+  let previewEl = $state<HTMLElement | null>(null);
+  $effect(() => { void preview; if (previewEl) { lowerAccents(previewEl); fitRadicals(previewEl); } });
 
   function insert(snip: string) {
     const el = input;
@@ -138,7 +143,7 @@
       </button>
     </header>
 
-    <div class="formula-preview" dir="ltr">{@html preview}</div>
+    <div class="formula-preview" dir="ltr" bind:this={previewEl}>{@html preview}</div>
 
     <div class="palette">
       {#each GROUPS as group (group.key)}

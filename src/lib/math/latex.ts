@@ -81,7 +81,7 @@ export interface AccentDef { mathml: string; omml: string; wide?: true; under?: 
 export const ACCENTS: Record<string, AccentDef> = {
   hat: { mathml: 'ˆ', omml: '̂' }, widehat: { mathml: '̂', omml: '̂', wide: true },
   tilde: { mathml: '˜', omml: '̃' }, widetilde: { mathml: '~', omml: '̃', wide: true },
-  bar: { mathml: '¯', omml: '̅' }, overline: { mathml: '‾', omml: '‾', wide: true },
+  bar: { mathml: '¯', omml: '̅' }, overline: { mathml: '_', omml: '‾', wide: true },
   underline: { mathml: '_', omml: '_', wide: true, under: true },
   vec: { mathml: '→', omml: '⃗' }, dot: { mathml: '˙', omml: '̇' },
   ddot: { mathml: '¨', omml: '̈' }, check: { mathml: 'ˇ', omml: '̌' },

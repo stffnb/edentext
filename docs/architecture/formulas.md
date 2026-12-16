@@ -30,14 +30,15 @@ Limitation: a construct outside the AST degrades. Unknown OMML/MathML elements r
 their `m:e`/child rows, so content survives even where structure doesn't — the same compromise
 LibreOffice makes routing OMML through StarMath.
 
-`src/lib/math/`: `latex.ts` (AST types, parser, serializer, symbol table), `mathml.ts`,
-`omml.ts`. AST kinds: `row`, `txt` (`i`/`n`/`o`/`f` = identifier/number/operator/upright name),
+`src/lib/math/`: `latex.ts` (AST types, parser, serializer, symbol and accent tables), `mathml.ts`,
+`omml.ts`, `starmath.ts` (export only), `engineFit.ts` (per-engine layout fixes). AST kinds: `row`, `txt` (`i`/`n`/`o`/`f` = identifier/number/operator/upright name),
 `frac`, `script`, `sqrt`, `fence`, `nary`, `acc`, `matrix`, `space`.
 
 ## The LaTeX subset
 
-`\frac`, `_`/`^`, `\sqrt[n]{}`, `\left…\right`, the n-ary operators with limits, the accents,
-`matrix`/`pmatrix`/`bmatrix`/`Bmatrix`/`vmatrix`/`cases`, the upright function names, `\text{}`
+`\frac`, `\binom`, `\genfrac` (bar-less only), `_`/`^`, `\sqrt[n]{}`, `\left…\right`, the n-ary
+operators with limits, the accents by name (`acc.name`; `\overline`/`\underline` among them),
+`\mathbb`/`\mathcal`/`\mathfrak`/`\mathbf`/`\mathsf`/`\mathtt` (as the Unicode letters), `matrix`/`pmatrix`/`bmatrix`/`Bmatrix`/`vmatrix`/`cases`, the upright function names, `\text{}`
 /`\mathrm{}`, greek + the common operators and relations, `{}` grouping, `&` / `\\`, and the
 spacing macros. **Not** supported, deliberately: `align` environments, `\substack`, user macros,
 color. An unknown macro degrades to `\text{name}` rather than vanishing.
@@ -59,6 +60,26 @@ faces installed, `∑` and `ϕ` render as *nothing* and `(` `)` stay glyph-heigh
 fraction. `src/assets/fonts/STIXTwoMath-Regular.woff2` (OFL, the Fontsource latin subset —
 the MATH table and the operators survive it) is bundled and wired in `global.css`;
 `editor.css` puts it first in the `math` font stack. Word uses Cambria Math for the same job.
+
+**Accents.** A narrow accent is a spacing mark with `stretchy="false"` (`ˆ ˜ ¯ ˙ ¨ ˇ ˘ ´ \` ˚`,
+`\vec` an arrow at `mathsize="70%"`): a combining mark sat left of the letter in Chromium and
+`\vec`'s U+20D7 ran into the next word; only the wide ones (`\widehat`, `\widetilde`, `\overline`,
+`\underline`) stretch, both lines as `_` (WebKit drew a stretched U+203E a line too high). Every
+mark has `lspace`/`rspace` 0, or WebKit spaces the arrow inside the accent like a relation.
+OMML keeps Word's combining marks (`m:acc`), lines are `m:bar`. WebKit sets a narrow
+mark whose glyph has no wide variants ~0.53em above the base (probed; the arrow is fine), so
+`lowerAccents` pulls it down inline there, detected by `@supports` features only WebKit has.
+
+**Function names** are `<mrow><mi mathvariant="normal">sin</mi><mo>&#x2061;</mo></mrow>` and a
+0.1667em `mspace` before an operand that is not a bracket (C/F/W measured alike; without the
+`mrow` Firefox doubles it), in OMML `m:func`. A bare `<mi>sin</mi>` or run reads as the name.
+
+**Radicals in Chromium.** Chromium sizes `msqrt`/`mroot` by the widest radical sign the font
+has (its min-max pass takes every variant and the glyph assembly: STIX U+221A 794…1212 units)
+but draws the chosen one, leaving up to 0.42em blank after the radicand. `fitRadicals` measures
+that blank once laid out (node view microtask, font load, dialog preview, picture) and takes it
+back with a negative `margin-right`, kept per source so the print page typeset off screen gets
+it too; `formulaPicture`'s ink box subtracts it. Firefox and WebKit measure no blank.
 
 The global reset (`global.css`) leaves MathML's own padding alone (`math * { padding: revert }`):
 a matrix spaces its cells and a fraction its bar by padding, and without it `1 2` read as `12`.
@@ -93,9 +114,12 @@ sub-document whose root *is* the MathML — and two manifest entries (`Formula{n
   writes for its own formula frames. `bottom`/`baseline` was tried and drops the formula below
   the line.
 - The LaTeX rides in `<annotation encoding="application/x-tex">` so our own files re-import
-  exactly. **LibreOffice strips it** and substitutes a StarMath annotation, so the fallback
-  path (parse its MathML back to LaTeX) is the one that actually runs after a LO re-save — and
-  it reproduces the source exactly (`tests/lo-roundtrip.test.ts`).
+  exactly, and **StarMath** (`starmath.ts`) in a second annotation: LibreOffice builds its formula
+  from that and reads MathML alone poorly (26.8 dropped every accent and `\underline`, wrote
+  `\binom` as a plain fraction). It strips our LaTeX, so after a re-save its MathML is parsed back
+  (`mtable` in round brackets = binomial, bare `<mi>sin</mi>`, U+2212/U+2217 as `-`/`*`), and
+  every construct comes back exactly (`tests/lo-roundtrip.test.ts`, also via its OMML writer,
+  which itself loses `⋃` and turns `\bar` into a bar).
 - **`display` is read off the paragraph, not the object** (`import/odt.ts` `aloneInParagraph`):
   ODF has no inline/display flag, and LibreOffice writes `display="block"` on every formula it
   re-saves, so trusting the attribute turned every inline formula into a displayed one.

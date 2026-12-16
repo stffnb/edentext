@@ -65,7 +65,9 @@ export function astToMathml(n: MathNode): string {
       return `<mrow>${open}${astToMathml(n.x)}${close}</mrow>`;
     }
     case 'nary': {
-      const op = `<mo>${esc(n.op)}</mo>`;
+      // A named operator (lim) is no dictionary entry: the engines lead it with an infix
+      // operator's thick space, at the formula's start too.
+      const op = Array.from(n.op).length > 1 ? `<mo lspace="0">${esc(n.op)}</mo>` : `<mo>${esc(n.op)}</mo>`;
       const under = n.under;
       let sign = op;
       if (n.lo && n.hi) sign = `<${under ? 'munderover' : 'msubsup'}>${op}${slot(n.lo)}${slot(n.hi)}</${under ? 'munderover' : 'msubsup'}>`;
@@ -75,8 +77,11 @@ export function astToMathml(n: MathNode): string {
     }
     case 'acc': {
       const a = ACCENTS[n.name] ?? ACCENTS.hat;
-      // Only a wide accent stretches; a narrow one keeps its glyph whatever the base.
-      const mark = `<mo stretchy="${a.wide ? 'true' : 'false'}">${esc(a.mathml)}</mo>`;
+      // Only a wide accent stretches; a narrow one keeps its glyph whatever the base. The
+      // vector arrow is a full arrow, set small as an accent (the combining one has no width).
+      // No operator spacing: WebKit puts the arrow's (a relation's) inside the accent box.
+      const size = n.name === 'vec' ? ' mathsize="70%"' : '';
+      const mark = `<mo stretchy="${a.wide ? 'true' : 'false'}" lspace="0" rspace="0"${size}>${esc(a.mathml)}</mo>`;
       return a.under
         ? `<munder accentunder="true">${slot(n.x)}${mark}</munder>`
         : `<mover accent="true">${slot(n.x)}${mark}</mover>`;
@@ -182,11 +187,14 @@ function over(el: Element, cs: Element[]): MathNode {
   const mark = (cs[1]?.textContent ?? '').trim();
   const name = accentOf(mark);
   const accent = el.getAttribute('accent') === 'true';
-  if (!(name && !ACCENTS[name].under && (accent || !isOperator(base))) && !accent) return limits(base, undefined, one(el, 1));
+  const line = name === 'underline' && accent;
+  if (!(name && (!ACCENTS[name].under || line) && (accent || !isOperator(base))) && !accent) return limits(base, undefined, one(el, 1));
   // A stretchy mark is the wide accent, a fixed one the narrow; a line over is \overline
-  // unless fixed (LibreOffice writes both as a macron, the overline without stretchy).
+  // unless fixed (LibreOffice writes both as a macron, the overline without stretchy). The
+  // low line is our overline's mark: the only line WebKit sets in place over a base.
   const stretchy = cs[1]?.getAttribute('stretchy');
   const wide = stretchy === 'true' ? true : stretchy === 'false' ? false : undefined;
+  if (line) return { k: 'acc', name: 'overline', x: base };
   if (name === 'bar' || name === 'overline') return { k: 'acc', name: wide === false ? 'bar' : 'overline', x: base };
   return accentNode(name && !ACCENTS[name].under ? name : 'hat', base, wide);
 }
