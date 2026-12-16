@@ -3,15 +3,20 @@
 // The running head's chapter field: ODF <text:chapter>, Word STYLEREF. Both keep the
 // outline level; the shown name is resolved per page by utils/chapterField.
 import { describe, it, expect } from 'vitest';
-import { unzipSync, strFromU8 } from 'fflate';
+import { unzipSync, zipSync, strFromU8, strToU8 } from 'fflate';
 import { buildOdt } from '../../src/lib/export/odt';
 import { importOdt } from '../../src/lib/import/odt';
 import { buildDocx } from '../../src/lib/export/docx';
 import { importDocx } from '../../src/lib/import/docx';
+import { importRtf } from '../../src/lib/import/rtf';
+import { rtfDocument } from '../../src/lib/export/rtf';
+import { getSchema } from '@tiptap/core';
+import { extensions } from '../../src/lib/editor/extensions';
 import { chapterOn, type ChapterStart } from '../../src/lib/utils/chapterField';
 import { builtinStyleSheet, DEFAULT_STYLE } from '../../src/lib/styles/styleSheet';
 
 type N = any;
+const schema = getSchema(extensions);
 
 const margins = { top: 2, bottom: 2, left: 2, right: 2 };
 const footer: N = { type: 'doc', content: [{ type: 'paragraph', content: [
@@ -57,17 +62,56 @@ describe('chapter field', () => {
   });
 
   // STYLEREF finds a style: headings in one of the file's own are named by it, or the
-  // field finds no Heading 1 and shows "Error! Reference source not found".
-  it.each([undefined, 'number', 'number-and-name'])('names the chapter style headings wear (%s)', async (display) => {
-    const sheet = builtinStyleSheet();
+  // field finds no Heading n and shows "Error! Reference source not found". A style body
+  // text wears too would find that text, so there the level's number stays.
+  const ownStyle = (sheet = builtinStyleSheet()) => {
     sheet.paragraph['Chapter Head'] = { name: 'Chapter Head', parent: DEFAULT_STYLE, next: null, para: {}, text: { bold: true } };
-    const own: N = { type: 'doc', content: [{ type: 'heading', attrs: { level: 1, styleName: 'Chapter Head' }, content: [{ type: 'text', text: 'Intro' }] }] };
-    const shown: N = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'chapterField', attrs: { level: 1, text: 'Intro', ...(display ? { display } : {}) } }] }] };
-    const bytes = await buildDocx(own, margins, 'portrait', { ...hf, footer: shown }, null, 'A4', sheet);
-    const ftr = strFromU8(unzipSync(bytes)['word/footer1.xml']);
-    expect(ftr).toMatch(/STYLEREF &quot;Chapter Head&quot;/);
-    expect(ftr).not.toMatch(/STYLEREF 1/);
-    expect(fieldOf(importDocx(bytes).footer)?.attrs).toMatchObject({ level: 1, ...(display ? { display } : {}) });
+    return sheet;
+  };
+  const headingsIn = (level: number, styleName?: string, bodyToo = false): N => ({ type: 'doc', content: [
+    { type: 'heading', attrs: { level, ...(styleName ? { styleName } : {}) }, content: [{ type: 'text', text: 'Intro' }] },
+    { type: 'paragraph', attrs: bodyToo ? { styleName } : {}, content: [{ type: 'text', text: 'Body' }] },
+  ] });
+  const styleCases: [string, number, string | undefined, boolean, RegExp][] = [
+    ['the Heading style', 2, undefined, false, /STYLEREF 2 /],
+    ['a style of its own', 1, 'Chapter Head', false, /STYLEREF &quot;Chapter Head&quot;/],
+    ['a style body text wears too', 2, 'Chapter Head', true, /STYLEREF 2 /],
+    ['the default style', 1, DEFAULT_STYLE, false, /STYLEREF 1 /],
+  ];
+  const displays = [undefined, 'number', 'plain-number', 'number-and-name'];
+  it.each(styleCases.flatMap(([label, ...c]) => displays.map((d) => [label, d ?? 'name', ...c] as const)))(
+    'reads back the chapter field of headings in %s (display %s)',
+    async (_, shows, level, styleName, bodyToo, instr) => {
+      const display = shows === 'name' ? undefined : shows;
+      const field: N = { type: 'chapterField', attrs: { level, text: 'Intro', ...(display ? { display } : {}) } };
+      const zone: N = { type: 'doc', content: [{ type: 'paragraph', content: [field] }] };
+      const bytes = await buildDocx(headingsIn(level, styleName, bodyToo), margins, 'portrait', { ...hf, header: zone, footer: zone }, null, 'A4', ownStyle());
+      expect(strFromU8(unzipSync(bytes)['word/footer1.xml'])).toMatch(instr);
+      const back = importDocx(bytes);
+      const odt = await importOdt(await buildOdt(headingsIn(level, styleName, bodyToo), margins, 'portrait', { ...hf, header: zone, footer: zone }, null, 'A4', ownStyle()));
+      const page = { widthCm: 21, heightCm: 29.7, margins, hf: { ...hf, header: zone, footer: zone } };
+      const rtf = importRtf(strToU8(rtfDocument(schema.nodeFromJSON(headingsIn(level, styleName, bodyToo)), page, { title: 'T' }, ownStyle())));
+      for (const z of [back.header, back.footer, odt.header, odt.footer, rtf.header, rtf.footer]) expect(fieldOf(z)?.attrs).toMatchObject({ level, ...(display ? { display } : {}) });
+    });
+
+  // Word's own forms: a heading's name, localized or not, or its id; a style a chapter's
+  // headings wear; any other style is no chapter and stays the field it is.
+  it.each([
+    ['STYLEREF "heading 2" \\* MERGEFORMAT', 2, null],
+    ['STYLEREF Heading2 \\n', 2, 'number'],
+    ['STYLEREF "Überschrift 2" \\n \\t', 2, 'plain-number'],
+    ['STYLEREF "Titre 1"', 1, null],
+    ['STYLEREF "Chapter Head"', 2, null],
+    ['STYLEREF "Normal"', 0, null],
+  ])('imports %s', async (code, level, display) => {
+    const bytes = await buildDocx(headingsIn(2, 'Chapter Head'), margins, 'portrait', hf, null, 'A4', ownStyle());
+    const files = unzipSync(bytes);
+    const ftr = strFromU8(files['word/footer1.xml']);
+    expect(ftr).toContain('STYLEREF 1 \\* MERGEFORMAT');
+    files['word/footer1.xml'] = strToU8(ftr.replace('STYLEREF 1 \\* MERGEFORMAT', code.replace(/"/g, '&quot;')));
+    const footer = importDocx(zipSync(files)).footer;
+    if (level) expect(fieldOf(footer)?.attrs).toEqual({ level, text: 'Cached chapter', ...(display ? { display } : {}) });
+    else expect(footer.content[0].content.find((n: N) => n.type === 'foreignField')?.attrs?.code).toBe(code);
   });
 });
 

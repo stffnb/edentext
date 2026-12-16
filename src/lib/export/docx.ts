@@ -1066,14 +1066,20 @@ function styleRefTarget(level: number): string {
 }
 
 // Per heading level, the style most of its headings wear, where that is a style of the
-// file's own rather than the level's Heading style.
+// file's own rather than the level's Heading style, and one no other paragraph wears:
+// STYLEREF "Normal" shows the nearest body paragraph, so the level's number stays.
 function chapterStyles(doc: TiptapNode): Map<number, string> {
   const counts = new Map<number, Map<string, number>>();
+  // Per style, the levels of the paragraphs wearing it (0 for a body paragraph).
+  const wornAt = new Map<string, Set<number>>();
   const walk = (n: TiptapNode) => {
-    if (n.type === 'heading') {
-      const level = Number(n.attrs?.level) || 1, style = styleOf(n);
-      const byStyle = counts.get(level) ?? new Map<string, number>();
-      counts.set(level, byStyle.set(style, (byStyle.get(style) ?? 0) + 1));
+    if (n.type === 'heading' || n.type === 'paragraph') {
+      const level = n.type === 'heading' ? Number(n.attrs?.level) || 1 : 0, style = styleOf(n);
+      wornAt.set(style, (wornAt.get(style) ?? new Set<number>()).add(level));
+      if (level) {
+        const byStyle = counts.get(level) ?? new Map<string, number>();
+        counts.set(level, byStyle.set(style, (byStyle.get(style) ?? 0) + 1));
+      }
     }
     n.content?.forEach(walk);
   };
@@ -1081,7 +1087,8 @@ function chapterStyles(doc: TiptapNode): Map<number, string> {
   const out = new Map<number, string>();
   for (const [level, byStyle] of counts) {
     const [style] = [...byStyle].sort((a, b) => b[1] - a[1])[0];
-    if (style !== `Heading ${level}` && exportSheet.paragraph[style] && !style.includes('"')) out.set(level, style);
+    const own = style !== `Heading ${level}` && style !== DEFAULT_STYLE && wornAt.get(style)!.size === 1;
+    if (own && exportSheet.paragraph[style] && !style.includes('"')) out.set(level, style);
   }
   return out;
 }

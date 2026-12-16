@@ -65,6 +65,7 @@ import { cellPaddingAttr, DEFAULT_CELL_PADDING, type CellPadding } from '../edit
 import { fromWriterFormula } from '../utils/tableFormula';
 import { cellFormatFromCode, type CellFormat } from '../utils/cellFormat';
 import { foldSeqChapters, seqCategoryFromName, seqOwnName } from '../editor/extensions/caption';
+import { foldChapterNames, styleRefDisplay } from '../utils/chapterField';
 import type { CrossRefFormat } from '../editor/extensions/crossReference';
 import type { IndexKind, TocEntry } from '../editor/extensions/tableOfContents';
 import { cleanIndexEntry, parseIndexPages } from '../editor/extensions/indexEntry';
@@ -3308,41 +3309,35 @@ function zoneField(instr: string, marks: Mark[] = [], cached = '', ctx?: Ctx): N
   if (/\bPAGE\b/.test(instr)) return withMarks({ type: 'pageNumber' });
   const ref = /\bSTYLEREF\s+(?:"([^"]*)"|([^\\"]+?)(?=\s*(?:\\|$)))/i.exec(instr);
   const name = ref ? ref[1] ?? ref[2] : '';
-  const level = /^\d$/.test(name) ? Number(name) : (ctx && name ? styleRefLevel(name, ctx) : null)
+  const level = /^\d$/.test(name) ? Number(name) : (ctx && name ? styleRefLevel(name, ctx) : undefined)
     ?? Number(/^[^\d]*(\d)\s*$/.exec(name)?.[1] ?? 0);
   // The cached result is the chapter name a reader shows before it repaginates; the
   // editor's own layer overwrites it on the first pass.
   if (!level) return null;
-  // `\n`/`\r`/`\w` show the heading's number, `\t` strips the text around its digits
-  const number = /\\[nrw]\b/i.test(instr);
-  const display = number ? (/\\t\b/i.test(instr) ? 'plain-number' : 'number') : null;
+  const display = styleRefDisplay(instr);
   return withMarks({ type: 'chapterField', attrs: { level, text: cached, ...(display ? { display } : {}) } });
 }
 
 // The outline level of the style a STYLEREF names: the style's own, else the one its
 // paragraphs in the body state directly (a heading in a style of its own).
-function styleRefLevel(name: string, ctx: Ctx): number | null {
+// Every such paragraph must state that level: a style body text wears too ("Normal") finds
+// no chapter. Undefined for a name the file does not define (a localized heading name).
+function styleRefLevel(name: string, ctx: Ctx): number | null | undefined {
   const id = ctx.styles.namedStyleId(name);
-  if (!id) return null;
+  if (!id) return undefined;
   const own = ctx.styles.styleOutlineLvl(id);
   if (own != null) return own >= 0 && own <= 8 ? own + 1 : null;
   const body = ctx.files['word/document.xml'];
   const esc = id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const m = body && new RegExp(`<w:pStyle w:val="${esc}"/>(?:(?!</w:pPr>).)*?<w:outlineLvl w:val="([0-8])"/>`, 's').exec(strFromU8(body));
-  return m ? Number(m[1]) + 1 : null;
-}
-
-// The chapter's number, a space and its name, as the export writes number and name: one field.
-function foldChapterNames(node: Node): void {
-  const c = node.content;
-  if (!c) return;
-  for (let i = c.length - 3; i >= 0; i--) {
-    const [num, gap, name] = [c[i], c[i + 1], c[i + 2]];
-    if (num.type !== 'chapterField' || num.attrs?.display !== 'number' || gap.type !== 'text' || gap.text !== ' '
-      || name.type !== 'chapterField' || name.attrs?.display || name.attrs?.level !== num.attrs?.level) continue;
-    c.splice(i, 3, { ...name, attrs: { ...name.attrs, display: 'number-and-name' } });
+  const levels = new Set<string | undefined>();
+  for (const m of body ? strFromU8(body).matchAll(new RegExp(`<w:pStyle w:val="${esc}"/>((?:(?!</w:pPr>).)*)`, 'gs')) : []) {
+    levels.add(/<w:outlineLvl w:val="([0-8])"\/>/.exec(m[1])?.[1]);
   }
-  c.forEach(foldChapterNames);
+  const [level] = levels;
+  if (levels.size === 1 && level !== undefined) return Number(level) + 1;
+  // A heading style without an outline level of its own still means its level.
+  const heading = /^heading\s*(\d)$/i.exec(name.trim()) ?? /^heading(\d)$/i.exec(id);
+  return heading ? Number(heading[1]) : null;
 }
 
 // A numbered or short-name citation's brackets are its style's in Word, so they come back

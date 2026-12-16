@@ -32,6 +32,7 @@ import { DEFAULT_NOTE_SETTINGS, type NoteFormat } from '../storage/noteSettings'
 const NOTE_FORMAT_OF: Record<string, NoteFormat> = { ar: '1', alc: 'a', auc: 'A', rlc: 'i', ruc: 'I', chi: '*' };
 import { EMPTY_DOC_PROPERTIES, type DocProperties } from '../storage/docProperties';
 import { EMPTY_HF_SET, type HfDoc } from '../storage/headerFooter';
+import { foldChapterNames, styleRefDisplay } from '../utils/chapterField';
 import type { OdtImportResult } from './odt';
 
 type Json = { type: string; attrs?: Record<string, unknown>; content?: Json[]; marks?: Json[]; text?: string };
@@ -798,6 +799,13 @@ class Reader {
     } else if (kind === 'PAGE' || kind === 'NUMPAGES') {
       this.inline({ type: kind === 'PAGE' ? 'pageNumber' : 'pageCount' });
       this.skip();
+    } else if (kind === 'STYLEREF' && Object.values(this.zones).includes(g.sink)) {
+      // A running head: the level's number, or the digit of a (localized) heading name.
+      const level = Number(/^STYLEREF\s+"?[^"\d\\]*(\d)"?(?:\s|$)/i.exec(instr)?.[1] ?? 0);
+      if (!level) return;
+      const display = styleRefDisplay(instr);
+      this.inline({ type: 'chapterField', attrs: { level, text: '', ...(display ? { display } : {}) } });
+      this.skip();
     }
   }
 
@@ -1263,6 +1271,7 @@ export function importRtf(bytes: Uint8Array): OdtImportResult {
   const zone = (sink: Sink | undefined): HfDoc => {
     if (!sink) return null;
     const content = groupLists(sink.entries, new Map());
+    content.forEach(foldChapterNames);
     return content.length ? { type: 'doc', content } : null;
   };
   const header = zone(r.zones.header), footer = zone(r.zones.footer);
