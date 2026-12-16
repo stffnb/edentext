@@ -199,6 +199,15 @@ const audioOnly = (details) => {
   const types = details?.mediaTypes ?? (details?.mediaType ? [details.mediaType] : []);
   return types.length > 0 && types.every((t) => t === 'audio');
 };
+// A file response names no charset, and Chromium reads text without one as windows-1252;
+// the build's text files (licenses.txt, NOTICE.md) are UTF-8.
+const utf8 = (res) => {
+  const type = res.headers.get('content-type') ?? '';
+  if (!type.startsWith('text/') || type.includes('charset')) return res;
+  const headers = new Headers(res.headers);
+  headers.set('content-type', `${type}; charset=utf-8`);
+  return new Response(res.body, { status: res.status, headers });
+};
 const allowed = (permission, url, details) =>
   (PERMISSIONS.has(permission) || (permission === 'media' && audioOnly(details))) && String(url ?? '').startsWith(ORIGIN);
 
@@ -285,7 +294,7 @@ app.whenReady().then(() => {
     const file = path.join(ROOT, decodeURIComponent(new URL(req.url).pathname));
     const rel = path.relative(ROOT, file);
     if (rel.startsWith('..') || path.isAbsolute(rel)) return new Response('', { status: 403 });
-    return net.fetch(pathToFileURL(file).toString());
+    return net.fetch(pathToFileURL(file).toString()).then(utf8);
   });
   createWindow(launchFile);
   app.on('activate', () => {
