@@ -4185,6 +4185,8 @@ try {
     await settle(page);
     const updated = await rows();
     await ed((e) => { let pos = -1; e.state.doc.forEach((n, o) => { if (n.type.name === 'tableOfContents') pos = o; }); e.chain().focus().setNodeSelection(pos).run(); });
+    // In view first: the page may still stand where the check before left it, the index under the ribbon.
+    await page.locator('.tiptap-host .tiptap .toc').first().evaluate((el) => el.scrollIntoView({ block: 'center' }));
     const box = await page.locator('.tiptap-host .tiptap .toc').first().boundingBox();
     await page.mouse.move(box.x + 6, box.y + 6);
     await page.mouse.down();
