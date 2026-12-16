@@ -4,6 +4,18 @@ import { coordsAt, scrollPosIntoView, stickyCover } from './extensions/overlay';
 const LIMIT_MS = 5000;
 const waiting = new WeakMap<EditorView, object>();
 const READER_MOVES = ['wheel', 'pointerdown', 'touchstart'] as const;
+// WebKit lays the page out anew whenever a wheel listener comes or goes (half a second a key
+// beside thousands of emphasis-mark spans): one set per window listens for good and counts.
+let moves = 0;
+const listening = new WeakSet<Window>();
+const moved = () => { moves++; };
+const listen = (win: Window) => {
+  if (listening.has(win)) return;
+  listening.add(win);
+  for (const type of READER_MOVES) win.addEventListener(type, moved, { capture: true, passive: true });
+};
+// Before any document is open, when the layout it costs is nothing.
+if (typeof window !== 'undefined') listen(window);
 
 /**
  * Shows the caret once the pagination passes a transaction set going are done: a note, a
@@ -17,12 +29,12 @@ export function revealCaretAfterLayout(view: EditorView, laying: () => boolean):
   const token = {};
   const win = view.dom.ownerDocument.defaultView;
   const head = view.state.selection.head;
+  const since = moves;
   const end = () => {
     if (waiting.get(view) === token) waiting.delete(view);
-    for (const type of READER_MOVES) win?.removeEventListener(type, end, true);
   };
   const step = () => {
-    if (waiting.get(view) !== token) return end();
+    if (waiting.get(view) !== token || moves !== since) return end();
     if (view.isDestroyed || view.state.selection.head !== head) return end();
     if (laying() && performance.now() - start < LIMIT_MS) { requestAnimationFrame(step); return; }
     end();
@@ -31,7 +43,7 @@ export function revealCaretAfterLayout(view: EditorView, laying: () => boolean):
     scrollPosIntoView(view, head);
   };
   waiting.set(view, token);
-  for (const type of READER_MOVES) win?.addEventListener(type, end, true);
+  if (win) listen(win);
   requestAnimationFrame(step);
 }
 

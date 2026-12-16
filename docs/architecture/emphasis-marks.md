@@ -58,3 +58,9 @@ the far `em-run`s still takes a key 37 ms, and halving the window changes nothin
 spends it in pre-paint, compositing inputs and paint walking the near blocks' fragment items
 (per character a box and its text where plain text is one item), and in a hit test.
 A scroll frame p95 is the window moving: the decorations of the blocks coming in are drawn anew.
+
+WebKit took a key 6 s (p95 13 s) on that document, from two costs of the page's size in boxes, not
+of the marks themselves: deleting a highlight range (`highlights.ts`) one end of which the redraw
+took away walks the rest of the document (seconds a range), so such a highlight is built anew; and
+a `wheel` listener coming or going lays out the page again (0.45 s), so `revealCaret.ts` keeps one
+for good. Now (`emphperf`, R119): WebKit 107 ms (plain 36), Chromium 56 ms, Firefox 92 ms (plain 13).

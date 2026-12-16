@@ -14,7 +14,8 @@ const CHROMIUM = HIGHLIGHTS && /Chrome\/|Chromium\//.test(navigator.userAgent);
 // WebKit draws every text line under a highlight in the highlight's colour and style (a
 // struck word's line in the squiggle's red), and a shadow round the squiggle too, so there a
 // range over such text is an overlay.
-const RESTYLES_LINES = HIGHLIGHTS && /AppleWebKit/.test(navigator.userAgent) && !CHROMIUM;
+const WEBKIT = HIGHLIGHTS && /AppleWebKit/.test(navigator.userAgent) && !CHROMIUM;
+const RESTYLES_LINES = WEBKIT;
 // Chromium paints a text's own shadows (a glow, textEffects.ts) under a highlight, and an element's
 // highlight inherits its parent's; the others do neither, so under this flag editor.css lends a
 // highlight the text's shadows and matches its rules on every element, not just :root.
@@ -61,10 +62,22 @@ export function paintHighlight(view: EditorView, name: string, setOf: SetOf, pri
   let looseOver: StaticRange[] = [];
   let covers: HTMLElement[] = [];
   let frame = 0;
-  const drop = () => {
-    for (const r of loose) highlight.delete(r);
-    for (const b of blocks.values()) for (const r of b.ranges) highlight.delete(r);
+  // WebKit deleting a range the DOM took one end of walks the rest of the document (seconds a
+  // key beside thousands of emphasis-mark spans): with one among them it is built anew.
+  const remove = (ranges: Iterable<StaticRange>) => {
+    const gone = new Set<AbstractRange>();
+    let broken = false;
+    for (const r of ranges) {
+      if (!highlight.has(r)) continue;
+      gone.add(r);
+      broken ||= WEBKIT && r.startContainer.isConnected !== r.endContainer.isConnected;
+    }
+    if (!broken) { for (const r of gone) highlight.delete(r); return; }
+    const keep = [...highlight].filter((r) => !gone.has(r) && !stale(r));
+    highlight.clear();
+    for (const r of keep) highlight.add(r);
   };
+  const drop = () => remove([...loose, ...[...blocks.values()].flatMap((b) => b.ranges)]);
   const cover = () => {
     for (const el of covers) el.remove();
     covers = [];
@@ -143,7 +156,7 @@ export function paintHighlight(view: EditorView, name: string, setOf: SetOf, pri
         continue;
       }
       changed = true;
-      if (old) for (const r of old.ranges) highlight.delete(r);
+      if (old) remove(old.ranges);
       blocks.delete(node);
       const ranges: StaticRange[] = [], over: StaticRange[] = [];
       for (const d of inBlock) {
@@ -173,8 +186,7 @@ export function paintHighlight(view: EditorView, name: string, setOf: SetOf, pri
   // before anything lays out or paints, not at the next frame's repaint.
   const update = () => {
     dirty = true;
-    for (const r of loose) if (stale(r)) highlight.delete(r);
-    for (const b of blocks.values()) for (const r of b.ranges) if (stale(r)) highlight.delete(r);
+    remove([...loose, ...[...blocks.values()].flatMap((b) => b.ranges)].filter(stale));
     scroll();
   };
   window.addEventListener('scroll', scroll, { capture: true, passive: true });
