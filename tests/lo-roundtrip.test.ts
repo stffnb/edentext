@@ -1226,7 +1226,8 @@ describe.skipIf(!SOFFICE)('LibreOffice round-trip (needs soffice on PATH)', () =
     sinkDoc.descendants((n) => { if (n.type.name === 'textBox' && !n.attrs.textWarp && n.attrs.shapeKind && !['textbox', 'line', 'lineArrow', 'lineDoubleArrow'].includes(n.attrs.shapeKind)) drawn++; return true; });
     const shapes = sinkXml.match(/<draw:custom-shape [^>]*>/g) ?? [];
     check('LO RTF: every drawn shape is a shape', shapes.length >= drawn, { drawn, shapes: shapes.length });
-    check('LO RTF: a shape keeps its size', shapes.some((s) => /svg:width="5\.0\d*cm"/.test(s) && /svg:height="2\.5\d*cm"/.test(s)), shapes);
+    check('LO RTF: a shape keeps its size', shapes.some((s) => Math.abs(cm(/svg:width="([\d.]+)(cm|in|mm)"/.exec(s)) - 5) < 0.1
+      && Math.abs(cm(/svg:height="([\d.]+)(cm|in|mm)"/.exec(s)) - 2.5) < 0.1), shapes);
     check('LO RTF: WordArt is a fontwork shape with its text', /draw:text-path="true"/.test(sinkXml) && /WordArt/.test(sinkXml));
     check('LO RTF: a shape\'s text stands in a frame', /<draw:text-box[^>]*>(?:(?!<\/draw:text-box>)[\s\S])*Form mit Text/.test(sinkXml));
     check('LO RTF: each formula is a formula object', Object.keys(sinkFiles).filter((f) => /^Object \d+\/content\.xml$/.test(f)).length >= 2
