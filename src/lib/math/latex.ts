@@ -7,12 +7,12 @@ export type TxtKind = 'i' | 'n' | 'o' | 'f'; // identifier, number, operator, up
 export type MathNode =
   | { k: 'row'; xs: MathNode[] }
   | { k: 'txt'; s: string; kind: TxtKind }
-  | { k: 'frac'; num: MathNode; den: MathNode }
+  | { k: 'frac'; num: MathNode; den: MathNode; noBar?: true }
   | { k: 'script'; base: MathNode; sub?: MathNode; sup?: MathNode }
   | { k: 'sqrt'; x: MathNode; index?: MathNode }
   | { k: 'fence'; open: string; close: string; x: MathNode }
   | { k: 'nary'; op: string; lo?: MathNode; hi?: MathNode; x: MathNode; under: boolean }
-  | { k: 'acc'; ch: string; x: MathNode }
+  | { k: 'acc'; name: string; x: MathNode }
   | { k: 'matrix'; rows: MathNode[][]; open: string; close: string }
   | { k: 'space'; em: number };
 
@@ -43,6 +43,20 @@ export const SYMBOLS: Record<string, string> = {
   rightarrow: '→', to: '→', leftarrow: '←', gets: '←', leftrightarrow: '↔',
   Rightarrow: '⇒', Leftarrow: '⇐', Leftrightarrow: '⇔', mapsto: '↦',
   uparrow: '↑', downarrow: '↓',
+  leqslant: '⩽', geqslant: '⩾', nless: '≮', ngtr: '≯', prec: '≺', succ: '≻', asymp: '≍',
+  doteq: '≐', lessapprox: '⪅', subsetneq: '⊊', supsetneq: '⊋', nsubseteq: '⊈', ni: '∋',
+  sqsubseteq: '⊑', sqcup: '⊔', sqcap: '⊓', uplus: '⊎', wr: '≀', amalg: '⨿', dagger: '†',
+  ddagger: '‡', mid: '∣', nmid: '∤', vdash: '⊢', dashv: '⊣', models: '⊨', top: '⊤', bot: '⊥',
+  land: '∧', lor: '∨', lnot: '¬', nexists: '∄', complement: '∁', varnothing: '∅',
+  therefore: '∴', because: '∵', square: '□', Box: '□', triangle: '△', diamond: '⋄',
+  wp: '℘', mho: '℧', beth: 'ℶ', imath: 'ı', jmath: 'ȷ', checkmark: '✓', flat: '♭', sharp: '♯',
+  longrightarrow: '⟶', longleftarrow: '⟵', longleftrightarrow: '⟷', Longrightarrow: '⟹',
+  Longleftarrow: '⟸', Longleftrightarrow: '⟺', implies: '⟹', impliedby: '⟸', iff: '⟺',
+  longmapsto: '⟼', hookrightarrow: '↪', hookleftarrow: '↩', updownarrow: '↕', Uparrow: '⇑',
+  Downarrow: '⇓', nearrow: '↗', searrow: '↘', nwarrow: '↖', swarrow: '↙', rightleftharpoons: '⇌',
+  leftharpoonup: '↼', rightharpoonup: '⇀', circlearrowleft: '↺', circlearrowright: '↻',
+  vartriangle: '△', bigtriangleup: '△', bigtriangledown: '▽', bigcirc: '◯', lozenge: '◊',
+  digamma: 'ϝ', varkappa: 'ϰ', backslash: '∖', smallsetminus: '∖', cdotp: '·',
 };
 
 // n-ary operators: the ones whose limits sit under/over the sign in display style.
@@ -60,21 +74,78 @@ export const FUNCS = [
   'max', 'min', 'Pr', 'sec', 'sinh', 'sin', 'sup', 'tanh', 'tan',
 ];
 
-const ACCENTS: Record<string, string> = {
-  bar: '‾', overline: '‾', hat: '^', widehat: '^', tilde: '~', widetilde: '~',
-  vec: '⃗', dot: '˙', ddot: '¨', check: 'ˇ', breve: '˘', acute: '´', grave: '`',
+// Each accent's mark on screen and in .odt (MathML) and in .docx (OMML, Word's combining
+// marks). A narrow accent is a spacing mark that never stretches: Chromium sets a combining
+// one beside a single letter. A wide one stretches over its base.
+export interface AccentDef { mathml: string; omml: string; wide?: true; under?: true }
+export const ACCENTS: Record<string, AccentDef> = {
+  hat: { mathml: 'ˆ', omml: '̂' }, widehat: { mathml: '̂', omml: '̂', wide: true },
+  tilde: { mathml: '˜', omml: '̃' }, widetilde: { mathml: '~', omml: '̃', wide: true },
+  bar: { mathml: '¯', omml: '̅' }, overline: { mathml: '‾', omml: '‾', wide: true },
+  underline: { mathml: '_', omml: '_', wide: true, under: true },
+  vec: { mathml: '→', omml: '⃗' }, dot: { mathml: '˙', omml: '̇' },
+  ddot: { mathml: '¨', omml: '̈' }, check: { mathml: 'ˇ', omml: '̌' },
+  breve: { mathml: '˘', omml: '̆' }, acute: { mathml: '´', omml: '́' },
+  grave: { mathml: '`', omml: '̀' }, mathring: { mathml: '˚', omml: '̊' },
 };
+// Every mark a file may use for an accent, spacing or combining, to its name.
 const ACCENT_BY_CHAR: Record<string, string> = {
-  '‾': 'bar', '¯': 'bar', '^': 'hat', 'ˆ': 'hat', '~': 'tilde', '˜': 'tilde',
-  '⃗': 'vec', '→': 'vec', '˙': 'dot', '¨': 'ddot', 'ˇ': 'check', '˘': 'breve',
-  '´': 'acute', '`': 'grave',
+  '^': 'hat', '̂': 'hat', '~': 'tilde', '̃': 'tilde', '̄': 'bar', '̅': 'bar',
+  '⃗': 'vec', '⃑': 'vec', '̇': 'dot', '̈': 'ddot', '̌': 'check',
+  '̆': 'breve', '́': 'acute', '̀': 'grave', '̊': 'mathring',
+  '‾': 'overline', '_': 'underline', '̲': 'underline', '̱': 'underline',
 };
-export const accentName = (ch: string): string => ACCENT_BY_CHAR[ch] ?? 'hat';
+for (const [name, a] of Object.entries(ACCENTS)) if (!a.wide) ACCENT_BY_CHAR[a.mathml] ??= name;
+export const accentOf = (ch: string): string | null => ACCENT_BY_CHAR[ch] ?? null;
+
+// The hat and the tilde come narrow and wide; a file that does not say which (OMML, which
+// always stretches) gets the wide one over more than one character.
+const WIDE: Record<string, string> = { hat: 'widehat', tilde: 'widetilde' };
+export function accentNode(name: string, x: MathNode, wide?: boolean): MathNode {
+  const narrow = Object.keys(WIDE).find((k) => WIDE[k] === name) ?? name;
+  wide ??= !(x.k === 'txt' && Array.from(x.s).length === 1);
+  return { k: 'acc', name: wide && WIDE[narrow] ? WIDE[narrow] : narrow, x };
+}
+
+// Letter styles (\mathbb{R}) are the Unicode mathematical letters themselves, so every face
+// shows them without a style model: [capital A, small a, digit 0] and the older letterlike holes.
+const ALPHA: Record<string, [number, number, number | null, Record<string, string>]> = {
+  mathbf: [0x1D400, 0x1D41A, 0x1D7CE, {}],
+  boldsymbol: [0x1D468, 0x1D482, 0x1D7CE, {}],
+  mathcal: [0x1D49C, 0x1D4B6, null, { B: 'ℬ', E: 'ℰ', F: 'ℱ', H: 'ℋ', I: 'ℐ', L: 'ℒ', M: 'ℳ', R: 'ℛ', e: 'ℯ', g: 'ℊ', o: 'ℴ' }],
+  mathfrak: [0x1D504, 0x1D51E, null, { C: 'ℭ', H: 'ℌ', I: 'ℑ', R: 'ℜ', Z: 'ℨ' }],
+  mathbb: [0x1D538, 0x1D552, 0x1D7D8, { C: 'ℂ', H: 'ℍ', N: 'ℕ', P: 'ℙ', Q: 'ℚ', R: 'ℝ', Z: 'ℤ' }],
+  mathsf: [0x1D5A0, 0x1D5BA, 0x1D7E2, {}],
+  mathtt: [0x1D670, 0x1D68A, 0x1D7F6, {}],
+};
+function styled(style: string, ch: string): string {
+  const [cap, small, digit, holes] = ALPHA[style];
+  if (holes[ch]) return holes[ch];
+  if (/[A-Z]/.test(ch)) return String.fromCodePoint(cap + ch.charCodeAt(0) - 65);
+  if (/[a-z]/.test(ch)) return String.fromCodePoint(small + ch.charCodeAt(0) - 97);
+  if (/[0-9]/.test(ch) && digit != null) return String.fromCodePoint(digit + ch.charCodeAt(0) - 48);
+  return ch;
+}
+// A styled letter back to its style and plain letter; math italic is plain math.
+const STYLE_BY_CHAR = new Map<string, [string, string]>();
+for (const style of Object.keys(ALPHA)) {
+  for (const ch of 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789') {
+    const got = styled(style, ch);
+    if (got !== ch && !STYLE_BY_CHAR.has(got)) STYLE_BY_CHAR.set(got, [style, ch]);
+  }
+}
+for (let i = 0; i < 26; i++) {
+  STYLE_BY_CHAR.set(String.fromCodePoint(0x1D434 + i), ['', String.fromCharCode(65 + i)]);
+  if (i !== 7) STYLE_BY_CHAR.set(String.fromCodePoint(0x1D44E + i), ['', String.fromCharCode(97 + i)]);
+}
+STYLE_BY_CHAR.set('ℎ', ['', 'h']);
 
 const OPEN_CLOSE: Record<string, string> = {
   '(': '(', ')': ')', '[': '[', ']': ']', '\\{': '{', '\\}': '}', '|': '|',
   '\\|': '‖', '\\langle': '⟨', '\\rangle': '⟩', '\\lfloor': '⌊', '\\rfloor': '⌋',
-  '\\lceil': '⌈', '\\rceil': '⌉', '.': '',
+  '\\lceil': '⌈', '\\rceil': '⌉', '.': '', '\\lvert': '|', '\\rvert': '|', '\\lVert': '‖',
+  '\\rVert': '‖', '\\vert': '|', '\\Vert': '‖', '\\lbrace': '{', '\\rbrace': '}',
+  '\\lbrack': '[', '\\rbrack': ']',
 };
 
 const MATRIX_FENCES: Record<string, [string, string]> = {
@@ -98,11 +169,18 @@ export const naryIsUnder = (op: string): boolean => {
 
 // The character class decides the MathML element (mi/mn/mo) and OMML styling.
 export function classify(ch: string): TxtKind {
-  if (/[0-9.]/.test(ch)) return 'n';
-  if (/[A-Za-z]/.test(ch)) return 'i';
-  if (/[Ͱ-Ͽἀ-῿℀-⅏]/.test(ch)) return 'i'; // greek, letterlike
+  if (/[0-9.]|\p{Nd}/u.test(ch)) return 'n';
+  if (/\p{L}/u.test(ch)) return 'i'; // latin, greek, letterlike, the mathematical letters
+  if (/[℀-⅏]/.test(ch)) return 'i';
   return 'o';
 }
+
+// A function name, bare or with scripts (\sin, \sin^2): an operator with an argument after it.
+export const isFunc = (n: MathNode | undefined): boolean =>
+  !!n && ((n.k === 'txt' && n.kind === 'f' && FUNCS.includes(n.s)) || (n.k === 'script' && isFunc(n.base)));
+
+// A row's invisible operators (function application, invisible times, …) carry no content.
+export const INVISIBLE = /^[⁡-⁤]+$/;
 
 // ---- parser ----------------------------------------------------------------
 
@@ -168,6 +246,22 @@ class Parser {
     return this.atom() ?? EMPTY;
   }
 
+  // A `{…}` group's source text as written (\genfrac's delimiters and thickness).
+  private rawGroup(): string {
+    this.ws();
+    if (this.src[this.i] !== '{') return '';
+    let depth = 0;
+    const start = this.i + 1;
+    for (; this.i < this.src.length; this.i++) {
+      if (this.src[this.i] === '\\') { this.i++; continue; }
+      if (this.src[this.i] === '{') depth++;
+      else if (this.src[this.i] === '}' && --depth === 0) break;
+    }
+    const text = this.src.slice(start, this.i);
+    this.i++;
+    return text;
+  }
+
   private ws() { while (this.i < this.src.length && /\s/.test(this.src[this.i])) this.i++; }
 
   private peekCmd(): string | null {
@@ -195,8 +289,9 @@ class Parser {
     if (c === '\\') return this.command();
     if (c === '_' || c === '^') return null; // handled by scripts()
     if (c === '{') return this.group();
-    this.i++;
-    return txt(c, classify(c));
+    const ch = String.fromCodePoint(this.src.codePointAt(this.i)!);
+    this.i += ch.length;
+    return txt(ch, classify(ch));
   }
 
   private command(): MathNode | null {
@@ -205,6 +300,25 @@ class Parser {
 
     if (name === 'frac' || name === 'dfrac' || name === 'tfrac') {
       return { k: 'frac', num: this.group(), den: this.group() };
+    }
+    if (name === 'binom' || name === 'dbinom' || name === 'tbinom') {
+      return { k: 'fence', open: '(', close: ')', x: { k: 'frac', num: this.group(), den: this.group(), noBar: true } };
+    }
+    // \genfrac{left}{right}{thickness}{style}{num}{den}: a zero thickness drops the bar.
+    if (name === 'genfrac') {
+      const [open, close, thick] = [this.rawGroup(), this.rawGroup(), this.rawGroup()];
+      this.rawGroup();
+      const frac: MathNode = { k: 'frac', num: this.group(), den: this.group() };
+      if (/^\s*0*\.?0*\s*[a-z]*\s*$/.test(thick) && /\d/.test(thick)) frac.noBar = true;
+      const fenceChar = (d: string) => OPEN_CLOSE[d.trim()] ?? d.trim();
+      return open.trim() || close.trim() ? { k: 'fence', open: fenceChar(open), close: fenceChar(close), x: frac } : frac;
+    }
+    if (name in ALPHA) {
+      const style = name;
+      return row(Array.from(flatText(this.group())).map((ch) => {
+        const s = styled(style, ch);
+        return txt(s, classify(s));
+      }));
     }
     if (name === 'sqrt') {
       let index: MathNode | undefined;
@@ -223,7 +337,7 @@ class Parser {
       const g = this.group();
       return { k: 'txt', s: flatText(g), kind: name === 'mathit' ? 'i' : 'f' };
     }
-    if (name in ACCENTS) return { k: 'acc', ch: ACCENTS[name], x: this.group() };
+    if (name in ACCENTS) return { k: 'acc', name, x: this.group() };
     if (name in NARY) return { k: 'nary', op: NARY[name], x: EMPTY, under: UNDER_LIMITS.has(name) };
     if (FUNCS.includes(name)) return { k: 'txt', s: name, kind: 'f' };
     if (name in SYMBOLS) return txt(SYMBOLS[name], classify(SYMBOLS[name]));
@@ -295,30 +409,51 @@ const FENCE_CMD: Record<string, string> = {
 };
 const SPACE_CMD: Record<string, string> = { '0.167': '\\,', '0.222': '\\:', '0.278': '\\;', '-0.167': '\\!', '1': '\\quad', '2': '\\qquad' };
 
-// A subtree needs braces wherever LaTeX takes a single token (fraction parts, scripts).
-const braced = (n: MathNode): string => `{${astToLatex(n)}}`;
+// A styled letter is written as \0style\0letter\0 first, so a run of one style can be
+// joined into one \mathbb{…} once the whole source is out.
+const STYLED_RUN = /(?:\0(\w+)\0(.)\0)+/gu;
 
 export function astToLatex(n: MathNode): string {
+  return toLatex(n).replace(STYLED_RUN, (run) => {
+    let out = '';
+    let style = '', letters = '';
+    for (const m of run.matchAll(/\0(\w+)\0(.)\0/gu)) {
+      if (m[1] !== style && letters) { out += `\\${style}{${letters}}`; letters = ''; }
+      style = m[1];
+      letters += m[2];
+    }
+    return out + `\\${style}{${letters}}`;
+  });
+}
+
+// A subtree needs braces wherever LaTeX takes a single token (fraction parts, scripts).
+const braced = (n: MathNode): string => `{${toLatex(n)}}`;
+
+function toLatex(n: MathNode): string {
   switch (n.k) {
-    case 'row': return n.xs.map(astToLatex).join('');
-    case 'txt': return n.kind === 'f' ? funcLatex(n.s) : n.s.split('').map(charLatex).join('');
-    case 'frac': return `\\frac${braced(n.num)}${braced(n.den)}`;
+    case 'row': return n.xs.map(toLatex).join('');
+    case 'txt': return n.kind === 'f' ? funcLatex(n.s) : Array.from(n.s).map(charLatex).join('');
+    case 'frac':
+      return n.noBar ? `\\genfrac{}{}{0pt}{}${braced(n.num)}${braced(n.den)}` : `\\frac${braced(n.num)}${braced(n.den)}`;
     case 'script': {
-      const base = needsBrace(n.base) ? braced(n.base) : astToLatex(n.base);
+      const base = needsBrace(n.base) ? braced(n.base) : toLatex(n.base);
       return base + (n.sub ? `_${braced(n.sub)}` : '') + (n.sup ? `^${braced(n.sup)}` : '');
     }
-    case 'sqrt': return `\\sqrt${n.index ? `[${astToLatex(n.index)}]` : ''}${braced(n.x)}`;
-    case 'fence': return `\\left${fenceCmd(n.open)}${astToLatex(n.x)}\\right${fenceCmd(n.close)}`;
+    case 'sqrt': return `\\sqrt${n.index ? `[${toLatex(n.index)}]` : ''}${braced(n.x)}`;
+    case 'fence':
+      // A bar-less fraction in round brackets is a binomial coefficient.
+      if (n.open === '(' && n.close === ')' && n.x.k === 'frac' && n.x.noBar) return `\\binom${braced(n.x.num)}${braced(n.x.den)}`;
+      return `\\left${fenceCmd(n.open)}${toLatex(n.x)}\\right${fenceCmd(n.close)}`;
     case 'nary': {
       const op = NARY_BY_CHAR.get(n.op) ? `\\${NARY_BY_CHAR.get(n.op)}` : n.op;
       const lo = n.lo ? `_${braced(n.lo)}` : '';
       const hi = n.hi ? `^${braced(n.hi)}` : '';
-      return `${op}${lo}${hi} ${astToLatex(n.x)}`;
+      return `${op}${lo}${hi} ${toLatex(n.x)}`;
     }
-    case 'acc': return `\\${accentName(n.ch)}${braced(n.x)}`;
+    case 'acc': return `\\${n.name}${braced(n.x)}`;
     case 'matrix': {
       const env = matrixEnv(n.open, n.close);
-      const body = n.rows.map(r => r.map(astToLatex).join(' & ')).join(' \\\\ ');
+      const body = n.rows.map(r => r.map(toLatex).join(' & ')).join(' \\\\ ');
       return `\\begin{${env}}${body}\\end{${env}}`;
     }
     case 'space': return SPACE_CMD[String(n.em)] ?? '\\,';
@@ -327,7 +462,8 @@ export function astToLatex(n: MathNode): string {
 
 // A multi-character or structural base must be braced or `_`/`^` would bind to its last token.
 function needsBrace(n: MathNode): boolean {
-  return !(n.k === 'txt' && n.s.length === 1) && n.k !== 'fence' && n.k !== 'sqrt' && n.k !== 'frac';
+  if (n.k === 'txt') return Array.from(n.s).length !== 1 && !(n.kind === 'f' && FUNCS.includes(n.s));
+  return n.k !== 'fence' && n.k !== 'sqrt' && n.k !== 'frac';
 }
 
 // A literal ^ or _ from an imported formula's text must be escaped, or re-parsing
@@ -335,6 +471,8 @@ function needsBrace(n: MathNode): boolean {
 function charLatex(ch: string): string {
   const name = NAME_BY_CHAR.get(ch);
   if (name) return `\\${name} `;
+  const style = STYLE_BY_CHAR.get(ch);
+  if (style) return style[0] ? `\0${style[0]}\0${style[1]}\0` : style[1];
   return /[#$%&_{}^]/.test(ch) ? `\\${ch}` : ch;
 }
 

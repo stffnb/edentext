@@ -1,7 +1,7 @@
 // OMML face of the formula AST — Word's math markup (`m:oMath`). Same contract as
 // mathml.ts: parse foreign OMML into the AST, never pass it through.
 
-import { type MathNode, row, txt, classify, naryIsUnder, FUNCS } from './latex';
+import { type MathNode, row, txt, classify, naryIsUnder, FUNCS, ACCENTS, accentOf, accentNode, isFunc } from './latex';
 
 export const OMML_NS = 'http://schemas.openxmlformats.org/officeDocument/2006/math';
 
@@ -13,12 +13,26 @@ const attr = (s: string) => esc(s).replace(/"/g, '&quot;');
 // `m:e` and friends take element content only, so every slot is serialized whole.
 const slot = (tag: string, n: MathNode) => `<${tag}>${astToOmml(n)}</${tag}>`;
 
+// A function name takes the node after it as its argument (m:func), which is what sets the
+// space between them in Word; an operator after it is no argument.
+function rowOmml(xs: MathNode[]): string {
+  let out = '';
+  for (let i = 0; i < xs.length; i++) {
+    if (!isFunc(xs[i])) { out += astToOmml(xs[i]); continue; }
+    const name = xs[i], next = xs[i + 1];
+    const takes = !!next && !(next.k === 'txt' && next.kind === 'o') && next.k !== 'space' && !isFunc(next);
+    if (takes) i++;
+    out += `<m:func><m:funcPr><m:ctrlPr/></m:funcPr>${slot('m:fName', name)}${slot('m:e', takes ? next : row([]))}</m:func>`;
+  }
+  return out;
+}
+
 export function astToOmml(n: MathNode): string {
   switch (n.k) {
-    case 'row': return n.xs.map(astToOmml).join('');
+    case 'row': return rowOmml(n.xs);
     // m:sty="p" is Word's upright run; without it a function name comes back italic.
     case 'txt': return `<m:r>${n.kind === 'f' ? '<m:rPr><m:sty m:val="p"/></m:rPr>' : ''}<m:t xml:space="preserve">${esc(n.s)}</m:t></m:r>`;
-    case 'frac': return `<m:f><m:fPr><m:ctrlPr/></m:fPr>${slot('m:num', n.num)}${slot('m:den', n.den)}</m:f>`;
+    case 'frac': return `<m:f><m:fPr>${n.noBar ? '<m:type m:val="noBar"/>' : ''}<m:ctrlPr/></m:fPr>${slot('m:num', n.num)}${slot('m:den', n.den)}</m:f>`;
     case 'script': {
       if (n.sub && n.sup) return `<m:sSubSup><m:sSubSupPr><m:ctrlPr/></m:sSubSupPr>${slot('m:e', n.base)}${slot('m:sub', n.sub)}${slot('m:sup', n.sup)}</m:sSubSup>`;
       if (n.sub) return `<m:sSub><m:sSubPr><m:ctrlPr/></m:sSubPr>${slot('m:e', n.base)}${slot('m:sub', n.sub)}</m:sSub>`;
@@ -31,12 +45,26 @@ export function astToOmml(n: MathNode): string {
     case 'fence':
       return `<m:d><m:dPr><m:begChr m:val="${attr(n.open)}"/><m:endChr m:val="${attr(n.close)}"/><m:ctrlPr/></m:dPr>${slot('m:e', n.x)}</m:d>`;
     case 'nary': {
+      // A named limit operator (lim) is no n-ary sign in OMML: Word writes the name with its
+      // limit under it as the name of a function.
+      if (Array.from(n.op).length > 1) {
+        const name = astToOmml({ k: 'txt', s: n.op, kind: 'f' });
+        const lim = n.lo ? `<m:limLow><m:limLowPr><m:ctrlPr/></m:limLowPr><m:e>${name}</m:e>${slot('m:lim', n.lo)}</m:limLow>`
+          : n.hi ? `<m:limUpp><m:limUppPr><m:ctrlPr/></m:limUppPr><m:e>${name}</m:e>${slot('m:lim', n.hi)}</m:limUpp>` : name;
+        return `<m:func><m:funcPr><m:ctrlPr/></m:funcPr><m:fName>${lim}</m:fName>${slot('m:e', n.x)}</m:func>`;
+      }
       const pr =
         `<m:naryPr><m:chr m:val="${attr(n.op)}"/><m:limLoc m:val="${n.under ? 'undOvr' : 'subSup'}"/>` +
         `<m:subHide m:val="${n.lo ? 0 : 1}"/><m:supHide m:val="${n.hi ? 0 : 1}"/><m:ctrlPr/></m:naryPr>`;
       return `<m:nary>${pr}${slot('m:sub', n.lo ?? row([]))}${slot('m:sup', n.hi ?? row([]))}${slot('m:e', n.x)}</m:nary>`;
     }
-    case 'acc': return `<m:acc><m:accPr><m:chr m:val="${attr(n.ch)}"/><m:ctrlPr/></m:accPr>${slot('m:e', n.x)}</m:acc>`;
+    case 'acc': {
+      // A line over or under a whole expression is Word's bar, any other accent its m:acc.
+      if (n.name === 'overline' || n.name === 'underline') {
+        return `<m:bar><m:barPr><m:pos m:val="${n.name === 'overline' ? 'top' : 'bot'}"/><m:ctrlPr/></m:barPr>${slot('m:e', n.x)}</m:bar>`;
+      }
+      return `<m:acc><m:accPr><m:chr m:val="${attr((ACCENTS[n.name] ?? ACCENTS.hat).omml)}"/><m:ctrlPr/></m:accPr>${slot('m:e', n.x)}</m:acc>`;
+    }
     case 'matrix': {
       const cols = Math.max(1, ...n.rows.map(r => r.length));
       const props = `<m:mPr><m:mcs><m:mc><m:mcPr><m:count m:val="${cols}"/><m:mcJc m:val="center"/></m:mcPr></m:mc></m:mcs><m:ctrlPr/></m:mPr>`;
@@ -86,7 +114,8 @@ function runNode(el: Element): MathNode {
     .join('');
   if (!text) return row([]);
   const upright = mVal(mChild(el, 'rPr'), 'sty') === 'p';
-  if (upright && (text.length > 1 || FUNCS.includes(text))) return { k: 'txt', s: text, kind: 'f' };
+  // A run that is a function name alone is one whatever its style (LibreOffice drops m:func).
+  if ((upright && Array.from(text).length > 1) || FUNCS.includes(text)) return { k: 'txt', s: text, kind: 'f' };
   // A run holds a whole expression ("2*L-1"), so split it into per-class tokens —
   // otherwise every digit and operator would inherit the first character's class.
   return row(tokenize(text));
@@ -98,9 +127,11 @@ function runNode(el: Element): MathNode {
 function tokenize(text: string): MathNode[] {
   const out: MathNode[] = [];
   let buf = '';
-  let kind = classify(text[0]);
-  for (const ch of text) {
-    if (/\s/.test(ch)) continue;
+  let kind = classify(Array.from(text)[0]);
+  for (const c of text) {
+    if (/\s/.test(c)) continue;
+    // The minus and asterisk signs typed as - and * come back as those characters.
+    const ch = c === '\u2212' ? '-' : c === '\u2217' ? '*' : c;
     const k = classify(ch);
     // Letters stay one token per character: `ab` is a·b in math, not the word "ab".
     if (k === kind && buf && k !== 'i' && k !== 'o') { buf += ch; continue; }
@@ -127,7 +158,11 @@ export function parseOmmlNode(el: Element): MathNode {
     case 'fName':
       return row(kids(el).map(parseOmmlNode));
     case 'r': return runNode(el);
-    case 'f': return { k: 'frac', num: part(el, 'num'), den: part(el, 'den') };
+    case 'f': {
+      const frac: MathNode = { k: 'frac', num: part(el, 'num'), den: part(el, 'den') };
+      if (mVal(mChild(el, 'fPr'), 'type') === 'noBar') frac.noBar = true;
+      return frac;
+    }
     case 'sSub': return { k: 'script', base: part(el, 'e'), sub: part(el, 'sub') };
     case 'sSup': return { k: 'script', base: part(el, 'e'), sup: part(el, 'sup') };
     case 'sSubSup': return { k: 'script', base: part(el, 'e'), sub: part(el, 'sub'), sup: part(el, 'sup') };
@@ -148,6 +183,12 @@ export function parseOmmlNode(el: Element): MathNode {
         ? row(inner.map(parseOmmlNode))
         : part(el, 'e');
       if (body.k === 'matrix') return { ...body, open, close };
+      // Two stacked lines in round brackets are the binomial coefficient (LibreOffice's form).
+      const eq = inner.length === 1 ? kids(inner[0]) : [];
+      if (open === '(' && close === ')' && eq.length === 1 && eq[0].localName === 'eqArr' && kids(eq[0]).length === 2) {
+        const [num, den] = kids(eq[0]).map(parseOmmlNode);
+        return { k: 'fence', open, close, x: { k: 'frac', num, den, noBar: true } };
+      }
       return { k: 'fence', open, close, x: body };
     }
     case 'nary': {
@@ -159,8 +200,9 @@ export function parseOmmlNode(el: Element): MathNode {
       return { k: 'nary', op, lo: nonEmpty(lo), hi: nonEmpty(hi), x: part(el, 'e'), under };
     }
     case 'func': return row([part(el, 'fName'), part(el, 'e')]);
-    case 'acc': return { k: 'acc', ch: mVal(mChild(el, 'accPr'), 'chr') ?? '̂', x: part(el, 'e') };
-    case 'bar': return { k: 'acc', ch: '‾', x: part(el, 'e') };
+    // Word omits the circumflex, the default accent, and the bottom position of a bar.
+    case 'acc': return accentNode(accentOf(mVal(mChild(el, 'accPr'), 'chr') ?? '̂') ?? 'hat', part(el, 'e'));
+    case 'bar': return { k: 'acc', name: mVal(mChild(el, 'barPr'), 'pos') === 'top' ? 'overline' : 'underline', x: part(el, 'e') };
     case 'm': {
       const rows = Array.from(el.children)
         .filter(c => c.namespaceURI === OMML_NS && c.localName === 'mr')

@@ -68,6 +68,7 @@ import { CELL_FORMAT_SPECS, currencyParts, datePattern, isCellFormat, parseCellV
 import { findFormat, renderFormat, odfNumberStyle, toDateValue, localeTag, DEFAULT_DATE_FORMAT, DEFAULT_TIME_FORMAT, type DtFormat } from '../utils/dateTime';
 import { parseLatex } from '../math/latex';
 import { mathmlDocument } from '../math/mathml';
+import { astToStarMath } from '../math/starmath';
 import { mapFirstBlockJson, opensSectionJson } from '../utils/sectionOpener';
 export { normalizeColor } from '../utils/color';
 import { AUTO_COLOR, normalizeColor } from '../utils/color';
@@ -6010,10 +6011,11 @@ function declareEmbeddedFonts(xml: string, srcByFamily: Map<string, string>): st
 }
 
 // The formula sub-document: an ODF formula document's content.xml is the MathML root
-// itself. The LaTeX rides in an annotation so our own files re-import exactly; other
-// readers ignore it and typeset the presentation markup.
+// itself. The LaTeX rides in an annotation so our own files re-import exactly, the StarMath
+// in another for LibreOffice; other readers typeset the presentation markup.
 function formulaObjectXml(f: FormulaExport): string {
-  return `<?xml version="1.0" encoding="UTF-8"?>${mathmlDocument(parseLatex(f.latex), f.display, f.latex)}`;
+  const ast = parseLatex(f.latex);
+  return `<?xml version="1.0" encoding="UTF-8"?>${mathmlDocument(ast, f.display, f.latex, astToStarMath(ast))}`;
 }
 
 // Resolve formula sentinels: swap each MTH{i}MTH for a <draw:frame> pointing at an

@@ -13,6 +13,17 @@ const parseXml = (xml: string): Element => {
 // back on it unchanged — otherwise editing an imported formula rewrites it.
 const roundTrip = (src: string) => astToLatex(parseLatex(src));
 
+// Constructs every face carries: each must come back from MathML without our annotation
+// (a LibreOffice re-save) and from OMML as the same source.
+const CONSTRUCTS = [
+  '\\binom{n}{k}', '\\genfrac{}{}{0pt}{}{a}{b}', '\\underline{x+y}', '\\overline{AB}',
+  '\\hat{x}', '\\widehat{xyz}', '\\tilde{a}', '\\widetilde{ab}', '\\bar{x}', '\\vec{v}', '\\dot{x}',
+  '\\ddot{x}', '\\check{x}', '\\breve{x}', '\\acute{x}', '\\grave{x}', '\\mathring{A}',
+  '\\sin x', '\\sin ^{2}x+\\cos ^{2}x=1', 'a\\log b', '\\sin \\left(x\\right)', '\\exp \\left(-x\\right)',
+  '\\lim_{n} a_{n}', '\\mathbb{R}^{n}', '\\mathcal{L}+\\mathfrak{g}', '\\mathbf{v}\\cdot \\mathbf{w}',
+  'x\\in \\mathbb{N}', 'A\\Longrightarrow B', 'p\\therefore q', '\\square ',
+];
+
 describe('LaTeX parse ↔ serialize', () => {
   it('is idempotent over the constructs the editor offers', () => {
     for (const src of [
@@ -32,6 +43,7 @@ describe('LaTeX parse ↔ serialize', () => {
       '\\vec{v}',
       '\\sin \\left(x\\right)',
       '\\begin{pmatrix}a & b \\\\ c & d\\end{pmatrix}',
+      ...CONSTRUCTS,
     ]) {
       expect(roundTrip(src), src).toBe(src);
       // A second pass must not drift either.
@@ -72,6 +84,31 @@ describe('MathML', () => {
     expect(paren('C(b) = \\frac{1}{2}')).toBe('false');
   });
 
+  // Narrow accents keep their glyph and wide ones stretch; neither is a combining mark,
+  // which Chromium sets beside a single letter and which lends a box no width.
+  it('marks accents, bar-less fractions and function names as the engines need', () => {
+    const mos = (src: string) => Array.from(parseXml(`<math>${astToMathml(parseLatex(src))}</math>`).getElementsByTagName('mo'));
+    for (const [src, stretchy] of [['\\hat{x}', 'false'], ['\\vec{v}', 'false'], ['\\dot{x}', 'false'],
+      ['\\bar{x}', 'false'], ['\\widehat{xy}', 'true'], ['\\overline{xy}', 'true'], ['\\underline{xy}', 'true']]) {
+      const mark = mos(src).at(-1)!;
+      expect(mark.getAttribute('stretchy'), src).toBe(stretchy);
+      if (stretchy === 'false') expect(mark.textContent, src).not.toMatch(/[̀-ͯ⃐-⃿]/);
+    }
+    expect(astToMathml(parseLatex('\\binom{n}{k}'))).toContain('<mfrac linethickness="0">');
+    expect(astToMathml(parseLatex('\\underline{x}'))).toContain('<munder accentunder="true">');
+    // A function name is applied to what follows, with TeX's thin space, but none before a bracket.
+    expect(astToMathml(parseLatex('\\sin x'))).toMatch(/⁡|&#x2061;/);
+    expect(astToMathml(parseLatex('\\sin x'))).toContain('<mspace width="0.1667em"/>');
+    expect(astToMathml(parseLatex('\\sin (x)'))).not.toContain('<mspace');
+  });
+
+  it('reads every construct back from its presentation markup alone', () => {
+    for (const src of CONSTRUCTS) {
+      const el = parseXml(mathmlDocument(parseLatex(src), false));
+      expect(astToLatex(parseMathml(el).ast), src).toBe(src);
+    }
+  });
+
   it('round-trips through the document element', () => {
     const src = '\\frac{a+1}{2\\pi }';
     const el = parseXml(mathmlDocument(parseLatex(src), false, src));
@@ -91,6 +128,12 @@ describe('MathML', () => {
     expect(got.latex).toBeNull();
     expect(astToLatex(got.ast)).toBe('\\phi _{\\text{ref}}=\\frac{1}{\\pi }');
     expect(got.display).toBe(true);
+    // LibreOffice's forms: bare function names, a binomial as a table, math minus and asterisk.
+    const lo = (body: string) => astToLatex(parseMathml(parseXml(`<math xmlns="http://www.w3.org/1998/Math/MathML">${body}</math>`)).ast);
+    expect(lo('<mrow><mi>sin</mi><mi>x</mi></mrow>')).toBe('\\sin x');
+    expect(lo('<mrow><mo stretchy="true">(</mo><mtable><mtr><mtd><mi>n</mi></mtd></mtr><mtr><mtd><mi>k</mi></mtd></mtr></mtable><mo stretchy="true">)</mo></mrow>')).toBe('\\binom{n}{k}');
+    expect(lo('<mrow><mi>a</mi><mo>\u2212</mo><mi>b</mi><mo>\u2217</mo><mi>c</mi></mrow>')).toBe('a-b*c');
+    expect(lo('<mover accent="true"><mrow><mi>A</mi><mi>B</mi></mrow><mo>¯</mo></mover>')).toBe('\\overline{AB}');
   });
 });
 
@@ -106,7 +149,7 @@ describe('OMML', () => {
   });
 
   it('round-trips our own output', () => {
-    for (const src of ['\\frac{a}{b}', 'x_{i}^{2}', '\\sqrt[3]{x}', '\\sum_{i=1}^{n} x', '\\left(a+b\\right)']) {
+    for (const src of ['\\frac{a}{b}', 'x_{i}^{2}', '\\sqrt[3]{x}', '\\sum_{i=1}^{n} x', '\\left(a+b\\right)', ...CONSTRUCTS]) {
       const el = parseXml(ommlDocument(parseLatex(src)));
       expect(astToLatex(parseOmml(el).ast), src).toBe(src);
     }
@@ -141,6 +184,27 @@ describe('OMML', () => {
     expect(astToLatex(got.ast)).toBe(
       '\\frac{\\left|\\gamma \\right|^{2}}{2\\pi }\\arcsin \\left(\\beta \\right)',
     );
+  });
+
+  // Word writes accents as combining marks (the circumflex by omitting m:chr), a bar under
+  // its base unless m:pos says top, and a binomial as a bar-less fraction in brackets.
+  it('reads Word\'s accents, bars and binomials', () => {
+    const NS = ' xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"';
+    const read = (xml: string) => astToLatex(parseOmml(parseXml(`<m:oMath${NS}>${xml}</m:oMath>`)).ast);
+    const x = '<m:e><m:r><m:t>x</m:t></m:r></m:e>';
+    for (const [chr, want] of [['', '\\hat{x}'], ['̃', '\\tilde{x}'], ['̅', '\\bar{x}'], ['̇', '\\dot{x}'],
+      ['̈', '\\ddot{x}'], ['̌', '\\check{x}'], ['̆', '\\breve{x}'], ['́', '\\acute{x}'],
+      ['̀', '\\grave{x}'], ['⃗', '\\vec{x}']]) {
+      expect(read(`<m:acc><m:accPr>${chr && `<m:chr m:val="${chr}"/>`}</m:accPr>${x}</m:acc>`), want).toBe(want);
+    }
+    expect(read(`<m:bar><m:barPr/>${x}</m:bar>`)).toBe('\\underline{x}');
+    expect(read(`<m:bar><m:barPr><m:pos m:val="top"/></m:barPr>${x}</m:bar>`)).toBe('\\overline{x}');
+    expect(read('<m:d><m:dPr/><m:e><m:f><m:fPr><m:type m:val="noBar"/></m:fPr><m:num><m:r><m:t>n</m:t></m:r></m:num>'
+      + '<m:den><m:r><m:t>k</m:t></m:r></m:den></m:f></m:e></m:d>')).toBe('\\binom{n}{k}');
+    // LibreOffice's forms: a function name as a plain run, a binomial as an equation array.
+    expect(read('<m:r><m:t>sin</m:t></m:r><m:r><m:t>x</m:t></m:r><m:r><m:t>\u2212</m:t></m:r><m:r><m:t>1</m:t></m:r>')).toBe('\\sin x-1');
+    expect(read('<m:d><m:dPr><m:begChr m:val="("/><m:endChr m:val=")"/></m:dPr><m:e><m:eqArr><m:e><m:r><m:t>n</m:t></m:r></m:e>'
+      + '<m:e><m:r><m:t>k</m:t></m:r></m:e></m:eqArr></m:e></m:d>')).toBe('\\binom{n}{k}');
   });
 
   it('splits a run that holds a whole expression into typed tokens', () => {

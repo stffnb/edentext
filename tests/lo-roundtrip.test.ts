@@ -541,9 +541,16 @@ describe.skipIf(!SOFFICE)('LibreOffice round-trip (needs soffice on PATH)', () =
     const F = (latex: string, display: boolean): N => ({ type: 'formula', attrs: { latex, display } });
     const inline = '\\phi _{ref}=\\frac{a+1}{2\\pi }';
     const block = '\\sum_{i=1}^{n} \\sqrt{x_{i}^{2}+1}=\\left(\\frac{\\alpha }{\\beta }\\right)';
+    // Each construct the LaTeX subset offers, read back from LibreOffice's own MathML.
+    const constructs = ['\\binom{n}{k}', '\\underline{x+y}', '\\overline{AB}', '\\hat{x}', '\\widehat{xyz}',
+      '\\tilde{a}', '\\bar{x}', '\\vec{v}', '\\dot{x}', '\\ddot{x}', '\\check{x}', '\\breve{x}', '\\acute{x}',
+      '\\grave{x}', '\\sin x', '\\sin ^{2}x+\\cos ^{2}x=1', 'a\\log b', '\\lim_{n} a_{n}', '\\mathbb{R}^{n}',
+      '\\begin{pmatrix}a & b \\\\ c & d\\end{pmatrix}', '\\begin{cases}a & b \\\\ c & d\\end{cases}', '\\bigcup_{i=1}^{n} A_{i}',
+      '\\int_{0}^{1} x', 'a-b*c', 'C(b)=[0,1)', '\\left\\{a\\right\\}', '\\left|x\\right|', '\\sqrt[3]{x}', '\\alpha \\le \\beta '];
     const doc: N = { type: 'doc', content: [
       P(null, T('Inline: '), F(inline, false), T(' im Text.')),
       P(null, F(block, true)),
+      ...constructs.map((src) => P(null, T('F: '), F(src, false))),
     ] };
     mkdirSync(RT, { recursive: true });
     writeFileSync(`${RT}/math.odt`, await buildOdt(doc, margins, 'portrait'));
@@ -552,13 +559,16 @@ describe.skipIf(!SOFFICE)('LibreOffice round-trip (needs soffice on PATH)', () =
 
     // LibreOffice keeps them as real formula sub-documents (it adds its own settings.xml).
     const names = Object.keys(unzipSync(resaved)).filter((p) => /content\.xml$/.test(p) && p !== 'content.xml');
-    check('LO math: both objects survive as sub-documents', names.length === 2, names);
+    check('LO math: every object survives as a sub-document', names.length === 2 + constructs.length, names);
 
     const res = importOdt(resaved);
     check('LO math: no warnings', res.warnings.length === 0, res.warnings);
     const found: N[] = [];
     (function walk(n: N) { if (n.type === 'formula') found.push(n); for (const c of n.content ?? []) walk(c); })(res.content);
-    check('LO math: both formulas come back', found.length === 2, found.length);
+    check('LO math: every formula comes back', found.length === 2 + constructs.length, found.length);
+    const lost = constructs.filter((src, i) => found[2 + i]?.attrs?.latex !== src)
+      .map((src) => `${src} → ${found[2 + constructs.indexOf(src)]?.attrs?.latex}`);
+    check('LO math: every construct survives', lost.length === 0, lost);
     check('LO math: inline source survives', found[0]?.attrs?.latex === inline, found[0]?.attrs?.latex);
     check('LO math: display source survives', found[1]?.attrs?.latex === block, found[1]?.attrs?.latex);
     // LibreOffice writes display="block" on every formula it re-saves, so the flag is
@@ -566,6 +576,18 @@ describe.skipIf(!SOFFICE)('LibreOffice round-trip (needs soffice on PATH)', () =
     check('LO math: inline stays inline, display stays display',
       found[0]?.attrs?.display === false && found[1]?.attrs?.display === true,
       found.map((f) => f.attrs?.display));
+
+    // The same constructs through LibreOffice's OMML reader and writer.
+    const { buildDocx } = await import('../src/lib/export/docx');
+    const { importDocx } = await import('../src/lib/import/docx');
+    writeFileSync(`${RT}/math.docx`, await buildDocx(doc));
+    execSync(`soffice --headless --convert-to docx --outdir ${RT}/mathout ${RT}/math.docx`, { stdio: 'pipe', timeout: 120000 });
+    const viaDocx: N[] = [];
+    (function walk(n: N) { if (n.type === 'formula') viaDocx.push(n); for (const c of n.content ?? []) walk(c); })(importDocx(new Uint8Array(readFileSync(`${RT}/mathout/math.docx`))).content);
+    // LibreOffice's own OMML writer turns a bar accent into a bar and drops a ⋃ sign.
+    const loLossy: Record<string, string> = { '\\bar{x}': '\\overline{x}', '\\bigcup_{i=1}^{n} A_{i}': 'i=1nA_{i}' };
+    const lostDocx = constructs.map((src, i) => [src, viaDocx[2 + i]?.attrs?.latex]).filter(([src, got]) => src !== got && loLossy[src] !== got).map(([a, b]) => `${a} → ${b}`);
+    check('LO math: every construct survives DOCX', viaDocx.length === found.length && lostDocx.length === 0, lostDocx);
   });
 
   it('survives a `soffice` re-save of bookmarks and cross-references', { timeout: 180000 }, async () => {

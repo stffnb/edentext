@@ -1,0 +1,59 @@
+// StarMath face of the formula AST, LibreOffice's own formula language. An ODF formula
+// object carries it as an annotation beside the MathML: LibreOffice builds its formula from
+// that text and reads the MathML alone poorly (it drops every accent, probed in 26.8).
+
+import { type MathNode, FUNCS } from './latex';
+
+const NARY_SM: Record<string, string> = {
+  '∑': 'sum', '∏': 'prod', '∐': 'coprod', '∫': 'int', '∬': 'iint', '∭': 'iiint', '∮': 'lint', lim: 'lim',
+};
+const ACCENT_SM: Record<string, string> = {
+  hat: 'hat', widehat: 'widehat', tilde: 'tilde', widetilde: 'widetilde', bar: 'bar', overline: 'overline',
+  underline: 'underline', vec: 'vec', dot: 'dot', ddot: 'ddot', check: 'check', breve: 'breve',
+  acute: 'acute', grave: 'grave', mathring: 'circle',
+};
+const FENCE_SM: Record<string, [string, string]> = {
+  '(': ['(', '('], ')': [')', ')'], '[': ['[', '['], ']': [']', ']'], '{': ['lbrace', 'lbrace'], '}': ['rbrace', 'rbrace'],
+  '|': ['lline', 'rline'], '‖': ['ldline', 'rdline'], '⟨': ['langle', 'langle'], '⟩': ['rangle', 'rangle'],
+  '⌊': ['lfloor', 'lfloor'], '⌋': ['rfloor', 'rfloor'], '⌈': ['lceil', 'lceil'], '⌉': ['rceil', 'rceil'], '': ['none', 'none'],
+};
+// A lone bracket is escaped, or StarMath would pair it; its own syntax characters are quoted.
+const LONE: Record<string, string> = {
+  '(': '\\(', ')': '\\)', '[': '\\[', ']': '\\]', '{': '\\{', '}': '\\}', '|': '\\lline', '‖': '\\ldline',
+};
+
+const quote = (s: string) => `"${s.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
+const group = (n: MathNode) => `{${astToStarMath(n)}}`;
+
+function fenceSide(ch: string, side: 0 | 1): string {
+  return FENCE_SM[ch]?.[side] ?? (/^[#%&"_^~`\\]$/.test(ch) ? 'none' : ch);
+}
+
+export function astToStarMath(n: MathNode): string {
+  switch (n.k) {
+    case 'row': return n.xs.map(astToStarMath).join(' ');
+    case 'txt':
+      if (n.kind === 'f') return FUNCS.includes(n.s) ? `func ${n.s}` : quote(n.s);
+      if (n.kind === 'n') return /^[0-9.]+$/.test(n.s) ? n.s : quote(n.s);
+      if (n.kind === 'i') return Array.from(n.s).join(' ');
+      if (LONE[n.s]) return LONE[n.s];
+      return /[#%&"_^~`\\{}]/.test(n.s) ? quote(n.s) : n.s;
+    case 'frac': return `${n.noBar ? 'binom' : ''} ${group(n.num)} ${n.noBar ? '' : 'over '}${group(n.den)}`.trim();
+    case 'script': return `${group(n.base)}${n.sub ? ` _ ${group(n.sub)}` : ''}${n.sup ? ` ^ ${group(n.sup)}` : ''}`;
+    case 'sqrt': return n.index ? `nroot ${group(n.index)} ${group(n.x)}` : `sqrt ${group(n.x)}`;
+    case 'fence': return `left ${fenceSide(n.open, 0)} ${astToStarMath(n.x)} right ${fenceSide(n.close, 1)}`;
+    case 'nary': {
+      const name = NARY_SM[n.op];
+      const lo = n.lo ? ` ${name ? 'from' : 'csub'} ${group(n.lo)}` : '';
+      const hi = n.hi ? ` ${name ? 'to' : 'csup'} ${group(n.hi)}` : '';
+      return `${name ?? `{${n.op}}`}${lo}${hi} ${group(n.x)}`;
+    }
+    case 'acc': return `${ACCENT_SM[n.name] ?? 'hat'} ${group(n.x)}`;
+    case 'matrix': {
+      const body = `matrix {${n.rows.map((r) => r.map(astToStarMath).join(' # ')).join(' ## ')}}`;
+      return n.open || n.close ? `left ${fenceSide(n.open, 0)} ${body} right ${fenceSide(n.close, 1)}` : body;
+    }
+    // LibreOffice has a small gap (`) and a wide one (~).
+    case 'space': return n.em >= 1 ? '~' : n.em > 0 ? '`' : '';
+  }
+}
