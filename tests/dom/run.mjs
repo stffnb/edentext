@@ -870,8 +870,8 @@ try {
       const tw = ps.map((p) => Math.round((p.getBoundingClientRect().height * 15) / 3 * 10) / 10);
       const span = ps[1].querySelector('.em-ch');
       const marks = ps.map((p) => p.querySelectorAll('.em-ch').length);
-      const top = (p) => { const r = document.createRange(); r.selectNodeContents(p.querySelector('.em-ch, span') ?? p); return Math.round((r.getClientRects()[0].top - p.getBoundingClientRect().top) * 15); };
-      return { tw, marks, drawn: span ? getComputedStyle(span, '::after').content : 'none', native: span ? getComputedStyle(span).textEmphasisStyle : '', above: top(ps[1]) - top(ps[0]), below: top(ps[2]) - top(ps[0]) };
+      const top = (p) => { const r = document.createRange(); r.selectNodeContents(p.querySelector('.em-ch')?.firstChild ?? p.querySelector('span') ?? p); return Math.round((r.getClientRects()[0].top - p.getBoundingClientRect().top) * 15); };
+      return { tw, marks, drawn: span ? getComputedStyle(span).backgroundImage : 'none', native: span ? getComputedStyle(span).textEmphasisStyle : '', above: top(ps[1]) - top(ps[0]), below: top(ps[2]) - top(ps[0]) };
     });
     // Word: 3.24pt above and 0.24pt below marks above, 3.48pt below marks under; LibreOffice 3.3pt on their side.
     const [up, overDown, under] = (model === 'max' ? [0.27, 0.02, 0.29] : [0.275, 0, 0.275]).map((f) => f * 240);
@@ -881,7 +881,7 @@ try {
       .map(([got, want], i) => (Math.abs(got - want) > 1.5 ? `case ${i}: ${got}tw, not ${Math.round(want * 10) / 10}` : '')).filter(Boolean);
     check(!off.length && Math.abs(em.above - up) < 3 && Math.abs(em.below) < 3,
       `emphasis marks grow a ${model === 'max' ? 'Word' : 'LibreOffice'} line by their share, on their side (${off.join('; ') || em.tw.join(' ')}; text ${em.above}/${em.below}tw down)`);
-    check(em.marks.every((n, i) => (i === 0 || i === 3 || i === 5 ? n === 0 : n === (i === 8 ? 33 : 18))) && em.drawn.includes('•') && em.native === 'none',
+    check(em.marks.every((n, i) => (i === 0 || i === 3 || i === 5 ? n === 0 : n === (i === 8 ? 33 : 18))) && em.drawn.includes('radial-gradient') && em.native === 'none',
       `emphasis marks are drawn by a span per character, not by the engine (${em.marks.join(' ')}, ${em.drawn}, native ${em.native})`);
     // The vector print draws the same spans, in the same spacing model, so its lines are the editor's.
     await page.evaluate(() => { window.__printHtml = null; window.__edentextPrintSink = (html) => { window.__printHtml = html; }; });

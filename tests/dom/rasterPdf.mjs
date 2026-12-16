@@ -85,7 +85,7 @@ export async function checkRasterPdf({ page: tab, check }) {
     const ps = [...document.querySelectorAll('.tiptap-host .tiptap p')];
     const marked = ps.find((p) => p.textContent.startsWith('Marked'));
     const r = document.createRange();
-    r.selectNodeContents(marked.querySelector('.em-ch') ?? marked);
+    r.selectNodeContents(marked.querySelector('.em-ch')?.firstChild ?? marked);
     const glyphs = box(r.getClientRects()[0]);
     const line = box(marked.getBoundingClientRect());
     const body = box(ps[0].getBoundingClientRect());

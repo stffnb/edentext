@@ -2283,8 +2283,8 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
 }
 
 /* Emphasis marks (emphasisMarks.ts, wrapEmphasis for the vector print): text-emphasis grows a line
-   by each engine's own amount, so an `em-run` span per run grows the lines and an `em-ch` span per
-   marked character draws its mark out of flow (::after), a phonetic guide's base too. */
+   by each engine's own amount, so an `em-run` span per run grows the lines, or near the viewport an
+   `em-ch` span per marked character, which draws its mark as its background; a phonetic guide's too. */
 .paper :is(.ProseMirror, [data-em-spans]),
 .paper :is(.ProseMirror, [data-em-spans]) * {
   text-emphasis-style: none !important;
@@ -2305,23 +2305,27 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
 /* Two nested spans per run, of the text's own line height: the outer raised by the growth above,
    the inner lowered from it by both, `top` taking each back from the glyphs. A shift grows a line
    exactly; a taller box would not, as Chromium floors its half-leading to whole pixels. */
-.paper .tiptap .em-run {
+.paper .tiptap :is(.em-run, .em-ch, .em-gap) {
   --em-f: calc(var(--em-on, 0) * var(--line-factor, 1) * var(--run-fixed, 1));
   --em-up: calc(var(--em-over, 1) * var(--em-over-up) * var(--em-f));
   --em-down: calc((var(--em-over, 1) * var(--em-over-down) + (1 - var(--em-over, 1)) * var(--em-under-down)) * var(--em-f));
   --em-u: var(--em-up);
   --em-d: var(--em-down);
+}
+.paper .tiptap .em-run {
   position: relative;
   vertical-align: var(--em-u);
   top: var(--em-u);
 }
 /* A raised or lowered run stays out of the line box (line height 0); marked, its box is the text's
    own line again, so marks reaching past the line grow it. */
-.paper .tiptap :is(sup, sub, .rb-sup, .rb-sub) .em-run {
+.paper .tiptap :is(sup, sub, .rb-sup, .rb-sub) :is(.em-run, .em-ch, .em-gap) {
   line-height: calc(var(--natural-line, 1.15) * 1em);
 }
-/* A phonetic guide's reading stands over its base's marks above (half its size, the mark's). */
-.paper .tiptap .em-run rt {
+/* A phonetic guide's reading stands over its base's marks above (half its size, the mark's); in the
+   vector print the runs are inside its base. */
+.paper .tiptap .em-run rt,
+.paper [data-em-spans] ruby:has(> .em-run) rt {
   padding-block-end: calc(1em * var(--em-over, 1) * var(--em-on, 0));
 }
 .paper .tiptap .em-run .em-run {
@@ -2329,32 +2333,51 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
   top: calc(-1 * (var(--em-u) + var(--em-d)));
 }
 /* On the line grid the line takes whole grid lines, the marks included, on the marks' side. */
-.paper[data-line-grid] .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, .toc-entry):not([data-snap-to-grid='false']):not(:is(.hf-zone, .textbox-node) *) .em-run:not(.textbox-node *) {
+.paper[data-line-grid] .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, .toc-entry):not([data-snap-to-grid='false']):not(:is(.hf-zone, .textbox-node) *) :is(.em-run, .em-ch, .em-gap):not(.textbox-node *) {
   --em-line: calc(max(1, var(--line-factor)) * var(--natural-line) * 1em + 0.01pt);
   --em-g: calc(round(up, var(--em-line) + var(--em-up) + var(--em-down), var(--grid-pitch)) - round(up, var(--em-line), var(--grid-pitch)));
   --em-u: calc(var(--em-over, 1) * var(--em-g));
   --em-d: calc((1 - var(--em-over, 1)) * var(--em-g));
 }
-.paper .tiptap .em-ch {
-  position: relative;
+/* A character's span and the stretch between grow its line as the two `em-run`s do, by an empty
+   box of the text's own line height raised (::before) and one lowered (::after): neither moves the
+   glyphs, and none is positioned, which in Chromium is a paint layer per character. */
+.paper .tiptap :is(.em-ch, .em-gap)::before,
+.paper .tiptap :is(.em-ch, .em-gap)::after {
+  content: '';
+  vertical-align: var(--em-u);
 }
-.paper .tiptap .em-ch::after {
-  content: var(--em-mark, none);
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: calc((1 - var(--em-over, 1)) * 100% - var(--em-over, 1) * 1em);
-  font-size: 50%;
-  font-style: normal;
-  font-weight: normal;
-  line-height: 1;
-  letter-spacing: 0;
-  text-align: center;
-  text-indent: 0;
-  text-decoration: none;
-  white-space: nowrap;
-  pointer-events: none;
-  user-select: none;
+.paper .tiptap :is(.em-ch, .em-gap)::after {
+  vertical-align: calc(-1 * var(--em-d));
+}
+/* In a copy's `em-run`s (fillEmphasis, the vector print) the runs grow the line. */
+.paper .tiptap .em-run :is(.em-ch, .em-gap)::before,
+.paper .tiptap .em-run :is(.em-ch, .em-gap)::after {
+  content: none;
+}
+/* The mark, CSS's character at half size as Liberation Serif draws it (`--em-img` from the run),
+   in a strip half an em high over or under the glyph box, painted by padding that moves nothing. */
+.paper .tiptap .em-ch {
+  padding-block: calc(var(--em-over, 1) * 0.5em) calc((1 - var(--em-over, 1)) * 0.5em);
+  background-image: var(--em-img, none);
+  background-position: 50% calc((1 - var(--em-over, 1)) * 100%);
+  background-size: 100% 0.5em;
+  background-repeat: no-repeat;
+  print-color-adjust: exact;
+}
+.paper {
+  --em-img-dot: radial-gradient(circle at 50% 0.26em, currentColor calc(0.059em - 0.1px), transparent calc(0.059em + 0.1px));
+  --em-img-circle: radial-gradient(circle at 50% 0.274em, transparent calc(0.045em - 0.1px), currentColor calc(0.045em + 0.1px), currentColor calc(0.0625em - 0.1px), transparent calc(0.0625em + 0.1px));
+  --em-img-disc: radial-gradient(circle at 50% 0.291em, currentColor calc(0.107em - 0.1px), transparent calc(0.107em + 0.1px));
+  --em-img-accent: radial-gradient(circle at calc(50% - 0.120em) 0.120em, currentColor calc(0.014em - 0.1px), transparent calc(0.014em + 0.1px)),
+    radial-gradient(circle at calc(50% - 0.098em) 0.146em, currentColor calc(0.017em - 0.1px), transparent calc(0.017em + 0.1px)),
+    radial-gradient(circle at calc(50% - 0.075em) 0.172em, currentColor calc(0.022em - 0.1px), transparent calc(0.022em + 0.1px)),
+    radial-gradient(circle at calc(50% - 0.052em) 0.199em, currentColor calc(0.027em - 0.1px), transparent calc(0.027em + 0.1px)),
+    radial-gradient(circle at calc(50% - 0.030em) 0.225em, currentColor calc(0.033em - 0.1px), transparent calc(0.033em + 0.1px)),
+    radial-gradient(circle at calc(50% - 0.008em) 0.251em, currentColor calc(0.040em - 0.1px), transparent calc(0.040em + 0.1px)),
+    radial-gradient(circle at calc(50% + 0.015em) 0.277em, currentColor calc(0.047em - 0.1px), transparent calc(0.047em + 0.1px)),
+    radial-gradient(circle at calc(50% + 0.038em) 0.304em, currentColor calc(0.054em - 0.1px), transparent calc(0.054em + 0.1px)),
+    radial-gradient(circle at calc(50% + 0.060em) 0.330em, currentColor calc(0.062em - 0.1px), transparent calc(0.062em + 0.1px));
 }
 
 /* Hidden text (hiddenText.ts): out of the page and its layout, shown dotted under the

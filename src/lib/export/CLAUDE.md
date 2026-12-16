@@ -48,7 +48,7 @@ live pseudo-element, or the copy's layout drifts from the editor's pagination.
 The same goes for what it draws wrongly: a section's `column-rule` becomes background strips, a turned or
 translucent `<svg>` (the watermark) gets an HTML wrapper for its turn and opacity, the page's CSP `<meta>`
 stays out of html2canvas's frame (Firefox refused the stylesheet there), and `vite.config.ts` patches
-html2canvas's negative z-index order (the page sheets covered the page border), and `plainColors` gives its copy rgba() for each colour it cannot parse (`color-mix()`'s computed `color(srgb …)`, a comment's tint; lab spaces), which failed the whole export, and a formula is a picture the browser typeset itself (`bakeFormulas`, `formulaPicture.ts`) over its transparent `<math>`: html2canvas drew MathML blank in Chromium and as loose text without bars or roots elsewhere; `tests/dom/rasterPdf.mjs` checks all engines.
+html2canvas's negative z-index order (the page sheets covered the page border), and `plainColors` gives its copy rgba() for each colour it cannot parse (`color-mix()`'s computed `color(srgb …)`, a comment's tint; lab spaces), which failed the whole export, an emphasis mark's radial gradient gets doubled stops and a resolved centre (`plainEmphasis`), and a formula is a picture the browser typeset itself (`bakeFormulas`, `formulaPicture.ts`) over its transparent `<math>`: html2canvas drew MathML blank in Chromium and as loose text without bars or roots elsewhere; `tests/dom/rasterPdf.mjs` checks all engines.
 A strip clones only the parts it keeps (`utils/pageStrip.ts`, also the navigator's thumbnails), and page JPEGs are cropped and encoded in
 `pageWorker.ts` workers while the next strip renders.
 

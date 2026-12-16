@@ -13,7 +13,8 @@ import { isEmphasis } from './textEffects';
 
 // Emphasis marks (textEffects.ts) on the page: CSS text-emphasis grows a line by an amount of
 // each engine's own (Chromium +4.5pt, WebKit +6.9pt at 12pt), so in the editor each marked run
-// is an `em-run` span growing its lines and each marked character an `em-ch` span drawing its mark.
+// is an `em-run` span growing its lines, or near the viewport an `em-ch` span per marked character
+// that grows its line and draws its mark (an `em-gap` per stretch between, which only grows it).
 
 const key = new PluginKey<State>('emphasisMarks');
 
@@ -45,8 +46,8 @@ const RUN = (from: number, to: number, cls = 'em-run'): BlockDeco => ({ from, to
 const UNMARKED = new Set(['hardBreak', 'image', 'frameGroup', 'formula', 'noteRef', 'indexEntry']);
 
 // A run's own emphasis, else its character style's, else its paragraph style's; the cascade
-// in the CSS decides what is drawn, so a span here too many only costs an element. Each run
-// grows its lines (`RUN`); `glyphs` adds an `em-ch` span per marked character.
+// in the CSS decides what is drawn, so a span here too many only costs an element. A run is
+// its two `RUN`s, or with `glyphs` its `em-ch` and `em-gap` spans alone (an atom keeps `RUN`s).
 function textblockDecos(node: PMNode, at: number, out: BlockDeco[], sheet: StyleSheet, glyphs: boolean): void {
   let para: unknown;
   let paraRead = false;
@@ -62,13 +63,23 @@ function textblockDecos(node: PMNode, at: number, out: BlockDeco[], sheet: Style
     if (!isEmphasis(e)) return;
     let pos = at + 1 + offset;
     // An atom's text is its node view's: `markAtoms` puts the spans into it near the viewport.
-    const cls = atom && glyphs ? 'em-run em-atom' : 'em-run';
-    out.push(RUN(pos, pos + child.nodeSize, cls), RUN(pos, pos + child.nodeSize, cls));
-    if (!glyphs || atom) return;
+    if (!glyphs || atom) {
+      const cls = atom && glyphs ? 'em-run em-atom' : 'em-run';
+      out.push(RUN(pos, pos + child.nodeSize, cls), RUN(pos, pos + child.nodeSize, cls));
+      return;
+    }
+    // Both grow the line on their own: inside an `em-run` each character would split its spans.
+    let gap = -1;
     for (const g of graphemes(child.text ?? '')) {
-      if (!BARE.test(g)) out.push({ from: pos, to: pos + g.length, attrs: { class: 'em-ch' }, inline: true });
+      if (BARE.test(g)) gap = gap < 0 ? pos : gap;
+      else {
+        if (gap >= 0) out.push({ from: gap, to: pos, attrs: { class: 'em-gap' }, inline: true });
+        gap = -1;
+        out.push({ from: pos, to: pos + g.length, attrs: { class: 'em-ch' }, inline: true });
+      }
       pos += g.length;
     }
+    if (gap >= 0) out.push({ from: gap, to: pos, attrs: { class: 'em-gap' }, inline: true });
   });
 }
 
@@ -205,13 +216,15 @@ function nearView(view: EditorView, above: number, below: number): [number, numb
  *  `em-run`), in CSS px of the element: pagination measures lines by their glyphs. The
  *  spans of one run share it, so `memo` keeps it per run element. */
 export function emphasisReach(text: Node, memo?: Map<Element, number>): number {
-  let run = text.parentElement?.closest('.em-run');
-  run = run?.parentElement?.closest('.em-run') ?? run;
+  // A character's span is raised by the growth above in its `::before`, which its siblings share.
+  const ch = text.parentElement?.closest('.em-ch, .em-gap');
+  let run = ch?.parentElement ?? text.parentElement?.closest('.em-run');
+  if (!ch) run = run?.parentElement?.closest('.em-run') ?? run;
   if (!run) return 0;
   const known = memo?.get(run);
   if (known !== undefined) return known;
   // The outer span is raised by the growth above, which its relative `top` takes back.
-  const reach = Math.max(0, parseFloat(getComputedStyle(run).top) || 0);
+  const reach = Math.max(0, parseFloat(ch ? getComputedStyle(ch, '::before').verticalAlign : getComputedStyle(run).top) || 0);
   memo?.set(run, reach);
   return reach;
 }

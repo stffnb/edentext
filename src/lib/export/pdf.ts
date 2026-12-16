@@ -409,7 +409,47 @@ async function bakeFeatures(root: HTMLElement): Promise<void> {
 const bakedFamilies = (doc: Document) => {
   for (const el of Array.from(doc.querySelectorAll<HTMLElement>('[data-feature-family]'))) el.style.fontFamily = el.dataset.featureFamily!;
   plainColors(doc);
+  plainEmphasis(doc);
 };
+
+// An emphasis mark is a radial gradient (editor.css), which html2canvas draws at half its stops
+// (it takes them as parts of the diameter) and at a calc() centre's other coordinate. In its
+// copy each mark's stops are doubled and its centre resolved against the span's width.
+function plainEmphasis(doc: Document): void {
+  const view = doc.defaultView;
+  if (!view) return;
+  const split = (s: string) => {
+    const out: string[] = [];
+    let depth = 0, from = 0;
+    for (let i = 0; i < s.length; i++) {
+      if (s[i] === '(') depth++;
+      else if (s[i] === ')') depth--;
+      else if (s[i] === ',' && !depth) { out.push(s.slice(from, i).trim()); from = i + 1; }
+    }
+    return [...out, s.slice(from).trim()];
+  };
+  const memo = new Map<string, string>();
+  for (const el of Array.from(doc.querySelectorAll<HTMLElement>('.em-ch'))) {
+    const image = view.getComputedStyle(el).backgroundImage;
+    if (!image.includes('radial-gradient(')) continue;
+    const width = el.getBoundingClientRect().width;
+    const key = `${width}|${image}`;
+    let plain = memo.get(key);
+    if (plain === undefined) {
+      plain = split(image).map((layer) => {
+        const m = /^radial-gradient\((.*)\)$/s.exec(layer);
+        if (!m) return layer;
+        const [shape, ...stops] = split(m[1]);
+        const at = shape.replace(/calc\(\s*50%\s*([+-])\s*([\d.e+-]+)px\s*\)/g,
+          (_, sign: string, px: string) => `${width / 2 + (sign === '-' ? -1 : 1) * parseFloat(px)}px`);
+        const doubled = stops.map((s) => s.replace(/([\d.e+-]+)px\s*$/, (_, px: string) => `${2 * parseFloat(px)}px`));
+        return `radial-gradient(${[at, ...doubled].join(', ')})`;
+      }).join(', ');
+      memo.set(key, plain);
+    }
+    el.style.setProperty('background-image', plain, 'important');
+  }
+}
 
 // html2canvas parses only rgb(), hsl(), hex and names, and throws on anything else, so a
 // computed `color(srgb …)` (what `color-mix()` resolves to: comment tints) or a lab/lch/oklab
