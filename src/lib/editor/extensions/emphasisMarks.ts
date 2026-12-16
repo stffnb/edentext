@@ -40,7 +40,9 @@ function emphasisStyles(sheet: StyleSheet = styleSheet()): string {
 
 // Two nested `em-run` spans per run (each its own element, `nodeName`): editor.css raises the
 // outer by the growth above and lowers the inner by the growth below, telling them by nesting.
-const RUN = (from: number, to: number): BlockDeco => ({ from, to, attrs: { nodeName: 'span', class: 'em-run' }, inline: true });
+const RUN = (from: number, to: number, cls = 'em-run'): BlockDeco => ({ from, to, attrs: { nodeName: 'span', class: cls }, inline: true });
+// Inline atoms that show no text of their own to mark.
+const UNMARKED = new Set(['hardBreak', 'image', 'frameGroup', 'formula', 'noteRef', 'indexEntry']);
 
 // A run's own emphasis, else its character style's, else its paragraph style's; the cascade
 // in the CSS decides what is drawn, so a span here too many only costs an element. Each run
@@ -49,7 +51,8 @@ function textblockDecos(node: PMNode, at: number, out: BlockDeco[], sheet: Style
   let para: unknown;
   let paraRead = false;
   node.forEach((child, offset) => {
-    if (!child.isText || !child.text) return;
+    const atom = !child.isText && child.isInline && child.isLeaf && !UNMARKED.has(child.type.name);
+    if (!atom && (!child.isText || !child.text)) return;
     let e: unknown = child.marks.find((m) => m.type.name === 'textStyle')?.attrs.emphasis;
     if (e == null) e = styleEmphasis(sheet, child.marks.find((m) => m.type.name === 'charStyle')?.attrs.name, 'character');
     if (e == null) {
@@ -58,9 +61,11 @@ function textblockDecos(node: PMNode, at: number, out: BlockDeco[], sheet: Style
     }
     if (!isEmphasis(e)) return;
     let pos = at + 1 + offset;
-    out.push(RUN(pos, pos + child.nodeSize), RUN(pos, pos + child.nodeSize));
-    if (!glyphs) return;
-    for (const g of graphemes(child.text)) {
+    // An atom's text is its node view's: `markAtoms` puts the spans into it near the viewport.
+    const cls = atom && glyphs ? 'em-run em-atom' : 'em-run';
+    out.push(RUN(pos, pos + child.nodeSize, cls), RUN(pos, pos + child.nodeSize, cls));
+    if (!glyphs || atom) return;
+    for (const g of graphemes(child.text ?? '')) {
       if (!BARE.test(g)) out.push({ from: pos, to: pos + g.length, attrs: { class: 'em-ch' }, inline: true });
       pos += g.length;
     }
@@ -89,11 +94,12 @@ export const EmphasisMarks = Extension.create({
     // The runs, which lay out the lines, everywhere; the marks, a span per character, only in the
     // top-level blocks near the viewport (`live`): tens of thousands of spans were restyled at
     // every pagination pass. Cached per block node, afresh when the styles that set marks change.
-    let caches = [new WeakMap<PMNode, BlockDeco[]>(), new WeakMap<PMNode, BlockDeco[]>()], styles = emphasisStyles();
+    let caches = [new WeakMap<PMNode, BlockDeco[]>(), new WeakMap<PMNode, BlockDeco[]>()], styles = emphasisStyles(), atoms = false;
     const of = (block: PMNode, glyphs: boolean) => {
       const cache = caches[+glyphs];
       let own = cache.get(block);
       if (!own) cache.set(block, (own = emphasisBlocks(block, glyphs)));
+      atoms ||= glyphs && own.some((d) => d.attrs.class.includes('em-atom'));
       return own;
     };
     const inLive = (pos: number, end: number, live: [number, number]) => end > live[0] && pos < live[1];
@@ -150,6 +156,7 @@ export const EmphasisMarks = Extension.create({
           if (view.isDestroyed) return;
           const st = key.getState(view.state);
           if (!st || st.set === DecorationSet.empty) return;
+          if (atoms) fillEmphasis(view.dom as HTMLElement, '.em-atom .em-run');
           const near = nearView(view, 1, 2);
           if (near[0] >= st.live[0] && near[1] <= st.live[1]) return;
           view.dispatch(view.state.tr.setMeta(LIVE, nearView(view, 2, 4)).setMeta('addToHistory', false));
@@ -209,14 +216,15 @@ export function emphasisReach(text: Node, memo?: Map<Element, number>): number {
   return reach;
 }
 
-/** A copy of the live page (the raster PDF) with the `em-ch` spans the editor draws only near the
- *  viewport put into every run. */
-export function fillEmphasis(host: HTMLElement): void {
+/** A copy of the live page (the raster PDF, a thumbnail) with the `em-ch` spans the editor draws
+ *  only near the viewport put into every run of `scope`, but for the text nodes in `keep`; also the
+ *  editor's own atoms near the viewport (`.em-atom`), whose node views hold their text. */
+export function fillEmphasis(host: HTMLElement, scope = '.em-run .em-run', keep?: Set<Node>): void {
   const texts: Text[] = [];
-  host.querySelectorAll('.em-run .em-run').forEach((run) => {
+  host.querySelectorAll(scope).forEach((run) => {
     const walker = document.createTreeWalker(run, NodeFilter.SHOW_TEXT);
     for (let t = walker.nextNode() as Text | null; t; t = walker.nextNode() as Text | null) {
-      if (t.data && !t.parentElement?.closest('.em-ch') && !BARE.test(t.data)) texts.push(t);
+      if (t.data && !keep?.has(t) && !t.parentElement?.closest('.em-ch, rt') && !BARE.test(t.data)) texts.push(t);
     }
   });
   for (const t of texts) t.replaceWith(glyphSpans(t.data));
@@ -243,7 +251,7 @@ export function wrapEmphasis(host: HTMLElement, sheet: StyleSheet = styleSheet()
   const blockOf = new Map<Element, unknown>();
   for (let t = walker.nextNode() as Text | null; t; t = walker.nextNode() as Text | null) {
     const block = t.parentElement?.closest(BLOCK);
-    if (!block || !t.data || BARE.test(t.data)) continue;
+    if (!block || !t.data || BARE.test(t.data) || t.parentElement?.closest('rt')) continue;
     let e: unknown;
     for (let el = t.parentElement; el && el !== block && e == null; el = el.parentElement) {
       const own = el.style.getPropertyValue('--em-mark').trim();

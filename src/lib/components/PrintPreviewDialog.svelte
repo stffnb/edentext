@@ -15,6 +15,7 @@
   import { printMarkup, setPrintMarkup } from '../storage/printMarkup.svelte';
   import { desktopPrinters, inDesktopApp, type DesktopPrinter, type DesktopPrintOptions } from '../storage/desktopFiles';
   import Icon from './ribbon/Icon.svelte';
+  import { fillEmphasis } from '../editor/extensions/emphasisMarks';
 
   // File ▸ Print preview: the sheets as they will come out, and what decides them. Each
   // preview page is a copy of the live page (`pageCopy.ts`), made only for the sheet in view.
@@ -125,6 +126,7 @@
       const made = copyPage(editor, pages, a.page, chapterLabels(editor));
       if (!made) return host.replaceChildren();
       const el = made.el;
+      fillEmphasis(el);
       el.classList.remove('show-formatting-marks', 'field-shading');
       if (a.hidden) keepHiddenText(el, hidingStyles());
       if (a.markup) el.querySelectorAll('.change-bar.active').forEach((b) => b.classList.remove('active'));

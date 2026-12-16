@@ -2274,15 +2274,9 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
 
 /* Emphasis marks (emphasisMarks.ts, wrapEmphasis for the vector print): text-emphasis grows a line
    by each engine's own amount, so an `em-run` span per run grows the lines and an `em-ch` span per
-   marked character draws its mark out of flow (::after). A phonetic guide's base keeps the engine's. */
+   marked character draws its mark out of flow (::after), a phonetic guide's base too. */
 .paper :is(.ProseMirror, [data-em-spans]),
 .paper :is(.ProseMirror, [data-em-spans]) * {
-  text-emphasis-style: none !important;
-}
-.paper :is(.ProseMirror, [data-em-spans]) ruby {
-  text-emphasis-style: var(--em-shape, none) !important;
-}
-.paper :is(.ProseMirror, [data-em-spans]) rt {
   text-emphasis-style: none !important;
 }
 /* The growth, measured at 12pt: LibreOffice 3.3pt, all on the marks' side, scaled by a
@@ -2310,6 +2304,15 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
   position: relative;
   vertical-align: var(--em-u);
   top: var(--em-u);
+}
+/* A raised or lowered run stays out of the line box (line height 0); marked, its box is the text's
+   own line again, so marks reaching past the line grow it. */
+.paper .tiptap :is(sup, sub, .rb-sup, .rb-sub) .em-run {
+  line-height: calc(var(--natural-line, 1.15) * 1em);
+}
+/* A phonetic guide's reading stands over its base's marks above (half its size, the mark's). */
+.paper .tiptap .em-run rt {
+  padding-block-end: calc(1em * var(--em-over, 1) * var(--em-on, 0));
 }
 .paper .tiptap .em-run .em-run {
   vertical-align: calc(-1 * (var(--em-u) + var(--em-d)));

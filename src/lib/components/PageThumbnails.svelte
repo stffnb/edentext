@@ -7,6 +7,7 @@
   import { chapterLabels as labelsOf, copyPage as copyLivePage } from './pageCopy';
   import { t } from '../i18n/i18n.svelte';
   import { HIGHLIGHTS } from '../editor/extensions/highlights';
+  import { fillEmphasis } from '../editor/extensions/emphasisMarks';
 
   // The navigator's pages: each sheet as a small live copy of the page, a click shows it.
   // Only the tiles in view exist, and each copies only its own page's blocks, so a tile
@@ -142,7 +143,11 @@
   function copyPage(page: number): Copy | null {
     if (!editor) return null;
     const made = copyLivePage(editor, pages, page, chapterLabels());
-    return made && { version, el: made.el, marks: markHits(made.blocks, made.el) };
+    if (!made) return null;
+    const marks = markHits(made.blocks, made.el);
+    // The marks the editor draws only near the viewport, but where a hit starts or ends.
+    fillEmphasis(made.el, undefined, new Set(marks.flatMap((r) => [r.startContainer, r.endContainer])));
+    return { version, el: made.el, marks };
   }
 
   function place(page: number, el: HTMLElement) {
