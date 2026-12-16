@@ -40,7 +40,7 @@ import { DEFAULT_TAB_INTERVAL_CM } from '../storage/tabInterval';
 import type { SpacingModel } from '../storage/spacingModel';
 import { HF_DISTANCE_CM, HF_ZONE_KEYS, hfIsEmpty, type HfDoc, type HfSet } from '../storage/headerFooter';
 import { DEFAULT_NOTE_SETTINGS, type NoteKind, type NoteNumFormat, type NoteSettings } from '../storage/noteSettings';
-import { docxSeqName, indexSeqCategory, seqCategoryOf } from '../editor/extensions/caption';
+import { docxSeqName, indexSeqCategory, seqCategoryOf, stampSeqNames } from '../editor/extensions/caption';
 import { controlText, showsPlaceholder, isLegacyField, EMPTY_FORM_TEXT, type ContentControlAttrs } from '../editor/extensions/contentControl';
 import { sanitizeBookmarkName, stampBookmarkEdges, bookmarkEdgesOf } from '../editor/extensions/bookmark';
 import { isCrossRefFormat, isCrossRefKind, type CrossRefFormat, type CrossRefKind } from '../editor/extensions/crossReference';
@@ -1086,7 +1086,7 @@ function sequenceFieldParts(node: TiptapNode): { instr: string; text: string; ch
   const a = node.attrs ?? {};
   const format = (typeof a.format === 'string' && a.format ? a.format : '1') as NoteNumFormat;
   const number = typeof a.number === 'number' && a.number > 0 ? a.number : 1;
-  const name = docxSeqName(seqCategoryOf(a.category as string));
+  const name = docxSeqName(seqCategoryOf(a.category as string), a.seqName);
   const level = Number(a.chapterLevel) > 0 ? Math.min(9, Math.round(Number(a.chapterLevel))) : 0;
   return {
     instr: `SEQ ${name} \\* ${DOCX_SEQ_SWITCH[format] ?? 'ARABIC'}${level ? ` \\s ${level}` : ''}`,
@@ -1389,6 +1389,85 @@ function throughAtIndent(node: TiptapNode): TiptapNode {
   const indent = (node.type === 'paragraph' || node.type === 'heading') && typeof node.attrs?.indent === 'number' ? node.attrs.indent : 0;
   return { ...node, content: node.content.map((c) => indent > 0 && isThroughDefault(c)
     ? { ...c, attrs: { ...c.attrs, wrapOffset: indent } } : throughAtIndent(c)) };
+}
+
+// A paragraph holding only page-anchored frames (import's hoistPageFrames) is nothing in
+// the editor but a line in Word, which anchors such a frame in a paragraph of the text:
+// its frames go to the start of the next paragraph; one placed on the last page, and any
+// with no paragraph after it, to the end of the last paragraph.
+const isPageFrame = (n: TiptapNode) => (n.type === 'image' || n.type === 'textBox') && typeof n.attrs?.anchorPage === 'number';
+const TEXT_BLOCKS = new Set(['paragraph', 'heading']);
+function pageFramesIntoText(doc: TiptapNode, pageCount = 0): TiptapNode {
+  const blocks = doc.content ?? [];
+  const lone = (b: TiptapNode) => b.type === 'paragraph' && !!b.content?.length && b.content.every(isPageFrame)
+    && !b.attrs?.breakBefore && !b.attrs?.sectionBreak;
+  if (!blocks.some(lone)) return doc;
+  const out: TiptapNode[] = [];
+  let pending: TiptapNode[] = [];
+  const atEnd: TiptapNode[] = [];
+  for (const b of blocks) {
+    if (lone(b)) {
+      for (const f of b.content!) (pageCount > 1 && Number(f.attrs?.anchorPage) >= pageCount ? atEnd : pending).push(f);
+      continue;
+    }
+    if (pending.length && TEXT_BLOCKS.has(b.type)) {
+      out.push({ ...b, content: [...pending, ...(b.content ?? [])] });
+      pending = [];
+      continue;
+    }
+    out.push(b);
+  }
+  pending.push(...atEnd);
+  if (pending.length) {
+    const last = out.findLastIndex((b) => TEXT_BLOCKS.has(b.type));
+    if (last >= 0) out[last] = { ...out[last], content: [...(out[last].content ?? []), ...pending] };
+    else out.push({ type: 'paragraph', content: pending });
+  }
+  return { ...doc, content: out };
+}
+
+// A reference to a caption (ODF's sequence-ref) names its number; a Word REF shows what its
+// bookmark covers, so each format gets a range of the caption paragraph of its own: the
+// label and number, the text after the number, or all of it (LibreOffice writes the same).
+const SEQ_REF_RANGE: Partial<Record<CrossRefFormat, 'cv' | 'cap' | 'txt'>> = { 'category-and-value': 'cv', caption: 'cap', text: 'txt' };
+function seqRefBookmarks(doc: TiptapNode): TiptapNode {
+  const wanted = new Map<string, Set<'cv' | 'cap' | 'txt'>>();
+  const scan = (n: TiptapNode) => {
+    const range = n.type === 'crossRef' && n.attrs?.kind === 'sequence' && isCrossRefFormat(n.attrs.format) ? SEQ_REF_RANGE[n.attrs.format] : undefined;
+    if (range) wanted.set(String(n.attrs!.name), (wanted.get(String(n.attrs!.name)) ?? new Set()).add(range));
+    n.content?.forEach(scan);
+  };
+  scan(doc);
+  if (!wanted.size) return doc;
+  const found = new Set<string>();
+  const marked = (n: TiptapNode, name: string): TiptapNode => ({ ...n, marks: [...(n.marks ?? []), { type: 'bookmark', attrs: { name } }] });
+  const walk = (n: TiptapNode): TiptapNode => {
+    if (!n.content) return n;
+    let content = n.content.map(walk);
+    content.forEach((c, i) => {
+      if (c.type !== 'sequenceField') return;
+      for (const m of c.marks ?? []) {
+        const name = m.type === 'bookmark' ? String(m.attrs?.name ?? '') : '';
+        for (const range of wanted.get(name) ?? []) {
+          found.add(`${name}_${range}`);
+          // The label is the text just before the number, after any picture in the line.
+          let label = i;
+          while (label > 0 && content[label - 1].type === 'text') label--;
+          const [from, to] = range === 'cv' ? [label, i + 1] : range === 'cap' ? [i + 1, content.length] : [0, content.length];
+          content = content.map((x, j) => (j >= from && j < to ? marked(x, `${name}_${range}`) : x));
+        }
+      }
+    });
+    return { ...n, content };
+  };
+  const out = walk(doc);
+  const renamed = (n: TiptapNode): TiptapNode => {
+    const range = n.type === 'crossRef' && n.attrs?.kind === 'sequence' && isCrossRefFormat(n.attrs.format) ? SEQ_REF_RANGE[n.attrs.format] : undefined;
+    const name = range && `${String(n.attrs!.name)}_${range}`;
+    const self = name && found.has(name) ? { ...n, attrs: { ...n.attrs, name } } : n;
+    return n.content ? { ...self, content: n.content.map(renamed) } : self;
+  };
+  return renamed(out);
 }
 
 function floatingFor(wrap: string, offsetCm: number | null, offsetYCm: number | null, alignH?: string | null, dist?: unknown, inFront?: boolean, fromPage?: boolean, fromBody?: boolean, fromCarrier?: boolean): IFloating | undefined {
@@ -4616,7 +4695,7 @@ function indexFieldParagraphs(node: TiptapNode, kind: IndexKind, maxLevel: numbe
     : kind === 'toc' ? `TOC ${a.links === false ? '' : '\\h '}\\o "1-${maxLevel}"${tocStyleSwitch(a.sourceStyles)}${noPages ? ` \\n 1-${maxLevel}` : pagelessRange}`
     // `\c`, not `\a`: Word's own Insert Table of Figures keeps the label and number
     // in the entry, which is what the editor's cached entries already read.
-    : `TOC \\h \\c "${docxSeqName(indexSeqCategory(kind, a.seqCategory))}"${noPages ? ' \\n' : ''}`;
+    : `TOC \\h \\c "${docxSeqName(indexSeqCategory(kind, a.seqCategory), a.seqName)}"${noPages ? ' \\n' : ''}`;
   const raw = Array.isArray(a.entries) ? (a.entries as { text?: unknown; level?: unknown; page?: unknown; pages?: unknown; see?: unknown }[]) : [];
   const entries = raw.map((e) => ({
     text: typeof e.text === 'string' ? e.text : '',
@@ -4942,20 +5021,46 @@ function usedStyleNames(doc: TiptapNode, sheet: StyleSheet): Set<string> {
 // ---- document styles -------------------------------------------------------
 // Word style ids are XML names; "Heading 1" → "Heading1" (which is also what
 // HeadingLevel.HEADING_1 references), "Standard" → Word's own default style "Normal".
-export function docxStyleId(name: string): string {
+export function docxStyleId(name: string, sheet: StyleSheet = exportSheet): string {
   if (name === DEFAULT_STYLE) return 'Normal';
-  // A name with no ASCII letter or digit still needs an id of its own.
-  return name.replace(/[^A-Za-z0-9]/g, '') || `S${[...name].map((c) => c.codePointAt(0)!.toString(16)).join('')}`;
+  return idsOf(sheet, 'paragraph').get(name) ?? plainStyleId(name);
+}
+
+// A name with no ASCII letter or digit still needs an id of its own.
+const plainStyleId = (name: string): string =>
+  name.replace(/[^A-Za-z0-9]/g, '') || `S${[...name].map((c) => c.codePointAt(0)!.toString(16)).join('')}`;
+
+// Two names that strip to one id ("_Code", "Code") get ids of their own: a shared id makes
+// one style vanish and can chain the other to itself, which crashes LibreOffice (probed).
+// A name that is its own id keeps it; the others take a number after it.
+const styleIds = new WeakMap<StyleSheet, Partial<Record<'paragraph' | 'character', Map<string, string>>>>();
+function idsOf(sheet: StyleSheet, family: 'paragraph' | 'character'): Map<string, string> {
+  const cache = styleIds.get(sheet) ?? {};
+  styleIds.set(sheet, cache);
+  let ids = cache[family];
+  if (ids) return ids;
+  ids = new Map();
+  const taken = new Set(['Normal']);
+  const names = Object.keys(sheet[family] ?? {}).filter((n) => n !== DEFAULT_STYLE);
+  const own = (n: string) => plainStyleId(n) === n;
+  for (const name of [...names.filter(own), ...names.filter((n) => !own(n))]) {
+    const base = plainStyleId(name);
+    let id = base;
+    for (let i = 1; taken.has(id); i++) id = `${base}${i}`;
+    taken.add(id);
+    ids.set(name, id);
+  }
+  return (cache[family] = ids);
 }
 
 // One w:styleId names one style of any type: a character style whose id a paragraph style
 // has takes "Char" after it (the import maps ids back by w:name).
-const paragraphIds = new WeakMap<StyleSheet, Set<string>>();
+const paragraphIdSets = new WeakMap<StyleSheet, Set<string>>();
 export function docxCharStyleId(name: string, sheet: StyleSheet = exportSheet): string {
-  let ids = paragraphIds.get(sheet);
-  if (!ids) paragraphIds.set(sheet, ids = new Set(Object.keys(sheet.paragraph ?? {}).map(docxStyleId)));
-  const id = docxStyleId(name);
-  return ids.has(id) ? `${id}Char` : id;
+  let taken = paragraphIdSets.get(sheet);
+  if (!taken) paragraphIdSets.set(sheet, taken = new Set(['Normal', ...idsOf(sheet, 'paragraph').values()]));
+  const id = idsOf(sheet, 'character').get(name) ?? plainStyleId(name);
+  return taken.has(id) ? `${id}Char` : id;
 }
 
 // w:spacing in twips. A 0 resets the spacing above it, but the package skips a numeric 0,
@@ -5287,7 +5392,7 @@ export async function buildDocx(
   exportSheet = styles;
   exportPageRtl = rtl;
   exportTblIndToText = docxCompatMode(docxCompat) < 15;
-  docJson = stampCombineIds(bakeCase(throughAtIndent(stampBookmarkEdges(alignDisplayFormulas(clampListLevels(docJson, DOCX_LIST_LEVELS))))));
+  docJson = stampCombineIds(bakeCase(throughAtIndent(stampBookmarkEdges(seqRefBookmarks(stampSeqNames(pageFramesIntoText(alignDisplayFormulas(clampListLevels(docJson, DOCX_LIST_LEVELS)), hf?.pageCount)))))));
   if (hf) hf = bakeZonesCase(hf);
   exportSpacingModel = spacingModel;
   docFormulas = [];

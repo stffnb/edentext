@@ -63,7 +63,7 @@ import { EMPTY_DOC_PROPERTIES, customPropFromOdf, withCustom, withVariables, typ
 import { mergeFieldOfOdf } from '../editor/extensions/mergeField';
 import { clampPageStart, type PageNumbering } from '../storage/pageNumbering';
 import { newCommentId } from '../editor/extensions/comment';
-import { seqCategoryFromName } from '../editor/extensions/caption';
+import { seqCategoryFromName, seqOwnName } from '../editor/extensions/caption';
 import { isCrossRefFormat } from '../editor/extensions/crossReference';
 import type { IndexKind, TocEntry } from '../editor/extensions/tableOfContents';
 import { cleanIndexEntry, EDENTEXT_NS, parseIndexPages } from '../editor/extensions/indexEntry';
@@ -3513,6 +3513,16 @@ function sequenceRefNames(body: Element): Set<string> {
   return out;
 }
 
+// The paragraph's text before an element, trimmed: a caption's label. A counter named as
+// its label needs no name of its own, the export derives it (stampSeqNames).
+function labelBefore(e: Element): string {
+  let text = '';
+  for (let n: globalThis.Node | null = e; n && !(n.nodeType === 1 && ['p', 'h'].includes((n as Element).localName)); n = n.parentNode) {
+    for (let p = n.previousSibling; p; p = p.previousSibling) text = (p.textContent ?? '') + text;
+  }
+  return text.trim();
+}
+
 // <text:sequence> → a caption's running number. The counter's name is the category
 // (LibreOffice's "Illustration"/"Table"); the element text is the file's cached value,
 // which the editor's own numbering overwrites on the first edit.
@@ -3539,6 +3549,7 @@ function convertSequenceField(e: Element): Node | null {
     type: 'sequenceField',
     attrs: {
       category,
+      ...(seqOwnName(name, 'odf') && !labelBefore(e).endsWith(name.trim()) ? { name: seqOwnName(name, 'odf') } : {}),
       format: format && '1aAiI'.includes(format) ? format : '1',
       number: Number.isFinite(number) && number > 0 ? number : 1,
       ...(chapterLevel ? { chapterLevel, chapterSep, chapter: shown.slice(0, shown.length - tail.length - chapterSep.length) } : {}),

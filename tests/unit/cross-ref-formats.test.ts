@@ -66,11 +66,11 @@ describe('cross-reference formats in ODF', () => {
       ],
     };
     const xml = await content(doc);
-    expect(xml).toMatch(/<text:sequence-ref text:reference-format="category-and-value" text:ref-name="refIllustration0">/);
+    expect(xml).toMatch(/<text:sequence-ref text:reference-format="category-and-value" text:ref-name="refFigure0">/);
 
     const back = importOdt(await buildOdt(doc as any, DEFAULT_MARGINS, 'portrait')).content as unknown as N;
     const [r] = walk(back, 'crossRef');
-    expect([r.attrs.kind, r.attrs.format, r.attrs.name]).toEqual(['sequence', 'category-and-value', 'refIllustration0']);
+    expect([r.attrs.kind, r.attrs.format, r.attrs.name]).toEqual(['sequence', 'category-and-value', 'refFigure0']);
   });
 
   it('writes a note reference as text:note-ref and reads it back', async () => {

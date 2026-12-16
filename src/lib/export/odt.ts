@@ -54,7 +54,7 @@ import { normalizeLeader, parseTabStops } from '../editor/extensions/tabStops';
 import { normalizeDropCap } from '../editor/extensions/dropCap';
 import { charStyleProps, listMarkerFormat, type MarkerFormat } from '../editor/extensions/listMarker';
 import { orderedTypeDef, effectiveOrderedDef, odfNumFormatAttrs, effectiveOrderedDefAt, childCycle, formatOrdinal, ROOT_ORDERED_CYCLE, type OrderedCycle } from '../utils/orderedListTypes';
-import { indexSeqCategory, odfSeqName, seqCategoryOf, sequenceFieldText, type SeqCategory } from '../editor/extensions/caption';
+import { indexSeqCategory, odfSeqName, seqCategoryOf, sequenceFieldText, stampSeqNames, type SeqCategory } from '../editor/extensions/caption';
 import { controlText, showsPlaceholder, isLegacyField, EMPTY_FORM_TEXT, type ContentControlAttrs } from '../editor/extensions/contentControl';
 import { isCrossRefFormat, isCrossRefKind, type CrossRefFormat, type CrossRefKind } from '../editor/extensions/crossReference';
 import { stampBookmarkEdges, bookmarkEdgesOf } from '../editor/extensions/bookmark';
@@ -1155,7 +1155,7 @@ function ensureDcNamespace(content: string): string {
 
 // One caption sequence field, collected by replaceSequenceFields and emitted by
 // applySequenceFields. `number` is the rank the editor resolved; both formats cache it.
-type SequenceExport = { category: SeqCategory; format: string; number: number; chapterLevel: number; chapterSep: string; shown: string };
+type SequenceExport = { category: SeqCategory; name: string; format: string; number: number; chapterLevel: number; chapterSep: string; shown: string };
 
 // Replace every inline `sequenceField` node with a SEQ-sentinel text run, as
 // replaceDateTimeFields does, so it rides every odf-kit path.
@@ -1174,6 +1174,7 @@ function replaceSequenceFields(node: TiptapNode, fields: SequenceExport[], ancho
       if (here < 0) here = fields.length;
       fields.push({
         category: seqCategoryOf(a.category as string),
+        name: odfSeqName(seqCategoryOf(a.category as string), a.seqName),
         format: typeof a.format === 'string' && a.format ? a.format : '1',
         number: typeof a.number === 'number' && a.number > 0 ? a.number : 1,
         chapterLevel: Number(a.chapterLevel) > 0 ? Math.min(10, Math.round(Number(a.chapterLevel))) : 0,
@@ -1202,7 +1203,7 @@ function applySequenceFields(odtBytes: Uint8Array, fields: SequenceExport[]): Ui
   content = content.replace(new RegExp(`${SEQ}(\\d+)${SEQ}`, 'g'), (_m, idx: string) => {
     const f = fields[Number(idx)];
     if (!f) return '';
-    const name = escapeXml(odfSeqName(f.category));
+    const name = escapeXml(f.name);
     const display = escapeXml(f.shown);
     // The chapter level is the declaration's alone (one per counter): ODF has no slot
     // for it on the field.
@@ -1213,7 +1214,7 @@ function applySequenceFields(odtBytes: Uint8Array, fields: SequenceExport[]): Ui
   // Every sequence needs its variable declared, as LibreOffice writes them; the first
   // field of a counter decides its chapter level and separator.
   const used = new Map<string, SequenceExport>();
-  for (const f of fields) if (!used.has(odfSeqName(f.category))) used.set(odfSeqName(f.category), f);
+  for (const f of fields) if (!used.has(f.name)) used.set(f.name, f);
   const decls = [...used].map(([n, f]) => `<text:sequence-decl text:display-outline-level="${f.chapterLevel}" text:name="${escapeXml(n)}"`
     + `${f.chapterLevel ? ` text:separation-character="${escapeXml(f.chapterSep)}"` : ''}/>`).join('');
   content = /<text:sequence-decls>/.test(content)
@@ -1420,11 +1421,15 @@ function replaceBookmarks(node: TiptapNode, refs: CrossRefExport[]): TiptapNode 
   return bracketBookmarks(node, refs);
 }
 
+// The atoms that can open or close a range in ODF: fields that are still atoms when the
+// range is bracketed, or have become runs that keep their marks.
+const BOOKMARK_EDGE_ATOMS: ReadonlySet<string> = new Set(['sequenceField', 'bibliographyEntry', 'dateTimeField', 'placeholderField']);
+
 // ODF's start and end are points, so each range is bracketed on its own: before the run
 // that opens it and after the last run it covers, which may lie paragraphs further on.
 function bracketBookmarks(node: TiptapNode, refs: CrossRefExport[]): TiptapNode {
   if (!node.content?.length) return node;
-  const content = node.content.map((child): TiptapNode => {
+  const content = node.content.flatMap((child): TiptapNode | TiptapNode[] => {
     if (child.type === 'crossRef') {
       const a = child.attrs ?? {};
       refs.push({
@@ -1435,12 +1440,14 @@ function bracketBookmarks(node: TiptapNode, refs: CrossRefExport[]): TiptapNode 
       });
       return { type: 'text', text: `${XRF}${refs.length - 1}${XRF}${String(a.text ?? '')}${XRF}`, marks: child.marks };
     }
-    if (child.type !== 'text') return bracketBookmarks(child, refs);
-    const edges = bookmarkEdgesOf(child);
-    if (!edges.length) return child;
+    const edges = child.type === 'text' || BOOKMARK_EDGE_ATOMS.has(child.type) ? bookmarkEdgesOf(child) : [];
+    if (!edges.length) return child.type === 'text' ? child : bracketBookmarks(child, refs);
     const starts = edges.filter((e) => e.first).map((e) => `${BMS}${e.name}${BMS}`).join('');
     const ends = edges.filter((e) => e.last).map((e) => `${BME}${e.name}${BME}`).join('');
-    return { ...child, text: `${starts}${child.text ?? ''}${ends}` };
+    if (child.type === 'text') return { ...child, text: `${starts}${child.text ?? ''}${ends}` };
+    // A field still an atom here takes its edges as runs of their own beside it.
+    const run = (text: string): TiptapNode[] => (text ? [{ type: 'text', text }] : []);
+    return [...run(starts), child, ...run(ends)];
   });
   return { ...node, content };
 }
@@ -1982,7 +1989,7 @@ function applyLinkedSections(odtBytes: Uint8Array, hrefs: string[]): Uint8Array 
 // One generated table of contents, collected by replaceTableOfContents and emitted by
 // applyToc. Entries are the cached heading→page rows (the node view keeps them current).
 type TocEntry = { text: string; level: number; page: number; pages?: number[]; see?: string };
-type TocExport = { kind: IndexKind; entries: TocEntry[]; title: string | null; maxLevel: number; leader: string | null; tabPosCm: number | null; pageNumbers: boolean; pageless: number[]; levelLeaders: (string | null)[] | null; numberless: number[]; levelStyles: (string | null)[] | null; citationStyle: CitationStyle; columns: ColumnsExport | null; seqCategory: string | null; sourceStyles: { style: string; level: number }[]; links: boolean };
+type TocExport = { kind: IndexKind; entries: TocEntry[]; title: string | null; maxLevel: number; leader: string | null; tabPosCm: number | null; pageNumbers: boolean; pageless: number[]; levelLeaders: (string | null)[] | null; numberless: number[]; levelStyles: (string | null)[] | null; citationStyle: CitationStyle; columns: ColumnsExport | null; seqCategory: string | null; seqName: string | null; sourceStyles: { style: string; level: number }[]; links: boolean };
 
 // Swap each top-level tableOfContents node for a marker paragraph carrying the TOC
 // sentinel and collect its cached entries. Top-level only (like replacePageBreaks): a
@@ -2022,6 +2029,7 @@ function replaceTableOfContents(doc: TiptapNode, tocs: TocExport[]): TiptapNode 
         levelStyles: Array.isArray(child.attrs?.levelStyles) ? (child.attrs!.levelStyles as (string | null)[]) : null,
         citationStyle: isCitationStyle(child.attrs?.citationStyle) ? child.attrs!.citationStyle : 'key',
         seqCategory: typeof child.attrs?.seqCategory === 'string' && child.attrs.seqCategory ? child.attrs.seqCategory : null,
+        seqName: typeof child.attrs?.seqName === 'string' ? child.attrs.seqName : null,
         sourceStyles: tocSourceStyles(child.attrs?.sourceStyles),
         links: child.attrs?.links !== false,
         columns: Number(child.attrs?.columns) > 1
@@ -4623,7 +4631,8 @@ function lengthOfPageLayout(styles: string): number {
 }
 
 // LibreOffice's two flags for a numbered bibliography — [1] before each row, rows in
-// citation order — live on the one text:bibliography-configuration in office:styles.
+// citation order — live on the one text:bibliography-configuration in office:styles,
+// with the brackets: a configuration without them shows a bare number (probed).
 function applyBibliographyConfig(odtBytes: Uint8Array, numbered: boolean): Uint8Array {
   if (!numbered) return odtBytes;
   const files = unzipSync(odtBytes);
@@ -4632,7 +4641,7 @@ function applyBibliographyConfig(odtBytes: Uint8Array, numbered: boolean): Uint8
   const styles = strFromU8(stylesBytes);
   if (styles.includes('<text:bibliography-configuration')) return odtBytes;
   files['styles.xml'] = strToU8(styles.replace('</office:styles>',
-    '<text:bibliography-configuration text:numbered-entries="true" text:sort-by-position="true"/></office:styles>'));
+    '<text:bibliography-configuration text:prefix="[" text:suffix="]" text:numbered-entries="true" text:sort-by-position="true"/></office:styles>'));
   return rezipOdt(files);
 }
 
@@ -6685,7 +6694,7 @@ function tocXml(toc: TocExport, index: number, bibTypes: string[]): string {
     : toc.kind === 'alphabetical'
     ? ' text:combine-entries="true" text:ignore-case="true"'
     : spec.seq
-      ? ` text:use-caption="true" text:caption-sequence-name="${escapeXml(odfSeqName(indexSeqCategory(toc.kind, toc.seqCategory)))}" text:caption-sequence-format="category-and-value"`
+      ? ` text:use-caption="true" text:caption-sequence-name="${escapeXml(odfSeqName(indexSeqCategory(toc.kind, toc.seqCategory), toc.seqName))}" text:caption-sequence-format="category-and-value"`
       : ` text:outline-level="${toc.maxLevel}" text:use-index-marks="false" text:use-index-source-styles="${toc.sourceStyles.length ? 'true' : 'false'}"`;
   const templates = toc.kind === 'bibliography'
     ? bibEntryTemplates(tocLevelStyle(toc, 1), bibTypes, toc.citationStyle)
@@ -6773,7 +6782,7 @@ function referenceField(
     const idx = seqAnchors.get(ref.name);
     const field = idx == null ? null : seqFields[idx];
     if (field) {
-      const name = `ref${escapeXml(odfSeqName(field.category))}${idx}`;
+      const name = `ref${escapeXml(field.name)}${idx}`;
       return `<text:sequence-ref text:reference-format="${fmt(SEQUENCE_FORMATS)}" text:ref-name="${name}">${shown}</text:sequence-ref>`;
     }
   }
@@ -7077,7 +7086,7 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
 
   const linkedJson = replaceLinkedSections(docJson, linkHrefs);
   const withZones: TiptapNode = physicalTables(splitNestedLists(clampListLevels(zoneBlocks.length ? { ...linkedJson, content: [...(linkedJson.content ?? []), ...zoneBlocks] } : linkedJson, MAX_LIST_LEVELS)));
-  const sentinels = replaceRuby(replaceBibEntries(replaceIndexEntries(replaceRevisions(replaceSequenceFields(replaceComments(replaceBookmarks(replaceFormulas(replaceContentControls(replacePlaceholderFields(replaceDateTimeFields(replaceImages(replaceTabs(replaceHardBreaks(replaceSectionBreaks(replaceNotes(replaceColumns(replaceTextBoxes(replaceNestedTables(replacePageBreaks(replaceTableOfContents(replacePageFields(startRelativeFrames(replaceGroups(stampBookmarkEdges(withZones, true)), contentWidthCm), hf?.pageCount ?? 1), tocs)), contentWidthCm), textBoxes), columns), notes)))), images), dateFields), placeholderLabels, foreignFields), controls), formulas), crossRefs), commentList), seqFields, seqAnchors), revisionList), indexMarks), bibMarks), rubies);
+  const sentinels = replaceRuby(replaceBibEntries(replaceIndexEntries(replaceRevisions(replaceSequenceFields(replaceComments(replaceBookmarks(replaceFormulas(replaceContentControls(replacePlaceholderFields(replaceDateTimeFields(replaceImages(replaceTabs(replaceHardBreaks(replaceSectionBreaks(replaceNotes(replaceColumns(replaceTextBoxes(replaceNestedTables(replacePageBreaks(replaceTableOfContents(replacePageFields(startRelativeFrames(replaceGroups(stampBookmarkEdges(stampSeqNames(withZones), BOOKMARK_EDGE_ATOMS)), contentWidthCm), hf?.pageCount ?? 1), tocs)), contentWidthCm), textBoxes), columns), notes)))), images), dateFields), placeholderLabels, foreignFields), controls), formulas), crossRefs), commentList), seqFields, seqAnchors), revisionList), indexMarks), bibMarks), rubies);
   const unmerged = markTextEffects(bakeListCharStyles(sentinels, styles), DEFAULT_FONT_SIZE_PT, styles);
   const raw = mergeListItemBlocks(unmerged);
   // Section 1's zones, as the Standard master page carries them. With a variant on, page 1

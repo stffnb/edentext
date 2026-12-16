@@ -242,6 +242,7 @@ const SCHEMA: Record<string, Entry> = {
   'sequenceField.chapterLevel': todo('chapter-numbered captions: the dialect has no token for the chapter prefix yet'),
   'sequenceField.chapterSep': same('sequenceField.chapterLevel'),
   'sequenceField.chapter': same('sequenceField.number'),
+  'sequenceField.name': na('the file\'s own counter name, kept for export; a new caption takes its category\'s'),
   indexEntry: check(insert('<p>An <dfn>apple</dfn> a day</p>'), attr('indexEntry', 'term', 'apple')),
   'indexEntry.term': same('indexEntry'),
   'indexEntry.key1': check(insert('<p>A <dfn key="Fruit" subkey="Red" see="See also Pear">apple</dfn></p>'), (d) => {

@@ -31,10 +31,13 @@ export const SEQ_CATEGORIES: SeqCategory[] = ['figure', 'table', 'equation', 'li
 // names it after the label, and an index that asks for another name finds nothing.
 const ODF_BUILTIN: Record<string, string> = { figure: 'Illustration', table: 'Table', equation: 'Equation', listing: 'Listing' };
 const DOCX_BUILTIN: Record<string, string> = { figure: 'Figure', table: 'Table', equation: 'Equation', listing: 'Listing' };
-export const odfSeqName = (category: string): string => ODF_BUILTIN[category] ?? (category || 'Illustration');
+// `own` is the name the file gave a built-in counter (`stampSeqNames`), which wins.
+const ownName = (own: unknown) => (typeof own === 'string' && own.trim() ? own.trim() : '');
+export const odfSeqName = (category: string, own?: unknown): string =>
+  ownName(own) || ODF_BUILTIN[category] || category || 'Illustration';
 // A Word SEQ identifier is one word: spaces in a user label become underscores.
-export const docxSeqName = (category: string): string =>
-  DOCX_BUILTIN[category] ?? (category.replace(/\s+/g, '_') || 'Figure');
+export const docxSeqName = (category: string, own?: unknown): string =>
+  (ownName(own) || DOCX_BUILTIN[category] || category).replace(/\s+/g, '_') || 'Figure';
 
 // A file's counter name → the category the editor counts. Both spellings of the picture
 // counter turn up: LibreOffice writes "Illustration", Word "Figure", and each keeps the
@@ -46,6 +49,13 @@ export function seqCategoryFromName(name: string): SeqCategory | null {
   const n = name.trim();
   if (!n || !/^[\p{L}\p{N}_ -]+$/u.test(n)) return null;
   return BUILTIN_OF[n] ?? n;
+}
+
+// The name a reader keeps on a field: a built-in counter's spelling in the file, where it
+// is not the one this format writes anyway.
+export function seqOwnName(name: string, format: 'odf' | 'docx'): string | null {
+  const n = name.trim(), cat = BUILTIN_OF[n];
+  return cat && n !== (format === 'odf' ? ODF_BUILTIN : DOCX_BUILTIN)[cat] ? n : null;
 }
 
 export function seqCategoryOf(value: string | null | undefined): SeqCategory {
@@ -108,6 +118,34 @@ export function indexSeqCategory(kind: unknown, category: unknown): SeqCategory 
 }
 
 type JsonNode = { type?: string; text?: string; attrs?: Record<string, unknown> | null; content?: JsonNode[] };
+
+// For the exporters: every caption number and caption index carries as `seqName` the
+// counter name the file's first field of its category came with, so a "Figure" counter
+// stays "Figure" in both formats and a caption added later joins it (a reference reads it).
+export function stampSeqNames<T extends JsonNode>(doc: T): T {
+  // Without a name of its own, a built-in spelling of the category as the label before the
+  // number is the name: the reference that shows label and number looks for it.
+  const names = new Map<string, string>(), labels = new Map<string, string>();
+  const scan = (n: JsonNode, prev?: JsonNode) => {
+    const cat = seqCategoryOf(n.attrs?.category as string);
+    const own = n.type === 'sequenceField' ? ownName(n.attrs?.name) : '';
+    if (own && !names.has(cat)) names.set(cat, own);
+    const label = n.type === 'sequenceField' && prev?.type === 'text' ? (prev.text ?? '').trim() : '';
+    if (label && BUILTIN_OF[label] === cat && !labels.has(cat)) labels.set(cat, label);
+    n.content?.forEach((c, i) => scan(c, n.content![i - 1]));
+  };
+  scan(doc);
+  for (const [cat, label] of labels) if (!names.has(cat)) names.set(cat, label);
+  if (!names.size) return doc;
+  const stamp = (n: JsonNode): JsonNode => {
+    const cat = n.type === 'sequenceField' ? seqCategoryOf(n.attrs?.category as string)
+      : n.type === 'tableOfContents' ? indexSeqCategory(n.attrs?.index, n.attrs?.seqCategory) : null;
+    const seqName = cat == null ? undefined : names.get(cat);
+    const out = seqName ? { ...n, attrs: { ...n.attrs, seqName } } : n;
+    return n.content ? { ...out, content: n.content.map(stamp) } : out;
+  };
+  return stamp(doc) as T;
+}
 
 // Word writes a chapter caption as `STYLEREF 1 \s`, the separator and `SEQ … \s 1`; an
 // imported body folds the first two into the sequence field that restarts per chapter.
@@ -282,6 +320,12 @@ export const SequenceField = Node.create({
         default: '.',
         parseHTML: (el: HTMLElement) => el.getAttribute('data-seq-chapter-sep') ?? '.',
         renderHTML: (attrs) => (attrs.chapterSep !== '.' ? { 'data-seq-chapter-sep': String(attrs.chapterSep ?? '') } : {}),
+      },
+      // The file's own name for a built-in counter ("Figure" in an ODF file), kept on export.
+      name: {
+        default: null,
+        parseHTML: (el: HTMLElement) => el.getAttribute('data-seq-name') || null,
+        renderHTML: (attrs) => (attrs.name ? { 'data-seq-name': String(attrs.name) } : {}),
       },
       // The chapter number last resolved, cached like `number`.
       chapter: {

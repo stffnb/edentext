@@ -62,7 +62,7 @@ import { deobfuscateOdttf, type EmbeddedFont } from '../fonts/embeddedFonts';
 import { cellPaddingAttr, DEFAULT_CELL_PADDING, type CellPadding } from '../editor/extensions/tableCellPadding';
 import { fromWriterFormula } from '../utils/tableFormula';
 import { cellFormatFromCode, type CellFormat } from '../utils/cellFormat';
-import { foldSeqChapters, seqCategoryFromName } from '../editor/extensions/caption';
+import { foldSeqChapters, seqCategoryFromName, seqOwnName } from '../editor/extensions/caption';
 import type { CrossRefFormat } from '../editor/extensions/crossReference';
 import type { IndexKind, TocEntry } from '../editor/extensions/tableOfContents';
 import { cleanIndexEntry, parseIndexPages } from '../editor/extensions/indexEntry';
@@ -3542,9 +3542,10 @@ function seqFieldFromInstr(instr: string): Node | null {
   if (!m) return null;
   const category = seqCategoryFromName(m[1].replace(/"/g, ''));
   if (!category || /\\[rch]\b/.test(instr)) return null;
+  const name = seqOwnName(m[1].replace(/"/g, ''), 'docx');
   const sw = /\\\*\s*(\w+)/.exec(instr)?.[1] ?? '';
   const level = Number(/\\s\s+(\d)/.exec(instr)?.[1]) || 0;
-  return { type: 'sequenceField', attrs: { category, format: DOCX_SEQ_FORMAT[sw] ?? '1', number: 1, ...(level ? { chapterLevel: level } : {}) } };
+  return { type: 'sequenceField', attrs: { category, ...(name ? { name } : {}), format: DOCX_SEQ_FORMAT[sw] ?? '1', number: 1, ...(level ? { chapterLevel: level } : {}) } };
 }
 
 // The rank a field cached, from its result text. Only an arabic one reads back; the

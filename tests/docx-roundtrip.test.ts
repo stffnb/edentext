@@ -1531,6 +1531,34 @@ describe('a derived style turns its parent\'s caps off', () => {
   });
 });
 
+// Names that strip to one style id ("Code", "_Code") keep a style each, and no chain loops.
+it('gives styles whose names strip to one id an id each', async () => {
+  const sheet = builtinStyleSheet();
+  const add = (name: string, parent: string, size: number) => { sheet.paragraph[name] = { name, parent, next: null, para: {}, text: { fontSizePt: size } }; };
+  add('_Code', '_CodeLast', 9);
+  add('_CodeLast', 'Code', 10);
+  add('Code', 'Standard', 11);
+  const doc = { type: 'doc', content: ['Code', '_CodeLast', '_Code'].map((name) => ({ type: 'paragraph', attrs: { styleName: name }, content: [text(name)] })) } as any;
+  const bytes = await buildDocx(doc, undefined, undefined, undefined, undefined, undefined, sheet);
+  const stylesXml = strFromU8(unzipSync(bytes)['word/styles.xml']);
+  const ids = [...stylesXml.matchAll(/w:styleId="([^"]+)"/g)].map((m) => m[1]);
+  expect(ids.length).toBe(new Set(ids).size);
+  const back: any = importDocx(bytes);
+  expect(['Code', '_CodeLast', '_Code'].map((n) => resolveStyle(back.styles, n).text.fontSizePt)).toEqual([11, 10, 9]);
+  expect(back.styles.paragraph._Code.parent).toBe('_CodeLast');
+});
+
+// A paragraph holding only a page-anchored picture is no line of its own in DOCX: the
+// picture rides the paragraph after it, as Word anchors one.
+it('puts a page-anchored picture into the next paragraph (DOCX)', async () => {
+  const pic = { type: 'image', attrs: { src: PNG, width: 40, height: 40, wrap: 'through', wrapFromPage: true, wrapOffset: 0, wrapOffsetY: 0, anchorPage: 1 } };
+  const doc = { type: 'doc', content: [{ type: 'paragraph', content: [pic] }, para('Title'), para('Body')] } as any;
+  const back: any = importDocx(await buildDocx(doc));
+  const blocks = back.content.content.filter((b: any) => b.type === 'paragraph');
+  expect(blocks.map((b: any) => (b.content ?? []).map((c: any) => c.type === 'text' ? c.text : c.type).join('+')).join(' | '))
+    .toBe('image+Title | Body');
+});
+
 // Two lines in one, rotation, animation and emphasis marks of a style, and a run switching
 // them off, in either format: the style keeps them, a run keeps only what differs from its styles.
 describe('East Asian layout, animation and emphasis of styles', () => {

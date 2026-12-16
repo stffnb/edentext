@@ -2365,9 +2365,10 @@ describe('Leg 19: captions (a sequence field per category)', () => {
   it('ODT: <text:sequence> per category, declared and counting', async () => {
     const bytes = await buildOdt(doc, margins, 'portrait');
     const content = strFromU8(unzipSync(bytes)['content.xml']);
-    check('both counters declared', content.includes('text:name="Illustration"/>')
+    // A "Figure" label names the counter, as LibreOffice's reference to label and number needs.
+    check('both counters declared', content.includes('text:name="Figure"/>')
       && content.includes('text:name="Table"/>'), content.match(/<text:sequence-decl[^>]*>/g));
-    check('LibreOffice’s own formula', (content.match(/text:formula="ooow:Illustration\+1"/g) ?? []).length === 2,
+    check('LibreOffice’s own formula', (content.match(/text:formula="ooow:Figure\+1"/g) ?? []).length === 2,
       content.match(/text:formula="[^"]*"/g));
     const back = importOdt(bytes).content as N;
     const fields = back.content.map((p: N) => p.content?.find((c: N) => c.type === 'sequenceField'));
@@ -3003,7 +3004,7 @@ describe('Leg 30: a figure frame (picture + caption in one box)', () => {
     const xml = strFromU8(unzipSync(bytes)['content.xml']);
     const box = xml.match(/<draw:text-box[\s\S]*?<\/draw:text-box>/)?.[0] ?? '';
     check('the picture is inside the text box', box.includes('<draw:image'), box.slice(0, 200));
-    check('so is the counter', box.includes('text:name="Illustration"'), box.slice(0, 400));
+    check('so is the counter', box.includes('<text:sequence '), box.slice(0, 400));
     const back = boxOf(importOdt(bytes));
     check('box comes back whole', shapeOf(back) === 'image|text+sequenceField+text', shapeOf(back));
   });

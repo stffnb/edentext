@@ -663,9 +663,11 @@ describe.skipIf(!SOFFICE)('LibreOffice round-trip (needs soffice on PATH)', () =
     const doc: N = { type: 'doc', content: [
       { type: 'heading', attrs: { level: 1 }, content: [T('Chapter one', { type: 'bookmark', attrs: { name: 'Head1' } })] },
       P({ styleName: 'Caption' }, T('Figure ', cap),
-        { type: 'sequenceField', attrs: { category: 'figure', format: '1', number: 1 }, marks: [cap] },
+        { type: 'sequenceField', attrs: { category: 'figure', name: 'Figure', format: '1', number: 1 }, marks: [cap] },
         T(': a picture')),
       P(null, T('Body'), { type: 'noteRef', attrs: { id: 'a', kind: 'footnote', text: '1' } }, T('.')),
+      // A bookmark over a caption's label and number: its text reference shows both.
+      P(null, { type: 'crossRef', attrs: { name: 'Cap1', format: 'text', text: 'Figure 1' } }),
       P(null,
         { type: 'crossRef', attrs: { name: 'Head1', format: 'number-all-superior', text: '1' } },
         T(' / '), { type: 'crossRef', attrs: { name: 'Head1', format: 'direction', text: 'above' } },
@@ -683,9 +685,10 @@ describe.skipIf(!SOFFICE)('LibreOffice round-trip (needs soffice on PATH)', () =
     const xml = strFromU8(unzipSync(resaved)['content.xml']);
 
     check('LO references: the caption keeps its own sequence field', /<text:sequence-ref[^>]*category-and-value/.test(xml), xml.match(/<text:sequence-ref[^>]*>/g));
+    check('LO references: the counter keeps the file\'s own name', /<text:sequence [^>]*text:name="Figure"/.test(xml), xml.match(/<text:sequence [^>]*>/g));
     check('LO references: the note keeps its own note field', /<text:note-ref[^>]*note-class="footnote"/.test(xml), xml.match(/<text:note-ref[^>]*>/g));
     check('LO references: the chapter number and the direction stay bookmark fields',
-      (xml.match(/<text:bookmark-ref/g) ?? []).length === 2, xml.match(/<text:bookmark-ref[^>]*>/g));
+      (xml.match(/<text:bookmark-ref/g) ?? []).length === 3, xml.match(/<text:bookmark-ref[^>]*>/g));
 
     const refs: N[] = [];
     (function walk(n: N) {
@@ -694,12 +697,20 @@ describe.skipIf(!SOFFICE)('LibreOffice round-trip (needs soffice on PATH)', () =
     })(importOdt(resaved).content);
     check('LO references: all four come back as fields',
       refs.map((r) => `${r.attrs.kind ?? 'bookmark'}/${r.attrs.format}`).join(',')
-        === 'bookmark/number-all-superior,bookmark/direction,sequence/category-and-value,note/text',
+        === 'bookmark/text,bookmark/number-all-superior,bookmark/direction,sequence/category-and-value,note/text',
       refs.map((r) => r.attrs));
     // LibreOffice re-evaluates every field on load, so the shown values are its own.
-    check('LO references: it resolves the chapter number, the caption and the note',
-      refs[0]?.attrs?.text === '1' && refs[2]?.attrs?.text === 'Figure 1' && refs[3]?.attrs?.text === '1',
+    check('LO references: it resolves the bookmark, the chapter number, the caption and the note',
+      refs[0]?.attrs?.text === 'Figure 1' && refs[1]?.attrs?.text === '1' && refs[3]?.attrs?.text === 'Figure 1' && refs[4]?.attrs?.text === '1',
       refs.map((r) => r.attrs?.text));
+
+    // DOCX: Word's REF shows what its bookmark covers, so the caption reference still reads "Figure 1".
+    writeFileSync(`${RT}/xr.docx`, await (await import('../src/lib/export/docx')).buildDocx(doc, margins, 'portrait', undefined, undefined, 'A4', sheet));
+    execSync(`soffice --headless --convert-to odt --outdir ${RT}/xrdout ${RT}/xr.docx`, { stdio: 'pipe', timeout: 120000 });
+    const viaDocx = new Uint8Array(readFileSync(`${RT}/xrdout/xr.odt`));
+    const shownRefs = [...strFromU8(unzipSync(viaDocx)['content.xml']).matchAll(/<text:(?:bookmark|sequence)-ref\b[^>]*>([^<]*)</g)].map((m) => m[1]);
+    check('LO references (DOCX): the bookmark and the caption read label and number',
+      shownRefs.filter((t) => t === 'Figure 1').length === 2, shownRefs);
   });
 
   it('survives a `soffice` re-save of footnotes and endnotes', { timeout: 180000 }, async () => {
@@ -817,6 +828,15 @@ describe.skipIf(!SOFFICE)('LibreOffice round-trip (needs soffice on PATH)', () =
       (index?.attrs?.entries ?? []).map((e: N) => e.text).join(' | ')
         === 'KAF01: Kafka, Franz, Der Process, 1925 | MEY99: Meyer, Anna, Zur Sache, 1999',
       index?.attrs?.entries);
+
+    // A numbered style keeps its brackets: LibreOffice shows "[1]", not a bare number.
+    const numbered: N = { ...doc, content: doc.content.map((b: N) => (b.type === 'tableOfContents'
+      ? { ...b, attrs: { ...b.attrs, citationStyle: 'numbered' } } : b)) };
+    writeFileSync(`${RT}/bibn.odt`, await buildOdt(numbered, margins, 'portrait'));
+    execSync(`soffice --headless --convert-to odt --outdir ${RT}/bibnout ${RT}/bibn.odt`, { stdio: 'pipe', timeout: 120000 });
+    const nxml = strFromU8(unzipSync(new Uint8Array(readFileSync(`${RT}/bibnout/bibn.odt`)))['content.xml']);
+    const shown = [...nxml.matchAll(/<text:bibliography-mark\b[^>]*>([^<]*)</g)].map((m) => m[1]);
+    check('LO bibliography: numbered citations keep their brackets', shown.length === 3 && shown.every((t) => /^\[\d+\]$/.test(t)), shown);
   });
 
   it('survives a `soffice` re-save of named list styles', { timeout: 180000 }, async () => {
