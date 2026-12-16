@@ -26,12 +26,24 @@ spacers lengthen only the cell. `tableRow.ts` grows the last row by what the tex
 (`measureSpans` reads the cell's content with its spacers against the rows and spacer rows).
 
 The cell is left out of its first row's own flow (`flowCells`, the row's spacer test and its
-note anchors), and a cell set to the middle or bottom is not broken: the browser centres it in
-a box its spacers would lengthen.
+note anchors).
+
+A cell set to the middle or bottom breaks the same way. LibreOffice aligns it within its part
+on the first page and runs the rest on from the next page's top (probed: 20 lines in a span
+whose first page holds 48 rows start 205pt below its top centred, 410pt set down; 80 lines
+move down by half or all of the 3.2pt left below the 36th line; the 44 lines after the cut
+sit where a top-aligned cell's do). So its leaves are measured as if at the top (`alignAtTop`,
+shared with a broken row's cells) and the placement sets a lead (`cellAlign`, `pb-cell-top`)
+of the room between what fits on that page (`fitEnd`) and the cut, or the foot of its last
+row where no page cuts it. Left to CSS, the browser centred it in the box its spacers
+lengthened, its text running through the gap.
 
 Measured (Chromium, Firefox, WebKit, `checkSpanAcrossPages` in `tests/dom/columnFill.mjs`):
 36 lines before the cut in each, none in the gap, the continuation within 2px of the next
-row's text, and against LibreOffice's PDF the lines on both pages within 1pt.
+row's text, and against LibreOffice's PDF the lines on both pages within 1pt; centred or set
+down, the 20 lines within 1px of LibreOffice's place (WebKit fits a row more, its part a row
+taller), the 80 aligned in the room below their 36th line. Chromium draws a 0.5pt line 1px
+wide, so its one-line rows are 0.3px taller than LibreOffice's and that room is 15px, not 4.
 
 ## What the break draws
 

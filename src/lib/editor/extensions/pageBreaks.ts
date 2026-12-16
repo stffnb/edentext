@@ -248,13 +248,13 @@ export function rowSpanGroups(
 
 // The pages the rows a cell spans are cut on, each with where the cell's text ends there:
 // above its padding at the foot of its last row on that page. A page a row breaks over has no
-// cut, the cell running on beside it to the page's end.
+// cut, the cell running on beside it to the page's end. `end`: that foot below its last row.
 function spanCuts(
   cell: HTMLElement, rows: HTMLElement[], rowsAt: Map<HTMLElement, { top: number; bottom: number }>, grid: { pageAt(y: number): number },
-): Map<number, number> {
+): { cuts: Map<number, number>; end: number } {
   const cuts = new Map<number, number>();
   const placed = rows.map((r) => rowsAt.get(r)).filter((r) => r !== undefined);
-  if (!placed.length) return cuts;
+  if (!placed.length) return { cuts, end: Infinity };
   const lastPage = grid.pageAt(placed[placed.length - 1].top);
   const cs = getComputedStyle(cell);
   const foot = (parseFloat(cs.paddingBottom) || 0) + (parseFloat(cs.borderBottomWidth) || 0) / (cs.borderCollapse === 'collapse' ? 2 : 1);
@@ -265,7 +265,7 @@ function spanCuts(
     if (from < lastPage) cuts.set(from, Math.max(cuts.get(from) ?? -Infinity, r.bottom - foot));
   }
   for (const q of open) cuts.delete(q);
-  return cuts;
+  return { cuts, end: placed[placed.length - 1].bottom - foot };
 }
 
 // The cells whose row span a spacer row before the row at each position falls inside, with
@@ -2050,15 +2050,14 @@ export const PageBreaks = Extension.create({
               groupLeader.set(realRows[i], realRows[li]);
               groupLeader.set(realRows[li], realRows[li]);
             });
-            // A cell spanning rows a page may cut between, keyed by the last of them. Not one set
-            // to the middle or bottom: the browser centres what its spacers would lengthen.
+            // A cell spanning rows a page may cut between, keyed by the last of them.
             const spanEnds = new Map<HTMLElement, { cell: HTMLElement; rows: HTMLElement[] }[]>();
             const spanCells = new Set<HTMLElement>();
             if (!inTableCell) realRows.forEach((tr, i) => {
               for (const cell of Array.from(tr.children) as HTMLElement[]) {
                 const span = Number(cell.dataset.rowspan) || (cell as HTMLTableCellElement).rowSpan || 1;
                 const last = Math.min(realRows.length, i + span) - 1;
-                if (last <= i || leaderIdx[last] === leaderIdx[i] || /middle|bottom/.test(cell.style.verticalAlign)) continue;
+                if (last <= i || leaderIdx[last] === leaderIdx[i]) continue;
                 spanCells.add(cell);
                 spanEnds.set(realRows[last], [...spanEnds.get(realRows[last]) ?? [], { cell, rows: realRows.slice(i, last + 1) }]);
               }
@@ -2146,14 +2145,33 @@ export const PageBreaks = Extension.create({
                 const saved = [cumulativeSpacerHeight, cumulativeDropped];
                 [cumulativeSpacerHeight, cumulativeDropped] = rowAbove.get(rows[0])!;
                 const at = leaves.length;
+                const cellTop = naturalTopOf(cell);
                 walk(cell, true);
                 [cumulativeSpacerHeight, cumulativeDropped] = saved;
                 if (leaves.length === at) continue;
+                alignAtTop(cell, cellTop, at);
                 for (let k = at; k < leaves.length; k++) if (repeats) leaves[k].repeatWrapper ??= repeats;
                 leaves[at].spanStart = { cell, rows };
                 leaves[leaves.length - 1].spanEnd = true;
               }
             }
+          }
+
+          // A cell set to the middle or bottom, its leaves from `startIdx` on: measured at its
+          // top, the same whether CSS centres it or `pb-cell-top` already draws it there, so the
+          // lead a pass places (`cellAlign`) is the one the next pass measures.
+          function alignAtTop(cell: HTMLElement, cellTop: number, startIdx: number) {
+            const va = cell.style.verticalAlign;
+            if (leaves.length <= startIdx || (va !== 'middle' && va !== 'bottom')) return;
+            const first = leaves[startIdx];
+            // A collapsed border lies half inside the cell.
+            const cs = getComputedStyle(cell);
+            const border = (parseFloat(cs.borderTopWidth) || 0) / (cs.borderCollapse === 'collapse' ? 2 : 1);
+            const offset = first.naturalTop - cellTop - (parseFloat(cs.paddingTop) || 0) - border
+              - (parseFloat(getComputedStyle(first.el).marginTop) || 0);
+            for (let k = startIdx; k < leaves.length; k++) leaves[k].naturalTop -= offset;
+            const last = leaves[leaves.length - 1];
+            first.cellAlign = { cell, bottom: va === 'bottom', height: last.naturalTop + last.naturalHeight - first.naturalTop };
           }
 
           // A row's cells as independent flows from the row top, each breaking in its own
@@ -2175,21 +2193,7 @@ export const PageBreaks = Extension.create({
                 leaves[k].ofRow = tr;
                 if (repeatWrapper) leaves[k].repeatWrapper ??= repeatWrapper;
               }
-              const va = cell.style.verticalAlign;
-              if (leaves.length > startIdx && (va === 'middle' || va === 'bottom')) {
-                // Measured at the top: the free space it is aligned in grows with the spacers.
-                const first = leaves[startIdx];
-                // The same top whether CSS centres it or `pb-cell-top` already draws it at the
-                // top, so the lead a pass places is the one the next pass measures.
-                // A collapsed border lies half inside the cell.
-                const cs = getComputedStyle(cell);
-                const border = (parseFloat(cs.borderTopWidth) || 0) / (cs.borderCollapse === 'collapse' ? 2 : 1);
-                const offset = first.naturalTop - cellTop - (parseFloat(cs.paddingTop) || 0) - border
-                  - (parseFloat(getComputedStyle(first.el).marginTop) || 0);
-                for (let k = startIdx; k < leaves.length; k++) leaves[k].naturalTop -= offset;
-                const last = leaves[leaves.length - 1];
-                first.cellAlign = { cell, bottom: va === 'bottom', height: last.naturalTop + last.naturalHeight - first.naturalTop };
-              }
+              alignAtTop(cell, cellTop, startIdx);
               if (leaves.length > startIdx) {
                 leaves[startIdx].cellStart = true;
                 if (!rowStartSet) {
@@ -2556,7 +2560,7 @@ export const PageBreaks = Extension.create({
             // Where each table row landed: the shift at its top and its drawn extent. A cell
             // spanning rows flows from its first row's shift and breaks where those rows do.
             const rowsAt = new Map<HTMLElement, { shift: number; top: number; bottom: number }>();
-            let span: { resume: number; cuts: Map<number, number> } | null = null;
+            let span: { resume: number; cuts: Map<number, number>; end: number } | null = null;
             // Page each footnote anchor lands on, which is the page its note goes to.
             const anchorPages = new Map<string, number>();
             // Lowest rendered content bottom across all leaves (incl. parallel cells),
@@ -2672,6 +2676,23 @@ export const PageBreaks = Extension.create({
               }
             };
 
+            // The foot of what of a spanning cell's text, from leaf `i` on, fits above `end`.
+            const fitEnd = (i: number, end: number) => {
+              let foot = leaves[i].naturalTop + cumulativeShift;
+              for (let k = i; k < leaves.length; k++) {
+                const c = leaves[k];
+                const top = c.naturalTop + cumulativeShift;
+                if (top + c.naturalHeight - (c.hang ?? 0) <= end) foot = top + c.naturalHeight;
+                else {
+                  const split = top < end && c.kind !== 'atomic' ? findLineSplit(c.el, end - top, scale, 1, c.naturalHeight > CONTENT_HEIGHT, c.hang ?? 0) : null;
+                  if (split) foot = top + split.naturalLineTop;
+                  break;
+                }
+                if (c.spanEnd) break;
+              }
+              return foot;
+            };
+
             for (let i = 0; i < leaves.length; i++) {
               const leaf = leaves[i];
               // Enter a cell flow: capture the previous cell's added shift, then restart
@@ -2687,7 +2708,7 @@ export const PageBreaks = Extension.create({
                 alignLead = 0;
               }
               if (leaf.spanStart) {
-                span = { resume: cumulativeShift, cuts: spanCuts(leaf.spanStart.cell, leaf.spanStart.rows, rowsAt, grid) };
+                span = { resume: cumulativeShift, ...spanCuts(leaf.spanStart.cell, leaf.spanStart.rows, rowsAt, grid) };
                 cumulativeShift = rowsAt.get(leaf.spanStart.rows[0])?.shift ?? cumulativeShift;
               }
               let effectiveTop = leaf.naturalTop + cumulativeShift;
@@ -2812,7 +2833,8 @@ export const PageBreaks = Extension.create({
                 if (from !== null && node) topCells.push({ from, to: from + node.nodeSize });
                 let a = i, partEnd = effectiveTop;
                 while (a > 0 && !leaves[a].rowStart) a--;
-                for (let k = a; k < leaves.length && (k === a || !leaves[k - 1].rowEnd); k++) {
+                if (span) partEnd = Math.min(contentEnd, span.end);
+                else for (let k = a; k < leaves.length && (k === a || !leaves[k - 1].rowEnd); k++) {
                   const c = leaves[k];
                   if (c.cellAlign) { while (k + 1 < leaves.length && !leaves[k + 1].cellStart && !leaves[k].rowEnd) k++; continue; }
                   const top = c.naturalTop + rowBaseline;
@@ -2822,7 +2844,8 @@ export const PageBreaks = Extension.create({
                     if (split) partEnd = Math.max(partEnd, top + split.naturalLineTop);
                   }
                 }
-                const free = Math.min(partEnd, contentEnd) - effectiveTop - leaf.cellAlign.height;
+                // A spanning cell's text running on past its part is aligned by what fits there.
+                const free = Math.min(partEnd, contentEnd) - (span ? fitEnd(i, partEnd) : effectiveTop + leaf.cellAlign.height);
                 const lead = free > 0.5 ? (leaf.cellAlign.bottom ? free : free / 2) : 0;
                 if (lead > 0.5) {
                   const { docPos, row } = leafSpacer(leaf);
@@ -3276,6 +3299,7 @@ export const PageBreaks = Extension.create({
               if (leaf.spanEnd && span) {
                 cumulativeShift = span.resume;
                 span = null;
+                alignLead = 0;
               }
             }
             // A page of a section aligned other than at the top moves its blocks down into the
