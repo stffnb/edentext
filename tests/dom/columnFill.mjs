@@ -71,6 +71,36 @@ export const tableDocx = () => docx([
   para(run('End six')),
 ].join(''));
 
+// A page table whose first cell spans 60 one-line rows, taller than a page, so the break
+// falls inside the span: with fewer lines than the rows, and with more (the last row grows).
+export const spanCutDocx = () => docx([20, 80].map((n) => para(run(`Cut lead ${n}`)) + table([row([['Top'], ['x']]),
+  ...Array.from({ length: 60 }, (_, i) => row([i ? [] : Array.from({ length: n }, (_, l) => `Cut ${n} span ${l + 1}`), [`r${n} ${i + 1}`]])
+    .replace(/<w:tcPr>.*?<\/w:tcPr>(<w:p>|<\/w:tc>)/, (m, after) => `<w:tcPr><w:tcW w:w="2200" w:type="dxa"/><w:vMerge${i ? '' : ' w:val="restart"'}/></w:tcPr>${after === '</w:tc>' ? '<w:p/></w:tc>' : after}`)),
+  row([['After'], [`end ${n}`]])])).join('') + para(run('Cut end')));
+
+// LibreOffice breaks both after the same rows (48 and 35 on their pages); the span takes the
+// spacer row in, so its last row keeps its cells in their column, the grown one too.
+export async function checkSpanAcrossPages({ page: tab, check }) {
+  await tab.setInputFiles('input.file-input[accept*=".odt"]',
+    { name: 'span-cut.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: spanCutDocx() });
+  await tab.waitForFunction(() => document.querySelector('.tiptap')?.textContent.includes('Cut end'), null, { timeout: 30_000 });
+  await settle(tab, true);
+  const got = await tab.evaluate(() => [20, 80].map((n) => {
+    const table = [...document.querySelectorAll('.tiptap-host .tiptap table')].find((t) => t.textContent.includes(`Cut ${n} span 1`));
+    const trs = [...table.querySelectorAll(':scope > tbody > tr')];
+    const spacer = trs.findIndex((tr) => tr.hasAttribute('data-page-break-spacer'));
+    const cell = table.querySelector('td[rowspan]');
+    const at = (t) => [...table.querySelectorAll('td')].find((td) => td.textContent === t).getBoundingClientRect();
+    const last = trs.filter((tr) => !tr.hasAttribute('data-page-break-spacer')).at(-2).getBoundingClientRect();
+    const text = [...table.querySelectorAll('p')].filter((p) => p.textContent.startsWith(`Cut ${n} span`)).at(-1).getBoundingClientRect().bottom;
+    return { n, before: spacer - 1, column: Math.round(at(`r${n} 60`).left - at(`r${n} 1`).left), span: cell.rowSpan,
+      end: Math.round(cell.getBoundingClientRect().bottom - last.bottom), grown: Math.round(last.height), fits: text <= last.bottom + 1 };
+  }));
+  // WebKit's rows come out a fraction lower: one more fits on a page.
+  check(Math.abs(got[0].before - 48) <= 1 && Math.abs(got[1].before - 35) <= 1 && got.every((g) => g.column === 0 && g.span === 61 && Math.abs(g.end) <= 1 && g.fits)
+    && got[0].grown < 25 && got[1].grown > 100, `a row span cut by a page takes the spacer row in, its last row whole and in its column (${JSON.stringify(got)})`);
+}
+
 // Per table row in a section: its column fragments, and whether it is taller than a column.
 export async function tableRowColumns(tab) {
   return tab.evaluate(() => [...document.querySelectorAll('.tiptap-host .tiptap > .columns-node')].map((sec) => {

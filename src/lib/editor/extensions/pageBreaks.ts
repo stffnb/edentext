@@ -246,6 +246,25 @@ export function rowSpanGroups(
   return leader;
 }
 
+// The cells whose row span a spacer row before the row at each position falls inside, with
+// how many fall there: the spacer is a row of the DOM table, so their rowspan has to count it.
+export function spacersInSpans(doc: PMNode, rowPositions: Iterable<number>): Map<number, number> {
+  const found = new Map<number, number>();
+  for (const pos of rowPositions) {
+    const $pos = doc.resolve(pos);
+    if ($pos.parent.type.spec.tableRole !== 'table') continue;
+    const at = $pos.index();
+    let rowPos = $pos.start();
+    $pos.parent.forEach((row, _, r) => {
+      if (r < at) row.forEach((cell, off) => {
+        if (r + (Number(cell.attrs.rowspan) || 1) > at) found.set(rowPos + 1 + off, (found.get(rowPos + 1 + off) ?? 0) + 1);
+      });
+      rowPos += row.nodeSize;
+    });
+  }
+  return found;
+}
+
 // "fromPage|height|left|topFirst|topRest|bottomFirst|bottomRest,…" — the runs the last
 // pass reported (Editor.svelte publishes them). `left` is where the page sits in the
 // sheet .paper reserves, which is the widest section's: a narrower page is centred in
@@ -1963,7 +1982,7 @@ export const PageBreaks = Extension.create({
             const columns = colgroup?.children.length || realRows[0].children.length || 1;
             const leaderIdx = rowSpanGroups(realRows.map((r) => ({
               spans: (Array.from(r.children) as HTMLElement[])
-                .map((c) => (c as HTMLTableCellElement).rowSpan || 1),
+                .map((c) => Number(c.dataset.rowspan) || (c as HTMLTableCellElement).rowSpan || 1),
               top: naturalTopOf(r),
               height: r.offsetHeight,
             })), contentHeight, headerRowCount(tableEl?.dataset.repeatHeader));
@@ -3371,6 +3390,11 @@ export const PageBreaks = Extension.create({
             for (const v of vShifts) decoArray.push(blockDeco(v.from, v.to, { class: 'pb-valign', style: `--pb-valign:${v.dy}px` }));
             for (const b of pageTopBlocks) {
               decoArray.push(blockDeco(b.from, b.to, { style: 'padding-top:0;margin-top:0;--frame-lift:0px' }));
+            }
+            // A span a break falls inside spans its spacer row too; `data-rowspan` keeps the model's.
+            for (const [pos, n] of spacersInSpans(doc, placements.filter((p) => p.row && p.docPos !== null).map((p) => p.docPos!))) {
+              const span = Number(doc.nodeAt(pos)!.attrs.rowspan) || 1;
+              decoArray.push(blockDeco(pos, pos + doc.nodeAt(pos)!.nodeSize, { rowspan: String(span + n), 'data-rowspan': String(span) }));
             }
             // Each footnote to the foot of its anchor's page; the topmost of a page also
             // carries the separator (editor.css draws it above the box).

@@ -17,7 +17,7 @@ import { clipboardUi } from './clipboardUi.mjs';
 import { quickPartsUi } from './quickPartsUi.mjs';
 import { sweepValues } from './values.mjs';
 import { checkRasterPdf, checkRtfFormulaPicture, checkVectorPage } from './rasterPdf.mjs';
-import { checkColumnFill, checkColumnTables } from './columnFill.mjs';
+import { checkColumnFill, checkColumnTables, checkSpanAcrossPages } from './columnFill.mjs';
 import { checkCaretReveal, checkScrollAnchor } from './caretReveal.mjs';
 import { fontFeaturesUi } from './fontFeaturesUi.mjs';
 import { listStartUi } from './listStartUi.mjs';
@@ -4310,6 +4310,11 @@ try {
   await page.reload({ waitUntil: 'load' });
   await page.waitForSelector('.tiptap');
   await checkColumnTables({ page, check });
+  await page.goto(`http://localhost:${PORT}/`, { waitUntil: 'load' });
+  await page.evaluate(() => localStorage.clear());
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForSelector('.tiptap');
+  await checkSpanAcrossPages({ page, check });
 
   // A note, a page break or a header the caret goes to is shown once laid out (caretReveal.mjs).
   await page.goto(`http://localhost:${PORT}/`, { waitUntil: 'load' });
