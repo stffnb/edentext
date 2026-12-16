@@ -1137,17 +1137,18 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
 .paper .tiptap .columns-node tr {
   break-inside: avoid;
 }
-/* Where the engine ignores that (WebKit), the plan cuts the table with a spacer row; a
-   moment's extra line in each cell lays its lines out anew (relayoutCells, columnsFlow.ts),
-   and a table spans the columns at one column's width while its rows are measured. */
+.paper .tiptap .columns-node[data-col-free-rows] tr {
+  break-inside: auto;
+}
+/* The plan cuts a table between rows with a spacer row; in WebKit, which splits rows anyway,
+   a moment's narrower table lays rows and cells out anew (relayoutCells, columnsFlow.ts).
+   A table spans the columns at one column's width while its rows are measured. */
 .paper .tiptap .columns-node > .tableWrapper[data-col-measure] {
   column-span: all;
   width: var(--col-measure-width);
 }
-.paper .tiptap .columns-node table[data-col-relayout] > tbody > tr > :is(td, th)::before {
-  content: '';
-  display: block;
-  height: 1px;
+.paper .tiptap .columns-node table[data-col-relayout] {
+  width: calc(100% - 1px) !important;
 }
 .paper .tiptap tr[data-col-spacer] {
   break-inside: auto;
@@ -1160,6 +1161,67 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
   line-height: 0;
   font-size: 0;
 }
+/* An engine that never breaks a table between columns (Firefox) draws one there by rows of
+   its own: flex rows, which break inside too, or with a cell spanning rows or columns a
+   grid. A cell overlaps the one above and before by the 1px border, as collapsed borders
+   would; columnFill.ts measures a row less that pixel. */
+:root[data-col-table-grid] .paper .tiptap .columns-node > .tableWrapper > table {
+  display: block;
+  box-sizing: border-box;
+  padding: 1px 0 0 1px;
+}
+:root[data-col-table-grid] .paper .tiptap .columns-node > .tableWrapper > table > colgroup {
+  display: none;
+}
+:root[data-col-table-grid] .paper .tiptap .columns-node > .tableWrapper > table > tbody {
+  display: block;
+}
+:root[data-col-table-grid] .paper .tiptap .columns-node > .tableWrapper > table > tbody > tr {
+  display: flex;
+  margin-top: -1px;
+}
+:root[data-col-table-grid] .paper .tiptap .columns-node > .tableWrapper > table > tbody > tr > :is(td, th) {
+  flex: 1 1 var(--col-w, 0);
+  min-width: 0;
+  margin-left: -1px;
+}
+:root[data-col-table-grid] .paper .tiptap .columns-node > .tableWrapper > table > tbody > tr > :nth-child(1) { --col-w: var(--col-1); }
+:root[data-col-table-grid] .paper .tiptap .columns-node > .tableWrapper > table > tbody > tr > :nth-child(2) { --col-w: var(--col-2); }
+:root[data-col-table-grid] .paper .tiptap .columns-node > .tableWrapper > table > tbody > tr > :nth-child(3) { --col-w: var(--col-3); }
+:root[data-col-table-grid] .paper .tiptap .columns-node > .tableWrapper > table > tbody > tr > :nth-child(4) { --col-w: var(--col-4); }
+:root[data-col-table-grid] .paper .tiptap .columns-node > .tableWrapper > table > tbody > tr > :nth-child(5) { --col-w: var(--col-5); }
+:root[data-col-table-grid] .paper .tiptap .columns-node > .tableWrapper > table > tbody > tr > :nth-child(6) { --col-w: var(--col-6); }
+:root[data-col-table-grid] .paper .tiptap .columns-node > .tableWrapper > table > tbody > tr > :nth-child(7) { --col-w: var(--col-7); }
+:root[data-col-table-grid] .paper .tiptap .columns-node > .tableWrapper > table > tbody > tr > :nth-child(8) { --col-w: var(--col-8); }
+:root[data-col-table-grid] .paper .tiptap .columns-node > .tableWrapper > table:has(> tbody > tr:not([data-col-spacer], [data-page-break-spacer]) > :is([colspan]:not([colspan='1']), [rowspan]:not([rowspan='1']))) {
+  display: grid;
+  grid-template-columns: var(--col-tracks);
+}
+:root[data-col-table-grid] .paper .tiptap .columns-node > .tableWrapper > table:has(> tbody > tr:not([data-col-spacer], [data-page-break-spacer]) > :is([colspan]:not([colspan='1']), [rowspan]:not([rowspan='1']))) > tbody,
+:root[data-col-table-grid] .paper .tiptap .columns-node > .tableWrapper > table:has(> tbody > tr:not([data-col-spacer], [data-page-break-spacer]) > :is([colspan]:not([colspan='1']), [rowspan]:not([rowspan='1']))) > tbody > tr {
+  display: contents;
+}
+:root[data-col-table-grid] .paper .tiptap .columns-node > .tableWrapper > table:has(> tbody > tr:not([data-col-spacer], [data-page-break-spacer]) > :is([colspan]:not([colspan='1']), [rowspan]:not([rowspan='1']))) > tbody > tr > :is(td, th) {
+  margin: -1px 0 0 -1px;
+}
+:root[data-col-table-grid] .paper .tiptap .columns-node > .tableWrapper > table > tbody > tr:is([data-col-spacer], [data-page-break-spacer]) {
+  margin-top: 0;
+}
+:root[data-col-table-grid] .paper .tiptap .columns-node > .tableWrapper > table > tbody > tr:is([data-col-spacer], [data-page-break-spacer]) > td {
+  grid-column: 1 / -1;
+  flex: 1 1 100%;
+  margin: 0;
+}
+:root[data-col-table-grid] .paper .tiptap .columns-node :is(td, th)[colspan='2'] { grid-column: span 2; }
+:root[data-col-table-grid] .paper .tiptap .columns-node :is(td, th)[colspan='3'] { grid-column: span 3; }
+:root[data-col-table-grid] .paper .tiptap .columns-node :is(td, th)[colspan='4'] { grid-column: span 4; }
+:root[data-col-table-grid] .paper .tiptap .columns-node :is(td, th)[colspan='5'] { grid-column: span 5; }
+:root[data-col-table-grid] .paper .tiptap .columns-node :is(td, th)[colspan='6'] { grid-column: span 6; }
+:root[data-col-table-grid] .paper .tiptap .columns-node :is(td, th)[rowspan='2'] { grid-row: span 2; }
+:root[data-col-table-grid] .paper .tiptap .columns-node :is(td, th)[rowspan='3'] { grid-row: span 3; }
+:root[data-col-table-grid] .paper .tiptap .columns-node :is(td, th)[rowspan='4'] { grid-row: span 4; }
+:root[data-col-table-grid] .paper .tiptap .columns-node :is(td, th)[rowspan='5'] { grid-row: span 5; }
+:root[data-col-table-grid] .paper .tiptap .columns-node :is(td, th)[rowspan='6'] { grid-row: span 6; }
 /* Inside the section the space above is a margin and the space below padding: every
    engine truncates a margin at a column break but keeps padding, so each column starts
    level (probed: LibreOffice does) and the two spacings still add up. */

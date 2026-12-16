@@ -135,6 +135,11 @@ function buildColgroup(node: PMNode, colgroup: HTMLElement): void {
     return col.style.width;
   });
   builtCols.set(colgroup, { asked, drawn });
+  // The same columns as grid tracks and per column, for a table whose rows are drawn as
+  // grid or flex rows in columns (editor.css).
+  const table = colgroup.parentElement;
+  table?.style.setProperty('--col-tracks', drawn.map((w) => w || 'auto').join(' '));
+  drawn.forEach((w, i) => table?.style.setProperty(`--col-${i + 1}`, w || 'auto'));
 }
 
 export class TableView {

@@ -15,7 +15,7 @@ import {
 import { tabStopsKey } from './tabStops';
 import { writesLayout } from '../layoutWriter';
 import { changedRanges } from '../changedRanges';
-import { balanceColumns, fillColumns, measureColumnBlocks, rowsTearInColumns, ROW_LEAD_PX, tableRowEls, type ColumnPlan, type MeasuredBlock } from './columnFill';
+import { balanceColumns, fillColumns, measureColumnBlocks, rowHeight, rowsTearInColumns, tablesWholeInColumns, ROW_LEAD_PX, tableRowEls, type ColumnPlan, type MeasuredBlock } from './columnFill';
 
 // Cross-page column flow: keeps a columns chain's fragmentation in sync with the
 // page grid (split an overflowing fragment at a block or line boundary, pull a
@@ -102,14 +102,16 @@ function columnSpacer(height: number, columns = 0): HTMLElement {
   if (columns) {
     const cell = document.createElement('td');
     cell.colSpan = columns;
+    // On the cell too: a grid's row (Firefox, editor.css) has no box of its own.
+    cell.style.height = `${height}px`;
     el.appendChild(cell);
   }
   return el;
 }
 
-// WebKit paginates a cell's lines where it first estimates its row, before a spacer row
-// above has moved it, and keeps a line pushed past a column end it no longer meets: laid
-// out once more where they stand, the rows take their own heights again.
+// WebKit keeps a row's and its lines' push past a column end they no longer meet once a
+// spacer row above has moved them, and a cell laid out anew pushes again: only the table
+// laid out whole (a moment's other width) gives the rows their own heights back.
 function relayoutCells(section: HTMLElement): void {
   if (!rowsTearInColumns()) return;
   const tables = Array.from(section.querySelectorAll<HTMLElement>(':scope > .tableWrapper > table'));
@@ -184,22 +186,14 @@ export function linesWithin(lines: LineRect[], budgetPx: number, advance: number
 
 // The rendered rows of a table block (its TableView wrapper), or null when they do not
 // line up with the node's rows.
-function tableRows(blockEl: Element, table: PMNode): HTMLElement[] | null {
+function tableRows(blockEl: Element, table: PMNode): HTMLTableRowElement[] | null {
   const el = blockEl.querySelector(':scope > table');
   const rows = el ? tableRowEls(el) : [];
   return rows.length === table.childCount ? rows : null;
 }
 
-// A row's own height. WebKit ignores `break-inside: avoid` on a row in columns and splits
-// it between two, where its bounding box would span both columns: its fragments are summed.
-function rowHeight(row: Element, scale: number): number {
-  let h = 0;
-  for (const r of Array.from(row.getClientRects())) h += r.height;
-  return h / scale;
-}
-
-function rowHeights(rows: HTMLElement[], scale: number): number[] {
-  return rows.map((r) => rowHeight(r, scale));
+function rowHeights(rows: HTMLTableRowElement[], scale: number): number[] {
+  return rows.map((r) => rowHeight(r) / scale);
 }
 
 // How many rows fill `count` columns of `columnPx`, the first from flow offset `startPx`:
@@ -304,6 +298,7 @@ export const ColumnsFlow = Extension.create({
         },
       },
       view(editorView) {
+        if (tablesWholeInColumns()) document.documentElement.dataset.colTableGrid = '';
         if (isSplitPane(editorView)) return {};
         function fragments(): Fragment[] {
           const out: Fragment[] = [];
@@ -463,7 +458,7 @@ export const ColumnsFlow = Extension.create({
           const headIsJoinPrev = isJoinedPair(node.child(node.childCount - 1), headBlock);
           if (headBlock.type.name === 'table') {
             const first = tableRows(nextFirst, headBlock)?.[0];
-            const row = first ? rowHeight(first, scale) : blockHeightPx(nextFirst, scale) / count;
+            const row = first ? rowHeight(first) / scale : blockHeightPx(nextFirst, scale) / count;
             return { headIsJoinPrev, need: Math.max(row, MIN_BLOCK_PX) };
           }
           const headLines = headBlock.type.name === 'paragraph' ? lineRects(nextFirst) : [];
@@ -697,7 +692,7 @@ export const ColumnsFlow = Extension.create({
           const frags = fragments();
           const vm = readVerticalMargins(editorView.dom);
           const scale = getScale();
-          const items: { from: number; to: number; height: number; plan: boolean }[] = [];
+          const items: { from: number; to: number; height: number; plan: boolean; free: boolean }[] = [];
           const widgets: { pos: number; height: number; columns?: number }[] = [];
 
           for (let i = 0; i < frags.length; i++) {
@@ -716,27 +711,32 @@ export const ColumnsFlow = Extension.create({
               available = band.end - top;
             }
             const children = sectionBlocks(el);
+            // The box is border-box: the space above a page break keeps on it is no room.
+            const pad = parseFloat(getComputedStyle(el).paddingTop) || 0;
 
             let height: number;
             let drawn: Drawn | null = null;
             if (hasNextInChain(frags, i)) {
               height = available;
-              drawn = planFragment(frags[i], el, children, available, false, scale);
+              drawn = planFragment(frags[i], el, children, available - pad, false, scale);
             } else if (pos + node.nodeSize === writingEnd(editorView.state)) {
               // Full single-flow content height: while it's below the page slot,
               // everything pours into column 1 (column 2 only once page 1 is full).
               const contentH = contentHeightPx(children, scale);
               height = Math.min(available, contentH + OPEN_HEIGHT_SLACK_PX);
-              // An engine tearing rows between columns gets a table's cut from the plan here too.
-              if (rowsTearInColumns() && children.some((c) => c.querySelector(':scope > table'))) {
-                drawn = planFragment(frags[i], el, children, Math.round(height), false, scale);
+              // A table's cut between rows comes from the plan here too.
+              if (children.some((c) => c.querySelector(':scope > table'))) {
+                drawn = planFragment(frags[i], el, children, Math.round(height) - pad, false, scale);
               }
             } else {
-              drawn = planFragment(frags[i], el, children, available, true, scale);
+              drawn = planFragment(frags[i], el, children, available - pad, true, scale);
               if (!drawn) continue; // the engine balances it
-              height = drawn.height;
+              height = drawn.height + pad;
             }
-            items.push({ from: pos, to: pos + node.nodeSize, height: Math.round(height), plan: !!drawn });
+            // Unplanned with a table (a row taller than a column): its rows may break, as both
+            // word processors let one, or a row pushed on would run past the box's last column.
+            const free = !drawn && children.some((c) => c.querySelector(':scope > table'));
+            items.push({ from: pos, to: pos + node.nodeSize, height: Math.round(height), plan: !!drawn, free });
             if (drawn) widgets.push(...drawn.spacers);
           }
 
@@ -744,16 +744,16 @@ export const ColumnsFlow = Extension.create({
           // positions, not its height. A split or join drops the decorations it replaces.
           const style = (height: number) => `height:${height}px;column-fill:auto;overflow:hidden`;
           const keyOf = (blocks: string[], spacers: string[]) => blocks.join('|') + '#' + spacers.join('|');
-          const key = keyOf(items.map((d) => `${d.from}:${d.to}:${style(d.height)}:${d.plan}`), widgets.map((w) => `${w.pos}:${w.height}:${w.columns ?? 0}`));
+          const key = keyOf(items.map((d) => `${d.from}:${d.to}:${style(d.height)}:${d.plan}:${d.free}`), widgets.map((w) => `${w.pos}:${w.height}:${w.columns ?? 0}`));
           const found = decorations.find();
           const live = keyOf(
-            found.filter((d) => d.spec.block).map((d) => `${d.from}:${d.to}:${d.spec.block.style}:${d.spec.block['data-col-plan'] !== undefined}`),
+            found.filter((d) => d.spec.block).map((d) => `${d.from}:${d.to}:${d.spec.block.style}:${d.spec.block['data-col-plan'] !== undefined}:${d.spec.block['data-col-free-rows'] !== undefined}`),
             found.filter((d) => d.spec.colSpacer !== undefined).map((d) => `${d.from}:${d.spec.colSpacer}:${d.spec.colSpacerColumns}`),
           );
           if (key === live) return;
           decorations = items.length
             ? DecorationSet.create(editorView.state.doc, [
-              ...items.map((d) => blockDeco(d.from, d.to, { style: style(d.height), ...(d.plan && { 'data-col-plan': '' }) })),
+              ...items.map((d) => blockDeco(d.from, d.to, { style: style(d.height), ...(d.plan && { 'data-col-plan': '' }), ...(d.free && { 'data-col-free-rows': '' }) })),
               ...widgets.map((w) => Decoration.widget(w.pos, () => columnSpacer(w.height, w.columns), {
                 side: -1, key: `col-spacer:${w.height}:${w.columns ?? 0}`, colSpacer: w.height, colSpacerColumns: w.columns ?? 0,
               })),

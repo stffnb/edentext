@@ -43,7 +43,7 @@ export const fillDocx = () => docx(SECTIONS.map((ps, s) => ps.map(([inner, ppr],
   + para(run(`Between ${s + 1}`), single)).join(''));
 
 // Tables in columns: a balanced section's, with a repeated header row; one paging on over
-// two pages; one with a row taller than a column.
+// two pages, with a row of one cell across both columns; one with a row taller than a column.
 const borders = ['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map((b) => `<w:${b} w:val="single" w:sz="4" w:space="0" w:color="000000"/>`).join('');
 const cell = (paras) => `<w:tc><w:tcPr><w:tcW w:w="2200" w:type="dxa"/></w:tcPr>${paras.map((t) => para(run(t))).join('')}</w:tc>`;
 const row = (cells, header = false) => `<w:tr>${header ? '<w:trPr><w:tblHeader/></w:trPr>' : ''}${cells.map(cell).join('')}</w:tr>`;
@@ -53,7 +53,7 @@ const rowsOf = (n, lines) => Array.from({ length: n }, (_, i) => row([Array.from
 export const tableDocx = () => docx([
   para(run('Lead ' + words.repeat(4))) + table([row([['Head A'], ['Head B']], true), ...rowsOf(14, (i) => 2 + (i % 3))]) + para(run('End one'), cols),
   para(run('Between 1'), single),
-  para(run('Lead ' + words.repeat(2))) + table(rowsOf(40, (i) => 2 + (i % 4))) + para(run('End two'), cols),
+  para(run('Lead ' + words.repeat(2))) + table([...rowsOf(40, (i) => 2 + (i % 4)).slice(0, 20), `<w:tr>${cell(['Wide one', 'Wide two']).replace('<w:tcPr>', '<w:tcPr><w:gridSpan w:val="2"/>')}</w:tr>`, ...rowsOf(40, (i) => 2 + (i % 4)).slice(20)]) + para(run('End two'), cols),
   para(run('Between 2'), single),
   para(run('Lead ' + words)) + table([...rowsOf(3, () => 3), row([Array.from({ length: 70 }, (_, l) => `Tall line ${l + 1}`), ['tall']]), ...rowsOf(3, () => 3)]) + para(run('End three'), cols),
   para(run('Between 3'), single),
@@ -65,11 +65,27 @@ export async function tableRowColumns(tab) {
     const box = sec.getBoundingClientRect();
     const colHeight = parseFloat(getComputedStyle(sec).height);
     return [...sec.querySelectorAll(':scope > .tableWrapper > table > tbody > tr:not([data-col-spacer])')].map((tr) => {
-      const rects = [...tr.getClientRects()].filter((r) => r.height > 0.5);
+      // A grid's row (Firefox) has no box: its first cell's stand in for it.
+      const own = [...tr.getClientRects()];
+      const rects = (own.length ? own : [...tr.cells[0].getClientRects()]).filter((r) => r.height > 2);
       const height = rects.reduce((s, r) => s + r.height, 0);
-      return { parts: rects.length, left: Math.round(rects[0]?.left - box.left), tall: height > colHeight };
+      const out = rects.some((r) => r.right > box.right + 1 || r.bottom > box.bottom + 1);
+      return { parts: rects.length, left: Math.round(rects[0]?.left - box.left), tall: height > colHeight, out };
     });
   }));
+}
+
+// Every row of every section: none torn between columns unless taller than one, none
+// drawn outside its section's box (clipped away), and the balanced one in both columns.
+async function tablesHold(tab, check, what) {
+  const secs = await tableRowColumns(tab);
+  const torn = secs.flatMap((rows, s) => rows.map((r, i) => (r.parts > 1 && !r.tall ? `${s}:${i}` : null)).filter(Boolean));
+  const out = secs.flatMap((rows, s) => rows.map((r, i) => (r.out ? `${s}:${i}` : null)).filter(Boolean));
+  const header = secs[0]?.[0] && secs[0][1] && secs[0][0].left === secs[0][1].left;
+  const split = new Set(secs[0]?.map((r) => r.left)).size === 2;
+  const tall = secs.flat().filter((r) => r.tall);
+  check(secs.length >= 4 && !torn.length && !out.length && header && split && tall.length === 1 && tall[0].parts > 1,
+    `${what} (${secs.length} fragments; torn ${torn.join(' ') || 'none'}; hidden ${out.join(' ') || 'none'}; header ${header}; balanced split ${split}; tall ${JSON.stringify(tall)})`);
 }
 
 export async function checkColumnTables({ page: tab, check }) {
@@ -77,12 +93,21 @@ export async function checkColumnTables({ page: tab, check }) {
     { name: 'tables.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: tableDocx() });
   await tab.waitForFunction(() => document.querySelector('.tiptap')?.textContent.includes('Between 3'), null, { timeout: 30_000 });
   await settle(tab, true);
-  const secs = await tableRowColumns(tab);
-  const torn = secs.flatMap((rows, s) => rows.map((r, i) => (r.parts > 1 && !r.tall ? `${s}:${i}` : null)).filter(Boolean));
-  const header = secs[0]?.[0] && secs[0][1] && secs[0][0].left === secs[0][1].left;
-  const tall = secs.flat().filter((r) => r.tall);
-  check(secs.length >= 4 && !torn.length && header && tall.length === 1 && tall[0].parts > 1,
-    `a table row in columns stays in one column, the repeated header with the row below it, a row taller than a column splits (${secs.length} fragments; torn ${torn.join(' ') || 'none'}; header ${header}; tall ${JSON.stringify(tall)})`);
+  await tablesHold(tab, check, 'a table in columns breaks between its rows as LibreOffice does: the repeated header with the row below it, a row taller than a column split, none hidden');
+  // Enter in a cell of the paging table: the rows after it stay whole in every fragment.
+  const at = await tab.evaluate(() => {
+    const p = [...document.querySelectorAll('.tiptap-host .tiptap > .columns-node')[1].querySelectorAll('td p')].find((e) => e.textContent === 'R3 line 2');
+    p.scrollIntoView({ block: 'center' });
+    const r = p.getBoundingClientRect();
+    return { x: r.left + 5, y: r.top + r.height / 2 };
+  });
+  await tab.mouse.click(at.x, at.y);
+  await tab.keyboard.press('End');
+  for (const key of ['Enter', 'Enter', 'x', 'Enter']) await tab.keyboard.press(key);
+  await settle(tab, true);
+  const typed = await tab.evaluate(() => [...document.querySelectorAll('.tiptap-host .columns-node td p')].some((p) => p.textContent === 'x'));
+  check(typed, 'Enter and a letter typed in a cell of a table in columns');
+  await tablesHold(tab, check, 'after Enter in a cell of a paging table in columns its rows stay whole and shown');
 }
 
 // Per section, per paragraph: the column of each of its lines (LibreOffice 26.8's PDF).

@@ -123,21 +123,46 @@ export type MeasuredBlock = FillBlock & { lines: (LineRect | null)[]; rows?: num
 export const ROW_LEAD_PX = 0.5;
 
 let rowsTear: boolean | undefined;
-/** Whether the engine splits a table row between two columns despite `break-inside: avoid`
- *  (WebKit, probed): the plan then cuts a table between rows itself, with a spacer row. */
-export function rowsTearInColumns(): boolean {
-  if (rowsTear !== undefined) return rowsTear;
+let tablesWhole: boolean | undefined;
+// Two 20px rows in columns 40px high, below 10px of text: WebKit splits the second row
+// between the columns despite `break-inside: avoid`, Firefox moves the whole table on.
+function probeColumnTables(): void {
   const box = document.createElement('div');
   box.style.cssText = 'position:absolute;left:-9999px;top:0;visibility:hidden;width:200px;height:40px;column-count:2;column-gap:0;column-fill:auto';
-  box.innerHTML = '<div style="height:30px"></div><table style="border-collapse:collapse"><tbody><tr style="break-inside:avoid"><td style="padding:0"><div style="height:20px"></div></td></tr></tbody></table>';
+  const row = '<tr style="break-inside:avoid"><td style="padding:0"><div style="height:20px"></div></td></tr>';
+  box.innerHTML = `<div style="height:10px"></div><table style="border-collapse:collapse"><tbody>${row}${row}</tbody></table>`;
   document.body.append(box);
-  rowsTear = box.querySelector('tr')!.getClientRects().length > 1;
+  const [a, b] = Array.from(box.querySelectorAll('tr'));
+  rowsTear = b.getClientRects().length > 1;
+  tablesWhole = !rowsTear && a.getBoundingClientRect().left === b.getBoundingClientRect().left;
   box.remove();
-  return rowsTear;
+}
+/** Whether the engine splits a table row between two columns despite `break-inside: avoid`
+ *  (WebKit, probed): its cells are laid out anew each frame (columnsFlow.ts). */
+export function rowsTearInColumns(): boolean {
+  if (rowsTear === undefined) probeColumnTables();
+  return rowsTear!;
+}
+/** Whether the engine never breaks a table between columns (Firefox, probed): a table in
+ *  columns is drawn as a grid there, whose rows do break (`data-col-table-grid`, editor.css). */
+export function tablesWholeInColumns(): boolean {
+  if (tablesWhole === undefined) probeColumnTables();
+  return tablesWhole!;
 }
 
-// A row's own height: summed over its fragments, as WebKit splits one between columns.
-const rowHeight = (r: Element) => Array.from(r.getClientRects()).reduce((s, c) => s + c.height, 0);
+type Span = { top: number; bottom: number; height: number };
+// A row's boxes: its own, or where it draws none (a grid's row) one of its cells', less the
+// pixel a row drawn by rows of its own overlaps the one above by, so the rows add up.
+function rowRects(tr: HTMLTableRowElement): Span[] {
+  const cells = Array.from(tr.cells);
+  const box = tr.getClientRects().length ? tr : cells.find((c) => c.rowSpan === 1) ?? cells[0];
+  if (!box) return [];
+  const lap = Math.max(0, -parseFloat(getComputedStyle(box).marginTop) || 0);
+  return Array.from(box.getClientRects()).map((r, i) => (i ? r : { top: r.top + lap, bottom: r.bottom, height: r.height - lap }));
+}
+
+/** A row's own height in viewport px: summed over its fragments, as WebKit splits one. */
+export const rowHeight = (r: HTMLTableRowElement): number => rowRects(r).reduce((s, c) => s + c.height, 0);
 
 /** A table's rows, without the spacer rows the plan put between them. */
 export const tableRowEls = (table: Element): HTMLTableRowElement[] =>
@@ -177,8 +202,8 @@ function rowUnits(el: HTMLElement, table: HTMLElement, scale: number): { units: 
     else { units.push(h); rows.push(0); }
     for (const c of Array.from(tr.cells)) reach = Math.max(reach, r + c.rowSpan);
   });
-  const first = trs[0].getClientRects()[0];
-  const lastRects = trs[trs.length - 1].getClientRects();
+  const first = rowRects(trs[0])[0];
+  const lastRects = rowRects(trs[trs.length - 1]);
   const last = lastRects[lastRects.length - 1];
   if (!first || !last) return null;
   const lead = first.top - frags[0].top;
@@ -258,7 +283,7 @@ export function measureColumnBlocks(children: HTMLElement[], scale: number): Mea
       out.push({ ...base, units: sliced.units, lines: sliced.lines });
       continue;
     }
-    const byRows = rowsTearInColumns() ? rowSlices(el, scale) : null;
+    const byRows = rowSlices(el, scale);
     if (byRows) {
       out.push({ ...base, widow: false, rowLead: ROW_LEAD_PX, units: byRows.units, lines: byRows.units.map(() => null), rows: byRows.rows });
       continue;
@@ -268,8 +293,8 @@ export function measureColumnBlocks(children: HTMLElement[], scale: number): Mea
     const frags = Array.from(el.getClientRects());
     const table = el.querySelector(':scope > table');
     const trs = table ? tableRowEls(table) : [];
-    const first = trs[0]?.getClientRects()[0];
-    const end = trs[trs.length - 1]?.getClientRects();
+    const first = trs.length ? rowRects(trs[0])[0] : undefined;
+    const end = trs.length ? rowRects(trs[trs.length - 1]) : undefined;
     const height = frags.length === 1 ? frags[0].height
       : first && end?.length ? trs.reduce((s, r) => s + rowHeight(r), first.top - frags[0].top + frags[frags.length - 1].bottom - end[end.length - 1].bottom) : NaN;
     if (!(height > 0)) return null;
