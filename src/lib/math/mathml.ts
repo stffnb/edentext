@@ -18,7 +18,7 @@ const TAG_BY_KIND: Record<TxtKind, string> = { i: 'mi', n: 'mn', o: 'mo', f: 'mi
 
 const GREEK_CAP = /^[\u0391-\u03a9]$/;
 const NARROW: Record<string, string> = { widehat: 'hat', widetilde: 'tilde' };
-const BRACKETS = /^[([{|‖⟨⌊⌈)\]}⟩⌋⌉]$/;
+const BRACKETS = /^[([{|‖⟨⟦〈⌊⌈)\]}⟩⟧〉⌋⌉]$/;
 const THIN = '<mspace width="0.1667em"/>';
 const STRIKES: Record<StrikeDir, string> = { h: 'horizontalstrike', u: 'updiagonalstrike', d: 'downdiagonalstrike', x: 'updiagonalstrike downdiagonalstrike' };
 const LINE = (to: string) => `linear-gradient(${to},transparent calc(50% - 0.03em),currentColor calc(50% - 0.03em),currentColor calc(50% + 0.03em),transparent calc(50% + 0.03em))`;
@@ -51,7 +51,7 @@ function rowMathml(xs: MathNode[]): string {
     // A function name keeps its thin space before the argument (measured alike there), none
     // before a bracket: LibreOffice sets ln(x) tight.
     return xs.map((n, i) => (!i ? '' : isFunc(xs[i - 1]) ? (!isOp(n) || n?.k !== 'txt' ? (opensBracket(n) ? '' : THIN) : BRACKETS.test(n.s) ? '' : LO_GAP) : LO_GAP) + (isFunc(n) ? `<mrow>${astToMathml(n)}<mo>&#x2061;</mo></mrow>`
-      : n.k === 'txt' && n.kind === 'o' ? astToMathml(n).replace(/^<mo/, '<mo lspace="0" rspace="0"') : astToMathml(n))).join('');
+      : astToMathml(n))).join('');
   }
   return xs.map((n, i) => {
     if (!isFunc(n)) return astToMathml(n);
@@ -91,7 +91,9 @@ export function astToMathml(n: MathNode): string {
       // A hyphen typed as minus is the minus sign and an asterisk the centred one (U+2217),
       // as LibreOffice and Word draw them; the font's own asterisk sits raised.
       const s = n.kind === 'o' && n.s === '-' ? '−' : n.kind === 'o' && n.s === '*' ? '∗' : n.s;
-      return `<${TAG_BY_KIND[n.kind]}${attr}>${esc(s)}</${TAG_BY_KIND[n.kind]}>`;
+      // Spaced as LibreOffice, a sign has no space of its own, alone in a formula too (WebKit's had).
+      const tight = loSpacing && n.kind === 'o' ? ' lspace="0" rspace="0"' : '';
+      return `<${TAG_BY_KIND[n.kind]}${attr}${tight}>${esc(s)}</${TAG_BY_KIND[n.kind]}>`;
     }
     case 'frac': return `<mfrac${n.noBar ? ' linethickness="0"' : ''}>${slot(n.num)}${slot(n.den)}</mfrac>`;
     case 'script': {
@@ -277,7 +279,7 @@ function parseElement(el: Element): MathNode {
     case 'mn': return inherited && inherited !== 'normal' && inherited !== 'italic' ? varied(el.textContent ?? '', inherited, false) : txt(el.textContent ?? '', 'n');
     // LibreOffice writes the minus and the asterisk typed as - and * as their math signs.
     case 'mo': {
-      const s = (el.textContent ?? '').replace(/^\u2212$/, '-').replace(/^\u2217$/, '*'), n = txt(s, 'o');
+      const s = angle((el.textContent ?? '').replace(/^\u2212$/, '-').replace(/^\u2217$/, '*')), n = txt(s, 'o');
       if (el.getAttribute('stretchy') === 'false' && BRACKETS.test(s)) fixed.add(n);
       return n;
     }
@@ -319,7 +321,7 @@ function parseElement(el: Element): MathNode {
       const at = (name: string, dflt: string) => (el.hasAttribute(name) ? el.getAttribute(name)! : dflt).trim();
       const seps = Array.from(at('separators', ',').replace(/\s/g, ''));
       const xs = cs.flatMap((c, i) => (i && seps.length ? [txt(seps[Math.min(i, seps.length) - 1], 'o'), parseMathmlNode(c)] : [parseMathmlNode(c)]));
-      const [open, close] = [at('open', '('), at('close', ')')];
+      const [open, close] = [angle(at('open', '(')), angle(at('close', ')'))];
       return fence([...(open ? [txt(open, 'o')] : []), ...xs, ...(close ? [txt(close, 'o')] : [])]);
     }
     case 'mtable':
@@ -382,6 +384,10 @@ function limits(base: MathNode, lo: MathNode | undefined, hi: MathNode | undefin
 
 const beside = (base: MathNode, lo: MathNode | undefined, hi: MathNode | undefined): MathNode =>
   (base.k === 'txt' && isNaryOp(base.s) ? limits(base, lo, hi, false) : { k: 'script', base, sub: lo, sup: hi });
+
+// The CJK angle brackets LibreOffice writes for langle/rangle are the math ones: STIX has
+// those, the others came from a fallback face as wide as a CJK character.
+const angle = (s: string) => s.replace(/^[\u3008\u2329]$/, '⟨').replace(/^[\u3009\u232a]$/, '⟩');
 
 // Brackets marked not to stretch: LibreOffice's plain ( ), drawn at the text's size, where its
 // left( right) is an mfenced or a stretchy pair.

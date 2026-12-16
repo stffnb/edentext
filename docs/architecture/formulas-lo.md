@@ -47,8 +47,10 @@ StarMath parser was not needed, since the MathML is otherwise complete.
 - **Brackets.** A plain `( )` is `<mo stretchy="false">` and stays at the text's size, as
   LibreOffice draws it (`left( right)` is an `mfenced` or a stretchy pair): it imports as plain
   brackets, not `\left( \right)`. Chromium boxed a stretchy bracket at its widest variant,
-  which read as a gap in `ln (x)`.
-- **A sign alone in a script** (`NH_4^+`) has no operator space; WebKit gave it one.
+  which read as a gap in `ln (x)`. Its `〈 〉` (U+3008) are read as `⟨ ⟩`: STIX has those, the
+  CJK ones came from a fallback face as wide as a CJK character, and differently per engine.
+- **A sign alone in a script** (`NH_4^+`) has no operator space; WebKit gave it one, and spaced
+  'lo' every sign is set with none (WebKit spaced a formula of one sign, `∞`, as an operator).
 - **A sign typed as text** (`"="` → `<mtext>=</mtext>`) is read as the sign: LibreOffice draws
   both alike (probed), so it gets the operator's spacing here too.
 

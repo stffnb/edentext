@@ -195,6 +195,7 @@ describe('MathML', () => {
     // Plain brackets stay at the text's size; left( right) stretch.
     expect(lo('<mrow><mi>ln</mi><mrow><mo stretchy="false">(</mo><mi>x</mi><mo stretchy="false">)</mo></mrow></mrow>', 'ln(x)')).toBe('\\ln (x)');
     expect(lo('<mrow><mi>f</mi><mrow><mo fence="true" stretchy="true">(</mo><mi>x</mi><mo fence="true" stretchy="true">)</mo></mrow></mrow>', 'f left(x right)')).toBe('f\\left(x\\right)');
+    expect(lo('<mrow><mo stretchy="false">〈</mo><mi>a</mi><mo stretchy="false">〉</mo></mrow>', 'langle a rangle')).toBe('⟨a⟩');
   });
 
   it('sets an object\'s letters, numbers and text in its fonts, the signs in the math font', () => {
