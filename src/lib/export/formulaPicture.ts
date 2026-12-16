@@ -105,10 +105,10 @@ export async function bakeFormulas(root: HTMLElement, scale: number): Promise<vo
 }
 
 /** A formula from its source at `sizePt`, typeset off screen as the page sets it. */
-export async function latexPicture(latex: string, display: boolean, sizePt: number, scale = 3): Promise<FormulaPicture | null> {
+export async function latexPicture(latex: string, display: boolean, sizePt: number, displayStyle: boolean | null = null, scale = 3): Promise<FormulaPicture | null> {
   const host = document.createElement('div');
   host.style.cssText = `position: fixed; left: -100000px; top: 0; font-size: ${sizePt}pt; white-space: nowrap; color: #000`;
-  host.innerHTML = mathmlDocument(parseLatex(latex), display);
+  host.innerHTML = mathmlDocument(parseLatex(latex), display, undefined, undefined, displayStyle);
   const math = host.firstElementChild as HTMLElement | null;
   if (!math) return null;
   math.style.fontFamily = "'STIX Two Math', math, serif";

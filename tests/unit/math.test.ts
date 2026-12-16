@@ -22,6 +22,8 @@ const CONSTRUCTS = [
   '\\sin x', '\\sin ^{2}x+\\cos ^{2}x=1', 'a\\log b', '\\sin \\left(x\\right)', '\\exp \\left(-x\\right)',
   '\\lim_{n} a_{n}', '\\mathbb{R}^{n}', '\\mathcal{L}+\\mathfrak{g}', '\\mathbf{v}\\cdot \\mathbf{w}',
   'x\\in \\mathbb{N}', 'A\\Longrightarrow B', 'p\\therefore q', '\\square ',
+  '\\int\\limits_{0}^{1} x', '\\sum\\nolimits_{i} x', '\\textcolor{red}{a+b}', 'a\\textcolor[HTML]{1E90FF}{x}',
+  '\\left\\lceil a\\right\\rceil ', 'O\\limits_{0}^{1} a',
 ];
 
 describe('LaTeX parse ↔ serialize', () => {
@@ -143,6 +145,30 @@ describe('MathML', () => {
     // left( … right) as mfenced, its brackets attributes, its children comma-separated.
     expect(lo('<mfenced open="[" close="]"><mi>a</mi><mi>b</mi></mfenced>')).toBe('\\left[a,b\\right]');
     expect(lo('<mfenced><mtable><mtr><mtd><mi>a</mi></mtd><mtd><mi>b</mi></mtd></mtr></mtable></mfenced>')).toBe('\\begin{pmatrix}a & b\\end{pmatrix}');
+    // Limits under (int from) or beside (sum_) as written; a sign typed as text is the sign;
+    // colour on any element, in either attribute, a run of tokens of one colour as one.
+    expect(lo('<mrow><munder><mo>∫</mo><mo>ℜ</mo></munder><mi>f</mi></mrow>')).toBe('\\int\\limits_{\\Re } f');
+    expect(lo('<mrow><msub><mo>∑</mo><mi>i</mi></msub><mi>x</mi></mrow>')).toBe('\\sum\\nolimits_{i} x');
+    expect(lo('<mrow><mi>a</mi><mtext>=</mtext><mi>b</mi><mtext>is</mtext></mrow>')).toBe('a=b\\text{is}');
+    expect(lo('<msub><mi mathvariant="normal">H</mi><mn>2</mn></msub>')).toBe('\\text{H}_{2}');
+    expect(lo('<mrow><mstyle color="green"><mi>C</mi></mstyle><mi mathcolor="#00f">D</mi><mi mathcolor="#00e">E</mi></mrow>'))
+      .toBe('\\textcolor{green}{C}\\textcolor{blue}{D}\\textcolor[HTML]{0000EE}{E}');
+  });
+
+  it('carries a display style apart from display', () => {
+    const doc = (style: boolean | null) => parseMathml(parseXml(mathmlDocument(parseLatex('\\frac{1}{2}'), false, undefined, undefined, style)));
+    expect(doc(true).displayStyle).toBe(true);
+    expect(doc(null).displayStyle).toBeNull();
+    expect(parseXml(mathmlDocument(parseLatex('x'), true, undefined, undefined, false)).getAttribute('displaystyle')).toBe('false');
+  });
+
+  it('reads colour switches and keeps limits where written', () => {
+    expect(roundTrip('a\\color{red}b+c')).toBe('a\\textcolor{red}{b+c}');
+    expect(roundTrip('\\left(\\color{blue}x\\right)')).toBe('\\left(\\textcolor{blue}{x}\\right)');
+    expect(roundTrip('\\textcolor{nocolour}{x}')).toBe('x');
+    expect(astToMathml(parseLatex('\\int\\limits_{0}^{1} x'))).toContain('<munderover>');
+    expect(astToMathml(parseLatex('\\sum\\nolimits_{0}^{1} x'))).toContain('<msubsup>');
+    expect(astToMathml(parseLatex('\\textcolor{red}{x}'))).toContain('<mstyle mathcolor="red"');
   });
 });
 
@@ -216,6 +242,17 @@ describe('OMML', () => {
     expect(read('<m:r><m:t>sin</m:t></m:r><m:r><m:t>x</m:t></m:r><m:r><m:t>\u2212</m:t></m:r><m:r><m:t>1</m:t></m:r>')).toBe('\\sin x-1');
     expect(read('<m:d><m:dPr><m:begChr m:val="("/><m:endChr m:val=")"/></m:dPr><m:e><m:eqArr><m:e><m:r><m:t>n</m:t></m:r></m:e>'
       + '<m:e><m:r><m:t>k</m:t></m:r></m:e></m:eqArr></m:e></m:d>')).toBe('\\binom{n}{k}');
+  });
+
+  // Runs carry their colour in w:rPr; an operator without m:limLoc takes the document's default.
+  it('reads run colours and the document\'s limit defaults', () => {
+    const NS = ' xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math" xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
+    const run = (t: string, c: string) => `<m:r><w:rPr><w:color w:val="${c}"/></w:rPr><m:t>${t}</m:t></m:r>`;
+    expect(astToLatex(parseOmml(parseXml(`<m:oMath${NS}>${run('a', 'FF0000')}${run('+b', 'FF0000')}${run('c', 'auto')}</m:oMath>`)).ast))
+      .toBe('\\textcolor{red}{a+b}c');
+    const nary = parseXml(`<m:oMath${NS}><m:nary><m:naryPr><m:chr m:val="∫"/></m:naryPr><m:sub><m:r><m:t>0</m:t></m:r></m:sub><m:sup/><m:e><m:r><m:t>x</m:t></m:r></m:e></m:nary></m:oMath>`);
+    expect(astToLatex(parseOmml(nary).ast)).toBe('\\int_{0} x');
+    expect(astToLatex(parseOmml(nary, { intLim: 'undOvr' }).ast)).toBe('\\int\\limits_{0} x');
   });
 
   it('splits a run that holds a whole expression into typed tokens', () => {

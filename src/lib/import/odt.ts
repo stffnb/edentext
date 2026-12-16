@@ -997,7 +997,11 @@ function convertFormulaFrame(frame: Element, ctx: Ctx): Node | null {
   if (!latex.trim()) return null;
   const gp = ctx.resolver.frameGraphicProps(frame.getAttributeNS(NS.draw, 'style-name'));
   const gap = (frame.getAttributeNS(NS.text, 'anchor-type') ?? gp['text:anchor-type']) === 'as-char' ? asCharGap(gp) : null;
-  return { type: 'formula', attrs: { latex, display: aloneInParagraph(frame), ...formulaFrameBox(frame, ctx), ...(gap ? { wrapDist: gap } : {}) } };
+  // LibreOffice draws every formula object at full size, its tables' cells too; only a
+  // stated displaystyle (our own files) says otherwise.
+  const display = aloneInParagraph(frame), style = got.displayStyle;
+  const own = style == null ? true : style === display ? null : style;
+  return { type: 'formula', attrs: { latex, display, ...(own != null ? { displayStyle: own } : {}), ...formulaFrameBox(frame, ctx), ...(gap ? { wrapDist: gap } : {}) } };
 }
 
 // The frame's stored box is what LibreOffice lays the line out with: it never re-typesets

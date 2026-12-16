@@ -56,7 +56,8 @@ export interface RtfPage {
 export interface MathPicture { png: Uint8Array; width: number; height: number }
 
 /** What a formula's picture depends on: its source, kind and size in pt. */
-export const formulaKey = (latex: string, display: boolean, sizePt: number) => `${display ? 1 : 0}|${sizePt}|${latex}`;
+export const formulaKey = (latex: string, display: boolean, sizePt: number, style: boolean | null = null) => `${display ? 1 : 0}${style == null ? '' : +style}|${sizePt}|${latex}`;
+const styleOf = (n: { attrs?: Record<string, unknown> }): boolean | null => (typeof n.attrs?.displayStyle === 'boolean' ? n.attrs.displayStyle : null);
 // A node's or its JSON's marks: the mark type a name in JSON, a type in a node.
 type MarkLike = { type: { name: string } | string; attrs?: Record<string, unknown> | null };
 const formulaSizePt = (n: unknown) => points(((n as { marks?: readonly MarkLike[] }).marks ?? [])
@@ -587,7 +588,7 @@ class RtfWriter {
         const latex = String(n.attrs.latex ?? '');
         if (!latex.trim()) return '';
         // A reader without RTF math shows the picture; one with it skips `\mmathPict`.
-        const pic = this.mathPictures?.get(formulaKey(latex, n.attrs.display === true, formulaSizePt(n)));
+        const pic = this.mathPictures?.get(formulaKey(latex, n.attrs.display === true, formulaSizePt(n), styleOf(n)));
         const size = pic && pictureSize(pic.png, 'png');
         const pict = pic && size ? `{\\mmathPict{\\pict\\pngblip\\picw${size.w}\\pich${size.h}\\picwgoal${Math.round(pic.width * 15)}\\pichgoal${Math.round(pic.height * 15)}\n${hexLines(pic.png)}\n}}` : '';
         return rtfMath(parseLatex(latex), n.attrs.display === true, rtfText, pict);
@@ -1033,14 +1034,14 @@ const rtfPicture = (a: Record<string, unknown> | undefined) => /^data:image\/(pn
 /** Every formula in `v` (document or zone JSON) drawn as a picture by the browser
  *  (`formulaPicture.ts`), for RTF's `\mmathPict`; a formula it cannot draw has none. */
 export async function mathPictures(v: unknown): Promise<Map<string, MathPicture>> {
-  const want = new Map<string, { latex: string; display: boolean; sizePt: number }>();
+  const want = new Map<string, { latex: string; display: boolean; sizePt: number; style: boolean | null }>();
   const walk = (x: unknown): void => {
     if (Array.isArray(x)) { x.forEach(walk); return; }
     if (!x || typeof x !== 'object') return;
     const n = x as Json;
     if (n.type === 'formula' && typeof n.attrs?.latex === 'string' && n.attrs.latex.trim()) {
       const display = n.attrs.display === true, sizePt = formulaSizePt(n);
-      want.set(formulaKey(n.attrs.latex, display, sizePt), { latex: n.attrs.latex, display, sizePt });
+      want.set(formulaKey(n.attrs.latex, display, sizePt, styleOf(n)), { latex: n.attrs.latex, display, sizePt, style: styleOf(n) });
     }
     Object.values(n).forEach(walk);
   };
@@ -1049,7 +1050,7 @@ export async function mathPictures(v: unknown): Promise<Map<string, MathPicture>
   if (!want.size) return out;
   const { latexPicture } = await import('./formulaPicture');
   for (const [key, f] of want) {
-    const pic = await latexPicture(f.latex, f.display, f.sizePt).catch(() => null);
+    const pic = await latexPicture(f.latex, f.display, f.sizePt, f.style).catch(() => null);
     if (pic) out.set(key, { png: pic.png, width: pic.width, height: pic.height });
   }
   return out;

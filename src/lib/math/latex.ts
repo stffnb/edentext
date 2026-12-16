@@ -14,7 +14,8 @@ export type MathNode =
   | { k: 'nary'; op: string; lo?: MathNode; hi?: MathNode; x: MathNode; under: boolean }
   | { k: 'acc'; name: string; x: MathNode }
   | { k: 'matrix'; rows: MathNode[][]; open: string; close: string }
-  | { k: 'space'; em: number };
+  | { k: 'space'; em: number }
+  | { k: 'color'; color: string; x: MathNode };
 
 export const row = (xs: MathNode[]): MathNode => (xs.length === 1 ? xs[0] : { k: 'row', xs });
 export const txt = (s: string, kind: TxtKind): MathNode => ({ k: 'txt', s, kind });
@@ -166,6 +167,38 @@ export const naryIsUnder = (op: string): boolean => {
   const name = NARY_BY_CHAR.get(op);
   return !!name && UNDER_LIMITS.has(name);
 };
+export const isNaryOp = (op: string): boolean => NARY_BY_CHAR.has(op);
+
+// ---- colour ------------------------------------------------------------------
+// A formula's colour is a name of this table (MathML's and StarMath's, as CSS defines
+// them; a hex one of them is too) or #RRGGBB; OMML stores the hex. Anything else is none.
+export const COLOR_HEX: Record<string, string> = {
+  black: '000000', white: 'FFFFFF', red: 'FF0000', green: '008000', blue: '0000FF', cyan: '00FFFF',
+  magenta: 'FF00FF', yellow: 'FFFF00', gray: '808080', silver: 'C0C0C0', maroon: '800000', olive: '808000',
+  lime: '00FF00', aqua: '00FFFF', teal: '008080', navy: '000080', fuchsia: 'FF00FF', purple: '800080', orange: 'FFA500',
+};
+export function normColor(v: string | null | undefined): string | null {
+  const s = (v ?? '').trim().toLowerCase();
+  if (s in COLOR_HEX) return s;
+  const m = /^#?([0-9a-f]{6}|[0-9a-f]{3})$/.exec(s);
+  if (!m) return null;
+  const hex = (m[1].length === 3 ? m[1].replace(/./g, '$&$&') : m[1]).toUpperCase();
+  return Object.keys(COLOR_HEX).find((name) => COLOR_HEX[name] === hex) ?? `#${hex}`;
+}
+export const colorHex = (c: string): string => COLOR_HEX[c] ?? c.replace(/^#/, '');
+export const colored = (color: string | null, x: MathNode): MathNode => (color ? { k: 'color', color, x } : x);
+
+// Neighbours of one colour become one coloured run (a file colours each token).
+export function joinColors(xs: MathNode[]): MathNode[] {
+  const out: MathNode[] = [];
+  for (const n of xs) {
+    const last = out[out.length - 1];
+    if (n.k === 'color' && last?.k === 'color' && last.color === n.color) {
+      out[out.length - 1] = { k: 'color', color: n.color, x: row([...(last.x.k === 'row' ? last.x.xs : [last.x]), ...(n.x.k === 'row' ? n.x.xs : [n.x])]) };
+    } else out.push(n);
+  }
+  return out;
+}
 
 // The character class decides the MathML element (mi/mn/mo) and OMML styling.
 export function classify(ch: string): TxtKind {
@@ -202,6 +235,13 @@ class Parser {
       if (c === '}') break;
       if (stop && this.peekCmd() === stop) break;
       if (c === '&' || (c === '\\' && this.src.startsWith('\\\\', this.i))) break;
+      // \color colours the rest of its group.
+      if (this.peekCmd() === 'color') {
+        this.readCmd();
+        const color = this.colorArg();
+        out.push(colored(color, row(this.parseUntil(stop))));
+        break;
+      }
       const n = this.atom();
       if (!n) break;
       out.push(this.scripts(n, stop));
@@ -214,16 +254,20 @@ class Parser {
   private scripts(base: MathNode, stop: string | null): MathNode {
     let sub: MathNode | undefined;
     let sup: MathNode | undefined;
+    let under: boolean | undefined;
     for (;;) {
       this.ws();
       const c = this.src[this.i];
       if (c === '_' && sub === undefined) { this.i++; sub = this.group(); }
       else if (c === '^' && sup === undefined) { this.i++; sup = this.group(); }
-      else if (this.peekCmd() === 'limits' || this.peekCmd() === 'nolimits') { this.readCmd(); }
+      else if (this.peekCmd() === 'limits' || this.peekCmd() === 'nolimits') under = this.readCmd() === 'limits';
       else break;
     }
     if (sub === undefined && sup === undefined) return base;
+    // \limits makes any operator one with limits under and over it.
+    if (under && base.k === 'txt' && base.kind !== 'n') base = { k: 'nary', op: base.s, x: EMPTY, under };
     if (base.k === 'nary' && base.x.k === 'row' && base.x.xs.length === 0) {
+      if (under !== undefined) base = { ...base, under };
       // \sum_{i=1}^n f — the limits attach to the operator, the body is the rest of
       // the enclosing group, so it has to stop where that group does (\right, \end).
       const body = this.parseUntil(stop);
@@ -259,6 +303,22 @@ class Parser {
     }
     const text = this.src.slice(start, this.i);
     this.i++;
+    return text;
+  }
+
+  // \textcolor's and \color's colour: {name} or [HTML]{RRGGBB}.
+  private colorArg(): string | null {
+    this.ws();
+    const model = this.src[this.i] === '[' ? this.bracket() : '';
+    const raw = this.rawGroup();
+    return normColor(model.trim().toUpperCase() === 'HTML' ? `#${raw}` : raw);
+  }
+
+  // An optional `[…]` argument's text.
+  private bracket(): string {
+    const end = this.src.indexOf(']', this.i);
+    const text = end < 0 ? '' : this.src.slice(this.i + 1, end);
+    this.i = end < 0 ? this.src.length : end + 1;
     return text;
   }
 
@@ -333,6 +393,7 @@ class Parser {
       }
       return { k: 'sqrt', x: this.group(), index };
     }
+    if (name === 'textcolor') return colored(this.colorArg(), this.group());
     if (name === 'left') return this.fence();
     if (name === 'begin') return this.environment();
     // \text{…} is text: its ^, _ and spaces are characters, a \-escape the character it names.
@@ -453,10 +514,17 @@ function toLatex(n: MathNode): string {
       if (n.open === '(' && n.close === ')' && n.x.k === 'frac' && n.x.noBar) return `\\binom${braced(n.x.num)}${braced(n.x.den)}`;
       return `\\left${fenceCmd(n.open)}${toLatex(n.x)}\\right${fenceCmd(n.close)}`;
     case 'nary': {
-      const op = NARY_BY_CHAR.get(n.op) ? `\\${NARY_BY_CHAR.get(n.op)}` : n.op;
+      const name = NARY_BY_CHAR.get(n.op);
+      const op = name ? `\\${name}` : Array.from(n.op).map(charLatex).join('');
       const lo = n.lo ? `_${braced(n.lo)}` : '';
       const hi = n.hi ? `^${braced(n.hi)}` : '';
-      return `${op}${lo}${hi} ${toLatex(n.x)}`;
+      // Limits where the operator does not put them by default say so.
+      const lim = (lo || hi) && n.under !== naryIsUnder(n.op) ? (n.under ? '\\limits' : '\\nolimits') : '';
+      return `${op}${lim}${lo}${hi} ${toLatex(n.x)}`;
+    }
+    case 'color': {
+      const c = n.color.startsWith('#') ? `[HTML]{${n.color.slice(1)}}` : `{${n.color}}`;
+      return `\\textcolor${c}${braced(n.x)}`;
     }
     case 'acc': return `\\${n.name}${braced(n.x)}`;
     case 'matrix': {
@@ -489,8 +557,10 @@ function funcLatex(s: string): string {
   return `\\text{${s.replace(/[{}\\]/g, '\\$&')}}`;
 }
 
+// A named delimiter ends in a letter: the space keeps it apart from a letter after it.
 function fenceCmd(ch: string): string {
-  return FENCE_CMD[ch] ?? (ch || '.');
+  const cmd = FENCE_CMD[ch] ?? (ch || '.');
+  return /\\[A-Za-z]+$/.test(cmd) ? `${cmd} ` : cmd;
 }
 
 function matrixEnv(open: string, close: string): string {

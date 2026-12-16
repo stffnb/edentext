@@ -2,7 +2,9 @@
 // object carries it as an annotation beside the MathML: LibreOffice builds its formula from
 // that text and reads the MathML alone poorly (it drops every accent, probed in 26.8).
 
-import { type MathNode, FUNCS } from './latex';
+import { type MathNode, FUNCS, colorHex } from './latex';
+
+const SM_COLORS = new Set(['black', 'blue', 'green', 'red', 'cyan', 'magenta', 'yellow', 'white', 'gray', 'lime', 'maroon', 'navy', 'olive', 'purple', 'silver', 'teal', 'aqua', 'fuchsia', 'orange']);
 
 const NARY_SM: Record<string, string> = {
   '∑': 'sum', '∏': 'prod', '∐': 'coprod', '∫': 'int', '∬': 'iint', '∭': 'iiint', '∮': 'lint', lim: 'lim',
@@ -42,12 +44,16 @@ export function astToStarMath(n: MathNode): string {
     case 'script': return `${group(n.base)}${n.sub ? ` _ ${group(n.sub)}` : ''}${n.sup ? ` ^ ${group(n.sup)}` : ''}`;
     case 'sqrt': return n.index ? `nroot ${group(n.index)} ${group(n.x)}` : `sqrt ${group(n.x)}`;
     case 'fence': return `left ${fenceSide(n.open, 0)} ${astToStarMath(n.x)} right ${fenceSide(n.close, 1)}`;
+    // from/to and csub/csup set limits under and over the sign, _ and ^ beside it.
     case 'nary': {
       const name = NARY_SM[n.op];
-      const lo = n.lo ? ` ${name ? 'from' : 'csub'} ${group(n.lo)}` : '';
-      const hi = n.hi ? ` ${name ? 'to' : 'csup'} ${group(n.hi)}` : '';
+      const [l, h] = !n.under ? ['_', '^'] : name ? ['from', 'to'] : ['csub', 'csup'];
+      const lo = n.lo ? ` ${l} ${group(n.lo)}` : '';
+      const hi = n.hi ? ` ${h} ${group(n.hi)}` : '';
       return `${name ?? `{${n.op}}`}${lo}${hi} ${group(n.x)}`;
     }
+    // Its own colour names are the CSS ones; anything else goes as hex.
+    case 'color': return `color ${SM_COLORS.has(n.color) ? n.color : `hex ${colorHex(n.color)}`} ${group(n.x)}`;
     case 'acc': return `${ACCENT_SM[n.name] ?? 'hat'} ${group(n.x)}`;
     case 'matrix': {
       const body = `matrix {${n.rows.map((r) => r.map(astToStarMath).join(' # ')).join(' ## ')}}`;

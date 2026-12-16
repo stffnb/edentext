@@ -1,9 +1,10 @@
 // OMML face of the formula AST — Word's math markup (`m:oMath`). Same contract as
 // mathml.ts: parse foreign OMML into the AST, never pass it through.
 
-import { type MathNode, row, txt, classify, naryIsUnder, FUNCS, ACCENTS, accentOf, accentNode, isFunc } from './latex';
+import { type MathNode, row, txt, classify, naryIsUnder, FUNCS, ACCENTS, accentOf, accentNode, isFunc, colorHex, normColor, colored, joinColors } from './latex';
 
 export const OMML_NS = 'http://schemas.openxmlformats.org/officeDocument/2006/math';
+const W_NS = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 
 const esc = (s: string) =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -75,13 +76,16 @@ export function astToOmml(n: MathNode): string {
     }
     // OMML has no measured space; a run of blanks is the closest Word equivalent.
     case 'space': return `<m:r><m:t xml:space="preserve">${n.em >= 1 ? '  ' : ' '}</m:t></m:r>`;
+    // A colour is each run's (w:rPr after m:rPr); a run already coloured inside keeps its own.
+    case 'color': return astToOmml(n.x).replace(/<m:r>(<m:rPr>(?:(?!<\/m:rPr>).)*<\/m:rPr>)?(?!<w:rPr>)/g,
+      (_m, pr: string | undefined) => `<m:r>${pr ?? ''}<w:rPr><w:color w:val="${colorHex(n.color)}"/></w:rPr>`);
   }
 }
 
 // One `<m:oMath>` element, namespace declared inline so the output never depends on
 // what the docx library put on the document root.
 export const ommlDocument = (ast: MathNode): string =>
-  `<m:oMath xmlns:m="${OMML_NS}">${astToOmml(ast)}</m:oMath>`;
+  `<m:oMath xmlns:m="${OMML_NS}" xmlns:w="${W_NS}">${astToOmml(ast)}</m:oMath>`;
 
 // ---- parsing ---------------------------------------------------------------
 
@@ -114,11 +118,14 @@ function runNode(el: Element): MathNode {
     .join('');
   if (!text) return row([]);
   const upright = mVal(mChild(el, 'rPr'), 'sty') === 'p';
+  const wpr = Array.from(el.children).find((c) => c.namespaceURI === W_NS && c.localName === 'rPr');
+  const wcolor = Array.from(wpr?.children ?? []).find((c) => c.namespaceURI === W_NS && c.localName === 'color');
+  const color = normColor(wcolor?.getAttributeNS(W_NS, 'val'));
   // A run that is a function name alone is one whatever its style (LibreOffice drops m:func).
-  if ((upright && Array.from(text).length > 1) || FUNCS.includes(text)) return { k: 'txt', s: text, kind: 'f' };
+  if ((upright && Array.from(text).length > 1) || FUNCS.includes(text)) return colored(color, { k: 'txt', s: text, kind: 'f' });
   // A run holds a whole expression ("2*L-1"), so split it into per-class tokens —
   // otherwise every digit and operator would inherit the first character's class.
-  return row(tokenize(text));
+  return colored(color, row(tokenize(text)));
 }
 
 // Split a run's text into maximal same-class tokens (letters, digits, operators).
@@ -156,7 +163,7 @@ export function parseOmmlNode(el: Element): MathNode {
     case 'sup':
     case 'deg':
     case 'fName':
-      return row(kids(el).map(parseOmmlNode));
+      return row(joinColors(kids(el).map(parseOmmlNode)));
     case 'r': return runNode(el);
     case 'f': {
       const frac: MathNode = { k: 'frac', num: part(el, 'num'), den: part(el, 'den') };
@@ -194,7 +201,9 @@ export function parseOmmlNode(el: Element): MathNode {
     case 'nary': {
       const pr = mChild(el, 'naryPr');
       const op = mVal(pr, 'chr') ?? '∫';
-      const under = (mVal(pr, 'limLoc') ?? (naryIsUnder(op) ? 'undOvr' : 'subSup')) === 'undOvr';
+      // Without its own m:limLoc an operator takes the document's (m:intLim, m:naryLim).
+      const dflt = INTEGRALS.test(op) ? limDefaults.intLim : limDefaults.naryLim;
+      const under = (mVal(pr, 'limLoc') ?? dflt ?? (naryIsUnder(op) ? 'undOvr' : 'subSup')) === 'undOvr';
       const lo = mOn(pr, 'subHide') ? undefined : part(el, 'sub');
       const hi = mOn(pr, 'supHide') ? undefined : part(el, 'sup');
       return { k: 'nary', op, lo: nonEmpty(lo), hi: nonEmpty(hi), x: part(el, 'e'), under };
@@ -216,7 +225,7 @@ export function parseOmmlNode(el: Element): MathNode {
     }
     case 'limLow': return { k: 'nary', op: opOf(part(el, 'e')), lo: part(el, 'lim'), x: row([]), under: true };
     case 'limUpp': return { k: 'nary', op: opOf(part(el, 'e')), hi: part(el, 'lim'), x: row([]), under: true };
-    default: return row(kids(el).map(parseOmmlNode));
+    default: return row(joinColors(kids(el).map(parseOmmlNode)));
   }
 }
 
@@ -225,7 +234,13 @@ const nonEmpty = (n: MathNode | undefined): MathNode | undefined =>
 
 const opOf = (n: MathNode): string => (n.k === 'txt' ? n.s : 'lim');
 
-// `m:oMath` / `m:oMathPara` → the formula's LaTeX-ready AST plus its display flag.
-export function parseOmml(el: Element): { ast: MathNode; display: boolean } {
-  return { ast: parseOmmlNode(el), display: el.localName === 'oMathPara' };
+const INTEGRALS = /^[∫-∳⨋-⨜]$/;
+export interface LimDefaults { intLim?: string | null; naryLim?: string | null }
+let limDefaults: LimDefaults = {};
+
+// `m:oMath` / `m:oMathPara` → the formula's LaTeX-ready AST plus its display flag; `lims`
+// are the document's m:mathPr defaults for where an operator's limits stand.
+export function parseOmml(el: Element, lims: LimDefaults = {}): { ast: MathNode; display: boolean } {
+  limDefaults = lims;
+  try { return { ast: parseOmmlNode(el), display: el.localName === 'oMathPara' }; } finally { limDefaults = {}; }
 }

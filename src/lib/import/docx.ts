@@ -72,7 +72,7 @@ import { DEFAULT_LINE_NUMBERING, normalizeLineNumbering, type LineNumbering } fr
 import { DEFAULT_LINE_GRID, normalizeLineGrid, type LineGrid } from '../storage/lineGrid';
 import { clampColumnGap, MAX_COLUMN_COUNT } from '../editor/extensions/columns';
 import { astToLatex } from '../math/latex';
-import { parseOmml, OMML_NS } from '../math/omml';
+import { parseOmml, OMML_NS, type LimDefaults } from '../math/omml';
 import { borderValue, type BorderLine } from '../editor/extensions/tableCellBorders';
 import { atLeastValue } from '../utils/lineSpacing';
 import { firstBlockJson } from '../utils/sectionOpener';
@@ -137,6 +137,8 @@ type Ctx = {
   hyphenate: boolean;
   // settings.xml m:defJc: where a math paragraph without its own m:jc stands.
   mathJc?: string | null;
+  // settings.xml m:intLim/m:naryLim: where an operator without its own m:limLoc puts its limits.
+  mathLims?: LimDefaults;
   // The citation style the sources part names (b:Sources StyleName).
   citationStyle: CitationStyle;
   // The enclosing table style's w:pPr/w:spacing, applied to its cells' paragraphs.
@@ -390,7 +392,7 @@ export function importDocx(bytes: Uint8Array, convertedImages: ConvertedImages =
   const contentWidthCm = sectionContentWidthCm(sectPr);
   const leftMarginCm = twipToCm(sideMarginsTw(sectPr).left);
   const rightMarginCm = twipToCm(sideMarginsTw(sectPr).right);
-  const ctx: Ctx = { styles, styleNames, usedStyles: new Set(), charStyleNames, usedCharStyles: new Set(), warnings, files, rels: parseRels(files['word/_rels/document.xml.rels']), imageCache: new Map(), convertedImages, listCounters: new Map(), listOverridden: new Set(), headingNumPr: new Map(), bodyNumLevels: new Set(), usedListStyles: new Map(), contentWidthCm, leftMarginCm, rightMarginCm, ...sectionHeightsCm(sectPr), pageRtl: sectPrRtl(sectPr), sectionDir: sectionDirOnly(files, styles), furtherMarked: furtherMarked(files), mainLang: docLangs.main, hyphenate: docSetting(files, 'autoHyphenation'), mathJc: docMathJc(files), cellSpacing: {}, compatMode: wordCompatMode(files), accents: themeAccents(themeDoc), themeColors: theme, themeLineWidths: Array.from(themeDoc?.getElementsByTagNameNS(A, 'lnStyleLst')[0]?.children ?? [], (ln) => (Number(ln.getAttribute('w')) || 12700) / 12700), openBookmarks: new Map(), pointBookmarks: new Set(), openComments: new Map(), commentDefs: docxComments(files), moveNames: moveNames(body), bibSources: docxSources(files), citationStyle: docxCitationStyle(files), notes: [], noteParts: {
+  const ctx: Ctx = { styles, styleNames, usedStyles: new Set(), charStyleNames, usedCharStyles: new Set(), warnings, files, rels: parseRels(files['word/_rels/document.xml.rels']), imageCache: new Map(), convertedImages, listCounters: new Map(), listOverridden: new Set(), headingNumPr: new Map(), bodyNumLevels: new Set(), usedListStyles: new Map(), contentWidthCm, leftMarginCm, rightMarginCm, ...sectionHeightsCm(sectPr), pageRtl: sectPrRtl(sectPr), sectionDir: sectionDirOnly(files, styles), furtherMarked: furtherMarked(files), mainLang: docLangs.main, hyphenate: docSetting(files, 'autoHyphenation'), mathJc: docMathJc(files), mathLims: docMathLims(files), cellSpacing: {}, compatMode: wordCompatMode(files), accents: themeAccents(themeDoc), themeColors: theme, themeLineWidths: Array.from(themeDoc?.getElementsByTagNameNS(A, 'lnStyleLst')[0]?.children ?? [], (ln) => (Number(ln.getAttribute('w')) || 12700) / 12700), openBookmarks: new Map(), pointBookmarks: new Set(), openComments: new Map(), commentDefs: docxComments(files), moveNames: moveNames(body), bibSources: docxSources(files), citationStyle: docxCitationStyle(files), notes: [], noteParts: {
     footnote: noteParts(files, 'footnotes', 'footnote'),
     endnote: noteParts(files, 'endnotes', 'endnote'),
   }, noteBookmarks: new Map() };
@@ -3273,7 +3275,7 @@ function mathParaAlign(p: Element, ctx: Ctx): string | null {
 // <m:oMath> / <m:oMathPara> → a formula node. Word stores no size for a formula, so
 // the node view measures it once on screen and writes the ODF frame geometry back.
 function formulaNode(el: Element, ctx: Ctx): Node | null {
-  const { ast, display } = parseOmml(el);
+  const { ast, display } = parseOmml(el, ctx.mathLims);
   // Stored verbatim, not trimmed: a macro's own trailing space is what makes the
   // source re-serialize to itself, so trimming it would rewrite the formula on edit.
   const latex = astToLatex(ast);
@@ -5999,6 +6001,18 @@ function docHasEvenOddHeaders(files: Record<string, Uint8Array>): boolean {
     return !!el && onOff(el);
   } catch {
     return false;
+  }
+}
+
+function docMathLims(files: Record<string, Uint8Array>): LimDefaults {
+  const bytes = files['word/settings.xml'];
+  if (!bytes) return {};
+  try {
+    const doc = parseXml(strFromU8(bytes));
+    const val = (name: string) => doc.getElementsByTagNameNS(OMML_NS, name)[0]?.getAttributeNS(OMML_NS, 'val') || null;
+    return { intLim: val('intLim'), naryLim: val('naryLim') };
+  } catch {
+    return {};
   }
 }
 

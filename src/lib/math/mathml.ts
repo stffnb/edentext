@@ -3,7 +3,8 @@
 // (never re-emitted verbatim), so nothing untrusted reaches the NodeView's innerHTML.
 
 import {
-  type MathNode, type TxtKind, row, txt, classify, naryIsUnder, FUNCS, ACCENTS, accentOf, accentNode, INVISIBLE, isFunc,
+  type MathNode, type TxtKind, row, txt, classify, FUNCS, ACCENTS, accentOf, accentNode, INVISIBLE, isFunc, isNaryOp,
+  normColor, colored, joinColors,
 } from './latex';
 
 export const MATHML_NS = 'http://www.w3.org/1998/Math/MathML';
@@ -99,19 +100,24 @@ export function astToMathml(n: MathNode): string {
       return `<mrow>${open}<mtable>${body}</mtable>${close}</mrow>`;
     }
     case 'space': return `<mspace width="${n.em}em"/>`;
+    // MathML Core has no mathcolor (Chromium ignores it): the style carries it on screen.
+    case 'color': return `<mstyle mathcolor="${n.color}" style="color:${n.color}">${astToMathml(n.x)}</mstyle>`;
   }
 }
 
-// The full <math> element for one formula.
-export function mathmlDocument(latexAst: MathNode, display: boolean, latex?: string, starMath?: string): string {
-  const body = `<mrow>${astToMathml(latexAst)}</mrow>`;
+// The full <math> element for one formula. `displayStyle` (default: as `display`) sets
+// fractions and limits at full size in an inline formula, or small in a displayed one.
+export function mathmlDocument(latexAst: MathNode, display: boolean, latex?: string, starMath?: string, displayStyle?: boolean | null): string {
+  // A table sets its cells small; one at full size throughout (LibreOffice's) keeps them so.
+  const body = `<mrow>${astToMathml(latexAst)}</mrow>`.replace(/<mtable>/g, displayStyle ? '<mtable displaystyle="true">' : '<mtable>');
   // The LaTeX source rides along so our own documents re-import losslessly; a foreign
   // reader ignores the annotation and renders the presentation markup (LibreOffice its StarMath).
   const sm = starMath != null ? `<annotation encoding="StarMath 5.0">${esc(starMath)}</annotation>` : '';
   const annotated = latex != null
     ? `<semantics>${body}<annotation encoding="application/x-tex">${esc(latex)}</annotation>${sm}</semantics>`
     : body;
-  return `<math xmlns="${MATHML_NS}" display="${display ? 'block' : 'inline'}">${annotated}</math>`;
+  const style = displayStyle == null ? '' : ` displaystyle="${displayStyle}"`;
+  return `<math xmlns="${MATHML_NS}" display="${display ? 'block' : 'inline'}"${style}>${annotated}</math>`;
 }
 
 // ---- parsing ---------------------------------------------------------------
@@ -127,14 +133,23 @@ const one = (el: Element, i: number): MathNode => {
 // A row's children without what only sets a function name apart: the invisible
 // function application and the thin space beside the name.
 function content(cs: Element[]): MathNode[] {
-  const xs = cs.map(parseMathmlNode).filter((n) => !(n.k === 'txt' && n.kind === 'o' && INVISIBLE.test(n.s)));
+  const xs = joinColors(cs.map(parseMathmlNode).filter((n) => !(n.k === 'txt' && n.kind === 'o' && INVISIBLE.test(n.s))));
   const thin = (n: MathNode) => n.k === 'space' && Math.abs(n.em - 0.1667) < 0.001;
   return xs.filter((n, i) => !thin(n) || !(isFunc(xs[i - 1]) || isFunc(xs[i + 1])));
 }
 
 // Presentation MathML → AST. Unknown elements recurse into their children, so a
 // construct we don't model still contributes its text instead of disappearing.
+// A colour (mathcolor, LibreOffice's older color) may sit on any element but the root.
 export function parseMathmlNode(el: Element): MathNode {
+  const color = el.localName === 'math' ? null : normColor(el.getAttribute('mathcolor') ?? el.getAttribute('color'));
+  return colored(color, parseElement(el));
+}
+
+// Signs typed as LibreOffice text ("=") are drawn as the signs themselves.
+const SIGNS = /^(?:(?![|‖⟨⟩⌊⌋⌈⌉])[\p{Sm}*\-])+$/u;
+
+function parseElement(el: Element): MathNode {
   const cs = kids(el);
   switch (el.localName) {
     case 'math':
@@ -148,15 +163,19 @@ export function parseMathmlNode(el: Element): MathNode {
       const s = el.textContent ?? '';
       const variant = el.getAttribute('mathvariant');
       // A function name is upright whatever the markup says (LibreOffice writes a bare <mi>sin</mi>).
-      // A name of several letters is upright unless marked italic, as MathML sets it (arcoth).
+      // A name of several letters is upright unless marked italic, as MathML sets it (arcoth);
+      // a Latin letter marked upright is too (LibreOffice's func e, chemistry).
       const name = variant !== 'italic' && (FUNCS.includes(s) || s === 'lim');
-      const upright = (variant == null || variant === 'normal') && Array.from(s).length > 1;
+      const upright = (variant === 'normal' && /^[A-Za-z]$/.test(s)) || ((variant == null || variant === 'normal') && Array.from(s).length > 1);
       return { k: 'txt', s, kind: name || upright ? 'f' : classify(Array.from(s)[0] ?? 'x') };
     }
     case 'mn': return txt(el.textContent ?? '', 'n');
     // LibreOffice writes the minus and the asterisk typed as - and * as their math signs.
     case 'mo': return txt((el.textContent ?? '').replace(/^\u2212$/, '-').replace(/^\u2217$/, '*'), 'o');
-    case 'mtext': return { k: 'txt', s: (el.textContent ?? '').replace(/\u00a0/g, ' '), kind: 'f' };
+    case 'mtext': {
+      const s = (el.textContent ?? '').replace(/\u00a0/g, ' ');
+      return SIGNS.test(s) ? txt(s.replace(/\u2212/g, '-'), 'o') : { k: 'txt', s, kind: 'f' };
+    }
     case 'mfrac': {
       const frac: MathNode = { k: 'frac', num: one(el, 0), den: one(el, 1) };
       const thick = el.getAttribute('linethickness') ?? '';
@@ -165,12 +184,12 @@ export function parseMathmlNode(el: Element): MathNode {
     }
     case 'msqrt': return { k: 'sqrt', x: fence(content(cs)) };
     case 'mroot': return { k: 'sqrt', x: one(el, 0), index: one(el, 1) };
-    case 'msub': return { k: 'script', base: one(el, 0), sub: one(el, 1) };
-    case 'msup': return { k: 'script', base: one(el, 0), sup: one(el, 1) };
-    case 'msubsup': return { k: 'script', base: one(el, 0), sub: one(el, 1), sup: one(el, 2) };
+    case 'msub': return beside(one(el, 0), one(el, 1), undefined);
+    case 'msup': return beside(one(el, 0), undefined, one(el, 1));
+    case 'msubsup': return beside(one(el, 0), one(el, 1), one(el, 2));
     case 'munder': return under(el, cs);
     case 'mover': return over(el, cs);
-    case 'munderover': return limits(one(el, 0), one(el, 1), one(el, 2));
+    case 'munderover': return limits(one(el, 0), one(el, 1), one(el, 2), true);
     // Scripts before a base (LibreOffice's lsub/lsup) ride an empty base in front of it.
     case 'mmultiscripts': {
       const at = cs.findIndex((c) => c.localName === 'mprescripts');
@@ -214,7 +233,7 @@ function over(el: Element, cs: Element[]): MathNode {
   const name = accentOf(mark);
   const accent = el.getAttribute('accent') === 'true';
   const line = name === 'underline' && accent;
-  if (!(name && (!ACCENTS[name].under || line) && (accent || !isOperator(base))) && !accent) return limits(base, undefined, one(el, 1));
+  if (!(name && (!ACCENTS[name].under || line) && (accent || !isOperator(base))) && !accent) return limits(base, undefined, one(el, 1), true);
   // A stretchy mark is the wide accent, a fixed one the narrow; a line over is \overline
   // unless fixed (LibreOffice writes both as a macron, the overline without stretchy). The
   // low line is our overline's mark: the only line WebKit sets in place over a base.
@@ -231,19 +250,24 @@ function under(el: Element, cs: Element[]): MathNode {
   if ((name === 'underline' || name === 'overline' || name === 'bar') && (el.getAttribute('accentunder') === 'true' || !isOperator(base))) {
     return { k: 'acc', name: 'underline', x: base };
   }
-  return limits(base, one(el, 1), undefined);
+  return limits(base, one(el, 1), undefined, true);
 }
 
 const isOperator = (n: MathNode) => n.k === 'txt' && n.kind === 'o';
 
-// A script on an operator is that operator's limit; on anything else it stays a script.
-function limits(base: MathNode, lo: MathNode | undefined, hi: MathNode | undefined): MathNode {
+// A script under or over an operator is that operator's limit; on anything else it stays
+// a script. munder/mover put the limits under and over whatever the operator (LibreOffice's
+// `int from`), msub/msup beside it, which only an n-ary sign takes as limits.
+function limits(base: MathNode, lo: MathNode | undefined, hi: MathNode | undefined, under: boolean): MathNode {
   if (isOperator(base) || (base.k === 'txt' && base.kind === 'f' && base.s === 'lim')) {
     const op = (base as { s: string }).s;
-    return { k: 'nary', op, lo, hi, x: row([]), under: naryIsUnder(op) };
+    return { k: 'nary', op, lo, hi, x: row([]), under };
   }
   return { k: 'script', base, sub: lo, sup: hi };
 }
+
+const beside = (base: MathNode, lo: MathNode | undefined, hi: MathNode | undefined): MathNode =>
+  (base.k === 'txt' && isNaryOp(base.s) ? limits(base, lo, hi, false) : { k: 'script', base, sub: lo, sup: hi });
 
 // An mrow whose first/last child is a stretchy bracket is a fence — recovering it keeps
 // the LaTeX readable (\left( … \right)) and lets the OMML side emit an m:d. A table in
@@ -271,12 +295,13 @@ const stacked = (n: MathNode): MathNode => (n.k === 'matrix' && !n.open && !n.cl
 
 // The <math> root of an ODF formula → AST. Prefers our own LaTeX annotation when the
 // document is one we wrote, so a round trip is exact rather than merely equivalent.
-export function parseMathml(mathEl: Element): { latex: string | null; ast: MathNode; display: boolean } {
+export function parseMathml(mathEl: Element): { latex: string | null; ast: MathNode; display: boolean; displayStyle: boolean | null } {
   const ann = Array.from(mathEl.getElementsByTagName('*'))
     .find(e => e.localName === 'annotation' && e.getAttribute('encoding') === 'application/x-tex');
   return {
     latex: ann?.textContent?.trim() || null,
     ast: parseMathmlNode(mathEl),
     display: mathEl.getAttribute('display') === 'block',
+    displayStyle: ({ true: true, false: false } as Record<string, boolean>)[mathEl.getAttribute('displaystyle')?.trim() ?? ''] ?? null,
   };
 }

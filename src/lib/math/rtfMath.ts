@@ -11,7 +11,8 @@ const unescapeXml = (s: string) => s.replace(/&(lt|gt|quot|amp);/g, (_m, e: stri
  *  `pict` an `\mmathPict` group for a reader without math, inside it after the math. */
 export function rtfMath(ast: MathNode, display: boolean, text: (s: string) => string, pict = ''): string {
   let out = '';
-  for (const m of astToOmml(ast).matchAll(/<(\/?)m:(\w+)((?:\s+[\w:]+="[^"]*")*)\s*(\/?)>|([^<]+)/g)) {
+  // A run's colour (w:rPr) would need the document's colour table: the math keeps none.
+  for (const m of astToOmml(ast).replace(/<\/?w:[^>]*>/g, '').matchAll(/<(\/?)m:(\w+)((?:\s+[\w:]+="[^"]*")*)\s*(\/?)>|([^<]+)/g)) {
     const [, close, name, attrs, empty, chars] = m;
     if (chars !== undefined) { out += text(unescapeXml(chars)); continue; }
     // A run's text sits in the run itself; the control properties carry nothing here.

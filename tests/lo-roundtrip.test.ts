@@ -548,7 +548,8 @@ describe.skipIf(!SOFFICE)('LibreOffice round-trip (needs soffice on PATH)', () =
       '\\begin{pmatrix}a & b \\\\ c & d\\end{pmatrix}', '\\begin{cases}a & b \\\\ c & d\\end{cases}', '\\bigcup_{i=1}^{n} A_{i}',
       '\\int_{0}^{1} x', 'a-b*c', 'C(b)=[0,1)', '\\left\\{a\\right\\}', '\\left|x\\right|', '\\sqrt[3]{x}', '\\alpha \\le \\beta ',
       '\\genfrac{}{}{0pt}{}{a}{b}', '\\widetilde{ab}', '\\dddot{x}', '\\mathring{A}', '\\sin \\left(x\\right)',
-      '\\mathcal{L}+\\mathfrak{g}', '\\mathbf{v}\\cdot \\mathbf{w}', 'A\\Longrightarrow B', '{}_{92}^{238}U', 'x\\text{a^b c}y'];
+      '\\mathcal{L}+\\mathfrak{g}', '\\mathbf{v}\\cdot \\mathbf{w}', 'A\\Longrightarrow B', '{}_{92}^{238}U', 'x\\text{a^b c}y',
+      '\\int\\limits_{0}^{1} x', '\\sum\\nolimits_{i} x', '\\textcolor{red}{a+b}', 'a\\textcolor[HTML]{1E90FF}{x}'];
     const doc: N = { type: 'doc', content: [
       P(null, T('Inline: '), F(inline, false), T(' im Text.')),
       P(null, F(block, true)),
@@ -587,8 +588,10 @@ describe.skipIf(!SOFFICE)('LibreOffice round-trip (needs soffice on PATH)', () =
     const viaDocx: N[] = [];
     (function walk(n: N) { if (n.type === 'formula') viaDocx.push(n); for (const c of n.content ?? []) walk(c); })(importDocx(new Uint8Array(readFileSync(`${RT}/mathout/math.docx`))).content);
     // LibreOffice's own OMML writer turns a bar accent into a bar and drops a ⋃ sign;
-    // it also writes text letter by letter, only the signs marked as text.
-    const loLossy: Record<string, string> = { '\\bar{x}': '\\overline{x}', '\\bigcup_{i=1}^{n} A_{i}': 'i=1nA_{i}', 'x\\text{a^b c}y': 'xa\\^bcy' };
+    // it also writes text letter by letter, only the signs marked as text, and neither
+    // where an operator's limits stand (m:limLoc) nor a run's colour.
+    const loLossy: Record<string, string> = { '\\bar{x}': '\\overline{x}', '\\bigcup_{i=1}^{n} A_{i}': 'i=1nA_{i}', 'x\\text{a^b c}y': 'xa\\^bcy',
+      '\\int\\limits_{0}^{1} x': '\\int_{0}^{1} x', '\\sum\\nolimits_{i} x': '\\sum_{i} x', '\\textcolor{red}{a+b}': 'a+b', 'a\\textcolor[HTML]{1E90FF}{x}': 'ax' };
     const lostDocx = constructs.map((src, i) => [src, viaDocx[2 + i]?.attrs?.latex]).filter(([src, got]) => src !== got && loLossy[src] !== got).map(([a, b]) => `${a} → ${b}`);
     check('LO math: every construct survives DOCX', viaDocx.length === found.length && lostDocx.length === 0, lostDocx);
   });

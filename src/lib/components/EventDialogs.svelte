@@ -54,6 +54,7 @@
   let formulaOpen = $state(false);
   let formulaLatex = $state('');
   let formulaDisplay = $state(false);
+  let formulaStyle = $state<boolean | null>(null);
   let formulaPos = $state<number | null>(null);
   let tabsOpen = $state(false);
   let captionOpen = $state(false);
@@ -176,7 +177,8 @@
     // With a formula's position and source: the double-click on an existing one.
     // Without: a toolbar button, which starts an empty dialog.
     const onFormula = (e: Event) => {
-      const d = (e as CustomEvent<{ pos: number; latex: string; display: boolean } | null>).detail;
+      const d = (e as CustomEvent<{ pos: number; latex: string; display: boolean; displayStyle?: boolean | null } | null>).detail;
+      formulaStyle = d?.displayStyle ?? null;
       formulaPos = d ? d.pos : null;
       formulaLatex = d ? d.latex : '';
       formulaDisplay = d ? d.display : false;
@@ -238,7 +240,7 @@
 <BibliographyDialog bind:open={citationOpen} {editor} editPos={fieldPos} />
 <IndexDialog bind:open={indexOpen} {editor} pos={fieldPos} />
 <IndexEntryDialog bind:open={entryOpen} {editor} pos={entryPos} />
-<FormulaDialog bind:open={formulaOpen} initialLatex={formulaLatex} initialDisplay={formulaDisplay} onApply={applyFormula} />
+<FormulaDialog bind:open={formulaOpen} initialLatex={formulaLatex} initialDisplay={formulaDisplay} displayStyle={formulaStyle} onApply={applyFormula} />
 <TabsDialog bind:open={tabsOpen} {editor} {tick} bind:tabIntervalCm />
 <CaptionDialog bind:open={captionOpen} {editor} />
 <TableConvertDialog bind:mode={convertMode} {editor} />

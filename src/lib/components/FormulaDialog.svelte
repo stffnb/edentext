@@ -9,11 +9,14 @@
     open = $bindable(false),
     initialLatex = '',
     initialDisplay = false,
+    displayStyle = null,
     onApply,
   }: {
     open?: boolean;
     initialLatex?: string;
     initialDisplay?: boolean;
+    /** The edited formula's own style (formula.ts), kept by Apply. */
+    displayStyle?: boolean | null;
     onApply: (latex: string, display: boolean) => void;
   } = $props();
 
@@ -98,7 +101,7 @@
     else if (!open && el.open) el.close();
   });
 
-  const preview = $derived(formulaMathml(latex || '\\square ', display));
+  const preview = $derived(formulaMathml(latex || '\\square ', display, displayStyle));
   let previewEl = $state<HTMLElement | null>(null);
   $effect(() => { void preview; if (previewEl) { lowerAccents(previewEl); fitRadicals(previewEl); } });
 

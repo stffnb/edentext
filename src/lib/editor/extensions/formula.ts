@@ -18,6 +18,9 @@ export interface FormulaAttrs {
   latex: string;
   /** Display formula: its own line, at its paragraph's alignment, as Word's m:oMathPara. */
   display: boolean;
+  /** Fractions and limits at full size (true) or small (false); null: as `display`. An ODF
+   *  formula object is drawn at full size wherever it stands. */
+  displayStyle?: boolean | null;
   /** The box a file stores for the formula, in cm, and how far the bottom of its margin
    *  box hangs below the baseline (null: centred on the character area). Gone once the
    *  source changes. */
@@ -39,8 +42,8 @@ declare module '@tiptap/core' {
 
 // The <math> markup for a formula, built from our own AST — never from foreign XML,
 // so setting it as innerHTML can't smuggle in scripted annotation-xml.
-export function formulaMathml(latex: string, display: boolean): string {
-  return mathmlDocument(parseLatex(latex), display);
+export function formulaMathml(latex: string, display: boolean, displayStyle: boolean | null = null): string {
+  return mathmlDocument(parseLatex(latex), display, undefined, undefined, displayStyle);
 }
 
 export const Formula = Node.create({
@@ -65,6 +68,11 @@ export const Formula = Node.create({
         parseHTML: (el) => (el.hasAttribute('data-display') ? el.getAttribute('data-display') === 'true' : null),
         renderHTML: (attrs) => ({ 'data-display': attrs.display ? 'true' : 'false' }),
       },
+      displayStyle: {
+        default: null,
+        parseHTML: (el) => ({ true: true, false: false } as Record<string, boolean>)[el.getAttribute('data-display-style') ?? ''] ?? null,
+        renderHTML: (attrs) => (attrs.displayStyle == null ? {} : { 'data-display-style': String(attrs.displayStyle) }),
+      },
       ...Object.fromEntries((['width', 'height', 'drop'] as const).map((name) => [name, {
         default: null,
         parseHTML: (el: HTMLElement) => { const v = parseFloat(el.getAttribute(`data-box-${name}`) ?? ''); return Number.isFinite(v) ? v : null; },
@@ -84,7 +92,7 @@ export const Formula = Node.create({
       tag: 'math',
       getAttrs: (el: HTMLElement) => {
         const m = parseMathml(el);
-        return { latex: m.latex ?? astToLatex(m.ast), display: m.display };
+        return { latex: m.latex ?? astToLatex(m.ast), display: m.display, displayStyle: m.displayStyle };
       },
     }];
   },
@@ -139,20 +147,21 @@ export const Formula = Node.create({
 /** A formula's face on its span: the typeset <math>, in the box a file stored for it
  *  (the node view's, and the static print page's). */
 export function renderFormula(dom: HTMLElement, attrs: Record<string, unknown>): void {
-  dom.innerHTML = formulaMathml(attrs.latex as string, !!attrs.display);
+  const style = (attrs.displayStyle ?? null) as boolean | null;
+  dom.innerHTML = formulaMathml(attrs.latex as string, !!attrs.display, style);
   lowerAccents(dom);
-  fitWhenPlaced(dom, `${attrs.display ? 1 : 0}${attrs.latex}`);
   // A stored box sets the line as the file's own layout did; the formula is centred in it.
   const { width, height, drop } = attrs as unknown as FormulaAttrs;
   const sized = !!width && !!height;
   dom.classList.toggle('formula-sized', sized);
   dom.classList.toggle('formula-mid', sized && drop == null);
   const margin = inlineMargin(attrs.wrapDist);
-  if (!sized) { dom.setAttribute('style', margin && `margin:${margin}`); return; }
+  if (!sized) dom.setAttribute('style', margin && `margin:${margin}`);
   // Centred on the character area the box only adds what it is taller than the line
   // (editor.css); with a drop its bottom hangs that far below the baseline.
-  dom.style.cssText = `width:${cmToPx(width!)}px;` + (drop == null ? `--fh:${cmToPx(height!)}px`
+  else dom.style.cssText = `width:${cmToPx(width!)}px;` + (drop == null ? `--fh:${cmToPx(height!)}px`
     : `height:${cmToPx(height!)}px;vertical-align:calc(${-cmToPx(drop)}px - var(--fx, 0px))`) + (margin && `;margin:${margin}`);
+  fitWhenPlaced(dom, `${attrs.display ? 1 : 0}${style == null ? '' : +style}${sized ? `${width}x${height}` : ''}|${attrs.latex}`);
 }
 
 // Node view: the typeset <math>. Double-click reopens the dialog on this formula.
@@ -170,7 +179,7 @@ class FormulaView {
     this.dom.addEventListener('dblclick', (e) => {
       e.preventDefault();
       window.dispatchEvent(new CustomEvent(EDIT_FORMULA_EVENT, {
-        detail: { pos: getPos(), latex: this.node.attrs.latex, display: this.node.attrs.display },
+        detail: { pos: getPos(), latex: this.node.attrs.latex, display: this.node.attrs.display, displayStyle: this.node.attrs.displayStyle },
       }));
     });
   }
@@ -181,7 +190,7 @@ class FormulaView {
 
   update(node: PMNode) {
     if (node.type.name !== 'formula') return false;
-    if ((['latex', 'display', 'width', 'height', 'drop', 'wrapDist'] as const).some((k) => node.attrs[k] !== this.node.attrs[k])) {
+    if ((['latex', 'display', 'displayStyle', 'width', 'height', 'drop', 'wrapDist'] as const).some((k) => node.attrs[k] !== this.node.attrs[k])) {
       this.node = node;
       this.dom.setAttribute('data-formula', (node.attrs.latex as string) ?? '');
       if (node.attrs.display) this.dom.setAttribute('data-display', 'true');
