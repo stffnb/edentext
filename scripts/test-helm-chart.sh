@@ -50,6 +50,7 @@ assert_contains "$workdir/default.yaml" 'containerPort: 8080' 'container does no
 assert_contains "$workdir/default.yaml" 'readinessProbe:' 'default render has no readiness probe'
 assert_contains "$workdir/default.yaml" 'livenessProbe:' 'default render has no liveness probe'
 assert_not_contains "$workdir/default.yaml" '^kind: Ingress$' 'Ingress is enabled by default'
+assert_contains "$workdir/default.yaml" 'include /etc/nginx/conf.d/edentext-text\*\.conf;' 'nginx config does not include the text-file snippet'
 
 printf '%s\n' 'Rendering YAML-coercible label values as strings'
 helm template true "$chart" --namespace edentext > "$workdir/coercible-label.yaml"

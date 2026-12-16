@@ -13,6 +13,9 @@ data:
     http {
       include /etc/nginx/mime.types;
       default_type application/octet-stream;
+      # The image's snippet: text files as UTF-8, NOTICE.md as text (docker/edentext-text.conf).
+      # A glob, so an image from before it still starts.
+      include /etc/nginx/conf.d/edentext-text*.conf;
       sendfile on;
       server_tokens off;
 
