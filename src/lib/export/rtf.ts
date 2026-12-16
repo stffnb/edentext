@@ -24,6 +24,7 @@ import { asTextWarp, FONTWORK_MODIFIERS, type TextWarp } from '../utils/textWarp
 import { TEXTBOX_PADDING_CM } from '../editor/extensions/textBox';
 import { wrapGap } from '../editor/extensions/image';
 import { rtfMath } from '../math/rtfMath';
+import { formulaFonts, type FormulaFonts } from '../math/formulaFonts';
 import { DEFAULT_NOTE_SETTINGS, type NoteFormat, type NoteRestart, type NoteSettings } from '../storage/noteSettings';
 
 // The underline mark's control word: words only, a thick shape, else the shape.
@@ -55,8 +56,9 @@ export interface RtfPage {
 /** A formula drawn as a PNG, its size in CSS px. */
 export interface MathPicture { png: Uint8Array; width: number; height: number }
 
-/** What a formula's picture depends on: its source, kind, size in pt, style and spacing. */
-export const formulaKey = (latex: string, display: boolean, sizePt: number, style: boolean | null = null, spacing: 'lo' | null = null) => `${display ? 1 : 0}${style == null ? '' : +style}${spacing ?? ''}|${sizePt}|${latex}`;
+/** What a formula's picture depends on: its source, kind, size in pt, style, spacing and object fonts. */
+export const formulaKey = (latex: string, display: boolean, sizePt: number, style: boolean | null = null, spacing: 'lo' | null = null, fonts: FormulaFonts | null = null) => `${display ? 1 : 0}${style == null ? '' : +style}${spacing ?? ''}${fonts ? JSON.stringify(fonts) : ''}|${sizePt}|${latex}`;
+const fontsOf = (n: { attrs?: Record<string, unknown> }): FormulaFonts | null => formulaFonts(n.attrs?.fonts);
 const styleOf = (n: { attrs?: Record<string, unknown> }): boolean | null => (typeof n.attrs?.displayStyle === 'boolean' ? n.attrs.displayStyle : null);
 const spacingOf = (n: { attrs?: Record<string, unknown> }): 'lo' | null => (n.attrs?.spacing === 'lo' ? 'lo' : null);
 // A node's or its JSON's marks: the mark type a name in JSON, a type in a node.
@@ -589,7 +591,7 @@ class RtfWriter {
         const latex = String(n.attrs.latex ?? '');
         if (!latex.trim()) return '';
         // A reader without RTF math shows the picture; one with it skips `\mmathPict`.
-        const pic = this.mathPictures?.get(formulaKey(latex, n.attrs.display === true, formulaSizePt(n), styleOf(n), spacingOf(n)));
+        const pic = this.mathPictures?.get(formulaKey(latex, n.attrs.display === true, formulaSizePt(n), styleOf(n), spacingOf(n), fontsOf(n)));
         const size = pic && pictureSize(pic.png, 'png');
         const pict = pic && size ? `{\\mmathPict{\\pict\\pngblip\\picw${size.w}\\pich${size.h}\\picwgoal${Math.round(pic.width * 15)}\\pichgoal${Math.round(pic.height * 15)}\n${hexLines(pic.png)}\n}}` : '';
         return rtfMath(parseLatex(latex), n.attrs.display === true, rtfText, pict, (hex) => this.color(hex));
@@ -1035,14 +1037,14 @@ const rtfPicture = (a: Record<string, unknown> | undefined) => /^data:image\/(pn
 /** Every formula in `v` (document or zone JSON) drawn as a picture by the browser
  *  (`formulaPicture.ts`), for RTF's `\mmathPict`; a formula it cannot draw has none. */
 export async function mathPictures(v: unknown): Promise<Map<string, MathPicture>> {
-  const want = new Map<string, { latex: string; display: boolean; sizePt: number; style: boolean | null; spacing: 'lo' | null }>();
+  const want = new Map<string, { latex: string; display: boolean; sizePt: number; style: boolean | null; spacing: 'lo' | null; fonts: FormulaFonts | null }>();
   const walk = (x: unknown): void => {
     if (Array.isArray(x)) { x.forEach(walk); return; }
     if (!x || typeof x !== 'object') return;
     const n = x as Json;
     if (n.type === 'formula' && typeof n.attrs?.latex === 'string' && n.attrs.latex.trim()) {
       const display = n.attrs.display === true, sizePt = formulaSizePt(n);
-      want.set(formulaKey(n.attrs.latex, display, sizePt, styleOf(n), spacingOf(n)), { latex: n.attrs.latex, display, sizePt, style: styleOf(n), spacing: spacingOf(n) });
+      want.set(formulaKey(n.attrs.latex, display, sizePt, styleOf(n), spacingOf(n), fontsOf(n)), { latex: n.attrs.latex, display, sizePt, style: styleOf(n), spacing: spacingOf(n), fonts: fontsOf(n) });
     }
     Object.values(n).forEach(walk);
   };
@@ -1051,7 +1053,7 @@ export async function mathPictures(v: unknown): Promise<Map<string, MathPicture>
   if (!want.size) return out;
   const { latexPicture } = await import('./formulaPicture');
   for (const [key, f] of want) {
-    const pic = await latexPicture(f.latex, f.display, f.sizePt, f.style, f.spacing).catch(() => null);
+    const pic = await latexPicture(f.latex, f.display, f.sizePt, f.style, f.spacing, f.fonts).catch(() => null);
     if (pic) out.set(key, { png: pic.png, width: pic.width, height: pic.height });
   }
   return out;

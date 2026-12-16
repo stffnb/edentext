@@ -611,9 +611,9 @@ describe.skipIf(!SOFFICE)('LibreOffice round-trip (needs soffice on PATH)', () =
     const loLossy: Record<string, string> = { '\\bar{x}': '\\overline{x}', '\\bigcup_{i=1}^{n} A_{i}': 'i=1nA_{i}', 'x\\text{a^b c}y': 'xa\\^bcy',
       '\\int\\limits_{0}^{1} x': '\\int_{0}^{1} x', '\\sum\\nolimits_{i} x': '\\sum_{i} x', '\\textcolor{red}{a+b}': 'a+b', 'a\\textcolor[HTML]{1E90FF}{x}': 'ax',
       '\\underset{i}{\\overset{n}{x+y}}': 'x+\\underset{i}{\\overset{n}{y}}', '\\phantom{a}+b': '+b', 'b{\\tiny a}': 'ba', 'b{\\mathsize{16pt} a}': 'ba', '{\\Large x}': 'x', '\\mathit{pdf}(x)': 'pdf(x)',
-      // Its column alignment (m:mcJc) too; a word operator reaches OMML as a name with its lower limit.
+      // Its column alignment (m:mcJc) too; a word operator comes back as letters under and over its limits.
       '\\begin{array}{rl}a+b & c \\\\ \\multicolumn{1}{c}{d} & e\\end{array}': '\\begin{matrix}a+b & c \\\\ d & e\\end{matrix}',
-      '\\operatorname{Op}\\limits_{0}^{1} a': '\\underset{0}{Op}a' };
+      '\\operatorname{Op}\\limits_{0}^{1} a': '\\underset{0}{\\overset{1}{Op}}a' };
     const lostDocx = constructs.map((src, i) => [src, viaDocx[2 + i]?.attrs?.latex]).filter(([src, got]) => src !== got && loLossy[src] !== got).map(([a, b]) => `${a} → ${b}`);
     check('LO math: every construct survives DOCX', viaDocx.length === found.length && lostDocx.length === 0, lostDocx);
   });

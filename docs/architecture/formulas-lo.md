@@ -42,7 +42,8 @@ StarMath parser was not needed, since the MathML is otherwise complete.
   `matrix` (the matrix's `align`: LaTeX `array` with `\multicolumn`, MathML `columnalign` plus
   `text-align` for Gecko/WebKit and `justify-items` for Chromium, OMML per column), `oper Op`'s name
   (only "O" is written; `\operatorname{Op}\limits`), and `a wideslash b` (an empty `<mrow/>`; drawn
-  as a raised a, a large slash, a lowered b). OMML keeps a word operator's lower limit only.
+  as a raised a, a large slash, a lowered b). OMML writes a word operator as a function name under
+  and over its limits, read back as the operator.
 - **Text mode** (`IsTextMode`): limits beside the sign, fractions small, so it imports as not display
   style; an inline formula spaced `lo` that is not display style writes it back.
 - **Older files** prefix every attribute (`math:stretchy`, `math:encoding`): each is read plain
@@ -120,7 +121,10 @@ pair as `left( right)`: drawn so on screen (`pairBrackets`), written back with t
 own `( … )` (a lone bracket stays `\(`); its MathML keeps `stretchy="false"`, as LibreOffice's.
 A headless re-save resets the object's settings (probed in 26.8: base size and this alike, a LibreOffice bug).
 WebKit then drew a stretched or large sign in another face (⇌ blank, ∫ text-sized), so
-there every `mo` names STIX itself; in Gecko that broke the integral, so only there.
+there every `mo` names STIX itself; in Gecko that broke the integral, so only there. Gecko sets
+a script whose own element names a face at full size (`ϕ_top` 13.6 px against 9.5), so there such
+a token gets an `mrow` around it; and it draws ⊕ ⊖ ⊗ ⊙ as large operators in display style
+(`largeop="false"`). The RTF picture is drawn with the object's base size and faces as the page.
 Word has no per-formula font: OMML's `m:mathFont` is one math font for the document, so DOCX drops it.
 
 ## The stored box

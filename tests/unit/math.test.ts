@@ -302,7 +302,7 @@ describe('OMML', () => {
   });
 
   it('round-trips our own output', () => {
-    for (const src of ['\\frac{a}{b}', 'x_{i}^{2}', '\\sqrt[3]{x}', '\\sum_{i=1}^{n} x', '\\left(a+b\\right)', ...CONSTRUCTS]) {
+    for (const src of ['\\frac{a}{b}', 'x_{i}^{2}', '\\sqrt[3]{x}', '\\sum_{i=1}^{n} x', '\\left(a+b\\right)', '\\operatorname{Op}\\limits_{0}^{1} a', ...CONSTRUCTS]) {
       const el = parseXml(ommlDocument(parseLatex(src)));
       expect(astToLatex(parseOmml(el).ast), src).toBe(src);
     }

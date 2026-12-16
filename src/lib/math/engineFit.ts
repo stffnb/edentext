@@ -188,6 +188,7 @@ const webkit = typeof CSS !== 'undefined' && CSS.supports('hanging-punctuation: 
 // by the slant (STIX Two Math's italic, ~12°) at half the letter's height.
 const gecko = typeof CSS !== 'undefined' && CSS.supports('-moz-appearance: none');
 const SLANT = 0.21;
+const SCRIPTED = /^(msub|msup|msubsup|munder|mover|munderover|mmultiscripts|mfrac|mroot)$/;
 const TALL = /[A-Zbdfhklt\u0391-\u03a9\u03b2\u03b4\u03b6\u03b8\u03bb\u03be\u03c6\u03c8]/;
 
 /** Puts accents where the engine misplaces them under `root`: WebKit's narrow ones down onto
@@ -213,6 +214,19 @@ export function lowerAccents(root: ParentNode): void {
   if (gecko) {
     // Gecko spaces a table by its attributes on top of the cells' padding (a 3-row one 78px against 54).
     root.querySelectorAll('mtable').forEach((t) => { t.setAttribute('rowspacing', '0'); t.setAttribute('columnspacing', '0'); });
+    // Gecko maps an italic mathvariant to math letters, which a text face lacks; a name set
+    // in the face's italic needs none. A face named on a script itself kept it at full size
+    // (scaled only below the element that steps the script level), so it gets an mrow.
+    root.querySelectorAll('[mathvariant="italic"][style*="font-style"]').forEach((e) => e.removeAttribute('mathvariant'));
+    // Its operator table makes the circled signs and ⨝ large in display style; the others' does not.
+    root.querySelectorAll('mo:not([largeop])').forEach((mo) => { if (/^[⊕⊖⊗⊙⨝⨞]$/u.test(mo.textContent ?? '')) mo.setAttribute('largeop', 'false'); });
+    root.querySelectorAll('mi[style*="font-family"], mn[style*="font-family"], mtext[style*="font-family"]').forEach((e) => {
+      const p = e.parentElement;
+      if (!p || !SCRIPTED.test(p.localName) || (p.localName !== 'mfrac' && p.firstElementChild === e)) return;
+      const row = e.ownerDocument.createElementNS(e.namespaceURI, 'mrow');
+      p.replaceChild(row, e);
+      row.appendChild(e);
+    });
     // Gecko sets a brace 0.05em further off its base, an under-brace's label 0.1em lower and
     // an over-brace's 0.05em higher (moved, as a margin there moved it 0.2em).
     root.querySelectorAll<HTMLElement>('mo').forEach((mo) => {

@@ -52,11 +52,11 @@ export function astToOmml(n: MathNode): string {
       return `<m:d><m:dPr><m:begChr m:val="${attr(n.open)}"/><m:endChr m:val="${attr(n.close)}"/><m:ctrlPr/></m:dPr>${slot('m:e', n.x)}</m:d>`;
     case 'nary': {
       // A named limit operator (lim) is no n-ary sign in OMML: Word writes the name with its
-      // limit under it as the name of a function.
+      // limit under it as the name of a function (both limits nested, as over any base).
       if (Array.from(n.op).length > 1) {
         const name = astToOmml({ k: 'txt', s: n.op, kind: 'f' });
-        const lim = n.lo ? `<m:limLow><m:limLowPr><m:ctrlPr/></m:limLowPr><m:e>${name}</m:e>${slot('m:lim', n.lo)}</m:limLow>`
-          : n.hi ? `<m:limUpp><m:limUppPr><m:ctrlPr/></m:limUppPr><m:e>${name}</m:e>${slot('m:lim', n.hi)}</m:limUpp>` : name;
+        const upp = n.hi ? `<m:limUpp><m:limUppPr><m:ctrlPr/></m:limUppPr><m:e>${name}</m:e>${slot('m:lim', n.hi)}</m:limUpp>` : name;
+        const lim = n.lo ? `<m:limLow><m:limLowPr><m:ctrlPr/></m:limLowPr><m:e>${upp}</m:e>${slot('m:lim', n.lo)}</m:limLow>` : upp;
         return `<m:func><m:funcPr><m:ctrlPr/></m:funcPr><m:fName>${lim}</m:fName>${slot('m:e', n.x)}</m:func>`;
       }
       const pr =
@@ -230,7 +230,12 @@ export function parseOmmlNode(el: Element): MathNode {
       const hi = mOn(pr, 'supHide') ? undefined : part(el, 'sup');
       return { k: 'nary', op, lo: nonEmpty(lo), hi: nonEmpty(hi), x: part(el, 'e'), under };
     }
-    case 'func': return row([part(el, 'fName'), part(el, 'e')]);
+    case 'func': {
+      // A word under or over its limits is an operator of its own (\operatorname{Op}\limits).
+      const name = part(el, 'fName'), x = part(el, 'e');
+      const word = name.k === 'script' && name.lim && name.base.k === 'txt' && name.base.kind === 'f' && Array.from(name.base.s).length > 1;
+      return word ? { k: 'nary', op: (name.base as { s: string }).s, lo: name.sub, hi: name.sup, x, under: true } : row([name, x]);
+    }
     // Word omits the circumflex, the default accent, and the bottom position of a bar.
     case 'acc': return accentNode(accentOf(mVal(mChild(el, 'accPr'), 'chr') ?? '̂') ?? 'hat', part(el, 'e'));
     case 'bar': return { k: 'acc', name: mVal(mChild(el, 'barPr'), 'pos') === 'top' ? 'overline' : 'underline', x: part(el, 'e') };
