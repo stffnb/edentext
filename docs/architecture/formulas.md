@@ -6,9 +6,8 @@ round-tripping to an embedded ODF formula object and to Word's OMML.
 A formula is a **leaf** atom, so `updateFormula` builds its transaction with `atomAttrTr`
 (`image.ts`, shared with the frames): `setNodeMarkup` replaces a leaf outright, and without
 putting the node selection back the dialog deselects the formula it just edited.
-It is `draggable`, as a picture is: a press on it starts ProseMirror's node drag, which moves
-it to the drop position (a recorded move with changes on); its view's own `selectNode` never
-sets the draggable flag ProseMirror gives a selected node otherwise.
+It is `draggable`, as a picture is: a press starts ProseMirror's node drag to the drop position (a
+recorded move with changes on); its view's `selectNode` never sets ProseMirror's draggable flag.
 
 ## One LaTeX string is the model
 
@@ -113,15 +112,14 @@ off each side. Table columns are 0.8em apart, none at the edges (inline padding,
 The global reset (`global.css`) leaves MathML's own padding alone (`math * { padding: revert }`):
 a matrix spaces its cells and a fraction its bar by padding, and without it `1 2` read as `12`.
 
-**As a picture** (`export/formulaPicture.ts`): the `<math>` copied into an SVG `foreignObject`
-with STIX Two Math as data (a picture loads nothing from outside), drawn to a canvas, which a
-`data:` SVG taints in no engine (probed in Chromium, Firefox, WebKit); scaled by a CSS transform,
-as WebKit draws a foreignObject's HTML 1:1 whatever the viewBox. Its box is the union of every
-part's (an inline `<math>`'s own box is only its line's in Firefox). WebKit resolves the picture's
-`decode()` before the faces inside it are loaded and draws their text blank till then (a root lost its
-sign and scripts in the raster PDF, after a long session): a strip under the formula holds a letter
-in each face, and the canvas waits until every one shows (3 s at most), then leaves the strip out. The raster PDF and print lay
-it over the formula (html2canvas draws MathML blank in Chromium, as loose text elsewhere).
+**As a picture** (`export/formulaPicture.ts`): the `<math>` copied into an SVG `foreignObject` with
+STIX Two Math as data (a picture loads nothing from outside), drawn to a canvas, which a `data:`
+SVG taints in no engine (probed in Chromium, Firefox, WebKit); scaled by a CSS transform, as WebKit
+draws a foreignObject's HTML 1:1 whatever the viewBox. Its box is the union of every part's (an
+inline `<math>`'s own box is only its line's in Firefox). WebKit resolves `decode()` before the
+faces inside are loaded and draws their text blank: a strip under the formula holds a letter per
+face, the canvas waits until each shows (3 s at most) and leaves the strip out. The raster PDF and
+print lay it over the formula (html2canvas draws MathML blank in Chromium, as loose text elsewhere).
 
 ## ODF
 
