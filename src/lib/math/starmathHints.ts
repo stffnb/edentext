@@ -32,8 +32,9 @@ function each(n: MathNode, fn: (n: MathNode) => void): void {
 const GREEK = /^[Α-Ωα-ωϑϕϖϱϵ]$/u;
 
 /** The tree with what `sm` says and its MathML lost put back (changes `ast` in place). */
-export function applyStarMathHints(ast: MathNode, sm: string): MathNode {
+export function applyStarMathHints(ast: MathNode, sm: string, bareNames: MathNode[] = []): MathNode {
   const ws = words(sm);
+  identifiers(ws, bareNames);
   const accs: MathNode[] = [], greek: MathNode[] = [], lostBinoms: MathNode[] = [];
   each(ast, (n) => {
     if (n.k === 'acc') accs.push(n);
@@ -72,6 +73,24 @@ export function applyStarMathHints(ast: MathNode, sm: string): MathNode {
     });
   }
   return ast;
+}
+
+// StarMath's function words, drawn upright; any other word is an italic identifier.
+const SM_FUNCS = new Set(['sin', 'cos', 'tan', 'cot', 'sinh', 'cosh', 'tanh', 'coth', 'arcsin', 'arccos', 'arctan',
+  'arccot', 'arsinh', 'arcosh', 'artanh', 'arcoth', 'ln', 'exp', 'log', 'lim', 'liminf', 'limsup']);
+
+// Older LibreOffice writes `df` and `func df` both as a bare <mi>df</mi>, drawing only the
+// first italic: each such name is found among the words in order and set italic unless
+// a `func`/`nitalic` precedes it or it is a function word.
+function identifiers(ws: string[], names: MathNode[]): void {
+  let at = 0;
+  for (const n of names) {
+    if (n.k !== 'txt') continue;
+    const i = ws.indexOf(n.s, at);
+    if (i < 0) continue;
+    at = i + 1;
+    if (!SM_FUNCS.has(n.s) && ws[i - 1] !== 'func' && ws[i - 1] !== 'nitalic' && /^[A-Za-z]+$/.test(n.s)) n.kind = 'i';
+  }
 }
 
 // `overstrike x`: LibreOffice's MathML keeps the operand alone. Its text is found in the

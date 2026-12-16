@@ -207,6 +207,8 @@ const SIGNS = /^(?:(?![|‖⟨⟩⌊⌋⌈⌉])[\p{Sm}*\-])+$/u;
 // The mathvariant an <mstyle> sets on the tokens inside it (LibreOffice's bold, ital).
 let inherited: string | null = null;
 let fromStarMath = false;
+// Several-letter <mi>s with no variant: StarMath tells an identifier (italic) from `func df`.
+let bareNames: MathNode[] = [];
 
 // mathsize as a size switch: LibreOffice writes points against its 12pt base.
 const NAMED_SIZE: Record<string, number> = { small: 0.8, normal: 1, big: 1.2 };
@@ -252,7 +254,9 @@ function parseElement(el: Element): MathNode {
       // a Latin letter marked upright is too (LibreOffice's func e, chemistry).
       const name = variant !== 'italic' && (FUNCS.includes(s) || s === 'lim');
       const upright = (variant === 'normal' && /^[A-Za-z]$/.test(s)) || ((variant == null || variant === 'normal') && Array.from(s).length > 1);
-      return { k: 'txt', s, kind: name || upright ? 'f' : classify(Array.from(s)[0] ?? 'x') };
+      const node: MathNode = { k: 'txt', s, kind: name || upright ? 'f' : classify(Array.from(s)[0] ?? 'x') };
+      if (fromStarMath && !name && variant == null && upright) bareNames.push(node);
+      return node;
     }
     case 'mn': return inherited && inherited !== 'normal' && inherited !== 'italic' ? varied(el.textContent ?? '', inherited, false) : txt(el.textContent ?? '', 'n');
     // LibreOffice writes the minus and the asterisk typed as - and * as their math signs.
@@ -400,12 +404,15 @@ export function parseMathml(mathEl: Element): { latex: string | null; ast: MathN
     .find(e => e.localName === 'annotation' && e.getAttribute('encoding') === 'application/x-tex');
   const sm = Array.from(mathEl.getElementsByTagName('*')).find(e => e.localName === 'annotation' && e.getAttribute('encoding') === 'StarMath 5.0');
   fromStarMath = !!sm?.textContent && !ann;
+  bareNames = [];
   let ast: MathNode;
   try { ast = parseMathmlNode(mathEl); } finally { fromStarMath = false; }
+  const names = bareNames;
+  bareNames = [];
   return {
     // Normalized: a trimmed source can lose the space a symbol's name ends in (\beta ).
     latex: ann?.textContent?.trim() ? astToLatex(parseLatex(ann.textContent)) : null,
-    ast: sm?.textContent && !ann ? applyStarMathHints(ast, sm.textContent) : ast,
+    ast: sm?.textContent && !ann ? applyStarMathHints(ast, sm.textContent, names) : ast,
     display: mathEl.getAttribute('display') === 'block',
     spacing: mathEl.getAttribute('data-spacing') === 'lo' ? 'lo' : null,
     displayStyle: ({ true: true, false: false } as Record<string, boolean>)[mathEl.getAttribute('displaystyle')?.trim() ?? ''] ?? null,

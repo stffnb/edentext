@@ -182,6 +182,9 @@ describe('MathML', () => {
     expect(lo('<mrow><mi>x</mi><mo>+</mo><mi mathvariant="italic">acb</mi></mrow>', 'x + overstrike acb')).toBe('x+\\sout{\\mathit{acb}}');
     expect(lo('<mstyle mathvariant="normal"><mrow><mi>a</mi></mrow></mstyle>', 'nbold a')).toBe('a');
     expect(lo('<mstyle mathvariant="normal"><mi mathvariant="normal">a</mi></mstyle>', 'nitalic a')).toBe('\\text{a}');
+    // Older files write an identifier and `func` alike as a bare <mi>: only the identifier is italic.
+    const df = '<mrow><mi>df</mi><mi>df</mi><mi>arcoth</mi></mrow>';
+    expect(lo(df, 'df func df arcoth')).toBe('\\mathit{df}\\text{df}\\text{arcoth}');
     // Its braces, phantoms and sizes in points against its 12pt base.
     expect(lo('<mover><mover><mrow><mi>b</mi></mrow><mo stretchy="false">⏞</mo></mover><mi>a</mi></mover>', '{b} overbrace a')).toBe('\\overbrace{b}^{a}');
     expect(lo('<munder><munder><mi>b</mi><mo stretchy="false">⏟</mo></munder><mi>f</mi></munder>', '{b} underbrace f')).toBe('\\underbrace{b}_{f}');
