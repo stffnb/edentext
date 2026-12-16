@@ -151,6 +151,23 @@ const stateOf = (c) => c.page.evaluate((letters) => {
     blocks: blocks.join('\n'),
   };
 }, LETTERS);
+// Each client's selection and the browser's own, by element path from the editor root,
+// so a dump shows a caret the browser left outside ProseMirror's (a table's wrapper).
+const selOf = (c) => c.page.evaluate(() => {
+  const root = document.querySelector('.tiptap-host .tiptap'), ed = root?.editor;
+  const path = (n) => {
+    const out = [];
+    let x = n;
+    for (; x && x !== root; x = x.parentNode) out.unshift(x.nodeType === 3 ? '#text' : `${x.nodeName.toLowerCase()}${x.className && typeof x.className === 'string' ? `.${x.className.trim().split(/\s+/).join('.')}` : ''}`);
+    return x === root ? out.join(' > ') : `outside: ${out.join(' > ')}`;
+  };
+  const s = ed?.state.selection, d = document.getSelection();
+  return {
+    pm: s ? { type: s.constructor.name, json: s.toJSON() } : null,
+    dom: d?.anchorNode ? { anchor: `${path(d.anchorNode)} @${d.anchorOffset}`, focus: `${path(d.focusNode)} @${d.focusOffset}` } : null,
+    focused: !!ed?.view.hasFocus(),
+  };
+}).catch((e) => String(e).slice(0, 80));
 // The schema's check, and every table rectangular (rowspans counted).
 const validity = (c) => c.page.evaluate(() => {
   const ed = document.querySelector('.tiptap-host .tiptap').editor;
@@ -225,7 +242,7 @@ async function calm(cs, ops) {
       for (const [id, items] of Y.createDeleteSetFromStructStore(d.store).clients) del[id] = items.reduce((n, i) => n + i.len, 0);
       return { me: d.clientID, sv: Object.fromEntries(Y.decodeStateVector(Y.encodeStateVector(d))), del, pending: !!(d.store.pendingStructs || d.store.pendingDs) };
     }).catch(() => null)));
-    await writeFile(join(tmpdir(), `soak-${seed}-${roundNo}-diverged.json`), JSON.stringify({ a: JSON.parse(a), b: JSON.parse(b), svs }));
+    await writeFile(join(tmpdir(), `soak-${seed}-${roundNo}-diverged.json`), JSON.stringify({ a: JSON.parse(a), b: JSON.parse(b), svs, selections: await Promise.all(cs.map(selOf)) }));
     const svOf = (x) => JSON.stringify(Object.entries(x?.sv ?? {}).sort());
     const delOf = (x) => JSON.stringify(Object.entries(x?.del ?? {}).sort());
     const why = `${svs.every((x) => svOf(x) === svOf(svs[0])) ? 'same state vectors' : `state vectors differ: ${cs.map((c, i) => `${c.name} ${svOf(svs[i])}`).join(' ')}`}, ${svs.every((x) => delOf(x) === delOf(svs[0])) ? 'same deletions' : `deletions differ: ${cs.map((c, i) => `${c.name} ${delOf(svs[i])}`).join(' ')}`}${svs.some((x) => x?.pending) ? `, pending: ${svs.map((x) => x?.pending).join('|')}` : ''}, ${one('body') ? 'same Yjs body' : 'Yjs bodies differ'}${states.some((x) => x.invalid) ? `, invalid content: ${states.map((x) => x.invalid).join('|')}` : ''}`;
@@ -240,7 +257,7 @@ async function calm(cs, ops) {
     const blocks = await Promise.all(cs.map((c) => c.page.evaluate(() => [...document.querySelector('.tiptap-host .tiptap').children]
       .map((b) => ({ at: `${b.offsetTop}+${b.offsetHeight}`, html: b.outerHTML })))));
     const file = join(tmpdir(), `soak-${seed}-${roundNo}-pages.json`);
-    await writeFile(file, JSON.stringify({ doc: JSON.parse(await docJson(cs[0])), storage: await cs[0].page.evaluate(() => ({ ...localStorage })), spacers, blocks }));
+    await writeFile(file, JSON.stringify({ doc: JSON.parse(await docJson(cs[0])), storage: await cs[0].page.evaluate(() => ({ ...localStorage })), spacers, blocks, selections: await Promise.all(cs.map(selOf)) }));
     report('pages', `${desc} (${file})`, { ops });
   }
   const sent = states.map((s) => s.sent);
@@ -369,7 +386,7 @@ try {
       const st = await calm(cs, ops);
       console.log(`seed ${seed} on ${doc}, round ${roundNo}${what ? ` (${what})` : ''}: ${ops.length} ops, ${st === 'reset' ? 'session restarted' : `${st.pages} pages, letters ${st.letters}`}`);
       if (st === 'reset') {
-        await writeFile(join(tmpdir(), `soak-${seed}-${roundNo}-ops.json`), JSON.stringify(cs.map((c) => ({ name: c.name, log: c.log }))));
+        await writeFile(join(tmpdir(), `soak-${seed}-${roundNo}-ops.json`), JSON.stringify(await Promise.all(cs.map(async (c) => ({ name: c.name, log: c.log, selection: await selOf(c) })))));
         link = await restart(cs);
         await calm(cs, []);
       }
