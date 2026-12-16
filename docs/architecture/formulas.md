@@ -117,7 +117,10 @@ a matrix spaces its cells and a fraction its bar by padding, and without it `1 2
 with STIX Two Math as data (a picture loads nothing from outside), drawn to a canvas, which a
 `data:` SVG taints in no engine (probed in Chromium, Firefox, WebKit); scaled by a CSS transform,
 as WebKit draws a foreignObject's HTML 1:1 whatever the viewBox. Its box is the union of every
-part's (an inline `<math>`'s own box is only its line's in Firefox). The raster PDF and print lay
+part's (an inline `<math>`'s own box is only its line's in Firefox). WebKit resolves the picture's
+`decode()` before the faces inside it are loaded and draws their text blank till then (a root lost its
+sign and scripts in the raster PDF, after a long session): a strip under the formula holds a letter
+in each face, and the canvas waits until every one shows (3 s at most), then leaves the strip out. The raster PDF and print lay
 it over the formula (html2canvas draws MathML blank in Chromium, as loose text elsewhere).
 
 ## ODF

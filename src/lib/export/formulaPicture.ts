@@ -66,6 +66,30 @@ function inkBox(math: Element): DOMRect {
   return l === Infinity ? new DOMRect() : new DOMRect(l, t, r - l, b - t);
 }
 
+// A probe cell's side (px) in the strip under a picture.
+const PROBE = 24;
+
+// WebKit resolves an SVG picture's decode() before its own faces are in, and draws their text
+// blank till then (a root lost its sign and scripts): wait until each face's probe letter shows.
+async function facesShown(img: HTMLImageElement, top: number, width: number, faces: number, limitMs = 3000): Promise<void> {
+  const probe = document.createElement('canvas');
+  probe.width = width;
+  probe.height = PROBE;
+  const ctx = probe.getContext('2d', { willReadFrequently: true })!;
+  const start = performance.now();
+  for (;;) {
+    ctx.clearRect(0, 0, width, PROBE);
+    ctx.drawImage(img, 0, top, width, PROBE, 0, 0, width, PROBE);
+    const px = ctx.getImageData(0, 0, width, PROBE).data;
+    const inked = (cell: number) => {
+      for (let y = 0; y < PROBE; y++) for (let x = cell * PROBE; x < (cell + 1) * PROBE; x++) if (px[(y * width + x) * 4 + 3] > 64) return true;
+      return false;
+    };
+    if (Array.from({ length: faces }, (_, i) => i).every(inked) || performance.now() - start > limitMs) return;
+    await new Promise((r) => setTimeout(r, 20));
+  }
+}
+
 /** A laid-out <math> as a PNG at `scale` device px per CSS px, null where nothing shows. */
 export async function formulaPicture(math: Element, scale = 2): Promise<FormulaPicture | null> {
   const doc = math.ownerDocument;
@@ -99,18 +123,24 @@ export async function formulaPicture(math: Element, scale = 2): Promise<FormulaP
   const w = Math.ceil(ink.width + 2 * pad), h = Math.ceil(ink.height + 2 * pad);
   const dx = pad - (hostInk.left - hostBox.left), dy = pad - (hostInk.top - hostBox.top);
   // Scaled by a transform: WebKit draws a foreignObject's HTML at 1:1 whatever the viewBox.
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w * scale}" height="${h * scale}">`
+  // Under the formula a strip with a letter in each face, which the canvas leaves out.
+  const faces = ['STIX Two Math', ...families];
+  const W = Math.max(w * scale, faces.length * PROBE), H = h * scale + PROBE;
+  const probes = faces.map((f) => `<span style="display: inline-block; width: ${PROBE}px; text-align: center; font-family: '${f.replace(/['"<&]/g, '')}'">x</span>`).join('');
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">`
     + `<style>@font-face { font-family: 'STIX Two Math'; src: url(${await mathFace()}) format('woff2'); }${await textFaces(doc, families)}</style>`
-    + `<foreignObject x="0" y="0" width="${w * scale}" height="${h * scale}"><div xmlns="http://www.w3.org/1999/xhtml" `
+    + `<foreignObject x="0" y="0" width="${W}" height="${H}"><div xmlns="http://www.w3.org/1999/xhtml" `
     + `style="transform-origin: 0 0; transform: scale(${scale}) translate(${dx}px, ${dy}px); ${holderCss}">`
-    + `${new XMLSerializer().serializeToString(copy)}</div></foreignObject></svg>`;
+    + `${new XMLSerializer().serializeToString(copy)}</div><div xmlns="http://www.w3.org/1999/xhtml" style="position: absolute; left: 0; top: ${h * scale}px; `
+    + `font-size: ${PROBE * 0.6}px; line-height: ${PROBE}px; color: #000; white-space: nowrap; margin: 0; padding: 0">${probes}</div></foreignObject></svg>`;
   const img = new Image();
   img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
   await img.decode();
+  await facesShown(img, h * scale, W, faces.length);
   const canvas = doc.createElement('canvas');
   canvas.width = w * scale;
   canvas.height = h * scale;
-  canvas.getContext('2d')!.drawImage(img, 0, 0, canvas.width, canvas.height);
+  canvas.getContext('2d')!.drawImage(img, 0, 0, canvas.width, canvas.height, 0, 0, canvas.width, canvas.height);
   const url = canvas.toDataURL('image/png');
   const png = Uint8Array.from(atob(url.slice(url.indexOf(',') + 1)), (c) => c.charCodeAt(0));
   return { url, png, x: ink.left - own.left - pad, y: ink.top - own.top - pad, width: w, height: h };
