@@ -65,6 +65,16 @@ describe('DOCX bookmark targets', () => {
     )).content as unknown as N;
     expect(named(back, 'Heading')).toEqual(['_Ref1']);
   });
+
+  it('puts a bookmark around a field\'s result on the field, not on the run after it', () => {
+    const fld = (t: string) => `<w:r><w:fldChar w:fldCharType="${t}"/></w:r>`;
+    const back = importDocx(docxOf(
+      `<w:p><w:r><w:t>(</w:t></w:r>${fld('begin')}<w:r><w:instrText> SEQ Equation \\* ARABIC </w:instrText></w:r>${fld('separate')}`
+      + `<w:bookmarkStart w:id="4" w:name="_Ref2"/><w:r><w:t>1</w:t></w:r><w:bookmarkEnd w:id="4"/>${fld('end')}<w:r><w:t>)</w:t></w:r></w:p>`,
+    )).content as unknown as N;
+    expect(walk(back, 'sequenceField')[0]?.marks?.map((m: any) => m.attrs.name)).toEqual(['_Ref2']);
+    expect(named(back, ')')).toEqual([]);
+  });
 });
 
 describe('ODF bookmark and reference-mark targets', () => {

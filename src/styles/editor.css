@@ -2359,7 +2359,7 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
 }
 /* A field showing nothing (a hidden ODF field, a DOCX one without a result; foreignField.ts)
    takes no room; under the formatting marks it is a slim shaded mark, as hidden text shows. */
-.paper.show-formatting-marks .tiptap :is([data-foreign-field], [data-docinfo-field], [data-conditional-text], [data-hidden-paragraph]):empty {
+.paper.show-formatting-marks .tiptap :is([data-foreign-field], [data-docinfo-field], [data-conditional-text], [data-hidden-paragraph], .cross-ref-broken):empty {
   padding-inline: 0.15em;
 }
 

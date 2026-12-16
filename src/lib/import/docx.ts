@@ -2804,6 +2804,8 @@ function convertInline(p: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockD
     live: Node | null;
     kind: 'date' | 'seq' | 'shown' | 'zone' | 'form' | null;
     resultText: string;
+    // The bookmarks around its collapsed result: they mark the node that takes its place.
+    bookmarks?: Set<string>;
     // A legacy form field's w:ffData, and the marks of its result's first run.
     ff: Element | null;
     resultMarks?: Mark[];
@@ -2829,8 +2831,9 @@ function convertInline(p: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockD
     return null;
   };
   const sinkText = (f: FieldFrame, text: string) => {
-    if (f.mode === 'instr') f.instr += text;
-    else f.resultText += text;
+    if (f.mode === 'instr') { f.instr += text; return; }
+    f.resultText += text;
+    for (const o of ctx.openBookmarks.values()) { o.used = true; (f.bookmarks ??= new Set()).add(o.name); }
   };
 
   const pushText = (text: string, marks: Mark[]) => {
@@ -3033,6 +3036,9 @@ function convertInline(p: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockD
             else if (f.foreign) foreignFieldAt(f, marks);
             else if (!ctx.zone) node = indexEntryFromInstr(instr);
             if (node && f.locked) node = lockedField(node, f.resultText);
+            for (const name of node ? f.bookmarks ?? [] : []) {
+              if (!node!.marks?.some((m) => m.type === 'bookmark' && m.attrs?.name === name)) node!.marks = [...(node!.marks ?? []), { type: 'bookmark', attrs: { name } }];
+            }
             const into = sink();
             const outer = fields[fields.length - 1];
             if (outer?.mode === 'instr') outer.code += `{ ${f.code.trim()} }`;

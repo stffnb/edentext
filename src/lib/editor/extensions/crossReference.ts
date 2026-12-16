@@ -628,10 +628,12 @@ class CrossRefView {
     this.dom.dataset.crossRef = name;
     this.dom.dataset.format = isCrossRefFormat(node?.attrs?.format) ? node!.attrs.format : 'text';
     this.dom.dataset.text = text;
-    // A file whose reference never carried a target leaves nothing to show; both word
-    // processors put a marker in that gap rather than an invisible field.
-    this.dom.textContent = text || name;
+    // A reference with no result and no target shows nothing, as Word draws it until an
+    // update; the formatting marks show it as a slim mark (editor.css), named in its title.
+    this.dom.textContent = text;
     this.dom.classList.toggle('cross-ref-broken', !text);
+    if (text) this.dom.removeAttribute('title');
+    else this.dom.title = name;
   }
 
   // Scroll the target into view and drop the cursor into it.
