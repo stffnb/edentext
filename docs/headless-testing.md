@@ -35,7 +35,9 @@ document the schema accepts and undoes back to it. Its skip list is what leaves 
 TypeScript, so a page imports `src/` and `tests/` modules directly). A dev server `devServer`
 starts itself is first warmed: it requests the whole module graph, lazy chunks included,
 and its dependencies are bundled before the first page loads; a cold first load took long
-enough under load to time out a test's first click or `live` wait. The **layout run**
+enough under load to time out a test's first click or `live` wait. Its pages take no hot
+update: a source edited or merged mid-run remounted the editor away from a collab leg's
+bound Yjs doc, so nothing typed reached the other client. The **layout run**
 opens every corpus and showcase document plus `LAYOUT_SEEDS` fuzz seeds, holds the editor's
 page count against LibreOffice's PDF (`soffice` + `pdfinfo`, a page or a tenth of slack)
 and checks the rendered lines: none overlap, none sit in the page gap or past the sheet,

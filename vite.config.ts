@@ -161,6 +161,9 @@ export default defineConfig({
   // flatpak-builder output is a whole rootfs with symlink loops (var/run → /run).
   server: {
     watch: { ignored: ['**/desktop/flatpak/**'] },
+    // A leg's pages never take a hot update: a source edited mid-run would remount the
+    // editor away from what the test bound to it (a collab leg's Yjs doc).
+    ...(process.env.EDENTEXT_VITE_CACHE ? { hmr: false } : {}),
     // `npm run relay` beside the dev server, at the path a self-hosted image serves it.
     proxy: { '/relay': { target: `ws://localhost:${process.env.RELAY_PORT ?? 4390}`, ws: true } },
   },
