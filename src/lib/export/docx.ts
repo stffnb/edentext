@@ -1957,6 +1957,28 @@ function txbxBlockPPr(node: TiptapNode, indentTwip: number, numPr: string): stri
 
 // One paragraph/heading of a text box. `numPr` makes it a list item of one of the
 // numbering definitions minted for the box.
+// A box's line of pictures only, some of them standing free of the line, as one in-line
+// group of them all where the editor draws them: a box holds pictures only in its lines,
+// and one by one the free ones would take room in the line and push the rest onto more.
+function boxPictureRow(content: TiptapNode[]): TiptapNode[] {
+  const free = (c: TiptapNode) => c.attrs?.wrap !== 'inline' && c.attrs?.wrap !== 'topBottom';
+  if (content.length < 2 || !content.every((c) => c.type === 'image') || !content.some(free)) return content;
+  const size = (c: TiptapNode, k: 'width' | 'height', d: number) => (typeof c.attrs?.[k] === 'number' && (c.attrs[k] as number) > 0 ? c.attrs[k] as number : d);
+  const lineH = Math.max(0, ...content.filter((c) => !free(c)).map((c) => size(c, 'height', 150)));
+  let x = 0;
+  const placed = content.map((c) => {
+    const w = size(c, 'width', 200), h = size(c, 'height', 150);
+    if (!free(c)) { x += w; return { c, x: x - w, y: lineH - h, w, h }; }
+    const cm = (v: unknown) => (typeof v === 'number' ? (v * EMU_PER_CM) / EMU_PER_PX : 0);
+    return { c, x: cm(c.attrs?.wrapOffset), y: cm(c.attrs?.wrapOffsetY), w, h };
+  });
+  const x0 = Math.min(...placed.map((m) => m.x)), y0 = Math.min(...placed.map((m) => m.y));
+  const width = Math.max(...placed.map((m) => m.x + m.w)) - x0, height = Math.max(...placed.map((m) => m.y + m.h)) - y0;
+  const box = textBoxDocxDescriptor({ type: 'textBox', attrs: { width, height, wrap: 'inline' }, content: [] });
+  box.group = placed.map((m) => ({ x: Math.round((m.x - x0) * EMU_PER_PX), y: Math.round((m.y - y0) * EMU_PER_PX), pic: m.c }));
+  return [{ type: 'nestedBox', attrs: { box } }];
+}
+
 function txbxParagraphXml(node: TiptapNode, parts: TxbxParts, indentTwip = 0, numPr = ''): string {
   const attrs = node.attrs ?? {};
   // A list change has a form only where the paragraph was made a list, as in the body.
@@ -2002,7 +2024,8 @@ function txbxParagraphXml(node: TiptapNode, parts: TxbxParts, indentTwip = 0, nu
       if (e.last && id != null) ends.push(id);
     }
   };
-  for (const raw of node.content ?? []) {
+  const content = boxPictureRow(node.content ?? []);
+  for (const [i, raw] of content.entries()) {
     const child = raw.type === 'docInfoField' ? docInfoAsForeign(raw, 'docx') as typeof raw
       : raw.type === 'mergeField' ? mergeFieldAsForeign(raw, 'docx') as typeof raw
       : isUserField(raw.type) ? userFieldAsForeign(raw, 'docx', exportVariables) as typeof raw | null : raw;
@@ -2012,8 +2035,10 @@ function txbxParagraphXml(node: TiptapNode, parts: TxbxParts, indentTwip = 0, nu
     const atom = atomRevisionMarks(child);
     if (atom) runs += `<w:r><w:t>${atom[0]}</w:t></w:r>`;
     if (child.type === 'image') {
+      // A box holds pictures only in its lines, so a band's picture takes a line of its own.
+      const band = child.attrs?.wrap === 'topBottom';
       const drawing = txbxImageXml(child, parts);
-      if (drawing) runs += `<w:r>${drawing}</w:r>`;
+      if (drawing) runs += `${band && i > 0 ? '<w:r><w:br/></w:r>' : ''}<w:r>${drawing}</w:r>${band && i < content.length - 1 ? '<w:r><w:br/></w:r>' : ''}`;
     } else if (child.type === 'nestedBox') {
       // A box in a box nests its drawing in the outer one's text, as LibreOffice writes it.
       const box = child.attrs!.box as TextBoxDocx;

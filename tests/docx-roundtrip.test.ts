@@ -2293,3 +2293,22 @@ describe('links on frames', () => {
     expect(hrefs(importOdt(await buildOdt(doc)).content as N)).toEqual(want);
   });
 });
+
+// A box holds pictures only in its lines (Word): a band's picture takes a line of its own
+// above its caption, and a row with a free picture over another is one drawing of both.
+it('keeps a box\'s free pictures where they stand (DOCX)', async () => {
+  const pic = (attrs: any) => ({ type: 'image', attrs: { src: PNG, width: 120, height: 60, ...attrs } });
+  const box = { type: 'textBox', attrs: { width: 200, height: 160, wrap: 'inline' }, content: [
+    para([pic({ wrap: 'topBottom', wrapOffset: 0 }), text('Figure one')]),
+    para([pic({ wrap: 'through', inFront: true, wrapOffset: 1, wrapOffsetY: 0.5 }), pic({ wrap: 'inline' })]),
+  ] };
+  const bytes = await buildDocx({ type: 'doc', content: [para([box as any])] } as any);
+  const xml = strFromU8(unzipSync(bytes)['word/document.xml']);
+  const inBox = xml.slice(xml.indexOf('<w:txbxContent>'), xml.indexOf('</w:txbxContent>'));
+  expect(inBox).not.toContain('<wp:anchor');
+  const [first, second] = inBox.split('</w:p>');
+  expect(first.indexOf('<w:br/>')).toBeGreaterThan(first.indexOf('<w:drawing>'));
+  expect(first.indexOf('<w:br/>')).toBeLessThan(first.indexOf('Figure one'));
+  expect(second.match(/<w:drawing>/g)).toHaveLength(1);
+  expect(second.match(/<pic:pic\b/g)).toHaveLength(2);
+});
