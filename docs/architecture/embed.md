@@ -134,8 +134,8 @@ them into a fresh Vite project, and the release workflow publishes them once the
 repository variable `NPM_PUBLISH` is `true`.
 
 - **`@edentext/app`** is `dist/` without the pages only edentext.app needs (sitemap,
-  robots, preview image, verification file, counter), with `LICENSE` and `NOTICE.md`
-  inside so every served copy carries them. `edentext-copy` (`copy.mjs`, Node built-ins
+  robots, preview image, verification file, counter). Every build puts `LICENSE` and
+  `NOTICE.md` beside `index.html` (`licenseFiles`, `vite.config.ts`), so every served copy carries them. `edentext-copy` (`copy.mjs`, Node built-ins
   only) copies it to `public/edentext`, drops dictionaries and thesauri of languages
   `--languages` leaves out (`en`'s thesaurus serves `en-GB` too), always writes
   `embed.config.json` (`["self"]` without `--origins`) and replaces only a folder holding

@@ -3,7 +3,7 @@
   "version": "0.17.0",
   "type": "module",
   "description": "A fully client-side, serverless rich-text editor that saves documents as .odt",
-  "license": "AGPL-3.0-only",
+  "license": "(AGPL-3.0-only AND LicenseRef-EdenText-NOTICE)",
   "author": "Steffen Becker",
   "homepage": "https://edentext.app/",
   "repository": {

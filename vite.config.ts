@@ -59,6 +59,18 @@ function localeChunks(): Plugin {
   };
 }
 
+// Every build carries its license and the additional terms beside index.html, which names
+// them (AGPL §7): the web app, the Docker image, the desktop app and the npm package alike.
+function licenseFiles(): Plugin {
+  return {
+    name: 'license-files',
+    apply: 'build',
+    generateBundle() {
+      for (const fileName of ['LICENSE', 'NOTICE.md']) this.emitFile({ type: 'asset', fileName, source: readFileSync(fileName) });
+    },
+  };
+}
+
 // The app's stylesheet loads as a preload, which holds back no engine's first paint, so #splash
 // shows at once (a script-added sheet would in WebKit); loaded, it turns into the stylesheet, and
 // main.ts mounts only once that applies (window.__edentextStyles), so the app never runs unstyled.
@@ -137,7 +149,7 @@ export default defineConfig({
   // Relative asset URLs, so the same build works at the domain root and under a
   // subpath (GitHub Pages project site). sw.js and the manifest are relative too.
   base: './',
-  plugins: [svelte(), goatcounter(), localeChunks(), appStylesheet(), contentSecurityPolicy(), html2canvasNegativeZ()],
+  plugins: [svelte(), licenseFiles(), goatcounter(), localeChunks(), appStylesheet(), contentSecurityPolicy(), html2canvasNegativeZ()],
   // The browsers the bundle promises to parse in; the CI browser matrix runs the
   // engines behind them (docs/headless-testing.md).
   build: { target: 'baseline-widely-available' },

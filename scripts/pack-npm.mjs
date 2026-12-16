@@ -44,8 +44,8 @@ cpSync(at('dist'), join(app, 'dist'), {
     return !skip.has(name) && !/^google[0-9a-f]+\.html$/.test(name) && !name.endsWith('.map');
   },
 });
-// The served copy carries its license, too.
-for (const f of ['LICENSE', 'NOTICE.md']) cpSync(at(f), join(app, 'dist', f));
+// The served copy carries its license, too: the build puts it beside index.html.
+for (const f of ['LICENSE', 'NOTICE.md']) if (!existsSync(join(app, 'dist', f))) throw new Error(`dist/ lacks ${f}: rebuild`);
 for (const f of ['copy.mjs', 'bin.mjs', 'vite.js', 'vite.d.ts', 'README.md']) cpSync(at('packages/app', f), join(app, f));
 for (const f of legal) cpSync(at(f), join(app, f));
 cpSync(MIT, join(app, 'LICENSE.MIT'));
