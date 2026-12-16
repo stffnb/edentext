@@ -8,7 +8,7 @@ const SLACK = 0.05;
 // inside msqrt/mroot too, leaving up to 0.42em blank after the radicand (STIX Two Math's
 // glyph assembly); all three do it for the inline-block a formula sits in. Right
 // margins take both back; they are kept per source, so a formula typeset off screen gets them.
-interface Fit { rads: string[]; math: string }
+interface Fit { rads: string[]; math: string; size: string; box: string }
 const fitted = new Map<string, Fit>();
 const KEEP = 500;   // sources remembered; an editing session mints a new one per change
 
@@ -31,6 +31,28 @@ export function applyFitted(root: ParentNode, key: string): void {
   if (!got || got.rads.length !== rads.length || !math) return;
   rads.forEach((r, i) => { r.style.marginRight = got.rads[i]; });
   math.style.marginRight = got.math;
+  math.style.fontSize = got.size;
+  if (root instanceof HTMLElement) root.style.minWidth = got.box;
+}
+
+// A formula wider than the box its file stores is set smaller, as LibreOffice scales the
+// object into its frame, but by no more than SHRINK: ours ran up to a quarter wider (operator
+// spacing, STIX), which read as a smaller font. What still overflows widens the box.
+const SHRINK = 0.85;
+function boxFit(holder: HTMLElement): { size: string; box: string } | null {
+  const math = mathOf(holder);
+  if (!math || !holder.isConnected || !holder.classList.contains('formula-sized')) {
+    return holder.style.minWidth || math?.style.fontSize ? { size: '', box: '' } : null;
+  }
+  const k = scaleAt(holder);
+  const fs = (parseFloat(getComputedStyle(holder).fontSize) || 16) * k;
+  const was = (parseFloat(math.style.fontSize) || 100) / 100;
+  const natural = math.getBoundingClientRect().width / was;
+  const stored = parseFloat(holder.style.width) * k || 0;
+  if (!natural || natural <= stored + SLACK * fs) return { size: '', box: '' };
+  const fit = Math.max(SHRINK, stored / natural);
+  const over = natural * fit > stored + SLACK * fs;
+  return { size: `${(fit * 100).toFixed(2)}%`, box: over ? `${(natural * fit / fs).toFixed(4)}em` : '' };
 }
 
 /** Trims the blank after every msqrt/mroot under `root`, innermost first. */
@@ -73,6 +95,11 @@ function holderTrim(holder: HTMLElement): string | null {
 /** Fits the formulas held by `holders` (their `data-fit-key` keeps the result). */
 export function fitFormulas(holders: HTMLElement[]): void {
   const live = holders.filter((h) => h.isConnected);
+  const boxes = live.map(boxFit);
+  live.forEach((h, i) => {
+    const math = mathOf(h), b = boxes[i];
+    if (math && b) { math.style.fontSize = b.size; h.style.minWidth = b.box; }
+  });
   for (const h of live) fitRadicals(h);
   const trims = live.map(holderTrim);
   live.forEach((h, i) => {
@@ -82,7 +109,7 @@ export function fitFormulas(holders: HTMLElement[]): void {
     const key = h.dataset.fitKey;
     if (key == null) return;
     fitted.delete(key);
-    fitted.set(key, { rads: radicals(h).map((r) => r.style.marginRight), math: math.style.marginRight });
+    fitted.set(key, { rads: radicals(h).map((r) => r.style.marginRight), math: math.style.marginRight, size: math.style.fontSize, box: h.style.minWidth });
     if (fitted.size > KEEP) fitted.delete(fitted.keys().next().value!);
   });
 }
@@ -114,10 +141,26 @@ export function radicalTrim(el: Element): number {
 // pictures keep it.
 const webkit = typeof CSS !== 'undefined' && CSS.supports('hanging-punctuation: first') && CSS.supports('font: -apple-system-body');
 
-/** Sets WebKit's narrow accents down onto their base under `root`; elsewhere nothing. */
+// Only Gecko places an accent over a slanted letter by the font's attachment point; the
+// others centre it on the letter's box, left of the top it leans to. The mark moves right
+// by the slant (STIX Two Math's italic, ~12°) at half the letter's height.
+const gecko = typeof CSS !== 'undefined' && CSS.supports('-moz-appearance: none');
+const SLANT = 0.21;
+const TALL = /[A-Zbdfhklt\u0391-\u03a9\u03b2\u03b4\u03b6\u03b8\u03bb\u03be\u03c6\u03c8]/;
+
+/** Puts accents where the engine misplaces them under `root`: WebKit's narrow ones down onto
+ *  their base, Chromium's and WebKit's over a single italic letter towards its slant. */
 export function lowerAccents(root: ParentNode): void {
-  if (!webkit) return;
-  root.querySelectorAll<HTMLElement>('mover[accent="true"] > mo[stretchy="false"]:not([mathsize])').forEach((mo) => {
-    mo.style.marginBottom = '-0.53em';
+  if (webkit) {
+    root.querySelectorAll<HTMLElement>('mover[accent="true"] > mo[stretchy="false"]:not([mathsize])').forEach((mo) => {
+      mo.style.marginBottom = '-0.53em';
+    });
+  }
+  if (gecko) return;
+  root.querySelectorAll<HTMLElement>('mover[accent="true"]').forEach((mv) => {
+    const [base, mark] = Array.from(mv.children) as HTMLElement[];
+    const ch = base?.localName === 'mi' && !base.getAttribute('mathvariant') ? base.textContent ?? '' : '';
+    if (!mark || Array.from(ch).length !== 1 || !/\p{L}/u.test(ch)) return;
+    mark.style.transform = `translateX(${(SLANT * (TALL.test(ch) ? 0.68 : 0.45) / 2).toFixed(3)}em)`;
   });
 }

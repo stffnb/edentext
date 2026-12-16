@@ -12,7 +12,8 @@ sets the draggable flag ProseMirror gives a selected node otherwise.
 
 ## One LaTeX string is the model
 
-The `formula` node stores **`latex`** and a `display` flag — nothing else. Everything is derived:
+The `formula` node stores **`latex`**, a `display` flag and `displayStyle` (fractions and limits
+at full size or small; null: as `display`, MathML's rule) — nothing else. Everything is derived:
 
 ```
 latex ──parse──▶ AST ──▶ MathML   (screen + .odt)
@@ -32,7 +33,7 @@ LibreOffice makes routing OMML through StarMath.
 
 `src/lib/math/`: `latex.ts` (AST types, parser, serializer, symbol and accent tables), `mathml.ts`,
 `omml.ts`, `starmath.ts` (export only), `engineFit.ts` (per-engine layout fixes). AST kinds: `row`, `txt` (`i`/`n`/`o`/`f` = identifier/number/operator/upright name),
-`frac`, `script`, `sqrt`, `fence`, `nary`, `acc`, `matrix`, `space`.
+`frac`, `script`, `sqrt`, `fence`, `nary`, `acc`, `matrix`, `space`, `color`.
 
 ## The LaTeX subset
 
@@ -40,8 +41,10 @@ LibreOffice makes routing OMML through StarMath.
 operators with limits, the accents by name (`acc.name`; `\overline`/`\underline` among them),
 `\mathbb`/`\mathcal`/`\mathfrak`/`\mathbf`/`\mathsf`/`\mathtt` (as the Unicode letters), `matrix`/`pmatrix`/`bmatrix`/`Bmatrix`/`vmatrix`/`cases`, the upright function names, `\text{}`
 /`\mathrm{}`, greek + the common operators and relations, `{}` grouping, `&` / `\\`, and the
-spacing macros. **Not** supported, deliberately: `align` environments, `\substack`, user macros,
-color. An unknown macro degrades to `\text{name}` rather than vanishing. `\text{…}` is read verbatim
+spacing macros, `\limits`/`\nolimits` (written only where they differ from the operator's
+default), `\textcolor{name}{…}`/`\textcolor[HTML]{RRGGBB}{…}` and `\color` (a CSS/MathML colour
+name — `green` is #008000 — or hex; a hex one of the table reads as its name; OMML stores hex,
+StarMath `color hex`). **Not** supported, deliberately: `align` environments, `\substack`, user macros. An unknown macro degrades to `\text{name}` rather than vanishing. `\text{…}` is read verbatim
 (its `^`, `_` and spaces are characters, a `\{` the brace) and set as `mtext` with no-break spaces.
 
 Two invariants the tests pin (`tests/unit/math.test.ts`, `tests/unit/docx-formula.test.ts`):
@@ -69,7 +72,9 @@ the MATH table and the operators survive it) is bundled and wired in `global.css
 mark has `lspace`/`rspace` 0, or WebKit spaces the arrow inside the accent like a relation.
 OMML keeps Word's combining marks (`m:acc`), lines are `m:bar`. WebKit sets a narrow
 mark whose glyph has no wide variants ~0.53em above the base (probed; the small arrow and dots are fine), so
-`lowerAccents` pulls it down inline there, detected by `@supports` features only WebKit has.
+`lowerAccents` pulls it down inline there, detected by `@supports` features only WebKit has. Only
+Firefox sets an accent over an italic letter at the font's attachment point; Chromium and WebKit
+centre it on the box, so `lowerAccents` moves it right by the italic slant at half the letter's height.
 
 **Function names** are `<mrow><mi mathvariant="normal">sin</mi><mo>&#x2061;</mo></mrow>` and a
 0.1667em `mspace` before an operand that is not a bracket (C/F/W measured alike; without the
@@ -125,6 +130,20 @@ sub-document whose root *is* the MathML — and two manifest entries (`Formula{n
   `<mi>` upright, U+2212/U+2217 as `-`/`*`), and
   every construct comes back exactly (`tests/lo-roundtrip.test.ts`, also via its OMML writer,
   which itself loses `⋃` and turns `\bar` into a bar).
+- **Display style.** LibreOffice draws every formula object at full size, inline ones too (probed:
+  `a over b` beside text is as tall as alone), so a frame whose MathML states no `displaystyle`
+  imports with `displayStyle` true; the export always states it. LibreOffice ignores the
+  attribute, so an inline formula of ours stays small here and is drawn large there.
+- **Limits** as the file has them: `munder`/`mover` (StarMath `from`/`to`, `csub`) put them
+  under and over any operator, `msub`/`msup` (`_`/`^`) beside an n-ary sign; the StarMath
+  export writes `_`/`^` for limits beside, or LibreOffice set our `\int_0^1` under the sign.
+- **A sign typed as text** (`"="` → `<mtext>=</mtext>`) is read as the sign: LibreOffice draws
+  both alike (probed), so it gets the operator's spacing here too.
+- **A box narrower than the formula** (`engineFit.ts` `boxFit`): centred in it, ours reached over
+  the space before it. LibreOffice scales the object into its frame; ours runs up to a quarter
+  wider (operator spacing, STIX), and that small read as a smaller font. So it is set at most 15 %
+  smaller and the box widens by what still overflows (`min-width`). Measured on the formula
+  documents: growing alone 465 causes, neither 459, both 454 (from 458).
 - **`display` is read off the paragraph, not the object** (`import/odt.ts` `aloneInParagraph`):
   ODF has no inline/display flag, and LibreOffice writes `display="block"` on every formula it
   re-saves, so trusting the attribute turned every inline formula into a displayed one.
@@ -145,7 +164,9 @@ paragraph's alignment, over its `w:jc` — as LibreOffice converts it (probed; L
 ignores `m:defJc`). A display formula **renders at its paragraph's alignment** (`editor.css`),
 which is also where LibreOffice puts a formula alone in an ODF paragraph; inserting one into an
 empty paragraph, or switching one alone in its paragraph to display, centers the paragraph.
-Word stores no size for a formula, and neither do we.
+Word stores no size for a formula, and neither do we. An `m:nary` without `m:limLoc` takes
+`settings.xml` `m:intLim`/`m:naryLim` (integrals beside, others under by default); a run's
+`w:rPr/w:color` is its colour. LibreOffice's OMML writer drops both (a LibreOffice bug).
 
 The caret shim ProseMirror puts after a paragraph-ending atom opens a line of its own below
 a formula that fills its line: a display one, a block, or one whose stored box is wider than its
