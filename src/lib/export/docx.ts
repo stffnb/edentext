@@ -2670,7 +2670,7 @@ function applyListStylesDocx(bytes: Uint8Array, links: { name: string; configInd
     const abstract = abstracts[configIndex + 1];
     const absId = abstract && /w:abstractNumId="(\d+)"/.exec(abstract)?.[1];
     if (absId == null) continue;
-    const styleId = docxStyleId(name);
+    const styleId = docxListStyleId(name);
     numbering = numbering.replace(abstract!,
       abstract!.replace(/(<w:multiLevelType[^>]*\/>)/, `$1<w:styleLink w:val="${styleId}"/>`));
     const numId = new RegExp(`<w:num w:numId="(\\d+)"[^>]*>\\s*<w:abstractNumId w:val="${absId}"/>`).exec(numbering)?.[1];
@@ -4666,7 +4666,7 @@ function tableToDocx(node: TiptapNode, contentWidthCm: number, num: Numbering, f
     ...(rtl || exportPageRtl || aroundTableRtl ? { visuallyRightToLeft: rtl } : {}),
     ...(float ? { float } : {}),
     ...(tableStyle ? {
-      style: docxStyleId(tableStyle.name),
+      style: docxTableStyleId(tableStyle.name),
       // Word's Table Style Options are w:tblLook (its band flags are inverted).
       tableLook: {
         firstRow: look.headerRow, lastRow: look.lastRow,
@@ -5058,14 +5058,22 @@ const plainStyleId = (name: string): string =>
 // Two names that strip to one id ("_Code", "Code") get ids of their own: a shared id makes
 // one style vanish and can chain the other to itself, which crashes LibreOffice (probed).
 // A name that is its own id keeps it; the others take a number after it.
-const styleIds = new WeakMap<StyleSheet, Partial<Record<'paragraph' | 'character', Map<string, string>>>>();
-function idsOf(sheet: StyleSheet, family: 'paragraph' | 'character'): Map<string, string> {
+// Table and list styles share the id space with every style before them (one w:styleId
+// names one style of any type), so theirs come after the paragraph and character ids.
+type IdFamily = 'paragraph' | 'character' | 'table' | 'list';
+const styleIds = new WeakMap<StyleSheet, Partial<Record<IdFamily, Map<string, string>>>>();
+function idsOf(sheet: StyleSheet, family: IdFamily): Map<string, string> {
   const cache = styleIds.get(sheet) ?? {};
   styleIds.set(sheet, cache);
   let ids = cache[family];
   if (ids) return ids;
   ids = new Map();
-  const taken = new Set(['Normal']);
+  const taken = new Set(['Normal', 'TableNormal']);
+  if (family === 'table' || family === 'list') {
+    for (const id of idsOf(sheet, 'paragraph').values()) taken.add(id);
+    for (const name of Object.keys(sheet.character ?? {})) taken.add(docxCharStyleId(name, sheet));
+    if (family === 'list') for (const id of idsOf(sheet, 'table').values()) taken.add(id);
+  }
   const names = Object.keys(sheet[family] ?? {}).filter((n) => n !== DEFAULT_STYLE);
   const own = (n: string) => plainStyleId(n) === n;
   for (const name of [...names.filter(own), ...names.filter((n) => !own(n))]) {
@@ -5077,6 +5085,11 @@ function idsOf(sheet: StyleSheet, family: 'paragraph' | 'character'): Map<string
   }
   return (cache[family] = ids);
 }
+
+export const docxTableStyleId = (name: string, sheet: StyleSheet = exportSheet): string =>
+  idsOf(sheet, 'table').get(name) ?? plainStyleId(name);
+export const docxListStyleId = (name: string, sheet: StyleSheet = exportSheet): string =>
+  idsOf(sheet, 'list').get(name) ?? plainStyleId(name);
 
 // One w:styleId names one style of any type: a character style whose id a paragraph style
 // has takes "Char" after it (the import maps ids back by w:name).
@@ -5252,7 +5265,7 @@ const wordStyleName = (name: string): string => (name === DEFAULT_STYLE ? 'Norma
 // Word needs a referenced table style to exist. ODF/our model hold the banding, and the
 // look is baked into the cells, so a name-only definition is enough (no w:tblStylePr).
 function tableStyleXml(name: string): string {
-  return `<w:style w:type="table" w:styleId="${docxStyleId(name)}">`
+  return `<w:style w:type="table" w:styleId="${docxTableStyleId(name)}">`
     + `<w:name w:val="${escapeXml(name)}"/><w:basedOn w:val="TableNormal"/><w:uiPriority w:val="59"/>`
     + '</w:style>';
 }
@@ -5272,7 +5285,7 @@ function usedTableStyles(doc: TiptapNode, sheet: StyleSheet): string[] {
 // Word needs a referenced numbering style to exist; its w:numId placeholder (0) is
 // rewritten by applyListStylesDocx once the packed numbering ids are known.
 function numberingStyleXml(name: string): string {
-  return `<w:style w:type="numbering" w:styleId="${docxStyleId(name)}">`
+  return `<w:style w:type="numbering" w:styleId="${docxListStyleId(name)}">`
     + `<w:name w:val="${escapeXml(name)}"/><w:uiPriority w:val="99"/>`
     + '<w:pPr><w:numPr><w:numId w:val="0"/></w:numPr></w:pPr>'
     + '</w:style>';

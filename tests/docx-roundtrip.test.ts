@@ -2312,3 +2312,22 @@ it('keeps a box\'s free pictures where they stand (DOCX)', async () => {
   expect(second.match(/<w:drawing>/g)).toHaveLength(1);
   expect(second.match(/<pic:pic\b/g)).toHaveLength(2);
 });
+
+// One w:styleId names one style of any type: a table and a list style named as a
+// paragraph style ("Grid", "_Grid") get ids of their own and still come back by name.
+it('gives table and list styles ids no other style has', async () => {
+  const sheet = builtinStyleSheet();
+  sheet.paragraph.Grid = { name: 'Grid', parent: 'Standard', next: null, para: {}, text: { fontSizePt: 9 } } as any;
+  sheet.table._Grid = { ...sheet.table['Box List Blue'], name: '_Grid' };
+  sheet.list.Grid = { name: 'Grid', levels: [{ kind: 'number', numType: 'upper-roman' }] } as any;
+  const table = { type: 'table', attrs: { tableStyle: '_Grid' }, content: [{ type: 'tableRow', content: [cell('a')] }] };
+  const list = { type: 'orderedList', attrs: { listStyleName: 'Grid' }, content: [li(para('item'))] };
+  const doc = { type: 'doc', content: [para('text', { styleName: 'Grid' }), table, list] } as any;
+  const bytes = await buildDocx(doc, undefined, undefined, undefined, undefined, undefined, sheet);
+  const ids = [...strFromU8(unzipSync(bytes)['word/styles.xml']).matchAll(/w:styleId="([^"]+)"/g)].map((m) => m[1]);
+  expect(ids.length).toBe(new Set(ids).size);
+  const back: any = importDocx(bytes);
+  expect(walk(back.content, 'table')[0]?.attrs?.tableStyle).toBe('_Grid');
+  expect(walk(back.content, 'orderedList')[0]?.attrs?.listStyleName).toBe('Grid');
+  expect(walk(back.content, 'paragraph')[0]?.attrs?.styleName).toBe('Grid');
+});
