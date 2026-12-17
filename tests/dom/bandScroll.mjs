@@ -5,7 +5,8 @@
 // its end; the plain wheel turns the row sideways but leaves a sideways wheel, an open menu and a
 // row that fits alone; a control reached by the keyboard lands clear of the chevrons; the strip
 // keeps its open tab in view however it opened, and its collapse chevron pinned at the end; a
-// right-to-left interface mirrors it all; the chevrons read at 3:1 in every theme.
+// right-to-left interface mirrors it all; the chevrons read at 3:1 in every theme. Wheel notches
+// glide, small pixel steps and reduced motion move at once.
 // run.mjs calls it; alone: `DOM_PORT=n node tests/dom/bandScroll.mjs`.
 import { pathToFileURL } from 'node:url';
 import { checker, collectErrors, devServer, openApp } from '../browser.mjs';
@@ -30,6 +31,26 @@ const wheel = ([scroller, dx, dy, sel]) => {
   el.dispatchEvent(e);
   return e.defaultPrevented;
 };
+
+// Notches `gap` ms apart, then the row's position each frame until it holds for 300 ms: where it
+// ends, how many positions lay strictly between start and end, and the farthest it went.
+const glide = ([scroller, steps, gap]) => new Promise((done) => {
+  const b = document.querySelector(scroller), seen = new Set();
+  let peak = 0, last = -1, still = performance.now();
+  steps.forEach((dy, i) => setTimeout(() => b.dispatchEvent(new WheelEvent('wheel', { deltaY: dy, bubbles: true, cancelable: true })), i * gap));
+  const frame = (now) => {
+    const p = Math.abs(b.scrollLeft);
+    seen.add(Math.round(p));
+    peak = Math.max(peak, Math.round(p));
+    if (p !== last) { last = p; still = now; }
+    if (now - still > 300 && now > steps.length * gap + 50) {
+      const end = Math.round(p);
+      return done({ end, peak, max: b.scrollWidth - b.clientWidth, between: [...seen].filter((v) => v > 0 && v < end).length });
+    }
+    requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+});
 
 // How far an element lies inside a row, past the chevrons' 30 px on each side.
 const clearance = ([scroller, sel]) => {
@@ -97,6 +118,33 @@ export async function bandScroll(browser, port, check, pageErrors) {
     s = await S(row);
     check(took && s.pos >= 100 && (rtl ? s.raw < 0 : s.raw > 0), `${tag}: a plain wheel turns the row towards its end (${s.raw})`);
     check(!(await page.evaluate(wheel, [row.scroller, 80, 10])), `${tag}: a sideways wheel is left to the browser`);
+    // Notches glide to where they add up, through positions between, never past it.
+    await toStart(row);
+    const g = await page.evaluate(glide, [row.scroller, [100, 100, 100], 30]);
+    const want = Math.min(300, g.max);
+    check(Math.abs(g.end - want) <= 1 && g.between >= 3 && g.peak <= want + 1,
+      `${tag}: three wheel notches glide to ${want} (end ${g.end}, ${g.between} positions between, peak ${g.peak})`);
+    // A trackpad's small steps move the row at once, each by its own size.
+    await toStart(row);
+    const fine = await page.evaluate(([s]) => {
+      const b = document.querySelector(s), seen = [];
+      for (let i = 0; i < 4; i++) {
+        b.dispatchEvent(new WheelEvent('wheel', { deltaY: 8, bubbles: true, cancelable: true }));
+        seen.push(Math.round(Math.abs(b.scrollLeft)));
+      }
+      return seen;
+    }, [row.scroller]);
+    check(fine.every((p, i) => Math.abs(p - 8 * (i + 1)) <= 1), `${tag}: small pixel steps move the row at once (${fine})`);
+    // Reduced motion: a notch jumps.
+    await toStart(row);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const jump = await page.evaluate(([s]) => {
+      const b = document.querySelector(s);
+      b.dispatchEvent(new WheelEvent('wheel', { deltaY: 100, bubbles: true, cancelable: true }));
+      return Math.round(Math.abs(b.scrollLeft));
+    }, [row.scroller]);
+    await page.emulateMedia({ reducedMotion: null });
+    check(Math.abs(jump - 100) <= 1, `${tag}: under reduced motion a notch moves at once (${jump})`);
     // A real wheel through the engine, too, over the row's first control.
     await toStart(row);
     const box = await page.locator(row.scroller).boundingBox();
