@@ -1,0 +1,625 @@
+<!DOCTYPE html>
+<!-- Copyright © 2026 Steffen Becker. The licensing page of edentext.app; not part of EdenText. -->
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Licensing — EdenText</title>
+    <meta
+      name="description"
+      content="EdenText is a free, open-source word processor for the browser. Companies that ship it as part of their own product, under their own brand or with private modifications, license it commercially."
+    />
+    <link rel="canonical" href="https://edentext.app/license/" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <!-- The theme chosen on these pages, else the editor's on this origin, else the system's. -->
+    <script>
+      {
+        let t = null;
+        try {
+          t = localStorage.getItem('edentext-site-theme');
+          const e = t ? null : localStorage.getItem('edentext-theme');
+          if (e === 'light' || e === 'dark') t = e;
+          else if (e === 'allBlack') t = 'dark';
+        } catch {}
+        if (t !== 'light' && t !== 'dark') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        document.documentElement.dataset.theme = t;
+      }
+    </script>
+    <link rel="stylesheet" href="/shared/site.css" />
+    <script src="/shared/site.js" defer></script>
+    <script src="/license/license.js" defer></script>
+    <style>
+      /* In-page links, under the site header */
+      .pagenav { border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+      .pagenav .wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 28px; min-height: 48px; }
+      .pagenav b { color: var(--muted); font-size: 13px; font-weight: 650; letter-spacing: 0.08em; text-transform: uppercase; }
+      .pagenav a { color: var(--text); font-size: 15px; font-weight: 500; text-decoration: none; }
+      .pagenav a:hover { color: var(--ink); text-decoration: underline; }
+
+      /* Hero */
+      .hero { padding: 64px 0 96px; }
+      .hero .wrap { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr); gap: 64px; align-items: center; }
+      h1 span { display: block; color: var(--accent-text); }
+      .lead { max-width: 33em; margin-top: 24px; font-size: 18px; line-height: 1.6; }
+      .hero .actions { margin-top: 32px; }
+
+      /* The editor shown inside a host application */
+      .window { border: 1px solid var(--line); border-radius: 12px; background: var(--panel); box-shadow: var(--shadow); overflow: hidden; }
+      .bar { display: flex; align-items: center; gap: 7px; padding: 10px 14px; border-bottom: 1px solid var(--line); background: var(--sunken); }
+      .bar i { width: 10px; height: 10px; border-radius: 50%; background: var(--line-strong); }
+      .bar span { margin: 0 auto; padding: 2px 40px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--muted); font: 12px ui-monospace, 'SF Mono', Menlo, Consolas, monospace; transform: translateX(-22px); }
+      .host { display: grid; grid-template-columns: 132px minmax(0, 1fr); }
+      .side { padding: 16px 14px; border-right: 1px solid var(--line); background: var(--sunken); }
+      .side b { display: block; margin-bottom: 18px; color: var(--ink); font-size: 13px; }
+      .side u { display: block; height: 8px; margin-bottom: 14px; border-radius: 4px; background: var(--line); }
+      .side u.on { background: var(--accent); }
+      .host img { display: block; width: 100%; height: auto; }
+
+      /* Plans */
+      .plans { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(6, auto); gap: 0 24px; }
+      .plan { display: grid; grid-row: span 6; grid-template-rows: subgrid; padding: 32px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+      .plan.main { border-color: var(--emph); box-shadow: inset 0 0 0 1px var(--emph), var(--shadow); }
+      .plan h3 { font-size: 15px; font-weight: 650; letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent-text); }
+      .plan:not(.main) h3 { color: var(--muted); }
+      .price { margin-top: 16px; color: var(--ink); font-size: 40px; font-weight: 700; line-height: 1.15; letter-spacing: -0.025em; }
+      .price small { color: var(--muted); font-size: 15px; font-weight: 500; letter-spacing: 0; white-space: nowrap; }
+      .tag { display: inline-block; padding: 3px 12px; border: 1px solid var(--line-strong); border-radius: 999px; color: var(--accent-text); font-size: 13px; font-weight: 600; line-height: 1.5; letter-spacing: 0.02em; vertical-align: middle; white-space: nowrap; }
+      .price .tag { margin-left: 6px; }
+      .for { margin-top: 8px; color: var(--muted); font-size: 15px; line-height: 1.55; }
+      .list { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--line); }
+      .list h4 { margin-bottom: 12px; color: var(--muted); font-size: 12px; font-weight: 650; letter-spacing: 0.08em; text-transform: uppercase; }
+      .list ul { padding: 0; list-style: none; }
+      .list li { display: flex; gap: 12px; font-size: 16px; line-height: 1.5; text-wrap: pretty; }
+      .list li + li { margin-top: 10px; }
+      .list svg { width: 18px; height: 18px; margin-top: 3px; color: var(--accent-text); }
+      .list .when svg, .list .quiet svg { color: var(--muted); }
+      .list .quiet li { color: var(--muted); font-size: 15px; }
+      .nowrap { white-space: nowrap; }
+      .plan .actions { align-self: end; margin-top: 32px; }
+
+      /* Tables, the comparison continuing the plans' band */
+      #plans + #compare { padding-top: 0; }
+      .card { border: 1px solid var(--line); border-radius: 12px; background: var(--panel); overflow: hidden; }
+      .scroll { overflow-x: auto; }
+      table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+      th, td { padding: 14px 24px; border-top: 1px solid var(--line); font-size: 16px; line-height: 1.45; text-align: left; vertical-align: middle; }
+      thead th { border-top: 0; color: var(--ink); font-size: 15px; font-weight: 650; }
+      tbody th { color: var(--text); font-weight: 400; }
+      .compare th:not(:first-child), .compare td { width: 24%; text-align: center; }
+      .compare .hl { background: var(--tint); }
+      .compare thead .hl { color: var(--accent-text); }
+      .compare td svg { width: 20px; height: 20px; vertical-align: middle; }
+      .compare .yes { color: var(--accent-text); }
+      .compare .no { color: var(--muted); }
+      .compare .note { display: block; margin-top: 2px; color: var(--muted); font-size: 13px; }
+      .compare tbody tr:last-child > * { color: var(--ink); font-weight: 650; }
+      .compare tbody tr:last-child small { font-size: 13px; font-weight: 500; color: var(--muted); }
+      .footnote { max-width: 46em; margin-top: 16px; color: var(--muted); font-size: 14px; line-height: 1.55; }
+
+      /* Pricing */
+      .pricing { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 64px; align-items: start; }
+      .prices thead th { color: var(--muted); font-size: 13px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
+      .prices th:last-child, .prices td { text-align: right; }
+      .prices td { color: var(--ink); font-weight: 650; }
+      .prices td.regular { color: var(--muted); font-weight: 500; }
+      .vat { margin-top: 16px; color: var(--muted); font-size: 14px; }
+      .terms h3 + p { margin-top: 8px; }
+      .terms p { color: var(--muted); font-size: 16px; }
+      .terms > div:not(.actions) + div:not(.actions) { margin-top: 24px; padding-top: 24px; border-top: 1px solid var(--line); }
+      .terms .actions { margin-top: 32px; }
+
+      /* Developers */
+      .steps { margin-top: 32px; padding: 0; list-style: none; counter-reset: step; }
+      .steps li { position: relative; padding-left: 44px; counter-increment: step; }
+      .steps li + li { margin-top: 20px; }
+      .steps li::before { content: counter(step); position: absolute; left: 0; top: 0; display: grid; place-items: center; width: 28px; height: 28px; border: 1px solid var(--line-strong); border-radius: 50%; background: var(--panel); color: var(--ink); font-size: 13px; font-weight: 650; }
+      .steps b { color: var(--ink); font-weight: 650; }
+      .split .more { margin-top: 28px; font-weight: 600; }
+
+      /* FAQ */
+      .faq { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 760px); gap: 64px; align-items: start; }
+      .faq > div:first-child { position: sticky; top: 32px; }
+      .faq .sub { text-wrap: pretty; }
+      .group + .group { margin-top: 48px; }
+      .group h3 { padding-bottom: 12px; color: var(--muted); font-size: 13px; font-weight: 650; letter-spacing: 0.08em; text-transform: uppercase; }
+      details { border-top: 1px solid var(--line); }
+      details:last-child { border-bottom: 1px solid var(--line); }
+      summary { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; padding: 18px 0; color: var(--ink); font-weight: 600; line-height: 1.45; list-style: none; cursor: pointer; }
+      summary::-webkit-details-marker { display: none; }
+      summary:hover { color: var(--accent-text); }
+      summary svg { width: 20px; height: 20px; margin-top: 2px; color: var(--muted); transition: transform 0.2s; }
+      details[open] summary svg { transform: rotate(180deg); }
+      details > div { max-width: 40em; padding: 0 44px 24px 0; color: var(--muted); font-size: 16px; }
+
+      /* Contact dialog: the address and what to write, for visitors without a mail app */
+      .contact { width: min(560px, calc(100vw - 32px)); max-width: none; max-height: calc(100dvh - 32px); padding: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--text); box-shadow: var(--shadow); overflow: auto; overscroll-behavior: contain; }
+      .contact[open] { animation: contact-in 0.16s ease-out; }
+      .contact::backdrop { background: rgb(5 8 12 / 60%); }
+      @keyframes contact-in { from { opacity: 0; transform: translateY(8px); } }
+      .contact > div { padding: 32px; }
+      .contact h2 { font-size: 24px; }
+      .contact p { margin-top: 16px; }
+      .contact .row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 16px; margin-top: 8px; }
+      .contact .address { min-width: 0; color: var(--ink); font-size: 20px; font-weight: 600; overflow-wrap: anywhere; user-select: all; }
+      .contact .note { color: var(--ink); }
+      .contact .template { margin-top: 8px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--sunken); font-size: 15px; line-height: 1.7; white-space: pre-line; }
+      .contact .copy { display: inline-grid; min-height: 36px; padding: 0 14px; font-size: 14px; cursor: pointer; }
+      .contact .copy span { grid-area: 1 / 1; }
+      .contact .copy .done, .contact .copy.copied .label { visibility: hidden; }
+      .contact .copy.copied .done { visibility: visible; }
+      .contact .row > .copy { margin-left: auto; }
+      .contact h2:focus { outline: none; }
+      .contact .actions { justify-content: flex-end; margin-top: 28px; }
+      .contact button.btn { font-family: inherit; cursor: pointer; }
+      @media (prefers-reduced-motion: reduce) { .contact[open] { animation: none; } }
+
+      @media (max-width: 900px) {
+        .hero { padding: 40px 0 72px; }
+        .hero .wrap, .pricing, .faq { grid-template-columns: minmax(0, 1fr); gap: 48px; }
+        .faq { gap: 32px; }
+        .faq > div:first-child { position: static; }
+        .plans { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; gap: 24px; }
+        .plan { display: flex; flex-direction: column; grid-row: auto; }
+        .plan .actions { align-self: stretch; }
+      }
+      @media (max-width: 560px) {
+        .pagenav .wrap { gap: 4px 20px; }
+        .pagenav b { display: none; }
+        .lead { font-size: 17px; }
+        .side { display: none; }
+        .host { grid-template-columns: minmax(0, 1fr); }
+        .bar span { padding: 2px 16px; transform: none; }
+        .plan { padding: 24px 20px; }
+        th, td { padding: 12px 12px; font-size: 15px; }
+        .compare th:not(:first-child), .compare td { width: 25%; padding-inline: 8px; }
+        details > div { padding-right: 0; font-size: 15px; }
+        .contact > div { padding: 24px 20px; }
+        .contact h2 { font-size: 22px; }
+        .contact .address { font-size: 18px; }
+      }
+    </style>
+  </head>
+  <body>
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <symbol id="check" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10.5l4 4 8-9" /></symbol>
+      <symbol id="arrow" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 10h9.5M10.5 6l4 4-4 4" /></symbol>
+      <symbol id="dash" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6.5 10h7" /></symbol>
+      <symbol id="chevron" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 7.5l5 5 5-5" /></symbol>
+      <symbol id="half" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7" fill="none" stroke="currentColor" stroke-width="1.8" /><path d="M10 3a7 7 0 0 1 0 14z" fill="currentColor" /></symbol>
+    </svg>
+
+    <header class="wrap top">
+      <a class="brand" href="/about/"><img src="/favicon.svg" alt="" />EdenText</a>
+      <nav aria-label="Main">
+        <a href="/about/">Product</a>
+        <a href="/license/" aria-current="page">Licensing</a>
+        <a href="https://github.com/stffnb/edentext">GitHub</a>
+      </nav>
+      <div class="tools">
+        <button class="theme" type="button" aria-label="Switch between light and dark"><svg aria-hidden="true"><use href="#half" /></svg></button>
+        <a class="btn primary" href="/">Open the editor</a>
+      </div>
+    </header>
+    <nav class="pagenav" aria-label="On this page">
+      <div class="wrap">
+        <b>On this page</b>
+        <a href="#plans">Plans</a>
+        <a href="#pricing">Pricing</a>
+        <a href="#developers">Developers</a>
+        <a href="#faq">FAQ</a>
+      </div>
+    </nav>
+
+    <main>
+      <div class="hero">
+        <div class="wrap">
+          <div>
+            <p class="eyebrow">Licensing</p>
+            <h1>Open source for everyone. <span>Commercial licensing for your product.</span></h1>
+            <p class="lead">
+              EdenText is a word processor for .docx and .odt that runs entirely in the browser.
+              It is free and open source under the AGPL-3.0. Companies that ship it under
+              their own brand, keep their modifications private or cannot use AGPL software license
+              it commercially.
+            </p>
+            <div class="actions">
+              <a class="btn primary" href="#plans">Compare the plans</a>
+              <a class="btn secondary" href="/">Open the editor</a>
+            </div>
+          </div>
+
+          <div class="window" role="img" aria-label="The EdenText editor shown inside another application">
+            <div class="bar"><i></i><i></i><i></i><span>your-product.com</span></div>
+            <div class="host">
+              <div class="side"><b>Your product</b><u style="width: 78%"></u><u class="on" style="width: 92%"></u><u style="width: 64%"></u><u style="width: 84%"></u><u style="width: 52%"></u></div>
+              <img class="only-light" src="/license/editor-light.webp" width="1800" height="1286" alt="" />
+              <img class="only-dark" src="/license/editor-dark.webp" width="1800" height="1286" alt="" />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <section id="plans" class="alt">
+        <div class="wrap">
+          <div class="head">
+            <h2>Two licenses, one editor</h2>
+            <p class="sub">Both cover the same editor. Which one you need depends on what you do with it, not on the size of your company or on whether your product is paid.</p>
+          </div>
+
+          <div class="plans">
+            <div class="plan">
+              <h3>Open Source</h3>
+              <p class="price">Free</p>
+              <p class="for">For individuals, teams and organizations that use EdenText as released.</p>
+              <div class="list">
+                <h4>What it covers</h4>
+                <ul>
+                  <li><svg aria-hidden="true"><use href="#check" /></svg>The complete word processor, no&nbsp;account</li>
+                  <li><svg aria-hidden="true"><use href="#check" /></svg>Running it on your own servers</li>
+                  <li><svg aria-hidden="true"><use href="#check" /></svg>Embedding it in your application, open or closed source</li>
+                  <li><svg aria-hidden="true"><use href="#check" /></svg>Any number of users, for any purpose</li>
+                </ul>
+              </div>
+              <div class="list">
+                <h4>Conditions</h4>
+                <ul class="quiet">
+                  <li><svg aria-hidden="true"><use href="#dash" /></svg>The EdenText attribution stays visible</li>
+                  <li><svg aria-hidden="true"><use href="#dash" /></svg>Modified versions offer their source under the AGPL</li>
+                </ul>
+              </div>
+              <div class="actions">
+                <a class="btn secondary" href="https://github.com/stffnb/edentext#readme">Get started</a>
+              </div>
+            </div>
+
+            <div class="plan main">
+              <h3>Commercial</h3>
+              <p class="price"><small>from</small> € 600 <small>per year</small> <span class="tag">Beta price</span></p>
+              <p class="for">For companies that ship EdenText under their own brand or on their own terms.</p>
+              <div class="list">
+                <h4>You need it when</h4>
+                <ul class="when">
+                  <li><svg aria-hidden="true"><use href="#arrow" /></svg>You white-label the editor and ship it under your own brand</li>
+                  <li><svg aria-hidden="true"><use href="#arrow" /></svg>Your modifications stay private</li>
+                  <li><svg aria-hidden="true"><use href="#arrow" /></svg>Your company or customers do not accept AGPL components</li>
+                  <li><svg aria-hidden="true"><use href="#arrow" /></svg><span>You compile the editor’s source into your own <span class="nowrap">closed-source</span> code</span></li>
+                </ul>
+              </div>
+              <div class="list">
+                <h4>Included</h4>
+                <ul>
+                  <li><svg aria-hidden="true"><use href="#check" /></svg>Every public release during the license term</li>
+                  <li><svg aria-hidden="true"><use href="#check" /></svg>Priority support by email</li>
+                  <li><svg aria-hidden="true"><use href="#check" /></svg>Free 90-day pilot for up to 50 users</li>
+                </ul>
+              </div>
+              <div class="actions">
+                <a class="btn primary" data-contact="quote" href="mailto:licensing@edentext.app?subject=EdenText%20commercial%20license%3A%20quote&amp;body=Company%3A%0D%0AProduct%3A%0D%0AHow%20the%20editor%20is%20distributed%20(hosted%2C%20on-premises%2C%20desktop)%3A%0D%0AApproximate%20number%20of%20users%3A%0D%0A">Request a quote</a>
+                <a class="btn secondary" href="#pricing">See pricing</a>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="compare" class="alt">
+        <div class="wrap">
+          <div class="head">
+            <h2>Compare the licenses</h2>
+          </div>
+          <div>
+            <div class="card scroll">
+              <table class="compare">
+                <thead>
+                  <tr><th scope="col"><span class="vh">Feature</span></th><th scope="col">Open Source</th><th scope="col" class="hl">Commercial</th></tr>
+                </thead>
+                <tbody>
+                  <tr><th scope="row">The complete word processor</th><td class="yes"><svg aria-hidden="true"><use href="#check" /></svg><span class="vh">Yes</span></td><td class="yes hl"><svg aria-hidden="true"><use href="#check" /></svg><span class="vh">Yes</span></td></tr>
+                  <tr><th scope="row">Any number of users, for any purpose</th><td class="yes"><svg aria-hidden="true"><use href="#check" /></svg><span class="vh">Yes</span></td><td class="yes hl"><svg aria-hidden="true"><use href="#check" /></svg><span class="vh">Yes</span></td></tr>
+                  <tr><th scope="row">Running it on your own servers</th><td class="yes"><svg aria-hidden="true"><use href="#check" /></svg><span class="vh">Yes</span></td><td class="yes hl"><svg aria-hidden="true"><use href="#check" /></svg><span class="vh">Yes</span></td></tr>
+                  <tr><th scope="row">Embedding it in your application, open or closed source</th><td class="yes"><svg aria-hidden="true"><use href="#check" /></svg><span class="vh">Yes</span></td><td class="yes hl"><svg aria-hidden="true"><use href="#check" /></svg><span class="vh">Yes</span></td></tr>
+                  <tr><th scope="row">Remove the EdenText attribution</th><td class="no"><svg aria-hidden="true"><use href="#dash" /></svg><span class="vh">No</span></td><td class="yes hl"><svg aria-hidden="true"><use href="#check" /></svg><span class="vh">Yes</span></td></tr>
+                  <tr><th scope="row">Keep modifications private</th><td class="no"><svg aria-hidden="true"><use href="#dash" /></svg><span class="vh">No</span></td><td class="yes hl"><svg aria-hidden="true"><use href="#check" /></svg><span class="vh">Yes</span></td></tr>
+                  <tr><th scope="row">Compile its source into your own <span class="nowrap">closed-source</span> code</th><td class="no"><svg aria-hidden="true"><use href="#dash" /></svg><span class="vh">No</span></td><td class="yes hl"><svg aria-hidden="true"><use href="#check" /></svg><span class="vh">Yes</span></td></tr>
+                  <tr><th scope="row">Use where AGPL components are not permitted</th><td class="no"><svg aria-hidden="true"><use href="#dash" /></svg><span class="vh">No</span></td><td class="yes hl"><svg aria-hidden="true"><use href="#check" /></svg><span class="vh">Yes</span></td></tr>
+                  <tr><th scope="row">Public releases</th><td class="yes"><svg aria-hidden="true"><use href="#check" /></svg><span class="vh">Yes</span></td><td class="yes hl"><svg aria-hidden="true"><use href="#check" /></svg><span class="vh">Yes,</span><span class="note">During the license term</span></td></tr>
+                  <tr><th scope="row">Priority support by email</th><td class="no"><svg aria-hidden="true"><use href="#dash" /></svg><span class="vh">No</span></td><td class="yes hl"><svg aria-hidden="true"><use href="#check" /></svg><span class="vh">Yes</span></td></tr>
+                  <tr><th scope="row">Price</th><td>Free</td><td class="hl"><small>from</small> € 600 <small>per year</small> <span class="tag">Beta price</span></td></tr>
+                </tbody>
+              </table>
+            </div>
+            <p class="footnote">
+              EdenText attribution: the “Powered by EdenText” notice and logo shown when the editor
+              is embedded, and the EdenText name on the loading screen. The exact terms are in
+              <a href="https://github.com/stffnb/edentext/blob/main/NOTICE.md">NOTICE.md</a>.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section id="pricing">
+        <div class="wrap">
+          <div class="head">
+            <h2>Pricing</h2>
+            <p class="sub">One license covers one product. The price depends on the number of users.</p>
+          </div>
+          <div class="pricing">
+            <div>
+              <div class="card">
+                <table class="prices">
+                  <caption class="vh">Commercial license prices per product and year: the beta price now, the regular price from version 1.0</caption>
+                  <thead>
+                    <tr><th scope="col">Users of your product</th><th scope="col">Beta price</th><th scope="col">From version 1.0</th></tr>
+                  </thead>
+                  <tbody>
+                    <tr><th scope="row">Up to 100 users</th><td>€ 600</td><td class="regular"><s aria-hidden="true">€ 900</s><span class="vh">Regular price from version 1.0: € 900</span></td></tr>
+                    <tr><th scope="row">Up to 250 users</th><td>€ 1,300</td><td class="regular"><s aria-hidden="true">€ 1,900</s><span class="vh">Regular price from version 1.0: € 1,900</span></td></tr>
+                    <tr><th scope="row">Up to 1,000 users</th><td>€ 3,300</td><td class="regular"><s aria-hidden="true">€ 4,900</s><span class="vh">Regular price from version 1.0: € 4,900</span></td></tr>
+                    <tr><th scope="row">Up to 5,000 users</th><td>€ 6,600</td><td class="regular"><s aria-hidden="true">€ 9,900</s><span class="vh">Regular price from version 1.0: € 9,900</span></td></tr>
+                    <tr><th scope="row">More than 5,000 users</th><td>On request</td><td class="regular"></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <p class="vat">
+                Prices per year, excluding VAT. Beta prices apply to licenses bought or renewed
+                while EdenText is in beta. From version 1.0, the regular price applies at the next
+                renewal.
+              </p>
+            </div>
+            <div class="terms">
+              <div>
+                <h3>How users are counted</h3>
+                <p>
+                  A user is anyone with a login to your product who can open documents in the
+                  editor, counted across all your customers. Vendors who bill their customers per
+                  licensed user can count those licenses instead.
+                </p>
+              </div>
+              <div>
+                <h3>Pilot license</h3>
+                <p>
+                  Test the editor in your product with real users: 90 days, up to 50 users, under
+                  your own brand, free of charge and with no obligation to buy.
+                </p>
+              </div>
+              <div class="actions">
+                <a class="btn primary" data-contact="quote" href="mailto:licensing@edentext.app?subject=EdenText%20commercial%20license%3A%20quote&amp;body=Company%3A%0D%0AProduct%3A%0D%0AHow%20the%20editor%20is%20distributed%20(hosted%2C%20on-premises%2C%20desktop)%3A%0D%0AApproximate%20number%20of%20users%3A%0D%0A">Request a quote</a>
+                <a class="btn secondary" data-contact="pilot" href="mailto:licensing@edentext.app?subject=EdenText%20pilot%20license&amp;body=Company%3A%0D%0AProduct%3A%0D%0AHow%20the%20editor%20is%20distributed%20(hosted%2C%20on-premises%2C%20desktop)%3A%0D%0AApproximate%20number%20of%20users%3A%0D%0A">Ask for a pilot license</a>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="developers" class="alt">
+        <div class="wrap split">
+          <div>
+            <p class="eyebrow">For developers</p>
+            <h2>Embedded in a few lines</h2>
+            <ol class="steps">
+              <li><b>Install two npm packages.</b> One contains the editor, served from your own server. The other places it in your page.</li>
+              <li><b>Add the element.</b> A custom element, a React component and a plain class are available. Load a document, export .odt, .docx or .pdf, and react to Save.</li>
+              <li><b>License when you are ready.</b> A commercial license comes with what you need to build the editor without the attribution.</li>
+            </ol>
+            <p class="more"><a href="https://github.com/stffnb/edentext/blob/main/docs/architecture/embed.md">Read the embedding guide</a></p>
+          </div>
+          <div>
+<pre><span class="c"># the editor and the embed helper</span>
+npm install @edentext/app @edentext/embed
+npx edentext-copy public/edentext</pre>
+<pre>&lt;<span class="k">script</span> type=<span class="s">"module"</span>&gt;
+  import <span class="s">'@edentext/embed/element'</span>;
+&lt;/<span class="k">script</span>&gt;
+&lt;<span class="k">eden-text</span> style=<span class="s">"height: 80vh"</span>&gt;&lt;/<span class="k">eden-text</span>&gt;</pre>
+          </div>
+        </div>
+      </section>
+
+      <section id="faq">
+        <div class="wrap faq">
+          <div>
+            <h2>Frequently asked questions</h2>
+            <p class="sub small">
+              Not covered here? Write to
+              <a href="mailto:licensing@edentext.app?subject=EdenText%20licensing%20question">licensing@edentext.app</a>.
+            </p>
+          </div>
+          <div>
+            <div class="group">
+              <h3>Commercial licensing</h3>
+              <details open>
+                <summary>Who needs a commercial license?<svg aria-hidden="true"><use href="#chevron" /></svg></summary>
+                <div><p>
+                  Any company that ships EdenText as part of its own product and wants to remove
+                  the EdenText attribution, keep its modifications private, or avoid AGPL-licensed
+                  components. If you use, host or embed EdenText as released, the open-source
+                  license is sufficient.
+                </p></div>
+              </details>
+              <details>
+                <summary>Our legal team does not approve AGPL software. What are our options?<svg aria-hidden="true"><use href="#chevron" /></svg></summary>
+                <div><p>
+                  A commercial license replaces the AGPL for the editor in your product. You receive
+                  the same editor under a conventional commercial agreement, without copyleft
+                  obligations.
+                </p></div>
+              </details>
+              <details>
+                <summary>We have modified the editor. Do we have to publish our changes?<svg aria-hidden="true"><use href="#chevron" /></svg></summary>
+                <div><p>
+                  Under the AGPL, yes: everyone who uses your version, including over a network, is
+                  entitled to its source code. With a commercial license your modifications remain
+                  private.
+                </p></div>
+              </details>
+              <details>
+                <summary>Can we start with the open-source version and license later?<svg aria-hidden="true"><use href="#chevron" /></svg></summary>
+                <div><p>
+                  Yes. The commercial license covers the same editor, so nothing you build has to
+                  change. Evaluate with the open-source version and move to a commercial license
+                  before you launch.
+                </p></div>
+              </details>
+              <details>
+                <summary>How are users counted?<svg aria-hidden="true"><use href="#chevron" /></svg></summary>
+                <div><p>
+                  A user is anyone with a login to your product who can open documents in the
+                  editor, counted across all your customers. Vendors who bill their customers per
+                  licensed user can count those licenses instead. If you outgrow your tier during
+                  the year, you move to the next one and pay the difference pro rata.
+                </p></div>
+              </details>
+              <details>
+                <summary>What happens to the price when the beta ends?<svg aria-hidden="true"><use href="#chevron" /></svg></summary>
+                <div><p>
+                  The beta price applies to every license year that starts during the beta. Once
+                  version 1.0 is released, the regular price applies from your next renewal. We
+                  announce the release in advance, so the change does not come as a surprise.
+                </p></div>
+              </details>
+              <details>
+                <summary>What does the pilot license include?<svg aria-hidden="true"><use href="#chevron" /></svg></summary>
+                <div><p>
+                  Ninety days, up to 50 users, under your own brand, free of charge and with no
+                  obligation to buy. It is meant for testing the editor in your product with real
+                  users.
+                </p></div>
+              </details>
+              <details>
+                <summary>What is included in a commercial license?<svg aria-hidden="true"><use href="#chevron" /></svg></summary>
+                <div><p>
+                  All public releases during the license term and priority support by email: bug
+                  reports and questions from licensees are handled first. Response times are not
+                  guaranteed; a support agreement with fixed response times is available separately,
+                  as are custom development and extensions for your product. The issue tracker on
+                  GitHub stays open to everyone.
+                </p></div>
+              </details>
+              <details>
+                <summary>Does a commercial license cover third-party components?<svg aria-hidden="true"><use href="#chevron" /></svg></summary>
+                <div><p>
+                  It covers the copyright holder’s own code. Third-party components keep their own
+                  licenses. Most are permissive; the shape preset table (MPL-2.0) and a few
+                  dictionaries under copyleft terms are listed in the
+                  <a href="https://github.com/stffnb/edentext/blob/main/LICENSE.commercial.md">license overview</a>,
+                  and the dictionaries are separate files that can be left out. Every component is
+                  listed in the
+                  <a href="https://github.com/stffnb/edentext/blob/main/THIRD-PARTY-NOTICES.md">third-party notices</a>.
+                </p></div>
+              </details>
+              <details>
+                <summary>How do we get a license?<svg aria-hidden="true"><use href="#chevron" /></svg></summary>
+                <div><p>
+                  Write to
+                  <a href="mailto:licensing@edentext.app?subject=EdenText%20commercial%20license">licensing@edentext.app</a>
+                  with your company, your product, how you distribute it and the approximate number
+                  of users. You receive a quote and the agreement for review. Nothing is charged
+                  before you sign.
+                </p></div>
+              </details>
+            </div>
+
+            <div class="group">
+              <h3>Open source</h3>
+              <details open>
+                <summary>Will EdenText stay open source?<svg aria-hidden="true"><use href="#chevron" /></svg></summary>
+                <div><p>
+                  Yes. The word processor is developed in the open, and the open-source release is
+                  the complete editor, not a reduced edition. License revenue funds that
+                  development. Extensions built for an individual customer’s product are agreed
+                  separately.
+                </p></div>
+              </details>
+              <details>
+                <summary>Is EdenText free for personal use, schools and nonprofits?<svg aria-hidden="true"><use href="#chevron" /></svg></summary>
+                <div><p>
+                  Yes. The open-source license sets no limits on who uses EdenText or on how many
+                  people do.
+                </p></div>
+              </details>
+              <details>
+                <summary>We run EdenText for our own staff. Do we need a commercial license?<svg aria-hidden="true"><use href="#chevron" /></svg></summary>
+                <div><p>
+                  No. Internal use is fully covered by the open-source license, on your own servers
+                  as well.
+                </p></div>
+              </details>
+              <details>
+                <summary>Our application is proprietary. Can we embed EdenText without a commercial license?<svg aria-hidden="true"><use href="#chevron" /></svg></summary>
+                <div><p>
+                  Yes, provided the editor runs as released and keeps its attribution. An
+                  application that shows the editor in an iframe and communicates with it through
+                  messages is a separate work, so the AGPL does not extend to its code. The exact
+                  terms are in
+                  <a href="https://github.com/stffnb/edentext/blob/main/NOTICE.md">NOTICE.md</a>.
+                </p></div>
+              </details>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="close">
+        <div class="wrap">
+          <div class="band">
+            <div>
+              <h2>Talk to us about your product</h2>
+              <p>Tell us what you are building. You receive an answer for your case, and a pilot license if you want to test first.</p>
+            </div>
+            <div class="actions">
+              <a class="btn primary" data-contact="contact" href="mailto:licensing@edentext.app?subject=EdenText%20licensing%20question">Contact licensing</a>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <dialog class="contact" aria-labelledby="contact-title">
+      <div>
+        <h2 id="contact-title" tabindex="-1" autofocus>Contact licensing</h2>
+        <p>Write to us at</p>
+        <div class="row">
+          <span class="address" id="contact-address">licensing@edentext.app</span>
+          <button class="btn secondary copy" type="button" data-copy="contact-address" data-done="Address copied"><span class="label">Copy address</span><span class="done" aria-hidden="true">Copied</span></button>
+        </div>
+        <div class="details">
+          <p class="note" data-for="pilot">The pilot runs 90 days for up to 50 users, free of charge.</p>
+          <p>It helps if you tell us:</p>
+          <div class="template" id="contact-template"></div>
+          <div class="row">
+            <button class="btn secondary copy" type="button" data-copy="contact-template" data-done="Text copied"><span class="label">Copy text</span><span class="done" aria-hidden="true">Copied</span></button>
+          </div>
+        </div>
+        <div class="actions">
+          <a class="btn primary" id="contact-mail" href="mailto:licensing@edentext.app">Open in mail app</a>
+          <button class="btn secondary" type="button" data-close>Close</button>
+        </div>
+        <p class="vh" aria-live="polite"></p>
+      </div>
+    </dialog>
+
+    <footer>
+      <div class="wrap">
+        <p>
+          This page summarizes the licensing options and is not itself an agreement. The terms
+          of a commercial license are set out in a separate agreement. EdenText is © 2026
+          Steffen Becker.
+        </p>
+        <p class="links">
+          <a href="/about/">Product</a>
+          <a href="/license/">Licensing</a>
+          <a href="https://github.com/stffnb/edentext/blob/main/LICENSE">LICENSE (AGPL-3.0)</a>
+          <a href="https://github.com/stffnb/edentext/blob/main/NOTICE.md">NOTICE.md</a>
+          <a href="https://github.com/stffnb/edentext/blob/main/LICENSE.commercial.md">Commercial license</a>
+          <a href="https://github.com/stffnb/edentext">GitHub</a>
+          <a href="#legal">Legal notice</a>
+        </p>
+        <div id="legal">
+          <h2>Legal notice</h2>
+          <!-- TODO(legal notice): name, address, contact, VAT id of the contracting party -->
+          <p>Legal notice: to be added before publication.</p>
+        </div>
+      </div>
+    </footer>
+  </body>
+</html>

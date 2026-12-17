@@ -169,6 +169,8 @@ jobs:
         env:
           GOATCOUNTER: https://edentext.goatcounter.com/count
           VITE_COLLAB_RELAY: wss://relay.edentext.app/relay
+      # The licensing page at /license is the site's own, not part of the build (site/).
+      - run: node scripts/add-site.mjs dist
       - id: pages
         uses: actions/configure-pages@v6
       # A tab opened before this deploy still loads its build's lazy chunks by their hashed

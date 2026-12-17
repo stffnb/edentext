@@ -1,0 +1,53 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
+// Adds the pages only edentext.app serves (site/: the licensing page, the redirect from its
+// old address and what the pages share in shared/) to a built dist/, as the Pages deploy
+// does: `node scripts/add-site.mjs dist`.
+// They stay out of the build itself, so no self-hosted copy, package or image carries them.
+import { createHash } from 'node:crypto';
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const SITE = fileURLToPath(new URL('../site', import.meta.url));
+const out = process.argv[2];
+if (!out) throw new Error('usage: node scripts/add-site.mjs <built dist/ or an empty folder>');
+mkdirSync(out, { recursive: true });
+
+// dist/ holds LICENSE and the page lives in license/: Pages tells them apart, a macOS or
+// Windows disk does not. There, write into an empty folder and serve it in front of dist/.
+const files = readdirSync(SITE, { recursive: true, withFileTypes: true }).filter((e) => e.isFile());
+const top = new Set(readdirSync(SITE));
+for (const name of readdirSync(out)) {
+  if (top.has(name)) throw new Error(`${name} is in ${out} already`);
+  if ([...top].some((t) => t.toLowerCase() === name.toLowerCase()) && existsSync(join(out, name.toLowerCase())))
+    throw new Error(`${out}/${name} and site/${name.toLowerCase()} are one name on this file system; write into an empty folder instead`);
+}
+cpSync(SITE, out, { recursive: true });
+
+// Each page gets a policy that lets only its own inline scripts (by hash) and the site's
+// own files run; EXTRA adds what a page needs beyond that.
+const EXTRA = {};
+const pages = files.filter((e) => e.name.endsWith('.html')).map((e) => relative(SITE, join(e.parentPath, e.name)));
+for (const name of pages) {
+  const page = join(out, name);
+  const html = readFileSync(page, 'utf8');
+  const hashes = [...html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g)]
+    .map(([, body]) => ` 'sha256-${createHash('sha256').update(body).digest('base64')}'`);
+  const scripts = `${/<script[^>]*\bsrc=/.test(html) ? " 'self'" : ''}${hashes.join('')}` || " 'none'";
+  const styles = /<link[^>]*rel="stylesheet"/.test(html) ? " 'self' 'unsafe-inline'" : " 'unsafe-inline'";
+  const policy = `default-src 'none'; script-src${scripts}; style-src${styles}; img-src 'self';${EXTRA[name.replaceAll('\\', '/')] ?? ''} base-uri 'none'; form-action 'none'`;
+  writeFileSync(page, html.replace(/<head>/, `<head>\n    <meta http-equiv="Content-Security-Policy" content="${policy}" />`));
+}
+
+// The sitemap the build ships names the editor; the site's pages join it here.
+const sitemap = join(out, 'sitemap.xml');
+if (existsSync(sitemap)) {
+  let xml = readFileSync(sitemap, 'utf8');
+  for (const path of ['/license/']) {
+    const loc = `https://edentext.app${path}`;
+    if (!xml.includes(`<loc>${loc}</loc>`)) xml = xml.replace('</urlset>', `  <url>\n    <loc>${loc}</loc>\n  </url>\n</urlset>`);
+  }
+  writeFileSync(sitemap, xml);
+}
+console.log(`${out}: ${files.length} site files added`);
