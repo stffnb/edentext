@@ -3,24 +3,8 @@
 Another web application can show EdenText in an iframe and keep the document itself;
 `?embed=1` (`src/lib/embed/mode.ts`) opens the normal app with these changes:
 
-- **Nothing is stored.** `embedded` makes `docScope.ts`'s `volatile` true, so the
-  document, its pictures, snapshots, embedded fonts and recent files stay in memory.
-  `main.ts` starts no tab presence, prune or service worker, and `resolve()` claims no
-  `sessionStorage` slot. What the host sets in `init`/`configure` and the AI settings
-  typed inside the frame (provider, endpoint, key) last for the page only, so a page
-  framing the editor leaves no name or key behind. Settings ▸ Storage, whose choices are
-  about the browser copy, is hidden.
-- **Preferences of their own.** What the reader picks (theme, accent, language, user name,
-  zoom, ruler, views, ribbon, recent fonts and characters, personal dictionary, AutoCorrect,
-  AutoText, shortcuts, panes) stays in `localStorage` between visits, under `embed:<key>`
-  (`storage/prefs.ts`, the only module that touches preference storage; `prefs.test.ts`
-  fails on any other). A browser partitions storage per embedding site, but a host on the
-  editor's own origin shares it with the full editor: the prefix keeps the two apart both
-  ways, with no fallback to the bare keys, and a `storage` event only counts in its own
-  namespace. index.html's head script reads theme and language the same way. The frame
-  lists none of the full editor's documents, versions or recent files. Host options still
-  win and are never stored. Settings an embedded reader stored under the bare keys before
-  the prefix are not carried over.
+- **No document is stored.** `embedded` makes `docScope.ts`'s `volatile` true, so the document, its pictures, snapshots, embedded fonts and recent files stay in memory. `main.ts` starts no tab presence, prune or service worker, and `resolve()` claims no `sessionStorage` slot. What the host sets in `init`/`configure` and the AI settings typed inside the frame (provider, endpoint, key) last for the page only, so a page framing the editor leaves no name or key behind. Settings ▸ Storage, whose choices are about the browser copy, is hidden.
+- **Preferences of their own.** What the reader picks (theme, accent, language, user name, zoom, ruler, views, ribbon, recent fonts and characters, personal dictionary, AutoCorrect, AutoText, shortcuts, panes) stays in `localStorage` between visits under `embed:<key>` (`storage/prefs.ts`, the only module that touches preference storage; `prefs.test.ts` fails on any other). A browser partitions storage per embedding site, but a host on the editor's own origin shares it with the full editor: the prefix keeps the two apart both ways, with no fallback to the bare keys (settings stored there before the prefix are not carried over), and a `storage` event only counts in its own namespace. index.html's head script reads theme and language the same way. The frame lists none of the full editor's documents, versions or recent files. Host options still win and are never stored.
 - **The host owns the file.** Both chromes and the command search drop New, Open, Browser
   documents, Save As (with its template formats) and, without a `templates` option, From template
   (`HOST_FILE_COMMANDS`, `templateOffer`). Save, its button and Ctrl+S send
@@ -32,10 +16,7 @@ Another web application can show EdenText in an iframe and keep the document its
 
 ## Protocol (`src/lib/embed/bridge.ts`)
 
-Every message is an object `{ edentext: 1, type, id?, … }`. The editor accepts messages
-only from `window.parent`, pins the host's origin at the first `init` and sends
-everything after that to that origin alone. `ready` goes out to `*` before `init`, since
-it carries no document data. An opaque host origin (`null`) is answered with `*`.
+Every message is an object `{ edentext: 1, type, id?, … }`. The editor accepts messages only from `window.parent`, pins the host's origin at the first `init`, then accepts messages only from that origin and sends everything, document data included, to it alone. `ready` goes out to `*` before `init`, since it carries no document data. An opaque host origin (`null`) is answered with `*`.
 
 Within protocol 1, messages and fields are only ever added; an existing one keeps its
 name and meaning. A change that breaks this raises the protocol number in `ready`.
@@ -56,12 +37,9 @@ A failure is answered with `error: message`.
   throws instead of alerting. The name's extension picks the reader, as a file's does.
 - **`export`** builds the same bytes as Save (`buildBytes`), encrypted when the document
   has a password. The PDF is the raster PDF (`exportPdf` with `toBytes`).
-- **Clean state.** Exporting does not make the document clean. The host calls
-  `markSaved` once it has stored the file, so `dirty` follows what the host holds.
+- **Clean state.** Exporting does not make the document clean; the host calls `markSaved` once it has stored the file, so `dirty` follows what the host holds.
 - **`name`** in `init`/`configure` is the host's file name. It does not count as an edit.
-- **`accent`** is one of the presets in Settings ▸ General (`ACCENTS` in
-  `storage/theme.ts`) or a `#rrggbb` colour. Like `user`, `locale`, `theme`, `chrome` and `ruler`
-  it holds for the page and is not stored, so the host sends it with every `init`.
+- **`accent`** is one of the presets in Settings ▸ General (`ACCENTS` in `storage/theme.ts`) or a `#rrggbb` colour. Like `user`, `locale`, `theme`, `chrome` and `ruler` it holds for the page and is not stored, so the host sends it with every `init`.
 - **`ai: false`** switches the assistant off above the user's own setting: every AI
   surface, the context menu's AI submenu and the Settings ▸ AI section go (`setEmbedHostConfig`, `storage/hostConfig.svelte.ts`). It is
   never stored, so the host sends it with every `init`; `ai: true` hands the choice back.
@@ -167,9 +145,7 @@ helper file opens with a `/*!` notice, which esbuild and terser keep and Vite 8 
 so a host shipping third-party notices lists the helper with its MIT dependencies.
 `@edentext/app` declares AGPL-3.0-only and carries the MIT text as `LICENSE.MIT`.
 
-**Same origin.** Under the host's `/edentext/` the editor shares its storage with the
-host and with the full editor on that origin (keys begin with `edentext-`; embed mode
-writes only preferences, all under `embed:edentext-…`, and no IndexedDB). A host service worker scoped to `/` must pass the editor's requests through
+**Same origin.** Under the host's `/edentext/` the editor shares its storage with the host and with the full editor on that origin (keys begin with `edentext-`; embed mode writes only preferences, under `embed:edentext-…`, and no IndexedDB). A host service worker scoped to `/` must pass the editor's requests through
 (measured: the editor starts). A host CSP header for `/edentext/` applies on top of the
 editor's `<meta>` policy, so it must allow `'wasm-unsafe-eval'`, the inline script
 hashes, `style-src 'unsafe-inline'` and `blob:` workers. Same origin means no isolation:
@@ -204,6 +180,4 @@ package README recommends a subdomain with the application in `--origins`.
   commas) takes precedence and skips the file. With neither, or when the file does not
   arrive, the first page to send `init` is the host; a file that arrives malformed
   admits none. A host should run its own instance on its own origin, with both settings.
-- **`embed.js`** loaded from another origin makes the host trust that origin; copying
-  `embed.js` and `embed.d.ts` into its own assets, or Subresource Integrity, avoids it.
-- **What the host gets.** The editor accepts messages only from `window.parent` and, after `init`, only from the pinned origin, and sends document data only there.
+- **`embed.js`** loaded from another origin makes the host trust that origin; copying `embed.js` and `embed.d.ts` into its own assets, or Subresource Integrity, avoids it. What the host gets is pinned as in Protocol above.
