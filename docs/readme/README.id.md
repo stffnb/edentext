@@ -302,7 +302,7 @@ Copyright © 2026 Steffen Becker · Dibuat di Jerman
 
 [AGPL-3.0](../../LICENSE), dengan ketentuan tambahan berdasarkan bagian 7 tentang atribusi pembuat dan versi yang diubah
 ([NOTICE.md](../../NOTICE.md)). [Lisensi komersial](../../LICENSE.commercial.md) tersedia
-untuk kebutuhan yang tidak cocok dengan AGPL. Font dan data bahasa yang disertakan tetap
+untuk kebutuhan yang tidak cocok dengan AGPL; [halaman lisensi](https://edentext.app/license) menjelaskan kapan Anda memerlukannya. Font dan data bahasa yang disertakan tetap
 memakai lisensinya masing-masing — lihat [THIRD-PARTY-NOTICES.md](../../THIRD-PARTY-NOTICES.md).
 Skrip bantu sematan dan perkakas npm berada di bawah Lisensi MIT, sehingga halaman host dapat
 memakainya apa pun lisensinya sendiri ([NOTICE.md](../../NOTICE.md)).

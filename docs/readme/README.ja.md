@@ -289,7 +289,7 @@ Patrick R. さんにも感謝します。
 Copyright © 2026 Steffen Becker · ドイツ製
 
 [AGPL-3.0](../../LICENSE)（著作者の表示と改変版の表示について、第 7 条に基づく追加条項があります。[NOTICE.md](../../NOTICE.md)）。AGPL が合わない用途には[商用ライセンス](../../LICENSE.commercial.md)
-もあります。同梱のフォントと言語データにはそれぞれのライセンスが適用されます。詳しくは
+もあります。必要になる場合は[ライセンスのページ](https://edentext.app/license)で説明しています。同梱のフォントと言語データにはそれぞれのライセンスが適用されます。詳しくは
 [THIRD-PARTY-NOTICES.md](../../THIRD-PARTY-NOTICES.md) をご覧ください。
 ヘルパーと npm 用のツールは MIT ライセンスなので、ホスト側のページは自身のライセンスに
 かかわらず利用できます（[NOTICE.md](../../NOTICE.md)）。

@@ -297,7 +297,7 @@ Copyright © 2026 Steffen Becker · Made in Germany
 
 [AGPL-3.0](../../LICENSE), con clausole aggiuntive ai sensi della sezione 7 sull'attribuzione dell'autore e sulle
 versioni modificate ([NOTICE.md](../../NOTICE.md)). Per i casi d'uso a cui la AGPL non si
-adatta è disponibile una [licenza commerciale](../../LICENSE.commercial.md). I caratteri e
+adatta è disponibile una [licenza commerciale](../../LICENSE.commercial.md); la [pagina delle licenze](https://edentext.app/license) spiega quando serve. I caratteri e
 i dati linguistici inclusi mantengono le proprie licenze: vedi
 [THIRD-PARTY-NOTICES.md](../../THIRD-PARTY-NOTICES.md).
 Lo script di supporto e gli strumenti npm sono sotto licenza MIT, quindi una pagina host

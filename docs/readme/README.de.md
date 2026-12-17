@@ -298,7 +298,7 @@ Dank auch an Patrick R.
 Copyright © 2026 Steffen Becker · Made in Germany
 
 [AGPL-3.0](../../LICENSE), mit Zusatzbedingungen nach deren Abschnitt 7 zu Urhebervermerken und geänderten Fassungen ([NOTICE.md](../../NOTICE.md)). Wo die AGPL nicht passt, gibt es eine
-[kommerzielle Lizenz](../../LICENSE.commercial.md). Mitgelieferte Schriften und Sprachdaten
+[kommerzielle Lizenz](../../LICENSE.commercial.md); wann man sie braucht, erklärt die [Lizenzseite](https://edentext.app/license). Mitgelieferte Schriften und Sprachdaten
 behalten ihre eigenen Lizenzen – siehe [THIRD-PARTY-NOTICES.md](../../THIRD-PARTY-NOTICES.md).
 Das Hilfsskript und die npm-Werkzeuge stehen unter der MIT-Lizenz, eine Host-Seite kann
 sie also unabhängig von ihrer eigenen Lizenz nutzen ([NOTICE.md](../../NOTICE.md)).

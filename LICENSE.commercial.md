@@ -64,7 +64,8 @@ matter for a proprietary distribution:
 ## 4. How to obtain a commercial license
 
 Commercial licenses (including subscription terms for organisations) are granted
-by the copyright holder on request.
+by the copyright holder on request. The licensing page at <https://edentext.app/license> explains
+when you need one.
 
 **Contact:** Steffen Becker — licensing@edentext.app
 

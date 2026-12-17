@@ -284,7 +284,7 @@ Copyright © 2026 Steffen Becker · 독일에서 제작
 
 [AGPL-3.0](../../LICENSE)이며, 저작자 표시와 수정판 표시에 관해 AGPL 제7조에 따른 추가 조건이 있습니다
 ([NOTICE.md](../../NOTICE.md)). AGPL이 맞지 않는 용도에는 [상용 라이선스](../../LICENSE.commercial.md)를
-이용할 수 있습니다. 함께 제공되는 글꼴과 언어 데이터에는 각각의 라이선스가 적용됩니다.
+이용할 수 있습니다. 언제 필요한지는 [라이선스 페이지](https://edentext.app/license)에서 설명합니다. 함께 제공되는 글꼴과 언어 데이터에는 각각의 라이선스가 적용됩니다.
 자세한 내용은 [THIRD-PARTY-NOTICES.md](../../THIRD-PARTY-NOTICES.md)를 참고하십시오.
 임베드 도우미와 npm 도구는 MIT 라이선스이므로, 호스트 페이지는 자체 라이선스와 관계없이
 사용할 수 있습니다([NOTICE.md](../../NOTICE.md)).

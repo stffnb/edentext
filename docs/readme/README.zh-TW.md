@@ -262,7 +262,7 @@ EdenText 完全在瀏覽器中執行：`App.svelte` 圍繞 TipTap 文件模型�
 
 Copyright © 2026 Steffen Becker · 德國製造
 
-[AGPL-3.0](../../LICENSE)，另有依據其第 7 條、關於作者署名與修改版本的附加條款（[NOTICE.md](../../NOTICE.md)）。如果 AGPL 不適合您的用途，可以選擇[商業授權](../../LICENSE.commercial.md)。
+[AGPL-3.0](../../LICENSE)，另有依據其第 7 條、關於作者署名與修改版本的附加條款（[NOTICE.md](../../NOTICE.md)）。如果 AGPL 不適合您的用途，可以選擇[商業授權](../../LICENSE.commercial.md)；什麼情況下需要它，請看[授權頁面](https://edentext.app/license)。
 隨附的字型和語言資料保留各自的授權——見 [THIRD-PARTY-NOTICES.md](../../THIRD-PARTY-NOTICES.md)。
 輔助腳本和 npm 工具採用 MIT 授權，因此宿主頁面無論本身採用何種授權都可以使用（[NOTICE.md](../../NOTICE.md)）。
 

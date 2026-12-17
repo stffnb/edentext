@@ -300,7 +300,7 @@ Gracias también a Patrick R.
 
 Copyright © 2026 Steffen Becker · Hecho en Alemania
 
-[AGPL-3.0](../../LICENSE), con términos adicionales según su sección 7 sobre la atribución de autoría y las versiones modificadas ([NOTICE.md](../../NOTICE.md)). Si la AGPL no encaja, hay una [licencia comercial](../../LICENSE.commercial.md). Los tipos de letra y los datos lingüísticos incluidos conservan
+[AGPL-3.0](../../LICENSE), con términos adicionales según su sección 7 sobre la atribución de autoría y las versiones modificadas ([NOTICE.md](../../NOTICE.md)). Si la AGPL no encaja, hay una [licencia comercial](../../LICENSE.commercial.md); la [página de licencias](https://edentext.app/license) explica cuándo la necesitas. Los tipos de letra y los datos lingüísticos incluidos conservan
 sus propias licencias: consulta [THIRD-PARTY-NOTICES.md](../../THIRD-PARTY-NOTICES.md).
 El script auxiliar y las herramientas de npm están bajo la licencia MIT, así que una página
 anfitriona puede usarlos sea cual sea su propia licencia ([NOTICE.md](../../NOTICE.md)).

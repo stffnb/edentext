@@ -294,7 +294,7 @@ Copyright © 2026 Steffen Becker · Made in Germany
 
 [AGPL-3.0](../../LICENSE), met aanvullende voorwaarden volgens artikel 7 daarvan over de naamsvermelding en gewijzigde versies
 ([NOTICE.md](../../NOTICE.md)). Voor toepassingen waar de AGPL niet past, is er een
-[commerciële licentie](../../LICENSE.commercial.md). Meegeleverde lettertypen en taalgegevens houden
+[commerciële licentie](../../LICENSE.commercial.md); de [licentiepagina](https://edentext.app/license) legt uit wanneer je die nodig hebt. Meegeleverde lettertypen en taalgegevens houden
 hun eigen licenties, zie [THIRD-PARTY-NOTICES.md](../../THIRD-PARTY-NOTICES.md).
 Het hulpscript en de npm-tools vallen onder de MIT-licentie, zodat een hostpagina ze kan gebruiken
 ongeacht haar eigen licentie ([NOTICE.md](../../NOTICE.md)).

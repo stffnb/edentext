@@ -297,7 +297,7 @@ Copyright © 2026 Steffen Becker · Made in Germany
 
 [AGPL-3.0](LICENSE), with additional terms under its section 7 on author attributions
 and modified versions ([NOTICE.md](NOTICE.md)). A [commercial license](LICENSE.commercial.md) is available
-for use cases the AGPL does not fit. Bundled fonts and language data keep their
+for use cases the AGPL does not fit; the [licensing page](https://edentext.app/license) explains when you need one. Bundled fonts and language data keep their
 own licenses — see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 The embed helper and the npm tooling are under the MIT License, so a host page can use
 them whatever its own license ([NOTICE.md](NOTICE.md)).

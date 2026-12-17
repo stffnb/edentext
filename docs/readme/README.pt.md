@@ -299,7 +299,7 @@ Obrigado também a Patrick R.
 
 Copyright © 2026 Steffen Becker · Feito na Alemanha
 
-[AGPL-3.0](../../LICENSE), com termos adicionais ao abrigo da sua secção 7 sobre a atribuição de autoria e as versões modificadas ([NOTICE.md](../../NOTICE.md)). Se a AGPL não servir, há uma [licença comercial](../../LICENSE.commercial.md).
+[AGPL-3.0](../../LICENSE), com termos adicionais ao abrigo da sua secção 7 sobre a atribuição de autoria e as versões modificadas ([NOTICE.md](../../NOTICE.md)). Se a AGPL não servir, há uma [licença comercial](../../LICENSE.commercial.md); a [página de licenças](https://edentext.app/license) explica quando precisa dela.
 Os tipos de letra e os dados linguísticos incluídos mantêm as suas próprias licenças: veja
 [THIRD-PARTY-NOTICES.md](../../THIRD-PARTY-NOTICES.md).
 O script auxiliar e as ferramentas npm estão sob a licença MIT, pelo que uma página anfitriã

@@ -297,7 +297,7 @@ Copyright © 2026 Steffen Becker · Stworzono w Niemczech
 
 [AGPL-3.0](../../LICENSE), z dodatkowymi warunkami na podstawie jej sekcji 7 dotyczącymi oznaczenia autorstwa i zmienionych wersji
 ([NOTICE.md](../../NOTICE.md)). Do zastosowań, do których AGPL się nie nadaje, dostępna jest
-[licencja komercyjna](../../LICENSE.commercial.md). Dołączone czcionki i dane językowe zachowują
+[licencja komercyjna](../../LICENSE.commercial.md); kiedy jest potrzebna, wyjaśnia [strona licencji](https://edentext.app/license). Dołączone czcionki i dane językowe zachowują
 własne licencje – zob. [THIRD-PARTY-NOTICES.md](../../THIRD-PARTY-NOTICES.md).
 Skrypt pomocniczy do osadzania i narzędzia npm są objęte licencją MIT, więc strona hostująca może
 z nich korzystać niezależnie od własnej licencji ([NOTICE.md](../../NOTICE.md)).
