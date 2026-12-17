@@ -96,7 +96,7 @@
   .row { display: flex; align-items: center; gap: 8px; }
   .row > span { width: 110px; color: var(--color-text-muted); }
   .note { color: var(--color-text-muted); margin: 0; }
-  .error { color: var(--color-danger, #c00); margin: 0; }
+  .error { color: var(--color-danger); margin: 0; }
   input {
     flex: 1;
     min-width: 0;

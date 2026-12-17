@@ -200,7 +200,7 @@
   .meta { display: flex; align-items: baseline; gap: 4px; }
   /* A participant's colour, pulled toward the text colour so it stays legible in every theme.
      Only the name gives way to a narrow pane, ending in an ellipsis. */
-  .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; color: color-mix(in srgb, var(--who, var(--color-text)) 65%, var(--color-text)); }
+  .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; color: color-mix(in srgb, var(--who, var(--color-text)) 55%, var(--color-text)); }
   .tag, time { flex-shrink: 0; white-space: nowrap; }
   .tag { color: var(--color-text-muted); }
   time { margin-inline-start: auto; color: var(--color-text-muted); font-size: 0.85em; }

@@ -802,7 +802,7 @@
   .command { display: grid; grid-template-columns: 150px 1fr auto; gap: 6px; align-items: start; }
   .command .field { width: auto; min-width: 0; font: inherit; }
   .command textarea { resize: vertical; }
-  .command .taken { grid-column: 1 / -1; color: #e5534b; }
+  .command .taken { grid-column: 1 / -1; color: var(--color-danger); }
 
   .segmented {
     display: grid;

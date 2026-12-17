@@ -689,7 +689,7 @@
   .content :global(table) { border-collapse: collapse; margin-bottom: 0.5em; }
   .content :global(td), .content :global(th) { border: 1px solid var(--color-border); padding: 2px 4px; }
   .tool { color: var(--color-text-muted); font-size: 0.75rem; }
-  .error { color: #e5534b; }
+  .error { color: var(--color-danger); }
   .working { display: flex; align-items: center; gap: 6px; color: var(--color-text-muted); }
   .link { align-self: flex-start; padding: 2px 0; color: var(--w-accent); font-size: 0.75rem; }
   .link:hover { text-decoration: underline; }

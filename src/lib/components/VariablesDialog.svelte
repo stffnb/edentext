@@ -90,7 +90,7 @@
   }
   h2 { font-size: 1rem; }
   .hint { color: var(--color-text-muted); margin: 0; }
-  .error { color: var(--color-danger, #c00); margin: 0; }
+  .error { color: var(--color-danger); margin: 0; }
   .grid { display: grid; grid-template-columns: 1fr 1fr auto 26px; gap: 6px; align-items: center; }
   .grid .head { color: var(--color-text-muted); }
   input {

@@ -371,7 +371,7 @@
     font: inherit;
   }
   .list input[type='text'] { flex: 1 1 7em; }
-  input[aria-invalid='true'] { border-color: var(--color-danger, #c62828); outline-color: var(--color-danger, #c62828); }
+  input[aria-invalid='true'] { border-color: var(--color-danger); outline-color: var(--color-danger); }
   input[type='checkbox'], input[type='radio'] { margin: 0; inline-size: 13px; block-size: 13px; flex: none; }
   fieldset.grid { display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 12px; row-gap: 6px; }
   .grid > label { grid-column: 1 / -1; }
@@ -382,7 +382,7 @@
   select:disabled { opacity: 0.6; cursor: default; }
   input[type='number'] { width: 5em; }
   .hint { color: var(--color-text-muted); font-size: 0.78rem; contain: inline-size; }
-  .error { color: var(--color-danger, #c62828); font-size: 0.78rem; contain: inline-size; }
+  .error { color: var(--color-danger); font-size: 0.78rem; contain: inline-size; }
   .spacer { flex: 1; }
   button {
     border: 1px solid var(--color-border);

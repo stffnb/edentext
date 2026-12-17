@@ -305,7 +305,7 @@
   .kind { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; font-weight: 600; }
   .row input { background: var(--color-bg, transparent); font-family: var(--font-mono, monospace); font-size: 0.75rem; }
   .copy { display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; white-space: nowrap; }
-  .copy.done { border-color: #2e9e5b; color: #2e9e5b; }
+  .copy.done { border-color: var(--color-success); color: var(--color-success); }
   input {
     flex: 1;
     min-width: 0;
@@ -351,8 +351,8 @@
     cursor: pointer;
   }
   button:hover { background: var(--color-btn-hover); }
-  .leave { border-color: transparent; background: none; color: #c0463c; padding-inline: 6px; }
-  .leave:hover { background: color-mix(in srgb, #c0463c 12%, transparent); }
+  .leave { border-color: transparent; background: none; color: var(--color-danger); padding-inline: 6px; }
+  .leave:hover { background: color-mix(in srgb, var(--color-danger) 12%, transparent); }
   .primary {
     border-color: var(--color-primary);
     background: var(--color-primary);

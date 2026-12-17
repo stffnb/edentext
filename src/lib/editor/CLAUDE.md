@@ -13,7 +13,7 @@ A picture is in the document only as data (`data:`, a session's `idb:`); `image.
 
 `package.json` pins `prosemirror-transform` to 1.12.2 via `overrides`: from 1.12.3 `removeMark` skips inline nodes with content (`textBox`, notes) that `addMark` still marks, so accepting a recorded box left its insertion mark.
 
-`authorColors.ts` hands each reviewer one colour of LibreOffice's author palette, in order of first appearance over revisions, comments and their answers alike, as LibreOffice shares one author table between them; every review view and the print path colour by it.
+`authorColors.ts` hands each reviewer one colour of LibreOffice's author palette, in order of first appearance over revisions, comments and their answers alike, as LibreOffice shares one author table between them; every review view and the print path colour by it; as interface text it goes through `authorInk` (mixed 55:45 with the theme's text colour), which the palette alone does not make readable on light and dark surfaces.
 
 `zoneReview.ts` gives the review the header and footer docs, open or not; `compare.ts` records what separates this document from a file (both in `docs/architecture/review.md`).
 

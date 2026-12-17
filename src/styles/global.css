@@ -448,6 +448,12 @@ math * {
   --fx-icon-line: var(--w-icon-blue);
   --fx-icon-fill: #ffffff;
   --fx-icon-glow: color-mix(in srgb, var(--fx-icon-line) 45%, transparent);
+  /* Error and success text, at least 4.5:1 on the surfaces and their hover in each theme;
+     --color-danger reads it in either chrome. */
+  --w-danger: #c42b1c;
+  --w-success: #107c10;
+  --color-danger: var(--w-danger);
+  --color-success: var(--w-success);
   /* Glyph accents (TINTS in ribbon/icons.ts), Office's tones, each at least 3:1 on the
      chrome, its hover and the island's surfaces. */
   --w-icon-orange: #c55a11;
@@ -482,6 +488,8 @@ math * {
    metric above holds, so the two modes are the same ribbon. */
 [data-theme='dark'], [data-theme='allBlack'] {
   color-scheme: dark;
+  --w-danger: #ff8a80;
+  --w-success: #6bc46d;
   --w-accent: #8fb3cd;
   --w-icon-orange: #f2a15c;
   --w-icon-blue: #4aa0e6;
@@ -1176,6 +1184,10 @@ dialog, [popover][role='dialog'] {
   --color-accent: var(--w-accent);
   --color-btn-hover: var(--w-hover);
   --font-sans: var(--w-font);
+}
+/* Only a default: a surface that paints its own background (a dark tooltip, a tag on the
+   accent) states its own text colour, which must win over this one. */
+:where(:is(.ui-zoom, .ui-dir):not(.toolbar-region, .statusbar)) {
   color: var(--color-text);
 }
 

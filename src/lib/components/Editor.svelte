@@ -2658,9 +2658,9 @@ import type { PageVAlign } from '../storage/pageVAlign';
     z-index: 300;
   }
 
-  /* Hover hint for links (Word/LibreOffice style): URL + modifier-click tip, sitting
-     just above the link. A child of .editor so it scrolls with content but isn't scaled
-     by the zoom transform; pointer-events:none keeps the link itself clickable. */
+  /* Hover hint for links: URL + modifier-click tip just above the link, dark with white text
+     in every theme. A child of .editor so it scrolls with content but isn't scaled by the zoom;
+     pointer-events:none keeps the link clickable. */
   .link-tooltip {
     position: absolute;
     z-index: 160;
@@ -2670,7 +2670,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
     gap: 1px;
     max-width: 28rem;
     padding: 0.3rem 0.55rem;
-    background: var(--color-tooltip-bg, #2b2f36);
+    background: #2b2f36;
     color: #fff;
     border-radius: var(--radius);
     box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25);

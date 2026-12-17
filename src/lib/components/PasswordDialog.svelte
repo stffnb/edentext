@@ -175,7 +175,7 @@
   .peek svg { width: 16px; height: 16px; }
 
   .note { color: var(--color-text-muted); line-height: 1.35; }
-  .wrong { color: #c62828; }
+  .wrong { color: var(--color-danger); }
 
   .actions { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
   .spacer { flex: 1; }

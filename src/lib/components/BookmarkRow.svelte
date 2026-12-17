@@ -95,7 +95,7 @@
     color: var(--color-text);
     font-size: 0.8rem;
   }
-  .bm-edit[aria-invalid='true'] { border-color: #c0392b; }
+  .bm-edit[aria-invalid='true'] { border-color: var(--color-danger); }
 
   .bm-op {
     display: flex;
@@ -111,5 +111,5 @@
      rather than as columns of icons; the keyboard still reaches every one. */
   .bm-row:hover .bm-op, .bm-op:focus-visible { opacity: 0.75; }
   .bm-op:hover { opacity: 1; }
-  .bm-drop:hover { color: #c0392b; }
+  .bm-drop:hover { color: var(--color-danger); }
 </style>

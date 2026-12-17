@@ -206,6 +206,6 @@
 
   .lk-actions button:hover:not(:disabled) { background: var(--color-hover, rgba(0, 0, 0, 0.06)); }
   .lk-apply { border-color: var(--color-accent, #1a56db) !important; color: var(--color-accent, #1a56db); }
-  .lk-remove { color: #c0392b; }
+  .lk-remove { color: var(--color-danger); }
   .lk-actions button:disabled { opacity: 0.5; cursor: default; }
 </style>

@@ -4,6 +4,7 @@
   import type { Editor } from '@tiptap/core';
   import type { Revision } from '../editor/extensions/trackChanges';
   import { commentRevision, settleRevisions } from './reviewItems';
+  import { authorInk } from '../editor/authorColors';
   import { t } from '../i18n/i18n.svelte';
   import { formatMoment } from '../storage/dateFormat.svelte';
 
@@ -47,11 +48,11 @@
 
 <button class="card" onclick={onSelect}>
   <div class="meta">
-    <b style:color={color}>{r.author || t().revisions.unknownAuthor}</b>
+    <b style:color={authorInk(color)}>{r.author || t().revisions.unknownAuthor}</b>
     <span>{formatMoment(r.date)}</span>
   </div>
   <div class="kind">{[place, kind].filter(Boolean).join(' · ')}</div>
-  <div class="quote doc-quote" dir="auto" class:struck={r.kind === 'deletion'} style:color={color}>{r.text.replace(/\n/g, '¶') || (r.table ? t().revisions[r.table === 'row' ? 'tableRow' : 'tableColumn'] : '¶')}</div>
+  <div class="quote doc-quote" dir="auto" class:struck={r.kind === 'deletion'} style:color={authorInk(color)}>{r.text.replace(/\n/g, '¶') || (r.table ? t().revisions[r.table === 'row' ? 'tableRow' : 'tableColumn'] : '¶')}</div>
 </button>
 {#if editing}
   <!-- svelte-ignore a11y_autofocus -->

@@ -271,13 +271,13 @@
   .row > span { flex: 1; color: var(--color-text-muted); }
   input, select { height: 26px; width: 200px; border: 1px solid var(--color-border); border-radius: var(--radius); background: var(--color-surface); color: var(--color-text); padding: 0 6px; font: inherit; }
   .hint, .notice { color: var(--color-text-muted); font-size: 0.8rem; }
-  .warn { color: var(--color-danger, #b3261e); }
+  .warn { color: var(--color-danger); }
   .form-actions, .actions { display: flex; align-items: center; gap: 8px; margin-top: 4px; flex-wrap: wrap; }
   .spacer { flex: 1; }
   .form-actions button, .actions button { border: 1px solid var(--color-border); border-radius: var(--radius); background: var(--color-surface); color: var(--color-text); padding: 5px 14px; font: inherit; cursor: pointer; }
   .form-actions button:hover, .actions button:hover { background: var(--color-btn-hover); }
   button:disabled { opacity: 0.5; cursor: default; }
-  .form-actions .danger { border-color: var(--color-danger, #b3261e); color: var(--color-danger, #b3261e); }
+  .form-actions .danger { border-color: var(--color-danger); color: var(--color-danger); }
   .form-actions .primary { border-color: var(--color-primary); background: var(--color-primary); color: #fff; }
   .form-actions .primary:hover { background: color-mix(in srgb, var(--color-primary) 85%, #000); color: #fff; }
 </style>

@@ -10,7 +10,7 @@
   import { mentionsAi } from '../ai/tools';
   import Icon from './ribbon/Icon.svelte';
   import { ensureUserName } from './reviewItems';
-  import { authorColor } from '../editor/authorColors';
+  import { authorColor, authorInk } from '../editor/authorColors';
   import { autosize, isSubmitKey } from '../utils/autosize';
   import MentionSuggest from './MentionSuggest.svelte';
 
@@ -95,7 +95,7 @@
 <div class="head">
   <button class="card" onclick={onSelect}>
     <div class="meta">
-      <b style:color={authorColor(colors, c.author)}>{c.author || t().revisions.unknownAuthor}</b>
+      <b style:color={authorInk(authorColor(colors, c.author))}>{c.author || t().revisions.unknownAuthor}</b>
       <span>{formatMoment(c.date)}</span>
     </div>
   </button>
@@ -150,7 +150,7 @@
   {#each c.replies as r, i (i)}
     <div class="reply">
       <div class="head">
-        <div class="meta"><b style:color={authorColor(colors, r.author)}>{r.author || t().revisions.unknownAuthor}</b><span>{formatMoment(r.date)}</span></div>
+        <div class="meta"><b style:color={authorInk(authorColor(colors, r.author))}>{r.author || t().revisions.unknownAuthor}</b><span>{formatMoment(r.date)}</span></div>
         <button
           class="tool edit"
           class:on={editingReply === i}
@@ -219,7 +219,7 @@
 {/if}
 
 <style>
-  .ai-error { color: #e5534b; }
+  .ai-error { color: var(--color-danger); }
   .ai-working { display: flex; align-items: center; gap: 6px; color: var(--color-text-muted); }
   .spinner { width: 10px; height: 10px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin 0.8s linear infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }

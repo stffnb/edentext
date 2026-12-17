@@ -53,6 +53,12 @@ export function authorColor(colors: Map<string, string>, author: string): string
   return colors.get(author) ?? AUTHOR_COLORS[0];
 }
 
+// An author's colour as text on the interface: mixed with the theme's text colour it keeps the hue
+// and reads at 4.5:1 on light and dark surfaces alike, which the palette alone does not.
+export function authorInk(color: string): string {
+  return `color-mix(in srgb, ${color} 55%, var(--color-text))`;
+}
+
 function repliesOf(value: unknown): { author?: unknown }[] {
   if (Array.isArray(value)) return value;
   if (typeof value !== 'string') return [];

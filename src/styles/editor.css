@@ -2124,7 +2124,7 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
   margin-inline-start: 1px;
   align-items: center;
   justify-content: center;
-  background: var(--w-bg, #fff);
+  background: var(--w-surface);
   border: 1px solid var(--w-border, #999);
   border-radius: 2px;
   color: var(--w-text, #333);

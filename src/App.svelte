@@ -4528,7 +4528,7 @@
     background: var(--color-btn-hover);
   }
   .sb-overwrite { font-weight: 600; color: var(--w-accent); }
-  .sb-signature.broken { color: var(--color-danger, #c62828); }
+  .sb-signature.broken { color: var(--color-danger); }
 
   /* Opens upward from the status bar; mirrors the theme/export dropdown styling. */
   .zoom-pct-wrap { position: relative; }

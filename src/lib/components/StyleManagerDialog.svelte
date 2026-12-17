@@ -1434,5 +1434,5 @@
   }
   footer button:hover:not(:disabled) { border-color: var(--color-primary); }
   footer button:disabled { opacity: 0.4; cursor: not-allowed; }
-  .danger:hover:not(:disabled) { border-color: #c0392b; color: #c0392b; }
+  .danger:hover:not(:disabled) { border-color: var(--color-danger); color: var(--color-danger); }
 </style>

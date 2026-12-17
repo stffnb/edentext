@@ -155,7 +155,7 @@
     font: inherit;
   }
   .hint { color: var(--color-text-muted); font-size: 0.78rem; }
-  .error { color: var(--color-danger, #c62828); font-size: 0.78rem; }
+  .error { color: var(--color-danger); font-size: 0.78rem; }
 
   .actions { display: flex; align-items: center; gap: 8px; padding-top: 4px; }
   .spacer { flex: 1; }
