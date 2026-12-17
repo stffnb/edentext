@@ -6,9 +6,10 @@
   import { zoomOf } from '../../storage/uiScale.svelte';
   import { openMenu } from './menu.svelte';
 
-  // The band's way to its hidden ends: a chevron on each side that has more, the wheel turned
-  // sideways, and a keyboard-focused control kept clear of the chevrons. `band` is the
-  // scroller; the chevrons and the wheel listener sit on its parent, which does not scroll.
+  // A ribbon row's way to its hidden ends (the band, the tab strip): a chevron on each side
+  // that has more, the wheel turned sideways, and a keyboard-focused control kept clear of
+  // the chevrons. `band` is the scroller; the chevrons and the wheel listener sit on its
+  // parent, which does not scroll.
   let { band }: { band: HTMLElement | undefined } = $props();
 
   let back = $state(false);
@@ -78,29 +79,42 @@
     band.scrollBy({ left: e.deltaY * unit * forward() });
   }
 
+  /** Scrolls `el` into the row clear of the chevrons (the strip's active tab, a focused control). */
+  export function reveal(el: Element | null | undefined): void {
+    if (!band || !el || !band.contains(el)) return;
+    const z = zoomOf(band), r = el.getBoundingClientRect(), b = band.getBoundingClientRect();
+    const pad = EDGE * z;
+    if (r.width && r.width <= b.width - 2 * pad) {
+      if (r.left < b.left + pad) band.scrollBy({ left: (r.left - b.left - pad) / z });
+      else if (r.right > b.right - pad) band.scrollBy({ left: (r.right - b.right + pad) / z });
+    }
+    edges();
+  }
+
   // The browser scrolls a focused control into the band, but perhaps under a chevron.
   function focused(e: FocusEvent): void {
     const el = e.target;
-    if (!band || !(el instanceof Element) || !el.matches(':focus-visible') || ownsWheel(el)) return;
-    const z = zoomOf(band), r = el.getBoundingClientRect(), b = band.getBoundingClientRect();
-    const pad = EDGE * z;
-    if (r.width > b.width - 2 * pad) return;
-    if (r.left < b.left + pad) band.scrollBy({ left: (r.left - b.left - pad) / z });
-    else if (r.right > b.right - pad) band.scrollBy({ left: (r.right - b.right + pad) / z });
+    if (el instanceof Element && el.matches(':focus-visible') && !ownsWheel(el)) reveal(el);
   }
 
   $effect(() => {
     const el = band, host = el?.parentElement;
     if (!el || !host) return;
     const sizes = new ResizeObserver(edges);
+    // A `display: contents` child (the strip's tab list) has no box: its own children count.
+    const kids = new MutationObserver(() => watch());
     const watch = () => {
       sizes.disconnect();
+      kids.disconnect();
       sizes.observe(el);
-      for (const child of el.children) sizes.observe(child);
+      kids.observe(el, { childList: true });
+      for (const child of el.children) {
+        if (getComputedStyle(child).display !== 'contents') { sizes.observe(child); continue; }
+        kids.observe(child, { childList: true });
+        for (const c of child.children) sizes.observe(c);
+      }
       edges();
     };
-    const kids = new MutationObserver(watch);
-    kids.observe(el, { childList: true });
     watch();
     el.addEventListener('scroll', edges, { passive: true });
     el.addEventListener('focusin', focused);

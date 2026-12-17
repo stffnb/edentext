@@ -226,6 +226,16 @@
 
   let collapsed = $state(loadRibbonCollapsed());
   let band = $state<HTMLElement>();
+  let strip = $state<HTMLElement>();
+  let stripScroll = $state<RibbonScroll>();
+  // The open tab stays in the strip's view, however it was opened: a click on one half under
+  // a chevron, the arrows, the search, a contextual tab opening itself or one coming or going.
+  $effect(() => {
+    const id = tab;
+    void shown;
+    void collapsed;
+    void settled().then(() => stripScroll?.reveal(document.getElementById(`ribbon-tab-${id}`)));
+  });
   $effect(() => saveRibbonCollapsed(collapsed));
 
   function run(fn?: () => void) {
@@ -289,7 +299,9 @@
 </script>
 
 <div class="ribbon">
-  <div class="ribbon-tabs" class:strip-only={collapsed} use:pinPanels>
+  <div class="ribbon-strip" class:strip-only={collapsed}>
+  <div class="strip-scroll">
+  <div class="ribbon-tabs" bind:this={strip} use:pinPanels>
     <div class="file-tab-wrap" use:clickOutside={'file'}>
       <button
         class="ribbon-tab-file"
@@ -443,19 +455,6 @@
       </button>
     {/if}
 
-    <!-- Word puts this chevron in the band's corner. It rides the strip so the band
-         keeps its full width: a flex row can only reserve a column, never a corner. -->
-    <button
-      class="qa-btn rb-collapse"
-      class:rb-collapse-up={!collapsed}
-      onclick={() => (collapsed = !collapsed)}
-      title={collapsed ? t().ribbon.expand : t().ribbon.collapse}
-      aria-label={collapsed ? t().ribbon.expand : t().ribbon.collapse}
-      aria-expanded={!collapsed}
-    >
-      <Icon name="chevronDown" size={16} />
-    </button>
-
     <div class="appearance-wrap" use:clickOutside={'appearance'}>
       <button
         class="qa-btn"
@@ -488,6 +487,22 @@
     <button class="rb-logo-btn" onclick={() => run(onAbout)} title={t().about.label} aria-label={t().about.label}>
       <img src="favicon.svg" alt="" aria-hidden="true" />
     </button>
+  </div>
+  <RibbonScroll band={strip} bind:this={stripScroll} />
+  </div>
+  <!-- Word puts this chevron in the band's corner. It rides the strip so the band
+       keeps its full width (a flex row can only reserve a column, never a corner), and
+       stays out of the strip's scroller, so the band can always be dropped or brought back. -->
+  <button
+    class="qa-btn rb-collapse"
+    class:rb-collapse-up={!collapsed}
+    onclick={() => (collapsed = !collapsed)}
+    title={collapsed ? t().ribbon.expand : t().ribbon.collapse}
+    aria-label={collapsed ? t().ribbon.expand : t().ribbon.collapse}
+    aria-expanded={!collapsed}
+  >
+    <Icon name="chevronDown" size={16} />
+  </button>
   </div>
 
   {#if !collapsed}
@@ -604,25 +619,36 @@
 
   .ribbon :global(.bp-trigger) { height: 30px; }
 
-  /* Scrolls sideways once the tabs, the name and the chrome buttons stop fitting.
-     Its menus are pinned `position: fixed` (`anchored`, `pinPanels`), so the scroll
-     container does not clip them. */
+  /* The strip scrolls sideways once the tabs, the name and the chrome buttons stop
+     fitting, with the band's chevrons and wheel (RibbonScroll); only the collapse chevron
+     stays pinned at its end. Its menus are pinned `position: fixed` (`anchored`,
+     `pinPanels`), so the scroll container does not clip them. */
+  .ribbon-strip {
+    display: flex;
+    align-items: center;
+    padding-inline-end: 10px;
+    margin-bottom: -2.5px;
+  }
+  .strip-scroll { position: relative; flex: 1; min-width: 0; }
   .ribbon-tabs {
     display: flex;
     align-items: center;
     gap: 2px;
-    padding: 3px 10px 2.5px;
-    margin-bottom: -2.5px;
+    padding-block: 3px 2.5px;
+    padding-inline: 10px 2px;
     overflow-x: auto;
     scrollbar-width: none;
   }
+  .ribbon-tabs::-webkit-scrollbar { display: none; }
   .ribbon-tabs > :global(*) { flex-shrink: 0; }
   .ribbon-tablist { display: contents; }
+  .rb-collapse { flex-shrink: 0; }
 
   /* The active tab's underline hangs below its box, onto the band: the padding keeps
      it inside the scroller, the negative margin lays it over the band's top edge.
      Collapsed there is no band, so the strip keeps the room. */
-  .ribbon-tabs.strip-only { padding-bottom: 5px; margin-bottom: 0; }
+  .ribbon-strip.strip-only { margin-bottom: 0; }
+  .strip-only .ribbon-tabs { padding-bottom: 5px; }
 
   /* The tabs sit in a display: contents list, so the rule above does not reach them:
      a squeezed strip scrolls rather than wrapping a two-word label onto a second line. */

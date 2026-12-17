@@ -73,18 +73,11 @@ group footer and the band's padding, so no tab carries dead space above its butt
 feeding that sum is pinned in px, line-heights included: a ratio hands the band's height to
 whatever font resolves, and the group footers then hang out of the band.
 
-**Reaching the hidden ends** (`RibbonScroll.svelte`, on `.ribbon-band`, which does not scroll):
-a chevron with a fade on each side that has more, gone at that end so it never covers the last
-launcher; a click pages smoothly, held it glides on. A vertical wheel turns the band sideways
-unless a menu is open or the wheel is over a panel, dialog, scrolling list or focused number
-field; a sideways one stays native. `scrollLeft` runs negative towards the end of a
-right-to-left band in every engine, so edges read `Math.abs` and steps take the direction's
-sign. The chevrons are out of the tab order: a keyboard-focused control is scrolled clear of
-them (WebKit's Tab reaches buttons only with Option). Checked by `tests/dom/bandScroll.mjs`.
+**Reaching the hidden ends** (`RibbonScroll.svelte`, on the band's `.ribbon-band` and the strip's `.strip-scroll`, neither of which scrolls): a chevron with a fade on each side that has more, gone at that end so it never covers the last launcher; a click pages smoothly, held it glides on. A vertical wheel turns the row sideways unless a menu is open or the wheel is over a panel, dialog, scrolling list or focused number field; a sideways one stays native. `scrollLeft` runs negative towards the end of a right-to-left row in every engine, so edges read `Math.abs` and steps take the direction's sign. The chevrons are out of the tab order: a keyboard-focused control is scrolled clear of them (WebKit's Tab reaches buttons only with Option). A `display: contents` child (the tab list) is watched through its own children, so a contextual tab coming or going updates the chevrons. Checked by `tests/dom/bandScroll.mjs`.
 
-A chevron in the tab strip drops the band, leaving the strip (`edentext-ribbon-collapsed`); any
-tab brings it back (Word floats it over the document until the next click, not built); in the
-band's corner it covered the launcher at the scrolling edge. A column of small buttons (`.rb-col`) wraps into a second one past the band's three rows (`RibbonGroup.svelte`), so no group pushes its label off the band; it is a grid flowing into columns, since Safari sizes a wrapping column flexbox to its first column and the second painted over the next buttons.
+The **tab strip** (File, quick access, tabs, search, name, theme, settings, language, logo) scrolls as one row; without it, a 700 px window cut it off after the first contextual tab, past the reach of a mouse. Only the collapse chevron is pinned at its end, outside the scroller, so the band can always be dropped or brought back; the search stays in the row, since pinning its 12rem would leave a phone no tabs, and Alt+Q brings it into view anyway. Whenever the open tab changes (a click on one half under a chevron, the arrows, a command from the search, a contextual tab opening itself), `reveal` scrolls it clear of the chevrons.
+
+A chevron at the strip's end drops the band, leaving the strip (`edentext-ribbon-collapsed`); any tab brings it back (Word floats it over the document until the next click, not built); in the band's corner it covered the launcher at the scrolling edge. A column of small buttons (`.rb-col`) wraps into a second one past the band's three rows (`RibbonGroup.svelte`), so no group pushes its label off the band; it is a grid flowing into columns, since Safari sizes a wrapping column flexbox to its first column and the second painted over the next buttons.
 
 - **A menu must leave the flow.** `.ribbon-body` clips its own overflow, so the `anchored` action
   (`ribbon/menu.svelte.ts`) switches a panel to `position: fixed` and pins it under its wrapper,

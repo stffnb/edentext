@@ -4389,7 +4389,7 @@ try {
   await tableCaret(page, check).catch((err) => check(false, `table caret threw: ${err.message ?? err}`));
   // Hover hints, menus, balloons and toolbars read at 4.5:1 in each theme (floatingContrast.mjs), on a page of their own.
   await floatingContrast(browser, PORT, check, pageErrors).catch((err) => check(false, `floating contrast threw: ${err.message ?? err}`));
-  // A band wider than the window: edge chevrons, the wheel sideways, right to left too (bandScroll.mjs).
+  // A band and a tab strip wider than the window: edge chevrons, the wheel sideways, the open tab in view, right to left too (bandScroll.mjs).
   await bandScroll(browser, PORT, check, pageErrors).catch((err) => check(false, `band scroll threw: ${err.message ?? err}`));
 
 } catch (err) {
