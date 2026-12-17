@@ -37,8 +37,8 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// Only the app's own entry is the shell; another page opened here (the licence list) is
-// fetched and cached as an asset, so it can never stand in for the editor.
+// Only the app's own entry is the shell; another page opened here goes through pageFrom,
+// so it can never stand in for the editor.
 const isShell = (url) => {
   const root = new URL(SHELL, self.location).pathname;
   const { pathname } = new URL(url);
@@ -84,6 +84,25 @@ async function assetFrom(event) {
   return cached;
 }
 
+// Another page opened here (the licence list, a page the site serves beside the app) comes
+// from the network, so it is never an older copy; the one stored last answers only offline.
+async function pageFrom(event) {
+  const { request } = event;
+  try {
+    const response = await fetch(request);
+    // Cloned before the page starts reading the body, which a later clone would find used.
+    if (response.ok && response.type === 'basic') {
+      const copy = response.clone();
+      event.waitUntil(caches.open(CACHE).then((cache) => cache.put(request, copy)));
+    }
+    return response;
+  } catch (error) {
+    const cached = await caches.match(request, { ignoreVary: true });
+    if (cached) return cached;
+    throw error;
+  }
+}
+
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET') return;
@@ -92,5 +111,6 @@ self.addEventListener('fetch', (event) => {
   if (new URL(request.url).origin !== self.location.origin) return;
   // The installation's presets are never kept: a changed file holds from the next start.
   if (new URL(request.url).pathname.endsWith('/edentext.config.json')) return;
-  event.respondWith(request.mode === 'navigate' && isShell(request.url) ? documentFrom(event) : assetFrom(event));
+  if (request.mode !== 'navigate') event.respondWith(assetFrom(event));
+  else event.respondWith(isShell(request.url) ? documentFrom(event) : pageFrom(event));
 });
