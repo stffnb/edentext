@@ -51,11 +51,12 @@ const follow = ([scroller, times, deltas, sel]) => new Promise((done) => {
 });
 
 // Smooth: no step back, and no frame's speed (on a step of 4 px or more) above 3× both its
-// neighbours', which a step applied at once between still frames is. Speed, as a late frame's step is longer.
+// neighbours', which a step applied at once between still frames is. Speed, as a late frame's step is longer;
+// the step less 1 px, as WebKit rounds scrollLeft (a 13 ms frame's 4 px between 2s ran 3.08×).
 function smoothness({ seen, at }) {
-  const steps = seen.slice(1).map((p, i) => p - seen[i]), v = steps.map((d, i) => d / Math.max(1, at[i + 1] - at[i]));
+  const steps = seen.slice(1).map((p, i) => p - seen[i]), dt = (i) => Math.max(1, at[i + 1] - at[i]), v = steps.map((d, i) => d / dt(i));
   let spike = 0;
-  steps.forEach((d, i) => { if (d >= 4) spike = Math.max(spike, v[i] / Math.max(1 / 16, v[i - 1] ?? 0, v[i + 1] ?? 0)); });
+  steps.forEach((d, i) => { if (d >= 4) spike = Math.max(spike, (d - 1) / dt(i) / Math.max(1 / 16, v[i - 1] ?? 0, v[i + 1] ?? 0)); });
   return { trace: steps.map((d, i) => `${Math.round(d)}/${Math.round(at[i + 1] - at[i])}`).join(' '), back: steps.filter((d) => d < -0.01).length, spike: +spike.toFixed(2), top: Math.round(Math.max(...steps)), end: Math.round(seen.at(-1) * 10) / 10 };
 }
 
@@ -76,7 +77,7 @@ const clearance = ([scroller, sel]) => {
 const clear = (c) => !!c && c.left >= 30 && c.right >= 30;
 
 export async function bandScroll(browser, port, check, pageErrors) {
-  const page = await browser.newPage({ viewport: { width: 700, height: 700 }, locale: 'en-US', serviceWorkers: 'block' });
+  const page = await browser.newPage({ viewport: { width: 700, height: 700 }, locale: 'en-US', serviceWorkers: 'block', reducedMotion: 'no-preference' });
   collectErrors(page, pageErrors, 'band scroll: ');
   const webkit = browser.browserType().name() === 'webkit';
   const open = async (lang, theme = 'light', scale = null) => {
@@ -152,7 +153,8 @@ export async function bandScroll(browser, port, check, pageErrors) {
       b.dispatchEvent(new WheelEvent('wheel', { deltaY: 100, bubbles: true, cancelable: true }));
       return Math.round(Math.abs(b.scrollLeft));
     }, [row.scroller]);
-    await page.emulateMedia({ reducedMotion: null });
+    // Back to Playwright's start, not null: null is the system's, and GitHub's macOS image turns Reduce motion on.
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
     check(Math.abs(jump - 100) <= 1, `${tag}: under reduced motion a notch moves at once (${jump})`);
     // A real wheel through the engine, too, over the row's first control.
     await toStart(row);
