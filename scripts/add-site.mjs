@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
-// Adds the pages only edentext.app serves (site/: the licensing page, the redirect from its
-// old address and what the pages share in shared/) to a built dist/, as the Pages deploy
-// does: `node scripts/add-site.mjs dist`.
+// Adds the pages only edentext.app serves (site/: the product page, the licensing page, the
+// redirect from its old address and what they share in shared/) to a built dist/, as the
+// Pages deploy does: `node scripts/add-site.mjs dist`.
 // They stay out of the build itself, so no self-hosted copy, package or image carries them.
 import { createHash } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -26,8 +26,9 @@ for (const name of readdirSync(out)) {
 cpSync(SITE, out, { recursive: true });
 
 // Each page gets a policy that lets only its own inline scripts (by hash) and the site's
-// own files run; EXTRA adds what a page needs beyond that.
-const EXTRA = {};
+// own files run; the product page also frames the editor and fetches its sample document.
+// The editor hands a PDF over as a blob: download, which Firefox and WebKit check as a frame.
+const EXTRA = { 'about/index.html': " frame-src 'self' blob:; connect-src 'self';" };
 const pages = files.filter((e) => e.name.endsWith('.html')).map((e) => relative(SITE, join(e.parentPath, e.name)));
 for (const name of pages) {
   const page = join(out, name);
@@ -44,7 +45,7 @@ for (const name of pages) {
 const sitemap = join(out, 'sitemap.xml');
 if (existsSync(sitemap)) {
   let xml = readFileSync(sitemap, 'utf8');
-  for (const path of ['/license/']) {
+  for (const path of ['/about/', '/license/']) {
     const loc = `https://edentext.app${path}`;
     if (!xml.includes(`<loc>${loc}</loc>`)) xml = xml.replace('</urlset>', `  <url>\n    <loc>${loc}</loc>\n  </url>\n</urlset>`);
   }

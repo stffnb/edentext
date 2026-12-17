@@ -166,6 +166,8 @@ package README recommends a subdomain with the application in `--origins`.
 - **No file pickers:** a cross-origin iframe has no File System Access; embed mode needs none.
 - **Local network:** Chromium blocks a public page from framing a loopback or private
   address: host and EdenText share a kind of network (the smoke leg's is a second server).
+- **Host `frame-src`:** a host page whose policy names `frame-src` lists `blob:` beside the
+  editor's origin: Firefox and WebKit check the PDF export's download from the frame as a frame.
 - **iframe `allow`:** `embed.js` grants `clipboard-read` (Paste), `clipboard-write` and
   `local-fonts`; a host that drops one loses only that feature.
 

@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+<!-- Copyright © 2026 Steffen Becker. The product page of edentext.app; not part of EdenText. -->
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>EdenText — A full word processor that runs in the browser</title>
+    <meta
+      name="description"
+      content="EdenText is a free, open-source word processor that runs in the browser. It opens and saves Word and OpenDocument files, lays out real pages and works offline. No account, no server."
+    />
+    <link rel="canonical" href="https://edentext.app/about/" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://edentext.app/about/" />
+    <meta property="og:title" content="EdenText — A full word processor that runs in the browser" />
+    <meta
+      property="og:description"
+      content="Opens and saves Word and OpenDocument files, lays out real pages and works offline. No account, no server."
+    />
+    <meta property="og:image" content="https://edentext.app/og-image.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <!-- The theme chosen on these pages, else the editor's on this origin, else the system's. -->
+    <script>
+      {
+        let t = null;
+        try {
+          t = localStorage.getItem('edentext-site-theme');
+          const e = t ? null : localStorage.getItem('edentext-theme');
+          if (e === 'light' || e === 'dark') t = e;
+          else if (e === 'allBlack') t = 'dark';
+        } catch {}
+        if (t !== 'light' && t !== 'dark') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        document.documentElement.dataset.theme = t;
+      }
+    </script>
+    <link rel="stylesheet" href="/shared/site.css" />
+    <script src="/shared/site.js" defer></script>
+    <script src="/about/about.js" type="module"></script>
+    <style>
+      /* Hero */
+      .hero { padding: 56px 0 56px; text-align: center; }
+      .hero h1 { max-width: 15em; margin: 0 auto; font-size: 52px; }
+      .tag { display: inline-block; margin-bottom: 20px; padding: 3px 12px; border: 1px solid var(--line-strong); border-radius: 999px; color: var(--accent-text); font-size: 13px; font-weight: 600; letter-spacing: 0.02em; }
+      .lead { max-width: 36em; margin: 24px auto 0; font-size: 19px; line-height: 1.6; text-wrap: balance; }
+      .hero .actions { justify-content: center; margin-top: 32px; }
+      .facts { margin-top: 24px; color: var(--muted); font-size: 14px; }
+
+      /* The live editor */
+      .demo-sec { padding: 0 0 96px; }
+      .demo { position: relative; aspect-ratio: 7 / 4; border: 1px solid var(--line); border-radius: 12px; background: var(--sunken); box-shadow: var(--shadow); overflow: hidden; }
+      .demo .live { position: absolute; inset: 0; visibility: hidden; }
+      .demo.framed .live { visibility: visible; }
+      /* The background of the editor's start screen in the page's theme, until the frame paints
+         that screen over it, created in the same theme (about.js). */
+      .demo .ph { position: absolute; inset: 0; background: #e6e9eb; }
+      :root[data-theme='dark'] .demo .ph { background: #2f2f31; }
+      .demo .shot { position: absolute; inset: 0; z-index: 1; display: none; width: 100%; height: 100%; object-fit: cover; object-position: top center; }
+      .demo.failed .shot { display: block; }
+      .demo.failed :is(.ph, .live, .try, .credit) { display: none; }
+      .try { position: absolute; inset: 0; z-index: 2; display: none; width: 100%; padding: 0; border: 0; background: transparent; cursor: pointer; }
+      .demo.loaded:not(.active) .try { display: block; }
+      .try span { position: absolute; left: 50%; bottom: 56px; padding: 8px 16px; border-radius: 999px; background: rgb(15 23 32 / 78%); color: #ffffff; font-size: 14px; font-weight: 600; box-shadow: 0 4px 16px rgb(0 0 0 / 20%); transform: translateX(-50%); transition: background-color 0.15s; }
+      .try:hover span, .try:focus-visible span { background: var(--accent); }
+      .try:focus-visible { outline-offset: -4px; border-radius: 12px; }
+      .demo.active { border-color: var(--accent-text); }
+      /* Lies on the editor's own "Powered by" notice while the frame is inert, so it works then too. */
+      .credit { position: absolute; z-index: 3; cursor: pointer; }
+      .demo.active .credit { display: none; }
+      .caption { margin-top: 16px; color: var(--muted); font-size: 15px; text-align: center; }
+      .caption.narrow, .demo.failed ~ .caption.wide { display: none; }
+      .demo.failed ~ .caption.narrow { display: block; }
+
+      /* Features */
+      .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 24px; padding: 0; list-style: none; }
+      .grid li { display: grid; grid-template-columns: auto minmax(0, 1fr); align-content: start; gap: 0 20px; padding: 24px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+      .grid .ico { grid-row: span 2; margin: 0; }
+      .grid p { margin-top: 4px; color: var(--muted); font-size: 15px; line-height: 1.55; }
+      .ico { display: grid; flex: none; place-items: center; width: 40px; height: 40px; margin-bottom: 16px; border-radius: 10px; background: var(--tint); color: var(--accent-text); }
+      .ico svg { width: 22px; height: 22px; }
+
+      /* Private by design */
+      .points { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 48px; padding: 0; list-style: none; }
+      .points li { display: flex; gap: 16px; }
+      .points .ico { margin: 0; }
+      .points p { color: var(--text); font-size: 16px; line-height: 1.6; }
+      .points b { display: block; margin-bottom: 4px; color: var(--ink); font-weight: 650; }
+      .except { max-width: 52em; margin-top: 40px; padding-top: 24px; border-top: 1px solid var(--line); color: var(--muted); font-size: 15px; line-height: 1.55; }
+
+      /* Work together */
+      .ticks { margin-top: 28px; padding: 0; list-style: none; }
+      .ticks li { display: flex; gap: 12px; }
+      .ticks li + li { margin-top: 10px; }
+      .ticks svg { width: 18px; height: 18px; margin-top: 4px; color: var(--accent-text); }
+      .more { margin-top: 28px; font-weight: 600; }
+      .together { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 64px; align-items: end; margin-bottom: 48px; }
+      .together .ticks { margin-top: 0; }
+      figure { margin: 0; }
+      .frame { display: block; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); box-shadow: var(--shadow); overflow: hidden; }
+      .frame img { display: block; width: 100%; height: auto; }
+      figcaption { margin-top: 12px; color: var(--muted); font-size: 14px; line-height: 1.5; }
+
+      /* Gallery */
+      .gallery { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 40px 32px; }
+      .gallery a.frame { transition: border-color 0.15s; }
+      .gallery a.frame:hover { border-color: var(--accent-text); }
+      .gallery .wide { grid-column: 1 / -1; }
+      .gallery figcaption b { color: var(--ink); font-weight: 650; }
+      dialog { max-width: min(1400px, 94vw); max-height: 94vh; padding: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); box-shadow: var(--shadow); overflow: hidden; }
+      dialog::backdrop { background: rgb(5 8 12 / 72%); }
+      dialog img { display: block; width: auto; max-width: 100%; height: auto; max-height: calc(94vh - 2px); }
+      dialog button { position: absolute; top: 12px; right: 12px; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: rgb(15 23 32 / 78%); color: #ffffff; cursor: pointer; }
+      dialog button svg { width: 20px; height: 20px; }
+
+      /* Run it your way */
+      .ways { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px; padding: 0; list-style: none; }
+      .ways li { display: flex; flex-direction: column; padding: 24px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+      .ways p { flex: 1; margin-top: 8px; color: var(--muted); font-size: 15px; line-height: 1.55; }
+      .ways a { margin-top: 20px; font-size: 15px; font-weight: 600; }
+      code { font: 0.9em ui-monospace, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace; }
+
+      /* Embed it */
+      .embed .split { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); }
+      .embed .lead2 { margin-top: 16px; }
+      .embed pre { padding: 20px; font-size: 13px; }
+      .embed .license { margin-top: 24px; padding-left: 16px; border-left: 3px solid var(--emph); color: var(--text); }
+      .embed .actions { align-items: center; margin-top: 32px; gap: 12px 24px; }
+      .embed .actions a:not(.btn) { font-weight: 600; }
+
+      /* Open source */
+      .open { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 24px 64px; align-items: center; }
+      .open p + p { margin-top: 12px; }
+      .open .beta { color: var(--muted); font-size: 15px; }
+      .alt + .close { padding-top: 96px; }
+      .close .band p a { font-weight: 600; }
+
+      @media (max-width: 1060px) {
+        .ways { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      }
+      @media (max-width: 900px) {
+        .hero { padding: 48px 0 48px; }
+        .hero h1 { font-size: 42px; }
+        .demo-sec { padding-bottom: 72px; }
+        .grid { grid-template-columns: minmax(0, 1fr); }
+        .embed .split { grid-template-columns: minmax(0, 1fr); }
+        .alt + .close { padding-top: 72px; }
+        .points { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+        .together { grid-template-columns: minmax(0, 1fr); gap: 28px; margin-bottom: 40px; }
+        .open { grid-template-columns: minmax(0, 1fr); }
+      }
+      /* Narrow screens and pages without script get the picture and a link, not the editor. */
+      @media (max-width: 759px), (scripting: none) {
+        .demo :is(.ph, .live, .try, .credit) { display: none !important; }
+        .demo .shot { display: block; }
+        .caption.wide { display: none; }
+        .caption.narrow { display: block; }
+      }
+      @media (max-width: 560px) {
+        .hero { padding: 32px 0 40px; text-align: left; }
+        .hero h1 { margin: 0; font-size: 34px; }
+        .lead { margin-left: 0; font-size: 17px; }
+        .hero .actions { justify-content: flex-start; }
+        .demo-sec { padding-bottom: 56px; }
+        .grid, .ways { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+        .grid li, .ways li { padding: 20px; }
+        .grid li { gap: 0 16px; padding: 18px; }
+        .caption { text-align: left; }
+        .alt + .close { padding-top: 56px; }
+        .gallery { grid-template-columns: minmax(0, 1fr); gap: 32px; }
+      }
+    </style>
+  </head>
+  <body>
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <symbol id="half" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7" fill="none" stroke="currentColor" stroke-width="1.8" /><path d="M10 3a7 7 0 0 1 0 14z" fill="currentColor" /></symbol>
+      <symbol id="check" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10.5l4 4 8-9" /></symbol>
+      <symbol id="x" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 5l10 10M15 5L5 15" /></symbol>
+        <symbol fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" id="i-page" viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2" /><path d="M8.5 7h7M8.5 10.5h7M8.5 14h4.5M8.5 17.5h7" /></symbol>
+        <symbol fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" id="i-files" viewBox="0 0 24 24"><path d="M13.5 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8.5z" /><path d="M13.5 3v5.5H19" /><path d="M8.5 14.5h7M13 12l2.5 2.5L13 17" /></symbol>
+        <symbol fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" id="i-styles" viewBox="0 0 24 24"><path d="M3 18.5 8 5.5h1l5 13M5 14h7" /><circle cx="17.5" cy="15.5" r="3" /><path d="M20.5 12.5v6" /></symbol>
+        <symbol fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" id="i-book" viewBox="0 0 24 24"><path d="M12 6.5C10 5 7 4.5 3.5 5v13c3.5-.5 6.5 0 8.5 1.5 2-1.5 5-2 8.5-1.5V5C17 4.5 14 5 12 6.5z" /><path d="M12 6.5v13" /></symbol>
+        <symbol fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" id="i-table" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2" /><path d="M3.5 9.5h17M3.5 14.5h17M9.5 4.5v15" /></symbol>
+        <symbol fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" id="i-review" viewBox="0 0 24 24"><path d="M5 4.5h14A1.5 1.5 0 0 1 20.5 6v9a1.5 1.5 0 0 1-1.5 1.5h-9l-4.5 3.5v-3.5H5A1.5 1.5 0 0 1 3.5 15V6A1.5 1.5 0 0 1 5 4.5z" /><path d="m8.5 10.5 2 2 4-4" /></symbol>
+        <symbol fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" /><path d="M3.5 12h17M12 3.5c2.4 2.5 3.5 5.3 3.5 8.5s-1.1 6-3.5 8.5c-2.4-2.5-3.5-5.3-3.5-8.5s1.1-6 3.5-8.5z" /></symbol>
+        <symbol fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" id="i-mic" viewBox="0 0 24 24"><rect x="7.5" y="3" width="6" height="11" rx="3" /><path d="M4.5 11a6 6 0 0 0 12 0M10.5 17v4M18.5 3v4M16.5 5h4" /></symbol>
+        <symbol fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" id="i-chip" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="12" rx="2" /><path d="M8 20h8M12 16.5V20M8 10.5l2 2 4.5-4.5" /></symbol>
+        <symbol fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" id="i-offline" viewBox="0 0 24 24"><path d="M12 3.5v10M8 10l4 4 4-4" /><path d="M4.5 15v2.5a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V15" /></symbol>
+        <symbol fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2" /><path d="M8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3M12 14.5v2.5" /></symbol>
+        <symbol fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" id="i-browser" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="15" rx="2" /><path d="M3 9h18M6.5 6.8h.01M9 6.8h.01" /></symbol>
+        <symbol fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" id="i-desktop" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2" /><path d="M8.5 20h7M12 16v4" /></symbol>
+        <symbol fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" id="i-server" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="7" rx="1.5" /><rect x="4" y="13" width="16" height="7" rx="1.5" /><path d="M7.5 7.5h.01M7.5 16.5h.01M11 7.5h5.5M11 16.5h5.5" /></symbol>
+        <symbol fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" id="i-embed" viewBox="0 0 24 24"><path d="m8.5 8-4 4 4 4M15.5 8l4 4-4 4M13.5 5.5l-3 13" /></symbol>
+    </svg>
+
+    <header class="wrap top">
+      <a class="brand" href="/about/"><img src="/favicon.svg" alt="" />EdenText</a>
+      <nav aria-label="Main">
+        <a href="/about/" aria-current="page">Product</a>
+        <a href="/license/">Licensing</a>
+        <a href="https://github.com/stffnb/edentext">GitHub</a>
+      </nav>
+      <div class="tools">
+        <button class="theme" type="button" aria-label="Switch between light and dark"><svg aria-hidden="true"><use href="#half" /></svg></button>
+        <a class="btn primary" href="/">Open the editor</a>
+      </div>
+    </header>
+
+    <main>
+      <div class="hero">
+        <div class="wrap">
+          <p class="tag">Beta</p>
+          <h1>A full word processor that runs in the browser.</h1>
+          <p class="lead">
+            EdenText opens and saves Word and OpenDocument files, lays out real pages and works
+            offline. No account, no server. Your documents stay on your computer.
+          </p>
+          <div class="actions">
+            <a class="btn primary" href="/">Open the editor</a>
+            <a class="btn secondary" href="https://github.com/stffnb/edentext">View on GitHub</a>
+          </div>
+          <p class="facts">Free and open source · AGPL-3.0 · Works in any current browser</p>
+        </div>
+      </div>
+
+      <section class="demo-sec" aria-label="Try the editor">
+        <div class="wrap">
+          <div class="demo" id="demo">
+            <div class="ph"></div>
+            <!-- The picture loads only where it shows; about.js gives it to a wide page whose editor fails. -->
+            <picture class="only-light"><source media="(max-width: 759px), (scripting: none)" srcset="/about/demo-light.webp" /><img class="shot" width="2236" height="1278" alt="The EdenText editor with a short sample document" /></picture>
+            <picture class="only-dark"><source media="(max-width: 759px), (scripting: none)" srcset="/about/demo-dark.webp" /><img class="shot" width="2236" height="1278" alt="The EdenText editor with a short sample document" loading="lazy" /></picture>
+            <div class="live"></div>
+            <button class="try" type="button"><span>Click to try the editor</span></button>
+            <a class="credit" href="https://edentext.app/" target="_blank" rel="noopener" aria-label="Powered by EdenText" hidden></a>
+          </div>
+          <p class="caption wide">This is the editor, embedded in this page. Click to try it.</p>
+          <p class="caption narrow">A sample document in EdenText. <a href="/">Open the editor</a></p>
+        </div>
+      </section>
+
+      <section id="features" class="alt">
+        <div class="wrap">
+          <div class="head">
+            <h2>Everything a document needs</h2>
+            <p class="sub">From a one-page letter to a thesis or a book.</p>
+          </div>
+          <ul class="grid">
+            <li>
+              <span class="ico"><svg aria-hidden="true"><use href="#i-page" /></svg></span>
+              <h3>Real page layout</h3>
+              <p>Pages, margins, headers and footers, footnotes, columns, page and line numbering.</p>
+            </li>
+            <li>
+              <span class="ico"><svg aria-hidden="true"><use href="#i-files" /></svg></span>
+              <h3>Word and OpenDocument</h3>
+              <p>Opens and saves .docx and .odt. Exports PDF and PDF/A, EPUB, HTML, Markdown and RTF.</p>
+            </li>
+            <li>
+              <span class="ico"><svg aria-hidden="true"><use href="#i-styles" /></svg></span>
+              <h3>Styles and structure</h3>
+              <p>Paragraph, character, table and list styles, chapter numbering, a table of contents.</p>
+            </li>
+            <li>
+              <span class="ico"><svg aria-hidden="true"><use href="#i-book" /></svg></span>
+              <h3>Academic writing</h3>
+              <p>Citations and bibliography, cross-references, captions, an index, formulas in LaTeX.</p>
+            </li>
+            <li>
+              <span class="ico"><svg aria-hidden="true"><use href="#i-table" /></svg></span>
+              <h3>Tables</h3>
+              <p>Table styles, sorting and spreadsheet-style formulas.</p>
+            </li>
+            <li>
+              <span class="ico"><svg aria-hidden="true"><use href="#i-review" /></svg></span>
+              <h3>Review</h3>
+              <p>Tracked changes, threaded comments, and comparing and merging documents.</p>
+            </li>
+            <li>
+              <span class="ico"><svg aria-hidden="true"><use href="#i-globe" /></svg></span>
+              <h3>Languages</h3>
+              <p>The interface in 17 languages, spell check in 15, grammar check in English.</p>
+            </li>
+            <li>
+              <span class="ico"><svg aria-hidden="true"><use href="#i-mic" /></svg></span>
+              <h3>AI assistant and dictation</h3>
+              <p>Optional. The assistant uses your own provider or a local model and can be switched off. Dictation types what you say.</p>
+            </li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="private">
+        <div class="wrap">
+          <div class="head">
+            <h2>Private by design</h2>
+          </div>
+          <ul class="points">
+            <li>
+              <span class="ico"><svg aria-hidden="true"><use href="#i-chip" /></svg></span>
+              <p><b>Runs in your browser</b>Processing runs in your browser. The editor has no server and sends nothing.</p>
+            </li>
+            <li>
+              <span class="ico"><svg aria-hidden="true"><use href="#i-offline" /></svg></span>
+              <p><b>Stays on your device</b>Documents are saved on your device and work offline, as an installed app if you like.</p>
+            </li>
+            <li>
+              <span class="ico"><svg aria-hidden="true"><use href="#i-lock" /></svg></span>
+              <p><b>Encrypted sessions</b>Collaboration is end-to-end encrypted. The relay passes on data it cannot read.</p>
+            </li>
+          </ul>
+          <p class="except">
+            Three things go out only when you use them: the AI assistant sends to the provider you
+            chose, dictation may send audio to the browser’s speech service, and pasting from a web
+            page fetches its pictures once.
+            <a href="https://github.com/stffnb/edentext#features">Details in the README</a>
+          </p>
+        </div>
+      </section>
+
+      <section id="together" class="alt">
+        <div class="wrap">
+          <div class="together">
+            <div>
+              <h2>Write together in real time</h2>
+              <p class="sub">
+                Start a session from the File menu and share the link. Whoever opens it gets the
+                document in their browser and sees every change as it happens.
+              </p>
+            </div>
+            <div>
+              <ul class="ticks">
+                <li><svg aria-hidden="true"><use href="#check" /></svg>Each other’s cursors and selections, with names</li>
+                <li><svg aria-hidden="true"><use href="#check" /></svg>A session chat and mentions in comments</li>
+                <li><svg aria-hidden="true"><use href="#check" /></svg>A read-only link for those who only follow along</li>
+                <li><svg aria-hidden="true"><use href="#check" /></svg>No accounts and no installation</li>
+              </ul>
+              <p class="more"><a href="https://github.com/stffnb/edentext#collaboration">How collaboration works</a></p>
+            </div>
+          </div>
+          <figure>
+            <span class="frame only-light"><img src="/about/collab-light.webp" width="2240" height="1506" loading="lazy" alt="Maya’s window in a shared session: the ribbon above the page, Jonas’s selection highlighted with his name above it, the session chat with their messages on the right, and his initial in the status bar" /></span>
+            <span class="frame only-dark"><img src="/about/collab-dark.webp" width="2240" height="1506" loading="lazy" alt="Maya’s window in a shared session, in the dark theme: the ribbon above the page, Jonas’s selection highlighted with his name above it, the session chat with their messages on the right, and his initial in the status bar" /></span>
+            <figcaption>Two people in one document: each sees the other’s cursor and selection.</figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <section id="gallery">
+        <div class="wrap">
+          <div class="head">
+            <h2>Made for real documents</h2>
+            <p class="sub">
+              Each picture is a document from the repository’s showcase, open in EdenText. The files
+              are there as .odt and .docx.
+            </p>
+          </div>
+          <div class="gallery">
+            <figure class="wide">
+              <a class="frame only-light" href="/about/img/thesis.webp"><img src="/about/img/thesis.webp" width="2320" height="1546" loading="lazy" alt="EdenText with a thesis open on the References tab: a chapter heading, a section heading, a formula and the running header" /></a>
+              <a class="frame only-dark" href="/about/img/thesis-dark.webp"><img src="/about/img/thesis-dark.webp" width="2320" height="1546" loading="lazy" alt="EdenText in the dark theme with a thesis open on the References tab: a chapter heading, a section heading, a formula and the running header" /></a>
+              <figcaption><b>Thesis.</b> Numbered chapters, formulas and a page header.</figcaption>
+            </figure>
+            <figure>
+              <a class="frame" href="/about/img/book-spread-large.webp"><img src="/about/img/book-spread.webp" width="1160" height="773" loading="lazy" alt="EdenText showing a book on two facing pages, a chapter opening beside a running page, with the View tab and Multiple Pages on" /></a>
+              <figcaption><b>Book.</b> A5 with mirrored margins; each chapter starts on a right-hand page.</figcaption>
+            </figure>
+            <figure>
+              <a class="frame" href="/about/img/newsletter-large.webp"><img src="/about/img/newsletter.webp" width="1160" height="773" loading="lazy" alt="EdenText with a newsletter open on the Layout tab: a dark title banner, two columns of articles and a photograph" /></a>
+              <figcaption><b>Newsletter.</b> Columns, pictures with captions and a sidebar box.</figcaption>
+            </figure>
+            <figure class="wide">
+              <a class="frame" href="/about/img/thesis-review.webp"><img src="/about/img/thesis-review.webp" width="2320" height="1546" loading="lazy" alt="EdenText on the Review tab with a thesis under review: a highlighted passage with a comment thread, and a tracked deletion and insertion with their cards in the margin" /></a>
+              <figcaption><b>Review.</b> Comments and tracked changes carry each author’s name.</figcaption>
+            </figure>
+          </div>
+        </div>
+      </section>
+
+      <section id="run" class="alt">
+        <div class="wrap">
+          <div class="head">
+            <h2>Run it your way</h2>
+            <p class="sub">The same editor in every form.</p>
+          </div>
+          <ul class="ways">
+            <li>
+              <span class="ico"><svg aria-hidden="true"><use href="#i-browser" /></svg></span>
+              <h3>In the browser</h3>
+              <p>Open edentext.app and start. Install it as an app to work offline.</p>
+              <a href="/">Open the editor</a>
+            </li>
+            <li>
+              <span class="ico"><svg aria-hidden="true"><use href="#i-desktop" /></svg></span>
+              <h3>Desktop app</h3>
+              <p>Installers for macOS, Windows and Linux. Saves straight back to the file you opened.</p>
+              <a href="https://github.com/stffnb/edentext#desktop-app">Desktop installers</a>
+            </li>
+            <li>
+              <span class="ico"><svg aria-hidden="true"><use href="#i-server" /></svg></span>
+              <h3>Self-hosted</h3>
+              <p>A container image, <code>ghcr.io/stffnb/edentext</code>, and a community-maintained Helm chart.</p>
+              <a href="https://github.com/stffnb/edentext#self-hosting">Self-hosting</a>
+            </li>
+            <li>
+              <span class="ico"><svg aria-hidden="true"><use href="#i-embed" /></svg></span>
+              <h3>Inside your product</h3>
+              <p>Embed the editor in your web application with a few lines of code.</p>
+              <a href="https://github.com/stffnb/edentext#embedding">Embedding</a>
+            </li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="embed" class="embed">
+        <div class="wrap split">
+          <div>
+            <p class="eyebrow">For developers</p>
+            <h2>Add a word processor to your product</h2>
+            <p class="lead2">
+              Your application keeps the document. EdenText shows it in an iframe and hands it back
+              as ODT, DOCX or PDF. Install the two npm packages and add the element.
+            </p>
+            <p class="license">
+              Embedding is free under the AGPL, with the EdenText attribution. A commercial license
+              lets you ship it under your own brand.
+            </p>
+            <div class="actions">
+              <a class="btn primary" href="/license/">See licensing</a>
+              <a href="https://github.com/stffnb/edentext#embedding">Embedding guide</a>
+            </div>
+          </div>
+          <div>
+<pre>&lt;<span class="k">script</span> type=<span class="s">"module"</span>&gt;import <span class="s">'@edentext/embed/element'</span>;&lt;/<span class="k">script</span>&gt;
+&lt;<span class="k">eden-text</span> user=<span class="s">"Jane Doe"</span> ai=<span class="s">"false"</span> style=<span class="s">"height: 80vh"</span>&gt;&lt;/<span class="k">eden-text</span>&gt;</pre>
+          </div>
+        </div>
+      </section>
+
+      <section id="open-source" class="alt">
+        <div class="wrap open">
+          <div>
+            <h2>Open source</h2>
+            <p class="sub">
+              EdenText is licensed under the AGPL-3.0 and developed in the open. Found a document
+              that does not look right? Open an issue; it becomes a test case.
+            </p>
+            <p class="beta">EdenText is in beta. Keep backups of documents you care about.</p>
+          </div>
+          <div class="actions">
+            <a class="btn secondary" href="https://github.com/stffnb/edentext">GitHub</a>
+            <a class="btn secondary" href="https://github.com/stffnb/edentext/issues">Report an issue</a>
+          </div>
+        </div>
+      </section>
+
+      <section class="close start">
+        <div class="wrap">
+          <div class="band">
+            <div>
+              <h2>Start writing.</h2>
+              <p><a href="/license/">Using EdenText in a product? See licensing.</a></p>
+            </div>
+            <div class="actions">
+              <a class="btn primary" href="/">Open the editor</a>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <dialog class="lightbox" aria-label="Picture">
+      <img alt="" />
+      <button type="button" aria-label="Close"><svg aria-hidden="true"><use href="#x" /></svg></button>
+    </dialog>
+
+    <footer>
+      <div class="wrap">
+        <p>
+          EdenText is a free, open-source word processor. It is © 2026 Steffen Becker and licensed
+          under the AGPL-3.0 with additional terms.
+        </p>
+        <p class="links">
+          <a href="/about/">Product</a>
+          <a href="/license/">Licensing</a>
+          <a href="https://github.com/stffnb/edentext/blob/main/LICENSE">LICENSE (AGPL-3.0)</a>
+          <a href="https://github.com/stffnb/edentext/blob/main/NOTICE.md">NOTICE.md</a>
+          <a href="https://github.com/stffnb/edentext">GitHub</a>
+          <a href="#legal">Legal notice</a>
+        </p>
+        <div id="legal">
+          <h2>Legal notice</h2>
+          <!-- TODO(legal notice): name, address, contact, VAT id of the contracting party -->
+          <p>Legal notice: to be added before publication.</p>
+        </div>
+      </div>
+    </footer>
+  </body>
+</html>
