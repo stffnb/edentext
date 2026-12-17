@@ -543,11 +543,25 @@ try {
   check(!(await page.$('#splash')), 'start screen: gone under automation');
   {
     const visit = await browser.newContext({ serviceWorkers: 'block' });
+    // Input is judged by what happened while the screen stood, not by a snapshot after the
+    // steps, which a slow runner sends partly after it left: the window listeners run before
+    // index.html's guard (held), the document's only for events that got past it (leaked).
     await visit.addInitScript(() => {
       Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false });
+      const up = () => !!document.getElementById('splash');
+      window.__held = [];
+      window.__leaked = [];
+      for (const k of ['keydown', 'beforeinput', 'input', 'wheel', 'pointerdown', 'click']) {
+        addEventListener(k, () => { if (up()) window.__held.push(k); }, { capture: true });
+        document.addEventListener(k, () => { if (up()) window.__leaked.push(k); }, { capture: true });
+      }
       new MutationObserver((_, mo) => {
-        if (window.__splashSeen && !document.getElementById('splash')) { window.__splashGone = performance.now(); mo.disconnect(); }
-        window.__splashSeen ||= !!document.getElementById('splash');
+        if (window.__splashSeen && !up()) {
+          window.__splashGone = performance.now();
+          window.__textAtGone = document.querySelector('.tiptap')?.textContent;
+          mo.disconnect();
+        }
+        window.__splashSeen ||= up();
       }).observe(document, { childList: true, subtree: true });
     });
     const v = await visit.newPage();
@@ -562,8 +576,10 @@ try {
     await v.keyboard.type('Held');
     await v.keyboard.press(`${MOD}+a`);
     await v.keyboard.press('Backspace');
-    const heldWhileUp = await v.evaluate((t) => !!document.getElementById('splash') && document.querySelector('.tiptap').textContent === t, initial);
     const gone = await v.waitForSelector('#splash', { state: 'detached', timeout: 15_000 }).then(() => true, () => false);
+    // At least one key came while it stood; nothing got past the guard then, the text unchanged.
+    const [heldWhileUp, inputLog] = await v.evaluate((t) => [window.__held.includes('keydown') && !window.__leaked.length
+      && window.__textAtGone === t, `held ${window.__held.length}, leaked [${window.__leaked}], text ${JSON.stringify(window.__textAtGone)}`], initial);
     const stood = await v.evaluate(() => window.__splashGone - performance.getEntriesByName('first-contentful-paint')[0]?.startTime);
     const faces = await v.evaluate(() => ['400', '700', 'italic 400', 'italic 700'].every((f) => document.fonts.check(`${f} 12pt "Liberation Serif"`)));
     // The guard leaves with the screen: the very first event after it arrives.
@@ -575,7 +591,7 @@ try {
     await v.keyboard.type('Through');
     const typed = await v.evaluate((t) => document.querySelector('.tiptap').textContent.length > t.length && document.querySelector('.tiptap').textContent.includes('Through'), before);
     check(painted && !standaloneBy && heldWhileUp && gone && stood >= 1390 && faces && first && typed,
-      `start screen: shown 1.4 s, holds input back while up, leaves with the faces loaded, the first event after it arrives (${painted}, ${!standaloneBy}, ${heldWhileUp}, ${gone}, ${Math.round(stood)} ms, ${faces}, ${first}, ${typed})`);
+      `start screen: shown 1.4 s, holds input back while up, leaves with the faces loaded, the first event after it arrives (${painted}, ${!standaloneBy}, ${heldWhileUp}: ${inputLog}, ${gone}, ${Math.round(stood)} ms, ${faces}, ${first}, ${typed})`);
     // A face that never arrives holds it no longer than 3 s from the navigation.
     const stalled = await visit.newPage();
     await stalled.route(/LiberationSerif-Bold-/, () => {});
