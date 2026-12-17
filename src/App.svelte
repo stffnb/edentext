@@ -53,7 +53,7 @@
   import { ensureUserName, shownStats, toggleRecordChanges } from './lib/components/reviewItems';
   import type { Node as PmNode } from 'prosemirror-model';
   import { clampZoom, wheelZoomFactor, MIN_ZOOM, MAX_ZOOM, type ZoomFit } from './lib/utils/zoom';
-  import { loadTheme, saveTheme, applyTheme, loadToolbarExpanded, saveToolbarExpanded, loadToolbarCategory, saveToolbarCategory, loadChromeMode, saveChromeMode, loadFormattingMarks, saveFormattingMarks, loadFieldShading, saveFieldShading, loadPageLabels, savePageLabels, loadRuler, saveRuler, loadSplitView, saveSplitView, loadPageColumns, savePageColumns, loadViewMode, saveViewMode, loadFocusDim, saveFocusDim, type ViewMode, ACCENTS, parseAccentHex, applyAccent, type Accent, type ThemeMode, type ChromeMode, modernChromeAvailable } from './lib/storage/theme';
+  import { loadTheme, saveTheme, applyTheme, loadToolbarExpanded, saveToolbarExpanded, loadToolbarCategory, saveToolbarCategory, loadChromeMode, saveChromeMode, loadFormattingMarks, saveFormattingMarks, loadFieldShading, saveFieldShading, loadPageLabels, savePageLabels, loadRuler, saveRuler, rulerStored, themeStored, loadSplitView, saveSplitView, loadPageColumns, savePageColumns, loadViewMode, saveViewMode, loadFocusDim, saveFocusDim, type ViewMode, ACCENTS, parseAccentHex, applyAccent, type Accent, type ThemeMode, type ChromeMode, modernChromeAvailable } from './lib/storage/theme';
   import { fitMargins } from './lib/storage/pageMargins';
   import { applyTabIntervalVar } from './lib/storage/tabInterval';
   import { pageDimsCm } from './lib/storage/pageFormat';
@@ -137,7 +137,9 @@
   import NavigatorPane from './lib/components/NavigatorPane.svelte';
   import type { PageBox } from './lib/utils/pageStrip';
   import AiPane, { askAi, resetAiChat } from './lib/components/AiPane.svelte';
-  import { pickText, setEmbedHostConfig, templateOffer, type HostTemplate } from './lib/storage/hostConfig.svelte';
+  import { embedHostSettled, hostDefaults, pickText, setEmbedHostConfig, templateOffer, type HostTemplate } from './lib/storage/hostConfig.svelte';
+  import { appLanguageStored } from './lib/storage/appLanguage';
+  import { spellingOn } from './lib/spell/spelling.svelte';
   import { hostTemplateBytes } from './lib/templates/host';
   import { aiConfig, aiAnswering, aiEnabled, AI_COMMENT_EVENT, OPEN_AI_CHAT_EVENT } from './lib/storage/ai.svelte';
   import { navigatorSettings, setNavigator } from './lib/storage/navigator.svelte';
@@ -386,7 +388,10 @@
   let focusExitH = $state(0);
   const findBarTop = $derived(focusMode ? (8 + focusExitH) * uiScale() + 8 : toolbarRegionPx + 8);
   let focusDim = $state(loadFocusDim());
-  let zoom = $state(clampZoom(parseInt(prefs.getItem('edentext-zoom') ?? '100', 10)));
+  // A zoom the user never chose (no fit stored, as any choice stores one) starts at the installation's.
+  const zoomChosen = () => prefs.getItem('edentext-zoom-fit') !== null;
+  const presetZoom = zoomChosen() ? undefined : hostDefaults().zoom;
+  let zoom = $state(typeof presetZoom === 'number' ? presetZoom : clampZoom(parseInt(prefs.getItem('edentext-zoom') ?? '100', 10)));
   // Bumped for each document opened (import, new); Editor hides the page until that
   // document's pagination holds still.
   let documentEpoch = $state(0);
@@ -701,7 +706,8 @@
   });
 
   // Likewise a ruler the host switched on or off.
-  let hostRuler: boolean | null = null;
+  // An unstored ruler (the installation's default, or the window's) is not written either.
+  let hostRuler: boolean | null = rulerStored() ? null : loadRuler();
   $effect(() => {
     if (showRuler === hostRuler) return;
     hostRuler = null;
@@ -869,7 +875,7 @@
   // Page width and whole page follow the window until another zoom is chosen.
   // A first start in a window narrower than the page fits its width rather than cutting it.
   let zoomFit = $state<ZoomFit>((['pageWidth', 'wholePage'] as ZoomFit[]).find((f) => f === prefs.getItem('edentext-zoom-fit'))
-    ?? (prefs.getItem('edentext-zoom') === null && innerWidth < 860 ? 'pageWidth' : 'none'));
+    ?? (typeof presetZoom === 'string' ? presetZoom : presetZoom === undefined && prefs.getItem('edentext-zoom') === null && innerWidth < 860 ? 'pageWidth' : 'none'));
   function setZoomFit(fit: ZoomFit) {
     zoomFit = fit;
     prefs.setItem('edentext-zoom-fit', fit);
@@ -2448,12 +2454,13 @@
   // (lib/embed/bridge.ts); the reader's own file commands are gone.
   // What the host sets holds for this page and is never stored: a page framing the
   // editor must not leave a name or a look behind for the reader's own visits.
+  const hostSet = { locale: false, theme: false, ruler: false };
   function configureEmbed(s: EmbedSettings): void {
     if (typeof s.user === 'string') setUserName(s.user, false);
-    if (typeof s.locale === 'string' && isLocale(s.locale)) setLocale(s.locale, false);
-    if (s.theme === 'light' || s.theme === 'dark' || s.theme === 'allBlack' || s.theme === 'auto') selectTheme(s.theme, false);
+    if (typeof s.locale === 'string' && isLocale(s.locale)) { hostSet.locale = true; void setLocale(s.locale, false); }
+    if (s.theme === 'light' || s.theme === 'dark' || s.theme === 'allBlack' || s.theme === 'auto') { hostSet.theme = true; selectTheme(s.theme, false); }
     if (s.chrome === 'ribbon' || (s.chrome === 'modern' && modernChromeAvailable)) chromeMode = hostChrome = s.chrome;
-    if (typeof s.ruler === 'boolean') showRuler = hostRuler = s.ruler;
+    if (typeof s.ruler === 'boolean') { hostSet.ruler = true; showRuler = hostRuler = s.ruler; }
     if (typeof s.accent === 'string') {
       const accent: Accent | null = (ACCENTS as readonly string[]).includes(s.accent) ? (s.accent as Accent) : parseAccentHex(s.accent);
       if (accent) applyAccent(accent);
@@ -2465,6 +2472,13 @@
       hostGrammarChanged();
     }
     if (s.templates !== undefined) setEmbedHostConfig('templates', s.templates);
+    if (s.spelling !== undefined) setEmbedHostConfig('spelling', s.spelling);
+    if (s.defaults !== undefined) {
+      setEmbedHostConfig('defaults', s.defaults);
+      presetDefaults();
+      hostGrammarChanged();
+    }
+    embedHostSettled();
     if (typeof s.name === 'string') {
       // The file's name as the host keeps it, which is no edit of the document.
       const clean = !dirty;
@@ -2472,6 +2486,27 @@
       if (clean) markSaved();
     }
   }
+
+  // The host's defaults reach what was read once at start, where the reader has chosen nothing
+  // and the host does not set the value outright; the rest follows hostDefaults() by itself.
+  function presetDefaults(): void {
+    const d = hostDefaults();
+    if (d.locale && !hostSet.locale && !appLanguageStored()) void setLocale(d.locale, false);
+    if (d.theme && !hostSet.theme && !themeStored()) selectTheme(d.theme, false);
+    if (d.ruler !== undefined && !hostSet.ruler && !rulerStored()) showRuler = hostRuler = d.ruler;
+    if (d.zoom !== undefined && !zoomChosen()) {
+      if (typeof d.zoom === 'number') { zoom = d.zoom; zoomFit = 'none'; } else zoomFit = d.zoom;
+    }
+  }
+
+  // Spelling switched on or off (Settings, the installation, a host's defaults): check again.
+  let spellingWas = spellingOn();
+  $effect(() => {
+    const on = spellingOn();
+    if (on === spellingWas) return;
+    spellingWas = on;
+    void spellController.spellingChanged();
+  });
 
   async function exportForHost(format: ExportFormat): Promise<{ bytes: Uint8Array; mime: string; name: string }> {
     if (!editor) throw new Error('editor not ready');

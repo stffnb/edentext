@@ -6,6 +6,8 @@ import { ASIAN_SCRIPT_RE, COMPLEX_SCRIPT_RE } from '../utils/script';
 import { volatile } from '../storage/docScope';
 import { embedded } from '../embed/mode';
 import { prefs } from '../storage/prefs';
+import { hostSettled } from '../storage/hostConfig.svelte';
+import { spellingOn } from './spelling.svelte';
 
 const PERSONAL_KEY = 'edentext-user-dictionary';
 
@@ -53,7 +55,7 @@ class SpellController {
   }
 
   isEnabled(): boolean {
-    return this.checkers.get(this.code) != null;
+    return spellingOn() && this.checkers.get(this.code) != null;
   }
 
   async setLanguage(code: DocumentLanguage, alt: DocumentLanguage | null = null): Promise<void> {
@@ -73,8 +75,10 @@ class SpellController {
     if (this.checkers.has(code)) return Promise.resolve();
     let pending = this.loading.get(code);
     if (!pending) {
-      pending = loadChecker(code).then((checker) => {
+      // Nothing is fetched before the installation could switch the check off (spelling.svelte.ts).
+      pending = hostSettled().then(() => (spellingOn() ? loadChecker(code) : undefined)).then((checker) => {
         this.loading.delete(code);
+        if (checker === undefined) return; // off: asked again once it is switched on
         if (checker) for (const w of this.personal) checker.add(w);
         this.checkers.set(code, checker);
       });
@@ -85,6 +89,7 @@ class SpellController {
 
   private checkerFor(code: DocumentLanguage | undefined): Checker | null | undefined {
     const c = code || this.code;
+    if (!spellingOn()) return null;
     if (!this.checkers.has(c)) {
       // Notifies when it lands, which re-runs the check.
       if (!this.loading.has(c)) void this.load(c).then(() => this.notify());
@@ -139,6 +144,12 @@ class SpellController {
 
   // Something that decides which dictionary a text takes has changed: check again.
   refresh(): void {
+    this.notify();
+  }
+
+  /** The spell check was switched on or off (spelling.svelte.ts): fetch the document's dictionary, check again. */
+  async spellingChanged(): Promise<void> {
+    if (spellingOn()) await this.load(this.code);
     this.notify();
   }
 

@@ -6,7 +6,7 @@
 // the grammarCheck extension reads it. Off by default; the binary is 16 MB.
 
 import { hasGrammar, NO_LANGUAGE, type DocumentLanguage } from '../storage/documentLanguage';
-import { hostGrammar } from '../storage/hostConfig.svelte';
+import { hostDefaults, hostGrammar } from '../storage/hostConfig.svelte';
 import { embedded } from '../embed/mode';
 import { featureOn } from '../features';
 import { reportLoadFailure } from '../utils/loadFailure';
@@ -14,7 +14,7 @@ import { t } from '../i18n/i18n.svelte';
 import { GrammarServerError, LanguageToolClient, ltLanguage } from './languageTool';
 import { prefs } from '../storage/prefs';
 
-const KEY = 'edentext-grammar-check'; // app-wide, missing key = off
+const KEY = 'edentext-grammar-check'; // app-wide; missing key = the installation's default, else off
 // The user's LanguageTool server and whether it checks English too; absent at the defaults.
 const SERVER_KEY = 'edentext-grammar-server';
 export type GrammarServerSettings = { server: string; all: boolean };
@@ -33,7 +33,9 @@ type Linter = {
   setDialect(dialect: number): Promise<void>;
 };
 
-let enabled = $state(prefs.getItem(KEY) === 'true');
+const storedChoice = prefs.getItem(KEY);
+let chosen = $state<boolean | null>(storedChoice === 'true' ? true : storedChoice === 'false' ? false : null);
+const isOn = (): boolean => chosen ?? hostDefaults().grammar ?? false;
 let loading = $state(false);
 let linter: Linter | null = $state.raw(null);
 let code: DocumentLanguage = $state('');
@@ -110,28 +112,27 @@ function load(): Promise<Linter | null> {
 const harperNeeded = () => !(serverSettings.all && grammarServer());
 
 function ensureLoaded(): void {
-  if (linter || loading || !enabled || !harperNeeded()) return;
+  if (linter || loading || !isOn() || !harperNeeded()) return;
   loading = true;
   void load().then((l) => {
     loading = false;
     linter = l;
     // Nothing to check with: the checkbox goes back off, so the state matches what
     // the user sees and a second click retries.
-    if (!l) return setGrammarEnabled(false);
+    if (!l) { chosen = false; notify(); return; }
     applyDialect();
     notify();
   });
 }
 
 export function grammarEnabled(): boolean {
-  return enabled;
+  return isOn();
 }
 
 export function setGrammarEnabled(on: boolean): void {
-  if (on === enabled) return;
-  enabled = on;
-  if (on) prefs.setItem(KEY, 'true');
-  else prefs.removeItem(KEY);
+  if (on === isOn()) return;
+  chosen = on;
+  prefs.setItem(KEY, String(on));
   // Switching off stops the checking but does not free the wasm —
   // its memory never shrinks; only a reload gives it back.
   ensureLoaded();
@@ -149,7 +150,7 @@ export function grammarLanguage(): DocumentLanguage {
 
 export function grammarReady(): boolean {
   // A server checks its languages while Harper is still loading; English follows once it is in.
-  return enabled && (linter !== null || grammarServer() !== null);
+  return isOn() && (linter !== null || grammarServer() !== null);
 }
 
 /** The LanguageTool server in use: the installation's when it locks it, else the user's own, else the installation's. */
@@ -215,7 +216,7 @@ export async function lintBlocks(items: { text: string; engine: string | null }[
     else if (engine) remote.push(i);
   }
   const server = grammarServer();
-  if (!remote.length || !server || !enabled) return out;
+  if (!remote.length || !server || !isOn()) return out;
   if (client?.address !== server.address) client = new LanguageToolClient(server.address);
   try {
     const found = await client.check(remote.map((i) => ({ text: items[i].text, lang: items[i].engine! })));
@@ -242,7 +243,7 @@ export function setGrammarLanguage(next: DocumentLanguage): void {
 }
 
 export async function lintText(text: string): Promise<GrammarLint[]> {
-  if (!enabled || !linter) return [];
+  if (!isOn() || !linter) return [];
   // Harper reads its input as markdown unless told otherwise, and takes a no-break
   // space for part of a word; one code unit each way, so the spans still line up.
   const plain = text.replace(/[   ]/g, ' ');

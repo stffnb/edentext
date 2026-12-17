@@ -415,6 +415,9 @@ try {
     '/narrow': ['text/html', () => `<!doctype html><div id="c" style="width:500px;height:700px"></div>
       <script type="module">import { EdenTextFrame } from '/embed.js'; window.ed = new EdenTextFrame(document.getElementById('c'), { url: 'http://localhost:${PORT}/', loading: 'eager', ruler: true });
       ed.ready.then(() => { window.isReady = true; });</script>`],
+    '/spelling': ['text/html', () => `<!doctype html><div id="c" style="height:950px"></div>
+      <script type="module">import { EdenTextFrame } from '/embed.js'; window.ed = new EdenTextFrame(document.getElementById('c'), { url: 'http://localhost:${PORT}/', loading: 'eager', locale: 'en', spelling: false, defaults: { ruler: false } });
+      ed.ready.then(() => { window.isReady = true; });</script>`],
     '/below-helper': ['text/html', () => `<!doctype html><div style="height:4000px"></div><div id="c" style="width:1200px;height:800px"></div>
       <script type="module">import { EdenTextFrame } from '/embed.js'; new EdenTextFrame(document.getElementById('c'), { url: 'http://localhost:${PORT}/' });</script>`],
   };
@@ -458,7 +461,7 @@ try {
   await frame.waitForSelector('.vruler', { timeout: 5_000 }).catch(() => {});
   const rulerBack = await rulers();
   await frame.click('#ribbon-tab-home');
-  check(/^false,false,(true|null)$/.test(rulerOff) && rulerOn === rulerOff.replace('false,false', 'true,true') && rulerToggled === 'false,false,false' && rulerBack === 'true,true,true',
+  check(/^false,false,(true)?$/.test(rulerOff) && rulerOn === rulerOff.replace('false,false', 'true,true') && rulerToggled === 'false,false,false' && rulerBack === 'true,true,true',
     `embed: the host's ruler option shows and hides both rulers unstored, and the reader's View toggle is stored (${rulerOff}; ${rulerOn}; ${rulerToggled}; ${rulerBack})`);
   await frame.click('.ribbon-tab-file');
   const fileMenu = await frame.evaluate(() => ['open', 'newDocument', 'saveAs', 'newFromTemplate', 'save']
@@ -534,8 +537,57 @@ try {
   const narrowFrame = narrow.frames().find((f) => f.url().includes('embed=1'));
   await narrowFrame.waitForSelector('.ruler', { timeout: 5_000 }).catch(() => {});
   const narrowRuler = await narrowFrame.evaluate(() => [innerWidth <= 600, !!document.querySelector('.ruler'), localStorage.getItem('embed:edentext-ruler')].join());
-  check(narrowRuler === 'true,true,false', `embed: ruler: true shows the ruler in a frame of 600 px or less without storing it (${narrowRuler})`);
+  check(narrowRuler === 'true,true,', `embed: ruler: true shows the ruler in a frame of 600 px or less without storing it (${narrowRuler})`);
   await narrow.close();
+
+  // The spell check switched off by the installation (edentext.config.json) and by a host
+  // (spelling: false): no waves, no dictionary fetched, the browser's own check off as well.
+  // `defaults` start the ruler hidden; the reader's own View ▸ Ruler is stored and wins after a reload.
+  for (const via of ['file', 'embed']) {
+    const pg = await browser.newPage({ viewport: { width: 1400, height: 1000 }, locale: 'en-US', serviceWorkers: 'block' });
+    collectErrors(pg, pageErrors, `[spelling ${via}] `);
+    pg.on('dialog', (d) => d.accept().catch(() => {}));
+    if (via === 'file') await answerUnsaved(pg);
+    const dictionaries = [];
+    pg.on('request', (r) => { if (r.url().includes('/dictionaries/')) dictionaries.push(r.url()); });
+    const config = via === 'file' ? { spelling: { enabled: false }, defaults: { ruler: false } } : {};
+    await pg.route('**/edentext.config.json', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(config) }));
+    await pg.route('**/embed.config.json', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ origins }) }));
+    await pg.goto(via === 'file' ? `http://localhost:${PORT}/` : `http://127.0.0.1:${PORT + 1}/spelling`);
+    if (via === 'embed') await pg.waitForFunction(() => window.isReady, null, { timeout: 30_000 });
+    const ed = via === 'file' ? pg : pg.frames().find((f) => f.url().includes('embed=1'));
+    await ed.waitForSelector('.tiptap', { timeout: 15_000 });
+    await ed.locator('.tiptap-host .tiptap').first().click();
+    await pg.keyboard.type('Thiss sentense iss wrongg. ');
+    await new Promise((r) => setTimeout(r, 2000)); // past the check's pause and a dictionary's arrival
+    const waves = () => ed.evaluate(() => [...(CSS.highlights?.get('spell-error') ?? [])].length
+      + document.querySelectorAll('.pm-highlight-cover[data-highlight="spell-error"]').length);
+    const off = [await waves(), dictionaries.length, await ed.evaluate(() => document.querySelector('.tiptap').getAttribute('spellcheck'))].join();
+    let back = 'skipped';
+    if (via === 'embed') {
+      await pg.evaluate(() => ed.configure({ spelling: true }));
+      back = await ed.waitForFunction(() => [...(CSS.highlights?.get('spell-error') ?? [])].length
+        + document.querySelectorAll('.pm-highlight-cover[data-highlight="spell-error"]').length > 0, null, { timeout: 30_000 }).then(() => 'waves', () => 'none');
+    }
+    check(off === '0,0,false' && back !== 'none', `${via}: spelling switched off draws no waves, fetches no dictionary and keeps the browser's check off (${off}; host switches it back on: ${back})`);
+    const key = via === 'file' ? 'edentext-ruler' : 'embed:edentext-ruler';
+    const ruler = () => ed.evaluate((k) => [!!document.querySelector('.ruler'), localStorage.getItem(k)].join(), key);
+    await ed.waitForFunction(() => !document.querySelector('.ruler'), null, { timeout: 5_000 }).catch(() => {});
+    const preset = await ruler();
+    await ed.click('#ribbon-tab-view');
+    await ed.click('.ribbon [data-cmd="ruler"]');
+    await ed.waitForSelector('.ruler', { timeout: 5_000 }).catch(() => {});
+    const chosen = await ruler();
+    await pg.reload();
+    if (via === 'embed') await pg.waitForFunction(() => window.isReady, null, { timeout: 30_000 });
+    const again = via === 'file' ? pg : pg.frames().find((f) => f.url().includes('embed=1'));
+    await again.waitForSelector('.tiptap', { timeout: 15_000 });
+    await new Promise((r) => setTimeout(r, 500));
+    const reloaded = await again.evaluate((k) => [!!document.querySelector('.ruler'), localStorage.getItem(k)].join(), key);
+    check(preset === 'false,' && chosen === 'true,true' && reloaded === 'true,true',
+      `${via}: defaults start the ruler hidden unstored, and the reader's choice is stored and wins after a reload (${preset}; ${chosen}; ${reloaded})`);
+    await pg.close();
+  }
 
   // Same origin: a host page of the editor's own origin frames it. Full and embedded editor
   // share one localStorage, and each keeps its own preferences (storage/prefs.ts).

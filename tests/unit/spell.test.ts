@@ -331,6 +331,7 @@ describe('spell-check language by script', () => {
       loadChecker: async (code: string) => ({ correct: (w: string) => { asked.push([code, w]); return false; }, suggest: () => [], add: () => {} }),
     }));
     const { spellController } = await import('../../src/lib/spell/controller');
+    (await import('../../src/lib/storage/hostConfig.svelte')).embedHostSettled();
     const settle = () => new Promise((r) => setTimeout(r, 0));
 
     await spellController.setLanguage('ar', 'en');

@@ -5,13 +5,17 @@
 
 import { isLocale, resolveBrowserLocale, type Locale } from '../i18n/config';
 import { prefs } from './prefs';
+import { hostDefaults } from './hostConfig.svelte';
 
 const KEY = 'edentext-app-language';
 
 export function loadAppLanguage(): Locale {
   const saved = prefs.getItem(KEY);
-  return isLocale(saved) ? saved : resolveBrowserLocale();
+  return isLocale(saved) ? saved : hostDefaults().locale ?? resolveBrowserLocale();
 }
+
+/** Whether the user has picked a UI language themselves. */
+export const appLanguageStored = (): boolean => isLocale(prefs.getItem(KEY));
 
 export function saveAppLanguage(locale: Locale): void {
   prefs.setItem(KEY, locale);

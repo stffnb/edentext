@@ -22,8 +22,9 @@ ed.on('saveRequest', async () => {
 ```
 
 The container needs a height. `url` points at the editor, `/edentext/` by default; the
-other options are `user`, `locale`, `theme`, `chrome`, `ruler` (`false` hides both rulers), `name`, `accent` and `ai`
-(`false` keeps document text away from AI providers). The full protocol is in
+other options are `user`, `locale`, `theme`, `chrome`, `ruler` (`false` hides both rulers), `name`, `accent`, `ai`
+(`false` keeps document text away from AI providers), `spelling` (`false` switches the spell check off)
+and `defaults` (starting values for the reader's own settings, such as `{ unit: 'in', zoom: 'pageWidth' }`). The full protocol is in
 [docs/architecture/embed.md](https://github.com/stffnb/edentext/blob/main/docs/architecture/embed.md).
 
 ## Custom element (Vue, Svelte, Angular, plain HTML)

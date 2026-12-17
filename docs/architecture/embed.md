@@ -23,7 +23,7 @@ name and meaning. A change that breaks this raises the protocol number in `ready
 
 | Host → editor | Fields | Reply (`response`, same `id`) |
 |---|---|---|
-| `init` | `user?`, `locale?`, `theme?`, `chrome?`, `ruler?`, `name?`, `accent?`, `ai?`, `dictation?`, `grammar?`, `templates?` | `ok` |
+| `init` | `user?`, `locale?`, `theme?`, `chrome?`, `ruler?`, `name?`, `accent?`, `ai?`, `dictation?`, `grammar?`, `spelling?`, `templates?`, `defaults?` | `ok` |
 | `configure` | the same, at any later time | `ok` |
 | `load` | `bytes` (ArrayBuffer), `name` | `ok: false` if the reader backed out (password) |
 | `new` | `name?` | `ok` |
@@ -47,9 +47,11 @@ A failure is answered with `error: message`.
   overrides that file field by field. **`dictation`** works alike (`false` or `{ server,
   model, locked, webSpeech }`, `dictation-local.md`); the iframe gets `allow="microphone"` unless the
   constructor's options say `dictation: false`. **`grammar`** `{ server, locked }` presets the grammar check's LanguageTool server (`grammar.md`).
+  **`spelling: false`** (or `{ enabled: false }`) switches the spell check off above the reader's switch (`spell/spelling.svelte.ts`): the controller fetches no dictionary before the first `init` (3 s at most) nor while off.
   The assistant is **on by default**, and a reader can enter any provider in the frame,
   which then receives document text: a host that must keep documents in-house sends
   `ai: false`.
+- **`defaults`** start the reader's own settings where they have chosen nothing (`hostDefaults()`, over the file's; fields in `docs/self-hosting.md`); a choice is stored under `embed:` and wins, the preset never is. An outright option (`theme`, `locale`, `ruler`) beats a default.
 - **`templates`** offers New from Template (`docs/self-hosting.md`); a pick sends `template`.
 - **`new`** replaces the document with an empty, unchanged one without asking, as New
   does; `name` is the host's file name for it.
@@ -99,6 +101,8 @@ gets them without further setup.
 | `accent` | `slate`, `blue`, `teal`, `green`, `violet`, `berry`, `graphite` or a `#rrggbb` colour |
 | `ai` | `false` removes the AI assistant and its settings; `true` leaves it to the reader; `{ provider, endpoint, model, contextTokens, locked }` presets it, never with a key |
 | `dictation` | `false` removes dictation; `{ server, model, locked, webSpeech }` presets its speech server and whether the browser's recognition stays on offer; `grammar` `{ server, locked }` presets the grammar check's LanguageTool server |
+| `spelling` | `false` switches the spell check off (no waves, no suggestions, no dictionary fetched); `true` leaves it to the reader |
+| `defaults` | starting values the reader's own choice overrides: `{ spelling, grammar, autoCorrect, ruler, unit, zoom, theme, locale }` (`unit` `cm`/`mm`/`in`/`pt`/`pc`, `zoom` 20–300 or `pageWidth`/`wholePage`) |
 | `templates` | `{ builtIn, items }` offers New from Template: `builtIn: true` the built-in templates, `items` up to 50 of yours, each `{ id, name, description, preview }` with `url` or `bytes` + `fileName`; `false` removes it |
 
 An unknown value is ignored, so the setting keeps what it had.

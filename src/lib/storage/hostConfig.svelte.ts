@@ -5,17 +5,26 @@
 // Neither is stored. The file is public: addresses and models only; a key stays in a proxy.
 import { embedded as isEmbedded } from '../embed/mode';
 import { setHostFeatures } from '../features';
+import { LOCALES, type Locale } from '../i18n/config';
+import { MAX_ZOOM, MIN_ZOOM } from '../utils/zoom';
 
 export type HostAi = { enabled?: boolean; provider?: 'openai' | 'anthropic'; endpoint?: string; model?: string; contextTokens?: number; locked?: boolean };
 export type HostDictation = { enabled?: boolean; server?: string; model?: string; locked?: boolean; webSpeech?: boolean };
 /** A LanguageTool server for the grammar check (`spell/languageTool.ts`). */
 export type HostGrammar = { server?: string; locked?: boolean };
+/** `enabled: false` switches the spell check off: no waves, no suggestions, no dictionary fetched. */
+export type HostSpelling = { enabled?: boolean };
+/** Where the user has not chosen yet, these start a preference at the installation's value. */
+export type HostDefaults = {
+  spelling?: boolean; grammar?: boolean; autoCorrect?: boolean; unit?: 'cm' | 'mm' | 'in' | 'pt' | 'pc';
+  ruler?: boolean; zoom?: number | 'pageWidth' | 'wholePage'; theme?: 'light' | 'dark' | 'allBlack' | 'auto'; locale?: Locale;
+};
 /** A text, or one per language tag. */
 export type HostText = string | Record<string, string>;
 /** A template the installation offers: a file by address, or (embed only) its bytes. */
 export type HostTemplate = { id: string; name: HostText; description?: HostText; preview?: string; url?: string; bytes?: ArrayBuffer; fileName: string };
 export type HostTemplates = { enabled?: boolean; builtIn?: boolean; save?: boolean; items?: HostTemplate[] };
-type Sections = { ai: HostAi; dictation: HostDictation; grammar: HostGrammar; templates: HostTemplates };
+type Sections = { ai: HostAi; dictation: HostDictation; grammar: HostGrammar; spelling: HostSpelling; templates: HostTemplates; defaults: HostDefaults };
 
 export const MAX_HOST_TEMPLATES = 50;
 const TEMPLATE_FILE = /\.(ott|odt|dotx|docx)$/i;
@@ -24,6 +33,7 @@ const TEMPLATE_FILE = /\.(ott|odt|dotx|docx)$/i;
 type Check = (v: unknown, embed: boolean) => unknown;
 const bool: Check = (v) => (typeof v === 'boolean' ? v : undefined);
 const text: Check = (v) => (typeof v === 'string' ? v.trim() : undefined);
+const oneOf = (values: readonly unknown[]): Check => (v) => (values.includes(v) ? v : undefined);
 const filled = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : undefined);
 
 // An address against the page's, http(s) only; a preview may also be an inline picture.
@@ -98,7 +108,15 @@ const FIELDS: { [S in keyof Sections]: Record<keyof Sections[S], Check> } = {
   },
   dictation: { enabled: bool, locked: bool, webSpeech: bool, server: text, model: text },
   grammar: { locked: bool, server: (v) => address(v) },
+  spelling: { enabled: bool },
   templates: { enabled: bool, builtIn: bool, save: bool, items: templates },
+  defaults: {
+    spelling: bool, grammar: bool, autoCorrect: bool, ruler: bool,
+    unit: oneOf(['cm', 'mm', 'in', 'pt', 'pc']),
+    zoom: (v) => (v === 'pageWidth' || v === 'wholePage' || (Number.isInteger(v) && (v as number) >= MIN_ZOOM && (v as number) <= MAX_ZOOM) ? v : undefined),
+    theme: oneOf(['light', 'dark', 'allBlack', 'auto']),
+    locale: oneOf(LOCALES),
+  },
 };
 
 // Strict: unknown keys and wrong types are dropped, the rest holds.
@@ -113,21 +131,21 @@ function section<S extends keyof Sections>(kind: S, raw: unknown, embed = false)
   return out as Sections[S];
 }
 
-const none = (): Sections => ({ ai: {}, dictation: {}, grammar: {}, templates: {} });
+const none = (): Sections => ({ ai: {}, dictation: {}, grammar: {}, spelling: {}, templates: {}, defaults: {} });
 let file = $state<Sections>(none());
 let embed = $state<Sections>(none());
 
 /** An embedding host's option: false switches the feature off, true leaves it as it is,
- *  an object takes the file's fields and overrides them. */
+ *  an object takes the file's fields and overrides them. `defaults` takes an object only. */
 export function setEmbedHostConfig(kind: keyof Sections, value: unknown): void {
-  const next = value === false ? { enabled: false } : value === true ? {} : section(kind, value, true);
+  const next = typeof value === 'boolean' && kind !== 'defaults' ? (value ? {} : { enabled: false }) : section(kind, value, true);
   embed = { ...embed, [kind]: next };
 }
 
 /** Reads the installation's file once; a missing, slow or broken one presets nothing. */
 export async function loadHostConfig(): Promise<void> {
   // The desktop app (app://) and file:// pages have no installation behind them.
-  if (!/^https?:$/.test(location.protocol)) return;
+  if (!/^https?:$/.test(location.protocol)) return settle();
   let next = none();
   try {
     // index.html asks for the file before this module loads; a page without that script asks here.
@@ -138,15 +156,30 @@ export async function loadHostConfig(): Promise<void> {
       const obj = raw as Record<string, unknown>;
       // Hidden features the installation turns on: `"all"` or a list of ids (`features.ts`).
       setHostFeatures(obj.features);
-      next = { ai: section('ai', obj.ai), dictation: section('dictation', obj.dictation), grammar: section('grammar', obj.grammar), templates: section('templates', obj.templates) };
+      next = none();
+      for (const kind of Object.keys(next) as (keyof Sections)[]) (next as Record<string, unknown>)[kind] = section(kind, obj[kind]);
     }
   } catch { /* no preset */ }
   file = next;
+  if (!isEmbedded) settle();
+  else setTimeout(settle, EMBED_WAIT_MS);
 }
+
+// What may still switch a download off has arrived: the file, and embedded the host's first
+// options (or, from a page that sends none, a few seconds of waiting).
+const EMBED_WAIT_MS = 3000;
+let settle!: () => void;
+const settled = new Promise<void>((resolve) => { settle = resolve; });
+export const hostSettled = (): Promise<void> => settled;
+/** The host's first `init` is in. */
+export function embedHostSettled(): void { settle(); }
 
 export function hostAi(): HostAi { return { ...file.ai, ...embed.ai }; }
 export function hostDictation(): HostDictation { return { ...file.dictation, ...embed.dictation }; }
 export function hostGrammar(): HostGrammar { return { ...file.grammar, ...embed.grammar }; }
+export function hostSpelling(): HostSpelling { return { ...file.spelling, ...embed.spelling }; }
+/** The embedding host's defaults over the file's, field by field. */
+export function hostDefaults(): HostDefaults { return { ...file.defaults, ...embed.defaults }; }
 
 export type TemplateOffer = { gallery: boolean; builtIn: boolean; items: HostTemplate[]; save: boolean };
 

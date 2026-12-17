@@ -8,6 +8,7 @@
   import { loadRetention, saveRetention, volatile, type Retention } from '../storage/docScope';
   import { embedded } from '../embed/mode';
   import { wordCompletion, setWordCompletion } from '../storage/wordCompletion.svelte';
+  import { setSpellingOn, spellingChosen, spellingHostOff } from '../spell/spelling.svelte';
   import { grammarEnabled, grammarServer, grammarServerHost, grammarServerSettings, setGrammarEnabled, setGrammarServer } from '../spell/grammar.svelte';
   import { autoLanguage, setAutoLanguage } from '../spell/detect.svelte';
   import { numberRecognition, setNumberRecognition } from '../storage/tableOptions.svelte';
@@ -389,6 +390,11 @@
           <div class="row sub" data-setting="wordClear">
             <div class="info"><div class="name">{t().wordCompletion.clear}</div><div class="desc">{t().wordCompletion.collected(wc.words.length)}</div></div>
             <button class="btn" disabled={!wc.words.length} onclick={() => setWordCompletion({ ...wc, words: [] })}>{t().browserDocs.delete}</button>
+          </div>
+          {@const spellingOff = spellingHostOff()}
+          <div class="row" data-setting="spelling">
+            <div class="info"><div class="name">{t().settings.spelling}</div><div class="desc">{spellingOff ? t().settings.spellingHostOff : t().settings.spellingHint}</div></div>
+            <Toggle label={t().settings.spelling} checked={!spellingOff && spellingChosen()} disabled={spellingOff} onchange={setSpellingOn} />
           </div>
           <div class="row" data-setting="spellLanguage">
             <div class="info"><div class="name">{t().spellPicker.label}</div><div class="desc">{t().settings.spellLanguageHint}</div></div>

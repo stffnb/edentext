@@ -5,7 +5,7 @@
 import { createElement, forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
 import { EdenTextFrame } from './index.js';
 
-const SETTINGS = ['user', 'locale', 'theme', 'chrome', 'ruler', 'name', 'accent', 'ai', 'dictation', 'grammar', 'templates'];
+const SETTINGS = ['user', 'locale', 'theme', 'chrome', 'ruler', 'name', 'accent', 'ai', 'dictation', 'grammar', 'spelling', 'templates', 'defaults'];
 
 export const EdenText = forwardRef(function EdenText(props, ref) {
   const { url, loading, onReady, onDirty, onSaveRequest, onWarning, onTemplate, onError, ...rest } = props;

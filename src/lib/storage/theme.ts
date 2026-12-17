@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
 import { prefs } from './prefs';
+import { hostDefaults } from './hostConfig.svelte';
 
 export type ThemeMode = 'light' | 'dark' | 'allBlack' | 'auto';
 
@@ -40,8 +41,11 @@ export const MAX_PAGE_COLUMNS = 4;
 export function loadTheme(): ThemeMode {
     const saved = prefs.getItem(THEME_KEY);
   if (saved === 'light' || saved === 'dark' || saved === 'allBlack' || saved === 'auto') return saved;
-  return 'auto';
+  return hostDefaults().theme ?? 'auto';
 }
+
+/** Whether the user has picked a theme themselves. */
+export const themeStored = (): boolean => prefs.getItem(THEME_KEY) !== null;
 
 export function saveTheme(mode: ThemeMode): void {
     prefs.setItem(THEME_KEY, mode);
@@ -123,10 +127,13 @@ export function savePageLabels(enabled: boolean): void {
     prefs.setItem(PAGE_LABELS_KEY, String(enabled));
 }
 
-// Unset, the ruler is on except on a phone-wide window, where it only costs a row.
+/** Whether the user has shown or hidden the ruler themselves. */
+export const rulerStored = (): boolean => prefs.getItem(RULER_KEY) !== null;
+
+// Unset, the installation's default; else on, except on a phone-wide window, where it only costs a row.
 export function loadRuler(): boolean {
     const v = prefs.getItem(RULER_KEY);
-    return v === null ? !window.matchMedia('(max-width: 600px)').matches : v === 'true';
+    return v === null ? hostDefaults().ruler ?? !window.matchMedia('(max-width: 600px)').matches : v === 'true';
 }
 
 export function saveRuler(enabled: boolean): void {

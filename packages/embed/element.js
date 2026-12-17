@@ -3,11 +3,11 @@
 // sit on the element, and dirty, saveRequest, warning, template, ready and error are DOM events.
 import { EdenTextFrame } from './index.js';
 
-// templates takes an object, so it goes through configure().
-const SETTINGS = ['user', 'locale', 'theme', 'chrome', 'ruler', 'name', 'accent', 'ai', 'dictation'];
+// templates and defaults take an object, so they go through configure().
+const SETTINGS = ['user', 'locale', 'theme', 'chrome', 'ruler', 'name', 'accent', 'ai', 'dictation', 'spelling'];
 const EVENTS = ['dirty', 'saveRequest', 'warning', 'template'];
 
-const value = (name, raw) => (name === 'ai' || name === 'dictation' || name === 'ruler' ? raw !== 'false' : raw);
+const value = (name, raw) => (name === 'ai' || name === 'dictation' || name === 'ruler' || name === 'spelling' ? raw !== 'false' : raw);
 
 // Module evaluation must not fail where there is no DOM (server-side rendering).
 const Base = globalThis.HTMLElement ?? class {};

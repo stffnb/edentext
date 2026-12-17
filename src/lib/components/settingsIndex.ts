@@ -28,6 +28,7 @@ export const SETTINGS: SettingEntry[] = [
   s('wordSpace', 'editing', (m) => m.wordCompletion.appendSpace, (m) => m.wordCompletion.appendSpaceHint),
   s('wordLength', 'editing', (m) => m.wordCompletion.minLength, (m) => m.wordCompletion.minLengthHint),
   s('wordClear', 'editing', (m) => m.wordCompletion.clear),
+  s('spelling', 'editing', (m) => m.settings.spelling, (m) => m.settings.spellingHint),
   s('spellLanguage', 'editing', (m) => m.spellPicker.label, (m) => m.settings.spellLanguageHint),
   s('autoLanguage', 'editing', (m) => m.spellPicker.autoDetect, (m) => m.spellPicker.autoDetectHint),
   s('grammar', 'editing', (m) => m.settings.grammar, (m) => m.grammar.hint),

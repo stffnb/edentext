@@ -60,6 +60,11 @@ export const DEFAULT_AUTOCORRECT: AutoCorrectOptions = {
 
 export const AUTOCORRECT_KEYS = Object.keys(DEFAULT_AUTOCORRECT) as (keyof AutoCorrectOptions)[];
 
+/** Whether the user has set the options; until then the installation's default holds. */
+export function autoCorrectStored(): boolean {
+  try { return prefs.getItem(KEY) !== null; } catch { return false; }
+}
+
 export function loadAutoCorrect(): AutoCorrectOptions {
   try {
     const raw = prefs.getItem(KEY);

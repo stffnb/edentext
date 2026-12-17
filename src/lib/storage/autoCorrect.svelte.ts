@@ -3,17 +3,23 @@
 // The AutoCorrect options as a reactive singleton (same shape as notes.svelte.ts):
 // the extension reads autoCorrect() on every keystroke, the dialog replaces it.
 
-import { loadAutoCorrect, loadAutoCorrectEntries, loadAutoCorrectLists, saveAutoCorrect, saveAutoCorrectEntries, saveAutoCorrectLists, type AutoCorrectEntry, type AutoCorrectLists, type AutoCorrectOptions } from './autoCorrect';
+import { hostDefaults } from './hostConfig.svelte';
+import { AUTOCORRECT_KEYS, DEFAULT_AUTOCORRECT, autoCorrectStored, loadAutoCorrect, loadAutoCorrectEntries, loadAutoCorrectLists, saveAutoCorrect, saveAutoCorrectEntries, saveAutoCorrectLists, type AutoCorrectEntry, type AutoCorrectLists, type AutoCorrectOptions } from './autoCorrect';
 
-let current = $state<AutoCorrectOptions>(loadAutoCorrect());
+// The user's options once they changed one; until then all on, or all off where the
+// installation's `defaults.autoCorrect` is false.
+let own = $state<AutoCorrectOptions | null>(autoCorrectStored() ? loadAutoCorrect() : null);
+const preset = $derived<AutoCorrectOptions>(hostDefaults().autoCorrect === false
+  ? Object.fromEntries(AUTOCORRECT_KEYS.map((k) => [k, false])) as AutoCorrectOptions
+  : DEFAULT_AUTOCORRECT);
 
 export function autoCorrect(): AutoCorrectOptions {
-  return current;
+  return own ?? preset;
 }
 
 export function setAutoCorrect(next: AutoCorrectOptions): void {
-  current = next;
-  saveAutoCorrect(current);
+  own = next;
+  saveAutoCorrect(next);
 }
 
 let entries = $state<AutoCorrectEntry[]>(loadAutoCorrectEntries());

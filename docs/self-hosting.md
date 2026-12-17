@@ -15,7 +15,9 @@ section and field is optional; the file EdenText ships is empty and presets noth
 {
   "ai": { "provider": "openai", "endpoint": "/ai/v1", "model": "qwen3:14b", "contextTokens": 32768, "locked": false },
   "dictation": { "server": "/stt/v1", "model": "Systran/faster-whisper-small", "locked": false, "webSpeech": true },
-  "grammar": { "server": "/lt", "locked": false }
+  "grammar": { "server": "/lt", "locked": false },
+  "spelling": { "enabled": true },
+  "defaults": { "spelling": true, "grammar": false, "autoCorrect": true, "unit": "cm", "ruler": true, "zoom": "pageWidth", "theme": "auto", "locale": "de" }
 }
 ```
 
@@ -33,6 +35,17 @@ section and field is optional; the file EdenText ships is empty and presets noth
   server (its `/v2/check` is appended). Harper checks English in the browser; your server
   checks the other languages once a user turns the grammar check on, and Settings tells
   them their text goes there. Users may enter their own server (not while `locked`).
+- **Spelling:** `"spelling": { "enabled": false }` switches the spell check off for every
+  user: no red waves, no suggestions in the context menu, no dictionary downloaded, and
+  Settings ▸ Editing shows the switch greyed out with a note. The browser's own check stays
+  off in the document as always. The document's language and its hyphenation are unaffected.
+- **`defaults`** are starting values for the users' own settings, used only where a user has
+  not chosen yet; once they pick something in the editor, their choice is stored and wins,
+  and the preset itself is never stored. `spelling`, `grammar`, `autoCorrect` (false starts
+  every AutoCorrect option off) and `ruler` are `true` or `false`; `unit` is `cm`, `mm`,
+  `in`, `pt` or `pc`; `zoom` a percentage from 20 to 300, `pageWidth` or `wholePage`;
+  `theme` is `light`, `dark`, `allBlack` or `auto`; `locale` a UI language code (see the
+  embed `locale` option). A setting that must not change belongs to `enabled`/`locked` above.
 - **`features`**: `"all"` or a list of ids turns on features whose controls are still
   hidden while they are being tested, for every user (the ids are in
   `docs/architecture/features.md`).

@@ -33,6 +33,23 @@ export interface EdenTextDictation {
   webSpeech?: boolean;
 }
 
+/** Starting values for the reader's own settings, used only where the reader has chosen
+ *  nothing; their choice is stored and wins. The same fields as `defaults` in edentext.config.json. */
+export interface EdenTextDefaults {
+  /** The spell check's waves and suggestions (Settings ▸ Editing). */
+  spelling?: boolean;
+  grammar?: boolean;
+  /** false starts every AutoCorrect option off. */
+  autoCorrect?: boolean;
+  unit?: 'cm' | 'mm' | 'in' | 'pt' | 'pc';
+  ruler?: boolean;
+  /** A percentage from 20 to 300, or a fit that follows the window. */
+  zoom?: number | 'pageWidth' | 'wholePage';
+  theme?: 'light' | 'dark' | 'allBlack' | 'auto';
+  /** A UI language code, e.g. 'de'. */
+  locale?: string;
+}
+
 /** A template New from Template offers: a file by address, or its bytes with a file name. */
 export interface EdenTextTemplate {
   /** Kept across a reload; derived from the address or file name when absent. */
@@ -86,6 +103,10 @@ export interface EdenTextSettings {
   dictation?: boolean | EdenTextDictation;
   /** Presets the LanguageTool server that checks grammar in languages other than English. */
   grammar?: EdenTextGrammar;
+  /** false switches the spell check off, above the reader's own setting; no dictionary is loaded. */
+  spelling?: boolean | { enabled?: boolean };
+  /** Starting values for the reader's settings; unlike the options above, the reader's own choice wins. */
+  defaults?: EdenTextDefaults;
   /**
    * New from Template shows only for an object with `items` or `builtIn: true`; false
    * hides it. Save as Template never shows, as the host keeps the files.

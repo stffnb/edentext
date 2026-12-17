@@ -2,7 +2,7 @@
 
 // The postMessage protocol between an embedded editor and its host page; the host side
 // is public/embed.js, the messages are listed in docs/architecture/embed.md.
-import type { HostAi, HostDictation, HostGrammar, HostTemplates } from '../storage/hostConfig.svelte';
+import type { HostAi, HostDefaults, HostDictation, HostGrammar, HostSpelling, HostTemplates } from '../storage/hostConfig.svelte';
 import { fetchAsset } from '../utils/loadFailure';
 
 export const PROTOCOL = 1;
@@ -20,7 +20,9 @@ export interface EmbedSettings {
   ai?: boolean | HostAi;
   dictation?: boolean | HostDictation;
   grammar?: HostGrammar;
+  spelling?: boolean | HostSpelling;
   templates?: boolean | HostTemplates;
+  defaults?: HostDefaults;
 }
 
 export interface EmbedApi {

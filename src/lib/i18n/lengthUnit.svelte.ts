@@ -5,6 +5,7 @@
 import { t } from './i18n.svelte';
 import { formatDecimal, parseDecimal } from './number';
 import { prefs } from '../storage/prefs';
+import { hostDefaults } from '../storage/hostConfig.svelte';
 
 export type LengthUnit = 'cm' | 'mm' | 'in' | 'pt' | 'pc';
 export const LENGTH_UNITS: readonly LengthUnit[] = ['cm', 'mm', 'in', 'pt', 'pc'];
@@ -26,17 +27,15 @@ export function defaultLengthUnit(lang = typeof navigator === 'undefined' ? '' :
   return /-US$/i.test(lang) ? 'in' : 'cm';
 }
 
-function load(): LengthUnit {
-  const v = prefs.getItem(KEY);
-  return isUnit(v) ? v : defaultLengthUnit();
-}
-
-let current = $state<LengthUnit>(load());
+const storedUnit = prefs.getItem(KEY);
+// The user's unit; until one is picked, the installation's default, else by region.
+let chosen = $state<LengthUnit | null>(isUnit(storedUnit) ? storedUnit : null);
+const current = $derived<LengthUnit>(chosen ?? hostDefaults().unit ?? defaultLengthUnit());
 
 export function lengthUnit(): LengthUnit { return current; }
 
 export function setLengthUnit(u: LengthUnit): void {
-  current = u;
+  chosen = u;
   prefs.setItem(KEY, u);
 }
 

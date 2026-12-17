@@ -6,12 +6,13 @@ import './styles/global.css';
 import { loadTheme, applyTheme, loadAccent, applyAccent } from './lib/storage/theme';
 import { applyUiScale } from './lib/storage/uiScale.svelte';
 import { applyIconColors } from './lib/storage/iconColors.svelte';
-import { loadCatalog, locale } from './lib/i18n/i18n.svelte';
+import { loadCatalog, locale, setLocale } from './lib/i18n/i18n.svelte';
 import { reflectLocale } from './lib/i18n/config';
 import { startTabPresence, pruneOldDocuments } from './lib/storage/docScope';
 import { dragDialogs } from './lib/utils/dragWindow';
 import { collabKey, embedded } from './lib/embed/mode';
-import { loadHostConfig } from './lib/storage/hostConfig.svelte';
+import { hostDefaults, loadHostConfig } from './lib/storage/hostConfig.svelte';
+import { appLanguageStored } from './lib/storage/appLanguage';
 import { warmUp } from './lib/utils/warmUp';
 
 // This tab holds its document while it lives; the ones no tab has held for a while
@@ -30,6 +31,12 @@ warmUp();
 // The installation's AI and dictation presets, fetched while the rest starts; the app
 // mounts once they are in, so a lock or a switched-off feature holds from the first frame.
 const presets = loadHostConfig();
+// The installation's default theme and UI language, where the user has picked neither.
+const presetLook = presets.then(() => {
+    applyTheme(loadTheme());
+    const preset = hostDefaults().locale;
+    return preset && !appLanguageStored() ? setLocale(preset, false) : undefined;
+});
 
 // Apply saved theme before mount to prevent flash of wrong theme
 applyTheme(loadTheme());
@@ -57,7 +64,7 @@ if (import.meta.env.PROD && !embedded && 'serviceWorker' in navigator) {
 // vite.config.ts); the app mounts once it applies, so it never shows or measures unstyled.
 const styles = (window as { __edentextStyles?: Promise<unknown> }).__edentextStyles;
 
-void Promise.all([presets, loadCatalog(locale()), styles]).then(() => {
+void Promise.all([presetLook, loadCatalog(locale()), styles]).then(() => {
     // Drop the static crawler copy (index.html) — mount() appends instead of replacing
     document.getElementById('static-intro')?.remove();
     mount(App, { target: document.getElementById('app')! });
