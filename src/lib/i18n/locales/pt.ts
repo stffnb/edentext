@@ -2140,6 +2140,8 @@ const pt: Messages = {
     saveAsHint: 'Ative esta opção nas definições de transferências do navegador: «Perguntar sempre onde guardar os ficheiros».',
     collapse: 'Minimizar o friso',
     expand: 'Expandir o friso',
+    scrollBack: 'Mostrar os comandos anteriores',
+    scrollMore: 'Mostrar mais comandos',
     search: 'Procurar',
     searchNoResults: 'Nenhum comando correspondente',
     export: 'Exportar',

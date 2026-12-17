@@ -2142,6 +2142,8 @@ const es: Messages = {
     saveAsHint: 'Active esto en las opciones de descarga del navegador: «Preguntar dónde guardar cada archivo antes de descargarlo».',
     collapse: 'Contraer la cinta',
     expand: 'Expandir la cinta',
+    scrollBack: 'Mostrar los comandos anteriores',
+    scrollMore: 'Mostrar más comandos',
     search: 'Buscar',
     searchNoResults: 'Ningún comando coincide',
     export: 'Exportar',

@@ -2150,6 +2150,8 @@ const fr: Messages = {
     saveAsHint: 'Activez cette option dans les paramètres de téléchargement du navigateur : « Toujours demander où enregistrer les fichiers ».',
     collapse: 'Réduire le ruban',
     expand: 'Développer le ruban',
+    scrollBack: 'Afficher les commandes précédentes',
+    scrollMore: 'Afficher plus de commandes',
     search: 'Rechercher',
     searchNoResults: 'Aucune commande correspondante',
     export: 'Exporter',

@@ -2162,6 +2162,8 @@ const pl: Messages = {
     saveAsHint: 'Włącz w ustawieniach pobierania przeglądarki opcję „Pytaj, gdzie zapisać każdy plik”.',
     collapse: 'Zwiń wstążkę',
     expand: 'Rozwiń wstążkę',
+    scrollBack: 'Pokaż poprzednie polecenia',
+    scrollMore: 'Pokaż więcej poleceń',
     search: 'Wyszukaj',
     searchNoResults: 'Brak pasujących poleceń',
     export: 'Eksportuj',

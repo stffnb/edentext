@@ -2158,6 +2158,8 @@ const en = {
     saveAsHint: 'Turn this on in the browser\'s download settings: "Always ask you where to save files".',
     collapse: 'Collapse the ribbon',
     expand: 'Expand the ribbon',
+    scrollBack: 'Show earlier commands',
+    scrollMore: 'Show more commands',
     search: 'Search',
     searchNoResults: 'No matching command',
     export: 'Export',

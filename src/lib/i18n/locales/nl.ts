@@ -2158,6 +2158,8 @@ const nl: Messages = {
     saveAsHint: 'Zet dit aan in de downloadinstellingen van de browser: "Altijd vragen waar bestanden moeten worden opgeslagen".',
     collapse: 'Lint samenvouwen',
     expand: 'Lint uitvouwen',
+    scrollBack: 'Vorige opdrachten tonen',
+    scrollMore: 'Meer opdrachten tonen',
     search: 'Zoeken',
     searchNoResults: 'Geen passende opdracht',
     export: 'Exporteren',

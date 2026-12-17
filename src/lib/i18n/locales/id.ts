@@ -2138,6 +2138,8 @@ const id: Messages = {
     saveAsHint: 'Aktifkan ini di pengaturan unduhan browser: “Selalu tanyakan lokasi penyimpanan file”.',
     collapse: 'Ciutkan pita',
     expand: 'Perluas pita',
+    scrollBack: 'Tampilkan perintah sebelumnya',
+    scrollMore: 'Tampilkan perintah lainnya',
     search: 'Cari',
     searchNoResults: 'Tidak ada perintah yang cocok',
     export: 'Ekspor',

@@ -30,12 +30,9 @@ for the selected object — as their 2px bar, over a `--w-contextual` label dark
 readable (the clay itself is 3.3:1 on white). Both brand tokens are defined once, from
 `favicon.svg`; the modern chrome's island hairline already gradients between the same pair.
 
-`.ribbon` remaps the app's own tokens onto that palette (`--color-surface`, `--color-primary`,
-`--toolbar-btn-size`, …), so every reused picker adopts the ribbon's look with no edit of its own;
-the **status bar** takes the same remap while the ribbon is mounted (`.statusbar.w-chrome`).
+`.ribbon` remaps the app's own tokens onto that palette (`--color-surface`, `--color-primary`, `--toolbar-btn-size`, …), so every reused picker adopts the ribbon's look with no edit of its own; the **status bar** takes the same remap while the ribbon is mounted (`.statusbar.w-chrome`).
 
-**Dark** flips only the colours: Word's dark neutrals (chrome `#1f1f1f`, surface `#292929`), both
-brand tones lightened (`#8fb3cd` / `#e2916f`); AllBlack takes Word's Black theme (`#0f0f0f`).
+**Dark** flips only the colours: Word's dark neutrals (chrome `#1f1f1f`, surface `#292929`), both brand tones lightened (`#8fb3cd` / `#e2916f`); AllBlack takes Word's Black theme (`#0f0f0f`).
 
 That lightened accent cannot also carry white text, so a **second** pair exists for the one place
 the accent is a surface rather than a line: `--w-accent-fill` / `-fill-open`, on the File pill and
@@ -76,10 +73,18 @@ group footer and the band's padding, so no tab carries dead space above its butt
 feeding that sum is pinned in px, line-heights included: a ratio hands the band's height to
 whatever font resolves, and the group footers then hang out of the band.
 
+**Reaching the hidden ends** (`RibbonScroll.svelte`, on `.ribbon-band`, which does not scroll):
+a chevron with a fade on each side that has more, gone at that end so it never covers the last
+launcher; a click pages smoothly, held it glides on. A vertical wheel turns the band sideways
+unless a menu is open or the wheel is over a panel, dialog, scrolling list or focused number
+field; a sideways one stays native. `scrollLeft` runs negative towards the end of a
+right-to-left band in every engine, so edges read `Math.abs` and steps take the direction's
+sign. The chevrons are out of the tab order: a keyboard-focused control is scrolled clear of
+them (WebKit's Tab reaches buttons only with Option). Checked by `tests/dom/bandScroll.mjs`.
+
 A chevron in the tab strip drops the band, leaving the strip (`edentext-ribbon-collapsed`); any
-tab brings it back (Word floats it over the document until the next click, not built). In the
-band's corner, as Word has it, the chevron covered whichever launcher reached the scrolling edge
-as a layer, and cost a column in the flow, so it moved to the strip. A column of small buttons (`.rb-col`) wraps into a second one past the band's three rows (`RibbonGroup.svelte`), so no group pushes its label off the band; it is a grid flowing into columns, since Safari sizes a wrapping column flexbox to its first column and the second painted over the next buttons.
+tab brings it back (Word floats it over the document until the next click, not built); in the
+band's corner it covered the launcher at the scrolling edge. A column of small buttons (`.rb-col`) wraps into a second one past the band's three rows (`RibbonGroup.svelte`), so no group pushes its label off the band; it is a grid flowing into columns, since Safari sizes a wrapping column flexbox to its first column and the second painted over the next buttons.
 
 - **A menu must leave the flow.** `.ribbon-body` clips its own overflow, so the `anchored` action
   (`ribbon/menu.svelte.ts`) switches a panel to `position: fixed` and pins it under its wrapper,
@@ -131,9 +136,7 @@ as a layer, and cost a column in the flow, so it moved to the strip. A column of
 | `.rb-captioned` (global.css) | Wraps a reused picker standing alone in a group: its trigger grows to the big button's 32px box and 28px glyph, so a group of pickers and a group of buttons are the same size |
 | `tabs/` | One file per tab |
 
-Reading what the selection formats is **not** here: `utils/selectionFormat.ts` answers it
-framework-free (`uniformFont`, `uniformFontSize`, `uniformMarkColor`, `uniformBlockAttr`), each
-returning the shared value or `''` when the selection mixes two.
+Reading what the selection formats is **not** here: `utils/selectionFormat.ts` answers it framework-free (`uniformFont`, `uniformFontSize`, `uniformMarkColor`, `uniformBlockAttr`), each returning the shared value or `''` when the selection mixes two.
 
 ## Tabs
 
@@ -180,8 +183,7 @@ in the ribbon or in the island.
 
 ## Dialogs
 
-`ParagraphDialog` opens from Word's ↘ launcher in a group's corner; it is chrome-agnostic, and
-the island opens it from its own launcher. `TabsDialog` is one of the event-opened dialogs below.
+`ParagraphDialog` opens from Word's ↘ launcher in a group's corner; it is chrome-agnostic, and the island opens it from its own launcher. `TabsDialog` is one of the event-opened dialogs below.
 
 Every dialog opened by an **event** — link (Ctrl+K, the context menu), bookmark, cross-reference,
 formula (a double-click on one), tabs (a double-click on a ruler stop, the paragraph dialog's and the header/footer Tabs buttons) — is mounted once by `EventDialogs.svelte` in `App.svelte`,
@@ -195,6 +197,4 @@ The Font launcher opens `CharacterDialog` (Ctrl+D), which also sets spacing, ker
 
 ## What retiring the modern chrome would free
 
-Not a plan: `Toolbar.svelte`, `ToolbarExpanded.svelte`, `toolbar/`, the overlay island and its
-scrollbar in `App.svelte`, the `pointer-events` opt-ins, `--toolbar-overlay-h` and the toolbar
-prefs. The shared modules and `EventDialogs.svelte` would stay.
+Not a plan: `Toolbar.svelte`, `ToolbarExpanded.svelte`, `toolbar/`, the overlay island, `--toolbar-overlay-h`, the `pointer-events` opt-ins and the toolbar prefs; shared modules and `EventDialogs.svelte` stay.

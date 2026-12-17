@@ -2143,6 +2143,8 @@ const ja: Messages = {
     saveAsHint: 'ブラウザーのダウンロード設定で「ダウンロード前に各ファイルの保存場所を確認する」をオンにしてください。',
     collapse: 'リボンを折りたたむ',
     expand: 'リボンを展開する',
+    scrollBack: '前のコマンドを表示',
+    scrollMore: 'ほかのコマンドを表示',
     search: '検索',
     searchNoResults: '一致するコマンドはありません',
     export: 'エクスポート',

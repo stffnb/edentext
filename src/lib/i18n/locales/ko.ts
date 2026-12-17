@@ -2143,6 +2143,8 @@ const ko: Messages = {
     saveAsHint: '브라우저의 다운로드 설정에서 "다운로드 전에 각 파일의 저장 위치 확인"을 켜십시오.',
     collapse: '리본 축소',
     expand: '리본 확장',
+    scrollBack: '이전 명령 표시',
+    scrollMore: '더 많은 명령 표시',
     search: '검색',
     searchNoResults: '일치하는 명령이 없습니다',
     export: '내보내기',

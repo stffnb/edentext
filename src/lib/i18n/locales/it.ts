@@ -2139,6 +2139,8 @@ const it: Messages = {
     saveAsHint: 'Attiva questa opzione nelle impostazioni di download del browser: “Chiedi dove salvare ciascun file”.',
     collapse: 'Comprimi la barra multifunzione',
     expand: 'Espandi la barra multifunzione',
+    scrollBack: 'Mostra i comandi precedenti',
+    scrollMore: 'Mostra altri comandi',
     search: 'Cerca',
     searchNoResults: 'Nessun comando corrispondente',
     export: 'Esporta',

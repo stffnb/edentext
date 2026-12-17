@@ -2141,6 +2141,8 @@ const zhHans: Messages = {
     saveAsHint: '请在浏览器的下载设置中打开“下载前询问每个文件的保存位置”。',
     collapse: '折叠功能区',
     expand: '展开功能区',
+    scrollBack: '显示前面的命令',
+    scrollMore: '显示更多命令',
     search: '搜索',
     searchNoResults: '没有匹配的命令',
     export: '导出',

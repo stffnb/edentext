@@ -10,6 +10,7 @@
   import ReadGate from '../ReadGate.svelte';
   import RibbonButton from './RibbonButton.svelte';
   import RibbonGroup from './RibbonGroup.svelte';
+  import RibbonScroll from './RibbonScroll.svelte';
   import HomeTab from './tabs/HomeTab.svelte';
   import InsertTab from './tabs/InsertTab.svelte';
   import LayoutTab from './tabs/LayoutTab.svelte';
@@ -224,6 +225,7 @@
   const openTabs = () => window.dispatchEvent(new CustomEvent(OPEN_TABS_DIALOG_EVENT));
 
   let collapsed = $state(loadRibbonCollapsed());
+  let band = $state<HTMLElement>();
   $effect(() => saveRibbonCollapsed(collapsed));
 
   function run(fn?: () => void) {
@@ -489,7 +491,8 @@
   </div>
 
   {#if !collapsed}
-  <div class="ribbon-body" id="ribbon-panel" role="tabpanel" aria-labelledby="ribbon-tab-{tab}" use:pinPanels>
+  <div class="ribbon-band">
+  <div class="ribbon-body" id="ribbon-panel" role="tabpanel" aria-labelledby="ribbon-tab-{tab}" bind:this={band} use:pinPanels>
     {#if tab === 'home'}
       <HomeTab {editor} {tick} asianDocument={isAsianTag(tagForLanguage(documentLanguage) ?? '') || isAsianTag(locale())} scripts={numberingScripts(documentLanguage, documentLanguageOther, locale())} bind:showFormattingMarks {onManageStyles} {onFind} onParagraphDialog={openParagraph} />
     {:else if tab === 'insert'}
@@ -536,6 +539,8 @@
         </RibbonGroup>
       </div>
     {/if}
+  </div>
+  <RibbonScroll {band} />
   </div>
   {/if}
 </div>
@@ -804,12 +809,14 @@
     height: var(--w-ribbon-h);
     padding: 3px 10px;
     /* Fixed height, scroll instead of Word's responsive group collapsing — the
-       scrollbar is hidden so the band stays clean. */
+       scrollbar is hidden, RibbonScroll's chevrons and wheel reach the ends. */
     overflow-x: auto;
     overflow-y: hidden;
     scrollbar-width: none;
   }
 
   .ribbon-body::-webkit-scrollbar { display: none; }
+  /* Holds the band's edge chevrons (RibbonScroll), which must not scroll with it. */
+  .ribbon-band { position: relative; }
   .rb-ai { display: flex; margin-inline-start: auto; }
 </style>
