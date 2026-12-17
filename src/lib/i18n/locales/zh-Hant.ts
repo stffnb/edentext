@@ -2050,7 +2050,7 @@ const zhHant: Messages = {
     prev: '上一個',
     next: '下一個',
     printMarkup: '列印標記',
-    printMarkupHint: '列印邊界修訂線與註解清單',
+    printMarkupHint: '列印修訂與註解、邊界修訂線與註解清單',
     recordHint: '把每次編輯都記錄為修訂',
     recordLocked: '追蹤修訂受密碼保護：要變更，請先取消保護',
     accept: '接受',

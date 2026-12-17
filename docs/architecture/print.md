@@ -63,15 +63,33 @@ and the desktop app's direct vector PDF (`desktopPrintToPdf`) is untouched by th
 - **Markup** sets the review display mode (`storage/markup.svelte.ts`), the same switch as
   Review ▸ Display for review: what the page shows is what prints. It sits indented under
   **Print markup**, its master, and is disabled while that is off. **Print markup**
-  (`storage/printMarkup.svelte.ts`, set only here; the PDF export and the direct print follow it): the margin bar
-  and the comment list.
-  The comment list follows only a print of every page, as in the PDF export.
+  (`storage/printMarkup.svelte.ts`, set only here) on prints the changes and comments as
+  the mode shows them, the margin bar and the comment list; the comment list follows only
+  a print of every page, as in the PDF export. See *Print markup off* below.
 - **Print hidden text**: hidden text takes room only where the formatting marks show it,
   so while the preview is open the page is laid out with the marks on or off to match
   (`onLayout` → `App.svelte`'s `previewLayout`, put back on close) and the print runs under
   `withMarks`. The copy then drops the marks but keeps the hidden runs: `keepHiddenText`
   removes the `pm-hidden*` classes and gives a hiding style's element a shown run, which the
   style's rule (`styleSheet.ts`, `hiddenRules`) spares.
+
+## Print markup off
+
+Off, every printout is the text as No markup shows it, whatever the mode:
+insertions plain, deletions gone, no format-change line or tint, no comment highlight,
+balloon, margin bar or comment list. The rule is `printView()` (`storage/markup.svelte.ts`):
+the mode's view with Print markup on, the No markup view with it off. It holds for the
+preview, the direct print (raster), the raster and the vector PDF export alike.
+
+The raster paths copy the live page, so the page is laid out in that view while they copy:
+`setPrintingLayout(true)` makes `markupView()` answer `printView()`, for the open preview
+(`previewLayout`, put back however the window closes, Escape too) and around a print or
+export (`withPrintLayout`), as the hidden-text layout is. The page behind the preview
+shows it meanwhile; the stored mode, the kinds and the reviewer filter stay untouched,
+and an open comment draft is not dropped for it. The vector page is built from the
+document, so it gets the document settled the way the view reads (`settledDoc`) and that
+view's attributes (`markupAttrs(view)`). `pdfSections.mjs` (`checkPrintMarkup`) checks
+all four paths.
 
 ## Preview
 

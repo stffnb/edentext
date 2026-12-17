@@ -2050,7 +2050,7 @@ const es: Messages = {
     prev: 'Anterior',
     next: 'Siguiente',
     printMarkup: 'Imprimir marcas',
-    printMarkupHint: 'Imprimir la barra del margen y la lista de comentarios',
+    printMarkupHint: 'Imprimir los cambios y comentarios, la barra del margen y la lista de comentarios',
     recordHint: 'Registrar cada edición como una revisión',
     recordLocked: 'El control de cambios está protegido con contraseña: quite la protección para modificarlo',
     accept: 'Aceptar',

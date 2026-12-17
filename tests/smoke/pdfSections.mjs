@@ -19,8 +19,14 @@ const sectPr = (refs, landscape) => `<w:sectPr>${refs}`
   + '<w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134" w:header="567" w:footer="567" w:gutter="0"/>'
   + (refs.includes('w:type="first"') ? '<w:titlePg/>' : '') + '</w:sectPr>';
 
+// A recorded insertion and deletion, for what Print markup prints (`checkPrintMarkup`).
+const REV = 'w:author="Ann" w:date="2026-01-01T00:00:00Z"';
+const changed = '<w:p><w:r><w:t xml:space="preserve">Portrait body 1 </w:t></w:r>'
+  + `<w:ins w:id="1" ${REV}><w:r><w:t>Insertedword</w:t></w:r></w:ins>`
+  + `<w:del w:id="2" ${REV}><w:r><w:delText>Struckword</w:delText></w:r></w:del></w:p>`;
+
 export function sectionsDocx() {
-  const portrait = Array.from({ length: 4 }, (_, i) => para(`Portrait body ${i + 1}`));
+  const portrait = [changed, ...Array.from({ length: 3 }, (_, i) => para(`Portrait body ${i + 2}`))];
   const landscape = Array.from({ length: 50 }, (_, i) => para(`Landscape body ${i + 1}`));
   const ref = (kind, type, id) => `<w:${kind}Reference w:type="${type}" r:id="${id}"/>`;
   // Hidden text that, printed, takes the portrait section onto a second page.
@@ -150,6 +156,7 @@ export async function checkSectionPdfs({ browser, page, port, check }) {
 
   await checkPrintOptions({ browser, page, port, check, raster, fileTab });
   await checkDesktopPrint({ browser, port, check, raster });
+  await checkPrintMarkup({ browser, page, port, check, fileTab });
 
   // Vector PDF: the browser paginates; a section's named page carries paper and zones.
   const vectorPage = {};
@@ -308,4 +315,86 @@ async function checkDesktopPrint({ browser, port, check, raster }) {
   } finally {
     await pg.close();
   }
+}
+
+// How the recorded changes look under `sel`: whether the insertion is marked up (a colour
+// or a line its paragraph has not) and whether the deleted text is laid out at all; with
+// `marked` given, only that look (both marked or neither), else nothing.
+function revLook([sel, marked]) {
+  const root = document.querySelector(sel);
+  const find = (word) => {
+    const walk = document.createTreeWalker(root ?? document.body, NodeFilter.SHOW_TEXT);
+    for (let n; (n = walk.nextNode());) if (n.data.includes(word)) return n.parentElement;
+    return null;
+  };
+  const ins = root && find('Insertedword'), del = root && find('Struckword');
+  const p = ins?.closest('p');
+  if (!ins || !p) return null;
+  let lined = false;
+  for (let e = ins; e && e !== p; e = e.parentElement) if (getComputedStyle(e).textDecorationLine !== 'none') lined = true;
+  const look = { ins: lined || getComputedStyle(ins).color !== getComputedStyle(p).color, del: !!del && del.getClientRects().length > 0 };
+  return marked == null || (look.ins === marked && look.del === marked) ? look : null;
+}
+
+// Print markup off prints the text as No markup shows it: insertions plain, deletions
+// gone, in the preview, the direct print, the raster and the vector PDF alike, while the
+// page and the stored Markup mode stay as they were.
+async function checkPrintMarkup({ browser, page, port, check, fileTab }) {
+  const live = '.editor .paper', copy = '.print-preview [data-print-page="1"] .paper';
+  const open = async () => {
+    await fileTab();
+    await page.click('button[data-cmd="printPreview"]');
+    await page.waitForSelector('[data-print-go]');
+    await page.selectOption('[data-print-parity]', 'all');
+    await page.check('.print-preview input[name="print-pages"][value="all"]');
+    await page.selectOption('[data-print-per-sheet]', '1');
+    for (const box of ['[data-print-reverse]', '[data-print-gray]', '[data-print-hidden]']) await page.uncheck(box);
+  };
+  // Waits for the look wanted (a copy is redone once the layout settles), else reads it as it is.
+  const looks = (sel, marked) => page.waitForFunction(revLook, [sel, marked], { timeout: 15_000 })
+    .then((h) => h.jsonValue(), () => page.evaluate(revLook, [sel, null]));
+  await open();
+  await page.check('[data-print-markup]');
+  await page.selectOption('[data-print-markup-mode]', 'all');
+  const on = await looks(copy, true);
+  await page.uncheck('[data-print-markup]');
+  const off = await looks(copy, false);
+  check(on?.ins && on.del && off && !off.ins && !off.del,
+    `print preview: All markup prints the changes marked (${JSON.stringify(on)}), Print markup off prints them as No markup (${JSON.stringify(off)})`);
+  await page.keyboard.press('Escape');
+  const after = await looks(live, true);
+  check(after?.ins && after.del && await page.evaluate(() => localStorage.getItem('edentext-markup-mode') === null),
+    `print markup off leaves the page's markup and the stored mode alone (${JSON.stringify(after)})`);
+
+  // The direct print: the page is laid out without the markup while it is copied.
+  await page.evaluate((sel) => {
+    window.__printLook = null;
+    window.__edentextPrintSink = () => {
+      const p = document.querySelector(sel), del = [...p.querySelectorAll('.pm-deletion')].find((el) => el.textContent.includes('Struckword'));
+      window.__printLook = { plain: p.hasAttribute('data-plain-markup'), del: !!del && del.getClientRects().length > 0 };
+    };
+  }, live);
+  await page.keyboard.press(`${MOD}+p`);
+  const direct = await page.waitForFunction(() => window.__printLook, null, { timeout: 60_000 }).then((h) => h.jsonValue(), () => null);
+  await page.evaluate(() => { delete window.__edentextPrintSink; });
+  check(direct?.plain && !direct.del, `direct print with Print markup off: no markup on the copied page (${JSON.stringify(direct)})`);
+
+  // The raster PDF's text layer holds only what the page paints; the vector page is built settled.
+  await page.evaluate(() => { window.__pdfBytes = null; window.__edentextPdfSink = (buf) => { window.__pdfBytes = Array.from(new Uint8Array(buf)); }; });
+  await fileTab();
+  await page.click('[data-cmd="export"]'); await page.click('dialog[open] [data-format="pdf"]'); await page.click('dialog[open] [data-export]'); await page.check('dialog[open] input[name="pdf-kind"][value="raster"]'); await page.click('dialog[open] [data-pdf-export-go]');
+  await page.waitForFunction(() => window.__pdfBytes, null, { timeout: 60_000 });
+  const first = pdfPages(Buffer.from(await page.evaluate(() => window.__pdfBytes)))[0]?.text ?? '';
+  await page.evaluate(() => { window.__pdfBytes = null; delete window.__edentextPdfSink; });
+  const vector = {};
+  await printed(browser, page, port, async () => { await fileTab(); await page.click('[data-cmd="export"]'); await page.click('dialog[open] [data-format="pdf"]'); await page.click('dialog[open] [data-export]'); await page.check('dialog[open] input[name="pdf-kind"][value="vector"]'); await page.click('dialog[open] [data-pdf-export-go]'); }, vector);
+  // The page's style sheet names the classes too: only its body counts.
+  const body = vector.html.slice(vector.html.indexOf('<body'));
+  const has = (text) => ['Insertedword', 'Struckword', 'pm-insertion'].filter((w) => text.includes(w)).join('+');
+  check(has(first) === 'Insertedword' && has(body) === 'Insertedword',
+    `raster and vector PDF with Print markup off: the inserted text plain, the deleted text gone (${has(first)}; ${has(body)})`);
+
+  await open();
+  await page.check('[data-print-markup]');
+  await page.keyboard.press('Escape');
 }

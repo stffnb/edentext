@@ -2066,7 +2066,7 @@ const en = {
     prev: 'Previous',
     next: 'Next',
     printMarkup: 'Print markup',
-    printMarkupHint: 'Print the margin bar and the comment list',
+    printMarkupHint: 'Print the changes and comments, the margin bar and the comment list',
     recordHint: 'Record every edit as a revision',
     recordLocked: 'Tracking is password-protected: lift the protection to change it',
     accept: 'Accept',

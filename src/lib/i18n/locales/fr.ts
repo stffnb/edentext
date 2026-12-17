@@ -2058,7 +2058,7 @@ const fr: Messages = {
     prev: 'Précédente',
     next: 'Suivante',
     printMarkup: 'Imprimer les marques',
-    printMarkupHint: 'Imprimer la barre en marge et la liste des commentaires',
+    printMarkupHint: 'Imprimer les modifications et commentaires, la barre en marge et la liste des commentaires',
     recordHint: 'Enregistrer chaque modification comme une révision',
     recordLocked: 'Le suivi est protégé par un mot de passe : levez la protection pour le modifier',
     accept: 'Accepter',

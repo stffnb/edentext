@@ -89,7 +89,7 @@
   import { collabRelay, collabServing, collabView, joinCollab, leaveCollab, probeRelay, startCollab, type SessionApp } from './lib/collab/appSession.svelte';
   import { startBridge, notify, type EmbedSettings, type ExportFormat } from './lib/embed/bridge';
   import { printMarkup } from './lib/storage/printMarkup.svelte';
-  import { commentsInPane, changesInPane, markupAttrs, markupView, setShowChanges, setShowComments, showComments } from './lib/storage/markup.svelte';
+  import { commentsInPane, changesInPane, markupAttrs, markupView, printingLayout, printView, setPrintingLayout, setShowChanges, setShowComments, showComments } from './lib/storage/markup.svelte';
   import { defaultDocumentLanguage, isAsianTag, loadDocumentLanguage, numberingScripts, loadDocumentLanguageOther, pickDocumentLanguage, saveDocumentLanguage, saveDocumentLanguageOther, odfFromLanguage, tagForLanguage, westernCode, spellAltCode, type DocumentLanguage } from './lib/storage/documentLanguage';
   import { setTableLanguage } from './lib/storage/tableOptions.svelte';
   import { spellController } from './lib/spell/controller';
@@ -1120,12 +1120,14 @@
   // The raster copies are the editor's own pages: hidden text the marks show would leave
   // its lines empty there, so they are laid out with the marks off (Editor.svelte re-paginates).
   // Printing hidden text lays it out the other way round: with the marks on.
-  // Web and draft view have no pages to copy, so those are laid out as pages meanwhile.
+  // Web and draft view have no pages to copy, so those are laid out as pages meanwhile,
+  // and the page shows the markup the print does (`printView`).
   async function withPrintLayout<T>(run: () => Promise<T>, marksOn = false): Promise<T> {
-    const marks = showFormattingMarks, mode = viewMode;
-    if ((marks === marksOn && mode === 'print') || !editor) return run();
+    const marks = showFormattingMarks, mode = viewMode, printing = printingLayout();
+    if ((marks === marksOn && mode === 'print' && (printing || printMarkup())) || !editor) return run();
     showFormattingMarks = marksOn;
     viewMode = 'print';
+    setPrintingLayout(true);
     try {
       await painted();
       await painted();
@@ -1135,6 +1137,7 @@
     } finally {
       showFormattingMarks = marks;
       viewMode = mode;
+      setPrintingLayout(printing);
     }
   }
   // The page grid builds a view of the whole document per cell, seconds on a long one,
@@ -1793,7 +1796,7 @@
 
   // Comments hidden while one is being written: it goes with them.
   $effect(() => {
-    if (tick >= 0 && editor && !markupView().comments && commentDraft(editor.state)) editor.commands.cancelCommentDraft();
+    if (tick >= 0 && editor && !printingLayout() && !markupView().comments && commentDraft(editor.state)) editor.commands.cancelCommentDraft();
   });
 
   // "@KI" in a comment or reply: the assistant answers in the thread, a turn of its own.
@@ -2409,7 +2412,7 @@
     await painted();
     try {
       // A view showing a finished text prints it finished, merged paragraphs included.
-      const view = markupView();
+      const view = printView();
       const shown = view.hideDeletions || view.hideInsertions ? settledDoc(editor.state.doc, view.hideDeletions) : editor.state.doc;
       const json = shown.toJSON() as TiptapNode;
       return await withPrintLayout(() => exportPdf({
@@ -2708,15 +2711,18 @@
   let viewBeforePrint: typeof viewMode | null = null;
   function previewLayout(hidden: boolean | null) {
     if (hidden === null) {
-      if (marksBeforePrint !== null) showFormattingMarks = marksBeforePrint;
+      if (marksBeforePrint === null) return;
+      showFormattingMarks = marksBeforePrint;
       if (viewBeforePrint !== null) viewMode = viewBeforePrint;
       marksBeforePrint = viewBeforePrint = null;
+      setPrintingLayout(false);
       return;
     }
     marksBeforePrint ??= showFormattingMarks;
     viewBeforePrint ??= viewMode;
     showFormattingMarks = hidden;
     viewMode = 'print';
+    setPrintingLayout(true);
   }
 
   // Print via the browser's print dialog using the exact raster of the editor (tables,
@@ -2767,7 +2773,10 @@
     if (!editor) return;
     exportMenuOpen = false;
     try {
-      let json = editor.getJSON() as TiptapNode;
+      // This page is built from the document, so a view showing a finished text gets it settled.
+      const view = printView();
+      const shown = view.hideDeletions || view.hideInsertions ? settledDoc(editor.state.doc, view.hideDeletions) : editor.state.doc;
+      let json = shown.toJSON() as TiptapNode;
       json = await picturesHere(json);
       await printPdf({
         json,
@@ -2786,7 +2795,7 @@
         sections: extraHfSections,
         commentLabels: { heading: t().comments.title, onPage: t().comments.onPage },
         printMarkup: printMarkup(),
-        markupAttrs: markupAttrs(),
+        markupAttrs: markupAttrs(view),
         spacingModel: layout.spacingModel,
         bookmarks,
         info: pdfInfo(),
@@ -3658,7 +3667,7 @@
   <PromptDialog />
   <ExportDialog bind:open={exportOpen} name={documentName.trim() || (namePlaceholder === t().app.untitled ? '' : namePlaceholder)} placeholder={namePlaceholder} onPick={pickExport} />
   <PdfExportDialog bind:open={pdfDialogOpen} {numPages} {currentPage} desktop={!!desktopPrintToPdf} onExport={exportPdfAs}
-    pageCount={viewMode === 'print' && !showFormattingMarks ? undefined : () => withPrintLayout(async () => numPages)} />
+    pageCount={viewMode === 'print' && !showFormattingMarks && printMarkup() ? undefined : () => withPrintLayout(async () => numPages)} />
   <PrintPreviewDialog bind:this={printDialog} bind:open={printOpen} {editor} {tick} pages={pageBoxes} {currentPage} busy={pdfBusy}
     onPrint={(s, pages, device) => void printNow(s, pages, device)} onLayout={previewLayout} />
   <VariablesDialog bind:open={variablesOpen} variables={docProps.variables ?? []} onApply={applyVariables}

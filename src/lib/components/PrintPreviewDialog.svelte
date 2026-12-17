@@ -13,7 +13,7 @@
   } from '../export/printLayout';
   import { hidingStyles } from '../export/pdf';
   import { printedComments } from '../export/reviewPrint';
-  import { MARKUP_MODES, markupMode, setMarkupMode, type MarkupMode } from '../storage/markup.svelte';
+  import { MARKUP_MODES, markupMode, markupView, setMarkupMode, type MarkupMode } from '../storage/markup.svelte';
   import { printMarkup, setPrintMarkup } from '../storage/printMarkup.svelte';
   import { desktopPrinters, inDesktopApp, type DesktopPrinter, type DesktopPrintOptions } from '../storage/desktopFiles';
   import Icon from './ribbon/Icon.svelte';
@@ -72,16 +72,22 @@
       hasComments = !!editor && printedComments(editor.view.dom).length > 0;
       el.showModal();
       if (inDesktopApp) void loadPrinters();
-    } else if (!open && el.open) {
-      el.close();
-      untrack(() => onLayout(null));
+    } else if (!open) {
+      // Escape closes the dialog itself, so the page is put back however it closed.
+      if (el.open) el.close();
+      if (laidOut) untrack(() => putBack());
     }
   });
   // Hidden text takes room only where the page shows it, so the page is laid out to match.
+  let laidOut = false;
   $effect(() => {
     const hidden = s.hiddenText;
-    if (open) untrack(() => onLayout(hidden));
+    if (open) untrack(() => { laidOut = true; onLayout(hidden); });
   });
+  function putBack() {
+    laidOut = false;
+    onLayout(null);
+  }
 
   const count = $derived(Math.max(1, pages.length));
   const chosen = $derived(printedPages(s, count, currentPage));
@@ -110,7 +116,7 @@
   let idle: ReturnType<typeof setTimeout> | undefined;
   let first = true;
   $effect(() => {
-    void tick; void pages; void s.hiddenText; void printMarkup(); void markupMode();
+    void tick; void pages; void s.hiddenText; void printMarkup(); void markupView();
     if (first) { first = false; return; }
     clearTimeout(idle);
     const since = performance.now();
@@ -165,7 +171,7 @@
     if (!ready) return;
     const out = chosen!;
     open = false;
-    onLayout(null);
+    putBack();
     const settings = $state.snapshot(s);
     onPrint(settings, out, inDesktopApp ? { ...$state.snapshot(device), grayscale: settings.grayscale } : undefined);
   }

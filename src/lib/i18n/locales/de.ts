@@ -2055,7 +2055,7 @@ const de: Messages = {
     prev: 'Vorherige',
     next: 'Nächste',
     printMarkup: 'Markup drucken',
-    printMarkupHint: 'Randbalken und Kommentarliste mitdrucken',
+    printMarkupHint: 'Änderungen und Kommentare, den Randbalken und die Kommentarliste mitdrucken',
     recordHint: 'Jede Bearbeitung als Änderung aufzeichnen',
     recordLocked: 'Die Aufzeichnung ist mit einem Passwort geschützt: Zum Ändern den Schutz aufheben',
     accept: 'Annehmen',

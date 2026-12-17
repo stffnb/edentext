@@ -2051,7 +2051,7 @@ const ko: Messages = {
     prev: '이전',
     next: '다음',
     printMarkup: '변경 내용 인쇄',
-    printMarkupHint: '여백의 변경 막대와 메모 목록을 인쇄합니다',
+    printMarkupHint: '변경 내용과 메모, 여백의 변경 막대, 메모 목록을 인쇄합니다',
     recordHint: '모든 편집 내용을 변경 내용으로 기록합니다',
     recordLocked: '변경 내용 추적이 암호로 보호되어 있습니다. 설정을 바꾸려면 보호를 해제하십시오',
     accept: '적용',

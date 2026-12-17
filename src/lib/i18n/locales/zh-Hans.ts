@@ -2049,7 +2049,7 @@ const zhHans: Messages = {
     prev: '上一处',
     next: '下一处',
     printMarkup: '打印标记',
-    printMarkupHint: '打印页边修订线和批注列表',
+    printMarkupHint: '打印修订和批注、页边修订线和批注列表',
     recordHint: '把每次编辑都记录为修订',
     recordLocked: '修订受密码保护：要更改，请先取消保护',
     accept: '接受',

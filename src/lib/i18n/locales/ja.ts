@@ -2051,7 +2051,7 @@ const ja: Messages = {
     prev: '前へ',
     next: '次へ',
     printMarkup: '変更履歴/コメントを印刷',
-    printMarkupHint: '余白の変更バーとコメント一覧を印刷',
+    printMarkupHint: '変更とコメント、余白の変更バー、コメント一覧を印刷',
     recordHint: 'すべての編集を変更履歴として記録',
     recordLocked: '変更履歴の記録はパスワードで保護されています。変更するには保護を解除してください',
     accept: '承諾',

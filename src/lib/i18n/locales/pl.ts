@@ -2070,7 +2070,7 @@ const pl: Messages = {
     prev: 'Poprzednia',
     next: 'Następna',
     printMarkup: 'Drukuj adiustację',
-    printMarkupHint: 'Drukuj pasek na marginesie i listę komentarzy',
+    printMarkupHint: 'Drukuj zmiany i komentarze, pasek na marginesie i listę komentarzy',
     recordHint: 'Rejestruj każdą zmianę jako poprawkę',
     recordLocked: 'Śledzenie jest chronione hasłem: aby je zmienić, usuń ochronę',
     accept: 'Zaakceptuj',

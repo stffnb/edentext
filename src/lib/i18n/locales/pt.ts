@@ -2048,7 +2048,7 @@ const pt: Messages = {
     prev: 'Anterior',
     next: 'Seguinte',
     printMarkup: 'Imprimir marcações',
-    printMarkupHint: 'Imprimir a barra da margem e a lista de comentários',
+    printMarkupHint: 'Imprimir as alterações e comentários, a barra da margem e a lista de comentários',
     recordHint: 'Registar cada alteração como revisão',
     recordLocked: 'O registo de alterações está protegido por palavra-passe: remova a proteção para o alterar',
     accept: 'Aceitar',

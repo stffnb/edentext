@@ -4,6 +4,8 @@
 // shows at all and where its cards go. Reactive singletons like printMarkup.svelte.ts:
 // the Review tab flips them, the page CSS, the review layers and both panes read them.
 
+import { printMarkup } from './printMarkup.svelte';
+
 export type MarkupMode = 'all' | 'simple' | 'none' | 'original';
 /** Beside the line the annotation belongs to, or listed in the pane next to the page. */
 export type MarkupPlace = 'balloons' | 'pane';
@@ -146,7 +148,27 @@ export type MarkupView = {
   changes: boolean;
 };
 
+// A printout without its markup (Print markup off) reads as "No markup" does, whatever
+// the mode. While a print or its preview lays the page out, the page shows that view;
+// the stored mode and kinds stay as they are.
+const NO_MARKUP: MarkupView = { hideDeletions: true, hideInsertions: false, plainRevisions: true, comments: false, changes: false };
+let printing = $state(false);
+
+/** Whether the page is laid out for a print or its preview. */
+export function printingLayout(): boolean { return printing; }
+
+export function setPrintingLayout(on: boolean): void { printing = on; }
+
+/** The view a printout shows: the page's, or none of the markup when Print markup is off. */
+export function printView(): MarkupView {
+  return printMarkup() ? screenView() : NO_MARKUP;
+}
+
 export function markupView(): MarkupView {
+  return printing ? printView() : screenView();
+}
+
+function screenView(): MarkupView {
   // Only the full view leaves a change marked up; the other three show a finished text.
   const marked = mode === 'all' && changes;
   return {
@@ -159,8 +181,7 @@ export function markupView(): MarkupView {
 }
 
 /** The same view as attributes, for a page the print paths build from scratch. */
-export function markupAttrs(): string {
-  const v = markupView();
+export function markupAttrs(v: MarkupView = markupView()): string {
   return [
     v.hideDeletions && 'data-hide-deletions',
     v.hideInsertions && 'data-hide-insertions',

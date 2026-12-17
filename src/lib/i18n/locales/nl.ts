@@ -2066,7 +2066,7 @@ const nl: Messages = {
     prev: 'Vorige',
     next: 'Volgende',
     printMarkup: 'Markeringen afdrukken',
-    printMarkupHint: 'De wijzigingsbalk in de marge en de lijst met opmerkingen afdrukken',
+    printMarkupHint: 'De wijzigingen en opmerkingen, de balk in de marge en de lijst met opmerkingen afdrukken',
     recordHint: 'Elke bewerking als revisie vastleggen',
     recordLocked: 'Het bijhouden is met een wachtwoord beveiligd: hef de beveiliging op om dit te wijzigen',
     accept: 'Accepteren',

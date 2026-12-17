@@ -2046,7 +2046,7 @@ const id: Messages = {
     prev: 'Sebelumnya',
     next: 'Berikutnya',
     printMarkup: 'Cetak markup',
-    printMarkupHint: 'Mencetak garis di margin dan daftar komentar',
+    printMarkupHint: 'Mencetak perubahan dan komentar, garis di margin, dan daftar komentar',
     recordHint: 'Mencatat setiap pengeditan sebagai revisi',
     recordLocked: 'Pelacakan dilindungi kata sandi: buka perlindungannya untuk mengubah',
     accept: 'Terima',

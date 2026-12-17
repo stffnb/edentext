@@ -2047,7 +2047,7 @@ const it: Messages = {
     prev: 'Precedente',
     next: 'Successiva',
     printMarkup: 'Stampa revisioni',
-    printMarkupHint: 'Stampa la barra a margine e l\'elenco dei commenti',
+    printMarkupHint: 'Stampa le modifiche e i commenti, la barra a margine e l\'elenco dei commenti',
     recordHint: 'Registra ogni modifica come revisione',
     recordLocked: 'Il rilevamento è protetto da password: rimuovi la protezione per cambiarlo',
     accept: 'Accetta',
