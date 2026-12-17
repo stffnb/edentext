@@ -178,7 +178,10 @@ describe('whole rows and columns on the clipboard', () => {
   const cut = () => {
     const store: Record<string, string> = {};
     const event = Object.assign(new Event('cut', { bubbles: true, cancelable: true }), {
-      clipboardData: { clearData: () => {}, setData: (type: string, value: string) => { store[type] = value; } },
+      clipboardData: {
+        clearData: () => {}, getData: (type: string) => store[type] ?? '',
+        setData: (type: string, value: string) => { store[type] = value; },
+      },
     });
     editor.view.dom.dispatchEvent(event);
     return store['text/html'] ?? '';

@@ -95,8 +95,10 @@ export const ClipboardHistory = Extension.create({
         const take = (e: Event) => {
           const slice = before;
           before = null;
+          // A synthetic event's stand-in clipboard may lack getData: then the slice is taken.
           const data = (e as ClipboardEvent).clipboardData;
-          const html = data?.getData('text/html') ?? '', text = data?.getData('text/plain') ?? '';
+          const read = (type: string) => (typeof data?.getData === 'function' ? data.getData(type) : '');
+          const html = read('text/html'), text = read('text/plain');
           if (html || text) { recordClip(html, text); return; }
           if (!slice) return;
           try {
