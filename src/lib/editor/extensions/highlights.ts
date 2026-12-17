@@ -18,6 +18,7 @@ const CHROMIUM = HIGHLIGHTS && /Chrome\/|Chromium\//.test(navigator.userAgent);
 // range over such text is an overlay.
 const WEBKIT = HIGHLIGHTS && /AppleWebKit/.test(navigator.userAgent) && !CHROMIUM;
 const RESTYLES_LINES = WEBKIT;
+const REBUILD_PAST = 64;
 // Chromium paints a text's own shadows (a glow, textEffects.ts) under a highlight, and an element's
 // highlight inherits its parent's; the others do neither, so under this flag editor.css lends a
 // highlight the text's shadows and matches its rules on every element, not just :root.
@@ -65,7 +66,8 @@ export function paintHighlight(view: EditorView, name: string, setOf: SetOf, pri
   let covers: HTMLElement[] = [];
   let frame = 0;
   // WebKit deleting a range the DOM took one end of walks the rest of the document (seconds a
-  // key beside thousands of emphasis-mark spans): with one among them it is built anew.
+  // key beside thousands of emphasis-mark spans), and each delete costs a scan of the whole
+  // highlight (27 s for a page grid's 26 000 squiggles): then it is built anew.
   const remove = (ranges: Iterable<StaticRange>) => {
     const gone = new Set<AbstractRange>();
     let broken = false;
@@ -74,7 +76,7 @@ export function paintHighlight(view: EditorView, name: string, setOf: SetOf, pri
       gone.add(r);
       broken ||= WEBKIT && r.startContainer.isConnected !== r.endContainer.isConnected;
     }
-    if (!broken) { for (const r of gone) highlight.delete(r); return; }
+    if (!broken && !(WEBKIT && gone.size > REBUILD_PAST)) { for (const r of gone) highlight.delete(r); return; }
     const keep = [...highlight].filter((r) => !gone.has(r) && !stale(r));
     highlight.clear();
     for (const r of keep) highlight.add(r);

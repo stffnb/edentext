@@ -65,6 +65,14 @@ all of it in those lookups. Taken once the scroller has rested 100 ms, the scrol
 cost 0.1 ms (0.4 ms p95); a change landing during the pause finds the scroller moved and
 takes the place after it instead of holding it.
 
+## Dropping highlight ranges in WebKit
+
+WebKit's `Highlight.delete` scans the whole highlight: in the page grid (15 cells over a
+300-paragraph text, 26 500 spelling ranges) a layout change made every cell drop its ranges,
+27 s of deletes, 23 s before a typed key landed. `highlights.ts` builds the highlight anew
+when it drops more than 64 ranges at once in WebKit: the dom pass's page-grid block went
+from 55 s to 23 s (Chromium 13 s).
+
 ## Earlier round
 
 A 112-page DOCX with 67 tables, production build, headless Chromium, medians.
