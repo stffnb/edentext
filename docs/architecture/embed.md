@@ -8,9 +8,19 @@ Another web application can show EdenText in an iframe and keep the document its
   `main.ts` starts no tab presence, prune or service worker, and `resolve()` claims no
   `sessionStorage` slot. What the host sets in `init`/`configure` and the AI settings
   typed inside the frame (provider, endpoint, key) last for the page only, so a page
-  framing the editor leaves no name or key behind. Preferences the reader picks (theme,
-  language, user name, zoom) still go to `localStorage`, which a browser partitions per
-  embedding site. Settings ▸ Storage, whose choices are about the browser copy, is hidden.
+  framing the editor leaves no name or key behind. Settings ▸ Storage, whose choices are
+  about the browser copy, is hidden.
+- **Preferences of their own.** What the reader picks (theme, accent, language, user name,
+  zoom, ruler, views, ribbon, recent fonts and characters, personal dictionary, AutoCorrect,
+  AutoText, shortcuts, panes) stays in `localStorage` between visits, under `embed:<key>`
+  (`storage/prefs.ts`, the only module that touches preference storage; `prefs.test.ts`
+  fails on any other). A browser partitions storage per embedding site, but a host on the
+  editor's own origin shares it with the full editor: the prefix keeps the two apart both
+  ways, with no fallback to the bare keys, and a `storage` event only counts in its own
+  namespace. index.html's head script reads theme and language the same way. The frame
+  lists none of the full editor's documents, versions or recent files. Host options still
+  win and are never stored. Settings an embedded reader stored under the bare keys before
+  the prefix are not carried over.
 - **The host owns the file.** Both chromes and the command search drop New, Open, Browser
   documents, Save As (with its template formats) and, without a `templates` option, From template
   (`HOST_FILE_COMMANDS`, `templateOffer`). Save, its button and Ctrl+S send
@@ -157,9 +167,9 @@ helper file opens with a `/*!` notice, which esbuild and terser keep and Vite 8 
 so a host shipping third-party notices lists the helper with its MIT dependencies.
 `@edentext/app` declares AGPL-3.0-only and carries the MIT text as `LICENSE.MIT`.
 
-**Same origin.** Under the host's `/edentext/` the editor shares its storage (all
-`localStorage` keys begin with `edentext-`; embed mode writes only preferences, no
-IndexedDB). A host service worker scoped to `/` must pass the editor's requests through
+**Same origin.** Under the host's `/edentext/` the editor shares its storage with the
+host and with the full editor on that origin (keys begin with `edentext-`; embed mode
+writes only preferences, all under `embed:edentext-…`, and no IndexedDB). A host service worker scoped to `/` must pass the editor's requests through
 (measured: the editor starts). A host CSP header for `/edentext/` applies on top of the
 editor's `<meta>` policy, so it must allow `'wasm-unsafe-eval'`, the inline script
 hashes, `style-src 'unsafe-inline'` and `blob:` workers. Same origin means no isolation:
