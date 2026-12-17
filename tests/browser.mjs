@@ -97,7 +97,9 @@ export function collectErrors(page, errors, label = '') {
 // It also turns the hidden features on.
 export function pinLengthUnit(browser) {
   const pin = (target) => target.addInitScript(() => {
-    try { if (!localStorage.getItem('edentext-length-unit')) localStorage.setItem('edentext-length-unit', 'cm'); } catch {}
+    // An embedded editor keeps its preferences under `embed:` (src/lib/storage/prefs.ts).
+    const unit = `${new URLSearchParams(location.search).has('embed') ? 'embed:' : ''}edentext-length-unit`;
+    try { if (!localStorage.getItem(unit)) localStorage.setItem(unit, 'cm'); } catch {}
     // Features still hidden in the app are on (src/lib/features.ts); an empty value keeps the defaults.
     try { if (localStorage.getItem('edentext-features') === null) localStorage.setItem('edentext-features', 'all'); } catch {}
   }).then(() => target);

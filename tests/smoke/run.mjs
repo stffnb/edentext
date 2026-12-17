@@ -393,7 +393,7 @@ try {
   const host = await browser.newPage({ viewport: { width: 1400, height: 1000 }, locale: 'en-US', serviceWorkers: 'block' });
   collectErrors(host, pageErrors, '[embed] ');
   // The unfinished modern chrome, as a stored choice in the editor's frame; a built app ignores it.
-  await host.addInitScript((port) => { if (location.port === String(port)) localStorage.setItem('edentext-chrome', 'modern'); }, PORT);
+  await host.addInitScript((port) => { if (location.port === String(port)) localStorage.setItem('embed:edentext-chrome', 'modern'); }, PORT);
   host.on('dialog', (d) => d.accept().catch(() => {}));
   await answerUnsaved(host);
   // A real server on another site (127.0.0.1 vs localhost): a routed page counts as a
@@ -445,7 +445,7 @@ try {
   const ribbonHost = await frame.evaluate(() => !!document.querySelector('.ribbon') && !document.querySelector('.toolbar-expanded'));
   check(ribbonStored && ribbonHost, `embed: a built app keeps the ribbon for a stored modern chrome and for chrome: 'modern' (${ribbonStored}, ${ribbonHost})`);
   // The host's ruler setting holds for the page and is not stored; the reader's own toggle still is.
-  const rulers = () => frame.evaluate(() => [!!document.querySelector('.ruler'), !!document.querySelector('.vruler'), localStorage.getItem('edentext-ruler')].join());
+  const rulers = () => frame.evaluate(() => [!!document.querySelector('.ruler'), !!document.querySelector('.vruler'), localStorage.getItem('embed:edentext-ruler')].join());
   const rulerOff = await rulers();
   await host.evaluate(() => ed.configure({ ruler: true }));
   await frame.waitForSelector('.vruler', { timeout: 5_000 }).catch(() => {});
@@ -528,14 +528,109 @@ try {
   const narrow = await browser.newPage({ viewport: { width: 800, height: 800 }, locale: 'en-US', serviceWorkers: 'block' });
   collectErrors(narrow, pageErrors, '[embed narrow] ');
   await narrow.route('**/embed.config.json', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ origins }) }));
-  await narrow.addInitScript((port) => { if (location.port === String(port)) localStorage.removeItem('edentext-ruler'); }, PORT);
+  await narrow.addInitScript((port) => { if (location.port === String(port)) localStorage.removeItem('embed:edentext-ruler'); }, PORT);
   await narrow.goto(`http://127.0.0.1:${PORT + 1}/narrow`);
   await narrow.waitForFunction(() => window.isReady, null, { timeout: 30_000 });
   const narrowFrame = narrow.frames().find((f) => f.url().includes('embed=1'));
   await narrowFrame.waitForSelector('.ruler', { timeout: 5_000 }).catch(() => {});
-  const narrowRuler = await narrowFrame.evaluate(() => [innerWidth <= 600, !!document.querySelector('.ruler'), localStorage.getItem('edentext-ruler')].join());
+  const narrowRuler = await narrowFrame.evaluate(() => [innerWidth <= 600, !!document.querySelector('.ruler'), localStorage.getItem('embed:edentext-ruler')].join());
   check(narrowRuler === 'true,true,false', `embed: ruler: true shows the ruler in a frame of 600 px or less without storing it (${narrowRuler})`);
   await narrow.close();
+
+  // Same origin: a host page of the editor's own origin frames it. Full and embedded editor
+  // share one localStorage, and each keeps its own preferences (storage/prefs.ts).
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1400, height: 1000 }, locale: 'en-US', serviceWorkers: 'block' });
+    const same = `http://localhost:${PORT}/same-origin-host`;
+    await ctx.route('**/embed.config.json', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ origins: ['self'] }) }));
+    await ctx.route(same, (route) => route.fulfill({ contentType: 'text/html', body: `<!doctype html><div id="c" style="height:950px"></div>
+      <script type="module">import { EdenTextFrame } from '/embed.js';
+      window.ed = new EdenTextFrame(document.getElementById('c'), { url: 'http://localhost:${PORT}/', loading: 'eager' });
+      ed.ready.then(() => { window.isReady = true; });</script>` }));
+    const full = await ctx.newPage();
+    collectErrors(full, pageErrors, '[same-origin full] ');
+    full.on('dialog', (d) => d.accept().catch(() => {}));
+    // Zoom, a dictionary word, theme and language through the UI. `p` is the page or the
+    // frame, `kb` the page whose keyboard reaches it; the menu is read before the language changes.
+    const pick = async (p, kb, zoomIns, theme, language, word) => {
+      for (let i = 0; i < zoomIns; i++) await p.click('.zoom-btn:last-of-type');
+      await p.click('.tiptap');
+      await kb.keyboard.press(`${MOD}+End`);
+      await kb.keyboard.type(` ${word}`);
+      let added = false;
+      for (let tries = 0; tries < 30 && !added; tries++) {
+        const at = await p.evaluate(() => {
+          const r = getSelection().getRangeAt(0).getBoundingClientRect();
+          const box = document.querySelector('.tiptap').getBoundingClientRect();
+          return { x: r.left - box.left - 6, y: r.top - box.top + r.height / 2 };
+        });
+        await p.click('.tiptap', { button: 'right', position: at });
+        const add = p.locator('.cm-item', { hasText: 'Add to Dictionary' });
+        if (await add.count()) { await add.first().click(); added = true; break; }
+        await kb.keyboard.press('Escape');
+        await new Promise((r) => setTimeout(r, 500));
+      }
+      await p.click('.qa-btn[aria-label="Settings"]');
+      await p.waitForSelector('dialog[open] [data-setting="theme"]', { timeout: 5_000 });
+      await p.click(`dialog[open] [data-setting="theme"] button:nth-child(${theme})`);
+      await p.selectOption('dialog[open] [data-setting="language"] select', language);
+      await p.waitForFunction((l) => document.documentElement.lang === l, language, { timeout: 10_000 }).catch(() => {});
+      await kb.keyboard.press('Escape');
+      await new Promise((r) => setTimeout(r, 1500)); // past the autosave debounce
+      return added;
+    };
+    const look = (p) => p.evaluate(() => [document.documentElement.dataset.theme, document.documentElement.lang,
+      document.querySelector('.zoom-pct')?.textContent.trim()].join());
+    const keys = (p) => p.evaluate(() => Object.fromEntries(['edentext-zoom', 'edentext-theme', 'edentext-app-language', 'edentext-user-dictionary', 'edentext-doc']
+      .flatMap((k) => [[k, localStorage.getItem(k)], [`embed:${k}`, localStorage.getItem(`embed:${k}`)]])));
+    const docs = (p) => p.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('edentext-live@')).sort().join());
+
+    await full.goto(`http://localhost:${PORT}/`, { waitUntil: 'load' });
+    await full.waitForSelector('.tiptap', { timeout: 30_000 });
+    const fullAdded = await pick(full, full, 1, 2, 'fr', 'Smokewordfull');
+    const fullLook = await look(full);
+    const fullKeys = await keys(full);
+    const fullDocs = await docs(full);
+
+    const hostSame = await ctx.newPage();
+    collectErrors(hostSame, pageErrors, '[same-origin embed] ');
+    hostSame.on('dialog', (d) => d.accept().catch(() => {}));
+    await hostSame.goto(same);
+    await hostSame.waitForFunction(() => window.isReady, null, { timeout: 30_000 });
+    let frame = hostSame.frames().find((f) => f.url().includes('embed=1'));
+    const frameFresh = await look(frame);
+    const embedAdded = await pick(frame, hostSame, 2, 3, 'de', 'Smokewordframe');
+    const frameLook = await look(frame);
+    const fullLive = await look(full);
+    const both = await keys(full);
+    check(fullAdded && embedAdded, `same origin: both editors add a word to their dictionary (${fullAdded}, ${embedAdded})`);
+    check(frameFresh.split(',')[1] === 'en' && frameFresh.split(',')[0] !== fullLook.split(',')[0] && frameFresh.split(',')[2] === '100%', `same origin: the embedded editor starts without the full editor's theme and language (${frameFresh}; full ${fullLook})`);
+    check(fullLive === fullLook, `same origin: a change in the frame leaves the open full editor as it was (${fullLive}; ${fullLook})`);
+    await full.click('.zoom-btn:first-of-type');
+    await full.click('.zoom-btn:last-of-type');
+    const frameLive = await look(frame);
+    check(frameLive === frameLook, `same origin: a change in the full editor leaves the open frame as it was (${frameLive}; ${frameLook})`);
+    check(['edentext-zoom', 'edentext-theme', 'edentext-app-language', 'edentext-user-dictionary', 'edentext-doc'].every((k) => both[k] === fullKeys[k])
+      && both['embed:edentext-zoom'] && both['embed:edentext-theme'] && both['embed:edentext-app-language'] === 'de'
+      && JSON.parse(both['embed:edentext-user-dictionary'] ?? '[]').join() === 'Smokewordframe' && both['embed:edentext-doc'] === null,
+    `same origin: the frame writes only embed: keys and no document (${JSON.stringify(both)})`);
+
+    await full.reload({ waitUntil: 'load' });
+    await full.waitForSelector('.tiptap', { timeout: 30_000 });
+    const fullAfter = await look(full);
+    const fullText = await full.evaluate(() => document.querySelector('.tiptap')?.textContent ?? '');
+    check(fullAfter === fullLook && fullText.includes('Smokewordfull') && await docs(full) === fullDocs,
+      `same origin: the full editor reloads with its own values and documents (${fullAfter}; ${fullLook})`);
+    await hostSame.reload();
+    await hostSame.waitForFunction(() => window.isReady, null, { timeout: 30_000 });
+    frame = hostSame.frames().find((f) => f.url().includes('embed=1'));
+    await frame.waitForFunction(() => document.documentElement.lang === 'de', null, { timeout: 10_000 }).catch(() => {});
+    const frameAfter = await look(frame);
+    const frameText = await frame.evaluate(() => document.querySelector('.tiptap')?.textContent ?? '');
+    check(frameAfter === frameLook && !frameText.includes('Smokeword'),
+      `same origin: the embedded editor reloads with its own values and no document (${frameAfter}; ${frameLook}; "${frameText.slice(0, 40)}")`);
+    await ctx.close();
+  }
 
   // The start screen (index.html, utils/splash.ts): never in an automated run's way; a
   // visitor sees it 1.4 s from the first paint, no input reaches the editor behind it, the
