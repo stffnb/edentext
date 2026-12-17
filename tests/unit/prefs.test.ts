@@ -1,0 +1,83 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
+// Preferences of the embedded and the full editor live apart on one origin (storage/prefs.ts),
+// and nothing outside the wrapper reaches the browser's storage on its own.
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+
+async function load(search: string) {
+  history.replaceState(null, '', `/${search}`);
+  vi.resetModules();
+  return import('../../src/lib/storage/prefs');
+}
+
+afterEach(() => {
+  localStorage.clear();
+  sessionStorage.clear();
+  history.replaceState(null, '', '/');
+});
+
+describe('preference namespaces', () => {
+  it('keeps the full editor on its bare keys', async () => {
+    const { prefs, prefKey } = await load('');
+    prefs.setItem('edentext-zoom', '150');
+    expect(localStorage.getItem('edentext-zoom')).toBe('150');
+    expect(prefKey('edentext-zoom')).toBe('edentext-zoom');
+  });
+
+  it('puts the embedded editor under embed: and never reads the bare keys', async () => {
+    localStorage.setItem('edentext-zoom', '150');
+    sessionStorage.setItem('edentext-opening', 'full');
+    const { prefs, tabPrefs, prefKey } = await load('?embed=1');
+    expect(prefs.getItem('edentext-zoom')).toBeNull();
+    expect(tabPrefs.getItem('edentext-opening')).toBeNull();
+    prefs.setItem('edentext-zoom', '80');
+    prefs.removeItem('edentext-theme');
+    expect(localStorage.getItem('edentext-zoom')).toBe('150');
+    expect(localStorage.getItem('embed:edentext-zoom')).toBe('80');
+    expect(prefs.getItem('edentext-zoom')).toBe('80');
+    expect(prefKey('edentext-zoom')).toBe('embed:edentext-zoom');
+    const full = await load('');
+    expect(full.prefs.getItem('edentext-zoom')).toBe('150');
+  });
+});
+
+// Only these touch localStorage/sessionStorage themselves; everything else goes through prefs.ts.
+const ALLOWED = new Set([
+  // The wrapper itself.
+  'src/lib/storage/prefs.ts',
+  // The documents' own store (keys per document, markers, the tab's slot); embedded it lists
+  // no document and keeps its own in memory (`volatile`, `markers`).
+  'src/lib/storage/docScope.ts',
+  // The picture sweep scans every stored document for the keys it still names; read only.
+  'src/lib/storage/imageStore.ts',
+  // A developer's feature switch, read only and shared on purpose: no reader sets it.
+  'src/lib/features.ts',
+]);
+
+function sources(dir: string): string[] {
+  return readdirSync(dir).flatMap((f) => {
+    const p = join(dir, f);
+    return statSync(p).isDirectory() ? sources(p) : /\.(svelte|ts|js|mjs)$/.test(f) ? [p] : [];
+  });
+}
+
+describe('storage access', () => {
+  it('goes through the preference wrapper outside the allowlist', () => {
+    const bad = sources('src').filter((f) => !ALLOWED.has(f.split('\\').join('/'))).flatMap((f) =>
+      readFileSync(f, 'utf8').split('\n').map((line, i) => {
+        const code = line.replace(/\/\/.*$|\/\*.*?\*\/|<!--.*?-->/g, '').trim();
+        return /^\*/.test(code) || !/\b(localStorage|sessionStorage)\b/.test(code) ? null : `${f}:${i + 1}`;
+      }).filter((x): x is string => !!x));
+    expect(bad).toEqual([]);
+  });
+
+  it('reads the head script\'s preferences in the embedded namespace too', () => {
+    const html = readFileSync('index.html', 'utf8');
+    const lines = html.split('\n').filter((l) => /\b(localStorage|sessionStorage)\b/.test(l));
+    expect(lines.map((l) => l.trim())).toEqual(["const pref = (k) => localStorage.getItem((embed ? 'embed:' : '') + k);"]);
+    expect(html).toMatch(/pref\('edentext-theme'\)/);
+    expect(html).toMatch(/pref\('edentext-app-language'\)/);
+  });
+});
