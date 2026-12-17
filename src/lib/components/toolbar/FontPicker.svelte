@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md -->
 
 <script lang="ts">
+  import { prefs } from '../../storage/prefs';
   import type { Editor } from '@tiptap/core';
   import { onMount } from 'svelte';
   import { fontFromLabel, fontLabel, fontMatches, isAsianFont } from '../ribbon/fontList.svelte';
@@ -30,7 +31,7 @@
 
   function loadRecents(): string[] {
     try {
-      const raw = localStorage.getItem(RECENT_FONTS_KEY);
+      const raw = prefs.getItem(RECENT_FONTS_KEY);
       if (!raw) return [];
       const parsed: unknown = JSON.parse(raw);
       if (!Array.isArray(parsed)) return [];
@@ -39,7 +40,7 @@
   }
 
   function saveRecents(fonts: string[]) {
-    try { localStorage.setItem(RECENT_FONTS_KEY, JSON.stringify(fonts)); } catch { /* quota or disabled */ }
+    try { prefs.setItem(RECENT_FONTS_KEY, JSON.stringify(fonts)); } catch { /* quota or disabled */ }
   }
 
   async function ensureDetectionRan() {

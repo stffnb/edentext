@@ -5,6 +5,7 @@
 // written into the new document's style, so the file carries it like any style font.
 
 import { DEFAULT_STYLE, builtinStyleSheet, type StyleSheet } from '../styles/styleSheet';
+import { prefs } from './prefs';
 
 const KEY = 'edentext-default-font';
 
@@ -12,7 +13,7 @@ export type DefaultFont = { fontFamily?: string; fontSizePt?: number };
 
 function load(): DefaultFont {
   try {
-    const v = JSON.parse(localStorage.getItem(KEY) ?? '{}') as DefaultFont;
+    const v = JSON.parse(prefs.getItem(KEY) ?? '{}') as DefaultFont;
     return {
       ...(typeof v.fontFamily === 'string' && v.fontFamily.trim() ? { fontFamily: v.fontFamily.trim() } : {}),
       ...(typeof v.fontSizePt === 'number' && v.fontSizePt >= 1 && v.fontSizePt <= 400 ? { fontSizePt: v.fontSizePt } : {}),
@@ -34,8 +35,8 @@ export function setDefaultFont(next: DefaultFont): void {
   const size = next.fontSizePt && next.fontSizePt >= 1 && next.fontSizePt <= 400 ? Math.round(next.fontSizePt * 2) / 2 : undefined;
   current = { ...(family ? { fontFamily: family } : {}), ...(size ? { fontSizePt: size } : {}) };
   try {
-    if (family || size) localStorage.setItem(KEY, JSON.stringify(current));
-    else localStorage.removeItem(KEY);
+    if (family || size) prefs.setItem(KEY, JSON.stringify(current));
+    else prefs.removeItem(KEY);
   } catch { /* quota or disabled */ }
 }
 

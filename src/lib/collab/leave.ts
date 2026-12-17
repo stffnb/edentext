@@ -6,6 +6,7 @@ import { docStore, documentEntries, freshSlot, keepAsNewDocument, volatile } fro
 import { idbRequest, openDb } from '../storage/idb';
 import { keepEmbeddedFonts } from '../storage/embeddedFontStore';
 import { putImages, stashImages, withHeldImages } from '../storage/imageStore';
+import { tabPrefs } from '../storage/prefs';
 
 // Leaving a joined session (docs/architecture/collab.md, Storage). A joiner holds the
 // document in memory only, so it either keeps it as a new document of this browser or
@@ -104,13 +105,13 @@ export async function putOpening(opening: Opening): Promise<void> {
       return idbRequest(db, STORE, 'readwrite', (s) => s.put({ file: { ...opening.file, handle: null } }, id));
     });
   } finally { db.close(); }
-  sessionStorage.setItem(TAB, id);
+  tabPrefs.setItem(TAB, id);
 }
 
 export async function takeOpening(): Promise<Opening | null> {
-  const id = sessionStorage.getItem(TAB);
+  const id = tabPrefs.getItem(TAB);
   if (!id) return null;
-  sessionStorage.removeItem(TAB);
+  tabPrefs.removeItem(TAB);
   const db = await openDb(DB, STORE);
   try {
     const opening = await idbRequest<Opening | undefined>(db, STORE, 'readonly', (s) => s.get(id));

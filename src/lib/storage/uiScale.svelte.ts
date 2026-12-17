@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
+import { prefs } from './prefs';
+
 // The interface size: a CSS zoom on the ribbon, panes, status bar and windows (global.css),
 // never on the page, which keeps its own zoom. 1 is stored as nothing.
 
@@ -7,7 +9,7 @@ const KEY = 'edentext-ui-scale';
 export const UI_SCALES = [0.9, 1, 1.1, 1.25, 1.5, 1.75] as const;
 
 function load(): number {
-  const n = Number(localStorage.getItem(KEY));
+  const n = Number(prefs.getItem(KEY));
   return (UI_SCALES as readonly number[]).includes(n) ? n : 1;
 }
 
@@ -17,8 +19,8 @@ export function uiScale(): number { return current; }
 
 export function setUiScale(scale: number): void {
   current = scale;
-  if (scale === 1) localStorage.removeItem(KEY);
-  else localStorage.setItem(KEY, String(scale));
+  if (scale === 1) prefs.removeItem(KEY);
+  else prefs.setItem(KEY, String(scale));
   applyUiScale();
 }
 

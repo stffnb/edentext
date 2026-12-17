@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md -->
 
 <script module lang="ts">
+  import { prefs } from '../storage/prefs';
   import { dockSide } from '../storage/panes.svelte';
   import type { ChatMessage } from '../ai/client';
   import type { Command, Target } from '../ai/commands';
@@ -128,11 +129,11 @@
   const MIN_WIDTH = 260;
   const maxWidth = () => Math.max(MIN_WIDTH, Math.round(window.innerWidth * 0.6));
   const clampWidth = (w: number) => Math.round(Math.min(maxWidth(), Math.max(MIN_WIDTH, w)));
-  let width = $state(clampWidth((() => { try { return Number(localStorage.getItem(WIDTH_KEY)) || 320; } catch { return 320; } })()));
+  let width = $state(clampWidth((() => { try { return Number(prefs.getItem(WIDTH_KEY)) || 320; } catch { return 320; } })()));
 
   function setWidth(w: number) {
     width = clampWidth(w);
-    try { localStorage.setItem(WIDTH_KEY, String(width)); } catch { /* not kept */ }
+    try { prefs.setItem(WIDTH_KEY, String(width)); } catch { /* not kept */ }
   }
 
   $effect(() => {

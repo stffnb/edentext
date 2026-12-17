@@ -7,6 +7,7 @@
 import { SvelteMap } from 'svelte/reactivity';
 import { embedded } from '../embed/mode';
 import { hostAi } from './hostConfig.svelte';
+import { prefs } from './prefs';
 
 export type AiProvider = 'openai' | 'anthropic';
 /** 'chat' answers in the pane only; 'edit' changes the document through the tools. */
@@ -41,7 +42,7 @@ const validCommands = (v: unknown): CustomCommand[] =>
 
 function load(): AiSettings {
   try {
-    const raw = JSON.parse(localStorage.getItem(KEY) ?? 'null');
+    const raw = JSON.parse(prefs.getItem(KEY) ?? 'null');
     return raw && typeof raw === 'object' ? { ...DEFAULTS, ...raw, enabled: raw.enabled !== false, mode: raw.mode === 'chat' ? 'chat' : 'edit', side: raw.side === 'left' || raw.side === 'right' ? raw.side : undefined, commands: validCommands(raw.commands) } : { ...DEFAULTS };
   } catch {
     return { ...DEFAULTS };
@@ -106,8 +107,8 @@ export function setAi(patch: Partial<AiSettings>): void {
   // Typed inside another application's page, a provider and its key last for that page only.
   if (embedded) return;
   const isDefault = (Object.keys(DEFAULTS) as (keyof AiSettings)[]).every((k) => JSON.stringify(current[k]) === JSON.stringify(DEFAULTS[k]));
-  if (isDefault) localStorage.removeItem(KEY);
-  else localStorage.setItem(KEY, JSON.stringify(current));
+  if (isDefault) prefs.removeItem(KEY);
+  else prefs.setItem(KEY, JSON.stringify(current));
 }
 
 // Presets fill in the address; the model stays the user's choice.

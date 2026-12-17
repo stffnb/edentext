@@ -4,6 +4,7 @@
 // in one place. The model stays in cm (pt where it already was); only the display moves.
 import { t } from './i18n.svelte';
 import { formatDecimal, parseDecimal } from './number';
+import { prefs } from '../storage/prefs';
 
 export type LengthUnit = 'cm' | 'mm' | 'in' | 'pt' | 'pc';
 export const LENGTH_UNITS: readonly LengthUnit[] = ['cm', 'mm', 'in', 'pt', 'pc'];
@@ -26,7 +27,7 @@ export function defaultLengthUnit(lang = typeof navigator === 'undefined' ? '' :
 }
 
 function load(): LengthUnit {
-  const v = typeof localStorage === 'undefined' ? null : localStorage.getItem(KEY);
+  const v = prefs.getItem(KEY);
   return isUnit(v) ? v : defaultLengthUnit();
 }
 
@@ -36,7 +37,7 @@ export function lengthUnit(): LengthUnit { return current; }
 
 export function setLengthUnit(u: LengthUnit): void {
   current = u;
-  localStorage.setItem(KEY, u);
+  prefs.setItem(KEY, u);
 }
 
 export const cmToUnit = (cm: number, u: LengthUnit = current): number => cm / CM_PER[u];

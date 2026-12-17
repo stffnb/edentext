@@ -8,6 +8,7 @@
 import { embedded } from '../embed/mode';
 import { hostDictation } from './hostConfig.svelte';
 import type { SpeechServer } from '../dictation/speechServer';
+import { prefs } from './prefs';
 
 /** Opens Settings at the dictation rows, e.g. from the microphone button's menu. */
 export const OPEN_DICTATION_SETTINGS_EVENT = 'edentext-dictation-settings';
@@ -24,7 +25,7 @@ const text = (v: unknown) => (typeof v === 'string' ? v : '');
 
 function load(): DictationSettings {
   try {
-    const raw = JSON.parse(localStorage.getItem(KEY) ?? 'null');
+    const raw = JSON.parse(prefs.getItem(KEY) ?? 'null');
     return raw && typeof raw === 'object'
       ? { enabled: raw.enabled !== false, service: ['installation', 'own', 'browser'].includes(raw.service) ? raw.service : '', consent: raw.consent === true, server: text(raw.server), model: text(raw.model), serverConsent: text(raw.serverConsent) }
       : { ...DEFAULTS };
@@ -58,6 +59,6 @@ export function setDictation(patch: Partial<DictationSettings>): void {
   current = { ...current, ...patch };
   if (embedded) return;
   const changed = Object.fromEntries(Object.entries(current).filter(([k, v]) => DEFAULTS[k as keyof DictationSettings] !== v));
-  if (!Object.keys(changed).length) localStorage.removeItem(KEY);
-  else localStorage.setItem(KEY, JSON.stringify(current));
+  if (!Object.keys(changed).length) prefs.removeItem(KEY);
+  else prefs.setItem(KEY, JSON.stringify(current));
 }

@@ -2,6 +2,7 @@
 
 import { sweepImages } from './imageStore';
 import { collabKey, embedded } from '../embed/mode';
+import { prefs } from './prefs';
 
 // Which document this tab edits. Every document-scoped key hangs off the id, so two
 // tabs never write over each other; the first document keeps the empty id, and with it
@@ -23,8 +24,10 @@ const BEAT_MS = 60_000;
 const STALE_MS = 10 * 60_000;
 const MAX_DOCS = 10;
 
+// Embedded, the full editor's documents on the same origin are none of this frame's: it lists none.
 function markers(): Record<string, number> {
   const out: Record<string, number> = {};
+  if (embedded) return out;
   for (let i = 0; i < localStorage.length; i++) {
     const key = localStorage.key(i);
     if (!key?.startsWith(LIVE)) continue;
@@ -78,13 +81,13 @@ const KEEP_KEY = 'edentext-keep-documents';
 export type Retention = 'keep' | 'closed' | 'none';
 
 export function loadRetention(): Retention {
-  const v = localStorage.getItem(KEEP_KEY);
+  const v = prefs.getItem(KEEP_KEY);
   return v === 'none' ? 'none' : v === '0' ? 'closed' : 'keep';
 }
 
 export function saveRetention(r: Retention): void {
-  if (r === 'keep') localStorage.removeItem(KEEP_KEY);
-  else localStorage.setItem(KEEP_KEY, r === 'none' ? 'none' : '0');
+  if (r === 'keep') prefs.removeItem(KEEP_KEY);
+  else prefs.setItem(KEEP_KEY, r === 'none' ? 'none' : '0');
 }
 
 // Read once: the open document already sits in localStorage, so `'none'` takes effect

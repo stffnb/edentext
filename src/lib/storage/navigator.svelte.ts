@@ -3,6 +3,7 @@
 // The Navigator's own view settings, per browser like the other panes' layout:
 // whether it is open, which side it docks on, its width, text size, tab and wrapping.
 import { validLayout, type PaneLayout } from './panes.svelte';
+import { prefs } from './prefs';
 
 export type NavigatorTab = 'headings' | 'pages' | 'results' | 'bookmarks' | 'objects';
 export type NavigatorSettings = PaneLayout & { open: boolean; wrap: boolean; tab: NavigatorTab };
@@ -14,7 +15,7 @@ const DEFAULTS: NavigatorSettings = { open: false, size: 'medium', width: NAVIGA
 
 function load(): NavigatorSettings {
   try {
-    const raw = JSON.parse(localStorage.getItem(KEY) ?? 'null');
+    const raw = JSON.parse(prefs.getItem(KEY) ?? 'null');
     if (!raw || typeof raw !== 'object') return { ...DEFAULTS };
     return {
       ...validLayout(raw, NAVIGATOR_WIDTH),
@@ -33,5 +34,5 @@ export function navigatorSettings(): NavigatorSettings { return current; }
 
 export function setNavigator(patch: Partial<NavigatorSettings>): void {
   current = { ...current, ...patch };
-  try { localStorage.setItem(KEY, JSON.stringify(current)); } catch { /* not kept */ }
+  try { prefs.setItem(KEY, JSON.stringify(current)); } catch { /* not kept */ }
 }

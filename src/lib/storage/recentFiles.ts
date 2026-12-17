@@ -3,12 +3,14 @@
 import { openDb, idbRequest } from './idb';
 import { volatile } from './docScope';
 import { pathHandle, pathOf } from './desktopFiles';
+import { prefs, prefKey } from './prefs';
 
 // The files this browser can reopen, most recent first. Name and time go in
 // localStorage so the menu draws synchronously; the FileSystemFileHandle that reopens
 // one is structured-cloneable but not JSON, so it lives in IndexedDB beside it.
 const KEY = 'edentext-recent-files';
-const DB_NAME = 'edentext-recent';
+// Namespaced like the list, so an embedded editor's sweep never drops the full editor's handles.
+const DB_NAME = prefKey('edentext-recent');
 const STORE = 'handles';
 const MAX = 8;
 
@@ -22,7 +24,7 @@ export type RecentFile = {
 
 export function loadRecentFiles(): RecentFile[] {
   try {
-    const list = JSON.parse(localStorage.getItem(KEY) ?? '[]');
+    const list = JSON.parse(prefs.getItem(KEY) ?? '[]');
     return Array.isArray(list) ? list.filter((f) => f && typeof f.name === 'string') : [];
   } catch {
     return [];
@@ -31,8 +33,8 @@ export function loadRecentFiles(): RecentFile[] {
 
 function write(list: RecentFile[]): void {
   try {
-    if (list.length) localStorage.setItem(KEY, JSON.stringify(list));
-    else localStorage.removeItem(KEY);
+    if (list.length) prefs.setItem(KEY, JSON.stringify(list));
+    else prefs.removeItem(KEY);
   } catch { /* a full or blocked localStorage costs the list, not the save */ }
 }
 

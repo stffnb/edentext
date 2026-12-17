@@ -2,6 +2,7 @@
 
 import { locale } from '../i18n/i18n.svelte';
 import { localeTag } from '../utils/dateTime';
+import { prefs } from './prefs';
 
 // How the app writes a moment for a reader: comment and change cards, the review print,
 // kept versions and the browser's document list. `auto` is the UI language's convention;
@@ -15,15 +16,15 @@ export const DATE_FORMATS = [
 export type DateFormat = (typeof DATE_FORMATS)[number];
 
 const isFormat = (v: unknown): v is DateFormat => DATE_FORMATS.includes(v as DateFormat);
-const stored = localStorage.getItem(KEY);
+const stored = prefs.getItem(KEY);
 let current = $state<DateFormat>(isFormat(stored) ? stored : 'auto');
 
 export function dateFormat(): DateFormat { return current; }
 
 export function setDateFormat(f: DateFormat): void {
   current = f;
-  if (f === 'auto') localStorage.removeItem(KEY);
-  else localStorage.setItem(KEY, f);
+  if (f === 'auto') prefs.removeItem(KEY);
+  else prefs.setItem(KEY, f);
 }
 
 const pad = (n: number) => String(n).padStart(2, '0');

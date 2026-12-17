@@ -12,6 +12,7 @@ import { featureOn } from '../features';
 import { reportLoadFailure } from '../utils/loadFailure';
 import { t } from '../i18n/i18n.svelte';
 import { GrammarServerError, LanguageToolClient, ltLanguage } from './languageTool';
+import { prefs } from '../storage/prefs';
 
 const KEY = 'edentext-grammar-check'; // app-wide, missing key = off
 // The user's LanguageTool server and whether it checks English too; absent at the defaults.
@@ -32,14 +33,14 @@ type Linter = {
   setDialect(dialect: number): Promise<void>;
 };
 
-let enabled = $state(localStorage.getItem(KEY) === 'true');
+let enabled = $state(prefs.getItem(KEY) === 'true');
 let loading = $state(false);
 let linter: Linter | null = $state.raw(null);
 let code: DocumentLanguage = $state('');
 
 function loadServerSettings(): GrammarServerSettings {
   try {
-    const raw = JSON.parse(localStorage.getItem(SERVER_KEY) ?? 'null');
+    const raw = JSON.parse(prefs.getItem(SERVER_KEY) ?? 'null');
     return { server: typeof raw?.server === 'string' ? raw.server : '', all: raw?.all === true };
   } catch {
     return { server: '', all: false };
@@ -129,8 +130,8 @@ export function grammarEnabled(): boolean {
 export function setGrammarEnabled(on: boolean): void {
   if (on === enabled) return;
   enabled = on;
-  if (on) localStorage.setItem(KEY, 'true');
-  else localStorage.removeItem(KEY);
+  if (on) prefs.setItem(KEY, 'true');
+  else prefs.removeItem(KEY);
   // Switching off stops the checking but does not free the wasm —
   // its memory never shrinks; only a reload gives it back.
   ensureLoaded();
@@ -174,8 +175,8 @@ export function grammarServerSettings(): GrammarServerSettings {
 export function setGrammarServer(patch: Partial<GrammarServerSettings>): void {
   serverSettings = { ...serverSettings, ...patch, server: (patch.server ?? serverSettings.server).trim() };
   if (!embedded) {
-    if (!serverSettings.server && !serverSettings.all) localStorage.removeItem(SERVER_KEY);
-    else localStorage.setItem(SERVER_KEY, JSON.stringify(serverSettings));
+    if (!serverSettings.server && !serverSettings.all) prefs.removeItem(SERVER_KEY);
+    else prefs.setItem(SERVER_KEY, JSON.stringify(serverSettings));
   }
   ensureLoaded();
   notify();

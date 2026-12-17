@@ -5,6 +5,7 @@
 
 import { detectInstalledFonts, queryLocalFontsIfAllowed, supportsLocalFontAccess } from '../../utils/fontDetect';
 import { locale } from '../../i18n/i18n.svelte';
+import { prefs } from '../../storage/prefs';
 
 export const WEB_SAFE_FONTS: readonly string[] = [
   'Liberation Serif', 'Arial', 'Verdana', 'Trebuchet MS', 'Georgia', 'Times New Roman', 'Courier New',
@@ -22,7 +23,7 @@ let detectionRan = false;
 
 function load(): string[] {
   try {
-    const parsed: unknown = JSON.parse(localStorage.getItem(RECENT_KEY) ?? '[]');
+    const parsed: unknown = JSON.parse(prefs.getItem(RECENT_KEY) ?? '[]');
     if (!Array.isArray(parsed)) return [];
     return parsed.filter((x): x is string => typeof x === 'string').slice(0, MAX_RECENT);
   } catch { return []; }
@@ -34,7 +35,7 @@ export function recentFonts(): string[] {
 
 export function noteFontUse(font: string): void {
   recents = [font, ...recents.filter((f) => f !== font)].slice(0, MAX_RECENT);
-  try { localStorage.setItem(RECENT_KEY, JSON.stringify(recents)); } catch { /* quota or disabled */ }
+  try { prefs.setItem(RECENT_KEY, JSON.stringify(recents)); } catch { /* quota or disabled */ }
 }
 
 // The families the open document brought with it, registered via FontFace. Detection

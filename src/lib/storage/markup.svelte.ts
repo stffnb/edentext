@@ -5,6 +5,7 @@
 // the Review tab flips them, the page CSS, the review layers and both panes read them.
 
 import { printMarkup } from './printMarkup.svelte';
+import { prefs } from './prefs';
 
 export type MarkupMode = 'all' | 'simple' | 'none' | 'original';
 /** Beside the line the annotation belongs to, or listed in the pane next to the page. */
@@ -20,22 +21,22 @@ const RESOLVED_KEY = 'edentext-markup-resolved';
 export const MARKUP_MODES: MarkupMode[] = ['all', 'simple', 'none', 'original'];
 export const MARKUP_PLACES: MarkupPlace[] = ['balloons', 'pane'];
 
-const storedMode = localStorage.getItem(MODE_KEY) as MarkupMode | null;
-const place = (key: string): MarkupPlace => (localStorage.getItem(key) === 'pane' ? 'pane' : 'balloons');
+const storedMode = prefs.getItem(MODE_KEY) as MarkupMode | null;
+const place = (key: string): MarkupPlace => (prefs.getItem(key) === 'pane' ? 'pane' : 'balloons');
 
 let mode = $state<MarkupMode>(storedMode && MARKUP_MODES.includes(storedMode) ? storedMode : 'all');
-let comments = $state(localStorage.getItem(COMMENTS_KEY) !== 'false');
-let changes = $state(localStorage.getItem(CHANGES_KEY) !== 'false');
+let comments = $state(prefs.getItem(COMMENTS_KEY) !== 'false');
+let changes = $state(prefs.getItem(CHANGES_KEY) !== 'false');
 let commentAt = $state<MarkupPlace>(place(COMMENT_PLACE_KEY));
 let changeAt = $state<MarkupPlace>(place(CHANGE_PLACE_KEY));
-let resolved = $state(localStorage.getItem(RESOLVED_KEY) !== 'false');
+let resolved = $state(prefs.getItem(RESOLVED_KEY) !== 'false');
 
 /** Whether a mode has anything to show — the two that read as a finished text have not. */
 const marks = (m: MarkupMode) => m === 'all' || m === 'simple';
 
 function store(key: string, value: string, isDefault: boolean): void {
-  if (isDefault) localStorage.removeItem(key);
-  else localStorage.setItem(key, value);
+  if (isDefault) prefs.removeItem(key);
+  else prefs.setItem(key, value);
 }
 
 export function markupMode(): MarkupMode { return mode; }
@@ -70,7 +71,7 @@ export function setShowChanges(on: boolean): void {
 function liftMode(): void {
   if (marks(mode)) return;
   mode = 'all';
-  localStorage.removeItem(MODE_KEY);
+  prefs.removeItem(MODE_KEY);
 }
 
 export function commentPlace(): MarkupPlace { return commentAt; }

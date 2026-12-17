@@ -5,6 +5,7 @@
 
 import { t } from '../i18n/i18n.svelte';
 import { featureOn } from '../features';
+import { prefs } from '../storage/prefs';
 
 // Shown once per browser, at the first save that goes the download route — the
 // moment the missing save dialog is actually felt.
@@ -73,8 +74,8 @@ export function supportsFsAccess(): boolean {
 // blob URL alive past the click.
 function download(bytes: Uint8Array, name: string, mime: string): void {
   // Before the click: the browser's own save dialog would open on top of it.
-  if (!localStorage.getItem(HINT_KEY)) {
-    localStorage.setItem(HINT_KEY, '1');
+  if (!prefs.getItem(HINT_KEY)) {
+    prefs.setItem(HINT_KEY, '1');
     alert(t().ribbon.saveAsHint);
   }
   const blob = new Blob([bytes as Uint8Array<ArrayBuffer>], { type: mime });

@@ -4,14 +4,15 @@
 // spell-check language (documentLanguage.ts): this drives only the app chrome.
 
 import { isLocale, resolveBrowserLocale, type Locale } from '../i18n/config';
+import { prefs } from './prefs';
 
 const KEY = 'edentext-app-language';
 
 export function loadAppLanguage(): Locale {
-  const saved = localStorage.getItem(KEY);
+  const saved = prefs.getItem(KEY);
   return isLocale(saved) ? saved : resolveBrowserLocale();
 }
 
 export function saveAppLanguage(locale: Locale): void {
-  localStorage.setItem(KEY, locale);
+  prefs.setItem(KEY, locale);
 }

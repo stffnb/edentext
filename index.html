@@ -33,14 +33,17 @@
     <!-- The saved theme's background and a hidden intro from the first paint, before the
          app's module loads; colours match --color-bg in src/styles/global.css. -->
     <script>
+      // Embedded (`embed`, embed/mode.ts) the preferences live under `embed:` (storage/prefs.ts).
+      const embed = new URLSearchParams(location.search).has('embed');
+      const pref = (k) => localStorage.getItem((embed ? 'embed:' : '') + k);
       try {
-        const t = localStorage.getItem('edentext-theme');
+        const t = pref('edentext-theme');
         document.documentElement.dataset.theme = t === 'light' || t === 'dark' || t === 'allBlack' ? t
           : matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
       } catch {}
       document.documentElement.classList.add('js');
-      // Embedded (`embed`, embed/mode.ts) the start screen says "Powered by" above the wordmark.
-      if (new URLSearchParams(location.search).has('embed')) document.documentElement.classList.add('sp-embed');
+      // Embedded the start screen says "Powered by" above the wordmark.
+      if (embed) document.documentElement.classList.add('sp-embed');
       // The start screen stays out of automated runs (no test waits for it or sees it), and
       // gives way to an error before the editor is up instead of hiding it.
       // While #splash is in the DOM, fading included, no key, paste, drop or wheel reaches the
@@ -76,7 +79,7 @@
       // build fills in the files (vite.config.ts), the choice follows appLanguage.ts.
       try {
         const catalogs = /*LOCALE_CHUNKS*/{};
-        let l = localStorage.getItem('edentext-app-language');
+        let l = pref('edentext-app-language');
         if (l !== 'en' && !(l in catalogs)) {
           const tag = (navigator.language || 'en').toLowerCase();
           l = /^zh(-|$)/.test(tag) ? (/^zh-(hant|tw|hk|mo)\b/.test(tag) ? 'zh-Hant' : 'zh-Hans') : tag.slice(0, 2);

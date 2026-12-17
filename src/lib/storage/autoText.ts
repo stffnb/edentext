@@ -7,6 +7,7 @@
 
 import type { JSONContent } from '@tiptap/core';
 import { readStoredLists, storedListJson } from '../utils/orderedListTypes';
+import { prefs } from './prefs';
 
 export type AutoTextEntry = {
   name: string;
@@ -26,7 +27,7 @@ function contentOf(e: AutoTextEntry & { html?: unknown }): AutoTextEntry['conten
 
 export function loadAutoText(): AutoTextEntry[] {
   try {
-    const raw = localStorage.getItem(KEY);
+    const raw = prefs.getItem(KEY);
     const data = raw ? (JSON.parse(raw) as AutoTextEntry[]) : [];
     if (!Array.isArray(data)) return [];
     return data.flatMap((e) => {
@@ -39,8 +40,8 @@ export function loadAutoText(): AutoTextEntry[] {
 }
 
 export function saveAutoText(list: AutoTextEntry[]): void {
-  if (list.length) localStorage.setItem(KEY, JSON.stringify(storedListJson(list)));
-  else localStorage.removeItem(KEY);
+  if (list.length) prefs.setItem(KEY, JSON.stringify(storedListJson(list)));
+  else prefs.removeItem(KEY);
 }
 
 /** The entry a typed shortcut names, matched as LibreOffice matches it: ignoring case. */

@@ -7,13 +7,14 @@
 import type { Node as PmNode } from '@tiptap/pm/model';
 import { LANGUAGES, NO_LANGUAGE, findLanguage, hasDictionary, type DocumentLanguage } from '../storage/documentLanguage';
 import { spellController } from './controller';
+import { prefs } from '../storage/prefs';
 
 const KEY = 'edentext-auto-language';
 
 let enabled = $state(readEnabled());
 
 function readEnabled(): boolean {
-  try { return localStorage.getItem(KEY) !== 'false'; } catch { return true; }
+  try { return prefs.getItem(KEY) !== 'false'; } catch { return true; }
 }
 
 // franc names ISO 639-3 codes; only languages we have a dictionary for are candidates.
@@ -68,8 +69,8 @@ export function setAutoLanguage(on: boolean): void {
   if (on === enabled) return;
   enabled = on;
   try {
-    if (on) localStorage.removeItem(KEY);
-    else localStorage.setItem(KEY, 'false');
+    if (on) prefs.removeItem(KEY);
+    else prefs.setItem(KEY, 'false');
   } catch { /* the choice still holds for this session */ }
   ensureLoaded();
   changed();

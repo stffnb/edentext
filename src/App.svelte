@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md -->
 
 <script lang="ts">
+  import { prefs } from './lib/storage/prefs';
   import ReadGate from './lib/components/ReadGate.svelte';
   import { onMount, tick as domUpdated, untrack } from 'svelte';
   import { cubicOut } from 'svelte/easing';
@@ -385,7 +386,7 @@
   let focusExitH = $state(0);
   const findBarTop = $derived(focusMode ? (8 + focusExitH) * uiScale() + 8 : toolbarRegionPx + 8);
   let focusDim = $state(loadFocusDim());
-  let zoom = $state(clampZoom(parseInt(localStorage.getItem('edentext-zoom') ?? '100', 10)));
+  let zoom = $state(clampZoom(parseInt(prefs.getItem('edentext-zoom') ?? '100', 10)));
   // Bumped for each document opened (import, new); Editor hides the page until that
   // document's pagination holds still.
   let documentEpoch = $state(0);
@@ -863,15 +864,15 @@
   function setZoom(value: number, keepFit = false) {
     if (!keepFit) setZoomFit('none');
     zoom = clampZoom(value);
-    localStorage.setItem('edentext-zoom', String(zoom));
+    prefs.setItem('edentext-zoom', String(zoom));
   }
   // Page width and whole page follow the window until another zoom is chosen.
   // A first start in a window narrower than the page fits its width rather than cutting it.
-  let zoomFit = $state<ZoomFit>((['pageWidth', 'wholePage'] as ZoomFit[]).find((f) => f === localStorage.getItem('edentext-zoom-fit'))
-    ?? (localStorage.getItem('edentext-zoom') === null && innerWidth < 860 ? 'pageWidth' : 'none'));
+  let zoomFit = $state<ZoomFit>((['pageWidth', 'wholePage'] as ZoomFit[]).find((f) => f === prefs.getItem('edentext-zoom-fit'))
+    ?? (prefs.getItem('edentext-zoom') === null && innerWidth < 860 ? 'pageWidth' : 'none'));
   function setZoomFit(fit: ZoomFit) {
     zoomFit = fit;
-    localStorage.setItem('edentext-zoom-fit', fit);
+    prefs.setItem('edentext-zoom-fit', fit);
   }
   let zoomMenuOpen = $state(false);
 

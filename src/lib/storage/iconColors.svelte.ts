@@ -5,13 +5,14 @@
 // is an attribute on <html> that global.css keys off, so every chrome and popover follows.
 
 import { featureOn } from '../features';
+import { prefs } from './prefs';
 
 const KEY = 'edentext-icon-colors';
 export const ICON_COLOR_MODES = ['colorful', 'monochrome', 'accent'] as const;
 export type IconColorMode = (typeof ICON_COLOR_MODES)[number];
 
 function load(): IconColorMode {
-  const saved = localStorage.getItem(KEY);
+  const saved = prefs.getItem(KEY);
   return (ICON_COLOR_MODES as readonly string[]).includes(saved ?? '') ? (saved as IconColorMode) : 'colorful';
 }
 
@@ -22,8 +23,8 @@ export function iconColors(): IconColorMode { return featureOn('iconAccents') ? 
 
 export function setIconColors(mode: IconColorMode): void {
   current = mode;
-  if (mode === 'colorful') localStorage.removeItem(KEY);
-  else localStorage.setItem(KEY, mode);
+  if (mode === 'colorful') prefs.removeItem(KEY);
+  else prefs.setItem(KEY, mode);
   applyIconColors();
 }
 

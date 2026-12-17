@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
+import { prefs } from './prefs';
+
 // LibreOffice's Tools ▸ AutoCorrect Options ▸ Options / Localized Options, on by
 // default as they are there. `urls` gates the Link extension's autolink, the rest
 // the rules in editor/extensions/autoCorrect.ts.
@@ -60,7 +62,7 @@ export const AUTOCORRECT_KEYS = Object.keys(DEFAULT_AUTOCORRECT) as (keyof AutoC
 
 export function loadAutoCorrect(): AutoCorrectOptions {
   try {
-    const raw = localStorage.getItem(KEY);
+    const raw = prefs.getItem(KEY);
     if (!raw) return { ...DEFAULT_AUTOCORRECT };
     const data = JSON.parse(raw) as Partial<AutoCorrectOptions>;
     const out = { ...DEFAULT_AUTOCORRECT };
@@ -72,14 +74,14 @@ export function loadAutoCorrect(): AutoCorrectOptions {
 }
 
 export function saveAutoCorrect(opts: AutoCorrectOptions): void {
-  localStorage.setItem(KEY, JSON.stringify(opts));
+  prefs.setItem(KEY, JSON.stringify(opts));
 }
 
 const ENTRIES_KEY = 'edentext-autocorrect-entries';
 
 export function loadAutoCorrectEntries(): AutoCorrectEntry[] {
   try {
-    const data = JSON.parse(localStorage.getItem(ENTRIES_KEY) ?? '[]') as unknown;
+    const data = JSON.parse(prefs.getItem(ENTRIES_KEY) ?? '[]') as unknown;
     return Array.isArray(data)
       ? data.filter((e): e is AutoCorrectEntry => typeof e?.from === 'string' && typeof e?.to === 'string')
       : [];
@@ -89,7 +91,7 @@ export function loadAutoCorrectEntries(): AutoCorrectEntry[] {
 }
 
 export function saveAutoCorrectEntries(entries: AutoCorrectEntry[]): void {
-  localStorage.setItem(ENTRIES_KEY, JSON.stringify(entries));
+  prefs.setItem(ENTRIES_KEY, JSON.stringify(entries));
 }
 
 const LISTS_KEY = 'edentext-autocorrect-lists';
@@ -99,7 +101,7 @@ const strings = (v: unknown): string[] | null =>
 
 export function loadAutoCorrectLists(): AutoCorrectLists {
   try {
-    const data = JSON.parse(localStorage.getItem(LISTS_KEY) ?? '{}') as Record<string, unknown>;
+    const data = JSON.parse(prefs.getItem(LISTS_KEY) ?? '{}') as Record<string, unknown>;
     return {
       removed: strings(data.removed) ?? [],
       abbreviations: strings(data.abbreviations) ?? [...DEFAULT_AUTOCORRECT_LISTS.abbreviations],
@@ -111,5 +113,5 @@ export function loadAutoCorrectLists(): AutoCorrectLists {
 }
 
 export function saveAutoCorrectLists(lists: AutoCorrectLists): void {
-  localStorage.setItem(LISTS_KEY, JSON.stringify(lists));
+  prefs.setItem(LISTS_KEY, JSON.stringify(lists));
 }

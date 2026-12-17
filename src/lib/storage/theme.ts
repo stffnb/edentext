@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
+import { prefs } from './prefs';
+
 export type ThemeMode = 'light' | 'dark' | 'allBlack' | 'auto';
 
 // Which chrome mounts above the document: the floating command island, or the
@@ -36,55 +38,55 @@ export const VIEW_MODES: readonly ViewMode[] = ['print', 'web', 'draft', 'outlin
 export const MAX_PAGE_COLUMNS = 4;
 
 export function loadTheme(): ThemeMode {
-    const saved = localStorage.getItem(THEME_KEY);
+    const saved = prefs.getItem(THEME_KEY);
   if (saved === 'light' || saved === 'dark' || saved === 'allBlack' || saved === 'auto') return saved;
   return 'auto';
 }
 
 export function saveTheme(mode: ThemeMode): void {
-    localStorage.setItem(THEME_KEY, mode);
+    prefs.setItem(THEME_KEY, mode);
 }
 
 export function loadToolbarExpanded(): boolean {
-    return localStorage.getItem(TOOLBAR_KEY) === 'true';
+    return prefs.getItem(TOOLBAR_KEY) === 'true';
 }
 
 export function saveToolbarExpanded(expanded: boolean): void {
-    localStorage.setItem(TOOLBAR_KEY, String(expanded));
+    prefs.setItem(TOOLBAR_KEY, String(expanded));
 }
 
 // The island's Tools category; the caller checks it is one it knows.
 export function loadToolbarCategory(): string | null {
-    return localStorage.getItem(TOOLBAR_CATEGORY_KEY);
+    return prefs.getItem(TOOLBAR_CATEGORY_KEY);
 }
 
 export function saveToolbarCategory(category: string): void {
-    localStorage.setItem(TOOLBAR_CATEGORY_KEY, category);
+    prefs.setItem(TOOLBAR_CATEGORY_KEY, category);
 }
 
 export function loadChromeMode(): ChromeMode {
     if (!modernChromeAvailable) return 'ribbon';
-    const stored = localStorage.getItem(CHROME_KEY);
+    const stored = prefs.getItem(CHROME_KEY);
     // 'classic' is the floating island's legacy stored name, kept readable.
     return stored === 'modern' || stored === 'classic' ? 'modern' : 'ribbon';
 }
 
 export function saveChromeMode(mode: ChromeMode): void {
-    localStorage.setItem(CHROME_KEY, mode);
+    prefs.setItem(CHROME_KEY, mode);
 }
 
 export function loadRibbonCollapsed(): boolean {
-    return localStorage.getItem(RIBBON_COLLAPSED_KEY) === 'true';
+    return prefs.getItem(RIBBON_COLLAPSED_KEY) === 'true';
 }
 
 export function saveRibbonCollapsed(collapsed: boolean): void {
-    localStorage.setItem(RIBBON_COLLAPSED_KEY, String(collapsed));
+    prefs.setItem(RIBBON_COLLAPSED_KEY, String(collapsed));
 }
 
 // The command search's ids, most recent first.
 export function loadRecentCommands(): string[] {
     try {
-        const ids = JSON.parse(localStorage.getItem(RECENT_COMMANDS_KEY) ?? '[]');
+        const ids = JSON.parse(prefs.getItem(RECENT_COMMANDS_KEY) ?? '[]');
         return Array.isArray(ids) ? ids.filter((id) => typeof id === 'string') : [];
     } catch {
         return [];
@@ -92,80 +94,80 @@ export function loadRecentCommands(): string[] {
 }
 
 export function saveRecentCommands(ids: string[]): void {
-    localStorage.setItem(RECENT_COMMANDS_KEY, JSON.stringify(ids));
+    prefs.setItem(RECENT_COMMANDS_KEY, JSON.stringify(ids));
 }
 
 export function loadFormattingMarks(): boolean {
-    return localStorage.getItem(FORMATTING_MARKS_KEY) === 'true';
+    return prefs.getItem(FORMATTING_MARKS_KEY) === 'true';
 }
 
 export function saveFormattingMarks(enabled: boolean): void {
-    localStorage.setItem(FORMATTING_MARKS_KEY, String(enabled));
+    prefs.setItem(FORMATTING_MARKS_KEY, String(enabled));
 }
 
 // LibreOffice draws its field shadings by default, and so does this.
 export function loadFieldShading(): boolean {
-    return localStorage.getItem(FIELD_SHADING_KEY) !== 'false';
+    return prefs.getItem(FIELD_SHADING_KEY) !== 'false';
 }
 
 export function saveFieldShading(enabled: boolean): void {
-    localStorage.setItem(FIELD_SHADING_KEY, String(enabled));
+    prefs.setItem(FIELD_SHADING_KEY, String(enabled));
 }
 
 // The sheet number beside each page's bottom right corner; on unless switched off.
 export function loadPageLabels(): boolean {
-    return localStorage.getItem(PAGE_LABELS_KEY) !== 'false';
+    return prefs.getItem(PAGE_LABELS_KEY) !== 'false';
 }
 
 export function savePageLabels(enabled: boolean): void {
-    localStorage.setItem(PAGE_LABELS_KEY, String(enabled));
+    prefs.setItem(PAGE_LABELS_KEY, String(enabled));
 }
 
 // Unset, the ruler is on except on a phone-wide window, where it only costs a row.
 export function loadRuler(): boolean {
-    const v = localStorage.getItem(RULER_KEY);
+    const v = prefs.getItem(RULER_KEY);
     return v === null ? !window.matchMedia('(max-width: 600px)').matches : v === 'true';
 }
 
 export function saveRuler(enabled: boolean): void {
-    localStorage.setItem(RULER_KEY, String(enabled));
+    prefs.setItem(RULER_KEY, String(enabled));
 }
 
 // The split is off unless it was switched on; the divider's position is not kept,
 // as neither word processor restores one either.
 export function loadSplitView(): boolean {
-    return localStorage.getItem(SPLIT_KEY) === 'true';
+    return prefs.getItem(SPLIT_KEY) === 'true';
 }
 
 export function saveSplitView(enabled: boolean): void {
-    localStorage.setItem(SPLIT_KEY, String(enabled));
+    prefs.setItem(SPLIT_KEY, String(enabled));
 }
 
 export function loadViewMode(): ViewMode {
-  const saved = localStorage.getItem(VIEW_MODE_KEY);
+  const saved = prefs.getItem(VIEW_MODE_KEY);
   return VIEW_MODES.includes(saved as ViewMode) ? (saved as ViewMode) : 'print';
 }
 
 export function saveViewMode(mode: ViewMode): void {
-  localStorage.setItem(VIEW_MODE_KEY, mode);
+  prefs.setItem(VIEW_MODE_KEY, mode);
 }
 
 // Focus mode dims every paragraph but the caret's; the mode itself is never kept.
 export function loadFocusDim(): boolean {
-  return localStorage.getItem(FOCUS_DIM_KEY) === 'true';
+  return prefs.getItem(FOCUS_DIM_KEY) === 'true';
 }
 
 export function saveFocusDim(enabled: boolean): void {
-  localStorage.setItem(FOCUS_DIM_KEY, String(enabled));
+  prefs.setItem(FOCUS_DIM_KEY, String(enabled));
 }
 
 export function loadPageColumns(): number {
-    const n = parseInt(localStorage.getItem(PAGE_COLUMNS_KEY) ?? '1', 10);
+    const n = parseInt(prefs.getItem(PAGE_COLUMNS_KEY) ?? '1', 10);
   return Number.isFinite(n) ? Math.min(MAX_PAGE_COLUMNS, Math.max(1, n)) : 1;
 }
 
 export function savePageColumns(columns: number): void {
-    localStorage.setItem(PAGE_COLUMNS_KEY, String(columns));
+    prefs.setItem(PAGE_COLUMNS_KEY, String(columns));
 }
 
 function resolveMode(mode: ThemeMode): 'light' | 'dark' | 'allBlack' {
@@ -204,14 +206,14 @@ export function isCustomAccent(accent: Accent): accent is `#${string}` {
 }
 
 export function loadAccent(): Accent {
-  const saved = localStorage.getItem(ACCENT_KEY) ?? '';
+  const saved = prefs.getItem(ACCENT_KEY) ?? '';
   if (HEX_ACCENT.test(saved)) return saved as Accent;
   return (ACCENTS as readonly string[]).includes(saved) ? (saved as Accent) : 'slate';
 }
 
 export function saveAccent(accent: Accent): void {
-  if (accent === 'slate') localStorage.removeItem(ACCENT_KEY);
-  else localStorage.setItem(ACCENT_KEY, accent);
+  if (accent === 'slate') prefs.removeItem(ACCENT_KEY);
+  else prefs.setItem(ACCENT_KEY, accent);
 }
 
 // A custom accent goes on <html> inline, where it outranks every theme's own slate.

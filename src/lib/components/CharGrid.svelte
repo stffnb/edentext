@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md -->
 
 <script lang="ts">
+  import { prefs } from '../storage/prefs';
   import { CHAR_CATEGORIES, type SpecialChar } from '../utils/specialChars';
   import { t } from '../i18n/i18n.svelte';
 
@@ -35,7 +36,7 @@
 
   function loadRecents(): string[] {
     try {
-      const raw = localStorage.getItem(RECENT_CHARS_KEY);
+      const raw = prefs.getItem(RECENT_CHARS_KEY);
       if (!raw) return [];
       const parsed: unknown = JSON.parse(raw);
       if (!Array.isArray(parsed)) return [];
@@ -44,7 +45,7 @@
   }
 
   function saveRecents(chars: string[]) {
-    try { localStorage.setItem(RECENT_CHARS_KEY, JSON.stringify(chars)); } catch { /* quota or disabled */ }
+    try { prefs.setItem(RECENT_CHARS_KEY, JSON.stringify(chars)); } catch { /* quota or disabled */ }
   }
 
   function hexOf(char: string): string {

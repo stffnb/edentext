@@ -5,6 +5,7 @@
 // navigator keeps it with its own settings.
 
 import { uiRtl } from '../i18n/i18n.svelte';
+import { prefs } from './prefs';
 
 export type PaneSide = 'left' | 'right';
 export type PaneSize = 'small' | 'medium' | 'large';
@@ -35,7 +36,7 @@ export function validLayout(raw: unknown, width: number): PaneLayout {
 
 function load(): Record<DockedPane, PaneLayout> {
   let raw: Record<string, unknown> = {};
-  try { raw = JSON.parse(localStorage.getItem(KEY) ?? '{}') ?? {}; } catch { /* defaults */ }
+  try { raw = JSON.parse(prefs.getItem(KEY) ?? '{}') ?? {}; } catch { /* defaults */ }
   return {
     comments: validLayout(raw.comments, REVIEW_PANE_WIDTH),
     revisions: validLayout(raw.revisions, REVIEW_PANE_WIDTH),
@@ -52,7 +53,7 @@ export function paneLayout(pane: DockedPane): PaneLayout { return current[pane];
 
 export function setPaneLayout(pane: DockedPane, patch: Partial<PaneLayout>): void {
   current = { ...current, [pane]: { ...current[pane], ...patch } };
-  try { localStorage.setItem(KEY, JSON.stringify(current)); } catch { /* not kept */ }
+  try { prefs.setItem(KEY, JSON.stringify(current)); } catch { /* not kept */ }
 }
 
 /** A pane's width kept between its minimum and half the window. */

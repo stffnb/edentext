@@ -5,13 +5,14 @@
 // citation copies its record into the document, which is where the file keeps it.
 
 import { isBibType, ODF_BIB_FIELDS, type BibSource } from '../editor/extensions/bibliographyEntry';
+import { prefs } from './prefs';
 
 const KEY = 'edentext-source-library';
 const FIELDS = new Set<string>(ODF_BIB_FIELDS);
 
 export function loadSourceLibrary(): BibSource[] {
   try {
-    const raw = localStorage.getItem(KEY);
+    const raw = prefs.getItem(KEY);
     const data = raw ? (JSON.parse(raw) as unknown) : [];
     if (!Array.isArray(data)) return [];
     return data.flatMap((e) => {
@@ -27,8 +28,8 @@ export function loadSourceLibrary(): BibSource[] {
 }
 
 export function saveSourceLibrary(list: BibSource[]): void {
-  if (list.length) localStorage.setItem(KEY, JSON.stringify(list));
-  else localStorage.removeItem(KEY);
+  if (list.length) prefs.setItem(KEY, JSON.stringify(list));
+  else prefs.removeItem(KEY);
 }
 
 const same = (a: BibSource, b: BibSource): boolean =>
