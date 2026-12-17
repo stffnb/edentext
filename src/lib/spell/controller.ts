@@ -4,16 +4,19 @@ import { loadChecker, type Checker } from './dictionary';
 import { langSlot, loadDocumentLanguage, type DocumentLanguage, type LangSlot } from '../storage/documentLanguage';
 import { ASIAN_SCRIPT_RE, COMPLEX_SCRIPT_RE } from '../utils/script';
 import { volatile } from '../storage/docScope';
+import { embedded } from '../embed/mode';
+import { prefs } from '../storage/prefs';
 
 const PERSONAL_KEY = 'edentext-user-dictionary';
 
-// Off while nothing is to be stored: the words would be the document's own.
-export const personalDictionary = !volatile;
+// Off while nothing is to be stored: the words would be the document's own. Embedded it is
+// the reader's own list, kept in the frame's namespace (prefs.ts).
+export const personalDictionary = embedded || !volatile;
 
 function loadPersonal(): string[] {
   if (!personalDictionary) return [];
   try {
-    const raw = localStorage.getItem(PERSONAL_KEY);
+    const raw = prefs.getItem(PERSONAL_KEY);
     const arr = raw ? JSON.parse(raw) : [];
     return Array.isArray(arr) ? arr.filter((w): w is string => typeof w === 'string') : [];
   } catch {
@@ -40,7 +43,7 @@ class SpellController {
   private readonly subs = new Set<() => void>();
 
   constructor() {
-    if (typeof localStorage !== 'undefined') {
+    if (typeof window !== 'undefined') {
       void this.setLanguage(loadDocumentLanguage());
     }
   }
@@ -123,7 +126,7 @@ class SpellController {
   addWord(word: string): void {
     if (!personalDictionary || !word || this.personal.has(word)) return;
     this.personal.add(word);
-    localStorage.setItem(PERSONAL_KEY, JSON.stringify([...this.personal]));
+    prefs.setItem(PERSONAL_KEY, JSON.stringify([...this.personal]));
     for (const c of this.checkers.values()) c?.add(word);
     this.notify();
   }

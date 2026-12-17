@@ -2,6 +2,7 @@
 
 import { openDb, idbRequest } from './idb';
 import { docKey } from './docScope';
+import { embedded } from '../embed/mode';
 
 // Earlier versions of the autosaved document, in IndexedDB. The browser copy is one
 // document deep: a bad edit, a failed load or a swept picture would otherwise take it
@@ -39,8 +40,9 @@ export function versionsToKeep(times: number[], limit: number): number[] {
 
 let lastAt = 0;
 
+// Embedded, the empty id would name the full editor's first document: no versions here.
 async function withDb<T>(run: (db: IDBDatabase) => Promise<T>): Promise<T | null> {
-  if (typeof indexedDB === 'undefined') return null;
+  if (embedded || typeof indexedDB === 'undefined') return null;
   try {
     const db = await openDb(DB_NAME, STORE);
     const out = await run(db);
