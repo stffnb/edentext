@@ -5,8 +5,9 @@
 // its end; the plain wheel turns the row sideways but leaves a sideways wheel, an open menu and a
 // row that fits alone; a control reached by the keyboard lands clear of the chevrons; the strip
 // keeps its open tab in view however it opened, and its collapse chevron pinned at the end; a
-// right-to-left interface mirrors it all; the chevrons read at 3:1 in every theme. Wheel notches
-// glide, small pixel steps and reduced motion move at once.
+// right-to-left interface mirrors it all; the chevrons read at 3:1 in every theme. The wheel's
+// steps, a fast macOS mouse's, slow notches' and a trackpad's alike, are followed without a jump,
+// a stall or a step back to where they add up; the style gallery turns before the band.
 // run.mjs calls it; alone: `DOM_PORT=n node tests/dom/bandScroll.mjs`.
 import { pathToFileURL } from 'node:url';
 import { checker, collectErrors, devServer, openApp } from '../browser.mjs';
@@ -32,25 +33,38 @@ const wheel = ([scroller, dx, dy, sel]) => {
   return e.defaultPrevented;
 };
 
-// Notches `gap` ms apart, then the row's position each frame until it holds for 300 ms: where it
-// ends, how many positions lay strictly between start and end, and the farthest it went.
-const glide = ([scroller, steps, gap]) => new Promise((done) => {
-  const b = document.querySelector(scroller), seen = new Set();
-  let peak = 0, last = -1, still = performance.now();
-  steps.forEach((dy, i) => setTimeout(() => b.dispatchEvent(new WheelEvent('wheel', { deltaY: dy, bubbles: true, cancelable: true })), i * gap));
+// Wheel steps `deltas[i]` at `times[i]` ms over `sel` (the row by default), then `scroller`'s
+// position each frame until it holds for 400 ms.
+const follow = ([scroller, times, deltas, sel]) => new Promise((done) => {
+  const b = document.querySelector(scroller), on = document.querySelector(sel ?? scroller), seen = [], at = [];
+  times.forEach((ms, i) => setTimeout(() => on.dispatchEvent(new WheelEvent('wheel', { deltaY: deltas[i], bubbles: true, cancelable: true })), ms));
+  let still = performance.now();
   const frame = (now) => {
     const p = Math.abs(b.scrollLeft);
-    seen.add(Math.round(p));
-    peak = Math.max(peak, Math.round(p));
-    if (p !== last) { last = p; still = now; }
-    if (now - still > 300 && now > steps.length * gap + 50) {
-      const end = Math.round(p);
-      return done({ end, peak, max: b.scrollWidth - b.clientWidth, between: [...seen].filter((v) => v > 0 && v < end).length });
-    }
+    if (p !== seen.at(-1)) still = now;
+    seen.push(p);
+    at.push(now);
+    if (now - still > 400 && now - at[0] > times.at(-1)) return done({ seen, at, max: b.scrollWidth - b.clientWidth });
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
 });
+
+// Smooth: no step back, and no frame's speed (on a step of 4 px or more) above 3× both its
+// neighbours', which a step applied at once between still frames is. Speed, as a late frame's step is longer.
+function smoothness({ seen, at }) {
+  const steps = seen.slice(1).map((p, i) => p - seen[i]), v = steps.map((d, i) => d / Math.max(1, at[i + 1] - at[i]));
+  let spike = 0;
+  steps.forEach((d, i) => { if (d >= 4) spike = Math.max(spike, v[i] / Math.max(1 / 16, v[i - 1] ?? 0, v[i + 1] ?? 0)); });
+  return { trace: steps.map((d, i) => `${Math.round(d)}/${Math.round(at[i + 1] - at[i])}`).join(' '), back: steps.filter((d) => d < -0.01).length, spike: +spike.toFixed(2), top: Math.round(Math.max(...steps)), end: Math.round(seen.at(-1) * 10) / 10 };
+}
+
+// A macOS mouse's accelerated pixel steps, notches 100 ms apart, a trackpad's 60 Hz stream with momentum.
+const RUNS = {
+  'a fast-spun mouse': { t: [0, 40, 75, 105, 130, 150, 166, 182, 198, 216, 240, 270, 310, 360], d: [4, 4, 8, 12, 24, 40, 80, 120, 120, 80, 40, 12, 4, 4] },
+  'notches': { t: [0, 100, 200, 300], d: [120, 120, 120, 120] },
+  'a trackpad': (() => { const t = [], d = []; for (let i = 0, v = 2; v >= 0.4; i++, v = i < 6 ? v + 4 : v * 0.93) { t.push(i * 16.7); d.push(+v.toFixed(2)); } return { t, d }; })(),
+};
 
 // How far an element lies inside a row, past the chevrons' 30 px on each side.
 const clearance = ([scroller, sel]) => {
@@ -118,23 +132,18 @@ export async function bandScroll(browser, port, check, pageErrors) {
     s = await S(row);
     check(took && s.pos >= 100 && (rtl ? s.raw < 0 : s.raw > 0), `${tag}: a plain wheel turns the row towards its end (${s.raw})`);
     check(!(await page.evaluate(wheel, [row.scroller, 80, 10])), `${tag}: a sideways wheel is left to the browser`);
-    // Notches glide to where they add up, through positions between, never past it.
+    // Each kind of wheel is followed smoothly to where its steps add up.
+    for (const [kind, run] of Object.entries(RUNS)) {
+      await toStart(row);
+      const f = await page.evaluate(follow, [row.scroller, run.t, run.d]);
+      const m = smoothness(f), want = Math.min(f.max, run.d.reduce((x, y) => x + y, 0));
+      const ok = m.back === 0 && m.spike <= 3 && m.top < Math.max(...run.d) && Math.abs(m.end - want) <= 1;
+      check(ok, `${tag}: ${kind}, the row glides smoothly to ${Math.round(want)} (end ${m.end}, largest step ${m.top}, spike ${m.spike}, ${m.back} back)${ok ? '' : `: ${m.trace}`}`);
+    }
+    // Half-pixel steps add up, though an engine keeps scrollLeft in whole pixels.
     await toStart(row);
-    const g = await page.evaluate(glide, [row.scroller, [100, 100, 100], 30]);
-    const want = Math.min(300, g.max);
-    check(Math.abs(g.end - want) <= 1 && g.between >= 3 && g.peak <= want + 1,
-      `${tag}: three wheel notches glide to ${want} (end ${g.end}, ${g.between} positions between, peak ${g.peak})`);
-    // A trackpad's small steps move the row at once, each by its own size.
-    await toStart(row);
-    const fine = await page.evaluate(([s]) => {
-      const b = document.querySelector(s), seen = [];
-      for (let i = 0; i < 4; i++) {
-        b.dispatchEvent(new WheelEvent('wheel', { deltaY: 8, bubbles: true, cancelable: true }));
-        seen.push(Math.round(Math.abs(b.scrollLeft)));
-      }
-      return seen;
-    }, [row.scroller]);
-    check(fine.every((p, i) => Math.abs(p - 8 * (i + 1)) <= 1), `${tag}: small pixel steps move the row at once (${fine})`);
+    const halves = await page.evaluate(follow, [row.scroller, Array.from({ length: 40 }, (_, i) => i * 16), Array(40).fill(0.5)]);
+    check(Math.abs(halves.seen.at(-1) - 20) <= 1, `${tag}: forty half-pixel steps move the row 20 px (${halves.seen.at(-1)})`);
     // Reduced motion: a notch jumps.
     await toStart(row);
     await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -191,6 +200,27 @@ export async function bandScroll(browser, port, check, pageErrors) {
         });
         check(seen.probe === 'next' && seen.left >= 30 && seen.right >= 30, `${lang}: Tab brings a hidden control in, clear of the chevrons (${JSON.stringify(seen)})`);
       } else check(false, `${lang}: no hidden control found to Tab onto`);
+
+      // Over the style gallery the wheel turns the gallery first, then the band from its end on.
+      await toStart(BAND);
+      const gal = await page.evaluate(([n]) => {
+        const g = document.querySelector('.gallery-strip');
+        g.scrollLeft = 0;
+        for (let i = 0; i < n; i++) g.dispatchEvent(new WheelEvent('wheel', { deltaY: 120, bubbles: true, cancelable: true }));
+        return { max: g.scrollWidth - g.clientWidth };
+      }, [1]);
+      await page.waitForTimeout(500);
+      let gs = await page.evaluate(() => ({ g: Math.abs(document.querySelector('.gallery-strip').scrollLeft), b: Math.abs(document.querySelector('.ribbon-body').scrollLeft) }));
+      check(gal.max > 120 && Math.abs(gs.g - 120) <= 1 && gs.b === 0, `${lang}: a wheel notch over the style gallery turns the gallery, not the band (${JSON.stringify(gs)} of ${gal.max})`);
+      await page.evaluate(([n]) => {
+        const g = document.querySelector('.gallery-strip');
+        for (let i = 0; i < n; i++) g.dispatchEvent(new WheelEvent('wheel', { deltaY: 120, bubbles: true, cancelable: true }));
+      }, [Math.ceil(gal.max / 120) + 1]);
+      await page.waitForTimeout(400);
+      await settle(BAND);
+      gs = await page.evaluate(() => ({ g: Math.abs(document.querySelector('.gallery-strip').scrollLeft), b: Math.abs(document.querySelector('.ribbon-body').scrollLeft), max: document.querySelector('.ribbon-body').scrollWidth - document.querySelector('.ribbon-body').clientWidth }));
+      const bandWant = Math.min(gs.max, 120 * (Math.ceil(gal.max / 120) + 2) - gal.max);
+      check(Math.abs(gs.g - gal.max) <= 1 && Math.abs(gs.b - bandWant) <= 2, `${lang}: at the gallery's end the band takes the rest (${JSON.stringify(gs)}, band ${bandWant})`);
 
       // The tab strip, with a table's two contextual tabs at its end.
       await page.evaluate(() => document.querySelector('.tiptap-host .tiptap').editor.chain().focus().insertTable({ rows: 2, cols: 2 }).run());

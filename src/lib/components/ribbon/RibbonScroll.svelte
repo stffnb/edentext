@@ -5,6 +5,7 @@
   import { t } from '../../i18n/i18n.svelte';
   import { zoomOf } from '../../storage/uiScale.svelte';
   import { openMenu } from './menu.svelte';
+  import { glideBy, stopGlide } from './wheelGlide';
 
   // A ribbon row's way to its hidden ends (the band, the tab strip): a chevron on each side
   // that has more, the wheel turned sideways, and a keyboard-focused control kept clear of
@@ -29,7 +30,7 @@
 
   function page(dir: 1 | -1): void {
     if (!band) return;
-    stopGlide();
+    stopGlide(band);
     const w = band.clientWidth;
     band.scrollBy({ left: dir * forward() * Math.max(w - 2 * EDGE - 40, w / 2), behavior: 'smooth' });
   }
@@ -78,71 +79,34 @@
     return false;
   }
 
-  // A notched wheel's steps glide to a target that each step moves on (`WHEEL_MS`, easing
-  // out from the current position, so fast spinning keeps up and never overshoots); a
-  // trackpad's or fine wheel's small pixel steps are already smooth and move at once.
-  const WHEEL_MS = 160;
-  const NOTCH_PX = 32, FINE_STREAM_MS = 80;
-  let target = 0, from = 0, start = 0, set = 0, wheelFrame = 0, lastFine = -Infinity;
-
-  function stopGlide(): void {
-    cancelAnimationFrame(wheelFrame);
-    wheelFrame = 0;
-  }
-
-  // Lines or pages, or pixel steps of a notch's size (Chromium 40–120, Safari and Firefox about
-  // 40–100; a trackpad's are mostly below 30) unless they follow a fine step within 80 ms, as
-  // the large ones of a trackpad fling do.
-  function notched(e: WheelEvent, now: number): boolean {
-    if (e.deltaMode !== 0) return true;
-    if (Math.abs(e.deltaY) < NOTCH_PX) { lastFine = now; return false; }
-    if (now - lastFine < FINE_STREAM_MS) { lastFine = now; return false; }
-    return true;
-  }
-
-  function clampLeft(left: number): number {
-    if (!band) return left;
-    const max = band.scrollWidth - band.clientWidth;
-    return forward() < 0 ? Math.min(0, Math.max(-max, left)) : Math.max(0, Math.min(max, left));
-  }
-
-  function glideFrame(now: number): void {
-    if (!band) return stopGlide();
-    // Anything else that moved the row (a chevron, the keyboard, a scrollbar) wins.
-    if (Math.abs(band.scrollLeft - set) > 2) return stopGlide();
-    // A frame stamped before the step that started the glide counts as its start.
-    const k = Math.min(1, Math.max(0, now - start) / WHEEL_MS);
-    set = from + (target - from) * (1 - (1 - k) ** 3);
-    band.scrollLeft = set;
-    wheelFrame = k < 1 ? requestAnimationFrame(glideFrame) : 0;
+  // The sideways scrollers from the wheel's target out to the row: a scroller inside it (the
+  // style gallery) turns first, the row takes what its end leaves over.
+  function scrollers(target: EventTarget | null): HTMLElement[] {
+    const out: HTMLElement[] = [];
+    // Over a chevron (beside the row, not in it) the row alone.
+    const from = target instanceof HTMLElement && band?.contains(target) ? target : band;
+    for (let el = from ?? null; el && band; el = el.parentElement) {
+      if (el.scrollWidth - el.clientWidth > 1 && (el === band || /auto|scroll/.test(getComputedStyle(el).overflowX))) out.push(el);
+      if (el === band) break;
+    }
+    return out;
   }
 
   function wheel(e: WheelEvent): void {
     if (!band || e.ctrlKey || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
     // An open menu is pinned under its button, so the band holds still under it.
-    if (band.scrollWidth - band.clientWidth <= 1 || openMenu() !== null || ownsWheel(e.target)) return;
+    const els = scrollers(e.target);
+    if (!els.length || openMenu() !== null || ownsWheel(e.target)) return;
     e.preventDefault();
     const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? band.clientWidth : 1;
-    const step = e.deltaY * unit * forward(), now = performance.now();
-    const gliding = wheelFrame !== 0 && Math.abs(band.scrollLeft - set) <= 2;
-    if (!gliding) stopGlide();
-    if (!notched(e, now) || matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      // At once; a glide still under way shifts along with it.
-      if (gliding) { target = clampLeft(target + step); from = clampLeft(from + step); }
-      band.scrollLeft = set = clampLeft((gliding ? set : band.scrollLeft) + step);
-      return;
-    }
-    from = gliding ? set : band.scrollLeft;
-    target = clampLeft((gliding ? target : from) + step);
-    start = now;
-    set = band.scrollLeft;
-    if (!wheelFrame) wheelFrame = requestAnimationFrame(glideFrame);
+    let rest = e.deltaY * unit;
+    for (const el of els) if (Math.abs(rest) >= 0.01) rest = glideBy(el, rest);
   }
 
   /** Scrolls `el` into the row clear of the chevrons (the strip's active tab, a focused control). */
   export function reveal(el: Element | null | undefined): void {
     if (!band || !el || !band.contains(el)) return;
-    stopGlide();
+    stopGlide(band);
     const z = zoomOf(band), r = el.getBoundingClientRect(), b = band.getBoundingClientRect();
     const pad = EDGE * z;
     if (r.width && r.width <= b.width - 2 * pad) {
@@ -183,7 +147,7 @@
     window.addEventListener('resize', edges);
     return () => {
       release();
-      stopGlide();
+      stopGlide(band);
       sizes.disconnect();
       kids.disconnect();
       el.removeEventListener('scroll', edges);
