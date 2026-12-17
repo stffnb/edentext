@@ -24,6 +24,7 @@ import { checkCaretReveal, checkScrollAnchor } from './caretReveal.mjs';
 import { fontFeaturesUi } from './fontFeaturesUi.mjs';
 import { listStartUi } from './listStartUi.mjs';
 import { tableCaret } from './tableCaret.mjs';
+import { floatingContrast } from './floatingContrast.mjs';
 
 const PORT = +(process.env.DOM_PORT ?? 4185);
 const { check, failures } = checker();
@@ -4385,6 +4386,8 @@ try {
   await listStartUi(page, check).catch((err) => check(false, `list start threw: ${err.message ?? err}`));
   // A caret set beside or inside a table but not in its text lands in text (tableCaret.mjs).
   await tableCaret(page, check).catch((err) => check(false, `table caret threw: ${err.message ?? err}`));
+  // Hover hints, menus, balloons and toolbars read at 4.5:1 in each theme (floatingContrast.mjs), on a page of their own.
+  await floatingContrast(browser, PORT, check, pageErrors).catch((err) => check(false, `floating contrast threw: ${err.message ?? err}`));
 
 } catch (err) {
   const at = (err.stack ?? '').split('\n').filter((l) => l.includes('dom/run.mjs')).map((l) => l.trim().replace(/^at /, '')).join(' ← ');
