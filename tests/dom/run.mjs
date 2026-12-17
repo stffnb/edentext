@@ -1848,6 +1848,8 @@ try {
       : n.isTextblock ? n.textContent : n.type.name === 'paragraph' ? '' : `${n.type.name}(${n.content.content.map(walk).join(',')})`);
     return document.querySelector('.tiptap').editor.state.doc.content.content.map(walk).filter(Boolean).join(' ');
   });
+  // One-page documents, each replaced whole: their layout holds still within a few frames.
+  const settleSmall = () => settle(page, true, 30_000, 600);
   // `aim`: the lower half of the target line (below it), its upper half past a short
   // line's end (above it), or the top margin over the first block, a table (above it).
   for (const [what, content, grab, onto, want, aim = 'below'] of [
@@ -1860,7 +1862,7 @@ try {
     ['above the first table', [grid('f'), para('B'), grid('m'), para('C')], 'm1', 'f1', 'Tm1 Tf1 B C', 'top'],
   ]) {
     await page.evaluate((d) => { const ed = document.querySelector('.tiptap').editor; ed.chain().setMeta('addToHistory', false).setContent(d).run(); }, { type: 'doc', content });
-    await settle(page, true);
+    await settleSmall();
     const before = await outline();
     await page.locator('.tiptap td p', { hasText: new RegExp(`^${grab}$`) }).first().click();
     const handle = page.locator('.table-move-handle[data-overlay]');
@@ -1894,10 +1896,10 @@ try {
       return b ? Math.abs(b.top + b.height / 2 - (aim === 'below' ? p.bottom : p.top)) < 6 : 'none';
     }, [onto, aim]);
     await page.mouse.up();
-    await settle(page, true);
+    await settleSmall();
     const moved = await outline();
     await page.keyboard.press(`${MOD}+z`);
-    await settle(page, true);
+    await settleSmall();
     const undone = await outline();
     check(outside && selected === 'table' && bar === true && moved === want && undone === before,
       `a table dragged by its handle moves ${what}, one undo back (${outside} ${selected} bar ${bar}: ${moved}; ${undone})`);
@@ -1906,7 +1908,7 @@ try {
   {
     const two = { type: 'table', content: [grid('r').content[0], grid('s').content[0]] };
     await page.evaluate((d) => { const ed = document.querySelector('.tiptap').editor; ed.chain().setMeta('addToHistory', false).setContent(d).run(); }, { type: 'doc', content: [para('A'), two, para('B')] });
-    await settle(page, true);
+    await settleSmall();
     const [first, second] = await page.locator('.tiptap table td').evaluateAll((tds) => tds.slice(1, 3).map((td) => td.getBoundingClientRect().toJSON()));
     const picked = async (x, y) => {
       await page.mouse.move(x, y);
@@ -1938,7 +1940,7 @@ try {
   ]) {
     const selectWhole = async () => {
       await page.evaluate((d) => { const ed = document.querySelector('.tiptap').editor; ed.chain().setMeta('addToHistory', false).setContent(d).run(); }, { type: 'doc', content });
-      await settle(page, true);
+      await settleSmall();
       await page.locator('.tiptap td p', { hasText: new RegExp(`^${grab}$`) }).first().click();
       await page.locator('.table-move-handle[data-overlay]').click();
     };

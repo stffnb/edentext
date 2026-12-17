@@ -148,12 +148,13 @@ export function answerUnsaved(page, choice = 'discard') {
 // Pagination (and the columns flow) runs over several frames; wait for the page
 // count and document height to stop moving. An image still decoding has no height
 // yet and would settle the layout at a page count it leaves again a frame later.
-// `loaded`: the caller knows the file is in (a document may be empty for good).
-export async function settle(page, loaded = false, timeout = 180_000) {
+// `loaded`: the caller knows the file is in (a document may be empty for good). `quiet`:
+// how long it must hold still; a one-page document in a loop of commands needs less.
+export async function settle(page, loaded = false, timeout = 180_000, quiet = 3000) {
   // Each call waits out its own quiet period: a key left from the last call would pass at
   // once, before a change just asked for (an index update) has even landed.
   await page.evaluate(() => { window.__parityKey = undefined; });
-  await page.waitForFunction((loaded) => {
+  await page.waitForFunction(([loaded, quiet]) => {
     const el = document.querySelector('.tiptap');
     // Importing a large file takes seconds; an editor still empty is not "settled",
     // it is the blank document the file has not replaced yet.
@@ -172,10 +173,10 @@ export async function settle(page, loaded = false, timeout = 180_000) {
       + spacers.reduce((sum, s) => sum + s.offsetHeight, 0) + '|' + toc;
     const w = window;
     if (w.__parityKey !== key) { w.__parityKey = key; w.__paritySince = performance.now(); return false; }
-    return performance.now() - (w.__paritySince ?? 0) > 3000;
+    return performance.now() - (w.__paritySince ?? 0) > quiet;
     // Polled, not per frame: the predicate walks every spacer and index row, and on a
   // 60-page document doing that each frame starves the layout it is waiting for.
-  }, loaded, { timeout, polling: 500 }).catch(async (err) => {
+  }, [loaded, quiet], { timeout, polling: quiet < 3000 ? 100 : 500 }).catch(async (err) => {
     // What still moves: the key's parts sampled for a few seconds, so a hang names its cause.
     const seen = [];
     for (let i = 0; i < 6; i++) {
