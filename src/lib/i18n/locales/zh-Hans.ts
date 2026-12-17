@@ -244,7 +244,7 @@ const zhHans: Messages = {
     zoom: '缩放',
     fit: '适合',
     commentsAfter: '批注列表会在最后单独成页打印。',
-    dialogHint: '打印机、份数、页面范围和每张纸的页数在打印对话框中选择。',
+    dialogHint: '打印机、份数和双面打印随后在打印对话框中选择。',
     nothing: '按这些设置没有可打印的页面。',
     settings: '设置',
     printer: '打印机',

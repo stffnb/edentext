@@ -255,7 +255,7 @@ const pl: Messages = {
     zoom: 'Powiększenie',
     fit: 'Dopasuj',
     commentsAfter: 'Lista komentarzy jest drukowana na osobnych stronach.',
-    dialogHint: 'Drukarkę, liczbę kopii, zakres stron i liczbę stron na arkusz wybierasz w oknie drukowania.',
+    dialogHint: 'Drukarkę, liczbę kopii i druk dwustronny wybierasz potem w oknie drukowania.',
     nothing: 'Przy tych ustawieniach nie ma żadnej strony do wydruku.',
     settings: 'Ustawienia',
     printer: 'Drukarka',

@@ -245,7 +245,7 @@ const zhHant: Messages = {
     zoom: '縮放',
     fit: '符合',
     commentsAfter: '註解清單會在最後另起頁面列印。',
-    dialogHint: '印表機、份數、頁面範圍和每張紙的頁數請在列印對話方塊中選擇。',
+    dialogHint: '印表機、份數和雙面列印接著在列印對話方塊中選擇。',
     nothing: '依這些設定沒有可列印的頁面。',
     settings: '設定',
     printer: '印表機',

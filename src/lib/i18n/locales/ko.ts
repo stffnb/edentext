@@ -245,7 +245,7 @@ const ko: Messages = {
     zoom: '확대/축소',
     fit: '맞춤',
     commentsAfter: '메모 목록은 별도 페이지에 이어서 인쇄됩니다.',
-    dialogHint: '프린터, 매수, 페이지 범위, 용지당 페이지 수는 인쇄 대화 상자에서 고릅니다.',
+    dialogHint: '프린터, 매수, 양면 인쇄는 이어서 인쇄 대화 상자에서 고릅니다.',
     nothing: '이 설정에 맞는 페이지가 없습니다.',
     settings: '설정',
     printer: '프린터',

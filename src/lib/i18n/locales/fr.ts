@@ -247,7 +247,7 @@ const fr: Messages = {
     zoom: 'Zoom',
     fit: 'Ajuster',
     commentsAfter: 'La liste des commentaires suit sur ses propres pages.',
-    dialogHint: 'L’imprimante, le nombre de copies, les pages à imprimer et le nombre de pages par feuille se choisissent dans la boîte d’impression.',
+    dialogHint: 'L’imprimante, le nombre de copies et le recto verso se choisissent ensuite dans la boîte d’impression.',
     nothing: 'Aucune page ne correspond à ces réglages.',
     settings: 'Réglages',
     printer: 'Imprimante',

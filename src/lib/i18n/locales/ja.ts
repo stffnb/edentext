@@ -245,7 +245,7 @@ const ja: Messages = {
     zoom: 'ズーム',
     fit: '全体',
     commentsAfter: 'コメントの一覧は最後に別ページで印刷されます。',
-    dialogHint: 'プリンター、部数、ページ範囲、1 枚あたりのページ数は印刷ダイアログで選びます。',
+    dialogHint: 'プリンター、部数、両面印刷はこのあと印刷ダイアログで選びます。',
     nothing: 'この設定では印刷するページがありません。',
     settings: '設定',
     printer: 'プリンター',

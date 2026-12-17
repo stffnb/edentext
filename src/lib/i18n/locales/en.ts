@@ -244,7 +244,7 @@ const en = {
     zoom: 'Zoom',
     fit: 'Fit',
     commentsAfter: 'The comment list follows on its own pages.',
-    dialogHint: 'Printer, copies, page range and pages per sheet are chosen in the print dialog.',
+    dialogHint: 'Printer, copies and two-sided printing are then chosen in the print dialog.',
     nothing: 'No page matches these settings.',
     settings: 'Settings',
     printer: 'Printer',

@@ -245,7 +245,7 @@ const nl: Messages = {
     zoom: 'Zoomen',
     fit: 'Passend',
     commentsAfter: 'De lijst met opmerkingen volgt op aparte pagina\'s.',
-    dialogHint: 'Printer, aantal exemplaren, paginabereik en pagina’s per vel kiest u in het afdrukvenster.',
+    dialogHint: 'Printer, aantal exemplaren en dubbelzijdig afdrukken kiest u daarna in het afdrukvenster.',
     nothing: 'Geen enkele pagina voldoet aan deze instellingen.',
     settings: 'Instellingen',
     printer: 'Printer',

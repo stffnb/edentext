@@ -21,9 +21,9 @@
 
   // File ▸ Print preview: the sheets as they will come out, and what decides them. Each
   // preview page is a copy of the live page (`pageCopy.ts`), made only for the sheet in view.
-  // In a browser the Print… button hands the settings to the raster print, whose dialog picks
-  // printer, copies, pages and pages per sheet; the desktop app has no such dialog, so here this
-  // window is File ▸ Print itself and asks all of that (`docs/architecture/print.md`).
+  // The same options in a browser and the desktop app; a browser's Print… hands the chosen sheets
+  // to the raster print, whose dialog then asks printer, copies and sides. The desktop app has no
+  // such dialog, so this window is File ▸ Print itself and asks those too (`docs/architecture/print.md`).
   let { open = $bindable(false), editor, tick, pages, currentPage, busy, onPrint, onLayout }: {
     open?: boolean;
     editor: Editor | null;
@@ -217,16 +217,14 @@
 
           <fieldset>
             <legend>{t().pdfExport.pages}</legend>
-            <!-- The browser's dialog picks the range itself; odd or even it cannot. -->
-            {#if inDesktopApp}
+            <!-- The range comes first, then odd or even filters it, in the browser as on the desktop. -->
             <label><input type="radio" name="print-pages" value="all" bind:group={s.pages} onchange={() => (sheet = 0)} /> {t().pdfExport.all}</label>
             <label><input type="radio" name="print-pages" value="current" bind:group={s.pages} onchange={() => (sheet = 0)} /> {t().pdfExport.current(currentPage)}</label>
             <label class="list">
               <input type="radio" name="print-pages" value="list" bind:group={s.pages} /> {t().pdfExport.range}
               <input type="text" dir="ltr" data-print-range bind:value={s.list} placeholder={t().pdfExport.rangeHint}
-                onfocus={() => (s.pages = 'list')} oninput={() => (sheet = 0)} />
+                aria-invalid={badList} onfocus={() => (s.pages = 'list')} oninput={() => (sheet = 0)} />
             </label>
-            {/if}
             <select bind:value={s.parity} onchange={() => (sheet = 0)} aria-label={t().printPreview.parityBoth} data-print-parity>
               <option value="all">{t().printPreview.parityBoth}</option>
               <option value="odd">{t().printPreview.parityOdd}</option>
@@ -236,21 +234,23 @@
             {:else if !chosen}<p class="error" role="alert">{t().printPreview.nothing}</p>{/if}
           </fieldset>
 
-          <fieldset>
+          <!-- One grid: labels in the first column, the lists aligned in the second. -->
+          <fieldset class="grid">
             <legend>{t().printPreview.settings}</legend>
-            {#if inDesktopApp}
-              <label class="row">{t().printPreview.perSheet}
-                <select bind:value={s.perSheet} onchange={() => (sheet = 0)} data-print-per-sheet>
-                  {#each PER_SHEET as n}<option value={n}>{t().printPreview.perSheetN(n)}</option>{/each}
-                </select>
-              </label>
-            {/if}
-            <label class="row">{t().printPreview.markup}
-              <select value={markupMode()} onchange={(e) => setMarkupMode((e.currentTarget as HTMLSelectElement).value as MarkupMode)}>
+            <label class="row"><span>{t().printPreview.perSheet}</span>
+              <select bind:value={s.perSheet} onchange={() => (sheet = 0)} data-print-per-sheet>
+                {#each PER_SHEET as n}<option value={n}>{t().printPreview.perSheetN(n)}</option>{/each}
+              </select>
+            </label>
+            <label title={t().revisions.printMarkupHint}><input type="checkbox" checked={printMarkup()} data-print-markup
+              onchange={(e) => setPrintMarkup((e.currentTarget as HTMLInputElement).checked)} /> {t().revisions.printMarkup}</label>
+            <!-- Depends on Print markup: indented under it, greyed and skipped by Tab while it is off. -->
+            <label class="row sub" class:dim={!printMarkup()}><span>{t().printPreview.markup}</span>
+              <select value={markupMode()} disabled={!printMarkup()} data-print-markup-mode
+                onchange={(e) => setMarkupMode((e.currentTarget as HTMLSelectElement).value as MarkupMode)}>
                 {#each MARKUP_MODES as m}<option value={m}>{MODE_LABEL[m]()}</option>{/each}
               </select>
             </label>
-            <label title={t().revisions.printMarkupHint}><input type="checkbox" checked={printMarkup()} onchange={(e) => setPrintMarkup((e.currentTarget as HTMLInputElement).checked)} /> {t().revisions.printMarkup}</label>
             <label><input type="checkbox" bind:checked={s.hiddenText} data-print-hidden /> {t().printPreview.hiddenText}</label>
             <label><input type="checkbox" bind:checked={s.grayscale} data-print-gray /> {t().printPreview.grayscale}</label>
             <label><input type="checkbox" bind:checked={s.reverse} data-print-reverse /> {t().printPreview.reverse}</label>
@@ -365,6 +365,15 @@
     font: inherit;
   }
   .list input[type='text'] { flex: 1 1 7em; }
+  input[aria-invalid='true'] { border-color: var(--color-danger, #c62828); outline-color: var(--color-danger, #c62828); }
+  input[type='checkbox'], input[type='radio'] { margin: 0; inline-size: 13px; block-size: 13px; flex: none; }
+  fieldset.grid { display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 12px; row-gap: 6px; }
+  .grid > label { grid-column: 1 / -1; }
+  .grid > label.row { display: contents; }
+  /* A dependent option starts under its checkbox's label text. */
+  .grid > label.sub > span { padding-inline-start: calc(13px + 6px); }
+  .grid > label.dim > span { color: var(--w-text-tertiary); }
+  select:disabled { opacity: 0.6; cursor: default; }
   input[type='number'] { width: 5em; }
   .hint { color: var(--color-text-muted); font-size: 0.78rem; contain: inline-size; }
   .error { color: var(--color-danger, #c62828); font-size: 0.78rem; contain: inline-size; }

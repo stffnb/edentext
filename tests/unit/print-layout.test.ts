@@ -6,16 +6,27 @@ import { DEFAULT_PRINT, fitInCell, printedPages, sheetGroups, sheetLayout, type 
 const with_ = (o: Partial<PrintSettings>): PrintSettings => ({ ...DEFAULT_PRINT, ...o });
 
 describe('print settings → pages and sheets', () => {
-  it('picks the pages: all, current, a range, odd or even by page number', () => {
-    expect(printedPages(DEFAULT_PRINT, 4, 2)).toEqual([0, 1, 2, 3]);
-    expect(printedPages(with_({ pages: 'current' }), 4, 3)).toEqual([2]);
-    expect(printedPages(with_({ pages: 'current' }), 4, 9)).toEqual([3]);
-    expect(printedPages(with_({ pages: 'list', list: '5, 1-3' }), 6, 1)).toEqual([0, 1, 2, 4]);
-    expect(printedPages(with_({ pages: 'list', list: '2-x' }), 6, 1)).toBeNull();
-    expect(printedPages(with_({ parity: 'odd' }), 5, 1)).toEqual([0, 2, 4]);
-    expect(printedPages(with_({ parity: 'even', pages: 'list', list: '2-5' }), 6, 1)).toEqual([1, 3]);
+  // [settings, page count, current page, 1-based pages printed or null for none]
+  const cases: [Partial<PrintSettings>, number, number, number[] | null][] = [
+    [{}, 4, 2, [1, 2, 3, 4]],
+    [{ pages: 'current' }, 4, 3, [3]],
+    [{ pages: 'current' }, 4, 9, [4]],
+    [{ pages: 'list', list: '5, 1-3' }, 6, 1, [1, 2, 3, 5]],
+    [{ pages: 'list', list: '1-3, 5, 8-' }, 9, 1, [1, 2, 3, 5, 8, 9]],
+    [{ pages: 'list', list: '-2; 4-99' }, 5, 1, [1, 2, 4, 5]],
+    [{ parity: 'odd' }, 5, 1, [1, 3, 5]],
+    // The range first, then odd or even by page number, as printers count them.
+    [{ parity: 'even', pages: 'list', list: '2-5' }, 6, 1, [2, 4]],
+    [{ parity: 'odd', pages: 'list', list: '2-5, 8-' }, 9, 1, [3, 5, 9]],
+    // Garbage, a page past the end, a reversed span or nothing typed name no page.
+    ...['2-x', 'abc', '0', '7', '3-1', '', ' , ', '1--2', '1.5'].map((list): [Partial<PrintSettings>, number, number, null] =>
+      [{ pages: 'list', list }, 6, 1, null]),
     // A filter that leaves nothing prints nothing.
-    expect(printedPages(with_({ parity: 'even', pages: 'current' }), 6, 3)).toBeNull();
+    [{ parity: 'even', pages: 'current' }, 6, 3, null],
+    [{ parity: 'even', pages: 'list', list: '3' }, 6, 1, null],
+  ];
+  it.each(cases)('picks the pages: %o of %i (current %i)', (o, count, current, want) => {
+    expect(printedPages(with_(o), count, current)?.map((i) => i + 1) ?? null).toEqual(want);
   });
 
   it('groups the pages into sheets, reversed as a stack', () => {

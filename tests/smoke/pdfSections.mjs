@@ -178,10 +178,8 @@ function optionRunner({ browser, pg, port, check, open, desktop }) {
       await pg.waitForSelector('[data-print-go]');
       // The dialog keeps its settings between openings: each case starts from the defaults.
       await pg.selectOption('[data-print-parity]', 'all');
-      if (desktop) {
-        await pg.check('.print-preview input[name="print-pages"][value="all"]');
-        await pg.selectOption('[data-print-per-sheet]', '1');
-      }
+      await pg.check('.print-preview input[name="print-pages"][value="all"]');
+      await pg.selectOption('[data-print-per-sheet]', '1');
       for (const box of ['[data-print-reverse]', '[data-print-gray]', '[data-print-hidden]']) await pg.uncheck(box);
       await set();
       await pg.waitForFunction(() => document.querySelector('[data-print-sheet] .cell'), null, { timeout: 15_000 });
@@ -194,8 +192,8 @@ function optionRunner({ browser, pg, port, check, open, desktop }) {
   };
 }
 
-// In a browser the preview keeps what the browser's dialog cannot do: markup, hidden
-// text, reverse order, odd or even pages, grayscale; its Print… opens that dialog.
+// In a browser the preview has the desktop window's options but printer, copies and sides,
+// which the browser's dialog asks once its Print… opens it.
 async function checkPrintOptions({ browser, page, port, check, raster, fileTab }) {
   const n = raster.length;
   const open = async () => { await fileTab(); await page.click('button[data-cmd="printPreview"]'); };
@@ -204,12 +202,37 @@ async function checkPrintOptions({ browser, page, port, check, raster, fileTab }
   await page.waitForSelector('[data-print-go]');
   const drift = await previewDrift(page);
   check(drift.every((d) => d <= 1), `print preview: each page's text sits where the editor has it (off by ${drift} px)`);
-  check(await page.locator('.print-preview :is([data-print-range], [data-print-per-sheet], [data-print-printer])').count() === 0
+  check(await page.locator('.print-preview :is([data-print-printer], [data-print-copies], [data-print-duplex])').count() === 0
+    && await page.locator('.print-preview :is([data-print-range], [data-print-per-sheet])').count() === 2
     && /…$/.test((await page.textContent('[data-print-go]')).trim()),
-  'print preview: range, pages per sheet and printer are left to the browser\'s dialog, and Print… leads there');
+  'print preview: range and pages per sheet here, printer, copies and sides left to the browser\'s dialog, Print… leads there');
+  // The markup mode depends on Print markup: greyed out and out of the Tab order while it is off.
+  const mode = '[data-print-markup-mode]';
+  await page.uncheck('[data-print-markup]');
+  const off = await page.isDisabled(mode);
+  await page.check('[data-print-markup]');
+  check(off && await page.isEnabled(mode), `print preview: Markup is disabled while Print markup is off (${off}), enabled again with it`);
+  // A typed range is what the preview shows, and garbage only marks the field.
+  await page.fill('[data-print-range]', 'x-');
+  const bad = await page.getAttribute('[data-print-range]', 'aria-invalid') === 'true' && await page.isDisabled('[data-print-go]');
+  await page.fill('[data-print-range]', '2-3');
+  await page.selectOption('[data-print-parity]', 'even');
+  await page.waitForFunction(() => document.querySelector('[data-print-page]')?.getAttribute('data-print-page') === '2', null, { timeout: 15_000 });
+  check(bad && /\b1\D+1\b/.test(await page.textContent('[data-print-count]')),
+    `print preview: a bad range marks its field and blocks Print (${bad}); 2-3, even, previews page 2 alone`);
+  await page.selectOption('[data-print-parity]', 'all');
   await page.keyboard.press('Escape');
   await run('reversed', () => page.check('[data-print-reverse]'),
     (pdf) => pdf.length === n && landscapeA4(pdf[0]) && portraitA4(pdf[n - 1]));
+  // Range, odd or even and pages per sheet combine as on the desktop.
+  await run('pages 2-3, even', async () => {
+    await page.fill('[data-print-range]', '2-3');
+    await page.selectOption('[data-print-parity]', 'even');
+  }, (pdf) => pdf.length === 1 && landscapeA4(pdf[0]));
+  await run('pages 1-2, two to a sheet', async () => {
+    await page.fill('[data-print-range]', '1-2');
+    await page.selectOption('[data-print-per-sheet]', '2');
+  }, (pdf, imgs) => pdf.length === 1 && landscapeA4(pdf[0]) && imgs.length === 2);
   const odd = Math.ceil(n / 2);
   await run('odd pages, grayscale', async () => {
     await page.selectOption('[data-print-parity]', 'odd');

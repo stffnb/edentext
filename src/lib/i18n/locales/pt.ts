@@ -243,7 +243,7 @@ const pt: Messages = {
     zoom: 'Zoom',
     fit: 'Ajustar',
     commentsAfter: 'A lista de comentários vem depois, em páginas próprias.',
-    dialogHint: 'A impressora, o número de cópias, o intervalo de páginas e as páginas por folha são escolhidos na janela de impressão.',
+    dialogHint: 'A impressora, o número de cópias e a impressão frente e verso são escolhidos depois na janela de impressão.',
     nothing: 'Nenhuma página corresponde a estas opções.',
     settings: 'Opções',
     printer: 'Impressora',

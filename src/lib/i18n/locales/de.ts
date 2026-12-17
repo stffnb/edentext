@@ -243,7 +243,7 @@ const de: Messages = {
     zoom: 'Zoom',
     fit: 'Einpassen',
     commentsAfter: 'Die Kommentarliste folgt auf eigenen Seiten.',
-    dialogHint: 'Drucker, Anzahl der Kopien, Seitenbereich und Seiten pro Blatt wählen Sie im Druckdialog.',
+    dialogHint: 'Drucker, Anzahl der Kopien und beidseitigen Druck wählen Sie danach im Druckdialog.',
     nothing: 'Mit diesen Einstellungen bleibt keine Seite übrig.',
     settings: 'Einstellungen',
     printer: 'Drucker',

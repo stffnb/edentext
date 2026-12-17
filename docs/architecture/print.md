@@ -6,8 +6,9 @@ every page with the kept settings (markup mode, Print markup) goes to the raster
 per sheet and duplex, as an online office suite does. A web page cannot print without that
 dialog, so a window of our own before it would only ask twice.
 File ▸ Print preview opens `PrintPreviewDialog.svelte`: the sheets as they will print and
-only the options the browser's dialog lacks. Its Print… button (and Ctrl/Cmd+P while it is
-open) prints with them, through the same dialog.
+the desktop window's options, less what a web page cannot reach. Its Print… button (and
+Ctrl/Cmd+P while it is open) prints with them, through the same dialog, which then asks
+for printer, copies and two-sided printing.
 
 **Desktop app.** Electron has no browser dialog to lean on, so Ctrl/Cmd+P and File ▸ Print
 open the same window as the one print dialog, as a word processor's: printer (the system's
@@ -19,20 +20,23 @@ a failure (printer gone, job refused) comes back as the Could not print message.
 
 ## Which options where
 
-What Chrome, Firefox and Safari all offer in their own dialog stays out of the browser's
-preview; what any of them lacks stays in:
+The browser preview offers what the desktop window does, so range, odd or even, pages per
+sheet and reverse order combine the same way in both (`printedPages`, then `sheetGroups`).
+Only what a web page cannot reach stays desktop-only: the printer list and two-sided
+printing, and copies, which the browser's dialog asks for (asking here too would multiply them).
 
 | Option | Chrome | Firefox | Safari (macOS panel) | Browser preview | Desktop |
 |---|---|---|---|---|---|
-| Page range | yes | yes | yes | no | yes |
-| Pages per sheet | yes | yes | yes (Layout) | no | yes |
+| Printer, copies, two-sided | yes | yes | yes | no | yes |
+| Page range | yes | yes | yes | yes | yes |
+| Pages per sheet | yes | yes | yes (Layout) | yes | yes |
 | Grayscale | only where the printer reports it | Color mode, black and white ignored on some CUPS printers | only where the printer driver offers it | yes | yes |
 | Odd/even pages | no | no | yes (Paper Handling) | yes | yes |
 | Reverse order | no | no | yes (Paper Handling) | yes | yes |
 | Markup, Print markup, hidden text | no | no | no | yes | yes |
 
-A browser range counts the printed sheets, which are the editor's pages (and the comment
-list after them), since the raster print never paginates again.
+The raster print holds only the chosen sheets, already several pages to one where asked, so
+a range or pages per sheet set again in the browser's dialog counts and groups those sheets.
 
 ## Why the raster path
 
@@ -46,10 +50,10 @@ and the desktop app's direct vector PDF (`desktopPrintToPdf`) is untouched by th
 
 `export/printLayout.ts` holds the pure part, covered by `tests/unit/print-layout.test.ts`:
 
-- **Pages** (desktop): all, the current page, or a typed range (`parsePageRange`, "1-3, 5, 8-"), then
+- **Pages**: all, the current page, or a typed range (`parsePageRange`, "1-3, 5, 8-"), then
   odd or even only (both), by page number from 1 (`printedPages`). A range or filter that leaves no
-  page disables Print and says why.
-- **Pages per sheet** (desktop) 1, 2 or 4 (`sheetLayout`, `fitInCell`): two pages go side by side on
+  page disables Print and says why; a range that is no range marks its field (`aria-invalid`).
+- **Pages per sheet** 1, 2 or 4 (`sheetLayout`, `fitInCell`): two pages go side by side on
   the first printed page's paper turned, four in a 2×2 grid on it as it is; each page is
   scaled to fit its cell whole and centred. Mixed paper sizes share the first page's sheet.
 - **Reverse order** reverses the sheets, not the pages on a sheet, so the stack comes out
@@ -57,7 +61,8 @@ and the desktop app's direct vector PDF (`desktopPrintToPdf`) is untouched by th
 - **Grayscale** is a CSS `grayscale(1)` filter on the page images and on the preview sheet;
   the desktop app also asks the printer for black and white (`color: false`).
 - **Markup** sets the review display mode (`storage/markup.svelte.ts`), the same switch as
-  Review ▸ Display for review: what the page shows is what prints. **Print markup**
+  Review ▸ Display for review: what the page shows is what prints. It sits indented under
+  **Print markup**, its master, and is disabled while that is off. **Print markup**
   (`storage/printMarkup.svelte.ts`, set only here; the PDF export and the direct print follow it): the margin bar
   and the comment list.
   The comment list follows only a print of every page, as in the PDF export.
@@ -82,7 +87,7 @@ Arrow keys, Page Up/Down, Home and End step through the sheets; zoom is Fit or a
 ## Limits
 
 - The comment list's own pages are not previewed; a note says they follow.
-- In a browser, copies, collation, duplex, range and the printer stay the browser's dialog's.
+- In a browser, copies, collation, duplex and the printer stay the browser's dialog's.
 - The desktop print leaves paper size to the printer: Chromium fits each sheet's `@page` size
   onto the paper in the tray. A real printer's output is checked by hand only.
 - A header outside the header/footer layer's 75-page window is missing from a preview copy,

@@ -243,7 +243,7 @@ const it: Messages = {
     zoom: 'Zoom',
     fit: 'Adatta',
     commentsAfter: 'L’elenco dei commenti segue su pagine proprie.',
-    dialogHint: 'Stampante, numero di copie, intervallo di pagine e pagine per foglio si scelgono nella finestra di stampa.',
+    dialogHint: 'Stampante, numero di copie e stampa fronte/retro si scelgono poi nella finestra di stampa.',
     nothing: 'Nessuna pagina corrisponde a queste impostazioni.',
     settings: 'Impostazioni',
     printer: 'Stampante',

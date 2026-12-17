@@ -243,7 +243,7 @@ const es: Messages = {
     zoom: 'Zoom',
     fit: 'Ajustar',
     commentsAfter: 'La lista de comentarios va en páginas propias al final.',
-    dialogHint: 'La impresora, el número de copias, el intervalo de páginas y las páginas por hoja se eligen en el cuadro de impresión.',
+    dialogHint: 'La impresora, el número de copias y la impresión a doble cara se eligen después en el cuadro de impresión.',
     nothing: 'Ninguna página coincide con estos ajustes.',
     settings: 'Ajustes',
     printer: 'Impresora',

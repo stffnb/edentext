@@ -243,7 +243,7 @@ const id: Messages = {
     zoom: 'Zoom',
     fit: 'Pas',
     commentsAfter: 'Daftar komentar dicetak di halaman tersendiri.',
-    dialogHint: 'Printer, jumlah salinan, rentang halaman, dan halaman per lembar dipilih di dialog cetak.',
+    dialogHint: 'Printer, jumlah salinan, dan cetak bolak-balik dipilih kemudian di dialog cetak.',
     nothing: 'Tidak ada halaman yang cocok dengan pengaturan ini.',
     settings: 'Pengaturan',
     printer: 'Printer',
