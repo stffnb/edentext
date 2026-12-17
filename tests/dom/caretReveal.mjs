@@ -137,11 +137,16 @@ export async function checkScrollAnchor({ page: tab, check, mod }) {
     if (put !== null) sc.scrollTop += ed.view.coordsAtPos(at).top - (bar ? bar.getBoundingClientRect().bottom : top) - put;
     return Math.round(ed.view.coordsAtPos(at).top - top);
   }, [n, put]);
-  const caretHome = () => tab.evaluate(() => {
+  // No scroll to the caret: TipTap's focus scrolls a frame later and the pass after it
+  // shows the caret again (revealCaret.ts), which a busy WebKit ran after `marker` scrolled.
+  // `para`: the caret that far into the paragraph starting with it, else on page 1.
+  const caretHome = (para = null, into = 0) => tab.evaluate(([para, into]) => {
     const ed = document.querySelector('.tiptap-host .tiptap').editor;
-    ed.commands.focus();
-    ed.commands.setTextSelection(3);
-  });
+    let at = para ? null : 3;
+    ed.state.doc.descendants((p, off) => { if (at === null && p.isTextblock && p.textContent.startsWith(para)) at = off + into; return at === null; });
+    ed.commands.setTextSelection(at);
+    ed.commands.focus(null, { scrollIntoView: false });
+  }, [para, into]);
   const layout = async (item, menu) => {
     await tab.click('[data-tab="layout"]');
     await tab.click(`[data-cmd="${menu}"]`);
@@ -154,12 +159,18 @@ export async function checkScrollAnchor({ page: tab, check, mod }) {
   const quiet = () => tab.waitForTimeout(1500);
   const held = (label, a, b) => check(Math.abs(a - b) <= 3, `${label} keeps the text being read in place (marker ${a} → ${b})`);
   // Each change from a fresh place: the caret on page 1, P22 just below the window's top.
-  const setUp = async () => {
-    await caretHome();
+  // A pass still running from the step before may move it again: placed until it stays.
+  const setUp = async (para, into) => {
+    await caretHome(para, into);
     await tab.waitForTimeout(300);
-    await marker(22, 4);
-    await tab.waitForTimeout(300);
-    return marker(22, null);
+    let now;
+    for (let i = 0; i < 4; i++) {
+      const placed = await marker(22, 4);
+      await tab.waitForTimeout(300);
+      now = await marker(22, null);
+      if (Math.abs(now - placed) <= 1) break;
+    }
+    return now;
   };
   const withUndo = async (label, change, setUpAt = setUp) => {
     const was = await setUpAt();
@@ -210,19 +221,7 @@ export async function checkScrollAnchor({ page: tab, check, mod }) {
     await tab.mouse.down();
     await tab.mouse.move(grip.x, grip.y - 40, { steps: 5 });
     await tab.mouse.up();
-  }, async () => {
-    await tab.evaluate(() => {
-      const ed = document.querySelector('.tiptap-host .tiptap').editor;
-      let at = null;
-      ed.state.doc.descendants((p, off) => { if (at === null && p.isTextblock && p.textContent.startsWith('P23 ')) at = off + 1; return at === null; });
-      ed.commands.focus();
-      ed.commands.setTextSelection(at);
-    });
-    await tab.waitForTimeout(300);
-    await marker(22, 4);
-    await tab.waitForTimeout(300);
-    return marker(22, null);
-  });
+  }, () => setUp('P23 ', 1));
 
   // The header's distance: set in the header of the page below while it is open, and
   // from Insert ▸ Header & Footer options with every zone closed; each undone and redone.
@@ -327,8 +326,8 @@ export async function checkScrollAnchor({ page: tab, check, mod }) {
     const ed = document.querySelector('.tiptap-host .tiptap').editor;
     let at = null;
     ed.state.doc.descendants((p, off) => { if (at === null && p.isTextblock && p.textContent.startsWith('P12 ')) at = off + 3; return at === null; });
-    ed.commands.focus();
     ed.commands.setTextSelection(at);
+    ed.commands.focus(null, { scrollIntoView: false });
     const sc = ed.view.dom.closest('.editor');
     sc.scrollTop += ed.view.coordsAtPos(at).bottom - sc.getBoundingClientRect().bottom + 4;
   });
@@ -384,19 +383,7 @@ export async function checkScrollAnchor({ page: tab, check, mod }) {
   await tab.reload({ waitUntil: 'load' });
   await tab.waitForSelector('.tiptap');
   await settle(tab);
-  await withUndo('a section\'s column count', () => layout('columns-3', 'columns'), async () => {
-    await tab.evaluate(() => {
-      const ed = document.querySelector('.tiptap-host .tiptap').editor;
-      let at = null;
-      ed.state.doc.descendants((p, off) => { if (at === null && p.isTextblock && p.textContent.startsWith('P3 ')) at = off + 3; return at === null; });
-      ed.commands.focus();
-      ed.commands.setTextSelection(at);
-    });
-    await tab.waitForTimeout(300);
-    await marker(22, 4);
-    await tab.waitForTimeout(300);
-    return marker(22, null);
-  });
+  await withUndo('a section\'s column count', () => layout('columns-3', 'columns'), () => setUp('P3 ', 3));
 
   // A font the text above uses arriving after the first paint: the reading line stays. A
   // context of its own, as the renderer keeps a face it once loaded across reloads.
