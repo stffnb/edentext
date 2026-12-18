@@ -49,6 +49,7 @@ import { ScrollAnchor } from './extensions/scrollAnchor';
 import { LineHeight } from './extensions/lineHeight';
 import { ParagraphSpacing } from './extensions/paragraphSpacing';
 import { DropCapExtension } from './extensions/dropCap';
+import { ParagraphFrame } from './extensions/paragraphFrame';
 import { ParagraphBox } from './extensions/paragraphBox';
 import { BlockFontSize } from './extensions/blockFontSize';
 import { ParagraphStyle } from './extensions/paragraphStyle';
@@ -331,6 +332,8 @@ export const extensions = [
   ParagraphSpacing,
   // Drop caps (initials): ODF style:drop-cap, DOCX a w:framePr w:dropCap paragraph.
   DropCapExtension,
+  // A DOCX paragraph frame (w:framePr), kept verbatim for the round trip.
+  ParagraphFrame,
   // Paragraph background ("colored field") + borders ("colored rule line"); round-trips
   // to ODF fo:background-color/fo:border-* and DOCX w:shd/w:pBdr.
   ParagraphBox,

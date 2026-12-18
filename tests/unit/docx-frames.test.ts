@@ -12,6 +12,9 @@ import { buildOdt } from '../../src/lib/export/odt';
 import { convertUnsupportedImages } from '../../src/lib/import/imageFormats';
 import { strToU8, zipSync, unzipSync, strFromU8 } from 'fflate';
 import { docxOf, roundTrips, W_NS } from '../docxFixture';
+import { EMPTY_HF_SET } from '../../src/lib/storage/headerFooter';
+import { open } from '../trackChangesCases';
+import { hasXmllint, validateDocx } from '../schemaValidate';
 
 type N = any;
 
@@ -323,5 +326,75 @@ describe('an embedded object', () => {
       'word/media/image2.xyz': 'not a picture',
     });
     expect(imgs(res.content)).toEqual([[false, 192, 96, 'inline']]);
+  });
+});
+
+// A paragraph frame (w:framePr: a letterhead's logo, an address block) is read as the
+// paragraph's attributes and written back as they came, wherever the paragraph is.
+describe('paragraph frames', () => {
+  const PNG = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNwaDgAAAKEAYEml6crAAAAAElFTkSuQmCC'), (c) => c.charCodeAt(0));
+  const LOGO = { hSpace: '141', wrap: 'around', vAnchor: 'text', hAnchor: 'page', x: '7000', y: '1' };
+  const SIZED = { w: '2835', h: '567', hRule: 'exact', vSpace: '57', wrap: 'notBeside', hAnchor: 'margin', vAnchor: 'page', xAlign: 'right', yAlign: 'top', anchorLock: '1' };
+  const CELL = { wrap: 'around', hAnchor: 'text', vAnchor: 'text', x: '113', y: '57' };
+  const framePr = (f: Record<string, string>) => `<w:framePr ${Object.entries(f).map(([k, v]) => `w:${k}="${v}"`).join(' ')}/>`;
+  const p = (f: Record<string, string> | null, inner: string) => `<w:p>${f ? `<w:pPr><w:pStyle w:val="Normal"/>${framePr(f)}<w:jc w:val="left"/></w:pPr>` : ''}${inner}</w:p>`;
+  const text = (t: string) => `<w:r><w:t>${t}</w:t></w:r>`;
+  const pic = '<w:r><w:drawing><wp:inline><wp:extent cx="2160000" cy="648000"/><wp:docPr id="1" name="Logo"/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">'
+    + '<pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:blipFill><a:blip r:embed="rIdLogo"/></pic:blipFill></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>';
+  const body = p(SIZED, text('Framed body text')) + p(null, text('After it'))
+    + `<w:tbl><w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid><w:tr><w:tc>${p(CELL, text('Framed cell'))}</w:tc></w:tr></w:tbl>`
+    + '<w:sectPr><w:headerReference w:type="default" r:id="rIdH"/><w:footerReference w:type="default" r:id="rIdF"/><w:pgSz w:w="11906" w:h="16838"/>'
+    + '<w:pgMar w:top="1417" w:right="1417" w:bottom="1417" w:left="1417" w:header="708" w:footer="708"/></w:sectPr>';
+  const bytes = docxOf(body, { files: {
+    'word/_rels/document.xml.rels': rels(['rIdH', 'header', 'header1.xml'], ['rIdF', 'footer', 'footer1.xml']),
+    'word/header1.xml': `<?xml version="1.0"?><w:hdr ${NS}>${p(LOGO, pic)}${p(null, text('Sample Street 1'))}</w:hdr>`,
+    'word/_rels/header1.xml.rels': rels(['rIdLogo', 'image', 'media/logo.png']),
+    'word/footer1.xml': `<?xml version="1.0"?><w:ftr ${NS}>${p(LOGO, text('Framed footer text'))}</w:ftr>`,
+    'word/media/logo.png': PNG,
+  } });
+  // Each paragraph's text (a picture as <image>) with its frame, through cells.
+  const frames = (d: N): [string, unknown][] => collect(d, 'paragraph').map((n) => [(n.content ?? []).map((c: N) => c.text ?? `<${c.type}>`).join(''), n.attrs?.framePr ?? null]);
+  const want = { header: [['<image>', LOGO], ['Sample Street 1', null]], footer: [['Framed footer text', LOGO]],
+    body: [['Framed body text', SIZED], ['After it', null], ['Framed cell', CELL]] };
+
+  it('reads and writes them back in header, footer, body and table cell', async () => {
+    const res = importDocx(bytes);
+    const read = { header: frames(res.header), footer: frames(res.footer), body: frames(res.content) };
+    expect(read).toEqual(want);
+    const out = unzipSync(await buildDocx(res.content as N, undefined, 'portrait', { ...EMPTY_HF_SET, header: res.header, footer: res.footer, pageCount: 1 } as N));
+    const back = importDocx(zipSync(out));
+    expect({ header: frames(back.header), footer: frames(back.footer), body: frames(back.content) }).toEqual(want);
+    // In w:pPr after the keeps and before w:spacing and w:jc, as CT_PPrBase orders them.
+    for (const part of ['word/document.xml', 'word/header1.xml', 'word/footer1.xml']) {
+      const xml = strFromU8(out[part]);
+      expect(xml.match(/<w:pPr>(?:(?!<\/w:pPr>)[\s\S])*<w:framePr/g)?.length).toBe(part === 'word/document.xml' ? 2 : 1);
+      for (const pPr of xml.match(/<w:pPr>(?:(?!<\/w:pPr>)[\s\S])*<w:framePr[\s\S]*?<\/w:pPr>/g) ?? []) {
+        const order = [...pPr.matchAll(/<w:(\w+)/g)].map((m) => m[1]).filter((n) => n !== 'pPr');
+        const at = order.indexOf('framePr');
+        expect(order.slice(at + 1).some((n) => ['pStyle', 'keepNext', 'keepLines', 'pageBreakBefore'].includes(n)), `${part}: ${order}`).toBe(false);
+        expect(order.slice(0, at).some((n) => ['spacing', 'ind', 'jc', 'rPr', 'widowControl', 'numPr', 'tabs'].includes(n)), `${part}: ${order}`).toBe(false);
+      }
+      expect(xml).not.toMatch(/[\uE000-\uF8FF]/);
+    }
+    if (hasXmllint) expect(validateDocx(out).join('\n\n')).toBe('');
+  });
+
+  it('keeps the frame text and picture through ODT, which has no paragraph frame', async () => {
+    const res = importDocx(bytes);
+    const [, odt] = await roundTrips(res.content as N);
+    expect(frames(odt).map(([t]) => t)).toEqual(want.body.map(([t]) => t));
+    const header = importOdt(await buildOdt({ type: 'doc', content: [{ type: 'paragraph' }] } as N, undefined, 'portrait', { ...EMPTY_HF_SET, header: res.header, pageCount: 1 } as N)).header;
+    expect(frames(header).map(([t]) => t)).toEqual(want.header.map(([t]) => t));
+  });
+
+  // Enter carries the frame on, as both word processors keep a paragraph property; a copy keeps it too.
+  it('carries the frame to the paragraph Enter opens and through the clipboard HTML', () => {
+    const e = open({ type: 'doc', content: [{ type: 'paragraph', attrs: { framePr: LOGO }, content: [{ type: 'text', text: 'Logo' }] }] });
+    e.commands.setTextSelection(5);
+    e.commands.splitBlock();
+    expect(e.getJSON().content!.map((b) => b.attrs?.framePr ?? null)).toEqual([LOGO, LOGO]);
+    e.commands.setContent(e.getHTML());
+    expect(e.getJSON().content!.map((b) => b.attrs?.framePr ?? null)).toEqual([LOGO, LOGO]);
+    e.destroy();
   });
 });

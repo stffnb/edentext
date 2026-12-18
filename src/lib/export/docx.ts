@@ -56,6 +56,7 @@ import { parseCellPadding, DEFAULT_CELL_PADDING } from '../editor/extensions/tab
 import { cellTextFlow } from '../editor/extensions/tableCellAlign';
 import { parseTabStops, type TabAlign } from '../editor/extensions/tabStops';
 import { dropCapChars, normalizeDropCap } from '../editor/extensions/dropCap';
+import { FRAME_PR_KEYS, normalizeFramePr } from '../editor/extensions/paragraphFrame';
 import { emphasisToWord, isEmphasis, normalizeTextFxRaw, normalizeTextScale, runKerns, type TextEffectAttrs, type W14El } from '../editor/extensions/textEffects';
 import { isBidiEmbed } from '../utils/bidiEmbed';
 import { eastAsianForDocx, eastAsianToDocx, textCombineIdOf, textCombineOf, type EastAsianProps } from '../utils/eastAsianLayout';
@@ -4423,6 +4424,9 @@ function paragraphToDocx(node: TiptapNode, opts: ParaOpts = {}): Paragraph {
   const str = (v: unknown) => (typeof v === 'string' && v ? v : undefined);
   const blockLang = langProp(attrs.lang, attrs.langAsian);
   const hiddenMark = hiddenMarkOf(node);
+  // A paragraph frame read from a file goes back as it came, on the drop cap's path.
+  const frame = normalizeFramePr(attrs.framePr);
+  const framePr = frame ? FRAME_PR_KEYS.filter((k) => frame[k] != null).map((k) => `${k}=${frame[k]}`).join(' ') : '';
   // Unmarked text renders at the block's size and font; a run without its own takes the
   // style's in Word, so the block's goes onto the runs as well as the paragraph mark.
   const runForce: TextProps = { ...opts.force };
@@ -4446,7 +4450,7 @@ function paragraphToDocx(node: TiptapNode, opts: ParaOpts = {}): Paragraph {
       ...(attrs.breakBefore === 'none' ? [new TextRun(NOPGB)] : []),
       ...(opts.further ? [new TextRun(FURTHER)] : []),
       ...(indChars ? [new TextRun(`${INDC}${indChars}${INDC}`)] : []),
-      ...(typeof attrs.dropCapFrame === 'string' ? [new TextRun(`${DCAP}${attrs.dropCapFrame}${DCAP}`)] : []),
+      ...(typeof attrs.dropCapFrame === 'string' ? [new TextRun(`${DCAP}${attrs.dropCapFrame}${DCAP}`)] : framePr ? [new TextRun(`${DCAP}${framePr}${DCAP}`)] : []),
       ...(attrs.breakBefore === 'column' ? [new ColumnBreak()] : []),
       ...runs,
     ],

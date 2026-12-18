@@ -25,6 +25,7 @@ import { HEADER_SHADE } from '../editor/extensions/tableHeaderRow';
 import { cropOf, fitInlineImage, framePx, stackRank, wrapGap, wrapGapAttr, type ColorMode, type WrapGap } from '../editor/extensions/image';
 import { TEXTBOX_PADDING_CM, boxTextWidthCm } from '../editor/extensions/textBox';
 import { letters, normalizeDropCap, type DropCap } from '../editor/extensions/dropCap';
+import { FRAME_PR_KEYS, normalizeFramePr } from '../editor/extensions/paragraphFrame';
 import { formatTabStops } from '../editor/extensions/tabStops';
 import { normalizeTextScale, type CapsMode, type Emphasis, type LineStyle, type Relief } from '../editor/extensions/textEffects';
 import type { TextAnimation, TextCombine } from '../utils/eastAsianLayout';
@@ -2472,6 +2473,11 @@ function blockAttrs(ppr: Element | null, kind: BlockKind, headingLevel: number |
 
   const snap = fc(ppr, 'snapToGrid');
   if (snap && !onOff(snap)) attrs.snapToGrid = false;
+
+  // A paragraph frame (w:framePr) is kept as its attributes; the export writes it back.
+  const frame = fc(ppr, 'framePr');
+  const framePr = frame && normalizeFramePr(Object.fromEntries(FRAME_PR_KEYS.map((k) => [k, frame.getAttributeNS(W, k)])));
+  if (framePr) attrs.framePr = framePr;
 
   const ind = fc(ppr, 'ind');
   const right = ind ? intAttr(ind, W, 'right') ?? intAttr(ind, W, 'end') : null;

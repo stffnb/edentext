@@ -142,6 +142,7 @@ link-to-previous behavior, while a present empty part deliberately clears the zo
 
 ## Feature mapping
 
+A DOCX paragraph frame (`w:framePr`, not a drop cap's) is kept as the block's `framePr` (`paragraphFrame.ts`), CT_FramePr's attributes verbatim, and written back on the drop cap's `DCAP` path; Enter carries it on, as consecutive paragraphs with one frame share it in Word. The editor draws the paragraph in the flow, and ODT has no paragraph frame, so it keeps text and picture only.
 Map paragraphs, headings, lists, tables, inline content, fields, and frames to their semantic
 editor nodes. Keep fields' cached values where the editor cannot recalculate them. An index
 keeps its cached rows (text, level from the row's entry style, page numbers after the last
