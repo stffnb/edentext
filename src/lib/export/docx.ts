@@ -55,7 +55,7 @@ import { parseBorderAttr, type BorderLine, type BorderSide } from '../editor/ext
 import { parseCellPadding, DEFAULT_CELL_PADDING } from '../editor/extensions/tableCellPadding';
 import { cellTextFlow } from '../editor/extensions/tableCellAlign';
 import { parseTabStops, type TabAlign } from '../editor/extensions/tabStops';
-import { dropCapChars, normalizeDropCap } from '../editor/extensions/dropCap';
+import { dropCapChars, normalizeDropCap, type DropCap } from '../editor/extensions/dropCap';
 import { FRAME_PR_KEYS, normalizeFramePr } from '../editor/extensions/paragraphFrame';
 import { emphasisToWord, isEmphasis, normalizeTextFxRaw, normalizeTextScale, runKerns, type TextEffectAttrs, type W14El } from '../editor/extensions/textEffects';
 import { isBidiEmbed } from '../utils/bidiEmbed';
@@ -4466,7 +4466,7 @@ function paragraphToDocx(node: TiptapNode, opts: ParaOpts = {}): Paragraph {
       ...(attrs.breakBefore === 'none' ? [new TextRun(NOPGB)] : []),
       ...(opts.further ? [new TextRun(FURTHER)] : []),
       ...(indChars ? [new TextRun(`${INDC}${indChars}${INDC}`)] : []),
-      ...(typeof attrs.dropCapFrame === 'string' ? [new TextRun(`${DCAP}${attrs.dropCapFrame}${DCAP}`)] : framePr ? [new TextRun(`${DCAP}${framePr}${DCAP}`)] : []),
+      ...(typeof attrs.dropCapFrame === 'string' ? [new TextRun(`${DCAP}${[attrs.dropCapFrame, ...(oldFrame ? [oldFrame] : [])].join('|')}${DCAP}`)] : framePr ? [new TextRun(`${DCAP}${framePr}${DCAP}`)] : []),
       ...(attrs.breakBefore === 'column' ? [new ColumnBreak()] : []),
       ...runs,
     ],
@@ -4481,6 +4481,12 @@ function paragraphsToDocx(node: TiptapNode, opts: ParaOpts = {}): Paragraph[] {
   let lead = '';
   for (const c of content) { if (c.type !== 'text') break; lead += c.text ?? ''; }
   const n = cap ? dropCapChars(lead, cap) : 0;
+  // A recorded change of the drop cap alone goes on the cap's own paragraph (its frame), not
+  // the block's; a removed one has no paragraph left to carry it.
+  const format = node.attrs?.revFormat as RevFormat | null | undefined;
+  const { dropCap: _was, ...oldRest } = format?.old?.attrs ?? {};
+  const { dropCap: _is, ...liveRest } = node.attrs ?? {};
+  if (format?.old && !format.old.list && sameBlockFormat(blockFormat(node.type, liveRest), { ...format.old, attrs: oldRest })) node = { ...node, attrs: { ...node.attrs, revFormat: null } };
   if (!cap || !n) return [paragraphToDocx(node, opts)];
   const head: TiptapNode[] = [];
   const tail: TiptapNode[] = [];
@@ -4512,11 +4518,15 @@ function paragraphsToDocx(node: TiptapNode, opts: ParaOpts = {}): Paragraph[] {
     return { ...c, marks };
   });
   const a = node.attrs ?? {};
-  const frame = `dropCap=drop lines=${cap.lines} wrap=around vAnchor=text hAnchor=text${cap.distance ? ` hSpace=${cmToTwip(cap.distance)}` : ''}`;
-  const capNode: TiptapNode = { type: node.type, attrs: {
+  const capAttrs = (c: DropCap) => ({
     level: a.level, styleName: a.styleName, fontFamily: a.fontFamily, fontFamilyAsian: a.fontFamilyAsian, lang: a.lang, langAsian: a.langAsian,
-    dir: a.dir, breakBefore: a.breakBefore, spaceBefore: 0, spaceAfter: 0, lineHeight: `${Math.round(cap.lines * line * 10) / 10}pt`, dropCapFrame: frame,
-  }, content: sized };
+    dir: a.dir, breakBefore: a.breakBefore, spaceBefore: 0, spaceAfter: 0, lineHeight: `${Math.round(c.lines * line * 10) / 10}pt`,
+    dropCapFrame: `dropCap=drop lines=${c.lines} wrap=around vAnchor=text hAnchor=text${c.distance ? ` hSpace=${cmToTwip(c.distance)}` : ''}`,
+  });
+  const was = format?.old ? normalizeDropCap(format.old.attrs?.dropCap) : cap;
+  const capRev = format?.old && JSON.stringify(was) !== JSON.stringify(cap) ? (({ dropCapFrame, ...o }) => ({ ...format, id: `${format.id} cap`,
+    old: { type: node.type, attrs: { ...o, ...(dropCapFrame && was ? { framePr: Object.fromEntries(dropCapFrame.split(' ').map((kv) => kv.split('='))) } : {}) } } }))(capAttrs(was ?? cap)) : null;
+  const capNode: TiptapNode = { type: node.type, attrs: { ...capAttrs(cap), revFormat: capRev }, content: sized };
   const { dropCap: _drop, breakBefore: _break, ...rest } = a;
   return [paragraphToDocx(capNode, { ...opts, numbering: undefined }), paragraphToDocx({ ...node, attrs: rest, content: tail }, opts)];
 }

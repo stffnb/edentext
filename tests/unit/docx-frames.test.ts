@@ -453,4 +453,33 @@ describe('paragraph frames', () => {
     expect(xml).not.toMatch(/[-]/);
     if (hasXmllint) expect(validateDocx(out).join('\n\n')).toBe('');
   });
+
+  // A drop cap's change is its own paragraph's frame change: a cap the change added had no
+  // frame before, one of other lines another; the cap stays as it was where only the block changed.
+  it('keeps a recorded drop cap change on the cap paragraph, a framed paragraph beside it as it was', async () => {
+    const change = (old: string) => `<w:pPrChange w:id="9" w:author="A" w:date="2026-01-01T00:00:00Z"><w:pPr>${old}</w:pPr></w:pPrChange>`;
+    const capFrame = (lines: number) => framePr({ dropCap: 'drop', lines: String(lines), wrap: 'around', vAnchor: 'text', hAnchor: 'text' });
+    const cap = (lines: number, old: number | null | undefined, t: string, own = '') => `<w:p><w:pPr>${capFrame(lines)}`
+      + `${old === undefined ? '' : change(old ? capFrame(old) : '')}</w:pPr>${text(t[0])}</w:p><w:p>${own ? `<w:pPr>${own}</w:pPr>` : ''}${text(t.slice(1))}</w:p>`;
+    const body = cap(3, null, 'Added') + cap(3, 2, 'Lines') + cap(2, undefined, 'Kept', `<w:jc w:val="center"/>${change('<w:jc w:val="left"/>')}`)
+      + `<w:p><w:pPr>${framePr(SIZED)}<w:jc w:val="center"/>${change(`${framePr(LOGO)}<w:jc w:val="left"/>`)}</w:pPr>${text('Framed')}</w:p>`
+      + '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1417" w:right="1417" w:bottom="1417" w:left="1417"/></w:sectPr>';
+    // Text, drop cap lines now and before, frame now and before.
+    const caps = (d: N) => collect(d, 'paragraph').map((n) => { const old = n.attrs?.revFormat?.old?.attrs;
+      return [(n.content ?? []).map((c: N) => c.text).join(''), n.attrs?.dropCap?.lines ?? null, old ? old.dropCap?.lines ?? null : '-', n.attrs?.framePr ?? null, old ? old.framePr ?? null : '-']; });
+    const want = [['Added', 3, null, null, null], ['Lines', 3, 2, null, null], ['Kept', 2, 2, null, null], ['Framed', null, null, SIZED, LOGO]];
+    const res = importDocx(docxOf(body));
+    expect(caps(res.content)).toEqual(want);
+    const out = unzipSync(await buildDocx(res.content as N));
+    expect(caps(importDocx(zipSync(out)).content)).toEqual(want);
+    // The editor's removed cap has no paragraph left; the block's own change is no change then.
+    const removed = { type: 'doc', content: [{ type: 'paragraph', attrs: { revFormat: { id: '1', author: 'A', date: '', old: { type: 'paragraph', attrs: { dropCap: { lines: 3, length: 1, distance: 0, style: null } } } } },
+      content: [{ type: 'text', text: 'Removed' }] }] };
+    const gone = unzipSync(await buildDocx(removed as N));
+    expect(caps(importDocx(zipSync(gone)).content)).toEqual([['Removed', null, '-', null, '-']]);
+    for (const x of [out, gone]) {
+      expect(strFromU8(x['word/document.xml'])).not.toMatch(/[-]/);
+      if (hasXmllint) expect(validateDocx(x).join('\n\n')).toBe('');
+    }
+  });
 });

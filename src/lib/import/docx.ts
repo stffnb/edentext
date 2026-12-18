@@ -934,6 +934,7 @@ function openBookmarkMarks(ctx: Ctx): Mark[] {
 // w:dropCap); its runs move into the paragraph after it, which carries the cap. Their
 // size and lowering only fitted the frame, so they go.
 const DROP_CAPS = new WeakMap<Element, DropCap>();
+const DROP_CAP_CHANGES = new WeakMap<Element, Element>();
 function mergeDropCaps(children: Element[]): Element[] {
   const out: Element[] = [];
   for (let i = 0; i < children.length; i++) {
@@ -983,6 +984,8 @@ function mergeDropCaps(children: Element[]): Element[] {
     const cap = normalizeDropCap({ lines: Number(frame.getAttributeNS(W, 'lines') ?? 3), length: chars > 1 && /^\s/.test(after) ? 0 : chars,
       distance: space > 0 ? twipCm(space) : 0, style: style || null });
     if (cap) DROP_CAPS.set(next, cap);
+    const change = fc(ppr!, 'pPrChange');
+    if (cap && change) DROP_CAP_CHANGES.set(next, change);
   }
   return out;
 }
@@ -2267,7 +2270,17 @@ function convertParagraph(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault:
   if (level) attrs.level = level;
   const dropCap = DROP_CAPS.get(el);
   if (dropCap?.style) ctx.usedCharStyles.add(dropCap.style);
+  const capChange = DROP_CAP_CHANGES.get(el);
+  // A recorded change keeps the cap as it was: the cap paragraph's own w:pPrChange says how,
+  // else it is the cap of now.
+  if (capChange && !attrs.revFormat) attrs.revFormat = { id: capChange.getAttributeNS(W, 'id') ?? '', author: capChange.getAttributeNS(W, 'author') ?? '',
+    date: capChange.getAttributeNS(W, 'date') ?? '', old: blockFormat(node.type, attrs) };
   if (dropCap) attrs.dropCap = { ...dropCap, style: dropCap.style ? ctx.charStyleNames.get(dropCap.style) ?? dropCap.style : null };
+  const oldFrame = capChange ? fc(fc(capChange, 'pPr'), 'framePr') : null;
+  const was = !capChange ? attrs.dropCap : oldFrame && /^(?:drop|margin)$/.test(oldFrame.getAttributeNS(W, 'dropCap') ?? '')
+    ? normalizeDropCap({ ...attrs.dropCap as DropCap, lines: Number(oldFrame.getAttributeNS(W, 'lines') || 3), distance: Number(oldFrame.getAttributeNS(W, 'hSpace')) > 0 ? twipCm(Number(oldFrame.getAttributeNS(W, 'hSpace'))) : 0 }) : null;
+  const old = (attrs.revFormat as { old?: { attrs: Record<string, unknown> } } | undefined)?.old;
+  if (dropCap && old) { if (was) old.attrs.dropCap = was; else delete old.attrs.dropCap; }
   if (Object.keys(attrs).length) node.attrs = attrs;
   if (content.length) node.content = content;
   return node;
