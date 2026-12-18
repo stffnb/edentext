@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
 import type { TabAlign, TabStop } from '../editor/extensions/tabStops';
+import { FRAME_PR_KEYS, normalizeFramePr, type FramePr } from '../editor/extensions/paragraphFrame';
 import { isBidiEmbed, type BidiEmbed } from '../utils/bidiEmbed';
 import { isTextAnimation, isTextCombine, type TextAnimation, type TextCombine } from '../utils/eastAsianLayout';
 import { emphasisFromWord, RAW_OF, type CapsMode, type Emphasis, type Relief, type TextGlow, type TextOutline, type TextShadow, type W14El } from '../editor/extensions/textEffects';
@@ -361,6 +362,7 @@ export class DocxStyles {
   private ownBidi = new Map<string, boolean>(); // style's own w:pPr/w:bidi
   private defaultsBidi: boolean | null = null; // docDefaults w:pPrDefault/w:bidi
   private ownTabs = new Map<string, Element>(); // style's own w:pPr/w:tabs
+  private ownFrame = new Map<string, FramePr>(); // style's own w:pPr/w:framePr, its attributes
   private ownCellMar = new Map<string, Element>(); // table style's own w:tblPr/w:tblCellMar
   private ownBidiVisual = new Map<string, Element>(); // table style's own w:tblPr/w:bidiVisual
   private ownTblInd = new Map<string, Element>(); // table style's own w:tblPr/w:tblInd
@@ -458,6 +460,9 @@ export class DocxStyles {
       if (bd) this.ownBidi.set(id, toggle(bd));
       const tabs = ppr && firstChild(ppr, 'tabs');
       if (tabs) this.ownTabs.set(id, tabs);
+      const frame = ppr && firstChild(ppr, 'framePr');
+      const framePr = frame && normalizeFramePr(Object.fromEntries(FRAME_PR_KEYS.map((k) => [k, frame.getAttributeNS(W, k)])));
+      if (framePr) this.ownFrame.set(id, framePr);
       const ind = ppr && firstChild(ppr, 'ind');
       if (ind) {
         const left = parseInt(ind.getAttributeNS(W, 'left') ?? ind.getAttributeNS(W, 'start') ?? '', 10);
@@ -733,6 +738,18 @@ export class DocxStyles {
     const base = this.paragraphTabs(this.basedOn.get(styleId) ?? null, seen);
     const own = this.ownTabs.get(styleId);
     return own ? applyTabs(base, own) : base;
+  }
+
+  // The style's own paragraph frame (w:framePr), as the file states it.
+  paragraphOwnFramePr(styleId: string | null | undefined): FramePr | null {
+    return (styleId && this.ownFrame.get(styleId)) || null;
+  }
+
+  // w:framePr along the w:basedOn chain, the nearest declaration whole.
+  paragraphFramePr(styleId: string | null | undefined, seen = new Set<string>()): FramePr | null {
+    if (!styleId || seen.has(styleId)) return null;
+    seen.add(styleId);
+    return this.ownFrame.get(styleId) ?? this.paragraphFramePr(this.basedOn.get(styleId) ?? null, seen);
   }
 
   // w:contextualSpacing along the w:basedOn chain: the style drops its own spacing

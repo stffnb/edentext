@@ -1968,6 +1968,10 @@ function collectStyleSheet(ctx: Ctx): StyleSheet {
       if (k === 'keepNext' && v && resolved === false) style.para.keepNext = false;
     }
     if (!parentId && style.para.tabStops === 'none') delete style.para.tabStops;
+    // A paragraph frame (w:framePr) is the style's own, as the file states it; its children
+    // inherit it through the parent chain.
+    const frame = ctx.styles.paragraphOwnFramePr(id);
+    if (frame) style.para.framePr = frame;
     const contextual = ctx.styles.paragraphContextualSpacing(id);
     if (contextual !== ctx.styles.paragraphContextualSpacing(parentId)) style.para.contextualSpacing = contextual;
     const level = /^Heading (\d+)$/.exec(name);
@@ -2187,6 +2191,12 @@ function convertParagraph(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault:
   const stops = directTabs ? formatTabStops(applyTabs(ctx.styles.paragraphTabs(styleId), directTabs)) : styleTabs;
   if (stops && !(styled && stops === styleTabs)) attrs.tabStops = stops;
   else if (!stops && styled && styleTabs) attrs.tabStops = 'none';
+  // A paragraph frame: a body block's style keeps its own (the style sheet writes it back);
+  // a block without a style name carries the chain's, unless it states one itself.
+  if (!styled && attrs.framePr == null) {
+    const frame = ctx.styles.paragraphFramePr(styleId);
+    if (frame) attrs.framePr = frame;
+  }
   const baseRun = ctx.styles.paragraphRun(styleId);
   const name = styleId && kind === 'body' ? ctx.styleNames.get(styleId) : undefined;
   // A block that cannot carry its style's name — one in a cell or a text box — has to

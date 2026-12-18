@@ -12,6 +12,7 @@ import { cssColor, normalizeColor } from '../utils/color';
 import { featuresCss, normalizeFeatures } from '../utils/fontFeatures';
 import type { TextAnimation, TextCombine } from '../utils/eastAsianLayout';
 import { cssBorder, parseBorderAttr, rulePad } from '../editor/extensions/tableCellBorders';
+import type { FramePr } from '../editor/extensions/paragraphFrame';
 
 const MAX_STYLE_NAME_LENGTH = 256;
 
@@ -63,6 +64,9 @@ export type ParaProps = {
   // Tab stops in the block attr's form ('6c;12r.'); a block's own set replaces them
   // (as in ODF; the DOCX export clears the style's it lacks). Lent to blocks without own.
   tabStops?: string;
+  // A DOCX paragraph frame (w:framePr) the style states, kept verbatim and written back
+  // to DOCX only; children inherit it. Not drawn (paragraphFrame.ts).
+  framePr?: FramePr;
 };
 
 export type TextProps = {

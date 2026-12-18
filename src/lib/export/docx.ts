@@ -2018,6 +2018,8 @@ function txbxBlockPPr(node: TiptapNode, indentTwip: number, numPr: string): stri
   // CT_PPr puts both right after the style; an explicit off overrides a heading's keep.
   if (typeof attrs.keepNext === 'boolean') pPr.push(attrs.keepNext ? '<w:keepNext/>' : '<w:keepNext w:val="0"/>');
   if (attrs.keepLines === true) pPr.push('<w:keepLines/>');
+  const frame = framePrPayload(attrs.framePr);
+  if (frame) pPr.push(framePrXml(frame));
   if (attrs.widowControl === false) pPr.push('<w:widowControl w:val="0"/>');
   pPr.push(numPr, txbxPPrXml({ ...attrs, hiddenMark: hiddenMarkOf(node) ?? null }, indentTwip, blockPt(node)));
   return pPr.join('');
@@ -4116,6 +4118,16 @@ function applyBidiDocx(bytes: Uint8Array): Uint8Array {
   return zipSync(out);
 }
 
+// A paragraph frame as the marker payload ('w=2835 hRule=exact'), in CT_FramePr's order, and
+// that payload as the element.
+function framePrPayload(v: unknown): string {
+  const frame = normalizeFramePr(v);
+  return frame ? FRAME_PR_KEYS.filter((k) => frame[k] != null).map((k) => `${k}=${frame[k]}`).join(' ') : '';
+}
+function framePrXml(payload: string): string {
+  return `<w:framePr ${payload.split(' ').map((kv) => `w:${kv.replace('=', '="')}"`).join(' ')}/>`;
+}
+
 const FURTHER_NUMPR = '<w:numPr><w:ilvl w:val="0"/><w:numId w:val="0"/></w:numPr>';
 
 // Paragraph flags the docx package does not expose, each with the w:pPr children that
@@ -4149,10 +4161,13 @@ function applyParagraphFlagsDocx(bytes: Uint8Array): Uint8Array {
       if (indc) p = p.replace(indc[0], '').replace(/<w:ind\b/, `$&${indAttrs}`);
       const dcap = new RegExp(`<w:r>(?:(?!</w:r>)[\\s\\S])*${DCAP}([^${DCAP}]*)${DCAP}(?:(?!</w:r>)[\\s\\S])*</w:r>`).exec(p);
       if (dcap) {
-        const frame = `<w:framePr ${dcap[1].split(' ').map((kv) => `w:${kv.replace('=', '="')}"`).join(' ')}/>`;
+        const [live, old] = dcap[1].split('|');
         p = p.replace(dcap[0], '');
+        // The old w:pPr of a recorded change first: the live one's pattern would reach into it.
+        const was = old && /<w:pPrChange\b[^>]*><w:pPr>[\s\S]*?(?=<w:(?:widowControl|numPr|suppressLineNumbers|pBdr|shd|tabs|suppressAutoHyphens|kinsoku|wordWrap|overflowPunct|topLinePunct|autoSpaceDE|autoSpaceDN|bidi|adjustRightInd|snapToGrid|spacing|ind|contextualSpacing|mirrorIndents|suppressOverlap|jc|textDirection|textAlignment|textboxTightWrap|outlineLvl|divId|cnfStyle)\b|<\/w:pPr>)/.exec(p);
+        if (was) p = p.replace(was[0], `${was[0]}${framePrXml(old)}`);
         const pPr = /<w:pPr>[\s\S]*?(?=<w:(?:widowControl|numPr|suppressLineNumbers|pBdr|shd|tabs|suppressAutoHyphens|kinsoku|wordWrap|overflowPunct|topLinePunct|autoSpaceDE|autoSpaceDN|bidi|adjustRightInd|snapToGrid|spacing|ind|contextualSpacing|mirrorIndents|suppressOverlap|jc|textDirection|textAlignment|textboxTightWrap|outlineLvl|divId|cnfStyle|rPr|sectPr|pPrChange)\b|<\/w:pPr>)/.exec(p);
-        p = pPr ? p.replace(pPr[0], `${pPr[0]}${frame}`) : p.replace(/^(<w:p\b[^>]*>)/, `$1<w:pPr>${frame}</w:pPr>`);
+        if (live) p = pPr ? p.replace(pPr[0], `${pPr[0]}${framePrXml(live)}`) : p.replace(/^(<w:p\b[^>]*>)/, `$1<w:pPr>${framePrXml(live)}</w:pPr>`);
       }
       for (const f of flags) {
         if (!p.includes(f.mark)) continue;
@@ -4424,9 +4439,10 @@ function paragraphToDocx(node: TiptapNode, opts: ParaOpts = {}): Paragraph {
   const str = (v: unknown) => (typeof v === 'string' && v ? v : undefined);
   const blockLang = langProp(attrs.lang, attrs.langAsian);
   const hiddenMark = hiddenMarkOf(node);
-  // A paragraph frame read from a file goes back as it came, on the drop cap's path.
-  const frame = normalizeFramePr(attrs.framePr);
-  const framePr = frame ? FRAME_PR_KEYS.filter((k) => frame[k] != null).map((k) => `${k}=${frame[k]}`).join(' ') : '';
+  // A paragraph frame read from a file goes back as it came, on the drop cap's path; a
+  // recorded format change's old frame rides after a '|', for the w:pPrChange's w:pPr.
+  const oldFrame = format && !noForm ? framePrPayload(format.old?.attrs?.framePr) : '';
+  const framePr = [framePrPayload(attrs.framePr), ...(oldFrame ? [oldFrame] : [])].join('|');
   // Unmarked text renders at the block's size and font; a run without its own takes the
   // style's in Word, so the block's goes onto the runs as well as the paragraph mark.
   const runForce: TextProps = { ...opts.force };
@@ -5386,7 +5402,7 @@ function numberingStyleXml(name: string): string {
 const FACTORY_EXTRAS = /<w:style w:type="(?:paragraph|character)" w:styleId="(TOC[1-9]|Bibliography|Caption|LineNumber)">.*?<\/w:style>/g;
 
 // The text-flow flags of a paragraph style the package cannot write (an off keep, widow
-// control), in CT_PPrBase's order; the keeps already there go first.
+// control) and its paragraph frame, in CT_PPrBase's order; the keeps already there go first.
 function styleFlowXml(style: Style, sheet: StyleSheet): string {
   const p = style.para;
   const heading = !!style.outlineLevel;
@@ -5396,6 +5412,8 @@ function styleFlowXml(style: Style, sheet: StyleSheet): string {
   else if (p.keepNext === false || heading) out.push('<w:keepNext w:val="0"/>');
   if (p.keepLines != null) out.push(p.keepLines ? '<w:keepLines/>' : '<w:keepLines w:val="0"/>');
   if (p.pageBreakBefore != null) out.push(p.pageBreakBefore ? '<w:pageBreakBefore/>' : '<w:pageBreakBefore w:val="0"/>');
+  const frame = framePrPayload(p.framePr);
+  if (frame) out.push(framePrXml(frame));
   if (p.widowControl != null) out.push(p.widowControl ? '<w:widowControl/>' : '<w:widowControl w:val="0"/>');
   return out.join('');
 }
@@ -5405,7 +5423,7 @@ function withStyleFlow(stylesXml: string, id: string, flags: string): string {
   if (!style) return stylesXml;
   let next: string;
   if (style.includes('<w:pPr>')) {
-    next = style.replace(/<w:pPr>[\s\S]*?<\/w:pPr>/, (pPr) => `<w:pPr>${flags}${pPr.slice(7).replace(/<w:(keepNext|keepLines|pageBreakBefore|widowControl)\b[^>]*\/>/g, '')}`);
+    next = style.replace(/<w:pPr>[\s\S]*?<\/w:pPr>/, (pPr) => `<w:pPr>${flags}${pPr.slice(7).replace(/<w:(keepNext|keepLines|pageBreakBefore|framePr|widowControl)\b[^>]*\/>/g, '')}`);
   } else {
     const at = style.includes('<w:rPr>') ? '<w:rPr>' : '</w:style>';
     next = style.replace(at, `<w:pPr>${flags}</w:pPr>${at}`);
@@ -5822,7 +5840,7 @@ export async function buildDocx(
     ...indexLevelStylesXml(withZones, ownStyles),
   ], ownStyles, new Map(
     Object.values(styles.paragraph)
-      .filter((st) => st.para.keepNext === false || st.para.keepLines === false || st.para.widowControl != null || st.para.pageBreakBefore === false)
+      .filter((st) => st.para.keepNext === false || st.para.keepLines === false || st.para.widowControl != null || st.para.pageBreakBefore === false || !!framePrPayload(st.para.framePr))
       .map((st) => [docxStyleId(st.name), styleFlowXml(st, styles)])));
   const linked = applyOutlineNumberingDocx(applyListStylesDocx(styled, num.styleLinks()), outlineIndex);
   const formulas = applyPictureBulletsDocx(applyFormulasDocx(applyTextBoxesDocx(linked, docTextBoxes), docFormulas));

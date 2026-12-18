@@ -397,4 +397,60 @@ describe('paragraph frames', () => {
     expect(e.getJSON().content!.map((b) => b.attrs?.framePr ?? null)).toEqual([LOGO, LOGO]);
     e.destroy();
   });
+  // A frame a paragraph style states (a letter template's address block) stays the style's,
+  // inherited along w:basedOn; a paragraph without a style name (in a cell) carries the chain's.
+  it('keeps a paragraph style\'s frame, inherited through basedOn, without doubling it', async () => {
+    const style = (id: string, basedOn: string, pPr: string) => `<w:style w:type="paragraph" w:styleId="${id}"><w:name w:val="${id}"/>`
+      + `<w:basedOn w:val="${basedOn}"/><w:pPr>${pPr}</w:pPr></w:style>`;
+    const styles = '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>'
+      + style('Address', 'Normal', `<w:keepNext/>${framePr(LOGO)}<w:jc w:val="left"/>`) + style('Sender', 'Address', '<w:jc w:val="right"/>')
+      + style('Mark', 'Sender', `<w:keepNext w:val="0"/>${framePr(SIZED)}<w:widowControl w:val="0"/>`);
+    const sp = (id: string, t: string) => `<w:p><w:pPr><w:pStyle w:val="${id}"/></w:pPr>${text(t)}</w:p>`;
+    const body = sp('Address', 'A') + sp('Sender', 'S') + sp('Mark', 'M') + p(null, text('Plain'))
+      + `<w:tbl><w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid><w:tr><w:tc>${sp('Sender', 'Cell')}</w:tc></w:tr></w:tbl>`;
+    const own = (r: N) => ['Address', 'Sender', 'Mark'].map((n) => r.styles.paragraph[n]?.para.framePr ?? null);
+    const read = [['A', null], ['S', null], ['M', null], ['Plain', null], ['Cell', LOGO]];
+    const res = importDocx(docxOf(body, { styles }));
+    expect(own(res)).toEqual([LOGO, null, SIZED]);
+    expect(frames(res.content)).toEqual(read);
+    const out = unzipSync(await buildDocx(res.content as N, undefined, 'portrait', undefined, null, 'A4', res.styles));
+    const back = importDocx(zipSync(out));
+    expect(own(back)).toEqual([LOGO, null, SIZED]);
+    expect(frames(back.content)).toEqual(read);
+    // Each frame once: the two styles' in styles.xml, the cell's on its paragraph.
+    expect(strFromU8(out['word/styles.xml']).match(/<w:framePr\b/g)?.length).toBe(2);
+    expect(strFromU8(out['word/document.xml']).match(/<w:framePr\b/g)?.length).toBe(1);
+    if (hasXmllint) expect(validateDocx(out).join('\n\n')).toBe('');
+    // ODT has no paragraph frame; the styles and text get through.
+    const [, odt] = await roundTrips(res.content as N, res.styles);
+    expect(frames(odt).map(([t]) => t)).toEqual(read.map(([t]) => t));
+  });
+
+  // A recorded paragraph format change keeps the frame its old w:pPr had, in the body and in
+  // a text box, which writes its paragraphs itself.
+  it('keeps the old frame of a recorded format change, also in a text box', async () => {
+    const change = (old: string) => `<w:pPrChange w:id="7" w:author="A" w:date="2026-01-01T00:00:00Z"><w:pPr>${old}</w:pPr></w:pPrChange>`;
+    const para = (live: Record<string, string> | null, old: Record<string, string> | null, t: string) =>
+      `<w:p><w:pPr>${live ? framePr(live) : ''}<w:jc w:val="center"/>${change(`${old ? framePr(old) : ''}<w:jc w:val="left"/>`)}</w:pPr>${text(t)}</w:p>`;
+    const box = '<w:p><w:r><w:drawing><wp:anchor allowOverlap="1"><wp:positionH relativeFrom="column"><wp:posOffset>0</wp:posOffset></wp:positionH>'
+      + '<wp:positionV relativeFrom="paragraph"><wp:posOffset>0</wp:posOffset></wp:positionV><wp:extent cx="3600000" cy="720000"/><wp:wrapSquare wrapText="bothSides"/><wp:docPr id="1" name="Box"/>'
+      + '<a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:wsp><wps:cNvSpPr txBox="1"/>'
+      + '<wps:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="3600000" cy="720000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></wps:spPr>'
+      + `<wps:txbx><w:txbxContent>${p(CELL, text('Boxed'))}${para(LOGO, SIZED, 'Boxed change')}</w:txbxContent></wps:txbx><wps:bodyPr/></wps:wsp>`
+      + '</a:graphicData></a:graphic></wp:anchor></w:drawing></w:r></w:p>';
+    const body = para(SIZED, LOGO, 'Moved') + para(null, CELL, 'Unframed') + para(LOGO, null, 'Framed') + box
+      + '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1417" w:right="1417" w:bottom="1417" w:left="1417"/></w:sectPr>';
+    // Text, frame now and frame before, of each paragraph a change or a box holds.
+    const changes = (d: N) => collect(d, 'paragraph').filter((n) => !n.content?.some((c: N) => c.type === 'textBox'))
+      .map((n) => [(n.content ?? []).map((c: N) => c.text).join(''), n.attrs?.framePr ?? null, n.attrs?.revFormat ? n.attrs.revFormat.old?.attrs?.framePr ?? null : '-']);
+    const want = [['Moved', SIZED, LOGO], ['Unframed', null, CELL], ['Framed', LOGO, null], ['Boxed', CELL, '-'], ['Boxed change', LOGO, SIZED]];
+    const res = importDocx(docxOf(body));
+    expect(changes(res.content)).toEqual(want);
+    const out = unzipSync(await buildDocx(res.content as N));
+    expect(changes(importDocx(zipSync(out)).content)).toEqual(want);
+    const xml = strFromU8(out['word/document.xml']);
+    expect(xml.match(/<w:pPrChange\b[^>]*><w:pPr>(?:(?!<\/w:pPr>)[\s\S])*<w:framePr\b/g)?.length).toBe(3);
+    expect(xml).not.toMatch(/[-]/);
+    if (hasXmllint) expect(validateDocx(out).join('\n\n')).toBe('');
+  });
 });
