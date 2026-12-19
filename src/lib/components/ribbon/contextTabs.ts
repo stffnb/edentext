@@ -22,7 +22,8 @@ export function inTextBox(editor: Editor): boolean {
 }
 
 export function contextualTabs(editor: Editor | null, hfActive: HfZone | null): Tab[] {
-  if (!editor) return [];
+  // The zone's tab follows the open zone alone: its editor is briefly none while it mounts.
+  if (!editor) return hfActive ? ['headerFooter'] : [];
   return [
     ...(editor.isActive('table') ? (['tableDesign', 'tableLayout'] as const) : []),
     ...(selectedNodeName(editor) === 'image' ? (['pictureFormat'] as const) : []),
