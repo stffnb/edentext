@@ -31,6 +31,7 @@ import { paragraphMark } from './paragraphMark.mjs';
 import { emptyMark } from './emptyMark.mjs';
 import { pageFill } from './pageFill.mjs';
 import { tableBreak } from './tableBreak.mjs';
+import { layoutConsistency } from './layoutConsistency.mjs';
 
 const PORT = +(process.env.DOM_PORT ?? 4185);
 const { check, failures } = checker();
@@ -4442,6 +4443,8 @@ try {
   await pageFill(browser, PORT, check, pageErrors).catch((err) => check(false, `page fill threw: ${err.message ?? err}`));
   // Rows added or deleted above a table's page break leave no row in a margin (tableBreak.mjs).
   await tableBreak(browser, PORT, check, pageErrors).catch((err) => check(false, `table break threw: ${err.message ?? err}`));
+  // After each of a seeded series of edits the pages paint as a second tab paints the document afresh.
+  await layoutConsistency(browser, PORT, check, pageErrors).catch((err) => check(false, `layout consistency threw: ${err.message ?? err}`));
 
 } catch (err) {
   const at = (err.stack ?? '').split('\n').filter((l) => l.includes('dom/run.mjs')).map((l) => l.trim().replace(/^at /, '')).join(' ← ');
