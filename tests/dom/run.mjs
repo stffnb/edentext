@@ -26,6 +26,7 @@ import { listStartUi } from './listStartUi.mjs';
 import { tableCaret } from './tableCaret.mjs';
 import { floatingContrast } from './floatingContrast.mjs';
 import { bandScroll } from './bandScroll.mjs';
+import { paragraphFrames } from './paragraphFrames.mjs';
 
 const PORT = +(process.env.DOM_PORT ?? 4185);
 const { check, failures } = checker();
@@ -4391,6 +4392,8 @@ try {
   await floatingContrast(browser, PORT, check, pageErrors).catch((err) => check(false, `floating contrast threw: ${err.message ?? err}`));
   // A band and a tab strip wider than the window: edge chevrons, the wheel sideways, the open tab in view, right to left too (bandScroll.mjs).
   await bandScroll(browser, PORT, check, pageErrors).catch((err) => check(false, `band scroll threw: ${err.message ?? err}`));
+  // A header's paragraph frame stands where the file places it, the address beside it and the body under the address (paragraphFrames.mjs).
+  await paragraphFrames(browser, PORT, check, pageErrors).catch((err) => check(false, `paragraph frames threw: ${err.message ?? err}`));
 
 } catch (err) {
   const at = (err.stack ?? '').split('\n').filter((l) => l.includes('dom/run.mjs')).map((l) => l.trim().replace(/^at /, '')).join(' ← ');

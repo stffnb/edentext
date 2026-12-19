@@ -5,6 +5,7 @@
   import { Editor, type Content } from '@tiptap/core';
   import { layOutZoneTabs, zoneDefaultStops } from '../editor/extensions/tabStops';
   import { FORCE_PAGE_RECALC, placeZoneFrames } from '../editor/extensions/pageBreaks';
+  import { fitFrameOverhang, type FrameGeometry } from '../editor/extensions/paragraphFrame';
   import { setPageLabels, zoneOpened } from '../editor/extensions/pageField';
   import { zoneExtensions } from '../editor/extensions';
   import { scrollMarginBelowBar } from '../editor/extensions/overlay';
@@ -121,8 +122,9 @@
   // Minimum zone height (~one 12pt line), so a thin margin band (footer distance ≥
   // bottom margin, as some Word docs have) still renders instead of collapsing to 0.
   const MIN_ZONE_PX = 20;
-  // Schema for the read-only editors the inactive zones are cloned from.
-  const renderExts = zoneExtensions();
+  // The read-only editors the inactive zones are cloned from, one per section's page, which
+  // their paragraph frames are placed on (paragraphFrame.ts).
+  const renderExts = (index: number) => zoneExtensions('', false, () => frameGeoOf(sectionFirstPage(index)));
 
   // All geometry is in unscaled document px — the layer lives inside the scaled
   // .paper, so the zoom transform applies to it identically to the page background.
@@ -191,6 +193,17 @@
     const height = clip ?? Math.max(MIN_ZONE_PX, cmToPx(m.bottom) - dist.footer);
     const top = box.top + box.height - dist.footer - height;
     return { top, left, width, height };
+  }
+  // The page a zone's paragraph frames stand on, and where the zone sits on it: the frames
+  // are placed from these variables, so a clone moved to another page follows its zone.
+  function frameGeoOf(page: number): FrameGeometry {
+    const box = boxOf(page), m = marginsOf(page);
+    const swap = m.mirrored && isLeftPage(pageNumberAt(page));
+    return { pageW: box.width, pageH: box.height, left: cmToPx(swap ? m.right : m.left), right: cmToPx(swap ? m.left : m.right), top: cmToPx(m.top), bottom: cmToPx(m.bottom) };
+  }
+  function frameVarsOf(page: number, zoneTop: number): string {
+    const g = frameGeoOf(page);
+    return ` --hf-page-x: ${g.left}px; --hf-page-w: ${g.pageW}px; --hf-page-h: ${g.pageH}px; --hf-margin-t: ${g.top}px; --hf-margin-b: ${g.bottom}px; --hf-page-y: ${zoneTop}px;`;
   }
   // The active (edited) zone grows to fit its content, keeping the anchored edge fixed
   // (footer bottom at footerDistPx, header top at headerDistPx) so the boundary line
@@ -279,10 +292,35 @@
     palette = now;
     for (const ed of stored) ed.view.dispatch(ed.state.tr);
   }
+  // A new page setup places the paragraph frames anew: their decorations read it.
+  let frameGeoKey = '';
+  $effect(() => {
+    const key = JSON.stringify([sets.map((_, i) => frameGeoOf(sectionFirstPage(i))), frameGeoOf(editingPage)]);
+    if (key === frameGeoKey) return;
+    frameGeoKey = key;
+    untrack(() => {
+      for (const ed of [...stored, ...(hfEditor ? [hfEditor] : [])]) if (!ed.isDestroyed) ed.view.dispatch(ed.state.tr.setMeta('addToHistory', false));
+    });
+  });
   // One frame for all zones: each bump clones every zone into every page and re-measures.
   let bumpFrame = 0;
   const bump = () => {
-    bumpFrame ||= requestAnimationFrame(() => { bumpFrame = 0; sourceVersion++; });
+    bumpFrame ||= requestAnimationFrame(() => { bumpFrame = 0; fitSources(); sourceVersion++; });
+  };
+  // A paragraph frame's foot below a zone's text is taken back (fitFrameOverhang): on the
+  // source's wrapper too (scrollFree), the measuring box's flex item, which holds the float.
+  // A picture landing or a font arriving changes it unseen by the mutation observer.
+  function fitSources(): boolean {
+    let changed = false;
+    for (const src of Object.values(sources)) {
+      const over = fitFrameOverhang(src), wrap = src.parentElement, m = over ? `${-over}px` : '';
+      if (wrap && wrap.style.marginBottom !== m) { wrap.style.marginBottom = m; changed = true; }
+    }
+    return changed;
+  }
+  let fitFrame = 0;
+  const fitSoon = () => {
+    fitFrame ||= requestAnimationFrame(() => { fitFrame = 0; if (fitSources()) bump(); });
   };
   // A zone that never scrolls: where the engine lacks overflow-anchor (WebKit), ProseMirror
   // otherwise records the scroll position around each update, a forced layout per zone.
@@ -300,7 +338,7 @@
   }
 
   function staticZone(node: HTMLElement, [id, doc]: [string, HfDoc]) {
-    const ed = new Editor({ element: { mount: scrollFree(node) }, editable: false, extensions: renderExts, content: doc as Content });
+    const ed = new Editor({ element: { mount: scrollFree(node) }, editable: false, extensions: renderExts(Number(id.split(':')[0]) || 0), content: doc as Content });
     stored.add(ed);
     // NodeViews settle after the first render (an image's size, a box's layout).
     const mo = new MutationObserver(bump);
@@ -347,6 +385,7 @@
       return Math.abs(h - el.offsetHeight) < 1 ? Math.round(h * 100) / 100 : el.offsetHeight;
     };
     const read = () => {
+      if (root.querySelector('[data-frame-place]')) fitSoon();
       const next = setSig.map((_, i) => HF_ZONE_KEYS.map((_, k) => heightOf(boxes[i * n + k])));
       if (String(next) !== String(untrack(() => sourceHeights))) sourceHeights = next;
       // A copy no longer shown keeps its height while the zone and the fonts stay as they
@@ -628,7 +667,11 @@
   // A frame placed against the page takes its top from there (--page-y); the zone's own
   // distance below the page top is what its layer subtracts.
   const pageVar = (b: { top: number }, page: number) =>
-    ` --hf-page-y: ${b.top - boxOf(page).top}px; --hf-body-y: ${bodyTopOf(page)}px;`;
+    frameVarsOf(page, b.top - boxOf(page).top) + ` --hf-body-y: ${bodyTopOf(page)}px;`;
+  // A measuring copy stands where its section's first page has the zone: a header at its
+  // distance; a footer's top depends on its height, so its frames measure from the page top.
+  const measureVar = (index: number, key: HfZoneKey) =>
+    frameVarsOf(sectionFirstPage(index), key.startsWith('header') ? distancesOf(sectionFirstPage(index)).header : 0);
 
 
   // Page, the page count and chapter map (only where the zone shows them), its source
@@ -651,7 +694,7 @@
         tabQueue.clear();
         for (const z of zones) { tabsDirty.delete(z); tabsWidth.set(z, z.style.width); }
         layOutZoneTabs(zones);
-        for (const root of zones.flatMap((z) => Array.from(z.querySelectorAll<HTMLElement>('.tiptap')))) placeZoneFrames(root);
+        for (const root of zones.flatMap((z) => Array.from(z.querySelectorAll<HTMLElement>('.tiptap')))) { placeZoneFrames(root); fitFrameOverhang(root); }
       });
     }
     tabQueue.add(node);
@@ -825,7 +868,7 @@
     const ed = new Editor({
       element: mount,
       extensions: [
-        ...zoneExtensions(zone === 'header' ? t().hf.headerPlaceholder : t().hf.footerPlaceholder, true),
+        ...zoneExtensions(zone === 'header' ? t().hf.headerPlaceholder : t().hf.footerPlaceholder, true, () => frameGeoOf(editingPage)),
         ZoneHistory.configure({ body: () => bodyEditor, id: liveId }),
       ],
       content: startingDoc(editingIndex, zone, editingVariant, editingPage) as Content,
@@ -835,6 +878,7 @@
       // dispatches then would tick state while Svelte is still flushing.
       onTransaction: ({ editor }) => {
         placeZoneFrames(editor.view.dom as HTMLElement);
+        fitFrameOverhang(editor.view.dom as HTMLElement);
         queueMicrotask(() => hfTick++);
       },
       // A picture fetched for a paste here lands when the zone is next open or edited; one
@@ -975,7 +1019,7 @@
     }
     // Content height (unscaled by the zoom transform) drives the active zone's frame.
     const tt = liveMount.querySelector('.tiptap') as HTMLElement | null;
-    activeContentPx = tt ? tt.offsetHeight : 0;
+    activeContentPx = tt ? tt.offsetHeight - fitFrameOverhang(tt) : 0;
     // A rendered trailing break adds one caret line past the real content; measure that
     // line height (the CSS var below shifts the editor down so it overflows the anchor).
     const last = tt?.lastElementChild;
@@ -1003,7 +1047,7 @@
 <div class="hf-measure" aria-hidden="true" bind:this={measureRoot}>
   {#each sets as set, i}
     {#each HF_ZONE_KEYS as key}
-      <div class="hf-zone hf-measure-box" use:pageDir={pageRtl} style="width: {contentWidthOf(sectionFirstPage(i))}px;{frameVars(frameOf(i, key), key.startsWith('header'))}">
+      <div class="hf-zone hf-measure-box" use:pageDir={pageRtl} style="width: {contentWidthOf(sectionFirstPage(i))}px;{frameVars(frameOf(i, key), key.startsWith('header'))}{measureVar(i, key)}">
         {#if setSig[i]?.[key]}
           <div use:staticZone={[`${i}:${key}`, set[key]]}></div>
         {/if}
@@ -1016,7 +1060,7 @@
       class="hf-zone hf-measure-box"
       data-filled={f.key}
       use:pageDir={pageRtl}
-      style="width: {contentWidthOf(f.page)}px;{frameVars(frameOf(f.index, f.zoneKey), f.zone === 'header')}"
+      style="width: {contentWidthOf(f.page)}px;{frameVars(frameOf(f.index, f.zoneKey), f.zone === 'header')}{measureVar(f.index, f.zoneKey)}"
       use:fillZone={[f.page, sig.includes('"pageCount"') ? numPages : 0, sources[f.id], sig.includes('"chapterField"') ? chapterStarts : null, f.zone, pageLabel(f.page), sourceVersion]}
     ></div>
   {/each}
@@ -1321,7 +1365,7 @@
     flex-shrink: 0;
     /* Drop the editor by the trailing-break line so the caret line overflows past the
        anchored edge while the real content stays put (set per active zone). */
-    margin-bottom: calc(var(--hf-tb-offset, 0px) + var(--hf-frame-gap-b, 0px));
+    margin-bottom: calc(var(--hf-tb-offset, 0px) + var(--hf-frame-gap-b, 0px) - var(--frame-overhang, 0px));
     /* A framed area (frameVars); unframed, each variable falls back to nothing. */
     margin-top: var(--hf-frame-gap-t, 0px);
     border-top: var(--hf-frame-bt, none);

@@ -49,7 +49,7 @@ import { ScrollAnchor } from './extensions/scrollAnchor';
 import { LineHeight } from './extensions/lineHeight';
 import { ParagraphSpacing } from './extensions/paragraphSpacing';
 import { DropCapExtension } from './extensions/dropCap';
-import { ParagraphFrame } from './extensions/paragraphFrame';
+import { ParagraphFrame, type FrameGeometry } from './extensions/paragraphFrame';
 import { ParagraphBox } from './extensions/paragraphBox';
 import { BlockFontSize } from './extensions/blockFontSize';
 import { ParagraphStyle } from './extensions/paragraphStyle';
@@ -572,10 +572,13 @@ const LIVE_ZONE = new Set(['autoCorrect', 'spellCheck', 'grammarCheck', 'clipboa
 // A header or footer is a text area like the body, with the page fields on top.
 // Only a zone being edited records: the others show a stored zone, never an edit of it,
 // and add no caret paragraph after a final table, which LibreOffice's zone does not have.
-export function zoneExtensions(placeholder = '', live = false) {
+// `page` places the zone's paragraph frames (paragraphFrame.ts); without it they stay in the flow.
+export function zoneExtensions(placeholder = '', live = false, page: (() => FrameGeometry) | null = null) {
   return [
     Document.extend({ content: 'block+' }),
-    ...extensions.filter((e) => (live ? !BODY_ONLY.has(e.name) || LIVE_ZONE.has(e.name) : !BODY_ONLY.has(e.name) && e.name !== 'trailingNode')).map((e) => (e.name === 'trackChanges' && !live ? (e as typeof TrackChanges).configure({ recording: () => false }) : e)),
+    ...extensions.filter((e) => (live ? !BODY_ONLY.has(e.name) || LIVE_ZONE.has(e.name) : !BODY_ONLY.has(e.name) && e.name !== 'trailingNode'))
+      .map((e) => (e.name === 'trackChanges' && !live ? (e as typeof TrackChanges).configure({ recording: () => false })
+        : e.name === 'paragraphFrame' && page ? (e as typeof ParagraphFrame).configure({ zone: page }) : e)),
     ZoneSplit,
     PageNumber,
     PageCount,

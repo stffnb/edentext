@@ -15,6 +15,7 @@ import { docxOf, roundTrips, W_NS } from '../docxFixture';
 import { EMPTY_HF_SET } from '../../src/lib/storage/headerFooter';
 import { open } from '../trackChangesCases';
 import { hasXmllint, validateDocx } from '../schemaValidate';
+import { framePlacement } from '../../src/lib/editor/extensions/paragraphFrame';
 
 type N = any;
 
@@ -385,6 +386,32 @@ describe('paragraph frames', () => {
     expect(frames(odt).map(([t]) => t)).toEqual(want.body.map(([t]) => t));
     const header = importOdt(await buildOdt({ type: 'doc', content: [{ type: 'paragraph' }] } as N, undefined, 'portrait', { ...EMPTY_HF_SET, header: res.header, pageCount: 1 } as N)).header;
     expect(frames(header).map(([t]) => t)).toEqual(want.header.map(([t]) => t));
+  });
+
+  // A header's frame is drawn out of the flow, on the side its place leaves the text: from
+  // its x without a width, against its right edge with one; a continuation stacks under
+  // the frame it continues, a frame placed from the page after text lies over it.
+  it('places a header frame by its anchor, width and wrap', () => {
+    const geo = { pageW: 793.7, pageH: 1122.5, left: 94.47, right: 94.47, top: 94.47, bottom: 94.47 };
+    const at = (f: Record<string, string>, o: { cont?: boolean; lead?: boolean } = {}) =>
+      framePlacement(f, { cont: !!o.cont, lead: o.lead ?? true, geo });
+    const cases: [Record<string, string>, { cont?: boolean; lead?: boolean }, string, Record<string, string | RegExp>][] = [
+      [LOGO, {}, 'span', { float: 'right', 'margin-left': '9.4px', width: /^calc\(100% - \(\(0px - var\(--hf-page-x, 94\.47px\)\) \+ 466\.67px\)\)$/ }],
+      [{ ...LOGO, x: '1700' }, {}, 'left', { float: 'left', 'margin-right': '9.4px', width: 'max-content' }],
+      [{ w: '3000', xAlign: 'right', wrap: 'around' }, {}, 'right', { float: 'right', width: '200px', 'margin-right': 'calc(100% - (0px + 100%))' }],
+      [{ w: '3000', x: '0', wrap: 'around' }, { cont: true }, 'left', { clear: 'left', 'margin-top': '0px' }],
+      [SIZED, {}, 'line', { width: '189px', height: '37.8px', 'margin-left': 'calc(0px + 100% - 189px)', 'margin-bottom': '3.8px' }],
+      [{ ...LOGO, wrap: 'through' }, {}, 'over', { position: 'absolute', left: /466\.67px/ }],
+      [{ ...LOGO, vAnchor: 'page', y: '1500' }, {}, 'span', { 'margin-top': 'calc((0px - var(--hf-page-y, 0px)) + 100px)' }],
+      [{ ...LOGO, vAnchor: 'page', y: '1500' }, { lead: false }, 'over', { top: 'calc((0px - var(--hf-page-y, 0px)) + 100px)' }],
+      [{ ...LOGO, vAnchor: 'margin', yAlign: 'bottom' }, {}, 'over', { translate: '0 -100%' }],
+    ];
+    for (const [f, o, mode, style] of cases) {
+      const got = at(f, o)!;
+      expect(got.mode, JSON.stringify(f)).toBe(mode);
+      for (const [k, v] of Object.entries(style)) expect(got.style[k], `${JSON.stringify(f)} ${k}`).toMatch(typeof v === 'string' ? new RegExp(`^${v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`) : v);
+    }
+    expect(at({ dropCap: 'drop', lines: '3' })).toBeNull();
   });
 
   // Enter carries the frame on, as both word processors keep a paragraph property; a copy keeps it too.
