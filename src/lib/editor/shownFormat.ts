@@ -3,7 +3,8 @@
 import type { CommandProps } from '@tiptap/core';
 import type { EditorState, Transaction } from '@tiptap/pm/state';
 import type { Mark, MarkType, ResolvedPos } from '@tiptap/pm/model';
-import { caretMarks, pieces, setMarks, styleLayers, tsOf } from './styleToggle';
+import { caretMarks, pieces, runsOf, setMarks, styleLayers, tsOf } from './styleToggle';
+import { markEmptyPieces } from './emptyMark';
 import { lineMarkAttrs, markLine, styleLine, type StyleLine, type TextProps } from '../styles/styleSheet';
 import { hasTextEffect, runKerns, type LineStyle, type TextEffectAttrs } from './extensions/textEffects';
 import { changedFeatures, formatFeatures, normalizeFeatures, parseFeatures } from '../utils/fontFeatures';
@@ -55,7 +56,7 @@ function runShows(prop: RunProp, marks: readonly Mark[], $pos: ResolvedPos): unk
 // One value per run of the selection (or the caret's), and the one they agree on.
 function across<T>(state: EditorState, mark: string | undefined, read: (marks: readonly Mark[], $pos: ResolvedPos) => T): T[] {
   if (state.selection.empty) return [read(caretMarks(state), state.selection.$from)];
-  return pieces(state, { mark }).map((p) => read(p.node.marks, p.$pos));
+  return runsOf(state, { mark }).map((p) => read(p.marks, p.$pos));
 }
 function agreed<T>(values: T[]): T | undefined {
   return values.length && values.every((v) => same(v, values[0])) ? values[0] : undefined;
@@ -108,7 +109,7 @@ function eachRun(tr: Transaction, mark: string | undefined, next: (marks: readon
   }
   const list = pieces(tr, { mark });
   for (const p of list) setMarks(tr, p, next(p.node.marks, p.$pos));
-  return list.length > 0;
+  return list.length + markEmptyPieces(tr, next) > 0;
 }
 
 /** Sets run properties as the text should show them: the run keeps a value only where its

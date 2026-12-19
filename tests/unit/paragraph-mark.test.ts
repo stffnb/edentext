@@ -247,3 +247,131 @@ describe('a document without marks of their own', () => {
     expect(xml).not.toContain('w:rPrChange');
   });
 });
+
+// A block without text is its paragraph mark: formatting set there, at a caret or over a
+// range (cells selected among it), stays on the block, comes back to a caret entering it,
+// is what typing takes, and goes out in both formats.
+describe('the paragraph mark of a block without text', () => {
+  const empty = () => ({ type: 'paragraph' });
+  const table = (rows: number, cols: number, cell: () => N = () => empty()) => ({ type: 'table', content: Array.from({ length: rows }, () => ({ type: 'tableRow', content: Array.from({ length: cols }, () => ({ type: 'tableCell', content: [cell()] })) })) });
+  const make = (content: N[]) => new Editor({ extensions, content: { type: 'doc', content } });
+  const blocks = (e: Editor) => { const out: N[] = []; e.state.doc.descendants((n) => { if (n.isTextblock) out.push(n); }); return out; };
+  const away = (e: Editor) => e.commands.setTextSelection(e.state.doc.content.size - 1);
+  const cellsOf = (e: Editor) => { const out: number[] = []; e.state.doc.descendants((n, pos) => { if (n.type.name === 'tableCell') out.push(pos); }); return out; };
+
+  it('keeps what a caret set there after the caret leaves and comes back', async () => {
+    const editor = make([empty(), { type: 'paragraph', content: [{ type: 'text', text: 'Elsewhere' }] }]);
+    editor.commands.setTextSelection(1);
+    editor.chain().setFontFamily('Arial').toggleBold().setColor('#FF0000').run();
+    away(editor);
+    expect(editor.state.doc.firstChild!.attrs.fontFamily).toBe('Arial');
+    editor.commands.setTextSelection(1);
+    const { uniformFont } = await import('../../src/lib/utils/selectionFormat');
+    const { formatActive, shownColor } = await import('../../src/lib/editor/styleToggle');
+    expect(uniformFont(editor.state)).toBe('Arial');
+    expect(formatActive(editor.state, 'bold')).toBe(true);
+    expect(shownColor(editor.state, 'color')).toBe('#FF0000');
+    editor.commands.insertContent('Typed');
+    const text = editor.state.doc.firstChild!.firstChild!;
+    expect(text.marks.map((m) => m.type.name).sort()).toEqual(['bold', 'textStyle']);
+    expect(text.marks.find((m) => m.type.name === 'textStyle')!.attrs.color).toBe('#FF0000');
+    // Undone, the typing goes, the format stays; undone once more, so does it.
+    editor.commands.undo();
+    expect(editor.state.doc.firstChild!.attrs.fontFamily).toBe('Arial');
+    while (editor.state.doc.firstChild!.attrs.fontFamily || editor.state.doc.firstChild!.attrs.markRun) expect(editor.commands.undo()).toBe(true);
+    editor.commands.redo();
+    expect(editor.state.doc.firstChild!.attrs.fontFamily ?? editor.state.doc.firstChild!.attrs.markRun).toBeTruthy();
+    editor.destroy();
+  });
+
+  it.each(['body', 'header'])('in the %s: Enter, a list item, clearing and recording keep to the mark', async (where) => {
+    const { zoneExtensions } = await import('../../src/lib/editor/extensions');
+    const { setRecordChanges } = await import('../../src/lib/storage/trackChanges.svelte');
+    const list = { type: 'bulletList', content: [{ type: 'listItem', content: [empty()] }] };
+    const editor = new Editor({ extensions: where === 'body' ? extensions : zoneExtensions(''), content: { type: 'doc', content: [empty(), list, { type: 'paragraph', content: [{ type: 'text', text: 'x' }] }] } });
+    editor.commands.setTextSelection(1);
+    editor.chain().setFontFamily('Arial').toggleItalic().run();
+    editor.commands.splitBlock();
+    // The new block below carries the mark, and a caret there types with it.
+    expect(editor.state.doc.child(1).attrs).toMatchObject({ fontFamily: 'Arial', markRun: [{ type: 'italic' }] });
+    away(editor);
+    editor.commands.setTextSelection(3);
+    editor.commands.insertContent('y');
+    expect(editor.state.doc.child(1).firstChild!.marks.some((m) => m.type.name === 'italic')).toBe(true);
+    // The empty list item.
+    const item = 2 + editor.state.doc.child(0).nodeSize + editor.state.doc.child(1).nodeSize + 1;
+    editor.commands.setTextSelection(item);
+    editor.commands.setFontSize('20pt');
+    away(editor);
+    expect(editor.state.doc.child(2).firstChild!.firstChild!.attrs.fontSize).toBe('20pt');
+    // Clearing the character formatting at a caret there resets the whole mark.
+    editor.commands.setTextSelection(1);
+    editor.commands.clearCharacterFormatting();
+    expect(editor.state.doc.child(0).attrs).toMatchObject({ fontFamily: null, markRun: null });
+    // Recorded, the mark changes as the block's format does, and nothing is lost.
+    setRecordChanges(true);
+    editor.commands.setTextSelection(1);
+    editor.commands.toggleBold();
+    away(editor);
+    setRecordChanges(false);
+    expect(editor.state.doc.child(0).attrs.markRun).toEqual([{ type: 'bold' }]);
+    editor.destroy();
+  });
+
+  it('formats every empty cell of a table selected whole, and a mixed selection\'s empty blocks', async () => {
+    const editor = make([table(2, 2), { type: 'paragraph', content: [{ type: 'text', text: 'Text' }] }, empty()]);
+    const { CellSelection } = await import('@tiptap/pm/tables');
+    const cells = cellsOf(editor);
+    editor.view.dispatch(editor.state.tr.setSelection(CellSelection.create(editor.state.doc, cells[0], cells[3])));
+    // As the ribbon does it: the saved range put back first.
+    const { from, to } = editor.state.selection;
+    editor.chain().setTextSelection({ from, to }).setFontFamily('Arial').toggleBold().run();
+    const { uniformFont } = await import('../../src/lib/utils/selectionFormat');
+    expect(uniformFont(editor.state)).toBe('Arial');
+    const inCells = blocks(editor).slice(0, 4);
+    expect(inCells.map((b) => b.attrs.fontFamily)).toEqual(['Arial', 'Arial', 'Arial', 'Arial']);
+    expect(inCells.every((b) => b.attrs.markRun?.[0]?.type === 'bold')).toBe(true);
+    // Text and an empty paragraph together.
+    const textAt = editor.state.doc.child(0).nodeSize;
+    editor.commands.setTextSelection({ from: textAt + 1, to: editor.state.doc.content.size - 1 });
+    editor.commands.setFontFamily('Courier New');
+    const [p, e] = blocks(editor).slice(4);
+    expect(p.firstChild!.marks[0].attrs.fontFamily).toBe('Courier New');
+    expect(e.attrs.fontFamily).toBe('Courier New');
+    editor.destroy();
+  });
+
+  it('formats the text of every selected cell, not the head cell alone', async () => {
+    const cell = () => ({ type: 'paragraph', content: [{ type: 'text', text: 'abc' }] });
+    const editor = make([table(2, 3, cell)]);
+    const { CellSelection } = await import('@tiptap/pm/tables');
+    const cells = cellsOf(editor);
+    editor.view.dispatch(editor.state.tr.setSelection(CellSelection.create(editor.state.doc, cells[1], cells[4])));
+    const { from, to } = editor.state.selection;
+    editor.chain().setTextSelection({ from, to }).setFontFamily('Arial').run();
+    const fonts = blocks(editor).slice(0, 6).map((b) => b.firstChild!.marks.find((m) => m.type.name === 'textStyle')?.attrs.fontFamily ?? null);
+    expect(fonts).toEqual([null, 'Arial', null, null, 'Arial', null]);
+    editor.destroy();
+  });
+
+  it.each(['DOCX', 'ODT'])('goes out and back in through %s, in cells too', async (format) => {
+    const font = { fontFamily: 'Arial', fontSize: '16pt' };
+    const run = [{ type: 'bold' }, { type: 'textStyle', attrs: { color: '#FF0000' } }];
+    const p = { type: 'paragraph', attrs: { ...font, markRun: run } };
+    const doc = { type: 'doc', content: [p, table(1, 1, () => p), { type: 'paragraph', content: [{ type: 'text', text: 'Plain' }] }, empty()] };
+    const res0 = open('<w:p/>');
+    const bytes = format === 'DOCX' ? await save(doc, res0.styles) : await buildOdt(doc as N, MARGINS, 'portrait', undefined, null, 'A4', res0.styles);
+    if (hasXmllint) expect(format === 'DOCX' ? validateDocx(unzipSync(bytes)) : validateOdt(unzipSync(bytes))).toEqual([]);
+    const back = (format === 'DOCX' ? importDocx(bytes) : importOdt(bytes)).content as N;
+    const cellP = back.content[1].content[0].content[0].content[0];
+    for (const b of [back.content[0], cellP]) {
+      expect(b.attrs).toMatchObject(font);
+      expect(b.attrs.markRun).toEqual(run);
+    }
+    const withRun: N[] = [];
+    const walk = (n: N) => { if (n.attrs?.markRun) withRun.push(n); n.content?.forEach(walk); };
+    walk(back);
+    expect(withRun.length).toBe(2);
+    if (format === 'ODT') expect(strFromU8(unzipSync(bytes)['content.xml'])).not.toContain('');
+  });
+});

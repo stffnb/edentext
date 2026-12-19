@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
-import { Extension } from '@tiptap/core';
+import { Extension, commands as core, getMarkType } from '@tiptap/core';
 import { fontPairDeclarations, naturalLineDeclarations } from '../../styles/styleSheet';
 import { Plugin, PluginKey, type EditorState, type Transaction } from '@tiptap/pm/state';
 import { ReplaceStep } from '@tiptap/pm/transform';
@@ -10,6 +10,7 @@ import { isUndoRedo } from '../undo';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { markSizeOf, withoutMarkSize, type MarkJson } from '../../utils/markRun';
+import { emptyMarkTransaction, markEmptyPieces } from '../emptyMark';
 
 const markLineKey = new PluginKey<DecorationSet>('markLine');
 
@@ -194,11 +195,32 @@ export const BlockFontSize = Extension.create({
       },
       props: { decorations: (state) => markLineKey.getState(state) },
       appendTransaction: (trs, _old, state) => joinedMarks(trs, state),
+    }), new Plugin({
+      // Its own plugin, so a join appended above does not hide the caret's move from it.
+      appendTransaction: (trs, old, state) => (trs.some((t) => t.getMeta(ySyncPluginKey)) ? null : emptyMarkTransaction(trs, old, state)),
     })];
   },
 
   addCommands() {
     return {
+      // Over a range, a mark set or taken off reaches the paragraph marks of the empty blocks
+      // in it (emptyMark.ts), which hold no text for the mark to land on.
+      setMark: (typeOrName, attributes = {}) => (props) => {
+        const done = core.setMark(typeOrName, attributes)(props);
+        if (!props.dispatch || props.tr.selection.empty) return done;
+        const type = getMarkType(typeOrName, props.state.schema);
+        const marked = markEmptyPieces(props.tr, (marks, $pos) =>
+          ($pos.parent.type.allowsMarkType(type) ? type.create({ ...type.isInSet(marks)?.attrs, ...attributes }).addToSet(marks) : marks));
+        return done || marked > 0;
+      },
+      unsetMark: (typeOrName, options) => (props) => {
+        const done = core.unsetMark(typeOrName, options)(props);
+        if (props.dispatch && !props.tr.selection.empty) {
+          const type = getMarkType(typeOrName, props.state.schema);
+          markEmptyPieces(props.tr, (marks) => type.removeFromSet(marks));
+        }
+        return done;
+      },
       // A size set over the whole block reaches its mark too, as a selection holding it does.
       setBlockFontSize: (size: string | null) => ({ tr, dispatch }) => {
         let found = false;

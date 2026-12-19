@@ -105,6 +105,7 @@ import { deobfuscateOdttf, type EmbeddedFont } from '../fonts/embeddedFonts';
 import { chartObjectFor } from '../utils/chartData';
 import { asTextWarp, type TextWarp } from '../utils/textWarp';
 import { asEmbeddedObject, keptSmartArt, writeDocxDiagram, writeDocxObject, DOCX_CHART_REL, DOCX_CHART_URI, DOCX_DIAGRAM_URI, type EmbeddedObject, type SmartArtObject } from '../utils/embeddedObject';
+import { emptyMarkRun, type MarkJson } from '../utils/markRun';
 
 // BCP-47 tag for rendering a fixed field's cached text; set at buildDocx start from
 // the document language (Word recomputes an auto field on open using its own locale).
@@ -2006,9 +2007,9 @@ function txbxPPrXml(attrs: TiptapNode['attrs'], indentTwip: number, pt: number):
 }
 
 // The paragraph mark's own run formatting (`markRun`), over the block's font attrs. A block
-// without text is set by those attrs alone, as the editor draws it.
+// without text takes its font from those attrs, as the editor draws it, the rest from markRun.
 function markRunOf(attrs: TiptapNode['attrs'], node?: TiptapNode): TiptapNode['marks'] | null {
-  const run = node && !node.content?.length ? null : attrs?.markRun;
+  const run = node && !node.content?.length ? emptyMarkRun(attrs?.markRun as MarkJson[] | null) : attrs?.markRun;
   return Array.isArray(run) && run.length ? run as TiptapNode['marks'] : null;
 }
 

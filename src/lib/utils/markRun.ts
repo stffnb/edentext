@@ -11,6 +11,8 @@ type BlockFont = { fontSize?: unknown; fontFamily?: unknown; fontFamilyAsian?: u
 const SKIP = new Set(['link', 'bookmark', 'comment', 'insertion', 'deletion']);
 const BLOCK_KEYS = new Set(['hidden', 'lang', 'langAsian']);
 
+export const MARK_FONT_KEYS = ['fontSize', 'fontFamily', 'fontFamilyAsian'] as const;
+
 const pt = (v: unknown): number => parseFloat(String(v));
 const str = (v: unknown): string | null => (typeof v === 'string' && v ? v : null);
 
@@ -64,4 +66,30 @@ export function withoutMarkSize(markRun: readonly MarkJson[] | null | undefined)
     return Object.keys(rest).length ? [{ ...m, attrs: rest }] : [];
   });
   return out.length ? out : null;
+}
+
+// A block without text holds its mark's font as its font attrs, so its markRun keeps only
+// the rest: no font, no range marks, no recorded change. Null where nothing is left.
+export function emptyMarkRun(marks: readonly MarkJson[] | null | undefined): MarkJson[] | null {
+  const out: MarkJson[] = [];
+  for (const m of marks ?? []) {
+    if (SKIP.has(m.type) || m.type === 'formatChange') continue;
+    if (m.type !== 'textStyle') { out.push(m); continue; }
+    const attrs = Object.fromEntries(Object.entries(m.attrs ?? {})
+      .filter(([k, v]) => v != null && !BLOCK_KEYS.has(k) && !(MARK_FONT_KEYS as readonly string[]).includes(k)));
+    if (Object.keys(attrs).length) out.push({ type: 'textStyle', attrs });
+  }
+  return out.length ? out : null;
+}
+
+// The marks of `marks` that `base` lacks, a textStyle by the attrs it changes: what a mark
+// adds to what its block's styles draw anyway.
+export function marksBeyond<M extends MarkJson>(marks: readonly M[], base: readonly MarkJson[]): M[] {
+  const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+  return marks.flatMap((m) => {
+    const b = base.find((x) => x.type === m.type);
+    if (m.type !== 'textStyle') return b && same(b.attrs, m.attrs) ? [] : [m];
+    const attrs = Object.fromEntries(Object.entries(m.attrs ?? {}).filter(([k, v]) => !same(v, b?.attrs?.[k])));
+    return Object.keys(attrs).length ? [{ ...m, attrs }] : [];
+  });
 }

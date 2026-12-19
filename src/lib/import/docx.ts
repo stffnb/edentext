@@ -57,7 +57,7 @@ import { mergeFieldOfDocx } from '../editor/extensions/mergeField';
 import { clampPageStart, DEFAULT_PAGE_NUMBERING, type PageNumbering } from '../storage/pageNumbering';
 import { citationStyleFromDocx, type CitationStyle } from '../utils/citationStyle';
 import { applyUniformRunFont, FONTLESS_INLINE, dropDefaultAsianFont, smallestRunStrut, fromLine, pairAlignedFrames, sinkOffsetFrames, unnestBoxes, type OdtImportResult } from './odt';
-import { markSizeOf, ownMarkRun } from '../utils/markRun';
+import { emptyMarkRun, marksBeyond, markSizeOf, ownMarkRun } from '../utils/markRun';
 import { chartDataUrl, docxChartData } from './chart';
 import type { ChartData } from '../utils/chartData';
 import { readDocxObject, readDocxDiagram, resolvePart, smartArtSig, DOCX_DIAGRAM_URI, type EmbeddedObject } from '../utils/embeddedObject';
@@ -2278,6 +2278,12 @@ function convertParagraph(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault:
   // closing a break and so seen, is kept apart, or every resized paragraph gained one.
   if (hasText && (fc(ppr, 'rPr') || content[content.length - 1]?.type === 'hardBreak')) {
     const markRun = ownMarkRun(markMarks, `${markPt}pt`, attrs, defaults.fontSizePt, [...content].reverse().find((n) => n.type === 'text')?.marks ?? []);
+    if (markRun) attrs.markRun = markRun;
+  } else if (!content.length && fc(ppr, 'rPr')) {
+    // A block without text: its font is in the attrs above, the rest of its mark in markRun,
+    // where it adds to what an unformatted run there shows.
+    const plain = runMarksOf(ppr!.ownerDocument.createElementNS(W, 'w:r'), ctx, baseRun, runDefaults);
+    const markRun = emptyMarkRun(marksBeyond(paragraphMarkRun(ppr, ctx, baseRun, runDefaults), plain));
     if (markRun) attrs.markRun = markRun;
   }
   sinkOffsetFrames(content);

@@ -8,7 +8,7 @@ import { markerFormatFromText, pruneImportedMarkers, type MarkerFormat } from '.
 import { ownControlAttrs } from '../editor/extensions/contentControl';
 import en from '../i18n/locales/en';
 import { bidiControlsToAttrs } from '../utils/bidiEmbed';
-import { markSizeOf, ownMarkRun } from '../utils/markRun';
+import { emptyMarkRun, marksBeyond, markSizeOf, ownMarkRun } from '../utils/markRun';
 import { eastAsianFromOdf, type EastAsianProps } from '../utils/eastAsianLayout';
 import { StyleResolver, NS, WATERMARK_NAME, lengthToPt, lengthToCm, layerTextProps, collectProps, langTagsOfProps, type PropMap } from './styleResolver';
 import { cjkDocFont, odfFromTag, tagFromOdf } from '../storage/documentLanguage';
@@ -3038,6 +3038,12 @@ function convertParaLike(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault =
   const ownMark = hasText && (!!markerStyle || content[content.length - 1]?.type === 'hardBreak');
   const markRun = ownMark ? ownMarkRun(markMarks, `${markPt}pt`, attrs, defaults.fontSizePt, [...content].reverse().find((n) => n.type === 'text')?.marks ?? []) : null;
   if (markRun) attrs.markRun = markRun;
+  // A paragraph without text keeps its automatic style's text properties beyond its named
+  // style's as its mark, the font above as its attrs (LibreOffice's empty paragraph format).
+  if (!content.length && styleName && named !== styleName) {
+    const own = emptyMarkRun(marksBeyond(marksFor(baseTextProps, resolver, runDefaults), marksFor(resolver.paraTextProps(named), resolver, runDefaults)));
+    if (own) attrs.markRun = own;
+  }
   sinkOffsetFrames(content, lengthToCm(paraProps['fo:margin-top']) ?? 0);
 
   const node: Node = { type: isHeading ? 'heading' : 'paragraph' };

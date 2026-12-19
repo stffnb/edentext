@@ -80,6 +80,7 @@ import { chartObjectFor } from '../utils/chartData';
 import { asTextWarp, fontworkScale, FONTWORK_MODIFIERS, FONTWORK_PATHS, TEXT_WARPS, type TextWarp } from '../utils/textWarp';
 import { asEmbeddedObject, writeOdtObject, type EmbeddedObject } from '../utils/embeddedObject';
 import { CLEAR_PICTURE, FRAME_PLACEMENT } from '../utils/frameGroups';
+import { emptyMarkRun, type MarkJson } from '../utils/markRun';
 
 type AlignValue = 'left' | 'center' | 'right' | 'justify';
 
@@ -2844,14 +2845,25 @@ function cloneStyleWithFontSize(def: string, newName: string, size: string): str
 // A paragraph mark formatted beyond its block (`markRun`) closes its paragraph as a run of
 // MKR MKR in the mark's marks; applyMarkerStyles makes that run's span style the paragraph's
 // loext:marker-style-name, as LibreOffice writes a mark (probed), and drops the run. ODF has
-// no recorded format change of a mark, so a DOCX one stays out.
+// no recorded format change of a mark, so a DOCX one stays out. A paragraph without text
+// takes the run's text properties as its own, where LibreOffice keeps an empty one's format.
 function stampMarkRuns(node: TiptapNode): TiptapNode {
   const content = node.content?.map(stampMarkRuns);
-  const run = Array.isArray(node.attrs?.markRun) ? (node.attrs.markRun as NonNullable<TiptapNode['marks']>).filter((m) => m.type !== 'formatChange') : null;
-  if ((node.type === 'paragraph' || node.type === 'heading') && run?.length && content?.length) {
-    return { ...node, content: [...content, { type: 'text', text: `${MKR}${MKR}`, marks: run as TiptapNode['marks'] }] };
+  const run = !node.content?.length ? emptyMarkRun(node.attrs?.markRun as MarkJson[] | null)
+    : Array.isArray(node.attrs?.markRun) ? (node.attrs.markRun as NonNullable<TiptapNode['marks']>).filter((m) => m.type !== 'formatChange') : null;
+  if ((node.type === 'paragraph' || node.type === 'heading') && run?.length) {
+    return { ...node, content: [...(content ?? []), { type: 'text', text: `${MKR}${MKR}`, marks: run as TiptapNode['marks'] }] };
   }
   return content ? { ...node, content } : node;
+}
+
+// A style definition with `props` (attributes) layered over its text properties.
+function withTextProps(def: string, props: string): string {
+  const names = [...props.matchAll(/([\w-]+:[\w-]+)="/g)].map((m) => m[1]);
+  const tp = /<style:text-properties\b([^>]*?)\s*(\/?)>/.exec(def);
+  if (!tp) return /\/>\s*$/.test(def) ? def.replace(/\s*\/>\s*$/, `><style:text-properties${props}/></style:style>`) : def.replace('</style:style>', `<style:text-properties${props}/></style:style>`);
+  const kept = names.reduce((a, n) => a.replace(new RegExp(`\\s${n}="[^"]*"`), ''), tp[1]);
+  return def.slice(0, tp.index) + `<style:text-properties${kept}${props}${tp[2] ? '/' : ''}>` + def.slice(tp.index + tp[0].length);
 }
 
 function applyMarkerStyles(odtBytes: Uint8Array): Uint8Array {
@@ -2864,6 +2876,22 @@ function applyMarkerStyles(odtBytes: Uint8Array): Uint8Array {
   type Open = { kind: string; at: number; end: number; style: string | null };
   const stack: Open[] = [];
   const edits: { at: number; to: number; text: string }[] = [];
+  const minted: string[] = [];
+  // A paragraph without text gets a style of its own holding the run's text properties
+  // over its own; false where the run's style is no plain automatic one.
+  const ownParagraphProps = (p: Open, spanStyle: string): boolean => {
+    const def = findAutoStyle(content, spanStyle);
+    const props = def && !/style:parent-style-name=/.test(def) ? /<style:text-properties\b([^>]*?)\s*\/?>/.exec(def)?.[1] : null;
+    if (!props?.trim()) return false;
+    const name = `MK${minted.length + 1}`;
+    const source = p.style ? findAutoStyle(content, p.style) : null;
+    minted.push(source
+      ? withTextProps(source.replace(/style:name="[^"]*"/, `style:name="${name}"`), props)
+      : `<style:style style:name="${name}" style:family="paragraph" style:parent-style-name="${p.style ?? 'Standard'}"><style:text-properties${props}/></style:style>`);
+    const tag = content.slice(p.at, p.end);
+    edits.push({ at: p.at, to: p.end, text: /text:style-name="/.test(tag) ? tag.replace(/text:style-name="[^"]*"/, `text:style-name="${name}"`) : tag.replace(/^<text:(p|h)\b/, `$& text:style-name="${name}"`) });
+    return true;
+  };
   for (const m of content.matchAll(token)) {
     if (m[1]) {
       if (!m[2]) stack.push({ kind: m[1] === 'span' ? 'span' : 'p', at: m.index, end: m.index + m[0].length, style: /text:style-name="([^"]*)"/.exec(m[0])?.[1] ?? null });
@@ -2875,6 +2903,16 @@ function applyMarkerStyles(odtBytes: Uint8Array): Uint8Array {
       const p = [...stack].reverse().find((o) => o.kind === 'p');
       const close = '</text:span>';
       const alone = !!span && span.end === m.index && content.startsWith(close, m.index + m[0].length);
+      const after = m.index + m[0].length + close.length;
+      const textless = alone && !!p && p.end === span!.at && /^<\/text:(p|h)>/.test(content.slice(after, after + 9));
+      // A paragraph without text takes the run's properties as its own; a character style's
+      // run it drops, as a marker style would set its line apart from what it shows.
+      if (textless) {
+        if (span!.style) ownParagraphProps(p!, span!.style);
+        edits.push({ at: span!.at, to: after, text: '' });
+        stack.pop();
+        continue;
+      }
       edits.push(alone ? { at: span!.at, to: m.index + m[0].length + close.length, text: '' } : { at: m.index, to: m.index + m[0].length, text: '' });
       if (alone) stack.pop();
       const tag = p ? content.slice(p.at, p.end) : '';
@@ -2885,6 +2923,7 @@ function applyMarkerStyles(odtBytes: Uint8Array): Uint8Array {
     }
   }
   for (const e of edits.sort((a, b) => b.at - a.at)) content = content.slice(0, e.at) + e.text + content.slice(e.to);
+  content = injectAutomaticStyles(content, minted.join(''));
   content = content.split(MKR).join('');
   if (!content.includes('xmlns:loext=')) {
     content = content.replace('<office:document-content ',
@@ -7270,7 +7309,7 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
       // The paragraph-mark font size rides as an FSZ sentinel that
       // applyEmptyLineFontSizes turns into a paragraph-style fo:font-size — it is the
       // block's line-height floor, so it matters on a filled block as much as an empty one.
-      const fszPayload = markFontPayload(node.attrs, content.length === 0);
+      const fszPayload = markFontPayload(node.attrs, content.every((n) => n.text === `${MKR}${MKR}`));
       const fsz = fszPayload ? `${FSZ}${fszPayload}${FSZ}` : '';
       // Paragraph background/borders ride as a leading PBX sentinel (odf-kit has no such
       // options); applyParagraphBoxes mints the style. FSZ stays first so its own pass,

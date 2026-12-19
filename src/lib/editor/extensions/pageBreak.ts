@@ -10,7 +10,7 @@ import { canOpenSection } from '../../utils/sectionOpener';
 import { isInTable } from './tableSelection';
 import { headerRowAttr, headerRowCount } from '../../utils/headerRows';
 import { blockStyleOf, breaksBefore } from './paragraphStyle';
-import { markRunAsBlock, type MarkJson } from '../../utils/markRun';
+import { emptyMarkRun, markRunAsBlock, type MarkJson } from '../../utils/markRun';
 
 const RANGED = [ReplaceStep, ReplaceAroundStep, AddMarkStep, RemoveMarkStep];
 const LIST_PARTS = ['bulletList', 'orderedList', 'listItem'];
@@ -105,7 +105,7 @@ function markSplit(tr: Transaction): ((atEnd: boolean) => void) | null {
     if (upperPos === lowerPos) return;
     const upper = tr.doc.nodeAt(upperPos), lower = $at.parent;
     if (upper?.isTextblock && !atEnd) tr.setNodeMarkup(upperPos, undefined, { ...upper.attrs, markRun: null });
-    const own = lower.content.size ? { markRun: run } : { ...markRunAsBlock(run, lower.attrs), markRun: null };
+    const own = lower.content.size ? { markRun: run } : { ...markRunAsBlock(run, lower.attrs), markRun: emptyMarkRun(run) };
     tr.setNodeMarkup(lowerPos, undefined, { ...lower.attrs, ...own });
   };
 }

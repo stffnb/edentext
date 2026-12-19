@@ -9,6 +9,7 @@ import { HEADER_SHADE } from './extensions/tableHeaderRow';
 import { regionText } from '../styles/tableStyles';
 import { styleLine, type TextProps } from '../styles/styleSheet';
 import { AUTO_COLOR } from '../utils/color';
+import { emptyMarkOf, emptyPieces, markEmptyPieces } from './emptyMark';
 
 // Bold, italic, underline, strikethrough, super-/subscript and letter case toggled as both
 // word processors do: on text its style already draws the property, the toggle turns it off
@@ -140,8 +141,14 @@ export const caretMarks = (state: EditorState | Transaction) =>
 export function formatActive(state: EditorState, kind: FormatKind): boolean {
   const spec = SPECS[kind];
   if (state.selection.empty) return shows(spec, kind, caretMarks(state), state.selection.$from);
-  const list = pieces(state, spec);
-  return list.length > 0 && list.every((p) => shows(spec, kind, p.node.marks, p.$pos));
+  const all = runsOf(state, spec);
+  return all.length > 0 && all.every((p) => shows(spec, kind, p.marks, p.$pos));
+}
+
+// Each run of a range selection by its marks, the empty blocks' paragraph marks among them.
+export function runsOf(state: EditorState | Transaction, spec: { mark?: string }): { marks: readonly Mark[]; $pos: ResolvedPos }[] {
+  return [...pieces(state, spec).map((p) => ({ marks: p.node.marks, $pos: p.$pos })),
+    ...emptyPieces(state).map((p) => ({ marks: emptyMarkOf(p.node), $pos: p.$pos }))];
 }
 
 // The font colour or highlight a run shows: its own (an automatic colour and a cleared
@@ -153,7 +160,7 @@ function colorShown(kind: 'color' | 'highlight', marks: readonly Mark[], $pos: R
 }
 export function shownColor(state: EditorState, kind: 'color' | 'highlight'): string | null {
   if (state.selection.empty) return colorShown(kind, caretMarks(state), state.selection.$from);
-  const seen = new Set(pieces(state, COLOR_SPEC).map((p) => colorShown(kind, p.node.marks, p.$pos)));
+  const seen = new Set(runsOf(state, COLOR_SPEC).map((p) => colorShown(kind, p.marks, p.$pos)));
   return seen.size > 1 ? '' : [...seen][0] ?? null;
 }
 const COLOR_SPEC = { mark: 'highlight' } as Spec;
@@ -172,12 +179,14 @@ export function toggleIn(state: EditorState, tr: Transaction, kind: FormatKind, 
     return true;
   }
   const list = pieces(tr, spec);
-  if (!list.length) return false;
+  const all = runsOf(tr, spec);
+  if (!all.length) return false;
   if (!dispatch) return true;
-  const on = !list.every((p) => shows(spec, kind, p.node.marks, p.$pos));
+  const on = !all.every((p) => shows(spec, kind, p.marks, p.$pos));
   for (const p of list) {
     setMarks(tr, p, nextMarks(state, spec, kind, p.node.marks, p.$pos, on));
   }
+  markEmptyPieces(tr, (marks, $pos) => nextMarks(state, spec, kind, marks, $pos, on));
   dispatch(repeatWith(tr, again(kind)).scrollIntoView());
   return true;
 }

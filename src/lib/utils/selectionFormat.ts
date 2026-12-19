@@ -14,6 +14,7 @@ import { blockLangs, blockStyleName, runLangs } from '../editor/extensions/parag
 import { styleLayers } from '../editor/styleToggle';
 import { ASIAN_SCRIPT_RE } from './script';
 import { asianLang, westLang } from '../storage/documentLanguage';
+import { emptyPieces } from '../editor/emptyMark';
 
 export const DEFAULT_EDITOR_FONT = 'Liberation Serif';
 
@@ -69,19 +70,23 @@ export function uniformFont(state: EditorState): string {
   const asian = ({ run, char, block, pick }: Src) =>
     str(run?.fontFamilyAsian) ?? str(run?.fontFamily) ?? str(char?.fontFamilyAsian) ?? str(char?.fontFamily)
     ?? str(block.fontFamilyAsian) ?? str(block.fontFamily) ?? pick((t) => t.fontFamilyAsian ?? t.fontFamily) ?? DEFAULT_EDITOR_FONT;
-  const { from, to, empty, $head } = state.selection;
+  const { empty, $head } = state.selection;
   if (empty) {
     const src = runSource(state.storedMarks ?? $head.marks(), $head);
     return ASIAN_SCRIPT_RE.test($head.nodeBefore?.text?.slice(-1) ?? '') ? asian(src) : west(src);
   }
   const fonts = new Set<string>();
-  state.doc.nodesBetween(from, to, (node, pos) => {
-    if (!bearsMark(node as unknown as MarkedNode, 'textStyle')) return;
-    const src = runSource(node.marks, state.doc.resolve(Math.max(pos, from)));
-    const text = node.text?.slice(Math.max(0, from - pos), to - pos) ?? '';
-    if (!node.isText || /[^\s]/u.test(text.replace(new RegExp(ASIAN_SCRIPT_RE.source, 'gu'), ''))) fonts.add(west(src));
-    if (ASIAN_SCRIPT_RE.test(text)) fonts.add(asian(src));
-  });
+  for (const { $from: { pos: from }, $to: { pos: to } } of state.selection.ranges) {
+    state.doc.nodesBetween(from, to, (node, pos) => {
+      if (!bearsMark(node as unknown as MarkedNode, 'textStyle')) return;
+      const src = runSource(node.marks, state.doc.resolve(Math.max(pos, from)));
+      const text = node.text?.slice(Math.max(0, from - pos), to - pos) ?? '';
+      if (!node.isText || /[^\s]/u.test(text.replace(new RegExp(ASIAN_SCRIPT_RE.source, 'gu'), ''))) fonts.add(west(src));
+      if (ASIAN_SCRIPT_RE.test(text)) fonts.add(asian(src));
+    });
+  }
+  // An empty block's paragraph mark is a run of the selection too.
+  for (const p of emptyPieces(state)) fonts.add(west(runSource([], p.$pos)));
   return fonts.size > 1 ? '' : [...fonts][0] ?? DEFAULT_EDITOR_FONT;
 }
 
@@ -97,12 +102,15 @@ function sizeOf(marks: readonly Mark[], $pos: ResolvedPos): string {
 }
 
 export function uniformFontSize(state: EditorState): string {
-  const { from, to, empty, $head } = state.selection;
+  const { empty, $head } = state.selection;
   if (empty) return sizeOf(state.storedMarks ?? $head.marks(), $head);
   const sizes = new Set<string>();
-  state.doc.nodesBetween(from, to, (node, pos) => {
-    if (bearsMark(node as unknown as MarkedNode, 'textStyle')) sizes.add(sizeOf(node.marks, state.doc.resolve(Math.max(pos, from))));
-  });
+  for (const { $from: { pos: from }, $to: { pos: to } } of state.selection.ranges) {
+    state.doc.nodesBetween(from, to, (node, pos) => {
+      if (bearsMark(node as unknown as MarkedNode, 'textStyle')) sizes.add(sizeOf(node.marks, state.doc.resolve(Math.max(pos, from))));
+    });
+  }
+  for (const p of emptyPieces(state)) sizes.add(sizeOf([], p.$pos));
   return sizes.size > 1 ? '' : [...sizes][0] ?? DEFAULT_FONT_SIZE;
 }
 

@@ -11,6 +11,7 @@ import { shortcutKeymap } from '../shortcutKeymap';
 import { inNote } from './notes';
 import { UNFORMATTED_MARKS } from './trackChanges';
 import { blockDecorations, type BlockDeco } from '../blockDecorations';
+import { setEmptyMark } from '../emptyMark';
 
 // The named paragraph style a block uses (LibreOffice's style:style / Word's w:pStyle).
 // Rendered as data-style so the generated document stylesheet (styleCss) can target it;
@@ -142,7 +143,7 @@ export const ParagraphStyle = Extension.create<{ types: string[]; sheet: () => S
       // a bare cursor the whole block (LibreOffice), as marks need a range, and the caret
       // is restored afterwards. Links survive: they carry the URL.
       clearCharacterFormatting: () => ({ editor, state, chain }) => {
-        const { from, to, empty } = state.selection;
+        const { from, to, empty, $from } = state.selection;
         const start = empty ? state.selection.$from.start() : from;
         const end = empty ? state.selection.$to.end() : to;
         const run = chain().focus().setTextSelection({ from: start, to: end });
@@ -152,6 +153,8 @@ export const ParagraphStyle = Extension.create<{ types: string[]; sheet: () => S
           if (!UNFORMATTED_MARKS.has(mark)) run.unsetMark(mark);
         }
         if (start !== end) run.setTextSelection({ from, to });
+        // A block without text is its paragraph mark, font attrs and all (emptyMark.ts).
+        else run.command(({ tr }) => { if ($from.depth) setEmptyMark(tr, $from.before(), []); return true; });
         return run.run();
       },
       // Word's Ctrl+Q: the paragraphs' own formatting goes, their text keeps its own.
