@@ -398,4 +398,45 @@ export async function frameAndTableUi(page, check, MOD, units = ['in']) {
       `a picture behind and a box in front stay put through the anchor's alignment, its undo and redo, in both panes and in a header's shown copies (${body}/${panes}/${zones} frames; ${strays.join('; ') || 'none strayed'})`);
     check(top > 300 && Math.abs(kept - top) <= 1, `the undo in a header pages below the caret keeps the body's scroll (${top} → ${kept})`);
   }
+
+  // Settings ▸ View's switch drops the toolbar beside a table, picture and text box, keeps the
+  // ribbon's contextual tab, and holds through a reload; switched back on, they return.
+  {
+    const cell = (t) => ({ type: 'tableCell', content: [para(t)] });
+    const doc = { type: 'doc', content: [para('Before'), { type: 'table', content: [{ type: 'tableRow', content: [cell('x'), cell('y')] }] },
+      { type: 'paragraph', content: [{ type: 'image', attrs: { src: PNG, width: 120, height: 90, alt: 'pic' } }] },
+      { type: 'paragraph', content: [{ type: 'textBox', attrs: { width: 200, height: 80 }, content: [para('Boxed')] }] }, para('After')] };
+    const objects = [['table', 'tableCell', 2, '.table-toolbar', 'tableLayout'], ['picture', 'image', 0, '.image-toolbar', 'pictureFormat'],
+      ['text box', 'textBox', 2, '.tb-toolbar', 'shapeFormat']];
+    // What shows for each object once it is selected: its floating toolbar, its ribbon tab.
+    const shown = async () => {
+      await load(doc);
+      const out = [];
+      for (const [name, node, inside, bar, tab] of objects) {
+        await ed(`let p = -1; ed.state.doc.descendants((n, pos) => { if (p < 0 && n.type.name === a[0]) p = pos; });
+          if (a[1]) ed.chain().focus().setTextSelection(p + a[1]).run(); else ed.chain().focus().setNodeSelection(p).run();`, [node, inside]);
+        await quiet(400);
+        out.push(`${name}: ${await page.locator(bar).count() ? 'bar' : 'no bar'}, ${await page.locator(`.ribbon-tab[data-tab="${tab}"]`).count() ? 'tab' : 'no tab'}`);
+      }
+      return out.join('; ');
+    };
+    const flip = async () => {
+      await page.locator('.qa-btn[title="Settings"]').click();
+      await page.locator('dialog[open] nav').getByRole('button', { name: 'View', exact: true }).click();
+      await page.locator('dialog[open] [data-setting="floatingToolbars"] input').click();
+      await escape();
+    };
+    const on = await shown();
+    await flip();
+    const off = await shown();
+    const stored = await page.evaluate(() => localStorage.getItem('edentext-floating-toolbars'));
+    await page.reload({ waitUntil: 'load' });
+    await page.waitForSelector('.tiptap');
+    const reloaded = await shown();
+    await flip();
+    const back = await shown();
+    const all = (v) => objects.map(([name]) => `${name}: ${v}, tab`).join('; ');
+    check(on === all('bar') && off === all('no bar') && stored === 'false' && reloaded === off && back === on,
+      `the floating toolbars switch hides the table, picture and text box bars, keeps their ribbon tabs and holds through a reload (on ${on} | off ${off} | stored ${stored} | reloaded ${reloaded} | back ${back})`);
+  }
 }
