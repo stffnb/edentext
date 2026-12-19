@@ -4040,11 +4040,12 @@ try {
       await fp.keyboard.type('H');
     };
     const left = [];
-    for (const [zone, how] of [['header', 'Escape'], ['footer', 'Escape'], ['header', 'done']]) {
+    // The zone's tab and its bar each carry a close button.
+    for (const [zone, how] of [['header', 'Escape'], ['footer', 'Escape'], ['header', 'bar'], ['footer', 'ribbon']]) {
       await setCaret();
       await open(zone);
       if (how === 'Escape') await fp.keyboard.press('Escape');
-      else await fp.locator('[data-cmd="closeHf"]').click();
+      else await fp.locator(`${how === 'bar' ? '.hf-bar' : '.ribbon-body'} [data-cmd="closeHf"]`).click();
       await fp.keyboard.type('Z');
       left.push(`${zone}/${how}: ${await body()}`);
     }
