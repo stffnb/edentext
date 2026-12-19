@@ -202,3 +202,9 @@ browser without a save picker Save is a download whose own dialog shows the file
 Development builds can download a JSON snapshot of pagination, table and frame geometry,
 stylesheet and spacing state, and rendered colour diagnostics. Keep it diagnostic-only and out
 of production UI.
+
+The dump opens with `problems`: what the drawn page disagrees with — a row or block painted in a
+margin or a gap between sheets (`pageBreaks.drawn`, painted rects back in document px against the
+pass's `pages`), spacers decorated at other positions than the pass placed them, a table break band
+computed but not painted, a pass older than the document. Beside it the build (`app`), browser,
+device pixel ratio, zoom and the zoom measured on the page (`drawnZoom`).

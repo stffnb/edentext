@@ -28,6 +28,8 @@ export type PageBreakDebugSnapshot = {
     CYCLE: number;
   };
   numPages: number;
+  // Each page's sheet and text area in document px, as the pass placed them (notes taken off).
+  pages: Array<{ page: number; top: number; contentTop: number; contentBottom: number; bottom: number }>;
   leaves: Array<{
     index: number;
     tag: string;
@@ -73,6 +75,10 @@ export type PageBreakDebugSnapshot = {
   // band-layer actually masks the table borders bleeding through each gap. Rects are
   // unscaled doc px relative to .tiptap (same space as leaves/bands). null before mount.
   overlay: OverlayDebug | null;
+  // Where the rows and blocks are drawn now (document px, from their painted rects), and
+  // what of that disagrees with the pages: filled in live by the debug accessor.
+  drawn: Array<{ kind: 'block' | 'row'; pos: number | null; tag: string; top: number; bottom: number; page: number }>;
+  problems: string[];
 };
 
 export type OverlayDebug = {
@@ -1392,6 +1398,7 @@ export const PageBreaks = Extension.create({
           };
         }
         let lastSnapshot: PageBreakDebugSnapshot | null = null;
+        let lastSnapshotDoc: PMNode | null = null;
 
         paginating.set(editorView, () => isUpdating || rafId !== null || idleTimer !== null);
         layingOut.set(editorView, () => isUpdating || rafId !== null);
@@ -1410,16 +1417,70 @@ export const PageBreaks = Extension.create({
               viewportTop: r.top,
             };
           });
-          return { ...snap, renderedSpacers, overlay: captureOverlay(tipRect) };
+          const overlay = captureOverlay(tipRect);
+          const drawn = captureDrawn(tipRect, overlay.scale);
+          return { ...snap, renderedSpacers, overlay, drawn, problems: debugProblems(snap, drawn, overlay) };
         });
+
+        // Every top-level block and every body row of a top-level table where it is painted
+        // now, in document px. Left out: what a spacer splits (it crosses a page by design).
+        function captureDrawn(tipRect: DOMRect, scale: number): PageBreakDebugSnapshot['drawn'] {
+          const dom = editorView.dom;
+          const out: PageBreakDebugSnapshot['drawn'] = [];
+          const pageOf = (y: number) => lastSnapshot?.pages.find((p) => y < p.bottom + PAGE_GAP)?.page ?? 0;
+          const add = (kind: 'block' | 'row', el: HTMLElement) => {
+            if (el.matches('[data-page-break-spacer], .ProseMirror-widget') || el.querySelector('[data-page-break-spacer]')) return;
+            const r = el.getBoundingClientRect();
+            if (r.height < 0.5) return;
+            const top = (r.top - tipRect.top) / scale;
+            let pos: number | null = null;
+            try { pos = editorView.posAtDOM(el, 0) - 1; } catch { /* not a document node */ }
+            out.push({ kind, pos, tag: el.tagName, top, bottom: (r.bottom - tipRect.top) / scale, page: pageOf(top) });
+          };
+          for (const child of Array.from(dom.children) as HTMLElement[]) {
+            const rows = child.querySelectorAll<HTMLElement>('tr');
+            if (!rows.length) { add('block', child); continue; }
+            for (const tr of Array.from(rows)) if (!tr.parentElement?.closest('td, th')) add('row', tr);
+          }
+          return out;
+        }
+
+        // What the drawn page disagrees with: content in a margin or a gap, spacers not where
+        // the pass placed them, a table break band computed but not painted, a stale pass.
+        function debugProblems(snap: PageBreakDebugSnapshot, drawn: PageBreakDebugSnapshot['drawn'], overlay: OverlayDebug): string[] {
+          const problems: string[] = [];
+          if (lastSnapshotDoc !== editorView.state.doc) problems.push('the document changed after the last pass: placements and leaves describe an older document');
+          const f = (n: number) => n.toFixed(1);
+          for (const d of drawn) {
+            const p = snap.pages.find((q) => q.page === d.page);
+            if (!p || d.bottom - d.top > p.contentBottom - p.contentTop) continue;
+            const what = `${d.kind === 'row' ? 'table row' : `block <${d.tag.toLowerCase()}>`} at pos ${d.pos ?? '?'}`;
+            if (d.top >= p.bottom - 0.5) problems.push(`${what} is drawn in the gap below page ${p.page} (top ${f(d.top)})`);
+            else if (d.bottom > p.contentBottom + 1) problems.push(`${what} reaches ${f(d.bottom - p.contentBottom)}px into the bottom margin of page ${p.page}${d.bottom > p.bottom ? ' and past the sheet' : ''}`);
+            else if (d.top < p.contentTop - 1) problems.push(`${what} starts ${f(p.contentTop - d.top)}px into the top margin of page ${p.page}`);
+          }
+          // Spacers as decorated against the pass's placements: a mapped spacer the pass took
+          // for its own leaves the rows between the two positions on the wrong page.
+          const placed = snap.placements.filter((p) => p.docPos !== null && p.spacerKind !== 'none').map((p) => p.docPos!);
+          const shown = decorations.find(undefined, undefined, (spec) => spec.spacer !== undefined).map((d) => d.from);
+          const missing = placed.filter((p) => !shown.includes(p));
+          const extra = shown.filter((p) => !placed.includes(p));
+          if (missing.length || extra.length) problems.push(`spacers drawn at pos ${extra.join(', ') || '-'} but placed at pos ${missing.join(', ') || '-'}`);
+          for (const b of snap.tableBreakBands) {
+            const painted = b.rowBreak
+              ? overlay.stripes.some((s) => Math.abs(s.top - (b.closeY + b.marginBottom - 1)) < 2)
+              : overlay.bands.some((x) => Math.abs(x.top - b.closeY) < 2);
+            if (!painted) problems.push(`table break band at ${f(b.closeY)} computed but not drawn (${b.rowBreak ? 'gap stripe' : 'mask'} missing)`);
+          }
+          return problems;
+        }
 
         // Capture the rendered table-break overlay + table geometry from the live DOM.
         // .band-layer is a sibling inside .paper, reached by climbing to .paper. Viewport
         // rects are divided by the paper scale → unscaled doc px, same space as bands/leaves.
         function captureOverlay(tipRect: DOMRect): OverlayDebug {
           const dom = editorView.dom;
-          const offH = dom.offsetHeight;
-          const scale = offH ? tipRect.height / offH : 1;
+          const scale = drawnZoom(dom);
           const toDoc = (r: DOMRect) => ({
             top: (r.top - tipRect.top) / scale,
             bottom: (r.bottom - tipRect.top) / scale,
@@ -3628,12 +3689,22 @@ export const PageBreaks = Extension.create({
               CYCLE: vm.cycle,
             },
             numPages,
+            pages: Array.from({ length: numPages }, (_, i) => ({
+              page: i + 1,
+              top: placed.grid.topOf(i + 1),
+              contentTop: placed.grid.contentTopOf(i + 1),
+              contentBottom: placed.grid.contentBottomOf(i + 1) - (reserved.get(i + 1) ?? 0),
+              bottom: placed.grid.bottomOf(i + 1),
+            })),
             leaves: leavesDebug,
             placements: placementsDebug,
             renderedSpacers: [],
             tableBreakBands,
             overlay: null, // filled in live by the debug accessor (captureOverlay)
+            drawn: [],
+            problems: [],
           };
+          lastSnapshotDoc = editorView.state.doc;
 
           isUpdating = false;
           lastBottom = contentBottom();

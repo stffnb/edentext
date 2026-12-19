@@ -3014,8 +3014,14 @@
       return;
     }
     const payload = {
+      // First what went wrong and where it ran: the rest is evidence for it.
+      problems: snapshot.problems,
       capturedAt: new Date().toISOString(),
+      app: __APP_VERSION__,
+      userAgent: navigator.userAgent,
+      devicePixelRatio: window.devicePixelRatio,
       zoom,
+      drawnZoom: snapshot.overlay?.scale ?? null,
       doc: editor.getJSON(),
       pageBreaks: snapshot,
       columnsFlow: getColumnsFlowDebug(editor.view),
