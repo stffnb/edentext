@@ -1149,8 +1149,9 @@ function headerRowCopy(row: HTMLElement): string {
   return copy.outerHTML;
 }
 
-function spacerKey(p:{ height: number; row?: RowSpacer | null }): string {
-  if (!p.row) return `s${p.height}`;
+// Everything a spacer's DOM is built from: the widget keeps its DOM while this stays the same.
+function spacerKey(p:{ height: number; row?: RowSpacer | null; lead?: boolean }): string {
+  if (!p.row) return `s${p.height}${p.lead ? 'l' : ''}`;
   return `r${p.height}|${p.row.columns}|${p.row.close}|${p.row.open}|${p.row.reach?.left}:${p.row.reach?.right}|${p.row.header?.html ?? ''}`;
 }
 
@@ -3482,7 +3483,9 @@ export const PageBreaks = Extension.create({
           if (draft) draftFragmentTops.set(editorView, fragmentTops);
           else draftFragmentTops.delete(editorView);
           const placementsKey = (draft ? `draft:${pageStarts.join()}:${allStarts.map((s) => `${s.pos}@${s.page}`).join()}:${[...fragmentTops.values()].map(Math.round).join()}|${marks.map((m) => `${m.pos}${m.kind}`).join()}|` : '') +
-            placements.map((p) => `${p.docPos}:${p.height}:${p.row ? `${p.row.columns}${p.row.close}${p.row.open}${p.row.header?.height ?? ''}` : p.hyphen ? 'h' : p.lead ? 'l' : 'b'}${p.header ? `H${p.header.left}:${p.header.width}` : ''}`).join('|') +
+            // Everything a placement draws, a repeated header's markup too: a letter or a mark
+            // changed in place in a header row moves no position and no height.
+            placements.map((p) => `${p.docPos}:${spacerKey(p)}:${p.row ? `${p.row.header?.height ?? ''}` : p.hyphen ? 'h' : 'b'}${p.header ? `H${p.header.left}:${p.header.width}:${p.header.html}` : ''}`).join('|') +
             (collapsedTrailing ? `|c${collapsedTrailing.from}` : '') +
             pageTopBlocks.map((b) => `|t${b.from}`).join('') +
             topCells.map((c) => `|a${c.from}`).join('') +
