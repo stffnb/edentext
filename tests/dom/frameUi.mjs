@@ -481,9 +481,11 @@ export async function frameAndTableUi(page, check, MOD, units = ['in']) {
   }
 
   // Header & Footer ▸ Link to previous: greyed in the first section; in the second it starts
-  // linked, unlinks to a copy of its own, and links back after asking.
+  // linked, unlinks to a copy of its own, and links back after asking. Section 1 runs over two
+  // pages, so its second page shows the running header whether or not the first page differs.
   {
-    await load({ type: 'doc', content: [para('Page one'), { type: 'paragraph', attrs: { breakBefore: 'page', sectionBreak: true }, content: [{ type: 'text', text: 'Page two' }] }] });
+    await load({ type: 'doc', content: [para('Page one'), { type: 'paragraph', attrs: { breakBefore: 'page' }, content: [{ type: 'text', text: 'Page two' }] },
+      { type: 'paragraph', attrs: { breakBefore: 'page', sectionBreak: true }, content: [{ type: 'text', text: 'Page three' }] }] });
     await quiet(800);
     const open = async (i) => {
       await page.locator('.hf-layer .hf-zone.hf-header').nth(i).dblclick();
@@ -493,12 +495,12 @@ export async function frameAndTableUi(page, check, MOD, units = ['in']) {
     const btn = page.locator('.ribbon-body [data-cmd="hfLinkPrevious"]');
     const state = async () => `${await btn.isDisabled() ? 'greyed' : 'on'}/${await btn.getAttribute('aria-pressed')}`;
     const zoneText = () => page.evaluate(() => document.querySelector('.hf-active .tiptap')?.textContent);
-    await open(0);
+    await open(1);
     await page.evaluate(() => document.querySelector('.hf-active .tiptap').editor.commands.setContent('<p>Head</p>'));
     const first = await state();
     await page.locator('.ribbon-body [data-cmd="closeHf"]').click();
     await quiet(300);
-    await open(1);
+    await open(2);
     const second = await state();
     await btn.click();
     await page.waitForSelector('.hf-active .tiptap', { timeout: 5000 });
