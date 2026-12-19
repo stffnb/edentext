@@ -405,6 +405,7 @@ describe('paragraph frames', () => {
       [{ ...LOGO, vAnchor: 'page', y: '1500' }, {}, 'span', { 'margin-top': 'calc((0px - var(--hf-page-y, 0px)) + 100px)' }],
       [{ ...LOGO, vAnchor: 'page', y: '1500' }, { lead: false }, 'over', { top: 'calc((0px - var(--hf-page-y, 0px)) + 100px)' }],
       [{ ...LOGO, vAnchor: 'margin', yAlign: 'bottom' }, {}, 'over', { translate: '0 -100%' }],
+      [{ wrap: 'auto', hAnchor: 'text', y: '1' }, {}, 'left', { 'margin-top': 'calc((var(--hf-margin-t, 94.47px) + (0px - var(--hf-page-y, 0px))) + 0.07px)' }],
     ];
     for (const [f, o, mode, style] of cases) {
       const got = at(f, o)!;

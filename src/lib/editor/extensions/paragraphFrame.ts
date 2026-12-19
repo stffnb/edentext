@@ -78,9 +78,10 @@ export function framePlacement(f: FramePr, at: { cont: boolean; lead: boolean; g
   else if (R != null) mode = 'right';
   else mode = L! > colW / 2 ? 'span' : 'left';
 
-  // Vertically from the paragraph's own place ('text'), or from the page or its top margin.
+  // Vertically from the paragraph's own place ('text'), or from the page or its top margin;
+  // a frame naming no anchor from the margin, as LibreOffice reads it (probed; the spec says page).
   const y = twips(f.y) ?? 0;
-  const fromText = f.vAnchor == null || f.vAnchor === 'text';
+  const fromText = f.vAnchor === 'text';
   const pageTop = '(0px - var(--hf-page-y, 0px))';
   const topC = f.vAnchor === 'page' ? pageTop : `(var(--hf-margin-t, ${px(geo.top)}) + ${pageTop})`;
   const hC = f.vAnchor === 'page' ? `var(--hf-page-h, ${px(geo.pageH)})`
