@@ -249,7 +249,7 @@ const ALL_WINDOWS = ['character', 'paragraph', 'styleManager', 'tableProperties'
   'settings', 'shortcutsHelp', 'docProperties', 'manageSources', 'zoneBar', 'accessibilityCheck', 'altText',
   'printPreview', 'chart', 'versionHistory', 'newFromTemplate', 'browserDocuments', 'protect', 'restrictEditing', 'collab', 'about',
   'autoCorrect', 'autoTextManage', 'wordCount', 'pageDecor', 'headingNumbering', 'tocOptions', 'dropCap-options',
-  'userVariables', 'conditionalText', 'coverPage', 'hfOptions', 'lineSpacingOptions', 'numberFormat', 'reviewSettings'];
+  'userVariables', 'conditionalText', 'coverPage', 'hfOptions', 'lineSpacingOptions', 'numberFormat', 'reviewSettings', 'positionMenu'];
 export const WINDOWS = process.env.SWEEP_WINDOWS ? process.env.SWEEP_WINDOWS.split(',') : ALL_WINDOWS;
 
 async function windowsPass(page, lang, theme) {
@@ -549,7 +549,7 @@ export function install(page) {
       // Opens one of WINDOWS, marks it `data-window` and returns how many tabs or sections it
       // shows (0: one page), -1 when nothing opened.
       async openWindow(w) {
-        const ctx = { tableProperties: 'cell', caption: 'picture', altText: 'picture' }[w] ?? 'text';
+        const ctx = { tableProperties: 'cell', caption: 'picture', altText: 'picture', positionMenu: 'textBox' }[w] ?? 'text';
         await S.enter(ctx);
         await frames();
         const ed = body();
