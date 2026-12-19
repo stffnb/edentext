@@ -2005,9 +2005,10 @@ function txbxPPrXml(attrs: TiptapNode['attrs'], indentTwip: number, pt: number):
   return out.join('');
 }
 
-// The paragraph mark's own run formatting (`markRun`), over the block's font attrs.
-function markRunOf(attrs: TiptapNode['attrs']): TiptapNode['marks'] | null {
-  const run = attrs?.markRun;
+// The paragraph mark's own run formatting (`markRun`), over the block's font attrs. A block
+// without text is set by those attrs alone, as the editor draws it.
+function markRunOf(attrs: TiptapNode['attrs'], node?: TiptapNode): TiptapNode['marks'] | null {
+  const run = node && !node.content?.length ? null : attrs?.markRun;
   return Array.isArray(run) && run.length ? run as TiptapNode['marks'] : null;
 }
 
@@ -2034,7 +2035,7 @@ function txbxBlockPPr(node: TiptapNode, indentTwip: number, numPr: string): stri
   const frame = framePrPayload(attrs.framePr);
   if (frame) pPr.push(framePrXml(frame));
   if (attrs.widowControl === false) pPr.push('<w:widowControl w:val="0"/>');
-  pPr.push(numPr, txbxPPrXml({ ...attrs, hiddenMark: hiddenMarkOf(node) ?? null }, indentTwip, blockPt(node)));
+  pPr.push(numPr, txbxPPrXml({ ...attrs, hiddenMark: hiddenMarkOf(node) ?? null, markRun: markRunOf(attrs, node) }, indentTwip, blockPt(node)));
   return pPr.join('');
 }
 
@@ -4472,8 +4473,8 @@ function paragraphToDocx(node: TiptapNode, opts: ParaOpts = {}): Paragraph {
     ...(format && !noForm ? { revision: { ...paragraphProps({ ...node, ...format.old }, madeList ? { ...opts, numbering: undefined } : opts), id: docRevisionId(format.id), author: format.author, date: format.date } } : {}),
     // The paragraph mark's own run properties; the language there formats the mark alone.
     // A mark of its own (`markRun`) is formatted as a run, falling back to the block's font.
-    run: markRunOf(attrs)
-      ? { ...runPropsFromMarks(markRunOf(attrs)!, runForce), ...(hiddenMark != null ? { vanish: hiddenMark } : {}), ...revMarkRevisions(attrs.revMark) }
+    run: markRunOf(attrs, node)
+      ? { ...runPropsFromMarks(markRunOf(attrs, node)!, runForce), ...(hiddenMark != null ? { vanish: hiddenMark } : {}), ...revMarkRevisions(attrs.revMark) }
       : markSize || markFont || blockLang || attrs.revMark || hiddenMark != null
         ? { size: markSize, font: markFont, language: blockLang, ...(hiddenMark != null ? { vanish: hiddenMark } : {}), ...revMarkRevisions(attrs.revMark) } : undefined,
     children: [
