@@ -34,7 +34,7 @@ import { ListStyle, sinkListItemWithin, splitListAt } from './extensions/listSty
 import { Table, TableHeader, TableCell, createTable } from '@tiptap/extension-table';
 import { tableRepair } from './extensions/tableRepair';
 import { addColumnAfter, addColumnBefore, addRowAfter, addRowBefore } from '@tiptap/pm/tables';
-import { isInTable, onCellsAll, selectedRect } from './extensions/tableSelection';
+import { isInTable, KeepCellSelection, onCellsAll, selectedRect } from './extensions/tableSelection';
 import { ResizableTableRow } from './extensions/tableRow';
 import { insertLines } from './extensions/tableInsert';
 import History from '@tiptap/extension-history';
@@ -339,6 +339,7 @@ export const extensions = [
   ParagraphBox,
   // Paragraph-mark font size: sizes empty lines (and text typed into them).
   BlockFontSize,
+  KeepCellSelection,
   // Named paragraph style (LibreOffice style:style / Word w:pStyle); the document
   // stylesheet in Editor.svelte renders it, direct formatting still wins.
   ParagraphStyle.configure({ sheet: styleSheet }),

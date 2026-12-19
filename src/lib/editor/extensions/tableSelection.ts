@@ -3,7 +3,7 @@
 import { NodeSelection, type EditorState, type Selection } from '@tiptap/pm/state';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { CellSelection, TableMap, isInTable as cellsInTable, selectedRect as cellsRect } from '@tiptap/pm/tables';
-import type { CommandProps } from '@tiptap/core';
+import { Extension, commands as core, type CommandProps } from '@tiptap/core';
 
 // A table selected whole (the move handle's node selection) is, for every table command and
 // toolbar state, all of its cells selected: prosemirror-tables reads a cell around the
@@ -61,3 +61,20 @@ export function onCells(command: Command): Command {
 export function onCellsAll<T extends Record<string, (...args: never[]) => Command>>(commands: T): T {
   return Object.fromEntries(Object.entries(commands).map(([name, make]) => [name, (...args: never[]) => onCells(make(...args))])) as T;
 }
+
+/** The ribbon's and menus' pickers save the selection's `from`/`to` and put it back before
+ *  they apply: for cells selected (or a table selected whole) that is one cell, so the same
+ *  range given back keeps the cells. */
+export const KeepCellSelection = Extension.create({
+  name: 'keepCellSelection',
+  addCommands() {
+    return {
+      setTextSelection: (position) => (props) => {
+        const sel = props.tr.selection;
+        const cells = sel instanceof CellSelection || selectedTableNode(sel) != null;
+        if (cells && typeof position === 'object' && position.from === sel.from && position.to === sel.to) return true;
+        return core.setTextSelection(position)(props);
+      },
+    };
+  },
+});
