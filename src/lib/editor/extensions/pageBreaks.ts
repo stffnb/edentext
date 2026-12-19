@@ -1167,6 +1167,12 @@ function headerRowCopy(row: HTMLElement): string {
   return copy.outerHTML;
 }
 
+// What a set of the pass's decorations draws, where: spacers by their widget key, blocks
+// by their attributes, inline ranges by their own tag.
+function decoSignature(decos: readonly Decoration[]): string {
+  return decos.map((d) => `${d.from}:${d.to}:${d.spec.key ?? ''}:${d.spec.block ? JSON.stringify(d.spec.block) : ''}:${d.spec.inline ?? ''}`).sort().join('|');
+}
+
 // Everything a spacer's DOM is built from: the widget keeps its DOM while this stays the same.
 function spacerKey(p:{ height: number; row?: RowSpacer | null; lead?: boolean }): string {
   if (!p.row) return `s${p.height}${p.lead ? 'l' : ''}`;
@@ -1362,8 +1368,7 @@ export const PageBreaks = Extension.create({
             const mapped = decorations.map(mapping, tr.doc,
               { onRemove: (spec) => { if (isRepairable(spec)) dropped = true; else lost = true; } });
             // The layout key names the decorations' positions: one the mapping moved no longer
-            // stands where its key says, and a pass placing that key again (rows added above a
-            // break among rows of one height) must place it anew, not keep the moved one.
+            // stands where its key says, so the next pass places anew (and measures on from it).
             const moved = decorations.find().some((d) => mapping.map(d.from, -1) !== d.from || mapping.map(d.from, 1) !== d.from);
             if (dropped) {
               const spacers = (set: DecorationSet) => set.find(undefined, undefined, (spec) => spec.spacer !== undefined).length;
@@ -1374,10 +1379,9 @@ export const PageBreaks = Extension.create({
             // A spacer the mapping took for good (the whole document replaced, the text
             // around a line break) leaves the decorations short of the layout last placed:
             // a pass finding that layout again must place it, not take it as standing.
-            // The readers that measured the pages in between (page fields, line numbers) read the
-            // moved ones: the pass placing them anew announces, even where its layout is the last one.
-            if (moved || lost) { lastPlacementsKey = ''; lastAnnounced = ''; }
+            if (moved) lastPlacementsKey = '';
             if (lost) {
+              lastPlacementsKey = '';
               seenLayouts = new Map();
               cycleKept = null;
             }
@@ -3535,29 +3539,19 @@ export const PageBreaks = Extension.create({
             seenLayouts.set(placementsKey, pagesFound);
             cycleKept = null;
           }
-          if (placementsChanged && draft) {
-            // Draft view places nothing: the text stays one flow and the page starts go to
-            // the plugin state, where DraftBreakLayer draws them.
-            lastPlacementsKey = placementsKey;
-            lastPages = pagesFound;
-            decorations = marks.length ? DecorationSet.create(editorView.state.doc, marks.map((m) => spacerDeco(m.pos, () => {
-              const el = document.createElement('div');
-              el.dataset.pageBreakSpacer = 'true';
-              el.className = 'pb-draft-mark';
-              el.dataset.kind = m.kind;
-              el.setAttribute('contenteditable', 'false');
-              return el;
-            }, `draft-mark|${m.kind}`))) : DecorationSet.empty;
-            const starts = [...new Map(allStarts.map((s) => [s.pos, s.page])).entries()].sort((a, b) => a[0] - b[0]);
-            editorView.dispatch(editorView.state.tr.setMeta('addToHistory', false).setMeta(pageBreakKey, true)
-              .setMeta(DRAFT_BREAKS, { breaks: unique(pageStarts), starts: starts.map((s) => s[0]), pages: starts.map((s) => s[1]) }));
-          } else if (placementsChanged) {
-            lastPlacementsKey = placementsKey;
-            lastPages = pagesFound;
+          const draftDecos = (): Decoration[] => marks.map((m) => spacerDeco(m.pos, () => {
+            const el = document.createElement('div');
+            el.dataset.pageBreakSpacer = 'true';
+            el.className = 'pb-draft-mark';
+            el.dataset.kind = m.kind;
+            el.setAttribute('contenteditable', 'false');
+            return el;
+          }, `draft-mark|${m.kind}`));
+          // Every spacer is built per view: a split pane renders the same decorations,
+          // and one DOM node cannot sit in two documents at once — each would keep
+          // taking it back from the other.
+          const pageDecos = (): Decoration[] => {
             const doc = editorView.state.doc;
-            // Every spacer is built per view: a split pane renders the same decorations,
-            // and one DOM node cannot sit in two documents at once — each would keep
-            // taking it back from the other.
             const decoArray: Decoration[] = placements.map((p) => {
               // The open line and the repeated header belong to the row below, on its page's sides.
               const dx = p.row ? sideShifts.find((s) => !s.inline && s.from === p.docPos)?.dx ?? 0 : 0;
@@ -3628,10 +3622,10 @@ export const PageBreaks = Extension.create({
               }));
             }
             for (const t of sectionTops) decoArray.push(blockDeco(t.from, t.to, { style: `padding-top:${t.px}px` }));
-            for (const p of placements) if (p.hyphen) decoArray.push(Decoration.inline(p.docPos - 1, p.docPos, { class: 'pb-hyphen' }));
+            for (const p of placements) if (p.hyphen) decoArray.push(Decoration.inline(p.docPos - 1, p.docPos, { class: 'pb-hyphen' }, { inline: 'pb-hyphen' }));
             for (const s of sideShifts) {
               const attrs = { class: 'pb-shift', style: `--pb-shift:${s.dx}px` };
-              decoArray.push(s.inline ? Decoration.inline(s.from, s.to, attrs, { inclusiveEnd: !!s.end }) : blockDeco(s.from, s.to, attrs));
+              decoArray.push(s.inline ? Decoration.inline(s.from, s.to, attrs, { inclusiveEnd: !!s.end, inline: `${attrs.style}${s.end ? '|end' : ''}` }) : blockDeco(s.from, s.to, attrs));
             }
             for (const c of topCells) decoArray.push(blockDeco(c.from, c.to, { class: 'pb-cell-top' }));
             for (const v of vShifts) decoArray.push(blockDeco(v.from, v.to, { class: 'pb-valign', style: `--pb-valign:${v.dy}px` }));
@@ -3652,11 +3646,32 @@ export const PageBreaks = Extension.create({
               }));
             }
 
-            decorations = decoArray.length > 0
-              ? DecorationSet.create(doc, decoArray)
-              : DecorationSet.empty;
-
+            return decoArray;
+          };
+          // The decorations stand only where this pass would place them: an edit maps them along
+          // with the text, and rows of one height added above a break give the same placements
+          // while the mapped spacer stands a row lower; a document set anew drops them all.
+          const fresh = draft ? draftDecos() : pageDecos();
+          const drifted = decoSignature(fresh) !== decoSignature(decorations.find());
+          const rewrote = placementsChanged || drifted;
+          // Set apart from any measuring, as lost ones are: the layouts seen were measured against
+          // other spacers, and one coming back while the new ones settle is no cycle.
+          if (drifted && !placementsChanged) {
+            seenLayouts = new Map([[placementsKey, pagesFound]]);
+            cycleKept = null;
+          }
+          if (rewrote) {
+            lastPlacementsKey = placementsKey;
+            lastPages = pagesFound;
+            const decoArray = fresh;
+            decorations = decoArray.length > 0 ? DecorationSet.create(editorView.state.doc, decoArray) : DecorationSet.empty;
             const tr = editorView.state.tr.setMeta('addToHistory', false).setMeta(pageBreakKey, true);
+            if (draft) {
+              // Draft view places nothing: the text stays one flow and the page starts go to
+              // the plugin state, where DraftBreakLayer draws them.
+              const starts = [...new Map(allStarts.map((s) => [s.pos, s.page])).entries()].sort((a, b) => a[0] - b[0]);
+              tr.setMeta(DRAFT_BREAKS, { breaks: unique(pageStarts), starts: starts.map((s) => s[0]), pages: starts.map((s) => s[1]) });
+            }
             editorView.dispatch(tr);
           }
 
@@ -3697,7 +3712,9 @@ export const PageBreaks = Extension.create({
             + tableBreakBands.map((b) => `${b.key}@${Math.round(b.closeY)}|${Math.round(b.left)}|${Math.round(b.width)}`).join();
           const round = fieldRounds.get(editorView);
           if (round?.jobs.size && round.raf === null) round.raf = requestAnimationFrame(() => runFieldRound(editorView));
-          if (announced !== lastAnnounced) {
+          // Decorations that stood elsewhere are announced even with the last layout: the readers
+          // measured the pages between the edit and this pass, with the spacers as mapped.
+          if (announced !== lastAnnounced || drifted) {
             lastAnnounced = announced;
             dom.dispatchEvent(new CustomEvent('pm-pagecount', {
               bubbles: true,
@@ -3763,7 +3780,7 @@ export const PageBreaks = Extension.create({
           if (cycle && !preferred && convergePasses < MAX_CONVERGE_PASSES + 2) {
             convergePasses++;
             schedule();
-          } else if (!cycle && (placementsChanged || notePagesMoved) && convergePasses < MAX_CONVERGE_PASSES) {
+          } else if (!cycle && (rewrote || notePagesMoved) && convergePasses < MAX_CONVERGE_PASSES) {
             convergePasses++;
             schedule();
           }
