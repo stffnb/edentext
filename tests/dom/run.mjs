@@ -3899,7 +3899,8 @@ try {
       `an opened text, Markdown or RTF file is clean until edited (${JSON.stringify({ md, rtf, txt, editAsked })})`);
 
     // File ▸ Open twice on the same file: the picker offers every format both times, and
-    // what the editor writes itself (the columns flow, a field's page) asks nothing.
+    // what the editor writes itself (the columns flow, a field's page) asks nothing. A
+    // compare whose picker was dismissed before does not turn the first Open into one.
     const openViaMenu = async () => {
       const chooser = up.waitForEvent('filechooser', { timeout: 5000 });
       await up.click('.ribbon-tab-file');
@@ -3909,10 +3910,14 @@ try {
       await c.setFiles(join(ROOT, 'tests/corpus/04-table.odt'));
       const wasAsked = await up.waitForSelector('dialog.unsaved-dialog[open]', { timeout: 1500 }).then(() => true, () => false);
       if (wasAsked) await choose('discard');
-      await up.waitForFunction(() => !document.querySelector('.tiptap-host .tiptap').editor.state.doc.textContent.includes('Derived'), null, { timeout: 10_000 }).catch(() => {});
+      await up.waitForFunction(() => /^Before the table(?!.*Derived)/.test(document.querySelector('.tiptap-host .tiptap').editor.state.doc.textContent), null, { timeout: 10_000 }).catch(() => {});
       return { accept, wasAsked };
     };
+    const dismissed = up.waitForEvent('filechooser', { timeout: 5000 }).then(() => true, () => false);
+    await up.evaluate(() => window.dispatchEvent(new CustomEvent('edentext-open-compare', { detail: true })));
+    await dismissed;
     const first = await openViaMenu();
+    const firstText = await text();
     await up.evaluate(() => {
       const ed = document.querySelector('.tiptap-host .tiptap').editor;
       const end = ed.state.selection.constructor.atEnd(ed.state.doc).from;
@@ -3922,8 +3927,8 @@ try {
     const again = await openViaMenu();
     const reopened = await text();
     const formats = ['.odt', '.ott', '.docx', '.dotx', '.txt', '.md', '.html', '.rtf', '.doc'];
-    check(first.accept === again.accept && formats.every((f) => again.accept.split(',').includes(f)) && derivedIn && !again.wasAsked && reopened.length > 0 && !reopened.includes('Derived'),
-      `Open picks the open file again, offering every format, and a write kept out of undo asks nothing (${JSON.stringify({ same: first.accept === again.accept, derivedIn, asked: again.wasAsked, reopened: reopened.slice(0, 20) })})`);
+    check(!firstText.includes('Text list') && first.accept === again.accept && formats.every((f) => again.accept.split(',').includes(f)) && derivedIn && !again.wasAsked && reopened.length > 0 && !reopened.includes('Derived'),
+      `Open picks the open file again, offering every format, and a write kept out of undo asks nothing (${JSON.stringify({ first: firstText.slice(0, 20), same: first.accept === again.accept, derivedIn, asked: again.wasAsked, reopened: reopened.slice(0, 20) })})`);
     await up.close();
   }
 

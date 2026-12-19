@@ -1951,6 +1951,8 @@
         }
       }
     } else {
+      // A compare whose picker was dismissed left no change event to clear its mark.
+      compareTheirs = null;
       fileInput?.click();
     }
   }
