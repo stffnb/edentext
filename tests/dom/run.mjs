@@ -29,6 +29,7 @@ import { bandScroll } from './bandScroll.mjs';
 import { paragraphFrames } from './paragraphFrames.mjs';
 import { paragraphMark } from './paragraphMark.mjs';
 import { emptyMark } from './emptyMark.mjs';
+import { pageFill } from './pageFill.mjs';
 
 const PORT = +(process.env.DOM_PORT ?? 4185);
 const { check, failures } = checker();
@@ -4400,6 +4401,8 @@ try {
   await paragraphMark(browser, PORT, check, pageErrors).catch((err) => check(false, `paragraph mark threw: ${err.message ?? err}`));
   // The font and size boxes over empty cells and paragraphs and over selected cells (emptyMark.mjs).
   await emptyMark(browser, PORT, check, pageErrors).catch((err) => check(false, `empty mark threw: ${err.message ?? err}`));
+  // A page filled to its last line keeps its page count through Enter and Backspace (pageFill.mjs).
+  await pageFill(browser, PORT, check, pageErrors).catch((err) => check(false, `page fill threw: ${err.message ?? err}`));
 
 } catch (err) {
   const at = (err.stack ?? '').split('\n').filter((l) => l.includes('dom/run.mjs')).map((l) => l.trim().replace(/^at /, '')).join(' ← ');
