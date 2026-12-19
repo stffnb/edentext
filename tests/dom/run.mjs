@@ -3713,6 +3713,8 @@ try {
     const openZone = async () => {
       await zone.dblclick({ timeout: 5000 }).catch(() => zone.dispatchEvent('dblclick'));
       await fp.waitForSelector('.hf-active .tiptap', { timeout: 5000 });
+      // An open zone selects its own tab; the painter is on Home.
+      await fp.locator('.ribbon-tab[data-tab="home"]').click();
     };
     await openZone();
     await fp.keyboard.type('Running head');
