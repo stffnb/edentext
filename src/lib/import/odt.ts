@@ -3033,7 +3033,10 @@ function convertParaLike(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault =
   for (const [k, v] of Object.entries(baked)) if (v != null && attrs[k] == null) attrs[k] = v;
   // The runs' shared size is theirs here, not the strut the mark set.
   if (lowered) { if (Math.abs(markPt - defaults.fontSizePt) > 0.05) attrs.fontSize = formatPt(markPt); else delete attrs.fontSize; }
-  const markRun = hasText ? ownMarkRun(markMarks, `${markPt}pt`, attrs, defaults.fontSizePt, [...content].reverse().find((n) => n.type === 'text')?.marks ?? []) : null;
+  // Without a marker style the mark is the paragraph's own text properties, kept apart only
+  // where a closing break shows it: else every resized paragraph gains a marker style.
+  const ownMark = hasText && (!!markerStyle || content[content.length - 1]?.type === 'hardBreak');
+  const markRun = ownMark ? ownMarkRun(markMarks, `${markPt}pt`, attrs, defaults.fontSizePt, [...content].reverse().find((n) => n.type === 'text')?.marks ?? []) : null;
   if (markRun) attrs.markRun = markRun;
   sinkOffsetFrames(content, lengthToCm(paraProps['fo:margin-top']) ?? 0);
 

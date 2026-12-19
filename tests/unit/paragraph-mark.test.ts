@@ -139,3 +139,111 @@ describe('editing a paragraph with a mark of its own', () => {
     editor.destroy();
   });
 });
+
+// Two blocks joined end in the lower one's mark, the block keeping the upper one's attrs;
+// Enter in a list item carries the mark as a paragraph split does.
+describe('joining and list splits with a mark of its own', () => {
+  const big = [{ type: 'textStyle', attrs: { fontSize: '36pt' } }];
+  const small = [{ type: 'textStyle', attrs: { fontSize: '8pt' } }];
+  const para = (text: string, attrs: N = {}) => ({ type: 'paragraph', attrs, content: [{ type: 'text', text }] });
+  const two = (upper: N, lower: N) => new Editor({ extensions, content: { type: 'doc', content: [para('Upper', upper), para('Lower', lower)] } });
+
+  it.each([
+    ['Backspace', (e: Editor) => { e.commands.setTextSelection(8); return e.commands.joinBackward(); }],
+    ['Delete', (e: Editor) => { e.commands.setTextSelection(6); return e.commands.joinForward(); }],
+    ['a selection across both', (e: Editor) => { e.commands.setTextSelection({ from: 4, to: 10 }); return e.commands.deleteSelection(); }],
+  ])('%s keeps the lower mark', (_name, join) => {
+    const editor = two({ markRun: big, textAlign: 'center' }, { markRun: small });
+    expect(join(editor)).toBe(true);
+    expect(editor.state.doc.childCount).toBe(1);
+    expect(editor.state.doc.firstChild!.attrs).toMatchObject({ markRun: small, textAlign: 'center' });
+    editor.destroy();
+  });
+
+  it('gives the joined block the lower one\'s font as its mark, or none', () => {
+    let editor = two({ markRun: big }, { fontSize: '20pt' });
+    editor.commands.setTextSelection(8);
+    editor.commands.joinBackward();
+    expect(editor.state.doc.firstChild!.attrs.markRun).toEqual([{ type: 'textStyle', attrs: { fontSize: '20pt' } }]);
+    editor.destroy();
+    editor = two({ markRun: big }, {});
+    editor.commands.setTextSelection(8);
+    editor.commands.joinBackward();
+    expect(editor.state.doc.firstChild!.attrs.markRun).toBeNull();
+    // Undone, both marks are back as they were.
+    editor.commands.undo();
+    expect([0, 1].map((i) => editor.state.doc.child(i).attrs.markRun)).toEqual([big, null]);
+    editor.destroy();
+  });
+
+  it('leaves a join of blocks without marks alone', () => {
+    const editor = two({ fontSize: '14pt' }, { fontSize: '20pt' });
+    editor.commands.setTextSelection(8);
+    editor.commands.joinBackward();
+    expect(editor.state.doc.firstChild!.attrs).toMatchObject({ fontSize: '14pt', markRun: null });
+    editor.destroy();
+  });
+
+  it.each([
+    ['in the middle', 3, [null, big], [null, null]],
+    ['at the end', 6, [big, null], [null, '36pt']],
+  ])('splits a list item %s as a paragraph', (_name, at, runs, sizes) => {
+    const editor = new Editor({ extensions, content: { type: 'doc', content: [{ type: 'bulletList', content: [{ type: 'listItem', content: [para('Hello', { markRun: big })] }] }] } });
+    editor.commands.setTextSelection(at + 2);
+    expect(editor.commands.splitListItem('listItem')).toBe(true);
+    const items = [0, 1].map((i) => editor.state.doc.firstChild!.child(i).firstChild!);
+    expect(items.map((p) => p.attrs.markRun)).toEqual(runs);
+    expect(items.map((p) => p.attrs.fontSize)).toEqual(sizes);
+    editor.destroy();
+  });
+});
+
+// A recorded format change of the mark (w:pPr/w:rPr/w:rPrChange) goes back out where it came.
+describe('a recorded format change of the paragraph mark', () => {
+  const change = (sz: number) => `<w:rPrChange w:id="7" w:author="Ann" w:date="2026-01-02T03:04:05Z"><w:rPr><w:sz w:val="${sz}"/></w:rPr></w:rPrChange>`;
+  it('from the style\'s size is still a valid change', async () => {
+    const res = open(marked(`<w:sz w:val="72"/>${change(20)}`, 20));
+    expect(await docXml(res.content, res.styles)).toMatch(/<w:pPr>(?:(?!<\/w:pPr>).)*<w:rPrChange [^>]*w:author="Ann"[^>]*><w:rPr\/>/);
+    if (hasXmllint) expect(validateDocx(unzipSync(await save(res.content, res.styles)))).toEqual([]);
+  });
+  it('survives DOCX and leaves nothing behind in ODT', async () => {
+    const res = open(marked(`<w:sz w:val="72"/>${change(48)}`, 20));
+    const p = (res.content as N).content[0];
+    const fc = p.attrs.markRun.find((m: N) => m.type === 'formatChange');
+    expect(fc?.attrs).toMatchObject({ author: 'Ann', date: '2026-01-02T03:04:05Z' });
+    const xml = await docXml(res.content, res.styles);
+    expect(xml).toMatch(/<w:pPr>(?:(?!<\/w:pPr>).)*<w:rPrChange [^>]*w:author="Ann"[^>]*><w:rPr>(?:(?!<\/w:rPr>).)*<w:sz w:val="48"\/>/);
+    const back = importDocx(await save(res.content, res.styles)).content as N;
+    expect(back.content[0].attrs.markRun.find((m: N) => m.type === 'formatChange')?.attrs).toMatchObject({ author: 'Ann', old: fc.attrs.old });
+    if (hasXmllint) expect(validateDocx(unzipSync(await save(res.content, res.styles)))).toEqual([]);
+    const odt = await buildOdt(res.content as N, MARGINS, 'portrait', undefined, null, 'A4', res.styles);
+    const content = strFromU8(unzipSync(odt)['content.xml']);
+    expect(content).not.toContain('\uE05B');
+    expect(content).not.toContain('text:format-change');
+    expect(ts((importOdt(odt).content as N).content[0].attrs.markRun).fontSize).toBe('36pt');
+  });
+});
+
+// Without a mark of its own nothing changes: no marker style, no sentinel, and the mark's
+// rPr in DOCX is the block's own font as before.
+describe('a document without marks of their own', () => {
+  const big14 = [{ type: 'textStyle', attrs: { fontSize: '14pt' } }];
+  const plainDocx = '<w:p><w:r><w:rPr><w:sz w:val="28"/></w:rPr><w:t>Resized text</w:t></w:r></w:p>'
+    + '<w:p><w:pPr><w:rPr><w:sz w:val="28"/></w:rPr></w:pPr><w:r><w:rPr><w:sz w:val="28"/></w:rPr><w:t>Mark like text</w:t></w:r></w:p>'
+    + '<w:p><w:r><w:t>Plain</w:t></w:r><w:r><w:rPr><w:b/></w:rPr><w:t> bold end</w:t></w:r></w:p>';
+  const withMark = (n: N, out: N[] = []) => { if (n.attrs?.markRun) out.push(n); n.content?.forEach((c: N) => withMark(c, out)); return out; };
+
+  it.each(['DOCX', 'ODT', 'editor'])('from %s exports without one', async (from) => {
+    const res0 = open(plainDocx);
+    const res: N = from === 'DOCX' ? res0
+      : from === 'ODT' ? importOdt(await buildOdt(res0.content as N, MARGINS, 'portrait', undefined, null, 'A4', res0.styles))
+      : { content: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Big', marks: big14 }] }, { type: 'paragraph', content: [{ type: 'text', text: 'Line' }, { type: 'hardBreak' }] }] }, styles: res0.styles };
+    expect(withMark(res.content)).toEqual([]);
+    const content = strFromU8(unzipSync(await buildOdt(res.content, MARGINS, 'portrait', undefined, null, 'A4', res.styles))['content.xml']);
+    expect(content).not.toContain('marker-style-name');
+    expect(content).not.toContain('\uE05B');
+    const xml = await docXml(res.content, res.styles);
+    if (from !== 'editor') expect(markRPr(xml)).toContain('<w:sz w:val="28"/>');
+    expect(xml).not.toContain('w:rPrChange');
+  });
+});

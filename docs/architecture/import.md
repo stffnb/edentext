@@ -45,7 +45,7 @@ by its runs: runs agreeing on a size give it theirs, runs of several sizes their
 line 4.2mm, not 5.0mm), runs and fields at the paragraph's own size keeping it as a mark. A block
 without text keeps the mark's size; beside text the mark's own formatting is `markRun` (`utils/markRun.ts`,
 ODF `loext:marker-style-name` under `ApplyParagraphMarkFormatToEmptyLineAtEndOfParagraph`), which sets a line holding only
-the mark, after a closing break, in both products (probed: 36pt mark under 10pt text, 31.75pt lower); a smaller mark there is the strut.
+the mark, after a closing break, in both products (probed: 36pt mark under 10pt text, 31.75pt lower); a smaller mark there is the strut. Only a mark formatted itself (DOCX `w:pPr/w:rPr`, a marker style) or closing a break gets one, else each resized paragraph would export a marker style.
 
 ## ODF compatibility
 

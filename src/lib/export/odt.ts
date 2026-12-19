@@ -2843,11 +2843,12 @@ function cloneStyleWithFontSize(def: string, newName: string, size: string): str
 
 // A paragraph mark formatted beyond its block (`markRun`) closes its paragraph as a run of
 // MKR MKR in the mark's marks; applyMarkerStyles makes that run's span style the paragraph's
-// loext:marker-style-name, as LibreOffice writes a mark (probed), and drops the run.
+// loext:marker-style-name, as LibreOffice writes a mark (probed), and drops the run. ODF has
+// no recorded format change of a mark, so a DOCX one stays out.
 function stampMarkRuns(node: TiptapNode): TiptapNode {
   const content = node.content?.map(stampMarkRuns);
-  const run = node.attrs?.markRun;
-  if ((node.type === 'paragraph' || node.type === 'heading') && Array.isArray(run) && run.length && content?.length) {
+  const run = Array.isArray(node.attrs?.markRun) ? (node.attrs.markRun as NonNullable<TiptapNode['marks']>).filter((m) => m.type !== 'formatChange') : null;
+  if ((node.type === 'paragraph' || node.type === 'heading') && run?.length && content?.length) {
     return { ...node, content: [...content, { type: 'text', text: `${MKR}${MKR}`, marks: run as TiptapNode['marks'] }] };
   }
   return content ? { ...node, content } : node;

@@ -3539,7 +3539,8 @@ function patchPackedXml(bytes: Uint8Array): Uint8Array {
   for (const [path, data] of Object.entries(files)) {
     if (!/^word\/.*\.xml$/.test(path)) continue;
     const xml = strFromU8(data);
-    const sorted = declareW14(placeEffectToggles(wrapBidiRuns(arabicIndicLevels(xml)))).replace(/(<w:r(?:\s[^>]*)?>)<w:rPr><\/w:rPr>/g, '$1').replaceAll('<w:kern w:val="0pt"/>', '<w:kern w:val="0"/>').replaceAll('<w:spacing w:val="0pt"/>', '<w:spacing w:val="0"/>').replace(/<w:pBdr>([\s\S]*?)<\/w:pBdr>/g, (_m, inner: string) => {
+    // A format change from no formatting of its own still holds the w:rPr the schema requires.
+    const sorted = declareW14(placeEffectToggles(wrapBidiRuns(arabicIndicLevels(xml)))).replace(/(<w:r(?:\s[^>]*)?>)<w:rPr><\/w:rPr>/g, '$1').replace(/<w:rPrChange\b([^>]*?)\/>/g, '<w:rPrChange$1><w:rPr/></w:rPrChange>').replaceAll('<w:kern w:val="0pt"/>', '<w:kern w:val="0"/>').replaceAll('<w:spacing w:val="0pt"/>', '<w:spacing w:val="0"/>').replace(/<w:pBdr>([\s\S]*?)<\/w:pBdr>/g, (_m, inner: string) => {
       const sides = inner.match(/<w:(?:top|left|bottom|right|between|bar)\b[^>]*\/>/g) ?? [];
       if (sides.join('') !== inner) return _m;
       const rank = (s: string) => PBDR_ORDER.indexOf(/^<(w:\w+)/.exec(s)![1]);
@@ -4474,7 +4475,7 @@ function paragraphToDocx(node: TiptapNode, opts: ParaOpts = {}): Paragraph {
     // The paragraph mark's own run properties; the language there formats the mark alone.
     // A mark of its own (`markRun`) is formatted as a run, falling back to the block's font.
     run: markRunOf(attrs, node)
-      ? { ...runPropsFromMarks(markRunOf(attrs, node)!, runForce), ...(hiddenMark != null ? { vanish: hiddenMark } : {}), ...revMarkRevisions(attrs.revMark) }
+      ? { ...runPropsFromMarks(markRunOf(attrs, node)!, runForce), ...formatRevision({ type: 'text', marks: markRunOf(attrs, node)! }, runForce), ...(hiddenMark != null ? { vanish: hiddenMark } : {}), ...revMarkRevisions(attrs.revMark) }
       : markSize || markFont || blockLang || attrs.revMark || hiddenMark != null
         ? { size: markSize, font: markFont, language: blockLang, ...(hiddenMark != null ? { vanish: hiddenMark } : {}), ...revMarkRevisions(attrs.revMark) } : undefined,
     children: [

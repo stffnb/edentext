@@ -69,30 +69,45 @@ function splitOverSelection(options: Parameters<typeof core.splitBlock>[0], prop
   const sel = props.tr.selection;
   const block = sel.$from.parent;
   const atEnd = sel.$to.parentOffset === sel.$to.parent.content.size && !(sel instanceof NodeSelection);
+  const mark = markSplit(props.tr);
   if (props.dispatch && sel instanceof TextSelection && !sel.empty) {
     props.tr.delete(sel.from, sel.to);
     props.tr.setSelection(TextSelection.near(props.tr.doc.resolve(sel.from)));
   }
   const split = core.splitBlock(options)(props);
   if (split && atEnd && props.dispatch && props.commands.applyNextStyle) props.commands.applyNextStyle(block);
-  if (split && props.dispatch && block.attrs.markRun) carryParagraphMark(props.tr, atEnd);
+  if (split && props.dispatch) mark?.(atEnd);
+  return split;
+}
+
+// Enter in a list item carries the paragraph mark as a split block does.
+function splitItemCarryingMark(typeOrName: Parameters<typeof core.splitListItem>[0], attrs: Parameters<typeof core.splitListItem>[1], props: SplitProps): boolean {
+  const sel = props.tr.selection;
+  const atEnd = sel.$to.parentOffset === sel.$to.parent.content.size && !(sel instanceof NodeSelection);
+  const mark = markSplit(props.tr);
+  const split = core.splitListItem(typeOrName, attrs)(props);
+  if (split && props.dispatch) mark?.(atEnd);
   return split;
 }
 
 // The block below a split ends in the old paragraph mark and keeps it; the one above gets a
 // new mark in the block's own font, or the old one's where nothing followed the cut (Word's
 // caret format). A block left without text takes its mark as its font attrs.
-function carryParagraphMark(tr: Transaction, atEnd: boolean): void {
-  const $at = tr.selection.$from;
-  if (!$at.parent.isTextblock || $at.depth < 1) return;
-  const lowerPos = $at.before();
-  const upper = tr.doc.resolve(lowerPos).nodeBefore;
-  const lower = $at.parent;
-  const run = (upper?.attrs.markRun ?? lower.attrs.markRun) as MarkJson[] | null;
-  if (!run) return;
-  if (upper?.isTextblock && !atEnd) tr.setNodeMarkup(lowerPos - upper.nodeSize, undefined, { ...upper.attrs, markRun: null });
-  const own = lower.content.size ? { markRun: run } : { ...markRunAsBlock(run, lower.attrs), markRun: null };
-  tr.setNodeMarkup(lowerPos, undefined, { ...lower.attrs, ...own });
+function markSplit(tr: Transaction): ((atEnd: boolean) => void) | null {
+  const { $from } = tr.selection;
+  if (!$from.parent.attrs.markRun || $from.depth < 1) return null;
+  const run = $from.parent.attrs.markRun as MarkJson[];
+  const start = tr.steps.length, blockPos = $from.before();
+  return (atEnd) => {
+    const $at = tr.selection.$from;
+    if (!$at.parent.isTextblock || $at.depth < 1) return;
+    const lowerPos = $at.before(), upperPos = tr.mapping.slice(start).map(blockPos, -1);
+    if (upperPos === lowerPos) return;
+    const upper = tr.doc.nodeAt(upperPos), lower = $at.parent;
+    if (upper?.isTextblock && !atEnd) tr.setNodeMarkup(upperPos, undefined, { ...upper.attrs, markRun: null });
+    const own = lower.content.size ? { markRun: run } : { ...markRunAsBlock(run, lower.attrs), markRun: null };
+    tr.setNodeMarkup(lowerPos, undefined, { ...lower.attrs, ...own });
+  };
 }
 
 const carriesBreak = (node: PMNode | null | undefined): boolean =>
@@ -132,7 +147,10 @@ function removeBreak(state: EditorState, dispatch: ((tr: Transaction) => void) |
 export const ZoneSplit = Extension.create({
   name: 'zoneSplit',
   addCommands() {
-    return { splitBlock: (options) => (props) => splitOverSelection(options, props) };
+    return {
+      splitBlock: (options) => (props) => splitOverSelection(options, props),
+      splitListItem: (typeOrName, attrs) => (props) => splitItemCarryingMark(typeOrName, attrs, props),
+    };
   },
 });
 
@@ -298,6 +316,7 @@ export const PageBreak = Extension.create({
         if (carried && split) props.commands.unsetPageBreakBefore();
         return split;
       },
+      splitListItem: (typeOrName, attrs) => (props) => splitItemCarryingMark(typeOrName, attrs, props),
       // Ctrl+Enter: start a new page at the cursor. Splits the block (unless already at its
       // start) and marks the following block. Only where a break reaches the file: a body
       // block, or a list's, where the break opens the next item as Enter would.

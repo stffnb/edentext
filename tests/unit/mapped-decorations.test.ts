@@ -16,6 +16,7 @@ import { TableCellBorders } from '../../src/lib/editor/extensions/tableCellBorde
 import { TextStyle } from '@tiptap/extension-text-style';
 import { TextEffects } from '../../src/lib/editor/extensions/textEffects';
 import { EmphasisMarks } from '../../src/lib/editor/extensions/emphasisMarks';
+import { BlockFontSize } from '../../src/lib/editor/extensions/blockFontSize';
 
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNwaDgAAAKEAYEml6crAAAAAElFTkSuQmCC';
 const img = (wrap = 'inline') => ({ type: 'image', attrs: { src: PNG, width: 100, height: 50, wrap } });
@@ -28,7 +29,7 @@ function editor() {
   document.body.appendChild(el);
   return new Editor({
     element: el,
-    extensions: [Document, Paragraph, Text, HardBreak, Image, Table, TableRow, TableHeader, TableCell, TableCellBorders, TextStyle, TextEffects, EmphasisMarks],
+    extensions: [Document, Paragraph, Text, HardBreak, Image, Table, TableRow, TableHeader, TableCell, TableCellBorders, TextStyle, TextEffects, EmphasisMarks, BlockFontSize],
     content: { type: 'doc', content: [
       { type: 'paragraph', content: [text('before '), marked('marked, here')] },
       { type: 'paragraph', content: [img()] },
@@ -40,6 +41,8 @@ function editor() {
         { type: 'tableRow', content: [cell('a1', { borderBottom: '3pt solid #000000' }), cell('b1')] },
         { type: 'tableRow', content: [cell('a2'), cell('b2')] },
       ] },
+      // A mark of its own after a closing break, which opens a line of its size.
+      { type: 'paragraph', attrs: { markRun: [{ type: 'textStyle', attrs: { fontSize: '36pt' } }] }, content: [text('big mark'), { type: 'hardBreak' }] },
     ] },
   });
 }
@@ -73,6 +76,10 @@ describe('decorations carried through an edit', () => {
     ['text typed into marked text', (e) => e.state.tr.insertText('xy', 10)],
     ['marks added across blocks', (e) => e.state.tr.addMark(3, blockStart(e, 4) + 3, e.schema.marks.textStyle.create({ emphasis: 'circle below' }))],
     ['marked text joined across blocks', (e) => e.state.tr.delete(12, blockStart(e, 2) + 1)],
+    ['text typed before a mark line', (e) => e.state.tr.insertText('x', blockStart(e, 6) + 2)],
+    ['the break before a mark line removed', (e) => e.state.tr.delete(blockStart(e, 6) + 9, blockStart(e, 6) + 10)],
+    ['a second break closing a mark line', (e) => e.state.tr.insert(blockStart(e, 6) + 10, e.schema.nodes.hardBreak.create())],
+    ['a mark line split off', (e) => e.state.tr.split(blockStart(e, 6) + 4)],
     ['a table row removed', (e) => e.state.tr.delete(blockStart(e, 5) + 1, blockStart(e, 5) + 1 + e.state.doc.child(5).child(0).nodeSize)],
   ];
   for (const [name, edit] of edits) {

@@ -2274,7 +2274,9 @@ function convertParagraph(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault:
   applyUniformRunFont(attrs, content);
   // The runs' shared size is theirs here, not the strut the mark set.
   if (lowered) { if (fs) attrs.fontSize = fs; else delete attrs.fontSize; }
-  if (hasText) {
+  // A mark the file leaves to its style is the block's: only one formatted itself, or one
+  // closing a break and so seen, is kept apart, or every resized paragraph gained one.
+  if (hasText && (fc(ppr, 'rPr') || content[content.length - 1]?.type === 'hardBreak')) {
     const markRun = ownMarkRun(markMarks, `${markPt}pt`, attrs, defaults.fontSizePt, [...content].reverse().find((n) => n.type === 'text')?.marks ?? []);
     if (markRun) attrs.markRun = markRun;
   }
@@ -2431,14 +2433,14 @@ function paragraphMarkFontSize(ppr: Element | null, ctx: Ctx, baseRun: RunProps,
   return Math.abs(sizePt - defaultPt) > 0.05 ? `${Math.round(sizePt * 10) / 10}pt` : null;
 }
 
-// The paragraph mark's own run formatting (w:pPr/w:rPr) as a run of the block would carry
-// it; its revision, format change and hidden flag are the block's (`revMark`, `hiddenMark`).
+// The paragraph mark's own run formatting (w:pPr/w:rPr) as a run would carry it, a recorded
+// format change (w:rPrChange) too; its insertion, deletion and hidden flag are the block's.
 function paragraphMarkRun(ppr: Element | null, ctx: Ctx, baseRun: RunProps, defaults: BlockDefaults): Mark[] {
   const rPr = fc(ppr, 'rPr');
   if (!rPr) return [];
   const own = rPr.cloneNode(true) as Element;
   for (const c of Array.from(own.children)) {
-    if (c.namespaceURI === W && /^(?:ins|del|moveFrom|moveTo|rPrChange|vanish|specVanish)$/.test(c.localName)) c.remove();
+    if (c.namespaceURI === W && /^(?:ins|del|moveFrom|moveTo|vanish|specVanish)$/.test(c.localName)) c.remove();
   }
   const r = rPr.ownerDocument.createElementNS(W, 'w:r');
   r.appendChild(own);

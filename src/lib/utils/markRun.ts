@@ -6,9 +6,9 @@
 export type MarkJson = { type: string; attrs?: Record<string, unknown> | null };
 type BlockFont = { fontSize?: unknown; fontFamily?: unknown; fontFamilyAsian?: unknown };
 
-// Marks a paragraph mark has no use for: ranges and changes belong to the text (the
-// mark's own change is the block's `revMark`), and its hidden flag is `hiddenMark`.
-const SKIP = new Set(['link', 'bookmark', 'comment', 'insertion', 'deletion', 'formatChange']);
+// Marks a paragraph mark has no use for: ranges belong to the text, its insertion or
+// deletion is the block's `revMark` and its hidden flag `hiddenMark`. A format change it keeps.
+const SKIP = new Set(['link', 'bookmark', 'comment', 'insertion', 'deletion']);
 const BLOCK_KEYS = new Set(['hidden', 'lang', 'langAsian']);
 
 const pt = (v: unknown): number => parseFloat(String(v));

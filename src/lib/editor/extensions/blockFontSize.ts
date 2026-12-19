@@ -2,12 +2,52 @@
 
 import { Extension } from '@tiptap/core';
 import { fontPairDeclarations, naturalLineDeclarations } from '../../styles/styleSheet';
-import { Plugin, PluginKey } from '@tiptap/pm/state';
+import { Plugin, PluginKey, type EditorState, type Transaction } from '@tiptap/pm/state';
+import { ReplaceStep } from '@tiptap/pm/transform';
+import { ySyncPluginKey } from '@tiptap/y-tiptap';
+import { changedRanges } from '../changedRanges';
+import { isUndoRedo } from '../undo';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { markSizeOf, withoutMarkSize, type MarkJson } from '../../utils/markRun';
 
 const markLineKey = new PluginKey<DecorationSet>('markLine');
+
+// Two blocks joined (Backspace, Delete, a selection across them) end in the lower one's
+// paragraph mark, as in Word: the block keeps the upper one's attrs, the mark the lower's,
+// its font attrs where it had no markRun.
+function joinedMarks(trs: readonly Transaction[], state: EditorState): Transaction | null {
+  const joins: { pos: number; run: MarkJson[] | null }[] = [];
+  trs.forEach((t, k) => {
+    if (!t.docChanged || t.getMeta(ySyncPluginKey) || isUndoRedo(t)) return;
+    t.steps.forEach((step, i) => {
+      if (!(step instanceof ReplaceStep) || step.to <= step.from) return;
+      const doc = t.docs[i];
+      const $a = doc.resolve(step.from), $b = doc.resolve(step.to);
+      if (!$a.parent.isTextblock || !$b.parent.isTextblock || $a.sameParent($b)) return;
+      const upper = $a.parent.attrs, lower = $b.parent.attrs;
+      if (!upper.markRun && !lower.markRun) return;
+      let pos = t.mapping.slice(i + 1).map(step.from, -1);
+      for (const later of trs.slice(k + 1)) pos = later.mapping.map(pos, -1);
+      joins.push({ pos, run: (lower.markRun as MarkJson[] | null) ?? fontAsMarkRun(lower, upper) });
+    });
+  });
+  if (!joins.length) return null;
+  const tr = state.tr;
+  for (const { pos, run } of joins) {
+    const $at = tr.doc.resolve(Math.min(pos, tr.doc.content.size));
+    if (!$at.parent.isTextblock || !$at.depth || JSON.stringify($at.parent.attrs.markRun ?? null) === JSON.stringify(run)) continue;
+    tr.setNodeMarkup($at.before(), undefined, { ...$at.parent.attrs, markRun: run });
+  }
+  return tr.docChanged ? tr : null;
+}
+
+// A block's own font attrs as a mark beside another block's, null where they agree.
+function fontAsMarkRun(own: Record<string, unknown>, block: Record<string, unknown>): MarkJson[] | null {
+  const attrs: Record<string, unknown> = {};
+  for (const k of ['fontSize', 'fontFamily', 'fontFamilyAsian']) if (own[k] != null && own[k] !== block[k]) attrs[k] = own[k];
+  return Object.keys(attrs).length ? [{ type: 'textStyle', attrs }] : null;
+}
 
 // Font of the paragraph mark (Word's w:pPr/w:rPr, ODF the paragraph's own text
 // properties): the block's CSS strut, so it sets every line's minimum height and what
@@ -65,7 +105,7 @@ export const BlockFontSize = Extension.create({
           },
           // The mark's own formatting where the block has text (markRun.ts): marks as a run
           // carries them, beyond the attrs above. Its size sets a line holding only the mark,
-          // the one past a closing line break (editor.css, `--mark-size`).
+          // the one past a closing line break (the `pm-mark-line` widget below).
           markRun: {
             default: null,
             parseHTML: (element: HTMLElement) => {
@@ -77,10 +117,7 @@ export const BlockFontSize = Extension.create({
             renderHTML: (attributes: Record<string, unknown>) => {
               const run = attributes.markRun as MarkJson[] | null;
               if (!Array.isArray(run) || !run.length) return {};
-              const size = markSizeOf(run);
-              return size
-                ? { 'data-mark-run': JSON.stringify(run), style: `--mark-size: ${size}` }
-                : { 'data-mark-run': JSON.stringify(run) };
+              return { 'data-mark-run': JSON.stringify(run) };
             },
           },
           fontFamilyAsian: {
@@ -116,30 +153,47 @@ export const BlockFontSize = Extension.create({
       else block.descendants((n, pos) => { if (n.isTextblock) { visit(n, pos + 1); return false; } return true; });
       return out;
     };
+    const widgets = (block: PMNode, pos: number, decos: Decoration[]) => {
+      let own = cache.get(block);
+      if (!own) cache.set(block, (own = ends(block)));
+      for (const [at, size] of own) {
+        decos.push(Decoration.widget(pos + at, () => {
+          const span = document.createElement('span');
+          span.className = 'pm-mark-line';
+          span.style.fontSize = size;
+          span.textContent = '​';
+          return span;
+        }, { side: -1, marks: [], key: `mark-line-${size}` }));
+      }
+    };
     const build = (doc: PMNode) => {
       const decos: Decoration[] = [];
-      doc.forEach((block, pos) => {
-        let own = cache.get(block);
-        if (!own) cache.set(block, (own = ends(block)));
-        for (const [at, size] of own) {
-          decos.push(Decoration.widget(pos + at, () => {
-            const span = document.createElement('span');
-            span.className = 'pm-mark-line';
-            span.style.fontSize = size;
-            span.textContent = '​';
-            return span;
-          }, { side: -1, marks: [], key: `mark-line-${size}` }));
-        }
-      });
+      doc.forEach((block, pos) => widgets(block, pos, decos));
       return DecorationSet.create(doc, decos);
+    };
+    // An edit reads again only the top-level blocks it touched, so a key in a long
+    // document walks one block, not all of them.
+    const update = (tr: Transaction, set: DecorationSet) => {
+      const doc = tr.doc;
+      const [range] = changedRanges(tr);
+      if (!range) return build(doc);
+      const size = doc.content.size;
+      const $from = doc.resolve(Math.max(0, Math.min(range.from, size)));
+      const $to = doc.resolve(Math.max(0, Math.min(range.to, size)));
+      const from = $from.depth ? $from.before(1) : $from.pos, to = $to.depth ? $to.after(1) : $to.pos;
+      const decos: Decoration[] = [];
+      doc.nodesBetween(from, to, (block, pos) => { widgets(block, pos, decos); return false; });
+      const mapped = set.map(tr.mapping, doc);
+      return mapped.remove(mapped.find(from, to)).add(doc, decos);
     };
     return [new Plugin({
       key: markLineKey,
       state: {
         init: (_, state) => build(state.doc),
-        apply: (tr, set) => (tr.docChanged ? build(tr.doc) : set),
+        apply: (tr, set) => (tr.docChanged ? update(tr, set) : set),
       },
       props: { decorations: (state) => markLineKey.getState(state) },
+      appendTransaction: (trs, _old, state) => joinedMarks(trs, state),
     })];
   },
 
