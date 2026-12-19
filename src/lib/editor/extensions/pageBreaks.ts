@@ -1342,6 +1342,11 @@ export const PageBreaks = Extension.create({
             const mapping = decoMapping(tr);
             const mapped = decorations.map(mapping, tr.doc,
               { onRemove: (spec) => { if (isRepairable(spec)) dropped = true; else lost = true; } });
+            // The layout key names the spacers' positions: one the mapping moved no longer stands
+            // where its key says, and a pass placing that key again (rows added above a break
+            // among rows of one height) must place it anew, not keep the moved one.
+            const moved = decorations.find(undefined, undefined, (spec) => spec.spacer !== undefined)
+              .some((d) => mapping.map(d.from, -1) !== d.from);
             if (dropped) {
               const spacers = (set: DecorationSet) => set.find(undefined, undefined, (spec) => spec.spacer !== undefined).length;
               const repaired = repairDecos(decorations, mapped, tr, mapping);
@@ -1351,6 +1356,7 @@ export const PageBreaks = Extension.create({
             // A spacer the mapping took for good (the whole document replaced, the text
             // around a line break) leaves the decorations short of the layout last placed:
             // a pass finding that layout again must place it, not take it as standing.
+            if (moved && !lost) lastPlacementsKey = '';
             if (lost) {
               lastPlacementsKey = '';
               seenLayouts = new Map();
