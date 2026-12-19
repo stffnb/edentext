@@ -732,33 +732,17 @@ export function hideStaleLineSpacers(root: HTMLElement): () => void {
     if (!block || !root.contains(block)) continue;
     const cs = getComputedStyle(block);
     if (cs.direction === 'rtl') continue;
-    // Up to the line's last glyph: one engine's box of a line takes in the space it ends on.
     const before = document.createRange();
     before.setStart(block, 0);
-    const last = lastTextBefore(block, sp);
-    if (last) before.setEnd(last, last.data.replace(/\s+$/, '').length);
-    else before.setEndBefore(sp);
+    before.setEndBefore(sp);
     const line = Array.from(before.getClientRects()).filter((r) => r.width > 0).pop();
     const word = firstWordAfter(block, sp);
     if (!line || !word) continue;
-    const box = block.getBoundingClientRect();
-    const right = box.right - parseFloat(cs.paddingRight) - parseFloat(cs.borderRightWidth);
-    // A space of a quarter em, at the zoom the boxes are drawn at.
-    const space = 0.25 * parseFloat(cs.fontSize) * (block.offsetWidth ? box.width / block.offsetWidth : 1);
-    if (line.right + space + word.width <= right + 0.5) stale.push(sp);
+    const right = block.getBoundingClientRect().right - parseFloat(cs.paddingRight) - parseFloat(cs.borderRightWidth);
+    if (line.right + 0.3 * parseFloat(cs.fontSize) + word.width <= right + 0.5) stale.push(sp);
   }
   for (const sp of stale) sp.style.display = 'none';
   return () => { for (const sp of stale) sp.style.display = ''; };
-}
-
-// The last text with a letter in it before a node, within its block.
-function lastTextBefore(block: HTMLElement, node: Node): Text | null {
-  const walk = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
-  walk.currentNode = node;
-  for (let t = walk.previousNode() as Text | null; t; t = walk.previousNode() as Text | null) {
-    if (!node.contains(t) && /\S/.test(t.data)) return t;
-  }
-  return null;
 }
 
 // The first word's box after a node, up to the next space, within its block: not one of
