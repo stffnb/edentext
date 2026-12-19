@@ -390,6 +390,8 @@ export async function frameAndTableUi(page, check, MOD, units = ['in']) {
       { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Head ' }, ...frames, { type: 'text', text: 'Anchor' }] }] });
     await quiet(1000);
     const top = await scrolled();
+    // An open zone selects its own tab; the alignment is on Home.
+    await page.locator('.ribbon-tab[data-tab="home"]').click();
     const zones = await sample('header', ['right', 'center', 'undo', 'redo', 'left'], ribbon);
     const kept = await scrolled();
     await page.locator('.hf-bar-done').click();
@@ -418,6 +420,13 @@ export async function frameAndTableUi(page, check, MOD, units = ['in']) {
         await quiet(400);
         out.push(`${name}: ${await page.locator(bar).count() ? 'bar' : 'no bar'}, ${await page.locator(`.ribbon-tab[data-tab="${tab}"]`).count() ? 'tab' : 'no tab'}`);
       }
+      // The open header's bar follows the switch too; the zone itself still opens.
+      await page.locator('.hf-layer .hf-zone.hf-header').first().dblclick();
+      await page.waitForSelector('.hf-active .tiptap', { timeout: 5000 });
+      await quiet(300);
+      out.push(`header: ${await page.locator('.hf-bar').count() ? 'bar' : 'no bar'}, ${await page.locator('.ribbon-tab[data-tab="headerFooter"]').count() ? 'tab' : 'no tab'}`);
+      await page.locator('.ribbon-body [data-cmd="closeHf"]').click();
+      await quiet(300);
       return out.join('; ');
     };
     const flip = async () => {
@@ -435,8 +444,77 @@ export async function frameAndTableUi(page, check, MOD, units = ['in']) {
     const reloaded = await shown();
     await flip();
     const back = await shown();
-    const all = (v) => objects.map(([name]) => `${name}: ${v}, tab`).join('; ');
+    const all = (v) => [...objects.map(([name]) => name), 'header'].map((name) => `${name}: ${v}, tab`).join('; ');
     check(on === all('bar') && off === all('no bar') && stored === 'false' && reloaded === off && back === on,
-      `the floating toolbars switch hides the table, picture and text box bars, keeps their ribbon tabs and holds through a reload (on ${on} | off ${off} | stored ${stored} | reloaded ${reloaded} | back ${back})`);
+      `the floating toolbars switch hides the table, picture, text box and header bars, keeps their ribbon tabs and holds through a reload (on ${on} | off ${off} | stored ${stored} | reloaded ${reloaded} | back ${back})`);
+  }
+
+  // Shape Format ▸ Position: a box wrapped top and bottom is set right across its band, which
+  // drops its x; wrapped beside the text the choice is greyed.
+  {
+    await load({ type: 'doc', content: [para('Before'), { type: 'paragraph', content: [{ type: 'textBox', attrs: { width: 150, height: 60, wrap: 'topBottom', wrapOffset: 1 }, content: [para('Boxed')] }] }, para('After')] });
+    const select = () => ed(`let p = -1; ed.state.doc.descendants((n, pos) => { if (p < 0 && n.type.name === 'textBox') p = pos; }); ed.chain().focus().setNodeSelection(p).run();`);
+    const box = () => ed(`let r = null; ed.state.doc.descendants((n) => { r ??= n.type.name === 'textBox' ? n.attrs : null; }); return { wrapAlign: r.wrapAlign, wrapOffset: r.wrapOffset };`);
+    const menu = async () => {
+      await select();
+      await quiet(300);
+      await page.locator('.ribbon-tab[data-tab="shapeFormat"]').click();
+      await page.locator('.ribbon-body [data-cmd="positionMenu"]').click();
+      return page.locator('.ribbon-menu label[data-cmd="frameAlign"] select');
+    };
+    let pick = await menu();
+    await pick.selectOption('right');
+    await quiet(400);
+    const set = await box();
+    const edges = await page.evaluate(() => {
+      const b = document.querySelector('.tiptap .textbox-rotor')?.getBoundingClientRect();
+      const p = document.querySelector('.tiptap > p')?.getBoundingClientRect();
+      return b && p ? Math.round(p.right - b.right) : null;
+    });
+    await escape();
+    await ed(`let p = -1; ed.state.doc.descendants((n, pos) => { if (p < 0 && n.type.name === 'textBox') p = pos; }); ed.chain().setNodeSelection(p).setTextBoxAttrs({ wrap: 'left' }).run();`);
+    pick = await menu();
+    const greyed = await pick.isDisabled();
+    await escape();
+    check(set.wrapAlign === 'right' && set.wrapOffset == null && edges !== null && Math.abs(edges) <= 2 && greyed,
+      `Shape Format ▸ Position sets a top-and-bottom box against the column's right edge, drops its x and greys beside the text (${JSON.stringify(set)}, ${edges}px from the edge, greyed ${greyed})`);
+  }
+
+  // Header & Footer ▸ Link to previous: greyed in the first section; in the second it starts
+  // linked, unlinks to a copy of its own, and links back after asking.
+  {
+    await load({ type: 'doc', content: [para('Page one'), { type: 'paragraph', attrs: { breakBefore: 'page', sectionBreak: true }, content: [{ type: 'text', text: 'Page two' }] }] });
+    await quiet(800);
+    const open = async (i) => {
+      await page.locator('.hf-layer .hf-zone.hf-header').nth(i).dblclick();
+      await page.waitForSelector('.hf-active .tiptap', { timeout: 5000 });
+      await quiet(300);
+    };
+    const btn = page.locator('.ribbon-body [data-cmd="hfLinkPrevious"]');
+    const state = async () => `${await btn.isDisabled() ? 'greyed' : 'on'}/${await btn.getAttribute('aria-pressed')}`;
+    const zoneText = () => page.evaluate(() => document.querySelector('.hf-active .tiptap')?.textContent);
+    await open(0);
+    await page.evaluate(() => document.querySelector('.hf-active .tiptap').editor.commands.setContent('<p>Head</p>'));
+    const first = await state();
+    await page.locator('.ribbon-body [data-cmd="closeHf"]').click();
+    await quiet(300);
+    await open(1);
+    const second = await state();
+    await btn.click();
+    await page.waitForSelector('.hf-active .tiptap', { timeout: 5000 });
+    await quiet(400);
+    const unlinked = `${await state()} ${await zoneText()}`;
+    await page.evaluate(() => document.querySelector('.hf-active .tiptap').editor.commands.setContent('<p>Two</p>'));
+    await quiet(200);
+    const asked = [];
+    page.once('dialog', (d) => { asked.push(d.type()); d.accept().catch(() => {}); });
+    await btn.click();
+    await page.waitForSelector('.hf-active .tiptap', { timeout: 5000 });
+    await quiet(400);
+    const relinked = `${await state()} ${await zoneText()}`;
+    await page.locator('.ribbon-body [data-cmd="closeHf"]').click();
+    await quiet(300);
+    check(first.startsWith('greyed') && second === 'on/true' && unlinked === 'on/false Head' && relinked === 'on/true Head' && asked.join() === 'confirm',
+      `Header & Footer ▸ Link to previous is greyed in section 1 and unlinks and relinks section 2's header (${first} | ${second} | ${unlinked} | ${relinked} | asked ${asked.join() || 'nothing'})`);
   }
 }
