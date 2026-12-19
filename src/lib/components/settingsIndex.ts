@@ -48,6 +48,7 @@ export const SETTINGS: SettingEntry[] = [
   s('formattingMarks', 'view', (m) => m.toolbarExpanded.formattingMarks, (m) => m.settings.formattingMarksHint),
   s('fieldShading', 'view', (m) => m.view.fieldShadings, (m) => m.view.fieldShadingsTitle),
   s('pageLabels', 'view', (m) => m.settings.pageLabels, (m) => m.settings.pageLabelsHint),
+  s('floatingToolbars', 'view', (m) => m.settings.floatingToolbars, (m) => m.settings.floatingToolbarsHint),
 
   s('userName', 'review', (m) => m.settings.userName, (m) => m.settings.userNameHint),
   s('showComments', 'review', (m) => m.comments.showPane, (m) => m.settings.commentsHint),

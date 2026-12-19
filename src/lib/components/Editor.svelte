@@ -27,6 +27,7 @@
   import { copyPictureBitmap } from './pictureFile';
   import { readPicture } from '../utils/pictureData';
   import TextBoxToolbar from './TextBoxToolbar.svelte';
+  import { floatingToolbars } from '../storage/floatingToolbars.svelte';
   import type { WrapMode } from '../editor/extensions/image';
   import { boxClipboardSerializer, findTextBox, type ShapeKind, type TextVAlign } from '../editor/extensions/textBox';
   import { plainText, selfContainedSerializer } from '../export/textExport';
@@ -2483,11 +2484,12 @@ import type { PageVAlign } from '../storage/pageVAlign';
 {/snippet}
 
 <!-- The floating chrome renders in the pane being worked in: it is positioned in that
-     scroller's own space, and the selection it describes is drawn there. -->
+     scroller's own space, and the selection it describes is drawn there. Settings ▸ View
+     can drop the three object toolbars (`floatingToolbars`); the ribbon's tabs stay. -->
 {#snippet chrome(i: number)}
   {#if i === activePane}
   <ReadGate>
-  {#if tableUi.visible && !tableDialog && !dragging}
+  {#if tableUi.visible && !tableDialog && !dragging && floatingToolbars()}
     <TableToolbar
       editor={uiEditor}
       tick={uiTick}
@@ -2532,10 +2534,10 @@ import type { PageVAlign } from '../storage/pageVAlign';
       {/if}
     </div>
   {/if}
-  {#if imageUi.visible && !dragging}
+  {#if imageUi.visible && !dragging && floatingToolbars()}
     <ImageToolbar editor={uiEditor} tick={uiTick} top={imageUi.top} left={imageUi.left} wrap={imageUi.wrap} inFront={imageUi.inFront} wrapDist={imageUi.wrapDist} alt={imageUi.alt} />
   {/if}
-  {#if textBoxUi.visible && !dragging}
+  {#if textBoxUi.visible && !dragging && floatingToolbars()}
     <TextBoxToolbar
       editor={uiEditor}
       top={textBoxUi.top}

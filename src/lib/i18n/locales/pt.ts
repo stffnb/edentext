@@ -71,6 +71,8 @@ const pt: Messages = {
     formattingMarksHint: 'Marcas de parágrafo, espaços e tabulações no ecrã',
     pageLabels: 'Números de página ao lado da página',
     pageLabelsHint: 'O número da folha no canto inferior direito de cada página; não é impresso',
+    floatingToolbars: 'Barras de ferramentas flutuantes',
+    floatingToolbarsHint: 'Uma pequena barra de ferramentas junto à tabela, imagem ou forma selecionada; os separadores do friso mantêm-se de qualquer forma',
     userName: 'O seu nome',
     userNameHint: 'Aparece nos seus comentários e alterações registadas',
     chatPreviews: 'Pré-visualização de mensagens',

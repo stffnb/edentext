@@ -102,7 +102,7 @@ gets them without further setup.
 | `ai` | `false` removes the AI assistant and its settings; `true` leaves it to the reader; `{ provider, endpoint, model, contextTokens, locked }` presets it, never with a key |
 | `dictation` | `false` removes dictation; `{ server, model, locked, webSpeech }` presets its speech server and whether the browser's recognition stays on offer; `grammar` `{ server, locked }` presets the grammar check's LanguageTool server |
 | `spelling` | `false` switches the spell check off (no waves, no suggestions, no dictionary fetched); `true` leaves it to the reader |
-| `defaults` | starting values the reader's own choice overrides: `{ spelling, grammar, autoCorrect, ruler, unit, zoom, theme, locale }` (`unit` `cm`/`mm`/`in`/`pt`/`pc`, `zoom` 20–300 or `pageWidth`/`wholePage`) |
+| `defaults` | starting values the reader's own choice overrides: `{ spelling, grammar, autoCorrect, ruler, floatingToolbars, unit, zoom, theme, locale }` (`unit` `cm`/`mm`/`in`/`pt`/`pc`, `zoom` 20–300 or `pageWidth`/`wholePage`) |
 | `templates` | `{ builtIn, items }` offers New from Template: `builtIn: true` the built-in templates, `items` up to 50 of yours, each `{ id, name, description, preview }` with `url` or `bytes` + `fileName`; `false` removes it |
 
 An unknown value is ignored, so the setting keeps what it had.

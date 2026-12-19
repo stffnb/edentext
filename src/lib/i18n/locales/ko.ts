@@ -73,6 +73,8 @@ const ko: Messages = {
     formattingMarksHint: '화면에 단락 기호, 공백 및 탭 표시',
     pageLabels: '페이지 옆에 페이지 번호 표시',
     pageLabelsHint: '각 페이지 오른쪽 아래의 일련번호이며 인쇄되지 않습니다',
+    floatingToolbars: '부동 도구 모음',
+    floatingToolbarsHint: '선택한 표, 그림, 도형 옆에 나타나는 작은 도구 모음이며, 리본의 탭은 그대로 남습니다',
     userName: '사용자 이름',
     userNameHint: '내 메모와 변경 내용에 표시됩니다',
     chatPreviews: '메시지 미리 보기',

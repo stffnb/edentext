@@ -17,7 +17,7 @@ section and field is optional; the file EdenText ships is empty and presets noth
   "dictation": { "server": "/stt/v1", "model": "Systran/faster-whisper-small", "locked": false, "webSpeech": true },
   "grammar": { "server": "/lt", "locked": false },
   "spelling": { "enabled": true },
-  "defaults": { "spelling": true, "grammar": false, "autoCorrect": true, "unit": "cm", "ruler": true, "zoom": "pageWidth", "theme": "auto", "locale": "de" }
+  "defaults": { "spelling": true, "grammar": false, "autoCorrect": true, "unit": "cm", "ruler": true, "floatingToolbars": true, "zoom": "pageWidth", "theme": "auto", "locale": "de" }
 }
 ```
 
@@ -42,7 +42,8 @@ section and field is optional; the file EdenText ships is empty and presets noth
 - **`defaults`** are starting values for the users' own settings, used only where a user has
   not chosen yet; once they pick something in the editor, their choice is stored and wins,
   and the preset itself is never stored. `spelling`, `grammar`, `autoCorrect` (false starts
-  every AutoCorrect option off) and `ruler` are `true` or `false`; `unit` is `cm`, `mm`,
+  every AutoCorrect option off), `ruler` and `floatingToolbars` (the small toolbar beside a
+  selected table, picture or shape) are `true` or `false`; `unit` is `cm`, `mm`,
   `in`, `pt` or `pc`; `zoom` a percentage from 20 to 300, `pageWidth` or `wholePage`;
   `theme` is `light`, `dark`, `allBlack` or `auto`; `locale` a UI language code (see the
   embed `locale` option). A setting that must not change belongs to `enabled`/`locked` above.

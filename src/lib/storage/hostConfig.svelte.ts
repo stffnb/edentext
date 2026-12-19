@@ -17,7 +17,7 @@ export type HostSpelling = { enabled?: boolean };
 /** Where the user has not chosen yet, these start a preference at the installation's value. */
 export type HostDefaults = {
   spelling?: boolean; grammar?: boolean; autoCorrect?: boolean; unit?: 'cm' | 'mm' | 'in' | 'pt' | 'pc';
-  ruler?: boolean; zoom?: number | 'pageWidth' | 'wholePage'; theme?: 'light' | 'dark' | 'allBlack' | 'auto'; locale?: Locale;
+  ruler?: boolean; floatingToolbars?: boolean; zoom?: number | 'pageWidth' | 'wholePage'; theme?: 'light' | 'dark' | 'allBlack' | 'auto'; locale?: Locale;
 };
 /** A text, or one per language tag. */
 export type HostText = string | Record<string, string>;
@@ -111,7 +111,7 @@ const FIELDS: { [S in keyof Sections]: Record<keyof Sections[S], Check> } = {
   spelling: { enabled: bool },
   templates: { enabled: bool, builtIn: bool, save: bool, items: templates },
   defaults: {
-    spelling: bool, grammar: bool, autoCorrect: bool, ruler: bool,
+    spelling: bool, grammar: bool, autoCorrect: bool, ruler: bool, floatingToolbars: bool,
     unit: oneOf(['cm', 'mm', 'in', 'pt', 'pc']),
     zoom: (v) => (v === 'pageWidth' || v === 'wholePage' || (Number.isInteger(v) && (v as number) >= MIN_ZOOM && (v as number) <= MAX_ZOOM) ? v : undefined),
     theme: oneOf(['light', 'dark', 'allBlack', 'auto']),

@@ -98,7 +98,8 @@ zone, mounted in the off-screen measuring box, so NodeViews and decorations (lis
 table columns, frames) render as they do live; the page's fields and tabs are laid out on each
 clone. Their typography inherits the document default paragraph style, not the editor
 fallback. While one is open, the floating table/image/text-box toolbars and the context menu
-serve its editor (`uiEditor`), and only the body dims.
+serve its editor (`uiEditor`), and only the body dims. Settings ▸ View can switch those
+three toolbars off (`storage/floatingToolbars.svelte.ts`); the ribbon's tabs carry their tools.
 
 The zones, page setup, style sheet, note settings and document language share the body's undo
 stack, as in both word processors. Each change lands there as a `StateStep` (`stateHistory.ts`:

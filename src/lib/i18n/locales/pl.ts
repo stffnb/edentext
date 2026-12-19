@@ -83,6 +83,8 @@ const pl: Messages = {
     formattingMarksHint: 'Znaki akapitu, spacje i tabulatory na ekranie',
     pageLabels: 'Numery stron obok strony',
     pageLabelsHint: 'Numer arkusza w prawym dolnym rogu każdej strony; nie jest drukowany',
+    floatingToolbars: 'Pływające paski narzędzi',
+    floatingToolbarsHint: 'Mały pasek narzędzi obok zaznaczonej tabeli, obrazu lub kształtu; ich karty na wstążce pozostają bez zmian',
     userName: 'Nazwa użytkownika',
     userNameHint: 'Widoczna przy komentarzach i śledzonych zmianach',
     chatPreviews: 'Podgląd wiadomości',

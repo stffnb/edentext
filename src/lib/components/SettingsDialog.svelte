@@ -12,6 +12,7 @@
   import { grammarEnabled, grammarServer, grammarServerHost, grammarServerSettings, setGrammarEnabled, setGrammarServer } from '../spell/grammar.svelte';
   import { autoLanguage, setAutoLanguage } from '../spell/detect.svelte';
   import { numberRecognition, setNumberRecognition } from '../storage/tableOptions.svelte';
+  import { floatingToolbars, setFloatingToolbars } from '../storage/floatingToolbars.svelte';
   import { defaultFont, setDefaultFont } from '../storage/defaultFont.svelte';
   import { recentFonts, WEB_SAFE_FONTS } from './ribbon/fontList.svelte';
   import { dictationHostOff, dictationSettings, setDictation, type DictationService } from '../storage/dictation.svelte';
@@ -535,6 +536,10 @@
           <div class="row" data-setting="pageLabels">
             <div class="info"><div class="name">{t().settings.pageLabels}</div><div class="desc">{t().settings.pageLabelsHint}</div></div>
             <Toggle label={t().settings.pageLabels} checked={showPageLabels} onchange={(on) => (showPageLabels = on)} />
+          </div>
+          <div class="row" data-setting="floatingToolbars">
+            <div class="info"><div class="name">{t().settings.floatingToolbars}</div><div class="desc">{t().settings.floatingToolbarsHint}</div></div>
+            <Toggle label={t().settings.floatingToolbars} checked={floatingToolbars()} onchange={setFloatingToolbars} />
           </div>
 
         {:else if section === 'review'}

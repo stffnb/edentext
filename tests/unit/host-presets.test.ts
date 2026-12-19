@@ -20,6 +20,7 @@ async function boot(config: unknown) {
     autoCorrect: await import('../../src/lib/storage/autoCorrect.svelte'),
     theme: await import('../../src/lib/storage/theme'),
     language: await import('../../src/lib/storage/appLanguage'),
+    toolbars: await import('../../src/lib/storage/floatingToolbars.svelte'),
   };
 }
 
@@ -28,7 +29,7 @@ describe('installation presets', () => {
   afterEach(() => { vi.unstubAllGlobals(); vi.doUnmock('../../src/lib/spell/dictionary'); });
 
   it('starts unset preferences at the defaults, embed over file, and keeps a user choice', async () => {
-    const file = { defaults: { spelling: false, grammar: true, autoCorrect: false, unit: 'mm', ruler: false, zoom: 'pageWidth', theme: 'dark', locale: 'de' } };
+    const file = { defaults: { spelling: false, grammar: true, autoCorrect: false, unit: 'mm', ruler: false, floatingToolbars: false, zoom: 'pageWidth', theme: 'dark', locale: 'de' } };
     let m = await boot(file);
     expect(m.spelling.spellingOn()).toBe(false);
     expect(m.grammar.grammarEnabled()).toBe(true);
@@ -36,6 +37,7 @@ describe('installation presets', () => {
     expect(Object.values(m.autoCorrect.autoCorrect()).every((v) => v === false)).toBe(true);
     expect(m.theme.loadTheme()).toBe('dark');
     expect(m.theme.loadRuler()).toBe(false);
+    expect(m.toolbars.floatingToolbars()).toBe(false);
     expect(m.language.loadAppLanguage()).toBe('de');
     expect(m.host.hostDefaults().zoom).toBe('pageWidth');
     expect(Object.keys(localStorage).filter((k) => !k.startsWith('edentext-live'))).toEqual([]); // a preset is never stored
@@ -52,7 +54,8 @@ describe('installation presets', () => {
     m.unit.setLengthUnit('pt');
     m.autoCorrect.setAutoCorrect({ ...m.autoCorrect.autoCorrect(), quotes: true });
     m.theme.saveTheme('light');
-    m = await boot({ defaults: { spelling: false, grammar: false, unit: 'mm', theme: 'dark' } });
+    m.toolbars.setFloatingToolbars(true);
+    m = await boot({ defaults: { spelling: false, grammar: false, unit: 'mm', theme: 'dark', floatingToolbars: false } });
     m.host.setEmbedHostConfig('defaults', { unit: 'cm' });
     expect(m.spelling.spellingOn()).toBe(true);
     expect(m.grammar.grammarEnabled()).toBe(true);
@@ -60,12 +63,14 @@ describe('installation presets', () => {
     expect(m.autoCorrect.autoCorrect().quotes).toBe(true);
     expect(m.autoCorrect.autoCorrect().dashes).toBe(false);
     expect(m.theme.loadTheme()).toBe('light');
+    expect(m.toolbars.floatingToolbars()).toBe(true);
   });
 
   it('ignores unknown keys and wrong types', async () => {
-    const m = await boot({ defaults: { spelling: 'no', unit: 'furlong', zoom: 5000, theme: 'pink', locale: 'xx', ruler: 1, extra: true }, spelling: { enabled: 'off', locked: true } });
+    const m = await boot({ defaults: { spelling: 'no', unit: 'furlong', zoom: 5000, theme: 'pink', locale: 'xx', ruler: 1, floatingToolbars: 'off', extra: true }, spelling: { enabled: 'off', locked: true } });
     expect(m.host.hostDefaults()).toEqual({});
     expect(m.host.hostSpelling()).toEqual({});
+    expect(m.toolbars.floatingToolbars()).toBe(true); // on unless switched off
     m.host.setEmbedHostConfig('defaults', { zoom: 150, locale: 'fr', grammar: 'yes' });
     expect(m.host.hostDefaults()).toEqual({ zoom: 150, locale: 'fr' });
     m.host.setEmbedHostConfig('defaults', false); // not a switch: drops the host's defaults

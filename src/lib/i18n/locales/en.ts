@@ -72,6 +72,8 @@ const en = {
     formattingMarksHint: 'Paragraph marks, spaces and tabs on screen',
     pageLabels: 'Page numbers beside the page',
     pageLabelsHint: 'The sheet number at the bottom right of each page; not printed',
+    floatingToolbars: 'Floating toolbars',
+    floatingToolbarsHint: 'A small toolbar next to a selected table, picture or shape; its tabs on the ribbon stay either way',
     userName: 'Your name',
     userNameHint: 'Appears on your comments and recorded changes',
     chatPreviews: 'Message previews',
