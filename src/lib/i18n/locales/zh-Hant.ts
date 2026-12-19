@@ -1126,6 +1126,7 @@ const zhHant: Messages = {
     alignLeft: '在欄內靠左對齊',
     alignCenter: '在欄內置中',
     alignRight: '在欄內靠右對齊',
+    alignNeedsTopBottom: '僅適用於上及下文繞圖',
     shape: '圖案',
     chooseShape: '選擇圖案',
     shapes: {
@@ -1695,6 +1696,7 @@ const zhHant: Messages = {
     footerLabel: '頁尾',
     section: '節',
     linkToPrevious: '連結到前一節',
+    linkNeedsSection: '第一節之前沒有可連結的節',
     linkHeaderTitle: '在此顯示上一節的頁首；關閉後本節使用自己的頁首',
     linkFooterTitle: '在此顯示上一節的頁尾；關閉後本節使用自己的頁尾',
     linkHeaderConfirm: '要以上一節的頁首取代本節的頁首嗎？',

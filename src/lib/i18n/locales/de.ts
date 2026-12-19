@@ -1126,6 +1126,7 @@ const de: Messages = {
     alignLeft: 'Linksbündig in der Spalte',
     alignCenter: 'Zentriert in der Spalte',
     alignRight: 'Rechtsbündig in der Spalte',
+    alignNeedsTopBottom: 'Nur bei Textumbruch „Oben und unten“',
     shape: 'Form',
     chooseShape: 'Form auswählen',
     shapes: {
@@ -1700,6 +1701,7 @@ const de: Messages = {
     footerLabel: 'Fußzeile',
     section: 'Abschnitt',
     linkToPrevious: 'Mit vorheriger verknüpfen',
+    linkNeedsSection: 'Der erste Abschnitt hat keinen vorherigen, mit dem er sich verknüpfen ließe',
     linkHeaderTitle: 'Hier die Kopfzeile des vorigen Abschnitts zeigen; aus, hat dieser Abschnitt eine eigene',
     linkFooterTitle: 'Hier die Fußzeile des vorigen Abschnitts zeigen; aus, hat dieser Abschnitt eine eigene',
     linkHeaderConfirm: 'Die Kopfzeile dieses Abschnitts durch die des vorigen ersetzen?',

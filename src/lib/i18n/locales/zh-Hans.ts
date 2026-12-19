@@ -1125,6 +1125,7 @@ const zhHans: Messages = {
     alignLeft: '在栏内左对齐',
     alignCenter: '在栏内居中',
     alignRight: '在栏内右对齐',
+    alignNeedsTopBottom: '仅适用于上下型环绕',
     shape: '形状',
     chooseShape: '选择形状',
     shapes: {
@@ -1694,6 +1695,7 @@ const zhHans: Messages = {
     footerLabel: '页脚',
     section: '节',
     linkToPrevious: '链接到前一节',
+    linkNeedsSection: '第一节之前没有可链接的节',
     linkHeaderTitle: '在此显示上一节的页眉；关闭后本节使用自己的页眉',
     linkFooterTitle: '在此显示上一节的页脚；关闭后本节使用自己的页脚',
     linkHeaderConfirm: '用上一节的页眉替换本节的页眉？',

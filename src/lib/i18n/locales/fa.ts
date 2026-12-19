@@ -1135,6 +1135,7 @@ const fa: Messages = {
     alignLeft: 'چپ‌چین در ستون',
     alignCenter: 'وسط‌چین در ستون',
     alignRight: 'راست‌چین در ستون',
+    alignNeedsTopBottom: 'فقط برای قابی با پیچش «بالا و پایین»',
     shape: 'شکل',
     chooseShape: 'انتخاب شکل',
     shapes: {
@@ -1704,6 +1705,7 @@ const fa: Messages = {
     footerLabel: 'پاصفحه',
     section: 'بخش',
     linkToPrevious: 'پیوند به قبلی',
+    linkNeedsSection: 'بخش اول بخش قبلی ندارد که به آن پیوند شود',
     linkHeaderTitle: 'سرصفحهٔ بخش قبلی اینجا نمایش داده شود؛ اگر خاموش باشد، این بخش سرصفحهٔ خودش را دارد',
     linkFooterTitle: 'پاصفحهٔ بخش قبلی اینجا نمایش داده شود؛ اگر خاموش باشد، این بخش پاصفحهٔ خودش را دارد',
     linkHeaderConfirm: 'سرصفحهٔ این بخش با سرصفحهٔ بخش قبلی جایگزین شود؟',

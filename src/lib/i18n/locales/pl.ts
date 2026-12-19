@@ -1140,6 +1140,7 @@ const pl: Messages = {
     alignLeft: 'Wyrównaj do lewej w kolumnie',
     alignCenter: 'Wyśrodkuj w kolumnie',
     alignRight: 'Wyrównaj do prawej w kolumnie',
+    alignNeedsTopBottom: 'Tylko przy zawijaniu „Góra i dół”',
     shape: 'Kształt',
     chooseShape: 'Wybierz kształt',
     shapes: {
@@ -1714,6 +1715,7 @@ const pl: Messages = {
     footerLabel: 'Stopka',
     section: 'Sekcja',
     linkToPrevious: 'Połącz z poprzednim',
+    linkNeedsSection: 'Pierwsza sekcja nie ma poprzedniej, z którą można ją połączyć',
     linkHeaderTitle: 'Pokaż tu nagłówek poprzedniej sekcji; wyłączone – ta sekcja ma własny',
     linkFooterTitle: 'Pokaż tu stopkę poprzedniej sekcji; wyłączone – ta sekcja ma własną',
     linkHeaderConfirm: 'Zastąpić nagłówek tej sekcji nagłówkiem poprzedniej?',

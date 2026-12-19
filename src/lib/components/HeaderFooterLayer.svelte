@@ -27,6 +27,7 @@
   import { pageDimsCm, type PageFormat } from '../storage/pageFormat';
   import { DEFAULT_PAGE_NUMBERING, isLeftPage, printedPageNumber, type PageNumbering } from '../storage/pageNumbering';
   import { formatOrdinal } from '../utils/orderedListTypes';
+  import { publishHfLink } from './hfLink.svelte';
   import { cssBorder, borderOvershootPx } from '../editor/extensions/tableCellBorders';
   import { chapterOn, type ChapterDisplay, type ChapterStart } from '../utils/chapterField';
   import { t } from '../i18n/i18n.svelte';
@@ -645,6 +646,14 @@
     await tick();
     startEdit(zone, page);
   }
+  // The Header & Footer tab's Link to previous reads the open zone's link here.
+  $effect(() => {
+    if (!interactive) return;
+    const zone = hfActive;
+    publishHfLink(zone ? { zone, section: ownSectionOf(editingPage), linked: zoneLinked(zone, editingPage) } : null,
+      zone ? () => void toggleLink(zone) : null);
+    return () => publishHfLink(null, null);
+  });
   function sectionFirstPage(index: number): number {
     return index === 0 ? 1 : sectionStartPages[index - 1] ?? 1;
   }

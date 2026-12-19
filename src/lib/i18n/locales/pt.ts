@@ -1124,6 +1124,7 @@ const pt: Messages = {
     alignLeft: 'Alinhar à esquerda na coluna',
     alignCenter: 'Centrar na coluna',
     alignRight: 'Alinhar à direita na coluna',
+    alignNeedsTopBottom: 'Só com a moldagem «Superior e inferior»',
     shape: 'Forma',
     chooseShape: 'Escolher uma forma',
     shapes: {
@@ -1693,6 +1694,7 @@ const pt: Messages = {
     footerLabel: 'Rodapé',
     section: 'Secção',
     linkToPrevious: 'Ligar ao anterior',
+    linkNeedsSection: 'A primeira secção não tem uma anterior a que se ligar',
     linkHeaderTitle: 'Mostrar aqui o cabeçalho da secção anterior; desligado, esta secção tem o seu',
     linkFooterTitle: 'Mostrar aqui o rodapé da secção anterior; desligado, esta secção tem o seu',
     linkHeaderConfirm: 'Substituir o cabeçalho desta secção pelo da secção anterior?',

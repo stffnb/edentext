@@ -323,7 +323,18 @@ export function positionFields(editor: Editor | null, kind: FrameKind): MenuFiel
       set: (v: string) => setFrameFrom(editor, v as FrameFrom) },
     offset('x', 'wrapOffset', t().image.posHorizontal),
     offset('y', 'wrapOffsetY', t().image.posVertical),
+    ...(place?.node.type.name === 'textBox' ? [bandAlignField(editor, place.node.attrs)] : []),
   ];
+}
+// Where a box wrapped top and bottom sits across its band; a picture keeps that only from
+// an imported pair. A picked side drops an x placed by coordinate, which would win over it.
+function bandAlignField(editor: Editor | null, a: Record<string, unknown>): MenuField {
+  return {
+    cmd: 'frameAlign', label: t().align.section, value: String(a.wrapAlign ?? 'left'),
+    disabled: a.wrap !== 'topBottom', hint: t().textBox.alignNeedsTopBottom,
+    options: [['left', t().align.left], ['center', t().align.center], ['right', t().align.right]],
+    set: (v: string) => setFrameAttrs(editor, { wrapAlign: v === 'left' ? null : v, wrapOffset: null }),
+  };
 }
 function setFrameAttrs(editor: Editor | null, attrs: Record<string, unknown>): void {
   const f = selectedFrame(editor);

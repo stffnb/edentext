@@ -1135,6 +1135,7 @@ const en = {
     alignLeft: 'Align left in the column',
     alignCenter: 'Center in the column',
     alignRight: 'Align right in the column',
+    alignNeedsTopBottom: 'Only for a box wrapped top and bottom',
     shape: 'Shape',
     chooseShape: 'Choose a shape',
     shapes: {
@@ -1709,6 +1710,7 @@ const en = {
     footerLabel: 'Footer',
     section: 'Section',
     linkToPrevious: 'Link to previous',
+    linkNeedsSection: 'The first section has no previous one to link to',
     linkHeaderTitle: 'Show the previous section’s header here; off, this section has its own',
     linkFooterTitle: 'Show the previous section’s footer here; off, this section has its own',
     linkHeaderConfirm: 'Replace this section’s header with the previous section’s?',

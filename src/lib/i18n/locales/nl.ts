@@ -1135,6 +1135,7 @@ const nl: Messages = {
     alignLeft: 'Links uitlijnen in de kolom',
     alignCenter: 'Centreren in de kolom',
     alignRight: 'Rechts uitlijnen in de kolom',
+    alignNeedsTopBottom: 'Alleen bij tekstterugloop Boven en onder',
     shape: 'Vorm',
     chooseShape: 'Een vorm kiezen',
     shapes: {
@@ -1709,6 +1710,7 @@ const nl: Messages = {
     footerLabel: 'Voettekst',
     section: 'Sectie',
     linkToPrevious: 'Aan vorige koppelen',
+    linkNeedsSection: 'De eerste sectie heeft geen vorige om aan te koppelen',
     linkHeaderTitle: 'De koptekst van de vorige sectie hier weergeven; uit: deze sectie heeft een eigen koptekst',
     linkFooterTitle: 'De voettekst van de vorige sectie hier weergeven; uit: deze sectie heeft een eigen voettekst',
     linkHeaderConfirm: 'De koptekst van deze sectie vervangen door die van de vorige sectie?',

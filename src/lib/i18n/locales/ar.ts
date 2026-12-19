@@ -1144,6 +1144,7 @@ const ar: Messages = {
     alignLeft: 'محاذاة إلى اليسار في العمود',
     alignCenter: 'توسيط في العمود',
     alignRight: 'محاذاة إلى اليمين في العمود',
+    alignNeedsTopBottom: 'فقط لإطار التفاف نصه «أعلى وأسفل»',
     shape: 'الشكل',
     chooseShape: 'اختيار شكل',
     shapes: {
@@ -1712,6 +1713,7 @@ const ar: Messages = {
     footerLabel: 'تذييل الصفحة',
     section: 'المقطع',
     linkToPrevious: 'ارتباط بالسابق',
+    linkNeedsSection: 'القسم الأول لا يسبقه قسم يُربط به',
     linkHeaderTitle: 'اعرض هنا رأس المقطع السابق؛ وعند الإيقاف يكون لهذا المقطع رأس خاص به',
     linkFooterTitle: 'اعرض هنا تذييل المقطع السابق؛ وعند الإيقاف يكون لهذا المقطع تذييل خاص به',
     linkHeaderConfirm: 'هل تريد استبدال رأس هذا المقطع برأس المقطع السابق؟',

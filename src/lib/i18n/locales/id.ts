@@ -1123,6 +1123,7 @@ const id: Messages = {
     alignLeft: 'Rata kiri dalam kolom',
     alignCenter: 'Tengah dalam kolom',
     alignRight: 'Rata kanan dalam kolom',
+    alignNeedsTopBottom: 'Hanya untuk kotak dengan pembungkusan Atas dan bawah',
     shape: 'Bentuk',
     chooseShape: 'Pilih bentuk',
     shapes: {
@@ -1691,6 +1692,7 @@ const id: Messages = {
     footerLabel: 'Footer',
     section: 'Bagian',
     linkToPrevious: 'Tautkan ke sebelumnya',
+    linkNeedsSection: 'Bagian pertama tidak punya bagian sebelumnya untuk ditautkan',
     linkHeaderTitle: 'Tampilkan header bagian sebelumnya di sini; jika mati, bagian ini punya header sendiri',
     linkFooterTitle: 'Tampilkan footer bagian sebelumnya di sini; jika mati, bagian ini punya footer sendiri',
     linkHeaderConfirm: 'Ganti header bagian ini dengan header bagian sebelumnya?',

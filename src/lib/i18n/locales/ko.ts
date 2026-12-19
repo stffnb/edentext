@@ -1128,6 +1128,7 @@ const ko: Messages = {
     alignLeft: '단에서 왼쪽 맞춤',
     alignCenter: '단에서 가운데 맞춤',
     alignRight: '단에서 오른쪽 맞춤',
+    alignNeedsTopBottom: '텍스트 줄 바꿈이 \'위/아래\'일 때만',
     shape: '도형',
     chooseShape: '도형 선택',
     shapes: {
@@ -1696,6 +1697,7 @@ const ko: Messages = {
     footerLabel: '바닥글',
     section: '구역',
     linkToPrevious: '이전 머리글에 연결',
+    linkNeedsSection: '첫 구역에는 연결할 이전 구역이 없습니다',
     linkHeaderTitle: '이전 구역의 머리글을 여기에 표시합니다. 끄면 이 구역에 별도의 머리글이 생깁니다',
     linkFooterTitle: '이전 구역의 바닥글을 여기에 표시합니다. 끄면 이 구역에 별도의 바닥글이 생깁니다',
     linkHeaderConfirm: '이 구역의 머리글을 이전 구역의 머리글로 바꾸시겠습니까?',

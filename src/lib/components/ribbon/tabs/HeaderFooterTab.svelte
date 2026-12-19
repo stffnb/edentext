@@ -14,6 +14,7 @@
   import { clampHfDistance, DEFAULT_HF_DISTANCES, type HfDistances, type HfZone } from '../../../storage/headerFooter';
   import { lengthAttrs, readLength, withUnit } from '../../../i18n/lengthUnit.svelte';
   import { t } from '../../../i18n/i18n.svelte';
+  import { hfLink, toggleHfLink } from '../../hfLink.svelte';
 
   // Word's Header & Footer tab: what a zone can do, gathered while one is open. The
   // `editor` prop is the zone's own editor here (App hands the ribbon activeEditor).
@@ -34,6 +35,10 @@
   } = $props();
 
   let dateOpen = $state(false);
+  // Link to previous: per section and per header or footer, as the open zone stands.
+  const link = $derived(hfLink());
+  const linkTitle = $derived(!link || link.section < 1 ? t().hf.linkNeedsSection
+    : link.zone === 'header' ? t().hf.linkHeaderTitle : t().hf.linkFooterTitle);
 
   // The same three atoms the bar at the zone's edge inserts.
   function insertField(type: 'pageNumber' | 'pageCount' | 'chapterField') {
@@ -45,6 +50,8 @@
   <RibbonButton variant="big" icon="header" label={t().ribbon.header} title={t().toolbarExpanded.editHeader} active={hfActive === 'header'} disabled={!editor} onclick={() => onEditZone?.('header')} />
   <RibbonButton variant="big" icon="footer" label={t().ribbon.footer} title={t().toolbarExpanded.editFooter} active={hfActive === 'footer'} disabled={!editor} onclick={() => onEditZone?.('footer')} />
   <RibbonButton variant="big" icon="trash" cmd="hfRemove" label={hfActive === 'footer' ? t().hf.removeFooter : t().hf.removeHeader} title={hfActive === 'footer' ? t().hf.removeFooter : t().hf.removeHeader} disabled={!editor || !hfActive} onclick={() => { editor?.commands.clearContent(true); onEditZone?.(null); }} />
+  <RibbonButton variant="big" icon="link" cmd="hfLinkPrevious" label={t().hf.linkToPrevious} title={linkTitle}
+    active={!!link?.linked} pressed={!!link?.linked} disabled={!editor || !link || link.section < 1} onclick={toggleHfLink} />
 </RibbonGroup>
 
 <div class="ribbon-sep"></div>

@@ -1127,6 +1127,7 @@ const ja: Messages = {
     alignLeft: '段内で左揃え',
     alignCenter: '段内で中央揃え',
     alignRight: '段内で右揃え',
+    alignNeedsTopBottom: '折り返しが「上下」のときだけ',
     shape: '図形',
     chooseShape: '図形を選択',
     shapes: {
@@ -1696,6 +1697,7 @@ const ja: Messages = {
     footerLabel: 'フッター',
     section: 'セクション',
     linkToPrevious: '前と同じヘッダー/フッター',
+    linkNeedsSection: '最初のセクションには、リンクできる前のセクションがありません',
     linkHeaderTitle: '前のセクションのヘッダーをここに表示します。オフにすると、このセクション独自のヘッダーになります',
     linkFooterTitle: '前のセクションのフッターをここに表示します。オフにすると、このセクション独自のフッターになります',
     linkHeaderConfirm: 'このセクションのヘッダーを前のセクションのものに置き換えますか?',

@@ -1134,6 +1134,7 @@ const fr: Messages = {
     alignLeft: 'Aligner à gauche dans la colonne',
     alignCenter: 'Centrer dans la colonne',
     alignRight: 'Aligner à droite dans la colonne',
+    alignNeedsTopBottom: 'Seulement avec l’habillage « Haut et bas »',
     shape: 'Forme',
     chooseShape: 'Choisir une forme',
     shapes: {
@@ -1703,6 +1704,7 @@ const fr: Messages = {
     footerLabel: 'Pied de page',
     section: 'Section',
     linkToPrevious: 'Lier au précédent',
+    linkNeedsSection: 'La première section n’a pas de section précédente à laquelle se lier',
     linkHeaderTitle: 'Afficher ici l’en-tête de la section précédente ; désactivé, cette section a le sien',
     linkFooterTitle: 'Afficher ici le pied de page de la section précédente ; désactivé, cette section a le sien',
     linkHeaderConfirm: 'Remplacer l’en-tête de cette section par celui de la section précédente ?',

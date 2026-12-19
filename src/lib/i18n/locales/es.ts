@@ -1125,6 +1125,7 @@ const es: Messages = {
     alignLeft: 'Alinear a la izquierda en la columna',
     alignCenter: 'Centrar en la columna',
     alignRight: 'Alinear a la derecha en la columna',
+    alignNeedsTopBottom: 'Solo con el ajuste «Arriba y abajo»',
     shape: 'Forma',
     chooseShape: 'Elegir una forma',
     shapes: {
@@ -1695,6 +1696,7 @@ const es: Messages = {
     footerLabel: 'Pie de página',
     section: 'Sección',
     linkToPrevious: 'Vincular al anterior',
+    linkNeedsSection: 'La primera sección no tiene una anterior a la que vincularse',
     linkHeaderTitle: 'Mostrar aquí el encabezado de la sección anterior; si no, esta sección tiene el suyo',
     linkFooterTitle: 'Mostrar aquí el pie de la sección anterior; si no, esta sección tiene el suyo',
     linkHeaderConfirm: '¿Sustituir el encabezado de esta sección por el de la anterior?',

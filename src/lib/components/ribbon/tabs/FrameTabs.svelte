@@ -289,7 +289,7 @@
         </div>
       {/if}
     </div>
-    <!-- Word's column beside the adjustments; saving the picture is in its context menu. -->
+    <!-- Word's column beside the adjustments, with saving the picture as a file below. -->
     <div class="rb-col">
       <RibbonButton variant="small" icon="image" cmd="picture-replace" label={t().image.replacePicture} title={t().image.replacePicture} disabled={!pic} onclick={() => replaceInput?.click()} />
       <div class="rb-menu-wrap" use:clickOutside={'pictureResetMenu'}>
@@ -306,9 +306,8 @@
           </div>
         {/if}
       </div>
+      <RibbonButton variant="small" icon="save" cmd="picture-save" label={t().image.savePicture} title={t().image.savePicture} disabled={!pic} onclick={() => void savePicture(editor)} />
     </div>
-    <!-- Not shown, as in Word: the command search clicks it, the context menu has its own. -->
-    <button hidden data-cmd="picture-save" disabled={!pic} onclick={() => void savePicture(editor)}>{t().image.savePicture}</button>
     <input bind:this={replaceInput} type="file" accept="image/*" style="display: none" data-cmd="picture-replaceFile"
       onchange={(e) => { const input = e.currentTarget as HTMLInputElement; replacePicture(editor, input.files?.[0]); input.value = ''; }} />
   </RibbonGroup>
