@@ -3713,8 +3713,6 @@ try {
     const openZone = async () => {
       await zone.dblclick({ timeout: 5000 }).catch(() => zone.dispatchEvent('dblclick'));
       await fp.waitForSelector('.hf-active .tiptap', { timeout: 5000 });
-      // An open zone selects its own tab; the painter is on Home.
-      await fp.locator('.ribbon-tab[data-tab="home"]').click();
     };
     await openZone();
     await fp.keyboard.type('Running head');
@@ -3722,11 +3720,14 @@ try {
     await clickWord('Source');
     await brush.click();
     await openZone();
+    // An open zone brings its own tab to the front; the painter's button is on Home.
+    const zoneTab = await fp.locator('.ribbon-tab.active').getAttribute('data-tab');
+    await fp.locator('.ribbon-tab[data-tab="home"]').click();
     const still = await on();
     await clickWord('Running', '.hf-active');
     const [running, head] = [await word('Running', '.hf-active'), await word('head', '.hf-active')];
-    check(still && styled(running) && !styled(head) && running.align === 'center' && !(await on()),
-      `a format picked in the text paints a word of the header (${JSON.stringify({ still, running, head })})`);
+    check(zoneTab === 'headerFooter' && still && styled(running) && !styled(head) && running.align === 'center' && !(await on()),
+      `a format picked in the text paints a word of the header (${JSON.stringify({ zoneTab, still, running, head })})`);
     await fp.keyboard.press(`${MOD}+z`);
     await fp.waitForTimeout(150);
     check(!styled(await word('Running', '.hf-active')), 'undo in the header takes that stroke back');
