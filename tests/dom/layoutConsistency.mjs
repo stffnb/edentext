@@ -348,12 +348,6 @@ export async function layoutConsistency(browser, port, check, pageErrors) {
           }
           await settle(tab, true, 30_000, 800);
           const diff = await compare();
-          // Known and open (pagination.md, a split whose lines re-broke): outside Chromium a cell line
-          // typed longer across a break can keep its last pass's split one word short.
-          if (diff && ['firefox', 'webkit'].includes(process.env.BROWSER) && name === 'table' && kind === 'grow') {
-            console.log(`  known (stale line spacer in a cell): step ${s + 1} ${label}: ${diff}`);
-            break;
-          }
           if (diff) steps.push(`step ${s + 1} ${label}: ${diff}`);
           // A difference stays once made; the next steps would only repeat it.
           if (diff) break;

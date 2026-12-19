@@ -721,47 +721,17 @@ function floatContext(el: HTMLElement): HTMLElement | null {
   return null;
 }
 
-// A spacer splitting a paragraph ends its line by force, so once the lines re-break (a
-// font arriving after the pass that placed it) it can sit mid-line and hold a word or two
-// alone above it — a layout every later pass measures as consistent. One whose line and
-// the next word would fit together is hidden while the pass measures the natural lines.
-export function hideStaleLineSpacers(root: HTMLElement): () => void {
-  const stale: HTMLElement[] = [];
+// A spacer splitting a paragraph ends its line by force, so once the lines re-break (text
+// typed before it, a font arriving) it can sit mid-line and hold words on a short line that
+// every later pass measures as consistent. Every pass measures the natural lines instead.
+export function hideLineSpacers(root: HTMLElement): () => void {
+  const hidden: HTMLElement[] = [];
   for (const sp of Array.from(root.querySelectorAll<HTMLElement>('[data-page-break-spacer]'))) {
     const block = sp.parentElement?.closest<HTMLElement>('p, h1, h2, h3, h4, h5, h6');
-    if (!block || !root.contains(block)) continue;
-    const cs = getComputedStyle(block);
-    if (cs.direction === 'rtl') continue;
-    const before = document.createRange();
-    before.setStart(block, 0);
-    before.setEndBefore(sp);
-    const line = Array.from(before.getClientRects()).filter((r) => r.width > 0).pop();
-    const word = firstWordAfter(block, sp);
-    if (!line || !word) continue;
-    const right = block.getBoundingClientRect().right - parseFloat(cs.paddingRight) - parseFloat(cs.borderRightWidth);
-    if (line.right + 0.3 * parseFloat(cs.fontSize) + word.width <= right + 0.5) stale.push(sp);
+    if (block && root.contains(block)) hidden.push(sp);
   }
-  for (const sp of stale) sp.style.display = 'none';
-  return () => { for (const sp of stale) sp.style.display = ''; };
-}
-
-// The first word's box after a node, up to the next space, within its block: not one of
-// the node's own (a broken row's cell spacer draws the repeated header inside it).
-function firstWordAfter(block: HTMLElement, node: Node): DOMRect | null {
-  const walk = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
-  walk.currentNode = node;
-  for (let t = walk.nextNode() as Text | null; t; t = walk.nextNode() as Text | null) {
-    if (node.contains(t)) continue;
-    const at = t.data.search(/\S/);
-    if (at < 0) continue;
-    const end = t.data.slice(at).search(/\s/);
-    const r = document.createRange();
-    r.setStart(t, at);
-    r.setEnd(t, end < 0 ? t.data.length : at + end);
-    const box = r.getClientRects()[0];
-    return box ?? null;
-  }
-  return null;
+  for (const sp of hidden) sp.style.display = 'none';
+  return () => { for (const sp of hidden) sp.style.display = ''; };
 }
 
 // A band's offset counts from its block's top, the space above included. As padding that
@@ -2507,7 +2477,7 @@ export const PageBreaks = Extension.create({
         // A pass that throws must not leave the layout marked running: no later pass
         // would start, and the status would show the document loading for good.
         function calculate() {
-          const restore = hideStaleLineSpacers(editorView.dom as HTMLElement);
+          const restore = hideLineSpacers(editorView.dom as HTMLElement);
           // A page's vertical alignment is the pass's own answer: measured without it.
           const host = editorView.dom as HTMLElement;
           const aligned = !!host.querySelector(':scope > .pb-valign');
