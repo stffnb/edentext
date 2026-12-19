@@ -1,0 +1,83 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
+// A paragraph mark of its own size beside text (`markRun`): the line holding only the mark,
+// after a closing line break, is the mark's height, as both word processors set it. A big
+// mark under small text and a small mark under big text give the same two lines; small text
+// under a mark of its own size the two small ones.
+// run.mjs calls it; alone: `DOM_PORT=n node tests/dom/paragraphMark.mjs`.
+import { pathToFileURL } from 'node:url';
+import { zipSync, strToU8 } from 'fflate';
+import { checker, collectErrors, devServer, openApp, settle } from '../browser.mjs';
+
+const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
+const REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+// Text at `run` half-points, a line break, the mark at `mark`.
+const para = (mark, run, text) => `<w:p><w:pPr><w:rPr><w:sz w:val="${mark}"/></w:rPr></w:pPr>`
+  + `<w:r><w:rPr><w:sz w:val="${run}"/></w:rPr><w:t>${text}</w:t></w:r><w:r><w:br/></w:r></w:p><w:p><w:r><w:t>Between</w:t></w:r></w:p>`;
+
+export const markDocx = () => {
+  const files = {
+    '[Content_Types].xml': '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>'
+      + '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>',
+    '_rels/.rels': `<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${REL}/officeDocument" Target="word/document.xml"/></Relationships>`,
+    'word/document.xml': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document ${W}><w:body>`
+      + para(72, 20, 'Big mark') + para(20, 72, 'Small mark') + para(20, 20, 'Plain')
+      + '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1417" w:right="1417" w:bottom="1417" w:left="1417" w:header="708" w:footer="708" w:gutter="0"/></w:sectPr></w:body></w:document>',
+  };
+  return Buffer.from(zipSync(Object.fromEntries(Object.entries(files).map(([k, v]) => [k, strToU8(v)]))));
+};
+
+// Each paragraph's height in unscaled px, by its text.
+const heights = () => {
+  const ps = [...document.querySelectorAll('.tiptap-host .tiptap p')];
+  const of = (t) => ps.find((e) => e.textContent.replace(/\u200b/g, '') === t)?.offsetHeight ?? NaN;
+  return { big: of('Big mark'), small: of('Small mark'), plain: of('Plain') };
+};
+
+export async function paragraphMark(browser, port, check, pageErrors) {
+  const page = await browser.newPage({ viewport: { width: 1400, height: 1000 }, locale: 'en-US', serviceWorkers: 'block' });
+  collectErrors(page, pageErrors, 'paragraph mark: ');
+  try {
+    await page.goto(`http://localhost:${port}/`, { waitUntil: 'load' });
+    await page.waitForFunction(() => document.querySelector('.tiptap-host .tiptap')?.editor, null, { timeout: 60_000 });
+    await page.setInputFiles('input.file-input[accept*=".odt"]',
+      { name: 'mark.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: markDocx() });
+    await page.waitForFunction(() => document.querySelector('.tiptap-host .tiptap')?.textContent.includes('Plain'), null, { timeout: 30_000 });
+    await settle(page, true);
+    const h = await page.evaluate(heights);
+    console.log('  mark lines:', JSON.stringify(Object.fromEntries(Object.entries(h).map(([k, v]) => [k, Math.round(v * 10) / 10]))));
+    // A 36pt line is 26pt × 1.15 taller than a 10pt one: about 40px.
+    check(Math.abs(h.big - h.small) < 1.5, `a big mark under small text and a small mark under big text set the same two lines (${h.big.toFixed(1)} vs ${h.small.toFixed(1)}px)`);
+    check(h.big - h.plain > 35 && h.big - h.plain < 45, `the line holding only a 36pt mark is a 36pt line (${(h.big - h.plain).toFixed(1)}px over the 10pt one)`);
+
+    // Typing on the mark's line takes nothing from the mark: the line keeps its height.
+    const height = () => page.evaluate(() => [...document.querySelectorAll('.tiptap-host .tiptap p')].find((e) => e.textContent.startsWith('Big mark'))?.offsetHeight ?? NaN);
+    const before = await height();
+    await page.evaluate(() => {
+      const editor = document.querySelector('.tiptap-host .tiptap').editor;
+      let end = 0;
+      editor.state.doc.descendants((n, pos) => { if (n.isTextblock && n.textContent === 'Big mark') end = pos + n.nodeSize - 1; });
+      editor.commands.setTextSelection(end - 1);
+      editor.commands.insertContent('x');
+    });
+    await settle(page, true);
+    check(Math.abs(await height() - before) < 1.5, 'typing into the text leaves the mark\'s line as it was');
+  } finally {
+    await page.close();
+  }
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const { check, failures } = checker();
+  const port = +(process.env.DOM_PORT ?? 4185) + 3;
+  const server = await devServer(port);
+  const { browser, pageErrors } = await openApp(port);
+  try {
+    await paragraphMark(browser, port, check, pageErrors);
+    check(pageErrors.length === 0, `no uncaught page error${pageErrors.length ? `: ${pageErrors.slice(0, 3).join(' | ')}` : ''}`);
+  } finally {
+    await browser.close();
+    if (server) process.kill(-server.pid);
+  }
+  process.exit(failures.length ? 1 : 0);
+}

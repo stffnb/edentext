@@ -1372,6 +1372,12 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
 .paper .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, li, .toc-entry) :is([style*='--natural-line'], [data-char-style], [style*='font-size'], [data-text-scale], .rb-scale):not(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, li, .toc-entry) {
   --line-run: var(--run-fixed);
 }
+/* A line holding only a mark of its own size, past a closing line break: both word processors
+   set it by the mark (probed), so a zero-width widget in the mark's size opens it (blockFontSize.ts). */
+.paper .tiptap .pm-mark-line {
+  user-select: none;
+  pointer-events: none;
+}
 
 /* The page's line grid rounds each line up to whole grid lines, one exactly a pitch tall
    too (Word: 12pt SimSun, 15.6pt, takes two of 15.6pt). A fixed spacing, a block off the

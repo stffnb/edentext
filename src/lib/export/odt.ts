@@ -155,6 +155,9 @@ const NLI = '\uE028';
 // style fo:font-size (odf-kit has no paragraph font-size option). U+E007.
 const FSZ = '\uE007';
 
+// Sentinel pair of a paragraph mark's own run (stampMarkRuns). U+E05B.
+const MKR = '\uE05B';
+
 // Sentinel wrapping a top-level paragraph's box spec (PBX<bg|bt|br|bb|bl>PBX), emitted
 // as the paragraph's first run; applyParagraphBoxes mints a paragraph style with
 // fo:background-color/fo:border-* (odf-kit has no such options). U+E00C.
@@ -2836,6 +2839,58 @@ function cloneStyleWithFontSize(def: string, newName: string, size: string): str
     return s.replace(/\s*\/>\s*$/, `><style:text-properties ${props}/></style:style>`);
   }
   return s.replace('</style:style>', `<style:text-properties ${props}/></style:style>`);
+}
+
+// A paragraph mark formatted beyond its block (`markRun`) closes its paragraph as a run of
+// MKR MKR in the mark's marks; applyMarkerStyles makes that run's span style the paragraph's
+// loext:marker-style-name, as LibreOffice writes a mark (probed), and drops the run.
+function stampMarkRuns(node: TiptapNode): TiptapNode {
+  const content = node.content?.map(stampMarkRuns);
+  const run = node.attrs?.markRun;
+  if ((node.type === 'paragraph' || node.type === 'heading') && Array.isArray(run) && run.length && content?.length) {
+    return { ...node, content: [...content, { type: 'text', text: `${MKR}${MKR}`, marks: run as TiptapNode['marks'] }] };
+  }
+  return content ? { ...node, content } : node;
+}
+
+function applyMarkerStyles(odtBytes: Uint8Array): Uint8Array {
+  const files = unzipSync(odtBytes);
+  const bytes = files['content.xml'];
+  if (!bytes) return odtBytes;
+  let content = strFromU8(bytes);
+  if (!content.includes(MKR)) return odtBytes;
+  const token = new RegExp(`<text:(p|h|span)\\b[^>]*?(/?)>|</text:(p|h|span)>|${MKR}${MKR}`, 'g');
+  type Open = { kind: string; at: number; end: number; style: string | null };
+  const stack: Open[] = [];
+  const edits: { at: number; to: number; text: string }[] = [];
+  for (const m of content.matchAll(token)) {
+    if (m[1]) {
+      if (!m[2]) stack.push({ kind: m[1] === 'span' ? 'span' : 'p', at: m.index, end: m.index + m[0].length, style: /text:style-name="([^"]*)"/.exec(m[0])?.[1] ?? null });
+    } else if (m[3]) {
+      const kind = m[3] === 'span' ? 'span' : 'p';
+      while (stack.length && stack.pop()!.kind !== kind);
+    } else {
+      const span = stack[stack.length - 1]?.kind === 'span' ? stack[stack.length - 1] : null;
+      const p = [...stack].reverse().find((o) => o.kind === 'p');
+      const close = '</text:span>';
+      const alone = !!span && span.end === m.index && content.startsWith(close, m.index + m[0].length);
+      edits.push(alone ? { at: span!.at, to: m.index + m[0].length + close.length, text: '' } : { at: m.index, to: m.index + m[0].length, text: '' });
+      if (alone) stack.pop();
+      const tag = p ? content.slice(p.at, p.end) : '';
+      if (p && span?.style && !tag.includes('loext:marker-style-name=')) {
+        const at = p.end - (tag.endsWith('/>') ? 2 : 1);
+        edits.push({ at, to: at, text: ` loext:marker-style-name="${span.style}"` });
+      }
+    }
+  }
+  for (const e of edits.sort((a, b) => b.at - a.at)) content = content.slice(0, e.at) + e.text + content.slice(e.to);
+  content = content.split(MKR).join('');
+  if (!content.includes('xmlns:loext=')) {
+    content = content.replace('<office:document-content ',
+      '<office:document-content xmlns:loext="urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0" ');
+  }
+  files['content.xml'] = strToU8(content);
+  return rezipOdt(files);
 }
 
 // Resolve FSZ sentinels (empty-line font size): per (source style, size) mint a style
@@ -7093,7 +7148,7 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
   const contentWidthCm = pageWidthCm - margins.left - margins.right;
 
   const linkedJson = replaceLinkedSections(docJson, linkHrefs);
-  const withZones: TiptapNode = physicalTables(splitNestedLists(clampListLevels(zoneBlocks.length ? { ...linkedJson, content: [...(linkedJson.content ?? []), ...zoneBlocks] } : linkedJson, MAX_LIST_LEVELS)));
+  const withZones: TiptapNode = stampMarkRuns(physicalTables(splitNestedLists(clampListLevels(zoneBlocks.length ? { ...linkedJson, content: [...(linkedJson.content ?? []), ...zoneBlocks] } : linkedJson, MAX_LIST_LEVELS))));
   const sentinels = replaceRuby(replaceBibEntries(replaceIndexEntries(replaceRevisions(replaceSequenceFields(replaceComments(replaceBookmarks(replaceFormulas(replaceContentControls(replacePlaceholderFields(replaceDateTimeFields(replaceImages(replaceTabs(replaceHardBreaks(replaceSectionBreaks(replaceNotes(replaceColumns(replaceTextBoxes(replaceNestedTables(replacePageBreaks(replaceTableOfContents(replacePageFields(startRelativeFrames(replaceGroups(stampBookmarkEdges(stampSeqNames(withZones), BOOKMARK_EDGE_ATOMS)), contentWidthCm), hf?.pageCount ?? 1), tocs)), contentWidthCm), textBoxes), columns), notes)))), images), dateFields), placeholderLabels, foreignFields), controls), formulas), crossRefs), commentList), seqFields, seqAnchors), revisionList), indexMarks), bibMarks), rubies);
   const unmerged = markTextEffects(bakeListCharStyles(sentinels, styles), DEFAULT_FONT_SIZE_PT, styles);
   const raw = mergeListItemBlocks(unmerged);
@@ -7325,7 +7380,7 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
   const withEmptyFontSizes = applyEmptyLineFontSizes(withPageBreaks);
   const withParaBoxes = applyParagraphBoxes(withEmptyFontSizes);
   // Effects first: applyCharacterStyles then clones the style that already carries them.
-  const withNamedStyles = applyCharacterStyles(applyTextEffects(applyParagraphStyles(withParaBoxes)));
+  const withNamedStyles = applyMarkerStyles(applyCharacterStyles(applyTextEffects(applyParagraphStyles(withParaBoxes))));
   const usedTables = new Set(tableStyleNames.filter((t): t is TableStyleRef => !!t).map(t => t.name));
   const withStyles = rewriteStylesXml(withNamedStyles, language ?? null, pageFormat, orientation, styles, usedStyleNames(withZones, styles, tocs), usedTables, new Set(listStyleRepoints.filter((n): n is string => !!n)), tabIntervalCm, margins.mirrored === true, rtl, notesSettings, hyphenate, pageNumbering, decor, lineNumbering, lineGrid, gutterOf(margins));
   const withBib = applyBibliographyConfig(withStyles, tocs.find((t) => t.kind === 'bibliography'));
@@ -7442,6 +7497,8 @@ function applyDocProperties(odtBytes: Uint8Array, props: DocProperties): Uint8Ar
 // (tableRow.ts; LibreOffice's MinRowHeightInclBorder, whose ODF default counts them in).
 // ContinuousEndnotes runs the endnotes on straight after the text, as the editor and Word do;
 // without it LibreOffice starts them on a page of their own.
+// ApplyParagraphMarkFormatToEmptyLineAtEndOfParagraph sets a line holding only the paragraph
+// mark (after a closing break) in the mark's marker style, as the editor draws it (probed).
 // AddExternalLeading sets lines at the font's full line gap, as the editor and DOCX do:
 // absent, LibreOffice falls back to its legacy default and sets each line 0.5pt (12pt) tighter.
 // UseFormerLineSpacing=false, LibreOffice's own for a new document: absent, its legacy
@@ -7467,6 +7524,7 @@ function applySpacingModel(odtBytes: Uint8Array, model: SpacingModel, atPageStar
     (model === 'max' ? '<config:config-item config:name="AddParaTableSpacing" config:type="boolean">false</config:config-item>' : '') +
     (atPageStart ? '' : '<config:config-item config:name="AddParaTableSpacingAtStart" config:type="boolean">false</config:config-item>') +
     '<config:config-item config:name="ContinuousEndnotes" config:type="boolean">true</config:config-item>' +
+    '<config:config-item config:name="ApplyParagraphMarkFormatToEmptyLineAtEndOfParagraph" config:type="boolean">true</config:config-item>' +
     '<config:config-item config:name="UseFormerLineSpacing" config:type="boolean">false</config:config-item>' +
     (balanceSpaces ? '<config:config-item config:name="BalanceSpacesAndIdeographicSpaces" config:type="boolean">true</config:config-item>' : '') +
     (justifyBeforeBreak ? '' : '<config:config-item config:name="DoNotJustifyLinesWithManualBreak" config:type="boolean">true</config:config-item>') +

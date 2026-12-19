@@ -8,6 +8,7 @@ import { markerFormatFromText, pruneImportedMarkers, type MarkerFormat } from '.
 import { ownControlAttrs } from '../editor/extensions/contentControl';
 import en from '../i18n/locales/en';
 import { bidiControlsToAttrs } from '../utils/bidiEmbed';
+import { markSizeOf, ownMarkRun } from '../utils/markRun';
 import { eastAsianFromOdf, type EastAsianProps } from '../utils/eastAsianLayout';
 import { StyleResolver, NS, WATERMARK_NAME, lengthToPt, lengthToCm, layerTextProps, collectProps, langTagsOfProps, type PropMap } from './styleResolver';
 import { cjkDocFont, odfFromTag, tagFromOdf } from '../storage/documentLanguage';
@@ -189,6 +190,8 @@ type BlockKind = 'body' | 'list' | 'cell' | 'zone';
 // imageCache dedupes repeated hrefs into one data-URI.
 type Ctx = {
   resolver: StyleResolver;
+  // A line holding only the paragraph mark takes its marker style (odfMarkerStyles).
+  markerStyles?: boolean;
   // A cell in the header-row shade, which renders its text bold though the file's runs
   // are not: a run that is not bold itself says so (fontWeight normal).
   shadeBold?: boolean;
@@ -1505,6 +1508,13 @@ function odfBreakDropsSpace(files: Record<string, Uint8Array>): boolean {
   return /TabOverSpacing"[^>]*>true</.test(xml) && !/TabOverMargin"[^>]*>true</.test(xml);
 }
 
+// Whether LibreOffice sets a line holding only the paragraph mark in its marker style; it
+// uses the paragraph's own text properties there otherwise (probed).
+function odfMarkerStyles(files: Record<string, Uint8Array>): boolean {
+  const xml = files['settings.xml'] ? strFromU8(files['settings.xml']) : '';
+  return /ApplyParagraphMarkFormatToEmptyLineAtEndOfParagraph"[^>]*>true</.test(xml);
+}
+
 export function importOdt(bytes: Uint8Array, convertedImages: ConvertedImages = new Map()): OdtImportResult {
   let files: Record<string, Uint8Array>;
   try {
@@ -1538,7 +1548,7 @@ export function importOdt(bytes: Uint8Array, convertedImages: ConvertedImages = 
   resolver.pageRtl = geo?.rtl ?? false;
   resolver.physicalEdges = odfPhysicalEdges(files);
   const contentWidthCm = contentWidthOf(geo);
-  const ctx: Ctx = { resolver, styleNames, usedStyles: new Set(), charStyleNames, usedCharStyles: new Set(), usedListStyles: new Set(), listEnds: new Map(), styleStarts: new Map(), warnings, seqRefNames: sequenceRefNames(body), fieldDecls: fieldDecls(body), userVars: userFieldValues(body), files, imageCache: new Map(), convertedImages, contentWidthCm, docContentWidthCm: contentWidthCm, leftMarginCm: geo?.margins.left ?? 0, ...heightsOf(geo), pageRtl: geo?.rtl ?? false, breakDropsSpace: odfBreakDropsSpace(files), rowHeightInclBorder: /MinRowHeightInclBorder"[^>]*>true</.test(files['settings.xml'] ? strFromU8(files['settings.xml']) : ''), wrapSmall: /SurroundTextWrapSmall"[^>]*>true</.test(files['settings.xml'] ? strFromU8(files['settings.xml']) : ''), masterPages: [], leadingMaster: masters.leading ?? 'Standard', masterPageStarts: [], bodyBlocks: 0, openBookmarks: new Map(), pointBookmarks: new Set(), openComments: new Map(), commentReplies: odfCommentReplies(body), revisions: odfRevisions(body), openInsertions: new Map(), openFormats: new Map(), notes: [], foldMarks: false };
+  const ctx: Ctx = { resolver, styleNames, usedStyles: new Set(), charStyleNames, usedCharStyles: new Set(), usedListStyles: new Set(), listEnds: new Map(), styleStarts: new Map(), warnings, seqRefNames: sequenceRefNames(body), fieldDecls: fieldDecls(body), userVars: userFieldValues(body), files, imageCache: new Map(), convertedImages, contentWidthCm, docContentWidthCm: contentWidthCm, leftMarginCm: geo?.margins.left ?? 0, ...heightsOf(geo), pageRtl: geo?.rtl ?? false, breakDropsSpace: odfBreakDropsSpace(files), rowHeightInclBorder: /MinRowHeightInclBorder"[^>]*>true</.test(files['settings.xml'] ? strFromU8(files['settings.xml']) : ''), wrapSmall: /SurroundTextWrapSmall"[^>]*>true</.test(files['settings.xml'] ? strFromU8(files['settings.xml']) : ''), markerStyles: odfMarkerStyles(files), masterPages: [], leadingMaster: masters.leading ?? 'Standard', masterPageStarts: [], bodyBlocks: 0, openBookmarks: new Map(), pointBookmarks: new Set(), openComments: new Map(), commentReplies: odfCommentReplies(body), revisions: odfRevisions(body), openInsertions: new Map(), openFormats: new Map(), notes: [], foldMarks: false };
   // Whole-document columns declared on the page layout instead of a
   // text:section: the body's wrappable runs are wrapped the way a section's would be.
   const pageCols = resolver.pageColumns();
@@ -2964,6 +2974,24 @@ function convertParaLike(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault =
   const strut = smallestRunStrut(content, `${markSizePt ?? defaults.fontSizePt}pt`, `${defaults.fontSizePt}pt`);
   if (strut && Math.abs(parseFloat(strut) - defaults.fontSizePt) > 0.05) attrs.fontSize = strut;
   else if (strut) delete attrs.fontSize;
+  // The mark beside text (`markRun`): the paragraph's own text properties, under LibreOffice's
+  // marker style. A line holding only the mark (after a closing break) is set by it (probed).
+  const hasText = content.some((n) => n.type === 'text');
+  const markerStyle = hasText && ctx.markerStyles ? el.getAttributeNS(NS.loext, 'marker-style-name') : null;
+  const markMarks = hasText ? marksFor(markerStyle ? layerTextProps(baseTextProps, resolver.spanTextProps(markerStyle)) : baseTextProps, resolver, runDefaults) : [];
+  const markPt = parseFloat(markSizeOf(markMarks) ?? `${runDefaults.fontSizePt}`);
+  const blockPt = parseFloat(String(attrs.fontSize ?? defaults.fontSizePt));
+  const lowered = hasText && content[content.length - 1]?.type === 'hardBreak' && markPt < blockPt - 0.05;
+  if (lowered) {
+    for (const n of content) {
+      if (FONTLESS_INLINE.has(n.type)) continue;
+      const ts = (n.marks ??= []).find((m) => m.type === 'textStyle');
+      if (!ts) n.marks.push({ type: 'textStyle', attrs: { fontSize: formatPt(blockPt) } });
+      else if (ts.attrs?.fontSize == null) ts.attrs = { ...ts.attrs, fontSize: formatPt(blockPt) };
+    }
+    if (Math.abs(markPt - defaults.fontSizePt) > 0.05) attrs.fontSize = formatPt(markPt);
+    else delete attrs.fontSize;
+  }
   // Keep with next: a heading does that anyway (pageBreaks.ts). Not the heading class's own
   // (Title, Subtitle): that is the built-in, which the export writes.
   let headingClass: string | null = named;
@@ -3003,6 +3031,10 @@ function convertParaLike(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault =
   for (const [k, v] of Object.entries(baked)) if (v != null) delete attrs[k];
   applyUniformRunFont(attrs, content, { fontSize: `${markSizePt ?? defaults.fontSizePt}pt`, fontFamily: markFont ?? null });
   for (const [k, v] of Object.entries(baked)) if (v != null && attrs[k] == null) attrs[k] = v;
+  // The runs' shared size is theirs here, not the strut the mark set.
+  if (lowered) { if (Math.abs(markPt - defaults.fontSizePt) > 0.05) attrs.fontSize = formatPt(markPt); else delete attrs.fontSize; }
+  const markRun = hasText ? ownMarkRun(markMarks, `${markPt}pt`, attrs, defaults.fontSizePt, [...content].reverse().find((n) => n.type === 'text')?.marks ?? []) : null;
+  if (markRun) attrs.markRun = markRun;
   sinkOffsetFrames(content, lengthToCm(paraProps['fo:margin-top']) ?? 0);
 
   const node: Node = { type: isHeading ? 'heading' : 'paragraph' };

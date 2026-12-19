@@ -57,6 +57,7 @@ import { mergeFieldOfDocx } from '../editor/extensions/mergeField';
 import { clampPageStart, DEFAULT_PAGE_NUMBERING, type PageNumbering } from '../storage/pageNumbering';
 import { citationStyleFromDocx, type CitationStyle } from '../utils/citationStyle';
 import { applyUniformRunFont, FONTLESS_INLINE, dropDefaultAsianFont, smallestRunStrut, fromLine, pairAlignedFrames, sinkOffsetFrames, unnestBoxes, type OdtImportResult } from './odt';
+import { markSizeOf, ownMarkRun } from '../utils/markRun';
 import { chartDataUrl, docxChartData } from './chart';
 import type { ChartData } from '../utils/chartData';
 import { readDocxObject, readDocxDiagram, resolvePart, smartArtSig, DOCX_DIAGRAM_URI, type EmbeddedObject } from '../utils/embeddedObject';
@@ -2248,9 +2249,18 @@ function convertParagraph(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault:
   const ownSize = Math.abs(ownSizePt - defaults.fontSizePt) > 0.05 ? `${Math.round(ownSizePt * 10) / 10}pt` : null;
   const objectsOnly = !content.some((n) => n.type === 'text') && content.some((n) => (n.type === 'image' || n.type === 'textBox') && !n.attrs?.wrap);
   const strut = runSize === undefined ? smallestRunStrut(content, `${runDefaults.fontSizePt}pt`) : undefined;
-  const fs = runSize !== undefined ? runSize ?? ownSize
+  let fs = runSize !== undefined ? runSize ?? ownSize
     : strut !== undefined ? (Math.abs(parseFloat(strut) - runDefaults.fontSizePt) > 0.05 ? strut : ownSize)
     : objectsOnly ? ownSize : paragraphMarkFontSize(ppr, ctx, baseRun, defaults.fontSizePt);
+  // Text with a mark of its own (`markRun`): a line holding only the mark (after a closing
+  // break) is set by the mark in both word processors, so a smaller mark is the strut.
+  const hasText = content.some((n) => n.type === 'text');
+  const markMarks = hasText ? paragraphMarkRun(ppr, ctx, baseRun, runDefaults) : [];
+  const markPt = parseFloat(markSizeOf(markMarks) ?? `${runDefaults.fontSizePt}`);
+  const lowered = hasText && content[content.length - 1]?.type === 'hardBreak' && markPt < parseFloat(fs ?? `${defaults.fontSizePt}`) - 0.05;
+  if (lowered) {
+    fs = Math.abs(markPt - defaults.fontSizePt) > 0.05 ? `${Math.round(markPt * 10) / 10}pt` : null;
+  }
   if (fs) attrs.fontSize = fs;
   // A run without w:sz keeps its style's size, not the mark's the block now carries.
   if (fs && Math.abs(parseFloat(fs) - runDefaults.fontSizePt) > 0.05) keepRunDefault(content, 'fontSize', `${runDefaults.fontSizePt}pt`);
@@ -2262,6 +2272,12 @@ function convertParagraph(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault:
   if (blockLang && blockLang !== defaults.lang) attrs.lang = blockLang;
   if (blockLangAsian && blockLangAsian !== defaults.langAsian) attrs.langAsian = blockLangAsian;
   applyUniformRunFont(attrs, content);
+  // The runs' shared size is theirs here, not the strut the mark set.
+  if (lowered) { if (fs) attrs.fontSize = fs; else delete attrs.fontSize; }
+  if (hasText) {
+    const markRun = ownMarkRun(markMarks, `${markPt}pt`, attrs, defaults.fontSizePt, [...content].reverse().find((n) => n.type === 'text')?.marks ?? []);
+    if (markRun) attrs.markRun = markRun;
+  }
   sinkOffsetFrames(content);
   // Over text that all hides, a hidden mark says nothing more: the export writes one there.
   if (attrs.hiddenMark === true && content.length && content.every((c) => c.marks?.some((m) => m.type === 'textStyle' && m.attrs?.hidden === true))) delete attrs.hiddenMark;
@@ -2413,6 +2429,20 @@ function paragraphMarkFontSize(ppr: Element | null, ctx: Ctx, baseRun: RunProps,
   if (props.sizeHalfPt == null) return null;
   const sizePt = props.sizeHalfPt / 2;
   return Math.abs(sizePt - defaultPt) > 0.05 ? `${Math.round(sizePt * 10) / 10}pt` : null;
+}
+
+// The paragraph mark's own run formatting (w:pPr/w:rPr) as a run of the block would carry
+// it; its revision, format change and hidden flag are the block's (`revMark`, `hiddenMark`).
+function paragraphMarkRun(ppr: Element | null, ctx: Ctx, baseRun: RunProps, defaults: BlockDefaults): Mark[] {
+  const rPr = fc(ppr, 'rPr');
+  if (!rPr) return [];
+  const own = rPr.cloneNode(true) as Element;
+  for (const c of Array.from(own.children)) {
+    if (c.namespaceURI === W && /^(?:ins|del|moveFrom|moveTo|rPrChange|vanish|specVanish)$/.test(c.localName)) c.remove();
+  }
+  const r = rPr.ownerDocument.createElementNS(W, 'w:r');
+  r.appendChild(own);
+  return runMarksOf(r, ctx, baseRun, defaults);
 }
 
 // The paragraph mark's resolved languages (w:pPr/w:rPr/w:lang, incl. its rStyle). Word
@@ -2822,6 +2852,70 @@ function isStockNoteStyle(ctx: Ctx, styleId: string): boolean {
   return ind === 0 || ind === (ctx.styles.styleHangingTwip(styleId) ?? 0);
 }
 
+// Resolved marks for a run element (font/size/color/etc.), including a link mark.
+function runMarksOf(r: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockDefaults, linkHref?: string): Mark[] {
+  const rPr = fc(r, 'rPr');
+  const rStyle = fc(rPr, 'rStyle');
+  const charId = rStyle ? wVal(rStyle) : null;
+  const charName = charId ? ctx.charStyleNames.get(charId) : undefined;
+  // A named character style: its formatting belongs to the style, so it joins the
+  // yardstick and the run only keeps what goes beyond it.
+  const styleRun = ctx.styles.styleOwn(charId);
+  const own = parseRunProps(rPr, ctx.styles.colorOf);
+  // The block's language survives the character style's yardstick — only a style that
+  // names one of its own replaces it.
+  const runDefaults = charName
+    ? { ...blockDefaults(mergeRunProps(baseRun, styleRun), null, defaults.boldByDefault), shadeBold: defaults.shadeBold, lang: styleRun.lang ?? defaults.lang, langAsian: styleRun.langEastAsia ?? defaults.langAsian, langComplex: styleRun.langBidi ?? defaults.langComplex, eastAsian: layerEastAsian(defaults.eastAsian, styleRun), box: runBoxOf(styleRun, defaults.box) }
+    : defaults;
+  const props = mergeRunProps(mergeRunProps(baseRun, styleRun), own);
+  // A run's language is inherited unless its own properties name one: the document
+  // default must not become a mark inside a paragraph in another language.
+  props.lang = own.lang ?? styleRun.lang ?? runDefaults.lang ?? undefined;
+  props.langEastAsia = own.langEastAsia ?? styleRun.langEastAsia ?? runDefaults.langAsian ?? undefined;
+  // No font resolved anywhere: fall back to the document's own theme (not the editor
+  // default) — Word's implicit default is the minor font for body text, the major one
+  // for headings.
+  if (!props.font) {
+    props.font = ctx.styles.themeFont(props.fontTheme ?? (runDefaults.boldByDefault ? 'major' : 'minor'));
+  }
+  // Only our exporter's blue is an editor link, drawn underlined by CSS; any other link
+  // is plain and keeps its own underline and colour as marks.
+  const ours = !!linkHref && hexColor(props.color)?.toUpperCase() === LINK_BLUE;
+  // Complex-script text is set from Word's complex set (w:bCs, w:iCs, w:szCs, the cs
+  // font, the bidi language), a slot left out being Word's default and not the western one.
+  const ownScript = COMPLEX_SCRIPT_RE.test(r.textContent ?? '');
+  const complex = props.complex || ownScript;
+  // Spaces and punctuation flagged right-to-left between western words keep the
+  // language the run names itself, so a paragraph's language stays one mark.
+  const langBidi = own.langBidi ?? (ownScript ? undefined : own.lang) ?? styleRun.langBidi ?? runDefaults.langComplex ?? undefined;
+  const marks = complex
+    ? marksFor({ ...props, bold: props.boldCs ?? false, italic: props.italicCs ?? false, sizeHalfPt: props.sizeCsHalfPt ?? 20, font: props.fontCs ?? props.font, lang: langBidi },
+      { ...runDefaults, lang: runDefaults.langComplex }, ours)
+    : marksFor(props, runDefaults, ours);
+  if (charName) {
+    ctx.usedCharStyles.add(charId!);
+    marks.push({ type: 'charStyle', attrs: { name: charName } });
+  }
+  if (linkHref) {
+    // Word never paints a hyperlink for being one: the blue is its Hyperlink character
+    // style, which arrives as an ordinary run mark, so the editor must add nothing of
+    // its own. Only our exporter's blue is an editor link — it is stripped above.
+    marks.push({ type: 'link', attrs: { href: linkHref, ...(ours ? {} : { plain: true }) } });
+  }
+  const change = fc(rPr, 'rPrChange');
+  if (change) {
+    const before = r.ownerDocument.createElementNS(W, 'r'), old = fc(change, 'rPr');
+    if (old) before.appendChild(old.cloneNode(true));
+    marks.push({ type: 'formatChange', attrs: {
+      id: change.getAttributeNS(W, 'id') ?? '',
+      author: change.getAttributeNS(W, 'author') ?? '',
+      date: change.getAttributeNS(W, 'date') ?? '',
+      old: runMarksOf(before, ctx, baseRun, defaults).filter((m) => !UNFORMATTED_MARKS.has(m.type)),
+    } });
+  }
+  return marks;
+}
+
 function convertInline(p: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockDefaults): Node[] {
   const out: Node[] = [];
   // The complex fields open in this paragraph, innermost last: a field nests in another's
@@ -2879,69 +2973,7 @@ function convertInline(p: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockD
 
   // A run may hold a whole field (begin/instrText/separate/end) or just part of one,
   // so walk its children in order and keep the field state across runs.
-  // Resolved marks for a run element (font/size/color/etc.), including a link mark.
-  const runMarks = (r: Element, linkHref?: string): Mark[] => {
-    const rPr = fc(r, 'rPr');
-    const rStyle = fc(rPr, 'rStyle');
-    const charId = rStyle ? wVal(rStyle) : null;
-    const charName = charId ? ctx.charStyleNames.get(charId) : undefined;
-    // A named character style: its formatting belongs to the style, so it joins the
-    // yardstick and the run only keeps what goes beyond it.
-    const styleRun = ctx.styles.styleOwn(charId);
-    const own = parseRunProps(rPr, ctx.styles.colorOf);
-    // The block's language survives the character style's yardstick — only a style that
-    // names one of its own replaces it.
-    const runDefaults = charName
-      ? { ...blockDefaults(mergeRunProps(baseRun, styleRun), null, defaults.boldByDefault), shadeBold: defaults.shadeBold, lang: styleRun.lang ?? defaults.lang, langAsian: styleRun.langEastAsia ?? defaults.langAsian, langComplex: styleRun.langBidi ?? defaults.langComplex, eastAsian: layerEastAsian(defaults.eastAsian, styleRun), box: runBoxOf(styleRun, defaults.box) }
-      : defaults;
-    const props = mergeRunProps(mergeRunProps(baseRun, styleRun), own);
-    // A run's language is inherited unless its own properties name one: the document
-    // default must not become a mark inside a paragraph in another language.
-    props.lang = own.lang ?? styleRun.lang ?? runDefaults.lang ?? undefined;
-    props.langEastAsia = own.langEastAsia ?? styleRun.langEastAsia ?? runDefaults.langAsian ?? undefined;
-    // No font resolved anywhere: fall back to the document's own theme (not the editor
-    // default) — Word's implicit default is the minor font for body text, the major one
-    // for headings.
-    if (!props.font) {
-      props.font = ctx.styles.themeFont(props.fontTheme ?? (runDefaults.boldByDefault ? 'major' : 'minor'));
-    }
-    // Only our exporter's blue is an editor link, drawn underlined by CSS; any other link
-    // is plain and keeps its own underline and colour as marks.
-    const ours = !!linkHref && hexColor(props.color)?.toUpperCase() === LINK_BLUE;
-    // Complex-script text is set from Word's complex set (w:bCs, w:iCs, w:szCs, the cs
-    // font, the bidi language), a slot left out being Word's default and not the western one.
-    const ownScript = COMPLEX_SCRIPT_RE.test(r.textContent ?? '');
-    const complex = props.complex || ownScript;
-    // Spaces and punctuation flagged right-to-left between western words keep the
-    // language the run names itself, so a paragraph's language stays one mark.
-    const langBidi = own.langBidi ?? (ownScript ? undefined : own.lang) ?? styleRun.langBidi ?? runDefaults.langComplex ?? undefined;
-    const marks = complex
-      ? marksFor({ ...props, bold: props.boldCs ?? false, italic: props.italicCs ?? false, sizeHalfPt: props.sizeCsHalfPt ?? 20, font: props.fontCs ?? props.font, lang: langBidi },
-        { ...runDefaults, lang: runDefaults.langComplex }, ours)
-      : marksFor(props, runDefaults, ours);
-    if (charName) {
-      ctx.usedCharStyles.add(charId!);
-      marks.push({ type: 'charStyle', attrs: { name: charName } });
-    }
-    if (linkHref) {
-      // Word never paints a hyperlink for being one: the blue is its Hyperlink character
-      // style, which arrives as an ordinary run mark, so the editor must add nothing of
-      // its own. Only our exporter's blue is an editor link — it is stripped above.
-      marks.push({ type: 'link', attrs: { href: linkHref, ...(ours ? {} : { plain: true }) } });
-    }
-    const change = fc(rPr, 'rPrChange');
-    if (change) {
-      const before = r.ownerDocument.createElementNS(W, 'r'), old = fc(change, 'rPr');
-      if (old) before.appendChild(old.cloneNode(true));
-      marks.push({ type: 'formatChange', attrs: {
-        id: change.getAttributeNS(W, 'id') ?? '',
-        author: change.getAttributeNS(W, 'author') ?? '',
-        date: change.getAttributeNS(W, 'date') ?? '',
-        old: runMarks(before).filter((m) => !UNFORMATTED_MARKS.has(m.type)),
-      } });
-    }
-    return marks;
-  };
+  const runMarks = (r: Element, linkHref?: string): Mark[] => runMarksOf(r, ctx, baseRun, defaults, linkHref);
 
   // A wrapper (revision, smart tag, link, simple field) holds a paragraph's own content,
   // range markers included: a missed end would leave its range open to the document end.

@@ -10,6 +10,7 @@ import { canOpenSection } from '../../utils/sectionOpener';
 import { isInTable } from './tableSelection';
 import { headerRowAttr, headerRowCount } from '../../utils/headerRows';
 import { blockStyleOf, breaksBefore } from './paragraphStyle';
+import { markRunAsBlock, type MarkJson } from '../../utils/markRun';
 
 const RANGED = [ReplaceStep, ReplaceAroundStep, AddMarkStep, RemoveMarkStep];
 const LIST_PARTS = ['bulletList', 'orderedList', 'listItem'];
@@ -74,7 +75,24 @@ function splitOverSelection(options: Parameters<typeof core.splitBlock>[0], prop
   }
   const split = core.splitBlock(options)(props);
   if (split && atEnd && props.dispatch && props.commands.applyNextStyle) props.commands.applyNextStyle(block);
+  if (split && props.dispatch && block.attrs.markRun) carryParagraphMark(props.tr, atEnd);
   return split;
+}
+
+// The block below a split ends in the old paragraph mark and keeps it; the one above gets a
+// new mark in the block's own font, or the old one's where nothing followed the cut (Word's
+// caret format). A block left without text takes its mark as its font attrs.
+function carryParagraphMark(tr: Transaction, atEnd: boolean): void {
+  const $at = tr.selection.$from;
+  if (!$at.parent.isTextblock || $at.depth < 1) return;
+  const lowerPos = $at.before();
+  const upper = tr.doc.resolve(lowerPos).nodeBefore;
+  const lower = $at.parent;
+  const run = (upper?.attrs.markRun ?? lower.attrs.markRun) as MarkJson[] | null;
+  if (!run) return;
+  if (upper?.isTextblock && !atEnd) tr.setNodeMarkup(lowerPos - upper.nodeSize, undefined, { ...upper.attrs, markRun: null });
+  const own = lower.content.size ? { markRun: run } : { ...markRunAsBlock(run, lower.attrs), markRun: null };
+  tr.setNodeMarkup(lowerPos, undefined, { ...lower.attrs, ...own });
 }
 
 const carriesBreak = (node: PMNode | null | undefined): boolean =>

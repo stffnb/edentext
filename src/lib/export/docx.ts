@@ -1993,9 +1993,22 @@ function txbxPPrXml(attrs: TiptapNode['attrs'], indentTwip: number, pt: number):
   const revMark = attrs?.revMark as Record<string, Record<string, unknown>> | null | undefined;
   const revs = (['insertion', 'deletion'] as const).map((k) => (revMark?.[k] ? `<w:${k === 'insertion' ? 'ins' : 'del'} ${txbxRevAttrs(revMark[k])}/>` : ''));
   const vanish = typeof attrs?.hiddenMark === 'boolean' ? (attrs.hiddenMark ? '<w:vanish/>' : '<w:vanish w:val="0"/>') : '';
-  const mark = [...revs, font ? rFontsXml(font) : '', vanish, szXml(attrs?.fontSize), langXml(attrs?.lang, attrs?.langAsian)].join('');
+  const own = markRunOf(attrs);
+  let ownXml = own ? txbxRunPropsXml(own as TiptapNode['marks'], [attrs?.lang, attrs?.langAsian], attrs).replace(/^<w:rPr>|<\/w:rPr>$/g, '') : '';
+  if (ownXml && vanish) {
+    const at = ownXml.search(/<w:(?:webHidden|color|spacing|w|kern|position|sz|szCs|highlight|u|effect|bdr|shd|vertAlign|rtl|em|lang)\b/);
+    ownXml = at < 0 ? ownXml + vanish : ownXml.slice(0, at) + vanish + ownXml.slice(at);
+  }
+  const mark = own ? [...revs, ownXml].join('')
+    : [...revs, font ? rFontsXml(font) : '', vanish, szXml(attrs?.fontSize), langXml(attrs?.lang, attrs?.langAsian)].join('');
   if (mark) out.push(`<w:rPr>${mark}</w:rPr>`);
   return out.join('');
+}
+
+// The paragraph mark's own run formatting (`markRun`), over the block's font attrs.
+function markRunOf(attrs: TiptapNode['attrs']): TiptapNode['marks'] | null {
+  const run = attrs?.markRun;
+  return Array.isArray(run) && run.length ? run as TiptapNode['marks'] : null;
 }
 
 // The paragraph mark's own hidden flag, else hidden where all the text is, or Word would
@@ -4458,8 +4471,11 @@ function paragraphToDocx(node: TiptapNode, opts: ParaOpts = {}): Paragraph {
     ...paragraphProps(node, opts),
     ...(format && !noForm ? { revision: { ...paragraphProps({ ...node, ...format.old }, madeList ? { ...opts, numbering: undefined } : opts), id: docRevisionId(format.id), author: format.author, date: format.date } } : {}),
     // The paragraph mark's own run properties; the language there formats the mark alone.
-    run: markSize || markFont || blockLang || attrs.revMark || hiddenMark != null
-      ? { size: markSize, font: markFont, language: blockLang, ...(hiddenMark != null ? { vanish: hiddenMark } : {}), ...revMarkRevisions(attrs.revMark) } : undefined,
+    // A mark of its own (`markRun`) is formatted as a run, falling back to the block's font.
+    run: markRunOf(attrs)
+      ? { ...runPropsFromMarks(markRunOf(attrs)!, runForce), ...(hiddenMark != null ? { vanish: hiddenMark } : {}), ...revMarkRevisions(attrs.revMark) }
+      : markSize || markFont || blockLang || attrs.revMark || hiddenMark != null
+        ? { size: markSize, font: markFont, language: blockLang, ...(hiddenMark != null ? { vanish: hiddenMark } : {}), ...revMarkRevisions(attrs.revMark) } : undefined,
     children: [
       ...(attrs.noHyphenation === true ? [new TextRun(NOHYP)] : []),
       ...(attrs.snapToGrid === false ? [new TextRun(NOSNAP)] : []),

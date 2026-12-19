@@ -27,6 +27,7 @@ import { tableCaret } from './tableCaret.mjs';
 import { floatingContrast } from './floatingContrast.mjs';
 import { bandScroll } from './bandScroll.mjs';
 import { paragraphFrames } from './paragraphFrames.mjs';
+import { paragraphMark } from './paragraphMark.mjs';
 
 const PORT = +(process.env.DOM_PORT ?? 4185);
 const { check, failures } = checker();
@@ -4394,6 +4395,8 @@ try {
   await bandScroll(browser, PORT, check, pageErrors).catch((err) => check(false, `band scroll threw: ${err.message ?? err}`));
   // A header's paragraph frame stands where the file places it, the address beside it and the body under the address (paragraphFrames.mjs).
   await paragraphFrames(browser, PORT, check, pageErrors).catch((err) => check(false, `paragraph frames threw: ${err.message ?? err}`));
+  // A line holding only a paragraph mark of its own size is that size (paragraphMark.mjs).
+  await paragraphMark(browser, PORT, check, pageErrors).catch((err) => check(false, `paragraph mark threw: ${err.message ?? err}`));
 
 } catch (err) {
   const at = (err.stack ?? '').split('\n').filter((l) => l.includes('dom/run.mjs')).map((l) => l.trim().replace(/^at /, '')).join(' ← ');

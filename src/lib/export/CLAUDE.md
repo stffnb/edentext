@@ -24,6 +24,7 @@ implicit. `saveDocument` settles the format before constructing bytes; do not in
 the browser save dialog.
 A block's own size and font (`fontSize`, `fontFamily`) render its unmarked text, so both go
 onto the runs too: DOCX via `runForce`, ODT cells via `emitSegment` (the body's FSZ style covers it).
+A mark of its own (`markRun`) is the mark's `w:rPr` as a run's (`runPropsFromMarks`, the block's font behind it) and in ODT a closing sentinel run whose span style becomes `loext:marker-style-name` (`stampMarkRuns`, `applyMarkerStyles`).
 
 A shape's text is drawing text to LibreOffice, where a link holds plain text: `shapeLinks` writes a span outside `text:a`, since one inside comes back empty (probed).
 

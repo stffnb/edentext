@@ -20,7 +20,7 @@ import { blockDecorations, type BlockDeco } from '../blockDecorations';
 // style-governed; the first-line and right indents never are, so they are always
 // direct formatting.
 const DIRECT_ATTRS = [
-  'textAlign', 'lineHeight', 'spaceBefore', 'spaceAfter', 'fontSize',
+  'textAlign', 'lineHeight', 'spaceBefore', 'spaceAfter', 'fontSize', 'markRun',
   'indent', 'indentChars', 'indentRight', 'indentRightChars', 'indentFirst', 'indentFirstChars',
   'backgroundColor', 'borderTop', 'borderRight', 'borderBottom', 'borderLeft', 'contextualSpacing', 'dropCap', 'tabStops',
 ];
