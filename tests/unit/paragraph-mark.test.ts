@@ -341,6 +341,18 @@ describe('the paragraph mark of a block without text', () => {
     editor.destroy();
   });
 
+  it('keeps what a caret switched on when a picker puts the caret back, in text and an empty cell', () => {
+    for (const content of [[{ type: 'paragraph', content: [{ type: 'text', text: 'Text' }] }], [table(1, 1)]]) {
+      const editor = make(content);
+      const at = content[0].type === 'table' ? 4 : 3;
+      editor.commands.setTextSelection(at);
+      editor.commands.toggleBold();
+      editor.chain().setTextSelection({ from: at, to: at }).setFontFamily('Arial').run();
+      expect((editor.state.storedMarks ?? []).map((m) => m.type.name).sort()).toEqual(['bold', 'textStyle']);
+      editor.destroy();
+    }
+  });
+
   it('formats the text of every selected cell, not the head cell alone', async () => {
     const cell = () => ({ type: 'paragraph', content: [{ type: 'text', text: 'abc' }] });
     const editor = make([table(2, 3, cell)]);

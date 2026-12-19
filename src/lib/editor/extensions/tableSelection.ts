@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
-import { NodeSelection, type EditorState, type Selection } from '@tiptap/pm/state';
+import { NodeSelection, TextSelection, type EditorState, type Selection } from '@tiptap/pm/state';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { CellSelection, TableMap, isInTable as cellsInTable, selectedRect as cellsRect } from '@tiptap/pm/tables';
 import { Extension, commands as core, type CommandProps } from '@tiptap/core';
@@ -63,16 +63,18 @@ export function onCellsAll<T extends Record<string, (...args: never[]) => Comman
 }
 
 /** The ribbon's and menus' pickers save the selection's `from`/`to` and put it back before
- *  they apply: for cells selected (or a table selected whole) that is one cell, so the same
- *  range given back keeps the cells. */
+ *  they apply. For cells selected (or a table selected whole) that is one cell, and a caret
+ *  set anew loses its stored marks (a bold switched on), so the same range given back keeps
+ *  the selection as it is. */
 export const KeepCellSelection = Extension.create({
   name: 'keepCellSelection',
   addCommands() {
     return {
       setTextSelection: (position) => (props) => {
         const sel = props.tr.selection;
-        const cells = sel instanceof CellSelection || selectedTableNode(sel) != null;
-        if (cells && typeof position === 'object' && position.from === sel.from && position.to === sel.to) return true;
+        const range = typeof position === 'number' ? { from: position, to: position } : position;
+        const kept = sel instanceof CellSelection || selectedTableNode(sel) != null || sel instanceof TextSelection;
+        if (kept && range.from === sel.from && range.to === sel.to) return true;
         return core.setTextSelection(position)(props);
       },
     };
