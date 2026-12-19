@@ -1356,9 +1356,10 @@ export const PageBreaks = Extension.create({
             // A spacer the mapping took for good (the whole document replaced, the text
             // around a line break) leaves the decorations short of the layout last placed:
             // a pass finding that layout again must place it, not take it as standing.
-            if (moved) lastPlacementsKey = '';
+            // The readers that measured the pages in between (page fields, line numbers) read the
+            // moved ones: the pass placing them anew announces, even where its layout is the last one.
+            if (moved || lost) { lastPlacementsKey = ''; lastAnnounced = ''; }
             if (lost) {
-              lastPlacementsKey = '';
               seenLayouts = new Map();
               cycleKept = null;
             }
