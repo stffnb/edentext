@@ -74,7 +74,7 @@ const nl: Messages = {
     pageLabels: 'Paginanummers naast de pagina',
     pageLabelsHint: 'Het bladnummer rechtsonder op elke pagina; wordt niet afgedrukt',
     floatingToolbars: 'Zwevende werkbalken',
-    floatingToolbarsHint: 'Een kleine werkbalk naast een geselecteerde tabel, afbeelding of vorm; de tabbladen op het lint blijven hoe dan ook',
+    floatingToolbarsHint: 'Een kleine werkbalk naast een geselecteerde tabel, afbeelding of vorm en naast een geopende kop- of voettekst; de tabbladen op het lint blijven hoe dan ook',
     userName: 'Uw naam',
     userNameHint: 'Staat bij uw opmerkingen en bijgehouden wijzigingen',
     chatPreviews: 'Voorbeeld van berichten',

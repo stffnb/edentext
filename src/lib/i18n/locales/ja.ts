@@ -74,7 +74,7 @@ const ja: Messages = {
     pageLabels: 'ページの横にページ番号',
     pageLabelsHint: '各ページの右下に表示される通し番号 (印刷されません)',
     floatingToolbars: 'フローティング ツール バー',
-    floatingToolbarsHint: '選択した表、画像、図形の横に表示される小さなツール バー (リボンのタブはそのまま使えます)',
+    floatingToolbarsHint: '選択した表、画像、図形や、開いているヘッダー/フッターの横に表示される小さなツール バー (リボンのタブはそのまま使えます)',
     userName: 'ユーザー名',
     userNameHint: '自分のコメントと変更履歴に表示されます',
     chatPreviews: 'メッセージのプレビュー',

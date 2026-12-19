@@ -72,7 +72,7 @@ const de: Messages = {
     pageLabels: 'Seitenzahlen neben der Seite',
     pageLabelsHint: 'Die Blattnummer rechts unten neben jeder Seite; wird nicht gedruckt',
     floatingToolbars: 'Schwebende Symbolleisten',
-    floatingToolbarsHint: 'Eine kleine Symbolleiste neben der ausgewählten Tabelle, dem Bild oder der Form; die Registerkarten im Menüband bleiben in jedem Fall',
+    floatingToolbarsHint: 'Eine kleine Symbolleiste neben der ausgewählten Tabelle, dem Bild oder der Form und neben der geöffneten Kopf- oder Fußzeile; die Registerkarten im Menüband bleiben in jedem Fall',
     userName: 'Ihr Name',
     userNameHint: 'Steht an Ihren Kommentaren und aufgezeichneten Änderungen',
     chatPreviews: 'Nachrichtenvorschau',

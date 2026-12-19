@@ -72,7 +72,7 @@ const id: Messages = {
     pageLabels: 'Nomor halaman di samping halaman',
     pageLabelsHint: 'Nomor lembar di kanan bawah setiap halaman; tidak dicetak',
     floatingToolbars: 'Bilah alat mengambang',
-    floatingToolbarsHint: 'Bilah alat kecil di samping tabel, gambar, atau bentuk yang dipilih; tabnya di pita tetap ada',
+    floatingToolbarsHint: 'Bilah alat kecil di samping tabel, gambar, atau bentuk yang dipilih dan di samping header atau footer yang sedang dibuka; tabnya di pita tetap ada',
     userName: 'Nama Anda',
     userNameHint: 'Muncul pada komentar dan perubahan terlacak Anda',
     chatPreviews: 'Pratinjau pesan',

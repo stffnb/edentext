@@ -28,6 +28,7 @@
   import { DEFAULT_PAGE_NUMBERING, isLeftPage, printedPageNumber, type PageNumbering } from '../storage/pageNumbering';
   import { formatOrdinal } from '../utils/orderedListTypes';
   import { publishHfLink } from './hfLink.svelte';
+  import { floatingToolbars } from '../storage/floatingToolbars.svelte';
   import { cssBorder, borderOvershootPx } from '../editor/extensions/tableCellBorders';
   import { chapterOn, type ChapterDisplay, type ChapterStart } from '../utils/chapterField';
   import { t } from '../i18n/i18n.svelte';
@@ -1145,6 +1146,7 @@
         ? ` · ${t().hf.section} ${ownSectionOf(editingPage) + 1}`
         : ''}{zoneLinked(hfActive, editingPage) ? ` · ${t().hf.sameAsPrevious}` : ''}
     </div>
+    {#if floatingToolbars()}
     <div class="hf-bar ui-dir" style="top: {box.top}px; left: {box.left + box.width}px;">
       <span class="hf-bar-label">{t().hf.insert}</span>
       <button class="hf-bar-btn" title={t().hf.pageNumberTitle} onmousedown={(e) => e.preventDefault()} onclick={() => insertField('pageNumber')}>{t().hf.pageNumber}</button>
@@ -1161,6 +1163,7 @@
       <button class="hf-bar-btn" data-cmd="hfRemove" onmousedown={(e) => e.preventDefault()} onclick={removeZone}>{hfActive === 'header' ? t().hf.removeHeader : t().hf.removeFooter}</button>
       <button class="hf-bar-btn hf-bar-done" data-cmd="closeHf" title={t().hf.doneTitle} onmousedown={(e) => e.preventDefault()} onclick={() => (hfActive = null)}>{t().hf.done}</button>
     </div>
+    {/if}
   {/if}
 </div>
 

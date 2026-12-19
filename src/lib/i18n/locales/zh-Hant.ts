@@ -74,7 +74,7 @@ const zhHant: Messages = {
     pageLabels: '頁面旁的頁碼',
     pageLabelsHint: '每頁右下角旁顯示的頁序號，不會列印',
     floatingToolbars: '浮動工具列',
-    floatingToolbarsHint: '選取表格、圖片或圖案時在旁邊顯示的小工具列；功能區中的對應索引標籤一律保留',
+    floatingToolbarsHint: '選取表格、圖片或圖案時，以及開啟頁首或頁尾時，在旁邊顯示的小工具列；功能區中的對應索引標籤一律保留',
     userName: '使用者名稱',
     userNameHint: '顯示在您的註解和記錄的修訂上',
     chatPreviews: '訊息預覽',

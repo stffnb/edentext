@@ -76,7 +76,7 @@ const fr: Messages = {
     pageLabels: 'Numéros de page à côté de la page',
     pageLabelsHint: 'Le numéro de feuille en bas à droite de chaque page ; non imprimé',
     floatingToolbars: 'Barres d’outils flottantes',
-    floatingToolbarsHint: 'Une petite barre d’outils à côté du tableau, de l’image ou de la forme sélectionnés ; leurs onglets du ruban restent dans tous les cas',
+    floatingToolbarsHint: 'Une petite barre d’outils à côté du tableau, de l’image ou de la forme sélectionnés et de l’en-tête ou du pied de page ouvert ; leurs onglets du ruban restent dans tous les cas',
     userName: 'Votre nom',
     userNameHint: 'Figure sur vos commentaires et vos modifications suivies',
     chatPreviews: 'Aperçu des messages',

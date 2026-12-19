@@ -73,7 +73,7 @@ const zhHans: Messages = {
     pageLabels: '页面旁的页码',
     pageLabelsHint: '每页右下角旁显示的页序号，不会打印',
     floatingToolbars: '浮动工具栏',
-    floatingToolbarsHint: '选中表格、图片或形状时在旁边显示的小工具栏；功能区中的对应选项卡始终保留',
+    floatingToolbarsHint: '选中表格、图片或形状时，以及打开页眉或页脚时，在旁边显示的小工具栏；功能区中的对应选项卡始终保留',
     userName: '用户名',
     userNameHint: '显示在您的批注和记录的修订上',
     chatPreviews: '消息预览',

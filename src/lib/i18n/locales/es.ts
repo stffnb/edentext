@@ -72,7 +72,7 @@ const es: Messages = {
     pageLabels: 'Números de página junto a la página',
     pageLabelsHint: 'El número de hoja abajo a la derecha de cada página; no se imprime',
     floatingToolbars: 'Barras de herramientas flotantes',
-    floatingToolbarsHint: 'Una pequeña barra de herramientas junto a la tabla, imagen o forma seleccionada; sus pestañas de la cinta se mantienen igualmente',
+    floatingToolbarsHint: 'Una pequeña barra de herramientas junto a la tabla, imagen o forma seleccionada y junto al encabezado o pie de página abierto; sus pestañas de la cinta se mantienen igualmente',
     userName: 'Su nombre',
     userNameHint: 'Aparece en sus comentarios y cambios registrados',
     chatPreviews: 'Vista previa de mensajes',

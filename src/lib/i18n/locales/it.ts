@@ -72,7 +72,7 @@ const it: Messages = {
     pageLabels: 'Numeri di pagina accanto alla pagina',
     pageLabelsHint: 'Il numero del foglio in basso a destra di ogni pagina; non viene stampato',
     floatingToolbars: 'Barre degli strumenti mobili',
-    floatingToolbarsHint: 'Una piccola barra degli strumenti accanto alla tabella, all’immagine o alla forma selezionata; le sue schede della barra multifunzione restano comunque',
+    floatingToolbarsHint: 'Una piccola barra degli strumenti accanto alla tabella, all’immagine o alla forma selezionata e all’intestazione o al piè di pagina aperto; le loro schede della barra multifunzione restano comunque',
     userName: 'Il tuo nome',
     userNameHint: 'Compare sui tuoi commenti e sulle modifiche registrate',
     chatPreviews: 'Anteprima dei messaggi',
