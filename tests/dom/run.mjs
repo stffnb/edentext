@@ -3897,6 +3897,33 @@ try {
     if (editAsked) await choose('cancel');
     check(!md.wasAsked && !rtf.wasAsked && !txt.wasAsked && !md.dot && !rtf.dot && !txt.dot && editAsked,
       `an opened text, Markdown or RTF file is clean until edited (${JSON.stringify({ md, rtf, txt, editAsked })})`);
+
+    // File ▸ Open twice on the same file: the picker offers every format both times, and
+    // what the editor writes itself (the columns flow, a field's page) asks nothing.
+    const openViaMenu = async () => {
+      const chooser = up.waitForEvent('filechooser', { timeout: 5000 });
+      await up.click('.ribbon-tab-file');
+      await up.click('[data-cmd="open"]');
+      const c = await chooser;
+      const accept = await c.element().evaluate((el) => el.accept);
+      await c.setFiles(join(ROOT, 'tests/corpus/04-table.odt'));
+      const wasAsked = await up.waitForSelector('dialog.unsaved-dialog[open]', { timeout: 1500 }).then(() => true, () => false);
+      if (wasAsked) await choose('discard');
+      await up.waitForFunction(() => !document.querySelector('.tiptap-host .tiptap').editor.state.doc.textContent.includes('Derived'), null, { timeout: 10_000 }).catch(() => {});
+      return { accept, wasAsked };
+    };
+    const first = await openViaMenu();
+    await up.evaluate(() => {
+      const ed = document.querySelector('.tiptap-host .tiptap').editor;
+      const end = ed.state.selection.constructor.atEnd(ed.state.doc).from;
+      ed.view.dispatch(ed.state.tr.insertText('Derived', end).setMeta('addToHistory', false));
+    });
+    const derivedIn = (await text()).includes('Derived');
+    const again = await openViaMenu();
+    const reopened = await text();
+    const formats = ['.odt', '.ott', '.docx', '.dotx', '.txt', '.md', '.html', '.rtf', '.doc'];
+    check(first.accept === again.accept && formats.every((f) => again.accept.split(',').includes(f)) && derivedIn && !again.wasAsked && reopened.length > 0 && !reopened.includes('Derived'),
+      `Open picks the open file again, offering every format, and a write kept out of undo asks nothing (${JSON.stringify({ same: first.accept === again.accept, derivedIn, asked: again.wasAsked, reopened: reopened.slice(0, 20) })})`);
     await up.close();
   }
 

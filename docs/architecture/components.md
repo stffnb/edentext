@@ -191,7 +191,11 @@ and geometry checks belong in their focused tests.
 
 The unsaved indicator compares export-relevant state with a synchronous saved baseline. Later
 checks are throttled so ongoing layout work does not prevent them; exclude layout-only results
-such as page count. Opening, creating, and saving a document establish a new baseline.
+such as page count. Opening, creating, and saving a document establish a new baseline. A
+document change kept out of undo (`addToHistory: false`: the columns flow splitting at a page,
+a field's page number, a picture's store key) landing on the baseline moves it along, outside a
+shared session: such a write after opening otherwise made the next Open ask to save, and in a
+browser without a save picker Save is a download whose own dialog shows the file greyed.
 
 ## Debug tooling
 

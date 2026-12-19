@@ -6,7 +6,7 @@
   import { onMount, tick as domUpdated, untrack } from 'svelte';
   import { cubicOut } from 'svelte/easing';
   import type { Content, Editor } from '@tiptap/core';
-  import { EditorState, Selection } from '@tiptap/pm/state';
+  import { EditorState, Selection, type Transaction } from '@tiptap/pm/state';
   import { StateStep, watchState, noteState, rebaseStates } from './lib/editor/extensions/stateHistory';
   import EditorComponent from './lib/components/Editor.svelte';
   import Toolbar from './lib/components/Toolbar.svelte';
@@ -329,6 +329,19 @@
     cleanRest = restSum();
     dirty = false;
   }
+
+  // What the editor writes itself and keeps out of undo (the columns flow splitting at a
+  // page, a field's page number, a picture's store key) is no edit: on the saved text it
+  // moves the saved text along, or a file just opened would ask to be saved before reopening.
+  $effect(() => {
+    const ed = editor;
+    if (!ed || collabKey) return;
+    const follow = ({ transaction: tr }: { transaction: Transaction }) => {
+      if (tr.docChanged && tr.before === cleanDoc && tr.getMeta('addToHistory') === false) cleanDoc = ed.state.doc;
+    };
+    ed.on('transaction', follow);
+    return () => { ed.off('transaction', follow); };
+  });
 
   $effect(() => {
     if (tick < 0 || !editor) return; // the tick is the document's own signal
