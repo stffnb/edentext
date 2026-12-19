@@ -397,6 +397,34 @@ describe.skipIf(!SOFFICE)('LibreOffice round-trip (needs soffice on PATH)', () =
     }
   });
 
+  // An empty paragraph's and an empty cell's mark (emptyMark.ts): font and size as the
+  // block's, bold and colour as its markRun, through a re-save in its own format and the other.
+  it('keeps the mark of an empty paragraph and cell through a `soffice` re-save, both formats', { timeout: 240000 }, async () => {
+    const { buildDocx } = await import('../src/lib/export/docx');
+    const { importDocx } = await import('../src/lib/import/docx');
+    const run = [{ type: 'bold' }, { type: 'textStyle', attrs: { color: '#FF0000' } }];
+    const marked = P({ fontFamily: 'Arial', fontSize: '20pt', markRun: run });
+    const cell = { type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [marked] }, { type: 'tableCell', content: [P(null, T('full'))] }] }] };
+    const doc: N = { type: 'doc', content: [P(null, T('Before')), marked, cell, P(null, T('After')), P(null)] };
+    mkdirSync(RT, { recursive: true });
+    for (const [from, to] of [['odt', 'odt'], ['docx', 'docx'], ['odt', 'docx'], ['docx', 'odt']] as const) {
+      const bytes = from === 'odt' ? await buildOdt(doc, undefined as N, 'portrait') : await buildDocx(doc);
+      writeFileSync(`${RT}/mark-${from}.${from}`, bytes);
+      execSync(`soffice --headless --convert-to ${to} --outdir ${RT}/markout-${from} ${RT}/mark-${from}.${from}`, { stdio: 'pipe', timeout: 120000 });
+      const back = new Uint8Array(readFileSync(`${RT}/markout-${from}/mark-${from}.${to}`));
+      const res: N = to === 'odt' ? importOdt(back) : importDocx(back);
+      const blocks: N[] = [];
+      const walk = (n: N) => { if (n.type === 'paragraph' || n.type === 'heading') blocks.push(n); n.content?.forEach(walk); };
+      walk(res.content);
+      const empties = blocks.filter((b) => !b.content?.length);
+      const shown = (b: N) => [b.attrs?.fontFamily, b.attrs?.fontSize, b.attrs?.markRun];
+      for (const [i, where] of [[0, 'paragraph'], [1, 'cell']] as const) {
+        check(`LO ${from}→${to}: the empty ${where} keeps its mark`, JSON.stringify(shown(empties[i])) === JSON.stringify(['Arial', '20pt', run]), shown(empties[i]));
+      }
+      check(`LO ${from}→${to}: an empty paragraph without one stays without`, !empties.at(-1)?.attrs?.markRun && !empties.at(-1)?.attrs?.fontFamily, shown(empties.at(-1)));
+    }
+  });
+
   // Two lines in one, rotated and animated text, as LibreOffice maps them in both formats;
   // DOCX's kinds of animation come back as LibreOffice's one blinking.
   it('survives a `soffice` re-save of combined, rotated and animated runs, both formats', { timeout: 240000 }, async () => {
