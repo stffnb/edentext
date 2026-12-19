@@ -5,7 +5,7 @@
   import { Editor, type Content } from '@tiptap/core';
   import { layOutZoneTabs, zoneDefaultStops } from '../editor/extensions/tabStops';
   import { FORCE_PAGE_RECALC, placeZoneFrames } from '../editor/extensions/pageBreaks';
-  import { fitFrameOverhang, type FrameGeometry } from '../editor/extensions/paragraphFrame';
+  import { fitFrameOverhang, frameRoom, type FrameGeometry } from '../editor/extensions/paragraphFrame';
   import { setPageLabels, zoneOpened } from '../editor/extensions/pageField';
   import { zoneExtensions } from '../editor/extensions';
   import { scrollMarginBelowBar } from '../editor/extensions/overlay';
@@ -313,7 +313,8 @@
   function fitSources(): boolean {
     let changed = false;
     for (const src of Object.values(sources)) {
-      const over = fitFrameOverhang(src), wrap = src.parentElement, m = over ? `${-over}px` : '';
+      // The wrapper takes back the foot alone: the root's own margin already adds the room.
+      const over = fitFrameOverhang(src) + frameRoom(src), wrap = src.parentElement, m = over > 0.005 ? `${-over}px` : '';
       if (wrap && wrap.style.marginBottom !== m) { wrap.style.marginBottom = m; changed = true; }
     }
     return changed;

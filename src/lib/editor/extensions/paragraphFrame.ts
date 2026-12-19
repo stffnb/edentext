@@ -35,7 +35,8 @@ export type FrameGeometry = { pageW: number; pageH: number; left: number; right:
 // to the column's end, as a frame without a width has none to place by), stands on a
 // line of its own ('line') or lies over the text ('over').
 export type FrameMode = 'left' | 'right' | 'span' | 'line' | 'over';
-export type FramePlacement = { mode: FrameMode; style: Record<string, string> };
+// `room`: the frame keeps the height it would take in the zone's flow (fitFrameOverhang).
+export type FramePlacement = { mode: FrameMode; style: Record<string, string>; room: boolean };
 
 const twips = (v: string | undefined): number | null => {
   const n = v == null ? NaN : Number(v);
@@ -93,6 +94,10 @@ export function framePlacement(f: FramePr, at: { cont: boolean; lead: boolean; g
   const yAt = shift ? `calc(${topC} + ${hC}${shift === '-50%' ? ' / 2' : ''})`
     : `calc(${topC} + ${px(yAlign ? 0 : y)})`;
   const top = at.cont ? '0px' : fromText ? px(y) : !at.lead ? '0px' : yAt;
+  // Placed from the margin, the frame still makes the zone as tall as in the flow (probed:
+  // LibreOffice's body starts that much lower; from the text or the page not). Lower down
+  // (y 300, 1000 twips) LibreOffice reserves nothing on one page and more on another: a quirk.
+  const room = !fromText && f.vAnchor !== 'page';
 
   const style: Record<string, string> = { 'box-sizing': 'content-box' };
   const width = W ? px(W) : mode === 'line' ? 'fit-content' : 'max-content';
@@ -107,7 +112,7 @@ export function framePlacement(f: FramePr, at: { cont: boolean; lead: boolean; g
     if (shift && style.translate == null) style.translate = `0 ${shift}`;
     if (!fromText) style.top = yAt;
     else if (!at.cont) style['margin-top'] = top;
-    return { mode, style };
+    return { mode, style, room };
   }
   style['margin-top'] = top;
   style['margin-bottom'] = px(vs);
@@ -116,7 +121,7 @@ export function framePlacement(f: FramePr, at: { cont: boolean; lead: boolean; g
     if (L != null) { style['margin-left'] = `calc(${Lc})`; style['margin-right'] = 'auto'; }
     else if (R != null) { style['margin-left'] = 'auto'; style['margin-right'] = `calc(100% - (${Rc}))`; }
     else Object.assign(style, { 'margin-left': 'auto', 'margin-right': 'auto', position: 'relative', left: `calc(${a0c} + ${awc} / 2 - 50%)` });
-    return { mode, style };
+    return { mode, style, room: false };
   }
   const side = mode === 'left' ? 'left' : 'right';
   Object.assign(style, { float: side, clear: at.cont ? side : 'none' });
@@ -125,7 +130,7 @@ export function framePlacement(f: FramePr, at: { cont: boolean; lead: boolean; g
   else Object.assign(style, { width: `calc(100% - (${Lc}))`, 'margin-right': '0px', 'margin-left': px(hs), 'text-align': 'left' });
   // A frame set down from its place keeps the lines beside that gap clear of it.
   if (top !== '0px') style['shape-outside'] = `inset(max(0px, calc(${top} - ${px(vs)})) 0 0 0) margin-box`;
-  return { mode, style };
+  return { mode, style, room };
 }
 
 // The zone's top-level framed paragraphs, each decorated with where it stands.
@@ -140,14 +145,23 @@ function frameDecorations(doc: PMNode, geo: FrameGeometry): DecorationSet {
     if (!place) { lead = false; return; }
     if (place.mode === 'line') lead = false;
     const style = Object.entries(place.style).map(([k, v]) => `${k}: ${v}`).join('; ');
-    decos.push(Decoration.node(pos, pos + node.nodeSize, { 'data-frame-place': place.mode, style }));
+    decos.push(Decoration.node(pos, pos + node.nodeSize, { 'data-frame-place': place.mode, ...(place.room ? { 'data-frame-room': '' } : {}), style }));
   });
   return DecorationSet.create(doc, decos);
 }
 
+// The height the zone's frames placed from the margin keep in its flow (`room`).
+export function frameRoom(root: HTMLElement): number {
+  let room = 0;
+  for (const el of root.querySelectorAll<HTMLElement>(':scope > [data-frame-room]')) {
+    room += el.offsetHeight + (parseFloat(getComputedStyle(el).marginBottom) || 0);
+  }
+  return room;
+}
+
 // A float's foot below the zone's text: the zone ends with its text, as a frame beside
-// the text makes a header no taller. Set on the zone's root as --frame-overhang, which
-// its bottom margin takes back (HeaderFooterLayer.svelte).
+// the text makes a header no taller, but grows by each frame keeping its room. Set on the
+// zone's root as --frame-overhang, which its bottom margin takes back (HeaderFooterLayer.svelte).
 export function fitFrameOverhang(root: HTMLElement): number {
   const floats = root.querySelector(':scope > :is([data-frame-place="left"], [data-frame-place="right"], [data-frame-place="span"])');
   let over = 0;
@@ -165,6 +179,7 @@ export function fitFrameOverhang(root: HTMLElement): number {
     }
     over = Math.max(0, Math.round(((foot - flow) / scale) * 100) / 100);
   }
+  over = Math.round((over - frameRoom(root)) * 100) / 100;
   const value = over ? `${over}px` : '';
   if (root.style.getPropertyValue('--frame-overhang') !== value) {
     if (value) root.style.setProperty('--frame-overhang', value);
