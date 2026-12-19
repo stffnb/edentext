@@ -6,6 +6,7 @@ import type { Node as PmNode } from '@tiptap/pm/model';
 import type { Mapping, StepMap } from '@tiptap/pm/transform';
 import type { EditorView } from '@tiptap/pm/view';
 import { coordsAt, stickyCover } from './overlay';
+import { drawnZoom } from '../../utils/zoom';
 
 // The reader's place (extensions/CLAUDE.md): the first line shown whole
 // and its height in the scroller, taken when the reader or a command scrolls. A change of
@@ -27,10 +28,7 @@ function scrollerOf(view: EditorView): HTMLElement | null {
   return sc && !sc.parentElement?.classList.contains('grid') ? sc : null;
 }
 
-const scaleOf = (view: EditorView) => {
-  const h = (view.dom as HTMLElement).offsetHeight;
-  return h ? view.dom.getBoundingClientRect().height / h : 1;
-};
+const scaleOf = (view: EditorView) => drawnZoom(view.dom);
 
 function record(t: Tracker): void {
   const { view } = t;

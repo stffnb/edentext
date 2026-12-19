@@ -17,6 +17,7 @@ import {
 import { tabStopsKey } from './tabStops';
 import { writesLayout } from '../layoutWriter';
 import { headerRowCount } from '../../utils/headerRows';
+import { drawnZoom } from '../../utils/zoom';
 import { changedRanges } from '../changedRanges';
 import { balanceColumns, fillColumns, measureColumnBlocks, rowHeight, rowsTearInColumns, tablesWholeInColumns, ROW_LEAD_PX, headerRowsOf, tableRowEls, type ColumnPlan, type MeasuredBlock } from './columnFill';
 
@@ -376,9 +377,7 @@ export const ColumnsFlow = Extension.create({
         }
 
         function getScale(): number {
-          const r = editorView.dom.getBoundingClientRect();
-          const h = editorView.dom.offsetHeight;
-          return h ? r.height / h : 1;
+          return drawnZoom(editorView.dom);
         }
 
         function dispatchFlow(tr: Transaction): void {

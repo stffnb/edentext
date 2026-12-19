@@ -37,3 +37,20 @@ export function wheelZoomFactor(deltaY: number, deltaMode = 0): number {
   const capped = Math.max(-DELTA_CAP, Math.min(DELTA_CAP, px));
   return Math.exp(-capped * SENSITIVITY);
 }
+
+// The zoom an element is drawn at: its painted height over its laid-out one, read from the
+// computed height with its fraction. offsetHeight rounds to whole px, which skewed the ratio
+// with the content's height, so a pass measured a line at a page end fitting or not by turns.
+export function drawnZoom(el: Element): number {
+  const painted = el.getBoundingClientRect().height;
+  if (!(painted > 0)) return 1;
+  const cs = getComputedStyle(el);
+  let laid = parseFloat(cs.height);
+  if (cs.boxSizing !== 'border-box') {
+    laid += (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0)
+      + (parseFloat(cs.borderTopWidth) || 0) + (parseFloat(cs.borderBottomWidth) || 0);
+  }
+  if (laid > 0) return painted / laid;
+  const whole = (el as HTMLElement).offsetHeight;
+  return whole ? painted / whole : 1;
+}

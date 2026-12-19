@@ -7,6 +7,7 @@ import type { EditorState, Transaction } from '@tiptap/pm/state';
 import { REBUILDING } from './trackChanges';
 import { emphasisReach } from './emphasisMarks';
 import { carryPos } from '../shownChange';
+import { drawnZoom } from '../../utils/zoom';
 
 // A multi-column (newspaper) section: content flows through balanced CSS columns.
 // The doc may hold it as adjacent equal-attr fragments (a "chain") so columnsFlow.ts
@@ -87,7 +88,7 @@ export function lineRects(el: Element): LineRect[] {
   });
   const rects: LineRect[] = [];
   const memo = new Map<Element, number>();
-  const zoom = el instanceof HTMLElement && el.offsetHeight ? el.getBoundingClientRect().height / el.offsetHeight : 1;
+  const zoom = drawnZoom(el);
   let textNode: globalThis.Node | null;
   while ((textNode = walker.nextNode())) {
     if (!textNode.textContent) continue;

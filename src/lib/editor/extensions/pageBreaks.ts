@@ -15,6 +15,7 @@ import { revealCaretAfterLayout } from '../revealCaret';
 import { emphasisReach } from './emphasisMarks';
 import { parseBorderAttr } from './tableCellBorders';
 import { headerRowCount } from '../../utils/headerRows';
+import { drawnZoom } from '../../utils/zoom';
 
 export type PageBreakDebugSnapshot = {
   timestamp: string;
@@ -1529,13 +1530,11 @@ export const PageBreaks = Extension.create({
           return pos;
         }
 
-        // The display scale (.paper has `transform: scale()`): the ratio of .tiptap's
-        // painted height to its unscaled offsetHeight. findLineSplit uses it to convert
-        // scaled glyph rects back to document px.
+        // The display scale (.paper has `transform: scale()`): .tiptap's painted height over
+        // its laid-out one (drawnZoom). findLineSplit uses it to convert scaled glyph rects
+        // back to document px.
         function getScaleFactor(): number {
-          const r = editorView.dom.getBoundingClientRect();
-          const h = editorView.dom.offsetHeight;
-          return h ? r.height / h : 1;
+          return drawnZoom(editorView.dom);
         }
 
         function previousNonSpacerSibling(el: HTMLElement): HTMLElement | null {
@@ -1693,7 +1692,7 @@ export const PageBreaks = Extension.create({
           // Marks over a run start its line box above its glyphs (emphasisMarks.ts).
           const reach = new Map<DOMRect, number>();
           const runReach = new Map<Element, number>();
-          const zoom = el.offsetHeight ? el.getBoundingClientRect().height / el.offsetHeight : 1;
+          const zoom = drawnZoom(el);
           let textNode: Node | null;
           while ((textNode = walker.nextNode())) {
             if (!textNode.textContent || textNode.textContent.length === 0) continue;
