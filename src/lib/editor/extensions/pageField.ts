@@ -66,7 +66,7 @@ class PageFieldBatch {
   views = new Set<BodyPageFieldView>();
   private pages = 0;
 
-  constructor(private view: EditorView) {
+  constructor(readonly view: EditorView) {
     view.dom.addEventListener('pm-pagecount', (e) => {
       this.pages = Number((e as CustomEvent).detail?.numPages) || this.pages;
       this.schedule();
@@ -78,8 +78,30 @@ class PageFieldBatch {
     scheduleFieldRound(this.view, this, (vm) => this.measure(vm));
   }
 
+  // Each field's text by its document position, as this view shows it now.
+  shownAt(): Map<number, string> {
+    const out = new Map<number, string>();
+    for (const field of this.views) {
+      const pos = field.dom.isConnected ? this.view.posAtDOM(field.dom, 0) : -1;
+      if (pos >= 0) out.set(pos, field.dom.textContent ?? '');
+    }
+    return out;
+  }
+
   private measure(vm: VMargins) {
-    if (isSplitPane(this.view)) return;
+    // A split view's second pane lays out nothing of its own (its pages are the first
+    // pane's), so each of its fields shows what the first pane's field at its position reads.
+    if (isSplitPane(this.view)) {
+      const main = [...bodyBatches].find((b) => b !== this && b.views.size > 0 && !isSplitPane(b.view) && b.view.state.doc === this.view.state.doc);
+      if (!main) return;
+      const shown = main.shownAt();
+      const jobs: [BodyPageFieldView, string][] = [];
+      for (const field of this.views) {
+        const text = field.dom.isConnected ? shown.get(this.view.posAtDOM(field.dom, 0)) : undefined;
+        if (text !== undefined) jobs.push([field, text]);
+      }
+      return () => { for (const [field, text] of jobs) field.show(text); };
+    }
     const total = String(sheetLabels.length || this.pages || 1);
     const jobs: [BodyPageFieldView, string][] = [];
     for (const field of this.views) {
@@ -92,6 +114,7 @@ class PageFieldBatch {
       let changed = false;
       for (const [field, text] of jobs) changed = field.show(text) || changed;
       if (changed) tr.setMeta(FORCE_PAGE_RECALC, true);
+      for (const pane of bodyBatches) if (pane !== this && isSplitPane(pane.view)) pane.schedule();
     };
   }
 }
