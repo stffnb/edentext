@@ -88,10 +88,17 @@ export async function readGate(browser, port, check, pageErrors) {
             if (c.control && !c.inert) faults.push(`${where}: not disabled`);
             // A disabled button is 0.4; the ribbon's fields grey to 0.5 of their own.
             if (ref === null || c.opacity > Math.max(ref, 0.5) + 0.01) faults.push(`${where}: not greyed (opacity ${c.opacity.toFixed(2)}, a disabled button ${ref?.toFixed(2)})`);
+            // The click must land on this tab: a contextual one goes when its object loses the
+            // selection (WebKit, after a click or Escape), and the ribbon falls back to Home.
+            if ((await page.getAttribute(`.ribbon-tab[data-tab="${tab}"]`, 'aria-selected').catch(() => null)) !== 'true') {
+              await select();
+              await page.click(`.ribbon-tab[data-tab="${tab}"]`);
+              await page.waitForTimeout(100);
+            }
             const n0 = await opened();
             await page.mouse.click(c.x, c.y);
             await page.waitForTimeout(60);
-            if ((await opened()) > n0) faults.push(`${where}: a click opened something`);
+            if ((await opened()) > n0) faults.push(`${where}: a click opened something (${await page.evaluate(() => `tab ${document.querySelector('.ribbon-tab[aria-selected="true"]')?.dataset.tab}, ${[...document.querySelectorAll('dialog[open], [role=menu], [role=dialog], .table-dropdown, :popover-open')].filter((e) => e.getBoundingClientRect().width > 0).map((e) => `${e.tagName}.${e.className}`.slice(0, 60)).join(' + ')}`)})`);
             if ((await doc()) !== d0) faults.push(`${where}: a click changed the document`);
             await page.keyboard.press('Escape');
           }
