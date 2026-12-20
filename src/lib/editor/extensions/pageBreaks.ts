@@ -1407,8 +1407,10 @@ export const PageBreaks = Extension.create({
           });
           const overlay = captureOverlay(tipRect);
           const drawn = captureDrawn(tipRect, overlay.scale);
-          return { ...snap, renderedSpacers, overlay, drawn, problems: debugProblems(snap, drawn, overlay) };
+          return { ...snap, renderedSpacers, overlay, drawn, problems: debugProblems(snap, drawn, overlay, tipRect) };
         });
+        // The browser tests' way to the same snapshot and problems: the build exports no module to them.
+        (editorView.dom as HTMLElement & { pageBreakDebug?: () => PageBreakDebugSnapshot | null }).pageBreakDebug = debugAccessors.get(editorView);
 
         // Every top-level block and every body row of a top-level table where it is painted
         // now, in document px. Left out: what a spacer splits (it crosses a page by design).
@@ -1435,9 +1437,10 @@ export const PageBreaks = Extension.create({
 
         // What the drawn page disagrees with: content in a margin or a gap, spacers not where
         // the pass placed them, a table break band computed but not painted, a stale pass.
-        function debugProblems(snap: PageBreakDebugSnapshot, drawn: PageBreakDebugSnapshot['drawn'], overlay: OverlayDebug): string[] {
+        function debugProblems(snap: PageBreakDebugSnapshot, drawn: PageBreakDebugSnapshot['drawn'], overlay: OverlayDebug, tipRect: DOMRect): string[] {
           const problems: string[] = [];
-          if (lastSnapshotDoc !== editorView.state.doc) problems.push('the document changed after the last pass: placements and leaves describe an older document');
+          const stale = lastSnapshotDoc !== editorView.state.doc;
+          if (stale) problems.push('the document changed after the last pass: placements and leaves describe an older document');
           const f = (n: number) => n.toFixed(1);
           for (const d of drawn) {
             const p = snap.pages.find((q) => q.page === d.page);
@@ -1447,13 +1450,17 @@ export const PageBreaks = Extension.create({
             else if (d.bottom > p.contentBottom + 1) problems.push(`${what} reaches ${f(d.bottom - p.contentBottom)}px into the bottom margin of page ${p.page}${d.bottom > p.bottom ? ' and past the sheet' : ''}`);
             else if (d.top < p.contentTop - 1) problems.push(`${what} starts ${f(p.contentTop - d.top)}px into the top margin of page ${p.page}`);
           }
+          problems.push(...lineProblems(snap, tipRect, overlay.scale));
           // Spacers as decorated against the pass's placements: a mapped spacer the pass took
-          // for its own leaves the rows between the two positions on the wrong page.
-          const placed = snap.placements.filter((p) => p.docPos !== null && p.spacerKind !== 'none').map((p) => p.docPos!);
-          const shown = decorations.find(undefined, undefined, (spec) => spec.spacer !== undefined).map((d) => d.from);
-          const missing = placed.filter((p) => !shown.includes(p));
-          const extra = shown.filter((p) => !placed.includes(p));
-          if (missing.length || extra.length) problems.push(`spacers drawn at pos ${extra.join(', ') || '-'} but placed at pos ${missing.join(', ') || '-'}`);
+          // for its own leaves the rows between the two positions on the wrong page. A pass
+          // that kept the layout of an edit (no block moved) left its placements' positions old.
+          if (!stale) {
+            const placed = snap.placements.filter((p) => p.docPos !== null && p.spacerKind !== 'none').map((p) => p.docPos!);
+            const shown = decorations.find(undefined, undefined, (spec) => spec.spacer !== undefined).map((d) => d.from);
+            const missing = placed.filter((p) => !shown.includes(p));
+            const extra = shown.filter((p) => !placed.includes(p));
+            if (missing.length || extra.length) problems.push(`spacers drawn at pos ${extra.join(', ') || '-'} but placed at pos ${missing.join(', ') || '-'}`);
+          }
           for (const b of snap.tableBreakBands) {
             const painted = b.rowBreak
               ? overlay.stripes.some((s) => Math.abs(s.top - (b.closeY + b.marginBottom - 1)) < 2)
@@ -1461,6 +1468,52 @@ export const PageBreaks = Extension.create({
             if (!painted) problems.push(`table break band at ${f(b.closeY)} computed but not drawn (${b.rowBreak ? 'gap stripe' : 'mask'} missing)`);
           }
           return problems;
+        }
+
+        // The same rule line by line, for what the block test leaves out: the lines of a block
+        // or row a spacer splits. Left out: notes (their own area) and out-of-flow boxes. A
+        // glyph box is not its line box (rounded ascent, half-leading), so it gets a px more.
+        function lineProblems(snap: PageBreakDebugSnapshot, tipRect: DOMRect, scale: number): string[] {
+          const out: string[] = [];
+          const dom = editorView.dom;
+          const pageOf = (y: number) => snap.pages.find((p) => y < p.bottom + PAGE_GAP);
+          const exempt = new Map<Element, boolean>();
+          const isExempt = (el: HTMLElement): boolean => {
+            // Its unit: the body row of a top-level table it sits in, else the top-level block.
+            let tr = el.closest('tr');
+            while (tr?.parentElement?.closest('td, th')) tr = tr.parentElement.closest('td, th')!.closest('tr');
+            let block: Element = tr ?? el;
+            while (!tr && block.parentElement && block.parentElement !== dom) block = block.parentElement;
+            let v = exempt.get(block);
+            if (v === undefined) {
+              v = block.matches('.note-section') || !block.querySelector('[data-page-break-spacer]');
+              exempt.set(block, v);
+            }
+            return v || !!el.closest('.textbox-node, .frame-group, [data-textbox]') || getComputedStyle(el).position === 'absolute';
+          };
+          const walker = document.createTreeWalker(dom, NodeFilter.SHOW_TEXT);
+          const range = document.createRange();
+          for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+            const el = n.parentElement;
+            if (!el || !n.nodeValue?.trim() || isExempt(el)) continue;
+            if (el.checkVisibility && !el.checkVisibility({ visibilityProperty: true, opacityProperty: true })) continue;
+            const lh = parseFloat(getComputedStyle(el).lineHeight);
+            range.selectNodeContents(n);
+            for (const r of Array.from(range.getClientRects())) {
+              if (r.width < 0.5 || r.height < 0.5) continue;
+              // A glyph box taller than its line (a spacing below single) reaches past the line by half the difference.
+              const over = Number.isFinite(lh) ? Math.max(0, (r.height / scale - lh) / 2) : 0;
+              const top = (r.top - tipRect.top) / scale + over;
+              const bottom = (r.bottom - tipRect.top) / scale - over;
+              const p = pageOf(top);
+              if (!p) continue;
+              const what = `line "${n.nodeValue.trim().slice(0, 20)}"`;
+              if (top >= p.bottom - 0.5) out.push(`${what} is drawn in the gap below page ${p.page} (top ${top.toFixed(1)})`);
+              else if (bottom > p.contentBottom + 2) out.push(`${what} reaches ${(bottom - p.contentBottom).toFixed(1)}px into the bottom margin of page ${p.page}`);
+              else if (top < p.contentTop - 2) out.push(`${what} starts ${(p.contentTop - top).toFixed(1)}px into the top margin of page ${p.page}`);
+            }
+          }
+          return out;
         }
 
         // Capture the rendered table-break overlay + table geometry from the live DOM.
