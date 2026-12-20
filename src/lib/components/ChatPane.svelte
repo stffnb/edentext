@@ -191,12 +191,14 @@
   .log { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 10px; font-size: var(--pane-text); }
   .log:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -2px; }
   .intro { margin: 0 0 10px; color: var(--color-text-muted); }
-  .message.mention { border-inline-start: 3px solid var(--color-primary); padding-inline-start: 6px; }
   .presence { margin: 6px 0; color: var(--color-text-muted); font-style: italic; text-align: center; }
 
-  .message { margin-top: 8px; padding: 4px 8px; border-radius: 6px; }
+  /* Each message a box: one's own filled and set in from the start, the others' outlined and
+     set in from the end, so the two sides read as a conversation. */
+  .message { margin-top: 8px; margin-inline-end: 16px; padding: 4px 8px; border: 1px solid var(--color-border); border-radius: 6px; }
   .message.follows { margin-top: 2px; }
-  .message.own { background: var(--color-btn-hover); margin-inline-start: 16px; }
+  .message.own { border-color: transparent; background: var(--color-btn-hover); margin-inline: 16px 0; }
+  .message.mention { border-inline-start: 3px solid var(--color-primary); padding-inline-start: 6px; }
   .meta { display: flex; align-items: baseline; gap: 4px; }
   /* A participant's colour, pulled toward the text colour so it stays legible in every theme.
      Only the name gives way to a narrow pane, ending in an ellipsis. */
