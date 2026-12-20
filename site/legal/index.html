@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<!-- Copyright © 2026 Steffen Becker. The legal notice and privacy policy of edentext.app; not part of EdenText. -->
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Legal notice and privacy — EdenText</title>
+    <meta name="robots" content="noindex" />
+    <link rel="canonical" href="https://edentext.app/legal/" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <!-- The theme chosen on these pages, else the editor's on this origin, else the system's. -->
+    <script>
+      {
+        let t = null;
+        try {
+          t = localStorage.getItem('edentext-site-theme');
+          const e = t ? null : localStorage.getItem('edentext-theme');
+          if (e === 'light' || e === 'dark') t = e;
+          else if (e === 'allBlack') t = 'dark';
+        } catch {}
+        if (t !== 'light' && t !== 'dark') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        document.documentElement.dataset.theme = t;
+      }
+    </script>
+    <link rel="stylesheet" href="/shared/site.css" />
+    <script src="/shared/site.js" defer></script>
+    <style>
+      .doc { max-width: 760px; padding-top: 48px; padding-bottom: 96px; }
+      .doc .intro { margin-top: 16px; color: var(--muted); }
+      .doc h2 { margin-top: 64px; padding-top: 24px; border-top: 1px solid var(--line); font-size: 28px; }
+      .doc h3 { margin-top: 36px; font-size: 19px; }
+      .doc p, .doc ul, .doc dl { margin-top: 12px; }
+      .doc ul { padding-left: 1.25em; }
+      .doc li + li { margin-top: 6px; }
+      .doc dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px 24px; }
+      .doc dt { color: var(--muted); }
+      .doc dd { margin: 0; color: var(--ink); }
+      .doc address { font-style: normal; }
+      .doc b { color: var(--ink); font-weight: 650; }
+      /* What still has to be filled in before the page goes live. */
+      .todo { padding: 0 4px; border-radius: 4px; background: #fde68a; color: #3b2a00; font-weight: 650; }
+      @media (max-width: 560px) {
+        .doc { padding-top: 32px; padding-bottom: 56px; }
+        .doc h2 { margin-top: 48px; font-size: 24px; }
+        .doc dl { grid-template-columns: minmax(0, 1fr); gap: 0; }
+        .doc dd + dt { margin-top: 12px; }
+      }
+    </style>
+  </head>
+  <body>
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <symbol id="half" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7" fill="none" stroke="currentColor" stroke-width="1.8" /><path d="M10 3a7 7 0 0 1 0 14z" fill="currentColor" /></symbol>
+    </svg>
+
+    <header class="wrap top">
+      <a class="brand" href="/about/"><img src="/favicon.svg" alt="" />EdenText</a>
+      <nav aria-label="Main">
+        <a href="/about/">Product</a>
+        <a href="/license/">Licensing</a>
+        <a href="https://github.com/stffnb/edentext">GitHub</a>
+      </nav>
+      <div class="tools">
+        <button class="theme" type="button" aria-label="Switch between light and dark"><svg aria-hidden="true"><use href="#half" /></svg></button>
+        <a class="btn primary" href="/">Open the editor</a>
+      </div>
+    </header>
+
+    <main class="wrap doc">
+      <h1>Legal notice and privacy</h1>
+      <p class="intro">
+        <a href="#legal-notice">Legal notice</a> · <a href="#privacy">Privacy policy</a>
+      </p>
+
+      <h2 id="legal-notice">Legal notice (Impressum)</h2>
+      <p>Information under § 5 of the German Digital Services Act (DDG).</p>
+      <dl>
+        <dt>Provider</dt>
+        <dd>
+          <address>
+            Steffen Becker<br />
+            Sole proprietor, trading as EdenText<br />
+            <!-- The deploy fills this in from SITE_LEGAL_ADDRESS (scripts/add-site.mjs). -->
+            {{LEGAL_ADDRESS}}<br />
+            Germany
+          </address>
+        </dd>
+        <dt>E-mail</dt>
+        <dd><a href="mailto:contact@edentext.app">contact@edentext.app</a></dd>
+        <!-- TODO(legal notice): once issued, add the VAT identification number under § 27a UStG as its own dt/dd -->
+      </dl>
+      <p>
+        Responsible for the content under § 18(2) of the German Interstate Media Treaty (MStV):
+        Steffen Becker, address as above.
+      </p>
+
+      <h2 id="privacy">Privacy policy</h2>
+      <p>
+        EdenText is a word processor that runs in your browser. Your documents are stored on
+        your device and are never sent to us. This policy explains what the website
+        edentext.app processes, and what leaves your browser when you use certain features.
+      </p>
+
+      <h3>Who is responsible</h3>
+      <p>
+        The controller under the GDPR is Steffen Becker, with the address and e-mail given in
+        the <a href="#legal-notice">legal notice</a> above. For anything about your data, write
+        to <a href="mailto:contact@edentext.app">contact@edentext.app</a>.
+      </p>
+
+      <h3>Hosting</h3>
+      <p>
+        edentext.app is hosted on GitHub Pages, a service of GitHub, Inc., USA. When you open a
+        page, your browser sends the usual request data to GitHub: your IP address, the time,
+        the address requested, the referring page and your browser’s user agent. GitHub needs
+        these to deliver the pages and to protect its service. The same applies to the editor’s files, fonts and spell check dictionaries,
+        which all come from edentext.app.
+      </p>
+      <p>
+        Legal basis: Art. 6(1)(f) GDPR. Our legitimate interest is to deliver the website
+        reliably and securely. GitHub may process the data in the USA; it is certified
+        under the EU-US Data Privacy Framework. How long GitHub keeps its logs is described
+        in GitHub’s own privacy statement.
+      </p>
+
+      <h3>Visit counting</h3>
+      <p>
+        The editor at edentext.app counts visits with GoatCounter. When the editor page
+        loads, your browser sends one request to edentext.goatcounter.com. It contains the
+        page address, the referring page, the page title, your screen width and whether the
+        browser looks like a bot. Like any server, GoatCounter also receives your IP address
+        and your browser’s user agent with the request. It sets no cookies and stores
+        nothing in your browser. According to the project’s documentation, GoatCounter is
+        hosted in the EU and does not store IP addresses.
+      </p>
+      <p>
+        Nothing is counted on this page, the product page or the licensing page, in the
+        editor when another page embeds it, or in the desktop app and self-hosted copies.
+      </p>
+      <p>
+        Legal basis: Art. 6(1)(f) GDPR. Our legitimate interest is to know roughly how much
+        the editor is used.
+      </p>
+
+      <h3>What stays in your browser</h3>
+      <p>
+        The editor keeps its data in your browser’s storage on your device. None of it is
+        sent to us or to GitHub.
+      </p>
+      <ul>
+        <li>Local storage: your settings and the document you are working on (saved automatically), and, if you set up the AI assistant, its address and API key.</li>
+        <li>Session storage: the state of the current tab.</li>
+        <li>IndexedDB: recent documents, macros and fonts embedded in documents.</li>
+        <li>The service worker’s cache: the editor’s own files, so it also works offline.</li>
+      </ul>
+      <p>
+        These pages store only your choice of light or dark theme. In Settings ▸ Storage you
+        can have closed documents deleted at the next start or not kept at all. Clearing the
+        site data for edentext.app in your browser removes everything. We use no cookies, no
+        advertising and no tracking across sites.
+      </p>
+
+      <h3>What leaves your browser, and only when you use it</h3>
+      <p>
+        <b>Shared sessions.</b> When you start a shared session or open a session link, the
+        editor connects to the relay at relay.edentext.app. The relay passes the session’s
+        data between the browsers in it. Everything is encrypted in your browser
+        (AES-256-GCM) before it is sent, and the key is in the part of the link after #, which
+        a browser never sends to a server. The relay therefore cannot read the document, the
+        names, comments or chat messages. It does see IP addresses, times, a room id derived
+        from the key, how many people share a session and the size and timing of messages. It
+        keeps all of this in memory only while the session runs and writes none of it down.
+        We run the relay ourselves on a server in Germany rented from netcup. Legal basis: Art. 6(1)(b) GDPR, as the relay is needed to
+        provide the session you asked for.
+      </p>
+      <p>
+        <b>AI assistant.</b> The assistant sends nothing until you set up a provider and a
+        model in Settings ▸ AI, and you can switch it off. Your browser then sends your
+        messages and the parts of the document the assistant reads directly to the provider
+        you chose, such as OpenAI, Anthropic, Google, Mistral or OpenRouter, or a model on your
+        own computer. Nothing passes through us. The provider’s own terms and privacy policy
+        apply.
+      </p>
+      <p>
+        <b>Dictation.</b> Dictation uses your browser’s speech recognition. Where the browser
+        can recognize speech on your device, the audio stays there. Otherwise the browser may
+        send the audio to its own speech service (Google in Chrome and Edge, Apple in Safari).
+        The editor asks you before it uses such a service the first time. You can also enter
+        your own speech recognition server in the settings; the audio then goes there. Nothing
+        is sent to us.
+      </p>
+      <p>
+        <b>Spelling and grammar.</b> The spell check and the English grammar check run in your
+        browser. Grammar for other languages needs a LanguageTool server whose address you
+        enter yourself; the text being checked is then sent to that server.
+      </p>
+      <p>
+        <b>Pasting from a web page.</b> When you paste content that contains pictures from
+        other websites, the editor fetches each picture once from its website, without
+        cookies and without telling it which page you are on, and stores it in the document.
+        That website sees your IP address.
+      </p>
+      <p>
+        <b>Links.</b> These pages link to GitHub, where the source code and releases are.
+        When you follow such a link, GitHub’s privacy policy applies.
+      </p>
+
+      <h3>Desktop app and self-hosted copies</h3>
+      <p>
+        This policy covers edentext.app. A copy of EdenText that someone else hosts is their
+        responsibility. The desktop app asks GitHub (api.github.com) at start whether a newer
+        release exists; this request carries your IP address. For everything else the
+        sections above apply.
+      </p>
+
+      <h3>Contacting us</h3>
+      <p>
+        The contact buttons on the licensing page open your own e-mail program, or show the
+        address and a text you can copy. The page itself sends nothing. When you write to
+        contact@edentext.app or licensing@edentext.app, we process your e-mail address, your
+        name and what you write in order to answer you and, where it applies, to prepare or
+        carry out a contract. Legal basis: Art. 6(1)(b) GDPR for enquiries about a contract,
+        otherwise Art. 6(1)(f) GDPR, our legitimate interest in answering. We keep the
+        messages as long as needed for that, and longer only where commercial or tax law
+        requires it.
+      </p>
+
+      <h3>Recipients</h3>
+      <p>
+        Data reaches only the services named above: GitHub as host, GoatCounter for counting
+        visits, netcup for the relay, our e-mail provider, and the services you choose yourself (an AI provider, a
+        speech or grammar server). We do not sell data or pass it on for advertising.
+      </p>
+
+      <h3>How long data is kept</h3>
+      <p>
+        The relay keeps nothing once a session ends. Data in your browser stays until you
+        delete it. E-mails are kept as described above. GitHub and GoatCounter
+        decide how long they keep their own server logs; their privacy statements say so.
+      </p>
+
+      <h3>Your rights</h3>
+      <p>Under the GDPR you have the right to:</p>
+      <ul>
+        <li>access the data we hold about you (Art. 15),</li>
+        <li>have it corrected (Art. 16) or deleted (Art. 17),</li>
+        <li>have its processing restricted (Art. 18),</li>
+        <li>receive it in a common, machine-readable format (Art. 20),</li>
+        <li>object to processing based on Art. 6(1)(f), for reasons arising from your particular situation (Art. 21).</li>
+      </ul>
+      <p>
+        To use these rights, write to <a href="mailto:contact@edentext.app">contact@edentext.app</a>.
+        You can also complain to a data protection supervisory authority (Art. 77). The one
+        responsible for us is the Landesbeauftragte für den Datenschutz und die
+        Informationsfreiheit Baden-Württemberg in Stuttgart.
+      </p>
+    </main>
+
+    <footer>
+      <div class="wrap">
+        <p>
+          EdenText is a free, open-source word processor. It is © 2026 Steffen Becker and licensed
+          under the AGPL-3.0 with additional terms.
+        </p>
+        <p class="links">
+          <a href="/about/">Product</a>
+          <a href="/license/">Licensing</a>
+          <a href="https://github.com/stffnb/edentext/blob/main/LICENSE">LICENSE (AGPL-3.0)</a>
+          <a href="https://github.com/stffnb/edentext/blob/main/NOTICE.md">NOTICE.md</a>
+          <a href="https://github.com/stffnb/edentext">GitHub</a>
+          <a href="/legal/#legal-notice">Legal notice</a>
+          <a href="/legal/#privacy">Privacy</a>
+        </p>
+      </div>
+    </footer>
+  </body>
+</html>

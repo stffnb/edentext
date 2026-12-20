@@ -171,6 +171,8 @@ jobs:
           VITE_COLLAB_RELAY: wss://relay.edentext.app/relay
       # The pages at /about and /license are the site's own, not part of the build (site/).
       - run: node scripts/add-site.mjs dist
+        env:
+          SITE_LEGAL_ADDRESS: ${{ secrets.SITE_LEGAL_ADDRESS }}
       - id: pages
         uses: actions/configure-pages@v6
       # A tab opened before this deploy still loads its build's lazy chunks by their hashed

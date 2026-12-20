@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
 // Adds the pages only edentext.app serves (site/: the product page, the licensing page, the
-// redirect from its old address and what they share in shared/) to a built dist/, as the
-// Pages deploy does: `node scripts/add-site.mjs dist`.
+// legal notice with the privacy policy, the redirect from the licensing page's old address
+// and what they share in shared/) to a built dist/, as the Pages deploy does:
+// `node scripts/add-site.mjs dist`.
 // They stay out of the build itself, so no self-hosted copy, package or image carries them.
 import { createHash } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -25,6 +26,15 @@ for (const name of readdirSync(out)) {
 }
 cpSync(SITE, out, { recursive: true });
 
+// The postal address of the legal notice is not in the repository: the deploy passes it as
+// SITE_LEGAL_ADDRESS, lines separated by ";". A deploy without it fails; a local preview shows the gap.
+const address = process.env.SITE_LEGAL_ADDRESS?.trim();
+if (!address && process.env.CI) throw new Error('SITE_LEGAL_ADDRESS is not set: the legal notice needs a postal address');
+const escape = (text) => text.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+const legal = join(out, 'legal', 'index.html');
+writeFileSync(legal, readFileSync(legal, 'utf8').replace('{{LEGAL_ADDRESS}}',
+  address ? address.split(/\s*[;\n]\s*/).filter(Boolean).map(escape).join('<br />\n            ') : '[address: set SITE_LEGAL_ADDRESS]'));
+
 // Each page gets a policy that lets only its own inline scripts (by hash) and the site's
 // own files run; the product page also frames the editor and fetches its sample document.
 // The editor hands a PDF over as a blob: download, which Firefox and WebKit check as a frame.
@@ -41,7 +51,8 @@ for (const name of pages) {
   writeFileSync(page, html.replace(/<head>/, `<head>\n    <meta http-equiv="Content-Security-Policy" content="${policy}" />`));
 }
 
-// The sitemap the build ships names the editor; the site's pages join it here.
+// The sitemap the build ships names the editor; the product and licensing pages join it
+// here. The legal page and the redirect are noindex and stay out.
 const sitemap = join(out, 'sitemap.xml');
 if (existsSync(sitemap)) {
   let xml = readFileSync(sitemap, 'utf8');
