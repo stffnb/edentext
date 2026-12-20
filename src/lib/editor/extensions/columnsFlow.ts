@@ -439,6 +439,10 @@ export const ColumnsFlow = Extension.create({
             budgetLines = 1;
           }
           const prefixLines = Math.min(Math.max(budgetLines, 1), lines.length - 1);
+          // Two lines stay before the cut, as the budget demands: a two-line paragraph cut
+          // after its first line (the last line never goes along) left one line behind, the
+          // rest typed on below it, where the same paragraph opened afresh moves on whole.
+          if (prefixLines < MIN_TAIL_LINES && !force) return false;
           let blockStart = frag.pos + 1;
           for (let j = 0; j < blockIndex; j++) blockStart += frag.node.child(j).nodeSize;
           const pos = lineStartPos(lines[prefixLines], blockStart + 1, blockStart + block.nodeSize - 1);

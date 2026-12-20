@@ -751,8 +751,8 @@ export async function layoutConsistency(browser, port, check, pageErrors) {
       check(off.length === 0, `edits in the split view's second pane: both panes paint as afresh (${off.join(' | ')})`);
       await ribbon(tab, 'view', 'splitView');
     }
-    // Text typed into a section's last column past its height: the section's box must not
-    // scroll to the caret (Firefox scrolled a hidden-overflow box 4 px sideways, the whole
+    // Text typed into a section's last column past its height: the paragraph cut at the page
+    // keeps two lines above the cut, and the section's box must not scroll to the caret (Firefox scrolled a hidden-overflow box 4 px sideways, the whole
     // section drawn off its columns until the document was opened again).
     if (want('columnsTyping')) {
       const { doc, store } = DOCS.columns();
@@ -776,7 +776,8 @@ export async function layoutConsistency(browser, port, check, pageErrors) {
         e.scrollLeft = 0;
         return was !== '0,0' || could ? `${was} (could ${could})` : '';
       }).filter(Boolean));
-      check(!scrolled.length, `text typed into a section's last column past its page: the section stays on its columns (scrolled ${scrolled.join(' ') || 'none'})`);
+      const diff = await compare();
+      check(!scrolled.length && !diff, `text typed into a section's last column past its page: no line left alone above the cut, the section on its columns (scrolled ${scrolled.join(' ') || 'none'}; ${diff})`);
     }
     // A face that lands after the columns flow planned its fragments with the fallback's
     // lines: the plans must go with the font, or the columns keep the fallback's cuts.
