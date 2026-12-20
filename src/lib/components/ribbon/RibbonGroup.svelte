@@ -115,6 +115,15 @@
     cursor: pointer;
   }
 
+  /* A closed gate disables its buttons, but a picker's trigger (Table, Symbol, galleries) has
+     no disabled look and its caption is no control: the gate greys them as a ribbon button
+     greys itself, a colour split as a whole; the captioned box takes no hover or click. */
+  .ribbon-group:disabled :global(:is(button:disabled:not(.color-split *), .rb-caption, .color-split)) {
+    opacity: 0.4;
+    cursor: default;
+  }
+  .ribbon-group:disabled :global(.rb-captioned) { pointer-events: none; }
+
   .ribbon-launcher:hover:not(:disabled) { background: var(--w-hover); color: var(--w-text); }
   .ribbon-launcher:disabled { opacity: 0.4; cursor: default; }
 </style>
