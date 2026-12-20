@@ -550,10 +550,8 @@ export const ColumnsFlow = Extension.create({
           let fixedAt = -1;
           let i = 0;
           let frags = fragments();
-          // A bounce is the split right after a join in the same pass, at the joined head.
-          lastJoin = null;
           // An op changes the fragments; `again` keeps the index on the one it changed.
-          const done = (again: boolean) => { ops++; frags = fragments(); if (again) { fixedAt = i; i--; } else lastJoin = null; };
+          const done = (again: boolean) => { ops++; frags = fragments(); if (again) { fixedAt = i; i--; } };
 
           pass: for (; i < frags.length && ops < MAX_FLOW_OPS; i++) {
             // After an op, only its own fragment and chained continuations are judged: a
