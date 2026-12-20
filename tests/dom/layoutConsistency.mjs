@@ -12,7 +12,8 @@
 // rule (pageBreaks' debug problems: no line in a gap or a margin). Twelve documents at 111%
 // and 100%, then every kind of edit once ('tour'), print and PDF after edits ('print'), the
 // split view ('split'), a face landing after the columns were planned ('fontLate'), a layout
-// healed without an edit ('heal') and layout changes without an edit ('triggers').
+// healed without an edit ('heal') and layout changes without an edit ('triggers'). The second
+// tab is handed the document as a file holds it (`whole`).
 // run.mjs calls it; alone: `DOM_PORT=n node tests/dom/layoutConsistency.mjs`. CONSISTENCY_ONLY=name
 // runs one document or part; CONSISTENCY_STEPS=n and CONSISTENCY_SEEDS=1,2,3 widen the series
 // (the hunt, docs/headless-testing.md); CONSISTENCY_ZOOM=n one zoom for all; CONSISTENCY_DUMP=dir
@@ -240,6 +241,26 @@ function painted(pane = 0) {
   }
   out.sort((a, b) => a.p - b.p || a.y - b.y || a.x - b.x || (a.t < b.t ? -1 : a.t > b.t ? 1 : 0));
   return { sheets: sheets.length, items: out };
+}
+
+// The document as a file holds it: the column flow's page cuts joined again (adjacent
+// sections of equal columns one section, a paragraph or table cut at a page one block), so
+// the fresh tab cuts its sections itself instead of keeping the cuts the edits left.
+function whole(doc) {
+  const same = (a, b) => ['count', 'gapCm', 'separator'].every((k) => (a.attrs?.[k] ?? null) === (b.attrs?.[k] ?? null));
+  const content = [];
+  for (const b of doc.content ?? []) {
+    const prev = content[content.length - 1];
+    if (b.type === 'columns' && prev?.type === 'columns' && same(prev, b)) content[content.length - 1] = { ...prev, content: [...prev.content, ...b.content] };
+    else content.push(b);
+  }
+  const join = (blocks) => blocks.reduce((out, b) => {
+    const prev = out[out.length - 1];
+    if (b.attrs?.joinPrev && prev?.type === b.type) out[out.length - 1] = { ...prev, content: [...(prev.content ?? []), ...(b.content ?? [])] };
+    else out.push(b);
+    return out;
+  }, []);
+  return { ...doc, content: join(content).map((b) => (b.type === 'columns' ? { ...b, content: join(b.content) } : b)) };
 }
 
 // What the two tabs paint differently, a few entries of it; '' when nothing.
@@ -517,17 +538,21 @@ export async function layoutConsistency(browser, port, check, pageErrors) {
     }
     if (JSON.stringify(store) !== synced) {
       synced = JSON.stringify(store);
-      await open(fresh, json, store, store['edentext-zoom']);
+      await open(fresh, whole(json), store, store['edentext-zoom']);
     } else {
-      await fresh.evaluate(([sel, json]) => document.querySelector(sel).editor.commands.setContent(json), [ED, json]);
+      await fresh.evaluate(([sel, json]) => document.querySelector(sel).editor.commands.setContent(json), [ED, whole(json)]);
       await settle(fresh, true, 30_000, 800);
     }
+    // The fresh tab cuts its sections itself, so it keeps the page's rule as well.
+    const theirs = await fresh.evaluate(pageProblems, ED);
+    if (theirs.length) return `the document opened afresh breaks the page's rule: ${theirs.slice(0, 3).join('; ')}`;
     const drawn = await tab.evaluate(painted);
     const diff = differences(drawn, await fresh.evaluate(painted));
     if (!diff) return '';
     // Which side is off: the document reloaded from the store is the layout from scratch.
-    await open(fresh, json, store, store['edentext-zoom']);
-    const reloaded = differences(drawn, await fresh.evaluate(painted));
+    await open(fresh, whole(json), store, store['edentext-zoom']);
+    const freshDrawn = await fresh.evaluate(painted);
+    const reloaded = differences(drawn, freshDrawn);
     return reloaded ? `the edited tab: ${reloaded}` : `the tab the document was set into: ${diff}`;
   };
   // The caret at pos, the keyboard in the document (not on the ribbon button last clicked,
