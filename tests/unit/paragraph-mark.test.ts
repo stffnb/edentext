@@ -368,7 +368,7 @@ describe('the paragraph mark of a block without text', () => {
 
   it.each(['DOCX', 'ODT'])('goes out and back in through %s, in cells too', async (format) => {
     const font = { fontFamily: 'Arial', fontSize: '16pt' };
-    const run = [{ type: 'bold' }, { type: 'textStyle', attrs: { color: '#FF0000' } }];
+    const run = [{ type: 'textStyle', attrs: { color: '#FF0000' } }, { type: 'bold' }];
     const p = { type: 'paragraph', attrs: { ...font, markRun: run } };
     const doc = { type: 'doc', content: [p, table(1, 1, () => p), { type: 'paragraph', content: [{ type: 'text', text: 'Plain' }] }, empty()] };
     const res0 = open('<w:p/>');
@@ -385,5 +385,26 @@ describe('the paragraph mark of a block without text', () => {
     walk(back);
     expect(withRun.length).toBe(2);
     if (format === 'ODT') expect(strFromU8(unzipSync(bytes)['content.xml'])).not.toContain('');
+  });
+
+  // A mark's marks are a set: held in the schema's order, as a text's are, and without the
+  // attrs at their defaults, whichever way a command or a file gives them; so read back as held.
+  it('holds its marks in the schema\'s order, and reads them back so', async () => {
+    const { getSchema } = await import('@tiptap/core');
+    const { MARK_ORDER } = await import('../../src/lib/utils/markRun');
+    expect(MARK_ORDER).toEqual(Object.keys(getSchema(extensions).marks));
+    const editor = make([empty(), { type: 'paragraph', content: [{ type: 'text', text: 'x' }] }]);
+    editor.commands.setTextSelection(1);
+    editor.chain().toggleUnderline().setTextEffect('relief', 'engraved').run();
+    away(editor);
+    const held = editor.getJSON().content![0].attrs!.markRun as N[];
+    expect(held).toEqual([{ type: 'textStyle', attrs: { relief: 'engraved' } }, { type: 'underline' }]);
+    const styles = open('<w:p/>').styles;
+    for (const format of ['DOCX', 'ODT']) {
+      const bytes = format === 'DOCX' ? await save(editor.getJSON(), styles) : await buildOdt(editor.getJSON() as N, MARGINS, 'portrait', undefined, null, 'A4', styles);
+      const back = ((format === 'DOCX' ? importDocx(bytes) : importOdt(bytes)).content as N).content[0].attrs.markRun as N[];
+      expect(back, format).toEqual(held);
+    }
+    editor.destroy();
   });
 });

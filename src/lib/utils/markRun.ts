@@ -13,6 +13,19 @@ const BLOCK_KEYS = new Set(['hidden', 'lang', 'langAsian']);
 
 export const MARK_FONT_KEYS = ['fontSize', 'fontFamily', 'fontFamilyAsian'] as const;
 
+// The editor schema's mark order (its rank, tests/unit/paragraph-mark.test.ts holds them
+// equal), in which ProseMirror keeps a text's marks. A markRun is held in it too, so one
+// mark compares as one however a file or a command listed it.
+export const MARK_ORDER = ['link', 'charStyle', 'textStyle', 'bold', 'italic', 'underline', 'strike', 'bookmark',
+  'comment', 'subscript', 'superscript', 'highlight', 'insertion', 'deletion', 'formatChange'];
+const rank = (m: MarkJson) => { const i = MARK_ORDER.indexOf(m.type); return i < 0 ? MARK_ORDER.length : i; };
+export const inMarkOrder = <M extends MarkJson>(marks: M[]): M[] => marks.sort((a, b) => rank(a) - rank(b));
+// A mark as a file gives it: no attr left at its default (null), as the editor's toJSON lists them.
+const bare = (m: MarkJson): MarkJson => {
+  const attrs = Object.entries(m.attrs ?? {}).filter(([, v]) => v != null);
+  return attrs.length ? { type: m.type, attrs: Object.fromEntries(attrs) } : { type: m.type };
+};
+
 const pt = (v: unknown): number => parseFloat(String(v));
 const str = (v: unknown): string | null => (typeof v === 'string' && v ? v : null);
 
@@ -28,7 +41,7 @@ export function ownMarkRun(marks: readonly MarkJson[], size: string, block: Bloc
   const ts: Record<string, unknown> = {};
   for (const m of marks) {
     if (SKIP.has(m.type)) continue;
-    if (m.type !== 'textStyle') { out.push(m); continue; }
+    if (m.type !== 'textStyle') { out.push(bare(m)); continue; }
     for (const [k, v] of Object.entries(m.attrs ?? {})) if (v != null && !BLOCK_KEYS.has(k)) ts[k] = v;
   }
   const blockSize = str(block.fontSize) ? pt(block.fontSize) : defaultPt;
@@ -44,7 +57,7 @@ export function ownMarkRun(marks: readonly MarkJson[], size: string, block: Bloc
     || out.some((m) => !last.some((l) => l.type === m.type && same(l.attrs, m.attrs)));
   if (!adds) return null;
   if (Object.keys(ts).length) out.push({ type: 'textStyle', attrs: ts });
-  return out.length ? out : null;
+  return out.length ? inMarkOrder(out) : null;
 }
 
 // The block attrs a mark gives a block without text, where the mark is all its strut.
@@ -74,12 +87,12 @@ export function emptyMarkRun(marks: readonly MarkJson[] | null | undefined): Mar
   const out: MarkJson[] = [];
   for (const m of marks ?? []) {
     if (SKIP.has(m.type) || m.type === 'formatChange') continue;
-    if (m.type !== 'textStyle') { out.push(m); continue; }
+    if (m.type !== 'textStyle') { out.push(bare(m)); continue; }
     const attrs = Object.fromEntries(Object.entries(m.attrs ?? {})
       .filter(([k, v]) => v != null && !BLOCK_KEYS.has(k) && !(MARK_FONT_KEYS as readonly string[]).includes(k)));
     if (Object.keys(attrs).length) out.push({ type: 'textStyle', attrs });
   }
-  return out.length ? out : null;
+  return out.length ? inMarkOrder(out) : null;
 }
 
 // The marks of `marks` that `base` lacks, a textStyle by the attrs it changes: what a mark
