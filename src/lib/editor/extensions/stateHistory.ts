@@ -207,8 +207,10 @@ export const ZoneHistory = Extension.create<Options, Storage>({
     return [history()];
   },
 
-  onTransaction({ transaction: tr }) {
-    if (!tr.docChanged || tr.getMeta('addToHistory') === false) return;
+  onTransaction({ transaction: tr, appendedTransactions }) {
+    // An appended transaction can be the only change (a caret's bold written into an empty
+    // block's paragraph mark), so the batch counts, from the root's document on.
+    if (tr.getMeta('addToHistory') === false || ![tr, ...appendedTransactions].some((t) => t.docChanged)) return;
     const s = this.storage;
     // A new group closes the last; past the zone history's depth groups simply merge.
     const depth = undoDepth(this.editor.state);
