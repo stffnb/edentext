@@ -195,6 +195,24 @@ describe('typed lists and emphasis', () => {
   };
   const shape = (ed: Editor) => ed.state.doc.content.content.map((n) => `${n.type.name}:${n.textContent}`);
 
+  it('takes a paragraph the column flow cut at a page as one: a word typed at the cut is no sentence start', () => {
+    const p = (text: string, attrs = {}) => ({ type: 'paragraph', attrs, content: [{ type: 'text', text }] });
+    const ed = new Editor({ element: document.createElement('div'), extensions, content: { type: 'doc', content: [
+      { type: 'columns', attrs: { count: 2 }, content: [p('First'), p('Col 42 grow')] },
+      { type: 'columns', attrs: { count: 2 }, content: [p('tail', { joinPrev: true }), p('Next')] },
+    ] } });
+    let at = -1;
+    ed.state.doc.descendants((n, pos) => { if (at < 0 && n.textContent === 'tail') at = pos + 1; });
+    ed.commands.setTextSelection(at);
+    type(ed, 'grow ');
+    expect(ed.state.doc.textContent).toContain('grow tail');
+    // A part that is a paragraph of its own still starts a sentence.
+    const own = new Editor({ element: document.createElement('div'), extensions, content: { type: 'doc', content: [p('Col 42.'), p('tail')] } });
+    own.commands.setTextSelection(own.state.doc.content.size - 5);
+    type(own, 'grow ');
+    expect(own.state.doc.textContent).toContain('Grow tail');
+  });
+
   it('makes a list of a typed marker on Enter only, and goes on with the list before', () => {
     const ed = make('<p>1. Januar</p>');
     expect(shape(ed)).toEqual(['paragraph:1. Januar']);

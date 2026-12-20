@@ -2,6 +2,7 @@
 
 import { Extension } from '@tiptap/core';
 import { Plugin } from '@tiptap/pm/state';
+import type { ResolvedPos } from '@tiptap/pm/model';
 import { closeHistory } from '@tiptap/pm/history';
 import { typedText } from './trackChanges';
 import { autoCorrect, autoCorrectEntries, autoCorrectLists } from '../../storage/autoCorrect.svelte';
@@ -203,6 +204,31 @@ export function quoteLang(before: string, after: string, run: LangAttrs, block: 
   return tag ?? 'en';
 }
 
+// The text of a paragraph the column flow cut at a page before the part the caret is in
+// (`joinPrev`, columnsFlow.ts): one paragraph to the rules, so a word typed at the cut is
+// no sentence start.
+function joinedLead($from: ResolvedPos): string {
+  let lead = '';
+  let block = $from.parent;
+  let pos = $from.before();
+  const doc = $from.doc;
+  while (block.attrs.joinPrev) {
+    let $at = doc.resolve(pos);
+    let prev = $at.nodeBefore;
+    // The part's fragment begins with it: the part before ends the fragment above.
+    if (!prev && $at.depth > 0) {
+      $at = doc.resolve($at.before());
+      prev = $at.nodeBefore?.lastChild ?? null;
+      pos = $at.pos - 1;
+    }
+    if (!prev || prev.type !== block.type) break;
+    lead = typedText(doc.resolve(pos - 1)) + lead;
+    block = prev;
+    pos -= prev.nodeSize;
+  }
+  return lead;
+}
+
 export const AutoCorrect = Extension.create({
   name: 'autoCorrect',
 
@@ -219,7 +245,8 @@ export const AutoCorrect = Extension.create({
             const $from = view.state.doc.resolve(from);
             if (!$from.parent.isTextblock) return false;
             const start = $from.start();
-            const before = typedText($from) + text;
+            const lead = joinedLead($from);
+            const before = lead + typedText($from) + text;
             const langAt = () => {
               const main = tagForLanguage(spellController.getLanguage());
               const run = runLangs(view.state.storedMarks ?? $from.marks());
@@ -227,7 +254,9 @@ export const AutoCorrect = Extension.create({
               return quoteLang(before, after, run, blockLangs($from.parent), { main, ...documentLangs(spellController.getLanguage(), loadDocumentLanguageOther()) });
             };
             const fix = autoCorrectFix(before, autoCorrect(), /["']/.test(text) ? langAt() : 'en', autoCorrectEntries(), autoCorrectLists());
-            if (!fix) return false;
+            // A fix in the part before the cut is not this keystroke's.
+            if (!fix || fix.offset < lead.length) return false;
+            fix.offset -= lead.length;
             // The typed character first, so `before` and the block's text agree; every
             // offset is then start + index, since an inline atom counts one either way.
             // The fix is a step of its own, so an undo takes back only the correction.
