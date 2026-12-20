@@ -26,6 +26,7 @@ import { listStartUi } from './listStartUi.mjs';
 import { tableCaret } from './tableCaret.mjs';
 import { floatingContrast } from './floatingContrast.mjs';
 import { bandScroll } from './bandScroll.mjs';
+import { readGate } from './readGate.mjs';
 import { paragraphFrames } from './paragraphFrames.mjs';
 import { paragraphMark } from './paragraphMark.mjs';
 import { emptyMark } from './emptyMark.mjs';
@@ -4472,6 +4473,8 @@ try {
   await floatingContrast(browser, PORT, check, pageErrors).catch((err) => check(false, `floating contrast threw: ${err.message ?? err}`));
   // A band and a tab strip wider than the window: edge chevrons, the wheel sideways, the open tab in view, right to left too (bandScroll.mjs).
   await bandScroll(browser, PORT, check, pageErrors).catch((err) => check(false, `band scroll threw: ${err.message ?? err}`));
+  // Under Restrict Editing every closed ribbon gate's control is disabled, grey and inert, pickers too (readGate.mjs).
+  await readGate(browser, PORT, check, pageErrors).catch((err) => check(false, `read gate threw: ${err.message ?? err}`));
   // A header's paragraph frame stands where the file places it, the address beside it and the body under the address (paragraphFrames.mjs).
   await paragraphFrames(browser, PORT, check, pageErrors).catch((err) => check(false, `paragraph frames threw: ${err.message ?? err}`));
   // A line holding only a paragraph mark of its own size is that size (paragraphMark.mjs).
