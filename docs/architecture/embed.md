@@ -13,6 +13,8 @@ Another web application can show EdenText in an iframe and keep the document its
 - **Attribution.** The status bar shows `PoweredBy.svelte`, a link to the homepage; [`NOTICE.md`](../../NOTICE.md)
   makes keeping it, the chrome's logo and the name on the start screen additional terms under AGPL §7; no build
   setting leaves them out. The start screen stands 1.4 s in the frame on each load (fonts loading behind it, 3 s at most, no wait for `init`), with "Powered by" above the wordmark (`html.sp-embed`, from index.html's head script), taking no user input meanwhile; the helper's frame is lazy, so one further down loads, and shows it, as the reader scrolls there; an eager frame below the fold keeps it until its wordmark, as far as the frame can show it, is in the host page's viewport (an `IntersectionObserver`), then plays it from the top for 1.4 s, input held as always, so the attribution is seen once. No runtime switch.
+- **What the start screen needs comes with the address.** It paints before `init` arrives, so `embed.js` puts the constructor's `theme` and `locale` into the frame's URL (`?embed=1&theme=dark&locale=de`, `hostStart` in `embed/mode.ts`): index.html's head script paints the screen and the page background in that theme and preloads that catalog, and `loadTheme`/`loadAppLanguage` start in them, over the reader's stored choice and never stored, as `init` does a moment later. An unknown value is ignored there too. A theme set outright (not `auto`) stays when the system's scheme changes. `configure` changes both as before.
+- **The host's first document.** A host that calls `load` right after `ready` passes `awaitLoad: true` to the constructor (`&awaitLoad=1` in the address): the start screen, input held, then stays until that `load` (or a `new`) has been laid out and painted, so the reader never sees an empty document first. It must never hang: a `load` that has not arrived 10 s after the editor is up (`FIRST_LOAD_MS`, `App.svelte`) no longer counts, and one that has is waited for 30 s at most (`LOADING_MS`), as a slow line still brings the reader's chunks and fonts then (measured at 1.5 Mbit/s and 300 ms: the editor up at 22 s, the product page's sample painted at 46 s). `ready` still resolves as soon as the editor has taken `init`. Without it the screen goes as before.
 
 ## Protocol (`src/lib/embed/bridge.ts`)
 
@@ -92,9 +94,10 @@ gets them without further setup.
 | Option (constructor and `configure`) | Values |
 |---|---|
 | `url` | the EdenText instance (constructor only); by default the one serving `embed.js`, `/edentext/` in `@edentext/embed`. Beside it `loading`: `'lazy'` (default) loads the frame as it nears the viewport, so `ready` waits until then; `'eager'` with the page |
+| `awaitLoad` | constructor only: `true` keeps the start screen up until the first `load` after `ready` is in: the load is to come within 10 s of `ready`, and is waited for 30 s at most |
 | `user` | the name on comments and recorded changes |
 | `locale` | a UI language: `id`, `de`, `en`, `es`, `fr`, `it`, `nl`, `pl`, `pt`, `el`, `ru`, `uk`, `ar`, `fa`, `ja`, `ko`, `zh-Hans` or `zh-Hant` |
-| `theme` | `light`, `dark`, `allBlack` or `auto` (follows the system) |
+| `theme` | `light`, `dark`, `allBlack` or `auto` (follows the system); given to the constructor, the start screen is in it from its first frame (as the UI is in `locale`) |
 | `chrome` | `ribbon`; `modern` (the floating toolbar) is unfinished and ignored outside a development build |
 | `ruler` | `false` hides the horizontal and vertical ruler, `true` shows them; the reader's View ▸ Ruler still toggles them and stores only that choice |
 | `name` | the host's file name, shown in the title field |
@@ -182,6 +185,6 @@ package README recommends a subdomain with the application in `--origins`.
   page's `init` is ignored. The bridge reads it before `ready`, past the service
   worker's cache. A build with `VITE_EMBED_ORIGINS` (origins separated by spaces or
   commas) takes precedence and skips the file. With neither, or when the file does not
-  arrive, the first page to send `init` is the host; a file that arrives malformed
+  arrive (the 404 for it on an instance without one is expected), the first page to send `init` is the host; a file that arrives malformed
   admits none. A host should run its own instance on its own origin, with both settings.
 - **`embed.js`** loaded from another origin makes the host trust that origin; copying `embed.js` and `embed.d.ts` into its own assets, or Subresource Integrity, avoids it. What the host gets is pinned as in Protocol above.
