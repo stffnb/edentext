@@ -10,6 +10,9 @@ const writers = new WeakMap<EditorView, () => boolean>();
 /** Whether this view writes layout rewrites: alone always, in a session only the repairer. */
 export const writesLayout = (view: EditorView): boolean => writers.get(view)?.() ?? true;
 
+/** Whether this view edits a shared document (a session's binding is attached). */
+export const inSession = (view: EditorView): boolean => writers.has(view);
+
 export function setLayoutWriter(view: EditorView, fn: (() => boolean) | null): void {
   if (fn) writers.set(view, fn);
   else writers.delete(view);

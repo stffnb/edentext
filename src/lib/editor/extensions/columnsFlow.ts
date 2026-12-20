@@ -15,7 +15,7 @@ import {
   type LineRect,
 } from './columns';
 import { tabStopsKey } from './tabStops';
-import { writesLayout } from '../layoutWriter';
+import { inSession, writesLayout } from '../layoutWriter';
 import { headerRowCount } from '../../utils/headerRows';
 import { drawnZoom } from '../../utils/zoom';
 import { changedRanges } from '../changedRanges';
@@ -1116,9 +1116,13 @@ export const ColumnsFlow = Extension.create({
         // does a stale cut in the pause after an edit (RECUT_IDLE_MS).
         let startOver = false;
         let recutTimer: ReturnType<typeof setTimeout> | null = null;
+        // Not in a session: the start-over rewrites every chain at a moment no edit chose, so
+        // another client's typing meanwhile lands in fragments it deleted (the rescue cannot
+        // follow a whole chain rejoined) and the rewrite joins whatever step tops the undo
+        // stacks, a redo's too, which then no longer takes the columns back.
         function recutIfStale(): void {
           recutTimer = null;
-          if (isPageless(editorView) || editorView.composing || !editorView.dom.isConnected) return;
+          if (inSession(editorView) || isPageless(editorView) || editorView.composing || !editorView.dom.isConnected) return;
           if (staleCut()) { startOver = true; schedule(); }
         }
         // WebKit's relayout (relayoutCells) per section, again only once its content, the
