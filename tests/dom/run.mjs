@@ -3212,6 +3212,35 @@ try {
       `every pane and chrome part takes the ribbon's colours in the dark theme (${at.hit ? '' : 'the right click missed the text; '}${offPalette.panes.join(', ')})${offPalette.out.length ? `: ${offPalette.out.slice(0, 8).join('; ')}` : ''}`);
   }
 
+  // AllBlack paints the sheet dark: a table line left automatic or set in plain black draws
+  // in the page text colour, a diagonal too, while a red one stays red; the light theme
+  // keeps black, and neither moves a cell by a fraction of a pixel.
+  {
+    const autoLines = async (theme) => {
+      await page.evaluate((t) => { localStorage.clear(); localStorage.setItem('edentext-theme', t); }, theme);
+      await page.reload({ waitUntil: 'load' });
+      await page.waitForSelector('.tiptap', { timeout: 15_000 });
+      const cell = (attrs, text) => ({ type: 'tableCell', attrs, content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] });
+      await page.evaluate((d) => document.querySelector('.tiptap-host .tiptap').editor.commands.setContent(d), { type: 'doc', content: [{ type: 'table', content: [{ type: 'tableRow', content: [
+        cell({}, 'auto'), cell({ borderTop: '1.5pt solid #FF0000' }, 'red'), cell({ borderTop: '1.5pt dashed #000000', diagonalDown: '0.5pt solid #000000' }, 'black')] }] }] });
+      await page.waitForTimeout(500);
+      return page.evaluate(() => {
+        const td = (t) => [...document.querySelectorAll('.tiptap-host .tiptap td')].find((e) => e.textContent.trim() === t);
+        const text = getComputedStyle(document.querySelector('.tiptap-host .tiptap')).color;
+        const top = (t) => getComputedStyle(td(t)).borderTopColor;
+        const diag = decodeURIComponent(getComputedStyle(td('black')).backgroundImage).match(/stroke='([^']+)'/)?.[1];
+        const box = ['auto', 'red', 'black'].map((t) => { const r = td(t).getBoundingClientRect(); return `${r.width.toFixed(2)}x${r.height.toFixed(2)}`; }).join(' ');
+        return { text, auto: top('auto'), red: top('red'), black: top('black'), diag, box };
+      });
+    };
+    const dark = await autoLines('allBlack');
+    const light = await autoLines('light');
+    check(dark.text !== 'rgb(0, 0, 0)' && dark.auto === dark.text && dark.black === dark.text && dark.diag?.toUpperCase() === '#E6EDF3'
+      && dark.red === 'rgb(255, 0, 0)' && light.auto === 'rgb(0, 0, 0)' && light.black === 'rgb(0, 0, 0)' && light.diag === '#000000'
+      && light.red === 'rgb(255, 0, 0)' && dark.box === light.box,
+      `allBlack draws automatic and black table lines in the page text colour, red stays red, light keeps black (${JSON.stringify({ dark, light })})`);
+  }
+
   // The AI assistant against a mocked provider. Switched off, none of it shows and nothing
   // goes out; switched on, a chat turn's tool call lands as the assistant's tracked change,
   // a rewrite replaces the selection, and drafting opens the chat with /draft.

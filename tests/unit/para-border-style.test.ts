@@ -10,6 +10,9 @@ import { buildOdt } from '../../src/lib/export/odt';
 import { styleCss } from '../../src/lib/styles/styleSheet';
 import { Editor } from '@tiptap/core';
 import { zoneExtensions } from '../../src/lib/editor/extensions';
+import { AUTO_LINE_ON_DARK, autoDiagonal, diagonalBackground } from '../../src/lib/editor/extensions/tableCellBorders';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 type N = any;
 
@@ -69,6 +72,31 @@ describe('a paragraph style’s rule line', () => {
     expect(css).toContain('--pad-left: 0px');
     expect(css).toContain('padding-bottom: 4pt');
     expect(css).toContain('padding-inline: calc(var(--pad-start, 0px) - var(--box-hang, 0px)) var(--pad-end, 0px)');
+  });
+
+  // allBlack paints the sheet dark: a rule in plain black is an automatic line, drawn in the
+  // text's colour there, while a coloured one keeps its colour; the light rule stays as it is.
+  it('in plain black follows the page text in the allBlack theme only', () => {
+    const black = importDocx(zipSync({ 'word/document.xml': strToU8(doc), 'word/styles.xml': strToU8(styles('<w:pBdr><w:bottom w:val="single" w:sz="4" w:color="000000"/></w:pBdr>')) })).styles;
+    const rules = styleCss(black).split('\n\n').filter((r) => r.includes('[data-style="Title"]'));
+    expect(rules.find((r) => r.startsWith('.paper'))).toContain('border-bottom: 1px solid #000000');
+    expect(rules.find((r) => r.startsWith('[data-theme="allBlack"]'))).toContain('border-bottom-color: var(--color-auto-line)');
+    const blue = importDocx(zipSync({ 'word/document.xml': strToU8(doc), 'word/styles.xml': strToU8(styles(rule)) })).styles;
+    expect(styleCss(blue)).not.toContain('allBlack');
+  });
+});
+
+describe('a cell diagonal in plain black', () => {
+  it('comes in a light copy for the allBlack theme, the page text colour global.css names', () => {
+    const css = readFileSync(join(__dirname, '../../src/styles/global.css'), 'utf8');
+    const block = css.slice(css.indexOf('[data-theme="allBlack"] {'));
+    expect(block.match(/--color-page-text: (#[0-9a-f]{6})/i)?.[1].toUpperCase()).toBe(AUTO_LINE_ON_DARK);
+    const svg = (v: string | null) => decodeURIComponent(v ?? '');
+    expect(svg(autoDiagonal('0.5pt solid #000000', '1pt dashed #FF0000'))).toContain(`stroke='${AUTO_LINE_ON_DARK}'`);
+    expect(svg(autoDiagonal('0.5pt solid #000000', '1pt dashed #FF0000'))).toContain("stroke='#FF0000'");
+    expect(autoDiagonal(null, '1pt solid #FF0000')).toBeNull();
+    // The saved look is untouched: the cell's own background keeps black.
+    expect(svg(diagonalBackground('0.5pt solid #000000', null))).toContain("stroke='#000000'");
   });
 });
 
