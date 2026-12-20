@@ -27,7 +27,8 @@ export async function pageFill(browser, port, check, pageErrors) {
     await page.goto(`http://localhost:${port}/`, { waitUntil: 'load' });
     await page.evaluate((z) => (z ? localStorage.setItem('edentext-zoom', String(z)) : localStorage.removeItem('edentext-zoom')), zoom);
     await page.reload({ waitUntil: 'load' });
-    await page.waitForFunction(`!!${ed}`, null, { timeout: 60_000 });
+    // The host is not in the page yet on a slow runner: wait for it, not throw on it.
+    await page.waitForFunction(() => !!document.querySelector('.tiptap-host .tiptap')?.editor, null, { timeout: 60_000 });
     await page.evaluate(`${ed}.commands.setContent(${JSON.stringify(html)})`);
     await settle(page, true, 60_000, 1000);
     await page.evaluate(`${ed}.commands.focus('end')`);
