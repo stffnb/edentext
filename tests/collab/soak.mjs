@@ -110,7 +110,7 @@ async function start(c, doc) {
   await page.click('.ribbon [data-cmd="collab"]');
   await page.click('dialog[open] [data-cmd="collabStart"]');
   await live(page);
-  const link = await page.inputValue('dialog[open] input[readonly]');
+  const link = await page.getAttribute('dialog[open] [data-link] [data-url]', 'data-url');
   await page.click('dialog[open] .primary');
   return link;
 }

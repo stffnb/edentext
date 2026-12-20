@@ -105,7 +105,7 @@ async function share(a, n) {
   await a.click('.ribbon [data-cmd="collab"]');
   await a.click('dialog[open] [data-cmd="collabStart"]');
   await live(a);
-  const link = await a.inputValue('dialog[open] input[readonly]');
+  const link = await a.getAttribute('dialog[open] [data-link] [data-url]', 'data-url');
   await a.click('dialog[open] .primary');
   const others = [];
   for (let i = 1; i < n; i++) {

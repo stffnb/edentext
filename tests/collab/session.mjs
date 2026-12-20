@@ -102,7 +102,7 @@ async function start(page) {
   await page.click('.ribbon [data-cmd="collab"]');
   await page.click('dialog[open] [data-cmd="collabStart"]');
   await live(page);
-  const link = await page.inputValue('dialog[open] input[readonly]');
+  const link = await page.getAttribute('dialog[open] [data-link] [data-url]', 'data-url');
   await page.click('dialog[open] .primary');
   return link;
 }
@@ -835,7 +835,7 @@ try {
       `typing reaches the reader, listed as reading along, not as a writer (${lists}; ${JSON.stringify(rv)})`);
     // The starter's dialog offers both links, labelled apart; the reader's only the read link.
     const links = (page) => page.evaluate(() => [...document.querySelectorAll('dialog[open] [data-link]')]
-      .map((l) => ({ which: l.dataset.link, label: l.querySelector('span').textContent, url: l.querySelector('input').value })));
+      .map((l) => ({ which: l.dataset.link, label: l.querySelector('.kind').textContent, url: l.querySelector('[data-url]').dataset.url })));
     await a.click('.statusbar .collab-btn');
     const aLinks = await links(a);
     const aReaders = await a.evaluate(() => [...document.querySelectorAll('dialog[open] li[data-reader]')].map((li) => li.textContent).join());

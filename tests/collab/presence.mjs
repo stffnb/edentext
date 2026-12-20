@@ -93,8 +93,8 @@ try {
   const askedA = await a.isVisible('dialog[open] [data-field="collabName"]');
   await a.click('dialog[open] [data-cmd="collabStart"]');
   await live(a);
-  const link = await a.inputValue('dialog[open] [data-link="edit"] input');
-  const viewLink = await a.inputValue('dialog[open] [data-link="view"] input');
+  const link = await a.getAttribute('dialog[open] [data-link="edit"] [data-url]', 'data-url');
+  const viewLink = await a.getAttribute('dialog[open] [data-link="view"] [data-url]', 'data-url');
   await a.click('dialog[open] .actions .primary');
   const cue = (page) => page.evaluate(() => !!document.querySelector('.statusbar .session-group.cue .session-cue'));
   const cuedA = await cue(a);
@@ -184,10 +184,19 @@ try {
   check(ring.some((x) => x.startsWith('reader:') && /reading along/.test(x)) && ring.filter((x) => x.startsWith('writer:')).length === 3,
     `a reader shows as a ring, labelled as reading along (${ring.join(' | ')})`);
 
-  // C names itself in the session: the others' circle, list and caret label follow.
+  // C names itself in the session through its own name tag (Escape keeps the old name and
+  // the dialog): the others' circle, list and caret label follow.
   await c.click('.collab-btn');
+  const tagged = () => c.textContent('dialog[open] [data-cmd="collabRename"] .who');
+  const before = await tagged();
+  await c.click('dialog[open] [data-cmd="collabRename"]');
+  await c.fill('dialog[open] [data-field="collabName"]', 'Zed');
+  await c.press('dialog[open] [data-field="collabName"]', 'Escape');
+  const escaped = await c.isVisible('dialog[open]') && await tagged() === before;
+  await c.click('dialog[open] [data-cmd="collabRename"]');
   await c.fill('dialog[open] [data-field="collabName"]', 'Cleo');
   await c.press('dialog[open] [data-field="collabName"]', 'Enter');
+  const entered = await tagged();
   await c.click('dialog[open] .actions .primary');
   await caretAt(c, 1);
   const cleoNow = async () => ({ circle: (await circles(a)).some((x) => /^writer:C:Cleo/.test(x)), list: (await listed(b)).others.some((o) => o.name === 'Cleo'),
@@ -195,7 +204,7 @@ try {
   await until(async () => Object.values(await cleoNow()).every(Boolean));
   const cleo = { circle: (await circles(a)).some((x) => /^writer:C:Cleo/.test(x)), list: (await listed(b)).others.some((o) => o.name === 'Cleo'),
     caret: await b.evaluate(() => [...document.querySelectorAll('.ProseMirror-yjs-cursor > div')].some((x) => x.textContent === 'Cleo')) };
-  check(cleo.circle && cleo.list && cleo.caret, `a new name reaches the circle, the list and the caret label (${JSON.stringify(cleo)})`);
+  check(escaped && entered === 'Cleo' && cleo.circle && cleo.list && cleo.caret, `a name typed on one's own tag reaches the circle, the list and the caret label, Escape there keeps the old one and the dialog (${escaped}, ${entered}, ${JSON.stringify(cleo)})`);
 
   // Cleo's name fades once she rests, and shows again as soon as she moves; the bar stays.
   const label = (page) => page.evaluate(() => {

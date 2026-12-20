@@ -269,7 +269,7 @@ async function share(a) {
   await a.click('dialog[open] [data-cmd="collabStart"]');
   await live(a);
   const startMs = Date.now() - t0;
-  const link = await a.inputValue('dialog[open] input[readonly]');
+  const link = await a.getAttribute('dialog[open] [data-link] [data-url]', 'data-url');
   await a.click('dialog[open] .primary');
   const snap = await a.evaluate(() => { const m = window.__collab.session.awareness.doc.getMap('meta').get('snapshot'); return m?.length ?? 0; });
   return { link, startMs, snapshot: snap };

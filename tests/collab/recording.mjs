@@ -42,8 +42,8 @@ try {
   await a.click('.ribbon [data-cmd="share"]');
   await a.click('dialog[open] [data-cmd="collabStart"]');
   await live(a);
-  const link = await a.inputValue('dialog[open] [data-link="edit"] input');
-  const viewLink = await a.inputValue('dialog[open] [data-link="view"] input');
+  const link = await a.getAttribute('dialog[open] [data-link="edit"] [data-url]', 'data-url');
+  const viewLink = await a.getAttribute('dialog[open] [data-link="view"] [data-url]', 'data-url');
   await a.click('dialog[open] .actions .primary');
   const b = await client('Ben');
   await b.goto(link, { waitUntil: 'load' }); await ready(b); await live(b);
