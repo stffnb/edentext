@@ -12,7 +12,9 @@
 // rule (pageBreaks' debug problems: no line in a gap or a margin). Twelve documents at 111%
 // and 100%, then every kind of edit once ('tour'), print and PDF after edits ('print'), the
 // split view ('split'), a face landing after the columns were planned ('fontLate'), a layout
-// healed without an edit ('heal') and layout changes without an edit ('triggers').
+// healed without an edit ('heal'), layout changes without an edit ('triggers'), a section
+// losing lines above its cut ('columnsPull') and text typed past a section's page
+// ('columnsTyping'). The second tab is handed the document as a file holds it (`whole`).
 // run.mjs calls it; alone: `DOM_PORT=n node tests/dom/layoutConsistency.mjs`. CONSISTENCY_ONLY=name
 // runs one document or part; CONSISTENCY_STEPS=n and CONSISTENCY_SEEDS=1,2,3 widen the series
 // (the hunt, docs/headless-testing.md); CONSISTENCY_ZOOM=n one zoom for all; CONSISTENCY_DUMP=dir
@@ -240,6 +242,26 @@ function painted(pane = 0) {
   }
   out.sort((a, b) => a.p - b.p || a.y - b.y || a.x - b.x || (a.t < b.t ? -1 : a.t > b.t ? 1 : 0));
   return { sheets: sheets.length, items: out };
+}
+
+// The document as a file holds it: the column flow's page cuts joined again (adjacent
+// sections of equal columns one section, a paragraph or table cut at a page one block), so
+// the fresh tab cuts its sections itself instead of keeping the cuts the edits left.
+function whole(doc) {
+  const same = (a, b) => ['count', 'gapCm', 'separator'].every((k) => (a.attrs?.[k] ?? null) === (b.attrs?.[k] ?? null));
+  const content = [];
+  for (const b of doc.content ?? []) {
+    const prev = content[content.length - 1];
+    if (b.type === 'columns' && prev?.type === 'columns' && same(prev, b)) content[content.length - 1] = { ...prev, content: [...prev.content, ...b.content] };
+    else content.push(b);
+  }
+  const join = (blocks) => blocks.reduce((out, b) => {
+    const prev = out[out.length - 1];
+    if (b.attrs?.joinPrev && prev?.type === b.type) out[out.length - 1] = { ...prev, content: [...(prev.content ?? []), ...(b.content ?? [])] };
+    else out.push(b);
+    return out;
+  }, []);
+  return { ...doc, content: join(content).map((b) => (b.type === 'columns' ? { ...b, content: join(b.content) } : b)) };
 }
 
 // What the two tabs paint differently, a few entries of it; '' when nothing.
@@ -517,17 +539,19 @@ export async function layoutConsistency(browser, port, check, pageErrors) {
     }
     if (JSON.stringify(store) !== synced) {
       synced = JSON.stringify(store);
-      await open(fresh, json, store, store['edentext-zoom']);
+      await open(fresh, whole(json), store, store['edentext-zoom']);
     } else {
-      await fresh.evaluate(([sel, json]) => document.querySelector(sel).editor.commands.setContent(json), [ED, json]);
+      await fresh.evaluate(([sel, json]) => document.querySelector(sel).editor.commands.setContent(json), [ED, whole(json)]);
       await settle(fresh, true, 30_000, 800);
     }
     const drawn = await tab.evaluate(painted);
     const diff = differences(drawn, await fresh.evaluate(painted));
     if (!diff) return '';
     // Which side is off: the document reloaded from the store is the layout from scratch.
-    await open(fresh, json, store, store['edentext-zoom']);
-    const reloaded = differences(drawn, await fresh.evaluate(painted));
+    await open(fresh, whole(json), store, store['edentext-zoom']);
+    const freshDrawn = await fresh.evaluate(painted);
+    if (process.env.TMP_PAINT) writeFileSync(process.env.TMP_PAINT, JSON.stringify({ drawn, fresh: freshDrawn, json, flowE: await tab.evaluate(() => document.querySelectorAll('.columns-node').length), flowF: await fresh.evaluate(() => document.querySelectorAll('.columns-node').length) }));
+    const reloaded = differences(drawn, freshDrawn);
     return reloaded ? `the edited tab: ${reloaded}` : `the tab the document was set into: ${diff}`;
   };
   // The caret at pos, the keyboard in the document (not on the ribbon button last clicked,
@@ -727,6 +751,49 @@ export async function layoutConsistency(browser, port, check, pageErrors) {
     }
     // A face that lands after the columns flow planned its fragments with the fallback's
     // lines: the plans must go with the font, or the columns keep the fallback's cuts.
+    // A section's cut after its page lost a line above it: the continuation's head is
+    // pulled back exactly when a cut made afresh keeps it there (a join that waited for
+    // more room kept the head on the next page, where the document opened afresh has it
+    // in the last column).
+    if (want('columnsPull')) {
+      const { doc, store } = DOCS.columns();
+      await open(tab, doc, store);
+      await open(fresh, doc, store);
+      synced = JSON.stringify(await setup());
+      const off = [];
+      for (const name of ['Col 3', 'Col 4', 'Col 5', 'Col 6']) {
+        await run(tab, (e, name) => {
+          let at = -1;
+          e.state.doc.descendants((n, pos) => { if (at < 0 && n.type.name === 'paragraph' && n.textContent === name) at = pos; });
+          e.view.dispatch(e.state.tr.delete(at, at + e.state.doc.nodeAt(at).nodeSize));
+        }, name);
+        await settle(tab, true, 30_000, 800);
+        const diff = await compare();
+        if (diff) { off.push(`${name} deleted: ${diff}`); break; }
+      }
+      check(off.length === 0, `columns losing a line at a time above their cut: the pages paint as afresh (${off.join(' | ')})`);
+    }
+    // Text typed into a section's last column past its height: the section's box must not
+    // scroll to the caret (Firefox scrolled a hidden-overflow box 4 px sideways, the whole
+    // section drawn off its columns until the document was opened again).
+    if (want('columnsTyping')) {
+      const { doc, store } = DOCS.columns();
+      await open(tab, doc, store);
+      await open(fresh, doc, store);
+      synced = JSON.stringify(await setup());
+      const at = await tab.evaluate((sel) => {
+        const e = document.querySelector(sel).editor;
+        let end = -1;
+        e.state.doc.forEach((n, pos) => { if (end < 0 && n.type.name === 'columns') end = pos + n.nodeSize - 2; });
+        return end;
+      }, ED);
+      await focusAt(at);
+      await tab.keyboard.type(' grow'.repeat(18));
+      await settle(tab, true, 30_000, 800);
+      const scrolled = await tab.evaluate(() => [...document.querySelectorAll('.columns-node')].filter((e) => e.scrollLeft || e.scrollTop).map((e) => `${e.scrollLeft},${e.scrollTop}`));
+      const diff = await compare();
+      check(!scrolled.length && !diff, `text typed into a section's last column past its page: no line left alone above the cut, the section on its columns (scrolled ${scrolled.join(' ') || 'none'}; ${diff})`);
+    }
     if (want('fontLate')) {
       const { doc, store } = DOCS.columns();
       await open(tab, doc, store);

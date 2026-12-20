@@ -31,9 +31,6 @@ const FLOW_TX = 'columnsFlowTx';
 // Split underfill guard: the balanced-height estimate (sum of block heights / count)
 // ignores line quantization, so leave a little headroom.
 const SAFETY_PX = 16;
-// A pull-back (join) must fit by clearly more than the estimate error (~one line +
-// margins), or a join whose real height exceeds the estimate re-splits forever.
-const HYSTERESIS_PX = 40;
 const MIN_BLOCK_PX = 16;
 // Height slack on the open last fragment: a freshly typed line must still fit
 // column 1 before the next pass grows the decoration, or every line flashes into
@@ -439,6 +436,10 @@ export const ColumnsFlow = Extension.create({
             budgetLines = 1;
           }
           const prefixLines = Math.min(Math.max(budgetLines, 1), lines.length - 1);
+          // Two lines stay before the cut, as the budget demands: a two-line paragraph cut
+          // after its first line (the last line never goes along) left one line behind, the
+          // rest typed on below it, where the same paragraph opened afresh moves on whole.
+          if (prefixLines < MIN_TAIL_LINES && !force) return false;
           let blockStart = frag.pos + 1;
           for (let j = 0; j < blockIndex; j++) blockStart += frag.node.child(j).nodeSize;
           const pos = lineStartPos(lines[prefixLines], blockStart + 1, blockStart + block.nodeSize - 1);
@@ -502,10 +503,14 @@ export const ColumnsFlow = Extension.create({
             : splitParagraphInBlock(frag, children, blockIndex, count * (available - SAFETY_PX) - startPx, scale, force);
         }
 
-        // What a continuation's head needs of the room left to be pulled back: a joinPrev
-        // head one more line or row, a multi-line paragraph ~two line rows and a table its
-        // first row (the overflow split hands the excess back), any other block its share.
-        function headNeed(node: PMNode, next: Fragment, nextFirst: Element, count: number, scale: number) {
+        // What a continuation's head adds to the fragment's per-column share once pulled
+        // back, measured as the overflow split measures it: the same flow units (the
+        // collapsed margin and the block, over the columns; a joinPrev head one more line,
+        // a multi-line paragraph the two lines a split leaves at least), so a pull-back is
+        // taken exactly when a cut made afresh would keep the head here. A slower rule (the
+        // join used to wait for 40 px more) keeps a cut standing that the same document
+        // opened afresh cuts lower. A table's first row stands in one column whole.
+        function headNeed(node: PMNode, next: Fragment, nextFirst: Element, lastEl: Element | undefined, count: number, scale: number) {
           const headBlock = next.node.child(0);
           const headIsJoinPrev = isJoinedPair(node.child(node.childCount - 1), headBlock);
           if (headBlock.type.name === 'table') {
@@ -515,12 +520,12 @@ export const ColumnsFlow = Extension.create({
           }
           const headLines = headBlock.type.name === 'paragraph' ? lineRects(nextFirst) : [];
           const headAdvance = (lineAdvance(headLines) || DEFAULT_LINE_PX * scale) / scale;
-          const need = headIsJoinPrev
-            ? Math.max(headAdvance, MIN_BLOCK_PX)
-            : headLines.length >= 2
-              ? Math.max(MIN_TAIL_LINES * headAdvance, MIN_BLOCK_PX)
-              : Math.max(blockHeightPx(nextFirst, scale) / count, MIN_BLOCK_PX);
-          return { headIsJoinPrev, need };
+          if (headIsJoinPrev) return { headIsJoinPrev, need: headAdvance / count };
+          const gap = lastEl
+            ? Math.max(parseFloat(getComputedStyle(lastEl).marginBottom) || 0, parseFloat(getComputedStyle(nextFirst).marginTop) || 0)
+            : 0;
+          const body = headLines.length > MIN_TAIL_LINES ? MIN_TAIL_LINES * headAdvance : blockHeightPx(nextFirst, scale);
+          return { headIsJoinPrev, need: (gap + body) / count };
         }
 
         // One reflow pass: fix each out-of-sync boundary (merge a stray joinPrev part,
@@ -640,12 +645,12 @@ export const ColumnsFlow = Extension.create({
               if (!nextFirst) continue;
               const joinPos = pos + node.nodeSize;
               if (splitAt.has(joinPos)) continue; // this budget split here; see splitAt
-              const { headIsJoinPrev, need } = headNeed(node, next, nextFirst, count, scale);
+              const { headIsJoinPrev, need } = headNeed(node, next, nextFirst, children[children.length - 1], count, scale);
               // A head that breaks the column needs a column still free on this page.
               const used = isColumnBreak(nextFirst)
                 ? nextColumnTop(usedPerColumn * count, available - SAFETY_PX) / count
                 : usedPerColumn;
-              if (used + need <= available - HYSTERESIS_PX && canJoin(editorView.state.doc, joinPos)) {
+              if (used + need <= available - SAFETY_PX && canJoin(editorView.state.doc, joinPos)) {
                 // Depth 2 rejoins the split paragraph in the same step.
                 const tr = editorView.state.tr;
                 try {
@@ -931,7 +936,10 @@ export const ColumnsFlow = Extension.create({
 
           // Against the live set, which edits map along: typing above a section moves its
           // positions, not its height. A split or join drops the decorations it replaces.
-          const style = (height: number) => (Number.isNaN(height) ? '' : `height:${height}px;column-fill:auto;overflow:hidden`);
+          // Clipped, not hidden: a hidden box is still a scroll container, and Firefox scrolled
+          // it sideways to the caret typed into a column past its height, shifting the whole
+          // section left until the document was opened again.
+          const style = (height: number) => (Number.isNaN(height) ? '' : `height:${height}px;column-fill:auto;overflow:clip`);
           const keyOf = (blocks: string[], spacers: string[]) => blocks.join('|') + '#' + spacers.join('|');
           // Each cut's copy of its table's repeated header rows, as they render now.
           const heads = widgets.map((w) => (w.header && w.table !== undefined ? headerCopies(w.table, w.header) : []));
@@ -1006,9 +1014,9 @@ export const ColumnsFlow = Extension.create({
               const nextEl = editorView.nodeDOM(next.pos) as HTMLElement | null;
               const nextFirst = nextEl?.firstElementChild;
               if (nextFirst) {
-                const { headIsJoinPrev, need: needPx } = headNeed(node, next, nextFirst, count, scale);
-                const roomPx = available - HYSTERESIS_PX - usedPerColumn;
-                join = { needPx: Math.round(needPx), headIsJoinPrev, roomPx: Math.round(roomPx), wouldJoin: usedPerColumn + needPx <= available - HYSTERESIS_PX };
+                const { headIsJoinPrev, need: needPx } = headNeed(node, next, nextFirst, children[children.length - 1], count, scale);
+                const roomPx = available - SAFETY_PX - usedPerColumn;
+                join = { needPx: Math.round(needPx), headIsJoinPrev, roomPx: Math.round(roomPx), wouldJoin: usedPerColumn + needPx <= available - SAFETY_PX };
               }
             }
             out.push({
@@ -1033,8 +1041,8 @@ export const ColumnsFlow = Extension.create({
         flowDebugAccessors.set(editorView, buildDebug);
 
         // Every chain back to one fragment each, so the next passes cut it as a fresh open
-        // would: a join waits for HYSTERESIS_PX of room, which keeps a cut made on other
-        // line breaks standing.
+        // would: a cut a budget made is not joined back (splitAt), which keeps one made on
+        // other line breaks standing.
         function rejoinChains(): boolean {
           const frags = fragments();
           const tr = editorView.state.tr;
