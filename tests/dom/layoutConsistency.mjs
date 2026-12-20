@@ -544,6 +544,9 @@ export async function layoutConsistency(browser, port, check, pageErrors) {
       await fresh.evaluate(([sel, json]) => document.querySelector(sel).editor.commands.setContent(json), [ED, whole(json)]);
       await settle(fresh, true, 30_000, 800);
     }
+    // The fresh tab cuts its sections itself, so it keeps the page's rule as well.
+    const theirs = await fresh.evaluate(pageProblems, ED);
+    if (theirs.length) return `the document opened afresh breaks the page's rule: ${theirs.slice(0, 3).join('; ')}`;
     const drawn = await tab.evaluate(painted);
     const diff = differences(drawn, await fresh.evaluate(painted));
     if (!diff) return '';

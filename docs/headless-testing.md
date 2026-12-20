@@ -186,7 +186,8 @@ BROWSER=chromium node tests/dom/layoutConsistency.mjs` (about an hour per engine
 whether the document opened afresh breaks the page's rule too (then the rule is off, not the
 edit); the dump directory keeps the document the step left, to open by hand. The second tab gets
 the document as a file holds it (`whole`: the column flow's page cuts joined again), so it cuts
-its sections itself — handed the cuts the edits left, it agreed with them and saw no stale cut. A fixed finding
+its sections itself — handed the cuts the edits left, it agreed with them and saw no stale cut. It must keep the
+page's rule too (its debug problems), since a fresh cut can break it where the edited one does not. A fixed finding
 becomes a document, an edit kind or a part of the standard run.
 
 Then repro minimally and take a stack trace off the **dev** server (sourcemaps) with
