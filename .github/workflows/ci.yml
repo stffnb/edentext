@@ -96,7 +96,7 @@ jobs:
           - { browser: webkit, os: macos-latest }
     runs-on: ${{ matrix.os }}
     # WebKit's legs take about 25 minutes on a macOS runner, whose speed varies twofold.
-    timeout-minutes: 40
+    timeout-minutes: 60
     env:
       BROWSER: ${{ matrix.browser }}
     steps:

@@ -62,17 +62,21 @@ export async function readGate(browser, port, check, pageErrors) {
       const seen = new Set(), faults = [];
       let closed = 0, open = 0, ref = null;
       for (const [ctx, node] of [['body', null], ['table', 'table'], ['picture', 'image'], ['text box', 'textBox']]) {
-        await page.evaluate((name) => {
+        const select = () => page.evaluate((name) => {
           const ed = document.querySelector('.tiptap-host .tiptap').editor;
           let pos = -1;
           if (name) ed.state.doc.descendants((n, p) => { if (pos < 0 && n.type.name === name) pos = p; });
           if (name === 'image') ed.commands.setNodeSelection(pos); else ed.commands.setTextSelection(name ? pos + (name === 'table' ? 4 : 2) : 1);
         }, node);
+        await select();
         await page.waitForTimeout(200);
         const tabs = await page.$$eval('.ribbon-tab[data-tab]', (b) => b.map((x) => x.dataset.tab));
         for (const tab of tabs) {
           if (seen.has(tab)) continue;
           seen.add(tab);
+          // A contextual tab is there only while its object is selected: selected again, as a
+          // click on the tab before it can have moved the selection off it.
+          if (!(await page.$(`.ribbon-tab[data-tab="${tab}"]`))) { await select(); await page.waitForSelector(`.ribbon-tab[data-tab="${tab}"]`, { timeout: 5000 }); }
           await page.click(`.ribbon-tab[data-tab="${tab}"]`);
           await page.waitForTimeout(100);
           const found = await page.evaluate(controls);
