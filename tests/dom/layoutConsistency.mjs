@@ -12,8 +12,9 @@
 // rule (pageBreaks' debug problems: no line in a gap or a margin). Twelve documents at 111%
 // and 100%, then every kind of edit once ('tour'), print and PDF after edits ('print'), the
 // split view ('split'), a face landing after the columns were planned ('fontLate'), a layout
-// healed without an edit ('heal'), layout changes without an edit ('triggers') and text typed
-// past a section's page ('columnsTyping'). The second tab is handed the document as a file
+// healed without an edit ('heal'), layout changes without an edit ('triggers'), a section
+// losing lines above its cut ('columnsPull') and text typed past a section's page
+// ('columnsTyping'). The second tab is handed the document as a file
 // holds it (`whole`).
 // run.mjs calls it; alone: `DOM_PORT=n node tests/dom/layoutConsistency.mjs`. CONSISTENCY_ONLY=name
 // runs one document or part; CONSISTENCY_STEPS=n and CONSISTENCY_SEEDS=1,2,3 widen the series
@@ -750,6 +751,31 @@ export async function layoutConsistency(browser, port, check, pageErrors) {
       }
       check(off.length === 0, `edits in the split view's second pane: both panes paint as afresh (${off.join(' | ')})`);
       await ribbon(tab, 'view', 'splitView');
+    }
+    // A section's cut after its page lost a line above it: in the pause after the edit the
+    // continuation's head is pulled back where a cut made afresh keeps it (the join waits
+    // for more room, which kept the head on the next page, where the document opened
+    // afresh has it in the last column).
+    if (want('columnsPull')) {
+      const { doc, store } = DOCS.columns();
+      await open(tab, doc, store);
+      await open(fresh, doc, store);
+      synced = JSON.stringify(await setup());
+      const off = [];
+      for (const name of ['Col 3', 'Col 4', 'Col 5', 'Col 6']) {
+        await run(tab, (e, name) => {
+          let at = -1;
+          e.state.doc.descendants((n, pos) => { if (at < 0 && n.type.name === 'paragraph' && n.textContent === name) at = pos; });
+          e.view.dispatch(e.state.tr.delete(at, at + e.state.doc.nodeAt(at).nodeSize));
+        }, name);
+        await settle(tab, true, 30_000, 800);
+        // The pause after the edit cuts the section afresh where its cut went stale.
+        await tab.waitForTimeout(1_700);
+        await settle(tab, true, 30_000, 800);
+        const diff = await compare();
+        if (diff) { off.push(`${name} deleted: ${diff}`); break; }
+      }
+      check(off.length === 0, `columns losing a line at a time above their cut: the pages paint as afresh (${off.join(' | ')})`);
     }
     // Text typed into a section's last column past its height: the paragraph cut at the page
     // keeps two lines above the cut, and the section's box must not scroll to the caret (Firefox scrolled a hidden-overflow box 4 px sideways, the whole

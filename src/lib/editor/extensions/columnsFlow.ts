@@ -35,6 +35,9 @@ const SAFETY_PX = 16;
 // margins), or a join whose real height exceeds the estimate re-splits forever.
 const HYSTERESIS_PX = 40;
 const MIN_BLOCK_PX = 16;
+// The pause after an edit in which every section is cut afresh where a fresh open would cut
+// it otherwise (`staleCut`): the join's HYSTERESIS_PX keeps a cut an edit made stale.
+const RECUT_IDLE_MS = 1500;
 // Height slack on the open last fragment: a freshly typed line must still fit
 // column 1 before the next pass grows the decoration, or every line flashes into
 // column 2 for one frame.
@@ -307,6 +310,9 @@ export const ColumnsFlow = Extension.create({
     // as long as the budget lasts. The join that undoes a split(pos) sits at pos + 1.
     const splitAt = new Set<number>();
     let decorations = DecorationSet.empty;
+    // Edits of the document (not the flow's own ops): the pause after one cuts afresh once.
+    let edits = 0;
+    let recutFor = 0;
 
     const plugin = new Plugin<number>({
       key: flowKey,
@@ -326,6 +332,7 @@ export const ColumnsFlow = Extension.create({
             // An edit re-breaks the lines of its section: its spacers would stand mid-line
             // and be measured as line ends, so the next pass plans it without them.
             if (!tr.getMeta(FLOW_TX)) {
+              edits++;
               for (const r of changedRanges(tr)) {
                 const lo = tr.doc.resolve(Math.min(r.from, tr.doc.content.size));
                 const hi = tr.doc.resolve(Math.min(r.to, tr.doc.content.size));
@@ -525,6 +532,50 @@ export const ColumnsFlow = Extension.create({
               ? Math.max(MIN_TAIL_LINES * headAdvance, MIN_BLOCK_PX)
               : Math.max(blockHeightPx(nextFirst, scale) / count, MIN_BLOCK_PX);
           return { headIsJoinPrev, need };
+        }
+
+        // Whether a cut stands where the document opened afresh would not cut: a continuation's
+        // head that a fresh cut keeps on the page before (the overflow split's own units: the
+        // collapsed margin and the block over the columns, a joinPrev head one more line, a
+        // paragraph of more than two lines the two a cut leaves), short of the join's
+        // hysteresis. Joins wait for that margin, since the same blocks measure a px or two
+        // apart in a joined and a cut fragment (a block broken at a column end fills that
+        // column to its foot) and joining on the fresh cut's own rule joined and split again.
+        function staleCut(): boolean {
+          const frags = fragments();
+          const vm = readVerticalMargins(editorView.dom);
+          const scale = getScale();
+          for (let i = 0; i + 1 < frags.length; i++) {
+            if (!hasNextInChain(frags, i)) continue;
+            const { pos, node } = frags[i];
+            const el = editorView.nodeDOM(pos) as HTMLElement | null;
+            const nextEl = editorView.nodeDOM(frags[i + 1].pos) as HTMLElement | null;
+            const nextFirst = nextEl?.firstElementChild;
+            if (!el || !nextFirst || !el.classList.contains('columns-node')) continue;
+            const top = topWithin(el);
+            if (Number.isNaN(top)) continue;
+            const children = sectionBlocks(el);
+            if (children.length !== node.childCount) continue;
+            const continued = i > 0 && hasNextInChain(frags, i - 1);
+            const band = continued ? landingBand(vm, top, editorView) : bandAt(vm, top, noteReservesOf(editorView));
+            const available = continued ? band.height : band.end - top - (parseFloat(getComputedStyle(el).paddingTop) || 0);
+            const count = Math.max(1, node.attrs.count as number);
+            const spans = flowSpans(children, scale, available - SAFETY_PX);
+            const used = (spans.end[spans.end.length - 1] ?? 0) / count;
+            const head = frags[i + 1].node.child(0);
+            if (head.type.name === 'table' || isColumnBreak(nextFirst)) continue;
+            const lines = head.type.name === 'paragraph' ? lineRects(nextFirst) : [];
+            const advance = (lineAdvance(lines) || DEFAULT_LINE_PX * scale) / scale;
+            let share: number;
+            if (isJoinedPair(node.child(node.childCount - 1), head)) share = advance / count;
+            else {
+              const last = children[children.length - 1];
+              const gap = Math.max(parseFloat(getComputedStyle(last).marginBottom) || 0, parseFloat(getComputedStyle(nextFirst).marginTop) || 0);
+              share = (gap + (lines.length > MIN_TAIL_LINES ? MIN_TAIL_LINES * advance : blockHeightPx(nextFirst, scale))) / count;
+            }
+            if (used + share <= available - SAFETY_PX) return true;
+          }
+          return false;
         }
 
         // One reflow pass: fix each out-of-sync boundary (merge a stray joinPrev part,
@@ -1061,8 +1112,15 @@ export const ColumnsFlow = Extension.create({
         }
 
         // A face that lands re-breaks the lines the cuts were measured on, in the section
-        // or above it, so the flow starts over and no cut depends on when the face came.
-        let fontsLanded = false;
+        // or above it, so the flow starts over and no cut depends on when the face came; so
+        // does a stale cut in the pause after an edit (RECUT_IDLE_MS).
+        let startOver = false;
+        let recutTimer: ReturnType<typeof setTimeout> | null = null;
+        function recutIfStale(): void {
+          recutTimer = null;
+          if (isPageless(editorView) || editorView.composing || !editorView.dom.isConnected) return;
+          if (staleCut()) { startOver = true; schedule(); }
+        }
         // WebKit's relayout (relayoutCells) per section, again only once its content, the
         // decorations or the scale changed: 3 ms a time for a 300-row table, some 20 frames a key.
         let relaid = new WeakMap<HTMLElement, { node: PMNode; decos: string; scale: number }>();
@@ -1076,7 +1134,7 @@ export const ColumnsFlow = Extension.create({
           relaid.set(el, { node, decos, scale });
           relayoutCells(el);
         }
-        const onFonts = () => { fontsLanded = true; relaid = new WeakMap(); planned = new WeakMap(); schedule(); };
+        const onFonts = () => { startOver = true; relaid = new WeakMap(); planned = new WeakMap(); schedule(); };
         const fontSet = typeof document === 'undefined' ? undefined : document.fonts;
         fontSet?.addEventListener?.('loadingdone', onFonts);
 
@@ -1085,8 +1143,8 @@ export const ColumnsFlow = Extension.create({
           // Without pages a section is not cut into page fragments; the cuts it has stay.
           // Draft view's page pass still runs, and the cuts are its page starts.
           if (isPageless(editorView) && !isDraft(editorView)) return;
-          if (fontsLanded && !editorView.composing && editorView.dom.isConnected) {
-            fontsLanded = false;
+          if (startOver && !editorView.composing && editorView.dom.isConnected) {
+            startOver = false;
             passes = 0;
             splitAt.clear();
             if (rejoinChains()) return;
@@ -1128,11 +1186,17 @@ export const ColumnsFlow = Extension.create({
               // transactions if a fragment is ever left visibly short.
               splitAt.clear();
             }
+            if (edits !== recutFor) {
+              recutFor = edits;
+              if (recutTimer !== null) clearTimeout(recutTimer);
+              recutTimer = setTimeout(recutIfStale, RECUT_IDLE_MS);
+            }
             schedule();
           },
           // The plugin's state outlives this view, so a later one must find no frame pending.
           destroy() {
             if (rafId !== null) cancelAnimationFrame(rafId);
+            if (recutTimer !== null) clearTimeout(recutTimer);
             rafId = null;
             fontSet?.removeEventListener?.('loadingdone', onFonts);
             flowDebugAccessors.delete(editorView);
