@@ -418,6 +418,12 @@ try {
     '/spelling': ['text/html', () => `<!doctype html><div id="c" style="height:950px"></div>
       <script type="module">import { EdenTextFrame } from '/embed.js'; window.ed = new EdenTextFrame(document.getElementById('c'), { url: 'http://localhost:${PORT}/', loading: 'eager', locale: 'en', spelling: false, defaults: { ruler: false } });
       ed.ready.then(() => { window.isReady = true; });</script>`],
+    // A host that names its theme and announces its first document, loaded 2.5 s after ready; or never.
+    '/first-document': ['text/html', () => `<!doctype html><div id="c" style="height:900px"></div>
+      <script type="module">import { EdenTextFrame } from '/embed.js'; window.ed = new EdenTextFrame(document.getElementById('c'), { url: 'http://localhost:${PORT}/', loading: 'eager', theme: 'dark', awaitLoad: true });
+      ed.ready.then(async () => { const doc = await (await fetch('/table.odt')).blob(); await new Promise((r) => setTimeout(r, 2500)); await ed.load(doc, 'table.odt'); window.isLoaded = true; });</script>`],
+    '/no-document': ['text/html', () => `<!doctype html><div id="c" style="height:900px"></div>
+      <script type="module">import { EdenTextFrame } from '/embed.js'; new EdenTextFrame(document.getElementById('c'), { url: 'http://localhost:${PORT}/', loading: 'eager', awaitLoad: true });</script>`],
     '/below-helper': ['text/html', () => `<!doctype html><div style="height:4000px"></div><div id="c" style="width:1200px;height:800px"></div>
       <script type="module">import { EdenTextFrame } from '/embed.js'; new EdenTextFrame(document.getElementById('c'), { url: 'http://localhost:${PORT}/' });</script>`],
   };
@@ -689,7 +695,7 @@ try {
   // document's faces are in when it leaves, and then the editor takes clicks and keys.
   check(!(await page.$('#splash')), 'start screen: gone under automation');
   {
-    const visit = await browser.newContext({ serviceWorkers: 'block' });
+    const visit = await browser.newContext({ serviceWorkers: 'block', colorScheme: 'light' });
     // Input is judged by what happened while the screen stood, not by a snapshot after the
     // steps, which a slow runner sends partly after it left: the window listeners run before
     // index.html's guard (held), the document's only for events that got past it (leaked).
@@ -710,6 +716,15 @@ try {
         }
         window.__splashSeen ||= up();
       }).observe(document, { childList: true, subtree: true });
+      // Every background the screen showed, frame by frame.
+      window.__splashBgs = [];
+      const sample = () => {
+        const el = document.getElementById('splash');
+        const bg = el && getComputedStyle(el).backgroundColor;
+        if (bg && !window.__splashBgs.includes(bg)) window.__splashBgs.push(bg);
+        if (!window.__splashGone) requestAnimationFrame(sample);
+      };
+      requestAnimationFrame(sample);
     });
     const v = await visit.newPage();
     await v.goto(`http://localhost:${PORT}/`, { waitUntil: 'commit' });
@@ -765,6 +780,28 @@ try {
     const framedBy = await framed.getByText('Powered by').isVisible().catch(() => false);
     const framedGone = await framed.waitFor({ state: 'detached', timeout: 15_000 }).then(() => true, () => false);
     check(framedShown && framedBy && framedGone, `start screen: shown with "Powered by" and removed in an embedding iframe (${framedShown}, ${framedBy}, ${framedGone})`);
+    // A host's theme is the screen's from its first frame on a system in the other one; with
+    // awaitLoad it stands until the host's first document is in, and goes soon after.
+    await v.goto(`http://127.0.0.1:${PORT + 1}/first-document`, { waitUntil: 'commit' });
+    await v.waitForFunction(() => window.isLoaded, null, { timeout: 30_000 });
+    const firstDoc = v.frames().find((f) => f.url().includes('embed=1'));
+    const docGone = await firstDoc.waitForFunction(() => window.__splashGone, null, { timeout: 10_000 }).then(() => true, () => false);
+    const [bgs, textAtGone, goneAt] = await firstDoc.evaluate(() => [window.__splashBgs, window.__textAtGone, window.__splashGone]);
+    check(docGone && bgs.join() === 'rgb(47, 47, 49)' && textAtGone?.length > 0 && goneAt > 2500,
+      `start screen: in the host's theme from its first frame, up until the host's first document is in (${docGone}, ${bgs}, ${textAtGone?.length} chars at ${Math.round(goneAt)} ms)`);
+    // The host's theme stays when the system's scheme changes; configure still changes it.
+    await v.emulateMedia({ colorScheme: 'dark' });
+    await v.emulateMedia({ colorScheme: 'light' });
+    const kept = await firstDoc.evaluate(() => document.documentElement.dataset.theme);
+    await v.evaluate(() => ed.configure({ theme: 'allBlack' }));
+    const configured = await firstDoc.evaluate(() => document.documentElement.dataset.theme);
+    check(kept === 'dark' && configured === 'allBlack', `embed: the host's theme outlasts a system switch and configure changes it (${kept}, ${configured})`);
+    // No load after awaitLoad: the screen goes all the same, about 10 s after the editor is up.
+    await v.goto(`http://127.0.0.1:${PORT + 1}/no-document`, { waitUntil: 'commit' });
+    await v.waitForTimeout(1000);
+    const noDoc = v.frames().find((f) => f.url().includes('embed=1'));
+    const noDocGone = await noDoc?.waitForFunction(() => window.__splashGone, null, { timeout: 20_000 }).then((h) => h.jsonValue(), () => 0);
+    check(noDocGone > 9500 && noDocGone < 14_000, `start screen: awaitLoad without a load lets it go after its limit (${Math.round(noDocGone)} ms)`);
     // A frame too small for the whole wordmark (clipped on both axes) counts as seen once what it can show is in view.
     await v.goto(`http://127.0.0.1:${PORT + 1}/small`, { waitUntil: 'commit' });
     await v.waitForSelector('iframe');
