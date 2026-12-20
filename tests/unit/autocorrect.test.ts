@@ -211,6 +211,8 @@ describe('typed lists and emphasis', () => {
     own.commands.setTextSelection(own.state.doc.content.size - 5);
     type(own, 'grow ');
     expect(own.state.doc.textContent).toContain('Grow tail');
+    ed.destroy();
+    own.destroy();
   });
 
   it('makes a list of a typed marker on Enter only, and goes on with the list before', () => {
