@@ -16,7 +16,9 @@
 // run.mjs calls it; alone: `DOM_PORT=n node tests/dom/layoutConsistency.mjs`. CONSISTENCY_ONLY=name
 // runs one document or part; CONSISTENCY_STEPS=n and CONSISTENCY_SEEDS=1,2,3 widen the series
 // (the hunt, docs/headless-testing.md); CONSISTENCY_ZOOM=n one zoom for all; CONSISTENCY_DUMP=dir
-// keeps a failing step's document; CONSISTENCY_DOC=path runs a document of one's own, masked.
+// keeps a failing step's document (and the one before it); CONSISTENCY_LOG=1 names every step;
+// CONSISTENCY_FROM=k reopens the edited tab before step k; CONSISTENCY_DOC=path runs a document
+// of one's own, masked.
 import { pathToFileURL } from 'node:url';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { checker, collectErrors, openApp, previewServer, settle, MOD } from '../browser.mjs';
@@ -577,8 +579,15 @@ export async function layoutConsistency(browser, port, check, pageErrors) {
           // Above, at or below the break: from three blocks before it to two after.
           const i = Math.max(0, Math.min(found.blocks.length - 2, at0 - 3 + Math.floor(rnd() * 6)));
           const kind = kinds[Math.floor(rnd() * kinds.length)];
+          // CONSISTENCY_FROM=k reopens the edited tab before step k: whether a finding needs the steps before.
+          if (s + 1 === +process.env.CONSISTENCY_FROM) {
+            const st = await setup();
+            await open(tab, await tab.evaluate((sel) => document.querySelector(sel).editor.getJSON(), ED), st, st['edentext-zoom']);
+          }
           let label;
+          const before = process.env.CONSISTENCY_DUMP ? { doc: await tab.evaluate((sel) => document.querySelector(sel).editor.getJSON(), ED), store: await setup() } : null;
           try { ({ label } = await edit(kind, scope, i, at0, s + 1, rnd)); } catch (err) { steps.push(`step ${s + 1} ${kind}: threw ${String(err.message ?? err).split('\n')[0]}`); break; }
+          if (process.env.CONSISTENCY_LOG) console.log(`  ${name} seed ${seed} step ${s + 1}: ${label}`);
           const diff = await compare();
           // A difference stays once made; the next steps would only repeat it.
           if (diff) {
@@ -586,7 +595,7 @@ export async function layoutConsistency(browser, port, check, pageErrors) {
             // CONSISTENCY_DUMP=dir keeps the document and setup the step left, to open by hand.
             if (process.env.CONSISTENCY_DUMP) {
               const json = await tab.evaluate((sel) => document.querySelector(sel).editor.getJSON(), ED);
-              writeFileSync(`${process.env.CONSISTENCY_DUMP}/${name}-${seed}-${s + 1}.json`, JSON.stringify({ doc: json, store: await setup() }));
+              writeFileSync(`${process.env.CONSISTENCY_DUMP}/${name}-${seed}-${s + 1}.json`, JSON.stringify({ doc: json, store: await setup(), before }));
             }
             break;
           }
