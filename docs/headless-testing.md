@@ -178,6 +178,15 @@ Four passes, in order of cost:
 3. **Semantics** — not "does it crash" but "is the answer right": reject a tracked change and compare against the original, TOC page numbers against the measured page of each heading, a numeric sort against 3/10/25. The worst bug found (a reject that ate the original text) crashes nothing.
 4. **Invariants** — snapshot → act → undo → compare; page count stable over reloads; save → reopen; `.docx` and `.odt` of one corpus fixture giving identical counts.
 
+**A hunt for layout that differs after edits.** `tests/dom/layoutConsistency.mjs` runs its
+seeded edit series once per document in the DOM run; for a hunt widen it, not for CI:
+`CONSISTENCY_SEEDS=1,2,3,4,5 CONSISTENCY_STEPS=50 CONSISTENCY_DUMP=<dir> DOM_PORT=4185
+BROWSER=chromium node tests/dom/layoutConsistency.mjs` (about an hour per engine; add
+`CONSISTENCY_ONLY=<document>` to narrow it). Each finding names its seed, step and edit, and
+whether the document opened afresh breaks the page's rule too (then the rule is off, not the
+edit); the dump directory keeps the document the step left, to open by hand. A fixed finding
+becomes a document, an edit kind or a part of the standard run.
+
 Then repro minimally and take a stack trace off the **dev** server (sourcemaps) with
 `Error.stackTraceLimit = 300` — the default ten frames stop above the cause.
 

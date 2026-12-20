@@ -3,17 +3,22 @@
 // Incremental layout equals a fresh one. Every pass of the page and column layout may keep
 // what an earlier one placed (a layout key, a plan per node, decorations mapped through an
 // edit, an announcement readers measure on), and each such shortcut is right only while its
-// key holds everything the result depends on. So: a fixed, seeded series of edits of blocks
-// of one height — typed, pasted, deleted, moved, undone and redone, above, at and below a
-// page break — and after each, every text the pages paint (body, repeated header rows,
-// fields, headers and footers, notes) and every table-break band must stand where a second
-// tab, handed the same document afresh, paints it. Paragraphs with page fields and kept
-// lines, a table with a repeated header, a columns section, a landscape section with
-// first/even headers, footnotes.
-// run.mjs calls it; alone: `DOM_PORT=n node tests/dom/layoutConsistency.mjs`
-// (CONSISTENCY_ONLY=name runs one document, or 'heal' or 'triggers'; CONSISTENCY_STEPS=n changes the steps per document).
+// key holds everything the result depends on. So: a seeded series of edits around a page
+// break (typed, pasted, deleted, moved, undone; paragraph settings, lists, page and section
+// breaks, notes, pictures, rows, columns, merged cells, Replace All, recorded changes, zoom,
+// a section's page) and after each, every text the pages paint, every picture, text box,
+// table cell, table-break band and header or footer zone must stand where a second tab,
+// handed the same document afresh, paints it; and the edited tab must keep the page's own
+// rule (pageBreaks' debug problems: no line in a gap or a margin). Twelve documents at 111%
+// and 100%, then every kind of edit once ('tour'), print and PDF after edits ('print'), the
+// split view ('split'), a face landing after the columns were planned ('fontLate'), a layout
+// healed without an edit ('heal') and layout changes without an edit ('triggers').
+// run.mjs calls it; alone: `DOM_PORT=n node tests/dom/layoutConsistency.mjs`. CONSISTENCY_ONLY=name
+// runs one document or part; CONSISTENCY_STEPS=n and CONSISTENCY_SEEDS=1,2,3 widen the series
+// (the hunt, docs/headless-testing.md); CONSISTENCY_ZOOM=n one zoom for all; CONSISTENCY_DUMP=dir
+// keeps a failing step's document; CONSISTENCY_DOC=path runs a document of one's own, masked.
 import { pathToFileURL } from 'node:url';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { checker, collectErrors, openApp, previewServer, settle, MOD } from '../browser.mjs';
 
 const ED = '.tiptap-host .tiptap';
@@ -112,6 +117,58 @@ const DOCS = {
     },
     scope: 'top',
   }),
+  // Rows of several lines, some kept whole on one page.
+  tallRows: () => ({
+    doc: {
+      type: 'doc',
+      content: [
+        para('Before the table'),
+        { type: 'table', content: Array.from({ length: 24 }, (_, i) => ({ type: 'tableRow', attrs: i % 3 === 1 ? { cantSplit: true } : {},
+          content: [cell(`Row ${i} `.repeat(i % 2 ? 30 : 8)), cell(`b${i}`)] })) },
+        para('After the table'),
+      ],
+    },
+    scope: 'rows',
+  }),
+  // A table in some of the outer table's cells.
+  nested: () => ({
+    doc: {
+      type: 'doc',
+      content: [{ type: 'table', content: Array.from({ length: 40 }, (_, i) => ({ type: 'tableRow', content: [
+        i % 4 === 2
+          ? { type: 'tableCell', attrs: { colspan: 1, rowspan: 1 }, content: [para(`Outer ${i}`), { type: 'table', content: [0, 1, 2].map((j) => ({ type: 'tableRow', content: [cell(`in${i}.${j}`), cell(`x${j}`)] })) }] }
+          : cell(`Outer ${i}`),
+        cell(`o${i}`),
+      ] })) }],
+    },
+    scope: 'rows',
+  }),
+  // One list across the page break.
+  list: () => ({
+    doc: { type: 'doc', content: [para('Intro'), { type: 'bulletList', content: Array.from({ length: 70 }, (_, i) => ({ type: 'listItem', content: [para(`Item ${i}`)] })) }] },
+    scope: 'items',
+  }),
+  // Text boxes beside and between lines near the break.
+  boxes: () => ({
+    doc: {
+      type: 'doc',
+      content: Array.from({ length: 60 }, (_, i) => (i % 8 === 6
+        ? { type: 'paragraph', content: [{ type: 'textBox', attrs: { width: 150, height: 70, wrap: i % 16 === 6 ? 'left' : 'topBottom' }, content: [para(`Box ${i}`)] }, text(`Boxed ${i} `.repeat(5))] }
+        : para(`Plain ${i}`))),
+    },
+    scope: 'top',
+  }),
+  endnotes: () => ({
+    doc: {
+      type: 'doc',
+      content: [
+        ...Array.from({ length: 50 }, (_, i) => para(`Ended ${i}`, {}, i % 4 === 1 ? [{ type: 'noteRef', attrs: { id: `e${i}`, kind: 'endnote' } }] : [])),
+        { type: 'noteSection', content: Array.from({ length: 50 }, (_, i) => i).filter((i) => i % 4 === 1)
+          .map((i) => ({ type: 'note', attrs: { id: `e${i}`, kind: 'endnote' }, content: [text(`Endnote of ${i} `.repeat(i % 8 === 1 ? 12 : 1))] })) },
+      ],
+    },
+    scope: 'top',
+  }),
 };
 
 // A document of one's own (a debug dump's or a JSON file), its letters and digits masked in
@@ -140,8 +197,9 @@ function random(seed) {
 
 // Runs in the page: every painted text's line box and every table-break band, by sheet,
 // in document px from the sheet's corner.
-function painted() {
-  const sheets = [...document.querySelectorAll('.page-sheet')];
+function painted(pane = 0) {
+  const paper = document.querySelectorAll('.paper')[pane];
+  const sheets = [...paper.querySelectorAll('.page-sheet')];
   const rects = sheets.map((s) => s.getBoundingClientRect());
   const scale = rects[0].width / sheets[0].offsetWidth;
   const place = (r) => {
@@ -152,7 +210,6 @@ function painted() {
   };
   const seen = (el) => (el.checkVisibility ? el.checkVisibility({ visibilityProperty: true, opacityProperty: true }) : !!el.getClientRects().length);
   const out = [];
-  const paper = document.querySelector('.paper');
   const walker = document.createTreeWalker(paper, NodeFilter.SHOW_TEXT);
   const range = document.createRange();
   for (let n = walker.nextNode(); n; n = walker.nextNode()) {
@@ -164,9 +221,20 @@ function painted() {
       out.push({ t: t.slice(0, 24), ...place(r) });
     }
   }
-  for (const b of document.querySelectorAll('.table-break-band')) {
-    const r = b.getBoundingClientRect();
-    if (r.height > 0) out.push({ t: '<band>', ...place(r), h: Math.round(r.height / scale) });
+  // Boxes by their rectangle: table-break bands, pictures, text boxes and groups, every
+  // table cell (where its borders stand), and the header and footer zones as drawn.
+  const boxes = [
+    ['<band>', '.table-break-band'],
+    ['<img>', '.tiptap-host .tiptap img'],
+    ['<box>', '.tiptap-host .tiptap .textbox-node, .tiptap-host .tiptap .frame-group'],
+    ['<cell>', '.tiptap-host .tiptap td, .tiptap-host .tiptap th'],
+    ['<hf>', '.hf-layer .hf-zone'],
+  ];
+  for (const [t, sel] of boxes) {
+    for (const b of paper.querySelectorAll(sel)) {
+      const r = b.getBoundingClientRect();
+      if (r.height > 0 && seen(b)) out.push({ t, ...place(r), h: Math.round(r.height / scale), w: Math.round(r.width / scale) });
+    }
   }
   out.sort((a, b) => a.p - b.p || a.y - b.y || a.x - b.x || (a.t < b.t ? -1 : a.t > b.t ? 1 : 0));
   return { sheets: sheets.length, items: out };
@@ -179,12 +247,13 @@ function differences(a, b) {
   const key = (i) => `${i.t}@${i.p}`;
   const unmatched = [...b.items];
   for (const i of a.items) {
-    const k = unmatched.findIndex((j) => key(j) === key(i) && Math.abs(j.x - i.x) <= 2 && Math.abs(j.y - i.y) <= 2 && Math.abs((j.h ?? 0) - (i.h ?? 0)) <= 2);
+    const k = unmatched.findIndex((j) => key(j) === key(i) && Math.abs(j.x - i.x) <= 2 && Math.abs(j.y - i.y) <= 2
+      && Math.abs((j.h ?? 0) - (i.h ?? 0)) <= 2 && Math.abs((j.w ?? 0) - (i.w ?? 0)) <= 2);
     if (k >= 0) unmatched.splice(k, 1);
-    else out.push(`"${i.t}" p${i.p + 1} ${i.x},${i.y}${i.h ? ` h${i.h}` : ''} drawn`);
+    else out.push(`"${i.t}" p${i.p + 1} ${i.x},${i.y}${i.h ? ` ${i.w}x${i.h}` : ''} drawn`);
     if (out.length > 4) break;
   }
-  for (const j of unmatched.slice(0, Math.max(0, 6 - out.length))) out.push(`"${j.t}" p${j.p + 1} ${j.x},${j.y}${j.h ? ` h${j.h}` : ''} afresh`);
+  for (const j of unmatched.slice(0, Math.max(0, 6 - out.length))) out.push(`"${j.t}" p${j.p + 1} ${j.x},${j.y}${j.h ? ` ${j.w}x${j.h}` : ''} afresh`);
   return out.join('; ');
 }
 
@@ -198,7 +267,7 @@ function blocksOf(scope) {
   else {
     doc.descendants((n, pos) => {
       if (list.length) return false;
-      if ((scope === 'rows' && n.type.name === 'table') || (scope === 'cols' && n.type.name === 'columns')) {
+      if ((scope === 'rows' && n.type.name === 'table') || (scope === 'cols' && n.type.name === 'columns') || (scope === 'items' && n.type.name === 'bulletList')) {
         n.forEach((c, off) => list.push({ pos: pos + 1 + off, size: c.nodeSize }));
         return false;
       }
@@ -217,147 +286,460 @@ function blocksOf(scope) {
   return { blocks: list.map((b) => b.pos), at, section };
 }
 
+// The first text position in the block at pos (a row's first cell, a list item's paragraph).
+function textIn([sel, pos]) {
+  const doc = document.querySelector(sel).editor.state.doc;
+  const node = doc.nodeAt(pos);
+  if (!node || node.isTextblock) return pos + 1;
+  let at = null;
+  node.descendants((c, off) => {
+    if (at !== null) return false;
+    if (c.isTextblock) { at = pos + 1 + off + 1; return false; }
+    return true;
+  });
+  return at ?? pos + 1;
+}
+
+// The page's own rule for where text may stand (pageBreaks' debug problems: no block, row or
+// line in a gap between sheets or a margin of the text area), whatever a fresh layout says.
+function pageProblems(sel) {
+  const snap = document.querySelector(sel).pageBreakDebug?.();
+  if (!snap) return ['no page-break snapshot'];
+  // A pass that kept the layout of an edit leaves its snapshot older than the document: said, not a fault.
+  return snap.problems.some((p) => !p.startsWith('the document changed after')) ? snap.problems : [];
+}
+
+// What the edits do. Each gets the tab, the block's position, its first text position and a
+// counter; the ones on a table's rows read 'pos' as the row's.
+// A ribbon command; one the ribbon offers disabled where the caret is (a section break in a
+// columns section) is not an edit there: its reason comes back.
+const ribbon = async (tab, tabId, cmd, item) => {
+  await tab.click(`#ribbon-tab-${tabId}`);
+  await tab.click(`[data-cmd="${cmd}"]`);
+  if (!item) return;
+  if (await tab.locator(item).first().isDisabled()) { await tab.keyboard.press('Escape'); return 'disabled here'; }
+  await tab.click(item);
+};
+const run = (tab, fn, ...args) => tab.evaluate(([sel, src, args]) => {
+  const e = document.querySelector(sel).editor;
+  return new Function('e', 'args', src)(e, args);
+}, [ED, `return (${fn})(e, ...args)`, args]);
+// The block's paragraph or heading around a text position.
+const blockAt = `(e, at) => { const $p = e.state.doc.resolve(at); return { pos: $p.before(), node: $p.parent }; }`;
+const nearest = (type) => `(e, pos, attr) => { let best = null;
+  e.state.doc.descendants((n, p) => { if (n.type.name === '${type}' && (!attr || n.attrs[attr]) && (best === null || Math.abs(p - pos) < Math.abs(best.pos - pos))) best = { pos: p, node: n }; });
+  return best; }`;
+
+const EDITS = {
+  // A copy of a one-line block: its end, Enter, a text of the same length.
+  enter: async ({ tab, end, n, focusAt }) => { await focusAt(end); await tab.keyboard.press('Enter'); await tab.keyboard.type(`New ${n}`); },
+  paste: async ({ tab, end, n, focusAt }) => { await focusAt(end); await run(tab, (e, n) => e.view.pasteHTML(`<p>P${n}</p><p>Pasted ${n}</p>`), n); },
+  delete: ({ tab, pos }) => run(tab, (e, pos) => e.view.dispatch(e.state.tr.delete(pos, pos + e.state.doc.nodeAt(pos).nodeSize)), pos),
+  move: async ({ tab, at, rnd, focusAt }) => { await focusAt(at); await run(tab, (e, d) => e.commands.moveBlock(d), rnd() < 0.5 ? -1 : 1); },
+  // One letter into the block's text: the same height, the pass's quickest way out.
+  type: async ({ tab, at, focusAt }) => { await focusAt(at + 2); await tab.keyboard.type('x'); },
+  // Text only, a line longer: the pass may skip a block's edit only while its height holds.
+  grow: async ({ tab, at, rows, focusAt }) => { await focusAt(at + 1); await tab.keyboard.type(' grow'.repeat(rows ? 6 : 18)); },
+  // In place, no position moves: the block's first two letters (a table's: its header row's,
+  // which every page after the first repeats).
+  replace: ({ tab, pos, rows }) => run(tab, (e, pos, rows) => {
+    const from = rows ? e.state.doc.resolve(pos).before() + 4 : pos + 1;
+    const was = e.state.doc.textBetween(from, from + 2);
+    e.view.dispatch(e.state.tr.insertText(was === 'Zq' ? 'Yq' : 'Zq', from, from + 2));
+  }, pos, rows),
+  bold: ({ tab, pos, rows }) => run(tab, (e, pos, rows) => {
+    const from = rows ? e.state.doc.resolve(pos).before() + 4 : pos + 1;
+    e.chain().setTextSelection({ from, to: from + 2 }).toggleBold().run();
+  }, pos, rows),
+  undo: async ({ tab, at, focusAt }) => { await focusAt(at); await tab.keyboard.press(`${MOD}+z`); },
+  redo: async ({ tab, at, focusAt }) => { await focusAt(at); await tab.keyboard.press(`${MOD}+Shift+z`); },
+  // Paragraph settings in place, as the ribbon sets them.
+  keepLines: ({ tab, at }) => run(tab, `(e, at) => { const b = (${blockAt})(e, at); e.view.dispatch(e.state.tr.setNodeMarkup(b.pos, undefined, { ...b.node.attrs, keepLines: !b.node.attrs.keepLines })); }`, at),
+  keepNext: ({ tab, at }) => run(tab, `(e, at) => { const b = (${blockAt})(e, at); e.view.dispatch(e.state.tr.setNodeMarkup(b.pos, undefined, { ...b.node.attrs, keepNext: !b.node.attrs.keepNext })); }`, at),
+  breakBefore: async ({ tab, at, focusAt }) => { await focusAt(at); await run(tab, (e) => e.commands.togglePageBreakBefore()); },
+  align: async ({ tab, at, n, focusAt }) => { await focusAt(at); await run(tab, (e, a) => e.commands.setTextAlign(a), ['justify', 'center', 'right', 'left'][n % 4]); },
+  fontSize: async ({ tab, at, n, focusAt }) => { await focusAt(at); await run(tab, (e, s) => e.commands.setBlockFontSize(s), ['16pt', null, '9pt'][n % 3]); },
+  list: async ({ tab, at, focusAt }) => { await focusAt(at); await run(tab, (e) => e.commands.toggleBulletList()); },
+  // A manual page break at a block's end, a section break before it, and one of either taken away.
+  pageBreak: async ({ tab, end, focusAt }) => { await focusAt(end); await run(tab, (e) => e.commands.insertPageBreak()); },
+  section: async ({ tab, at, n, focusAt }) => { await focusAt(at); return ribbon(tab, 'layout', 'breaks', `[data-cmd="sectionBreak-${['nextPage', 'continuous'][n % 2]}"]`); },
+  unbreak: async ({ tab, pos, focusAt }) => {
+    const b = await run(tab, `(e, pos) => { let best = null;
+      e.state.doc.forEach((n, p) => { if (p > 0 && n.isTextblock && (n.attrs.breakBefore || n.attrs.sectionBreak) && (best === null || Math.abs(p - pos) < Math.abs(best - pos))) best = p; });
+      return best; }`, pos);
+    if (b === null) return 'no break';
+    await focusAt(b + 1);
+    await tab.keyboard.press('Backspace');
+  },
+  // The section's page as the ribbon sets it, with the caret in it.
+  sectionSetup: async ({ tab, at, n, focusAt }) => {
+    await focusAt(at);
+    if (n % 2) return ribbon(tab, 'layout', 'orientation', `[data-cmd="orientation-${n % 4 === 1 ? 'landscape' : 'portrait'}"]`);
+    return ribbon(tab, 'layout', 'margins', `[data-cmd="margins-${n % 4 === 2 ? 'narrow' : 'normal'}"]`);
+  },
+  // A footnote at a block's end with a line of text, one grown to several lines, one deleted.
+  note: async ({ tab, end, n, focusAt }) => { await focusAt(end); await run(tab, (e) => e.commands.insertNote('footnote')); await tab.keyboard.type(`Note ${n}`); },
+  noteGrow: async ({ tab, pos, focusAt }) => {
+    const nt = await run(tab, `(e, pos) => { const n = (${nearest('note')})(e, pos); return n && { end: n.pos + n.node.nodeSize - 1 }; }`, pos);
+    if (!nt) return 'no note';
+    await focusAt(nt.end);
+    await tab.keyboard.type(' more text'.repeat(14));
+  },
+  noteDelete: async ({ tab, pos }) => {
+    const ok = await run(tab, `(e, pos) => { const r = (${nearest('noteRef')})(e, pos); return r ? e.commands.deleteNote(r.node.attrs.id) : false; }`, pos);
+    if (!ok) return 'no note';
+  },
+  // A picture at a block's end, one resized, one wrapped another way.
+  image: async ({ tab, end, n, focusAt }) => {
+    await focusAt(end);
+    await run(tab, (e, src, wrap) => e.commands.insertContent({ type: 'image', attrs: { src, width: 160, height: 110, wrap } }), PNG, ['inline', 'left', 'topBottom', 'right'][n % 4]);
+  },
+  imageSize: async ({ tab, pos }) => {
+    const ok = await run(tab, `(e, pos) => { const i = (${nearest('image')})(e, pos); if (!i) return false;
+      const k = i.node.attrs.width > 150 ? 0.6 : 1.7;
+      return e.chain().setNodeSelection(i.pos).setImageAttrs({ width: Math.round(i.node.attrs.width * k), height: Math.round(i.node.attrs.height * k) }).run(); }`, pos);
+    if (!ok) return 'no picture';
+  },
+  imageWrap: async ({ tab, pos, n }) => {
+    const ok = await run(tab, `(e, pos, w) => { const i = (${nearest('image')})(e, pos); return i ? e.chain().setNodeSelection(i.pos).setImageWrap(w).run() : false; }`, pos, ['left', 'topBottom', 'inline', 'right', 'through'][n % 5]);
+    if (!ok) return 'no picture';
+  },
+  // Every digit 1 the document has, one character longer, and back on the next time.
+  replaceAll: ({ tab, n }) => run(tab, (e, grow) => {
+    e.commands.setSearch({ term: grow ? '1' : '1#', matchCase: true, wholeWord: false, useRegex: false });
+    e.commands.replaceAll(grow ? '1#' : '1');
+    e.commands.clearSearch();
+  }, n % 2 === 1),
+  // Changes recorded (a word typed, a block deleted), then all accepted or rejected.
+  track: async ({ tab, at, n, focusAt }) => {
+    await ribbon(tab, 'review', 'trackChanges');
+    await focusAt(at + 1);
+    await tab.keyboard.type(' tracked words'.repeat(4));
+    await focusAt(at);
+    await tab.keyboard.press('Delete');
+    await settle(tab, true, 30_000, 400);
+    await ribbon(tab, 'review', n % 2 ? 'rejectAll' : 'acceptAll');
+    await ribbon(tab, 'review', 'trackChanges');
+  },
+  zoom: async ({ tab, n }) => { await ribbon(tab, 'view', n % 2 ? 'zoomIn' : 'zoomOut'); },
+  // A table's columns and cells.
+  addCol: async ({ tab, at, focusAt }) => { await focusAt(at); await run(tab, (e) => e.commands.addColumnAfter()); },
+  // Never the last two columns: the table would go, and the edits with it.
+  deleteCol: async ({ tab, pos, at, focusAt }) => {
+    if ((await run(tab, (e, pos) => e.state.doc.nodeAt(pos).childCount, pos)) < 3) return 'two columns';
+    await focusAt(at);
+    await run(tab, (e) => e.commands.deleteColumn());
+  },
+  merge: ({ tab, pos }) => run(tab, (e, pos) => {
+    const row = e.state.doc.nodeAt(pos);
+    if (!row || row.childCount < 2) return false;
+    return e.chain().setCellSelection({ anchorCell: pos + 1, headCell: pos + 1 + row.child(0).nodeSize }).mergeCells().run();
+  }, pos),
+  split: async ({ tab, pos, focusAt }) => {
+    const c = await run(tab, `(e, pos) => { let best = null;
+      e.state.doc.descendants((n, p) => { if ((n.type.name === 'tableCell' || n.type.name === 'tableHeader') && (n.attrs.colspan > 1 || n.attrs.rowspan > 1) && (best === null || Math.abs(p - pos) < Math.abs(best - pos))) best = p; });
+      return best; }`, pos);
+    if (c === null) return 'no merged cell';
+    await focusAt(c + 2);
+    await run(tab, (e) => e.commands.splitCell());
+  },
+  rowHeight: async ({ tab, at, n, focusAt }) => { await focusAt(at); await run(tab, (e, h) => e.commands.setRowHeight(h), n % 2 ? 2.5 : null); },
+  cantSplit: ({ tab, pos }) => run(tab, (e, pos) => {
+    const row = e.state.doc.nodeAt(pos);
+    e.view.dispatch(e.state.tr.setNodeMarkup(pos, undefined, { ...row.attrs, cantSplit: !row.attrs.cantSplit }));
+  }, pos),
+};
+const BASE = {
+  top: ['enter', 'enter', 'paste', 'delete', 'move', 'type', 'grow', 'replace', 'bold', 'undo', 'redo'],
+  rows: ['addRow', 'addRow', 'deleteRow', 'moveRow', 'type', 'grow', 'replace', 'bold', 'undo', 'redo'],
+};
+const MORE = {
+  top: ['keepLines', 'keepNext', 'breakBefore', 'align', 'fontSize', 'list', 'pageBreak', 'unbreak', 'section', 'sectionSetup',
+    'note', 'noteGrow', 'noteDelete', 'image', 'imageSize', 'imageWrap', 'replaceAll', 'track', 'zoom'],
+  rows: ['addCol', 'deleteCol', 'merge', 'split', 'rowHeight', 'cantSplit', 'replaceAll', 'track', 'zoom', 'note'],
+};
+EDITS.addRow = async ({ tab, at, focusAt }) => { await focusAt(at); await run(tab, (e) => e.commands.addRowAfter()); };
+EDITS.deleteRow = async ({ tab, at, focusAt }) => { await focusAt(at); await run(tab, (e) => e.commands.deleteRow()); };
+EDITS.moveRow = EDITS.move;
+
 export async function layoutConsistency(browser, port, check, pageErrors) {
-  const only = process.env.CONSISTENCY_ONLY;
-  const stepsPer = +(process.env.CONSISTENCY_STEPS ?? 16);
-  const zooms = process.env.CONSISTENCY_ZOOM ? [[+process.env.CONSISTENCY_ZOOM, 1]] : [[111, 2]];
-  for (const [zoom, dpr] of zooms) {
-    const ctxA = await browser.newContext({ viewport: { width: 1400, height: 1000 }, deviceScaleFactor: dpr, locale: 'en-US', serviceWorkers: 'block' });
-    const ctxB = await browser.newContext({ viewport: { width: 1400, height: 1000 }, deviceScaleFactor: dpr, locale: 'en-US', serviceWorkers: 'block' });
-    const [tab, fresh] = [await ctxA.newPage(), await ctxB.newPage()];
-    collectErrors(tab, pageErrors, `layout consistency ${zoom}%: `);
-    collectErrors(fresh, pageErrors, `layout consistency (fresh) ${zoom}%: `);
-    // A document and its page setup into a tab, from a clean store.
-    const open = async (page, doc, store) => {
-      await page.goto(`http://localhost:${port}/`, { waitUntil: 'load' });
-      await page.evaluate(([doc, store, zoom]) => {
-        localStorage.clear();
-        localStorage.setItem('edentext-length-unit', 'cm');
-        localStorage.setItem('edentext-features', 'all');
-        localStorage.setItem('edentext-zoom', String(zoom));
-        localStorage.setItem('edentext-doc', JSON.stringify(doc));
-        for (const [k, v] of Object.entries(store ?? {})) localStorage.setItem(k, v);
-      }, [doc, store, zoom]);
-      await page.reload({ waitUntil: 'load' });
-      await page.waitForFunction((sel) => !!document.querySelector(sel)?.editor, ED, { timeout: 60_000 });
-      await settle(page, true, 60_000, 800);
-    };
-    // The edited tab's document, set afresh in the other tab, both painted.
-    // The page setup the edited tab keeps beside its document (a section merged away drops its own).
-    const setup = () => tab.evaluate(() => Object.fromEntries(Object.keys(localStorage)
-      .filter((k) => k.startsWith('edentext-') && k !== 'edentext-doc').sort().map((k) => [k, localStorage.getItem(k)])));
-    let synced = '';
-    const compare = async () => {
-      const json = await tab.evaluate((sel) => document.querySelector(sel).editor.getJSON(), ED);
-      const store = await setup();
-      if (JSON.stringify(store) !== synced) {
-        synced = JSON.stringify(store);
-        await open(fresh, json, store);
-      } else {
-        await fresh.evaluate(([sel, json]) => document.querySelector(sel).editor.commands.setContent(json), [ED, json]);
-        await settle(fresh, true, 30_000, 800);
-      }
-      const drawn = await tab.evaluate(painted);
-      const diff = differences(drawn, await fresh.evaluate(painted));
-      if (!diff) return '';
-      // Which side is off: the document reloaded from the store is the layout from scratch.
-      await open(fresh, json, store);
-      const reloaded = differences(drawn, await fresh.evaluate(painted));
-      return reloaded ? `the edited tab: ${reloaded}` : `the tab the document was set into: ${diff}`;
-    };
-    const focusAt = (pos) => tab.evaluate(([sel, pos]) => {
+  // CONSISTENCY_ONLY=a,b: those documents and parts; 'docs' stands for every document (a document of one's own runs alone).
+  const only = process.env.CONSISTENCY_ONLY?.split(',') ?? (process.env.CONSISTENCY_DOC ? ['docs'] : undefined);
+  const want = (name) => !only || only.includes(name) || (only.includes('docs') && name in DOCS);
+  const stepsPer = +(process.env.CONSISTENCY_STEPS ?? 8);
+  // The hunt: CONSISTENCY_SEEDS=1,2,3 runs every document once per seed.
+  const seeds = (process.env.CONSISTENCY_SEEDS ?? process.env.CONSISTENCY_SEED ?? '156').split(',').map(Number);
+  // Documents alternate between 111% and 100%; CONSISTENCY_ZOOM sets one for all.
+  const zoomOf = (i) => (process.env.CONSISTENCY_ZOOM ? +process.env.CONSISTENCY_ZOOM : i % 2 ? 100 : 111);
+  const ctxA = await browser.newContext({ viewport: { width: 1400, height: 1000 }, deviceScaleFactor: 2, locale: 'en-US', serviceWorkers: 'block' });
+  const ctxB = await browser.newContext({ viewport: { width: 1400, height: 1000 }, deviceScaleFactor: 2, locale: 'en-US', serviceWorkers: 'block' });
+  const [tab, fresh] = [await ctxA.newPage(), await ctxB.newPage()];
+  collectErrors(tab, pageErrors, 'layout consistency: ');
+  collectErrors(fresh, pageErrors, 'layout consistency (fresh): ');
+  // A document and its page setup into a tab, from a clean store.
+  const open = async (page, doc, store, zoom = 111) => {
+    // The store is written from a page of the app's origin that is not the app: the app,
+    // unloading, saves what it still has pending over it (a document a face just landed in).
+    await page.goto(`http://localhost:${port}/LICENSE`, { waitUntil: 'load' });
+    await page.evaluate(([doc, store, zoom]) => {
+      // The first document slot, whose keys these are.
+      sessionStorage.setItem('edentext-tab-doc', '');
+      localStorage.clear();
+      localStorage.setItem('edentext-length-unit', 'cm');
+      localStorage.setItem('edentext-features', 'all');
+      localStorage.setItem('edentext-user-name', 'Tester');
+      localStorage.setItem('edentext-zoom', String(zoom));
+      localStorage.setItem('edentext-doc', JSON.stringify(doc));
+      for (const [k, v] of Object.entries(store ?? {})) localStorage.setItem(k, v);
+    }, [doc, store, zoom]);
+    await page.goto(`http://localhost:${port}/`, { waitUntil: 'load' });
+    await page.waitForFunction((sel) => !!document.querySelector(sel)?.editor, ED, { timeout: 60_000 });
+    await settle(page, true, 60_000, 800);
+  };
+  // The page setup the edited tab keeps beside its document (zoom included; a section merged away drops its own).
+  const setup = () => tab.evaluate(() => Object.fromEntries(Object.keys(localStorage)
+    .filter((k) => k.startsWith('edentext-') && k !== 'edentext-doc').sort().map((k) => [k, localStorage.getItem(k)])));
+  let synced = '';
+  // The edited tab's document, set afresh in the other tab, both painted; and the edited
+  // tab against the page's own rule, whatever the fresh one paints.
+  const compare = async () => {
+    const own = await tab.evaluate(pageProblems, ED);
+    const json = await tab.evaluate((sel) => document.querySelector(sel).editor.getJSON(), ED);
+    const store = await setup();
+    if (own.length) {
+      // Whether the document opened afresh breaks it too: then the rule, not the edit, is off.
+      await open(fresh, json, store, store['edentext-zoom']);
+      synced = '';
+      const theirs = await fresh.evaluate(pageProblems, ED);
+      return `the edited tab breaks the page's rule: ${own.slice(0, 3).join('; ')} (afresh: ${theirs.slice(0, 3).join('; ') || 'none'})`;
+    }
+    if (JSON.stringify(store) !== synced) {
+      synced = JSON.stringify(store);
+      await open(fresh, json, store, store['edentext-zoom']);
+    } else {
+      await fresh.evaluate(([sel, json]) => document.querySelector(sel).editor.commands.setContent(json), [ED, json]);
+      await settle(fresh, true, 30_000, 800);
+    }
+    const drawn = await tab.evaluate(painted);
+    const diff = differences(drawn, await fresh.evaluate(painted));
+    if (!diff) return '';
+    // Which side is off: the document reloaded from the store is the layout from scratch.
+    await open(fresh, json, store, store['edentext-zoom']);
+    const reloaded = differences(drawn, await fresh.evaluate(painted));
+    return reloaded ? `the edited tab: ${reloaded}` : `the tab the document was set into: ${diff}`;
+  };
+  // The caret at pos, the keyboard in the document (not on the ribbon button last clicked,
+  // where a typed space would click it again).
+  const focusAt = async (pos) => {
+    await tab.evaluate(([sel, pos]) => {
       const e = document.querySelector(sel).editor;
-      e.commands.focus();
+      e.view.focus();
       e.commands.setTextSelection(pos);
     }, [ED, pos]);
-    try {
-      for (const [name, make] of Object.entries(DOCS)) {
-        if (only && only !== name) continue;
+    await tab.waitForFunction((sel) => document.querySelector(sel).contains(document.activeElement), ED, { timeout: 5000 });
+  };
+  // One edit of a kind at block i of the scope, its label for a report.
+  const edit = async (kind, scope, i, at0, n, rnd) => {
+    const { blocks } = await tab.evaluate(blocksOf, scope);
+    const pos = blocks[Math.max(0, Math.min(blocks.length - 1, i))];
+    const at = await tab.evaluate(textIn, [ED, pos]);
+    const end = await tab.evaluate(([sel, at]) => document.querySelector(sel).editor.state.doc.resolve(at).end(), [ED, at]);
+    const state = () => Promise.all([tab.evaluate((sel) => JSON.stringify(document.querySelector(sel).editor.getJSON()), ED), setup()]).then(JSON.stringify);
+    const before = await state();
+    const skipped = await EDITS[kind]({ tab, pos, at, end, n, rnd, rows: scope === 'rows', focusAt });
+    await tab.keyboard.press('Escape').catch(() => {});
+    await settle(tab, true, 30_000, 800);
+    const idle = !skipped && (await state()) === before;
+    return { label: `${kind} at ${i - at0 >= 0 ? '+' : ''}${i - at0}${skipped ? ` (${skipped})` : idle ? ' (changed nothing)' : ''}`, idle };
+  };
+  try {
+    let d = -1;
+    for (const [name, make] of Object.entries(DOCS)) {
+      d++;
+      if (!want(name)) continue;
+      for (const seed of seeds) {
         const { doc, store, scope } = make();
+        const zoom = zoomOf(d);
+        await open(tab, doc, store, zoom);
+        await open(fresh, doc, store, zoom);
+        synced = JSON.stringify(await setup());
+        const opened = await compare();
+        const where = `${name} at ${zoom}%${seeds.length > 1 ? ` seed ${seed}` : ''}`;
+        check(!opened, `${where}: the document opens as it paints afresh (${opened})`);
+        if (opened) continue;
+        const rnd = random(seed + name.length);
+        const kinds = [...BASE[scope === 'rows' ? 'rows' : 'top'], ...MORE[scope === 'rows' ? 'rows' : 'top']];
+        const steps = [];
+        for (let s = 0; s < stepsPer; s++) {
+          const found = await tab.evaluate(blocksOf, scope);
+          // A section's opening block is the other place a page starts.
+          const at0 = found.section > 0 && rnd() < 0.5 ? found.section : found.at;
+          // Above, at or below the break: from three blocks before it to two after.
+          const i = Math.max(0, Math.min(found.blocks.length - 2, at0 - 3 + Math.floor(rnd() * 6)));
+          const kind = kinds[Math.floor(rnd() * kinds.length)];
+          let label;
+          try { ({ label } = await edit(kind, scope, i, at0, s + 1, rnd)); } catch (err) { steps.push(`step ${s + 1} ${kind}: threw ${String(err.message ?? err).split('\n')[0]}`); break; }
+          const diff = await compare();
+          // A difference stays once made; the next steps would only repeat it.
+          if (diff) {
+            steps.push(`step ${s + 1} ${label}: ${diff}`);
+            // CONSISTENCY_DUMP=dir keeps the document and setup the step left, to open by hand.
+            if (process.env.CONSISTENCY_DUMP) {
+              const json = await tab.evaluate((sel) => document.querySelector(sel).editor.getJSON(), ED);
+              writeFileSync(`${process.env.CONSISTENCY_DUMP}/${name}-${seed}-${s + 1}.json`, JSON.stringify({ doc: json, store: await setup() }));
+            }
+            break;
+          }
+        }
+        check(steps.length === 0, `${where}: after each of ${stepsPer} edits around a page break the pages paint as afresh (${steps.join(' | ')})`);
+      }
+    }
+    // Every further kind of edit once, in order, around the first page break: the random
+    // series above may miss one on a given seed.
+    if (want('tour')) {
+      for (const [name, scope] of [['paragraphs', 'top'], ['table', 'rows']]) {
+        const { doc, store } = DOCS[name] ? DOCS[name]() : {};
+        if (!doc) continue;
         await open(tab, doc, store);
         await open(fresh, doc, store);
         synced = JSON.stringify(await setup());
-        const opened = await compare();
-        check(!opened, `${name} at ${zoom}%: the document opens as it paints afresh (${opened})`);
-        const rnd = random(+(process.env.CONSISTENCY_SEED ?? 156) + name.length);
-        const steps = [];
+        const off = [];
         let n = 0;
-        for (let s = 0; s < stepsPer; s++) {
-          const found = await tab.evaluate(blocksOf, scope);
-          const { blocks } = found;
-          // A section's opening block is the other place a page starts.
-          const at = found.section > 0 && rnd() < 0.5 ? found.section : found.at;
-          // Above, at or below the break: from three blocks before it to two after.
-          const i = Math.max(0, Math.min(blocks.length - 2, at - 3 + Math.floor(rnd() * 6)));
-          const pos = blocks[i];
-          const kinds = scope === 'rows'
-            ? ['addRow', 'addRow', 'deleteRow', 'moveRow', 'type', 'grow', 'replace', 'bold', 'undo', 'redo']
-            : ['enter', 'enter', 'paste', 'delete', 'move', 'type', 'grow', 'replace', 'bold', 'undo', 'redo'];
-          const kind = kinds[Math.floor(rnd() * kinds.length)];
-          const label = `${kind} at ${i - at >= 0 ? '+' : ''}${i - at}`;
+        for (const kind of MORE[scope]) {
           n++;
-          if (kind === 'undo' || kind === 'redo') {
-            await tab.evaluate((sel) => document.querySelector(sel).editor.commands.focus(), ED);
-            await tab.keyboard.press(kind === 'undo' ? `${MOD}+z` : `${MOD}+Shift+z`);
-          } else if (kind === 'enter') {
-            // A copy of a one-line block: its end, Enter, a text of the same length.
-            const end = await tab.evaluate(([sel, pos]) => pos + document.querySelector(sel).editor.state.doc.nodeAt(pos).nodeSize - 1, [ED, pos]);
-            await focusAt(end);
-            await tab.keyboard.press('Enter');
-            await tab.keyboard.type(`New ${n}`);
-          } else if (kind === 'paste') {
-            const end = await tab.evaluate(([sel, pos]) => pos + document.querySelector(sel).editor.state.doc.nodeAt(pos).nodeSize - 1, [ED, pos]);
-            await focusAt(end);
-            await tab.evaluate(([sel, n]) => document.querySelector(sel).editor.view.pasteHTML(`<p>P${n}</p><p>Pasted ${n}</p>`), [ED, n]);
-          } else if (kind === 'delete') {
-            await tab.evaluate(([sel, pos]) => {
-              const e = document.querySelector(sel).editor;
-              e.view.dispatch(e.state.tr.delete(pos, pos + e.state.doc.nodeAt(pos).nodeSize));
-            }, [ED, pos]);
-          } else if (kind === 'move' || kind === 'moveRow') {
-            await focusAt(pos + (scope === 'rows' ? 3 : 1));
-            await tab.evaluate(([sel, dir]) => document.querySelector(sel).editor.commands.moveBlock(dir), [ED, rnd() < 0.5 ? -1 : 1]);
-          } else if (kind === 'addRow' || kind === 'deleteRow') {
-            await focusAt(pos + 3);
-            await tab.evaluate(([sel, c]) => document.querySelector(sel).editor.commands[c === 'addRow' ? 'addRowAfter' : 'deleteRow'](), [ED, kind]);
-          } else if (kind === 'type') {
-            // One letter into the block's text: the same height, the pass's quickest way out.
-            await focusAt(pos + (scope === 'rows' ? 3 : 1) + 2);
-            await tab.keyboard.type('x');
-          } else if (kind === 'grow') {
-            // Text only, a line longer: the pass may skip a block's edit only while its height holds.
-            await focusAt(pos + (scope === 'rows' ? 3 : 1) + 1);
-            await tab.keyboard.type(' grow'.repeat(scope === 'rows' ? 6 : 18));
-          } else if (kind === 'replace' || kind === 'bold') {
-            // In place, no position moves: the block's first two letters.
-            await tab.evaluate(([sel, pos, kind, rows]) => {
-              const e = document.querySelector(sel).editor;
-              let from = pos + 1;
-              if (rows) {
-                // The table's header row, which every page after the first repeats.
-                let t = pos;
-                const $p = e.state.doc.resolve(pos);
-                t = $p.before($p.depth);
-                from = t + 1 + 1 + 1 + 1;
-              }
-              const to = from + 2;
-              const was = e.state.doc.textBetween(from, to);
-              if (kind === 'replace') e.view.dispatch(e.state.tr.insertText(was === 'Zq' ? 'Yq' : 'Zq', from, to));
-              else e.chain().setTextSelection({ from, to }).toggleBold().run();
-            }, [ED, pos, kind, scope === 'rows']);
-          }
-          await settle(tab, true, 30_000, 800);
+          const found = await tab.evaluate(blocksOf, scope);
+          const i = Math.max(0, found.at - 1);
+          let label, idle;
+          try { ({ label, idle } = await edit(kind, scope, i, found.at, n, random(n))); } catch (err) { off.push(`${kind}: threw ${String(err.message ?? err).split('\n')[0]}`); continue; }
+          // Each kind must change something here, or it proves nothing.
+          if (idle) off.push(label);
           const diff = await compare();
-          if (diff) steps.push(`step ${s + 1} ${label}: ${diff}`);
-          // A difference stays once made; the next steps would only repeat it.
-          if (diff) break;
+          if (diff) {
+            off.push(`${label}: ${diff}`);
+            // The next kind starts from the document as it opens.
+            await open(tab, doc, store);
+            await open(fresh, doc, store);
+            synced = JSON.stringify(await setup());
+          }
         }
-        check(steps.length === 0, `${name} at ${zoom}%: after each of ${stepsPer} edits of even blocks around a page break the pages paint as afresh (${steps.join(' | ')})`);
+        check(off.length === 0, `${name}: after each of ${MORE[scope].length} further kinds of edit the pages paint as afresh (${off.join(' | ')})`);
       }
+    }
+    // Printing after edits: what the edited tab prints is what the document opened afresh
+    // prints. Print (the preview's button) rasters the live pages, so its pages are compared
+    // by their ink on a coarse grid; the vector PDF is built from the document and its setup.
+    if (want('print')) {
+      const { doc, store } = DOCS.sections();
+      await open(tab, doc, store);
+      const rnd = random(7);
+      const done = [];
+      for (const [n, kind] of ['grow', 'enter', 'note', 'pageBreak', 'image', 'keepNext', 'grow', 'track'].entries()) {
+        const found = await tab.evaluate(blocksOf, 'top');
+        done.push((await edit(kind, 'top', Math.max(0, found.at - 1 - (n % 3)), found.at, n + 1, rnd)).label);
+      }
+      const json = await tab.evaluate((sel) => document.querySelector(sel).editor.getJSON(), ED);
+      const store2 = await setup();
+      await open(fresh, json, store2, store2['edentext-zoom']);
+      const raster = async (page) => {
+        await page.evaluate(() => { window.__printHtml = null; window.__edentextPrintSink = (h) => { window.__printHtml = h; }; });
+        await page.click('.ribbon-tab-file');
+        await page.click('[data-cmd="printPreview"]');
+        await page.click('dialog[open] [data-print-go]');
+        await page.waitForFunction(() => window.__printHtml, null, { timeout: 120_000 });
+        return page.evaluate(async () => {
+          const html = window.__printHtml;
+          delete window.__edentextPrintSink;
+          const out = [];
+          for (const [, src] of html.matchAll(/<img[^>]*src="([^"]+)"/g)) {
+            const img = await createImageBitmap(await (await fetch(src)).blob());
+            const cv = document.createElement('canvas');
+            cv.width = 100; cv.height = 141;
+            const ctx = cv.getContext('2d');
+            ctx.drawImage(img, 0, 0, 100, 141);
+            const px = ctx.getImageData(0, 0, 100, 141).data;
+            out.push(Array.from({ length: 100 * 141 }, (_, i) => Math.round((px[i * 4] + px[i * 4 + 1] + px[i * 4 + 2]) / 3)));
+          }
+          return { pages: out, sheets: document.querySelectorAll('.paper .page-sheet').length };
+        });
+      };
+      const [a, b] = [await raster(tab), await raster(fresh)];
+      const off = a.pages.map((p, i) => (b.pages[i] ? p.filter((v, k) => Math.abs(v - b.pages[i][k]) > 48).length : -1));
+      check(a.pages.length === b.pages.length && a.pages.length === a.sheets && off.every((n) => n === 0),
+        `after ${done.join(', ')} the printed pages are those of the document opened afresh (${a.pages.length} printed of ${a.sheets} pages, afresh ${b.pages.length}; grid cells off per page ${off.join(',')})`);
+      const vector = async (page) => {
+        await page.keyboard.press('Escape');
+        await page.evaluate(() => { window.__printHtml = null; window.__edentextPrintSink = (h) => { window.__printHtml = h; }; });
+        await page.click('.ribbon-tab-file');
+        await page.click('[data-cmd="export"]'); await page.click('dialog[open] [data-format="pdf"]'); await page.click('dialog[open] [data-export]');
+        await page.check('dialog[open] input[name="pdf-kind"][value="vector"]');
+        await page.click('dialog[open] [data-pdf-export-go]');
+        await page.waitForFunction(() => window.__printHtml, null, { timeout: 60_000 });
+        return page.evaluate(() => { const h = window.__printHtml; delete window.__edentextPrintSink; return h; });
+      };
+      const [va, vb] = [await vector(tab), await vector(fresh)];
+      check(va === vb, `after the same edits the vector PDF's page is the one the document opened afresh makes (${va.length} and ${vb.length} chars)`);
+    }
+    // The split view: edits typed into the second pane; both panes (page fields, line
+    // numbers counted per page) paint as the document opened afresh does.
+    if (want('split')) {
+      const { doc } = DOCS.paragraphs();
+      await open(tab, doc, { 'edentext-line-numbering': JSON.stringify({ on: true, interval: 1, distanceCm: 0.5, restart: 'page', countEmpty: true }) });
+      await ribbon(tab, 'view', 'splitView');
+      await tab.waitForSelector('.tiptap-host[data-split-pane] .tiptap', { timeout: 10_000 });
+      await settle(tab, true, 30_000, 800);
+      synced = '';
+      const off = [];
+      const opened = await compare() || differences(await tab.evaluate(painted, 1), await fresh.evaluate(painted, 0));
+      if (opened) off.push(`as split: ${opened}`);
+      for (let s = 0; s < 8 && !off.length; s++) {
+        // A paragraph of the second pane just above or at its second sheet's top, clicked at its end.
+        const box = await tab.evaluate((s) => {
+          const paper = document.querySelectorAll('.paper')[1];
+          const sheet = paper.querySelectorAll('.page-sheet')[1].getBoundingClientRect();
+          const ps = [...paper.querySelectorAll('.tiptap > p')];
+          const k = ps.findIndex((p) => p.getBoundingClientRect().top >= sheet.top - 1);
+          const p = ps[Math.max(0, k - 2 + (s % 3))];
+          p.scrollIntoView({ block: 'center' });
+          const r = p.getBoundingClientRect();
+          return { x: r.left + 4, y: r.top + r.height / 2 };
+        }, s);
+        await tab.mouse.click(box.x, box.y);
+        await tab.keyboard.press('End');
+        if (s % 3 === 0) { await tab.keyboard.press('Enter'); await tab.keyboard.type(`Split ${s}`); }
+        else if (s % 3 === 1) await tab.keyboard.type(' grow'.repeat(18));
+        else await tab.keyboard.press(`${MOD}+z`);
+        await settle(tab, true, 30_000, 800);
+        const diff = await compare();
+        const second = diff || differences(await tab.evaluate(painted, 1), await fresh.evaluate(painted, 0));
+        if (second) { off.push(`step ${s + 1}: ${diff ? `first pane: ${diff}` : `second pane: ${second}`}`); break; }
+      }
+      check(off.length === 0, `edits in the split view's second pane: both panes paint as afresh (${off.join(' | ')})`);
+      await ribbon(tab, 'view', 'splitView');
+    }
+    // A face that lands after the columns flow planned its fragments with the fallback's
+    // lines: the plans must go with the font, or the columns keep the fallback's cuts.
+    if (want('fontLate')) {
+      const { doc, store } = DOCS.columns();
+      await open(tab, doc, store);
+      await open(fresh, doc, store);
+      synced = JSON.stringify(await setup());
+      await tab.route('**/Carlito-*', async (r) => { await new Promise((ok) => setTimeout(ok, 2500)); await r.continue(); });
+      try {
+        await tab.evaluate((sel) => document.querySelector(sel).editor.chain().selectAll().setFontFamily('Calibri').run(), ED);
+        // The flow plans with the fallback before the face arrives.
+        await tab.waitForTimeout(1200);
+        const early = await tab.evaluate(() => document.fonts.status);
+        await settle(tab, true, 30_000, 800);
+        const diff = await compare();
+        check(!diff && early === 'loading', `a face landing after the columns were planned: the pages paint as afresh (fonts ${early} at the first plan; ${diff})`);
+      } finally {
+        await tab.unroute('**/Carlito-*');
+      }
+    }
     // A layout gone wrong with nothing to answer (a rule no pass knows of, drawn here as a
     // block above the break grown by what the first block below it gave up) is set right in
     // the pause after the next edit, even one the pause skips because no block moved.
-    if (!only || only === 'heal') {
+    if (want('heal')) {
       const doc = { type: 'doc', content: Array.from({ length: 64 }, (_, i) => para(`Heal ${i}`)) };
       await open(tab, doc);
       // Where page 1's lowest block ends, in document px from the sheet's top: as opened, it
@@ -387,6 +769,9 @@ export async function layoutConsistency(browser, port, check, pageErrors) {
       });
       await tab.waitForTimeout(500);
       const broken = await overhang();
+      // The page's own rule sees it too, as it must every edit's.
+      const flagged = await tab.evaluate(pageProblems, ED);
+      check(flagged.some((p) => /bottom margin|gap below/.test(p)), `a block pushed into the bottom margin breaks the page's rule (${flagged.slice(0, 2).join('; ')})`);
       // A letter into the document's first block: as tall as before, far above the break.
       await focusAt(3);
       await tab.keyboard.type('x');
@@ -397,7 +782,7 @@ export async function layoutConsistency(browser, port, check, pageErrors) {
     }
     // What changes the layout without a document edit must set a pass going all the same:
     // after each, the pages paint as the document opened afresh with the same setup does.
-    if (!only || only === 'triggers') {
+    if (want('triggers')) {
       const ribbon = async (tabId, cmd, item) => {
         await tab.click(`#ribbon-tab-${tabId}`);
         await tab.click(`[data-cmd="${cmd}"]`);
@@ -415,6 +800,13 @@ export async function layoutConsistency(browser, port, check, pageErrors) {
         ['line numbers', () => ribbon('layout', 'lineNumbers', '.ribbon-menu button:nth-child(3)')],
         ['no line numbers', () => ribbon('layout', 'lineNumbers', '.ribbon-menu button:nth-child(1)')],
         ['hyphenation', () => ribbon('layout', 'hyphenation')],
+        // Hyphenated by another language's patterns.
+        ['the document language', async () => {
+          await tab.click('.statusbar .lang-picker');
+          const layer = tab.locator('.statusbar .menu-layer');
+          await layer.locator('.cm-subwrap > button').click();
+          await layer.locator('.cm-sub').getByRole('menuitem', { name: /Deutsch|German/ }).first().click();
+        }],
         ['draft view and back', () => ribbon('view', 'view-draft').then(() => ribbon('view', 'view-print'))],
         ['web view and back', () => ribbon('view', 'view-web').then(() => ribbon('view', 'view-print'))],
         ['formatting marks', () => tab.keyboard.press('Control+F10')],
@@ -425,7 +817,8 @@ export async function layoutConsistency(browser, port, check, pageErrors) {
           for (let i = 0; i < 3; i++) await tab.keyboard.press('Enter');
           await tab.keyboard.press('Escape');
         }],
-        ['a face still to load', () => tab.evaluate((sel) => document.querySelector(sel).editor.chain().selectAll().setFontFamily('Carlito').run(), ED)],
+        // Calibri is the bundled face's family (Carlito's files): a family no face declares loads nothing.
+        ['a face still to load', () => tab.evaluate((sel) => document.querySelector(sel).editor.chain().selectAll().setFontFamily('Calibri').run(), ED)],
       ];
       // Long words, so hyphenation moves line breaks; paragraphs of several lines, so a page splits one.
       const doc = { type: 'doc', content: Array.from({ length: 30 }, (_, i) => para(`Trigger ${i} extraordinarily comprehensive internationalization `.repeat(i % 3 ? 7 : 3))) };
@@ -441,10 +834,9 @@ export async function layoutConsistency(browser, port, check, pageErrors) {
       }
       check(off.length === 0, `after each change of layout without an edit the pages paint as afresh (${TRIGGERS.length} triggers${off.length ? `: ${off.join(' | ')}` : ''})`);
     }
-    } finally {
-      await ctxA.close();
-      await ctxB.close();
-    }
+  } finally {
+    await ctxA.close();
+    await ctxB.close();
   }
 }
 
