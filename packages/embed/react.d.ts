@@ -8,6 +8,8 @@ export interface EdenTextProps extends EdenTextSettings, Omit<HTMLAttributes<HTM
   url?: string;
   /** 'lazy' (default) loads the editor once it nears the viewport, 'eager' at once. */
   loading?: 'lazy' | 'eager';
+  /** The first `load` follows `onReady`: the start screen waits for it (sent within 10 s, then 30 s at most). Read at mount. */
+  awaitLoad?: boolean;
   onReady?: (editor: EdenTextFrame) => void;
   onDirty?: (dirty: boolean) => void;
   /** The reader pressed Save or Ctrl+S. */

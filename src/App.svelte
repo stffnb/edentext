@@ -36,7 +36,7 @@
   import { repairContent, repairZones } from './lib/import/repairContent';
   import en from './lib/i18n/locales/en';
   import { PASTE_NOTICE_EVENT, dropOrphanPictures, holdsPictureSquare, withoutPictureSquares } from './lib/editor/paste';
-  import { blockPages, getPageBreakDebug, isPaginating } from './lib/editor/extensions/pageBreaks';
+  import { blockPages, getPageBreakDebug, isLayingOut, isPaginating } from './lib/editor/extensions/pageBreaks';
   import { RECORDING, settledDoc } from './lib/editor/extensions/trackChanges';
   import { getColumnsFlowDebug } from './lib/editor/extensions/columnsFlow';
   import { getTextBoxDebug, withRenderedBoxHeights } from './lib/editor/extensions/textBox';
@@ -45,7 +45,7 @@
   import { getFrameDebug, renumberCaptions } from './lib/editor/extensions/caption';
   import { getColorDebug } from './lib/utils/colorDebug';
   import { CHUNK_FAILURE, reportLoadFailure } from './lib/utils/loadFailure';
-  import { splashShown } from './lib/utils/splash';
+  import { splashShown, holdSplash } from './lib/utils/splash';
   import { afterFonts } from './lib/utils/warmUp';
   import { historySteps, resetHistoryLog } from './lib/utils/historyLog.svelte';
   import { undoBackend } from './lib/editor/undo';
@@ -79,7 +79,7 @@
   import { loadDocProperties, saveDocProperties, EMPTY_DOC_PROPERTIES, type DocProperties } from './lib/storage/docProperties';
   import { authorName, userName, setUserName } from './lib/storage/userName.svelte';
   import { uiScale } from './lib/storage/uiScale.svelte';
-  import { embedded, collabKey } from './lib/embed/mode';
+  import { embedded, collabKey, hostStart } from './lib/embed/mode';
   import CollabDialog, { type CollabNotice } from './lib/components/CollabDialog.svelte';
   import CollabPeople from './lib/components/CollabPeople.svelte';
   import CollabNews from './lib/components/CollabNews.svelte';
@@ -2537,16 +2537,46 @@
     return { bytes: await protect(await fileBytes(kind, json), docPassword), mime: mimeOf(kind), name: fileNameFor(kind, json) };
   }
 
+  // A host that announced its first document (`awaitLoad`) keeps the start screen up until that
+  // `load` (or `new`) is laid out and painted: the load is to start within FIRST_LOAD_MS of the
+  // editor's start, and is waited for LOADING_MS from its arrival at most (a slow line's chunks).
+  const FIRST_LOAD_MS = 10_000;
+  const LOADING_MS = 30_000;
+  let documentIn: (() => void) | null = null;
+  let documentLimit: ReturnType<typeof setTimeout> | undefined;
+  if (hostStart.awaitLoad) {
+    holdSplash(new Promise<void>((r) => { documentIn = r; documentLimit = setTimeout(r, FIRST_LOAD_MS); }), true);
+  }
+  function firstLoadStarted(): void {
+    if (!documentIn) return;
+    clearTimeout(documentLimit);
+    documentLimit = setTimeout(documentIn, LOADING_MS);
+  }
+  async function firstDocumentShown(): Promise<void> {
+    if (!documentIn) return;
+    const frame = () => new Promise((r) => { requestAnimationFrame(r); setTimeout(r, 100); });
+    for (let i = 0; i < 100 && editor && isLayingOut(editor.view); i++) await frame();
+    await frame();
+    await frame();
+    clearTimeout(documentLimit);
+    documentIn?.();
+    documentIn = null;
+  }
+
   let bridged = false;
   $effect(() => {
     if (!embedded || !editor || bridged) return;
     bridged = true;
     void startBridge({
       configure: configureEmbed,
-      load: (bytes, name) => applyImport(bytes, null, name, { warn: (warnings) => notify('warning', { warnings }) }),
+      load: (bytes, name) => {
+        firstLoadStarted();
+        return applyImport(bytes, null, name, { warn: (warnings) => notify('warning', { warnings }) }).finally(() => void firstDocumentShown());
+      },
       newDocument: (name) => {
         startBlank();
         if (name !== undefined) { documentName = name; markSaved(); }
+        void firstDocumentShown();
       },
       exportAs: exportForHost,
       // The host has stored what it exported: the document now has a file behind it.

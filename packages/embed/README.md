@@ -12,7 +12,7 @@ npx edentext-copy public/edentext
 ```js
 import { EdenTextFrame } from '@edentext/embed';
 
-const ed = new EdenTextFrame(document.getElementById('editor'), { user: 'Jane Doe', ai: false });
+const ed = new EdenTextFrame(document.getElementById('editor'), { user: 'Jane Doe', ai: false, awaitLoad: true });
 await ed.ready;
 await ed.load(await (await fetch('/files/42')).blob(), 'letter.docx');
 ed.on('saveRequest', async () => {
@@ -24,7 +24,10 @@ ed.on('saveRequest', async () => {
 The container needs a height. `url` points at the editor, `/edentext/` by default; the
 other options are `user`, `locale`, `theme`, `chrome`, `ruler` (`false` hides both rulers), `name`, `accent`, `ai`
 (`false` keeps document text away from AI providers), `spelling` (`false` switches the spell check off)
-and `defaults` (starting values for the reader's own settings, such as `{ unit: 'in', zoom: 'pageWidth' }`). The full protocol is in
+and `defaults` (starting values for the reader's own settings, such as `{ unit: 'in', zoom: 'pageWidth' }`).
+`theme` and `locale` given here hold from the start screen's first frame. If you call `load` right after
+`ready`, pass `awaitLoad: true` too: the start screen then stays until that document is in (sent within 10 s, then 30 s at most),
+so nobody sees an empty editor first. The full protocol is in
 [docs/architecture/embed.md](https://github.com/stffnb/edentext/blob/main/docs/architecture/embed.md).
 
 ## Custom element (Vue, Svelte, Angular, plain HTML)

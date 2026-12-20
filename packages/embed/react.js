@@ -8,7 +8,7 @@ import { EdenTextFrame } from './index.js';
 const SETTINGS = ['user', 'locale', 'theme', 'chrome', 'ruler', 'name', 'accent', 'ai', 'dictation', 'grammar', 'spelling', 'templates', 'defaults'];
 
 export const EdenText = forwardRef(function EdenText(props, ref) {
-  const { url, loading, onReady, onDirty, onSaveRequest, onWarning, onTemplate, onError, ...rest } = props;
+  const { url, loading, awaitLoad, onReady, onDirty, onSaveRequest, onWarning, onTemplate, onError, ...rest } = props;
   const settings = {};
   const attrs = {};
   for (const [k, v] of Object.entries(rest)) {
@@ -18,11 +18,11 @@ export const EdenText = forwardRef(function EdenText(props, ref) {
   const box = useRef(null);
   const frame = useRef(null);
   const latest = useRef({});
-  latest.current = { settings, key, onReady, onDirty, onSaveRequest, onWarning, onTemplate, onError };
+  latest.current = { settings, key, awaitLoad, onReady, onDirty, onSaveRequest, onWarning, onTemplate, onError };
 
   // One iframe per url. Strict Mode's second mount builds a fresh one after the first is gone.
   useEffect(() => {
-    const ed = new EdenTextFrame(box.current, { url, loading, ...latest.current.settings });
+    const ed = new EdenTextFrame(box.current, { url, loading, awaitLoad: latest.current.awaitLoad, ...latest.current.settings });
     ed.sent = latest.current.key;
     frame.current = ed;
     const live = () => frame.current === ed;

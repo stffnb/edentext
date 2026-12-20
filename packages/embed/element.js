@@ -24,6 +24,7 @@ export class EdenTextElement extends Base {
     const frame = new EdenTextFrame(this, {
       url: this.getAttribute('url') ?? undefined,
       loading: this.getAttribute('loading') === 'eager' ? 'eager' : 'lazy',
+      awaitLoad: this.hasAttribute('await-load') && this.getAttribute('await-load') !== 'false',
       ...settings,
     });
     this.#frame = frame;

@@ -123,6 +123,13 @@ export interface EdenTextOptions extends EdenTextSettings {
    * then. 'eager': it loads with the host page.
    */
   loading?: 'lazy' | 'eager';
+  /**
+   * true: the host calls `load` once `ready` resolves, and the start screen stays up until
+   * that document is laid out and painted (or `newDocument` is called), so the
+   * reader never sees an empty document first. A `load` not sent within 10 s of `ready` no longer
+   * holds it, and one sent is waited for 30 s at most. Without it the start screen goes when the editor is up.
+   */
+  awaitLoad?: boolean;
 }
 
 export interface EdenTextEvents {

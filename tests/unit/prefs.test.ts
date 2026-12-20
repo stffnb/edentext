@@ -96,5 +96,9 @@ describe('storage access', () => {
     expect((await start('?theme=allBlack&locale=de'))[0]).not.toBe('allBlack');
     expect(Object.keys(localStorage).sort()).toEqual(['embed:edentext-app-language', 'embed:edentext-theme']);
     expect(localStorage.getItem('embed:edentext-theme')).toBe('light');
+    await load('?embed=1&awaitLoad=1');
+    expect((await import('../../src/lib/embed/mode')).hostStart.awaitLoad).toBe(true);
+    await load('?awaitLoad=1');
+    expect((await import('../../src/lib/embed/mode')).hostStart.awaitLoad).toBe(false);
   });
 });

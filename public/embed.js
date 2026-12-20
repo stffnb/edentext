@@ -17,16 +17,18 @@ export class EdenTextFrame {
 
   /**
    * @param {HTMLElement} container where the iframe goes
-   * @param {{ url?: string, loading?: 'lazy' | 'eager', user?: string, locale?: string, theme?: string, chrome?: string, ruler?: boolean, name?: string, accent?: string, ai?: boolean | object, dictation?: boolean | object, grammar?: object, spelling?: boolean | object, templates?: boolean | object, defaults?: object }} [options]
+   * @param {{ url?: string, loading?: 'lazy' | 'eager', awaitLoad?: boolean, user?: string, locale?: string, theme?: string, chrome?: string, ruler?: boolean, name?: string, accent?: string, ai?: boolean | object, dictation?: boolean | object, grammar?: object, spelling?: boolean | object, templates?: boolean | object, defaults?: object }} [options]
    *   `url`: the EdenText instance, by default the one serving this file. `loading`: 'lazy'
-   *   (default) loads the editor once the iframe nears the viewport, 'eager' at once. Types: embed.d.ts.
+   *   (default) loads the editor once the iframe nears the viewport, 'eager' at once. `awaitLoad`:
+   *   a first `load` follows `ready`, which the start screen waits for (sent within 10 s, done within 30 s). Types: embed.d.ts.
    */
-  constructor(container, { url, loading = 'lazy', ...settings } = {}) {
+  constructor(container, { url, loading = 'lazy', awaitLoad = false, ...settings } = {}) {
     const src = new URL(url ?? defaultUrl(), location.href);
     src.searchParams.set('embed', '1');
     // The start screen paints before `init` arrives: what it shows rides in the address.
     if (typeof settings.theme === 'string') src.searchParams.set('theme', settings.theme);
     if (typeof settings.locale === 'string') src.searchParams.set('locale', settings.locale);
+    if (awaitLoad) src.searchParams.set('awaitLoad', '1');
     this.#origin = src.origin;
     const frame = document.createElement('iframe');
     frame.src = src.href;

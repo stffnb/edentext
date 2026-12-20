@@ -14,15 +14,17 @@ const UNSEEN_MS = 250;
 const SEEN_RATIO = 0.99;
 
 const held: Promise<unknown>[] = [];
+const waits: Promise<unknown>[] = [];
 
 /** Whether the start screen is up, so loading ahead behind it costs the visitor nothing. */
 export function splashShown(): boolean {
   return !!document.getElementById('splash') && !document.documentElement.classList.contains('no-splash');
 }
 
-/** Keeps the start screen up until `work` settles, LIMIT_MS from the navigation at most. */
-export function holdSplash(work: Promise<unknown>): void {
-  held.push(work.catch(() => {}));
+/** Keeps the start screen up until `work` settles: LIMIT_MS from the navigation at most, unless
+ *  `ownLimit` says the work ends itself in time. */
+export function holdSplash(work: Promise<unknown>, ownLimit = false): void {
+  (ownLimit ? waits : held).push(work.catch(() => {}));
 }
 
 /**
@@ -89,7 +91,7 @@ function settle(el: HTMLElement, seenAt?: number): void {
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
     const fade = still ? 0 : FADE_MS;
     const at = (from: number, ms: number) => new Promise((r) => setTimeout(r, Math.max(0, from + ms - fade - performance.now())));
-    void Promise.all([at(painted, SHOW_MS), Promise.race([Promise.all(held), at(0, LIMIT_MS)])]).then(() => {
+    void Promise.all([at(painted, SHOW_MS), Promise.race([Promise.all(held), at(0, LIMIT_MS)]), ...waits]).then(() => {
       if (document.hidden || !fade) return el.remove();
       el.classList.add('gone');
       // A page not being drawn runs no transition; the timer removes it all the same.
