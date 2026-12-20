@@ -32,8 +32,6 @@ const FLOW_TX = 'columnsFlowTx';
 // ignores line quantization, so leave a little headroom.
 const SAFETY_PX = 16;
 const MIN_BLOCK_PX = 16;
-// How far the same blocks measure apart in a joined and a cut fragment (see `bounced`).
-const BOUNCE_PX = 2;
 // Height slack on the open last fragment: a freshly typed line must still fit
 // column 1 before the next pass grows the decoration, or every line flashes into
 // column 2 for one frame.
@@ -305,15 +303,6 @@ export const ColumnsFlow = Extension.create({
     // the very boundary the join removed — measured: four boundaries flip-flopping for
     // as long as the budget lasts. The join that undoes a split(pos) sits at pos + 1.
     const splitAt = new Set<number>();
-    // A head the overflow split handed straight back after its join, with the room the
-    // fragment had then. The same blocks measure a px or two taller in the joined fragment
-    // than in the cut one, so a head that fits by less than that joins, splits, joins again
-    // (measured: 393.71 + 9.20 against 402.93 cut, 404.50 joined) — for as long as the
-    // budget lasts, each external change starting it over, and it may stop joined, its
-    // lines past the page. Such a head is pulled back only once the room grew past that
-    // wavering; a new head (an edit in it) is judged afresh.
-    let bounced = new WeakMap<PMNode, number>();
-    let lastJoin: { head: PMNode; used: number } | null = null;
     let decorations = DecorationSet.empty;
 
     const plugin = new Plugin<number>({
@@ -642,7 +631,6 @@ export const ColumnsFlow = Extension.create({
               const typesAfter = [{ type: node.type, attrs: node.attrs }];
               if (!canSplit(editorView.state.doc, boundary, 1, typesAfter)) continue;
               splitAt.add(boundary + 1);
-              if (lastJoin && lastJoin.head === node.child(k)) bounced.set(lastJoin.head, lastJoin.used);
               dispatchFlow(editorView.state.tr.split(boundary, 1, typesAfter));
               done(false);
               continue;
@@ -662,10 +650,7 @@ export const ColumnsFlow = Extension.create({
               const used = isColumnBreak(nextFirst)
                 ? nextColumnTop(usedPerColumn * count, available - SAFETY_PX) / count
                 : usedPerColumn;
-              const back = bounced.get(next.node.child(0));
-              if (back !== undefined && used > back - BOUNCE_PX) continue;
               if (used + need <= available - SAFETY_PX && canJoin(editorView.state.doc, joinPos)) {
-                lastJoin = { head: next.node.child(0), used };
                 // Depth 2 rejoins the split paragraph in the same step.
                 const tr = editorView.state.tr;
                 try {
@@ -1092,7 +1077,7 @@ export const ColumnsFlow = Extension.create({
           relaid.set(el, { node, decos, scale });
           relayoutCells(el);
         }
-        const onFonts = () => { fontsLanded = true; relaid = new WeakMap(); planned = new WeakMap(); bounced = new WeakMap(); schedule(); };
+        const onFonts = () => { fontsLanded = true; relaid = new WeakMap(); planned = new WeakMap(); schedule(); };
         const fontSet = typeof document === 'undefined' ? undefined : document.fonts;
         fontSet?.addEventListener?.('loadingdone', onFonts);
 
