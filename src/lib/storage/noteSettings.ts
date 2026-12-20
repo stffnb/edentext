@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
 import { docKey, docStore } from './docScope';
+import { normalizeColor } from '../utils/color';
 
 const KEY = docKey('edentext-notes');
 
@@ -159,7 +160,9 @@ export function applyNoteVars(s: NoteSettings): void {
   root.setProperty('--note-sep-below', `${s.separator.spaceBelowCm}cm`);
   root.setProperty('--note-sep-weight', `${s.separator.weightPt}pt`);
   root.setProperty('--note-sep-rel-width', `${s.separator.relWidthPercent}%`);
-  root.setProperty('--note-sep-color', s.separator.color);
+  // Plain black is left to editor.css, which draws an automatic line in the text's colour.
+  if (normalizeColor(s.separator.color) === '#000000') root.removeProperty('--note-sep-color');
+  else root.setProperty('--note-sep-color', s.separator.color);
   root.setProperty('--note-sep-align', s.separator.align);
   // "Collect at end of document": the footnotes leave the page foot and flow with the
   // endnote list. editor.css takes them out of `position: absolute` from this, which is

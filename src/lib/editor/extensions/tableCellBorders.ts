@@ -47,10 +47,12 @@ export type Diagonal = (typeof DIAGONALS)[number];
 
 // The cell's background drawing its diagonals: an SVG stretched over the cell, whose
 // stroke keeps its width (`non-scaling-stroke`) however the cell is shaped.
-export function diagonalBackground(down: string | null | undefined, up: string | null | undefined): string | null {
+// `black` recolours a plain black line: the allBlack theme's light copy (autoDiagonal).
+export function diagonalBackground(down: string | null | undefined, up: string | null | undefined, black?: string): string | null {
   const line = (value: string | null | undefined, y1: number, y2: number) => {
-    const b = parseBorderAttr(value);
-    if (!b || b === 'none') return '';
+    const parsed = parseBorderAttr(value);
+    if (!parsed || parsed === 'none') return '';
+    const b = black && parsed.color === DEFAULT_BORDER_COLOR ? { ...parsed, color: black } : parsed;
     const dash = b.line === 'dashed' ? ` stroke-dasharray='${3 * paintedPx(b)} ${2 * paintedPx(b)}'` : b.line === 'dotted' ? ` stroke-dasharray='${paintedPx(b)}'` : '';
     return `<line x1='0' y1='${y1}' x2='100' y2='${y2}' stroke='${b.color}' stroke-width='${paintedPx(b)}'${dash} vector-effect='non-scaling-stroke'/>`;
   };
@@ -61,6 +63,15 @@ export function diagonalBackground(down: string | null | undefined, up: string |
 }
 
 export type BorderSide = (typeof BORDER_SIDES)[number];
+
+// The allBlack theme's page text colour (global.css), which a plain black line takes there.
+// An SVG background reaches no custom property, so a black diagonal comes in a light copy
+// too, as `--diag-auto`, which only that theme draws (editor.css). A decoration: never saved.
+export const AUTO_LINE_ON_DARK = '#E6EDF3';
+export function autoDiagonal(down: string | null | undefined, up: string | null | undefined): string | null {
+  const black = (v: string | null | undefined) => { const b = parseBorderAttr(v); return !!b && b !== 'none' && b.color === DEFAULT_BORDER_COLOR; };
+  return black(down) || black(up) ? diagonalBackground(down, up, AUTO_LINE_ON_DARK) : null;
+}
 
 declare module '@tiptap/core' {
   interface Commands<ReturnType> {
@@ -167,6 +178,8 @@ function rowEdges(block: PMNode): BlockDeco[] {
       if (seen.has(offset)) return;
       seen.add(offset);
       const cell = table.nodeAt(offset)!;
+      const diag = autoDiagonal(cell.attrs.diagonalDown, cell.attrs.diagonalUp);
+      if (diag) decos.push({ from: pos + 1 + offset, to: pos + 1 + offset + cell.nodeSize, attrs: { style: `--diag-auto: ${diag}` } });
       const rect = map.findCell(offset);
       const row = table.child(rect.top);
       if (row.attrs.fixedHeight) return;

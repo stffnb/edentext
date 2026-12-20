@@ -2713,8 +2713,8 @@ import type { PageVAlign } from '../storage/pageVAlign';
     background: var(--color-page-bg);
   }
   .table-break-band.lines {
-    border-top: 1px solid #000;
-    border-bottom: 1px solid #000;
+    border-top: 1px solid var(--color-auto-line, #000);
+    border-bottom: 1px solid var(--color-auto-line, #000);
     /* Fill matches the table's content box so the close/open lines align with its
        start/end borders. The outer L/R borders sit 0.5px into the margins, so two
        horizontal box-shadows paint 1px beyond each side to swallow those slivers. */

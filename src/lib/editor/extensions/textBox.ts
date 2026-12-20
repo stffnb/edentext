@@ -1026,6 +1026,8 @@ class TextBoxView {
     const fill = normalizeColor(a.fillColor);
     const strokeColor = normalizeColor(a.strokeColor);
     this.rotor.style.background = !poly && !line && fill ? fillCss(a, fill) : 'transparent';
+    // Plain black is an automatic line, which the allBlack theme draws light (editor.css).
+    this.rotor.toggleAttribute('data-auto-line', strokeColor === '#000000');
     this.rotor.style.border = !poly && !line && strokeColor
       ? `${a.strokeWidthPt * PX_PER_PT}px ${dashBorder(a.strokeDash)} ${strokeColor}`
       : 'none';

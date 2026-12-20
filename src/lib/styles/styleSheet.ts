@@ -689,6 +689,19 @@ function hiddenRules(selector: string, block: boolean): string[] {
 // The document stylesheet: one rule per style, keyed by the block's data-style attr,
 // plus per-level fallbacks for headings that carry no style name (imported documents).
 // Specificity beats editor.css's `.paper .tiptap hN`; inline attrs/marks still win.
+// A style's lines in plain black are automatic ones: the allBlack theme draws them in the
+// text's colour (editor.css --color-auto-line), as it does a block's own.
+function autoLineDeclarations(r: ResolvedStyle): string[] {
+  const out: string[] = [];
+  for (const [key, side] of [['borderTop', 'top'], ['borderRight', 'right'], ['borderBottom', 'bottom'], ['borderLeft', 'left']] as const) {
+    const b = parseBorderAttr(r.para[key]);
+    if (b && b !== 'none' && b.color === '#000000') out.push(`border-${side}-color: var(--color-auto-line)`);
+  }
+  const l = (r.text.underline || r.text.strike) ? styleLine(r.text.underline) ?? styleLine(r.text.strike) : null;
+  if (l?.color && normalizeColor(l.color) === '#000000') out.push('text-decoration-color: var(--color-auto-line)');
+  return out;
+}
+
 export function styleCss(sheet: StyleSheet): string {
   const rules: string[] = [];
   for (const style of Object.values(sheet.character ?? {})) {
@@ -698,6 +711,8 @@ export function styleCss(sheet: StyleSheet): string {
     if (resolved.text.hidden) rules.push(...hiddenRules(attr, false));
     if (!decls.length) continue;
     rules.push(`.paper .tiptap ${attr} {\n  ${decls.join(';\n  ')};\n}`);
+    const auto = autoLineDeclarations(resolved);
+    if (auto.length) rules.push(`[data-theme="allBlack"] .paper .tiptap ${attr} {\n  ${auto.join(';\n  ')};\n}`);
   }
   for (const style of Object.values(sheet.paragraph)) {
     const resolved = resolveStyle(sheet, style.name);
@@ -717,6 +732,8 @@ export function styleCss(sheet: StyleSheet): string {
     // the rest in; :where keeps the selector's weight what it was.
     if (style.name === DEFAULT_STYLE) selectors.push('.paper .tiptap p:not([data-style]):where(:not(.hf-zone *))', '.paper .tiptap .toc');
     rules.push(`${selectors.join(',\n')} {\n  ${decls.join(';\n  ')};\n}`);
+    const auto = autoLineDeclarations(resolved);
+    if (auto.length) rules.push(`${selectors.map((s) => `[data-theme="allBlack"] ${s}`).join(',\n')} {\n  ${auto.join(';\n  ')};\n}`);
     // Blocks of one ruled style in a row are one box (editor.css data-pjoin-*): the rule
     // and its gap are drawn above the first and below the last only.
     const p = resolved.para;

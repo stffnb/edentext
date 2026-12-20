@@ -4,6 +4,7 @@
   import { cmToPx, type PageMargins } from '../storage/pageMargins';
   import { pictureMarkSize, type PageDecor } from '../storage/pageDecor';
   import { IDB_SRC, shownSrc } from '../storage/imageStore';
+  import { normalizeColor } from '../utils/color';
 
   // The page's border and watermark, one box per page — the background itself is a
   // custom property on .paper, which already paints the sheet. Geometry is unscaled
@@ -71,6 +72,7 @@
       {@const ring = inset(p)}
       <div
         class="page-border"
+        data-auto-line={normalizeColor(decor.border.color) === '#000000' ? '' : null}
         style="top: {box.top + ring.top}px; left: {box.left + ring.left}px;
                width: {box.width - ring.left - ring.right}px;
                height: {box.height - ring.top - ring.bottom}px;

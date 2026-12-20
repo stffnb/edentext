@@ -166,6 +166,13 @@
   --color-field-shade: rgba(0, 0, 0, 0.08);
 }
 
+/* A line the document leaves automatic (black) draws in the text's colour: on the allBlack
+   sheet black shows nothing. Resolved on the sheet, so the PDF holder's black page text
+   (export/pdf.ts) wins there; the print page is light. The overrides are below the
+   allBlack text rule. */
+.paper { --color-auto-line: #000; }
+[data-theme="allBlack"] .paper { --color-auto-line: var(--color-page-text); }
+
 /* The allBlack theme paints the sheet itself dark, so black on black shows nothing. */
 [data-theme="allBlack"] .paper.field-shading {
   --color-field-shade: rgba(255, 255, 255, 0.14);
@@ -697,7 +704,7 @@
   height: max(1px, var(--note-sep-weight));
   /* The two non-length values carry their own default: only a registered property
      takes one from @property, and the dialog writes all of them onto :root. */
-  background-image: linear-gradient(var(--note-sep-color, #000), var(--note-sep-color, #000));
+  background-image: linear-gradient(var(--note-sep-color, var(--color-auto-line)), var(--note-sep-color, var(--color-auto-line)));
   background-size: var(--note-sep-rel-width, 25%) 100%;
   background-repeat: no-repeat;
   background-position: var(--note-sep-align, left) top;
@@ -1844,7 +1851,7 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
 
 .paper .tiptap td,
 .paper .tiptap th {
-  border: 1px solid #000;
+  border: 1px solid var(--color-auto-line);
   padding: var(--row-pad-t, var(--cell-pad-t, 0px)) var(--cell-pad-r, 0.19cm) var(--row-pad-b, var(--cell-pad-b, 0px)) var(--cell-pad-l, 0.19cm);
   /* A painted border is a whole pixel wide whatever the file declares, so the excess
      comes off the padding — else a long table grows a line every few rows
@@ -1918,8 +1925,8 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
    left borders and margins on the right. By attribute, as :dir() is lowered to languages. */
 .paper .tiptap table[dir='rtl'] > tbody > tr > :is(td, th),
 :is(.tiptap-host, .hf-zone)[dir='rtl'] .tiptap table:not([dir]) > tbody > tr > :is(td, th) {
-  border-left: var(--cell-b-r, 1px solid #000) !important;
-  border-right: var(--cell-b-l, 1px solid #000) !important;
+  border-left: var(--cell-b-r, 1px solid var(--color-auto-line)) !important;
+  border-right: var(--cell-b-l, 1px solid var(--color-auto-line)) !important;
   padding-left: calc(var(--cell-pad-r, 0.19cm) - var(--cell-trim-r, 0px));
   padding-right: calc(var(--cell-pad-l, 0.19cm) - var(--cell-trim-l, 0px));
 }
@@ -2914,6 +2921,35 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
 [data-theme="allBlack"] .tiptap [data-color] {
   color: var(--color-page-text) !important;
 }
+
+/* allBlack: lines a file sets in plain black draw as the automatic ones do (above); any
+   other colour keeps its own. !important beats the inline style. A mirrored table draws
+   a cell's left on the right (the rule before --cell-b-l). */
+[data-theme="allBlack"] .paper :is(td, th)[data-border-top$="#000000"] { border-top-color: var(--color-auto-line) !important; }
+[data-theme="allBlack"] .paper :is(td, th)[data-border-bottom$="#000000"] { border-bottom-color: var(--color-auto-line) !important; }
+[data-theme="allBlack"] .paper :is(td, th):not(:is(table[dir='rtl'], :is(.tiptap-host, .hf-zone)[dir='rtl'] table:not([dir])) > tbody > tr > *)[data-border-left$="#000000"],
+[data-theme="allBlack"] .paper :is(td, th):is(:is(table[dir='rtl'], :is(.tiptap-host, .hf-zone)[dir='rtl'] table:not([dir])) > tbody > tr > *)[data-border-right$="#000000"] {
+  border-left-color: var(--color-auto-line) !important;
+}
+[data-theme="allBlack"] .paper :is(td, th):not(:is(table[dir='rtl'], :is(.tiptap-host, .hf-zone)[dir='rtl'] table:not([dir])) > tbody > tr > *)[data-border-right$="#000000"],
+[data-theme="allBlack"] .paper :is(td, th):is(:is(table[dir='rtl'], :is(.tiptap-host, .hf-zone)[dir='rtl'] table:not([dir])) > tbody > tr > *)[data-border-left$="#000000"] {
+  border-right-color: var(--color-auto-line) !important;
+}
+/* A diagonal is an SVG background, which no custom property reaches: the cell carries a
+   light copy of it (tableCellBorders.ts), never in the PDF's clone. */
+[data-theme="allBlack"] .paper :is(td, th):not([data-pdf-export] *)[style*="--diag-auto"] { background-image: var(--diag-auto) !important; }
+[data-theme="allBlack"] .paper [data-pborder-top$="#000000"] { border-top-color: var(--color-auto-line) !important; }
+[data-theme="allBlack"] .paper [data-pborder-bottom$="#000000"] { border-bottom-color: var(--color-auto-line) !important; }
+[data-theme="allBlack"] .paper [data-pborder-left$="#000000"] { border-left-color: var(--color-auto-line) !important; }
+[data-theme="allBlack"] .paper [data-pborder-right$="#000000"] { border-right-color: var(--color-auto-line) !important; }
+[data-theme="allBlack"] .paper :is([data-text-border$="#000000"], .rb-auto-border) { border-color: var(--color-auto-line) !important; }
+[data-theme="allBlack"] .paper :is([style*="text-decoration-color: rgb(0, 0, 0)"], [style*="text-decoration-color: #000000"], .rb-auto-line) { text-decoration-color: var(--color-auto-line) !important; }
+[data-theme="allBlack"] .paper .textbox-rotor[data-auto-line] { border-color: var(--color-auto-line) !important; }
+[data-theme="allBlack"] .paper :is(.textbox-line, .textbox-outline) [stroke="#000000"] { stroke: var(--color-auto-line); }
+[data-theme="allBlack"] .paper .textbox-line [fill="#000000"] { fill: var(--color-auto-line); }
+[data-theme="allBlack"] .paper .page-border[data-auto-line] { border-color: var(--color-auto-line) !important; }
+/* A list's number takes its text's colour, which the theme forces above; the PDF keeps it. */
+[data-theme="allBlack"] .paper .tiptap li:not([data-pdf-export] *) { --marker-color: var(--color-page-text) !important; }
 
 /* The others' carets in a shared session (collab/carets.ts): a bar with the name above it,
    in a layer beside the text, so no caret splits a word and changes how a line breaks. */

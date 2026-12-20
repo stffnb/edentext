@@ -91,11 +91,14 @@ function attrsOf(b: Box, open: boolean, close: boolean): Record<string, string> 
   }
   if (b.border) {
     style.push(`border:${b.border}`, `padding:${b.pad}pt`);
+    // Plain black is an automatic line, which the allBlack theme draws light (editor.css).
+    if (b.border.endsWith(' #000000')) cls.push('rb-auto-border');
     // Adjacent pieces in one box draw it as one, as LibreOffice merges a run's borders.
     if (!open) style.push('border-inline-start:none', 'padding-inline-start:0');
     if (!close) style.push('border-inline-end:none', 'padding-inline-end:0');
   }
   if (b.bg) style.push(`background-color:${b.bg}`);
+  if ([b.under, b.strike].some((l) => l && normalizeColor(l.color) === '#000000')) cls.push('rb-auto-line');
   // Two lines of one shape share the piece; a strike of another shape gets a span of its own.
   if (b.under && b.strike && sameLine(b.under, b.strike)) style.push(...lineCss(b.under, 'underline line-through'));
   else if (b.under) style.push(...lineCss(b.under, 'underline'));
