@@ -72,8 +72,7 @@ src/
   styles/                   - global and editor CSS
 packages/                   - npm package sources; scripts/pack-npm.mjs, docs/architecture/embed.md
 charts/edentext/            - community-maintained Helm chart; test with bash scripts/test-helm-chart.sh
-desktop/, relay/            - Electron shell around dist/; collaboration relay. Own npm projects, see their CLAUDE.md
-site/                       - pages only edentext.app serves (product page, licensing page); the Pages deploy adds them to dist/ with scripts/add-site.mjs
+desktop/, relay/, site/     - Electron shell around dist/; collaboration relay (own npm projects, see their CLAUDE.md); pages only edentext.app serves, added to dist/ at deploy by scripts/add-site.mjs
 ```
 
 ## Where the detail lives
