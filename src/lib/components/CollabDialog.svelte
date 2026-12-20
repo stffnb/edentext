@@ -145,7 +145,7 @@
 >
   <div class="body">
     <header class="head">
-      <h2>{t().collab.title}</h2>
+      <span class="title"><span class="mark"><img src="favicon.svg" alt="" aria-hidden="true" width="22" height="22" /></span><h2>{t().collab.title}</h2></span>
       {#if view && !naming && !opening && !asking && SHORT_STATUS.has(view.status)}<span class="status" data-status={view.status}>{t().collab.status[view.status]}</span>{/if}
     </header>
     {#if naming}
@@ -308,6 +308,20 @@
     font-size: 0.85rem;
   }
   .head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  /* The logo opens the window: the plant on a soft round tile, as the rows' icons sit on theirs. */
+  .title { display: inline-flex; align-items: center; gap: 10px; min-width: 0; }
+  .mark {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    background: var(--w-accent-soft);
+    box-shadow: inset 0 0 0 1px var(--color-border);
+  }
+  .mark img { display: block; }
   h2 { font-size: 1.05rem; margin: 0; }
   /* Section labels: small capitals in the muted colour, the count beside. */
   h3 {
