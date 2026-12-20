@@ -11,7 +11,7 @@
 // lines, a table with a repeated header, a columns section, a landscape section with
 // first/even headers, footnotes.
 // run.mjs calls it; alone: `DOM_PORT=n node tests/dom/layoutConsistency.mjs`
-// (CONSISTENCY_ONLY=name runs one document, or 'heal'; CONSISTENCY_STEPS=n changes the steps per document).
+// (CONSISTENCY_ONLY=name runs one document, or 'heal' or 'triggers'; CONSISTENCY_STEPS=n changes the steps per document).
 import { pathToFileURL } from 'node:url';
 import { readFileSync } from 'node:fs';
 import { checker, collectErrors, openApp, previewServer, settle, MOD } from '../browser.mjs';
@@ -245,7 +245,7 @@ export async function layoutConsistency(browser, port, check, pageErrors) {
     // The edited tab's document, set afresh in the other tab, both painted.
     // The page setup the edited tab keeps beside its document (a section merged away drops its own).
     const setup = () => tab.evaluate(() => Object.fromEntries(Object.keys(localStorage)
-      .filter((k) => /^edentext-(hf-|header|footer|line-numbering|page-)/.test(k)).sort().map((k) => [k, localStorage.getItem(k)])));
+      .filter((k) => k.startsWith('edentext-') && k !== 'edentext-doc').sort().map((k) => [k, localStorage.getItem(k)])));
     let synced = '';
     const compare = async () => {
       const json = await tab.evaluate((sel) => document.querySelector(sel).editor.getJSON(), ED);
@@ -394,6 +394,52 @@ export async function layoutConsistency(browser, port, check, pageErrors) {
       const healed = await overhang();
       check(broken > line && healed < line,
         `a layout gone wrong without an edit to answer heals in the pause after the next one (page 1 reaching ${broken.toFixed(1)} px past its opened end, ${healed.toFixed(1)} after a letter elsewhere and a pause; a line ${line.toFixed(1)} px)`);
+    }
+    // What changes the layout without a document edit must set a pass going all the same:
+    // after each, the pages paint as the document opened afresh with the same setup does.
+    if (!only || only === 'triggers') {
+      const ribbon = async (tabId, cmd, item) => {
+        await tab.click(`#ribbon-tab-${tabId}`);
+        await tab.click(`[data-cmd="${cmd}"]`);
+        if (item) await tab.click(item);
+      };
+      const TRIGGERS = [
+        ['zoom in', () => ribbon('view', 'zoomIn').then(() => tab.click('[data-cmd="zoomIn"]'))],
+        ['zoom back', () => ribbon('view', 'zoomOut').then(() => tab.click('[data-cmd="zoomOut"]'))],
+        ['a narrower window', () => tab.setViewportSize({ width: 900, height: 700 })],
+        ['the window back', () => tab.setViewportSize({ width: 1400, height: 1000 })],
+        ['narrow margins', () => ribbon('layout', 'margins', '[data-cmd="margins-narrow"]')],
+        ['landscape', () => ribbon('layout', 'orientation', '[data-cmd="orientation-landscape"]')],
+        ['portrait', () => ribbon('layout', 'orientation', '[data-cmd="orientation-portrait"]')],
+        ['normal margins', () => ribbon('layout', 'margins', '[data-cmd="margins-normal"]')],
+        ['line numbers', () => ribbon('layout', 'lineNumbers', '.ribbon-menu button:nth-child(3)')],
+        ['no line numbers', () => ribbon('layout', 'lineNumbers', '.ribbon-menu button:nth-child(1)')],
+        ['hyphenation', () => ribbon('layout', 'hyphenation')],
+        ['draft view and back', () => ribbon('view', 'view-draft').then(() => ribbon('view', 'view-print'))],
+        ['web view and back', () => ribbon('view', 'view-web').then(() => ribbon('view', 'view-print'))],
+        ['formatting marks', () => tab.keyboard.press('Control+F10')],
+        ['a header of three lines', async () => {
+          await ribbon('insert', 'header');
+          await tab.waitForSelector('.hf-zone .tiptap[contenteditable="true"]', { timeout: 5000 });
+          await tab.keyboard.type('Head');
+          for (let i = 0; i < 3; i++) await tab.keyboard.press('Enter');
+          await tab.keyboard.press('Escape');
+        }],
+        ['a face still to load', () => tab.evaluate((sel) => document.querySelector(sel).editor.chain().selectAll().setFontFamily('Carlito').run(), ED)],
+      ];
+      // Long words, so hyphenation moves line breaks; paragraphs of several lines, so a page splits one.
+      const doc = { type: 'doc', content: Array.from({ length: 30 }, (_, i) => para(`Trigger ${i} extraordinarily comprehensive internationalization `.repeat(i % 3 ? 7 : 3))) };
+      await open(tab, doc);
+      await open(fresh, doc);
+      synced = JSON.stringify(await setup());
+      const off = [];
+      for (const [label, fire] of TRIGGERS) {
+        try { await fire(); } catch (err) { off.push(`${label}: could not fire (${String(err.message ?? err).split('\n')[0]})`); continue; }
+        await settle(tab, true, 30_000, 800);
+        const diff = await compare();
+        if (diff) off.push(`${label}: ${diff}`);
+      }
+      check(off.length === 0, `after each change of layout without an edit the pages paint as afresh (${TRIGGERS.length} triggers${off.length ? `: ${off.join(' | ')}` : ''})`);
     }
     } finally {
       await ctxA.close();

@@ -667,7 +667,8 @@ export const ColumnsFlow = Extension.create({
         // the plan cannot be drawn, which leaves the columns to the engine.
         // A spacer row's `table` is the table's position and `header` its repeated rows' count.
         type Drawn = { height: number; spacers: { pos: number; height: number; columns?: number; table?: number; header?: number }[] };
-        const planned = new WeakMap<PMNode, { sig: string; drawn: Drawn | null }>();
+        // A font landing re-breaks lines at the same heights, so it drops every plan.
+        let planned = new WeakMap<PMNode, { sig: string; drawn: Drawn | null }>();
         // A fragment whose plan spilled past its box once: the engine fills it from then on.
         const spilled = new WeakSet<PMNode>();
         function shift(drawn: Drawn | null, by: number): Drawn | null {
@@ -1068,7 +1069,7 @@ export const ColumnsFlow = Extension.create({
           relaid.set(el, { node, decos, scale });
           relayoutCells(el);
         }
-        const onFonts = () => { fontsLanded = true; relaid = new WeakMap(); schedule(); };
+        const onFonts = () => { fontsLanded = true; relaid = new WeakMap(); planned = new WeakMap(); schedule(); };
         const fontSet = typeof document === 'undefined' ? undefined : document.fonts;
         fontSet?.addEventListener?.('loadingdone', onFonts);
 

@@ -153,6 +153,8 @@ width. Every **widget** decoration therefore builds its DOM in a `toDOM` functio
 passed directly can only live in one of the two documents, and each view keeps taking it
 back from the other.
 
+**Layout without an edit.** What moves lines with no document change forces a pass (`FORCE_PAGE_RECALC`): page setup, header and footer heights, tab grid, direction, spacing model, line grid, hyphenation and the document language (whose patterns it hyphenates by), views, formatting marks, the style sheet, note settings, markup display, web view's width, and a font landing (`loadingdone`, which also drops the columns flow's plans: a face re-breaks lines at the same heights). Zoom, the window's size, line numbers and the squiggles move no line. `layoutConsistency.mjs` fires each (`triggers`) and holds the pages against the document opened afresh with the same setup; hyphenation set no pass going until it joined the list.
+
 **A pass keeps its spacers, and typing gets a pause.** The decoration set is mapped through
 every transaction (`apply`) and each spacer widget carries a `key` naming what it draws, so
 a pass that lands the same spacers keeps their DOM. Unmapped, an edit above them left every

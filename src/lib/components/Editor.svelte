@@ -593,6 +593,9 @@ import type { PageVAlign } from '../storage/pageVAlign';
     void spacingModel;
     // …and the line grid, which sets every line's height.
     void (lineGrid.on && lineGrid.pitchPt);
+    // …and automatic hyphenation, whose patterns follow the document language…
+    void hyphenate;
+    void documentLanguage;
     // …and the width of a space.
     void balanceSpaces;
     void justifyShrink;
