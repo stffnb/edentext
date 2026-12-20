@@ -76,8 +76,25 @@ describe('storage access', () => {
   it('reads the head script\'s preferences in the embedded namespace too', () => {
     const html = readFileSync('index.html', 'utf8');
     const lines = html.split('\n').filter((l) => /\b(localStorage|sessionStorage)\b/.test(l));
-    expect(lines.map((l) => l.trim())).toEqual(["const pref = (k) => localStorage.getItem((embed ? 'embed:' : '') + k);"]);
-    expect(html).toMatch(/pref\('edentext-theme'\)/);
-    expect(html).toMatch(/pref\('edentext-app-language'\)/);
+    expect(lines.map((l) => l.trim())).toEqual(["return h && known(h) ? h : localStorage.getItem((embed ? 'embed:' : '') + k);"]);
+    expect(html).toMatch(/pref\('edentext-theme', 'theme',/);
+    expect(html).toMatch(/pref\('edentext-app-language', 'locale',/);
+  });
+
+  // embed.js puts the host's theme and language in the frame's address, so they hold from the
+  // first paint; they win over the reader's stored choice, are never stored and count only embedded.
+  it('starts in the theme and language a host put in the frame\'s address', async () => {
+    const start = async (search: string) => {
+      await load(search);
+      return [(await import('../../src/lib/storage/theme')).loadTheme(), (await import('../../src/lib/storage/appLanguage')).loadAppLanguage()];
+    };
+    localStorage.setItem('embed:edentext-theme', 'light');
+    localStorage.setItem('embed:edentext-app-language', 'fr');
+    expect(await start('?embed=1&theme=dark&locale=de')).toEqual(['dark', 'de']);
+    expect(await start('?embed=1&theme=pink&locale=xx')).toEqual(['light', 'fr']);
+    expect(await start('?embed=1')).toEqual(['light', 'fr']);
+    expect((await start('?theme=allBlack&locale=de'))[0]).not.toBe('allBlack');
+    expect(Object.keys(localStorage).sort()).toEqual(['embed:edentext-app-language', 'embed:edentext-theme']);
+    expect(localStorage.getItem('embed:edentext-theme')).toBe('light');
   });
 });

@@ -34,10 +34,16 @@
          app's module loads; colours match --color-bg in src/styles/global.css. -->
     <script>
       // Embedded (`embed`, embed/mode.ts) the preferences live under `embed:` (storage/prefs.ts).
-      const embed = new URLSearchParams(location.search).has('embed');
-      const pref = (k) => localStorage.getItem((embed ? 'embed:' : '') + k);
+      const query = new URLSearchParams(location.search);
+      const embed = query.has('embed');
+      // A host's theme and language ride in the frame's address (embed.js) and win, unstored;
+      // an unknown one is ignored.
+      const pref = (k, host, known) => {
+        const h = embed && query.get(host);
+        return h && known(h) ? h : localStorage.getItem((embed ? 'embed:' : '') + k);
+      };
       try {
-        const t = pref('edentext-theme');
+        const t = pref('edentext-theme', 'theme', (t) => /^(light|dark|allBlack|auto)$/.test(t));
         document.documentElement.dataset.theme = t === 'light' || t === 'dark' || t === 'allBlack' ? t
           : matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
       } catch {}
@@ -79,7 +85,7 @@
       // build fills in the files (vite.config.ts), the choice follows appLanguage.ts.
       try {
         const catalogs = /*LOCALE_CHUNKS*/{};
-        let l = pref('edentext-app-language');
+        let l = pref('edentext-app-language', 'locale', (h) => h === 'en' || Object.hasOwn(catalogs, h));
         if (l !== 'en' && !(l in catalogs)) {
           const tag = (navigator.language || 'en').toLowerCase();
           l = /^zh(-|$)/.test(tag) ? (/^zh-(hant|tw|hk|mo)\b/.test(tag) ? 'zh-Hant' : 'zh-Hans') : tag.slice(0, 2);

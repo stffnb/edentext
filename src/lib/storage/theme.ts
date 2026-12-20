@@ -2,6 +2,7 @@
 
 import { prefs } from './prefs';
 import { hostDefaults } from './hostConfig.svelte';
+import { hostStart } from '../embed/mode';
 
 export type ThemeMode = 'light' | 'dark' | 'allBlack' | 'auto';
 
@@ -38,9 +39,13 @@ export const VIEW_MODES: readonly ViewMode[] = ['print', 'web', 'draft', 'outlin
 // count is capped — LibreOffice's own spinner goes further.
 export const MAX_PAGE_COLUMNS = 4;
 
+const isMode = (m: string | null): m is ThemeMode => m === 'light' || m === 'dark' || m === 'allBlack' || m === 'auto';
+
+/** The theme to start in: a host's from the frame's address (not stored), else the reader's. */
 export function loadTheme(): ThemeMode {
-    const saved = prefs.getItem(THEME_KEY);
-  if (saved === 'light' || saved === 'dark' || saved === 'allBlack' || saved === 'auto') return saved;
+  if (isMode(hostStart.theme)) return hostStart.theme;
+  const saved = prefs.getItem(THEME_KEY);
+  if (isMode(saved)) return saved;
   return hostDefaults().theme ?? 'auto';
 }
 
@@ -187,7 +192,12 @@ function resolveMode(mode: ThemeMode): 'light' | 'dark' | 'allBlack' {
 // Each theme's --color-bg (global.css), for the browser's own bar.
 const THEME_BG = { light: '#e6e9eb', dark: '#2f2f31', allBlack: '#0d1117' };
 
+// The mode last applied, which a change of the system's scheme re-resolves when it is 'auto'.
+let applied: ThemeMode = 'auto';
+export const appliedTheme = (): ThemeMode => applied;
+
 export function applyTheme(mode: ThemeMode): void {
+  applied = mode;
   const resolved = resolveMode(mode);
   document.documentElement.setAttribute('data-theme', resolved);
   // The bar follows the picked theme, not the system scheme the tags' media query names.

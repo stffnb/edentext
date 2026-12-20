@@ -3,7 +3,7 @@
 import { mount } from 'svelte';
 import App from './App.svelte';
 import './styles/global.css';
-import { loadTheme, applyTheme, loadAccent, applyAccent } from './lib/storage/theme';
+import { loadTheme, applyTheme, appliedTheme, loadAccent, applyAccent } from './lib/storage/theme';
 import { applyUiScale } from './lib/storage/uiScale.svelte';
 import { applyIconColors } from './lib/storage/iconColors.svelte';
 import { loadCatalog, locale, setLocale } from './lib/i18n/i18n.svelte';
@@ -12,7 +12,7 @@ import { startTabPresence, pruneOldDocuments } from './lib/storage/docScope';
 import { dragDialogs } from './lib/utils/dragWindow';
 import { collabKey, embedded } from './lib/embed/mode';
 import { hostDefaults, loadHostConfig } from './lib/storage/hostConfig.svelte';
-import { appLanguageStored } from './lib/storage/appLanguage';
+import { loadAppLanguage } from './lib/storage/appLanguage';
 import { warmUp } from './lib/utils/warmUp';
 
 // This tab holds its document while it lives; the ones no tab has held for a while
@@ -34,8 +34,8 @@ const presets = loadHostConfig();
 // The installation's default theme and UI language, where the user has picked neither.
 const presetLook = presets.then(() => {
     applyTheme(loadTheme());
-    const preset = hostDefaults().locale;
-    return preset && !appLanguageStored() ? setLocale(preset, false) : undefined;
+    const start = loadAppLanguage();
+    return start !== locale() ? setLocale(start, false) : undefined;
 });
 
 // Apply saved theme before mount to prevent flash of wrong theme
@@ -47,9 +47,9 @@ applyIconColors();
 // Resolve the UI locale before mount and reflect it on <html lang dir> (chrome a11y)
 reflectLocale(locale());
 
-// Keep 'auto' in sync when system theme changes
+// Keep 'auto' in sync when system theme changes; a theme set outright (a host's) stays.
 window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
-    if (loadTheme() === 'auto') applyTheme('auto');
+    if (appliedTheme() === 'auto') applyTheme('auto');
 });
 
 // Offline support (public/sw.js). Not in dev, where a worker would serve the cached

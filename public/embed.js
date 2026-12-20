@@ -24,6 +24,9 @@ export class EdenTextFrame {
   constructor(container, { url, loading = 'lazy', ...settings } = {}) {
     const src = new URL(url ?? defaultUrl(), location.href);
     src.searchParams.set('embed', '1');
+    // The start screen paints before `init` arrives: what it shows rides in the address.
+    if (typeof settings.theme === 'string') src.searchParams.set('theme', settings.theme);
+    if (typeof settings.locale === 'string') src.searchParams.set('locale', settings.locale);
     this.#origin = src.origin;
     const frame = document.createElement('iframe');
     frame.src = src.href;

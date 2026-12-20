@@ -6,10 +6,13 @@
 import { isLocale, resolveBrowserLocale, type Locale } from '../i18n/config';
 import { prefs } from './prefs';
 import { hostDefaults } from './hostConfig.svelte';
+import { hostStart } from '../embed/mode';
 
 const KEY = 'edentext-app-language';
 
+/** The language to start in: a host's from the frame's address (not stored), else the reader's. */
 export function loadAppLanguage(): Locale {
+  if (isLocale(hostStart.locale)) return hostStart.locale;
   const saved = prefs.getItem(KEY);
   return isLocale(saved) ? saved : hostDefaults().locale ?? resolveBrowserLocale();
 }

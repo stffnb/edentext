@@ -78,8 +78,9 @@ export interface EdenTextTemplates {
 export interface EdenTextSettings {
   /** The name on comments and recorded changes. */
   user?: string;
-  /** A UI language code, e.g. 'en' or 'de'. */
+  /** A UI language code, e.g. 'en' or 'de'. Given to the constructor, the frame starts in it. */
   locale?: string;
+  /** Given to the constructor, the start screen and the first frame are already in it. */
   theme?: 'light' | 'dark' | 'allBlack' | 'auto';
   /** 'modern' (the floating toolbar) is unfinished and ignored outside a development build. */
   chrome?: 'ribbon' | 'modern';
