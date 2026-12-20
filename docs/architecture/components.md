@@ -98,10 +98,8 @@ zone, mounted in the off-screen measuring box, so NodeViews and decorations (lis
 table columns, frames) render as they do live; the page's fields and tabs are laid out on each
 clone. Their typography inherits the document default paragraph style, not the editor
 fallback. While one is open, the floating table/image/text-box toolbars and the context menu
-serve its editor (`uiEditor`), and only the body dims. Settings ▸ View can switch those
-three toolbars and the zone's own bar off (`storage/floatingToolbars.svelte.ts`); the ribbon's
-tabs carry all their tools, Link to previous included (`hfLink.svelte.ts` hands the open zone's
-link to the Header & Footer tab), and a box's band alignment sits in Shape Format ▸ Position.
+serve its editor (`uiEditor`), and only the body dims. Settings ▸ View switches them and the zone's
+bar off (`floatingToolbars.svelte.ts`); the ribbon's tabs carry every tool (`hfLink.svelte.ts`).
 
 The zones, page setup, style sheet, note settings and document language share the body's undo
 stack, as in both word processors. Each change lands there as a `StateStep` (`stateHistory.ts`:
@@ -188,26 +186,15 @@ operations on the selected entry; it docks either side, outside the AI pane. Aut
 through its dialog. The synonym dialog loads data lazily for the selected language; unavailable
 data disables lookup rather than the application.
 
-Applying a built-in template resets document state, then applies its content, settings, and
-styles. It clears the file association so the first save chooses a destination. Template schema
-and geometry checks belong in their focused tests.
+Applying a built-in template resets document state, then applies its content, settings and styles,
+and clears the file association so the first save chooses a destination.
 
 The unsaved indicator compares export-relevant state with a synchronous saved baseline. Later
 checks are throttled so ongoing layout work does not prevent them; exclude layout-only results
-such as page count. Opening, creating, and saving a document establish a new baseline. A
-document change kept out of undo (`addToHistory: false`: the columns flow splitting at a page,
-a field's page number, a picture's store key) landing on the baseline moves it along, outside a
-shared session: such a write after opening otherwise made the next Open ask to save, and in a
-browser without a save picker Save is a download whose own dialog shows the file greyed.
+such as page count. Opening, creating, and saving establish a new baseline; outside a shared
+session a change kept out of undo (`addToHistory: false`: a column split, a page field) moves it.
 
 ## Debug tooling
 
-Development builds can download a JSON snapshot of pagination, table and frame geometry,
-stylesheet and spacing state, and rendered colour diagnostics. Keep it diagnostic-only and out
-of production UI.
-
-The dump opens with `problems`: what the drawn page disagrees with — a row or block painted in a
-margin or a gap between sheets (`pageBreaks.drawn`, painted rects back in document px against the
-pass's `pages`), spacers decorated at other positions than the pass placed them, a table break band
-computed but not painted, a pass older than the document. Beside it the build (`app`), browser,
-device pixel ratio, zoom and the zoom measured on the page (`drawnZoom`).
+Development builds can download a JSON snapshot of layout, style and colour state; keep it out of
+production UI. Its `problems` list is described in `docs/architecture/layout-consistency.md`.
