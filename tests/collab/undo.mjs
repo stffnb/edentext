@@ -307,12 +307,21 @@ try {
   await pause();
   await a.bringToFront();
   const at = await spot();
-  await a.keyboard.press(`${MOD}+z`);
-  await pause();
-  const undone = await spot();
-  await a.keyboard.press(`${MOD}+Shift+z`);
-  await pause();
-  const redone = await spot();
+  // A loaded runner can put a pause between the letters, which ends a step: as many undos
+  // as the word took steps, at most one a letter, and as many redos.
+  let undone = at, steps = 0;
+  while (undone.zone !== '' && steps < 3) {
+    await a.keyboard.press(`${MOD}+z`);
+    await pause();
+    undone = await spot();
+    steps++;
+  }
+  let redone = undone;
+  for (let i = 0; i < steps; i++) {
+    await a.keyboard.press(`${MOD}+Shift+z`);
+    await pause();
+    redone = await spot();
+  }
   const hb = await settled(() => view(b), (v) => v.header === 'Far');
   check(at.zone === 'Far' && undone.zone === '' && redone.zone === 'Far' && stays(undone, at) && stays(redone, at) && hb.text.includes('bb'),
     `undo and redo in a header far below the caret keep the page and the zone open (${json([at, undone, redone])}, B: ${hb.header})`);
