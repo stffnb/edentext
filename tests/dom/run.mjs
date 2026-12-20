@@ -619,9 +619,10 @@ try {
   // caches and a shared runner stalls once in a while, neither of which the typist feels.
   check(longPages > 100 && keyMedian < BUDGET && keyP90 < BUDGET * 1.5,
     `typing at the top of a ${longPages}-page document: ${keyMedian} ms per keystroke (p90 ${keyP90}, max ${keyMax}, budget ${BUDGET}), ${Math.round(pass)} ms pass after a split`);
-  // A letter typed and taken back leaves every block as tall as it was, so no pass runs
-  // (a pass that moves something ends in a pm-pagecount event), and the pause costs no more
-  // than a key (the engine's budget): the spell checker re-reads the edited paragraph only.
+  // A letter typed and taken back leaves every block as tall as it was, so no pass moves
+  // anything (one that does ends in a pm-pagecount event), and the pause costs no more than
+  // a key (the engine's budget): the spell checker re-reads the edited paragraph only, and
+  // the pass checking the layout a while later finds it as it stands.
   // A slow runner is still settling the split past the window above; its tail is not the letter's.
   await settle(page, true);
   await page.evaluate(() => {
@@ -632,10 +633,10 @@ try {
   await blocked();
   await page.keyboard.press('Backspace');
   let idle = 0;
-  for (const until = Date.now() + 1500; Date.now() < until;) idle = Math.max(idle, await blocked());
+  for (const until = Date.now() + 2500; Date.now() < until;) idle = Math.max(idle, await blocked());
   const passes = await page.evaluate(() => window.__passes);
   check(passes === 0 && idle < BUDGET,
-    `a letter typed and taken back runs no pass and its pause is free (${passes} passes, ${Math.round(idle)} ms blocked at most)`);
+    `a letter typed and taken back moves nothing and its pause is free (${passes} passes, ${Math.round(idle)} ms blocked at most)`);
 
   // A pass that lands the layout the last one did announces nothing: every reader of the
   // event re-reads the whole document from it — the index its page numbers, the header

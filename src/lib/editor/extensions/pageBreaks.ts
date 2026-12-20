@@ -1274,6 +1274,11 @@ export const PageBreaks = Extension.create({
     // while others type on, a pass per arriving batch would take the whole main thread.
     const REMOTE_MAX_MS = 1000;
     let remoteSince: number | null = null;
+    // An edit whose pass the pause skips (no block moved) still gets one this much later, off
+    // the busy state: a pass holds the decorations against the layout found, so a stale one
+    // a mistake left behind heals without another edit.
+    const VERIFY_IDLE_MS = 1500;
+    let verifyTimer: ReturnType<typeof setTimeout> | null = null;
     // Where the content ended after the last pass: the same bottom after edits confined to
     // one textblock means no block moved, and the pass has nothing to find.
     let lastBottom = -1;
@@ -3744,6 +3749,7 @@ export const PageBreaks = Extension.create({
         // push it a frame on for as long as transactions keep coming.
         function schedule() {
           if (idleTimer !== null) { clearTimeout(idleTimer); idleTimer = null; }
+          if (verifyTimer !== null) { clearTimeout(verifyTimer); verifyTimer = null; }
           if (rafId === null) rafId = requestAnimationFrame(calculate);
         }
         // The bottom of the last block, not .tiptap's height: its min-height would hide
@@ -3781,6 +3787,7 @@ export const PageBreaks = Extension.create({
             const inside = (spec: { key?: string }) => spec.key !== undefined;
             if (node && !decorations.find(b + 1, b + node.nodeSize - 1, inside).length) {
               remoteSince = null;
+              verifyTimer = setTimeout(() => { verifyTimer = null; schedule(); }, VERIFY_IDLE_MS - EDIT_IDLE_MS);
               return;
             }
           }
@@ -3788,6 +3795,7 @@ export const PageBreaks = Extension.create({
         }
         function scheduleEdit() {
           if (idleTimer !== null) clearTimeout(idleTimer);
+          if (verifyTimer !== null) { clearTimeout(verifyTimer); verifyTimer = null; }
           idleTimer = setTimeout(() => { idleTimer = null; settleEdit(); }, EDIT_IDLE_MS);
         }
 
@@ -3845,8 +3853,10 @@ export const PageBreaks = Extension.create({
           destroy() {
             for (const type of INPUTS) win?.removeEventListener(type, renew, true);
             if (idleTimer !== null) clearTimeout(idleTimer);
+            if (verifyTimer !== null) clearTimeout(verifyTimer);
             if (rafId !== null) cancelAnimationFrame(rafId);
             idleTimer = null;
+            verifyTimer = null;
             rafId = null;
             debugAccessors.delete(editorView);
             paginating.delete(editorView);

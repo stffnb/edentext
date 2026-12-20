@@ -11,7 +11,7 @@
 // lines, a table with a repeated header, a columns section, a landscape section with
 // first/even headers, footnotes.
 // run.mjs calls it; alone: `DOM_PORT=n node tests/dom/layoutConsistency.mjs`
-// (CONSISTENCY_ONLY=name runs one document, CONSISTENCY_STEPS=n changes the steps per document).
+// (CONSISTENCY_ONLY=name runs one document, or 'heal'; CONSISTENCY_STEPS=n changes the steps per document).
 import { pathToFileURL } from 'node:url';
 import { readFileSync } from 'node:fs';
 import { checker, collectErrors, openApp, previewServer, settle, MOD } from '../browser.mjs';
@@ -354,6 +354,47 @@ export async function layoutConsistency(browser, port, check, pageErrors) {
         }
         check(steps.length === 0, `${name} at ${zoom}%: after each of ${stepsPer} edits of even blocks around a page break the pages paint as afresh (${steps.join(' | ')})`);
       }
+    // A layout gone wrong with nothing to answer (a rule no pass knows of, drawn here as a
+    // block above the break grown by what the first block below it gave up) is set right in
+    // the pause after the next edit, even one the pause skips because no block moved.
+    if (!only || only === 'heal') {
+      const doc = { type: 'doc', content: Array.from({ length: 64 }, (_, i) => para(`Heal ${i}`)) };
+      await open(tab, doc);
+      // Where page 1's lowest block ends, in document px from the sheet's top: as opened, it
+      // is the lowest a block may end there.
+      const lowest = () => tab.evaluate(() => {
+        const s1 = document.querySelector('.page-sheet').getBoundingClientRect();
+        const scale = s1.width / document.querySelector('.page-sheet').offsetWidth;
+        let low = 0;
+        for (const p of document.querySelectorAll('.tiptap > p')) {
+          const r = p.getBoundingClientRect();
+          if (r.top >= s1.top && r.top < s1.bottom) low = Math.max(low, r.bottom);
+        }
+        return (low - s1.top) / scale;
+      });
+      const opened = await lowest();
+      const overhang = async () => (await lowest()) - opened;
+      // Page 1's text area ends less than a line below its lowest block as opened.
+      const line = await tab.evaluate(() => document.querySelector('.tiptap > p').getBoundingClientRect().height
+        / (document.querySelector('.page-sheet').getBoundingClientRect().width / document.querySelector('.page-sheet').offsetWidth));
+      await tab.evaluate(() => {
+        const sheets = [...document.querySelectorAll('.page-sheet')].map((s) => s.getBoundingClientRect());
+        const ps = [...document.querySelectorAll('.tiptap > p')];
+        const first = ps.findIndex((p) => p.getBoundingClientRect().top >= sheets[1].top - 1);
+        const style = document.createElement('style');
+        style.textContent = `.tiptap > p:nth-of-type(${first - 2}) { padding-bottom: 40px } .tiptap > p:nth-of-type(${first + 1}) { margin-top: -40px }`;
+        document.head.append(style);
+      });
+      await tab.waitForTimeout(500);
+      const broken = await overhang();
+      // A letter into the document's first block: as tall as before, far above the break.
+      await focusAt(3);
+      await tab.keyboard.type('x');
+      await tab.waitForTimeout(2500);
+      const healed = await overhang();
+      check(broken > line && healed < line,
+        `a layout gone wrong without an edit to answer heals in the pause after the next one (page 1 reaching ${broken.toFixed(1)} px past its opened end, ${healed.toFixed(1)} after a letter elsewhere and a pause; a line ${line.toFixed(1)} px)`);
+    }
     } finally {
       await ctxA.close();
       await ctxB.close();
