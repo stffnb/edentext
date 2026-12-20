@@ -72,7 +72,10 @@ export async function emptyMark(browser, port, check, pageErrors) {
     check(await fontBox.inputValue() === 'Courier New' && await sizeBox.inputValue() === '20', `back in a cell the boxes show its mark (${await fontBox.inputValue()}, ${await sizeBox.inputValue()})`);
     await typed('typed');
     const shown = await cell(0, 1, 1).locator('p').evaluate((p) => {
-      const el = p.querySelector('strong, b, span') ?? p;
+      // The typed text's own element: it now carries the mark's font too, a span around the bold.
+      const w = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
+      let el = p;
+      while (w.nextNode()) if (w.currentNode.data.includes('typed')) { el = w.currentNode.parentElement; break; }
       return { family: getComputedStyle(p).fontFamily, size: getComputedStyle(p).fontSize, weight: getComputedStyle(el).fontWeight };
     });
     check(/Courier New/.test(shown.family) && Math.abs(parseFloat(shown.size) - 20 * 96 / 72) < 0.6 && +shown.weight >= 600,
