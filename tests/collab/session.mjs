@@ -1301,6 +1301,39 @@ try {
   const unkept = (page) => page.waitForSelector('.collab-notice[data-notice="unkept"]', { timeout: 10_000 }).then(() => true, () => false);
   const heard = [await unkept(b), await unkept(c)];
   check(heard.every(Boolean) && !(await a.$("dialog[open]")) && !(await b.$("dialog[open]")), `the starter leaves unasked, and the others hear, without a dialog over the page, that nobody keeps the document (${heard})`);
+  // The notice keeps clear of a docked pane (the chat) and inside a small window; the dialog's
+  // buttons stay in view when its text is taller than the window, at a larger interface size too.
+  {
+    const fits = (page) => page.evaluate(() => {
+      const box = (el) => el.getBoundingClientRect();
+      const n = box(document.querySelector('.collab-notice'));
+      const pane = document.querySelector('.chat-pane');
+      const p = pane ? box(pane) : null;
+      const clear = !p || n.right <= p.left + 1 || n.left >= p.right - 1;
+      const inside = n.left >= 0 && n.top >= 0 && n.right <= innerWidth && n.bottom <= innerHeight;
+      const wide = [...document.querySelectorAll('.collab-notice, .collab-notice *')].some((e) => e.scrollWidth > e.clientWidth + 1);
+      return `${!!pane}:${clear}:${inside}:${!wide}`;
+    });
+    const reachable = (page) => page.evaluate(() => [...document.querySelectorAll('dialog[open] .actions button')].every((x) => {
+      const q = x.getBoundingClientRect();
+      return q.bottom <= innerHeight && x.contains(document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2));
+    }));
+    await b.click('.statusbar [data-cmd="chatToggle"]');
+    await b.waitForSelector('.chat-pane');
+    const size = b.viewportSize();
+    await b.setViewportSize({ width: 1024, height: 600 });
+    await b.waitForTimeout(300);
+    const placed = await fits(b);
+    await b.click('.collab-notice [data-cmd="collabDetails"]');
+    await b.evaluate(async () => (await import('/src/lib/storage/uiScale.svelte.ts')).setUiScale(1.5));
+    await b.waitForTimeout(300);
+    const buttons = await reachable(b);
+    await b.evaluate(async () => (await import('/src/lib/storage/uiScale.svelte.ts')).setUiScale(1));
+    await b.keyboard.press('Escape');
+    await b.setViewportSize(size);
+    await b.click('.statusbar [data-cmd="chatToggle"]');
+    check(placed === 'true:true:true:true' && buttons, `the notice that nobody keeps the document stays beside the chat and in a small window, and the dialog's buttons stay in reach (${placed}, ${buttons})`);
+  }
   await caret(b, 'end');
   await b.keyboard.type(' Gamma');
   await settle(b);

@@ -196,7 +196,7 @@
 </dialog>
 
 {#if notice && view && !open}
-  <aside class="collab-notice" role="status" data-notice={notice}>
+  <aside class="collab-notice ui-zoom" role="status" data-notice={notice}>
     <p>{notice === 'unkept' ? t().collab.unkept : notice === 'unwritten' ? t().collab.unwritten : notice === 'missing' ? lacks(view) : notice === 'dropped' ? t().collab.dropped : notice === 'loading' ? t().collab.picturesLoading : notice === 'loadingFonts' ? t().collab.fontsLoading : t().collab.status[notice]}</p>
     <div class="actions">
       <button data-cmd="collabDetails" onclick={() => { notice = null; open = true; }}>{t().collab.menu}</button>
@@ -267,16 +267,19 @@
     background: var(--color-surface);
   }
 
-  /* Floats over the page's corner like the resume card, and takes no focus. */
+  /* Floats over the page's corner like the resume card, clear of a docked pane (the chat),
+     and takes no focus; a text taller than the window scrolls above its buttons. */
   .collab-notice {
     position: fixed;
-    inset-inline-end: 16px;
+    inset-inline-end: calc(16px + var(--pane-end, 0px) / var(--zoomed, 1));
     bottom: 40px;
     z-index: 50;
     display: flex;
     flex-direction: column;
     gap: 8px;
-    width: min(340px, calc(100vw / var(--zoomed, 1) - 32px));
+    box-sizing: border-box;
+    width: min(340px, calc((100vw - var(--pane-end, 0px)) / var(--zoomed, 1) - 32px));
+    max-height: calc(100vh / var(--zoomed, 1) - 56px);
     padding: 12px 14px 10px;
     border: 1px solid var(--w-border-strong);
     border-inline-start: 3px solid var(--color-primary);
@@ -287,6 +290,7 @@
     font-family: var(--font-sans);
     font-size: 0.85rem;
   }
+  .collab-notice p { min-height: 0; overflow-y: auto; }
   .collab-notice .actions { padding-top: 0; }
 
   /* One card per link: what it allows above, the address and its copy button below. */
@@ -339,7 +343,15 @@
   button.link { border: none; background: none; padding: 0; color: inherit; text-decoration: underline dotted; }
   button.link:hover { background: none; text-decoration: underline; }
 
-  .actions { display: flex; align-items: center; gap: 8px; padding-top: 4px; }
+  .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 4px; }
+  /* A dialog taller than the window scrolls; its buttons stay in view at its foot. */
+  .body > .actions {
+    position: sticky;
+    bottom: 0;
+    margin-bottom: -16px;
+    padding-block: 4px 16px;
+    background: var(--color-surface);
+  }
   .spacer { flex: 1; }
   button {
     border: 1px solid var(--color-border);
