@@ -12,8 +12,9 @@
 // rule (pageBreaks' debug problems: no line in a gap or a margin). Twelve documents at 111%
 // and 100%, then every kind of edit once ('tour'), print and PDF after edits ('print'), the
 // split view ('split'), a face landing after the columns were planned ('fontLate'), a layout
-// healed without an edit ('heal') and layout changes without an edit ('triggers'). The second
-// tab is handed the document as a file holds it (`whole`).
+// healed without an edit ('heal'), layout changes without an edit ('triggers') and text typed
+// past a section's page ('columnsTyping'). The second tab is handed the document as a file
+// holds it (`whole`).
 // run.mjs calls it; alone: `DOM_PORT=n node tests/dom/layoutConsistency.mjs`. CONSISTENCY_ONLY=name
 // runs one document or part; CONSISTENCY_STEPS=n and CONSISTENCY_SEEDS=1,2,3 widen the series
 // (the hunt, docs/headless-testing.md); CONSISTENCY_ZOOM=n one zoom for all; CONSISTENCY_DUMP=dir
@@ -749,6 +750,33 @@ export async function layoutConsistency(browser, port, check, pageErrors) {
       }
       check(off.length === 0, `edits in the split view's second pane: both panes paint as afresh (${off.join(' | ')})`);
       await ribbon(tab, 'view', 'splitView');
+    }
+    // Text typed into a section's last column past its height: the section's box must not
+    // scroll to the caret (Firefox scrolled a hidden-overflow box 4 px sideways, the whole
+    // section drawn off its columns until the document was opened again).
+    if (want('columnsTyping')) {
+      const { doc, store } = DOCS.columns();
+      await open(tab, doc, store);
+      await open(fresh, doc, store);
+      synced = JSON.stringify(await setup());
+      const at = await tab.evaluate((sel) => {
+        const e = document.querySelector(sel).editor;
+        let end = -1;
+        e.state.doc.forEach((n, pos) => { if (end < 0 && n.type.name === 'columns') end = pos + n.nodeSize - 2; });
+        return end;
+      }, ED);
+      await focusAt(at);
+      await tab.keyboard.type(' grow'.repeat(18));
+      await settle(tab, true, 30_000, 800);
+      // Scrolled, or a box a caret could scroll (content reaching past its sides).
+      const scrolled = await tab.evaluate(() => [...document.querySelectorAll('.columns-node')].map((e) => {
+        const was = `${e.scrollLeft},${e.scrollTop}`;
+        e.scrollLeft = 50;
+        const could = e.scrollLeft;
+        e.scrollLeft = 0;
+        return was !== '0,0' || could ? `${was} (could ${could})` : '';
+      }).filter(Boolean));
+      check(!scrolled.length, `text typed into a section's last column past its page: the section stays on its columns (scrolled ${scrolled.join(' ') || 'none'})`);
     }
     // A face that lands after the columns flow planned its fragments with the fallback's
     // lines: the plans must go with the font, or the columns keep the fallback's cuts.

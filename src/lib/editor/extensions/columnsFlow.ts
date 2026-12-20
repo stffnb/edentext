@@ -931,7 +931,10 @@ export const ColumnsFlow = Extension.create({
 
           // Against the live set, which edits map along: typing above a section moves its
           // positions, not its height. A split or join drops the decorations it replaces.
-          const style = (height: number) => (Number.isNaN(height) ? '' : `height:${height}px;column-fill:auto;overflow:hidden`);
+          // Clipped, not hidden: a hidden box is still a scroll container, and Firefox scrolled
+          // it sideways to the caret typed into a column past its height, shifting the whole
+          // section left until the document was opened again.
+          const style = (height: number) => (Number.isNaN(height) ? '' : `height:${height}px;column-fill:auto;overflow:clip`);
           const keyOf = (blocks: string[], spacers: string[]) => blocks.join('|') + '#' + spacers.join('|');
           // Each cut's copy of its table's repeated header rows, as they render now.
           const heads = widgets.map((w) => (w.header && w.table !== undefined ? headerCopies(w.table, w.header) : []));
