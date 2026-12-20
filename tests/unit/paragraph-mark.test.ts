@@ -407,4 +407,25 @@ describe('the paragraph mark of a block without text', () => {
     }
     editor.destroy();
   });
+
+  // Word's new run takes the mark's w:rPr, size included: text typed there holds the size
+  // itself, so a join or a save to DOCX and back leaves it at the size it was typed in.
+  it('types with the mark\'s font too, which a join and DOCX keep', async () => {
+    const editor = make([{ type: 'paragraph', content: [{ type: 'text', text: 'abc' }] }, empty(), { type: 'paragraph', content: [{ type: 'text', text: 'x' }] }]);
+    editor.commands.setTextSelection(6);
+    editor.commands.setFontSize('21pt');
+    away(editor);
+    editor.commands.setTextSelection(6);
+    editor.commands.insertContent('42');
+    const typed = editor.state.doc.child(1).firstChild!;
+    expect(typed.marks.find((m) => m.type.name === 'textStyle')?.attrs.fontSize).toBe('21pt');
+    const back = importDocx(await save(editor.getJSON() as N, open('<w:p/>').styles)).content as N;
+    expect(ts(back.content[1].content[0].marks).fontSize).toBe('21pt');
+    editor.commands.setTextSelection(6);
+    editor.commands.joinBackward();
+    const joined = editor.state.doc.child(0);
+    expect(joined.textContent).toBe('abc42');
+    expect(joined.lastChild!.marks.find((m) => m.type.name === 'textStyle')?.attrs.fontSize).toBe('21pt');
+    editor.destroy();
+  });
 });

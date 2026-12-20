@@ -21,14 +21,11 @@ const marksOf = (node: PMNode, run: readonly MarkJson[] | null): Mark[] => {
   return Mark.setFrom(out) as Mark[];
 };
 
-/** What a caret in the empty block types with: its mark beyond the font attrs. */
-export function caretMarksOf(node: PMNode): readonly Mark[] {
-  return marksOf(node, emptyMarkRun(node.attrs.markRun as MarkJson[] | null));
-}
-
-/** The empty block's paragraph mark as marks, its font attrs in the textStyle. */
+/** The empty block's paragraph mark as marks, its font attrs in the textStyle: what a
+ *  caret there types with, as Word's new run takes the mark's w:rPr. Text holding the size
+ *  only by its block's attr would lose it to a join or a paste elsewhere. */
 export function emptyMarkOf(node: PMNode): readonly Mark[] {
-  let marks: readonly Mark[] = caretMarksOf(node);
+  let marks: readonly Mark[] = marksOf(node, emptyMarkRun(node.attrs.markRun as MarkJson[] | null));
   const ts = node.type.schema.marks.textStyle as MarkType | undefined;
   const font = Object.fromEntries(MARK_FONT_KEYS.filter((k) => node.attrs[k]).map((k) => [k, node.attrs[k]]));
   if (ts && Object.keys(font).length) marks = ts.create({ ...ts.isInSet(marks)?.attrs, ...font }).addToSet(marks);
@@ -123,6 +120,6 @@ export function emptyMarkTransaction(trs: readonly Transaction[], old: EditorSta
     return tr.setStoredMarks(state.storedMarks);
   }
   if (setMarks || state.storedMarks || !trs.some((t) => t.selectionSet || t.docChanged)) return null;
-  const marks = caretMarksOf($c.parent);
+  const marks = emptyMarkOf($c.parent);
   return marks.length ? state.tr.setStoredMarks(marks) : null;
 }
