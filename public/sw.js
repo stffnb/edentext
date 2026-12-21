@@ -109,6 +109,8 @@ self.addEventListener('fetch', (event) => {
   // A request that asks to revalidate (embed.config.json) means it: no cached answer.
   if (['no-cache', 'no-store', 'reload'].includes(request.cache)) return;
   if (new URL(request.url).origin !== self.location.origin) return;
+  // A part of a file (a video being played) is the network's: a partial answer cannot be kept.
+  if (request.headers.has('range')) return;
   // The installation's presets are never kept: a changed file holds from the next start.
   if (new URL(request.url).pathname.endsWith('/edentext.config.json')) return;
   if (request.mode !== 'navigate') event.respondWith(assetFrom(event));
