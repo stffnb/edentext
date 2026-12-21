@@ -37,6 +37,18 @@ rest of them from the dark theme on with the PDF and column modules; caret, view
 UI modules from `frameUi` to `tableCaret`, which go on from the views' page; the chrome and
 values sweeps and the modules from `floatingContrast` to `tableBreak`, each on a browser or
 page of its own; and `layoutConsistency`. Unset, it runs all five in that order.
+`npm run test:dom:parallel` runs the five side by side on one machine (same `BROWSER`):
+Vite 8 refuses a second preview server for a project — each `vite preview` and `vite`
+writes a lock to `<cacheDir>/lock/` and fails on a live one of the same command — so
+`tests/dom/parallel.mjs` builds (`--no-build` serves the `dist/` there is), starts one
+preview on the first free port pair from 4185 (or `DOM_PORT`) and hands it to every part;
+part 4's dev server at `DOM_PORT+1` has a cache of its own (`devServer`) and so a lock of its
+own. Each part logs to a file (`DOM_LOG_DIR`, else the OS temp dir); the run prints each
+part's ✓/✗ and its ✗ lines and fails on a red or crashed part. Past `DOM_PARALLEL_MIN`
+(40) minutes it stops: it signals only the processes it started and their descendants,
+noted by pid and start time while it ran. It takes as long as part 4, which runs as long
+alone (on a laptop 10 min in Chromium, 7 in Firefox, 12 in WebKit; the read gate's
+control-by-control walk is 2 × 140 s of it), against about 30 for the parts one after another.
 
 `npm run test:layout` and `npm run test:monkey` run against the dev server (Vite serves
 TypeScript, so a page imports `src/` and `tests/` modules directly). A dev server `devServer`

@@ -11,7 +11,7 @@ npm run build    # production build -> dist/; npm run preview serves it
 npm run check; npm test  # type-check and license headers (node scripts/license-headers.mjs adds them); Vitest once
 npm run test:lo      # LibreOffice round trip, fuzz re-read, ODT/DOCX consistency (needs soffice)
 npm run test:smoke   # headless dist boot; BROWSER=firefox|webkit
-npm run test:dom     # browser pagination and editing; same BROWSER, DOM_PART=1..5 for one part
+npm run test:dom     # browser pagination and editing; same BROWSER, DOM_PART=1..5 for one part; test:dom:parallel runs all five at once
 npm run test:layout  # LibreOffice page counts, layout invariants and page starts; off Linux LAYOUT_LO=docker
 npm run test:monkey  # random editing, undo/redo and save-read invariants
 npm run test:tabs; npm run test:npm; npm run test:collab  # two documents across reloads; npm packages in a fresh Vite project; shared sessions (undo per client, concurrent edits, relay)
