@@ -89,7 +89,8 @@ section { padding: 96px 0; }
 .theme, .gh { display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--panel); color: var(--text); cursor: pointer; }
 .theme:hover, .gh:hover { border-color: var(--accent-text); color: var(--ink); }
 .theme svg { width: 18px; height: 18px; }
-.gh svg { width: 20px; height: 20px; }
+.gh { display: inline-flex; align-items: center; gap: 8px; width: auto; padding: 0 12px; font-size: 14px; font-weight: 600; text-decoration: none; }
+.gh svg { width: 18px; height: 18px; }
 
 /* Code */
 pre { margin: 0; padding: 20px 24px; border: 1px solid var(--code-line); border-radius: 12px; background: var(--code-bg); color: #d6e0ea; font: 14px/1.7 ui-monospace, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -135,12 +136,14 @@ footer .links { display: flex; flex-wrap: wrap; gap: 8px 24px; margin-top: 16px;
   h2 { font-size: 26px; }
   .head + * { margin-top: 32px; }
   .brand { font-size: 18px; }
-  /* Too narrow for three controls beside the name: the GitHub mark moves to the end of the nav row. */
-  .top { column-gap: 12px; }
-  .tools { display: contents; }
-  .top nav { flex: 1 0 calc(100% - 48px); width: auto; }
-  .gh { order: 4; }
   .band { padding: 32px 24px; }
   .band h2 { font-size: 24px; }
   .actions .btn { flex: 1 1 auto; }
+}
+@media (max-width: 480px) {
+  /* Too narrow for three controls beside the name: the GitHub link moves to the end of the nav row. */
+  .top { column-gap: 12px; }
+  .tools { display: contents; }
+  .top nav { flex: 1 0 calc(100% - 120px); width: auto; }
+  .gh { order: 4; }
 }
