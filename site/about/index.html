@@ -148,6 +148,14 @@
       .ways a { margin-top: 20px; font-size: 15px; font-weight: 600; }
       code { font: 0.9em ui-monospace, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace; }
 
+      /* Download */
+      .ways.dl { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .ways.dl .btn { align-self: flex-start; }
+      .dl-note { max-width: 46em; margin-top: 24px; color: var(--muted); font-size: 15px; }
+      .nodl { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px 48px; margin-top: 40px; padding: 24px 28px; border: 1px solid var(--line); border-radius: 12px; background: var(--sunken); }
+      .nodl p { flex: 1 1 360px; max-width: 42em; }
+      .nodl b { color: var(--ink); }
+
       /* Embed it */
       .embed .split { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); }
       .embed .lead2 { margin-top: 16px; }
@@ -169,6 +177,7 @@
 
       @media (max-width: 1060px) {
         .ways { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .ways.dl { grid-template-columns: minmax(0, 1fr); }
       }
       @media (max-width: 900px) {
         .hero { padding: 48px 0 48px; }
@@ -461,7 +470,7 @@
               <span class="ico"><svg aria-hidden="true"><use href="#i-desktop" /></svg></span>
               <h3>Desktop app</h3>
               <p>Installers for macOS, Windows and Linux. Saves straight back to the file you opened.</p>
-              <a href="https://github.com/stffnb/edentext#desktop-app">Desktop installers</a>
+              <a href="#download">Download</a>
             </li>
             <li>
               <span class="ico"><svg aria-hidden="true"><use href="#i-server" /></svg></span>
@@ -479,7 +488,46 @@
         </div>
       </section>
 
-      <section id="embed" class="embed">
+      <section id="download">
+        <div class="wrap">
+          <div class="head">
+            <p class="eyebrow">Download</p>
+            <h2>Get the desktop app</h2>
+            <p class="sub">Opens documents from your file manager and saves straight back to the same file.</p>
+          </div>
+          <ul class="ways dl">
+            <li>
+              <span class="ico"><svg aria-hidden="true"><use href="#i-offline" /></svg></span>
+              <h3>macOS</h3>
+              <p>A <code>.dmg</code> for Apple silicon and one for Intel.</p>
+              <a class="btn secondary" href="https://github.com/stffnb/edentext/releases/latest">Download for macOS</a>
+            </li>
+            <li>
+              <span class="ico"><svg aria-hidden="true"><use href="#i-offline" /></svg></span>
+              <h3>Windows</h3>
+              <p>An installer, a single <code>.exe</code> file.</p>
+              <a class="btn secondary" href="https://github.com/stffnb/edentext/releases/latest">Download for Windows</a>
+            </li>
+            <li>
+              <span class="ico"><svg aria-hidden="true"><use href="#i-offline" /></svg></span>
+              <h3>Linux</h3>
+              <p>An <code>AppImage</code> that runs as it is, or a <code>.deb</code> package.</p>
+              <a class="btn secondary" href="https://github.com/stffnb/edentext/releases/latest">Download for Linux</a>
+            </li>
+          </ul>
+          <p class="dl-note">
+            The files are on the latest release on GitHub, about 150 MB each. The installers are
+            not signed yet, so your system asks before the first start.
+            <a href="https://github.com/stffnb/edentext#desktop-app">How to open them</a>
+          </p>
+          <div class="nodl">
+            <p><b>No download needed.</b> EdenText runs at edentext.app in any current browser. From there you can also install it as an app that works offline.</p>
+            <a class="btn primary" href="/">Open the editor</a>
+          </div>
+        </div>
+      </section>
+
+      <section id="embed" class="embed alt">
         <div class="wrap split">
           <div>
             <p class="eyebrow">For developers</p>
@@ -505,7 +553,7 @@
         </div>
       </section>
 
-      <section id="open-source" class="alt">
+      <section id="open-source">
         <div class="wrap open">
           <div>
             <p class="eyebrow">Community</p>
