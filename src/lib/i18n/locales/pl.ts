@@ -1643,6 +1643,7 @@ const pl: Messages = {
     viewOnGitHub: 'Zobacz w serwisie GitHub',
     website: 'Witryna internetowa',
     licenses: 'Licencje innych firm',
+    commercialLicense: 'Licencja komercyjna',
   },
   findReplace: {
     dialogLabel: 'Znajdź i zamień',

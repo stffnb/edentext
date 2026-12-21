@@ -1623,6 +1623,7 @@ const zhHans: Messages = {
     viewOnGitHub: '在 GitHub 上查看',
     website: '网站',
     licenses: '第三方许可证',
+    commercialLicense: '商业许可证',
   },
   findReplace: {
     dialogLabel: '查找和替换',

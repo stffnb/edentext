@@ -1641,6 +1641,7 @@ const ar: Messages = {
     viewOnGitHub: 'العرض على GitHub',
     website: 'موقع ويب',
     licenses: 'تراخيص الجهات الخارجية',
+    commercialLicense: 'الترخيص التجاري',
   },
   findReplace: {
     dialogLabel: 'البحث والاستبدال',

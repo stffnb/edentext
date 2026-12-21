@@ -1638,6 +1638,7 @@ const el: Messages = {
     viewOnGitHub: 'Προβολή στο GitHub',
     website: 'Ιστότοπος',
     licenses: 'Άδειες τρίτων',
+    commercialLicense: 'Εμπορική άδεια',
   },
   findReplace: {
     dialogLabel: 'Εύρεση και αντικατάσταση',

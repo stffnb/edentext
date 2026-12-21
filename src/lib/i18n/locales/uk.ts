@@ -1638,6 +1638,7 @@ const uk: Messages = {
     viewOnGitHub: 'Відкрити на GitHub',
     website: 'Вебсайт',
     licenses: 'Ліцензії сторонніх компонентів',
+    commercialLicense: 'Комерційна ліцензія',
   },
   findReplace: {
     dialogLabel: 'Знайти й замінити',

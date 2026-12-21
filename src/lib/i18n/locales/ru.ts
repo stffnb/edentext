@@ -1638,6 +1638,7 @@ const ru: Messages = {
     viewOnGitHub: 'Открыть на GitHub',
     website: 'Сайт',
     licenses: 'Лицензии сторонних компонентов',
+    commercialLicense: 'Коммерческая лицензия',
   },
   findReplace: {
     dialogLabel: 'Найти и заменить',

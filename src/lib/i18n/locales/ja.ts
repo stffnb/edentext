@@ -1625,6 +1625,7 @@ const ja: Messages = {
     viewOnGitHub: 'GitHub で見る',
     website: 'Web サイト',
     licenses: 'サードパーティのライセンス',
+    commercialLicense: '商用ライセンス',
   },
   findReplace: {
     dialogLabel: '検索と置換',

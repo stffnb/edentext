@@ -1620,6 +1620,7 @@ const id: Messages = {
     viewOnGitHub: 'Lihat di GitHub',
     website: 'Situs web',
     licenses: 'Lisensi pihak ketiga',
+    commercialLicense: 'Lisensi komersial',
   },
   findReplace: {
     dialogLabel: 'Temukan dan ganti',

@@ -1638,6 +1638,7 @@ const nl: Messages = {
     viewOnGitHub: 'Bekijken op GitHub',
     website: 'Website',
     licenses: 'Licenties van derden',
+    commercialLicense: 'Commerciële licentie',
   },
   findReplace: {
     dialogLabel: 'Zoeken en vervangen',

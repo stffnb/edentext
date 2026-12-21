@@ -1632,6 +1632,7 @@ const fr: Messages = {
     viewOnGitHub: 'Voir sur GitHub',
     website: 'Site web',
     licenses: 'Licences tierces',
+    commercialLicense: 'Licence commerciale',
   },
   findReplace: {
     dialogLabel: 'Rechercher et remplacer',

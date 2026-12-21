@@ -1625,6 +1625,7 @@ const ko: Messages = {
     viewOnGitHub: 'GitHub에서 보기',
     website: '웹 사이트',
     licenses: '타사 라이선스',
+    commercialLicense: '상용 라이선스',
   },
   findReplace: {
     dialogLabel: '찾기 및 바꾸기',

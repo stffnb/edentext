@@ -1638,6 +1638,7 @@ const en = {
     viewOnGitHub: 'View on GitHub',
     website: 'Website',
     licenses: 'Third-party licenses',
+    commercialLicense: 'Commercial license',
   },
   findReplace: {
     dialogLabel: 'Find and replace',

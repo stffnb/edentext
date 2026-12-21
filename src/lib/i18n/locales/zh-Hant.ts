@@ -1624,6 +1624,7 @@ const zhHant: Messages = {
     viewOnGitHub: '在 GitHub 上檢視',
     website: '網站',
     licenses: '第三方授權',
+    commercialLicense: '商業授權',
   },
   findReplace: {
     dialogLabel: '尋找及取代',

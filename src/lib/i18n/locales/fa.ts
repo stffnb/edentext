@@ -1633,6 +1633,7 @@ const fa: Messages = {
     viewOnGitHub: 'مشاهده در GitHub',
     website: 'وب‌سایت',
     licenses: 'مجوزهای نرم‌افزارهای دیگران',
+    commercialLicense: 'مجوز تجاری',
   },
   findReplace: {
     dialogLabel: 'جستجو و جایگزینی',

@@ -5,6 +5,7 @@
   import { ltrIsland } from '../i18n/shortcut';
   const REPO_URL = 'https://github.com/stffnb/edentext';
   // edentext.app forwards this to its product page (ATTRIBUTION_LANDING, vite.config.ts).
+  const LICENSE_URL = 'https://edentext.app/license/';
   const SITE_URL = 'https://edentext.app/?from=app';
 
   let { open = $bindable(false) }: { open?: boolean } = $props();
@@ -75,7 +76,10 @@
       </a>
     </div>
 
-    <a class="licenses" href="licenses.txt" target="_blank" rel="noopener">{t().about.licenses}</a>
+    <div class="small">
+      <a href={LICENSE_URL} target="_blank" rel="noopener">{t().about.commercialLicense}</a>
+      <a href="licenses.txt" target="_blank" rel="noopener">{t().about.licenses}</a>
+    </div>
   </div>
 </dialog>
 
@@ -195,11 +199,17 @@
     color: #fff;
   }
 
-  .licenses {
+  .small {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.25rem 1rem;
+  }
+  .small a {
     font-size: 0.75rem;
     color: var(--color-text-muted);
   }
-  .licenses:hover {
+  .small a:hover {
     color: var(--color-text);
   }
 </style>
