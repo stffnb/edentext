@@ -154,9 +154,17 @@
       .ways.dl .btn { gap: 8px; margin-top: 0; padding: 0 16px; }
       .ways.dl .btn svg { width: 16px; height: 16px; }
       .dl-note { max-width: 46em; margin-top: 24px; color: var(--muted); font-size: 15px; }
-      .nodl { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px 48px; margin-top: 40px; padding: 24px 28px; border: 1px solid var(--line); border-radius: 12px; background: var(--sunken); }
-      .nodl p { flex: 1 1 360px; max-width: 42em; }
-      .nodl b { color: var(--ink); }
+      .pwa { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 24px 48px; padding: 32px; border: 1.5px solid var(--accent-text); border-radius: 12px; background: var(--panel); box-shadow: var(--shadow); }
+      .pwa > div { flex: 1 1 420px; max-width: 44em; }
+      .pwa .rec { color: var(--accent-text); font-size: 13px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+      .pwa h3 { margin-top: 8px; font-size: 22px; }
+      .pwa h3 + p { margin-top: 8px; color: var(--muted); }
+      .pwa ul { display: grid; gap: 8px; margin-top: 16px; padding: 0; font-size: 15px; list-style: none; }
+      .pwa li { display: flex; gap: 10px; }
+      .pwa li svg { flex: none; width: 16px; height: 16px; margin-top: 5px; color: var(--accent-text); }
+      .pwa b { color: var(--ink); font-weight: 600; }
+      .alt-h { margin-top: 56px; font-size: 20px; }
+      .alt-sub { max-width: 46em; margin: 8px 0 24px; color: var(--muted); }
 
       /* Embed it */
       .embed .split { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); }
@@ -494,9 +502,24 @@
         <div class="wrap">
           <div class="head">
             <p class="eyebrow">Download</p>
-            <h2>Get the desktop app</h2>
-            <p class="sub">Opens documents from your file manager and saves straight back to the same file.</p>
+            <h2>Install EdenText</h2>
+            <p class="sub">Nothing to install if you do not want to: the editor runs at edentext.app. To keep it on your device, pick one of two ways.</p>
           </div>
+          <div class="pwa">
+            <div>
+              <p class="rec">Recommended · about 3 MB</p>
+              <h3>Install it from your browser</h3>
+              <p>Open the editor and install it as an app. It gets its own window and icon, works offline and updates itself.</p>
+              <ul>
+                <li><svg aria-hidden="true"><use href="#check" /></svg><span><b>Chrome, Edge, Brave:</b> the install button in the address bar</span></li>
+                <li><svg aria-hidden="true"><use href="#check" /></svg><span><b>Safari on a Mac:</b> File, then Add to Dock</span></li>
+                <li><svg aria-hidden="true"><use href="#check" /></svg><span><b>Phone or tablet:</b> Add to Home Screen in the browser’s menu</span></li>
+              </ul>
+            </div>
+            <a class="btn primary" href="/">Open the editor</a>
+          </div>
+          <h3 class="alt-h">Or download the desktop app</h3>
+          <p class="alt-sub">Independent of your browser. It opens documents from your file manager and saves straight back to the same file.</p>
           <ul class="ways dl">
             <li>
               <span class="ico"><svg aria-hidden="true"><use href="#i-offline" /></svg></span>
@@ -523,10 +546,6 @@
             not signed yet, so your system asks before the first start.
             <a href="https://github.com/stffnb/edentext#desktop-app">How to open them</a>
           </p>
-          <div class="nodl">
-            <p><b>No download needed.</b> EdenText runs at edentext.app in any current browser and loads about 3 MB. From there you can also install it as an app that works offline.</p>
-            <a class="btn primary" href="/">Open the editor</a>
-          </div>
         </div>
       </section>
 
