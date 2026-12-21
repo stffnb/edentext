@@ -86,21 +86,23 @@ jobs:
 
   # Production build booted in the three engines behind the supported browsers
   # (vite build.target). WebKit runs on macOS: its text shaping there is Safari's.
-  # The DOM run takes half an hour in one go, so each engine runs its five parts
-  # (DOM_PART) side by side; smoke and monkey go with the shortest, part 2.
+  # The DOM run takes half an hour in one go, so Chromium and Firefox run its five parts
+  # (DOM_PART) side by side; smoke and monkey go with the shortest, part 2. WebKit runs
+  # them in two jobs, as an account gets at most five macOS runners at once.
   browser:
     strategy:
       fail-fast: false
       matrix:
-        browser: [chromium, firefox, webkit]
-        part: [1, 2, 3, 4, 5]
+        browser: [chromium, firefox]
+        part: ['1', '2', '3', '4', '5']
         include:
           - { browser: chromium, os: ubuntu-latest }
           - { browser: firefox, os: ubuntu-latest }
-          - { browser: webkit, os: macos-latest }
+          - { browser: webkit, os: macos-latest, part: '1,2,3' }
+          - { browser: webkit, os: macos-latest, part: '4,5' }
     runs-on: ${{ matrix.os }}
-    # A part takes up to 7 minutes in Chromium on a laptop; a macOS runner's speed varies twofold.
-    timeout-minutes: 25
+    # A part takes up to 10 minutes in Chromium on a runner; a macOS runner's speed varies twofold.
+    timeout-minutes: ${{ matrix.browser == 'webkit' && 55 || 25 }}
     env:
       BROWSER: ${{ matrix.browser }}
       DOM_PART: ${{ matrix.part }}
@@ -113,13 +115,13 @@ jobs:
       - run: npm ci
       - run: npx playwright-core install --with-deps ${{ matrix.browser }}
       - run: npm run build
-      - if: matrix.part == 2
+      - if: contains(format(',{0},', matrix.part), ',2,')
         run: npm run test:smoke
       - run: npm run test:dom
       # xmllint validates the files the monkey saves (macOS ships it).
-      - if: matrix.part == 2 && runner.os == 'Linux'
+      - if: contains(format(',{0},', matrix.part), ',2,') && runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libxml2-utils
-      - if: matrix.part == 2
+      - if: contains(format(',{0},', matrix.part), ',2,')
         run: npm run test:monkey
 
   # Shared sessions on the dev server: undo per client and the relay end to end. Its own

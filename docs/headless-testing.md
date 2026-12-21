@@ -31,9 +31,9 @@ and in eight selection contexts every visible control, each menu entry the searc
 with no page or console error, closes on Escape with the keys not on the body, leaves a
 document the schema accepts and undoes back to it. Its skip list is what leaves the page.
 
-`DOM_PART=1..5` runs one of the DOM run's five parts from a fresh app (CI runs them as
-parallel jobs, smoke and monkey with part 2): the inline checks up to the page grid; the
-rest of them from the dark theme on with the PDF and column modules; caret, views and the
+`DOM_PART=1..5` runs one of the DOM run's five parts from a fresh app, a list such as `4,5`
+several in turn (CI runs them as parallel jobs, WebKit in two, smoke and monkey with part 2):
+the inline checks up to the page grid; the rest of them from the dark theme on with the PDF and column modules; caret, views and the
 UI modules from `frameUi` to `tableCaret`, which go on from the views' page; the chrome and
 values sweeps and the modules from `floatingContrast` to `tableBreak`, each on a browser or
 page of its own; and `layoutConsistency`. Unset, it runs all five in that order.

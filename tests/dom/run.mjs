@@ -35,11 +35,12 @@ import { tableBreak } from './tableBreak.mjs';
 import { layoutConsistency } from './layoutConsistency.mjs';
 
 const PORT = +(process.env.DOM_PORT ?? 4185);
-// DOM_PART=1..5 runs one part, each from a fresh app on its own (CI runs them side by side); unset, all.
+// DOM_PART=1..5 runs one part, each from a fresh app on its own (CI runs them side by side), and
+// a list such as 4,5 those parts one after the other; unset, all.
 const PARTS = 5;
-const PART = +(process.env.DOM_PART ?? 0);
-if (!(Number.isInteger(PART) && PART >= 0 && PART <= PARTS)) throw new Error(`DOM_PART must be 1..${PARTS}, not "${process.env.DOM_PART}"`);
-const inPart = (n) => !PART || PART === n;
+const PART = (process.env.DOM_PART ?? '').split(',').filter((n) => n.trim()).map(Number);
+if (!PART.every((n) => Number.isInteger(n) && n >= 1 && n <= PARTS)) throw new Error(`DOM_PART must be parts 1..${PARTS}, such as 2 or 4,5, not "${process.env.DOM_PART}"`);
+const inPart = (n) => !PART.length || PART.includes(n);
 const { check, failures } = checker();
 const server = await previewServer(PORT);
 const { browser, page, pageErrors } = await openApp(PORT);
