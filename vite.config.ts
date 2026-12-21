@@ -39,10 +39,10 @@ function goatcounter(): Plugin {
   };
 }
 
-// The attribution's link (PoweredBy.svelte, ?from=embed) lands on the page
+// The links to the site (PoweredBy.svelte ?from=embed, AboutDialog.svelte ?from=app) land on the page
 // ATTRIBUTION_LANDING names, only in a build that sets it (edentext.app's deploy). First in the page, a
-// top-level visit with exactly that query leaves; the navigation stops the parser, so nothing else runs.
-const LANDING_QUERIES = ['?from=embed'];
+// top-level visit with exactly such a query leaves; the navigation stops the parser, so nothing else runs.
+const LANDING_QUERIES = ['?from=embed', '?from=app'];
 function attributionLanding(): Plugin {
   const landing = process.env.ATTRIBUTION_LANDING;
   const script = `<script>if (${JSON.stringify(LANDING_QUERIES)}.includes(location.search) && !location.hash && window === top) {

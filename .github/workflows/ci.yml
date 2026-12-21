@@ -165,7 +165,7 @@ jobs:
       - run: npm ci
       # Only the site build counts visits (goatcounter() in vite.config.ts), offers sessions,
       # through the relay at relay.edentext.app (docs/architecture/collab-relay.md), and forwards
-      # the attribution's link (/?from=embed) to the page ATTRIBUTION_LANDING names.
+      # its own links (/?from=embed, /?from=app) to the page ATTRIBUTION_LANDING names.
       - run: npm run build
         env:
           GOATCOUNTER: https://edentext.goatcounter.com/count
