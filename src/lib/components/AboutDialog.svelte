@@ -65,7 +65,7 @@
           <circle cx="8" cy="8" r="6.6" />
           <path d="M1.4 8h13.2M8 1.4c1.8 1.9 2.7 4.1 2.7 6.6S9.8 12.7 8 14.6M8 1.4C6.2 3.3 5.3 5.5 5.3 8s.9 4.7 2.7 6.6" />
         </svg>
-        <span dir="ltr">edentext.app</span>
+        <span>{t().about.website}</span>
       </a>
       <a class="ext" href={REPO_URL} target="_blank" rel="noopener">
         <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">

@@ -1618,6 +1618,7 @@ const id: Messages = {
     points: ['Gratis · Sumber Terbuka · Privasi sejak Awal'],
     version: (v) => `Versi ${v}`,
     viewOnGitHub: 'Lihat di GitHub',
+    website: 'Situs web',
     licenses: 'Lisensi pihak ketiga',
   },
   findReplace: {

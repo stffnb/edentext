@@ -1639,6 +1639,7 @@ const ar: Messages = {
     points: ['مجاني · مفتوح المصدر · الخصوصية في صميم التصميم'],
     version: (v) => `الإصدار ${v}`,
     viewOnGitHub: 'العرض على GitHub',
+    website: 'موقع ويب',
     licenses: 'تراخيص الجهات الخارجية',
   },
   findReplace: {

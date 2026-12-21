@@ -1631,6 +1631,7 @@ const fa: Messages = {
     points: ['رایگان · متن‌باز · حریم خصوصی از پایه'],
     version: (v: string) => `نسخهٔ ${v}`,
     viewOnGitHub: 'مشاهده در GitHub',
+    website: 'وب‌سایت',
     licenses: 'مجوزهای نرم‌افزارهای دیگران',
   },
   findReplace: {

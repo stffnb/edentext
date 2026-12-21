@@ -1636,6 +1636,7 @@ const nl: Messages = {
     points: ['Gratis · Open source · Privacy als uitgangspunt'],
     version: (v: string) => `Versie ${v}`,
     viewOnGitHub: 'Bekijken op GitHub',
+    website: 'Website',
     licenses: 'Licenties van derden',
   },
   findReplace: {

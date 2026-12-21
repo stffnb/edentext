@@ -1636,6 +1636,7 @@ const ru: Messages = {
     points: ['Бесплатно · Открытый исходный код · Private by Design'],
     version: (v) => `Версия ${v}`,
     viewOnGitHub: 'Открыть на GitHub',
+    website: 'Сайт',
     licenses: 'Лицензии сторонних компонентов',
   },
   findReplace: {

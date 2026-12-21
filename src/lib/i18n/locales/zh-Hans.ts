@@ -1621,6 +1621,7 @@ const zhHans: Messages = {
     points: ['免费 · 开源 · Private by Design'],
     version: (v: string) => `版本 ${v}`,
     viewOnGitHub: '在 GitHub 上查看',
+    website: '网站',
     licenses: '第三方许可证',
   },
   findReplace: {

@@ -1620,6 +1620,7 @@ const pt: Messages = {
     points: ['Gratuito · Código aberto · Private by Design'],
     version: (v) => `Versão ${v}`,
     viewOnGitHub: 'Ver no GitHub',
+    website: 'Site',
     licenses: 'Licenças de terceiros',
   },
   findReplace: {

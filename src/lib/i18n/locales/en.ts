@@ -1636,6 +1636,7 @@ const en = {
     points: ['Free · Open Source · Private by Design'],
     version: (v: string) => `Version ${v}`,
     viewOnGitHub: 'View on GitHub',
+    website: 'Website',
     licenses: 'Third-party licenses',
   },
   findReplace: {

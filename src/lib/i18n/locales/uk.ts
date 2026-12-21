@@ -1636,6 +1636,7 @@ const uk: Messages = {
     points: ['Безкоштовно · Відкритий код · Private by Design'],
     version: (v) => `Версія ${v}`,
     viewOnGitHub: 'Відкрити на GitHub',
+    website: 'Вебсайт',
     licenses: 'Ліцензії сторонніх компонентів',
   },
   findReplace: {

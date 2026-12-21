@@ -1636,6 +1636,7 @@ const el: Messages = {
     points: ["Δωρεάν · Ανοιχτός κώδικας · Private by Design"],
     version: (v: string) => `Έκδοση ${v}`,
     viewOnGitHub: 'Προβολή στο GitHub',
+    website: 'Ιστότοπος',
     licenses: 'Άδειες τρίτων',
   },
   findReplace: {

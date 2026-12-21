@@ -1623,6 +1623,7 @@ const ko: Messages = {
     points: ['무료 · 오픈 소스 · 개인 정보 보호 중심 설계'],
     version: (v: string) => `버전 ${v}`,
     viewOnGitHub: 'GitHub에서 보기',
+    website: '웹 사이트',
     licenses: '타사 라이선스',
   },
   findReplace: {

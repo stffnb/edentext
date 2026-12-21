@@ -1619,6 +1619,7 @@ const it: Messages = {
     points: ['Gratuito · Open source · Private by Design'],
     version: (v: string) => `Versione ${v}`,
     viewOnGitHub: 'Visualizza su GitHub',
+    website: 'Sito web',
     licenses: 'Licenze di terze parti',
   },
   findReplace: {

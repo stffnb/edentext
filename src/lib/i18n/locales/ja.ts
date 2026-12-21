@@ -1623,6 +1623,7 @@ const ja: Messages = {
     points: ['無料 · オープンソース · Private by Design'],
     version: (v: string) => `バージョン ${v}`,
     viewOnGitHub: 'GitHub で見る',
+    website: 'Web サイト',
     licenses: 'サードパーティのライセンス',
   },
   findReplace: {

@@ -1630,6 +1630,7 @@ const fr: Messages = {
     points: ['Gratuit · Open source · Private by Design'],
     version: (v) => `Version ${v}`,
     viewOnGitHub: 'Voir sur GitHub',
+    website: 'Site web',
     licenses: 'Licences tierces',
   },
   findReplace: {

@@ -1641,6 +1641,7 @@ const pl: Messages = {
     points: ['Bezpłatny · Open Source · Prywatny z założenia'],
     version: (v: string) => `Wersja ${v}`,
     viewOnGitHub: 'Zobacz w serwisie GitHub',
+    website: 'Witryna internetowa',
     licenses: 'Licencje innych firm',
   },
   findReplace: {

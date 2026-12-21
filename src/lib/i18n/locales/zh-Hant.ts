@@ -1622,6 +1622,7 @@ const zhHant: Messages = {
     points: ['免費 · 開放原始碼 · Private by Design'],
     version: (v: string) => `版本 ${v}`,
     viewOnGitHub: '在 GitHub 上檢視',
+    website: '網站',
     licenses: '第三方授權',
   },
   findReplace: {
