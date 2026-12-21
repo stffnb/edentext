@@ -35,6 +35,24 @@ const legal = join(out, 'legal', 'index.html');
 writeFileSync(legal, readFileSync(legal, 'utf8').replace('{{LEGAL_ADDRESS}}',
   address ? address.split(/\s*[;\n]\s*/).filter(Boolean).map(escape).join('<br />\n            ') : '[address: set SITE_LEGAL_ADDRESS]'));
 
+// The desktop installers carry their version in the name, so the product page's download
+// links are filled in here: from the newest release that has every installer (a release gets
+// them some time after it is made). Without an answer they stay on the releases page.
+const INSTALLERS = { 'mac-arm': /-arm64\.dmg$/, 'mac-intel': /^EdenText-[\d.]+\.dmg$/, windows: /\.exe$/, appimage: /\.AppImage$/, deb: /\.deb$/ };
+const FILES = 'https://github.com/stffnb/edentext/releases/download/';
+const release = await fetch('https://api.github.com/repos/stffnb/edentext/releases?per_page=10', {
+  headers: { accept: 'application/vnd.github+json', ...(process.env.GITHUB_TOKEN ? { authorization: `Bearer ${process.env.GITHUB_TOKEN}` } : {}) },
+  signal: AbortSignal.timeout(10000),
+}).then((answer) => (answer.ok ? answer.json() : []), () => [])
+  .then((list) => (Array.isArray(list) ? list : []).filter((r) => !r.draft && !r.prerelease)
+    .map((r) => ({ version: r.tag_name.replace(/^v/, ''), urls: Object.fromEntries(Object.entries(INSTALLERS).map(([key, name]) => [key, r.assets.find((a) => name.test(a.name))?.browser_download_url])) }))
+    .find((r) => Object.values(r.urls).every((url) => url?.startsWith(FILES))));
+const about = join(out, 'about', 'index.html');
+writeFileSync(about, readFileSync(about, 'utf8')
+  .replace(/href="[^"]*" data-installer="([\w-]+)"/g, (link, key) => (release ? `href="${escape(release.urls[key])}"` : link.replace(/ data-installer.*/, '')))
+  .replace('{{RELEASE}}', release ? `Version ${escape(release.version)}, about` : 'About'));
+console.log(release ? `downloads: version ${release.version}` : 'downloads: no release found, the links lead to the releases page');
+
 // Each page gets a policy that lets only its own inline scripts (by hash) and the site's
 // own files run; the product page also frames the editor and fetches its sample document.
 // The editor hands a PDF over as a blob: download, which Firefox and WebKit check as a frame.

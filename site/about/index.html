@@ -150,7 +150,9 @@
 
       /* Download */
       .ways.dl { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-      .ways.dl .btn { align-self: flex-start; }
+      .ways.dl .files { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
+      .ways.dl .btn { gap: 8px; margin-top: 0; padding: 0 16px; }
+      .ways.dl .btn svg { width: 16px; height: 16px; }
       .dl-note { max-width: 46em; margin-top: 24px; color: var(--muted); font-size: 15px; }
       .nodl { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px 48px; margin-top: 40px; padding: 24px 28px; border: 1px solid var(--line); border-radius: 12px; background: var(--sunken); }
       .nodl p { flex: 1 1 360px; max-width: 42em; }
@@ -499,24 +501,24 @@
             <li>
               <span class="ico"><svg aria-hidden="true"><use href="#i-offline" /></svg></span>
               <h3>macOS</h3>
-              <p>A <code>.dmg</code> for Apple silicon and one for Intel.</p>
-              <a class="btn secondary" href="https://github.com/stffnb/edentext/releases/latest">Download for macOS</a>
+              <p>A disk image: drag the app into Applications.</p>
+              <div class="files"><a class="btn secondary" href="https://github.com/stffnb/edentext/releases/latest" data-installer="mac-arm"><svg aria-hidden="true"><use href="#i-offline" /></svg>Apple silicon</a><a class="btn secondary" href="https://github.com/stffnb/edentext/releases/latest" data-installer="mac-intel"><svg aria-hidden="true"><use href="#i-offline" /></svg>Intel</a></div>
             </li>
             <li>
               <span class="ico"><svg aria-hidden="true"><use href="#i-offline" /></svg></span>
               <h3>Windows</h3>
-              <p>An installer, a single <code>.exe</code> file.</p>
-              <a class="btn secondary" href="https://github.com/stffnb/edentext/releases/latest">Download for Windows</a>
+              <p>An installer that sets the app up in a few clicks.</p>
+              <div class="files"><a class="btn secondary" href="https://github.com/stffnb/edentext/releases/latest" data-installer="windows"><svg aria-hidden="true"><use href="#i-offline" /></svg>Installer (.exe)</a></div>
             </li>
             <li>
               <span class="ico"><svg aria-hidden="true"><use href="#i-offline" /></svg></span>
               <h3>Linux</h3>
-              <p>An <code>AppImage</code> that runs as it is, or a <code>.deb</code> package.</p>
-              <a class="btn secondary" href="https://github.com/stffnb/edentext/releases/latest">Download for Linux</a>
+              <p>An AppImage that runs as it is, or a package for Debian and Ubuntu.</p>
+              <div class="files"><a class="btn secondary" href="https://github.com/stffnb/edentext/releases/latest" data-installer="appimage"><svg aria-hidden="true"><use href="#i-offline" /></svg>AppImage</a><a class="btn secondary" href="https://github.com/stffnb/edentext/releases/latest" data-installer="deb"><svg aria-hidden="true"><use href="#i-offline" /></svg>.deb</a></div>
             </li>
           </ul>
           <p class="dl-note">
-            The files are on the latest release on GitHub, about 150 MB each. The installers are
+            {{RELEASE}} 150 MB per file, from the <a href="https://github.com/stffnb/edentext/releases/latest">release on GitHub</a>. The installers are
             not signed yet, so your system asks before the first start.
             <a href="https://github.com/stffnb/edentext#desktop-app">How to open them</a>
           </p>
