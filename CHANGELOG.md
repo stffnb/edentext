@@ -2,6 +2,83 @@
 
 <!-- Newest release first. New entries go here: ## [x.y.z] — YYYY-MM-DD -->
 
+## [0.18.0] — 2026-12-21
+
+EdenText 0.18.0 adds Dutch and Persian as interface and document languages. New tools include
+OpenType font features, block selection, a clipboard history and a print preview with page
+ranges. Formulas now look as they do in LibreOffice. Exports to RTF, HTML, EPUB and PDF keep
+much more of a document. DOCX files keep paragraph frames and the formatting of paragraph
+marks. Columns, tables and page breaks come out alike in Chromium, Firefox and WebKit. A short
+start screen shows while the editor loads. For applications that embed EdenText, the editor
+can wait for the host's first document and keeps its preferences apart from the full editor's.
+The license now sets out clear terms for embedding and for modified versions.
+
+Thanks to @rkeemink for reporting #71, #72, #79 and #80, and to @aparnakiranadvocates-ui for #73.
+
+### Added
+- **Languages**: Dutch and Persian as interface and document languages, with spell check (#71,
+  #72)
+- **Start screen**: the EdenText logo grows and its name is typed while the editor loads; the
+  default fonts and file readers load behind it, and nothing typed reaches the page before
+  the editor is ready
+- **Font features**: the OpenType features the drawn font offers, per run in the Character
+  dialog and per style in the Styles dialog, searchable in Find and Replace and kept in the
+  PDF
+- **Block selection** with Alt-drag is on by default
+- **Clipboard history**: a pane with the last 24 copies and cuts of the tab, pasted one by one
+  or all at once (#73); AutoText is now the Quick Parts menu
+- **Print**: Print goes straight to the browser's print dialog; Print preview shows the
+  sheets with page range, odd or even pages and pages per sheet; the desktop app prints to
+  the chosen printer without the system dialog
+- **Export**: one Export dialog for PDF, text, Markdown, HTML, RTF and EPUB. RTF, EPUB and
+  PDF/A export and opening text, Markdown and HTML files are on by default
+- **RTF**: headers, footers, sections, columns, comments, fields and notes; nested tables,
+  paragraph and cell rules, wrapped pictures, text boxes and shapes; formulas as RTF math
+- **EPUB and HTML**: EPUB with pop-up footnotes, a table of contents for older readers, a
+  cover and the document's properties, passing epubcheck; HTML with formulas as MathML in
+  both directions and linked notes read as footnotes and endnotes
+- **Formulas**: accents, braces, binomials, display style, limits as written, colour,
+  phantoms, strikes and size switches, and StarMath input; LibreOffice formula objects keep
+  their fonts, sizes and spacing
+- **Ribbon**: the tab strip and bands wider than the window scroll with edge arrows and the
+  wheel; a setting turns the floating object toolbars off, and their last tools are in the
+  ribbon too
+- **Draft view** shows the automatic page breaks
+- **Embedding**: `awaitLoad` keeps the start screen up until the host's first document is in;
+  the embedded editor keeps its preferences under `embed:` keys, apart from the full
+  editor's; a ruler option; a frame further down the page loads when it is reached; an
+  installation can switch spell check off and preset user defaults
+- **Collaboration**: a clearer session dialog with both links, name tags and warnings, and
+  chat messages in boxes of their own
+
+### Changed
+- **License**: from this version on, the additional terms in `NOTICE.md` under section 7 of
+  the AGPL apply: the "Powered by EdenText" notice and the logo in embed mode, the name on the
+  loading screen, and marking modified versions. The embed helper and the npm tooling are
+  under the MIT License. A commercial license is available for uses the terms do not allow
+- Every build, image and package ships `LICENSE` and `NOTICE.md`
+- A margin dragged on the ruler changes only the sections at the cursor
+- The floating toolbar layout is only in development builds; released builds use the ribbon
+- Typing in large documents with emphasis marks is fast in WebKit, and the text being read
+  keeps its place when the layout changes
+
+### Fixed
+- DOCX: paragraph frames (`w:framePr`) are kept and drawn where they stand, so a framed
+  letterhead logo stays in place (#79); a paragraph mark keeps its own font size, so lines
+  keep their height in Word (#80); every style and drawing gets an id of its own; citation
+  brackets, running heads, the gutter position and the file's compatibility mode are kept
+- Columns: every browser breaks a section's columns at the same place; tables break between
+  rows in columns, with header rows repeated at each column top
+- Tables: a cell spanning rows breaks its text where a page cuts it
+- Pages: hyphenation and a change of document language repaginate; two lines in one, runs
+  scaled in width and lines below single spacing keep the height LibreOffice gives them
+- PDF: the vector PDF numbers lists, sets formulas, draws shapes and uses the document's
+  styles; the raster PDF draws margins, borders, emphasis marks, colours and font features in
+  every engine
+- Collaboration: undo after the columns flow gives the text back exactly; pictures and
+  cross-references stay right after an undo
+- Many fixes to formulas, emphasis marks, lists, fields, the clipboard, print and undo
+
 ## [0.17.0] — 2026-12-11
 
 EdenText 0.17.0 is a large release for everyday writing and for documents from other word
