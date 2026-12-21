@@ -447,6 +447,11 @@ try {
   check(!!frame, 'embed: the editor boots in the iframe and answers init');
   const storedBefore = await frame.evaluate(() => [localStorage.getItem('edentext-doc'), sessionStorage.getItem('edentext-tab-doc')]);
   check(await frame.isVisible('.powered-by'), 'embed: "Powered by EdenText" shows in the status bar');
+  // The link is the address NOTICE.md's term 1 names, query included; only edentext.app forwards it.
+  const termAddress = readFileSync(join(ROOT, 'NOTICE.md'), 'utf8').match(/linked to `([^`]+)`[\s\S]*?such as `(\?[^`]+)`/).slice(1).join('');
+  const noticeHref = await frame.getAttribute('a.powered-by', 'href');
+  check(noticeHref === termAddress, `embed: the notice links to the address NOTICE.md names (${noticeHref}, ${termAddress})`);
+  check(!/location\.replace/.test(readFileSync(join(ROOT, 'dist/index.html'), 'utf8')), 'a build without ATTRIBUTION_LANDING forwards nothing');
   const look = await frame.evaluate(() => [document.documentElement.dataset.accent, !!document.querySelector('[data-cmd="aiPane"]')]);
   check(look.join() === 'teal,false', `embed: init sets the accent and switches the assistant off (${look})`);
   const ribbonStored = await frame.evaluate(() => !!document.querySelector('.ribbon') && !document.querySelector('.toolbar-expanded'));

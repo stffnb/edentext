@@ -12,7 +12,7 @@ import { ROOT, MOD, checker, openApp } from '../browser.mjs';
 
 const PORT = 5480;
 const { check, failures } = checker();
-const run = (cmd, cwd = ROOT) => execSync(cmd, { cwd, stdio: ['ignore', 'pipe', 'inherit'], env: { ...process.env, GOATCOUNTER: '' } }).toString();
+const run = (cmd, cwd = ROOT) => execSync(cmd, { cwd, stdio: ['ignore', 'pipe', 'inherit'], env: { ...process.env, GOATCOUNTER: '', ATTRIBUTION_LANDING: '' } }).toString();
 
 run('npm run build');
 run('node scripts/pack-npm.mjs');

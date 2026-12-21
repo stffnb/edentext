@@ -3,10 +3,10 @@
   // The attribution the status bar shows: required when embedded (NOTICE.md),
   // shown in the app itself as branding. Fixed English
   // wording, like the product name: it is a licence notice, not interface text.
-  // Embedded, it links to the page NOTICE.md names; in the app itself, which that
-  // page is, it opens the About window, like the logo.
+  // Embedded, it links to the address NOTICE.md names, with the query it names (edentext.app
+  // forwards that to its product page, vite.config.ts); in the app itself it opens the About window.
   let { onAbout }: { onAbout?: () => void } = $props();
-  const HOME_URL = 'https://edentext.app/';
+  const HOME_URL = 'https://edentext.app/?from=embed';
 </script>
 
 {#snippet label()}

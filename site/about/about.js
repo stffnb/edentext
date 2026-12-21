@@ -5,7 +5,8 @@
 // clicks it, the frame is inert under a click target, so the wheel scrolls the page and
 // the editor cannot take the focus; Escape or a click outside hands both back to the page.
 // The editor's "Powered by" link is inert with it, so a link of the page's own, to the same
-// address, lies on it meanwhile: the notice can be clicked and tabbed to at any time.
+// address without its query, lies on it meanwhile: the notice can be clicked and tabbed to at
+// any time, and opens the editor, not this page again (the query forwards here).
 const WIDE = matchMedia('(min-width: 760px)');
 const demo = document.getElementById('demo');
 const live = demo.querySelector('.live');
@@ -116,7 +117,7 @@ function placeCredit() {
   const d = demo.getBoundingClientRect();
   const x = f.left + frame.clientLeft - d.left - demo.clientLeft;
   const y = f.top + frame.clientTop - d.top - demo.clientTop;
-  credit.href = notice.href;
+  credit.href = Object.assign(new URL(notice.href), { search: '' }).href;
   Object.assign(credit.style, { left: `${x + r.left}px`, top: `${y + r.top}px`, width: `${r.width}px`, height: `${r.height}px` });
   credit.hidden = false;
 }

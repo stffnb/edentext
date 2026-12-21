@@ -39,6 +39,25 @@ function goatcounter(): Plugin {
   };
 }
 
+// The attribution's link (PoweredBy.svelte, ?from=embed) lands on the page
+// ATTRIBUTION_LANDING names, only in a build that sets it (edentext.app's deploy). First in the page, a
+// top-level visit with exactly that query leaves; the navigation stops the parser, so nothing else runs.
+const LANDING_QUERIES = ['?from=embed'];
+function attributionLanding(): Plugin {
+  const landing = process.env.ATTRIBUTION_LANDING;
+  const script = `<script>if (${JSON.stringify(LANDING_QUERIES)}.includes(location.search) && !location.hash && window === top) {
+      location.replace(${JSON.stringify(landing)});
+    }</script>`;
+  return {
+    name: 'attribution-landing',
+    apply: 'build',
+    transformIndexHtml: {
+      order: 'post',
+      handler: (html) => (landing ? html.replace(/(<meta charset="UTF-8" \/>)/, `$1\n    ${script}`) : html),
+    },
+  };
+}
+
 // Writes each language catalog's built file into index.html's inline script, which
 // preloads the picked one; the service worker reads the same names to keep them all.
 function localeChunks(): Plugin {
@@ -151,7 +170,7 @@ export default defineConfig({
   // Relative asset URLs, so the same build works at the domain root and under a
   // subpath (GitHub Pages project site). sw.js and the manifest are relative too.
   base: './',
-  plugins: [svelte(), licenseFiles(), goatcounter(), localeChunks(), appStylesheet(), contentSecurityPolicy(), html2canvasNegativeZ()],
+  plugins: [svelte(), licenseFiles(), goatcounter(), localeChunks(), appStylesheet(), attributionLanding(), contentSecurityPolicy(), html2canvasNegativeZ()],
   // The browsers the bundle promises to parse in; the CI browser matrix runs the
   // engines behind them (docs/headless-testing.md).
   build: { target: 'baseline-widely-available' },
