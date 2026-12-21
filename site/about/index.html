@@ -41,15 +41,21 @@
     <style>
       /* Hero */
       .hero { padding: 56px 0 56px; text-align: center; }
-      .hero h1 { max-width: 15em; margin: 0 auto; font-size: 52px; }
-      .tag { display: inline-block; margin-bottom: 20px; padding: 3px 12px; border: 1px solid var(--line-strong); border-radius: 999px; color: var(--accent-text); font-size: 13px; font-weight: 600; letter-spacing: 0.02em; }
+      .hero::before { bottom: -420px; }
+      .hero h1 { max-width: 15em; margin: 0 auto; font-size: 58px; line-height: 1.06; letter-spacing: -0.035em; }
+      .hero h1 span { display: block; }
+      .tag { display: inline-flex; align-items: center; gap: 8px; margin-bottom: 24px; padding: 4px 14px 4px 12px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--panel); color: var(--text); font-size: 13px; font-weight: 600; letter-spacing: 0.02em; box-shadow: 0 1px 2px rgb(15 23 32 / 5%); }
+      .tag i { width: 7px; height: 7px; border-radius: 50%; background: #dc7d57; box-shadow: 0 0 0 3px rgb(220 125 87 / 20%); }
       .lead { max-width: 36em; margin: 24px auto 0; font-size: 19px; line-height: 1.6; text-wrap: balance; }
       .hero .actions { justify-content: center; margin-top: 32px; }
-      .facts { margin-top: 24px; color: var(--muted); font-size: 14px; }
+      .facts { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 24px; margin-top: 28px; padding: 0; color: var(--muted); font-size: 14px; list-style: none; }
+      .facts li { display: flex; align-items: center; gap: 8px; }
+      .facts svg { width: 16px; height: 16px; color: var(--accent-text); }
 
       /* The live editor */
       .demo-sec { padding: 0 0 96px; }
-      .demo { position: relative; aspect-ratio: 7 / 4; border: 1px solid var(--line); border-radius: 12px; background: var(--sunken); box-shadow: var(--shadow); overflow: hidden; }
+      .demo { position: relative; aspect-ratio: 7 / 4; border: 1px solid var(--line-strong); border-radius: 14px; background: var(--sunken); box-shadow: 0 2px 4px rgb(15 23 32 / 6%), 0 48px 96px -40px rgb(15 23 32 / 45%); overflow: hidden; }
+      :root[data-theme='dark'] .demo { box-shadow: 0 2px 4px rgb(0 0 0 / 40%), 0 48px 96px -40px rgb(0 0 0 / 90%); }
       .demo .live { position: absolute; inset: 0; visibility: hidden; }
       .demo.framed .live { visibility: visible; }
       /* The background of the editor's start screen in the page's theme, until the frame paints
@@ -72,17 +78,31 @@
       .caption.narrow, .demo.failed ~ .caption.wide { display: none; }
       .demo.failed ~ .caption.narrow { display: block; }
 
+      /* Figures under the editor */
+      .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 72px 0 0; padding: 0; list-style: none; }
+      .stats li { padding: 4px 28px; border-left: 1px solid var(--line); }
+      .stats li:first-child { padding-left: 0; border-left: 0; }
+      .stats b { display: block; color: var(--ink); font-size: 40px; font-weight: 700; line-height: 1.1; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+      .stats span { display: block; margin-top: 6px; color: var(--muted); font-size: 15px; line-height: 1.45; }
+
       /* Features */
       .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 24px; padding: 0; list-style: none; }
-      .grid li { display: grid; grid-template-columns: auto minmax(0, 1fr); align-content: start; gap: 0 20px; padding: 24px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+      .grid li { display: grid; grid-template-columns: auto minmax(0, 1fr); align-content: start; gap: 0 20px; padding: 24px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); transition: border-color 0.2s, box-shadow 0.2s, transform 0.2s; }
+      .grid li:hover, .ways li:hover { border-color: var(--line-strong); box-shadow: var(--lift); transform: translateY(-2px); }
+      .grid li:hover .ico, .ways li:hover .ico { background: var(--accent); color: #ffffff; }
       .grid .ico { grid-row: span 2; margin: 0; }
       .grid p { margin-top: 4px; color: var(--muted); font-size: 15px; line-height: 1.55; }
-      .ico { display: grid; flex: none; place-items: center; width: 40px; height: 40px; margin-bottom: 16px; border-radius: 10px; background: var(--tint); color: var(--accent-text); }
+      .ico { display: grid; flex: none; place-items: center; width: 40px; height: 40px; margin-bottom: 16px; border-radius: 10px; background: var(--tint); color: var(--accent-text); box-shadow: inset 0 0 0 1px var(--tint); transition: background-color 0.2s, color 0.2s; }
       .ico svg { width: 22px; height: 22px; }
 
       /* Private by design */
-      .points { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 48px; padding: 0; list-style: none; }
-      .points li { display: flex; gap: 16px; }
+      .points { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; padding: 0; list-style: none; }
+      .points li { display: flex; gap: 16px; padding: 24px; border: 1px solid var(--line); border-radius: 12px; background: rgb(255 255 255 / 3%); }
+      /* A dark band in the light theme: the section sets the colors its content reads. */
+      .ink { position: relative; background: #0f1720; color: var(--text); overflow: hidden; --ink: #f2f5f8; --text: #c6cfd8; --muted: #9aa5b1; --line: #263140; --tint: rgb(138 184 230 / 11%); --accent-text: #8ab8e6; }
+      :root[data-theme='dark'] .ink { background: var(--bg); }
+      .ink::before { content: ''; position: absolute; top: -260px; right: -140px; width: 720px; height: 720px; border-radius: 50%; background: radial-gradient(closest-side, rgb(79 130 184 / 26%), transparent); pointer-events: none; }
+      .ink > .wrap { position: relative; }
       .points .ico { margin: 0; }
       .points p { color: var(--text); font-size: 16px; line-height: 1.6; }
       .points b { display: block; margin-bottom: 4px; color: var(--ink); font-weight: 650; }
@@ -123,7 +143,7 @@
 
       /* Run it your way */
       .ways { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px; padding: 0; list-style: none; }
-      .ways li { display: flex; flex-direction: column; padding: 24px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+      .ways li { display: flex; flex-direction: column; padding: 24px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); transition: border-color 0.2s, box-shadow 0.2s, transform 0.2s; }
       .ways p { flex: 1; margin-top: 8px; color: var(--muted); font-size: 15px; line-height: 1.55; }
       .ways a { margin-top: 20px; font-size: 15px; font-weight: 600; }
       code { font: 0.9em ui-monospace, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace; }
@@ -131,7 +151,11 @@
       /* Embed it */
       .embed .split { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); }
       .embed .lead2 { margin-top: 16px; }
-      .embed pre { padding: 20px; font-size: 13px; }
+      .embed pre { padding: 20px; border: 0; border-radius: 0; background: none; font-size: 13px; }
+      .codewin { border: 1px solid var(--code-line); border-radius: 12px; background: var(--code-bg); box-shadow: var(--lift); overflow: hidden; }
+      .codewin .bar { display: flex; align-items: center; gap: 7px; padding: 13px 16px; border-bottom: 1px solid rgb(255 255 255 / 8%); }
+      .codewin .bar i { width: 10px; height: 10px; border-radius: 50%; background: rgb(255 255 255 / 16%); }
+      .codewin .bar span { margin-left: 10px; color: #8fa0b2; font: 12px/1 ui-monospace, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace; }
       .embed .license { margin-top: 24px; padding-left: 16px; border-left: 3px solid var(--emph); color: var(--text); }
       .embed .actions { align-items: center; margin-top: 32px; gap: 12px 24px; }
       .embed .actions a:not(.btn) { font-weight: 600; }
@@ -153,7 +177,11 @@
         .grid { grid-template-columns: minmax(0, 1fr); }
         .embed .split { grid-template-columns: minmax(0, 1fr); }
         .alt + .close { padding-top: 72px; }
-        .points { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+        .points { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+        .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px 0; margin-top: 56px; }
+        .stats li:nth-child(odd) { padding-left: 0; border-left: 0; }
+        .stats b { font-size: 34px; }
+        .hero h1 { font-size: 46px; }
         .together { grid-template-columns: minmax(0, 1fr); gap: 28px; margin-bottom: 40px; }
         .open { grid-template-columns: minmax(0, 1fr); }
       }
@@ -166,7 +194,11 @@
       }
       @media (max-width: 560px) {
         .hero { padding: 32px 0 40px; text-align: left; }
-        .hero h1 { margin: 0; font-size: 34px; }
+        .hero h1 { margin: 0; font-size: 36px; }
+        .facts { justify-content: flex-start; }
+        .stats li { padding: 0 16px; }
+        .stats b { font-size: 30px; }
+        .points li { padding: 20px; }
         .lead { margin-left: 0; font-size: 17px; }
         .hero .actions { justify-content: flex-start; }
         .demo-sec { padding-bottom: 56px; }
@@ -220,8 +252,8 @@
     <main>
       <div class="hero">
         <div class="wrap">
-          <p class="tag">Beta</p>
-          <h1>A full word processor that runs in the browser.</h1>
+          <p class="tag"><i></i>Free and open source · Beta</p>
+          <h1>A full word processor <span class="grad">that runs in the browser.</span></h1>
           <p class="lead">
             EdenText opens and saves Word and OpenDocument files, lays out real pages and works
             offline. No account, no server. Your documents stay on your computer.
@@ -230,7 +262,12 @@
             <a class="btn primary" href="/">Open the editor</a>
             <a class="btn secondary" href="https://github.com/stffnb/edentext">View on GitHub</a>
           </div>
-          <p class="facts">Free and open source · AGPL-3.0 · Works in any current browser</p>
+          <ul class="facts">
+            <li><svg aria-hidden="true"><use href="#check" /></svg>No account</li>
+            <li><svg aria-hidden="true"><use href="#check" /></svg>Works offline</li>
+            <li><svg aria-hidden="true"><use href="#check" /></svg>Any current browser</li>
+            <li><svg aria-hidden="true"><use href="#check" /></svg>AGPL-3.0</li>
+          </ul>
         </div>
       </div>
 
@@ -247,12 +284,19 @@
           </div>
           <p class="caption wide">This is the editor, embedded in this page. Click to try it.</p>
           <p class="caption narrow">A sample document in EdenText. <a href="/">Open the editor</a></p>
+          <ul class="stats">
+            <li><b>17</b><span>interface languages</span></li>
+            <li><b>15</b><span>spell-check languages</span></li>
+            <li><b>0</b><span>accounts or sign-ups to start writing</span></li>
+            <li><b>3 MB</b><span>first download, for most languages</span></li>
+          </ul>
         </div>
       </section>
 
       <section id="features" class="alt">
         <div class="wrap">
           <div class="head">
+            <p class="eyebrow">Features</p>
             <h2>Everything a document needs</h2>
             <p class="sub">From a one-page letter to a thesis or a book.</p>
           </div>
@@ -301,10 +345,12 @@
         </div>
       </section>
 
-      <section id="private">
+      <section id="private" class="ink">
         <div class="wrap">
           <div class="head">
+            <p class="eyebrow">Privacy</p>
             <h2>Private by design</h2>
+            <p class="sub">The editor does its work on your device, not on a server.</p>
           </div>
           <ul class="points">
             <li>
@@ -333,6 +379,7 @@
         <div class="wrap">
           <div class="together">
             <div>
+              <p class="eyebrow">Collaboration</p>
               <h2>Write together in real time</h2>
               <p class="sub">
                 Start a session from the File menu and share the link. Whoever opens it gets the
@@ -367,6 +414,7 @@
       <section id="gallery">
         <div class="wrap">
           <div class="head">
+            <p class="eyebrow">Showcase</p>
             <h2>Made for real documents</h2>
             <p class="sub">
               Each picture is a document from the repository’s showcase, open in EdenText. The files
@@ -398,6 +446,7 @@
       <section id="run" class="alt">
         <div class="wrap">
           <div class="head">
+            <p class="eyebrow">Platforms</p>
             <h2>Run it your way</h2>
             <p class="sub">The same editor in every form.</p>
           </div>
@@ -448,7 +497,8 @@
               <a href="https://github.com/stffnb/edentext#embedding">Embedding guide</a>
             </div>
           </div>
-          <div>
+          <div class="codewin">
+            <div class="bar" aria-hidden="true"><i></i><i></i><i></i><span>index.html</span></div>
 <pre>&lt;<span class="k">script</span> type=<span class="s">"module"</span>&gt;import <span class="s">'@edentext/embed/element'</span>;&lt;/<span class="k">script</span>&gt;
 &lt;<span class="k">eden-text</span> user=<span class="s">"Jane Doe"</span> ai=<span class="s">"false"</span> style=<span class="s">"height: 80vh"</span>&gt;&lt;/<span class="k">eden-text</span>&gt;</pre>
           </div>
@@ -458,6 +508,7 @@
       <section id="open-source" class="alt">
         <div class="wrap open">
           <div>
+            <p class="eyebrow">Community</p>
             <h2>Open source</h2>
             <p class="sub">
               EdenText is licensed under the AGPL-3.0 and developed in the open. Found a document
@@ -494,6 +545,7 @@
 
     <footer>
       <div class="wrap">
+        <p class="fbrand"><img src="/favicon.svg" alt="" />EdenText</p>
         <p>
           EdenText is a free, open-source word processor. It is © 2026 EdenText and licensed
           under the AGPL-3.0 with additional terms.

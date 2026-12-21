@@ -39,7 +39,7 @@
       /* Hero */
       .hero { padding: 64px 0 96px; }
       .hero .wrap { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr); gap: 64px; align-items: center; }
-      h1 span { display: block; color: var(--accent-text); }
+      h1 span { display: block; background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
       .lead { max-width: 33em; margin-top: 24px; font-size: 18px; line-height: 1.6; }
       .hero .actions { margin-top: 32px; }
 
@@ -603,6 +603,7 @@ npx edentext-copy public/edentext</pre>
 
     <footer>
       <div class="wrap">
+        <p class="fbrand"><img src="/favicon.svg" alt="" />EdenText</p>
         <p>
           This page summarizes the licensing options and is not itself an agreement. The terms
           of a commercial license are set out in a separate agreement. © 2026 EdenText.
