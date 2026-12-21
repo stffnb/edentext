@@ -199,6 +199,58 @@ if (document.readyState === 'complete') later();
 else addEventListener('load', later, { once: true });
 WIDE.addEventListener('change', start);
 
+// The collaboration video: fetched once its section comes near, playing while at least a
+// third of it shows, in the page's theme. With reduced motion the picture stays.
+const clip = document.getElementById('clip');
+const video = clip.querySelector('video');
+const pause = document.querySelector('.cap .pause');
+const still = matchMedia('(prefers-reduced-motion: reduce)');
+let shown = false;
+let stopped = false;
+
+function setSource() {
+  const theme = root.dataset.theme === 'dark' ? 'dark' : 'light';
+  const at = video.currentTime;
+  video.poster = video.dataset.poster.replace('{theme}', theme);
+  video.src = video.dataset.src.replace('{theme}', theme);
+  if (at) video.addEventListener('loadedmetadata', () => { video.currentTime = at; }, { once: true });
+  sync();
+}
+function sync() {
+  const run = shown && !stopped && !still.matches;
+  video.autoplay = run;
+  // A browser that refuses to play by itself leaves the play button to the reader.
+  if (run) video.play().catch((e) => { if (e.name === 'NotAllowedError') setStopped(true); });
+  else video.pause();
+}
+function setStopped(on) {
+  stopped = on;
+  pause.setAttribute('aria-label', on ? 'Play the video' : 'Pause the video');
+  pause.querySelector('use').setAttribute('href', on ? '#play' : '#pause');
+  sync();
+}
+
+if (!still.matches && 'IntersectionObserver' in window) {
+  const near = new IntersectionObserver(([e]) => {
+    if (!e.isIntersecting) return;
+    near.disconnect();
+    for (const img of clip.querySelectorAll('img')) img.setAttribute('aria-hidden', 'true');
+    video.preload = 'auto';
+    video.hidden = false;
+    pause.hidden = false;
+    setSource();
+    new MutationObserver(setSource).observe(root, { attributes: true, attributeFilter: ['data-theme'] });
+    new IntersectionObserver(([v]) => {
+      shown = v.isIntersecting;
+      sync();
+    }, { threshold: 0.34 }).observe(clip);
+  }, { rootMargin: '600px 0px' });
+  near.observe(clip);
+  pause.addEventListener('click', () => setStopped(!stopped));
+  video.addEventListener('click', () => setStopped(!stopped));
+  still.addEventListener('change', sync);
+}
+
 // Gallery: a click shows the larger picture in a dialog; without script the link opens it.
 const dialog = document.querySelector('.lightbox');
 const big = dialog.querySelector('img');
