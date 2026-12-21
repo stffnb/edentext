@@ -19,7 +19,7 @@
 </p>
 
 <p align="center" dir="rtl">
-  <a href="https://edentext.app"><strong>◀ باز کردن EdenText</strong></a>
+  <a href="https://edentext.app"><strong>◀ باز کردن EdenText</strong></a> · <a href="https://edentext.app/about/">دربارهٔ EdenText</a>
 </p>
 
 <p align="center">

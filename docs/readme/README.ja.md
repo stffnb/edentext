@@ -19,7 +19,7 @@
 </p>
 
 <p align="center">
-  <a href="https://edentext.app"><strong>▶ EdenText を開く</strong></a>
+  <a href="https://edentext.app"><strong>▶ EdenText を開く</strong></a> · <a href="https://edentext.app/about/">EdenText について</a>
 </p>
 
 <p align="center">

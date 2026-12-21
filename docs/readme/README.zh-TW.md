@@ -19,7 +19,7 @@
 </p>
 
 <p align="center">
-  <a href="https://edentext.app"><strong>▶ 開啟 EdenText</strong></a>
+  <a href="https://edentext.app"><strong>▶ 開啟 EdenText</strong></a> · <a href="https://edentext.app/about/">關於 EdenText</a>
 </p>
 
 <p align="center">

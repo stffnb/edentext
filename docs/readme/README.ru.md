@@ -19,7 +19,7 @@
 </p>
 
 <p align="center">
-  <a href="https://edentext.app"><strong>▶ Открыть EdenText</strong></a>
+  <a href="https://edentext.app"><strong>▶ Открыть EdenText</strong></a> · <a href="https://edentext.app/about/">О программе EdenText</a>
 </p>
 
 <p align="center">

@@ -19,7 +19,7 @@
 </p>
 
 <p align="center" dir="rtl">
-  <a href="https://edentext.app"><strong>◀ افتح EdenText</strong></a>
+  <a href="https://edentext.app"><strong>◀ افتح EdenText</strong></a> · <a href="https://edentext.app/about/">حول EdenText</a>
 </p>
 
 <p align="center">
