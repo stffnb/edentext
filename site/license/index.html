@@ -151,6 +151,7 @@
       .contact h2:focus { outline: none; }
       .contact .actions { justify-content: flex-end; margin-top: 28px; }
       .contact button.btn { font-family: inherit; cursor: pointer; }
+      .contact .hint { margin-top: 12px; font-size: 14px; text-align: right; }
       @media (prefers-reduced-motion: reduce) { .contact[open] { animation: none; } }
 
       @media (max-width: 900px) {
@@ -595,6 +596,7 @@ npx edentext-copy public/edentext</pre>
           <a class="btn primary" id="contact-mail" href="mailto:licensing@edentext.app">Open in mail app</a>
           <button class="btn secondary" type="button" data-close>Close</button>
         </div>
+        <p class="hint">Nothing happens? Copy the address and write from your own mail.</p>
         <p class="vh" aria-live="polite"></p>
       </div>
     </dialog>
