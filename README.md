@@ -33,7 +33,7 @@
 
 ---
 
-EdenText is a web-based, powerful word processor for everything from quick notes to full-length books. No server, no account — processing runs locally and your documents never leave your computer. Open the link, or install it as an app and work offline. For most languages the first download is about 2 MB; dictionaries and fonts load as needed[^1]. The interface comes in Indonesian, German, English, Spanish, French, Italian, Dutch, Polish, Portuguese, Greek, Russian, Ukrainian, Arabic, Persian, Japanese, Korean and Chinese (simplified and traditional).
+EdenText is a web-based, powerful word processor for everything from quick notes to full-length books. No server, no account — processing runs locally and your documents never leave your computer. Open the link, or install it as an app and work offline. For most languages the first download is about 3 MB; dictionaries and fonts load as needed[^1]. The interface comes in Indonesian, German, English, Spanish, French, Italian, Dutch, Polish, Portuguese, Greek, Russian, Ukrainian, Arabic, Persian, Japanese, Korean and Chinese (simplified and traditional).
 
 > [!NOTE]
 > EdenText is still in **beta** and actively developed. Tests and round-trip
@@ -62,11 +62,16 @@ EdenText is a web-based, powerful word processor for everything from quick notes
   and a letter gallery (DIN 5008); password-protected files in both formats
 - **Compatible with Word, LibreOffice and WPS Office** — documents keep their layout;
   automated round-trip and layout tests check this against LibreOffice
-- **Styles** — paragraph, character, table and list styles with inheritance,
-  chapter numbering
+- **Styles and typography** — paragraph, character, table and list styles with inheritance,
+  chapter numbering, drop caps and OpenType font features
 - **Tables** with styles, sorting and spreadsheet-style formulas
+- **Pictures and page layout** — crop, rotate and adjust pictures, wrap text around them;
+  sections with their own columns, margins and page numbering
 - **Everything a thesis needs** — table of contents, captions, cross-references,
-  citations & bibliography, alphabetical index, formulas (LaTeX)
+  citations & bibliography, alphabetical index, fields, formulas (LaTeX)
+- **Forms, printing and accessibility** — checkboxes, drop-down lists and date fields that
+  Word and LibreOffice understand; print preview with page ranges, PDF export with
+  bookmarks and links, an accessibility check
 - **Review tools** — track changes and threaded comments with margin balloons,
   comparing and merging with another file,
   printable markup, spell check (Indonesian, German, English, Spanish, French, Italian,
@@ -305,8 +310,8 @@ them whatever its own license ([NOTICE.md](NOTICE.md)).
 *EdenText is an independent project, not affiliated with Microsoft or The
 Document Foundation. `.docx` and `.odt` are supported for interoperability.*
 
-[^1]: Over the wire, compressed: ~1.1 MB of app code, the rest the spell checker with
+[^1]: Over the wire, compressed: ~1.8 MB of app code, the rest the spell checker with
     the dictionary for the browser's language and the fonts a page shows; the Greek and
     Ukrainian dictionaries add ~2.5 and ~1.5 MB. Everything else is fetched and kept for
     offline use once it is needed; all fonts, dictionaries and thesauri together are
-    ~23 MB, or ~32 MB with the English grammar check.
+    ~24 MB, or ~32 MB with the English grammar check.
