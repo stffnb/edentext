@@ -43,7 +43,13 @@ const EXTRA = { 'about/index.html': " frame-src 'self' blob:; connect-src 'self'
 const pages = files.filter((e) => e.name.endsWith('.html')).map((e) => relative(SITE, join(e.parentPath, e.name)));
 for (const name of pages) {
   const page = join(out, name);
-  const html = readFileSync(page, 'utf8');
+  // The site's scripts and style sheets keep their names across deploys, and the editor's
+  // service worker answers such a file from its cache first: a version in the address makes
+  // a changed one a new file, so a page never runs with the previous deploy's script.
+  const html = readFileSync(page, 'utf8').replace(/\b(src|href)="(\/[^"?#]+\.(?:js|css))"/g, (ref, attr, path) => {
+    const file = join(out, path);
+    return existsSync(file) && top.has(path.split('/')[1]) ? `${attr}="${path}?v=${createHash('sha256').update(readFileSync(file)).digest('hex').slice(0, 10)}"` : ref;
+  });
   const hashes = [...html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g)]
     .map(([, body]) => ` 'sha256-${createHash('sha256').update(body).digest('base64')}'`);
   const scripts = `${/<script[^>]*\bsrc=/.test(html) ? " 'self'" : ''}${hashes.join('')}` || " 'none'";
