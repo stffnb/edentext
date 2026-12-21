@@ -33,7 +33,7 @@
 
 ---
 
-O EdenText é um processador de texto poderoso que funciona no navegador, das notas rápidas a livros inteiros. Sem servidor nem conta: tudo é processado localmente e os documentos nunca saem do computador. Basta abrir a ligação, ou instalar o EdenText como aplicação e trabalhar offline. Na maioria dos idiomas, a primeira transferência é de cerca de 2 MB; os dicionários e os tipos de letra são carregados quando são precisos[^1]. A interface está disponível em indonésio, alemão, inglês, espanhol, francês, italiano, neerlandês, polaco, português, grego, russo, ucraniano, árabe, persa, japonês, coreano e chinês (simplificado e tradicional).
+O EdenText é um processador de texto poderoso que funciona no navegador, das notas rápidas a livros inteiros. Sem servidor nem conta: tudo é processado localmente e os documentos nunca saem do computador. Basta abrir a ligação, ou instalar o EdenText como aplicação e trabalhar offline. Na maioria dos idiomas, a primeira transferência é de cerca de 3 MB; os dicionários e os tipos de letra são carregados quando são precisos[^1]. A interface está disponível em indonésio, alemão, inglês, espanhol, francês, italiano, neerlandês, polaco, português, grego, russo, ucraniano, árabe, persa, japonês, coreano e chinês (simplificado e tradicional).
 
 > [!NOTE]
 > O EdenText ainda está em **beta** e em desenvolvimento ativo. Testes e verificações de
@@ -62,11 +62,16 @@ O EdenText é um processador de texto poderoso que funciona no navegador, das no
 - **Compatível com o Word, o LibreOffice e o WPS Office** — os documentos mantêm a
   paginação; testes automáticos de ida e volta e de paginação verificam-no em comparação
   com o LibreOffice
-- **Estilos** — de parágrafo, de caráter, de tabela e de lista, com herança; numeração
-  de capítulos
+- **Estilos e tipografia** — de parágrafo, de caráter, de tabela e de lista, com herança; numeração
+  de capítulos, capitulares e funcionalidades tipográficas OpenType
 - **Tabelas** com estilos, ordenação e fórmulas como numa folha de cálculo
+- **Imagens e esquema de página** — recortar, girar e ajustar imagens, moldar o texto à sua volta;
+  secções com colunas, margens e numeração de páginas próprias
 - **Tudo o que uma tese precisa** — índice, legendas, referências cruzadas, citações e
-  bibliografia, índice remissivo, fórmulas (LaTeX)
+  bibliografia, índice remissivo, campos, fórmulas (LaTeX)
+- **Formulários, impressão e acessibilidade** — caixas de verificação, listas pendentes e seletores de
+  data que o Word e o LibreOffice reconhecem; pré-visualização da impressão com intervalos de páginas,
+  exportação para PDF com marcadores e ligações, verificação de acessibilidade
 - **Revisão** — registo de alterações e conversas de comentários em balões na margem,
   comparação e união com outro ficheiro,
   marcações imprimíveis, verificação ortográfica (indonésio, alemão, inglês, espanhol, francês,
@@ -310,9 +315,9 @@ Foundation. `.docx` e `.odt` são suportados por razões de interoperabilidade.*
 
 *Esta é uma tradução do [README](../../README.md) em inglês; em caso de divergência, prevalece a versão inglesa.*
 
-[^1]: Transferência comprimida: ~1,1 MB de código da aplicação; o resto é o verificador
+[^1]: Transferência comprimida: ~1,8 MB de código da aplicação; o resto é o verificador
     ortográfico com o dicionário do idioma do navegador e os tipos de letra da página
     apresentada. O dicionário grego acrescenta ~2,5 MB e o ucraniano ~1,5 MB. Tudo o resto
     só é transferido quando é preciso e fica guardado para uso offline; todos os tipos de
-    letra, dicionários e dicionários de sinónimos juntos ocupam ~23 MB, ou ~32 MB com a verificação
+    letra, dicionários e dicionários de sinónimos juntos ocupam ~24 MB, ou ~32 MB com a verificação
     gramatical de inglês.

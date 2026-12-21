@@ -33,7 +33,7 @@
 
 ---
 
-EdenText adalah pengolah kata berbasis web yang tangguh untuk segala keperluan, dari catatan singkat hingga buku utuh. Tanpa server, tanpa akun: semuanya diproses secara lokal dan dokumen Anda tidak pernah keluar dari komputer. Cukup buka tautannya, atau instal EdenText sebagai aplikasi dan bekerja secara offline. Untuk sebagian besar bahasa, unduhan pertamanya sekitar 2 MB; kamus dan font dimuat saat dibutuhkan[^1]. Antarmukanya tersedia dalam bahasa Indonesia, Jerman, Inggris, Spanyol, Prancis, Italia, Belanda, Polandia, Portugis, Yunani, Rusia, Ukraina, Arab, Persia, Jepang, Korea, dan Tionghoa (sederhana dan tradisional).
+EdenText adalah pengolah kata berbasis web yang tangguh untuk segala keperluan, dari catatan singkat hingga buku utuh. Tanpa server, tanpa akun: semuanya diproses secara lokal dan dokumen Anda tidak pernah keluar dari komputer. Cukup buka tautannya, atau instal EdenText sebagai aplikasi dan bekerja secara offline. Untuk sebagian besar bahasa, unduhan pertamanya sekitar 3 MB; kamus dan font dimuat saat dibutuhkan[^1]. Antarmukanya tersedia dalam bahasa Indonesia, Jerman, Inggris, Spanyol, Prancis, Italia, Belanda, Polandia, Portugis, Yunani, Rusia, Ukraina, Arab, Persia, Jepang, Korea, dan Tionghoa (sederhana dan tradisional).
 
 > [!NOTE]
 > EdenText masih dalam tahap **beta** dan terus dikembangkan. Pengujian dan pemeriksaan
@@ -62,11 +62,16 @@ EdenText adalah pengolah kata berbasis web yang tangguh untuk segala keperluan, 
   dan galeri surat (DIN 5008); file yang dilindungi kata sandi dalam kedua format
 - **Kompatibel dengan Word, LibreOffice, dan WPS Office** — tata letak dokumen tetap terjaga;
   pengujian round-trip dan tata letak otomatis memeriksanya terhadap LibreOffice
-- **Gaya** — gaya paragraf, karakter, tabel, dan daftar yang dapat mewarisi gaya induknya,
-  penomoran bab
+- **Gaya dan tipografi** — gaya paragraf, karakter, tabel, dan daftar yang dapat mewarisi gaya induknya,
+  penomoran bab, huruf awal besar, dan fitur font OpenType
 - **Tabel** dengan gaya tabel, pengurutan, dan rumus seperti di lembar kerja
+- **Gambar dan tata letak halaman** — pangkas, putar, dan sesuaikan gambar, alirkan teks di sekelilingnya;
+  bagian dengan kolom, margin, dan penomoran halamannya sendiri
 - **Semua yang dibutuhkan skripsi dan tesis** — daftar isi, keterangan, referensi silang,
-  kutipan & bibliografi, indeks alfabetis, rumus (LaTeX)
+  kutipan & bibliografi, indeks alfabetis, bidang, rumus (LaTeX)
+- **Formulir, pencetakan, dan aksesibilitas** — kotak centang, daftar tarik-turun, dan pemilih tanggal
+  yang dipahami Word dan LibreOffice; pratinjau cetak dengan rentang halaman, ekspor PDF dengan penanda
+  dan tautan, serta pemeriksaan aksesibilitas
 - **Alat peninjauan** — lacak perubahan dan utas komentar dalam balon di margin,
   membandingkan dan menggabungkan dengan file lain,
   markup yang dapat dicetak, pemeriksaan ejaan (bahasa Indonesia, Jerman, Inggris, Spanyol, Prancis,
@@ -312,8 +317,8 @@ Document Foundation. `.docx` dan `.odt` didukung demi interoperabilitas.*
 
 *Ini adalah terjemahan dari [README](../../README.md) berbahasa Inggris; jika ada perbedaan, versi bahasa Inggris yang berlaku.*
 
-[^1]: Ukuran transfer terkompresi: ~1,1 MB kode aplikasi, sisanya pemeriksa ejaan dengan
+[^1]: Ukuran transfer terkompresi: ~1,8 MB kode aplikasi, sisanya pemeriksa ejaan dengan
     kamus untuk bahasa browser serta font yang ditampilkan di halaman; kamus bahasa Yunani dan
     Ukraina menambah ~2,5 MB dan ~1,5 MB. Semua yang lain diunduh saat dibutuhkan, lalu disimpan
-    untuk penggunaan offline; seluruh font, kamus, dan tesaurus totalnya ~23 MB, atau ~32 MB
+    untuk penggunaan offline; seluruh font, kamus, dan tesaurus totalnya ~24 MB, atau ~32 MB
     dengan pemeriksaan tata bahasa Inggris.

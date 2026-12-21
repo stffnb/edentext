@@ -33,7 +33,7 @@
 
 ---
 
-EdenText is een krachtige tekstverwerker in de browser, voor alles van een snelle notitie tot een heel boek. Geen server, geen account: alles wordt lokaal verwerkt en je documenten verlaten nooit je eigen computer. Open de link, of installeer EdenText als app en werk offline. Voor de meeste talen is de eerste download ongeveer 2 MB; woordenlijsten en lettertypen worden pas geladen als ze nodig zijn[^1]. De interface is beschikbaar in het Indonesisch, Duits, Engels, Spaans, Frans, Italiaans, Nederlands, Pools, Portugees, Grieks, Russisch, Oekraïens, Arabisch, Perzisch, Japans, Koreaans en Chinees (vereenvoudigd en traditioneel).
+EdenText is een krachtige tekstverwerker in de browser, voor alles van een snelle notitie tot een heel boek. Geen server, geen account: alles wordt lokaal verwerkt en je documenten verlaten nooit je eigen computer. Open de link, of installeer EdenText als app en werk offline. Voor de meeste talen is de eerste download ongeveer 3 MB; woordenlijsten en lettertypen worden pas geladen als ze nodig zijn[^1]. De interface is beschikbaar in het Indonesisch, Duits, Engels, Spaans, Frans, Italiaans, Nederlands, Pools, Portugees, Grieks, Russisch, Oekraïens, Arabisch, Perzisch, Japans, Koreaans en Chinees (vereenvoudigd en traditioneel).
 
 > [!NOTE]
 > EdenText is nog in **bèta** en wordt actief verder ontwikkeld. Tests en
@@ -62,11 +62,16 @@ EdenText is een krachtige tekstverwerker in de browser, voor alles van een snell
   en een galerij met briefsjablonen (DIN 5008); met een wachtwoord beveiligde bestanden in beide formaten
 - **Compatibel met Word, LibreOffice en WPS Office**: documenten behouden hun opmaak;
   geautomatiseerde round-trip- en opmaaktests controleren dat tegen LibreOffice
-- **Stijlen**: alinea-, teken-, tabel- en lijststijlen met overerving,
-  hoofdstuknummering
+- **Stijlen en typografie**: alinea-, teken-, tabel- en lijststijlen met overerving,
+  hoofdstuknummering, initialen en OpenType-lettertypefuncties
 - **Tabellen** met tabelstijlen, sorteren en formules zoals in een spreadsheet
+- **Afbeeldingen en pagina-indeling**: afbeeldingen bijsnijden, draaien en aanpassen, tekst eromheen
+  laten lopen; secties met eigen kolommen, marges en paginanummering
 - **Alles voor een scriptie**: inhoudsopgave, bijschriften, kruisverwijzingen,
-  bronvermeldingen en bibliografie, alfabetische index, formules (LaTeX)
+  bronvermeldingen en bibliografie, alfabetische index, velden, formules (LaTeX)
+- **Formulieren, afdrukken en toegankelijkheid**: selectievakjes, vervolgkeuzelijsten en datumkiezers
+  die Word en LibreOffice begrijpen; afdrukvoorbeeld met paginabereik, PDF-export met bladwijzers en
+  koppelingen, een toegankelijkheidscontrole
 - **Controleren**: wijzigingen bijhouden en opmerkingen met reacties in ballonnen in de marge,
   vergelijken en combineren met een ander bestand,
   afdrukbare markeringen, spellingcontrole (Indonesisch, Duits, Engels, Spaans, Frans, Italiaans,
@@ -304,8 +309,8 @@ Foundation. `.docx` en `.odt` worden ondersteund voor uitwisselbaarheid.*
 
 *Dit is een vertaling van de Engelse [README](../../README.md); bij verschillen geldt de Engelse versie.*
 
-[^1]: Gecomprimeerd over het netwerk: ~1,1 MB appcode, de rest is de spellingcontrole met
+[^1]: Gecomprimeerd over het netwerk: ~1,8 MB appcode, de rest is de spellingcontrole met
     de woordenlijst voor de taal van de browser en de lettertypen die een pagina toont; de Griekse
     en Oekraïense woordenlijst voegen daar ~2,5 en ~1,5 MB aan toe. Al het andere wordt pas opgehaald
     als het nodig is en daarna bewaard voor offline gebruik; alle lettertypen, woordenlijsten en
-    synoniemenlijsten samen zijn ~23 MB, of ~32 MB met de Engelse grammaticacontrole.
+    synoniemenlijsten samen zijn ~24 MB, of ~32 MB met de Engelse grammaticacontrole.

@@ -33,7 +33,7 @@
 
 ---
 
-EdenText to rozbudowany edytor tekstu działający w przeglądarce – do wszystkiego, od krótkiej notatki po całą książkę. Bez serwera i bez konta: wszystko jest przetwarzane lokalnie, a dokumenty nigdy nie opuszczają komputera. Wystarczy otworzyć link albo zainstalować EdenText jako aplikację i pracować offline. Dla większości języków pierwsze pobieranie to około 2 MB; słowniki i czcionki są wczytywane dopiero wtedy, gdy są potrzebne[^1]. Interfejs jest dostępny w językach: indonezyjskim, niemieckim, angielskim, hiszpańskim, francuskim, włoskim, niderlandzkim, polskim, portugalskim, greckim, rosyjskim, ukraińskim, arabskim, perskim, japońskim, koreańskim i chińskim (uproszczonym i tradycyjnym).
+EdenText to rozbudowany edytor tekstu działający w przeglądarce – do wszystkiego, od krótkiej notatki po całą książkę. Bez serwera i bez konta: wszystko jest przetwarzane lokalnie, a dokumenty nigdy nie opuszczają komputera. Wystarczy otworzyć link albo zainstalować EdenText jako aplikację i pracować offline. Dla większości języków pierwsze pobieranie to około 3 MB; słowniki i czcionki są wczytywane dopiero wtedy, gdy są potrzebne[^1]. Interfejs jest dostępny w językach: indonezyjskim, niemieckim, angielskim, hiszpańskim, francuskim, włoskim, niderlandzkim, polskim, portugalskim, greckim, rosyjskim, ukraińskim, arabskim, perskim, japońskim, koreańskim i chińskim (uproszczonym i tradycyjnym).
 
 > [!NOTE]
 > EdenText jest wciąż w fazie **beta** i jest aktywnie rozwijany. Testy i kontrole
@@ -62,11 +62,16 @@ EdenText to rozbudowany edytor tekstu działający w przeglądarce – do wszyst
   i galeria wzorów listów (DIN 5008); pliki chronione hasłem w obu formatach
 - **Zgodność z programami Word, LibreOffice i WPS Office** – dokumenty zachowują swój układ;
   automatyczne testy zapisu, odczytu i układu sprawdzają to względem LibreOffice
-- **Style** – style akapitu, znaku, tabeli i listy z dziedziczeniem,
-  numerowanie rozdziałów
+- **Style i typografia** – style akapitu, znaku, tabeli i listy z dziedziczeniem,
+  numerowanie rozdziałów, inicjały i funkcje czcionek OpenType
 - **Tabele** ze stylami, sortowaniem i formułami jak w arkuszu kalkulacyjnym
+- **Obrazy i układ strony** – przycinanie, obracanie i dopasowywanie obrazów, zawijanie tekstu wokół
+  nich; sekcje z własnymi kolumnami, marginesami i numeracją stron
 - **Wszystko, czego potrzebuje praca dyplomowa** – spis treści, podpisy, odsyłacze,
-  cytaty i bibliografia, indeks alfabetyczny, równania (LaTeX)
+  cytaty i bibliografia, indeks alfabetyczny, pola, równania (LaTeX)
+- **Formularze, drukowanie i ułatwienia dostępu** – pola wyboru, listy rozwijane i pola z wyborem daty,
+  które rozumieją Word i LibreOffice; podgląd wydruku z zakresem stron, eksport do PDF z zakładkami
+  i linkami, sprawdzanie ułatwień dostępu
 - **Recenzja** – śledzenie zmian i wątki komentarzy w dymkach na marginesie,
   porównywanie i łączenie z innym plikiem,
   drukowanie adiustacji, sprawdzanie pisowni (indonezyjski, niemiecki, angielski, hiszpański, francuski, włoski,
@@ -307,8 +312,8 @@ Foundation. Formaty `.docx` i `.odt` są obsługiwane w celu zapewnienia interop
 
 *To jest tłumaczenie angielskiego pliku [README](../../README.md); w razie rozbieżności rozstrzyga wersja angielska.*
 
-[^1]: Przesyłane w postaci skompresowanej: ~1,1 MB kodu aplikacji, reszta to sprawdzanie pisowni ze
+[^1]: Przesyłane w postaci skompresowanej: ~1,8 MB kodu aplikacji, reszta to sprawdzanie pisowni ze
     słownikiem dla języka przeglądarki oraz czcionki widoczne na stronie; słowniki grecki i
     ukraiński dodają ~2,5 i ~1,5 MB. Wszystko inne jest pobierane, gdy okaże się potrzebne, i zachowywane
     do pracy offline; wszystkie czcionki, słowniki i tezaurusy razem to
-    ~23 MB, a ze sprawdzaniem gramatyki angielskiej ~32 MB.
+    ~24 MB, a ze sprawdzaniem gramatyki angielskiej ~32 MB.

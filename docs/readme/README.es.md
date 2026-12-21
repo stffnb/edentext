@@ -33,7 +33,7 @@
 
 ---
 
-EdenText es un potente procesador de textos que funciona en el navegador y sirve para todo: desde notas rápidas hasta libros completos. Sin servidor ni cuenta: todo se procesa en local y tus documentos nunca salen de tu equipo. Basta con abrir el enlace, o instalar EdenText como app y usarlo sin conexión. En la mayoría de los idiomas, la primera descarga ocupa unos 2 MB; los diccionarios y los tipos de letra se cargan cuando hacen falta[^1]. La interfaz está disponible en indonesio, alemán, inglés, español, francés, italiano, neerlandés, polaco, portugués, griego, ruso, ucraniano, árabe, persa, japonés, coreano y chino (simplificado y tradicional).
+EdenText es un potente procesador de textos que funciona en el navegador y sirve para todo: desde notas rápidas hasta libros completos. Sin servidor ni cuenta: todo se procesa en local y tus documentos nunca salen de tu equipo. Basta con abrir el enlace, o instalar EdenText como app y usarlo sin conexión. En la mayoría de los idiomas, la primera descarga ocupa unos 3 MB; los diccionarios y los tipos de letra se cargan cuando hacen falta[^1]. La interfaz está disponible en indonesio, alemán, inglés, español, francés, italiano, neerlandés, polaco, portugués, griego, ruso, ucraniano, árabe, persa, japonés, coreano y chino (simplificado y tradicional).
 
 > [!NOTE]
 > EdenText todavía está en **beta** y en pleno desarrollo. Las pruebas y las
@@ -63,11 +63,16 @@ EdenText es un potente procesador de textos que funciona en el navegador y sirve
 - **Compatible con Word, LibreOffice y WPS Office**: los documentos conservan su
   maquetación; pruebas automáticas de ida y vuelta y de maquetación lo comprueban frente a
   LibreOffice
-- **Estilos**: de párrafo, de carácter, de tabla y de lista, con herencia; numeración de
-  capítulos
+- **Estilos y tipografía**: de párrafo, de carácter, de tabla y de lista, con herencia; numeración de
+  capítulos, letras capitales y características tipográficas OpenType
 - **Tablas** con estilos, ordenación y fórmulas como en una hoja de cálculo
+- **Imágenes y diseño de página**: recortar, girar y ajustar imágenes, y hacer que el texto las rodee;
+  secciones con sus propias columnas, márgenes y numeración de páginas
 - **Todo lo que necesita una tesis**: tabla de contenido, leyendas, referencias cruzadas,
-  citas y bibliografía, índice alfabético, fórmulas (LaTeX)
+  citas y bibliografía, índice alfabético, campos, fórmulas (LaTeX)
+- **Formularios, impresión y accesibilidad**: casillas, listas desplegables y selectores de fecha que
+  Word y LibreOffice entienden; vista previa de impresión con intervalos de páginas, exportación a PDF
+  con marcadores y enlaces, y una comprobación de accesibilidad
 - **Herramientas de revisión**: control de cambios e hilos de comentarios en globos al
   margen, comparación y combinación con otro archivo, marcas imprimibles, corrector ortográfico (indonesio, alemán, inglés, español, francés,
   italiano, neerlandés, polaco, portugués, griego, ruso, ucraniano, árabe, persa y coreano), sinónimos (los mismos idiomas salvo el neerlandés, el griego, el persa y el coreano), corrector
@@ -310,9 +315,9 @@ Foundation. `.docx` y `.odt` se admiten por interoperabilidad.*
 
 *Esta es una traducción del [README](../../README.md) en inglés; en caso de discrepancia, prevalece la versión inglesa.*
 
-[^1]: Transferencia por red, comprimida: ~1,1 MB de código de la app; el resto es el
+[^1]: Transferencia por red, comprimida: ~1,8 MB de código de la app; el resto es el
     corrector ortográfico con el diccionario del idioma del navegador y los tipos de letra
     que muestra una página. Los diccionarios de griego y ucraniano añaden ~2,5 y ~1,5 MB.
     Todo lo demás se descarga cuando hace falta y se conserva para usarlo sin conexión;
-    todos los tipos de letra, diccionarios y diccionarios de sinónimos juntos suman ~23 MB, o ~32 MB con el
+    todos los tipos de letra, diccionarios y diccionarios de sinónimos juntos suman ~24 MB, o ~32 MB con el
     corrector gramatical de inglés.

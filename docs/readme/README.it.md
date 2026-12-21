@@ -33,7 +33,7 @@
 
 ---
 
-EdenText è un elaboratore di testi potente che funziona nel browser, adatto a tutto: dagli appunti veloci ai libri interi. Niente server, niente account: l'elaborazione avviene in locale e i tuoi documenti non lasciano mai il computer. Basta aprire il link, oppure installarlo come app e lavorare offline. Per la maggior parte delle lingue il primo download è di circa 2 MB; dizionari e caratteri vengono caricati quando servono[^1]. L'interfaccia è disponibile in indonesiano, tedesco, inglese, spagnolo, francese, italiano, olandese, polacco, portoghese, greco, russo, ucraino, arabo, persiano, giapponese, coreano e cinese (semplificato e tradizionale).
+EdenText è un elaboratore di testi potente che funziona nel browser, adatto a tutto: dagli appunti veloci ai libri interi. Niente server, niente account: l'elaborazione avviene in locale e i tuoi documenti non lasciano mai il computer. Basta aprire il link, oppure installarlo come app e lavorare offline. Per la maggior parte delle lingue il primo download è di circa 3 MB; dizionari e caratteri vengono caricati quando servono[^1]. L'interfaccia è disponibile in indonesiano, tedesco, inglese, spagnolo, francese, italiano, olandese, polacco, portoghese, greco, russo, ucraino, arabo, persiano, giapponese, coreano e cinese (semplificato e tradizionale).
 
 > [!NOTE]
 > EdenText è ancora in **beta** ed è in pieno sviluppo. Test automatici e prove di
@@ -62,11 +62,16 @@ EdenText è un elaboratore di testi potente che funziona nel browser, adatto a t
   e una raccolta di lettere (DIN 5008); file protetti da password in entrambi i formati
 - **Compatibile con Word, LibreOffice e WPS Office**: i documenti mantengono il loro
   layout, e test automatici di round-trip e di impaginazione lo verificano con LibreOffice
-- **Stili**: stili di paragrafo, di carattere, di tabella e di elenco con ereditarietà,
-  numerazione dei capitoli
+- **Stili e tipografia**: stili di paragrafo, di carattere, di tabella e di elenco con ereditarietà,
+  numerazione dei capitoli, capolettera e funzionalità tipografiche OpenType
 - **Tabelle** con stili, ordinamento e formule come in un foglio di calcolo
+- **Immagini e layout di pagina**: ritagliare, ruotare e regolare le immagini, far scorrere il testo
+  intorno; sezioni con colonne, margini e numerazione delle pagine propri
 - **Tutto ciò che serve per una tesi**: sommario, didascalie, riferimenti incrociati,
-  citazioni e bibliografia, indice analitico, formule (LaTeX)
+  citazioni e bibliografia, indice analitico, campi, formule (LaTeX)
+- **Moduli, stampa e accessibilità**: caselle di controllo, elenchi a discesa e campi di selezione data
+  che Word e LibreOffice riconoscono; anteprima di stampa con intervalli di pagine, esportazione in PDF
+  con segnalibri e link, verifica dell'accessibilità
 - **Strumenti di revisione**: revisioni e commenti con risposte nelle aree commenti a margine,
   confronto e unione con un altro file, stampa delle revisioni, controllo ortografico
   (indonesiano, tedesco, inglese, spagnolo, francese, italiano, olandese, polacco, portoghese, greco, russo, ucraino, arabo, persiano e coreano),
@@ -306,9 +311,9 @@ può usarli qualunque sia la propria licenza ([NOTICE.md](../../NOTICE.md)).
 *EdenText è un progetto indipendente, non affiliato a Microsoft né a The Document
 Foundation. I formati `.docx` e `.odt` sono supportati per garantire l'interoperabilità.*
 
-[^1]: Trasferiti in forma compressa: circa 1,1 MB di codice dell'app, il resto è il
+[^1]: Trasferiti in forma compressa: circa 1,8 MB di codice dell'app, il resto è il
     correttore ortografico con il dizionario per la lingua del browser e i caratteri
     usati nella pagina; i dizionari greco e ucraino aggiungono circa 2,5 e 1,5 MB.
     Tutto il resto viene scaricato e conservato per l'uso offline la prima volta che
-    serve; tutti i caratteri, i dizionari e i thesauri insieme occupano circa 23 MB,
+    serve; tutti i caratteri, i dizionari e i thesauri insieme occupano circa 24 MB,
     o circa 32 MB con il controllo grammaticale per l'inglese.

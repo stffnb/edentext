@@ -33,7 +33,7 @@
 
 ---
 
-EdenText est un traitement de texte puissant qui s’utilise dans le navigateur, pour tout écrire, de la note rapide au livre entier. Ni serveur ni compte : tout est traité en local et vos documents ne quittent jamais votre ordinateur. Il suffit d’ouvrir le lien, ou d’installer EdenText comme application pour l’utiliser hors ligne. Pour la plupart des langues, le premier téléchargement fait environ 2 Mo ; les dictionnaires et les polices sont chargés au besoin[^1]. L’interface est disponible en indonésien, allemand, anglais, espagnol, français, italien, néerlandais, polonais, portugais, grec, russe, ukrainien, arabe, persan, japonais, coréen et chinois (simplifié et traditionnel).
+EdenText est un traitement de texte puissant qui s’utilise dans le navigateur, pour tout écrire, de la note rapide au livre entier. Ni serveur ni compte : tout est traité en local et vos documents ne quittent jamais votre ordinateur. Il suffit d’ouvrir le lien, ou d’installer EdenText comme application pour l’utiliser hors ligne. Pour la plupart des langues, le premier téléchargement fait environ 3 Mo ; les dictionnaires et les polices sont chargés au besoin[^1]. L’interface est disponible en indonésien, allemand, anglais, espagnol, français, italien, néerlandais, polonais, portugais, grec, russe, ukrainien, arabe, persan, japonais, coréen et chinois (simplifié et traditionnel).
 
 > [!NOTE]
 > EdenText est encore en **bêta** et en développement actif. Des tests et des
@@ -63,11 +63,16 @@ EdenText est un traitement de texte puissant qui s’utilise dans le navigateur,
 - **Compatible avec Word, LibreOffice et WPS Office** – les documents gardent leur mise en
   page ; des tests automatisés d’aller-retour et de mise en page le vérifient par rapport
   à LibreOffice
-- **Styles** – styles de paragraphe, de caractère, de tableau et de liste avec héritage,
-  numérotation des chapitres
+- **Styles et typographie** – styles de paragraphe, de caractère, de tableau et de liste avec héritage,
+  numérotation des chapitres, lettrines et fonctionnalités de police OpenType
 - **Tableaux** avec styles, tri et formules façon tableur
+- **Images et mise en page** – rogner, faire pivoter et ajuster les images, les habiller de texte ;
+  sections avec leurs propres colonnes, marges et numérotation des pages
 - **Tout ce qu’il faut pour un mémoire ou une thèse** – table des matières, légendes,
-  renvois, citations et bibliographie, index alphabétique, formules (LaTeX)
+  renvois, citations et bibliographie, index alphabétique, champs, formules (LaTeX)
+- **Formulaires, impression et accessibilité** – cases à cocher, listes déroulantes et sélecteurs de
+  date que Word et LibreOffice comprennent ; aperçu avant impression avec choix des pages, export PDF
+  avec signets et liens, vérification de l’accessibilité
 - **Outils de révision** – suivi des modifications et fils de commentaires dans des bulles
   en marge, comparaison et fusion avec un autre fichier, marques de révision imprimables,
   vérification orthographique (indonésien, allemand, anglais, espagnol, français, italien,
@@ -323,9 +328,9 @@ Foundation. Les formats `.docx` et `.odt` sont pris en charge à des fins d’in
 
 *Ceci est une traduction du [README](../../README.md) anglais ; en cas de divergence, la version anglaise fait foi.*
 
-[^1]: Volume transféré, compressé : ~1,1 Mo de code d’application, le reste étant le
+[^1]: Volume transféré, compressé : ~1,8 Mo de code d’application, le reste étant le
     correcteur orthographique avec le dictionnaire de la langue du navigateur et les
     polices qu’affiche une page ; les dictionnaires grec et ukrainien ajoutent ~2,5 et
     ~1,5 Mo. Tout le reste est téléchargé à la première utilisation puis conservé pour
     une utilisation hors ligne ; l’ensemble des polices, dictionnaires et dictionnaires des
-    synonymes pèse ~23 Mo, ou ~32 Mo avec la vérification grammaticale anglaise.
+    synonymes pèse ~24 Mo, ou ~32 Mo avec la vérification grammaticale anglaise.

@@ -33,7 +33,7 @@
 
 ---
 
-EdenText ist eine leistungsstarke Textverarbeitung im Browser, für alles von der schnellen Notiz bis zum ganzen Buch. Kein Server, kein Konto: Alles wird lokal verarbeitet, die Dokumente verlassen nie den eigenen Rechner. Einfach den Link öffnen oder EdenText als App installieren und offline nutzen. Der erste Download ist für die meisten Sprachen etwa 2 MB groß; Wörterbücher und Schriften werden erst bei Bedarf geladen[^1]. Die Oberfläche gibt es auf Indonesisch, Deutsch, Englisch, Spanisch, Französisch, Italienisch, Niederländisch, Polnisch, Portugiesisch, Griechisch, Russisch, Ukrainisch, Arabisch, Persisch, Japanisch, Koreanisch und Chinesisch (vereinfacht und traditionell).
+EdenText ist eine leistungsstarke Textverarbeitung im Browser, für alles von der schnellen Notiz bis zum ganzen Buch. Kein Server, kein Konto: Alles wird lokal verarbeitet, die Dokumente verlassen nie den eigenen Rechner. Einfach den Link öffnen oder EdenText als App installieren und offline nutzen. Der erste Download ist für die meisten Sprachen etwa 3 MB groß; Wörterbücher und Schriften werden erst bei Bedarf geladen[^1]. Die Oberfläche gibt es auf Indonesisch, Deutsch, Englisch, Spanisch, Französisch, Italienisch, Niederländisch, Polnisch, Portugiesisch, Griechisch, Russisch, Ukrainisch, Arabisch, Persisch, Japanisch, Koreanisch und Chinesisch (vereinfacht und traditionell).
 
 > [!NOTE]
 > EdenText ist noch in der **Beta**-Phase und wird laufend weiterentwickelt. Tests und
@@ -62,11 +62,16 @@ EdenText ist eine leistungsstarke Textverarbeitung im Browser, für alles von de
   und eine Galerie mit Briefvorlagen nach DIN 5008; passwortgeschützte Dateien in beiden Formaten
 - **Kompatibel mit Word, LibreOffice und WPS Office** – Dokumente behalten ihr Layout;
   automatisierte Round-Trip- und Layouttests prüfen das gegen LibreOffice
-- **Formatvorlagen** – Absatz-, Zeichen-, Tabellen- und Listenvorlagen mit Vererbung,
-  Kapitelnummerierung
+- **Formatvorlagen und Typografie** – Absatz-, Zeichen-, Tabellen- und Listenvorlagen mit Vererbung,
+  Kapitelnummerierung, Initialen und OpenType-Schriftartfunktionen
 - **Tabellen** mit Tabellenvorlagen, Sortierung und Formeln wie in einer Tabellenkalkulation
+- **Bilder und Seitenlayout** – Bilder zuschneiden, drehen und anpassen, Text um sie herumfließen lassen;
+  Abschnitte mit eigenen Spalten, Seitenrändern und Seitenzahlen
 - **Alles für die Abschlussarbeit** – Inhaltsverzeichnis, Beschriftungen, Querverweise,
-  Zitate und Literaturverzeichnis, Stichwortverzeichnis, Formeln (LaTeX)
+  Zitate und Literaturverzeichnis, Stichwortverzeichnis, Felder, Formeln (LaTeX)
+- **Formulare, Drucken und Barrierefreiheit** – Kontrollkästchen, Dropdown-Listen und Felder mit
+  Datumsauswahl, die Word und LibreOffice verstehen; Druckvorschau mit Seitenbereichen, PDF-Export
+  mit Lesezeichen und Links, eine Prüfung der Barrierefreiheit
 - **Überarbeiten** – Änderungsverfolgung und Kommentar-Threads in Sprechblasen am Rand,
   Vergleichen und Zusammenführen mit einer anderen Datei,
   druckbares Markup, Rechtschreibprüfung (Indonesisch, Deutsch, Englisch, Spanisch, Französisch,
@@ -308,9 +313,9 @@ Foundation verbunden. `.docx` und `.odt` werden aus Gründen der Interoperabilit
 
 *Dies ist eine Übersetzung der englischen [README](../../README.md); maßgeblich ist die englische Fassung.*
 
-[^1]: Komprimiert übertragen: ~1,1 MB App-Code, der Rest ist die Rechtschreibprüfung mit
+[^1]: Komprimiert übertragen: ~1,8 MB App-Code, der Rest ist die Rechtschreibprüfung mit
     dem Wörterbuch für die Sprache des Browsers und die Schriften der angezeigten Seite.
     Das griechische Wörterbuch bringt ~2,5 MB zusätzlich mit, das ukrainische ~1,5 MB.
     Alles andere wird erst bei Bedarf geladen und danach für die Offline-Nutzung gespeichert; alle
-    Schriften, Wörterbücher und Thesauri zusammen sind ~23 MB groß, mit der englischen
+    Schriften, Wörterbücher und Thesauri zusammen sind ~24 MB groß, mit der englischen
     Grammatikprüfung ~32 MB.
