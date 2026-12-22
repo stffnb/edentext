@@ -1,7 +1,6 @@
 # Tables
 
-Covers the `table*.ts` extensions in `src/lib/editor/extensions/` and the table-style family
-(`src/lib/styles/tableStyles.ts`, `components/TableStylePicker.svelte`); splitting, joining and converting whole tables is `docs/architecture/table-editing.md`.
+Covers the `table*.ts` extensions in `src/lib/editor/extensions/` and the table-style family (`src/lib/styles/tableStyles.ts`, `components/TableStylePicker.svelte`); splitting, joining and converting whole tables is `docs/architecture/table-editing.md`.
 
 ## Table extensions
 
@@ -52,9 +51,7 @@ A cell holds a table as it holds any block (`CELL_CONTENT`, `extensions.ts`), to
   A box's `w:txbxContent` is hand-written, so its table is staged at the body's end between
   `TBT S{i}`/`E{i}` markers (`docBoxTables`) and `applyTextBoxesDocx` moves it into the box.
 
-Neither format keeps a table in a list item. As in both word processors, **Insert Table in
-a list cuts the list** behind the caret's text up to the outermost list (`splitListAt`,
-`listStyle.ts`) and puts the table between the parts. The second outer list carries
+Neither format keeps a table in a list item. As in both word processors, **Insert Table in a list cuts the list** behind the caret's text up to the outermost list (`splitListAt`, `listStyle.ts`) and puts the table between the parts. The second outer list carries
 `continueNumbering` and counts on from the ordered list before it in the same parent; a
 plugin keeps its `start` in step as that list grows. A cut below the first level leaves the
 second part opening with an **item without a label** (a listItem whose first child is a

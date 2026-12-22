@@ -1,16 +1,10 @@
 # Import
 
-`odt.ts` and `styleResolver.ts` import ODF; `docx.ts` and `docxStyles.ts` import DOCX;
-`imageFormats.ts` is shared. Password-protected files are decrypted before format dispatch.
-See `frames.md`, `tables.md`, `formatting.md`, `formulas.md`, `notes.md`, and `styles.md` for
-feature-specific contracts.
+`odt.ts` and `styleResolver.ts` import ODF; `docx.ts` and `docxStyles.ts` import DOCX; `imageFormats.ts` is shared. Password-protected files are decrypted before format dispatch. See `frames.md`, `tables.md`, `formatting.md`, `formulas.md`, `notes.md`, and `styles.md` for feature-specific contracts.
 
 ## Dispatch and degradation
 
-Choose the importer from the extension, then retry the other format after a failed parse so
-renamed files still open. ODF reads `content.xml` and `styles.xml` directly: generic readers
-lose structures such as cell blocks, row heights, and list formats. Unsupported content should
-be flattened or omitted only where it remains safe, with one actionable warning per kind.
+Choose the importer from the extension, then retry the other format after a failed parse so renamed files still open. ODF reads `content.xml` and `styles.xml` directly: generic readers lose structures such as cell blocks, row heights, and list formats. Unsupported content should be flattened or omitted only where it remains safe, with one actionable warning per kind.
 
 Pictures, metafiles (TIFF, EMF, WMF) and embedded fonts: see `import-media.md`.
 

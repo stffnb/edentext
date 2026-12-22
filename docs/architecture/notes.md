@@ -1,13 +1,10 @@
 # Footnotes and endnotes
 
-Covers `editor/extensions/notes.ts`, the reservation loop in `pageBreaks.ts`, the
-`storage/noteSettings.ts` model, and the ODF/DOCX halves in `export/` and `import/`.
+Covers `editor/extensions/notes.ts`, the reservation loop in `pageBreaks.ts`, the `storage/noteSettings.ts` model, and the ODF/DOCX halves in `export/` and `import/`.
 
 ## Model
 
-Three nodes. The anchor rides the text, the note text is a **block**, and every note
-lives in the one `noteSection` at the document end (`Document` is
-`'(block | textBox | columns)+ noteSection?'`).
+Three nodes. The anchor rides the text, the note text is a **block**, and every note lives in the one `noteSection` at the document end (`Document` is `'(block | textBox | columns)+ noteSection?'`).
 
 | Node | Content | Attrs |
 |---|---|---|
@@ -15,9 +12,7 @@ lives in the one `noteSection` at the document end (`Document` is
 | `note` | `inline*` | `id`, `kind`, `label` (a mark the file set by hand), `text`, `styleName`, `markerTab`, its own paragraph format (`utils/noteParagraph.ts`) |
 | `noteSection` | `note+` | — |
 
-**Why the note text is a top-level block and not inline content of its anchor.** Only
-then does its DOM hang directly under `.tiptap` (`position: relative`), the document-px space
-`pageBreaks.ts` and `.band-layer` compute in; inline, the paragraph's own line-height shift
+**Why the note text is a top-level block and not inline content of its anchor.** Only then does its DOM hang directly under `.tiptap` (`position: relative`), the document-px space `pageBreaks.ts` and `.band-layer` compute in; inline, the paragraph's own line-height shift
 would need an `!important` override. Endnotes also stay simply in the flow at the end.
 
 **A note of several paragraphs is a run of `note` blocks sharing one id** (`noteParagraphs`):
