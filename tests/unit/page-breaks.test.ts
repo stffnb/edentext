@@ -313,6 +313,7 @@ describe('removing a break', () => {
     const first = {
       margins: { top: 2, bottom: 2, left: 2, right: 2 }, distances: { header: 1.25, footer: 1.25 },
       differentFirstPage: false, differentOddEven: false, format: 'A4' as const, orientation: 'portrait' as const,
+      vAlign: 'center' as const, frames: null, framesFirst: null,
       numbering: { start: 1, format: 'i' as const }, zones: { ...none, header: zone('h1') },
     };
     const wide = { top: 2, bottom: 2, left: 4, right: 4 };
@@ -320,6 +321,9 @@ describe('removing a break', () => {
       { ...EMPTY_HF_SET, header: zone('h1'), headerLinked: true, footerLinked: true, margins: wide, startsOn: 'odd' as const, pageNumberStart: 5, pageNumberFormat: '1' as const },
       { ...EMPTY_HF_SET, header: zone('h3'), orientation: 'landscape' as const },
     ];
+    // Its vertical alignment comes along as well, at the top included.
+    expect(mergeSection([{ ...sets[0], vAlign: 'bottom' }], first, 1).first.vAlign).toBe('bottom');
+    expect(mergeSection(sets, first, 1).first.vAlign).toBeNull();
     // The break between sections 2 and 3: the merged one is landscape, shows section 3's
     // header and still opens on an odd page.
     const late = mergeSection(sets, first, 2);

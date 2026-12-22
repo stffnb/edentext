@@ -8,7 +8,7 @@ import type { OdtImportResult } from '../import/odt';
 import { loadPageMargins, savePageMargins, DEFAULT_MARGINS } from './pageMargins';
 import { loadOrientation, saveOrientation, type Orientation } from './pageOrientation';
 import { loadPageFormat, savePageFormat, type PageFormat } from './pageFormat';
-import { loadHfDistances, saveHfDistances, loadHfFrames, saveHfFrames, loadDifferentFirstPage, saveDifferentFirstPage, loadDifferentOddEven, saveDifferentOddEven, DEFAULT_HF_DISTANCES, NO_HF_FRAMES, type HfSetFrames } from './headerFooter';
+import { loadHfDistances, saveHfDistances, loadHfFrames, saveHfFrames, loadDifferentFirstPage, saveDifferentFirstPage, loadDifferentOddEven, saveDifferentOddEven, DEFAULT_HF_DISTANCES, NO_HF_FRAMES, type HfSet, type HfSetFrames } from './headerFooter';
 import { loadPageNumbering, savePageNumbering, DEFAULT_PAGE_NUMBERING } from './pageNumbering';
 import { loadPageDecor, savePageDecor, EMPTY_PAGE_DECOR } from './pageDecor';
 import { loadLineNumbering, saveLineNumbering, DEFAULT_LINE_NUMBERING } from './lineNumbering';
@@ -27,6 +27,8 @@ import { loadPageVAlign, savePageVAlign, type PageVAlign } from './pageVAlign';
 
 // `blank` gets the value in effect and gives a new document's; `opened` gives undefined
 // where the file keeps the value in effect.
+export type FirstSectionOwn = Pick<HfSet, 'differentFirstPage' | 'differentOddEven' | 'frames' | 'framesFirst' | 'vAlign'>;
+
 type Field<T> = {
   load: () => T;
   save: (value: T) => void;
@@ -102,6 +104,14 @@ export function adoptLayout(file: OdtImportResult): void {
     const value = (FIELDS[k] as Field<PageLayout[typeof k]>).opened(file);
     if (value !== undefined) set(k, value);
   }
+}
+
+/** What the first section holds beside its zones and measures, as a later section's set has it. */
+export function firstSectionOwn(): FirstSectionOwn {
+  return $state.snapshot({
+    differentFirstPage: layout.differentFirstPage, differentOddEven: layout.differentOddEven, ...layout.hfFrames,
+    vAlign: layout.pageVAlign === 'top' ? null : layout.pageVAlign,
+  }) as FirstSectionOwn;
 }
 
 /** Keeps each field in localStorage; called once while the app component sets up. */

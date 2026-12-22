@@ -6,6 +6,7 @@ import type { Editor } from '@tiptap/core';
 import { findColumns, DEFAULT_COLUMN_GAP_CM, MAX_COLUMN_COUNT } from '../editor/extensions/columns';
 export { MAX_COLUMN_COUNT };
 import { EMPTY_HF_SET, HF_ZONE_KEYS, type HfDistances, type HfDoc, type HfSet, type HfZoneKey, type PageSide } from '../storage/headerFooter';
+import { firstSectionOwn, type FirstSectionOwn } from '../storage/pageLayout.svelte';
 import type { PageFormat } from '../storage/pageFormat';
 import type { Orientation } from '../storage/pageOrientation';
 import type { PageMargins } from '../storage/pageMargins';
@@ -24,7 +25,7 @@ export function sectionAt(state: EditorState): number {
 }
 
 /** The first section's page setup, which the app holds outside the sets. */
-export type FirstSection = DocSetup & { format: PageFormat; orientation: Orientation; numbering: PageNumbering; zones: Record<HfZoneKey, HfDoc> };
+export type FirstSection = DocSetup & FirstSectionOwn & { format: PageFormat; orientation: Orientation; numbering: PageNumbering; zones: Record<HfZoneKey, HfDoc> };
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -47,6 +48,7 @@ export function mergeSection(sections: HfSet[], first: FirstSection, k: number):
   const next: FirstSection = {
     margins: s.margins ?? first.margins, distances: s.distances ?? first.distances,
     differentFirstPage: s.differentFirstPage, differentOddEven: s.differentOddEven,
+    vAlign: s.vAlign ?? null, frames: s.frames ?? null, framesFirst: s.framesFirst ?? null,
     format: s.format ?? first.format, orientation: s.orientation ?? first.orientation, zones,
     // Its page numbers too: a start or format of its own, else it counts on as before.
     numbering: { start: s.pageNumberStart ?? first.numbering.start, format: s.pageNumberFormat ?? first.numbering.format },
@@ -67,9 +69,10 @@ export function sectionValue<K extends keyof HfSet>(sections: HfSet[], section: 
 }
 
 // A section without a set of its own shows the last one there is (the layers and the
-// pass clamp to it), so the set made for it is a copy of that page setup, its zones linked.
+// pass clamp to it), so the set made for it is a copy of that page setup, its zones linked;
+// after the first section, of what the layout holds for that one.
 function linkedAfter(prev: HfSet | undefined): HfSet {
-  return { ...EMPTY_HF_SET, ...prev, pageNumberStart: null, startsOn: null, headerLinked: true, footerLinked: true };
+  return { ...EMPTY_HF_SET, ...(prev ?? firstSectionOwn()), pageNumberStart: null, startsOn: null, headerLinked: true, footerLinked: true };
 }
 
 /** The sets with one for every section up to `section`, each new one as described above. */

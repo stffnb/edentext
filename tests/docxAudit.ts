@@ -10,7 +10,7 @@ import { extensions } from '../src/lib/editor/extensions';
 import { importDocx } from '../src/lib/import/docx';
 import { buildDocx } from '../src/lib/export/docx';
 import { repairContent, repairZones } from '../src/lib/import/repairContent';
-import { adoptLayout, layout, resetLayout } from '../src/lib/storage/pageLayout.svelte';
+import { adoptLayout, firstSectionOwn, layout, resetLayout } from '../src/lib/storage/pageLayout.svelte';
 import { exportLanguageOf } from '../src/lib/storage/documentLanguage';
 import { docxOf, type DocxParts } from './docxFixture';
 
@@ -165,7 +165,7 @@ export async function openAndSave(bytes: Uint8Array): Promise<Saved & { bytes: U
   };
   const hf = {
     ...zones, pageCount: 1, headerDistanceCm: layout.hfDistances.header, footerDistanceCm: layout.hfDistances.footer,
-    sections: [{ ...zones, ...layout.hfFrames, vAlign: layout.pageVAlign === 'top' ? null : layout.pageVAlign }, ...(r.hfSections ?? []).slice(1)],
+    sections: [{ ...zones, ...firstSectionOwn() }, ...(r.hfSections ?? []).slice(1)],
   };
   const foldMarks = layout.foldMarks && layout.pageFormat === 'A4' && layout.pageOrientation === 'portrait';
   const out = await buildDocx(editor.getJSON() as never, layout.pageMargins, layout.pageOrientation, hf as never,

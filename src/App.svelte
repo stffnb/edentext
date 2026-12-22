@@ -57,7 +57,7 @@
   import { fitMargins } from './lib/storage/pageMargins';
   import { applyTabIntervalVar } from './lib/storage/tabInterval';
   import { pageDimsCm } from './lib/storage/pageFormat';
-  import { layout, layoutValues, setLayout, resetLayout, adoptLayout, persistLayout } from './lib/storage/pageLayout.svelte';
+  import { layout, layoutValues, setLayout, resetLayout, adoptLayout, firstSectionOwn, persistLayout } from './lib/storage/pageLayout.svelte';
   import { defaultPageRtl } from './lib/storage/writingMode';
   import { setStyleSheet, showAllStyles, styleSheet } from './lib/styles/sheet.svelte';
   import { noteSettings, setNoteSettings } from './lib/storage/notes.svelte';
@@ -510,7 +510,7 @@
       header: headerDoc, footer: footerDoc, headerFirst: headerFirstDoc, footerFirst: footerFirstDoc,
       headerEven: headerEvenDoc, footerEven: footerEvenDoc,
     });
-    const was: FirstSection = { ...docSetup, format: layout.pageFormat, orientation: layout.pageOrientation, numbering: layout.pageNumbering, zones: zones() };
+    const was: FirstSection = { ...docSetup, ...firstSectionOwn(), format: layout.pageFormat, orientation: layout.pageOrientation, numbering: layout.pageNumbering, zones: zones() };
     let out = { sections: extraHfSections, first: was };
     for (const k of removed.slice().sort((a, b) => b - a)) out = mergeSection(out.sections, out.first, k);
     if (out.sections === extraHfSections) return [];
@@ -531,6 +531,7 @@
     layout.pageMargins = f.margins; layout.hfDistances = f.distances;
     layout.differentFirstPage = f.differentFirstPage; layout.differentOddEven = f.differentOddEven;
     layout.pageFormat = f.format; layout.pageOrientation = f.orientation;
+    layout.pageVAlign = f.vAlign ?? 'top'; layout.hfFrames = { frames: f.frames, framesFirst: f.framesFirst };
     headerDoc = f.zones.header; footerDoc = f.zones.footer;
     headerFirstDoc = f.zones.headerFirst; footerFirstDoc = f.zones.footerFirst;
     headerEvenDoc = f.zones.headerEven; footerEvenDoc = f.zones.footerEven;
@@ -1192,9 +1193,8 @@
   function hfSetOfState(): HfSet {
     return {
       header: headerDoc, footer: footerDoc,
-      headerFirst: headerFirstDoc, footerFirst: footerFirstDoc, differentFirstPage: layout.differentFirstPage,
-      headerEven: headerEvenDoc, footerEven: footerEvenDoc, differentOddEven: layout.differentOddEven, ...layout.hfFrames,
-      vAlign: layout.pageVAlign === 'top' ? null : layout.pageVAlign,
+      headerFirst: headerFirstDoc, footerFirst: footerFirstDoc,
+      headerEven: headerEvenDoc, footerEven: footerEvenDoc, ...firstSectionOwn(),
     };
   }
 

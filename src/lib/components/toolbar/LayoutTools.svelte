@@ -12,7 +12,7 @@
   import IslandMenu from './IslandMenu.svelte';
   import PageDecorDialog from '../PageDecorDialog.svelte';
   import { closeMenu } from '../ribbon/menu.svelte';
-  import { MARGIN_PRESETS, SECTION_STARTS, MAX_COLUMN_COUNT, columnState, insertSectionBreak, sectionAt, sectionBreakHere, sectionStartLabel, sectionStartOf, sectionValue, setSectionStart, withSectionProps, pinForFirst, type SectionStart } from '../sectionSetup';
+  import { MARGIN_PRESETS, SECTION_STARTS, MAX_COLUMN_COUNT, columnState, insertSectionBreak, sectionAt, sectionBreakHere, sectionStartLabel, sectionStartOf, sectionValue, setSectionStart, shownSet, withSection, withSectionProps, pinForFirst, type SectionStart } from '../sectionSetup';
   import { uniformBlockAttr } from '../../utils/selectionFormat';
   import { PAGE_FORMAT_CM, formatDimsCm, isNamedFormat, pageDimsCm, sizeSetup, type NamedPageFormat, type PageFormat } from '../../storage/pageFormat';
   import { DEFAULT_MARGINS, gutterEdge, gutterOf, gutterPatch, marginAxisLabel, marginPatch, shownMargin, withMirrored, type PageMargins } from '../../storage/pageMargins';
@@ -83,10 +83,13 @@
   let ownSection = $derived(section > 0 || pageSetup.count > 1);
   let sectionFormat = $derived(section > 0 ? sectionValue(extraHfSections, section, 'format') : pageFormat);
   let sectionOrientation = $derived(section > 0 ? sectionValue(extraHfSections, section, 'orientation') : pageOrientation);
-  let sectionVAlign = $derived<PageVAlign>(section > 0 ? sectionValue(extraHfSections, section, 'vAlign') ?? 'top' : layout.pageVAlign);
+  let sectionVAlign = $derived<PageVAlign>((shownSet(extraHfSections, section) ?? { vAlign: layout.pageVAlign }).vAlign ?? 'top');
   function setVAlign(v: PageVAlign): void {
     if (section > 0) extraHfSections = withSectionProps(extraHfSections, section, { vAlign: v === 'top' ? null : v });
-    else layout.pageVAlign = v;
+    else {
+      extraHfSections = withSection(extraHfSections, pageSetup.count - 1);
+      layout.pageVAlign = v;
+    }
   }
   const vAlignLabel = (v: PageVAlign) => ({ top: t().ribbon.vAlignTop, center: t().ribbon.vAlignCenter, bottom: t().ribbon.vAlignBottom, both: t().ribbon.vAlignBoth })[v];
   let sectionNumFormat = $derived(section > 0 ? sectionValue(extraHfSections, section, 'pageNumberFormat') : pageNumbering.format);
