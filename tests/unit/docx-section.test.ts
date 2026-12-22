@@ -13,7 +13,7 @@ import { importDocx } from '../../src/lib/import/docx';
 import { loadDocxSection, saveDocxSection } from '../../src/lib/storage/docxSection';
 import { EMPTY_HF_SET, type HfSet } from '../../src/lib/storage/headerFooter';
 import { DEFAULT_NOTE_SETTINGS } from '../../src/lib/storage/noteSettings';
-import { firstSectionOwn, layout, resetLayout } from '../../src/lib/storage/pageLayout.svelte';
+import { adoptLayout, documentLook, firstSectionOwn, layout, resetLayout } from '../../src/lib/storage/pageLayout.svelte';
 import { applySetup, mergeSection, withSection } from '../../src/lib/components/sectionSetup';
 
 type N = any;
@@ -81,7 +81,7 @@ describe('carried section properties', () => {
     expect(applySetup([], doc, 1, 2, 'section', { margins: { left: 4 } }).sections[0].docxSect).toBe(split);
     // The break goes: the text takes the section after it, beginning as the one before did.
     const zones = { header: null, footer: null, headerFirst: null, footerFirst: null, headerEven: null, footerEven: null };
-    const was = { ...doc, ...firstSectionOwn(), format: 'A4' as const, orientation: 'portrait' as const, numbering: layout.pageNumbering, zones };
+    const was = { ...doc, ...firstSectionOwn(), format: 'A4' as const, orientation: 'portrait' as const, numbering: layout.pageNumbering, zones, look: documentLook() };
     const merged = mergeSection([{ ...EMPTY_HF_SET, docxSect: second }], was, 1).first.docxSect!;
     expect(merged).toContain('<w:type w:val="oddPage"/>');
     expect(merged).toContain('w:first="2"');
@@ -101,5 +101,96 @@ describe('carried section properties', () => {
       '<w:type w:val="nextColumn"/><w:t>', '<!DOCTYPE x><w:noEndnote/>', 'text', { a: 1 }]) {
       expect(await save({ docxSect: bad as N }, { docxSect: bad as N })).toEqual(plain);
     }
+  });
+});
+
+// The page border and line numbers of each section (storage/sectionLook.ts), read and written.
+describe('the look of each section', () => {
+  beforeEach(resetLayout);
+  const border = (color: string, space = 4) => `<w:pgBorders w:offsetFrom="text">${['top', 'left', 'bottom', 'right'].map((s) => `<w:${s} w:val="single" w:sz="8" w:space="${space}" w:color="${color}"/>`).join('')}</w:pgBorders>`;
+  const lines = (attrs: string) => `<w:lnNumType w:countBy="1" ${attrs}/>`;
+  type Part = { look?: string; type?: string; cols?: number; text?: string };
+  const COLS = '<w:cols w:num="2" w:space="708"/>';
+  /** A file of these sections, each a paragraph. */
+  const fileOf = (parts: Part[], settings = '') => {
+    const pr = (p: Part) => `<w:sectPr>${p.type ? `<w:type w:val="${p.type}"/>` : ''}${PAGE}${p.look ?? ''}${p.cols ? COLS : ''}</w:sectPr>`;
+    return docxOf(parts.map((p, i) => (i < parts.length - 1 ? `<w:p><w:pPr>${pr(p)}</w:pPr><w:r><w:t>s${i}</w:t></w:r></w:p>` : `<w:p><w:r><w:t>s${i}</w:t></w:r></w:p>${pr(p)}`)).join(''), { settings });
+  };
+  /** Per w:sectPr: the border's colour and what the line numbers say. */
+  const shown = (files: Record<string, Uint8Array>) => sects(files).map((x) => {
+    const n = /<w:lnNumType\b[^>]*>/.exec(x)?.[0];
+    const at = (name: string) => new RegExp(`w:${name}="([^"]*)"`).exec(n ?? '')?.[1];
+    return [/<w:pgBorders\b.*?w:color="(\w+)"/.exec(x)?.[1] ?? '-', n ? [at('countBy'), at('restart'), at('start')].filter(Boolean).join(' ') : '-'].join(' | ');
+  });
+  const RED = border('C00000'), BLUE = border('0000C0', 10);
+  const next = 'nextPage', on = 'continuous';
+
+  const CASES: [string, Part[], string[], number][] = [
+    ['only the last has them', [{}, { type: next, look: RED + lines('w:restart="newPage"') }], ['- | -', 'C00000 | 1 newPage'], 2],
+    ['only the first has them', [{ look: RED + lines('w:restart="continuous"') }, { type: next }], ['C00000 | 1 continuous', '- | -'], 2],
+    ['another border and count in each', [{ look: RED + lines('w:restart="newSection" w:start="4"') }, { type: next, look: BLUE + lines('w:restart="newPage" w:start="2"') }, { type: next }, { type: next, look: RED }],
+      ['C00000 | 1 newSection 4', '0000C0 | 1 newPage 2', '- | -', 'C00000 | -'], 4],
+    ['no restart named is each page', [{ look: lines('') }, { type: next, look: lines('w:start="0"') }], ['- | 1 newPage', '- | 1 newPage'], 2],
+    ['continuous sections', [{ look: lines('w:restart="continuous"') }, { type: on, look: lines('w:restart="newSection"') }, { type: on }], ['- | 1 continuous', '- | 1 newSection', '- | -'], 3],
+    ['a count that begins later and goes on', [{ look: lines('w:restart="continuous" w:start="4"') }, { type: next, look: lines('w:restart="continuous"') }, { type: next, look: lines('w:restart="continuous" w:start="4"') }],
+      ['- | 1 continuous 4', '- | 1 continuous', '- | 1 continuous 4'], 3],
+    ['columns inside a section count on', [{ look: RED + lines('w:restart="newSection" w:start="4"') }, { type: on, cols: 2, look: RED + lines('w:restart="continuous"') }, { type: on, look: RED + lines('w:restart="continuous"') }],
+      ['C00000 | 1 newSection 4', 'C00000 | 1 continuous', 'C00000 | 1 continuous'], 1],
+    ['columns inside a section numbered by page', [{ look: lines('w:restart="newPage"') }, { type: on, cols: 2, look: lines('w:restart="newPage"') }, { type: on, look: lines('') }], ['- | 1 newPage', '- | 1 newPage', '- | 1 newPage'], 1],
+    ['columns that restart the count', [{ look: lines('w:restart="continuous"') }, { type: on, cols: 2, look: lines('w:restart="newSection"') }, { type: on, look: lines('w:restart="continuous"') }],
+      ['- | 1 continuous', '- | 1 newSection', '- | 1 continuous'], 2],
+    ['columns without the numbers', [{ look: lines('w:restart="continuous"') }, { type: on, cols: 2 }, { type: on, look: lines('w:restart="continuous"') }], ['- | 1 continuous', '- | -', '- | 1 continuous'], 3],
+  ];
+  it.each(CASES)('%s', async (_name, parts, want, sections) => {
+    const bytes = fileOf(parts);
+    expect((importDocx(bytes) as N).hfSections).toHaveLength(sections);
+    const once = await openAndSave(bytes);
+    if (hasXmllint) expect(validateDocx(once.files).join('\n')).toBe('');
+    expect(shown(once.files)).toEqual(want);
+    const twice = await openAndSave(once.bytes);
+    expect(sects(twice.files)).toEqual(sects(once.files));
+    expect((importDocx(once.bytes) as N).hfSections).toHaveLength(sections);
+  });
+
+  it('is the first section\'s for the document, and stored only where another differs', () => {
+    const r = importDocx(fileOf([{ look: RED + lines('w:start="4"') }, { type: next, look: RED + lines('w:start="4"') }, { type: next }])) as N;
+    expect(r.lineNumbering).toMatchObject({ on: true, restart: 'page', start: 5 });
+    expect(r.decor.border.color).toBe('#c00000');
+    const [, same, none] = r.hfSections;
+    expect([same.border, same.lineNumbering]).toEqual([undefined, undefined]);
+    expect(none.border).toBe(false);
+    expect(none.lineNumbering.on).toBe(false);
+  });
+
+  it('keeps the border off header and footer whichever section has it', async () => {
+    const flags = '<w:bordersDoNotSurroundHeader/><w:bordersDoNotSurroundFooter/>';
+    for (const parts of [[{}, { type: next, look: RED }], [{ look: RED }, { type: next }], [{}, { type: next }]]) {
+      const settings = strFromU8((await openAndSave(fileOf(parts, flags))).files['word/settings.xml']);
+      expect(settings.match(/<w:bordersDoNotSurround\w+/g)).toHaveLength(2);
+    }
+  });
+
+  it('stays with its section through a split and a deletion, and past the stored sets', async () => {
+    const r = importDocx(fileOf([{ look: RED }, { type: next, look: BLUE + lines('w:restart="newSection" w:start="4"') }])) as N;
+    adoptLayout(r);
+    const own = r.hfSections.slice(1) as HfSet[];
+    const args = (sections: HfSet[]) => ({ 2: { header: null, footer: null, pageCount: 1, sections: [EMPTY_HF_SET, ...sections] }, 13: layout.pageDecor, 14: layout.lineNumbering });
+    const files = async (sections: HfSet[], count: number) => {
+      const a: N[] = Array(26).fill(undefined);
+      a[1] = 'portrait';
+      Object.entries(args(sections)).forEach(([i, v]) => { a[Number(i)] = v; });
+      return unzipSync(await (buildDocx as N)({ type: 'doc', content: Array.from({ length: count }, (_, i) => P(`s${i}`, i ? { sectionBreak: true, breakBefore: 'page' } : {})) }, ...a));
+    };
+    const blue = '0000C0 | 1 newSection 4';
+    expect(shown(await files(withSection(own, 2), 3))).toEqual(['C00000 | -', blue, blue]);
+    expect(shown(await files(own, 4))).toEqual(['C00000 | -', blue, blue, blue]);
+    // The first section goes: the second one's look is the document's, a third keeps what it showed.
+    const zones = { header: null, footer: null, headerFirst: null, footerFirst: null, headerEven: null, footerEven: null };
+    const was = { margins: layout.pageMargins, distances: layout.hfDistances, differentFirstPage: false, differentOddEven: false, ...firstSectionOwn(), format: 'A4' as const, orientation: 'portrait' as const,
+      numbering: layout.pageNumbering, zones, look: documentLook() };
+    const merged = mergeSection([...own, { ...EMPTY_HF_SET }], was, 1);
+    layout.pageDecor = { ...layout.pageDecor, border: merged.first.look.border };
+    layout.lineNumbering = merged.first.look.lineNumbering;
+    expect(shown(await files(merged.sections, 2))).toEqual([blue, 'C00000 | -']);
   });
 });

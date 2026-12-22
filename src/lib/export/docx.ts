@@ -89,9 +89,10 @@ import { NEST_CLOSE, NEST_OPEN, NEST_SEP, isUserField, undeclaredConditionVars, 
 import { mergeFieldAsForeign } from '../editor/extensions/mergeField';
 import { EMPTY_DOC_PROPERTIES, customPropsDocx, type DocProperties } from '../storage/docProperties';
 import { DEFAULT_PAGE_NUMBERING, type PageNumbering } from '../storage/pageNumbering';
-import { EMPTY_PAGE_DECOR, isEmptyPageDecor, pictureMarkSize, type PageDecor, type PictureMark, type Watermark } from '../storage/pageDecor';
+import { EMPTY_PAGE_DECOR, isEmptyPageDecor, pictureMarkSize, type PageBorder, type PageDecor, type PictureMark, type Watermark } from '../storage/pageDecor';
 import { FOLD_MARK_MM, PUNCH_MARK_MM, MARK_START_MM, FOLD_MARK_LEN_MM, PUNCH_MARK_LEN_MM, FOLD_MARK_NAME } from '../storage/foldMarks';
 import { DEFAULT_LINE_NUMBERING, type LineNumbering } from '../storage/lineNumbering';
+import { lookOf, type Look } from '../storage/sectionLook';
 import { DEFAULT_LINE_GRID, type LineGrid } from '../storage/lineGrid';
 
 // A number level's w:lvlText: the list's own text around the number ("(%1)", "§ %1"), or
@@ -3894,7 +3895,7 @@ function applyEmbeddedFontsDocx(bytes: Uint8Array, fonts: EmbeddedFont[]): Uint8
 // Post-pack pass: the page's own decoration. Word keeps the background on w:document
 // (switched on in settings.xml), the border in every w:sectPr, and the watermark as a
 // VML fontwork shape in each header part — the shapes LibreOffice writes, probed.
-function applyPageDecorDocx(bytes: Uint8Array, decor: PageDecor, widthPt: number, heightPt: number): Uint8Array {
+function applyPageDecorDocx(bytes: Uint8Array, decor: PageDecor, borders: (PageBorder | null)[], widthPt: number, heightPt: number): Uint8Array {
   const files = unzipSync(bytes);
   const docBytes = files['word/document.xml'];
   if (!docBytes) return bytes;
@@ -3916,17 +3917,23 @@ function applyPageDecorDocx(bytes: Uint8Array, decor: PageDecor, widthPt: number
     }
   }
 
-  if (decor.border) {
-    const color = decor.border.color.replace('#', '').toUpperCase();
+  const bordersXml = (border: PageBorder): string => {
+    const color = border.color.replace('#', '').toUpperCase();
     // w:sz is eighths of a point, w:space whole points from the text.
-    const { style, size: sz } = docxLine({ widthPt: decor.border.widthPt, line: decor.border.line ?? 'solid' });
-    const space = Math.min(31, Math.round((decor.border.paddingCm / 2.54) * 72));
+    const { style, size: sz } = docxLine({ widthPt: border.widthPt, line: border.line ?? 'solid' });
+    const space = Math.min(31, Math.round((border.paddingCm / 2.54) * 72));
     const side = (name: string) => `<w:${name} w:val="${style}" w:sz="${sz}" w:space="${space}" w:color="${color}"/>`;
-    const borders = `<w:pgBorders w:display="allPages" w:offsetFrom="text">`
+    return `<w:pgBorders w:display="allPages" w:offsetFrom="text">`
       + `${side('top')}${side('left')}${side('bottom')}${side('right')}</w:pgBorders>`;
-    // w:sectPr has a fixed child order and pgBorders belongs after pgMar and paperSrc; put ahead of
-    // the header references, Word's reader drops those instead (probed in LibreOffice).
-    doc = doc.replace(/<w:pgMar\b[^>]*\/>(?:<w:paperSrc\b[^>]*\/>)?/g, (m) => `${m}${borders}`);
+  };
+  if (borders.some(Boolean)) {
+    // One w:sectPr per group. Its children have a fixed order: put ahead of the header
+    // references, LibreOffice's reader drops those instead (probed).
+    let i = 0;
+    doc = doc.replace(/<w:pgMar\b[^>]*\/>(?:<w:paperSrc\b[^>]*\/>)?/g, (m) => {
+      const border = borders[i++];
+      return border ? `${m}${bordersXml(border)}` : m;
+    });
   }
 
   files['word/document.xml'] = strToU8(doc);
@@ -5752,6 +5759,10 @@ function buildStyles(sheet: StyleSheet, language?: ExportLanguage | null) {
   };
 }
 
+const LINE_RESTART = {
+  page: LineNumberRestartFormat.NEW_PAGE, section: LineNumberRestartFormat.NEW_SECTION, continuous: LineNumberRestartFormat.CONTINUOUS,
+} as const;
+
 // ---- entry point -----------------------------------------------------------
 export async function buildDocx(
   docJson: TiptapNode,
@@ -5888,6 +5899,16 @@ export async function buildDocx(
     differentOddEven: !!hf?.differentOddEven,
   }];
   const setAt = (i: number) => hfSets[Math.min(i, hfSets.length - 1)];
+  // Each group's border and line numbers, its section's own or the document's.
+  const docLook: Look = { border: decor.border, lineNumbering, rtl };
+  const looks = groups.map((g, i): Look & { counting: LineNumbering } => {
+    const own = g.section > 0 ? setAt(g.section) : null;
+    const look = lookOf(own, docLook), lines = look.lineNumbering;
+    // Only the group that begins the section restarts its lines; a page restarts them in each.
+    const lead = groups.findIndex((x) => x.section === g.section) === i;
+    const restarts = lines.restart === 'page' || (lead && (i === 0 || lines.restart === 'section' || !!own?.lineNumbering));
+    return { ...look, counting: restarts ? lines : { ...lines, restart: 'continuous', start: undefined } };
+  });
   const zone = (d: HfDoc) => (hfIsEmpty(d) ? null : (d!.content as TiptapNode[]));
   // Whether a section before section i shows anything in its headers (footers): only
   // then does a blank one past it need parts of its own to stop the inheritance.
@@ -6055,12 +6076,13 @@ export async function buildDocx(
         page: pagePropsFor(g.section),
         // Word's Document Grid, lines only; ODF keeps it on the page layout.
         ...(lineGrid.on ? { grid: { type: DocumentGridType.LINES, linePitch: Math.round(lineGrid.pitchPt * 20) } } : {}),
-        // Word's Layout ▸ Line Numbers; ODF keeps the same five values document-wide.
-        ...(lineNumbering.on
+        // Word's Layout ▸ Line Numbers; w:start is the number before the first one.
+        ...(looks[i].counting.on
           ? { lineNumbers: {
-              countBy: lineNumbering.interval,
-              restart: lineNumbering.restart === 'page' ? LineNumberRestartFormat.NEW_PAGE : LineNumberRestartFormat.CONTINUOUS,
-              distance: cmToTwip(lineNumbering.distanceCm),
+              countBy: looks[i].counting.interval,
+              ...((looks[i].counting.start ?? 1) > 1 ? { start: looks[i].counting.start! - 1 } : {}),
+              restart: LINE_RESTART[looks[i].counting.restart],
+              distance: cmToTwip(looks[i].counting.distanceCm),
             } }
           : {}),
         // Word blanks a titlePg section's first page when no w:type="first" header is
@@ -6112,11 +6134,12 @@ export async function buildDocx(
   const threaded = applyFieldLocksDocx(applyMovesDocx(applyStackedRevisionsDocx(applyAtomRevisionsDocx(applyNestedFieldsDocx(applyLinkedSectionsDocx(applyCommentsExtendedDocx(withNotes))))), withZones));
   // Word mirrors the whole document or nothing: any mirrored section mirrors it.
   const mirrorAny = margins.mirrored || !!hf?.sections?.some((s) => s.margins?.mirrored);
+  const borders = looks.map((l) => l.border);
   const mirrored = applySettingFlagsDocx(threaded, [
     ...(mirrorAny ? ['mirrorMargins'] : []),
     ...(margins.gutterTop && !mirrorAny ? ['gutterAtTop'] : []),
-    ...(decor.border?.skipHeader ? ['bordersDoNotSurroundHeader'] : []),
-    ...(decor.border?.skipFooter ? ['bordersDoNotSurroundFooter'] : []),
+    ...(borders.some((b) => b?.skipHeader) ? ['bordersDoNotSurroundHeader'] : []),
+    ...(borders.some((b) => b?.skipFooter) ? ['bordersDoNotSurroundFooter'] : []),
   ]);
   const bidi = applyParagraphFlagsDocx(rtl ? applyBidiDocx(mirrored) : mirrored);
   const dims = pageDimsCm(pageFormat, orientation);
@@ -6134,8 +6157,8 @@ export async function buildDocx(
     first: i === 0, lead: groups.findIndex((x) => x.section === g.section) === i,
   })), notesSettings);
   const marked = applyRecordLockDocx(applySectionMarksDocx(applyEmbeddedFontsDocx(applyFontTableDocx(sectioned, styles, docxCompat), fonts)), recordLock, docxProtection, restriction);
-  if (isEmptyPageDecor(decor)) return patchPackedXml(orderDocxSettings(marked));
+  if (isEmptyPageDecor(decor) && !borders.some(Boolean)) return patchPackedXml(orderDocxSettings(marked));
   const pt = (cm: number) => (cm / 2.54) * 72;
-  return patchPackedXml(orderDocxSettings(applyPageDecorDocx(marked, decor,
+  return patchPackedXml(orderDocxSettings(applyPageDecorDocx(marked, decor, borders,
     pt(dims.w - margins.left - margins.right), pt(dims.h - margins.top - margins.bottom))));
 }

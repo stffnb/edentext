@@ -81,7 +81,8 @@ import type { CrossRefFormat } from '../editor/extensions/crossReference';
 import type { IndexKind, TocEntry } from '../editor/extensions/tableOfContents';
 import { cleanIndexEntry, parseIndexPages } from '../editor/extensions/indexEntry';
 import { bibTypeFromDocx, DOCX_BIB_FIELD, type BibSource } from '../editor/extensions/bibliographyEntry';
-import { normalizePageDecor, type PageDecor } from '../storage/pageDecor';
+import { normalizePageDecor, readBorder, type PageBorder, type PageDecor } from '../storage/pageDecor';
+import { ownLook, type Look, type OwnLook } from '../storage/sectionLook';
 import { DEFAULT_LINE_NUMBERING, normalizeLineNumbering, type LineNumbering } from '../storage/lineNumbering';
 import { DEFAULT_LINE_GRID, normalizeLineGrid, type LineGrid } from '../storage/lineGrid';
 import { clampColumnGap, MAX_COLUMN_COUNT } from '../editor/extensions/columns';
@@ -448,9 +449,16 @@ export function importDocx(bytes: Uint8Array, convertedImages: ConvertedImages =
   // group shares the previous one's header/footer set. One naming zones of its own opens one.
   const ownZones = (sect: Element | null | undefined) => !!sect
     && (fcAll(sect, 'headerReference').length > 0 || fcAll(sect, 'footerReference').length > 0);
-  const colsOnly = groups.map((g, gi) => gi > 0
-    && !sectionStartsNewPage(g.sectPr ?? finalSectPr) && !ownZones(g.sectPr ?? finalSectPr)
-    && JSON.stringify(groupCols[gi]) !== JSON.stringify(groupCols[gi - 1]));
+  // So does one with a border, line numbers or a direction the section it stands in has not.
+  const looks = groups.map((g) => sectionLook(g.sectPr ?? finalSectPr, files));
+  let lead = 0;
+  const colsOnly = groups.map((g, gi) => {
+    const only = gi > 0
+      && !sectionStartsNewPage(g.sectPr ?? finalSectPr) && !ownZones(g.sectPr ?? finalSectPr)
+      && JSON.stringify(groupCols[gi]) !== JSON.stringify(groupCols[gi - 1]) && goesOnLooking(looks[gi], looks[lead]);
+    if (!only) lead = gi;
+    return only;
+  });
   // Whether each group could be marked. The marker is ordinal — the editor counts the
   // blocks carrying it to index the header/footer sets — so a group that carries none
   // must drop its set too, or every later section would render the one before it.
@@ -514,16 +522,18 @@ export function importDocx(bytes: Uint8Array, convertedImages: ConvertedImages =
   // matter is roman is not a roman document, and vice versa.
   const docNumbering = docxPageNumbering(groups[0]?.sectPr ?? finalSectPr);
   const notes = docNoteSettings(files);
+  const ownLooks = looks.filter((_, gi) => !colsOnly[gi] && marked[gi]);
   const hfSections = sectionHfSets(
     groups.filter((_, gi) => !colsOnly[gi] && marked[gi]).map((g) => g.sectPr ?? finalSectPr), ctx, oddEven,
-    { ...docPaper, numFormat: docNumbering.format, mirrored, notes });
+    { ...docPaper, numFormat: docNumbering.format, mirrored, notes })
+    .map((s, i) => (i ? { ...s, ...laterLook(ownLooks[i], looks[0]) } : s));
   const first = hfSections[0];
   // A first-page/even zone reserves the header/footer band even when its default is empty;
   // the distance is document-wide, so any section having one is enough.
   const hasHeader = hfSections.some((s) => s.header || (s.differentFirstPage && s.headerFirst) || (s.differentOddEven && s.headerEven));
   const hasFooter = hfSections.some((s) => s.footer || (s.differentFirstPage && s.footerFirst) || (s.differentOddEven && s.footerEven));
   const protection = docProtection(files);
-  const decor = docxPageDecor(docDoc, finalSectPr, files,
+  const decor = docxPageDecor(docDoc, looks[0].border, files,
     shownHeaderParts([...groups.map((g) => g.sectPr), finalSectPr], ctx, oddEven), convertedImages);
 
   const result: OdtImportResult = {
@@ -533,7 +543,7 @@ export function importDocx(bytes: Uint8Array, convertedImages: ConvertedImages =
     margins: withMirror(first.margins ?? sect.margins, mirrored),
     rtl: sectPrRtl(finalSectPr),
     decor,
-    lineNumbering: docxLineNumbering(finalSectPr),
+    lineNumbering: looks[0].lineNumbering,
     // The first section's, as the margins and the paper are.
     lineGrid: docxLineGrid(groups[0]?.sectPr ?? finalSectPr),
     foldMarks: docxFoldMarks(files),
@@ -555,7 +565,7 @@ export function importDocx(bytes: Uint8Array, convertedImages: ConvertedImages =
     justifyShrink: ctx.compatMode >= 15,
     justifyBeforeBreak: !docSetting(files, 'doNotExpandShiftReturn'),
     // A page border holds its own w:bordersDoNotSurround*; without one they are only carried.
-    docxCompat: [...docCompatSwitches(files, ctx.compatMode).filter((e) => !(decor.border && e.startsWith('bordersDoNotSurround'))), ...docFontEntries(files)],
+    docxCompat: [...docCompatSwitches(files, ctx.compatMode).filter((e) => !(ownLooks.some((l) => l.border) && e.startsWith('bordersDoNotSurround'))), ...docFontEntries(files)],
     docxProtection: protection,
     header: first.header,
     footer: first.footer,
@@ -5938,26 +5948,57 @@ function closingSectPr(el: Element): Element | null {
 // section, and the watermark as a VML fontwork shape in a header part — the same three
 // places LibreOffice writes them (probed).
 function docxPageDecor(
-  docDoc: Document, sectPr: Element | null, files: Record<string, Uint8Array>, headers: Set<string>, converted: ConvertedImages,
+  docDoc: Document, border: PageBorder | null, files: Record<string, Uint8Array>, headers: Set<string>, converted: ConvertedImages,
 ): PageDecor {
   const bg = fc(docDoc.documentElement, 'background')?.getAttributeNS(W, 'color');
+  return normalizePageDecor({
+    background: bg && bg !== 'auto' ? `#${bg}` : null,
+    border,
+    watermark: docxWatermark(files, headers),
+    picture: docxPictureMark(files, headers, converted),
+  });
+}
+
+function docxPageBorder(sectPr: Element | null, files: Record<string, Uint8Array>): PageBorder | null {
   const borders = fc(sectPr, 'pgBorders');
   const top = borders ? fc(borders, 'top') : null;
   const sz = top ? intAttr(top, W, 'sz') : null;
   const line = top ? docxBorderLine(top) : null;
   const color = top?.getAttributeNS(W, 'color');
-  return normalizePageDecor({
-    background: bg && bg !== 'auto' ? `#${bg}` : null,
-    // w:sz is eighths of a point, w:space whole points from the text.
-    border: sz && top && line && wVal(top) !== 'none'
-      ? { widthPt: line.widthPt, line: line.line,
-          color: color && color !== 'auto' ? `#${color}` : '#000000',
-          paddingCm: Math.round(((intAttr(top, W, 'space') ?? 0) / 72) * 2.54 * 100) / 100,
-          skipHeader: docSetting(files, 'bordersDoNotSurroundHeader'), skipFooter: docSetting(files, 'bordersDoNotSurroundFooter') }
-      : null,
-    watermark: docxWatermark(files, headers),
-    picture: docxPictureMark(files, headers, converted),
-  });
+  // w:sz is eighths of a point, w:space whole points from the text.
+  return sz && top && line && wVal(top) !== 'none'
+    ? readBorder({ widthPt: line.widthPt, line: line.line,
+        color: color && color !== 'auto' ? `#${color}` : '#000000',
+        paddingCm: Math.round(((intAttr(top, W, 'space') ?? 0) / 72) * 2.54 * 100) / 100,
+        skipHeader: docSetting(files, 'bordersDoNotSurroundHeader'), skipFooter: docSetting(files, 'bordersDoNotSurroundFooter') })
+    : null;
+}
+
+// What storage/sectionLook.ts keeps per section, the first one's being the document's.
+const sectionLook = (sectPr: Element | null, files: Record<string, Uint8Array>): Look => ({
+  border: docxPageBorder(sectPr, files), lineNumbering: docxLineNumbering(sectPr), rtl: sectPrRtl(sectPr),
+});
+
+const sameJson = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+const isCountedOn = (n: LineNumbering) => n.on && n.restart === 'continuous';
+
+// Whether a columns region looks as the section it stands in: its lines count on there,
+// so one that restarts them is a section of its own.
+function goesOnLooking(look: Look, section: Look): boolean {
+  const { restart: _r, start: _s, ...lines } = look.lineNumbering;
+  const { restart, start: _t, ...sectionLines } = section.lineNumbering;
+  return sameJson(look.border, section.border) && look.rtl === section.rtl && sameJson(lines, sectionLines)
+    && (!lines.on || (restart === 'page' ? sameJson(look.lineNumbering, section.lineNumbering) : isCountedOn(look.lineNumbering)));
+}
+
+// A later section's own look. Counting on needs no first number, so one naming none is as
+// the document whatever that begins at, and one naming it keeps it.
+function laterLook(look: Look, doc: Look): OwnLook {
+  const lines = look.lineNumbering;
+  if (!isCountedOn(lines)) return ownLook(look, doc);
+  if (lines.start) return { ...ownLook(look, doc), lineNumbering: lines };
+  const { start: _s, ...docLines } = doc.lineNumbering;
+  return ownLook(look, { ...doc, lineNumbering: docLines });
 }
 
 // Word's picture watermark: the VML picture it names WordPictureWatermark<n> in a header
@@ -6055,6 +6096,7 @@ function docxLineGrid(sectPr: Element | null): LineGrid {
 
 // <w:lnNumType> in the section: Word's line numbers. Absent = not numbered, which is
 // also ODF's meaning for a missing configuration element.
+const LINE_RESTART: Record<string, LineNumbering['restart']> = { newPage: 'page', newSection: 'section', continuous: 'continuous' };
 function docxLineNumbering(sectPr: Element | null): LineNumbering {
   const ln = fc(sectPr, 'lnNumType');
   if (!ln) return DEFAULT_LINE_NUMBERING;
@@ -6062,7 +6104,9 @@ function docxLineNumbering(sectPr: Element | null): LineNumbering {
     on: true,
     interval: intAttr(ln, W, 'countBy') ?? DEFAULT_LINE_NUMBERING.interval,
     distanceCm: twipToCm(intAttr(ln, W, 'distance') ?? 283),
-    restart: ln.getAttributeNS(W, 'restart') === 'newPage' ? 'page' : 'continuous',
+    // Unnamed it is each page; w:start is the number before the first one.
+    restart: LINE_RESTART[ln.getAttributeNS(W, 'restart') || 'newPage'] ?? 'page',
+    start: (intAttr(ln, W, 'start') ?? 0) + 1,
     // Word has no "count empty lines" switch; it always does, as ODF defaults to.
     countEmpty: true,
   });
