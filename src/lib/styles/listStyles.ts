@@ -21,6 +21,8 @@ export type ListLevelStyle = {
   hanging?: number;
   markerSuffix?: 'space' | 'nothing';
   startAt?: number;
+  /** What the DOCX level said that nothing here shows (utils/docxLevel.ts). */
+  docx?: string;
   // A number level's own label text around the number ("Step 1:"); a suffix only where it
   // is not the type's own, as on a list node.
   numPrefix?: string;

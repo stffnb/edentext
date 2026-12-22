@@ -2,6 +2,7 @@
 
 // Opens and saves a small DOCX per WordprocessingML element and attribute, generated from
 // the vendored schema, and says what the save kept (tests/unit/docx-coverage.test.ts).
+import { unwrapNumFmt } from '../src/lib/utils/docxLevel';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { strFromU8, unzipSync } from 'fflate';
@@ -82,8 +83,7 @@ const WITH: Record<string, Record<string, string>> = {
   'shd@themeFillTint': { val: 'clear', fill: '8FAADC', themeFill: 'accent1' }, 'shd@themeFillShade': { val: 'clear', fill: '2F5496', themeFill: 'accent1' },
   'lnNumType@start': { countBy: '1' }, 'lnNumType@distance': { countBy: '1' }, 'lnNumType@restart': { countBy: '1' }, 'pgNumType@chapSep': { chapStyle: '1' }, 'pgNumType@chapStyle': { chapSep: 'hyphen' },
   'docGrid@linePitch': { type: 'lines' }, 'docGrid@charSpace': { type: 'linesAndChars', linePitch: '360' }, 'docGrid@type': { linePitch: '360' }, 'pgSz@orient': { w: '16838', h: '11906' }, 'pgSz@w': { h: '16838' }, 'pgSz@h': { w: '11906' },
-  'numFmt@format': { val: 'custom' },
-  'br@clear': { type: 'textWrapping' }, 'trHeight@hRule': { val: '700' }, 'tabs/tab@leader': {}, 'framePr@hRule': { h: '900' }, 'framePr@lines': { dropCap: 'drop' },
+  'br@clear': { type: 'textWrapping' }, 'trHeight@hRule': { val: '700' }, 'tabs/tab@leader': {}, 'numFmt@format': { val: 'custom' }, 'framePr@hRule': { h: '900' }, 'framePr@lines': { dropCap: 'drop' },
 };
 /** On unless the file says no: the value worth a try is off. */
 const ON_BY_DEFAULT = /\/(widowControl|kinsoku|wordWrap|overflowPunct|autoSpaceDE|autoSpaceDN|adjustRightInd|enabled|alignBordersAndEdges)$/;
@@ -207,6 +207,8 @@ export function factsOf(files: Record<string, Uint8Array>): Map<string, number> 
     if (partFacts.size > 400) partFacts.clear();
     partFacts.set(key, part);
     const doc = new DOMParser().parseFromString(xml, 'application/xml');
+    // A custom number format stands in mc:AlternateContent, as Word writes it.
+    unwrapNumFmt(doc.documentElement);
     const target = new Map(rels ? Array.from(new DOMParser().parseFromString(strFromU8(rels), 'application/xml').getElementsByTagName('Relationship'),
       (r) => [r.getAttribute('Id')!, r.getAttribute('Target')!.replace(/\d+(?=\.\w+$)/, '')]) : []);
     const walk = (el: Element, up: string[]): void => {
@@ -399,7 +401,7 @@ export const PLACES: Place[] = [
   // Parts of their own
   { id: 'style', type: 'CT_Style', doc: (x) => docWith(para(text('PROBE'), probeStyle), { styles: STYLES + W('style', sorted('CT_Style', [...(x.startsWith('<w:name') ? [] : ['<w:name w:val="Probe"/>']), x]), 'w:type="paragraph" w:styleId="Probe" w:customStyle="1"') }), skip: /^(pPr|rPr|tblPr|trPr|tcPr|tblStylePr)$/ },
   { id: 'styles', type: 'CT_Styles', doc: (x) => docWith(para(), { styles: x.startsWith('<w:latent') ? x + STYLES : STYLES }), skip: /^(docDefaults|style)$/ },
-  { id: 'lvl', type: 'CT_Lvl', doc: (x) => docWith(para(text('PROBE'), NUMPR), { numbering: NUM(level(sorted('CT_Lvl', [...['<w:start w:val="1"/>', '<w:numFmt w:val="decimal"/>', '<w:lvlText w:val="%1."/>', '<w:lvlJc w:val="left"/>'].filter((d) => d.split(' ')[0] !== x.split(' ')[0]), x]))) }), skip: /^(pPr|rPr)$/ },
+  { id: 'lvl', type: 'CT_Lvl', doc: (x) => docWith(para(text('PROBE'), NUMPR), { numbering: NUM(level(sorted('CT_Lvl', [...['<w:start w:val="1"/>', '<w:numFmt w:val="decimal"/>', '<w:lvlText w:val="%1."/>', '<w:lvlJc w:val="left"/>'].filter((d) => d.split(' ')[0] !== x.split(' ')[0]), x]))) }), skip: /^(pPr|rPr)$/, own: { 'suff@val': 'space' } },
   { id: 'abstractNum', type: 'CT_AbstractNum', doc: (x) => docWith(para(text('PROBE'), NUMPR), { numbering: NUM(sorted('CT_AbstractNum', [level(), x])) }), skip: /^lvl$/ },
   { id: 'numbering', type: 'CT_Numbering', doc: (x) => docWith(para(text('PROBE'), NUMPR), { numbering: x.startsWith('<w:numPicBullet') ? x + NUM() : NUM() + x }), skip: /^(abstractNum|num)$/ },
   { id: 'num', type: 'CT_Num', doc: (x) => docWith(para(text('PROBE'), NUMPR), { numbering: NUM().replace('</w:num>', `${x}</w:num>`) }), skip: /^abstractNumId$/ },

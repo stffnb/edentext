@@ -338,6 +338,7 @@ const SCHEMA: Record<string, Entry> = {
   'bulletList.bulletImage': todo('a picture as the bullet (the bullet menu picks one); the assistant has no way to pass a picture'),
   'bulletList.markerFormat': IMPORT,
   'bulletList.markerSuffix': IMPORT,
+  'bulletList.docxLevel': IMPORT,
   'bulletList.listStyleName': check(['format', { from: 2, style: 'Dashes' }], attr('bulletList', 'listStyleName', 'Dashes'), LIST),
   'bulletList.bulletChar': check(fmt({ from: 2, css: 'list-style-type: "–"' }), attr('bulletList', 'bulletChar', '–'), LIST),
   'orderedList.start': check([fmt({ from: 2, to: 3, list: 'number' }), fmt({ from: 2, css: 'start: 4' })], attr('orderedList', 'start', 4), LIST),

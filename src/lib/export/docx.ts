@@ -74,7 +74,8 @@ import { defaultBulletChar, symbolFontChar } from '../utils/bulletListTypes';
 import { pictureBulletAttr, pictureBulletCharOf, pictureBulletFile, pictureBulletOf, pictureBulletSize } from '../utils/pictureBullet';
 import { bakeCase, bakeZonesCase } from './bakeCase';
 import { mergeDocxSect, splitSect } from '../storage/docxSection';
-import { DOCX_COMPAT_MODELLED, WORD_COMPAT_URI, carriedAttrs, carriedSetting, carriedSettingXml, docxCompatMode, orderedCompat } from '../storage/docxCompat';
+import { DOCX_COMPAT_MODELLED, WORD_COMPAT_URI, carriedAttrs, carriedFont, carriedFontXml, carriedSetting, carriedSettingXml, docxCompatMode, orderedCompat } from '../storage/docxCompat';
+import { carriedFormat, withCarriedLevel } from '../utils/docxLevel';
 import { atLeastPt, exactPt } from '../utils/lineSpacing';
 import { normalizeColor, GENERATOR, mergeJoinedParagraphsJson, twinFontName, frameRank, labelledItems, zoneParagraph, type HfExport } from './odt';
 import { MAX_HEADING_LEVEL } from '../styles/headings';
@@ -564,10 +565,18 @@ class Numbering {
   private mlRefs = new Set<string>();
   private legalRefs = new Set<string>();
   private counter = 0;
+  // What the levels of a reference carry from a DOCX (utils/docxLevel.ts), by level.
+  readonly carried = new Map<string, Record<number, unknown>>();
   private styleRefs = new Map<string, { reference: string; configIndex: number; instances: number; lastEnd: number }>();
   // The last ordered list written, which a continued one (orderedList.ts) shares its
   // numbering with, as Word counts one numId on across whatever stands between.
   lastOrdered: { reference: string; instance: number; end: number } | null = null;
+
+  private carry(reference: string, level: number, docx: unknown): void {
+    if (!docx) return;
+    const levels = this.carried.get(reference) ?? {};
+    this.carried.set(reference, { ...levels, [level]: levels[level] ?? docx });
+  }
 
   newReference(): string {
     const reference = `num-${this.counter++}`;
@@ -595,6 +604,7 @@ class Numbering {
         const suffix = def?.markerSuffix === 'space' ? LevelSuffix.SPACE : def?.markerSuffix === 'nothing' ? LevelSuffix.NOTHING : undefined;
         const alignment = def?.markerAlign === 'right' ? AlignmentType.RIGHT : AlignmentType.LEFT;
         const run = formatRunProps(def?.marker);
+        this.carry(reference, l, def?.docx);
         if (def?.kind === 'bullet') {
           const label = symbolBullet(def.bulletChar ?? defaultBulletChar(l), run);
           levels.push({
@@ -637,6 +647,7 @@ class Numbering {
         levels.push({ level: l, format: LevelFormat.NONE, text: '', start: 1 });
         continue;
       }
+      this.carry(reference, l, def.docx);
       const from = Math.max(1, l + 1 - Math.max(1, def.displayLevels) + 1);
       const chain = [];
       for (let k = from; k <= l + 1; k++) if (outline[k - 1]?.format !== 'none') chain.push(`%${k}`);
@@ -709,6 +720,7 @@ class Numbering {
       && JSON.stringify(l.style?.run ?? null) === JSON.stringify(markerRunProps(node, style, depth) ?? null)) return reference;
     const fork = this.newReference();
     this.map.get(fork)!.push(...levels.filter((lv) => lv.level < depth));
+    for (const [l, docx] of Object.entries(this.carried.get(reference) ?? {})) if (Number(l) < depth) this.carry(fork, Number(l), docx);
     return fork;
   }
 
@@ -717,6 +729,7 @@ class Numbering {
     // attr-less nested lists inherit it (the top registers first — pre-order walk).
     if (depth === 0 && effOrderedKey(node, style, 0) === 'multilevel') this.mlRefs.add(reference);
     const levels = this.map.get(reference)!;
+    this.carry(reference, depth, node.attrs?.docxLevel ?? style?.levels[depth]?.docx);
     if (levels.some((l) => l.level === depth)) return;
     // w:lvlJc: which end of the hanging indent the label is set against.
     const eff = effectiveListLevel(node.attrs ?? {}, node.type === 'orderedList', style, depth + 1);
@@ -2267,11 +2280,11 @@ function txbxLevelXml(node: TiptapNode, depth: number, chain: boolean, cycle: Or
   const suff = node.attrs?.markerSuffix === 'space' || node.attrs?.markerSuffix === 'nothing' ? `<w:suff w:val="${node.attrs.markerSuffix}"/>` : '';
   const hang = listHangIndent(typeof node.attrs?.hanging === 'number' ? node.attrs.hanging : null);
   const hangXml = hang.firstLine != null ? ` w:firstLine="${hang.firstLine}"` : ` w:hanging="${hang.hanging}"`;
-  return (
+  return withCarriedLevel(
     `<w:lvl w:ilvl="${depth}"><w:start w:val="${start}"/><w:numFmt w:val="${fmt}"/>${chained && legal ? '<w:isLgl/>' : ''}${suff}` +
     `<w:lvlText w:val="${escapeXml(text)}"/><w:lvlJc w:val="${jc}"/>` +
-    `<w:pPr><w:ind w:left="${cmToTwip((depth + 1) * LIST_LEFT_STEP_CM)}"${hangXml}/></w:pPr></w:lvl>`
-  );
+    `<w:pPr><w:ind w:left="${cmToTwip((depth + 1) * LIST_LEFT_STEP_CM)}"${hangXml}/></w:pPr></w:lvl>`,
+    node.attrs?.docxLevel, depth);
 }
 
 // A list inside a box, as a real Word list: one numbering definition per top-level
@@ -3625,7 +3638,7 @@ function applyCompatDocx(bytes: Uint8Array, flags: string[]): Uint8Array {
   // A setting the file already holds stays as written; the final pass sorts the new ones in.
   const tops = named.filter((x) => !x.compat && !new RegExp(`<w:${x.name}\\b`).test(xml))
     .map((x) => `<w:${x.name}${carriedAttrs(x).map(([a, v]) => ` w:${a}="${escapeXml(v)}"`).join('')}/>`).join('');
-  const elements = orderedCompat(flags.filter((f) => f.startsWith('<'))).map((f) => carriedSettingXml(f)!)
+  const elements = orderedCompat(flags.filter((f) => f.startsWith('<'))).map(carriedSettingXml).filter((x) => x !== null)
     .filter((x) => !new RegExp(`<${x.name.includes(':') ? '' : 'w:'}${x.name}\\b`).test(xml)).map((x) => x.xml).join('');
   xml = xml.replace('</w:settings>', () => `${tops}${elements}</w:settings>`);
   // Merged with the switches already there into one run in CT_Compat's order, ahead of the
@@ -3783,16 +3796,29 @@ function applyCustomPropsDocx(bytes: Uint8Array, props: DocProperties): Uint8Arr
 }
 
 // Post-pack pass: a sans or mono class the document declares for a family goes into the
-// font table, which LibreOffice substitutes a missing family by; serif is its default.
-function applyFontClassesDocx(bytes: Uint8Array, sheet: StyleSheet): Uint8Array {
-  if (!sheet.fontClasses) return bytes;
+// font table, which LibreOffice substitutes a missing family by; serif is its default. What
+// the opened file's table said of a font the document still names (`carried`) joins it.
+function applyFontTableDocx(bytes: Uint8Array, sheet: StyleSheet, carried: readonly string[]): Uint8Array {
+  const entries = orderedCompat(carried).map(carriedFont).filter((f) => f !== null);
+  if (!sheet.fontClasses && !entries.length) return bytes;
   const files = unzipSync(bytes);
   const tableBytes = files['word/fontTable.xml'];
   if (!tableBytes) return bytes;
-  const parts = Object.keys(files).filter((k) => /^word\/[^/]+\.xml$/.test(k)).map((k) => strFromU8(files[k])).join('');
-  const used = new Set([...parts.matchAll(/w:(?:ascii|hAnsi)="([^"]*)"/g)].map((m) => m[1]));
-  const fonts = Object.entries(sheet.fontClasses).filter(([name]) => used.has(escapeXml(name)) && fontClass(name, sheet.fontClasses) !== 'serif')
-    .map(([name, cls]) => `<w:font w:name="${escapeXml(name)}"><w:family w:val="${cls === 'mono' ? 'modern' : 'swiss'}"/><w:pitch w:val="${cls === 'mono' ? 'fixed' : 'variable'}"/></w:font>`);
+  const parts = Object.keys(files).filter((k) => /^word\/(?!fontTable)[^/]+\.xml$/.test(k)).map((k) => strFromU8(files[k])).join('');
+  const named = (re: RegExp) => new Set([...parts.matchAll(re)].map((m) => m[1]));
+  const used = named(/w:(?:ascii|hAnsi|eastAsia|cs|font)="([^"]*)"/g);
+  const latin = named(/w:(?:ascii|hAnsi)="([^"]*)"/g);
+  const table = new Map(entries.map((f) => [f.name, f.props]));
+  for (const [name, cls] of Object.entries(sheet.fontClasses ?? {})) {
+    if (!latin.has(escapeXml(name)) || fontClass(name, sheet.fontClasses) === 'serif') continue;
+    const val = (prop: string, v: string) => ({ name: prop, attrs: { val: v }, kids: [] });
+    const own = [val('family', cls === 'mono' ? 'modern' : 'swiss'), val('pitch', cls === 'mono' ? 'fixed' : 'variable')];
+    const had = table.get(name);
+    // The class is the family's, and a mono one the pitch's too; the rest stays as carried.
+    const props = [...own.filter((p) => cls === 'mono' || p.name === 'family' || !had?.some((h) => h.name === 'pitch')), ...had ?? []];
+    table.set(name, props.filter((p, i) => props.findIndex((x) => x.name === p.name) === i));
+  }
+  const fonts = [...table].filter(([name]) => used.has(escapeXml(name))).map(([name, props]) => carriedFontXml({ name, props }));
   if (!fonts.length) return bytes;
   files['word/fontTable.xml'] = strToU8(strFromU8(tableBytes).replace(/<w:fonts([^>]*)\/>/, '<w:fonts$1></w:fonts>').replace('</w:fonts>', fonts.join('') + '</w:fonts>'));
   return zipSync(files);
@@ -4106,9 +4132,10 @@ function applyNotePrDocx(bytes: Uint8Array, notes: NoteSettings): Uint8Array {
     // LibreOffice's export does.
     const restart = s.restart === 'page' ? 'eachPage' : s.restart === 'chapter' || s.restart === 'section' ? 'eachSect' : 'continuous';
     const pos = kind === 'footnote'
-      ? `<w:pos w:val="${s.position === 'document' ? 'docEnd' : 'pageBottom'}"/>`
-      : '<w:pos w:val="docEnd"/>';
-    return `<w:${tag}>${pos}<w:numFmt w:val="${DOCX_NUM_FMT[s.numFormat] ?? 'decimal'}"/>`
+      ? `<w:pos w:val="${s.position === 'document' ? 'docEnd' : s.docxPos ?? 'pageBottom'}"/>`
+      : `<w:pos w:val="${s.docxPos === 'sectEnd' ? 'sectEnd' : 'docEnd'}"/>`;
+    const own = s.numFormat === '1' ? carriedFormat(s.docxFormat) : '';
+    return `<w:${tag}>${pos}${own || `<w:numFmt w:val="${DOCX_NUM_FMT[s.numFormat] ?? 'decimal'}"/>`}`
       + `<w:numStart w:val="${Math.max(1, s.startAt)}"/><w:numRestart w:val="${restart}"/></w:${tag}>`;
   };
   files['word/settings.xml'] = strToU8(
@@ -4602,6 +4629,22 @@ function paragraphsToDocx(node: TiptapNode, opts: ParaOpts = {}): Paragraph[] {
   const capNode: TiptapNode = { type: node.type, attrs: { ...capAttrs(cap), revFormat: capRev }, content: sized };
   const { dropCap: _drop, breakBefore: _break, ...rest } = a;
   return [paragraphToDocx(capNode, { ...opts, numbering: undefined }), paragraphToDocx({ ...node, attrs: rest, content: tail }, opts)];
+}
+
+// Post-pack pass: what the levels carry from the opened DOCX. The abstracts stand in the
+// registry's order, behind the library's default one.
+function applyCarriedLevelsDocx(bytes: Uint8Array, num: Numbering): Uint8Array {
+  if (!num.carried.size) return bytes;
+  const files = unzipSync(bytes);
+  const numbering = files['word/numbering.xml'];
+  if (!numbering) return bytes;
+  let index = -2;
+  files['word/numbering.xml'] = strToU8(strFromU8(numbering).replace(/<w:abstractNum [\s\S]*?<\/w:abstractNum>/g, (abstract) => {
+    index += 1;
+    const levels = num.carried.get(num.config[index]?.reference);
+    return levels ? abstract.replace(/<w:lvl w:ilvl="(\d)"[\s\S]*?<\/w:lvl>/g, (lvl, l: string) => withCarriedLevel(lvl, levels[Number(l)], Number(l))) : abstract;
+  }));
+  return zipSync(files);
 }
 
 // ---- lists -----------------------------------------------------------------
@@ -5936,7 +5979,7 @@ export async function buildDocx(
     Object.values(styles.paragraph)
       .filter((st) => st.para.keepNext === false || st.para.keepLines === false || st.para.widowControl != null || st.para.pageBreakBefore === false || !!framePrPayload(st.para.framePr))
       .map((st) => [docxStyleId(st.name), styleFlowXml(st, styles)])));
-  const linked = applyOutlineNumberingDocx(applyListStylesDocx(styled, num.styleLinks()), outlineIndex);
+  const linked = applyCarriedLevelsDocx(applyOutlineNumberingDocx(applyListStylesDocx(styled, num.styleLinks()), outlineIndex), num);
   const formulas = applyPictureBulletsDocx(applyFormulasDocx(applyTextBoxesDocx(linked, docTextBoxes), docFormulas));
   const packed = applyKeptPicturesDocx(applyChartsDocx(docPictureMarks ? applyPictureMarksDocx(formulas) : formulas, docCharts), docKept);
   const cited = applyBibliographyDocx(applyContentControlsDocx(applyPlaceholdersDocx(applyRubyDocx(packed, docRubies), docPlaceholders), docControls), docSources, docCitationStyle(docJson), docCiteBrackets(docJson));
@@ -5968,7 +6011,7 @@ export async function buildDocx(
     carried: g.section < hfSets.length ? setAt(g.section).docxSect : splitSect(setAt(g.section).docxSect),
     first: i === 0, lead: groups.findIndex((x) => x.section === g.section) === i,
   })), notesSettings);
-  const marked = applyRecordLockDocx(applySectionMarksDocx(applyEmbeddedFontsDocx(applyFontClassesDocx(sectioned, styles), fonts)), recordLock, docxProtection, restriction);
+  const marked = applyRecordLockDocx(applySectionMarksDocx(applyEmbeddedFontsDocx(applyFontTableDocx(sectioned, styles, docxCompat), fonts)), recordLock, docxProtection, restriction);
   if (isEmptyPageDecor(decor)) return patchPackedXml(orderDocxSettings(marked));
   const pt = (cm: number) => (cm / 2.54) * 72;
   return patchPackedXml(orderDocxSettings(applyPageDecorDocx(marked, decor,

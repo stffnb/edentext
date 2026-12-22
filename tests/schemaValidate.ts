@@ -171,6 +171,10 @@ export function validateDocx(files: Record<string, Uint8Array>): string[] {
     if (schema == null) continue;
     if (schema.startsWith('UNMAPPED:')) { failures.push(schema); continue; }
     const xml = strFromU8(bytes);
+    // Word calls a part corrupt whose mc:Choice requires a prefix no element declares.
+    for (const p of new Set([...xml.matchAll(/\bRequires="([^"]*)"/g)].flatMap((m) => m[1].split(/\s+/)))) {
+      if (!xml.includes(`xmlns:${p}=`)) failures.push(`docx ${name}: Requires="${p}" without its namespace`);
+    }
     const ignorable = mceIgnorable(xml);
     const part = { label: `docx ${name}`, xml: stripForeign(xml, (ns) => !ns || !ignorable.has(ns)) };
     bySchema.set(schema, [...(bySchema.get(schema) ?? []), part]);

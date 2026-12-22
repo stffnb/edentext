@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
+import { readFormat, unwrapNumFmt } from '../utils/docxLevel';
 import { UNFORMATTED_MARKS, blockFormat, type RevMark } from '../editor/extensions/trackChanges';
 import { strFromU8 } from 'fflate';
 import { headerRowAttr } from '../utils/headerRows';
 import { includeTextSource, withLink } from '../utils/linkedSections';
 import en from '../i18n/locales/en';
 import { readDocxSect } from '../storage/docxSection';
-import { DOCX_CARRIED_ATTRS, DOCX_CARRIED_SETTINGS, DOCX_COMPAT_MODELLED, WORD_COMPAT_URI, carriedSettingsXml, compatModeEntry, orderedCompat } from '../storage/docxCompat';
-import { DocxStyles, parseRunProps, mergeRunProps, runFill, readNumPr, readSpacing, readTabStops, applyTabs, toggle as onOff, wVal, W, R, WP, A, B, WPS, WPG, MC, VML, O, W10, PKG_REL, IMPORT_NS, type RunProps, type ParaSpacing } from './docxStyles';
+import { DOCX_CARRIED_ATTRS, DOCX_CARRIED_SETTINGS, DOCX_COMPAT_MODELLED, WORD_COMPAT_URI, carriedFontsXml, carriedSettingsXml, compatModeEntry, orderedCompat } from '../storage/docxCompat';
+import { DocxStyles, parseRunProps, mergeRunProps, runFill, readNumPr, readSpacing, readTabStops, applyTabs, toggle as onOff, wordFmtChar, wVal, W, R, WP, A, B, WPS, WPG, MC, VML, O, W10, PKG_REL, IMPORT_NS, type RunProps, type ParaSpacing } from './docxStyles';
 import { ASIAN_SCRIPT_RE, COMPLEX_SCRIPT_RE, dominantScript } from '../utils/script';
 import { AUTO_COLOR } from '../utils/color';
 import { W14 } from '../utils/w14Effects';
@@ -550,7 +551,7 @@ export function importDocx(bytes: Uint8Array, convertedImages: ConvertedImages =
     justifyShrink: ctx.compatMode >= 15,
     justifyBeforeBreak: !docSetting(files, 'doNotExpandShiftReturn'),
     // A page border holds its own w:bordersDoNotSurround*; without one they are only carried.
-    docxCompat: docCompatSwitches(files, ctx.compatMode).filter((e) => !(decor.border && e.startsWith('bordersDoNotSurround'))),
+    docxCompat: [...docCompatSwitches(files, ctx.compatMode).filter((e) => !(decor.border && e.startsWith('bordersDoNotSurround'))), ...docFontEntries(files)],
     docxProtection: protection,
     header: first.header,
     footer: first.footer,
@@ -619,6 +620,13 @@ function docxFontClasses(files: Record<string, Uint8Array>): Record<string, Font
     if (family && fc(font, 'family')?.getAttributeNS(W, 'val') === 'swiss' && !nameFontClass(family)) out[family] = 'sans';
   }
   return Object.keys(out).length ? out : undefined;
+}
+
+// What the font table says of each font, carried to the next DOCX save.
+function docFontEntries(files: Record<string, Uint8Array>): string[] {
+  const bytes = files['word/fontTable.xml'];
+  if (!bytes) return [];
+  try { return orderedCompat(carriedFontsXml(parseXml(strFromU8(bytes)).documentElement)); } catch { return []; }
 }
 
 function parseRels(bytes: Uint8Array | undefined): Map<string, RelInfo> {
@@ -1505,40 +1513,12 @@ function makeListNode(ctx: Ctx, numId: number, ilvl: number, own: ItemIndent = E
   const hang = own.hang ?? def.hangingTwip;
   if (hang != null && hang !== LIST_HANGING_TWIP) attrs.hanging = round2(twipToCm(hang));
   if (def.suffix === 'space' || def.suffix === 'nothing') attrs.markerSuffix = def.suffix;
+  if (def.carried) attrs.docxLevel = def.carried;
   const node: Node = { type: bullet ? 'bulletList' : 'orderedList', content: [] };
   if (Object.keys(attrs).length) node.attrs = attrs;
   return node;
 }
 
-function wordFmtChar(fmt: string | undefined): string {
-  switch (fmt) {
-    case 'lowerLetter': return 'a';
-    case 'upperLetter': return 'A';
-    case 'lowerRoman': return 'i';
-    case 'upperRoman': return 'I';
-    // LibreOffice reads these as the "аа, аб" kind; the letter-repeating kind writes them too.
-    case 'hindiNumbers': return '١, ٢, ٣, ...';
-    case 'arabicAlpha': return 'أ, ب, ت, ...';
-    case 'arabicAbjad': return 'ا, ب, ج, ...';
-    case 'russianLower': return 'а, б, .., аа, аб, ... (ru)';
-    case 'russianUpper': return 'А, Б, .., Аа, Аб, ... (ru)';
-    // Several Word formats render as 一、二、三; LibreOffice folds them together too.
-    case 'chineseCounting': case 'chineseCountingThousand':
-    case 'ideographDigital': case 'japaneseCounting': case 'taiwaneseCounting':
-      return '一, 二, 三, ...';
-    case 'chineseLegalSimplified': return '壹, 贰, 叁, ...';
-    case 'ideographTraditional': return '甲, 乙, 丙, ...';
-    case 'decimalEnclosedCircle': return '①, ②, ③, ...';
-    // The half-width variants count the same way; the editor keeps the full-width one.
-    case 'aiueo': case 'aiueoFullWidth': return 'ア, イ, ウ, ...';
-    case 'iroha': case 'irohaFullWidth': return 'イ, ロ, ハ, ...';
-    case 'ganada': return '가, 나, 다, ...';
-    case 'chosung': return 'ㄱ, ㄴ, ㄷ, ...';
-    case 'koreanCounting': return '일, 이, 삼, ...';
-    case 'koreanLegal': return '하나, 둘, 셋, ...';
-    default: return '1';
-  }
-}
 function lvlSuffix(lvlText: string | undefined): string {
   if (!lvlText) return '.';
   const trail = lvlText.replace(/^.*%\d+/, '');
@@ -1941,9 +1921,8 @@ function outlineFromDocx(ctx: Ctx): OutlineNumbering | null {
     const styleId = byName.get(`heading${level}`) ?? `Heading${level}`;
     const np = ctx.styles.styleNumPr(styleId) ?? ctx.headingNumPr.get(level);
     const def = np && np.numId !== 0 ? ctx.styles.level(np.numId, np.ilvl) : null;
-    // wordFmtChar falls back to decimal, which only a decimal level is.
-    const fmt = def?.numFmt ? knownNumFormat(wordFmtChar(def.numFmt)) : null;
-    const format = fmt === '1' && def?.numFmt !== 'decimal' ? null : fmt;
+    // A format the editor lacks counts 1, 2, 3, as in a list; a bullet is no chapter number.
+    const format = def?.numFmt && !/^(bullet|none)$/.test(def.numFmt) ? knownNumFormat(wordFmtChar(def.numFmt)) : null;
     if (!def || !format) { out.push({ ...DEFAULT_OUTLINE_LEVEL }); continue; }
     numbered = true;
     const text = def.lvlText ?? '';
@@ -1961,6 +1940,7 @@ function outlineFromDocx(ctx: Ctx): OutlineNumbering | null {
       displayLevels: Math.max(1, holders.length),
       start: def.start ?? 1,
       ...(def.legal ? { legal: true } : {}),
+      ...(def.carried ? { docx: def.carried } : {}),
       ...(labelText && Object.keys(labelText).length ? { labelText } : {}),
       ...(indentCm ? { indentCm } : {}),
       ...(firstCm ? { firstIndentCm: firstCm } : {}),
@@ -2096,6 +2076,7 @@ function listStyleFromDocx(name: string, ctx: Ctx, numId: number, builtin?: bool
     if (def.rightAligned) level.markerAlign = 'right';
     if (def.hangingTwip != null && def.hangingTwip !== LIST_HANGING_TWIP) level.hanging = round2(twipToCm(def.hangingTwip));
     if (def.suffix === 'space' || def.suffix === 'nothing') level.markerSuffix = def.suffix;
+    if (def.carried) level.docx = def.carried;
     if (bullet) {
       const ch = bulletCharFromDocx(def.lvlText, def.bulletFont);
       if (ch) level.bulletChar = ch;
@@ -6238,6 +6219,7 @@ function docNoteSettings(files: Record<string, Uint8Array>): NoteSettings {
   };
   try {
     const root = parseXml(strFromU8(bytes)).documentElement;
+    unwrapNumFmt(root);
     for (const kind of ['footnote', 'endnote'] as NoteKind[]) {
       const el = root.getElementsByTagNameNS(W, `${kind}Pr`)[0];
       if (!el) continue;
@@ -6245,13 +6227,16 @@ function docNoteSettings(files: Record<string, Uint8Array>): NoteSettings {
       const val = (name: string) => { const c = fc(el, name); return c ? wVal(c) : null; };
       const fmt = NUM_FMT_FROM_DOCX[val('numFmt') ?? ''];
       if (fmt) cls.numFormat = fmt;
+      else if (readFormat(el)) Object.assign(cls, { numFormat: '1', docxFormat: readFormat(el) });
       const start = Number(val('numStart'));
       if (Number.isFinite(start) && start > 0) cls.startAt = start;
       const restart = val('numRestart');
       if (restart === 'eachPage') cls.restart = 'page';
       else if (restart === 'eachSect') cls.restart = 'section';
       else if (restart === 'continuous') cls.restart = 'document';
-      if (kind === 'footnote' && val('pos') === 'docEnd') cls.position = 'document';
+      const pos = val('pos');
+      if (kind === 'footnote' && pos === 'docEnd') cls.position = 'document';
+      if (pos === 'sectEnd' || (kind === 'footnote' && pos === 'beneathText')) cls.docxPos = pos;
     }
   } catch { /* a malformed settings part just keeps the defaults */ }
   return out;

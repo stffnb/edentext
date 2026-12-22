@@ -208,8 +208,8 @@ const TABLE: Record<string, Row> = {
   },
   lvl: {
     equivalent: 'lvlJc@,val isLgl',
-    visible: 'numFmt@format lvlRestart@,val lvlPicBulletId@,val',
-    rare: 'pStyle@,val suff@,val lvlText@val,null legacy@legacy,legacySpace,legacyIndent',
+    visible: 'lvlPicBulletId@,val',
+    rare: 'pStyle@,val lvlText@val,null',
     untested: 'numFmt@val',
   },
   abstractNum: {
@@ -230,7 +230,6 @@ const TABLE: Record<string, Row> = {
   },
   settings: {
     equivalent: 'endnotePr/endnote@,id',
-    visible: 'footnotePr/numFmt@format endnotePr/numFmt@format',
     silent: 'writeProtection@algIdExtSource,cryptProviderTypeExtSource ' +
       'attachedTemplate@,r:id linkStyles mailMerge mailMerge/linkToQuery mailMerge/connectString@,val mailMerge/query@,val ' +
       'mailMerge/dataSource@,r:id mailMerge/headerSource@,r:id mailMerge/doNotSuppressBlankLines mailMerge/destination@,val mailMerge/addressFieldName@,val ' +
@@ -239,7 +238,7 @@ const TABLE: Record<string, Row> = {
       'mailMerge/odso/fieldMapData mailMerge/odso/fieldMapData/type@,val mailMerge/odso/fieldMapData/name@,val mailMerge/odso/fieldMapData/mappedName@,val ' +
       'mailMerge/odso/fieldMapData/column@,val mailMerge/odso/fieldMapData/lid mailMerge/odso/fieldMapData/dynamicAddress mailMerge/odso/recipientData@,r:id ' +
       'compat/compatSetting@name attachedSchema@,val',
-    rare: 'gutterAtTop useXSLTWhenSaving saveThroughXslt@r:id,solutionID hdrShapeDefaults footnotePr/footnote endnotePr/pos@,val ' +
+    rare: 'gutterAtTop useXSLTWhenSaving saveThroughXslt@r:id,solutionID hdrShapeDefaults footnotePr/footnote ' +
       'compat/compatSetting@uri,val docVars shapeDefaults',
     meaningless: 'view@,val zoom@val,percent activeWritingStyle@lang,vendorID,dllVersion,nlCheck,checkStyle,appName proofState@spelling,grammar ' +
       'stylePaneFormatFilter@allStyles,customStyles,latentStyles,stylesInUse,headingStyles,numberingStyles,tableStyles,directFormattingOnRuns,directFormattingOnParagraphs,directFormattingOnNumbering,directFormattingOnTables,clearFormatting,top3HeadingStyles,visibleStyles,alternateStyleNames,val ' +
@@ -248,8 +247,8 @@ const TABLE: Record<string, Row> = {
     untested: 'mailMerge/mainDocumentType@,val mailMerge/dataType@,val captions/caption@name captions/autoCaptions/autoCaption@,name,caption',
   },
   fonts: {
-    silent: 'font@,name font/altName@,val font/panose1@,val font/charset@val,characterSet font/family@,val font/notTrueType font/pitch@,val ' +
-      'font/sig@,usb0,usb1,usb2,usb3,csb0,csb1 font/embedRegular@r:id,fontKey,subsetted font/embedBold@r:id,fontKey,subsetted ' +
+    equivalent: 'font@,name',
+    silent: 'font/embedRegular@r:id,fontKey,subsetted font/embedBold@r:id,fontKey,subsetted ' +
       'font/embedItalic@r:id,fontKey,subsetted font/embedBoldItalic@r:id,fontKey,subsetted',
   },
   footnotes: {

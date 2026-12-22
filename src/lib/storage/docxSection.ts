@@ -47,7 +47,8 @@ const edited = (xml: string | null | undefined, change: (list: Carried[]) => Car
  *  does a section's own w:footnotePr/w:endnotePr differ from what the editor knows. */
 export function plainNotes(notes: NoteSettings, kind: NoteKind): boolean {
   const a = notes[kind], b = DEFAULT_NOTE_SETTINGS[kind];
-  return a.numFormat === b.numFormat && a.startAt === b.startAt && a.restart === b.restart && a.position === b.position;
+  return a.numFormat === b.numFormat && a.startAt === b.startAt && a.restart === b.restart && a.position === b.position
+    && !a.docxFormat && !a.docxPos;
 }
 
 /** What a file's w:sectPr has to carry. A later section's w:type is the editor's own, but for a

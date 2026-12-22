@@ -31,6 +31,8 @@ export type OutlineLevel = {
   indentCm?: number;
   firstIndentCm?: number;
   tabCm?: number | null;
+  // What the DOCX level said that nothing here shows (utils/docxLevel.ts).
+  docx?: string;
 };
 
 export type OutlineNumbering = OutlineLevel[];

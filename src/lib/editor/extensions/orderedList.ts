@@ -197,11 +197,11 @@ export const OrderedList = OrderedListBase.extend<{ headingNumbering: HeadingNum
             : inChain ? key
             : orderedTypeAttrAt(key, baseCycleAt($from, target));
           if (dispatch) {
-            tr.setNodeMarkup(pos, undefined, { ...node.attrs, listStyleType: value, chainTop: null, ...(key === 'multilevel' ? { numPrefix: null, numSuffix: null } : {}) });
+            tr.setNodeMarkup(pos, undefined, { ...node.attrs, listStyleType: value, chainTop: null, docxLevel: null, ...(key === 'multilevel' ? { numPrefix: null, numSuffix: null } : {}) });
             if (key === 'multilevel') {
               node.descendants((child, offset) => {
-                if (child.type.name === 'orderedList' && (child.attrs.listStyleType || child.attrs.numPrefix != null || child.attrs.numSuffix != null)) {
-                  tr.setNodeMarkup(tr.mapping.map(pos + 1 + offset), undefined, { ...child.attrs, listStyleType: null, numPrefix: null, numSuffix: null });
+                if (child.type.name === 'orderedList' && (child.attrs.listStyleType || child.attrs.numPrefix != null || child.attrs.numSuffix != null || child.attrs.docxLevel)) {
+                  tr.setNodeMarkup(tr.mapping.map(pos + 1 + offset), undefined, { ...child.attrs, listStyleType: null, numPrefix: null, numSuffix: null, docxLevel: null });
                 }
               });
             }
