@@ -73,7 +73,7 @@ import { asTextWarp } from '../utils/textWarp';
 import { deobfuscateOdttf, type EmbeddedFont } from '../fonts/embeddedFonts';
 import { cellPaddingAttr, DEFAULT_CELL_PADDING, type CellPadding } from '../editor/extensions/tableCellPadding';
 import { fromWriterFormula } from '../utils/tableFormula';
-import { cellRawKeys, keyTableRaw, readTableRaw, rowRawKeys, tableRawKeys, type TableRawEl } from '../utils/docxTableRaw';
+import { cellRawKeys, keyTableRaw, movedFrameRaw, readTableRaw, rowRawKeys, tableRawKeys, type TableRawEl } from '../utils/docxTableRaw';
 import { cellFormatFromCode, type CellFormat } from '../utils/cellFormat';
 import { foldSeqChapters, seqCategoryFromName, seqOwnName } from '../editor/extensions/caption';
 import { foldChapterNames, styleRefDisplay } from '../utils/chapterField';
@@ -85,7 +85,7 @@ import { normalizePageDecor, type PageDecor } from '../storage/pageDecor';
 import { DEFAULT_LINE_NUMBERING, normalizeLineNumbering, type LineNumbering } from '../storage/lineNumbering';
 import { DEFAULT_LINE_GRID, normalizeLineGrid, type LineGrid } from '../storage/lineGrid';
 import { clampColumnGap, MAX_COLUMN_COUNT } from '../editor/extensions/columns';
-import { firstGapCm, storeColumnWidths } from '../utils/columnWidths';
+import { cmToTwips, firstGapCm, storeColumnWidths } from '../utils/columnWidths';
 import { astToLatex } from '../math/latex';
 import { parseOmml, OMML_NS, type LimDefaults } from '../math/omml';
 import { borderValue, type BorderLine } from '../editor/extensions/tableCellBorders';
@@ -1307,7 +1307,9 @@ function convertBlocks(children: Element[], ctx: Ctx, kind: BlockKind, boldByDef
   for (let i = floatBoxes.length - 1; i >= 0; i--) {
     const { box, at } = floatBoxes[i];
     const host = out[at];
-    if (host && (host.type === 'paragraph' || host.type === 'heading')) host.content = [box, ...(host.content ?? [])];
+    if (host && (host.type === 'paragraph' || host.type === 'heading')) {
+      host.content = [kind === 'body' ? besideIndent(box, host, ctx) : box, ...(host.content ?? [])];
+    }
     else out.splice(at, 0, { type: 'paragraph', content: [box] });
   }
   return out;
@@ -5441,7 +5443,9 @@ function unbakeRegionColor(nodes: Node[], color: string): void {
 function floatingTableBox(tbl: Element, ctx: Ctx): Node | null {
   const pos = fc(fc(tbl, 'tblPr'), 'tblpPr');
   if (!pos) return null;
-  const widthCm = floatTableWidthCm(tbl, ctx.contentWidthCm);
+  // In a columns section it stands in, and measures against, a column.
+  const textCm = ctx.zone ? ctx.contentWidthCm : columnWidthCm(ctx);
+  const widthCm = floatTableWidthCm(tbl, textCm);
   if (!widthCm) return null;
   const outerCm = ctx.contentWidthCm;
   // The table fills its frame, so what margins it declares are measured against that.
@@ -5450,18 +5454,18 @@ function floatingTableBox(tbl: Element, ctx: Ctx): Node | null {
   ctx.framedTable = tbl;
   try { table = convertTable(tbl, ctx); } finally { ctx.contentWidthCm = outerCm; }
   if (!table) return null;
-  const xCm = twipToCm(intAttr(pos, W, 'tblpX') ?? 0);
+  const { side: wrap, xCm } = floatTableX(pos, widthCm, textCm, ctx);
   const attrs: Record<string, unknown> = {
     width: framePx(cmToPx(widthCm)),
     // The wrap names the side the frame sits on; text flows on the open one.
-    wrap: xCm + widthCm / 2 <= outerCm / 2 ? 'left' : 'right',
+    wrap,
     // No ring of its own: the cells' own margins are the whole inset a table has. Nor
     // an outline or a fill — only the table's own borders and shading are drawn.
     paddingCm: 0,
     strokeColor: null,
     fillColor: null,
   };
-  if (Math.abs(xCm) > 0.01) attrs.wrapOffset = round2(xCm);
+  if (xCm != null && Math.abs(xCm) > 0.01) attrs.wrapOffset = round2(xCm);
   const yCm = twipToCm(intAttr(pos, W, 'tblpY') ?? 0);
   // w:vertAnchor names what the offset counts from: the page, or the text it rides.
   if (pos.getAttributeNS(W, 'vertAnchor') === 'page') {
@@ -5475,6 +5479,34 @@ function floatingTableBox(tbl: Element, ctx: Ctx): Node | null {
   const raw = table.attrs?.docxRaw as TableRawEl[] | undefined;
   if (raw) table.attrs!.docxRaw = keyTableRaw(raw, tableRawKeys(table, attrs));
   return { type: 'textBox', attrs, content: [table] };
+}
+
+// Where a floating table stands across the page: its left edge from the text column's, null
+// flush with `side`. A w:tblpXSpec wins over w:tblpX; inside and outside are read as on an
+// odd page, and a file naming no w:horzAnchor means the column.
+function floatTableX(pos: Element, widthCm: number, textCm: number, ctx: Ctx): { side: 'left' | 'right'; xCm: number | null } {
+  const at = (name: string) => pos.getAttributeNS(W, name) ?? '';
+  const share = ({ left: 0, inside: 0, center: 0.5, right: 1, outside: 1 } as Record<string, number>)[at('tblpXSpec')];
+  const page = at('horzAnchor') === 'page';
+  // The margins of a columns section hold all its columns, a wide table's whole room.
+  const inColumn = widthCm <= textCm + 0.005 && textCm < ctx.contentWidthCm;
+  const area = page ? ctx.leftMarginCm + ctx.contentWidthCm + ctx.rightMarginCm : at('horzAnchor') === 'margin' && !inColumn ? ctx.contentWidthCm : textCm;
+  let xCm = (share != null ? (area - widthCm) * share : twipToCm(intAttr(pos, W, 'tblpX') ?? 0)) - (page ? ctx.leftMarginCm : 0);
+  // A header's frame placed on the page has no side to stand flush with.
+  if (share === 1 && area === textCm && !(ctx.zone && at('vertAnchor') === 'page')) return { side: 'right', xCm: null };
+  // Which column holds the anchor is not known here: one that fits stays inside its own.
+  if (inColumn && page) xCm = Math.min(xCm, textCm - widthCm);
+  return { side: textCm < ctx.contentWidthCm || xCm + widthCm / 2 <= textCm / 2 + 0.005 ? 'left' : 'right', xCm };
+}
+
+// A frame with no x of its own stands at its paragraph's text edge, a floating table at the
+// column's: beside an indent it takes an x, and one at the indent (as the export writes it) none.
+function besideIndent(box: Node, host: Node, ctx: Ctx): Node {
+  const a = box.attrs!, right = a.wrap === 'right', indent = host.attrs?.[right ? 'indentRight' : 'indent'];
+  const room = ctx.contentWidthCm - Number(a.width) * 2.54 / 96, edge = right ? room - Number(indent) : Number(indent);
+  if (typeof indent !== 'number' || !indent || (right && ctx.sectionCols)) return box;
+  if (typeof a.wrapOffset !== 'number') return movedFrameRaw(box, { ...a, wrapOffset: right ? round2(room) : 0 });
+  return Math.abs(a.wrapOffset - edge) < 0.015 ? movedFrameRaw(box, { ...a, wrapOffset: null }) : box;
 }
 
 // w:tblW w:type="pct" is a share of the text width — fiftieths of a percent, or a
@@ -5741,7 +5773,7 @@ function buildTable(tbl: Element, ctx: Ctx): Node | null {
   const drawnSides = !bidiVisual && ctx.sectionDir && ctx.pageRtl;
   const rtl = bidiVisual ? onOff(bidiVisual) : drawnSides;
   if (drawnSides) for (const row of rows) for (const cell of row.content ?? []) swapCellSides(cell.attrs!);
-  const attrs: Record<string, unknown> = { ...(tableMargins(tbl, useWeights, ctx, padBase[3], rtl && !drawnSides) ?? {}) };
+  const attrs: Record<string, unknown> = { ...(tableMargins(tbl, useWeights, ctx, padBase[3], rtl && !drawnSides, rtl ? null : flowFloatPos(tbl, ctx)) ?? {}) };
   if (pad) attrs.cellPadding = pad;
   if (drawnSides) swapCellSides(attrs);
   // Cell margins are drawn sides even in a mirrored table, unlike its borders.
@@ -5787,7 +5819,10 @@ const drawsShading = (e: TableRawEl) => !/^(clear|nil)$/.test(e.a!.val) || /^(?!
 function keptOfTable({ n, a = {} }: TableRawEl): boolean {
   if (n === 'tblCellSpacing') return parseFloat(a.w) !== 0 && /^(dxa|pct)$/.test(a.type ?? 'dxa');
   if (n === 'shd') return !/^(clear|nil)$/.test(a.val) || /^(?!auto)/.test(a.fill ?? 'auto');
-  return n !== 'tblpPr' || a.horzAnchor !== 'margin' || !/^(text|page)$/.test(a.vertAnchor ?? '') || !!a.tblpXSpec || !!a.tblpYSpec;
+  // The export writes a place in whole hundredths of a centimetre, with one gap on both sides.
+  const exact = ['tblpX', 'tblpY', 'topFromText', 'bottomFromText', 'leftFromText'].every((k) => a[k] === String(Math.round(cmToTwips(round2(twipToCm(Number(a[k])))))));
+  return n !== 'tblpPr' || a.horzAnchor !== 'margin' || !/^(text|page)$/.test(a.vertAnchor ?? '') || !!a.tblpXSpec || !!a.tblpYSpec
+    || !exact || a.leftFromText !== a.rightFromText;
 }
 
 // A cell's (or table's) left and right borders and margins change places.
@@ -5816,18 +5851,23 @@ function docxTableLook(tblPr: Element | null): string | null {
   });
 }
 
+// The place of a floating table that stays in the flow, as every one in a cell does.
+const flowFloatPos = (tbl: Element, ctx: Ctx) => (ctx.framedTable === tbl ? null : fc(fc(tbl, 'tblPr'), 'tblpPr'));
+
 // A table narrower than the text: w:tblInd indents its leading edge (the right one when
 // `mirrored`) unless w:jc centres it or sets it at the trailing edge; the width is the grid
 // or w:tblW. Below compatMode 15 a declared indent is to the cell's text (tblIndIsToText).
-function tableMargins(tbl: Element, weights: number[] | null, ctx: Ctx, leftPadCm: number, mirrored = false): { marginLeft?: number; marginRight?: number; align?: string } | null {
+function tableMargins(tbl: Element, weights: number[] | null, ctx: Ctx, leftPadCm: number, mirrored = false, float: Element | null = null): { marginLeft?: number; marginRight?: number; align?: string } | null {
   const tblPr = fc(tbl, 'tblPr');
   const content = ctx.contentWidthCm;
   const dxa = (el: Element | null) => (el?.getAttributeNS(W, 'type') ?? 'dxa') === 'dxa' ? intAttr(el, W, 'w') : null;
   // Only a declared w:tblInd (direct or the named table style's) is to the text (probed).
   const tblInd = fc(tblPr, 'tblInd') ?? ctx.styles.tableInd(fc(tblPr, 'tblStyle') && wVal(fc(tblPr, 'tblStyle')!));
-  const indent = twipToCm(dxa(tblInd) ?? 0) - (ctx.compatMode < 15 && tblInd ? leftPadCm : 0);
+  const spec = float?.getAttributeNS(W, 'tblpXSpec');
+  const at = spec || float?.getAttributeNS(W, 'horzAnchor') === 'page' ? 0 : intAttr(float, W, 'tblpX');
+  const indent = float ? twipToCm(at ?? 0) : twipToCm(dxa(tblInd) ?? 0) - (ctx.compatMode < 15 && tblInd ? leftPadCm : 0);
   const jcEl = fc(tblPr, 'jc');
-  const jc = jcEl ? wVal(jcEl) : null;
+  const jc = float ? (spec === 'outside' ? 'right' : spec || null) : jcEl ? wVal(jcEl) : null;
   const declared = dxa(fc(tblPr, 'tblW'));
   const pct = tblWidthFraction(fc(tblPr, 'tblW'));
   // A floating table's frame has taken the share already.

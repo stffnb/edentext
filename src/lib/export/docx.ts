@@ -33,7 +33,7 @@ import { colorModeOf, cropOf, wrapGap, wrapGapAttr, type ColorMode, type Crop, t
 import { SHAPES, shapeAdjust, asStrokeDash, PRST_DASH, asFillGradient, asOpacity, foldAngle, type FillGradient, asShapeShadow, type ShapeShadow, type StrokeDash, boxHeads, isShapeKind, isLineKind, holdsNoText, drawingMlPath, asShapePreset, asTextArea, type PathHeads, type ShapeKind, type DrawingMlPreset, type TextArea } from '../utils/shapes';
 import { cellFormatCode, isCellFormat } from '../utils/cellFormat';
 import { rtlRunFlags } from '../utils/bidi';
-import { cellRawKeys, currentTableRaw, normalizeTableRaw, rowRawKeys, tableRawKeys, tableRawXml, type TableRawEl } from '../utils/docxTableRaw';
+import { cellRawKeys, currentTableRaw, movedFrameRaw, normalizeTableRaw, rowRawKeys, tableRawKeys, tableRawXml, type TableRawEl } from '../utils/docxTableRaw';
 import { isSymbolFont, markedPieces, symbolOf, type SymbolRef } from '../utils/symbolFonts';
 import { cjkDocFont, langSlot, tagFromOdf, type ExportLanguage } from '../storage/documentLanguage';
 import { DEFAULT_MARGINS, gutterEdge, gutterOf, type PageMargins } from '../storage/pageMargins';
@@ -4979,7 +4979,7 @@ function tableToDocx(node: TiptapNode, contentWidthCm: number, num: Numbering, f
     const share = e.n === 'tblW' ? shareOf(e.a!.w) * cmToTwip(frame?.outerCm ?? contentWidthCm) : totalTwip;
     if (Math.abs(share - totalTwip) > 2 * gridCols + (frame ? 10 : 2)) continue;
     if (e.n === 'tblpPr' && !float) continue;
-    placeProperty(rootOf(rootOf(table)[0]), e.n === 'tblpPr' ? { ...e, a: { ...e.a, ...textGaps(float!) } } : e, TBLPR_ORDER);
+    placeProperty(rootOf(rootOf(table)[0]), e.n === 'tblpPr' ? { ...e, a: { ...e.a, ...changedGaps(e.a ?? {}, float!) } } : e, TBLPR_ORDER);
   }
   for (const [name, attr] of [['tblCaption', 'altTitle'], ['tblDescription', 'altText']]) {
     const v = node.attrs?.[attr];
@@ -5001,6 +5001,14 @@ function addProperty(owner: Table | TableCell, xml: string, followers: string[] 
 const shareOf = (w: string) => Math.min(1, parseFloat(w) / (w.endsWith('%') ? 100 : 5000));
 const textGaps = (float: ITableFloatOptions) => Object.fromEntries((['leftFromText', 'rightFromText', 'topFromText', 'bottomFromText'] as const)
   .map((side) => [side, String(float[side] ?? 0)]));
+// The gaps, where the frame's are no longer the ones the import reads from the element.
+const changedGaps = (a: Record<string, string>, float: ITableFloatOptions) => {
+  const cm = (name: string) => Math.round((Number(a[name]) || 0) * 254 / 1440) / 100;
+  const side = cm('leftFromText') || cm('rightFromText');
+  const read = { leftFromText: side, rightFromText: side, topFromText: cm('topFromText'), bottomFromText: cm('bottomFromText') };
+  const gaps = textGaps(float);
+  return Object.entries(read).every(([k, v]) => String(cmToTwip(v)) === gaps[k]) ? {} : gaps;
+};
 const TBLPR_ORDER = ['tblStyle', 'tblpPr', 'tblOverlap', 'bidiVisual', 'tblStyleRowBandSize', 'tblStyleColBandSize', 'tblW', 'jc', 'tblCellSpacing', 'tblInd',
   'tblBorders', 'shd', 'tblLayout', 'tblCellMar', 'tblLook', 'tblCaption', 'tblDescription', 'tblPrChange'];
 const TCPR_ORDER = ['cnfStyle', 'tcW', 'gridSpan', 'hMerge', 'vMerge', 'tcBorders', 'shd', 'noWrap', 'tcMar', 'textDirection', 'tcFitText', 'vAlign', 'hideMark',
@@ -5160,14 +5168,23 @@ function frameWidthCm(box: TiptapNode, fallbackCm: number): number {
   return typeof w === 'number' && w > 0 ? (w * 2.54) / 96 : fallbackCm;
 }
 
+// A side frame with no x of its own stands at its paragraph's text edge, which beside an
+// indent only an x can name (as throughAtIndent).
+function atTextEdge(box: TiptapNode, para: TiptapNode, contentWidthCm: number): TiptapNode {
+  const a = box.attrs ?? {}, right = a.wrap === 'right', indent = para.attrs?.[right ? 'indentRight' : 'indent'];
+  if ((a.wrap !== 'left' && !right) || typeof indent !== 'number' || !indent || typeof a.wrapOffset === 'number') return box;
+  return movedFrameRaw(box, { ...a, wrapOffset: right ? contentWidthCm - indent - frameWidthCm(box, contentWidthCm) : indent });
+}
+
 // Each of a paragraph's floating-table frames becomes a table of its own ahead of it,
 // and the paragraph comes back without them.
 function emitFloatingTables(
-  node: TiptapNode, contentWidthCm: number, num: Numbering, out: (Paragraph | Table | TableOfContents)[],
+  node: TiptapNode, contentWidthCm: number, num: Numbering, out: (Paragraph | Table | TableOfContents)[], inZone = false,
 ): TiptapNode {
   const floats = (node.content ?? []).filter(c => floatingTableOf(c));
   if (!floats.length) return node;
-  for (const box of floats) {
+  for (const float of floats) {
+    const box = inZone ? float : atTextEdge(float, node, contentWidthCm);
     out.push(tableToDocx(floatingTableOf(box)!, frameWidthCm(box, contentWidthCm), num, { box, outerCm: contentWidthCm }));
   }
   return { ...node, content: (node.content ?? []).filter(c => !floats.includes(c)) };
@@ -5205,13 +5222,13 @@ function breakInFirstCell(table: TiptapNode): TiptapNode {
 }
 
 // ---- top-level walk --------------------------------------------------------
-function blocksToDocx(content: TiptapNode[], num: Numbering, contentWidthCm: number): (Paragraph | Table | TableOfContents)[] {
+function blocksToDocx(content: TiptapNode[], num: Numbering, contentWidthCm: number, inZone = false): (Paragraph | Table | TableOfContents)[] {
   const out: (Paragraph | Table | TableOfContents)[] = [];
   for (const node of content) {
     if (node.type === 'paragraph' || node.type === 'heading') {
       // A frame holding nothing but a table is Word's floating table: a table of its own
       // ahead of the paragraph anchoring it, placed by w:tblpPr, not a shape in its run.
-      out.push(...paragraphsToDocx(emitFloatingTables(node, contentWidthCm, num, out)));
+      out.push(...paragraphsToDocx(emitFloatingTables(node, contentWidthCm, num, out, inZone)));
     } else if (node.type === 'bulletList' || node.type === 'orderedList') {
       listEntryToDocx(node, num, out);
     } else if (node.type === 'table') {
@@ -5942,7 +5959,7 @@ export async function buildDocx(
   };
   // A zone's blocks at its section's text width; a header has no index to hold.
   const blocks = (content: TiptapNode[], i: number) =>
-    blocksToDocx(content.map((b) => zoneParagraph(b, exportSheet)), num, sectionWidthCm(i)) as (Paragraph | Table)[];
+    blocksToDocx(content.map((b) => zoneParagraph(b, exportSheet)), num, sectionWidthCm(i), true) as (Paragraph | Table)[];
   docZoneLists = [];
   // Fresh instances per section (Word's per-sectPr references, i.e. no "Link to
   // Previous"). A first-page variant rides `first:` and is activated by titlePage below.
