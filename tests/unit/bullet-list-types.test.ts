@@ -63,6 +63,7 @@ describe('bulletCharFromDocx (Word numbering.xml patterns)', () => {
 
   it('resolves symbol fonts addressed without the PUA offset', () => {
     expect(bulletCharFromDocx('v', 'Wingdings')).toBe('❖');
+    expect(bulletCharFromDocx('\uf052', 'Wingdings 2')).toBe('☑');
   });
 
   it("keeps Word's hollow bullet the letter it is", () => {

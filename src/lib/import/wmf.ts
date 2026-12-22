@@ -3,7 +3,8 @@
 // A Windows Metafile (the 16-bit format before EMF) drawn as SVG: what old formula objects,
 // spreadsheet previews and clip art consist of — shapes, text, embedded bitmaps. Records it
 // does not know are skipped; loaded lazily beside emf.ts (imageFormats.ts).
-import { colorRef, esc, n, penDash, symbolChar, isSymbolFont } from './emf';
+import { colorRef, esc, n, penDash, symbolChar } from './emf';
+import { isSymbolFont } from '../utils/symbolFonts';
 import { isWmfBytes, PLACEABLE_KEY, plainHeaderAt } from './imageFormats';
 
 type Pen = { color: string; width: number; dash: string | null; none: boolean };
@@ -27,7 +28,7 @@ const CHARSET_ENCODING: Record<number, string> = {
 };
 
 function decodeText(raw: Uint8Array, font: Font): string {
-  if (isSymbolFont(font.family)) return Array.from(raw, symbolChar).join('');
+  if (isSymbolFont(font.family)) return Array.from(raw, (c) => symbolChar(c, font.family)).join('');
   // Any other symbol font keeps its bytes: they index that font's own glyphs.
   if (font.charset === 2) return String.fromCharCode(...raw);
   try { return new TextDecoder(CHARSET_ENCODING[font.charset] ?? 'windows-1252').decode(raw); }

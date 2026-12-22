@@ -4,6 +4,8 @@
 // that feed Word actually emit — paths, text, embedded bitmaps; anything else is skipped.
 // Loaded lazily (imageFormats.ts), so a document without a metafile never pays for it.
 
+import { isSymbolFont, symbolFontText } from '../utils/symbolFonts';
+
 const EMF_SIGNATURE = 0x464d4520; // ' EMF'
 
 type Xform = { m11: number; m12: number; m21: number; m22: number; dx: number; dy: number };
@@ -48,24 +50,10 @@ export function penDash(style: number, w: number): string | null {
   }
 }
 
-// The Symbol font's code points as Unicode (its 0x20–0xFE, or the same at U+F020 where a
-// metafile stores the font's own private range), so a formula's Greek and operators show
-// in whatever font the browser has; 0x60/0xBD/0xBE are extenders, drawn as their nearest.
-const SYMBOL_HIGH = '€ϒ′≤⁄∞ƒ♣♦♥♠↔←↑→↓°±″≥×∝∂•÷≠≡≈…⏐⎯↵ℵℑℜ℘⊗⊕∅∩∪⊃⊇⊄⊂⊆∈∉∠∇®©™∏√⋅¬∧∨⇔⇐⇑⇒⇓◊⟨®©™∑⎛⎜⎝⎡⎢⎣⎧⎨⎩⎪ ⟩∫⌠⎮⌡⎞⎟⎠⎤⎥⎦⎫⎬⎭';
-const SYMBOL_LOW: Record<number, string> = {
-  0x22: '∀', 0x24: '∃', 0x27: '∋', 0x2a: '∗', 0x2d: '−', 0x40: '≅', 0x5c: '∴', 0x5e: '⊥', 0x60: '‾', 0x7e: '∼',
-};
-const GREEK = 'ΑΒΧΔΕΦΓΗΙϑΚΛΜΝΟΠΘΡΣΤΥςΩΞΨΖ';
-
-export function symbolChar(code: number): string {
-  const c = code >= 0xf020 && code <= 0xf0ff ? code - 0xf000 : code;
-  if (c >= 0xa0 && c <= 0xfe) return SYMBOL_HIGH[c - 0xa0].trim();
-  if (SYMBOL_LOW[c]) return SYMBOL_LOW[c];
-  if (c >= 0x41 && c <= 0x5a) return GREEK[c - 0x41];
-  if (c >= 0x61 && c <= 0x7a) return c === 0x76 ? 'ϖ' : c === 0x6a ? 'ϕ' : GREEK[c - 0x61].toLowerCase();
-  return c < 0x100 ? String.fromCharCode(c) : String.fromCharCode(code);
-}
-export const isSymbolFont = (family: string) => /^symbol$/i.test(family.trim());
+// A symbol font's code as Unicode, so a formula's Greek and operators show in whatever font
+// the browser has; one Unicode lacks is left out.
+export const symbolChar = (code: number, font: string): string =>
+  symbolFontText(font, code) ?? (code <= 0x20 ? String.fromCharCode(code) : '');
 
 // The stock objects a record may select instead of one it created (handle bit 31 set).
 function stockObject(id: number): GdiObject | null {
@@ -315,7 +303,7 @@ export function emfToSvg(bytes: Uint8Array): string | null {
       const symbol = isSymbolFont(st.font.family);
       for (let i = 0; i < chars; i++) {
         const c = wide ? d.getUint16(off + offString + i * 2, true) : bytes[off + offString + i];
-        if (c) text += symbol ? symbolChar(c) : String.fromCharCode(c);
+        if (c) text += symbol ? symbolChar(c, st.font.family) : String.fromCharCode(c);
       }
       if (!text.trim()) return;
       const f = st.font;
