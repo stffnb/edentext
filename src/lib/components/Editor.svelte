@@ -43,6 +43,7 @@
   import HeaderFooterLayer from './HeaderFooterLayer.svelte';
 import PageDecorLayer from './PageDecorLayer.svelte';
 import PageSheetLayer from './PageSheetLayer.svelte';
+  import PageShadowLayer from './PageShadowLayer.svelte';
 import LineNumberLayer from './LineNumberLayer.svelte';
 import FoldMarkLayer from './FoldMarkLayer.svelte';
 import ChangeBarLayer from './ChangeBarLayer.svelte';
@@ -1301,7 +1302,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
   // table box crosses a page boundary, each as a band in doc px. Rendered in .band-layer
   // inside the scaled .paper — a mask hides borders in the margins, a stripe is the gap.
   type BandStyle = { top: number; left: number; width: number; height: number; lines: boolean };
-  type GapStripeStyle = { top: number; left: number; width: number; height: number; background: string };
+  type GapStripeStyle = { top: number; left: number; width: number; height: number; background: string; sheets: string };
   let tableBandsDoc = $state<TableBreakBand[]>([]);
   let bandStyles = $state<BandStyle[]>([]);
   let gapStripeStyles = $state<GapStripeStyle[]>([]);
@@ -1343,6 +1344,8 @@ import type { PageVAlign } from '../storage/pageVAlign';
         width,
         height: b.gap + 2 * border,
         background: `${line(above, '0')}, ${line(next, '100%')}, var(--color-bg)`,
+        // Where each sheet's shadow falls in it, as it does in the bare gap (PageShadowLayer).
+        sheets: `--above: ${above.left - left}px; --above-w: ${above.width}px; --below: ${next.left - left}px; --below-w: ${next.width}px`,
       };
     });
   }
@@ -2400,6 +2403,9 @@ import type { PageVAlign } from '../storage/pageVAlign';
     {#if vRuler}
       <VerticalRuler zoom={appliedZoom} page={verticalRulerGeometry} end={uiRtl()} editable={!reading() && tick >= 0 && !!editor?.isEditable} onMargin={setRulerMargin} />
     {/if}
+    {#if scaledWidth && !pageless && !settling}
+      <PageShadowLayer {pageBoxes} zoom={appliedZoom} />
+    {/if}
     {@render paper(i, 0, 0)}
     {#if showPageLabels && scaledWidth && !pageless}
       <PageLabelLayer {pageBoxes} zoom={appliedZoom} width={labelLayerWidth(i)} />
@@ -2429,7 +2435,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
           {#each gapStripeStyles as s}
             <div
               class="page-gap-stripe"
-              style="top: {s.top}px; left: {s.left}px; width: {s.width}px; height: {s.height}px; background: {s.background};"
+              style="top: {s.top}px; left: {s.left}px; width: {s.width}px; height: {s.height}px; background: {s.background}; {s.sheets};"
             ></div>
           {/each}
         </div>
@@ -2623,6 +2629,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
     left: 0;
     top: 0;
     overflow: clip;
+    box-shadow: var(--page-shadow);
   }
 
   /* Past the last page the row is short; its cell stays as the grid's empty slot. Faded,
@@ -2728,6 +2735,15 @@ import type { PageVAlign } from '../storage/pageVAlign';
      disagree (sub-pixel, at fractional zoom) with the sheets' own gap. */
   .page-gap-stripe {
     position: absolute;
+    overflow: clip;
     pointer-events: none;
   }
+  .page-gap-stripe::before, .page-gap-stripe::after {
+    content: '';
+    position: absolute;
+    height: 40px;
+    box-shadow: var(--page-shadow);
+  }
+  .page-gap-stripe::before { bottom: calc(100% - 1px); left: var(--above); width: var(--above-w); }
+  .page-gap-stripe::after { top: calc(100% - 1px); left: var(--below); width: var(--below-w); }
 </style>
