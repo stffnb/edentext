@@ -111,4 +111,24 @@ describe('the look of each section', () => {
     expect(xml(agree, 'content.xml')).not.toMatch(/number-lines|line-number/);
     expect(xml(agree, 'styles.xml').match(/<style:page-layout /g)).toHaveLength(1);
   });
+
+  // Every block's direction is against the document's, in the body and in a zone, and the
+  // file names the one LibreOffice would take from the section instead.
+  it.each([[false, true], [true, false], [false, true, false], [true, true], [false, false]])('direction of the sections: %s, %s', async (...rtl) => {
+    const texts = (i: number, open = {}) => [P(`p${i}`, open), P(`r${i}`, { dir: 'rtl' }), P(`l${i}`, { dir: 'ltr' }), P(`c${i}`, { textAlign: 'center' }), TABLE(), TABLE({ dir: rtl[0] ? 'ltr' : 'rtl' }),
+      { type: 'bulletList', attrs: {}, content: [{ type: 'listItem', content: [P(`i${i}`)] }] }];
+    const content = rtl.flatMap((_, i) => texts(i, i ? OPEN : {}));
+    const zone = { type: 'doc', content: [P('head'), P('own', { dir: rtl[0] ? 'ltr' : 'rtl' }), TABLE()] };
+    const looks = rtl.map((r) => ({ rtl: r === rtl[0] ? null : r, header: zone }) as OwnLook);
+    looks[0] = { rtl: rtl[0] };
+    const bytes = await save(looks, content);
+    if (hasXmllint) expect(validateOdt(unzipSync(bytes)).join('\n')).toBe('');
+    expect(read(bytes).map((l) => l.rtl)).toEqual(rtl);
+    const runs = (n: any): string[] => [...(/^(paragraph|table)$/.test(n.type) ? [`${n.type}:${n.attrs?.dir ?? '-'}:${n.attrs?.textAlign ?? '-'}`] : []), ...(n.content ?? []).flatMap(runs)];
+    // One naming the document's own direction reads as naming none.
+    const same = (list: string[]) => list.map((x) => x.replace(rtl[0] ? ':rtl:' : ':ltr:', ':-:'));
+    const r = importOdt(bytes);
+    expect(runs(r.content)).toEqual(same(content.flatMap(runs)));
+    for (const s of r.hfSections.slice(1)) expect(runs(s.header)).toEqual(same(runs(zone)));
+  });
 });

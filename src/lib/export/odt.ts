@@ -5604,7 +5604,7 @@ function tablePropsOf(node: TiptapNode, contentWidthCm: number): TableProps | nu
 }
 
 // ODF's sides are the drawn ones, where a cell's left faces the column before it: a
-// right-to-left table swaps them. A table running against its page names its mode, and a
+// right-to-left table swaps them. A table running against its section names its mode, and a
 // nested one always: LibreOffice does not reliably hand it its parent's (probed).
 function physicalTables(node: TiptapNode, around = exportPageRtl, nested = false): TiptapNode {
   if (!node.content) return node;
@@ -5622,6 +5622,25 @@ function physicalTables(node: TiptapNode, around = exportPageRtl, nested = false
       ...cell, attrs: swapped(cell.attrs), content: (cell.content ?? []).map((c) => physicalTables(c, rtl, true)),
     })) })),
   };
+}
+
+// The body's blocks with their tables' drawn sides, each measured against its section. In
+// one running against the document every table names its mode: LibreOffice does not hand
+// it the section's either (probed).
+function bodyTables(content: TiptapNode[], looks: Look[]): TiptapNode[] {
+  let i = 0;
+  return content.map((node) => {
+    if (opensSectionJson(node)) i++;
+    const { rtl } = looks[Math.min(i, looks.length - 1)];
+    return physicalTables(node, rtl, rtl !== exportPageRtl);
+  });
+}
+
+// A block and those in it with their direction spelled out, the document's where they have none.
+function withOwnDir(node: TiptapNode): TiptapNode {
+  const own = (node.type === 'paragraph' || node.type === 'heading') && node.attrs?.dir == null
+    ? { attrs: { ...node.attrs, dir: exportPageRtl ? 'rtl' : 'ltr' } } : {};
+  return { ...node, ...own, ...(node.content ? { content: node.content.map(withOwnDir) } : {}) };
 }
 
 // A formula cell as ODF writes it: LibreOffice's own formula language behind its
@@ -7234,6 +7253,9 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
   // paragraphs, through every pass below, and cutZones moves it into its master page.
   const zoneIds = new Map<object, number>();
   const zoneBlocks: TiptapNode[] = [];
+  // Zones can be shared between sections of either direction, so there each block names its own.
+  const mixed = looks.some((l) => l.rtl !== rtl);
+  const zoneBlock = (b: TiptapNode) => (mixed ? physicalTables(withOwnDir(b), rtl, true) : physicalTables(b));
   const marker = (text: string): TiptapNode => ({ type: 'paragraph', content: [{ type: 'text', text }] });
   for (const set of [hf ?? {}, ...(hf?.sections ?? [])] as Partial<HfSet>[]) {
     for (const key of HF_ZONE_KEYS) {
@@ -7241,7 +7263,7 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
       if (!doc || hfIsEmpty(doc) || zoneIds.has(doc)) continue;
       const id = zoneIds.size;
       zoneIds.set(doc, id);
-      zoneBlocks.push(marker(`${HFZ}S${id}${HFZ}`), ...symbolMarksToFonts((doc.content ?? []) as TiptapNode[]).map((b) => zoneParagraph(b, styles)), marker(`${HFZ}E${id}${HFZ}`));
+      zoneBlocks.push(marker(`${HFZ}S${id}${HFZ}`), ...symbolMarksToFonts((doc.content ?? []) as TiptapNode[]).map((b) => zoneBlock(zoneParagraph(b, styles))), marker(`${HFZ}E${id}${HFZ}`));
     }
   }
   // Text width = the format's page width (orientation-swapped) minus the L/R
@@ -7256,7 +7278,7 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
   };
 
   const linkedJson = replaceLinkedSections(docJson, linkHrefs);
-  const withZones: TiptapNode = stampMarkRuns(physicalTables(splitNestedLists(clampListLevels(zoneBlocks.length ? { ...linkedJson, content: [...(linkedJson.content ?? []), ...zoneBlocks] } : linkedJson, MAX_LIST_LEVELS))));
+  const withZones: TiptapNode = stampMarkRuns(splitNestedLists(clampListLevels({ ...linkedJson, content: [...bodyTables(linkedJson.content ?? [], looks), ...zoneBlocks] }, MAX_LIST_LEVELS)));
   const sentinels = replaceRuby(replaceBibEntries(replaceIndexEntries(replaceRevisions(replaceSequenceFields(replaceComments(replaceBookmarks(replaceFormulas(replaceContentControls(replacePlaceholderFields(replaceDateTimeFields(replaceImages(replaceTabs(replaceHardBreaks(replaceSectionBreaks(replaceNotes(replaceColumns(replaceTextBoxes(replaceNestedTables(replacePageBreaks(replaceTableOfContents(replacePageFields(startRelativeFrames(replaceGroups(stampBookmarkEdges(stampSeqNames(withZones), BOOKMARK_EDGE_ATOMS)), contentWidthCm), hf?.pageCount ?? 1), tocs, sectionTextCm)), contentWidthCm), textBoxes), columns, sectionTextCm), notes)))), images), dateFields), placeholderLabels, foreignFields), controls), formulas), crossRefs), commentList), seqFields, seqAnchors), revisionList), indexMarks), bibMarks), rubies);
   const unmerged = markTextEffects(bakeListCharStyles(sentinels, styles), DEFAULT_FONT_SIZE_PT, styles);
   const raw = mergeListItemBlocks(unmerged);
@@ -7921,13 +7943,16 @@ function lineStart(look: Look, index: number, sections: number, byPage: boolean)
 
 // Line numbers in ODF are the document's, so a section without them switches them off on
 // its paragraphs, and one that restarts names the number on its first paragraph.
+// A block's direction is against the document's, so in a section running the other way one
+// with none of its own names it.
 // `looks`: one per section of the body; `shown`: the document-wide setting written.
 function applySectionText(odtBytes: Uint8Array, looks: Look[], shown: LineNumbering, tables: (TableProps | null)[]): Uint8Array {
   const sections = looks.map((look, i) => ({
     all: (shown.on && !look.lineNumbering.on ? { 'text:number-lines': 'false' } : {}) as Record<string, string>,
+    mode: look.rtl !== looks[0].rtl ? writingModeOf(looks[0].rtl ? 'rtl' : 'ltr') : null,
     start: lineStart(look, i, looks.length, shown.restart === 'page'),
   }));
-  if (!sections.some((s) => s.start != null || Object.keys(s.all).length)) return odtBytes;
+  if (!sections.some((s) => s.start != null || s.mode || Object.keys(s.all).length)) return odtBytes;
   const files = unzipSync(odtBytes);
   let content = strFromU8(files['content.xml']);
   const at = content.indexOf('<office:body');
@@ -7941,7 +7966,9 @@ function applySectionText(odtBytes: Uint8Array, looks: Look[], shown: LineNumber
       const name = `SP${minted.size + 1}`;
       const def = (source && findAutoStyle(content, source)?.replace(/style:name="[^"]*"/, `style:name="${name}"`))
         || `<style:style style:name="${name}" style:family="paragraph" style:parent-style-name="${source || 'Standard'}"/>`;
-      hit = { name, xml: upsertProps(def, 'paragraph', props) };
+      const { 'style:writing-mode': mode, ...rest } = props;
+      const own = /style:writing-mode="(?:lr|rl)-tb"/.test(def);
+      hit = { name, xml: upsertProps(def, 'paragraph', mode && !own ? props : rest) };
       minted.set(key, hit);
     }
     return hit.name;
@@ -7962,7 +7989,8 @@ function applySectionText(odtBytes: Uint8Array, looks: Look[], shown: LineNumber
         return m;
       }
       if (opened) enter(Number(opened));
-      const props = { ...sections[index].all };
+      const { all, mode } = sections[index];
+      const props = { ...all, ...(mode ? { 'style:writing-mode': mode } : {}) };
       if (start != null && !inside) {
         Object.assign(props, { 'text:number-lines': 'true', 'text:line-number': String(start) });
         start = null;
@@ -8049,8 +8077,8 @@ function applySectionMasterPages(odtBytes: Uint8Array, sets: HfSet[], zoneXmlOf:
     const paper = set.format || set.orientation ? pageDimsCm(set.format ?? format, set.orientation ?? orientation) : null;
     const numFormat = set.pageNumberFormat ?? null;
     const has = { header: !!(set.header || set.headerFirst || set.headerEven), footer: !!(set.footer || set.footerFirst || set.footerEven) };
-    const own = index > 0 && set.border != null;
-    const { border } = lookOf(index > 0 ? set : null, docLook);
+    const { border, rtl } = lookOf(index > 0 ? set : null, docLook);
+    const own = index > 0 && (set.border != null || rtl !== docLook.rtl);
     const insetCm = borderInsetCm(border);
     const sameZones = has.header === docZones.header && has.footer === docZones.footer && !distances
       && JSON.stringify(frames ?? null) === JSON.stringify(sets[0]?.frames ?? null);
@@ -8090,8 +8118,9 @@ function applySectionMasterPages(odtBytes: Uint8Array, sets: HfSet[], zoneXmlOf:
             .replace(/style:print-orientation="[^"]*"/, `style:print-orientation="${paper.w > paper.h ? 'landscape' : 'portrait'}"`);
         }
         if (own) {
-          p = p.replace(/\s*fo:(?:border|padding)="[^"]*"/g, '');
-          if (border) p = p.replace('<style:page-layout-properties ', `<style:page-layout-properties ${pageBorderProps(border)} `);
+          const props = [pageBorderProps(border), rtl || docLook.rtl ? `style:writing-mode="${rtl ? 'rl-tb' : 'lr-tb'}"` : ''].filter(Boolean).join(' ');
+          p = p.replace(/\s*(?:fo:(?:border|padding)|style:writing-mode)="[^"]*"/g, '');
+          if (props) p = p.replace('<style:page-layout-properties ', `<style:page-layout-properties ${props} `);
         }
         // The page-number format rides the layout, which is where LibreOffice keeps it.
         if (numFormat) {

@@ -247,8 +247,8 @@ type Ctx = {
   textHeightCm: number;
   // Where a right-to-left paragraph's frame counts a page-relative x from.
   rightMarginCm: number;
-  // The page's own direction: a block declaring the same one is inheriting, not
-  // formatted, so only a block that differs carries a `dir` attr.
+  // The document's direction, its first section's: a block running the same way is not
+  // formatted, so only one that differs carries a `dir` attr, whatever its section's.
   pageRtl: boolean;
   // LibreOffice's Word 2013 layout (TabOverSpacing without TabOverMargin, settings.xml).
   breakDropsSpace: boolean;
@@ -350,7 +350,7 @@ function wrapModeFromOdf(wrapVal: string | undefined, hpos: string | undefined):
 function anchorRtl(el: Element, resolver: StyleResolver | undefined): boolean {
   let p = el.parentElement;
   while (p && !(p.namespaceURI === NS.text && (p.localName === 'p' || p.localName === 'h'))) p = p.parentElement;
-  return !!p && !!resolver && resolver.paraRtl(resolver.paraProps(p.getAttributeNS(NS.text, 'style-name')));
+  return !!p && !!resolver && resolver.paraRtl(resolver.blockParaProps(p.getAttributeNS(NS.text, 'style-name')));
 }
 
 // draw:transform rotate() is CCW radians; the editor stores CW degrees.
@@ -1565,6 +1565,7 @@ export function importOdt(bytes: Uint8Array, convertedImages: ConvertedImages = 
   const pageCols = resolver.pageColumns();
   ctx.sectionCols = pageCols;
   let blocks = convertBlocks(Array.from(body.children), ctx, 'body');
+  resolver.sectionRtl = null;
   ctx.sectionCols = null;
   if (blocks.length === 0) blocks.push({ type: 'paragraph' });
   pairAlignedFrames(blocks, Math.floor(cmToPx(contentWidthCm)));
@@ -1631,7 +1632,7 @@ export function importOdt(bytes: Uint8Array, convertedImages: ConvertedImages = 
   const sections = ctx.masterPages.map((name, i) => {
     // The layout of the pages after the first, where the master hands over to one.
     const page = resolver.masterPageHF(name).restPage ?? name;
-    const look: Look = { border: resolver.pageDecor(page).border, lineNumbering: lines[i + 1], rtl: resolver.pageGeometry(page)?.rtl ?? false };
+    const look: Look = { border: resolver.pageDecor(page).border, lineNumbering: lines[i + 1], rtl: sectionRtlOf(name, resolver) };
     return { ...hfSetOfMasterPage(name, ctx, geometry, docNumFormat, edge), pageNumberStart: ctx.masterPageStarts[i] ?? null, ...ownLook(look, docLook) };
   });
   // A first-page/even zone reserves the band even if its default counterpart is empty. A
@@ -1846,12 +1847,14 @@ function hfFramesOf(resolver: StyleResolver, name: string | null, restPage: stri
 // paragraph's own margin-bottom is not part of the band — probed: a header of one 10pt
 // line with a 12mm bottom margin puts the body at min-height, and a footer's is dropped
 // the same way, while every margin *between* two of its paragraphs counts in full.
-function convertHfZone(zoneEl: Element, ctx: Ctx, geo: Parameters<typeof contentWidthOf>[0], bandCm = 0, footer = false): HfDoc {
+function convertHfZone(zoneEl: Element, ctx: Ctx, geo: ReturnType<StyleResolver['pageGeometry']>, bandCm = 0, footer = false): HfDoc {
   const zoneCtx: Ctx = {
     ...ctx, zone: true, contentWidthCm: contentWidthOf(geo), leftMarginCm: geo?.margins.left ?? ctx.leftMarginCm, ...heightsOf(geo), foldMarks: false,
     openBookmarks: new Map(), pointBookmarks: new Set(), openComments: new Map(), openInsertions: new Map(), openFormats: new Map(), revisions: odfRevisions(zoneEl),
   };
+  ctx.resolver.sectionRtl = geo?.rtl ?? null;
   const blocks = convertBlocks(Array.from(zoneEl.children), zoneCtx, 'zone');
+  ctx.resolver.sectionRtl = null;
   if (zoneCtx.foldMarks) ctx.foldMarks = true;
   const zone: HfDoc = { type: 'doc', content: blocks };
   if (hfIsEmpty(zone)) return null;
@@ -2938,7 +2941,7 @@ function charDefaults(ctx: Ctx, base: BlockDefaults, odfName: string): BlockDefa
 function convertParaLike(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault = false, listHeading = false): Node {
   const { resolver } = ctx;
   const styleName = el.getAttributeNS(NS.text, 'style-name');
-  const paraProps = resolver.paraProps(styleName);
+  let paraProps = resolver.paraProps(styleName);
   const baseTextProps = resolver.paraTextProps(styleName);
 
   // A <text:h> that *is* an item of chapter numbering — the numbered heading both word
@@ -2982,8 +2985,10 @@ function convertParaLike(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault =
     const restart = Number(paraProps['style:page-number']);
     ctx.masterPageStarts.push(Number.isFinite(restart) ? clampPageStart(restart) : null);
     const geo = resolver.pageGeometry(master!);
+    resolver.sectionRtl = sectionRtlOf(master!, resolver);
     if (geo) { ctx.contentWidthCm = contentWidthOf(geo); ctx.leftMarginCm = geo.margins.left; Object.assign(ctx, heightsOf(geo)); }
   }
+  paraProps = resolver.blockParaProps(styleName);
   const attrs = blockAttrs(paraProps, baseTextProps, defaults, kind, resolver);
   // A paragraph breaking itself onto a page under LibreOffice's Word 2013 layout opens it
   // without its space above (probed; a master page or the first page keeps it). It always
@@ -3091,8 +3096,8 @@ function convertParaLike(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault =
   // "Don't hyphenate this paragraph" — only meaningful where the document hyphenates at
   // all; below that switch it is the default and no formatting.
   if (baseTextProps['fo:hyphenate'] === 'false' && resolver.documentHyphenation()) attrs.noHyphenation = true;
-  // style:writing-mode — the block's own base direction. "page" inherits, and the mode
-  // the page already has is no formatting, so only a block that differs carries it.
+  // style:writing-mode — the block's own base direction. "page" inherits its section's, and
+  // the mode the document already has is no formatting, so only a block that differs carries it.
   const wm = paraProps['style:writing-mode'];
   if (wm === 'rl-tb' && !ctx.pageRtl) attrs.dir = 'rtl';
   else if (wm === 'lr-tb' && ctx.pageRtl) attrs.dir = 'ltr';
@@ -4950,6 +4955,12 @@ function leadsBodyList(el: Element): boolean {
   return false;
 }
 
+// The direction of a section on this master page: of the pages after its first, where the
+// master hands over to one for them.
+function sectionRtlOf(master: string, resolver: StyleResolver): boolean {
+  return resolver.pageGeometry(resolver.masterPageHF(master).restPage ?? master)?.rtl ?? false;
+}
+
 function opensMaster(master: string, ctx: Ctx): boolean {
   const current = ctx.masterPages[ctx.masterPages.length - 1] ?? ctx.leadingMaster;
   if (master !== current) return true;
@@ -4967,6 +4978,7 @@ function sectionFlowAttrs(el: Element, master: string | null, breakBefore: boole
     ctx.sectionOpeners.push(el);
     ctx.masterPageStarts.push(null);
     const geo = ctx.resolver.pageGeometry(master);
+    ctx.resolver.sectionRtl = sectionRtlOf(master, ctx.resolver);
     if (geo) { ctx.contentWidthCm = contentWidthOf(geo); ctx.leftMarginCm = geo.margins.left; Object.assign(ctx, heightsOf(geo)); }
     attrs.sectionBreak = true;
   }
@@ -5029,7 +5041,7 @@ function convertTable(el: Element, ctx: Ctx): Node | null {
   // The table's own mode, else that of the table or page around it. ODF's sides are the
   // drawn ones; a cell's left faces the column before it, so a right-to-left table swaps.
   const mode = ctx.resolver.tableProps(el.getAttributeNS(NS.table, 'style-name'))['style:writing-mode'];
-  const rtl = mode === 'rl-tb' ? true : mode === 'lr-tb' ? false : ctx.tableRtl ?? ctx.pageRtl;
+  const rtl = mode === 'rl-tb' ? true : mode === 'lr-tb' ? false : ctx.tableRtl ?? ctx.resolver.sectionRtl ?? ctx.pageRtl;
   const margins = tableMargins(el, ctx);
   const tableCm = ctx.contentWidthCm - (margins?.marginLeft ?? 0) - (margins?.marginRight ?? 0);
   const rows: Node[] = [];
