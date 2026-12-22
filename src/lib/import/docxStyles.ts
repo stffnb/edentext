@@ -7,6 +7,7 @@ import { isTextAnimation, isTextCombine, type TextAnimation, type TextCombine } 
 import { mergeParaRaw, readParaRaw, withoutUsualParaRaw } from '../editor/extensions/docxParaRaw';
 import { emphasisFromWord, RAW_OF, type CapsMode, type Emphasis, type Relief, type TextGlow, type TextOutline, type TextShadow, type W14El } from '../editor/extensions/textEffects';
 import { readW14Effects, W14 } from '../utils/w14Effects';
+import { mergeRunRaw, readRunRaw } from '../utils/docxRunRaw';
 import { mergeFeatures } from '../utils/fontFeatures';
 import { asianLang } from '../storage/documentLanguage';
 import { lengthToPt } from './styleResolver';
@@ -79,7 +80,7 @@ export type RunProps = {
   complex?: boolean;       // w:rtl / w:cs: the run is complex script whatever its characters
   fitTwip?: number;        // w:fitText: the width the run's text is fitted to
   fitId?: number;          // its w:id, shared by the runs fitted together
-  wordRaw?: W14El[];       // RAW_RUN elements: carried back to DOCX as they came
+  wordRaw?: W14El[];       // what nobody draws, carried back to DOCX (docxRunRaw.ts)
   combine?: TextCombine | false; // w:eastAsianLayout w:combine, its w:combineBrackets; false: off
   vert?: boolean;          // w:eastAsianLayout w:vert, the run rotated; false: off
   combineId?: number;      // w:eastAsianLayout w:id, the combined group the run belongs to
@@ -88,9 +89,6 @@ export type RunProps = {
   bidiEmbed?: BidiEmbed;   // the w:dir / w:bdo round the run (IMPORT_NS marker, docx.ts parseXml)
 };
 
-// Run properties the editor neither draws nor maps, kept for the DOCX export: proofing and
-// grid opt-outs, web-only hiding.
-const RAW_RUN = new Set(['noProof', 'snapToGrid', 'webHidden', 'specVanish']);
 const onOffAttr = (el: Element, name: string): boolean => {
   const v = el.getAttributeNS(W, name);
   return v === '1' || v === 'true' || v === 'on';
@@ -203,17 +201,14 @@ export function parseRunProps(rPr: Element | null | undefined, colorOf?: (holder
   const p: RunProps = {};
   if (!rPr) return p;
   Object.assign(p, readW14Effects(rPr, colorOf ?? srgbOnly));
+  const raw = readRunRaw(rPr);
+  if (raw) p.wordRaw = raw;
   for (const child of Array.from(rPr.children)) {
     if (child.namespaceURI === IMPORT_NS && child.localName === 'bidi') {
       const v = child.getAttribute('val');
       if (isBidiEmbed(v)) p.bidiEmbed = v;
     }
     if (child.namespaceURI !== W) continue;
-    if (RAW_RUN.has(child.localName)) {
-      const a = Object.fromEntries(Array.from(child.attributes).filter((x) => x.namespaceURI === W).map((x) => [x.localName, x.value]));
-      p.wordRaw = [...(p.wordRaw ?? []), { n: child.localName, ...(Object.keys(a).length ? { a } : {}) }];
-      continue;
-    }
     switch (child.localName) {
       case 'b': p.bold = toggle(child); break;
       case 'i': p.italic = toggle(child); break;
@@ -318,6 +313,7 @@ export function mergeRunProps(base: RunProps, over: RunProps): RunProps {
   // w:strike on over a double-struck level is a single line, as LibreOffice reads it.
   if (over.strike === true && over.doubleStrike == null && base.doubleStrike) out.doubleStrike = false;
   if (base.fontFeatures && over.fontFeatures) out.fontFeatures = mergeFeatures(base.fontFeatures, over.fontFeatures) ?? undefined;
+  if (base.wordRaw && over.wordRaw) out.wordRaw = mergeRunRaw(base.wordRaw, over.wordRaw);
   // w14 elements override one by one; a drawn effect replaces the kept tree of its kind.
   const drawn = (['textOutline', 'textShadow', 'textGlow'] as const).filter((k) => over[k] != null);
   if (base.textFxRaw && (over.textFxRaw || drawn.length)) {

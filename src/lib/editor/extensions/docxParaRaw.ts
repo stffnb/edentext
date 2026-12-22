@@ -15,13 +15,14 @@ const LINE = {
   val: /^(single|thick|double|dotted|dashed|dotDash|dotDotDash|triple|(thinThick|thickThin|thinThickThin)(Small|Medium|Large)Gap|wave|doubleWave|dashSmallGap|dashDotStroked|threeDEmboss|threeDEngrave|outset|inset)$/,
   color: HEX, sz: /^\d{1,3}$/, space: /^\d{1,2}$/,
 };
+export const SHD_ATTRS = { val: /^(solid|(horz|vert|reverseDiag|diag|thinHorz|thinVert|thinReverseDiag|thinDiag)Stripe|(horz|diag|thinHorz|thinDiag)Cross|pct(5|10|12|15|20|25|30|35|37|40|45|50|55|60|62|65|70|75|80|85|87|90|95))$/, color: HEX, fill: HEX };
 // Name → its attributes and, where stating it says nothing new, the default. In CT_PPrBase's
 // order. `fill` and the twips of `ind` are the editor's own: kept to tell an edited value.
 const SPEC: Record<string, { attrs: Record<string, RegExp>; usual?: string }> = {
   suppressLineNumbers: { attrs: ON_OFF, usual: '0' },
   'pBdr/between': { attrs: LINE },
   'pBdr/bar': { attrs: LINE },
-  shd: { attrs: { val: /^(solid|(horz|vert|reverseDiag|diag|thinHorz|thinVert|thinReverseDiag|thinDiag)Stripe|(horz|diag|thinHorz|thinDiag)Cross|pct(5|10|12|15|20|25|30|35|37|40|45|50|55|60|62|65|70|75|80|85|87|90|95))$/, color: HEX, fill: HEX } },
+  shd: { attrs: SHD_ATTRS },
   suppressAutoHyphens: { attrs: ON_OFF, usual: '0' },
   kinsoku: { attrs: ON_OFF, usual: '1' },
   wordWrap: { attrs: ON_OFF, usual: '1' },

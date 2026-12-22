@@ -10,6 +10,7 @@ import { DocxStyles, parseRunProps, mergeRunProps, runFill, readNumPr, readSpaci
 import { ASIAN_SCRIPT_RE, COMPLEX_SCRIPT_RE, dominantScript } from '../utils/script';
 import { AUTO_COLOR } from '../utils/color';
 import { W14 } from '../utils/w14Effects';
+import { runRawBeyond } from '../utils/docxRunRaw';
 import { lengthToPt, WATERMARK_NAME } from './styleResolver';
 import { normalizeColor, labelledItems } from '../export/odt';
 import { HEADING_STYLE_OVERRIDES, MAX_HEADING_LEVEL } from '../styles/headings';
@@ -51,7 +52,7 @@ import type { RecordLock } from '../storage/trackChanges.svelte';
 import type { EditRestriction, RestrictionMode } from '../storage/editRestriction.svelte';
 import { pageFormatOf, type PageFormat } from '../storage/pageFormat';
 import { clampTabInterval, DOCX_IMPLIED_TAB_CM } from '../storage/tabInterval';
-import { languageFromOdf, mainOfSlots, NO_LANGUAGE, type DocumentLanguage } from '../storage/documentLanguage';
+import { languageFromOdf, langSlot, mainOfSlots, NO_LANGUAGE, type DocumentLanguage } from '../storage/documentLanguage';
 import { EMPTY_HF_SET, HF_DISTANCE_CM, HF_ZONE_KEYS, hfIsEmpty, type HfDistances, type HfDoc, type HfSet } from '../storage/headerFooter';
 import { DEFAULT_NOTE_SETTINGS, type NoteFormat, type NoteKind, type NoteNumFormat, type NoteSettings } from '../storage/noteSettings';
 import { docInfoOfDocx } from '../editor/extensions/docInfoField';
@@ -1615,7 +1616,7 @@ type BlockDefaults = {
   caps: CapsMode | null;
   letterSpacingPt: number; // w:spacing the style gives its runs
   kerning: boolean;
-  wordRaw: string; // the RAW_RUN elements the style gives its runs, as JSON
+  wordRaw: RunProps['wordRaw']; // what nobody draws of the style's run properties (docxRunRaw.ts)
   kernHalfPt: number; // the size the style starts kerning at (w:kern), 0 for none
   eastAsian: EastAsianState; // the w:eastAsianLayout the style gives its runs
   emphasis: Emphasis | null; // its w:em
@@ -1665,7 +1666,7 @@ function blockDefaults(baseRun: RunProps, headingLevel: number | null, boldByDef
     letterSpacingPt: (baseRun.spacingTwip ?? 0) / 20,
     kerning: kernsAt(baseRun),
     kernHalfPt: baseRun.kernHalfPt ?? 0,
-    wordRaw: JSON.stringify(baseRun.wordRaw ?? null),
+    wordRaw: baseRun.wordRaw,
     eastAsian: eastAsianState(baseRun),
     box: runBoxOf(baseRun),
     emphasis: baseRun.emphasis || null,
@@ -1971,6 +1972,10 @@ function outlineFromDocx(ctx: Ctx): OutlineNumbering | null {
   return numbered ? out : null;
 }
 
+function setRunRaw(text: TextProps, raw: TextProps['docxRunRaw']): void {
+  if (raw) text.docxRunRaw = raw; else delete text.docxRunRaw;
+}
+
 function collectStyleSheet(ctx: Ctx): StyleSheet {
   const defs = ctx.styles.namedParagraphStyles();
   const sheet = builtinStyleSheet();
@@ -1997,6 +2002,8 @@ function collectStyleSheet(ctx: Ctx): StyleSheet {
       cur = defs.get(cur)!.basedOn;
     }
   }
+  // The default style's complex-script language is the document's (documentLanguage).
+  const docBidi = ctx.styles.paragraphRun(null).langBidi;
   for (const id of keep) {
     const def = defs.get(id)!;
     const name = ctx.styleNames.get(id) ?? def.name;
@@ -2016,6 +2023,7 @@ function collectStyleSheet(ctx: Ctx): StyleSheet {
     const own = styleText(ctx, id), above = styleText(ctx, parentId);
     if (above.textCombine && !own.textCombine) style.text.textCombine = false;
     if (above.textRotation && !own.textRotation) style.text.textRotation = 0;
+    setRunRaw(style.text, runRawBeyond(own.docxRunRaw, above.docxRunRaw, !parentId && ctx.styles.paragraphRun(id).langBidi === docBidi ? ['lang'] : []));
     // A root style states only flow that differs from the editor's default; a heading
     // style states its keep, as the editor's heading default is to keep.
     const flowDefault = { keepNext: /^Heading \d+$/.test(name), keepLines: false, widowControl: true, pageBreakBefore: false };
@@ -2044,6 +2052,7 @@ function collectStyleSheet(ctx: Ctx): StyleSheet {
   const standard = sheet.paragraph[DEFAULT_STYLE];
   if (standard) {
     standard.text = { ...standard.text, ...runTextProps(themed(ctx.styles.paragraphRun(null), ctx)) };
+    setRunRaw(standard.text, runRawBeyond(ctx.styles.paragraphRun(null).wordRaw, undefined, ['lang']));
     dropDefaultAsianFont(standard.text, ctx.mainLang ?? null);
   }
   // A character style keeps its parents (w:basedOn) but a property-less root such as the
@@ -2068,6 +2077,7 @@ function collectStyleSheet(ctx: Ctx): StyleSheet {
     const text = parent ? ownProps(own, above) : own;
     if (above.textCombine && !own.textCombine) text.textCombine = false;
     if (above.textRotation && !own.textRotation) text.textRotation = 0;
+    setRunRaw(text, runRawBeyond(own.docxRunRaw, above.docxRunRaw));
     sheet.character[name] = { name, parent: parent !== name ? parent : null, next: null, builtin: builtin?.builtin, ...(ctx.styles.isHidden(id) && !builtin && !ctx.usedCharStyles.has(id) ? { hidden: true } : {}), para: {}, text };
   }
   const usedLists = new Set(ctx.usedListStyles.values());
@@ -3059,7 +3069,7 @@ function runMarksOf(r: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockDefa
   // language the run names itself, so a paragraph's language stays one mark.
   const langBidi = own.langBidi ?? (ownScript ? undefined : own.lang) ?? styleRun.langBidi ?? runDefaults.langComplex ?? undefined;
   const marks = complex
-    ? marksFor({ ...props, bold: props.boldCs ?? false, italic: props.italicCs ?? false, sizeHalfPt: props.sizeCsHalfPt ?? 20, font: props.fontCs ?? props.font, lang: langBidi },
+    ? marksFor({ ...props, bold: props.boldCs ?? false, italic: props.italicCs ?? false, sizeHalfPt: props.sizeCsHalfPt ?? 20, font: props.fontCs ?? props.font, lang: langBidi, wordRaw: runRawBeyond(props.wordRaw, undefined, langBidi && langSlot(langBidi) === 'complex' ? ['lang'] : []) },
       { ...runDefaults, lang: runDefaults.langComplex }, ours)
     : marksFor(props, runDefaults, ours);
   if (charName) {
@@ -3944,7 +3954,8 @@ function marksFor(props: RunProps, defaults: BlockDefaults, inLink: boolean): Ma
   if (ea.combine && props.combineId != null) textStyle.textCombineId = props.combineId;
   const animation = animationOf(props);
   if (animation !== defaults.animation) textStyle.textAnimation = animation ?? 'none';
-  if (props.wordRaw && JSON.stringify(props.wordRaw) !== defaults.wordRaw) textStyle.docxRunRaw = props.wordRaw;
+  const raw = runRawBeyond(props.wordRaw, defaults.wordRaw);
+  if (raw) textStyle.docxRunRaw = raw;
   if (props.fitTwip) {
     textStyle.fitTextWidth = Math.round((props.fitTwip / 20) * 100) / 100;
     if (props.fitId != null) textStyle.fitTextId = props.fitId;

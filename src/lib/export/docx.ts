@@ -60,6 +60,7 @@ import { cellTextFlow } from '../editor/extensions/tableCellAlign';
 import { parseTabStops, type TabAlign } from '../editor/extensions/tabStops';
 import { dropCapChars, normalizeDropCap, type DropCap } from '../editor/extensions/dropCap';
 import { FRAME_PR_KEYS, normalizeFramePr } from '../editor/extensions/paragraphFrame';
+import { liveRunRaw } from '../utils/docxRunRaw';
 import { paraRawIndents, paraRawPayload, placeParaRaw } from '../editor/extensions/docxParaRaw';
 import { emphasisToWord, isEmphasis, normalizeTextFxRaw, normalizeTextScale, runKerns, type TextEffectAttrs, type W14El } from '../editor/extensions/textEffects';
 import { isBidiEmbed } from '../utils/bidiEmbed';
@@ -848,7 +849,7 @@ function runPropsFromMarks(marks: TiptapNode['marks'] = [], force: TextProps = {
   const em = wordEmphasis(ts?.attrs?.emphasis);
   if (em) props.emphasisMark = { type: em as 'dot' };
   Object.assign(props, libEffects(ts?.attrs ?? {}));
-  const extra = runFxExtras(ts?.attrs, typeof charStyle === 'string' ? charStyle : null, marks);
+  const extra = runFxExtras(ts?.attrs, typeof charStyle === 'string' ? charStyle : null, marks, force.lang);
   if (extra) props.effect = `${FX_MARK}${extra}${String(props.effect ?? FX_MARK).slice(FX_MARK.length)}` as IRunStylePropertiesOptions['effect'];
 
   const font = fontPair(ts?.attrs?.fontFamily ?? force.fontFamily, ts?.attrs?.fontFamilyAsian ?? force.fontFamilyAsian, screenToDoc);
@@ -1910,7 +1911,7 @@ function txbxRunPropsXml(marks: TiptapNode['marks'] = [], blockLangs: unknown[] 
     if (!col) parts.push('<w:color w:val="0563C1"/>');
     if (!u) parts.push('<w:u w:val="single"/>');
   }
-  const extra = runFxExtras(ts?.attrs, marks.find((m) => m.type === 'charStyle')?.attrs?.name as string | null, marks);
+  const extra = runFxExtras(ts?.attrs, marks.find((m) => m.type === 'charStyle')?.attrs?.name as string | null, marks, blockLangs[0]);
   if (extra) parts.push(`<w:effect w:val="${FX_MARK}${extra}"/>`);
   const hl = marks.find((m) => m.type === 'highlight');
   if (hl?.attrs?.color) {
@@ -3402,11 +3403,13 @@ function libEffects(a: TextEffectAttrs): Writable<IRunStylePropertiesOptions> {
 // What the package cannot write about a run beyond the effects rides the marked w:effect
 // too, as ~code~ before the toggles: the embedding round the run (D, w:dir/w:bdo) and its
 // fitted width (F, w:fitText in twips, then its w:id).
-function runFxExtras(a: TiptapNode['attrs'] | undefined, charStyle: string | null = null, marks: TiptapNode['marks'] = []): string {
+function runFxExtras(a: TiptapNode['attrs'] | undefined, charStyle: string | null, marks: NonNullable<TiptapNode['marks']>, blockLang: unknown): string {
   let out = '';
   const fit = typeof a?.fitTextWidth === 'number' && a.fitTextWidth > 0 ? Math.round(a.fitTextWidth * 20) : 0;
   if (fit) out += `~F${fit}_${Number.isInteger(a?.fitTextId) ? a!.fitTextId : ''}~`;
-  const raw = [...eastAsianEls(a, charStyle), ...runOffEls(a, charStyle, marks), ...normalizeTextFxRaw(a?.docxRunRaw) ?? []];
+  const styled = (charStyle && exportSheet.character[charStyle] ? resolveStyle(exportSheet, charStyle, 'character').text.highlight : undefined) ?? runBlockText.highlight;
+  const kept = liveRunRaw(a?.docxRunRaw, marks.find((m) => m.type === 'highlight')?.attrs?.color ?? styled, a?.lang ?? blockLang);
+  const raw = [...eastAsianEls(a, charStyle), ...runOffEls(a, charStyle, marks), ...kept];
   if (raw.length) out += `~R${encodeURIComponent(raw.map(rawRunXml).join('')).replace(/~/g, '%7E')}~`;
   if (isBidiEmbed(a?.bidiEmbed)) out += `~D${a.bidiEmbed.slice(0, 1)}${a.bidiEmbed.endsWith('override') ? 'o' : 'e'}~`;
   return out;
@@ -3472,10 +3475,10 @@ function stampCombineIds(doc: TiptapNode): TiptapNode {
 const wordEmphasis = (e: unknown): string | null => (isEmphasis(e) ? emphasisToWord(e) : e === false ? 'none' : null);
 
 // A style's own, with its marked w:effect carrying what the package cannot write, as a run's does.
-function withStyleExtras(run: Writable<IRunStylePropertiesOptions>, t: TextProps): Writable<IRunStylePropertiesOptions> {
+function withStyleExtras(run: Writable<IRunStylePropertiesOptions>, t: TextProps, offs: W14El[]): Writable<IRunStylePropertiesOptions> {
   const em = wordEmphasis(t.emphasis);
   if (em) run.emphasisMark = { type: em as 'dot' };
-  const raw = [...eastAsianToDocx(t), ...normalizeTextFxRaw(t.docxRunRaw) ?? []];
+  const raw = [...eastAsianToDocx(t), ...offs];
   if (!raw.length) return run;
   const extra = `~R${encodeURIComponent(raw.map(rawRunXml).join('')).replace(/~/g, '%7E')}~`;
   run.effect = `${FX_MARK}${extra}${String(run.effect ?? FX_MARK).slice(FX_MARK.length)}` as IRunStylePropertiesOptions['effect'];
@@ -3495,7 +3498,14 @@ function placeInRpr(inner: string, els: string): string {
   let out = inner;
   for (const el of els.match(/<w:\w+\b[^>]*\/>/g) ?? []) {
     const rank = RPR_ORDER.indexOf(/^<w:(\w+)/.exec(el)![1]);
-    if (new RegExp(`<w:${RPR_ORDER[rank]}\\b`).test(out)) continue;
+    const there = new RegExp(`<w:${RPR_ORDER[rank]}\\b[^>]*?/>`).exec(out)?.[0];
+    // The kept pattern holds the shading's fill; a font hint and a language join the run's own.
+    if (there) {
+      if (el.startsWith('<w:shd ')) out = out.replace(there, el);
+      const more = /^<w:(?:rFonts|lang)( w:(?:hint|bidi)=)"[^"]*"/.exec(el);
+      if (more && !there.includes(more[1])) out = out.replace(there, there.replace('/>', `${el.slice(el.indexOf(' '))}`));
+      continue;
+    }
     // The w14 effects close the run properties (their marker moves there later).
     const next = [...out.matchAll(/<(?:(w:)(\w+)\b|w14:)/g)].find((m) => !m[1] || RPR_ORDER.indexOf(m[2]) > rank);
     const at = next?.index ?? out.length;
@@ -5357,7 +5367,7 @@ function paragraphStyleOf(style: Style, sheet: StyleSheet): IParagraphStyleOptio
   if (t.caps === 'smallCaps') run.smallCaps = true;
   else if (t.caps === 'uppercase') run.allCaps = true;
   const parentText = style.parent && sheet.paragraph[style.parent] ? resolveStyle(sheet, style.parent).text : {};
-  withStyleExtras(Object.assign(run, libEffects(t)), withBoxRunProps(run, eastAsianForDocx(t, [parentText])));
+  withStyleExtras(Object.assign(run, libEffects(t)), eastAsianForDocx(t, [parentText]), withBoxRunProps(run, t, resolveStyle(sheet, style.name).text.highlight));
   const spacing: Record<string, number> = {};
   if (p.spaceBefore != null) spacing.before = ptToTwip(p.spaceBefore);
   if (p.spaceAfter != null) spacing.after = ptToTwip(p.spaceAfter);
@@ -5405,7 +5415,7 @@ function paragraphStyleOf(style: Style, sheet: StyleSheet): IParagraphStyleOptio
 }
 
 // A run of text the model describes → Word's run properties.
-function runPropsOf(t: TextProps): Writable<IRunStylePropertiesOptions> {
+function runPropsOf(t: TextProps, shown = t.highlight): Writable<IRunStylePropertiesOptions> {
   const run: Writable<IRunStylePropertiesOptions> = {};
   const font = fontPair(t.fontFamily, t.fontFamilyAsian, screenToDoc);
   if (font) run.font = font;
@@ -5419,13 +5429,13 @@ function runPropsOf(t: TextProps): Writable<IRunStylePropertiesOptions> {
   if (t.color) run.color = t.color.replace('#', '');
   if (t.caps === 'smallCaps') run.smallCaps = true;
   else if (t.caps === 'uppercase') run.allCaps = true;
-  return withStyleExtras(Object.assign(run, libEffects(t)), withBoxRunProps(run, t));
+  return withStyleExtras(Object.assign(run, libEffects(t)), t, withBoxRunProps(run, t, shown));
 }
 
 // A style's width, raise, superscript, box and highlight (TextProps), as a run writes them;
-// the offs the package cannot spell (baseline, no box, no fill, no line, no caps) join its
-// kept elements.
-function withBoxRunProps(run: Writable<IRunStylePropertiesOptions>, t: TextProps): TextProps {
+// returns what the package cannot spell: the offs (baseline, no box, no fill, no line, no
+// caps) and the kept elements, a pattern only over the highlight `shown`.
+function withBoxRunProps(run: Writable<IRunStylePropertiesOptions>, t: TextProps, shown: string | undefined): W14El[] {
   const scale = normalizeTextScale(t.textScale);
   if (scale) run.scale = scale;
   if (typeof t.textPosition === 'number' && Number.isFinite(t.textPosition)) run.position = String(Math.round(t.textPosition * 2)) as `${number}pt`;
@@ -5443,13 +5453,13 @@ function withBoxRunProps(run: Writable<IRunStylePropertiesOptions>, t: TextProps
   if (t.vertAlign === 'baseline') offs.push({ n: 'vertAlign', a: { val: 'baseline' } });
   if (t.textBorder === 'none') offs.push({ n: 'bdr', a: { val: 'nil' } });
   if (t.highlight && !hl) offs.push({ n: 'shd', a: { val: 'clear', color: 'auto', fill: 'auto' } });
-  return offs.length ? { ...t, docxRunRaw: [...(normalizeTextFxRaw(t.docxRunRaw) ?? []), ...offs] } : t;
+  return [...offs, ...liveRunRaw(t.docxRunRaw, shown, t.lang)];
 }
 
 // One registry character style → a Word character style (w:type="character").
 function characterStyleOf(style: Style, sheet: StyleSheet): ICharacterStyleOptions {
   const basedOn = style.parent && style.parent !== style.name && sheet.character?.[style.parent] ? docxCharStyleId(style.parent, sheet) : undefined;
-  return { id: docxCharStyleId(style.name, sheet), name: wordStyleName(style.name), ...(style.hidden ? { semiHidden: true } : { quickFormat: true }), basedOn, run: runPropsOf(style.text) };
+  return { id: docxCharStyleId(style.name, sheet), name: wordStyleName(style.name), ...(style.hidden ? { semiHidden: true } : { quickFormat: true }), basedOn, run: runPropsOf(style.text, resolveStyle(sheet, style.name, 'character').text.highlight) };
 }
 
 // w:customStyle: a style of the document's own, which Word tells from the ones it ships.

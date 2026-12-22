@@ -110,7 +110,8 @@ Two lines in one, rotated and animated text (`textCombine`, `textRotation`/`text
 (ODF `style:text-combine`, `-rotation-angle`, `-blinking`; DOCX `w:eastAsianLayout`, `w:effect`);
 `eastAsianLayout.ts` resolves run, character style and paragraph style for drawing them. So are
 emphasis marks (`emphasis`, drawn by `textDeclarations`) and the DOCX run properties nobody draws
-(`docxRunRaw`, `w:noProof`…, written back to DOCX only).
+(`docxRunRaw`, `utils/docxRunRaw.ts`: `w:noProof`, a font hint, a shading pattern, the unread
+complex-script language; written back to DOCX only, the pattern only over its own fill).
 
 ### Fitted and rotated text as Word draws them
 
