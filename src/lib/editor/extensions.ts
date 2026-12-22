@@ -54,6 +54,7 @@ import { ParagraphBox } from './extensions/paragraphBox';
 import { BlockFontSize } from './extensions/blockFontSize';
 import { ParagraphStyle } from './extensions/paragraphStyle';
 import { CharacterStyle } from './extensions/characterStyle';
+import { SymbolMark } from './extensions/symbol';
 import { PageBreak, ZoneSplit } from './extensions/pageBreak';
 import { TextDirection } from './extensions/textDirection';
 import { Language } from './extensions/language';
@@ -345,6 +346,8 @@ export const extensions = [
   ParagraphStyle.configure({ sheet: styleSheet }),
   // Named character style on a run (LibreOffice style:family="text" / Word w:rStyle).
   CharacterStyle,
+  // A character of a symbol font (DOCX w:sym), kept beside its Unicode text.
+  SymbolMark,
   PageBreak,
   // Per-block base direction, overriding the page's (storage/writingMode.ts).
   TextDirection,

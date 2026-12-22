@@ -8,6 +8,7 @@ import { markerFormatFromText, pruneImportedMarkers, type MarkerFormat } from '.
 import { ownControlAttrs } from '../editor/extensions/contentControl';
 import en from '../i18n/locales/en';
 import { bidiControlsToAttrs } from '../utils/bidiEmbed';
+import { symbolFontsToMarks } from '../utils/symbolFonts';
 import { emptyMarkRun, marksBeyond, markSizeOf, ownMarkRun } from '../utils/markRun';
 import { eastAsianFromOdf, type EastAsianProps } from '../utils/eastAsianLayout';
 import { StyleResolver, NS, WATERMARK_NAME, lengthToPt, lengthToCm, layerTextProps, collectProps, langTagsOfProps, type PropMap } from './styleResolver';
@@ -1666,7 +1667,9 @@ export function importOdt(bytes: Uint8Array, convertedImages: ConvertedImages = 
   };
   pruneImportedMarkers(result as unknown as Parameters<typeof pruneImportedMarkers>[0]);
   // A run between direction controls is a run with that embedding (utils/bidiEmbed.ts).
-  bidiControlsToAttrs([result.content, result.header, result.footer, result.headerFirst, result.footerFirst, result.headerEven, result.footerEven, result.hfSections]);
+  const texts = [result.content, result.header, result.footer, result.headerFirst, result.footerFirst, result.headerEven, result.footerEven, result.hfSections];
+  bidiControlsToAttrs(texts);
+  symbolFontsToMarks(texts);
   return result;
 }
 

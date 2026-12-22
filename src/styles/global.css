@@ -120,6 +120,20 @@ math * {
   src: url('../assets/fonts/EdenSymbols.woff2') format('woff2');
 }
 
+/* What Wingdings 1–3 and Webdings stand for (symbolFonts.ts), a subset of Noto Sans Symbols 2
+   and Noto Sans Symbols with Liberation Serif's line metrics, so a line keeps its height.
+   (SIL Open Font License — see public/font-licenses/LICENSE-NotoSansSymbols.txt.) */
+@font-face {
+  font-family: 'EdenText Dingbats';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  ascent-override: 93.3594%;
+  descent-override: 21.6309%;
+  line-gap-override: 0%;
+  src: url('../assets/fonts/EdenDingbats.woff2') format('woff2');
+}
+
 /* A space at half the font size, what a document balancing single- and double-byte
    widths sets (storage/balanceSpaces.ts): Liberation Serif's space with a 0.5em advance,
    so the line keeps its metrics. (SIL Open Font License, as Liberation.) */

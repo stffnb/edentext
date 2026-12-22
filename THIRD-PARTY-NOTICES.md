@@ -26,6 +26,7 @@ copied verbatim into the build, so the licenses ship wherever the fonts do.
 | Gelasio | OFL-1.1 | (c) 2022 The Gelasio Project Authors |
 | STIX Two Math | OFL-1.1 | (c) 2001–2021 The STIX Fonts Project Authors |
 | Noto Naskh Arabic | OFL-1.1 | (c) 2022 The Noto Project Authors |
+| `EdenDingbats.woff2` — Wingdings and Webdings equivalents, subset from Noto Sans Symbols 2 and Noto Sans Symbols | OFL-1.1 | (c) 2022 The Noto Project Authors |
 | `EdenSymbols.woff2` — bullet glyphs subset from DejaVu Sans | Bitstream Vera | (c) 2003 Bitstream, Inc. |
 
 > OFL-1.1 permits bundling the fonts in any software, **including commercial and

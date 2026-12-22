@@ -41,6 +41,8 @@ Read `docs/architecture/export.md` before changing ODF/DOCX export, post-pack pa
 sentinels, heading defaults, review printing, or header/footer export. Read the focused
 architecture document for tables, frames, formulas, formatting, notes, or encryption.
 
+A symbol (`symbol` mark) is `w:sym` again in DOCX. ODF has no element for it (`symbolMarksToFonts`): its Unicode character in the symbol font, the font's private-use code where text fonts have no glyph (LibreOffice drew a gap), which it recodes itself, and plain text below U+0100, where the font would draw another glyph.
+
 The raster PDF and print paths (`pdf.ts`) capture the page copy in strips of pages, since one
 canvas for a long document exceeds every engine's limit and comes out blank; each strip keeps
 only the blocks it reaches and a measured stand-in above them. Anything html2canvas cannot

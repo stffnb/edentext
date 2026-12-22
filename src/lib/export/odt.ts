@@ -39,6 +39,7 @@ import { outlineIsEmpty, type OutlineLevel, type OutlineNumbering } from '../sty
 type TableStyleRef = { name: string; look: TableLook };
 import { HEADER_SHADE } from '../editor/extensions/tableHeaderRow';
 import { withBidiControls } from '../utils/bidiEmbed';
+import { isSymbolFont, symbolMarksToFonts } from '../utils/symbolFonts';
 import { eastAsianToOdf, type EastAsianProps } from '../utils/eastAsianLayout';
 import { effectsToOdf, isEmphasis, normalizeTextScale, normalizeTextOutline, runKerns } from '../editor/extensions/textEffects';
 import { BORDER_SIDES, parseBorderAttr } from '../editor/extensions/tableCellBorders';
@@ -64,7 +65,7 @@ import { cleanIndexEntry, EDENTEXT_NS, indexPageText, type IndexEntryAttrs } fro
 import { indexKindOf, INDEX_TITLES, INDEX_COLUMN_GAP_CM, type IndexKind, leaderOfLevel, levelLeaders, pagelessLevels, tocSourceStyles } from '../editor/extensions/tableOfContents';
 import { citationText, isBibType } from '../editor/extensions/bibliographyEntry';
 import { isCitationStyle, rowTemplate, SQUARE_BRACKETS, type CitationStyle, type CiteBrackets } from '../utils/citationStyle';
-import { defaultBulletChar, isSymbolFont, symbolFontChar } from '../utils/bulletListTypes';
+import { defaultBulletChar, symbolFontChar } from '../utils/bulletListTypes';
 import { pictureBulletCharOf, pictureBulletFile, pictureBulletOf, pictureBulletSize } from '../utils/pictureBullet';
 import { CELL_FORMAT_SPECS, currencyParts, datePattern, isCellFormat, parseCellValue, type CellFormat } from '../utils/cellFormat';
 import { findFormat, renderFormat, odfNumberStyle, toDateValue, localeTag, DEFAULT_DATE_FORMAT, DEFAULT_TIME_FORMAT, type DtFormat } from '../utils/dateTime';
@@ -7144,6 +7145,7 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
   exportSheet = styles;
   exportPageRtl = rtl;
   exportSpacingModel = spacingModel;
+  docJson = symbolMarksToFonts(docJson);
   const mainLang = language ? tagFromOdf(language.language, language.country) : null;
   exportDocLangs = { lang: westLang(mainLang) ?? westLang(language?.other), langAsian: asianLang(mainLang) ?? asianLang(language?.other) };
   const images: ImageExport[] = [];
@@ -7179,7 +7181,7 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
       if (!doc || hfIsEmpty(doc) || zoneIds.has(doc)) continue;
       const id = zoneIds.size;
       zoneIds.set(doc, id);
-      zoneBlocks.push(marker(`${HFZ}S${id}${HFZ}`), ...((doc.content ?? []) as TiptapNode[]).map((b) => zoneParagraph(b, styles)), marker(`${HFZ}E${id}${HFZ}`));
+      zoneBlocks.push(marker(`${HFZ}S${id}${HFZ}`), ...symbolMarksToFonts((doc.content ?? []) as TiptapNode[]).map((b) => zoneParagraph(b, styles)), marker(`${HFZ}E${id}${HFZ}`));
     }
   }
   // Text width = the format's page width (orientation-swapped) minus the L/R

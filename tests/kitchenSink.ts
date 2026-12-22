@@ -94,6 +94,8 @@ export function kitchenSinkDoc(): N {
       t('laut', { type: 'charStyle', attrs: { name: 'Laut' } }), t(' '),
       t('leise', { type: 'charStyle', attrs: { name: 'Laut' } }, { type: 'textStyle', attrs: { noUnderline: true, noStrike: true, caps: false, shadow: false } }), t(' '),
       t('h', { type: 'charStyle', attrs: { name: 'Hochgestellt' } }), t(' '),
+      t('α', { type: 'symbol', attrs: { font: 'Symbol', char: 'F061' } }), t('\u{1F86A}', { type: 'symbol', attrs: { font: 'Wingdings', char: 'F0E0' } }),
+      t('\ufffd', { type: 'symbol', attrs: { font: 'Wingdings', char: 'F0FF' } }), t(' '),
       t('Link', { type: 'link', attrs: { href: 'https://example.com/x?a=1&b=2' } }),
     ]),
 

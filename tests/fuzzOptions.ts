@@ -285,6 +285,25 @@ function usedStyles(doc: N, sheet: StyleSheet, names: string[]): string[] {
   return names.filter((n) => used.has(n));
 }
 
+// Characters of a symbol font (DOCX w:sym) after a run, in its formatting but no font of its
+// own, which ODF has no place for; the last has no Unicode equivalent. Off `r`: genDoc's
+// documents stay as they are.
+const SYMBOLS = [['α', 'Symbol', 'F061'], ['☑', 'Wingdings 2', 'F052'], ['\u{1F86A}', 'Wingdings', 'F0E0'], ['\ufffd', 'Wingdings', 'F0FF']] as const;
+function addSymbols(node: N, r: Rng): void {
+  if (!Array.isArray(node.content)) return;
+  node.content = node.content.flatMap((n: N) => {
+    addSymbols(n, r);
+    if (n.type !== 'text' || !maybe(r, 0.05)) return [n];
+    const [text, font, char] = pick(r, SYMBOLS);
+    const marks = structuredClone(n.marks ?? []).flatMap((m: N) => {
+      if (m.type !== 'textStyle') return [m];
+      const { fontFamily: _f, fontFamilyAsian: _a, ...attrs } = m.attrs;
+      return Object.keys(attrs).length ? [{ ...m, attrs }] : [];
+    });
+    return [n, { type: 'text', text, marks: [...marks, { type: 'symbol', attrs: { font, char } }] }];
+  });
+}
+
 export function genCase(r: Rng): { doc: N; opts: FuzzOptions } {
   secRng = mulberry32(49979687);
   const { sheet, names } = genStyles(r);
@@ -298,6 +317,7 @@ export function genCase(r: Rng): { doc: N; opts: FuzzOptions } {
   doc.content.filter((b: N) => b.attrs?.sectionBreak).forEach((b: N, i: number) => {
     if (opts.hf?.sections?.[i + 1]?.startsOn) b.attrs.breakBefore = 'page';
   });
+  addSymbols(doc, mulberry32(86028157 + Math.floor(r() * 1e6)));
   return { doc, opts: { ...opts, userStyles: usedStyles(doc, sheet, names) } };
 }
 

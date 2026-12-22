@@ -4,7 +4,7 @@ import {
   Document, Packer, Paragraph, TextRun, ColumnBreak, ImageRun, ExternalHyperlink, InternalHyperlink, BookmarkStart, BookmarkEnd, Tab,
   FootnoteReferenceRun, EndnoteReferenceRun,
   TableOfContents,
-  Table, TableRow, TableCell, Header, Footer, PageNumber, SimpleField, ImportedXmlComponent,
+  Table, TableRow, TableCell, Header, Footer, PageNumber, SimpleField, ImportedXmlComponent, XmlComponent, XmlAttributeComponent,
   CommentRangeStart, CommentRangeEnd, CommentReference, InsertedTextRun, DeletedTextRun,
   AlignmentType, LevelFormat, LevelSuffix, UnderlineType, BorderStyle, ShadingType,
   WidthType, HeightRule, PageOrientation, LineRuleType, LineNumberRestartFormat, DocumentGridType, TableLayoutType, SectionType, NumberFormat,
@@ -32,6 +32,7 @@ import { colorModeOf, cropOf, wrapGap, wrapGapAttr, type ColorMode, type Crop, t
 import { SHAPES, shapeAdjust, asStrokeDash, PRST_DASH, asFillGradient, asOpacity, foldAngle, type FillGradient, asShapeShadow, type ShapeShadow, type StrokeDash, boxHeads, isShapeKind, isLineKind, holdsNoText, drawingMlPath, asShapePreset, asTextArea, type PathHeads, type ShapeKind, type DrawingMlPreset, type TextArea } from '../utils/shapes';
 import { cellFormatCode, isCellFormat } from '../utils/cellFormat';
 import { rtlRunFlags } from '../utils/bidi';
+import { isSymbolFont, markedPieces, symbolOf, type SymbolRef } from '../utils/symbolFonts';
 import { cjkDocFont, langSlot, type ExportLanguage } from '../storage/documentLanguage';
 import { DEFAULT_MARGINS, gutterEdge, gutterOf, type PageMargins } from '../storage/pageMargins';
 import type { Orientation } from '../storage/pageOrientation';
@@ -67,7 +68,7 @@ import { charStyleProps, listMarkerFormat, styleLevelMarker, type MarkerFormat }
 import { effectiveOrderedDefAt, numAffixes, formatOrdinal, childCycle, orderedTypeDef, ROOT_ORDERED_CYCLE, type OrderedCycle } from '../utils/orderedListTypes';
 import { clampListLevels, DOCX_LIST_LEVELS, effectiveListLevel, listStyleMarginCm, listStyleOverridden, type ListStyle as ListStyleDef } from '../styles/listStyles';
 import { outlineIsEmpty, type OutlineNumbering } from '../styles/outlineNumbering';
-import { defaultBulletChar, isSymbolFont, symbolFontChar } from '../utils/bulletListTypes';
+import { defaultBulletChar, symbolFontChar } from '../utils/bulletListTypes';
 import { pictureBulletAttr, pictureBulletCharOf, pictureBulletFile, pictureBulletOf, pictureBulletSize } from '../utils/pictureBullet';
 import { bakeCase, bakeZonesCase } from './bakeCase';
 import { DOCX_COMPAT_MODELLED, WORD_COMPAT_URI, carriedAttrs, carriedSetting, docxCompatMode, orderedCompat } from '../storage/docxCompat';
@@ -867,8 +868,9 @@ function textNodeToRuns(node: TiptapNode, force: TextProps, cuts?: DirectionCut[
   const props = runPropsFromMarks(node.marks, force);
   return (cuts ?? [{ text: node.text ?? '', rtl: false }]).map(({ text, rtl }) => {
     const own = rtl ? { ...props, rightToLeft: true } : props;
-    const opts = text.includes('\t')
-      ? { children: tabbedChildren(text), ...own }
+    const symbol = symbolOf(node.marks);
+    const opts = text.includes('\t') || symbol
+      ? { children: markedPieces(text, symbol).flatMap((p) => (p.symbol ? [new SymbolChar(p.symbol)] : tabbedChildren(p.text))), ...own }
       : { text, ...own };
     return revisedRun(node, opts, force);
   });
@@ -918,6 +920,17 @@ function revisedRun(node: TiptapNode, plain: IRunOptions, force: TextProps = {})
   return rev.kind === 'insertion'
     ? new InsertedTextRun({ ...opts, ...attrs })
     : new DeletedTextRun({ ...opts, ...attrs });
+}
+
+// `<w:sym>`: a character by its font and code, the same element in a deleted run.
+class SymbolChar extends XmlComponent {
+  constructor({ font, char }: SymbolRef) {
+    super('w:sym');
+    this.root.push(new SymbolAttributes({ font, char }));
+  }
+}
+class SymbolAttributes extends XmlAttributeComponent<SymbolRef> {
+  protected readonly xmlKeys = { font: 'w:font', char: 'w:char' };
 }
 
 function tabbedChildren(text: string): (string | Tab)[] {
@@ -2188,10 +2201,13 @@ function txbxParagraphXml(node: TiptapNode, parts: TxbxParts, indentTwip = 0, nu
       let run = '';
       for (const cut of cuts.get(child) ?? [{ text: child.text, rtl: false }]) {
         let inner = '';
-        cut.text.split('\t').forEach((seg, i) => {
-          if (i > 0) inner += '<w:tab/>';
-          if (seg) inner += `<${tag} xml:space="preserve">${escapeXml(seg)}</${tag}>`;
-        });
+        for (const piece of markedPieces(cut.text, symbolOf(child.marks))) {
+          if (piece.symbol) { inner += `<w:sym w:font="${escapeXml(piece.symbol.font)}" w:char="${escapeXml(piece.symbol.char)}"/>`; continue; }
+          piece.text.split('\t').forEach((seg, i) => {
+            if (i > 0) inner += '<w:tab/>';
+            if (seg) inner += `<${tag} xml:space="preserve">${escapeXml(seg)}</${tag}>`;
+          });
+        }
         const one = `<w:r>${runProps(child.marks, cut.rtl)}${inner}</w:r>`;
         run += rev ? wrapRevisionXml(one, rev, stackedOf(child)) : one;
       }

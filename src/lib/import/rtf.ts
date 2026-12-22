@@ -11,6 +11,7 @@ import { MAX_HEADING_LEVEL } from '../styles/headings';
 import { DEFAULT_OUTLINE_LEVEL, type OutlineNumbering } from '../styles/outlineNumbering';
 import { formatTabStops, type TabStop, type TabAlign } from '../editor/extensions/tabStops';
 import { bulletCharAttr, bulletCharFromDocx } from '../utils/bulletListTypes';
+import { isSymbolFont, shownSymbol, symbolFieldRef, symbolFontsToMarks } from '../utils/symbolFonts';
 import { childCycle, knownNumFormat, numAffixAttrs, orderedTypeAttrAt, orderedTypeFromFormat, ROOT_ORDERED_CYCLE, type OrderedCycle } from '../utils/orderedListTypes';
 import { atLeastValue } from '../utils/lineSpacing';
 import { borderValue, type BorderLine } from '../editor/extensions/tableCellBorders';
@@ -308,9 +309,9 @@ class Reader {
     const bytes = this.bytes;
     this.bytes = [];
     const font = this.fonts.get(this.g.chars.f);
-    if (font?.charset === 2 && this.g.dest === 'body') {
-      this.text(bytes.map((b) => bulletCharFromDocx(String.fromCharCode(0xf000 | b), font.name) ?? String.fromCharCode(b)).join(''));
-    } else this.text(decode(bytes, this.codePage()));
+    // A symbol font's bytes are its own codes, resolved with its name at the end (symbolFonts.ts).
+    if (isSymbolFont(font?.name) && this.g.dest === 'body') this.text(bytes.map((b) => String.fromCharCode(b > 0x20 ? 0xf000 | b : b)).join(''));
+    else this.text(decode(bytes, this.codePage()));
   }
 
   private text(t: string): void {
@@ -796,6 +797,11 @@ class Reader {
       const anchor = /\\l\s+"([^"]*)"/.exec(instr)?.[1];
       const href = (target.replace(/^"|"$/g, '') || '') + (anchor ? `#${anchor}` : '');
       if (href) g.link = href;
+    } else if (kind === 'SYMBOL') {
+      const ref = symbolFieldRef(instr);
+      if (!ref) return;
+      this.inline({ type: 'text', text: shownSymbol(ref), marks: [{ type: 'symbol', attrs: { ...ref } }] });
+      this.skip();
     } else if (kind === 'PAGE' || kind === 'NUMPAGES') {
       this.inline({ type: kind === 'PAGE' ? 'pageNumber' : 'pageCount' });
       this.skip();
@@ -880,7 +886,7 @@ class Reader {
     if (g.dest === 'pict') return;
     if (g.chars.del && node.type !== 'noteRef') { this.warnings.add(en.importWarn.changesAccepted); return; }
     const marks = this.marks(node.type === 'text' || node.type === 'hardBreak');
-    if (marks.length && node.type !== 'noteRef') node.marks = marks;
+    if (marks.length && node.type !== 'noteRef') node.marks = [...marks, ...(node.marks ?? [])];
     const sink = g.sink;
     sink.started = true;
     const last = sink.inline[sink.inline.length - 1];
@@ -1280,6 +1286,7 @@ export function importRtf(bytes: Uint8Array): OdtImportResult {
   const headerEven = r.facing ? zone(r.zones.headerEven) : null;
   const footerEven = r.facing ? zone(r.zones.footerEven) : null;
   const zones = { header, footer, headerFirst, footerFirst, differentFirstPage: r.titlePage, headerEven, footerEven, differentOddEven: r.facing };
+  symbolFontsToMarks([blocks, zones]);
   const pg = r.page;
   const paper = pg.paperw > 0 && pg.paperh > 0;
   // RTF's own defaults for a margin the file leaves out: 1 inch, 1.25 inch at the sides.

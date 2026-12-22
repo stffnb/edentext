@@ -48,7 +48,7 @@ import type { EditRestriction, RestrictionMode } from '../storage/editRestrictio
 import { pageFormatOf, type PageFormat } from '../storage/pageFormat';
 import { clampTabInterval, DOCX_IMPLIED_TAB_CM } from '../storage/tabInterval';
 import { languageFromOdf, mainOfSlots, NO_LANGUAGE, type DocumentLanguage } from '../storage/documentLanguage';
-import { EMPTY_HF_SET, HF_DISTANCE_CM, hfIsEmpty, type HfDistances, type HfDoc, type HfSet } from '../storage/headerFooter';
+import { EMPTY_HF_SET, HF_DISTANCE_CM, HF_ZONE_KEYS, hfIsEmpty, type HfDistances, type HfDoc, type HfSet } from '../storage/headerFooter';
 import { DEFAULT_NOTE_SETTINGS, type NoteFormat, type NoteKind, type NoteNumFormat, type NoteSettings } from '../storage/noteSettings';
 import { docInfoOfDocx } from '../editor/extensions/docInfoField';
 import { conditionFromWordIf, docVariableOf, formatCondition } from '../utils/fieldCondition';
@@ -57,6 +57,7 @@ import { mergeFieldOfDocx } from '../editor/extensions/mergeField';
 import { clampPageStart, DEFAULT_PAGE_NUMBERING, type PageNumbering } from '../storage/pageNumbering';
 import { citationStyleFromDocx, type CitationStyle } from '../utils/citationStyle';
 import { applyUniformRunFont, FONTLESS_INLINE, dropDefaultAsianFont, smallestRunStrut, fromLine, pairAlignedFrames, sinkOffsetFrames, unnestBoxes, type OdtImportResult } from './odt';
+import { shownSymbol, symbolFieldText, symbolFontsToMarks, type SymbolRef } from '../utils/symbolFonts';
 import { emptyMarkRun, marksBeyond, markSizeOf, ownMarkRun } from '../utils/markRun';
 import { chartDataUrl, docxChartData } from './chart';
 import type { ChartData } from '../utils/chartData';
@@ -311,6 +312,16 @@ function markBidiRuns(wrapper: Element): void {
 }
 function parseXml(xml: string): Document {
   const doc = parseImportXml(xml, 'docx');
+  // A symbol (w:sym) reads as the text it shows wherever a run's text does (a field's result,
+  // a comment, a note's mark); its font and code stay on the element for the run's mark.
+  for (const sym of list(doc.getElementsByTagNameNS(W, 'sym'))) {
+    const ref: SymbolRef = { font: sym.getAttributeNS(W, 'font') ?? '', char: (sym.getAttributeNS(W, 'char') ?? '').toUpperCase() };
+    const t = doc.createElementNS(W, 'w:t');
+    t.textContent = shownSymbol(ref);
+    t.setAttributeNS(IMPORT_NS, 'font', ref.font);
+    t.setAttributeNS(IMPORT_NS, 'char', ref.char);
+    sym.replaceWith(t);
+  }
   // Custom XML markup and a bidirectional embedding (w:dir, w:bdo) only wrap what they hold,
   // at any level: unwrapped here, or every walk would pass over their content. An embedding
   // leaves its direction on each run it held (outer first, so the innermost wins).
@@ -547,6 +558,7 @@ export function importDocx(bytes: Uint8Array, convertedImages: ConvertedImages =
   };
   rankRowLevels(result.content as Node);
   throughAtIndent(result.content as Node);
+  symbolFontsToMarks([result.content, result.hfSections, ...HF_ZONE_KEYS.map((k) => result[k])]);
   pruneImportedMarkers(result as unknown as Parameters<typeof pruneImportedMarkers>[0]);
   return result;
 }
@@ -3099,7 +3111,7 @@ function convertInline(p: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockD
               if (node && marks.length) node.marks = marks;
               node ??= liveField(instr, ctx, marks) ?? (ctx.zone ? null : indexEntryFromInstr(instr));
               // A field with no result (TC, one never updated) stays, showing nothing.
-              if (!node && !button && !f.nested && keepsEmpty(instr) && hyperlinkFromInstr(instr) === undefined) node = foreignFieldNode(instr, '', marks);
+              if (!node && !button && !f.nested && keepsEmpty(instr) && hyperlinkFromInstr(instr) === undefined) node = foreignFieldNode(instr, symbolFieldText(instr), marks);
             } else if (f.kind === 'zone') node = zoneField(instr, marks, f.resultText, ctx);
             else if (f.kind === 'form') node = legacyControlNode(instr, f.ff, f.resultText, f.resultMarks ?? marks);
             else if (f.kind === 'date') node = f.live;
@@ -3134,7 +3146,11 @@ function convertInline(p: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockD
           const into = sink();
           if (into?.kind === 'form') into.resultMarks ??= marks;
           if (into) sinkText(into, child.textContent ?? '');
-          else pushText(child.textContent ?? '', buttonLink() ? runMarks(r, buttonLink()) : marks);
+          else {
+            const own = buttonLink() ? runMarks(r, buttonLink()) : marks;
+            const char = child.getAttributeNS(IMPORT_NS, 'char');
+            pushText(child.textContent ?? '', char ? [...own, { type: 'symbol', attrs: { font: child.getAttributeNS(IMPORT_NS, 'font') ?? '', char } }] : own);
+          }
           break;
         }
         case 'ruby': {
@@ -3145,6 +3161,8 @@ function convertInline(p: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockD
           if (base.trim() && !skipResult()) out.push({ type: 'ruby', attrs: { base: base.trim(), text: reading.trim() } });
           break;
         }
+        // A tab to an alignment of the margin or indent (w:ptab) is read as an ordinary one.
+        case 'ptab':
         case 'tab': if (!skipResult()) pushText('\t', marks); break;
         // Word stores these two as elements, not characters: a non-breaking hyphen and
         // a soft one. Dropping them loses a character the line is measured with.
@@ -3184,7 +3202,7 @@ function convertInline(p: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockD
   // bookmarks throughout; anything else in it stays as it is, shown as the file cached it.
   const foreignFieldAt = (f: { instr: string; start: number; wrapper: Element | null; locked: boolean }, marks: Mark[]) => {
     const runs = out.slice(f.start);
-    if (!runs.length) { if (keepsEmpty(f.instr)) out.push(foreignFieldNode(f.instr, '', marks)); return; }
+    if (!runs.length) { if (keepsEmpty(f.instr)) out.push(foreignFieldNode(f.instr, symbolFieldText(f.instr), marks)); return; }
     if (f.wrapper !== (wrappers[wrappers.length - 1] ?? null)) return;
     const frame = (n: Node) => JSON.stringify((n.marks ?? []).filter((m) => FIELD_FRAME_MARKS.has(m.type)));
     if (!runs.every((n) => n.type === 'text' && frame(n) === frame(runs[0]))) return;

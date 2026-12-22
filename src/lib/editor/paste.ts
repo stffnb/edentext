@@ -12,6 +12,7 @@ import { SETTLED } from './yjsMoves';
 import { wordLists, wordPictures } from './wordPaste';
 import { ownStyles } from '../export/textExport';
 import { normalizeColor } from '../utils/color';
+import { isSymbolFont, symbolFontPieces } from '../utils/symbolFonts';
 import { namesStoredKey, storedImagesOf } from '../storage/imageStore';
 
 const LOCAL_IMAGE_SRC = /^(?:data:|idb:)/i;
@@ -293,6 +294,36 @@ function fontTags(doc: Document): boolean {
   return fonts.length > 0;
 }
 
+/** Text set in Wingdings, Symbol and the like as the characters it draws, each keeping its
+ *  font and code (`symbol` mark), as an opened file's. True = any was there. */
+function symbolRuns(doc: Document): boolean {
+  const STYLED = '[style*="font-family" i]';
+  const runs = Array.from(doc.querySelectorAll<HTMLElement>(STYLED)).filter((el) => isSymbolFont(el.style.fontFamily));
+  const texts = runs.map((el) => {
+    const walker = doc.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    const own: Text[] = [];
+    while (walker.nextNode()) if (walker.currentNode.parentElement?.closest(STYLED) === el) own.push(walker.currentNode as Text);
+    return own;
+  });
+  runs.forEach((el, i) => {
+    const font = el.style.fontFamily;
+    el.style.removeProperty('font-family');
+    for (const node of texts[i]) {
+      node.replaceWith(...symbolFontPieces(node.data, font).map(({ text, symbol }) => {
+        if (!symbol && !text.trim()) return doc.createTextNode(text);
+        const span = doc.createElement('span');
+        span.textContent = text;
+        if (symbol) {
+          span.dataset.symbol = symbol.char;
+          span.dataset.symbolFont = symbol.font;
+        } else span.style.fontFamily = font;
+        return span;
+      }));
+    }
+  });
+  return runs.length > 0;
+}
+
 const CM_PER = { px: 2.54 / 96, pt: 2.54 / 72, pc: 2.54 / 6, in: 2.54, cm: 1, mm: 0.1, em: 12 * 2.54 / 72, rem: 12 * 2.54 / 72 } as Record<string, number>;
 const cssCm = (value: string): number => {
   const m = /^(-?[\d.]+)(px|pt|pc|in|cm|mm|em|rem)$/i.exec(value.trim());
@@ -437,13 +468,13 @@ function plainWeights(doc: Document): boolean {
  * Word's lists and pictures are first put in a browser's shape (`wordPaste.ts`).
  */
 export function localPastedHtml(html: string, target?: PasteTarget): string {
-  if (!/<img\b|\balign=|mso-list:|<font\b|data-pm-style|<blockquote|<pre\b|<code\b|<kbd\b|<samp\b|<tt\b|<mark\b|margin-left|margin-right|text-indent|background|font-weight|font-style/i.test(html)) return html;
+  if (!/<img\b|\balign=|mso-list:|<font\b|data-pm-style|<blockquote|<pre\b|<code\b|<kbd\b|<samp\b|<tt\b|<mark\b|margin-left|margin-right|text-indent|background|font-weight|font-style|symbol|wingdings|webdings/i.test(html)) return html;
   const doc = new DOMParser().parseFromString(html, 'text/html');
   const base = doc.querySelector('base[href]')?.getAttribute('href') ?? null;
   const lists = wordLists(doc);
   // The editor's own copy carries every style it had; the rest reads foreign markup.
   const own = ownStyles(doc);
-  const foreign = own ? [] : [fontTags(doc), highlightRuns(doc), webBlocks(doc), plainWeights(doc)];
+  const foreign = own ? [] : [fontTags(doc), symbolRuns(doc), highlightRuns(doc), webBlocks(doc), plainWeights(doc)];
   const restyled = own || foreign.includes(true);
   let dropped = 0;
   const ids: string[] = [];
