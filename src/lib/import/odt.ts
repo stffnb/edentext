@@ -23,7 +23,7 @@ import { inHeadingFamily, isProductStyle } from '../styles/productStyles';
 import { HEADING_STYLE_OVERRIDES, MAX_HEADING_LEVEL } from '../styles/headings';
 import { isAllowedUri } from '@tiptap/extension-link';
 import { builtinStyleSheet, DEFAULT_STYLE, lineMarkAttrs, lineValue, screenFontName, styleLine, type ParaProps, type Style, type StyleLine, type StyleSheet, type TextProps } from '../styles/styleSheet';
-import { DEFAULT_OUTLINE_LEVEL, MAX_OUTLINE_LEVELS, type OutlineLevel, type OutlineNumbering } from '../styles/outlineNumbering';
+import { DEFAULT_OUTLINE_LEVEL, MAX_OUTLINE_LEVELS, showsLabel, type OutlineLevel, type OutlineNumbering } from '../styles/outlineNumbering';
 import { clampListLevels, LIST_LEVEL_STEP_CM, MAX_LIST_LEVELS, type ListLevelStyle, type ListStyle } from '../styles/listStyles';
 import { HEADER_SHADE } from '../editor/extensions/tableHeaderRow';
 import { asLevel, asPictureBorder, asPictureOpacity } from '../utils/pictureLook';
@@ -37,7 +37,7 @@ import {
   TABLE_REGIONS, builtinTableStyles, parseTableLook, resolveTableCell, tableLookAttr,
   type TableLook, type TableRegion,
 } from '../styles/tableStyles';
-import { chainTopAttrs, knownNumFormat, listStart, numAffixAttrs, odfNumFormatOf, orderedTypeFromFormat, orderedTypeAttrAt, childCycle, ROOT_ORDERED_CYCLE, type OrderedCycle } from '../utils/orderedListTypes';
+import { chainTopAttrs, knownNumFormat, listStart, NO_NUMBER, numAffixAttrs, odfFixedLabel, odfNumFormatOf, orderedTypeFromFormat, orderedTypeAttrAt, childCycle, ROOT_ORDERED_CYCLE, type OrderedCycle, type OrderedListType } from '../utils/orderedListTypes';
 import { bulletCharAttr, bulletCharFromOdf } from '../utils/bulletListTypes';
 import { pictureBulletAttr, type PictureBullet } from '../utils/pictureBullet';
 import { docxPicture, matchFormat, toDateValue, type Token } from '../utils/dateTime';
@@ -2816,20 +2816,22 @@ function outlineFromOdf(el: Element | null, ctx: Ctx): OutlineNumbering | null {
     const def = Array.from(el.children).find(
       (c) => c.localName === 'outline-level-style' && c.getAttributeNS(NS.text, 'level') === String(level));
     const format = def ? knownNumFormat(odfNumFormatOf(def)) : null;
-    if (!def || !format) {
+    const fixed = def ? odfFixedLabel(def) : null;
+    const geometry = def ? outlineLevelGeometry(def) : null;
+    // A level without a label still sets where its heading stands.
+    if (!def || !geometry || (!format && !fixed && (fixed == null || !Object.keys(geometry.pos).length))) {
       out.push({ ...DEFAULT_OUTLINE_LEVEL });
       continue;
     }
-    numbered = true;
+    if (format || fixed) numbered = true;
     const charStyle = def.getAttributeNS(NS.text, 'style-name');
     const name = charStyle ? ctx.charStyleNames.get(charStyle) ?? charStyle : null;
     const labelText = charStyle ? textPropsFromOdf(ctx.resolver.spanTextProps(charStyle), ctx.resolver) : null;
-    const geometry = outlineLevelGeometry(def);
     out.push({
-      format,
-      prefix: def.getAttributeNS(NS.style, 'num-prefix') ?? '',
-      suffix: (def.getAttributeNS(NS.style, 'num-suffix') ?? '') + geometry.pad,
-      displayLevels: Math.max(1, parseInt(def.getAttributeNS(NS.text, 'display-levels') ?? '1', 10) || 1),
+      format: format ?? 'none',
+      prefix: fixed?.trimEnd() ?? def.getAttributeNS(NS.style, 'num-prefix') ?? '',
+      suffix: (fixed?.slice(fixed.trimEnd().length) ?? def.getAttributeNS(NS.style, 'num-suffix') ?? '') + geometry.pad,
+      displayLevels: fixed != null ? 0 : Math.max(1, parseInt(def.getAttributeNS(NS.text, 'display-levels') ?? '1', 10) || 1),
       start: Math.max(0, listStart(parseInt(def.getAttributeNS(NS.text, 'start-value') ?? '1', 10))),
       ...(def.getAttributeNS(NS.loext, 'is-legal') === 'true' ? { legal: true } : {}),
       ...(name ? { charStyle: name } : {}),
@@ -2838,7 +2840,7 @@ function outlineFromOdf(el: Element | null, ctx: Ctx): OutlineNumbering | null {
     });
   }
   // Trailing unnumbered levels carry nothing — a definition ends at its last number.
-  while (out.length && out[out.length - 1].format === 'none') out.pop();
+  while (out.length && !showsLabel(out[out.length - 1])) out.pop();
   return numbered ? out : null;
 }
 
@@ -2882,7 +2884,8 @@ function listStyleFromOdf(name: string, el: Element, builtin?: boolean, resolver
     const def = listLevelDef(el, d);
     if (!def) break;
     const ordered = def.localName === 'list-level-style-number';
-    const level: ListLevelStyle = { kind: ordered ? 'number' : 'bullet' };
+    const fixed = noNumberLabel(def);
+    const level: ListLevelStyle = { kind: ordered || fixed != null ? 'number' : 'bullet' };
     const margin = listLevelMarginLeftCm(def) ?? prevMargin + LIST_LEVEL_STEP_CM;
     const extra = Math.round((margin - prevMargin - LIST_LEVEL_STEP_CM) * 100) / 100;
     if (extra) level.indentCm = extra;
@@ -2891,17 +2894,20 @@ function listStyleFromOdf(name: string, el: Element, builtin?: boolean, resolver
     Object.assign(level, listLevelLabel(def, d));
     const marker = resolver && listLevelMarker(def, resolver).markerFormat;
     if (marker) level.marker = marker;
-    if (ordered) {
+    if (fixed != null) {
+      level.numType = NO_NUMBER;
+      if (fixed) level.numPrefix = fixed;
+    } else if (ordered) {
       if (parseInt(def.getAttributeNS(NS.text, 'display-levels') ?? '1', 10) > 1) multilevel = true;
       const key = orderedTypeFromFormat(odfNumFormatOf(def), def.getAttributeNS(NS.style, 'num-suffix'));
       level.numType = key === 'multilevel' ? 'decimal' : key;
       if (key !== 'multilevel') Object.assign(level, numAffixAttrs(key, def.getAttributeNS(NS.style, 'num-prefix'), def.getAttributeNS(NS.style, 'num-suffix') ?? ''));
-      const sv = parseInt(def.getAttributeNS(NS.text, 'start-value') ?? '', 10);
-      if (Number.isFinite(sv) && sv >= 0 && sv !== 1) level.startAt = sv;
     } else {
       const ch = bulletCharFromOdf(def.getAttributeNS(NS.text, 'bullet-char'), listLevelFontName(def, resolver));
       if (ch) level.bulletChar = ch;
     }
+    const sv = level.kind === 'number' ? parseInt(def.getAttributeNS(NS.text, 'start-value') ?? '', 10) : NaN;
+    if (Number.isFinite(sv) && sv >= 0 && sv !== 1) level.startAt = sv;
     levels.push(level);
   }
   const style: ListStyle = { name, levels };
@@ -4623,6 +4629,22 @@ function headingLeaves(listEl: Element): Element[] | null {
   return out.length ? out : null;
 }
 
+// The label of a list level that shows no number, a bullet without a character among them;
+// null for a level that shows a number or a bullet.
+function noNumberLabel(def: Element | null): string | null {
+  if (def?.localName === 'list-level-style-number') return odfFixedLabel(def);
+  return def?.localName === 'list-level-style-bullet' && def.getAttributeNS(NS.text, 'bullet-char') === '' ? '' : null;
+}
+
+// Whether the levels below the first show their chain, past those that show no number.
+function chainBelowTop(listStyle: Element | null): boolean {
+  for (let d = 2; d <= MAX_LIST_LEVELS; d++) {
+    const def = listLevelDef(listStyle, d);
+    if (noNumberLabel(def) == null) return parseInt(def?.getAttributeNS(NS.text, 'display-levels') ?? '1', 10) > 1;
+  }
+  return false;
+}
+
 // `inheritedStyleName`: a nested text:list usually carries no style-name of its own — the
 // outermost list's style governs, one level def per depth. `govMultilevel`: inside a
 // display-levels chain, so an explicit numbering here is never suppressed (null = rejoin).
@@ -4634,14 +4656,15 @@ function convertList(el: Element, ctx: Ctx, inheritedStyleName: string | null, d
   const named = ctx.resolver.isNamedListStyle(styleName);
   if (named && depth === 1) ctx.usedListStyles.add(styleName!);
   const levelDef = listLevelDef(ctx.resolver.listStyle(styleName), depth);
-  const ordered = levelDef?.localName === 'list-level-style-number';
-  const displayLevels = parseInt(levelDef?.getAttributeNS(NS.text, 'display-levels') ?? '1', 10);
+  const fixed = noNumberLabel(levelDef);
+  const ordered = levelDef?.localName === 'list-level-style-number' || fixed != null;
+  const displayLevels = fixed != null ? 1 : parseInt(levelDef?.getAttributeNS(NS.text, 'display-levels') ?? '1', 10);
   // A multilevel top shows plain numbers itself — detect it from its level-2 def.
-  const isMultilevelTop = ordered && depth === 1
-    && parseInt(listLevelDef(ctx.resolver.listStyle(styleName), 2)?.getAttributeNS(NS.text, 'display-levels') ?? '1', 10) > 1;
-  const inChain = ordered && (isMultilevelTop || displayLevels > 1);
+  const isMultilevelTop = ordered && depth === 1 && chainBelowTop(ctx.resolver.listStyle(styleName));
+  // A level without a number leaves the levels below it in the chain.
+  const inChain = ordered && (isMultilevelTop || displayLevels > 1 || (fixed != null && govMultilevel));
   // This list's rendered numbering re-anchors its children's default cycle (slot + suffix).
-  const renderedKey = ordered && !inChain
+  const renderedKey: OrderedListType | null = fixed != null ? NO_NUMBER : ordered && !inChain
     ? orderedTypeFromFormat(odfNumFormatOf(levelDef!), levelDef!.getAttributeNS(NS.style, 'num-suffix'))
     : null;
   const childBaseCycle = childCycle(baseCycle, inChain ? 'multilevel' : renderedKey, ordered);
@@ -4743,7 +4766,9 @@ function convertList(el: Element, ctx: Ctx, inheritedStyleName: string | null, d
   if (isMultilevelTop) {
     listStyleType = 'multilevel';
     const suffix = levelDef!.getAttributeNS(NS.style, 'num-suffix') ?? '';
-    if (!named) {
+    if (!named && fixed != null) {
+      chain = { chainTop: NO_NUMBER };
+    } else if (!named) {
       chain = chainTopAttrs(orderedTypeFromFormat(odfNumFormatOf(levelDef!), suffix), levelDef!.getAttributeNS(NS.style, 'num-prefix') ?? '', suffix,
         listLevelDef(ctx.resolver.listStyle(styleName), 2)?.getAttributeNS(NS.loext, 'is-legal') === 'true');
     }
@@ -4773,7 +4798,8 @@ function convertList(el: Element, ctx: Ctx, inheritedStyleName: string | null, d
     if (indent != null) attrs.indent = indent;
     if (listLevelRightAligned(levelDef)) attrs.markerAlign = 'right';
     Object.assign(attrs, listLevelLabel(levelDef, depth), listLevelMarker(levelDef, ctx.resolver));
-    if (renderedKey) Object.assign(attrs, numAffixAttrs(renderedKey, levelDef!.getAttributeNS(NS.style, 'num-prefix'), levelDef!.getAttributeNS(NS.style, 'num-suffix') ?? ''));
+    if (fixed) attrs.numPrefix = fixed;
+    else if (fixed == null && renderedKey) Object.assign(attrs, numAffixAttrs(renderedKey, levelDef!.getAttributeNS(NS.style, 'num-prefix'), levelDef!.getAttributeNS(NS.style, 'num-suffix') ?? ''));
   }
   // Each restart opens a list of its own, the same but for its start.
   const { start: _s, continueNumbering: _c, ...rest } = attrs;

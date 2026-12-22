@@ -163,6 +163,11 @@ digits reads as an all-digit chain. Every list of a chain has its own `numPrefix
 whole chain ("1.1" as against the default "1.1."), which a newly indented sub-list takes over; a named
 `multilevel` list style has none and always shows "1.1.". `w:lvlRestart` is not kept.
 
+**Levels without a number** (a fixed text or nothing) are `listStyleType` or `numType` `none` with the text in
+`numPrefix`, `chainTop: 'none'` on top of a chain, `displayLevels: 0` for a chapter; they still count. ODF
+writes an empty `style:num-format`; in a chain, where the level has to count, `1` with a `loext:num-list-format` holding
+only the text, as LibreOffice does. Other ODF readers show that level's number behind the text.
+
 ## Load styles from a file
 
 The style manager's Load styles… (`loadStyles.ts`, `mergeLoadedStyles`) reads an `.odt`,

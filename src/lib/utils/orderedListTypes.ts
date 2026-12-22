@@ -425,6 +425,7 @@ export function orderedTypeFromFormat(numFormat: string | null, numSuffix: strin
 }
 
 const STYLE_NS = 'urn:oasis:names:tc:opendocument:xmlns:style:1.0';
+const LOEXT_NS = 'urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0';
 const LETTER_SYNC: Record<string, LetterSyncFormat> = { a: 'aa', A: 'AA' };
 
 // An ODF level's style:num-format, with `a`/`A` plus style:num-letter-sync read as 'aa'/'AA'.
@@ -437,6 +438,17 @@ export function odfNumFormatOf(el: Element): string | null {
 export function odfNumFormatAttrs(numFormat: string): string {
   const sync = numFormat === 'aa' || numFormat === 'AA';
   return sync ? `style:num-format="${numFormat[0]}" style:num-letter-sync="true"` : `style:num-format="${numFormat}"`;
+}
+
+// The label of an ODF level that shows no number, null where it shows one. LibreOffice
+// keeps a counting level's fixed text as a list format without a number in it.
+export function odfFixedLabel(def: Element): string | null {
+  const label = def.getAttributeNS(LOEXT_NS, 'num-list-format');
+  if (def.getAttributeNS(STYLE_NS, 'num-format') === '') {
+    return label?.replace(/%\d+%/g, '')
+      ?? (def.getAttributeNS(STYLE_NS, 'num-prefix') ?? '') + (def.getAttributeNS(STYLE_NS, 'num-suffix') ?? '');
+  }
+  return label != null && !/%\d+%/.test(label) ? label : null;
 }
 
 // The menu rows for the scripts the UI or the document is in, the rare ones only with
