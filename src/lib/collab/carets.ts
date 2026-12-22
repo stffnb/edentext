@@ -5,6 +5,7 @@ import type { EditorView } from '@tiptap/pm/view';
 import * as Y from 'yjs';
 import type { Awareness } from 'y-protocols/awareness';
 import { relativePositionToAbsolutePosition, ySyncPluginKey } from '@tiptap/y-tiptap';
+import { drawnZoom } from '../utils/zoom';
 
 // The others' carets and selections, drawn beside the text instead of in it: an element
 // inside a word splits its text, and the browser then hyphenates and breaks that word
@@ -74,7 +75,7 @@ export function caretsPlugin(awareness: Awareness, look: Look): Plugin {
         if (layer.parentElement !== host || layer.previousElementSibling !== view.dom) view.dom.after(layer);
         const marks = marksIn(view.state, awareness);
         const origin = layer.getBoundingClientRect();
-        const scale = view.dom.offsetWidth ? view.dom.getBoundingClientRect().width / view.dom.offsetWidth : 1;
+        const scale = drawnZoom(view.dom);
         const reg = highlights();
         const rules: string[] = [];
         const seen = new Set<number>(), shown = new Set<string>();

@@ -5,6 +5,7 @@
   import { cmToPx, type PageMargins } from '../storage/pageMargins';
   import type { LineNumbering } from '../storage/lineNumbering';
   import { sectionOpeners } from '../utils/sectionOpener';
+  import { drawnZoom } from '../utils/zoom';
 
   // Numbers in the left margin, one per rendered line. CSS exposes no line boxes, so
   // every line has to be measured: a Range over each block yields one client rect per
@@ -110,7 +111,7 @@
     const rect = dom.getBoundingClientRect();
     // The zoom transform scales every measured rect; page boxes and the layer's own
     // coordinates are unscaled document px, so divide the scale back out.
-    const scale = dom.offsetWidth ? rect.width / dom.offsetWidth : 1;
+    const scale = drawnZoom(dom);
     const origin = rect.top;
     const out: Mark[] = [];
     // The section each top-level element is in, read only where that changes a number.
