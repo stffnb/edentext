@@ -28,7 +28,7 @@ const TABLE: Record<string, Row> = {
     equivalent: 'sz szCs@val highlight@,val u@val rtl cs',
     visible: 'rFonts@hint shd@val,color lang@bidi',
     rare: 'rStyle@,val eastAsianLayout@id oMath',
-    meaningless: 'rPrChange',
+    meaningless: 'rPrChange lang@eastAsia', // probed with a western language
   },
   'rPr:tableStyle': {
     equivalent: 'szCs@val highlight@,val u@val rtl cs lang@eastAsia',

@@ -55,6 +55,7 @@ export const LANGUAGES: LanguageDef[] = [
 
 const KEY = docKey('edentext-doc-language');
 const OTHER_KEY = docKey('edentext-doc-language-other');
+const TAG_KEY = docKey('edentext-doc-language-tag');
 
 export function findLanguage(code: DocumentLanguage): LanguageDef | undefined {
   return LANGUAGES.find((l) => l.code === code);
@@ -203,6 +204,24 @@ export function defaultDocumentLanguage(): DocumentLanguage {
 
 export function saveDocumentLanguage(code: DocumentLanguage): void {
   docStore.setItem(KEY, code);
+}
+
+// The main language's tag as the opened file named it (loadDocumentLanguageTag), kept while the
+// document's language is still the file's: it can be one no code stands for (sv-SE, en-AU).
+export function exportLanguageOf(main: DocumentLanguage, other: string | null, fileTag: string | null): ExportLanguage | null {
+  const own = fileTag && (codeForTag(fileTag) ?? NO_LANGUAGE) === main ? odfFromTag(fileTag) : null;
+  const odf = own ?? odfFromLanguage(main);
+  return odf && { ...odf, other };
+}
+
+export function loadDocumentLanguageTag(): string | null {
+  const tag = docStore.getItem(TAG_KEY);
+  return tag && odfFromTag(tag) ? tag : null;
+}
+
+export function saveDocumentLanguageTag(tag: string | null): void {
+  if (tag) docStore.setItem(TAG_KEY, tag);
+  else docStore.removeItem(TAG_KEY);
 }
 
 export function loadDocumentLanguageOther(): string | null {

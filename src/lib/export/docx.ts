@@ -34,7 +34,7 @@ import { SHAPES, shapeAdjust, asStrokeDash, PRST_DASH, asFillGradient, asOpacity
 import { cellFormatCode, isCellFormat } from '../utils/cellFormat';
 import { rtlRunFlags } from '../utils/bidi';
 import { isSymbolFont, markedPieces, symbolOf, type SymbolRef } from '../utils/symbolFonts';
-import { cjkDocFont, langSlot, type ExportLanguage } from '../storage/documentLanguage';
+import { cjkDocFont, langSlot, tagFromOdf, type ExportLanguage } from '../storage/documentLanguage';
 import { DEFAULT_MARGINS, gutterEdge, gutterOf, type PageMargins } from '../storage/pageMargins';
 import type { Orientation } from '../storage/pageOrientation';
 import type { RecordLock } from '../storage/trackChanges.svelte';
@@ -5531,7 +5531,7 @@ const FACTORY_SLOTS: Record<string, string> = {
 function buildStyles(sheet: StyleSheet, language?: ExportLanguage | null) {
   const run: Writable<IRunStylePropertiesOptions> = { font: DOC_FONT, size: 24 };
   if (language) {
-    const tag = `${language.language}-${language.country}`;
+    const tag = tagFromOdf(language.language, language.country);
     run.language = langProp(language.other, tag);
     // A plain font name reaches all four w:rFonts slots, east-asian included, which would
     // make Times New Roman the default for every Han run that names no asian font.

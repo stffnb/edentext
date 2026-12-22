@@ -42,6 +42,8 @@ unasked. The **language** is a pair the same way: `lang` from `fo:language`/`w:v
 run naming one inherits the other. The document's main language is the asian or complex default where the body is mostly in that script (`mainOfSlots`, `dominantScript`), the other one
 `languageOther`; complex-script text reads its language from the complex slot (`scriptProps`, `langBidi`).
 
+Runs are measured against their style with its theme font by name (`themed`), and a run with a character style against what its block is measured against (`BlockDefaults.base`). A western language in the asian slot is dropped (`asianLang`); the main language's own tag is `languageTag` (`exportLanguageOf`).
+
 Symbols: `parseXml` turns every DOCX `w:sym` into a `w:t` with its Unicode character (font and code stay as `IMPORT_NS` attributes), so every reader of a run's text has it; `symbolFontsToMarks` (`utils/symbolFonts.ts`) then does the same for text whose own or block font is a symbol font, in all three importers. A font set only by a named style is not looked up. A `SYMBOL` field shows its character; `w:ptab` is read as a tab.
 
 A header/footer zone converts through the body's block converter (`'zone'` kind, a

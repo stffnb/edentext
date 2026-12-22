@@ -174,6 +174,8 @@ export interface OdtImportResult {
   language: DocumentLanguage | null;
   // The tag of the default language in the other slot (western or asian), null where none.
   languageOther?: string | null;
+  // The main one's tag as the file names it (exportLanguageOf).
+  languageTag?: string | null;
   // Fonts embedded in the package, to register via FontFace so they render.
   fonts: EmbeddedFont[];
   // The document's named paragraph styles: the file's own (only those it uses, plus
@@ -1664,6 +1666,7 @@ export function importOdt(bytes: Uint8Array, convertedImages: ConvertedImages = 
     footerDistanceCm: hasFooter ? edge?.bottom ?? null : null,
     language,
     languageOther: docLangs.other,
+    languageTag: docLangs.main,
     fonts,
     styles: collectStyleSheet(resolver, ctx),
     notes: resolver.noteSettings(),

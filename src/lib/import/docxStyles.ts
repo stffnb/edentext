@@ -7,6 +7,7 @@ import { isTextAnimation, isTextCombine, type TextAnimation, type TextCombine } 
 import { emphasisFromWord, RAW_OF, type CapsMode, type Emphasis, type Relief, type TextGlow, type TextOutline, type TextShadow, type W14El } from '../editor/extensions/textEffects';
 import { readW14Effects, W14 } from '../utils/w14Effects';
 import { mergeFeatures } from '../utils/fontFeatures';
+import { asianLang } from '../storage/documentLanguage';
 import { lengthToPt } from './styleResolver';
 import { boundedInt } from './importLimits';
 
@@ -260,8 +261,9 @@ export function parseRunProps(rPr: Element | null | undefined, colorOf?: (holder
         const v = wVal(child);
         const ea = child.getAttributeNS(W, 'eastAsia');
         const bidi = child.getAttributeNS(W, 'bidi');
-        if (v) p.lang = v;
-        if (ea) p.langEastAsia = ea;
+        if (v) p.lang = v.replaceAll('_', '-');
+        // Files name western languages here too, which says nothing about Han text.
+        if (asianLang(ea)) p.langEastAsia = ea!;
         if (bidi) p.langBidi = bidi;
         break;
       }
