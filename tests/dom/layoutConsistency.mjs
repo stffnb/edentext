@@ -37,6 +37,24 @@ const ring = (color) => ({ color, line: 'solid', widthPt: 1.5, paddingCm: 0.3 })
 const numbers = (own) => ({ on: true, interval: 1, distanceCm: 0.5, restart: 'continuous', countEmpty: true, ...own });
 const zone = (...content) => ({ type: 'doc', content: content.map((c) => ({ type: 'paragraph', content: c })) });
 
+// Page borders by place and pages, a page each but for C1 below B2: only B and C have a header.
+const borderPlaces = () => {
+  const edge = (color, pages) => ({ color, widthPt: 1.5, paddingCm: 0.85, from: 'page', pages });
+  const zoned = { header: zone([text('Head')]), distances: { header: 0.5, footer: 1.25 } };
+  return {
+    doc: { type: 'doc', content: [para('A1'), para('A2', { breakBefore: 'page' }), para('B1', { sectionBreak: true, breakBefore: 'page' }), para('B2', { breakBefore: 'page' }),
+      para('C1', { sectionBreak: true }), para('C2', { breakBefore: 'page' }), para('D1', { sectionBreak: true, breakBefore: 'page' }), para('D2', { breakBefore: 'page' })] },
+    store: {
+      'edentext-page-decor': JSON.stringify({ background: null, border: edge('#ff0000', 'first'), watermark: null, picture: null }),
+      'edentext-hf-sections': JSON.stringify([
+        { ...zoned, border: { color: '#0000ff', widthPt: 6, paddingCm: 0.1 } },
+        { ...zoned, border: edge('#00aa00', 'first') },
+        { border: edge('#00aa00', 'rest') },
+      ]),
+    },
+  };
+};
+
 // Each document: its body, the stored page setup it opens with, and the blocks the edits
 // work on ('top': the body's blocks; 'rows': the table's rows; 'cols': the columns section's).
 const DOCS = {
@@ -801,6 +819,19 @@ export async function layoutConsistency(browser, port, check, pageErrors) {
       const differ = Object.keys({ ...first.lines, ...undone.lines }).filter((k) => k && !/^D/.test(k) && first.lines[k] !== undone.lines[k]);
       check(joined.borders.join() === [blue, blue, blue, 'none', green, green].join() && undone.borders.join() === first.borders.join() && !differ.length,
         `a deleted section break leaves one border and count, undo brings both back (${joined.borders.join(' ')}; ${undone.borders.join(' ')}; ${differ.slice(0, 5).map((k) => `${k} ${first.lines[k]} → ${undone.lines[k]}`).join(', ')})`);
+      const places = borderPlaces();
+      await open(tab, places.doc, places.store, 100);
+      const rings = await tab.evaluate(() => {
+        const rects = [...document.querySelectorAll('.page-border')].map((b) => [b.getBoundingClientRect(), b.style.borderColor]);
+        return [...document.querySelectorAll('.paper .page-sheet')].map((el) => {
+          const s = el.getBoundingClientRect(), [b, color] = rects.find(([r]) => r.top > s.top && r.bottom < s.bottom) ?? [];
+          return b ? [color, ...[b.left - s.left, b.top - s.top, s.right - b.right, s.bottom - b.bottom].map((v) => Math.round(v))].join(' ') : 'none';
+        });
+      });
+      // 0.85 cm from the page's edge; or 0.1 cm and the 6 pt line outside the 2 cm margins and the header at 0.5 cm.
+      const [edge, round] = ['32 32 32 32', '64 7 64 64'];
+      check(rings.join() === [`${red} ${edge}`, 'none', `${blue} ${round}`, `${blue} ${round}`, 'none', 'none', `${green} ${edge}`].join(),
+        `a border stands at the page's edge or around its section's text and header, on the pages it is for (${rings.join(', ')})`);
     }
     // The split view: edits typed into the second pane; both panes (page fields, line
     // numbers counted per page) paint as the document opened afresh does.
