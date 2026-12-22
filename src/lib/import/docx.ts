@@ -1201,7 +1201,7 @@ function convertBlocks(children: Element[], ctx: Ctx, kind: BlockKind, boldByDef
           // continues the list before it where that one ends on the numId's count.
           const count = ctx.listCounters.get(ctx.styles.counterKey(num.numId))?.get(0);
           const prev = lastOrdered as Ordered | null;
-          if (ilvl === 0 && num.ilvl > 0 && list.type === 'orderedList' && count != null && prev && sameCount(ctx, prev.numId, num.numId)
+          if (ilvl === 0 && num.ilvl > 0 && list.type === 'orderedList' && count != null && prev && ctx.styles.sameList(prev.numId, num.numId)
             && listStart(prev.list.attrs?.start, ctx.styles.level(prev.numId, 0).start ?? 1) + labelledItems(prev.list) - 1 === count) {
             list.attrs = { ...(list.attrs ?? {}), start: count + 1, continueNumbering: true };
           }
@@ -1221,7 +1221,7 @@ function convertBlocks(children: Element[], ctx: Ctx, kind: BlockKind, boldByDef
           // Word counts the numId on wherever it resumes: the editor's continuation does
           // the same while the list before it shares that count and ends right before.
           const prev = lastOrdered as Ordered | null;
-          if (stack.length === 1 && prev && sameCount(ctx, prev.numId, num.numId)
+          if (stack.length === 1 && prev && ctx.styles.sameList(prev.numId, num.numId)
             && listStart(prev.list.attrs?.start, ctx.styles.level(prev.numId, 0).start ?? 1) + labelledItems(prev.list) === number) {
             targetList.attrs.continueNumbering = true;
           }
@@ -1327,12 +1327,9 @@ function convertBlocks(children: Element[], ctx: Ctx, kind: BlockKind, boldByDef
   return out;
 }
 
-// Word numbering is document-global per numId: a level keeps counting across intervening
-// non-list paragraphs (which split the list into separate nodes here) and resets its deeper
-// levels whenever a shallower level advances. Returns this item's number.
-const sameCount = (ctx: Ctx, a: number, b: number) => ctx.styles.counterKey(a) === ctx.styles.counterKey(b);
-
-// A numId's w:startOverride restarts the shared count where that numId first numbers the level.
+// This item's number. A level counts on document-wide, across paragraphs that split its list
+// into separate nodes here, until a shallower level advances; a numId's w:startOverride
+// restarts the shared count where that numId first numbers the level.
 function nextListNumber(ctx: Ctx, numId: number, ilvl: number): number {
   const key = ctx.styles.counterKey(numId);
   let per = ctx.listCounters.get(key);
@@ -1956,7 +1953,7 @@ function outlineFromDocx(ctx: Ctx): OutlineNumbering | null {
       prefix: holders.length ? text.slice(0, holders[0].index) : '',
       suffix: (last ? text.slice((last.index ?? 0) + 2) : '') + (def.suffix === 'space' ? ' ' : ''),
       displayLevels: Math.max(1, holders.length),
-      start: def.start ?? 1,
+      start: ctx.styles.startOverride(np!.numId, np!.ilvl) ?? def.start ?? 1,
       ...(def.legal ? { legal: true } : {}),
       ...(def.carried ? { docx: def.carried } : {}),
       ...(labelText && Object.keys(labelText).length ? { labelText } : {}),

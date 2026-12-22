@@ -207,9 +207,8 @@ const TABLE: Record<string, Row> = {
     meaningless: 'numPicBullet@numPicBulletId numIdMacAtCleanup@,val',
   },
   num: {
-    equivalent: 'lvlOverride/startOverride@,val',
-    visible: 'lvlOverride@,ilvl lvlOverride/lvl@,ilvl,tentative',
-    meaningless: 'lvlOverride/lvl@tplc',
+    equivalent: 'lvlOverride@,ilvl lvlOverride/startOverride@,val lvlOverride/lvl@,ilvl', // written as a list of its own
+    meaningless: 'lvlOverride/lvl@tplc,tentative',
   },
   settings: {
     equivalent: 'endnotePr/endnote@,id',
