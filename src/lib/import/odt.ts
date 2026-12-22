@@ -2682,9 +2682,9 @@ function collectStyleSheet(resolver: StyleResolver, ctx: Ctx): StyleSheet {
     if (tabs !== (def.parent ? formatTabStops(resolver.tabStops(def.parent)) ?? 'none' : 'none')) style.para.tabStops = tabs;
     const level = /^Heading (\d+)$/.exec(name);
     if (level) style.outlineLevel = Number(level[1]);
-    // The heading class's keeps are the editor's heading default, which Title and Subtitle
-    // do not take (blockAttrs).
-    if (name === 'Heading') { delete style.para.keepNext; delete style.para.keepLines; }
+    // The heading class's keep-with-next is the editor's heading default, which Title and
+    // Subtitle do not take (blockAttrs).
+    if (name === 'Heading') delete style.para.keepNext;
     // A heading style without the keep says so: a heading keeps by default.
     if (level && style.para.keepNext === undefined && resolver.paraProps(odfName)['fo:keep-with-next'] !== 'always') style.para.keepNext = false;
     if (name === DEFAULT_STYLE) {
@@ -3007,7 +3007,8 @@ function convertParaLike(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault =
   if (!isHeading && !keepOf('fo:keep-with-next') && namedKeeps('fo:keep-with-next')) attrs.keepNext = false;
   // Unless a heading style the file defines drops it; an undefined one is the built-in.
   if (isHeading && paraProps['fo:keep-with-next'] !== 'always' && resolver.namedAncestor(styleName)) attrs.keepNext = false;
-  if (keepOf('fo:keep-together') && !namedKeeps('fo:keep-together')) attrs.keepLines = true;
+  const lent = named && (kind === 'body' || levelStyled) ? resolver.paraProps(named) : null;
+  if (paraProps['fo:keep-together'] === 'always' && lent?.['fo:keep-together'] !== 'always') attrs.keepLines = true;
   const lines = (v: string | undefined) => Number(v ?? 0) > 0;
   if (attrs.widowControl === false && namedProps && !(lines(namedProps['fo:widows']) && lines(namedProps['fo:orphans']))) delete attrs.widowControl;
   // "Don't hyphenate this paragraph" — only meaningful where the document hyphenates at

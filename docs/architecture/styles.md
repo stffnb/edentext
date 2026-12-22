@@ -49,7 +49,7 @@ block's data attrs only, so `paragraphStyle.ts` lends the style's flow to each b
 own as the same `data-keep-next`/`data-keep-lines`/`data-widow-control` (node decorations cached
 per top-level block, rebuilt on a sheet change). A heading keeps with the next block unless its
 style says `false`; both importers write that `false` for a heading style the file leaves without
-it. **Limits:** a block cannot turn keep-together or widow control back on over its style (the
+it. A heading style's keep-together is read like any other's. **Limits:** a block cannot turn keep-together or widow control back on over its style (the
 attrs hold only one state).
 
 **Lent properties.** Beyond CSS the same plugin lends a style's page break before

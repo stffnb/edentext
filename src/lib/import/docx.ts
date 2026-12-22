@@ -1793,7 +1793,7 @@ function stylePara(ctx: Ctx, id: string | null): ParaProps {
   // Text flow, resolved; the caller keeps what differs from the parent (or, at the root,
   // from the editor's default). A heading's keep-together stays the editor's (not read).
   out.keepNext = ctx.styles.paragraphKeepNext(id);
-  if (!/^Heading \d+$/.test(ctx.styleNames.get(id) ?? '')) out.keepLines = ctx.styles.paragraphKeepLines(id);
+  out.keepLines = ctx.styles.paragraphKeepLines(id);
   out.widowControl = ctx.styles.paragraphWidowControl(id);
   out.pageBreakBefore = ctx.styles.paragraphPageBreakBefore(id);
   // 'none': a style that clears every stop it inherits.
@@ -2172,8 +2172,8 @@ function convertParagraph(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault:
   // lets the heading end a page; one the file only names is Word's built-in, which keeps.
   if (level && !kn && (directKn || !styleId || ctx.styles.definesParagraphStyle(styleId))) attrs.keepNext = false;
   const directKl = fc(ppr, 'keepLines');
-  const styleKl = !level && ctx.styles.paragraphKeepLines(styleId);
-  if (directKl ? onOff(directKl) && !(styled && styleKl) : styleKl && !styled) attrs.keepLines = true;
+  const styleKl = ctx.styles.paragraphKeepLines(styleId);
+  if (directKl ? onOff(directKl) && !(styled && styleKl) : styleKl && !styled && !level) attrs.keepLines = true;
   // A direct w:pageBreakBefore is read in blockAttrs. A body block's style lends its own
   // (paragraphStyle.ts), so the block says only a difference: 'none' for a direct off.
   // A list item carries no style name, so the style's rides it.
