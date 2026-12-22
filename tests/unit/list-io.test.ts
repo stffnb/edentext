@@ -90,10 +90,10 @@ describe('a numbering prefix and suffix', () => {
   });
 });
 
-describe('a list whose sublevels count in digits under another format', () => {
+describe('a multilevel list\'s label text', () => {
   const lvl = (i: number, fmt: string, text: string, more = '') => `<w:lvl w:ilvl="${i}"><w:start w:val="1"/><w:numFmt w:val="${fmt}"/>${more}<w:lvlText w:val="${text}"/><w:lvlJc w:val="left"/></w:lvl>`;
   const at = (text: string, l: number) => `<w:p><w:pPr><w:numPr><w:ilvl w:val="${l}"/><w:numId w:val="1"/></w:numPr></w:pPr><w:r><w:t>${text}</w:t></w:r></w:p>`;
-  const doc = (body: string, top: string, legal: string) => imported(body, { numbering: `<w:abstractNum w:abstractNumId="0">${top}${lvl(1, 'decimal', '%1.%2.', legal)}</w:abstractNum>`
+  const doc = (body: string, top: string, legal: string, sub = '%1.%2.') => imported(body, { numbering: `<w:abstractNum w:abstractNumId="0">${top}${lvl(1, 'decimal', sub, legal)}</w:abstractNum>`
     + '<w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num>' }).content;
   // Every list item's label in document order, as a cross-reference to it reads.
   const labels = (d: N) => {
@@ -103,19 +103,21 @@ describe('a list whose sublevels count in digits under another format', () => {
       if (n.type.name !== 'listItem') return;
       const at = listNumberAt(node, pos + 1, builtinStyleSheet())!;
       const { numPrefix, numSuffix } = node.resolve(pos).parent.attrs;
-      out.push(`${numPrefix ?? ''}${at.multilevel ? at.parts.join('.') : at.parts.at(-1)}${numSuffix ?? ''}`);
+      out.push(`${numPrefix ?? ''}${at.multilevel ? at.parts.join('.') : at.parts.at(-1)}${numSuffix ?? '.'}`);
     });
     return out;
   };
   const items = at('one', 0) + at('sub', 1) + at('sub', 1) + at('two', 0) + at('sub', 1);
   const cell = (inner: string) => `<w:tbl><w:tr><w:tc>${inner}<w:p/></w:tc></w:tr></w:tbl>`;
-  it.each([
-    ['Article I. over 1.1', items, lvl(0, 'upperRoman', 'Article %1.'), '<w:isLgl/>', ['Article I', '1.1', '1.2', 'Article II', '2.1']],
-    ['the same in a cell', cell(items), lvl(0, 'upperRoman', 'Article %1.'), '<w:isLgl/>', ['Article I', '1.1', '1.2', 'Article II', '2.1']],
-    ['§ 1 over 1.1', items, lvl(0, 'decimal', '§ %1.'), '', ['§ 1', '1.1', '1.2', '§ 2', '2.1']],
-    ['a level of its own set in digits', at('one', 0), lvl(0, 'upperRoman', '%1.', '<w:isLgl/>'), '', ['1']],
-  ])('%s', async (_, body, top, legal, want) => {
-    const d = doc(body, top, legal);
+  it.each<[string, string, string, string, string[], string?]>([
+    ['Article I. over 1.1', items, lvl(0, 'upperRoman', 'Article %1.'), '<w:isLgl/>', ['Article I.', '1.1.', '1.2.', 'Article II.', '2.1.']],
+    ['the same in a cell', cell(items), lvl(0, 'upperRoman', 'Article %1.'), '<w:isLgl/>', ['Article I.', '1.1.', '1.2.', 'Article II.', '2.1.']],
+    ['§ 1 over 1.1', items, lvl(0, 'decimal', '§ %1.'), '', ['§ 1.', '1.1.', '1.2.', '§ 2.', '2.1.']],
+    ['1 over 1.1, no period', items, lvl(0, 'decimal', '%1'), '', ['1', '1.1', '1.2', '2', '2.1'], '%1.%2'],
+    ['the same in a cell', cell(items), lvl(0, 'decimal', '%1.'), '', ['1.', '(1.1)', '(1.2)', '2.', '(2.1)'], '(%1.%2)'],
+    ['a level of its own set in digits', at('one', 0), lvl(0, 'upperRoman', '%1.', '<w:isLgl/>'), '', ['1.']],
+  ])('%s', async (_, body, top, legal, want, sub?: string) => {
+    const d = doc(body, top, legal, sub);
     expect(labels(d)).toEqual(want);
     expect((await roundTrips(d)).map(labels)).toEqual([want, want]);
   });

@@ -132,7 +132,7 @@ export function numAffixAttrs(key: string, prefix: string | null | undefined, su
   return out;
 }
 
-// The numbering a multilevel list's own level shows where it is not the chain's "1."
+// The numbering a multilevel list's own level shows where that counts in no digits
 // ("Article I." over "1.1."), as the `chainTop` attr; the levels below stay digits.
 export function chainTopKey(attrs: Record<string, unknown> | null | undefined): OrderedListType | null {
   return attrs?.listStyleType === 'multilevel' && typeof attrs.chainTop === 'string' && attrs.chainTop !== 'multilevel' && BY_KEY.has(attrs.chainTop)
@@ -140,10 +140,11 @@ export function chainTopKey(attrs: Record<string, unknown> | null | undefined): 
 }
 
 // That attr with the label text around the number, read from the level's label. `legal` says
-// the level below shows its chain in digits, which only then hides another format up here.
+// the level below shows its chain in digits, which only then hides another format up here;
+// without it the level reads as the chain's first digit.
 export function chainTopAttrs(key: OrderedListType, prefix: string, suffix: string, legal: boolean): Record<string, string> {
-  if (key === 'multilevel' || (key === DEFAULT_ORDERED_TYPE ? !prefix : !legal && orderedTypeDef(key).numFormat !== '1')) return {};
-  return { chainTop: key, ...numAffixAttrs(key, prefix, suffix) };
+  if (orderedTypeDef(key).numFormat === '1') return numAffixAttrs(DEFAULT_ORDERED_TYPE, prefix, suffix);
+  return legal ? { chainTop: key, ...numAffixAttrs(key, prefix, suffix) } : {};
 }
 
 // The label a list shows around its number: its own affixes, else the type's suffix.

@@ -2294,7 +2294,7 @@ function paraStyleProps(style: ParaStyle): string[] {
 type CellListItem = { parts: ({ kind: 'paragraph'; style: ParaStyle; level: number | null } | CellListBlock)[]; labelless?: boolean };
 // listStyleType is the ordered list's raw attr (null = depth default / inherited
 // multilevel chain); bulletChar the bullet list's marker attr (null = default cycle).
-type CellListBlock = { kind: 'list'; ordered: boolean; start: number | null; continues: boolean; listStyleType: string | null; affixes?: Pick<OrderedFmt, 'numPrefix'> & { numSuffix?: string }; chainTop?: OrderedFmt; bulletChar: string | null; items: CellListItem[] };
+type CellListBlock = { kind: 'list'; ordered: boolean; start: number | null; continues: boolean; listStyleType: string | null; affixes?: Pick<OrderedFmt, 'numPrefix'> & { numSuffix?: string }; chain?: OrderedFmt[]; bulletChar: string | null; items: CellListItem[] };
 type CellBlock =
   | { kind: 'paragraph'; style: ParaStyle }
   | { kind: 'heading'; level: number; style: ParaStyle }
@@ -3496,10 +3496,29 @@ const DEFAULT_ORDERED_FMTS: OrderedFmt[] = Array.from({ length: MAX_LIST_LEVELS 
   return { numFormat: d.numFormat, numSuffix: d.numSuffix };
 });
 const MULTILEVEL_FMTS: OrderedFmt[] = Array.from({ length: MAX_LIST_LEVELS }, () => ({ numFormat: '1', numSuffix: '.' }));
-// The chain under a list whose own level shows something else ("Article I." over "1.1.").
-const chainFmtsUnder = (top?: OrderedFmt): OrderedFmt[] => (top ? [top, ...MULTILEVEL_FMTS.slice(1)] : MULTILEVEL_FMTS);
-const chainFmts = (list: TiptapNode, style: ListStyle | null): OrderedFmt[] =>
-  chainFmtsUnder(chainTopKey(list.attrs) ? effOrderedFmt(list, ROOT_ORDERED_CYCLE, style, 1) : undefined);
+// The levels of a multilevel list: its own look on top ("Article I."), below it each level's
+// text around the chain ("1.1" as against "1.1."), the first list met at a depth deciding.
+function chainFmts(list: TiptapNode, style: ListStyle | null, startDepth = 1): OrderedFmt[] {
+  const fmts = [...MULTILEVEL_FMTS];
+  const seen = new Set<number>();
+  const walk = (node: TiptapNode, depth: number) => {
+    if (depth > fmts.length) return;
+    if (!seen.has(depth)) {
+      seen.add(depth);
+      const eff = effectiveListLevel(node.attrs ?? {}, true, style, depth);
+      fmts[depth - 1] = depth === startDepth ? effOrderedFmt(node, ROOT_ORDERED_CYCLE, style, depth)
+        : { numFormat: '1', numSuffix: eff.numSuffix ?? '.', ...(eff.numPrefix ? { numPrefix: eff.numPrefix } : {}) };
+    }
+    for (const item of node.content ?? []) {
+      for (const child of item.content ?? []) {
+        const key = child.attrs?.listStyleType;
+        if (child.type === 'orderedList' && (!key || key === 'multilevel')) walk(child, depth + 1);
+      }
+    }
+  };
+  walk(list, startDepth);
+  return fmts;
+}
 // LibreOffice's name for a level showing its whole chain in digits.
 const chainAttrs = (level: number, fmts: OrderedFmt[]): string => (level > 1
   ? ` text:display-levels="${level}"${fmts[0].numFormat !== '1' ? ' loext:is-legal="true"' : ''}` : '');
@@ -4012,7 +4031,7 @@ function listDefOf(node: TiptapNode, depth: number, cycle: OrderedCycle, baseCha
   return {
     kinds,
     multilevel,
-    fmts: multilevel ? chainFmts(node, style) : orderedFmtVector(node, depth, baseFmts, cycle, style),
+    fmts: multilevel ? chainFmts(node, style, depth) : orderedFmtVector(node, depth, baseFmts, cycle, style),
     bulletChars: bulletCharVector(node, depth, baseChars, style),
   };
 }
@@ -4290,7 +4309,7 @@ function applyCellBlocks(odtBytes: Uint8Array, cellBlocks: CellBlock[][]): Uint8
   const numberStyles: { name: string; fmts: OrderedFmt[]; multilevel: boolean }[] = [];
   const numberStyleByKey = new Map<string, string>();
   const numberStyleFor = (fmts: OrderedFmt[], multilevel = false): string => {
-    const key = `${multilevel ? 'ML' : ''}${JSON.stringify(fmts[0])}`;
+    const key = `${multilevel ? 'ML' : ''}${JSON.stringify(fmts)}`;
     let name = numberStyleByKey.get(key);
     if (!name) {
       name = numberStyleByKey.size === 0 ? CELL_LIST_NUMBER_STYLE : `${CELL_LIST_NUMBER_STYLE}${numberStyleByKey.size}`;
@@ -4305,7 +4324,7 @@ function applyCellBlocks(odtBytes: Uint8Array, cellBlocks: CellBlock[][]): Uint8
   // segment consumed per list item, DFS order (matching buildCellContent).
   const buildList = (list: CellListBlock, segments: string[], cur: { i: number }, depth = 1, mlGov: OrderedFmt[] | null = null, cycle: OrderedCycle = ROOT_ORDERED_CYCLE, link = ''): string => {
     const isBullet = !list.ordered;
-    const ml = isBullet ? null : list.listStyleType === 'multilevel' ? chainFmtsUnder(list.chainTop) : list.listStyleType ? null : mlGov;
+    const ml = isBullet ? null : list.listStyleType === 'multilevel' ? list.chain ?? MULTILEVEL_FMTS : list.listStyleType ? null : mlGov;
     let listStyle: string;
     if (isBullet) {
       listStyle = bulletStyleFor(list.bulletChar, depth);
@@ -5497,7 +5516,7 @@ function buildCellContent(cell: TiptapNode, c: CellBuilder, force: TextProps = {
     const bulletChar = ordered ? null
       : pictureBulletCharOf(listNode.attrs) ?? (typeof listNode.attrs?.bulletChar === 'string' ? (listNode.attrs.bulletChar as string) : null);
     return { kind: 'list', ordered, start, continues: ordered && listNode.attrs?.continueNumbering === true, listStyleType, bulletChar, items,
-      ...(chainTopKey(listNode.attrs) ? { chainTop: effOrderedFmt(listNode, ROOT_ORDERED_CYCLE) } : {}),
+      ...(listStyleType === 'multilevel' ? { chain: chainFmts(listNode, null) } : {}),
       affixes: { ...(typeof listNode.attrs?.numPrefix === 'string' ? { numPrefix: listNode.attrs.numPrefix } : {}), ...(typeof listNode.attrs?.numSuffix === 'string' ? { numSuffix: listNode.attrs.numSuffix } : {}) } };
   };
 

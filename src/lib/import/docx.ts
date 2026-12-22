@@ -1465,6 +1465,10 @@ function makeListNode(ctx: Ctx, numId: number, ilvl: number, own: ItemIndent = E
       // The label's own text around the number: "(%1)", "§ %1".
       const holder = /%\d/.exec(def.lvlText ?? '');
       if (holder) Object.assign(attrs, numAffixAttrs(key, def.lvlText!.slice(0, holder.index), def.lvlText!.slice(holder.index + 2)));
+    } else {
+      // A chain's level: the text around all its numbers, "1.1" as against the plain "1.1.".
+      const [, before, after] = /^(.*?)%\d.*%\d(.*)$/s.exec(def.lvlText!)!;
+      Object.assign(attrs, numAffixAttrs('decimal', before, after));
     }
     if (def.start != null && def.start !== 1) attrs.start = def.start;
   }

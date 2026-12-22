@@ -230,8 +230,32 @@ export const sinkListItemWithin: RawCommands['sinkListItem'] = (typeOrName) => (
       if (level + 1 + levelsBelow(range.parent.child(i)) > DOCX_LIST_LEVELS) return false;
     }
   }
-  return sinkListItem(type)(state, dispatch);
+  return sinkListItem(type)(state, dispatch && ((tr) => dispatch(joinChainLook(tr))));
 };
+
+/** Gives the sub-list an item was just sunk into the text its multilevel chain has around the
+ *  numbers of that level ("2.1" beside "1.1"), else of the level above. */
+function joinChainLook(tr: Transaction): Transaction {
+  const { $from } = tr.selection;
+  const lists = Array.from({ length: $from.depth }, (_, i) => i + 1).filter((d) => isListNode($from.node(d)));
+  const at = lists.at(-1), above = lists.at(-2);
+  if (at == null || above == null || $from.index(at) !== 0) return tr;
+  const list = $from.node(at), top = $from.node(lists[0]);
+  const chained = (n: ProseMirrorNode) => n.type.name === 'orderedList' && (!n.attrs.listStyleType || n === top);
+  const own = (n: ProseMirrorNode) => typeof n.attrs.numPrefix === 'string' || typeof n.attrs.numSuffix === 'string';
+  if (top.attrs.listStyleType !== 'multilevel' || !chained(list) || own(list) || !chained($from.node(above))) return tr;
+  let like: ProseMirrorNode | null = null;
+  const find = (n: ProseMirrorNode, level: number): void => n.forEach((item) => item.forEach((child) => {
+    if (like || child === list || !chained(child)) return;
+    if (level + 1 === lists.length - 1) like = child;
+    else find(child, level + 1);
+  }));
+  find(top, 0);
+  const { numPrefix, numSuffix } = (like as ProseMirrorNode | null)?.attrs
+    ?? { numPrefix: null, numSuffix: $from.node(above).attrs.chainTop ? null : $from.node(above).attrs.numSuffix };
+  if (numPrefix == null && numSuffix == null) return tr;
+  return tr.setNodeMarkup($from.before(at), undefined, { ...list.attrs, numPrefix, numSuffix });
+}
 
 /** An item of sub-lists only — ODF's item without a paragraph: no label, no count. */
 export const isLabelless = (item: ProseMirrorNode) => !!item.firstChild && isListNode(item.firstChild);

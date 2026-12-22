@@ -85,10 +85,12 @@ import { FOLD_MARK_MM, PUNCH_MARK_MM, MARK_START_MM, FOLD_MARK_LEN_MM, PUNCH_MAR
 import { DEFAULT_LINE_NUMBERING, type LineNumbering } from '../storage/lineNumbering';
 import { DEFAULT_LINE_GRID, type LineGrid } from '../storage/lineGrid';
 
-// A number level's w:lvlText: the list's own text around the number ("(%1)", "§ %1").
-const lvlTextOf = (attrs: { numPrefix?: unknown; numSuffix?: unknown } | null | undefined, def: Parameters<typeof numAffixes>[1], depth: number): string => {
+// A number level's w:lvlText: the list's own text around the number ("(%1)", "§ %1"), or
+// around a chain's numbers ("%1.%2").
+const lvlTextOf = (attrs: { numPrefix?: unknown; numSuffix?: unknown } | null | undefined, def: Parameters<typeof numAffixes>[1], depth: number, chained = false): string => {
   const { prefix, suffix } = numAffixes(attrs, def);
-  return `${prefix.replace(/%/g, '%%')}%${depth + 1}${suffix.replace(/%/g, '%%')}`;
+  const numbers = chained ? Array.from({ length: depth + 1 }, (_, i) => `%${i + 1}`).join('.') : `%${depth + 1}`;
+  return `${prefix.replace(/%/g, '%%')}${numbers}${suffix.replace(/%/g, '%%')}`;
 };
 
 // The five page-number formats both word processors offer → Word's own names.
@@ -725,9 +727,7 @@ class Numbering {
         level: depth,
         ...(chained && depth && this.legalRefs.has(reference) ? { isLegalNumberingStyle: true } : {}),
         format: chained && !top ? LevelFormat.DECIMAL : ORDERED_FORMAT[def.numFormat] ?? LevelFormat.DECIMAL,
-        text: chained && !top
-          ? Array.from({ length: depth + 1 }, (_, i) => `%${i + 1}.`).join('')
-          : lvlTextOf(eff, def, depth),
+        text: chained && !top ? lvlTextOf(eff, orderedTypeDef('decimal'), depth, true) : lvlTextOf(eff, def, depth),
         alignment,
         start: typeof node.attrs?.start === 'number' ? node.attrs.start : eff.startAt ?? 1,
         style: { paragraph: { indent }, run: textMarkerRun(markerRunProps(node, style, depth)) },
@@ -2252,9 +2252,7 @@ function txbxLevelXml(node: TiptapNode, depth: number, chain: boolean, cycle: Or
     : 'bullet';
   const text = !ordered
     ? bulletCharOf(node, depth)
-    : chained
-      ? Array.from({ length: depth + 1 }, (_, i) => `%${i + 1}.`).join('')
-      : lvlTextOf(node.attrs, def, depth);
+    : lvlTextOf(node.attrs, chained ? orderedTypeDef('decimal') : def, depth, chained);
   const start = ordered && typeof node.attrs?.start === 'number' ? node.attrs.start : 1;
   const jc = node.attrs?.markerAlign === 'right' ? 'right' : 'left';
   const suff = node.attrs?.markerSuffix === 'space' || node.attrs?.markerSuffix === 'nothing' ? `<w:suff w:val="${node.attrs.markerSuffix}"/>` : '';

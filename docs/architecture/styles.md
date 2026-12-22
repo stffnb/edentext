@@ -150,8 +150,10 @@ list bound to the heading styles does (`orderedList.ts`).
 
 **Digits below another format** (`w:isLgl`, LibreOffice's `loext:is-legal`: "Article I." over "1.1"):
 an outline level carries `legal`; a list's `multilevel` chain counts in digits anyway, so its top list
-carries `chainTop` (the numbering its own level shows) with `numPrefix`/`numSuffix`. Without the flag a
-chain over another format than digits reads as an all-digit chain. `w:lvlRestart` is not kept.
+carries `chainTop` (the numbering its own level shows). Without the flag a chain over another format than
+digits reads as an all-digit chain. Every list of a chain has its own `numPrefix`/`numSuffix` around the
+whole chain ("1.1" as against the default "1.1."), which a newly indented sub-list takes over; a named
+`multilevel` list style has none and always shows "1.1.". `w:lvlRestart` is not kept.
 
 ## Load styles from a file
 

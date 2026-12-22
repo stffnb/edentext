@@ -4640,16 +4640,17 @@ function convertList(el: Element, ctx: Ctx, inheritedStyleName: string | null, d
   }
 
   let listStyleType: string | null;
-  let top: Record<string, string> = {};
+  let chain: Record<string, string> = {};
   if (isMultilevelTop) {
     listStyleType = 'multilevel';
     const suffix = levelDef!.getAttributeNS(NS.style, 'num-suffix') ?? '';
     if (!named) {
-      top = chainTopAttrs(orderedTypeFromFormat(odfNumFormatOf(levelDef!), suffix), levelDef!.getAttributeNS(NS.style, 'num-prefix') ?? '', suffix,
+      chain = chainTopAttrs(orderedTypeFromFormat(odfNumFormatOf(levelDef!), suffix), levelDef!.getAttributeNS(NS.style, 'num-prefix') ?? '', suffix,
         listLevelDef(ctx.resolver.listStyle(styleName), 2)?.getAttributeNS(NS.loext, 'is-legal') === 'true');
     }
   } else if (displayLevels > 1) {
     listStyleType = null; // chain member — the multilevel top carries the attr
+    if (!named) chain = numAffixAttrs('decimal', levelDef!.getAttributeNS(NS.style, 'num-prefix'), levelDef!.getAttributeNS(NS.style, 'num-suffix') ?? '');
   } else {
     const key = renderedKey!;
     // Explicit styles inside a chain stay explicit; elsewhere the cycle default
@@ -4669,7 +4670,7 @@ function convertList(el: Element, ctx: Ctx, inheritedStyleName: string | null, d
     }
   } else {
     if (listStyleType) attrs.listStyleType = listStyleType;
-    Object.assign(attrs, top);
+    Object.assign(attrs, chain);
     if (indent != null) attrs.indent = indent;
     if (listLevelRightAligned(levelDef)) attrs.markerAlign = 'right';
     Object.assign(attrs, listLevelLabel(levelDef, depth), listLevelMarker(levelDef, ctx.resolver));
