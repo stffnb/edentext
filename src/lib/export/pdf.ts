@@ -1398,6 +1398,17 @@ function pageLook(o: PrintPdfOptions, section: number): PageLook | null {
   };
 }
 
+// The margins an `@page` leaves the engine once `strip` and `right` are the sheet's padding.
+function pageMargin(m: PageMargins, strip: number, right: number, swap = false): string {
+  const [l, r] = swap ? [m.right, m.left] : [m.left, m.right];
+  return `${m.top}cm ${r - right}cm ${m.bottom}cm ${l - Math.min(strip, l)}cm`;
+}
+
+// Mirrored margins: a left page has them the other way round, its decoration too.
+function leftPage(name: string, m: PageMargins, look: PageLook | null, strip: number, right: number): string {
+  return m.mirrored ? `@page ${name}:left { margin: ${pageMargin(m, strip, right, true)}; ${look ? decorBox(look, false, true) : ''} }` : '';
+}
+
 // A later section prints on a named page of its own (paper, margins, zones), set on its
 // top-level blocks; one opening mid-page keeps the page before it unless its paper differs,
 // as a new name breaks the page. `:first` matches no section's first page but the document's.
@@ -1407,10 +1418,11 @@ function sectionPages(host: HTMLElement, o: PrintPdfOptions, strip: number, righ
   const paperOf = (s: HfSet | null) => {
     const d = pageDimsCm(s?.format ?? o.pageFormat ?? 'A4', s?.orientation ?? o.orientation);
     const m = s?.margins ?? o.margins;
-    return { size: `${d.w}cm ${d.h}cm`, margin: `${m.top}cm ${m.right - right}cm ${m.bottom}cm ${m.left - Math.min(strip, m.left)}cm` };
+    return { size: `${d.w}cm ${d.h}cm`, margin: pageMargin(m, strip, right) };
   };
   const rules: string[] = [];
-  let paper = paperOf(null);
+  const first = paperOf(null);
+  let paper = first;
   let index = 0;
   let name = '';
   // `:first` cannot name a later section's first page: its decoration is that of its other
@@ -1428,7 +1440,11 @@ function sectionPages(host: HTMLElement, o: PrintPdfOptions, strip: number, righ
         rules.push(`@page ${name} {\n  size: ${own.size};\n  margin: ${own.margin};\n  ${replacingBoxes(set.header, set.footer, rtl)}\n}`);
         const look = pageLook(o, index);
         const box = look ? decorBox(look, ends[index] - ends[index - 1] === 1) : '';
-        if (box !== shared) rules.push(`@page ${name} { ${box} }`);
+        const m = set.margins ?? o.margins;
+        if (box !== shared || (box && o.margins.mirrored)) rules.push(`@page ${name} { ${box} }`);
+        if (m.mirrored) rules.push(leftPage(name, m, look, strip, right));
+        // The sheet's own clip would hold the text to the first page's width.
+        if (own.size !== first.size || own.margin !== first.margin || m.mirrored) rules.push('.paper { overflow: visible !important; }');
         if (set.differentOddEven) rules.push(`@page ${name}:left {\n  ${replacingBoxes(set.headerEven, set.footerEven, rtl)}\n}`);
         rules.push(`[data-print-page="${name}"] { page: ${name}; }`);
         paper = own;
@@ -1453,20 +1469,21 @@ function printCss(o: PrintPdfOptions, review: boolean, host: HTMLElement, placed
   // Frames and line numbers stand in the side margins, so with any both go into the padding.
   const padded = placed || numbered;
   const all = [m, ...(o.sections ?? []).map((s) => s.margins ?? m)];
-  const strip = padded ? Math.min(...all.map((s) => s.left)) : review ? Math.min(BAR_STRIP_CM, m.left) : 0;
-  const right = padded ? Math.min(...all.map((s) => s.right)) : 0;
+  const least = (side: 'left' | 'right') => Math.min(...all.map((s) => (s.mirrored ? Math.min(s.left, s.right) : s[side])));
+  const strip = padded ? least('left') : review ? Math.min(BAR_STRIP_CM, m.left) : 0;
+  const right = padded ? least('right') : 0;
   const zones = padded ? ['top', 'bottom'].map((e) => `
   @${e}-left { padding-left: ${strip}cm; } @${e}-center { padding: 0 ${right}cm 0 ${strip}cm; } @${e}-right { padding-right: ${right}cm; }`).join('') : '';
   const look = pageLook(o, 0);
   return `
 @page {
   size: ${size};
-  margin: ${m.top}cm ${m.right - right}cm ${m.bottom}cm ${m.left - strip}cm;
+  margin: ${pageMargin(m, strip, right)};
   ${marginBoxes(o.headerDoc, o.footerDoc, o.rtl === true)}${zones}
 }
 ${o.differentOddEven ? `@page :left {\n  ${replacingBoxes(o.headerEvenDoc ?? null, o.footerEvenDoc ?? null, o.rtl === true)}\n}` : ''}
 ${o.differentFirstPage ? `@page :first {\n  ${replacingBoxes(o.headerFirstDoc ?? null, o.footerFirstDoc ?? null, o.rtl === true)}\n}` : ''}
-${look ? `@page { ${decorBox(look, false)} }\n${look.border?.pages ? `@page :first { ${decorBox(look, true)} }\n` : ''}` : ''}${sectionPages(host, o, strip, right)}
+${look ? `@page { ${decorBox(look, false)} }\n${look.border?.pages ? `@page :first { ${decorBox(look, true)} }\n` : ''}` : ''}${m.mirrored ? `${leftPage('', m, look, strip, right)}\n.paper { overflow: visible !important; }\n` : ''}${sectionPages(host, o, strip, right)}
 html, body { margin: 0; padding: 0; background: #fff; }
 .paper { width: auto !important; padding-left: ${strip}cm !important;${padded ? ` padding-right: ${right}cm !important;` : ''} transform: none !important; box-shadow: none !important; background: #fff !important; }
 .paper .tiptap { padding: 0 !important; min-height: 0 !important; background: none !important; box-shadow: none !important; color: #000 !important; }

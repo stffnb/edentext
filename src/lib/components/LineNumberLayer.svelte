@@ -15,7 +15,7 @@
   // Measures every block in the document on each settle. Fine while numbering
   // is on and the document is ordinary; a 400-page one would want a windowed pass keyed
   // to a running count per page.
-  let { editor, tick, lineNumbering, sectionNumbering, pageBoxes, marginsAt }: {
+  let { editor, tick, lineNumbering, sectionNumbering, pageBoxes, marginsAt, isLeft = () => false }: {
     editor: Editor | null;
     tick: number;
     lineNumbering: LineNumbering;
@@ -25,6 +25,8 @@
     pageBoxes: { top: number; left: number; height: number; width: number }[];
     /** The margins of a page's own section, or of another one on it. */
     marginsAt: (page: number, section?: number) => PageMargins;
+    /** Whether a page is a left-hand one, where mirrored margins change sides. */
+    isLeft?: (page: number) => boolean;
   } = $props();
 
   // The page a document-px top falls on, against boxes that may differ in height.
@@ -33,8 +35,10 @@
     return 1;
   };
   // Measured from the page's own left edge: a narrower section's page is centred.
-  const leftOf = ({ top, section }: Mark) => (pageBoxes[pageAt(top) - 1]?.left ?? 0)
-    + cmToPx(marginsAt(pageAt(top), section).left) - cmToPx(numberingOf(section).distanceCm);
+  const leftOf = ({ top, section }: Mark) => {
+    const page = pageAt(top), m = marginsAt(page, section);
+    return (pageBoxes[page - 1]?.left ?? 0) + cmToPx(m.mirrored && isLeft(page) ? m.right : m.left) - cmToPx(numberingOf(section).distanceCm);
+  };
   // A section past the last one stored shows that one's, as its header does.
   const numberingOf = (section?: number) =>
     (section !== undefined && sectionNumbering?.[Math.min(section, sectionNumbering.length - 1)]) || lineNumbering;

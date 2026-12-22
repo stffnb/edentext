@@ -2477,10 +2477,10 @@ import type { PageVAlign } from '../storage/pageVAlign';
           <FoldMarkLayer {pageBoxes} />
         {/if}
         {#if lineNumbering.on || sectionNumbering?.some((l) => l.on)}
-          <LineNumberLayer {editor} {tick} {lineNumbering} {sectionNumbering} {pageBoxes} {marginsAt} />
+          <LineNumberLayer {editor} {tick} {lineNumbering} {sectionNumbering} {pageBoxes} {marginsAt} isLeft={leftPageAt} />
         {/if}
       {/if}
-      <ChangeBarLayer {editor} {tick} {pageBoxes} {marginsAt} flat={pageless} />
+      <ChangeBarLayer {editor} {tick} {pageBoxes} {marginsAt} isLeft={leftPageAt} flat={pageless} />
       {#if viewMode === 'draft'}
         <DraftBreakLayer {editor} {tick} />
       {/if}

@@ -256,7 +256,8 @@ export async function checkVectorFrames({ page: tab, check }) {
 }
 
 // The vector PDF's page borders: one picture per kind of page, which must show the ring the
-// page draws there. Page by page: a first page, another, and three sections of a page each.
+// page draws there. Page by page: a first page, another, and three sections of a page each,
+// the second of them a left page of mirrored margins. The watermark is on all.
 // Its line numbers stand beside the lines the page numbers.
 export async function checkVectorDecor({ page: tab, check }) {
   await tab.evaluate(() => {
@@ -267,8 +268,9 @@ export async function checkVectorDecor({ page: tab, check }) {
     const store = {
       'edentext-doc': { type: 'doc', content: [para('Lorem ipsum dolor sit amet, consetetur. '.repeat(12)), { type: 'bulletList', content: [{ type: 'listItem', content: [para('A1 '.repeat(90))] }] }, para('A2', { breakBefore: 'page' }), para('B', open), para('C', open), para('D', open)] },
       'edentext-line-numbering': { on: true, interval: 2, distanceCm: 0.7, restart: 'page', countEmpty: true },
-      'edentext-page-decor': { background: null, border: edge('first'), watermark: null, picture: null },
-      'edentext-hf-sections': [{ header: zone, distances: { header: 0.5, footer: 1.25 }, border: { color: '#0000ff', widthPt: 6, paddingCm: 0.1, line: 'double' } }, {}, { border: edge('rest') }],
+      'edentext-page-margins': { top: 2, bottom: 2, left: 3, right: 1.5, mirrored: true },
+      'edentext-page-decor': { background: null, border: edge('first'), watermark: { text: 'Draft', font: 'Liberation Sans', color: '#c0c0c0', angle: 45, transparency: 50 }, picture: null },
+      'edentext-hf-sections': [{ header: zone, distances: { header: 0.5, footer: 1.25 }, border: { color: '#0000ff', widthPt: 6, paddingCm: 0.1, line: 'double' } }, { border: { color: '#0000ff', widthPt: 6, paddingCm: 0.1 } }, { border: edge('rest') }],
     };
     localStorage.clear();
     for (const [k, v] of Object.entries(store)) localStorage.setItem(k, JSON.stringify(v));
@@ -285,11 +287,14 @@ export async function checkVectorDecor({ page: tab, check }) {
     });
   });
   const html = await vectorHtml(tab);
-  const printed = ['@page :first', '@page', '@page section1', '@page section2', '@page section3'].map((rule) => {
-    const svg = decodeURIComponent(html.match(new RegExp(`${rule} \\{ @top-left-corner \\{ content: url\\("data:image/svg\\+xml,([^"]*)"`))?.[1] ?? '');
+  const marks = [];
+  const printed = ['@page :first', '@page :left', '@page section1', '@page section2:left', '@page section3'].map((rule) => {
+    const svg = decodeURIComponent(html.match(new RegExp(`${rule} \\{ (?:margin: [^;]*; )?@top-left-corner \\{ content: url\\("data:image/svg\\+xml,([^"]*)"`))?.[1] ?? '');
     const m = svg.match(/<rect x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)" stroke-width="([\d.]+)"/)?.slice(1).map(Number);
+    marks.push(svg.includes('>Draft</text>'));
     return m ? [m[0] - m[4] / 2, m[1] - m[4] / 2, m[2] + m[4], m[3] + m[4]].map(Math.round) : null;
   });
+  check(marks.every(Boolean), `the vector PDF draws the watermark on every page (${marks})`);
   check(live.length === 5 && live.map((b) => (b ? 1 : 0)).join('') === '10110' && live.every((b, i) => (b ?? [0]).every((v, j) => Math.abs(v - (printed[i] ?? [0])[j]) <= 1) && !b === !printed[i]),
     `the vector PDF draws each page's border where the page does (${JSON.stringify({ live, printed })})`);
   const numbers = await tab.evaluate(async (html) => {
@@ -301,10 +306,12 @@ export async function checkVectorDecor({ page: tab, check }) {
       });
     };
     const paper = document.querySelector('.paper'), frame = document.createElement('iframe');
-    // The page's width, whose side margins the print page holds as padding.
-    frame.style.cssText = `position:fixed; left:0; top:0; width:${paper.offsetWidth}px; height:1200px; border:0`;
+    frame.style.cssText = `position:fixed; left:0; top:0; width:800px; height:1200px; border:0`;
     document.body.appendChild(frame);
     frame.contentDocument.open(); frame.contentDocument.write(html); frame.contentDocument.close();
+    // As wide as makes the text's lines the page's; the sheet's padding is what both sides keep of the margins.
+    const pad = getComputedStyle(frame.contentDocument.querySelector('.paper'));
+    frame.style.width = `${paper.querySelector('.tiptap-host .tiptap > p').offsetWidth + parseFloat(pad.paddingLeft) + parseFloat(pad.paddingRight)}px`;
     await frame.contentDocument.fonts.ready;
     await new Promise((ok) => setTimeout(ok, 300));
     const printed = read(frame.contentDocument, 1);

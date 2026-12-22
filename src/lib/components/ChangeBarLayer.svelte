@@ -14,13 +14,15 @@
   // The changed-lines bar both word processors draw in the margin: a stroke beside every
   // line a recorded change or a comment covers, so a pane entry can be found in the text.
   // The one the caret sits in is drawn heavier.
-  let { editor, tick, pageBoxes, marginsAt, flat = false }: {
+  let { editor, tick, pageBoxes, marginsAt, isLeft = () => false, flat = false }: {
     editor: Editor | null;
     tick: number;
     /** One box per page (Editor.svelte): a section on its own paper differs in size. */
     pageBoxes: { top: number; left: number; height: number; width: number }[];
     /** The margins of a page's own section. */
     marginsAt: (page: number) => PageMargins;
+    /** Whether a page is a left-hand one, where mirrored margins change sides. */
+    isLeft?: (page: number) => boolean;
     /** Web or draft view: no pages, the bar beside the text's own edge. */
     flat?: boolean;
   } = $props();
@@ -115,7 +117,7 @@
         if (b - t < 1) continue;
         out.push({
           top: t, height: b - t,
-          left: box.left + cmToPx(m.left) - cmToPx(GAP_CM),
+          left: box.left + cmToPx(m.mirrored && isLeft(i + 1) ? m.right : m.left) - cmToPx(GAP_CM),
           color: r.color, active: r.active,
         });
       }
