@@ -15,7 +15,7 @@ import { revealCaretAfterLayout } from '../revealCaret';
 import { emphasisReach } from './emphasisMarks';
 import { parseBorderAttr } from './tableCellBorders';
 import { headerRowCount } from '../../utils/headerRows';
-import { sectionOpenerEl } from '../../utils/sectionOpener';
+import { opensSection, sectionOpenerEl } from '../../utils/sectionOpener';
 import { drawnZoom } from '../../utils/zoom';
 
 export type PageBreakDebugSnapshot = {
@@ -2640,6 +2640,17 @@ export const PageBreaks = Extension.create({
           const vAligns = csRoot.getPropertyValue('--pb-section-valign').split(',').map((v) => v.trim());
           const vAlignAt = (i: number) => vAligns[Math.min(i, vAligns.length - 1)] ?? 't';
           const vAligned = vAligns.some((v) => v === 'c' || v === 'b' || v === 'j');
+          // The columns blocks of the sections running the other way than the document ('r'/'l').
+          const ways = csRoot.getPropertyValue('--pb-section-rtl').split(',').map((v) => v.trim());
+          const columnDirs: { from: number; to: number; dir: 'rtl' | 'ltr' }[] = [];
+          if (ways.some((v) => v === 'r' || v === 'l')) {
+            let section = 0;
+            editorView.state.doc.forEach((node, from) => {
+              if (opensSection(node)) section++;
+              const way = ways[Math.min(section, ways.length - 1)];
+              if (node.type.name === 'columns' && way !== 'x') columnDirs.push({ from, to: from + node.nodeSize, dir: way === 'r' ? 'rtl' : 'ltr' });
+            });
+          }
           const mirrors = csRoot.getPropertyValue('--pb-section-mirror').split(',')
             .map((g) => g.split('|').map(Number))
             .filter((g) => g.length === 2 && g.every(Number.isFinite));
@@ -3547,6 +3558,7 @@ export const PageBreaks = Extension.create({
             topCells.map((c) => `|a${c.from}`).join('') +
             Array.from(sectionInsets, ([f, s]) => `|i${f}:${s.left}:${s.right}`).join('') +
             sectionTops.map((t) => `|o${t.from}:${t.px}`).join('') +
+            columnDirs.map((c) => `|d${c.from}:${c.dir}`).join('') +
             sideShifts.map((s) => `|s${s.from}-${s.to}:${s.dx}`).join('') +
             vShifts.map((v) => `|v${v.from}:${v.dy}`).join('') +
             // The notes ride the same guard: a frozen layout would leave every footnote
@@ -3654,6 +3666,7 @@ export const PageBreaks = Extension.create({
                 style: `--sec-inset-left:${s.left}px;--sec-inset-right:${s.right}px`,
               }));
             }
+            for (const c of columnDirs) decoArray.push(blockDeco(c.from, c.to, { 'data-col-dir': c.dir }));
             for (const t of sectionTops) decoArray.push(blockDeco(t.from, t.to, { style: `padding-top:${t.px}px` }));
             for (const p of placements) if (p.hyphen) decoArray.push(Decoration.inline(p.docPos - 1, p.docPos, { class: 'pb-hyphen' }, { inline: 'pb-hyphen' }));
             for (const s of sideShifts) {

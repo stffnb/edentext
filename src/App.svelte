@@ -2891,6 +2891,7 @@ import { dropOwn } from './lib/storage/sectionLook';
         footerEvenDoc,
         differentOddEven: layout.differentOddEven,
         sections: extraHfSections,
+        rtl: layout.pageRtl,
         commentLabels: { heading: t().comments.title, onPage: t().comments.onPage },
         printMarkup: printMarkup(),
         markupAttrs: markupAttrs(view),

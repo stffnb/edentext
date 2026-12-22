@@ -471,6 +471,8 @@ import type { PageVAlign } from '../storage/pageVAlign';
     });
     return { border: lookAt(i)!.border, margins: marginsAt(page, i) };
   });
+  // The direction of each section's columns where it is not the document's (pageBreaks.ts).
+  let sectionRtl = $derived(looks?.some((l) => l.rtl !== pageRtl) ? looks.map((l) => (l.rtl === pageRtl ? 'x' : l.rtl ? 'r' : 'l')).join(',') : '');
   let sectionNumbering = $derived(looks?.some((l) => l.lineNumbering !== lineNumbering) ? looks.map((l) => l.lineNumbering) : null);
 
   // What those pages' body text has to clear, "page|top|bottom", where it is not what
@@ -522,6 +524,8 @@ import type { PageVAlign } from '../storage/pageVAlign';
     });
   });
   let rulerPage = $derived(hfActive ? hfEditingPage : Math.max(1, Math.min(numPages, caretPage)));
+  // A zone runs its section's way; body text without a direction of its own the document's.
+  let rulerRtl = $derived((hfActive ? lookAt(pageBoxes[hfEditingPage - 1]?.section ?? 0)?.rtl : null) ?? pageRtl);
   // That page's own paper and margins, an even page of a mirrored setup swapping its sides.
   let rulerGeometry = $derived.by(() => {
     const box = pageBoxes[rulerPage - 1];
@@ -573,6 +577,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
     s.setProperty('--pb-section-numstart', sectionNumStarts);
     s.setProperty('--pb-section-startson', sectionStartsOn);
     s.setProperty('--pb-section-valign', sectionVAligns);
+    s.setProperty('--pb-section-rtl', sectionRtl || 'x');
     s.setProperty('--pb-section-inset', sectionInset);
     s.setProperty('--pb-space-at-page-start', spacingAtPageStart ? '1' : '0');
     s.setProperty('--pb-section-mirror', sectionMirror);
@@ -630,6 +635,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
     void pageReach;
     void sectionInset;
     void sectionVAligns;
+    void sectionRtl;
     const ed = editor;
     if (!ed) return;
     cancelAnimationFrame(marginRecalcRaf);
@@ -2419,7 +2425,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
   <!-- Follows the edited header/footer zone: its stops are what a left/centre/right
        running head rides on, and the zone spans the same text column as the body. -->
   {#if hRuler}
-    <Ruler editor={hfActive ? hfEditor : editor} tick={hfActive ? hfTick : tick} zoom={appliedZoom} width={scaledWidth} page={rulerGeometry} gutter={scaledCanvasWidth - scaledWidth} {pageRtl} editable={!reading() && tick >= 0 && !!editor?.isEditable} onMargin={setRulerMargin} />
+    <Ruler editor={hfActive ? hfEditor : editor} tick={hfActive ? hfTick : tick} zoom={appliedZoom} width={scaledWidth} page={rulerGeometry} gutter={scaledCanvasWidth - scaledWidth} pageRtl={rulerRtl} editable={!reading() && tick >= 0 && !!editor?.isEditable} onMargin={setRulerMargin} />
   {/if}
   <!-- Reserves the scaled scroll footprint; the transform on .paper reserves none.
        Before the first measure (size 0) it's left unsized so .paper isn't clipped. -->
