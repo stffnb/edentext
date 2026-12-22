@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
 import { docKey, docStore } from './docScope';
+import { carriedXml, NUMBER_FORMATS, parseCarried, readCarried, type CarryRule, type CarryRules } from '../utils/docxCarry';
 
 // The settings.xml options of a DOCX the editor does not model, carried through to the next
 // DOCX save so the document lays out in Word as it did; ODT has no place for them. An entry
 // is a w:compat switch that is on ('spaceForUL'), a w:compatSetting ('compatSetting:name=val',
 // compatibilityMode among them: Word keeps a file's mode on saving) or one of
 // DOCX_CARRIED_SETTINGS ('hyphenationZone=425'; one of several attributes holds them in
-// DOCX_CARRIED_ATTRS' order, joined by '|': 'themeFontLang=de-DE|zh-CN|').
+// DOCX_CARRIED_ATTRS' order, joined by '|': 'themeFontLang=de-DE|zh-CN|'), or an element of
+// DOCX_CARRIED_XML as XML ('<w:documentType w:val="letter"/>').
 
 /** CT_Compat's on/off children in the schema's order, which a writer must keep. */
 export const DOCX_COMPAT_ORDER = [
@@ -40,6 +42,64 @@ export const DOCX_CARRIED_SETTINGS = ['consecutiveHyphenLimit', 'hyphenationZone
   'characterSpacingControl', 'noPunctuationKerning', 'printTwoOnOne', 'bookFoldPrinting', 'bookFoldRevPrinting',
   'bookFoldPrintingSheets', 'decimalSymbol', 'listSeparator', 'bordersDoNotSurroundHeader', 'bordersDoNotSurroundFooter',
   'defaultTableStyle', 'themeFontLang'];
+
+const ON: CarryRule = { toggle: 'on' };
+const NUM: CarryRule = { attrs: 'val*:uint' };
+const LENGTH: CarryRule = { attrs: 'val*:twips' };
+const KINSOKU: CarryRule = { attrs: 'lang*:lang val*:text' };
+const THEME_COLOR = 'dark1|light1|dark2|light2|accent1|accent2|accent3|accent4|accent5|accent6|hyperlink|followedHyperlink';
+const THEME_MAP = {
+  bg1: 'light1', t1: 'dark1', bg2: 'light2', t2: 'dark2', accent1: 'accent1', accent2: 'accent2', accent3: 'accent3', accent4: 'accent4',
+  accent5: 'accent5', accent6: 'accent6', hyperlink: 'hyperlink', followedHyperlink: 'followedHyperlink',
+};
+const M_TWIPS = (dflt?: string): CarryRule => ({ attrs: 'val*:twips', ...(dflt ? { same: { val: dflt } } : {}) });
+
+/** Further w:settings children nobody here draws, in CT_Settings' order. Left out for good:
+ *  what names a file or an address (templates, mail merge, schemas, XSLT), linkStyles, which
+ *  would restyle the file from a template, and the view's own state. */
+export const DOCX_CARRIED_XML: CarryRules = {
+  writeProtection: { attrs: 'recommended:bool algorithmName:text hashValue:base64 saltValue:base64 spinCount:uint cryptProviderType:rsaAES|rsaFull|custom '
+    + 'cryptAlgorithmClass:hash|custom cryptAlgorithmType:typeAny|custom cryptAlgorithmSid:uint cryptSpinCount:uint cryptProvider:text algIdExt:hex8 '
+    + 'cryptProviderTypeExt:hex8 hash:base64 salt:base64' },
+  removePersonalInformation: ON, removeDateAndTime: ON, doNotDisplayPageBoundaries: ON, printPostScriptOverText: ON,
+  printFractionalCharacterWidth: ON, printFormsData: ON, embedTrueTypeFonts: ON, embedSystemFonts: ON, saveSubsetFonts: ON, saveFormsData: ON,
+  alignBordersAndEdges: { toggle: 'both' }, hideSpellingErrors: ON, hideGrammaticalErrors: ON, formsDesign: ON,
+  documentType: { attrs: 'val*:notSpecified|letter|eMail' },
+  revisionView: { attrs: 'markup:bool comments:bool insDel:bool formatting:bool inkAnnotations:bool' },
+  doNotTrackMoves: ON, doNotTrackFormatting: ON, autoFormatOverride: ON, styleLockTheme: ON, styleLockQFSet: ON,
+  showEnvelope: ON, summaryLength: { attrs: 'val*:share' }, clickAndTypeStyle: { attrs: 'val*:text' },
+  drawingGridHorizontalSpacing: LENGTH, drawingGridVerticalSpacing: LENGTH, displayHorizontalDrawingGridEvery: NUM, displayVerticalDrawingGridEvery: NUM,
+  doNotUseMarginsForDrawingGridOrigin: ON, drawingGridHorizontalOrigin: LENGTH, drawingGridVerticalOrigin: LENGTH, doNotShadeFormData: ON,
+  strictFirstAndLastChars: ON, noLineBreaksAfter: KINSOKU, noLineBreaksBefore: KINSOKU, doNotValidateAgainstSchema: ON, ignoreMixedContent: ON,
+  alwaysShowPlaceholderText: ON, showXMLTags: ON, alwaysMergeEmptyNamespace: ON, updateFields: ON,
+  // Not m:defJc: a formula the user centers says nothing of its own, so it would follow it.
+  'm:mathPr': { kids: {
+    'm:mathFont': { attrs: 'val*:text', same: { val: 'Cambria Math' } },
+    'm:brkBin': { attrs: 'val*:before|after|repeat', same: { val: 'before' } },
+    'm:brkBinSub': { attrs: 'val*:--|-+|+-', same: { val: '--' } },
+    'm:smallFrac': ON, 'm:dispDef': { toggle: 'both' }, 'm:lMargin': M_TWIPS('0'), 'm:rMargin': M_TWIPS('0'),
+    'm:preSp': M_TWIPS(), 'm:postSp': M_TWIPS(), 'm:interSp': M_TWIPS(), 'm:intraSp': M_TWIPS(), 'm:wrapIndent': M_TWIPS('1440'), 'm:wrapRight': ON,
+    'm:intLim': { attrs: 'val*:undOvr|subSup', same: { val: 'subSup' } }, 'm:naryLim': { attrs: 'val*:undOvr|subSup', same: { val: 'undOvr' } },
+  } },
+  clrSchemeMapping: { attrs: Object.keys(THEME_MAP).map((a) => `${a}:${THEME_COLOR}`).join(' '), same: THEME_MAP },
+  doNotIncludeSubdocsInStats: ON, doNotAutoCompressPictures: ON, forceUpgrade: {},
+  captions: { needs: 'caption', kids: {
+    caption: { many: true, attrs: `name*:text pos:above|below|left|right chapNum:bool heading:uint noLabel:bool numFmt:${NUMBER_FORMATS} sep:hyphen|period|colon|emDash|enDash` },
+    autoCaptions: { needs: 'autoCaption', kids: { autoCaption: { many: true, attrs: 'name*:text caption*:text' } } },
+  } },
+  readModeInkLockDown: { attrs: 'actualPg*:bool w*:uint h*:uint fontSz*:share' },
+  doNotEmbedSmartTags: ON,
+};
+
+/** The DOCX_CARRIED_XML elements of a w:settings, an entry each. */
+export const carriedSettingsXml = (settings: Element): string[] =>
+  readCarried(settings, DOCX_CARRIED_XML).map((c) => carriedXml([c]));
+
+/** An entry as its element's name and XML, both as DOCX_CARRIED_XML has them, else null. */
+export function carriedSettingXml(entry: string): { name: string; xml: string } | null {
+  const list = parseCarried(entry, DOCX_CARRIED_XML);
+  return list.length === 1 ? { name: list[0].name, xml: carriedXml(list) } : null;
+}
 
 /** The carried settings of several attributes, each attribute's local name in order. */
 export const DOCX_CARRIED_ATTRS: Record<string, readonly string[]> = { themeFontLang: ['val', 'eastAsia', 'bidi'] };
@@ -80,7 +140,7 @@ export function carriedSetting(entry: string): CarriedSetting | null {
 }
 
 /** Known entries only, each name once (the first wins): switches in the schema's order, then
- *  the compatSetting entries and the other settings as read. */
+ *  the compatSetting entries and the other settings as read, then the elements. */
 export function orderedCompat(names: Iterable<string>): string[] {
   const all = Array.from(names);
   const want = new Set(all.filter((n) => KNOWN.has(n)));
@@ -92,7 +152,12 @@ export function orderedCompat(names: Iterable<string>): string[] {
     seen.add(key);
     return true;
   });
-  return [...DOCX_COMPAT_ORDER.filter((n) => want.has(n)), ...named];
+  const elements = new Map<string, string>();
+  for (const n of all) {
+    const el = n.startsWith('<') ? carriedSettingXml(n) : null;
+    if (el && !elements.has(el.name)) elements.set(el.name, el.xml);
+  }
+  return [...DOCX_COMPAT_ORDER.filter((n) => want.has(n)), ...named, ...elements.values()];
 }
 
 const KEY = docKey('edentext-docx-compat');

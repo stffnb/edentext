@@ -10,7 +10,7 @@ import { extensions } from '../src/lib/editor/extensions';
 import { importDocx } from '../src/lib/import/docx';
 import { buildDocx } from '../src/lib/export/docx';
 import { repairContent, repairZones } from '../src/lib/import/repairContent';
-import { adoptLayout, layout, resetLayout } from '../src/lib/storage/pageLayout.svelte';
+import { adoptLayout, firstSectionOwn, layout, resetLayout } from '../src/lib/storage/pageLayout.svelte';
 import { exportLanguageOf } from '../src/lib/storage/documentLanguage';
 import { docxOf, type DocxParts } from './docxFixture';
 
@@ -82,6 +82,7 @@ const WITH: Record<string, Record<string, string>> = {
   'shd@themeFillTint': { val: 'clear', fill: '8FAADC', themeFill: 'accent1' }, 'shd@themeFillShade': { val: 'clear', fill: '2F5496', themeFill: 'accent1' },
   'lnNumType@start': { countBy: '1' }, 'lnNumType@distance': { countBy: '1' }, 'lnNumType@restart': { countBy: '1' }, 'pgNumType@chapSep': { chapStyle: '1' }, 'pgNumType@chapStyle': { chapSep: 'hyphen' },
   'docGrid@linePitch': { type: 'lines' }, 'docGrid@charSpace': { type: 'linesAndChars', linePitch: '360' }, 'docGrid@type': { linePitch: '360' }, 'pgSz@orient': { w: '16838', h: '11906' }, 'pgSz@w': { h: '16838' }, 'pgSz@h': { w: '11906' },
+  'numFmt@format': { val: 'custom' },
   'br@clear': { type: 'textWrapping' }, 'trHeight@hRule': { val: '700' }, 'tabs/tab@leader': {}, 'framePr@hRule': { h: '900' }, 'framePr@lines': { dropCap: 'drop' },
 };
 /** On unless the file says no: the value worth a try is off. */
@@ -94,6 +95,8 @@ const GIVEN: Record<string, string> = {
   pPrChange: '<w:pPrChange w:id="9" w:author="A" w:date="2020-01-02T03:04:05Z"><w:pPr><w:jc w:val="center"/></w:pPr></w:pPrChange>',
   rPrChange: '<w:rPrChange w:id="9" w:author="A" w:date="2020-01-02T03:04:05Z"><w:rPr><w:i/></w:rPr></w:rPrChange>',
 };
+/** Section values other than the default and the ones the editor has itself. */
+const SECT_OWN: Values = { 'vAlign@val': 'center', 'type@val': 'oddPage', 'pgNumType@fmt': 'numberInDash', 'textDirection@val': 'tbRl', 'docGrid@type': 'linesAndChars', 'numRestart@val': 'eachSect' };
 /** Settings a property only counts under. */
 const NEEDS: Record<string, string> = { suppressAutoHyphens: '<w:autoHyphenation/>' };
 /** A border names its line's look in full. */
@@ -165,7 +168,7 @@ export async function openAndSave(bytes: Uint8Array): Promise<Saved & { bytes: U
   };
   const hf = {
     ...zones, pageCount: 1, headerDistanceCm: layout.hfDistances.header, footerDistanceCm: layout.hfDistances.footer,
-    sections: [{ ...zones, ...layout.hfFrames, vAlign: layout.pageVAlign === 'top' ? null : layout.pageVAlign }, ...(r.hfSections ?? []).slice(1)],
+    sections: [{ ...zones, ...firstSectionOwn() }, ...(r.hfSections ?? []).slice(1)],
   };
   const foldMarks = layout.foldMarks && layout.pageFormat === 'A4' && layout.pageOrientation === 'portrait';
   const out = await buildDocx(editor.getJSON() as never, layout.pageMargins, layout.pageOrientation, hf as never,
@@ -385,8 +388,8 @@ export const PLACES: Place[] = [
   { id: 'tr', type: 'CT_Row', doc: (x) => docWith(tableXml().replace('</w:tr>', `${x}</w:tr>`)), skip: /^(tblPrEx|trPr|tc|(bookmark|perm|comment|move|customXml.|proof|ins|del).*)$/ },
   { id: 'tc', type: 'CT_Tc', doc: (x) => docWith(tableXml({ inner: para() + x + para(text('end')) })), skip: /^(tcPr|p|(bookmark|perm|comment|move|customXml.|proof|ins|del).*)$/ },
   // Sections, body, paragraph and run content
-  { id: 'sectPr', type: 'CT_SectPr', doc: (x) => docWith(para(), { sect: sorted('CT_SectPr', [...(/^<w:pg(Sz|Mar)/.test(x) ? [] : [SECT]), x]) }) },
-  { id: 'sectPr:inner', type: 'CT_SectPr', doc: (x) => docWith(para(text('PROBE'), W('sectPr', sorted('CT_SectPr', [...(/^<w:pg(Sz|Mar)/.test(x) ? [] : [SECT]), x])))) },
+  { id: 'sectPr', type: 'CT_SectPr', doc: (x) => docWith(para(), { sect: sorted('CT_SectPr', [...(/^<w:pg(Sz|Mar)/.test(x) ? [] : [SECT]), x]) }), own: SECT_OWN },
+  { id: 'sectPr:inner', type: 'CT_SectPr', doc: (x) => docWith(para(text('PROBE'), W('sectPr', sorted('CT_SectPr', [...(/^<w:pg(Sz|Mar)/.test(x) ? [] : [SECT]), x])))), own: SECT_OWN },
   { id: 'body', type: 'CT_Body', doc: (x) => docWith(para() + x + para(text('next'))), skip: /^(sectPr|tbl|p|(bookmark|perm|comment|move|customXml.|proof).*)$/ },
   { id: 'p', type: 'CT_P', doc: (x) => docWith(para(text('PROBE') + x + text(' rest'))), skip: RANGES },
   { id: 'r', type: 'CT_R', doc: (x) => docWith(para(`${text('PROBE')}<w:r>${x}</w:r>${text(' rest')}`)), skip: /^(rPr|t|delText|instrText|delInstrText|(foot|end)noteReference|commentReference|fldChar|object|pict|drawing)$/ },
@@ -400,7 +403,10 @@ export const PLACES: Place[] = [
   { id: 'abstractNum', type: 'CT_AbstractNum', doc: (x) => docWith(para(text('PROBE'), NUMPR), { numbering: NUM(sorted('CT_AbstractNum', [level(), x])) }), skip: /^lvl$/ },
   { id: 'numbering', type: 'CT_Numbering', doc: (x) => docWith(para(text('PROBE'), NUMPR), { numbering: x.startsWith('<w:numPicBullet') ? x + NUM() : NUM() + x }), skip: /^(abstractNum|num)$/ },
   { id: 'num', type: 'CT_Num', doc: (x) => docWith(para(text('PROBE'), NUMPR), { numbering: NUM().replace('</w:num>', `${x}</w:num>`) }), skip: /^abstractNumId$/ },
-  { id: 'settings', type: 'CT_Settings', doc: (x) => docWith(para(), { settings: x }) },
+  { id: 'settings', type: 'CT_Settings', doc: (x) => docWith(para(), { settings: x }), own: {
+    'documentType@val': 'letter', 'clrSchemeMapping@t1': 'dark2',
+    'settings/m:mathPr': '<m:mathPr><m:mathFont m:val="Probe"/><m:brkBin m:val="after"/><m:smallFrac/><m:lMargin m:val="340"/><m:intLim m:val="undOvr"/></m:mathPr>',
+  } },
   { id: 'fonts', type: 'CT_FontsList', doc: (x) => docWith(para(text('PROBE', '<w:rFonts w:ascii="Probe" w:hAnsi="Probe"/>')), { rels: [['rIdT', 'fontTable', 'fontTable.xml']], files: { 'word/fontTable.xml': ROOT('fonts', x) } }) },
   { id: 'footnotes', type: 'CT_Footnotes', doc: (x) => noteDoc(x || W('footnote', para(text('note')), 'w:id="2"')) },
   { id: 'comments', type: 'CT_Comments', doc: (x) => docWith(para(`<w:commentRangeStart w:id="3"/>${text('PROBE')}<w:commentRangeEnd w:id="3"/><w:r><w:commentReference w:id="3"/></w:r>`), { rels: [['rIdC', 'comments', 'comments.xml']], files: { 'word/comments.xml': ROOT('comments', x) } }) },

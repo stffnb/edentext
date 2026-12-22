@@ -5,7 +5,8 @@ import { strFromU8 } from 'fflate';
 import { headerRowAttr } from '../utils/headerRows';
 import { includeTextSource, withLink } from '../utils/linkedSections';
 import en from '../i18n/locales/en';
-import { DOCX_CARRIED_ATTRS, DOCX_CARRIED_SETTINGS, DOCX_COMPAT_MODELLED, WORD_COMPAT_URI, compatModeEntry, orderedCompat } from '../storage/docxCompat';
+import { readDocxSect } from '../storage/docxSection';
+import { DOCX_CARRIED_ATTRS, DOCX_CARRIED_SETTINGS, DOCX_COMPAT_MODELLED, WORD_COMPAT_URI, carriedSettingsXml, compatModeEntry, orderedCompat } from '../storage/docxCompat';
 import { DocxStyles, parseRunProps, mergeRunProps, runFill, readNumPr, readSpacing, readTabStops, applyTabs, toggle as onOff, wVal, W, R, WP, A, B, WPS, WPG, MC, VML, O, W10, PKG_REL, IMPORT_NS, type RunProps, type ParaSpacing } from './docxStyles';
 import { ASIAN_SCRIPT_RE, COMPLEX_SCRIPT_RE, dominantScript } from '../utils/script';
 import { AUTO_COLOR } from '../utils/color';
@@ -507,9 +508,10 @@ export function importDocx(bytes: Uint8Array, convertedImages: ConvertedImages =
   // The *first* section's, as the paper and the margins are: a document whose front
   // matter is roman is not a roman document, and vice versa.
   const docNumbering = docxPageNumbering(groups[0]?.sectPr ?? finalSectPr);
+  const notes = docNoteSettings(files);
   const hfSections = sectionHfSets(
     groups.filter((_, gi) => !colsOnly[gi] && marked[gi]).map((g) => g.sectPr ?? finalSectPr), ctx, oddEven,
-    { ...docPaper, numFormat: docNumbering.format, mirrored });
+    { ...docPaper, numFormat: docNumbering.format, mirrored, notes });
   const first = hfSections[0];
   // A first-page/even zone reserves the header/footer band even when its default is empty;
   // the distance is document-wide, so any section having one is enough.
@@ -522,7 +524,7 @@ export function importDocx(bytes: Uint8Array, convertedImages: ConvertedImages =
   const result: OdtImportResult = {
     content: citeBracketsOf(foldSeqChapters({ type: 'doc', content: blocks })),
     styles: collectStyleSheet(ctx),
-    notes: docNoteSettings(files),
+    notes,
     margins: withMirror(first.margins ?? sect.margins, mirrored),
     rtl: sectPrRtl(finalSectPr),
     decor,
@@ -6352,7 +6354,7 @@ function docCompatSwitches(files: Record<string, Uint8Array>, compatMode: number
       .map((c) => `compatSetting:${c.getAttributeNS(W, 'name')}=${c.getAttributeNS(W, 'val') ?? ''}`);
     const carried = Array.from(root.children).filter((c) => c.namespaceURI === W && DOCX_CARRIED_SETTINGS.includes(c.localName))
       .map((c) => `${c.localName}=${(DOCX_CARRIED_ATTRS[c.localName] ?? ['val']).map((a) => c.getAttributeNS(W, a) ?? '').join('|')}`);
-    return orderedCompat([...on.map((c) => c.localName), ...mode, ...settings, ...carried]);
+    return orderedCompat([...on.map((c) => c.localName), ...mode, ...settings, ...carried, ...carriedSettingsXml(root)]);
   } catch {
     return mode;
   }
@@ -6548,7 +6550,7 @@ function sectMargins(sect: Element | null): PageMargins | null {
 // section, odd/even is document-wide (settings.xml).
 function sectionHfSets(
   sectPrs: (Element | null)[], ctx: Ctx, oddEven: boolean,
-  doc: { format: PageFormat | null; orientation: Orientation | null; numFormat: NoteNumFormat; mirrored: boolean },
+  doc: { format: PageFormat | null; orientation: Orientation | null; numFormat: NoteNumFormat; mirrored: boolean; notes: NoteSettings },
 ): HfSet[] {
   const out: HfSet[] = [];
   // Word's edge→zone distances are per section too; the first section's are the
@@ -6587,6 +6589,7 @@ function sectionHfSets(
     out.push({
       startsOn: sectionStartSide(sect),
       vAlign: sectionVAlign(sect),
+      docxSect: readDocxSect(sect, !out.length, doc.notes),
       // w:mirrorMargins is document-wide, so every section's pair is inner/outer.
       margins: withMirror(sectMargins(sect), doc.mirrored),
       distances: sameDist(dist, docDist) ? null : dist,

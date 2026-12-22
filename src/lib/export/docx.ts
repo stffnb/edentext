@@ -73,7 +73,8 @@ import { outlineIsEmpty, type OutlineNumbering } from '../styles/outlineNumberin
 import { defaultBulletChar, symbolFontChar } from '../utils/bulletListTypes';
 import { pictureBulletAttr, pictureBulletCharOf, pictureBulletFile, pictureBulletOf, pictureBulletSize } from '../utils/pictureBullet';
 import { bakeCase, bakeZonesCase } from './bakeCase';
-import { DOCX_COMPAT_MODELLED, WORD_COMPAT_URI, carriedAttrs, carriedSetting, docxCompatMode, orderedCompat } from '../storage/docxCompat';
+import { mergeDocxSect, splitSect } from '../storage/docxSection';
+import { DOCX_COMPAT_MODELLED, WORD_COMPAT_URI, carriedAttrs, carriedSetting, carriedSettingXml, docxCompatMode, orderedCompat } from '../storage/docxCompat';
 import { atLeastPt, exactPt } from '../utils/lineSpacing';
 import { normalizeColor, GENERATOR, mergeJoinedParagraphsJson, twinFontName, frameRank, labelledItems, zoneParagraph, type HfExport } from './odt';
 import { MAX_HEADING_LEVEL } from '../styles/headings';
@@ -3624,7 +3625,9 @@ function applyCompatDocx(bytes: Uint8Array, flags: string[]): Uint8Array {
   // A setting the file already holds stays as written; the final pass sorts the new ones in.
   const tops = named.filter((x) => !x.compat && !new RegExp(`<w:${x.name}\\b`).test(xml))
     .map((x) => `<w:${x.name}${carriedAttrs(x).map(([a, v]) => ` w:${a}="${escapeXml(v)}"`).join('')}/>`).join('');
-  xml = xml.replace('</w:settings>', () => `${tops}</w:settings>`);
+  const elements = orderedCompat(flags.filter((f) => f.startsWith('<'))).map((f) => carriedSettingXml(f)!)
+    .filter((x) => !new RegExp(`<${x.name.includes(':') ? '' : 'w:'}${x.name}\\b`).test(xml)).map((x) => x.xml).join('');
+  xml = xml.replace('</w:settings>', () => `${tops}${elements}</w:settings>`);
   // Merged with the switches already there into one run in CT_Compat's order, ahead of the
   // w:compatSetting entries, the carried ones after the file's own.
   const m = /<w:compat\b[^>]*\/>|<w:compat\b[^>]*>([\s\S]*?)<\/w:compat>/.exec(xml);
@@ -3634,10 +3637,26 @@ function applyCompatDocx(bytes: Uint8Array, flags: string[]): Uint8Array {
   const own = new Set(Array.from(rest.matchAll(/<w:compatSetting\b[^>]*\bw:name="(\w+)"/g), (x) => x[1]));
   const settings = named.filter((x) => x.compat && !own.has(x.name))
     .map((x) => `<w:compatSetting w:name="${x.name}" w:uri="${WORD_COMPAT_URI}" w:val="${escapeXml(x.val)}"/>`).join('');
-  const compat = `<w:compat>${orderedCompat([...there, ...flags]).filter((f) => !carriedSetting(f)).map((f) => `<w:${f}/>`).join('')}${rest}${settings}</w:compat>`;
+  const compat = `<w:compat>${orderedCompat([...there, ...flags]).filter((f) => !carriedSetting(f) && !f.startsWith('<')).map((f) => `<w:${f}/>`).join('')}${rest}${settings}</w:compat>`;
   files['word/settings.xml'] = strToU8(m
     ? xml.slice(0, m.index) + compat + xml.slice(m.index + m[0].length)
     : xml.replace(/(<w:settings\b[^>]*>)/, `$1${compat}`));
+  const out: Record<string, [Uint8Array, { level: 6 }]> = {};
+  for (const [path, data] of Object.entries(files)) out[path] = [data, { level: 6 }];
+  return zipSync(out);
+}
+
+// Post-pack pass: each w:sectPr with what its section carries (storage/docxSection.ts), once
+// the passes before it have written the editor's own children. One entry per group.
+function applySectCarriedDocx(bytes: Uint8Array, groups: { carried: string | null | undefined; first: boolean; lead: boolean }[], notes: NoteSettings): Uint8Array {
+  if (!groups.some((g) => g.carried)) return bytes;
+  const files = unzipSync(bytes);
+  if (!files['word/document.xml']) return bytes;
+  let i = 0;
+  files['word/document.xml'] = strToU8(strFromU8(files['word/document.xml']).replace(/<w:sectPr\b[^>]*>[\s\S]*?<\/w:sectPr>/g, (sect) => {
+    const g = groups[i++];
+    return g?.carried ? mergeDocxSect(sect, g.carried, { ...g, notes }) : sect;
+  }));
   const out: Record<string, [Uint8Array, { level: 6 }]> = {};
   for (const [path, data] of Object.entries(files)) out[path] = [data, { level: 6 }];
   return zipSync(out);
@@ -3864,9 +3883,9 @@ function applyPageDecorDocx(bytes: Uint8Array, decor: PageDecor, widthPt: number
     const side = (name: string) => `<w:${name} w:val="${style}" w:sz="${sz}" w:space="${space}" w:color="${color}"/>`;
     const borders = `<w:pgBorders w:display="allPages" w:offsetFrom="text">`
       + `${side('top')}${side('left')}${side('bottom')}${side('right')}</w:pgBorders>`;
-    // w:sectPr has a fixed child order and pgBorders belongs after pgMar; put ahead of
+    // w:sectPr has a fixed child order and pgBorders belongs after pgMar and paperSrc; put ahead of
     // the header references, Word's reader drops those instead (probed in LibreOffice).
-    doc = doc.replace(/<w:pgMar\b[^>]*\/>/g, (m) => `${m}${borders}`);
+    doc = doc.replace(/<w:pgMar\b[^>]*\/>(?:<w:paperSrc\b[^>]*\/>)?/g, (m) => `${m}${borders}`);
   }
 
   files['word/document.xml'] = strToU8(doc);
@@ -5944,7 +5963,12 @@ export async function buildDocx(
     ...(justifyBeforeBreak ? [] : ['doNotExpandShiftReturn']),
     ...(spacingAtPageStart ? [] : ['suppressSpBfAfterPgBrk']),
   ]);
-  const marked = applyRecordLockDocx(applySectionMarksDocx(applyEmbeddedFontsDocx(applyFontClassesDocx(spaced, styles), fonts)), recordLock, docxProtection, restriction);
+  // A section past the sets shows the last one, as a section split from it does.
+  const sectioned = applySectCarriedDocx(spaced, groups.map((g, i) => ({
+    carried: g.section < hfSets.length ? setAt(g.section).docxSect : splitSect(setAt(g.section).docxSect),
+    first: i === 0, lead: groups.findIndex((x) => x.section === g.section) === i,
+  })), notesSettings);
+  const marked = applyRecordLockDocx(applySectionMarksDocx(applyEmbeddedFontsDocx(applyFontClassesDocx(sectioned, styles), fonts)), recordLock, docxProtection, restriction);
   if (isEmptyPageDecor(decor)) return patchPackedXml(orderDocxSettings(marked));
   const pt = (cm: number) => (cm / 2.54) * 72;
   return patchPackedXml(orderDocxSettings(applyPageDecorDocx(marked, decor,
