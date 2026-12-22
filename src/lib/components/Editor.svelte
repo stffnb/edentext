@@ -213,17 +213,6 @@ import type { PageVAlign } from '../storage/pageVAlign';
     refreshChapterStarts();
   });
 
-  // The page border wraps the header/footer band too (both word processors draw it
-  // so), starting at the zone's edge distance wherever any section has a zone.
-  let decorHfInsets = $derived({
-    headerCm: [headerDoc, headerFirstDoc, headerEvenDoc,
-      ...extraHfSections.flatMap((s) => [s.header, s.headerFirst, s.headerEven])]
-      .some((d) => d && !hfIsEmpty(d)) ? (hfDistances ?? DEFAULT_HF_DISTANCES).header : null,
-    footerCm: [footerDoc, footerFirstDoc, footerEvenDoc,
-      ...extraHfSections.flatMap((s) => [s.footer, s.footerFirst, s.footerEven])]
-      .some((d) => d && !hfIsEmpty(d)) ? (hfDistances ?? DEFAULT_HF_DISTANCES).footer : null,
-  });
-
   // Apply the page margins + orientation to the :root CSS vars (visual padding,
   // page dimensions, and pagination all read these). DOM-only, safe in effects.
   $effect(() => {
@@ -462,6 +451,20 @@ import type { PageVAlign } from '../storage/pageVAlign';
     return [doc, ...own.map((s) => lookOf(s, doc))];
   });
   let lookAt = $derived((section: number) => looks?.[Math.min(section, looks.length - 1)]);
+  // Where a page's header and footer band begin, null without one. The border wraps the band
+  // on every page of a section that has one, a title page without a header too, at the
+  // section's own distances (measured in LibreOffice).
+  let zoneEdgesAt = $derived((page: number): { headerCm: number | null; footerCm: number | null } => {
+    const i = Math.min(pageBoxes[page - 1]?.section ?? 0, extraHfSections.length);
+    const s = i > 0 ? extraHfSections[i - 1] : null;
+    const first = page === (i === 0 ? 1 : sectionStartPages[i - 1] ?? 1);
+    const d = (first ? s?.distancesFirst ?? s?.distances : s?.distances) ?? hfDistances ?? DEFAULT_HF_DISTANCES;
+    const z = s ?? { header: headerDoc, headerFirst: headerFirstDoc, headerEven: headerEvenDoc,
+      footer: footerDoc, footerFirst: footerFirstDoc, footerEven: footerEvenDoc, differentFirstPage, differentOddEven };
+    const any = (all: HfDoc, title: HfDoc, even: HfDoc) =>
+      [all, z.differentFirstPage && title, z.differentOddEven && even].some((doc) => doc && !hfIsEmpty(doc));
+    return { headerCm: any(z.header, z.headerFirst, z.headerEven) ? d.header : null, footerCm: any(z.footer, z.footerFirst, z.footerEven) ? d.footer : null };
+  });
   // A page's border is that of the section it starts with, not of one opening further down.
   let borderAt = $derived((page: number) => {
     let i = 0;
@@ -471,7 +474,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
     // A section opening further down a page has no first page of its own.
     const border = looks ? lookAt(i)!.border : pageDecor.border;
     const first = page === (i === 0 ? 1 : sectionStartPages[i - 1]);
-    return { border: borderOn(border, first) ? border : null, margins: marginsAt(page, looks ? i : undefined) };
+    return { border: borderOn(border, first) ? border : null, margins: marginsAt(page, looks ? i : undefined), zones: zoneEdgesAt(page) };
   });
   // The direction of each section's columns where it is not the document's (pageBreaks.ts).
   let sectionRtl = $derived(looks?.some((l) => l.rtl !== pageRtl) ? looks.map((l) => (l.rtl === pageRtl ? 'x' : l.rtl ? 'r' : 'l')).join(',') : '');
@@ -2472,7 +2475,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
       {/if}
       {#if !pageless}
         <PageSheetLayer {pageBoxes} {blankPages} />
-        <PageDecorLayer decor={pageDecor} {borderAt} {pageBoxes} {marginsAt} hfInsets={decorHfInsets} isLeft={leftPageAt} {blankPages} />
+        <PageDecorLayer decor={pageDecor} {borderAt} {pageBoxes} {marginsAt} isLeft={leftPageAt} {blankPages} />
         {#if foldMarks}
           <FoldMarkLayer {pageBoxes} />
         {/if}

@@ -6,19 +6,20 @@
   import { IDB_SRC, shownSrc } from '../storage/imageStore';
   import { normalizeColor } from '../utils/color';
 
+  type Zones = { headerCm: number | null; footerCm: number | null };
+
   // The page's border and watermark, one box per page — the background itself is a
   // custom property on .paper, which already paints the sheet. Geometry is unscaled
   // document px: the layer sits inside .paper, so the zoom transform covers it.
-  let { decor, borderAt, pageBoxes, marginsAt, hfInsets = { headerCm: null, footerCm: null }, isLeft = () => false, blankPages = [] }: {
+  let { decor, borderAt, pageBoxes, marginsAt, isLeft = () => false, blankPages = [] }: {
     decor: PageDecor;
-    /** A page's border and the margins it stands at: those of the section it starts with. */
-    borderAt: (page: number) => { border: PageBorder | null; margins: PageMargins };
+    /** A page's border, the margins it stands at (those of the section it starts with) and
+     *  where the page's header and footer band begin, which the border wraps. */
+    borderAt: (page: number) => { border: PageBorder | null; margins: PageMargins; zones: Zones };
     /** One box per page (Editor.svelte): a section on its own paper differs in size. */
     pageBoxes: { top: number; left: number; height: number; width: number }[];
     /** The margins of a page's own section. */
     marginsAt: (page: number) => PageMargins;
-    /** Zone edge distances where a header/footer exists — the border wraps the band. */
-    hfInsets?: { headerCm: number | null; footerCm: number | null };
     /** Whether a page is a left-hand one — its number is even, not its sheet. */
     isLeft?: (page: number) => boolean;
     /** Inserted blank pages: LibreOffice draws neither border nor watermark there (probed). */
@@ -36,15 +37,15 @@
   // processors wrap it, unless Word's w:bordersDoNotSurround* leave it out), so its edge
   // distance replaces the margin there. A border measured from the page's edge heeds neither.
   const linePt = (b: PageBorder) => (b.line === 'double' ? Math.max(b.widthPt, 2.25) : b.widthPt);
-  const inset = (border: PageBorder, m: PageMargins, page: number) => {
+  const inset = (border: PageBorder, m: PageMargins, zones: Zones, page: number) => {
     const gap = cmToPx(border.paddingCm);
     if (border.from === 'page') return { top: gap, bottom: gap, left: gap, right: gap };
     // The gap is clear space: the line stands outside it (measured in LibreOffice).
     const pad = gap + (linePt(border) * 96) / 72;
     const swap = m.mirrored === true && isLeft(page);
     return {
-      top: cmToPx((border.skipHeader ? null : hfInsets.headerCm) ?? m.top) - pad,
-      bottom: cmToPx((border.skipFooter ? null : hfInsets.footerCm) ?? m.bottom) - pad,
+      top: cmToPx((border.skipHeader ? null : zones.headerCm) ?? m.top) - pad,
+      bottom: cmToPx((border.skipFooter ? null : zones.footerCm) ?? m.bottom) - pad,
       left: cmToPx(swap ? m.right : m.left) - pad,
       right: cmToPx(swap ? m.left : m.right) - pad,
     };
@@ -71,9 +72,9 @@
   {#each pageBoxes as box, i}
     {@const p = i + 1}
     {@const blank = blankPages.includes(p)}
-    {@const { border, margins } = borderAt(p)}
+    {@const { border, margins, zones } = borderAt(p)}
     {#if border && !blank}
-      {@const ring = inset(border, margins, p)}
+      {@const ring = inset(border, margins, zones, p)}
       <div
         class="page-border"
         data-auto-line={normalizeColor(border.color) === '#000000' ? '' : null}
