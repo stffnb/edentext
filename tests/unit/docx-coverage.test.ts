@@ -177,8 +177,8 @@ const TABLE: Record<string, Row> = {
       'latentStyles/lsdException@name,locked,uiPriority,semiHidden,unhideWhenUsed,qFormat',
   },
   lvl: {
-    equivalent: 'lvlJc@,val',
-    visible: 'numFmt@format lvlRestart@,val isLgl lvlPicBulletId@,val',
+    equivalent: 'lvlJc@,val isLgl',
+    visible: 'numFmt@format lvlRestart@,val lvlPicBulletId@,val',
     rare: 'pStyle@,val suff@,val lvlText@val,null legacy@legacy,legacySpace,legacyIndent',
     untested: 'numFmt@val',
   },

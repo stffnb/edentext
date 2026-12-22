@@ -232,7 +232,10 @@ function multilevelRoot(ol: HTMLElement, root: HTMLElement): HTMLElement | null 
   let found: HTMLElement | null = null;
   for (let e: HTMLElement | null = ol; e && e !== root; e = e.parentElement) {
     if (e.tagName !== 'OL') continue;
-    if (e.getAttribute('data-eff-list-style') !== 'multilevel') break;
+    if (e.getAttribute('data-eff-list-style') !== 'multilevel') {
+      if (found && e.hasAttribute('data-chain-top')) found = e;
+      break;
+    }
     found = e;
   }
   return found;

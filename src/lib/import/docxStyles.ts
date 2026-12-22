@@ -103,6 +103,7 @@ export type LevelDef = {
   numFmt?: string; lvlText?: string; leftTwip?: number; hangingTwip?: number; start?: number;
   bulletFont?: string; rightAligned?: boolean; suffix?: string; run?: RunProps;
   pStyle?: string; // the paragraph style the level belongs to (w:lvl/w:pStyle)
+  legal?: boolean; // w:isLgl: every number of the label in digits
   picBulletId?: string; // w:lvlPicBulletId: the w:numPicBullet drawing the bullet
 };
 
@@ -610,6 +611,8 @@ export class DocxStyles {
         const lvlRPr = firstChild(lvl, 'rPr'), lvlRtl = lvlRPr && firstChild(lvlRPr, 'rtl');
         if (def.numFmt === 'decimal' && lvlRtl && !/^(0|false|off)$/.test(wVal(lvlRtl) ?? '')) def.numFmt = 'hindiNumbers';
         const txt = firstChild(lvl, 'lvlText'); if (txt) def.lvlText = wVal(txt) ?? undefined;
+        const lgl = firstChild(lvl, 'isLgl');
+        if (lgl && !/^(0|false|off)$/.test(wVal(lgl) ?? '')) def.legal = true;
         // An absent w:start is 0: LibreOffice numbers such a level from 0 (probed).
         const start = firstChild(lvl, 'start'); const n = start ? parseInt(wVal(start) ?? '', 10) : 0; if (Number.isFinite(n)) def.start = n;
         const ind = firstChild(lvl, 'pPr') && firstChild(firstChild(lvl, 'pPr')!, 'ind');

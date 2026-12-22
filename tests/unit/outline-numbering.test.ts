@@ -26,6 +26,20 @@ const outline: OutlineNumbering = [
   { format: 'A', prefix: '', suffix: ') ', displayLevels: 1, start: 2 },
 ];
 
+it('a level showing its parents in digits keeps that through both formats', async () => {
+  const legal: OutlineNumbering = [
+    { format: 'I', prefix: '', suffix: '. ', displayLevels: 1, start: 1 },
+    { format: 'A', prefix: '', suffix: ' ', displayLevels: 2, start: 1, legal: true },
+  ];
+  const labels = (o: OutlineNumbering | null) => [1, 2].map((l) => outlineLabel(o, l, [3, 2], formatOrdinal).trim());
+  expect(labels(legal)).toEqual(['III.', '3.2']);
+  const styles = { ...builtinStyleSheet(), outline: legal };
+  const doc = { type: 'doc', content: [1, 2].map((level) => ({ type: 'heading', attrs: { level }, content: [{ type: 'text', text: 'x' }] })) };
+  const margins = { top: 2, bottom: 2, left: 2, right: 2 };
+  expect(labels((await importOdt(await buildOdt(doc as never, margins, 'portrait', undefined, null, 'A4', styles))).styles!.outline!)).toEqual(['III.', '3.2']);
+  expect(labels(importDocx(await buildDocx(doc as never, margins, 'portrait', undefined, undefined, 'A4', styles)).styles!.outline!)).toEqual(['III.', '3.2']);
+});
+
 function odtWithOutline(): Uint8Array {
   const styles = `<?xml version="1.0"?><office:document-styles ${NS}><office:styles>
    <style:style style:name="Standard" style:family="paragraph"/>

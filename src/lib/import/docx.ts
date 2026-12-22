@@ -30,7 +30,7 @@ import { formatTabStops } from '../editor/extensions/tabStops';
 import { normalizeTextScale, type CapsMode, type Emphasis, type LineStyle, type Relief } from '../editor/extensions/textEffects';
 import type { TextAnimation, TextCombine } from '../utils/eastAsianLayout';
 import { builtinTableStyles, parseTableLook, resolveTableCell, tableLookAttr } from '../styles/tableStyles';
-import { formatOrdinal, listStart, numAffixAttrs, knownNumFormat, orderedTypeFromFormat, orderedTypeAttrAt, childCycle, ROOT_ORDERED_CYCLE, type OrderedCycle } from '../utils/orderedListTypes';
+import { chainTopAttrs, formatOrdinal, listStart, numAffixAttrs, knownNumFormat, orderedTypeFromFormat, orderedTypeAttrAt, childCycle, ROOT_ORDERED_CYCLE, type OrderedCycle } from '../utils/orderedListTypes';
 import { bulletCharAttr, bulletCharFromDocx } from '../utils/bulletListTypes';
 import { pictureBulletAttr, type PictureBullet } from '../utils/pictureBullet';
 import { DATE_FORMATS, TIME_FORMATS, docxPicture, findFormat, toDateValue } from '../utils/dateTime';
@@ -1453,8 +1453,13 @@ function makeListNode(ctx: Ctx, numId: number, ilvl: number, own: ItemIndent = E
     const chainBelow = ((ctx.styles.level(numId, 1).lvlText ?? '').match(/%\d/g) ?? []).length > 1;
     if (ilvl === 0 && chainBelow) {
       attrs.listStyleType = 'multilevel';
+      const key = orderedTypeFromFormat(wordFmtChar(def.legal ? 'decimal' : def.numFmt), lvlSuffix(def.lvlText));
+      const holder = /%\d/.exec(def.lvlText ?? '');
+      if (holder && placeholders === 1) {
+        Object.assign(attrs, chainTopAttrs(key, def.lvlText!.slice(0, holder.index), def.lvlText!.slice(holder.index + 2), !!ctx.styles.level(numId, 1).legal));
+      }
     } else if (placeholders <= 1) {
-      const key = orderedTypeFromFormat(wordFmtChar(def.numFmt), lvlSuffix(def.lvlText));
+      const key = orderedTypeFromFormat(wordFmtChar(def.legal ? 'decimal' : def.numFmt), lvlSuffix(def.lvlText));
       const attr = orderedTypeAttrAt(key, listBaseCycle(ctx, numId, ilvl));
       if (attr) attrs.listStyleType = attr;
       // The label's own text around the number: "(%1)", "§ %1".
@@ -1932,6 +1937,7 @@ function outlineFromDocx(ctx: Ctx): OutlineNumbering | null {
       suffix: (last ? text.slice((last.index ?? 0) + 2) : '') + (def.suffix === 'space' ? ' ' : ''),
       displayLevels: Math.max(1, holders.length),
       start: def.start ?? 1,
+      ...(def.legal ? { legal: true } : {}),
       ...(labelText && Object.keys(labelText).length ? { labelText } : {}),
       ...(indentCm ? { indentCm } : {}),
       ...(firstCm ? { firstIndentCm: firstCm } : {}),

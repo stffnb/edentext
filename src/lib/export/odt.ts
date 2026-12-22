@@ -56,7 +56,7 @@ import { SHAPES, asStrokeDash, dashBorder, ODF_DASH, asFillGradient, asOpacity, 
 import { normalizeLeader, parseTabStops } from '../editor/extensions/tabStops';
 import { normalizeDropCap } from '../editor/extensions/dropCap';
 import { charStyleProps, listMarkerFormat, type MarkerFormat } from '../editor/extensions/listMarker';
-import { orderedTypeDef, effectiveOrderedDef, odfNumFormatAttrs, effectiveOrderedDefAt, childCycle, formatOrdinal, ROOT_ORDERED_CYCLE, type OrderedCycle } from '../utils/orderedListTypes';
+import { chainTopKey, orderedTypeDef, effectiveOrderedDef, odfNumFormatAttrs, effectiveOrderedDefAt, childCycle, formatOrdinal, ROOT_ORDERED_CYCLE, type OrderedCycle } from '../utils/orderedListTypes';
 import { indexSeqCategory, odfSeqName, seqCategoryOf, sequenceFieldText, stampSeqNames, type SeqCategory } from '../editor/extensions/caption';
 import { controlText, showsPlaceholder, isLegacyField, EMPTY_FORM_TEXT, type ContentControlAttrs } from '../editor/extensions/contentControl';
 import { isCrossRefFormat, isCrossRefKind, type CrossRefFormat, type CrossRefKind } from '../editor/extensions/crossReference';
@@ -2294,7 +2294,7 @@ function paraStyleProps(style: ParaStyle): string[] {
 type CellListItem = { parts: ({ kind: 'paragraph'; style: ParaStyle; level: number | null } | CellListBlock)[]; labelless?: boolean };
 // listStyleType is the ordered list's raw attr (null = depth default / inherited
 // multilevel chain); bulletChar the bullet list's marker attr (null = default cycle).
-type CellListBlock = { kind: 'list'; ordered: boolean; start: number | null; continues: boolean; listStyleType: string | null; bulletChar: string | null; items: CellListItem[] };
+type CellListBlock = { kind: 'list'; ordered: boolean; start: number | null; continues: boolean; listStyleType: string | null; affixes?: Pick<OrderedFmt, 'numPrefix'> & { numSuffix?: string }; chainTop?: OrderedFmt; bulletChar: string | null; items: CellListItem[] };
 type CellBlock =
   | { kind: 'paragraph'; style: ParaStyle }
   | { kind: 'heading'; level: number; style: ParaStyle }
@@ -3325,6 +3325,7 @@ function outlineStyleXml(outline: OutlineNumbering | null | undefined): string {
     }
     if (level.prefix) attrs['style:num-prefix'] = escapeXml(level.prefix);
     if (level.displayLevels > 1) attrs['text:display-levels'] = String(level.displayLevels);
+    if (level.legal) attrs['loext:is-legal'] = 'true';
     if (level.start !== 1) attrs['text:start-value'] = String(level.start);
     if (level.charStyle) attrs['text:style-name'] = escapeXml(odfStyleName(level.charStyle));
     const tag = setTagAttrs('<text:outline-level-style/>', attrs);
@@ -3486,6 +3487,13 @@ const DEFAULT_ORDERED_FMTS: OrderedFmt[] = Array.from({ length: MAX_LIST_LEVELS 
   return { numFormat: d.numFormat, numSuffix: d.numSuffix };
 });
 const MULTILEVEL_FMTS: OrderedFmt[] = Array.from({ length: MAX_LIST_LEVELS }, () => ({ numFormat: '1', numSuffix: '.' }));
+// The chain under a list whose own level shows something else ("Article I." over "1.1.").
+const chainFmtsUnder = (top?: OrderedFmt): OrderedFmt[] => (top ? [top, ...MULTILEVEL_FMTS.slice(1)] : MULTILEVEL_FMTS);
+const chainFmts = (list: TiptapNode, style: ListStyle | null): OrderedFmt[] =>
+  chainFmtsUnder(chainTopKey(list.attrs) ? effOrderedFmt(list, ROOT_ORDERED_CYCLE, style, 1) : undefined);
+// LibreOffice's name for a level showing its whole chain in digits.
+const chainAttrs = (level: number, fmts: OrderedFmt[]): string => (level > 1
+  ? ` text:display-levels="${level}"${fmts[0].numFormat !== '1' ? ' loext:is-legal="true"' : ''}` : '');
 // The default bullet of each of ODF's ten levels: the depth cycle, repeated.
 const LEVEL_BULLETS = Array.from({ length: MAX_LIST_LEVELS }, (_, i) => defaultBulletChar(i));
 
@@ -3506,7 +3514,7 @@ function effOrderedKey(list: TiptapNode, style: ListStyle | null, depth: number)
 function effOrderedFmt(list: TiptapNode, cycle: OrderedCycle, style: ListStyle | null = null, depth = 0): OrderedFmt {
   const eff = effectiveListLevel(list.attrs ?? {}, list.type === 'orderedList', style, depth);
   const key = eff.listStyleType;
-  const def = effectiveOrderedDefAt(key === 'multilevel' ? 'decimal' : key, cycle);
+  const def = effectiveOrderedDefAt(chainTopKey(list.attrs) ?? (key === 'multilevel' ? 'decimal' : key), cycle);
   return {
     numFormat: def.numFormat,
     numSuffix: eff.numSuffix ?? def.numSuffix,
@@ -3652,7 +3660,7 @@ function collectOrderedListFormats(node: TiptapNode, result: (OlStyleFix | null)
     } else if (child.type === 'orderedList') {
       const style = listStyleOf(child);
       if (effOrderedKey(child, style, 1) === 'multilevel') {
-        result.push({ fmts: MULTILEVEL_FMTS, multilevel: true });
+        result.push({ fmts: chainFmts(child, style), multilevel: true });
       } else {
         const vec = orderedFmtVector(child, 1, DEFAULT_ORDERED_FMTS, ROOT_ORDERED_CYCLE, style);
         // odf-kit's own output is all-decimal; only an all-"1." vector needs no rewrite.
@@ -3680,7 +3688,7 @@ function applyOrderedListFormats(odtBytes: Uint8Array, formats: (OlStyleFix | nu
         /(<text:list-level-style-number text:level=")(\d+)(" style:num-format=")[^"]*(" style:num-suffix=")[^"]*(")/g,
         (_mm, a: string, lvl: string) => {
           const f = fix.fmts[+lvl - 1] ?? DEFAULT_ORDERED_FMTS[+lvl - 1];
-          const disp = fix.multilevel && +lvl > 1 ? ` text:display-levels="${lvl}"` : '';
+          const disp = fix.multilevel ? chainAttrs(+lvl, fix.fmts) : '';
           return `${a}${lvl}" ${odfNumFormatAttrs(f.numFormat)}${affixAttrs(f)}${disp}`;
         },
       ) +
@@ -3995,7 +4003,7 @@ function listDefOf(node: TiptapNode, depth: number, cycle: OrderedCycle, baseCha
   return {
     kinds,
     multilevel,
-    fmts: multilevel ? MULTILEVEL_FMTS : orderedFmtVector(node, depth, baseFmts, cycle, style),
+    fmts: multilevel ? chainFmts(node, style) : orderedFmtVector(node, depth, baseFmts, cycle, style),
     bulletChars: bulletCharVector(node, depth, baseChars, style),
   };
 }
@@ -4183,7 +4191,7 @@ function buildCellListStyle(
   ordered: boolean,
   opts: { fmts?: OrderedFmt[]; multilevel?: boolean; bulletChars?: string[]; kinds?: LevelKind[] } = {},
 ): string {
-  const fmts = opts.multilevel ? MULTILEVEL_FMTS : opts.fmts ?? MULTILEVEL_FMTS;
+  const fmts = opts.fmts ?? MULTILEVEL_FMTS;
   const bulletChars = opts.bulletChars ?? LEVEL_BULLETS;
   let levels = '';
   for (let level = 1; level <= MAX_LIST_LEVELS; level++) {
@@ -4193,7 +4201,7 @@ function buildCellListStyle(
     const labelAlign = `<style:list-level-properties text:list-level-position-and-space-mode="label-alignment"><style:list-level-label-alignment text:label-followed-by="listtab" text:list-tab-stop-position="${marginLeft}" fo:text-indent="${textIndent}" fo:margin-left="${marginLeft}"/></style:list-level-properties>`;
     if (opts.kinds ? opts.kinds[(level - 1) % opts.kinds.length] === 'number' : ordered) {
       const f = fmts[(level - 1) % fmts.length];
-      const disp = opts.multilevel && level > 1 ? ` text:display-levels="${level}"` : '';
+      const disp = opts.multilevel ? chainAttrs(level, fmts) : '';
       levels += `<text:list-level-style-number text:level="${level}" ${odfNumFormatAttrs(f.numFormat)}${affixAttrs(f)}${disp}>${labelAlign}</text:list-level-style-number>`;
     } else {
       const ch = escapeXml(bulletChars[(level - 1) % bulletChars.length]);
@@ -4270,15 +4278,15 @@ function applyCellBlocks(odtBytes: Uint8Array, cellBlocks: CellBlock[][]): Uint8
   // One minted style per distinct numbering format (first = CELL_LIST_NUMBER_STYLE,
   // further ones counter-suffixed). The multilevel chain shares one style: nested lists
   // reference the same name, and their nesting depth selects the display-levels def.
-  const numberStyles: { name: string; numFormat: string; numSuffix: string; multilevel?: boolean }[] = [];
+  const numberStyles: { name: string; fmts: OrderedFmt[]; multilevel: boolean }[] = [];
   const numberStyleByKey = new Map<string, string>();
-  const numberStyleFor = (numFormat: string, numSuffix: string, multilevel = false): string => {
-    const key = multilevel ? 'ML' : `${numFormat}|${numSuffix}`;
+  const numberStyleFor = (fmts: OrderedFmt[], multilevel = false): string => {
+    const key = `${multilevel ? 'ML' : ''}${JSON.stringify(fmts[0])}`;
     let name = numberStyleByKey.get(key);
     if (!name) {
       name = numberStyleByKey.size === 0 ? CELL_LIST_NUMBER_STYLE : `${CELL_LIST_NUMBER_STYLE}${numberStyleByKey.size}`;
       numberStyleByKey.set(key, name);
-      numberStyles.push({ name, numFormat, numSuffix, multilevel });
+      numberStyles.push({ name, fmts, multilevel });
     }
     return name;
   };
@@ -4286,17 +4294,17 @@ function applyCellBlocks(odtBytes: Uint8Array, cellBlocks: CellBlock[][]): Uint8
   // Each <text:list> (root or nested) carries its own type-based style-name, so mixed
   // bullet/number nesting renders correctly; indent comes from nesting depth. One
   // segment consumed per list item, DFS order (matching buildCellContent).
-  const buildList = (list: CellListBlock, segments: string[], cur: { i: number }, depth = 1, mlGov = false, cycle: OrderedCycle = ROOT_ORDERED_CYCLE, link = ''): string => {
+  const buildList = (list: CellListBlock, segments: string[], cur: { i: number }, depth = 1, mlGov: OrderedFmt[] | null = null, cycle: OrderedCycle = ROOT_ORDERED_CYCLE, link = ''): string => {
     const isBullet = !list.ordered;
-    const ml = !isBullet && (list.listStyleType === 'multilevel' || (mlGov && !list.listStyleType));
+    const ml = isBullet ? null : list.listStyleType === 'multilevel' ? chainFmtsUnder(list.chainTop) : list.listStyleType ? null : mlGov;
     let listStyle: string;
     if (isBullet) {
       listStyle = bulletStyleFor(list.bulletChar, depth);
     } else if (ml) {
-      listStyle = numberStyleFor('1', '.', true);
+      listStyle = numberStyleFor(ml, true);
     } else {
       const def = effectiveOrderedDefAt(list.listStyleType, cycle);
-      listStyle = numberStyleFor(def.numFormat, def.numSuffix);
+      listStyle = numberStyleFor(Array.from({ length: MAX_LIST_LEVELS }, () => ({ numFormat: def.numFormat, numSuffix: def.numSuffix, ...list.affixes })));
     }
     const cChild = childCycle(cycle, list.listStyleType, list.ordered);
     const paraParent = isBullet ? 'List_20_Bullet' : 'List_20_Number';
@@ -4341,7 +4349,7 @@ function applyCellBlocks(odtBytes: Uint8Array, cellBlocks: CellBlock[][]): Uint8
     let out = '';
     for (const [i, block] of blocks.entries()) {
       if (block.kind === 'list') {
-        out += buildList(block, segments, cur, 1, false, ROOT_ORDERED_CYCLE, links[i]);
+        out += buildList(block, segments, cur, 1, null, ROOT_ORDERED_CYCLE, links[i]);
       } else if (block.kind === 'heading') {
         const seg = segments[cur.i++] ?? '';
         const name = styleNameFor(`Heading_20_${block.level}`, block.style);
@@ -4381,8 +4389,8 @@ function applyCellBlocks(odtBytes: Uint8Array, cellBlocks: CellBlock[][]): Uint8
   for (const { name, chars } of bulletStyles) {
     additions.push(buildCellListStyle(name, false, { bulletChars: chars }));
   }
-  for (const { name, numFormat, numSuffix, multilevel } of numberStyles) {
-    additions.push(buildCellListStyle(name, true, { fmts: Array.from({ length: MAX_LIST_LEVELS }, () => ({ numFormat, numSuffix })), multilevel }));
+  for (const { name, fmts, multilevel } of numberStyles) {
+    additions.push(buildCellListStyle(name, true, { fmts, multilevel }));
   }
 
   if (additions.length) {
@@ -5479,7 +5487,9 @@ function buildCellContent(cell: TiptapNode, c: CellBuilder, force: TextProps = {
     const listStyleType = ordered && typeof listNode.attrs?.listStyleType === 'string' ? (listNode.attrs.listStyleType as string) : null;
     const bulletChar = ordered ? null
       : pictureBulletCharOf(listNode.attrs) ?? (typeof listNode.attrs?.bulletChar === 'string' ? (listNode.attrs.bulletChar as string) : null);
-    return { kind: 'list', ordered, start, continues: ordered && listNode.attrs?.continueNumbering === true, listStyleType, bulletChar, items };
+    return { kind: 'list', ordered, start, continues: ordered && listNode.attrs?.continueNumbering === true, listStyleType, bulletChar, items,
+      ...(chainTopKey(listNode.attrs) ? { chainTop: effOrderedFmt(listNode, ROOT_ORDERED_CYCLE) } : {}),
+      affixes: { ...(typeof listNode.attrs?.numPrefix === 'string' ? { numPrefix: listNode.attrs.numPrefix } : {}), ...(typeof listNode.attrs?.numSuffix === 'string' ? { numSuffix: listNode.attrs.numSuffix } : {}) } };
   };
 
   for (const block of cell.content ?? []) {

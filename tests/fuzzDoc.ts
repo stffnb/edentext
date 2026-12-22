@@ -645,6 +645,10 @@ function list(r: Rng, kind: 'bulletList' | 'orderedList', depth: number,
     if (kind === 'orderedList' && depth === 0 && !attrs.listStyleType && maybe(lookRng, 0.2)) {
       Object.assign(attrs, pick(lookRng, [{ numPrefix: 'Step ', numSuffix: ':' }, { numPrefix: '§ ', numSuffix: '' }]));
     }
+    // a chain under a list whose own level shows another label
+    else if (kind === 'orderedList' && depth === 0 && !attrs.listStyleType && maybe(lookRng, 0.15)) {
+      Object.assign(attrs, { listStyleType: 'multilevel' }, pick(lookRng, [{ chainTop: 'upper-roman', numPrefix: 'Article ' }, { chainTop: 'upper-alpha' }, {}]));
+    }
   }
   return { type: kind, ...(Object.keys(attrs).length ? { attrs } : {}), content: items };
 }
