@@ -14,8 +14,11 @@ const MEASURE = /^-?\d{1,6}(\.\d{1,3})?(%|mm|cm|in|pt|pc|pi)?$/;
 const NUMBER = /^-?\d{1,6}$/;
 const FLAG: Spec = {};
 const WIDTH: Spec = { a: { w: MEASURE, type: /^(dxa|pct|nil|auto)$/ }, need: ['w'] };
-const SHADING: Spec = { a: { val: /^[A-Za-z][A-Za-z0-9]{0,30}$/, color: HEX, fill: HEX }, need: ['val'] };
-const BORDER: Spec = { a: { val: /^[A-Za-z][A-Za-z0-9]{0,40}$/, sz: /^\d{1,3}$/, space: /^\d{1,2}$/, color: HEX }, need: ['val'] };
+// ST_Shd, and ST_Border without its page art: a value outside them makes a file invalid.
+const PATTERN = /^(nil|clear|solid|(horz|vert|reverseDiag|diag)Stripe|(horz|diag)Cross|thin(Horz|Vert|ReverseDiag|Diag)Stripe|thin(Horz|Diag)Cross|pct(5|10|12|15|20|25|30|35|37|40|45|50|55|60|62|65|70|75|80|85|87|90|95))$/;
+const LINE = /^(nil|none|single|thick|double|dotted|dashed|dotDash|dotDotDash|triple|(thinThick|thickThin|thinThickThin)(Small|Medium|Large)Gap|wave|doubleWave|dashSmallGap|dashDotStroked|threeDEmboss|threeDEngrave|outset|inset)$/;
+const SHADING: Spec = { a: { val: PATTERN, color: HEX, fill: HEX }, need: ['val'] };
+const BORDER: Spec = { a: { val: LINE, sz: /^\d{1,3}$/, space: /^\d{1,2}$/, color: HEX }, need: ['val'] };
 const JC: Spec = { a: { val: /^(left|start|center|right|end)$/ }, need: ['val'] };
 const sides = (names: string, spec: Spec) => ({ c: Object.fromEntries(names.split(' ').map((n) => [n, spec])) });
 

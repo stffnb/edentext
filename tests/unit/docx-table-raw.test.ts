@@ -86,6 +86,8 @@ describe('table properties the editor does not draw', () => {
 
   it('take only listed names and plain values', () => {
     open(FILE);
+    for (const val of ['foo', 'pct11', 'thinhorzStripe']) expect([val, normalizeTableRaw('table', [{ n: 'shd', a: { val } }])]).toEqual([val, null]);
+    for (const val of ['foo', 'apples']) expect([val, normalizeTableRaw('cell', [{ n: 'tcBorders', c: [{ n: 'insideH', a: { val } }] }])]).toEqual([val, null]);
     const bad = [{ n: 'shd', a: { val: '"/><w:x', fill: 'red' } }, { n: 'altChunk', a: { id: 'rId1' } }, { n: 'vAlign', a: { val: 'both', x: '1' } }, null, { n: '__proto__' }];
     expect(normalizeTableRaw('cell', JSON.stringify(bad))).toEqual([{ n: 'vAlign', a: { val: 'both' } }]);
     expect(normalizeTableRaw('cell', '{')).toBeNull();
