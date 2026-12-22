@@ -8,14 +8,15 @@ import type { OrderedTypeDef } from '../utils/orderedListTypes';
 import type { TextProps } from './styleSheet';
 
 // The list formats, CJK ones included: WPS numbers chapters 一、二、三 by default.
-export type OutlineFormat = OrderedTypeDef['numFormat'];
+export type OutlineFormat = Exclude<OrderedTypeDef['numFormat'], ''>;
 
 export type OutlineLevel = {
   // 'none' = this level is unnumbered, which is how both products switch a level off.
   format: OutlineFormat | 'none';
   prefix: string;
   suffix: string;
-  // How many levels the label shows: 1 → "2", 3 → "2.1.4" (ODF text:display-levels).
+  // How many levels the label shows: 1 → "2", 3 → "2.1.4" (ODF text:display-levels). 0 → no
+  // number, the label being the prefix and suffix; a level with a format still counts.
   displayLevels: number;
   start: number;
   // Every number of this level's label in digits, whatever its level counts in (w:isLgl).
@@ -68,11 +69,14 @@ export function chapterOutline({ before, after }: { before: string; after: strin
 
 export function outlineLevelAt(outline: OutlineNumbering | null | undefined, level: number): OutlineLevel | null {
   const l = outline?.[level - 1];
-  return l && l.format !== 'none' ? l : null;
+  return l && showsLabel(l) ? l : null;
 }
 
+/** Whether a level sets a label, if only a fixed text, and its place in front of the title. */
+export const showsLabel = (l: OutlineLevel | null | undefined): boolean => !!l && (l.format !== 'none' || l.displayLevels === 0);
+
 export function outlineIsEmpty(outline: OutlineNumbering | null | undefined): boolean {
-  return !outline?.some((l) => l.format !== 'none');
+  return !outline?.some(showsLabel);
 }
 
 // The lists' counter styles (editor.css), plus capitals for upper Cyrillic chapters.
@@ -101,6 +105,10 @@ const LOOSE = ':not(:is(td, th, li, .frame-node) *)';
 function labelContent(outline: OutlineNumbering, level: number): string | null {
   const own = outlineLevelAt(outline, level);
   if (!own) return null;
+  // No-break spaces: a trailing one hangs at the end of the label's box and would take
+  // the gap the file puts between label and title out of the measurement.
+  const gap = (s: string) => quote(s.replace(/ /g, '\u00a0'));
+  if (own.displayLevels === 0) return gap(own.prefix + own.suffix);
   const from = Math.max(1, level - Math.max(1, own.displayLevels) + 1);
   const parts: string[] = [];
   for (let l = from; l <= level; l++) {
@@ -112,9 +120,6 @@ function labelContent(outline: OutlineNumbering, level: number): string | null {
     parts.push(`counter(${COUNTER(l)}, ${CSS_STYLE[own.legal ? '1' : at.format]})`);
   }
   if (!parts.length) return null;
-  // No-break spaces: a trailing one hangs at the end of the label's box and would take
-  // the gap the file puts between label and title out of the measurement.
-  const gap = (s: string) => quote(s.replace(/ /g, '\u00a0'));
   return [own.prefix ? gap(own.prefix) : '', ...parts, gap(own.suffix || ' ')]
     .filter(Boolean).join(' ');
 }
@@ -128,6 +133,7 @@ export function outlineLabel(
   if (!outline) return '';
   const own = outlineLevelAt(outline, level);
   if (!own) return '';
+  if (own.displayLevels === 0) return own.prefix + own.suffix;
   const from = Math.max(1, level - Math.max(1, own.displayLevels) + 1);
   const parts: string[] = [];
   for (let l = from; l <= level; l++) {
@@ -153,17 +159,17 @@ export function outlineCss(
   const resets = levels
     .map((l, i) => (l.format === 'none' ? '' : `${COUNTER(i + 1)} ${Math.max(0, (l.start ?? 1) - 1)}`))
     .filter(Boolean).join(' ');
-  rules.push(`.paper .tiptap {\n  counter-reset: ${resets};\n}`);
+  if (resets) rules.push(`.paper .tiptap {\n  counter-reset: ${resets};\n}`);
   for (let level = 1; level <= Math.min(MAX_OUTLINE_LEVELS, levels.length); level++) {
     const own = levels[level - 1];
-    if (!own || own.format === 'none') continue;
+    if (!own || !showsLabel(own)) continue;
     const head = `.paper .tiptap h${level}${LOOSE}`;
     const deeper = levels
       .map((l, i) => (i + 1 > level && l.format !== 'none' ? `${COUNTER(i + 1)} ${Math.max(0, (l.start ?? 1) - 1)}` : ''))
       .filter(Boolean).join(' ');
     // counter-set, not -reset: a reset on a later sibling opens a counter of its own that
     // the headings after it do not increment (probed in Chromium), a set rewinds theirs.
-    const block = [`counter-increment: ${COUNTER(level)}`];
+    const block = own.format === 'none' ? [] : [`counter-increment: ${COUNTER(level)}`];
     if (deeper) block.push(`counter-set: ${deeper}`);
     // The label hangs out of the paragraph's indent, so a title that wraps lines up
     // under itself — plus the section inset, which .tiptap's padding can't draw.
@@ -171,7 +177,7 @@ export function outlineCss(
     const first = own.firstIndentCm ?? 0;
     if (indent) block.push(`margin-inline-start: calc(var(--sec-inset-start, 0px) + ${cm(indent)} + var(--box-hang, 0px))`, `--ind: ${cm(indent)}`);
     if (first) block.push(`text-indent: ${cm(first)}`, `--indent-first: ${cm(first)}`);
-    rules.push(`${head} {\n  ${block.join(';\n  ')};\n}`);
+    if (block.length) rules.push(`${head} {\n  ${block.join(';\n  ')};\n}`);
 
     const content = labelContent(levels, level);
     if (!content) continue;

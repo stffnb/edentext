@@ -18,10 +18,10 @@ import { paraHides, runHidden } from '../editor/extensions/hiddenText';
 import { fillEmphasis, wrapEmphasis } from '../editor/extensions/emphasisMarks';
 import { blockText } from '../editor/extensions/outline';
 import { columnPercents } from '../editor/extensions/tableView';
-import { effectiveOrderedDef, formatOrdinal } from '../utils/orderedListTypes';
+import { effectiveOrderedDef, formatOrdinal, NO_NUMBER } from '../utils/orderedListTypes';
 import { defaultBulletChar } from '../utils/bulletListTypes';
 import { styleSheet } from '../styles/sheet.svelte';
-import { outlineLabel } from '../styles/outlineNumbering';
+import { outlineLabel, showsLabel } from '../styles/outlineNumbering';
 import { deriveFilename } from '../storage/documentName';
 import { featureFace } from '../fonts/fontFeatureSupport';
 import { desktopPrintToPdf } from '../storage/desktopFiles';
@@ -232,7 +232,10 @@ function multilevelRoot(ol: HTMLElement, root: HTMLElement): HTMLElement | null 
   let found: HTMLElement | null = null;
   for (let e: HTMLElement | null = ol; e && e !== root; e = e.parentElement) {
     if (e.tagName !== 'OL') continue;
-    if (e.getAttribute('data-eff-list-style') !== 'multilevel') {
+    const style = e.getAttribute('data-eff-list-style');
+    // A level showing no number leaves the chain through it unbroken.
+    if (style === NO_NUMBER && found && !e.hasAttribute('data-chain-top')) continue;
+    if (style !== 'multilevel') {
       if (found && e.hasAttribute('data-chain-top')) found = e;
       break;
     }
@@ -323,7 +326,7 @@ function materializeOutlineLabels(root: HTMLElement): void {
   for (const h of Array.from(heads)) {
     if (h.closest('td, th, li, .frame-node')) continue;
     const level = Number(h.tagName.slice(1));
-    if (!levels[level - 1] || levels[level - 1].format === 'none') continue;
+    if (!showsLabel(levels[level - 1])) continue;
     counts[level - 1] = (counts[level - 1] ?? (levels[level - 1].start ?? 1) - 1) + 1;
     for (let d = level; d < levels.length; d++) counts[d] = (levels[d]?.start ?? 1) - 1;
     const label = outlineLabel(levels, level, counts, formatOrdinal).replace(/ /g, '\u00a0');

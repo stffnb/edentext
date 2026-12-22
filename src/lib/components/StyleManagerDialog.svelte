@@ -18,13 +18,13 @@
     putStyle, putTableStyle, renameStyle, resetStyle, setOutline, setStyleSheet, styleSheet,
   } from '../styles/sheet.svelte';
   import {
-    chapterOutline, decimalOutline, DEFAULT_OUTLINE_LEVEL, romanOutline, MAX_OUTLINE_LEVELS, outlineIsEmpty, outlineLabel,
+    chapterOutline, decimalOutline, DEFAULT_OUTLINE_LEVEL, romanOutline, MAX_OUTLINE_LEVELS, outlineIsEmpty, outlineLabel, showsLabel,
     type OutlineFormat, type OutlineLevel,
   } from '../styles/outlineNumbering';
   import { formatLength, lengthAttrs, parseLength, withUnit } from '../i18n/lengthUnit.svelte';
   import { listLevelMarker, listStyleMarginCm, MAX_LIST_LEVELS, type ListLevelStyle, type ListStyle } from '../styles/listStyles';
   import { listStyleNameAt } from '../editor/extensions/listStyle';
-  import { formatOrdinal, numAffixes, orderedTypeDef, orderedTypesFor, sampleDir } from '../utils/orderedListTypes';
+  import { formatOrdinal, NO_NUMBER, numAffixes, orderedTypeDef, orderedTypesFor, sampleDir } from '../utils/orderedListTypes';
   import { ltrIsland } from '../i18n/shortcut';
   import { BULLET_TYPES } from '../utils/bulletListTypes';
   import {
@@ -189,7 +189,7 @@
   // One entry per number format; the current one stays even where its script is hidden.
   let outlineFormats = $derived.by(() => {
     const seen = new Map<OutlineFormat, string>();
-    for (const o of orderedTypesFor(scripts, null, true)) if (!o.multilevel && !seen.has(o.numFormat)) seen.set(o.numFormat, o.label);
+    for (const o of orderedTypesFor(scripts, null, true)) if (o.numFormat && !o.multilevel && !seen.has(o.numFormat)) seen.set(o.numFormat, o.label);
     if (oLevel.format !== 'none' && !seen.has(oLevel.format)) seen.set(oLevel.format, oLevel.format);
     return [...seen];
   });
@@ -204,7 +204,7 @@
     }
     if (!('start' in patch)) delete next.docx;
     levels[outlineIdx] = next;
-    while (levels.length && levels[levels.length - 1].format === 'none') levels.pop();
+    while (levels.length && !showsLabel(levels[levels.length - 1])) levels.pop();
     setOutline(outlineIsEmpty(levels) ? null : levels);
   }
 
@@ -718,7 +718,7 @@
 
           <div class="row">
             <label>{t().styles.outline.number}
-              <select value={oLevel.format} onchange={(e) => editOutline({ format: e.currentTarget.value as OutlineLevel['format'] })}>
+              <select value={oLevel.format} onchange={(e) => editOutline({ format: e.currentTarget.value as OutlineLevel['format'], ...(oLevel.displayLevels ? {} : { displayLevels: 1, prefix: '', suffix: '' }) })}>
                 <option value="none">{t().styles.outline.none}</option>
                 {#each outlineFormats as [format, label]}
                   <option value={format}>{label}</option>
@@ -815,7 +815,7 @@
                 <select
                   value={lLevel.numType ?? 'decimal'}
                   disabled={!!lStyle.multilevel}
-                  onchange={(e) => editLevel({ numType: e.currentTarget.value as ListLevelStyle['numType'] })}
+                  onchange={(e) => editLevel({ numType: e.currentTarget.value as ListLevelStyle['numType'], ...(lLevel.numType === NO_NUMBER ? { numPrefix: undefined, numSuffix: undefined } : {}) })}
                 >
                   {#each orderedTypesFor(scripts, lLevel.numType, true).filter((o) => !o.multilevel) as o}
                     <option value={o.key}>{sampleDir(o) === 'ltr' ? `${ltrIsland(o.preview)} — ${ltrIsland(o.label)}` : `${o.preview} — ${o.label}`}</option>

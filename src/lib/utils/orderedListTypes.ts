@@ -22,7 +22,8 @@ export type OrderedListType =
   | 'arabic-abjad' | 'arabic-abjad-paren'
   | 'hangul' | 'hangul-paren' | 'hangul-consonant' | 'hangul-consonant-paren'
   | 'korean-counting' | 'korean-legal'
-  | 'multilevel';
+  | 'multilevel'
+  | 'none';
 
 export const DEFAULT_ORDERED_TYPE: OrderedListType = 'decimal';
 
@@ -61,7 +62,7 @@ export interface OrderedTypeDef {
   preview: string; // a single marker shown in the dropdown, e.g. "1." or "a)"
   // ODF style:num-format. LibreOffice spells the CJK formats as the whole sequence,
   // not as one character — probed, it drops a bare '一' back to decimal.
-  numFormat: '1' | 'a' | 'A' | 'i' | 'I' | LetterSyncFormat | CyrillicNumFormat | CjkNumFormat | ArabicNumFormat | KoreanNumFormat;
+  numFormat: '1' | 'a' | 'A' | 'i' | 'I' | LetterSyncFormat | CyrillicNumFormat | CjkNumFormat | ArabicNumFormat | KoreanNumFormat | '';
   numSuffix: '.' | ')' | '、' | ''; // ODF style:num-suffix
   // Legal/outline numbering (1., 1.1., 1.2.1. …): each level shows the parent chain.
   // ODF text:display-levels, DOCX "%1.%2." lvlText, CSS counters() markers.
@@ -119,7 +120,12 @@ export const ORDERED_LIST_TYPES: OrderedTypeDef[] = [
   { key: 'arabic-abjad-paren', label: 'ا), ب), ج)', preview: 'ا)', numFormat: 'ا, ب, ج, ...', numSuffix: ')', script: 'arabic' },
 ];
 
-const BY_KEY = new Map<string, OrderedTypeDef>(ORDERED_LIST_TYPES.map(t => [t.key, t]));
+// A level that shows no number, only the list's own label text (`numPrefix`) or nothing.
+// Its items still count, for a chain below it. Files bring it; no menu offers it.
+export const NO_NUMBER = 'none';
+const NO_NUMBER_DEF: OrderedTypeDef = { key: NO_NUMBER, label: '', preview: '', numFormat: '', numSuffix: '' };
+
+const BY_KEY = new Map<string, OrderedTypeDef>([...ORDERED_LIST_TYPES, NO_NUMBER_DEF].map(t => [t.key, t]));
 
 // A list's own label text around the number ("(1)", "§ 1"), as the `numPrefix`/`numSuffix`
 // attrs: only what the type's own label does not already say. A script's type keeps its
@@ -209,7 +215,7 @@ export function defaultOrderedTypeAt(cycle: OrderedCycle): OrderedListType {
 // parent re-anchors both slot and suffix to its own, so a level-1 "a., b." makes level 2
 // default to i. and a level-1 "a)" makes it i) — others pass the context through.
 export function childCycle(parent: OrderedCycle, parentKey: string | null | undefined, parentOrdered: boolean): OrderedCycle {
-  if (parentOrdered && parentKey && parentKey !== 'multilevel') {
+  if (parentOrdered && parentKey && parentKey !== 'multilevel' && parentKey !== NO_NUMBER) {
     // The cycle only knows the two western suffixes; a CJK parent hands its children
     // the default one rather than its own 、.
     const suffix = orderedTypeDef(parentKey).numSuffix;
@@ -365,6 +371,7 @@ export function storedListJson<T>(json: T): T {
 
 export function formatOrdinal(n: number, numFormat: OrderedTypeDef['numFormat']): string {
   switch (numFormat) {
+    case '': return '';
     case 'a': return toLetters(n, LATIN);
     case 'A': return toLetters(n, LATIN).toUpperCase();
     case 'i': return toRoman(n);
@@ -400,9 +407,9 @@ const HALF_WIDTH_KANA: Record<string, CjkNumFormat> = {
 };
 
 // An ODF style:num-format the lists render, else null (a bullet, 'none', an unknown one).
-export function knownNumFormat(numFormat: string | null): OrderedTypeDef['numFormat'] | null {
+export function knownNumFormat(numFormat: string | null): Exclude<OrderedTypeDef['numFormat'], ''> | null {
   const f = HALF_WIDTH_KANA[numFormat ?? ''] ?? numFormat;
-  return ORDERED_LIST_TYPES.find(t => t.numFormat === f)?.numFormat ?? null;
+  return ORDERED_LIST_TYPES.find(t => t.numFormat === f)?.numFormat || null;
 }
 
 // Reverse lookup for the ODT importer: ODF numbering attrs → listStyleType key.

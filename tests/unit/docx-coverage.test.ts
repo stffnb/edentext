@@ -192,7 +192,7 @@ const TABLE: Record<string, Row> = {
   lvl: {
     equivalent: 'lvlJc@,val isLgl',
     visible: 'lvlPicBulletId@,val',
-    rare: 'pStyle@,val lvlText@val,null',
+    rare: 'pStyle@,val lvlText@null',
     untested: 'numFmt@val',
   },
   abstractNum: {

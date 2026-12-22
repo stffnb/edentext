@@ -5,7 +5,7 @@ import { Plugin, PluginKey, type EditorState, type Transaction } from '@tiptap/p
 import type { ResolvedPos } from '@tiptap/pm/model';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
-import { chainTopKey, childCycle, defaultOrderedTypeAt, formatOrdinal, listStart, orderedTypeDef, ownStart, ROOT_ORDERED_CYCLE, type OrderedCycle, type OrderedListType } from '../../utils/orderedListTypes';
+import { chainTopKey, childCycle, defaultOrderedTypeAt, formatOrdinal, listStart, NO_NUMBER, orderedTypeDef, ownStart, ROOT_ORDERED_CYCLE, type OrderedCycle, type OrderedListType } from '../../utils/orderedListTypes';
 import { sinkListItem } from '@tiptap/pm/schema-list';
 import { DOCX_LIST_LEVELS, effectiveListLevel } from '../../styles/listStyles';
 import type { ListStyle as ListStyleDef } from '../../styles/listStyles';
@@ -65,7 +65,8 @@ export function listStyleAttrs(doc: ProseMirrorNode, sheet: StyleSheet): { pos: 
           if (name === 'orderedList') attrs.start = String(eff.startAt);
           else css.push(`counter-reset: list-item ${eff.startAt - 1}`);
         }
-        nextMultilevel = type === 'multilevel';
+        // A level showing no number leaves the chain through it unbroken.
+        nextMultilevel = type === 'multilevel' || (type === NO_NUMBER && listMultilevel);
         // A style level's label text, drawn as orderedList.ts draws a node's own.
         if (typeof node.attrs.numPrefix !== 'string' && typeof node.attrs.numSuffix !== 'string' && type !== 'multilevel') {
           for (const [k, data, prop] of [['numPrefix', 'data-num-prefix', '--num-prefix'], ['numSuffix', 'data-num-suffix', '--num-suffix']] as const) {
@@ -152,6 +153,13 @@ export function listNumberAt(
     const start = implicit.get(listPos) ?? listStart(list.attrs.start, eff.startAt);
     // A chain below its top level counts in digits, the top's own format aside.
     const top = depth === chain.length ? chainTopKey(list.attrs) : null;
+    if ((top ?? type) === NO_NUMBER) {
+      // It counts for a chain below, but shows no number itself.
+      if (depth === chain.length) return null;
+      if (multilevel) parts.push(String(start + index));
+      cycle = childCycle(cycle, own as OrderedListType | null, true);
+      continue;
+    }
     parts.push(formatOrdinal(start + index, orderedTypeDef(top ?? type).numFormat));
     cycle = childCycle(cycle, own as OrderedListType | null, true);
     multilevel = type === 'multilevel';

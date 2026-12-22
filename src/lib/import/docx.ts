@@ -8,7 +8,7 @@ import { includeTextSource, withLink } from '../utils/linkedSections';
 import en from '../i18n/locales/en';
 import { readDocxSect } from '../storage/docxSection';
 import { DOCX_CARRIED_ATTRS, DOCX_CARRIED_SETTINGS, DOCX_COMPAT_MODELLED, WORD_COMPAT_URI, carriedFontsXml, carriedSettingsXml, compatModeEntry, orderedCompat } from '../storage/docxCompat';
-import { DocxStyles, parseRunProps, mergeRunProps, runFill, readNumPr, readSpacing, readTabStops, applyTabs, toggle as onOff, wordFmtChar, wVal, W, R, WP, A, B, WPS, WPG, MC, VML, O, W10, PKG_REL, IMPORT_NS, type RunProps, type ParaSpacing } from './docxStyles';
+import { DocxStyles, fixedLabel, parseRunProps, mergeRunProps, runFill, readNumPr, readSpacing, readTabStops, applyTabs, toggle as onOff, wordFmtChar, wVal, W, R, WP, A, B, WPS, WPG, MC, VML, O, W10, PKG_REL, IMPORT_NS, type RunProps, type ParaSpacing } from './docxStyles';
 import { ASIAN_SCRIPT_RE, COMPLEX_SCRIPT_RE, dominantScript } from '../utils/script';
 import { AUTO_COLOR } from '../utils/color';
 import { W14 } from '../utils/w14Effects';
@@ -21,7 +21,7 @@ import { ownControlAttrs } from '../editor/extensions/contentControl';
 import { isAllowedUri } from '@tiptap/extension-link';
 import { FOLD_MARK_NAME } from '../storage/foldMarks';
 import { builtinStyleSheet, DEFAULT_STYLE, lineMarkAttrs, lineValue, nameFontClass, screenFontName, styleLine, type FontClass, type ParaProps, type Style, type StyleLine, type StyleSheet, type TextProps } from '../styles/styleSheet';
-import { DEFAULT_OUTLINE_LEVEL, MAX_OUTLINE_LEVELS, type OutlineNumbering } from '../styles/outlineNumbering';
+import { DEFAULT_OUTLINE_LEVEL, MAX_OUTLINE_LEVELS, showsLabel, type OutlineNumbering } from '../styles/outlineNumbering';
 import { markerFormatFromText, pruneImportedMarkers } from '../editor/extensions/listMarker';
 import { MAX_LIST_LEVELS, type ListLevelStyle, type ListStyle } from '../styles/listStyles';
 import { HEADER_SHADE } from '../editor/extensions/tableHeaderRow';
@@ -37,7 +37,7 @@ import { normalizeTextScale, type CapsMode, type Emphasis, type LineStyle, type 
 import type { TextAnimation, TextCombine } from '../utils/eastAsianLayout';
 import { inHeadingFamily, isOwnDocxStyle } from '../styles/productStyles';
 import { builtinTableStyles, parseTableLook, resolveTableCell, tableLookAttr } from '../styles/tableStyles';
-import { chainTopAttrs, formatOrdinal, listStart, numAffixAttrs, knownNumFormat, orderedTypeFromFormat, orderedTypeAttrAt, childCycle, ROOT_ORDERED_CYCLE, type OrderedCycle } from '../utils/orderedListTypes';
+import { chainTopAttrs, formatOrdinal, listStart, NO_NUMBER, numAffixAttrs, knownNumFormat, orderedTypeFromFormat, orderedTypeAttrAt, childCycle, ROOT_ORDERED_CYCLE, type OrderedCycle } from '../utils/orderedListTypes';
 import { bulletCharAttr, bulletCharFromDocx } from '../utils/bulletListTypes';
 import { pictureBulletAttr, type PictureBullet } from '../utils/pictureBullet';
 import { DATE_FORMATS, TIME_FORMATS, docxPicture, findFormat, toDateValue } from '../utils/dateTime';
@@ -1394,7 +1394,7 @@ function listBaseCycle(ctx: Ctx, numId: number, ilvl: number): OrderedCycle {
   let cycle = ROOT_ORDERED_CYCLE;
   for (let l = 0; l < ilvl; l++) {
     const d = ctx.styles.level(numId, l);
-    const bullet = !d.numFmt || d.numFmt === 'bullet' || d.numFmt === 'none';
+    const bullet = !d.numFmt || d.numFmt === 'bullet' || d.numFmt === 'none' || fixedLabel(d) != null;
     const key = bullet ? null : orderedTypeFromFormat(wordFmtChar(d.numFmt), lvlSuffix(d.lvlText));
     cycle = childCycle(cycle, key, !bullet);
   }
@@ -1463,7 +1463,8 @@ function docxPictureBullets(ctx: Ctx): Map<string, PictureBullet> {
 
 function makeListNode(ctx: Ctx, numId: number, ilvl: number, own: ItemIndent = EMPTY_ITEM_INDENT): Node {
   const def = ctx.styles.level(numId, ilvl);
-  const bullet = !def.numFmt || def.numFmt === 'bullet' || def.numFmt === 'none';
+  const fixed = fixedLabel(def);
+  const bullet = fixed == null && (!def.numFmt || def.numFmt === 'bullet' || def.numFmt === 'none');
   // A linked numbering style travels as `listStyleName` on the outermost list; its
   // levels stay in the registry, so no per-level attrs are derived.
   const styleName = ctx.styles.numberingStyleOf(numId);
@@ -1485,8 +1486,14 @@ function makeListNode(ctx: Ctx, numId: number, ilvl: number, own: ItemIndent = E
     const placeholders = (def.lvlText?.match(/%\d/g) ?? []).length;
     // Multilevel chains ("%1.%2." lvlText below level 0): the attr sits on the top
     // list only; chain members stay attr-less.
-    const chainBelow = ((ctx.styles.level(numId, 1).lvlText ?? '').match(/%\d/g) ?? []).length > 1;
-    if (ilvl === 0 && chainBelow) {
+    let next = 1;
+    while (fixedLabel(ctx.styles.level(numId, next)) != null) next++;
+    const chainBelow = ((ctx.styles.level(numId, next).lvlText ?? '').match(/%\d/g) ?? []).length > 1;
+    if (fixed != null) {
+      if (ilvl === 0 && chainBelow) Object.assign(attrs, { listStyleType: 'multilevel', chainTop: NO_NUMBER });
+      else attrs.listStyleType = NO_NUMBER;
+      if (fixed) attrs.numPrefix = fixed;
+    } else if (ilvl === 0 && chainBelow) {
       attrs.listStyleType = 'multilevel';
       const key = orderedTypeFromFormat(wordFmtChar(def.legal ? 'decimal' : def.numFmt), lvlSuffix(def.lvlText));
       const holder = /%\d/.exec(def.lvlText ?? '');
@@ -1505,7 +1512,7 @@ function makeListNode(ctx: Ctx, numId: number, ilvl: number, own: ItemIndent = E
       const [, before, after] = /^(.*?)%\d.*%\d(.*)$/s.exec(def.lvlText!)!;
       Object.assign(attrs, numAffixAttrs('decimal', before, after));
     }
-    if (def.start != null && def.start !== 1) attrs.start = def.start;
+    if (def.start != null && def.start !== 1 && (fixed == null || chainBelow)) attrs.start = def.start;
   }
   const ownLeft = own.left ?? def.leftTwip;
   if (ownLeft != null) {
@@ -1937,7 +1944,10 @@ function outlineFromDocx(ctx: Ctx): OutlineNumbering | null {
     const np = ctx.styles.styleNumPr(styleId) ?? ctx.headingNumPr.get(level);
     const def = np && np.numId !== 0 ? ctx.styles.level(np.numId, np.ilvl) : null;
     // A format the editor lacks counts 1, 2, 3, as in a list; a bullet is no chapter number.
-    const format = def?.numFmt && !/^(bullet|none)$/.test(def.numFmt) ? knownNumFormat(wordFmtChar(def.numFmt)) : null;
+    const fixed = def && def.numFmt !== 'bullet' ? fixedLabel(def) : null;
+    const format = def?.numFmt && !/^(bullet|none)$/.test(def.numFmt) ? knownNumFormat(wordFmtChar(def.numFmt))
+      // An empty label still sets the heading's indent.
+      : fixed || (fixed === '' && (def?.leftTwip || def?.hangingTwip)) ? 'none' : null;
     if (!def || !format) { out.push({ ...DEFAULT_OUTLINE_LEVEL }); continue; }
     numbered = true;
     const text = def.lvlText ?? '';
@@ -1950,9 +1960,9 @@ function outlineFromDocx(ctx: Ctx): OutlineNumbering | null {
     const firstCm = def.hangingTwip != null ? round2(-twipToCm(def.hangingTwip)) : 0;
     out.push({
       format,
-      prefix: holders.length ? text.slice(0, holders[0].index) : '',
+      prefix: fixed ?? (holders.length ? text.slice(0, holders[0].index) : ''),
       suffix: (last ? text.slice((last.index ?? 0) + 2) : '') + (def.suffix === 'space' ? ' ' : ''),
-      displayLevels: Math.max(1, holders.length),
+      displayLevels: fixed != null ? 0 : Math.max(1, holders.length),
       start: ctx.styles.startOverride(np!.numId, np!.ilvl) ?? def.start ?? 1,
       ...(def.legal ? { legal: true } : {}),
       ...(def.carried ? { docx: def.carried } : {}),
@@ -1963,7 +1973,7 @@ function outlineFromDocx(ctx: Ctx): OutlineNumbering | null {
     });
   }
   // Trailing unnumbered levels carry nothing — a definition ends at its last number.
-  while (out.length && out[out.length - 1].format === 'none') out.pop();
+  while (out.length && !showsLabel(out[out.length - 1])) out.pop();
   return numbered ? out : null;
 }
 
@@ -2098,7 +2108,8 @@ function listStyleFromDocx(name: string, ctx: Ctx, numId: number, builtin?: bool
   for (let l = 0; l < MAX_LIST_LEVELS; l++) {
     const def = ctx.styles.level(numId, l);
     if (!Object.keys(def).length) break;
-    const bullet = !def.numFmt || def.numFmt === 'bullet' || def.numFmt === 'none';
+    const fixed = fixedLabel(def);
+    const bullet = fixed == null && (!def.numFmt || def.numFmt === 'bullet' || def.numFmt === 'none');
     const level: ListLevelStyle = { kind: bullet ? 'bullet' : 'number' };
     const leftCm = def.leftTwip != null ? twipToCm(def.leftTwip) : prevLeftCm + LIST_LEFT_STEP_CM;
     const extra = round2(leftCm - prevLeftCm - LIST_LEFT_STEP_CM);
@@ -2111,6 +2122,9 @@ function listStyleFromDocx(name: string, ctx: Ctx, numId: number, builtin?: bool
     if (bullet) {
       const ch = bulletCharFromDocx(def.lvlText, def.bulletFont);
       if (ch) level.bulletChar = ch;
+    } else if (fixed != null) {
+      level.numType = NO_NUMBER;
+      if (fixed) level.numPrefix = fixed;
     } else {
       if (((def.lvlText ?? '').match(/%\d/g) ?? []).length > 1) multilevel = true;
       const key = orderedTypeFromFormat(wordFmtChar(def.numFmt), lvlSuffix(def.lvlText));

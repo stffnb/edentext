@@ -106,7 +106,13 @@ function mapSymbolChar(char: string, font: string | null | undefined): string | 
 // DOCX w:lvlText + the level's w:rFonts font → Unicode char (null = default).
 export function bulletCharFromDocx(lvlText: string | undefined, font: string | undefined): string | null {
   if (!lvlText) return null;
-  return mapSymbolChar(lvlText.charAt(0), font);
+  return mapSymbolChar(String.fromCodePoint(lvlText.codePointAt(0)!), font);
+}
+
+/** A whole label's text in its declared font as Unicode; null where a sign has none. */
+export function labelTextFromDocx(lvlText: string, font: string | undefined): string | null {
+  const chars = [...lvlText].map((c) => mapSymbolChar(c, font));
+  return chars.includes(null) ? null : chars.join('');
 }
 
 // ODT text:bullet-char + the level def's font name → Unicode char (null = default).
@@ -114,5 +120,5 @@ export function bulletCharFromDocx(lvlText: string | undefined, font: string | u
 // PUA-plus-symbol-font pattern, which the maps resolve.
 export function bulletCharFromOdf(ch: string | null, fontName: string | null): string | null {
   if (!ch) return null;
-  return mapSymbolChar(ch.charAt(0), fontName);
+  return mapSymbolChar(String.fromCodePoint(ch.codePointAt(0)!), fontName);
 }
