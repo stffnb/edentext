@@ -106,7 +106,7 @@ page. Every rule that writes a top-level block's horizontal margin has to add
 of its page's — `:is(h1…h10)` and `.toc` in `editor.css` both reset `margin` and did.
 **A DOCX footer** ends the body at max(bottom margin, `w:footer` distance + the footer's content), no gap between (probed: 1–5 lines at 5.3/12.5/17.6mm, each equal to a plain bottom margin of that height). **An ODF footer's band** is max(`fo:min-height`, content + `fo:margin-top` + padding + border): the minimum height includes the gap (probed: min 2cm and gap 1cm put the body's end 2cm above the margin; min 0.5cm with gap 1cm under one 13.3pt line, 41.6pt, and 2.9pt more with a hairline and 0.1cm padding), which `masterPageHF` and the framed zone measure; the header is the mirror. Page splits under a header match LibreOffice line for line (probed: 1- and 3-line headers, a 3cm minimum height with padding and border, dynamic spacing, a different first page in ODT; a header past the DOCX top margin, near the margin, and `titlePg`).
 
-**The content band.** A run carries its section's four reaches too
+**The content band.** A page takes zones, margins, reaches and number from the section in force at its top (`sectionAtTop`); one opening below text (`sharedStarts`) governs from the next page, with no first page of its own. A run carries its section's four reaches too
 (`fromPage|height|left|topFirst|topRest|bottomFirst|bottomRest`), so `PageGrid` answers
 `contentTopOf`/`contentBottomOf` per page (a page in `--pb-page-reach` keeps its own pair: its zones' height with the page fields filled in) and `bandAt(vm, y)` per y — what the flow, the
 index's rows and the column flow place against. `vm.top`/`vm.contentHeight` with a uniform

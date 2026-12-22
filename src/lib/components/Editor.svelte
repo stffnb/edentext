@@ -75,7 +75,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
   import { type Orientation } from '../storage/pageOrientation';
   import { type SpacingModel } from '../storage/spacingModel';
   import { NO_LANGUAGE, cjkDocFont, tagForLanguage } from '../storage/documentLanguage';
-  import { DEFAULT_PAGE_NUMBERING, isLeftPage, printedPageNumber, type PageNumbering } from '../storage/pageNumbering';
+  import { DEFAULT_PAGE_NUMBERING, isLeftPage, printedPageNumber, sectionAtTop, type PageNumbering } from '../storage/pageNumbering';
   import { applyNoteVars } from '../storage/noteSettings';
   import { noteSettings } from '../storage/notes.svelte';
   import { RESYNC_NOTES } from '../editor/extensions/notes';
@@ -355,14 +355,13 @@ import type { PageVAlign } from '../storage/pageVAlign';
   let docSections = $derived.by(() => (tick >= 0 && editor ? sectionCount(editor.state.doc) : sectionPaper.length));
   let paperWidth = $derived(Math.max(...sectionPaper.slice(0, Math.max(1, docSections)).map((p) => p.w)));
 
-  // Which section each page belongs to (sectionStartPages holds the first page of every
-  // section past the first), and from it the box every per-page layer paints.
+  // Which section each page belongs to, the one in force at its top (sectionStartPages holds the
+  // first page of every section past the first), and from it the box every per-page layer paints.
   let pageBoxes = $derived.by(() => {
     const out: PageBox[] = [];
     let top = 0;
-    let section = 0;
     for (let p = 1; p <= Math.max(1, numPages); p++) {
-      while (section < sectionStartPages.length && sectionStartPages[section] <= p) section++;
+      const section = sectionAtTop(p, sectionStartPages, sharedStarts);
       const paper = sectionPaper[Math.min(section, sectionPaper.length - 1)];
       // A page narrower than the reserved sheet is centred in it, as both word
       // processors centre each page of a document whose sections differ.
@@ -420,10 +419,11 @@ import type { PageVAlign } from '../storage/pageVAlign';
 
   // The side each section must open on ('x' = wherever it falls): a blank page goes
   // before one whose flow would open it on the other. A restart without a side opens on
-  // the sheet whose side its number has, page 1 setting the parity (LibreOffice, probed).
+  // the sheet whose side its number has, page 1 setting the parity (LibreOffice, probed),
+  // where it begins a page at all ('r' before the side).
   let sectionStartsOn = $derived(['x',
     ...extraHfSections.map((s) => (s.startsOn === 'odd' ? 'o' : s.startsOn === 'even' ? 'e'
-      : s.pageNumberStart == null ? 'x' : (s.pageNumberStart - pageNumbering.start) % 2 === 0 ? 'o' : 'e'))].join(','));
+      : s.pageNumberStart == null ? 'x' : (s.pageNumberStart - pageNumbering.start) % 2 === 0 ? 'ro' : 're'))].join(','));
 
   // Where each section's text sits between its margins (t/c/b/j), pageBreaks.ts's `--pb-section-valign`.
   let sectionVAligns = $derived([pageVAlign, ...extraHfSections.map((s) => s.vAlign ?? 'top')]
@@ -468,16 +468,12 @@ import type { PageVAlign } from '../storage/pageVAlign';
       [all, z.differentFirstPage && title, z.differentOddEven && even].some((doc) => doc && !hfIsEmpty(doc));
     return { headerCm: any(z.header, z.headerFirst, z.headerEven) ? d.header : null, footerCm: any(z.footer, z.footerFirst, z.footerEven) ? d.footer : null };
   });
-  // A page's border is that of the section it starts with, not of one opening further down.
   let borderAt = $derived((page: number) => {
-    let i = 0;
-    sectionStartPages.forEach((start, k) => {
-      if (start < page || (start === page && !sharedStarts.includes(k + 1))) i = k + 1;
-    });
+    const i = pageBoxes[page - 1]?.section ?? 0;
     // A section opening further down a page has no first page of its own.
     const border = looks ? lookAt(i)!.border : pageDecor.border;
     const first = page === (i === 0 ? 1 : sectionStartPages[i - 1]);
-    return { border: borderOn(border, first) ? border : null, margins: marginsAt(page, looks ? i : undefined), zones: zoneEdgesAt(page) };
+    return { border: borderOn(border, first) ? border : null, margins: marginsAt(page), zones: zoneEdgesAt(page) };
   });
   // The direction of each section's columns where it is not the document's (pageBreaks.ts).
   let sectionRtl = $derived(looks?.some((l) => l.rtl !== pageRtl) ? looks.map((l) => (l.rtl === pageRtl ? 'x' : l.rtl ? 'r' : 'l')).join(',') : '');
@@ -535,7 +531,9 @@ import type { PageVAlign } from '../storage/pageVAlign';
   // That page's own paper and margins, an even page of a mirrored setup swapping its sides.
   let rulerGeometry = $derived.by(() => {
     const box = pageBoxes[rulerPage - 1];
-    const m = marginsAt(rulerPage);
+    // The text of a section opening further down keeps its own sides.
+    const page = marginsAt(rulerPage), text = marginsAt(rulerPage, pageSetup.section);
+    const m = { ...page, left: text.left, right: text.right };
     const even = !!m.mirrored && leftPageAt(rulerPage);
     const margins = even ? { ...m, left: m.right, right: m.left } : m;
     const inner: 'left' | 'right' | null = m.mirrored ? (even ? 'right' : 'left') : null;
@@ -596,10 +594,13 @@ import type { PageVAlign } from '../storage/pageVAlign';
     const clamp = (i: number, len: number) => Math.min(i, len - 1);
     s.setProperty('--pb-page-runs', [
       { page: 1, section: 0 },
-      ...sectionStartPages.map((page, i) => ({ page, section: i + 1 })),
-    ].map(({ page, section }) => {
+      // One opening mid-page governs from the next page on, without a first page of its own.
+      ...sectionStartPages.map((page, i) => (sharedStarts.includes(i + 1)
+        ? { page: page + 1, section: i + 1, shared: true } : { page, section: i + 1 })),
+    ].map(({ page, section, shared }: { page: number; section: number; shared?: boolean }) => {
       const paper = sectionPaper[clamp(section, sectionPaper.length)];
-      const reach = sectionReaches[clamp(section, sectionReaches.length)];
+      const own = sectionReaches[clamp(section, sectionReaches.length)];
+      const reach = shared ? [own[1], own[1], own[3], own[3]] : own;
       return [page, paper.h, Math.round((paperWidth - paper.w) / 2), ...reach].join('|');
     }).join(','));
     s.setProperty('--pb-content-top-rest', `${effTopRest}px`);
@@ -2514,6 +2515,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
         {hfFrames}
         bind:extraHfSections
         {sectionStartPages}
+        {sharedStarts}
         {blankPages}
         {pageRtl}
         {chapterStarts}
