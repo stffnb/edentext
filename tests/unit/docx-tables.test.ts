@@ -176,6 +176,98 @@ describe('a table style’s w:pPr ranks under the paragraph style', () => {
   });
 });
 
+// docDefaults ← table style ← its areas ← paragraph style ← character style ← direct.
+describe('a table style’s text formatting', () => {
+  const T = (rPr: string, pPr = '', areas = '') => `<w:style w:type="table" w:styleId="T"><w:name w:val="T"/>${pPr && `<w:pPr>${pPr}</w:pPr>`}<w:rPr>${rPr}</w:rPr>${areas}</w:style>`;
+  const normal = (rPr = '', pPr = '') => `<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:pPr>${pPr}</w:pPr><w:rPr>${rPr}</w:rPr></w:style>`;
+  const para = (inner: string, pPr = '', rPr = '') => `<w:p>${pPr && `<w:pPr>${pPr}</w:pPr>`}<w:r>${rPr && `<w:rPr>${rPr}</w:rPr>`}${inner}</w:r></w:p>`;
+  const styledTable = (cell: string, look = '') => `<w:tbl><w:tblPr><w:tblStyle w:val="T"/>${look}</w:tblPr><w:tblGrid><w:gridCol w:w="4000"/><w:gridCol w:w="4000"/></w:tblGrid>`
+    + `<w:tr><w:tc>${cell}</w:tc>${tc('b')}</w:tr><w:tr>${tc('c')}${tc('d')}</w:tr></w:tbl><w:p/>`;
+  const X = '<w:t>x</w:t>';
+  // What a cell's first run shows: the block's own values where the run states none.
+  const shown = (cell: N) => {
+    const block = cell.content[0], marks: N[] = block.content?.[0].marks ?? block.attrs?.markRun ?? [], ts = marks.find((m) => m.type === 'textStyle')?.attrs ?? {};
+    return { bold: marks.some((m) => m.type === 'bold'), color: ts.color ?? null, size: ts.fontSize ?? block.attrs?.fontSize ?? null, align: block.attrs?.textAlign ?? null };
+  };
+  const first = (styles: string, cell = para(X), settings = '') => shown(cellsOf(docxOf(styledTable(cell), { styles, settings }))[0][0]);
+  const RED = '<w:b/><w:color w:val="FF0000"/>', CENTRE = '<w:jc w:val="center"/>', sz = (n: number) => `<w:sz w:val="${n}"/>`;
+  const STRICT = '<w:compat><w:compatSetting w:name="overrideTableStyleFontSizeAndJustification" w:uri="http://schemas.microsoft.com/office/word" w:val="1"/></w:compat>';
+
+  it('reaches the cells’ text, an empty cell’s too', () => {
+    const want = { bold: true, color: '#FF0000', size: '15pt', align: 'center' };
+    expect(first(normal() + T(RED + sz(30), CENTRE))).toEqual(want);
+    expect(first(normal() + T(RED + sz(30), CENTRE), '<w:p/>')).toEqual(want);
+  });
+  it('gives way to the paragraph style, the character style and direct formatting', () => {
+    const styles = normal() + T(RED, CENTRE) + '<w:style w:type="paragraph" w:styleId="P"><w:name w:val="P"/><w:basedOn w:val="Normal"/><w:pPr><w:jc w:val="right"/></w:pPr><w:rPr><w:color w:val="00FF00"/></w:rPr></w:style>'
+      + '<w:style w:type="character" w:styleId="C"><w:name w:val="C"/><w:rPr><w:color w:val="0000FF"/></w:rPr></w:style>';
+    expect(first(styles, para(X, '<w:pStyle w:val="P"/>'))).toMatchObject({ bold: true, color: '#00FF00', align: 'right' });
+    expect(first(styles, para(X, '<w:jc w:val="left"/>', '<w:b w:val="0"/><w:color w:val="123456"/>'))).toMatchObject({ bold: false, color: '#123456', align: 'left' });
+    const char = cellsOf(docxOf(styledTable(para(X, '', '<w:rStyle w:val="C"/>')), { styles }))[0][0].content[0].content[0].marks;
+    expect(char.find((m: N) => m.type === 'textStyle')?.attrs?.color).toBeUndefined();
+  });
+  it('reaches a run in a character style too, and so does an unnamed paragraph style', () => {
+    const styles = normal() + T(RED + sz(30)) + '<w:style w:type="paragraph" w:styleId="P"><w:name w:val="P"/><w:rPr><w:color w:val="00FF00"/></w:rPr></w:style><w:style w:type="character" w:styleId="C"><w:name w:val="C"/><w:rPr><w:i/></w:rPr></w:style>';
+    const run = (pPr: string) => first(styles, para(X, pPr, '<w:rStyle w:val="C"/>'));
+    expect(run('')).toMatchObject({ bold: true, color: '#FF0000', size: '15pt' });
+    expect(run('<w:pStyle w:val="P"/>').color).toBe('#00FF00');
+  });
+  // overrideTableStyleFontSizeAndJustification, on where compatibility mode 15 leaves it out.
+  it.each([
+    ['12pt and left in the default style', sz(24), '<w:jc w:val="left"/>', '', '15pt', 'center'],
+    ['11pt in the default style', sz(22), '', '', '11pt', 'center'],
+    ['9pt and justified in the default style', sz(18), '<w:jc w:val="both"/>', '', '9pt', 'justify'],
+    ['12pt and left with the setting on', sz(24), '<w:jc w:val="left"/>', STRICT, '12pt', null],
+    ['12pt and left in compatibility mode 15', sz(24), '<w:jc w:val="left"/>', STRICT.replace('overrideTableStyleFontSizeAndJustification', 'compatibilityMode').replace('w:val="1"', 'w:val="15"'), '12pt', null],
+    ['the document default’s size repeated in the default style', sz(20), '', STRICT, '15pt', 'center'],
+  ])('weighs its size and alignment against %s', (_name, rPr, pPr, settings, size, align) => {
+    // Only a size apart from the default style's is stated.
+    const got = first(normal(rPr, pPr) + T(sz(30), CENTRE), para(X), settings);
+    expect([got.size ?? `${parseInt(rPr.match(/\d+/)![0], 10) / 2}pt`, got.align]).toEqual([size, align]);
+  });
+  // Each level that differs from docDefaults flips it; direct formatting sets it.
+  it.each([
+    ['both bold', '<w:b/>', '<w:b/>', '', false],
+    ['both bold, the run too', '<w:b/>', '<w:b/>', '<w:b/>', true],
+    ['a bold table style, a paragraph style that is not', '<w:b/>', '<w:b w:val="0"/>', '', true],
+    ['a bold table style, a run that is not', '<w:b/>', '', '<w:b w:val="0"/>', false],
+  ])('toggles bold: %s', (_name, table, style, run, bold) => {
+    const styles = normal() + T(table) + `<w:style w:type="paragraph" w:styleId="P"><w:name w:val="P"/><w:rPr>${style}</w:rPr></w:style>`;
+    expect(first(styles, para(X, '<w:pStyle w:val="P"/>', run)).bold).toBe(bold);
+  });
+  it('lays the areas over it, column bands over row bands and a corner over both its edges', () => {
+    const area = (type: string, color: string, more = '') => `<w:tblStylePr w:type="${type}"><w:pPr><w:jc w:val="right"/></w:pPr><w:rPr><w:color w:val="${color}"/>${more}</w:rPr></w:tblStylePr>`;
+    const at = (flags: string) => cellsOf(docxOf(styledTable(para(X), `<w:tblLook ${flags}/>`), { styles: normal() + T(RED, CENTRE,
+      area('firstRow', '111111', '<w:b w:val="0"/>') + area('firstCol', '222222') + area('nwCell', '333333') + area('band1Horz', '444444') + area('band1Vert', '555555')) })).map((row) => row.map(shown));
+    const edges = at('w:firstRow="1" w:firstColumn="1" w:noHBand="1" w:noVBand="1"');
+    expect(edges.map((row) => row.map((c) => c.color))).toEqual([['#333333', '#111111'], ['#222222', '#FF0000']]);
+    expect(edges.map((row) => row.map((c) => [c.bold, c.align]))).toEqual([[[false, 'right'], [false, 'right']], [[true, 'right'], [true, 'center']]]);
+    expect(at('w:noHBand="0" w:noVBand="0"')[0].map((c) => c.color)).toEqual(['#555555', '#444444']);
+  });
+  it('leaves a text box, a footnote and a nested table in the cell alone', () => {
+    const box = `<w:drawing><wp:inline><wp:extent cx="900000" cy="900000"/><a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:wsp><wps:spPr/><wps:txbx><w:txbxContent>${para(X)}</w:txbxContent></wps:txbx><wps:bodyPr/></wps:wsp></a:graphicData></a:graphic></wp:inline></w:drawing>`;
+    const nested = `<w:tbl><w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid><w:tr>${tc('x')}</w:tr></w:tbl>`;
+    const res = importDocx(docxOf(styledTable(para(box) + nested + para('<w:footnoteReference w:id="2"/>')), { styles: normal() + T(RED + sz(30), CENTRE),
+      files: { 'word/footnotes.xml': `<w:footnotes xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:footnote w:id="2">${para(X)}</w:footnote></w:footnotes>` } }));
+    const json = JSON.stringify((function texts(n: N): N[] { return n?.text === 'x' ? [n.marks ?? []] : Array.isArray(n) || (n && typeof n === 'object') ? Object.values(n).flatMap(texts) : []; })(res));
+    expect(json).toBe('[[],[],[]]');
+  });
+  it('survives the save, and states nothing twice after another', async () => {
+    const docs = [(importDocx(docxOf(styledTable(para(X)), { styles: normal() + T(RED + sz(30), CENTRE) })).content) as N];
+    for (let i = 0; i < 2; i++) docs.push(importDocx(await buildDocx(docs[i], MARGINS)).content);
+    expect(shown(docs[1].content[0].content[0].content[0])).toEqual({ bold: true, color: '#FF0000', size: '15pt', align: 'center' });
+    expect(docs[2].content[0]).toEqual(docs[1].content[0]);
+  });
+});
+
+// A block in a cell carries no style name: what its paragraph style draws rides on it.
+it('keeps the indents, rule lines and shading a paragraph style gives a cell’s paragraph', () => {
+  const style = '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style><w:style w:type="paragraph" w:styleId="P"><w:name w:val="P"/><w:pPr><w:pBdr><w:top w:val="single" w:sz="8" w:color="FF0000"/><w:bottom w:val="single" w:sz="8" w:color="FF0000"/></w:pBdr><w:shd w:val="clear" w:fill="00FF00"/><w:ind w:left="567" w:firstLine="567"/></w:pPr></w:style>';
+  const cell = (pPr: string) => cellsOf(docxOf(`<w:tbl><w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid><w:tr><w:tc><w:p><w:pPr><w:pStyle w:val="P"/>${pPr}</w:pPr></w:p></w:tc></w:tr></w:tbl><w:p/>`, { styles: style }))[0][0].content[0].attrs;
+  expect(cell('')).toEqual({ indent: 1, indentFirst: 1, backgroundColor: '#00FF00', borderTop: '1pt solid #FF0000', borderBottom: '1pt solid #FF0000' });
+  expect(cell('<w:pBdr><w:top w:val="nil"/></w:pBdr><w:ind w:left="0"/>')).toEqual({ indentFirst: 1, backgroundColor: '#00FF00', borderBottom: '1pt solid #FF0000' });
+});
+
 // A table draws only what something declares: its own w:tblBorders, else its table
 // style's chain. Nothing anywhere (Normal Table) is no border; on-screen gridlines are
 // not printed.

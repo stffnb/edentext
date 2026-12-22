@@ -30,7 +30,12 @@ const TABLE: Record<string, Row> = {
     rare: 'rStyle@,val eastAsianLayout@id oMath',
     meaningless: 'rPrChange',
   },
-  'rPr:tableStyle': { onlyKept: '' },
+  'rPr:tableStyle': {
+    equivalent: 'szCs@val highlight@,val u@val rtl cs lang@eastAsia',
+    visible: 'rFonts@hint shd@val,color lang@bidi',
+    rare: 'rStyle@,val oMath',
+    meaningless: 'rPrChange',
+  },
   pPr: {
     equivalent: 'numPr pBdr tabs spacing@beforeLines,beforeAutospacing,afterLines,afterAutospacing ind@start,startChars,end,endChars jc@,val rPr',
     visible: 'suppressLineNumbers shd@val,color snapToGrid mirrorIndents textDirection@,val',
@@ -51,9 +56,20 @@ const TABLE: Record<string, Row> = {
   },
   'pPr:cell': {
     equivalent: 'pStyle@,val numPr pBdr tabs spacing@beforeLines,beforeAutospacing,afterLines,afterAutospacing ind@start,startChars,end,endChars jc@,val rPr',
-    visible: 'suppressLineNumbers shd@val,color snapToGrid contextualSpacing mirrorIndents textDirection@,val',
+    visible: 'suppressLineNumbers shd@val,color snapToGrid mirrorIndents textDirection@,val',
     rare: 'pBdr/bar@val,color,sz,space kinsoku wordWrap overflowPunct topLinePunct autoSpaceDE autoSpaceDN adjustRightInd suppressOverlap textAlignment@,val ' +
       'textboxTightWrap@,val sectPr',
+    meaningless: 'divId@,val pPrChange',
+    untested: 'tabs/tab@val,pos',
+  },
+  // What it draws goes onto the cells' paragraphs.
+  'pPr:tableStyle': {
+    equivalent: 'pBdr tabs spacing@beforeLines,beforeAutospacing,afterLines,afterAutospacing,line ind@start,startChars,end,endChars jc@,val contextualSpacing',
+    visible: 'suppressLineNumbers pBdr/between@val,color,sz,space shd@val,color snapToGrid ind@leftChars,rightChars,hangingChars,firstLineChars mirrorIndents ' +
+      'textDirection@,val pageBreakBefore',
+    silent: 'suppressAutoHyphens',
+    rare: 'pStyle@,val numPr outlineLvl@,val pBdr/bar@val,color,sz,space kinsoku wordWrap overflowPunct topLinePunct autoSpaceDE autoSpaceDN adjustRightInd suppressOverlap ' +
+      'textAlignment@,val textboxTightWrap@,val',
     meaningless: 'divId@,val pPrChange',
     untested: 'tabs/tab@val,pos',
   },

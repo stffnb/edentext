@@ -331,7 +331,22 @@ function srgbOnly(holder: Element): string | undefined {
   return v && /^[0-9a-f]{6}$/i.test(v) ? `#${v.toUpperCase()}` : undefined;
 }
 
+// A map read through to another one, whose entries it covers without changing them.
+class OverlayMap<V> extends Map<string, V> {
+  private under: ReadonlyMap<string, V>;
+  private gone = new Set<string>();
+  constructor(under: ReadonlyMap<string, V>) { super(); this.under = under; }
+  get(key: string): V | undefined { return super.has(key) ? super.get(key) : this.gone.has(key) ? undefined : this.under.get(key); }
+  has(key: string): boolean { return super.has(key) || (!this.gone.has(key) && this.under.has(key)); }
+  delete(key: string): boolean { this.gone.add(key); return super.delete(key); }
+}
+
+// The properties that toggle: each style level whose value differs from docDefaults flips it.
+const TOGGLES = ['bold', 'boldCs', 'italic', 'italicCs', 'strike', 'outline', 'shadow', 'hidden'] as const;
+
 export class DocxStyles {
+  base: DocxStyles = this; // the file's styles as they stand, where this is a table's view of them
+  private tableRun: RunProps | null = null; // that table style's run properties
   private defaultsRun: RunProps = { sizeHalfPt: 20 }; // Word's size where no w:sz is set: 10pt
   private ownRun = new Map<string, RunProps>(); // styleId → own w:rPr
   private basedOn = new Map<string, string | null>();
@@ -421,8 +436,15 @@ export class DocxStyles {
       const ddWc = pPr ? firstChild(pPr, 'widowControl') : null;
       if (ddWc) this.defaultsWidow = toggle(ddWc);
     }
-    for (const style of Array.from(doc.getElementsByTagNameNS(W, 'style'))) {
-      const id = style.getAttributeNS(W, 'styleId');
+    this.readStyles(Array.from(doc.getElementsByTagNameNS(W, 'style')));
+    // A file flagging no default style means the one Word names "Normal".
+    if (!this.defaultParaStyle && this.ownRun.has('Normal')) this.defaultParaStyle = 'Normal';
+  }
+
+  // The w:style elements, or a table style's w:tblStylePr as a style of its own named `areaId`.
+  private readStyles(styles: Element[], areaId?: string): void {
+    for (const style of styles) {
+      const id = areaId ?? style.getAttributeNS(W, 'styleId');
       if (!id) continue;
       this.basedOn.set(id, firstChild(style, 'basedOn') ? wVal(firstChild(style, 'basedOn')!) : null);
       this.next.set(id, firstChild(style, 'next') ? wVal(firstChild(style, 'next')!) : null);
@@ -513,8 +535,42 @@ export class DocxStyles {
         else this.charStyleNames.set(id, name);
       }
     }
-    // A file flagging no default style means the one Word names "Normal".
-    if (!this.defaultParaStyle && this.ownRun.has('Normal')) this.defaultParaStyle = 'Normal';
+  }
+
+  // The styles as a cell's paragraphs see them: every paragraph style's chain runs on into
+  // the table style (its areas over it), which ranks under all of them and over docDefaults.
+  inTableStyle(styleId: string | null | undefined, areas: Element[], sizeAndAlignYield: boolean): DocxStyles {
+    if (!styleId || !this.tableStyleNames.has(styleId)) return this.base;
+    const view: DocxStyles = Object.assign(Object.create(DocxStyles.prototype), this.base, { base: this.base, memoOwn: new Map() });
+    for (const [key, value] of Object.entries(view)) {
+      if (value instanceof Map && (/^own[A-Z]/.test(key) || key === 'basedOn' || key === 'next' || key === 'styleNum')) Object.assign(view, { [key]: new OverlayMap(value) });
+    }
+    let layer = styleId;
+    areas.forEach((area, i) => {
+      const id = `\0area${i}`;
+      view.readStyles([area], id);
+      view.basedOn.set(id, layer);
+      layer = id;
+    });
+    // A table style does not number its cells here.
+    for (let s: string | null = layer; s && view.ownNumId.get(s) !== 0; s = view.basedOn.get(s) ?? null) view.ownNumId.set(s, 0);
+    view.tableRun = view.styleOwn(layer);
+    // What the default style repeats of docDefaults is not its own. With
+    // overrideTableStyleFontSizeAndJustification off its 12pt and left give way too; Word
+    // keeps its 11pt, unlike [MS-DOCX] says.
+    const def = this.base.defaultParaStyle;
+    if (def) {
+      const own = Object.fromEntries(Object.entries(view.ownRun.get(def) ?? {}).filter(([k, v]) => v !== this.defaultsRun[k as keyof RunProps])) as RunProps;
+      if (sizeAndAlignYield) {
+        for (const k of ['sizeHalfPt', 'sizeCsHalfPt'] as const) if (view.tableRun[k] != null && own[k] === 24) delete own[k];
+        if (/^(left|start)$/.test(view.ownAlign.get(def) ?? '') && view.styleAlign(layer) != null) view.ownAlign.delete(def);
+      }
+      view.ownRun.set(def, own);
+    }
+    for (const id of this.base.paraStyleNames.keys()) if (!this.base.paraStyleNames.has(this.base.basedOn.get(id) ?? '')) view.basedOn.set(id, layer);
+    view.memoOwn.clear();
+    view.defaultParaStyle ??= layer;
+    return view;
   }
 
   // Paragraph styles defined in the file: display name and parent, for the style registry.
@@ -527,7 +583,7 @@ export class DocxStyles {
   // The style's own w:basedOn, i.e. the parent the registry gives it in place of the
   // built-in's (collectStyleSheet). Null where the file declares neither.
   styleBasedOn(styleId: string | null): string | null {
-    return (styleId && this.basedOn.get(styleId)) ?? null;
+    return (styleId && this.base.basedOn.get(styleId)) ?? null;
   }
 
   // Character styles defined in the file (w:type="character"), for the style registry.
@@ -670,7 +726,17 @@ export class DocxStyles {
   // w:pStyle the w:default="1" paragraph style (Word's "Normal") applies — it usually
   // carries the document's real body font, which docDefaults alone gets wrong.
   paragraphRun(pStyleId: string | null | undefined): RunProps {
-    return mergeRunProps(this.defaultsRun, this.styleOwn(pStyleId ?? this.defaultParaStyle));
+    const run = mergeRunProps(this.defaultsRun, this.styleOwn(pStyleId ?? this.defaultParaStyle));
+    if (this.tableRun) {
+      const table = this.tableRun, para = this.base.styleOwn(pStyleId ?? this.base.defaultParaStyle);
+      for (const k of TOGGLES) {
+        if (table[k] == null || para[k] == null || (k === 'strike' && (table.doubleStrike || para.doubleStrike))) continue;
+        run[k] = (table[k] !== para[k]) !== !!this.defaultsRun[k];
+      }
+      // All caps and small caps are a toggle each, the small ones showing where both are on.
+      if (table.caps && para.caps != null) run.caps = table.caps === para.caps ? false : para.caps ? 'smallCaps' : table.caps;
+    }
+    return run;
   }
 
   // w:numId and w:ilvl each inherit along the w:basedOn chain on their own; a level the
@@ -842,16 +908,10 @@ export class DocxStyles {
   }
 
   // Effective paragraph spacing from styles only (direct w:pPr/w:spacing wins in the caller):
-  // docDefaults ← `under` ← the pStyle's basedOn chain, or the default paragraph style when
+  // docDefaults ← the pStyle's basedOn chain, or the default paragraph style when
   // there is no w:pStyle. An attribute no layer sets is Word's implied 0 (blockAttrs).
-  paragraphSpacing(pStyleId: string | null | undefined, under: ParaSpacing = {}): ParaSpacing {
-    return { ...this.defaultsSpacing, ...under, ...this.styleSpacing(pStyleId ?? this.defaultParaStyle) };
-  }
-
-  // A table style's own w:pPr/w:spacing along its w:basedOn chain. Word ranks it under
-  // the paragraph style, so it goes in as `under` above, never on top.
-  tableSpacing(styleId: string | null | undefined): ParaSpacing {
-    return this.styleSpacing(styleId);
+  paragraphSpacing(pStyleId: string | null | undefined): ParaSpacing {
+    return { ...this.defaultsSpacing, ...this.styleSpacing(pStyleId ?? this.defaultParaStyle) };
   }
 
   // The table style's own w:tblCellMar along the w:basedOn chain (leaf wins). The
