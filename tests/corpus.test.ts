@@ -45,9 +45,10 @@ function outline(node: N, out: string[] = []): string[] {
 
 // Every attribute a node carries, key order made stable. Dropped: note ids, minted per
 // export; a table's widths, proportional in ODF and absolute in OOXML; a formula's
-// `display`, which ODF has no flag for and reads back off the paragraph.
+// `display`, which ODF has no flag for and reads back off the paragraph; the tab after a
+// note's mark (`markerTab`), which only OOXML spells out.
 function attrs(o: Record<string, N>, skip: (k: string) => boolean = () => false): string {
-  const keep = Object.keys(o).filter((k) => k !== 'colwidth' && k !== 'display' && !skip(k)).sort();
+  const keep = Object.keys(o).filter((k) => k !== 'colwidth' && k !== 'display' && k !== 'markerTab' && !skip(k)).sort();
   return JSON.stringify(Object.fromEntries(keep.map((k) =>
     [k, /^(ftn|edn|footnote|endnote)\d+$/.test(String(o[k])) ? 'ID' : o[k]])));
 }

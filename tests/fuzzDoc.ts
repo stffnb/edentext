@@ -765,6 +765,7 @@ let w14Rng: Rng = mulberry32(1);
 // Attrs added after the seeds were fixed draw from here, so every seed keeps its document.
 let lookRng: Rng = mulberry32(1);
 let featRng: Rng = mulberry32(1);
+let noteRng: Rng = mulberry32(1);
 // Form controls, fields, captions and in-document links: a stream of their own again.
 let formRng: Rng = mulberry32(1);
 // Document assembly (mail merge, user variables, conditional text, hidden paragraphs,
@@ -834,6 +835,7 @@ export function genDoc(r: Rng, styleNames: string[] = []): N {
   w14Rng = mulberry32(104729);
   lookRng = mulberry32(15485863);
   featRng = mulberry32(32452843);
+  noteRng = mulberry32(141650939);
   geoRng = mulberry32(67867967);
   formRng = mulberry32(86028121);
   otfRng = mulberry32(49979687);
@@ -849,6 +851,13 @@ export function genDoc(r: Rng, styleNames: string[] = []): N {
   const blocks: N[] = [];
   const notes: N[] = [];
   let prev = '';
+  // A note paragraph's own format (utils/noteParagraph.ts), on some; off the shared stream.
+  const noteFormat = () => (maybe(noteRng, 0.4) ? {
+    ...(maybe(noteRng, 0.5) ? { textAlign: pick(noteRng, ['center', 'right', 'justify']) } : {}),
+    ...(maybe(noteRng, 0.5) ? { indent: 1.5, indentFirst: pick(noteRng, [-1, 0, 0.5]) } : {}),
+    ...(maybe(noteRng, 0.5) ? { spaceBefore: 6, spaceAfter: 3, lineHeight: '1.5' } : {}),
+    ...(maybe(noteRng, 0.3) ? { tabStops: '3l;8r.' } : {}),
+  } : {});
   const noteRef = (kind: 'footnote' | 'endnote'): N => {
     const n = notes.filter(x => x.attrs.kind === kind).length + 1;
     const label = maybe(r, 0.15) ? '*' : null;
@@ -857,9 +866,9 @@ export function genDoc(r: Rng, styleNames: string[] = []): N {
     const body: N[] = [{ type: 'text', text: `Note body ${id}` }];
     if (maybe(r, 0.15)) bookmark(body);
     if (maybe(formRng, 0.1)) body.push({ type: 'text', text: ' ' }, formControl(formRng));
-    notes.push({ type: 'note', attrs: { id, kind, label, text }, content: body });
+    notes.push({ type: 'note', attrs: { id, kind, label, text, ...noteFormat() }, content: body });
     // a note of several paragraphs: further `note` blocks of its id
-    if (maybe(featRng, 0.2)) notes.push({ type: 'note', attrs: { id, kind, label: null, text: '' }, content: [{ type: 'text', text: `More of ${id}` }] });
+    if (maybe(featRng, 0.2)) notes.push({ type: 'note', attrs: { id, kind, label: null, text: '', ...noteFormat() }, content: [{ type: 'text', text: `More of ${id}` }] });
     return { type: 'noteRef', attrs: { id, kind, text } };
   };
   for (let i = int(r, 1, 6); i > 0; i--) {

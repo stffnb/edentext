@@ -162,7 +162,7 @@ export const Indent = Extension.create({
   addGlobalAttributes() {
     return [
       {
-        types: [...this.options.types, ...this.options.listTypes],
+        types: [...this.options.types, ...this.options.listTypes, 'note'],
         attributes: {
           indent: {
             default: null,

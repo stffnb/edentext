@@ -27,6 +27,8 @@ import { TEXTBOX_PADDING_CM, boxTextWidthCm } from '../editor/extensions/textBox
 import { letters, normalizeDropCap, type DropCap } from '../editor/extensions/dropCap';
 import { FRAME_PR_KEYS, normalizeFramePr } from '../editor/extensions/paragraphFrame';
 import { formatTabStops } from '../editor/extensions/tabStops';
+import { firstLineCm, leftCm, rightCm } from '../editor/extensions/indent';
+import { noteIndentPair, noteMarkHangs, noteParaAttrs, ownNoteIndent } from '../utils/noteParagraph';
 import { normalizeTextScale, type CapsMode, type Emphasis, type LineStyle, type Relief } from '../editor/extensions/textEffects';
 import type { TextAnimation, TextCombine } from '../utils/eastAsianLayout';
 import { builtinTableStyles, parseTableLook, resolveTableCell, tableLookAttr } from '../styles/tableStyles';
@@ -178,7 +180,7 @@ type Ctx = {
   // inside a note rather than at the anchor in the text.
   noteBookmarks: Map<string, string>;
   // One entry per note; each paragraph of it becomes a `note` block of that id.
-  notes: { id: string; kind: NoteKind; label: string | null; text: string; paragraphs: { content: Node[]; styleName: string | null }[] }[];
+  notes: { id: string; kind: NoteKind; label: string | null; text: string; paragraphs: { content: Node[]; styleName: string | null; attrs?: Record<string, unknown> }[] }[];
   // Converting a header/footer part: page fields, no notes, comments or revisions.
   zone?: boolean;
   // The part is a footer, whose top is where the strip below the body starts.
@@ -476,7 +478,7 @@ export function importDocx(bytes: Uint8Array, convertedImages: ConvertedImages =
   if (ctx.notes.length) {
     blocks.push({ type: 'noteSection', content: ctx.notes.flatMap((n) => n.paragraphs.map((p, i) => ({
       type: 'note',
-      attrs: { id: n.id, kind: n.kind, label: i ? null : n.label, text: i ? '' : n.text, styleName: p.styleName },
+      attrs: { id: n.id, kind: n.kind, label: i ? null : n.label, text: i ? '' : n.text, styleName: p.styleName, ...p.attrs },
       ...(p.content.length ? { content: p.content } : {}),
     }))) });
   }
@@ -2824,17 +2826,23 @@ function noteRefNode(wid: string | null, kind: NoteKind, ctx: Ctx, baseRun: RunP
   };
   const paragraphs = Array.from(note.children)
     .filter((para) => para.namespaceURI === W && para.localName === 'p')
-    .map((para) => ({ content: convertInline(para, noteCtx, baseRun, defaults), styleName: styleOf(para) }));
+    .map((para) => ({ content: convertInline(para, noteCtx, baseRun, defaults), styleName: styleOf(para), attrs: noteParagraphAttrs(para, noteCtx) }));
   // An empty paragraph closing the note is no text of it; one between two paragraphs is.
   while (paragraphs.length > 1 && !paragraphs[paragraphs.length - 1].content.length) paragraphs.pop();
-  if (!paragraphs.length) paragraphs.push({ content: [], styleName: null });
+  if (!paragraphs.length) paragraphs.push({ content: [], styleName: null, attrs: {} });
   const content = paragraphs[0].content;
   // Word opens the note with its own marker run and a tab; the editor draws both from
   // the note's own indent, so the leading tab would be a second one. Exactly one — both
   // products write one, and a second is the note's own text.
+  // A mark that does not hang leaves the tab to the text, where it jumps as anywhere else.
+  const { attrs } = paragraphs[0];
+  const hangs = noteMarkHangs(attrs);
+  let tabbed = false;
   const stripMarkerTab = () => {
+    if (!hangs) return;
     const first = content[0];
     if (first?.type === 'text' && typeof first.text === 'string' && first.text.startsWith('\t')) {
+      tabbed = true;
       first.text = first.text.slice(1);
       if (!first.text) content.shift();
     }
@@ -2851,9 +2859,43 @@ function noteRefNode(wid: string | null, kind: NoteKind, ctx: Ctx, baseRun: RunP
     if (!bodyFirst.text) content.shift();
     stripMarkerTab();
   }
+  // Without a style or an indent of its own the note takes the stock hang, which needs the tab.
+  if (hangs && !tabbed && (paragraphs[0].styleName || ownNoteIndent(attrs))) attrs.markerTab = false;
   const id = `${kind}${wid}`;
   ctx.notes.push({ id, kind, label, text, paragraphs });
   return { type: 'noteRef', attrs: { id, kind, text } };
+}
+
+// A note paragraph's own properties, beyond its style's: a body paragraph's, read off its w:pPr.
+// Its text stays out (it is converted once, for the note), its neighbours count for a border group.
+function noteParagraphAttrs(para: Element, ctx: Ctx): Record<string, unknown> {
+  const ppr = fc(para, 'pPr');
+  if (!ppr) return {};
+  const strip = (p: Element) => {
+    const own = fc(p, 'pPr');
+    const out = p.cloneNode(false) as Element;
+    if (own) out.appendChild(own.cloneNode(true));
+    return out;
+  };
+  const bare = strip(para);
+  const around = para.ownerDocument.createElementNS(W, 'w:footnote');
+  if (para.previousElementSibling) around.appendChild(strip(para.previousElementSibling));
+  around.appendChild(bare);
+  if (para.nextElementSibling) around.appendChild(strip(para.nextElementSibling));
+  const read = convertParagraph(bare, { ...ctx, usedStyles: new Set(), usedCharStyles: new Set() }, 'body', false).attrs ?? {};
+  const { indent, indentFirst, ...attrs } = noteParaAttrs(read);
+  const ind = fc(ppr, 'ind');
+  if (!ind) return attrs;
+  const styleId = styleIdOf(ppr, ctx);
+  const style = { left: twipToCm(ctx.styles.styleIndentTwip(styleId) ?? 0), first: twipToCm(ctx.styles.styleFirstLineTwip(styleId) ?? 0) };
+  const pt = (ctx.styles.paragraphRun(styleId).sizeHalfPt ?? 20) / 2;
+  const chars = (k: string) => intAttr(ind, W, k), said = (...names: string[]) => names.some((n) => chars(n) != null);
+  const own = {
+    left: said('left', 'start', 'leftChars', 'startChars', 'hangingChars') ? leftCm({ ...read, indent }, pt) : style.left,
+    first: said('hanging', 'firstLine', 'hangingChars', 'firstLineChars') ? firstLineCm({ ...read, indentFirst }, pt) : style.first,
+  };
+  if (read.indentRightChars != null) attrs.indentRight = Math.round(rightCm(read, pt) * 100) / 100;
+  return { ...attrs, ...noteIndentPair(own, style) };
 }
 
 // A note style is "stock" when it resolves to 10pt over the default style with nothing
@@ -2865,7 +2907,7 @@ function isStockNoteStyle(ctx: Ctx, styleId: string): boolean {
   if (!keys.every((k) => (run[k] ?? null) === (base[k] ?? null))) return false;
   if (ctx.styles.paragraphAlign(styleId) !== ctx.styles.paragraphAlign(null)) return false;
   const sp = ctx.styles.paragraphSpacing(styleId);
-  if (sp.before || sp.after) return false;
+  if (sp.before || sp.after || (sp.line ?? 240) !== 240 || (sp.lineRule ?? 'auto') !== 'auto') return false;
   // LibreOffice's stock hanging pair (0.6cm both ways, the marker tab's jump) nets to
   // zero: the editor draws that indent itself.
   const ind = ctx.styles.styleIndentTwip(styleId) ?? 0;

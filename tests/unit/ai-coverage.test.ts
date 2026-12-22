@@ -317,6 +317,10 @@ const SCHEMA: Record<string, Entry> = {
   'note.label': todo('a note\'s own mark in place of its number; the insert html has no form for one'),
   'note.text': same('noteRef'),
   'note.styleName': IMPORT,
+  'note.markerTab': IMPORT,
+  ...Object.fromEntries(['indent', 'indentChars', 'indentRight', 'indentRightChars', 'indentFirst', 'indentFirstChars', 'lineHeight', 'snapToGrid', 'spaceBefore', 'spaceAfter', 'contextualSpacing',
+    'backgroundColor', 'borderTop', 'borderRight', 'borderBottom', 'borderLeft', 'borderPadding', 'borderJoin', 'widowControl', 'keepNext', 'keepLines', 'dir', 'tabStops', 'textAlign']
+    .map((k) => [`note.${k}`, IMPORT])),
   noteSection: na('the container of the notes'),
   bulletList: check(fmt({ list: 'bullet' }), (d) => !!first(d, 'bulletList')),
   orderedList: check(fmt({ list: 'number' }), (d) => !!first(d, 'orderedList')),

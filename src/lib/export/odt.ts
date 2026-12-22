@@ -15,6 +15,7 @@ import { pageDimsCm, type PageFormat } from '../storage/pageFormat';
 import { DEFAULT_TAB_INTERVAL_CM } from '../storage/tabInterval';
 import { HF_DISTANCE_CM, HF_ZONE_KEYS, hfIsEmpty, type HfDoc, type HfFrame, type HfFrames, type HfSet, type HfZoneKey } from '../storage/headerFooter';
 import { DEFAULT_NOTE_SETTINGS, ODF_CHICAGO, NOTE_FONT_SIZE_PT, NOTE_INDENT_CM, type NoteKind, type NoteNumFormat, type NoteSettings } from '../storage/noteSettings';
+import { noteParaAttrs } from '../utils/noteParagraph';
 import { docInfoAsForeign } from '../editor/extensions/docInfoField';
 import { isUserField, undeclaredConditionVars, userFieldAsForeign, userFieldDecl, variableMap } from '../editor/extensions/userFields';
 import { mergeFieldAsForeign } from '../editor/extensions/mergeField';
@@ -1841,8 +1842,10 @@ function applyNestedTables(odtBytes: Uint8Array): Uint8Array {
 }
 
 // One footnote/endnote, collected by replaceNotes and emitted by applyNotes.
-// `styleNames` holds one entry per paragraph of the note.
-type NoteExport = { id: string; kind: 'footnote' | 'endnote'; citation: string; label: string | null; styleNames: (string | null)[] };
+// `styleNames` and `own` (its own paragraph properties) hold one entry per paragraph of the note.
+type NoteExport = { id: string; kind: 'footnote' | 'endnote'; citation: string; label: string | null; styleNames: (string | null)[]; own: Record<string, unknown>[] };
+
+const noteStyleOf = (note: NoteExport, p: number): string => note.styleNames[p] ?? (note.kind === 'endnote' ? 'Endnote' : 'Footnote');
 
 // Anchors become an FNT A{i} sentinel run in the running text; the note section is
 // dissolved and each note paragraph re-emitted as its own top-level paragraph opening
@@ -1850,7 +1853,7 @@ type NoteExport = { id: string; kind: 'footnote' | 'endnote'; citation: string; 
 // box, so the note text rides every existing pass — marks, character styles, links,
 // bookmarks, fields and formulas all included.
 function replaceNotes(doc: TiptapNode, notes: NoteExport[]): TiptapNode {
-  const bodies = new Map<string, { paragraphs: TiptapNode[][]; label: string | null; styleNames: (string | null)[] }>();
+  const bodies = new Map<string, { paragraphs: TiptapNode[][]; label: string | null; styleNames: (string | null)[]; own: Record<string, unknown>[] }>();
   const body: TiptapNode[] = [];
   for (const child of doc.content ?? []) {
     if (child.type !== 'noteSection') { body.push(child); continue; }
@@ -1862,11 +1865,13 @@ function replaceNotes(doc: TiptapNode, notes: NoteExport[]): TiptapNode {
       if (known) {
         known.paragraphs.push(note.content ?? []);
         known.styleNames.push(styleName);
+        known.own.push(noteParaAttrs(a));
       } else {
         bodies.set(id, {
           paragraphs: [note.content ?? []],
           label: typeof a.label === 'string' && a.label ? a.label : null,
           styleNames: [styleName],
+          own: [noteParaAttrs(a)],
         });
       }
     }
@@ -1890,6 +1895,7 @@ function replaceNotes(doc: TiptapNode, notes: NoteExport[]): TiptapNode {
           citation: String(a.text ?? ''),
           label: bodies.get(id)?.label ?? null,
           styleNames: bodies.get(id)?.styleNames ?? [null],
+          own: bodies.get(id)?.own ?? [{}],
         });
         return { type: 'text', text: `${FNT}A${i}${FNT}`, ...(child.marks?.length ? { marks: child.marks } : {}) };
       }),
@@ -1900,6 +1906,8 @@ function replaceNotes(doc: TiptapNode, notes: NoteExport[]): TiptapNode {
   order.forEach((id, i) => {
     (bodies.get(id)?.paragraphs ?? [[]]).forEach((content, p) => hoisted.push({
       type: 'paragraph',
+      // Its own properties make an automatic style over the note's, which applyNotes keeps.
+      ...(Object.keys(notes[i].own[p] ?? {}).length ? { attrs: { ...notes[i].own[p], styleName: noteStyleOf(notes[i], p) } } : {}),
       content: [{ type: 'text', text: `${FNT}${p ? 'C' : 'B'}${i}${FNT}` }, ...content],
     }));
   });
@@ -7010,7 +7018,7 @@ function applyNotes(odtBytes: Uint8Array, notes: NoteExport[]): Uint8Array {
 
   // The note's runs, taken out of the paragraph the hoist gave it. A wrapper span may
   // hold the sentinel, so it is cut by string and the empty remains are swept after.
-  const cut = (open: string): string | null => {
+  const cut = (open: string): { runs: string; style: string | null } | null => {
     const at = content.indexOf(open);
     if (at < 0) return null;
     const start = content.lastIndexOf('<text:p', at);
@@ -7018,15 +7026,16 @@ function applyNotes(odtBytes: Uint8Array, notes: NoteExport[]): Uint8Array {
     if (start < 0 || end < 0) return null;
     const block = content.slice(start, end + '</text:p>'.length);
     content = content.slice(0, start) + content.slice(end + '</text:p>'.length);
-    return block
+    const runs = block
       .replace(/^<text:p\b[^>]*>/, '')
       .replace(/<\/text:p>$/, '')
       .replace(open, '')
       .replace(/<text:span\b[^>]*\/>|<text:span\b[^>]*><\/text:span>/g, '');
+    return { runs, style: /^<text:p\b[^>]*?text:style-name="([^"]*)"/.exec(block)?.[1] ?? null };
   };
   // Per note, its paragraphs in order: the opening one, then each later one of its index.
-  const bodies: string[][] = notes.map((note, i) => {
-    const paragraphs = [cut(`${FNT}B${i}${FNT}`) ?? ''];
+  const bodies = notes.map((note, i) => {
+    const paragraphs = [cut(`${FNT}B${i}${FNT}`) ?? { runs: '', style: null }];
     for (let p = 1; p < note.styleNames.length; p++) {
       const more = cut(`${FNT}C${i}${FNT}`);
       if (more === null) break;
@@ -7043,7 +7052,7 @@ function applyNotes(odtBytes: Uint8Array, notes: NoteExport[]): Uint8Array {
     const label = note.label ? ` text:label="${escapeXml(note.label)}"` : '';
     return `<text:note text:id="${endnote ? 'edn' : 'ftn'}${i + 1}" text:note-class="${note.kind}">`
       + `<text:note-citation${label}>${escapeXml(note.citation)}</text:note-citation>`
-      + `<text:note-body>${bodies[i].map((runs, p) => `<text:p text:style-name="${odfStyleName(note.styleNames[p] ?? (endnote ? 'Endnote' : 'Footnote'))}">${runs}</text:p>`).join('')}</text:note-body>`
+      + `<text:note-body>${bodies[i].map(({ runs, style }, p) => `<text:p text:style-name="${(Object.keys(note.own[p] ?? {}).length ? style : null) ?? odfStyleName(noteStyleOf(note, p))}">${runs}</text:p>`).join('')}</text:note-body>`
       + '</text:note>';
   });
   // Defensive: strip any sentinel the passes above left behind.
@@ -7289,7 +7298,7 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
         opts.indentLeft = `${node.attrs.indent}cm`;
       }
       // First-line indent → fo:text-indent; negative is a hanging indent.
-      if (typeof node.attrs?.indentFirst === 'number' && node.attrs.indentFirst !== 0) {
+      if (typeof node.attrs?.indentFirst === 'number') {
         opts.indentFirst = `${node.attrs.indentFirst}cm`;
       }
       // Tab stops → <style:tab-stops>. odf-kit's type has no decimal stop, so it goes

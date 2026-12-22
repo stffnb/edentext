@@ -43,6 +43,7 @@ import { DEFAULT_TAB_INTERVAL_CM } from '../storage/tabInterval';
 import type { SpacingModel } from '../storage/spacingModel';
 import { HF_DISTANCE_CM, HF_ZONE_KEYS, hfIsEmpty, type HfDoc, type HfSet } from '../storage/headerFooter';
 import { DEFAULT_NOTE_SETTINGS, type NoteKind, type NoteNumFormat, type NoteSettings } from '../storage/noteSettings';
+import { noteMarkHangs, noteParaAttrs } from '../utils/noteParagraph';
 import { docxSeqName, indexSeqCategory, seqCategoryOf, stampSeqNames } from '../editor/extensions/caption';
 import { controlText, showsPlaceholder, isLegacyField, EMPTY_FORM_TEXT, type ContentControlAttrs } from '../editor/extensions/contentControl';
 import { sanitizeBookmarkName, stampBookmarkEdges, bookmarkEdgesOf } from '../editor/extensions/bookmark';
@@ -4427,7 +4428,7 @@ function paragraphProps(node: TiptapNode, opts: ParaOpts): IParagraphPropertiesO
     // Word splits the first-line indent into two exclusive attributes by sign.
     const first = firstLineCm(attrs, pt);
     if (first < 0) indent.hanging = cmToTwip(-first);
-    else if (first > 0) indent.firstLine = cmToTwip(first);
+    else if (first > 0 || attrs.indentFirst === 0) indent.firstLine = cmToTwip(first);
   }
   // The block's named style (a heading style id is what HeadingLevel references anyway).
   const style = docxStyleId(styleOf(node));
@@ -5634,13 +5635,16 @@ export async function buildDocx(
     const id = begun?.id ?? Object.keys(notesByClass[kind]).length + 1;
     const label = typeof note.attrs?.label === 'string' && note.attrs.label ? note.attrs.label : null;
     if (!begun) docNoteIds.set(noteId, { id, kind, label });
+    const own = noteParaAttrs(note.attrs);
     const paragraph = new Paragraph({
+      ...paragraphProps({ type: 'paragraph', attrs: { ...own, styleName: noteStyleName(note) } }, {}),
       // The note keeps the paragraph style it names; without one it falls to the
       // stock note style, which is the 10pt look a styleName-less note renders.
       style: noteStyleName(note) ? docxStyleId(noteStyleName(note)!) : kind === 'endnote' ? 'EndnoteText' : 'FootnoteText',
       // The tab after the marker jumps to the note style's hanging indent (the gap the
-      // editor draws itself); the importer strips it back off.
-      children: [...(begun ? [] : [new TextRun({ children: [new Tab()] })]), ...inlineToRuns(note.content ?? [])],
+      // editor draws itself); the importer strips it back off. A mark that does not hang has
+      // its tab, if any, in the text.
+      children: [...(begun || note.attrs?.markerTab === false || !noteMarkHangs(own) ? [] : [new TextRun({ children: [new Tab()] })]), ...inlineToRuns(note.content ?? [], {}, isRtl(own))],
     });
     if (begun) notesByClass[begun.kind][String(id)].children.push(paragraph);
     else notesByClass[kind][String(id)] = { children: [paragraph] };

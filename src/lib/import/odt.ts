@@ -61,6 +61,7 @@ import { isWordAttrs } from '../storage/docxProtection';
 import { languageFromOdf, NO_LANGUAGE, type DocumentLanguage } from '../storage/documentLanguage';
 import { hfIsEmpty, type HfDistances, type HfDoc, type HfFrame, type HfFrames, type HfSet, type HfZoneKey } from '../storage/headerFooter';
 import { NOTE_FONT_SIZE_PT, NOTE_INDENT_CM, type NoteKind, type NoteNumFormat, type NoteSettings } from '../storage/noteSettings';
+import { noteIndentPair, noteParaAttrs } from '../utils/noteParagraph';
 import { docInfoOfOdf } from '../editor/extensions/docInfoField';
 import { conditionKnown, normalCondition } from '../editor/extensions/userFields';
 import { EMPTY_DOC_PROPERTIES, customPropFromOdf, withCustom, withVariables, type DocProperties } from '../storage/docProperties';
@@ -278,7 +279,7 @@ type Ctx = {
   // Footnotes/endnotes in anchor order: the file stores each note's text at its anchor,
   // the editor keeps them in one section at the document end (notes.ts).
   // One entry per note; each paragraph of it becomes a `note` block of that id.
-  notes: { id: string; kind: NoteKind; label: string | null; text: string; paragraphs: { content: Node[]; styleName: string | null }[] }[];
+  notes: { id: string; kind: NoteKind; label: string | null; text: string; paragraphs: { content: Node[]; styleName: string | null; attrs?: Record<string, unknown> }[] }[];
   // Set when a header carries the export's named fold-mark lines (storage/foldMarks.ts).
   foldMarks: boolean;
   // Converting a header/footer zone: page fields, no notes or comments.
@@ -1570,7 +1571,7 @@ export function importOdt(bytes: Uint8Array, convertedImages: ConvertedImages = 
   if (ctx.notes.length) {
     blocks.push({ type: 'noteSection', content: ctx.notes.flatMap((n) => n.paragraphs.map((p, i) => ({
       type: 'note',
-      attrs: { id: n.id, kind: n.kind, label: i ? null : n.label, text: i ? '' : n.text, styleName: p.styleName },
+      attrs: { id: n.id, kind: n.kind, label: i ? null : n.label, text: i ? '' : n.text, styleName: p.styleName, ...p.attrs },
       ...(p.content.length ? { content: p.content } : {}),
     }))) });
   }
@@ -3644,6 +3645,22 @@ function noteDefaults(para: Element, ctx: Ctx, kind: NoteKind, anchor: BlockDefa
   return out;
 }
 
+// A note paragraph's own properties, beyond its named style's: those of its automatic style.
+function noteParagraphAttrs(para: Element, ctx: Ctx): Record<string, unknown> {
+  const raw = para.getAttributeNS(NS.text, 'style-name');
+  const named = ctx.resolver.namedAncestor(raw, 'paragraph');
+  if (!raw || raw === named) return {};
+  const bare = para.ownerDocument.createElementNS(NS.text, 'text:p');
+  bare.setAttributeNS(NS.text, 'text:style-name', raw);
+  const read = convertParaLike(bare, { ...ctx, usedStyles: new Set(), usedCharStyles: new Set(), masterPages: [], masterPageStarts: [], openInsertions: new Map() }, 'body').attrs;
+  const { indent: _left, indentFirst: _first, ...attrs } = noteParaAttrs(read);
+  const pair = (style: string | null) => {
+    const props = ctx.resolver.paraProps(style);
+    return { left: lengthToCm(props['fo:margin-left'] ?? null) ?? 0, first: lengthToCm(props['fo:text-indent'] ?? null) ?? 0 };
+  };
+  return { ...attrs, ...noteIndentPair(pair(raw), pair(named)) };
+}
+
 // <text:note> → the anchor node, with the note's own text collected into ctx for the
 // section the document end gets, paragraph by paragraph.
 function convertNote(e: Element, ctx: Ctx, defaults: BlockDefaults): Node | null {
@@ -3658,8 +3675,9 @@ function convertNote(e: Element, ctx: Ctx, defaults: BlockDefaults): Node | null
     .map((para) => ({
       content: convertInline(para, ctx, {}, noteDefaults(para, ctx, kind, defaults)).filter((n) => n.type !== REV_BREAK),
       styleName: noteBodyStyle(para, ctx, kind),
+      attrs: noteParagraphAttrs(para, ctx),
     }));
-  if (!paragraphs.length) paragraphs.push({ content: [], styleName: noteBodyStyle(undefined, ctx, kind) });
+  if (!paragraphs.length) paragraphs.push({ content: [], styleName: noteBodyStyle(undefined, ctx, kind), attrs: {} });
   // The file's own id is unique within it, so it is the anchor's id too. The note takes
   // the paragraph style its notes-configuration names, so it renders at the file's own
   // size and indent rather than at LibreOffice's.

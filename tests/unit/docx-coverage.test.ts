@@ -57,7 +57,15 @@ const TABLE: Record<string, Row> = {
     meaningless: 'divId@,val pPrChange',
     untested: 'tabs/tab@val,pos',
   },
-  'pPr:note': { onlyKept: 'pStyle@,val' },
+  'pPr:note': {
+    equivalent: 'pBdr tabs spacing@beforeLines,beforeAutospacing,afterLines,afterAutospacing ind@start,startChars,end,endChars,leftChars,rightChars,hangingChars,firstLineChars jc@,val rPr',
+    visible: 'framePr@dropCap,lines,w,h,vSpace,hSpace,wrap,hAnchor,vAnchor,x,xAlign,y,yAlign,hRule,anchorLock numPr pBdr/between@val,color,sz,space shd@val,color ' +
+      'suppressAutoHyphens snapToGrid mirrorIndents textDirection@,val',
+    rare: 'pageBreakBefore suppressLineNumbers pBdr/bar@val,color,sz,space kinsoku wordWrap overflowPunct topLinePunct autoSpaceDE autoSpaceDN adjustRightInd ' +
+      'suppressOverlap textAlignment@,val textboxTightWrap@,val outlineLvl@,val sectPr',
+    meaningless: 'divId@,val pPrChange',
+    untested: 'tabs/tab@val,pos',
+  },
   tblPr: {
     equivalent: 'tblBorders/top@color,sz,space tblBorders/start@val,color,sz,space tblBorders/end@val,color,sz,space tblBorders/insideH@color,sz,space ' +
       'tblCellMar/start@w,type tblCellMar/end@w,type',

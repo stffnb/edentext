@@ -80,7 +80,7 @@ export const ParagraphBox = Extension.create({
   addGlobalAttributes() {
     return [
       {
-        types: this.options.types,
+        types: [...this.options.types, 'note'],
         attributes: {
           backgroundColor: {
             default: null,
