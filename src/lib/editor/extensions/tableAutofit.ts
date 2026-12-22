@@ -66,7 +66,8 @@ export function measureAutofit(view: EditorView, pos: number, mode: TableAutofit
     const cell = table.nodeAt(at), el = view.nodeDOM(pos + 1 + at);
     if (cell?.attrs.colspan === 1 && el instanceof HTMLElement) {
       const c = map.colCount(at);
-      widths[c] = Math.max(widths[c], el.getBoundingClientRect().width / scale);
+      // A cell set not to wrap gets a little room: the rounded share must not break its line.
+      widths[c] = Math.max(widths[c], el.getBoundingClientRect().width / scale + (cell.attrs.noWrap ? 3 : 0));
     }
   }
   const tablePx = parseFloat(getComputedStyle(dom).width) || 0;
