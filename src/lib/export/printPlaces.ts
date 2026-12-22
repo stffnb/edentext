@@ -5,6 +5,7 @@
 // the static copy takes those over and holds them where the engine breaks pages elsewhere.
 
 import { readVerticalMargins } from '../editor/extensions/pageBreaks';
+import { sectionOpenerEl } from '../utils/sectionOpener';
 
 type El = HTMLElement;
 
@@ -21,6 +22,23 @@ export function dropBoxSpots(host: ParentNode, keepWrapped = false): void {
     spot.remove();
     if (line && !line.firstChild) line.appendChild(document.createElement('br'));
   });
+}
+
+const livePage = () => document.querySelector<El>('.paper .tiptap-host:not([data-split-pane]) > .tiptap');
+
+/** The page each section ends on in the editor, the first one's at 0. */
+export function sectionEndPages(): number[] {
+  const live = livePage();
+  if (!live) return [];
+  const base = live.getBoundingClientRect(), k = base.width / live.offsetWidth || 1, { grid } = readVerticalMargins(live);
+  const ends = [1];
+  for (const el of Array.from(live.children) as El[]) {
+    if (el.classList.contains('ProseMirror-widget')) continue;
+    if (sectionOpenerEl(el)) ends.push(ends[ends.length - 1]);
+    const r = el.getBoundingClientRect();
+    if (r.height) ends[ends.length - 1] = grid.pageAt((r.bottom - base.top) / k - 1);
+  }
+  return ends;
 }
 
 const FRAME = '.image-node, .textbox-node';
@@ -43,7 +61,7 @@ function liveFrames(live: El): El[] {
 /** Puts every frame the text runs round, over or under where the page shows it; false
  *  where there is none, or the page's frames are not the document's. */
 export function placeFrames(host: El): boolean {
-  const live = document.querySelector<El>('.paper .tiptap-host:not([data-split-pane]) > .tiptap');
+  const live = livePage();
   const boxes = Array.from(host.querySelectorAll<El>('div[data-textbox]'));
   // A wrapped box's stand-in, by box; a box in the line has none left.
   const spots = new Map<El, El>();

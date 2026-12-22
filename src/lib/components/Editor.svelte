@@ -82,7 +82,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
   import { MAX_PAGE_COLUMNS, type ViewMode } from '../storage/theme';
   import { focusDimKey } from '../editor/extensions/focusDim';
   import { outlineViewKey, setOutlineView } from '../editor/extensions/outlineView';
-  import { DEFAULT_HF_DISTANCES, HF_ZONE_KEYS, NO_HF_FRAMES, hfIsEmpty, hfUsesChapterField, type HfSetFrames, type HfDoc, type HfZone, type HfDistances, type HfSet, type HfZoneKey, type PageZones } from '../storage/headerFooter';
+  import { DEFAULT_HF_DISTANCES, HF_ZONE_KEYS, NO_HF_FRAMES, hfIsEmpty, hfUsesChapterField, zoneEdges, type HfSetFrames, type HfDoc, type HfZone, type HfDistances, type HfSet, type HfZoneKey, type PageZones } from '../storage/headerFooter';
   import { pageStartBlock, type PageBox } from '../utils/pageStrip';
   import { sectionAtPos } from '../utils/sectionOpener';
   import { FORCE_PAGE_RECALC, PAGE_GAP, pageBreakKey, pageOfElement, readVerticalMargins, topInEditor, type TableBreakBand } from '../editor/extensions/pageBreaks';
@@ -452,18 +452,15 @@ import type { PageVAlign } from '../storage/pageVAlign';
   });
   let lookAt = $derived((section: number) => looks?.[Math.min(section, looks.length - 1)]);
   // Where a page's header and footer band begin, null without one. The border wraps the band
-  // on every page of a section that has one, a title page without a header too, at the
-  // section's own distances (measured in LibreOffice).
-  let zoneEdgesAt = $derived((page: number): { headerCm: number | null; footerCm: number | null } => {
+  // on every page of a section that has one, at the section's own distances (`zoneEdges`).
+  let zoneEdgesAt = $derived((page: number) => {
     const i = Math.min(pageBoxes[page - 1]?.section ?? 0, extraHfSections.length);
     const s = i > 0 ? extraHfSections[i - 1] : null;
     const first = page === (i === 0 ? 1 : sectionStartPages[i - 1] ?? 1);
     const d = (first ? s?.distancesFirst ?? s?.distances : s?.distances) ?? hfDistances ?? DEFAULT_HF_DISTANCES;
     const z = s ?? { header: headerDoc, headerFirst: headerFirstDoc, headerEven: headerEvenDoc,
       footer: footerDoc, footerFirst: footerFirstDoc, footerEven: footerEvenDoc, differentFirstPage, differentOddEven };
-    const any = (all: HfDoc, title: HfDoc, even: HfDoc) =>
-      [all, z.differentFirstPage && title, z.differentOddEven && even].some((doc) => doc && !hfIsEmpty(doc));
-    return { headerCm: any(z.header, z.headerFirst, z.headerEven) ? d.header : null, footerCm: any(z.footer, z.footerFirst, z.footerEven) ? d.footer : null };
+    return zoneEdges(z, d);
   });
   // A page's border is that of the section it starts with, not of one opening further down.
   let borderAt = $derived((page: number) => {

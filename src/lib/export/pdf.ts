@@ -12,7 +12,7 @@ import { type Orientation } from '../storage/pageOrientation';
 import { DEFAULT_MARGINS, PX_PER_CM, type PageMargins } from '../storage/pageMargins';
 import type { SpacingModel } from '../storage/spacingModel';
 import { pageDimsCm, type PageFormat } from '../storage/pageFormat';
-import { hfIsEmpty, type HfDoc, type HfSet } from '../storage/headerFooter';
+import { DEFAULT_HF_DISTANCES, hfIsEmpty, zoneEdges, type HfDistances, type HfDoc, type HfSet } from '../storage/headerFooter';
 import { extensions } from '../editor/extensions';
 import { paraHides, runHidden } from '../editor/extensions/hiddenText';
 import { fillEmphasis, wrapEmphasis } from '../editor/extensions/emphasisMarks';
@@ -31,7 +31,9 @@ import { makePdfA } from './pdfa';
 import { bakeFormulas } from './formulaPicture';
 import { addTextLayer, type TextRun } from './pdfTextLayer';
 import { addPdfNavigation, type PdfInfo, type PdfLink, type PdfOutlineItem, type PdfSpot } from './pdfNav';
-import { BOX_SPOT, dropBoxSpots, placeFrames, PLACES_CSS } from './printPlaces';
+import type { PageDecor } from '../storage/pageDecor';
+import { DECOR_CSS, decorBox, type PageLook } from './printDecor';
+import { BOX_SPOT, dropBoxSpots, placeFrames, PLACES_CSS, sectionEndPages } from './printPlaces';
 import { BAR_STRIP_CM, commentListHtml, esc, markReviewBlocks, printedComments, reviewPrintCss, type CommentLabels, type PrintedComment } from './reviewPrint';
 
 const DEFAULT_COMMENT_LABELS: CommentLabels = { heading: 'Comments', onPage: (n) => `Page ${n}` };
@@ -1075,6 +1077,8 @@ export interface PrintPdfOptions {
   markupAttrs?: string;
   /** The document's spacing model (`storage/spacingModel`), which the page's CSS reads. */
   spacingModel?: SpacingModel;
+  pageDecor?: PageDecor;
+  hfDistances?: HfDistances;
   /** Bookmarks from the headings; only the desktop app's engine can make them (default on). */
   bookmarks?: boolean;
   /** Document properties and language: the browser takes the title and language only. */
@@ -1373,6 +1377,23 @@ function replacingBoxes(headerDoc: HfDoc, footerDoc: HfDoc, rtl: boolean): strin
   return edge('top', headerDoc) + '\n' + edge('bottom', footerDoc);
 }
 
+// What a section's pages are decorated with (0 = the document's first), null where no page is.
+function pageLook(o: PrintPdfOptions, section: number): PageLook | null {
+  const sets = o.sections ?? [], s = section > 0 ? sets[section - 1] : null;
+  if (!o.pageDecor?.border && !sets.some((x) => x.border)) return null;
+  const zones = s ?? {
+    header: o.headerDoc, headerFirst: o.headerFirstDoc ?? null, headerEven: o.headerEvenDoc ?? null,
+    footer: o.footerDoc, footerFirst: o.footerFirstDoc ?? null, footerEven: o.footerEvenDoc ?? null,
+    differentFirstPage: o.differentFirstPage === true, differentOddEven: o.differentOddEven === true,
+  };
+  return {
+    size: pageDimsCm(s?.format ?? o.pageFormat ?? 'A4', s?.orientation ?? o.orientation),
+    margins: s?.margins ?? o.margins,
+    zones: zoneEdges(zones, s?.distances ?? o.hfDistances ?? DEFAULT_HF_DISTANCES),
+    border: s?.border === false ? null : s?.border ?? o.pageDecor?.border ?? null,
+  };
+}
+
 // A later section prints on a named page of its own (paper, margins, zones), set on its
 // top-level blocks; one opening mid-page keeps the page before it unless its paper differs,
 // as a new name breaks the page. `:first` matches no section's first page but the document's.
@@ -1388,6 +1409,9 @@ function sectionPages(host: HTMLElement, o: PrintPdfOptions, strip: number, righ
   let paper = paperOf(null);
   let index = 0;
   let name = '';
+  // `:first` cannot name a later section's first page: its decoration is that of its other
+  // pages, unless it stands on one page alone.
+  const ends = pageLook(o, 0) ? sectionEndPages() : [];
   for (const el of Array.from(host.children) as HTMLElement[]) {
     const head = sectionOpenerEl(el);
     if (head && index < sets.length) {
@@ -1397,6 +1421,8 @@ function sectionPages(host: HTMLElement, o: PrintPdfOptions, strip: number, righ
       if (breaks || own.size !== paper.size || own.margin !== paper.margin) {
         name = `section${index}`;
         rules.push(`@page ${name} {\n  size: ${own.size};\n  margin: ${own.margin};\n  ${replacingBoxes(set.header, set.footer, rtl)}\n}`);
+        const look = pageLook(o, index);
+        if (look) rules.push(`@page ${name} { ${decorBox(look, ends[index] - ends[index - 1] === 1)} }`);
         if (set.differentOddEven) rules.push(`@page ${name}:left {\n  ${replacingBoxes(set.headerEven, set.footerEven, rtl)}\n}`);
         rules.push(`[data-print-page="${name}"] { page: ${name}; }`);
         paper = own;
@@ -1424,6 +1450,7 @@ function printCss(o: PrintPdfOptions, review: boolean, host: HTMLElement, placed
   const right = placed ? Math.min(...all.map((s) => s.right)) : 0;
   const zones = placed ? ['top', 'bottom'].map((e) => `
   @${e}-left { padding-left: ${strip}cm; } @${e}-center { padding: 0 ${right}cm 0 ${strip}cm; } @${e}-right { padding-right: ${right}cm; }`).join('') : '';
+  const look = pageLook(o, 0);
   return `
 @page {
   size: ${size};
@@ -1432,11 +1459,11 @@ function printCss(o: PrintPdfOptions, review: boolean, host: HTMLElement, placed
 }
 ${o.differentOddEven ? `@page :left {\n  ${replacingBoxes(o.headerEvenDoc ?? null, o.footerEvenDoc ?? null, o.rtl === true)}\n}` : ''}
 ${o.differentFirstPage ? `@page :first {\n  ${replacingBoxes(o.headerFirstDoc ?? null, o.footerFirstDoc ?? null, o.rtl === true)}\n}` : ''}
-${sectionPages(host, o, strip, right)}
+${look ? `@page { ${decorBox(look, false)} }\n@page :first { ${decorBox(look, true)} }\n` : ''}${sectionPages(host, o, strip, right)}
 html, body { margin: 0; padding: 0; background: #fff; }
 .paper { width: auto !important; padding-left: ${strip}cm !important;${placed ? ` padding-right: ${right}cm !important;` : ''} transform: none !important; box-shadow: none !important; background: #fff !important; }
 .paper .tiptap { padding: 0 !important; min-height: 0 !important; background: none !important; box-shadow: none !important; color: #000 !important; }
-${review ? reviewPrintCss() : ''}${placed ? PLACES_CSS : ''}
+${review ? reviewPrintCss() : ''}${placed ? PLACES_CSS : ''}${look ? DECOR_CSS : ''}
 /* generateHTML drops TipTap's .tableWrapper; mirror its (zero) margin. */
 .paper .tiptap table { margin: 0; }
 .paper .tiptap tr { break-inside: avoid; }
@@ -1468,6 +1495,8 @@ function printHtml(opts: PrintPdfOptions): { html: string; title: string } {
     differentOddEven: opts.differentOddEven ?? false,
     sections: opts.sections ?? [],
     rtl: opts.rtl ?? false,
+    pageDecor: opts.pageDecor,
+    hfDistances: opts.hfDistances,
     commentLabels: opts.commentLabels,
     printMarkup: opts.printMarkup,
     markupAttrs: opts.markupAttrs,

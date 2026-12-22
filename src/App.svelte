@@ -2894,6 +2894,8 @@
         sections: extraHfSections,
         rtl: layout.pageRtl,
         commentLabels: { heading: t().comments.title, onPage: t().comments.onPage },
+        pageDecor: layout.pageDecor,
+        hfDistances: layout.hfDistances,
         printMarkup: printMarkup(),
         markupAttrs: markupAttrs(view),
         spacingModel: layout.spacingModel,

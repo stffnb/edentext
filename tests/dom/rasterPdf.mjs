@@ -144,6 +144,17 @@ export async function checkRasterPdf({ page: tab, check }) {
     `the raster PDF draws each formula, its fraction bar and root line (${JSON.stringify(got.formulas)})`);
 }
 
+// The vector PDF's print page, as the export dialog hands it to the engine.
+async function vectorHtml(tab) {
+  await tab.evaluate(() => { window.__printHtml = null; window.__edentextPrintSink = (h) => { window.__printHtml = h; }; });
+  await tab.click('.ribbon-tab-file');
+  await tab.click('[data-cmd="export"]'); await tab.click('dialog[open] [data-format="pdf"]'); await tab.click('dialog[open] [data-export]');
+  await tab.check('dialog[open] input[name="pdf-kind"][value="vector"]');
+  await tab.click('dialog[open] [data-pdf-export-go]');
+  await tab.waitForFunction(() => window.__printHtml, null, { timeout: 60_000 });
+  return tab.evaluate(() => { delete window.__edentextPrintSink; return window.__printHtml; });
+}
+
 // The vector PDF's print page is the document's HTML without node views or decorations, so
 // it takes their looks over: each list's label and start (a named list style's too), each
 // formula's MathML and a shape's, a line's and WordArt's drawn layers.
@@ -171,11 +182,7 @@ export async function checkVectorPage({ page: tab, check }) {
     return window.__looks(document.querySelector('.tiptap-host .tiptap'), '.textbox-node');
   });
   await tab.evaluate(() => { window.__printHtml = null; window.__edentextPrintSink = (h) => { window.__printHtml = h; }; });
-  await tab.click('.ribbon-tab-file');
-  await tab.click('[data-cmd="export"]'); await tab.click('dialog[open] [data-format="pdf"]'); await tab.click('dialog[open] [data-export]');
-  await tab.check('dialog[open] input[name="pdf-kind"][value="vector"]');
-  await tab.click('dialog[open] [data-pdf-export-go]');
-  await tab.waitForFunction(() => window.__printHtml, null, { timeout: 60_000 });
+  await vectorHtml(tab);
   // The print page in a frame of this page, so its fonts load as the print engine's would.
   const printed = await tab.evaluate(async () => {
     delete window.__edentextPrintSink;
@@ -227,11 +234,7 @@ export async function checkVectorFrames({ page: tab, check }) {
     });
     window.__printHtml = null; window.__edentextPrintSink = (h) => { window.__printHtml = h; };
   });
-  await tab.click('.ribbon-tab-file');
-  await tab.click('[data-cmd="export"]'); await tab.click('dialog[open] [data-format="pdf"]'); await tab.click('dialog[open] [data-export]');
-  await tab.check('dialog[open] input[name="pdf-kind"][value="vector"]');
-  await tab.click('dialog[open] [data-pdf-export-go]');
-  await tab.waitForFunction(() => window.__printHtml, null, { timeout: 60_000 });
+  await vectorHtml(tab);
   const got = await tab.evaluate(async () => {
     delete window.__edentextPrintSink;
     const paper = document.querySelector('.paper');
@@ -250,6 +253,43 @@ export async function checkVectorFrames({ page: tab, check }) {
   });
   check(got.live.length === 7 && got.printed.length === 7 && got.live.every((f, i) => f.every((v, j) => Math.abs(v - got.printed[i][j]) <= 2)),
     `the vector PDF places each wrapped, free and grouped frame as the page does (${JSON.stringify(got)})`);
+}
+
+// The vector PDF's page borders: one picture per kind of page, which must show the ring the
+// page draws there. Page by page: a first page, another, and three sections of a page each.
+export async function checkVectorDecor({ page: tab, check }) {
+  await tab.evaluate(() => {
+    const zone = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Head' }] }] };
+    const edge = (pages) => ({ color: '#ff0000', widthPt: 1.5, paddingCm: 0.85, from: 'page', pages });
+    const para = (text, attrs = {}) => ({ type: 'paragraph', attrs, content: [{ type: 'text', text }] });
+    const open = { sectionBreak: true, breakBefore: 'page' };
+    const store = {
+      'edentext-doc': { type: 'doc', content: [para('A1'), para('A2', { breakBefore: 'page' }), para('B', open), para('C', open), para('D', open)] },
+      'edentext-page-decor': { background: null, border: edge('first'), watermark: null, picture: null },
+      'edentext-hf-sections': [{ header: zone, distances: { header: 0.5, footer: 1.25 }, border: { color: '#0000ff', widthPt: 6, paddingCm: 0.1, line: 'double' } }, {}, { border: edge('rest') }],
+    };
+    localStorage.clear();
+    for (const [k, v] of Object.entries(store)) localStorage.setItem(k, JSON.stringify(v));
+  });
+  await tab.reload({ waitUntil: 'load' });
+  await tab.waitForSelector('.tiptap');
+  await settle(tab, true);
+  const live = await tab.evaluate(() => {
+    const paper = document.querySelector('.paper'), k = paper.getBoundingClientRect().width / paper.offsetWidth;
+    const rings = [...document.querySelectorAll('.page-border')].map((b) => b.getBoundingClientRect());
+    return [...document.querySelectorAll('.page-sheet')].map((s) => {
+      const p = s.getBoundingClientRect(), b = rings.find((r) => r.top >= p.top && r.bottom <= p.bottom);
+      return b ? [b.left - p.left, b.top - p.top, b.width, b.height].map((v) => Math.round(v / k)) : null;
+    });
+  });
+  const html = await vectorHtml(tab);
+  const printed = ['@page :first', '@page', '@page section1', '@page section2', '@page section3'].map((rule) => {
+    const svg = decodeURIComponent(html.match(new RegExp(`${rule} \\{ @top-left-corner \\{ content: url\\("data:image/svg\\+xml,([^"]*)"`))?.[1] ?? '');
+    const m = svg.match(/<rect x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)" stroke-width="([\d.]+)"/)?.slice(1).map(Number);
+    return m ? [m[0] - m[4] / 2, m[1] - m[4] / 2, m[2] + m[4], m[3] + m[4]].map(Math.round) : null;
+  });
+  check(live.length === 5 && live.map((b) => (b ? 1 : 0)).join('') === '10110' && live.every((b, i) => (b ?? [0]).every((v, j) => Math.abs(v - (printed[i] ?? [0])[j]) <= 1) && !b === !printed[i]),
+    `the vector PDF draws each page's border where the page does (${JSON.stringify({ live, printed })})`);
 }
 
 // RTF carries each formula's picture for a reader without RTF math (`\mmathPict`): the

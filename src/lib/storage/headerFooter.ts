@@ -9,6 +9,7 @@ import type { PageFormat } from './pageFormat';
 import type { Orientation } from './pageOrientation';
 import type { NoteNumFormat } from './noteSettings';
 import type { PageVAlign } from './pageVAlign';
+import type { ZoneEdges } from './pageDecor';
 import { readOwnLook, type OwnLook } from './sectionLook';
 import { docKey, docStore, volatile } from './docScope';
 import { storePictured, dropPictured } from './imageStore';
@@ -222,6 +223,14 @@ export const HF_DISTANCE_CM = 1.25;
 export type HfDistances = { header: number; footer: number };
 
 export const DEFAULT_HF_DISTANCES: HfDistances = { header: HF_DISTANCE_CM, footer: HF_DISTANCE_CM };
+
+/** Where the bands of a section begin, on every page of one that has any (measured in
+ *  LibreOffice): a title page without a header of its own counts too. */
+export function zoneEdges(z: Pick<HfSet, HfZoneKey | 'differentFirstPage' | 'differentOddEven'>, d: HfDistances): ZoneEdges {
+  const any = (all: HfDoc, title: HfDoc, even: HfDoc) =>
+    [all, z.differentFirstPage && title, z.differentOddEven && even].some((doc) => doc && !hfIsEmpty(doc));
+  return { headerCm: any(z.header, z.headerFirst, z.headerEven) ? d.header : null, footerCm: any(z.footer, z.footerFirst, z.footerEven) ? d.footer : null };
+}
 
 const DIST_KEY = docKey('edentext-hf-distances');
 const DIST_MIN = 0;

@@ -3,6 +3,7 @@
 import { docKey, docStore, volatile } from './docScope';
 import { storePictured, dropPictured } from './imageStore';
 import { warnStorageFull } from './autosave';
+import { cmToPx, type PageMargins } from './pageMargins';
 import { BORDER_LINES, type BorderLine } from '../editor/extensions/tableCellBorders';
 
 // The page's own decoration: LibreOffice's Format ▸ Page Style ▸ Area and Borders, and
@@ -25,9 +26,31 @@ export type PageBorder = {
   from?: 'page'; pages?: 'first' | 'rest';
 };
 
+/** Where a page's header and footer band begin (cm from the page's edge), null without one. */
+export type ZoneEdges = { headerCm: number | null; footerCm: number | null };
+
 /** Whether a border shows on its section's first page, or on the ones after it. */
 export const borderOn = (border: PageBorder | null, first: boolean): boolean =>
   !!border && (!border.pages || (border.pages === 'first') === first);
+
+/** The width a border is drawn at; a double line needs room for its gap. */
+export const borderLinePt = (b: PageBorder): number => (b.line === 'double' ? Math.max(b.widthPt, 2.25) : b.widthPt);
+
+/** How far (px) a border's outer edge stands from each page edge. It rings the text area,
+ *  grown by its padding (fo:padding, w:space), and the header and footer band where `zones`
+ *  has one, unless left out; `swap` is a left page of mirrored margins. */
+export function borderRing(border: PageBorder, m: PageMargins, zones: ZoneEdges, swap: boolean) {
+  const gap = cmToPx(border.paddingCm);
+  if (border.from === 'page') return { top: gap, bottom: gap, left: gap, right: gap };
+  // The gap is clear space: the line stands outside it (measured in LibreOffice).
+  const pad = gap + (borderLinePt(border) * 96) / 72;
+  return {
+    top: cmToPx((border.skipHeader ? null : zones.headerCm) ?? m.top) - pad,
+    bottom: cmToPx((border.skipFooter ? null : zones.footerCm) ?? m.bottom) - pad,
+    left: cmToPx(swap ? m.right : m.left) - pad,
+    right: cmToPx(swap ? m.left : m.right) - pad,
+  };
+}
 
 // LibreOffice's watermark dialog, field for field.
 export type Watermark = {
