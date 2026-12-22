@@ -180,12 +180,15 @@ jobs:
       - run: npm run test:collab
 
   # Publishes dist/ to GitHub Pages only once the legs it needs are green, so a red
-  # push keeps the last good version live. Legs skipped for a website-only change count as
-  # green. Pages source must be "GitHub Actions".
+  # push keeps the last good version live. Each must report success, as a job no runner took
+  # reports neither failure nor cancelled; only a website-only change goes without the
+  # editor's legs. Pages source must be "GitHub Actions".
   deploy:
     needs: [changes, check-and-test, lo-roundtrip, browser, collab]
     if: >-
-      !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
+      !cancelled() && needs.changes.result == 'success' && needs.check-and-test.result == 'success'
+      && (needs.changes.outputs.editor == 'false' || (needs.lo-roundtrip.result == 'success'
+      && needs.browser.result == 'success' && needs.collab.result == 'success'))
       && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
