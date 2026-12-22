@@ -70,11 +70,11 @@ export function sectionValue<K extends keyof HfSet>(sections: HfSet[], section: 
   return section > 0 ? sections[section - 1]?.[key] ?? null : null;
 }
 
-// A section without a set of its own shows the last one there is (the layers and the
-// pass clamp to it), so the set made for it is a copy of that page setup, its zones linked;
-// after the first section, of what the layout holds for that one.
+// A section without a set of its own shows the last one there is (the layers and the pass
+// clamp to it), so its new set copies that page setup, its zones linked; after the first
+// section, what the layout holds, but for the first page, which only the document's shows.
 function linkedAfter(prev: HfSet | undefined): HfSet {
-  const from = prev ?? firstSectionOwn();
+  const from = prev ?? { ...firstSectionOwn(), differentFirstPage: false };
   return { ...EMPTY_HF_SET, ...from, docxSect: splitSect(from.docxSect), pageNumberStart: null, startsOn: null, headerLinked: true, footerLinked: true };
 }
 

@@ -139,7 +139,7 @@ describe('how a section begins', () => {
     const sets = insertSectionBreak(editor, [landscape], 'continuous')!;
     // The new section 2 is linked to section 1 and takes its page setup; section 3 keeps its own.
     expect(sets.map((s) => [s.orientation, !!s.headerLinked])).toEqual([[null, true], ['landscape', false]]);
-    expect([sets[0].vAlign, sets[0].differentFirstPage, sets[1].vAlign ?? null]).toEqual(['center', true, null]);
+    expect([sets[0].vAlign, sets[0].differentFirstPage, sets[1].vAlign ?? null]).toEqual(['center', false, null]);
     resetLayout();
     expect(sectionStartOf(editor.state, sets, 1)).toBe('continuous');
     expect(sectionStartOf(editor.state, sets, 2)).toBe('nextPage');
