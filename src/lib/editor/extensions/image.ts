@@ -26,6 +26,7 @@ import { asChartData } from '../../utils/chartData';
 import { asEmbeddedObject } from '../../utils/embeddedObject';
 import { keptPictureFor } from '../../import/imageFormats';
 import { openChartDialog } from '../chart';
+import { movedFrameRaw } from '../../utils/docxTableRaw';
 import { asLevel, asPictureBorder, asPictureOpacity, asPictureShadow, borderPx, pictureFilter, pictureLookStyle, pictureOpacityCss, pictureShadowCss } from '../../utils/pictureLook';
 
 // Inline, as-character image, or a floating text-wrapped frame (wrap = flow mode);
@@ -685,7 +686,7 @@ export function withFloatOffsets<T extends JsonNode>(view: EditorView, json: T):
     if (isFrame(n.type)) {
       const y = offsets[i++];
       if (i > offsets.length) sized = false;
-      if (y != null) at = { ...n, attrs: { ...n.attrs, wrapOffsetY: y } };
+      if (y != null) at = movedFrameRaw(n, { ...n.attrs, wrapOffsetY: y });
     }
     return at.content ? { ...at, content: at.content.map(walk) } : at;
   };
