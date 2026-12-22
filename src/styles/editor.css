@@ -1005,6 +1005,10 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
 .paper .tiptap .textbox-node {
   position: relative;
 }
+/* Over the blocks after its own, whose boxes would take its clicks (as an image's). */
+.paper .tiptap .textbox-node[data-wrap] {
+  z-index: 1;
+}
 .paper .tiptap .textbox-node.textbox-selected,
 .paper .tiptap .textbox-node.textbox-active {
   z-index: 25;
