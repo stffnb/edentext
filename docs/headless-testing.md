@@ -11,6 +11,10 @@ For PDF-export repros specifically: replicate `pdf.ts`'s clone + `html2canvas(..
 
 ## The four committed browser runs
 
+CI skips these and the other editor legs when only the website changed since the last green
+push to `main` (`site/`, `scripts/site/`, `scripts/add-site.mjs`; `scripts/ci-changes.sh`).
+A run started by hand (`workflow_dispatch`) always runs them all.
+
 `npm run test:smoke` and `npm run test:dom` automate these probes: both boot
 `dist/` headless through `tests/browser.mjs` (preview server, checklist, `pageerror`
 collector) and fail on any uncaught page error. The DOM run keeps the pagination

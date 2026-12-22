@@ -10,7 +10,32 @@ permissions:
   contents: read
 
 jobs:
+  # Whether anything but the website's own pages changed; only then do the editor's legs run.
+  # A push is compared with the last green push, so one that failed is still tested in full
+  # before a later website change deploys it.
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      editor: ${{ steps.diff.outputs.editor }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          filter: blob:none
+      - id: diff
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: bash scripts/ci-changes.sh >> "$GITHUB_OUTPUT"
+
   helm-chart:
+    needs: changes
+    if: needs.changes.outputs.editor == 'true'
     strategy:
       matrix:
         helm-version: [v3.22.1, v4.3.1]
@@ -55,6 +80,8 @@ jobs:
   # The LibreOffice legs (self-skipping everywhere soffice is absent) and the layout run,
   # which holds the editor's page counts against LibreOffice's PDFs in Chromium.
   lo-roundtrip:
+    needs: changes
+    if: needs.changes.outputs.editor == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -90,6 +117,8 @@ jobs:
   # (DOM_PART) side by side; smoke and monkey go with the shortest, part 2. WebKit runs
   # them in two jobs, as an account gets at most five macOS runners at once.
   browser:
+    needs: changes
+    if: needs.changes.outputs.editor == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -127,6 +156,8 @@ jobs:
   # Shared sessions on the dev server: undo per client and the relay end to end. Its own
   # job, since it takes 20 minutes; deploy waits for it, as the site offers sessions.
   collab:
+    needs: changes
+    if: needs.changes.outputs.editor == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -149,10 +180,13 @@ jobs:
       - run: npm run test:collab
 
   # Publishes dist/ to GitHub Pages only once the legs it needs are green, so a red
-  # push keeps the last good version live. Pages source must be "GitHub Actions".
+  # push keeps the last good version live. Legs skipped for a website-only change count as
+  # green. Pages source must be "GitHub Actions".
   deploy:
-    needs: [check-and-test, lo-roundtrip, browser, collab]
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: [changes, check-and-test, lo-roundtrip, browser, collab]
+    if: >-
+      !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
+      && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: read
