@@ -797,8 +797,8 @@ export async function layoutConsistency(browser, port, check, pageErrors) {
       await tab.keyboard.press(`${MOD}+z`);
       await settle(tab, true, 30_000, 800);
       const undone = await tab.evaluate(looks);
-      // Not the columns' lines: WebKit cuts a column a line earlier after an undo.
-      const differ = Object.keys({ ...first.lines, ...undone.lines }).filter((k) => !/^D/.test(k) && first.lines[k] !== undone.lines[k]);
+      // Not the columns and what follows them: WebKit cuts a column a line earlier after an undo.
+      const differ = Object.keys({ ...first.lines, ...undone.lines }).filter((k) => k && !/^D/.test(k) && first.lines[k] !== undone.lines[k]);
       check(joined.borders.join() === [blue, blue, blue, 'none', green, green].join() && undone.borders.join() === first.borders.join() && !differ.length,
         `a deleted section break leaves one border and count, undo brings both back (${joined.borders.join(' ')}; ${undone.borders.join(' ')}; ${differ.slice(0, 5).map((k) => `${k} ${first.lines[k]} → ${undone.lines[k]}`).join(', ')})`);
     }
