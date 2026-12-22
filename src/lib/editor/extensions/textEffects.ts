@@ -8,6 +8,7 @@ import { normalizeColor } from '../../utils/color';
 import { cssBorder } from './tableCellBorders';
 import { featuresCss, featuresFromCss } from '../../utils/fontFeatures';
 import { bidiEmbedCss, bidiEmbedFromCss, isBidiEmbed } from '../../utils/bidiEmbed';
+import { normalizeRunRaw } from '../../utils/docxRunRaw';
 import { isTextAnimation, textCombineIdOf, textCombineOf, textRotationOf } from '../../utils/eastAsianLayout';
 
 // The character effects beyond bold/italic that both Word and LibreOffice carry and
@@ -123,13 +124,29 @@ export function normalizeTextGlow(v: unknown): TextGlow | null {
   return color && alpha != null && radiusPt != null ? { color, alpha, radiusPt } : null;
 }
 
-// Names, size and depth are bounded, so a pasted or stored tree only ever becomes w14 markup.
-const XML_NAME = /^[A-Za-z][A-Za-z0-9]{0,40}$/;
+// The w14 effects of [MS-DOCX] and what stands inside them, each with its attributes: a
+// pasted, stored or shared tree becomes these and nothing else. The typography elements are
+// no part of it, `fontFeatures` holds them.
+const FX_ELS: Record<string, string> = {
+  glow: 'rad', shadow: 'blurRad dist dir sx sy kx ky algn', textOutline: 'w cap cmpd algn', textFill: '', scene3d: '',
+  reflection: 'blurRad stA stPos endA endPos dist dir fadeDir sx sy kx ky algn', props3d: 'extrusionH contourW prstMaterial',
+};
+const FX_PARTS: Record<string, string> = {
+  noFill: '', solidFill: '', gradFill: 'rotWithShape', gsLst: '', gs: 'pos', lin: 'ang scaled', path: 'path', fillToRect: 'l t r b',
+  prstDash: 'val', round: '', bevel: '', miter: 'lim', camera: 'prst', lightRig: 'rig dir', rot: 'lat lon rev',
+  bevelT: 'w h prst', bevelB: 'w h prst', extrusionClr: '', contourClr: '',
+  srgbClr: 'val', schemeClr: 'val', prstClr: 'val', sysClr: 'val lastClr', scrgbClr: 'r g b', hslClr: 'hue sat lum',
+  ...Object.fromEntries(['tint', 'shade', 'alpha', 'alphaOff', 'alphaMod', 'hue', 'hueOff', 'hueMod', 'sat', 'satOff', 'satMod',
+    'lum', 'lumOff', 'lumMod'].map((n) => [n, 'val'])),
+};
+// A measure, a share or a flag; else a preset's name or a colour.
+const FX_VALUE = /^(-?\d{1,12}(\.\d{1,6})?%?|[A-Za-z0-9]{1,40})$/;
 function normalizeEl(v: unknown, depth: number, budget: { n: number }): W14El | null {
   const o = obj(v);
-  if (!o || typeof o.n !== 'string' || !XML_NAME.test(o.n) || depth > 8 || --budget.n < 0) return null;
+  const known = depth ? FX_PARTS : FX_ELS;
+  if (!o || typeof o.n !== 'string' || !Object.hasOwn(known, o.n) || depth > 8 || --budget.n < 0) return null;
   const out: W14El = { n: o.n };
-  const attrs = Object.entries(obj(o.a) ?? {}).filter(([k, val]) => XML_NAME.test(k) && typeof val === 'string' && val.length < 200);
+  const attrs = Object.entries(obj(o.a) ?? {}).filter(([k, val]) => known[o.n as string].split(' ').includes(k) && typeof val === 'string' && FX_VALUE.test(val));
   if (attrs.length) out.a = Object.fromEntries(attrs) as Record<string, string>;
   const kids = Array.isArray(o.c) ? o.c.map((k) => normalizeEl(k, depth + 1, budget)).filter((k): k is W14El => !!k) : [];
   if (kids.length) out.c = kids;
@@ -590,12 +607,12 @@ export const TextEffects = Extension.create({
             },
             renderHTML: attributes => (isTextAnimation(attributes.textAnimation) ? { 'data-text-animation': attributes.textAnimation } : {}),
           },
-          // DOCX run properties drawn by nobody (docxStyles.ts RAW_RUN), carried for its export.
+          // DOCX run properties drawn by nobody (docxRunRaw.ts), carried for its export.
           docxRunRaw: {
             default: null,
-            parseHTML: element => normalizeTextFxRaw(element.getAttribute('data-docx-run-raw')),
+            parseHTML: element => normalizeRunRaw(element.getAttribute('data-docx-run-raw')),
             renderHTML: attributes => {
-              const raw = normalizeTextFxRaw(attributes.docxRunRaw);
+              const raw = normalizeRunRaw(attributes.docxRunRaw);
               return raw ? { 'data-docx-run-raw': JSON.stringify(raw) } : {};
             },
           },

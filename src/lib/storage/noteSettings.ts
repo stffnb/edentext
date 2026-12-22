@@ -2,6 +2,7 @@
 
 import { docKey, docStore } from './docScope';
 import { normalizeColor } from '../utils/color';
+import { carriedFormat } from '../utils/docxLevel';
 
 const KEY = docKey('edentext-notes');
 
@@ -33,6 +34,10 @@ export type NoteClassSettings = {
   suffix: string;
   citationStyle: string;
   bodyStyle: string;
+  // What a DOCX said that no note here shows, for the next DOCX: a number format counting
+  // 1, 2, 3 here (its w:numFmt) and notes below the text or at a section's end. A pick drops it.
+  docxFormat?: string;
+  docxPos?: 'beneathText' | 'sectEnd';
 };
 
 export type NoteSeparator = {
@@ -111,6 +116,8 @@ function clampClass(raw: unknown, fallback: NoteClassSettings): NoteClassSetting
     suffix: typeof o.suffix === 'string' ? o.suffix.slice(0, 8) : fallback.suffix,
     citationStyle: typeof o.citationStyle === 'string' && o.citationStyle ? o.citationStyle : fallback.citationStyle,
     bodyStyle: typeof o.bodyStyle === 'string' && o.bodyStyle ? o.bodyStyle : fallback.bodyStyle,
+    ...(carriedFormat(o.docxFormat) ? { docxFormat: o.docxFormat } : {}),
+    ...(o.docxPos === 'beneathText' || o.docxPos === 'sectEnd' ? { docxPos: o.docxPos } : {}),
   };
 }
 

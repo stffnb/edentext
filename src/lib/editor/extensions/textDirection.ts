@@ -28,7 +28,7 @@ export const TextDirection = Extension.create({
   addGlobalAttributes() {
     return [
       {
-        types: this.options.types,
+        types: [...this.options.types, 'note'],
         attributes: {
           dir: {
             default: null,

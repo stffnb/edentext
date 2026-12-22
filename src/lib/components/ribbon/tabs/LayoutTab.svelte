@@ -10,7 +10,7 @@
   import RibbonButton from '../RibbonButton.svelte';
   import { anchored, clickOutside, isMenuOpen, toggleMenu, closeMenu } from '../menu.svelte';
   import { uniformBlockAttr } from '../../../utils/selectionFormat';
-  import { MARGIN_PRESETS, SECTION_STARTS, MAX_COLUMN_COUNT, columnState, insertSectionBreak, sectionAt, sectionBreakHere, sectionStartLabel, sectionStartOf, sectionValue, setSectionStart, withSectionProps, pinForFirst, type SectionStart } from '../../sectionSetup';
+  import { MARGIN_PRESETS, SECTION_STARTS, MAX_COLUMN_COUNT, columnState, insertSectionBreak, sectionAt, sectionBreakHere, sectionStartLabel, sectionStartOf, sectionValue, setSectionStart, shownSet, withSection, withSectionProps, pinForFirst, type SectionStart } from '../../sectionSetup';
   import { PAGE_FORMAT_CM, formatDimsCm, isNamedFormat, pageDimsCm, sizeSetup, type NamedPageFormat, type PageFormat } from '../../../storage/pageFormat';
   import { DEFAULT_MARGINS, gutterEdge, gutterOf, gutterPatch, marginAxisLabel, marginPatch, shownMargin, withGutterTop, withMirrored, type PageMargins } from '../../../storage/pageMargins';
   import type { Orientation } from '../../../storage/pageOrientation';
@@ -87,10 +87,13 @@
   let sectionNumFormat = $derived(currentSection > 0 ? sectionValue(extraHfSections, currentSection, 'pageNumberFormat') : pageNumbering.format);
 
   // The cursor's section's vertical alignment: section 1's is the layout's own.
-  let sectionVAlign = $derived<PageVAlign>(currentSection > 0 ? sectionValue(extraHfSections, currentSection, 'vAlign') ?? 'top' : layout.pageVAlign);
+  let sectionVAlign = $derived<PageVAlign>((shownSet(extraHfSections, currentSection) ?? { vAlign: layout.pageVAlign }).vAlign ?? 'top');
   function setVAlign(v: PageVAlign): void {
     if (currentSection > 0) extraHfSections = withSectionProps(extraHfSections, currentSection, { vAlign: v === 'top' ? null : v });
-    else layout.pageVAlign = v;
+    else {
+      extraHfSections = withSection(extraHfSections, pageSetup.count - 1);
+      layout.pageVAlign = v;
+    }
   }
   const vAlignLabel = (v: PageVAlign) => ({ top: t().ribbon.vAlignTop, center: t().ribbon.vAlignCenter, bottom: t().ribbon.vAlignBottom, both: t().ribbon.vAlignBoth })[v];
 

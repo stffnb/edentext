@@ -1,0 +1,53 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
+// A file saved, opened and saved again says the same; the first save adds nothing of its own.
+import { describe, expect, it } from 'vitest';
+import { strFromU8 } from 'fflate';
+import { docWith, openAndSave } from '../docxAudit';
+import { docxOf } from '../docxFixture';
+
+const style = (id: string, type: string, rPr: string) => `<w:style w:type="${type}" w:styleId="${id}"><w:name w:val="${id}"/><w:rPr>${rPr}</w:rPr></w:style>`;
+const styles = (lang = 'w:val="en-US" w:eastAsia="de-DE"') => `<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:asciiTheme="minorHAnsi" w:hAnsiTheme="minorHAnsi"/><w:sz w:val="22"/><w:lang ${lang}/></w:rPr></w:rPrDefault></w:docDefaults>`
+  + '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>'
+  + style('Title', 'paragraph', '<w:rFonts w:asciiTheme="majorHAnsi" w:hAnsiTheme="majorHAnsi"/>')
+  + style('Loud', 'paragraph', '<w:b/><w:color w:val="C00000"/>') + style('Mark', 'character', '<w:em w:val="dot"/>');
+const run = (t: string, rPr = '') => `<w:r><w:rPr>${rPr}</w:rPr><w:t>${t}</w:t></w:r>`;
+const p = (pPr: string, inner: string) => `<w:p><w:pPr>${pPr}</w:pPr>${inner}</w:p>`;
+
+async function saves(block: string, css = styles()) {
+  const d = docWith(block, { styles: css });
+  const one = await openAndSave(docxOf(d.body, d.parts));
+  const two = await openAndSave(one.bytes);
+  const xml = (s: typeof one, part = 'document') => strFromU8(s.files[`word/${part}.xml`]);
+  return { one: xml(one), two: xml(two), css: [xml(one, 'styles'), xml(two, 'styles')] };
+}
+const runOf = (xml: string, t: string) => (xml.match(/<w:r>.*?<\/w:r>/gs) ?? []).find((r) => r.includes(`>${t}<`)) ?? '';
+
+describe('a DOCX saved twice', () => {
+  it('leaves a theme font to the style', async () => {
+    const { one, two } = await saves(p('<w:pStyle w:val="Title"/>', run('T')) + p('', run('B')));
+    expect(one).not.toContain('<w:rFonts');
+    expect(two).toBe(one);
+  });
+  it("keeps a run's language where the asian slot names a western one", async () => {
+    const { one, two } = await saves(p('', run('X', '<w:lang w:val="fr-FR" w:eastAsia="es-ES"/>') + run('Y')));
+    for (const x of [one, two]) expect(x).toContain('w:val="fr-FR"');
+    expect(one + two).not.toContain('es-ES');
+  });
+  it.each(['sv-SE', 'en-AU', 'pt_BR'])('keeps the document language %s', async (tag) => {
+    for (const css of (await saves(p('', run('X')), styles(`w:val="${tag}"`))).css) expect(css).toContain(`<w:lang w:val="${tag.replace('_', '-')}"`);
+  });
+  it("keeps a picture paragraph's mark size", async () => {
+    const { one, two } = await saves(p('<w:rPr><w:sz w:val="16"/></w:rPr>', picture));
+    for (const x of [one, two]) expect(x).toMatch(/<w:pPr>(?:(?!<\/w:pPr>).)*<w:sz w:val="16"\/>/s);
+  });
+  it('keeps the paragraph style under a character style in a cell', async () => {
+    const { one, two } = await saves('<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="3000"/></w:tblGrid><w:tr><w:tc><w:tcPr/>'
+      + `${p('<w:pStyle w:val="Loud"/>', run('A') + run('M', '<w:rStyle w:val="Mark"/>'))}</w:tc></w:tr></w:tbl>`);
+    for (const x of [one, two]) { expect(runOf(x, 'M')).toContain('<w:b/>'); expect(runOf(x, 'M')).toContain('C00000'); }
+  });
+});
+
+/** An in-line picture. */
+const blip = '<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="1" name="i"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="rIdI"/></pic:blipFill><pic:spPr/></pic:pic></a:graphicData></a:graphic>';
+const picture = `<w:r><w:drawing><wp:inline xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"><wp:extent cx="360000" cy="360000"/><wp:docPr id="1" name="i"/>${blip}</wp:inline></w:drawing></w:r>`;

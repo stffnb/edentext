@@ -8,10 +8,13 @@ import { buildOdt } from '../../src/lib/export/odt';
 import { buildDocx } from '../../src/lib/export/docx';
 import { importOdt } from '../../src/lib/import/odt';
 import { importDocx } from '../../src/lib/import/docx';
-import { hasXmllint, validateOdt } from '../schemaValidate';
+import { hasXmllint, validateDocx, validateOdt } from '../schemaValidate';
 import { docxOf, roundTrips } from '../docxFixture';
 import { charStyleProps, listMarkerFormat } from '../../src/lib/editor/extensions/listMarker';
 import { builtinStyleSheet } from '../../src/lib/styles/styleSheet';
+import { Editor, getSchema } from '@tiptap/core';
+import { extensions } from '../../src/lib/editor/extensions';
+import { listNumberAt } from '../../src/lib/editor/extensions/listStyle';
 
 type N = any;
 
@@ -84,6 +87,39 @@ describe('a numbering prefix and suffix', () => {
       + '<office:body><office:text><text:list text:style-name="L1"><text:list-item><text:p>one</text:p></text:list-item></text:list></office:text></office:body></office:document-content>';
     const doc = (await importOdt(zipSync({ mimetype: strToU8('application/vnd.oasis.opendocument.text'), 'content.xml': strToU8(xml) }))).content;
     expect(affixes(doc)).toEqual({ listStyleType, numPrefix: '§ ', numSuffix: '' });
+  });
+});
+
+describe('a multilevel list\'s label text', () => {
+  const lvl = (i: number, fmt: string, text: string, more = '') => `<w:lvl w:ilvl="${i}"><w:start w:val="1"/><w:numFmt w:val="${fmt}"/>${more}<w:lvlText w:val="${text}"/><w:lvlJc w:val="left"/></w:lvl>`;
+  const at = (text: string, l: number) => `<w:p><w:pPr><w:numPr><w:ilvl w:val="${l}"/><w:numId w:val="1"/></w:numPr></w:pPr><w:r><w:t>${text}</w:t></w:r></w:p>`;
+  const doc = (body: string, top: string, legal: string, sub = '%1.%2.') => imported(body, { numbering: `<w:abstractNum w:abstractNumId="0">${top}${lvl(1, 'decimal', sub, legal)}</w:abstractNum>`
+    + '<w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num>' }).content;
+  // Every list item's label in document order, as a cross-reference to it reads.
+  const labels = (d: N) => {
+    const node = getSchema(extensions).nodeFromJSON(d);
+    const out: string[] = [];
+    node.descendants((n, pos) => {
+      if (n.type.name !== 'listItem') return;
+      const at = listNumberAt(node, pos + 1, builtinStyleSheet())!;
+      const { numPrefix, numSuffix } = node.resolve(pos).parent.attrs;
+      out.push(`${numPrefix ?? ''}${at.multilevel ? at.parts.join('.') : at.parts.at(-1)}${numSuffix ?? '.'}`);
+    });
+    return out;
+  };
+  const items = at('one', 0) + at('sub', 1) + at('sub', 1) + at('two', 0) + at('sub', 1);
+  const cell = (inner: string) => `<w:tbl><w:tr><w:tc>${inner}<w:p/></w:tc></w:tr></w:tbl>`;
+  it.each<[string, string, string, string, string[], string?]>([
+    ['Article I. over 1.1', items, lvl(0, 'upperRoman', 'Article %1.'), '<w:isLgl/>', ['Article I.', '1.1.', '1.2.', 'Article II.', '2.1.']],
+    ['the same in a cell', cell(items), lvl(0, 'upperRoman', 'Article %1.'), '<w:isLgl/>', ['Article I.', '1.1.', '1.2.', 'Article II.', '2.1.']],
+    ['§ 1 over 1.1', items, lvl(0, 'decimal', '§ %1.'), '', ['§ 1.', '1.1.', '1.2.', '§ 2.', '2.1.']],
+    ['1 over 1.1, no period', items, lvl(0, 'decimal', '%1'), '', ['1', '1.1', '1.2', '2', '2.1'], '%1.%2'],
+    ['the same in a cell', cell(items), lvl(0, 'decimal', '%1.'), '', ['1.', '(1.1)', '(1.2)', '2.', '(2.1)'], '(%1.%2)'],
+    ['a level of its own set in digits', at('one', 0), lvl(0, 'upperRoman', '%1.', '<w:isLgl/>'), '', ['1.']],
+  ])('%s', async (_, body, top, legal, want, sub?: string) => {
+    const d = doc(body, top, legal, sub);
+    expect(labels(d)).toEqual(want);
+    expect((await roundTrips(d)).map(labels)).toEqual([want, want]);
   });
 });
 
@@ -412,5 +448,69 @@ describe('a picture bullet', () => {
       },
     }).content;
     expect(pic(d)[0]).toEqual(want);
+  });
+});
+
+// A number format the editor counts as 1, 2, 3, w:lvlRestart and Word 6's label spacing ride
+// along, whether the level is a list's own, a named style's, a text box's or the headings'.
+describe('what a DOCX numbering level says and no list shows', () => {
+  const custom = '<mc:AlternateContent><mc:Choice Requires="w14"><w:numFmt w:val="custom" w:format="001, 002, 003, ..."/></mc:Choice><mc:Fallback><w:numFmt w:val="decimal"/></mc:Fallback></mc:AlternateContent>';
+  const legacy = '<w:legacy w:legacy="1" w:legacySpace="120" w:legacyIndent="360"/>';
+  const lvl = (l: number, fmt: string, more = '', pStyle = '') => `<w:lvl w:ilvl="${l}"><w:start w:val="1"/>${fmt}${more}${pStyle}<w:lvlText w:val="%${l + 1}."/>${l ? legacy : ''}<w:lvlJc w:val="left"/></w:lvl>`;
+  const levels = (heading = false) => lvl(0, custom, '', heading ? '<w:pStyle w:val="Heading1"/>' : '')
+    + lvl(1, '<w:numFmt w:val="decimalZero"/>', '<w:lvlRestart w:val="0"/>', heading ? '<w:pStyle w:val="Heading2"/>' : '');
+  const nums = (inner: string) => `<w:abstractNum w:abstractNumId="1"><w:multiLevelType w:val="multilevel"/>${inner}</w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="1"/></w:num>`;
+  const item = (l: number, text: string) => `<w:p><w:pPr><w:numPr><w:ilvl w:val="${l}"/><w:numId w:val="1"/></w:numPr></w:pPr><w:r><w:t>${text}</w:t></w:r></w:p>`;
+  const items = item(0, 'a') + item(1, 'b') + item(0, 'c') + item(1, 'd');
+  const heading = (n: number) => `<w:style w:type="paragraph" w:styleId="Heading${n}"><w:name w:val="heading ${n}"/><w:pPr><w:numPr><w:ilvl w:val="${n - 1}"/><w:numId w:val="1"/></w:numPr><w:outlineLvl w:val="${n - 1}"/></w:pPr></w:style>`;
+  const box = `<w:p><w:r><mc:AlternateContent><mc:Choice Requires="wps"><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="1800000" cy="900000"/><wp:docPr id="7" name="B"/><a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:wsp><wps:cNvSpPr txBox="1"/><wps:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="1800000" cy="900000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></wps:spPr><wps:txbx><w:txbxContent>${items}</w:txbxContent></wps:txbx><wps:bodyPr/></wps:wsp></a:graphicData></a:graphic></wp:inline></w:drawing></mc:Choice></mc:AlternateContent></w:r></w:p>`;
+  const cases: Record<string, Uint8Array> = {
+    'a list': docxOf(items, { numbering: nums(levels()) }),
+    'a named list style': docxOf(items, { numbering: nums(levels()).replace('<w:lvl ', '<w:styleLink w:val="L"/><w:lvl '),
+      styles: '<w:style w:type="numbering" w:styleId="L"><w:name w:val="L"/><w:pPr><w:numPr><w:numId w:val="1"/></w:numPr></w:pPr></w:style>' }),
+    'a text box': docxOf(box, { numbering: nums(levels()) }),
+    'the heading numbering': docxOf('<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>a</w:t></w:r></w:p>', { numbering: nums(levels(true)), styles: heading(1) + heading(2) }),
+  };
+  const save = async (r: N, content = r.content) => unzipSync(await (buildDocx as N)(content, ...Array(5).fill(undefined), r.styles));
+  // The level XML of the numbering that carries something.
+  const written = (files: Record<string, Uint8Array>) => {
+    const abstract = strFromU8(files['word/numbering.xml']).match(/<w:abstractNum [\s\S]*?<\/w:abstractNum>/g)!.at(-1)!;
+    return abstract.match(/<w:lvl [\s\S]*?<\/w:lvl>/g)!.slice(0, 2);
+  };
+
+  it.each(Object.keys(cases))('survives two saves in %s', async (name) => {
+    let r = importDocx(cases[name]) as N;
+    for (let i = 0; i < 2; i++) {
+      const files = await save(r);
+      if (hasXmllint) expect(validateDocx(files).join('\n\n')).toBe('');
+      const [first, second] = written(files);
+      expect(first).toContain(custom);
+      expect(first).not.toMatch(/lvlRestart|legacy/);
+      expect(second).toContain('<w:lvlRestart w:val="0"/>');
+      expect(second).toContain(legacy);
+      expect(second).toContain('<w:numFmt w:val="decimalZero"/>');
+      r = importDocx(zipSync(files));
+    }
+  });
+
+  it('counts a custom format as numbers and goes where the user picks a type', async () => {
+    const r = importDocx(cases['a list']) as N;
+    expect([r.content.content[0].type, r.content.content[0].attrs.bulletChar]).toEqual(['orderedList', undefined]);
+    const editor = new Editor({ element: document.createElement('div'), extensions, content: r.content });
+    // Copied and pasted, the list keeps it.
+    editor.commands.setContent(editor.getHTML());
+    expect(written(await save(r, editor.getJSON()))[0]).toContain('001, 002');
+    editor.commands.setTextSelection(3);
+    editor.commands.setOrderedListType('decimal');
+    const [first, second] = written(await save(r, editor.getJSON()));
+    expect(first).not.toContain('custom');
+    expect(second).toContain('decimalZero');
+    editor.destroy();
+  });
+
+  it('takes nothing a crafted attribute adds', async () => {
+    const docxLevel = '<w:pStyle w:val="X"/><w:numFmt w:val="custom" w:format="file:///etc"/><w:lvlRestart w:val="12"/><w:legacy w:legacy="x"/>';
+    const content = { type: 'doc', content: [{ type: 'orderedList', attrs: { docxLevel }, content: [{ type: 'listItem', content: [{ type: 'paragraph' }] }] }] };
+    expect(written(await save({}, content as N))[0]).not.toMatch(/pStyle|custom|lvlRestart|legacy/);
   });
 });

@@ -1523,6 +1523,8 @@ const de: Messages = {
     fromPage: 'Seite',
     distanceSides: 'Abstand zum Text, seitlich',
     distanceAbove: 'Abstand zum Text, oben und unten',
+    altTitle: 'Titel',
+    altDescription: 'Beschreibung',
     odtOnly: 'Bleibt nur in ODT-Dateien erhalten',
   },
   borders: {
@@ -2577,6 +2579,7 @@ const de: Messages = {
     imagesPlaceholder: 'Bilder in einem Format, das der Browser nicht anzeigen kann (z. B. WMF, EMF), wurden durch einen Platzhalter ersetzt',
     imagesRemoved: 'Bilder in einem Format, das der Browser nicht anzeigen kann (z. B. WMF, EMF), wurden entfernt',
     objectsAsPictures: 'Eingebettete Objekte (z. B. Tabellenblätter oder Formeln aus anderen Programmen) wurden als Bild übernommen; gespeichert wird nur das Bild',
+    embeddedPartsRemoved: 'Als eigene Datei eingebettete Inhalte (HTML, RTF oder ein anderes Dokument) können nicht angezeigt werden und fehlen hier; beim Speichern gehen sie verloren',
     formulasSkipped: 'Einige Formeln konnten nicht gelesen werden und wurden übersprungen',
     columnsReduced: 'Abschnitte mit mehr als 8 Spalten wurden auf 8 Spalten reduziert',
     movedOutOfColumns: 'Textfelder in einem mehrspaltigen Layout wurden aus den Spalten herausgenommen',

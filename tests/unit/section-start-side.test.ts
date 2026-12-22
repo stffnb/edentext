@@ -131,11 +131,16 @@ describe('how a section begins', () => {
     const { insertSectionBreak, setSectionStart, sectionStartOf } = await import('../../src/lib/components/sectionSetup');
     const editor = new Editor({ element: document.createElement('div'), extensions: [Document, Paragraph, Text, PageBreak],
       content: { type: 'doc', content: [P('a'), P('b'), P('c', { sectionBreak: true, breakBefore: 'page' })] } });
+    const { layout, resetLayout } = await import('../../src/lib/storage/pageLayout.svelte');
+    layout.pageVAlign = 'center';
+    layout.differentFirstPage = true;
     const landscape = { ...EMPTY_HF_SET, orientation: 'landscape' as const };
     editor.commands.setTextSelection(4);
     const sets = insertSectionBreak(editor, [landscape], 'continuous')!;
     // The new section 2 is linked to section 1 and takes its page setup; section 3 keeps its own.
     expect(sets.map((s) => [s.orientation, !!s.headerLinked])).toEqual([[null, true], ['landscape', false]]);
+    expect([sets[0].vAlign, sets[0].differentFirstPage, sets[1].vAlign ?? null]).toEqual(['center', false, null]);
+    resetLayout();
     expect(sectionStartOf(editor.state, sets, 1)).toBe('continuous');
     expect(sectionStartOf(editor.state, sets, 2)).toBe('nextPage');
     const even = setSectionStart(editor, sets, 1, 'even')!;

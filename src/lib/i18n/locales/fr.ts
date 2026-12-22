@@ -1528,6 +1528,8 @@ const fr: Messages = {
     fromPage: 'Page',
     distanceSides: 'Distance du texte, côtés',
     distanceAbove: 'Distance du texte, haut et bas',
+    altTitle: 'Titre',
+    altDescription: 'Description',
     odtOnly: 'Conservé uniquement dans les fichiers ODT',
   },
   borders: {
@@ -2580,6 +2582,7 @@ const fr: Messages = {
     imagesPlaceholder: 'Les images dans un format que le navigateur ne peut pas afficher (p. ex. WMF, EMF) ont été remplacées par un espace réservé',
     imagesRemoved: 'Les images dans un format que le navigateur ne peut pas afficher (p. ex. WMF, EMF) ont été supprimées',
     objectsAsPictures: 'Les objets incorporés (p. ex. feuilles de calcul ou équations d’autres programmes) ont été importés comme images ; seule l’image est enregistrée',
+    embeddedPartsRemoved: 'Le contenu incorporé sous forme de fichier (HTML, RTF ou autre document) n’a pas pu être affiché et a été omis ; il est perdu à l’enregistrement',
     formulasSkipped: 'Certaines formules n’ont pas pu être lues et ont été ignorées',
     columnsReduced: 'Les sections de plus de 8 colonnes ont été réduites à 8 colonnes',
     movedOutOfColumns: 'Les zones de texte d’une mise en page à plusieurs colonnes ont été sorties des colonnes',

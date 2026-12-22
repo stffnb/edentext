@@ -1,23 +1,18 @@
 # Footnotes and endnotes
 
-Covers `editor/extensions/notes.ts`, the reservation loop in `pageBreaks.ts`, the
-`storage/noteSettings.ts` model, and the ODF/DOCX halves in `export/` and `import/`.
+Covers `editor/extensions/notes.ts`, the reservation loop in `pageBreaks.ts`, the `storage/noteSettings.ts` model, and the ODF/DOCX halves in `export/` and `import/`.
 
 ## Model
 
-Three nodes. The anchor rides the text, the note text is a **block**, and every note
-lives in the one `noteSection` at the document end (`Document` is
-`'(block | textBox | columns)+ noteSection?'`).
+Three nodes. The anchor rides the text, the note text is a **block**, and every note lives in the one `noteSection` at the document end (`Document` is `'(block | textBox | columns)+ noteSection?'`).
 
 | Node | Content | Attrs |
 |---|---|---|
 | `noteRef` | inline atom | `id`, `kind`, `text` (the resolved label, cached like a Word field's result) |
-| `note` | `inline*` | `id`, `kind`, `label` (a mark the file set by hand), `text`, `styleName` |
+| `note` | `inline*` | `id`, `kind`, `label` (a mark the file set by hand), `text`, `styleName`, `markerTab`, its own paragraph format (`utils/noteParagraph.ts`) |
 | `noteSection` | `note+` | — |
 
-**Why the note text is a top-level block and not inline content of its anchor.** Only
-then does its DOM hang directly under `.tiptap` (`position: relative`), the document-px space
-`pageBreaks.ts` and `.band-layer` compute in; inline, the paragraph's own line-height shift
+**Why the note text is a top-level block and not inline content of its anchor.** Only then does its DOM hang directly under `.tiptap` (`position: relative`), the document-px space `pageBreaks.ts` and `.band-layer` compute in; inline, the paragraph's own line-height shift
 would need an `!important` override. Endnotes also stay simply in the flow at the end.
 
 **A note of several paragraphs is a run of `note` blocks sharing one id** (`noteParagraphs`):
@@ -52,6 +47,8 @@ paragraph's `w:pStyle` and defines it; only a note naming none falls to the stoc
 `FootnoteText`/`EndnoteText`, whose 10pt the importer suppresses again. A DOCX note
 paragraph naming no `w:pStyle` is in the default paragraph style, as anywhere else (probed:
 LibreOffice sets it at Normal's 12pt).
+
+**A note paragraph's own format** (`NOTE_PARA_ATTRS`) is read, drawn and written as a body paragraph's; its indent is always a pair, so a 0 overrides the stock hang. Where the mark does not hang, the tab after it stays in the text; `markerTab: false` records that a DOCX had none. The space between two notes follows the document's spacing model: the larger one for a DOCX (LibreOffice adds them, in notes only), the sum for an ODT.
 
 **The sync plugin** (`appendTransaction`) keeps one note section, last, one note per anchor,
 in anchor order, and renumbers each class. Its passes run one after another — structure
@@ -185,7 +182,7 @@ The `docx` package carries both parts natively (`footnotes`/`endnotes` maps plus
 notes themselves — each class counts from 1, because each has its own part. Import parses
 `word/footnotes.xml` and `word/endnotes.xml`, **skipping the entries that carry a
 `w:type`**: those are Word's separator and continuation-separator notes, referenced from
-nowhere. Word opens a note with its own marker run and a tab; the leading tab is stripped,
+nowhere. Word opens a note with its own marker run and a tab; the leading tab of a hanging mark is stripped,
 since the editor draws the marker and the indent from the note's own style. An empty
 paragraph closing a DOCX note is dropped, one between two paragraphs kept.
 

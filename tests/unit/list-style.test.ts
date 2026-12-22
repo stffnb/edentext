@@ -367,6 +367,24 @@ describe('indenting a list item', () => {
     expect(did).toBe(can);
     return did;
   };
+  it('gives a new sub-list the text of its multilevel chain, a plain one none', () => {
+    const ol = (attrs: object | null, ...content: object[]) => ({ type: 'orderedList', ...(attrs ? { attrs } : {}), content });
+    const li = (...content: object[]) => ({ type: 'listItem', content });
+    const sunk = (doc: object) => {
+      const editor = new Editor({ element: document.createElement('div'), extensions: fullExtensions, content: { type: 'doc', content: [doc] } });
+      editor.commands.setTextSelection(editor.state.doc.content.size - 4);
+      editor.commands.indentListForward();
+      const out: unknown[] = [];
+      editor.state.doc.descendants((n) => { if (n.type.name === 'orderedList') out.push(n.attrs.numSuffix); });
+      editor.destroy();
+      return out;
+    };
+    const top = { listStyleType: 'multilevel' };
+    expect(sunk(ol(top, li(p('a'), ol({ numSuffix: '' }, li(p('b')))), li(p('c')), li(p('last'))))).toEqual([null, '', '']);
+    expect(sunk(ol({ ...top, numSuffix: '' }, li(p('a')), li(p('last'))))).toEqual(['', '']);
+    expect(sunk(ol(top, li(p('a')), li(p('last'))))).toEqual([null, null]);
+    expect(sunk(ol({ numSuffix: '' }, li(p('a')), li(p('last'))))).toEqual(['', null]);
+  });
   it.each([[8, 0, true], [9, 0, false], [7, 1, true], [8, 1, false]])('%i levels, %i below the item: %s', (n, extra, ok) => {
     expect(sinks(n, extra)).toBe(ok);
   });

@@ -4,9 +4,10 @@
 // clipboard's text and HTML parts share these, so a copy pasted elsewhere reads as the
 // exported file does.
 
+import { sameColumnsAttrs } from '../editor/extensions/columns';
 import { DOMSerializer, Fragment, type Mark, type Node as PMNode } from '@tiptap/pm/model';
 import { defaultBulletChar } from '../utils/bulletListTypes';
-import { effectiveOrderedDef, formatOrdinal, listStart } from '../utils/orderedListTypes';
+import { chainTopKey, effectiveOrderedDef, formatOrdinal, listStart } from '../utils/orderedListTypes';
 import { dropKeysIn } from '../storage/imageStore';
 import { DEFAULT_STYLE, styleDeclarations, type StyleSheet } from '../styles/styleSheet';
 import { styleSheet } from '../styles/sheet.svelte';
@@ -28,7 +29,7 @@ export function listLevelLook(list: PMNode, depth: number, style: ListStyle | nu
   const marginCm = outerCm + LIST_LEVEL_STEP_CM + eff.indent;
   const hangCm = eff.hanging ?? 0.635;
   if (eff.kind === 'bullet') return { marginCm, hangCm, bullet: eff.bulletChar || defaultBulletChar(depth), numFormat: '1', prefix: '', suffix: '', start: 1 };
-  const def = effectiveOrderedDef(eff.listStyleType ?? (list.attrs.listStyleType as string | null), depth);
+  const def = effectiveOrderedDef(chainTopKey(list.attrs) ?? eff.listStyleType ?? (list.attrs.listStyleType as string | null), depth);
   // A list's own start, else its style level's.
   const start = listStart(list.attrs.start, eff.startAt);
   return { marginCm, hangCm, bullet: null, numFormat: def.numFormat, prefix: eff.numPrefix ?? '', suffix: eff.numSuffix ?? def.numSuffix, start };
@@ -118,7 +119,7 @@ export function joinedColumns(doc: PMNode): PMNode {
   const out: PMNode[] = [];
   doc.forEach((n) => {
     const prev = out[out.length - 1];
-    if (n.type.name !== 'columns' || prev?.type !== n.type || !['count', 'gapCm', 'separator'].every((a) => prev.attrs[a] === n.attrs[a])) {
+    if (n.type.name !== 'columns' || prev?.type !== n.type || !sameColumnsAttrs(prev, n)) {
       out.push(n);
       return;
     }

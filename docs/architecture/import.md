@@ -1,16 +1,10 @@
 # Import
 
-`odt.ts` and `styleResolver.ts` import ODF; `docx.ts` and `docxStyles.ts` import DOCX;
-`imageFormats.ts` is shared. Password-protected files are decrypted before format dispatch.
-See `frames.md`, `tables.md`, `formatting.md`, `formulas.md`, `notes.md`, and `styles.md` for
-feature-specific contracts.
+`odt.ts` and `styleResolver.ts` import ODF; `docx.ts` and `docxStyles.ts` import DOCX; `imageFormats.ts` is shared. Password-protected files are decrypted before format dispatch. See `frames.md`, `tables.md`, `formatting.md`, `formulas.md`, `notes.md`, and `styles.md` for feature-specific contracts.
 
 ## Dispatch and degradation
 
-Choose the importer from the extension, then retry the other format after a failed parse so
-renamed files still open. ODF reads `content.xml` and `styles.xml` directly: generic readers
-lose structures such as cell blocks, row heights, and list formats. Unsupported content should
-be flattened or omitted only where it remains safe, with one actionable warning per kind.
+Choose the importer from the extension, then retry the other format after a failed parse so renamed files still open. ODF reads `content.xml` and `styles.xml` directly: generic readers lose structures such as cell blocks, row heights, and list formats. Unsupported content should be flattened or omitted only where it remains safe, with one actionable warning per kind.
 
 Pictures, metafiles (TIFF, EMF, WMF) and embedded fonts: see `import-media.md`.
 
@@ -59,6 +53,8 @@ paragraph and between two numbered paragraphs (`applyAutoSpacing`), as LibreOffi
 a file out (probed on a 212-page manual: list items line-tight, 14pt around the list, none
 above the cover title). Its first or last paragraph in a table cell is not probed yet.
 
+A DOCX level's number format the editor lacks (`decimalZero`, a custom "001, 002") counts 1, 2, 3; it, `w:lvlRestart`
+(which no list here follows: each sub-list restarts) and `w:legacy` ride to the next DOCX (`utils/docxLevel.ts`) until the user picks a type.
 Named list styles apply to the outer list; their levels determine bullet or number kind. Import
 the definition into the style registry instead of flattening it. A list item's own heading is
 chapter numbering, not a nested heading; a following heading remains nested content. Manual
@@ -160,6 +156,8 @@ without free-position support collapse to the nearest supported wrap mode. A cha
 picture that keeps the chart's own parts for a save in its format (`charts.md`); one it cannot
 draw is a placeholder under `chartsReplaced` (DOCX) or its replacement picture (ODT).
 Unknown hyperlinks flatten only with warnings.
+A `w:altChunk` (an HTML, RTF or DOCX part standing in for its content) is not read, in body,
+cell, zone or note, and reported as `embeddedPartsRemoved`.
 
 Known limits of fields kept as a `foreignField` (one atom, one set of marks): a DOCX field
 whose result runs differ in formatting is that one atom only where the runs share their

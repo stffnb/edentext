@@ -17,6 +17,7 @@ import type { NodeType, ResolvedPos } from '@tiptap/pm/model';
 import { splitListAt } from './listStyle';
 import { normalizeLeader } from './tabStops';
 import { inNote } from './notes';
+import { columnWidthsAttr } from '../../utils/columnWidths';
 import type { EditorView } from '@tiptap/pm/view';
 import { pageOfElement, topInEditor, scheduleFieldRound, isSplitPane, FORCE_PAGE_RECALC, type FieldWrite, type PageGrid, type VMargins } from './pageBreaks';
 
@@ -159,6 +160,12 @@ export const TableOfContents = Node.create({
         default: null as number | null,
         parseHTML: el => Number((el as HTMLElement).getAttribute('data-toc-column-gap')) || null,
         renderHTML: attrs => (attrs.columnGapCm ? { 'data-toc-column-gap': String(attrs.columnGapCm) } : {}),
+      },
+      // A columns section's own unequal widths (utils/columnWidths.ts), kept for the file.
+      columnWidths: {
+        default: null as string | null,
+        parseHTML: el => columnWidthsAttr((el as HTMLElement).getAttribute('data-toc-column-widths')),
+        renderHTML: attrs => (attrs.columnWidths ? { 'data-toc-column-widths': attrs.columnWidths } : {}),
       },
       // Whether the rows carry a page number at all: Word's `TOC \n`, an ODF entry
       // template naming no <text:index-entry-page-number/>. false = the text alone.

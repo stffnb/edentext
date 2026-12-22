@@ -23,7 +23,7 @@ import { setEmptyMark } from '../emptyMark';
 const DIRECT_ATTRS = [
   'textAlign', 'lineHeight', 'spaceBefore', 'spaceAfter', 'fontSize', 'markRun',
   'indent', 'indentChars', 'indentRight', 'indentRightChars', 'indentFirst', 'indentFirstChars',
-  'backgroundColor', 'borderTop', 'borderRight', 'borderBottom', 'borderLeft', 'contextualSpacing', 'dropCap', 'tabStops',
+  'backgroundColor', 'borderTop', 'borderRight', 'borderBottom', 'borderLeft', 'contextualSpacing', 'dropCap', 'tabStops', 'docxParaRaw',
 ];
 
 // A block in these renders by its level alone and carries no style name, so an outline
@@ -173,11 +173,12 @@ export const ParagraphStyle = Extension.create<{ types: string[]; sheet: () => S
     const sheet = this.options.sheet;
     activeSheet = sheet;
     const key = new PluginKey<DecorationSet>('contextualSpacing');
+    const spaced = new Set([...types, 'note']);
     return [shortcutKeymap(this.editor, { clearFormatting: (e) => e.commands.clearDirectFormatting() }), new Plugin<DecorationSet>({
       key,
       state: {
-        init: (_, state) => contextualDecorations(state.doc, types, sheet()),
-        apply: (tr, old) => (tr.docChanged || tr.getMeta(SHEET_CHANGED) ? contextualDecorations(tr.doc, types, sheet()) : old),
+        init: (_, state) => contextualDecorations(state.doc, spaced, sheet()),
+        apply: (tr, old) => (tr.docChanged || tr.getMeta(SHEET_CHANGED) ? contextualDecorations(tr.doc, spaced, sheet()) : old),
       },
       props: { decorations: (state) => key.getState(state) },
     }), flowPlugin(types, sheet)];

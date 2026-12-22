@@ -1532,6 +1532,8 @@ const nl: Messages = {
     fromPage: 'Pagina',
     distanceSides: 'Afstand tot tekst, zijkanten',
     distanceAbove: 'Afstand tot tekst, boven en onder',
+    altTitle: 'Titel',
+    altDescription: 'Beschrijving',
     odtOnly: 'Blijft alleen behouden in ODT-bestanden',
   },
   borders: {
@@ -2590,6 +2592,7 @@ const nl: Messages = {
     imagesPlaceholder: 'Afbeeldingen in een indeling die de browser niet kan weergeven (bijv. WMF, EMF) zijn vervangen door een tijdelijke aanduiding',
     imagesRemoved: 'Afbeeldingen in een indeling die de browser niet kan weergeven (bijv. WMF, EMF) zijn verwijderd',
     objectsAsPictures: 'Ingesloten objecten (bijv. spreadsheets of vergelijkingen uit andere programma’s) zijn als afbeeldingen geïmporteerd; bij het opslaan blijft alleen de afbeelding behouden',
+    embeddedPartsRemoved: 'Inhoud die als apart bestand is ingesloten (HTML, RTF of een ander document) kan niet worden getoond en is weggelaten; bij het opslaan gaat die verloren',
     formulasSkipped: 'Sommige formules konden niet worden gelezen en zijn overgeslagen',
     columnsReduced: 'Secties met meer dan 8 kolommen zijn teruggebracht tot 8 kolommen',
     movedOutOfColumns: 'Tekstvakken binnen een indeling met meerdere kolommen zijn uit de kolommen verplaatst',

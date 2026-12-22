@@ -184,6 +184,41 @@ function insertBreak({ state, chain }: CommandProps, kind: 'page' | 'column'): b
     .scrollIntoView().run();
 }
 
+// Widow control and the keeps, which a note's paragraph carries too.
+const keeps = {
+  widowControl: {
+    default: null,
+    parseHTML: (element: HTMLElement) =>
+      element.getAttribute('data-widow-control') === 'false' ? false : null,
+    renderHTML: (attributes: Record<string, unknown>) => {
+      if (attributes.widowControl !== false) return {};
+      return { 'data-widow-control': 'false' };
+    },
+  },
+  keepNext: {
+    default: null,
+    parseHTML: (element: HTMLElement) =>
+      ({ true: true, false: false } as Record<string, boolean>)[element.getAttribute('data-keep-next') ?? ''] ?? null,
+    renderHTML: (attributes: Record<string, unknown>) =>
+      typeof attributes.keepNext === 'boolean' ? { 'data-keep-next': String(attributes.keepNext) } : {},
+  },
+  keepLines: {
+    default: null,
+    parseHTML: (element: HTMLElement) =>
+      element.getAttribute('data-keep-lines') === 'true' ? true : null,
+    renderHTML: (attributes: Record<string, unknown>) => {
+      if (attributes.keepLines !== true) return {};
+      return { 'data-keep-lines': 'true' };
+    },
+  },
+};
+
+const textAttr = (name: string, data: string) => ({
+  default: null,
+  parseHTML: (element: HTMLElement) => element.getAttribute(data) || null,
+  renderHTML: (attributes: Record<string, unknown>) => (attributes[name] ? { [data]: String(attributes[name]) } : {}),
+});
+
 export const PageBreak = Extension.create({
   name: 'pageBreak',
 
@@ -199,31 +234,7 @@ export const PageBreak = Extension.create({
         types: this.options.types,
         attributes: {
           breakBefore,
-          widowControl: {
-            default: null,
-            parseHTML: (element: HTMLElement) =>
-              element.getAttribute('data-widow-control') === 'false' ? false : null,
-            renderHTML: (attributes: Record<string, unknown>) => {
-              if (attributes.widowControl !== false) return {};
-              return { 'data-widow-control': 'false' };
-            },
-          },
-          keepNext: {
-            default: null,
-            parseHTML: (element: HTMLElement) =>
-              ({ true: true, false: false } as Record<string, boolean>)[element.getAttribute('data-keep-next') ?? ''] ?? null,
-            renderHTML: (attributes: Record<string, unknown>) =>
-              typeof attributes.keepNext === 'boolean' ? { 'data-keep-next': String(attributes.keepNext) } : {},
-          },
-          keepLines: {
-            default: null,
-            parseHTML: (element: HTMLElement) =>
-              element.getAttribute('data-keep-lines') === 'true' ? true : null,
-            renderHTML: (attributes: Record<string, unknown>) => {
-              if (attributes.keepLines !== true) return {};
-              return { 'data-keep-lines': 'true' };
-            },
-          },
+          ...keeps,
           // LibreOffice's Text Flow ▸ Hyphenation off for this paragraph, Word's
           // w:suppressAutoHyphens. Only "off" travels: Word cannot turn hyphenation
           // *on* for one paragraph, so the document switch is the only way in.
@@ -239,6 +250,7 @@ export const PageBreak = Extension.create({
           sectionBreak,
         },
       },
+      { types: ['note'], attributes: keeps },
       {
         // An index is a block atom, so a section can open with one exactly as it can
         // with a table; ODF keeps both on the index's own first body paragraph.
@@ -270,6 +282,10 @@ export const PageBreak = Extension.create({
             renderHTML: (attributes: Record<string, unknown>) =>
               attributes.keepNext === true ? { 'data-keep-next': 'true' } : {},
           },
+          // The table's alternative text (ODF table:title and table:desc, Word w:tblCaption
+          // and w:tblDescription).
+          altTitle: textAttr('altTitle', 'data-alt-title'),
+          altText: textAttr('altText', 'data-alt-text'),
           // ODF <table:table-header-rows>, Word w:trPr/w:tblHeader: the leading rows
           // repeated at the top of every page the table continues on, `true` for one or
           // a count (utils/headerRows.ts). The structural header, as against the styling

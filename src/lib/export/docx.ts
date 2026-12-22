@@ -10,9 +10,10 @@ import {
   WidthType, HeightRule, PageOrientation, LineRuleType, LineNumberRestartFormat, DocumentGridType, TableLayoutType, SectionType, NumberFormat,
   HorizontalPositionAlign, VerticalPositionRelativeFrom, HorizontalPositionRelativeFrom,
   TableAnchorType, RelativeHorizontalPosition,
-  TextWrappingType, TextWrappingSide, TabStopType, LeaderType,
+  TextWrappingType, TextWrappingSide, TabStopType, LeaderType, Column,
 } from 'docx';
-import { clampColumnCount } from '../editor/extensions/columns';
+import { clampColumnCount, sameColumns } from '../editor/extensions/columns';
+import { columnWidthsAttr, columnWidthsFor } from '../utils/columnWidths';
 import type { IParagraphPropertiesOptions, IRunOptions } from 'docx';
 import { blockFormat, sameBlockFormat, type RevFormat } from '../editor/extensions/trackChanges';
 import { headerRowCount } from '../utils/headerRows';
@@ -32,8 +33,9 @@ import { colorModeOf, cropOf, wrapGap, wrapGapAttr, type ColorMode, type Crop, t
 import { SHAPES, shapeAdjust, asStrokeDash, PRST_DASH, asFillGradient, asOpacity, foldAngle, type FillGradient, asShapeShadow, type ShapeShadow, type StrokeDash, boxHeads, isShapeKind, isLineKind, holdsNoText, drawingMlPath, asShapePreset, asTextArea, type PathHeads, type ShapeKind, type DrawingMlPreset, type TextArea } from '../utils/shapes';
 import { cellFormatCode, isCellFormat } from '../utils/cellFormat';
 import { rtlRunFlags } from '../utils/bidi';
+import { cellRawKeys, currentTableRaw, normalizeTableRaw, rowRawKeys, tableRawKeys, tableRawXml, type TableRawEl } from '../utils/docxTableRaw';
 import { isSymbolFont, markedPieces, symbolOf, type SymbolRef } from '../utils/symbolFonts';
-import { cjkDocFont, langSlot, type ExportLanguage } from '../storage/documentLanguage';
+import { cjkDocFont, langSlot, tagFromOdf, type ExportLanguage } from '../storage/documentLanguage';
 import { DEFAULT_MARGINS, gutterEdge, gutterOf, type PageMargins } from '../storage/pageMargins';
 import type { Orientation } from '../storage/pageOrientation';
 import type { RecordLock } from '../storage/trackChanges.svelte';
@@ -43,6 +45,7 @@ import { DEFAULT_TAB_INTERVAL_CM } from '../storage/tabInterval';
 import type { SpacingModel } from '../storage/spacingModel';
 import { HF_DISTANCE_CM, HF_ZONE_KEYS, hfIsEmpty, type HfDoc, type HfSet } from '../storage/headerFooter';
 import { DEFAULT_NOTE_SETTINGS, type NoteKind, type NoteNumFormat, type NoteSettings } from '../storage/noteSettings';
+import { noteMarkHangs, noteParaAttrs } from '../utils/noteParagraph';
 import { docxSeqName, indexSeqCategory, seqCategoryOf, stampSeqNames } from '../editor/extensions/caption';
 import { controlText, showsPlaceholder, isLegacyField, EMPTY_FORM_TEXT, type ContentControlAttrs } from '../editor/extensions/contentControl';
 import { sanitizeBookmarkName, stampBookmarkEdges, bookmarkEdgesOf } from '../editor/extensions/bookmark';
@@ -58,23 +61,29 @@ import { cellTextFlow } from '../editor/extensions/tableCellAlign';
 import { parseTabStops, type TabAlign } from '../editor/extensions/tabStops';
 import { dropCapChars, normalizeDropCap, type DropCap } from '../editor/extensions/dropCap';
 import { FRAME_PR_KEYS, normalizeFramePr } from '../editor/extensions/paragraphFrame';
-import { emphasisToWord, isEmphasis, normalizeTextFxRaw, normalizeTextScale, runKerns, type TextEffectAttrs, type W14El } from '../editor/extensions/textEffects';
+import { placeStyleFlags } from '../styles/docxStyleFlags';
+import { liveRunRaw } from '../utils/docxRunRaw';
+import { paraRawIndents, paraRawPayload, placeParaRaw } from '../editor/extensions/docxParaRaw';
+import { emphasisToWord, isEmphasis, normalizeTextScale, runKerns, type TextEffectAttrs, type W14El } from '../editor/extensions/textEffects';
 import { isBidiEmbed } from '../utils/bidiEmbed';
 import { eastAsianForDocx, eastAsianToDocx, textCombineIdOf, textCombineOf, type EastAsianProps } from '../utils/eastAsianLayout';
 import { w14EffectsXml } from '../utils/w14Effects';
 import { parseFeatures } from '../utils/fontFeatures';
 import { firstLineCm, leftCm, rightCm } from '../editor/extensions/indent';
 import { charStyleProps, listMarkerFormat, styleLevelMarker, type MarkerFormat } from '../editor/extensions/listMarker';
-import { effectiveOrderedDefAt, numAffixes, formatOrdinal, childCycle, orderedTypeDef, ROOT_ORDERED_CYCLE, type OrderedCycle } from '../utils/orderedListTypes';
+import { chainTopKey, effectiveOrderedDefAt, numAffixes, formatOrdinal, childCycle, orderedTypeDef, ROOT_ORDERED_CYCLE, type OrderedCycle } from '../utils/orderedListTypes';
 import { clampListLevels, DOCX_LIST_LEVELS, effectiveListLevel, listStyleMarginCm, listStyleOverridden, type ListStyle as ListStyleDef } from '../styles/listStyles';
 import { outlineIsEmpty, type OutlineNumbering } from '../styles/outlineNumbering';
 import { defaultBulletChar, symbolFontChar } from '../utils/bulletListTypes';
 import { pictureBulletAttr, pictureBulletCharOf, pictureBulletFile, pictureBulletOf, pictureBulletSize } from '../utils/pictureBullet';
 import { bakeCase, bakeZonesCase } from './bakeCase';
-import { DOCX_COMPAT_MODELLED, WORD_COMPAT_URI, carriedAttrs, carriedSetting, docxCompatMode, orderedCompat } from '../storage/docxCompat';
+import { mergeDocxSect, splitSect } from '../storage/docxSection';
+import { DOCX_COMPAT_MODELLED, WORD_COMPAT_URI, carriedAttrs, carriedFont, carriedFontXml, carriedSetting, carriedSettingXml, docxCompatMode, orderedCompat } from '../storage/docxCompat';
+import { carriedFormat, withCarriedLevel } from '../utils/docxLevel';
 import { atLeastPt, exactPt } from '../utils/lineSpacing';
 import { normalizeColor, GENERATOR, mergeJoinedParagraphsJson, twinFontName, frameRank, labelledItems, zoneParagraph, type HfExport } from './odt';
 import { MAX_HEADING_LEVEL } from '../styles/headings';
+import { isWordStyle } from '../styles/productStyles';
 import { docInfoAsForeign } from '../editor/extensions/docInfoField';
 import { NEST_CLOSE, NEST_OPEN, NEST_SEP, isUserField, undeclaredConditionVars, userFieldAsForeign, variableMap } from '../editor/extensions/userFields';
 import { mergeFieldAsForeign } from '../editor/extensions/mergeField';
@@ -85,10 +94,12 @@ import { FOLD_MARK_MM, PUNCH_MARK_MM, MARK_START_MM, FOLD_MARK_LEN_MM, PUNCH_MAR
 import { DEFAULT_LINE_NUMBERING, type LineNumbering } from '../storage/lineNumbering';
 import { DEFAULT_LINE_GRID, type LineGrid } from '../storage/lineGrid';
 
-// A number level's w:lvlText: the list's own text around the number ("(%1)", "§ %1").
-const lvlTextOf = (attrs: { numPrefix?: unknown; numSuffix?: unknown } | null | undefined, def: Parameters<typeof numAffixes>[1], depth: number): string => {
+// A number level's w:lvlText: the list's own text around the number ("(%1)", "§ %1"), or
+// around a chain's numbers ("%1.%2").
+const lvlTextOf = (attrs: { numPrefix?: unknown; numSuffix?: unknown } | null | undefined, def: Parameters<typeof numAffixes>[1], depth: number, chained = false): string => {
   const { prefix, suffix } = numAffixes(attrs, def);
-  return `${prefix.replace(/%/g, '%%')}%${depth + 1}${suffix.replace(/%/g, '%%')}`;
+  const numbers = chained ? Array.from({ length: depth + 1 }, (_, i) => `%${i + 1}`).join('.') : `%${depth + 1}`;
+  return `${prefix.replace(/%/g, '%%')}${numbers}${suffix.replace(/%/g, '%%')}`;
 };
 
 // The five page-number formats both word processors offer → Word's own names.
@@ -415,6 +426,8 @@ const NOSNAP = '\uE023';
 const INDC = '\uE025';
 // Wraps a drop cap paragraph's w:framePr attributes, written by the same pass.
 const DCAP = '\uE040';
+// Wraps the paragraph properties nobody draws (docxParaRaw.ts), written by the same pass.
+const PRAW = '\uE043';
 // Marks a paragraph that turns its style's page break before off: <w:pageBreakBefore w:val="0"/>.
 const NOPGB = '\uE041';
 // Marks a list item's further paragraph: numId 0, as LibreOffice writes one (import: continuedLevel).
@@ -556,11 +569,20 @@ class Numbering {
   readonly config: { reference: string; levels: ILevelsOptions[] }[] = [];
   private map = new Map<string, ILevelsOptions[]>();
   private mlRefs = new Set<string>();
+  private legalRefs = new Set<string>();
   private counter = 0;
+  // What the levels of a reference carry from a DOCX (utils/docxLevel.ts), by level.
+  readonly carried = new Map<string, Record<number, unknown>>();
   private styleRefs = new Map<string, { reference: string; configIndex: number; instances: number; lastEnd: number }>();
   // The last ordered list written, which a continued one (orderedList.ts) shares its
   // numbering with, as Word counts one numId on across whatever stands between.
   lastOrdered: { reference: string; instance: number; end: number } | null = null;
+
+  private carry(reference: string, level: number, docx: unknown): void {
+    if (!docx) return;
+    const levels = this.carried.get(reference) ?? {};
+    this.carried.set(reference, { ...levels, [level]: levels[level] ?? docx });
+  }
 
   newReference(): string {
     const reference = `num-${this.counter++}`;
@@ -588,6 +610,7 @@ class Numbering {
         const suffix = def?.markerSuffix === 'space' ? LevelSuffix.SPACE : def?.markerSuffix === 'nothing' ? LevelSuffix.NOTHING : undefined;
         const alignment = def?.markerAlign === 'right' ? AlignmentType.RIGHT : AlignmentType.LEFT;
         const run = formatRunProps(def?.marker);
+        this.carry(reference, l, def?.docx);
         if (def?.kind === 'bullet') {
           const label = symbolBullet(def.bulletChar ?? defaultBulletChar(l), run);
           levels.push({
@@ -630,6 +653,7 @@ class Numbering {
         levels.push({ level: l, format: LevelFormat.NONE, text: '', start: 1 });
         continue;
       }
+      this.carry(reference, l, def.docx);
       const from = Math.max(1, l + 1 - Math.max(1, def.displayLevels) + 1);
       const chain = [];
       for (let k = from; k <= l + 1; k++) if (outline[k - 1]?.format !== 'none') chain.push(`%${k}`);
@@ -650,6 +674,7 @@ class Numbering {
         format: ORDERED_FORMAT[def.format] ?? LevelFormat.DECIMAL,
         text: `${def.prefix}${chain.join('.')}${def.suffix}`,
         start: def.start ?? 1,
+        ...(def.legal ? { isLegalNumberingStyle: true } : {}),
         alignment: AlignmentType.LEFT,
         suffix: def.tabCm == null ? LevelSuffix.NOTHING : LevelSuffix.TAB,
         ...(Object.keys(style).length ? { style } : {}),
@@ -659,6 +684,11 @@ class Numbering {
     const index = this.config.length;
     this.config.push({ reference, levels });
     return index;
+  }
+
+  // The document's own list styles no list uses, which a template keeps.
+  addUnusedStyles(styles: Iterable<ListStyleDef>): void {
+    for (const style of styles) if (!style.builtin && !this.styleRefs.has(style.name)) this.refForStyle(style, null, 0);
   }
 
   // The styles whose shared abstract the post-pack pass links (w:styleLink); the
@@ -684,7 +714,7 @@ class Numbering {
     let format: string, text: string;
     if (eff.kind === 'number') {
       const attr = eff.listStyleType;
-      const def = effectiveOrderedDefAt(attr === 'multilevel' ? 'decimal' : attr, cycle);
+      const def = effectiveOrderedDefAt(chainTopKey(node.attrs) ?? (attr === 'multilevel' ? 'decimal' : attr), cycle);
       format = ORDERED_FORMAT[def.numFormat] ?? LevelFormat.DECIMAL;
       text = lvlTextOf(eff, def, depth);
       if (this.mlRefs.has(reference) && !node.attrs?.listStyleType) return reference; // chain member inherits
@@ -696,6 +726,7 @@ class Numbering {
       && JSON.stringify(l.style?.run ?? null) === JSON.stringify(markerRunProps(node, style, depth) ?? null)) return reference;
     const fork = this.newReference();
     this.map.get(fork)!.push(...levels.filter((lv) => lv.level < depth));
+    for (const [l, docx] of Object.entries(this.carried.get(reference) ?? {})) if (Number(l) < depth) this.carry(fork, Number(l), docx);
     return fork;
   }
 
@@ -704,6 +735,7 @@ class Numbering {
     // attr-less nested lists inherit it (the top registers first — pre-order walk).
     if (depth === 0 && effOrderedKey(node, style, 0) === 'multilevel') this.mlRefs.add(reference);
     const levels = this.map.get(reference)!;
+    this.carry(reference, depth, node.attrs?.docxLevel ?? style?.levels[depth]?.docx);
     if (levels.some((l) => l.level === depth)) return;
     // w:lvlJc: which end of the hanging indent the label is set against.
     const eff = effectiveListLevel(node.attrs ?? {}, node.type === 'orderedList', style, depth + 1);
@@ -716,13 +748,14 @@ class Numbering {
     if (eff.kind === 'number') {
       const attr = eff.listStyleType;
       const chained = this.mlRefs.has(reference) && (depth === 0 || !attr || attr === 'multilevel');
-      const def = effectiveOrderedDefAt(attr === 'multilevel' ? 'decimal' : attr, cycle);
+      const top = chainTopKey(node.attrs);
+      const def = effectiveOrderedDefAt(top ?? (attr === 'multilevel' ? 'decimal' : attr), cycle);
+      if (top && def.numFormat !== '1') this.legalRefs.add(reference);
       levels.push({
         level: depth,
-        format: chained ? LevelFormat.DECIMAL : ORDERED_FORMAT[def.numFormat] ?? LevelFormat.DECIMAL,
-        text: chained
-          ? Array.from({ length: depth + 1 }, (_, i) => `%${i + 1}.`).join('')
-          : lvlTextOf(eff, def, depth),
+        ...(chained && depth && this.legalRefs.has(reference) ? { isLegalNumberingStyle: true } : {}),
+        format: chained && !top ? LevelFormat.DECIMAL : ORDERED_FORMAT[def.numFormat] ?? LevelFormat.DECIMAL,
+        text: chained && !top ? lvlTextOf(eff, orderedTypeDef('decimal'), depth, true) : lvlTextOf(eff, def, depth),
         alignment,
         start: typeof node.attrs?.start === 'number' ? node.attrs.start : eff.startAt ?? 1,
         style: { paragraph: { indent }, run: textMarkerRun(markerRunProps(node, style, depth)) },
@@ -832,7 +865,7 @@ function runPropsFromMarks(marks: TiptapNode['marks'] = [], force: TextProps = {
   const em = wordEmphasis(ts?.attrs?.emphasis);
   if (em) props.emphasisMark = { type: em as 'dot' };
   Object.assign(props, libEffects(ts?.attrs ?? {}));
-  const extra = runFxExtras(ts?.attrs, typeof charStyle === 'string' ? charStyle : null, marks);
+  const extra = runFxExtras(ts?.attrs, typeof charStyle === 'string' ? charStyle : null, marks, force.lang);
   if (extra) props.effect = `${FX_MARK}${extra}${String(props.effect ?? FX_MARK).slice(FX_MARK.length)}` as IRunStylePropertiesOptions['effect'];
 
   const font = fontPair(ts?.attrs?.fontFamily ?? force.fontFamily, ts?.attrs?.fontFamilyAsian ?? force.fontFamilyAsian, screenToDoc);
@@ -1894,7 +1927,7 @@ function txbxRunPropsXml(marks: TiptapNode['marks'] = [], blockLangs: unknown[] 
     if (!col) parts.push('<w:color w:val="0563C1"/>');
     if (!u) parts.push('<w:u w:val="single"/>');
   }
-  const extra = runFxExtras(ts?.attrs, marks.find((m) => m.type === 'charStyle')?.attrs?.name as string | null, marks);
+  const extra = runFxExtras(ts?.attrs, marks.find((m) => m.type === 'charStyle')?.attrs?.name as string | null, marks, blockLangs[0]);
   if (extra) parts.push(`<w:effect w:val="${FX_MARK}${extra}"/>`);
   const hl = marks.find((m) => m.type === 'highlight');
   if (hl?.attrs?.color) {
@@ -1918,7 +1951,7 @@ function txbxRunPropsXml(marks: TiptapNode['marks'] = [], blockLangs: unknown[] 
 // runs after packing, so it holds the whole zip and can mint all three.
 type TxbxParts = {
   media: { path: string; bytes: Uint8Array; rid: string; type: string }[];
-  nums: { id: number; levels: string[] }[];
+  nums: { id: number; levels: string[]; legal?: boolean }[];
   // External hyperlink targets of box runs, each a relationship to mint.
   links: { rid: string; href: string }[];
   nextRid: () => string;
@@ -2050,7 +2083,7 @@ function txbxBlockPPr(node: TiptapNode, indentTwip: number, numPr: string): stri
   if (frame) pPr.push(framePrXml(frame));
   if (attrs.widowControl === false) pPr.push('<w:widowControl w:val="0"/>');
   pPr.push(numPr, txbxPPrXml({ ...attrs, hiddenMark: hiddenMarkOf(node) ?? null, markRun: markRunOf(attrs, node) }, indentTwip, blockPt(node)));
-  return pPr.join('');
+  return placeParaRaw(pPr.join(''), blockRawPayload(attrs));
 }
 
 // One paragraph/heading of a text box. `numPr` makes it a list item of one of the
@@ -2236,28 +2269,28 @@ function txbxParagraphXml(node: TiptapNode, parts: TxbxParts, indentTwip = 0, nu
 
 // One <w:lvl> of a numbering definition minted for a box — the same shape
 // Numbering.ensureLevel hands the package for a body list.
-function txbxLevelXml(node: TiptapNode, depth: number, chained: boolean, cycle: OrderedCycle): string {
+function txbxLevelXml(node: TiptapNode, depth: number, chain: boolean, cycle: OrderedCycle, legal: boolean): string {
   const ordered = node.type === 'orderedList';
   const attr = node.attrs?.listStyleType as string | null | undefined;
-  const def = effectiveOrderedDefAt(attr === 'multilevel' ? 'decimal' : attr, cycle);
+  const top = chainTopKey(node.attrs);
+  const chained = chain && !top;
+  const def = effectiveOrderedDefAt(top ?? (attr === 'multilevel' ? 'decimal' : attr), cycle);
   const fmt = ordered
     ? (chained ? 'decimal' : String(ORDERED_FORMAT[def.numFormat] ?? 'decimal'))
     : 'bullet';
   const text = !ordered
     ? bulletCharOf(node, depth)
-    : chained
-      ? Array.from({ length: depth + 1 }, (_, i) => `%${i + 1}.`).join('')
-      : lvlTextOf(node.attrs, def, depth);
+    : lvlTextOf(node.attrs, chained ? orderedTypeDef('decimal') : def, depth, chained);
   const start = ordered && typeof node.attrs?.start === 'number' ? node.attrs.start : 1;
   const jc = node.attrs?.markerAlign === 'right' ? 'right' : 'left';
   const suff = node.attrs?.markerSuffix === 'space' || node.attrs?.markerSuffix === 'nothing' ? `<w:suff w:val="${node.attrs.markerSuffix}"/>` : '';
   const hang = listHangIndent(typeof node.attrs?.hanging === 'number' ? node.attrs.hanging : null);
   const hangXml = hang.firstLine != null ? ` w:firstLine="${hang.firstLine}"` : ` w:hanging="${hang.hanging}"`;
-  return (
-    `<w:lvl w:ilvl="${depth}"><w:start w:val="${start}"/><w:numFmt w:val="${fmt}"/>${suff}` +
+  return withCarriedLevel(
+    `<w:lvl w:ilvl="${depth}"><w:start w:val="${start}"/><w:numFmt w:val="${fmt}"/>${chained && legal ? '<w:isLgl/>' : ''}${suff}` +
     `<w:lvlText w:val="${escapeXml(text)}"/><w:lvlJc w:val="${jc}"/>` +
-    `<w:pPr><w:ind w:left="${cmToTwip((depth + 1) * LIST_LEFT_STEP_CM)}"${hangXml}/></w:pPr></w:lvl>`
-  );
+    `<w:pPr><w:ind w:left="${cmToTwip((depth + 1) * LIST_LEFT_STEP_CM)}"${hangXml}/></w:pPr></w:lvl>`,
+    node.attrs?.docxLevel, depth);
 }
 
 // A list inside a box, as a real Word list: one numbering definition per top-level
@@ -2271,12 +2304,14 @@ function txbxListXml(
   const attr = node.attrs?.listStyleType as string | null | undefined;
   const chained = ordered && (attr === 'multilevel' || (chainRoot && !attr));
   const cChild = childCycle(cycle, attr, ordered);
-  const def = num ?? { id: 0, levels: [] as string[] };
+  const def: TxbxParts['nums'][number] = num ?? { id: 0, levels: [] };
   if (!num) {
     def.id = parts.nums.length;
     parts.nums.push(def);
   }
-  if (!def.levels[depth]) def.levels[depth] = txbxLevelXml(node, depth, chained, cycle);
+  const top = chainTopKey(node.attrs);
+  if (top && orderedTypeDef(top).numFormat !== '1') def.legal = true;
+  if (!def.levels[depth]) def.levels[depth] = txbxLevelXml(node, depth, chained, cycle, !!def.legal);
   const numPr = `<w:numPr><w:ilvl w:val="${depth}"/><w:numId w:val="${TXBX_NUM}${def.id}${TXBX_NUM}"/></w:numPr>`;
   let out = '';
   for (const item of node.content ?? []) {
@@ -2774,10 +2809,14 @@ function applyListStylesDocx(bytes: Uint8Array, links: { name: string; configInd
     const styleId = docxListStyleId(name);
     numbering = numbering.replace(abstract!,
       abstract!.replace(/(<w:multiLevelType[^>]*\/>)/, `$1<w:styleLink w:val="${styleId}"/>`));
-    const numId = new RegExp(`<w:num w:numId="(\\d+)"[^>]*>\\s*<w:abstractNumId w:val="${absId}"/>`).exec(numbering)?.[1];
-    if (!numId) continue;
+    let numId = new RegExp(`<w:num w:numId="(\\d+)"[^>]*>\\s*<w:abstractNumId w:val="${absId}"/>`).exec(numbering)?.[1];
+    if (!numId) {
+      // A style no list uses has no w:num of its own yet.
+      numId = String(Math.max(0, ...[...numbering.matchAll(/<w:num w:numId="(\d+)"/g)].map((m) => Number(m[1]))) + 1);
+      numbering = numbering.replace(/(<w:numIdMacAtCleanup\b[^>]*\/>)?<\/w:numbering>$/, (end) => `<w:num w:numId="${numId}"><w:abstractNumId w:val="${absId}"/></w:num>${end}`);
+    }
     stylesXml = stylesXml.replace(
-      new RegExp(`(<w:style w:type="numbering" w:styleId="${styleId}">[\\s\\S]*?<w:numId w:val=")0("/>)`),
+      new RegExp(`(<w:style w:type="numbering" w:styleId="${styleId}"[^>]*>[\\s\\S]*?<w:numId w:val=")0("/>)`),
       `$1${numId}$2`);
   }
 
@@ -3380,11 +3419,13 @@ function libEffects(a: TextEffectAttrs): Writable<IRunStylePropertiesOptions> {
 // What the package cannot write about a run beyond the effects rides the marked w:effect
 // too, as ~code~ before the toggles: the embedding round the run (D, w:dir/w:bdo) and its
 // fitted width (F, w:fitText in twips, then its w:id).
-function runFxExtras(a: TiptapNode['attrs'] | undefined, charStyle: string | null = null, marks: TiptapNode['marks'] = []): string {
+function runFxExtras(a: TiptapNode['attrs'] | undefined, charStyle: string | null, marks: NonNullable<TiptapNode['marks']>, blockLang: unknown): string {
   let out = '';
   const fit = typeof a?.fitTextWidth === 'number' && a.fitTextWidth > 0 ? Math.round(a.fitTextWidth * 20) : 0;
   if (fit) out += `~F${fit}_${Number.isInteger(a?.fitTextId) ? a!.fitTextId : ''}~`;
-  const raw = [...eastAsianEls(a, charStyle), ...runOffEls(a, charStyle, marks), ...normalizeTextFxRaw(a?.docxRunRaw) ?? []];
+  const styled = (charStyle && exportSheet.character[charStyle] ? resolveStyle(exportSheet, charStyle, 'character').text.highlight : undefined) ?? runBlockText.highlight;
+  const kept = liveRunRaw(a?.docxRunRaw, marks.find((m) => m.type === 'highlight')?.attrs?.color ?? styled, a?.lang ?? blockLang);
+  const raw = [...eastAsianEls(a, charStyle), ...runOffEls(a, charStyle, marks), ...kept];
   if (raw.length) out += `~R${encodeURIComponent(raw.map(rawRunXml).join('')).replace(/~/g, '%7E')}~`;
   if (isBidiEmbed(a?.bidiEmbed)) out += `~D${a.bidiEmbed.slice(0, 1)}${a.bidiEmbed.endsWith('override') ? 'o' : 'e'}~`;
   return out;
@@ -3450,10 +3491,10 @@ function stampCombineIds(doc: TiptapNode): TiptapNode {
 const wordEmphasis = (e: unknown): string | null => (isEmphasis(e) ? emphasisToWord(e) : e === false ? 'none' : null);
 
 // A style's own, with its marked w:effect carrying what the package cannot write, as a run's does.
-function withStyleExtras(run: Writable<IRunStylePropertiesOptions>, t: TextProps): Writable<IRunStylePropertiesOptions> {
+function withStyleExtras(run: Writable<IRunStylePropertiesOptions>, t: TextProps, offs: W14El[]): Writable<IRunStylePropertiesOptions> {
   const em = wordEmphasis(t.emphasis);
   if (em) run.emphasisMark = { type: em as 'dot' };
-  const raw = [...eastAsianToDocx(t), ...normalizeTextFxRaw(t.docxRunRaw) ?? []];
+  const raw = [...eastAsianToDocx(t), ...offs];
   if (!raw.length) return run;
   const extra = `~R${encodeURIComponent(raw.map(rawRunXml).join('')).replace(/~/g, '%7E')}~`;
   run.effect = `${FX_MARK}${extra}${String(run.effect ?? FX_MARK).slice(FX_MARK.length)}` as IRunStylePropertiesOptions['effect'];
@@ -3473,7 +3514,14 @@ function placeInRpr(inner: string, els: string): string {
   let out = inner;
   for (const el of els.match(/<w:\w+\b[^>]*\/>/g) ?? []) {
     const rank = RPR_ORDER.indexOf(/^<w:(\w+)/.exec(el)![1]);
-    if (new RegExp(`<w:${RPR_ORDER[rank]}\\b`).test(out)) continue;
+    const there = new RegExp(`<w:${RPR_ORDER[rank]}\\b[^>]*?/>`).exec(out)?.[0];
+    // The kept pattern holds the shading's fill; a font hint and a language join the run's own.
+    if (there) {
+      if (el.startsWith('<w:shd ')) out = out.replace(there, () => el);
+      const more = /^<w:(?:rFonts|lang)( w:(?:hint|bidi)=)"[^"]*"/.exec(el);
+      if (more && !there.includes(more[1])) out = out.replace(there, () => there.replace('/>', el.slice(el.indexOf(' '))));
+      continue;
+    }
     // The w14 effects close the run properties (their marker moves there later).
     const next = [...out.matchAll(/<(?:(w:)(\w+)\b|w14:)/g)].find((m) => !m[1] || RPR_ORDER.indexOf(m[2]) > rank);
     const at = next?.index ?? out.length;
@@ -3605,7 +3653,9 @@ function applyCompatDocx(bytes: Uint8Array, flags: string[]): Uint8Array {
   // A setting the file already holds stays as written; the final pass sorts the new ones in.
   const tops = named.filter((x) => !x.compat && !new RegExp(`<w:${x.name}\\b`).test(xml))
     .map((x) => `<w:${x.name}${carriedAttrs(x).map(([a, v]) => ` w:${a}="${escapeXml(v)}"`).join('')}/>`).join('');
-  xml = xml.replace('</w:settings>', () => `${tops}</w:settings>`);
+  const elements = orderedCompat(flags.filter((f) => f.startsWith('<'))).map(carriedSettingXml).filter((x) => x !== null)
+    .filter((x) => !new RegExp(`<${x.name.includes(':') ? '' : 'w:'}${x.name}\\b`).test(xml)).map((x) => x.xml).join('');
+  xml = xml.replace('</w:settings>', () => `${tops}${elements}</w:settings>`);
   // Merged with the switches already there into one run in CT_Compat's order, ahead of the
   // w:compatSetting entries, the carried ones after the file's own.
   const m = /<w:compat\b[^>]*\/>|<w:compat\b[^>]*>([\s\S]*?)<\/w:compat>/.exec(xml);
@@ -3615,10 +3665,26 @@ function applyCompatDocx(bytes: Uint8Array, flags: string[]): Uint8Array {
   const own = new Set(Array.from(rest.matchAll(/<w:compatSetting\b[^>]*\bw:name="(\w+)"/g), (x) => x[1]));
   const settings = named.filter((x) => x.compat && !own.has(x.name))
     .map((x) => `<w:compatSetting w:name="${x.name}" w:uri="${WORD_COMPAT_URI}" w:val="${escapeXml(x.val)}"/>`).join('');
-  const compat = `<w:compat>${orderedCompat([...there, ...flags]).filter((f) => !carriedSetting(f)).map((f) => `<w:${f}/>`).join('')}${rest}${settings}</w:compat>`;
+  const compat = `<w:compat>${orderedCompat([...there, ...flags]).filter((f) => !carriedSetting(f) && !f.startsWith('<')).map((f) => `<w:${f}/>`).join('')}${rest}${settings}</w:compat>`;
   files['word/settings.xml'] = strToU8(m
     ? xml.slice(0, m.index) + compat + xml.slice(m.index + m[0].length)
     : xml.replace(/(<w:settings\b[^>]*>)/, `$1${compat}`));
+  const out: Record<string, [Uint8Array, { level: 6 }]> = {};
+  for (const [path, data] of Object.entries(files)) out[path] = [data, { level: 6 }];
+  return zipSync(out);
+}
+
+// Post-pack pass: each w:sectPr with what its section carries (storage/docxSection.ts), once
+// the passes before it have written the editor's own children. One entry per group.
+function applySectCarriedDocx(bytes: Uint8Array, groups: { carried: string | null | undefined; first: boolean; lead: boolean }[], notes: NoteSettings): Uint8Array {
+  if (!groups.some((g) => g.carried)) return bytes;
+  const files = unzipSync(bytes);
+  if (!files['word/document.xml']) return bytes;
+  let i = 0;
+  files['word/document.xml'] = strToU8(strFromU8(files['word/document.xml']).replace(/<w:sectPr\b[^>]*>[\s\S]*?<\/w:sectPr>/g, (sect) => {
+    const g = groups[i++];
+    return g?.carried ? mergeDocxSect(sect, g.carried, { ...g, notes }) : sect;
+  }));
   const out: Record<string, [Uint8Array, { level: 6 }]> = {};
   for (const [path, data] of Object.entries(files)) out[path] = [data, { level: 6 }];
   return zipSync(out);
@@ -3745,16 +3811,29 @@ function applyCustomPropsDocx(bytes: Uint8Array, props: DocProperties): Uint8Arr
 }
 
 // Post-pack pass: a sans or mono class the document declares for a family goes into the
-// font table, which LibreOffice substitutes a missing family by; serif is its default.
-function applyFontClassesDocx(bytes: Uint8Array, sheet: StyleSheet): Uint8Array {
-  if (!sheet.fontClasses) return bytes;
+// font table, which LibreOffice substitutes a missing family by; serif is its default. What
+// the opened file's table said of a font the document still names (`carried`) joins it.
+function applyFontTableDocx(bytes: Uint8Array, sheet: StyleSheet, carried: readonly string[]): Uint8Array {
+  const entries = orderedCompat(carried).map(carriedFont).filter((f) => f !== null);
+  if (!sheet.fontClasses && !entries.length) return bytes;
   const files = unzipSync(bytes);
   const tableBytes = files['word/fontTable.xml'];
   if (!tableBytes) return bytes;
-  const parts = Object.keys(files).filter((k) => /^word\/[^/]+\.xml$/.test(k)).map((k) => strFromU8(files[k])).join('');
-  const used = new Set([...parts.matchAll(/w:(?:ascii|hAnsi)="([^"]*)"/g)].map((m) => m[1]));
-  const fonts = Object.entries(sheet.fontClasses).filter(([name]) => used.has(escapeXml(name)) && fontClass(name, sheet.fontClasses) !== 'serif')
-    .map(([name, cls]) => `<w:font w:name="${escapeXml(name)}"><w:family w:val="${cls === 'mono' ? 'modern' : 'swiss'}"/><w:pitch w:val="${cls === 'mono' ? 'fixed' : 'variable'}"/></w:font>`);
+  const parts = Object.keys(files).filter((k) => /^word\/(?!fontTable)[^/]+\.xml$/.test(k)).map((k) => strFromU8(files[k])).join('');
+  const named = (re: RegExp) => new Set([...parts.matchAll(re)].map((m) => m[1]));
+  const used = named(/w:(?:ascii|hAnsi|eastAsia|cs|font)="([^"]*)"/g);
+  const latin = named(/w:(?:ascii|hAnsi)="([^"]*)"/g);
+  const table = new Map(entries.map((f) => [f.name, f.props]));
+  for (const [name, cls] of Object.entries(sheet.fontClasses ?? {})) {
+    if (!latin.has(escapeXml(name)) || fontClass(name, sheet.fontClasses) === 'serif') continue;
+    const val = (prop: string, v: string) => ({ name: prop, attrs: { val: v }, kids: [] });
+    const own = [val('family', cls === 'mono' ? 'modern' : 'swiss'), val('pitch', cls === 'mono' ? 'fixed' : 'variable')];
+    const had = table.get(name);
+    // The class is the family's, and a mono one the pitch's too; the rest stays as carried.
+    const props = [...own.filter((p) => cls === 'mono' || p.name === 'family' || !had?.some((h) => h.name === 'pitch')), ...had ?? []];
+    table.set(name, props.filter((p, i) => props.findIndex((x) => x.name === p.name) === i));
+  }
+  const fonts = [...table].filter(([name]) => used.has(escapeXml(name))).map(([name, props]) => carriedFontXml({ name, props }));
   if (!fonts.length) return bytes;
   files['word/fontTable.xml'] = strToU8(strFromU8(tableBytes).replace(/<w:fonts([^>]*)\/>/, '<w:fonts$1></w:fonts>').replace('</w:fonts>', fonts.join('') + '</w:fonts>'));
   return zipSync(files);
@@ -3845,9 +3924,9 @@ function applyPageDecorDocx(bytes: Uint8Array, decor: PageDecor, widthPt: number
     const side = (name: string) => `<w:${name} w:val="${style}" w:sz="${sz}" w:space="${space}" w:color="${color}"/>`;
     const borders = `<w:pgBorders w:display="allPages" w:offsetFrom="text">`
       + `${side('top')}${side('left')}${side('bottom')}${side('right')}</w:pgBorders>`;
-    // w:sectPr has a fixed child order and pgBorders belongs after pgMar; put ahead of
+    // w:sectPr has a fixed child order and pgBorders belongs after pgMar and paperSrc; put ahead of
     // the header references, Word's reader drops those instead (probed in LibreOffice).
-    doc = doc.replace(/<w:pgMar\b[^>]*\/>/g, (m) => `${m}${borders}`);
+    doc = doc.replace(/<w:pgMar\b[^>]*\/>(?:<w:paperSrc\b[^>]*\/>)?/g, (m) => `${m}${borders}`);
   }
 
   files['word/document.xml'] = strToU8(doc);
@@ -4068,9 +4147,10 @@ function applyNotePrDocx(bytes: Uint8Array, notes: NoteSettings): Uint8Array {
     // LibreOffice's export does.
     const restart = s.restart === 'page' ? 'eachPage' : s.restart === 'chapter' || s.restart === 'section' ? 'eachSect' : 'continuous';
     const pos = kind === 'footnote'
-      ? `<w:pos w:val="${s.position === 'document' ? 'docEnd' : 'pageBottom'}"/>`
-      : '<w:pos w:val="docEnd"/>';
-    return `<w:${tag}>${pos}<w:numFmt w:val="${DOCX_NUM_FMT[s.numFormat] ?? 'decimal'}"/>`
+      ? `<w:pos w:val="${s.position === 'document' ? 'docEnd' : s.docxPos ?? 'pageBottom'}"/>`
+      : `<w:pos w:val="${s.docxPos === 'sectEnd' ? 'sectEnd' : 'docEnd'}"/>`;
+    const own = s.numFormat === '1' ? carriedFormat(s.docxFormat) : '';
+    return `<w:${tag}>${pos}${own || `<w:numFmt w:val="${DOCX_NUM_FMT[s.numFormat] ?? 'decimal'}"/>`}`
       + `<w:numStart w:val="${Math.max(1, s.startAt)}"/><w:numRestart w:val="${restart}"/></w:${tag}>`;
   };
   files['word/settings.xml'] = strToU8(
@@ -4160,6 +4240,22 @@ function framePrXml(payload: string): string {
   return `<w:framePr ${payload.split(' ').map((kv) => `w:${kv.replace('=', '="')}"`).join(' ')}/>`;
 }
 
+// A block's carried properties, and for a style with character indents the zeros that let the
+// block's own indents count, as a count wins over a length.
+function blockRawPayload(attrs: TiptapNode['attrs']): string {
+  return paraRawPayload(attrs?.docxParaRaw, attrs ?? {});
+}
+// The earlier w:pPr has no marker of its own for the block's grid and hyphenation switches.
+function oldRawPayload(attrs: TiptapNode['attrs']): string {
+  return [blockRawPayload(attrs), attrs?.snapToGrid === false ? 'snapToGrid:val=0' : '', attrs?.noHyphenation === true ? 'suppressAutoHyphens:val=1' : ''].filter(Boolean).join(';');
+}
+function indentCharsOff(node: TiptapNode): string {
+  const attrs = node.attrs ?? {};
+  const style = paraRawIndents(resolveStyle(exportSheet, styleOf(node)).para.docxParaRaw);
+  const own = { left: attrs.indent, right: attrs.indentRight, first: attrs.indentFirst, hanging: attrs.indentFirst };
+  return style.filter((k) => own[/^[a-z]+/.exec(k)![0] as keyof typeof own] != null).map((k) => `${k}=0`).join(' ');
+}
+
 const FURTHER_NUMPR = '<w:numPr><w:ilvl w:val="0"/><w:numId w:val="0"/></w:numPr>';
 
 // Paragraph flags the docx package does not expose, each with the w:pPr children that
@@ -4183,7 +4279,7 @@ function applyParagraphFlagsDocx(bytes: Uint8Array): Uint8Array {
   for (const part of textParts(files)) {
     let xml = strFromU8(files[part]);
     const flags = PPR_FLAGS.filter((f) => xml.includes(f.mark));
-    if (!flags.length && !xml.includes(INDC) && !xml.includes(DCAP)) continue;
+    if (!flags.length && !xml.includes(INDC) && !xml.includes(DCAP) && !xml.includes(PRAW)) continue;
     changed = true;
     xml = xml.replace(/<w:p\b[^>]*>[\s\S]*?<\/w:p>/g, (para) => {
       let p = para;
@@ -4209,6 +4305,13 @@ function applyParagraphFlagsDocx(bytes: Uint8Array): Uint8Array {
         if (!pPr) { p = p.replace(/^(<w:p\b[^>]*>)/, `$1<w:pPr>${f.xml}</w:pPr>`); continue; }
         const patched = f.before.test(pPr[0]) ? pPr[0].replace(f.before, `${f.xml}$&`) : `${pPr[0]}${f.xml}`;
         p = p.replace(pPr[0], patched);
+      }
+      const praw = new RegExp(`<w:r>(?:(?!</w:r>)[\\s\\S])*${PRAW}([^${PRAW}]*)${PRAW}(?:(?!</w:r>)[\\s\\S])*</w:r>`).exec(p);
+      if (praw) {
+        const [now, old] = praw[1].split('|');
+        p = p.replace(praw[0], '').replace(/^(<w:p\b[^>]*>)(?:<w:pPr\/>|(?!<w:pPr>))/, '$1<w:pPr></w:pPr>')
+          .replace(/(<w:pPrChange\b[^>]*>)<w:pPr(?:\/>|>([\s\S]*?)<\/w:pPr>)(?=<\/w:pPrChange>)/, (_, open: string, inner = '') => `${open}<w:pPr>${placeParaRaw(inner, old ?? '')}</w:pPr>`)
+          .replace(/^(<w:p\b[^>]*><w:pPr>)([\s\S]*?)(?=<\/w:pPr>)/, (_, open: string, inner: string) => open + placeParaRaw(inner, now));
       }
       return p;
     });
@@ -4427,7 +4530,7 @@ function paragraphProps(node: TiptapNode, opts: ParaOpts): IParagraphPropertiesO
     // Word splits the first-line indent into two exclusive attributes by sign.
     const first = firstLineCm(attrs, pt);
     if (first < 0) indent.hanging = cmToTwip(-first);
-    else if (first > 0) indent.firstLine = cmToTwip(first);
+    else if (first > 0 || attrs.indentFirst === 0) indent.firstLine = cmToTwip(first);
   }
   // The block's named style (a heading style id is what HeadingLevel references anyway).
   const style = docxStyleId(styleOf(node));
@@ -4460,7 +4563,7 @@ function paragraphProps(node: TiptapNode, opts: ParaOpts): IParagraphPropertiesO
 
 function paragraphToDocx(node: TiptapNode, opts: ParaOpts = {}): Paragraph {
   const attrs = node.attrs ?? {};
-  const indChars = indentCharsPayload(opts.numbering ? { indentRightChars: attrs.indentRightChars } : attrs);
+  const indChars = [indentCharsPayload(opts.numbering ? { indentRightChars: attrs.indentRightChars } : attrs), indentCharsOff(node)].filter(Boolean).join(' ');
   // Of a list change only a paragraph made a list has a form here: no old numbering.
   const format = attrs.revFormat as RevFormat | null | undefined;
   const madeList = format?.old?.list?.length === 0 && !!opts.numbering;
@@ -4475,6 +4578,7 @@ function paragraphToDocx(node: TiptapNode, opts: ParaOpts = {}): Paragraph {
   // recorded format change's old frame rides after a '|', for the w:pPrChange's w:pPr.
   const oldFrame = format && !noForm ? framePrPayload(format.old?.attrs?.framePr) : '';
   const framePr = [framePrPayload(attrs.framePr), ...(oldFrame ? [oldFrame] : [])].join('|');
+  const raw = [blockRawPayload(attrs), ...(format && !noForm ? [oldRawPayload(format.old?.attrs)] : [])].join('|');
   // Unmarked text renders at the block's size and font; a run without its own takes the
   // style's in Word, so the block's goes onto the runs as well as the paragraph mark.
   const runForce: TextProps = { ...opts.force };
@@ -4502,6 +4606,7 @@ function paragraphToDocx(node: TiptapNode, opts: ParaOpts = {}): Paragraph {
       ...(opts.further ? [new TextRun(FURTHER)] : []),
       ...(indChars ? [new TextRun(`${INDC}${indChars}${INDC}`)] : []),
       ...(typeof attrs.dropCapFrame === 'string' ? [new TextRun(`${DCAP}${[attrs.dropCapFrame, ...(oldFrame ? [oldFrame] : [])].join('|')}${DCAP}`)] : framePr ? [new TextRun(`${DCAP}${framePr}${DCAP}`)] : []),
+      ...(raw && raw !== '|' ? [new TextRun(`${PRAW}${raw}${PRAW}`)] : []),
       ...(attrs.breakBefore === 'column' ? [new ColumnBreak()] : []),
       ...runs,
     ],
@@ -4564,6 +4669,22 @@ function paragraphsToDocx(node: TiptapNode, opts: ParaOpts = {}): Paragraph[] {
   const capNode: TiptapNode = { type: node.type, attrs: { ...capAttrs(cap), revFormat: capRev }, content: sized };
   const { dropCap: _drop, breakBefore: _break, ...rest } = a;
   return [paragraphToDocx(capNode, { ...opts, numbering: undefined }), paragraphToDocx({ ...node, attrs: rest, content: tail }, opts)];
+}
+
+// Post-pack pass: what the levels carry from the opened DOCX. The abstracts stand in the
+// registry's order, behind the library's default one.
+function applyCarriedLevelsDocx(bytes: Uint8Array, num: Numbering): Uint8Array {
+  if (!num.carried.size) return bytes;
+  const files = unzipSync(bytes);
+  const numbering = files['word/numbering.xml'];
+  if (!numbering) return bytes;
+  let index = -2;
+  files['word/numbering.xml'] = strToU8(strFromU8(numbering).replace(/<w:abstractNum [\s\S]*?<\/w:abstractNum>/g, (abstract) => {
+    index += 1;
+    const levels = num.carried.get(num.config[index]?.reference);
+    return levels ? abstract.replace(/<w:lvl w:ilvl="(\d)"[\s\S]*?<\/w:lvl>/g, (lvl, l: string) => withCarriedLevel(lvl, levels[Number(l)], Number(l))) : abstract;
+  }));
+  return zipSync(files);
 }
 
 // ---- lists -----------------------------------------------------------------
@@ -4726,7 +4847,8 @@ function cellBlocksToDocx(content: TiptapNode[] = [], force: TextProps, num: Num
   return out;
 }
 
-function tableToDocx(node: TiptapNode, contentWidthCm: number, num: Numbering, float?: ITableFloatOptions): Table {
+function tableToDocx(node: TiptapNode, contentWidthCm: number, num: Numbering, frame?: { box: TiptapNode; outerCm: number }): Table {
+  const float = frame && tableFloatOptions(frame.box);
   const rtl = isRtl(node.attrs);
   const rows = (node.content ?? []).filter((r) => r.type === 'tableRow');
   // LibreOffice's reject takes the whole table for a column some row has no cell of (probed).
@@ -4770,7 +4892,7 @@ function tableToDocx(node: TiptapNode, contentWidthCm: number, num: Numbering, f
       // The cell's own margins (w:tcMar); absent, Word falls back to the table's.
       const own = parseCellPadding(cell.attrs?.cellPadding), ownPad = own && drawn(own);
       const content = formulaCellContent(cell) ?? cell.content;
-      cells.push(new TableCell({
+      const out = new TableCell({
         ...(mergedColumn ? {} : revMarkRevisions(cell.attrs?.revMark)),
         columnSpan: colspan > 1 ? colspan : undefined,
         rowSpan: rowspan > 1 ? rowspan : undefined,
@@ -4796,7 +4918,13 @@ function tableToDocx(node: TiptapNode, contentWidthCm: number, num: Numbering, f
         children: inTable(rtl, () => cellBlocksToDocx(content, cellForce(tableStyle, cell, bg), num, Math.max(0.5,
           (widthTwip ? widthTwip * 2.54 / 1440 : (contentWidthCm - ml - mr) * colspan / gridCols)
             - (ownPad ?? pad)[1] - (ownPad ?? pad)[3]), node.attrs?.keepNext === true)),
-      }));
+      });
+      if (cell.attrs?.noWrap === true) addProperty(out, '<w:noWrap/>', ['w:tcMar', 'w:textDirection', ...AFTER_FIT]);
+      if (cell.attrs?.fitText === true) addProperty(out, '<w:tcFitText/>', AFTER_FIT);
+      for (const e of currentTableRaw('cell', cell.attrs?.docxRaw, cellRawKeys(cell.attrs))) {
+        if (e.n !== 'gridGap') placeProperty(rootOf(rootOf(out)[0]), e.n === 'shd' && fill ? { ...e, a: { ...e.a, fill } } : e, TCPR_ORDER);
+      }
+      cells.push(out);
     }
     return new TableRow({
       ...revMarkRevisions(row.attrs?.revMark),
@@ -4813,7 +4941,7 @@ function tableToDocx(node: TiptapNode, contentWidthCm: number, num: Numbering, f
   // Word mirrors a table by w:bidiVisual alone, LibreOffice also by the section and the
   // table around it, so a table running against either says so too. Cell sides need no
   // swap: w:left is the leading side there, as a cell's left faces the column before it.
-  return new Table({
+  const table = new Table({
     ...(rtl || exportPageRtl || aroundTableRtl ? { visuallyRightToLeft: rtl } : {}),
     ...(float ? { float } : {}),
     ...(tableStyle ? {
@@ -4844,6 +4972,80 @@ function tableToDocx(node: TiptapNode, contentWidthCm: number, num: Numbering, f
       insideHorizontal: tableBorder, insideVertical: tableBorder,
     },
   });
+  // Now that the library has set the merged cells into the rows by their columns.
+  rows.forEach((row, i) => writeRowRaw(tableRows[i], row, node.attrs));
+  for (const e of currentTableRaw('table', node.attrs?.docxRaw, tableRawKeys(node, frame?.box.attrs))) {
+    // A share of the text width, for as long as it is the width the table has (a frame's is in pixels).
+    const share = e.n === 'tblW' ? shareOf(e.a!.w) * cmToTwip(frame?.outerCm ?? contentWidthCm) : totalTwip;
+    if (Math.abs(share - totalTwip) > 2 * gridCols + (frame ? 10 : 2)) continue;
+    if (e.n === 'tblpPr' && !float) continue;
+    placeProperty(rootOf(rootOf(table)[0]), e.n === 'tblpPr' ? { ...e, a: { ...e.a, ...textGaps(float!) } } : e, TBLPR_ORDER);
+  }
+  for (const [name, attr] of [['tblCaption', 'altTitle'], ['tblDescription', 'altText']]) {
+    const v = node.attrs?.[attr];
+    if (typeof v === 'string' && v) addProperty(table, `<w:${name} w:val="${escapeXml(v)}"/>`);
+  }
+  return table;
+}
+
+// What follows w:tcFitText in a cell's properties.
+const AFTER_FIT = ['w:vAlign', 'w:hideMark', 'w:cellIns', 'w:cellDel', 'w:cellMerge', 'w:tcPrChange'];
+// A property the library has no option for, put before those the schema wants after it.
+function addProperty(owner: Table | TableCell, xml: string, followers: string[] = []): void {
+  const props = (owner as any).root[0].root as any[];
+  const at = props.findIndex((p) => followers.includes(p?.rootKey));
+  props.splice(at < 0 ? props.length : at, 0, (ImportedXmlComponent.fromXmlString(xml) as any).root[0]);
+}
+
+// A w:w in fiftieths of a percent, or a literal "50%", as a fraction; the page holds no more than 1.
+const shareOf = (w: string) => Math.min(1, parseFloat(w) / (w.endsWith('%') ? 100 : 5000));
+const textGaps = (float: ITableFloatOptions) => Object.fromEntries((['leftFromText', 'rightFromText', 'topFromText', 'bottomFromText'] as const)
+  .map((side) => [side, String(float[side] ?? 0)]));
+const TBLPR_ORDER = ['tblStyle', 'tblpPr', 'tblOverlap', 'bidiVisual', 'tblStyleRowBandSize', 'tblStyleColBandSize', 'tblW', 'jc', 'tblCellSpacing', 'tblInd',
+  'tblBorders', 'shd', 'tblLayout', 'tblCellMar', 'tblLook', 'tblCaption', 'tblDescription', 'tblPrChange'];
+const TCPR_ORDER = ['cnfStyle', 'tcW', 'gridSpan', 'hMerge', 'vMerge', 'tcBorders', 'shd', 'noWrap', 'tcMar', 'textDirection', 'tcFitText', 'vAlign', 'hideMark',
+  'cellIns', 'cellDel', 'cellMerge', 'tcPrChange'];
+const TRPR_ORDER = ['gridBefore', 'gridAfter', 'wBefore', 'wAfter', 'cantSplit', 'trHeight', 'tblHeader', 'tblCellSpacing', 'jc', 'hidden', 'ins', 'del', 'trPrChange'];
+const TCBORDERS_ORDER = ['top', 'left', 'bottom', 'right', 'insideH', 'insideV', 'tl2br', 'tr2bl'];
+const rootOf = (el: unknown) => (el as { root: any[] }).root;
+const rawElement = (e: TableRawEl) => (ImportedXmlComponent.fromXmlString(tableRawXml(e)) as any).root[0];
+// A carried property (docxTableRaw.ts) at its place in the schema's order, over the one
+// written; the borders inside a cell join its own.
+function placeProperty(props: any[], e: TableRawEl, order: string[]): void {
+  const at = props.findIndex((p) => p?.rootKey === `w:${e.n}`);
+  if (at >= 0 && e.n === 'tcBorders') { for (const c of e.c ?? []) placeProperty(rootOf(props[at]), c, TCBORDERS_ORDER); return; }
+  if (at >= 0) { props[at] = rawElement(e); return; }
+  const next = props.findIndex((p) => order.indexOf(String(p?.rootKey).slice(2)) > order.indexOf(e.n));
+  props.splice(next < 0 ? props.length : next, 0, rawElement(e));
+}
+
+// A cell standing for grid columns the row left out, as long as nothing was put in it.
+const isGridGap = (cell: TiptapNode) => normalizeTableRaw('cell', cell.attrs?.docxRaw)?.some((e) => e.n === 'gridGap')
+  && (['borderTop', 'borderBottom', 'borderLeft', 'borderRight'] as const).every((s) => parseBorderAttr(cell.attrs?.[s] as string | null) === 'none')
+  && !cell.attrs?.backgroundColor && !cell.attrs?.revMark && ((cell.attrs?.rowspan as number) ?? 1) === 1
+  && cell.content?.length === 1 && cell.content[0].type === 'paragraph' && !cell.content[0].content?.length;
+
+// The row's carried properties, and w:gridBefore/w:gridAfter for its gaps at either end.
+function writeRowRaw(out: TableRow, row: TiptapNode, table: TiptapNode['attrs']): void {
+  const props = rootOf(rootOf(out)[0]);
+  const cells = row.content ?? [];
+  if (cells.some((c) => !isGridGap(c))) {
+    for (const [side, list] of [['Before', cells], ['After', [...cells].reverse()]] as const) {
+      const n = list.findIndex((c) => !isGridGap(c));
+      const gone = (side === 'Before' ? out.cells.slice(0, n) : out.cells.slice(-n)) as TableCell[];
+      // A cell a row above reaches down with may lie at the edge instead.
+      if (!n || gone.some((c) => c.options.verticalMerge)) continue;
+      const span = list.slice(0, n).reduce((sum, c) => sum + ((c.attrs?.colspan as number) || 1), 0);
+      const width = gone.reduce((sum, c) => sum + (Number(c.options.width?.size) || 0), 0);
+      placeProperty(props, { n: `grid${side}`, a: { val: String(span) } }, TRPR_ORDER);
+      if (width) placeProperty(props, { n: `w${side}`, a: { w: String(width), type: 'dxa' } }, TRPR_ORDER);
+      for (const c of gone) rootOf(out).splice(rootOf(out).indexOf(c), 1);
+    }
+  }
+  for (const e of currentTableRaw('row', row.attrs?.docxRaw, rowRawKeys(row, table))) {
+    if (e.n === 'tblPrEx') rootOf(out).unshift(rawElement(e));
+    else placeProperty(props, e, TRPR_ORDER);
+  }
 }
 
 // `\t "Style,1,Other,2"`: the additional styles, by the name the file's styles carry.
@@ -4966,7 +5168,7 @@ function emitFloatingTables(
   const floats = (node.content ?? []).filter(c => floatingTableOf(c));
   if (!floats.length) return node;
   for (const box of floats) {
-    out.push(tableToDocx(floatingTableOf(box)!, frameWidthCm(box, contentWidthCm), num, tableFloatOptions(box)));
+    out.push(tableToDocx(floatingTableOf(box)!, frameWidthCm(box, contentWidthCm), num, { box, outerCm: contentWidthCm }));
   }
   return { ...node, content: (node.content ?? []).filter(c => !floats.includes(c)) };
 }
@@ -5041,10 +5243,10 @@ const indexTitleOf = (node: TiptapNode): string => {
 };
 
 // The columns an index lays its rows out in, null for one.
-function indexColumns(node: TiptapNode): { count: number; gapCm: number } | null {
+function indexColumns(node: TiptapNode): { count: number; gapCm: number; widths: string | null } | null {
   const n = Number(node.attrs?.columns);
   if (node.type !== 'tableOfContents' || !(n > 1)) return null;
-  return { count: Math.min(3, Math.round(n)), gapCm: Number(node.attrs?.columnGapCm) || INDEX_COLUMN_GAP_CM };
+  return { count: Math.min(3, Math.round(n)), gapCm: Number(node.attrs?.columnGapCm) || INDEX_COLUMN_GAP_CM, widths: columnWidthsAttr(node.attrs?.columnWidths) };
 }
 
 // One body section: a run of ordinary blocks (columns: null) or one columns node's
@@ -5053,9 +5255,15 @@ function indexColumns(node: TiptapNode): { count: number; gapCm: number } | null
 type BodyGroup = {
   // Which header/footer set the group belongs to (index into HfExport.sections).
   section: number;
-  columns: { count: number; gapCm: number; separator?: boolean } | null;
+  columns: { count: number; gapCm: number; separator?: boolean; widths: string | null } | null;
   children: (Paragraph | Table | TableOfContents)[];
 };
+
+// Equal columns, or a w:col per column with its own width and gap.
+function columnChildren(cols: NonNullable<BodyGroup['columns']>, textCm: number): { equalWidth: boolean; children?: Column[] } {
+  const own = columnWidthsFor(cols.widths, cols.count, cols.gapCm, textCm);
+  return own ? { equalWidth: false, children: own.widths.map((width, i) => new Column({ width, space: own.gaps[i] ?? 0 })) } : { equalWidth: true };
+}
 
 const startsSection = (node: TiptapNode): boolean => opensSectionJson(node);
 
@@ -5066,7 +5274,7 @@ function bodyGroups(content: TiptapNode[], num: Numbering, widthCm: (section: nu
   let plain: TiptapNode[] = [];
   // Adjacent equal-attr fragments (a columnsFlow page-split chain) = one section;
   // their blocks are collected raw so page-split paragraphs merge before serializing.
-  let cols: { count: number; gapCm: number; separator: boolean; blocks: TiptapNode[] } | null = null;
+  let cols: { count: number; gapCm: number; separator: boolean; widths: string | null; blocks: TiptapNode[] } | null = null;
   const flushPlain = () => {
     if (!plain.length) return;
     groups.push({ section, columns: null, children: blocksToDocx(plain, num, widthCm(section)) });
@@ -5076,7 +5284,7 @@ function bodyGroups(content: TiptapNode[], num: Numbering, widthCm: (section: nu
     if (!cols) return;
     groups.push({
       section,
-      columns: { count: cols.count, gapCm: cols.gapCm, separator: cols.separator },
+      columns: { count: cols.count, gapCm: cols.gapCm, separator: cols.separator, widths: cols.widths },
       // A table in the section fills one column.
       children: blocksToDocx(mergeJoinedParagraphsJson(cols.blocks), num,
         (widthCm(section) - cols.gapCm * (cols.count - 1)) / cols.count),
@@ -5094,12 +5302,13 @@ function bodyGroups(content: TiptapNode[], num: Numbering, widthCm: (section: nu
       const count = typeof a.count === 'number' ? clampColumnCount(a.count) : 2;
       const gapCm = typeof a.gapCm === 'number' && Number.isFinite(a.gapCm) ? Math.min(5, Math.max(0, a.gapCm)) : 0.5;
       const separator = a.separator === true;
-      if (cols && cols.count === count && cols.gapCm === gapCm && cols.separator === separator) {
+      const widths = columnWidthsAttr(a.widths);
+      if (cols && sameColumns(cols, { count, gapCm, separator, widths })) {
         cols.blocks.push(...(node.content ?? []));
       } else {
         flushCols();
         flushPlain();
-        cols = { count, gapCm, separator, blocks: [...(node.content ?? [])] };
+        cols = { count, gapCm, separator, widths, blocks: [...(node.content ?? [])] };
       }
     } else if (indexColumns(node)) {
       // An index in columns is a columns section of its own, its title above it.
@@ -5165,33 +5374,6 @@ function styleOf(node: TiptapNode): string {
 function noteStyleName(node: TiptapNode): string | null {
   const own = node.attrs?.styleName;
   return typeof own === 'string' && own ? own : null;
-}
-
-// Styles to define in the file: the built-ins (Word defines its standard styles too)
-// plus the user styles the document references, each with its parent chain.
-function usedStyleNames(doc: TiptapNode, sheet: StyleSheet): Set<string> {
-  const used = new Set<string>();
-  // A style's parent chain, and the style it names as the next one, so its reference resolves.
-  const addChain = (name: string | null | undefined) => {
-    let cur = name;
-    while (cur && sheet.paragraph[cur] && !used.has(cur)) {
-      used.add(cur);
-      addChain(sheet.paragraph[cur].next);
-      cur = sheet.paragraph[cur].parent;
-    }
-  };
-  for (const style of Object.values(sheet.paragraph)) if (style.builtin) addChain(style.name);
-  const walk = (node: TiptapNode) => {
-    if (node.type === 'paragraph' || node.type === 'heading') addChain(styleOf(node));
-    if (node.type === 'note') { const n = noteStyleName(node); if (n) addChain(n); }
-    // An index's rows are generated, but the styles their levels name are the file's own.
-    if (node.type === 'tableOfContents' && Array.isArray(node.attrs?.levelStyles)) {
-      for (const name of node.attrs.levelStyles as unknown[]) if (typeof name === 'string') addChain(name);
-    }
-    node.content?.forEach(walk);
-  };
-  walk(doc);
-  return used;
 }
 
 // ---- document styles -------------------------------------------------------
@@ -5313,7 +5495,7 @@ function paragraphStyleOf(style: Style, sheet: StyleSheet): IParagraphStyleOptio
   if (t.caps === 'smallCaps') run.smallCaps = true;
   else if (t.caps === 'uppercase') run.allCaps = true;
   const parentText = style.parent && sheet.paragraph[style.parent] ? resolveStyle(sheet, style.parent).text : {};
-  withStyleExtras(Object.assign(run, libEffects(t)), withBoxRunProps(run, eastAsianForDocx(t, [parentText])));
+  withStyleExtras(Object.assign(run, libEffects(t)), eastAsianForDocx(t, [parentText]), withBoxRunProps(run, t, resolveStyle(sheet, style.name).text.highlight));
   const spacing: Record<string, number> = {};
   if (p.spaceBefore != null) spacing.before = ptToTwip(p.spaceBefore);
   if (p.spaceAfter != null) spacing.after = ptToTwip(p.spaceAfter);
@@ -5354,14 +5536,14 @@ function paragraphStyleOf(style: Style, sheet: StyleSheet): IParagraphStyleOptio
     name: wordStyleName(style.name),
     basedOn: style.parent ? docxStyleId(style.parent) : undefined,
     next: style.next ? docxStyleId(style.next) : undefined,
-    quickFormat: true,
+    ...(style.hidden ? { semiHidden: true } : { quickFormat: true }),
     run: Object.keys(run).length ? run : undefined,
     paragraph: Object.keys(paragraph).length ? paragraph : undefined,
   };
 }
 
 // A run of text the model describes → Word's run properties.
-function runPropsOf(t: TextProps): Writable<IRunStylePropertiesOptions> {
+function runPropsOf(t: TextProps, shown = t.highlight): Writable<IRunStylePropertiesOptions> {
   const run: Writable<IRunStylePropertiesOptions> = {};
   const font = fontPair(t.fontFamily, t.fontFamilyAsian, screenToDoc);
   if (font) run.font = font;
@@ -5375,13 +5557,13 @@ function runPropsOf(t: TextProps): Writable<IRunStylePropertiesOptions> {
   if (t.color) run.color = t.color.replace('#', '');
   if (t.caps === 'smallCaps') run.smallCaps = true;
   else if (t.caps === 'uppercase') run.allCaps = true;
-  return withStyleExtras(Object.assign(run, libEffects(t)), withBoxRunProps(run, t));
+  return withStyleExtras(Object.assign(run, libEffects(t)), t, withBoxRunProps(run, t, shown));
 }
 
 // A style's width, raise, superscript, box and highlight (TextProps), as a run writes them;
-// the offs the package cannot spell (baseline, no box, no fill, no line, no caps) join its
-// kept elements.
-function withBoxRunProps(run: Writable<IRunStylePropertiesOptions>, t: TextProps): TextProps {
+// returns what the package cannot spell: the offs (baseline, no box, no fill, no line, no
+// caps) and the kept elements, a pattern only over the highlight `shown`.
+function withBoxRunProps(run: Writable<IRunStylePropertiesOptions>, t: TextProps, shown: string | undefined): W14El[] {
   const scale = normalizeTextScale(t.textScale);
   if (scale) run.scale = scale;
   if (typeof t.textPosition === 'number' && Number.isFinite(t.textPosition)) run.position = String(Math.round(t.textPosition * 2)) as `${number}pt`;
@@ -5399,14 +5581,18 @@ function withBoxRunProps(run: Writable<IRunStylePropertiesOptions>, t: TextProps
   if (t.vertAlign === 'baseline') offs.push({ n: 'vertAlign', a: { val: 'baseline' } });
   if (t.textBorder === 'none') offs.push({ n: 'bdr', a: { val: 'nil' } });
   if (t.highlight && !hl) offs.push({ n: 'shd', a: { val: 'clear', color: 'auto', fill: 'auto' } });
-  return offs.length ? { ...t, docxRunRaw: [...(normalizeTextFxRaw(t.docxRunRaw) ?? []), ...offs] } : t;
+  return [...offs, ...liveRunRaw(t.docxRunRaw, shown, t.lang)];
 }
 
 // One registry character style → a Word character style (w:type="character").
 function characterStyleOf(style: Style, sheet: StyleSheet): ICharacterStyleOptions {
   const basedOn = style.parent && style.parent !== style.name && sheet.character?.[style.parent] ? docxCharStyleId(style.parent, sheet) : undefined;
-  return { id: docxCharStyleId(style.name, sheet), name: wordStyleName(style.name), quickFormat: true, basedOn, run: runPropsOf(style.text) };
+  return { id: docxCharStyleId(style.name, sheet), name: wordStyleName(style.name), ...(style.hidden ? { semiHidden: true } : { quickFormat: true }), basedOn, run: runPropsOf(style.text, resolveStyle(sheet, style.name, 'character').text.highlight) };
 }
+
+// w:customStyle: a style of the document's own, which Word tells from the ones it ships.
+const isCustomStyle = (family: 'paragraph' | 'character' | 'list', name: string): boolean =>
+  !isWordStyle(family, name) && !exportSheet[family]?.[name]?.builtin;
 
 // LibreOffice maps a DOCX style by its name: "Normal" is its Standard, any other name a
 // style of its own beside it ("Standard (WW)"). Word's other names buy nothing: "Strong"
@@ -5436,7 +5622,7 @@ function usedTableStyles(doc: TiptapNode, sheet: StyleSheet): string[] {
 // Word needs a referenced numbering style to exist; its w:numId placeholder (0) is
 // rewritten by applyListStylesDocx once the packed numbering ids are known.
 function numberingStyleXml(name: string): string {
-  return `<w:style w:type="numbering" w:styleId="${docxListStyleId(name)}">`
+  return `<w:style w:type="numbering" w:styleId="${docxListStyleId(name)}"${isCustomStyle('list', name) ? ' w:customStyle="1"' : ''}>`
     + `<w:name w:val="${escapeXml(name)}"/><w:uiPriority w:val="99"/>`
     + '<w:pPr><w:numPr><w:numId w:val="0"/></w:numPr></w:pPr>'
     + '</w:style>';
@@ -5476,21 +5662,44 @@ function withStyleFlow(stylesXml: string, id: string, flags: string): string {
   return stylesXml.replace(style, next);
 }
 
+// A paragraph style's carried properties, among what the package wrote of it.
+function withStyleRaw(stylesXml: string, id: string, raw: string): string {
+  const at = stylesXml.search(new RegExp(`<w:style w:type="paragraph"[^>]*w:styleId="${id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"`));
+  if (at < 0) return stylesXml;
+  const end = stylesXml.indexOf('</w:style>', at), style = stylesXml.slice(at, end);
+  const next = style.includes('<w:pPr>') ? style.replace(/<w:pPr>([\s\S]*?)<\/w:pPr>/, (_, inner: string) => `<w:pPr>${placeParaRaw(inner, raw)}</w:pPr>`)
+    : style.replace(/<w:rPr>|$/, (rest) => `<w:pPr>${placeParaRaw('', raw)}</w:pPr>${rest}`);
+  return stylesXml.slice(0, at) + next + stylesXml.slice(end);
+}
+
 // Table and numbering styles are spliced post-pack: handing them to the library as
 // importedStyles makes its Styles merge drop the factory set — w:docDefaults included.
 function applyRawStylesDocx(bytes: Uint8Array, snippets: string[], own: Set<string>, flow: Map<string, string> = new Map()): Uint8Array {
   const files = unzipSync(bytes);
   let stylesXml = strFromU8(files['word/styles.xml']);
   for (const [id, flags] of flow) stylesXml = withStyleFlow(stylesXml, id, flags);
+  for (const st of Object.values(exportSheet.paragraph)) {
+    const raw = paraRawPayload(st.para.docxParaRaw, st.para, resolveStyle(exportSheet, st.name).para);
+    if (raw) stylesXml = withStyleRaw(stylesXml, docxStyleId(st.name), raw);
+  }
   const refs = Object.entries(files).filter(([path]) => /^word\/[^/]+\.xml$/.test(path))
     .map(([, data]) => strFromU8(data)).join('');
+  const custom = new Set([
+    ...Object.keys(exportSheet.paragraph).filter((n) => isCustomStyle('paragraph', n)).map((n) => docxStyleId(n)),
+    ...Object.keys(exportSheet.character ?? {}).filter((n) => isCustomStyle('character', n)).map((n) => docxCharStyleId(n)),
+  ]);
   // The default style says so (w:default): a reader falls back to its docDefaults
   // otherwise, and the style's own size and kerning never apply.
-  files['word/styles.xml'] = strToU8(stylesXml
+  stylesXml = stylesXml
     .replace(FACTORY_EXTRAS, (style, id: string) =>
       own.has(id) || new RegExp(`w:val="${id}"`).test(refs) ? style : '')
+    .replace(/<w:style w:type="(?:paragraph|character)"(?= w:styleId="([^"]*)")/g, (tag, id: string) => (custom.has(id) ? `${tag} w:customStyle="1"` : tag))
     .replace('<w:style w:type="paragraph" w:styleId="Normal">', '<w:style w:type="paragraph" w:default="1" w:styleId="Normal">')
-    .replace('</w:styles>', snippets.join('') + '</w:styles>'));
+    .replace('</w:styles>', snippets.join('') + '</w:styles>');
+  const para = (name: string) => docxStyleId(name), char = (name: string) => docxCharStyleId(name);
+  for (const st of Object.values(exportSheet.paragraph)) stylesXml = placeStyleFlags(stylesXml, 'paragraph', para(st.name), st.docx, char);
+  for (const st of Object.values(exportSheet.character ?? {})) stylesXml = placeStyleFlags(stylesXml, 'character', char(st.name), st.docx, para);
+  files['word/styles.xml'] = strToU8(stylesXml);
   const out: Record<string, [Uint8Array, { level: 6 }]> = {};
   for (const [path, data] of Object.entries(files)) out[path] = [data, { level: 6 }];
   return zipSync(out);
@@ -5503,10 +5712,10 @@ const FACTORY_SLOTS: Record<string, string> = {
   Heading4: 'heading4', Heading5: 'heading5', Heading6: 'heading6',
 };
 
-function buildStyles(sheet: StyleSheet, used: Set<string>, language?: ExportLanguage | null) {
+function buildStyles(sheet: StyleSheet, language?: ExportLanguage | null) {
   const run: Writable<IRunStylePropertiesOptions> = { font: DOC_FONT, size: 24 };
   if (language) {
-    const tag = `${language.language}-${language.country}`;
+    const tag = tagFromOdf(language.language, language.country);
     run.language = langProp(language.other, tag);
     // A plain font name reaches all four w:rFonts slots, east-asian included, which would
     // make Times New Roman the default for every Han run that names no asian font.
@@ -5514,8 +5723,9 @@ function buildStyles(sheet: StyleSheet, used: Set<string>, language?: ExportLang
     if (cjk) run.font = { ascii: DOC_FONT, hAnsi: DOC_FONT, cs: DOC_FONT, eastAsia: cjk };
   }
   const slotted: Record<string, Omit<IParagraphStyleOptions, 'id' | 'name'>> = {};
+  // Every style of the sheet, used or not: a template's own are there to be picked.
   const paragraphStyles = Object.values(sheet.paragraph)
-    .filter(st => used.has(st.name)).map((st) => paragraphStyleOf(st, sheet))
+    .map((st) => paragraphStyleOf(st, sheet))
     .filter((st) => {
       const slot = FACTORY_SLOTS[st.id];
       if (!slot) return true;
@@ -5634,13 +5844,16 @@ export async function buildDocx(
     const id = begun?.id ?? Object.keys(notesByClass[kind]).length + 1;
     const label = typeof note.attrs?.label === 'string' && note.attrs.label ? note.attrs.label : null;
     if (!begun) docNoteIds.set(noteId, { id, kind, label });
+    const own = noteParaAttrs(note.attrs);
     const paragraph = new Paragraph({
+      ...paragraphProps({ type: 'paragraph', attrs: { ...own, styleName: noteStyleName(note) } }, {}),
       // The note keeps the paragraph style it names; without one it falls to the
       // stock note style, which is the 10pt look a styleName-less note renders.
       style: noteStyleName(note) ? docxStyleId(noteStyleName(note)!) : kind === 'endnote' ? 'EndnoteText' : 'FootnoteText',
       // The tab after the marker jumps to the note style's hanging indent (the gap the
-      // editor draws itself); the importer strips it back off.
-      children: [...(begun ? [] : [new TextRun({ children: [new Tab()] })]), ...inlineToRuns(note.content ?? [])],
+      // editor draws itself); the importer strips it back off. A mark that does not hang has
+      // its tab, if any, in the text.
+      children: [...(blockRawPayload(own) ? [new TextRun(`${PRAW}${blockRawPayload(own)}${PRAW}`)] : []), ...(begun || note.attrs?.markerTab === false || !noteMarkHangs(own) ? [] : [new TextRun({ children: [new Tab()] })]), ...inlineToRuns(note.content ?? [], {}, isRtl(own))],
     });
     if (begun) notesByClass[begun.kind][String(id)].children.push(paragraph);
     else notesByClass[kind][String(id)] = { children: [paragraph] };
@@ -5798,7 +6011,8 @@ export async function buildDocx(
     marker(`${TBT}S${i}${TBT}`), tableToDocx(node, widthCm, num), marker(`${TBT}E${i}${TBT}`)));
   const withZones: TiptapNode = { ...docJson, content: [...(docJson.content ?? []),
     ...hfSets.flatMap((set) => HF_ZONE_KEYS.flatMap((k) => (set[k]?.content ?? []) as TiptapNode[]))] };
-  const docStyles = buildStyles(styles, usedStyleNames(withZones, styles), language);
+  num.addUnusedStyles(Object.values(styles.list ?? {}));
+  const docStyles = buildStyles(styles, language);
   const doc = new Document({
     // Word's File ▸ Info; an empty field is left out so it does not overwrite Word's own.
     // Creator and last modifier are what the library fills in ("Un-named") otherwise,
@@ -5867,7 +6081,7 @@ export async function buildDocx(
         // Word's Page Setup ▸ Layout ▸ Vertical alignment, on every w:sectPr of the section.
         ...(setAt(g.section)?.vAlign ? { verticalAlign: setAt(g.section).vAlign! } : {}),
         ...(g.columns
-          ? { column: { count: g.columns.count, space: cmToTwip(g.columns.gapCm), equalWidth: true, ...(g.columns.separator ? { separate: true } : {}) } }
+          ? { column: { count: g.columns.count, space: cmToTwip(g.columns.gapCm), ...columnChildren(g.columns, sectionWidthCm(g.section)), ...(g.columns.separator ? { separate: true } : {}) } }
           : {}),
       },
       ...groupZones[i],
@@ -5887,7 +6101,7 @@ export async function buildDocx(
     Object.values(styles.paragraph)
       .filter((st) => st.para.keepNext === false || st.para.keepLines === false || st.para.widowControl != null || st.para.pageBreakBefore === false || !!framePrPayload(st.para.framePr))
       .map((st) => [docxStyleId(st.name), styleFlowXml(st, styles)])));
-  const linked = applyOutlineNumberingDocx(applyListStylesDocx(styled, num.styleLinks()), outlineIndex);
+  const linked = applyCarriedLevelsDocx(applyOutlineNumberingDocx(applyListStylesDocx(styled, num.styleLinks()), outlineIndex), num);
   const formulas = applyPictureBulletsDocx(applyFormulasDocx(applyTextBoxesDocx(linked, docTextBoxes), docFormulas));
   const packed = applyKeptPicturesDocx(applyChartsDocx(docPictureMarks ? applyPictureMarksDocx(formulas) : formulas, docCharts), docKept);
   const cited = applyBibliographyDocx(applyContentControlsDocx(applyPlaceholdersDocx(applyRubyDocx(packed, docRubies), docPlaceholders), docControls), docSources, docCitationStyle(docJson), docCiteBrackets(docJson));
@@ -5914,7 +6128,12 @@ export async function buildDocx(
     ...(justifyBeforeBreak ? [] : ['doNotExpandShiftReturn']),
     ...(spacingAtPageStart ? [] : ['suppressSpBfAfterPgBrk']),
   ]);
-  const marked = applyRecordLockDocx(applySectionMarksDocx(applyEmbeddedFontsDocx(applyFontClassesDocx(spaced, styles), fonts)), recordLock, docxProtection, restriction);
+  // A section past the sets shows the last one, as a section split from it does.
+  const sectioned = applySectCarriedDocx(spaced, groups.map((g, i) => ({
+    carried: g.section < hfSets.length ? setAt(g.section).docxSect : splitSect(setAt(g.section).docxSect),
+    first: i === 0, lead: groups.findIndex((x) => x.section === g.section) === i,
+  })), notesSettings);
+  const marked = applyRecordLockDocx(applySectionMarksDocx(applyEmbeddedFontsDocx(applyFontTableDocx(sectioned, styles, docxCompat), fonts)), recordLock, docxProtection, restriction);
   if (isEmptyPageDecor(decor)) return patchPackedXml(orderDocxSettings(marked));
   const pt = (cm: number) => (cm / 2.54) * 72;
   return patchPackedXml(orderDocxSettings(applyPageDecorDocx(marked, decor,

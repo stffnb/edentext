@@ -7,6 +7,7 @@ are documented in `docs/architecture/tables.md`.
 `sheet.svelte.ts` is the persisted reactive singleton. Paragraph styles have layout and
 text properties, character styles have text properties, and direct formatting always wins.
 Style definitions retain only their own values so missing properties inherit from parents.
+`Style.docx` (`docxStyleFlags.ts`) carries a DOCX style's aliases, link, autoRedefine and locked back to DOCX.
 
 Only top-level paragraphs and headings carry a `styleName`; list items and table cells use
 their resolved formatting. A named list style belongs on the outermost list and nested lists

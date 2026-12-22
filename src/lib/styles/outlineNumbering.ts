@@ -18,6 +18,8 @@ export type OutlineLevel = {
   // How many levels the label shows: 1 → "2", 3 → "2.1.4" (ODF text:display-levels).
   displayLevels: number;
   start: number;
+  // Every number of this level's label in digits, whatever its level counts in (w:isLgl).
+  legal?: boolean;
   // The character style the label takes, where the file names one.
   charStyle?: string | null;
   // That style resolved, plus Word's w:lvl/w:rPr, which names no style: a chapter
@@ -29,6 +31,8 @@ export type OutlineLevel = {
   indentCm?: number;
   firstIndentCm?: number;
   tabCm?: number | null;
+  // What the DOCX level said that nothing here shows (utils/docxLevel.ts).
+  docx?: string;
 };
 
 export type OutlineNumbering = OutlineLevel[];
@@ -105,7 +109,7 @@ function labelContent(outline: OutlineNumbering, level: number): string | null {
     // products — "1..3" is never rendered.
     if (!at || at.format === 'none') continue;
     if (parts.length) parts.push(quote('.'));
-    parts.push(`counter(${COUNTER(l)}, ${CSS_STYLE[at.format]})`);
+    parts.push(`counter(${COUNTER(l)}, ${CSS_STYLE[own.legal ? '1' : at.format]})`);
   }
   if (!parts.length) return null;
   // No-break spaces: a trailing one hangs at the end of the label's box and would take
@@ -129,7 +133,7 @@ export function outlineLabel(
   for (let l = from; l <= level; l++) {
     const at = outline[l - 1];
     if (!at || at.format === 'none') continue;
-    parts.push(ordinal(counts[l - 1] ?? at.start, at.format));
+    parts.push(ordinal(counts[l - 1] ?? at.start, own.legal ? '1' : at.format));
   }
   if (!parts.length) return '';
   return `${own.prefix}${parts.join('.')}${own.suffix || ' '}`;

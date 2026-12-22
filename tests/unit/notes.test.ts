@@ -7,7 +7,10 @@ import { noteLabel, noteLabels, withNoteBodies, type NoteRefInfo } from '../../s
 import {
   clampNoteSettings, DEFAULT_NOTE_SETTINGS, type NoteSettings,
 } from '../../src/lib/storage/noteSettings';
+import { noteParaAttrs } from '../../src/lib/utils/noteParagraph';
 import { unzipSync, strFromU8 } from 'fflate';
+import { docxOf } from '../docxFixture';
+import { hasXmllint, validateDocx } from '../schemaValidate';
 import { setRecordChanges } from '../../src/lib/storage/trackChanges.svelte';
 import { buildDocx } from '../../src/lib/export/docx';
 import { importDocx } from '../../src/lib/import/docx';
@@ -321,6 +324,38 @@ describe('a note of several paragraphs', () => {
     return out;
   };
 
+  // The mark hangs in its indent, stands in it, or takes the stock hang (no indent of its own).
+  const FORMATS = [
+    { textAlign: 'center', spaceBefore: 6, spaceAfter: 12, lineHeight: '1.5', indent: 1.27, indentFirst: -0.5, tabStops: '3l;6r.', keepNext: true },
+    { indent: 1.27, indentFirst: 0, indentRight: 1, dir: 'rtl', textAlign: 'left', keepLines: true },
+    { indent: 0, indentFirst: 0.75, lineHeight: '14pt', backgroundColor: '#FFFF00', borderTop: '1pt solid #FF0000', borderPadding: 2 },
+    { textAlign: 'justify', spaceAfter: 4 },
+  ];
+  const formatted = (kind: string) => ({ type: 'doc', content: [
+    { type: 'paragraph', content: [T('one'), ...FORMATS.map((_, i) => ({ type: 'noteRef', attrs: { id: `n${i}`, kind, text: '1' } }))] },
+    { type: 'noteSection', content: FORMATS.flatMap((own, i) => [
+      { type: 'note', attrs: { id: `n${i}`, kind, text: '1', ...own }, content: [T(`Note ${i}`)] },
+      { type: 'note', attrs: { id: `n${i}`, kind, text: '', ...FORMATS[3 - i] }, content: [T('more')] },
+    ]) },
+  ] }) as any;
+  const formatsOf = (docJson: any) => (docJson.content as any[]).find((n) => n.type === 'noteSection').content
+    .map((n: any) => ({ own: noteParaAttrs(n.attrs), text: n.content[0].text }));
+  for (const kind of ['footnote', 'endnote']) for (const [fmt, build, read] of [['ODT', buildOdt, importOdt], ['DOCX', buildDocx, importDocx]] as const) {
+    it(`${fmt}: a ${kind}'s paragraphs keep their own format, over two saves and a cut and paste`, async () => {
+      const want = formatsOf(formatted(kind));
+      const back = read(await build(formatted(kind))).content as any;
+      expect(formatsOf(back)).toEqual(want);
+      const editor = open(back);
+      editor.commands.setTextSelection({ from: 1, to: editor.state.doc.firstChild!.nodeSize - 1 });
+      const slice = withNoteBodies(editor.state.selection.content(), editor.state.doc);
+      editor.view.dispatch(editor.state.tr.deleteSelection());
+      editor.view.dispatch(editor.state.tr.replaceSelection(slice));
+      expect(formatsOf(editor.getJSON())).toEqual(want);
+      expect(formatsOf(read(await build(editor.getJSON() as any)).content)).toEqual(want);
+      editor.destroy();
+    });
+  }
+
   it('Enter opens a paragraph, Shift+Enter a line, Backspace and Delete join again', () => {
     const editor = open('<p>text</p>');
     editor.commands.setTextSelection(5);
@@ -467,4 +502,25 @@ describe('a note of several paragraphs', () => {
     expect(editor.state.selection.$from.parent.type.name).toBe('paragraph');
     editor.destroy();
   });
+});
+
+// A note number format or a place the editor does not offer rides along until the user picks one.
+it('carries a DOCX file\'s own note number format and position', async () => {
+  const custom = '<mc:AlternateContent><mc:Choice Requires="w14"><w:numFmt w:val="custom" w:format="001, 002, 003, ..."/></mc:Choice><mc:Fallback><w:numFmt w:val="decimal"/></mc:Fallback></mc:AlternateContent>';
+  const settings = `<w:footnotePr><w:pos w:val="beneathText"/>${custom}</w:footnotePr><w:endnotePr><w:pos w:val="sectEnd"/><w:numFmt w:val="decimalZero"/></w:endnotePr>`;
+  const read = (bytes: Uint8Array) => (importDocx(bytes) as any).notes as NoteSettings;
+  const save = async (notes: NoteSettings) => {
+    const bytes = await (buildDocx as any)({ type: 'doc', content: [{ type: 'paragraph' }] }, ...Array(9).fill(undefined), notes);
+    if (hasXmllint) expect(validateDocx(unzipSync(bytes)).join('\n\n')).toBe('');
+    return { bytes, xml: strFromU8(unzipSync(bytes)['word/settings.xml']) };
+  };
+  const first = read(docxOf('<w:p/>', { settings }));
+  expect([first.footnote.numFormat, first.endnote.numFormat]).toEqual(['1', '1']);
+  const { bytes, xml } = await save(clampNoteSettings(JSON.parse(JSON.stringify(first))));
+  expect(xml).toContain(custom);
+  expect(read(bytes)).toEqual(first);
+  const picked = await save({ ...first, footnote: { ...first.footnote, numFormat: 'a', position: 'document' } });
+  expect(picked.xml).toContain('<w:footnotePr><w:pos w:val="docEnd"/><w:numFmt w:val="lowerLetter"/>');
+  const crafted = clampNoteSettings({ footnote: { docxFormat: '<w:numFmt w:val="custom" w:format="file:///etc"/>', docxPos: '"/>' } });
+  expect(crafted).toEqual(DEFAULT_NOTE_SETTINGS);
 });

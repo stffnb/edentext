@@ -30,7 +30,7 @@ frame where less than its floor is left, each column's padding and an em (`--tab
 any frame, but the editor keeps one rule for both formats. Only a box of one table alone is
 such a frame; a table beside text in a box is part of its text (`docs/architecture/tables.md`).
 Both exporters write the file's own floating table back
-(`w:tblpPr` via the package's `float`, ODF's `draw:frame`/`draw:text-box`), not a shape.
+(`w:tblpPr` via the package's `float`, ODF's `draw:frame`/`draw:text-box`), not a shape. A place the frame has no value for (centred, at the page's bottom) stays on the table (`docxRaw`, `utils/docxTableRaw.ts`) until the frame is moved.
 
 ## A box in the line
 

@@ -330,7 +330,7 @@ export function kitchenSinkDoc(): N {
         content: [t('Der Endnotentext.')] },
       { type: 'note', attrs: { id: 'f2', kind: 'footnote', label: '*', text: '*' },
         content: [t('Die Sternnote.')] },
-      { type: 'note', attrs: { id: 'f3', kind: 'footnote', label: null, text: '3' },
+      { type: 'note', attrs: { id: 'f3', kind: 'footnote', label: null, text: '3', textAlign: 'center', spaceBefore: 6, spaceAfter: 3, indent: 1.5, indentFirst: -0.5, keepLines: true },
         content: [t('Erster Absatz der Note.')] },
       { type: 'note', attrs: { id: 'f3', kind: 'footnote', label: null, text: '' },
         content: [t('Zweiter Absatz mit Feld '), { type: 'contentControl', attrs: { kind: 'text', text: 'in der Note' } }] },

@@ -57,7 +57,7 @@
   import { fitMargins } from './lib/storage/pageMargins';
   import { applyTabIntervalVar } from './lib/storage/tabInterval';
   import { pageDimsCm } from './lib/storage/pageFormat';
-  import { layout, layoutValues, setLayout, resetLayout, adoptLayout, persistLayout } from './lib/storage/pageLayout.svelte';
+  import { layout, layoutValues, setLayout, resetLayout, adoptLayout, firstSectionOwn, persistLayout } from './lib/storage/pageLayout.svelte';
   import { defaultPageRtl } from './lib/storage/writingMode';
   import { setStyleSheet, showAllStyles, styleSheet } from './lib/styles/sheet.svelte';
   import { noteSettings, setNoteSettings } from './lib/storage/notes.svelte';
@@ -91,7 +91,7 @@
   import { startBridge, notify, type EmbedSettings, type ExportFormat } from './lib/embed/bridge';
   import { printMarkup } from './lib/storage/printMarkup.svelte';
   import { commentsInPane, changesInPane, markupAttrs, markupView, printingLayout, printView, setPrintingLayout, setShowChanges, setShowComments, showComments } from './lib/storage/markup.svelte';
-  import { defaultDocumentLanguage, isAsianTag, loadDocumentLanguage, numberingScripts, loadDocumentLanguageOther, pickDocumentLanguage, saveDocumentLanguage, saveDocumentLanguageOther, odfFromLanguage, tagForLanguage, westernCode, spellAltCode, type DocumentLanguage } from './lib/storage/documentLanguage';
+  import { defaultDocumentLanguage, isAsianTag, loadDocumentLanguage, numberingScripts, loadDocumentLanguageOther, pickDocumentLanguage, saveDocumentLanguage, saveDocumentLanguageOther, loadDocumentLanguageTag, saveDocumentLanguageTag, exportLanguageOf, tagForLanguage, westernCode, spellAltCode, type DocumentLanguage } from './lib/storage/documentLanguage';
   import { setTableLanguage } from './lib/storage/tableOptions.svelte';
   import { spellController } from './lib/spell/controller';
   import { hostGrammarChanged, setGrammarLanguage } from './lib/spell/grammar.svelte';
@@ -413,10 +413,13 @@
   // below persists it and switches the shared spell controller (loads the dict).
   let documentLanguage: DocumentLanguage = $state(loadDocumentLanguage());
   let documentLanguageOther: string | null = $state(loadDocumentLanguageOther());
+  // The opened file's own tag for it, until another language is picked (exportLanguageOf).
+  let documentLanguageTag: string | null = $state(loadDocumentLanguageTag());
   // Worked out only while the word count panel is open: it reads every paragraph.
   let readRows = $derived.by(() => (tick >= 0 && editor && wordCountOpen ? readabilityRows(editor.state.doc, documentLanguage) : []));
   function setDocumentLanguage(code: DocumentLanguage) {
     ({ main: documentLanguage, other: documentLanguageOther } = pickDocumentLanguage(documentLanguage, documentLanguageOther, code));
+    documentLanguageTag = null;
   }
 
   // The document name (without .odt). Source of truth for the save filename;
@@ -471,9 +474,10 @@
   }, (v) => ({ ...v, sections: (v.sections as HfSet[]).map((set) => Object.fromEntries(Object.entries(set).filter(([k]) => !isZoneKey(k)))) }));
   const styleWatch = watchState('styles', () => editor, () => ({ sheet: styleSheet() }), (to) => setStyleSheet(to.sheet as StyleSheet));
   const noteWatch = watchState('notes', () => editor, () => ({ notes: noteSettings() }), (to) => setNoteSettings(to.notes as NoteSettings));
-  const languageWatch = watchState('language', () => editor, () => ({ main: documentLanguage, other: documentLanguageOther }), (to) => {
+  const languageWatch = watchState('language', () => editor, () => ({ main: documentLanguage, other: documentLanguageOther, tag: documentLanguageTag }), (to) => {
     documentLanguage = to.main as DocumentLanguage;
     documentLanguageOther = to.other as string | null;
+    documentLanguageTag = (to.tag as string | null) ?? null;
   });
   for (const w of [layoutWatch, styleWatch, noteWatch, languageWatch]) $effect(() => noteState(w));
 
@@ -506,7 +510,7 @@
       header: headerDoc, footer: footerDoc, headerFirst: headerFirstDoc, footerFirst: footerFirstDoc,
       headerEven: headerEvenDoc, footerEven: footerEvenDoc,
     });
-    const was: FirstSection = { ...docSetup, format: layout.pageFormat, orientation: layout.pageOrientation, numbering: layout.pageNumbering, zones: zones() };
+    const was: FirstSection = { ...docSetup, ...firstSectionOwn(), format: layout.pageFormat, orientation: layout.pageOrientation, numbering: layout.pageNumbering, zones: zones() };
     let out = { sections: extraHfSections, first: was };
     for (const k of removed.slice().sort((a, b) => b - a)) out = mergeSection(out.sections, out.first, k);
     if (out.sections === extraHfSections) return [];
@@ -527,6 +531,8 @@
     layout.pageMargins = f.margins; layout.hfDistances = f.distances;
     layout.differentFirstPage = f.differentFirstPage; layout.differentOddEven = f.differentOddEven;
     layout.pageFormat = f.format; layout.pageOrientation = f.orientation;
+    layout.pageVAlign = f.vAlign ?? 'top'; layout.hfFrames = { frames: f.frames, framesFirst: f.framesFirst };
+    layout.docxSection = f.docxSect ?? null;
     headerDoc = f.zones.header; footerDoc = f.zones.footer;
     headerFirstDoc = f.zones.headerFirst; footerFirstDoc = f.zones.footerFirst;
     headerEvenDoc = f.zones.headerEven; footerEvenDoc = f.zones.footerEven;
@@ -757,6 +763,7 @@
   $effect(() => {
     saveDocumentLanguage(documentLanguage);
     saveDocumentLanguageOther(documentLanguageOther);
+    saveDocumentLanguageTag(documentLanguageTag);
     void spellController.setLanguage(westernCode(documentLanguage, documentLanguageOther), spellAltCode(documentLanguage, documentLanguageOther, locale()));
     // A table cell's number is read and written in the document's language.
     setTableLanguage(documentLanguage);
@@ -1187,9 +1194,8 @@
   function hfSetOfState(): HfSet {
     return {
       header: headerDoc, footer: footerDoc,
-      headerFirst: headerFirstDoc, footerFirst: footerFirstDoc, differentFirstPage: layout.differentFirstPage,
-      headerEven: headerEvenDoc, footerEven: footerEvenDoc, differentOddEven: layout.differentOddEven, ...layout.hfFrames,
-      vAlign: layout.pageVAlign === 'top' ? null : layout.pageVAlign,
+      headerFirst: headerFirstDoc, footerFirst: footerFirstDoc,
+      headerEven: headerEvenDoc, footerEven: footerEvenDoc, ...firstSectionOwn(),
     };
   }
 
@@ -1268,6 +1274,7 @@
     resetLayout();
     documentLanguage = defaultDocumentLanguage();
     documentLanguageOther = null;
+    documentLanguageTag = null;
     extraHfSections = [];
     documentName = '';
     // Recording belongs to the document, so a new one starts off, as it does in both.
@@ -1733,6 +1740,7 @@
       if (result.language) {
         documentLanguage = result.language;
         documentLanguageOther = result.languageOther ?? null;
+        documentLanguageTag = result.languageTag ?? null;
       }
       // Adopt the document's named paragraph styles (built-ins + the file's own).
       setStyleSheet({ ...result.styles, table: tableStyles });
@@ -1971,8 +1979,7 @@
   // Both exporters take the same document-wide arguments, and every save path needs
   // one of them. The exporter module loads on first use.
   function exportLanguage() {
-    const odf = odfFromLanguage(documentLanguage);
-    return odf && { ...odf, other: documentLanguageOther };
+    return exportLanguageOf(documentLanguage, documentLanguageOther, documentLanguageTag);
   }
   function exportArgs(fonts = embeddedFonts()) {
     return [layout.pageMargins, layout.pageOrientation, hfOpts(), exportLanguage(), layout.pageFormat, styleSheet(), layout.tabIntervalCm, layout.spacingModel, layout.pageRtl, noteSettings(), docProps, layout.hyphenate, layout.pageNumbering, layout.pageDecor, layout.lineNumbering, recordChanges(), foldMarksOn, layout.spacingAtPageStart, fonts, layout.lineGrid, layout.balanceSpaces, recordLock(), layout.justifyShrink, layout.justifyBeforeBreak, layout.docxCompat, layout.docxProtection, editRestriction()] as const;
@@ -2405,7 +2412,7 @@
   // The PDF's info: the document's properties and its language.
   function pdfInfo() {
     const { title, author, subject, keywords } = docProps;
-    return { title, author, subject, keywords, lang: tagForLanguage(documentLanguage) ?? undefined };
+    return { title, author, subject, keywords, lang: documentLanguageTag ?? tagForLanguage(documentLanguage) ?? undefined };
   }
 
   function exportPdfAs(choice: PdfChoice) {

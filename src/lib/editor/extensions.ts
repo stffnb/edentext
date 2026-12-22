@@ -50,6 +50,7 @@ import { LineHeight } from './extensions/lineHeight';
 import { ParagraphSpacing } from './extensions/paragraphSpacing';
 import { DropCapExtension } from './extensions/dropCap';
 import { ParagraphFrame, type FrameGeometry } from './extensions/paragraphFrame';
+import { DocxParaRaw } from './extensions/docxParaRaw';
 import { ParagraphBox } from './extensions/paragraphBox';
 import { BlockFontSize } from './extensions/blockFontSize';
 import { ParagraphStyle } from './extensions/paragraphStyle';
@@ -92,6 +93,7 @@ import { TableCellBackground } from './extensions/tableCellBackground';
 import { TableCellAlign } from './extensions/tableCellAlign';
 import { TableCellBorders } from './extensions/tableCellBorders';
 import { TableCellPadding } from './extensions/tableCellPadding';
+import { TableDocxRaw } from './extensions/tableDocxRaw';
 import { TableHeaderRow } from './extensions/tableHeaderRow';
 import { TableStyle } from './extensions/tableStyle';
 import { TrailingNode } from './extensions/trailingNode';
@@ -335,6 +337,8 @@ export const extensions = [
   DropCapExtension,
   // A DOCX paragraph frame (w:framePr), kept verbatim for the round trip.
   ParagraphFrame,
+  // The DOCX paragraph properties nobody draws, kept for the round trip.
+  DocxParaRaw,
   // Paragraph background ("colored field") + borders ("colored rule line"); round-trips
   // to ODF fo:background-color/fo:border-* and DOCX w:shd/w:pBdr.
   ParagraphBox,
@@ -494,6 +498,7 @@ export const extensions = [
   TableCellBorders,
   // The table's cell margins (→ w:tblCellMar / fo:padding on the cell style).
   TableCellPadding,
+  TableDocxRaw,
   // "Header row" styling preset: bold + light shading on the first row (toggle).
   TableHeaderRow,
   // Named table style (Word table style / LibreOffice AutoFormat): paints the table's

@@ -324,19 +324,19 @@
 
 /* A rule's gap is set per side (--pad-left/-right); a right-to-left block starts at the
    right one. By attribute, the block's own over the page's, as :dir() is lowered. */
-.paper .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10) {
+.paper .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, .note) {
   --pad-start: var(--pad-left, 0px);
   --pad-end: var(--pad-right, 0px);
 }
-:is(.tiptap-host, .hf-zone)[dir='rtl'] .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10):not([dir='ltr']),
-.paper .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10)[dir='rtl'] {
+:is(.tiptap-host, .hf-zone)[dir='rtl'] .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, .note):not([dir='ltr']),
+.paper .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, .note)[dir='rtl'] {
   --pad-start: var(--pad-right, 0px);
   --pad-end: var(--pad-left, 0px);
 }
 /* LibreOffice draws a paragraph's rule and shading from where a hanging first line
    starts: the box moves back by the hang and takes it back as padding. The indent
    sources set --ind and --indent-first; a style that draws a box does this itself. */
-.paper .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10):is([data-bg], [data-pborder-top], [data-pborder-right], [data-pborder-bottom], [data-pborder-left]) {
+.paper .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, .note):is([data-bg], [data-pborder-top], [data-pborder-right], [data-pborder-bottom], [data-pborder-left]) {
   --box-hang: min(0px, var(--indent-first, 0px));
   margin-inline-start: calc(var(--sec-inset-start, 0px) + var(--ind, 0px) + var(--box-hang));
   padding-inline: calc(var(--pad-start) - var(--box-hang)) var(--pad-end);
@@ -653,6 +653,7 @@
 .paper .tiptap .note {
   padding-inline-start: 0.6cm;
   text-indent: -0.6cm;
+  --note-hang: 0.6cm;
 }
 .paper .tiptap .note:not([data-style]) {
   font-size: 10pt;
@@ -662,7 +663,7 @@
    hanging indent stands in for the tab LibreOffice puts after it. */
 .paper .tiptap .note-marker {
   display: inline-block;
-  min-width: 0.6cm;
+  min-width: var(--note-hang);
   text-indent: 0;
 }
 /* A note style declares its indent as a hanging pair (fo:margin-left with a negative
@@ -672,6 +673,12 @@
   margin-left: 0;
   margin-right: 0;
   text-indent: -0.6cm;
+}
+/* A note paragraph with an indent of its own (noteParagraph.ts, always both halves) stands in
+   that one, a margin as any paragraph's; its mark hangs only where the first line does. */
+.paper .tiptap .note:is([data-indent], [data-indent-first]) {
+  --note-hang: max(0px, -1 * var(--indent-first, 0px));
+  padding-inline-start: calc(var(--pad-start) - var(--box-hang));
 }
 /* A footnote is lifted out of the flow to the foot of its anchor's page; pageBreaks.ts
    sets `top` in document px and marks the first note of each page. The margin custom
@@ -695,8 +702,9 @@
 .paper .tiptap .note[data-note-page-first]::after {
   content: '';
   position: absolute;
-  left: 0;
-  right: 0;
+  /* Across the text width, past the note's own indents. */
+  inset-inline: calc(-1 * (var(--ind, 0px) + var(--box-hang))) calc(-1 * var(--ind-r, 0px));
+  text-indent: 0;
   top: calc(-1 * (var(--note-sep-weight) + var(--note-sep-below)));
   /* Drawn at least one device pixel: 0.5pt is 0.66px, which Chromium rounds away to
      nothing. The reservation above still uses the true weight, as a hairline border
@@ -1330,10 +1338,10 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
   inherits: false;
   initial-value: 0;
 }
-.paper .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, .toc, .toc-title, .toc-entry) {
+.paper .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, .toc, .toc-title, .toc-entry, .note) {
   padding-top: var(--space-before);
 }
-.paper[data-spacing-model='max'] .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, .toc, .toc-title, .toc-entry) {
+.paper[data-spacing-model='max'] .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, .toc, .toc-title, .toc-entry, .note) {
   padding-top: 0;
   margin-top: var(--space-before);
 }
@@ -1364,19 +1372,19 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
    As a length it inherits as one, so a run in a size of its own and the list label recompute it, as a
    unitless factor would; a raised run keeps its 0. A fixed spacing is the line's height whatever its
    runs (probed): a run there takes none of its own (--line-run), which a larger one would grow it by. */
-.paper .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, li, .toc-entry),
-.paper .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, li, .toc-entry) :is([style*='--natural-line'], [data-char-style]),
-:where(.paper .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, li, .toc-entry) [style*='font-size']:not(:is(sup, sub, .note-ref) *)),
+.paper .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, li, .toc-entry, .note),
+.paper .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, li, .toc-entry, .note) :is([style*='--natural-line'], [data-char-style]),
+:where(.paper .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, li, .toc-entry, .note) [style*='font-size']:not(:is(sup, sub, .note-ref) *)),
 .paper .tiptap li > :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10)::before,
-.paper .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, li, .toc-entry) :is([data-text-scale], .rb-scale)::before {
+.paper .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, li, .toc-entry, .note) :is([data-text-scale], .rb-scale)::before {
   line-height: var(--line-run, var(--line-fixed, max(var(--line-min, 0pt), calc(var(--natural-lh)
     + round(down, max(0pt, (var(--line-factor) - 1) * var(--natural-lh)) + 0.001pt, 0.05pt)
     + round(up, min(0pt, (var(--line-factor) - 1) * var(--natural-lh)) - 0.001pt, 0.05pt)))));
 }
-.paper .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, li, .toc-entry) {
+.paper .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, li, .toc-entry, .note) {
   --line-run: initial;
 }
-.paper .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, li, .toc-entry) :is([style*='--natural-line'], [data-char-style], [style*='font-size'], [data-text-scale], .rb-scale):not(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, li, .toc-entry) {
+.paper .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, li, .toc-entry, .note) :is([style*='--natural-line'], [data-char-style], [style*='font-size'], [data-text-scale], .rb-scale):not(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, li, .toc-entry) {
   --line-run: var(--run-fixed);
 }
 /* A line holding only a mark of its own size, past a closing line break: both word processors
@@ -1738,6 +1746,9 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
 .paper .tiptap :is(ol, ul)[data-eff-list-style="multilevel"] > li > :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10)::before {
   content: counters(list-item, ".") ". ";
 }
+.paper .tiptap :is(ol, ul)[data-eff-list-style="multilevel"]:is([data-num-prefix], [data-num-suffix]) > li > :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10)::before {
+  content: var(--num-prefix, "") counters(list-item, ".") var(--num-suffix, ".") " ";
+}
 
 /* A numbered <ul> depth keeps the ordered markers' font (the symbol-shim rule below
    would set the digits in the serif fallback instead of the item's own font). */
@@ -1965,6 +1976,11 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
   --edge-pad-b: initial;
   --edge-over-t: initial;
   --row-text: initial;
+}
+
+/* A cell set not to wrap asks for its whole line while an autofit table is measured. */
+.paper .tiptap table.autofit-measure > tbody > tr > :is(td, th)[data-no-wrap] {
+  white-space: pre;
 }
 
 /* A turned cell (tableCellAlign.ts): its lines run as long as the row's height, which the

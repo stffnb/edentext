@@ -11,6 +11,7 @@ import { importDocx } from '../../src/lib/import/docx';
 import { builtinStyleSheet } from '../../src/lib/styles/styleSheet';
 import { DEFAULT_NOTE_SETTINGS } from '../../src/lib/storage/noteSettings';
 import { EMPTY_PAGE_DECOR } from '../../src/lib/storage/pageDecor';
+import { loadDocxCompat, saveDocxCompat } from '../../src/lib/storage/docxCompat';
 import { unzipSync, strFromU8 } from 'fflate';
 import { docxOf } from '../docxFixture';
 import { hasXmllint, validateDocx } from '../schemaValidate';
@@ -169,6 +170,35 @@ it('carries a DOCX file\'s compatibility options and foreign settings through a 
   const again = importDocx(bytes) as N;
   expect(again.docxCompat).toEqual(carried);
   expect([again.justifyBeforeBreak, again.balanceSpaces]).toEqual([false, true]);
+});
+
+// Settings nobody here draws ride along as XML built anew from the listed names, on opening
+// and on saving; storage and sessions hand it over as text, so the save trusts none of it.
+it('carries a DOCX file\'s further settings, and nothing a crafted entry adds', async () => {
+  const settings = '<w:writeProtection w:recommended="1" w:algIdExtSource="https://example.com/"/><w:embedTrueTypeFonts/><w:hideSpellingErrors w:val="0"/>'
+    + '<w:attachedTemplate r:id="rId1"/><w:linkStyles/><w:documentType w:val="letter"/><w:noLineBreaksAfter w:lang="ja-JP" w:val="&lt;&quot;(&amp;"/>'
+    + '<m:mathPr><m:mathFont m:val="Cambria Math"/><m:brkBin m:val="after"/><m:defJc m:val="left"/></m:mathPr>'
+    + '<w:clrSchemeMapping w:bg1="light1" w:t1="dark1"/><w:updateFields/><w:captions><w:caption w:name="Table" w:pos="above" w:numFmt="upperRoman"/>'
+    + '<w:autoCaptions><w:autoCaption w:name="Word.Table" w:caption="Table"/></w:autoCaptions></w:captions><w:doNotEmbedSmartTags/>';
+  const carried = ['compatSetting:compatibilityMode=0', '<w:writeProtection w:recommended="1"/>', '<w:embedTrueTypeFonts/>', '<w:documentType w:val="letter"/>',
+    '<w:noLineBreaksAfter w:lang="ja-JP" w:val="&lt;&quot;(&amp;"/>', '<w:updateFields/>', '<m:mathPr><m:brkBin m:val="after"/></m:mathPr>',
+    '<w:captions><w:caption w:name="Table" w:pos="above" w:numFmt="upperRoman"/><w:autoCaptions><w:autoCaption w:name="Word.Table" w:caption="Table"/></w:autoCaptions></w:captions>',
+    '<w:doNotEmbedSmartTags/>'];
+  const r = importDocx(docxOf('<w:p><w:r><w:t>x</w:t></w:r></w:p>', { settings })) as N;
+  expect(r.docxCompat).toEqual(carried);
+  const crafted = ['<w:attachedTemplate w:val="x"/>', '<w:documentType w:val="other"/>', '<w:updateFields/><w:linkStyles/>', '<w:formsDesign/', '<!DOCTYPE x><w:formsDesign/>',
+    '<w:clickAndTypeStyle w:val="file:///etc"/>', '<w:documentType w:val="eMail"/>', '<w:captions><w:caption w:pos="above"/></w:captions>'];
+  for (const entries of [carried, [...carried, ...crafted]]) {
+    const bytes = await (buildDocx as N)(r.content, ...Array(24).fill(undefined), entries);
+    const files = unzipSync(bytes);
+    if (hasXmllint) expect(validateDocx(files).join('\n\n')).toBe('');
+    expect(strFromU8(files['word/settings.xml'])).not.toMatch(/attachedTemplate|linkStyles|formsDesign|clickAndType|eMail/);
+    expect((importDocx(bytes) as N).docxCompat).toEqual(carried);
+  }
+  // Undo and sessions hand the entries over as they are; a reload reads them from storage.
+  saveDocxCompat([...carried, ...crafted]);
+  expect(loadDocxCompat()).toEqual(carried);
+  saveDocxCompat([]);
 });
 
 // Word's page border can leave the header and footer outside (w:bordersDoNotSurround*):

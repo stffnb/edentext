@@ -2,6 +2,7 @@
 
 // Opens and saves a small DOCX per WordprocessingML element and attribute, generated from
 // the vendored schema, and says what the save kept (tests/unit/docx-coverage.test.ts).
+import { unwrapNumFmt } from '../src/lib/utils/docxLevel';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { strFromU8, unzipSync } from 'fflate';
@@ -10,8 +11,8 @@ import { extensions } from '../src/lib/editor/extensions';
 import { importDocx } from '../src/lib/import/docx';
 import { buildDocx } from '../src/lib/export/docx';
 import { repairContent, repairZones } from '../src/lib/import/repairContent';
-import { adoptLayout, layout, resetLayout } from '../src/lib/storage/pageLayout.svelte';
-import { odfFromLanguage } from '../src/lib/storage/documentLanguage';
+import { adoptLayout, firstSectionOwn, layout, resetLayout } from '../src/lib/storage/pageLayout.svelte';
+import { exportLanguageOf } from '../src/lib/storage/documentLanguage';
 import { docxOf, type DocxParts } from './docxFixture';
 
 // ---- the schema -------------------------------------------------------------
@@ -82,7 +83,8 @@ const WITH: Record<string, Record<string, string>> = {
   'shd@themeFillTint': { val: 'clear', fill: '8FAADC', themeFill: 'accent1' }, 'shd@themeFillShade': { val: 'clear', fill: '2F5496', themeFill: 'accent1' },
   'lnNumType@start': { countBy: '1' }, 'lnNumType@distance': { countBy: '1' }, 'lnNumType@restart': { countBy: '1' }, 'pgNumType@chapSep': { chapStyle: '1' }, 'pgNumType@chapStyle': { chapSep: 'hyphen' },
   'docGrid@linePitch': { type: 'lines' }, 'docGrid@charSpace': { type: 'linesAndChars', linePitch: '360' }, 'docGrid@type': { linePitch: '360' }, 'pgSz@orient': { w: '16838', h: '11906' }, 'pgSz@w': { h: '16838' }, 'pgSz@h': { w: '11906' },
-  'br@clear': { type: 'textWrapping' }, 'trHeight@hRule': { val: '700' }, 'tabs/tab@leader': {}, 'framePr@hRule': { h: '900' }, 'framePr@lines': { dropCap: 'drop' },
+  'tblW@type': { w: '2500' }, 'tblCellSpacing@type': { w: '340' }, 'tblInd@type': { w: '340' },
+  'br@clear': { type: 'textWrapping' }, 'trHeight@hRule': { val: '700' }, 'tabs/tab@leader': {}, 'numFmt@format': { val: 'custom' }, 'framePr@hRule': { h: '900' }, 'framePr@lines': { dropCap: 'drop' },
 };
 /** On unless the file says no: the value worth a try is off. */
 const ON_BY_DEFAULT = /\/(widowControl|kinsoku|wordWrap|overflowPunct|autoSpaceDE|autoSpaceDN|adjustRightInd|enabled|alignBordersAndEdges)$/;
@@ -94,6 +96,8 @@ const GIVEN: Record<string, string> = {
   pPrChange: '<w:pPrChange w:id="9" w:author="A" w:date="2020-01-02T03:04:05Z"><w:pPr><w:jc w:val="center"/></w:pPr></w:pPrChange>',
   rPrChange: '<w:rPrChange w:id="9" w:author="A" w:date="2020-01-02T03:04:05Z"><w:rPr><w:i/></w:rPr></w:rPrChange>',
 };
+/** Section values other than the default and the ones the editor has itself. */
+const SECT_OWN: Values = { 'vAlign@val': 'center', 'type@val': 'oddPage', 'pgNumType@fmt': 'numberInDash', 'textDirection@val': 'tbRl', 'docGrid@type': 'linesAndChars', 'numRestart@val': 'eachSect' };
 /** Settings a property only counts under. */
 const NEEDS: Record<string, string> = { suppressAutoHyphens: '<w:autoHyphenation/>' };
 /** A border names its line's look in full. */
@@ -165,12 +169,11 @@ export async function openAndSave(bytes: Uint8Array): Promise<Saved & { bytes: U
   };
   const hf = {
     ...zones, pageCount: 1, headerDistanceCm: layout.hfDistances.header, footerDistanceCm: layout.hfDistances.footer,
-    sections: [{ ...zones, ...layout.hfFrames, vAlign: layout.pageVAlign === 'top' ? null : layout.pageVAlign }, ...(r.hfSections ?? []).slice(1)],
+    sections: [{ ...zones, ...firstSectionOwn() }, ...(r.hfSections ?? []).slice(1)],
   };
-  const odf = odfFromLanguage(r.language ?? 'en');
   const foldMarks = layout.foldMarks && layout.pageFormat === 'A4' && layout.pageOrientation === 'portrait';
   const out = await buildDocx(editor.getJSON() as never, layout.pageMargins, layout.pageOrientation, hf as never,
-    odf && { ...odf, other: r.languageOther ?? null } as never, layout.pageFormat, r.styles, layout.tabIntervalCm, layout.spacingModel, layout.pageRtl,
+    exportLanguageOf(r.language ?? 'en', r.languageOther ?? null, r.languageTag ?? null), layout.pageFormat, r.styles, layout.tabIntervalCm, layout.spacingModel, layout.pageRtl,
     r.notes, r.props, layout.hyphenate, layout.pageNumbering, layout.pageDecor, layout.lineNumbering, r.recordChanges, foldMarks,
     layout.spacingAtPageStart, r.fonts, layout.lineGrid, layout.balanceSpaces, r.recordLock, layout.justifyShrink, layout.justifyBeforeBreak,
     layout.docxCompat, layout.docxProtection, r.editRestriction ?? null);
@@ -205,6 +208,8 @@ export function factsOf(files: Record<string, Uint8Array>): Map<string, number> 
     if (partFacts.size > 400) partFacts.clear();
     partFacts.set(key, part);
     const doc = new DOMParser().parseFromString(xml, 'application/xml');
+    // A custom number format stands in mc:AlternateContent, as Word writes it.
+    unwrapNumFmt(doc.documentElement);
     const target = new Map(rels ? Array.from(new DOMParser().parseFromString(strFromU8(rels), 'application/xml').getElementsByTagName('Relationship'),
       (r) => [r.getAttribute('Id')!, r.getAttribute('Target')!.replace(/\d+(?=\.\w+$)/, '')]) : []);
     const walk = (el: Element, up: string[]): void => {
@@ -325,6 +330,12 @@ export function docWith(block: string, over: DocxParts & { sect?: string; rels?:
 const grid = '<w:tblGrid><w:gridCol w:w="3000"/><w:gridCol w:w="3000"/></w:tblGrid>';
 const cellXml = (t: string, tcPr = '', inner = para(text(t))) => W('tc', `<w:tcPr><w:tcW w:w="3000" w:type="dxa"/>${tcPr}</w:tcPr>${inner}`);
 const TBL_PR = '<w:tblW w:w="6000" w:type="dxa"/>';
+/** A row leaving out a grid column of a third one, and what the skipped width needs beside it. */
+const gapRow = (x: string) => {
+  const side = /<w:(?:grid|w)(Before|After)/.exec(x)?.[1];
+  return side ? tableXml({ row: x.includes('<w:grid') ? x : `<w:grid${side} w:val="1"/>${x}` }).replace(TBL_PR, TBL_PR.replace('6000', '9000')).replace('</w:tblGrid>', '<w:gridCol w:w="3000"/></w:tblGrid>')
+    : tableXml({ row: x });
+};
 const tableXml = (o: { tblPr?: string; row?: string; tcPr?: string; ex?: string; inner?: string } = {}) => W('tbl', `${W('tblPr', o.tblPr ?? TBL_PR)}${grid}`
   + W('tr', `${o.ex ? W('tblPrEx', o.ex) : ''}${o.row ? W('trPr', o.row) : ''}${cellXml('PROBE', o.tcPr, o.inner)}${cellXml('b')}`) + W('tr', cellXml('c') + cellXml('d')));
 const sorted = (type: string, xml: string[]) => /^<w:x>(.*)<\/w:x>$|/s.exec(tag('x', {}, xml.filter(Boolean), type))?.[1] ?? '';
@@ -376,9 +387,9 @@ export const PLACES: Place[] = [
   { id: 'tblPr', type: 'CT_TblPr', doc: (x) => docWith(tableXml({ tblPr: x.startsWith('<w:tblW') ? x : sorted('CT_TblPr', [TBL_PR, x]) })) },
   { id: 'tblPr:style', type: 'CT_TblPr', doc: (x) => tableStyle(x && W('tblPr', x)) },
   { id: 'tblPrEx', type: 'CT_TblPrEx', doc: (x) => docWith(tableXml({ ex: x })) },
-  { id: 'trPr', type: 'CT_TrPr', doc: (x) => docWith(tableXml({ row: x })) },
+  { id: 'trPr', type: 'CT_TrPr', doc: (x) => docWith(gapRow(x)), own: { 'gridBefore@val': '1', 'gridAfter@val': '1', 'wBefore@w': '3000', 'wAfter@w': '3000' } },
   { id: 'trPr:style', type: 'CT_TrPr', doc: (x) => tableStyle(x && W('trPr', x)) },
-  { id: 'tcPr', type: 'CT_TcPr', doc: (x) => docWith(tableXml({ tcPr: x })), skip: /^tcW/ },
+  { id: 'tcPr', type: 'CT_TcPr', doc: (x) => docWith(tableXml({ tcPr: x })), skip: /^tcW/, own: { 'textDirection@val': 'tbRlV', 'vAlign@val': 'both' } },
   { id: 'tcPr:style', type: 'CT_TcPr', doc: (x) => tableStyle(x && W('tcPr', x)) },
   { id: 'tblStylePr', type: 'CT_TblStylePr', doc: (x) => tableStyle(W('tblStylePr', x, 'w:type="firstRow"')) },
   { id: 'tbl', type: 'CT_Tbl', doc: (x) => docWith(x.startsWith('<w:tr>') || !x ? tableXml() : tableXml().replace('</w:tbl>', `${x}</w:tbl>`)), skip: /^(tblPr|tblGrid|tr|(bookmark|perm|comment|move|customXml.|proof|ins|del).*)$/ },
@@ -386,8 +397,8 @@ export const PLACES: Place[] = [
   { id: 'tr', type: 'CT_Row', doc: (x) => docWith(tableXml().replace('</w:tr>', `${x}</w:tr>`)), skip: /^(tblPrEx|trPr|tc|(bookmark|perm|comment|move|customXml.|proof|ins|del).*)$/ },
   { id: 'tc', type: 'CT_Tc', doc: (x) => docWith(tableXml({ inner: para() + x + para(text('end')) })), skip: /^(tcPr|p|(bookmark|perm|comment|move|customXml.|proof|ins|del).*)$/ },
   // Sections, body, paragraph and run content
-  { id: 'sectPr', type: 'CT_SectPr', doc: (x) => docWith(para(), { sect: sorted('CT_SectPr', [...(/^<w:pg(Sz|Mar)/.test(x) ? [] : [SECT]), x]) }) },
-  { id: 'sectPr:inner', type: 'CT_SectPr', doc: (x) => docWith(para(text('PROBE'), W('sectPr', sorted('CT_SectPr', [...(/^<w:pg(Sz|Mar)/.test(x) ? [] : [SECT]), x])))) },
+  { id: 'sectPr', type: 'CT_SectPr', doc: (x) => docWith(para(), { sect: sorted('CT_SectPr', [...(/^<w:pg(Sz|Mar)/.test(x) ? [] : [SECT]), x]) }), own: SECT_OWN },
+  { id: 'sectPr:inner', type: 'CT_SectPr', doc: (x) => docWith(para(text('PROBE'), W('sectPr', sorted('CT_SectPr', [...(/^<w:pg(Sz|Mar)/.test(x) ? [] : [SECT]), x])))), own: SECT_OWN },
   { id: 'body', type: 'CT_Body', doc: (x) => docWith(para() + x + para(text('next'))), skip: /^(sectPr|tbl|p|(bookmark|perm|comment|move|customXml.|proof).*)$/ },
   { id: 'p', type: 'CT_P', doc: (x) => docWith(para(text('PROBE') + x + text(' rest'))), skip: RANGES },
   { id: 'r', type: 'CT_R', doc: (x) => docWith(para(`${text('PROBE')}<w:r>${x}</w:r>${text(' rest')}`)), skip: /^(rPr|t|delText|instrText|delInstrText|(foot|end)noteReference|commentReference|fldChar|object|pict|drawing)$/ },
@@ -397,11 +408,14 @@ export const PLACES: Place[] = [
   // Parts of their own
   { id: 'style', type: 'CT_Style', doc: (x) => docWith(para(text('PROBE'), probeStyle), { styles: STYLES + W('style', sorted('CT_Style', [...(x.startsWith('<w:name') ? [] : ['<w:name w:val="Probe"/>']), x]), 'w:type="paragraph" w:styleId="Probe" w:customStyle="1"') }), skip: /^(pPr|rPr|tblPr|trPr|tcPr|tblStylePr)$/ },
   { id: 'styles', type: 'CT_Styles', doc: (x) => docWith(para(), { styles: x.startsWith('<w:latent') ? x + STYLES : STYLES }), skip: /^(docDefaults|style)$/ },
-  { id: 'lvl', type: 'CT_Lvl', doc: (x) => docWith(para(text('PROBE'), NUMPR), { numbering: NUM(level(sorted('CT_Lvl', [...['<w:start w:val="1"/>', '<w:numFmt w:val="decimal"/>', '<w:lvlText w:val="%1."/>', '<w:lvlJc w:val="left"/>'].filter((d) => d.split(' ')[0] !== x.split(' ')[0]), x]))) }), skip: /^(pPr|rPr)$/ },
+  { id: 'lvl', type: 'CT_Lvl', doc: (x) => docWith(para(text('PROBE'), NUMPR), { numbering: NUM(level(sorted('CT_Lvl', [...['<w:start w:val="1"/>', '<w:numFmt w:val="decimal"/>', '<w:lvlText w:val="%1."/>', '<w:lvlJc w:val="left"/>'].filter((d) => d.split(' ')[0] !== x.split(' ')[0]), x]))) }), skip: /^(pPr|rPr)$/, own: { 'suff@val': 'space' } },
   { id: 'abstractNum', type: 'CT_AbstractNum', doc: (x) => docWith(para(text('PROBE'), NUMPR), { numbering: NUM(sorted('CT_AbstractNum', [level(), x])) }), skip: /^lvl$/ },
   { id: 'numbering', type: 'CT_Numbering', doc: (x) => docWith(para(text('PROBE'), NUMPR), { numbering: x.startsWith('<w:numPicBullet') ? x + NUM() : NUM() + x }), skip: /^(abstractNum|num)$/ },
   { id: 'num', type: 'CT_Num', doc: (x) => docWith(para(text('PROBE'), NUMPR), { numbering: NUM().replace('</w:num>', `${x}</w:num>`) }), skip: /^abstractNumId$/ },
-  { id: 'settings', type: 'CT_Settings', doc: (x) => docWith(para(), { settings: x }) },
+  { id: 'settings', type: 'CT_Settings', doc: (x) => docWith(para(), { settings: x }), own: {
+    'documentType@val': 'letter', 'clrSchemeMapping@t1': 'dark2',
+    'settings/m:mathPr': '<m:mathPr><m:mathFont m:val="Probe"/><m:brkBin m:val="after"/><m:smallFrac/><m:lMargin m:val="340"/><m:intLim m:val="undOvr"/></m:mathPr>',
+  } },
   { id: 'fonts', type: 'CT_FontsList', doc: (x) => docWith(para(text('PROBE', '<w:rFonts w:ascii="Probe" w:hAnsi="Probe"/>')), { rels: [['rIdT', 'fontTable', 'fontTable.xml']], files: { 'word/fontTable.xml': ROOT('fonts', x) } }) },
   { id: 'footnotes', type: 'CT_Footnotes', doc: (x) => noteDoc(x || W('footnote', para(text('note')), 'w:id="2"')) },
   { id: 'comments', type: 'CT_Comments', doc: (x) => docWith(para(`<w:commentRangeStart w:id="3"/>${text('PROBE')}<w:commentRangeEnd w:id="3"/><w:r><w:commentReference w:id="3"/></w:r>`), { rels: [['rIdC', 'comments', 'comments.xml']], files: { 'word/comments.xml': ROOT('comments', x) } }) },

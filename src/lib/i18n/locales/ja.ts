@@ -1521,6 +1521,8 @@ const ja: Messages = {
     fromPage: 'ページ',
     distanceSides: '文字列との間隔（左右）',
     distanceAbove: '文字列との間隔（上下）',
+    altTitle: 'タイトル',
+    altDescription: '説明',
     odtOnly: 'ODT ファイルにのみ保存されます',
   },
   borders: {
@@ -2573,6 +2575,7 @@ const ja: Messages = {
     imagesPlaceholder: 'ブラウザーで表示できない形式 (WMF、EMF など) の画像をプレースホルダーに置き換えました',
     imagesRemoved: 'ブラウザーで表示できない形式 (WMF、EMF など) の画像を削除しました',
     objectsAsPictures: '埋め込みオブジェクト (他のプログラムのスプレッドシートや数式など) は画像として読み込まれました。保存されるのは画像のみです',
+    embeddedPartsRemoved: '別ファイルとして埋め込まれた内容 (HTML、RTF、他の文書) は表示できないため省かれました。保存すると失われます',
     formulasSkipped: '一部の数式を読み込めなかったため省略しました',
     columnsReduced: '9 段以上のセクションを 8 段にしました',
     movedOutOfColumns: '段組み内のテキスト ボックスを段の外に移動しました',

@@ -2,6 +2,7 @@
 
 import { strFromU8 } from 'fflate';
 import { MAX_COLUMN_COUNT } from '../editor/extensions/columns';
+import { firstGapCm } from '../utils/columnWidths';
 import { headerRowAttr } from '../utils/headerRows';
 import { linkOfOdfHref, withLink } from '../utils/linkedSections';
 import { markerFormatFromText, pruneImportedMarkers, type MarkerFormat } from '../editor/extensions/listMarker';
@@ -11,13 +12,14 @@ import { bidiControlsToAttrs } from '../utils/bidiEmbed';
 import { symbolFontsToMarks } from '../utils/symbolFonts';
 import { emptyMarkRun, marksBeyond, markSizeOf, ownMarkRun } from '../utils/markRun';
 import { eastAsianFromOdf, type EastAsianProps } from '../utils/eastAsianLayout';
-import { StyleResolver, NS, WATERMARK_NAME, lengthToPt, lengthToCm, layerTextProps, collectProps, langTagsOfProps, type PropMap } from './styleResolver';
+import { StyleResolver, type OdfColumns, NS, WATERMARK_NAME, lengthToPt, lengthToCm, layerTextProps, collectProps, langTagsOfProps, type PropMap } from './styleResolver';
 import { cjkDocFont, odfFromTag, tagFromOdf } from '../storage/documentLanguage';
 import { ASIAN_SCRIPT_RE, COMPLEX_SCRIPT_RE } from '../utils/script';
 import { GENERATOR, ODF_LOOK_ATTRS, normalizeColor, labelledItems } from '../export/odt';
 import { AUTO_COLOR } from '../utils/color';
 import { warpFromOdf, type TextWarp } from '../utils/textWarp';
 import { CHAPTER_DISPLAYS, type ChapterDisplay } from '../utils/chapterField';
+import { inHeadingFamily, isProductStyle } from '../styles/productStyles';
 import { HEADING_STYLE_OVERRIDES, MAX_HEADING_LEVEL } from '../styles/headings';
 import { isAllowedUri } from '@tiptap/extension-link';
 import { builtinStyleSheet, DEFAULT_STYLE, lineMarkAttrs, lineValue, screenFontName, styleLine, type ParaProps, type Style, type StyleLine, type StyleSheet, type TextProps } from '../styles/styleSheet';
@@ -35,7 +37,7 @@ import {
   TABLE_REGIONS, builtinTableStyles, parseTableLook, resolveTableCell, tableLookAttr,
   type TableLook, type TableRegion,
 } from '../styles/tableStyles';
-import { knownNumFormat, listStart, numAffixAttrs, odfNumFormatOf, orderedTypeFromFormat, orderedTypeAttrAt, childCycle, ROOT_ORDERED_CYCLE, type OrderedCycle } from '../utils/orderedListTypes';
+import { chainTopAttrs, knownNumFormat, listStart, numAffixAttrs, odfNumFormatOf, orderedTypeFromFormat, orderedTypeAttrAt, childCycle, ROOT_ORDERED_CYCLE, type OrderedCycle } from '../utils/orderedListTypes';
 import { bulletCharAttr, bulletCharFromOdf } from '../utils/bulletListTypes';
 import { pictureBulletAttr, type PictureBullet } from '../utils/pictureBullet';
 import { docxPicture, matchFormat, toDateValue, type Token } from '../utils/dateTime';
@@ -61,6 +63,7 @@ import { isWordAttrs } from '../storage/docxProtection';
 import { languageFromOdf, NO_LANGUAGE, type DocumentLanguage } from '../storage/documentLanguage';
 import { hfIsEmpty, type HfDistances, type HfDoc, type HfFrame, type HfFrames, type HfSet, type HfZoneKey } from '../storage/headerFooter';
 import { NOTE_FONT_SIZE_PT, NOTE_INDENT_CM, type NoteKind, type NoteNumFormat, type NoteSettings } from '../storage/noteSettings';
+import { noteIndentPair, noteParaAttrs } from '../utils/noteParagraph';
 import { docInfoOfOdf } from '../editor/extensions/docInfoField';
 import { conditionKnown, normalCondition } from '../editor/extensions/userFields';
 import { EMPTY_DOC_PROPERTIES, customPropFromOdf, withCustom, withVariables, type DocProperties } from '../storage/docProperties';
@@ -171,6 +174,8 @@ export interface OdtImportResult {
   language: DocumentLanguage | null;
   // The tag of the default language in the other slot (western or asian), null where none.
   languageOther?: string | null;
+  // The main one's tag as the file names it (exportLanguageOf).
+  languageTag?: string | null;
   // Fonts embedded in the package, to register via FontFace so they render.
   fonts: EmbeddedFont[];
   // The document's named paragraph styles: the file's own (only those it uses, plus
@@ -200,6 +205,8 @@ type Ctx = {
   // document's style registry is built from these (only used styles are kept).
   styleNames: Map<string, string>;
   usedStyles: Set<string>;
+  // A heading was measured against the editor's own level style, not one of the file.
+  plainHeading?: boolean;
   charStyleNames: Map<string, string>;
   usedCharStyles: Set<string>;
   // Named list styles (Listenformatvorlagen) lists reference, by ODF name.
@@ -230,7 +237,7 @@ type Ctx = {
   // The direction of the table being converted, which one nested in it runs in too.
   tableRtl?: boolean;
   // The columns of the section being walked: a table there fills one column.
-  sectionCols?: { count: number; gapCm: number; separator?: boolean } | null;
+  sectionCols?: OdfColumns | null;
   // The section's left page margin: a frame placed against the page is kept against the
   // text column, as the DOCX importer keeps it.
   leftMarginCm: number;
@@ -278,7 +285,7 @@ type Ctx = {
   // Footnotes/endnotes in anchor order: the file stores each note's text at its anchor,
   // the editor keeps them in one section at the document end (notes.ts).
   // One entry per note; each paragraph of it becomes a `note` block of that id.
-  notes: { id: string; kind: NoteKind; label: string | null; text: string; paragraphs: { content: Node[]; styleName: string | null }[] }[];
+  notes: { id: string; kind: NoteKind; label: string | null; text: string; paragraphs: { content: Node[]; styleName: string | null; attrs?: Record<string, unknown> }[] }[];
   // Set when a header carries the export's named fold-mark lines (storage/foldMarks.ts).
   foldMarks: boolean;
   // Converting a header/footer zone: page fields, no notes or comments.
@@ -1570,7 +1577,7 @@ export function importOdt(bytes: Uint8Array, convertedImages: ConvertedImages = 
   if (ctx.notes.length) {
     blocks.push({ type: 'noteSection', content: ctx.notes.flatMap((n) => n.paragraphs.map((p, i) => ({
       type: 'note',
-      attrs: { id: n.id, kind: n.kind, label: i ? null : n.label, text: i ? '' : n.text, styleName: p.styleName },
+      attrs: { id: n.id, kind: n.kind, label: i ? null : n.label, text: i ? '' : n.text, styleName: p.styleName, ...p.attrs },
       ...(p.content.length ? { content: p.content } : {}),
     }))) });
   }
@@ -1659,6 +1666,7 @@ export function importOdt(bytes: Uint8Array, convertedImages: ConvertedImages = 
     footerDistanceCm: hasFooter ? edge?.bottom ?? null : null,
     language,
     languageOther: docLangs.other,
+    languageTag: docLangs.main,
     fonts,
     styles: collectStyleSheet(resolver, ctx),
     notes: resolver.noteSettings(),
@@ -1909,15 +1917,17 @@ const COLUMNS_ALLOWED = new Set(['paragraph', 'heading', 'bulletList', 'orderedL
 // Wrap a multi-column region's converted blocks into columns nodes: maximal runs of
 // allowed types become one node each; anything else is emitted between the runs at
 // top level — with a warning, except columns nodes (they keep their own layout).
-function pushColumnRuns(inner: Node[], cols: { count: number; gapCm: number; separator?: boolean }, out: Node[], ctx: Ctx): void {
+function pushColumnRuns(inner: Node[], cols: OdfColumns, out: Node[], ctx: Ctx): void {
   let count = cols.count;
   if (count > MAX_COLUMN_COUNT) {
     ctx.warnings.add(WARN.columnsReduced);
     count = MAX_COLUMN_COUNT;
   }
+  const widths = count === cols.count ? cols.widthsIn(ctx.contentWidthCm) : null;
+  const gapCm = firstGapCm(widths) ?? cols.gapCm;
   let run: Node[] = [];
   const flush = () => {
-    if (run.length) out.push({ type: 'columns', attrs: { count, gapCm: cols.gapCm, ...(cols.separator ? { separator: true } : {}) }, content: run });
+    if (run.length) out.push({ type: 'columns', attrs: { count, gapCm, ...(cols.separator ? { separator: true } : {}), ...(widths ? { widths } : {}) }, content: run });
     run = [];
   };
   for (const block of inner) {
@@ -1927,7 +1937,7 @@ function pushColumnRuns(inner: Node[], cols: { count: number; gapCm: number; sep
       // An index flows through the section's columns on its own.
       flush();
       const a = block.attrs ?? {};
-      block.attrs = { ...a, columns: a.columns ?? count, columnGapCm: a.columnGapCm ?? cols.gapCm };
+      block.attrs = { ...a, columns: a.columns ?? count, columnGapCm: a.columnGapCm ?? gapCm, ...(widths ? { columnWidths: widths } : {}) };
       out.push(block);
     } else {
       if (block.type !== 'columns') {
@@ -2193,7 +2203,10 @@ function convertToc(el: Element, ctx: Ctx, indexKind: IndexKind): Node {
   if (levelStyles.some(Boolean)) attrs.levelStyles = Array.from(levelStyles, (s) => s ?? null);
   // The index's own section style may lay its rows out in columns.
   const cols = ctx.resolver.sectionColumns(el.getAttributeNS(NS.text, 'style-name'));
-  if (cols) Object.assign(attrs, { columns: Math.min(3, cols.count), columnGapCm: cols.gapCm });
+  if (cols) {
+    const widths = cols.widthsIn(ctx.contentWidthCm);
+    Object.assign(attrs, { columns: Math.min(3, cols.count), columnGapCm: firstGapCm(widths) ?? cols.gapCm, ...(widths ? { columnWidths: widths } : {}) });
+  }
   // A bibliography's citation style is its entry template: the fields it names, in order.
   // A numbered index says so on the source instead, whatever its template reads.
   if (indexKind === 'bibliography') {
@@ -2632,7 +2645,13 @@ function collectStyleSheet(resolver: StyleResolver, ctx: Ctx): StyleSheet {
   const defs = resolver.namedParagraphStyles();
   const sheet = builtinStyleSheet();
   const keep = new Set<string>();
-  for (const name of ctx.usedStyles) {
+  // Styles nothing uses stay by the rule of the DOCX import (collectStyleSheet there).
+  const roots = new Set(ctx.usedStyles);
+  for (const [odfName, def] of defs) {
+    const name = displayStyleName(odfName, def.display);
+    if (sheet.paragraph[name] ? !(ctx.plainHeading && inHeadingFamily(name)) : !isProductStyle('paragraph', name)) roots.add(odfName);
+  }
+  for (const name of roots) {
     let cur: string | null = name;
     const seen = new Set<string>();
     while (cur && defs.has(cur) && !seen.has(cur)) {
@@ -2667,6 +2686,7 @@ function collectStyleSheet(resolver: StyleResolver, ctx: Ctx): StyleSheet {
       parent: parent && parent !== name ? parent : builtin?.parent ?? null,
       next: def.next ? displayStyleName(def.next, defs.get(def.next)?.display) : builtin?.next ?? null,
       builtin: builtin?.builtin,
+      ...(resolver.isHiddenStyle(odfName) && !builtin && !ctx.usedStyles.has(odfName) ? { hidden: true } : {}),
       para: ownProps(paraPropsFromOdf(resolver.paraProps(odfName), resolver), def.parent ? paraPropsFromOdf(resolver.paraProps(def.parent), resolver) : { ...paraPropsFromOdf(rootBase, resolver), ...FLOW_ROOT }),
       text: ownProps(charTextProps(resolver.paraTextProps(odfName), resolver), charTextProps(def.parent ? resolver.paraTextProps(def.parent) : {}, resolver)),
     };
@@ -2682,9 +2702,9 @@ function collectStyleSheet(resolver: StyleResolver, ctx: Ctx): StyleSheet {
     if (tabs !== (def.parent ? formatTabStops(resolver.tabStops(def.parent)) ?? 'none' : 'none')) style.para.tabStops = tabs;
     const level = /^Heading (\d+)$/.exec(name);
     if (level) style.outlineLevel = Number(level[1]);
-    // The heading class's keeps are the editor's heading default, which Title and Subtitle
-    // do not take (blockAttrs).
-    if (name === 'Heading') { delete style.para.keepNext; delete style.para.keepLines; }
+    // The heading class's keep-with-next is the editor's heading default, which Title and
+    // Subtitle do not take (blockAttrs).
+    if (name === 'Heading') delete style.para.keepNext;
     // A heading style without the keep says so: a heading keeps by default.
     if (level && style.para.keepNext === undefined && resolver.paraProps(odfName)['fo:keep-with-next'] !== 'always') style.para.keepNext = false;
     if (name === DEFAULT_STYLE) {
@@ -2698,10 +2718,14 @@ function collectStyleSheet(resolver: StyleResolver, ctx: Ctx): StyleSheet {
     const named = level.getAttributeNS(NS.text, 'style-name');
     if (named) ctx.usedCharStyles.add(named);
   }
-  // A character style keeps its named parents: each holds what differs from the one above.
+  // A character style keeps its named parents short of a property-less root ("Default
+  // Paragraph Font"): each holds what differs from the one above.
+  const isCharParent = (n: string) => Object.keys(charTextProps(resolver.spanTextProps(n), resolver)).length > 0;
   const charKeep = new Set<string>();
-  for (let cur of ctx.usedCharStyles) {
-    for (const seen = new Set<string>(); cur && ctx.charStyleNames.has(cur) && !seen.has(cur); cur = resolver.styleParent(cur, 'text') ?? '') {
+  const charRoots = new Set(ctx.usedCharStyles);
+  for (const [odfName, name] of ctx.charStyleNames) if (sheet.character[name] || !isProductStyle('character', name)) charRoots.add(odfName);
+  for (let cur of charRoots) {
+    for (const seen = new Set<string>(); cur && ctx.charStyleNames.has(cur) && !seen.has(cur) && (!seen.size || isCharParent(cur)); cur = resolver.styleParent(cur, 'text') ?? '') {
       seen.add(cur);
       charKeep.add(cur);
     }
@@ -2714,10 +2738,15 @@ function collectStyleSheet(resolver: StyleResolver, ctx: Ctx): StyleSheet {
     const own = charTextProps(resolver.spanTextProps(odfName), resolver);
     sheet.character[name] = {
       name, parent: parent !== name ? parent : null, next: null, builtin: builtin?.builtin,
+      ...(resolver.isHiddenStyle(odfName, 'text') && !builtin && !ctx.usedCharStyles.has(odfName) ? { hidden: true } : {}),
       para: {}, text: parent ? ownProps(own, charTextProps(resolver.spanTextProps(parentOdf), resolver)) : own,
     };
   }
-  for (const odfName of ctx.usedListStyles) {
+  const loose = [...resolver.namedListStyles()].filter((n) => {
+    const name = displayStyleName(n, resolver.listStyleDisplayName(n));
+    return sheet.list[name] || !isProductStyle('list', name);
+  });
+  for (const odfName of new Set([...ctx.usedListStyles, ...loose])) {
     const el = resolver.listStyle(odfName);
     if (!el) continue;
     const name = displayStyleName(odfName, resolver.listStyleDisplayName(odfName));
@@ -2753,6 +2782,7 @@ function outlineFromOdf(el: Element | null, ctx: Ctx): OutlineNumbering | null {
       suffix: (def.getAttributeNS(NS.style, 'num-suffix') ?? '') + geometry.pad,
       displayLevels: Math.max(1, parseInt(def.getAttributeNS(NS.text, 'display-levels') ?? '1', 10) || 1),
       start: Math.max(0, listStart(parseInt(def.getAttributeNS(NS.text, 'start-value') ?? '1', 10))),
+      ...(def.getAttributeNS(NS.loext, 'is-legal') === 'true' ? { legal: true } : {}),
       ...(name ? { charStyle: name } : {}),
       ...(labelText && Object.keys(labelText).length ? { labelText } : {}),
       ...geometry.pos,
@@ -3007,7 +3037,8 @@ function convertParaLike(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault =
   if (!isHeading && !keepOf('fo:keep-with-next') && namedKeeps('fo:keep-with-next')) attrs.keepNext = false;
   // Unless a heading style the file defines drops it; an undefined one is the built-in.
   if (isHeading && paraProps['fo:keep-with-next'] !== 'always' && resolver.namedAncestor(styleName)) attrs.keepNext = false;
-  if (keepOf('fo:keep-together') && !namedKeeps('fo:keep-together')) attrs.keepLines = true;
+  const lent = named && (kind === 'body' || levelStyled) ? resolver.paraProps(named) : null;
+  if (paraProps['fo:keep-together'] === 'always' && lent?.['fo:keep-together'] !== 'always') attrs.keepLines = true;
   const lines = (v: string | undefined) => Number(v ?? 0) > 0;
   if (attrs.widowControl === false && namedProps && !(lines(namedProps['fo:widows']) && lines(namedProps['fo:orphans']))) delete attrs.widowControl;
   // "Don't hyphenate this paragraph" — only meaningful where the document hyphenates at
@@ -3060,7 +3091,7 @@ function convertParaLike(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault =
   } else if (levelStyled) {
     // The level's style renders it, so the sheet needs the file's definition of it.
     ctx.usedStyles.add(named!);
-  }
+  } else if (isHeading) ctx.plainHeading = true;
   if (Object.keys(attrs).length) node.attrs = attrs;
   if (content.length) node.content = content;
   return withParagraphMarks(node, ctx, kind);
@@ -3644,6 +3675,22 @@ function noteDefaults(para: Element, ctx: Ctx, kind: NoteKind, anchor: BlockDefa
   return out;
 }
 
+// A note paragraph's own properties, beyond its named style's: those of its automatic style.
+function noteParagraphAttrs(para: Element, ctx: Ctx): Record<string, unknown> {
+  const raw = para.getAttributeNS(NS.text, 'style-name');
+  const named = ctx.resolver.namedAncestor(raw, 'paragraph');
+  if (!raw || raw === named) return {};
+  const bare = para.ownerDocument.createElementNS(NS.text, 'text:p');
+  bare.setAttributeNS(NS.text, 'text:style-name', raw);
+  const read = convertParaLike(bare, { ...ctx, usedStyles: new Set(), usedCharStyles: new Set(), masterPages: [], masterPageStarts: [], openInsertions: new Map() }, 'body').attrs;
+  const { indent: _left, indentFirst: _first, ...attrs } = noteParaAttrs(read);
+  const pair = (style: string | null) => {
+    const props = ctx.resolver.paraProps(style);
+    return { left: lengthToCm(props['fo:margin-left'] ?? null) ?? 0, first: lengthToCm(props['fo:text-indent'] ?? null) ?? 0 };
+  };
+  return { ...attrs, ...noteIndentPair(pair(raw), pair(named)) };
+}
+
 // <text:note> → the anchor node, with the note's own text collected into ctx for the
 // section the document end gets, paragraph by paragraph.
 function convertNote(e: Element, ctx: Ctx, defaults: BlockDefaults): Node | null {
@@ -3658,8 +3705,9 @@ function convertNote(e: Element, ctx: Ctx, defaults: BlockDefaults): Node | null
     .map((para) => ({
       content: convertInline(para, ctx, {}, noteDefaults(para, ctx, kind, defaults)).filter((n) => n.type !== REV_BREAK),
       styleName: noteBodyStyle(para, ctx, kind),
+      attrs: noteParagraphAttrs(para, ctx),
     }));
-  if (!paragraphs.length) paragraphs.push({ content: [], styleName: noteBodyStyle(undefined, ctx, kind) });
+  if (!paragraphs.length) paragraphs.push({ content: [], styleName: noteBodyStyle(undefined, ctx, kind), attrs: {} });
   // The file's own id is unique within it, so it is the anchor's id too. The note takes
   // the paragraph style its notes-configuration names, so it renders at the file's own
   // size and indent rather than at LibreOffice's.
@@ -4639,10 +4687,17 @@ function convertList(el: Element, ctx: Ctx, inheritedStyleName: string | null, d
   }
 
   let listStyleType: string | null;
+  let chain: Record<string, string> = {};
   if (isMultilevelTop) {
     listStyleType = 'multilevel';
+    const suffix = levelDef!.getAttributeNS(NS.style, 'num-suffix') ?? '';
+    if (!named) {
+      chain = chainTopAttrs(orderedTypeFromFormat(odfNumFormatOf(levelDef!), suffix), levelDef!.getAttributeNS(NS.style, 'num-prefix') ?? '', suffix,
+        listLevelDef(ctx.resolver.listStyle(styleName), 2)?.getAttributeNS(NS.loext, 'is-legal') === 'true');
+    }
   } else if (displayLevels > 1) {
     listStyleType = null; // chain member — the multilevel top carries the attr
+    if (!named) chain = numAffixAttrs('decimal', levelDef!.getAttributeNS(NS.style, 'num-prefix'), levelDef!.getAttributeNS(NS.style, 'num-suffix') ?? '');
   } else {
     const key = renderedKey!;
     // Explicit styles inside a chain stay explicit; elsewhere the cycle default
@@ -4662,6 +4717,7 @@ function convertList(el: Element, ctx: Ctx, inheritedStyleName: string | null, d
     }
   } else {
     if (listStyleType) attrs.listStyleType = listStyleType;
+    Object.assign(attrs, chain);
     if (indent != null) attrs.indent = indent;
     if (listLevelRightAligned(levelDef)) attrs.markerAlign = 'right';
     Object.assign(attrs, listLevelLabel(levelDef, depth), listLevelMarker(levelDef, ctx.resolver));
@@ -5018,6 +5074,7 @@ function convertTable(el: Element, ctx: Ctx): Node | null {
         if (verticalAlign) attrs.verticalAlign = verticalAlign;
         const textFlow = ctx.resolver.cellTextFlow(cellStyleName);
         if (textFlow) attrs.textFlow = textFlow;
+        Object.assign(attrs, ctx.resolver.cellOptions(cellStyleName));
         if (weights) attrs.colwidth = weights.slice(colIndex, colIndex + colspan);
         const content = blocks.length ? structuredClone(blocks) : [{ type: 'paragraph' }];
         const revMark = ctx.resolver.recordedLine('table-cell', cellStyleName) ? lineChange(content) : undefined;
@@ -5066,6 +5123,10 @@ function convertTable(el: Element, ctx: Ctx): Node | null {
   const tableProps = ctx.resolver.tableProps(el.getAttributeNS(NS.table, 'style-name'));
   if (tableProps['style:may-break-between-rows'] === 'false') attrs.keepRows = true;
   if (tableProps['fo:keep-with-next'] === 'always') attrs.keepNext = true;
+  for (const [name, attr] of [['title', 'altTitle'], ['desc', 'altText']]) {
+    const v = Array.from(el.children).find((c) => c.namespaceURI === NS.table && c.localName === name)?.textContent;
+    if (v) attrs[attr] = v;
+  }
   const autofit = el.getAttributeNS(EDENTEXT_NS, 'autofit');
   if (autofit === 'content' || autofit === 'window') attrs.autofit = autofit;
   // <table:table-header-rows> is what makes both word processors repeat its rows on every

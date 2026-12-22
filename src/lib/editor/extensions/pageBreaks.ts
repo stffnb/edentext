@@ -1205,7 +1205,9 @@ type Leaf = {
 type NoteAnchor = { id: string; dy: number };
 
 // One footnote waiting for a place at the foot of its anchor's page.
-type FootnoteBox = { id: string; el: HTMLElement; height: number };
+// `lead` is the space above it below another note, part of `height`; `before` its own, which
+// stands alone at the head of a page's notes.
+type FootnoteBox = { id: string; el: HTMLElement; height: number; before: number; after: number; lead: number };
 
 /** A node decoration that survives its node being replaced (see repairDecos). */
 export const blockDeco = (from: number, to: number, attrs: Record<string, string>): Decoration =>
@@ -3458,7 +3460,17 @@ export const PageBreaks = Extension.create({
           const footnotes: FootnoteBox[] = Array
             .from(dom.querySelectorAll<HTMLElement>('.note[data-note-kind="footnote"]'))
             .filter((el) => getComputedStyle(el).position === 'absolute')
-            .map((el) => ({ id: el.dataset.noteId ?? '', el, height: el.offsetHeight }));
+            .map((el) => {
+              const cs = getComputedStyle(el);
+              return { id: el.dataset.noteId ?? '', el, height: el.offsetHeight, before: parseFloat(cs.marginTop) || 0, after: parseFloat(cs.marginBottom) || 0, lead: 0 };
+            });
+          // Out of the flow the margins of two notes do not collapse: the space between two
+          // is taken into the lower one's height, where the note above ends.
+          footnotes.forEach((n, i) => {
+            const above = footnotes[i - 1]?.after ?? 0;
+            n.lead = Math.max(above, n.before);
+            n.height += n.lead;
+          });
           // The separator's own band. The three lengths are registered (@property in
           // editor.css), so these read back in px rather than as "0.1cm".
           const sepSpace = (['--note-sep-above', '--note-sep-weight', '--note-sep-below'] as const)
@@ -3470,7 +3482,7 @@ export const PageBreaks = Extension.create({
             for (const note of footnotes) {
               const page = anchorPages.get(note.id);
               if (!page) continue;
-              out.set(page, (out.get(page) ?? 0) + note.height);
+              out.set(page, (out.get(page) ?? 0) + note.height - (out.has(page) ? 0 : note.lead - note.before));
             }
             // A note is never split across pages — a page whose notes outgrow
             // its content area keeps one line of body text and overflows. Splitting the
@@ -3500,8 +3512,10 @@ export const PageBreaks = Extension.create({
             const page = placed.anchorPages.get(note.id);
             if (!page) continue;
             const base = placed.grid.contentBottomOf(page) - (reserved.get(page) ?? 0) + sepSpace;
-            const top = nextTop.get(page) ?? base;
-            nextTop.set(page, top + note.height);
+            const above = nextTop.get(page);
+            // `top` places the margin edge, so the space above counts from the note's own.
+            const top = above === undefined ? base : above + note.lead - note.before;
+            nextTop.set(page, top + note.height - note.lead + note.before);
             // Resolved here, not at the decoration below: the key must watch the position
             // too, or an edit above the section leaves the decorations on a stale one.
             const from = docPosBeforeElement(note.el);

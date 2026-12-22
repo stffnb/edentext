@@ -570,7 +570,7 @@ export const TabStops = Extension.create({
   addGlobalAttributes() {
     return [
       {
-        types: this.options.types,
+        types: [...this.options.types, 'note'],
         attributes: {
           tabStops: {
             default: null,

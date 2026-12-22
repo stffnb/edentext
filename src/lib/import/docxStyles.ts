@@ -1,12 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
+import { carriedLevel, unwrapNumFmt } from '../utils/docxLevel';
 import type { TabAlign, TabStop } from '../editor/extensions/tabStops';
 import { FRAME_PR_KEYS, normalizeFramePr, type FramePr } from '../editor/extensions/paragraphFrame';
 import { isBidiEmbed, type BidiEmbed } from '../utils/bidiEmbed';
 import { isTextAnimation, isTextCombine, type TextAnimation, type TextCombine } from '../utils/eastAsianLayout';
+import { mergeParaRaw, readParaRaw, withoutUsualParaRaw } from '../editor/extensions/docxParaRaw';
 import { emphasisFromWord, RAW_OF, type CapsMode, type Emphasis, type Relief, type TextGlow, type TextOutline, type TextShadow, type W14El } from '../editor/extensions/textEffects';
 import { readW14Effects, W14 } from '../utils/w14Effects';
+import { readStyleFlags, type DocxStyleFlags } from '../styles/docxStyleFlags';
+import { mergeRunRaw, readRunRaw } from '../utils/docxRunRaw';
 import { mergeFeatures } from '../utils/fontFeatures';
+import { asianLang } from '../storage/documentLanguage';
 import { lengthToPt } from './styleResolver';
 import { boundedInt } from './importLimits';
 
@@ -77,7 +82,7 @@ export type RunProps = {
   complex?: boolean;       // w:rtl / w:cs: the run is complex script whatever its characters
   fitTwip?: number;        // w:fitText: the width the run's text is fitted to
   fitId?: number;          // its w:id, shared by the runs fitted together
-  wordRaw?: W14El[];       // RAW_RUN elements: carried back to DOCX as they came
+  wordRaw?: W14El[];       // what nobody draws, carried back to DOCX (docxRunRaw.ts)
   combine?: TextCombine | false; // w:eastAsianLayout w:combine, its w:combineBrackets; false: off
   vert?: boolean;          // w:eastAsianLayout w:vert, the run rotated; false: off
   combineId?: number;      // w:eastAsianLayout w:id, the combined group the run belongs to
@@ -86,9 +91,6 @@ export type RunProps = {
   bidiEmbed?: BidiEmbed;   // the w:dir / w:bdo round the run (IMPORT_NS marker, docx.ts parseXml)
 };
 
-// Run properties the editor neither draws nor maps, kept for the DOCX export: proofing and
-// grid opt-outs, web-only hiding.
-const RAW_RUN = new Set(['noProof', 'snapToGrid', 'webHidden', 'specVanish']);
 const onOffAttr = (el: Element, name: string): boolean => {
   const v = el.getAttributeNS(W, name);
   return v === '1' || v === 'true' || v === 'on';
@@ -103,8 +105,41 @@ export type LevelDef = {
   numFmt?: string; lvlText?: string; leftTwip?: number; hangingTwip?: number; start?: number;
   bulletFont?: string; rightAligned?: boolean; suffix?: string; run?: RunProps;
   pStyle?: string; // the paragraph style the level belongs to (w:lvl/w:pStyle)
+  legal?: boolean; // w:isLgl: every number of the label in digits
   picBulletId?: string; // w:lvlPicBulletId: the w:numPicBullet drawing the bullet
+  carried?: string; // what no list here shows, as XML (utils/docxLevel.ts)
 };
+
+// A w:numFmt as the editor's own; the ones it lacks count 1, 2, 3.
+export function wordFmtChar(fmt: string | undefined): string {
+  switch (fmt) {
+    case 'lowerLetter': return 'a';
+    case 'upperLetter': return 'A';
+    case 'lowerRoman': return 'i';
+    case 'upperRoman': return 'I';
+    // LibreOffice reads these as the "аа, аб" kind; the letter-repeating kind writes them too.
+    case 'hindiNumbers': return '١, ٢, ٣, ...';
+    case 'arabicAlpha': return 'أ, ب, ت, ...';
+    case 'arabicAbjad': return 'ا, ب, ج, ...';
+    case 'russianLower': return 'а, б, .., аа, аб, ... (ru)';
+    case 'russianUpper': return 'А, Б, .., Аа, Аб, ... (ru)';
+    // Several Word formats render as 一、二、三; LibreOffice folds them together too.
+    case 'chineseCounting': case 'chineseCountingThousand':
+    case 'ideographDigital': case 'japaneseCounting': case 'taiwaneseCounting':
+      return '一, 二, 三, ...';
+    case 'chineseLegalSimplified': return '壹, 贰, 叁, ...';
+    case 'ideographTraditional': return '甲, 乙, 丙, ...';
+    case 'decimalEnclosedCircle': return '①, ②, ③, ...';
+    // The half-width variants count the same way; the editor keeps the full-width one.
+    case 'aiueo': case 'aiueoFullWidth': return 'ア, イ, ウ, ...';
+    case 'iroha': case 'irohaFullWidth': return 'イ, ロ, ハ, ...';
+    case 'ganada': return '가, 나, 다, ...';
+    case 'chosung': return 'ㄱ, ㄴ, ㄷ, ...';
+    case 'koreanCounting': return '일, 이, 삼, ...';
+    case 'koreanLegal': return '하나, 둘, 셋, ...';
+    default: return '1';
+  }
+}
 
 // Paragraph spacing from a w:pPr/w:spacing (only the attributes actually present, so
 // omitted ones inherit up the style chain). before/after in twips, line per w:line.
@@ -200,17 +235,14 @@ export function parseRunProps(rPr: Element | null | undefined, colorOf?: (holder
   const p: RunProps = {};
   if (!rPr) return p;
   Object.assign(p, readW14Effects(rPr, colorOf ?? srgbOnly));
+  const raw = readRunRaw(rPr);
+  if (raw) p.wordRaw = raw;
   for (const child of Array.from(rPr.children)) {
     if (child.namespaceURI === IMPORT_NS && child.localName === 'bidi') {
       const v = child.getAttribute('val');
       if (isBidiEmbed(v)) p.bidiEmbed = v;
     }
     if (child.namespaceURI !== W) continue;
-    if (RAW_RUN.has(child.localName)) {
-      const a = Object.fromEntries(Array.from(child.attributes).filter((x) => x.namespaceURI === W).map((x) => [x.localName, x.value]));
-      p.wordRaw = [...(p.wordRaw ?? []), { n: child.localName, ...(Object.keys(a).length ? { a } : {}) }];
-      continue;
-    }
     switch (child.localName) {
       case 'b': p.bold = toggle(child); break;
       case 'i': p.italic = toggle(child); break;
@@ -259,8 +291,9 @@ export function parseRunProps(rPr: Element | null | undefined, colorOf?: (holder
         const v = wVal(child);
         const ea = child.getAttributeNS(W, 'eastAsia');
         const bidi = child.getAttributeNS(W, 'bidi');
-        if (v) p.lang = v;
-        if (ea) p.langEastAsia = ea;
+        if (v) p.lang = v.replaceAll('_', '-');
+        // Files name western languages here too, which says nothing about Han text.
+        if (asianLang(ea)) p.langEastAsia = ea!;
         if (bidi) p.langBidi = bidi;
         break;
       }
@@ -314,6 +347,7 @@ export function mergeRunProps(base: RunProps, over: RunProps): RunProps {
   // w:strike on over a double-struck level is a single line, as LibreOffice reads it.
   if (over.strike === true && over.doubleStrike == null && base.doubleStrike) out.doubleStrike = false;
   if (base.fontFeatures && over.fontFeatures) out.fontFeatures = mergeFeatures(base.fontFeatures, over.fontFeatures) ?? undefined;
+  if (base.wordRaw && over.wordRaw) out.wordRaw = mergeRunRaw(base.wordRaw, over.wordRaw);
   // w14 elements override one by one; a drawn effect replaces the kept tree of its kind.
   const drawn = (['textOutline', 'textShadow', 'textGlow'] as const).filter((k) => over[k] != null);
   if (base.textFxRaw && (over.textFxRaw || drawn.length)) {
@@ -331,7 +365,22 @@ function srgbOnly(holder: Element): string | undefined {
   return v && /^[0-9a-f]{6}$/i.test(v) ? `#${v.toUpperCase()}` : undefined;
 }
 
+// A map read through to another one, whose entries it covers without changing them.
+class OverlayMap<V> extends Map<string, V> {
+  private under: ReadonlyMap<string, V>;
+  private gone = new Set<string>();
+  constructor(under: ReadonlyMap<string, V>) { super(); this.under = under; }
+  get(key: string): V | undefined { return super.has(key) ? super.get(key) : this.gone.has(key) ? undefined : this.under.get(key); }
+  has(key: string): boolean { return super.has(key) || (!this.gone.has(key) && this.under.has(key)); }
+  delete(key: string): boolean { this.gone.add(key); return super.delete(key); }
+}
+
+// The properties that toggle: each style level whose value differs from docDefaults flips it.
+const TOGGLES = ['bold', 'boldCs', 'italic', 'italicCs', 'strike', 'outline', 'shadow', 'hidden'] as const;
+
 export class DocxStyles {
+  base: DocxStyles = this; // the file's styles as they stand, where this is a table's view of them
+  private tableRun: RunProps | null = null; // that table style's run properties
   private defaultsRun: RunProps = { sizeHalfPt: 20 }; // Word's size where no w:sz is set: 10pt
   private ownRun = new Map<string, RunProps>(); // styleId → own w:rPr
   private basedOn = new Map<string, string | null>();
@@ -358,10 +407,16 @@ export class DocxStyles {
   private ownContextual = new Map<string, boolean>(); // style's own w:pPr/w:contextualSpacing
   private ownKeepNext = new Map<string, boolean>(); // style's own w:pPr/w:keepNext
   private ownKeepLines = new Map<string, boolean>(); // style's own w:pPr/w:keepLines
+  private hidden = new Set<string>(); // styles kept out of the style list (w:semiHidden, w:hidden)
+  private custom = new Set<string>(); // styles marked w:customStyle
+  private styleEls = new Map<string, Element>();
+  private linked = new Set<string>(); // styles that are one half of a w:link pair
   private ownBreakBefore = new Map<string, boolean>(); // style's own w:pPr/w:pageBreakBefore
   private ownBidi = new Map<string, boolean>(); // style's own w:pPr/w:bidi
   private defaultsBidi: boolean | null = null; // docDefaults w:pPrDefault/w:bidi
   private ownTabs = new Map<string, Element>(); // style's own w:pPr/w:tabs
+  private ownParaRaw = new Map<string, string>(); // style's own properties nobody draws (docxParaRaw.ts)
+  private defaultsParaRaw: string | null = null; // docDefaults' ones
   private ownFrame = new Map<string, FramePr>(); // style's own w:pPr/w:framePr, its attributes
   private ownCellMar = new Map<string, Element>(); // table style's own w:tblPr/w:tblCellMar
   private ownBidiVisual = new Map<string, Element>(); // table style's own w:tblPr/w:bidiVisual
@@ -420,11 +475,23 @@ export class DocxStyles {
       if (ddSp) this.defaultsSpacing = readSpacing(ddSp);
       const ddWc = pPr ? firstChild(pPr, 'widowControl') : null;
       if (ddWc) this.defaultsWidow = toggle(ddWc);
+      this.defaultsParaRaw = readParaRaw(pPr);
     }
-    for (const style of Array.from(doc.getElementsByTagNameNS(W, 'style'))) {
-      const id = style.getAttributeNS(W, 'styleId');
+    this.readStyles(Array.from(doc.getElementsByTagNameNS(W, 'style')));
+    // A file flagging no default style means the one Word names "Normal".
+    if (!this.defaultParaStyle && this.ownRun.has('Normal')) this.defaultParaStyle = 'Normal';
+  }
+
+  // The w:style elements, or a table style's w:tblStylePr as a style of its own named `areaId`.
+  private readStyles(styles: Element[], areaId?: string): void {
+    for (const style of styles) {
+      const id = areaId ?? style.getAttributeNS(W, 'styleId');
       if (!id) continue;
       this.basedOn.set(id, firstChild(style, 'basedOn') ? wVal(firstChild(style, 'basedOn')!) : null);
+      if (['semiHidden', 'hidden'].some((n) => { const el = firstChild(style, n); return el && toggle(el); })) this.hidden.add(id);
+      if (/^(1|true|on)$/.test(style.getAttributeNS(W, 'customStyle') ?? '')) this.custom.add(id);
+      if (firstChild(style, 'link')) this.linked.add(id);
+      if (!areaId) this.styleEls.set(id, style);
       this.next.set(id, firstChild(style, 'next') ? wVal(firstChild(style, 'next')!) : null);
       this.ownRun.set(id, parseRunProps(firstChild(style, 'rPr'), this.colorOf));
       if (style.getAttributeNS(W, 'type') === 'paragraph' && (style.getAttributeNS(W, 'default') === '1' || style.getAttributeNS(W, 'default') === 'true')) {
@@ -463,6 +530,8 @@ export class DocxStyles {
       const frame = ppr && firstChild(ppr, 'framePr');
       const framePr = frame && normalizeFramePr(Object.fromEntries(FRAME_PR_KEYS.map((k) => [k, frame.getAttributeNS(W, k)])));
       if (framePr) this.ownFrame.set(id, framePr);
+      const raw = readParaRaw(ppr);
+      if (raw) this.ownParaRaw.set(id, raw);
       const ind = ppr && firstChild(ppr, 'ind');
       if (ind) {
         const left = parseInt(ind.getAttributeNS(W, 'left') ?? ind.getAttributeNS(W, 'start') ?? '', 10);
@@ -513,8 +582,42 @@ export class DocxStyles {
         else this.charStyleNames.set(id, name);
       }
     }
-    // A file flagging no default style means the one Word names "Normal".
-    if (!this.defaultParaStyle && this.ownRun.has('Normal')) this.defaultParaStyle = 'Normal';
+  }
+
+  // The styles as a cell's paragraphs see them: every paragraph style's chain runs on into
+  // the table style (its areas over it), which ranks under all of them and over docDefaults.
+  inTableStyle(styleId: string | null | undefined, areas: Element[], sizeAndAlignYield: boolean): DocxStyles {
+    if (!styleId || !this.tableStyleNames.has(styleId)) return this.base;
+    const view: DocxStyles = Object.assign(Object.create(DocxStyles.prototype), this.base, { base: this.base, memoOwn: new Map() });
+    for (const [key, value] of Object.entries(view)) {
+      if (value instanceof Map && (/^own[A-Z]/.test(key) || key === 'basedOn' || key === 'next' || key === 'styleNum')) Object.assign(view, { [key]: new OverlayMap(value) });
+    }
+    let layer = styleId;
+    areas.forEach((area, i) => {
+      const id = `\0area${i}`;
+      view.readStyles([area], id);
+      view.basedOn.set(id, layer);
+      layer = id;
+    });
+    // A table style does not number its cells here.
+    for (let s: string | null = layer; s && view.ownNumId.get(s) !== 0; s = view.basedOn.get(s) ?? null) view.ownNumId.set(s, 0);
+    view.tableRun = view.styleOwn(layer);
+    // What the default style repeats of docDefaults is not its own. With
+    // overrideTableStyleFontSizeAndJustification off its 12pt and left give way too; Word
+    // keeps its 11pt, unlike [MS-DOCX] says.
+    const def = this.base.defaultParaStyle;
+    if (def) {
+      const own = Object.fromEntries(Object.entries(view.ownRun.get(def) ?? {}).filter(([k, v]) => v !== this.defaultsRun[k as keyof RunProps])) as RunProps;
+      if (sizeAndAlignYield) {
+        for (const k of ['sizeHalfPt', 'sizeCsHalfPt'] as const) if (view.tableRun[k] != null && own[k] === 24) delete own[k];
+        if (/^(left|start)$/.test(view.ownAlign.get(def) ?? '') && view.styleAlign(layer) != null) view.ownAlign.delete(def);
+      }
+      view.ownRun.set(def, own);
+    }
+    for (const id of this.base.paraStyleNames.keys()) if (!this.base.paraStyleNames.has(this.base.basedOn.get(id) ?? '')) view.basedOn.set(id, layer);
+    view.memoOwn.clear();
+    view.defaultParaStyle ??= layer;
+    return view;
   }
 
   // Paragraph styles defined in the file: display name and parent, for the style registry.
@@ -527,7 +630,7 @@ export class DocxStyles {
   // The style's own w:basedOn, i.e. the parent the registry gives it in place of the
   // built-in's (collectStyleSheet). Null where the file declares neither.
   styleBasedOn(styleId: string | null): string | null {
-    return (styleId && this.basedOn.get(styleId)) ?? null;
+    return (styleId && this.base.basedOn.get(styleId)) ?? null;
   }
 
   // Character styles defined in the file (w:type="character"), for the style registry.
@@ -597,6 +700,7 @@ export class DocxStyles {
   }
 
   private parseNumbering(doc: Document): void {
+    unwrapNumFmt(doc.documentElement);
     for (const abs of Array.from(doc.getElementsByTagNameNS(W, 'abstractNum'))) {
       const id = abs.getAttributeNS(W, 'abstractNumId');
       if (!id) continue;
@@ -610,6 +714,8 @@ export class DocxStyles {
         const lvlRPr = firstChild(lvl, 'rPr'), lvlRtl = lvlRPr && firstChild(lvlRPr, 'rtl');
         if (def.numFmt === 'decimal' && lvlRtl && !/^(0|false|off)$/.test(wVal(lvlRtl) ?? '')) def.numFmt = 'hindiNumbers';
         const txt = firstChild(lvl, 'lvlText'); if (txt) def.lvlText = wVal(txt) ?? undefined;
+        const lgl = firstChild(lvl, 'isLgl');
+        if (lgl && !/^(0|false|off)$/.test(wVal(lgl) ?? '')) def.legal = true;
         // An absent w:start is 0: LibreOffice numbers such a level from 0 (probed).
         const start = firstChild(lvl, 'start'); const n = start ? parseInt(wVal(start) ?? '', 10) : 0; if (Number.isFinite(n)) def.start = n;
         const ind = firstChild(lvl, 'pPr') && firstChild(firstChild(lvl, 'pPr')!, 'ind');
@@ -631,6 +737,8 @@ export class DocxStyles {
         if (jc && (wVal(jc) === 'right' || wVal(jc) === 'end')) def.rightAligned = true;
         const rf = firstChild(lvl, 'rPr') && firstChild(firstChild(lvl, 'rPr')!, 'rFonts');
         if (rf) { const f = rf.getAttributeNS(W, 'ascii') ?? rf.getAttributeNS(W, 'hAnsi'); if (f) def.bulletFont = f; }
+        const carried = carriedLevel(lvl, ilvl, !def.legal && !/^(bullet|none)$/.test(def.numFmt ?? 'none') && wordFmtChar(def.numFmt) === '1');
+        if (carried) def.carried = carried;
         levels.set(ilvl, def);
       }
       this.abstractLevels.set(id, levels);
@@ -670,7 +778,17 @@ export class DocxStyles {
   // w:pStyle the w:default="1" paragraph style (Word's "Normal") applies — it usually
   // carries the document's real body font, which docDefaults alone gets wrong.
   paragraphRun(pStyleId: string | null | undefined): RunProps {
-    return mergeRunProps(this.defaultsRun, this.styleOwn(pStyleId ?? this.defaultParaStyle));
+    const run = mergeRunProps(this.defaultsRun, this.styleOwn(pStyleId ?? this.defaultParaStyle));
+    if (this.tableRun) {
+      const table = this.tableRun, para = this.base.styleOwn(pStyleId ?? this.base.defaultParaStyle);
+      for (const k of TOGGLES) {
+        if (table[k] == null || para[k] == null || (k === 'strike' && (table.doubleStrike || para.doubleStrike))) continue;
+        run[k] = (table[k] !== para[k]) !== !!this.defaultsRun[k];
+      }
+      // All caps and small caps are a toggle each, the small ones showing where both are on.
+      if (table.caps && para.caps != null) run.caps = table.caps === para.caps ? false : para.caps ? 'smallCaps' : table.caps;
+    }
+    return run;
   }
 
   // w:numId and w:ilvl each inherit along the w:basedOn chain on their own; a level the
@@ -738,6 +856,19 @@ export class DocxStyles {
     const base = this.paragraphTabs(this.basedOn.get(styleId) ?? null, seen);
     const own = this.ownTabs.get(styleId);
     return own ? applyTabs(base, own) : base;
+  }
+
+  // The carried properties of the style's chain and docDefaults (docxParaRaw.ts); `own` those
+  // the style states beyond its parents, docDefaults' going with the default style.
+  paragraphRaw(styleId: string | null | undefined, seen = new Set<string>()): string | null {
+    if (!styleId || seen.has(styleId)) return this.defaultsParaRaw;
+    seen.add(styleId);
+    return mergeParaRaw(this.paragraphRaw(this.basedOn.get(styleId) ?? null, seen), this.ownParaRaw.get(styleId) ?? null);
+  }
+  paragraphOwnRaw(styleId: string): string | null {
+    const above = this.paragraphRaw(this.basedOn.get(styleId) ?? null, new Set([styleId]));
+    const own = withoutUsualParaRaw(this.ownParaRaw.get(styleId) ?? null, above);
+    return styleId === this.defaultParaStyle ? mergeParaRaw(this.defaultsParaRaw, own) : own;
   }
 
   // The style's own paragraph frame (w:framePr), as the file states it.
@@ -842,16 +973,10 @@ export class DocxStyles {
   }
 
   // Effective paragraph spacing from styles only (direct w:pPr/w:spacing wins in the caller):
-  // docDefaults ← `under` ← the pStyle's basedOn chain, or the default paragraph style when
+  // docDefaults ← the pStyle's basedOn chain, or the default paragraph style when
   // there is no w:pStyle. An attribute no layer sets is Word's implied 0 (blockAttrs).
-  paragraphSpacing(pStyleId: string | null | undefined, under: ParaSpacing = {}): ParaSpacing {
-    return { ...this.defaultsSpacing, ...under, ...this.styleSpacing(pStyleId ?? this.defaultParaStyle) };
-  }
-
-  // A table style's own w:pPr/w:spacing along its w:basedOn chain. Word ranks it under
-  // the paragraph style, so it goes in as `under` above, never on top.
-  tableSpacing(styleId: string | null | undefined): ParaSpacing {
-    return this.styleSpacing(styleId);
+  paragraphSpacing(pStyleId: string | null | undefined): ParaSpacing {
+    return { ...this.defaultsSpacing, ...this.styleSpacing(pStyleId ?? this.defaultParaStyle) };
   }
 
   // The table style's own w:tblCellMar along the w:basedOn chain (leaf wins). The
@@ -963,6 +1088,34 @@ export class DocxStyles {
   isPlainList(numId: number, ilvl: number): boolean {
     const abs = this.resolvedAbstract(numId);
     return !!abs && this.plainListAbstracts.has(abs) && !this.level(numId, ilvl).pStyle;
+  }
+
+  // Numbering styles defined in the file, each with the numbering it names.
+  namedNumberingStyles(): { id: string; name: string; numId: number }[] {
+    return [...this.numStyleNames].flatMap(([id, name]) => {
+      const numId = this.ownNumId.get(id);
+      return numId ? [{ id, name, numId }] : [];
+    });
+  }
+
+  // Marked as its author's own (w:customStyle).
+  isCustom(styleId: string): boolean {
+    return this.custom.has(styleId);
+  }
+
+  isHidden(styleId: string): boolean {
+    return this.hidden.has(styleId);
+  }
+
+  // What it says of itself that the editor does not use (docxStyleFlags.ts).
+  flags(styleId: string, linked: (id: string) => string | undefined): DocxStyleFlags | null {
+    const el = this.styleEls.get(styleId);
+    return el ? readStyleFlags(el, linked) : null;
+  }
+
+  // A character style that is only a paragraph style's other half ("Heading 1 Char").
+  isLinked(styleId: string): boolean {
+    return this.linked.has(styleId);
   }
 
   // The named numbering style a numId's abstract belongs to (its own w:styleLink, or

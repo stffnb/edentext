@@ -49,7 +49,7 @@ block's data attrs only, so `paragraphStyle.ts` lends the style's flow to each b
 own as the same `data-keep-next`/`data-keep-lines`/`data-widow-control` (node decorations cached
 per top-level block, rebuilt on a sheet change). A heading keeps with the next block unless its
 style says `false`; both importers write that `false` for a heading style the file leaves without
-it. **Limits:** a block cannot turn keep-together or widow control back on over its style (the
+it. A heading style's keep-together is read like any other's. **Limits:** a block cannot turn keep-together or widow control back on over its style (the
 attrs hold only one state).
 
 **Lent properties.** Beyond CSS the same plugin lends a style's page break before
@@ -109,6 +109,14 @@ parent is the named style when direct formatting remains. DOCX exports registry 
 stable Word identifiers and parent/follow relationships; paragraphs use those identifiers.
 Import maps standard Word names to registry names while retaining the file's resolved values.
 
+**Styles nothing uses** stay in the registry and in the saved file (paragraph, character, list), as a
+template's are there to be picked; the built-ins take the file's look. Left out are the ones the word
+processors define unasked (`productStyles.ts`): in a DOCX `w:customStyle` marks an author's own, which
+only Word writes, so without the mark (LibreOffice, generators) and in an ODT the name decides, English
+in both formats whatever the program's language. The character half of a `w:link` pair goes too. The
+export marks own styles the same way. An unused style its author hid (`w:semiHidden`, ODF `loext:hidden`)
+is `Style.hidden`: "show all styles" and the manager list it. **Limit:** unused table styles are lost.
+
 Character styles follow the same contract for runs: a named text-style reference survives I/O with
 its parents (DOCX `w:basedOn` short of a property-less root, ODF `style:parent-style-name`), each
 holding what differs from the one above, and run properties are measured against the resolved style. Keep ODF and
@@ -147,6 +155,13 @@ The style manager's Chapters tab edits it level by level (`setOutline`); its pre
 indent, hanging first line and tab together, the only label position DOCX can state.
 The numbering button on a heading switches it as well, as a word processor's multilevel
 list bound to the heading styles does (`orderedList.ts`).
+
+**Digits below another format** (`w:isLgl`, LibreOffice's `loext:is-legal`: "Article I." over "1.1"):
+an outline level carries `legal`; a list's `multilevel` chain counts in digits anyway, so its top list
+carries `chainTop` (the numbering its own level shows). Without the flag a chain over another format than
+digits reads as an all-digit chain. Every list of a chain has its own `numPrefix`/`numSuffix` around the
+whole chain ("1.1" as against the default "1.1."), which a newly indented sub-list takes over; a named
+`multilevel` list style has none and always shows "1.1.". `w:lvlRestart` is not kept.
 
 ## Load styles from a file
 

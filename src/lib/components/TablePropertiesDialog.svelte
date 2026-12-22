@@ -147,6 +147,15 @@
           <label class="check"><input type="checkbox" checked={table?.attrs.keepNext === true}
             onchange={(e) => { const on = e.currentTarget.checked; run((c) => c.setTableAttributes({ keepNext: on || null })); }} /><span>{t().tableProps.keepNext}</span></label>
         </div>
+        <div class="sub newline">{t().ribbon.altText}</div>
+        <label class="row wide"><span>{t().tableProps.altTitle}</span>
+          <input type="text" value={table?.attrs.altTitle ?? ''} dir="auto"
+            onchange={(e) => { const v = e.currentTarget.value.trim(); run((c) => c.setTableAttributes({ altTitle: v || null })); }} />
+        </label>
+        <label class="row wide"><span>{t().tableProps.altDescription}</span>
+          <input type="text" value={table?.attrs.altText ?? ''} dir="auto"
+            onchange={(e) => { const v = e.currentTarget.value.trim(); run((c) => c.setTableAttributes({ altText: v || null })); }} />
+        </label>
         <div class="sub newline">{t().tableProps.wrapping}</div>
         <label class="row newline"><span>{t().tableProps.wrapping}</span>
           <select value={frame ? 'around' : 'none'} disabled={!frame && !canFloat} title={!frame && !canFloat ? t().tableProps.wrapBodyOnly : undefined}
@@ -322,6 +331,8 @@
   }
   .row select { width: calc(96px + 2em + 8px); }
   .row input { text-align: right; }
+  .row.wide { grid-column: 1 / -1; }
+  .row.wide input { flex: 3; text-align: start; }
   .row :disabled { opacity: 0.5; }
 
   .checks { display: flex; flex-direction: column; gap: 6px; grid-column: 1 / -1; margin-top: 4px; }

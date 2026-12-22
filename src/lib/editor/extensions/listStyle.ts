@@ -5,7 +5,7 @@ import { Plugin, PluginKey, type EditorState, type Transaction } from '@tiptap/p
 import type { ResolvedPos } from '@tiptap/pm/model';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
-import { childCycle, defaultOrderedTypeAt, formatOrdinal, listStart, orderedTypeDef, ownStart, ROOT_ORDERED_CYCLE, type OrderedCycle, type OrderedListType } from '../../utils/orderedListTypes';
+import { chainTopKey, childCycle, defaultOrderedTypeAt, formatOrdinal, listStart, orderedTypeDef, ownStart, ROOT_ORDERED_CYCLE, type OrderedCycle, type OrderedListType } from '../../utils/orderedListTypes';
 import { sinkListItem } from '@tiptap/pm/schema-list';
 import { DOCX_LIST_LEVELS, effectiveListLevel } from '../../styles/listStyles';
 import type { ListStyle as ListStyleDef } from '../../styles/listStyles';
@@ -55,7 +55,8 @@ export function listStyleAttrs(doc: ProseMirrorNode, sheet: StyleSheet): { pos: 
       if (eff.kind === 'number') {
         const own = eff.listStyleType;
         const type = own === 'multilevel' || (listMultilevel && !own) ? 'multilevel' : own ?? defaultOrderedTypeAt(listCycle);
-        attrs['data-eff-list-style'] = type;
+        const top = chainTopKey(node.attrs);
+        attrs['data-eff-list-style'] = top ?? type;
         const counted = name === 'orderedList' ? implicit.get(pos) : undefined;
         if (counted != null) {
           attrs.start = String(counted);
@@ -149,7 +150,9 @@ export function listNumberAt(
     const own = eff.listStyleType;
     const type: OrderedListType = own === 'multilevel' || (multilevel && !own) ? 'multilevel' : own ?? defaultOrderedTypeAt(cycle);
     const start = implicit.get(listPos) ?? listStart(list.attrs.start, eff.startAt);
-    parts.push(formatOrdinal(start + index, orderedTypeDef(type).numFormat));
+    // A chain below its top level counts in digits, the top's own format aside.
+    const top = depth === chain.length ? chainTopKey(list.attrs) : null;
+    parts.push(formatOrdinal(start + index, orderedTypeDef(top ?? type).numFormat));
     cycle = childCycle(cycle, own as OrderedListType | null, true);
     multilevel = type === 'multilevel';
   }
@@ -227,8 +230,32 @@ export const sinkListItemWithin: RawCommands['sinkListItem'] = (typeOrName) => (
       if (level + 1 + levelsBelow(range.parent.child(i)) > DOCX_LIST_LEVELS) return false;
     }
   }
-  return sinkListItem(type)(state, dispatch);
+  return sinkListItem(type)(state, dispatch && ((tr) => dispatch(joinChainLook(tr))));
 };
+
+/** Gives the sub-list an item was just sunk into the text its multilevel chain has around the
+ *  numbers of that level ("2.1" beside "1.1"), else of the level above. */
+function joinChainLook(tr: Transaction): Transaction {
+  const { $from } = tr.selection;
+  const lists = Array.from({ length: $from.depth }, (_, i) => i + 1).filter((d) => isListNode($from.node(d)));
+  const at = lists.at(-1), above = lists.at(-2);
+  if (at == null || above == null || $from.index(at) !== 0) return tr;
+  const list = $from.node(at), top = $from.node(lists[0]);
+  const chained = (n: ProseMirrorNode) => n.type.name === 'orderedList' && (!n.attrs.listStyleType || n === top);
+  const own = (n: ProseMirrorNode) => typeof n.attrs.numPrefix === 'string' || typeof n.attrs.numSuffix === 'string';
+  if (top.attrs.listStyleType !== 'multilevel' || !chained(list) || own(list) || !chained($from.node(above))) return tr;
+  let like: ProseMirrorNode | null = null;
+  const find = (n: ProseMirrorNode, level: number): void => n.forEach((item) => item.forEach((child) => {
+    if (like || child === list || !chained(child)) return;
+    if (level + 1 === lists.length - 1) like = child;
+    else find(child, level + 1);
+  }));
+  find(top, 0);
+  const { numPrefix, numSuffix } = (like as ProseMirrorNode | null)?.attrs
+    ?? { numPrefix: null, numSuffix: $from.node(above).attrs.chainTop ? null : $from.node(above).attrs.numSuffix };
+  if (numPrefix == null && numSuffix == null) return tr;
+  return tr.setNodeMarkup($from.before(at), undefined, { ...list.attrs, numPrefix, numSuffix });
+}
 
 /** An item of sub-lists only — ODF's item without a paragraph: no label, no count. */
 export const isLabelless = (item: ProseMirrorNode) => !!item.firstChild && isListNode(item.firstChild);
@@ -413,7 +440,7 @@ export const ListStyle = Extension.create<{ sheet: () => StyleSheet }>({
               return kind ? state.schema.nodes[kind === 'number' ? 'orderedList' : 'bulletList'] : node.type;
             };
             const clear = (attrs: Record<string, unknown>) =>
-              ({ ...attrs, bulletChar: null, listStyleType: null, markerAlign: null, indent: null, hanging: null, markerSuffix: null, numPrefix: null, numSuffix: null });
+              ({ ...attrs, bulletChar: null, listStyleType: null, markerAlign: null, indent: null, hanging: null, markerSuffix: null, numPrefix: null, numSuffix: null, docxLevel: null });
             const pos = $from.before(outer);
             const node = $from.node(outer);
             tr.setNodeMarkup(pos, typeFor(node, 1), { ...clear(node.attrs), listStyleName: name });

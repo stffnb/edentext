@@ -6,6 +6,8 @@ import type { Editor } from '@tiptap/core';
 import { findColumns, DEFAULT_COLUMN_GAP_CM, MAX_COLUMN_COUNT } from '../editor/extensions/columns';
 export { MAX_COLUMN_COUNT };
 import { EMPTY_HF_SET, HF_ZONE_KEYS, type HfDistances, type HfDoc, type HfSet, type HfZoneKey, type PageSide } from '../storage/headerFooter';
+import { firstSectionOwn, type FirstSectionOwn } from '../storage/pageLayout.svelte';
+import { splitSect, withSectType } from '../storage/docxSection';
 import type { PageFormat } from '../storage/pageFormat';
 import type { Orientation } from '../storage/pageOrientation';
 import type { PageMargins } from '../storage/pageMargins';
@@ -24,7 +26,7 @@ export function sectionAt(state: EditorState): number {
 }
 
 /** The first section's page setup, which the app holds outside the sets. */
-export type FirstSection = DocSetup & { format: PageFormat; orientation: Orientation; numbering: PageNumbering; zones: Record<HfZoneKey, HfDoc> };
+export type FirstSection = DocSetup & FirstSectionOwn & { format: PageFormat; orientation: Orientation; numbering: PageNumbering; zones: Record<HfZoneKey, HfDoc> };
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -37,7 +39,7 @@ export function mergeSection(sections: HfSet[], first: FirstSection, k: number):
   if (k > 1) {
     const prev = sections[k - 2];
     const merged: HfSet = {
-      ...s, startsOn: prev.startsOn ?? null,
+      ...s, startsOn: prev.startsOn ?? null, docxSect: withSectType(s.docxSect, prev.docxSect),
       headerLinked: !!s.headerLinked && !!prev.headerLinked, footerLinked: !!s.footerLinked && !!prev.footerLinked,
     };
     return { sections: [...sections.slice(0, k - 2), merged, ...sections.slice(k)], first };
@@ -47,6 +49,8 @@ export function mergeSection(sections: HfSet[], first: FirstSection, k: number):
   const next: FirstSection = {
     margins: s.margins ?? first.margins, distances: s.distances ?? first.distances,
     differentFirstPage: s.differentFirstPage, differentOddEven: s.differentOddEven,
+    vAlign: s.vAlign ?? null, frames: s.frames ?? null, framesFirst: s.framesFirst ?? null,
+    docxSect: withSectType(s.docxSect, first.docxSect),
     format: s.format ?? first.format, orientation: s.orientation ?? first.orientation, zones,
     // Its page numbers too: a start or format of its own, else it counts on as before.
     numbering: { start: s.pageNumberStart ?? first.numbering.start, format: s.pageNumberFormat ?? first.numbering.format },
@@ -66,10 +70,12 @@ export function sectionValue<K extends keyof HfSet>(sections: HfSet[], section: 
   return section > 0 ? sections[section - 1]?.[key] ?? null : null;
 }
 
-// A section without a set of its own shows the last one there is (the layers and the
-// pass clamp to it), so the set made for it is a copy of that page setup, its zones linked.
+// A section without a set of its own shows the last one there is (the layers and the pass
+// clamp to it), so its new set copies that page setup, its zones linked; after the first
+// section, what the layout holds, but for the first page, which only the document's shows.
 function linkedAfter(prev: HfSet | undefined): HfSet {
-  return { ...EMPTY_HF_SET, ...prev, pageNumberStart: null, startsOn: null, headerLinked: true, footerLinked: true };
+  const from = prev ?? { ...firstSectionOwn(), differentFirstPage: false };
+  return { ...EMPTY_HF_SET, ...from, docxSect: splitSect(from.docxSect), pageNumberStart: null, startsOn: null, headerLinked: true, footerLinked: true };
 }
 
 /** The sets with one for every section up to `section`, each new one as described above. */
@@ -217,7 +223,9 @@ export function setSectionStart(editor: Editor, sections: HfSet[], index: number
     editor.view.dispatch(editor.state.tr.setNodeMarkup(at.pos, undefined, { ...at.node.attrs, breakBefore }));
   }
   const startsOn: PageSide | null = start === 'odd' || start === 'even' ? start : null;
-  return startsOn || sectionValue(sections, index, 'startsOn') ? withSectionProps(sections, index, { startsOn }) : sections;
+  const was = sectionValue(sections, index, 'docxSect'), docxSect = withSectType(was);
+  return startsOn || sectionValue(sections, index, 'startsOn') || docxSect !== was
+    ? withSectionProps(sections, index, { startsOn, ...(was ? { docxSect } : {}) }) : sections;
 }
 
 /** The top-level block at the cursor that can open a new section: never the first. In a

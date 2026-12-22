@@ -152,6 +152,20 @@ export const Note = Node.create({
         parseHTML: (el) => el.getAttribute('data-style'),
         renderHTML: (attrs) => (attrs.styleName ? { 'data-style': String(attrs.styleName) } : {}),
       },
+      // Its own paragraph properties are the paragraph extensions' global attributes
+      // (utils/noteParagraph.ts lists them); the alignment, whose extension ties it to
+      // its commands, is declared here.
+      textAlign: {
+        default: null as string | null,
+        parseHTML: (el) => (/^(left|center|right|justify)$/.test(el.style.textAlign) ? el.style.textAlign : null),
+        renderHTML: (attrs) => (attrs.textAlign ? { style: `text-align: ${attrs.textAlign}` } : {}),
+      },
+      // false: the file sets no tab after the note's mark, so the DOCX export writes none.
+      markerTab: {
+        default: null as boolean | null,
+        parseHTML: (el) => (el.getAttribute('data-marker-tab') === 'false' ? false : null),
+        renderHTML: (attrs) => (attrs.markerTab === false ? { 'data-marker-tab': 'false' } : {}),
+      },
     };
   },
 

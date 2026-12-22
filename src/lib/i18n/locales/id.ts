@@ -1516,6 +1516,8 @@ const id: Messages = {
     fromPage: 'Halaman',
     distanceSides: 'Jarak ke teks, samping',
     distanceAbove: 'Jarak ke teks, atas dan bawah',
+    altTitle: 'Judul',
+    altDescription: 'Deskripsi',
     odtOnly: 'Hanya tersimpan di file ODT',
   },
   borders: {
@@ -2568,6 +2570,7 @@ const id: Messages = {
     imagesPlaceholder: 'Gambar dalam format yang tidak dapat ditampilkan browser (mis. WMF, EMF) diganti dengan placeholder',
     imagesRemoved: 'Gambar dalam format yang tidak dapat ditampilkan browser (mis. WMF, EMF) telah dihapus',
     objectsAsPictures: 'Objek tersemat (mis. lembar kerja atau persamaan dari program lain) diimpor sebagai gambar; saat disimpan, hanya gambarnya yang tersimpan',
+    embeddedPartsRemoved: 'Konten yang disematkan sebagai file tersendiri (HTML, RTF, atau dokumen lain) tidak dapat ditampilkan dan dilewati; konten ini hilang saat disimpan',
     formulasSkipped: 'Beberapa rumus tidak dapat dibaca dan dilewati',
     columnsReduced: 'Bagian dengan lebih dari 8 kolom dikurangi menjadi 8 kolom',
     movedOutOfColumns: 'Kotak teks di dalam tata letak multikolom dipindahkan ke luar kolom',

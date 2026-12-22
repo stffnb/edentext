@@ -96,6 +96,8 @@ function loNoise(node: N, fmt: Fmt): N {
     else if (k === 'seeAlso' && fmt === 'odt') delete a[k];
     // Its DOCX reader keeps no field lock, and counts a drop cap of a word in letters.
     else if (k === 'locked' && fmt === 'docx') delete a[k];
+    // Nor a table's alternative text and a cell's text options (probed).
+    else if ((k === 'altTitle' || k === 'altText' || k === 'noWrap' || k === 'fitText') && fmt === 'docx') delete a[k];
     else if (k === 'dropCap' && fmt === 'docx' && (v as N)?.length === 0) {
       const word = /^\s*\S+/u.exec(node.content?.[0]?.text ?? '');
       a[k] = { ...(v as N), length: word ? [...word[0]].length : 0 };

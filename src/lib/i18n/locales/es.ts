@@ -1520,6 +1520,8 @@ const es: Messages = {
     fromPage: 'Página',
     distanceSides: 'Distancia al texto, lados',
     distanceAbove: 'Distancia al texto, arriba y abajo',
+    altTitle: 'Título',
+    altDescription: 'Descripción',
     odtOnly: 'Solo se conserva en archivos ODT',
   },
   borders: {
@@ -2572,6 +2574,7 @@ const es: Messages = {
     imagesPlaceholder: 'Las imágenes en un formato que el navegador no puede mostrar (p. ej., WMF, EMF) se han sustituido por un marcador de posición',
     imagesRemoved: 'Se han eliminado las imágenes en un formato que el navegador no puede mostrar (p. ej., WMF, EMF)',
     objectsAsPictures: 'Los objetos incrustados (p. ej., hojas de cálculo o ecuaciones de otros programas) se han importado como imágenes; al guardar solo se conserva la imagen',
+    embeddedPartsRemoved: 'El contenido incrustado como archivo independiente (HTML, RTF u otro documento) no se puede mostrar y se ha omitido; al guardar se pierde',
     formulasSkipped: 'Algunas fórmulas no se han podido leer y se han omitido',
     columnsReduced: 'Las secciones con más de 8 columnas se han reducido a 8 columnas',
     movedOutOfColumns: 'Los cuadros de texto de un diseño de varias columnas se han sacado de las columnas',
