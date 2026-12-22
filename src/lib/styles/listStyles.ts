@@ -6,7 +6,7 @@
 // override its level.
 
 import { defaultBulletChar } from '../utils/bulletListTypes';
-import { formatOrdinal, numAffixes, orderedTypeDef, type OrderedListType } from '../utils/orderedListTypes';
+import { formatOrdinal, NO_NUMBER, numAffixes, orderedTypeDef, type OrderedListType } from '../utils/orderedListTypes';
 import type { MarkerFormat } from '../editor/extensions/listMarker';
 
 // One level. `indentCm` is this level's extra step past the level above (signed),
@@ -45,7 +45,7 @@ export type ListStyle = {
 export function listLevelMarker(s: ListStyle, depth: number): string {
   const def = s.levels[depth - 1];
   if (def?.kind === 'bullet') return def.bulletChar ?? '\u2022';
-  if (s.multilevel) return `${Array.from({ length: depth }, () => '1').join('.')}.`;
+  if (s.multilevel && def?.numType !== NO_NUMBER) return `${Array.from({ length: depth }, () => '1').join('.')}.`;
   const type = orderedTypeDef(def?.numType ?? 'decimal');
   const { prefix, suffix } = numAffixes(def, type);
   return prefix + formatOrdinal(def?.startAt ?? 1, type.numFormat) + suffix;
@@ -120,7 +120,7 @@ export function effectiveListLevel(
     bulletChar = own ? (own as string) : styled ? level?.bulletChar ?? '•' : null;
   } else if (own) {
     listStyleType = own as OrderedListType;
-  } else if (style?.multilevel) {
+  } else if (style?.multilevel && level?.numType !== NO_NUMBER) {
     listStyleType = 'multilevel';
   } else if (styled) {
     listStyleType = level?.numType ?? 'decimal';
@@ -134,7 +134,7 @@ export function effectiveListLevel(
     hanging: typeof a.hanging === 'number' ? a.hanging : (level?.hanging ?? null),
     markerSuffix: a.markerSuffix === 'space' || a.markerSuffix === 'nothing' ? a.markerSuffix : (level?.markerSuffix ?? null),
     startAt: kind === 'number' && styled ? level?.startAt ?? null : null,
-    ...affixesOf(a, kind === 'number' && styled && !style?.multilevel ? level : null),
+    ...affixesOf(a, kind === 'number' && styled && (!style?.multilevel || level?.numType === NO_NUMBER) ? level : null),
   };
 }
 

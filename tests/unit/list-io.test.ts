@@ -15,6 +15,7 @@ import { builtinStyleSheet } from '../../src/lib/styles/styleSheet';
 import { Editor, getSchema } from '@tiptap/core';
 import { extensions } from '../../src/lib/editor/extensions';
 import { listNumberAt } from '../../src/lib/editor/extensions/listStyle';
+import { headingNumbers } from '../../src/lib/editor/extensions/outline';
 
 type N = any;
 
@@ -55,6 +56,96 @@ describe('a list label', () => {
     const none = { hanging: null, markerSuffix: null };
     expect(label(doc)).toEqual(none);
     expect((await roundTrips(doc)).map(label)).toEqual([none, none]);
+  });
+});
+
+// A level that shows a fixed text, or nothing, in place of a number.
+describe('a level without a number', () => {
+  const lvl = (ilvl: number, fmt: string, text: string) => `<w:lvl w:ilvl="${ilvl}"><w:start w:val="1"/><w:numFmt w:val="${fmt}"/><w:lvlText w:val="${text}"/><w:lvlJc w:val="left"/></w:lvl>`;
+  const levels = (...l: [string, string][]) => `<w:abstractNum w:abstractNumId="0">${l.map(([f, t], i) => lvl(i, f, t)).join('')}</w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num>`;
+  const item = (ilvl: number) => numItem(`item ${ilvl}`, `<w:numPr><w:ilvl w:val="${ilvl}"/><w:numId w:val="1"/></w:numPr>`);
+  const args = [undefined, 'portrait', undefined, null, 'A4'] as const;
+  const saved = async (doc: N, styles?: N) => importDocx(await buildDocx(doc, ...args, styles));
+  const savedOdt = async (doc: N, styles?: N) => {
+    const odt = await buildOdt(doc, ...args, styles);
+    if (hasXmllint) expect(validateOdt(unzipSync(odt))).toEqual([]);
+    return importOdt(odt);
+  };
+  // Every list's own label, outermost first.
+  const labels = (n: N): N[] => [
+    ...(/List$/.test(n.type) ? [[n.type, n.attrs?.listStyleType ?? null, n.attrs?.chainTop ?? null, `${n.attrs?.numPrefix ?? ''}${n.attrs?.numSuffix ?? n.attrs?.bulletChar ?? ''}`]] : []),
+    ...(n.content ?? []).flatMap(labels)];
+  const none = (text = '') => ['orderedList', 'none', null, text];
+  it.each<[string, [string, string][], N[]]>([
+    ['a fixed text', [['decimal', 'Note:'], ['lowerLetter', '100%']], [none('Note:'), none('100%')]],
+    ['a text of a level without a format', [['none', 'Remark'], ['none', 'Hint']], [none('Remark'), none('Hint')]],
+    ['no text', [['none', ''], ['decimal', '']], [none(), none()]],
+    ['a word as its bullet', [['bullet', 'Note:'], ['bullet', '–']], [none('Note:'), ['bulletList', null, null, '–']]],
+    ['a chain below', [['decimal', 'Article'], ['decimal', '%1.%2']], [['orderedList', 'multilevel', 'none', 'Article'], ['orderedList', null, null, '']]],
+    ['a % beside the number', [['decimal', '%1%'], ['decimal', '%%2:%']], [['orderedList', null, null, '%'], ['orderedList', 'decimal', null, '%:%']]],
+    ['a % beside a chain', [['decimal', '%1.'], ['decimal', '%1.%2%']], [['orderedList', 'multilevel', null, ''], ['orderedList', null, null, '%']]],
+    ['an emoji as its bullet', [['bullet', '\u{1f600}'], ['bullet', '\u2764\ufe0f']], [['bulletList', null, null, '\u{1f600}'], ['bulletList', null, null, '\u2764\ufe0f']]],
+    ['a joined emoji', [['bullet', '\u{1f468}\u200d\u{1f467}'], ['bullet', '\u{1f44d}\u{1f3fd}']], [none('\u{1f468}\u200d\u{1f467}'), none('\u{1f44d}\u{1f3fd}')]],
+  ])('keeps %s in the text and in a cell through two saves', async (_name, given, want) => {
+    const body = item(0) + item(1);
+    const { content } = imported(`${body}<w:tbl><w:tr><w:tc>${body}</w:tc></w:tr></w:tbl><w:p/>`, { numbering: levels(...given) });
+    const shown = (d: N) => labels(d).map(([type, key, top, text]) => [type, type === 'bulletList' ? null : key, top, text]);
+    expect(shown(content)).toEqual([...want, ...want]);
+    for (const save of [saved, savedOdt]) {
+      const once = (await save(content)).content;
+      // ODF allows a bullet one code point, so the selector of a coloured emoji goes there.
+      const kept = save === saved ? shown(content) : JSON.parse(JSON.stringify(shown(content)).replace(/\ufe0f/g, ''));
+      expect([shown(once), shown((await save(once)).content)]).toEqual([kept, kept]);
+    }
+  });
+  it('counts on for the level a chain shows below it', async () => {
+    const { content } = imported(item(0) + item(1) + item(2), { numbering: levels(['decimal', '%1.'], ['decimal', 'Item'], ['decimal', '%1.%2.%3.']) });
+    for (const json of [content, (await saved(content)).content, (await savedOdt(content)).content]) {
+      const doc = getSchema(extensions).nodeFromJSON(json);
+      const at: N[] = [];
+      doc.descendants((n, pos) => { if (n.type.name === 'paragraph' && n.textContent) at.push(listNumberAt(doc, pos + 1, builtinStyleSheet())); });
+      expect(at).toEqual([{ parts: ['1'], multilevel: true }, null, { parts: ['1', '1', '1'], multilevel: true }]);
+    }
+  });
+  it('labels headings, which count on for the level below', async () => {
+    const style = (n: number) => `<w:style w:type="paragraph" w:styleId="Heading${n}"><w:name w:val="heading ${n}"/><w:pPr><w:numPr><w:ilvl w:val="${n - 1}"/><w:numId w:val="1"/></w:numPr></w:pPr></w:style>`;
+    const head = (n: number) => `<w:p><w:pPr><w:pStyle w:val="Heading${n}"/></w:pPr><w:r><w:t>h${n}</w:t></w:r></w:p>`;
+    const doc = imported([1, 2, 3].map(head).join(''), { numbering: levels(['decimal', 'Chapter'], ['decimal', '%1.%2'], ['none', 'Aside']), styles: [1, 2, 3].map(style).join('') });
+    for (const d of [doc, await saved(doc.content, doc.styles), await savedOdt(doc.content, doc.styles)]) {
+      const pm = getSchema(extensions).nodeFromJSON(d.content);
+      expect([...headingNumbers(pm, d.styles.outline).values()].map((h) => h.label.trim())).toEqual(['Chapter', '1.1', 'Aside']);
+    }
+  });
+});
+
+describe('an ODT level without a number', () => {
+  const p = (text: string) => ({ type: 'paragraph', content: [{ type: 'text', text }] });
+  const list = (attrs: N, ...content: N[]) => ({ type: 'orderedList', attrs, content: [{ type: 'listItem', content: [p('item'), ...content] }] });
+  const lists = (n: N): N[] => [...(/List$/.test(n.type) ? [n.attrs ?? {}] : []), ...(n.content ?? []).flatMap(lists)];
+  // As LibreOffice writes one: a counting level's text is a list format without a number.
+  it('reads the text from the list format, and nothing from an empty format', async () => {
+    const level = (n: number, attrs: string) => `<text:list-level-style-number text:level="${n}" ${attrs}/>`;
+    const xml = `<office:document-content ${ODF_NS} xmlns:loext="urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0"><office:automatic-styles><text:list-style style:name="L1">`
+      + level(1, 'loext:num-list-format="Article" style:num-suffix="Article" style:num-format="1"') + level(2, 'loext:num-list-format="%1%.%2%" style:num-format="1" text:display-levels="2"')
+      + level(3, 'style:num-format=""') + '<text:list-level-style-bullet text:level="4" text:bullet-char=""/></text:list-style></office:automatic-styles><office:body><office:text><text:list text:style-name="L1">'
+      + '<text:list-item><text:p>x</text:p><text:list>'.repeat(4).slice(0, -'<text:list>'.length) + '</text:list-item></text:list>'.repeat(4) + '</office:text></office:body></office:document-content>';
+    const doc = importOdt(zipSync({ mimetype: strToU8('application/vnd.oasis.opendocument.text'), 'content.xml': strToU8(xml) })).content;
+    expect(lists(doc)).toMatchObject([{ listStyleType: 'multilevel', chainTop: 'none', numPrefix: 'Article' }, { numSuffix: '' }, { listStyleType: 'none' }, { listStyleType: 'none' }]);
+  });
+  it('keeps a second label at a depth and a named list style, in the text and in a cell', async () => {
+    const styles = { ...builtinStyleSheet() };
+    styles.list = { ...styles.list, Sec: { name: 'Sec', multilevel: true, levels: [{ kind: 'number', numType: 'none', numPrefix: 'Sec' }, { kind: 'number' }] } };
+    const body = () => [
+      list({ listStyleType: 'multilevel' }, list({}), list({ listStyleType: 'none', numPrefix: 'Item' }, list({}))), p('between'),
+      list({ listStyleName: 'Sec' }, list({})), p('between'),
+      list({ listStyleName: 'Sec', markerSuffix: 'space' }, list({}))];
+    const doc = { type: 'doc', content: [...body(), { type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: body() }] }] }, p('end')] };
+    const back = importOdt(await buildOdt(doc as never, undefined, 'portrait', undefined, null, 'A4', styles));
+    const label = ({ listStyleType = null, chainTop = null, numPrefix = null, listStyleName = null }: N) => [listStyleType, chainTop, numPrefix, listStyleName];
+    const want = [['multilevel', null, null, null], [null, null, null, null], ['none', null, 'Item', null], [null, null, null, null],
+      [null, null, null, 'Sec'], [null, null, null, null], ['multilevel', 'none', 'Sec', null], [null, null, null, null]];
+    expect(lists(back.content).map(label)).toEqual([...want, ...want]);
+    expect(back.styles!.list.Sec.levels[0]).toMatchObject({ kind: 'number', numType: 'none', numPrefix: 'Sec' });
   });
 });
 

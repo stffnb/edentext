@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
 import { carriedLevel, unwrapNumFmt } from '../utils/docxLevel';
+import { labelTextFromDocx } from '../utils/bulletListTypes';
 import type { TabAlign, TabStop } from '../editor/extensions/tabStops';
 import { FRAME_PR_KEYS, normalizeFramePr, type FramePr } from '../editor/extensions/paragraphFrame';
 import { isBidiEmbed, type BidiEmbed } from '../utils/bidiEmbed';
@@ -109,6 +110,19 @@ export type LevelDef = {
   picBulletId?: string; // w:lvlPicBulletId: the w:numPicBullet drawing the bullet
   carried?: string; // what no list here shows, as XML (utils/docxLevel.ts)
 };
+
+/** The text a level shows in place of a number or bullet, '' for no label at all; null where
+ *  it numbers or shows a one-character bullet. A `none` level's own number is empty. */
+export function fixedLabel(def: LevelDef): string | null {
+  if (!def.numFmt || (def.picBulletId != null && def.numFmt === 'bullet')) return null;
+  const text = def.lvlText ?? '';
+  const numbered = /%[1-9]/.test(text);
+  if (def.numFmt === 'bullet' && numbered) return null;
+  if (def.numFmt === 'none') return !numbered && isSign(text) ? null : labelTextFromDocx(text.replace(/%[1-9]/g, ''), def.bulletFont);
+  if (def.numFmt === 'bullet' && isSign(text)) return null;
+  return numbered ? null : labelTextFromDocx(text, def.bulletFont);
+}
+const isSign = (text: string) => [...text.replace(/\ufe0f/g, '').trim()].length === 1;
 
 // A w:numFmt as the editor's own; the ones it lacks count 1, 2, 3.
 export function wordFmtChar(fmt: string | undefined): string {

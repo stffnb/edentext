@@ -14,10 +14,9 @@ import { getSchema } from '@tiptap/core';
 import { zoneExtensions } from '../editor/extensions';
 import { HEADING_FONT, HEADING_STYLE_OVERRIDES } from '../styles/headings';
 import { headerRowCount } from '../utils/headerRows';
-import type { ListStyle } from '../styles/listStyles';
 import { keptPictureFor, svgToPngDataUrl } from '../import/imageFormats';
 import { DEFAULT_DATE_FORMAT, DEFAULT_TIME_FORMAT, docxPicture, findFormat } from '../utils/dateTime';
-import { besideBox, joinedColumns, leafShown, listLabel, listLevelLook, type ListLevelLook } from './textExport';
+import { besideBox, joinedColumns, leafShown, innerListPlace, listLabel, listLevelLook, topListPlace, type ListLevelLook, type ListPlace } from './textExport';
 import { parseBorderAttr } from '../editor/extensions/tableCellBorders';
 import { DEFAULT_CELL_PADDING, parseCellPadding } from '../editor/extensions/tableCellPadding';
 import { DEFAULT_STYLE, resolveStyle, type StyleSheet, type TextProps } from '../styles/styleSheet';
@@ -209,7 +208,7 @@ export function pictureSize(bytes: Uint8Array, kind: 'png' | 'jpeg'): { w: numbe
 const NFC: Record<string, number> = { '1': 0, I: 1, i: 2, A: 3, a: 4 };
 
 type ListLevel = ListLevelLook;
-interface ListDef { id: number; levels: ListLevel[]; style: ListStyle | null }
+interface ListDef { id: number; levels: ListLevel[] }
 
 class RtfWriter {
   private fonts = new Map<string, number>([[BODY_FONT, 0], [HEADING_FONT, 1]]);
@@ -773,61 +772,63 @@ class RtfWriter {
 
   // ---- lists ---------------------------------------------------------------
 
-  private listLevel(list: PMNode, depth: number, style: ListStyle | null, outerCm: number): ListLevel {
-    return listLevelLook(list, depth, style, outerCm);
-  }
-
-  private listStyle(top: PMNode): ListStyle | null {
-    return this.sheet?.list?.[String(top.attrs.listStyleName ?? '')] ?? null;
-  }
-
   private listDef(top: PMNode): ListDef {
-    const style = this.listStyle(top);
     const levels: (ListLevel | null)[] = Array(9).fill(null);
-    const walk = (list: PMNode, d: number, outer: number) => {
-      if (d > 8) return;
-      const level = this.listLevel(list, d, style, outer);
-      levels[d] ??= level;
-      list.forEach((item) => item.forEach((c) => { if (isList(c)) walk(c, d + 1, level.marginCm); }));
+    const walk = (list: PMNode, at: ListPlace) => {
+      if (at.depth > 8) return;
+      levels[at.depth] ??= listLevelLook(list, at);
+      list.forEach((item, _o, i) => item.forEach((c) => { if (isList(c)) walk(c, innerListPlace(list, at, i)); }));
     };
-    walk(top, 0, 0);
+    const root = topListPlace(top, this.sheet);
+    walk(top, root);
     // Levels no list reaches take the style's, else the editor's own.
-    for (let d = 0; d < 9; d++) levels[d] ??= this.listLevel(top.type.create({ ...top.attrs, start: null, listStyleType: null, bulletChar: null, indent: null, hanging: null }), d, style, d ? levels[d - 1]!.marginCm : 0);
-    const def = { id: this.lists.length + 1, levels: levels as ListLevel[], style };
+    const plain = top.type.create({ ...top.attrs, start: null, listStyleType: null, chainTop: null, numPrefix: null, numSuffix: null, bulletChar: null, indent: null, hanging: null });
+    let at = root;
+    for (let d = 0; d < 9; d++) {
+      levels[d] ??= listLevelLook(plain, { ...at, outerCm: d ? levels[d - 1]!.marginCm : 0 });
+      at = { ...innerListPlace(plain, at, 0), chain: levels[d]!.chain };
+    }
+    const def = { id: this.lists.length + 1, levels: levels as ListLevel[] };
     this.lists.push(def);
     return def;
   }
 
   listTables(): string {
     if (!this.lists.length) return '';
-    const level = (l: ListLevel, d: number) => {
+    const hex = (n: number) => `\\'${n.toString(16).padStart(2, '0')}`;
+    const level = (l: ListLevel, d: number, all: ListLevel[]) => {
       const li = `\\fi-${twips(l.hangCm)}\\li${twips(l.marginCm)}`;
       if (l.bullet != null) {
         return `{\\listlevel\\levelnfc23\\levelnfcn23\\leveljc0\\leveljcn0\\levelfollow0\\levelstartat1{\\leveltext\\'01${rtfText(l.bullet)};}{\\levelnumbers;}${li}}`;
       }
-      const nfc = NFC[l.numFormat] ?? 0;
+      // A level without a number is `255`; one a chain below counts on keeps a format.
+      const nfc = l.numFormat ? NFC[l.numFormat] ?? 0 : l.chain ? 0 : 255;
       const suffix = l.suffix === '、' ? '.' : l.suffix;
-      const len = (l.prefix.length + 1 + suffix.length).toString(16).padStart(2, '0');
-      const at = (l.prefix.length + 1).toString(16).padStart(2, '0');
-      return `{\\listlevel\\levelnfc${nfc}\\levelnfcn${nfc}\\leveljc0\\leveljcn0\\levelfollow0\\levelstartat${l.start}{\\leveltext\\'${len}${rtfText(l.prefix)}\\'0${d}${rtfText(suffix)};}{\\levelnumbers\\'${at};}${li}}`;
+      // The levels the label shows, a dot between them.
+      const shown = !l.numFormat ? [] : l.parents.length ? Array.from({ length: d + 1 }, (_, k) => k) : [d];
+      const numbers = shown.map((k) => hex(k)).join('.');
+      const at = shown.map((_, k) => hex(l.prefix.length + 1 + 2 * k)).join('');
+      const legal = shown.length > 1 && all[0].numFormat && all[0].numFormat !== '1' ? '\\levellegal1' : '';
+      const len = hex(l.prefix.length + Math.max(0, 2 * shown.length - 1) + suffix.length);
+      return `{\\listlevel\\levelnfc${nfc}\\levelnfcn${nfc}\\leveljc0\\leveljcn0\\levelfollow0\\levelstartat${l.start}{\\leveltext${len}${rtfText(l.prefix)}${numbers}${rtfText(suffix)};}{\\levelnumbers${at};}${legal}${li}}`;
     };
     const defs = this.lists.map((l) => `{\\list\\listtemplateid${l.id}\\listhybrid${l.levels.map(level).join('')}{\\listname ;}\\listid${l.id}}`);
     const overrides = this.lists.map((l) => `{\\listoverride\\listid${l.id}\\listoverridecount0\\ls${l.id}}`);
     return `{\\*\\listtable${defs.join('')}}{\\*\\listoverridetable${overrides.join('')}}`;
   }
 
-  private listItems(list: PMNode, def: ListDef, depth: number, cell: string, outerCm = 0): string[] {
+  private listItems(list: PMNode, def: ListDef, at: ListPlace, cell: string): string[] {
     const out: string[] = [];
-    const level = this.listLevel(list, depth, def.style, outerCm);
+    const level = listLevelLook(list, at);
     const indent = `\\li${twips(level.marginCm)}`;
     list.forEach((item, _o, i) => {
       let first = true;
       item.forEach((child) => {
-        if (isList(child)) { out.push(...this.listItems(child, def, depth + 1, cell, level.marginCm)); return; }
+        if (isList(child)) { out.push(...this.listItems(child, def, innerListPlace(list, at, i), cell)); return; }
         if (!child.isTextblock) { out.push(...this.blocks(child.content, cell)); return; }
         if (first) {
           const marker = listLabel(level, i);
-          out.push(this.paragraph(child, `{\\listtext\\pard\\plain ${rtfText(marker)}\\tab}`, `${cell}\\ls${def.id}\\ilvl${Math.min(depth, 8)}${indent}\\fi-${twips(level.hangCm)}`));
+          out.push(this.paragraph(child, `{\\listtext\\pard\\plain ${rtfText(marker)}\\tab}`, `${cell}\\ls${def.id}\\ilvl${Math.min(at.depth, 8)}${indent}\\fi-${twips(level.hangCm)}`));
           first = false;
         } else out.push(this.paragraph(child, '', `${cell}${indent}`));
       });
@@ -925,7 +926,7 @@ class RtfWriter {
     content.forEach((node) => {
       const name = node.type.name;
       if (node.isTextblock) out.push(this.paragraph(node, '', cell));
-      else if (isList(node)) out.push(...this.listItems(node, this.listDef(node), 0, cell));
+      else if (isList(node)) out.push(...this.listItems(node, this.listDef(node), topListPlace(node, this.sheet), cell));
       else if (name === 'table') {
         // A table in a cell nests one level deeper (`\itap`), at the cell's width.
         const depth = cell ? Number(/\\itap(\d+)/.exec(cell)?.[1] ?? 1) + 1 : 1;
