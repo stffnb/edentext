@@ -5086,6 +5086,14 @@ function applyRuns(p: ParagraphBuilder | CellBuilder, content: TiptapNode[] = []
   for (const node of content) {
     if (node.type !== 'text' || !node.text) continue;
     const fmt = formattingFromMarks(node.marks);
+    // A named character style: bake its resolved formatting under the run's own marks (so
+    // odf-kit always mints a span) and mark the run for applyCharacterStyles to re-point.
+    const charStyle = charStyleOf(node.marks);
+    const prefix = charStyle ? `${CST}${charStyle}${CST}` : '';
+    if (charStyle) {
+      const own = { ...fmt };
+      Object.assign(fmt, charFormatting(exportSheet, charStyle), own);
+    }
     // A cell's header/region formatting is presentational (CSS) in the editor, so bake it
     // under the run's own marks; an explicit un-bold (fontWeight:normal) still wins.
     if (forced) {
@@ -5097,16 +5105,6 @@ function applyRuns(p: ParagraphBuilder | CellBuilder, content: TiptapNode[] = []
       if (!direct.color && node.marks?.some((m) => m.type === 'link' && !m.attrs?.plain)) {
         delete fmt.color;
       }
-    }
-    // A named character style: bake its resolved formatting (so odf-kit always mints a
-    // span) and mark the run, so applyCharacterStyles can re-point that span at the style.
-    const charStyle = charStyleOf(node.marks);
-    let prefix = '';
-    if (charStyle) {
-      // The style is the base, the run's own marks stay on top.
-      const direct = { ...fmt };
-      Object.assign(fmt, charFormatting(exportSheet, charStyle), direct);
-      prefix = `${CST}${charStyle}${CST}`;
     }
     const f = Object.keys(fmt).length ? fmt : undefined;
     const href = linkHrefOf(node.marks);

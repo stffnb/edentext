@@ -546,6 +546,12 @@ function applyFrameRotationAndWrap(el: Element, attrs: Record<string, unknown>, 
 export const FONTLESS_INLINE = new Set(['hardBreak', 'image', 'textBox', 'formula', 'indexEntry']);
 type InlineJson = { type: string; marks?: { type: string; attrs?: Record<string, unknown> }[] };
 
+// The font keys a run's character style states (keyed by its charStyle mark): such a run
+// shows the style's, so no block default is written onto it.
+type FontKey = 'fontSize' | 'fontFamily' | 'fontFamilyAsian';
+export const charStyleFonts = new WeakMap<object, Partial<Record<FontKey, boolean>>>();
+export const styleSets = (n: InlineJson, key: FontKey): boolean => !!n.marks?.some((m) => charStyleFonts.get(m)?.[key]);
+
 export function applyUniformRunFont(attrs: Record<string, unknown>, content: InlineJson[], natural: { fontSize?: string | null; fontFamily?: string | null } = {}): void {
   let family: string | null | undefined;
   let size: string | null | undefined;
@@ -573,7 +579,7 @@ export function applyUniformRunFont(attrs: Record<string, unknown>, content: Inl
     attrs[k] = v;
     for (const f of fields) {
       const ts = (f.marks ??= []).find((m) => m.type === 'textStyle');
-      if (ts?.attrs?.[k] != null) continue;
+      if (ts?.attrs?.[k] != null || styleSets(f, k as FontKey)) continue;
       if (ts) ts.attrs = { ...ts.attrs, [k]: keep };
       else f.marks.push({ type: 'textStyle', attrs: { [k]: keep } });
     }
@@ -590,7 +596,7 @@ export function smallestRunStrut(content: InlineJson[], natural: string, base = 
   if (sizes.every((s) => same(s, sizes[0]))) return undefined;
   const least = sizes.reduce((a, b) => (parseFloat(b) < parseFloat(a) ? b : a));
   for (const n of content) {
-    if (FONTLESS_INLINE.has(n.type)) continue;
+    if (FONTLESS_INLINE.has(n.type) || styleSets(n, 'fontSize')) continue;
     const size = sizeOf(n) ?? natural;
     const ts = n.marks?.find((m) => m.type === 'textStyle');
     if (!same(least, base) || !same(size, base)) {
@@ -3046,10 +3052,15 @@ function convertParaLike(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault =
   // A block in a complex-script language says so in that slot alone, or beside a western
   // default every block repeats; its runs are measured against the block's.
   const blockLangComplex = ownLangs.complex ?? defaults.langComplex;
+  // In a block with a font of its own (attrs.fontFamily below) every run states its font,
+  // one in the default style's too.
+  const markFont = resolver.fontFamilyOf(baseTextProps);
+  const ownFamily = !!markFont && !defaults.fonts.has(markFont.toLowerCase());
   const runDefaults = {
     ...(markSizePt != null && Math.abs(markSizePt - defaults.fontSizePt) > 0.05
       ? { ...defaults, fontSizePt: markSizePt }
       : defaults),
+    ...(ownFamily ? { fonts: new Set<string>() } : {}),
     lang: blockLang,
     langAsian: blockLangAsian,
     langComplex: blockLangComplex,
@@ -3074,7 +3085,7 @@ function convertParaLike(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault =
   const lowered = hasText && content[content.length - 1]?.type === 'hardBreak' && markPt < blockPt - 0.05;
   if (lowered) {
     for (const n of content) {
-      if (FONTLESS_INLINE.has(n.type)) continue;
+      if (FONTLESS_INLINE.has(n.type) || styleSets(n, 'fontSize')) continue;
       const ts = (n.marks ??= []).find((m) => m.type === 'textStyle');
       if (!ts) n.marks.push({ type: 'textStyle', attrs: { fontSize: formatPt(blockPt) } });
       else if (ts.attrs?.fontSize == null) ts.attrs = { ...ts.attrs, fontSize: formatPt(blockPt) };
@@ -3108,8 +3119,7 @@ function convertParaLike(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault =
   else if (wm === 'lr-tb' && ctx.pageRtl) attrs.dir = 'ltr';
   if (blockLang && blockLang !== defaults.lang) attrs.lang = blockLang;
   if (blockLangAsian && blockLangAsian !== defaults.langAsian) attrs.langAsian = blockLangAsian;
-  const markFont = resolver.fontFamilyOf(baseTextProps);
-  if (markFont && !defaults.fonts.has(markFont.toLowerCase())) attrs.fontFamily = markFont;
+  if (ownFamily) attrs.fontFamily = markFont;
   const markAsian = resolver.asianFontOf(baseTextProps);
   if (markAsian && !defaults.asianFonts.has(markAsian.toLowerCase())) attrs.fontFamilyAsian = markAsian;
   // Outside the body the named style's font is baked in rather than declared, so runs
@@ -3812,7 +3822,10 @@ function convertInline(root: Element, ctx: Ctx, baseProps: PropMap, defaults: Bl
     if (charStyle) {
       const display = ctx.charStyleNames.get(charStyle) ?? charStyle;
       ctx.usedCharStyles.add(charStyle);
-      marks.push({ type: 'charStyle', attrs: { name: display } });
+      const mark = { type: 'charStyle', attrs: { name: display } };
+      const own = ctx.resolver.spanTextProps(charStyle);
+      charStyleFonts.set(mark, { fontSize: !!own['fo:font-size'], fontFamily: !!ctx.resolver.fontFamilyOf(own), fontFamilyAsian: !!ctx.resolver.asianFontOf(own) });
+      marks.push(mark);
     }
     if (linkHref) marks.push({ type: 'link', attrs: { href: linkHref } });
     // Ranges overlap, so the run carries every bookmark it is in — plus any point

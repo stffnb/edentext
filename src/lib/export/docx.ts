@@ -818,10 +818,16 @@ function styleLinesToRun(run: Writable<IRunStylePropertiesOptions>, t: TextProps
   else if (st) run.strike = true;
 }
 
+// What a run's character style states, over the formatting its block or cell bakes onto it.
+const charStyleText = (marks: TiptapNode['marks']): TextProps =>
+  resolveStyle(exportSheet, marks?.find((m) => m.type === 'charStyle')?.attrs?.name as string | undefined, 'character').text;
+
 // TipTap marks + textStyle attrs → Word run properties. `force` bakes a cell's
 // presentational formatting (header row, table-style region) onto every run,
 // respecting an explicit fontWeight:normal un-bold.
-function runPropsFromMarks(marks: TiptapNode['marks'] = [], force: TextProps = {}): Writable<IRunStylePropertiesOptions> {
+function runPropsFromMarks(marks: TiptapNode['marks'] = [], baked: TextProps = {}): Writable<IRunStylePropertiesOptions> {
+  const stated = charStyleText(marks);
+  const force = Object.fromEntries(Object.entries(baked).filter(([k]) => stated[k as keyof TextProps] == null)) as TextProps;
   const ts = marks.find((m) => m.type === 'textStyle');
   const props: Writable<IRunStylePropertiesOptions> & { style?: string } = {};
 
@@ -1886,11 +1892,12 @@ function szXml(size: unknown): string {
 
 function txbxRunPropsXml(marks: TiptapNode['marks'] = [], blockLangs: unknown[] = [], block: TiptapNode['attrs'] = {}, rtl = false): string {
   const ts = marks.find((m) => m.type === 'textStyle');
+  const stated = charStyleText(marks);
   const parts: string[] = [];
   // w:rStyle leads w:rPr; the run's own properties below still win, as in the body.
   const cs = marks.find((m) => m.type === 'charStyle')?.attrs?.name;
   if (typeof cs === 'string' && cs) parts.push(`<w:rStyle w:val="${escapeXml(docxCharStyleId(cs))}"/>`);
-  const font = fontPair(ts?.attrs?.fontFamily ?? block?.fontFamily, ts?.attrs?.fontFamilyAsian ?? block?.fontFamilyAsian, screenToDoc);
+  const font = fontPair(ts?.attrs?.fontFamily ?? (stated.fontFamily ? null : block?.fontFamily), ts?.attrs?.fontFamilyAsian ?? (stated.fontFamilyAsian ? null : block?.fontFamilyAsian), screenToDoc);
   if (font) parts.push(rFontsXml(font));
   let bold = markPresent(marks, 'bold');
   const fw = ts?.attrs?.fontWeight;
@@ -1926,7 +1933,7 @@ function txbxRunPropsXml(marks: TiptapNode['marks'] = [], blockLangs: unknown[] 
     const h = hexColor(String(col));
     if (h) parts.push(`<w:color w:val="${h}"/>`);
   }
-  const sz = szXml(ts?.attrs?.fontSize ?? block?.fontSize);
+  const sz = szXml(ts?.attrs?.fontSize ?? (stated.fontSizePt ? null : block?.fontSize));
   if (sz) parts.push(sz);
   const u = marks.find((m) => m.type === 'underline');
   if (u) {

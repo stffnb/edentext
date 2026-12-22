@@ -63,7 +63,7 @@ import { EMPTY_DOC_PROPERTIES, customPropFromDocx, withCustom, withVariables, ty
 import { mergeFieldOfDocx } from '../editor/extensions/mergeField';
 import { clampPageStart, DEFAULT_PAGE_NUMBERING, type PageNumbering } from '../storage/pageNumbering';
 import { citationStyleFromDocx, type CitationStyle } from '../utils/citationStyle';
-import { applyUniformRunFont, FONTLESS_INLINE, dropDefaultAsianFont, smallestRunStrut, fromLine, pairAlignedFrames, sinkOffsetFrames, unnestBoxes, type OdtImportResult } from './odt';
+import { applyUniformRunFont, charStyleFonts, styleSets, FONTLESS_INLINE, dropDefaultAsianFont, smallestRunStrut, fromLine, pairAlignedFrames, sinkOffsetFrames, unnestBoxes, type OdtImportResult } from './odt';
 import { shownSymbol, symbolFieldText, symbolFontsToMarks, type SymbolRef } from '../utils/symbolFonts';
 import { emptyMarkRun, marksBeyond, markSizeOf, ownMarkRun } from '../utils/markRun';
 import { chartDataUrl, docxChartData } from './chart';
@@ -2490,7 +2490,7 @@ function applyAutoSpacing(el: Element, ppr: Element | null, ctx: Ctx, styleId: s
 function keepRunDefault(content: Node[], key: 'fontSize' | 'fontFamily' | 'fontFamilyAsian', value: string): void {
   for (const n of content) {
     if (key === 'fontFamilyAsian' && !ASIAN_SCRIPT_RE.test(n.text ?? '')) continue; // western text shows none of it
-    if (FONTLESS_INLINE.has(n.type)) continue;
+    if (FONTLESS_INLINE.has(n.type) || styleSets(n, key)) continue;
     const ts = (n.marks ??= []).find((m) => m.type === 'textStyle');
     if (!ts) n.marks.push({ type: 'textStyle', attrs: { [key]: value } });
     else if (ts.attrs?.[key] == null) ts.attrs = { ...ts.attrs, [key]: value };
@@ -3088,7 +3088,9 @@ function runMarksOf(r: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockDefa
     : marksFor(props, runDefaults, ours);
   if (charName) {
     ctx.usedCharStyles.add(charId!);
-    marks.push({ type: 'charStyle', attrs: { name: charName } });
+    const mark = { type: 'charStyle', attrs: { name: charName } };
+    charStyleFonts.set(mark, { fontSize: styleRun.sizeHalfPt != null, fontFamily: !!(styleRun.font || styleRun.fontTheme), fontFamilyAsian: !!styleRun.fontEastAsia });
+    marks.push(mark);
   }
   if (linkHref) {
     // Word never paints a hyperlink for being one: the blue is its Hyperlink character

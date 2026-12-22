@@ -5,6 +5,8 @@ import { describe, expect, it } from 'vitest';
 import { strFromU8 } from 'fflate';
 import { docWith, openAndSave } from '../docxAudit';
 import { docxOf } from '../docxFixture';
+import { importDocx } from '../../src/lib/import/docx';
+import { importOdt } from '../../src/lib/import/odt';
 
 const style = (id: string, type: string, rPr: string) => `<w:style w:type="${type}" w:styleId="${id}"><w:name w:val="${id}"/><w:rPr>${rPr}</w:rPr></w:style>`;
 const styles = (lang = 'w:val="en-US" w:eastAsia="de-DE"') => `<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:asciiTheme="minorHAnsi" w:hAnsiTheme="minorHAnsi"/><w:sz w:val="22"/><w:lang ${lang}/></w:rPr></w:rPrDefault></w:docDefaults>`
@@ -22,6 +24,7 @@ async function saves(block: string, css = styles()) {
   return { one: xml(one), two: xml(two), css: [xml(one, 'styles'), xml(two, 'styles')] };
 }
 const runOf = (xml: string, t: string) => (xml.match(/<w:r>.*?<\/w:r>/gs) ?? []).find((r) => r.includes(`>${t}<`)) ?? '';
+const runsOf = (n: any): any[] => (n.type === 'text' ? [n] : (n.content ?? []).flatMap(runsOf));
 
 describe('a DOCX saved twice', () => {
   it('leaves a theme font to the style', async () => {
@@ -45,6 +48,18 @@ describe('a DOCX saved twice', () => {
     const { one, two } = await saves('<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="3000"/></w:tblGrid><w:tr><w:tc><w:tcPr/>'
       + `${p('<w:pStyle w:val="Loud"/>', run('A') + run('M', '<w:rStyle w:val="Mark"/>'))}</w:tc></w:tr></w:tbl>`);
     for (const x of [one, two]) { expect(runOf(x, 'M')).toContain('<w:b/>'); expect(runOf(x, 'M')).toContain('C00000'); }
+  });
+  it.each(['', 'cell'])("keeps a character style's size and font over the block's %s", async (where) => {
+    const css = styles() + style('Big', 'character', '<w:rFonts w:ascii="Courier New" w:hAnsi="Courier New"/><w:sz w:val="40"/>') + style('Quiet', 'paragraph', '<w:rFonts w:ascii="Georgia" w:hAnsi="Georgia"/><w:sz w:val="32"/>');
+    const big = (t: string) => run(t, '<w:rStyle w:val="Big"/>');
+    const body = p('<w:pStyle w:val="Quiet"/>', big('M') + run('A')) + p('<w:rPr><w:rFonts w:ascii="Georgia" w:hAnsi="Georgia"/><w:sz w:val="16"/></w:rPr>', run('B') + run('C', '<w:sz w:val="18"/>') + big('N') + '<w:r><w:br/></w:r>');
+    const d = docWith(where ? `<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="3000"/></w:tblGrid><w:tr><w:tc><w:tcPr/>${body}</w:tc></w:tr></w:tbl>` : body, { styles: css });
+    const bytes = docxOf(d.body, d.parts), docx = await openAndSave(bytes), odt = await openAndSave(bytes, 'odt');
+    for (const doc of [importDocx(bytes), importDocx(docx.bytes), importOdt(odt.bytes)]) {
+      const runs = runsOf(doc.content).map((r) => r.marks ?? []).filter((m) => m.some((x: any) => x.attrs?.name === 'Big'));
+      expect(runs).toHaveLength(2);
+      for (const m of runs) expect(m.map((x: any) => x.type)).toEqual(['charStyle']);
+    }
   });
 });
 
