@@ -9,7 +9,8 @@
   import { tableGeometry, type TableAlign } from '../editor/extensions/tableDistribute';
   import { autofitOf } from '../editor/extensions/tableAutofit';
   import { floatingFrameOf } from '../editor/extensions/tableFloat';
-  import { wrapGap } from '../editor/extensions/image';
+  import { floatFrom, wrapGap } from '../editor/extensions/image';
+  import { frameFrom, type FrameFrom } from './frameCommands';
   import { PX_PER_CM } from '../storage/pageMargins';
   import { columnWidthOf, rowHeightOf, type TablePropertiesTab } from '../editor/extensions/tableProperties';
   import { cellSideIndex } from '../editor/extensions/tableView';
@@ -76,6 +77,12 @@
   // Left and right as the reader sees them; a right-to-left table's cells run mirrored.
   const sideIndex = (i: number) => (editor ? cellSideIndex(editor.view, i) : i);
 
+  // A new reference keeps the table where it stands, as the Position menu does.
+  function measureFrom(from: FrameFrom) {
+    if (!editor || !frame) return;
+    const attrs = floatFrom(editor.view, frame.pos, from) ?? { wrapFromPage: from === 'page', wrapFromBody: from === 'margin' };
+    run((c) => c.setTextBoxAttrs(attrs));
+  }
   function setRule(next: string) {
     if (next === 'auto') run((c) => c.setRowHeight(null));
     else run((c) => c.setRowHeight(row?.cm ?? 0.5, next === 'exact'));
@@ -179,12 +186,13 @@
           </label>
           <label class="row"><span>{t().tableProps.vertical}</span>
             <input type="text" inputmode="decimal" value={num(frame.node.attrs.wrapOffsetY ?? 0)}
-              onchange={(e) => { const v = cmOf(e); if (v != null) run((c) => c.setTextBoxAttrs({ wrapOffsetY: v || null })); }} /><em>{unitSymbol()}</em>
+              onchange={(e) => { const v = cmOf(e); if (v != null) run((c) => c.setTextBoxAttrs({ wrapOffsetY: v || (frame.node.attrs.wrapFromPage || frame.node.attrs.wrapFromBody ? 0 : null) })); }} /><em>{unitSymbol()}</em>
           </label>
           <label class="row newline"><span>{t().tableProps.measuredFrom}</span>
-            <select value={frame.node.attrs.wrapFromPage ? 'page' : 'paragraph'}
-              onchange={(e) => { const page = e.currentTarget.value === 'page'; run((c) => c.setTextBoxAttrs({ wrapFromPage: page, wrapFromBody: false })); }}>
+            <select value={frameFrom(frame.node.attrs)}
+              onchange={(e) => measureFrom(e.currentTarget.value as FrameFrom)}>
               <option value="paragraph">{t().tableProps.fromParagraph}</option>
+              <option value="margin">{t().image.fromMargin}</option>
               <option value="page">{t().tableProps.fromPage}</option>
             </select>
           </label>

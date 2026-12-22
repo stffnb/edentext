@@ -1101,7 +1101,6 @@ const id: Messages = {
     posHorizontal: 'Horizontal',
     posVertical: 'Vertikal',
     posFrom: 'Vertikal dari',
-    posFromNeedsFree: 'Hanya untuk objek di belakang atau di depan teks',
     posNeedsFloat: 'Sejajar dengan teks, objek ikut bergeser bersama teks dan tidak punya posisi sendiri',
     fromParagraph: 'Paragraf',
     fromMargin: 'Margin',

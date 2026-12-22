@@ -1113,7 +1113,6 @@ const ru: Messages = {
     posHorizontal: 'По горизонтали',
     posVertical: 'По вертикали',
     posFrom: 'По вертикали от',
-    posFromNeedsFree: 'Только для объекта за текстом или перед ним',
     posNeedsFloat: 'В строке текста объект движется вместе с текстом и не имеет своей позиции',
     fromParagraph: 'Абзац',
     fromMargin: 'Поле',

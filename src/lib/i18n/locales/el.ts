@@ -1113,7 +1113,6 @@ const el: Messages = {
     posHorizontal: 'Οριζόντια',
     posVertical: 'Κατακόρυφα',
     posFrom: 'Κατακόρυφα από',
-    posFromNeedsFree: 'Μόνο για αντικείμενο πίσω ή μπροστά από το κείμενο',
     posNeedsFloat: 'Στη γραμμή του κειμένου μετακινείται μαζί του και δεν έχει δική του θέση',
     fromParagraph: 'Παράγραφος',
     fromMargin: 'Περιθώριο',
