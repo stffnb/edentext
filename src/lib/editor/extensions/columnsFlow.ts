@@ -156,7 +156,7 @@ function spillsOut(el: HTMLElement, children: HTMLElement[]): boolean {
   const box = el.getBoundingClientRect();
   const last = children[children.length - 1];
   const rects = last ? Array.from(last.getClientRects()) : [];
-  return rects.some((r) => r.bottom > box.bottom + 1 || r.left > box.right - 1);
+  return rects.some((r) => r.bottom > box.bottom + 1 || r.left > box.right - 1 || r.right < box.left + 1);
 }
 
 const isColumnBreak = (el: Element | null | undefined): boolean =>
@@ -275,6 +275,10 @@ function rowBoundaryFree(map: TableMap, r: number): boolean {
   }
   return true;
 }
+
+// The attrs of the part a block goes on with past a page: a break or section start stays with
+// the first part, or every page would open the section again.
+const continued = (block: PMNode) => ({ ...block.attrs, joinPrev: true, sectionBreak: null, breakBefore: null });
 
 // Two adjacent blocks that a page-boundary split made of one: the second carries joinPrev.
 function isJoinedPair(prev: PMNode | undefined, next: PMNode): boolean {
@@ -456,7 +460,7 @@ export const ColumnsFlow = Extension.create({
           if (pos === null) return false;
           const typesAfter = [
             { type: frag.node.type, attrs: frag.node.attrs },
-            { type: block.type, attrs: { ...block.attrs, joinPrev: true } },
+            { type: block.type, attrs: continued(block) },
           ];
           if (!canSplit(editorView.state.doc, pos, 2, typesAfter)) return false;
           dispatchFlow(editorView.state.tr.split(pos, 2, typesAfter));
@@ -489,7 +493,7 @@ export const ColumnsFlow = Extension.create({
           for (let j = 0; j < r; j++) pos += block.child(j).nodeSize;
           const typesAfter = [
             { type: frag.node.type, attrs: frag.node.attrs },
-            { type: block.type, attrs: { ...block.attrs, joinPrev: true } },
+            { type: block.type, attrs: continued(block) },
           ];
           // canSplit refuses any split inside an isolating table; both halves keep rows here.
           const tr = editorView.state.tr;

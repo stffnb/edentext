@@ -15,6 +15,7 @@ import { revealCaretAfterLayout } from '../revealCaret';
 import { emphasisReach } from './emphasisMarks';
 import { parseBorderAttr } from './tableCellBorders';
 import { headerRowCount } from '../../utils/headerRows';
+import { sectionOpenerEl } from '../../utils/sectionOpener';
 import { drawnZoom } from '../../utils/zoom';
 
 export type PageBreakDebugSnapshot = {
@@ -2418,6 +2419,7 @@ export const PageBreaks = Extension.create({
                   inTableCell,
                   // A section's first block breaking the page breaks it before the section.
                   forceBreakBefore: breaks,
+                  sectionStart: !inTableCell && sectionOpenerEl(child) !== null,
                   columnsFragment: {
                     firstBlockNeededPx: Math.max(firstPx, 16),
                     spaceAbovePx: breaks ? parseFloat(getComputedStyle(first!).getPropertyValue('--space-before')) || 0 : 0,
