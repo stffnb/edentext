@@ -1627,12 +1627,11 @@ export function importOdt(bytes: Uint8Array, convertedImages: ConvertedImages = 
   const headerEven = hf.headerLeft ? zoneOf(hf.headerLeft) : differentOddEven ? header : null;
   const footerEven = hf.footerLeft ? zoneOf(hf.footerLeft, true) : differentOddEven ? footer : null;
   const lines = sectionLineNumbering(body, ctx);
-  const decor = withPictureMark(resolver.pageDecor(first), stylesDoc, resolver, ctx);
+  const decor = withPictureMark({ ...resolver.pageDecor(first), border: resolver.pageBorder(first, 'first') }, stylesDoc, resolver, ctx);
   const docLook: Look = { border: decor.border, lineNumbering: lines[0], rtl: geometry?.rtl ?? false };
   const sections = ctx.masterPages.map((name, i) => {
-    // The layout of the pages after the first, where the master hands over to one.
-    const page = resolver.masterPageHF(name).restPage ?? name;
-    const look: Look = { border: resolver.pageDecor(page).border, lineNumbering: lines[i + 1], rtl: sectionRtlOf(name, resolver) };
+    // The look of the pages after the first, where the master hands over to one.
+    const look: Look = { border: resolver.pageBorder(name, 'rest'), lineNumbering: lines[i + 1], rtl: sectionRtlOf(name, resolver) };
     return { ...hfSetOfMasterPage(name, ctx, geometry, docNumFormat, edge), pageNumberStart: ctx.masterPageStarts[i] ?? null, ...ownLook(look, docLook) };
   });
   // A first-page/even zone reserves the band even if its default counterpart is empty. A

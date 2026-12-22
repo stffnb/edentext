@@ -9,7 +9,9 @@ import { strFromU8, unzipSync } from 'fflate';
 import { Editor } from '@tiptap/core';
 import { extensions } from '../src/lib/editor/extensions';
 import { importDocx } from '../src/lib/import/docx';
+import { importOdt } from '../src/lib/import/odt';
 import { buildDocx } from '../src/lib/export/docx';
+import { buildOdt } from '../src/lib/export/odt';
 import { repairContent, repairZones } from '../src/lib/import/repairContent';
 import { adoptLayout, firstSectionOwn, layout, resetLayout } from '../src/lib/storage/pageLayout.svelte';
 import { exportLanguageOf } from '../src/lib/storage/documentLanguage';
@@ -150,10 +152,10 @@ let editor: Editor | null = null;
 globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };
 export type Saved = { files: Record<string, Uint8Array>; warnings: string[] };
 
-/** What App.svelte does between Open and Save, without a layout. */
-export async function openAndSave(bytes: Uint8Array): Promise<Saved & { bytes: Uint8Array }> {
+/** What App.svelte does between Open and Save, without a layout; `bytes` of either format. */
+export async function openAndSave(bytes: Uint8Array, to: 'docx' | 'odt' = 'docx'): Promise<Saved & { bytes: Uint8Array }> {
   editor ??= new Editor({ element: document.createElement('div'), extensions });
-  const r = importDocx(bytes);
+  const r = unzipSync(bytes)['content.xml'] ? importOdt(bytes) : importDocx(bytes);
   const warnings = [...r.warnings];
   const { content, error } = repairContent(r.content, editor.schema);
   const errors: string[] = [];
@@ -172,7 +174,7 @@ export async function openAndSave(bytes: Uint8Array): Promise<Saved & { bytes: U
     sections: [{ ...zones, ...firstSectionOwn() }, ...(r.hfSections ?? []).slice(1)],
   };
   const foldMarks = layout.foldMarks && layout.pageFormat === 'A4' && layout.pageOrientation === 'portrait';
-  const out = await buildDocx(editor.getJSON() as never, layout.pageMargins, layout.pageOrientation, hf as never,
+  const out = await (to === 'odt' ? buildOdt : buildDocx)(editor.getJSON() as never, layout.pageMargins, layout.pageOrientation, hf as never,
     exportLanguageOf(r.language ?? 'en', r.languageOther ?? null, r.languageTag ?? null), layout.pageFormat, r.styles, layout.tabIntervalCm, layout.spacingModel, layout.pageRtl,
     r.notes, r.props, layout.hyphenate, layout.pageNumbering, layout.pageDecor, layout.lineNumbering, r.recordChanges, foldMarks,
     layout.spacingAtPageStart, r.fonts, layout.lineGrid, layout.balanceSpaces, r.recordLock, layout.justifyShrink, layout.justifyBeforeBreak,

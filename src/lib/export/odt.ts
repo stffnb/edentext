@@ -22,7 +22,7 @@ import { isUserField, undeclaredConditionVars, userFieldAsForeign, userFieldDecl
 import { mergeFieldAsForeign } from '../editor/extensions/mergeField';
 import { EMPTY_DOC_PROPERTIES, customPropsOdf, keywordList, type DocProperties } from '../storage/docProperties';
 import { DEFAULT_PAGE_NUMBERING, type PageNumbering } from '../storage/pageNumbering';
-import { EMPTY_PAGE_DECOR, pictureMarkSize, type PageBorder, type PageDecor, type PictureMark, type Watermark } from '../storage/pageDecor';
+import { borderOn, EMPTY_PAGE_DECOR, pictureMarkSize, type PageBorder, type PageDecor, type PictureMark, type Watermark } from '../storage/pageDecor';
 import { FOLD_MARK_MM, PUNCH_MARK_MM, MARK_START_MM, FOLD_MARK_LEN_MM, PUNCH_MARK_LEN_MM, FOLD_MARK_NAME } from '../storage/foldMarks';
 import { DEFAULT_LINE_NUMBERING, type LineNumbering } from '../storage/lineNumbering';
 import { lookOf, type Look } from '../storage/sectionLook';
@@ -4821,17 +4821,19 @@ function rewriteStylesXml(odtBytes: Uint8Array, lang: ExportLanguage | null, pag
   // ODF lays border and padding out *inside* the page margin, shrinking the text area;
   // the editor and Word (w:pgBorders offsetFrom="text") keep the text at the margins and
   // push the border out. Shrink the margins by border + padding so the text stays put.
-  if (decor.border) {
-    const inset = borderInsetCm(decor.border);
-    styles = styles.replace(/<style:page-layout-properties [^>]*/, (m) =>
-      m.replace(/fo:margin-(top|bottom|left|right)="([\d.]+)cm"/g, (_a, side, v) =>
-        `fo:margin-${side}="${Math.max(0, round3(Number(v) - inset))}cm"`));
-  }
+  // One on the first page or the rest alone waits for the pair of masters (applyPagesBorder).
+  const border = decor.border?.pages ? null : decor.border;
+  let borderProps = '';
+  if (border) styles = styles.replace(/<style:page-layout-properties [^>]*/, (m) => {
+    const placed = placePageBorder(m, border, mirrored);
+    borderProps = placed.border;
+    return placed.props;
+  });
 
   // Page background and page border ride the page layout, exactly where LibreOffice
   // keeps them (probed). The border is offset from the text area by fo:padding.
   const decorProps = [
-    pageBorderProps(decor.border),
+    borderProps,
     decor.background ? `fo:background-color="${decor.background}"` : '',
   ].filter(Boolean).join(' ');
   if (decorProps) {
@@ -4868,7 +4870,7 @@ function rewriteStylesXml(odtBytes: Uint8Array, lang: ExportLanguage | null, pag
     const pitchCm = lineGrid.pitchPt / 72 * 2.54;
     styles = styles.replace(/<style:page-layout-properties [^>]*?(?=\/?>)/, (m) => {
       const cm = (a: string) => Number(new RegExp(`fo:${a}="([\\d.]+)cm"`).exec(m)?.[1] ?? 0);
-      const lines = Math.max(1, Math.floor((cm('page-height') - cm('margin-top') - cm('margin-bottom')) / pitchCm));
+      const lines = Math.max(1, Math.floor((cm('page-height') - cm('margin-top') - cm('margin-bottom') - cm('padding-top') - cm('padding-bottom')) / pitchCm));
       return `${m} style:layout-grid-mode="line" style:layout-grid-base-height="${round3(pitchCm)}cm"`
         + ` style:layout-grid-ruby-height="0cm" style:layout-grid-lines="${lines}"`
         + ' style:layout-grid-ruby-below="false" style:layout-grid-print="false" style:layout-grid-display="false"';
@@ -7525,7 +7527,8 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
   // into every master's header after that, so the section pages show it too.
   const withSections = applySectionMasterPages(applySectionText(withHf, looks, shownLines, tableMargins), hf?.sections ?? [], zoneXmlOf, margins, pageFormat, orientation,
     { header: docZones.header, footer: docZones.footer }, { header: headerDist, footer: footerDist }, docLook, tableMargins);
-  const withWatermark = applyFoldMarksOdf(applyPictureMarkOdf(applyWatermarkOdf(hoistPageFramesOdf(withSections), decor.watermark), decor.picture), foldMarks);
+  const withPages = applyPagesBorder(withSections, decor.border, margins.mirrored === true);
+  const withWatermark = applyFoldMarksOdf(applyPictureMarkOdf(applyWatermarkOdf(hoistPageFramesOdf(withPages), decor.watermark), decor.picture), foldMarks);
   const withFonts = applyPictureBulletsOdf(applyEmbeddedFontsOdf(declareReferencedFonts(withWatermark, styles), fonts));
   return zipFinal(applyLineAtLeast(collapseTableBorders(fillScriptSlots(declareLoext(applyOdfVersion(applyDocProperties(applyPageNumberStart(applySpacingModel(withFonts, spacingModel, spacingAtPageStart, balanceSpaces, recordLock, rowHeights.some((r) => r?.includes('row-height=')), justifyShrink, justifyBeforeBreak, restriction, !!margins.gutterTop && !margins.mirrored), pageNumbering.start), props)))))));
 }
@@ -7755,10 +7758,10 @@ function applyHfPostProcess(odtBytes: Uint8Array, margins: PageMargins, zones: R
   return rezipOdt(files);
 }
 
-// Page one framed otherwise than the rest: the Standard master governs it alone, on a layout
+// Page one framed otherwise than the rest, or alone with or without the border: the Standard master governs it alone, on a layout
 // of its own, and hands over to a copy for the rest (LibreOffice's title-page idiom). Page
 // one is a right page, so it shows its first-page zones, else the running ones.
-function splitFirstPageMaster(styles: string, framesFirst: HfFrames): string {
+function splitFirstPageMaster(styles: string, framesFirst: HfFrames | null): string {
   const master = /<style:master-page style:name="Standard"[^>]*?(?:\/>|>[\s\S]*?<\/style:master-page>)/.exec(styles)?.[0];
   const layout = master && /style:page-layout-name="([^"]*)"/.exec(master)?.[1];
   const layoutXml = layout && new RegExp(`<style:page-layout\\b[^>]*style:name="${layout}"[\\s\\S]*?</style:page-layout>`).exec(styles)?.[0];
@@ -7767,15 +7770,17 @@ function splitFirstPageMaster(styles: string, framesFirst: HfFrames): string {
     new RegExp(`<style:${kind}-${suffix}>[\\s\\S]*?</style:${kind}-${suffix}>`).exec(xml)?.[0] ?? null;
   const drop = (xml: string, suffix: string) => xml.replace(new RegExp(`<style:(header|footer)-${suffix}>[\\s\\S]*?</style:\\1-${suffix}>`, 'g'), '');
   const rest = drop(master, 'first').replace('style:name="Standard"', 'style:name="Standard_20_Rest" style:display-name="Standard Rest"');
-  let first = drop(master, 'left');
-  const own = { header: variant(first, 'header', 'first'), footer: variant(first, 'footer', 'first') };
+  const own = { header: variant(master, 'header', 'first'), footer: variant(master, 'footer', 'first') };
+  // A first page that shows the running zones shows the left ones where its number is even.
+  let first = own.header || own.footer ? drop(master, 'left') : master;
   first = drop(first, 'first');
   for (const kind of ['header', 'footer'] as const) {
     const zone = own[kind];
     if (zone) first = first.replace(new RegExp(`<style:${kind}>[\\s\\S]*?</style:${kind}>`), () => zone.replace(/-first>/g, '>'));
   }
   first = first.replace(`style:page-layout-name="${layout}"`, `style:page-layout-name="${layout}First" style:next-style-name="Standard_20_Rest"`);
-  const firstLayout = layoutXml.replace(`style:name="${layout}"`, `style:name="${layout}First"`).replace(
+  const copy = layoutXml.replace(`style:name="${layout}"`, `style:name="${layout}First"`);
+  const firstLayout = !framesFirst ? copy : copy.replace(
     /<style:(header|footer)-style>\s*<style:header-footer-properties\b([^>]*?)\/>\s*<\/style:\1-style>/g,
     (m, kind: 'header' | 'footer', attrs: string) => {
       const minH = Number(/fo:min-height="([\d.]+)cm"/.exec(attrs)?.[1] ?? NaN);
@@ -7922,14 +7927,44 @@ function masterPageXml(name: string, layoutName: string, set: HfSet, zoneXmlOf: 
   return `<style:master-page style:name="${name}" style:page-layout-name="${layoutName}"${next ? ` style:next-style-name="${next}"` : ''}>${body}</style:master-page>`;
 }
 
-// What a page border and its padding take off every page margin (they sit inside it).
-function borderInsetCm(border: PageBorder | null): number {
-  return border ? border.paddingCm + (border.widthPt * 2.54) / 72 : 0;
+// A page border on a page layout's properties: the margins there give way to it and its
+// padding, which ODF lays inside them, so the text stays put. `border` is what to add.
+// One measured from the page's edge has that distance as margin and the rest as padding; a
+// margin or zone nearer the edge than the border pushes it out, the text keeping its place.
+function placePageBorder(props: string, border: PageBorder, mirrored: boolean): { props: string; border: string } {
+  const round3 = (v: number) => Math.round(v * 1000) / 1000;
+  const width = (border.widthPt * 2.54) / 72, gap = border.paddingCm;
+  const margin = (side: string) => Number(new RegExp(`fo:margin-${side}="([\\d.]+)cm"`).exec(props)?.[1] ?? 0);
+  // LibreOffice swaps mirrored margins on left pages but not the paddings (probed), so
+  // there both sides share the padding of the narrower one.
+  const near = (side: string) => (mirrored && (side === 'left' || side === 'right') ? Math.min(margin('left'), margin('right')) : margin(side));
+  const padding = (side: string) => (border.from === 'page' ? Math.max(0, round3(near(side) - width - gap)) : gap);
+  const line = `fo:border="${round3(border.widthPt)}pt ${border.line ?? 'solid'} ${border.color}"`;
+  return {
+    props: props.replace(/fo:margin-(top|bottom|left|right)="([\d.]+)cm"/g, (_m, side: string, v: string) =>
+      `fo:margin-${side}="${Math.max(0, round3(Number(v) - (padding(side) + width)))}cm"`),
+    border: border.from === 'page'
+      ? `${line}${['top', 'bottom', 'left', 'right'].map((side) => ` fo:padding-${side}="${padding(side)}cm"`).join('')} edentext:border-distance="${round3(gap)}cm"`
+      : `${line} fo:padding="${round3(gap)}cm"`,
+  };
 }
 
-function pageBorderProps(border: PageBorder | null): string {
-  const round3 = (v: number) => Math.round(v * 1000) / 1000;
-  return border ? `fo:border="${round3(border.widthPt)}pt ${border.line ?? 'solid'} ${border.color}" fo:padding="${round3(border.paddingCm)}cm"` : '';
+// The first section's border on its first page alone, or on every page but that: the title
+// page pair of masters, the border on the layout of one (a later section's: layoutFor).
+function applyPagesBorder(odtBytes: Uint8Array, border: PageBorder | null, mirrored: boolean): Uint8Array {
+  if (!border?.pages) return odtBytes;
+  const files = unzipSync(odtBytes);
+  if (!files['styles.xml']) return odtBytes;
+  let styles = strFromU8(files['styles.xml']);
+  const layoutOf = (master: string) => new RegExp(`<style:master-page style:name="${master}"[^>]*style:page-layout-name="([^"]*)"`).exec(styles)?.[1];
+  if (!layoutOf('Standard_20_Rest')) styles = splitFirstPageMaster(styles, null);
+  const layout = layoutOf(border.pages === 'first' ? 'Standard' : 'Standard_20_Rest');
+  styles = styles.replace(new RegExp(`(<style:page-layout\\b[^>]*style:name="${layout}"[^>]*>\\s*)(<style:page-layout-properties [^>]*)`), (_m, open: string, props: string) => {
+    const placed = placePageBorder(props, border, mirrored);
+    return open + placed.props.replace('<style:page-layout-properties ', `$& ${placed.border} `.replace('  ', ' '));
+  });
+  files['styles.xml'] = strToU8(styles);
+  return rezipOdt(files);
 }
 
 // The number a section's lines begin at, null where they count on. Every section opens a
@@ -8078,9 +8113,9 @@ function applySectionMasterPages(odtBytes: Uint8Array, sets: HfSet[], zoneXmlOf:
     const paper = set.format || set.orientation ? pageDimsCm(set.format ?? format, set.orientation ?? orientation) : null;
     const numFormat = set.pageNumberFormat ?? null;
     const has = { header: !!(set.header || set.headerFirst || set.headerEven), footer: !!(set.footer || set.footerFirst || set.footerEven) };
-    const { border, rtl } = lookOf(index > 0 ? set : null, docLook);
-    const own = index > 0 && (set.border != null || rtl !== docLook.rtl);
-    const insetCm = borderInsetCm(border);
+    const { border: shown, rtl } = lookOf(index > 0 ? set : null, docLook);
+    const border = borderOn(shown, !!side || first) ? shown : null;
+    const own = index > 0 && (set.border != null || rtl !== docLook.rtl || !!shown?.pages);
     const sameZones = has.header === docZones.header && has.footer === docZones.footer && !distances
       && JSON.stringify(frames ?? null) === JSON.stringify(sets[0]?.frames ?? null);
     if ((!m && !paper && !numFormat && sameZones && !own && !side && !first) || !layoutXml) return layout;
@@ -8103,8 +8138,7 @@ function applySectionMasterPages(odtBytes: Uint8Array, sets: HfSet[], zoneXmlOf:
     let xml = layoutXml.replace(/\s*style:page-usage="[^"]*"/, '')
       .replace(`style:name="${layout}"`, `style:name="${name}"${usage ? ` style:page-usage="${usage}"` : ''}`)
       .replace(/<style:page-layout-properties\b[^>]*>/, (props) => {
-        // The page border and its padding sit inside the margins (rewriteStylesXml).
-        const cm = (v: number) => `${Math.max(0, round3(v - insetCm))}cm`;
+        const cm = (v: number) => `${border ? Math.max(0, v) : Math.max(0, round3(v))}cm`;
         let p = props
           .replace(/fo:margin-top="[^"]*"/, `fo:margin-top="${cm(top.margin)}"`)
           .replace(/fo:margin-bottom="[^"]*"/, `fo:margin-bottom="${cm(bottom.margin)}"`)
@@ -8118,9 +8152,11 @@ function applySectionMasterPages(odtBytes: Uint8Array, sets: HfSet[], zoneXmlOf:
             .replace(/fo:page-height="[^"]*"/, `fo:page-height="${round3(paper.h)}cm"`)
             .replace(/style:print-orientation="[^"]*"/, `style:print-orientation="${paper.w > paper.h ? 'landscape' : 'portrait'}"`);
         }
-        if (own) {
-          const props = [pageBorderProps(border), rtl || docLook.rtl ? `style:writing-mode="${rtl ? 'rl-tb' : 'lr-tb'}"` : ''].filter(Boolean).join(' ');
-          p = p.replace(/\s*(?:fo:(?:border|padding)|style:writing-mode)="[^"]*"/g, '');
+        const placed = border && placePageBorder(p, border, body.mirrored === true);
+        if (placed) p = placed.props;
+        if (own || border?.from) {
+          const props = [placed?.border, rtl || docLook.rtl ? `style:writing-mode="${rtl ? 'rl-tb' : 'lr-tb'}"` : ''].filter(Boolean).join(' ');
+          p = p.replace(/\s*(?:fo:(?:border|padding(?:-\w+)?)|edentext:border-distance|style:writing-mode)="[^"]*"/g, '');
           if (props) p = p.replace('<style:page-layout-properties ', `<style:page-layout-properties ${props} `);
         }
         // The page-number format rides the layout, which is where LibreOffice keeps it.
@@ -8147,7 +8183,8 @@ function applySectionMasterPages(odtBytes: Uint8Array, sets: HfSet[], zoneXmlOf:
     // master is a right page in LibreOffice, with a blank one between any two.
     const side = index > 0 && set.startsOn ? (set.startsOn === 'odd' ? 'right' : 'left') : null;
     // A first page with a setup of its own is a master of its own too (LibreOffice's title page).
-    const first = !!(set.marginsFirst || set.distancesFirst || set.framesFirst);
+    // So is one that alone shows the border, or alone does not.
+    const first = !!(set.marginsFirst || set.distancesFirst || set.framesFirst || lookOf(set, docLook).border?.pages);
     if (side || first) {
       pages.push(masterPageXml(name, layoutFor(index, set, side, first), set, zoneXmlOf, side ?? 'first', `${name}c`));
       pages.push(masterPageXml(`${name}c`, layoutFor(index, set, null), set, zoneXmlOf, 'rest'));
