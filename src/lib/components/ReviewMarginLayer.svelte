@@ -26,6 +26,7 @@
   import CommentCard from './CommentCard.svelte';
   import CommentComposer from './CommentComposer.svelte';
   import RevisionCard from './RevisionCard.svelte';
+  import { drawnZoom } from '../utils/zoom';
 
   // The margin balloons both word processors draw beside the page: one card per comment
   // and per recorded change, at the height of the line it belongs to, with a dashed
@@ -230,7 +231,7 @@
     const rect = dom.getBoundingClientRect();
     // Client rects are in zoom-scaled screen space; page boxes and this layer's own
     // coordinates are unscaled document px, so divide the scale back out.
-    const scale = dom.offsetWidth ? rect.width / dom.offsetWidth : 1;
+    const scale = drawnZoom(dom);
 
     const out: Balloon[] = [];
     const add = (from: number, to: number, part: Omit<Balloon, 'page' | 'want' | 'anchorX' | 'anchorY' | 'left'>) => {

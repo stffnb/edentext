@@ -4,6 +4,7 @@
   import { coordsAt } from '../editor/extensions/overlay';
   import type { Editor } from '@tiptap/core';
   import { cmToPx, type PageMargins } from '../storage/pageMargins';
+  import { drawnZoom } from '../utils/zoom';
   import { commentIdAt } from '../editor/extensions/comment';
   import { revisionIdAt } from '../editor/extensions/trackChanges';
   import { authorColor, authorColors } from '../editor/authorColors';
@@ -88,7 +89,7 @@
     const rect = dom.getBoundingClientRect();
     // Client rects are in zoom-scaled screen space; page boxes and this layer's own
     // coordinates are unscaled document px, so divide the scale back out.
-    const scale = dom.offsetWidth ? rect.width / dom.offsetWidth : 1;
+    const scale = drawnZoom(dom);
     const origin = rect.top;
     const out: Bar[] = [];
     for (const r of ranges) {

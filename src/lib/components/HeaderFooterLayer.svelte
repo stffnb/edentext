@@ -332,8 +332,8 @@
     dom.style.overflowAnchor = 'none';
     return dom;
   }
-  // A zone lies outside the body's host, so it takes the page's direction itself; set
-  // on change only, as the host's is (Editor.svelte pageDir).
+  // A zone lies outside the body's host, so it takes the document's direction itself, which a
+  // block's own `dir` is relative to in every section; set on change only (Editor.svelte pageDir).
   function pageDir(node: HTMLElement, rtl: boolean) {
     const set = (on: boolean) => node.setAttribute('dir', on ? 'rtl' : 'ltr');
     set(rtl);

@@ -73,7 +73,7 @@ import { asTextWarp } from '../utils/textWarp';
 import { deobfuscateOdttf, type EmbeddedFont } from '../fonts/embeddedFonts';
 import { cellPaddingAttr, DEFAULT_CELL_PADDING, type CellPadding } from '../editor/extensions/tableCellPadding';
 import { fromWriterFormula } from '../utils/tableFormula';
-import { cellRawKeys, keyTableRaw, readTableRaw, rowRawKeys, tableRawKeys, type TableRawEl } from '../utils/docxTableRaw';
+import { cellRawKeys, keyTableRaw, movedFrameRaw, readTableRaw, rowRawKeys, tableRawKeys, type TableRawEl } from '../utils/docxTableRaw';
 import { cellFormatFromCode, type CellFormat } from '../utils/cellFormat';
 import { foldSeqChapters, seqCategoryFromName, seqOwnName } from '../editor/extensions/caption';
 import { foldChapterNames, styleRefDisplay } from '../utils/chapterField';
@@ -81,11 +81,12 @@ import type { CrossRefFormat } from '../editor/extensions/crossReference';
 import type { IndexKind, TocEntry } from '../editor/extensions/tableOfContents';
 import { cleanIndexEntry, parseIndexPages } from '../editor/extensions/indexEntry';
 import { bibTypeFromDocx, DOCX_BIB_FIELD, type BibSource } from '../editor/extensions/bibliographyEntry';
-import { normalizePageDecor, type PageDecor } from '../storage/pageDecor';
+import { normalizePageDecor, readBorder, type PageBorder, type PageDecor } from '../storage/pageDecor';
+import { ownLook, type Look, type OwnLook } from '../storage/sectionLook';
 import { DEFAULT_LINE_NUMBERING, normalizeLineNumbering, type LineNumbering } from '../storage/lineNumbering';
 import { DEFAULT_LINE_GRID, normalizeLineGrid, type LineGrid } from '../storage/lineGrid';
 import { clampColumnGap, MAX_COLUMN_COUNT } from '../editor/extensions/columns';
-import { firstGapCm, storeColumnWidths } from '../utils/columnWidths';
+import { cmToTwips, firstGapCm, storeColumnWidths } from '../utils/columnWidths';
 import { astToLatex } from '../math/latex';
 import { parseOmml, OMML_NS, type LimDefaults } from '../math/omml';
 import { borderValue, type BorderLine } from '../editor/extensions/tableCellBorders';
@@ -146,8 +147,10 @@ type Ctx = {
   textHeightCm: number;
   // The section's own direction: a block declaring the same one is inheriting, not
   // formatted, so only a block that differs carries a `dir` attr.
+  // The document's direction, its first section's: every block's `dir` is against it, a
+  // block in a section of the other direction included.
   pageRtl: boolean;
-  // Whether a paragraph declaring no direction takes the section's; see sectionDirOnly.
+  // Whether a paragraph declaring no direction takes the document's; see sectionDirOnly.
   sectionDir: boolean;
   // Whether the producer marks an item's further paragraph with numId 0; see continuedLevel.
   furtherMarked: boolean;
@@ -421,11 +424,15 @@ export function importDocx(bytes: Uint8Array, convertedImages: ConvertedImages =
     warnings.add(WARN.embeddedPartsRemoved);
   }
 
+  // Mid-body sectPr paragraphs delimit sections; a section whose w:cols declares
+  // more than one column becomes a columns node (the trailing group is described
+  // by the body-final sectPr, covering whole-document multi-column files).
+  const groups = splitBodySections(list(body.children));
   const sectPr = fc(body, 'sectPr');
   const contentWidthCm = sectionContentWidthCm(sectPr);
   const leftMarginCm = twipToCm(sideMarginsTw(sectPr).left);
   const rightMarginCm = twipToCm(sideMarginsTw(sectPr).right);
-  const ctx: Ctx = { styles, styleNames, usedStyles: new Set(), charStyleNames, usedCharStyles: new Set(), warnings, files, rels: parseRels(files['word/_rels/document.xml.rels']), imageCache: new Map(), convertedImages, listCounters: new Map(), listOverridden: new Set(), headingNumPr: new Map(), bodyNumLevels: new Set(), usedListStyles: new Map(), contentWidthCm, leftMarginCm, rightMarginCm, ...sectionHeightsCm(sectPr), pageRtl: sectPrRtl(sectPr), sectionDir: sectionDirOnly(files, styles), furtherMarked: furtherMarked(files), mainLang: docLangs.main, hyphenate: docSetting(files, 'autoHyphenation'), mathJc: docMathJc(files), mathLims: docMathLims(files), tableStyleYields: !(compatSetting(files, 'overrideTableStyleFontSizeAndJustification') ?? wordCompatMode(files) >= 15), compatMode: wordCompatMode(files), accents: themeAccents(themeDoc), themeColors: theme, themeLineWidths: Array.from(themeDoc?.getElementsByTagNameNS(A, 'lnStyleLst')[0]?.children ?? [], (ln) => (Number(ln.getAttribute('w')) || 12700) / 12700), openBookmarks: new Map(), pointBookmarks: new Set(), openComments: new Map(), commentDefs: docxComments(files), moveNames: moveNames(body), bibSources: docxSources(files), citationStyle: docxCitationStyle(files), notes: [], noteParts: {
+  const ctx: Ctx = { styles, styleNames, usedStyles: new Set(), charStyleNames, usedCharStyles: new Set(), warnings, files, rels: parseRels(files['word/_rels/document.xml.rels']), imageCache: new Map(), convertedImages, listCounters: new Map(), listOverridden: new Set(), headingNumPr: new Map(), bodyNumLevels: new Set(), usedListStyles: new Map(), contentWidthCm, leftMarginCm, rightMarginCm, ...sectionHeightsCm(sectPr), pageRtl: sectPrRtl(groups[0].sectPr ?? sectPr), sectionDir: sectionDirOnly(files, styles), furtherMarked: furtherMarked(files), mainLang: docLangs.main, hyphenate: docSetting(files, 'autoHyphenation'), mathJc: docMathJc(files), mathLims: docMathLims(files), tableStyleYields: !(compatSetting(files, 'overrideTableStyleFontSizeAndJustification') ?? wordCompatMode(files) >= 15), compatMode: wordCompatMode(files), accents: themeAccents(themeDoc), themeColors: theme, themeLineWidths: Array.from(themeDoc?.getElementsByTagNameNS(A, 'lnStyleLst')[0]?.children ?? [], (ln) => (Number(ln.getAttribute('w')) || 12700) / 12700), openBookmarks: new Map(), pointBookmarks: new Set(), openComments: new Map(), commentDefs: docxComments(files), moveNames: moveNames(body), bibSources: docxSources(files), citationStyle: docxCitationStyle(files), notes: [], noteParts: {
     footnote: noteParts(files, 'footnotes', 'footnote'),
     endnote: noteParts(files, 'endnotes', 'endnote'),
   }, noteBookmarks: new Map() };
@@ -435,10 +442,6 @@ export function importDocx(bytes: Uint8Array, convertedImages: ConvertedImages =
     if (np) ctx.bodyNumLevels.add(`${np.numId}:${np.ilvl}`);
   }
 
-  // Mid-body sectPr paragraphs delimit sections; a section whose w:cols declares
-  // more than one column becomes a columns node (the trailing group is described
-  // by the body-final sectPr, covering whole-document multi-column files).
-  const { groups, midSectPrs } = splitBodySections(list(body.children));
   ctx.bodyField = newBodyField();
   const finalSectPr = fc(body, 'sectPr');
   const blocks: Node[] = [];
@@ -448,9 +451,16 @@ export function importDocx(bytes: Uint8Array, convertedImages: ConvertedImages =
   // group shares the previous one's header/footer set. One naming zones of its own opens one.
   const ownZones = (sect: Element | null | undefined) => !!sect
     && (fcAll(sect, 'headerReference').length > 0 || fcAll(sect, 'footerReference').length > 0);
-  const colsOnly = groups.map((g, gi) => gi > 0
-    && !sectionStartsNewPage(g.sectPr ?? finalSectPr) && !ownZones(g.sectPr ?? finalSectPr)
-    && JSON.stringify(groupCols[gi]) !== JSON.stringify(groupCols[gi - 1]));
+  // So does one with a border, line numbers or a direction the section it stands in has not.
+  const looks = groups.map((g) => sectionLook(g.sectPr ?? finalSectPr, files));
+  let lead = 0;
+  const colsOnly = groups.map((g, gi) => {
+    const only = gi > 0
+      && !sectionStartsNewPage(g.sectPr ?? finalSectPr) && !ownZones(g.sectPr ?? finalSectPr)
+      && JSON.stringify(groupCols[gi]) !== JSON.stringify(groupCols[gi - 1]) && goesOnLooking(looks[gi], looks[lead]);
+    if (!only) lead = gi;
+    return only;
+  });
   // Whether each group could be marked. The marker is ordinal — the editor counts the
   // blocks carrying it to index the header/footer sets — so a group that carries none
   // must drop its set too, or every later section would render the one before it.
@@ -514,16 +524,18 @@ export function importDocx(bytes: Uint8Array, convertedImages: ConvertedImages =
   // matter is roman is not a roman document, and vice versa.
   const docNumbering = docxPageNumbering(groups[0]?.sectPr ?? finalSectPr);
   const notes = docNoteSettings(files);
+  const ownLooks = looks.filter((_, gi) => !colsOnly[gi] && marked[gi]);
   const hfSections = sectionHfSets(
     groups.filter((_, gi) => !colsOnly[gi] && marked[gi]).map((g) => g.sectPr ?? finalSectPr), ctx, oddEven,
-    { ...docPaper, numFormat: docNumbering.format, mirrored, notes });
+    { ...docPaper, numFormat: docNumbering.format, mirrored, notes })
+    .map((s, i) => (i ? { ...s, ...laterLook(ownLooks[i], looks[0]) } : s));
   const first = hfSections[0];
   // A first-page/even zone reserves the header/footer band even when its default is empty;
   // the distance is document-wide, so any section having one is enough.
   const hasHeader = hfSections.some((s) => s.header || (s.differentFirstPage && s.headerFirst) || (s.differentOddEven && s.headerEven));
   const hasFooter = hfSections.some((s) => s.footer || (s.differentFirstPage && s.footerFirst) || (s.differentOddEven && s.footerEven));
   const protection = docProtection(files);
-  const decor = docxPageDecor(docDoc, finalSectPr, files,
+  const decor = docxPageDecor(docDoc, looks[0].border, files,
     shownHeaderParts([...groups.map((g) => g.sectPr), finalSectPr], ctx, oddEven), convertedImages);
 
   const result: OdtImportResult = {
@@ -531,9 +543,9 @@ export function importDocx(bytes: Uint8Array, convertedImages: ConvertedImages =
     styles: collectStyleSheet(ctx),
     notes,
     margins: withMirror(first.margins ?? sect.margins, mirrored),
-    rtl: sectPrRtl(finalSectPr),
+    rtl: looks[0].rtl,
     decor,
-    lineNumbering: docxLineNumbering(finalSectPr),
+    lineNumbering: looks[0].lineNumbering,
     // The first section's, as the margins and the paper are.
     lineGrid: docxLineGrid(groups[0]?.sectPr ?? finalSectPr),
     foldMarks: docxFoldMarks(files),
@@ -555,7 +567,7 @@ export function importDocx(bytes: Uint8Array, convertedImages: ConvertedImages =
     justifyShrink: ctx.compatMode >= 15,
     justifyBeforeBreak: !docSetting(files, 'doNotExpandShiftReturn'),
     // A page border holds its own w:bordersDoNotSurround*; without one they are only carried.
-    docxCompat: [...docCompatSwitches(files, ctx.compatMode).filter((e) => !(decor.border && e.startsWith('bordersDoNotSurround'))), ...docFontEntries(files)],
+    docxCompat: [...docCompatSwitches(files, ctx.compatMode).filter((e) => !(ownLooks.some((l) => l.border) && e.startsWith('bordersDoNotSurround'))), ...docFontEntries(files)],
     docxProtection: protection,
     header: first.header,
     footer: first.footer,
@@ -1189,7 +1201,7 @@ function convertBlocks(children: Element[], ctx: Ctx, kind: BlockKind, boldByDef
           // continues the list before it where that one ends on the numId's count.
           const count = ctx.listCounters.get(ctx.styles.counterKey(num.numId))?.get(0);
           const prev = lastOrdered as Ordered | null;
-          if (ilvl === 0 && num.ilvl > 0 && list.type === 'orderedList' && count != null && prev && sameCount(ctx, prev.numId, num.numId)
+          if (ilvl === 0 && num.ilvl > 0 && list.type === 'orderedList' && count != null && prev && ctx.styles.sameList(prev.numId, num.numId)
             && listStart(prev.list.attrs?.start, ctx.styles.level(prev.numId, 0).start ?? 1) + labelledItems(prev.list) - 1 === count) {
             list.attrs = { ...(list.attrs ?? {}), start: count + 1, continueNumbering: true };
           }
@@ -1209,7 +1221,7 @@ function convertBlocks(children: Element[], ctx: Ctx, kind: BlockKind, boldByDef
           // Word counts the numId on wherever it resumes: the editor's continuation does
           // the same while the list before it shares that count and ends right before.
           const prev = lastOrdered as Ordered | null;
-          if (stack.length === 1 && prev && sameCount(ctx, prev.numId, num.numId)
+          if (stack.length === 1 && prev && ctx.styles.sameList(prev.numId, num.numId)
             && listStart(prev.list.attrs?.start, ctx.styles.level(prev.numId, 0).start ?? 1) + labelledItems(prev.list) === number) {
             targetList.attrs.continueNumbering = true;
           }
@@ -1307,18 +1319,17 @@ function convertBlocks(children: Element[], ctx: Ctx, kind: BlockKind, boldByDef
   for (let i = floatBoxes.length - 1; i >= 0; i--) {
     const { box, at } = floatBoxes[i];
     const host = out[at];
-    if (host && (host.type === 'paragraph' || host.type === 'heading')) host.content = [box, ...(host.content ?? [])];
+    if (host && (host.type === 'paragraph' || host.type === 'heading')) {
+      host.content = [kind === 'body' ? besideIndent(box, host, ctx) : box, ...(host.content ?? [])];
+    }
     else out.splice(at, 0, { type: 'paragraph', content: [box] });
   }
   return out;
 }
 
-// Word numbering is document-global per numId: a level keeps counting across intervening
-// non-list paragraphs (which split the list into separate nodes here) and resets its deeper
-// levels whenever a shallower level advances. Returns this item's number.
-const sameCount = (ctx: Ctx, a: number, b: number) => ctx.styles.counterKey(a) === ctx.styles.counterKey(b);
-
-// A numId's w:startOverride restarts the shared count where that numId first numbers the level.
+// This item's number. A level counts on document-wide, across paragraphs that split its list
+// into separate nodes here, until a shallower level advances; a numId's w:startOverride
+// restarts the shared count where that numId first numbers the level.
 function nextListNumber(ctx: Ctx, numId: number, ilvl: number): number {
   const key = ctx.styles.counterKey(numId);
   let per = ctx.listCounters.get(key);
@@ -1942,7 +1953,7 @@ function outlineFromDocx(ctx: Ctx): OutlineNumbering | null {
       prefix: holders.length ? text.slice(0, holders[0].index) : '',
       suffix: (last ? text.slice((last.index ?? 0) + 2) : '') + (def.suffix === 'space' ? ' ' : ''),
       displayLevels: Math.max(1, holders.length),
-      start: def.start ?? 1,
+      start: ctx.styles.startOverride(np!.numId, np!.ilvl) ?? def.start ?? 1,
       ...(def.legal ? { legal: true } : {}),
       ...(def.carried ? { docx: def.carried } : {}),
       ...(labelText && Object.keys(labelText).length ? { labelText } : {}),
@@ -5441,7 +5452,9 @@ function unbakeRegionColor(nodes: Node[], color: string): void {
 function floatingTableBox(tbl: Element, ctx: Ctx): Node | null {
   const pos = fc(fc(tbl, 'tblPr'), 'tblpPr');
   if (!pos) return null;
-  const widthCm = floatTableWidthCm(tbl, ctx.contentWidthCm);
+  // In a columns section it stands in, and measures against, a column.
+  const textCm = ctx.zone ? ctx.contentWidthCm : columnWidthCm(ctx);
+  const widthCm = floatTableWidthCm(tbl, textCm);
   if (!widthCm) return null;
   const outerCm = ctx.contentWidthCm;
   // The table fills its frame, so what margins it declares are measured against that.
@@ -5450,18 +5463,18 @@ function floatingTableBox(tbl: Element, ctx: Ctx): Node | null {
   ctx.framedTable = tbl;
   try { table = convertTable(tbl, ctx); } finally { ctx.contentWidthCm = outerCm; }
   if (!table) return null;
-  const xCm = twipToCm(intAttr(pos, W, 'tblpX') ?? 0);
+  const { side: wrap, xCm } = floatTableX(pos, widthCm, textCm, ctx);
   const attrs: Record<string, unknown> = {
     width: framePx(cmToPx(widthCm)),
     // The wrap names the side the frame sits on; text flows on the open one.
-    wrap: xCm + widthCm / 2 <= outerCm / 2 ? 'left' : 'right',
+    wrap,
     // No ring of its own: the cells' own margins are the whole inset a table has. Nor
     // an outline or a fill — only the table's own borders and shading are drawn.
     paddingCm: 0,
     strokeColor: null,
     fillColor: null,
   };
-  if (Math.abs(xCm) > 0.01) attrs.wrapOffset = round2(xCm);
+  if (xCm != null && Math.abs(xCm) > 0.01) attrs.wrapOffset = round2(xCm);
   const yCm = twipToCm(intAttr(pos, W, 'tblpY') ?? 0);
   // w:vertAnchor names what the offset counts from: the page, or the text it rides.
   if (pos.getAttributeNS(W, 'vertAnchor') === 'page') {
@@ -5475,6 +5488,34 @@ function floatingTableBox(tbl: Element, ctx: Ctx): Node | null {
   const raw = table.attrs?.docxRaw as TableRawEl[] | undefined;
   if (raw) table.attrs!.docxRaw = keyTableRaw(raw, tableRawKeys(table, attrs));
   return { type: 'textBox', attrs, content: [table] };
+}
+
+// Where a floating table stands across the page: its left edge from the text column's, null
+// flush with `side`. A w:tblpXSpec wins over w:tblpX; inside and outside are read as on an
+// odd page, and a file naming no w:horzAnchor means the column.
+function floatTableX(pos: Element, widthCm: number, textCm: number, ctx: Ctx): { side: 'left' | 'right'; xCm: number | null } {
+  const at = (name: string) => pos.getAttributeNS(W, name) ?? '';
+  const share = ({ left: 0, inside: 0, center: 0.5, right: 1, outside: 1 } as Record<string, number>)[at('tblpXSpec')];
+  const page = at('horzAnchor') === 'page';
+  // The margins of a columns section hold all its columns, a wide table's whole room.
+  const inColumn = widthCm <= textCm + 0.005 && textCm < ctx.contentWidthCm;
+  const area = page ? ctx.leftMarginCm + ctx.contentWidthCm + ctx.rightMarginCm : at('horzAnchor') === 'margin' && !inColumn ? ctx.contentWidthCm : textCm;
+  let xCm = (share != null ? (area - widthCm) * share : twipToCm(intAttr(pos, W, 'tblpX') ?? 0)) - (page ? ctx.leftMarginCm : 0);
+  // A header's frame placed on the page has no side to stand flush with.
+  if (share === 1 && area === textCm && !(ctx.zone && at('vertAnchor') === 'page')) return { side: 'right', xCm: null };
+  // Which column holds the anchor is not known here: one that fits stays inside its own.
+  if (inColumn && page) xCm = Math.min(xCm, textCm - widthCm);
+  return { side: textCm < ctx.contentWidthCm || xCm + widthCm / 2 <= textCm / 2 + 0.005 ? 'left' : 'right', xCm };
+}
+
+// A frame with no x of its own stands at its paragraph's text edge, a floating table at the
+// column's: beside an indent it takes an x, and one at the indent (as the export writes it) none.
+function besideIndent(box: Node, host: Node, ctx: Ctx): Node {
+  const a = box.attrs!, right = a.wrap === 'right', indent = host.attrs?.[right ? 'indentRight' : 'indent'];
+  const room = ctx.contentWidthCm - Number(a.width) * 2.54 / 96, edge = right ? room - Number(indent) : Number(indent);
+  if (typeof indent !== 'number' || !indent || (right && ctx.sectionCols)) return box;
+  if (typeof a.wrapOffset !== 'number') return movedFrameRaw(box, { ...a, wrapOffset: right ? round2(room) : 0 });
+  return Math.abs(a.wrapOffset - edge) < 0.015 ? movedFrameRaw(box, { ...a, wrapOffset: null }) : box;
 }
 
 // w:tblW w:type="pct" is a share of the text width — fiftieths of a percent, or a
@@ -5741,7 +5782,7 @@ function buildTable(tbl: Element, ctx: Ctx): Node | null {
   const drawnSides = !bidiVisual && ctx.sectionDir && ctx.pageRtl;
   const rtl = bidiVisual ? onOff(bidiVisual) : drawnSides;
   if (drawnSides) for (const row of rows) for (const cell of row.content ?? []) swapCellSides(cell.attrs!);
-  const attrs: Record<string, unknown> = { ...(tableMargins(tbl, useWeights, ctx, padBase[3], rtl && !drawnSides) ?? {}) };
+  const attrs: Record<string, unknown> = { ...(tableMargins(tbl, useWeights, ctx, padBase[3], rtl && !drawnSides, rtl ? null : flowFloatPos(tbl, ctx)) ?? {}) };
   if (pad) attrs.cellPadding = pad;
   if (drawnSides) swapCellSides(attrs);
   // Cell margins are drawn sides even in a mirrored table, unlike its borders.
@@ -5787,7 +5828,10 @@ const drawsShading = (e: TableRawEl) => !/^(clear|nil)$/.test(e.a!.val) || /^(?!
 function keptOfTable({ n, a = {} }: TableRawEl): boolean {
   if (n === 'tblCellSpacing') return parseFloat(a.w) !== 0 && /^(dxa|pct)$/.test(a.type ?? 'dxa');
   if (n === 'shd') return !/^(clear|nil)$/.test(a.val) || /^(?!auto)/.test(a.fill ?? 'auto');
-  return n !== 'tblpPr' || a.horzAnchor !== 'margin' || !/^(text|page)$/.test(a.vertAnchor ?? '') || !!a.tblpXSpec || !!a.tblpYSpec;
+  // The export writes a place in whole hundredths of a centimetre, with one gap on both sides.
+  const exact = ['tblpX', 'tblpY', 'topFromText', 'bottomFromText', 'leftFromText'].every((k) => a[k] === String(Math.round(cmToTwips(round2(twipToCm(Number(a[k])))))));
+  return n !== 'tblpPr' || a.horzAnchor !== 'margin' || !/^(text|page)$/.test(a.vertAnchor ?? '') || !!a.tblpXSpec || !!a.tblpYSpec
+    || !exact || a.leftFromText !== a.rightFromText;
 }
 
 // A cell's (or table's) left and right borders and margins change places.
@@ -5816,18 +5860,23 @@ function docxTableLook(tblPr: Element | null): string | null {
   });
 }
 
+// The place of a floating table that stays in the flow, as every one in a cell does.
+const flowFloatPos = (tbl: Element, ctx: Ctx) => (ctx.framedTable === tbl ? null : fc(fc(tbl, 'tblPr'), 'tblpPr'));
+
 // A table narrower than the text: w:tblInd indents its leading edge (the right one when
 // `mirrored`) unless w:jc centres it or sets it at the trailing edge; the width is the grid
 // or w:tblW. Below compatMode 15 a declared indent is to the cell's text (tblIndIsToText).
-function tableMargins(tbl: Element, weights: number[] | null, ctx: Ctx, leftPadCm: number, mirrored = false): { marginLeft?: number; marginRight?: number; align?: string } | null {
+function tableMargins(tbl: Element, weights: number[] | null, ctx: Ctx, leftPadCm: number, mirrored = false, float: Element | null = null): { marginLeft?: number; marginRight?: number; align?: string } | null {
   const tblPr = fc(tbl, 'tblPr');
   const content = ctx.contentWidthCm;
   const dxa = (el: Element | null) => (el?.getAttributeNS(W, 'type') ?? 'dxa') === 'dxa' ? intAttr(el, W, 'w') : null;
   // Only a declared w:tblInd (direct or the named table style's) is to the text (probed).
   const tblInd = fc(tblPr, 'tblInd') ?? ctx.styles.tableInd(fc(tblPr, 'tblStyle') && wVal(fc(tblPr, 'tblStyle')!));
-  const indent = twipToCm(dxa(tblInd) ?? 0) - (ctx.compatMode < 15 && tblInd ? leftPadCm : 0);
+  const spec = float?.getAttributeNS(W, 'tblpXSpec');
+  const at = spec || float?.getAttributeNS(W, 'horzAnchor') === 'page' ? 0 : intAttr(float, W, 'tblpX');
+  const indent = float ? twipToCm(at ?? 0) : twipToCm(dxa(tblInd) ?? 0) - (ctx.compatMode < 15 && tblInd ? leftPadCm : 0);
   const jcEl = fc(tblPr, 'jc');
-  const jc = jcEl ? wVal(jcEl) : null;
+  const jc = float ? (spec === 'outside' ? 'right' : spec || null) : jcEl ? wVal(jcEl) : null;
   const declared = dxa(fc(tblPr, 'tblW'));
   const pct = tblWidthFraction(fc(tblPr, 'tblW'));
   // A floating table's frame has taken the share already.
@@ -5900,12 +5949,8 @@ function sectionHeightsCm(sect: Element | null): { pageHeightCm: number; textHei
 // Split body children into sections: a <w:p> whose pPr carries a sectPr ends the
 // group before it (dropped unless it holds a run, also one inside a revision or field).
 // The trailing group has sectPr null — the caller pairs it with the body-final <w:sectPr>.
-function splitBodySections(children: Element[]): {
-  groups: { els: Element[]; sectPr: Element | null }[];
-  midSectPrs: Element[];
-} {
+function splitBodySections(children: Element[]): { els: Element[]; sectPr: Element | null }[] {
   const groups: { els: Element[]; sectPr: Element | null }[] = [];
-  const midSectPrs: Element[] = [];
   let els: Element[] = [];
   for (const el of children) {
     if (el.namespaceURI === W && el.localName === 'sectPr') continue; // body-final
@@ -5913,14 +5958,13 @@ function splitBodySections(children: Element[]): {
     if (sectPr) {
       if (el.localName !== 'p' || el.getElementsByTagNameNS(W, 'r').length) els.push(el);
       groups.push({ els, sectPr });
-      midSectPrs.push(sectPr);
       els = [];
       continue;
     }
     els.push(el);
   }
   groups.push({ els, sectPr: null });
-  return { groups, midSectPrs };
+  return groups;
 }
 
 // The sectPr that ends a body child. A block-level w:sdt can hold the end of a section
@@ -5938,26 +5982,57 @@ function closingSectPr(el: Element): Element | null {
 // section, and the watermark as a VML fontwork shape in a header part — the same three
 // places LibreOffice writes them (probed).
 function docxPageDecor(
-  docDoc: Document, sectPr: Element | null, files: Record<string, Uint8Array>, headers: Set<string>, converted: ConvertedImages,
+  docDoc: Document, border: PageBorder | null, files: Record<string, Uint8Array>, headers: Set<string>, converted: ConvertedImages,
 ): PageDecor {
   const bg = fc(docDoc.documentElement, 'background')?.getAttributeNS(W, 'color');
+  return normalizePageDecor({
+    background: bg && bg !== 'auto' ? `#${bg}` : null,
+    border,
+    watermark: docxWatermark(files, headers),
+    picture: docxPictureMark(files, headers, converted),
+  });
+}
+
+function docxPageBorder(sectPr: Element | null, files: Record<string, Uint8Array>): PageBorder | null {
   const borders = fc(sectPr, 'pgBorders');
   const top = borders ? fc(borders, 'top') : null;
   const sz = top ? intAttr(top, W, 'sz') : null;
   const line = top ? docxBorderLine(top) : null;
   const color = top?.getAttributeNS(W, 'color');
-  return normalizePageDecor({
-    background: bg && bg !== 'auto' ? `#${bg}` : null,
-    // w:sz is eighths of a point, w:space whole points from the text.
-    border: sz && top && line && wVal(top) !== 'none'
-      ? { widthPt: line.widthPt, line: line.line,
-          color: color && color !== 'auto' ? `#${color}` : '#000000',
-          paddingCm: Math.round(((intAttr(top, W, 'space') ?? 0) / 72) * 2.54 * 100) / 100,
-          skipHeader: docSetting(files, 'bordersDoNotSurroundHeader'), skipFooter: docSetting(files, 'bordersDoNotSurroundFooter') }
-      : null,
-    watermark: docxWatermark(files, headers),
-    picture: docxPictureMark(files, headers, converted),
-  });
+  // w:sz is eighths of a point, w:space whole points from the text.
+  return sz && top && line && wVal(top) !== 'none'
+    ? readBorder({ widthPt: line.widthPt, line: line.line,
+        color: color && color !== 'auto' ? `#${color}` : '#000000',
+        paddingCm: Math.round(((intAttr(top, W, 'space') ?? 0) / 72) * 2.54 * 100) / 100,
+        skipHeader: docSetting(files, 'bordersDoNotSurroundHeader'), skipFooter: docSetting(files, 'bordersDoNotSurroundFooter') })
+    : null;
+}
+
+// What storage/sectionLook.ts keeps per section, the first one's being the document's.
+const sectionLook = (sectPr: Element | null, files: Record<string, Uint8Array>): Look => ({
+  border: docxPageBorder(sectPr, files), lineNumbering: docxLineNumbering(sectPr), rtl: sectPrRtl(sectPr),
+});
+
+const sameJson = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+const isCountedOn = (n: LineNumbering) => n.on && n.restart === 'continuous';
+
+// Whether a columns region looks as the section it stands in: its lines count on there,
+// so one that restarts them is a section of its own.
+function goesOnLooking(look: Look, section: Look): boolean {
+  const { restart: _r, start: _s, ...lines } = look.lineNumbering;
+  const { restart, start: _t, ...sectionLines } = section.lineNumbering;
+  return sameJson(look.border, section.border) && look.rtl === section.rtl && sameJson(lines, sectionLines)
+    && (!lines.on || (restart === 'page' ? sameJson(look.lineNumbering, section.lineNumbering) : isCountedOn(look.lineNumbering)));
+}
+
+// A later section's own look. Counting on needs no first number, so one naming none is as
+// the document whatever that begins at, and one naming it keeps it.
+function laterLook(look: Look, doc: Look): OwnLook {
+  const lines = look.lineNumbering;
+  if (!isCountedOn(lines)) return ownLook(look, doc);
+  if (lines.start) return { ...ownLook(look, doc), lineNumbering: lines };
+  const { start: _s, ...docLines } = doc.lineNumbering;
+  return ownLook(look, { ...doc, lineNumbering: docLines });
 }
 
 // Word's picture watermark: the VML picture it names WordPictureWatermark<n> in a header
@@ -6055,6 +6130,7 @@ function docxLineGrid(sectPr: Element | null): LineGrid {
 
 // <w:lnNumType> in the section: Word's line numbers. Absent = not numbered, which is
 // also ODF's meaning for a missing configuration element.
+const LINE_RESTART: Record<string, LineNumbering['restart']> = { newPage: 'page', newSection: 'section', continuous: 'continuous' };
 function docxLineNumbering(sectPr: Element | null): LineNumbering {
   const ln = fc(sectPr, 'lnNumType');
   if (!ln) return DEFAULT_LINE_NUMBERING;
@@ -6062,7 +6138,9 @@ function docxLineNumbering(sectPr: Element | null): LineNumbering {
     on: true,
     interval: intAttr(ln, W, 'countBy') ?? DEFAULT_LINE_NUMBERING.interval,
     distanceCm: twipToCm(intAttr(ln, W, 'distance') ?? 283),
-    restart: ln.getAttributeNS(W, 'restart') === 'newPage' ? 'page' : 'continuous',
+    // Unnamed it is each page; w:start is the number before the first one.
+    restart: LINE_RESTART[ln.getAttributeNS(W, 'restart') || 'newPage'] ?? 'page',
+    start: (intAttr(ln, W, 'start') ?? 0) + 1,
     // Word has no "count empty lines" switch; it always does, as ODF defaults to.
     countEmpty: true,
   });
@@ -6087,6 +6165,7 @@ function furtherMarked(files: Record<string, Uint8Array>): boolean {
 // A file of this editor whose document defaults name no direction carries the page's on
 // the section alone, for every paragraph. Told apart by a docProps/app.xml that names no
 // application, as the docx package writes it; Word, LibreOffice and others name theirs.
+// Only where the first section runs right to left: a later one's own direction is never its text's.
 function sectionDirOnly(files: Record<string, Uint8Array>, styles: DocxStyles): boolean {
   const app = files['docProps/app.xml'];
   return !!app && styles.paragraphBidi(null) == null && !/<(?:\w+:)?Application\b/.test(strFromU8(app));

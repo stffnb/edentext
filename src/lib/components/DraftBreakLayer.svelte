@@ -4,6 +4,7 @@
   import type { Editor } from '@tiptap/core';
   import { coordsAt } from '../editor/extensions/overlay';
   import { pageBreakKey } from '../editor/extensions/pageBreaks';
+  import { drawnZoom } from '../utils/zoom';
 
   // Draft view's automatic page breaks: a dotted line across the sheet where Print Layout
   // starts a page by the flow (pageBreaks.ts reports the positions, mapped through edits).
@@ -41,7 +42,7 @@
     if (!breaks.length) { tops = []; return; }
     const dom = view.dom as HTMLElement;
     const rect = dom.getBoundingClientRect();
-    const scale = dom.offsetWidth ? rect.width / dom.offsetWidth : 1;
+    const scale = drawnZoom(dom);
     // Measured in the body's own view, drawn from the top of this pane's sheet: a split
     // pane shows the same text, its .tiptap above the sheet's top by draft's strip.
     const own = host.parentElement?.querySelector<HTMLElement>('.tiptap-host > .tiptap') ?? dom;

@@ -1132,6 +1132,11 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
 .paper .tiptap .columns-node > :last-child {
   margin-bottom: 0;
 }
+/* Columns of a section running the other way than the document (pageBreaks.ts) fill from
+   that side; the text in them keeps the document's direction or its own. */
+.paper .tiptap .columns-node[data-col-dir='rtl'] { direction: rtl; }
+.paper .tiptap .columns-node[data-col-dir='ltr'] { direction: ltr; }
+:where(.columns-node[data-col-dir] > :not([dir])) { direction: var(--page-dir, ltr); }
 /* A section whose columns columnFill.ts plans: its spacers end each column, so no engine
    moves a line on by rules of its own (only Chromium applies orphans and widows there). */
 .paper .tiptap .columns-node[data-col-plan] {

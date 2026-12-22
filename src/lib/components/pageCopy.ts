@@ -30,7 +30,7 @@ export function copyPage(
   const holders = new Set<Node | null>([editor.view.dom]);
   const sheets = paper.querySelector(':scope > .page-sheet-layer');
   if (sheets?.children[page - 1]) { holders.add(sheets); keep.add(sheets.children[page - 1]); }
-  for (const layer of paper.querySelectorAll<HTMLElement>(':scope > .hf-layer, :scope > .hf-bg-layer, :scope > .page-decor-layer')) {
+  for (const layer of paper.querySelectorAll<HTMLElement>(':scope > .hf-layer, :scope > .hf-bg-layer, :scope > .page-decor-layer, :scope > .line-number-layer')) {
     holders.add(layer);
     for (const el of layer.children as HTMLCollectionOf<HTMLElement>) {
       if (el.offsetTop < bottom && el.offsetTop + el.offsetHeight > top) keep.add(el);

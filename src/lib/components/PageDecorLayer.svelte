@@ -2,15 +2,17 @@
 
 <script lang="ts">
   import { cmToPx, type PageMargins } from '../storage/pageMargins';
-  import { pictureMarkSize, type PageDecor } from '../storage/pageDecor';
+  import { pictureMarkSize, type PageBorder, type PageDecor } from '../storage/pageDecor';
   import { IDB_SRC, shownSrc } from '../storage/imageStore';
   import { normalizeColor } from '../utils/color';
 
   // The page's border and watermark, one box per page — the background itself is a
   // custom property on .paper, which already paints the sheet. Geometry is unscaled
   // document px: the layer sits inside .paper, so the zoom transform covers it.
-  let { decor, pageBoxes, marginsAt, hfInsets = { headerCm: null, footerCm: null }, isLeft = () => false, blankPages = [] }: {
+  let { decor, borderAt, pageBoxes, marginsAt, hfInsets = { headerCm: null, footerCm: null }, isLeft = () => false, blankPages = [] }: {
     decor: PageDecor;
+    /** A page's border and the margins it stands at: those of the section it starts with. */
+    borderAt: (page: number) => { border: PageBorder | null; margins: PageMargins };
     /** One box per page (Editor.svelte): a section on its own paper differs in size. */
     pageBoxes: { top: number; left: number; height: number; width: number }[];
     /** The margins of a page's own section. */
@@ -33,19 +35,16 @@
   // and Word's w:space put it. A header/footer band sits inside the border (both word
   // processors wrap it, unless Word's w:bordersDoNotSurround* leave it out), so its edge
   // distance replaces the margin there.
-  let inset = $derived.by(() => {
-    const pad = cmToPx(decor.border?.paddingCm ?? 0);
-    return (page: number) => {
-      const m = marginsAt(page);
-      const swap = m.mirrored === true && isLeft(page);
-      return {
-        top: cmToPx((decor.border?.skipHeader ? null : hfInsets.headerCm) ?? m.top) - pad,
-        bottom: cmToPx((decor.border?.skipFooter ? null : hfInsets.footerCm) ?? m.bottom) - pad,
-        left: cmToPx(swap ? m.right : m.left) - pad,
-        right: cmToPx(swap ? m.left : m.right) - pad,
-      };
+  const inset = (border: PageBorder, m: PageMargins, page: number) => {
+    const pad = cmToPx(border.paddingCm);
+    const swap = m.mirrored === true && isLeft(page);
+    return {
+      top: cmToPx((border.skipHeader ? null : hfInsets.headerCm) ?? m.top) - pad,
+      bottom: cmToPx((border.skipFooter ? null : hfInsets.footerCm) ?? m.bottom) - pad,
+      left: cmToPx(swap ? m.right : m.left) - pad,
+      right: cmToPx(swap ? m.left : m.right) - pad,
     };
-  });
+  };
 
   // The watermark spans its own page's text width, a landscape section's wider one too.
   const markWidthOf = (box: { width: number }, page: number) =>
@@ -68,15 +67,16 @@
   {#each pageBoxes as box, i}
     {@const p = i + 1}
     {@const blank = blankPages.includes(p)}
-    {#if decor.border && !blank}
-      {@const ring = inset(p)}
+    {@const { border, margins } = borderAt(p)}
+    {#if border && !blank}
+      {@const ring = inset(border, margins, p)}
       <div
         class="page-border"
-        data-auto-line={normalizeColor(decor.border.color) === '#000000' ? '' : null}
+        data-auto-line={normalizeColor(border.color) === '#000000' ? '' : null}
         style="top: {box.top + ring.top}px; left: {box.left + ring.left}px;
                width: {box.width - ring.left - ring.right}px;
                height: {box.height - ring.top - ring.bottom}px;
-               border: {decor.border.line === 'double' ? Math.max(decor.border.widthPt, 2.25) : decor.border.widthPt}pt {decor.border.line ?? 'solid'} {decor.border.color};"
+               border: {border.line === 'double' ? Math.max(border.widthPt, 2.25) : border.widthPt}pt {border.line ?? 'solid'} {border.color};"
       ></div>
     {/if}
     {#if decor.picture && markSrc && !markSrc.startsWith(IDB_SRC) && !blank}

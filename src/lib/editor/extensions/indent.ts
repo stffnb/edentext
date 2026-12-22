@@ -362,6 +362,7 @@ export const Indent = Extension.create({
       },
     });
     const attrs = ['indent', 'indentChars', 'indentFirst', 'indentFirstChars'] as const;
+    const { listTypes } = this.options;
     return [keys, new Plugin({
       appendTransaction: (trs, _old, state) => {
         if (!trs.some((t) => t.docChanged)) return null;
@@ -370,7 +371,8 @@ export const Indent = Extension.create({
           // A run holds no indent; skip the text of every block, but walk into an inline
           // frame — a list inside a text box is a list all the same.
           if (node.isInline && node.isAtom) return false;
-          if (parent?.type.name !== 'listItem' || attrs.every((a) => node.attrs[a] == null)) return;
+          // A sub-list keeps its indent: the step past the level above it.
+          if (parent?.type.name !== 'listItem' || listTypes.includes(node.type.name) || attrs.every((a) => node.attrs[a] == null)) return;
           tr.setNodeMarkup(pos, undefined, { ...node.attrs, indent: null, indentChars: null, indentFirst: null, indentFirstChars: null });
         });
         return tr.steps.length ? tr : null;

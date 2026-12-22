@@ -24,6 +24,7 @@ import { loadDocxCompat, saveDocxCompat } from './docxCompat';
 import { loadDocxProtection, saveDocxProtection } from './docxProtection';
 import { loadFoldMarks, saveFoldMarks } from './foldMarks';
 import { loadDocxSection, saveDocxSection } from './docxSection';
+import type { Look } from './sectionLook';
 import { loadPageVAlign, savePageVAlign, type PageVAlign } from './pageVAlign';
 
 // `blank` gets the value in effect and gives a new document's; `opened` gives undefined
@@ -115,6 +116,9 @@ export function firstSectionOwn(): FirstSectionOwn {
     vAlign: layout.pageVAlign === 'top' ? null : layout.pageVAlign, docxSect: layout.docxSection,
   }) as FirstSectionOwn;
 }
+
+/** The border, line numbers and direction the document has: the first section's. */
+export const documentLook = (): Look => ({ border: layout.pageDecor.border, lineNumbering: layout.lineNumbering, rtl: layout.pageRtl });
 
 /** Keeps each field in localStorage; called once while the app component sets up. */
 export function persistLayout(): void {

@@ -1061,6 +1061,8 @@ export interface PrintPdfOptions {
   differentOddEven?: boolean;
   /** The sections past the first, each opened by a block carrying `sectionBreak`. */
   sections?: HfSet[];
+  /** The document's direction; a section's own is on its set. */
+  rtl?: boolean;
   /** Labels of the printed comment list; this module has no i18n of its own. */
   commentLabels?: CommentLabels;
   /** Whether the review markup prints at all (`storage/printMarkup`); default on. */
@@ -1308,11 +1310,12 @@ function cssStr(t: string): string {
 // another as its line breaks do. Returns null for an empty zone.
 // Text only — pictures, tables and frames reach print through the raster path;
 // build them here once someone needs a letterhead in the vector PDF.
-function hfContent(doc: HfDoc): { content: string; align: 'left' | 'center' | 'right' } | null {
+function hfContent(doc: HfDoc, rtl: boolean): { content: string; align: 'left' | 'center' | 'right'; rtl: boolean } | null {
   if (hfIsEmpty(doc)) return null;
   const blocks = ((doc as Json).content ?? []) as Json[];
-  const ta = blocks.find((b) => b.type === 'paragraph' || b.type === 'heading')?.attrs?.textAlign;
-  const align: 'left' | 'center' | 'right' = ta === 'center' || ta === 'right' ? ta : 'left';
+  const { textAlign: ta, dir } = blocks.find((b) => b.type === 'paragraph' || b.type === 'heading')?.attrs ?? {};
+  const own = dir ? dir === 'rtl' : rtl;
+  const align: 'left' | 'center' | 'right' = ta === 'center' || ta === 'right' ? ta : own && ta !== 'left' ? 'right' : 'left';
   const parts: string[] = [];
   const walk = (n: Json): void => {
     if (n.type === 'paragraph' || n.type === 'heading') {
@@ -1332,19 +1335,19 @@ function hfContent(doc: HfDoc): { content: string; align: 'left' | 'center' | 'r
   };
   blocks.forEach(walk);
   if (!parts.some((p) => p !== '"\\A0 "')) return null;
-  return { content: parts.join(' '), align };
+  return { content: parts.join(' '), align, rtl: own };
 }
 
 function boxName(edge: 'top' | 'bottom', align: 'left' | 'center' | 'right'): string {
   return `@${edge}-${align}`;
 }
-function filledBox(edge: 'top' | 'bottom', hf: { content: string; align: 'left' | 'center' | 'right' }): string {
-  return `${boxName(edge, hf.align)} { content: ${hf.content}; font-family: var(--font-serif); font-size: 11pt; color: #000; }`;
+function filledBox(edge: 'top' | 'bottom', hf: { content: string; align: 'left' | 'center' | 'right'; rtl: boolean }): string {
+  return `${boxName(edge, hf.align)} { content: ${hf.content}; font-family: var(--font-serif); font-size: 11pt; color: #000;${hf.rtl ? ' direction: rtl;' : ''} }`;
 }
 
-function marginBoxes(headerDoc: HfDoc, footerDoc: HfDoc): string {
+function marginBoxes(headerDoc: HfDoc, footerDoc: HfDoc, rtl: boolean): string {
   const box = (edge: 'top' | 'bottom', doc: HfDoc): string => {
-    const hf = hfContent(doc);
+    const hf = hfContent(doc, rtl);
     return hf ? filledBox(edge, hf) : '';
   };
   return box('top', headerDoc) + '\n' + box('bottom', footerDoc);
@@ -1353,9 +1356,9 @@ function marginBoxes(headerDoc: HfDoc, footerDoc: HfDoc): string {
 // Boxes that replace the default @page's (:first, :left, a section's named page): the
 // zone's box is set and the other alignment boxes on its edge cleared, so an empty zone
 // leaves that edge blank.
-function replacingBoxes(headerDoc: HfDoc, footerDoc: HfDoc): string {
+function replacingBoxes(headerDoc: HfDoc, footerDoc: HfDoc, rtl: boolean): string {
   const edge = (e: 'top' | 'bottom', doc: HfDoc): string => {
-    const hf = hfContent(doc);
+    const hf = hfContent(doc, rtl);
     return (['left', 'center', 'right'] as const)
       .map((al) => (hf && hf.align === al ? filledBox(e, hf) : `${boxName(e, al)} { content: normal; }`))
       .join('\n');
@@ -1382,17 +1385,19 @@ function sectionPages(host: HTMLElement, o: PrintPdfOptions, strip: number): str
     const head = sectionOpenerEl(el);
     if (head && index < sets.length) {
       const set = sets[index++];
-      const own = paperOf(set);
+      const own = paperOf(set), rtl = o.rtl === true;
       const breaks = head.dataset.pageBreakBefore === 'page' || el.dataset.pageBreakBefore === 'page';
       if (breaks || own.size !== paper.size || own.margin !== paper.margin) {
         name = `section${index}`;
-        rules.push(`@page ${name} {\n  size: ${own.size};\n  margin: ${own.margin};\n  ${replacingBoxes(set.header, set.footer)}\n}`);
-        if (set.differentOddEven) rules.push(`@page ${name}:left {\n  ${replacingBoxes(set.headerEven, set.footerEven)}\n}`);
+        rules.push(`@page ${name} {\n  size: ${own.size};\n  margin: ${own.margin};\n  ${replacingBoxes(set.header, set.footer, rtl)}\n}`);
+        if (set.differentOddEven) rules.push(`@page ${name}:left {\n  ${replacingBoxes(set.headerEven, set.footerEven, rtl)}\n}`);
         rules.push(`[data-print-page="${name}"] { page: ${name}; }`);
         paper = own;
       }
     }
     if (name) el.dataset.printPage = name;
+    const way = index > 0 ? sets[index - 1].rtl : null;
+    if (way != null && way !== o.rtl && el.classList.contains('columns-node')) el.dataset.colDir = way ? 'rtl' : 'ltr';
   }
   return rules.join('\n');
 }
@@ -1411,10 +1416,10 @@ function printCss(o: PrintPdfOptions, review: boolean, host: HTMLElement): strin
 @page {
   size: ${size};
   margin: ${m.top}cm ${m.right}cm ${m.bottom}cm ${m.left - strip}cm;
-  ${marginBoxes(o.headerDoc, o.footerDoc)}
+  ${marginBoxes(o.headerDoc, o.footerDoc, o.rtl === true)}
 }
-${o.differentOddEven ? `@page :left {\n  ${replacingBoxes(o.headerEvenDoc ?? null, o.footerEvenDoc ?? null)}\n}` : ''}
-${o.differentFirstPage ? `@page :first {\n  ${replacingBoxes(o.headerFirstDoc ?? null, o.footerFirstDoc ?? null)}\n}` : ''}
+${o.differentOddEven ? `@page :left {\n  ${replacingBoxes(o.headerEvenDoc ?? null, o.footerEvenDoc ?? null, o.rtl === true)}\n}` : ''}
+${o.differentFirstPage ? `@page :first {\n  ${replacingBoxes(o.headerFirstDoc ?? null, o.footerFirstDoc ?? null, o.rtl === true)}\n}` : ''}
 ${sectionPages(host, o, strip)}
 html, body { margin: 0; padding: 0; background: #fff; }
 .paper { width: auto !important; padding-left: ${strip}cm !important; transform: none !important; box-shadow: none !important; background: #fff !important; }
@@ -1450,6 +1455,7 @@ function printHtml(opts: PrintPdfOptions): { html: string; title: string } {
     footerEvenDoc: opts.footerEvenDoc ?? null,
     differentOddEven: opts.differentOddEven ?? false,
     sections: opts.sections ?? [],
+    rtl: opts.rtl ?? false,
     commentLabels: opts.commentLabels,
     printMarkup: opts.printMarkup,
     markupAttrs: opts.markupAttrs,
@@ -1481,7 +1487,7 @@ function printHtml(opts: PrintPdfOptions): { html: string; title: string } {
   const html =
     `<!doctype html><html data-theme="light"${lang}><head><meta charset="utf-8"><title>${esc(opts.info?.title?.trim() || title)}</title>` +
     `<style>${globalCss}\n${editorCss}\n${styleCss(styleSheet())}\n${css}</style></head>` +
-    `<body><div class="paper"${o.markupAttrs ?? ''}${o.spacingModel ? ` data-spacing-model="${o.spacingModel}"` : ''}><div class="tiptap" data-em-spans>${host.innerHTML}</div>${list}</div></body></html>`;
+    `<body><div class="paper"${o.markupAttrs ?? ''}${o.spacingModel ? ` data-spacing-model="${o.spacingModel}"` : ''}>${o.rtl ? '<div class="tiptap-host" dir="rtl">' : ''}<div class="tiptap" data-em-spans>${host.innerHTML}</div>${o.rtl ? '</div>' : ''}${list}</div></body></html>`;
   return { html, title };
 }
 

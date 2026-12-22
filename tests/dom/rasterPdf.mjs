@@ -14,6 +14,7 @@ const REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships
 const run = (t, rpr = '') => `<w:r>${rpr ? `<w:rPr>${rpr}</w:rPr>` : ''}<w:t xml:space="preserve">${t}</w:t></w:r>`;
 const para = (inner, ppr = '') => `<w:p>${ppr ? `<w:pPr>${ppr}</w:pPr>` : ''}${inner}</w:p>`;
 const page = '<w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134" w:header="567" w:footer="567" w:gutter="0"/>';
+const ring = `<w:pgBorders w:offsetFrom="page">${['top', 'left', 'bottom', 'right'].map((k) => `<w:${k} w:val="single" w:sz="24" w:space="24" w:color="0000FF"/>`).join('')}</w:pgBorders>`;
 const words = 'Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore. ';
 // A watermark turned 45° and half transparent, in the header as both word processors keep it.
 const M = 'xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"';
@@ -28,12 +29,12 @@ function rasterDocx() {
   const body = [
     para(run('Plain line above the marks.')),
     para(run('Marked words here', '<w:em w:val="dot"/>')),
-    para(run(words.repeat(5)), `<w:sectPr><w:type w:val="continuous"/>${page}<w:cols w:num="2" w:sep="1" w:space="708"/></w:sectPr>`),
+    para(run(words.repeat(5)), `<w:sectPr><w:type w:val="continuous"/>${page}${ring}<w:cols w:num="2" w:sep="1" w:space="708"/></w:sectPr>`),
     para(run('After the columns.')),
     para(run('Formulas ') + `<m:oMath ${M}>${frac}</m:oMath>` + run(' and ') + `<m:oMath ${M}>${root}</m:oMath>`),
     para(`<m:oMathPara ${M}><m:oMath>${matrix}</m:oMath></m:oMathPara>`),
     `<w:sectPr><w:headerReference w:type="default" r:id="h1"/><w:type w:val="continuous"/>${page}`
-      + `<w:pgBorders w:offsetFrom="page">${['top', 'left', 'bottom', 'right'].map((k) => `<w:${k} w:val="single" w:sz="24" w:space="24" w:color="0000FF"/>`).join('')}</w:pgBorders></w:sectPr>`,
+      + `${ring}</w:sectPr>`,
   ].join('');
   const files = {
     '[Content_Types].xml': '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>'

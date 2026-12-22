@@ -9,6 +9,7 @@ import type { PageFormat } from './pageFormat';
 import type { Orientation } from './pageOrientation';
 import type { NoteNumFormat } from './noteSettings';
 import type { PageVAlign } from './pageVAlign';
+import { readOwnLook, type OwnLook } from './sectionLook';
 import { docKey, docStore, volatile } from './docScope';
 import { storePictured, dropPictured } from './imageStore';
 import { warnStorageFull } from './autosave';
@@ -67,7 +68,8 @@ export type HfSet = {
   // kept equal to those (`linkZones`), so every reader of a set sees what the page shows.
   headerLinked?: boolean;
   footerLinked?: boolean;
-};
+  // Its own page border, line numbers and direction (storage/sectionLook.ts).
+} & OwnLook;
 
 // A zone's area as ODF's style:header-footer-properties draws it: per-side borders
 // (canonical '<W>pt <line> #RRGGBB'), padding inside them and the gap to the body
@@ -162,7 +164,7 @@ export function loadExtraHfSections(): HfSet[] {
   if (!raw) return [];
   try {
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed.map((s) => ({ ...EMPTY_HF_SET, ...readStoredLists(s) })) : [];
+    return Array.isArray(parsed) ? parsed.map((s) => ({ ...EMPTY_HF_SET, ...readOwnLook(readStoredLists(s)) })) : [];
   } catch {
     return [];
   }

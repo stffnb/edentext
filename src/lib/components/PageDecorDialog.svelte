@@ -8,13 +8,17 @@
   import { t } from '../i18n/i18n.svelte';
   import { parseDecimal } from '../i18n/number';
   import { lengthAttrs, readLength, withUnit } from '../i18n/lengthUnit.svelte';
+  import type { HfSet } from '../storage/headerFooter';
+  import { dropOwn } from '../storage/sectionLook';
   import ColorPicker from './ColorPicker.svelte';
 
   // LibreOffice's Format ▸ Page Style ▸ Area and Borders plus its Format ▸ Watermark,
   // in one panel — all three decorate the page and all three ride the page layout.
-  let { open = $bindable(false), decor = $bindable(EMPTY_PAGE_DECOR) }: {
+  let { open = $bindable(false), decor = $bindable(EMPTY_PAGE_DECOR), sections = $bindable([]) }: {
     open?: boolean;
     decor?: PageDecor;
+    /** The later sections, whose own borders give way to one set here. */
+    sections?: HfSet[];
   } = $props();
 
   let dialogEl = $state<HTMLDialogElement | null>(null);
@@ -30,8 +34,13 @@
 
   const num = (e: Event) => parseDecimal((e.currentTarget as HTMLInputElement).value);
 
+  function setBorder(border: PageBorder | null) {
+    decor = { ...decor, border };
+    sections = dropOwn(sections, 'border');
+  }
+
   function patchBorder(next: Partial<PageBorder>) {
-    decor = { ...decor, border: { ...(decor.border ?? DEFAULT_PAGE_BORDER), ...next } };
+    setBorder({ ...(decor.border ?? DEFAULT_PAGE_BORDER), ...next });
   }
 
   function patchWatermark(next: Partial<Watermark>) {
@@ -107,7 +116,7 @@
           <input
             type="checkbox"
             checked={!!decor.border}
-            onchange={(e) => (decor = { ...decor, border: e.currentTarget.checked ? (decor.border ?? DEFAULT_PAGE_BORDER) : null })}
+            onchange={(e) => setBorder(e.currentTarget.checked ? (decor.border ?? DEFAULT_PAGE_BORDER) : null)}
           />
           <span>{t().pageDecor.useBorder}</span>
         </label>
@@ -200,7 +209,7 @@
     </fieldset>
 
     <div class="actions">
-      <button class="reset" onclick={() => (decor = { ...EMPTY_PAGE_DECOR })}>{t().pageDecor.clear}</button>
+      <button class="reset" onclick={() => { setBorder(null); decor = { ...EMPTY_PAGE_DECOR }; }}>{t().pageDecor.clear}</button>
       <span class="spacer"></span>
       <button class="primary" onclick={() => (open = false)}>{t().common.close}</button>
     </div>

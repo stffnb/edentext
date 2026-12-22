@@ -73,7 +73,7 @@ function hex(value: unknown, fallback: string | null): string | null {
   return typeof value === 'string' && /^#[0-9a-fA-F]{6}$/.test(value) ? value.toLowerCase() : fallback;
 }
 
-function readBorder(raw: unknown): PageBorder | null {
+export function readBorder(raw: unknown): PageBorder | null {
   const b = raw as Partial<PageBorder> | null | undefined;
   if (!b || typeof b !== 'object') return null;
   return {

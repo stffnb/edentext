@@ -25,7 +25,6 @@ const SECT_RULES: CarryRules = {
   endnotePr: notePr('sectEnd|docEnd', 'docEnd', 'lowerRoman'),
   type: { attrs: 'val*:continuous|nextColumn|evenPage|oddPage' },
   paperSrc: { attrs: 'first:uint other:uint' },
-  lnNumType: { attrs: 'start:uint restart:newSection', same: { start: '0' } },
   pgNumType: {
     attrs: `fmt:${NUMBER_FORMATS.split('|').filter((f) => !PAGE_FORMATS.test(f)).join('|')} chapStyle:uint chapSep:hyphen|period|colon|emDash|enDash`,
     same: { chapSep: 'hyphen' },
@@ -96,14 +95,14 @@ export function mergeDocxSect(sectPr: string, carried: string, at: { first: bool
     } else if (c.name === 'footnotePr' || c.name === 'endnotePr') {
       if (!has || !plainNotes(at.notes, c.name === 'footnotePr' ? 'footnote' : 'endnote')) continue;
       for (const k of c.kids) has.xml = has.xml.replace(new RegExp(`<w:${k.name}\\b[^>]*/>`), () => carriedXml([k]));
-    } else if (c.name === 'lnNumType' || c.name === 'docGrid' || c.name === 'pgNumType') {
+    } else if (c.name === 'docGrid' || c.name === 'pgNumType') {
       if (!has && c.name !== 'pgNumType') continue;
       // Without lines on the grid the element only names a pitch, which nobody uses.
       if (c.name === 'docGrid' && attrOf(has!.xml, 'type') !== 'lines') continue;
       let xml = has?.xml ?? '<w:pgNumType/>';
       for (const [name, value] of Object.entries(c.attrs)) {
         const now = attrOf(xml, name);
-        if ((name === 'fmt' && now && now !== 'decimal') || (name === 'restart' && now && now !== 'continuous')) continue;
+        if (name === 'fmt' && now && now !== 'decimal') continue;
         xml = withAttr(xml, name, value);
       }
       if (has) has.xml = xml; else if (xml !== '<w:pgNumType/>') children.push({ name: c.name, xml });

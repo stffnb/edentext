@@ -22,9 +22,10 @@ import { isUserField, undeclaredConditionVars, userFieldAsForeign, userFieldDecl
 import { mergeFieldAsForeign } from '../editor/extensions/mergeField';
 import { EMPTY_DOC_PROPERTIES, customPropsOdf, keywordList, type DocProperties } from '../storage/docProperties';
 import { DEFAULT_PAGE_NUMBERING, type PageNumbering } from '../storage/pageNumbering';
-import { EMPTY_PAGE_DECOR, pictureMarkSize, type PageDecor, type PictureMark, type Watermark } from '../storage/pageDecor';
+import { EMPTY_PAGE_DECOR, pictureMarkSize, type PageBorder, type PageDecor, type PictureMark, type Watermark } from '../storage/pageDecor';
 import { FOLD_MARK_MM, PUNCH_MARK_MM, MARK_START_MM, FOLD_MARK_LEN_MM, PUNCH_MARK_LEN_MM, FOLD_MARK_NAME } from '../storage/foldMarks';
 import { DEFAULT_LINE_NUMBERING, type LineNumbering } from '../storage/lineNumbering';
+import { lookOf, type Look } from '../storage/sectionLook';
 import { DEFAULT_LINE_GRID, type LineGrid } from '../storage/lineGrid';
 import { asianLang, cjkDocFont, langSlot, odfFromTag, tagFromOdf, westLang, type ExportLanguage } from '../storage/documentLanguage';
 import { builtinStyleSheet, DEFAULT_STYLE, fontClass, lineMarkAttrs, markLine, resolveStyle, styleLine, type StyleSheet, type TextProps, type ParaProps } from '../styles/styleSheet';
@@ -517,7 +518,8 @@ function applyNestedListItems(odtBytes: Uint8Array): Uint8Array {
   if (!content.includes(NLI)) return odtBytes;
   // The sub-list starts its own count, as in the editor: LibreOffice would carry the
   // level's count on from the item's first sub-list — which an item without a label does.
-  files['content.xml'] = strToU8(content.replace(new RegExp(`<text:p\\b[^>]*>\\s*${NLI}#(\\d+)\\s*</text:p>(\\s*<text:list\\b[^>]*>\\s*<text:list-item)`, 'g'), '$2 text:start-value="$1"')
+  // A cell's list has written its start already.
+  files['content.xml'] = strToU8(content.replace(new RegExp(`<text:p\\b[^>]*>\\s*${NLI}#(\\d+)\\s*</text:p>(\\s*<text:list\\b[^>]*>\\s*<text:list-item)( text:start-value="\\d+")?`, 'g'), '$2 text:start-value="$1"')
     .replace(new RegExp(`<text:p\\b[^>]*>\\s*${NLI}${NLI}\\s*</text:p>`, 'g'), '').replace(new RegExp(`<text:p\\b[^>]*>\\s*${NLI}\\s*</text:p>(\\s*<text:list\\b[^>]*>\\s*<text:list-item)(?![^>]*start-value)`, 'g'),
     '$1 text:start-value="1"').replace(new RegExp(`<text:p\\b[^>]*>\\s*${NLI}\\s*</text:p>`, 'g'), ''));
   return rezipOdt(files);
@@ -4820,7 +4822,7 @@ function rewriteStylesXml(odtBytes: Uint8Array, lang: ExportLanguage | null, pag
   // the editor and Word (w:pgBorders offsetFrom="text") keep the text at the margins and
   // push the border out. Shrink the margins by border + padding so the text stays put.
   if (decor.border) {
-    const inset = borderInsetCm(decor);
+    const inset = borderInsetCm(decor.border);
     styles = styles.replace(/<style:page-layout-properties [^>]*/, (m) =>
       m.replace(/fo:margin-(top|bottom|left|right)="([\d.]+)cm"/g, (_a, side, v) =>
         `fo:margin-${side}="${Math.max(0, round3(Number(v) - inset))}cm"`));
@@ -4829,8 +4831,7 @@ function rewriteStylesXml(odtBytes: Uint8Array, lang: ExportLanguage | null, pag
   // Page background and page border ride the page layout, exactly where LibreOffice
   // keeps them (probed). The border is offset from the text area by fo:padding.
   const decorProps = [
-    decor.border ? `fo:border="${round3(decor.border.widthPt)}pt ${decor.border.line ?? 'solid'} ${decor.border.color}"` : '',
-    decor.border ? `fo:padding="${round3(decor.border.paddingCm)}cm"` : '',
+    pageBorderProps(decor.border),
     decor.background ? `fo:background-color="${decor.background}"` : '',
   ].filter(Boolean).join(' ');
   if (decorProps) {
@@ -5604,7 +5605,7 @@ function tablePropsOf(node: TiptapNode, contentWidthCm: number): TableProps | nu
 }
 
 // ODF's sides are the drawn ones, where a cell's left faces the column before it: a
-// right-to-left table swaps them. A table running against its page names its mode, and a
+// right-to-left table swaps them. A table running against its section names its mode, and a
 // nested one always: LibreOffice does not reliably hand it its parent's (probed).
 function physicalTables(node: TiptapNode, around = exportPageRtl, nested = false): TiptapNode {
   if (!node.content) return node;
@@ -5622,6 +5623,25 @@ function physicalTables(node: TiptapNode, around = exportPageRtl, nested = false
       ...cell, attrs: swapped(cell.attrs), content: (cell.content ?? []).map((c) => physicalTables(c, rtl, true)),
     })) })),
   };
+}
+
+// The body's blocks with their tables' drawn sides, each measured against its section. In
+// one running against the document every table names its mode: LibreOffice does not hand
+// it the section's either (probed).
+function bodyTables(content: TiptapNode[], looks: Look[]): TiptapNode[] {
+  let i = 0;
+  return content.map((node) => {
+    if (opensSectionJson(node)) i++;
+    const { rtl } = looks[Math.min(i, looks.length - 1)];
+    return physicalTables(node, rtl, rtl !== exportPageRtl);
+  });
+}
+
+// A block and those in it with their direction spelled out, the document's where they have none.
+function withOwnDir(node: TiptapNode): TiptapNode {
+  const own = (node.type === 'paragraph' || node.type === 'heading') && node.attrs?.dir == null
+    ? { attrs: { ...node.attrs, dir: exportPageRtl ? 'rtl' : 'ltr' } } : {};
+  return { ...node, ...own, ...(node.content ? { content: node.content.map(withOwnDir) } : {}) };
 }
 
 // A formula cell as ODF writes it: LibreOffice's own formula language behind its
@@ -7198,6 +7218,13 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
   exportSheet = styles;
   exportPageRtl = rtl;
   exportSpacingModel = spacingModel;
+  const docLook: Look = { border: decor.border, lineNumbering, rtl };
+  const looks = [docLook];
+  for (const node of docJson.content ?? []) {
+    if (opensSectionJson(node)) looks.push(lookOf(hf?.sections?.[Math.min(looks.length, hf.sections.length - 1)], docLook));
+  }
+  // The document-wide setting ODF has is the first numbered section's.
+  const shownLines = looks.find((l) => l.lineNumbering.on)?.lineNumbering ?? lineNumbering;
   docJson = symbolMarksToFonts(docJson);
   const mainLang = language ? tagFromOdf(language.language, language.country) : null;
   exportDocLangs = { lang: westLang(mainLang) ?? westLang(language?.other), langAsian: asianLang(mainLang) ?? asianLang(language?.other) };
@@ -7227,6 +7254,9 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
   // paragraphs, through every pass below, and cutZones moves it into its master page.
   const zoneIds = new Map<object, number>();
   const zoneBlocks: TiptapNode[] = [];
+  // Zones can be shared between sections of either direction, so there each block names its own.
+  const mixed = looks.some((l) => l.rtl !== rtl);
+  const zoneBlock = (b: TiptapNode) => (mixed ? physicalTables(withOwnDir(b), rtl, true) : physicalTables(b));
   const marker = (text: string): TiptapNode => ({ type: 'paragraph', content: [{ type: 'text', text }] });
   for (const set of [hf ?? {}, ...(hf?.sections ?? [])] as Partial<HfSet>[]) {
     for (const key of HF_ZONE_KEYS) {
@@ -7234,7 +7264,7 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
       if (!doc || hfIsEmpty(doc) || zoneIds.has(doc)) continue;
       const id = zoneIds.size;
       zoneIds.set(doc, id);
-      zoneBlocks.push(marker(`${HFZ}S${id}${HFZ}`), ...symbolMarksToFonts((doc.content ?? []) as TiptapNode[]).map((b) => zoneParagraph(b, styles)), marker(`${HFZ}E${id}${HFZ}`));
+      zoneBlocks.push(marker(`${HFZ}S${id}${HFZ}`), ...symbolMarksToFonts((doc.content ?? []) as TiptapNode[]).map((b) => zoneBlock(zoneParagraph(b, styles))), marker(`${HFZ}E${id}${HFZ}`));
     }
   }
   // Text width = the format's page width (orientation-swapped) minus the L/R
@@ -7249,7 +7279,7 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
   };
 
   const linkedJson = replaceLinkedSections(docJson, linkHrefs);
-  const withZones: TiptapNode = stampMarkRuns(physicalTables(splitNestedLists(clampListLevels(zoneBlocks.length ? { ...linkedJson, content: [...(linkedJson.content ?? []), ...zoneBlocks] } : linkedJson, MAX_LIST_LEVELS))));
+  const withZones: TiptapNode = stampMarkRuns(splitNestedLists(clampListLevels({ ...linkedJson, content: [...bodyTables(linkedJson.content ?? [], looks), ...zoneBlocks] }, MAX_LIST_LEVELS)));
   const sentinels = replaceRuby(replaceBibEntries(replaceIndexEntries(replaceRevisions(replaceSequenceFields(replaceComments(replaceBookmarks(replaceFormulas(replaceContentControls(replacePlaceholderFields(replaceDateTimeFields(replaceImages(replaceTabs(replaceHardBreaks(replaceSectionBreaks(replaceNotes(replaceColumns(replaceTextBoxes(replaceNestedTables(replacePageBreaks(replaceTableOfContents(replacePageFields(startRelativeFrames(replaceGroups(stampBookmarkEdges(stampSeqNames(withZones), BOOKMARK_EDGE_ATOMS)), contentWidthCm), hf?.pageCount ?? 1), tocs, sectionTextCm)), contentWidthCm), textBoxes), columns, sectionTextCm), notes)))), images), dateFields), placeholderLabels, foreignFields), controls), formulas), crossRefs), commentList), seqFields, seqAnchors), revisionList), indexMarks), bibMarks), rubies);
   const unmerged = markTextEffects(bakeListCharStyles(sentinels, styles), DEFAULT_FONT_SIZE_PT, styles);
   const raw = mergeListItemBlocks(unmerged);
@@ -7483,7 +7513,7 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
   // Effects first: applyCharacterStyles then clones the style that already carries them.
   const withNamedStyles = applyMarkerStyles(applyCharacterStyles(applyTextEffects(applyParagraphStyles(withParaBoxes))));
   const usedTables = new Set(tableStyleNames.filter((t): t is TableStyleRef => !!t).map(t => t.name));
-  const withStyles = rewriteStylesXml(withNamedStyles, language ?? null, pageFormat, orientation, styles, usedTables, new Set(listStyleRepoints.filter((n): n is string => !!n)), tabIntervalCm, margins.mirrored === true, rtl, notesSettings, hyphenate, pageNumbering, decor, lineNumbering, lineGrid, gutterOf(margins));
+  const withStyles = rewriteStylesXml(withNamedStyles, language ?? null, pageFormat, orientation, styles, usedTables, new Set(listStyleRepoints.filter((n): n is string => !!n)), tabIntervalCm, margins.mirrored === true, rtl, notesSettings, hyphenate, pageNumbering, decor, shownLines, lineGrid, gutterOf(margins));
   const withBib = applyBibliographyConfig(withStyles, tocs.find((t) => t.kind === 'bibliography'));
   const cut = cutZones(withBib, zoneIds.size);
   zoneXml = cut.xml;
@@ -7493,8 +7523,8 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
   // Sections past the first get their own master page, which is where ODF keeps a
   // section's header/footer; the SEC-marked block points at it. The page decor goes
   // into every master's header after that, so the section pages show it too.
-  const withSections = applySectionMasterPages(withHf, hf?.sections ?? [], zoneXmlOf, margins, pageFormat, orientation,
-    { header: docZones.header, footer: docZones.footer }, { header: headerDist, footer: footerDist }, borderInsetCm(decor), tableMargins);
+  const withSections = applySectionMasterPages(applySectionText(withHf, looks, shownLines, tableMargins), hf?.sections ?? [], zoneXmlOf, margins, pageFormat, orientation,
+    { header: docZones.header, footer: docZones.footer }, { header: headerDist, footer: footerDist }, docLook, tableMargins);
   const withWatermark = applyFoldMarksOdf(applyPictureMarkOdf(applyWatermarkOdf(hoistPageFramesOdf(withSections), decor.watermark), decor.picture), foldMarks);
   const withFonts = applyPictureBulletsOdf(applyEmbeddedFontsOdf(declareReferencedFonts(withWatermark, styles), fonts));
   return zipFinal(applyLineAtLeast(collapseTableBorders(fillScriptSlots(declareLoext(applyOdfVersion(applyDocProperties(applyPageNumberStart(applySpacingModel(withFonts, spacingModel, spacingAtPageStart, balanceSpaces, recordLock, rowHeights.some((r) => r?.includes('row-height=')), justifyShrink, justifyBeforeBreak, restriction, !!margins.gutterTop && !margins.mirrored), pageNumbering.start), props)))))));
@@ -7893,14 +7923,93 @@ function masterPageXml(name: string, layoutName: string, set: HfSet, zoneXmlOf: 
 }
 
 // What a page border and its padding take off every page margin (they sit inside it).
-function borderInsetCm(decor: PageDecor): number {
-  return decor.border ? decor.border.paddingCm + (decor.border.widthPt * 2.54) / 72 : 0;
+function borderInsetCm(border: PageBorder | null): number {
+  return border ? border.paddingCm + (border.widthPt * 2.54) / 72 : 0;
+}
+
+function pageBorderProps(border: PageBorder | null): string {
+  const round3 = (v: number) => Math.round(v * 1000) / 1000;
+  return border ? `fo:border="${round3(border.widthPt)}pt ${border.line ?? 'solid'} ${border.color}" fo:padding="${round3(border.paddingCm)}cm"` : '';
+}
+
+// The number a section's lines begin at, null where they count on. Every section opens a
+// page here, so one numbered by page begins anew even where the document's setting counts on.
+function lineStart(look: Look, index: number, sections: number, byPage: boolean): number | null {
+  const { on, restart, start } = look.lineNumbering;
+  if (!on) return null;
+  if (index === 0) return start ?? (restart === 'section' && sections > 1 ? 1 : null);
+  if (restart === 'continuous') return null;
+  return start ?? (restart === 'section' || !byPage ? 1 : null);
+}
+
+// Line numbers in ODF are the document's, so a section without them switches them off on
+// its paragraphs, and one that restarts names the number on its first paragraph.
+// A block's direction is against the document's, so in a section running the other way one
+// with none of its own names it.
+// `looks`: one per section of the body; `shown`: the document-wide setting written.
+function applySectionText(odtBytes: Uint8Array, looks: Look[], shown: LineNumbering, tables: (TableProps | null)[]): Uint8Array {
+  const sections = looks.map((look, i) => ({
+    all: (shown.on && !look.lineNumbering.on ? { 'text:number-lines': 'false' } : {}) as Record<string, string>,
+    mode: look.rtl !== looks[0].rtl ? writingModeOf(looks[0].rtl ? 'rtl' : 'ltr') : null,
+    start: lineStart(look, i, looks.length, shown.restart === 'page'),
+  }));
+  if (!sections.some((s) => s.start != null || s.mode || Object.keys(s.all).length)) return odtBytes;
+  const files = unzipSync(odtBytes);
+  let content = strFromU8(files['content.xml']);
+  const at = content.indexOf('<office:body');
+  if (at < 0) return odtBytes;
+  const opens = new Map<string, number>(tables.flatMap((t, i) => (t?.sectionIndex != null ? [[`Table${i + 1}`, t.sectionIndex] as const] : [])));
+  const minted = new Map<string, { name: string; xml: string }>();
+  const styled = (source: string, props: Record<string, string>): string => {
+    const key = `${source}|${JSON.stringify(props)}`;
+    let hit = minted.get(key);
+    if (!hit) {
+      const name = `SP${minted.size + 1}`;
+      const def = (source && findAutoStyle(content, source)?.replace(/style:name="[^"]*"/, `style:name="${name}"`))
+        || `<style:style style:name="${name}" style:family="paragraph" style:parent-style-name="${source || 'Standard'}"/>`;
+      const { 'style:writing-mode': mode, ...rest } = props;
+      const own = /style:writing-mode="(?:lr|rl)-tb"/.test(def);
+      hit = { name, xml: upsertProps(def, 'paragraph', mode && !own ? props : rest) };
+      minted.set(key, hit);
+    }
+    return hit.name;
+  };
+  let index = 0;
+  let start = sections[0].start;
+  // Lines in a table, a box or a note are not numbered: the section's first number goes past them.
+  let inside = 0;
+  const enter = (i: number) => { index = Math.min(i, sections.length - 1); start = sections[index].start; };
+  const body = content.slice(at).replace(
+    new RegExp(`<(/?)(?:table:table|draw:frame|draw:custom-shape|text:note|office:annotation|text:tracked-changes)(?=[\\s/>])[^>]*>|<text:(p|h)\\b([^>]*)>(?=${SEC}(\\d+)${SEC}|)`, 'g'),
+    (m, close: string | undefined, tag: string | undefined, attrs = '', opened?: string) => {
+      if (!tag) {
+        const i = opens.get(/table:style-name="([^"]*)"/.exec(m)?.[1] ?? '');
+        if (!close && i != null) enter(i);
+        if (close) inside--;
+        else if (!m.endsWith('/>')) inside++;
+        return m;
+      }
+      if (opened) enter(Number(opened));
+      const { all, mode } = sections[index];
+      const props = { ...all, ...(mode ? { 'style:writing-mode': mode } : {}) };
+      if (start != null && !inside) {
+        Object.assign(props, { 'text:number-lines': 'true', 'text:line-number': String(start) });
+        start = null;
+      }
+      if (!Object.keys(props).length) return m;
+      const name = styled(/text:style-name="([^"]*)"/.exec(attrs)?.[1] ?? '', props);
+      return `<text:${tag}${` text:style-name="${name}"`}${attrs.replace(/\s*text:style-name="[^"]*"/, '')}>`;
+    },
+  );
+  content = injectAutomaticStyles(content.slice(0, at) + body, [...minted.values()].map((s) => s.xml).join(''));
+  files['content.xml'] = strToU8(content);
+  return rezipOdt(files);
 }
 
 // Point each SEC-marked block at its section's master page (ODF's only per-section
 // header/footer), minting the master pages beside the Standard one odf-kit wrote.
 // `docZones`/`dists` are the document's own running zones and edge→zone distances.
-function applySectionMasterPages(odtBytes: Uint8Array, sets: HfSet[], zoneXmlOf: (doc: HfDoc, kind: 'header' | 'footer') => string, margins: PageMargins, format: PageFormat, orientation: Orientation, docZones: { header: boolean; footer: boolean }, dists: { header: number; footer: number }, insetCm: number, tables: (TableProps | null)[]): Uint8Array {
+function applySectionMasterPages(odtBytes: Uint8Array, sets: HfSet[], zoneXmlOf: (doc: HfDoc, kind: 'header' | 'footer') => string, margins: PageMargins, format: PageFormat, orientation: Orientation, docZones: { header: boolean; footer: boolean }, dists: { header: number; footer: number }, docLook: Look, tables: (TableProps | null)[]): Uint8Array {
   const files = unzipSync(odtBytes);
   const contentBytes = files['content.xml'];
   const stylesBytes = files['styles.xml'];
@@ -7969,9 +8078,12 @@ function applySectionMasterPages(odtBytes: Uint8Array, sets: HfSet[], zoneXmlOf:
     const paper = set.format || set.orientation ? pageDimsCm(set.format ?? format, set.orientation ?? orientation) : null;
     const numFormat = set.pageNumberFormat ?? null;
     const has = { header: !!(set.header || set.headerFirst || set.headerEven), footer: !!(set.footer || set.footerFirst || set.footerEven) };
+    const { border, rtl } = lookOf(index > 0 ? set : null, docLook);
+    const own = index > 0 && (set.border != null || rtl !== docLook.rtl);
+    const insetCm = borderInsetCm(border);
     const sameZones = has.header === docZones.header && has.footer === docZones.footer && !distances
       && JSON.stringify(frames ?? null) === JSON.stringify(sets[0]?.frames ?? null);
-    if ((!m && !paper && !numFormat && sameZones && !side && !first) || !layoutXml) return layout;
+    if ((!m && !paper && !numFormat && sameZones && !own && !side && !first) || !layoutXml) return layout;
     const body = m ?? margins;
     const band = (kind: 'header' | 'footer', edge: 'top' | 'bottom'): { margin: number; minH: number | null } => {
       if (!has[kind]) return { margin: body[edge], minH: null };
@@ -8005,6 +8117,11 @@ function applySectionMasterPages(odtBytes: Uint8Array, sets: HfSet[], zoneXmlOf:
             .replace(/fo:page-width="[^"]*"/, `fo:page-width="${round3(paper.w)}cm"`)
             .replace(/fo:page-height="[^"]*"/, `fo:page-height="${round3(paper.h)}cm"`)
             .replace(/style:print-orientation="[^"]*"/, `style:print-orientation="${paper.w > paper.h ? 'landscape' : 'portrait'}"`);
+        }
+        if (own) {
+          const props = [pageBorderProps(border), rtl || docLook.rtl ? `style:writing-mode="${rtl ? 'rl-tb' : 'lr-tb'}"` : ''].filter(Boolean).join(' ');
+          p = p.replace(/\s*(?:fo:(?:border|padding)|style:writing-mode)="[^"]*"/g, '');
+          if (props) p = p.replace('<style:page-layout-properties ', `<style:page-layout-properties ${props} `);
         }
         // The page-number format rides the layout, which is where LibreOffice keeps it.
         if (numFormat) {

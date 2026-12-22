@@ -57,8 +57,9 @@
   import { fitMargins } from './lib/storage/pageMargins';
   import { applyTabIntervalVar } from './lib/storage/tabInterval';
   import { pageDimsCm } from './lib/storage/pageFormat';
-  import { layout, layoutValues, setLayout, resetLayout, adoptLayout, firstSectionOwn, persistLayout } from './lib/storage/pageLayout.svelte';
+  import { layout, layoutValues, setLayout, resetLayout, adoptLayout, firstSectionOwn, documentLook, persistLayout } from './lib/storage/pageLayout.svelte';
   import { defaultPageRtl } from './lib/storage/writingMode';
+  import { dropOwn } from './lib/storage/sectionLook';
   import { setStyleSheet, showAllStyles, styleSheet } from './lib/styles/sheet.svelte';
   import { noteSettings, setNoteSettings } from './lib/storage/notes.svelte';
   import { OPEN_COMPARE_EVENT, OPEN_RECORD_LOCK_EVENT, recordChanges, recordLock, setRecordChanges, setRecordLock } from './lib/storage/trackChanges.svelte';
@@ -510,7 +511,7 @@
       header: headerDoc, footer: footerDoc, headerFirst: headerFirstDoc, footerFirst: footerFirstDoc,
       headerEven: headerEvenDoc, footerEven: footerEvenDoc,
     });
-    const was: FirstSection = { ...docSetup, ...firstSectionOwn(), format: layout.pageFormat, orientation: layout.pageOrientation, numbering: layout.pageNumbering, zones: zones() };
+    const was: FirstSection = { ...docSetup, ...firstSectionOwn(), format: layout.pageFormat, orientation: layout.pageOrientation, numbering: layout.pageNumbering, zones: zones(), look: documentLook() };
     let out = { sections: extraHfSections, first: was };
     for (const k of removed.slice().sort((a, b) => b - a)) out = mergeSection(out.sections, out.first, k);
     if (out.sections === extraHfSections) return [];
@@ -533,6 +534,11 @@
     layout.pageFormat = f.format; layout.pageOrientation = f.orientation;
     layout.pageVAlign = f.vAlign ?? 'top'; layout.hfFrames = { frames: f.frames, framesFirst: f.framesFirst };
     layout.docxSection = f.docxSect ?? null;
+    if (JSON.stringify(f.look) !== JSON.stringify(was.look)) {
+      layout.pageDecor = { ...layout.pageDecor, border: f.look.border };
+      layout.lineNumbering = f.look.lineNumbering;
+      layout.pageRtl = f.look.rtl;
+    }
     headerDoc = f.zones.header; footerDoc = f.zones.footer;
     headerFirstDoc = f.zones.headerFirst; footerFirstDoc = f.zones.footerFirst;
     headerEvenDoc = f.zones.headerEven; footerEvenDoc = f.zones.footerEven;
@@ -583,7 +589,7 @@
         }
         return;
       }
-      if (rtl != null) layout.pageRtl = rtl;
+      if (rtl != null) { layout.pageRtl = rtl; extraHfSections = dropOwn(extraHfSections, 'rtl'); }
       if (format) layout.pageFormat = format;
       if (orientation) layout.pageOrientation = orientation;
       if (margins) {
@@ -594,10 +600,14 @@
       }
       if (start != null) layout.pageNumbering = { ...layout.pageNumbering, start };
       if (numberFormat) layout.pageNumbering = { ...layout.pageNumbering, format: numberFormat };
-      if (lineNumbers != null) layout.lineNumbering = { ...layout.lineNumbering, on: lineNumbers };
+      if (lineNumbers != null) {
+        layout.lineNumbering = { ...layout.lineNumbering, on: lineNumbers };
+        extraHfSections = dropOwn(extraHfSections, 'lineNumbering');
+      }
       if (hyphenation != null) layout.hyphenate = hyphenation;
       if (fold != null) layout.foldMarks = fold;
       if (decor) layout.pageDecor = { ...layout.pageDecor, ...decor };
+      if (decor?.border !== undefined) extraHfSections = dropOwn(extraHfSections, 'border');
       if (properties) { docProps = { ...docProps, ...properties }; saveDocProperties(docProps); }
     },
     setLanguage: (code) => setDocumentLanguage(code),
@@ -2881,6 +2891,7 @@
         footerEvenDoc,
         differentOddEven: layout.differentOddEven,
         sections: extraHfSections,
+        rtl: layout.pageRtl,
         commentLabels: { heading: t().comments.title, onPage: t().comments.onPage },
         printMarkup: printMarkup(),
         markupAttrs: markupAttrs(view),

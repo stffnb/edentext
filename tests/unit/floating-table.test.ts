@@ -8,6 +8,7 @@ import { importOdt } from '../../src/lib/import/odt';
 import { buildDocx } from '../../src/lib/export/docx';
 import { importDocx } from '../../src/lib/import/docx';
 import { unzipSync, strFromU8 } from 'fflate';
+import { docxOf } from '../docxFixture';
 
 type N = any;
 // The frame's node view watches its size; jsdom has no observer.
@@ -104,6 +105,95 @@ describe('text wrap around a table', () => {
     expect(back.content.map((n: N) => n.type)).toEqual(['table', 'paragraph']);
     expect(find(back, 'textBox')).toBe(null);
     expect(paraText(back.content[1])).toBe('after');
+    editor.destroy();
+  });
+});
+
+// A4 with margins of 3 cm left and 2 cm right, the table 5 cm wide: 16 cm of text, 11 to spare.
+describe("a floating table's place across the page", () => {
+  const TWIP = 1440 / 2.54;
+  const PPR = (attrs: string) => `<w:tblpPr w:leftFromText="141" w:rightFromText="141" w:vertAnchor="text" ${attrs} w:tblpY="1"/>`;
+  const file = (place: string, { width = '<w:tblW w:w="2835" w:type="dxa"/>', ppr = '', cols = '', cell = false } = {}) => {
+    const tc = '<w:tc><w:tcPr><w:tcW w:w="2835" w:type="dxa"/></w:tcPr><w:p><w:r><w:t>x</w:t></w:r></w:p></w:tc>';
+    const tbl = `<w:tbl><w:tblPr>${PPR(place)}${width}<w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid><w:gridCol w:w="2835"/></w:tblGrid><w:tr>${tc}</w:tr></w:tbl>`;
+    const p = `<w:p><w:pPr>${ppr}</w:pPr><w:r><w:t>beside</w:t></w:r></w:p>`;
+    const outer = `<w:tbl><w:tblPr><w:tblW w:w="9071" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="9071"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w="9071" w:type="dxa"/></w:tcPr>${tbl}${p}</w:tc></w:tr></w:tbl>${p}`;
+    return docxOf(`${cell ? outer : tbl + p}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1417" w:right="1134" w:bottom="1984" w:left="1701" w:header="709" w:footer="709" w:gutter="0"/>${cols}</w:sectPr>`);
+  };
+  const xmlOf = (bytes: Uint8Array) => strFromU8(unzipSync(bytes)['word/document.xml']);
+  const attrsOf = (xml: string) => Object.fromEntries([...(/<w:tblpPr([^>]*)\/>/.exec(xml)?.[1] ?? '').matchAll(/w:(\w+)="([^"]*)"/g)].map((m) => [m[1], m[2]]));
+  const boxOf = (bytes: Uint8Array) => find(importDocx(bytes).content as N, 'textBox');
+
+  // The place, the wrap side and the x from the text's left edge (null: flush with that side).
+  it.each<[string, string, number | null, Parameters<typeof file>[1]?]>([
+    ['w:horzAnchor="text" w:tblpXSpec="left"', 'left', null],
+    ['w:horzAnchor="margin" w:tblpXSpec="inside"', 'left', null],
+    ['w:horzAnchor="text" w:tblpXSpec="center"', 'left', 5.5],
+    ['w:horzAnchor="margin" w:tblpX="1134" w:tblpXSpec="right"', 'right', null],
+    ['w:tblpXSpec="outside"', 'right', null],
+    ['w:horzAnchor="text" w:tblpX="2270"', 'left', 4],
+    ['w:horzAnchor="margin" w:tblpX="2270"', 'left', 4],
+    ['w:horzAnchor="page" w:tblpX="2268"', 'left', 1],
+    ['w:horzAnchor="page" w:tblpXSpec="left"', 'left', -3],
+    ['w:horzAnchor="page" w:tblpXSpec="center"', 'left', 5],
+    ['w:horzAnchor="page" w:tblpXSpec="outside"', 'right', 13],
+    ['w:horzAnchor="margin" w:tblpXSpec="center"', 'left', 4, { width: '<w:tblW w:w="2500" w:type="pct"/>' }],
+    ['w:horzAnchor="text" w:tblpXSpec="left"', 'left', 0, { ppr: '<w:ind w:left="567" w:right="567"/>' }],
+    ['w:horzAnchor="text" w:tblpXSpec="right"', 'right', 11, { ppr: '<w:ind w:left="567" w:right="567"/>' }],
+    ['w:horzAnchor="text" w:tblpXSpec="center"', 'left', 1.19, { cols: '<w:cols w:num="2" w:space="708"/>' }],
+  ])('%s: %s at %s, and saves as it was read', async (place, wrap, x, opts) => {
+    const bytes = file(place, opts), box = boxOf(bytes);
+    expect(box.attrs.wrap).toBe(wrap);
+    if (x == null) expect(box.attrs.wrapOffset ?? null).toBe(null);
+    else expect(Math.abs(box.attrs.wrapOffset - x)).toBeLessThan(0.02);
+    const first = await buildDocx(importDocx(bytes).content as N), second = await buildDocx(importDocx(first).content as N);
+    for (const saved of [first, second]) expect(attrsOf(xmlOf(saved))).toEqual(attrsOf(PPR(place)));
+    // A moved one saves its new place and no old name; a new gap leaves the place as it was.
+    const moved = importDocx(bytes).content as N, at = find(moved, 'textBox').attrs;
+    Object.assign(at, { wrap: 'left', wrapOffset: 2 });
+    const now = attrsOf(xmlOf(await buildDocx(moved)));
+    expect(now).toMatchObject({ horzAnchor: 'margin', tblpX: String(Math.round(2 * TWIP)) });
+    expect(now.tblpXSpec).toBeUndefined();
+    const spaced = importDocx(bytes).content as N;
+    find(spaced, 'textBox').attrs.wrapDist = 1;
+    expect(attrsOf(xmlOf(await buildDocx(spaced)))).toEqual({ ...attrsOf(PPR(place)), leftFromText: '567', rightFromText: '567', topFromText: '0', bottomFromText: '0' });
+  });
+
+  it('stands at its side of the cell it is in, over two saves', async () => {
+    for (const [place, align, left] of [['w:tblpXSpec="right"', 'right', 11], ['w:tblpXSpec="center"', 'center', 5.5], ['w:tblpX="567"', null, 1], ['w:tblpX="567" w:tblpXSpec="left"', null, 0]] as const) {
+      let bytes = file(`w:horzAnchor="text" ${place}`, { cell: true });
+      for (let i = 0; i < 3; i++) {
+        const nested = find(find(importDocx(bytes).content as N, 'tableCell').content[0], 'table');
+        expect(nested.attrs.align ?? null).toBe(align);
+        expect(Math.abs((nested.attrs.marginLeft ?? 0) - left)).toBeLessThan(0.45);
+        bytes = await buildDocx(importDocx(bytes).content as N) as typeof bytes;
+      }
+    }
+  });
+
+  it('written by the editor reopens at the same place, beside an indent too', async () => {
+    for (const at of [{ wrap: 'right' }, { wrap: 'left' }, { wrap: 'left', wrapOffset: 3 }, { wrap: 'right', wrapOffset: 6 }]) {
+      for (const attrs of [{}, { indent: 1, indentRight: 2 }]) {
+        const own: N = { type: 'doc', content: [{ type: 'paragraph', attrs, content: [
+          { type: 'textBox', attrs: { width: 372, ...at }, content: [table] }, { type: 'text', text: 'beside' }] }] };
+        const back = boxOf(await buildDocx(own));
+        expect([back.attrs.wrap, back.attrs.wrapOffset ?? null]).toEqual([at.wrap, 'wrapOffset' in at ? at.wrapOffset : null]);
+      }
+    }
+  });
+
+  it('keeps its name on a save from the running editor, which notes the line it stands at', async () => {
+    const { Editor } = await import('@tiptap/core');
+    const { extensions } = await import('../../src/lib/editor/extensions');
+    const { withFloatOffsets } = await import('../../src/lib/editor/extensions/image');
+    const place = 'w:horzAnchor="page" w:tblpXSpec="right"';
+    const editor = new Editor({ element: document.createElement('div'), extensions, content: importDocx(file(place)).content as never });
+    let at = 0;
+    editor.state.doc.descendants((n, pos) => { if (n.type.name === 'textBox') at = pos; });
+    (editor.view.nodeDOM(at) as HTMLElement).getBoundingClientRect = () => ({ top: 40 }) as DOMRect;
+    const live = withFloatOffsets(editor.view, editor.getJSON() as N);
+    expect(find(live, 'textBox').attrs.wrapOffsetY).toBeGreaterThan(1);
+    expect(attrsOf(xmlOf(await buildDocx(live)))).toEqual(attrsOf(PPR(place)));
     editor.destroy();
   });
 });

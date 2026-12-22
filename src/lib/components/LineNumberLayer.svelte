@@ -4,6 +4,8 @@
   import type { Editor } from '@tiptap/core';
   import { cmToPx, type PageMargins } from '../storage/pageMargins';
   import type { LineNumbering } from '../storage/lineNumbering';
+  import { sectionOpeners } from '../utils/sectionOpener';
+  import { drawnZoom } from '../utils/zoom';
 
   // Numbers in the left margin, one per rendered line. CSS exposes no line boxes, so
   // every line has to be measured: a Range over each block yields one client rect per
@@ -12,14 +14,16 @@
   // Measures every block in the document on each settle. Fine while numbering
   // is on and the document is ordinary; a 400-page one would want a windowed pass keyed
   // to a running count per page.
-  let { editor, tick, lineNumbering, pageBoxes, marginsAt }: {
+  let { editor, tick, lineNumbering, sectionNumbering, pageBoxes, marginsAt }: {
     editor: Editor | null;
     tick: number;
     lineNumbering: LineNumbering;
+    /** Every section's own where they differ (index 0 = the first), else null. */
+    sectionNumbering: LineNumbering[] | null;
     /** One box per page (Editor.svelte): a section on its own paper differs in size. */
     pageBoxes: { top: number; left: number; height: number; width: number }[];
-    /** The margins of a page's own section. */
-    marginsAt: (page: number) => PageMargins;
+    /** The margins of a page's own section, or of another one on it. */
+    marginsAt: (page: number, section?: number) => PageMargins;
   } = $props();
 
   // The page a document-px top falls on, against boxes that may differ in height.
@@ -28,10 +32,15 @@
     return 1;
   };
   // Measured from the page's own left edge: a narrower section's page is centred.
-  const leftOf = (top: number) => (pageBoxes[pageAt(top) - 1]?.left ?? 0)
-    + cmToPx(marginsAt(pageAt(top)).left) - cmToPx(lineNumbering.distanceCm);
+  const leftOf = ({ top, section }: Mark) => (pageBoxes[pageAt(top) - 1]?.left ?? 0)
+    + cmToPx(marginsAt(pageAt(top), section).left) - cmToPx(numberingOf(section).distanceCm);
+  // A section past the last one stored shows that one's, as its header does.
+  const numberingOf = (section?: number) =>
+    (section !== undefined && sectionNumbering?.[Math.min(section, sectionNumbering.length - 1)]) || lineNumbering;
 
-  let marks = $state<{ top: number; label: string }[]>([]);
+  /** `section` only where the sections differ. */
+  type Mark = { top: number; label: string; section?: number };
+  let marks = $state<Mark[]>([]);
   let host = $state<HTMLElement | null>(null);
   let paper: HTMLElement | null = null;
   let scheduled = false;
@@ -46,8 +55,8 @@
     // Re-measure on every edit and on each pagination settle.
     void tick;
     void lineNumbering;
+    void sectionNumbering;
     void pageBoxes;
-    if (!lineNumbering.on) { marks = []; return; }
     schedule();
   });
 
@@ -97,16 +106,26 @@
 
   function measure(): void {
     const view = editor?.view;
-    if (!view || !lineNumbering.on || !host?.isConnected) { marks = []; return; }
+    if (!view || !host?.isConnected) { marks = []; return; }
     const dom = view.dom as HTMLElement;
     const rect = dom.getBoundingClientRect();
     // The zoom transform scales every measured rect; page boxes and the layer's own
     // coordinates are unscaled document px, so divide the scale back out.
-    const scale = dom.offsetWidth ? rect.width / dom.offsetWidth : 1;
+    const scale = drawnZoom(dom);
     const origin = rect.top;
-    const out: { top: number; label: string }[] = [];
-    let count = 0;
+    const out: Mark[] = [];
+    // The section each top-level element is in, read only where that changes a number.
+    const sections = new Map<Element, number>();
+    if (sectionNumbering) {
+      const openers = new Set(sectionOpeners(view.state.doc).map((o) => view.nodeDOM(o.top)));
+      let n = 0;
+      for (const el of dom.children) sections.set(el, openers.has(el) ? ++n : n);
+    }
+    // null = nothing counted yet: the first numbered line begins the count.
+    let count: number | null = null;
+    // The page and the section of the last counted line.
     let page = 1;
+    let last: number | undefined;
     // Text blocks count — list items and column lines too, as in both word processors;
     // a table, a frame or an index is not a numbered line in either. A text box rides a
     // paragraph, and that paragraph's own line is what counts.
@@ -116,19 +135,27 @@
       + ' :scope > .columns-node :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10)');
     for (const block of Array.from(blocks)) {
       if (block.closest('table')) continue;
+      let top: Element = block;
+      while (sectionNumbering && top.parentElement && top.parentElement !== dom) top = top.parentElement;
+      const section = sections.get(top);
+      const numbering = numberingOf(section);
+      if (!numbering.on) continue;
       const empty = !block.textContent?.trim();
       const lines = lineTops(block, origin, scale);
       for (const line of lines) {
         const linePage = pageAt(line.top);
-        if (lineNumbering.restart === 'page' && linePage !== page) { page = linePage; count = 0; }
         // A trailing block pushed past the page surface (into the gap) is no line of
         // either page; numbering it would print into the gap.
         const box = pageBoxes[linePage - 1];
         if (box && line.top > box.top + box.height) continue;
-        if (empty && !lineNumbering.countEmpty) continue;
-        count += 1;
-        if (count % lineNumbering.interval === 0) {
-          out.push({ top: line.top + line.height / 2, label: String(count) });
+        if (empty && !numbering.countEmpty) continue;
+        const restarts: boolean = count === null || (numbering.restart === 'page' && linePage !== page)
+          || (numbering.restart === 'section' && section !== last);
+        count = restarts ? numbering.start ?? 1 : count! + 1;
+        page = linePage;
+        last = section;
+        if (count % numbering.interval === 0) {
+          out.push({ top: line.top + line.height / 2, label: String(count), section });
         }
       }
     }
@@ -138,7 +165,7 @@
 
 <div class="line-number-layer" bind:this={host} aria-hidden="true">
   {#each marks as m}
-    <span class="line-number" style="top: {m.top}px; right: calc(100% - {leftOf(m.top)}px);">{m.label}</span>
+    <span class="line-number" style="top: {m.top}px; right: calc(100% - {leftOf(m)}px);">{m.label}</span>
   {/each}
 </div>
 

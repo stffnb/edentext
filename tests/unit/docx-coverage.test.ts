@@ -125,10 +125,8 @@ const TABLE: Record<string, Row> = {
     rare: 'footerReference@,r:id,type pgSz@orient',
     meaningless: 'pgSz@code',
   },
-  // Page borders, line numbers and the page's direction are the document's, read off its last section.
   'sectPr:inner': {
     equivalent: 'docGrid@linePitch',
-    visible: 'pgBorders lnNumType@countBy,start,distance,restart bidi',
     silent: 'headerReference@,r:id,type printerSettings@,r:id sectPrChange@,author,date sectPrChange/sectPr',
     rare: 'footerReference@,r:id,type pgSz@orient',
     meaningless: 'pgSz@code',
@@ -209,9 +207,8 @@ const TABLE: Record<string, Row> = {
     meaningless: 'numPicBullet@numPicBulletId numIdMacAtCleanup@,val',
   },
   num: {
-    equivalent: 'lvlOverride/startOverride@,val',
-    visible: 'lvlOverride@,ilvl lvlOverride/lvl@,ilvl,tentative',
-    meaningless: 'lvlOverride/lvl@tplc',
+    equivalent: 'lvlOverride@,ilvl lvlOverride/startOverride@,val lvlOverride/lvl@,ilvl', // written as a list of its own
+    meaningless: 'lvlOverride/lvl@tplc,tentative',
   },
   settings: {
     equivalent: 'endnotePr/endnote@,id',

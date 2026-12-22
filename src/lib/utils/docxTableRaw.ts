@@ -26,7 +26,8 @@ const sides = (names: string, spec: Spec) => ({ c: Object.fromEntries(names.spli
 const SPECS: Record<TableRawPlace, Record<string, Spec>> = {
   table: {
     tblpPr: { a: { horzAnchor: /^(text|margin|page)$/, vertAnchor: /^(text|margin|page)$/, tblpXSpec: /^(left|center|right|inside|outside)$/, tblpX: NUMBER,
-      tblpYSpec: /^(inline|top|center|bottom|inside|outside)$/, tblpY: NUMBER } },
+      tblpYSpec: /^(inline|top|center|bottom|inside|outside)$/, tblpY: NUMBER,
+      leftFromText: NUMBER, rightFromText: NUMBER, topFromText: NUMBER, bottomFromText: NUMBER } },
     tblOverlap: { a: { val: /^never$/ }, need: ['val'] },
     tblW: { a: { w: MEASURE, type: /^pct$/ }, need: ['w', 'type'] },
     tblCellSpacing: WIDTH,
@@ -139,6 +140,16 @@ export const keyTableRaw = (els: TableRawEl[], keys: Record<string, string>): Ta
 /** The properties of a node no edit has overtaken since they were read. */
 export const currentTableRaw = (at: TableRawPlace, v: unknown, keys: Record<string, string>): TableRawEl[] =>
   deep(normalizeTableRaw(at, v) ?? [], (e) => (e.n in keys && e.k !== keys[e.n] ? null : e));
+
+/** A frame with other attributes that say the place it already has: its table's kept w:tblpPr stays current. */
+export function movedFrameRaw<T extends { content?: unknown[]; attrs?: Record<string, unknown> }>(box: T, attrs: Record<string, unknown>): T {
+  const only = box.content?.length === 1 ? box.content[0] as JsonNode : null, table = only?.type === 'table' ? only : null;
+  const raw = table && normalizeTableRaw('table', table.attrs?.docxRaw);
+  if (!raw) return { ...box, attrs };
+  const [from, to] = [box.attrs, attrs].map((a) => tableRawKeys(table, a).tblpPr);
+  const docxRaw = raw.map((e) => (e.n === 'tblpPr' && e.k === from ? { ...e, k: to } : e));
+  return { ...box, attrs, content: [{ ...table, attrs: { ...table.attrs, docxRaw } }] };
+}
 
 /** What a row or column inserted beside another takes over: it shows, and has all its cells. */
 export function inheritedTableRaw(at: TableRawPlace, v: unknown): TableRawEl[] | null {

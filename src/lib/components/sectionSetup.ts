@@ -7,6 +7,7 @@ import { findColumns, DEFAULT_COLUMN_GAP_CM, MAX_COLUMN_COUNT } from '../editor/
 export { MAX_COLUMN_COUNT };
 import { EMPTY_HF_SET, HF_ZONE_KEYS, type HfDistances, type HfDoc, type HfSet, type HfZoneKey, type PageSide } from '../storage/headerFooter';
 import { firstSectionOwn, type FirstSectionOwn } from '../storage/pageLayout.svelte';
+import { keepLook, lookOf, type Look } from '../storage/sectionLook';
 import { splitSect, withSectType } from '../storage/docxSection';
 import type { PageFormat } from '../storage/pageFormat';
 import type { Orientation } from '../storage/pageOrientation';
@@ -26,7 +27,7 @@ export function sectionAt(state: EditorState): number {
 }
 
 /** The first section's page setup, which the app holds outside the sets. */
-export type FirstSection = DocSetup & FirstSectionOwn & { format: PageFormat; orientation: Orientation; numbering: PageNumbering; zones: Record<HfZoneKey, HfDoc> };
+export type FirstSection = DocSetup & FirstSectionOwn & { format: PageFormat; orientation: Orientation; numbering: PageNumbering; zones: Record<HfZoneKey, HfDoc>; look: Look };
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -54,10 +55,12 @@ export function mergeSection(sections: HfSet[], first: FirstSection, k: number):
     format: s.format ?? first.format, orientation: s.orientation ?? first.orientation, zones,
     // Its page numbers too: a start or format of its own, else it counts on as before.
     numbering: { start: s.pageNumberStart ?? first.numbering.start, format: s.pageNumberFormat ?? first.numbering.format },
+    look: lookOf(s, first.look),
   };
   // A later section that took the document's value keeps it as its own.
   const keys = (['margins', 'distances', 'format', 'orientation'] as const).filter((key) => !same(next[key], first[key]));
-  const rest = sections.slice(1).map((r) => {
+  const rest = sections.slice(1).map((set) => {
+    const r = keepLook(set, first.look, next.look);
     const pin = Object.fromEntries(keys.filter((key) => r[key] == null).map((key) => [key, first[key]]));
     const format = r.pageNumberFormat == null && next.numbering.format !== first.numbering.format ? { pageNumberFormat: first.numbering.format } : null;
     return keys.length || format ? { ...r, ...pin, ...format } : r;
