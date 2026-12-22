@@ -121,7 +121,7 @@ const TABLE: Record<string, Row> = {
   sectPr: {
     equivalent: 'docGrid@linePitch',
     visible: 'footnotePr/numFmt@format footnotePr/numStart@,val endnotePr/pos@,val endnotePr/numFmt@val,format endnotePr/numStart@,val lnNumType@start ' +
-      'pgNumType@fmt,chapStyle,chapSep cols noEndnote textDirection@,val',
+      'pgNumType@fmt,chapStyle,chapSep noEndnote textDirection@,val',
     silent: 'headerReference@,r:id,type formProt printerSettings@,r:id sectPrChange@,author,date sectPrChange/sectPr',
     rare: 'footerReference@,r:id,type type@val pgSz@orient paperSrc@first,other vAlign@,val rtlGutter docGrid@charSpace',
     meaningless: 'pgSz@code',

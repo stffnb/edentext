@@ -4,6 +4,7 @@
 // formatting, fonts and colours, lists, tables, PNG/JPEG pictures, notes and the page.
 // DOM-free, so it runs in a unit test as in the app (docs/architecture/text-formats.md).
 
+import { columnWidthsFor, twipsToCm } from '../utils/columnWidths';
 import { Fragment, type Mark, type Node as PMNode, type Schema } from '@tiptap/pm/model';
 import type { HfExport } from './odt';
 import type { HfDoc, HfSet } from '../storage/headerFooter';
@@ -972,6 +973,8 @@ class RtfWriter {
       const gap = typeof cols.attrs.gapCm === 'number' ? cols.attrs.gapCm : 1.25;
       narrow = Math.round((this.textWidth - twips(gap) * (n - 1)) / n);
       colWords = `\\cols${n}\\colsx${twips(gap)}${cols.attrs.separator ? '\\linebetcol' : ''}`;
+      const own = columnWidthsFor(cols.attrs.widths, n, gap, twipsToCm(this.textWidth));
+      own?.widths.forEach((width, c) => { colWords += `\\colno${c + 1}\\colw${width}${own.gaps[c] == null ? '' : `\\colsr${own.gaps[c]}`}`; });
     }
     if (mode === 'continue') { this.textWidth = narrow; return `${out}\\sbknone${colWords}`; }
     let props = colWords;

@@ -10,9 +10,10 @@ import {
   WidthType, HeightRule, PageOrientation, LineRuleType, LineNumberRestartFormat, DocumentGridType, TableLayoutType, SectionType, NumberFormat,
   HorizontalPositionAlign, VerticalPositionRelativeFrom, HorizontalPositionRelativeFrom,
   TableAnchorType, RelativeHorizontalPosition,
-  TextWrappingType, TextWrappingSide, TabStopType, LeaderType,
+  TextWrappingType, TextWrappingSide, TabStopType, LeaderType, Column,
 } from 'docx';
-import { clampColumnCount } from '../editor/extensions/columns';
+import { clampColumnCount, sameColumns } from '../editor/extensions/columns';
+import { columnWidthsAttr, columnWidthsFor } from '../utils/columnWidths';
 import type { IParagraphPropertiesOptions, IRunOptions } from 'docx';
 import { blockFormat, sameBlockFormat, type RevFormat } from '../editor/extensions/trackChanges';
 import { headerRowCount } from '../utils/headerRows';
@@ -5042,10 +5043,10 @@ const indexTitleOf = (node: TiptapNode): string => {
 };
 
 // The columns an index lays its rows out in, null for one.
-function indexColumns(node: TiptapNode): { count: number; gapCm: number } | null {
+function indexColumns(node: TiptapNode): { count: number; gapCm: number; widths: string | null } | null {
   const n = Number(node.attrs?.columns);
   if (node.type !== 'tableOfContents' || !(n > 1)) return null;
-  return { count: Math.min(3, Math.round(n)), gapCm: Number(node.attrs?.columnGapCm) || INDEX_COLUMN_GAP_CM };
+  return { count: Math.min(3, Math.round(n)), gapCm: Number(node.attrs?.columnGapCm) || INDEX_COLUMN_GAP_CM, widths: columnWidthsAttr(node.attrs?.columnWidths) };
 }
 
 // One body section: a run of ordinary blocks (columns: null) or one columns node's
@@ -5054,9 +5055,15 @@ function indexColumns(node: TiptapNode): { count: number; gapCm: number } | null
 type BodyGroup = {
   // Which header/footer set the group belongs to (index into HfExport.sections).
   section: number;
-  columns: { count: number; gapCm: number; separator?: boolean } | null;
+  columns: { count: number; gapCm: number; separator?: boolean; widths: string | null } | null;
   children: (Paragraph | Table | TableOfContents)[];
 };
+
+// Equal columns, or a w:col per column with its own width and gap.
+function columnChildren(cols: NonNullable<BodyGroup['columns']>, textCm: number): { equalWidth: boolean; children?: Column[] } {
+  const own = columnWidthsFor(cols.widths, cols.count, cols.gapCm, textCm);
+  return own ? { equalWidth: false, children: own.widths.map((width, i) => new Column({ width, space: own.gaps[i] ?? 0 })) } : { equalWidth: true };
+}
 
 const startsSection = (node: TiptapNode): boolean => opensSectionJson(node);
 
@@ -5067,7 +5074,7 @@ function bodyGroups(content: TiptapNode[], num: Numbering, widthCm: (section: nu
   let plain: TiptapNode[] = [];
   // Adjacent equal-attr fragments (a columnsFlow page-split chain) = one section;
   // their blocks are collected raw so page-split paragraphs merge before serializing.
-  let cols: { count: number; gapCm: number; separator: boolean; blocks: TiptapNode[] } | null = null;
+  let cols: { count: number; gapCm: number; separator: boolean; widths: string | null; blocks: TiptapNode[] } | null = null;
   const flushPlain = () => {
     if (!plain.length) return;
     groups.push({ section, columns: null, children: blocksToDocx(plain, num, widthCm(section)) });
@@ -5077,7 +5084,7 @@ function bodyGroups(content: TiptapNode[], num: Numbering, widthCm: (section: nu
     if (!cols) return;
     groups.push({
       section,
-      columns: { count: cols.count, gapCm: cols.gapCm, separator: cols.separator },
+      columns: { count: cols.count, gapCm: cols.gapCm, separator: cols.separator, widths: cols.widths },
       // A table in the section fills one column.
       children: blocksToDocx(mergeJoinedParagraphsJson(cols.blocks), num,
         (widthCm(section) - cols.gapCm * (cols.count - 1)) / cols.count),
@@ -5095,12 +5102,13 @@ function bodyGroups(content: TiptapNode[], num: Numbering, widthCm: (section: nu
       const count = typeof a.count === 'number' ? clampColumnCount(a.count) : 2;
       const gapCm = typeof a.gapCm === 'number' && Number.isFinite(a.gapCm) ? Math.min(5, Math.max(0, a.gapCm)) : 0.5;
       const separator = a.separator === true;
-      if (cols && cols.count === count && cols.gapCm === gapCm && cols.separator === separator) {
+      const widths = columnWidthsAttr(a.widths);
+      if (cols && sameColumns(cols, { count, gapCm, separator, widths })) {
         cols.blocks.push(...(node.content ?? []));
       } else {
         flushCols();
         flushPlain();
-        cols = { count, gapCm, separator, blocks: [...(node.content ?? [])] };
+        cols = { count, gapCm, separator, widths, blocks: [...(node.content ?? [])] };
       }
     } else if (indexColumns(node)) {
       // An index in columns is a columns section of its own, its title above it.
@@ -5871,7 +5879,7 @@ export async function buildDocx(
         // Word's Page Setup ▸ Layout ▸ Vertical alignment, on every w:sectPr of the section.
         ...(setAt(g.section)?.vAlign ? { verticalAlign: setAt(g.section).vAlign! } : {}),
         ...(g.columns
-          ? { column: { count: g.columns.count, space: cmToTwip(g.columns.gapCm), equalWidth: true, ...(g.columns.separator ? { separate: true } : {}) } }
+          ? { column: { count: g.columns.count, space: cmToTwip(g.columns.gapCm), ...columnChildren(g.columns, sectionWidthCm(g.section)), ...(g.columns.separator ? { separate: true } : {}) } }
           : {}),
       },
       ...groupZones[i],

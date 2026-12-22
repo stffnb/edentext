@@ -17,7 +17,7 @@ const row = (style: string, text: string, page?: string) =>
   `<w:p><w:pPr><w:pStyle w:val="${style}"/><w:tabs><w:tab w:val="right" w:leader="dot" w:pos="4304"/></w:tabs></w:pPr>`
   + `<w:r><w:t>${text}</w:t></w:r>${page ? `<w:r><w:tab/><w:t>${page}</w:t></w:r>` : ''}</w:p>`;
 
-const docx = zipSync({
+const docxWith = (indexCols: string) => zipSync({
   'word/document.xml': strToU8(`<?xml version="1.0"?>
 <w:document xmlns:w="${W}"><w:body>
   <w:p><w:r><w:t>Index</w:t></w:r></w:p>
@@ -29,7 +29,7 @@ const docx = zipSync({
   ${row('Index1', 'Alpha', '3')}
   ${row('Index1', 'Beta')}
   ${row('Index2', 'gamma', '5')}
-  <w:p><w:pPr>${sect('<w:cols w:num="2" w:space="720"/>')}</w:pPr></w:p>
+  <w:p><w:pPr>${sect(indexCols)}</w:pPr></w:p>
   <w:p><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>
   <w:p><w:r><w:t>After</w:t></w:r></w:p>
   ${sect('<w:cols w:space="708"/>')}
@@ -40,6 +40,8 @@ const docx = zipSync({
   <w:style w:type="paragraph" w:styleId="Index2"><w:name w:val="index 2"/><w:pPr><w:ind w:left="440" w:hanging="220"/></w:pPr></w:style>
 </w:styles>`),
 });
+
+const docx = docxWith('<w:cols w:num="2" w:space="720"/>');
 
 const indexOf = (doc: any) => doc.content.content.find((n: any) => n.type === 'tableOfContents');
 
@@ -68,6 +70,15 @@ describe('an index in columns', () => {
       expect(attrs.columns).toBe(2);
       expect(attrs.columnGapCm).toBeCloseTo(1.27, 2);
       expect(attrs.entries).toEqual(indexOf(importDocx(docx)).attrs.entries);
+    }
+  });
+
+  it('keeps columns of unequal width', async () => {
+    const own = { top: 2.5, bottom: 2, left: 2.5, right: 2 }; // the file's, 9348 twips of text
+    const doc: any = importDocx(docxWith('<w:cols w:num="2" w:equalWidth="0"><w:col w:w="3000" w:space="720"/><w:col w:w="5628"/></w:cols>')).content;
+    for (const back of [importDocx(await buildDocx(doc, own, 'portrait')), importOdt(await buildOdt(doc, own, 'portrait'))]) {
+      const [, ...sizes] = indexOf(back).attrs.columnWidths.split(' ').map(Number);
+      [3000, 720, 5628].forEach((w, i) => expect(Math.abs(sizes[i] - w)).toBeLessThanOrEqual(5));
     }
   });
 });
