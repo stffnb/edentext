@@ -15,7 +15,7 @@ import type { EditorState } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { EditorView } from '@tiptap/pm/view';
 import { placeFrameSoon, placeInColumn, placeTogether, freeDragX } from './pageBreaks';
-import { HANDLES, MIN_SIZE_PX, inlineMargin, clamp, parsePx, frameMargins, parseWrapGap, BOX_WRAP_GAP, type WrapGap, unstackFloat, pageContentHeightPx, sinkFrame, wrapGap, applyRunThrough, runInZone, clearPagePlace, startFreeMove, startGroupMove, freeMoveTr, dragCopies, droppedFrameAttrs, takeFocus, pickFrame, frameOffsets, withKeptPictures, type WrapMode } from './image';
+import { HANDLES, MIN_SIZE_PX, inlineMargin, clamp, parsePx, frameMargins, parseWrapGap, wrapGapText, BOX_WRAP_GAP, type WrapGap, unstackFloat, pageContentHeightPx, sinkFrame, wrapGap, applyRunThrough, runInZone, clearPagePlace, startFreeMove, startGroupMove, freeMoveTr, dragCopies, droppedFrameAttrs, takeFocus, pickFrame, frameOffsets, withKeptPictures, type WrapMode } from './image';
 import { mapSrcs, shownSrc } from '../../storage/imageStore';
 import { FrameSelection, deferToGroup, shiftPickFrame } from '../frameSelection';
 import { pictureShadowCss } from '../../utils/pictureLook';
@@ -508,6 +508,10 @@ export const TextBox = Node.create({
       ...(a.rotation ? { 'data-rotation': String(a.rotation) } : {}),
       ...(a.alt ? { role: 'img', 'aria-label': a.alt } : {}),
       ...(a.wrap !== 'inline' ? { 'data-wrap': a.wrap } : {}),
+      ...(a.wrapOffset != null ? { 'data-wrap-offset': String(a.wrapOffset) } : {}),
+      ...(a.wrapOffsetY != null ? { 'data-wrap-offset-y': String(a.wrapOffsetY) } : {}),
+      ...(a.wrapDist != null ? { 'data-wrap-dist': wrapGapText(a.wrapDist)! } : {}),
+      ...(a.wrapAlign ? { 'data-wrap-align': a.wrapAlign } : {}),
       ...(a.inFront ? { 'data-in-front': '' } : {}),
       ...(a.zIndex ? { 'data-z-index': String(a.zIndex) } : {}),
       ...(a.wrapFromPage ? { 'data-wrap-from-page': '' } : {}),
