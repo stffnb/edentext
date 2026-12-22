@@ -160,6 +160,8 @@ without free-position support collapse to the nearest supported wrap mode. A cha
 picture that keeps the chart's own parts for a save in its format (`charts.md`); one it cannot
 draw is a placeholder under `chartsReplaced` (DOCX) or its replacement picture (ODT).
 Unknown hyperlinks flatten only with warnings.
+A `w:altChunk` (an HTML, RTF or DOCX part standing in for its content) is not read, in body,
+cell, zone or note, and reported as `embeddedPartsRemoved`.
 
 Known limits of fields kept as a `foreignField` (one atom, one set of marks): a DOCX field
 whose result runs differ in formatting is that one atom only where the runs share their

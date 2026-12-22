@@ -2594,6 +2594,7 @@ const pl: Messages = {
     imagesPlaceholder: 'Obrazy w formacie, którego przeglądarka nie potrafi wyświetlić (np. WMF, EMF), zostały zastąpione symbolem zastępczym',
     imagesRemoved: 'Obrazy w formacie, którego przeglądarka nie potrafi wyświetlić (np. WMF, EMF), zostały usunięte',
     objectsAsPictures: 'Osadzone obiekty (np. arkusze kalkulacyjne lub równania z innych programów) zostały zaimportowane jako obrazy; zapisany zostanie tylko obraz',
+    embeddedPartsRemoved: 'Treści osadzonej jako osobny plik (HTML, RTF lub inny dokument) nie można wyświetlić i została pominięta; po zapisaniu zostanie utracona',
     formulasSkipped: 'Niektórych równań nie udało się odczytać, więc je pominięto',
     columnsReduced: 'Liczbę kolumn w sekcjach z więcej niż 8 kolumnami zmniejszono do 8',
     movedOutOfColumns: 'Pola tekstowe w układzie wielokolumnowym zostały przeniesione poza kolumny',

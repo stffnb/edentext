@@ -2571,6 +2571,7 @@ const pt: Messages = {
     imagesPlaceholder: 'As imagens num formato que o navegador não consegue apresentar (p. ex., WMF, EMF) foram substituídas por um marcador de posição',
     imagesRemoved: 'As imagens num formato que o navegador não consegue apresentar (p. ex., WMF, EMF) foram removidas',
     objectsAsPictures: 'Os objetos incorporados (p. ex., folhas de cálculo ou equações de outros programas) foram importados como imagens; ao guardar, só fica a imagem',
+    embeddedPartsRemoved: 'O conteúdo incorporado como ficheiro próprio (HTML, RTF ou outro documento) não pode ser mostrado e foi omitido; ao guardar, perde-se',
     formulasSkipped: 'Não foi possível ler algumas fórmulas, que foram ignoradas',
     columnsReduced: 'As secções com mais de 8 colunas foram reduzidas a 8 colunas',
     movedOutOfColumns: 'As caixas de texto num esquema de várias colunas foram retiradas das colunas',

@@ -403,6 +403,11 @@ export function importDocx(bytes: Uint8Array, convertedImages: ConvertedImages =
   if (!body) throw new Error(en.importError.docxNoBody);
 
   const docLangs = documentLanguage(styles.paragraphRun(null), body, warnings);
+  // An HTML, RTF or DOCX part standing in for its own content (w:altChunk) is not read.
+  if (docDoc.getElementsByTagNameNS(W, 'altChunk').length || Object.keys(files).some((f) => (
+    /^word\/[^/]+\.xml$/.test(f) && f !== 'word/document.xml' && /<(\w+:)?altChunk[\s/>]/.test(strFromU8(files[f]))))) {
+    warnings.add(WARN.embeddedPartsRemoved);
+  }
 
   const sectPr = fc(body, 'sectPr');
   const contentWidthCm = sectionContentWidthCm(sectPr);
