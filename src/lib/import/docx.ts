@@ -69,7 +69,7 @@ import { asTextWarp } from '../utils/textWarp';
 import { deobfuscateOdttf, type EmbeddedFont } from '../fonts/embeddedFonts';
 import { cellPaddingAttr, DEFAULT_CELL_PADDING, type CellPadding } from '../editor/extensions/tableCellPadding';
 import { fromWriterFormula } from '../utils/tableFormula';
-import { cellRawKeys, keyTableRaw, readTableRaw, rowRawKeys, type TableRawEl } from '../utils/docxTableRaw';
+import { cellRawKeys, keyTableRaw, readTableRaw, rowRawKeys, tableRawKeys, type TableRawEl } from '../utils/docxTableRaw';
 import { cellFormatFromCode, type CellFormat } from '../utils/cellFormat';
 import { foldSeqChapters, seqCategoryFromName, seqOwnName } from '../editor/extensions/caption';
 import { foldChapterNames, styleRefDisplay } from '../utils/chapterField';
@@ -5450,6 +5450,8 @@ function floatingTableBox(tbl: Element, ctx: Ctx): Node | null {
   const side = from('leftFromText') || from('rightFromText');
   const dist = gapOf(from('topFromText'), from('bottomFromText'), side, side);
   if (dist != null) attrs.wrapDist = dist;
+  const raw = table.attrs?.docxRaw as TableRawEl[] | undefined;
+  if (raw) table.attrs!.docxRaw = keyTableRaw(raw, tableRawKeys(table, attrs));
   return { type: 'textBox', attrs, content: [table] };
 }
 
@@ -5751,11 +5753,20 @@ function buildTable(tbl: Element, ctx: Ctx): Node | null {
     if (look != null) attrs.tableLook = look;
   }
   for (const row of rows) if (row.attrs?.docxRaw) row.attrs.docxRaw = keyTableRaw(row.attrs.docxRaw as TableRawEl[], rowRawKeys(row, attrs));
+  const raw = readTableRaw('table', fc(tbl, 'tblPr')).filter((e) => (e.n === 'tblW' ? attrs.autofit !== 'window' : keptOfTable(e)));
+  if (raw.length) attrs.docxRaw = keyTableRaw(raw, tableRawKeys({ type: 'table', attrs, content: rows }));
   return Object.keys(attrs).length ? { type: 'table', attrs, content: rows } : { type: 'table', content: rows };
 }
 
 // Whether a w:shd says more than the plain fill the editor keeps: a pattern or its colour.
 const drawsShading = (e: TableRawEl) => !/^(clear|nil)$/.test(e.a!.val) || /^(?!auto)/.test(e.a!.color ?? 'auto');
+
+// Whether a table property says something the export would not write by itself.
+function keptOfTable({ n, a = {} }: TableRawEl): boolean {
+  if (n === 'tblCellSpacing') return parseFloat(a.w) !== 0 && /^(dxa|pct)$/.test(a.type ?? 'dxa');
+  if (n === 'shd') return !/^(clear|nil)$/.test(a.val) || /^(?!auto)/.test(a.fill ?? 'auto');
+  return n !== 'tblpPr' || a.horzAnchor !== 'margin' || !/^(text|page)$/.test(a.vertAnchor ?? '') || !!a.tblpXSpec || !!a.tblpYSpec;
+}
 
 // A cell's (or table's) left and right borders and margins change places.
 function swapCellSides(attrs: Record<string, unknown>): void {

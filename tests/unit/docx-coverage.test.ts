@@ -84,11 +84,10 @@ const TABLE: Record<string, Row> = {
   },
   tblPr: {
     equivalent: 'tblBorders/top@color,sz,space tblBorders/start@val,color,sz,space tblBorders/end@val,color,sz,space tblBorders/insideH@color,sz,space ' +
-      'tblCellMar/start@w,type tblCellMar/end@w,type',
-    visible: 'tblpPr@horzAnchor,tblpYSpec tblW@type tblCellSpacing@w,type tblInd@type shd@val,color,fill',
+      'tblCellMar/start@w,type tblCellMar/end@w,type tblInd@type', // a kind other than dxa counts as none
     silent: 'tblStyle@,val tblStyleRowBandSize@,val tblStyleColBandSize@,val tblLook@firstRow,lastRow,firstColumn,lastColumn,noHBand,noVBand,val ' +
       'tblPrChange@,author,date',
-    rare: 'tblOverlap@,val tblCellMar/top@type',
+    rare: 'tblCellMar/top@type',
     untested: 'tblPrChange/tblPr',
   },
   tblPrEx: {

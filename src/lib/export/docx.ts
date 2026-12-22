@@ -33,7 +33,7 @@ import { colorModeOf, cropOf, wrapGap, wrapGapAttr, type ColorMode, type Crop, t
 import { SHAPES, shapeAdjust, asStrokeDash, PRST_DASH, asFillGradient, asOpacity, foldAngle, type FillGradient, asShapeShadow, type ShapeShadow, type StrokeDash, boxHeads, isShapeKind, isLineKind, holdsNoText, drawingMlPath, asShapePreset, asTextArea, type PathHeads, type ShapeKind, type DrawingMlPreset, type TextArea } from '../utils/shapes';
 import { cellFormatCode, isCellFormat } from '../utils/cellFormat';
 import { rtlRunFlags } from '../utils/bidi';
-import { cellRawKeys, currentTableRaw, normalizeTableRaw, rowRawKeys, tableRawXml, type TableRawEl } from '../utils/docxTableRaw';
+import { cellRawKeys, currentTableRaw, normalizeTableRaw, rowRawKeys, tableRawKeys, tableRawXml, type TableRawEl } from '../utils/docxTableRaw';
 import { isSymbolFont, markedPieces, symbolOf, type SymbolRef } from '../utils/symbolFonts';
 import { cjkDocFont, langSlot, tagFromOdf, type ExportLanguage } from '../storage/documentLanguage';
 import { DEFAULT_MARGINS, gutterEdge, gutterOf, type PageMargins } from '../storage/pageMargins';
@@ -4746,7 +4746,8 @@ function cellBlocksToDocx(content: TiptapNode[] = [], force: TextProps, num: Num
   return out;
 }
 
-function tableToDocx(node: TiptapNode, contentWidthCm: number, num: Numbering, float?: ITableFloatOptions): Table {
+function tableToDocx(node: TiptapNode, contentWidthCm: number, num: Numbering, frame?: { box: TiptapNode; outerCm: number }): Table {
+  const float = frame && tableFloatOptions(frame.box);
   const rtl = isRtl(node.attrs);
   const rows = (node.content ?? []).filter((r) => r.type === 'tableRow');
   // LibreOffice's reject takes the whole table for a column some row has no cell of (probed).
@@ -4872,6 +4873,13 @@ function tableToDocx(node: TiptapNode, contentWidthCm: number, num: Numbering, f
   });
   // Now that the library has set the merged cells into the rows by their columns.
   rows.forEach((row, i) => writeRowRaw(tableRows[i], row, node.attrs));
+  for (const e of currentTableRaw('table', node.attrs?.docxRaw, tableRawKeys(node, frame?.box.attrs))) {
+    // A share of the text width, for as long as it is the width the table has (a frame's is in pixels).
+    const share = e.n === 'tblW' ? shareOf(e.a!.w) * cmToTwip(frame?.outerCm ?? contentWidthCm) : totalTwip;
+    if (Math.abs(share - totalTwip) > 2 * gridCols + (frame ? 10 : 2)) continue;
+    if (e.n === 'tblpPr' && !float) continue;
+    placeProperty(rootOf(rootOf(table)[0]), e.n === 'tblpPr' ? { ...e, a: { ...e.a, ...textGaps(float!) } } : e, TBLPR_ORDER);
+  }
   for (const [name, attr] of [['tblCaption', 'altTitle'], ['tblDescription', 'altText']]) {
     const v = node.attrs?.[attr];
     if (typeof v === 'string' && v) addProperty(table, `<w:${name} w:val="${escapeXml(v)}"/>`);
@@ -4888,6 +4896,12 @@ function addProperty(owner: Table | TableCell, xml: string, followers: string[] 
   props.splice(at < 0 ? props.length : at, 0, (ImportedXmlComponent.fromXmlString(xml) as any).root[0]);
 }
 
+// A w:w in fiftieths of a percent, or a literal "50%", as a fraction; the page holds no more than 1.
+const shareOf = (w: string) => Math.min(1, parseFloat(w) / (w.endsWith('%') ? 100 : 5000));
+const textGaps = (float: ITableFloatOptions) => Object.fromEntries((['leftFromText', 'rightFromText', 'topFromText', 'bottomFromText'] as const)
+  .map((side) => [side, String(float[side] ?? 0)]));
+const TBLPR_ORDER = ['tblStyle', 'tblpPr', 'tblOverlap', 'bidiVisual', 'tblStyleRowBandSize', 'tblStyleColBandSize', 'tblW', 'jc', 'tblCellSpacing', 'tblInd',
+  'tblBorders', 'shd', 'tblLayout', 'tblCellMar', 'tblLook', 'tblCaption', 'tblDescription', 'tblPrChange'];
 const TCPR_ORDER = ['cnfStyle', 'tcW', 'gridSpan', 'hMerge', 'vMerge', 'tcBorders', 'shd', 'noWrap', 'tcMar', 'textDirection', 'tcFitText', 'vAlign', 'hideMark',
   'cellIns', 'cellDel', 'cellMerge', 'tcPrChange'];
 const TRPR_ORDER = ['gridBefore', 'gridAfter', 'wBefore', 'wAfter', 'cantSplit', 'trHeight', 'tblHeader', 'tblCellSpacing', 'jc', 'hidden', 'ins', 'del', 'trPrChange'];
@@ -5053,7 +5067,7 @@ function emitFloatingTables(
   const floats = (node.content ?? []).filter(c => floatingTableOf(c));
   if (!floats.length) return node;
   for (const box of floats) {
-    out.push(tableToDocx(floatingTableOf(box)!, frameWidthCm(box, contentWidthCm), num, tableFloatOptions(box)));
+    out.push(tableToDocx(floatingTableOf(box)!, frameWidthCm(box, contentWidthCm), num, { box, outerCm: contentWidthCm }));
   }
   return { ...node, content: (node.content ?? []).filter(c => !floats.includes(c)) };
 }

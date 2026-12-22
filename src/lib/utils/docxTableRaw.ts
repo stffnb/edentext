@@ -110,8 +110,12 @@ const place = (a: Attrs, names: string[]) => names.map((n) => plain(a?.[n])).joi
 export function cellRawKeys(cell: Attrs): Record<string, string> {
   return { shd: plain(cell?.backgroundColor).toUpperCase(), textDirection: plain(cell?.textFlow), vAlign: plain(cell?.verticalAlign) };
 }
-export function tableRawKeys(table: Attrs, frame?: Attrs): Record<string, string> {
-  return { tblpPr: place(frame, ['wrap', 'wrapOffset', 'wrapFromPage', 'wrapOffsetY']), shd: plain(table?.tableStyle) };
+export function tableRawKeys(table: JsonNode, frame?: Attrs): Record<string, string> {
+  // The table's shading comes out under a cell with none of its own, so clearing one drops it.
+  const bare = (table.content ?? []).some((row) => row.content?.some((c) =>
+    !c.attrs?.backgroundColor && !normalizeTableRaw('cell', c.attrs?.docxRaw)?.some((e) => e.n === 'shd' || e.n === 'gridGap')));
+  return { tblpPr: place(frame, ['wrap', 'wrapOffset', 'wrapFromPage', 'wrapOffsetY']), tblOverlap: frame ? 'frame' : '',
+    tblW: plain(table.attrs?.autofit), shd: `${plain(table.attrs?.tableStyle)}|${bare}` };
 }
 export function rowRawKeys(row: JsonNode, table: Attrs): Record<string, string> {
   const geometry = place(table, ['align', 'marginLeft', 'marginRight', 'autofit']);

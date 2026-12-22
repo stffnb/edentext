@@ -4,11 +4,13 @@
 // edit that overtakes them. docx-coverage.test.ts holds the list of names.
 import { afterEach, describe, expect, it } from 'vitest';
 import { Editor } from '@tiptap/core';
+import { CellSelection } from '@tiptap/pm/tables';
 import { strFromU8, unzipSync } from 'fflate';
 import { extensions } from '../../src/lib/editor/extensions';
 import { importDocx } from '../../src/lib/import/docx';
 import { buildDocx } from '../../src/lib/export/docx';
 import { normalizeTableRaw } from '../../src/lib/utils/docxTableRaw';
+import { docWithoutDefaults } from '../../src/lib/storage/autosave';
 import { docxOf } from '../docxFixture';
 import { hasXmllint, validateDocx } from '../schemaValidate';
 
@@ -27,9 +29,17 @@ const TABLE = docxOf(`<w:tbl><w:tblPr><w:tblpPr w:leftFromText="141" w:rightFrom
   <w:tblGrid><w:gridCol w:w="2000"/><w:gridCol w:w="2000"/></w:tblGrid>
   <w:tr>${tc('x', '<w:shd w:val="clear" w:color="auto" w:fill="00FFFF"/>')}${tc('y', '<w:shd w:val="clear" w:color="auto" w:fill="00FFFF"/>')}</w:tr></w:tbl><w:p><w:r><w:t>z</w:t></w:r></w:p>
   <w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134" w:header="709" w:footer="709" w:gutter="0"/></w:sectPr>`);
+const KEPT_TABLE = ['w:vertAnchor="margin"', 'w:horzAnchor="page"', 'w:tblpXSpec="center"', 'w:tblpYSpec="bottom"', 'w:tblOverlap w:val="never"',
+  'w:tblW w:w="2500" w:type="pct"', 'w:tblCellSpacing w:w="30"', 'w:shd w:val="pct10"'];
 
 globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} } as never;
 let editor: Editor;
+// Sets attributes on the first node of a type.
+const set = (type: string, attrs: Record<string, unknown>) => {
+  let at = -1;
+  editor.state.doc.descendants((n, pos) => { if (at < 0 && n.type.name === type) at = pos; });
+  editor.view.dispatch(editor.state.tr.setNodeMarkup(at, null, { ...editor.state.doc.nodeAt(at)!.attrs, ...attrs }));
+};
 const open = (bytes: Uint8Array) => {
   editor = new Editor({ element: document.createElement('div'), extensions, content: importDocx(bytes).content as never });
 };
@@ -77,6 +87,91 @@ describe('table properties the editor does not draw', () => {
       const xml = xmlOf(await save());
       expect([at, count(xml, '<w:hidden'), count(xml, '<w:gridAfter'), count(xml, '<w:tc>')]).toEqual([at, 1, 1, cells]);
     }
+  });
+
+  // [edit, w:gridAfter, w:hidden, w:hideMark, w:tc] of the saved file.
+  const select = (from: string, to: string) => {
+    const at: Record<string, number> = {};
+    editor.state.doc.descendants((n, pos, parent) => {
+      if (n.type.name === 'tableCell') at[n.textContent || `gap${parent!.childCount}`] = pos;
+    });
+    editor.view.dispatch(editor.state.tr.setSelection(CellSelection.create(editor.state.doc, at[from], at[to]) as never));
+  };
+  const EDITS: [string, () => void, number[]][] = [
+    ['split', () => { caretIn('a'); editor.commands.splitCellInto(2, 1); }, [1, 1, 2, 6]],
+    ['split of a hidden row', () => { caretIn('c'); editor.commands.splitCellInto(1, 2); }, [1, 1, 1, 8]],
+    ['merge', () => { select('a', 'b'); editor.commands.mergeCells(); }, [1, 1, 1, 4]],
+    ['merge down', () => { select('a', 'c'); editor.commands.mergeCells(); }, [1, 0, 1, 5]],
+    ['merge with the gap', () => { select('b', 'gap3'); editor.commands.mergeCells(); }, [0, 1, 1, 5]],
+    ['row deleted', () => { caretIn('c'); editor.commands.deleteRow(); }, [1, 0, 1, 2]],
+    ['column added', () => { caretIn('a'); editor.commands.addColumnAfter(); }, [1, 1, 2, 7]],
+    ['column added past the gap', () => { caretIn('e'); editor.commands.addColumnAfter(); }, [0, 1, 1, 8]],
+    ['column deleted', () => { caretIn('a'); editor.commands.deleteColumn(); }, [1, 0, 0, 3]],
+    ['last column deleted', () => { caretIn('e'); editor.commands.deleteColumn(); }, [0, 0, 1, 4]],
+  ];
+  it.each(EDITS)('follow the cells: %s', async (_name, edit, want) => {
+    open(FILE);
+    const before = xmlOf(await save());
+    edit();
+    const bytes = await save();
+    const xml = xmlOf(bytes);
+    expect(['<w:gridAfter', '<w:hidden', '<w:hideMark', '<w:tc>'].map((s) => count(xml, s))).toEqual(want);
+    if (hasXmllint) expect(validateDocx(unzipSync(bytes)).join('\n')).toBe('');
+    while (editor.can().undo()) editor.commands.undo();
+    expect(xmlOf(await save())).toBe(before);
+  });
+
+  it('go along with a copied table and an app reload', async () => {
+    for (const file of [FILE, TABLE]) {
+      open(file);
+      const own = xmlOf(await save());
+      const reloaded = JSON.parse(JSON.stringify(docWithoutDefaults(editor.state.doc)));
+      const html = editor.view.serializeForClipboard(editor.state.doc.slice(0, editor.state.doc.content.size)).dom.innerHTML;
+      editor.commands.setContent(reloaded);
+      expect(xmlOf(await save())).toBe(own);
+      editor.commands.setContent('<p></p>');
+      editor.view.pasteHTML(html, new Event('paste') as ClipboardEvent);
+      const pasted = xmlOf(await save());
+      for (const s of [...KEPT, ...KEPT_TABLE]) expect([s, count(pasted, s)]).toEqual([s, count(own, s)]);
+      editor.destroy();
+    }
+    open(FILE);
+  });
+
+  it('of the table itself come through two saves, and give way to what the user sets', async () => {
+    open(TABLE);
+    const first = await save();
+    if (hasXmllint) expect(validateDocx(unzipSync(first)).join('\n')).toBe('');
+    open(first);
+    const again = xmlOf(await save());
+    for (const s of KEPT_TABLE) expect([s, count(xmlOf(first), s), count(again, s)]).toEqual([s, 1, 1]);
+    const edits: [RegExp, () => void][] = [
+      [/Anchor|tblp.Spec/, () => set('textBox', { wrapOffset: 3 })],
+      [/tblW/, () => set('table', { marginRight: 1 })],
+      [/tblW/, () => set('table', { autofit: 'content' })],
+      [/tblW/, () => set('textBox', { width: 200 })],
+      [/pct10/, () => set('table', { tableStyle: 'Default' })],
+      [/pct10/, () => set('tableCell', { backgroundColor: null })],
+    ];
+    for (const [s, edit] of edits) {
+      open(TABLE);
+      edit();
+      const xml = xmlOf(await save());
+      expect([s, ...KEPT_TABLE.filter((k) => !xml.includes(k))]).toEqual([s, ...KEPT_TABLE.filter((k) => s.test(k))]);
+      editor.commands.undo();
+      for (const k of KEPT_TABLE) expect([k, xmlOf(await save()).includes(k)]).toEqual([k, true]);
+    }
+  });
+
+  it('keep an autofit table at its share, and write one fitted to the window once', async () => {
+    for (const [share, raw] of [['3000', true], ['5000', false]] as const) {
+      open(docxOf(strFromU8(unzipSync(TABLE)['word/document.xml']).replace(/^[^]*<w:body>|<\/w:body>[^]*$/g, '')
+        .replace(/<w:tblpPr[^>]*>|<w:tblOverlap[^>]*>|<w:tblCellSpacing[^>]*>|<w:shd [^>]*>/g, '').replace('"2500" w:type="pct"/>', `"${share}" w:type="pct"/><w:tblLayout w:type="autofit"/>`)));
+      expect([share, editor.state.doc.firstChild!.attrs.docxRaw !== null]).toEqual([share, raw]);
+      expect(xmlOf(await save())).toMatch(new RegExp(`<w:tblW w:type="pct" w:w="${share}|<w:tblW w:w="${share}" w:type="pct"|<w:tblW w:type="pct" w:w="100%"`));
+      editor.destroy();
+    }
+    open(FILE);
   });
 
   it('measure a floating table by its share of the text once', () => {
