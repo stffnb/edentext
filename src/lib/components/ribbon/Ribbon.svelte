@@ -435,7 +435,7 @@
       <input
         class="doc-name-input"
         type="text"
-        style="width: {docNameSizerWidth + 14}px"
+        style="width: {docNameSizerWidth + 2}px"
         bind:value={documentName}
         readonly={embedded}
         placeholder={namePlaceholder}
@@ -793,9 +793,16 @@
     position: relative;
     display: inline-flex;
     align-items: center;
+    margin-right: 6px;
+    /* Room for a click's frame, which rings the whole name, extension included. */
+    padding: 0 5px;
+    border: 1px solid transparent;
+    border-radius: 3px;
     color: var(--w-text-dim);
     font-size: 12px;
   }
+  .doc-name:has(.doc-name-input:hover) { border-color: var(--w-border-strong); }
+  .doc-name:has(.doc-name-input:focus) { border-color: var(--w-accent); }
 
   .doc-name-sizer {
     position: absolute;
@@ -803,30 +810,29 @@
     white-space: pre;
     font-size: 12px;
     font-family: inherit;
+    font-weight: 500; /* as the input */
   }
 
   .doc-name-input {
     min-width: 2rem;
     max-width: 16rem;
-    border: 1px solid transparent;
-    border-radius: 3px;
-    padding: 2px 4px;
+    border: none;
+    padding: 3px 0;
     background: none;
-    color: var(--w-text-dim);
+    color: var(--w-text);
     font: inherit;
     font-size: 12px;
+    font-weight: 500;
     text-align: right;
     text-overflow: ellipsis;
   }
 
-  .doc-name-input:hover { border-color: var(--w-border-strong); }
-  .doc-name-input:focus { outline: none; border-color: var(--w-accent); color: var(--w-text); }
+  .doc-name-input::placeholder { color: var(--w-text-dim); opacity: 1; }
+  .doc-name-input:focus { outline: none; }
 
-  .doc-name-ext { margin-right: 6px; }
   /* The name box reads left to right in any interface, so its gap to the next item
      goes on its outer side when that item lies to its left. */
-  :global(html[dir='rtl']) .doc-name { margin-left: 6px; }
-  :global(html[dir='rtl']) .doc-name-ext { margin-right: 0; }
+  :global(html[dir='rtl']) .doc-name { margin-inline: 6px 0; }
   .doc-dirty { margin-block: 0; margin-inline: -4px 6px; white-space: nowrap; font-size: 11px; color: var(--w-text-dim); }
 
   .ribbon-body {
