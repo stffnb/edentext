@@ -77,6 +77,7 @@ import { normalizePageDecor, type PageDecor } from '../storage/pageDecor';
 import { DEFAULT_LINE_NUMBERING, normalizeLineNumbering, type LineNumbering } from '../storage/lineNumbering';
 import { DEFAULT_LINE_GRID, normalizeLineGrid, type LineGrid } from '../storage/lineGrid';
 import { clampColumnGap, MAX_COLUMN_COUNT } from '../editor/extensions/columns';
+import { firstGapCm, storeColumnWidths } from '../utils/columnWidths';
 import { astToLatex } from '../math/latex';
 import { parseOmml, OMML_NS, type LimDefaults } from '../math/omml';
 import { borderValue, type BorderLine } from '../editor/extensions/tableCellBorders';
@@ -189,7 +190,7 @@ type Ctx = {
   // and fill it in the next, so it outlives the per-section walk.
   bodyField?: BodyField;
   // The columns of the section being walked, which an index laid out in them takes.
-  sectionCols?: { count: number; gapCm: number; separator?: boolean } | null;
+  sectionCols?: { count: number; gapCm: number; separator?: boolean; widths?: string | null } | null;
 };
 
 // The bookmark around a note's own reference mark, mapped to the note — the target a
@@ -1137,7 +1138,10 @@ function convertBlocks(children: Element[], ctx: Ctx, kind: BlockKind, boldByDef
           if (stop) rowLeaders.set(entry, stop.leader ?? null);
           // The gap is the one of the section the rows land in, which Word wraps them in.
           const a = into!.node.attrs!;
-          if (a.columns && a.columnGapCm == null && ctx.sectionCols?.count === a.columns) a.columnGapCm = ctx.sectionCols.gapCm;
+          if (a.columns && a.columnGapCm == null && ctx.sectionCols?.count === a.columns) {
+            a.columnGapCm = ctx.sectionCols.gapCm;
+            if (ctx.sectionCols.widths) a.columnWidths = ctx.sectionCols.widths;
+          }
         }
         if (!tailKept) continue;
       }
@@ -5952,7 +5956,7 @@ function sectionVAlign(sectPr: Element | null): 'center' | 'bottom' | 'both' | n
 }
 
 // A sectPr's w:cols → columns attrs when it declares more than one column.
-function sectPrColumns(sectPr: Element | null, ctx: Ctx): { count: number; gapCm: number; separator?: boolean } | null {
+function sectPrColumns(sectPr: Element | null, ctx: Ctx): { count: number; gapCm: number; separator?: boolean; widths?: string | null } | null {
   const cols = fc(sectPr, 'cols');
   if (!cols) return null;
   const colEls = fcAll(cols, 'col');
@@ -5963,6 +5967,7 @@ function sectPrColumns(sectPr: Element | null, ctx: Ctx): { count: number; gapCm
     ctx.warnings.add(WARN.columnsReduced);
     count = MAX_COLUMN_COUNT;
   }
+  const widths = count === num ? unequalWidths(cols, colEls, count, sectionContentWidthCm(sectPr)) : null;
   const space = intAttr(cols, W, 'space') ?? (colEls[0] ? intAttr(colEls[0], W, 'space') : null) ?? 283;
   // A gap the section's text has no room for is a producer's unit slip — EMU written into
   // a twips attribute — and lays out as no gap at all, not as columns too narrow to hold a
@@ -5971,7 +5976,16 @@ function sectPrColumns(sectPr: Element | null, ctx: Ctx): { count: number; gapCm
   const fits = gapCm > 0 && (count - 1) * gapCm < sectionContentWidthCm(sectPr);
   const sep = cols.getAttributeNS(W, 'sep');
   const separator = sep != null && !/^(0|false|off)$/.test(sep);
-  return { count, gapCm: fits ? clampColumnGap(gapCm) : 0, ...(separator ? { separator } : {}) };
+  return { count, gapCm: widths ? firstGapCm(widths)! : fits ? clampColumnGap(gapCm) : 0, ...(separator ? { separator } : {}), ...(widths ? { widths } : {}) };
+}
+
+// The w:col children count only where w:equalWidth is switched off; one per column, or
+// the section has equal columns.
+function unequalWidths(cols: Element, colEls: Element[], count: number, textCm: number): string | null {
+  const equal = cols.getAttributeNS(W, 'equalWidth');
+  if (equal == null || !/^(0|false|off)$/.test(equal) || colEls.length < count) return null;
+  const own = colEls.slice(0, count);
+  return storeColumnWidths(textCm, own.map((c) => intAttr(c, W, 'w') ?? 0), own.slice(0, -1).map((c) => Math.max(0, intAttr(c, W, 'space') ?? 0)));
 }
 
 // Block types a columns node can contain (mirrors import/odt.ts).
@@ -5979,10 +5993,10 @@ const COLUMNS_ALLOWED = new Set(['paragraph', 'heading', 'bulletList', 'orderedL
 
 // Wrap a multi-column section's converted blocks into columns nodes: maximal runs of
 // allowed types become one node each; anything else is emitted between them.
-function pushColumnRuns(inner: Node[], cols: { count: number; gapCm: number; separator?: boolean }, out: Node[], ctx: Ctx): void {
+function pushColumnRuns(inner: Node[], cols: { count: number; gapCm: number; separator?: boolean; widths?: string | null }, out: Node[], ctx: Ctx): void {
   let run: Node[] = [];
   const flush = () => {
-    if (run.length) out.push({ type: 'columns', attrs: { count: cols.count, gapCm: cols.gapCm, ...(cols.separator ? { separator: true } : {}) }, content: run });
+    if (run.length) out.push({ type: 'columns', attrs: { count: cols.count, gapCm: cols.gapCm, ...(cols.separator ? { separator: true } : {}), ...(cols.widths ? { widths: cols.widths } : {}) }, content: run });
     run = [];
   };
   for (const block of inner) {
@@ -5992,7 +6006,7 @@ function pushColumnRuns(inner: Node[], cols: { count: number; gapCm: number; sep
       // An index flows through the section's columns on its own.
       flush();
       const a = block.attrs ?? {};
-      block.attrs = { ...a, columns: a.columns ?? cols.count, columnGapCm: a.columnGapCm ?? cols.gapCm };
+      block.attrs = { ...a, columns: a.columns ?? cols.count, columnGapCm: a.columnGapCm ?? cols.gapCm, ...(cols.widths ? { columnWidths: cols.widths } : {}) };
       out.push(block);
     } else {
       ctx.warnings.add(WARN.movedOutOfColumns);

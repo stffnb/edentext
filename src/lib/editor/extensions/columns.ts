@@ -8,6 +8,7 @@ import { REBUILDING } from './trackChanges';
 import { emphasisReach } from './emphasisMarks';
 import { carryPos } from '../shownChange';
 import { drawnZoom } from '../../utils/zoom';
+import { columnWidthsAttr } from '../../utils/columnWidths';
 
 // A multi-column (newspaper) section: content flows through balanced CSS columns.
 // The doc may hold it as adjacent equal-attr fragments (a "chain") so columnsFlow.ts
@@ -24,6 +25,8 @@ export interface ColumnsAttrs {
   gapCm: number;
   /** A line between the columns (Word's `w:sep`, ODF `style:column-sep`). */
   separator?: boolean;
+  /** Widths and gaps of unequal columns (utils/columnWidths.ts), which files keep and the page draws equal. */
+  widths?: string | null;
 }
 
 declare module '@tiptap/core' {
@@ -143,8 +146,13 @@ export function clampColumnGap(g: number): number {
   return Math.min(MAX_COLUMN_GAP_CM, Math.max(0, g));
 }
 
+/** Whether two fragments' attributes make one section, for the editor and every export. */
+export function sameColumns(a: Record<string, unknown>, b: Record<string, unknown>): boolean {
+  return a.count === b.count && a.gapCm === b.gapCm && !!a.separator === !!b.separator && (a.widths ?? null) === (b.widths ?? null);
+}
+
 export function sameColumnsAttrs(a: PMNode, b: PMNode): boolean {
-  return a.attrs.count === b.attrs.count && a.attrs.gapCm === b.attrs.gapCm && !!a.attrs.separator === !!b.attrs.separator;
+  return sameColumns(a.attrs, b.attrs);
 }
 
 // The columns fragment enclosing the selection (any ancestor of the cursor).
@@ -296,7 +304,7 @@ function applyToSelection(state: EditorState, tr: Transaction, attrs: ColumnsAtt
     return false;
   });
   const same = (a: ColumnsAttrs | null, b: ColumnsAttrs | null) =>
-    a && b ? a.count === b.count && a.gapCm === b.gapCm && !!a.separator === !!b.separator : a === b;
+    a && b ? sameColumns({ ...a }, { ...b }) : a === b;
   let changed = false;
   for (const it of items) {
     if (!it.sel) continue;
@@ -382,6 +390,11 @@ export const Columns = Node.create({
         parseHTML: el => (el as HTMLElement).getAttribute('data-column-sep') === 'true',
         renderHTML: () => ({}),
       },
+      widths: {
+        default: null as string | null,
+        parseHTML: el => columnWidthsAttr((el as HTMLElement).getAttribute('data-column-widths')),
+        renderHTML: attrs => (attrs.widths ? { 'data-column-widths': attrs.widths } : {}),
+      },
       gapCm: {
         default: DEFAULT_COLUMN_GAP_CM,
         parseHTML: el => {
@@ -454,8 +467,10 @@ export const Columns = Node.create({
             if ($from.depth < 1 || $to.depth < 1) return false;
             const gapCm = (found?.node.attrs.gapCm as number | undefined) ?? DEFAULT_COLUMN_GAP_CM;
             const separator = !!found?.node.attrs.separator;
+            const n = clampColumnCount(count);
+            const widths = found?.node.attrs.count === n ? found.node.attrs.widths as string | null : null;
             const tr = state.tr;
-            if (!applyToSelection(state, tr, count <= 1 ? null : { count: clampColumnCount(count), gapCm, separator })) return false;
+            if (!applyToSelection(state, tr, count <= 1 ? null : { count: n, gapCm, separator, widths })) return false;
             if (dispatch) dispatch(tr.setMeta(REBUILDING, true).scrollIntoView());
             return true;
           }
@@ -470,7 +485,9 @@ export const Columns = Node.create({
                 tr.replaceWith(first.pos, last.pos + last.node.nodeSize, blocks);
                 tr.setSelection(TextSelection.near(tr.doc.resolve(carryPos(state.doc, tr.doc, $from.pos))));
               } else {
-                const attrs = { ...found.node.attrs, count: clampColumnCount(count) };
+                const n = clampColumnCount(count);
+                // Another number of columns makes them equal.
+                const attrs = { ...found.node.attrs, count: n, widths: n === found.node.attrs.count ? found.node.attrs.widths : null };
                 for (const f of chain) tr.setNodeMarkup(f.pos, undefined, attrs);
               }
               // A section's or the document's columns are page setup: the reader stays where they are.

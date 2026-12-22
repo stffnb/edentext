@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
 import { tiptapToOdt, type TiptapNode, type TiptapMark, type TextFormatting, type OdtDocument, type ParagraphBuilder, type TableBuilder, type RowBuilder, type CellBuilder, type CellOptions, type HeaderFooterBuilder } from 'odf-kit';
-import { clampColumnCount, COLUMN_RULE_PT } from '../editor/extensions/columns';
+import { clampColumnCount, COLUMN_RULE_PT, sameColumns } from '../editor/extensions/columns';
+import { cmToTwips, columnWidthsAttr, columnWidthsFor, TEXT_TOLERANCE_TWIPS, twipsToCm, type ColumnWidths } from '../utils/columnWidths';
 import { strFromU8, strToU8 } from 'fflate';
 import { headerRowCount } from '../utils/headerRows';
 import { linkedRuns, odfLinkHref } from '../utils/linkedSections';
@@ -1907,14 +1908,24 @@ function replaceNotes(doc: TiptapNode, notes: NoteExport[]): TiptapNode {
 }
 
 // A multi-column section's geometry, collected by replaceColumns.
-type ColumnsExport = { count: number; gapCm: number; separator: boolean };
+type ColumnsExport = { count: number; gapCm: number; separator: boolean; widths: string | null; own?: OwnColumns | null };
+/** Unequal columns in twips, `rest` being what they leave of the text width. */
+type OwnColumns = ColumnWidths & { rest: number };
+
+function withOwnWidths(cols: ColumnsExport, textCm: number): ColumnsExport {
+  const own = columnWidthsFor(cols.widths, cols.count, cols.gapCm, textCm);
+  const used = own ? [...own.widths, ...own.gaps].reduce((a, b) => a + b, 0) : 0;
+  const rest = Math.round(cmToTwips(textCm)) - used;
+  // What a rounded page size leaves over is no rest of the file's.
+  return { ...cols, own: own && { ...own, rest: rest > TEXT_TOLERANCE_TWIPS ? rest : 0 } };
+}
 
 function columnsDescriptor(node: TiptapNode): ColumnsExport {
   const a = node.attrs ?? {};
   const count = typeof a.count === 'number' ? clampColumnCount(a.count) : 2;
   const gapRaw = typeof a.gapCm === 'number' && Number.isFinite(a.gapCm) ? a.gapCm : 0.5;
   const clamped = Math.min(5, Math.max(0, gapRaw));
-  return { count, gapCm: Math.round(clamped * 1000) / 1000, separator: a.separator === true };
+  return { count, gapCm: Math.round(clamped * 1000) / 1000, separator: a.separator === true, widths: columnWidthsAttr(a.widths) };
 }
 
 // Re-merge paragraphs and tables split by columnsFlow at a page boundary (the second
@@ -1936,20 +1947,23 @@ export function mergeJoinedParagraphsJson(blocks: TiptapNode[]): TiptapNode[] {
 // Swap each top-level columns section for marker paragraphs (same mechanism as
 // replaceTextBoxes). Adjacent equal-attr fragments are a columnsFlow.ts page-split
 // chain — one section, so they coalesce here.
-function replaceColumns(doc: TiptapNode, cols: ColumnsExport[]): TiptapNode {
+function replaceColumns(doc: TiptapNode, cols: ColumnsExport[], textCm: (section: number) => number): TiptapNode {
   if (!doc.content?.length) return doc;
   const content: TiptapNode[] = [];
   const children = doc.content;
+  let section = 0;
   for (let c = 0; c < children.length; c++) {
     const child = children[c];
+    if (opensSectionJson(child)) section++;
     if (child.type === 'columns') {
       const i = cols.length;
-      const desc = columnsDescriptor(child);
+      const desc = withOwnWidths(columnsDescriptor(child), textCm(section));
       cols.push(desc);
       const inner: TiptapNode[] = [...(child.content ?? [])];
       while (c + 1 < children.length && children[c + 1].type === 'columns') {
         const next = columnsDescriptor(children[c + 1]);
-        if (next.count !== desc.count || next.gapCm !== desc.gapCm || next.separator !== desc.separator) break;
+        if (!sameColumns(next, desc)) break;
+        if (opensSectionJson(children[c + 1])) section++;
         inner.push(...(children[c + 1].content ?? []));
         c++;
       }
@@ -2001,10 +2015,12 @@ type TocExport = { kind: IndexKind; entries: TocEntry[]; title: string | null; m
 // Swap each top-level tableOfContents node for a marker paragraph carrying the TOC
 // sentinel and collect its cached entries. Top-level only (like replacePageBreaks): a
 // sentinel in a cell/list paragraph would corrupt the SEG-based cell rebuild.
-function replaceTableOfContents(doc: TiptapNode, tocs: TocExport[]): TiptapNode {
+function replaceTableOfContents(doc: TiptapNode, tocs: TocExport[], textCm: (section: number) => number): TiptapNode {
   if (!doc.content?.length) return doc;
   const content: TiptapNode[] = [];
+  let section = 0;
   for (const child of doc.content) {
+    if (opensSectionJson(child)) section++;
     if (child.type === 'tableOfContents') {
       const raw = Array.isArray(child.attrs?.entries) ? (child.attrs!.entries as TocEntry[]) : [];
       const entries = raw
@@ -2041,7 +2057,7 @@ function replaceTableOfContents(doc: TiptapNode, tocs: TocExport[]): TiptapNode 
         sourceStyles: tocSourceStyles(child.attrs?.sourceStyles),
         links: child.attrs?.links !== false,
         columns: Number(child.attrs?.columns) > 1
-          ? { count: Math.min(3, Number(child.attrs!.columns)), gapCm: Number(child.attrs?.columnGapCm) || INDEX_COLUMN_GAP_CM, separator: false }
+          ? withOwnWidths({ count: Math.min(3, Number(child.attrs!.columns)), gapCm: Number(child.attrs?.columnGapCm) || INDEX_COLUMN_GAP_CM, separator: false, widths: columnWidthsAttr(child.attrs?.columnWidths) }, textCm(section))
           : null,
       });
       // The flow attrs ride the marker paragraph so replacePageBreaks and
@@ -6603,11 +6619,20 @@ const COLUMN_SEP = `<style:column-sep style:width="${(COLUMN_RULE_PT * 2.54 / 72
 // Section style for a multi-column region: balanced columns with a uniform gap.
 // text:dont-balance-text-columns sits on <style:section-properties> — the only place
 // the schema admits it, and where LibreOffice reads and re-writes it (probed).
+// Unequal columns are style:column shares of the text width, half a gap inside each side.
 function columnsSectionStyle(cols: ColumnsExport, name: string): string {
+  const { own } = cols;
+  const cm = (twips: number) => `${Math.round(twipsToCm(twips) * 1000) / 1000}cm`;
+  const each = own?.widths.map((width, i) => {
+    const start = (own.gaps[i - 1] ?? 0) / 2;
+    const end = i < own.gaps.length ? own.gaps[i] / 2 : own.rest;
+    return `<style:column style:rel-width="${Math.round(start + width + end)}*" fo:start-indent="${cm(start)}" fo:end-indent="${cm(end)}"/>`;
+  }).join('') ?? '';
+  const inner = `${cols.separator ? COLUMN_SEP : ''}${each}`;
   return (
     `<style:style style:name="${name}" style:family="section">` +
     `<style:section-properties style:editable="false" text:dont-balance-text-columns="false">` +
-    `<style:columns fo:column-count="${cols.count}" fo:column-gap="${cols.gapCm}cm"${cols.separator ? `>${COLUMN_SEP}</style:columns>` : '/>'}` +
+    `<style:columns fo:column-count="${cols.count}"${own ? '' : ` fo:column-gap="${cols.gapCm}cm"`}${inner ? `>${inner}</style:columns>` : '/>'}` +
     `</style:section-properties></style:style>`
   );
 }
@@ -7188,10 +7213,16 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
   // margins. Table column widths are scaled to fill exactly this width.
   const pageWidthCm = pageDimsCm(pageFormat, orientation).w;
   const contentWidthCm = pageWidthCm - margins.left - margins.right;
+  const sectionTextCm = (i: number): number => {
+    const sets = hf?.sections ?? [];
+    const s: Partial<HfSet> = sets[Math.min(i, sets.length - 1)] ?? {};
+    const m = s.margins ?? margins;
+    return pageDimsCm(s.format ?? pageFormat, s.orientation ?? orientation).w - m.left - m.right;
+  };
 
   const linkedJson = replaceLinkedSections(docJson, linkHrefs);
   const withZones: TiptapNode = stampMarkRuns(physicalTables(splitNestedLists(clampListLevels(zoneBlocks.length ? { ...linkedJson, content: [...(linkedJson.content ?? []), ...zoneBlocks] } : linkedJson, MAX_LIST_LEVELS))));
-  const sentinels = replaceRuby(replaceBibEntries(replaceIndexEntries(replaceRevisions(replaceSequenceFields(replaceComments(replaceBookmarks(replaceFormulas(replaceContentControls(replacePlaceholderFields(replaceDateTimeFields(replaceImages(replaceTabs(replaceHardBreaks(replaceSectionBreaks(replaceNotes(replaceColumns(replaceTextBoxes(replaceNestedTables(replacePageBreaks(replaceTableOfContents(replacePageFields(startRelativeFrames(replaceGroups(stampBookmarkEdges(stampSeqNames(withZones), BOOKMARK_EDGE_ATOMS)), contentWidthCm), hf?.pageCount ?? 1), tocs)), contentWidthCm), textBoxes), columns), notes)))), images), dateFields), placeholderLabels, foreignFields), controls), formulas), crossRefs), commentList), seqFields, seqAnchors), revisionList), indexMarks), bibMarks), rubies);
+  const sentinels = replaceRuby(replaceBibEntries(replaceIndexEntries(replaceRevisions(replaceSequenceFields(replaceComments(replaceBookmarks(replaceFormulas(replaceContentControls(replacePlaceholderFields(replaceDateTimeFields(replaceImages(replaceTabs(replaceHardBreaks(replaceSectionBreaks(replaceNotes(replaceColumns(replaceTextBoxes(replaceNestedTables(replacePageBreaks(replaceTableOfContents(replacePageFields(startRelativeFrames(replaceGroups(stampBookmarkEdges(stampSeqNames(withZones), BOOKMARK_EDGE_ATOMS)), contentWidthCm), hf?.pageCount ?? 1), tocs, sectionTextCm)), contentWidthCm), textBoxes), columns, sectionTextCm), notes)))), images), dateFields), placeholderLabels, foreignFields), controls), formulas), crossRefs), commentList), seqFields, seqAnchors), revisionList), indexMarks), bibMarks), rubies);
   const unmerged = markTextEffects(bakeListCharStyles(sentinels, styles), DEFAULT_FONT_SIZE_PT, styles);
   const raw = mergeListItemBlocks(unmerged);
   // Section 1's zones, as the Standard master page carries them. With a variant on, page 1

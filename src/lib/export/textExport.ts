@@ -4,6 +4,7 @@
 // clipboard's text and HTML parts share these, so a copy pasted elsewhere reads as the
 // exported file does.
 
+import { sameColumnsAttrs } from '../editor/extensions/columns';
 import { DOMSerializer, Fragment, type Mark, type Node as PMNode } from '@tiptap/pm/model';
 import { defaultBulletChar } from '../utils/bulletListTypes';
 import { effectiveOrderedDef, formatOrdinal, listStart } from '../utils/orderedListTypes';
@@ -118,7 +119,7 @@ export function joinedColumns(doc: PMNode): PMNode {
   const out: PMNode[] = [];
   doc.forEach((n) => {
     const prev = out[out.length - 1];
-    if (n.type.name !== 'columns' || prev?.type !== n.type || !['count', 'gapCm', 'separator'].every((a) => prev.attrs[a] === n.attrs[a])) {
+    if (n.type.name !== 'columns' || prev?.type !== n.type || !sameColumnsAttrs(prev, n)) {
       out.push(n);
       return;
     }

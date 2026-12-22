@@ -13,6 +13,7 @@ import { DEFAULT_LINE_GRID, normalizeLineGrid, type LineGrid } from '../storage/
 import { mainOfSlots, tagFromOdf } from '../storage/documentLanguage';
 import { nameFontClass, type FontClass } from '../styles/styleSheet';
 import { splitFontName } from '../utils/fontFeatures';
+import { cmToTwips, storeColumnWidths } from '../utils/columnWidths';
 import { ASIAN_SCRIPT_RE, COMPLEX_SCRIPT_RE, dominantScript } from '../utils/script';
 
 // LibreOffice's (and Word's) name for the watermark shape — what tells it apart from an
@@ -206,6 +207,25 @@ export function langTagsOfProps(props: PropMap): { west: string | null; asian: s
 }
 
 type DocLangs = { main: string | null; other: string | null; west: string | null; asian: string | null; complex: string | null };
+
+/** A style's columns; `widthsIn` gives their own widths in a text `textCm` wide, null for equal ones. */
+export type OdfColumns = { count: number; gapCm: number; separator: boolean; widthsIn(textCm: number): string | null };
+
+// style:column shares the text width by rel-width, its indents (half a gap each) inside its share.
+// Without indents the gap is style:columns' own, half of it in each share likewise.
+function relativeWidths(colEls: Element[], count: number, textCm: number, gapCm: number | null): string | null {
+  if (colEls.length !== count) return null;
+  const rel = colEls.map((c) => parseFloat(c.getAttributeNS(NS.style, 'rel-width') ?? ''));
+  const total = rel.reduce((a, b) => a + b, 0);
+  if (!(total > 0)) return null;
+  const own = colEls.some((c) => c.hasAttributeNS(NS.fo, 'start-indent') || c.hasAttributeNS(NS.fo, 'end-indent'));
+  const half = own ? 0 : cmToTwips(gapCm ?? 0) / 2;
+  const indent = (c: Element, side: 'start' | 'end') => (own ? cmToTwips(lengthToCm(c.getAttributeNS(NS.fo, `${side}-indent`)) ?? 0)
+    : c === colEls[side === 'start' ? 0 : count - 1] ? 0 : half);
+  return storeColumnWidths(textCm,
+    colEls.map((c, i) => (rel[i] / total) * cmToTwips(textCm) - indent(c, 'start') - indent(c, 'end')),
+    colEls.slice(1).map((c, i) => indent(colEls[i], 'end') + indent(c, 'start')));
+}
 
 export class StyleResolver {
   // (family + '\0' + name) → entry; later registrations win (content.xml
@@ -745,7 +765,7 @@ export class StyleResolver {
 
   // A section style's column layout: { count, gapCm } when it declares more than one
   // column, else null.
-  sectionColumns(name: string | null): { count: number; gapCm: number; separator: boolean } | null {
+  sectionColumns(name: string | null): OdfColumns | null {
     const el = name ? this.sectionStyleEls.get(name) : null;
     const props = el?.getElementsByTagNameNS(NS.style, 'section-properties')[0];
     return this.columnsFrom(props ?? null);
@@ -753,21 +773,22 @@ export class StyleResolver {
 
   // Column layout of the master page's page layout — Word-produced files put
   // whole-document columns here instead of in a text:section.
-  pageColumns(): { count: number; gapCm: number; separator: boolean } | null {
+  pageColumns(): OdfColumns | null {
     return this.columnsFrom(this.pageLayoutEl()?.getElementsByTagNameNS(NS.style, 'page-layout-properties')[0] ?? null);
   }
 
   // <style:columns> under a properties element: { count, gapCm } when it declares more
   // than one column, else null. The gap falls back to LibreOffice's per-column indent
   // form (first column's fo:end-indent + second's fo:start-indent).
-  private columnsFrom(props: Element | null): { count: number; gapCm: number; separator: boolean } | null {
+  private columnsFrom(props: Element | null): OdfColumns | null {
     const cols = props?.getElementsByTagNameNS(NS.style, 'columns')[0];
     if (!cols) return null;
     const count = parseInt(cols.getAttributeNS(NS.fo, 'column-count') ?? '', 10);
     if (!Number.isFinite(count) || count <= 1) return null;
-    let gap = lengthToCm(cols.getAttributeNS(NS.fo, 'column-gap'));
+    const columnGap = lengthToCm(cols.getAttributeNS(NS.fo, 'column-gap'));
+    let gap = columnGap;
+    const colEls = Array.from(cols.getElementsByTagNameNS(NS.style, 'column'));
     if (gap == null) {
-      const colEls = Array.from(cols.getElementsByTagNameNS(NS.style, 'column'));
       if (colEls.length >= 2) {
         const end = lengthToCm(colEls[0].getAttributeNS(NS.fo, 'end-indent')) ?? 0;
         const start = lengthToCm(colEls[1].getAttributeNS(NS.fo, 'start-indent')) ?? 0;
@@ -778,7 +799,7 @@ export class StyleResolver {
     // LibreOffice writes the line as style:column-sep; a width of zero is its "none".
     const sep = cols.getElementsByTagNameNS(NS.style, 'column-sep')[0];
     const separator = !!sep && (lengthToCm(sep.getAttributeNS(NS.style, 'width')) ?? 1) > 0;
-    return { count, gapCm: Math.round(gapCm * 100) / 100, separator };
+    return { count, gapCm: Math.round(gapCm * 100) / 100, separator, widthsIn: (textCm) => relativeWidths(colEls, count, textCm, columnGap) };
   }
 
   // <text:notes-configuration> per class, plus <style:footnote-sep> off the page

@@ -2,6 +2,7 @@
 
 import { strFromU8 } from 'fflate';
 import { MAX_COLUMN_COUNT } from '../editor/extensions/columns';
+import { firstGapCm } from '../utils/columnWidths';
 import { headerRowAttr } from '../utils/headerRows';
 import { linkOfOdfHref, withLink } from '../utils/linkedSections';
 import { markerFormatFromText, pruneImportedMarkers, type MarkerFormat } from '../editor/extensions/listMarker';
@@ -11,7 +12,7 @@ import { bidiControlsToAttrs } from '../utils/bidiEmbed';
 import { symbolFontsToMarks } from '../utils/symbolFonts';
 import { emptyMarkRun, marksBeyond, markSizeOf, ownMarkRun } from '../utils/markRun';
 import { eastAsianFromOdf, type EastAsianProps } from '../utils/eastAsianLayout';
-import { StyleResolver, NS, WATERMARK_NAME, lengthToPt, lengthToCm, layerTextProps, collectProps, langTagsOfProps, type PropMap } from './styleResolver';
+import { StyleResolver, type OdfColumns, NS, WATERMARK_NAME, lengthToPt, lengthToCm, layerTextProps, collectProps, langTagsOfProps, type PropMap } from './styleResolver';
 import { cjkDocFont, odfFromTag, tagFromOdf } from '../storage/documentLanguage';
 import { ASIAN_SCRIPT_RE, COMPLEX_SCRIPT_RE } from '../utils/script';
 import { GENERATOR, ODF_LOOK_ATTRS, normalizeColor, labelledItems } from '../export/odt';
@@ -230,7 +231,7 @@ type Ctx = {
   // The direction of the table being converted, which one nested in it runs in too.
   tableRtl?: boolean;
   // The columns of the section being walked: a table there fills one column.
-  sectionCols?: { count: number; gapCm: number; separator?: boolean } | null;
+  sectionCols?: OdfColumns | null;
   // The section's left page margin: a frame placed against the page is kept against the
   // text column, as the DOCX importer keeps it.
   leftMarginCm: number;
@@ -1909,15 +1910,17 @@ const COLUMNS_ALLOWED = new Set(['paragraph', 'heading', 'bulletList', 'orderedL
 // Wrap a multi-column region's converted blocks into columns nodes: maximal runs of
 // allowed types become one node each; anything else is emitted between the runs at
 // top level — with a warning, except columns nodes (they keep their own layout).
-function pushColumnRuns(inner: Node[], cols: { count: number; gapCm: number; separator?: boolean }, out: Node[], ctx: Ctx): void {
+function pushColumnRuns(inner: Node[], cols: OdfColumns, out: Node[], ctx: Ctx): void {
   let count = cols.count;
   if (count > MAX_COLUMN_COUNT) {
     ctx.warnings.add(WARN.columnsReduced);
     count = MAX_COLUMN_COUNT;
   }
+  const widths = count === cols.count ? cols.widthsIn(ctx.contentWidthCm) : null;
+  const gapCm = firstGapCm(widths) ?? cols.gapCm;
   let run: Node[] = [];
   const flush = () => {
-    if (run.length) out.push({ type: 'columns', attrs: { count, gapCm: cols.gapCm, ...(cols.separator ? { separator: true } : {}) }, content: run });
+    if (run.length) out.push({ type: 'columns', attrs: { count, gapCm, ...(cols.separator ? { separator: true } : {}), ...(widths ? { widths } : {}) }, content: run });
     run = [];
   };
   for (const block of inner) {
@@ -1927,7 +1930,7 @@ function pushColumnRuns(inner: Node[], cols: { count: number; gapCm: number; sep
       // An index flows through the section's columns on its own.
       flush();
       const a = block.attrs ?? {};
-      block.attrs = { ...a, columns: a.columns ?? count, columnGapCm: a.columnGapCm ?? cols.gapCm };
+      block.attrs = { ...a, columns: a.columns ?? count, columnGapCm: a.columnGapCm ?? gapCm, ...(widths ? { columnWidths: widths } : {}) };
       out.push(block);
     } else {
       if (block.type !== 'columns') {
@@ -2193,7 +2196,10 @@ function convertToc(el: Element, ctx: Ctx, indexKind: IndexKind): Node {
   if (levelStyles.some(Boolean)) attrs.levelStyles = Array.from(levelStyles, (s) => s ?? null);
   // The index's own section style may lay its rows out in columns.
   const cols = ctx.resolver.sectionColumns(el.getAttributeNS(NS.text, 'style-name'));
-  if (cols) Object.assign(attrs, { columns: Math.min(3, cols.count), columnGapCm: cols.gapCm });
+  if (cols) {
+    const widths = cols.widthsIn(ctx.contentWidthCm);
+    Object.assign(attrs, { columns: Math.min(3, cols.count), columnGapCm: firstGapCm(widths) ?? cols.gapCm, ...(widths ? { columnWidths: widths } : {}) });
+  }
   // A bibliography's citation style is its entry template: the fields it names, in order.
   // A numbered index says so on the source instead, whatever its template reads.
   if (indexKind === 'bibliography') {
