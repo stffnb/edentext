@@ -147,8 +147,6 @@ footer .fbrand img { width: 22px; height: 22px; }
 footer .links { display: flex; flex-wrap: wrap; gap: 8px 24px; max-width: none; margin-top: 20px; }
 footer .links a { color: var(--muted); text-decoration: none; }
 footer .links a:hover { color: var(--accent-text); text-decoration: underline; }
-/* The name across the content width; textLength in the page keeps that width in every fallback font. */
-footer .fword { display: block; width: 100%; height: auto; margin-top: 48px; fill: var(--line); font: 700 224px/1 Georgia, 'Liberation Serif', 'Times New Roman', serif; }
 
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
