@@ -41,6 +41,7 @@
       .hero .wrap { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr); gap: 64px; align-items: center; }
       h1 span { display: block; background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
       .lead { max-width: 33em; margin-top: 24px; font-size: 18px; line-height: 1.6; }
+      .lead + .lead { margin-top: 14px; }
       .hero .actions { margin-top: 32px; }
 
       /* The editor shown inside a host application */
@@ -220,9 +221,12 @@
             <h1>Open source for everyone. <span>Commercial licensing for your product.</span></h1>
             <p class="lead">
               EdenText is a word processor for .docx and .odt that runs entirely in the browser.
-              It is free and open source under the AGPL-3.0. Building EdenText into your product? A
-              commercial license lets you ship it under your own brand and keep your changes
-              private, without the obligations of the AGPL.
+              It is free and open source under the AGPL-3.0.
+            </p>
+            <p class="lead">
+              If you want to build EdenText into your own product without the obligations of the
+              AGPL, a commercial license lets you ship it under your own brand and keep your
+              changes private.
             </p>
             <div class="actions">
               <a class="btn primary" href="#plans">Compare the plans</a>
