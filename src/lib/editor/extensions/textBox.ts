@@ -15,6 +15,7 @@ import type { EditorState } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { EditorView } from '@tiptap/pm/view';
 import { placeFrameSoon, placeInColumn, placeTogether, freeDragX } from './pageBreaks';
+import { posAtPoint } from './overlay';
 import { HANDLES, MIN_SIZE_PX, inlineMargin, clamp, parsePx, frameMargins, parseWrapGap, wrapGapText, BOX_WRAP_GAP, type WrapGap, unstackFloat, pageContentHeightPx, sinkFrame, wrapGap, applyRunThrough, runInZone, clearPagePlace, startFreeMove, startGroupMove, freeMoveTr, dragCopies, droppedFrameAttrs, takeFocus, pickFrame, frameOffsets, withKeptPictures, type WrapMode } from './image';
 import { mapSrcs, shownSrc } from '../../storage/imageStore';
 import { FrameSelection, deferToGroup, shiftPickFrame } from '../frameSelection';
@@ -1445,7 +1446,7 @@ class TextBoxView {
       // click handed on to a box behind the text, which the browser never saw.
       e.preventDefault();
       const from = pos + 1, to = pos + this.node.nodeSize - 1;
-      const hit = view.posAtCoords({ left: e.clientX, top: e.clientY })?.pos;
+      const hit = posAtPoint(view, e.clientX, e.clientY)?.pos;
       const target = hit != null && hit >= from && hit <= to ? hit : from;
       view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, target)));
       view.focus();

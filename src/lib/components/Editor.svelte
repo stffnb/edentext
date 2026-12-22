@@ -2,7 +2,7 @@
 
 <script lang="ts">
   import ReadGate from './ReadGate.svelte';
-  import { caretBeside, coordsAt, scrollMarginBelowBar } from '../editor/extensions/overlay';
+  import { caretBeside, coordsAt, posAtPoint, scrollMarginBelowBar } from '../editor/extensions/overlay';
   import { holdScrollAnchor } from '../editor/extensions/scrollAnchor';
   import { onMount, onDestroy, untrack, flushSync } from 'svelte';
   import { Editor } from '@tiptap/core';
@@ -892,7 +892,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
     if (!view || !target || !view.dom.contains(target)) return;
     event.preventDefault();
 
-    const coords = view.posAtCoords({ left: event.clientX, top: event.clientY });
+    const coords = posAtPoint(view, event.clientX, event.clientY);
     const sel = view.state.selection;
     // A picture or a box itself (not the text in a box), an index, a formula or a date
     // field is selected whole and gets its own entries; elsewhere a selection the click

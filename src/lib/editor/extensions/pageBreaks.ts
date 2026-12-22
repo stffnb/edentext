@@ -2609,10 +2609,8 @@ export const PageBreaks = Extension.create({
           const host = editorView.dom as HTMLElement;
           const aligned = !!host.querySelector(':scope > .pb-valign');
           if (aligned) host.dataset.pbMeasuring = '';
-          try { layoutPass(); } catch (err) { isUpdating = false; throw err; } finally {
-            restore();
-            if (aligned) delete host.dataset.pbMeasuring;
-          }
+          const show = () => { restore(); if (aligned) delete host.dataset.pbMeasuring; };
+          try { layoutPass(show); } catch (err) { isUpdating = false; throw err; } finally { show(); }
         }
 
         // Takes every spacer and page rule away and forgets the layout, so the pass that
@@ -2628,7 +2626,7 @@ export const PageBreaks = Extension.create({
           editorView.dispatch(editorView.state.tr.setMeta('addToHistory', false).setMeta(pageBreakKey, true));
         }
 
-        function layoutPass() {
+        function layoutPass(show: () => void) {
           rafId = null;
           if (isUpdating || !editorView.dom.isConnected) return;
           const draft = isDraft(editorView);
@@ -3867,7 +3865,9 @@ export const PageBreaks = Extension.create({
           // The spacers this pass placed moved every page-placed frame's anchor; the
           // frames sit out of the flow, so re-placing them changes no measurement.
           // Draft view has no page to place a frame on: it keeps its last place.
+          // They are measured on the pages as shown, the breaks inside paragraphs back in place.
           let floatsMoved = false;
+          show();
           if (!draft) {
             floatsMoved = placePageFrames(editorView, vm.grid);
             framesOf = { view: editorView, doc: editorView.state.doc, grid: vm.grid };
