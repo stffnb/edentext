@@ -124,6 +124,43 @@ export async function frameAndTableUi(page, check, MOD, units = ['in']) {
     check(!bad.length, `the ribbon's Position menu applies each field as one undo step, a new anchor or reference keeps a picture or box in place, and a page anchor holds when text moves (${bad.join('; ') || 'all held'})`);
   }
 
+  // A wrapped box counted from the page: there on its anchor's page as text above moves it on, a
+  // paragraph split over the break included; a new reference keeps it; a click lands in its text.
+  {
+    const bad = [];
+    const long = para('Lorem ipsum dolor sit amet consectetur '.repeat(20));
+    for (const wrap of ['left', 'topBottom']) {
+      await load({ type: 'doc', content: [para('First'), { type: 'paragraph', content: [
+        { type: 'textBox', attrs: { width: 150, height: 90, wrap, wrapOffsetY: 15, wrapFromPage: true }, content: [para('inside')] }, ...long.content] }, long, long, long] });
+      const y = () => ed(`const b = ed.view.dom.querySelector('.textbox-rotor').getBoundingClientRect(), h = ed.view.dom.getBoundingClientRect();
+        return (((b.top - h.top) / (h.width / ed.view.dom.offsetWidth)) % 1143) * 2.54 / 96;`);
+      const at = async (what) => { await quiet(900); const v = await y(); if (Math.abs(v - 15) > 0.1) bad.push(`${wrap} ${what}: ${v.toFixed(2)} cm`); };
+      await at('opened');
+      for (let i = 0; i < 9; i++) {
+        await ed('ed.commands.insertContentAt(1, a)', 'Lorem ipsum dolor sit amet consectetur '.repeat(i < 5 ? 25 : 5));
+        await quiet(900);
+        // Past its place on the first page the anchor's line holds it.
+        if (i > 5) await at(`text above ${i}`);
+      }
+      await undoAll(9);
+      await at('undone');
+      for (const from of ['margin', 'paragraph', 'margin', 'page']) {
+        await ed(`let p = null; ed.state.doc.descendants((n, pos) => { if (n.type.name === 'textBox') p = pos; }); ed.chain().focus().setNodeSelection(p).run();`);
+        await quiet(150);
+        await page.locator('.ribbon-tab', { hasText: /Format$/ }).first().click();
+        await page.locator('.ribbon [data-cmd="positionMenu"]').click();
+        await page.locator('.ribbon-menu [data-cmd="framePos-from"] select').selectOption(from);
+        await at(`from ${from}`);
+        await escape();
+      }
+      await ed('ed.commands.setTextSelection(1)');
+      await page.locator('.tiptap .textbox-content p').first().click();
+      await quiet();
+      if ((await ed('return ed.state.selection.$from.parent.textContent')) !== 'inside') bad.push(`${wrap}: a click misses its text`);
+    }
+    check(!bad.length, `a wrapped box counted from the page stays there while text above grows, after undo and with a new reference, and takes clicks (${bad.join('; ') || 'all held'})`);
+  }
+
   // The table properties dialog, in each length unit (inch by default: the rest of the run is in cm): every field and list of the table, row,
   // column and cell tabs, then a double diagonal from the borders tab.
   for (const unit of units) {
