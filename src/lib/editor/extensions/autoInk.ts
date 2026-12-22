@@ -1,0 +1,43 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
+import { Extension } from '@tiptap/core';
+import { Plugin, PluginKey } from '@tiptap/pm/state';
+import { DecorationSet } from '@tiptap/pm/view';
+import type { Node as PMNode } from '@tiptap/pm/model';
+import { blockDecorations, mapBlockDecorations, type BlockDeco } from '../blockDecorations';
+import { TEXT_ATOMS } from './runBox';
+import { inkClass } from '../../utils/color';
+
+// Names the ink that reads on a fill of the document's own: on shaded cells and blocks and
+// on highlighted text, a class (utils/color.ts inkClass) that only the allBlack theme draws
+// (editor.css). Decorations, so no file, copy or export carries it; the fills of a style
+// (styleSheet.ts, runBox.ts), a text box and the page name theirs where they are drawn.
+
+function inksOf(block: PMNode): BlockDeco[] {
+  const out: BlockDeco[] = [];
+  const visit = (node: PMNode, from: number) => {
+    const mark = node.isInline && (node.isText || TEXT_ATOMS.has(node.type.name))
+      ? node.marks.find((m) => m.type.name === 'highlight') : undefined;
+    const ink = inkClass(mark ? mark.attrs.color ?? 'yellow' : node.attrs.backgroundColor);
+    if (ink) out.push({ from, to: from + node.nodeSize, attrs: { class: ink }, inline: !!mark });
+  };
+  visit(block, 0);
+  block.descendants((node, pos) => visit(node, pos + 1));
+  return out;
+}
+
+export const AutoInk = Extension.create({
+  name: 'autoInk',
+
+  addProseMirrorPlugins() {
+    const key = new PluginKey<DecorationSet>('autoInk');
+    return [new Plugin<DecorationSet>({
+      key,
+      state: {
+        init: (_, state) => DecorationSet.create(state.doc, blockDecorations(state.doc, new WeakMap(), inksOf)),
+        apply: (tr, set) => (tr.docChanged ? mapBlockDecorations(set, tr, inksOf) : set),
+      },
+      props: { decorations: (state) => key.getState(state) },
+    })];
+  },
+});

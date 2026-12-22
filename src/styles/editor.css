@@ -171,7 +171,7 @@
    (export/pdf.ts) wins there; the print page is light. The overrides are below the
    allBlack text rule. */
 .paper { --color-auto-line: #000; }
-[data-theme="allBlack"] .paper { --color-auto-line: var(--color-page-text); }
+[data-theme="allBlack"] .paper { --color-auto-line: var(--color-page-text); --forced-ink: var(--color-page-text); }
 
 /* The allBlack theme paints the sheet itself dark, so black on black shows nothing. */
 [data-theme="allBlack"] .paper.field-shading {
@@ -2948,7 +2948,32 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
 /* allBlack theme: force all explicitly-colored text to the page text color.
    The color is still stored on the textStyle mark, so .odt exports remain faithful. */
 [data-theme="allBlack"] .tiptap [data-color] {
-  color: var(--color-page-text) !important;
+  color: var(--forced-ink, var(--font-color, var(--color-page-text))) !important;
+}
+
+/* allBlack: automatic text takes the ink that reads on the fill it stands on, the nearest one
+   (a highlight in a shaded cell) by inheritance; on a light fill an explicit colour is the
+   document's own. The classes come from utils/color.ts inkClass, a style's from styleSheet.ts.
+   A copy of the page for the PDF or the print preview is light and takes none of it. */
+[data-theme="allBlack"] .paper:not(:is([data-pdf-export], [data-print-sheet]) *) {
+  --ink-dark: #000;
+  --ink-light: #e6edf3;
+  --link-ink: #7aa7ff;
+  &.ink-dark, & .ink-dark { --color-page-text: var(--ink-dark); --color-auto-line: var(--ink-dark); --forced-ink: initial; --link-ink: #1a56db; }
+  &.ink-light, & .ink-light { --color-page-text: var(--ink-light); --color-auto-line: var(--ink-light); --forced-ink: var(--ink-light); --link-ink: #7aa7ff; }
+  /* An automatic colour is no colour of its own, so a fill inside its run still counts. */
+  & [data-color^='var('] { --font-color: initial !important; }
+  & .tiptap a:not([data-plain]) { color: var(--link-ink); }
+  /* An author's colour keeps its hue and reads on the sheet and on a light fill (authorInk). */
+  &:not([data-plain-markup]) :is(.pm-rev-ins, .pm-rev-del) { color: color-mix(in srgb, var(--rev-color) 55%, var(--color-page-text)) !important; }
+  & .textbox-content:is(.ink-dark, .ink-light) { --font-color: initial; }
+}
+/* Weightless, so a colour the block's style or a recorded change sets still wins. */
+:where([data-theme="allBlack"] .paper:not(:is([data-pdf-export], [data-print-sheet]) *)) :where(.ink-dark, .ink-light) {
+  color: var(--forced-ink, var(--font-color, var(--color-page-text)));
+}
+:where([data-theme="allBlack"] .paper:not(:is([data-pdf-export], [data-print-sheet]) *)) :where(a:not([data-plain]) :is(.ink-dark, .ink-light):not([data-color]:not(mark) *)) {
+  color: var(--link-ink);
 }
 
 /* allBlack: lines a file sets in plain black draw as the automatic ones do (above); any
@@ -2966,7 +2991,7 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
 }
 /* A diagonal is an SVG background, which no custom property reaches: the cell carries a
    light copy of it (tableCellBorders.ts), never in the PDF's clone. */
-[data-theme="allBlack"] .paper :is(td, th):not([data-pdf-export] *)[style*="--diag-auto"] { background-image: var(--diag-auto) !important; }
+[data-theme="allBlack"] .paper :is(td, th):not([data-pdf-export] *):not(.ink-dark)[style*="--diag-auto"] { background-image: var(--diag-auto) !important; }
 [data-theme="allBlack"] .paper [data-pborder-top$="#000000"] { border-top-color: var(--color-auto-line) !important; }
 [data-theme="allBlack"] .paper [data-pborder-bottom$="#000000"] { border-bottom-color: var(--color-auto-line) !important; }
 [data-theme="allBlack"] .paper [data-pborder-left$="#000000"] { border-left-color: var(--color-auto-line) !important; }
