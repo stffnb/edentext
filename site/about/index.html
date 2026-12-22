@@ -114,8 +114,15 @@
       .ticks li + li { margin-top: 10px; }
       .ticks svg { width: 18px; height: 18px; margin-top: 4px; color: var(--accent-text); }
       .more { margin-top: 28px; font-weight: 600; }
-      .together { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 64px; align-items: end; margin-bottom: 48px; }
-      .together .ticks { margin-top: 0; }
+      .together { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 24px 64px; align-items: end; margin-bottom: 48px; }
+      /* Maya's name hangs below the line, so the heading keeps room for it. */
+      .together h2 { padding-bottom: 28px; font-size: 52px; line-height: 1.25; letter-spacing: -0.03em; }
+      .peer { position: relative; display: inline-block; line-height: 1.12; margin-right: 2px; padding-bottom: 2px; border-right: 3px solid #7d7400; background: rgb(170 158 0 / 22%); }
+      .peer::after { content: 'Jonas'; position: absolute; left: 100%; bottom: 100%; margin: 0 0 -3px -3px; padding: 2px 8px; background: #736b00; color: #ffffff; font: 600 13px/1.4 system-ui, sans-serif; letter-spacing: 0; }
+      .peer.maya { border-color: #2c5d8c; background: rgb(74 130 190 / 24%); }
+      .peer.maya::after { content: 'Maya'; bottom: auto; top: 100%; margin: -3px 0 0 -3px; background: #2c5d8c; }
+      .together .ticks { gap: 0; margin-top: 0; }
+      .together .ticks li { margin: 0; padding: 9px 0; border-bottom: 1px solid var(--line-strong); }
       figure { margin: 0; }
       .frame { display: block; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); box-shadow: var(--shadow); overflow: hidden; }
       .frame img { display: block; width: 100%; height: auto; }
@@ -202,6 +209,7 @@
         .stats b { font-size: 34px; }
         .hero h1 { font-size: 46px; }
         .together { grid-template-columns: minmax(0, 1fr); gap: 28px; margin-bottom: 40px; }
+        .together h2 { font-size: 44px; }
         .open { grid-template-columns: minmax(0, 1fr); }
       }
       /* Narrow screens and pages without script get the picture and a link, not the editor. */
@@ -212,6 +220,7 @@
         .caption.narrow { display: block; }
       }
       @media (max-width: 560px) {
+        .together h2 { font-size: 36px; }
         .hero { padding: 32px 0 40px; text-align: left; }
         .hero h1 { margin: 0; font-size: 36px; }
         .facts { justify-content: flex-start; }
@@ -272,7 +281,7 @@
       <div class="hero">
         <div class="wrap">
           <p class="tag"><i></i>Free and open source · Beta</p>
-          <h1>A full word processor <span class="grad">that runs in the browser.</span></h1>
+          <h1>A full word processor <span class="grad">that runs in the <i class="end">browser.<i class="caret"></i></i></span></h1>
           <p class="lead">
             EdenText opens and saves Word and OpenDocument files, lays out real pages and works
             offline. No account, no server. Your documents stay on your computer.
@@ -304,7 +313,7 @@
           <p class="caption wide">This is the editor, embedded in this page. Click to try it.</p>
           <p class="caption narrow">A sample document in EdenText. <a href="/">Open the editor</a></p>
           <ul class="stats">
-            <li><b>17</b><span>interface languages</span></li>
+            <li><b>18</b><span>interface languages</span></li>
             <li><b>15</b><span>spell-check languages</span></li>
             <li><b>0</b><span>accounts or sign-ups to start writing</span></li>
             <li><b>3 MB</b><span>to load the editor in your browser</span></li>
@@ -353,7 +362,7 @@
             <li>
               <span class="ico"><svg aria-hidden="true"><use href="#i-globe" /></svg></span>
               <h3>Languages</h3>
-              <p>The interface in 17 languages, spell check in 15, grammar check in English.</p>
+              <p>The interface in 18 languages, spell check in 15, grammar check in English.</p>
             </li>
             <li>
               <span class="ico"><svg aria-hidden="true"><use href="#i-mic" /></svg></span>
@@ -398,8 +407,7 @@
         <div class="wrap">
           <div class="together">
             <div>
-              <p class="eyebrow">Collaboration</p>
-              <h2>Write together in real time</h2>
+              <h2>Write <span class="peer">together</span> in <span class="peer maya">real time</span></h2>
               <p class="sub">
                 Start a session from the File menu and share the link. Whoever opens it gets the
                 document in their browser and sees every change as it happens.
@@ -597,7 +605,7 @@
         <div class="wrap">
           <div class="band">
             <div>
-              <h2>Start writing.</h2>
+              <h2>Start <i class="end">writing.<i class="caret"></i></i></h2>
               <p><a href="/license/">Using EdenText in a product? See licensing.</a></p>
             </div>
             <div class="actions">
