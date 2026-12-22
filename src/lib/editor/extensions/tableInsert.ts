@@ -4,6 +4,7 @@ import type { Command, EditorState, Transaction } from '@tiptap/pm/state';
 import { CellSelection, TableMap } from '@tiptap/pm/tables';
 import { selectedRect, WHOLE_TABLE } from './tableSelection';
 import { HEADER_SHADE } from './tableHeaderRow';
+import { inheritedTableRaw } from '../../utils/docxTableRaw';
 
 type PmCommand = (state: EditorState, dispatch?: (tr: Transaction) => void) => boolean;
 
@@ -52,7 +53,7 @@ function inherit(tr: Transaction, tableStart: number, axis: 'row' | 'column', li
   if (row && source >= 0 && source < table.childCount) {
     let pos = tableStart;
     for (let i = 0; i < line; i++) pos += table.child(i).nodeSize;
-    tr.setNodeMarkup(pos, null, { ...table.child(source).attrs, revMark: null });
+    tr.setNodeMarkup(pos, null, { ...table.child(source).attrs, revMark: null, docxRaw: inheritedTableRaw('row', table.child(source).attrs.docxRaw) });
   }
   const done = new Set<number>();
   for (let k = 0; k < (row ? map.width : map.height); k++) {
@@ -64,7 +65,7 @@ function inherit(tr: Transaction, tableStart: number, axis: 'row' | 'column', li
     const cell = table.nodeAt(cellPos)!;
     const src = table.nodeAt(srcPos)!;
     const { colspan: _c, rowspan: _r, colwidth: _w, revMark: _rev, ...look } = src.attrs;
-    tr.setNodeMarkup(tableStart + cellPos, null, { ...cell.attrs, ...look });
+    tr.setNodeMarkup(tableStart + cellPos, null, { ...cell.attrs, ...look, docxRaw: inheritedTableRaw('cell', look.docxRaw) });
     const para = cell.firstChild;
     const from = src.firstChild;
     if (para && from && para.type === from.type) tr.setNodeMarkup(tableStart + cellPos + 1, null, { ...from.attrs, revMark: null });

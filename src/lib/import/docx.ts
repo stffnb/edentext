@@ -69,6 +69,7 @@ import { asTextWarp } from '../utils/textWarp';
 import { deobfuscateOdttf, type EmbeddedFont } from '../fonts/embeddedFonts';
 import { cellPaddingAttr, DEFAULT_CELL_PADDING, type CellPadding } from '../editor/extensions/tableCellPadding';
 import { fromWriterFormula } from '../utils/tableFormula';
+import { cellRawKeys, keyTableRaw, readTableRaw, rowRawKeys, type TableRawEl } from '../utils/docxTableRaw';
 import { cellFormatFromCode, type CellFormat } from '../utils/cellFormat';
 import { foldSeqChapters, seqCategoryFromName, seqOwnName } from '../editor/extensions/caption';
 import { foldChapterNames, styleRefDisplay } from '../utils/chapterField';
@@ -5559,10 +5560,11 @@ function buildTable(tbl: Element, ctx: Ctx): Node | null {
   // the grid stays rectangular without a normalizer adding a bordered one.
   const gap = (col: number, span: number): Node => {
     const attrs: Record<string, unknown> = { colspan: span, rowspan: 1,
-      borderTop: 'none', borderBottom: 'none', borderLeft: 'none', borderRight: 'none' };
+      borderTop: 'none', borderBottom: 'none', borderLeft: 'none', borderRight: 'none', docxRaw: [{ n: 'gridGap' }] };
     if (useWeights) attrs.colwidth = useWeights.slice(col, col + span);
     return { type: 'tableCell', attrs, content: [{ type: 'paragraph' }] };
   };
+  const tableShaded = !!fc(fc(tbl, 'tblPr'), 'shd') || trs.some((tr) => fc(fc(tr, 'tblPrEx'), 'shd'));
   for (let ri = 0; ri < trs.length; ri++) {
     const tr = trs[ri];
     // w:tblHeader is a row property only (the table's `repeatHeader`): its cells stay plain.
@@ -5673,6 +5675,8 @@ function buildTable(tbl: Element, ctx: Ctx): Node | null {
       // A `= …` field in the cell is Word's table formula; its cached result is already
       // the cell's text, so only the formula itself moves onto the cell.
       const { formula, format } = cellFormulaOf(tc);
+      const raw = readTableRaw('cell', tcPr).filter((e) => e.n !== 'shd' || drawsShading(e) || (tableShaded && !bg));
+      if (raw.length) attrs.docxRaw = keyTableRaw(raw, cellRawKeys(attrs));
       if (formula) attrs.formula = formula;
       if (formula && format) attrs.cellFormat = format;
       const revMark = revMarkIn(tcPr, [['cellIns', 'insertion'], ['cellDel', 'deletion']]);
@@ -5699,6 +5703,8 @@ function buildTable(tbl: Element, ctx: Ctx): Node | null {
     if (cs && onOff(cs)) row.attrs = { ...row.attrs, cantSplit: true };
     const revMark = revMarkIn(fc(tr, 'trPr'), [['ins', 'insertion'], ['del', 'deletion']], ctx.moveNames);
     if (revMark) row.attrs = { ...row.attrs, revMark };
+    const raw = [...readTableRaw('row', tr), ...readTableRaw('row', fc(tr, 'trPr'))];
+    if (raw.length) row.attrs = { ...row.attrs, docxRaw: raw };
     rows.push(row);
   }
   if (rows.length === 0) return null;
@@ -5742,8 +5748,12 @@ function buildTable(tbl: Element, ctx: Ctx): Node | null {
     // '' is a declared all-off look — dropping it would revert to the default look.
     if (look != null) attrs.tableLook = look;
   }
+  for (const row of rows) if (row.attrs?.docxRaw) row.attrs.docxRaw = keyTableRaw(row.attrs.docxRaw as TableRawEl[], rowRawKeys(row, attrs));
   return Object.keys(attrs).length ? { type: 'table', attrs, content: rows } : { type: 'table', content: rows };
 }
+
+// Whether a w:shd says more than the plain fill the editor keeps: a pattern or its colour.
+const drawsShading = (e: TableRawEl) => !/^(clear|nil)$/.test(e.a!.val) || /^(?!auto)/.test(e.a!.color ?? 'auto');
 
 // A cell's (or table's) left and right borders and margins change places.
 function swapCellSides(attrs: Record<string, unknown>): void {

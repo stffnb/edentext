@@ -82,6 +82,7 @@ const WITH: Record<string, Record<string, string>> = {
   'shd@themeFillTint': { val: 'clear', fill: '8FAADC', themeFill: 'accent1' }, 'shd@themeFillShade': { val: 'clear', fill: '2F5496', themeFill: 'accent1' },
   'lnNumType@start': { countBy: '1' }, 'lnNumType@distance': { countBy: '1' }, 'lnNumType@restart': { countBy: '1' }, 'pgNumType@chapSep': { chapStyle: '1' }, 'pgNumType@chapStyle': { chapSep: 'hyphen' },
   'docGrid@linePitch': { type: 'lines' }, 'docGrid@charSpace': { type: 'linesAndChars', linePitch: '360' }, 'docGrid@type': { linePitch: '360' }, 'pgSz@orient': { w: '16838', h: '11906' }, 'pgSz@w': { h: '16838' }, 'pgSz@h': { w: '11906' },
+  'tblW@type': { w: '2500' }, 'tblCellSpacing@type': { w: '340' }, 'tblInd@type': { w: '340' },
   'br@clear': { type: 'textWrapping' }, 'trHeight@hRule': { val: '700' }, 'tabs/tab@leader': {}, 'framePr@hRule': { h: '900' }, 'framePr@lines': { dropCap: 'drop' },
 };
 /** On unless the file says no: the value worth a try is off. */
@@ -324,6 +325,12 @@ export function docWith(block: string, over: DocxParts & { sect?: string; rels?:
 const grid = '<w:tblGrid><w:gridCol w:w="3000"/><w:gridCol w:w="3000"/></w:tblGrid>';
 const cellXml = (t: string, tcPr = '', inner = para(text(t))) => W('tc', `<w:tcPr><w:tcW w:w="3000" w:type="dxa"/>${tcPr}</w:tcPr>${inner}`);
 const TBL_PR = '<w:tblW w:w="6000" w:type="dxa"/>';
+/** A row leaving out a grid column of a third one, and what the skipped width needs beside it. */
+const gapRow = (x: string) => {
+  const side = /<w:(?:grid|w)(Before|After)/.exec(x)?.[1];
+  return side ? tableXml({ row: x.includes('<w:grid') ? x : `<w:grid${side} w:val="1"/>${x}` }).replace(TBL_PR, TBL_PR.replace('6000', '9000')).replace('</w:tblGrid>', '<w:gridCol w:w="3000"/></w:tblGrid>')
+    : tableXml({ row: x });
+};
 const tableXml = (o: { tblPr?: string; row?: string; tcPr?: string; ex?: string; inner?: string } = {}) => W('tbl', `${W('tblPr', o.tblPr ?? TBL_PR)}${grid}`
   + W('tr', `${o.ex ? W('tblPrEx', o.ex) : ''}${o.row ? W('trPr', o.row) : ''}${cellXml('PROBE', o.tcPr, o.inner)}${cellXml('b')}`) + W('tr', cellXml('c') + cellXml('d')));
 const sorted = (type: string, xml: string[]) => /^<w:x>(.*)<\/w:x>$|/s.exec(tag('x', {}, xml.filter(Boolean), type))?.[1] ?? '';
@@ -375,9 +382,9 @@ export const PLACES: Place[] = [
   { id: 'tblPr', type: 'CT_TblPr', doc: (x) => docWith(tableXml({ tblPr: x.startsWith('<w:tblW') ? x : sorted('CT_TblPr', [TBL_PR, x]) })) },
   { id: 'tblPr:style', type: 'CT_TblPr', doc: (x) => tableStyle(x && W('tblPr', x)) },
   { id: 'tblPrEx', type: 'CT_TblPrEx', doc: (x) => docWith(tableXml({ ex: x })) },
-  { id: 'trPr', type: 'CT_TrPr', doc: (x) => docWith(tableXml({ row: x })) },
+  { id: 'trPr', type: 'CT_TrPr', doc: (x) => docWith(gapRow(x)), own: { 'gridBefore@val': '1', 'gridAfter@val': '1', 'wBefore@w': '3000', 'wAfter@w': '3000' } },
   { id: 'trPr:style', type: 'CT_TrPr', doc: (x) => tableStyle(x && W('trPr', x)) },
-  { id: 'tcPr', type: 'CT_TcPr', doc: (x) => docWith(tableXml({ tcPr: x })), skip: /^tcW/ },
+  { id: 'tcPr', type: 'CT_TcPr', doc: (x) => docWith(tableXml({ tcPr: x })), skip: /^tcW/, own: { 'textDirection@val': 'tbRlV', 'vAlign@val': 'both' } },
   { id: 'tcPr:style', type: 'CT_TcPr', doc: (x) => tableStyle(x && W('tcPr', x)) },
   { id: 'tblStylePr', type: 'CT_TblStylePr', doc: (x) => tableStyle(W('tblStylePr', x, 'w:type="firstRow"')) },
   { id: 'tbl', type: 'CT_Tbl', doc: (x) => docWith(x.startsWith('<w:tr>') || !x ? tableXml() : tableXml().replace('</w:tbl>', `${x}</w:tbl>`)), skip: /^(tblPr|tblGrid|tr|(bookmark|perm|comment|move|customXml.|proof|ins|del).*)$/ },

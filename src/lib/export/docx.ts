@@ -33,6 +33,7 @@ import { colorModeOf, cropOf, wrapGap, wrapGapAttr, type ColorMode, type Crop, t
 import { SHAPES, shapeAdjust, asStrokeDash, PRST_DASH, asFillGradient, asOpacity, foldAngle, type FillGradient, asShapeShadow, type ShapeShadow, type StrokeDash, boxHeads, isShapeKind, isLineKind, holdsNoText, drawingMlPath, asShapePreset, asTextArea, type PathHeads, type ShapeKind, type DrawingMlPreset, type TextArea } from '../utils/shapes';
 import { cellFormatCode, isCellFormat } from '../utils/cellFormat';
 import { rtlRunFlags } from '../utils/bidi';
+import { cellRawKeys, currentTableRaw, normalizeTableRaw, rowRawKeys, tableRawXml, type TableRawEl } from '../utils/docxTableRaw';
 import { isSymbolFont, markedPieces, symbolOf, type SymbolRef } from '../utils/symbolFonts';
 import { cjkDocFont, langSlot, tagFromOdf, type ExportLanguage } from '../storage/documentLanguage';
 import { DEFAULT_MARGINS, gutterEdge, gutterOf, type PageMargins } from '../storage/pageMargins';
@@ -4818,6 +4819,9 @@ function tableToDocx(node: TiptapNode, contentWidthCm: number, num: Numbering, f
       });
       if (cell.attrs?.noWrap === true) addProperty(out, '<w:noWrap/>', ['w:tcMar', 'w:textDirection', ...AFTER_FIT]);
       if (cell.attrs?.fitText === true) addProperty(out, '<w:tcFitText/>', AFTER_FIT);
+      for (const e of currentTableRaw('cell', cell.attrs?.docxRaw, cellRawKeys(cell.attrs))) {
+        if (e.n !== 'gridGap') placeProperty(rootOf(rootOf(out)[0]), e.n === 'shd' && fill ? { ...e, a: { ...e.a, fill } } : e, TCPR_ORDER);
+      }
       cells.push(out);
     }
     return new TableRow({
@@ -4866,6 +4870,8 @@ function tableToDocx(node: TiptapNode, contentWidthCm: number, num: Numbering, f
       insideHorizontal: tableBorder, insideVertical: tableBorder,
     },
   });
+  // Now that the library has set the merged cells into the rows by their columns.
+  rows.forEach((row, i) => writeRowRaw(tableRows[i], row, node.attrs));
   for (const [name, attr] of [['tblCaption', 'altTitle'], ['tblDescription', 'altText']]) {
     const v = node.attrs?.[attr];
     if (typeof v === 'string' && v) addProperty(table, `<w:${name} w:val="${escapeXml(v)}"/>`);
@@ -4880,6 +4886,51 @@ function addProperty(owner: Table | TableCell, xml: string, followers: string[] 
   const props = (owner as any).root[0].root as any[];
   const at = props.findIndex((p) => followers.includes(p?.rootKey));
   props.splice(at < 0 ? props.length : at, 0, (ImportedXmlComponent.fromXmlString(xml) as any).root[0]);
+}
+
+const TCPR_ORDER = ['cnfStyle', 'tcW', 'gridSpan', 'hMerge', 'vMerge', 'tcBorders', 'shd', 'noWrap', 'tcMar', 'textDirection', 'tcFitText', 'vAlign', 'hideMark',
+  'cellIns', 'cellDel', 'cellMerge', 'tcPrChange'];
+const TRPR_ORDER = ['gridBefore', 'gridAfter', 'wBefore', 'wAfter', 'cantSplit', 'trHeight', 'tblHeader', 'tblCellSpacing', 'jc', 'hidden', 'ins', 'del', 'trPrChange'];
+const TCBORDERS_ORDER = ['top', 'left', 'bottom', 'right', 'insideH', 'insideV', 'tl2br', 'tr2bl'];
+const rootOf = (el: unknown) => (el as { root: any[] }).root;
+const rawElement = (e: TableRawEl) => (ImportedXmlComponent.fromXmlString(tableRawXml(e)) as any).root[0];
+// A carried property (docxTableRaw.ts) at its place in the schema's order, over the one
+// written; the borders inside a cell join its own.
+function placeProperty(props: any[], e: TableRawEl, order: string[]): void {
+  const at = props.findIndex((p) => p?.rootKey === `w:${e.n}`);
+  if (at >= 0 && e.n === 'tcBorders') { for (const c of e.c ?? []) placeProperty(rootOf(props[at]), c, TCBORDERS_ORDER); return; }
+  if (at >= 0) { props[at] = rawElement(e); return; }
+  const next = props.findIndex((p) => order.indexOf(String(p?.rootKey).slice(2)) > order.indexOf(e.n));
+  props.splice(next < 0 ? props.length : next, 0, rawElement(e));
+}
+
+// A cell standing for grid columns the row left out, as long as nothing was put in it.
+const isGridGap = (cell: TiptapNode) => normalizeTableRaw('cell', cell.attrs?.docxRaw)?.some((e) => e.n === 'gridGap')
+  && (['borderTop', 'borderBottom', 'borderLeft', 'borderRight'] as const).every((s) => parseBorderAttr(cell.attrs?.[s] as string | null) === 'none')
+  && !cell.attrs?.backgroundColor && !cell.attrs?.revMark && ((cell.attrs?.rowspan as number) ?? 1) === 1
+  && cell.content?.length === 1 && cell.content[0].type === 'paragraph' && !cell.content[0].content?.length;
+
+// The row's carried properties, and w:gridBefore/w:gridAfter for its gaps at either end.
+function writeRowRaw(out: TableRow, row: TiptapNode, table: TiptapNode['attrs']): void {
+  const props = rootOf(rootOf(out)[0]);
+  const cells = row.content ?? [];
+  if (cells.some((c) => !isGridGap(c))) {
+    for (const [side, list] of [['Before', cells], ['After', [...cells].reverse()]] as const) {
+      const n = list.findIndex((c) => !isGridGap(c));
+      const gone = (side === 'Before' ? out.cells.slice(0, n) : out.cells.slice(-n)) as TableCell[];
+      // A cell a row above reaches down with may lie at the edge instead.
+      if (!n || gone.some((c) => c.options.verticalMerge)) continue;
+      const span = list.slice(0, n).reduce((sum, c) => sum + ((c.attrs?.colspan as number) || 1), 0);
+      const width = gone.reduce((sum, c) => sum + (Number(c.options.width?.size) || 0), 0);
+      placeProperty(props, { n: `grid${side}`, a: { val: String(span) } }, TRPR_ORDER);
+      if (width) placeProperty(props, { n: `w${side}`, a: { w: String(width), type: 'dxa' } }, TRPR_ORDER);
+      for (const c of gone) rootOf(out).splice(rootOf(out).indexOf(c), 1);
+    }
+  }
+  for (const e of currentTableRaw('row', row.attrs?.docxRaw, rowRawKeys(row, table))) {
+    if (e.n === 'tblPrEx') rootOf(out).unshift(rawElement(e));
+    else placeProperty(props, e, TRPR_ORDER);
+  }
 }
 
 // `\t "Style,1,Other,2"`: the additional styles, by the name the file's styles carry.
