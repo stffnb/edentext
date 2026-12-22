@@ -73,6 +73,7 @@ import { asTextWarp } from '../utils/textWarp';
 import { deobfuscateOdttf, type EmbeddedFont } from '../fonts/embeddedFonts';
 import { cellPaddingAttr, DEFAULT_CELL_PADDING, type CellPadding } from '../editor/extensions/tableCellPadding';
 import { fromWriterFormula } from '../utils/tableFormula';
+import { cellRawKeys, keyTableRaw, readTableRaw, rowRawKeys, tableRawKeys, type TableRawEl } from '../utils/docxTableRaw';
 import { cellFormatFromCode, type CellFormat } from '../utils/cellFormat';
 import { foldSeqChapters, seqCategoryFromName, seqOwnName } from '../editor/extensions/caption';
 import { foldChapterNames, styleRefDisplay } from '../utils/chapterField';
@@ -134,6 +135,7 @@ type Ctx = {
   usedListStyles: Map<number, string>; // numId → the named numbering style it links to
   // Text width (cm) of the file's page setup; a table's margins are relative to it.
   contentWidthCm: number;
+  framedTable?: Element; // the floating table last put in a frame of its own width
   // Text width (cm) of the cell being converted: what a table nested in it measures against.
   cellWidthCm?: number;
   // Left page margin (cm), the origin a page-relative frame offset is measured against.
@@ -5445,6 +5447,7 @@ function floatingTableBox(tbl: Element, ctx: Ctx): Node | null {
   // The table fills its frame, so what margins it declares are measured against that.
   ctx.contentWidthCm = widthCm;
   let table: Node | null;
+  ctx.framedTable = tbl;
   try { table = convertTable(tbl, ctx); } finally { ctx.contentWidthCm = outerCm; }
   if (!table) return null;
   const xCm = twipToCm(intAttr(pos, W, 'tblpX') ?? 0);
@@ -5469,6 +5472,8 @@ function floatingTableBox(tbl: Element, ctx: Ctx): Node | null {
   const side = from('leftFromText') || from('rightFromText');
   const dist = gapOf(from('topFromText'), from('bottomFromText'), side, side);
   if (dist != null) attrs.wrapDist = dist;
+  const raw = table.attrs?.docxRaw as TableRawEl[] | undefined;
+  if (raw) table.attrs!.docxRaw = keyTableRaw(raw, tableRawKeys(table, attrs));
   return { type: 'textBox', attrs, content: [table] };
 }
 
@@ -5581,10 +5586,11 @@ function buildTable(tbl: Element, ctx: Ctx): Node | null {
   // the grid stays rectangular without a normalizer adding a bordered one.
   const gap = (col: number, span: number): Node => {
     const attrs: Record<string, unknown> = { colspan: span, rowspan: 1,
-      borderTop: 'none', borderBottom: 'none', borderLeft: 'none', borderRight: 'none' };
+      borderTop: 'none', borderBottom: 'none', borderLeft: 'none', borderRight: 'none', docxRaw: [{ n: 'gridGap' }] };
     if (useWeights) attrs.colwidth = useWeights.slice(col, col + span);
     return { type: 'tableCell', attrs, content: [{ type: 'paragraph' }] };
   };
+  const tableShaded = !!fc(fc(tbl, 'tblPr'), 'shd') || trs.some((tr) => fc(fc(tr, 'tblPrEx'), 'shd'));
   for (let ri = 0; ri < trs.length; ri++) {
     const tr = trs[ri];
     // w:tblHeader is a row property only (the table's `repeatHeader`): its cells stay plain.
@@ -5695,6 +5701,8 @@ function buildTable(tbl: Element, ctx: Ctx): Node | null {
       // A `= …` field in the cell is Word's table formula; its cached result is already
       // the cell's text, so only the formula itself moves onto the cell.
       const { formula, format } = cellFormulaOf(tc);
+      const raw = readTableRaw('cell', tcPr).filter((e) => e.n !== 'shd' || drawsShading(e) || (tableShaded && !bg));
+      if (raw.length) attrs.docxRaw = keyTableRaw(raw, cellRawKeys(attrs));
       if (formula) attrs.formula = formula;
       if (formula && format) attrs.cellFormat = format;
       const revMark = revMarkIn(tcPr, [['cellIns', 'insertion'], ['cellDel', 'deletion']]);
@@ -5721,6 +5729,8 @@ function buildTable(tbl: Element, ctx: Ctx): Node | null {
     if (cs && onOff(cs)) row.attrs = { ...row.attrs, cantSplit: true };
     const revMark = revMarkIn(fc(tr, 'trPr'), [['ins', 'insertion'], ['del', 'deletion']], ctx.moveNames);
     if (revMark) row.attrs = { ...row.attrs, revMark };
+    const raw = [...readTableRaw('row', tr), ...readTableRaw('row', fc(tr, 'trPr'))];
+    if (raw.length) row.attrs = { ...row.attrs, docxRaw: raw };
     rows.push(row);
   }
   if (rows.length === 0) return null;
@@ -5764,7 +5774,20 @@ function buildTable(tbl: Element, ctx: Ctx): Node | null {
     // '' is a declared all-off look — dropping it would revert to the default look.
     if (look != null) attrs.tableLook = look;
   }
+  for (const row of rows) if (row.attrs?.docxRaw) row.attrs.docxRaw = keyTableRaw(row.attrs.docxRaw as TableRawEl[], rowRawKeys(row, attrs));
+  const raw = readTableRaw('table', fc(tbl, 'tblPr')).filter((e) => (e.n === 'tblW' ? attrs.autofit !== 'window' : keptOfTable(e)));
+  if (raw.length) attrs.docxRaw = keyTableRaw(raw, tableRawKeys({ type: 'table', attrs, content: rows }));
   return Object.keys(attrs).length ? { type: 'table', attrs, content: rows } : { type: 'table', content: rows };
+}
+
+// Whether a w:shd says more than the plain fill the editor keeps: a pattern or its colour.
+const drawsShading = (e: TableRawEl) => !/^(clear|nil)$/.test(e.a!.val) || /^(?!auto)/.test(e.a!.color ?? 'auto');
+
+// Whether a table property says something the export would not write by itself.
+function keptOfTable({ n, a = {} }: TableRawEl): boolean {
+  if (n === 'tblCellSpacing') return parseFloat(a.w) !== 0 && /^(dxa|pct)$/.test(a.type ?? 'dxa');
+  if (n === 'shd') return !/^(clear|nil)$/.test(a.val) || /^(?!auto)/.test(a.fill ?? 'auto');
+  return n !== 'tblpPr' || a.horzAnchor !== 'margin' || !/^(text|page)$/.test(a.vertAnchor ?? '') || !!a.tblpXSpec || !!a.tblpYSpec;
 }
 
 // A cell's (or table's) left and right borders and margins change places.
@@ -5807,8 +5830,9 @@ function tableMargins(tbl: Element, weights: number[] | null, ctx: Ctx, leftPadC
   const jc = jcEl ? wVal(jcEl) : null;
   const declared = dxa(fc(tblPr, 'tblW'));
   const pct = tblWidthFraction(fc(tblPr, 'tblW'));
+  // A floating table's frame has taken the share already.
   const width = pct != null
-    ? content * pct
+    ? content * (ctx.framedTable === tbl ? 1 : pct)
     : declared && declared > 0
       ? twipToCm(declared)
       : weights ? twipToCm(weights.reduce((a, b) => a + b, 0)) : null;

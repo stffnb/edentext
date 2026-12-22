@@ -67,27 +67,29 @@ const TABLE: Record<string, Row> = {
   },
   tblPr: {
     equivalent: 'tblBorders/top@color,sz,space tblBorders/start@val,color,sz,space tblBorders/end@val,color,sz,space tblBorders/insideH@color,sz,space ' +
-      'tblCellMar/start@w,type tblCellMar/end@w,type',
-    visible: 'tblpPr@horzAnchor,tblpYSpec tblW@type tblCellSpacing@w,type tblInd@type shd@val,color,fill',
+      'tblCellMar/start@w,type tblCellMar/end@w,type tblInd@type', // a kind other than dxa counts as none
     silent: 'tblStyle@,val tblStyleRowBandSize@,val tblStyleColBandSize@,val tblLook@firstRow,lastRow,firstColumn,lastColumn,noHBand,noVBand,val ' +
       'tblPrChange@,author,date',
-    rare: 'tblOverlap@,val tblCellMar/top@type',
+    rare: 'tblCellMar/top@type',
     untested: 'tblPrChange/tblPr',
   },
-  tblPrEx: { onlyKept: '' },
+  tblPrEx: {
+    equivalent: 'tblBorders tblCellMar tblCellMar/top@type tblCellMar/start@type tblCellMar/end@type', // empty, or a kind without a width
+    silent: 'tblLook@firstRow,lastRow,firstColumn,lastColumn,noHBand,noVBand,val tblPrExChange@,author,date',
+    untested: 'tblPrExChange/tblPrEx',
+  },
   trPr: {
-    equivalent: 'gridBefore@,val jc@,val',
-    visible: 'gridAfter@,val wAfter@w,type tblCellSpacing@w,type hidden',
+    equivalent: 'wBefore@w,type wAfter@w,type', // written from the columns' widths
     silent: 'trPrChange@,author,date',
-    rare: 'wBefore@w,type',
     meaningless: 'divId@,val',
     untested: 'trPrChange/trPr',
   },
   tcPr: {
-    equivalent: 'vMerge@val tcBorders/start@val,color,sz,space tcBorders/end@val,color,sz,space tcMar tcMar/start@w,type tcMar/end@w,type',
-    visible: 'hMerge@val tcBorders/insideH@val,color,sz,space tcBorders/insideV@val shd@val,color textDirection@,val',
-    silent: 'hideMark headers headers/header@,val cellIns@author,date cellDel@author,date tcPrChange@,author,date',
-    rare: 'tcBorders/top@space tcBorders/tl2br@space tcMar/top@type vAlign@,val',
+    equivalent: 'vMerge@val tcBorders/start@val,color,sz,space tcBorders/end@val,color,sz,space tcBorders/top@space tcBorders/tl2br@space tcMar tcMar/start@w,type ' +
+      'tcMar/end@w,type',
+    visible: 'hMerge@val',
+    silent: 'headers headers/header@,val cellIns@author,date cellDel@author,date tcPrChange@,author,date',
+    rare: 'tcMar/top@type',
     meaningless: 'cellMerge@author,date,vMerge,vMergeOrig',
     untested: 'tcPrChange/tcPr',
   },
