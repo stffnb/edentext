@@ -81,6 +81,8 @@ const SCHEMA: Record<string, Entry> = {
   'paragraph.hiddenMark': IMPORT,
   'paragraph.markRun': IMPORT,
   'paragraph.framePr': IMPORT,
+  'paragraph.docxParaRaw': IMPORT,
+  'note.docxParaRaw': IMPORT,
   'paragraph.revMark': same('mark:insertion'),
   'paragraph.revFormat': check(fmt({ align: 'center' }), (doc) => !!doc.firstChild?.attrs.revFormat),
   'table.joinPrev': IMPORT,

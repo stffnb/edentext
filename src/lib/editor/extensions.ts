@@ -50,6 +50,7 @@ import { LineHeight } from './extensions/lineHeight';
 import { ParagraphSpacing } from './extensions/paragraphSpacing';
 import { DropCapExtension } from './extensions/dropCap';
 import { ParagraphFrame, type FrameGeometry } from './extensions/paragraphFrame';
+import { DocxParaRaw } from './extensions/docxParaRaw';
 import { ParagraphBox } from './extensions/paragraphBox';
 import { BlockFontSize } from './extensions/blockFontSize';
 import { ParagraphStyle } from './extensions/paragraphStyle';
@@ -335,6 +336,8 @@ export const extensions = [
   DropCapExtension,
   // A DOCX paragraph frame (w:framePr), kept verbatim for the round trip.
   ParagraphFrame,
+  // The DOCX paragraph properties nobody draws, kept for the round trip.
+  DocxParaRaw,
   // Paragraph background ("colored field") + borders ("colored rule line"); round-trips
   // to ODF fo:background-color/fo:border-* and DOCX w:shd/w:pBdr.
   ParagraphBox,

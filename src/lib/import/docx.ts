@@ -12,6 +12,7 @@ import { DocxStyles, parseRunProps, mergeRunProps, runFill, readNumPr, readSpaci
 import { ASIAN_SCRIPT_RE, COMPLEX_SCRIPT_RE, dominantScript } from '../utils/script';
 import { AUTO_COLOR } from '../utils/color';
 import { W14 } from '../utils/w14Effects';
+import { runRawBeyond } from '../utils/docxRunRaw';
 import { lengthToPt, WATERMARK_NAME } from './styleResolver';
 import { normalizeColor, labelledItems } from '../export/odt';
 import { HEADING_STYLE_OVERRIDES, MAX_HEADING_LEVEL } from '../styles/headings';
@@ -28,6 +29,7 @@ import { cropOf, fitInlineImage, framePx, stackRank, wrapGap, wrapGapAttr, type 
 import { TEXTBOX_PADDING_CM, boxTextWidthCm } from '../editor/extensions/textBox';
 import { letters, normalizeDropCap, type DropCap } from '../editor/extensions/dropCap';
 import { FRAME_PR_KEYS, normalizeFramePr } from '../editor/extensions/paragraphFrame';
+import { mergeParaRaw, paraRawBeyond, paraRawPayload, readParaRaw, withoutParaRaw, withoutUsualParaRaw } from '../editor/extensions/docxParaRaw';
 import { formatTabStops } from '../editor/extensions/tabStops';
 import { firstLineCm, leftCm, rightCm } from '../editor/extensions/indent';
 import { noteIndentPair, noteMarkHangs, noteParaAttrs, ownNoteIndent } from '../utils/noteParagraph';
@@ -52,7 +54,7 @@ import type { RecordLock } from '../storage/trackChanges.svelte';
 import type { EditRestriction, RestrictionMode } from '../storage/editRestriction.svelte';
 import { pageFormatOf, type PageFormat } from '../storage/pageFormat';
 import { clampTabInterval, DOCX_IMPLIED_TAB_CM } from '../storage/tabInterval';
-import { languageFromOdf, mainOfSlots, NO_LANGUAGE, type DocumentLanguage } from '../storage/documentLanguage';
+import { languageFromOdf, langSlot, mainOfSlots, NO_LANGUAGE, type DocumentLanguage } from '../storage/documentLanguage';
 import { EMPTY_HF_SET, HF_DISTANCE_CM, HF_ZONE_KEYS, hfIsEmpty, type HfDistances, type HfDoc, type HfSet } from '../storage/headerFooter';
 import { DEFAULT_NOTE_SETTINGS, type NoteFormat, type NoteKind, type NoteNumFormat, type NoteSettings } from '../storage/noteSettings';
 import { docInfoOfDocx } from '../editor/extensions/docInfoField';
@@ -1596,7 +1598,7 @@ type BlockDefaults = {
   caps: CapsMode | null;
   letterSpacingPt: number; // w:spacing the style gives its runs
   kerning: boolean;
-  wordRaw: string; // the RAW_RUN elements the style gives its runs, as JSON
+  wordRaw: RunProps['wordRaw']; // what nobody draws of the style's run properties (docxRunRaw.ts)
   kernHalfPt: number; // the size the style starts kerning at (w:kern), 0 for none
   eastAsian: EastAsianState; // the w:eastAsianLayout the style gives its runs
   emphasis: Emphasis | null; // its w:em
@@ -1646,7 +1648,7 @@ function blockDefaults(baseRun: RunProps, headingLevel: number | null, boldByDef
     letterSpacingPt: (baseRun.spacingTwip ?? 0) / 20,
     kerning: kernsAt(baseRun),
     kernHalfPt: baseRun.kernHalfPt ?? 0,
-    wordRaw: JSON.stringify(baseRun.wordRaw ?? null),
+    wordRaw: baseRun.wordRaw,
     eastAsian: eastAsianState(baseRun),
     box: runBoxOf(baseRun),
     emphasis: baseRun.emphasis || null,
@@ -1952,6 +1954,10 @@ function outlineFromDocx(ctx: Ctx): OutlineNumbering | null {
   return numbered ? out : null;
 }
 
+function setRunRaw(text: TextProps, raw: TextProps['docxRunRaw']): void {
+  if (raw) text.docxRunRaw = raw; else delete text.docxRunRaw;
+}
+
 function collectStyleSheet(ctx: Ctx): StyleSheet {
   const defs = ctx.styles.namedParagraphStyles();
   const sheet = builtinStyleSheet();
@@ -1978,6 +1984,8 @@ function collectStyleSheet(ctx: Ctx): StyleSheet {
       cur = defs.get(cur)!.basedOn;
     }
   }
+  // The default style's complex-script language is the document's (documentLanguage).
+  const docBidi = ctx.styles.paragraphRun(null).langBidi;
   for (const id of keep) {
     const def = defs.get(id)!;
     const name = ctx.styleNames.get(id) ?? def.name;
@@ -1997,6 +2005,7 @@ function collectStyleSheet(ctx: Ctx): StyleSheet {
     const own = styleText(ctx, id), above = styleText(ctx, parentId);
     if (above.textCombine && !own.textCombine) style.text.textCombine = false;
     if (above.textRotation && !own.textRotation) style.text.textRotation = 0;
+    setRunRaw(style.text, runRawBeyond(own.docxRunRaw, above.docxRunRaw, !parentId && ctx.styles.paragraphRun(id).langBidi === docBidi ? ['lang'] : []));
     // A root style states only flow that differs from the editor's default; a heading
     // style states its keep, as the editor's heading default is to keep.
     const flowDefault = { keepNext: /^Heading \d+$/.test(name), keepLines: false, widowControl: true, pageBreakBefore: false };
@@ -2010,10 +2019,16 @@ function collectStyleSheet(ctx: Ctx): StyleSheet {
     // inherit it through the parent chain.
     const frame = ctx.styles.paragraphOwnFramePr(id);
     if (frame) style.para.framePr = frame;
+    // Properties nobody draws go along (docxParaRaw.ts); a between line the export draws from
+    // the top one does not.
+    const raw = withoutParaRaw(ctx.styles.paragraphOwnRaw(id), stylePara(ctx, id).borderJoin === false && style.para.borderTop ? ['pBdr/between'] : []);
+    if (raw) style.para.docxParaRaw = raw;
     const contextual = ctx.styles.paragraphContextualSpacing(id);
     if (contextual !== ctx.styles.paragraphContextualSpacing(parentId)) style.para.contextualSpacing = contextual;
     const level = /^Heading (\d+)$/.exec(name);
     if (level) style.outlineLevel = Number(level[1]);
+    const flags = ctx.styles.flags(id, (other) => ctx.charStyleNames.get(other));
+    if (flags) style.docx = flags;
     sheet.paragraph[name] = style;
   }
   // w:docDefaults alone can carry the body font (a file need not declare a default
@@ -2021,6 +2036,7 @@ function collectStyleSheet(ctx: Ctx): StyleSheet {
   const standard = sheet.paragraph[DEFAULT_STYLE];
   if (standard) {
     standard.text = { ...standard.text, ...runTextProps(themed(ctx.styles.paragraphRun(null), ctx)) };
+    setRunRaw(standard.text, runRawBeyond(ctx.styles.paragraphRun(null).wordRaw, undefined, ['lang']));
     dropDefaultAsianFont(standard.text, ctx.mainLang ?? null);
   }
   // A character style keeps its parents (w:basedOn) but a property-less root such as the
@@ -2045,7 +2061,9 @@ function collectStyleSheet(ctx: Ctx): StyleSheet {
     const text = parent ? ownProps(own, above) : own;
     if (above.textCombine && !own.textCombine) text.textCombine = false;
     if (above.textRotation && !own.textRotation) text.textRotation = 0;
-    sheet.character[name] = { name, parent: parent !== name ? parent : null, next: null, builtin: builtin?.builtin, ...(ctx.styles.isHidden(id) && !builtin && !ctx.usedCharStyles.has(id) ? { hidden: true } : {}), para: {}, text };
+    setRunRaw(text, runRawBeyond(own.docxRunRaw, above.docxRunRaw));
+    const flags = ctx.styles.flags(id, (other) => ctx.styleNames.get(other));
+    sheet.character[name] = { name, ...(flags ? { docx: flags } : {}), parent: parent !== name ? parent : null, next: null, builtin: builtin?.builtin, ...(ctx.styles.isHidden(id) && !builtin && !ctx.usedCharStyles.has(id) ? { hidden: true } : {}), para: {}, text };
   }
   const usedLists = new Set(ctx.usedListStyles.values());
   const loose = ctx.styles.namedNumberingStyles().filter(({ id, name }) => !usedLists.has(name) && (sheet.list[name] || isOwnDocxStyle('list', name, ctx.styles.isCustom(id))));
@@ -2241,6 +2259,8 @@ function convertParagraph(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault:
     const frame = ctx.styles.paragraphFramePr(styleId);
     if (frame) attrs.framePr = frame;
   }
+  const raw = paragraphRawOf(ppr, ctx, kind, styled ? styleId : null, styleId, attrs);
+  if (raw) attrs.docxParaRaw = raw;
   const baseRun = ctx.styles.paragraphRun(styleId);
   const name = styleId && kind === 'body' ? ctx.styleNames.get(styleId) : undefined;
   // A block that cannot carry its style's name — one in a cell or a text box — has to
@@ -2351,6 +2371,21 @@ function convertParagraph(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault:
   if (Object.keys(attrs).length) node.attrs = attrs;
   if (content.length) node.content = content;
   return node;
+}
+
+// The properties nobody draws (docxParaRaw.ts) a block carries: its own, over its style's where
+// it has no style name, less what the default style it is written in gives. The character
+// indents, the grid and the hyphenation of its own are attributes; a style's stay in the style.
+function paragraphRawOf(ppr: Element | null, ctx: Ctx, kind: BlockKind, named: string | null, styleId: string | null, attrs: Record<string, unknown>): string | null {
+  const pBdr = fc(ppr, 'pBdr'), group = pBdr && betweenGroup(pBdr);
+  const direct = withoutParaRaw(readParaRaw(ppr), ['ind', 'suppressAutoHyphens', ...(attrs.snapToGrid === false ? ['snapToGrid'] : []),
+    ...(group?.first && !paraBorderAttr(fc(pBdr, 'top')) ? [] : ['pBdr/between'])]);
+  const above = ctx.styles.paragraphRaw(named ?? styleId);
+  if (named) return withoutUsualParaRaw(direct, above);
+  const base = ctx.styles.base.paragraphRaw(ctx.styles.base.defaultParagraphStyle());
+  const styles = paraRawBeyond(withoutParaRaw(above, ['ind', ...(attrs.snapToGrid === false ? ['snapToGrid'] : [])]), base);
+  // A pattern counts with the field it lies on, which a list item leaves in its style.
+  return withoutUsualParaRaw(paraRawPayload(mergeParaRaw(styles, direct), attrs), base);
 }
 
 // The indents, colored field and rule lines a block without its style's name (a cell's, a
@@ -2941,6 +2976,9 @@ function noteParagraphAttrs(para: Element, ctx: Ctx): Record<string, unknown> {
   if (para.nextElementSibling) around.appendChild(strip(para.nextElementSibling));
   const read = convertParagraph(bare, { ...ctx, usedStyles: new Set(), usedCharStyles: new Set() }, 'body', false).attrs ?? {};
   const { indent, indentFirst, ...attrs } = noteParaAttrs(read);
+  // A note holds no hyphenation or grid switch of its own.
+  const flags = [read.noHyphenation === true && 'suppressAutoHyphens:val=1', read.snapToGrid === false && 'snapToGrid:val=0'].filter(Boolean).join(';');
+  if (flags) attrs.docxParaRaw = mergeParaRaw(read.docxParaRaw as string | null, flags);
   const ind = fc(ppr, 'ind');
   if (!ind) return attrs;
   const styleId = styleIdOf(ppr, ctx);
@@ -3017,7 +3055,7 @@ function runMarksOf(r: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockDefa
   // language the run names itself, so a paragraph's language stays one mark.
   const langBidi = own.langBidi ?? (ownScript ? undefined : own.lang) ?? styleRun.langBidi ?? runDefaults.langComplex ?? undefined;
   const marks = complex
-    ? marksFor({ ...props, bold: props.boldCs ?? false, italic: props.italicCs ?? false, sizeHalfPt: props.sizeCsHalfPt ?? 20, font: props.fontCs ?? props.font, lang: langBidi },
+    ? marksFor({ ...props, bold: props.boldCs ?? false, italic: props.italicCs ?? false, sizeHalfPt: props.sizeCsHalfPt ?? 20, font: props.fontCs ?? props.font, lang: langBidi, wordRaw: runRawBeyond(props.wordRaw, undefined, langBidi && langSlot(langBidi) === 'complex' ? ['lang'] : []) },
       { ...runDefaults, lang: runDefaults.langComplex }, ours)
     : marksFor(props, runDefaults, ours);
   if (charName) {
@@ -3902,7 +3940,8 @@ function marksFor(props: RunProps, defaults: BlockDefaults, inLink: boolean): Ma
   if (ea.combine && props.combineId != null) textStyle.textCombineId = props.combineId;
   const animation = animationOf(props);
   if (animation !== defaults.animation) textStyle.textAnimation = animation ?? 'none';
-  if (props.wordRaw && JSON.stringify(props.wordRaw) !== defaults.wordRaw) textStyle.docxRunRaw = props.wordRaw;
+  const raw = runRawBeyond(props.wordRaw, defaults.wordRaw);
+  if (raw) textStyle.docxRunRaw = raw;
   if (props.fitTwip) {
     textStyle.fitTextWidth = Math.round((props.fitTwip / 20) * 100) / 100;
     if (props.fitId != null) textStyle.fitTextId = props.fitId;

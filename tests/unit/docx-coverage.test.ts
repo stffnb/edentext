@@ -20,65 +20,48 @@ type Row = Partial<Record<Class, string>> | { onlyKept: string };
 const TABLE: Record<string, Row> = {
   rPr: {
     equivalent: 'szCs@val highlight@,val lang@eastAsia',
-    visible: 'rFonts@hint shd@val,color lang@bidi',
     rare: 'cs oMath',
     meaningless: 'rPrChange',
   },
   'rPr:style': {
     equivalent: 'sz szCs@val highlight@,val u@val rtl cs',
-    visible: 'rFonts@hint shd@val,color lang@bidi',
     rare: 'rStyle@,val eastAsianLayout@id oMath',
     meaningless: 'rPrChange lang@eastAsia', // probed with a western language
   },
   'rPr:tableStyle': {
     equivalent: 'szCs@val highlight@,val u@val rtl cs lang@eastAsia',
-    visible: 'rFonts@hint shd@val,color lang@bidi',
     rare: 'rStyle@,val oMath',
     meaningless: 'rPrChange',
   },
   pPr: {
-    equivalent: 'numPr pBdr tabs spacing@beforeLines,beforeAutospacing,afterLines,afterAutospacing ind@start,startChars,end,endChars jc@,val rPr',
-    visible: 'suppressLineNumbers shd@val,color snapToGrid mirrorIndents textDirection@,val',
-    rare: 'pBdr/bar@val,color,sz,space kinsoku wordWrap overflowPunct topLinePunct autoSpaceDE autoSpaceDN adjustRightInd suppressOverlap textAlignment@,val ' +
-      'textboxTightWrap@,val',
+    equivalent: 'snapToGrid numPr pBdr tabs spacing@beforeLines,beforeAutospacing,afterLines,afterAutospacing ind@start,startChars,end,endChars jc@,val rPr',
     meaningless: 'divId@,val pPrChange',
     untested: 'tabs/tab@val,pos',
   },
   'pPr:style': {
-    equivalent: 'numPr pBdr tabs spacing@beforeLines,beforeAutospacing,afterLines,afterAutospacing ind@start,startChars,end,endChars jc@,val',
-    visible: 'suppressLineNumbers pBdr/between@val,color,sz,space shd@val,color snapToGrid ind@leftChars,rightChars,hangingChars,firstLineChars mirrorIndents ' +
-      'textDirection@,val',
-    silent: 'suppressAutoHyphens',
-    rare: 'pStyle@,val pBdr/bar@val,color,sz,space kinsoku wordWrap overflowPunct topLinePunct autoSpaceDE autoSpaceDN adjustRightInd suppressOverlap ' +
-      'textAlignment@,val textboxTightWrap@,val',
+    equivalent: 'snapToGrid numPr pBdr tabs spacing@beforeLines,beforeAutospacing,afterLines,afterAutospacing ind@start,startChars,end,endChars jc@,val',
+    rare: 'pStyle@,val',
     meaningless: 'divId@,val pPrChange',
     untested: 'tabs/tab@val,pos',
   },
   'pPr:cell': {
-    equivalent: 'pStyle@,val numPr pBdr tabs spacing@beforeLines,beforeAutospacing,afterLines,afterAutospacing ind@start,startChars,end,endChars jc@,val rPr',
-    visible: 'suppressLineNumbers shd@val,color snapToGrid mirrorIndents textDirection@,val',
-    rare: 'pBdr/bar@val,color,sz,space kinsoku wordWrap overflowPunct topLinePunct autoSpaceDE autoSpaceDN adjustRightInd suppressOverlap textAlignment@,val ' +
-      'textboxTightWrap@,val sectPr',
+    equivalent: 'snapToGrid pStyle@,val numPr pBdr tabs spacing@beforeLines,beforeAutospacing,afterLines,afterAutospacing ind@start,startChars,end,endChars jc@,val rPr',
+    rare: 'sectPr',
     meaningless: 'divId@,val pPrChange',
     untested: 'tabs/tab@val,pos',
   },
   'pPr:note': {
-    equivalent: 'pBdr tabs spacing@beforeLines,beforeAutospacing,afterLines,afterAutospacing ind@start,startChars,end,endChars,leftChars,rightChars,hangingChars,firstLineChars jc@,val rPr',
-    visible: 'framePr@dropCap,lines,w,h,vSpace,hSpace,wrap,hAnchor,vAnchor,x,xAlign,y,yAlign,hRule,anchorLock numPr pBdr/between@val,color,sz,space shd@val,color ' +
-      'suppressAutoHyphens snapToGrid mirrorIndents textDirection@,val',
-    rare: 'pageBreakBefore suppressLineNumbers pBdr/bar@val,color,sz,space kinsoku wordWrap overflowPunct topLinePunct autoSpaceDE autoSpaceDN adjustRightInd ' +
-      'suppressOverlap textAlignment@,val textboxTightWrap@,val outlineLvl@,val sectPr',
+    equivalent: 'snapToGrid pBdr tabs spacing@beforeLines,beforeAutospacing,afterLines,afterAutospacing ind@start,startChars,end,endChars,leftChars,rightChars,hangingChars,firstLineChars jc@,val rPr',
+    visible: 'framePr@dropCap,lines,w,h,vSpace,hSpace,wrap,hAnchor,vAnchor,x,xAlign,y,yAlign,hRule,anchorLock numPr',
+    rare: 'pageBreakBefore outlineLvl@,val sectPr',
     meaningless: 'divId@,val pPrChange',
     untested: 'tabs/tab@val,pos',
   },
   // What it draws goes onto the cells' paragraphs.
   'pPr:tableStyle': {
-    equivalent: 'pBdr tabs spacing@beforeLines,beforeAutospacing,afterLines,afterAutospacing,line ind@start,startChars,end,endChars jc@,val contextualSpacing',
-    visible: 'suppressLineNumbers pBdr/between@val,color,sz,space shd@val,color snapToGrid ind@leftChars,rightChars,hangingChars,firstLineChars mirrorIndents ' +
-      'textDirection@,val pageBreakBefore',
-    silent: 'suppressAutoHyphens',
-    rare: 'pStyle@,val numPr outlineLvl@,val pBdr/bar@val,color,sz,space kinsoku wordWrap overflowPunct topLinePunct autoSpaceDE autoSpaceDN adjustRightInd suppressOverlap ' +
-      'textAlignment@,val textboxTightWrap@,val',
+    equivalent: 'snapToGrid pBdr tabs spacing@beforeLines,beforeAutospacing,afterLines,afterAutospacing,line ind@start,startChars,end,endChars jc@,val contextualSpacing',
+    visible: 'ind@leftChars,rightChars,hangingChars,firstLineChars pageBreakBefore',
+    rare: 'pStyle@,val numPr outlineLvl@,val',
     meaningless: 'divId@,val pPrChange',
     untested: 'tabs/tab@val,pos',
   },
@@ -198,7 +181,7 @@ const TABLE: Record<string, Row> = {
   },
   style: {
     equivalent: 'basedOn@,val',
-    silent: 'aliases@,val link@,val autoRedefine hidden locked',
+    silent: 'hidden',
     meaningless: 'uiPriority@,val personal personalCompose personalReply rsid@,val',
     untested: 'name@,val',
   },
@@ -275,7 +258,7 @@ const EVERYWHERE = /@theme|Theme$|@cstheme$|@(shadow|frame)$|cnfStyle|@rsid|(Cha
 const OTHER_SIDES = /(Borders|Bdr|Mar)\/(left|bottom|right|insideV|tr2bl)@(color|sz|space|w|type)$/;
 
 // Where an attribute only counts with real properties of its own document.
-const OWN = { 'rStyle@val': 'Char', 'pStyle@val': 'Custom', 'spacing@val': '15', 'numId@val': '1', 'ilvl@val': '1', 'position@val': '6', 'w@val': '80', 'kern@val': '28', 'fitText@val': '1400', 'tblStyle@val': 'TableGrid' };
+const OWN = { 'rStyle@val': 'Char', 'link@val': 'Char', 'pStyle@val': 'Custom', 'spacing@val': '15', 'numId@val': '1', 'ilvl@val': '1', 'position@val': '6', 'w@val': '80', 'kern@val': '28', 'fitText@val': '1400', 'tblStyle@val': 'TableGrid' };
 
 const names = (list: string) => list.split(' ').filter(Boolean).flatMap((entry) => {
   const [el, attrs] = entry.split('@');

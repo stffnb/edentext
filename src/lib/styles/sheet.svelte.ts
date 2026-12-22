@@ -103,6 +103,10 @@ export function setOutline(outline: OutlineNumbering | null): void {
   setStyleSheet({ ...current, outline });
 }
 
+// The other family's styles with a DOCX link to `from` (docxStyleFlags.ts) naming `to`.
+const relinked = (styles: Record<string, Style>, from: string, to: string): Record<string, Style> =>
+  Object.fromEntries(Object.entries(styles).map(([name, s]) => [name, s.docx?.link === from ? { ...s, docx: { ...s.docx, link: to } } : s]));
+
 // Rename a style and re-point everything that referenced it (children, next-styles).
 // Blocks keep their own `styleName`; the caller retags them.
 export function renameStyle(from: string, to: string, family: StyleFamily = 'paragraph'): void {
@@ -117,7 +121,7 @@ export function renameStyle(from: string, to: string, family: StyleFamily = 'par
     paragraph[name] = { ...s, parent: s.parent === from ? to : s.parent, next: s.next === from ? to : s.next };
   }
   paragraph[to] = { ...style, name: to, builtin: undefined };
-  setStyleSheet({ ...current, paragraph });
+  setStyleSheet({ ...current, paragraph, character: relinked(current.character, from, to) });
 }
 
 // Delete a style; its children re-parent to its own parent, as in LibreOffice.
@@ -170,5 +174,5 @@ function renameCharacterStyle(from: string, to: string): void {
     character[name] = { ...s, parent: s.parent === from ? to : s.parent };
   }
   character[to] = { ...style, name: to, builtin: undefined };
-  setStyleSheet({ ...current, character });
+  setStyleSheet({ ...current, character, paragraph: relinked(current.paragraph, from, to) });
 }

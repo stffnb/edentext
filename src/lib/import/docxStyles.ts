@@ -5,8 +5,11 @@ import type { TabAlign, TabStop } from '../editor/extensions/tabStops';
 import { FRAME_PR_KEYS, normalizeFramePr, type FramePr } from '../editor/extensions/paragraphFrame';
 import { isBidiEmbed, type BidiEmbed } from '../utils/bidiEmbed';
 import { isTextAnimation, isTextCombine, type TextAnimation, type TextCombine } from '../utils/eastAsianLayout';
+import { mergeParaRaw, readParaRaw, withoutUsualParaRaw } from '../editor/extensions/docxParaRaw';
 import { emphasisFromWord, RAW_OF, type CapsMode, type Emphasis, type Relief, type TextGlow, type TextOutline, type TextShadow, type W14El } from '../editor/extensions/textEffects';
 import { readW14Effects, W14 } from '../utils/w14Effects';
+import { readStyleFlags, type DocxStyleFlags } from '../styles/docxStyleFlags';
+import { mergeRunRaw, readRunRaw } from '../utils/docxRunRaw';
 import { mergeFeatures } from '../utils/fontFeatures';
 import { asianLang } from '../storage/documentLanguage';
 import { lengthToPt } from './styleResolver';
@@ -79,7 +82,7 @@ export type RunProps = {
   complex?: boolean;       // w:rtl / w:cs: the run is complex script whatever its characters
   fitTwip?: number;        // w:fitText: the width the run's text is fitted to
   fitId?: number;          // its w:id, shared by the runs fitted together
-  wordRaw?: W14El[];       // RAW_RUN elements: carried back to DOCX as they came
+  wordRaw?: W14El[];       // what nobody draws, carried back to DOCX (docxRunRaw.ts)
   combine?: TextCombine | false; // w:eastAsianLayout w:combine, its w:combineBrackets; false: off
   vert?: boolean;          // w:eastAsianLayout w:vert, the run rotated; false: off
   combineId?: number;      // w:eastAsianLayout w:id, the combined group the run belongs to
@@ -88,9 +91,6 @@ export type RunProps = {
   bidiEmbed?: BidiEmbed;   // the w:dir / w:bdo round the run (IMPORT_NS marker, docx.ts parseXml)
 };
 
-// Run properties the editor neither draws nor maps, kept for the DOCX export: proofing and
-// grid opt-outs, web-only hiding.
-const RAW_RUN = new Set(['noProof', 'snapToGrid', 'webHidden', 'specVanish']);
 const onOffAttr = (el: Element, name: string): boolean => {
   const v = el.getAttributeNS(W, name);
   return v === '1' || v === 'true' || v === 'on';
@@ -235,17 +235,14 @@ export function parseRunProps(rPr: Element | null | undefined, colorOf?: (holder
   const p: RunProps = {};
   if (!rPr) return p;
   Object.assign(p, readW14Effects(rPr, colorOf ?? srgbOnly));
+  const raw = readRunRaw(rPr);
+  if (raw) p.wordRaw = raw;
   for (const child of Array.from(rPr.children)) {
     if (child.namespaceURI === IMPORT_NS && child.localName === 'bidi') {
       const v = child.getAttribute('val');
       if (isBidiEmbed(v)) p.bidiEmbed = v;
     }
     if (child.namespaceURI !== W) continue;
-    if (RAW_RUN.has(child.localName)) {
-      const a = Object.fromEntries(Array.from(child.attributes).filter((x) => x.namespaceURI === W).map((x) => [x.localName, x.value]));
-      p.wordRaw = [...(p.wordRaw ?? []), { n: child.localName, ...(Object.keys(a).length ? { a } : {}) }];
-      continue;
-    }
     switch (child.localName) {
       case 'b': p.bold = toggle(child); break;
       case 'i': p.italic = toggle(child); break;
@@ -350,6 +347,7 @@ export function mergeRunProps(base: RunProps, over: RunProps): RunProps {
   // w:strike on over a double-struck level is a single line, as LibreOffice reads it.
   if (over.strike === true && over.doubleStrike == null && base.doubleStrike) out.doubleStrike = false;
   if (base.fontFeatures && over.fontFeatures) out.fontFeatures = mergeFeatures(base.fontFeatures, over.fontFeatures) ?? undefined;
+  if (base.wordRaw && over.wordRaw) out.wordRaw = mergeRunRaw(base.wordRaw, over.wordRaw);
   // w14 elements override one by one; a drawn effect replaces the kept tree of its kind.
   const drawn = (['textOutline', 'textShadow', 'textGlow'] as const).filter((k) => over[k] != null);
   if (base.textFxRaw && (over.textFxRaw || drawn.length)) {
@@ -411,11 +409,14 @@ export class DocxStyles {
   private ownKeepLines = new Map<string, boolean>(); // style's own w:pPr/w:keepLines
   private hidden = new Set<string>(); // styles kept out of the style list (w:semiHidden, w:hidden)
   private custom = new Set<string>(); // styles marked w:customStyle
+  private styleEls = new Map<string, Element>();
   private linked = new Set<string>(); // styles that are one half of a w:link pair
   private ownBreakBefore = new Map<string, boolean>(); // style's own w:pPr/w:pageBreakBefore
   private ownBidi = new Map<string, boolean>(); // style's own w:pPr/w:bidi
   private defaultsBidi: boolean | null = null; // docDefaults w:pPrDefault/w:bidi
   private ownTabs = new Map<string, Element>(); // style's own w:pPr/w:tabs
+  private ownParaRaw = new Map<string, string>(); // style's own properties nobody draws (docxParaRaw.ts)
+  private defaultsParaRaw: string | null = null; // docDefaults' ones
   private ownFrame = new Map<string, FramePr>(); // style's own w:pPr/w:framePr, its attributes
   private ownCellMar = new Map<string, Element>(); // table style's own w:tblPr/w:tblCellMar
   private ownBidiVisual = new Map<string, Element>(); // table style's own w:tblPr/w:bidiVisual
@@ -474,6 +475,7 @@ export class DocxStyles {
       if (ddSp) this.defaultsSpacing = readSpacing(ddSp);
       const ddWc = pPr ? firstChild(pPr, 'widowControl') : null;
       if (ddWc) this.defaultsWidow = toggle(ddWc);
+      this.defaultsParaRaw = readParaRaw(pPr);
     }
     this.readStyles(Array.from(doc.getElementsByTagNameNS(W, 'style')));
     // A file flagging no default style means the one Word names "Normal".
@@ -489,6 +491,7 @@ export class DocxStyles {
       if (['semiHidden', 'hidden'].some((n) => { const el = firstChild(style, n); return el && toggle(el); })) this.hidden.add(id);
       if (/^(1|true|on)$/.test(style.getAttributeNS(W, 'customStyle') ?? '')) this.custom.add(id);
       if (firstChild(style, 'link')) this.linked.add(id);
+      if (!areaId) this.styleEls.set(id, style);
       this.next.set(id, firstChild(style, 'next') ? wVal(firstChild(style, 'next')!) : null);
       this.ownRun.set(id, parseRunProps(firstChild(style, 'rPr'), this.colorOf));
       if (style.getAttributeNS(W, 'type') === 'paragraph' && (style.getAttributeNS(W, 'default') === '1' || style.getAttributeNS(W, 'default') === 'true')) {
@@ -527,6 +530,8 @@ export class DocxStyles {
       const frame = ppr && firstChild(ppr, 'framePr');
       const framePr = frame && normalizeFramePr(Object.fromEntries(FRAME_PR_KEYS.map((k) => [k, frame.getAttributeNS(W, k)])));
       if (framePr) this.ownFrame.set(id, framePr);
+      const raw = readParaRaw(ppr);
+      if (raw) this.ownParaRaw.set(id, raw);
       const ind = ppr && firstChild(ppr, 'ind');
       if (ind) {
         const left = parseInt(ind.getAttributeNS(W, 'left') ?? ind.getAttributeNS(W, 'start') ?? '', 10);
@@ -853,6 +858,19 @@ export class DocxStyles {
     return own ? applyTabs(base, own) : base;
   }
 
+  // The carried properties of the style's chain and docDefaults (docxParaRaw.ts); `own` those
+  // the style states beyond its parents, docDefaults' going with the default style.
+  paragraphRaw(styleId: string | null | undefined, seen = new Set<string>()): string | null {
+    if (!styleId || seen.has(styleId)) return this.defaultsParaRaw;
+    seen.add(styleId);
+    return mergeParaRaw(this.paragraphRaw(this.basedOn.get(styleId) ?? null, seen), this.ownParaRaw.get(styleId) ?? null);
+  }
+  paragraphOwnRaw(styleId: string): string | null {
+    const above = this.paragraphRaw(this.basedOn.get(styleId) ?? null, new Set([styleId]));
+    const own = withoutUsualParaRaw(this.ownParaRaw.get(styleId) ?? null, above);
+    return styleId === this.defaultParaStyle ? mergeParaRaw(this.defaultsParaRaw, own) : own;
+  }
+
   // The style's own paragraph frame (w:framePr), as the file states it.
   paragraphOwnFramePr(styleId: string | null | undefined): FramePr | null {
     return (styleId && this.ownFrame.get(styleId)) || null;
@@ -1087,6 +1105,12 @@ export class DocxStyles {
 
   isHidden(styleId: string): boolean {
     return this.hidden.has(styleId);
+  }
+
+  // What it says of itself that the editor does not use (docxStyleFlags.ts).
+  flags(styleId: string, linked: (id: string) => string | undefined): DocxStyleFlags | null {
+    const el = this.styleEls.get(styleId);
+    return el ? readStyleFlags(el, linked) : null;
   }
 
   // A character style that is only a paragraph style's other half ("Heading 1 Char").

@@ -60,7 +60,10 @@ import { cellTextFlow } from '../editor/extensions/tableCellAlign';
 import { parseTabStops, type TabAlign } from '../editor/extensions/tabStops';
 import { dropCapChars, normalizeDropCap, type DropCap } from '../editor/extensions/dropCap';
 import { FRAME_PR_KEYS, normalizeFramePr } from '../editor/extensions/paragraphFrame';
-import { emphasisToWord, isEmphasis, normalizeTextFxRaw, normalizeTextScale, runKerns, type TextEffectAttrs, type W14El } from '../editor/extensions/textEffects';
+import { placeStyleFlags } from '../styles/docxStyleFlags';
+import { liveRunRaw } from '../utils/docxRunRaw';
+import { paraRawIndents, paraRawPayload, placeParaRaw } from '../editor/extensions/docxParaRaw';
+import { emphasisToWord, isEmphasis, normalizeTextScale, runKerns, type TextEffectAttrs, type W14El } from '../editor/extensions/textEffects';
 import { isBidiEmbed } from '../utils/bidiEmbed';
 import { eastAsianForDocx, eastAsianToDocx, textCombineIdOf, textCombineOf, type EastAsianProps } from '../utils/eastAsianLayout';
 import { w14EffectsXml } from '../utils/w14Effects';
@@ -422,6 +425,8 @@ const NOSNAP = '\uE023';
 const INDC = '\uE025';
 // Wraps a drop cap paragraph's w:framePr attributes, written by the same pass.
 const DCAP = '\uE040';
+// Wraps the paragraph properties nobody draws (docxParaRaw.ts), written by the same pass.
+const PRAW = '\uE043';
 // Marks a paragraph that turns its style's page break before off: <w:pageBreakBefore w:val="0"/>.
 const NOPGB = '\uE041';
 // Marks a list item's further paragraph: numId 0, as LibreOffice writes one (import: continuedLevel).
@@ -859,7 +864,7 @@ function runPropsFromMarks(marks: TiptapNode['marks'] = [], force: TextProps = {
   const em = wordEmphasis(ts?.attrs?.emphasis);
   if (em) props.emphasisMark = { type: em as 'dot' };
   Object.assign(props, libEffects(ts?.attrs ?? {}));
-  const extra = runFxExtras(ts?.attrs, typeof charStyle === 'string' ? charStyle : null, marks);
+  const extra = runFxExtras(ts?.attrs, typeof charStyle === 'string' ? charStyle : null, marks, force.lang);
   if (extra) props.effect = `${FX_MARK}${extra}${String(props.effect ?? FX_MARK).slice(FX_MARK.length)}` as IRunStylePropertiesOptions['effect'];
 
   const font = fontPair(ts?.attrs?.fontFamily ?? force.fontFamily, ts?.attrs?.fontFamilyAsian ?? force.fontFamilyAsian, screenToDoc);
@@ -1921,7 +1926,7 @@ function txbxRunPropsXml(marks: TiptapNode['marks'] = [], blockLangs: unknown[] 
     if (!col) parts.push('<w:color w:val="0563C1"/>');
     if (!u) parts.push('<w:u w:val="single"/>');
   }
-  const extra = runFxExtras(ts?.attrs, marks.find((m) => m.type === 'charStyle')?.attrs?.name as string | null, marks);
+  const extra = runFxExtras(ts?.attrs, marks.find((m) => m.type === 'charStyle')?.attrs?.name as string | null, marks, blockLangs[0]);
   if (extra) parts.push(`<w:effect w:val="${FX_MARK}${extra}"/>`);
   const hl = marks.find((m) => m.type === 'highlight');
   if (hl?.attrs?.color) {
@@ -2077,7 +2082,7 @@ function txbxBlockPPr(node: TiptapNode, indentTwip: number, numPr: string): stri
   if (frame) pPr.push(framePrXml(frame));
   if (attrs.widowControl === false) pPr.push('<w:widowControl w:val="0"/>');
   pPr.push(numPr, txbxPPrXml({ ...attrs, hiddenMark: hiddenMarkOf(node) ?? null, markRun: markRunOf(attrs, node) }, indentTwip, blockPt(node)));
-  return pPr.join('');
+  return placeParaRaw(pPr.join(''), blockRawPayload(attrs));
 }
 
 // One paragraph/heading of a text box. `numPr` makes it a list item of one of the
@@ -3413,11 +3418,13 @@ function libEffects(a: TextEffectAttrs): Writable<IRunStylePropertiesOptions> {
 // What the package cannot write about a run beyond the effects rides the marked w:effect
 // too, as ~code~ before the toggles: the embedding round the run (D, w:dir/w:bdo) and its
 // fitted width (F, w:fitText in twips, then its w:id).
-function runFxExtras(a: TiptapNode['attrs'] | undefined, charStyle: string | null = null, marks: TiptapNode['marks'] = []): string {
+function runFxExtras(a: TiptapNode['attrs'] | undefined, charStyle: string | null, marks: NonNullable<TiptapNode['marks']>, blockLang: unknown): string {
   let out = '';
   const fit = typeof a?.fitTextWidth === 'number' && a.fitTextWidth > 0 ? Math.round(a.fitTextWidth * 20) : 0;
   if (fit) out += `~F${fit}_${Number.isInteger(a?.fitTextId) ? a!.fitTextId : ''}~`;
-  const raw = [...eastAsianEls(a, charStyle), ...runOffEls(a, charStyle, marks), ...normalizeTextFxRaw(a?.docxRunRaw) ?? []];
+  const styled = (charStyle && exportSheet.character[charStyle] ? resolveStyle(exportSheet, charStyle, 'character').text.highlight : undefined) ?? runBlockText.highlight;
+  const kept = liveRunRaw(a?.docxRunRaw, marks.find((m) => m.type === 'highlight')?.attrs?.color ?? styled, a?.lang ?? blockLang);
+  const raw = [...eastAsianEls(a, charStyle), ...runOffEls(a, charStyle, marks), ...kept];
   if (raw.length) out += `~R${encodeURIComponent(raw.map(rawRunXml).join('')).replace(/~/g, '%7E')}~`;
   if (isBidiEmbed(a?.bidiEmbed)) out += `~D${a.bidiEmbed.slice(0, 1)}${a.bidiEmbed.endsWith('override') ? 'o' : 'e'}~`;
   return out;
@@ -3483,10 +3490,10 @@ function stampCombineIds(doc: TiptapNode): TiptapNode {
 const wordEmphasis = (e: unknown): string | null => (isEmphasis(e) ? emphasisToWord(e) : e === false ? 'none' : null);
 
 // A style's own, with its marked w:effect carrying what the package cannot write, as a run's does.
-function withStyleExtras(run: Writable<IRunStylePropertiesOptions>, t: TextProps): Writable<IRunStylePropertiesOptions> {
+function withStyleExtras(run: Writable<IRunStylePropertiesOptions>, t: TextProps, offs: W14El[]): Writable<IRunStylePropertiesOptions> {
   const em = wordEmphasis(t.emphasis);
   if (em) run.emphasisMark = { type: em as 'dot' };
-  const raw = [...eastAsianToDocx(t), ...normalizeTextFxRaw(t.docxRunRaw) ?? []];
+  const raw = [...eastAsianToDocx(t), ...offs];
   if (!raw.length) return run;
   const extra = `~R${encodeURIComponent(raw.map(rawRunXml).join('')).replace(/~/g, '%7E')}~`;
   run.effect = `${FX_MARK}${extra}${String(run.effect ?? FX_MARK).slice(FX_MARK.length)}` as IRunStylePropertiesOptions['effect'];
@@ -3506,7 +3513,14 @@ function placeInRpr(inner: string, els: string): string {
   let out = inner;
   for (const el of els.match(/<w:\w+\b[^>]*\/>/g) ?? []) {
     const rank = RPR_ORDER.indexOf(/^<w:(\w+)/.exec(el)![1]);
-    if (new RegExp(`<w:${RPR_ORDER[rank]}\\b`).test(out)) continue;
+    const there = new RegExp(`<w:${RPR_ORDER[rank]}\\b[^>]*?/>`).exec(out)?.[0];
+    // The kept pattern holds the shading's fill; a font hint and a language join the run's own.
+    if (there) {
+      if (el.startsWith('<w:shd ')) out = out.replace(there, () => el);
+      const more = /^<w:(?:rFonts|lang)( w:(?:hint|bidi)=)"[^"]*"/.exec(el);
+      if (more && !there.includes(more[1])) out = out.replace(there, () => there.replace('/>', el.slice(el.indexOf(' '))));
+      continue;
+    }
     // The w14 effects close the run properties (their marker moves there later).
     const next = [...out.matchAll(/<(?:(w:)(\w+)\b|w14:)/g)].find((m) => !m[1] || RPR_ORDER.indexOf(m[2]) > rank);
     const at = next?.index ?? out.length;
@@ -4225,6 +4239,22 @@ function framePrXml(payload: string): string {
   return `<w:framePr ${payload.split(' ').map((kv) => `w:${kv.replace('=', '="')}"`).join(' ')}/>`;
 }
 
+// A block's carried properties, and for a style with character indents the zeros that let the
+// block's own indents count, as a count wins over a length.
+function blockRawPayload(attrs: TiptapNode['attrs']): string {
+  return paraRawPayload(attrs?.docxParaRaw, attrs ?? {});
+}
+// The earlier w:pPr has no marker of its own for the block's grid and hyphenation switches.
+function oldRawPayload(attrs: TiptapNode['attrs']): string {
+  return [blockRawPayload(attrs), attrs?.snapToGrid === false ? 'snapToGrid:val=0' : '', attrs?.noHyphenation === true ? 'suppressAutoHyphens:val=1' : ''].filter(Boolean).join(';');
+}
+function indentCharsOff(node: TiptapNode): string {
+  const attrs = node.attrs ?? {};
+  const style = paraRawIndents(resolveStyle(exportSheet, styleOf(node)).para.docxParaRaw);
+  const own = { left: attrs.indent, right: attrs.indentRight, first: attrs.indentFirst, hanging: attrs.indentFirst };
+  return style.filter((k) => own[/^[a-z]+/.exec(k)![0] as keyof typeof own] != null).map((k) => `${k}=0`).join(' ');
+}
+
 const FURTHER_NUMPR = '<w:numPr><w:ilvl w:val="0"/><w:numId w:val="0"/></w:numPr>';
 
 // Paragraph flags the docx package does not expose, each with the w:pPr children that
@@ -4248,7 +4278,7 @@ function applyParagraphFlagsDocx(bytes: Uint8Array): Uint8Array {
   for (const part of textParts(files)) {
     let xml = strFromU8(files[part]);
     const flags = PPR_FLAGS.filter((f) => xml.includes(f.mark));
-    if (!flags.length && !xml.includes(INDC) && !xml.includes(DCAP)) continue;
+    if (!flags.length && !xml.includes(INDC) && !xml.includes(DCAP) && !xml.includes(PRAW)) continue;
     changed = true;
     xml = xml.replace(/<w:p\b[^>]*>[\s\S]*?<\/w:p>/g, (para) => {
       let p = para;
@@ -4274,6 +4304,13 @@ function applyParagraphFlagsDocx(bytes: Uint8Array): Uint8Array {
         if (!pPr) { p = p.replace(/^(<w:p\b[^>]*>)/, `$1<w:pPr>${f.xml}</w:pPr>`); continue; }
         const patched = f.before.test(pPr[0]) ? pPr[0].replace(f.before, `${f.xml}$&`) : `${pPr[0]}${f.xml}`;
         p = p.replace(pPr[0], patched);
+      }
+      const praw = new RegExp(`<w:r>(?:(?!</w:r>)[\\s\\S])*${PRAW}([^${PRAW}]*)${PRAW}(?:(?!</w:r>)[\\s\\S])*</w:r>`).exec(p);
+      if (praw) {
+        const [now, old] = praw[1].split('|');
+        p = p.replace(praw[0], '').replace(/^(<w:p\b[^>]*>)(?:<w:pPr\/>|(?!<w:pPr>))/, '$1<w:pPr></w:pPr>')
+          .replace(/(<w:pPrChange\b[^>]*>)<w:pPr(?:\/>|>([\s\S]*?)<\/w:pPr>)(?=<\/w:pPrChange>)/, (_, open: string, inner = '') => `${open}<w:pPr>${placeParaRaw(inner, old ?? '')}</w:pPr>`)
+          .replace(/^(<w:p\b[^>]*><w:pPr>)([\s\S]*?)(?=<\/w:pPr>)/, (_, open: string, inner: string) => open + placeParaRaw(inner, now));
       }
       return p;
     });
@@ -4525,7 +4562,7 @@ function paragraphProps(node: TiptapNode, opts: ParaOpts): IParagraphPropertiesO
 
 function paragraphToDocx(node: TiptapNode, opts: ParaOpts = {}): Paragraph {
   const attrs = node.attrs ?? {};
-  const indChars = indentCharsPayload(opts.numbering ? { indentRightChars: attrs.indentRightChars } : attrs);
+  const indChars = [indentCharsPayload(opts.numbering ? { indentRightChars: attrs.indentRightChars } : attrs), indentCharsOff(node)].filter(Boolean).join(' ');
   // Of a list change only a paragraph made a list has a form here: no old numbering.
   const format = attrs.revFormat as RevFormat | null | undefined;
   const madeList = format?.old?.list?.length === 0 && !!opts.numbering;
@@ -4540,6 +4577,7 @@ function paragraphToDocx(node: TiptapNode, opts: ParaOpts = {}): Paragraph {
   // recorded format change's old frame rides after a '|', for the w:pPrChange's w:pPr.
   const oldFrame = format && !noForm ? framePrPayload(format.old?.attrs?.framePr) : '';
   const framePr = [framePrPayload(attrs.framePr), ...(oldFrame ? [oldFrame] : [])].join('|');
+  const raw = [blockRawPayload(attrs), ...(format && !noForm ? [oldRawPayload(format.old?.attrs)] : [])].join('|');
   // Unmarked text renders at the block's size and font; a run without its own takes the
   // style's in Word, so the block's goes onto the runs as well as the paragraph mark.
   const runForce: TextProps = { ...opts.force };
@@ -4567,6 +4605,7 @@ function paragraphToDocx(node: TiptapNode, opts: ParaOpts = {}): Paragraph {
       ...(opts.further ? [new TextRun(FURTHER)] : []),
       ...(indChars ? [new TextRun(`${INDC}${indChars}${INDC}`)] : []),
       ...(typeof attrs.dropCapFrame === 'string' ? [new TextRun(`${DCAP}${[attrs.dropCapFrame, ...(oldFrame ? [oldFrame] : [])].join('|')}${DCAP}`)] : framePr ? [new TextRun(`${DCAP}${framePr}${DCAP}`)] : []),
+      ...(raw && raw !== '|' ? [new TextRun(`${PRAW}${raw}${PRAW}`)] : []),
       ...(attrs.breakBefore === 'column' ? [new ColumnBreak()] : []),
       ...runs,
     ],
@@ -5391,7 +5430,7 @@ function paragraphStyleOf(style: Style, sheet: StyleSheet): IParagraphStyleOptio
   if (t.caps === 'smallCaps') run.smallCaps = true;
   else if (t.caps === 'uppercase') run.allCaps = true;
   const parentText = style.parent && sheet.paragraph[style.parent] ? resolveStyle(sheet, style.parent).text : {};
-  withStyleExtras(Object.assign(run, libEffects(t)), withBoxRunProps(run, eastAsianForDocx(t, [parentText])));
+  withStyleExtras(Object.assign(run, libEffects(t)), eastAsianForDocx(t, [parentText]), withBoxRunProps(run, t, resolveStyle(sheet, style.name).text.highlight));
   const spacing: Record<string, number> = {};
   if (p.spaceBefore != null) spacing.before = ptToTwip(p.spaceBefore);
   if (p.spaceAfter != null) spacing.after = ptToTwip(p.spaceAfter);
@@ -5439,7 +5478,7 @@ function paragraphStyleOf(style: Style, sheet: StyleSheet): IParagraphStyleOptio
 }
 
 // A run of text the model describes → Word's run properties.
-function runPropsOf(t: TextProps): Writable<IRunStylePropertiesOptions> {
+function runPropsOf(t: TextProps, shown = t.highlight): Writable<IRunStylePropertiesOptions> {
   const run: Writable<IRunStylePropertiesOptions> = {};
   const font = fontPair(t.fontFamily, t.fontFamilyAsian, screenToDoc);
   if (font) run.font = font;
@@ -5453,13 +5492,13 @@ function runPropsOf(t: TextProps): Writable<IRunStylePropertiesOptions> {
   if (t.color) run.color = t.color.replace('#', '');
   if (t.caps === 'smallCaps') run.smallCaps = true;
   else if (t.caps === 'uppercase') run.allCaps = true;
-  return withStyleExtras(Object.assign(run, libEffects(t)), withBoxRunProps(run, t));
+  return withStyleExtras(Object.assign(run, libEffects(t)), t, withBoxRunProps(run, t, shown));
 }
 
 // A style's width, raise, superscript, box and highlight (TextProps), as a run writes them;
-// the offs the package cannot spell (baseline, no box, no fill, no line, no caps) join its
-// kept elements.
-function withBoxRunProps(run: Writable<IRunStylePropertiesOptions>, t: TextProps): TextProps {
+// returns what the package cannot spell: the offs (baseline, no box, no fill, no line, no
+// caps) and the kept elements, a pattern only over the highlight `shown`.
+function withBoxRunProps(run: Writable<IRunStylePropertiesOptions>, t: TextProps, shown: string | undefined): W14El[] {
   const scale = normalizeTextScale(t.textScale);
   if (scale) run.scale = scale;
   if (typeof t.textPosition === 'number' && Number.isFinite(t.textPosition)) run.position = String(Math.round(t.textPosition * 2)) as `${number}pt`;
@@ -5477,13 +5516,13 @@ function withBoxRunProps(run: Writable<IRunStylePropertiesOptions>, t: TextProps
   if (t.vertAlign === 'baseline') offs.push({ n: 'vertAlign', a: { val: 'baseline' } });
   if (t.textBorder === 'none') offs.push({ n: 'bdr', a: { val: 'nil' } });
   if (t.highlight && !hl) offs.push({ n: 'shd', a: { val: 'clear', color: 'auto', fill: 'auto' } });
-  return offs.length ? { ...t, docxRunRaw: [...(normalizeTextFxRaw(t.docxRunRaw) ?? []), ...offs] } : t;
+  return [...offs, ...liveRunRaw(t.docxRunRaw, shown, t.lang)];
 }
 
 // One registry character style → a Word character style (w:type="character").
 function characterStyleOf(style: Style, sheet: StyleSheet): ICharacterStyleOptions {
   const basedOn = style.parent && style.parent !== style.name && sheet.character?.[style.parent] ? docxCharStyleId(style.parent, sheet) : undefined;
-  return { id: docxCharStyleId(style.name, sheet), name: wordStyleName(style.name), ...(style.hidden ? { semiHidden: true } : { quickFormat: true }), basedOn, run: runPropsOf(style.text) };
+  return { id: docxCharStyleId(style.name, sheet), name: wordStyleName(style.name), ...(style.hidden ? { semiHidden: true } : { quickFormat: true }), basedOn, run: runPropsOf(style.text, resolveStyle(sheet, style.name, 'character').text.highlight) };
 }
 
 // w:customStyle: a style of the document's own, which Word tells from the ones it ships.
@@ -5558,12 +5597,26 @@ function withStyleFlow(stylesXml: string, id: string, flags: string): string {
   return stylesXml.replace(style, next);
 }
 
+// A paragraph style's carried properties, among what the package wrote of it.
+function withStyleRaw(stylesXml: string, id: string, raw: string): string {
+  const at = stylesXml.search(new RegExp(`<w:style w:type="paragraph"[^>]*w:styleId="${id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"`));
+  if (at < 0) return stylesXml;
+  const end = stylesXml.indexOf('</w:style>', at), style = stylesXml.slice(at, end);
+  const next = style.includes('<w:pPr>') ? style.replace(/<w:pPr>([\s\S]*?)<\/w:pPr>/, (_, inner: string) => `<w:pPr>${placeParaRaw(inner, raw)}</w:pPr>`)
+    : style.replace(/<w:rPr>|$/, (rest) => `<w:pPr>${placeParaRaw('', raw)}</w:pPr>${rest}`);
+  return stylesXml.slice(0, at) + next + stylesXml.slice(end);
+}
+
 // Table and numbering styles are spliced post-pack: handing them to the library as
 // importedStyles makes its Styles merge drop the factory set — w:docDefaults included.
 function applyRawStylesDocx(bytes: Uint8Array, snippets: string[], own: Set<string>, flow: Map<string, string> = new Map()): Uint8Array {
   const files = unzipSync(bytes);
   let stylesXml = strFromU8(files['word/styles.xml']);
   for (const [id, flags] of flow) stylesXml = withStyleFlow(stylesXml, id, flags);
+  for (const st of Object.values(exportSheet.paragraph)) {
+    const raw = paraRawPayload(st.para.docxParaRaw, st.para, resolveStyle(exportSheet, st.name).para);
+    if (raw) stylesXml = withStyleRaw(stylesXml, docxStyleId(st.name), raw);
+  }
   const refs = Object.entries(files).filter(([path]) => /^word\/[^/]+\.xml$/.test(path))
     .map(([, data]) => strFromU8(data)).join('');
   const custom = new Set([
@@ -5572,12 +5625,16 @@ function applyRawStylesDocx(bytes: Uint8Array, snippets: string[], own: Set<stri
   ]);
   // The default style says so (w:default): a reader falls back to its docDefaults
   // otherwise, and the style's own size and kerning never apply.
-  files['word/styles.xml'] = strToU8(stylesXml
+  stylesXml = stylesXml
     .replace(FACTORY_EXTRAS, (style, id: string) =>
       own.has(id) || new RegExp(`w:val="${id}"`).test(refs) ? style : '')
     .replace(/<w:style w:type="(?:paragraph|character)"(?= w:styleId="([^"]*)")/g, (tag, id: string) => (custom.has(id) ? `${tag} w:customStyle="1"` : tag))
     .replace('<w:style w:type="paragraph" w:styleId="Normal">', '<w:style w:type="paragraph" w:default="1" w:styleId="Normal">')
-    .replace('</w:styles>', snippets.join('') + '</w:styles>'));
+    .replace('</w:styles>', snippets.join('') + '</w:styles>');
+  const para = (name: string) => docxStyleId(name), char = (name: string) => docxCharStyleId(name);
+  for (const st of Object.values(exportSheet.paragraph)) stylesXml = placeStyleFlags(stylesXml, 'paragraph', para(st.name), st.docx, char);
+  for (const st of Object.values(exportSheet.character ?? {})) stylesXml = placeStyleFlags(stylesXml, 'character', char(st.name), st.docx, para);
+  files['word/styles.xml'] = strToU8(stylesXml);
   const out: Record<string, [Uint8Array, { level: 6 }]> = {};
   for (const [path, data] of Object.entries(files)) out[path] = [data, { level: 6 }];
   return zipSync(out);
@@ -5731,7 +5788,7 @@ export async function buildDocx(
       // The tab after the marker jumps to the note style's hanging indent (the gap the
       // editor draws itself); the importer strips it back off. A mark that does not hang has
       // its tab, if any, in the text.
-      children: [...(begun || note.attrs?.markerTab === false || !noteMarkHangs(own) ? [] : [new TextRun({ children: [new Tab()] })]), ...inlineToRuns(note.content ?? [], {}, isRtl(own))],
+      children: [...(blockRawPayload(own) ? [new TextRun(`${PRAW}${blockRawPayload(own)}${PRAW}`)] : []), ...(begun || note.attrs?.markerTab === false || !noteMarkHangs(own) ? [] : [new TextRun({ children: [new Tab()] })]), ...inlineToRuns(note.content ?? [], {}, isRtl(own))],
     });
     if (begun) notesByClass[begun.kind][String(id)].children.push(paragraph);
     else notesByClass[kind][String(id)] = { children: [paragraph] };
