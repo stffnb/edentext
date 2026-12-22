@@ -152,6 +152,7 @@
     for (const key of Object.keys(patch) as (keyof ListLevelStyle)[]) {
       if (patch[key] === undefined) delete next[key];
     }
+    if (!('startAt' in patch)) delete next.docx;
     editList({ levels: lStyle.levels.map((lv, i) => (i === levelIdx ? next : lv)) });
   }
 
@@ -201,6 +202,7 @@
     for (const key of Object.keys(patch) as (keyof OutlineLevel)[]) {
       if (patch[key] === undefined) delete next[key];
     }
+    if (!('start' in patch)) delete next.docx;
     levels[outlineIdx] = next;
     while (levels.length && levels[levels.length - 1].format === 'none') levels.pop();
     setOutline(outlineIsEmpty(levels) ? null : levels);

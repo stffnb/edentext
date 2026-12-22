@@ -300,6 +300,12 @@ export const ListMarker = Extension.create<{ sheet: () => StyleSheet }>({
             renderHTML: (attrs: Record<string, unknown>) =>
               attrs.markerSuffix ? { 'data-marker-suffix': String(attrs.markerSuffix) } : {},
           },
+          // What a DOCX level said that nothing here shows, for the next DOCX (docxLevel.ts).
+          docxLevel: {
+            default: null,
+            parseHTML: (el: HTMLElement) => el.getAttribute('data-docx-level') || null,
+            renderHTML: (attrs: Record<string, unknown>) => (attrs.docxLevel ? { 'data-docx-level': String(attrs.docxLevel) } : {}),
+          },
         },
       },
     ];

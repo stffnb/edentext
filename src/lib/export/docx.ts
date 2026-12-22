@@ -74,6 +74,7 @@ import { defaultBulletChar, symbolFontChar } from '../utils/bulletListTypes';
 import { pictureBulletAttr, pictureBulletCharOf, pictureBulletFile, pictureBulletOf, pictureBulletSize } from '../utils/pictureBullet';
 import { bakeCase, bakeZonesCase } from './bakeCase';
 import { DOCX_COMPAT_MODELLED, WORD_COMPAT_URI, carriedAttrs, carriedFont, carriedFontXml, carriedSetting, carriedSettingXml, docxCompatMode, orderedCompat } from '../storage/docxCompat';
+import { withCarriedLevel } from '../utils/docxLevel';
 import { atLeastPt, exactPt } from '../utils/lineSpacing';
 import { normalizeColor, GENERATOR, mergeJoinedParagraphsJson, twinFontName, frameRank, labelledItems, zoneParagraph, type HfExport } from './odt';
 import { MAX_HEADING_LEVEL } from '../styles/headings';
@@ -563,10 +564,18 @@ class Numbering {
   private mlRefs = new Set<string>();
   private legalRefs = new Set<string>();
   private counter = 0;
+  // What the levels of a reference carry from a DOCX (utils/docxLevel.ts), by level.
+  readonly carried = new Map<string, Record<number, unknown>>();
   private styleRefs = new Map<string, { reference: string; configIndex: number; instances: number; lastEnd: number }>();
   // The last ordered list written, which a continued one (orderedList.ts) shares its
   // numbering with, as Word counts one numId on across whatever stands between.
   lastOrdered: { reference: string; instance: number; end: number } | null = null;
+
+  private carry(reference: string, level: number, docx: unknown): void {
+    if (!docx) return;
+    const levels = this.carried.get(reference) ?? {};
+    this.carried.set(reference, { ...levels, [level]: levels[level] ?? docx });
+  }
 
   newReference(): string {
     const reference = `num-${this.counter++}`;
@@ -594,6 +603,7 @@ class Numbering {
         const suffix = def?.markerSuffix === 'space' ? LevelSuffix.SPACE : def?.markerSuffix === 'nothing' ? LevelSuffix.NOTHING : undefined;
         const alignment = def?.markerAlign === 'right' ? AlignmentType.RIGHT : AlignmentType.LEFT;
         const run = formatRunProps(def?.marker);
+        this.carry(reference, l, def?.docx);
         if (def?.kind === 'bullet') {
           const label = symbolBullet(def.bulletChar ?? defaultBulletChar(l), run);
           levels.push({
@@ -636,6 +646,7 @@ class Numbering {
         levels.push({ level: l, format: LevelFormat.NONE, text: '', start: 1 });
         continue;
       }
+      this.carry(reference, l, def.docx);
       const from = Math.max(1, l + 1 - Math.max(1, def.displayLevels) + 1);
       const chain = [];
       for (let k = from; k <= l + 1; k++) if (outline[k - 1]?.format !== 'none') chain.push(`%${k}`);
@@ -708,6 +719,7 @@ class Numbering {
       && JSON.stringify(l.style?.run ?? null) === JSON.stringify(markerRunProps(node, style, depth) ?? null)) return reference;
     const fork = this.newReference();
     this.map.get(fork)!.push(...levels.filter((lv) => lv.level < depth));
+    for (const [l, docx] of Object.entries(this.carried.get(reference) ?? {})) if (Number(l) < depth) this.carry(fork, Number(l), docx);
     return fork;
   }
 
@@ -716,6 +728,7 @@ class Numbering {
     // attr-less nested lists inherit it (the top registers first — pre-order walk).
     if (depth === 0 && effOrderedKey(node, style, 0) === 'multilevel') this.mlRefs.add(reference);
     const levels = this.map.get(reference)!;
+    this.carry(reference, depth, node.attrs?.docxLevel ?? style?.levels[depth]?.docx);
     if (levels.some((l) => l.level === depth)) return;
     // w:lvlJc: which end of the hanging indent the label is set against.
     const eff = effectiveListLevel(node.attrs ?? {}, node.type === 'orderedList', style, depth + 1);
@@ -2266,11 +2279,11 @@ function txbxLevelXml(node: TiptapNode, depth: number, chain: boolean, cycle: Or
   const suff = node.attrs?.markerSuffix === 'space' || node.attrs?.markerSuffix === 'nothing' ? `<w:suff w:val="${node.attrs.markerSuffix}"/>` : '';
   const hang = listHangIndent(typeof node.attrs?.hanging === 'number' ? node.attrs.hanging : null);
   const hangXml = hang.firstLine != null ? ` w:firstLine="${hang.firstLine}"` : ` w:hanging="${hang.hanging}"`;
-  return (
+  return withCarriedLevel(
     `<w:lvl w:ilvl="${depth}"><w:start w:val="${start}"/><w:numFmt w:val="${fmt}"/>${chained && legal ? '<w:isLgl/>' : ''}${suff}` +
     `<w:lvlText w:val="${escapeXml(text)}"/><w:lvlJc w:val="${jc}"/>` +
-    `<w:pPr><w:ind w:left="${cmToTwip((depth + 1) * LIST_LEFT_STEP_CM)}"${hangXml}/></w:pPr></w:lvl>`
-  );
+    `<w:pPr><w:ind w:left="${cmToTwip((depth + 1) * LIST_LEFT_STEP_CM)}"${hangXml}/></w:pPr></w:lvl>`,
+    node.attrs?.docxLevel, depth);
 }
 
 // A list inside a box, as a real Word list: one numbering definition per top-level
@@ -4600,6 +4613,22 @@ function paragraphsToDocx(node: TiptapNode, opts: ParaOpts = {}): Paragraph[] {
   return [paragraphToDocx(capNode, { ...opts, numbering: undefined }), paragraphToDocx({ ...node, attrs: rest, content: tail }, opts)];
 }
 
+// Post-pack pass: what the levels carry from the opened DOCX. The abstracts stand in the
+// registry's order, behind the library's default one.
+function applyCarriedLevelsDocx(bytes: Uint8Array, num: Numbering): Uint8Array {
+  if (!num.carried.size) return bytes;
+  const files = unzipSync(bytes);
+  const numbering = files['word/numbering.xml'];
+  if (!numbering) return bytes;
+  let index = -2;
+  files['word/numbering.xml'] = strToU8(strFromU8(numbering).replace(/<w:abstractNum [\s\S]*?<\/w:abstractNum>/g, (abstract) => {
+    index += 1;
+    const levels = num.carried.get(num.config[index]?.reference);
+    return levels ? abstract.replace(/<w:lvl w:ilvl="(\d)"[\s\S]*?<\/w:lvl>/g, (lvl, l: string) => withCarriedLevel(lvl, levels[Number(l)], Number(l))) : abstract;
+  }));
+  return zipSync(files);
+}
+
 // ---- lists -----------------------------------------------------------------
 function listToParagraphs(
   node: TiptapNode, depth: number, reference: string, extraIndentCm: number,
@@ -5932,7 +5961,7 @@ export async function buildDocx(
     Object.values(styles.paragraph)
       .filter((st) => st.para.keepNext === false || st.para.keepLines === false || st.para.widowControl != null || st.para.pageBreakBefore === false || !!framePrPayload(st.para.framePr))
       .map((st) => [docxStyleId(st.name), styleFlowXml(st, styles)])));
-  const linked = applyOutlineNumberingDocx(applyListStylesDocx(styled, num.styleLinks()), outlineIndex);
+  const linked = applyCarriedLevelsDocx(applyOutlineNumberingDocx(applyListStylesDocx(styled, num.styleLinks()), outlineIndex), num);
   const formulas = applyPictureBulletsDocx(applyFormulasDocx(applyTextBoxesDocx(linked, docTextBoxes), docFormulas));
   const packed = applyKeptPicturesDocx(applyChartsDocx(docPictureMarks ? applyPictureMarksDocx(formulas) : formulas, docCharts), docKept);
   const cited = applyBibliographyDocx(applyContentControlsDocx(applyPlaceholdersDocx(applyRubyDocx(packed, docRubies), docPlaceholders), docControls), docSources, docCitationStyle(docJson), docCiteBrackets(docJson));

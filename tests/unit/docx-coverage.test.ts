@@ -202,8 +202,8 @@ const TABLE: Record<string, Row> = {
   },
   lvl: {
     equivalent: 'lvlJc@,val isLgl',
-    visible: 'numFmt@format lvlRestart@,val lvlPicBulletId@,val',
-    rare: 'pStyle@,val suff@,val lvlText@val,null legacy@legacy,legacySpace,legacyIndent',
+    visible: 'lvlPicBulletId@,val',
+    rare: 'pStyle@,val lvlText@val,null',
     untested: 'numFmt@val',
   },
   abstractNum: {

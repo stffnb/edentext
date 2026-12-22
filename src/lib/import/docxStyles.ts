@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
+import { carriedLevel, unwrapNumFmt } from '../utils/docxLevel';
 import type { TabAlign, TabStop } from '../editor/extensions/tabStops';
 import { FRAME_PR_KEYS, normalizeFramePr, type FramePr } from '../editor/extensions/paragraphFrame';
 import { isBidiEmbed, type BidiEmbed } from '../utils/bidiEmbed';
@@ -106,7 +107,39 @@ export type LevelDef = {
   pStyle?: string; // the paragraph style the level belongs to (w:lvl/w:pStyle)
   legal?: boolean; // w:isLgl: every number of the label in digits
   picBulletId?: string; // w:lvlPicBulletId: the w:numPicBullet drawing the bullet
+  carried?: string; // what no list here shows, as XML (utils/docxLevel.ts)
 };
+
+// A w:numFmt as the editor's own; the ones it lacks count 1, 2, 3.
+export function wordFmtChar(fmt: string | undefined): string {
+  switch (fmt) {
+    case 'lowerLetter': return 'a';
+    case 'upperLetter': return 'A';
+    case 'lowerRoman': return 'i';
+    case 'upperRoman': return 'I';
+    // LibreOffice reads these as the "аа, аб" kind; the letter-repeating kind writes them too.
+    case 'hindiNumbers': return '١, ٢, ٣, ...';
+    case 'arabicAlpha': return 'أ, ب, ت, ...';
+    case 'arabicAbjad': return 'ا, ب, ج, ...';
+    case 'russianLower': return 'а, б, .., аа, аб, ... (ru)';
+    case 'russianUpper': return 'А, Б, .., Аа, Аб, ... (ru)';
+    // Several Word formats render as 一、二、三; LibreOffice folds them together too.
+    case 'chineseCounting': case 'chineseCountingThousand':
+    case 'ideographDigital': case 'japaneseCounting': case 'taiwaneseCounting':
+      return '一, 二, 三, ...';
+    case 'chineseLegalSimplified': return '壹, 贰, 叁, ...';
+    case 'ideographTraditional': return '甲, 乙, 丙, ...';
+    case 'decimalEnclosedCircle': return '①, ②, ③, ...';
+    // The half-width variants count the same way; the editor keeps the full-width one.
+    case 'aiueo': case 'aiueoFullWidth': return 'ア, イ, ウ, ...';
+    case 'iroha': case 'irohaFullWidth': return 'イ, ロ, ハ, ...';
+    case 'ganada': return '가, 나, 다, ...';
+    case 'chosung': return 'ㄱ, ㄴ, ㄷ, ...';
+    case 'koreanCounting': return '일, 이, 삼, ...';
+    case 'koreanLegal': return '하나, 둘, 셋, ...';
+    default: return '1';
+  }
+}
 
 // Paragraph spacing from a w:pPr/w:spacing (only the attributes actually present, so
 // omitted ones inherit up the style chain). before/after in twips, line per w:line.
@@ -662,6 +695,7 @@ export class DocxStyles {
   }
 
   private parseNumbering(doc: Document): void {
+    unwrapNumFmt(doc.documentElement);
     for (const abs of Array.from(doc.getElementsByTagNameNS(W, 'abstractNum'))) {
       const id = abs.getAttributeNS(W, 'abstractNumId');
       if (!id) continue;
@@ -698,6 +732,8 @@ export class DocxStyles {
         if (jc && (wVal(jc) === 'right' || wVal(jc) === 'end')) def.rightAligned = true;
         const rf = firstChild(lvl, 'rPr') && firstChild(firstChild(lvl, 'rPr')!, 'rFonts');
         if (rf) { const f = rf.getAttributeNS(W, 'ascii') ?? rf.getAttributeNS(W, 'hAnsi'); if (f) def.bulletFont = f; }
+        const carried = carriedLevel(lvl, ilvl, !def.legal && !/^(bullet|none)$/.test(def.numFmt ?? 'none') && wordFmtChar(def.numFmt) === '1');
+        if (carried) def.carried = carried;
         levels.set(ilvl, def);
       }
       this.abstractLevels.set(id, levels);
