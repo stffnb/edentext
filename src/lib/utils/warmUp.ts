@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
+import { loadFont } from '../fonts/loadFont';
 import { holdSplash, splashShown } from './splash';
 
 // The default document's faces (body regular, bold, italic; Arial for the headings; the
@@ -29,9 +30,9 @@ async function fonts(): Promise<void> {
   await Promise.all([...document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')]
     .filter((link) => !link.sheet)
     .map((link) => new Promise((r) => { link.addEventListener('load', r, { once: true }); link.addEventListener('error', r, { once: true }); })));
-  const loads = FACES.map((face) => document.fonts.load(face));
+  const loads = FACES.map((face) => loadFont(face));
   // A right-to-left interface is most likely typed in Arabic script.
-  if (document.documentElement.dir === 'rtl') loads.push(document.fonts.load('12pt "Noto Naskh Arabic"', 'ا'));
+  if (document.documentElement.dir === 'rtl') loads.push(loadFont('12pt "Noto Naskh Arabic"', 'ا'));
   await Promise.allSettled(loads);
   await document.fonts.ready;
 }

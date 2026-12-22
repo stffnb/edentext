@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
+import { loadFont } from '../fonts/loadFont';
+
 // Curated list of font families that ship with one or more of:
 // Windows (core + ClearType + Office), macOS, iOS, common Linux distros, MS Office.
 // Detection filters this down to fonts actually installed on the current machine.
@@ -133,7 +135,7 @@ export async function unavailableFonts(families: Iterable<string>): Promise<stri
   if (!ctx) return [];
   if (typeof document !== 'undefined' && document.fonts) {
     try {
-      await Promise.all(BUNDLED_FONTS.map((f) => document.fonts.load(`12px "${f}"`)));
+      await Promise.all(BUNDLED_FONTS.map((f) => loadFont(`12px "${f}"`)));
     } catch { /* measure with whatever loaded */ }
   }
   baselineWidths = null;
@@ -159,7 +161,7 @@ export function detectInstalledFonts(): Promise<string[]> {
   detection ??= (async () => {
     if (typeof document !== 'undefined' && document.fonts) {
       try {
-        await Promise.all(BUNDLED_FONTS.map((f) => document.fonts.load(`12px "${f}"`)));
+        await Promise.all(BUNDLED_FONTS.map((f) => loadFont(`12px "${f}"`)));
       } catch { /* detect with whatever loaded */ }
     }
     return detectAvailableFonts(CANDIDATE_FONTS);

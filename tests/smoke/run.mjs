@@ -786,12 +786,22 @@ try {
     const framedGone = await framed.waitFor({ state: 'detached', timeout: 15_000 }).then(() => true, () => false);
     check(framedShown && framedBy && framedGone, `start screen: shown with "Powered by" and removed in an embedding iframe (${framedShown}, ${framedBy}, ${framedGone})`);
     // A host's theme is the screen's from its first frame on a system in the other one; with
-    // awaitLoad it stands until the host's first document is in, and goes soon after.
+    // awaitLoad it stands until the host's first document is in, and goes soon after. The first
+    // load of one face never settles, as in Firefox when it replaces its FontFaces meanwhile.
+    await v.addInitScript(() => {
+      const load = FontFaceSet.prototype.load;
+      FontFaceSet.prototype.load = function (font, text) {
+        if (window.__orphaned || !location.search.includes('awaitLoad') || !font.includes('Calibri')) return load.call(this, font, text);
+        window.__orphaned = true;
+        return new Promise(() => {});
+      };
+    });
     await v.goto(`http://127.0.0.1:${PORT + 1}/first-document`, { waitUntil: 'commit' });
-    await v.waitForFunction(() => window.isLoaded, null, { timeout: 30_000 });
+    const docLoaded = await v.waitForFunction(() => window.isLoaded, null, { timeout: 20_000 }).then(() => true, () => false);
     const firstDoc = v.frames().find((f) => f.url().includes('embed=1'));
     const docGone = await firstDoc.waitForFunction(() => window.__splashGone, null, { timeout: 10_000 }).then(() => true, () => false);
-    const [bgs, textAtGone, goneAt] = await firstDoc.evaluate(() => [window.__splashBgs, window.__textAtGone, window.__splashGone]);
+    const [bgs, textAtGone, goneAt, orphaned] = await firstDoc.evaluate(() => [window.__splashBgs, window.__textAtGone, window.__splashGone, window.__orphaned]);
+    check(docLoaded && orphaned, `embed: the host's load answers though a font load stays pending (${docLoaded}, ${orphaned})`);
     check(docGone && bgs.join() === 'rgb(47, 47, 49)' && textAtGone?.length > 0 && goneAt > 2500,
       `start screen: in the host's theme from its first frame, up until the host's first document is in (${docGone}, ${bgs}, ${textAtGone?.length} chars at ${Math.round(goneAt)} ms)`);
     // The host's theme stays when the system's scheme changes; configure still changes it.

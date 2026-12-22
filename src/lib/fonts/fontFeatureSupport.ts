@@ -5,6 +5,7 @@
 // (a document's embedded face, a bundled @font-face file); null where they are not.
 import { unzlibSync } from 'fflate';
 import { embeddedFonts } from './embeddedFonts';
+import { loadFont } from './loadFont';
 
 const tag = (b: DataView, o: number) => String.fromCharCode(b.getUint8(o), b.getUint8(o + 1), b.getUint8(o + 2), b.getUint8(o + 3));
 
@@ -123,7 +124,7 @@ async function drawsFile(family: string, bytes: Uint8Array): Promise<boolean> {
   try {
     await face.load();
     document.fonts.add(face);
-    await document.fonts.load(`100px "${family}"`);
+    await loadFont(`100px "${family}"`);
     const boxes = (f: string) => {
       ctx.font = `100px "${f}"`;
       return SHAPES.map((c) => { const m = ctx.measureText(c); return [m.width, m.actualBoundingBoxLeft, m.actualBoundingBoxRight, m.actualBoundingBoxAscent, m.actualBoundingBoxDescent].map((v) => Math.round(v * 4)).join(); }).join(';');

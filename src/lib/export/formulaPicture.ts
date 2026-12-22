@@ -5,6 +5,7 @@ import { parseLatex } from '../math/latex';
 import { mathmlDocument, type FormulaSpacing } from '../math/mathml';
 import { fitFences, fitRadicals, fittedBlank, lowerAccents } from '../math/engineFit';
 import { applyFormulaFonts, type FormulaFonts } from '../math/formulaFonts';
+import { loadFont } from '../fonts/loadFont';
 
 // A formula as a picture, typeset by the browser itself: its MathML in an SVG's
 // foreignObject, drawn to a canvas, which no engine taints for a data: SVG (probed in
@@ -185,7 +186,7 @@ export async function latexPicture(latex: string, display: boolean, sizePt: numb
   if (display) math.style.display = 'inline math';
   document.body.appendChild(host);
   try {
-    await document.fonts.load(`${sizePt}pt 'STIX Two Math'`).catch(() => null);
+    await loadFont(`${sizePt}pt 'STIX Two Math'`).catch(() => null);
     lowerAccents(math);
     fitRadicals(math);
     fitFences(math);
