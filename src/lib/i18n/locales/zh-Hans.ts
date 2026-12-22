@@ -1519,6 +1519,8 @@ const zhHans: Messages = {
     fromPage: '页面',
     distanceSides: '距正文（左右）',
     distanceAbove: '距正文（上下）',
+    altTitle: '标题',
+    altDescription: '说明',
     odtOnly: '仅保存在 ODT 文件中',
   },
   borders: {

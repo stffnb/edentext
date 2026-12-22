@@ -1528,6 +1528,8 @@ const fr: Messages = {
     fromPage: 'Page',
     distanceSides: 'Distance du texte, côtés',
     distanceAbove: 'Distance du texte, haut et bas',
+    altTitle: 'Titre',
+    altDescription: 'Description',
     odtOnly: 'Conservé uniquement dans les fichiers ODT',
   },
   borders: {

@@ -2306,6 +2306,8 @@ type TableProps = { ml: number; mr: number; mt: number; mb: number; keepRows: bo
   breakBefore: boolean; sectionIndex: number | null; widthCm: number;
   // style:writing-mode of a table running against what it stands in (physicalTables).
   mode: string | null;
+  // Its alternative text, as table:title and table:desc.
+  alt: string;
   // table:align where the table states one (`align` attr), in place of odf-kit's "margins".
   align: 'center' | 'right' | null;
   // A lasting autofit (tableAutofit.ts): ODF has none, so it rides our own namespace.
@@ -2430,6 +2432,8 @@ function applyTableRowHeights(odtBytes: Uint8Array, heights: (string | null)[]):
 // CSS-style TRBL shorthand, which this expands per side (scoped to cell properties).
 // Rides on the padding value, which every cell has a style for: a cell of a recorded column.
 const REV_CELL = 'rev';
+// And its options "Wrap text" off and "Fit text".
+const NO_WRAP = 'nowrap', FIT_TEXT = 'fit';
 const REV_LINE = '\u200D';
 
 // A cell's diagonal lines ride the padding value too, as `diag:<attr>:<w>pt,<line>,<color>`.
@@ -2457,6 +2461,7 @@ function expandCellPadding(odtBytes: Uint8Array): Uint8Array {
         + (flags.includes(REV_CELL) ? ' loext:text-changes-only="false"' : '')
         // Bottom to top is LibreOffice's own value, outside ODF 1.3's list (probed).
         + (flags.includes('btLr') ? ' loext:writing-mode="bt-lr"' : flags.includes('tbRl') ? ' style:writing-mode="tb-rl"' : '')
+        + (flags.includes(NO_WRAP) ? ' fo:wrap-option="no-wrap"' : '') + (flags.includes(FIT_TEXT) ? ' style:shrink-to-fit="true"' : '')
         + flags.filter((f) => f.startsWith(DIAGONAL_FLAG)).map((f) => {
           const [, attr, value] = f.split(DIAGONAL_FLAG);
           return ` style:${attr}="${value.replaceAll(',', ' ')}"`;
@@ -2494,6 +2499,10 @@ function applyTableProps(odtBytes: Uint8Array, margins: (TableProps | null)[]): 
     );
   });
   // Lookahead, not \b, as in applyTableStyleNames: <table:table-row> is no table.
+  if (margins.some(m => m?.alt)) {
+    let nth = 0;
+    content = content.replace(/<table:table(?=[\s>])[^>]*>/g, (tag) => tag + (margins[nth++]?.alt ?? ''));
+  }
   if (margins.some(m => m?.autofit)) {
     let nth = 0;
     content = content.replace(/<table:table(?=[\s>])/g, (tag) => {
@@ -5567,8 +5576,10 @@ function tablePropsOf(node: TiptapNode, contentWidthCm: number): TableProps | nu
   const mode = typeof node.attrs?.odtWritingMode === 'string' ? node.attrs.odtWritingMode : null;
   const align = node.attrs?.align === 'center' || node.attrs?.align === 'right' ? node.attrs.align : null;
   const autofit = node.attrs?.autofit === 'content' || node.attrs?.autofit === 'window' ? node.attrs.autofit : null;
-  if (!ml && !mr && !mt && !mb && !keepRows && !keepNext && !repeatHeader && !breakBefore && sectionIndex == null && !mode && !align && !autofit) return null;
-  return { ml: round3(ml), mr: round3(mr), mt: round3(mt), mb: round3(mb), keepRows, keepNext, repeatHeader, breakBefore, sectionIndex, widthCm: contentWidthCm, mode, align, autofit };
+  const alt = ([['title', 'altTitle'], ['desc', 'altText']] as const)
+    .map(([tag, attr]) => (typeof node.attrs?.[attr] === 'string' && node.attrs[attr] ? `<table:${tag}>${escapeXml(node.attrs[attr] as string)}</table:${tag}>` : '')).join('');
+  if (!ml && !mr && !mt && !mb && !keepRows && !keepNext && !repeatHeader && !breakBefore && sectionIndex == null && !mode && !align && !autofit && !alt) return null;
+  return { ml: round3(ml), mr: round3(mr), mt: round3(mt), mb: round3(mb), keepRows, keepNext, repeatHeader, breakBefore, sectionIndex, widthCm: contentWidthCm, mode, align, autofit, alt };
 }
 
 // ODF's sides are the drawn ones, where a cell's left faces the column before it: a
@@ -5783,7 +5794,8 @@ function exportTable(node: TiptapNode, doc: OdtDocument, contentWidthCm: number,
           // walk. Spans make odf-kit emit covered cells, which its cell regex never matches.
           const flow = cellTextFlow(cell.attrs?.textFlow);
           const opts: CellOptions = { padding: padValue(parseCellPadding(cell.attrs?.cellPadding) ?? tablePad)
-            + (cell.attrs?.revMark && !mergedColumn ? ` ${REV_CELL}` : '') + (flow ? ` ${flow}` : '') + diagonalFlags(cell.attrs) };
+            + (cell.attrs?.revMark && !mergedColumn ? ` ${REV_CELL}` : '') + (flow ? ` ${flow}` : '')
+            + (cell.attrs?.noWrap === true ? ` ${NO_WRAP}` : '') + (cell.attrs?.fitText === true ? ` ${FIT_TEXT}` : '') + diagonalFlags(cell.attrs) };
           const colspan = (cell.attrs?.colspan as number) ?? 1;
           const rowspan = (cell.attrs?.rowspan as number) ?? 1;
           if (colspan > 1) opts.colSpan = colspan;

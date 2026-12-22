@@ -5026,6 +5026,7 @@ function convertTable(el: Element, ctx: Ctx): Node | null {
         if (verticalAlign) attrs.verticalAlign = verticalAlign;
         const textFlow = ctx.resolver.cellTextFlow(cellStyleName);
         if (textFlow) attrs.textFlow = textFlow;
+        Object.assign(attrs, ctx.resolver.cellOptions(cellStyleName));
         if (weights) attrs.colwidth = weights.slice(colIndex, colIndex + colspan);
         const content = blocks.length ? structuredClone(blocks) : [{ type: 'paragraph' }];
         const revMark = ctx.resolver.recordedLine('table-cell', cellStyleName) ? lineChange(content) : undefined;
@@ -5074,6 +5075,10 @@ function convertTable(el: Element, ctx: Ctx): Node | null {
   const tableProps = ctx.resolver.tableProps(el.getAttributeNS(NS.table, 'style-name'));
   if (tableProps['style:may-break-between-rows'] === 'false') attrs.keepRows = true;
   if (tableProps['fo:keep-with-next'] === 'always') attrs.keepNext = true;
+  for (const [name, attr] of [['title', 'altTitle'], ['desc', 'altText']]) {
+    const v = Array.from(el.children).find((c) => c.namespaceURI === NS.table && c.localName === name)?.textContent;
+    if (v) attrs[attr] = v;
+  }
   const autofit = el.getAttributeNS(EDENTEXT_NS, 'autofit');
   if (autofit === 'content' || autofit === 'window') attrs.autofit = autofit;
   // <table:table-header-rows> is what makes both word processors repeat its rows on every

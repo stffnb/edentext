@@ -5515,6 +5515,10 @@ function buildTable(tbl: Element, ctx: Ctx): Node | null {
       const vAlign = vAlignEl ? wVal(vAlignEl) : null;
       if (vAlign === 'center') attrs.verticalAlign = 'middle';
       else if (vAlign === 'bottom') attrs.verticalAlign = 'bottom';
+      for (const [name, attr] of [['noWrap', 'noWrap'], ['tcFitText', 'fitText']]) {
+        const el = fc(tcPr, name);
+        if (el && onOff(el)) attrs[attr] = true;
+      }
       // w:textDirection — text turned a quarter; the East Asian forms read as their turn.
       const flowEl = fc(tcPr, 'textDirection');
       const flow = flowEl ? wVal(flowEl) : null;
@@ -5624,6 +5628,10 @@ function buildTable(tbl: Element, ctx: Ctx): Node | null {
   // Every paragraph kept with the next keeps the table with the block after it, as
   // LibreOffice reads it (probed: such a table moves whole with its caption).
   if (tableKeepsNext(rows)) attrs.keepNext = true;
+  for (const [name, attr] of [['tblCaption', 'altTitle'], ['tblDescription', 'altText']]) {
+    const el = fc(fc(tbl, 'tblPr'), name), v = el && wVal(el);
+    if (v) attrs[attr] = v;
+  }
   // Only a declared w:tblLayout="autofit" is kept as a lasting autofit (tableAutofit.ts):
   // Word's implicit one, on nearly every table, would re-lay a file's columns on any edit.
   const layout = fc(fc(tbl, 'tblPr'), 'tblLayout');

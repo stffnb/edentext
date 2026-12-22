@@ -84,6 +84,9 @@ function applyTableStyleAttr(node: PMNode, table: HTMLElement): void {
   if (look != null) table.dataset.tableLook = look;
   else delete table.dataset.tableLook;
   // pageBreaks.ts reads this to keep the table whole (ODF style:may-break-between-rows).
+  const label = node.attrs.altTitle || node.attrs.altText;
+  if (label) table.setAttribute('aria-label', String(label));
+  else table.removeAttribute('aria-label');
   if (node.attrs.keepRows === true) table.dataset.keepRows = 'true';
   else delete table.dataset.keepRows;
   if (node.attrs.keepNext === true) table.dataset.keepNext = 'true';

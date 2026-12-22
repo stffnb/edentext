@@ -1967,6 +1967,11 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
   --row-text: initial;
 }
 
+/* A cell set not to wrap asks for its whole line while an autofit table is measured. */
+.paper .tiptap table.autofit-measure > tbody > tr > :is(td, th)[data-no-wrap] {
+  white-space: nowrap;
+}
+
 /* A turned cell (tableCellAlign.ts): its lines run as long as the row's height, which the
    text does not grow, and what does not fit is cut off, as LibreOffice lays it out. WebKit
    without sideways-lr keeps vertical-rl, which reads top to bottom. */

@@ -62,8 +62,8 @@ const TABLE: Record<string, Row> = {
     equivalent: 'tblBorders/top@color,sz,space tblBorders/start@val,color,sz,space tblBorders/end@val,color,sz,space tblBorders/insideH@color,sz,space ' +
       'tblCellMar/start@w,type tblCellMar/end@w,type',
     visible: 'tblpPr@horzAnchor,tblpYSpec tblW@type tblCellSpacing@w,type tblInd@type shd@val,color,fill',
-    silent: 'tblStyle@,val tblStyleRowBandSize@,val tblStyleColBandSize@,val tblLook@firstRow,lastRow,firstColumn,lastColumn,noHBand,noVBand,val tblCaption@,val ' +
-      'tblDescription@,val tblPrChange@,author,date',
+    silent: 'tblStyle@,val tblStyleRowBandSize@,val tblStyleColBandSize@,val tblLook@firstRow,lastRow,firstColumn,lastColumn,noHBand,noVBand,val ' +
+      'tblPrChange@,author,date',
     rare: 'tblOverlap@,val tblCellMar/top@type',
     untested: 'tblPrChange/tblPr',
   },
@@ -79,7 +79,7 @@ const TABLE: Record<string, Row> = {
   tcPr: {
     equivalent: 'vMerge@val tcBorders/start@val,color,sz,space tcBorders/end@val,color,sz,space tcMar tcMar/start@w,type tcMar/end@w,type',
     visible: 'hMerge@val tcBorders/insideH@val,color,sz,space tcBorders/insideV@val shd@val,color textDirection@,val',
-    silent: 'noWrap tcFitText hideMark headers headers/header@,val cellIns@author,date cellDel@author,date tcPrChange@,author,date',
+    silent: 'hideMark headers headers/header@,val cellIns@author,date cellDel@author,date tcPrChange@,author,date',
     rare: 'tcBorders/top@space tcBorders/tl2br@space tcMar/top@type vAlign@,val',
     meaningless: 'cellMerge@author,date,vMerge,vMergeOrig',
     untested: 'tcPrChange/tcPr',

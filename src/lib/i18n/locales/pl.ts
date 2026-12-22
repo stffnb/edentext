@@ -1537,6 +1537,8 @@ const pl: Messages = {
     fromPage: 'Strony',
     distanceSides: 'Odległość od tekstu, z boków',
     distanceAbove: 'Odległość od tekstu, u góry i u dołu',
+    altTitle: 'Tytuł',
+    altDescription: 'Opis',
     odtOnly: 'Zachowywane tylko w plikach ODT',
   },
   borders: {

@@ -1532,6 +1532,8 @@ const el: Messages = {
     fromPage: 'Σελίδα',
     distanceSides: 'Απόσταση από το κείμενο, πλάγια',
     distanceAbove: 'Απόσταση από το κείμενο, πάνω και κάτω',
+    altTitle: 'Τίτλος',
+    altDescription: 'Περιγραφή',
     odtOnly: 'Διατηρείται μόνο σε αρχεία ODT',
   },
   borders: {

@@ -1521,6 +1521,8 @@ const ja: Messages = {
     fromPage: 'ページ',
     distanceSides: '文字列との間隔（左右）',
     distanceAbove: '文字列との間隔（上下）',
+    altTitle: 'タイトル',
+    altDescription: '説明',
     odtOnly: 'ODT ファイルにのみ保存されます',
   },
   borders: {

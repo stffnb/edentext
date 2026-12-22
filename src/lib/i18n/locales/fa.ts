@@ -1529,6 +1529,8 @@ const fa: Messages = {
     fromPage: 'صفحه',
     distanceSides: 'فاصله تا متن، چپ و راست',
     distanceAbove: 'فاصله تا متن، بالا و پایین',
+    altTitle: 'عنوان',
+    altDescription: 'توضیح',
     odtOnly: 'فقط در پرونده‌های ODT حفظ می‌شود',
   },
   borders: {

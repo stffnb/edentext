@@ -1532,6 +1532,8 @@ const ru: Messages = {
     fromPage: 'Страницы',
     distanceSides: 'Расстояние до текста по бокам',
     distanceAbove: 'Расстояние до текста сверху и снизу',
+    altTitle: 'Название',
+    altDescription: 'Описание',
     odtOnly: 'Сохраняется только в файлах ODT',
   },
   borders: {

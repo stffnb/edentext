@@ -1521,6 +1521,8 @@ const ko: Messages = {
     fromPage: '페이지',
     distanceSides: '텍스트와의 간격(좌우)',
     distanceAbove: '텍스트와의 간격(위아래)',
+    altTitle: '제목',
+    altDescription: '설명',
     odtOnly: 'ODT 파일에만 저장됩니다',
   },
   borders: {

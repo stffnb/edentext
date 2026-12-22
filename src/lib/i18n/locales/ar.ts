@@ -1537,6 +1537,8 @@ const ar: Messages = {
     fromPage: 'الصفحة',
     distanceSides: 'المسافة عن النص من الجانبين',
     distanceAbove: 'المسافة عن النص من الأعلى والأسفل',
+    altTitle: 'العنوان',
+    altDescription: 'الوصف',
     odtOnly: 'يُحفظ في ملفات ODT فقط',
   },
   borders: {

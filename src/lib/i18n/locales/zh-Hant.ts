@@ -1520,6 +1520,8 @@ const zhHant: Messages = {
     fromPage: '頁面',
     distanceSides: '與文字間距（左右）',
     distanceAbove: '與文字間距（上下）',
+    altTitle: '標題',
+    altDescription: '說明',
     odtOnly: '僅保留在 ODT 檔案中',
   },
   borders: {

@@ -4779,7 +4779,7 @@ function tableToDocx(node: TiptapNode, contentWidthCm: number, num: Numbering, f
       // The cell's own margins (w:tcMar); absent, Word falls back to the table's.
       const own = parseCellPadding(cell.attrs?.cellPadding), ownPad = own && drawn(own);
       const content = formulaCellContent(cell) ?? cell.content;
-      cells.push(new TableCell({
+      const out = new TableCell({
         ...(mergedColumn ? {} : revMarkRevisions(cell.attrs?.revMark)),
         columnSpan: colspan > 1 ? colspan : undefined,
         rowSpan: rowspan > 1 ? rowspan : undefined,
@@ -4805,7 +4805,10 @@ function tableToDocx(node: TiptapNode, contentWidthCm: number, num: Numbering, f
         children: inTable(rtl, () => cellBlocksToDocx(content, cellForce(tableStyle, cell, bg), num, Math.max(0.5,
           (widthTwip ? widthTwip * 2.54 / 1440 : (contentWidthCm - ml - mr) * colspan / gridCols)
             - (ownPad ?? pad)[1] - (ownPad ?? pad)[3]), node.attrs?.keepNext === true)),
-      }));
+      });
+      if (cell.attrs?.noWrap === true) addProperty(out, '<w:noWrap/>', ['w:tcMar', 'w:textDirection', ...AFTER_FIT]);
+      if (cell.attrs?.fitText === true) addProperty(out, '<w:tcFitText/>', AFTER_FIT);
+      cells.push(out);
     }
     return new TableRow({
       ...revMarkRevisions(row.attrs?.revMark),
@@ -4822,7 +4825,7 @@ function tableToDocx(node: TiptapNode, contentWidthCm: number, num: Numbering, f
   // Word mirrors a table by w:bidiVisual alone, LibreOffice also by the section and the
   // table around it, so a table running against either says so too. Cell sides need no
   // swap: w:left is the leading side there, as a cell's left faces the column before it.
-  return new Table({
+  const table = new Table({
     ...(rtl || exportPageRtl || aroundTableRtl ? { visuallyRightToLeft: rtl } : {}),
     ...(float ? { float } : {}),
     ...(tableStyle ? {
@@ -4853,6 +4856,20 @@ function tableToDocx(node: TiptapNode, contentWidthCm: number, num: Numbering, f
       insideHorizontal: tableBorder, insideVertical: tableBorder,
     },
   });
+  for (const [name, attr] of [['tblCaption', 'altTitle'], ['tblDescription', 'altText']]) {
+    const v = node.attrs?.[attr];
+    if (typeof v === 'string' && v) addProperty(table, `<w:${name} w:val="${escapeXml(v)}"/>`);
+  }
+  return table;
+}
+
+// What follows w:tcFitText in a cell's properties.
+const AFTER_FIT = ['w:vAlign', 'w:hideMark', 'w:cellIns', 'w:cellDel', 'w:cellMerge', 'w:tcPrChange'];
+// A property the library has no option for, put before those the schema wants after it.
+function addProperty(owner: Table | TableCell, xml: string, followers: string[] = []): void {
+  const props = (owner as any).root[0].root as any[];
+  const at = props.findIndex((p) => followers.includes(p?.rootKey));
+  props.splice(at < 0 ? props.length : at, 0, (ImportedXmlComponent.fromXmlString(xml) as any).root[0]);
 }
 
 // `\t "Style,1,Other,2"`: the additional styles, by the name the file's styles carry.

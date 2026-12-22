@@ -1516,6 +1516,8 @@ const id: Messages = {
     fromPage: 'Halaman',
     distanceSides: 'Jarak ke teks, samping',
     distanceAbove: 'Jarak ke teks, atas dan bawah',
+    altTitle: 'Judul',
+    altDescription: 'Deskripsi',
     odtOnly: 'Hanya tersimpan di file ODT',
   },
   borders: {

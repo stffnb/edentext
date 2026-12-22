@@ -1520,6 +1520,8 @@ const es: Messages = {
     fromPage: 'Página',
     distanceSides: 'Distancia al texto, lados',
     distanceAbove: 'Distancia al texto, arriba y abajo',
+    altTitle: 'Título',
+    altDescription: 'Descripción',
     odtOnly: 'Solo se conserva en archivos ODT',
   },
   borders: {

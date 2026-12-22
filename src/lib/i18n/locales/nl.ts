@@ -1532,6 +1532,8 @@ const nl: Messages = {
     fromPage: 'Pagina',
     distanceSides: 'Afstand tot tekst, zijkanten',
     distanceAbove: 'Afstand tot tekst, boven en onder',
+    altTitle: 'Titel',
+    altDescription: 'Beschrijving',
     odtOnly: 'Blijft alleen behouden in ODT-bestanden',
   },
   borders: {

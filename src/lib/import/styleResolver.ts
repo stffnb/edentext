@@ -631,6 +631,16 @@ export class StyleResolver {
     return v === 'middle' ? 'middle' : v === 'bottom' ? 'bottom' : null;
   }
 
+  // A cell that keeps its text on one line, or fits it into its width.
+  cellOptions(styleName: string | null): { noWrap?: true; fitText?: true } {
+    if (!styleName) return {};
+    const misc = this.merged('table-cell', styleName).misc;
+    return {
+      ...(misc['fo:wrap-option'] === 'no-wrap' ? { noWrap: true } : {}),
+      ...(misc['style:shrink-to-fit'] === 'true' ? { fitText: true } : {}),
+    };
+  }
+
   // A cell's turned text: ODF's tb-rl, or LibreOffice's own loext bt-lr.
   cellTextFlow(styleName: string | null): 'btLr' | 'tbRl' | null {
     if (!styleName) return null;

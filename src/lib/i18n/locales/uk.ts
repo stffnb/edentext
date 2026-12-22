@@ -1532,6 +1532,8 @@ const uk: Messages = {
     fromPage: 'Сторінки',
     distanceSides: 'Відстань до тексту з боків',
     distanceAbove: 'Відстань до тексту зверху і знизу',
+    altTitle: 'Назва',
+    altDescription: 'Опис',
     odtOnly: 'Зберігається лише у файлах ODT',
   },
   borders: {

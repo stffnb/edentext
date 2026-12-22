@@ -1532,6 +1532,8 @@ const en = {
     fromPage: 'Page',
     distanceSides: 'Distance to text, sides',
     distanceAbove: 'Distance to text, above and below',
+    altTitle: 'Title',
+    altDescription: 'Description',
     odtOnly: 'Only kept in ODT files',
   },
   borders: {
