@@ -635,6 +635,65 @@ export function sinkSideFloat(el: HTMLElement): void {
   el.style.shapeOutside = `inset(${Math.max(0, gap - (Number(el.dataset.gapTop) || 0))}px 0 0 0) margin-box`;
 }
 
+// A side float or band the file places from the page or its body text (image.ts sets its offset
+// as `data-page-float`, px): its gap reaches from its static top to that place, on its anchor's page.
+// Text before the anchor cannot wrap round it, so it rises only over empty room. True if it moved.
+const pageFloats = new WeakMap<HTMLElement, Set<HTMLElement>>();
+export function sinkFromPage(view: EditorView, el: HTMLElement, grid?: PageGrid): boolean {
+  const dom = view.dom as HTMLElement;
+  if (!pageFloats.has(dom)) pageFloats.set(dom, new Set());
+  pageFloats.get(dom)!.add(el);
+  // Without pages it keeps the place it has, its anchor's line at first.
+  if (!dom.contains(el) || isPageless(view)) return false;
+  const was = parseFloat(el.style.marginTop) || 0;
+  const top = topInEditor(view, el) - was;
+  const g = grid ?? readVerticalMargins(dom).grid, page = g.pageAt(top);
+  const y = pageFloatOrigin(el, g, page) + Number(el.dataset.pageFloat);
+  const at = Math.max(g.topOf(page), Math.min(y, g.bottomOf(page) - el.offsetHeight));
+  const gap = Math.round(Math.max(at, at < top ? roomAbove(view, el, top, g, page) : top) - top);
+  el.style.marginTop = `${gap}px`;
+  el.style.shapeOutside = gap > 0 ? `inset(${Math.max(0, gap - (Number(el.dataset.gapTop) || 0))}px 0 0 0) margin-box` : '';
+  return Math.abs(gap - was) >= 1;
+}
+const pageFloatOrigin = (el: HTMLElement, g: PageGrid, page: number) => (el.dataset.fromBody != null ? g.contentTopOf(page) : g.topOf(page));
+
+// How far down its page, or that page's body, a float shows (px).
+export function shownFromPage(view: EditorView, el: HTMLElement, body: boolean): number {
+  const { grid } = readVerticalMargins(view.dom as HTMLElement);
+  const top = topInEditor(view, el), page = grid.pageAt(top - (parseFloat(el.style.marginTop) || 0));
+  return top - (body ? grid.contentTopOf(page) : grid.topOf(page));
+}
+
+// The top of the empty room over a float standing at `top`: the page's edge, or the end of the
+// last block above that is not a blank paragraph; `top` itself in a later line of its block.
+function roomAbove(view: EditorView, el: HTMLElement, top: number, g: PageGrid, page: number): number {
+  let block: HTMLElement = el;
+  while (block.parentElement && !/^(P|H[1-6])$/.test(block.tagName)) block = block.parentElement;
+  if (top - topInEditor(view, block) - (parseFloat(getComputedStyle(block).paddingTop) || 0) > 2) return top;
+  if (block.closest('[style*="column-count"]')) return top;
+  for (let n = block; n !== view.dom;) {
+    const prev = n.previousElementSibling as HTMLElement | null;
+    if (!prev) { n = n.parentElement!; continue; }
+    const end = topInEditor(view, prev) + prev.offsetHeight;
+    if (prev.dataset.pageBreakSpacer || end <= g.topOf(page)) break;
+    if (prev.tagName !== 'P' || prev.textContent || prev.querySelector(':not(br, img.ProseMirror-separator)')) return Math.min(top, end);
+    n = prev;
+  }
+  return g.topOf(page);
+}
+
+// Every such float of the view, in document order: one above holds the next off its side.
+function sinkPageFloats(view: EditorView, grid?: PageGrid): boolean {
+  const all = pageFloats.get(view.dom as HTMLElement);
+  if (!all?.size) return false;
+  for (const el of all) if (!view.dom.contains(el) || el.dataset.pageFloat == null) all.delete(el);
+  let moved = false;
+  for (const el of [...all].sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1))) {
+    if (sinkFromPage(view, el, grid)) moved = true;
+  }
+  return moved;
+}
+
 // CSS queues floats of one side behind each other, so a later frame would sit beside an
 // earlier one, or drop below it, rather than at its own x (`data-float-x`, cm, from the
 // column) — also one reaching down from an earlier block. Both word processors let the
@@ -770,14 +829,17 @@ export function liftBand(el: HTMLElement): void {
 }
 
 // Pagination moves the page grid under those frames, so every pass re-places them.
-export function placePageFrames(view: EditorView, grid: PageGrid): void {
+// True where a float of the text moved, which wraps the text anew.
+export function placePageFrames(view: EditorView, grid: PageGrid): boolean {
   for (const el of Array.from((view.dom as HTMLElement).querySelectorAll<HTMLElement>('[data-sink-gap]'))) {
     sinkSideFloat(el);
   }
   // A band's rise follows its block's margin, which a page top or a spacer changes.
   for (const el of Array.from((view.dom as HTMLElement).querySelectorAll<HTMLElement>('[data-band-lift]'))) liftBand(el);
+  const moved = sinkPageFloats(view, grid);
   for (const el of Array.from((view.dom as HTMLElement).querySelectorAll<HTMLElement>('[data-float-x]'))) shiftToOffset(el);
   placeFrames(Array.from((view.dom as HTMLElement).querySelectorAll<HTMLElement>(PLACED), (el) => [view, el]), grid);
+  return moved;
 }
 
 const PLACED = '[data-page-y], [data-column-y]';
@@ -788,6 +850,7 @@ const PLACED = '[data-page-y], [data-column-y]';
 export function placeEditedFrames(view: EditorView, before: PMNode): void {
   const a = before, b = view.state.doc;
   if (a === b) return;
+  sinkPageFloats(view);
   let start = 0, endA = a.childCount, endB = b.childCount;
   while (start < endA && start < endB && a.child(start) === b.child(start)) start++;
   while (endA > start && endB > start && a.child(endA - 1) === b.child(endB - 1)) { endA--; endB--; }
@@ -820,10 +883,10 @@ export function placeZoneFrames(root: HTMLElement): void {
 // A pane lays out exactly as the view it mirrors, so its frames take that view's
 // margins instead of each measuring them again; one whose frames differ is measured.
 function copyPageFrames(from: EditorView, to: EditorView, grid: PageGrid): void {
-  const sel = `[data-sink-gap], ${PLACED}`;
+  const sel = `[data-sink-gap], [data-page-float], ${PLACED}`;
   const src = (from.dom as HTMLElement).querySelectorAll<HTMLElement>(sel);
   const dst = (to.dom as HTMLElement).querySelectorAll<HTMLElement>(sel);
-  if (src.length !== dst.length) return placePageFrames(to, grid);
+  if (src.length !== dst.length) { placePageFrames(to, grid); return; }
   src.forEach((el, i) => {
     const twin = dst[i].style;
     if (twin.marginTop !== el.style.marginTop) twin.marginTop = el.style.marginTop;
@@ -2455,6 +2518,8 @@ export const PageBreaks = Extension.create({
                 if (floats.length) {
                   const top = child.getBoundingClientRect().top;
                   for (const img of floats) {
+                    // One placed on the page stays there wherever its text goes.
+                    if (img.dataset.pageFloat != null) continue;
                     const below = (img.getBoundingClientRect().bottom - top) / scaleFactor;
                     floatBottom = Math.max(floatBottom, below);
                   }
@@ -2544,10 +2609,8 @@ export const PageBreaks = Extension.create({
           const host = editorView.dom as HTMLElement;
           const aligned = !!host.querySelector(':scope > .pb-valign');
           if (aligned) host.dataset.pbMeasuring = '';
-          try { layoutPass(); } catch (err) { isUpdating = false; throw err; } finally {
-            restore();
-            if (aligned) delete host.dataset.pbMeasuring;
-          }
+          const show = () => { restore(); if (aligned) delete host.dataset.pbMeasuring; };
+          try { layoutPass(show); } catch (err) { isUpdating = false; throw err; } finally { show(); }
         }
 
         // Takes every spacer and page rule away and forgets the layout, so the pass that
@@ -2563,7 +2626,7 @@ export const PageBreaks = Extension.create({
           editorView.dispatch(editorView.state.tr.setMeta('addToHistory', false).setMeta(pageBreakKey, true));
         }
 
-        function layoutPass() {
+        function layoutPass(show: () => void) {
           rafId = null;
           if (isUpdating || !editorView.dom.isConnected) return;
           const draft = isDraft(editorView);
@@ -3802,8 +3865,11 @@ export const PageBreaks = Extension.create({
           // The spacers this pass placed moved every page-placed frame's anchor; the
           // frames sit out of the flow, so re-placing them changes no measurement.
           // Draft view has no page to place a frame on: it keeps its last place.
+          // They are measured on the pages as shown, the breaks inside paragraphs back in place.
+          let floatsMoved = false;
+          show();
           if (!draft) {
-            placePageFrames(editorView, vm.grid);
+            floatsMoved = placePageFrames(editorView, vm.grid);
             framesOf = { view: editorView, doc: editorView.state.doc, grid: vm.grid };
             for (const pane of panes) {
               if (pane.state.doc !== editorView.state.doc) continue;
@@ -3826,7 +3892,7 @@ export const PageBreaks = Extension.create({
           if (cycle && !preferred && convergePasses < MAX_CONVERGE_PASSES + 2) {
             convergePasses++;
             schedule();
-          } else if (!cycle && (rewrote || notePagesMoved) && convergePasses < MAX_CONVERGE_PASSES) {
+          } else if (!cycle && (rewrote || notePagesMoved || floatsMoved) && convergePasses < MAX_CONVERGE_PASSES) {
             convergePasses++;
             schedule();
           }

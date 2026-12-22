@@ -5,13 +5,18 @@ import type { EditorState, Transaction } from '@tiptap/pm/state';
 import type { Node as PmNode } from '@tiptap/pm/model';
 import { askText } from '../components/PromptDialog.svelte';
 import { t } from '../i18n/i18n.svelte';
-import { numberingAt, setNumberingValue } from './extensions/listStyle';
-import { effectiveOrderedDef, numAffixes } from '../utils/orderedListTypes';
+import { listStyleNameAt, numberingAt, setNumberingValue } from './extensions/listStyle';
+import { effectiveListLevel } from '../styles/listStyles';
+import type { StyleSheet } from '../styles/styleSheet';
+import { chainTopKey, effectiveOrderedDef, NO_NUMBER, numAffixes, orderedTypeAttr } from '../utils/orderedListTypes';
+
+const sheetOf = (editor: Editor): StyleSheet | undefined =>
+  editor.extensionManager.extensions.find((e) => e.name === 'listStyle')?.options.sheet?.();
 
 /** Set Numbering Value… (context menu, both numbering menus): asks the number the item at
  *  the caret shows, the one it shows now offered. */
 export async function askNumberingValue(editor: Editor): Promise<void> {
-  const sheet = editor.extensionManager.extensions.find((e) => e.name === 'listStyle')?.options.sheet?.();
+  const sheet = sheetOf(editor);
   const at = numberingAt(editor.state, sheet);
   if (!at) return;
   const raw = await askText(t().contextMenu.numberingValueLabel, String(at.value));
@@ -37,38 +42,57 @@ export function orderedListAt(state: EditorState): { pos: number; node: PmNode; 
   return null;
 }
 
-/** The list's label as a format with `#` for the number. */
-export function numberFormatAt(state: EditorState): string | null {
+// The list's numbering as it shows, a named list style's level included.
+function shownAt(state: EditorState, sheet?: StyleSheet) {
   const at = orderedListAt(state);
   if (!at) return null;
-  const { prefix, suffix } = numAffixes(at.node.attrs, effectiveOrderedDef(at.node.attrs.listStyleType, at.depth0));
-  return prefix + NUMBER_HOLDER + suffix;
+  const style = sheet?.list[listStyleNameAt(state) ?? ''] ?? null;
+  const own = effectiveListLevel(at.node.attrs, true, style, at.depth0 + 1);
+  const type = chainTopKey(at.node.attrs) ?? own.listStyleType;
+  return { ...at, own, type, styled: !!style && !at.node.attrs.listStyleType, fixed: type === NO_NUMBER };
+}
+
+/** The list's label as a format with `#` for the number; a level without one has only its text. */
+export function numberFormatAt(state: EditorState, sheet?: StyleSheet): string | null {
+  const at = shownAt(state, sheet);
+  if (!at) return null;
+  const { prefix, suffix } = numAffixes(at.own, effectiveOrderedDef(at.type, at.depth0));
+  return prefix + (at.fixed ? '' : NUMBER_HOLDER) + suffix;
 }
 
 /** Sets the text around the list's number from a format holding one `#`; the type's own
- *  suffix and no prefix go back to null, so a plain list keeps no attrs. */
-export function setNumberFormat(state: EditorState, format: string): Transaction | null {
-  const at = orderedListAt(state);
+ *  suffix and no prefix go back to null, so a plain list keeps no attrs. A level without a
+ *  number takes any text, and counts in the default way once a `#` is in it. */
+export function setNumberFormat(state: EditorState, format: string, sheet?: StyleSheet): Transaction | null {
+  const at = shownAt(state, sheet);
+  if (!at) return null;
+  const { attrs } = at.node;
   const i = format.indexOf(NUMBER_HOLDER);
-  if (!at || i < 0 || format.indexOf(NUMBER_HOLDER, i + 1) >= 0) return null;
-  const def = effectiveOrderedDef(at.node.attrs.listStyleType, at.depth0);
+  if (at.fixed && i < 0) return state.tr.setNodeMarkup(at.pos, undefined, { ...attrs, ...(at.styled ? { listStyleType: NO_NUMBER } : {}), numPrefix: format || null, numSuffix: null });
+  if (i < 0 || format.indexOf(NUMBER_HOLDER, i + 1) >= 0) return null;
+  const type = !at.fixed || chainTopKey(attrs) ? attrs.listStyleType : at.styled ? 'decimal' : orderedTypeAttr('decimal', at.depth0);
+  const def = effectiveOrderedDef(at.fixed ? type : at.type, at.depth0);
   const prefix = format.slice(0, i);
   const suffix = format.slice(i + 1);
+  // Over a style's own label text the type's plain suffix has to be said.
+  const plain = suffix === def.numSuffix && (prefix || !at.styled || at.fixed || (at.own.numPrefix ?? at.own.numSuffix) == null);
   return state.tr.setNodeMarkup(at.pos, undefined, {
-    ...at.node.attrs,
+    ...attrs,
+    ...(at.fixed ? { listStyleType: type, chainTop: null } : {}),
     numPrefix: prefix || null,
-    numSuffix: suffix === def.numSuffix ? null : suffix,
+    numSuffix: plain ? null : suffix,
   });
 }
 
 /** Number Format… (both numbering menus, the context menu): the text before and after the
  *  number, typed around a `#`. */
 export async function askNumberFormat(editor: Editor): Promise<void> {
-  const current = numberFormatAt(editor.state);
+  const sheet = sheetOf(editor);
+  const current = numberFormatAt(editor.state, sheet);
   if (current == null) return;
   const raw = await askText(t().contextMenu.numberFormatLabel, current);
   if (raw == null) return;
-  const tr = setNumberFormat(editor.state, raw);
+  const tr = setNumberFormat(editor.state, raw, sheet);
   if (tr) editor.view.dispatch(tr);
   editor.commands.focus();
 }

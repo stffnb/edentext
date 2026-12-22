@@ -15,6 +15,7 @@ import type { EditorState } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { EditorView } from '@tiptap/pm/view';
 import { placeFrameSoon, placeInColumn, placeTogether, freeDragX } from './pageBreaks';
+import { posAtPoint } from './overlay';
 import { HANDLES, MIN_SIZE_PX, inlineMargin, clamp, parsePx, frameMargins, parseWrapGap, wrapGapText, BOX_WRAP_GAP, type WrapGap, unstackFloat, pageContentHeightPx, sinkFrame, wrapGap, applyRunThrough, runInZone, clearPagePlace, startFreeMove, startGroupMove, freeMoveTr, dragCopies, droppedFrameAttrs, takeFocus, pickFrame, frameOffsets, withKeptPictures, type WrapMode } from './image';
 import { mapSrcs, shownSrc } from '../../storage/imageStore';
 import { FrameSelection, deferToGroup, shiftPickFrame } from '../frameSelection';
@@ -691,8 +692,17 @@ export const TextBox = Node.create({
         // dissolves the frame and spills its text into the body. Grown to the box's
         // own bounds, the same delete takes the whole box, which is what both word
         // processors do.
-        appendTransaction: (_trs, _old, state) => {
+        appendTransaction: (trs, _old, state) => {
           const sel = state.selection;
+          // A box dropped at a line stands there, as a dragged picture does: a place counted
+          // from the page would hold it where it was.
+          if (sel instanceof NodeSelection && sel.node.type.name === 'textBox' && trs.some((tr) => tr.getMeta('uiEvent') === 'drop')) {
+            const a = sel.node.attrs;
+            if (['left', 'right', 'topBottom'].includes(a.wrap) && (a.wrapFromPage || a.wrapFromBody)) {
+              const tr = state.tr.setNodeMarkup(sel.from, null, { ...a, wrapOffsetY: null, wrapFromPage: false, wrapFromBody: false });
+              return tr.setSelection(NodeSelection.create(tr.doc, sel.from));
+            }
+          }
           if (!(sel instanceof TextSelection) || sel.empty) return null;
           const { $from, $to } = sel;
           const df = boxDepthAt($from);
@@ -1068,7 +1078,7 @@ class TextBoxView {
     this.applyShapeInset();
     this.fitWrapper();
     // As on an image: a sunk frame measures what stands above it once it is in the document.
-    if (this.sinks()) requestAnimationFrame(() => { if (this.sinks()) sinkFrame(this.dom, this.attrs(), this.turn); });
+    if (this.sinks()) requestAnimationFrame(() => { if (this.sinks()) sinkFrame(this.view, this.dom, this.attrs(), this.turn); });
   }
 
   // A line is drawn in real pixels, not the 0…100 box a polygon is stretched into: an
@@ -1314,7 +1324,7 @@ class TextBoxView {
       const dist = sideStrokeGap({ ...a });
       d.style.margin = frameMargins(a.wrap, a.wrapOffset, this.wrapperWidth(), null, dist);
       unstackFloat(d, a.wrap, a.wrapOffset, dist);
-      sinkFrame(d, { ...a, wrapDist: dist }, this.turn);
+      sinkFrame(this.view, d, { ...a, wrapDist: dist }, this.turn);
     } else if (a.wrap === 'through') {
       // Behind the text, which is what a shape with no run-through of its own exports as
       // — and under a picture behind the text too (-1), which is the order LibreOffice
@@ -1332,7 +1342,7 @@ class TextBoxView {
       d.style.clear = 'both';
       d.style.width = '100%';
       d.style.margin = frameMargins('topBottom', null, 0, a.wrapOffsetY, a.wrapDist);
-      sinkFrame(d, a, this.turn);
+      sinkFrame(this.view, d, a, this.turn);
       this.placeInBand(a);
     } else {
       // In the line: a box is a character, its bottom margin edge on the baseline and its
@@ -1436,7 +1446,7 @@ class TextBoxView {
       // click handed on to a box behind the text, which the browser never saw.
       e.preventDefault();
       const from = pos + 1, to = pos + this.node.nodeSize - 1;
-      const hit = view.posAtCoords({ left: e.clientX, top: e.clientY })?.pos;
+      const hit = posAtPoint(view, e.clientX, e.clientY)?.pos;
       const target = hit != null && hit >= from && hit <= to ? hit : from;
       view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, target)));
       view.focus();

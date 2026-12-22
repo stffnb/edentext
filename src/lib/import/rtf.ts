@@ -10,9 +10,10 @@ import { builtinStyleSheet, resolveStyle, DEFAULT_STYLE, lineMarkAttrs, type Sty
 import { MAX_HEADING_LEVEL } from '../styles/headings';
 import { DEFAULT_OUTLINE_LEVEL, type OutlineNumbering } from '../styles/outlineNumbering';
 import { formatTabStops, type TabStop, type TabAlign } from '../editor/extensions/tabStops';
+import { fixedLabel } from './docxStyles';
 import { bulletCharAttr, bulletCharFromDocx } from '../utils/bulletListTypes';
 import { isSymbolFont, shownSymbol, symbolFieldRef, symbolFontsToMarks } from '../utils/symbolFonts';
-import { childCycle, knownNumFormat, numAffixAttrs, orderedTypeAttrAt, orderedTypeFromFormat, ROOT_ORDERED_CYCLE, type OrderedCycle } from '../utils/orderedListTypes';
+import { chainTopAttrs, childCycle, knownNumFormat, NO_NUMBER, numAffixAttrs, orderedTypeAttrAt, orderedTypeFromFormat, ROOT_ORDERED_CYCLE, type OrderedCycle } from '../utils/orderedListTypes';
 import { atLeastValue } from '../utils/lineSpacing';
 import { borderValue, type BorderLine } from '../editor/extensions/tableCellBorders';
 import { bytesToBase64, placeholderImage } from './imageFormats';
@@ -125,11 +126,13 @@ interface Group {
   collect?: { text: string }; close?: () => void;
 }
 
-interface ListLevel { nfc: number; start: number; text: number[]; font: number; follow: number; li: number; fi: number }
+interface ListLevel { legal?: boolean; nfc: number; start: number; text: number[]; font: number; follow: number; li: number; fi: number }
 interface ListRef {
   key: string; level: number; bullet: boolean; fmt: string; start: number; prefix: string; suffix: string; char: string | null;
   // How many levels the label shows, what follows it (0 tab, 1 space, 2 nothing) and its indents.
-  shown?: number; follow?: number; li?: number; fi?: number; atLevel?: (level: number) => ListRef | undefined;
+  shown?: number; follow?: number; li?: number; fi?: number;
+  // The label of a level without a number; `shown` counts in digits.
+  fixed?: string | null; legal?: boolean; atLevel?: (level: number) => ListRef | undefined;
 }
 type Entry = { node: Json; list?: ListRef; inCell?: boolean } | { table: Json };
 interface CellDef { right: number; vmerge: 'first' | 'cont' | null; hmerge: 'first' | 'cont' | null; bg: number; valign: string | null }
@@ -752,6 +755,7 @@ class Reader {
     else if (name === 'levelstartat') lv.start = n;
     else if (name === 'f') lv.font = n;
     else if (name === 'levelfollow') lv.follow = n;
+    else if (name === 'levellegal') lv.legal = n !== 0;
     else if (name === 'li' || name === 'lin') lv.li = n;
     else if (name === 'fi') lv.fi = n;
   }
@@ -1049,8 +1053,8 @@ class Reader {
     for (let k = 0; k < level - 1; k++) this.outline[k] ??= { ...DEFAULT_OUTLINE_LEVEL };
     const indentCm = cm(l.li ?? 0), firstCm = cm(l.fi ?? 0);
     this.outline[level - 1] = l.bullet ? { ...DEFAULT_OUTLINE_LEVEL } : {
-      format: knownNumFormat(l.fmt) ?? '1', prefix: l.prefix, suffix: l.suffix + (l.follow === 1 ? ' ' : ''),
-      displayLevels: Math.max(1, l.shown ?? 1), start: l.start,
+      format: knownNumFormat(l.fmt) ?? '1', prefix: l.fixed ?? l.prefix, suffix: (l.fixed != null ? '' : l.suffix) + (l.follow === 1 ? ' ' : ''),
+      displayLevels: l.fixed != null ? 0 : Math.max(1, l.shown ?? 1), start: l.start,
       ...(indentCm ? { indentCm } : {}), ...(firstCm ? { firstIndentCm: firstCm } : {}),
       ...(l.follow ? {} : { tabCm: indentCm }),
     };
@@ -1062,8 +1066,12 @@ class Reader {
     if (!def) return undefined;
     const chars = def.text.slice(1, 1 + (def.text[0] ?? 0));
     const isPlaceholder = (c: number) => c < 10;
-    const bullet = def.nfc === 23 || def.nfc === 255 || !chars.some(isPlaceholder);
     const str = (codes: number[]) => codes.map((c) => String.fromCharCode(c)).join('');
+    const fixed = fixedLabel({
+      numFmt: def.nfc === 23 ? 'bullet' : def.nfc === 255 ? 'none' : 'decimal', bulletFont: this.fonts.get(def.font)?.name,
+      lvlText: chars.map((c) => (isPlaceholder(c) ? `%${c + 1}` : String.fromCharCode(c))).join(''),
+    });
+    const bullet = fixed == null && (def.nfc === 23 || def.nfc === 255 || !chars.some(isPlaceholder));
     const first = chars.findIndex(isPlaceholder);
     let lastIdx = -1;
     chars.forEach((c, k) => { if (isPlaceholder(c)) lastIdx = k; });
@@ -1072,7 +1080,7 @@ class Reader {
     return {
       key, level, bullet, fmt: NFC_FORMAT[def.nfc] ?? '1', start: def.start,
       prefix: first > 0 ? str(chars.slice(0, first)) : '', suffix: lastIdx >= 0 ? str(chars.slice(lastIdx + 1)) : '.', char: ch,
-      shown: chars.filter(isPlaceholder).length, follow: def.follow, li: def.li, fi: def.fi,
+      fixed, legal: def.legal, shown: chars.filter(isPlaceholder).length, follow: def.follow, li: def.li, fi: def.fi,
       atLevel: (l) => this.levelRef(key, levels, l),
     };
   }
@@ -1209,23 +1217,40 @@ function groupLists(entries: Entry[], ends: Map<string, number>): Json[] {
   return out;
 }
 
-function buildList(items: { node: Json; list: ListRef }[], pos: { k: number }, level: number, cycle: OrderedCycle, continueAfter?: number): { node: Json; count: number; start: number } {
+// Whether the levels below a list's first show their chain, past those without a number.
+function chainBelow(top: ListRef): boolean {
+  let l = 1;
+  while (l < 9 && top.atLevel?.(l)?.fixed != null) l++;
+  return (top.atLevel?.(l)?.shown ?? 1) > 1;
+}
+
+function buildList(items: { node: Json; list: ListRef }[], pos: { k: number }, level: number, cycle: OrderedCycle, continueAfter?: number, inChain = false): { node: Json; count: number; start: number } {
   const at = items[pos.k].list;
   // A run opening deeper than this level: the list's own definition of the level, if it has one.
   const first = at.level === level ? at : at.atLevel?.(level) ?? { ...at, bullet: true, char: null };
   const attrs: Record<string, unknown> = {};
   let key: ReturnType<typeof orderedTypeFromFormat> | null = null;
   let start = first.start;
+  let chain = false;
   if (first.bullet) {
     const ch = bulletCharAttr(first.char, level);
     if (ch) attrs.bulletChar = ch;
   } else {
-    key = orderedTypeFromFormat(first.fmt, first.suffix);
-    const type = orderedTypeAttrAt(key, cycle);
-    if (type) attrs.listStyleType = type;
+    const top = level === 0 && chainBelow(first);
+    chain = top || (inChain && first.fixed != null) || (first.shown ?? 1) > 1;
+    if (first.fixed != null) {
+      Object.assign(attrs, top ? { listStyleType: 'multilevel', chainTop: NO_NUMBER } : { listStyleType: NO_NUMBER }, first.fixed ? { numPrefix: first.fixed } : {});
+    } else if (top) {
+      Object.assign(attrs, { listStyleType: 'multilevel' }, chainTopAttrs(orderedTypeFromFormat(first.fmt, first.suffix), first.prefix, first.suffix, !!first.atLevel?.(1)?.legal));
+    } else if (chain) Object.assign(attrs, numAffixAttrs('decimal', first.prefix, first.suffix));
+    else {
+      key = orderedTypeFromFormat(first.fmt, first.suffix);
+      const type = inChain ? key : orderedTypeAttrAt(key, cycle);
+      if (type) attrs.listStyleType = type;
+      Object.assign(attrs, numAffixAttrs(key, first.prefix, first.suffix));
+    }
     if (level === 0 && continueAfter != null) start = continueAfter + 1;
     if (start !== 1) attrs.start = start;
-    Object.assign(attrs, numAffixAttrs(key, first.prefix, first.suffix));
   }
   const sub = childCycle(cycle, key, !first.bullet);
   const listItems: Json[] = [];
@@ -1238,7 +1263,7 @@ function buildList(items: { node: Json; list: ListRef }[], pos: { k: number }, l
       count++;
       pos.k++;
     } else {
-      const nested = buildList(items, pos, level + 1, sub);
+      const nested = buildList(items, pos, level + 1, sub, undefined, chain);
       const last = listItems[listItems.length - 1];
       if (last) last.content!.push(nested.node);
       else listItems.push({ type: 'listItem', content: [nested.node] });

@@ -8,7 +8,7 @@ import { includeTextSource, withLink } from '../utils/linkedSections';
 import en from '../i18n/locales/en';
 import { readDocxSect } from '../storage/docxSection';
 import { DOCX_CARRIED_ATTRS, DOCX_CARRIED_SETTINGS, DOCX_COMPAT_MODELLED, WORD_COMPAT_URI, carriedFontsXml, carriedSettingsXml, compatModeEntry, orderedCompat } from '../storage/docxCompat';
-import { DocxStyles, parseRunProps, mergeRunProps, runFill, readNumPr, readSpacing, readTabStops, applyTabs, toggle as onOff, wordFmtChar, wVal, W, R, WP, A, B, WPS, WPG, MC, VML, O, W10, PKG_REL, IMPORT_NS, type RunProps, type ParaSpacing } from './docxStyles';
+import { DocxStyles, fixedLabel, parseRunProps, mergeRunProps, runFill, readNumPr, readSpacing, readTabStops, applyTabs, toggle as onOff, wordFmtChar, wVal, W, R, WP, A, B, WPS, WPG, MC, VML, O, W10, PKG_REL, IMPORT_NS, type RunProps, type ParaSpacing } from './docxStyles';
 import { ASIAN_SCRIPT_RE, COMPLEX_SCRIPT_RE, dominantScript } from '../utils/script';
 import { AUTO_COLOR } from '../utils/color';
 import { W14 } from '../utils/w14Effects';
@@ -21,7 +21,7 @@ import { ownControlAttrs } from '../editor/extensions/contentControl';
 import { isAllowedUri } from '@tiptap/extension-link';
 import { FOLD_MARK_NAME } from '../storage/foldMarks';
 import { builtinStyleSheet, DEFAULT_STYLE, lineMarkAttrs, lineValue, nameFontClass, screenFontName, styleLine, type FontClass, type ParaProps, type Style, type StyleLine, type StyleSheet, type TextProps } from '../styles/styleSheet';
-import { DEFAULT_OUTLINE_LEVEL, MAX_OUTLINE_LEVELS, type OutlineNumbering } from '../styles/outlineNumbering';
+import { DEFAULT_OUTLINE_LEVEL, MAX_OUTLINE_LEVELS, showsLabel, type OutlineNumbering } from '../styles/outlineNumbering';
 import { markerFormatFromText, pruneImportedMarkers } from '../editor/extensions/listMarker';
 import { MAX_LIST_LEVELS, type ListLevelStyle, type ListStyle } from '../styles/listStyles';
 import { HEADER_SHADE } from '../editor/extensions/tableHeaderRow';
@@ -37,7 +37,7 @@ import { normalizeTextScale, type CapsMode, type Emphasis, type LineStyle, type 
 import type { TextAnimation, TextCombine } from '../utils/eastAsianLayout';
 import { inHeadingFamily, isOwnDocxStyle } from '../styles/productStyles';
 import { builtinTableStyles, parseTableLook, resolveTableCell, tableLookAttr } from '../styles/tableStyles';
-import { chainTopAttrs, formatOrdinal, listStart, numAffixAttrs, knownNumFormat, orderedTypeFromFormat, orderedTypeAttrAt, childCycle, ROOT_ORDERED_CYCLE, type OrderedCycle } from '../utils/orderedListTypes';
+import { chainTopAttrs, formatOrdinal, listStart, NO_NUMBER, numAffixAttrs, knownNumFormat, orderedTypeFromFormat, orderedTypeAttrAt, childCycle, ROOT_ORDERED_CYCLE, type OrderedCycle } from '../utils/orderedListTypes';
 import { bulletCharAttr, bulletCharFromDocx } from '../utils/bulletListTypes';
 import { pictureBulletAttr, type PictureBullet } from '../utils/pictureBullet';
 import { DATE_FORMATS, TIME_FORMATS, docxPicture, findFormat, toDateValue } from '../utils/dateTime';
@@ -145,6 +145,7 @@ type Ctx = {
   // Page and text-area height (cm): what a frame centred or set to the bottom of either sits in.
   pageHeightCm: number;
   textHeightCm: number;
+  bottomMarginCm: number;
   // The section's own direction: a block declaring the same one is inheriting, not
   // formatted, so only a block that differs carries a `dir` attr.
   // The document's direction, its first section's: every block's `dir` is against it, a
@@ -1394,7 +1395,7 @@ function listBaseCycle(ctx: Ctx, numId: number, ilvl: number): OrderedCycle {
   let cycle = ROOT_ORDERED_CYCLE;
   for (let l = 0; l < ilvl; l++) {
     const d = ctx.styles.level(numId, l);
-    const bullet = !d.numFmt || d.numFmt === 'bullet' || d.numFmt === 'none';
+    const bullet = !d.numFmt || d.numFmt === 'bullet' || d.numFmt === 'none' || fixedLabel(d) != null;
     const key = bullet ? null : orderedTypeFromFormat(wordFmtChar(d.numFmt), lvlSuffix(d.lvlText));
     cycle = childCycle(cycle, key, !bullet);
   }
@@ -1463,7 +1464,8 @@ function docxPictureBullets(ctx: Ctx): Map<string, PictureBullet> {
 
 function makeListNode(ctx: Ctx, numId: number, ilvl: number, own: ItemIndent = EMPTY_ITEM_INDENT): Node {
   const def = ctx.styles.level(numId, ilvl);
-  const bullet = !def.numFmt || def.numFmt === 'bullet' || def.numFmt === 'none';
+  const fixed = fixedLabel(def);
+  const bullet = fixed == null && (!def.numFmt || def.numFmt === 'bullet' || def.numFmt === 'none');
   // A linked numbering style travels as `listStyleName` on the outermost list; its
   // levels stay in the registry, so no per-level attrs are derived.
   const styleName = ctx.styles.numberingStyleOf(numId);
@@ -1485,8 +1487,14 @@ function makeListNode(ctx: Ctx, numId: number, ilvl: number, own: ItemIndent = E
     const placeholders = (def.lvlText?.match(/%\d/g) ?? []).length;
     // Multilevel chains ("%1.%2." lvlText below level 0): the attr sits on the top
     // list only; chain members stay attr-less.
-    const chainBelow = ((ctx.styles.level(numId, 1).lvlText ?? '').match(/%\d/g) ?? []).length > 1;
-    if (ilvl === 0 && chainBelow) {
+    let next = 1;
+    while (fixedLabel(ctx.styles.level(numId, next)) != null) next++;
+    const chainBelow = ((ctx.styles.level(numId, next).lvlText ?? '').match(/%\d/g) ?? []).length > 1;
+    if (fixed != null) {
+      if (ilvl === 0 && chainBelow) Object.assign(attrs, { listStyleType: 'multilevel', chainTop: NO_NUMBER });
+      else attrs.listStyleType = NO_NUMBER;
+      if (fixed) attrs.numPrefix = fixed;
+    } else if (ilvl === 0 && chainBelow) {
       attrs.listStyleType = 'multilevel';
       const key = orderedTypeFromFormat(wordFmtChar(def.legal ? 'decimal' : def.numFmt), lvlSuffix(def.lvlText));
       const holder = /%\d/.exec(def.lvlText ?? '');
@@ -1505,7 +1513,7 @@ function makeListNode(ctx: Ctx, numId: number, ilvl: number, own: ItemIndent = E
       const [, before, after] = /^(.*?)%\d.*%\d(.*)$/s.exec(def.lvlText!)!;
       Object.assign(attrs, numAffixAttrs('decimal', before, after));
     }
-    if (def.start != null && def.start !== 1) attrs.start = def.start;
+    if (def.start != null && def.start !== 1 && (fixed == null || chainBelow)) attrs.start = def.start;
   }
   const ownLeft = own.left ?? def.leftTwip;
   if (ownLeft != null) {
@@ -1937,7 +1945,10 @@ function outlineFromDocx(ctx: Ctx): OutlineNumbering | null {
     const np = ctx.styles.styleNumPr(styleId) ?? ctx.headingNumPr.get(level);
     const def = np && np.numId !== 0 ? ctx.styles.level(np.numId, np.ilvl) : null;
     // A format the editor lacks counts 1, 2, 3, as in a list; a bullet is no chapter number.
-    const format = def?.numFmt && !/^(bullet|none)$/.test(def.numFmt) ? knownNumFormat(wordFmtChar(def.numFmt)) : null;
+    const fixed = def && def.numFmt !== 'bullet' ? fixedLabel(def) : null;
+    const format = def?.numFmt && !/^(bullet|none)$/.test(def.numFmt) ? knownNumFormat(wordFmtChar(def.numFmt))
+      // An empty label still sets the heading's indent.
+      : fixed || (fixed === '' && (def?.leftTwip || def?.hangingTwip)) ? 'none' : null;
     if (!def || !format) { out.push({ ...DEFAULT_OUTLINE_LEVEL }); continue; }
     numbered = true;
     const text = def.lvlText ?? '';
@@ -1950,9 +1961,9 @@ function outlineFromDocx(ctx: Ctx): OutlineNumbering | null {
     const firstCm = def.hangingTwip != null ? round2(-twipToCm(def.hangingTwip)) : 0;
     out.push({
       format,
-      prefix: holders.length ? text.slice(0, holders[0].index) : '',
+      prefix: fixed ?? (holders.length ? text.slice(0, holders[0].index) : ''),
       suffix: (last ? text.slice((last.index ?? 0) + 2) : '') + (def.suffix === 'space' ? ' ' : ''),
-      displayLevels: Math.max(1, holders.length),
+      displayLevels: fixed != null ? 0 : Math.max(1, holders.length),
       start: ctx.styles.startOverride(np!.numId, np!.ilvl) ?? def.start ?? 1,
       ...(def.legal ? { legal: true } : {}),
       ...(def.carried ? { docx: def.carried } : {}),
@@ -1963,7 +1974,7 @@ function outlineFromDocx(ctx: Ctx): OutlineNumbering | null {
     });
   }
   // Trailing unnumbered levels carry nothing — a definition ends at its last number.
-  while (out.length && out[out.length - 1].format === 'none') out.pop();
+  while (out.length && !showsLabel(out[out.length - 1])) out.pop();
   return numbered ? out : null;
 }
 
@@ -2098,7 +2109,8 @@ function listStyleFromDocx(name: string, ctx: Ctx, numId: number, builtin?: bool
   for (let l = 0; l < MAX_LIST_LEVELS; l++) {
     const def = ctx.styles.level(numId, l);
     if (!Object.keys(def).length) break;
-    const bullet = !def.numFmt || def.numFmt === 'bullet' || def.numFmt === 'none';
+    const fixed = fixedLabel(def);
+    const bullet = fixed == null && (!def.numFmt || def.numFmt === 'bullet' || def.numFmt === 'none');
     const level: ListLevelStyle = { kind: bullet ? 'bullet' : 'number' };
     const leftCm = def.leftTwip != null ? twipToCm(def.leftTwip) : prevLeftCm + LIST_LEFT_STEP_CM;
     const extra = round2(leftCm - prevLeftCm - LIST_LEFT_STEP_CM);
@@ -2111,6 +2123,9 @@ function listStyleFromDocx(name: string, ctx: Ctx, numId: number, builtin?: bool
     if (bullet) {
       const ch = bulletCharFromDocx(def.lvlText, def.bulletFont);
       if (ch) level.bulletChar = ch;
+    } else if (fixed != null) {
+      level.numType = NO_NUMBER;
+      if (fixed) level.numPrefix = fixed;
     } else {
       if (((def.lvlText ?? '').match(/%\d/g) ?? []).length > 1) multilevel = true;
       const key = orderedTypeFromFormat(wordFmtChar(def.numFmt), lvlSuffix(def.lvlText));
@@ -4513,8 +4528,7 @@ function frameNode(src: string, box: { w: number; h: number }, label: string, an
 
 // How far below its anchor paragraph the frame sits, or below the top of its page (the
 // top margin's strip starts there too) or of the page's body text (`margin`). The strip
-// below the body is left at the anchor: LibreOffice starts it where the body ends, which
-// a footer can move — nothing the editor places a frame against. In a footer that is the
+// below the body starts at the bottom margin, a place on the page. In a footer that is the
 // footer's own top, so the offset counts from its first paragraph (probed; `atFooterTop`).
 function anchorOffsetY(anchor: Element, ctx: Ctx): { cm: number | null; fromPage: boolean; fromBody: boolean } {
   const posV = anchor.getElementsByTagNameNS(WP, 'positionV')[0];
@@ -4523,7 +4537,8 @@ function anchorOffsetY(anchor: Element, ctx: Ctx): { cm: number | null; fromPage
   const fromBody = from === 'margin';
   // A page-relative offset counts from the top of the page the anchor lands on, which
   // is where a cover page's own blocks are placed; the node view resolves the page.
-  const fromPage = from === 'page' || from === 'topMargin';
+  const strip = from === 'bottomMargin' ? ctx.pageHeightCm - ctx.bottomMarginCm : 0;
+  const fromPage = from === 'page' || from === 'topMargin' || from === 'bottomMargin';
   const none = { cm: null, fromPage: false, fromBody: false };
   if (!fromPage && !fromBody && from !== 'paragraph' && from !== 'line') return none;
   // Aligned to the page or its text area: the top that puts it there.
@@ -4540,7 +4555,7 @@ function anchorOffsetY(anchor: Element, ctx: Ctx): { cm: number | null; fromPage
   // remainders round back to none, not to a 0 that would accrete as an attribute.
   // A page-relative one keeps its sign — a cover block may start above the page top —
   // and so does one in front of or behind the text (anchorWrap drops it for the rest).
-  const cm = round2(off / 360000);
+  const cm = round2(strip + off / 360000);
   return { cm: fromPage || fromBody || cm !== 0 ? cm : null, fromPage, fromBody };
 }
 
@@ -5476,9 +5491,13 @@ function floatingTableBox(tbl: Element, ctx: Ctx): Node | null {
   };
   if (xCm != null && Math.abs(xCm) > 0.01) attrs.wrapOffset = round2(xCm);
   const yCm = twipToCm(intAttr(pos, W, 'tblpY') ?? 0);
-  // w:vertAnchor names what the offset counts from: the page, or the text it rides.
-  if (pos.getAttributeNS(W, 'vertAnchor') === 'page') {
-    attrs.wrapFromPage = true;
+  // w:vertAnchor names what the offset counts from: the page, the text it rides, or the page's
+  // text area, which is also what a file naming none means (probed). A place named there
+  // instead of an offset (centre, bottom) stays on the kept w:tblpPr.
+  const anchor = pos.getAttributeNS(W, 'vertAnchor') ?? (ctx.zone ? 'text' : 'margin');
+  const named = !ctx.zone && /^(center|bottom|outside)$/.test(pos.getAttributeNS(W, 'tblpYSpec') ?? '');
+  if (anchor !== 'text' && !named) {
+    attrs[anchor === 'page' ? 'wrapFromPage' : 'wrapFromBody'] = true;
     attrs.wrapOffsetY = round2(yCm);
   } else if (Math.abs(yCm) > 0.01) attrs.wrapOffsetY = round2(yCm);
   const from = (name: string) => round2(twipToCm(intAttr(pos, W, name) ?? 0));
@@ -5938,12 +5957,12 @@ function sideMarginsTw(sect: Element | null): { left: number; right: number } {
   };
 }
 
-function sectionHeightsCm(sect: Element | null): { pageHeightCm: number; textHeightCm: number } {
+function sectionHeightsCm(sect: Element | null): { pageHeightCm: number; textHeightCm: number; bottomMarginCm: number } {
   const h = intAttr(fc(sect, 'pgSz'), W, 'h') ?? 16838;
   const pgMar = fc(sect, 'pgMar');
   const top = Math.abs(intAttr(pgMar, W, 'top') ?? 1440) + (gutterTop ? Math.max(0, intAttr(pgMar, W, 'gutter') ?? 0) : 0);
   const bottom = Math.abs(intAttr(pgMar, W, 'bottom') ?? 1440);
-  return { pageHeightCm: twipToCm(h), textHeightCm: Math.max(1, twipToCm(h - top - bottom)) };
+  return { pageHeightCm: twipToCm(h), textHeightCm: Math.max(1, twipToCm(h - top - bottom)), bottomMarginCm: twipToCm(bottom) };
 }
 
 // Split body children into sections: a <w:p> whose pPr carries a sectPr ends the
@@ -5999,12 +6018,15 @@ function docxPageBorder(sectPr: Element | null, files: Record<string, Uint8Array
   const sz = top ? intAttr(top, W, 'sz') : null;
   const line = top ? docxBorderLine(top) : null;
   const color = top?.getAttributeNS(W, 'color');
-  // w:sz is eighths of a point, w:space whole points from the text.
+  const display = borders?.getAttributeNS(W, 'display');
+  // w:sz is eighths of a point, w:space whole points from the text or the page's edge.
   return sz && top && line && wVal(top) !== 'none'
     ? readBorder({ widthPt: line.widthPt, line: line.line,
         color: color && color !== 'auto' ? `#${color}` : '#000000',
         paddingCm: Math.round(((intAttr(top, W, 'space') ?? 0) / 72) * 2.54 * 100) / 100,
-        skipHeader: docSetting(files, 'bordersDoNotSurroundHeader'), skipFooter: docSetting(files, 'bordersDoNotSurroundFooter') })
+        skipHeader: docSetting(files, 'bordersDoNotSurroundHeader'), skipFooter: docSetting(files, 'bordersDoNotSurroundFooter'),
+        from: borders?.getAttributeNS(W, 'offsetFrom') === 'page' ? 'page' : undefined,
+        pages: display === 'firstPage' ? 'first' : display === 'notFirstPage' ? 'rest' : undefined })
     : null;
 }
 

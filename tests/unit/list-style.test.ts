@@ -10,6 +10,7 @@ import type { Node as PmNode } from '@tiptap/pm/model';
 import { OrderedList } from '../../src/lib/editor/extensions/orderedList';
 import { extensions as fullExtensions } from '../../src/lib/editor/extensions';
 import { listNumberAt, numberingAt, setNumberingValue } from '../../src/lib/editor/extensions/listStyle';
+import { numberFormatAt, setNumberFormat } from '../../src/lib/editor/numberingValue';
 import { rtfDocument } from '../../src/lib/export/rtf';
 import { importRtf } from '../../src/lib/import/rtf';
 import { htmlDocument, markdown, plainText, type HtmlLook } from '../../src/lib/export/textExport';
@@ -164,6 +165,47 @@ describe('a list\'s own start beside its style\'s', () => {
       { type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'two' }] }] }] }] };
     expect(plainText(schema.nodeFromJSON(doc).content, sheet).split('\n').filter(Boolean)).toEqual(['3.\ta', '1.\tb', '5.\tc']);
     expect(plainText(schema.nodeFromJSON(two).content, labelled).split('\n')).toEqual(['Step 3:\tone', '\ta.\tinner', 'Step 4:\ttwo']);
+  });
+  it('writes a chain and a level without a number as the page shows them, and reads them back from RTF', () => {
+    const list = (attrs: Record<string, unknown>, text: string, ...more: object[]) => ({ type: 'orderedList', attrs, content: [{ type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }, ...more] }] });
+    const named = builtinStyleSheet();
+    named.list.Sec = { name: 'Sec', multilevel: true, levels: [{ kind: 'number', numType: 'none', numPrefix: 'Sec' }, { kind: 'number' }] };
+    const labels = schema.nodeFromJSON({ type: 'doc', content: [
+      list({ listStyleType: 'multilevel', chainTop: 'none', numPrefix: 'Article' }, 'a', list({ numSuffix: '' }, 'b', list({ listStyleType: 'none', numPrefix: 'Item' }, 'c', list({}, 'd')))), { type: 'paragraph' },
+      list({ listStyleType: 'none' }, 'e', list({ listStyleType: 'none', numPrefix: 'Note:' }, 'f')), { type: 'paragraph' },
+      list({ listStyleType: 'decimal-paren' }, 'g', list({}, 'h')), { type: 'paragraph' },
+      list({ listStyleName: 'Sec' }, 'i', list({}, 'j'))] });
+    const shownLabels = 'Article\ta|\t1.1\tb|\t\tItem\tc|\t\t\t1.1.1.1.\td||\te|\tNote:\tf||1)\tg|\ta)\th||Sec\ti|\t1.1.\tj';
+    expect(plainText(labels.content, named).split('\n').join('|')).toBe(shownLabels);
+    const html = new DOMParser().parseFromString(htmlDocument(labels, { ...look, sheet: named }, { title: 'T', lang: 'en', rtl: false }), 'text/html');
+    expect(html.querySelectorAll('li')[2].getAttribute('style')).toContain('list-style-type: "Item "');
+    expect(markdown(labels.content, named)).toContain('- Article a\n  1. b\n     - Item c\n');
+    const back = importRtf(utf8(rtfDocument(labels, page, { title: 'T' }, named)));
+    expect(plainText(schema.nodeFromJSON(back.content).content, named).trimEnd().split('\n').join('|')).toBe(shownLabels);
+  });
+  it('takes a numbering or a number format over a level without a number and over a list style', () => {
+    const sheet = builtinStyleSheet();
+    sheet.list.Flat = { name: 'Flat', levels: [{ kind: 'number', numType: 'none', numPrefix: 'Flat' }] };
+    sheet.list.Paren = { name: 'Paren', levels: [{ kind: 'number', numType: 'upper-alpha', numPrefix: '(', numSuffix: ')' }] };
+    const label = (attrs: Record<string, unknown>, act: (ed: Editor) => void) => {
+      const ed = new Editor({ extensions: fullExtensions, content: { type: 'doc', content: [{ type: 'orderedList', attrs, content: [{ type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'x' }] }] }] }, { type: 'paragraph', content: [{ type: 'text', text: 'y' }] }] } });
+      try {
+        ed.commands.setTextSelection(3);
+        const was = numberFormatAt(ed.state, sheet);
+        act(ed);
+        return [was, plainText(ed.state.doc.content, sheet).split('\t')[0]];
+      } finally { ed.destroy(); }
+    };
+    const format = (f: string) => (ed: Editor) => { const tr = setNumberFormat(ed.state, f, sheet); if (tr) ed.view.dispatch(tr); };
+    const decimal = (ed: Editor) => { ed.commands.setOrderedListType('decimal'); };
+    for (const [attrs, was, item] of [
+      [{ listStyleType: 'none', numPrefix: 'Note:' }, 'Note:', 'Item'], [{ listStyleType: 'multilevel', chainTop: 'none', numPrefix: 'Article' }, 'Article', 'Item'],
+      [{ listStyleName: 'Flat' }, 'Flat', 'Item'], [{ listStyleName: 'Paren' }, '(#)', '(A)'],
+    ] as const) {
+      const n = was === '(#)' ? 'A' : '1';
+      expect([label(attrs, decimal), label(attrs, format('Item')), label(attrs, format('<#>')), label(attrs, format('#.'))])
+        .toEqual([[was, '1.'], [was, item], [was, `<${n}>`], [was, `${n}.`]]);
+    }
   });
   it('shows on the page and in Set Numbering Value as the export writes it', () => {
     const ed = new Editor({ extensions: fullExtensions, content: doc });

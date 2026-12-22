@@ -1,8 +1,9 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md -->
 
 <script lang="ts">
+  import { tick } from 'svelte';
   import {
-    DEFAULT_PAGE_BORDER, DEFAULT_WATERMARK, EMPTY_PAGE_DECOR, PICTURE_MARK_SCALES,
+    DEFAULT_EDGE_CM, DEFAULT_PAGE_BORDER, DEFAULT_WATERMARK, EMPTY_PAGE_DECOR, MAX_EDGE_CM, PICTURE_MARK_SCALES, readBorder,
     type PageBorder, type PageDecor, type PictureMark, type Watermark,
   } from '../storage/pageDecor';
   import { t } from '../i18n/i18n.svelte';
@@ -40,8 +41,22 @@
   }
 
   function patchBorder(next: Partial<PageBorder>) {
-    setBorder({ ...(decor.border ?? DEFAULT_PAGE_BORDER), ...next });
+    setBorder(readBorder({ ...(decor.border ?? DEFAULT_PAGE_BORDER), ...next }));
   }
+
+  // The field shows what is stored: a value capped or refused leaves it as typed otherwise.
+  async function borderField(input: HTMLInputElement, next: Partial<PageBorder> | null, shown: () => number | string) {
+    if (next) patchBorder(next);
+    await tick();
+    input.value = String(shown());
+  }
+  const shownWidth = () => decor.border?.widthPt ?? DEFAULT_PAGE_BORDER.widthPt;
+  const distance = () => lengthAttrs(decor.border?.paddingCm ?? DEFAULT_PAGE_BORDER.paddingCm, 0, fromEdge ? MAX_EDGE_CM : 5);
+
+  const fromEdge = $derived(decor.border?.from === 'page');
+  // The two distances have nothing in common, so each starts at its own default.
+  const measureFrom = (page: boolean) => patchBorder(page
+    ? { from: 'page', paddingCm: DEFAULT_EDGE_CM } : { from: undefined, paddingCm: DEFAULT_PAGE_BORDER.paddingCm });
 
   function patchWatermark(next: Partial<Watermark>) {
     decor = { ...decor, watermark: { ...(decor.watermark ?? DEFAULT_WATERMARK), ...next }, picture: null };
@@ -134,12 +149,28 @@
       <label class="row">
         <span class="grow">{t().pageDecor.borderWidth}</span>
         <input type="number" min="0.25" max="20" step="0.25" disabled={!decor.border}
-          value={decor.border?.widthPt ?? DEFAULT_PAGE_BORDER.widthPt} onchange={(e) => patchBorder({ widthPt: num(e) })} />
+          value={shownWidth()} onchange={(e) => { const v = num(e); void borderField(e.currentTarget, v > 0 ? { widthPt: v } : null, shownWidth); }} />
       </label>
       <label class="row">
-        <span class="grow">{withUnit(t().pageDecor.borderPadding)}</span>
-        <input type="number" {...lengthAttrs(decor.border?.paddingCm ?? DEFAULT_PAGE_BORDER.paddingCm, 0, 5)} disabled={!decor.border}
-          onchange={(e) => { const v = readLength(e.currentTarget); if (v >= 0) patchBorder({ paddingCm: v }); }} />
+        <span class="grow">{t().pageDecor.borderFrom}</span>
+        <select disabled={!decor.border} value={decor.border?.from ?? 'text'} onchange={(e) => measureFrom(e.currentTarget.value === 'page')}>
+          <option value="text">{t().pageDecor.borderFromText}</option>
+          <option value="page">{t().pageDecor.borderFromPage}</option>
+        </select>
+      </label>
+      <label class="row">
+        <span class="grow">{withUnit(fromEdge ? t().pageDecor.borderEdgeDistance : t().pageDecor.borderPadding)}</span>
+        <input type="number" {...distance()} disabled={!decor.border}
+          onchange={(e) => { const v = readLength(e.currentTarget); void borderField(e.currentTarget, v >= 0 ? { paddingCm: fromEdge ? Math.min(v, MAX_EDGE_CM) : v } : null, () => distance().value); }} />
+      </label>
+      <label class="row">
+        <span class="grow">{t().pageDecor.borderPages}</span>
+        <select disabled={!decor.border} value={decor.border?.pages ?? 'all'}
+          onchange={(e) => patchBorder({ pages: e.currentTarget.value === 'all' ? undefined : (e.currentTarget.value as PageBorder['pages']) })}>
+          <option value="all">{t().pageDecor.borderPagesAll}</option>
+          <option value="first">{t().pageDecor.borderPagesFirst}</option>
+          <option value="rest">{t().pageDecor.borderPagesRest}</option>
+        </select>
       </label>
     </fieldset>
 
@@ -229,7 +260,7 @@
 
   h2 { font-size: 1rem; }
 
-  fieldset { border: 1px solid var(--color-border); border-radius: var(--radius); padding: 8px 10px 10px; }
+  fieldset { min-width: 0; border: 1px solid var(--color-border); border-radius: var(--radius); padding: 8px 10px 10px; }
   legend { color: var(--color-text-muted); padding: 0 4px; }
 
   .row { display: flex; align-items: center; gap: 8px; padding: 3px 0; }
@@ -249,7 +280,8 @@
   }
   select {
     height: 26px;
-    width: 130px;
+    min-width: 130px;
+    padding-inline-start: 6px;
     border: 1px solid var(--color-border);
     border-radius: var(--radius);
     background: var(--color-surface);

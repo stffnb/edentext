@@ -1005,6 +1005,10 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
 .paper .tiptap .textbox-node {
   position: relative;
 }
+/* Over the blocks after its own, whose boxes would take its clicks (as an image's). */
+.paper .tiptap .textbox-node[data-wrap] {
+  z-index: 1;
+}
 .paper .tiptap .textbox-node.textbox-selected,
 .paper .tiptap .textbox-node.textbox-active {
   z-index: 25;
@@ -1661,6 +1665,10 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
 .paper .tiptap :is(ol, ul)[data-eff-list-style="arabic-alpha-paren"] > li > :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10)::before { content: counter(list-item, edt-arabic-alpha) ") "; }
 .paper .tiptap :is(ol, ul)[data-eff-list-style="arabic-abjad"] > li > :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10)::before { content: counter(list-item, edt-arabic-abjad) ". "; }
 .paper .tiptap :is(ol, ul)[data-eff-list-style="arabic-abjad-paren"] > li > :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10)::before { content: counter(list-item, edt-arabic-abjad) ") "; }
+
+/* A level without a number: its fixed text or nothing, the label's box kept. */
+.paper .tiptap :is(ol, ul)[data-eff-list-style="none"] > li > :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10)::before { content: " "; }
+.paper .tiptap :is(ol, ul)[data-eff-list-style="none"][data-num-prefix] > li > :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10)::before { content: var(--num-prefix) " "; }
 
 /* A list's own label text around the number (orderedList.ts's numPrefix/numSuffix): the
    type's counter between --num-prefix and --num-suffix, the type's suffix where none is set. */

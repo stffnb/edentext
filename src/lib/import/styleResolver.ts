@@ -7,7 +7,7 @@ import { ODF_IMPLIED_TAB_CM } from '../storage/tabInterval';
 import { normalizeLeader, type TabAlign, type TabStop } from '../editor/extensions/tabStops';
 import { borderLineOf } from '../editor/extensions/tableCellBorders';
 import { DEFAULT_NOTE_SETTINGS, type NoteKind, type NoteNumFormat, type NoteSettings } from '../storage/noteSettings';
-import { DEFAULT_WATERMARK, normalizePageDecor, type PageDecor, type Watermark } from '../storage/pageDecor';
+import { DEFAULT_WATERMARK, normalizePageDecor, type PageBorder, type PageDecor, type Watermark } from '../storage/pageDecor';
 import { DEFAULT_LINE_NUMBERING, normalizeLineNumbering, type LineNumbering } from '../storage/lineNumbering';
 import { DEFAULT_LINE_GRID, normalizeLineGrid, type LineGrid } from '../storage/lineGrid';
 import { asianLang, mainOfSlots, tagFromOdf } from '../storage/documentLanguage';
@@ -42,6 +42,9 @@ export const NS = {
   meta: 'urn:oasis:names:tc:opendocument:xmlns:meta:1.0',
   edentext: 'urn:edenoffice:names:edentext:1.0', // EDENTEXT_NS: what only this editor writes
 } as const;
+
+const SIDES = ['top', 'bottom', 'left', 'right'] as const;
+type Side = (typeof SIDES)[number];
 
 // One embedded-font binary referenced from a <style:font-face>: the CSS family runs use,
 // the package href of the font file, and the face's weight/style.
@@ -1118,11 +1121,10 @@ export class StyleResolver {
     // A page border + its fo:padding sit inside the margin and push the text in; the
     // editor keeps text at the margin (like w:pgBorders offsetFrom="text"), so the
     // shrunken ODF margins are read back grown by that inset (inverse of the export).
-    const inset = this.decorInsetCm(props);
-    const cm = (attr: string, fallback: number, extra = 0) => {
+    const cm = (attr: `margin-${Side}`, fallback: number, extra = 0) => {
       const v = lengthToCm(props.getAttributeNS(NS.fo, attr));
       if (v == null) return fallback;
-      return Math.max(0, Math.round((v + extra + inset) * 100) / 100);
+      return Math.max(0, Math.round((v + extra + this.decorInsetCm(props, attr.slice(7) as Side)) * 100) / 100);
     };
     const margins: PageMargins = {
       top: cm('margin-top', 2.54, hf.header ? hf.headerExtraCm : 0),
@@ -1197,11 +1199,12 @@ export class StyleResolver {
     const parts = border && border !== 'none' ? border.trim().split(/\s+/) : null;
     const widthPt = parts ? lengthToPt(parts[0]) : null;
     const line = borderLineOf(parts?.[1]);
+    const edge = props && parts ? this.borderEdgeCm(props) : null;
     return normalizePageDecor({
       background: bg && bg !== 'transparent' ? bg : null,
       border: parts && widthPt
         ? { widthPt: Math.round(widthPt * 100) / 100, color: parts[2] ?? '#000000', line,
-            paddingCm: lengthToCm(props?.getAttributeNS(NS.fo, 'padding')) ?? 0 }
+            paddingCm: edge ?? (props ? this.decorPaddingCm(props, 'top') : 0), ...(edge != null ? { from: 'page' } : {}) }
         : null,
       watermark: this.watermark(pageName),
     });
@@ -1248,22 +1251,49 @@ export class StyleResolver {
   edgeDistancesCm(pageName: string | null = null): { top: number; bottom: number } | null {
     const props = this.pageLayoutEl(pageName)?.getElementsByTagNameNS(NS.style, 'page-layout-properties')[0] ?? null;
     if (!props) return null;
-    const inset = this.decorInsetCm(props);
     const room = (lengthToCm(props.getAttributeNS(NS.fo, 'page-height')) ?? 29.7) - 1;
-    const cm = (attr: string) => {
+    const cm = (attr: `margin-${Side}`) => {
       const v = lengthToCm(props.getAttributeNS(NS.fo, attr));
-      return v == null ? null : Math.min(room, Math.max(0, Math.round((v + inset) * 100) / 100));
+      return v == null ? null : Math.min(room, Math.max(0, Math.round((v + this.decorInsetCm(props, attr.slice(7) as Side)) * 100) / 100));
     };
     return { top: cm('margin-top') ?? 1.25, bottom: cm('margin-bottom') ?? 1.25 };
   }
 
-  // Border width + fo:padding of the page's own border, 0 without one — the amount ODF
-  // pushed the text in past the declared margin (pageGeometry adds it back).
-  private decorInsetCm(props: Element): number {
-    const border = props.getAttributeNS(NS.fo, 'border') ?? props.getAttributeNS(NS.fo, 'border-top');
+  // Border width + padding of the page's own border on one side, 0 without one — the amount
+  // ODF pushed the text in past the declared margin (pageGeometry adds it back).
+  private decorInsetCm(props: Element, side: Side): number {
+    const border = props.getAttributeNS(NS.fo, `border-${side}`) ?? props.getAttributeNS(NS.fo, 'border');
     if (!border || border === 'none') return 0;
     const widthPt = lengthToPt(border.trim().split(/\s+/)[0]) ?? 0;
-    return (lengthToCm(props.getAttributeNS(NS.fo, 'padding')) ?? 0) + (widthPt * 2.54) / 72;
+    return this.decorPaddingCm(props, side) + (widthPt * 2.54) / 72;
+  }
+
+  // LibreOffice writes a negative padding for a border the text reaches past, and lays out 0.
+  private decorPaddingCm(props: Element, side: Side): number {
+    return Math.max(0, lengthToCm(props.getAttributeNS(NS.fo, `padding-${side}`)) ?? lengthToCm(props.getAttributeNS(NS.fo, 'padding')) ?? 0);
+  }
+
+  // The distance of a page border measured from the page's edge, null for one measured from
+  // the text. ODF has no word for it: the export's own attribute says so, else paddings that
+  // differ under one margin all round (LibreOffice's form of w:offsetFrom="page").
+  private borderEdgeCm(props: Element): number | null {
+    const own = lengthToCm(props.getAttributeNS(NS.edentext, 'border-distance'));
+    if (own != null) return own;
+    const pads = SIDES.map((side) => this.decorPaddingCm(props, side));
+    const edges = SIDES.map((side) => lengthToCm(props.getAttributeNS(NS.fo, `margin-${side}`)) ?? 0);
+    const far = Math.max(...edges);
+    return Math.max(...pads) - Math.min(...pads) > 0.01 && edges.every((e, i) => far - e < 0.01 || pads[i] < 0.01) ? far : null;
+  }
+
+  /** A master page's border. One on only the first page of a master that hands over to
+   *  another, or on only the pages after it, says which; where both have one, `page` picks. */
+  pageBorder(pageName: string | null, page: 'first' | 'rest'): PageBorder | null {
+    const { restPage, mirrorPair } = this.masterPageHF(pageName);
+    const first = this.pageDecor(pageName).border;
+    if (!restPage || mirrorPair) return restPage && page === 'rest' ? this.pageDecor(restPage).border : first;
+    const rest = this.pageDecor(restPage).border;
+    if (first && rest) return page === 'first' ? first : rest;
+    return first ? { ...first, pages: 'first' } : rest && { ...rest, pages: 'rest' };
   }
 }
 

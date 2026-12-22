@@ -18,13 +18,13 @@
     putStyle, putTableStyle, renameStyle, resetStyle, setOutline, setStyleSheet, styleSheet,
   } from '../styles/sheet.svelte';
   import {
-    chapterOutline, decimalOutline, DEFAULT_OUTLINE_LEVEL, romanOutline, MAX_OUTLINE_LEVELS, outlineIsEmpty, outlineLabel,
+    chapterOutline, decimalOutline, DEFAULT_OUTLINE_LEVEL, romanOutline, MAX_OUTLINE_LEVELS, outlineIsEmpty, outlineLabel, showsLabel,
     type OutlineFormat, type OutlineLevel,
   } from '../styles/outlineNumbering';
   import { formatLength, lengthAttrs, parseLength, withUnit } from '../i18n/lengthUnit.svelte';
   import { listLevelMarker, listStyleMarginCm, MAX_LIST_LEVELS, type ListLevelStyle, type ListStyle } from '../styles/listStyles';
   import { listStyleNameAt } from '../editor/extensions/listStyle';
-  import { formatOrdinal, numAffixes, orderedTypeDef, orderedTypesFor, sampleDir } from '../utils/orderedListTypes';
+  import { formatOrdinal, NO_NUMBER, numAffixes, orderedTypeDef, orderedTypesFor, sampleDir } from '../utils/orderedListTypes';
   import { ltrIsland } from '../i18n/shortcut';
   import { BULLET_TYPES } from '../utils/bulletListTypes';
   import {
@@ -169,17 +169,21 @@
   const levelMarker = listLevelMarker;
 
   // A number level's label as a format with `#` for the number, and back; the type's own
-  // suffix and no prefix stay unset, so a plain level keeps no affixes.
+  // suffix and no prefix stay unset, so a plain level keeps no affixes. A level without a
+  // number has none in its format; a `#` put there makes it count in digits.
   function levelFormat(def: ListLevelStyle): string {
     const { prefix, suffix } = numAffixes(def, orderedTypeDef(def.numType ?? 'decimal'));
-    return `${prefix}#${suffix}`;
+    return prefix + (def.numType === NO_NUMBER ? '' : '#') + suffix;
   }
   function setLevelFormat(def: ListLevelStyle, raw: string) {
     const i = raw.indexOf('#');
+    const fixed = def.numType === NO_NUMBER;
+    if (fixed && i < 0) return editLevel({ numPrefix: raw || undefined, numSuffix: undefined });
     if (i < 0 || raw.indexOf('#', i + 1) >= 0) return;
     const prefix = raw.slice(0, i);
     const suffix = raw.slice(i + 1);
-    editLevel({ numPrefix: prefix || undefined, numSuffix: suffix === orderedTypeDef(def.numType ?? 'decimal').numSuffix ? undefined : suffix });
+    const numType = fixed ? 'decimal' : def.numType;
+    editLevel({ ...(fixed ? { numType } : {}), numPrefix: prefix || undefined, numSuffix: suffix === orderedTypeDef(numType ?? 'decimal').numSuffix ? undefined : suffix });
   }
 
   // ---- chapter numbering: one document-wide definition, a level at a time.
@@ -189,7 +193,7 @@
   // One entry per number format; the current one stays even where its script is hidden.
   let outlineFormats = $derived.by(() => {
     const seen = new Map<OutlineFormat, string>();
-    for (const o of orderedTypesFor(scripts, null, true)) if (!o.multilevel && !seen.has(o.numFormat)) seen.set(o.numFormat, o.label);
+    for (const o of orderedTypesFor(scripts, null, true)) if (o.numFormat && !o.multilevel && !seen.has(o.numFormat)) seen.set(o.numFormat, o.label);
     if (oLevel.format !== 'none' && !seen.has(oLevel.format)) seen.set(oLevel.format, oLevel.format);
     return [...seen];
   });
@@ -204,7 +208,7 @@
     }
     if (!('start' in patch)) delete next.docx;
     levels[outlineIdx] = next;
-    while (levels.length && levels[levels.length - 1].format === 'none') levels.pop();
+    while (levels.length && !showsLabel(levels[levels.length - 1])) levels.pop();
     setOutline(outlineIsEmpty(levels) ? null : levels);
   }
 
@@ -718,7 +722,7 @@
 
           <div class="row">
             <label>{t().styles.outline.number}
-              <select value={oLevel.format} onchange={(e) => editOutline({ format: e.currentTarget.value as OutlineLevel['format'] })}>
+              <select value={oLevel.format} onchange={(e) => editOutline({ format: e.currentTarget.value as OutlineLevel['format'], ...(oLevel.displayLevels ? {} : { displayLevels: 1, prefix: '', suffix: '' }) })}>
                 <option value="none">{t().styles.outline.none}</option>
                 {#each outlineFormats as [format, label]}
                   <option value={format}>{label}</option>
@@ -734,11 +738,11 @@
 
           <div class="row">
             <label>{t().styles.outline.before}
-              <input type="text" value={oLevel.prefix} disabled={oLevel.format === 'none'}
+              <input type="text" value={oLevel.prefix} disabled={!showsLabel(oLevel)}
                 onchange={(e) => editOutline({ prefix: e.currentTarget.value })} />
             </label>
             <label>{t().styles.outline.after}
-              <input type="text" value={oLevel.suffix} disabled={oLevel.format === 'none'}
+              <input type="text" value={oLevel.suffix} disabled={!showsLabel(oLevel)}
                 onchange={(e) => editOutline({ suffix: e.currentTarget.value })} />
             </label>
           </div>
@@ -751,7 +755,7 @@
             </label>
             <label>{withUnit(t().styles.outline.indent)}
               <input type="number" {...lengthAttrs(oLevel.indentCm, 0, 10)}
-                placeholder="0" disabled={oLevel.format === 'none'}
+                placeholder="0" disabled={!showsLabel(oLevel)}
                 onchange={(e) => outlineIndent(len(e.currentTarget.value))} />
             </label>
           </div>
@@ -815,8 +819,9 @@
                 <select
                   value={lLevel.numType ?? 'decimal'}
                   disabled={!!lStyle.multilevel}
-                  onchange={(e) => editLevel({ numType: e.currentTarget.value as ListLevelStyle['numType'] })}
+                  onchange={(e) => editLevel({ numType: e.currentTarget.value as ListLevelStyle['numType'], ...(lLevel.numType === NO_NUMBER ? { numPrefix: undefined, numSuffix: undefined } : {}) })}
                 >
+                  {#if lLevel.numType === NO_NUMBER}<option value={NO_NUMBER}>{t().styles.outline.none}</option>{/if}
                   {#each orderedTypesFor(scripts, lLevel.numType, true).filter((o) => !o.multilevel) as o}
                     <option value={o.key}>{sampleDir(o) === 'ltr' ? `${ltrIsland(o.preview)} — ${ltrIsland(o.label)}` : `${o.preview} — ${o.label}`}</option>
                   {/each}

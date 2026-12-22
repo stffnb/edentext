@@ -9,8 +9,9 @@ import { EMPTY_PAGE_DECOR, DEFAULT_WATERMARK } from '../../src/lib/storage/pageD
 import { DEFAULT_LINE_NUMBERING, type LineNumbering } from '../../src/lib/storage/lineNumbering';
 import { lookOf, type Look, type OwnLook } from '../../src/lib/storage/sectionLook';
 import { EMPTY_HF_SET } from '../../src/lib/storage/headerFooter';
-import { strFromU8, unzipSync } from 'fflate';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { hasXmllint, validateOdt } from '../schemaValidate';
+import { openAndSave } from '../docxAudit';
 
 const doc = {
   type: 'doc',
@@ -59,7 +60,8 @@ describe('the look of each section', () => {
   const OPEN = { sectionBreak: true, breakBefore: 'page' };
   const save = (looks: OwnLook[], content = looks.flatMap((_, i) => [P(`a${i}`, i ? OPEN : {}), P(`b${i}`)]) as unknown[], margins?: unknown) => {
     const [first, ...rest] = looks;
-    return buildOdt({ type: 'doc', content } as never, margins as never, undefined, { header: null, footer: null, pageCount: 1, sections: [{ ...EMPTY_HF_SET }, ...rest.map((l) => ({ ...EMPTY_HF_SET, ...l }))] } as never,
+    const header = (first as { header?: unknown }).header ?? null;
+    return buildOdt({ type: 'doc', content } as never, margins as never, undefined, { header, footer: null, pageCount: 1, sections: [{ ...EMPTY_HF_SET, header }, ...rest.map((l) => ({ ...EMPTY_HF_SET, ...l }))] } as never,
       undefined, undefined, undefined, undefined, undefined, first.rtl ?? undefined, undefined, undefined, undefined, undefined,
       { ...EMPTY_PAGE_DECOR, border: first.border || null }, first.lineNumbering ?? undefined);
   };
@@ -95,6 +97,45 @@ describe('the look of each section', () => {
       const r = importOdt(bytes);
       expect([r.margins, ...r.hfSections.slice(1).map((s) => s.margins)]).toEqual(borders.map(() => expect.objectContaining(margins)));
     }
+  });
+
+  // ODF measures a border from the text only: the distance from the page's edge is the margin
+  // there, the rest is padding, and a first page alone is a master page of its own.
+  const EDGE = { ...RED, paddingCm: 0.85, from: 'page' as const }, FIRST = { pages: 'first' as const }, REST = { pages: 'rest' as const };
+  const ZONE = { type: 'doc', content: [P('zone')] };
+  const PLACED: [string, OwnLook['border'][], { mirrored?: true; left?: number }?][] = [
+    ['from the page edge', [EDGE]],
+    ['from the page edge, mirrored', [EDGE], { mirrored: true }],
+    ['on the first page', [{ ...RED, ...FIRST }]],
+    ['on the rest, from the page edge', [{ ...EDGE, ...REST }]],
+    ['another in each section', [{ ...EDGE, ...FIRST }, { ...BLUE, ...REST }, { ...EDGE, ...REST }, false, { ...BLUE, ...FIRST }]],
+    ['the same in each section', [{ ...EDGE, ...FIRST }, null]],
+    ['further in than a margin', [EDGE, { ...EDGE, ...FIRST }], { left: 0.5 }],
+  ];
+  it.each(PLACED)('border %s: kept over two saves, the text where it was', async (_name, borders, page) => {
+    const margins = { top: 2, bottom: 2.5, left: 3, right: 2, ...page };
+    for (const header of [null, ZONE]) {
+      let bytes = await save(borders.map((border) => ({ border, header }) as OwnLook), undefined, margins);
+      const want = borders.map((b, i) => (b === false ? null : b ?? (i ? borders[0] : null)));
+      for (let pass = 0; pass < 2; pass++) {
+        if (hasXmllint) expect(validateOdt(unzipSync(bytes)).join('\n')).toBe('');
+        const r = importOdt(bytes);
+        expect(read(bytes).map((l) => l.border)).toEqual(want);
+        expect([r.margins, ...r.hfSections.slice(1).map((s) => s.margins ?? r.margins)]).toEqual(borders.map(() => expect.objectContaining(margins)));
+        bytes = (await openAndSave(bytes, 'odt')).bytes;
+      }
+    }
+  });
+
+  it('puts the line at its distance from the edge, and reads that without the mark of its own', async () => {
+    const bytes = await save([{ border: EDGE }], undefined, { top: 2, bottom: 2.5, left: 3, right: 2 });
+    const sides = ['top', 'bottom', 'left', 'right'];
+    const layout = /<style:page-layout-properties [^>]*fo:border="[^>]*>/.exec(xml(bytes, 'styles.xml'))![0];
+    expect(sides.map((s) => new RegExp(`fo:margin-${s}="([^"]*)"`).exec(layout)?.[1])).toEqual(sides.map(() => '0.85cm'));
+    // LibreOffice's own file says it by the paddings alone.
+    const files = unzipSync(bytes);
+    files['styles.xml'] = strToU8(strFromU8(files['styles.xml']).replace(/ edentext:border-distance="[^"]*"/, ''));
+    expect(read(zipSync(files))[0].border).toEqual(EDGE);
   });
 
   it('a section opening with a table or a list counts from its first line of text', async () => {

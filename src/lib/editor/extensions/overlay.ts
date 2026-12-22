@@ -43,6 +43,25 @@ export function coordsAt(view: EditorView, pos: number, side = 1): Coords {
   return other.top || other.bottom ? other : at;
 }
 
+/**
+ * `view.posAtCoords`, also in a text box that reaches below its paragraph: the point lies
+ * outside that paragraph's own box there, and ProseMirror answers with the text beside it.
+ */
+export function posAtPoint(view: EditorView, x: number, y: number): { pos: number; inside: number } | null {
+  const found = view.posAtCoords({ left: x, top: y });
+  const doc = view.dom.ownerDocument;
+  const box = doc.elementFromPoint(x, y)?.closest('.textbox-content');
+  if (!box || !view.dom.contains(box)) return found;
+  const from = view.posAtDOM(box, 0), to = view.posAtDOM(box, box.childNodes.length);
+  if (found && found.pos >= from && found.pos <= to) return found;
+  // Safari has only the older name.
+  const at = doc.caretPositionFromPoint?.(x, y);
+  const range = at ? null : doc.caretRangeFromPoint?.(x, y);
+  const node = at?.offsetNode ?? range?.startContainer;
+  if (!node || !box.contains(node)) return found;
+  return { pos: view.posAtDOM(node, at?.offset ?? range?.startOffset ?? 0), inside: -1 };
+}
+
 /** Places `el` over the text at `pos` (a line-high box at its left edge); false when it cannot. */
 export function placeAt(view: EditorView, el: HTMLElement, pos: number, side = -1): boolean {
   let at: { left: number; top: number; bottom: number };

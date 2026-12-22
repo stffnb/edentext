@@ -7,7 +7,7 @@
 import { sameColumnsAttrs } from '../editor/extensions/columns';
 import { DOMSerializer, Fragment, type Mark, type Node as PMNode } from '@tiptap/pm/model';
 import { defaultBulletChar } from '../utils/bulletListTypes';
-import { chainTopKey, effectiveOrderedDef, formatOrdinal, listStart } from '../utils/orderedListTypes';
+import { chainTopKey, childCycle, effectiveOrderedDefAt, formatOrdinal, listStart, NO_NUMBER, ROOT_ORDERED_CYCLE, type OrderedCycle } from '../utils/orderedListTypes';
 import { dropKeysIn } from '../storage/imageStore';
 import { DEFAULT_STYLE, styleDeclarations, type StyleSheet } from '../styles/styleSheet';
 import { styleSheet } from '../styles/sheet.svelte';
@@ -17,42 +17,52 @@ import { effectiveListLevel, LIST_LEVEL_STEP_CM, type ListStyle } from '../style
 
 const isList = (n: PMNode) => n.type.name === 'bulletList' || n.type.name === 'orderedList';
 
-/** What a list level shows: its text margin (from the page's), hang, label and start. */
-export interface ListLevelLook { marginCm: number; hangCm: number; bullet: string | null; numFormat: Parameters<typeof formatOrdinal>[1]; prefix: string; suffix: string; start: number }
+/** What a list level shows: its text margin (from the page's), hang, label and start.
+ *  `parents`: the outer levels' numbers its label opens with; `chain`: the levels below show theirs. */
+export interface ListLevelLook {
+  marginCm: number; hangCm: number; bullet: string | null; numFormat: Parameters<typeof formatOrdinal>[1]; prefix: string; suffix: string; start: number;
+  parents: number[]; chain: boolean;
+}
 
-/**
- * What a list node at `depth` (0-based) shows under the outermost list's named style, as
- * the editor draws it: its label, and its text margin from the one around it (`outerCm`).
- */
-export function listLevelLook(list: PMNode, depth: number, style: ListStyle | null, outerCm: number): ListLevelLook {
+/** Where a list stands: the outermost list's named style, its depth (0-based), the text margin
+ *  around it, its place in the default numbering and the numbers of the items it is in. */
+export interface ListPlace { style: ListStyle | null; depth: number; outerCm: number; cycle: OrderedCycle; chain: boolean; numbers: number[] }
+
+export const topListPlace = (list: PMNode, sheet: StyleSheet | undefined): ListPlace =>
+  ({ style: sheet?.list?.[String(list.attrs.listStyleName ?? '')] ?? null, depth: 0, outerCm: 0, cycle: ROOT_ORDERED_CYCLE, chain: false, numbers: [] });
+
+/** The place of a list inside the `index`th item of `list`. */
+export function innerListPlace(list: PMNode, at: ListPlace, index: number): ListPlace {
+  const level = listLevelLook(list, at);
+  const numbered = level.bullet == null;
+  const { listStyleType } = effectiveListLevel(list.attrs, list.type.name === 'orderedList', at.style, at.depth + 1);
+  return { style: at.style, depth: at.depth + 1, outerCm: level.marginCm, cycle: childCycle(at.cycle, listStyleType, numbered), chain: level.chain,
+    numbers: numbered ? [...at.numbers, level.start + index] : at.numbers };
+}
+
+/** What a list node shows at its place, as the editor draws it. */
+export function listLevelLook(list: PMNode, at: ListPlace): ListLevelLook {
+  const { style, depth } = at;
   const eff = effectiveListLevel(list.attrs, list.type.name === 'orderedList', style, depth + 1);
-  const marginCm = outerCm + LIST_LEVEL_STEP_CM + eff.indent;
+  const marginCm = at.outerCm + LIST_LEVEL_STEP_CM + eff.indent;
   const hangCm = eff.hanging ?? 0.635;
-  if (eff.kind === 'bullet') return { marginCm, hangCm, bullet: eff.bulletChar || defaultBulletChar(depth), numFormat: '1', prefix: '', suffix: '', start: 1 };
-  const def = effectiveOrderedDef(chainTopKey(list.attrs) ?? eff.listStyleType ?? (list.attrs.listStyleType as string | null), depth);
+  if (eff.kind === 'bullet') return { marginCm, hangCm, bullet: eff.bulletChar || defaultBulletChar(depth), numFormat: '1', prefix: '', suffix: '', start: 1, parents: [], chain: false };
+  const type = eff.listStyleType ?? (at.chain ? 'multilevel' : null);
+  const top = chainTopKey(list.attrs);
+  const def = effectiveOrderedDefAt(top ?? type, at.cycle);
   // A list's own start, else its style level's.
   const start = listStart(list.attrs.start, eff.startAt);
-  return { marginCm, hangCm, bullet: null, numFormat: def.numFormat, prefix: eff.numPrefix ?? '', suffix: eff.numSuffix ?? def.numSuffix, start };
+  return { marginCm, hangCm, bullet: null, numFormat: def.numFormat, prefix: eff.numPrefix ?? '', suffix: eff.numSuffix ?? def.numSuffix, start,
+    parents: type === 'multilevel' && !top ? at.numbers : [], chain: type === 'multilevel' || (type === NO_NUMBER && (at.chain || (!!style?.multilevel && !list.attrs.listStyleType))) };
 }
 
 /** An item's label under `level`, the `index`th of its list. */
 export const listLabel = (level: ListLevelLook, index: number) =>
-  level.bullet ?? `${level.prefix}${formatOrdinal(level.start + index, level.numFormat)}${level.suffix}`;
+  level.bullet ?? `${level.prefix}${[...level.parents, formatOrdinal(level.start + index, level.numFormat)].join('.')}${level.suffix}`;
 
 const isCell = (n: PMNode) => n.type.name === 'tableCell' || n.type.name === 'tableHeader';
 // Struck text recorded as a deletion is no longer the document's text.
 const deleted = (n: PMNode) => n.marks.some((m) => m.type.name === 'deletion');
-
-// Where a list stands: the outermost list's named style, its depth and its text margin.
-interface ListPlace { style: ListStyle | null; depth: number; outerCm: number }
-
-/** A list's level as the editor draws it, and the place of a list inside its items. */
-function listLevelAt(list: PMNode, sheet: StyleSheet | undefined, around: ListPlace | null): { level: ListLevelLook; inner: ListPlace } {
-  const style = around ? around.style : sheet?.list?.[String(list.attrs.listStyleName ?? '')] ?? null;
-  const depth = around?.depth ?? 0;
-  const level = listLevelLook(list, depth, style, around?.outerCm ?? 0);
-  return { level, inner: { style, depth: depth + 1, outerCm: level.marginCm } };
-}
 
 /** The text a field or other leaf shows: its schema text, else the extension's `renderText`
  *  (TipTap keeps that as the spec's `toText`). */
@@ -92,10 +102,11 @@ function blocksText(content: Fragment, depth: number, lead = '', sheet?: StyleSh
   content.forEach((node) => {
     if (node.isTextblock) lines.push(lead + inlineText(node, sheet));
     else if (isList(node)) {
-      const { level, inner: place } = listLevelAt(node, sheet, around);
+      const at = around ?? topListPlace(node, sheet);
+      const level = listLevelLook(node, at);
       node.forEach((item, _o, i) => {
         const mark = `${'\t'.repeat(depth)}${listLabel(level, i)}\t`;
-        const inner = blocksText(item.content, depth + 1, '', sheet, place);
+        const inner = blocksText(item.content, depth + 1, '', sheet, innerListPlace(node, at, i));
         // A nested list keeps its own markers; only the item's first line takes this one.
         lines.push(...inner.map((l, k) => (k ? l : mark + l)));
       });
@@ -238,14 +249,18 @@ function mdBlocks(content: Fragment, indent: string, inCell = false, sheet?: Sty
       if (text.trim()) out.push(text.split('\n').map((l) => indent + mdBlockStart(l)).join('\n'));
     } else if (isList(node)) {
       const items: string[] = [];
-      const { level, inner: place } = listLevelAt(node, sheet, around);
+      const at = around ?? topListPlace(node, sheet);
+      const level = listLevelLook(node, at);
       node.forEach((item, _o, i) => {
-        const bullet = level.bullet == null ? `${level.start + i}.` : '-';
+        // Markdown has no label of its own words: such a level is a bullet, the words its text.
+        const fixed = level.bullet == null && !level.numFormat;
+        const bullet = level.bullet == null && !fixed ? `${level.start + i}.` : '-';
+        const words = fixed && item.firstChild?.isTextblock ? mdText(listLabel(level, i)) : '';
         // A sub-list follows its item's text on the next line, or the list would read as loose;
         // one opening with an empty item keeps the blank line, its bare `-` would underline the text.
-        const inner = mdBlocks(item.content, ' '.repeat(bullet.length + 1), inCell, sheet, place)
+        const inner = mdBlocks(item.content, ' '.repeat(bullet.length + 1), inCell, sheet, innerListPlace(node, at, i))
           .reduce((all, part, k, parts) => (k ? `${all}${/^\s*(?:-|\d+\.) \S/.test(part) && !isMdList(parts[k - 1]) ? '\n' : '\n\n'}${part}` : part), '');
-        items.push(`${indent}${bullet} ${inner.slice(bullet.length + 1) || ''}`.replace(/\n/g, `\n${indent}`));
+        items.push(`${indent}${bullet} ${words && `${words} `}${inner.slice(bullet.length + 1) || ''}`.replace(/\n/g, `\n${indent}`));
       });
       out.push(items.join('\n'));
     } else if (name === 'table' && inCell) {
@@ -618,7 +633,7 @@ export function htmlBody(doc: PMNode, look: HtmlLook): HTMLElement {
   return host;
 }
 
-const LIST_KEYWORD: Record<string, string> = { '1': 'decimal', a: 'lower-alpha', A: 'upper-alpha', i: 'lower-roman', I: 'upper-roman' };
+const LIST_KEYWORD: Record<string, string> = { '': 'none', '1': 'decimal', a: 'lower-alpha', A: 'upper-alpha', i: 'lower-roman', I: 'upper-roman' };
 
 /** Each list's labels and margins as the page draws them (a named list style's too): the
  *  serialized `ul`/`ol` follow the document's lists in order. A label goes onto its item as
@@ -626,11 +641,11 @@ const LIST_KEYWORD: Record<string, string> = { '1': 'decimal', a: 'lower-alpha',
 function listLooks(host: HTMLElement, doc: PMNode, sheet: StyleSheet | undefined): void {
   const els = Array.from(host.querySelectorAll<HTMLElement>('ul, ol'));
   let k = 0;
-  const walk = (list: PMNode, depth: number, style: ListStyle | null, outerCm: number) => {
+  const walk = (list: PMNode, at: ListPlace) => {
     const el = els[k++];
-    const level = listLevelLook(list, depth, style, outerCm);
+    const level = listLevelLook(list, at);
     if (el) {
-      el.style.paddingInlineStart = `${+(level.marginCm - outerCm).toFixed(3)}cm`;
+      el.style.paddingInlineStart = `${+(level.marginCm - at.outerCm).toFixed(3)}cm`;
       if (el.tagName === 'OL') el.setAttribute('start', String(level.start));
       const items = Array.from(el.children).filter((c): c is HTMLElement => c.tagName === 'LI');
       items.forEach((li, i) => {
@@ -639,10 +654,10 @@ function listLooks(host: HTMLElement, doc: PMNode, sheet: StyleSheet | undefined
         li.setAttribute('style', `list-style-type: ${keyword}; list-style-type: ${label}; ${li.getAttribute('style') ?? ''}`.trim());
       });
     }
-    list.forEach((item) => item.forEach((c) => { if (isList(c)) walk(c, depth + 1, style, level.marginCm); }));
+    list.forEach((item, _o, i) => item.forEach((c) => { if (isList(c)) walk(c, innerListPlace(list, at, i)); }));
   };
   const visit = (node: PMNode) => node.forEach((n) => {
-    if (isList(n)) walk(n, 0, sheet?.list?.[String(n.attrs.listStyleName ?? '')] ?? null, 0);
+    if (isList(n)) walk(n, topListPlace(n, sheet));
     else if (!n.isLeaf || n.type.name === 'textBox') visit(n);
   });
   visit(doc);

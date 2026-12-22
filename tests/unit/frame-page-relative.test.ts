@@ -97,6 +97,19 @@ describe.each([
   });
 });
 
+// The strip below the body starts at the bottom margin, whatever the paragraph; in a table cell
+// the page is the cell, which LibreOffice takes from flow-with-text and only there.
+it('places a frame from the bottom margin, and keeps a cell\'s frame in its cell', async () => {
+  const at = (attrs: N) => ({ type: 'paragraph', content: [{ type: 'image', attrs: { src: PNG, width: 100, height: 50, wrap: 'left', wrapFromPage: true, wrapOffsetY: 3, ...attrs } }, { type: 'text', text: 'Body' }] });
+  const files = unzipSync(await buildDocx({ type: 'doc', content: [at({})] }));
+  files['word/document.xml'] = strToU8(strFromU8(files['word/document.xml'])
+    .replace(/(<wp:positionV relativeFrom=")page("><wp:posOffset>)\d+/, '$1bottomMargin$2-720000').replace(/w:bottom="\d+"/, 'w:bottom="1701"'));
+  expect(find(importDocx(zipSync(files)).content, 'image').attrs).toMatchObject({ wrapFromPage: true, wrapOffsetY: 24.7 });
+  const flows = async (node: N) => /flow-with-text="true"/.test(strFromU8(unzipSync(await buildOdt({ type: 'doc', content: [node, { type: 'paragraph' }] }))['content.xml']));
+  const inCell = (p: N): N => ({ type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [p] }] }] });
+  expect([await flows(at({})), await flows(inCell(at({}))), await flows(inCell(at({ wrapFromPage: false })))]).toEqual([false, true, false]);
+});
+
 // LibreOffice lays a floating frame that only states fo:min-width at the width its anchor
 // leaves it; as a character it stays at its minimum.
 describe('a text box that grows with its text', () => {
