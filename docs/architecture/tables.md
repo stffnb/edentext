@@ -130,12 +130,12 @@ ODT importer cuts a list whose item holds a table the same way (`liftListTables`
   again, not direct formatting. `refreshTableStyles` still repaints on load, and `App.svelte`
   keeps `sheet.table` across an import because the file never carried the definitions; a
   name the registry doesn't know keeps its bake as direct formatting.
-  A **Word** file's own table style does carry its areas (`w:tblStylePr`), and the registry has
-  no entry to re-derive them from, so the DOCX importer bakes those into the cells instead —
-  fill, borders and run marks alike (`src/lib/import/CLAUDE.md` for the area rules). What is
-  re-exported is that bake, which is why the round trip is stable: our `w:tblStyle` is
-  name-only, so a reimport finds no areas to apply over it. Probed: the style's `w:tcPr/w:shd` lies under
-  the areas, `w:tblPr/w:shd` is not drawn, firstCol/lastCol are grid columns even beside `w:gridBefore`;
+  A **Word** file's own table style does carry its areas (`w:tblStylePr`), and the registry has no entry to re-derive
+  them from, so the DOCX importer bakes fill and borders into the cells (`src/lib/import/CLAUDE.md` for the area rules).
+  Its text formatting joins the paragraph styles' chains (`DocxStyles.inTableStyle`): docDefaults < table style < areas < paragraph style < character style < direct; what the editor would not draw becomes the cell text's own.
+  As measured in Word: what the default style repeats of docDefaults does not count; its 12pt and left (not its 11pt, unlike [MS-DOCX] says) give way unless `overrideTableStyleFontSizeAndJustification` is on, as in mode 15 where unstated; bold and the other toggles flip per style level (on in both table and paragraph style is off), direct ones set.
+  Text boxes, notes and nested tables read the file's plain styles. Re-exported is that bake: our `w:tblStyle` is name-only, so a reimport finds no areas to apply over it.
+  Probed: the style's `w:tcPr/w:shd` lies under the areas, `w:tblPr/w:shd` is not drawn, firstCol/lastCol are grid columns even beside `w:gridBefore`;
   an ODF transparent cell takes its row's `fo:background-color`, a row without one the table's (baked too).
 
 - **Table-style gallery**: `TableStylePicker.svelte` in the floating `TableToolbar` — tiles drawn
