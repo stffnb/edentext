@@ -1545,6 +1545,7 @@ export function importOdt(bytes: Uint8Array, convertedImages: ConvertedImages = 
 
   const body = contentDoc.getElementsByTagNameNS(NS.office, 'text')[0];
   if (!body) throw new Error(en.importError.odtNoBody);
+  resolver.chapterLevels = readChapterLevels(resolver, body);
 
   const styleNames = new Map<string, string>();
   for (const [name, def] of resolver.namedParagraphStyles()) styleNames.set(name, displayStyleName(name, def.display));
@@ -2769,7 +2770,9 @@ function collectStyleSheet(resolver: StyleResolver, ctx: Ctx): StyleSheet {
   }
   // A chapter number's character style is named by the outline definition, not by any
   // run, so the walk never sees it — and the export would reference a style it dropped.
-  for (const level of Array.from(resolver.outlineStyle()?.children ?? [])) {
+  const outlineLevels = resolver.chapterLevels;
+  for (const level of outlineLevels) {
+    if (!level) continue;
     const named = level.getAttributeNS(NS.text, 'style-name');
     if (named) ctx.usedCharStyles.add(named);
   }
@@ -2807,20 +2810,63 @@ function collectStyleSheet(resolver: StyleResolver, ctx: Ctx): StyleSheet {
     const name = displayStyleName(odfName, resolver.listStyleDisplayName(odfName));
     sheet.list[name] = listStyleFromOdf(name, el, sheet.list[name]?.builtin, resolver);
   }
-  sheet.outline = outlineFromOdf(resolver.outlineStyle(), ctx);
+  sheet.outline = outlineFromOdf(outlineLevels, ctx);
   if (Object.keys(resolver.fontClasses).length) sheet.fontClasses = resolver.fontClasses;
   return sheet;
 }
 
-// <text:outline-style> → the chapter-numbering definition, level 1 first. A level the
+const labelledLevel = (def: Element | null | undefined): boolean => !!def && !!(knownNumFormat(odfNumFormatOf(def)) || odfFixedLabel(def));
+
+// The definition numbering the headings of each level, level 1 first: the outline style's,
+// or where that shows no label, the level of the list style most of these headings stand
+// in — LibreOffice writes a DOCX numbering its heading styles or headings name so.
+function readChapterLevels(resolver: StyleResolver, body: Element): (Element | null)[] {
+  const outline = Array.from(resolver.outlineStyle()?.children ?? []).filter((c) => c.localName === 'outline-level-style');
+  const out = Array.from({ length: MAX_OUTLINE_LEVELS }, (_, i): Element | null =>
+    outline.find((c) => c.getAttributeNS(NS.text, 'level') === String(i + 1)) ?? null);
+  if (out.some(labelledLevel)) return out;
+  const tally: { all: number; numbered: number; def: Element | null }[] = out.map(() => ({ all: 0, numbered: 0, def: null }));
+  const chains = new Map<string, boolean>();
+  for (const h of Array.from(body.getElementsByTagNameNS(NS.text, 'h'))) {
+    const level = Math.max(1, parseInt(h.getAttributeNS(NS.text, 'outline-level') ?? '1', 10) || 1);
+    const at = tally[level - 1];
+    if (!at) continue;
+    at.all++;
+    let depth = 0, name: string | null = null, top: Element | null = null;
+    for (let item = h.parentElement; item?.namespaceURI === NS.text && item.localName === 'list-item'; item = top.parentElement) {
+      top = item.parentElement!;
+      depth++;
+      name ||= top.getAttributeNS(NS.text, 'style-name');
+    }
+    if (!top || !name || !/^(text|section|index-body)$/.test(top.parentElement?.localName ?? '') || !headingLeaves(top)) continue;
+    if (!isChapterList(top, resolver)) {
+      if (!chains.has(name)) chains.set(name, isHeadingChain(name, body, resolver));
+      if (!chains.get(name) || depth !== level) continue;
+    }
+    const def = listLevelDef(resolver.listStyle(name), depth);
+    if (def?.localName !== 'list-level-style-number' || !labelledLevel(def)) continue;
+    at.numbered++;
+    at.def ??= def;
+  }
+  return out.map((def, i) => (tally[i].numbered * 2 > tally[i].all ? tally[i].def : def));
+}
+
+// Whether a list style the headings name themselves counts the chapters: a chain
+// ("1.1") on headings alone, counting on through the document.
+function isHeadingChain(name: string, body: Element, resolver: StyleResolver): boolean {
+  if (!Array.from(resolver.listStyle(name)?.children ?? []).some((l) => Number(l.getAttributeNS(NS.text, 'display-levels')) > 1)) return false;
+  return Array.from(body.getElementsByTagNameNS(NS.text, 'list')).filter((l) => l.getAttributeNS(NS.text, 'style-name') === name).every((l, i) =>
+    !!headingLeaves(l) && (!i || l.getAttributeNS(NS.text, 'continue-numbering') === 'true' || !!l.getAttributeNS(NS.text, 'continue-list'))
+    && !Array.from(l.getElementsByTagNameNS(NS.text, 'list-item')).some((item) => item.hasAttributeNS(NS.text, 'start-value')));
+}
+
+// The levels' definitions → the chapter-numbering definition, level 1 first. A level the
 // file leaves out is unnumbered, which is how both products switch one off.
-function outlineFromOdf(el: Element | null, ctx: Ctx): OutlineNumbering | null {
-  if (!el) return null;
+function outlineFromOdf(levels: (Element | null)[], ctx: Ctx): OutlineNumbering | null {
   const out: OutlineNumbering = [];
   let numbered = false;
   for (let level = 1; level <= MAX_OUTLINE_LEVELS; level++) {
-    const def = Array.from(el.children).find(
-      (c) => c.localName === 'outline-level-style' && c.getAttributeNS(NS.text, 'level') === String(level));
+    const def = levels[level - 1];
     const format = def ? knownNumFormat(odfNumFormatOf(def)) : null;
     const fixed = def ? odfFixedLabel(def) : null;
     const geometry = def ? outlineLevelGeometry(def) : null;
@@ -4601,7 +4647,8 @@ function sectionSource(el: Element): string | null {
 
 // Whether a <text:list> around headings is chapter numbering rather than a list: it is
 // the outline style, the list a heading's named style carries, or no style at all. A list
-// on the heading alone is a real one — LibreOffice's bullet on a heading (probed).
+// on the heading alone is a real one — LibreOffice's bullet on a heading (probed) — but
+// for the chain readChapterLevels takes over.
 function isChapterList(listEl: Element, resolver: StyleResolver): boolean {
   const name = listEl.getAttributeNS(NS.text, 'style-name');
   if (!name || name === resolver.outlineStyle()?.getAttributeNS(NS.style, 'name')) return true;
@@ -4615,8 +4662,12 @@ function isChapterList(listEl: Element, resolver: StyleResolver): boolean {
 // (each list-item holds only a text:h and/or nested such lists), so they import as plain
 // headings. null when it's a genuine list.
 function outlineHeadingEls(listEl: Element, resolver: StyleResolver): Element[] | null {
-  if (!isChapterList(listEl, resolver)) return null;
-  return headingLeaves(listEl);
+  const headings = headingLeaves(listEl);
+  if (!headings || isChapterList(listEl, resolver)) return headings;
+  // A chain on the headings themselves: the outline numbers them, where it took it over.
+  const style = resolver.listStyle(listEl.getAttributeNS(NS.text, 'style-name'));
+  const levels = resolver.chapterLevels;
+  return style && headings.every((h) => levels[(parseInt(h.getAttributeNS(NS.text, 'outline-level') ?? '1', 10) || 1) - 1]?.parentElement === style) ? headings : null;
 }
 
 function headingLeaves(listEl: Element): Element[] | null {
