@@ -252,6 +252,7 @@ export class StyleResolver {
   private namedTextNames = new Set<string>();
   private namedTableNames = new Set<string>();
   private namedListNames = new Set<string>();
+  private hiddenStyles = new Set<string>(); // style:hidden, also as LibreOffice's extension
   private displayNames = new Map<string, string>();
 
   /** settings.xml GutterAtTop: the page's gutter is inside its top margin. */
@@ -380,6 +381,7 @@ export class StyleResolver {
           else this.namedTextNames.add(name);
           const display = el.getAttributeNS(NS.style, 'display-name');
           if (display) this.displayNames.set(name, display);
+          if (Array.from(el.attributes).some((a) => a.localName === 'hidden' && a.value === 'true')) this.hiddenStyles.add(`${family}\0${name}`);
         }
         if (name && family === 'section') this.sectionStyleEls.set(name, el);
         if (name && (family === 'paragraph' || family === 'table')) this.styleEls.set(`${family}\0${name}`, el);
@@ -703,6 +705,14 @@ export class StyleResolver {
 
   listStyle(name: string | null): Element | null {
     return name ? this.listStyles.get(name) ?? null : null;
+  }
+
+  namedListStyles(): ReadonlySet<string> {
+    return this.namedListNames;
+  }
+
+  isHiddenStyle(name: string, family: 'paragraph' | 'text' = 'paragraph'): boolean {
+    return this.hiddenStyles.has(`${family}\0${name}`);
   }
 
   // Whether a list style came from <office:styles> — a named Listenformatvorlage

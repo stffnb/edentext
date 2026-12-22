@@ -50,11 +50,11 @@
   // registry, assigning one only sets the style — hard formatting stays, as in Word/LO.
   let sheet = $derived(styleSheet());
   // Character styles apply to the selected run, not the block (LibreOffice's second family).
-  let charStyles = $derived(Object.values(sheet.character ?? {}));
   let currentCharStyle = $derived.by<string | null>(() => {
     if (tick < 0 || !editor) return null;
     return activeCharacterStyle(editor.state as never);
   });
+  let charStyles = $derived(visibleStyles(sheet, showAllStyles(), currentCharStyle, 'character'));
 
   function applyCharStyle(name: string) {
     closeMenu();

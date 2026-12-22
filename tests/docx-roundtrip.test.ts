@@ -1903,7 +1903,7 @@ describe('DOCX named list styles', () => {
     // Two lists in one style → two concrete nums over the one abstract (each restarts).
     const nums = numbering.match(new RegExp(`<w:num w:numId="\\d+"[^>]*>\\s*<w:abstractNumId w:val="${absId}"/>`, 'g')) ?? [];
     expect(nums.length, 'one instance per list').toBe(2);
-    const style = styles.match(/<w:style w:type="numbering" w:styleId="Prfliste">[\s\S]*?<\/w:style>/)?.[0] ?? '';
+    const style = styles.match(/<w:style w:type="numbering" w:styleId="Prfliste"[^>]*>[\s\S]*?<\/w:style>/)?.[0] ?? '';
     expect(style).toContain('<w:name w:val="Prüfliste"/>');
     expect(/<w:numId w:val="[1-9]\d*"\/>/.test(style), 'placeholder numId resolved').toBe(true);
     expect(styles).toContain('w:styleId="DiamondBullets"');
@@ -1945,11 +1945,12 @@ describe('DOCX named list styles', () => {
     const abstract = numbering.match(/<w:abstractNum [^>]*>(?:(?!<\/w:abstractNum>)[\s\S])*w:styleLink w:val="TabTest"[\s\S]*?<\/w:abstractNum>/)?.[0] ?? '';
     expect(abstract, 'the style abstract carries w:styleLink').toBeTruthy();
     // The nested <ul> did not fork away from the style reference: exactly one num over
-    // the style abstract, and no third abstract beyond the library's default bullet.
+    // the style abstract, and no private abstract beyond the library's default bullet.
     const absId = /w:abstractNumId="(\d+)"/.exec(abstract)![1];
     const nums = numbering.match(new RegExp(`<w:num w:numId="\\d+"[^>]*>\\s*<w:abstractNumId w:val="${absId}"/>`, 'g')) ?? [];
     expect(nums.length, 'one instance for the one list').toBe(1);
-    expect((numbering.match(/<w:abstractNum /g) ?? []).length, 'no forked abstract').toBe(2);
+    const abstracts = numbering.match(/<w:abstractNum [\s\S]*?<\/w:abstractNum>/g) ?? [];
+    expect(abstracts.filter((a) => !a.includes('w:styleLink')).length, 'no forked abstract').toBe(1);
     const result = importDocx(bytes);
     const top = (result.content as N).content!.find((n) => n.type === 'bulletList');
     expect(top?.attrs?.listStyleName).toBe('Tab Test');
@@ -1964,9 +1965,13 @@ describe('DOCX named list styles', () => {
       { type: 'orderedList', attrs: { listStyleName: 'Outline A.I.1', listStyleType: 'lower-roman' }, content: [li(para('broken out'))] },
     ] };
     const bytes = await buildDocx(doc as any, undefined, undefined, undefined, undefined, undefined, sheet);
-    const numbering = strFromU8(unzipSync(bytes)['word/numbering.xml']);
-    expect(numbering).not.toContain('w:styleLink');
-    expect(numbering).toContain('<w:numFmt w:val="lowerRoman"/>');
+    const files = unzipSync(bytes);
+    const numbering = strFromU8(files['word/numbering.xml']);
+    const numId = /<w:numId w:val="(\d+)"/.exec(strFromU8(files['word/document.xml']))![1];
+    const absId = new RegExp(`<w:num w:numId="${numId}"[^>]*>\\s*<w:abstractNumId w:val="(\\d+)"`).exec(numbering)![1];
+    const abstract = numbering.match(new RegExp(`<w:abstractNum w:abstractNumId="${absId}"[\\s\\S]*?</w:abstractNum>`))![0];
+    expect(abstract, 'the list is off the style').not.toContain('w:styleLink');
+    expect(abstract).toContain('<w:numFmt w:val="lowerRoman"/>');
     const list = (importDocx(bytes).content as N).content!.find((n) => n.type === 'orderedList');
     expect(list?.attrs?.listStyleType).toBe('lower-roman');
     expect(list?.attrs?.listStyleName).toBeUndefined();

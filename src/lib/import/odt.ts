@@ -19,6 +19,7 @@ import { GENERATOR, ODF_LOOK_ATTRS, normalizeColor, labelledItems } from '../exp
 import { AUTO_COLOR } from '../utils/color';
 import { warpFromOdf, type TextWarp } from '../utils/textWarp';
 import { CHAPTER_DISPLAYS, type ChapterDisplay } from '../utils/chapterField';
+import { inHeadingFamily, isProductStyle } from '../styles/productStyles';
 import { HEADING_STYLE_OVERRIDES, MAX_HEADING_LEVEL } from '../styles/headings';
 import { isAllowedUri } from '@tiptap/extension-link';
 import { builtinStyleSheet, DEFAULT_STYLE, lineMarkAttrs, lineValue, screenFontName, styleLine, type ParaProps, type Style, type StyleLine, type StyleSheet, type TextProps } from '../styles/styleSheet';
@@ -202,6 +203,8 @@ type Ctx = {
   // document's style registry is built from these (only used styles are kept).
   styleNames: Map<string, string>;
   usedStyles: Set<string>;
+  // A heading was measured against the editor's own level style, not one of the file.
+  plainHeading?: boolean;
   charStyleNames: Map<string, string>;
   usedCharStyles: Set<string>;
   // Named list styles (Listenformatvorlagen) lists reference, by ODF name.
@@ -2639,7 +2642,13 @@ function collectStyleSheet(resolver: StyleResolver, ctx: Ctx): StyleSheet {
   const defs = resolver.namedParagraphStyles();
   const sheet = builtinStyleSheet();
   const keep = new Set<string>();
-  for (const name of ctx.usedStyles) {
+  // Styles nothing uses stay by the rule of the DOCX import (collectStyleSheet there).
+  const roots = new Set(ctx.usedStyles);
+  for (const [odfName, def] of defs) {
+    const name = displayStyleName(odfName, def.display);
+    if (sheet.paragraph[name] ? !(ctx.plainHeading && inHeadingFamily(name)) : !isProductStyle('paragraph', name)) roots.add(odfName);
+  }
+  for (const name of roots) {
     let cur: string | null = name;
     const seen = new Set<string>();
     while (cur && defs.has(cur) && !seen.has(cur)) {
@@ -2674,6 +2683,7 @@ function collectStyleSheet(resolver: StyleResolver, ctx: Ctx): StyleSheet {
       parent: parent && parent !== name ? parent : builtin?.parent ?? null,
       next: def.next ? displayStyleName(def.next, defs.get(def.next)?.display) : builtin?.next ?? null,
       builtin: builtin?.builtin,
+      ...(resolver.isHiddenStyle(odfName) && !builtin && !ctx.usedStyles.has(odfName) ? { hidden: true } : {}),
       para: ownProps(paraPropsFromOdf(resolver.paraProps(odfName), resolver), def.parent ? paraPropsFromOdf(resolver.paraProps(def.parent), resolver) : { ...paraPropsFromOdf(rootBase, resolver), ...FLOW_ROOT }),
       text: ownProps(charTextProps(resolver.paraTextProps(odfName), resolver), charTextProps(def.parent ? resolver.paraTextProps(def.parent) : {}, resolver)),
     };
@@ -2689,9 +2699,9 @@ function collectStyleSheet(resolver: StyleResolver, ctx: Ctx): StyleSheet {
     if (tabs !== (def.parent ? formatTabStops(resolver.tabStops(def.parent)) ?? 'none' : 'none')) style.para.tabStops = tabs;
     const level = /^Heading (\d+)$/.exec(name);
     if (level) style.outlineLevel = Number(level[1]);
-    // The heading class's keeps are the editor's heading default, which Title and Subtitle
-    // do not take (blockAttrs).
-    if (name === 'Heading') { delete style.para.keepNext; delete style.para.keepLines; }
+    // The heading class's keep-with-next is the editor's heading default, which Title and
+    // Subtitle do not take (blockAttrs).
+    if (name === 'Heading') delete style.para.keepNext;
     // A heading style without the keep says so: a heading keeps by default.
     if (level && style.para.keepNext === undefined && resolver.paraProps(odfName)['fo:keep-with-next'] !== 'always') style.para.keepNext = false;
     if (name === DEFAULT_STYLE) {
@@ -2705,10 +2715,14 @@ function collectStyleSheet(resolver: StyleResolver, ctx: Ctx): StyleSheet {
     const named = level.getAttributeNS(NS.text, 'style-name');
     if (named) ctx.usedCharStyles.add(named);
   }
-  // A character style keeps its named parents: each holds what differs from the one above.
+  // A character style keeps its named parents short of a property-less root ("Default
+  // Paragraph Font"): each holds what differs from the one above.
+  const isCharParent = (n: string) => Object.keys(charTextProps(resolver.spanTextProps(n), resolver)).length > 0;
   const charKeep = new Set<string>();
-  for (let cur of ctx.usedCharStyles) {
-    for (const seen = new Set<string>(); cur && ctx.charStyleNames.has(cur) && !seen.has(cur); cur = resolver.styleParent(cur, 'text') ?? '') {
+  const charRoots = new Set(ctx.usedCharStyles);
+  for (const [odfName, name] of ctx.charStyleNames) if (sheet.character[name] || !isProductStyle('character', name)) charRoots.add(odfName);
+  for (let cur of charRoots) {
+    for (const seen = new Set<string>(); cur && ctx.charStyleNames.has(cur) && !seen.has(cur) && (!seen.size || isCharParent(cur)); cur = resolver.styleParent(cur, 'text') ?? '') {
       seen.add(cur);
       charKeep.add(cur);
     }
@@ -2721,10 +2735,15 @@ function collectStyleSheet(resolver: StyleResolver, ctx: Ctx): StyleSheet {
     const own = charTextProps(resolver.spanTextProps(odfName), resolver);
     sheet.character[name] = {
       name, parent: parent !== name ? parent : null, next: null, builtin: builtin?.builtin,
+      ...(resolver.isHiddenStyle(odfName, 'text') && !builtin && !ctx.usedCharStyles.has(odfName) ? { hidden: true } : {}),
       para: {}, text: parent ? ownProps(own, charTextProps(resolver.spanTextProps(parentOdf), resolver)) : own,
     };
   }
-  for (const odfName of ctx.usedListStyles) {
+  const loose = [...resolver.namedListStyles()].filter((n) => {
+    const name = displayStyleName(n, resolver.listStyleDisplayName(n));
+    return sheet.list[name] || !isProductStyle('list', name);
+  });
+  for (const odfName of new Set([...ctx.usedListStyles, ...loose])) {
     const el = resolver.listStyle(odfName);
     if (!el) continue;
     const name = displayStyleName(odfName, resolver.listStyleDisplayName(odfName));
@@ -3015,7 +3034,8 @@ function convertParaLike(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault =
   if (!isHeading && !keepOf('fo:keep-with-next') && namedKeeps('fo:keep-with-next')) attrs.keepNext = false;
   // Unless a heading style the file defines drops it; an undefined one is the built-in.
   if (isHeading && paraProps['fo:keep-with-next'] !== 'always' && resolver.namedAncestor(styleName)) attrs.keepNext = false;
-  if (keepOf('fo:keep-together') && !namedKeeps('fo:keep-together')) attrs.keepLines = true;
+  const lent = named && (kind === 'body' || levelStyled) ? resolver.paraProps(named) : null;
+  if (paraProps['fo:keep-together'] === 'always' && lent?.['fo:keep-together'] !== 'always') attrs.keepLines = true;
   const lines = (v: string | undefined) => Number(v ?? 0) > 0;
   if (attrs.widowControl === false && namedProps && !(lines(namedProps['fo:widows']) && lines(namedProps['fo:orphans']))) delete attrs.widowControl;
   // "Don't hyphenate this paragraph" — only meaningful where the document hyphenates at
@@ -3068,7 +3088,7 @@ function convertParaLike(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault =
   } else if (levelStyled) {
     // The level's style renders it, so the sheet needs the file's definition of it.
     ctx.usedStyles.add(named!);
-  }
+  } else if (isHeading) ctx.plainHeading = true;
   if (Object.keys(attrs).length) node.attrs = attrs;
   if (content.length) node.content = content;
   return withParagraphMarks(node, ctx, kind);

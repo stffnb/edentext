@@ -172,6 +172,9 @@ export type Style = {
   // 1–5 makes it a heading style: assigning it switches the node type (ODF outline level).
   outlineLevel?: number;
   builtin?: boolean;
+  // Nothing uses it and its author keeps it out of the style list (DOCX w:semiHidden, ODF
+  // style:hidden); "show all styles" lists it.
+  hidden?: boolean;
   para: ParaProps;
   text: TextProps;
 };
@@ -265,6 +268,15 @@ export function mergeStoredSheet(stored: unknown): StyleSheet {
   return sheet;
 }
 
+const sorted = (v: unknown): string => JSON.stringify(v, (_, x) => (x && typeof x === 'object' && !Array.isArray(x)
+  ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x));
+// What a style comes to among the built-ins: a file may state what another only inherits,
+// and a heading's keep with next, which is the editor's default.
+function look(base: StyleSheet, style: Style, family: 'paragraph' | 'character'): string {
+  const { para, text } = resolveStyle({ ...base, [family]: { ...base[family], [style.name]: style } }, style.name, family);
+  return sorted({ para: style.outlineLevel ? { keepNext: true, ...para } : para, text, parent: style.parent, next: style.next });
+}
+
 // Another document's styles over this one's (LibreOffice's Load Styles with Overwrite, Word's
 // Organizer): each style the file has replaces the one of its name, or joins. A built-in
 // the file left at its default is not the file's, so this document keeps its own version.
@@ -277,7 +289,8 @@ export function mergeLoadedStyles(into: StyleSheet, from: StyleSheet): { sheet: 
     const own = sheet[family] as Record<string, unknown>;
     const builtin = base[family] as Record<string, unknown>;
     for (const [name, style] of Object.entries(from[family] as Record<string, unknown>)) {
-      if (builtin[name] && JSON.stringify(builtin[name]) === JSON.stringify(style)) continue;
+      if (builtin[name] && (sorted(builtin[name]) === sorted(style)
+        || ((family === 'paragraph' || family === 'character') && look(base, builtin[name] as Style, family) === look(base, style as Style, family)))) continue;
       own[name] = structuredClone(style);
       count++;
     }
@@ -301,7 +314,7 @@ export function styleOrder(sheet: StyleSheet, withAbstract = false, family: Styl
   if (family === 'table' || family === 'list') return []; // no inheritance — listed flat
   const styles = family === 'character' ? sheet.character : sheet.paragraph;
   const rank = new Map((family === 'character' ? CHAR_BUILTINS : BUILTINS).map((b, i) => [b.name, i]));
-  const order = (a: string, b: string) => (rank.get(a) ?? 1e9) - (rank.get(b) ?? 1e9) || a.localeCompare(b);
+  const order = (a: string, b: string) => (rank.get(a) ?? 1e9) - (rank.get(b) ?? 1e9) || a.localeCompare(b, undefined, { numeric: true });
   // A style whose parent is missing from the sheet hangs at the root.
   const parentOf = (n: string) => (styles[n].parent && styles[styles[n].parent!] ? styles[n].parent : null);
   const out: Style[] = [];
@@ -331,9 +344,9 @@ export const GALLERY_HEADING_LEVELS = 5;
 
 // The gallery's slice of styleOrder. A deeper heading the document already uses stays
 // listed, or the block under the caret would show no active style.
-export function visibleStyles(sheet: StyleSheet, showAll = false, current?: string): Style[] {
-  return styleOrder(sheet).filter(
-    (s) => showAll || !s.outlineLevel || s.outlineLevel <= GALLERY_HEADING_LEVELS || s.name === current,
+export function visibleStyles(sheet: StyleSheet, showAll = false, current?: string | null, family: StyleFamily = 'paragraph'): Style[] {
+  return styleOrder(sheet, false, family).filter(
+    (s) => showAll || s.name === current || (!s.hidden && (!s.outlineLevel || s.outlineLevel <= GALLERY_HEADING_LEVELS)),
   );
 }
 

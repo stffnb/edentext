@@ -30,6 +30,7 @@ import { asianLang, cjkDocFont, langSlot, odfFromTag, tagFromOdf, westLang, type
 import { builtinStyleSheet, DEFAULT_STYLE, fontClass, lineMarkAttrs, markLine, resolveStyle, styleLine, type StyleSheet, type TextProps, type ParaProps } from '../styles/styleSheet';
 import type { EmbeddedFont } from '../fonts/embeddedFonts';
 import { HEADING_STYLE_OVERRIDES, HEADING_FONT, HEADING_LEVELS, MAX_HEADING_LEVEL } from '../styles/headings';
+import { isProductStyle } from '../styles/productStyles';
 import {
   TABLE_REGIONS, parseTableLook, regionText, type TableLook, type TableRegion,
 } from '../styles/tableStyles';
@@ -343,31 +344,6 @@ function styleOf(node: TiptapNode): string {
 // Headings reach the handler renamed to CUST_H (injectCustomTypes).
 function isHeadingNode(node: TiptapNode): boolean {
   return node.type === 'heading' || node.type === CUST_H;
-}
-
-// Styles to define in the file: every built-in (Word/LibreOffice always define their
-// standard styles) plus the user styles the document actually references, with their
-// parent chains.
-function usedStyleNames(doc: TiptapNode, sheet: StyleSheet, tocs: TocExport[] = []): Set<string> {
-  const used = new Set<string>();
-  // A style's parent chain, and the style it names as the next one, so its reference resolves.
-  const addChain = (name: string | null | undefined) => {
-    let cur = name;
-    while (cur && sheet.paragraph[cur] && !used.has(cur)) {
-      used.add(cur);
-      addChain(sheet.paragraph[cur].next);
-      cur = sheet.paragraph[cur].parent;
-    }
-  };
-  for (const style of Object.values(sheet.paragraph)) if (style.builtin) addChain(style.name);
-  const walk = (node: TiptapNode) => {
-    if (node.type === 'paragraph' || node.type === 'heading') addChain(styleOf(node));
-    node.content?.forEach(walk);
-  };
-  walk(doc);
-  // An index's rows are styled by the level styles it names, which no paragraph carries.
-  for (const toc of tocs) for (const name of toc.levelStyles ?? []) if (name) addChain(name);
-  return used;
 }
 
 // What odf-kit itself puts on the block, so only a differing style needs a sentinel.
@@ -3276,7 +3252,7 @@ function stripManagedProps(block: string): string {
 // Write the document's named paragraph styles into styles.xml: merge into the blocks
 // odf-kit already emits (Standard, Heading, Heading_20_N), append the rest. The parent
 // chain is preserved, so LibreOffice/Word show them as real, inheriting styles.
-function applyNamedStyles(styles: string, sheet: StyleSheet, used: Set<string>, usedTables: Set<string> = new Set(), usedLists: Set<string> = new Set()): string {
+function applyNamedStyles(styles: string, sheet: StyleSheet, usedTables: Set<string> = new Set(), usedLists: Set<string> = new Set()): string {
   const added: string[] = [];
   // Table styles: ODF's table family carries no banding, so the name is all that travels
   // (the look is baked into the cells). An empty style block is enough to make it real.
@@ -3289,7 +3265,8 @@ function applyNamedStyles(styles: string, sheet: StyleSheet, used: Set<string>, 
   }
   // List styles are their own element, not a style:style family; the referenced ones
   // get their full 10-level definition (there is no parent chain to lean on).
-  for (const name of usedLists) {
+  // One nothing uses stays, as a template's own paragraph style does.
+  for (const name of new Set([...usedLists, ...Object.values(sheet.list ?? {}).filter((l) => !l.builtin).map((l) => l.name)])) {
     const style = sheet.list?.[name];
     if (!style || styles.includes(`<text:list-style style:name="${escapeXml(odfStyleName(name))}"`)) continue;
     added.push(buildNamedListStyleXml(style));
@@ -3297,17 +3274,17 @@ function applyNamedStyles(styles: string, sheet: StyleSheet, used: Set<string>, 
   // Character styles are the same shape, family "text" and text props only.
   for (const style of Object.values(sheet.character ?? {})) {
     const { text } = ownStyleAttrs(style, {}, resolveStyle(sheet, style.name, 'character').text.fontFamily, resolveStyle(sheet, style.name, 'character').text.fontSizePt);
-    if (!Object.keys(text).length && !Object.values(sheet.character).some((c) => c.parent === style.name)) continue;
+    if (!Object.keys(text).length && isProductStyle('character', style.name) && !Object.values(sheet.character).some((c) => c.parent === style.name)) continue;
     const odfName = odfStyleName(style.name);
     if (findAutoStyle(styles, odfName)) continue;
     const attrs: Record<string, string> = {
       'style:name': odfName, 'style:family': 'text', 'style:display-name': escapeXml(style.name),
+      ...(style.hidden ? { 'loext:hidden': 'true' } : {}),
       ...(style.parent && style.parent !== style.name && sheet.character[style.parent] ? { 'style:parent-style-name': odfStyleName(style.parent) } : {}),
     };
     added.push(upsertProps(`${setTagAttrs('<style:style/>', attrs).replace('/>', '>')}</style:style>`, 'text', text));
   }
   for (const style of Object.values(sheet.paragraph)) {
-    if (!used.has(style.name)) continue;
     const odfName = odfStyleName(style.name);
     const { para, text } = ownStyleAttrs(style, style.parent ? resolveStyle(sheet, style.parent, 'paragraph').para : {}, resolveStyle(sheet, style.name, 'paragraph').text.fontFamily, resolveStyle(sheet, style.name, 'paragraph').text.fontSizePt);
     // A heading keeps with the next block in the editor unless it says otherwise itself
@@ -3328,6 +3305,7 @@ function applyNamedStyles(styles: string, sheet: StyleSheet, used: Set<string>, 
     }
     const attrs: Record<string, string> = {
       'style:name': odfName, 'style:family': 'paragraph', 'style:display-name': escapeXml(style.name),
+      ...(style.hidden ? { 'loext:hidden': 'true' } : {}),
     };
     if (style.parent) attrs['style:parent-style-name'] = odfStyleName(style.parent);
     if (style.next) attrs['style:next-style-name'] = odfStyleName(style.next);
@@ -4807,7 +4785,7 @@ function applyBibliographyConfig(odtBytes: Uint8Array, bib: TocExport | undefine
   return rezipOdt(files);
 }
 
-function rewriteStylesXml(odtBytes: Uint8Array, lang: ExportLanguage | null, pageFormat: PageFormat, orientation: Orientation, sheet: StyleSheet, used: Set<string>, usedTables: Set<string> = new Set(), usedLists: Set<string> = new Set(), tabIntervalCm: number = DEFAULT_TAB_INTERVAL_CM, mirrored = false, rtl = false, notes: NoteSettings = DEFAULT_NOTE_SETTINGS, hyphenate = false, pageNumbering: PageNumbering = DEFAULT_PAGE_NUMBERING, decor: PageDecor = EMPTY_PAGE_DECOR, lineNumbering: LineNumbering = DEFAULT_LINE_NUMBERING, lineGrid: LineGrid = DEFAULT_LINE_GRID, gutterCm = 0): Uint8Array {
+function rewriteStylesXml(odtBytes: Uint8Array, lang: ExportLanguage | null, pageFormat: PageFormat, orientation: Orientation, sheet: StyleSheet, usedTables: Set<string> = new Set(), usedLists: Set<string> = new Set(), tabIntervalCm: number = DEFAULT_TAB_INTERVAL_CM, mirrored = false, rtl = false, notes: NoteSettings = DEFAULT_NOTE_SETTINGS, hyphenate = false, pageNumbering: PageNumbering = DEFAULT_PAGE_NUMBERING, decor: PageDecor = EMPTY_PAGE_DECOR, lineNumbering: LineNumbering = DEFAULT_LINE_NUMBERING, lineGrid: LineGrid = DEFAULT_LINE_GRID, gutterCm = 0): Uint8Array {
   const files = unzipSync(odtBytes);
   const stylesBytes = files['styles.xml'];
   if (!stylesBytes) return odtBytes;
@@ -4983,7 +4961,7 @@ function rewriteStylesXml(odtBytes: Uint8Array, lang: ExportLanguage | null, pag
 
   // The document's named paragraph styles (Standard, Heading, Heading_20_N, Title, …)
   // with their parent chain: merged into odf-kit's own blocks, appended when new.
-  styles = applyNamedStyles(styles, sheet, used, usedTables, usedLists);
+  styles = applyNamedStyles(styles, sheet, usedTables, usedLists);
 
   // The document's asian default where its Standard style names none: an East Asian
   // document's Han font, any other the western default.
@@ -7505,7 +7483,7 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
   // Effects first: applyCharacterStyles then clones the style that already carries them.
   const withNamedStyles = applyMarkerStyles(applyCharacterStyles(applyTextEffects(applyParagraphStyles(withParaBoxes))));
   const usedTables = new Set(tableStyleNames.filter((t): t is TableStyleRef => !!t).map(t => t.name));
-  const withStyles = rewriteStylesXml(withNamedStyles, language ?? null, pageFormat, orientation, styles, usedStyleNames(withZones, styles, tocs), usedTables, new Set(listStyleRepoints.filter((n): n is string => !!n)), tabIntervalCm, margins.mirrored === true, rtl, notesSettings, hyphenate, pageNumbering, decor, lineNumbering, lineGrid, gutterOf(margins));
+  const withStyles = rewriteStylesXml(withNamedStyles, language ?? null, pageFormat, orientation, styles, usedTables, new Set(listStyleRepoints.filter((n): n is string => !!n)), tabIntervalCm, margins.mirrored === true, rtl, notesSettings, hyphenate, pageNumbering, decor, lineNumbering, lineGrid, gutterOf(margins));
   const withBib = applyBibliographyConfig(withStyles, tocs.find((t) => t.kind === 'bibliography'));
   const cut = cutZones(withBib, zoneIds.size);
   zoneXml = cut.xml;
