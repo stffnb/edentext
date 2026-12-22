@@ -15,6 +15,7 @@ import { builtinStyleSheet } from '../../src/lib/styles/styleSheet';
 import { Editor, getSchema } from '@tiptap/core';
 import { extensions } from '../../src/lib/editor/extensions';
 import { listNumberAt } from '../../src/lib/editor/extensions/listStyle';
+import { headingNumbers } from '../../src/lib/editor/extensions/outline';
 
 type N = any;
 
@@ -55,6 +56,51 @@ describe('a list label', () => {
     const none = { hanging: null, markerSuffix: null };
     expect(label(doc)).toEqual(none);
     expect((await roundTrips(doc)).map(label)).toEqual([none, none]);
+  });
+});
+
+// A level that shows a fixed text, or nothing, in place of a number.
+describe('a DOCX level without a number', () => {
+  const lvl = (ilvl: number, fmt: string, text: string) => `<w:lvl w:ilvl="${ilvl}"><w:start w:val="1"/><w:numFmt w:val="${fmt}"/><w:lvlText w:val="${text}"/><w:lvlJc w:val="left"/></w:lvl>`;
+  const levels = (...l: [string, string][]) => `<w:abstractNum w:abstractNumId="0">${l.map(([f, t], i) => lvl(i, f, t)).join('')}</w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num>`;
+  const item = (ilvl: number) => numItem(`item ${ilvl}`, `<w:numPr><w:ilvl w:val="${ilvl}"/><w:numId w:val="1"/></w:numPr>`);
+  const saved = async (doc: N, styles?: N) => importDocx(await buildDocx(doc, undefined, 'portrait', undefined, null, 'A4', styles));
+  // Every list's own label, outermost first.
+  const labels = (n: N): N[] => [
+    ...(/List$/.test(n.type) ? [[n.type, n.attrs?.listStyleType ?? null, n.attrs?.chainTop ?? null, n.attrs?.numPrefix ?? '']] : []),
+    ...(n.content ?? []).flatMap(labels)];
+  const none = (text = '') => ['orderedList', 'none', null, text];
+  it.each<[string, [string, string][], N[]]>([
+    ['a fixed text', [['decimal', 'Note:'], ['lowerLetter', '100%']], [none('Note:'), none('100%')]],
+    ['a text of a level without a format', [['none', 'Remark'], ['none', 'Hint']], [none('Remark'), none('Hint')]],
+    ['no text', [['none', ''], ['decimal', '']], [none(), none()]],
+    ['a word as its bullet', [['bullet', 'Note:'], ['bullet', '–']], [none('Note:'), ['bulletList', null, null, '']]],
+    ['a chain below', [['decimal', 'Article'], ['decimal', '%1.%2']], [['orderedList', 'multilevel', 'none', 'Article'], ['orderedList', null, null, '']]],
+  ])('keeps %s in the text and in a cell through two saves', async (_name, given, want) => {
+    const body = item(0) + item(1);
+    const { content } = imported(`${body}<w:tbl><w:tr><w:tc>${body}</w:tc></w:tr></w:tbl><w:p/>`, { numbering: levels(...given) });
+    const shown = (d: N) => labels(d).map(([type, key, top, text]) => [type, type === 'bulletList' ? null : key, top, text]);
+    expect(shown(content)).toEqual([...want, ...want]);
+    const once = (await saved(content)).content;
+    expect([shown(once), shown((await saved(once)).content)]).toEqual([shown(content), shown(content)]);
+  });
+  it('counts on for the level a chain shows below it', async () => {
+    const { content } = imported(item(0) + item(1) + item(2), { numbering: levels(['decimal', '%1.'], ['decimal', 'Item'], ['decimal', '%1.%2.%3.']) });
+    for (const json of [content, (await saved(content)).content]) {
+      const doc = getSchema(extensions).nodeFromJSON(json);
+      const at: N[] = [];
+      doc.descendants((n, pos) => { if (n.type.name === 'paragraph' && n.textContent) at.push(listNumberAt(doc, pos + 1, builtinStyleSheet())); });
+      expect(at).toEqual([{ parts: ['1'], multilevel: true }, null, { parts: ['1', '1', '1'], multilevel: true }]);
+    }
+  });
+  it('labels headings, which count on for the level below', async () => {
+    const style = (n: number) => `<w:style w:type="paragraph" w:styleId="Heading${n}"><w:name w:val="heading ${n}"/><w:pPr><w:numPr><w:ilvl w:val="${n - 1}"/><w:numId w:val="1"/></w:numPr></w:pPr></w:style>`;
+    const head = (n: number) => `<w:p><w:pPr><w:pStyle w:val="Heading${n}"/></w:pPr><w:r><w:t>h${n}</w:t></w:r></w:p>`;
+    const doc = imported([1, 2, 3].map(head).join(''), { numbering: levels(['decimal', 'Chapter'], ['decimal', '%1.%2'], ['none', 'Aside']), styles: [1, 2, 3].map(style).join('') });
+    for (const d of [doc, await saved(doc.content, doc.styles)]) {
+      const pm = getSchema(extensions).nodeFromJSON(d.content);
+      expect([...headingNumbers(pm, d.styles.outline).values()].map((h) => h.label.trim())).toEqual(['Chapter', '1.1', 'Aside']);
+    }
   });
 });
 
