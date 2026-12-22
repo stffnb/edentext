@@ -2687,6 +2687,8 @@ export const PageBreaks = Extension.create({
             // Page each section after the first begins on, in body order — the layer picks
             // a page's header/footer set from it.
             const sectionStartPages: number[] = [];
+            // The sections (1 = the first past the document's own) that open below another's text.
+            const sharedStarts: number[] = [];
             let sectionIndex = 0;
             let sectionFirstPage = 1;
             // First page per section, which is what a numbering restart counts from.
@@ -3381,7 +3383,10 @@ export const PageBreaks = Extension.create({
               // Read after this leaf's own spacer, so the page is the one it really lands on.
               const landedPage = grid.pageAt(leaf.naturalTop + cumulativeShift);
               if (leaf.columnsFragment) fragmentTops.set(leaf.el, leaf.naturalTop + cumulativeShift);
-              if (leaf.sectionStart) sectionStartPages.push(landedPage);
+              if (leaf.sectionStart) {
+                sectionStartPages.push(landedPage);
+                if (i > 0 && grid.pageAt(maxEffectiveBottom - 1) >= landedPage) sharedStarts.push(sectionStartPages.length);
+              }
               if (sided) placeSides(leaf, shiftAtLeafTop, applied);
               cumulativeShift -= droppedShift;
               const rowEl = leaf.tableRow ? leaf.el : leaf.ofRow;
@@ -3449,7 +3454,7 @@ export const PageBreaks = Extension.create({
               }
             }
             return {
-              anchorPages, maxEffectiveBottom, sectionStartPages, blankPages, placements, collapsedTrailing, pageStarts, allStarts, fragmentTops,
+              anchorPages, maxEffectiveBottom, sectionStartPages, sharedStarts, blankPages, placements, collapsedTrailing, pageStarts, allStarts, fragmentTops,
               pageTopBlocks, topCells, sectionInsets, sectionTops, sideShifts, vShifts, tableBands, leavesDebug, placementsDebug, grid,
             };
           }
@@ -3499,7 +3504,7 @@ export const PageBreaks = Extension.create({
           const reserved = reservationFor(placed.anchorPages);
           noteReserves.set(editorView, reserved);
           const {
-            maxEffectiveBottom, sectionStartPages, blankPages, placements, collapsedTrailing, pageStarts, allStarts, fragmentTops,
+            maxEffectiveBottom, sectionStartPages, sharedStarts, blankPages, placements, collapsedTrailing, pageStarts, allStarts, fragmentTops,
             pageTopBlocks, topCells, sectionInsets, sectionTops, sideShifts, vShifts, tableBands, leavesDebug, placementsDebug,
           } = placed;
 
@@ -3734,7 +3739,7 @@ export const PageBreaks = Extension.create({
           // Announced only where the layout differs from the last one: every reader
           // re-reads the whole document from it and writes back what it found, so a pass
           // that lands what the last one did would set the round going again.
-          const announced = `${numPages}:${targetHeight}:${sectionStartPages.join()}:${blankPages.join()}:${placementsKey}:`
+          const announced = `${numPages}:${targetHeight}:${sectionStartPages.join()}:${sharedStarts.join()}:${blankPages.join()}:${placementsKey}:`
             + tableBreakBands.map((b) => `${b.key}@${Math.round(b.closeY)}|${Math.round(b.left)}|${Math.round(b.width)}`).join();
           const round = fieldRounds.get(editorView);
           if (round?.jobs.size && round.raf === null) round.raf = requestAnimationFrame(() => runFieldRound(editorView));
@@ -3744,7 +3749,7 @@ export const PageBreaks = Extension.create({
             lastAnnounced = announced;
             dom.dispatchEvent(new CustomEvent('pm-pagecount', {
               bubbles: true,
-              detail: { numPages, docHeight: targetHeight, tableBreakBands, sectionStartPages, blankPages },
+              detail: { numPages, docHeight: targetHeight, tableBreakBands, sectionStartPages, sharedStarts, blankPages },
             }));
           }
 

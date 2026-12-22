@@ -57,6 +57,7 @@ import DraftBreakLayer from './DraftBreakLayer.svelte';
 import { DEFAULT_LINE_NUMBERING, type LineNumbering } from '../storage/lineNumbering';
 import { DEFAULT_LINE_GRID, type LineGrid } from '../storage/lineGrid';
 import { EMPTY_PAGE_DECOR, type PageDecor } from '../storage/pageDecor';
+  import { lookOf } from '../storage/sectionLook';
 import type { PageVAlign } from '../storage/pageVAlign';
   import Ruler from './Ruler.svelte';
   import VerticalRuler from './VerticalRuler.svelte';
@@ -161,6 +162,8 @@ import type { PageVAlign } from '../storage/pageVAlign';
   // Page each section after the first starts on (pageBreaks reports it); the layer
   // turns it into a per-page set.
   let sectionStartPages = $state<number[]>([]);
+  // Those of them (1 = the first past the document's own) that open below another's text.
+  let sharedStarts = $state<number[]>([]);
   // The blank pages a section's start side inserts (pageBreaks.ts).
   let blankPages = $state<number[]>([]);
   // Where each heading starts, for the running head's chapter field. Only collected
@@ -444,12 +447,31 @@ import type { PageVAlign } from '../storage/pageVAlign';
 
   // The margins a page's own section sets, its first page's where that differs — what
   // every layer drawing against the text area (border, change bars, line numbers) uses.
-  let marginsAt = $derived((page: number): PageMargins => {
-    const i = pageBoxes[page - 1]?.section ?? 0;
+  let marginsAt = $derived((page: number, i = pageBoxes[page - 1]?.section ?? 0): PageMargins => {
     const s = i > 0 ? extraHfSections[i - 1] : null;
     const first = i === 0 ? 1 : sectionStartPages[i - 1] ?? 1;
     return (page === first ? s?.marginsFirst ?? s?.margins : s?.margins) ?? pageMargins;
   });
+
+  // The border, line numbers and direction per section, where a later one has its own
+  // (sectionLook.ts); null leaves every layer to the document's.
+  let looks = $derived.by(() => {
+    const own = extraHfSections.slice(0, Math.max(0, docSections - 1));
+    if (!own.some((s) => s.border != null || s.lineNumbering != null || s.rtl != null)) return null;
+    const doc = { border: pageDecor.border, lineNumbering, rtl: pageRtl };
+    return [doc, ...own.map((s) => lookOf(s, doc))];
+  });
+  let lookAt = $derived((section: number) => looks?.[Math.min(section, looks.length - 1)]);
+  // A page's border is that of the section it starts with, not of one opening further down.
+  let borderAt = $derived((page: number) => {
+    if (!looks) return { border: pageDecor.border, margins: marginsAt(page) };
+    let i = 0;
+    sectionStartPages.forEach((start, k) => {
+      if (start < page || (start === page && !sharedStarts.includes(k + 1))) i = k + 1;
+    });
+    return { border: lookAt(i)!.border, margins: marginsAt(page, i) };
+  });
+  let sectionNumbering = $derived(looks?.some((l) => l.lineNumbering !== lineNumbering) ? looks.map((l) => l.lineNumbering) : null);
 
   // What those pages' body text has to clear, "page|top|bottom", where it is not what
   // the page's section reserves anyway: its margin, or its own zone where that reaches further.
@@ -1609,11 +1631,13 @@ import type { PageVAlign } from '../storage/pageVAlign';
   }
 
   function onPageCount(e: Event) {
-    const detail = (e as CustomEvent<{ numPages: number; docHeight?: number; tableBreakBands?: TableBreakBand[]; sectionStartPages?: number[]; blankPages?: number[] }>).detail;
+    const detail = (e as CustomEvent<{ numPages: number; docHeight?: number; tableBreakBands?: TableBreakBand[]; sectionStartPages?: number[]; sharedStarts?: number[]; blankPages?: number[] }>).detail;
     numPages = detail.numPages;
     if (typeof detail.docHeight === 'number') docHeightDoc = detail.docHeight;
     tableBandsDoc = detail.tableBreakBands ?? [];
     sectionStartPages = detail.sectionStartPages ?? [];
+    const shared = detail.sharedStarts ?? [];
+    if (shared.join() !== sharedStarts.join()) sharedStarts = shared;
     const blank = detail.blankPages ?? [];
     if (blank.join() !== blankPages.join()) blankPages = blank;
     refreshChapterStarts();
@@ -2442,12 +2466,12 @@ import type { PageVAlign } from '../storage/pageVAlign';
       {/if}
       {#if !pageless}
         <PageSheetLayer {pageBoxes} {blankPages} />
-        <PageDecorLayer decor={pageDecor} {pageBoxes} {marginsAt} hfInsets={decorHfInsets} isLeft={leftPageAt} {blankPages} />
+        <PageDecorLayer decor={pageDecor} {borderAt} {pageBoxes} {marginsAt} hfInsets={decorHfInsets} isLeft={leftPageAt} {blankPages} />
         {#if foldMarks}
           <FoldMarkLayer {pageBoxes} />
         {/if}
-        {#if lineNumbering.on}
-          <LineNumberLayer {editor} {tick} {lineNumbering} {pageBoxes} {marginsAt} />
+        {#if lineNumbering.on || sectionNumbering?.some((l) => l.on)}
+          <LineNumberLayer {editor} {tick} {lineNumbering} {sectionNumbering} {pageBoxes} {marginsAt} />
         {/if}
       {/if}
       <ChangeBarLayer {editor} {tick} {pageBoxes} {marginsAt} flat={pageless} />
