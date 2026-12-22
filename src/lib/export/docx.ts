@@ -1816,6 +1816,47 @@ function groupDocxDescriptor(node: TiptapNode): TextBoxDocx {
   return desc;
 }
 
+// About how tall a growing box's content stands: for one in a header or footer, whose
+// rendered height the export never sees (the body's: withRenderedBoxHeights). Half an em
+// a character, so it rather runs over than cuts text off.
+function contentHeightPx(blocks: TiptapNode[] | undefined, widthPx: number): number {
+  let height = 0;
+  for (const b of blocks ?? []) {
+    if (b.type === 'table') {
+      for (const row of b.content ?? []) height += Math.max(0, ...(row.content ?? []).map((c) => contentHeightPx(c.content, widthPx / (row.content?.length || 1))));
+    } else if (b.type !== 'paragraph' && b.type !== 'heading') {
+      height += contentHeightPx(b.content, widthPx - (b.type === 'listItem' ? cmToTwip(LIST_LEFT_STEP_CM) / 15 : 0));
+    } else {
+      const named = resolveStyle(exportSheet, (b.attrs?.styleName as string | null) ?? (b.type === 'heading' ? `Heading ${b.attrs?.level ?? 1}` : DEFAULT_STYLE));
+      const ptOf = (size: unknown): number => (typeof size === 'string' ? (fontSizeToHalfPoints(size) ?? 0) / 2 : 0);
+      const base = ptOf(b.attrs?.fontSize) || named.text.fontSizePt || 12;
+      let size = 0, chars = 0, breaks = 0, picture = 0;
+      for (const c of b.content ?? []) {
+        if (c.type === 'hardBreak') breaks++;
+        else if (c.type === 'image') picture = Math.max(picture, Number(c.attrs?.height) || 0);
+        else {
+          chars += c.text?.length ?? 4;
+          size = Math.max(size, ...(c.marks ?? []).map((m) => ptOf(m.attrs?.fontSize)), 0);
+        }
+      }
+      const px = ((size || base) * 4) / 3;
+      const lines = breaks + Math.max(1, Math.ceil((chars * px * 0.5) / Math.max(px, widthPx)));
+      const lead = String(b.attrs?.lineHeight ?? named.para.lineHeight ?? '');
+      const line = /pt$/.test(lead) ? (parseFloat(lead) * 4) / 3 : px * 1.2 * Math.max(1, parseFloat(lead) || 1);
+      const gap = (k: 'spaceBefore' | 'spaceAfter') => Number(b.attrs?.[k] ?? named.para[k] ?? 0);
+      height += Math.max(lines * line, picture) + ((gap('spaceBefore') + gap('spaceAfter')) * 4) / 3;
+    }
+  }
+  return height;
+}
+
+function growingBoxHeightPx(node: TiptapNode, widthPx: number): number {
+  const a = node.attrs ?? {};
+  const px = (cm: unknown, or: number) => (typeof cm === 'number' && cm >= 0 ? (cm * 96) / 2.54 : or);
+  const all = px(a.paddingCm, (TEXTBOX_PADDING_CM * 96) / 2.54);
+  return Math.ceil(contentHeightPx(node.content, widthPx - 2 * all) + px(a.paddingTopCm, all) + px(a.paddingBottomCm, all));
+}
+
 function textBoxDocxDescriptor(node: TiptapNode): TextBoxDocx {
   const a = node.attrs ?? {};
   const wrapAttr = a.wrap;
@@ -1823,9 +1864,11 @@ function textBoxDocxDescriptor(node: TiptapNode): TextBoxDocx {
   // none draws it across the frame's diagonal.
   const line = isShapeKind(a.shapeKind) && isLineKind(a.shapeKind);
   // Fractional, as the attrs are: a 0.08mm rule is 0.3px, which rounded is no shape at all.
+  const widthPx = typeof a.width === 'number' && a.width > 0 ? a.width : 280;
   return {
-    widthPx: typeof a.width === 'number' && a.width > 0 ? a.width : 280,
-    heightPx: typeof a.height === 'number' && a.height > 0 ? a.height : line ? 0 : 96,
+    widthPx,
+    heightPx: typeof a.height === 'number' && a.height > 0 ? a.height : line ? 0
+      : (a.shapeKind ?? 'textbox') === 'textbox' && node.content?.length ? growingBoxHeightPx(node, widthPx) : 96,
     rotationDeg: typeof a.rotation === 'number' ? a.rotation : 0,
     wrap: wrapAttr === 'left' || wrapAttr === 'right' || wrapAttr === 'topBottom' || wrapAttr === 'through' ? wrapAttr : 'inline',
     offsetCm: typeof a.wrapOffset === 'number' ? a.wrapOffset : null,

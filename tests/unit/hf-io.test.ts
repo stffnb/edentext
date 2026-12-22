@@ -307,3 +307,17 @@ describe('a header frame', () => {
     });
   });
 });
+
+describe('a header box growing with its text', () => {
+  const box = (lines: number, attrs = {}) => ({ type: 'paragraph', content: [{ type: 'textBox', attrs: { width: 200, wrap: 'right', ...attrs },
+    content: Array.from({ length: lines }, () => ({ type: 'paragraph', content: [{ type: 'text', text: 'Short line' }] })) }] });
+  it.each([[1, {}, 15, 40], [8, {}, 120, 190], [1, { height: 60 }, 60, 60]])('goes to DOCX as tall as %i lines, not a default height', async (lines, attrs, least, most) => {
+    const hf = { header: { type: 'doc', content: [box(lines, attrs)] }, footer: null, pageCount: 1 } as never;
+    const doc = { type: 'doc', content: [{ type: 'paragraph' }] };
+    const odt = importOdt(await buildOdt(doc, undefined, 'portrait', hf));
+    const back = importDocx(await buildDocx(odt.content as never, undefined, 'portrait', { header: odt.header, footer: null, pageCount: 1 } as never));
+    const height = (back.header as any).content[0].content[0].attrs.height;
+    expect(height).toBeGreaterThanOrEqual(least);
+    expect(height).toBeLessThanOrEqual(most);
+  });
+});
