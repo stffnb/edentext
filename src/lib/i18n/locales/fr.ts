@@ -1112,7 +1112,6 @@ const fr: Messages = {
     posHorizontal: 'Horizontale',
     posVertical: 'Verticale',
     posFrom: 'Verticale par rapport à',
-    posFromNeedsFree: 'Seulement pour un objet derrière ou devant le texte',
     posNeedsFloat: 'Aligné sur le texte, l’objet suit le texte et n’a pas de position propre',
     fromParagraph: 'Paragraphe',
     fromMargin: 'Marge',

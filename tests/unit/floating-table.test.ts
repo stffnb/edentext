@@ -159,6 +159,30 @@ describe("a floating table's place across the page", () => {
     expect(attrsOf(xmlOf(await buildDocx(spaced)))).toEqual({ ...attrsOf(PPR(place)), leftFromText: '567', rightFromText: '567', topFromText: '0', bottomFromText: '0' });
   });
 
+  // Down the page: the reference on the frame, its y (cm), and what a moved one names.
+  it.each<[string, string | null, number | null, string]>([
+    ['w:vertAnchor="page" w:tblpY="5670"', 'wrapFromPage', 10, 'page'],
+    ['w:vertAnchor="margin" w:tblpY="5670"', 'wrapFromBody', 10, 'margin'],
+    ['w:vertAnchor="margin"', 'wrapFromBody', 0, 'margin'],
+    ['w:tblpY="5670"', 'wrapFromBody', 10, 'margin'],
+    ['w:vertAnchor="text" w:tblpY="5670"', null, 10, 'text'],
+    ['w:vertAnchor="page" w:tblpYSpec="bottom"', null, null, 'text'],
+  ])('%s: counts from %s at %s, over two saves in both formats', async (place, ref, y, anchor) => {
+    const own = `<w:tblpPr w:leftFromText="141" w:rightFromText="141" w:horzAnchor="margin" w:tblpX="567" ${place}/>`;
+    const bytes = docxOf(xmlOf(file('')).replace(/^.*?<w:body>|<\/w:body>.*$/gs, '').replace(/<w:tblpPr[^>]*\/>/, own));
+    const docx = async (d: N) => importDocx(await buildDocx(d)).content as N, odt = async (d: N) => importOdt(await buildOdt(d)).content as N;
+    const read = importDocx(bytes).content as N;
+    for (const d of [read, await docx(read), await docx(await docx(read)), await odt(read), await odt(await odt(read)), await docx(await odt(read))]) {
+      const a = find(d, 'textBox').attrs;
+      expect([['wrapFromPage', 'wrapFromBody'].filter((k) => a[k]).join(), a.wrapOffsetY ?? null]).toEqual([ref ?? '', y]);
+    }
+    expect(attrsOf(xmlOf(await buildDocx(await docx(read))))).toEqual(attrsOf(own));
+    find(read, 'textBox').attrs.wrapOffsetY = 12;
+    const now = attrsOf(xmlOf(await buildDocx(read)));
+    expect(now).toMatchObject({ vertAnchor: anchor, tblpY: String(Math.round(12 * TWIP)) });
+    expect(now.tblpYSpec).toBeUndefined();
+  });
+
   it('stands at its side of the cell it is in, over two saves', async () => {
     for (const [place, align, left] of [['w:tblpXSpec="right"', 'right', 11], ['w:tblpXSpec="center"', 'center', 5.5], ['w:tblpX="567"', null, 1], ['w:tblpX="567" w:tblpXSpec="left"', null, 0]] as const) {
       let bytes = file(`w:horzAnchor="text" ${place}`, { cell: true });

@@ -18,7 +18,7 @@ import { cmToPx } from '../../storage/pageMargins';
 import { changedRanges, type Range } from '../changedRanges';
 import { RECORDING } from './trackChanges';
 import { ySyncPluginKey } from '@tiptap/y-tiptap';
-import { readVerticalMargins, placeFrameSoon, placeInColumn, freeDragX, sinkSideFloat, shiftToOffset, liftBand, bandRise } from './pageBreaks';
+import { readVerticalMargins, placeFrameSoon, placeInColumn, freeDragX, sinkFromPage, shownFromPage, sinkSideFloat, shiftToOffset, liftBand, bandRise } from './pageBreaks';
 import { coordsAt } from './overlay';
 import { arrangeMoves, frameSelectionPlugin, selectedFrames, shiftPickFrame, FrameSelection, deferToGroup, isGroupEvent, type Box, type FrameAlign, type FrameSpread } from '../frameSelection';
 import { withTableDropBar } from './tableMove';
@@ -343,6 +343,7 @@ export function restackFrame(state: EditorState, dispatch: ((tr: Transaction) =>
 export function clearPagePlace(el: HTMLElement): void {
   delete el.dataset.zoneGap;
   delete el.dataset.fromBody;
+  delete el.dataset.pageFloat;
   delete el.dataset.pageX;
   delete el.dataset.pageY;
   delete el.dataset.columnX;
@@ -563,10 +564,29 @@ export function frameOffsets(view: EditorView, pos: number): { x: number; y: num
   const room = cm(Math.max(0, frameRoomPx(el) - w));
   if (free) return { x: freeDragX(view, el, a.wrapOffset), y: typeof a.wrapOffsetY === 'number' ? a.wrapOffsetY : 0, room, free };
   const x = typeof a.wrapOffset === 'number' ? a.wrapOffset : a.wrap === 'right' ? room : a.wrap === 'topBottom' ? cm(cmToPx(room) / 2) : 0;
-  if (typeof a.wrapOffsetY === 'number' || a.wrapFromPage || a.wrapFromBody) return { x, y: typeof a.wrapOffsetY === 'number' ? a.wrapOffsetY : 0, room, free };
-  const block = el.parentElement!, box = block.getBoundingClientRect(), scale = box.width / block.offsetWidth || 1;
+  const paged = countsFromPage(el, a);
+  // Where its place on the page is out of reach (text above it, the sheet's end), the one it shows at.
+  const set = typeof a.wrapOffsetY === 'number' ? a.wrapOffsetY : null;
+  const y = set != null && !paged ? set : shownFloatY(view, el, !paged ? 'paragraph' : a.wrapFromPage ? 'page' : 'margin');
+  return { x, y: set != null && Math.abs(set - y) < 0.05 ? set : y, room, free };
+}
+
+// A float counted anew from `from`, standing where it does; null where only its block can count.
+export function floatFrom(view: EditorView, pos: number, from: 'page' | 'margin' | 'paragraph'): Record<string, unknown> | null {
+  const a = view.state.doc.nodeAt(pos)?.attrs, el = view.nodeDOM(pos);
+  const ref = { wrapFromPage: from === 'page', wrapFromBody: from === 'margin' };
+  if (!a || !['left', 'right', 'topBottom'].includes(a.wrap) || !(el instanceof HTMLElement) || !el.parentElement) return null;
+  if (from !== 'paragraph' && !countsFromPage(el, ref)) return null;
+  return { ...ref, wrapOffsetY: shownFloatY(view, el, from) };
+}
+
+// How far (cm) a float in the text shows below its page's, that page's body's or its block's top.
+export function shownFloatY(view: EditorView, el: HTMLElement, from: 'page' | 'margin' | 'paragraph'): number {
   const rotor = el.querySelector<HTMLElement>('.image-rotor, .textbox-rotor');
-  return { x, y: cm((el.getBoundingClientRect().top - box.top) / scale + (rotor ? Math.max(0, el.offsetHeight - rotor.offsetHeight) / 2 : 0)), room, free };
+  const turn = rotor ? Math.max(0, el.offsetHeight - rotor.offsetHeight) / 2 : 0;
+  const block = el.parentElement!, box = block.getBoundingClientRect(), scale = box.width / block.offsetWidth || 1;
+  const px = from === 'paragraph' ? (el.getBoundingClientRect().top - box.top) / scale : shownFromPage(view, el, from === 'margin');
+  return Math.round(((px + turn) * 2.54 * 1000) / 96) / 1000;
 }
 
 // Where an as-char frame sits against the line (ODF style:vertical-pos/-rel, probed
@@ -598,6 +618,11 @@ export function inlineVerticalAlign(vAlign: unknown, boxHeightPx: number, offset
     default: return '';
   }
 }
+
+// Whether a float's y counts from the page. In a cell or a box "page" is that cell or box, so
+// there it counts from its block as any other.
+const countsFromPage = (d: HTMLElement, a: Record<string, unknown>): boolean =>
+  (a.wrapFromPage === true || a.wrapFromBody === true) && !d.closest('td, th, .textbox-content, .note');
 
 // The offset counts from the anchor block's top, its space above included. Behind text or
 // an earlier frame (the importers sink frames) that part is covered, so the rest is
@@ -633,9 +658,16 @@ export function sinkToOffset(d: HTMLElement, y: unknown): number | null {
 
 // A frame set at its wrapOffsetY, which places the unrotated box: its top lies `turnPx`, half
 // the turn's extra height, below the wrapper's. A side float's lines run beside the offset
-// as Word keeps them (sinkSideFloat).
-export function sinkFrame(d: HTMLElement, attrs: { wrap?: unknown; wrapOffsetY?: unknown; wrapDist?: unknown }, turnPx: number): void {
+// as Word keeps them (sinkSideFloat). One counted from the page is measured on it (sinkFromPage).
+export function sinkFrame(view: EditorView, d: HTMLElement, attrs: { wrap?: unknown; wrapOffsetY?: unknown; wrapDist?: unknown; wrapFromPage?: unknown; wrapFromBody?: unknown }, turnPx: number): void {
   const y = attrs.wrapOffsetY;
+  if (typeof y === 'number' && d.parentElement && countsFromPage(d, attrs)) {
+    d.dataset.pageFloat = String(cmToPx(y) - turnPx);
+    if (!attrs.wrapFromPage) d.dataset.fromBody = '';
+    if (attrs.wrap !== 'topBottom') d.dataset.gapTop = String(gapPx(wrapGap(attrs.wrapDist).top));
+    sinkFromPage(view, d);
+    return;
+  }
   const gap = sinkToOffset(d, typeof y === 'number' && turnPx > 0 ? Math.max(0, y - (turnPx * 2.54) / 96) : y);
   if (gap === null || (attrs.wrap !== 'left' && attrs.wrap !== 'right')) return;
   d.dataset.sinkGap = String(gap);
@@ -1630,7 +1662,7 @@ export class ImageView {
   private sinkToOffset(): void {
     if (this.isFree() || this.attrWrap() === 'inline' || this.pastZone()) return;
     const turn = ((parseFloat(this.dom.style.height) || 0) - (parseFloat(this.rotor.style.height) || 0)) / 2;
-    sinkFrame(this.dom, { ...this.node.attrs, wrap: this.attrWrap() }, turn);
+    sinkFrame(this.view, this.dom, { ...this.node.attrs, wrap: this.attrWrap() }, turn);
   }
 
   // Drag an image to re-anchor it live to the text position under the cursor (text

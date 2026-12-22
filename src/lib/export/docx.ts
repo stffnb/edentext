@@ -5213,7 +5213,7 @@ function emitFloatingTables(
 }
 
 // The frame's place as w:tblpPr: the x either an offset or the side it takes, the y
-// counted from the page or from the text it rides, and the wrap gap on both sides.
+// counted from the page, its body or the text it rides, and the wrap gap on both sides.
 function tableFloatOptions(box: TiptapNode): ITableFloatOptions {
   const a = box.attrs ?? {};
   const g = wrapGap(a.wrapDist);
@@ -5223,7 +5223,7 @@ function tableFloatOptions(box: TiptapNode): ITableFloatOptions {
     ...(x != null
       ? { absoluteHorizontalPosition: cmToTwip(x) }
       : { relativeHorizontalPosition: a.wrap === 'right' ? RelativeHorizontalPosition.RIGHT : RelativeHorizontalPosition.LEFT }),
-    verticalAnchor: a.wrapFromPage === true ? TableAnchorType.PAGE : TableAnchorType.TEXT,
+    verticalAnchor: a.wrapFromPage === true ? TableAnchorType.PAGE : a.wrapFromBody === true ? TableAnchorType.MARGIN : TableAnchorType.TEXT,
     absoluteVerticalPosition: cmToTwip(typeof a.wrapOffsetY === 'number' ? a.wrapOffsetY : 0),
     leftFromText: cmToTwip(g.left),
     rightFromText: cmToTwip(g.right),

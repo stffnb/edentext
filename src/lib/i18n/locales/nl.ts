@@ -1113,7 +1113,6 @@ const nl: Messages = {
     posHorizontal: 'Horizontaal',
     posVertical: 'Verticaal',
     posFrom: 'Verticaal ten opzichte van',
-    posFromNeedsFree: 'Alleen voor een kader achter of voor de tekst',
     posNeedsFloat: 'In de tekstregel beweegt het mee met de tekst en heeft het geen eigen positie',
     fromParagraph: 'Alinea',
     fromMargin: 'Marge',

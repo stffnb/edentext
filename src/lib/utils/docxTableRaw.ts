@@ -115,7 +115,7 @@ export function tableRawKeys(table: JsonNode, frame?: Attrs): Record<string, str
   // The table's shading comes out under a cell with none of its own, so clearing one drops it.
   const bare = (table.content ?? []).some((row) => row.content?.some((c) =>
     !c.attrs?.backgroundColor && !normalizeTableRaw('cell', c.attrs?.docxRaw)?.some((e) => e.n === 'shd' || e.n === 'gridGap')));
-  return { tblpPr: place(frame, ['wrap', 'wrapOffset', 'wrapFromPage', 'wrapOffsetY']), tblOverlap: frame ? 'frame' : '',
+  return { tblpPr: place(frame, ['wrap', 'wrapOffset', 'wrapFromPage', 'wrapOffsetY', ...(frame?.wrapFromBody ? ['wrapFromBody'] : [])]), tblOverlap: frame ? 'frame' : '',
     tblW: plain(table.attrs?.autofit), shd: `${plain(table.attrs?.tableStyle)}|${bare}` };
 }
 export function rowRawKeys(row: JsonNode, table: Attrs): Record<string, string> {

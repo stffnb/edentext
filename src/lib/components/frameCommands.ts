@@ -6,7 +6,7 @@ import type { Node as PMNode } from '@tiptap/pm/model';
 import type { EditorView } from '@tiptap/pm/view';
 import { findTextBox } from '../editor/extensions/textBox';
 import { isPageless, readVerticalMargins } from '../editor/extensions/pageBreaks';
-import { MIN_SIZE_PX, cropOf, cropOffsets, droppedFrameAttrs, frameOffsets, framePx, frameRoomPx, pageContentHeightPx, wrapGap, wrapGapAttr, type WrapGap, type WrapMode } from '../editor/extensions/image';
+import { MIN_SIZE_PX, cropOf, cropOffsets, droppedFrameAttrs, floatFrom, frameOffsets, framePx, frameRoomPx, pageContentHeightPx, wrapGap, wrapGapAttr, type WrapGap, type WrapMode } from '../editor/extensions/image';
 import { t } from '../i18n/i18n.svelte';
 import { parseDecimal } from '../i18n/number';
 import { lengthAttrs, parseLength, withUnit } from '../i18n/lengthUnit.svelte';
@@ -302,13 +302,12 @@ export function shownFrameOffsets(editor: Editor | null): { x: number; y: number
   return f && editor ? frameOffsets(editor.view, f.pos) : null;
 }
 // The Position menu: anchor and reference over the two offsets, in one grid (toolbar/MenuFields.svelte).
-// A frame in the line has no offsets; only one behind or in front of the text picks its reference,
-// since a float stands in its text's flow, below its anchor's line whatever a page offset says.
+// A frame in the line has no offsets, one anchored to its page no other reference.
 export function positionFields(editor: Editor | null, kind: FrameKind): MenuField[] {
   const place = selectedFrame(editor);
   const anchor = place ? frameAnchor(place.node.attrs) : 'char';
   const offsets = place ? shownFrameOffsets(editor) : null;
-  const fromFree = !!offsets && anchor !== 'page' && place?.node.attrs.wrap === 'through';
+  const picksFrom = !!offsets && anchor !== 'page';
   const offset = (axis: 'x' | 'y', key: 'wrapOffset' | 'wrapOffsetY', label: string): MenuField => ({
     cmd: `framePos-${axis}`, label: withUnit(t().toolbarExpanded.hfField(label)),
     ...lengthAttrs(offsets ? offsets[axis] : null, -100, 100), disabled: !offsets, hint: place ? t().image.posNeedsFloat : undefined,
@@ -318,7 +317,7 @@ export function positionFields(editor: Editor | null, kind: FrameKind): MenuFiel
     { cmd: 'frameAnchor', label: t().image.anchor, value: anchor, disabled: !place,
       options: [['char', t().image.anchorChar], ['paragraph', t().image.anchorPara], ...(kind === 'picture' ? [['page', t().image.anchorPage]] as [string, string][] : [])],
       set: (v: string) => setFrameAnchor(editor, v as FrameAnchor) },
-    { cmd: 'framePos-from', label: t().image.posFrom, value: place ? frameFrom(place.node.attrs) : 'paragraph', disabled: !fromFree, hint: t().image.posFromNeedsFree,
+    { cmd: 'framePos-from', label: t().image.posFrom, value: place ? frameFrom(place.node.attrs) : 'paragraph', disabled: !picksFrom, hint: place ? t().image.posNeedsFloat : undefined,
       options: [['paragraph', t().image.fromParagraph], ['margin', t().image.fromMargin], ['page', t().image.fromPage]],
       set: (v: string) => setFrameFrom(editor, v as FrameFrom) },
     offset('x', 'wrapOffset', t().image.posHorizontal),
@@ -349,7 +348,10 @@ export function setFrameOffset(editor: Editor | null, axis: 'wrapOffset' | 'wrap
 // A new reference keeps the frame where it stands: its offsets are recounted from there.
 export function setFrameFrom(editor: Editor | null, from: FrameFrom): void {
   const f = selectedFrame(editor);
-  if (f && editor && frameFrom(f.node.attrs) !== from) keepInPlace(editor, editor.view, f.pos, { wrapFromPage: from === 'page', wrapFromBody: from === 'margin' });
+  if (!f || !editor || frameFrom(f.node.attrs) === from) return;
+  const float = floatFrom(editor.view, f.pos, from);
+  if (float) setFrameAttrs(editor, float);
+  else if (f.node.attrs.wrap === 'through') keepInPlace(editor, editor.view, f.pos, { wrapFromPage: from === 'page', wrapFromBody: from === 'margin' });
 }
 export function setFrameAnchor(editor: Editor | null, to: FrameAnchor): void {
   const f = selectedFrame(editor), view = editor?.view;

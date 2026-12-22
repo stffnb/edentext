@@ -1113,7 +1113,6 @@ const fa: Messages = {
     posHorizontal: 'افقی',
     posVertical: 'عمودی',
     posFrom: 'عمودی نسبت به',
-    posFromNeedsFree: 'فقط برای قابی که پشت یا جلوی متن است',
     posNeedsFloat: 'در حالت هم‌راستا با متن، همراه متن جابه‌جا می‌شود و موقعیت مستقلی ندارد',
     fromParagraph: 'پاراگراف',
     fromMargin: 'حاشیه',
