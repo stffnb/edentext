@@ -517,7 +517,8 @@ function applyNestedListItems(odtBytes: Uint8Array): Uint8Array {
   if (!content.includes(NLI)) return odtBytes;
   // The sub-list starts its own count, as in the editor: LibreOffice would carry the
   // level's count on from the item's first sub-list — which an item without a label does.
-  files['content.xml'] = strToU8(content.replace(new RegExp(`<text:p\\b[^>]*>\\s*${NLI}#(\\d+)\\s*</text:p>(\\s*<text:list\\b[^>]*>\\s*<text:list-item)`, 'g'), '$2 text:start-value="$1"')
+  // A cell's list has written its start already.
+  files['content.xml'] = strToU8(content.replace(new RegExp(`<text:p\\b[^>]*>\\s*${NLI}#(\\d+)\\s*</text:p>(\\s*<text:list\\b[^>]*>\\s*<text:list-item)( text:start-value="\\d+")?`, 'g'), '$2 text:start-value="$1"')
     .replace(new RegExp(`<text:p\\b[^>]*>\\s*${NLI}${NLI}\\s*</text:p>`, 'g'), '').replace(new RegExp(`<text:p\\b[^>]*>\\s*${NLI}\\s*</text:p>(\\s*<text:list\\b[^>]*>\\s*<text:list-item)(?![^>]*start-value)`, 'g'),
     '$1 text:start-value="1"').replace(new RegExp(`<text:p\\b[^>]*>\\s*${NLI}\\s*</text:p>`, 'g'), ''));
   return rezipOdt(files);

@@ -562,6 +562,15 @@ describe('a DOCX numbering replacing levels of its list', () => {
     }
   });
 
+  it('keeps a sub-list\'s start in a table cell', async () => {
+    const cell = `<w:tbl><w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid><w:tr><w:tc>${item(1) + item(1, 1)}</w:tc></w:tr></w:tbl><w:p/>`;
+    let r = imported(cell, { numbering: abs(0, base) + num(1, over(1, lvl(1, 'decimal', '%2)', 4))) }) as N;
+    for (let i = 0; i < 3; i++) {
+      expect(labels(r)).toEqual(['', 'decimal-paren 4']);
+      r = importOdt(await (buildOdt as N)(r.content, ...Array(5).fill(undefined), r.styles));
+    }
+  });
+
   it('applies through paragraph styles, headings and the list style\'s own numbering', () => {
     const pStyle = (id: string) => `<w:pStyle w:val="${id}"/>`;
     const style = (id: string, name: string, numId: number, more = '') =>
