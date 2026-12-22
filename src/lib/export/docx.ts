@@ -60,6 +60,7 @@ import { cellTextFlow } from '../editor/extensions/tableCellAlign';
 import { parseTabStops, type TabAlign } from '../editor/extensions/tabStops';
 import { dropCapChars, normalizeDropCap, type DropCap } from '../editor/extensions/dropCap';
 import { FRAME_PR_KEYS, normalizeFramePr } from '../editor/extensions/paragraphFrame';
+import { placeStyleFlags } from '../styles/docxStyleFlags';
 import { liveRunRaw } from '../utils/docxRunRaw';
 import { paraRawIndents, paraRawPayload, placeParaRaw } from '../editor/extensions/docxParaRaw';
 import { emphasisToWord, isEmphasis, normalizeTextScale, runKerns, type TextEffectAttrs, type W14El } from '../editor/extensions/textEffects';
@@ -3501,9 +3502,9 @@ function placeInRpr(inner: string, els: string): string {
     const there = new RegExp(`<w:${RPR_ORDER[rank]}\\b[^>]*?/>`).exec(out)?.[0];
     // The kept pattern holds the shading's fill; a font hint and a language join the run's own.
     if (there) {
-      if (el.startsWith('<w:shd ')) out = out.replace(there, el);
+      if (el.startsWith('<w:shd ')) out = out.replace(there, () => el);
       const more = /^<w:(?:rFonts|lang)( w:(?:hint|bidi)=)"[^"]*"/.exec(el);
-      if (more && !there.includes(more[1])) out = out.replace(there, there.replace('/>', `${el.slice(el.indexOf(' '))}`));
+      if (more && !there.includes(more[1])) out = out.replace(there, () => there.replace('/>', el.slice(el.indexOf(' '))));
       continue;
     }
     // The w14 effects close the run properties (their marker moves there later).
@@ -5562,12 +5563,16 @@ function applyRawStylesDocx(bytes: Uint8Array, snippets: string[], own: Set<stri
   ]);
   // The default style says so (w:default): a reader falls back to its docDefaults
   // otherwise, and the style's own size and kerning never apply.
-  files['word/styles.xml'] = strToU8(stylesXml
+  stylesXml = stylesXml
     .replace(FACTORY_EXTRAS, (style, id: string) =>
       own.has(id) || new RegExp(`w:val="${id}"`).test(refs) ? style : '')
     .replace(/<w:style w:type="(?:paragraph|character)"(?= w:styleId="([^"]*)")/g, (tag, id: string) => (custom.has(id) ? `${tag} w:customStyle="1"` : tag))
     .replace('<w:style w:type="paragraph" w:styleId="Normal">', '<w:style w:type="paragraph" w:default="1" w:styleId="Normal">')
-    .replace('</w:styles>', snippets.join('') + '</w:styles>'));
+    .replace('</w:styles>', snippets.join('') + '</w:styles>');
+  const para = (name: string) => docxStyleId(name), char = (name: string) => docxCharStyleId(name);
+  for (const st of Object.values(exportSheet.paragraph)) stylesXml = placeStyleFlags(stylesXml, 'paragraph', para(st.name), st.docx, char);
+  for (const st of Object.values(exportSheet.character ?? {})) stylesXml = placeStyleFlags(stylesXml, 'character', char(st.name), st.docx, para);
+  files['word/styles.xml'] = strToU8(stylesXml);
   const out: Record<string, [Uint8Array, { level: 6 }]> = {};
   for (const [path, data] of Object.entries(files)) out[path] = [data, { level: 6 }];
   return zipSync(out);

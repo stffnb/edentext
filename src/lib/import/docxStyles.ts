@@ -7,6 +7,7 @@ import { isTextAnimation, isTextCombine, type TextAnimation, type TextCombine } 
 import { mergeParaRaw, readParaRaw, withoutUsualParaRaw } from '../editor/extensions/docxParaRaw';
 import { emphasisFromWord, RAW_OF, type CapsMode, type Emphasis, type Relief, type TextGlow, type TextOutline, type TextShadow, type W14El } from '../editor/extensions/textEffects';
 import { readW14Effects, W14 } from '../utils/w14Effects';
+import { readStyleFlags, type DocxStyleFlags } from '../styles/docxStyleFlags';
 import { mergeRunRaw, readRunRaw } from '../utils/docxRunRaw';
 import { mergeFeatures } from '../utils/fontFeatures';
 import { asianLang } from '../storage/documentLanguage';
@@ -375,6 +376,7 @@ export class DocxStyles {
   private ownKeepLines = new Map<string, boolean>(); // style's own w:pPr/w:keepLines
   private hidden = new Set<string>(); // styles kept out of the style list (w:semiHidden, w:hidden)
   private custom = new Set<string>(); // styles marked w:customStyle
+  private styleEls = new Map<string, Element>();
   private linked = new Set<string>(); // styles that are one half of a w:link pair
   private ownBreakBefore = new Map<string, boolean>(); // style's own w:pPr/w:pageBreakBefore
   private ownBidi = new Map<string, boolean>(); // style's own w:pPr/w:bidi
@@ -456,6 +458,7 @@ export class DocxStyles {
       if (['semiHidden', 'hidden'].some((n) => { const el = firstChild(style, n); return el && toggle(el); })) this.hidden.add(id);
       if (/^(1|true|on)$/.test(style.getAttributeNS(W, 'customStyle') ?? '')) this.custom.add(id);
       if (firstChild(style, 'link')) this.linked.add(id);
+      if (!areaId) this.styleEls.set(id, style);
       this.next.set(id, firstChild(style, 'next') ? wVal(firstChild(style, 'next')!) : null);
       this.ownRun.set(id, parseRunProps(firstChild(style, 'rPr'), this.colorOf));
       if (style.getAttributeNS(W, 'type') === 'paragraph' && (style.getAttributeNS(W, 'default') === '1' || style.getAttributeNS(W, 'default') === 'true')) {
@@ -1066,6 +1069,12 @@ export class DocxStyles {
 
   isHidden(styleId: string): boolean {
     return this.hidden.has(styleId);
+  }
+
+  // What it says of itself that the editor does not use (docxStyleFlags.ts).
+  flags(styleId: string, linked: (id: string) => string | undefined): DocxStyleFlags | null {
+    const el = this.styleEls.get(styleId);
+    return el ? readStyleFlags(el, linked) : null;
   }
 
   // A character style that is only a paragraph style's other half ("Heading 1 Char").

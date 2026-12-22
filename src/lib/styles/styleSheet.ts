@@ -4,6 +4,7 @@
 // style and two property groups. Resolution walks the parent chain (nearer wins); direct
 // formatting on the block or run still overrides the result.
 
+import type { DocxStyleFlags } from './docxStyleFlags';
 import { builtinTableStyles, tableStyleCss, type TableStyle } from './tableStyles';
 import { outlineCss, type OutlineNumbering } from './outlineNumbering';
 import { builtinListStyles, type ListStyle } from './listStyles';
@@ -177,6 +178,8 @@ export type Style = {
   // Nothing uses it and its author keeps it out of the style list (DOCX w:semiHidden, ODF
   // style:hidden); "show all styles" lists it.
   hidden?: boolean;
+  // Aliases, link, autoRedefine and locked of a DOCX style, written back to DOCX only.
+  docx?: DocxStyleFlags;
   para: ParaProps;
   text: TextProps;
 };

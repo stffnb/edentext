@@ -175,7 +175,7 @@ const TABLE: Record<string, Row> = {
   },
   style: {
     equivalent: 'basedOn@,val',
-    silent: 'aliases@,val link@,val autoRedefine hidden locked',
+    silent: 'hidden',
     meaningless: 'uiPriority@,val personal personalCompose personalReply rsid@,val',
     untested: 'name@,val',
   },
@@ -261,7 +261,7 @@ const EVERYWHERE = /@theme|Theme$|@cstheme$|@(shadow|frame)$|cnfStyle|@rsid|(Cha
 const OTHER_SIDES = /(Borders|Bdr|Mar)\/(left|bottom|right|insideV|tr2bl)@(color|sz|space|w|type)$/;
 
 // Where an attribute only counts with real properties of its own document.
-const OWN = { 'rStyle@val': 'Char', 'pStyle@val': 'Custom', 'spacing@val': '15', 'numId@val': '1', 'ilvl@val': '1', 'position@val': '6', 'w@val': '80', 'kern@val': '28', 'fitText@val': '1400', 'tblStyle@val': 'TableGrid' };
+const OWN = { 'rStyle@val': 'Char', 'link@val': 'Char', 'pStyle@val': 'Custom', 'spacing@val': '15', 'numId@val': '1', 'ilvl@val': '1', 'position@val': '6', 'w@val': '80', 'kern@val': '28', 'fitText@val': '1400', 'tblStyle@val': 'TableGrid' };
 
 const names = (list: string) => list.split(' ').filter(Boolean).flatMap((entry) => {
   const [el, attrs] = entry.split('@');

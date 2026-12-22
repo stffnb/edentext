@@ -2045,6 +2045,8 @@ function collectStyleSheet(ctx: Ctx): StyleSheet {
     if (contextual !== ctx.styles.paragraphContextualSpacing(parentId)) style.para.contextualSpacing = contextual;
     const level = /^Heading (\d+)$/.exec(name);
     if (level) style.outlineLevel = Number(level[1]);
+    const flags = ctx.styles.flags(id, (other) => ctx.charStyleNames.get(other));
+    if (flags) style.docx = flags;
     sheet.paragraph[name] = style;
   }
   // w:docDefaults alone can carry the body font (a file need not declare a default
@@ -2078,7 +2080,8 @@ function collectStyleSheet(ctx: Ctx): StyleSheet {
     if (above.textCombine && !own.textCombine) text.textCombine = false;
     if (above.textRotation && !own.textRotation) text.textRotation = 0;
     setRunRaw(text, runRawBeyond(own.docxRunRaw, above.docxRunRaw));
-    sheet.character[name] = { name, parent: parent !== name ? parent : null, next: null, builtin: builtin?.builtin, ...(ctx.styles.isHidden(id) && !builtin && !ctx.usedCharStyles.has(id) ? { hidden: true } : {}), para: {}, text };
+    const flags = ctx.styles.flags(id, (other) => ctx.styleNames.get(other));
+    sheet.character[name] = { name, ...(flags ? { docx: flags } : {}), parent: parent !== name ? parent : null, next: null, builtin: builtin?.builtin, ...(ctx.styles.isHidden(id) && !builtin && !ctx.usedCharStyles.has(id) ? { hidden: true } : {}), para: {}, text };
   }
   const usedLists = new Set(ctx.usedListStyles.values());
   const loose = ctx.styles.namedNumberingStyles().filter(({ id, name }) => !usedLists.has(name) && (sheet.list[name] || isOwnDocxStyle('list', name, ctx.styles.isCustom(id))));
