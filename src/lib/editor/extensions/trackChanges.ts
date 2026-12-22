@@ -237,7 +237,7 @@ export function revisions(doc: PMNode): Revision[] {
 
 // Whether a step can bring a change into a document that had none: content or a mark
 // carrying review markup, or a revision attribute. A step type unknown here can.
-const REVIEW_MARKS = new Set(['insertion', 'deletion', 'formatChange', 'symbol']);
+const REVIEW_MARKS = new Set(['insertion', 'deletion', 'formatChange']);
 const reviewed = (node: PMNode) => !!(node.attrs.revMark || node.attrs.revFormat) || node.marks.some((m) => REVIEW_MARKS.has(m.type.name));
 function addsReview(step: Step): boolean {
   if (step instanceof ReplaceStep || step instanceof ReplaceAroundStep) {
@@ -964,7 +964,7 @@ export const TrackChanges = Extension.create<{ recording: () => boolean; author:
 // what settling removes (a struck word selected to reuse it), the text stays.
 export function copiedSlice(slice: Slice, original: boolean): Slice {
   const gone = original ? 'insertion' : 'deletion';
-  const markup = new Set(['insertion', 'deletion', 'formatChange', 'symbol']);
+  const markup = new Set(['insertion', 'deletion', 'formatChange']);
   const clean = (fragment: Fragment, drop: boolean): Fragment => {
     const out: PMNode[] = [];
     fragment.forEach((node) => {
