@@ -141,6 +141,16 @@ describe('list level indents', () => {
       expect(nested).toBeCloseTo(two, 2);
     }
   });
+  it('stay on a sub-list when the document is edited, unlike a paragraph\'s in an item', () => {
+    const text = (t: string, attrs = {}) => ({ type: 'paragraph', attrs, content: [{ type: 'text', text: t }] });
+    const list = (indent: number, ...content: N[]) => ({ type: 'orderedList', attrs: { indent }, content: [{ type: 'listItem', content }] });
+    const editor = new Editor({ element: document.createElement('div'), extensions, content: { type: 'doc', content: [list(0.5, text('a', { indent: 2 }), list(-0.6, text('b')))] } });
+    editor.commands.insertContentAt(3, 'x');
+    const doc = editor.getJSON() as N;
+    expect(levels({ content: doc.content.map((n: N) => ({ ...n, type: 'bulletList' })) })).toEqual([0.5, -0.6]);
+    expect(doc.content[0].content[0].content[0].attrs.indent).toBeNull();
+    editor.destroy();
+  });
   it('leave an ordinary list unindented in both formats', async () => {
     const plain = { type: 'doc', content: [{ type: 'bulletList', content: [item('one', { type: 'bulletList', content: [item('nested')] })] }] };
     for (const back of await roundTrips(plain)) expect(levels(back)).toEqual([null, null]);
