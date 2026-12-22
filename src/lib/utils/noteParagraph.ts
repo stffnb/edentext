@@ -5,7 +5,7 @@
 export const NOTE_PARA_ATTRS = [
   'textAlign', 'spaceBefore', 'spaceAfter', 'lineHeight', 'contextualSpacing', 'indent', 'indentFirst', 'indentRight',
   'tabStops', 'keepNext', 'keepLines', 'widowControl', 'dir',
-  'backgroundColor', 'borderTop', 'borderRight', 'borderBottom', 'borderLeft', 'borderPadding', 'borderJoin',
+  'backgroundColor', 'borderTop', 'borderRight', 'borderBottom', 'borderLeft', 'borderPadding', 'borderJoin', 'docxParaRaw',
 ] as const;
 
 type Attrs = Record<string, unknown>;

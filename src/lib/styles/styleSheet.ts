@@ -67,6 +67,8 @@ export type ParaProps = {
   // A DOCX paragraph frame (w:framePr) the style states, kept verbatim and written back
   // to DOCX only; children inherit it. Not drawn (paragraphFrame.ts).
   framePr?: FramePr;
+  // The style's own DOCX properties nobody draws (docxParaRaw.ts), written back to DOCX only.
+  docxParaRaw?: string;
 };
 
 export type TextProps = {

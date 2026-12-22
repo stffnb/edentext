@@ -4,6 +4,7 @@ import type { TabAlign, TabStop } from '../editor/extensions/tabStops';
 import { FRAME_PR_KEYS, normalizeFramePr, type FramePr } from '../editor/extensions/paragraphFrame';
 import { isBidiEmbed, type BidiEmbed } from '../utils/bidiEmbed';
 import { isTextAnimation, isTextCombine, type TextAnimation, type TextCombine } from '../utils/eastAsianLayout';
+import { mergeParaRaw, readParaRaw, withoutUsualParaRaw } from '../editor/extensions/docxParaRaw';
 import { emphasisFromWord, RAW_OF, type CapsMode, type Emphasis, type Relief, type TextGlow, type TextOutline, type TextShadow, type W14El } from '../editor/extensions/textEffects';
 import { readW14Effects, W14 } from '../utils/w14Effects';
 import { mergeFeatures } from '../utils/fontFeatures';
@@ -383,6 +384,8 @@ export class DocxStyles {
   private ownBidi = new Map<string, boolean>(); // style's own w:pPr/w:bidi
   private defaultsBidi: boolean | null = null; // docDefaults w:pPrDefault/w:bidi
   private ownTabs = new Map<string, Element>(); // style's own w:pPr/w:tabs
+  private ownParaRaw = new Map<string, string>(); // style's own properties nobody draws (docxParaRaw.ts)
+  private defaultsParaRaw: string | null = null; // docDefaults' ones
   private ownFrame = new Map<string, FramePr>(); // style's own w:pPr/w:framePr, its attributes
   private ownCellMar = new Map<string, Element>(); // table style's own w:tblPr/w:tblCellMar
   private ownBidiVisual = new Map<string, Element>(); // table style's own w:tblPr/w:bidiVisual
@@ -441,6 +444,7 @@ export class DocxStyles {
       if (ddSp) this.defaultsSpacing = readSpacing(ddSp);
       const ddWc = pPr ? firstChild(pPr, 'widowControl') : null;
       if (ddWc) this.defaultsWidow = toggle(ddWc);
+      this.defaultsParaRaw = readParaRaw(pPr);
     }
     this.readStyles(Array.from(doc.getElementsByTagNameNS(W, 'style')));
     // A file flagging no default style means the one Word names "Normal".
@@ -494,6 +498,8 @@ export class DocxStyles {
       const frame = ppr && firstChild(ppr, 'framePr');
       const framePr = frame && normalizeFramePr(Object.fromEntries(FRAME_PR_KEYS.map((k) => [k, frame.getAttributeNS(W, k)])));
       if (framePr) this.ownFrame.set(id, framePr);
+      const raw = readParaRaw(ppr);
+      if (raw) this.ownParaRaw.set(id, raw);
       const ind = ppr && firstChild(ppr, 'ind');
       if (ind) {
         const left = parseInt(ind.getAttributeNS(W, 'left') ?? ind.getAttributeNS(W, 'start') ?? '', 10);
@@ -815,6 +821,19 @@ export class DocxStyles {
     const base = this.paragraphTabs(this.basedOn.get(styleId) ?? null, seen);
     const own = this.ownTabs.get(styleId);
     return own ? applyTabs(base, own) : base;
+  }
+
+  // The carried properties of the style's chain and docDefaults (docxParaRaw.ts); `own` those
+  // the style states beyond its parents, docDefaults' going with the default style.
+  paragraphRaw(styleId: string | null | undefined, seen = new Set<string>()): string | null {
+    if (!styleId || seen.has(styleId)) return this.defaultsParaRaw;
+    seen.add(styleId);
+    return mergeParaRaw(this.paragraphRaw(this.basedOn.get(styleId) ?? null, seen), this.ownParaRaw.get(styleId) ?? null);
+  }
+  paragraphOwnRaw(styleId: string): string | null {
+    const above = this.paragraphRaw(this.basedOn.get(styleId) ?? null, new Set([styleId]));
+    const own = withoutUsualParaRaw(this.ownParaRaw.get(styleId) ?? null, above);
+    return styleId === this.defaultParaStyle ? mergeParaRaw(this.defaultsParaRaw, own) : own;
   }
 
   // The style's own paragraph frame (w:framePr), as the file states it.

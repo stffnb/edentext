@@ -37,48 +37,34 @@ const TABLE: Record<string, Row> = {
     meaningless: 'rPrChange',
   },
   pPr: {
-    equivalent: 'numPr pBdr tabs spacing@beforeLines,beforeAutospacing,afterLines,afterAutospacing ind@start,startChars,end,endChars jc@,val rPr',
-    visible: 'suppressLineNumbers shd@val,color snapToGrid mirrorIndents textDirection@,val',
-    rare: 'pBdr/bar@val,color,sz,space kinsoku wordWrap overflowPunct topLinePunct autoSpaceDE autoSpaceDN adjustRightInd suppressOverlap textAlignment@,val ' +
-      'textboxTightWrap@,val',
+    equivalent: 'snapToGrid numPr pBdr tabs spacing@beforeLines,beforeAutospacing,afterLines,afterAutospacing ind@start,startChars,end,endChars jc@,val rPr',
     meaningless: 'divId@,val pPrChange',
     untested: 'tabs/tab@val,pos',
   },
   'pPr:style': {
-    equivalent: 'numPr pBdr tabs spacing@beforeLines,beforeAutospacing,afterLines,afterAutospacing ind@start,startChars,end,endChars jc@,val',
-    visible: 'suppressLineNumbers pBdr/between@val,color,sz,space shd@val,color snapToGrid ind@leftChars,rightChars,hangingChars,firstLineChars mirrorIndents ' +
-      'textDirection@,val',
-    silent: 'suppressAutoHyphens',
-    rare: 'pStyle@,val pBdr/bar@val,color,sz,space kinsoku wordWrap overflowPunct topLinePunct autoSpaceDE autoSpaceDN adjustRightInd suppressOverlap ' +
-      'textAlignment@,val textboxTightWrap@,val',
+    equivalent: 'snapToGrid numPr pBdr tabs spacing@beforeLines,beforeAutospacing,afterLines,afterAutospacing ind@start,startChars,end,endChars jc@,val',
+    rare: 'pStyle@,val',
     meaningless: 'divId@,val pPrChange',
     untested: 'tabs/tab@val,pos',
   },
   'pPr:cell': {
-    equivalent: 'pStyle@,val numPr pBdr tabs spacing@beforeLines,beforeAutospacing,afterLines,afterAutospacing ind@start,startChars,end,endChars jc@,val rPr',
-    visible: 'suppressLineNumbers shd@val,color snapToGrid mirrorIndents textDirection@,val',
-    rare: 'pBdr/bar@val,color,sz,space kinsoku wordWrap overflowPunct topLinePunct autoSpaceDE autoSpaceDN adjustRightInd suppressOverlap textAlignment@,val ' +
-      'textboxTightWrap@,val sectPr',
+    equivalent: 'snapToGrid pStyle@,val numPr pBdr tabs spacing@beforeLines,beforeAutospacing,afterLines,afterAutospacing ind@start,startChars,end,endChars jc@,val rPr',
+    rare: 'sectPr',
     meaningless: 'divId@,val pPrChange',
     untested: 'tabs/tab@val,pos',
   },
   'pPr:note': {
-    equivalent: 'pBdr tabs spacing@beforeLines,beforeAutospacing,afterLines,afterAutospacing ind@start,startChars,end,endChars,leftChars,rightChars,hangingChars,firstLineChars jc@,val rPr',
-    visible: 'framePr@dropCap,lines,w,h,vSpace,hSpace,wrap,hAnchor,vAnchor,x,xAlign,y,yAlign,hRule,anchorLock numPr pBdr/between@val,color,sz,space shd@val,color ' +
-      'suppressAutoHyphens snapToGrid mirrorIndents textDirection@,val',
-    rare: 'pageBreakBefore suppressLineNumbers pBdr/bar@val,color,sz,space kinsoku wordWrap overflowPunct topLinePunct autoSpaceDE autoSpaceDN adjustRightInd ' +
-      'suppressOverlap textAlignment@,val textboxTightWrap@,val outlineLvl@,val sectPr',
+    equivalent: 'snapToGrid pBdr tabs spacing@beforeLines,beforeAutospacing,afterLines,afterAutospacing ind@start,startChars,end,endChars,leftChars,rightChars,hangingChars,firstLineChars jc@,val rPr',
+    visible: 'framePr@dropCap,lines,w,h,vSpace,hSpace,wrap,hAnchor,vAnchor,x,xAlign,y,yAlign,hRule,anchorLock numPr',
+    rare: 'pageBreakBefore outlineLvl@,val sectPr',
     meaningless: 'divId@,val pPrChange',
     untested: 'tabs/tab@val,pos',
   },
   // What it draws goes onto the cells' paragraphs.
   'pPr:tableStyle': {
-    equivalent: 'pBdr tabs spacing@beforeLines,beforeAutospacing,afterLines,afterAutospacing,line ind@start,startChars,end,endChars jc@,val contextualSpacing',
-    visible: 'suppressLineNumbers pBdr/between@val,color,sz,space shd@val,color snapToGrid ind@leftChars,rightChars,hangingChars,firstLineChars mirrorIndents ' +
-      'textDirection@,val pageBreakBefore',
-    silent: 'suppressAutoHyphens',
-    rare: 'pStyle@,val numPr outlineLvl@,val pBdr/bar@val,color,sz,space kinsoku wordWrap overflowPunct topLinePunct autoSpaceDE autoSpaceDN adjustRightInd suppressOverlap ' +
-      'textAlignment@,val textboxTightWrap@,val',
+    equivalent: 'snapToGrid pBdr tabs spacing@beforeLines,beforeAutospacing,afterLines,afterAutospacing,line ind@start,startChars,end,endChars jc@,val contextualSpacing',
+    visible: 'ind@leftChars,rightChars,hangingChars,firstLineChars pageBreakBefore',
+    rare: 'pStyle@,val numPr outlineLvl@,val',
     meaningless: 'divId@,val pPrChange',
     untested: 'tabs/tab@val,pos',
   },

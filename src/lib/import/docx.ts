@@ -26,6 +26,7 @@ import { cropOf, fitInlineImage, framePx, stackRank, wrapGap, wrapGapAttr, type 
 import { TEXTBOX_PADDING_CM, boxTextWidthCm } from '../editor/extensions/textBox';
 import { letters, normalizeDropCap, type DropCap } from '../editor/extensions/dropCap';
 import { FRAME_PR_KEYS, normalizeFramePr } from '../editor/extensions/paragraphFrame';
+import { mergeParaRaw, paraRawBeyond, paraRawPayload, readParaRaw, withoutParaRaw, withoutUsualParaRaw } from '../editor/extensions/docxParaRaw';
 import { formatTabStops } from '../editor/extensions/tabStops';
 import { firstLineCm, leftCm, rightCm } from '../editor/extensions/indent';
 import { noteIndentPair, noteMarkHangs, noteParaAttrs, ownNoteIndent } from '../utils/noteParagraph';
@@ -2028,6 +2029,10 @@ function collectStyleSheet(ctx: Ctx): StyleSheet {
     // inherit it through the parent chain.
     const frame = ctx.styles.paragraphOwnFramePr(id);
     if (frame) style.para.framePr = frame;
+    // Properties nobody draws go along (docxParaRaw.ts); a between line the export draws from
+    // the top one does not.
+    const raw = withoutParaRaw(ctx.styles.paragraphOwnRaw(id), stylePara(ctx, id).borderJoin === false && style.para.borderTop ? ['pBdr/between'] : []);
+    if (raw) style.para.docxParaRaw = raw;
     const contextual = ctx.styles.paragraphContextualSpacing(id);
     if (contextual !== ctx.styles.paragraphContextualSpacing(parentId)) style.para.contextualSpacing = contextual;
     const level = /^Heading (\d+)$/.exec(name);
@@ -2258,6 +2263,8 @@ function convertParagraph(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault:
     const frame = ctx.styles.paragraphFramePr(styleId);
     if (frame) attrs.framePr = frame;
   }
+  const raw = paragraphRawOf(ppr, ctx, kind, styled ? styleId : null, styleId, attrs);
+  if (raw) attrs.docxParaRaw = raw;
   const baseRun = ctx.styles.paragraphRun(styleId);
   const name = styleId && kind === 'body' ? ctx.styleNames.get(styleId) : undefined;
   // A block that cannot carry its style's name — one in a cell or a text box — has to
@@ -2368,6 +2375,21 @@ function convertParagraph(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault:
   if (Object.keys(attrs).length) node.attrs = attrs;
   if (content.length) node.content = content;
   return node;
+}
+
+// The properties nobody draws (docxParaRaw.ts) a block carries: its own, over its style's where
+// it has no style name, less what the default style it is written in gives. The character
+// indents, the grid and the hyphenation of its own are attributes; a style's stay in the style.
+function paragraphRawOf(ppr: Element | null, ctx: Ctx, kind: BlockKind, named: string | null, styleId: string | null, attrs: Record<string, unknown>): string | null {
+  const pBdr = fc(ppr, 'pBdr'), group = pBdr && betweenGroup(pBdr);
+  const direct = withoutParaRaw(readParaRaw(ppr), ['ind', 'suppressAutoHyphens', ...(attrs.snapToGrid === false ? ['snapToGrid'] : []),
+    ...(group?.first && !paraBorderAttr(fc(pBdr, 'top')) ? [] : ['pBdr/between'])]);
+  const above = ctx.styles.paragraphRaw(named ?? styleId);
+  if (named) return withoutUsualParaRaw(direct, above);
+  const base = ctx.styles.base.paragraphRaw(ctx.styles.base.defaultParagraphStyle());
+  const styles = paraRawBeyond(withoutParaRaw(above, ['ind', ...(attrs.snapToGrid === false ? ['snapToGrid'] : [])]), base);
+  // A pattern counts with the field it lies on, which a list item leaves in its style.
+  return withoutUsualParaRaw(paraRawPayload(mergeParaRaw(styles, direct), attrs), base);
 }
 
 // The indents, colored field and rule lines a block without its style's name (a cell's, a
@@ -2958,6 +2980,9 @@ function noteParagraphAttrs(para: Element, ctx: Ctx): Record<string, unknown> {
   if (para.nextElementSibling) around.appendChild(strip(para.nextElementSibling));
   const read = convertParagraph(bare, { ...ctx, usedStyles: new Set(), usedCharStyles: new Set() }, 'body', false).attrs ?? {};
   const { indent, indentFirst, ...attrs } = noteParaAttrs(read);
+  // A note holds no hyphenation or grid switch of its own.
+  const flags = [read.noHyphenation === true && 'suppressAutoHyphens:val=1', read.snapToGrid === false && 'snapToGrid:val=0'].filter(Boolean).join(';');
+  if (flags) attrs.docxParaRaw = mergeParaRaw(read.docxParaRaw as string | null, flags);
   const ind = fc(ppr, 'ind');
   if (!ind) return attrs;
   const styleId = styleIdOf(ppr, ctx);

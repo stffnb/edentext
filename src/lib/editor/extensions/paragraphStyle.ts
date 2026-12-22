@@ -23,7 +23,7 @@ import { setEmptyMark } from '../emptyMark';
 const DIRECT_ATTRS = [
   'textAlign', 'lineHeight', 'spaceBefore', 'spaceAfter', 'fontSize', 'markRun',
   'indent', 'indentChars', 'indentRight', 'indentRightChars', 'indentFirst', 'indentFirstChars',
-  'backgroundColor', 'borderTop', 'borderRight', 'borderBottom', 'borderLeft', 'contextualSpacing', 'dropCap', 'tabStops',
+  'backgroundColor', 'borderTop', 'borderRight', 'borderBottom', 'borderLeft', 'contextualSpacing', 'dropCap', 'tabStops', 'docxParaRaw',
 ];
 
 // A block in these renders by its level alone and carries no style name, so an outline
