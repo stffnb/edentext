@@ -2,7 +2,7 @@
 
 <script lang="ts">
   import {
-    DEFAULT_PAGE_BORDER, DEFAULT_WATERMARK, EMPTY_PAGE_DECOR, PICTURE_MARK_SCALES,
+    DEFAULT_EDGE_CM, DEFAULT_PAGE_BORDER, DEFAULT_WATERMARK, EMPTY_PAGE_DECOR, MAX_EDGE_CM, PICTURE_MARK_SCALES, readBorder,
     type PageBorder, type PageDecor, type PictureMark, type Watermark,
   } from '../storage/pageDecor';
   import { t } from '../i18n/i18n.svelte';
@@ -40,8 +40,13 @@
   }
 
   function patchBorder(next: Partial<PageBorder>) {
-    setBorder({ ...(decor.border ?? DEFAULT_PAGE_BORDER), ...next });
+    setBorder(readBorder({ ...(decor.border ?? DEFAULT_PAGE_BORDER), ...next }));
   }
+
+  const fromEdge = $derived(decor.border?.from === 'page');
+  // The two distances have nothing in common, so each starts at its own default.
+  const measureFrom = (page: boolean) => patchBorder(page
+    ? { from: 'page', paddingCm: DEFAULT_EDGE_CM } : { from: undefined, paddingCm: DEFAULT_PAGE_BORDER.paddingCm });
 
   function patchWatermark(next: Partial<Watermark>) {
     decor = { ...decor, watermark: { ...(decor.watermark ?? DEFAULT_WATERMARK), ...next }, picture: null };
@@ -137,9 +142,25 @@
           value={decor.border?.widthPt ?? DEFAULT_PAGE_BORDER.widthPt} onchange={(e) => patchBorder({ widthPt: num(e) })} />
       </label>
       <label class="row">
-        <span class="grow">{withUnit(t().pageDecor.borderPadding)}</span>
-        <input type="number" {...lengthAttrs(decor.border?.paddingCm ?? DEFAULT_PAGE_BORDER.paddingCm, 0, 5)} disabled={!decor.border}
-          onchange={(e) => { const v = readLength(e.currentTarget); if (v >= 0) patchBorder({ paddingCm: v }); }} />
+        <span class="grow">{t().pageDecor.borderFrom}</span>
+        <select disabled={!decor.border} value={decor.border?.from ?? 'text'} onchange={(e) => measureFrom(e.currentTarget.value === 'page')}>
+          <option value="text">{t().pageDecor.borderFromText}</option>
+          <option value="page">{t().pageDecor.borderFromPage}</option>
+        </select>
+      </label>
+      <label class="row">
+        <span class="grow">{withUnit(fromEdge ? t().pageDecor.borderEdgeDistance : t().pageDecor.borderPadding)}</span>
+        <input type="number" {...lengthAttrs(decor.border?.paddingCm ?? DEFAULT_PAGE_BORDER.paddingCm, 0, fromEdge ? MAX_EDGE_CM : 5)} disabled={!decor.border}
+          onchange={(e) => { const v = readLength(e.currentTarget); if (v >= 0) patchBorder({ paddingCm: fromEdge ? Math.min(v, MAX_EDGE_CM) : v }); }} />
+      </label>
+      <label class="row">
+        <span class="grow">{t().pageDecor.borderPages}</span>
+        <select disabled={!decor.border} value={decor.border?.pages ?? 'all'}
+          onchange={(e) => patchBorder({ pages: e.currentTarget.value === 'all' ? undefined : (e.currentTarget.value as PageBorder['pages']) })}>
+          <option value="all">{t().pageDecor.borderPagesAll}</option>
+          <option value="first">{t().pageDecor.borderPagesFirst}</option>
+          <option value="rest">{t().pageDecor.borderPagesRest}</option>
+        </select>
       </label>
     </fieldset>
 

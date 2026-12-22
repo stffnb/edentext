@@ -34,9 +34,13 @@
   // The border rings the text area, grown by its own padding — where ODF's fo:padding
   // and Word's w:space put it. A header/footer band sits inside the border (both word
   // processors wrap it, unless Word's w:bordersDoNotSurround* leave it out), so its edge
-  // distance replaces the margin there.
+  // distance replaces the margin there. A border measured from the page's edge heeds neither.
+  const linePt = (b: PageBorder) => (b.line === 'double' ? Math.max(b.widthPt, 2.25) : b.widthPt);
   const inset = (border: PageBorder, m: PageMargins, page: number) => {
-    const pad = cmToPx(border.paddingCm);
+    const gap = cmToPx(border.paddingCm);
+    if (border.from === 'page') return { top: gap, bottom: gap, left: gap, right: gap };
+    // The gap is clear space: the line stands outside it (measured in LibreOffice).
+    const pad = gap + (linePt(border) * 96) / 72;
     const swap = m.mirrored === true && isLeft(page);
     return {
       top: cmToPx((border.skipHeader ? null : hfInsets.headerCm) ?? m.top) - pad,
@@ -76,7 +80,7 @@
         style="top: {box.top + ring.top}px; left: {box.left + ring.left}px;
                width: {box.width - ring.left - ring.right}px;
                height: {box.height - ring.top - ring.bottom}px;
-               border: {border.line === 'double' ? Math.max(border.widthPt, 2.25) : border.widthPt}pt {border.line ?? 'solid'} {border.color};"
+               border: {linePt(border)}pt {border.line ?? 'solid'} {border.color};"
       ></div>
     {/if}
     {#if decor.picture && markSrc && !markSrc.startsWith(IDB_SRC) && !blank}

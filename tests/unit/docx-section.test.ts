@@ -203,6 +203,21 @@ describe('the look of each section', () => {
     });
   });
 
+  it('keeps where the border is measured from and the pages it shows on', async () => {
+    const at = (attrs: string, look = RED) => look.replace(' w:offsetFrom="text"', attrs);
+    const parts = [{ look: at(' w:display="firstPage" w:offsetFrom="page"') }, { type: next, look: at(' w:display="notFirstPage"', BLUE) }, { type: next, look: at('') }, { type: next, look: at(' w:offsetFrom="page"') }];
+    const file = fileOf(parts, '<w:bordersDoNotSurroundHeader/>');
+    const once = await openAndSave(file), twice = await openAndSave(once.bytes);
+    const said = (files: Record<string, Uint8Array>) => sects(files).map((x) => /<w:pgBorders ([^>]*)>.*?w:space="(\d+)"/.exec(x)?.slice(1).join(' '));
+    expect(said(once.files)).toEqual(['w:display="firstPage" w:offsetFrom="page" 4', 'w:display="notFirstPage" w:offsetFrom="text" 10',
+      'w:display="allPages" w:offsetFrom="text" 4', 'w:display="allPages" w:offsetFrom="page" 4']);
+    expect(said(twice.files)).toEqual(said(once.files));
+    if (hasXmllint) expect(validateDocx(once.files).join('\n')).toBe('');
+    const r = importDocx(file) as N;
+    expect([r.decor.border, ...r.hfSections.slice(1).map((x: HfSet) => x.border)].map((b) => [b.from, b.pages]))
+      .toEqual([['page', 'first'], [undefined, 'rest'], [undefined, undefined], ['page', undefined]]);
+  });
+
   it('keeps the border off header and footer whichever section has it', async () => {
     const flags = '<w:bordersDoNotSurroundHeader/><w:bordersDoNotSurroundFooter/>';
     for (const parts of [[{}, { type: next, look: RED }], [{ look: RED }, { type: next }], [{}, { type: next }]]) {

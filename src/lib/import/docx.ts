@@ -5999,12 +5999,15 @@ function docxPageBorder(sectPr: Element | null, files: Record<string, Uint8Array
   const sz = top ? intAttr(top, W, 'sz') : null;
   const line = top ? docxBorderLine(top) : null;
   const color = top?.getAttributeNS(W, 'color');
-  // w:sz is eighths of a point, w:space whole points from the text.
+  const display = borders?.getAttributeNS(W, 'display');
+  // w:sz is eighths of a point, w:space whole points from the text or the page's edge.
   return sz && top && line && wVal(top) !== 'none'
     ? readBorder({ widthPt: line.widthPt, line: line.line,
         color: color && color !== 'auto' ? `#${color}` : '#000000',
         paddingCm: Math.round(((intAttr(top, W, 'space') ?? 0) / 72) * 2.54 * 100) / 100,
-        skipHeader: docSetting(files, 'bordersDoNotSurroundHeader'), skipFooter: docSetting(files, 'bordersDoNotSurroundFooter') })
+        skipHeader: docSetting(files, 'bordersDoNotSurroundHeader'), skipFooter: docSetting(files, 'bordersDoNotSurroundFooter'),
+        from: borders?.getAttributeNS(W, 'offsetFrom') === 'page' ? 'page' : undefined,
+        pages: display === 'firstPage' ? 'first' : display === 'notFirstPage' ? 'rest' : undefined })
     : null;
 }
 

@@ -56,7 +56,7 @@ import DraftBreakLayer from './DraftBreakLayer.svelte';
   import { formatMoment } from '../storage/dateFormat.svelte';
 import { DEFAULT_LINE_NUMBERING, type LineNumbering } from '../storage/lineNumbering';
 import { DEFAULT_LINE_GRID, type LineGrid } from '../storage/lineGrid';
-import { EMPTY_PAGE_DECOR, type PageDecor } from '../storage/pageDecor';
+import { borderOn, EMPTY_PAGE_DECOR, type PageDecor } from '../storage/pageDecor';
   import { lookOf } from '../storage/sectionLook';
 import type { PageVAlign } from '../storage/pageVAlign';
   import Ruler from './Ruler.svelte';
@@ -464,12 +464,14 @@ import type { PageVAlign } from '../storage/pageVAlign';
   let lookAt = $derived((section: number) => looks?.[Math.min(section, looks.length - 1)]);
   // A page's border is that of the section it starts with, not of one opening further down.
   let borderAt = $derived((page: number) => {
-    if (!looks) return { border: pageDecor.border, margins: marginsAt(page) };
     let i = 0;
     sectionStartPages.forEach((start, k) => {
       if (start < page || (start === page && !sharedStarts.includes(k + 1))) i = k + 1;
     });
-    return { border: lookAt(i)!.border, margins: marginsAt(page, i) };
+    // A section opening further down a page has no first page of its own.
+    const border = looks ? lookAt(i)!.border : pageDecor.border;
+    const first = page === (i === 0 ? 1 : sectionStartPages[i - 1]);
+    return { border: borderOn(border, first) ? border : null, margins: marginsAt(page, looks ? i : undefined) };
   });
   // The direction of each section's columns where it is not the document's (pageBreaks.ts).
   let sectionRtl = $derived(looks?.some((l) => l.rtl !== pageRtl) ? looks.map((l) => (l.rtl === pageRtl ? 'x' : l.rtl ? 'r' : 'l')).join(',') : '');

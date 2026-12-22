@@ -3921,11 +3921,12 @@ function applyPageDecorDocx(bytes: Uint8Array, decor: PageDecor, borders: (PageB
 
   const bordersXml = (border: PageBorder): string => {
     const color = border.color.replace('#', '').toUpperCase();
-    // w:sz is eighths of a point, w:space whole points from the text.
+    // w:sz is eighths of a point, w:space whole points from the text or the page's edge.
     const { style, size: sz } = docxLine({ widthPt: border.widthPt, line: border.line ?? 'solid' });
     const space = Math.min(31, Math.round((border.paddingCm / 2.54) * 72));
     const side = (name: string) => `<w:${name} w:val="${style}" w:sz="${sz}" w:space="${space}" w:color="${color}"/>`;
-    return `<w:pgBorders w:display="allPages" w:offsetFrom="text">`
+    const display = border.pages === 'first' ? 'firstPage' : border.pages === 'rest' ? 'notFirstPage' : 'allPages';
+    return `<w:pgBorders w:display="${display}" w:offsetFrom="${border.from ?? 'text'}">`
       + `${side('top')}${side('left')}${side('bottom')}${side('right')}</w:pgBorders>`;
   };
   if (borders.some(Boolean)) {

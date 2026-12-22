@@ -18,7 +18,16 @@ const KEY = docKey('edentext-page-decor');
 // `line` absent is solid; widthPt is the total, as for a cell border. It surrounds the
 // header and footer band unless `skipHeader`/`skipFooter` (Word's w:bordersDoNotSurround*,
 // which ODF has no form for) say not to; both are absent when off.
-export type PageBorder = { widthPt: number; color: string; paddingCm: number; line?: BorderLine; skipHeader?: true; skipFooter?: true };
+// `from` 'page' (w:offsetFrom): `paddingCm` runs from the page's edge to the border instead,
+// whatever the margins and zones. `pages` (w:display): only the section's first page, or the rest.
+export type PageBorder = {
+  widthPt: number; color: string; paddingCm: number; line?: BorderLine; skipHeader?: true; skipFooter?: true;
+  from?: 'page'; pages?: 'first' | 'rest';
+};
+
+/** Whether a border shows on its section's first page, or on the ones after it. */
+export const borderOn = (border: PageBorder | null, first: boolean): boolean =>
+  !!border && (!border.pages || (border.pages === 'first') === first);
 
 // LibreOffice's watermark dialog, field for field.
 export type Watermark = {
@@ -59,6 +68,9 @@ export function pictureMarkSize(p: PictureMark, areaW: number, areaH: number): {
 
 // LibreOffice's own defaults for a freshly switched-on border and watermark.
 export const DEFAULT_PAGE_BORDER: PageBorder = { widthPt: 0.5, color: '#000000', paddingCm: 0.05 };
+// w:space holds 31pt at most; 24pt is Word's own start for a border measured from the edge.
+export const MAX_EDGE_CM = 1.09;
+export const DEFAULT_EDGE_CM = 0.85;
 export const DEFAULT_WATERMARK: Watermark = {
   text: '', font: 'Liberation Sans', color: '#c0c0c0', angle: 45, transparency: 50,
 };
@@ -83,6 +95,8 @@ export function readBorder(raw: unknown): PageBorder | null {
     ...(b.line && b.line !== 'solid' && BORDER_LINES.includes(b.line) ? { line: b.line } : {}),
     ...(b.skipHeader === true ? { skipHeader: true as const } : {}),
     ...(b.skipFooter === true ? { skipFooter: true as const } : {}),
+    ...(b.from === 'page' ? { from: b.from } : {}),
+    ...(b.pages === 'first' || b.pages === 'rest' ? { pages: b.pages } : {}),
   };
 }
 
