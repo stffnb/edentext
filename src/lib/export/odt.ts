@@ -59,7 +59,7 @@ import { CHAPTER_DISPLAYS, type ChapterDisplay } from '../utils/chapterField';
 import { SHAPES, asStrokeDash, dashBorder, ODF_DASH, asFillGradient, asOpacity, foldAngle, type FillGradient, asShapeShadow, type ShapeShadow, type StrokeDash, arrowHeadCm, boxHeads, isShapeKind, isLineKind, holdsNoText, odfEnhancedGeometry, odfEnhancedPath, asShapePreset, asTextArea, type PathHeads, type ShapeKind, type DrawingMlPreset, type TextArea } from '../utils/shapes';
 import { normalizeLeader, parseTabStops } from '../editor/extensions/tabStops';
 import { normalizeDropCap } from '../editor/extensions/dropCap';
-import { charStyleProps, listMarkerFormat, type MarkerFormat } from '../editor/extensions/listMarker';
+import { charStyleProps, listMarkerFormat, styleLevelMarker, type MarkerFormat } from '../editor/extensions/listMarker';
 import { chainTopKey, NO_NUMBER, orderedTypeDef, effectiveOrderedDef, odfNumFormatAttrs, effectiveOrderedDefAt, childCycle, formatOrdinal, ROOT_ORDERED_CYCLE, type OrderedCycle } from '../utils/orderedListTypes';
 import { indexSeqCategory, odfSeqName, seqCategoryOf, sequenceFieldText, stampSeqNames, type SeqCategory } from '../editor/extensions/caption';
 import { controlText, showsPlaceholder, isLegacyField, EMPTY_FORM_TEXT, type ContentControlAttrs } from '../editor/extensions/contentControl';
@@ -2303,7 +2303,7 @@ type CellListItem = { parts: ({ kind: 'paragraph'; style: ParaStyle; level: numb
 // listStyleType is the list's own or its named style's (null = depth default / inherited
 // multilevel chain); bulletChar likewise (null = default cycle). `named`: the list style
 // that says all of it, which the list then points at.
-type CellListBlock = { kind: 'list'; ordered: boolean; start: number | null; continues: boolean; listStyleType: string | null; affixes?: Pick<OrderedFmt, 'numPrefix'> & { numSuffix?: string }; chain?: OrderedFmt[]; bulletChar: string | null; named?: string; items: CellListItem[] };
+type CellListBlock = { kind: 'list'; ordered: boolean; start: number | null; continues: boolean; listStyleType: string | null; affixes?: Pick<OrderedFmt, 'numPrefix'> & { numSuffix?: string }; chain?: OrderedFmt[]; bulletChar: string | null; look: ListLook; named?: string; items: CellListItem[] };
 type CellBlock =
   | { kind: 'paragraph'; style: ParaStyle }
   | { kind: 'heading'; level: number; style: ParaStyle }
@@ -3898,62 +3898,73 @@ function applyBulletListChars(odtBytes: Uint8Array, chars: (string[] | null)[]):
 // so both go onto the L# list-style's own level definitions.
 type ListLevelProps = { indent: number; right: boolean; hanging: number | null; suffix: 'space' | 'nothing' | null };
 
-function collectListLevelProps(node: TiptapNode, result: ListLevelProps[][]): void {
-  for (const child of node.content ?? []) {
-    if (child.type !== 'bulletList' && child.type !== 'orderedList') continue;
-    const style = listStyleOf(child);
-    const levels: ListLevelProps[] = [];
-    const visit = (list: TiptapNode, depth: number) => {
-      if (levels[depth - 1] === undefined) {
-        const eff = effectiveListLevel(list.attrs ?? {}, list.type === 'orderedList', style, depth);
-        levels[depth - 1] = { indent: eff.indent, right: eff.markerAlign === 'right', hanging: eff.hanging, suffix: eff.markerSuffix };
-      }
-      for (const item of list.content ?? []) {
-        for (const block of item.content ?? []) {
-          if (block.type === 'bulletList' || block.type === 'orderedList') visit(block, depth + 1);
-        }
-      }
-    };
-    visit(child, 1);
-    result.push(levels);
+function levelPropsOf(list: TiptapNode, style: ListStyle | null, depth: number): ListLevelProps {
+  const eff = effectiveListLevel(list.attrs ?? {}, list.type === 'orderedList', style, depth);
+  return { indent: eff.indent, right: eff.markerAlign === 'right', hanging: eff.hanging, suffix: eff.markerSuffix };
+}
+
+const plainLevel = (l?: ListLevelProps): boolean => !l?.indent && !l?.right && l?.hanging == null && !l?.suffix;
+const levelKey = (l?: ListLevelProps): string => (plainLevel(l) ? '' : `${l!.indent || 0},${l!.right},${l!.hanging},${l!.suffix}`);
+
+// Calls `visit` for a list and every one nested in it, depth-first.
+function eachNestedList(list: TiptapNode, depth: number, visit: (list: TiptapNode, depth: number) => void): void {
+  visit(list, depth);
+  for (const item of list.content ?? []) {
+    for (const block of item.content ?? []) {
+      if (block.type === 'bulletList' || block.type === 'orderedList') eachNestedList(block, depth + 1, visit);
+    }
   }
 }
 
+function levelPropsVector(list: TiptapNode, startDepth: number, above: ListLevelProps[], style: ListStyle | null): ListLevelProps[] {
+  const levels = above.slice(0, startDepth - 1);
+  eachNestedList(list, startDepth, (l, depth) => { levels[depth - 1] ??= levelPropsOf(l, style, depth); });
+  return levels;
+}
+
+function collectListLevelProps(node: TiptapNode, result: ListLevelProps[][]): void {
+  for (const child of node.content ?? []) {
+    if (child.type !== 'bulletList' && child.type !== 'orderedList') continue;
+    result.push(levelPropsVector(child, 1, [], listStyleOf(child)));
+  }
+}
+
+// The levels of a list style's body moved and aligned as `levels` say.
+function rewriteListLevels(body: string, levels: ListLevelProps[]): string {
+  const bump = (cm: number) => (_m: string, attr: string, v: string) =>
+    `${attr}="${(parseFloat(v) + cm).toFixed(3)}cm"`;
+  // The editor nests the levels, so a level's margin grows by every indent above it too.
+  return body.replace(/<text:list-level-style-[a-z]+[\s\S]*?(?=<text:list-level-style-|$)/g, (lvl) => {
+    const n = parseInt(/text:level="(\d+)"/.exec(lvl)?.[1] ?? '', 10);
+    if (!Number.isFinite(n)) return lvl;
+    const cm = levels.slice(0, n).reduce((a, b) => a + (b?.indent || 0), 0);
+    const shifted = cm
+      ? lvl.replace(/(fo:margin-left)="([\d.]+)cm"/g, bump(cm))
+           .replace(/(text:list-tab-stop-position)="([\d.]+)cm"/g, bump(cm))
+      : lvl;
+    const own = levels[n - 1];
+    let out = own?.right
+      ? shifted.replace('<style:list-level-properties ', '<style:list-level-properties fo:text-align="end" ')
+      : shifted;
+    if (own?.hanging != null) out = out.replace(/fo:text-indent="[^"]*"/, `fo:text-indent="${-own.hanging}cm"`);
+    if (own?.suffix) out = out.replace(/text:label-followed-by="[^"]*"/, `text:label-followed-by="${own.suffix}"`);
+    return out;
+  });
+}
+
 function applyListLevelProps(odtBytes: Uint8Array, props: ListLevelProps[][]): Uint8Array {
-  const plain = (l: ListLevelProps) => !l?.indent && !l?.right && l?.hanging == null && !l?.suffix;
-  if (props.every(levels => levels.every(plain))) return odtBytes;
+  if (props.every(levels => levels.every(plainLevel))) return odtBytes;
 
   const files = unzipSync(odtBytes);
   const contentBytes = files['content.xml'];
   if (!contentBytes) return odtBytes;
 
   let content = strFromU8(contentBytes);
-  const bump = (cm: number) => (_m: string, attr: string, v: string) =>
-    `${attr}="${(parseFloat(v) + cm).toFixed(3)}cm"`;
-  // The editor nests the levels, so a level's margin grows by every indent above it too.
-  const rewriteLevels = (body: string, levels: ListLevelProps[]) =>
-    body.replace(/<text:list-level-style-[a-z]+[\s\S]*?(?=<text:list-level-style-|$)/g, (lvl) => {
-      const n = parseInt(/text:level="(\d+)"/.exec(lvl)?.[1] ?? '', 10);
-      if (!Number.isFinite(n)) return lvl;
-      const cm = levels.slice(0, n).reduce((a, b) => a + (b?.indent || 0), 0);
-      const shifted = cm
-        ? lvl.replace(/(fo:margin-left)="([\d.]+)cm"/g, bump(cm))
-             .replace(/(text:list-tab-stop-position)="([\d.]+)cm"/g, bump(cm))
-        : lvl;
-      const own = levels[n - 1];
-      let out = own?.right
-        ? shifted.replace('<style:list-level-properties ', '<style:list-level-properties fo:text-align="end" ')
-        : shifted;
-      if (own?.hanging != null) out = out.replace(/fo:text-indent="[^"]*"/, `fo:text-indent="${-own.hanging}cm"`);
-      if (own?.suffix) out = out.replace(/text:label-followed-by="[^"]*"/, `text:label-followed-by="${own.suffix}"`);
-      return out;
-    });
-
   props.forEach((levels, i) => {
-    if (levels.every(plain)) return;
+    if (levels.every(plainLevel)) return;
     const re = new RegExp(`(<text:list-style style:name="L${i + 1}">)([\\s\\S]*?)(</text:list-style>)`);
     content = content.replace(re, (_m, open: string, body: string, close: string) =>
-      open + rewriteLevels(body, levels) + close);
+      open + rewriteListLevels(body, levels) + close);
   });
 
   files['content.xml'] = strToU8(content);
@@ -3963,73 +3974,97 @@ function applyListLevelProps(odtBytes: Uint8Array, props: ListLevelProps[][]): U
 // Marker formatting per nesting level of each top-level list, where every list at that
 // level agrees (null unless its items agree too — see listMarkerFormat): a level carries
 // one, and LibreOffice falls back to each item's first portion without it.
+function markerVector(list: TiptapNode, startDepth: number, formatOf: (list: TiptapNode, depth: number) => MarkerFormat | null): (MarkerFormat | null)[] {
+  const levels: (MarkerFormat | null)[] = [];
+  eachNestedList(list, startDepth, (l, depth) => {
+    const own = formatOf(l, depth);
+    if (levels[depth - 1] === undefined) levels[depth - 1] = own;
+    else if (JSON.stringify(levels[depth - 1]) !== JSON.stringify(own)) levels[depth - 1] = null;
+  });
+  return levels;
+}
+
 function collectListMarkerFormats(doc: TiptapNode, result: (MarkerFormat | null)[][]): void {
+  const charProps = charStyleProps(exportSheet);
   for (const child of doc.content ?? []) {
     if (child.type !== 'bulletList' && child.type !== 'orderedList') continue;
-    const levels: (MarkerFormat | null)[] = [];
-    const visit = (list: TiptapNode, depth: number) => {
-      const own = listMarkerFormat(list, charStyleProps(exportSheet));
-      if (levels[depth - 1] === undefined) levels[depth - 1] = own;
-      else if (JSON.stringify(levels[depth - 1]) !== JSON.stringify(own)) levels[depth - 1] = null;
-      for (const item of list.content ?? []) {
-        for (const block of item.content ?? []) {
-          if (block.type === 'bulletList' || block.type === 'orderedList') visit(block, depth + 1);
-        }
-      }
-    };
-    visit(child, 1);
-    result.push(levels);
+    // Overridden, the list takes a copy of its named style, whose label formats it then needs.
+    const style = listStyleOverridden(child) ? listStyleOf(child) : null;
+    result.push(markerVector(child, 1, (l, depth) => listMarkerFormat(l, charProps, styleLevelMarker(l, style, depth))));
   }
 }
+
+// The label format a list states itself or takes from its named style; null where the
+// label follows the text, which needs nothing in the file.
+function statedMarker(list: TiptapNode, style: ListStyle | null, depth: number): MarkerFormat | null {
+  const level = styleLevelMarker(list, style, depth);
+  return list.attrs?.markerFormat || level ? listMarkerFormat(list, charStyleProps(exportSheet), level) : null;
+}
+
+// Geometry and label formats of the levels of a list style minted for one list.
+type ListLook = { levels: ListLevelProps[]; markers: (MarkerFormat | null)[] };
+const lookKey = ({ levels, markers }: ListLook): string =>
+  levels.every(plainLevel) && !markers.some(Boolean) ? ''
+    : `${Array.from(levels, levelKey).join(';')}|${Array.from(markers, (m) => (m ? markerTextProps(m) : '')).join(';')}`.replace(/;+(?=\||$)/g, '');
 
 // text:style-name on the level definition points at a style:family="text" style — how
 // ODF formats a number/bullet. It has to be a **named** style in styles.xml:
 // LibreOffice ignores the reference when it resolves to an automatic one (probed).
+type LabelStyles = { nameFor: (format: MarkerFormat) => string; save: () => void };
+
+// Mints into styles.xml, going on from the label styles an earlier pass wrote there.
+function labelStyles(files: Record<string, Uint8Array>): LabelStyles {
+  const styles = files['styles.xml'] ? strFromU8(files['styles.xml']) : '';
+  const nameByProps = new Map<string, string>();
+  for (const m of styles.matchAll(/<style:style style:name="(MK\d+)" style:family="text"><style:text-properties([^>]*)\/>/g)) nameByProps.set(m[2], m[1]);
+  const minted: string[] = [];
+  return {
+    nameFor: (format) => {
+      const props = markerTextProps(format);
+      let name = nameByProps.get(props);
+      if (!name) {
+        name = `MK${nameByProps.size + 1}`;
+        nameByProps.set(props, name);
+        minted.push(`<style:style style:name="${name}" style:family="text"><style:text-properties${props}/></style:style>`);
+      }
+      return name;
+    },
+    save: () => {
+      if (minted.length) files['styles.xml'] = strToU8(styles.replace('</office:styles>', `${minted.join('\n')}\n</office:styles>`));
+    },
+  };
+}
+
+function rewriteLevelMarkers(body: string, levels: (MarkerFormat | null)[], labels: LabelStyles): string {
+  return body.replace(/<text:list-level-style-(number|bullet) text:level="(\d+)"([^>]*)/g, (match, kind: string, level: string, rest: string) => {
+    const format = levels[Number(level) - 1];
+    if (!format) return match;
+    const char = /text:bullet-char="([^"]*)"/.exec(rest)?.[1];
+    const label = symbolLabel(format, kind === 'bullet' && char ? unescapeXml(char) : null);
+    if (!label) return match;
+    if (label.char) rest = rest.replace(/text:bullet-char="[^"]*"/, `text:bullet-char="${label.char}"`);
+    return `<text:list-level-style-${kind} text:level="${level}" text:style-name="${labels.nameFor(label.format)}"${rest}`;
+  });
+}
+
 function applyListMarkerFormats(odtBytes: Uint8Array, formats: (MarkerFormat | null)[][]): Uint8Array {
   if (!formats.some((levels) => levels.some(Boolean))) return odtBytes;
 
   const files = unzipSync(odtBytes);
   const contentBytes = files['content.xml'];
-  const stylesBytes = files['styles.xml'];
-  if (!contentBytes || !stylesBytes) return odtBytes;
+  if (!contentBytes || !files['styles.xml']) return odtBytes;
 
   let content = strFromU8(contentBytes);
-  const minted: string[] = [];
-  const nameByProps = new Map<string, string>();
-  const styleFor = (format: MarkerFormat): string => {
-    const props = markerTextProps(format);
-    let name = nameByProps.get(props);
-    if (!name) {
-      name = `MK${nameByProps.size + 1}`;
-      nameByProps.set(props, name);
-      minted.push(`<style:style style:name="${name}" style:family="text"><style:text-properties${props}/></style:style>`);
-    }
-    return name;
-  };
+  const labels = labelStyles(files);
 
   formats.forEach((levels, i) => {
     if (!levels.some(Boolean)) return;
     const re = new RegExp(`(<text:list-style style:name="L${i + 1}">)([\\s\\S]*?)(</text:list-style>)`);
     content = content.replace(re, (_m, open: string, body: string, close: string) =>
-      open +
-      body.replace(/<text:list-level-style-(number|bullet) text:level="(\d+)"([^>]*)/g, (match, kind: string, level: string, rest: string) => {
-        const format = levels[Number(level) - 1];
-        if (!format) return match;
-        const char = /text:bullet-char="([^"]*)"/.exec(rest)?.[1];
-        const label = symbolLabel(format, kind === 'bullet' && char ? unescapeXml(char) : null);
-        if (!label) return match;
-        if (label.char) rest = rest.replace(/text:bullet-char="[^"]*"/, `text:bullet-char="${label.char}"`);
-        return `<text:list-level-style-${kind} text:level="${level}" text:style-name="${styleFor(label.format)}"${rest}`;
-      }) +
-      close,
-    );
+      open + rewriteLevelMarkers(body, levels, labels) + close);
   });
 
-  if (minted.length) {
-    files['styles.xml'] = strToU8(
-      strFromU8(stylesBytes).replace('</office:styles>', `${minted.join('\n')}\n</office:styles>`),
-    );
-  }
+  labels.save();
   files['content.xml'] = strToU8(content);
   return rezipOdt(files);
 }
@@ -4037,7 +4072,7 @@ function applyListMarkerFormats(odtBytes: Uint8Array, formats: (MarkerFormat | n
 // odf-kit emits nested lists as bare <text:list> sharing the top-level L# style, so a
 // nested list of a different kind/format/marker loses its look. Mint it its own
 // ten-level list style (same pattern applyCellBlocks uses for cell lists).
-type ListDef = { kinds: LevelKind[]; multilevel: boolean; fmts: OrderedFmt[]; bulletChars: string[] };
+type ListDef = { kinds: LevelKind[]; multilevel: boolean; fmts: OrderedFmt[]; bulletChars: string[]; look: ListLook };
 
 // Per-level kind for a list subtree, same DFS-first model as the char/format vectors.
 function kindVector(list: TiptapNode, startDepth: number, base: LevelKind[], style: ListStyle | null): LevelKind[] {
@@ -4076,6 +4111,10 @@ function listDefOf(node: TiptapNode, depth: number, cycle: OrderedCycle, baseCha
     multilevel,
     fmts: multilevel ? chainFmts(node, style, depth, governing?.multilevel ? governing.fmts : MULTILEVEL_FMTS) : orderedFmtVector(node, depth, baseFmts, cycle, style),
     bulletChars: bulletCharVector(node, depth, baseChars, style),
+    look: {
+      levels: levelPropsVector(node, depth, governing?.look.levels ?? [], style),
+      markers: markerVector(node, depth, (l, d) => statedMarker(l, style, d)),
+    },
   };
 }
 
@@ -4103,6 +4142,11 @@ function collectNestedListFixes(doc: TiptapNode, result: (ListDef | null)[], rep
         const f = effOrderedFmt(list, cycle, style, depth);
         differs = !sameFmt(f, governing.fmts[(depth - 1) % governing.fmts.length]);
       }
+      // A level holds one geometry and one label format: another list at it needs its own.
+      const marker = statedMarker(list, style, depth);
+      const levelMarker = governing.look.markers[depth - 1];
+      differs ||= levelKey(levelPropsOf(list, style, depth)) !== levelKey(governing.look.levels[depth - 1])
+        || (!!marker && (!levelMarker || markerTextProps(marker) !== markerTextProps(levelMarker)));
       const def = differs ? listDefOf(list, depth, cycle, governing.bulletChars, governing.fmts, style, governing) : null;
       result.push(def);
       if (def) gov = def; // restyled list governs its own descendants
@@ -4141,14 +4185,15 @@ function applyNestedListTypes(odtBytes: Uint8Array, fixes: (ListDef | null)[]): 
 
   let content = strFromU8(contentBytes);
   const minted: string[] = [];
+  const labels = labelStyles(files);
   const nameByKey = new Map<string, string>();
   const styleFor = (fix: ListDef): string => {
-    const key = `${fix.kinds.map(k => k[0]).join('')}|${fix.multilevel ? 'M' : ''}|${fix.fmts.map(f => `${f.numPrefix ?? ''}\u0001${f.numFormat}\u0001${f.numSuffix}`).join('\u0002')}|${fix.bulletChars.join('')}`;
+    const key = `${fix.kinds.map(k => k[0]).join('')}|${fix.multilevel ? 'M' : ''}|${fix.fmts.map(f => `${f.numPrefix ?? ''}\u0001${f.numFormat}\u0001${f.numSuffix}`).join('\u0002')}|${fix.bulletChars.join('')}|${lookKey(fix.look)}`;
     let name = nameByKey.get(key);
     if (!name) {
       name = `NL${nameByKey.size + 1}`;
       nameByKey.set(key, name);
-      minted.push(buildCellListStyle(name, fix.kinds[0] === 'number', { fmts: fix.fmts, multilevel: fix.multilevel, bulletChars: fix.bulletChars, kinds: fix.kinds }));
+      minted.push(buildCellListStyle(name, fix.kinds[0] === 'number', { fmts: fix.fmts, multilevel: fix.multilevel, bulletChars: fix.bulletChars, kinds: fix.kinds, look: fix.look }, labels));
     }
     return name;
   };
@@ -4163,6 +4208,7 @@ function applyNestedListTypes(odtBytes: Uint8Array, fixes: (ListDef | null)[]): 
   if (minted.length) {
     content = injectAutomaticStyles(content, `${minted.join('\n')}\n`);
   }
+  labels.save();
   files['content.xml'] = strToU8(content);
   return rezipOdt(files);
 }
@@ -4260,7 +4306,8 @@ function buildNamedListStyleXml(style: ListStyle): string {
 function buildCellListStyle(
   styleName: string,
   ordered: boolean,
-  opts: { fmts?: OrderedFmt[]; multilevel?: boolean; bulletChars?: string[]; kinds?: LevelKind[] } = {},
+  opts: { fmts?: OrderedFmt[]; multilevel?: boolean; bulletChars?: string[]; kinds?: LevelKind[]; look?: ListLook } = {},
+  labels?: LabelStyles,
 ): string {
   const fmts = opts.fmts ?? MULTILEVEL_FMTS;
   const bulletChars = opts.bulletChars ?? LEVEL_BULLETS;
@@ -4279,6 +4326,8 @@ function buildCellListStyle(
       levels += `<text:list-level-style-bullet text:level="${level}" text:bullet-char="${ch}">${labelAlign}</text:list-level-style-bullet>`;
     }
   }
+  if (opts.look && !opts.look.levels.every(plainLevel)) levels = rewriteListLevels(levels, opts.look.levels);
+  if (opts.look && labels) levels = rewriteLevelMarkers(levels, opts.look.markers, labels);
   return `<text:list-style style:name="${styleName}">${levels}</text:list-style>`;
 }
 
@@ -4327,37 +4376,37 @@ function applyCellBlocks(odtBytes: Uint8Array, cellBlocks: CellBlock[][]): Uint8
   // Bullet cell lists with a custom marker char get their own style carrying that
   // char at the list's own nesting depth (each <text:list> references its style
   // directly, so only the level it sits at matters).
-  const bulletStyles: { name: string; chars: string[] }[] = [];
+  const bulletStyles: { name: string; chars: string[]; look: ListLook }[] = [];
   const bulletStyleByKey = new Map<string, string>();
-  const bulletStyleFor = (bulletChar: string | null, depth: number): string => {
+  const bulletStyleFor = (bulletChar: string | null, depth: number, look: ListLook): string => {
     const ch = bulletChar ?? defaultBulletChar(depth - 1);
-    if (ch === defaultBulletChar(depth - 1)) {
+    if (ch === defaultBulletChar(depth - 1) && !lookKey(look)) {
       usedBulletList = true;
       return CELL_LIST_BULLET_STYLE;
     }
-    const key = `${ch}|${depth}`;
+    const key = `${ch}|${depth}|${lookKey(look)}`;
     let name = bulletStyleByKey.get(key);
     if (!name) {
       name = `${CELL_LIST_BULLET_STYLE}${bulletStyleByKey.size + 1}`;
       bulletStyleByKey.set(key, name);
       const chars = [...LEVEL_BULLETS];
       chars[(depth - 1) % chars.length] = ch;
-      bulletStyles.push({ name, chars });
+      bulletStyles.push({ name, chars, look });
     }
     return name;
   };
   // One minted style per distinct numbering format (first = CELL_LIST_NUMBER_STYLE,
   // further ones counter-suffixed). The multilevel chain shares one style: nested lists
   // reference the same name, and their nesting depth selects the display-levels def.
-  const numberStyles: { name: string; fmts: OrderedFmt[]; multilevel: boolean }[] = [];
+  const numberStyles: { name: string; fmts: OrderedFmt[]; multilevel: boolean; look: ListLook }[] = [];
   const numberStyleByKey = new Map<string, string>();
-  const numberStyleFor = (fmts: OrderedFmt[], multilevel = false): string => {
-    const key = `${multilevel ? 'ML' : ''}${JSON.stringify(fmts)}`;
+  const numberStyleFor = (fmts: OrderedFmt[], multilevel: boolean, look: ListLook): string => {
+    const key = `${multilevel ? 'ML' : ''}${JSON.stringify(fmts)}${lookKey(look)}`;
     let name = numberStyleByKey.get(key);
     if (!name) {
       name = numberStyleByKey.size === 0 ? CELL_LIST_NUMBER_STYLE : `${CELL_LIST_NUMBER_STYLE}${numberStyleByKey.size}`;
       numberStyleByKey.set(key, name);
-      numberStyles.push({ name, fmts, multilevel });
+      numberStyles.push({ name, fmts, multilevel, look });
     }
     return name;
   };
@@ -4378,12 +4427,12 @@ function applyCellBlocks(odtBytes: Uint8Array, cellBlocks: CellBlock[][]): Uint8
     if (named) {
       listStyle = escapeXml(named);
     } else if (isBullet) {
-      listStyle = bulletStyleFor(list.bulletChar, depth);
+      listStyle = bulletStyleFor(list.bulletChar, depth, list.look);
     } else if (ml) {
-      listStyle = numberStyleFor(ml, true);
+      listStyle = numberStyleFor(ml, true, list.look);
     } else {
       const def = effectiveOrderedDefAt(list.listStyleType, cycle);
-      listStyle = numberStyleFor(Array.from({ length: MAX_LIST_LEVELS }, () => ({ numFormat: def.numFormat, numSuffix: def.numSuffix, ...list.affixes })));
+      listStyle = numberStyleFor(Array.from({ length: MAX_LIST_LEVELS }, () => ({ numFormat: def.numFormat, numSuffix: def.numSuffix, ...list.affixes })), false, list.look);
     }
     const cChild = childCycle(cycle, list.listStyleType, list.ordered);
     const paraParent = isBullet ? 'List_20_Bullet' : 'List_20_Number';
@@ -4465,12 +4514,14 @@ function applyCellBlocks(odtBytes: Uint8Array, cellBlocks: CellBlock[][]): Uint8
 
   const additions: string[] = styleDefs.map(({ name, parent, style }) => paraStyleDef(name, parent, style));
   if (usedBulletList) additions.push(buildCellListStyle(CELL_LIST_BULLET_STYLE, false));
-  for (const { name, chars } of bulletStyles) {
-    additions.push(buildCellListStyle(name, false, { bulletChars: chars }));
+  const labels = labelStyles(files);
+  for (const { name, chars, look } of bulletStyles) {
+    additions.push(buildCellListStyle(name, false, { bulletChars: chars, look }, labels));
   }
-  for (const { name, fmts, multilevel } of numberStyles) {
-    additions.push(buildCellListStyle(name, true, { fmts, multilevel }));
+  for (const { name, fmts, multilevel, look } of numberStyles) {
+    additions.push(buildCellListStyle(name, true, { fmts, multilevel, look }, labels));
   }
+  labels.save();
 
   if (additions.length) {
     content = injectAutomaticStyles(content, `${additions.join('\n')}\n`);
@@ -5549,7 +5600,8 @@ function buildCellContent(cell: TiptapNode, c: CellBuilder, force: TextProps = {
     applyRuns(c, content ?? [], own);
   };
 
-  const walkList = (listNode: TiptapNode, style: ListStyle | null, depth = 1): CellListBlock => {
+  const walkList = (listNode: TiptapNode, style: ListStyle | null, depth = 1, above: ListLevelProps[] = []): CellListBlock => {
+    const levels = [...above, levelPropsOf(listNode, style, depth)];
     const eff = effectiveListLevel(listNode.attrs ?? {}, listNode.type === 'orderedList', style, depth);
     const ordered = eff.kind === 'number';
     const start = ordered ? (listNode.attrs?.start as number) ?? eff.startAt : null;
@@ -5558,7 +5610,7 @@ function buildCellContent(cell: TiptapNode, c: CellBuilder, force: TextProps = {
       if (item.type !== 'listItem') continue;
       const parts: CellListItem['parts'] = [];
       for (const child of item.content ?? []) {
-        if (child.type === 'bulletList' || child.type === 'orderedList') parts.push(walkList(child, style, depth + 1));
+        if (child.type === 'bulletList' || child.type === 'orderedList') parts.push(walkList(child, style, depth + 1, levels));
         else if (child.type === 'paragraph' || child.type === 'heading') {
           emitSegment(child.content, child.attrs); // one segment per paragraph, in DFS order
           parts.push({ kind: 'paragraph', style: { ...paraStyleFromAttrs(child.attrs, false), ...namedStyle(child) },
@@ -5572,6 +5624,7 @@ function buildCellContent(cell: TiptapNode, c: CellBuilder, force: TextProps = {
     const listStyleType = chained ? 'multilevel' : eff.listStyleType === 'multilevel' ? null : eff.listStyleType;
     const bulletChar = ordered ? null : pictureBulletCharOf(listNode.attrs) ?? eff.bulletChar;
     return { kind: 'list', ordered, start, continues: ordered && listNode.attrs?.continueNumbering === true, listStyleType, bulletChar, items,
+      look: { levels, markers: [...above.map(() => null), statedMarker(listNode, style, depth)] },
       ...(chained ? { chain: chainFmts(listNode, style, depth) } : {}),
       ...(style && depth === 1 && !listStyleOverridden(listNode) ? { named: odfStyleName(style.name), start: ordered ? (listNode.attrs?.start as number) ?? null : null } : {}),
       affixes: { ...(eff.numPrefix != null ? { numPrefix: eff.numPrefix } : {}), ...(eff.numSuffix != null ? { numSuffix: eff.numSuffix } : {}) } };
