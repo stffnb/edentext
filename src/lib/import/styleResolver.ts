@@ -248,6 +248,7 @@ export class StyleResolver {
   private fontSources: EmbeddedFontSource[] = [];   // embedded font binaries
   readonly fontClasses: Record<string, FontClass> = {}; // sans/mono a family declares
   private listStyles = new Map<string, Element>();  // style:name → text:list-style
+  chapterLevels: (Element | null)[] = []; // what numbers the headings of each level (readChapterLevels)
   private numberStyles = new Map<string, Element>(); // style:name → number:date/time-style
   // Section styles kept as raw elements: <style:columns> is a child element of
   // <style:section-properties>, which the attribute-only StyleEntry drops.

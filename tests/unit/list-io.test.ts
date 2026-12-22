@@ -696,3 +696,48 @@ describe('a DOCX numbering replacing levels of its list', () => {
     expect(r.styles.outline[0].start).toBe(4);
   });
 });
+
+describe('a list\'s place and label format, wherever the list stands', () => {
+  const RED = { indent: 1, hanging: 0.9, markerAlign: 'right', markerFormat: { color: '#FF0000', fontWeight: 'bold' } };
+  const BLUE = { indent: 0.5, hanging: 0.4, markerSuffix: 'space', markerFormat: { color: '#0000FF', fontSize: '16pt' } };
+  const WIDE = { indent: 2, hanging: 1.2 };
+  const item = (text: string, ...more: N[]) => ({ type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }, ...more] });
+  const list = (type: string, attrs: N, ...content: N[]) => ({ type, attrs, content });
+  const ol = 'orderedList', ul = 'bulletList';
+  const lists = (): N[] => [
+    list(ul, RED, item('a', list(ul, BLUE, item('b'))), item('c', list(ul, WIDE, item('d')))), { type: 'paragraph' },
+    list(ol, RED, item('e', list(ul, BLUE, item('f'))), item('g', list(ol, WIDE, item('h'))), item('i', list(ol, { indent: 0.3 }, item('j')))), { type: 'paragraph' },
+    list(ol, { ...RED, listStyleType: 'multilevel' }, item('k', list(ol, BLUE, item('l'))), item('m')),
+  ];
+  const cell = (content: N[]) => ({ type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', attrs: { colspan: 1, rowspan: 1 }, content }] }] });
+  const box = (content: N[]) => ({ type: 'paragraph', content: [{ type: 'textBox', attrs: { width: 300, height: 100 }, content }] });
+  const KEYS = ['indent', 'hanging', 'markerAlign', 'markerSuffix', 'listStyleType'];
+  const looks = (node: N, out: string[] = []): string[] => {
+    for (const c of node?.content ?? []) {
+      if (c.type === ol || c.type === ul) {
+        const m = c.attrs?.markerFormat ?? {};
+        out.push([c.content[0].content[0].content[0].text, c.type, ...KEYS.map((k) => c.attrs?.[k] ?? '-'), m.color ?? '-', m.fontWeight ?? '-', m.fontSize ?? '-'].join(' '));
+      }
+      looks(c, out);
+    }
+    return out;
+  };
+  const FORMATS = [['odt', buildOdt, importOdt], ['docx', buildDocx, importDocx]] as [string, N, N][];
+  const PLACES: [string, (l: N[]) => N][] = [['body', (l) => ({ body: l })], ['cell', (l) => ({ body: [cell(l)] })], ['box', (l) => ({ body: [box(l)] })],
+    ['header', (l) => ({ body: [{ type: 'paragraph' }], header: { type: 'doc', content: l } })],
+    ['cell in a header', (l) => ({ body: [{ type: 'paragraph' }], header: { type: 'doc', content: [cell(l), { type: 'paragraph' }] } })]];
+  it.each(PLACES.flatMap(([place, make]) => FORMATS.map(([f, write, read]) => [place, f, make, write, read] as const)))('%s, %s', async (_p, f, make, write, read) => {
+    const { body, header } = make(lists());
+    const bytes = await write({ type: 'doc', content: body }, undefined, 'portrait', header ? { header, footer: null, pageCount: 1 } : undefined);
+    const back = read(bytes);
+    expect(looks(header ? back.header : back.content)).toEqual(looks({ content: lists() }));
+    if (hasXmllint) expect(f === 'odt' ? validateOdt(unzipSync(bytes)) : validateDocx(unzipSync(bytes))).toEqual([]);
+  });
+  it.each(FORMATS)('a list of a named style keeps the rest of its look when one setting is its own, %s', async (_f, write, read) => {
+    const sheet = builtinStyleSheet();
+    sheet.list.Red = { name: 'Red', levels: [{ kind: 'number', indentCm: 1, hanging: 0.9, marker: { color: '#FF0000' } }] } as N;
+    const own = () => list(ol, { listStyleName: 'Red', markerAlign: 'right' }, item('a'));
+    const back = read(await write({ type: 'doc', content: [own(), cell([own()]), box([own()])] }, undefined, 'portrait', undefined, null, 'A4', sheet));
+    expect(looks(back.content)).toEqual(Array(3).fill('a orderedList 1 0.9 right - - #FF0000 - -'));
+  });
+});

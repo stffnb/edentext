@@ -983,7 +983,8 @@ function textBoxNode(frame: Element, textBoxEl: Element, ctx: Ctx): Node {
   if (wCm != null) attrs.width = framePx(cmToPx(wCm));
   const minHCm = lengthToCm(textBoxEl.getAttributeNS(NS.fo, 'min-height'));
   const hCm = minHCm ?? lengthToCm(frame.getAttributeNS(NS.svg, 'height'));
-  if (hCm != null) attrs.height = framePx(cmToPx(hCm));
+  // LibreOffice's least minimum (0.041cm) states none: the box is as tall as its content.
+  if (hCm != null && (minHCm == null || minHCm > 0.05)) attrs.height = framePx(cmToPx(hCm));
   if (minHCm == null && hCm != null) attrs.fixedHeight = true;
   const style = frame.getAttributeNS(NS.draw, 'style-name') || 'Frame';
   const gp = ctx.resolver.frameGraphicProps(style);
@@ -1550,6 +1551,7 @@ export function importOdt(bytes: Uint8Array, convertedImages: ConvertedImages = 
 
   const body = contentDoc.getElementsByTagNameNS(NS.office, 'text')[0];
   if (!body) throw new Error(en.importError.odtNoBody);
+  resolver.chapterLevels = readChapterLevels(resolver, body);
 
   const styleNames = new Map<string, string>();
   for (const [name, def] of resolver.namedParagraphStyles()) styleNames.set(name, displayStyleName(name, def.display));
@@ -2398,6 +2400,12 @@ type BlockDefaults = {
 };
 
 
+// What a zone's paragraph does not take from the default style: its paragraph half and lines.
+const NO_PARA_DEFAULTS = {
+  marginTopPt: 0, marginBottomPt: 0, indentPt: 0, indentRightCm: 0, indentFirstCm: 0,
+  lineHeight: '1', textAlign: null, underline: null, strike: null, box: {},
+};
+
 // Metric twins: the on-screen font and the name we declare in files mean the same thing.
 const FONT_TWINS: Record<string, string[]> = {
   'times new roman': ['liberation serif'],
@@ -2772,7 +2780,9 @@ function collectStyleSheet(resolver: StyleResolver, ctx: Ctx): StyleSheet {
   }
   // A chapter number's character style is named by the outline definition, not by any
   // run, so the walk never sees it — and the export would reference a style it dropped.
-  for (const level of Array.from(resolver.outlineStyle()?.children ?? [])) {
+  const outlineLevels = resolver.chapterLevels;
+  for (const level of outlineLevels) {
+    if (!level) continue;
     const named = level.getAttributeNS(NS.text, 'style-name');
     if (named) ctx.usedCharStyles.add(named);
   }
@@ -2814,20 +2824,63 @@ function collectStyleSheet(resolver: StyleResolver, ctx: Ctx): StyleSheet {
     const name = displayStyleName(odfName, resolver.listStyleDisplayName(odfName));
     sheet.list[name] = listStyleFromOdf(name, el, sheet.list[name]?.builtin, resolver);
   }
-  sheet.outline = outlineFromOdf(resolver.outlineStyle(), ctx);
+  sheet.outline = outlineFromOdf(outlineLevels, ctx);
   if (Object.keys(resolver.fontClasses).length) sheet.fontClasses = resolver.fontClasses;
   return sheet;
 }
 
-// <text:outline-style> → the chapter-numbering definition, level 1 first. A level the
+const labelledLevel = (def: Element | null | undefined): boolean => !!def && !!(knownNumFormat(odfNumFormatOf(def)) || odfFixedLabel(def));
+
+// The definition numbering the headings of each level, level 1 first: the outline style's,
+// or where that shows no label, the level of the list style most of these headings stand
+// in — LibreOffice writes a DOCX numbering its heading styles or headings name so.
+function readChapterLevels(resolver: StyleResolver, body: Element): (Element | null)[] {
+  const outline = Array.from(resolver.outlineStyle()?.children ?? []).filter((c) => c.localName === 'outline-level-style');
+  const out = Array.from({ length: MAX_OUTLINE_LEVELS }, (_, i): Element | null =>
+    outline.find((c) => c.getAttributeNS(NS.text, 'level') === String(i + 1)) ?? null);
+  if (out.some(labelledLevel)) return out;
+  const tally: { all: number; numbered: number; def: Element | null }[] = out.map(() => ({ all: 0, numbered: 0, def: null }));
+  const chains = new Map<string, boolean>();
+  for (const h of Array.from(body.getElementsByTagNameNS(NS.text, 'h'))) {
+    const level = Math.max(1, parseInt(h.getAttributeNS(NS.text, 'outline-level') ?? '1', 10) || 1);
+    const at = tally[level - 1];
+    if (!at) continue;
+    at.all++;
+    let depth = 0, name: string | null = null, top: Element | null = null;
+    for (let item = h.parentElement; item?.namespaceURI === NS.text && item.localName === 'list-item'; item = top.parentElement) {
+      top = item.parentElement!;
+      depth++;
+      name ||= top.getAttributeNS(NS.text, 'style-name');
+    }
+    if (!top || !name || !/^(text|section|index-body)$/.test(top.parentElement?.localName ?? '') || !headingLeaves(top)) continue;
+    if (!isChapterList(top, resolver)) {
+      if (!chains.has(name)) chains.set(name, isHeadingChain(name, body, resolver));
+      if (!chains.get(name) || depth !== level) continue;
+    }
+    const def = listLevelDef(resolver.listStyle(name), depth);
+    if (def?.localName !== 'list-level-style-number' || !labelledLevel(def)) continue;
+    at.numbered++;
+    at.def ??= def;
+  }
+  return out.map((def, i) => (tally[i].numbered * 2 > tally[i].all ? tally[i].def : def));
+}
+
+// Whether a list style the headings name themselves counts the chapters: a chain
+// ("1.1") on headings alone, counting on through the document.
+function isHeadingChain(name: string, body: Element, resolver: StyleResolver): boolean {
+  if (!Array.from(resolver.listStyle(name)?.children ?? []).some((l) => Number(l.getAttributeNS(NS.text, 'display-levels')) > 1)) return false;
+  return Array.from(body.getElementsByTagNameNS(NS.text, 'list')).filter((l) => l.getAttributeNS(NS.text, 'style-name') === name).every((l, i) =>
+    !!headingLeaves(l) && (!i || l.getAttributeNS(NS.text, 'continue-numbering') === 'true' || !!l.getAttributeNS(NS.text, 'continue-list'))
+    && !Array.from(l.getElementsByTagNameNS(NS.text, 'list-item')).some((item) => item.hasAttributeNS(NS.text, 'start-value')));
+}
+
+// The levels' definitions → the chapter-numbering definition, level 1 first. A level the
 // file leaves out is unnumbered, which is how both products switch one off.
-function outlineFromOdf(el: Element | null, ctx: Ctx): OutlineNumbering | null {
-  if (!el) return null;
+function outlineFromOdf(levels: (Element | null)[], ctx: Ctx): OutlineNumbering | null {
   const out: OutlineNumbering = [];
   let numbered = false;
   for (let level = 1; level <= MAX_OUTLINE_LEVELS; level++) {
-    const def = Array.from(el.children).find(
-      (c) => c.localName === 'outline-level-style' && c.getAttributeNS(NS.text, 'level') === String(level));
+    const def = levels[level - 1];
     const format = def ? knownNumFormat(odfNumFormatOf(def)) : null;
     const fixed = def ? odfFixedLabel(def) : null;
     const geometry = def ? outlineLevelGeometry(def) : null;
@@ -2984,11 +3037,12 @@ function convertParaLike(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault =
   // style instead: the one `p:not([data-style])` re-applies (styleSheet.ts). A heading
   // keeps its level's yardstick, which is what `hN:not([data-style])` re-applies: the
   // file's style where the heading names it; under any other one it states its font itself.
-  // A header/footer zone renders its paragraphs at the editor's own defaults with only the
-  // default style's font on top, so that is what its formatting is measured against.
+  // A header/footer zone renders its paragraphs in the default style's text half alone
+  // (styleSheet.ts), so that is what its formatting is measured against.
   const levelStyled = isHeading && !!named && (ctx.styleNames.get(named) ?? named) === `Heading ${level}`;
-  const yardstick = kind === 'body' || levelStyled ? named : kind === 'zone' || isHeading ? null : DEFAULT_STYLE;
+  const yardstick = kind === 'body' || levelStyled ? named : isHeading ? null : DEFAULT_STYLE;
   const defaults = blockDefaults(resolver, yardstick, isHeading ? level : null, boldByDefault);
+  if (kind === 'zone' && !isHeading) Object.assign(defaults, NO_PARA_DEFAULTS);
   defaults.shadeBold = ctx.shadeBold;
   if (isHeading && named && !yardstick) {
     if (lengthToPt(baseTextProps['fo:font-size']) != null) defaults.fontSizePt = 0;
@@ -3749,11 +3803,14 @@ function noteBodyStyle(own: Element | undefined, ctx: Ctx, kind: NoteKind): stri
   return ctx.styleNames.get(named) ?? decodeStyleName(named);
 }
 
+// The style a note paragraph is written in, automatic or named.
+const noteStyleOf = (para: Element, ctx: Ctx, kind: NoteKind) =>
+  para.getAttributeNS(NS.text, 'style-name') ?? ctx.resolver.noteSettings()[kind].bodyStyle.replace(/ /g, '_20_');
+
 // A note paragraph's runs are measured against its own style, never the anchor's paragraph:
 // that one's spacing or slant would otherwise come back as direct formatting on the note.
 function noteDefaults(para: Element, ctx: Ctx, kind: NoteKind, anchor: BlockDefaults): BlockDefaults {
-  const raw = para.getAttributeNS(NS.text, 'style-name') ?? ctx.resolver.noteSettings()[kind].bodyStyle.replace(/ /g, '_20_');
-  const out = blockDefaults(ctx.resolver, ctx.resolver.namedAncestor(raw, 'paragraph'), null, false);
+  const out = blockDefaults(ctx.resolver, ctx.resolver.namedAncestor(noteStyleOf(para, ctx, kind), 'paragraph'), null, false);
   out.shadeBold = anchor.shadeBold;
   return out;
 }
@@ -3786,7 +3843,7 @@ function convertNote(e: Element, ctx: Ctx, defaults: BlockDefaults): Node | null
   const paragraphs = Array.from(body?.children ?? [])
     .filter((para) => para.localName === 'p' || para.localName === 'h')
     .map((para) => ({
-      content: convertInline(para, ctx, {}, noteDefaults(para, ctx, kind, defaults)).filter((n) => n.type !== REV_BREAK),
+      content: convertInline(para, ctx, ctx.resolver.paraTextProps(noteStyleOf(para, ctx, kind)), noteDefaults(para, ctx, kind, defaults)).filter((n) => n.type !== REV_BREAK),
       styleName: noteBodyStyle(para, ctx, kind),
       attrs: noteParagraphAttrs(para, ctx),
     }));
@@ -4624,7 +4681,8 @@ function sectionSource(el: Element): string | null {
 
 // Whether a <text:list> around headings is chapter numbering rather than a list: it is
 // the outline style, the list a heading's named style carries, or no style at all. A list
-// on the heading alone is a real one — LibreOffice's bullet on a heading (probed).
+// on the heading alone is a real one — LibreOffice's bullet on a heading (probed) — but
+// for the chain readChapterLevels takes over.
 function isChapterList(listEl: Element, resolver: StyleResolver): boolean {
   const name = listEl.getAttributeNS(NS.text, 'style-name');
   if (!name || name === resolver.outlineStyle()?.getAttributeNS(NS.style, 'name')) return true;
@@ -4638,8 +4696,12 @@ function isChapterList(listEl: Element, resolver: StyleResolver): boolean {
 // (each list-item holds only a text:h and/or nested such lists), so they import as plain
 // headings. null when it's a genuine list.
 function outlineHeadingEls(listEl: Element, resolver: StyleResolver): Element[] | null {
-  if (!isChapterList(listEl, resolver)) return null;
-  return headingLeaves(listEl);
+  const headings = headingLeaves(listEl);
+  if (!headings || isChapterList(listEl, resolver)) return headings;
+  // A chain on the headings themselves: the outline numbers them, where it took it over.
+  const style = resolver.listStyle(listEl.getAttributeNS(NS.text, 'style-name'));
+  const levels = resolver.chapterLevels;
+  return style && headings.every((h) => levels[(parseInt(h.getAttributeNS(NS.text, 'outline-level') ?? '1', 10) || 1) - 1]?.parentElement === style) ? headings : null;
 }
 
 function headingLeaves(listEl: Element): Element[] | null {
