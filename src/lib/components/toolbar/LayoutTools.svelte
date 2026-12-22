@@ -25,6 +25,7 @@
   import { leftCm, rightCm } from '../../editor/extensions/indent';
   import { blockFontSize } from '../../utils/fontSize';
   import { layout } from '../../storage/pageLayout.svelte';
+  import { changeLines, dropOwn } from '../../storage/sectionLook';
   import { PAGE_VALIGNS, type PageVAlign } from '../../storage/pageVAlign';
   import { t } from '../../i18n/i18n.svelte';
   import { featureOn } from '../../features';
@@ -90,6 +91,11 @@
       extraHfSections = withSection(extraHfSections, pageSetup.count - 1);
       layout.pageVAlign = v;
     }
+  }
+  // The border, line numbers and direction go to the whole document, over a section's own.
+  function setLines(patch: Partial<LineNumbering>): void {
+    lineNumbering = { ...lineNumbering, ...patch };
+    extraHfSections = changeLines(extraHfSections, patch);
   }
   const vAlignLabel = (v: PageVAlign) => ({ top: t().ribbon.vAlignTop, center: t().ribbon.vAlignCenter, bottom: t().ribbon.vAlignBottom, both: t().ribbon.vAlignBoth })[v];
   let sectionNumFormat = $derived(section > 0 ? sectionValue(extraHfSections, section, 'pageNumberFormat') : pageNumbering.format);
@@ -337,7 +343,7 @@
 
 <div class="toolbar-group">
   <IslandButton icon="hyphenation" cmd="hyphenation" title={t().ribbon.hyphenationHint} active={hyphenate} onclick={() => (hyphenate = !hyphenate)} />
-  <IslandButton icon="pageRtl" cmd="pageRtl" title={t().ribbon.pageRtlHint} active={pageRtl} onclick={() => (pageRtl = !pageRtl)} />
+  <IslandButton icon="pageRtl" cmd="pageRtl" title={t().ribbon.pageRtlHint} active={pageRtl} onclick={() => { pageRtl = !pageRtl; extraHfSections = dropOwn(extraHfSections, 'rtl'); }} />
   <IslandMenu id="pageNum" icon="pageNumber" cmd="pageNumberFormat" title={t().ribbon.pageNumberFormat}>
     <div class="im-label">{t().ribbon.pageNumberFormat}</div>
     {#each PAGE_NUM_FORMATS as f}
@@ -373,17 +379,17 @@
     {/if}
   </IslandMenu>
   <IslandMenu id="lineNum" icon="lineNumbers" cmd="lineNumbers" title={t().lineNumbers.title} active={lineNumbering.on}>
-    <button class:selected={!lineNumbering.on} onclick={() => (lineNumbering = { ...lineNumbering, on: false })}>{t().lineNumbers.off}</button>
-    <button class:selected={lineNumbering.on && lineNumbering.restart === 'continuous'} onclick={() => (lineNumbering = { ...lineNumbering, on: true, restart: 'continuous' })}>{t().lineNumbers.continuous}</button>
-    <button class:selected={lineNumbering.on && lineNumbering.restart === 'page'} onclick={() => (lineNumbering = { ...lineNumbering, on: true, restart: 'page' })}>{t().lineNumbers.perPage}</button>
+    <button class:selected={!lineNumbering.on} onclick={() => setLines({ on: false })}>{t().lineNumbers.off}</button>
+    <button class:selected={lineNumbering.on && lineNumbering.restart === 'continuous'} onclick={() => setLines({ on: true, restart: 'continuous' })}>{t().lineNumbers.continuous}</button>
+    <button class:selected={lineNumbering.on && lineNumbering.restart === 'page'} onclick={() => setLines({ on: true, restart: 'page' })}>{t().lineNumbers.perPage}</button>
     <hr />
     <label class="im-row">
       <span>{t().lineNumbers.interval}</span>
       <input type="number" min="1" max="100" value={lineNumbering.interval}
-        onchange={(e) => (lineNumbering = { ...lineNumbering, interval: Math.max(1, Math.min(100, Number(e.currentTarget.value) || 1)) })} />
+        onchange={(e) => setLines({ interval: Math.max(1, Math.min(100, Number(e.currentTarget.value) || 1)) })} />
     </label>
     <label class="im-row">
-      <input type="checkbox" checked={lineNumbering.countEmpty} onchange={(e) => (lineNumbering = { ...lineNumbering, countEmpty: e.currentTarget.checked })} />
+      <input type="checkbox" checked={lineNumbering.countEmpty} onchange={(e) => setLines({ countEmpty: e.currentTarget.checked })} />
       {t().lineNumbers.countEmpty}
     </label>
   </IslandMenu>
@@ -436,7 +442,7 @@
   {/if}
 </div>
 
-<PageDecorDialog bind:open={decorOpen} bind:decor={pageDecor} />
+<PageDecorDialog bind:open={decorOpen} bind:decor={pageDecor} bind:sections={extraHfSections} />
 
 {#snippet indentIcon()}
   <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">

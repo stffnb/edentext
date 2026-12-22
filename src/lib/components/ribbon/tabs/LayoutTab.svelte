@@ -29,6 +29,7 @@
   import { leftCm, rightCm } from '../../../editor/extensions/indent';
   import { blockFontSize } from '../../../utils/fontSize';
   import { layout } from '../../../storage/pageLayout.svelte';
+  import { changeLines, dropOwn } from '../../../storage/sectionLook';
   import { PAGE_VALIGNS, type PageVAlign } from '../../../storage/pageVAlign';
 
   let {
@@ -94,6 +95,11 @@
       extraHfSections = withSection(extraHfSections, pageSetup.count - 1);
       layout.pageVAlign = v;
     }
+  }
+  // The border, line numbers and direction go to the whole document, over a section's own.
+  function setLines(patch: Partial<LineNumbering>): void {
+    lineNumbering = { ...lineNumbering, ...patch };
+    extraHfSections = changeLines(extraHfSections, patch);
   }
   const vAlignLabel = (v: PageVAlign) => ({ top: t().ribbon.vAlignTop, center: t().ribbon.vAlignCenter, bottom: t().ribbon.vAlignBottom, both: t().ribbon.vAlignBoth })[v];
 
@@ -458,7 +464,7 @@
       label={t().paragraphDialog.dirRtl}
       title={t().ribbon.pageRtlHint}
       active={pageRtl}
-      onclick={() => (pageRtl = !pageRtl)}
+      onclick={() => { pageRtl = !pageRtl; extraHfSections = dropOwn(extraHfSections, 'rtl'); }}
     />
     <RibbonButton
       variant="small"
@@ -486,25 +492,25 @@
       />
       {#if isMenuOpen('lineNum')}
         <div class="ribbon-menu" use:anchored role="menu">
-          <button class:selected={!lineNumbering.on} onclick={() => (lineNumbering = { ...lineNumbering, on: false })}>
+          <button class:selected={!lineNumbering.on} onclick={() => setLines({ on: false })}>
             {t().lineNumbers.off}
           </button>
           <button class:selected={lineNumbering.on && lineNumbering.restart === 'continuous'}
-            onclick={() => (lineNumbering = { ...lineNumbering, on: true, restart: 'continuous' })}>
+            onclick={() => setLines({ on: true, restart: 'continuous' })}>
             {t().lineNumbers.continuous}
           </button>
           <button class:selected={lineNumbering.on && lineNumbering.restart === 'page'}
-            onclick={() => (lineNumbering = { ...lineNumbering, on: true, restart: 'page' })}>
+            onclick={() => setLines({ on: true, restart: 'page' })}>
             {t().lineNumbers.perPage}
           </button>
           <div class="rb-menu-label">{t().lineNumbers.interval}</div>
           <label class="num-row">
             <input type="number" min="1" max="100" value={lineNumbering.interval}
-              onchange={(e) => (lineNumbering = { ...lineNumbering, interval: Math.max(1, Math.min(100, Number(e.currentTarget.value) || 1)) })} />
+              onchange={(e) => setLines({ interval: Math.max(1, Math.min(100, Number(e.currentTarget.value) || 1)) })} />
           </label>
           <label class="check-row">
             <input type="checkbox" checked={lineNumbering.countEmpty}
-              onchange={(e) => (lineNumbering = { ...lineNumbering, countEmpty: e.currentTarget.checked })} />
+              onchange={(e) => setLines({ countEmpty: e.currentTarget.checked })} />
             {t().lineNumbers.countEmpty}
           </label>
         </div>
@@ -589,7 +595,7 @@
   </div>
 </RibbonGroup>
 
-<PageDecorDialog bind:open={decorOpen} bind:decor={pageDecor} />
+<PageDecorDialog bind:open={decorOpen} bind:decor={pageDecor} bind:sections={extraHfSections} />
 
 <div class="ribbon-sep"></div>
 

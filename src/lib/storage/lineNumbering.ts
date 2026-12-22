@@ -15,8 +15,10 @@ export type LineNumbering = {
   interval: number;
   /** Gap from the number to the text, in cm. */
   distanceCm: number;
-  /** Where the count starts over. */
-  restart: 'continuous' | 'page';
+  /** Where the count starts over; `section` only comes from a file. */
+  restart: 'continuous' | 'page' | 'section';
+  /** The number the count begins at, absent at 1; from a file as well. */
+  start?: number;
   /** Whether an empty line counts, as it does in both word processors by default. */
   countEmpty: boolean;
 };
@@ -36,8 +38,9 @@ export function normalizeLineNumbering(raw: unknown): LineNumbering {
     on: v.on === true,
     interval: Math.round(clamp(v.interval, 1, 100, DEFAULT_LINE_NUMBERING.interval)),
     distanceCm: clamp(v.distanceCm, 0, 5, DEFAULT_LINE_NUMBERING.distanceCm),
-    restart: v.restart === 'page' ? 'page' : 'continuous',
+    restart: v.restart === 'page' || v.restart === 'section' ? v.restart : 'continuous',
     countEmpty: v.countEmpty !== false,
+    ...(Number(v.start) > 1 ? { start: Math.round(clamp(v.start, 1, 32767, 1)) } : {}),
   };
 }
 
