@@ -93,6 +93,27 @@ export function placeFrames(host: El): boolean {
     const lo = Math.round(grid.contentTopOf(page) - y), hi = Math.round(grid.contentBottomOf(page) - y - h);
     return lo > hi ? 0 : Math.max(lo, Math.min(hi, 0));
   };
+  // How far a box draws past its wrapper (turned, a callout's tail, a shadow): the engine cuts
+  // an object at its edge, whatever its overflow, so that grows by it, its margins shrinking.
+  const makeRoom = (w: El, el: El, inner: El): void => {
+    if (!w.matches('object')) return;
+    const own = el.getBoundingClientRect(), rotor = el.querySelector<El>(':scope > .textbox-rotor');
+    let cast = 0;
+    try { const s = JSON.parse(inner.dataset.shadow ?? 'null'); if (s) cast = Math.abs(s.x) + Math.abs(s.y) + 3 * (s.blur || 0) + 4; } catch { /* none */ }
+    let [x, y] = [0, 0];
+    for (const p of rotor ? [rotor, ...rotor.querySelectorAll(':scope > svg *')] : []) {
+      const r = p.getBoundingClientRect(), line = p instanceof SVGElement ? parseFloat(getComputedStyle(p).strokeWidth) || 0 : 0;
+      if (!r.width && !r.height) continue;
+      x = Math.max(x, (own.left - r.left) / k + line, (r.right - own.right) / k + line);
+      y = Math.max(y, (own.top - r.top) / k + line, (r.bottom - own.bottom) / k + line);
+    }
+    const [dx, dy] = [x, y].map((v) => (v + cast > 0.5 ? Math.ceil(v + cast) : 0)), s = w.style;
+    if (!dx && !dy) return;
+    s.width = px(el.offsetWidth + 2 * dx);
+    s.height = px(el.offsetHeight + 2 * dy);
+    s.margin = [[s.marginTop, dy], [s.marginRight, dx], [s.marginBottom, dy], [s.marginLeft, dx]].map(([m, d]) => px(parseFloat(m as string) - (d as number))).join(' ');
+    if (inner.style.left !== '50%') inner.style.left = `calc(${inner.style.left} + ${dx}px)`;
+  };
   // A copy of the wrapper, holding `inner` as its rotor does. An object is the one inline
   // element whose blocks do not close the paragraph around it.
   const wrapperOf = (el: El, inner: El | null): El => {
@@ -150,6 +171,7 @@ export function placeFrames(host: El): boolean {
         m.style.margin = '0';
         m.style.left = px((r.left - o.left) / k);
         m.style.top = px((r.top - o.top) / k);
+        makeRoom(m, el, mark);
         groups.get(group)!.appendChild(m);
       }
     } else if (el.dataset.wrap || el.dataset.anchorPage) {
@@ -158,6 +180,7 @@ export function placeFrames(host: El): boolean {
       const w = wrapperOf(el, mark);
       hole.replaceWith(w);
       if (el.dataset.anchorPage) onPage(el, w, line);
+      makeRoom(w, el, mark);
     } else return;
     const band = el.parentElement!.closest<El>(BLOCK)?.dataset.wrapBand;
     if (band) line.dataset.wrapBand = band;

@@ -222,7 +222,7 @@ export async function checkVectorFrames({ page: tab, check }) {
       para([], long),
       para([pic({ wrap: 'right', wrapFromPage: true, wrapOffsetY: 9 }), box({ wrap: 'left', wrapFromBody: true, wrapOffsetY: 9 })], `A ${long}`),
       para([box({ wrap: 'topBottom', wrapAlign: 'right', wrapOffsetY: 0.5 })], `B ${long}`),
-      para([pic({ wrap: 'through', wrapFromPage: true, wrapOffset: 0.5, wrapOffsetY: 20 }), box({ wrap: 'through', wrapOffset: 3, wrapOffsetY: 1 })], `C ${long}`),
+      para([pic({ wrap: 'through', wrapFromPage: true, wrapOffset: 0.5, wrapOffsetY: 20 }), box({ wrap: 'through', wrapOffset: 3, wrapOffsetY: 1, rotation: 30 })], `C ${long}`),
       para([{ type: 'frameGroup', attrs: { wrap: 'right', width: 200, height: 80 }, content: [pic({ wrap: 'through', wrapOffset: 0, wrapOffsetY: 0 }), box({ wrap: 'through', wrapOffset: 2.9, wrapOffsetY: 0.5 })] }], `D ${long}`),
     ] });
   });
@@ -247,11 +247,16 @@ export async function checkVectorFrames({ page: tab, check }) {
     await frame.contentDocument.fonts.ready;
     await new Promise((r) => setTimeout(r, 300));
     const printed = window.__places(frame.contentDocument.querySelector('.tiptap'), '.print-frame > :is(img, [data-textbox])');
+    // The engine cuts a box at the edge of the element holding it.
+    const cut = [...frame.contentDocument.querySelectorAll('object.print-frame')].filter((o) => {
+      const b = o.querySelector('[data-textbox]').getBoundingClientRect(), r = o.getBoundingClientRect();
+      return b.left < r.left - 1 || b.top < r.top - 1 || b.right > r.right + 1 || b.bottom > r.bottom + 1;
+    }).length;
     frame.remove();
     delete window.__places; window.__printHtml = null;
-    return { live, printed };
+    return { live, printed, cut };
   });
-  check(got.live.length === 7 && got.printed.length === 7 && got.live.every((f, i) => f.every((v, j) => Math.abs(v - got.printed[i][j]) <= 2)),
+  check(!got.cut && got.live.length === 7 && got.printed.length === 7 && got.live.every((f, i) => f.every((v, j) => Math.abs(v - got.printed[i][j]) <= 2)),
     `the vector PDF places each wrapped, free and grouped frame as the page does (${JSON.stringify(got)})`);
 }
 
