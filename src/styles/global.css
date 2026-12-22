@@ -579,7 +579,11 @@ math * {
 
 /* Signature micro-interactions, shared across all toolbar components. */
 @keyframes menu-in {
-  from { opacity: 0; transform: translateY(-5px); }
+  from { opacity: 0; transform: translateY(-4px); }
+}
+/* For a menu holding `position: fixed` children, which a transform would displace. */
+@keyframes menu-fade {
+  from { opacity: 0; }
 }
 
 .toolbar-region button:active:not(:disabled) {
@@ -589,7 +593,7 @@ math * {
 .theme-dropdown, .ol-dropdown, .align-dropdown, .font-dropdown, .size-dropdown,
 .color-dropdown, .char-dropdown, .history-dropdown, .layout-dropdown,
 .lh-dropdown, .sp-dropdown, .table-dropdown, .bp-dropdown, .ribbon-menu {
-  animation: menu-in 0.14s ease;
+  animation: menu-in 0.1s ease-out;
 }
 
 /* A glyph that shows reading direction or sequence mirrors in a right-to-left interface
@@ -679,6 +683,8 @@ html[dir='rtl'] .doc-quote[dir='auto'] { text-align: right; }
 }
 
 .ribbon-menu button svg { flex-shrink: 0; }
+/* Inside the row: a scrolling panel clips what stands out of it. */
+:is(.ribbon-menu, .island-menu) button:focus-visible { outline-offset: -2px; }
 .ribbon-menu button:hover:not(:disabled):not([aria-disabled='true']) { background: var(--w-hover); }
 .ribbon-menu button:disabled, .ribbon-menu button[aria-disabled='true'] { color: var(--w-text-tertiary); cursor: default; }
 .ribbon-menu button.selected { background: var(--w-active); }
@@ -949,7 +955,7 @@ fieldset.read-gate:disabled label { opacity: 0.4; cursor: default; }
   font-family: var(--font-sans);
   font-size: 0.8rem;
   color: var(--color-text);
-  animation: menu-in 0.14s ease;
+  animation: menu-in 0.1s ease-out;
   pointer-events: auto;
 }
 
@@ -1068,6 +1074,8 @@ input[type='radio'] { accent-color: var(--w-accent-fill); }
      the app's own slate would differ from a run the file colours #000000. */
   --color-page-text: #000000;
   --color-page-border: #e2e8f0;
+  /* What a sheet casts on the desk (PageShadowLayer). */
+  --page-shadow: 0 1px 2px rgb(30 50 70 / 12%), 0 3px 14px rgb(30 50 70 / 12%);
   --scrollbar-thumb: #cbd5e1;
   }
 
@@ -1084,6 +1092,7 @@ input[type='radio'] { accent-color: var(--w-accent-fill); }
     --color-page-plain: #ffffff;
     --color-page-text: #000000;
     --color-page-border: #e2e8f0;
+    --page-shadow: 0 1px 3px rgb(0 0 0 / 35%), 0 3px 16px rgb(0 0 0 / 35%);
     /* Primary (active-button color) so the toolbar scrollbar stands out on dark. */
     --scrollbar-thumb: var(--color-primary);
     --scrollbar-thumb-hover: color-mix(in srgb, var(--color-primary) 75%, white);
@@ -1102,6 +1111,7 @@ input[type='radio'] { accent-color: var(--w-accent-fill); }
   --color-page-plain: #161b22;
   --color-page-text: #e6edf3;
   --color-page-border: #30363d;
+  --page-shadow: 0 2px 14px rgb(0 0 0 / 55%);
   --scrollbar-thumb: var(--color-primary);
   --scrollbar-thumb-hover: color-mix(in srgb, var(--color-primary) 75%, white);
 }
@@ -1118,6 +1128,17 @@ html, body {
    lifted into the top layer takes the colour of the control it opens from instead. */
 :where([popover]) {
   color: inherit;
+}
+
+/* Controls take the interface's font and one focus ring instead of the browser's. No
+   specificity, so a component's own rule stands; what sits in the page keeps its own. */
+:where(button, input, select, textarea):where(:not(.paper *)) { font-family: inherit; }
+:where(button, a, summary, input, select, textarea, [tabindex]):where(:not(.paper *), .ui-dir *):focus-visible {
+  outline: 2px solid var(--w-accent);
+  outline-offset: 1px;
+}
+:where(input:not([type='checkbox'], [type='radio'], [type='range']), select, textarea):where(:not(.paper *), .ui-dir *):focus-visible {
+  outline-offset: -1px;
 }
 
 #app {

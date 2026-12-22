@@ -22,8 +22,8 @@
 
   let menuEl: HTMLDivElement | undefined = $state();
   // Set after measuring, in the menu's own pixels: the menu opens towards the interface's
-  // end side and down, or the other way when it would leave the window. Taller than the
-  // room on either side, it scrolls in the larger one (`maxH`).
+  // end side and down, or the other way when it would leave the window. Fitting neither way
+  // it is slid back inside, and scrolls only where the window is shorter than it (`maxH`).
   let pos = $state({ dx: 0, dy: 0, maxH: 0 });
   // The one open submenu, by index in items; it opens back over the start side or up
   // when it would leave the window.
@@ -65,14 +65,15 @@
     const y = (pr?.top ?? 0) + top - (parent?.scrollTop ?? 0) * zoomOf(parent);
     const w = menuEl.offsetWidth * z;
     const h = (menuEl.scrollHeight + menuEl.offsetHeight - menuEl.clientHeight) * z;
-    const flipX = uiRtl() ? x - w >= 4 : x + w > window.innerWidth - 4;
-    // Too wide for either side of its point (a narrow window): slid back inside the window.
+    // The page's scroller clips the menu, so its box is the window there.
+    const clip = parent && pr && getComputedStyle(parent).overflowY !== 'visible' ? pr : null;
+    const minX = Math.max(0, clip?.left ?? 0) + 4, maxX = Math.min(window.innerWidth, clip?.right ?? Infinity) - 4;
+    const minY = Math.max(0, clip?.top ?? 0) + 4, maxY = Math.min(window.innerHeight, clip?.bottom ?? Infinity) - 4;
+    const flipX = uiRtl() ? x - w >= minX : x + w > maxX;
     let start = flipX ? x - w : x;
-    start += Math.max(4 - start, Math.min(0, window.innerWidth - 4 - (start + w)));
-    const below = window.innerHeight - 4 - y, above = y - 4;
-    const up = h > below && (h <= above || above > below);
-    const room = up ? above : below;
-    pos = { dx: (start - x) / z, dy: up ? -Math.min(h, room) / z : 0, maxH: h > room ? room / z : 0 };
+    start += Math.max(minX - start, Math.min(0, maxX - (start + w)));
+    const y0 = y + h <= maxY ? y : y - h >= minY ? y - h : Math.max(minY, maxY - h);
+    pos = { dx: (start - x) / z, dy: (y0 - y) / z, maxH: h > maxY - minY ? (maxY - minY) / z : 0 };
     menuEl.focus({ preventScroll: true });
   });
 
@@ -90,8 +91,8 @@
     let start = toLeft ? trigger.left - w : trigger.right;
     // With room on neither side (a narrow window) it is slid back inside, over its menu.
     start += Math.max(4 - start, Math.min(0, window.innerWidth - 4 - (start + w)));
-    const up = trigger.top - 5 * z + h > window.innerHeight - 4;
-    const y = Math.max(4, up ? trigger.bottom + 5 * z - h : trigger.top - 5 * z);
+    const up = trigger.top - 7 * z + h > window.innerHeight - 4;
+    const y = Math.max(4, up ? trigger.bottom + 7 * z - h : trigger.top - 7 * z);
     Object.assign(subEl.style, {
       left: `${(start - origin.left) / z}px`,
       top: `${(y - origin.top) / z}px`,
@@ -159,7 +160,7 @@
           aria-disabled={entry.disabled}
           title={entry.title}
           data-sub={i}
-          onpointerenter={() => showSub(i, false)}
+          onpointermove={() => showSub(i, false)}
           onclick={() => showSub(i, true)}
         >
           <span class="cm-label">{entry.label}</span>
@@ -203,24 +204,30 @@
     position: absolute;
     z-index: 200;
     min-width: 13rem;
-    padding: 4px;
-    background: var(--color-surface);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius);
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
-    font-family: var(--font-sans);
-    font-size: 0.8125rem;
+    padding: 5px;
+    background: var(--w-surface);
+    border: 2px solid var(--w-accent);
+    border-radius: 6px;
+    box-shadow: var(--w-menu-shadow);
+    font-family: var(--w-font);
+    font-size: 13px;
+    /* Focused for the arrow keys, it has its frame already; the ring belongs on a row. */
+    outline: none;
+    animation: menu-fade 0.1s ease-out;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .cm-menu { animation: none; }
   }
 
   /* As the status bar's other panels head theirs (word count). */
   .cm-heading {
     /* Stays in view while a menu taller than the window scrolls. */
     position: sticky;
-    top: -4px;
+    top: -5px;
     z-index: 1;
     background: var(--color-surface);
-    margin: -4px -4px 4px;
-    padding: 0.45rem 0.75rem 0.3rem;
+    margin: -5px -5px 4px;
+    padding: 0.45rem 17px 0.3rem;
     border-bottom: 1px solid var(--color-border);
     font-size: 0.65rem;
     font-weight: 600;
@@ -235,21 +242,22 @@
     align-items: center;
     gap: 1.5rem;
     width: 100%;
-    padding: 4px 10px;
+    padding: 7px 12px;
     border: none;
-    border-radius: calc(var(--radius) - 2px);
+    border-radius: 4px;
     background: transparent;
     color: var(--color-text);
+    font-size: 13px;
     cursor: pointer;
     text-align: start;
     white-space: nowrap;
   }
 
   /* A panel with a checkable entry keeps a column for the tick, so its labels align. */
-  .cm-menu.checks > .cm-item, .cm-menu.checks > .cm-subwrap > .cm-item { position: relative; padding-inline-start: 26px; }
+  .cm-menu.checks > .cm-item, .cm-menu.checks > .cm-subwrap > .cm-item { position: relative; padding-inline-start: 28px; }
   /* In the label's colour: the ribbon and panes map --color-primary to a fill accent,
      too faint on their dark surfaces for a thin tick. */
-  .cm-check { position: absolute; inset-inline-start: 9px; }
+  .cm-check { position: absolute; inset-inline-start: 11px; }
 
   .cm-subwrap { position: relative; }
   .cm-sub { position: fixed; overflow-y: auto; }
@@ -257,9 +265,9 @@
   .cm-item:hover:not(:disabled, [aria-disabled='true']),
   .cm-item.open,
   .cm-item:focus-visible {
-    background: var(--color-btn-hover);
-    outline: none;
+    background: var(--w-hover);
   }
+  .cm-item:focus-visible { outline-offset: -2px; }
 
   /* Spelling suggestions, as in the old spell menu. */
   .cm-item.strong { font-weight: 600; }
@@ -278,7 +286,7 @@
 
   .cm-hint {
     color: var(--color-text-muted, #888);
-    font-size: 0.75rem;
+    font-size: 12px;
   }
 
   .cm-sep {
