@@ -1907,6 +1907,7 @@ function txbxRunPropsXml(marks: TiptapNode['marks'] = [], blockLangs: unknown[] 
     else if (s === 'bold' || /^[5-9]\d\d$/.test(s)) bold = true;
   }
   if (bold) parts.push('<w:b/><w:bCs/>');
+  else if (fw != null) parts.push('<w:b w:val="0"/><w:bCs w:val="0"/>');
   if (markPresent(marks, 'italic')) parts.push('<w:i/><w:iCs/>');
   else if (ts?.attrs?.fontStyle === 'normal') parts.push('<w:i w:val="0"/><w:iCs w:val="0"/>');
   const st = marks.find((m) => m.type === 'strike');

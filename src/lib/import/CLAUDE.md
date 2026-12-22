@@ -20,9 +20,9 @@ editor defaults must remain implicit, or each round trip accumulates formatting.
 Fit imported content to the editor schema without changing its semantic role: paragraph,
 heading, list, table, frame, note, and field paths have separate constraints. A DOCX `GOTOBUTTON`/`MACROBUTTON` without a result shows its instruction's text, a GOTOBUTTON's as a `#target` link (`buttonFieldFromInstr`), and a HYPERLINK field's result is a link. DOCX complex fields nest (`FieldFrame` stack in `convertInline`): a field inside another's instruction adds its result to that instruction and shows nothing, one inside a live node's result adds to that result. A field neither format's importer models becomes a `foreignField` (`isForeignInstr`, `ODF_FIELDS`) where its result is plain text with the same changes, comments, bookmarks and link throughout; otherwise, and when it runs on into the next paragraph, its result stays as the file showed it. One showing nothing is kept empty: an ODF field with `text:display="none"` (a `variable-set` other fields read), a DOCX field without a result (no `w:separate`, an empty one, a `fldSimple` without runs: `TC`, `SET`, `ASK`), never `PRIVATE` (`keepsEmpty`); the DOCX export writes it back as a marker field without a result. Keep ODF and
 DOCX behavior aligned unless the formats expose an unavoidable difference.
-A heading in a cell or a list carries no style name but renders by its level's `Heading N`,
+A heading in a cell, a list or a header/footer carries no style name but renders by its level's `Heading N`,
 so a file style of that name is imported even where no top-level block uses it; under any
-other style it renders as the built-in, so its formatting is measured against that. A paragraph in a list or a cell loses its style's name to its effect, in both formats; the ODT export writes the style as its parent for that (and for LibreOffice).
+other style its runs state font, size, weight and slant themselves (`statesLook`). A paragraph in a list or a cell loses its style's name to its effect, in both formats; the ODT export writes the style as its parent for that (and for LibreOffice).
 `repairContent.ts` checks the imported body against the schema on open; content it rejects is
 refitted and reported as a warning. It is a safety net: an importer still emits valid structure.
 

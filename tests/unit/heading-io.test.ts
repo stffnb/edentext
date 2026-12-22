@@ -9,9 +9,10 @@ import { importOdt } from '../../src/lib/import/odt';
 import { importDocx } from '../../src/lib/import/docx';
 import { buildOdt } from '../../src/lib/export/odt';
 import { buildDocx } from '../../src/lib/export/docx';
-import { builtinStyleSheet } from '../../src/lib/styles/styleSheet';
+import { builtinStyleSheet, resolveStyle } from '../../src/lib/styles/styleSheet';
 import { decimalOutline } from '../../src/lib/styles/outlineNumbering';
 import { docxOf } from '../docxFixture';
+import { docWith, openAndSave } from '../docxAudit';
 
 type N = any;
 
@@ -127,7 +128,7 @@ describe('a heading in a table cell', () => {
 });
 
 // A heading's own bold run is only "what the style supplies" where the editor's bold
-// built-in still renders it — a file declaring its own heading style re-parents it.
+// built-in still renders it — a file's own heading style is bold where it says so.
 describe('heading bold', () => {
   const HEADING_BASED = '<w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/>'
     + '<w:basedOn w:val="Normal"/><w:pPr><w:outlineLvl w:val="0"/></w:pPr>'
@@ -141,8 +142,31 @@ describe('heading bold', () => {
     expect(marks(importDocx(docx(HEADING_BASED)))).toContain('bold');
   });
 
-  it('drops it where the bold built-in renders the heading (DOCX)', () => {
-    expect(marks(importDocx(docx(HEADING_ROOT)))).not.toContain('bold');
+  it('takes no bold from the built-in for a style without a parent (DOCX)', () => {
+    const res: N = importDocx(docx(HEADING_ROOT));
+    expect(marks(res)).toContain('bold');
+    expect(resolveStyle(res.styles, 'Heading 1').text.bold).toBe(false);
+  });
+
+  // Where the block carries no style name the level's style draws it: what a reader sees
+  // is what the file's style says, whatever style that is.
+  it.each(['Heading1', 'Own'])('is the file\'s in a header and a cell (%s)', async (id) => {
+    const p = (t: string, rPr = '') => `<w:p><w:pPr><w:pStyle w:val="${id}"/></w:pPr><w:r><w:rPr>${rPr}</w:rPr><w:t>${t}</w:t></w:r></w:p>`;
+    const body = p('plain') + p('loud', '<w:b/>');
+    const d = docWith(`<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="3000"/></w:tblGrid><w:tr><w:tc><w:tcPr/>${body}</w:tc></w:tr></w:tbl>`, {
+      styles: NORMAL + (id === 'Own' ? HEADING_BASED.replace('"Heading1"', '"Own"').replace('heading 1', 'Own') : HEADING_BASED),
+      sect: '<w:headerReference w:type="default" r:id="rIdH"/>', rels: [['rIdH', 'header', 'header1.xml']],
+      files: { 'word/header1.xml': `<?xml version="1.0"?><w:hdr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">${body}</w:hdr>` } });
+    const file = docxOf(d.body, d.parts);
+    const headings = (n: N): N[] => (n?.type === 'heading' ? [n] : (n?.content ?? []).flatMap(headings));
+    for (const res of [importDocx(file), importDocx((await openAndSave(file)).bytes), importOdt((await openAndSave(file, 'odt')).bytes)] as N[]) {
+      const styled = !!resolveStyle(res.styles, 'Heading 1').text.bold;
+      for (const zone of [res.content, res.header]) {
+        const bold = headings(zone).map((h) => h.content[0].marks?.some((m: N) => m.type === 'bold')
+          || (styled && h.content[0].marks?.find((m: N) => m.type === 'textStyle')?.attrs?.fontWeight !== 'normal'));
+        expect(bold.map(Boolean)).toEqual([false, true]);
+      }
+    }
   });
 
   it('survives the ODT round trip under a re-parented heading style', async () => {

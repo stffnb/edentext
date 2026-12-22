@@ -22,7 +22,7 @@ import { CHAPTER_DISPLAYS, type ChapterDisplay } from '../utils/chapterField';
 import { inHeadingFamily, isProductStyle } from '../styles/productStyles';
 import { HEADING_STYLE_OVERRIDES, MAX_HEADING_LEVEL } from '../styles/headings';
 import { isAllowedUri } from '@tiptap/extension-link';
-import { builtinStyleSheet, DEFAULT_STYLE, lineMarkAttrs, lineValue, screenFontName, styleLine, type ParaProps, type Style, type StyleLine, type StyleSheet, type TextProps } from '../styles/styleSheet';
+import { builtinStyleSheet, DEFAULT_STYLE, HEADING_PARENT, lineMarkAttrs, lineValue, screenFontName, styleLine, type ParaProps, type Style, type StyleLine, type StyleSheet, type TextProps } from '../styles/styleSheet';
 import { DEFAULT_OUTLINE_LEVEL, MAX_OUTLINE_LEVELS, showsLabel, type OutlineLevel, type OutlineNumbering } from '../styles/outlineNumbering';
 import { clampListLevels, LIST_LEVEL_STEP_CM, MAX_LIST_LEVELS, type ListLevelStyle, type ListStyle } from '../styles/listStyles';
 import { HEADER_SHADE } from '../editor/extensions/tableHeaderRow';
@@ -2364,6 +2364,8 @@ type BlockDefaults = {
   // direction starts at, which a block follows.
   textAlign: string | null;
   boldByDefault: boolean;
+  // A heading under a style the editor cannot name there: its runs state weight and slant.
+  statesLook?: boolean;
   shadeBold?: boolean;
   fonts: Set<string>;
   // The asian fonts the block already renders its CJK text in.
@@ -2456,9 +2458,9 @@ function blockDefaults(resolver: StyleResolver, named: string | null, headingLev
     indentFirstCm: 0,
     lineHeight: '1',
     textAlign: null,
-    // A heading is bold by default only where the registry keeps the bold built-in: a
-    // file that declares its own heading style re-parents it, so bold is formatting.
-    boldByDefault: (headingLevel != null && !resolver.styleParent(named)) || boldByDefault,
+    // A heading is bold by default only where the registry keeps the bold built-in; the
+    // file's own heading style is bold where it says so.
+    boldByDefault: (headingLevel != null && !named) || boldByDefault,
     fonts: new Set(headingLevel != null ? DEFAULT_HEADING_FONTS : DEFAULT_FONTS),
     // The file's default asian font, and an East Asian document's Han default besides.
     asianFonts: withFont(withFont(DEFAULT_FONTS, resolver.asianFontOf(resolver.paraTextProps(null))), docLang && cjkDocFont(docLang)),
@@ -2761,6 +2763,8 @@ function collectStyleSheet(resolver: StyleResolver, ctx: Ctx): StyleSheet {
     if (name === 'Heading') delete style.para.keepNext;
     // A heading style without the keep says so: a heading keeps by default.
     if (level && style.para.keepNext === undefined && resolver.paraProps(odfName)['fo:keep-with-next'] !== 'always') style.para.keepNext = false;
+    // One without a parent in the file is not bold for the editor's Heading above it.
+    if (!def.parent && style.parent === HEADING_PARENT) style.text.bold ??= false;
     if (name === DEFAULT_STYLE) {
       dropDefaultAsianFont(style.text, resolver.documentLanguage().main);
     }
@@ -2972,13 +2976,18 @@ function convertParaLike(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault =
   // box — the formatting has to become direct, so it is measured against the default
   // style instead: the one `p:not([data-style])` re-applies (styleSheet.ts). A heading
   // keeps its level's yardstick, which is what `hN:not([data-style])` re-applies: the
-  // file's style where the heading names it, the built-in (null) under any other style.
+  // file's style where the heading names it; under any other one it states its font itself.
   // A header/footer zone renders its paragraphs at the editor's own defaults with only the
   // default style's font on top, so that is what its formatting is measured against.
-  const levelStyled = isHeading && kind !== 'zone' && !!named && (ctx.styleNames.get(named) ?? named) === `Heading ${level}`;
+  const levelStyled = isHeading && !!named && (ctx.styleNames.get(named) ?? named) === `Heading ${level}`;
   const yardstick = kind === 'body' || levelStyled ? named : kind === 'zone' || isHeading ? null : DEFAULT_STYLE;
   const defaults = blockDefaults(resolver, yardstick, isHeading ? level : null, boldByDefault);
   defaults.shadeBold = ctx.shadeBold;
+  if (isHeading && named && !yardstick) {
+    if (lengthToPt(baseTextProps['fo:font-size']) != null) defaults.fontSizePt = 0;
+    defaults.fonts = new Set();
+    defaults.statesLook = true;
+  }
   // A cell paragraph's spacing is the exception: editor.css zeroes it whatever the default
   // style declares (only that rule outranks the style's — not the `li p` one, and not for a
   // heading), so the file's own margins there are direct formatting.
@@ -4446,7 +4455,10 @@ function marksFor(props: PropMap, resolver: StyleResolver, defaults: BlockDefaul
   const bold = weight ? weight === 'bold' || parseInt(weight, 10) >= 600 : null;
   // Headings and header-row cells render bold by default (CSS): only a *non*-bold run
   // needs a mark (fontWeight:normal), and a bold run needs none.
-  if (defaults.boldByDefault) {
+  if (defaults.statesLook) {
+    if (bold) marks.push({ type: 'bold' });
+    else textStyle.fontWeight = 'normal';
+  } else if (defaults.boldByDefault) {
     if (bold === false) textStyle.fontWeight = 'normal';
   } else if (bold === true) {
     if (!defaults.shadeBold) marks.push({ type: 'bold' });
@@ -4456,8 +4468,9 @@ function marksFor(props: PropMap, resolver: StyleResolver, defaults: BlockDefaul
 
   // Marks the block's named style already renders need no mark of their own.
   const fs = props['fo:font-style'];
-  if ((fs === 'italic' || fs === 'oblique') && !defaults.italic) marks.push({ type: 'italic' });
-  else if (fs === 'normal' && defaults.italic) textStyle.fontStyle = 'normal';
+  const slanted = fs === 'italic' || fs === 'oblique';
+  if (slanted && (!defaults.italic || defaults.statesLook)) marks.push({ type: 'italic' });
+  else if (defaults.statesLook ? !slanted : fs === 'normal' && defaults.italic) textStyle.fontStyle = 'normal';
   const ul = props['style:text-underline-style'];
   if (ul && ul !== 'none' && lineSig(props, 'underline') !== defaults.underline) {
     const line = lineMarkAttrs(odfLine(props, 'underline'), 'underline');
