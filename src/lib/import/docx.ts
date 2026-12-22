@@ -29,6 +29,7 @@ import { FRAME_PR_KEYS, normalizeFramePr } from '../editor/extensions/paragraphF
 import { formatTabStops } from '../editor/extensions/tabStops';
 import { normalizeTextScale, type CapsMode, type Emphasis, type LineStyle, type Relief } from '../editor/extensions/textEffects';
 import type { TextAnimation, TextCombine } from '../utils/eastAsianLayout';
+import { inHeadingFamily, isOwnDocxStyle } from '../styles/productStyles';
 import { builtinTableStyles, parseTableLook, resolveTableCell, tableLookAttr } from '../styles/tableStyles';
 import { formatOrdinal, listStart, numAffixAttrs, knownNumFormat, orderedTypeFromFormat, orderedTypeAttrAt, childCycle, ROOT_ORDERED_CYCLE, type OrderedCycle } from '../utils/orderedListTypes';
 import { bulletCharAttr, bulletCharFromDocx } from '../utils/bulletListTypes';
@@ -107,6 +108,8 @@ type Ctx = {
   // Word styleId → registry name, and the ids blocks actually reference.
   styleNames: Map<string, string>;
   usedStyles: Set<string>;
+  // A heading was measured against the editor's own level style, not one of the file.
+  plainHeading?: boolean;
   charStyleNames: Map<string, string>;
   usedCharStyles: Set<string>;
   warnings: Set<string>;
@@ -1791,7 +1794,7 @@ function stylePara(ctx: Ctx, id: string | null): ParaProps {
   const right = ctx.styles.styleRightTwip(id);
   if (right != null) out.indentRight = round2(twipToCm(right));
   // Text flow, resolved; the caller keeps what differs from the parent (or, at the root,
-  // from the editor's default). A heading's keep-together stays the editor's (not read).
+  // from the editor's default).
   out.keepNext = ctx.styles.paragraphKeepNext(id);
   out.keepLines = ctx.styles.paragraphKeepLines(id);
   out.widowControl = ctx.styles.paragraphWidowControl(id);
@@ -1946,6 +1949,13 @@ function collectStyleSheet(ctx: Ctx): StyleSheet {
   // yet run suppression resolves against it, so Standard has to carry it or the file's
   // body font is dropped without any run mark taking its place.
   const roots = new Set(ctx.usedStyles);
+  // Somebody's own styles stay whether or not a paragraph uses one, and the file's look of
+  // the registry's built-ins; one of the heading family only where no heading was measured
+  // against the editor's instead. The word processors' others are defined in every file.
+  for (const [id, def] of defs) {
+    const builtin = sheet.paragraph[ctx.styleNames.get(id) ?? def.name];
+    if (builtin ? !(ctx.plainHeading && inHeadingFamily(builtin.name)) : isOwnDocxStyle('paragraph', def.name, ctx.styles.isCustom(id))) roots.add(id);
+  }
   const defaultId = ctx.styles.defaultParagraphStyle();
   if (defaultId) roots.add(defaultId);
   for (const id of roots) {
@@ -1968,6 +1978,7 @@ function collectStyleSheet(ctx: Ctx): StyleSheet {
       parent: parent && parent !== name ? parent : builtin?.parent ?? null,
       next: def.next ? ctx.styleNames.get(def.next) ?? def.next : builtin?.next ?? null,
       builtin: builtin?.builtin,
+      ...(ctx.styles.isHidden(id) && !builtin && !ctx.usedStyles.has(id) ? { hidden: true } : {}),
       para: ownProps(stylePara(ctx, id), stylePara(ctx, parentId)),
       text: ownProps(styleText(ctx, id), styleText(ctx, parentId)),
     };
@@ -2005,7 +2016,9 @@ function collectStyleSheet(ctx: Ctx): StyleSheet {
   // default paragraph font: each holds what differs from the one above.
   const isCharParent = (id: string | null) => !!id && ctx.charStyleNames.has(id) && Object.keys(ctx.styles.styleOwn(id)).length > 0;
   const charKeep = new Set<string>();
-  for (const used of ctx.usedCharStyles) {
+  const charRoots = new Set(ctx.usedCharStyles);
+  for (const [id, name] of ctx.charStyleNames) if (sheet.character[name] || (isOwnDocxStyle('character', name, ctx.styles.isCustom(id)) && !ctx.styles.isLinked(id))) charRoots.add(id);
+  for (const used of charRoots) {
     for (let cur: string | null = used, seen = new Set<string>(); cur && !seen.has(cur); cur = ctx.styles.styleBasedOn(cur)) {
       seen.add(cur);
       charKeep.add(cur);
@@ -2021,9 +2034,11 @@ function collectStyleSheet(ctx: Ctx): StyleSheet {
     const text = parent ? ownProps(own, above) : own;
     if (above.textCombine && !own.textCombine) text.textCombine = false;
     if (above.textRotation && !own.textRotation) text.textRotation = 0;
-    sheet.character[name] = { name, parent: parent !== name ? parent : null, next: null, builtin: builtin?.builtin, para: {}, text };
+    sheet.character[name] = { name, parent: parent !== name ? parent : null, next: null, builtin: builtin?.builtin, ...(ctx.styles.isHidden(id) && !builtin && !ctx.usedCharStyles.has(id) ? { hidden: true } : {}), para: {}, text };
   }
-  for (const [numId, name] of ctx.usedListStyles) {
+  const usedLists = new Set(ctx.usedListStyles.values());
+  const loose = ctx.styles.namedNumberingStyles().filter(({ id, name }) => !usedLists.has(name) && (sheet.list[name] || isOwnDocxStyle('list', name, ctx.styles.isCustom(id))));
+  for (const [numId, name] of [...ctx.usedListStyles, ...loose.map(({ numId, name }): [number, string] => [numId, name])]) {
     sheet.list[name] = listStyleFromDocx(name, ctx, numId, sheet.list[name]?.builtin);
   }
   sheet.outline = outlineFromDocx(ctx);
@@ -2249,7 +2264,7 @@ function convertParagraph(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault:
   } else if (levelStyled) {
     // The level's style renders it, so the sheet needs the file's definition of it.
     ctx.usedStyles.add(styleId!);
-  }
+  } else if (level) ctx.plainHeading = true;
 
   // The block's size is the strut of every line. LibreOffice sets a line with text by its
   // runs alone (probed: a 28pt and a 10pt mark over 12pt text, 4.9mm pitch both), so runs

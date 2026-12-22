@@ -109,6 +109,14 @@ parent is the named style when direct formatting remains. DOCX exports registry 
 stable Word identifiers and parent/follow relationships; paragraphs use those identifiers.
 Import maps standard Word names to registry names while retaining the file's resolved values.
 
+**Styles nothing uses** stay in the registry and in the saved file (paragraph, character, list), as a
+template's are there to be picked; the built-ins take the file's look. Left out are the ones the word
+processors define unasked (`productStyles.ts`): in a DOCX `w:customStyle` marks an author's own, which
+only Word writes, so without the mark (LibreOffice, generators) and in an ODT the name decides, English
+in both formats whatever the program's language. The character half of a `w:link` pair goes too. The
+export marks own styles the same way. An unused style its author hid (`w:semiHidden`, ODF `loext:hidden`)
+is `Style.hidden`: "show all styles" and the manager list it. **Limit:** unused table styles are lost.
+
 Character styles follow the same contract for runs: a named text-style reference survives I/O with
 its parents (DOCX `w:basedOn` short of a property-less root, ODF `style:parent-style-name`), each
 holding what differs from the one above, and run properties are measured against the resolved style. Keep ODF and

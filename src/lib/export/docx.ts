@@ -75,6 +75,7 @@ import { DOCX_COMPAT_MODELLED, WORD_COMPAT_URI, carriedAttrs, carriedSetting, do
 import { atLeastPt, exactPt } from '../utils/lineSpacing';
 import { normalizeColor, GENERATOR, mergeJoinedParagraphsJson, twinFontName, frameRank, labelledItems, zoneParagraph, type HfExport } from './odt';
 import { MAX_HEADING_LEVEL } from '../styles/headings';
+import { isWordStyle } from '../styles/productStyles';
 import { docInfoAsForeign } from '../editor/extensions/docInfoField';
 import { NEST_CLOSE, NEST_OPEN, NEST_SEP, isUserField, undeclaredConditionVars, userFieldAsForeign, variableMap } from '../editor/extensions/userFields';
 import { mergeFieldAsForeign } from '../editor/extensions/mergeField';
@@ -659,6 +660,11 @@ class Numbering {
     const index = this.config.length;
     this.config.push({ reference, levels });
     return index;
+  }
+
+  // The document's own list styles no list uses, which a template keeps.
+  addUnusedStyles(styles: Iterable<ListStyleDef>): void {
+    for (const style of styles) if (!style.builtin && !this.styleRefs.has(style.name)) this.refForStyle(style, null, 0);
   }
 
   // The styles whose shared abstract the post-pack pass links (w:styleLink); the
@@ -2774,10 +2780,14 @@ function applyListStylesDocx(bytes: Uint8Array, links: { name: string; configInd
     const styleId = docxListStyleId(name);
     numbering = numbering.replace(abstract!,
       abstract!.replace(/(<w:multiLevelType[^>]*\/>)/, `$1<w:styleLink w:val="${styleId}"/>`));
-    const numId = new RegExp(`<w:num w:numId="(\\d+)"[^>]*>\\s*<w:abstractNumId w:val="${absId}"/>`).exec(numbering)?.[1];
-    if (!numId) continue;
+    let numId = new RegExp(`<w:num w:numId="(\\d+)"[^>]*>\\s*<w:abstractNumId w:val="${absId}"/>`).exec(numbering)?.[1];
+    if (!numId) {
+      // A style no list uses has no w:num of its own yet.
+      numId = String(Math.max(0, ...[...numbering.matchAll(/<w:num w:numId="(\d+)"/g)].map((m) => Number(m[1]))) + 1);
+      numbering = numbering.replace(/(<w:numIdMacAtCleanup\b[^>]*\/>)?<\/w:numbering>$/, (end) => `<w:num w:numId="${numId}"><w:abstractNumId w:val="${absId}"/></w:num>${end}`);
+    }
     stylesXml = stylesXml.replace(
-      new RegExp(`(<w:style w:type="numbering" w:styleId="${styleId}">[\\s\\S]*?<w:numId w:val=")0("/>)`),
+      new RegExp(`(<w:style w:type="numbering" w:styleId="${styleId}"[^>]*>[\\s\\S]*?<w:numId w:val=")0("/>)`),
       `$1${numId}$2`);
   }
 
@@ -5167,33 +5177,6 @@ function noteStyleName(node: TiptapNode): string | null {
   return typeof own === 'string' && own ? own : null;
 }
 
-// Styles to define in the file: the built-ins (Word defines its standard styles too)
-// plus the user styles the document references, each with its parent chain.
-function usedStyleNames(doc: TiptapNode, sheet: StyleSheet): Set<string> {
-  const used = new Set<string>();
-  // A style's parent chain, and the style it names as the next one, so its reference resolves.
-  const addChain = (name: string | null | undefined) => {
-    let cur = name;
-    while (cur && sheet.paragraph[cur] && !used.has(cur)) {
-      used.add(cur);
-      addChain(sheet.paragraph[cur].next);
-      cur = sheet.paragraph[cur].parent;
-    }
-  };
-  for (const style of Object.values(sheet.paragraph)) if (style.builtin) addChain(style.name);
-  const walk = (node: TiptapNode) => {
-    if (node.type === 'paragraph' || node.type === 'heading') addChain(styleOf(node));
-    if (node.type === 'note') { const n = noteStyleName(node); if (n) addChain(n); }
-    // An index's rows are generated, but the styles their levels name are the file's own.
-    if (node.type === 'tableOfContents' && Array.isArray(node.attrs?.levelStyles)) {
-      for (const name of node.attrs.levelStyles as unknown[]) if (typeof name === 'string') addChain(name);
-    }
-    node.content?.forEach(walk);
-  };
-  walk(doc);
-  return used;
-}
-
 // ---- document styles -------------------------------------------------------
 // Word style ids are XML names; "Heading 1" → "Heading1" (which is also what
 // HeadingLevel.HEADING_1 references), "Standard" → Word's own default style "Normal".
@@ -5354,7 +5337,7 @@ function paragraphStyleOf(style: Style, sheet: StyleSheet): IParagraphStyleOptio
     name: wordStyleName(style.name),
     basedOn: style.parent ? docxStyleId(style.parent) : undefined,
     next: style.next ? docxStyleId(style.next) : undefined,
-    quickFormat: true,
+    ...(style.hidden ? { semiHidden: true } : { quickFormat: true }),
     run: Object.keys(run).length ? run : undefined,
     paragraph: Object.keys(paragraph).length ? paragraph : undefined,
   };
@@ -5405,8 +5388,12 @@ function withBoxRunProps(run: Writable<IRunStylePropertiesOptions>, t: TextProps
 // One registry character style → a Word character style (w:type="character").
 function characterStyleOf(style: Style, sheet: StyleSheet): ICharacterStyleOptions {
   const basedOn = style.parent && style.parent !== style.name && sheet.character?.[style.parent] ? docxCharStyleId(style.parent, sheet) : undefined;
-  return { id: docxCharStyleId(style.name, sheet), name: wordStyleName(style.name), quickFormat: true, basedOn, run: runPropsOf(style.text) };
+  return { id: docxCharStyleId(style.name, sheet), name: wordStyleName(style.name), ...(style.hidden ? { semiHidden: true } : { quickFormat: true }), basedOn, run: runPropsOf(style.text) };
 }
+
+// w:customStyle: a style of the document's own, which Word tells from the ones it ships.
+const isCustomStyle = (family: 'paragraph' | 'character' | 'list', name: string): boolean =>
+  !isWordStyle(family, name) && !exportSheet[family]?.[name]?.builtin;
 
 // LibreOffice maps a DOCX style by its name: "Normal" is its Standard, any other name a
 // style of its own beside it ("Standard (WW)"). Word's other names buy nothing: "Strong"
@@ -5436,7 +5423,7 @@ function usedTableStyles(doc: TiptapNode, sheet: StyleSheet): string[] {
 // Word needs a referenced numbering style to exist; its w:numId placeholder (0) is
 // rewritten by applyListStylesDocx once the packed numbering ids are known.
 function numberingStyleXml(name: string): string {
-  return `<w:style w:type="numbering" w:styleId="${docxListStyleId(name)}">`
+  return `<w:style w:type="numbering" w:styleId="${docxListStyleId(name)}"${isCustomStyle('list', name) ? ' w:customStyle="1"' : ''}>`
     + `<w:name w:val="${escapeXml(name)}"/><w:uiPriority w:val="99"/>`
     + '<w:pPr><w:numPr><w:numId w:val="0"/></w:numPr></w:pPr>'
     + '</w:style>';
@@ -5484,11 +5471,16 @@ function applyRawStylesDocx(bytes: Uint8Array, snippets: string[], own: Set<stri
   for (const [id, flags] of flow) stylesXml = withStyleFlow(stylesXml, id, flags);
   const refs = Object.entries(files).filter(([path]) => /^word\/[^/]+\.xml$/.test(path))
     .map(([, data]) => strFromU8(data)).join('');
+  const custom = new Set([
+    ...Object.keys(exportSheet.paragraph).filter((n) => isCustomStyle('paragraph', n)).map((n) => docxStyleId(n)),
+    ...Object.keys(exportSheet.character ?? {}).filter((n) => isCustomStyle('character', n)).map((n) => docxCharStyleId(n)),
+  ]);
   // The default style says so (w:default): a reader falls back to its docDefaults
   // otherwise, and the style's own size and kerning never apply.
   files['word/styles.xml'] = strToU8(stylesXml
     .replace(FACTORY_EXTRAS, (style, id: string) =>
       own.has(id) || new RegExp(`w:val="${id}"`).test(refs) ? style : '')
+    .replace(/<w:style w:type="(?:paragraph|character)"(?= w:styleId="([^"]*)")/g, (tag, id: string) => (custom.has(id) ? `${tag} w:customStyle="1"` : tag))
     .replace('<w:style w:type="paragraph" w:styleId="Normal">', '<w:style w:type="paragraph" w:default="1" w:styleId="Normal">')
     .replace('</w:styles>', snippets.join('') + '</w:styles>'));
   const out: Record<string, [Uint8Array, { level: 6 }]> = {};
@@ -5503,7 +5495,7 @@ const FACTORY_SLOTS: Record<string, string> = {
   Heading4: 'heading4', Heading5: 'heading5', Heading6: 'heading6',
 };
 
-function buildStyles(sheet: StyleSheet, used: Set<string>, language?: ExportLanguage | null) {
+function buildStyles(sheet: StyleSheet, language?: ExportLanguage | null) {
   const run: Writable<IRunStylePropertiesOptions> = { font: DOC_FONT, size: 24 };
   if (language) {
     const tag = `${language.language}-${language.country}`;
@@ -5514,8 +5506,9 @@ function buildStyles(sheet: StyleSheet, used: Set<string>, language?: ExportLang
     if (cjk) run.font = { ascii: DOC_FONT, hAnsi: DOC_FONT, cs: DOC_FONT, eastAsia: cjk };
   }
   const slotted: Record<string, Omit<IParagraphStyleOptions, 'id' | 'name'>> = {};
+  // Every style of the sheet, used or not: a template's own are there to be picked.
   const paragraphStyles = Object.values(sheet.paragraph)
-    .filter(st => used.has(st.name)).map((st) => paragraphStyleOf(st, sheet))
+    .map((st) => paragraphStyleOf(st, sheet))
     .filter((st) => {
       const slot = FACTORY_SLOTS[st.id];
       if (!slot) return true;
@@ -5798,7 +5791,8 @@ export async function buildDocx(
     marker(`${TBT}S${i}${TBT}`), tableToDocx(node, widthCm, num), marker(`${TBT}E${i}${TBT}`)));
   const withZones: TiptapNode = { ...docJson, content: [...(docJson.content ?? []),
     ...hfSets.flatMap((set) => HF_ZONE_KEYS.flatMap((k) => (set[k]?.content ?? []) as TiptapNode[]))] };
-  const docStyles = buildStyles(styles, usedStyleNames(withZones, styles), language);
+  num.addUnusedStyles(Object.values(styles.list ?? {}));
+  const docStyles = buildStyles(styles, language);
   const doc = new Document({
     // Word's File ▸ Info; an empty field is left out so it does not overwrite Word's own.
     // Creator and last modifier are what the library fills in ("Un-named") otherwise,

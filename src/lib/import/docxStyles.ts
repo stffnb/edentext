@@ -358,6 +358,9 @@ export class DocxStyles {
   private ownContextual = new Map<string, boolean>(); // style's own w:pPr/w:contextualSpacing
   private ownKeepNext = new Map<string, boolean>(); // style's own w:pPr/w:keepNext
   private ownKeepLines = new Map<string, boolean>(); // style's own w:pPr/w:keepLines
+  private hidden = new Set<string>(); // styles kept out of the style list (w:semiHidden, w:hidden)
+  private custom = new Set<string>(); // styles marked w:customStyle
+  private linked = new Set<string>(); // styles that are one half of a w:link pair
   private ownBreakBefore = new Map<string, boolean>(); // style's own w:pPr/w:pageBreakBefore
   private ownBidi = new Map<string, boolean>(); // style's own w:pPr/w:bidi
   private defaultsBidi: boolean | null = null; // docDefaults w:pPrDefault/w:bidi
@@ -425,6 +428,9 @@ export class DocxStyles {
       const id = style.getAttributeNS(W, 'styleId');
       if (!id) continue;
       this.basedOn.set(id, firstChild(style, 'basedOn') ? wVal(firstChild(style, 'basedOn')!) : null);
+      if (['semiHidden', 'hidden'].some((n) => { const el = firstChild(style, n); return el && toggle(el); })) this.hidden.add(id);
+      if (/^(1|true|on)$/.test(style.getAttributeNS(W, 'customStyle') ?? '')) this.custom.add(id);
+      if (firstChild(style, 'link')) this.linked.add(id);
       this.next.set(id, firstChild(style, 'next') ? wVal(firstChild(style, 'next')!) : null);
       this.ownRun.set(id, parseRunProps(firstChild(style, 'rPr'), this.colorOf));
       if (style.getAttributeNS(W, 'type') === 'paragraph' && (style.getAttributeNS(W, 'default') === '1' || style.getAttributeNS(W, 'default') === 'true')) {
@@ -963,6 +969,28 @@ export class DocxStyles {
   isPlainList(numId: number, ilvl: number): boolean {
     const abs = this.resolvedAbstract(numId);
     return !!abs && this.plainListAbstracts.has(abs) && !this.level(numId, ilvl).pStyle;
+  }
+
+  // Numbering styles defined in the file, each with the numbering it names.
+  namedNumberingStyles(): { id: string; name: string; numId: number }[] {
+    return [...this.numStyleNames].flatMap(([id, name]) => {
+      const numId = this.ownNumId.get(id);
+      return numId ? [{ id, name, numId }] : [];
+    });
+  }
+
+  // Marked as its author's own (w:customStyle).
+  isCustom(styleId: string): boolean {
+    return this.custom.has(styleId);
+  }
+
+  isHidden(styleId: string): boolean {
+    return this.hidden.has(styleId);
+  }
+
+  // A character style that is only a paragraph style's other half ("Heading 1 Char").
+  isLinked(styleId: string): boolean {
+    return this.linked.has(styleId);
   }
 
   // The named numbering style a numId's abstract belongs to (its own w:styleLink, or
