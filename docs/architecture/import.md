@@ -83,7 +83,7 @@ to the reach. Both importers convert a zone with the body's block converter unde
 kind: its lists, tables, text boxes and frames keep their structure, page fields become live
 atoms anywhere in it (cells and boxes too), other fields keep their cached result, and notes,
 comments and revisions are left out. A zone paragraph carries no style name and bakes its
-Header/Footer style in, as a cell paragraph does. A frame's x measured from the page edge is
+Header/Footer style in, as a cell paragraph does, measured against the default style's text half, which the sheet draws it in. A frame's x measured from the page edge is
 kept against the text column, which is how both exporters write it back.
 
 ## DOCX compatibility

@@ -2390,6 +2390,12 @@ type BlockDefaults = {
 };
 
 
+// What a zone's paragraph does not take from the default style: its paragraph half and lines.
+const NO_PARA_DEFAULTS = {
+  marginTopPt: 0, marginBottomPt: 0, indentPt: 0, indentRightCm: 0, indentFirstCm: 0,
+  lineHeight: '1', textAlign: null, underline: null, strike: null, box: {},
+};
+
 // Metric twins: the on-screen font and the name we declare in files mean the same thing.
 const FONT_TWINS: Record<string, string[]> = {
   'times new roman': ['liberation serif'],
@@ -2967,11 +2973,12 @@ function convertParaLike(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault =
   // style instead: the one `p:not([data-style])` re-applies (styleSheet.ts). A heading
   // keeps its level's yardstick, which is what `hN:not([data-style])` re-applies: the
   // file's style where the heading names it, the built-in (null) under any other style.
-  // A header/footer zone renders its paragraphs at the editor's own defaults with only the
-  // default style's font on top, so that is what its formatting is measured against.
-  const levelStyled = isHeading && kind !== 'zone' && !!named && (ctx.styleNames.get(named) ?? named) === `Heading ${level}`;
-  const yardstick = kind === 'body' || levelStyled ? named : kind === 'zone' || isHeading ? null : DEFAULT_STYLE;
+  // A header/footer zone renders its paragraphs in the default style's text half alone
+  // (styleSheet.ts), so that is what its formatting is measured against.
+  const levelStyled = isHeading && !!named && (ctx.styleNames.get(named) ?? named) === `Heading ${level}`;
+  const yardstick = kind === 'body' || levelStyled ? named : isHeading ? null : DEFAULT_STYLE;
   const defaults = blockDefaults(resolver, yardstick, isHeading ? level : null, boldByDefault);
+  if (kind === 'zone' && !isHeading) Object.assign(defaults, NO_PARA_DEFAULTS);
   defaults.shadeBold = ctx.shadeBold;
   // A cell paragraph's spacing is the exception: editor.css zeroes it whatever the default
   // style declares (only that rule outranks the style's — not the `li p` one, and not for a
@@ -3723,11 +3730,14 @@ function noteBodyStyle(own: Element | undefined, ctx: Ctx, kind: NoteKind): stri
   return ctx.styleNames.get(named) ?? decodeStyleName(named);
 }
 
+// The style a note paragraph is written in, automatic or named.
+const noteStyleOf = (para: Element, ctx: Ctx, kind: NoteKind) =>
+  para.getAttributeNS(NS.text, 'style-name') ?? ctx.resolver.noteSettings()[kind].bodyStyle.replace(/ /g, '_20_');
+
 // A note paragraph's runs are measured against its own style, never the anchor's paragraph:
 // that one's spacing or slant would otherwise come back as direct formatting on the note.
 function noteDefaults(para: Element, ctx: Ctx, kind: NoteKind, anchor: BlockDefaults): BlockDefaults {
-  const raw = para.getAttributeNS(NS.text, 'style-name') ?? ctx.resolver.noteSettings()[kind].bodyStyle.replace(/ /g, '_20_');
-  const out = blockDefaults(ctx.resolver, ctx.resolver.namedAncestor(raw, 'paragraph'), null, false);
+  const out = blockDefaults(ctx.resolver, ctx.resolver.namedAncestor(noteStyleOf(para, ctx, kind), 'paragraph'), null, false);
   out.shadeBold = anchor.shadeBold;
   return out;
 }
@@ -3760,7 +3770,7 @@ function convertNote(e: Element, ctx: Ctx, defaults: BlockDefaults): Node | null
   const paragraphs = Array.from(body?.children ?? [])
     .filter((para) => para.localName === 'p' || para.localName === 'h')
     .map((para) => ({
-      content: convertInline(para, ctx, {}, noteDefaults(para, ctx, kind, defaults)).filter((n) => n.type !== REV_BREAK),
+      content: convertInline(para, ctx, ctx.resolver.paraTextProps(noteStyleOf(para, ctx, kind)), noteDefaults(para, ctx, kind, defaults)).filter((n) => n.type !== REV_BREAK),
       styleName: noteBodyStyle(para, ctx, kind),
       attrs: noteParagraphAttrs(para, ctx),
     }));

@@ -5221,9 +5221,12 @@ function charFormatting(sheet: StyleSheet, name: string): Record<string, unknown
 
 // Prefix the sentinel on every run carrying such an effect, wherever it sits — odf-kit
 // reads marks itself on its native paths, so the pre-pass is what reaches all of them.
-function markTextEffects(node: TiptapNode, baseSizePt = DEFAULT_FONT_SIZE_PT, sheet?: StyleSheet, baseFont = ODFKIT_DEFAULT_FONT): TiptapNode {
+function markTextEffects(node: TiptapNode, baseSizePt = DEFAULT_FONT_SIZE_PT, sheet?: StyleSheet, baseFont = ODFKIT_DEFAULT_FONT, inList = false): TiptapNode {
   if (node.type === 'text') {
     let extra = odfExtraTextProps(node.marks, baseSizePt);
+    // odf-kit writes a list paragraph's runs itself and has no weight but bold.
+    const weight = inList && node.marks?.find((m) => m.type === 'textStyle')?.attrs?.fontWeight;
+    if (weight && !node.marks?.some((m) => m.type === 'bold')) extra = `${extra} fo:font-weight="${escapeXml(String(weight))}"`.trim();
     // LibreOffice keeps OpenType features in the font name, so the run names its family.
     const feats = node.marks?.find((m) => m.type === 'textStyle')?.attrs?.fontFeatures;
     if (normalizeFeatures(feats)) {
@@ -5280,7 +5283,7 @@ function markTextEffects(node: TiptapNode, baseSizePt = DEFAULT_FONT_SIZE_PT, sh
   const font = (typeof node.attrs?.fontFamily === 'string' && node.attrs.fontFamily)
     || (sheet && styleName && sheet.paragraph[styleName] ? resolveStyle(sheet, styleName, 'paragraph').text.fontFamily : null)
     || (heading ? 'Liberation Sans' : baseFont);
-  return { ...node, content: node.content.map((c) => markTextEffects(c, base, sheet, font)) };
+  return { ...node, content: node.content.map((c) => markTextEffects(c, base, sheet, font, inList || node.type === 'listItem')) };
 }
 
 // odf-kit's list builder reads a run's marks itself and knows nothing about charStyle,

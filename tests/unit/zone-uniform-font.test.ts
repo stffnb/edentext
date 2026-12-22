@@ -69,3 +69,37 @@ describe('a zone paragraph whose runs differ in size', () => {
     expect(twice).toEqual(once);
   });
 });
+
+// Text in this editor's own default look (12pt black serif, upright) under a default style
+// that says otherwise: it is formatting wherever it stands, and a second save keeps it.
+describe('text in the editor default look under another default style', () => {
+  const look = '<style:text-properties fo:font-size="12pt" fo:font-family="Liberation Serif" fo:color="#000000" fo:font-style="normal" fo:font-weight="normal"/>';
+  const auto = `<office:automatic-styles><style:style style:name="P1" style:family="paragraph" style:parent-style-name="Standard">${look}</style:style>
+   <style:style style:name="T1" style:family="text">${look}</style:style>
+   <style:page-layout style:name="pm1"><style:page-layout-properties fo:page-width="21cm" fo:page-height="29.7cm"/></style:page-layout></office:automatic-styles>`;
+  const paras = `<text:p text:style-name="Standard"><text:span text:style-name="T1">run</text:span></text:p><text:p text:style-name="P1">whole</text:p>`;
+  const more = 'xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0"';
+  const blocks = `${paras}<table:table table:name="T"><table:table-column/><table:table-row><table:table-cell>${paras}</table:table-cell></table:table-row></table:table>
+   <text:list><text:list-item>${paras}</text:list-item></text:list>
+   <text:p><draw:frame text:anchor-type="paragraph" svg:width="5cm" svg:height="2cm"><draw:text-box>${paras}</draw:text-box></draw:frame></text:p>`;
+  const file = zipSync({
+    'content.xml': strToU8(`<office:document-content ${NS} ${more}>${auto}<office:body><office:text>${blocks}<text:p text:style-name="Standard"><text:note text:id="f1" text:note-class="footnote"><text:note-citation>1</text:note-citation><text:note-body>${paras}</text:note-body></text:note></text:p></office:text></office:body></office:document-content>`),
+    'styles.xml': strToU8(`<office:document-styles ${NS} ${more}><office:styles><style:style style:name="Standard" style:family="paragraph"><style:text-properties fo:font-size="10pt" fo:font-family="Verdana" fo:color="#ff0000" fo:font-style="italic" fo:font-weight="bold"/></style:style></office:styles>${auto}<office:master-styles><style:master-page style:name="Standard" style:page-layout-name="pm1"><style:header>${blocks}</style:header></style:master-page></office:master-styles></office:document-styles>`),
+  });
+  const looks = (node: any, out: string[] = []): string[] => {
+    for (const n of node?.content ?? []) {
+      const a = n.type === 'text' ? n.marks?.find((m: any) => m.type === 'textStyle')?.attrs ?? {} : null;
+      if (a) out.push([n.text, a.fontSize ?? node.attrs?.fontSize, /^(Liberation Serif|Times New Roman)$/.test(a.fontFamily ?? node.attrs?.fontFamily), a.color, a.fontStyle, a.fontWeight].join(' '));
+      looks(n, out);
+    }
+    return out;
+  };
+  const all = (r: any) => [...looks(r.content), ...looks(r.header)];
+  const want = Array.from({ length: 9 }, () => ['run', 'whole']).flat().map((t) => `${t} 12pt true #000000 normal normal`);
+  const read: any = importOdt(file);
+  it('keeps it in paragraphs, cells, lists, boxes, notes and headers', () => expect(all(read)).toEqual(want));
+  it.each([['odt', buildOdt, importOdt], ['docx', buildDocx, importDocx]] as const)('and through %s', async (_f, build, again) => {
+    const bytes = await (build as any)(read.content, { top: 2, bottom: 2, left: 2, right: 2 }, 'portrait', { header: read.header, footer: null, pageCount: 1 }, undefined, undefined, read.styles);
+    expect(all((again as any)(bytes))).toEqual(want);
+  });
+});
