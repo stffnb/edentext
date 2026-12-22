@@ -112,6 +112,22 @@ const flags = (doc: any) => doc.content.find((n: any) => n.type === 'table').con
   .map((r: any) => [r.attrs?.cantSplit ?? false, r.attrs?.fixedHeight ?? false, r.attrs?.rowHeight ?? null]);
 const expected = [[true, false, null], [false, false, null], [false, true, 18.93], [false, false, 18.93]];
 
+describe('a table\'s alternative text and a cell\'s text options', () => {
+  const cell = (tcPr: string, inner = '<w:p/>') => `<w:tc><w:tcPr>${tcPr}</w:tcPr>${inner}</w:tc>`;
+  const tbl = (name: string, cells: string) => `<w:tbl><w:tblPr><w:tblCaption w:val="${name} &amp; &lt;b&gt;"/><w:tblDescription w:val="About ${name}"/></w:tblPr><w:tr>${cells}</w:tr></w:tbl>`;
+  const inner = tbl('Inner', cell('<w:noWrap/><w:tcFitText/>'));
+  const { content } = importDocx(docxOf(tbl('Outer', cell('<w:noWrap/><w:vAlign w:val="bottom"/>', `${inner}<w:p/>`) + cell('<w:tcFitText/>') + cell('<w:noWrap w:val="0"/>')) + '<w:p/>'));
+  const kept = (n: N): unknown[] => [
+    ...(n.type === 'table' ? [[n.attrs.altTitle, n.attrs.altText]] : n.type === 'tableCell' ? [[!!n.attrs.noWrap, !!n.attrs.fitText, n.attrs.verticalAlign ?? null]] : []),
+    ...(n.content ?? []).flatMap(kept)];
+  it('are kept in both formats, nested tables included', async () => {
+    const want = [['Outer & <b>', 'About Outer'], [true, false, 'bottom'], ['Inner & <b>', 'About Inner'], [true, true, null], [false, true, null], [false, false, null]];
+    expect(kept(content)).toEqual(want);
+    expect(kept((await importOdt(await buildOdt(content as never, DEFAULT_MARGINS))).content)).toEqual(want);
+    expect(kept(importDocx(await buildDocx(content as never, DEFAULT_MARGINS)).content)).toEqual(want);
+  });
+});
+
 describe("a row's own properties", () => {
   const imported = importDocx(docx);
   it('imports from w:trPr', () => expect(flags(imported.content)).toEqual(expected));

@@ -645,6 +645,10 @@ function list(r: Rng, kind: 'bulletList' | 'orderedList', depth: number,
     if (kind === 'orderedList' && depth === 0 && !attrs.listStyleType && maybe(lookRng, 0.2)) {
       Object.assign(attrs, pick(lookRng, [{ numPrefix: 'Step ', numSuffix: ':' }, { numPrefix: '§ ', numSuffix: '' }]));
     }
+    // a chain under a list whose own level shows another label
+    else if (kind === 'orderedList' && depth === 0 && !attrs.listStyleType && maybe(lookRng, 0.15)) {
+      Object.assign(attrs, { listStyleType: 'multilevel' }, pick(lookRng, [{ chainTop: 'upper-roman', numPrefix: 'Article ' }, { chainTop: 'upper-alpha' }, {}]));
+    }
   }
   return { type: kind, ...(Object.keys(attrs).length ? { attrs } : {}), content: items };
 }
@@ -745,6 +749,8 @@ function table(r: Rng): N {
   if (!vMerge && maybe(lookRng, 0.15)) {
     attrs.repeatHeader = nRows >= 2 && maybe(lookRng, 0.5) ? 2 : true;
   }
+  if (maybe(lookRng, 0.15)) Object.assign(attrs, { altTitle: 'Numbers & names', altText: 'One row "each" <year>' });
+  if (maybe(lookRng, 0.15)) for (const cell of rows[0]?.content ?? []) Object.assign(cell.attrs ??= {}, pick(lookRng, [{ noWrap: true }, { fitText: true }, { noWrap: true, fitText: true }]));
   return { type: 'table', ...(Object.keys(attrs).length ? { attrs } : {}), content: rows };
 }
 

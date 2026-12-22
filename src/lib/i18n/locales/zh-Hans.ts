@@ -1519,6 +1519,8 @@ const zhHans: Messages = {
     fromPage: '页面',
     distanceSides: '距正文（左右）',
     distanceAbove: '距正文（上下）',
+    altTitle: '标题',
+    altDescription: '说明',
     odtOnly: '仅保存在 ODT 文件中',
   },
   borders: {
@@ -2569,6 +2571,7 @@ const zhHans: Messages = {
     imagesPlaceholder: '浏览器无法显示的格式（如 WMF、EMF）的图片已替换为占位符',
     imagesRemoved: '浏览器无法显示的格式（如 WMF、EMF）的图片已被移除',
     objectsAsPictures: '嵌入对象（如其他程序中的电子表格或公式）已作为图片导入；保存时只保留图片',
+    embeddedPartsRemoved: '以独立文件形式嵌入的内容（HTML、RTF 或其他文档）无法显示，已略过；保存后将丢失',
     formulasSkipped: '有些公式无法读取，已跳过',
     columnsReduced: '超过 8 栏的节已减为 8 栏',
     movedOutOfColumns: '多栏布局中的文本框已移出分栏',

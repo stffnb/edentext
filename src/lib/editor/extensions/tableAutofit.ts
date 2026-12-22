@@ -58,6 +58,7 @@ export function measureAutofit(view: EditorView, pos: number, mode: TableAutofit
   wrapper.style.marginRight = 'var(--sec-inset-right, 0px)';
   dom.style.width = mode === 'window' ? '100%' : 'auto';
   dom.style.tableLayout = 'auto';
+  dom.classList.add('autofit-measure');
   cols.forEach((c) => { c.style.width = ''; });
   const scale = dom.getBoundingClientRect().width / (dom.offsetWidth || 1) || 1;
   const widths = new Array<number>(map.width).fill(0);
@@ -65,11 +66,13 @@ export function measureAutofit(view: EditorView, pos: number, mode: TableAutofit
     const cell = table.nodeAt(at), el = view.nodeDOM(pos + 1 + at);
     if (cell?.attrs.colspan === 1 && el instanceof HTMLElement) {
       const c = map.colCount(at);
-      widths[c] = Math.max(widths[c], el.getBoundingClientRect().width / scale);
+      // A cell set not to wrap gets a little room: the rounded share must not break its line.
+      widths[c] = Math.max(widths[c], el.getBoundingClientRect().width / scale + (cell.attrs.noWrap ? 3 : 0));
     }
   }
   const tablePx = parseFloat(getComputedStyle(dom).width) || 0;
   [wrapper.style.marginLeft, wrapper.style.marginRight, dom.style.width, dom.style.tableLayout] = kept;
+  dom.classList.remove('autofit-measure');
   cols.forEach((c, i) => { c.style.width = kept[i + 4]; });
   if (!(tablePx > 0)) return null;
   // A column only spanned cells reach keeps its share of what the measured ones leave.

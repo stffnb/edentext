@@ -1521,6 +1521,8 @@ const ko: Messages = {
     fromPage: '페이지',
     distanceSides: '텍스트와의 간격(좌우)',
     distanceAbove: '텍스트와의 간격(위아래)',
+    altTitle: '제목',
+    altDescription: '설명',
     odtOnly: 'ODT 파일에만 저장됩니다',
   },
   borders: {
@@ -2573,6 +2575,7 @@ const ko: Messages = {
     imagesPlaceholder: '브라우저에서 표시할 수 없는 형식(예: WMF, EMF)의 그림을 자리 표시자로 바꿨습니다',
     imagesRemoved: '브라우저에서 표시할 수 없는 형식(예: WMF, EMF)의 그림을 제거했습니다',
     objectsAsPictures: '포함된 개체(예: 다른 프로그램의 스프레드시트나 수식)는 그림으로 가져왔습니다. 저장할 때는 그림만 남습니다',
+    embeddedPartsRemoved: '별도 파일로 포함된 내용(HTML, RTF 또는 다른 문서)은 표시할 수 없어 제외했습니다. 저장하면 사라집니다',
     formulasSkipped: '일부 수식을 읽을 수 없어 건너뛰었습니다',
     columnsReduced: '9단 이상인 구역을 8단으로 줄였습니다',
     movedOutOfColumns: '다단 레이아웃 안의 텍스트 상자를 단 밖으로 옮겼습니다',

@@ -32,7 +32,7 @@ import { noteIndentPair, noteMarkHangs, noteParaAttrs, ownNoteIndent } from '../
 import { normalizeTextScale, type CapsMode, type Emphasis, type LineStyle, type Relief } from '../editor/extensions/textEffects';
 import type { TextAnimation, TextCombine } from '../utils/eastAsianLayout';
 import { builtinTableStyles, parseTableLook, resolveTableCell, tableLookAttr } from '../styles/tableStyles';
-import { formatOrdinal, listStart, numAffixAttrs, knownNumFormat, orderedTypeFromFormat, orderedTypeAttrAt, childCycle, ROOT_ORDERED_CYCLE, type OrderedCycle } from '../utils/orderedListTypes';
+import { chainTopAttrs, formatOrdinal, listStart, numAffixAttrs, knownNumFormat, orderedTypeFromFormat, orderedTypeAttrAt, childCycle, ROOT_ORDERED_CYCLE, type OrderedCycle } from '../utils/orderedListTypes';
 import { bulletCharAttr, bulletCharFromDocx } from '../utils/bulletListTypes';
 import { pictureBulletAttr, type PictureBullet } from '../utils/pictureBullet';
 import { DATE_FORMATS, TIME_FORMATS, docxPicture, findFormat, toDateValue } from '../utils/dateTime';
@@ -406,6 +406,11 @@ export function importDocx(bytes: Uint8Array, convertedImages: ConvertedImages =
   if (!body) throw new Error(en.importError.docxNoBody);
 
   const docLangs = documentLanguage(styles.paragraphRun(null), body, warnings);
+  // An HTML, RTF or DOCX part standing in for its own content (w:altChunk) is not read.
+  if (docDoc.getElementsByTagNameNS(W, 'altChunk').length || Object.keys(files).some((f) => (
+    /^word\/[^/]+\.xml$/.test(f) && f !== 'word/document.xml' && /<(\w+:)?altChunk[\s/>]/.test(strFromU8(files[f]))))) {
+    warnings.add(WARN.embeddedPartsRemoved);
+  }
 
   const sectPr = fc(body, 'sectPr');
   const contentWidthCm = sectionContentWidthCm(sectPr);
@@ -1454,13 +1459,22 @@ function makeListNode(ctx: Ctx, numId: number, ilvl: number, own: ItemIndent = E
     const chainBelow = ((ctx.styles.level(numId, 1).lvlText ?? '').match(/%\d/g) ?? []).length > 1;
     if (ilvl === 0 && chainBelow) {
       attrs.listStyleType = 'multilevel';
+      const key = orderedTypeFromFormat(wordFmtChar(def.legal ? 'decimal' : def.numFmt), lvlSuffix(def.lvlText));
+      const holder = /%\d/.exec(def.lvlText ?? '');
+      if (holder && placeholders === 1) {
+        Object.assign(attrs, chainTopAttrs(key, def.lvlText!.slice(0, holder.index), def.lvlText!.slice(holder.index + 2), !!ctx.styles.level(numId, 1).legal));
+      }
     } else if (placeholders <= 1) {
-      const key = orderedTypeFromFormat(wordFmtChar(def.numFmt), lvlSuffix(def.lvlText));
+      const key = orderedTypeFromFormat(wordFmtChar(def.legal ? 'decimal' : def.numFmt), lvlSuffix(def.lvlText));
       const attr = orderedTypeAttrAt(key, listBaseCycle(ctx, numId, ilvl));
       if (attr) attrs.listStyleType = attr;
       // The label's own text around the number: "(%1)", "§ %1".
       const holder = /%\d/.exec(def.lvlText ?? '');
       if (holder) Object.assign(attrs, numAffixAttrs(key, def.lvlText!.slice(0, holder.index), def.lvlText!.slice(holder.index + 2)));
+    } else {
+      // A chain's level: the text around all its numbers, "1.1" as against the plain "1.1.".
+      const [, before, after] = /^(.*?)%\d.*%\d(.*)$/s.exec(def.lvlText!)!;
+      Object.assign(attrs, numAffixAttrs('decimal', before, after));
     }
     if (def.start != null && def.start !== 1) attrs.start = def.start;
   }
@@ -1933,6 +1947,7 @@ function outlineFromDocx(ctx: Ctx): OutlineNumbering | null {
       suffix: (last ? text.slice((last.index ?? 0) + 2) : '') + (def.suffix === 'space' ? ' ' : ''),
       displayLevels: Math.max(1, holders.length),
       start: def.start ?? 1,
+      ...(def.legal ? { legal: true } : {}),
       ...(labelText && Object.keys(labelText).length ? { labelText } : {}),
       ...(indentCm ? { indentCm } : {}),
       ...(firstCm ? { firstIndentCm: firstCm } : {}),
@@ -5550,6 +5565,10 @@ function buildTable(tbl: Element, ctx: Ctx): Node | null {
       const vAlign = vAlignEl ? wVal(vAlignEl) : null;
       if (vAlign === 'center') attrs.verticalAlign = 'middle';
       else if (vAlign === 'bottom') attrs.verticalAlign = 'bottom';
+      for (const [name, attr] of [['noWrap', 'noWrap'], ['tcFitText', 'fitText']]) {
+        const el = fc(tcPr, name);
+        if (el && onOff(el)) attrs[attr] = true;
+      }
       // w:textDirection — text turned a quarter; the East Asian forms read as their turn.
       const flowEl = fc(tcPr, 'textDirection');
       const flow = flowEl ? wVal(flowEl) : null;
@@ -5659,6 +5678,10 @@ function buildTable(tbl: Element, ctx: Ctx): Node | null {
   // Every paragraph kept with the next keeps the table with the block after it, as
   // LibreOffice reads it (probed: such a table moves whole with its caption).
   if (tableKeepsNext(rows)) attrs.keepNext = true;
+  for (const [name, attr] of [['tblCaption', 'altTitle'], ['tblDescription', 'altText']]) {
+    const el = fc(fc(tbl, 'tblPr'), name), v = el && wVal(el);
+    if (v) attrs[attr] = v;
+  }
   // Only a declared w:tblLayout="autofit" is kept as a lasting autofit (tableAutofit.ts):
   // Word's implicit one, on nearly every table, would re-lay a file's columns on any edit.
   const layout = fc(fc(tbl, 'tblPr'), 'tblLayout');

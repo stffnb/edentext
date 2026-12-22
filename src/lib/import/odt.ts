@@ -36,7 +36,7 @@ import {
   TABLE_REGIONS, builtinTableStyles, parseTableLook, resolveTableCell, tableLookAttr,
   type TableLook, type TableRegion,
 } from '../styles/tableStyles';
-import { knownNumFormat, listStart, numAffixAttrs, odfNumFormatOf, orderedTypeFromFormat, orderedTypeAttrAt, childCycle, ROOT_ORDERED_CYCLE, type OrderedCycle } from '../utils/orderedListTypes';
+import { chainTopAttrs, knownNumFormat, listStart, numAffixAttrs, odfNumFormatOf, orderedTypeFromFormat, orderedTypeAttrAt, childCycle, ROOT_ORDERED_CYCLE, type OrderedCycle } from '../utils/orderedListTypes';
 import { bulletCharAttr, bulletCharFromOdf } from '../utils/bulletListTypes';
 import { pictureBulletAttr, type PictureBullet } from '../utils/pictureBullet';
 import { docxPicture, matchFormat, toDateValue, type Token } from '../utils/dateTime';
@@ -2760,6 +2760,7 @@ function outlineFromOdf(el: Element | null, ctx: Ctx): OutlineNumbering | null {
       suffix: (def.getAttributeNS(NS.style, 'num-suffix') ?? '') + geometry.pad,
       displayLevels: Math.max(1, parseInt(def.getAttributeNS(NS.text, 'display-levels') ?? '1', 10) || 1),
       start: Math.max(0, listStart(parseInt(def.getAttributeNS(NS.text, 'start-value') ?? '1', 10))),
+      ...(def.getAttributeNS(NS.loext, 'is-legal') === 'true' ? { legal: true } : {}),
       ...(name ? { charStyle: name } : {}),
       ...(labelText && Object.keys(labelText).length ? { labelText } : {}),
       ...geometry.pos,
@@ -4663,10 +4664,17 @@ function convertList(el: Element, ctx: Ctx, inheritedStyleName: string | null, d
   }
 
   let listStyleType: string | null;
+  let chain: Record<string, string> = {};
   if (isMultilevelTop) {
     listStyleType = 'multilevel';
+    const suffix = levelDef!.getAttributeNS(NS.style, 'num-suffix') ?? '';
+    if (!named) {
+      chain = chainTopAttrs(orderedTypeFromFormat(odfNumFormatOf(levelDef!), suffix), levelDef!.getAttributeNS(NS.style, 'num-prefix') ?? '', suffix,
+        listLevelDef(ctx.resolver.listStyle(styleName), 2)?.getAttributeNS(NS.loext, 'is-legal') === 'true');
+    }
   } else if (displayLevels > 1) {
     listStyleType = null; // chain member — the multilevel top carries the attr
+    if (!named) chain = numAffixAttrs('decimal', levelDef!.getAttributeNS(NS.style, 'num-prefix'), levelDef!.getAttributeNS(NS.style, 'num-suffix') ?? '');
   } else {
     const key = renderedKey!;
     // Explicit styles inside a chain stay explicit; elsewhere the cycle default
@@ -4686,6 +4694,7 @@ function convertList(el: Element, ctx: Ctx, inheritedStyleName: string | null, d
     }
   } else {
     if (listStyleType) attrs.listStyleType = listStyleType;
+    Object.assign(attrs, chain);
     if (indent != null) attrs.indent = indent;
     if (listLevelRightAligned(levelDef)) attrs.markerAlign = 'right';
     Object.assign(attrs, listLevelLabel(levelDef, depth), listLevelMarker(levelDef, ctx.resolver));
@@ -5042,6 +5051,7 @@ function convertTable(el: Element, ctx: Ctx): Node | null {
         if (verticalAlign) attrs.verticalAlign = verticalAlign;
         const textFlow = ctx.resolver.cellTextFlow(cellStyleName);
         if (textFlow) attrs.textFlow = textFlow;
+        Object.assign(attrs, ctx.resolver.cellOptions(cellStyleName));
         if (weights) attrs.colwidth = weights.slice(colIndex, colIndex + colspan);
         const content = blocks.length ? structuredClone(blocks) : [{ type: 'paragraph' }];
         const revMark = ctx.resolver.recordedLine('table-cell', cellStyleName) ? lineChange(content) : undefined;
@@ -5090,6 +5100,10 @@ function convertTable(el: Element, ctx: Ctx): Node | null {
   const tableProps = ctx.resolver.tableProps(el.getAttributeNS(NS.table, 'style-name'));
   if (tableProps['style:may-break-between-rows'] === 'false') attrs.keepRows = true;
   if (tableProps['fo:keep-with-next'] === 'always') attrs.keepNext = true;
+  for (const [name, attr] of [['title', 'altTitle'], ['desc', 'altText']]) {
+    const v = Array.from(el.children).find((c) => c.namespaceURI === NS.table && c.localName === name)?.textContent;
+    if (v) attrs[attr] = v;
+  }
   const autofit = el.getAttributeNS(EDENTEXT_NS, 'autofit');
   if (autofit === 'content' || autofit === 'window') attrs.autofit = autofit;
   // <table:table-header-rows> is what makes both word processors repeat its rows on every

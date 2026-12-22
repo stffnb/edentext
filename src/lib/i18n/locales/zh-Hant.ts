@@ -1520,6 +1520,8 @@ const zhHant: Messages = {
     fromPage: '頁面',
     distanceSides: '與文字間距（左右）',
     distanceAbove: '與文字間距（上下）',
+    altTitle: '標題',
+    altDescription: '說明',
     odtOnly: '僅保留在 ODT 檔案中',
   },
   borders: {
@@ -2570,6 +2572,7 @@ const zhHant: Messages = {
     imagesPlaceholder: '瀏覽器無法顯示之格式（如 WMF、EMF）的圖片已替換為預留位置',
     imagesRemoved: '瀏覽器無法顯示之格式（如 WMF、EMF）的圖片已移除',
     objectsAsPictures: '內嵌物件（如其他程式中的試算表或方程式）已作為圖片匯入；儲存時只保留圖片',
+    embeddedPartsRemoved: '以獨立檔案形式內嵌的內容（HTML、RTF 或其他文件）無法顯示，已略過；儲存後將遺失',
     formulasSkipped: '有些公式無法讀取，已略過',
     columnsReduced: '超過 8 欄的節已減為 8 欄',
     movedOutOfColumns: '多欄版面中的文字方塊已移出欄',

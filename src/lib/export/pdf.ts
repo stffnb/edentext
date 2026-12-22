@@ -232,7 +232,10 @@ function multilevelRoot(ol: HTMLElement, root: HTMLElement): HTMLElement | null 
   let found: HTMLElement | null = null;
   for (let e: HTMLElement | null = ol; e && e !== root; e = e.parentElement) {
     if (e.tagName !== 'OL') continue;
-    if (e.getAttribute('data-eff-list-style') !== 'multilevel') break;
+    if (e.getAttribute('data-eff-list-style') !== 'multilevel') {
+      if (found && e.hasAttribute('data-chain-top')) found = e;
+      break;
+    }
     found = e;
   }
   return found;
@@ -255,7 +258,7 @@ function listMarkerGlyph(li: HTMLElement, root: HTMLElement): string {
           if (e.parentElement === mlRoot) break;
         }
       }
-      return chain.join('.') + '.';
+      return (parent.getAttribute('data-num-prefix') ?? '') + chain.join('.') + (parent.getAttribute('data-num-suffix') ?? '.');
     }
     let olDepth = 0;
     for (let e: HTMLElement | null = parent; e && e !== root; e = e.parentElement) {

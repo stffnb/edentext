@@ -14,6 +14,7 @@ import { builtinStyleSheet } from '../../src/lib/styles/styleSheet';
 import { outlineCss, outlineLabel } from '../../src/lib/styles/outlineNumbering';
 import { formatOrdinal } from '../../src/lib/utils/orderedListTypes';
 import { docxOf, firstBlock, blocksOf, W_NS } from '../docxFixture';
+import en from '../../src/lib/i18n/locales/en';
 
 type N = any;
 
@@ -351,5 +352,18 @@ describe('comment ranges inside a wrapper', () => {
     const body = `<w:p>${run('a')}</w:p><w:tbl><w:tr>${cell('b')}<w:commentRangeStart w:id="1"/>${cell('c')}</w:tr>`
       + `<w:tr>${cell('d')}</w:tr><w:commentRangeEnd w:id="1"/><w:tr>${cell('e')}</w:tr></w:tbl>`;
     expect(got(body)).toEqual({ a: '', b: '', c: 'w1', d: 'w1', e: '', f: 'w2', g: '' });
+  });
+});
+
+describe('content embedded as a part of its own', () => {
+  const CHUNK = '<w:altChunk r:id="rIdA"/>';
+  const HDR = `<w:hdr xmlns:w="${W_NS}" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">${CHUNK}<w:p/></w:hdr>`;
+  it.each([
+    ['nowhere', para('text'), {}, false],
+    ['in the body', CHUNK + para('text'), {}, true],
+    ['in a cell', `<w:tbl><w:tr><w:tc>${CHUNK}<w:p/></w:tc></w:tr></w:tbl>`, {}, true],
+    ['in a zone', para('text'), { files: { 'word/header1.xml': HDR } }, true],
+  ])('is reported where it stands %s', (_, body, parts, expected) => {
+    expect([...importDocx(docxOf(body, parts)).warnings].includes(en.importWarn.embeddedPartsRemoved)).toBe(expected);
   });
 });

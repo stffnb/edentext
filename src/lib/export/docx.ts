@@ -67,7 +67,7 @@ import { w14EffectsXml } from '../utils/w14Effects';
 import { parseFeatures } from '../utils/fontFeatures';
 import { firstLineCm, leftCm, rightCm } from '../editor/extensions/indent';
 import { charStyleProps, listMarkerFormat, styleLevelMarker, type MarkerFormat } from '../editor/extensions/listMarker';
-import { effectiveOrderedDefAt, numAffixes, formatOrdinal, childCycle, orderedTypeDef, ROOT_ORDERED_CYCLE, type OrderedCycle } from '../utils/orderedListTypes';
+import { chainTopKey, effectiveOrderedDefAt, numAffixes, formatOrdinal, childCycle, orderedTypeDef, ROOT_ORDERED_CYCLE, type OrderedCycle } from '../utils/orderedListTypes';
 import { clampListLevels, DOCX_LIST_LEVELS, effectiveListLevel, listStyleMarginCm, listStyleOverridden, type ListStyle as ListStyleDef } from '../styles/listStyles';
 import { outlineIsEmpty, type OutlineNumbering } from '../styles/outlineNumbering';
 import { defaultBulletChar, symbolFontChar } from '../utils/bulletListTypes';
@@ -87,10 +87,12 @@ import { FOLD_MARK_MM, PUNCH_MARK_MM, MARK_START_MM, FOLD_MARK_LEN_MM, PUNCH_MAR
 import { DEFAULT_LINE_NUMBERING, type LineNumbering } from '../storage/lineNumbering';
 import { DEFAULT_LINE_GRID, type LineGrid } from '../storage/lineGrid';
 
-// A number level's w:lvlText: the list's own text around the number ("(%1)", "§ %1").
-const lvlTextOf = (attrs: { numPrefix?: unknown; numSuffix?: unknown } | null | undefined, def: Parameters<typeof numAffixes>[1], depth: number): string => {
+// A number level's w:lvlText: the list's own text around the number ("(%1)", "§ %1"), or
+// around a chain's numbers ("%1.%2").
+const lvlTextOf = (attrs: { numPrefix?: unknown; numSuffix?: unknown } | null | undefined, def: Parameters<typeof numAffixes>[1], depth: number, chained = false): string => {
   const { prefix, suffix } = numAffixes(attrs, def);
-  return `${prefix.replace(/%/g, '%%')}%${depth + 1}${suffix.replace(/%/g, '%%')}`;
+  const numbers = chained ? Array.from({ length: depth + 1 }, (_, i) => `%${i + 1}`).join('.') : `%${depth + 1}`;
+  return `${prefix.replace(/%/g, '%%')}${numbers}${suffix.replace(/%/g, '%%')}`;
 };
 
 // The five page-number formats both word processors offer → Word's own names.
@@ -558,6 +560,7 @@ class Numbering {
   readonly config: { reference: string; levels: ILevelsOptions[] }[] = [];
   private map = new Map<string, ILevelsOptions[]>();
   private mlRefs = new Set<string>();
+  private legalRefs = new Set<string>();
   private counter = 0;
   private styleRefs = new Map<string, { reference: string; configIndex: number; instances: number; lastEnd: number }>();
   // The last ordered list written, which a continued one (orderedList.ts) shares its
@@ -652,6 +655,7 @@ class Numbering {
         format: ORDERED_FORMAT[def.format] ?? LevelFormat.DECIMAL,
         text: `${def.prefix}${chain.join('.')}${def.suffix}`,
         start: def.start ?? 1,
+        ...(def.legal ? { isLegalNumberingStyle: true } : {}),
         alignment: AlignmentType.LEFT,
         suffix: def.tabCm == null ? LevelSuffix.NOTHING : LevelSuffix.TAB,
         ...(Object.keys(style).length ? { style } : {}),
@@ -686,7 +690,7 @@ class Numbering {
     let format: string, text: string;
     if (eff.kind === 'number') {
       const attr = eff.listStyleType;
-      const def = effectiveOrderedDefAt(attr === 'multilevel' ? 'decimal' : attr, cycle);
+      const def = effectiveOrderedDefAt(chainTopKey(node.attrs) ?? (attr === 'multilevel' ? 'decimal' : attr), cycle);
       format = ORDERED_FORMAT[def.numFormat] ?? LevelFormat.DECIMAL;
       text = lvlTextOf(eff, def, depth);
       if (this.mlRefs.has(reference) && !node.attrs?.listStyleType) return reference; // chain member inherits
@@ -718,13 +722,14 @@ class Numbering {
     if (eff.kind === 'number') {
       const attr = eff.listStyleType;
       const chained = this.mlRefs.has(reference) && (depth === 0 || !attr || attr === 'multilevel');
-      const def = effectiveOrderedDefAt(attr === 'multilevel' ? 'decimal' : attr, cycle);
+      const top = chainTopKey(node.attrs);
+      const def = effectiveOrderedDefAt(top ?? (attr === 'multilevel' ? 'decimal' : attr), cycle);
+      if (top && def.numFormat !== '1') this.legalRefs.add(reference);
       levels.push({
         level: depth,
-        format: chained ? LevelFormat.DECIMAL : ORDERED_FORMAT[def.numFormat] ?? LevelFormat.DECIMAL,
-        text: chained
-          ? Array.from({ length: depth + 1 }, (_, i) => `%${i + 1}.`).join('')
-          : lvlTextOf(eff, def, depth),
+        ...(chained && depth && this.legalRefs.has(reference) ? { isLegalNumberingStyle: true } : {}),
+        format: chained && !top ? LevelFormat.DECIMAL : ORDERED_FORMAT[def.numFormat] ?? LevelFormat.DECIMAL,
+        text: chained && !top ? lvlTextOf(eff, orderedTypeDef('decimal'), depth, true) : lvlTextOf(eff, def, depth),
         alignment,
         start: typeof node.attrs?.start === 'number' ? node.attrs.start : eff.startAt ?? 1,
         style: { paragraph: { indent }, run: textMarkerRun(markerRunProps(node, style, depth)) },
@@ -1920,7 +1925,7 @@ function txbxRunPropsXml(marks: TiptapNode['marks'] = [], blockLangs: unknown[] 
 // runs after packing, so it holds the whole zip and can mint all three.
 type TxbxParts = {
   media: { path: string; bytes: Uint8Array; rid: string; type: string }[];
-  nums: { id: number; levels: string[] }[];
+  nums: { id: number; levels: string[]; legal?: boolean }[];
   // External hyperlink targets of box runs, each a relationship to mint.
   links: { rid: string; href: string }[];
   nextRid: () => string;
@@ -2238,25 +2243,25 @@ function txbxParagraphXml(node: TiptapNode, parts: TxbxParts, indentTwip = 0, nu
 
 // One <w:lvl> of a numbering definition minted for a box — the same shape
 // Numbering.ensureLevel hands the package for a body list.
-function txbxLevelXml(node: TiptapNode, depth: number, chained: boolean, cycle: OrderedCycle): string {
+function txbxLevelXml(node: TiptapNode, depth: number, chain: boolean, cycle: OrderedCycle, legal: boolean): string {
   const ordered = node.type === 'orderedList';
   const attr = node.attrs?.listStyleType as string | null | undefined;
-  const def = effectiveOrderedDefAt(attr === 'multilevel' ? 'decimal' : attr, cycle);
+  const top = chainTopKey(node.attrs);
+  const chained = chain && !top;
+  const def = effectiveOrderedDefAt(top ?? (attr === 'multilevel' ? 'decimal' : attr), cycle);
   const fmt = ordered
     ? (chained ? 'decimal' : String(ORDERED_FORMAT[def.numFormat] ?? 'decimal'))
     : 'bullet';
   const text = !ordered
     ? bulletCharOf(node, depth)
-    : chained
-      ? Array.from({ length: depth + 1 }, (_, i) => `%${i + 1}.`).join('')
-      : lvlTextOf(node.attrs, def, depth);
+    : lvlTextOf(node.attrs, chained ? orderedTypeDef('decimal') : def, depth, chained);
   const start = ordered && typeof node.attrs?.start === 'number' ? node.attrs.start : 1;
   const jc = node.attrs?.markerAlign === 'right' ? 'right' : 'left';
   const suff = node.attrs?.markerSuffix === 'space' || node.attrs?.markerSuffix === 'nothing' ? `<w:suff w:val="${node.attrs.markerSuffix}"/>` : '';
   const hang = listHangIndent(typeof node.attrs?.hanging === 'number' ? node.attrs.hanging : null);
   const hangXml = hang.firstLine != null ? ` w:firstLine="${hang.firstLine}"` : ` w:hanging="${hang.hanging}"`;
   return (
-    `<w:lvl w:ilvl="${depth}"><w:start w:val="${start}"/><w:numFmt w:val="${fmt}"/>${suff}` +
+    `<w:lvl w:ilvl="${depth}"><w:start w:val="${start}"/><w:numFmt w:val="${fmt}"/>${chained && legal ? '<w:isLgl/>' : ''}${suff}` +
     `<w:lvlText w:val="${escapeXml(text)}"/><w:lvlJc w:val="${jc}"/>` +
     `<w:pPr><w:ind w:left="${cmToTwip((depth + 1) * LIST_LEFT_STEP_CM)}"${hangXml}/></w:pPr></w:lvl>`
   );
@@ -2273,12 +2278,14 @@ function txbxListXml(
   const attr = node.attrs?.listStyleType as string | null | undefined;
   const chained = ordered && (attr === 'multilevel' || (chainRoot && !attr));
   const cChild = childCycle(cycle, attr, ordered);
-  const def = num ?? { id: 0, levels: [] as string[] };
+  const def: TxbxParts['nums'][number] = num ?? { id: 0, levels: [] };
   if (!num) {
     def.id = parts.nums.length;
     parts.nums.push(def);
   }
-  if (!def.levels[depth]) def.levels[depth] = txbxLevelXml(node, depth, chained, cycle);
+  const top = chainTopKey(node.attrs);
+  if (top && orderedTypeDef(top).numFormat !== '1') def.legal = true;
+  if (!def.levels[depth]) def.levels[depth] = txbxLevelXml(node, depth, chained, cycle, !!def.legal);
   const numPr = `<w:numPr><w:ilvl w:val="${depth}"/><w:numId w:val="${TXBX_NUM}${def.id}${TXBX_NUM}"/></w:numPr>`;
   let out = '';
   for (const item of node.content ?? []) {
@@ -4772,7 +4779,7 @@ function tableToDocx(node: TiptapNode, contentWidthCm: number, num: Numbering, f
       // The cell's own margins (w:tcMar); absent, Word falls back to the table's.
       const own = parseCellPadding(cell.attrs?.cellPadding), ownPad = own && drawn(own);
       const content = formulaCellContent(cell) ?? cell.content;
-      cells.push(new TableCell({
+      const out = new TableCell({
         ...(mergedColumn ? {} : revMarkRevisions(cell.attrs?.revMark)),
         columnSpan: colspan > 1 ? colspan : undefined,
         rowSpan: rowspan > 1 ? rowspan : undefined,
@@ -4798,7 +4805,10 @@ function tableToDocx(node: TiptapNode, contentWidthCm: number, num: Numbering, f
         children: inTable(rtl, () => cellBlocksToDocx(content, cellForce(tableStyle, cell, bg), num, Math.max(0.5,
           (widthTwip ? widthTwip * 2.54 / 1440 : (contentWidthCm - ml - mr) * colspan / gridCols)
             - (ownPad ?? pad)[1] - (ownPad ?? pad)[3]), node.attrs?.keepNext === true)),
-      }));
+      });
+      if (cell.attrs?.noWrap === true) addProperty(out, '<w:noWrap/>', ['w:tcMar', 'w:textDirection', ...AFTER_FIT]);
+      if (cell.attrs?.fitText === true) addProperty(out, '<w:tcFitText/>', AFTER_FIT);
+      cells.push(out);
     }
     return new TableRow({
       ...revMarkRevisions(row.attrs?.revMark),
@@ -4815,7 +4825,7 @@ function tableToDocx(node: TiptapNode, contentWidthCm: number, num: Numbering, f
   // Word mirrors a table by w:bidiVisual alone, LibreOffice also by the section and the
   // table around it, so a table running against either says so too. Cell sides need no
   // swap: w:left is the leading side there, as a cell's left faces the column before it.
-  return new Table({
+  const table = new Table({
     ...(rtl || exportPageRtl || aroundTableRtl ? { visuallyRightToLeft: rtl } : {}),
     ...(float ? { float } : {}),
     ...(tableStyle ? {
@@ -4846,6 +4856,20 @@ function tableToDocx(node: TiptapNode, contentWidthCm: number, num: Numbering, f
       insideHorizontal: tableBorder, insideVertical: tableBorder,
     },
   });
+  for (const [name, attr] of [['tblCaption', 'altTitle'], ['tblDescription', 'altText']]) {
+    const v = node.attrs?.[attr];
+    if (typeof v === 'string' && v) addProperty(table, `<w:${name} w:val="${escapeXml(v)}"/>`);
+  }
+  return table;
+}
+
+// What follows w:tcFitText in a cell's properties.
+const AFTER_FIT = ['w:vAlign', 'w:hideMark', 'w:cellIns', 'w:cellDel', 'w:cellMerge', 'w:tcPrChange'];
+// A property the library has no option for, put before those the schema wants after it.
+function addProperty(owner: Table | TableCell, xml: string, followers: string[] = []): void {
+  const props = (owner as any).root[0].root as any[];
+  const at = props.findIndex((p) => followers.includes(p?.rootKey));
+  props.splice(at < 0 ? props.length : at, 0, (ImportedXmlComponent.fromXmlString(xml) as any).root[0]);
 }
 
 // `\t "Style,1,Other,2"`: the additional styles, by the name the file's styles carry.

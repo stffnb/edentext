@@ -14,6 +14,12 @@ export type CellVerticalAlign = 'middle' | 'bottom';
 export type CellTextFlow = 'btLr' | 'tbRl';
 export const cellTextFlow = (v: unknown): CellTextFlow | null => (v === 'btLr' || v === 'tbRl' ? v : null);
 
+const flagAttr = (name: string, data: string) => ({
+  default: null,
+  parseHTML: (element: HTMLElement) => (element.getAttribute(data) === 'true' ? true : null),
+  renderHTML: (attributes: Record<string, unknown>) => (attributes[name] === true ? { [data]: 'true' } : {}),
+});
+
 export const TableCellAlign = Extension.create({
   name: 'tableCellAlign',
 
@@ -45,6 +51,10 @@ export const TableCellAlign = Extension.create({
               return v ? { 'data-text-flow': v } : {};
             },
           },
+          // Word's cell options "Wrap text" off and "Fit text". A fixed table draws neither;
+          // an autofit one keeps a noWrap cell on its line (editor.css).
+          noWrap: flagAttr('noWrap', 'data-no-wrap'),
+          fitText: flagAttr('fitText', 'data-fit-text'),
         },
       },
     ];

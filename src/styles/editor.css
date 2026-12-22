@@ -1746,6 +1746,9 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
 .paper .tiptap :is(ol, ul)[data-eff-list-style="multilevel"] > li > :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10)::before {
   content: counters(list-item, ".") ". ";
 }
+.paper .tiptap :is(ol, ul)[data-eff-list-style="multilevel"]:is([data-num-prefix], [data-num-suffix]) > li > :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10)::before {
+  content: var(--num-prefix, "") counters(list-item, ".") var(--num-suffix, ".") " ";
+}
 
 /* A numbered <ul> depth keeps the ordered markers' font (the symbol-shim rule below
    would set the digits in the serif fallback instead of the item's own font). */
@@ -1973,6 +1976,11 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
   --edge-pad-b: initial;
   --edge-over-t: initial;
   --row-text: initial;
+}
+
+/* A cell set not to wrap asks for its whole line while an autofit table is measured. */
+.paper .tiptap table.autofit-measure > tbody > tr > :is(td, th)[data-no-wrap] {
+  white-space: pre;
 }
 
 /* A turned cell (tableCellAlign.ts): its lines run as long as the row's height, which the

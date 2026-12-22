@@ -139,6 +139,12 @@ export const OrderedList = OrderedListBase.extend<{ headingNumbering: HeadingNum
           return v ? { 'data-list-style': v } : {};
         },
       },
+      // What the list itself shows on top of a multilevel chain (chainTopKey).
+      chainTop: {
+        default: null,
+        parseHTML: (element) => element.getAttribute('data-chain-top') || null,
+        renderHTML: (attributes) => (attributes.chainTop ? { 'data-chain-top': attributes.chainTop } : {}),
+      },
       // The list's own label text before and after the number ("(1)", "§ 1"); null keeps
       // the type's. editor.css draws them from --num-prefix/--num-suffix, pdf.ts from the data.
       numPrefix: affixAttr('numPrefix', 'data-num-prefix', '--num-prefix'),
@@ -191,11 +197,11 @@ export const OrderedList = OrderedListBase.extend<{ headingNumbering: HeadingNum
             : inChain ? key
             : orderedTypeAttrAt(key, baseCycleAt($from, target));
           if (dispatch) {
-            tr.setNodeMarkup(pos, undefined, { ...node.attrs, listStyleType: value });
+            tr.setNodeMarkup(pos, undefined, { ...node.attrs, listStyleType: value, chainTop: null, ...(key === 'multilevel' ? { numPrefix: null, numSuffix: null } : {}) });
             if (key === 'multilevel') {
               node.descendants((child, offset) => {
-                if (child.type.name === 'orderedList' && child.attrs.listStyleType) {
-                  tr.setNodeMarkup(tr.mapping.map(pos + 1 + offset), undefined, { ...child.attrs, listStyleType: null });
+                if (child.type.name === 'orderedList' && (child.attrs.listStyleType || child.attrs.numPrefix != null || child.attrs.numSuffix != null)) {
+                  tr.setNodeMarkup(tr.mapping.map(pos + 1 + offset), undefined, { ...child.attrs, listStyleType: null, numPrefix: null, numSuffix: null });
                 }
               });
             }

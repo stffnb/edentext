@@ -213,6 +213,12 @@ const keeps = {
   },
 };
 
+const textAttr = (name: string, data: string) => ({
+  default: null,
+  parseHTML: (element: HTMLElement) => element.getAttribute(data) || null,
+  renderHTML: (attributes: Record<string, unknown>) => (attributes[name] ? { [data]: String(attributes[name]) } : {}),
+});
+
 export const PageBreak = Extension.create({
   name: 'pageBreak',
 
@@ -276,6 +282,10 @@ export const PageBreak = Extension.create({
             renderHTML: (attributes: Record<string, unknown>) =>
               attributes.keepNext === true ? { 'data-keep-next': 'true' } : {},
           },
+          // The table's alternative text (ODF table:title and table:desc, Word w:tblCaption
+          // and w:tblDescription).
+          altTitle: textAttr('altTitle', 'data-alt-title'),
+          altText: textAttr('altText', 'data-alt-text'),
           // ODF <table:table-header-rows>, Word w:trPr/w:tblHeader: the leading rows
           // repeated at the top of every page the table continues on, `true` for one or
           // a count (utils/headerRows.ts). The structural header, as against the styling
