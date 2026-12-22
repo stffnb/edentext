@@ -1381,7 +1381,8 @@ function replacingBoxes(headerDoc: HfDoc, footerDoc: HfDoc, rtl: boolean): strin
 // What a section's pages are decorated with (0 = the document's first), null where no page is.
 function pageLook(o: PrintPdfOptions, section: number): PageLook | null {
   const sets = o.sections ?? [], s = section > 0 ? sets[section - 1] : null;
-  if (!o.pageDecor?.border && !sets.some((x) => x.border)) return null;
+  const decor = o.pageDecor;
+  if (!decor?.border && !decor?.watermark && !decor?.picture && !sets.some((x) => x.border)) return null;
   const zones = s ?? {
     header: o.headerDoc, headerFirst: o.headerFirstDoc ?? null, headerEven: o.headerEvenDoc ?? null,
     footer: o.footerDoc, footerFirst: o.footerFirstDoc ?? null, footerEven: o.footerEvenDoc ?? null,
@@ -1391,7 +1392,9 @@ function pageLook(o: PrintPdfOptions, section: number): PageLook | null {
     size: pageDimsCm(s?.format ?? o.pageFormat ?? 'A4', s?.orientation ?? o.orientation),
     margins: s?.margins ?? o.margins,
     zones: zoneEdges(zones, s?.distances ?? o.hfDistances ?? DEFAULT_HF_DISTANCES),
-    border: s?.border === false ? null : s?.border ?? o.pageDecor?.border ?? null,
+    border: s?.border === false ? null : s?.border ?? decor?.border ?? null,
+    watermark: decor?.watermark ?? null,
+    picture: decor?.picture ?? null,
   };
 }
 
@@ -1412,7 +1415,8 @@ function sectionPages(host: HTMLElement, o: PrintPdfOptions, strip: number, righ
   let name = '';
   // `:first` cannot name a later section's first page: its decoration is that of its other
   // pages, unless it stands on one page alone.
-  const ends = pageLook(o, 0) ? sectionEndPages() : [];
+  const own0 = pageLook(o, 0), ends = own0 ? sectionEndPages() : [];
+  const shared = own0 ? decorBox(own0, false) : '';
   for (const el of Array.from(host.children) as HTMLElement[]) {
     const head = sectionOpenerEl(el);
     if (head && index < sets.length) {
@@ -1423,7 +1427,8 @@ function sectionPages(host: HTMLElement, o: PrintPdfOptions, strip: number, righ
         name = `section${index}`;
         rules.push(`@page ${name} {\n  size: ${own.size};\n  margin: ${own.margin};\n  ${replacingBoxes(set.header, set.footer, rtl)}\n}`);
         const look = pageLook(o, index);
-        if (look) rules.push(`@page ${name} { ${decorBox(look, ends[index] - ends[index - 1] === 1)} }`);
+        const box = look ? decorBox(look, ends[index] - ends[index - 1] === 1) : '';
+        if (box !== shared) rules.push(`@page ${name} { ${box} }`);
         if (set.differentOddEven) rules.push(`@page ${name}:left {\n  ${replacingBoxes(set.headerEven, set.footerEven, rtl)}\n}`);
         rules.push(`[data-print-page="${name}"] { page: ${name}; }`);
         paper = own;
@@ -1461,7 +1466,7 @@ function printCss(o: PrintPdfOptions, review: boolean, host: HTMLElement, placed
 }
 ${o.differentOddEven ? `@page :left {\n  ${replacingBoxes(o.headerEvenDoc ?? null, o.footerEvenDoc ?? null, o.rtl === true)}\n}` : ''}
 ${o.differentFirstPage ? `@page :first {\n  ${replacingBoxes(o.headerFirstDoc ?? null, o.footerFirstDoc ?? null, o.rtl === true)}\n}` : ''}
-${look ? `@page { ${decorBox(look, false)} }\n@page :first { ${decorBox(look, true)} }\n` : ''}${sectionPages(host, o, strip, right)}
+${look ? `@page { ${decorBox(look, false)} }\n${look.border?.pages ? `@page :first { ${decorBox(look, true)} }\n` : ''}` : ''}${sectionPages(host, o, strip, right)}
 html, body { margin: 0; padding: 0; background: #fff; }
 .paper { width: auto !important; padding-left: ${strip}cm !important;${padded ? ` padding-right: ${right}cm !important;` : ''} transform: none !important; box-shadow: none !important; background: #fff !important; }
 .paper .tiptap { padding: 0 !important; min-height: 0 !important; background: none !important; box-shadow: none !important; color: #000 !important; }

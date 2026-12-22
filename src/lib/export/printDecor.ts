@@ -4,13 +4,17 @@
 // page margin, but not a margin box: the top left corner one holds a picture of the whole
 // page, behind the text and also with background printing off.
 
-import { borderLinePt, borderOn, borderRing, type PageBorder, type ZoneEdges } from '../storage/pageDecor';
+import { borderLinePt, borderOn, borderRing, pictureMarkBox, watermarkSize, type PageBorder, type PictureMark, type Watermark, type ZoneEdges } from '../storage/pageDecor';
+import { IDB_SRC, shownSrc } from '../storage/imageStore';
 import { cmToPx, type PageMargins } from '../storage/pageMargins';
+import { esc } from './reviewPrint';
 
-export type PageLook = { size: { w: number; h: number }; margins: PageMargins; zones: ZoneEdges; border: PageBorder | null };
+export type PageLook = { size: { w: number; h: number }; margins: PageMargins; zones: ZoneEdges; border: PageBorder | null; watermark: Watermark | null; picture: PictureMark | null };
 
-function borderSvg(b: PageBorder, look: PageLook): string {
-  const ring = borderRing(b, look.margins, look.zones, false), width = (borderLinePt(b) * 96) / 72;
+const attr = (v: string) => esc(v).replace(/"/g, '&quot;');
+
+function borderSvg(b: PageBorder, look: PageLook, swap: boolean): string {
+  const ring = borderRing(b, look.margins, look.zones, swap), width = (borderLinePt(b) * 96) / 72;
   const w = cmToPx(look.size.w), h = cmToPx(look.size.h);
   // A stroke of `line` whose outer edge stands `inside` the border's.
   const rect = (inside: number, line: number, more = '') => {
@@ -23,9 +27,25 @@ function borderSvg(b: PageBorder, look: PageLook): string {
   return `<g fill="none" stroke="${b.color}">${lines}</g>`;
 }
 
-/** The corner box drawing a page's decoration; it clears an inherited one where there is none. */
-export function decorBox(look: PageLook, first: boolean): string {
-  const art = borderOn(look.border, first) ? borderSvg(look.border!, look) : '';
+// As PageDecorLayer draws them, below the border and the text.
+function markSvg(look: PageLook, swap: boolean): string {
+  const page = { width: cmToPx(look.size.w), height: cmToPx(look.size.h) };
+  const src = look.picture ? shownSrc(look.picture.src) : '';
+  if (look.picture && src && !src.startsWith(IDB_SRC)) {
+    const p = pictureMarkBox(look.picture, page, look.margins, swap);
+    return `<image x="${p.left}" y="${p.top}" width="${p.w}" height="${p.h}" preserveAspectRatio="none" href="${attr(src)}"${look.picture.washout ? ' style="filter: contrast(0.3) brightness(1.55)"' : ''}/>`;
+  }
+  const m = look.watermark;
+  if (!m) return '';
+  const { w, h } = watermarkSize(page, look.margins), x = page.width / 2, y = page.height / 2;
+  return `<text x="${x - w / 2}" y="${y}" transform="rotate(${-m.angle} ${x} ${y})" dominant-baseline="central" textLength="${w}" lengthAdjust="spacingAndGlyphs"`
+    + ` font-family="${attr(m.font)}, sans-serif" font-size="${h}" font-weight="700" fill="${m.color}" opacity="${1 - m.transparency / 100}">${esc(m.text)}</text>`;
+}
+
+/** The corner box drawing a page's decoration (`swap`: a left page of mirrored margins); it
+ *  clears an inherited one where there is none. */
+export function decorBox(look: PageLook, first: boolean, swap = false): string {
+  const art = markSvg(look, swap) + (borderOn(look.border, first) ? borderSvg(look.border!, look, swap) : '');
   if (!art) return '@top-left-corner { content: none; }';
   const w = cmToPx(look.size.w), h = cmToPx(look.size.h);
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${art}</svg>`;

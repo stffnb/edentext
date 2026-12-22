@@ -89,6 +89,23 @@ export function pictureMarkSize(p: PictureMark, areaW: number, areaH: number): {
   return { w: p.widthPt * k, h: p.heightPt * k };
 }
 
+// The watermark's aspect ratio, measured off LibreOffice's own shape.
+const WATERMARK_RATIO = 4.487;
+
+/** A text watermark's size (px) before it is turned: as wide as its page's text area. */
+export function watermarkSize(page: { width: number }, m: PageMargins): { w: number; h: number } {
+  const w = page.width - cmToPx(m.left) - cmToPx(m.right);
+  return { w, h: w / WATERMARK_RATIO };
+}
+
+/** Where a picture watermark stands on its page (px): centred on the text area, as Word sets
+ *  it relative to the margins; `swap` is a left page of mirrored margins. */
+export function pictureMarkBox(p: PictureMark, page: { width: number; height: number }, m: PageMargins, swap: boolean) {
+  const aw = page.width - cmToPx(m.left) - cmToPx(m.right), ah = page.height - cmToPx(m.top) - cmToPx(m.bottom);
+  const pt = pictureMarkSize(p, aw * 0.75, ah * 0.75), w = pt.w / 0.75, h = pt.h / 0.75;
+  return { left: cmToPx(swap ? m.right : m.left) + (aw - w) / 2, top: cmToPx(m.top) + (ah - h) / 2, w, h };
+}
+
 // LibreOffice's own defaults for a freshly switched-on border and watermark.
 export const DEFAULT_PAGE_BORDER: PageBorder = { widthPt: 0.5, color: '#000000', paddingCm: 0.05 };
 // w:space holds 31pt at most; 24pt is Word's own start for a border measured from the edge.
