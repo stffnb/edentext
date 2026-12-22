@@ -568,7 +568,7 @@ function replaceSectionBreaks(doc: TiptapNode): TiptapNode {
 // bytes is ArrayBuffer-backed to match fflate's zip entry map. rotationDeg is CW;
 // wrap floats the frame at its anchor paragraph (left/right/top-bottom/run-through).
 type WrapMode = 'inline' | 'left' | 'right' | 'topBottom' | 'through';
-type ImageExport = { path: string; bytes: Uint8Array<ArrayBuffer>; mimeType: string; widthCm: number; heightCm: number; alt: string; href: string | null; rotationDeg: number; wrap: WrapMode; wrapOffsetCm: number | null; wrapOffsetYCm: number | null; wrapDist: WrapGap | null; wrapAlign: string | null; anchorPage: number | null; vAlign: string | null; inFront: boolean; zIndex: number; wrapFromPage: boolean; wrapFromBody: boolean; wrapFromCarrier: boolean; clip: string | null; colorMode: ColorMode | null; mirror: string | null; look: string; object: EmbeddedObject | null; objectDir?: string };
+type ImageExport = { inCell?: boolean; path: string; bytes: Uint8Array<ArrayBuffer>; mimeType: string; widthCm: number; heightCm: number; alt: string; href: string | null; rotationDeg: number; wrap: WrapMode; wrapOffsetCm: number | null; wrapOffsetYCm: number | null; wrapDist: WrapGap | null; wrapAlign: string | null; anchorPage: number | null; vAlign: string | null; inFront: boolean; zIndex: number; wrapFromPage: boolean; wrapFromBody: boolean; wrapFromCarrier: boolean; clip: string | null; colorMode: ColorMode | null; mirror: string | null; look: string; object: EmbeddedObject | null; objectDir?: string };
 
 function base64ToBytes(b64: string): Uint8Array<ArrayBuffer> {
   const bin = atob(b64);
@@ -659,21 +659,22 @@ function foClip(c: Crop | null, bytes: Uint8Array): string | null {
 // Replace every inline `image` node with an IMG-sentinel text node (carrying a recorded
 // change or a comment on it) and collect its bytes/geometry. Runs before odf-kit serialization so the
 // sentinel rides every path; applyImages resolves it later.
-function replaceImages(node: TiptapNode, images: ImageExport[]): TiptapNode {
+function replaceImages(node: TiptapNode, images: ImageExport[], within = false): TiptapNode {
   if (!node.content?.length) return node;
+  const inCell = framesInCell(node, within);
   const content: TiptapNode[] = [];
   for (const child of node.content) {
     if (child.type === 'image') {
       const desc = imageDescriptor(child, images.length);
       if (desc) {
-        images.push(desc);
+        images.push({ ...desc, inCell });
         // A recorded change, a comment and a bookmark wrap the frame; formatting marks have nothing to say to it.
         const kept = child.marks?.filter((m) => FRAME_MARKS.has(m.type));
         content.push({ type: 'text', text: `${IMG}${images.length - 1}${IMG}`, ...(kept?.length ? { marks: kept } : {}) });
       }
       continue; // invalid image → dropped
     }
-    content.push(replaceImages(child, images));
+    content.push(replaceImages(child, images, inCell));
   }
   return { ...node, content };
 }
@@ -1457,6 +1458,7 @@ type TextBoxExport = {
   wrapFromPage: boolean;
   wrapFromBody: boolean;
   wrapFromCarrier: boolean;
+  inCell?: boolean;
   inFront: boolean;
   zIndex: number;
   paddingCm: number;
@@ -1700,13 +1702,14 @@ function applyGroups(odtBytes: Uint8Array): Uint8Array {
 
 function replaceTextBoxes(doc: TiptapNode, boxes: TextBoxExport[]): TiptapNode {
   const staged: TiptapNode[] = [];
-  const walk = (node: TiptapNode): TiptapNode => {
+  const walk = (node: TiptapNode, within = false): TiptapNode => {
     if (!node.content?.length) return node;
+    const inCell = framesInCell(node, within);
     const content: TiptapNode[] = [];
     for (const child of node.content) {
       if (child.type === 'textBox') {
         const i = boxes.length;
-        const desc = textBoxDescriptor(child);
+        const desc = { ...textBoxDescriptor(child), inCell };
         boxes.push(desc);
         const shape = !desc.isFrame;
         // A recorded change, a comment and a bookmark wrap the frame, as they do a picture.
@@ -1719,7 +1722,7 @@ function replaceTextBoxes(doc: TiptapNode, boxes: TextBoxExport[]): TiptapNode {
         staged.push({ type: 'paragraph', content: [{ type: 'text', text: `${TBX}E${i}${TBX}` }] });
         continue;
       }
-      content.push(walk(child));
+      content.push(walk(child, inCell));
     }
     return { ...node, content };
   };
@@ -5985,8 +5988,12 @@ const INLINE_VALIGN_ODF: Record<string, string> = {
 
 // What a floating frame's y counts from: its anchor paragraph, its page, the top of that
 // page's body text, or the line holding its carrier (an in-line group's member).
-const verticalRel = (f: { wrapFromPage: boolean; wrapFromBody: boolean; wrapFromCarrier?: boolean }) =>
-  f.wrapFromCarrier ? 'line' : f.wrapFromPage ? 'page' : f.wrapFromBody ? 'page-content' : 'paragraph';
+// In a table cell the page is the cell, which LibreOffice reads off flow-with-text (probed).
+const verticalRel = (f: { wrapFromPage: boolean; wrapFromBody: boolean; wrapFromCarrier?: boolean; inCell?: boolean }) =>
+  ` style:vertical-rel="${f.wrapFromCarrier ? 'line' : f.wrapFromPage ? 'page' : f.wrapFromBody ? 'page-content' : 'paragraph'}"`
+  + (f.inCell && !f.wrapFromCarrier && (f.wrapFromPage || f.wrapFromBody) ? ' style:flow-with-text="true"' : '');
+const framesInCell = (node: TiptapNode, within: boolean) =>
+  node.type === 'tableCell' || node.type === 'tableHeader' || (within && node.type !== 'textBox');
 // LibreOffice counts a line-relative y upwards (probed; its own DOCX conversion negates it).
 const carrierY = (f: { wrapFromCarrier?: boolean }, y: number | null) => (f.wrapFromCarrier && y != null ? 0 - y : y);
 
@@ -6025,7 +6032,7 @@ function frameGraphicStyle(img: ImageExport, index: number): string {
         : ` style:horizontal-rel="paragraph-content" style:horizontal-pos="left"`) +
       // Against the page the anchor lands on, which is what the file the frame came from
       // said and what places a cover block; the anchor itself stays in the flow.
-      ` style:vertical-rel="${verticalRel(img)}" style:vertical-pos="${img.wrapOffsetYCm != null ? 'from-top' : 'top'}"/></style:style>`
+      `${verticalRel(img)} style:vertical-pos="${img.wrapOffsetYCm != null ? 'from-top' : 'top'}"/></style:style>`
     );
   }
   if (img.wrap === 'inline') {
@@ -6043,7 +6050,7 @@ function frameGraphicStyle(img: ImageExport, index: number): string {
     `<style:graphic-properties ${imageWrapProps(img.wrap, img.wrapOffsetCm, img.wrapAlign, img.wrapDist)}` +
     ` style:number-wrapped-paragraphs="no-limit"` +
     ` style:horizontal-rel="paragraph-content"` +
-    ` style:vertical-pos="${img.wrapOffsetYCm != null ? 'from-top' : 'top'}" style:vertical-rel="${verticalRel(img)}"/>` +
+    ` style:vertical-pos="${img.wrapOffsetYCm != null ? 'from-top' : 'top'}"${verticalRel(img)}/>` +
     `</style:style>`
   );
 }
@@ -6481,7 +6488,7 @@ function textBoxGraphicStyle(box: TextBoxExport, index: number): string {
       // A run-through x counts from the column, as on an image.
       ` style:horizontal-rel="${box.wrap === 'through' && box.wrapOffsetCm != null ? box.wrapFromCarrier ? 'char' : 'paragraph' : 'paragraph-content'}"` +
       ` style:vertical-pos="${box.wrapOffsetYCm != null ? 'from-top' : 'top'}"` +
-      ` style:vertical-rel="${verticalRel(box)}"`;
+      verticalRel(box);
   // auto-grow only for plain text boxes: on a custom-shape LibreOffice's autofit shrinks it
   // to its text, and without wrap the text runs out on one line. A growing box written as
   // a rectangle names its minimum height instead, which tells it from a fixed one.

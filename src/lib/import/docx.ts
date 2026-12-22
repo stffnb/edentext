@@ -145,6 +145,7 @@ type Ctx = {
   // Page and text-area height (cm): what a frame centred or set to the bottom of either sits in.
   pageHeightCm: number;
   textHeightCm: number;
+  bottomMarginCm: number;
   // The section's own direction: a block declaring the same one is inheriting, not
   // formatted, so only a block that differs carries a `dir` attr.
   // The document's direction, its first section's: every block's `dir` is against it, a
@@ -4513,8 +4514,7 @@ function frameNode(src: string, box: { w: number; h: number }, label: string, an
 
 // How far below its anchor paragraph the frame sits, or below the top of its page (the
 // top margin's strip starts there too) or of the page's body text (`margin`). The strip
-// below the body is left at the anchor: LibreOffice starts it where the body ends, which
-// a footer can move — nothing the editor places a frame against. In a footer that is the
+// below the body starts at the bottom margin, a place on the page. In a footer that is the
 // footer's own top, so the offset counts from its first paragraph (probed; `atFooterTop`).
 function anchorOffsetY(anchor: Element, ctx: Ctx): { cm: number | null; fromPage: boolean; fromBody: boolean } {
   const posV = anchor.getElementsByTagNameNS(WP, 'positionV')[0];
@@ -4523,7 +4523,8 @@ function anchorOffsetY(anchor: Element, ctx: Ctx): { cm: number | null; fromPage
   const fromBody = from === 'margin';
   // A page-relative offset counts from the top of the page the anchor lands on, which
   // is where a cover page's own blocks are placed; the node view resolves the page.
-  const fromPage = from === 'page' || from === 'topMargin';
+  const strip = from === 'bottomMargin' ? ctx.pageHeightCm - ctx.bottomMarginCm : 0;
+  const fromPage = from === 'page' || from === 'topMargin' || from === 'bottomMargin';
   const none = { cm: null, fromPage: false, fromBody: false };
   if (!fromPage && !fromBody && from !== 'paragraph' && from !== 'line') return none;
   // Aligned to the page or its text area: the top that puts it there.
@@ -4540,7 +4541,7 @@ function anchorOffsetY(anchor: Element, ctx: Ctx): { cm: number | null; fromPage
   // remainders round back to none, not to a 0 that would accrete as an attribute.
   // A page-relative one keeps its sign — a cover block may start above the page top —
   // and so does one in front of or behind the text (anchorWrap drops it for the rest).
-  const cm = round2(off / 360000);
+  const cm = round2(strip + off / 360000);
   return { cm: fromPage || fromBody || cm !== 0 ? cm : null, fromPage, fromBody };
 }
 
@@ -5942,12 +5943,12 @@ function sideMarginsTw(sect: Element | null): { left: number; right: number } {
   };
 }
 
-function sectionHeightsCm(sect: Element | null): { pageHeightCm: number; textHeightCm: number } {
+function sectionHeightsCm(sect: Element | null): { pageHeightCm: number; textHeightCm: number; bottomMarginCm: number } {
   const h = intAttr(fc(sect, 'pgSz'), W, 'h') ?? 16838;
   const pgMar = fc(sect, 'pgMar');
   const top = Math.abs(intAttr(pgMar, W, 'top') ?? 1440) + (gutterTop ? Math.max(0, intAttr(pgMar, W, 'gutter') ?? 0) : 0);
   const bottom = Math.abs(intAttr(pgMar, W, 'bottom') ?? 1440);
-  return { pageHeightCm: twipToCm(h), textHeightCm: Math.max(1, twipToCm(h - top - bottom)) };
+  return { pageHeightCm: twipToCm(h), textHeightCm: Math.max(1, twipToCm(h - top - bottom)), bottomMarginCm: twipToCm(bottom) };
 }
 
 // Split body children into sections: a <w:p> whose pPr carries a sectPr ends the
