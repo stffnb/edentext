@@ -103,10 +103,17 @@ function mapSymbolChar(char: string, font: string | null | undefined): string | 
   return char === '\u00ad' ? '-' : char;
 }
 
+// The first character, with the selector that makes it a coloured emoji.
+function firstSign(text: string, font: string | null | undefined): string | null {
+  const [, char, emoji] = /^(.)(\ufe0f?)/su.exec(text)!;
+  const sign = mapSymbolChar(char, font);
+  return sign && sign + emoji;
+}
+
 // DOCX w:lvlText + the level's w:rFonts font → Unicode char (null = default).
 export function bulletCharFromDocx(lvlText: string | undefined, font: string | undefined): string | null {
   if (!lvlText) return null;
-  return mapSymbolChar(String.fromCodePoint(lvlText.codePointAt(0)!), font);
+  return firstSign(lvlText, font);
 }
 
 /** A whole label's text in its declared font as Unicode; null where a sign has none. */
@@ -120,5 +127,5 @@ export function labelTextFromDocx(lvlText: string, font: string | undefined): st
 // PUA-plus-symbol-font pattern, which the maps resolve.
 export function bulletCharFromOdf(ch: string | null, fontName: string | null): string | null {
   if (!ch) return null;
-  return mapSymbolChar(String.fromCodePoint(ch.codePointAt(0)!), fontName);
+  return firstSign(ch, fontName);
 }

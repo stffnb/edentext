@@ -96,12 +96,12 @@ import { lookOf, type Look } from '../storage/sectionLook';
 import { DEFAULT_LINE_GRID, type LineGrid } from '../storage/lineGrid';
 
 // A number level's w:lvlText: the list's own text around the number ("(%1)", "§ %1"), or
-// around a chain's numbers ("%1.%2").
+// around a chain's numbers ("%1.%2"). A "%" beside it stays single: the format knows no escape.
 const lvlTextOf = (attrs: { numPrefix?: unknown; numSuffix?: unknown } | null | undefined, def: Parameters<typeof numAffixes>[1], depth: number, chained = false): string => {
   const { prefix, suffix } = numAffixes(attrs, def);
   if (!def.numFormat) return prefix + suffix;
   const numbers = chained ? Array.from({ length: depth + 1 }, (_, i) => `%${i + 1}`).join('.') : `%${depth + 1}`;
-  return `${prefix.replace(/%/g, '%%')}${numbers}${suffix.replace(/%/g, '%%')}`;
+  return prefix + numbers + suffix;
 };
 
 // The five page-number formats both word processors offer → Word's own names.

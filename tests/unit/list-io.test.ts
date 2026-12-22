@@ -73,15 +73,19 @@ describe('a level without a number', () => {
   };
   // Every list's own label, outermost first.
   const labels = (n: N): N[] => [
-    ...(/List$/.test(n.type) ? [[n.type, n.attrs?.listStyleType ?? null, n.attrs?.chainTop ?? null, n.attrs?.numPrefix ?? '']] : []),
+    ...(/List$/.test(n.type) ? [[n.type, n.attrs?.listStyleType ?? null, n.attrs?.chainTop ?? null, `${n.attrs?.numPrefix ?? ''}${n.attrs?.numSuffix ?? n.attrs?.bulletChar ?? ''}`]] : []),
     ...(n.content ?? []).flatMap(labels)];
   const none = (text = '') => ['orderedList', 'none', null, text];
   it.each<[string, [string, string][], N[]]>([
     ['a fixed text', [['decimal', 'Note:'], ['lowerLetter', '100%']], [none('Note:'), none('100%')]],
     ['a text of a level without a format', [['none', 'Remark'], ['none', 'Hint']], [none('Remark'), none('Hint')]],
     ['no text', [['none', ''], ['decimal', '']], [none(), none()]],
-    ['a word as its bullet', [['bullet', 'Note:'], ['bullet', '–']], [none('Note:'), ['bulletList', null, null, '']]],
+    ['a word as its bullet', [['bullet', 'Note:'], ['bullet', '–']], [none('Note:'), ['bulletList', null, null, '–']]],
     ['a chain below', [['decimal', 'Article'], ['decimal', '%1.%2']], [['orderedList', 'multilevel', 'none', 'Article'], ['orderedList', null, null, '']]],
+    ['a % beside the number', [['decimal', '%1%'], ['decimal', '%%2:%']], [['orderedList', null, null, '%'], ['orderedList', 'decimal', null, '%:%']]],
+    ['a % beside a chain', [['decimal', '%1.'], ['decimal', '%1.%2%']], [['orderedList', 'multilevel', null, ''], ['orderedList', null, null, '%']]],
+    ['an emoji as its bullet', [['bullet', '\u{1f600}'], ['bullet', '\u2764\ufe0f']], [['bulletList', null, null, '\u{1f600}'], ['bulletList', null, null, '\u2764\ufe0f']]],
+    ['a joined emoji', [['bullet', '\u{1f468}\u200d\u{1f467}'], ['bullet', '\u{1f44d}\u{1f3fd}']], [none('\u{1f468}\u200d\u{1f467}'), none('\u{1f44d}\u{1f3fd}')]],
   ])('keeps %s in the text and in a cell through two saves', async (_name, given, want) => {
     const body = item(0) + item(1);
     const { content } = imported(`${body}<w:tbl><w:tr><w:tc>${body}</w:tc></w:tr></w:tbl><w:p/>`, { numbering: levels(...given) });
@@ -89,7 +93,9 @@ describe('a level without a number', () => {
     expect(shown(content)).toEqual([...want, ...want]);
     for (const save of [saved, savedOdt]) {
       const once = (await save(content)).content;
-      expect([shown(once), shown((await save(once)).content)]).toEqual([shown(content), shown(content)]);
+      // ODF allows a bullet one code point, so the selector of a coloured emoji goes there.
+      const kept = save === saved ? shown(content) : JSON.parse(JSON.stringify(shown(content)).replace(/\ufe0f/g, ''));
+      expect([shown(once), shown((await save(once)).content)]).toEqual([kept, kept]);
     }
   });
   it('counts on for the level a chain shows below it', async () => {

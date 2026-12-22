@@ -3492,6 +3492,8 @@ function applyParagraphBoxes(odtBytes: Uint8Array): Uint8Array {
 // matching L# list style per level: the depth-default cycle (1. → a. → i.), explicit
 // listStyleType attrs, or the multilevel chain (decimal + text:display-levels).
 type OrderedFmt = { numFormat: string; numSuffix: string; numPrefix?: string };
+// A bullet is one code point in ODF, so the selector of a coloured emoji stays out.
+const odfBullet = (char: string): string => escapeXml(char.replace(/\ufe0f/g, ''));
 // A level's number and the label text around it: style:num-prefix only where there is one.
 // A level of a chain that shows no number still counts for the levels below, which
 // LibreOffice reads from a list format without a number.
@@ -3702,7 +3704,7 @@ function applyListLevelKinds(odtBytes: Uint8Array, kinds: (LevelKindFix | null)[
             const disp = fix.displayLevels > 1 ? ` text:display-levels="${fix.displayLevels}"` : '';
             return `<text:list-level-style-number${lvlAttr} ${levelLabelAttrs(fix.fmt, fix.chained)}${disp}>${inner}</text:list-level-style-number>`;
           }
-          return `<text:list-level-style-bullet${lvlAttr} text:bullet-char="${escapeXml(fix.char)}">${inner}</text:list-level-style-bullet>`;
+          return `<text:list-level-style-bullet${lvlAttr} text:bullet-char="${odfBullet(fix.char)}">${inner}</text:list-level-style-bullet>`;
         },
       ) +
       close,
@@ -3875,7 +3877,7 @@ function applyBulletListChars(odtBytes: Uint8Array, chars: (string[] | null)[]):
       open +
       body.replace(
         /(<text:list-level-style-bullet text:level=")(\d+)(" text:bullet-char=")[^"]*(")/g,
-        (_mm, a: string, lvl: string, b: string, c: string) => a + lvl + b + escapeXml(vec[+lvl - 1] ?? defaultBulletChar(+lvl - 1)) + c,
+        (_mm, a: string, lvl: string, b: string, c: string) => a + lvl + b + odfBullet(vec[+lvl - 1] ?? defaultBulletChar(+lvl - 1)) + c,
       ) +
       close,
     );
@@ -4235,7 +4237,7 @@ function buildNamedListStyleXml(style: ListStyle): string {
     if (def?.kind === 'bullet') {
       const char = def.bulletChar ?? defaultBulletChar(level - 1);
       const label = labelStyle(level, char);
-      levels += `<text:list-level-style-bullet text:level="${level}"${label.attr} text:bullet-char="${escapeXml(label.char ?? char)}">${labelAlign}</text:list-level-style-bullet>`;
+      levels += `<text:list-level-style-bullet text:level="${level}"${label.attr} text:bullet-char="${odfBullet(label.char ?? char)}">${labelAlign}</text:list-level-style-bullet>`;
     } else {
       const fmt = styleLevelFmt(style, level);
       const disp = style.multilevel && level > 1 && fmt.numFormat ? ` text:display-levels="${level}"` : '';
@@ -4267,7 +4269,7 @@ function buildCellListStyle(
       const disp = opts.multilevel ? chainAttrs(level, fmts) : '';
       levels += `<text:list-level-style-number text:level="${level}" ${levelLabelAttrs(f, !!opts.multilevel)}${disp}>${labelAlign}</text:list-level-style-number>`;
     } else {
-      const ch = escapeXml(bulletChars[(level - 1) % bulletChars.length]);
+      const ch = odfBullet(bulletChars[(level - 1) % bulletChars.length]);
       levels += `<text:list-level-style-bullet text:level="${level}" text:bullet-char="${ch}">${labelAlign}</text:list-level-style-bullet>`;
     }
   }
