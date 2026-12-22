@@ -1969,7 +1969,7 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
 
 /* A cell set not to wrap asks for its whole line while an autofit table is measured. */
 .paper .tiptap table.autofit-measure > tbody > tr > :is(td, th)[data-no-wrap] {
-  white-space: nowrap;
+  white-space: pre;
 }
 
 /* A turned cell (tableCellAlign.ts): its lines run as long as the row's height, which the
