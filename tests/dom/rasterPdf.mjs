@@ -200,6 +200,58 @@ export async function checkVectorPage({ page: tab, check }) {
     `the vector PDF draws a shape's outline, a line and WordArt (${JSON.stringify({ live: live.layers, printed: printed.layers })})`);
 }
 
+// A frame out of the text line stands on the print page where the page shows it, measured
+// from its anchor paragraph: wrapped at either side, across, free, and a group's members.
+export async function checkVectorFrames({ page: tab, check }) {
+  await tab.evaluate(() => {
+    const ed = document.querySelector('.tiptap').editor;
+    const text = (s) => ({ type: 'text', text: s });
+    const para = (frames, s) => ({ type: 'paragraph', content: [...frames, text(s)] });
+    const long = 'Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor. '.repeat(12);
+    const src = 'data:image/gif;base64,R0lGODlhAQABAIAAAP8A/wAAACH5BAAAAAAALAAAAAABAAEAAAICRAEAOw==';
+    const pic = (attrs) => ({ type: 'image', attrs: { src, width: 90, height: 60, ...attrs } });
+    const box = (attrs) => ({ type: 'textBox', attrs: { width: 90, height: 60, ...attrs }, content: [{ type: 'paragraph', content: [text('Box')] }] });
+    ed.commands.setContent({ type: 'doc', content: [
+      para([], long),
+      para([pic({ wrap: 'right', wrapFromPage: true, wrapOffsetY: 9 }), box({ wrap: 'left', wrapFromBody: true, wrapOffsetY: 9 })], `A ${long}`),
+      para([box({ wrap: 'topBottom', wrapAlign: 'right', wrapOffsetY: 0.5 })], `B ${long}`),
+      para([pic({ wrap: 'through', wrapFromPage: true, wrapOffset: 0.5, wrapOffsetY: 20 }), box({ wrap: 'through', wrapOffset: 3, wrapOffsetY: 1 })], `C ${long}`),
+      para([{ type: 'frameGroup', attrs: { wrap: 'right', width: 200, height: 80 }, content: [pic({ wrap: 'through', wrapOffset: 0, wrapOffsetY: 0 }), box({ wrap: 'through', wrapOffset: 2.9, wrapOffsetY: 0.5 })] }], `D ${long}`),
+    ] });
+  });
+  await settle(tab, true);
+  await tab.evaluate(() => {
+    window.__places = (root, frames, zoom = 1) => [...root.querySelectorAll(frames)].map((f) => {
+      const p = f.parentElement.closest('.tiptap > p'), r = f.getBoundingClientRect(), b = p.getBoundingClientRect();
+      return [(r.left - b.left) / zoom, (r.top - b.top) / zoom, r.width / zoom, r.height / zoom].map(Math.round);
+    });
+    window.__printHtml = null; window.__edentextPrintSink = (h) => { window.__printHtml = h; };
+  });
+  await tab.click('.ribbon-tab-file');
+  await tab.click('[data-cmd="export"]'); await tab.click('dialog[open] [data-format="pdf"]'); await tab.click('dialog[open] [data-export]');
+  await tab.check('dialog[open] input[name="pdf-kind"][value="vector"]');
+  await tab.click('dialog[open] [data-pdf-export-go]');
+  await tab.waitForFunction(() => window.__printHtml, null, { timeout: 60_000 });
+  const got = await tab.evaluate(async () => {
+    delete window.__edentextPrintSink;
+    const paper = document.querySelector('.paper');
+    const live = window.__places(document.querySelector('.tiptap-host .tiptap'), '.image-node:not(.frame-group) .image-rotor, .textbox-rotor', paper.getBoundingClientRect().width / paper.offsetWidth);
+    const frame = document.createElement('iframe');
+    // The page's width without its side margins, which the print page holds as padding.
+    frame.style.cssText = `position:fixed; left:0; top:0; width:${paper.offsetWidth}px; height:1200px; border:0`;
+    document.body.appendChild(frame);
+    frame.contentDocument.open(); frame.contentDocument.write(window.__printHtml); frame.contentDocument.close();
+    await frame.contentDocument.fonts.ready;
+    await new Promise((r) => setTimeout(r, 300));
+    const printed = window.__places(frame.contentDocument.querySelector('.tiptap'), '.print-frame > :is(img, [data-textbox])');
+    frame.remove();
+    delete window.__places; window.__printHtml = null;
+    return { live, printed };
+  });
+  check(got.live.length === 7 && got.printed.length === 7 && got.live.every((f, i) => f.every((v, j) => Math.abs(v - got.printed[i][j]) <= 2)),
+    `the vector PDF places each wrapped, free and grouped frame as the page does (${JSON.stringify(got)})`);
+}
+
 // RTF carries each formula's picture for a reader without RTF math (`\mmathPict`): the
 // browser's own typesetting, drawn off screen at the formula's size.
 export async function checkRtfFormulaPicture({ page: tab, check }) {

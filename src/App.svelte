@@ -2876,7 +2876,8 @@
       const shown = view.hideDeletions || view.hideInsertions ? settledDoc(editor.state.doc, view.hideDeletions) : editor.state.doc;
       let json = shown.toJSON() as TiptapNode;
       json = await picturesHere(json);
-      await printPdf({
+      // Laid out as printed: the frames take their places from the page (`placeFrames`).
+      await withPrintLayout(() => printPdf({
         json,
         fileName: `${exportBase(json, name)}.pdf`,
         margins: layout.pageMargins,
@@ -2898,7 +2899,7 @@
         spacingModel: layout.spacingModel,
         bookmarks,
         info: pdfInfo(),
-      });
+      }));
     } catch (err) {
       if ((err as Error)?.name === 'AbortError') return;
       console.error('[pdf] Print failed:', err);
