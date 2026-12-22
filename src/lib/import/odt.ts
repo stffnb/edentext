@@ -78,7 +78,8 @@ import { isBibType } from '../editor/extensions/bibliographyEntry';
 import { citationStyleFromTemplate } from '../utils/citationStyle';
 import { normalizePageDecor, type PageDecor } from '../storage/pageDecor';
 import { FOLD_MARK_NAME } from '../storage/foldMarks';
-import type { LineNumbering } from '../storage/lineNumbering';
+import { DEFAULT_LINE_NUMBERING, normalizeLineNumbering, type LineNumbering } from '../storage/lineNumbering';
+import { ownLook, type Look } from '../storage/sectionLook';
 import type { LineGrid } from '../storage/lineGrid';
 import type { EmbeddedFont } from '../fonts/embeddedFonts';
 import { cellPaddingAttr, DEFAULT_CELL_PADDING, parseCellPadding, type CellPadding } from '../editor/extensions/tableCellPadding';
@@ -246,8 +247,8 @@ type Ctx = {
   textHeightCm: number;
   // Where a right-to-left paragraph's frame counts a page-relative x from.
   rightMarginCm: number;
-  // The page's own direction: a block declaring the same one is inheriting, not
-  // formatted, so only a block that differs carries a `dir` attr.
+  // The document's direction, its first section's: a block running the same way is not
+  // formatted, so only one that differs carries a `dir` attr, whatever its section's.
   pageRtl: boolean;
   // LibreOffice's Word 2013 layout (TabOverSpacing without TabOverMargin, settings.xml).
   breakDropsSpace: boolean;
@@ -262,6 +263,8 @@ type Ctx = {
   // The page number each of those sections restarts at, in the same order (null = it
   // counts on). ODF writes it on the paragraph that switches master page.
   masterPageStarts: (number | null)[];
+  // The block each of them opens with.
+  sectionOpeners: Element[];
   // Body blocks walked so far: only the document's first has nothing above it to break
   // from when a style names a master page.
   bodyBlocks: number;
@@ -347,7 +350,7 @@ function wrapModeFromOdf(wrapVal: string | undefined, hpos: string | undefined):
 function anchorRtl(el: Element, resolver: StyleResolver | undefined): boolean {
   let p = el.parentElement;
   while (p && !(p.namespaceURI === NS.text && (p.localName === 'p' || p.localName === 'h'))) p = p.parentElement;
-  return !!p && !!resolver && resolver.paraRtl(resolver.paraProps(p.getAttributeNS(NS.text, 'style-name')));
+  return !!p && !!resolver && resolver.paraRtl(resolver.blockParaProps(p.getAttributeNS(NS.text, 'style-name')));
 }
 
 // draw:transform rotate() is CCW radians; the editor stores CW degrees.
@@ -1556,12 +1559,13 @@ export function importOdt(bytes: Uint8Array, convertedImages: ConvertedImages = 
   resolver.pageRtl = geo?.rtl ?? false;
   resolver.physicalEdges = odfPhysicalEdges(files);
   const contentWidthCm = contentWidthOf(geo);
-  const ctx: Ctx = { resolver, styleNames, usedStyles: new Set(), charStyleNames, usedCharStyles: new Set(), usedListStyles: new Set(), listEnds: new Map(), styleStarts: new Map(), warnings, seqRefNames: sequenceRefNames(body), fieldDecls: fieldDecls(body), userVars: userFieldValues(body), files, imageCache: new Map(), convertedImages, contentWidthCm, docContentWidthCm: contentWidthCm, leftMarginCm: geo?.margins.left ?? 0, ...heightsOf(geo), pageRtl: geo?.rtl ?? false, breakDropsSpace: odfBreakDropsSpace(files), rowHeightInclBorder: /MinRowHeightInclBorder"[^>]*>true</.test(files['settings.xml'] ? strFromU8(files['settings.xml']) : ''), wrapSmall: /SurroundTextWrapSmall"[^>]*>true</.test(files['settings.xml'] ? strFromU8(files['settings.xml']) : ''), markerStyles: odfMarkerStyles(files), masterPages: [], leadingMaster: masters.leading ?? 'Standard', masterPageStarts: [], bodyBlocks: 0, openBookmarks: new Map(), pointBookmarks: new Set(), openComments: new Map(), commentReplies: odfCommentReplies(body), revisions: odfRevisions(body), openInsertions: new Map(), openFormats: new Map(), notes: [], foldMarks: false };
+  const ctx: Ctx = { resolver, styleNames, usedStyles: new Set(), charStyleNames, usedCharStyles: new Set(), usedListStyles: new Set(), listEnds: new Map(), styleStarts: new Map(), warnings, seqRefNames: sequenceRefNames(body), fieldDecls: fieldDecls(body), userVars: userFieldValues(body), files, imageCache: new Map(), convertedImages, contentWidthCm, docContentWidthCm: contentWidthCm, leftMarginCm: geo?.margins.left ?? 0, ...heightsOf(geo), pageRtl: geo?.rtl ?? false, breakDropsSpace: odfBreakDropsSpace(files), rowHeightInclBorder: /MinRowHeightInclBorder"[^>]*>true</.test(files['settings.xml'] ? strFromU8(files['settings.xml']) : ''), wrapSmall: /SurroundTextWrapSmall"[^>]*>true</.test(files['settings.xml'] ? strFromU8(files['settings.xml']) : ''), markerStyles: odfMarkerStyles(files), masterPages: [], leadingMaster: masters.leading ?? 'Standard', masterPageStarts: [], sectionOpeners: [], bodyBlocks: 0, openBookmarks: new Map(), pointBookmarks: new Set(), openComments: new Map(), commentReplies: odfCommentReplies(body), revisions: odfRevisions(body), openInsertions: new Map(), openFormats: new Map(), notes: [], foldMarks: false };
   // Whole-document columns declared on the page layout instead of a
   // text:section: the body's wrappable runs are wrapped the way a section's would be.
   const pageCols = resolver.pageColumns();
   ctx.sectionCols = pageCols;
   let blocks = convertBlocks(Array.from(body.children), ctx, 'body');
+  resolver.sectionRtl = null;
   ctx.sectionCols = null;
   if (blocks.length === 0) blocks.push({ type: 'paragraph' });
   pairAlignedFrames(blocks, Math.floor(cmToPx(contentWidthCm)));
@@ -1622,7 +1626,15 @@ export function importOdt(bytes: Uint8Array, convertedImages: ConvertedImages = 
   // repeats its header on left pages. An element that is *there* but empty blanks it.
   const headerEven = hf.headerLeft ? zoneOf(hf.headerLeft) : differentOddEven ? header : null;
   const footerEven = hf.footerLeft ? zoneOf(hf.footerLeft, true) : differentOddEven ? footer : null;
-  const sections = ctx.masterPages.map((name, i) => ({ ...hfSetOfMasterPage(name, ctx, geometry, docNumFormat, edge), pageNumberStart: ctx.masterPageStarts[i] ?? null }));
+  const lines = sectionLineNumbering(body, ctx);
+  const decor = withPictureMark(resolver.pageDecor(first), stylesDoc, resolver, ctx);
+  const docLook: Look = { border: decor.border, lineNumbering: lines[0], rtl: geometry?.rtl ?? false };
+  const sections = ctx.masterPages.map((name, i) => {
+    // The layout of the pages after the first, where the master hands over to one.
+    const page = resolver.masterPageHF(name).restPage ?? name;
+    const look: Look = { border: resolver.pageDecor(page).border, lineNumbering: lines[i + 1], rtl: sectionRtlOf(name, resolver) };
+    return { ...hfSetOfMasterPage(name, ctx, geometry, docNumFormat, edge), pageNumberStart: ctx.masterPageStarts[i] ?? null, ...ownLook(look, docLook) };
+  });
   // A first-page/even zone reserves the band even if its default counterpart is empty. A
   // later section's zone counts too: it inherits the distances where it matches them.
   const hasHeader = hf.header || headerFirst || headerEven || sections.some((s) => s.header || s.headerFirst || s.headerEven);
@@ -1635,8 +1647,8 @@ export function importOdt(bytes: Uint8Array, convertedImages: ConvertedImages = 
     orientation: geometry?.orientation ?? null,
     format: geometry?.format ?? null,
     rtl: geometry?.rtl ?? false,
-    decor: withPictureMark(resolver.pageDecor(first), stylesDoc, resolver, ctx),
-    lineNumbering: resolver.lineNumbering(),
+    decor,
+    lineNumbering: lines[0],
     lineGrid: resolver.lineGrid(),
     foldMarks: ctx.foldMarks,
     hyphenate: resolver.documentHyphenation(),
@@ -1692,6 +1704,41 @@ function linkedSections(sets: HfSet[]): HfSet[] {
     const header = same(s, sets[i - 1], ['header', 'headerFirst', 'headerEven']);
     const footer = same(s, sets[i - 1], ['footer', 'footerFirst', 'footerEven']);
     return header || footer ? { ...s, ...(header ? { headerLinked: true } : {}), ...(footer ? { footerLinked: true } : {}) } : s;
+  });
+}
+
+// The line numbers of each section, the first one's leading. ODF sets them for the whole
+// document: a section whose paragraphs all leave them out has none, and one naming a
+// number on its first paragraph begins there (applySectionText in export/odt.ts).
+function sectionLineNumbering(body: Element, ctx: Ctx): LineNumbering[] {
+  const all = ctx.resolver.lineNumbering();
+  const found = [body, ...ctx.sectionOpeners].map(() => ({ text: [] as PropMap[], tables: [] as PropMap[] }));
+  if (!all.on) return found.map(() => all);
+  const openers = new Map(ctx.sectionOpeners.map((el, i) => [el, i + 1]));
+  let section = 0;
+  const walk = (parent: Element, table: boolean): void => {
+    for (const el of Array.from(parent.children)) {
+      section = openers.get(el) ?? section;
+      if (el.namespaceURI === NS.text && (el.localName === 'p' || el.localName === 'h')) {
+        found[section][table ? 'tables' : 'text'].push(ctx.resolver.paraProps(el.getAttributeNS(NS.text, 'style-name')));
+      } else if (el.localName !== 'tracked-changes') walk(el, table || (el.namespaceURI === NS.table && el.localName === 'table'));
+    }
+  };
+  walk(body, false);
+  // Table lines are not numbered, so they only tell where a section has no other text.
+  const paras = found.map(({ text, tables }) => (text.length ? text : tables));
+  const numbered = paras.map((p) => !p.length || p.some((x) => x['text:number-lines'] !== 'false'));
+  const begins = paras.map((p) => Number(p.find((x) => x['text:number-lines'] !== 'false')?.['text:line-number']) || 0);
+  const restarts = begins.slice(1).some((n) => n > 0);
+  const first = !begins[0] || (all.restart === 'page' && begins[0] > 1) ? all.restart
+    : (begins[0] === 1 ? begins.length > 1 : restarts) ? 'section' : 'continuous';
+  const doc = normalizeLineNumbering({ ...all, restart: first, start: begins[0] });
+  return begins.map((start, i) => {
+    if (!numbered[i]) return DEFAULT_LINE_NUMBERING;
+    if (!i) return doc;
+    // One that counts on does so whatever number the document begins at.
+    if (!start && all.restart !== 'page') return numbered[0] && doc.restart === 'continuous' ? doc : all;
+    return normalizeLineNumbering({ ...all, start, restart: !start || (all.restart === 'page' && start > 1) ? 'page' : 'section' });
   });
 }
 
@@ -1800,12 +1847,14 @@ function hfFramesOf(resolver: StyleResolver, name: string | null, restPage: stri
 // paragraph's own margin-bottom is not part of the band — probed: a header of one 10pt
 // line with a 12mm bottom margin puts the body at min-height, and a footer's is dropped
 // the same way, while every margin *between* two of its paragraphs counts in full.
-function convertHfZone(zoneEl: Element, ctx: Ctx, geo: Parameters<typeof contentWidthOf>[0], bandCm = 0, footer = false): HfDoc {
+function convertHfZone(zoneEl: Element, ctx: Ctx, geo: ReturnType<StyleResolver['pageGeometry']>, bandCm = 0, footer = false): HfDoc {
   const zoneCtx: Ctx = {
     ...ctx, zone: true, contentWidthCm: contentWidthOf(geo), leftMarginCm: geo?.margins.left ?? ctx.leftMarginCm, ...heightsOf(geo), foldMarks: false,
     openBookmarks: new Map(), pointBookmarks: new Set(), openComments: new Map(), openInsertions: new Map(), openFormats: new Map(), revisions: odfRevisions(zoneEl),
   };
+  ctx.resolver.sectionRtl = geo?.rtl ?? null;
   const blocks = convertBlocks(Array.from(zoneEl.children), zoneCtx, 'zone');
+  ctx.resolver.sectionRtl = null;
   if (zoneCtx.foldMarks) ctx.foldMarks = true;
   const zone: HfDoc = { type: 'doc', content: blocks };
   if (hfIsEmpty(zone)) return null;
@@ -2892,7 +2941,7 @@ function charDefaults(ctx: Ctx, base: BlockDefaults, odfName: string): BlockDefa
 function convertParaLike(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault = false, listHeading = false): Node {
   const { resolver } = ctx;
   const styleName = el.getAttributeNS(NS.text, 'style-name');
-  const paraProps = resolver.paraProps(styleName);
+  let paraProps = resolver.paraProps(styleName);
   const baseTextProps = resolver.paraTextProps(styleName);
 
   // A <text:h> that *is* an item of chapter numbering — the numbered heading both word
@@ -2931,12 +2980,15 @@ function convertParaLike(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault =
   const opensSection = !!master && opensMaster(master, ctx);
   if (opensSection) {
     ctx.masterPages.push(master!);
+    ctx.sectionOpeners.push(el);
     // The same paragraph carries the number the section restarts at, if it does.
     const restart = Number(paraProps['style:page-number']);
     ctx.masterPageStarts.push(Number.isFinite(restart) ? clampPageStart(restart) : null);
     const geo = resolver.pageGeometry(master!);
+    resolver.sectionRtl = sectionRtlOf(master!, resolver);
     if (geo) { ctx.contentWidthCm = contentWidthOf(geo); ctx.leftMarginCm = geo.margins.left; Object.assign(ctx, heightsOf(geo)); }
   }
+  paraProps = resolver.blockParaProps(styleName);
   const attrs = blockAttrs(paraProps, baseTextProps, defaults, kind, resolver);
   // A paragraph breaking itself onto a page under LibreOffice's Word 2013 layout opens it
   // without its space above (probed; a master page or the first page keeps it). It always
@@ -3044,8 +3096,8 @@ function convertParaLike(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault =
   // "Don't hyphenate this paragraph" — only meaningful where the document hyphenates at
   // all; below that switch it is the default and no formatting.
   if (baseTextProps['fo:hyphenate'] === 'false' && resolver.documentHyphenation()) attrs.noHyphenation = true;
-  // style:writing-mode — the block's own base direction. "page" inherits, and the mode
-  // the page already has is no formatting, so only a block that differs carries it.
+  // style:writing-mode — the block's own base direction. "page" inherits its section's, and
+  // the mode the document already has is no formatting, so only a block that differs carries it.
   const wm = paraProps['style:writing-mode'];
   if (wm === 'rl-tb' && !ctx.pageRtl) attrs.dir = 'rtl';
   else if (wm === 'lr-tb' && ctx.pageRtl) attrs.dir = 'ltr';
@@ -3682,7 +3734,7 @@ function noteParagraphAttrs(para: Element, ctx: Ctx): Record<string, unknown> {
   if (!raw || raw === named) return {};
   const bare = para.ownerDocument.createElementNS(NS.text, 'text:p');
   bare.setAttributeNS(NS.text, 'text:style-name', raw);
-  const read = convertParaLike(bare, { ...ctx, usedStyles: new Set(), usedCharStyles: new Set(), masterPages: [], masterPageStarts: [], openInsertions: new Map() }, 'body').attrs;
+  const read = convertParaLike(bare, { ...ctx, usedStyles: new Set(), usedCharStyles: new Set(), masterPages: [], masterPageStarts: [], sectionOpeners: [], openInsertions: new Map() }, 'body').attrs;
   const { indent: _left, indentFirst: _first, ...attrs } = noteParaAttrs(read);
   const pair = (style: string | null) => {
     const props = ctx.resolver.paraProps(style);
@@ -4903,6 +4955,12 @@ function leadsBodyList(el: Element): boolean {
   return false;
 }
 
+// The direction of a section on this master page: of the pages after its first, where the
+// master hands over to one for them.
+function sectionRtlOf(master: string, resolver: StyleResolver): boolean {
+  return resolver.pageGeometry(resolver.masterPageHF(master).restPage ?? master)?.rtl ?? false;
+}
+
 function opensMaster(master: string, ctx: Ctx): boolean {
   const current = ctx.masterPages[ctx.masterPages.length - 1] ?? ctx.leadingMaster;
   if (master !== current) return true;
@@ -4912,13 +4970,15 @@ function opensMaster(master: string, ctx: Ctx): boolean {
 // A block whose style names a master page opens a section, exactly as a paragraph style
 // does (convertParaLike): ODF's only per-section header/footer, and naming one is a page
 // break. Mutates ctx, so it runs before the block is converted against the new width.
-function sectionFlowAttrs(master: string | null, breakBefore: boolean, ctx: Ctx): Record<string, unknown> | null {
+function sectionFlowAttrs(el: Element, master: string | null, breakBefore: boolean, ctx: Ctx): Record<string, unknown> | null {
   const attrs: Record<string, unknown> = {};
   if (breakBefore && ctx.bodyBlocks) attrs.breakBefore = 'page';
   if (master && opensMaster(master, ctx)) {
     ctx.masterPages.push(master);
+    ctx.sectionOpeners.push(el);
     ctx.masterPageStarts.push(null);
     const geo = ctx.resolver.pageGeometry(master);
+    ctx.resolver.sectionRtl = sectionRtlOf(master, ctx.resolver);
     if (geo) { ctx.contentWidthCm = contentWidthOf(geo); ctx.leftMarginCm = geo.margins.left; Object.assign(ctx, heightsOf(geo)); }
     attrs.sectionBreak = true;
   }
@@ -4930,7 +4990,7 @@ function sectionFlowAttrs(master: string | null, breakBefore: boolean, ctx: Ctx)
 // A table carries both on its own style, which is where LibreOffice writes them.
 function tableSectionFlow(el: Element, ctx: Ctx): Record<string, unknown> | null {
   const styleName = el.getAttributeNS(NS.table, 'style-name');
-  return sectionFlowAttrs(ctx.resolver.masterPageOf(styleName, 'table'),
+  return sectionFlowAttrs(el, ctx.resolver.masterPageOf(styleName, 'table'),
     ctx.resolver.tableProps(styleName)['fo:break-before'] === 'page', ctx);
 }
 
@@ -4938,7 +4998,7 @@ function tableSectionFlow(el: Element, ctx: Ctx): Record<string, unknown> | null
 function indexSectionFlow(el: Element, ctx: Ctx): Record<string, unknown> | null {
   const body = el.getElementsByTagNameNS(NS.text, 'index-body')[0];
   const styleName = body?.getElementsByTagNameNS(NS.text, 'p')[0]?.getAttributeNS(NS.text, 'style-name') ?? null;
-  return sectionFlowAttrs(ctx.resolver.masterPageOf(styleName),
+  return sectionFlowAttrs(el, ctx.resolver.masterPageOf(styleName),
     ctx.resolver.paraProps(styleName)['fo:break-before'] === 'page', ctx);
 }
 
@@ -4981,7 +5041,7 @@ function convertTable(el: Element, ctx: Ctx): Node | null {
   // The table's own mode, else that of the table or page around it. ODF's sides are the
   // drawn ones; a cell's left faces the column before it, so a right-to-left table swaps.
   const mode = ctx.resolver.tableProps(el.getAttributeNS(NS.table, 'style-name'))['style:writing-mode'];
-  const rtl = mode === 'rl-tb' ? true : mode === 'lr-tb' ? false : ctx.tableRtl ?? ctx.pageRtl;
+  const rtl = mode === 'rl-tb' ? true : mode === 'lr-tb' ? false : ctx.tableRtl ?? ctx.resolver.sectionRtl ?? ctx.pageRtl;
   const margins = tableMargins(el, ctx);
   const tableCm = ctx.contentWidthCm - (margins?.marginLeft ?? 0) - (margins?.marginRight ?? 0);
   const rows: Node[] = [];

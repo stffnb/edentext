@@ -6,6 +6,11 @@ import { describe, it, expect } from 'vitest';
 import { buildOdt } from '../../src/lib/export/odt';
 import { importOdt } from '../../src/lib/import/odt';
 import { EMPTY_PAGE_DECOR, DEFAULT_WATERMARK } from '../../src/lib/storage/pageDecor';
+import { DEFAULT_LINE_NUMBERING, type LineNumbering } from '../../src/lib/storage/lineNumbering';
+import { lookOf, type Look, type OwnLook } from '../../src/lib/storage/sectionLook';
+import { EMPTY_HF_SET } from '../../src/lib/storage/headerFooter';
+import { strFromU8, unzipSync } from 'fflate';
+import { hasXmllint, validateOdt } from '../schemaValidate';
 
 const doc = {
   type: 'doc',
@@ -39,5 +44,91 @@ describe('page decor across a section break', () => {
     const res = importOdt(await build({ ...EMPTY_PAGE_DECOR, watermark }, true));
     expect(res.decor.watermark?.text).toBe('DRAFT');
     expect(res.foldMarks).toBe(true);
+  });
+});
+
+// Border and line numbers per section (storage/sectionLook.ts). ODF numbers a document's
+// lines: a section without them says so on its paragraphs, a restart on its first one.
+describe('the look of each section', () => {
+  const NONE = DEFAULT_LINE_NUMBERING;
+  const lines = (restart: LineNumbering['restart'], start?: number, interval = 1): LineNumbering => ({ ...NONE, on: true, interval, restart, ...(start ? { start } : {}) });
+  const border = (color: string, paddingCm = 0.2) => ({ widthPt: 1, color, paddingCm });
+  const RED = border('#c00000'), BLUE = border('#0000c0', 0.5);
+  const P = (text: string, attrs = {}) => ({ type: 'paragraph', attrs, content: [{ type: 'text', text }] });
+  const TABLE = (attrs = {}) => ({ type: 'table', attrs, content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [P('cell')] }] }] });
+  const OPEN = { sectionBreak: true, breakBefore: 'page' };
+  const save = (looks: OwnLook[], content = looks.flatMap((_, i) => [P(`a${i}`, i ? OPEN : {}), P(`b${i}`)]) as unknown[], margins?: unknown) => {
+    const [first, ...rest] = looks;
+    return buildOdt({ type: 'doc', content } as never, margins as never, undefined, { header: null, footer: null, pageCount: 1, sections: [{ ...EMPTY_HF_SET }, ...rest.map((l) => ({ ...EMPTY_HF_SET, ...l }))] } as never,
+      undefined, undefined, undefined, undefined, undefined, first.rtl ?? undefined, undefined, undefined, undefined, undefined,
+      { ...EMPTY_PAGE_DECOR, border: first.border || null }, first.lineNumbering ?? undefined);
+  };
+  const read = (bytes: Uint8Array): Look[] => {
+    const r = importOdt(bytes);
+    const doc: Look = { border: r.decor.border, lineNumbering: r.lineNumbering, rtl: r.rtl };
+    return r.hfSections.map((s, i) => lookOf(i ? s : null, doc));
+  };
+  const xml = (bytes: Uint8Array, name: string) => strFromU8(unzipSync(bytes)[name]);
+
+  // The line numbers saved, and what they read as where ODF cannot hold them.
+  const CASES: [string, LineNumbering[], LineNumbering[]?][] = [
+    ['none in the second', [lines('continuous'), NONE, lines('continuous')]],
+    ['only in the second', [NONE, lines('continuous', undefined, 5)]],
+    ['a restart in each', [lines('section'), lines('section'), lines('section', 7)]],
+    ['a count that begins later and goes on', [lines('continuous', 4), lines('continuous', 4)]],
+    ['by page, and by section', [lines('page'), lines('section'), lines('page', 3)]],
+    ['by page after a count that goes on', [lines('continuous'), lines('page')], [lines('continuous'), lines('section')]],
+    ['one interval a document', [NONE, lines('section', 3, 2), lines('continuous', undefined, 5)], [NONE, lines('section', 3, 2), lines('continuous', undefined, 2)]],
+  ];
+  it.each(CASES)('line numbers: %s', async (_name, saved, want = saved) => {
+    const bytes = await save(saved.map((lineNumbering) => ({ lineNumbering })));
+    if (hasXmllint) expect(validateOdt(unzipSync(bytes)).join('\n')).toBe('');
+    expect(read(bytes).map((l) => l.lineNumbering)).toEqual(want);
+  });
+
+  it('borders keep the text where it is, whichever section has one', async () => {
+    const margins = { top: 2, bottom: 2.5, left: 3, right: 2 };
+    for (const borders of [[null, RED], [RED, false, BLUE], [RED, null, BLUE]] as OwnLook['border'][][]) {
+      const bytes = await save(borders.map((b) => ({ border: b })), undefined, margins);
+      if (hasXmllint) expect(validateOdt(unzipSync(bytes)).join('\n')).toBe('');
+      expect(read(bytes).map((l) => l.border)).toEqual(borders.map((b, i) => (b === false ? null : b ?? (i ? borders[0] : null))));
+      const r = importOdt(bytes);
+      expect([r.margins, ...r.hfSections.slice(1).map((s) => s.margins)]).toEqual(borders.map(() => expect.objectContaining(margins)));
+    }
+  });
+
+  it('a section opening with a table or a list counts from its first line of text', async () => {
+    const list = { type: 'bulletList', attrs: {}, content: [{ type: 'listItem', content: [P('item', OPEN)] }] };
+    for (const opener of [[TABLE(OPEN), P('after')], [list]]) {
+      const bytes = await save([{ lineNumbering: lines('continuous') }, { lineNumbering: lines('section', 5) }, { lineNumbering: NONE }],
+        [P('one'), ...opener, TABLE(OPEN), P('three')]);
+      expect(read(bytes).map((l) => l.lineNumbering)).toEqual([lines('continuous'), lines('section', 5), NONE]);
+    }
+  });
+
+  it('adds nothing where the sections agree', async () => {
+    const agree = await save([{ border: RED, lineNumbering: lines('page') }, {}]);
+    expect(xml(agree, 'content.xml')).not.toMatch(/number-lines|line-number/);
+    expect(xml(agree, 'styles.xml').match(/<style:page-layout /g)).toHaveLength(1);
+  });
+
+  // Every block's direction is against the document's, in the body and in a zone, and the
+  // file names the one LibreOffice would take from the section instead.
+  it.each([[false, true], [true, false], [false, true, false], [true, true], [false, false]])('direction of the sections: %s, %s', async (...rtl) => {
+    const texts = (i: number, open = {}) => [P(`p${i}`, open), P(`r${i}`, { dir: 'rtl' }), P(`l${i}`, { dir: 'ltr' }), P(`c${i}`, { textAlign: 'center' }), TABLE(), TABLE({ dir: rtl[0] ? 'ltr' : 'rtl' }),
+      { type: 'bulletList', attrs: {}, content: [{ type: 'listItem', content: [P(`i${i}`)] }] }];
+    const content = rtl.flatMap((_, i) => texts(i, i ? OPEN : {}));
+    const zone = { type: 'doc', content: [P('head'), P('own', { dir: rtl[0] ? 'ltr' : 'rtl' }), TABLE()] };
+    const looks = rtl.map((r) => ({ rtl: r === rtl[0] ? null : r, header: zone }) as OwnLook);
+    looks[0] = { rtl: rtl[0] };
+    const bytes = await save(looks, content);
+    if (hasXmllint) expect(validateOdt(unzipSync(bytes)).join('\n')).toBe('');
+    expect(read(bytes).map((l) => l.rtl)).toEqual(rtl);
+    const runs = (n: any): string[] => [...(/^(paragraph|table)$/.test(n.type) ? [`${n.type}:${n.attrs?.dir ?? '-'}:${n.attrs?.textAlign ?? '-'}`] : []), ...(n.content ?? []).flatMap(runs)];
+    // One naming the document's own direction reads as naming none.
+    const same = (list: string[]) => list.map((x) => x.replace(rtl[0] ? ':rtl:' : ':ltr:', ':-:'));
+    const r = importOdt(bytes);
+    expect(runs(r.content)).toEqual(same(content.flatMap(runs)));
+    for (const s of r.hfSections.slice(1)) expect(runs(s.header)).toEqual(same(runs(zone)));
   });
 });

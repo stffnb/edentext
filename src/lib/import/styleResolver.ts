@@ -462,6 +462,19 @@ export class StyleResolver {
   pageRtl = false;
   physicalEdges = false;
 
+  // The direction of the section being walked, what a paragraph naming none runs in; null
+  // is the document's. A named style is always measured against the document's.
+  sectionRtl: boolean | null = null;
+
+  // paraProps of a block in the walked section, naming that section's direction where it
+  // is not the document's and the block has none.
+  blockParaProps(styleName: string | null): PropMap {
+    const para = this.paraProps(styleName);
+    const wm = para['style:writing-mode'];
+    if (this.sectionRtl == null || this.sectionRtl === this.pageRtl || wm === 'rl-tb' || wm === 'lr-tb') return para;
+    return { ...para, 'style:writing-mode': this.sectionRtl ? 'rl-tb' : 'lr-tb' };
+  }
+
   // Whether a paragraph with these props runs right to left; "page" and unset inherit.
   paraRtl(para: PropMap): boolean {
     const wm = para['style:writing-mode'];
