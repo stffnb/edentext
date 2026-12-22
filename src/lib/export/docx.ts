@@ -139,6 +139,8 @@ let exportTblIndToText = false;
 const isRtl = (attrs: TiptapNode['attrs']): boolean => attrs?.dir === 'rtl' || (attrs?.dir !== 'ltr' && exportPageRtl);
 // Whether the table whose cells are being written runs right to left.
 let aroundTableRtl = false;
+// Whether the section being written runs right to left; a paragraph's w:bidi never asks.
+let exportSectionRtl = false;
 function inTable<T>(rtl: boolean, write: () => T): T {
   const outer = aroundTableRtl;
   aroundTableRtl = rtl;
@@ -4219,15 +4221,18 @@ function applyNoteMarksDocx(bytes: Uint8Array): Uint8Array {
   return zipSync(out);
 }
 
-// Post-pack pass: a right-to-left section is <w:bidi/> in every w:sectPr, which the
-// docx package does not expose (it has the paragraph-level flag only).
-function applyBidiDocx(bytes: Uint8Array): Uint8Array {
+// Post-pack pass: a right-to-left section is <w:bidi/> in its w:sectPr, which the docx
+// package does not expose (it has the paragraph-level flag only). One entry per group.
+function applyBidiDocx(bytes: Uint8Array, rtl: boolean[]): Uint8Array {
+  if (!rtl.some(Boolean)) return bytes;
   const files = unzipSync(bytes);
   const docBytes = files['word/document.xml'];
   if (!docBytes) return bytes;
+  let i = 0;
   files['word/document.xml'] = strToU8(
     // The schema places w:bidi after w:textDirection and before these trailing children.
     strFromU8(docBytes).replace(/<w:sectPr\b[^>]*>[\s\S]*?<\/w:sectPr>/g, (sect) => {
+      if (!rtl[i++]) return sect;
       const at = sect.search(/<w:(?:rtlGutter|docGrid|printerSettings|sectPrChange)\b|<\/w:sectPr>$/);
       return `${sect.slice(0, at)}<w:bidi/>${sect.slice(at)}`;
     }),
@@ -4949,7 +4954,7 @@ function tableToDocx(node: TiptapNode, contentWidthCm: number, num: Numbering, f
   // table around it, so a table running against either says so too. Cell sides need no
   // swap: w:left is the leading side there, as a cell's left faces the column before it.
   const table = new Table({
-    ...(rtl || exportPageRtl || aroundTableRtl ? { visuallyRightToLeft: rtl } : {}),
+    ...(rtl || exportPageRtl || exportSectionRtl || aroundTableRtl ? { visuallyRightToLeft: rtl } : {}),
     ...(float ? { float } : {}),
     ...(tableStyle ? {
       style: docxTableStyleId(tableStyle.name),
@@ -5274,10 +5279,11 @@ function columnChildren(cols: NonNullable<BodyGroup['columns']>, textCm: number)
 
 const startsSection = (node: TiptapNode): boolean => opensSectionJson(node);
 
-// `widthCm(section)`: the text width the section's blocks are sized against.
-function bodyGroups(content: TiptapNode[], num: Numbering, widthCm: (section: number) => number): BodyGroup[] {
+// `widthCm(section)`: the text width the section's blocks are sized against, `rtlAt` its direction.
+function bodyGroups(content: TiptapNode[], num: Numbering, widthCm: (section: number) => number, rtlAt: (section: number) => boolean): BodyGroup[] {
   const groups: BodyGroup[] = [];
   let section = 0;
+  exportSectionRtl = rtlAt(0);
   let plain: TiptapNode[] = [];
   // Adjacent equal-attr fragments (a columnsFlow page-split chain) = one section;
   // their blocks are collected raw so page-split paragraphs merge before serializing.
@@ -5302,7 +5308,7 @@ function bodyGroups(content: TiptapNode[], num: Numbering, widthCm: (section: nu
     if (startsSection(node)) {
       flushCols();
       flushPlain();
-      section++;
+      exportSectionRtl = rtlAt(++section);
     }
     if (node.type === 'columns') {
       const a = node.attrs ?? {};
@@ -5332,6 +5338,7 @@ function bodyGroups(content: TiptapNode[], num: Numbering, widthCm: (section: nu
   flushCols();
   flushPlain();
   if (!groups.length) groups.push({ section: 0, columns: null, children: [] });
+  exportSectionRtl = false;
   return groups;
 }
 
@@ -5877,7 +5884,11 @@ export async function buildDocx(
     const m = s.margins ?? margins;
     return pageDimsCm(s.format ?? pageFormat, s.orientation ?? orientation).w - m.left - m.right;
   };
-  const groups = bodyGroups(body, num, sectionWidthCm);
+  const sectionRtl = (i: number): boolean => {
+    const sets = hf?.sections ?? [];
+    return (i > 0 ? sets[Math.min(i, sets.length - 1)]?.rtl : null) ?? rtl;
+  };
+  const groups = bodyGroups(body, num, sectionWidthCm, sectionRtl);
   // Whether each section's first block breaks the page: the section then begins one.
   const opensPage: boolean[] = [false];
   for (const node of body) {
@@ -5962,8 +5973,12 @@ export async function buildDocx(
     };
   };
   // A zone's blocks at its section's text width; a header has no index to hold.
-  const blocks = (content: TiptapNode[], i: number) =>
-    blocksToDocx(content.map((b) => zoneParagraph(b, exportSheet)), num, sectionWidthCm(i)) as (Paragraph | Table)[];
+  const blocks = (content: TiptapNode[], i: number) => {
+    exportSectionRtl = sectionRtl(i);
+    const out = blocksToDocx(content.map((b) => zoneParagraph(b, exportSheet)), num, sectionWidthCm(i)) as (Paragraph | Table)[];
+    exportSectionRtl = false;
+    return out;
+  };
   docZoneLists = [];
   // Fresh instances per section (Word's per-sectPr references, i.e. no "Link to
   // Previous"). A first-page variant rides `first:` and is activated by titlePage below.
@@ -6141,7 +6156,7 @@ export async function buildDocx(
     ...(borders.some((b) => b?.skipHeader) ? ['bordersDoNotSurroundHeader'] : []),
     ...(borders.some((b) => b?.skipFooter) ? ['bordersDoNotSurroundFooter'] : []),
   ]);
-  const bidi = applyParagraphFlagsDocx(rtl ? applyBidiDocx(mirrored) : mirrored);
+  const bidi = applyParagraphFlagsDocx(applyBidiDocx(mirrored, looks.map((l) => l.rtl)));
   const dims = pageDimsCm(pageFormat, orientation);
   const foldMarked = applyFoldMarksDocx(bidi, foldMarks, dims.w * 10);
   // No space above the block opening a page is Word's w:suppressSpBfAfterPgBrk.

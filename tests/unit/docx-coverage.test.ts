@@ -127,7 +127,6 @@ const TABLE: Record<string, Row> = {
   },
   'sectPr:inner': {
     equivalent: 'docGrid@linePitch',
-    visible: 'bidi',
     silent: 'headerReference@,r:id,type printerSettings@,r:id sectPrChange@,author,date sectPrChange/sectPr',
     rare: 'footerReference@,r:id,type pgSz@orient',
     meaningless: 'pgSz@code',

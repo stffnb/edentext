@@ -162,6 +162,47 @@ describe('the look of each section', () => {
     expect(none.lineNumbering.on).toBe(false);
   });
 
+  describe('direction', () => {
+    const rtl = '<w:bidi/>';
+    const para = (t: string, pPr = '') => `<w:p><w:pPr>${pPr}</w:pPr><w:r><w:t>${t}</w:t></w:r></w:p>`;
+    const TABLE = '<w:tbl><w:tblPr><w:tblW w:w="4000" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="2000"/><w:gridCol w:w="2000"/></w:tblGrid><w:tr>'
+      + ['x', 'y'].map((t) => `<w:tc><w:tcPr><w:tcW w:w="2000" w:type="dxa"/></w:tcPr>${para(t)}</w:tc>`).join('') + '</w:tr></w:tbl>';
+    /** Sections that each hold a plain, a right-to-left and a left-to-right paragraph, the last one a table. */
+    const file = (looks: string[], defaults = '') => docxOf(looks.map((look, i) => {
+      const pr = `<w:sectPr>${PAGE}${look}</w:sectPr>`, last = i === looks.length - 1;
+      return para(`p${i}`) + para(`r${i}`, rtl) + (last ? TABLE : '') + para(`l${i}`, `<w:bidi w:val="0"/>${last ? '' : pr}`) + (last ? pr : '');
+    }).join(''), { styles: `<w:docDefaults><w:rPrDefault/><w:pPrDefault><w:pPr>${defaults}</w:pPr></w:pPrDefault></w:docDefaults>` });
+    /** How each paragraph and table runs, as `name:rtl`, resolved against the document. */
+    const runs = (bytes: Uint8Array) => {
+      const r = importDocx(bytes) as N, out: string[] = [];
+      const walk = (n: N) => {
+        if (n.type === 'table') out.push(`table:${n.attrs.dir ?? (r.rtl ? 'rtl' : 'ltr')}`);
+        else if (n.type === 'paragraph' && n.content?.[0]?.text) out.push(`${n.content[0].text}:${n.attrs?.dir ?? (r.rtl ? 'rtl' : 'ltr')}`);
+        else n.content?.forEach(walk);
+      };
+      walk(r.content);
+      return { text: out.join(' '), pages: [r.rtl, ...r.hfSections.slice(1).map((s: HfSet) => s.rtl ?? r.rtl)] };
+    };
+    const plain = (i: number, table = '') => `p${i}:ltr r${i}:rtl ${table}l${i}:ltr`;
+    it.each([[['', rtl]], [[rtl, '']], [['', rtl, '']], [[rtl, rtl]], [['', '']]])('of sections %j is theirs, never their text\'s', async (looks) => {
+      const want = { text: looks.map((_, i) => plain(i, i === looks.length - 1 ? 'table:ltr ' : '')).join(' '), pages: looks.map(Boolean) };
+      const bytes = file(looks);
+      expect(runs(bytes)).toEqual(want);
+      const once = await openAndSave(bytes);
+      if (hasXmllint) expect(validateDocx(once.files).join('\n')).toBe('');
+      expect(runs(once.bytes)).toEqual(want);
+      expect(sects(once.files).map((x) => x.includes('<w:bidi/>'))).toEqual(want.pages);
+      const twice = await openAndSave(once.bytes);
+      expect(runs(twice.bytes)).toEqual(want);
+      expect(strFromU8(twice.files['word/document.xml'])).toBe(strFromU8(once.files['word/document.xml']));
+      const xml = strFromU8(once.files['word/document.xml']);
+      // LibreOffice mirrors a table by its section, so one running against it says so.
+      expect(/<w:bidiVisual w:val="(?:0|false|off)"\/>/.test(xml)).toBe(!!(looks[0] || looks[looks.length - 1]));
+      // A left-to-right document's paragraphs name a direction only where they run the other way.
+      if (!looks[0]) expect(xml.replace(/<w:sectPr\b[\s\S]*?<\/w:sectPr>/g, '').match(/<w:bidi\b[^>]*>/g)).toEqual(looks.map(() => rtl));
+    });
+  });
+
   it('keeps the border off header and footer whichever section has it', async () => {
     const flags = '<w:bordersDoNotSurroundHeader/><w:bordersDoNotSurroundFooter/>';
     for (const parts of [[{}, { type: next, look: RED }], [{ look: RED }, { type: next }], [{}, { type: next }]]) {
