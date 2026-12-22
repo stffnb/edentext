@@ -18,7 +18,7 @@ import { paraHides, runHidden } from '../editor/extensions/hiddenText';
 import { fillEmphasis, wrapEmphasis } from '../editor/extensions/emphasisMarks';
 import { blockText } from '../editor/extensions/outline';
 import { columnPercents } from '../editor/extensions/tableView';
-import { effectiveOrderedDef, formatOrdinal, NO_NUMBER } from '../utils/orderedListTypes';
+import { effectiveOrderedDef, formatOrdinal } from '../utils/orderedListTypes';
 import { defaultBulletChar } from '../utils/bulletListTypes';
 import { styleSheet } from '../styles/sheet.svelte';
 import { outlineLabel, showsLabel } from '../styles/outlineNumbering';
@@ -224,26 +224,6 @@ function liOrdinal(li: HTMLElement): number {
   return parseInt(parent.getAttribute('start') ?? '1', 10) + before - (labelless(li) ? 1 : 0);
 }
 
-// The outermost <ol> of the unbroken 'multilevel' run this list sits in — where the
-// chain `counters(list-item, '.')` prints starts, so the walk cannot stop at the nearest
-// one. Keyed on the *effective* numbering, the attr editor.css draws from: a list
-// numbered by a named style carries no `data-list-style` of its own.
-function multilevelRoot(ol: HTMLElement, root: HTMLElement): HTMLElement | null {
-  let found: HTMLElement | null = null;
-  for (let e: HTMLElement | null = ol; e && e !== root; e = e.parentElement) {
-    if (e.tagName !== 'OL') continue;
-    const style = e.getAttribute('data-eff-list-style');
-    // A level showing no number leaves the chain through it unbroken, and may start it.
-    if (style === NO_NUMBER && found && !e.hasAttribute('data-chain-top')) { found = e; continue; }
-    if (style !== 'multilevel') {
-      if (found && e.hasAttribute('data-chain-top')) found = e;
-      break;
-    }
-    found = e;
-  }
-  return found;
-}
-
 // The marker text the browser renders for a list item: the depth bullet/bulletChar
 // for a <ul>, the effective ordinal (depth cycle 1. → a. → i., explicit type, or
 // the multilevel chain "1.2.1.") for an <ol>.
@@ -251,15 +231,11 @@ function listMarkerGlyph(li: HTMLElement, root: HTMLElement): string {
   const parent = li.parentElement;
   if (!parent) return '';
   if (parent.tagName === 'OL') {
-    const mlRoot = multilevelRoot(parent, root);
-    if (mlRoot) {
-      // Chain: ordinals of every ordered level from the multilevel root down.
+    if (parent.getAttribute('data-eff-list-style') === 'multilevel') {
+      // The numbered levels it stands in, as listStyle.ts chains them: a cell or box starts anew.
       const chain: number[] = [];
-      for (let e: HTMLElement | null = li; e && e !== root; e = e.parentElement) {
-        if (e.tagName === 'LI' && e.parentElement?.tagName === 'OL') {
-          chain.unshift(liOrdinal(e));
-          if (e.parentElement === mlRoot) break;
-        }
+      for (let e: HTMLElement | null = li; e?.tagName === 'LI'; e = e.parentElement?.parentElement ?? null) {
+        if (e.parentElement?.hasAttribute('data-level-counter')) chain.unshift(liOrdinal(e));
       }
       return (parent.getAttribute('data-num-prefix') ?? '') + chain.join('.') + (parent.getAttribute('data-num-suffix') ?? '.');
     }
@@ -285,7 +261,7 @@ function listMarkerGlyph(li: HTMLElement, root: HTMLElement): string {
   return defaultBulletChar(depth - 1);
 }
 
-// html2canvas can't paint our markers (counter() numbering, counters() chains), so each
+// html2canvas can't paint our markers (counter() numbering), so each
 // marker becomes a real span boxed exactly as editor.css boxes the ::before — floated, or
 // inline where a sized label grows the line — which the class then switches off.
 const MARKER_BOX = ['float', 'display', 'position', 'top', 'right', 'min-width', 'margin-left',

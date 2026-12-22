@@ -65,7 +65,7 @@ export interface OrderedTypeDef {
   numFormat: '1' | 'a' | 'A' | 'i' | 'I' | LetterSyncFormat | CyrillicNumFormat | CjkNumFormat | ArabicNumFormat | KoreanNumFormat | '';
   numSuffix: '.' | ')' | '、' | ''; // ODF style:num-suffix
   // Legal/outline numbering (1., 1.1., 1.2.1. …): each level shows the parent chain.
-  // ODF text:display-levels, DOCX "%1.%2." lvlText, CSS counters() markers.
+  // ODF text:display-levels, DOCX "%1.%2." lvlText, the page's chained markers.
   multilevel?: boolean;
   // The menus offer it only where the UI or the document is in that script.
   script?: 'cjk' | 'cyrillic' | 'arabic' | 'korean';

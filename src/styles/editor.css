@@ -1755,12 +1755,19 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
 }
 
 /* Legal/outline numbering (1., 1.1., 1.2.1. …): the plugin tags the multilevel list and
-   every attr-less member of its chain with data-eff-list-style="multilevel". */
+   every attr-less member of its chain with data-eff-list-style="multilevel", and gives each
+   level it shows a counter of its own, opened on the first item so it ends with the list. An item that counts nothing (above) wins. */
+.paper .tiptap [data-level-counter] > li {
+  counter-increment: var(--level-counter);
+}
+.paper .tiptap [data-level-counter] > li:first-of-type {
+  counter-reset: var(--level-counter) var(--level-from);
+}
 .paper .tiptap :is(ol, ul)[data-eff-list-style="multilevel"] > li > :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10)::before {
-  content: counters(list-item, ".") ". ";
+  content: var(--level-chain) ". ";
 }
 .paper .tiptap :is(ol, ul)[data-eff-list-style="multilevel"]:is([data-num-prefix], [data-num-suffix]) > li > :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10)::before {
-  content: var(--num-prefix, "") counters(list-item, ".") var(--num-suffix, ".") " ";
+  content: var(--num-prefix, "") var(--level-chain) var(--num-suffix, ".") " ";
 }
 
 /* A numbered <ul> depth keeps the ordered markers' font (the symbol-shim rule below
@@ -1810,7 +1817,7 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
 
 /* The PDF clone (the .paper itself) replaces every marker with a real span (pdf.ts).
    `!important` because the per-numbering rules above are one attribute more specific,
-   and html2canvas prints what it cannot count — `counters()` as its bare separator. */
+   and html2canvas cannot count them. */
 .paper.pdf-list-markers li > :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10)::before {
   content: none !important;
 }
