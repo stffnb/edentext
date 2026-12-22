@@ -29,7 +29,8 @@ export function holdSplash(work: Promise<unknown>, ownLimit = false): void {
 
 /**
  * Resolves once the start screen can be seen: at once, or when a hidden tab is shown or an
- * iframe's wordmark has come into its host page's viewport. `true` if it had to wait for that.
+ * iframe's wordmark has come into its host page's viewport, or the frame has been clicked.
+ * `true` if it had to wait for that.
  */
 function whenSeen(el: HTMLElement): Promise<boolean> {
   return new Promise((done) => {
@@ -43,6 +44,7 @@ function whenSeen(el: HTMLElement): Promise<boolean> {
       if (!inView || document.hidden) return void (waited = true);
       io?.disconnect();
       removeEventListener('resize', observe);
+      removeEventListener('pointerup', clicked);
       document.removeEventListener('visibilitychange', check);
       done(waited);
     };
@@ -65,9 +67,13 @@ function whenSeen(el: HTMLElement): Promise<boolean> {
       }, { threshold: [...steps, at] });
       io.observe(mark);
     }
+    // Who clicks the frame sees it, though its host clips the wordmark for good or the observer
+    // finds nothing (WebKit under a host's CSS zoom). index.html's guard lets pointerup pass.
+    const clicked = () => { inView = true; check(); };
     document.addEventListener('visibilitychange', check);
     if (inView) return check();
     addEventListener('resize', observe);
+    addEventListener('pointerup', clicked);
     observe();
   });
 }

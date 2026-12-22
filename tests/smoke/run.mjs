@@ -411,6 +411,7 @@ try {
     '/table.odt': ['application/octet-stream', () => readFileSync(join(ROOT, 'tests/corpus/04-table.odt'))],
     '/': ['text/html', () => hostPage],
     '/below': ['text/html', () => `<!doctype html><div style="height:4000px"></div><iframe src="http://localhost:${PORT}/?embed=1" style="width:1200px;height:800px;border:0"></iframe>`],
+    '/clipped': ['text/html', () => `<!doctype html><div style="height:375px;overflow:hidden"><iframe src="http://localhost:${PORT}/?embed=1" style="width:1100px;height:640px;border:0"></iframe></div>`],
     '/small': ['text/html', () => `<!doctype html><iframe src="http://localhost:${PORT}/?embed=1" style="width:120px;height:100px;border:0"></iframe>`],
     '/narrow': ['text/html', () => `<!doctype html><div id="c" style="width:500px;height:700px"></div>
       <script type="module">import { EdenTextFrame } from '/embed.js'; window.ed = new EdenTextFrame(document.getElementById('c'), { url: 'http://localhost:${PORT}/', loading: 'eager', ruler: true });
@@ -827,6 +828,17 @@ try {
     const smallTyped = await small?.evaluate(() => document.querySelector('.tiptap').textContent.includes('Small'));
     check(smallGone && smallAt < 2500 && smallTyped,
       `start screen: a 120×100 iframe in view lets it go in time and takes keys (${smallGone}, ${smallAt} ms, ${smallTyped})`);
+    // A host that never shows the whole wordmark: a click in the frame counts as seeing it.
+    await v.goto(`http://127.0.0.1:${PORT + 1}/clipped`, { waitUntil: 'commit' });
+    await v.waitForTimeout(3000);
+    const clipped = v.frames().find((f) => f.url().includes('embed=1'));
+    const clippedUp = await clipped?.evaluate(() => !!document.getElementById('splash'));
+    const clickedAt = await clipped?.evaluate(() => performance.now());
+    await v.mouse.click(300, 100);
+    await clipped?.waitForSelector('#splash', { state: 'detached', timeout: 5000 }).catch(() => {});
+    const clippedStood = Math.round((await clipped?.evaluate(() => window.__splashGone ?? Infinity)) - clickedAt);
+    check(clippedUp && clippedStood >= 1300 && clippedStood < 2500,
+      `start screen: in a frame its host clips for good, a click plays it for 1.4 s and lets it go (${clippedUp}, ${clippedStood} ms)`);
     // An iframe loaded far below the fold keeps its screen until the reader scrolls there:
     // then it plays from the top, stands 1.4 s and goes, and the editor takes keys.
     await v.goto(`http://127.0.0.1:${PORT + 1}/below`, { waitUntil: 'commit' });
