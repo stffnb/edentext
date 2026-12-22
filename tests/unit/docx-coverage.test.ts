@@ -242,8 +242,8 @@ const TABLE: Record<string, Row> = {
     untested: 'mailMerge/mainDocumentType@,val mailMerge/dataType@,val captions/caption@name captions/autoCaptions/autoCaption@,name,caption',
   },
   fonts: {
-    silent: 'font@,name font/altName@,val font/panose1@,val font/charset@val,characterSet font/family@,val font/notTrueType font/pitch@,val ' +
-      'font/sig@,usb0,usb1,usb2,usb3,csb0,csb1 font/embedRegular@r:id,fontKey,subsetted font/embedBold@r:id,fontKey,subsetted ' +
+    equivalent: 'font@,name',
+    silent: 'font/embedRegular@r:id,fontKey,subsetted font/embedBold@r:id,fontKey,subsetted ' +
       'font/embedItalic@r:id,fontKey,subsetted font/embedBoldItalic@r:id,fontKey,subsetted',
   },
   footnotes: {

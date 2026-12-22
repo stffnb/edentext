@@ -7,6 +7,8 @@ import { buildOdt } from '../src/lib/export/odt';
 import { buildDocx } from '../src/lib/export/docx';
 import { importOdt } from '../src/lib/import/odt';
 import { importDocx } from '../src/lib/import/docx';
+import { hasXmllint, validateDocx } from './schemaValidate';
+import { builtinStyleSheet } from '../src/lib/styles/styleSheet';
 import type { EmbeddedFont } from '../src/lib/fonts/embeddedFonts';
 
 const ttf = (name: string) => new Uint8Array(readFileSync(`src/assets/fonts/${name}`));
@@ -53,4 +55,27 @@ describe('embedded fonts survive a save', () => {
     const read = importDocx(await buildDocx(doc, ...args(fonts())));
     same(importOdt(await buildOdt(read.content as any, ...args(read.fonts))).fonts, want);
   });
+});
+
+// A font table entry rides along beside the embedded files and the class the sheet declares.
+it('carries what a DOCX font table says of the fonts still named, once per font', async () => {
+  const sig = '<w:sig w:usb0="00000001" w:usb1="00000002" w:usb2="00000003" w:usb3="00000000" w:csb0="0000019F" w:csb1="00000000"/>';
+  const probe = `<w:font w:name="Probe &amp; Co"><w:altName w:val="Probe Alt"/><w:panose1 w:val="020F0502020204030204"/><w:charset w:val="80"/><w:family w:val="roman"/>${sig}</w:font>`;
+  const entries = [probe, '<w:font w:name="Gone"><w:altName w:val="Other"/></w:font>', '<w:font w:name="Zweite"><w:altName w:val="file:///etc"/><w:pitch w:val="fixed"/><w:embedRegular r:id="rId1"/></w:font>',
+    '<w:font w:name="Zweite"><w:pitch w:val="variable"/></w:font>'];
+  const run = (text: string, fontFamily: string) => ({ type: 'text', text, marks: [{ type: 'textStyle', attrs: { fontFamily } }] });
+  const body = { type: 'doc', content: [{ type: 'paragraph', content: [run('a', 'Probe & Co'), run('b', 'Zweite')] }] } as any;
+  const sheet = { ...builtinStyleSheet(), fontClasses: { 'Probe & Co': 'sans' } } as any;
+  const rest = [...new Array(5).fill(undefined), sheet, ...new Array(12).fill(undefined), fonts(), ...new Array(5).fill(undefined), entries];
+  const bytes = await (buildDocx as any)(body, ...rest);
+  const files = unzipSync(bytes);
+  if (hasXmllint) expect(validateDocx(files).join('\n\n')).toBe('');
+  const read = importDocx(bytes) as any;
+  // The declared class is the family's, whatever the opened file said.
+  const kept = [probe.replace('roman', 'swiss').replace('<w:sig', '<w:pitch w:val="variable"/><w:sig'), '<w:font w:name="Zweite"><w:pitch w:val="variable"/></w:font>'];
+  const fontsOf = (r: any) => r.docxCompat.filter((e: string) => e.startsWith('<w:font '));
+  expect(fontsOf(read)).toEqual(kept);
+  same(read.fonts, fonts());
+  const again = importDocx(await (buildDocx as any)(read.content, ...new Array(5).fill(undefined), read.styles, ...new Array(18).fill(undefined), read.docxCompat));
+  expect(fontsOf(again)).toEqual(kept);
 });

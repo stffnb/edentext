@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
 import { docKey, docStore } from './docScope';
-import { carriedXml, NUMBER_FORMATS, parseCarried, readCarried, type CarryRule, type CarryRules } from '../utils/docxCarry';
+import { carriedXml, NUMBER_FORMATS, parseCarried, readCarried, type Carried, type CarryRule, type CarryRules } from '../utils/docxCarry';
 
 // The settings.xml options of a DOCX the editor does not model, carried through to the next
 // DOCX save so the document lays out in Word as it did; ODT has no place for them. An entry
@@ -9,7 +9,8 @@ import { carriedXml, NUMBER_FORMATS, parseCarried, readCarried, type CarryRule, 
 // compatibilityMode among them: Word keeps a file's mode on saving) or one of
 // DOCX_CARRIED_SETTINGS ('hyphenationZone=425'; one of several attributes holds them in
 // DOCX_CARRIED_ATTRS' order, joined by '|': 'themeFontLang=de-DE|zh-CN|'), or an element of
-// DOCX_CARRIED_XML as XML ('<w:documentType w:val="letter"/>').
+// DOCX_CARRIED_XML as XML ('<w:documentType w:val="letter"/>'), or a font table entry
+// (DOCX_CARRIED_FONT, '<w:font w:name="Arial"><w:pitch w:val="variable"/></w:font>').
 
 /** CT_Compat's on/off children in the schema's order, which a writer must keep. */
 export const DOCX_COMPAT_ORDER = [
@@ -101,6 +102,33 @@ export function carriedSettingXml(entry: string): { name: string; xml: string } 
   return list.length === 1 ? { name: list[0].name, xml: carriedXml(list) } : null;
 }
 
+/** What word/fontTable.xml says of a font, in CT_Font's order, for a reader without it.
+ *  The embedded files are the document's fonts, not carried here. */
+export const DOCX_CARRIED_FONT: CarryRules = {
+  font: { many: true, attrs: 'name*:text', kids: {
+    altName: { attrs: 'val*:text' }, panose1: { attrs: 'val*:panose' },
+    charset: { attrs: 'val:hex2 characterSet:text', same: { val: '00', characterSet: 'ISO-8859-1' } },
+    family: { attrs: 'val*:decorative|modern|roman|script|swiss|auto', same: { val: 'auto' } }, notTrueType: ON,
+    pitch: { attrs: 'val*:fixed|variable|default', same: { val: 'default' } },
+    sig: { attrs: 'usb0*:hex8 usb1*:hex8 usb2*:hex8 usb3*:hex8 csb0*:hex8 csb1*:hex8' },
+  } },
+};
+
+type CarriedFont = { name: string; props: Carried[] };
+const FONT_ORDER = Object.keys(DOCX_CARRIED_FONT.font.kids!);
+export const carriedFontXml = ({ name, props }: CarriedFont): string =>
+  carriedXml([{ name: 'font', attrs: { name }, kids: [...props].sort((a, b) => FONT_ORDER.indexOf(a.name) - FONT_ORDER.indexOf(b.name)) }]);
+
+/** The fonts of a w:fonts that say something, an entry each. */
+export const carriedFontsXml = (fonts: Element): string[] =>
+  readCarried(fonts, DOCX_CARRIED_FONT).filter((f) => f.kids.length).map((f) => carriedXml([f]));
+
+/** A font table entry as the font's name and its properties, else null. */
+export function carriedFont(entry: string): CarriedFont | null {
+  const list = entry.startsWith('<w:font ') ? parseCarried(entry, DOCX_CARRIED_FONT) : [];
+  return list.length === 1 && list[0].kids.length ? { name: list[0].attrs.name, props: list[0].kids } : null;
+}
+
 /** The carried settings of several attributes, each attribute's local name in order. */
 export const DOCX_CARRIED_ATTRS: Record<string, readonly string[]> = { themeFontLang: ['val', 'eastAsia', 'bidi'] };
 
@@ -154,7 +182,8 @@ export function orderedCompat(names: Iterable<string>): string[] {
   });
   const elements = new Map<string, string>();
   for (const n of all) {
-    const el = n.startsWith('<') ? carriedSettingXml(n) : null;
+    const font = carriedFont(n);
+    const el = font ? { name: `font ${font.name}`, xml: carriedFontXml(font) } : n.startsWith('<') ? carriedSettingXml(n) : null;
     if (el && !elements.has(el.name)) elements.set(el.name, el.xml);
   }
   return [...DOCX_COMPAT_ORDER.filter((n) => want.has(n)), ...named, ...elements.values()];

@@ -73,7 +73,7 @@ import { outlineIsEmpty, type OutlineNumbering } from '../styles/outlineNumberin
 import { defaultBulletChar, symbolFontChar } from '../utils/bulletListTypes';
 import { pictureBulletAttr, pictureBulletCharOf, pictureBulletFile, pictureBulletOf, pictureBulletSize } from '../utils/pictureBullet';
 import { bakeCase, bakeZonesCase } from './bakeCase';
-import { DOCX_COMPAT_MODELLED, WORD_COMPAT_URI, carriedAttrs, carriedSetting, carriedSettingXml, docxCompatMode, orderedCompat } from '../storage/docxCompat';
+import { DOCX_COMPAT_MODELLED, WORD_COMPAT_URI, carriedAttrs, carriedFont, carriedFontXml, carriedSetting, carriedSettingXml, docxCompatMode, orderedCompat } from '../storage/docxCompat';
 import { atLeastPt, exactPt } from '../utils/lineSpacing';
 import { normalizeColor, GENERATOR, mergeJoinedParagraphsJson, twinFontName, frameRank, labelledItems, zoneParagraph, type HfExport } from './odt';
 import { MAX_HEADING_LEVEL } from '../styles/headings';
@@ -3624,7 +3624,7 @@ function applyCompatDocx(bytes: Uint8Array, flags: string[]): Uint8Array {
   // A setting the file already holds stays as written; the final pass sorts the new ones in.
   const tops = named.filter((x) => !x.compat && !new RegExp(`<w:${x.name}\\b`).test(xml))
     .map((x) => `<w:${x.name}${carriedAttrs(x).map(([a, v]) => ` w:${a}="${escapeXml(v)}"`).join('')}/>`).join('');
-  const elements = orderedCompat(flags.filter((f) => f.startsWith('<'))).map((f) => carriedSettingXml(f)!)
+  const elements = orderedCompat(flags.filter((f) => f.startsWith('<'))).map(carriedSettingXml).filter((x) => x !== null)
     .filter((x) => !new RegExp(`<${x.name.includes(':') ? '' : 'w:'}${x.name}\\b`).test(xml)).map((x) => x.xml).join('');
   xml = xml.replace('</w:settings>', () => `${tops}${elements}</w:settings>`);
   // Merged with the switches already there into one run in CT_Compat's order, ahead of the
@@ -3766,16 +3766,29 @@ function applyCustomPropsDocx(bytes: Uint8Array, props: DocProperties): Uint8Arr
 }
 
 // Post-pack pass: a sans or mono class the document declares for a family goes into the
-// font table, which LibreOffice substitutes a missing family by; serif is its default.
-function applyFontClassesDocx(bytes: Uint8Array, sheet: StyleSheet): Uint8Array {
-  if (!sheet.fontClasses) return bytes;
+// font table, which LibreOffice substitutes a missing family by; serif is its default. What
+// the opened file's table said of a font the document still names (`carried`) joins it.
+function applyFontTableDocx(bytes: Uint8Array, sheet: StyleSheet, carried: readonly string[]): Uint8Array {
+  const entries = orderedCompat(carried).map(carriedFont).filter((f) => f !== null);
+  if (!sheet.fontClasses && !entries.length) return bytes;
   const files = unzipSync(bytes);
   const tableBytes = files['word/fontTable.xml'];
   if (!tableBytes) return bytes;
-  const parts = Object.keys(files).filter((k) => /^word\/[^/]+\.xml$/.test(k)).map((k) => strFromU8(files[k])).join('');
-  const used = new Set([...parts.matchAll(/w:(?:ascii|hAnsi)="([^"]*)"/g)].map((m) => m[1]));
-  const fonts = Object.entries(sheet.fontClasses).filter(([name]) => used.has(escapeXml(name)) && fontClass(name, sheet.fontClasses) !== 'serif')
-    .map(([name, cls]) => `<w:font w:name="${escapeXml(name)}"><w:family w:val="${cls === 'mono' ? 'modern' : 'swiss'}"/><w:pitch w:val="${cls === 'mono' ? 'fixed' : 'variable'}"/></w:font>`);
+  const parts = Object.keys(files).filter((k) => /^word\/(?!fontTable)[^/]+\.xml$/.test(k)).map((k) => strFromU8(files[k])).join('');
+  const named = (re: RegExp) => new Set([...parts.matchAll(re)].map((m) => m[1]));
+  const used = named(/w:(?:ascii|hAnsi|eastAsia|cs|font)="([^"]*)"/g);
+  const latin = named(/w:(?:ascii|hAnsi)="([^"]*)"/g);
+  const table = new Map(entries.map((f) => [f.name, f.props]));
+  for (const [name, cls] of Object.entries(sheet.fontClasses ?? {})) {
+    if (!latin.has(escapeXml(name)) || fontClass(name, sheet.fontClasses) === 'serif') continue;
+    const val = (prop: string, v: string) => ({ name: prop, attrs: { val: v }, kids: [] });
+    const own = [val('family', cls === 'mono' ? 'modern' : 'swiss'), val('pitch', cls === 'mono' ? 'fixed' : 'variable')];
+    const had = table.get(name);
+    // The class is the family's, and a mono one the pitch's too; the rest stays as carried.
+    const props = [...own.filter((p) => cls === 'mono' || p.name === 'family' || !had?.some((h) => h.name === 'pitch')), ...had ?? []];
+    table.set(name, props.filter((p, i) => props.findIndex((x) => x.name === p.name) === i));
+  }
+  const fonts = [...table].filter(([name]) => used.has(escapeXml(name))).map(([name, props]) => carriedFontXml({ name, props }));
   if (!fonts.length) return bytes;
   files['word/fontTable.xml'] = strToU8(strFromU8(tableBytes).replace(/<w:fonts([^>]*)\/>/, '<w:fonts$1></w:fonts>').replace('</w:fonts>', fonts.join('') + '</w:fonts>'));
   return zipSync(files);
@@ -5946,7 +5959,7 @@ export async function buildDocx(
     ...(justifyBeforeBreak ? [] : ['doNotExpandShiftReturn']),
     ...(spacingAtPageStart ? [] : ['suppressSpBfAfterPgBrk']),
   ]);
-  const marked = applyRecordLockDocx(applySectionMarksDocx(applyEmbeddedFontsDocx(applyFontClassesDocx(spaced, styles), fonts)), recordLock, docxProtection, restriction);
+  const marked = applyRecordLockDocx(applySectionMarksDocx(applyEmbeddedFontsDocx(applyFontTableDocx(spaced, styles, docxCompat), fonts)), recordLock, docxProtection, restriction);
   if (isEmptyPageDecor(decor)) return patchPackedXml(orderDocxSettings(marked));
   const pt = (cm: number) => (cm / 2.54) * 72;
   return patchPackedXml(orderDocxSettings(applyPageDecorDocx(marked, decor,

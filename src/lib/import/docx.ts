@@ -5,7 +5,7 @@ import { strFromU8 } from 'fflate';
 import { headerRowAttr } from '../utils/headerRows';
 import { includeTextSource, withLink } from '../utils/linkedSections';
 import en from '../i18n/locales/en';
-import { DOCX_CARRIED_ATTRS, DOCX_CARRIED_SETTINGS, DOCX_COMPAT_MODELLED, WORD_COMPAT_URI, carriedSettingsXml, compatModeEntry, orderedCompat } from '../storage/docxCompat';
+import { DOCX_CARRIED_ATTRS, DOCX_CARRIED_SETTINGS, DOCX_COMPAT_MODELLED, WORD_COMPAT_URI, carriedFontsXml, carriedSettingsXml, compatModeEntry, orderedCompat } from '../storage/docxCompat';
 import { DocxStyles, parseRunProps, mergeRunProps, runFill, readNumPr, readSpacing, readTabStops, applyTabs, toggle as onOff, wVal, W, R, WP, A, B, WPS, WPG, MC, VML, O, W10, PKG_REL, IMPORT_NS, type RunProps, type ParaSpacing } from './docxStyles';
 import { ASIAN_SCRIPT_RE, COMPLEX_SCRIPT_RE, dominantScript } from '../utils/script';
 import { AUTO_COLOR } from '../utils/color';
@@ -548,7 +548,7 @@ export function importDocx(bytes: Uint8Array, convertedImages: ConvertedImages =
     justifyShrink: ctx.compatMode >= 15,
     justifyBeforeBreak: !docSetting(files, 'doNotExpandShiftReturn'),
     // A page border holds its own w:bordersDoNotSurround*; without one they are only carried.
-    docxCompat: docCompatSwitches(files, ctx.compatMode).filter((e) => !(decor.border && e.startsWith('bordersDoNotSurround'))),
+    docxCompat: [...docCompatSwitches(files, ctx.compatMode).filter((e) => !(decor.border && e.startsWith('bordersDoNotSurround'))), ...docFontEntries(files)],
     docxProtection: protection,
     header: first.header,
     footer: first.footer,
@@ -617,6 +617,13 @@ function docxFontClasses(files: Record<string, Uint8Array>): Record<string, Font
     if (family && fc(font, 'family')?.getAttributeNS(W, 'val') === 'swiss' && !nameFontClass(family)) out[family] = 'sans';
   }
   return Object.keys(out).length ? out : undefined;
+}
+
+// What the font table says of each font, carried to the next DOCX save.
+function docFontEntries(files: Record<string, Uint8Array>): string[] {
+  const bytes = files['word/fontTable.xml'];
+  if (!bytes) return [];
+  try { return orderedCompat(carriedFontsXml(parseXml(strFromU8(bytes)).documentElement)); } catch { return []; }
 }
 
 function parseRels(bytes: Uint8Array | undefined): Map<string, RelInfo> {

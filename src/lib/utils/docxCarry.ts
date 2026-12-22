@@ -52,7 +52,7 @@ export type CarryRules = Record<string, CarryRule>;
 export type Carried = { name: string; attrs: Record<string, string>; kids: Carried[] };
 
 const MAX_XML = 8192;
-const MAX_MANY = 64;
+const MAX_MANY = 256;
 
 const kindOf = new Map<string, RegExp>();
 function matches(kind: string, value: string): boolean {
