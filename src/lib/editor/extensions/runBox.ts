@@ -9,7 +9,7 @@ import { blockStyleOf, charStyleText, currentSheet } from './paragraphStyle';
 import { SHEET_CHANGED } from './listMarker';
 import { parseBorderAttr } from './tableCellBorders';
 import { normalizeTextScale } from './textEffects';
-import { normalizeColor } from '../../utils/color';
+import { inkClass, normalizeColor } from '../../utils/color';
 import { markLine, styleLine, type StyleLine, type TextProps } from '../../styles/styleSheet';
 
 // A paragraph or character style's glyph width, raise, superscript, box, highlight,
@@ -29,7 +29,7 @@ const hasAny = (t: Layer) => KEYS.some((k) => t[k] != null);
 
 // The inline leaves that show text, so a style's lines, box and highlight run through them
 // as both word processors draw them; pictures, formulas and markers stay out.
-const TEXT_ATOMS = new Set(['dateTimeField', 'placeholderField', 'foreignField', 'docInfoField', 'variableField',
+export const TEXT_ATOMS = new Set(['dateTimeField', 'placeholderField', 'foreignField', 'docInfoField', 'variableField',
   'conditionalText', 'mergeField', 'contentControl', 'crossRef', 'sequenceField', 'bibliographyEntry', 'noteRef',
   'ruby', 'pageNumber', 'pageCount', 'chapterField']);
 // A note anchor is a superscript of its own: a style's raise would compound with it.
@@ -97,13 +97,13 @@ function attrsOf(b: Box, open: boolean, close: boolean): Record<string, string> 
     if (!open) style.push('border-inline-start:none', 'padding-inline-start:0');
     if (!close) style.push('border-inline-end:none', 'padding-inline-end:0');
   }
-  if (b.bg) style.push(`background-color:${b.bg}`);
+  if (b.bg) { style.push(`background-color:${b.bg}`); cls.push(inkClass(b.bg)); }
   if ([b.under, b.strike].some((l) => l && normalizeColor(l.color) === '#000000')) cls.push('rb-auto-line');
   // Two lines of one shape share the piece; a strike of another shape gets a span of its own.
   if (b.under && b.strike && sameLine(b.under, b.strike)) style.push(...lineCss(b.under, 'underline line-through'));
   else if (b.under) style.push(...lineCss(b.under, 'underline'));
   else if (b.strike) style.push(...lineCss(b.strike, 'line-through'));
-  return { class: cls.join(' '), ...(style.length ? { style: style.join(';') } : {}) };
+  return { class: cls.filter(Boolean).join(' '), ...(style.length ? { style: style.join(';') } : {}) };
 }
 const ownStrike = (b: Box) => (b.under && b.strike && !sameLine(b.under, b.strike) ? b.strike : null);
 
