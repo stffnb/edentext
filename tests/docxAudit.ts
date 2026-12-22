@@ -400,7 +400,10 @@ export const PLACES: Place[] = [
   { id: 'abstractNum', type: 'CT_AbstractNum', doc: (x) => docWith(para(text('PROBE'), NUMPR), { numbering: NUM(sorted('CT_AbstractNum', [level(), x])) }), skip: /^lvl$/ },
   { id: 'numbering', type: 'CT_Numbering', doc: (x) => docWith(para(text('PROBE'), NUMPR), { numbering: x.startsWith('<w:numPicBullet') ? x + NUM() : NUM() + x }), skip: /^(abstractNum|num)$/ },
   { id: 'num', type: 'CT_Num', doc: (x) => docWith(para(text('PROBE'), NUMPR), { numbering: NUM().replace('</w:num>', `${x}</w:num>`) }), skip: /^abstractNumId$/ },
-  { id: 'settings', type: 'CT_Settings', doc: (x) => docWith(para(), { settings: x }) },
+  { id: 'settings', type: 'CT_Settings', doc: (x) => docWith(para(), { settings: x }), own: {
+    'documentType@val': 'letter', 'clrSchemeMapping@t1': 'dark2',
+    'settings/m:mathPr': '<m:mathPr><m:mathFont m:val="Probe"/><m:brkBin m:val="after"/><m:smallFrac/><m:lMargin m:val="340"/><m:intLim m:val="undOvr"/></m:mathPr>',
+  } },
   { id: 'fonts', type: 'CT_FontsList', doc: (x) => docWith(para(text('PROBE', '<w:rFonts w:ascii="Probe" w:hAnsi="Probe"/>')), { rels: [['rIdT', 'fontTable', 'fontTable.xml']], files: { 'word/fontTable.xml': ROOT('fonts', x) } }) },
   { id: 'footnotes', type: 'CT_Footnotes', doc: (x) => noteDoc(x || W('footnote', para(text('note')), 'w:id="2"')) },
   { id: 'comments', type: 'CT_Comments', doc: (x) => docWith(para(`<w:commentRangeStart w:id="3"/>${text('PROBE')}<w:commentRangeEnd w:id="3"/><w:r><w:commentReference w:id="3"/></w:r>`), { rels: [['rIdC', 'comments', 'comments.xml']], files: { 'word/comments.xml': ROOT('comments', x) } }) },

@@ -73,7 +73,7 @@ import { outlineIsEmpty, type OutlineNumbering } from '../styles/outlineNumberin
 import { defaultBulletChar, symbolFontChar } from '../utils/bulletListTypes';
 import { pictureBulletAttr, pictureBulletCharOf, pictureBulletFile, pictureBulletOf, pictureBulletSize } from '../utils/pictureBullet';
 import { bakeCase, bakeZonesCase } from './bakeCase';
-import { DOCX_COMPAT_MODELLED, WORD_COMPAT_URI, carriedAttrs, carriedSetting, docxCompatMode, orderedCompat } from '../storage/docxCompat';
+import { DOCX_COMPAT_MODELLED, WORD_COMPAT_URI, carriedAttrs, carriedSetting, carriedSettingXml, docxCompatMode, orderedCompat } from '../storage/docxCompat';
 import { atLeastPt, exactPt } from '../utils/lineSpacing';
 import { normalizeColor, GENERATOR, mergeJoinedParagraphsJson, twinFontName, frameRank, labelledItems, zoneParagraph, type HfExport } from './odt';
 import { MAX_HEADING_LEVEL } from '../styles/headings';
@@ -3624,7 +3624,9 @@ function applyCompatDocx(bytes: Uint8Array, flags: string[]): Uint8Array {
   // A setting the file already holds stays as written; the final pass sorts the new ones in.
   const tops = named.filter((x) => !x.compat && !new RegExp(`<w:${x.name}\\b`).test(xml))
     .map((x) => `<w:${x.name}${carriedAttrs(x).map(([a, v]) => ` w:${a}="${escapeXml(v)}"`).join('')}/>`).join('');
-  xml = xml.replace('</w:settings>', () => `${tops}</w:settings>`);
+  const elements = orderedCompat(flags.filter((f) => f.startsWith('<'))).map((f) => carriedSettingXml(f)!)
+    .filter((x) => !new RegExp(`<${x.name.includes(':') ? '' : 'w:'}${x.name}\\b`).test(xml)).map((x) => x.xml).join('');
+  xml = xml.replace('</w:settings>', () => `${tops}${elements}</w:settings>`);
   // Merged with the switches already there into one run in CT_Compat's order, ahead of the
   // w:compatSetting entries, the carried ones after the file's own.
   const m = /<w:compat\b[^>]*\/>|<w:compat\b[^>]*>([\s\S]*?)<\/w:compat>/.exec(xml);
@@ -3634,7 +3636,7 @@ function applyCompatDocx(bytes: Uint8Array, flags: string[]): Uint8Array {
   const own = new Set(Array.from(rest.matchAll(/<w:compatSetting\b[^>]*\bw:name="(\w+)"/g), (x) => x[1]));
   const settings = named.filter((x) => x.compat && !own.has(x.name))
     .map((x) => `<w:compatSetting w:name="${x.name}" w:uri="${WORD_COMPAT_URI}" w:val="${escapeXml(x.val)}"/>`).join('');
-  const compat = `<w:compat>${orderedCompat([...there, ...flags]).filter((f) => !carriedSetting(f)).map((f) => `<w:${f}/>`).join('')}${rest}${settings}</w:compat>`;
+  const compat = `<w:compat>${orderedCompat([...there, ...flags]).filter((f) => !carriedSetting(f) && !f.startsWith('<')).map((f) => `<w:${f}/>`).join('')}${rest}${settings}</w:compat>`;
   files['word/settings.xml'] = strToU8(m
     ? xml.slice(0, m.index) + compat + xml.slice(m.index + m[0].length)
     : xml.replace(/(<w:settings\b[^>]*>)/, `$1${compat}`));

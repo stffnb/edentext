@@ -224,25 +224,17 @@ const TABLE: Record<string, Row> = {
   },
   settings: {
     equivalent: 'endnotePr/endnote@,id',
-    visible: 'strictFirstAndLastChars updateFields footnotePr/numFmt@format endnotePr/numFmt@format captions/caption@numFmt',
-    silent: 'writeProtection@recommended,algorithmName,hashValue,saltValue,spinCount,cryptProviderType,cryptAlgorithmClass,cryptAlgorithmType,cryptAlgorithmSid,cryptSpinCount,cryptProvider,algIdExt,algIdExtSource,cryptProviderTypeExt,cryptProviderTypeExtSource,hash,salt ' +
-      'removePersonalInformation removeDateAndTime embedTrueTypeFonts embedSystemFonts saveSubsetFonts hideSpellingErrors hideGrammaticalErrors formsDesign ' +
-      'attachedTemplate@,r:id linkStyles documentType@,val mailMerge mailMerge/linkToQuery mailMerge/connectString@,val mailMerge/query@,val ' +
+    visible: 'footnotePr/numFmt@format endnotePr/numFmt@format',
+    silent: 'writeProtection@algIdExtSource,cryptProviderTypeExtSource ' +
+      'attachedTemplate@,r:id linkStyles mailMerge mailMerge/linkToQuery mailMerge/connectString@,val mailMerge/query@,val ' +
       'mailMerge/dataSource@,r:id mailMerge/headerSource@,r:id mailMerge/doNotSuppressBlankLines mailMerge/destination@,val mailMerge/addressFieldName@,val ' +
       'mailMerge/mailSubject@,val mailMerge/mailAsAttachment mailMerge/viewMergedData mailMerge/activeRecord@,val mailMerge/checkErrors@,val mailMerge/odso ' +
       'mailMerge/odso/udl@,val mailMerge/odso/table@,val mailMerge/odso/src@,r:id mailMerge/odso/colDelim@,val mailMerge/odso/type@,val mailMerge/odso/fHdr ' +
       'mailMerge/odso/fieldMapData mailMerge/odso/fieldMapData/type@,val mailMerge/odso/fieldMapData/name@,val mailMerge/odso/fieldMapData/mappedName@,val ' +
       'mailMerge/odso/fieldMapData/column@,val mailMerge/odso/fieldMapData/lid mailMerge/odso/fieldMapData/dynamicAddress mailMerge/odso/recipientData@,r:id ' +
-      'revisionView@markup,comments,insDel,formatting,inkAnnotations doNotTrackMoves doNotTrackFormatting autoFormatOverride styleLockQFSet doNotShadeFormData ' +
-      'alwaysMergeEmptyNamespace compat/compatSetting@name attachedSchema@,val ' +
-      'clrSchemeMapping@bg1,t1,bg2,t2,accent1,accent2,accent3,accent4,accent5,accent6,hyperlink,followedHyperlink captions ' +
-      'captions/caption@pos,chapNum,heading,noLabel,sep captions/autoCaptions readModeInkLockDown@,actualPg,w,h,fontSz',
-    rare: 'doNotDisplayPageBoundaries printPostScriptOverText printFractionalCharacterWidth printFormsData saveFormsData alignBordersAndEdges gutterAtTop ' +
-      'showEnvelope summaryLength@,val clickAndTypeStyle@,val drawingGridHorizontalSpacing@,val drawingGridVerticalSpacing@,val ' +
-      'displayHorizontalDrawingGridEvery@,val displayVerticalDrawingGridEvery@,val doNotUseMarginsForDrawingGridOrigin drawingGridHorizontalOrigin@,val ' +
-      'drawingGridVerticalOrigin@,val noLineBreaksAfter@,lang,val noLineBreaksBefore@,lang,val doNotValidateAgainstSchema ignoreMixedContent ' +
-      'alwaysShowPlaceholderText useXSLTWhenSaving saveThroughXslt@r:id,solutionID showXMLTags hdrShapeDefaults footnotePr/footnote endnotePr/pos@,val ' +
-      'compat/compatSetting@uri,val docVars m:mathPr doNotIncludeSubdocsInStats doNotAutoCompressPictures forceUpgrade shapeDefaults doNotEmbedSmartTags',
+      'compat/compatSetting@name attachedSchema@,val',
+    rare: 'gutterAtTop useXSLTWhenSaving saveThroughXslt@r:id,solutionID hdrShapeDefaults footnotePr/footnote endnotePr/pos@,val ' +
+      'compat/compatSetting@uri,val docVars shapeDefaults',
     meaningless: 'view@,val zoom@val,percent activeWritingStyle@lang,vendorID,dllVersion,nlCheck,checkStyle,appName proofState@spelling,grammar ' +
       'stylePaneFormatFilter@allStyles,customStyles,latentStyles,stylesInUse,headingStyles,numberingStyles,tableStyles,directFormattingOnRuns,directFormattingOnParagraphs,directFormattingOnNumbering,directFormattingOnTables,clearFormatting,top3HeadingStyles,visibleStyles,alternateStyleNames,val ' +
       'stylePaneSortMethod@,val mailMerge/odso/fieldMapData/lid@val savePreviewPicture saveInvalidXml doNotDemarcateInvalidXml saveXmlDataOnly ' +

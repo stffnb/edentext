@@ -1,0 +1,116 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
+// WordprocessingML the editor does not model, carried from an opened DOCX to its next DOCX
+// save: a fixed list of names per place. Only what a list knows is read, and the XML is
+// built anew from it, on import and again on export, as storage and sessions hold it as text.
+
+const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+const M = 'http://schemas.openxmlformats.org/officeDocument/2006/math';
+
+/** ST_NumberFormat's values. */
+export const NUMBER_FORMATS = 'decimal|upperRoman|lowerRoman|upperLetter|lowerLetter|ordinal|cardinalText|ordinalText|hex|chicago|ideographDigital'
+  + '|japaneseCounting|aiueo|iroha|decimalFullWidth|decimalHalfWidth|japaneseLegal|japaneseDigitalTenThousand|decimalEnclosedCircle|decimalFullWidth2'
+  + '|aiueoFullWidth|irohaFullWidth|decimalZero|bullet|ganada|chosung|decimalEnclosedFullstop|decimalEnclosedParen|decimalEnclosedCircleChinese'
+  + '|ideographEnclosedCircle|ideographTraditional|ideographZodiac|ideographZodiacTraditional|taiwaneseCounting|ideographLegalTraditional'
+  + '|taiwaneseCountingThousand|taiwaneseDigital|chineseCounting|chineseLegalSimplified|chineseCountingThousand|koreanDigital|koreanCounting|koreanLegal'
+  + '|koreanDigital2|vietnameseCounting|russianLower|russianUpper|none|numberInDash|hebrew1|hebrew2|arabicAlpha|arabicAbjad|hindiVowels|hindiConsonants'
+  + '|hindiNumbers|hindiCounting|thaiLetters|thaiNumbers|thaiCounting|bahtText|dollarText|custom';
+
+const KINDS: Record<string, RegExp> = {
+  bool: /^(?:1|0|true|false|on|off)$/,
+  int: /^-?\d{1,9}$/,
+  uint: /^\d{1,9}$/,
+  // A length, in twips or with its unit; a share, in fiftieths of a percent or with its sign.
+  twips: /^(?:\d{1,6}|\d{1,5}(?:\.\d{1,4})?(?:mm|cm|in|pt|pc|pi))$/,
+  share: /^-?\d{1,7}(?:\.\d{1,4})?%?$/,
+  hex2: /^[\da-f]{2}$/i,
+  hex8: /^[\da-f]{8}$/i,
+  panose: /^[\da-f]{20}$/i,
+  base64: /^[A-Za-z\d+/]{1,512}={0,2}$/,
+  lang: /^[A-Za-z\d-]{1,32}$/,
+  // Plain text: no control character, no address and no path.
+  text: /^(?!.*:\/\/|\s*(?:mailto:|file:|[a-z]:[\\/]|\\\\))[^\u0000-\u001f\u007f\ufffe\uffff]{1,255}$/i,
+  format: new RegExp(`^(?:${NUMBER_FORMATS})$`),
+};
+
+/** What one element may hold. `attrs` lists its attributes as `name:kind`, a kind of KINDS
+ *  or the values themselves (`a|b`), `*` after a required name. */
+export type CarryRule = {
+  attrs?: string;
+  kids?: CarryRules;
+  /** A child it cannot be without. */
+  needs?: string;
+  /** Any number of them, not one. */
+  many?: boolean;
+  /** An on/off switch: 'on' is carried only when on, 'both' either way. */
+  toggle?: 'on' | 'both';
+  /** The element says nothing where every attribute it has is one of these. */
+  same?: Record<string, string>;
+};
+/** The elements a place may hold, in the schema's order; a name of the math schema has its `m:`. */
+export type CarryRules = Record<string, CarryRule>;
+export type Carried = { name: string; attrs: Record<string, string>; kids: Carried[] };
+
+const MAX_XML = 8192;
+const MAX_MANY = 64;
+
+const kindOf = new Map<string, RegExp>();
+function matches(kind: string, value: string): boolean {
+  let re = KINDS[kind] ?? kindOf.get(kind);
+  if (!re) kindOf.set(kind, re = new RegExp(`^(?:${kind.replace(/[+-]/g, '\\$&')})$`));
+  return re.test(value);
+}
+
+function readOne(el: Element, name: string, rule: CarryRule): Carried | null {
+  const ns = name.startsWith('m:') ? M : W;
+  const attrs: Record<string, string> = {};
+  if (rule.toggle) {
+    const val = el.getAttributeNS(ns, 'val') ?? '1';
+    if (!KINDS.bool.test(val)) return null;
+    const on = /^(?:1|true|on)$/.test(val);
+    if (!on && rule.toggle === 'on') return null;
+    return { name, attrs: on ? {} : { val: '0' }, kids: [] };
+  }
+  for (const part of rule.attrs?.split(' ') ?? []) {
+    const at = part.indexOf(':');
+    const need = part[at - 1] === '*';
+    const attr = part.slice(0, need ? at - 1 : at);
+    const value = el.getAttributeNS(ns, attr);
+    if (value != null && matches(part.slice(at + 1), value)) attrs[attr] = value;
+    else if (need) return null;
+  }
+  const kids = rule.kids ? readCarried(el, rule.kids) : [];
+  if (rule.needs && !kids.some((k) => k.name === rule.needs)) return null;
+  if (!kids.length && !Object.keys(attrs).length && (rule.attrs || rule.kids)) return null;
+  if (rule.same && !kids.length && Object.entries(attrs).every(([k, v]) => rule.same![k] === v)) return null;
+  return { name, attrs, kids };
+}
+
+/** What `parent` holds of the listed elements, in the list's order. */
+export function readCarried(parent: Element | null | undefined, rules: CarryRules): Carried[] {
+  if (!parent) return [];
+  const children = Array.from(parent.children);
+  return Object.entries(rules).flatMap(([name, rule]) => {
+    const [ns, local] = name.startsWith('m:') ? [M, name.slice(2)] : [W, name];
+    const els = children.filter((c) => c.namespaceURI === ns && c.localName === local).slice(0, rule.many ? MAX_MANY : 1);
+    return els.map((el) => readOne(el, name, rule)).filter((c) => c !== null);
+  });
+}
+
+const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+/** Carried elements as XML. */
+export function carriedXml(list: readonly Carried[]): string {
+  return list.map(({ name, attrs, kids }) => {
+    const [prefix, tag] = name.startsWith('m:') ? ['m', name] : ['w', `w:${name}`];
+    const open = `<${tag}${Object.entries(attrs).map(([k, v]) => ` ${prefix}:${k}="${esc(v)}"`).join('')}`;
+    return kids.length ? `${open}>${carriedXml(kids)}</${tag}>` : `${open}/>`;
+  }).join('');
+}
+
+/** Carried XML from storage or a session, read by the same list; nothing where it is not that. */
+export function parseCarried(xml: unknown, rules: CarryRules): Carried[] {
+  if (typeof xml !== 'string' || !xml.startsWith('<') || xml.length > MAX_XML || /<[!?]/.test(xml)) return [];
+  const doc = new DOMParser().parseFromString(`<x xmlns:w="${W}" xmlns:m="${M}">${xml}</x>`, 'application/xml');
+  return doc.getElementsByTagName('parsererror').length ? [] : readCarried(doc.documentElement, rules);
+}

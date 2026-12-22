@@ -5,7 +5,7 @@ import { strFromU8 } from 'fflate';
 import { headerRowAttr } from '../utils/headerRows';
 import { includeTextSource, withLink } from '../utils/linkedSections';
 import en from '../i18n/locales/en';
-import { DOCX_CARRIED_ATTRS, DOCX_CARRIED_SETTINGS, DOCX_COMPAT_MODELLED, WORD_COMPAT_URI, compatModeEntry, orderedCompat } from '../storage/docxCompat';
+import { DOCX_CARRIED_ATTRS, DOCX_CARRIED_SETTINGS, DOCX_COMPAT_MODELLED, WORD_COMPAT_URI, carriedSettingsXml, compatModeEntry, orderedCompat } from '../storage/docxCompat';
 import { DocxStyles, parseRunProps, mergeRunProps, runFill, readNumPr, readSpacing, readTabStops, applyTabs, toggle as onOff, wVal, W, R, WP, A, B, WPS, WPG, MC, VML, O, W10, PKG_REL, IMPORT_NS, type RunProps, type ParaSpacing } from './docxStyles';
 import { ASIAN_SCRIPT_RE, COMPLEX_SCRIPT_RE, dominantScript } from '../utils/script';
 import { AUTO_COLOR } from '../utils/color';
@@ -6352,7 +6352,7 @@ function docCompatSwitches(files: Record<string, Uint8Array>, compatMode: number
       .map((c) => `compatSetting:${c.getAttributeNS(W, 'name')}=${c.getAttributeNS(W, 'val') ?? ''}`);
     const carried = Array.from(root.children).filter((c) => c.namespaceURI === W && DOCX_CARRIED_SETTINGS.includes(c.localName))
       .map((c) => `${c.localName}=${(DOCX_CARRIED_ATTRS[c.localName] ?? ['val']).map((a) => c.getAttributeNS(W, a) ?? '').join('|')}`);
-    return orderedCompat([...on.map((c) => c.localName), ...mode, ...settings, ...carried]);
+    return orderedCompat([...on.map((c) => c.localName), ...mode, ...settings, ...carried, ...carriedSettingsXml(root)]);
   } catch {
     return mode;
   }
