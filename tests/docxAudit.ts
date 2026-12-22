@@ -82,6 +82,7 @@ const WITH: Record<string, Record<string, string>> = {
   'shd@themeFillTint': { val: 'clear', fill: '8FAADC', themeFill: 'accent1' }, 'shd@themeFillShade': { val: 'clear', fill: '2F5496', themeFill: 'accent1' },
   'lnNumType@start': { countBy: '1' }, 'lnNumType@distance': { countBy: '1' }, 'lnNumType@restart': { countBy: '1' }, 'pgNumType@chapSep': { chapStyle: '1' }, 'pgNumType@chapStyle': { chapSep: 'hyphen' },
   'docGrid@linePitch': { type: 'lines' }, 'docGrid@charSpace': { type: 'linesAndChars', linePitch: '360' }, 'docGrid@type': { linePitch: '360' }, 'pgSz@orient': { w: '16838', h: '11906' }, 'pgSz@w': { h: '16838' }, 'pgSz@h': { w: '11906' },
+  'numFmt@format': { val: 'custom' },
   'br@clear': { type: 'textWrapping' }, 'trHeight@hRule': { val: '700' }, 'tabs/tab@leader': {}, 'framePr@hRule': { h: '900' }, 'framePr@lines': { dropCap: 'drop' },
 };
 /** On unless the file says no: the value worth a try is off. */
@@ -94,6 +95,8 @@ const GIVEN: Record<string, string> = {
   pPrChange: '<w:pPrChange w:id="9" w:author="A" w:date="2020-01-02T03:04:05Z"><w:pPr><w:jc w:val="center"/></w:pPr></w:pPrChange>',
   rPrChange: '<w:rPrChange w:id="9" w:author="A" w:date="2020-01-02T03:04:05Z"><w:rPr><w:i/></w:rPr></w:rPrChange>',
 };
+/** Section values other than the default and the ones the editor has itself. */
+const SECT_OWN: Values = { 'vAlign@val': 'center', 'type@val': 'oddPage', 'pgNumType@fmt': 'numberInDash', 'textDirection@val': 'tbRl', 'docGrid@type': 'linesAndChars', 'numRestart@val': 'eachSect' };
 /** Settings a property only counts under. */
 const NEEDS: Record<string, string> = { suppressAutoHyphens: '<w:autoHyphenation/>' };
 /** A border names its line's look in full. */
@@ -385,8 +388,8 @@ export const PLACES: Place[] = [
   { id: 'tr', type: 'CT_Row', doc: (x) => docWith(tableXml().replace('</w:tr>', `${x}</w:tr>`)), skip: /^(tblPrEx|trPr|tc|(bookmark|perm|comment|move|customXml.|proof|ins|del).*)$/ },
   { id: 'tc', type: 'CT_Tc', doc: (x) => docWith(tableXml({ inner: para() + x + para(text('end')) })), skip: /^(tcPr|p|(bookmark|perm|comment|move|customXml.|proof|ins|del).*)$/ },
   // Sections, body, paragraph and run content
-  { id: 'sectPr', type: 'CT_SectPr', doc: (x) => docWith(para(), { sect: sorted('CT_SectPr', [...(/^<w:pg(Sz|Mar)/.test(x) ? [] : [SECT]), x]) }) },
-  { id: 'sectPr:inner', type: 'CT_SectPr', doc: (x) => docWith(para(text('PROBE'), W('sectPr', sorted('CT_SectPr', [...(/^<w:pg(Sz|Mar)/.test(x) ? [] : [SECT]), x])))) },
+  { id: 'sectPr', type: 'CT_SectPr', doc: (x) => docWith(para(), { sect: sorted('CT_SectPr', [...(/^<w:pg(Sz|Mar)/.test(x) ? [] : [SECT]), x]) }), own: SECT_OWN },
+  { id: 'sectPr:inner', type: 'CT_SectPr', doc: (x) => docWith(para(text('PROBE'), W('sectPr', sorted('CT_SectPr', [...(/^<w:pg(Sz|Mar)/.test(x) ? [] : [SECT]), x])))), own: SECT_OWN },
   { id: 'body', type: 'CT_Body', doc: (x) => docWith(para() + x + para(text('next'))), skip: /^(sectPr|tbl|p|(bookmark|perm|comment|move|customXml.|proof).*)$/ },
   { id: 'p', type: 'CT_P', doc: (x) => docWith(para(text('PROBE') + x + text(' rest'))), skip: RANGES },
   { id: 'r', type: 'CT_R', doc: (x) => docWith(para(`${text('PROBE')}<w:r>${x}</w:r>${text(' rest')}`)), skip: /^(rPr|t|delText|instrText|delInstrText|(foot|end)noteReference|commentReference|fldChar|object|pict|drawing)$/ },

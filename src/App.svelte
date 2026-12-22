@@ -532,6 +532,7 @@
     layout.differentFirstPage = f.differentFirstPage; layout.differentOddEven = f.differentOddEven;
     layout.pageFormat = f.format; layout.pageOrientation = f.orientation;
     layout.pageVAlign = f.vAlign ?? 'top'; layout.hfFrames = { frames: f.frames, framesFirst: f.framesFirst };
+    layout.docxSection = f.docxSect ?? null;
     headerDoc = f.zones.header; footerDoc = f.zones.footer;
     headerFirstDoc = f.zones.headerFirst; footerFirstDoc = f.zones.footerFirst;
     headerEvenDoc = f.zones.headerEven; footerEvenDoc = f.zones.footerEven;

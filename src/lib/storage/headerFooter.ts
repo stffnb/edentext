@@ -57,6 +57,8 @@ export type HfSet = {
   // Where the text sits between the margins (Word's w:vAlign; storage/pageVAlign.ts).
   // null = at the top.
   vAlign?: Exclude<PageVAlign, 'top'> | null;
+  // What its w:sectPr says that the editor does not draw, as XML (storage/docxSection.ts).
+  docxSect?: string | null;
   // The zones' area boxes (ODF only), and its first page's where that hands over.
   frames?: HfFrames | null;
   framesFirst?: HfFrames | null;

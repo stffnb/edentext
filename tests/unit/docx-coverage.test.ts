@@ -136,10 +136,16 @@ const TABLE: Record<string, Row> = {
   },
   sectPr: {
     equivalent: 'docGrid@linePitch',
-    visible: 'footnotePr/numFmt@format footnotePr/numStart@,val endnotePr/pos@,val endnotePr/numFmt@val,format endnotePr/numStart@,val lnNumType@start ' +
-      'pgNumType@fmt,chapStyle,chapSep noEndnote textDirection@,val',
-    silent: 'headerReference@,r:id,type formProt printerSettings@,r:id sectPrChange@,author,date sectPrChange/sectPr',
-    rare: 'footerReference@,r:id,type type@val pgSz@orient paperSrc@first,other vAlign@,val rtlGutter docGrid@charSpace',
+    silent: 'headerReference@,r:id,type printerSettings@,r:id sectPrChange@,author,date sectPrChange/sectPr',
+    rare: 'footerReference@,r:id,type pgSz@orient',
+    meaningless: 'pgSz@code',
+  },
+  // Page borders, line numbers and the page's direction are the document's, read off its last section.
+  'sectPr:inner': {
+    equivalent: 'docGrid@linePitch',
+    visible: 'pgBorders lnNumType@countBy,start,distance,restart bidi',
+    silent: 'headerReference@,r:id,type printerSettings@,r:id sectPrChange@,author,date sectPrChange/sectPr',
+    rare: 'footerReference@,r:id,type pgSz@orient',
     meaningless: 'pgSz@code',
   },
   body: {

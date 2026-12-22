@@ -23,11 +23,12 @@ import { loadJustifyBeforeBreak, saveJustifyBeforeBreak } from './justifyBeforeB
 import { loadDocxCompat, saveDocxCompat } from './docxCompat';
 import { loadDocxProtection, saveDocxProtection } from './docxProtection';
 import { loadFoldMarks, saveFoldMarks } from './foldMarks';
+import { loadDocxSection, saveDocxSection } from './docxSection';
 import { loadPageVAlign, savePageVAlign, type PageVAlign } from './pageVAlign';
 
 // `blank` gets the value in effect and gives a new document's; `opened` gives undefined
 // where the file keeps the value in effect.
-export type FirstSectionOwn = Pick<HfSet, 'differentFirstPage' | 'differentOddEven' | 'frames' | 'framesFirst' | 'vAlign'>;
+export type FirstSectionOwn = Pick<HfSet, 'differentFirstPage' | 'differentOddEven' | 'frames' | 'framesFirst' | 'vAlign' | 'docxSect'>;
 
 type Field<T> = {
   load: () => T;
@@ -66,6 +67,7 @@ const FIELDS = {
   justifyShrink: field({ load: loadJustifyShrink, save: saveJustifyShrink, blank: () => false, opened: (f) => f.justifyShrink }),
   justifyBeforeBreak: field({ load: loadJustifyBeforeBreak, save: saveJustifyBeforeBreak, blank: () => true, opened: (f) => f.justifyBeforeBreak }),
   docxCompat: field<string[]>({ load: loadDocxCompat, save: saveDocxCompat, blank: () => [], opened: (f) => f.docxCompat ?? [] }),
+  docxSection: field<string | null>({ load: loadDocxSection, save: saveDocxSection, blank: () => null, opened: (f) => f.hfSections?.[0]?.docxSect ?? null }),
   docxProtection: field<string | null>({ load: loadDocxProtection, save: saveDocxProtection, blank: () => null, opened: (f) => f.docxProtection ?? null }),
   foldMarks: field({ load: loadFoldMarks, save: saveFoldMarks, blank: () => false, opened: (f) => f.foldMarks === true }),
 };
@@ -110,7 +112,7 @@ export function adoptLayout(file: OdtImportResult): void {
 export function firstSectionOwn(): FirstSectionOwn {
   return $state.snapshot({
     differentFirstPage: layout.differentFirstPage, differentOddEven: layout.differentOddEven, ...layout.hfFrames,
-    vAlign: layout.pageVAlign === 'top' ? null : layout.pageVAlign,
+    vAlign: layout.pageVAlign === 'top' ? null : layout.pageVAlign, docxSect: layout.docxSection,
   }) as FirstSectionOwn;
 }
 
