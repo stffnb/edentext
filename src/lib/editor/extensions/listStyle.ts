@@ -156,6 +156,7 @@ export function listNumberAt(
     if ((top ?? type) === NO_NUMBER) {
       // It counts for a chain below, but shows no number itself.
       if (depth === chain.length) return null;
+      multilevel ||= !!style?.multilevel && !list.attrs.listStyleType;
       if (multilevel) parts.push(String(start + index));
       cycle = childCycle(cycle, own as OrderedListType | null, true);
       continue;

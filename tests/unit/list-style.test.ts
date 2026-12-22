@@ -165,6 +165,23 @@ describe('a list\'s own start beside its style\'s', () => {
     expect(plainText(schema.nodeFromJSON(doc).content, sheet).split('\n').filter(Boolean)).toEqual(['3.\ta', '1.\tb', '5.\tc']);
     expect(plainText(schema.nodeFromJSON(two).content, labelled).split('\n')).toEqual(['Step 3:\tone', '\ta.\tinner', 'Step 4:\ttwo']);
   });
+  it('writes a chain and a level without a number as the page shows them, and reads them back from RTF', () => {
+    const list = (attrs: Record<string, unknown>, text: string, ...more: object[]) => ({ type: 'orderedList', attrs, content: [{ type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }, ...more] }] });
+    const named = builtinStyleSheet();
+    named.list.Sec = { name: 'Sec', multilevel: true, levels: [{ kind: 'number', numType: 'none', numPrefix: 'Sec' }, { kind: 'number' }] };
+    const labels = schema.nodeFromJSON({ type: 'doc', content: [
+      list({ listStyleType: 'multilevel', chainTop: 'none', numPrefix: 'Article' }, 'a', list({ numSuffix: '' }, 'b', list({ listStyleType: 'none', numPrefix: 'Item' }, 'c', list({}, 'd')))), { type: 'paragraph' },
+      list({ listStyleType: 'none' }, 'e', list({ listStyleType: 'none', numPrefix: 'Note:' }, 'f')), { type: 'paragraph' },
+      list({ listStyleType: 'decimal-paren' }, 'g', list({}, 'h')), { type: 'paragraph' },
+      list({ listStyleName: 'Sec' }, 'i', list({}, 'j'))] });
+    const shownLabels = 'Article\ta|\t1.1\tb|\t\tItem\tc|\t\t\t1.1.1.1.\td||\te|\tNote:\tf||1)\tg|\ta)\th||Sec\ti|\t1.1.\tj';
+    expect(plainText(labels.content, named).split('\n').join('|')).toBe(shownLabels);
+    const html = new DOMParser().parseFromString(htmlDocument(labels, { ...look, sheet: named }, { title: 'T', lang: 'en', rtl: false }), 'text/html');
+    expect(html.querySelectorAll('li')[2].getAttribute('style')).toContain('list-style-type: "Item "');
+    expect(markdown(labels.content, named)).toContain('- Article a\n  1. b\n     - Item c\n');
+    const back = importRtf(utf8(rtfDocument(labels, page, { title: 'T' }, named)));
+    expect(plainText(schema.nodeFromJSON(back.content).content, named).trimEnd().split('\n').join('|')).toBe(shownLabels);
+  });
   it('shows on the page and in Set Numbering Value as the export writes it', () => {
     const ed = new Editor({ extensions: fullExtensions, content: doc });
     try {
