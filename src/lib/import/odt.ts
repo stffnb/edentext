@@ -977,7 +977,8 @@ function textBoxNode(frame: Element, textBoxEl: Element, ctx: Ctx): Node {
   if (wCm != null) attrs.width = framePx(cmToPx(wCm));
   const minHCm = lengthToCm(textBoxEl.getAttributeNS(NS.fo, 'min-height'));
   const hCm = minHCm ?? lengthToCm(frame.getAttributeNS(NS.svg, 'height'));
-  if (hCm != null) attrs.height = framePx(cmToPx(hCm));
+  // LibreOffice's least minimum (0.041cm) states none: the box is as tall as its content.
+  if (hCm != null && (minHCm == null || minHCm > 0.05)) attrs.height = framePx(cmToPx(hCm));
   if (minHCm == null && hCm != null) attrs.fixedHeight = true;
   const style = frame.getAttributeNS(NS.draw, 'style-name') || 'Frame';
   const gp = ctx.resolver.frameGraphicProps(style);

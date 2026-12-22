@@ -51,6 +51,18 @@ describe('a floating table', () => {
     expect(paraText(back.content[0])).toBe('beside the frame');
   });
 
+  // No height is "as tall as the content": a stated minimum pushed the text below down.
+  it('gains no height through ODF, and a box keeps the minimum it states', async () => {
+    const heightOver = async (height: number | null) => {
+      const box = { ...find(doc, 'textBox') };
+      const own: N = { type: 'doc', content: [{ type: 'paragraph', content: [{ ...box, attrs: { ...box.attrs, height } }] }] };
+      const { height: h, fixedHeight } = find(importOdt(await buildOdt(own)).content, 'textBox').attrs;
+      return [h ?? null, !!fixedHeight];
+    };
+    expect(await heightOver(null)).toEqual([null, false]);
+    expect(await heightOver(40)).toEqual([40, false]);
+  });
+
   it('round-trips through DOCX as w:tblpPr', async () => {
     const bytes = await buildDocx(doc);
     const xml = strFromU8(unzipSync(bytes)['word/document.xml']);

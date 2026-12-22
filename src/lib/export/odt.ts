@@ -1444,6 +1444,8 @@ function bracketBookmarks(node: TiptapNode, refs: CrossRefExport[]): TiptapNode 
 type TextBoxExport = {
   widthCm: number;
   heightCm: number;
+  // A box without a height of its own is as tall as its content (a floating table).
+  autoHeight: boolean;
   // The height a growing box renders at, where it is taller (withRenderedBoxHeights).
   shownHeightCm: number | null;
   fixedHeight: boolean;
@@ -1517,6 +1519,7 @@ function textBoxDescriptor(node: TiptapNode): TextBoxExport {
   return {
     widthCm: pxToCm(typeof a.width === 'number' && a.width > 0 ? a.width : 280),
     heightCm: pxToCm(typeof a.height === 'number' && a.height > 0 ? a.height : line ? 0 : 96),
+    autoHeight: isFrame && !(typeof a.height === 'number' && a.height > 0) && a.fixedHeight !== true,
     shownHeightCm: typeof a.shownHeight === 'number' ? pxToCm(a.shownHeight) : null,
     fixedHeight: a.fixedHeight === true,
     rotationDeg: typeof a.rotation === 'number' ? a.rotation : 0,
@@ -6635,9 +6638,10 @@ function textBoxXml(box: TextBoxExport, inner: string, index: number): string {
     // svg:height for consumers without auto-grow; fo:min-height is the real semantic
     // (height = minimum, content grows the box) and wins on our own re-import. A fixed
     // box has the frame's height alone, as LibreOffice writes one that clips.
-    const grow = box.fixedHeight ? '' : ` fo:min-height="${box.heightCm}cm"`;
+    const grow = box.fixedHeight ? '' : ` fo:min-height="${box.autoHeight ? 0 : box.heightCm}cm"`;
+    const height = box.autoHeight ? box.shownHeightCm : box.heightCm;
     return (
-      `<draw:frame draw:name="TextBox${n}"${common} svg:height="${box.heightCm}cm"${transform}>` +
+      `<draw:frame draw:name="TextBox${n}"${common}${height ? ` svg:height="${height}cm"` : ''}${transform}>` +
       `<draw:text-box${grow}>${inner}</draw:text-box>${altXml(box.alt)}</draw:frame>`
     );
   }
