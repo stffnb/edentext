@@ -961,12 +961,14 @@ describe('DOCX import resolves theme fonts (Word default = Calibri)', () => {
     'word/styles.xml': strToU8(stylesXml),
     'word/theme/theme1.xml': strToU8(themeXml),
   });
-  const doc = importDocx(bytes).content as N;
+  const { content, styles } = importDocx(bytes);
+  const doc = content as N;
 
   it('tags body text with the theme body font instead of the editor default', () => {
     const t = walk(doc, 'text')[0];
     expect(t.text).toBe('Body text');
-    expect(markAttrs(t, 'textStyle')?.fontFamily).toBe('Calibri');
+    expect(markAttrs(t, 'textStyle')?.fontFamily).toBeUndefined();
+    expect(styles.paragraph.Standard.text.fontFamily).toBe('Calibri'); // the style's, no direct font
   });
 });
 
@@ -985,12 +987,14 @@ describe('DOCX import falls back to the theme font when nothing references it', 
   </a:fontScheme></a:themeElements></a:theme>`;
 
   const bytes = zipSync({ 'word/document.xml': strToU8(documentXml), 'word/theme/theme1.xml': strToU8(themeXml) });
-  const doc = importDocx(bytes).content as N;
+  const { content, styles } = importDocx(bytes);
+  const doc = content as N;
 
   it('applies the theme minor font to body text with no font of its own', () => {
     const t = walk(doc.content![0], 'text')[0];
     expect(t.text).toBe('Body text');
-    expect(markAttrs(t, 'textStyle')?.fontFamily).toBe('Calibri');
+    expect(markAttrs(t, 'textStyle')?.fontFamily).toBeUndefined();
+    expect(styles.paragraph.Standard.text.fontFamily).toBe('Calibri'); // the style's, no direct font
   });
   it('applies the theme major font to a heading with no font of its own', () => {
     const h = doc.content![1];

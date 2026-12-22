@@ -553,6 +553,7 @@ export function importDocx(bytes: Uint8Array, convertedImages: ConvertedImages =
     footerDistanceCm: hasFooter ? firstSect.footerDistCm : null,
     language: docLangs.language,
     languageOther: docLangs.other,
+    languageTag: docLangs.main,
     props: { ...docxDocProperties(files), ...withVariables(docxVariables(files)) },
     fonts: extractDocxFonts(files),
     warnings: [...warnings],
@@ -1609,6 +1610,7 @@ type BlockDefaults = {
   lang: string | null;
   langAsian: string | null;
   langComplex: string | null;
+  base: RunProps; // what all of this was read from
 };
 
 const FONT_TWINS: Record<string, string[]> = {
@@ -1656,6 +1658,7 @@ function blockDefaults(baseRun: RunProps, headingLevel: number | null, boldByDef
     lang: baseRun.lang ?? null,
     langAsian: baseRun.langEastAsia ?? null,
     langComplex: baseRun.langBidi ?? null,
+    base: baseRun,
   };
 }
 
@@ -1829,6 +1832,12 @@ function stylePara(ctx: Ctx, id: string | null): ParaProps {
   return out;
 }
 
+// A style chain with its theme font by name, as the registry's style draws it and a run's is measured.
+function themed(run: RunProps, ctx: Ctx): RunProps {
+  const font = run.font ?? ctx.styles.themeFont(run.fontTheme ?? 'minor');
+  return font ? { ...run, font } : run;
+}
+
 // `own` reads the style's own chain without docDefaults — a character style adds to the
 // paragraph's formatting, so the document defaults are not its properties.
 function styleText(ctx: Ctx, id: string | null, own = false): TextProps {
@@ -1836,7 +1845,7 @@ function styleText(ctx: Ctx, id: string | null, own = false): TextProps {
   // A character style adds to the run it decorates, so its own chain saying nothing
   // about kerning means "unchanged", not Word's off.
   if (own) {
-    const run = ctx.styles.styleOwn(id), t = runTextProps(run);
+    const run = ctx.styles.styleOwn(id), t = runTextProps(run.fontTheme ? themed(run, ctx) : run);
     if (run.kernHalfPt == null) delete t.kerning;
     if (run.color === AUTO_COLOR) t.color = AUTO_COLOR;
     return Object.assign(t, boxTextProps(run));
@@ -1844,8 +1853,7 @@ function styleText(ctx: Ctx, id: string | null, own = false): TextProps {
   // A paragraph style naming no font uses the document's theme (minorHAnsi for body,
   // majorHAnsi for headings) — the family single line spacing is measured against.
   const run = ctx.styles.paragraphRun(id);
-  const font = run.font ?? ctx.styles.themeFont(run.fontTheme ?? 'minor');
-  const out = Object.assign(runTextProps(font ? { ...run, font } : run), boxTextProps(run));
+  const out = Object.assign(runTextProps(themed(run, ctx)), boxTextProps(run));
   // Its languages where they are not the document's (the default style's), which the
   // caller's ownProps narrows to those differing from the parent's.
   const doc = ctx.styles.paragraphRun(null);
@@ -2002,7 +2010,7 @@ function collectStyleSheet(ctx: Ctx): StyleSheet {
   // style), and it is what run suppression compares against — so Standard tracks it.
   const standard = sheet.paragraph[DEFAULT_STYLE];
   if (standard) {
-    standard.text = { ...standard.text, ...runTextProps(ctx.styles.paragraphRun(null)) };
+    standard.text = { ...standard.text, ...runTextProps(themed(ctx.styles.paragraphRun(null), ctx)) };
     dropDefaultAsianFont(standard.text, ctx.mainLang ?? null);
   }
   // A character style keeps its parents (w:basedOn) but a property-less root such as the
@@ -2102,15 +2110,15 @@ function convertParagraph(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault:
   const attrs = blockAttrs(ppr, kind, level, directJc || baked || kind === 'list' || mathJc || physJc !== physStyleJc ? physJc : null,
     baked || kind === 'list' ? ctx.styles.paragraphSpacing(styleId, kind === 'cell' ? ctx.cellSpacing : undefined) : {},
     rtl, kind === 'zone' ? null : physStyleJc);
+  applyContextualSpacing(el, ppr, ctx, styleId, attrs, kind);
+  applyAutoSpacing(el, ppr, ctx, styleId, attrs);
   // A list item carries no style name either and renders the default style's spacing (a
   // heading item its heading style's), so its own style's spacing rides where they differ.
   if (kind === 'list') {
     const base = level != null && styleId && ctx.styleNames.get(styleId) === `Heading ${level}` ? styleId : ctx.styles.defaultParagraphStyle();
     const def = blockAttrs(null, kind, level, null, ctx.styles.paragraphSpacing(base));
-    for (const key of ['spaceBefore', 'spaceAfter', 'lineHeight']) if (attrs[key] === def[key]) delete attrs[key];
+    for (const key of ['spaceBefore', 'spaceAfter', 'lineHeight']) if (attrs[key] === (def[key] ?? (level || key === 'lineHeight' ? undefined : 0))) delete attrs[key];
   }
-  applyContextualSpacing(el, ppr, ctx, styleId, attrs, kind);
-  applyAutoSpacing(el, ppr, ctx, styleId, attrs);
   const hiddenMark = paragraphMarkHidden(ppr, ctx);
   if (hiddenMark != null) attrs.hiddenMark = hiddenMark;
   const revMark = paragraphMarkRevisions(ppr, ctx);
@@ -2229,7 +2237,7 @@ function convertParagraph(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault:
   // own style (`hN:not([data-style])`) — so it is measured against that one, which is the
   // file's only where the paragraph names it; any other style renders as the built-in.
   const levelStyled = level != null && kind !== 'zone' && !!styleId && ctx.styleNames.get(styleId) === `Heading ${level}`;
-  const defaults = blockDefaults(name || levelStyled ? baseRun : ctx.styles.paragraphRun(ctx.styles.defaultParagraphStyle()), level, boldByDefault, headingBold);
+  const defaults = blockDefaults(themed(name || levelStyled ? baseRun : ctx.styles.paragraphRun(ctx.styles.defaultParagraphStyle()), ctx), level, boldByDefault, headingBold);
   defaults.shadeBold = ctx.shadeBold;
   if (!name && !levelStyled && level != null) defaults.fontSizePt = HEADING_SIZES[level - 1];
   // A run inherits the block's own size, not the default style's, so that is what it is
@@ -2271,7 +2279,7 @@ function convertParagraph(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault:
   // Text with a mark of its own (`markRun`): a line holding only the mark (after a closing
   // break) is set by the mark in both word processors, so a smaller mark is the strut.
   const hasText = content.some((n) => n.type === 'text');
-  const markMarks = hasText ? paragraphMarkRun(ppr, ctx, baseRun, runDefaults) : [];
+  const markMarks = hasText || objectsOnly ? paragraphMarkRun(ppr, ctx, baseRun, runDefaults) : [];
   const markPt = parseFloat(markSizeOf(markMarks) ?? `${runDefaults.fontSizePt}`);
   const lowered = hasText && content[content.length - 1]?.type === 'hardBreak' && markPt < parseFloat(fs ?? `${defaults.fontSizePt}`) - 0.05;
   if (lowered) {
@@ -2285,6 +2293,7 @@ function convertParagraph(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault:
   const styleFont = baseRun.font ?? ctx.styles.themeFont(baseRun.fontTheme ?? 'minor');
   if (ff.west && styleFont) keepRunDefault(content, 'fontFamily', styleFont);
   if (ff.asian) attrs.fontFamilyAsian = ff.asian;
+  if (ff.asian && baseRun.fontEastAsia) keepRunDefault(content, 'fontFamilyAsian', baseRun.fontEastAsia);
   if (blockLang && blockLang !== defaults.lang) attrs.lang = blockLang;
   if (blockLangAsian && blockLangAsian !== defaults.langAsian) attrs.langAsian = blockLangAsian;
   applyUniformRunFont(attrs, content);
@@ -2292,7 +2301,8 @@ function convertParagraph(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault:
   if (lowered) { if (fs) attrs.fontSize = fs; else delete attrs.fontSize; }
   // A mark the file leaves to its style is the block's: only one formatted itself, or one
   // closing a break and so seen, is kept apart, or every resized paragraph gained one.
-  if (hasText && (fc(ppr, 'rPr') || content[content.length - 1]?.type === 'hardBreak')) {
+  // Beside in-line objects alone too, whose line the mark does not size here (above).
+  if ((hasText && content[content.length - 1]?.type === 'hardBreak') || ((hasText || objectsOnly) && fc(ppr, 'rPr'))) {
     const markRun = ownMarkRun(markMarks, `${markPt}pt`, attrs, defaults.fontSizePt, [...content].reverse().find((n) => n.type === 'text')?.marks ?? []);
     if (markRun) attrs.markRun = markRun;
   } else if (!content.length && fc(ppr, 'rPr')) {
@@ -2370,8 +2380,9 @@ function applyAutoSpacing(el: Element, ppr: Element | null, ctx: Ctx, styleId: s
 }
 
 // Runs and fields without their own `key` render the block's; give them the style's `value`.
-function keepRunDefault(content: Node[], key: 'fontSize' | 'fontFamily', value: string): void {
+function keepRunDefault(content: Node[], key: 'fontSize' | 'fontFamily' | 'fontFamilyAsian', value: string): void {
   for (const n of content) {
+    if (key === 'fontFamilyAsian' && !ASIAN_SCRIPT_RE.test(n.text ?? '')) continue; // western text shows none of it
     if (FONTLESS_INLINE.has(n.type)) continue;
     const ts = (n.marks ??= []).find((m) => m.type === 'textStyle');
     if (!ts) n.marks.push({ type: 'textStyle', attrs: { [key]: value } });
@@ -2883,13 +2894,14 @@ function runMarksOf(r: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockDefa
   const charId = rStyle ? wVal(rStyle) : null;
   const charName = charId ? ctx.charStyleNames.get(charId) : undefined;
   // A named character style: its formatting belongs to the style, so it joins the
-  // yardstick and the run only keeps what goes beyond it.
+  // yardstick and the run only keeps what goes beyond it. It lies over what the block is
+  // measured against (`base`): a list item or a cell states its own style on its runs.
   const styleRun = ctx.styles.styleOwn(charId);
   const own = parseRunProps(rPr, ctx.styles.colorOf);
   // The block's language survives the character style's yardstick — only a style that
   // names one of its own replaces it.
   const runDefaults = charName
-    ? { ...blockDefaults(mergeRunProps(baseRun, styleRun), null, defaults.boldByDefault), shadeBold: defaults.shadeBold, lang: styleRun.lang ?? defaults.lang, langAsian: styleRun.langEastAsia ?? defaults.langAsian, langComplex: styleRun.langBidi ?? defaults.langComplex, eastAsian: layerEastAsian(defaults.eastAsian, styleRun), box: runBoxOf(styleRun, defaults.box) }
+    ? { ...blockDefaults(themed(mergeRunProps(defaults.base, styleRun), ctx), null, defaults.boldByDefault), ...(styleRun.sizeHalfPt == null ? { fontSizePt: defaults.fontSizePt } : {}), shadeBold: defaults.shadeBold, lang: styleRun.lang ?? defaults.lang, langAsian: styleRun.langEastAsia ?? defaults.langAsian, langComplex: styleRun.langBidi ?? defaults.langComplex, eastAsian: layerEastAsian(defaults.eastAsian, styleRun), box: runBoxOf(styleRun, defaults.box) }
     : defaults;
   const props = mergeRunProps(mergeRunProps(baseRun, styleRun), own);
   // A run's language is inherited unless its own properties name one: the document

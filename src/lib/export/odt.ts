@@ -7268,7 +7268,7 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
   // One entry per cell, same order as cellBlocks — applyCellFormulas. A cell's number
   // is read in the document's language, as LibreOffice reads it.
   const cellFormulas: (CellFormulaExport | null)[] = [];
-  const langTag = language ? `${language.language}-${language.country}` : 'en';
+  const langTag = language ? tagFromOdf(language.language, language.country) : 'en';
   const numberLoc = numberLocale(langTag);
 
   const odt = await tiptapToOdt(json, {

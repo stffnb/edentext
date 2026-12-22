@@ -11,7 +11,7 @@ import { importDocx } from '../src/lib/import/docx';
 import { buildDocx } from '../src/lib/export/docx';
 import { repairContent, repairZones } from '../src/lib/import/repairContent';
 import { adoptLayout, layout, resetLayout } from '../src/lib/storage/pageLayout.svelte';
-import { odfFromLanguage } from '../src/lib/storage/documentLanguage';
+import { exportLanguageOf } from '../src/lib/storage/documentLanguage';
 import { docxOf, type DocxParts } from './docxFixture';
 
 // ---- the schema -------------------------------------------------------------
@@ -167,10 +167,9 @@ export async function openAndSave(bytes: Uint8Array): Promise<Saved & { bytes: U
     ...zones, pageCount: 1, headerDistanceCm: layout.hfDistances.header, footerDistanceCm: layout.hfDistances.footer,
     sections: [{ ...zones, ...layout.hfFrames, vAlign: layout.pageVAlign === 'top' ? null : layout.pageVAlign }, ...(r.hfSections ?? []).slice(1)],
   };
-  const odf = odfFromLanguage(r.language ?? 'en');
   const foldMarks = layout.foldMarks && layout.pageFormat === 'A4' && layout.pageOrientation === 'portrait';
   const out = await buildDocx(editor.getJSON() as never, layout.pageMargins, layout.pageOrientation, hf as never,
-    odf && { ...odf, other: r.languageOther ?? null } as never, layout.pageFormat, r.styles, layout.tabIntervalCm, layout.spacingModel, layout.pageRtl,
+    exportLanguageOf(r.language ?? 'en', r.languageOther ?? null, r.languageTag ?? null), layout.pageFormat, r.styles, layout.tabIntervalCm, layout.spacingModel, layout.pageRtl,
     r.notes, r.props, layout.hyphenate, layout.pageNumbering, layout.pageDecor, layout.lineNumbering, r.recordChanges, foldMarks,
     layout.spacingAtPageStart, r.fonts, layout.lineGrid, layout.balanceSpaces, r.recordLock, layout.justifyShrink, layout.justifyBeforeBreak,
     layout.docxCompat, layout.docxProtection, r.editRestriction ?? null);
