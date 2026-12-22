@@ -96,7 +96,7 @@ A linked zone (`headerLinked`) names no part of its kind, which is Word's Link t
 DOCX sections after one showing a header (footer) use explicit references, including empty parts, to
 prevent Word's "Link to Previous" from leaking that zone; with nothing to inherit they name none. Section page breaks, odd/even
 and first-page variants, mirror margins, right-to-left layout, footnote settings, and page-number
-format belong on the relevant section properties.
+format belong on the relevant section properties. Page border, line numbers and `w:bidi` are written per section (`storage/sectionLook.ts`); its later columns groups count on instead of restarting the lines.
 The `docx` package writes a section's `w:sectPr` into the section's last paragraph, or into an
 empty paragraph of its own after a table, which Word shows as a blank line and LibreOffice folds
 into the paragraph before, losing that paragraph's space below. `applySectionMarksDocx` first moves

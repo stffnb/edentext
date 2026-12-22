@@ -20,6 +20,7 @@ import { importOdt } from '../../src/lib/import/odt';
 import { buildOdt } from '../../src/lib/export/odt';
 import { docxOf } from '../docxFixture';
 import { EMPTY_HF_SET } from '../../src/lib/storage/headerFooter';
+import { documentLook } from '../../src/lib/storage/pageLayout.svelte';
 
 // The break attr survives only where a file can hold it: a body block or a list item.
 type N = any;
@@ -314,7 +315,7 @@ describe('removing a break', () => {
       margins: { top: 2, bottom: 2, left: 2, right: 2 }, distances: { header: 1.25, footer: 1.25 },
       differentFirstPage: false, differentOddEven: false, format: 'A4' as const, orientation: 'portrait' as const,
       vAlign: 'center' as const, frames: null, framesFirst: null,
-      numbering: { start: 1, format: 'i' as const }, zones: { ...none, header: zone('h1') },
+      numbering: { start: 1, format: 'i' as const }, zones: { ...none, header: zone('h1') }, look: documentLook(),
     };
     const wide = { top: 2, bottom: 2, left: 4, right: 4 };
     const sets = [

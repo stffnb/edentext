@@ -134,7 +134,7 @@ Resolve theme colours and the theme minor body font before falling back to edito
 Resolve linked numbering through numbering styles; otherwise a list may silently lose its level
 definitions. Read section properties per section, including bidi layout, odd/even zones,
 page-number format, columns, and header/footer references. A missing reference can mean Word's
-link-to-previous behavior, while a present empty part deliberately clears the zone.
+link-to-previous behavior, while a present empty part deliberately clears the zone. Border, line numbers (`w:lnNumType` without `w:restart` is per page, `w:start` one less than the first number) and `w:bidi` come from the first section, a later one keeps what differs; a continuous columns region differing in them opens a section.
 
 ## Feature mapping
 
