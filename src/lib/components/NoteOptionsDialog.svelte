@@ -73,7 +73,7 @@
       <legend>{t().notesDialog.numbering}</legend>
       <label class="row">
         <span>{t().notesDialog.format}</span>
-        <select value={cls.numFormat} onchange={(e) => patch({ numFormat: e.currentTarget.value as NoteFormat })}>
+        <select value={cls.numFormat} onchange={(e) => patch({ numFormat: e.currentTarget.value as NoteFormat, docxFormat: undefined })}>
           {#each FORMATS as f}<option value={f}>{preview(f)}</option>{/each}
         </select>
       </label>
@@ -96,7 +96,7 @@
         </label>
         <label class="row">
           <span>{t().notesDialog.position}</span>
-          <select value={cls.position} onchange={(e) => patch({ position: e.currentTarget.value === 'document' ? 'document' : 'page' })}>
+          <select value={cls.position} onchange={(e) => patch({ position: e.currentTarget.value === 'document' ? 'document' : 'page', docxPos: undefined })}>
             <option value="page">{t().notesDialog.positionPage}</option>
             <option value="document">{t().notesDialog.positionDocument}</option>
           </select>

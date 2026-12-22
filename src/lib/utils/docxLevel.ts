@@ -9,7 +9,7 @@ import { carriedXml, NUMBER_FORMATS, parseCarried, readCarried, type Carried, ty
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const MC = 'http://schemas.openxmlformats.org/markup-compatibility/2006';
 
-export const NUM_FMT_RULE = { attrs: `val*:${NUMBER_FORMATS} format:text` };
+const NUM_FMT_RULE = { attrs: `val*:${NUMBER_FORMATS} format:text` };
 
 export const DOCX_CARRIED_LEVEL: CarryRules = {
   numFmt: NUM_FMT_RULE,
@@ -33,6 +33,18 @@ export function numFmtXml(attrs: Record<string, string>): string {
   if (!attrs.format) return '';
   return `<mc:AlternateContent><mc:Choice Requires="w14">${carriedXml([{ name: 'numFmt', attrs, kids: [] }])}</mc:Choice>`
     + '<mc:Fallback><w:numFmt w:val="decimal"/></mc:Fallback></mc:AlternateContent>';
+}
+
+/** A w:numFmt carried as XML, as it is written; '' where it is none. */
+export function carriedFormat(xml: unknown): string {
+  const [fmt] = parseCarried(xml, { numFmt: NUM_FMT_RULE });
+  return fmt ? numFmtXml(fmt.attrs) : '';
+}
+
+/** The w:numFmt `parent` holds, to be carried. */
+export function readFormat(parent: Element): string | undefined {
+  const fmt = readCarried(parent, { numFmt: NUM_FMT_RULE });
+  return fmt.length && numFmtXml(fmt[0].attrs) ? carriedXml(fmt) : undefined;
 }
 
 /** What a w:lvl holds of it; `asDecimal`: whether the editor shows its format as 1, 2, 3. */

@@ -74,7 +74,7 @@ import { defaultBulletChar, symbolFontChar } from '../utils/bulletListTypes';
 import { pictureBulletAttr, pictureBulletCharOf, pictureBulletFile, pictureBulletOf, pictureBulletSize } from '../utils/pictureBullet';
 import { bakeCase, bakeZonesCase } from './bakeCase';
 import { DOCX_COMPAT_MODELLED, WORD_COMPAT_URI, carriedAttrs, carriedFont, carriedFontXml, carriedSetting, carriedSettingXml, docxCompatMode, orderedCompat } from '../storage/docxCompat';
-import { withCarriedLevel } from '../utils/docxLevel';
+import { carriedFormat, withCarriedLevel } from '../utils/docxLevel';
 import { atLeastPt, exactPt } from '../utils/lineSpacing';
 import { normalizeColor, GENERATOR, mergeJoinedParagraphsJson, twinFontName, frameRank, labelledItems, zoneParagraph, type HfExport } from './odt';
 import { MAX_HEADING_LEVEL } from '../styles/headings';
@@ -4115,9 +4115,10 @@ function applyNotePrDocx(bytes: Uint8Array, notes: NoteSettings): Uint8Array {
     // LibreOffice's export does.
     const restart = s.restart === 'page' ? 'eachPage' : s.restart === 'chapter' || s.restart === 'section' ? 'eachSect' : 'continuous';
     const pos = kind === 'footnote'
-      ? `<w:pos w:val="${s.position === 'document' ? 'docEnd' : 'pageBottom'}"/>`
-      : '<w:pos w:val="docEnd"/>';
-    return `<w:${tag}>${pos}<w:numFmt w:val="${DOCX_NUM_FMT[s.numFormat] ?? 'decimal'}"/>`
+      ? `<w:pos w:val="${s.position === 'document' ? 'docEnd' : s.docxPos ?? 'pageBottom'}"/>`
+      : `<w:pos w:val="${s.docxPos === 'sectEnd' ? 'sectEnd' : 'docEnd'}"/>`;
+    const own = s.numFormat === '1' ? carriedFormat(s.docxFormat) : '';
+    return `<w:${tag}>${pos}${own || `<w:numFmt w:val="${DOCX_NUM_FMT[s.numFormat] ?? 'decimal'}"/>`}`
       + `<w:numStart w:val="${Math.max(1, s.startAt)}"/><w:numRestart w:val="${restart}"/></w:${tag}>`;
   };
   files['word/settings.xml'] = strToU8(

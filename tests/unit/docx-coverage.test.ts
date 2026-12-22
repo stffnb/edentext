@@ -224,7 +224,6 @@ const TABLE: Record<string, Row> = {
   },
   settings: {
     equivalent: 'endnotePr/endnote@,id',
-    visible: 'footnotePr/numFmt@format endnotePr/numFmt@format',
     silent: 'writeProtection@algIdExtSource,cryptProviderTypeExtSource ' +
       'attachedTemplate@,r:id linkStyles mailMerge mailMerge/linkToQuery mailMerge/connectString@,val mailMerge/query@,val ' +
       'mailMerge/dataSource@,r:id mailMerge/headerSource@,r:id mailMerge/doNotSuppressBlankLines mailMerge/destination@,val mailMerge/addressFieldName@,val ' +
@@ -233,7 +232,7 @@ const TABLE: Record<string, Row> = {
       'mailMerge/odso/fieldMapData mailMerge/odso/fieldMapData/type@,val mailMerge/odso/fieldMapData/name@,val mailMerge/odso/fieldMapData/mappedName@,val ' +
       'mailMerge/odso/fieldMapData/column@,val mailMerge/odso/fieldMapData/lid mailMerge/odso/fieldMapData/dynamicAddress mailMerge/odso/recipientData@,r:id ' +
       'compat/compatSetting@name attachedSchema@,val',
-    rare: 'gutterAtTop useXSLTWhenSaving saveThroughXslt@r:id,solutionID hdrShapeDefaults footnotePr/footnote endnotePr/pos@,val ' +
+    rare: 'gutterAtTop useXSLTWhenSaving saveThroughXslt@r:id,solutionID hdrShapeDefaults footnotePr/footnote ' +
       'compat/compatSetting@uri,val docVars shapeDefaults',
     meaningless: 'view@,val zoom@val,percent activeWritingStyle@lang,vendorID,dllVersion,nlCheck,checkStyle,appName proofState@spelling,grammar ' +
       'stylePaneFormatFilter@allStyles,customStyles,latentStyles,stylesInUse,headingStyles,numberingStyles,tableStyles,directFormattingOnRuns,directFormattingOnParagraphs,directFormattingOnNumbering,directFormattingOnTables,clearFormatting,top3HeadingStyles,visibleStyles,alternateStyleNames,val ' +

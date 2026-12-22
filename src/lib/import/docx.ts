@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
+import { readFormat, unwrapNumFmt } from '../utils/docxLevel';
 import { UNFORMATTED_MARKS, blockFormat, type RevMark } from '../editor/extensions/trackChanges';
 import { strFromU8 } from 'fflate';
 import { headerRowAttr } from '../utils/headerRows';
@@ -6216,6 +6217,7 @@ function docNoteSettings(files: Record<string, Uint8Array>): NoteSettings {
   };
   try {
     const root = parseXml(strFromU8(bytes)).documentElement;
+    unwrapNumFmt(root);
     for (const kind of ['footnote', 'endnote'] as NoteKind[]) {
       const el = root.getElementsByTagNameNS(W, `${kind}Pr`)[0];
       if (!el) continue;
@@ -6223,13 +6225,16 @@ function docNoteSettings(files: Record<string, Uint8Array>): NoteSettings {
       const val = (name: string) => { const c = fc(el, name); return c ? wVal(c) : null; };
       const fmt = NUM_FMT_FROM_DOCX[val('numFmt') ?? ''];
       if (fmt) cls.numFormat = fmt;
+      else if (readFormat(el)) Object.assign(cls, { numFormat: '1', docxFormat: readFormat(el) });
       const start = Number(val('numStart'));
       if (Number.isFinite(start) && start > 0) cls.startAt = start;
       const restart = val('numRestart');
       if (restart === 'eachPage') cls.restart = 'page';
       else if (restart === 'eachSect') cls.restart = 'section';
       else if (restart === 'continuous') cls.restart = 'document';
-      if (kind === 'footnote' && val('pos') === 'docEnd') cls.position = 'document';
+      const pos = val('pos');
+      if (kind === 'footnote' && pos === 'docEnd') cls.position = 'document';
+      if (pos === 'sectEnd' || (kind === 'footnote' && pos === 'beneathText')) cls.docxPos = pos;
     }
   } catch { /* a malformed settings part just keeps the defaults */ }
   return out;

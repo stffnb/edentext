@@ -1156,7 +1156,7 @@ function run(ctx: TurnContext, call: ToolCall): ToolResult {
       const properties = Object.fromEntries((['title', 'subject', 'keywords'] as const).filter((k) => typeof a[k] === 'string').map((k) => [k, String(a[k])]));
       if (Object.keys(properties).length) setup.properties = properties;
       const notes = numFormat(a.footnote_numbers, 'footnote_numbers');
-      if (notes) setNoteSettings({ ...noteSettings(), footnote: { ...noteSettings().footnote, numFormat: notes } });
+      if (notes) setNoteSettings({ ...noteSettings(), footnote: { ...noteSettings().footnote, numFormat: notes, docxFormat: undefined } });
       for (const k of Object.keys(setup) as (keyof PageSetup)[]) if (setup[k] === undefined) delete setup[k];
       if (!Object.keys(setup).length && !notes) throw new ToolError('give at least one setting');
       if (Object.keys(setup).length) ctx.host.setPage(setup);

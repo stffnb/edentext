@@ -9,6 +9,8 @@ import {
 } from '../../src/lib/storage/noteSettings';
 import { noteParaAttrs } from '../../src/lib/utils/noteParagraph';
 import { unzipSync, strFromU8 } from 'fflate';
+import { docxOf } from '../docxFixture';
+import { hasXmllint, validateDocx } from '../schemaValidate';
 import { setRecordChanges } from '../../src/lib/storage/trackChanges.svelte';
 import { buildDocx } from '../../src/lib/export/docx';
 import { importDocx } from '../../src/lib/import/docx';
@@ -500,4 +502,25 @@ describe('a note of several paragraphs', () => {
     expect(editor.state.selection.$from.parent.type.name).toBe('paragraph');
     editor.destroy();
   });
+});
+
+// A note number format or a place the editor does not offer rides along until the user picks one.
+it('carries a DOCX file\'s own note number format and position', async () => {
+  const custom = '<mc:AlternateContent><mc:Choice Requires="w14"><w:numFmt w:val="custom" w:format="001, 002, 003, ..."/></mc:Choice><mc:Fallback><w:numFmt w:val="decimal"/></mc:Fallback></mc:AlternateContent>';
+  const settings = `<w:footnotePr><w:pos w:val="beneathText"/>${custom}</w:footnotePr><w:endnotePr><w:pos w:val="sectEnd"/><w:numFmt w:val="decimalZero"/></w:endnotePr>`;
+  const read = (bytes: Uint8Array) => (importDocx(bytes) as any).notes as NoteSettings;
+  const save = async (notes: NoteSettings) => {
+    const bytes = await (buildDocx as any)({ type: 'doc', content: [{ type: 'paragraph' }] }, ...Array(9).fill(undefined), notes);
+    if (hasXmllint) expect(validateDocx(unzipSync(bytes)).join('\n\n')).toBe('');
+    return { bytes, xml: strFromU8(unzipSync(bytes)['word/settings.xml']) };
+  };
+  const first = read(docxOf('<w:p/>', { settings }));
+  expect([first.footnote.numFormat, first.endnote.numFormat]).toEqual(['1', '1']);
+  const { bytes, xml } = await save(clampNoteSettings(JSON.parse(JSON.stringify(first))));
+  expect(xml).toContain(custom);
+  expect(read(bytes)).toEqual(first);
+  const picked = await save({ ...first, footnote: { ...first.footnote, numFormat: 'a', position: 'document' } });
+  expect(picked.xml).toContain('<w:footnotePr><w:pos w:val="docEnd"/><w:numFmt w:val="lowerLetter"/>');
+  const crafted = clampNoteSettings({ footnote: { docxFormat: '<w:numFmt w:val="custom" w:format="file:///etc"/>', docxPos: '"/>' } });
+  expect(crafted).toEqual(DEFAULT_NOTE_SETTINGS);
 });
