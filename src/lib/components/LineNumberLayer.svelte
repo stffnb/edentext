@@ -5,6 +5,7 @@
   import { cmToPx, type PageMargins } from '../storage/pageMargins';
   import type { LineNumbering } from '../storage/lineNumbering';
   import { sectionOpeners } from '../utils/sectionOpener';
+  import { numberedBlocks, textLines } from '../utils/textLines';
   import { drawnZoom } from '../utils/zoom';
 
   // Numbers in the left margin, one per rendered line. CSS exposes no line boxes, so
@@ -68,42 +69,6 @@
     return () => paper?.removeEventListener('pm-pagecount', schedule);
   });
 
-  // The tops of the lines a block renders, in document px relative to .tiptap. Client
-  // rects are in zoom-scaled screen space; `scale` converts back to document px.
-  function lineTops(block: Element, origin: number, scale: number): { top: number; height: number }[] {
-    const range = document.createRange();
-    range.selectNodeContents(block);
-    let rects = Array.from(range.getClientRects()).filter((r) => r.height > 0);
-    // A frame is no text line of its paragraph: a floated one's band would count as an
-    // extra line, an in-line one's box as a second line beside the text it shares.
-    // A paragraph left with no rect at all falls back to its own box — one line.
-    const frames = block.querySelectorAll('.image-node[data-wrap], .textbox-node');
-    if (frames.length) {
-      const fr = Array.from(frames, (f) => f.getBoundingClientRect());
-      rects = rects.filter((r) => !fr.some((f) =>
-        r.top >= f.top - 1 && r.bottom <= f.bottom + 1 && r.left >= f.left - 1 && r.right <= f.right + 1));
-    }
-    if (!rects.length) {
-      const r = block.getBoundingClientRect();
-      return r.height > 0 ? [{ top: (r.top - origin) / scale, height: r.height / scale }] : [];
-    }
-    // One rect per run per line. A run shifted off the baseline (super/subscript, a
-    // formula, a rotated char) still overlaps its line's span, so rects merge into one
-    // line while a rect mostly below the span (even at squeezed spacing) opens the next.
-    const lines: { top: number; bottom: number }[] = [];
-    for (const r of rects.slice().sort((a, b) => a.top - b.top)) {
-      const cur = lines[lines.length - 1];
-      const overlap = cur ? Math.min(cur.bottom, r.bottom) - Math.max(cur.top, r.top) : 0;
-      if (cur && overlap > Math.min(cur.bottom - cur.top, r.height) / 2) {
-        cur.top = Math.min(cur.top, r.top);
-        cur.bottom = Math.max(cur.bottom, r.bottom);
-      } else {
-        lines.push({ top: r.top, bottom: r.bottom });
-      }
-    }
-    return lines.map((l) => ({ top: (l.top - origin) / scale, height: (l.bottom - l.top) / scale }));
-  }
-
   function measure(): void {
     const view = editor?.view;
     if (!view || !host?.isConnected) { marks = []; return; }
@@ -126,22 +91,14 @@
     // The page and the section of the last counted line.
     let page = 1;
     let last: number | undefined;
-    // Text blocks count — list items and column lines too, as in both word processors;
-    // a table, a frame or an index is not a numbered line in either. A text box rides a
-    // paragraph, and that paragraph's own line is what counts.
-    const blocks = view.dom.querySelectorAll(
-      ':scope > :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, blockquote),'
-      + ' :scope > :is(ul, ol) li > p,'
-      + ' :scope > .columns-node :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10)');
-    for (const block of Array.from(blocks)) {
-      if (block.closest('table')) continue;
+    for (const block of numberedBlocks(dom)) {
       let top: Element = block;
       while (sectionNumbering && top.parentElement && top.parentElement !== dom) top = top.parentElement;
       const section = sections.get(top);
       const numbering = numberingOf(section);
       if (!numbering.on) continue;
       const empty = !block.textContent?.trim();
-      const lines = lineTops(block, origin, scale);
+      const lines = textLines(block).map((l) => ({ top: (l.top - origin) / scale, height: (l.bottom - l.top) / scale }));
       for (const line of lines) {
         const linePage = pageAt(line.top);
         // A trailing block pushed past the page surface (into the gap) is no line of

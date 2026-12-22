@@ -32,6 +32,7 @@ import { bakeFormulas } from './formulaPicture';
 import { addTextLayer, type TextRun } from './pdfTextLayer';
 import { addPdfNavigation, type PdfInfo, type PdfLink, type PdfOutlineItem, type PdfSpot } from './pdfNav';
 import type { PageDecor } from '../storage/pageDecor';
+import { NUMBERS_CSS, placeLineNumbers } from './printNumbers';
 import { DECOR_CSS, decorBox, type PageLook } from './printDecor';
 import { BOX_SPOT, dropBoxSpots, placeFrames, PLACES_CSS, sectionEndPages } from './printPlaces';
 import { BAR_STRIP_CM, commentListHtml, esc, markReviewBlocks, printedComments, reviewPrintCss, type CommentLabels, type PrintedComment } from './reviewPrint';
@@ -1435,7 +1436,7 @@ function sectionPages(host: HTMLElement, o: PrintPdfOptions, strip: number, righ
   return rules.join('\n');
 }
 
-function printCss(o: PrintPdfOptions, review: boolean, host: HTMLElement, placed: boolean): string {
+function printCss(o: PrintPdfOptions, review: boolean, host: HTMLElement, placed: boolean, numbered: boolean): string {
   const m = o.margins;
   // Explicit cm size (orientation baked into w/h) works for any format, unlike a CSS
   // size keyword such as A4/letter.
@@ -1444,11 +1445,12 @@ function printCss(o: PrintPdfOptions, review: boolean, host: HTMLElement, placed
   // The margin bar has to be paid for: the print engine clips to the page area, so a
   // strip comes out of the left page margin and the text gets it back as padding —
   // which leaves the text column exactly where it was. Measured, not assumed.
-  // Frames may stand in the side margins, so with any both margins go into the padding.
+  // Frames and line numbers stand in the side margins, so with any both go into the padding.
+  const padded = placed || numbered;
   const all = [m, ...(o.sections ?? []).map((s) => s.margins ?? m)];
-  const strip = placed ? Math.min(...all.map((s) => s.left)) : review ? Math.min(BAR_STRIP_CM, m.left) : 0;
-  const right = placed ? Math.min(...all.map((s) => s.right)) : 0;
-  const zones = placed ? ['top', 'bottom'].map((e) => `
+  const strip = padded ? Math.min(...all.map((s) => s.left)) : review ? Math.min(BAR_STRIP_CM, m.left) : 0;
+  const right = padded ? Math.min(...all.map((s) => s.right)) : 0;
+  const zones = padded ? ['top', 'bottom'].map((e) => `
   @${e}-left { padding-left: ${strip}cm; } @${e}-center { padding: 0 ${right}cm 0 ${strip}cm; } @${e}-right { padding-right: ${right}cm; }`).join('') : '';
   const look = pageLook(o, 0);
   return `
@@ -1461,9 +1463,9 @@ ${o.differentOddEven ? `@page :left {\n  ${replacingBoxes(o.headerEvenDoc ?? nul
 ${o.differentFirstPage ? `@page :first {\n  ${replacingBoxes(o.headerFirstDoc ?? null, o.footerFirstDoc ?? null, o.rtl === true)}\n}` : ''}
 ${look ? `@page { ${decorBox(look, false)} }\n@page :first { ${decorBox(look, true)} }\n` : ''}${sectionPages(host, o, strip, right)}
 html, body { margin: 0; padding: 0; background: #fff; }
-.paper { width: auto !important; padding-left: ${strip}cm !important;${placed ? ` padding-right: ${right}cm !important;` : ''} transform: none !important; box-shadow: none !important; background: #fff !important; }
+.paper { width: auto !important; padding-left: ${strip}cm !important;${padded ? ` padding-right: ${right}cm !important;` : ''} transform: none !important; box-shadow: none !important; background: #fff !important; }
 .paper .tiptap { padding: 0 !important; min-height: 0 !important; background: none !important; box-shadow: none !important; color: #000 !important; }
-${review ? reviewPrintCss() : ''}${placed ? PLACES_CSS : ''}${look ? DECOR_CSS : ''}
+${review ? reviewPrintCss() : ''}${placed ? PLACES_CSS : ''}${numbered ? NUMBERS_CSS : ''}${look ? DECOR_CSS : ''}
 /* generateHTML drops TipTap's .tableWrapper; mirror its (zero) margin. */
 .paper .tiptap table { margin: 0; }
 .paper .tiptap tr { break-inside: avoid; }
@@ -1509,6 +1511,7 @@ function printHtml(opts: PrintPdfOptions): { html: string; title: string } {
   host.innerHTML = buildBodyHtml(o.json, styleSheet(), true);
   drawnShapes(host);
   const placed = placeFrames(host);
+  const numbered = placeLineNumbers(host);
   // The editor's emphasis marks and their line growth, not the engine's (emphasisMarks.ts).
   wrapEmphasis(host);
   // Levels past six are custom elements to the engine; the role keeps them headings in a tagged PDF.
@@ -1521,7 +1524,7 @@ function printHtml(opts: PrintPdfOptions): { html: string; title: string } {
   const review = markup && markReviewBlocks(host);
   const list = comments.length ? commentListHtml(comments, o.commentLabels ?? DEFAULT_COMMENT_LABELS) : '';
   // Before the body is read: the section pages tag its blocks.
-  const css = printCss(o, review, host, placed);
+  const css = printCss(o, review, host, placed, numbered);
 
   // The print engine writes the page title as the PDF's and tags the text in the page's language.
   // The document's named styles follow the editor's, as its `#document-styles` element does.
