@@ -344,6 +344,8 @@ export function clearPagePlace(el: HTMLElement): void {
   delete el.dataset.zoneGap;
   delete el.dataset.fromBody;
   delete el.dataset.pageFloat;
+  delete el.dataset.bandY;
+  delete el.dataset.bandLift;
   delete el.dataset.pageX;
   delete el.dataset.pageY;
   delete el.dataset.columnX;
