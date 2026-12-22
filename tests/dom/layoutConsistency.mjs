@@ -33,6 +33,8 @@ const text = (t, marks) => ({ type: 'text', text: t, ...(marks ? { marks } : {})
 const para = (t, attrs = {}, extra = []) => ({ type: 'paragraph', attrs, content: [text(t), ...extra] });
 const field = { type: 'pageNumber' };
 const cell = (t, type = 'tableCell') => ({ type, attrs: { colspan: 1, rowspan: 1 }, content: [para(t)] });
+const ring = (color) => ({ color, line: 'solid', widthPt: 1.5, paddingCm: 0.3 });
+const numbers = (own) => ({ on: true, interval: 1, distanceCm: 0.5, restart: 'continuous', countEmpty: true, ...own });
 const zone = (...content) => ({ type: 'doc', content: content.map((c) => ({ type: 'paragraph', content: c })) });
 
 // Each document: its body, the stored page setup it opens with, and the blocks the edits
@@ -108,6 +110,30 @@ const DOCS = {
         : para(`Framed ${i}`))),
     },
     store: { 'edentext-line-numbering': JSON.stringify({ on: true, interval: 1, distanceCm: 0.5, restart: 'page', countEmpty: true }) },
+    scope: 'top',
+  }),
+  // Sections with their own page border, line numbers and direction: one opening mid-page, one
+  // with neither, one of columns filling from the right.
+  sectionLooks: () => ({
+    doc: {
+      type: 'doc',
+      content: [
+        ...Array.from({ length: 60 }, (_, i) => para(`A${i + 1}`)),
+        ...Array.from({ length: 50 }, (_, i) => para(`B${i + 1}`, i ? {} : { sectionBreak: true })),
+        ...Array.from({ length: 6 }, (_, i) => para(`C${i + 1}`, i ? {} : { sectionBreak: true, breakBefore: 'page' })),
+        { type: 'columns', attrs: { count: 2 }, content: Array.from({ length: 130 }, (_, i) => para(`D${i + 1}`, i ? {} : { sectionBreak: true, breakBefore: 'page' })) },
+      ],
+    },
+    store: {
+      'edentext-page-decor': JSON.stringify({ background: null, border: ring('#ff0000'), watermark: null, picture: null }),
+      'edentext-line-numbering': JSON.stringify(numbers({})),
+      'edentext-header': JSON.stringify(zone([text('Head '), field])),
+      'edentext-hf-sections': JSON.stringify([
+        { border: ring('#0000ff'), lineNumbering: numbers({ interval: 2, distanceCm: 1, restart: 'section', start: 5 }) },
+        { border: false, lineNumbering: numbers({ on: false }) },
+        { border: ring('#00aa00'), lineNumbering: numbers({ restart: 'page', start: 3 }), rtl: true },
+      ].map((s) => ({ header: zone([text('Head '), field]), ...s }))),
+    },
     scope: 'top',
   }),
   notes: () => ({
@@ -234,15 +260,36 @@ function painted(pane = 0) {
     ['<box>', '.tiptap-host .tiptap .textbox-node, .tiptap-host .tiptap .frame-group'],
     ['<cell>', '.tiptap-host .tiptap td, .tiptap-host .tiptap th'],
     ['<hf>', '.hf-layer .hf-zone'],
+    ['<border>', '.page-border'],
   ];
   for (const [t, sel] of boxes) {
     for (const b of paper.querySelectorAll(sel)) {
       const r = b.getBoundingClientRect();
-      if (r.height > 0 && seen(b)) out.push({ t, ...place(r), h: Math.round(r.height / scale), w: Math.round(r.width / scale) });
+      if (r.height > 0 && seen(b)) out.push({ t: t === '<border>' ? `<border ${b.style.borderColor}>` : t, ...place(r), h: Math.round(r.height / scale), w: Math.round(r.width / scale) });
     }
   }
   out.sort((a, b) => a.p - b.p || a.y - b.y || a.x - b.x || (a.t < b.t ? -1 : a.t > b.t ? 1 : 0));
   return { sheets: sheets.length, items: out };
+}
+
+// Runs in the page: each sheet's border colour, each paragraph's sheet and line number with its
+// distance from the text ('-' = none), and where the zones and columns stand on their sheet.
+function looks() {
+  const sheets = [...document.querySelectorAll('.paper .page-sheet')].map((s) => s.getBoundingClientRect());
+  const sheetOf = (r) => sheets.findIndex((s) => r.top + r.height / 2 >= s.top && r.top + r.height / 2 <= s.bottom);
+  const box = (el) => { const g = document.createRange(); g.selectNodeContents(el); return g.getBoundingClientRect(); };
+  const mid = (r) => r.top + r.height / 2;
+  const borders = sheets.map(() => 'none');
+  for (const b of document.querySelectorAll('.page-border')) borders[sheetOf(b.getBoundingClientRect())] = b.style.borderColor;
+  const marks = [...document.querySelectorAll('.line-number')].map((m) => ({ t: m.textContent, r: m.getBoundingClientRect() }));
+  const lines = {};
+  for (const p of document.querySelectorAll('.tiptap-host .tiptap p')) {
+    const r = box(p), side = r.left > sheets[0].left + sheets[0].width / 2 ? 'right' : 'left';
+    const m = marks.filter((k) => Math.abs(mid(k.r) - mid(r)) < 3).map((k) => (p.closest('.columns-node') ? k.t : `${k.t}@${Math.round(r.left - k.r.right)}`));
+    lines[p.textContent] = `p${sheetOf(r) + 1} ${p.closest('.columns-node') ? `${side} ` : ''}${m.join('/') || '-'}`;
+  }
+  const heads = [...document.querySelectorAll('.hf-layer .hf-header p')].map((p) => (box(p).left > sheets[0].left + sheets[0].width / 2 ? 'right' : 'left'));
+  return { borders, lines, heads };
 }
 
 // The document as a file holds it: the column flow's page cuts joined again (adjacent
@@ -714,6 +761,44 @@ export async function layoutConsistency(browser, port, check, pageErrors) {
       };
       const [va, vb] = [await vector(tab), await vector(fresh)];
       check(va === vb, `after the same edits the vector PDF's page is the one the document opened afresh makes (${va.length} and ${vb.length} chars)`);
+    }
+    // What each section shows where the first one's border and line numbers are not its own:
+    // absolute, as the comparison above would pass two tabs both wrong.
+    if (want('sectionLooks')) {
+      const { doc, store } = DOCS.sectionLooks();
+      await open(tab, doc, store, 100);
+      const [red, blue, green] = ['rgb(255, 0, 0)', 'rgb(0, 0, 255)', 'rgb(0, 170, 0)'];
+      const pick = (l, ...keys) => keys.map((k) => `${k} ${l.lines[k]}`).join(', ');
+      const first = await tab.evaluate(looks);
+      check(first.borders.join() === [red, red, blue, 'none', green, green].join(), `each page shows the border of the section it starts with (${first.borders.join(' ')})`);
+      const got = pick(first, 'A1', 'A60', 'B1', 'B2', 'C1');
+      check(got === 'A1 p1 1@19, A60 p2 60@19, B1 p2 -, B2 p2 6@38, C1 p4 -', `lines are numbered by their own section (${got})`);
+      const cols = [first.lines.D1, first.lines.D130, first.heads.join()];
+      check(/^p5 right 3\b/.test(cols[0]) && /^p6 left \d/.test(cols[1]) && cols[2] === 'left,left,left,left,right,right',
+        `a right-to-left section fills its columns from the right, its header stands right, its pages count from its start (${cols.join(' | ')})`);
+      // The second section pushed onto the third page, then below that page's top.
+      const at = (t) => tab.evaluate(([sel, t]) => {
+        let pos = 0;
+        document.querySelector(sel).editor.state.doc.descendants((n, p) => { if (n.isTextblock && n.textContent === t) pos = p + 1; });
+        return pos;
+      }, [ED, t]);
+      await tab.evaluate(([sel, pos]) => document.querySelector(sel).editor.commands.insertContentAt(pos - 1, Array.from({ length: 60 }, (_, i) => ({ type: 'paragraph', content: [{ type: 'text', text: `N${i}` }] }))), [ED, await at('A60')]);
+      await settle(tab, true, 30_000, 800);
+      const moved = await tab.evaluate(looks);
+      check(moved.borders.join() === [red, red, red, blue, 'none', green, green].join() && /^p3 120@/.test(moved.lines.A60) && moved.lines.B2 === 'p3 6@38',
+        `a section moved to another page takes its border and numbers along (${moved.borders.join(' ')}; ${pick(moved, 'A60', 'B2')})`);
+      await focusAt(await at('A60'));
+      await tab.keyboard.press(`${MOD}+z`);
+      await settle(tab, true, 30_000, 800);
+      await focusAt(await at('B1'));
+      await tab.keyboard.press('Backspace');
+      await settle(tab, true, 30_000, 800);
+      const joined = await tab.evaluate(looks);
+      await tab.keyboard.press(`${MOD}+z`);
+      await settle(tab, true, 30_000, 800);
+      const undone = await tab.evaluate(looks);
+      check(joined.borders.join() === [blue, blue, blue, 'none', green, green].join() && JSON.stringify(undone) === JSON.stringify(first),
+        `a deleted section break leaves one border and count, undo brings both back (${joined.borders.join(' ')}; ${undone.borders.join(' ')})`);
     }
     // The split view: edits typed into the second pane; both panes (page fields, line
     // numbers counted per page) paint as the document opened afresh does.
