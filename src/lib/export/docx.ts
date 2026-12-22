@@ -62,7 +62,7 @@ import { dropCapChars, normalizeDropCap, type DropCap } from '../editor/extensio
 import { FRAME_PR_KEYS, normalizeFramePr } from '../editor/extensions/paragraphFrame';
 import { liveRunRaw } from '../utils/docxRunRaw';
 import { paraRawIndents, paraRawPayload, placeParaRaw } from '../editor/extensions/docxParaRaw';
-import { emphasisToWord, isEmphasis, normalizeTextFxRaw, normalizeTextScale, runKerns, type TextEffectAttrs, type W14El } from '../editor/extensions/textEffects';
+import { emphasisToWord, isEmphasis, normalizeTextScale, runKerns, type TextEffectAttrs, type W14El } from '../editor/extensions/textEffects';
 import { isBidiEmbed } from '../utils/bidiEmbed';
 import { eastAsianForDocx, eastAsianToDocx, textCombineIdOf, textCombineOf, type EastAsianProps } from '../utils/eastAsianLayout';
 import { w14EffectsXml } from '../utils/w14Effects';
