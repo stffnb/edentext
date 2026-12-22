@@ -59,7 +59,7 @@
   import { pageDimsCm } from './lib/storage/pageFormat';
   import { layout, layoutValues, setLayout, resetLayout, adoptLayout, firstSectionOwn, documentLook, persistLayout } from './lib/storage/pageLayout.svelte';
   import { defaultPageRtl } from './lib/storage/writingMode';
-import { dropOwn } from './lib/storage/sectionLook';
+  import { dropOwn } from './lib/storage/sectionLook';
   import { setStyleSheet, showAllStyles, styleSheet } from './lib/styles/sheet.svelte';
   import { noteSettings, setNoteSettings } from './lib/storage/notes.svelte';
   import { OPEN_COMPARE_EVENT, OPEN_RECORD_LOCK_EVENT, recordChanges, recordLock, setRecordChanges, setRecordLock } from './lib/storage/trackChanges.svelte';
