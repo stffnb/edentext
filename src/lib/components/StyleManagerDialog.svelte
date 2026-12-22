@@ -5,7 +5,7 @@
   import { LANGUAGES, isAsianTag, tagForLanguage } from '../storage/documentLanguage';
   import { formatTabStops, parseTabStops, type TabStop } from '../editor/extensions/tabStops';
   import CharGrid from './CharGrid.svelte';
-  import { untrack } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import type { Editor } from '@tiptap/core';
   import { styleLabel, t } from '../i18n/i18n.svelte';
   import {
@@ -302,6 +302,7 @@
       selectedChar = activeCharacterStyle(editor.state as never) ?? Object.keys(sheet.character)[0] ?? '';
       selectedTable = activeTableStyle(editor.state as never) ?? Object.keys(sheet.table ?? {})[0] ?? '';
       selectedList = listStyleNameAt(editor.state as never) ?? Object.keys(sheet.list ?? {})[0] ?? '';
+      void tick().then(() => dialogEl?.querySelector('.entry.active')?.scrollIntoView({ block: 'nearest' }));
     });
   });
 

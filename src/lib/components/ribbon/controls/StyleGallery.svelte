@@ -22,7 +22,6 @@
   const ID = 'styleGallery';
 
   let sheet = $derived(styleSheet());
-  let charStyles = $derived(Object.values(sheet.character ?? {}));
 
   let current = $derived.by<string>(() => {
     if (tick < 0 || !editor) return DEFAULT_STYLE;
@@ -36,6 +35,8 @@
     return activeCharacterStyle(editor.state as never);
   });
 
+  let charStyles = $derived(visibleStyles(sheet, showAllStyles(), currentChar, 'character'));
+
   // Only the styles the Shortcuts extension binds carry a hint.
   function styleShortcut(name: string): string | undefined {
     if (name === DEFAULT_STYLE) return shortcutHint('styleStandard');
@@ -47,8 +48,8 @@
   // Previews the style at 1px per pt. A tile takes 21 as its ceiling — measured:
   // the widest four letters at that size still clear its inner width — and a menu
   // row keeps the smaller one, since it also carries a shortcut hint.
-  function tileStyle(name: string, max = 15): string {
-    const s = resolveStyle(sheet, name);
+  function tileStyle(name: string, max = 15, family: StyleFamily = 'paragraph'): string {
+    const s = resolveStyle(sheet, name, family);
     const pt = s.text.fontSizePt ?? 12;
     return `font-size: ${Math.min(max, Math.max(Math.min(13, max), pt))}px;`
       + `font-weight: ${s.text.bold ? 700 : 400};`
@@ -57,6 +58,17 @@
       + fontPairDeclarations(s.text.fontFamily, s.text.fontFamilyAsian).map((d) => `${d};`).join('')
       + (normalizeColor(s.text.color) ? `color: ${normalizeColor(s.text.color)};` : '');
   }
+
+  // The strip shows a handful of tiles; the caret's style stays among them.
+  let strip = $state<HTMLElement>();
+  $effect(() => {
+    const at = paraStyles.findIndex((s) => s.name === current);
+    const tile = strip?.children[at];
+    if (!strip || !tile) return;
+    const box = strip.getBoundingClientRect(), own = tile.getBoundingClientRect();
+    if (own.left < box.left) strip.scrollLeft -= box.left - own.left;
+    else if (own.right > box.right) strip.scrollLeft += own.right - box.right;
+  });
 
   function apply(name: string) {
     closeMenu();
@@ -77,7 +89,7 @@
 </script>
 
 <div class="gallery-wrap" use:clickOutside={ID}>
-  <div class="gallery-strip">
+  <div class="gallery-strip" bind:this={strip}>
     {#each paraStyles as s}
       <button
         class="tile"
@@ -114,7 +126,7 @@
           {#if charStyles.length}
             <div class="rb-menu-label">{t().styles.characterStyles}</div>
             {#each charStyles as c}
-              <button class:selected={currentChar === c.name} style={tileStyle(c.name)} onclick={() => applyChar(c.name)}>{styleLabel(c.name)}</button>
+              <button class:selected={currentChar === c.name} style={tileStyle(c.name, 15, 'character')} onclick={() => applyChar(c.name)}>{styleLabel(c.name)}</button>
             {/each}
           {/if}
         </div>

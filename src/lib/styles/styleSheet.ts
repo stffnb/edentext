@@ -314,7 +314,7 @@ export function styleOrder(sheet: StyleSheet, withAbstract = false, family: Styl
   if (family === 'table' || family === 'list') return []; // no inheritance — listed flat
   const styles = family === 'character' ? sheet.character : sheet.paragraph;
   const rank = new Map((family === 'character' ? CHAR_BUILTINS : BUILTINS).map((b, i) => [b.name, i]));
-  const order = (a: string, b: string) => (rank.get(a) ?? 1e9) - (rank.get(b) ?? 1e9) || a.localeCompare(b);
+  const order = (a: string, b: string) => (rank.get(a) ?? 1e9) - (rank.get(b) ?? 1e9) || a.localeCompare(b, undefined, { numeric: true });
   // A style whose parent is missing from the sheet hangs at the root.
   const parentOf = (n: string) => (styles[n].parent && styles[styles[n].parent!] ? styles[n].parent : null);
   const out: Style[] = [];
