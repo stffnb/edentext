@@ -430,6 +430,7 @@ export class DocxStyles {
   private defaultsWidow: boolean | null = null; // docDefaults w:pPrDefault/w:widowControl
   private numToAbstract = new Map<string, string>();
   private abstractLevels = new Map<string, Map<number, LevelDef>>();
+  private numLevels = new Map<string, Map<number, LevelDef>>(); // numId → the levels it replaces (w:lvlOverride/w:lvl)
   private numStyleNames = new Map<string, string>(); // numbering styleId → display name
   private abstractStyleLink = new Map<string, string>();    // abstract → its own numbering style (w:styleLink)
   private abstractNumStyleLink = new Map<string, string>(); // abstract → the style it defers to (w:numStyleLink)
@@ -704,44 +705,7 @@ export class DocxStyles {
     for (const abs of Array.from(doc.getElementsByTagNameNS(W, 'abstractNum'))) {
       const id = abs.getAttributeNS(W, 'abstractNumId');
       if (!id) continue;
-      const levels = new Map<number, LevelDef>();
-      for (const lvl of Array.from(abs.getElementsByTagNameNS(W, 'lvl'))) {
-        const ilvl = boundedInt(lvl.getAttributeNS(W, 'ilvl'), 0, 8);
-        if (ilvl == null) continue;
-        const def: LevelDef = {};
-        const fmt = firstChild(lvl, 'numFmt'); if (fmt) def.numFmt = wVal(fmt) ?? undefined;
-        // Arabic-Indic digits have no format in Word: a decimal label set right-to-left.
-        const lvlRPr = firstChild(lvl, 'rPr'), lvlRtl = lvlRPr && firstChild(lvlRPr, 'rtl');
-        if (def.numFmt === 'decimal' && lvlRtl && !/^(0|false|off)$/.test(wVal(lvlRtl) ?? '')) def.numFmt = 'hindiNumbers';
-        const txt = firstChild(lvl, 'lvlText'); if (txt) def.lvlText = wVal(txt) ?? undefined;
-        const lgl = firstChild(lvl, 'isLgl');
-        if (lgl && !/^(0|false|off)$/.test(wVal(lgl) ?? '')) def.legal = true;
-        // An absent w:start is 0: LibreOffice numbers such a level from 0 (probed).
-        const start = firstChild(lvl, 'start'); const n = start ? parseInt(wVal(start) ?? '', 10) : 0; if (Number.isFinite(n)) def.start = n;
-        const ind = firstChild(lvl, 'pPr') && firstChild(firstChild(lvl, 'pPr')!, 'ind');
-        if (ind) {
-          const l = parseInt(ind.getAttributeNS(W, 'left') ?? ind.getAttributeNS(W, 'start') ?? '', 10);
-          if (Number.isFinite(l)) def.leftTwip = l;
-          // A first line past the indent is a negative hang, which is how Word writes a
-          // label sitting right of the text it labels.
-          const h = parseInt(ind.getAttributeNS(W, 'hanging') ?? '', 10);
-          const f = parseInt(ind.getAttributeNS(W, 'firstLine') ?? '', 10);
-          if (Number.isFinite(h)) def.hangingTwip = h;
-          else if (Number.isFinite(f)) def.hangingTwip = -f;
-        }
-        const suff = firstChild(lvl, 'suff'); if (suff) def.suffix = wVal(suff) ?? undefined;
-        const ps = firstChild(lvl, 'pStyle'); if (ps) def.pStyle = wVal(ps) ?? undefined;
-        const pb = firstChild(lvl, 'lvlPicBulletId'); if (pb) def.picBulletId = wVal(pb) ?? undefined;
-        const rPr = firstChild(lvl, 'rPr'); if (rPr) def.run = parseRunProps(rPr);
-        const jc = firstChild(lvl, 'lvlJc');
-        if (jc && (wVal(jc) === 'right' || wVal(jc) === 'end')) def.rightAligned = true;
-        const rf = firstChild(lvl, 'rPr') && firstChild(firstChild(lvl, 'rPr')!, 'rFonts');
-        if (rf) { const f = rf.getAttributeNS(W, 'ascii') ?? rf.getAttributeNS(W, 'hAnsi'); if (f) def.bulletFont = f; }
-        const carried = carriedLevel(lvl, ilvl, !def.legal && !/^(bullet|none)$/.test(def.numFmt ?? 'none') && wordFmtChar(def.numFmt) === '1');
-        if (carried) def.carried = carried;
-        levels.set(ilvl, def);
-      }
-      this.abstractLevels.set(id, levels);
+      this.abstractLevels.set(id, readLevels(Array.from(abs.getElementsByTagNameNS(W, 'lvl'))));
       const sl = firstChild(abs, 'styleLink');
       if (sl) { const v = wVal(sl); if (v) this.abstractStyleLink.set(id, v); }
       const nsl = firstChild(abs, 'numStyleLink');
@@ -753,7 +717,10 @@ export class DocxStyles {
       const numId = num.getAttributeNS(W, 'numId');
       const absId = firstChild(num, 'abstractNumId');
       if (numId && absId) this.numToAbstract.set(numId, wVal(absId) ?? '');
-      for (const o of Array.from(num.children).filter((c) => c.localName === 'lvlOverride')) {
+      const overrides = Array.from(num.children).filter((c) => c.localName === 'lvlOverride');
+      const own = readLevels(overrides.flatMap((o) => firstChild(o, 'lvl') ?? []));
+      if (numId && own.size) this.numLevels.set(numId, own);
+      for (const o of overrides) {
         const so = firstChild(o, 'startOverride');
         const v = so ? parseInt(wVal(so) ?? '', 10) : NaN;
         if (numId && Number.isFinite(v)) this.startOverrides.set(`${numId}:${o.getAttributeNS(W, 'ilvl') || 0}`, v);
@@ -803,8 +770,7 @@ export class DocxStyles {
     }
     if (numId == null) return null;
     if (ilvl == null) {
-      const abs = this.resolvedAbstract(numId);
-      for (const [l, def] of (abs ? this.abstractLevels.get(abs) : null) ?? []) if (styleId && def.pStyle === styleId) ilvl = l;
+      for (let l = 0; l < 9 && styleId; l++) if (this.level(numId, l).pStyle === styleId) ilvl = l;
     }
     return { numId, ilvl: ilvl ?? 0 };
   }
@@ -1057,20 +1023,26 @@ export class DocxStyles {
   }
 
   // The abstract a numId's levels really live in: a w:numStyleLink abstract carries no
-  // levels itself — it defers to the linked numbering style's own numbering.
-  private resolvedAbstract(numId: number, seen = new Set<string>()): string | null {
-    const abs = this.numToAbstract.get(String(numId)) ?? null;
-    if (!abs || seen.has(abs)) return abs;
-    seen.add(abs);
-    const linked = this.abstractNumStyleLink.get(abs);
-    const np = linked ? this.styleNum.get(linked) : null;
-    if (!np) return abs;
-    return this.resolvedAbstract(np.numId, seen) ?? abs;
+  // levels itself — it defers to the linked numbering style's own numbering. `via` are the
+  // numIds on the way there, whose own levels win in that order.
+  private resolveNum(numId: number): { abs: string | null; via: number[] } {
+    const via: number[] = [];
+    const seen = new Set<string>();
+    let abs: string | null = null;
+    for (let id: number | undefined = numId; id != null;) {
+      via.push(id);
+      const next: string | undefined = this.numToAbstract.get(String(id));
+      if (!next || seen.has(next)) break;
+      seen.add(abs = next);
+      const linked = this.abstractNumStyleLink.get(next);
+      id = linked ? this.styleNum.get(linked)?.numId : undefined;
+    }
+    return { abs, via };
   }
 
   // Numbers count per abstract: numIds sharing one count on from each other (probed).
   counterKey(numId: number): string {
-    return this.resolvedAbstract(numId) ?? `num:${numId}`;
+    return this.resolveNum(numId).abs ?? `num:${numId}`;
   }
 
   startOverride(numId: number, ilvl: number): number | null {
@@ -1078,15 +1050,26 @@ export class DocxStyles {
   }
 
   level(numId: number, ilvl: number): LevelDef {
-    const abs = this.resolvedAbstract(numId);
+    const { abs, via } = this.resolveNum(numId);
     if (!abs) return {};
+    for (const id of via) {
+      const own = this.numLevels.get(String(id))?.get(ilvl);
+      if (own) return own;
+    }
     return this.abstractLevels.get(abs)?.get(ilvl) ?? {};
+  }
+
+  // Whether two numIds are one list: the same count and, on every level, the same look.
+  sameList(a: number, b: number): boolean {
+    if (a === b) return true;
+    return this.counterKey(a) === this.counterKey(b)
+      && Array.from({ length: 9 }, (_, l) => l).every((l) => JSON.stringify(this.level(a, l)) === JSON.stringify(this.level(b, l)));
   }
 
   // A list made with the list tools (hybrid or single level, the level naming no
   // paragraph style): never a heading outline's chapter numbering.
   isPlainList(numId: number, ilvl: number): boolean {
-    const abs = this.resolvedAbstract(numId);
+    const { abs } = this.resolveNum(numId);
     return !!abs && this.plainListAbstracts.has(abs) && !this.level(numId, ilvl).pStyle;
   }
 
@@ -1119,13 +1102,57 @@ export class DocxStyles {
   }
 
   // The named numbering style a numId's abstract belongs to (its own w:styleLink, or
-  // the one it defers to via w:numStyleLink); null for a private numbering.
+  // the one it defers to via w:numStyleLink); null for a private numbering, as one with
+  // levels of its own is unless the style itself names it.
   numberingStyleOf(numId: number): string | null {
     const abs = this.numToAbstract.get(String(numId));
     if (!abs) return null;
     const styleId = this.abstractNumStyleLink.get(abs) ?? this.abstractStyleLink.get(abs);
+    if (styleId && this.numLevels.has(String(numId)) && this.styleNum.get(styleId)?.numId !== numId) return null;
     return styleId ? this.numStyleNames.get(styleId) ?? styleId : null;
   }
+}
+
+// The levels an abstract list states, or a w:num in place of some of its.
+function readLevels(els: Element[]): Map<number, LevelDef> {
+  const levels = new Map<number, LevelDef>();
+  for (const lvl of els) {
+    const ilvl = boundedInt(lvl.getAttributeNS(W, 'ilvl'), 0, 8);
+    if (ilvl == null) continue;
+    const def: LevelDef = {};
+    const fmt = firstChild(lvl, 'numFmt'); def.numFmt = (fmt && wVal(fmt)) ?? 'decimal'; // the default of a level stating none
+    // Arabic-Indic digits have no format in Word: a decimal label set right-to-left.
+    const lvlRPr = firstChild(lvl, 'rPr'), lvlRtl = lvlRPr && firstChild(lvlRPr, 'rtl');
+    if (def.numFmt === 'decimal' && lvlRtl && !/^(0|false|off)$/.test(wVal(lvlRtl) ?? '')) def.numFmt = 'hindiNumbers';
+    const txt = firstChild(lvl, 'lvlText'); if (txt) def.lvlText = wVal(txt) ?? undefined;
+    const lgl = firstChild(lvl, 'isLgl');
+    if (lgl && !/^(0|false|off)$/.test(wVal(lgl) ?? '')) def.legal = true;
+    // An absent w:start is 0: LibreOffice numbers such a level from 0 (probed).
+    const start = firstChild(lvl, 'start'); const n = start ? parseInt(wVal(start) ?? '', 10) : 0; if (Number.isFinite(n)) def.start = n;
+    const ind = firstChild(lvl, 'pPr') && firstChild(firstChild(lvl, 'pPr')!, 'ind');
+    if (ind) {
+      const l = parseInt(ind.getAttributeNS(W, 'left') ?? ind.getAttributeNS(W, 'start') ?? '', 10);
+      if (Number.isFinite(l)) def.leftTwip = l;
+      // A first line past the indent is a negative hang, which is how Word writes a
+      // label sitting right of the text it labels.
+      const h = parseInt(ind.getAttributeNS(W, 'hanging') ?? '', 10);
+      const f = parseInt(ind.getAttributeNS(W, 'firstLine') ?? '', 10);
+      if (Number.isFinite(h)) def.hangingTwip = h;
+      else if (Number.isFinite(f)) def.hangingTwip = -f;
+    }
+    const suff = firstChild(lvl, 'suff'); if (suff) def.suffix = wVal(suff) ?? undefined;
+    const ps = firstChild(lvl, 'pStyle'); if (ps) def.pStyle = wVal(ps) ?? undefined;
+    const pb = firstChild(lvl, 'lvlPicBulletId'); if (pb) def.picBulletId = wVal(pb) ?? undefined;
+    const rPr = firstChild(lvl, 'rPr'); if (rPr) def.run = parseRunProps(rPr);
+    const jc = firstChild(lvl, 'lvlJc');
+    if (jc && (wVal(jc) === 'right' || wVal(jc) === 'end')) def.rightAligned = true;
+    const rf = firstChild(lvl, 'rPr') && firstChild(firstChild(lvl, 'rPr')!, 'rFonts');
+    if (rf) { const f = rf.getAttributeNS(W, 'ascii') ?? rf.getAttributeNS(W, 'hAnsi'); if (f) def.bulletFont = f; }
+    const carried = carriedLevel(lvl, ilvl, !def.legal && !/^(bullet|none)$/.test(def.numFmt ?? 'none') && wordFmtChar(def.numFmt) === '1');
+    if (carried) def.carried = carried;
+    levels.set(ilvl, def);
+  }
+  return levels;
 }
 
 function firstChild(el: Element, localName: string): Element | null {

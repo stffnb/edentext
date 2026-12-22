@@ -514,3 +514,75 @@ describe('what a DOCX numbering level says and no list shows', () => {
     expect(written(await save({}, content as N))[0]).not.toMatch(/pStyle|custom|lvlRestart|legacy/);
   });
 });
+
+describe('a DOCX numbering replacing levels of its list', () => {
+  const lvl = (l: number, fmt: string, text: string, start = 1, more = '') =>
+    `<w:lvl w:ilvl="${l}"><w:start w:val="${start}"/>${fmt && `<w:numFmt w:val="${fmt}"/>`}${more}<w:lvlText w:val="${text}"/></w:lvl>`;
+  const base = lvl(0, 'decimal', '%1.') + lvl(1, 'lowerLetter', '%2.');
+  const over = (l: number, xml: string, start?: number) => `<w:lvlOverride w:ilvl="${l}">${start == null ? '' : `<w:startOverride w:val="${start}"/>`}${xml}</w:lvlOverride>`;
+  const abs = (id: number, inner: string) => `<w:abstractNum w:abstractNumId="${id}">${inner}</w:abstractNum>`;
+  const num = (id: number, own = '', of = 0) => `<w:num w:numId="${id}"><w:abstractNumId w:val="${of}"/>${own}</w:num>`;
+  const item = (numId: number, l = 0) => `<w:p><w:pPr><w:numPr><w:ilvl w:val="${l}"/><w:numId w:val="${numId}"/></w:numPr></w:pPr><w:r><w:t>x</w:t></w:r></w:p>`;
+  const listStyle = (numId: number) => `<w:style w:type="numbering" w:customStyle="1" w:styleId="L"><w:name w:val="L"/><w:pPr><w:numPr><w:numId w:val="${numId}"/></w:numPr></w:pPr></w:style>`;
+  const linked = abs(0, `<w:styleLink w:val="L"/>${base}`) + abs(1, '<w:numStyleLink w:val="L"/>');
+
+  // The first label of every list and sub-list, as the editor numbers it.
+  const labels = (r: N) => {
+    const editor = new Editor({ element: document.createElement('div'), extensions, content: r.content });
+    editor.view.dispatch(editor.state.tr.setMeta('styleRegistry', r.styles));
+    const out: string[] = [];
+    editor.state.doc.descendants((node) => {
+      if (!/List$/.test(node.type.name)) return;
+      const { listStyleType, bulletChar, numPrefix, numSuffix, start, listStyleName } = node.attrs;
+      out.push([listStyleName, numPrefix, listStyleType ?? bulletChar, numSuffix, start].filter((v) => v != null).join(' '));
+    });
+    editor.destroy();
+    return out;
+  };
+
+  it.each<[string, string, string, string[], string?]>([
+    ['in format, text and start', num(1, over(0, lvl(0, 'upperRoman', '(%1)', 5))), item(1) + item(1, 1), ['( upper-roman-paren 5', 'lower-alpha']],
+    ['with a start override beside it', num(1, over(0, lvl(0, 'decimal', '%1)', 5), 3)), item(1), ['decimal-paren 3']],
+    ['on a sub-level, the others staying', num(1, over(1, lvl(1, 'decimal', '%2)', 4))), item(1) + item(1, 1), ['', 'decimal-paren 4']],
+    ['with a bullet', num(1, over(0, lvl(0, 'bullet', '–'))), item(1), ['–']],
+    // One count, each its own look, so neither continues the other's numbering.
+    ['after a list that does not', num(1) + num(2, over(0, lvl(0, 'upperLetter', '%1)'))), item(1) + item(2) + item(1), ['', 'upper-alpha-paren 2', '3']],
+    ['stating no format, which is decimal', num(1, over(0, lvl(0, '', '%1)'))), item(1), ['decimal-paren']],
+    ['of a list style, which stays as it is', num(1) + num(2, '', 1) + num(3, over(0, lvl(0, 'upperLetter', '%1)')), 1), item(2) + item(3), ['L', 'upper-alpha-paren 2'], listStyle(1)],
+  ])('%s', async (_, nums, body, want, styles) => {
+    const r = imported(body, { numbering: (styles ? linked : abs(0, base)) + nums, styles }) as N;
+    expect(labels(r)).toEqual(want);
+    if (styles) expect(r.styles.list.L.levels[0].numType).toBe('decimal');
+    let docx = r, odt = r;
+    for (let i = 0; i < 2; i++) {
+      docx = importDocx(await (buildDocx as N)(docx.content, ...Array(5).fill(undefined), docx.styles));
+      odt = importOdt(await (buildOdt as N)(odt.content, ...Array(5).fill(undefined), odt.styles));
+      expect(labels(docx)).toEqual(want);
+      expect(labels(odt)).toEqual(want);
+    }
+  });
+
+  it('applies through paragraph styles, headings and the list style\'s own numbering', () => {
+    const pStyle = (id: string) => `<w:pStyle w:val="${id}"/>`;
+    const style = (id: string, name: string, numId: number, more = '') =>
+      `<w:style w:type="paragraph" w:styleId="${id}"><w:name w:val="${name}"/><w:pPr><w:numPr><w:numId w:val="${numId}"/></w:numPr>${more}</w:pPr></w:style>`;
+    const para = (id: string) => `<w:p><w:pPr><w:pStyle w:val="${id}"/></w:pPr><w:r><w:t>x</w:t></w:r></w:p>`;
+    const r = imported(para('Item') + para('Heading1') + item(4), {
+      numbering: linked + abs(2, base)
+        + num(1, over(1, lvl(1, 'decimal', '%2)', 7, pStyle('Item'))), 2) + num(2, over(0, lvl(0, 'upperRoman', 'Part %1', 3)), 2)
+        + num(3, over(0, lvl(0, 'upperLetter', '%1.'))) + num(4, '', 1),
+      styles: style('Item', 'Item', 1) + style('Heading1', 'heading 1', 2, '<w:outlineLvl w:val="0"/>') + listStyle(3),
+    }) as N;
+    expect(labels(r)).toEqual(['', 'decimal-paren 7', 'L']);
+    expect(r.styles.outline[0]).toMatchObject({ format: 'I', prefix: 'Part ', start: 3 });
+    expect(r.styles.list.L.levels[0].numType).toBe('upper-alpha');
+  });
+
+  it('starts the heading numbering where the numbering says', () => {
+    const r = imported('<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>x</w:t></w:r></w:p>', {
+      numbering: abs(0, base) + num(1, over(0, '', 4)),
+      styles: '<w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:pPr><w:numPr><w:numId w:val="1"/></w:numPr><w:outlineLvl w:val="0"/></w:pPr></w:style>',
+    }) as N;
+    expect(r.styles.outline[0].start).toBe(4);
+  });
+});
