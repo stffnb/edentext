@@ -27,7 +27,7 @@ import { FOLD_MARK_MM, PUNCH_MARK_MM, MARK_START_MM, FOLD_MARK_LEN_MM, PUNCH_MAR
 import { DEFAULT_LINE_NUMBERING, type LineNumbering } from '../storage/lineNumbering';
 import { lookOf, type Look } from '../storage/sectionLook';
 import { DEFAULT_LINE_GRID, type LineGrid } from '../storage/lineGrid';
-import { asianLang, cjkDocFont, langSlot, odfFromTag, tagFromOdf, westLang, type ExportLanguage } from '../storage/documentLanguage';
+import { asianLang, cjkDocFont, LANG_ATTRS, langSlot, odfFromTag, tagOfOdf, westLang, type ExportLanguage, type OdfLanguage } from '../storage/documentLanguage';
 import { builtinStyleSheet, DEFAULT_STYLE, fontClass, lineMarkAttrs, markLine, resolveStyle, styleLine, type StyleSheet, type TextProps, type ParaProps } from '../styles/styleSheet';
 import type { EmbeddedFont } from '../fonts/embeddedFonts';
 import { HEADING_STYLE_OVERRIDES, HEADING_FONT, HEADING_LEVELS, MAX_HEADING_LEVEL } from '../styles/headings';
@@ -4943,7 +4943,7 @@ function rewriteStylesXml(odtBytes: Uint8Array, lang: ExportLanguage | null, pag
   // LibreOffice writes unstyled) otherwise takes the language of LibreOffice's own locale.
   let defaultLang = '';
   if (lang) {
-    const main = tagFromOdf(lang.language, lang.country);
+    const main = tagOfOdf(lang);
     const attrs = Object.entries(langPairAttrs({ lang: lang.other, langAsian: main }))
       .map(([k, v]) => `${k}="${v}"`).join(' ');
     defaultLang = `<style:text-properties ${attrs}/>`;
@@ -5012,7 +5012,7 @@ function rewriteStylesXml(odtBytes: Uint8Array, lang: ExportLanguage | null, pag
 
   // The document's asian default where its Standard style names none: an East Asian
   // document's Han font, any other the western default.
-  const cjk = lang ? cjkDocFont(tagFromOdf(lang.language, lang.country)) : null;
+  const cjk = lang ? cjkDocFont(tagOfOdf(lang)) : null;
   styles = styles.replace(
     /(<style:style style:name="Standard"[^>]*>(?:(?!<\/style:style>)[\s\S])*?<style:text-properties\b)([^>]*?)(\/?>)/,
     (m, head: string, attrs: string, end: string) =>
@@ -5113,17 +5113,13 @@ function applyRuns(p: ParagraphBuilder | CellBuilder, content: TiptapNode[] = []
   }
 }
 
-// ODF splits a language tag over two attributes; a tag with no region writes only the first.
+// ODF splits a language tag over attributes, one per part it has, and adds the whole tag
+// where they cannot say it (a variant).
 // An East Asian or a complex-script language belongs in its own slot: that is the only one
 // LibreOffice and Word read such text from — fo:language would say it unread.
-const LANG_SLOT_ATTRS = {
-  west: ['fo:language', 'fo:country'],
-  asian: ['style:language-asian', 'style:country-asian'],
-  complex: ['style:language-complex', 'style:country-complex'],
-} as const;
-function langAttrs(odf: { language: string; country: string }): Record<string, string> {
-  const [lang, ctry] = LANG_SLOT_ATTRS[langSlot(odf.language)];
-  return odf.country ? { [lang]: odf.language, [ctry]: odf.country } : { [lang]: odf.language };
+function langAttrs(odf: OdfLanguage): Record<string, string> {
+  const values = [odf.language, odf.script, odf.country, odf.variant && tagOfOdf(odf)];
+  return Object.fromEntries(LANG_ATTRS[langSlot(odf.language)].map((name, i) => [name, values[i]]).filter(([, v]) => v));
 }
 
 // A block's or a run's languages, each in the slot of its script; the later tag wins
@@ -5238,7 +5234,7 @@ function markTextEffects(node: TiptapNode, baseSizePt = DEFAULT_FONT_SIZE_PT, sh
       && !node.marks?.some((m) => m.type === 'textStyle' && m.attrs?.color)) {
       extra = `${extra} style:use-window-font-color="true"`.trim();
     }
-    // Nor do the style's effects, hidden text and East Asian layout, which odf-kit's run
+    // Nor do the style's languages, effects, hidden text and East Asian layout, which odf-kit's run
     // formatting cannot bake: they go into the run's own style, the named one its parent.
     if (cs) {
       const own = node.marks?.find((m) => m.type === 'textStyle')?.attrs ?? {};
@@ -5251,7 +5247,8 @@ function markTextEffects(node: TiptapNode, baseSizePt = DEFAULT_FONT_SIZE_PT, sh
       const has = (t: string) => node.marks?.some((m) => m.type === t);
       const lines = { ...(st.underline && !has('underline') && !own.noUnderline ? odfStyleLine(st.underline, 'underline') : {}),
         ...(st.strike && !has('strike') && !own.noStrike ? odfStyleLine(st.strike, 'line-through') : {}) };
-      const fx = Object.entries({ ...effectsToOdf(st), ...eastAsianToOdf(st), ...em, ...charBoxToOdf(st), ...lines })
+      const langs = langPairAttrs({ lang: own.lang ? null : st.lang, langAsian: own.langAsian ? null : st.langAsian });
+      const fx = Object.entries({ ...langs, ...effectsToOdf(st), ...eastAsianToOdf(st), ...em, ...charBoxToOdf(st), ...lines })
         .filter(([k]) => !extra.includes(`${k}=`) && !Object.keys(effectsToOdf(own)).includes(k) && !apart.includes(k));
       if (fx.length) extra = `${extra} ${fx.map(([k, v]) => `${k}="${escapeXml(v)}"`).join(' ')}`.trim();
     }
@@ -7276,7 +7273,7 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
   // The document-wide setting ODF has is the first numbered section's.
   const shownLines = looks.find((l) => l.lineNumbering.on)?.lineNumbering ?? lineNumbering;
   docJson = symbolMarksToFonts(docJson);
-  const mainLang = language ? tagFromOdf(language.language, language.country) : null;
+  const mainLang = language ? tagOfOdf(language) : null;
   exportDocLangs = { lang: westLang(mainLang) ?? westLang(language?.other), langAsian: asianLang(mainLang) ?? asianLang(language?.other) };
   const images: ImageExport[] = [];
   const tocs: TocExport[] = [];
@@ -7376,7 +7373,7 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
   // One entry per cell, same order as cellBlocks — applyCellFormulas. A cell's number
   // is read in the document's language, as LibreOffice reads it.
   const cellFormulas: (CellFormulaExport | null)[] = [];
-  const langTag = language ? tagFromOdf(language.language, language.country) : 'en';
+  const langTag = language ? tagOfOdf(language) : 'en';
   const numberLoc = numberLocale(langTag);
 
   const odt = await tiptapToOdt(json, {

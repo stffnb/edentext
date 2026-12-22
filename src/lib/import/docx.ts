@@ -54,7 +54,7 @@ import type { RecordLock } from '../storage/trackChanges.svelte';
 import type { EditRestriction, RestrictionMode } from '../storage/editRestriction.svelte';
 import { pageFormatOf, type PageFormat } from '../storage/pageFormat';
 import { clampTabInterval, DOCX_IMPLIED_TAB_CM } from '../storage/tabInterval';
-import { languageFromOdf, langSlot, mainOfSlots, NO_LANGUAGE, type DocumentLanguage } from '../storage/documentLanguage';
+import { codeForTag, langSlot, mainOfSlots, NO_LANGUAGE, type DocumentLanguage } from '../storage/documentLanguage';
 import { EMPTY_HF_SET, HF_DISTANCE_CM, HF_ZONE_KEYS, hfIsEmpty, type HfDistances, type HfDoc, type HfSet } from '../storage/headerFooter';
 import { DEFAULT_NOTE_SETTINGS, type NoteFormat, type NoteKind, type NoteNumFormat, type NoteSettings } from '../storage/noteSettings';
 import { docInfoOfDocx } from '../editor/extensions/docInfoField';
@@ -665,8 +665,7 @@ function documentLanguage(run: RunProps, body: Element, warnings: Set<string>): 
   const { main, other } = mainOfSlots({ west: run.lang ?? null, asian: run.langEastAsia ?? null, complex: run.langBidi ?? null },
     dominantScript(text), COMPLEX_SCRIPT_RE.test(text) && !ASIAN_SCRIPT_RE.test(text));
   if (!main) return { language: null, main, other };
-  const [language, country] = main.split('-');
-  const code = languageFromOdf(language, country);
+  const code = codeForTag(main);
   if (!code) warnings.add(WARN.noDictionary(main));
   return { language: code ?? NO_LANGUAGE, main, other };
 }
@@ -1874,6 +1873,8 @@ function styleText(ctx: Ctx, id: string | null, own = false): TextProps {
     const run = ctx.styles.styleOwn(id), t = runTextProps(run.fontTheme ? themed(run, ctx) : run);
     if (run.kernHalfPt == null) delete t.kerning;
     if (run.color === AUTO_COLOR) t.color = AUTO_COLOR;
+    if (run.lang) t.lang = run.lang;
+    if (run.langEastAsia) t.langAsian = run.langEastAsia;
     return Object.assign(t, boxTextProps(run));
   }
   // A paragraph style naming no font uses the document's theme (minorHAnsi for body,
@@ -3069,10 +3070,10 @@ function runMarksOf(r: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockDefa
     ? { ...blockDefaults(themed(mergeRunProps(defaults.base, styleRun), ctx), null, defaults.boldByDefault), ...(styleRun.sizeHalfPt == null ? { fontSizePt: defaults.fontSizePt } : {}), shadeBold: defaults.shadeBold, statesLook: defaults.statesLook, ...(defaults.statesLook && !styleRun.font && !styleRun.fontTheme ? { fonts: defaults.fonts } : {}), lang: styleRun.lang ?? defaults.lang, langAsian: styleRun.langEastAsia ?? defaults.langAsian, langComplex: styleRun.langBidi ?? defaults.langComplex, eastAsian: layerEastAsian(defaults.eastAsian, styleRun), box: runBoxOf(styleRun, defaults.box) }
     : defaults;
   const props = mergeRunProps(mergeRunProps(baseRun, styleRun), own);
-  // A run's language is inherited unless its own properties name one: the document
-  // default must not become a mark inside a paragraph in another language.
-  props.lang = own.lang ?? styleRun.lang ?? runDefaults.lang ?? undefined;
-  props.langEastAsia = own.langEastAsia ?? styleRun.langEastAsia ?? runDefaults.langAsian ?? undefined;
+  // A run names its language or has its style's; the paragraph mark's, which the block
+  // carries (runDefaults), says nothing about it.
+  props.lang ??= runDefaults.lang ?? undefined;
+  props.langEastAsia ??= runDefaults.langAsian ?? undefined;
   // No font resolved anywhere: fall back to the document's own theme (not the editor
   // default) — Word's implicit default is the minor font for body text, the major one
   // for headings.

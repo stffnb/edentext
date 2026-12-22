@@ -35,7 +35,7 @@ import { cellFormatCode, isCellFormat } from '../utils/cellFormat';
 import { rtlRunFlags } from '../utils/bidi';
 import { cellRawKeys, currentTableRaw, movedFrameRaw, normalizeTableRaw, rowRawKeys, tableRawKeys, tableRawXml, type TableRawEl } from '../utils/docxTableRaw';
 import { isSymbolFont, markedPieces, symbolOf, type SymbolRef } from '../utils/symbolFonts';
-import { cjkDocFont, langSlot, tagFromOdf, type ExportLanguage } from '../storage/documentLanguage';
+import { cjkDocFont, langSlot, tagOfOdf, type ExportLanguage } from '../storage/documentLanguage';
 import { DEFAULT_MARGINS, gutterEdge, gutterOf, type PageMargins } from '../storage/pageMargins';
 import type { Orientation } from '../storage/pageOrientation';
 import type { RecordLock } from '../storage/trackChanges.svelte';
@@ -1957,7 +1957,7 @@ function txbxRunPropsXml(marks: TiptapNode['marks'] = [], blockLangs: unknown[] 
   else if (markPresent(marks, 'subscript')) parts.push('<w:vertAlign w:val="subscript"/>');
   if (rtl) parts.push('<w:rtl/>');
   // Last in CT_RPr's order, and the only place Word reads a run's language from.
-  const lang = langXml(...blockLangs, ts?.attrs?.lang, ts?.attrs?.langAsian);
+  const lang = langXml(stated.lang ? null : blockLangs[0], stated.langAsian ? null : blockLangs[1], ts?.attrs?.lang, ts?.attrs?.langAsian);
   if (lang) parts.push(lang);
   if (w14) parts.push(w14);
   const change = marks.find((m) => m.type === 'formatChange')?.attrs;
@@ -5596,6 +5596,8 @@ function runPropsOf(t: TextProps, shown = t.highlight): Writable<IRunStyleProper
   const run: Writable<IRunStylePropertiesOptions> = {};
   const font = fontPair(t.fontFamily, t.fontFamilyAsian, screenToDoc);
   if (font) run.font = font;
+  const language = langProp(t.lang, t.langAsian);
+  if (language) run.language = language;
   if (t.fontSizePt != null) run.size = Math.round(t.fontSizePt * 2);
   if (t.letterSpacingPt != null) run.characterSpacing = docxSpacing(t.letterSpacingPt);
   // Only a state the style states: unset, its runs keep the paragraph's kerning.
@@ -5764,7 +5766,7 @@ const FACTORY_SLOTS: Record<string, string> = {
 function buildStyles(sheet: StyleSheet, language?: ExportLanguage | null) {
   const run: Writable<IRunStylePropertiesOptions> = { font: DOC_FONT, size: 24 };
   if (language) {
-    const tag = tagFromOdf(language.language, language.country);
+    const tag = tagOfOdf(language);
     run.language = langProp(language.other, tag);
     // A plain font name reaches all four w:rFonts slots, east-asian included, which would
     // make Times New Roman the default for every Han run that names no asian font.

@@ -13,7 +13,7 @@ import { symbolFontsToMarks } from '../utils/symbolFonts';
 import { emptyMarkRun, marksBeyond, markSizeOf, ownMarkRun } from '../utils/markRun';
 import { eastAsianFromOdf, type EastAsianProps } from '../utils/eastAsianLayout';
 import { StyleResolver, type OdfColumns, NS, WATERMARK_NAME, lengthToPt, lengthToCm, layerTextProps, collectProps, langTagsOfProps, type PropMap } from './styleResolver';
-import { cjkDocFont, odfFromTag, tagFromOdf } from '../storage/documentLanguage';
+import { cjkDocFont, odfFromTag } from '../storage/documentLanguage';
 import { ASIAN_SCRIPT_RE, COMPLEX_SCRIPT_RE } from '../utils/script';
 import { GENERATOR, ODF_LOOK_ATTRS, normalizeColor, labelledItems } from '../export/odt';
 import { AUTO_COLOR } from '../utils/color';
@@ -60,7 +60,7 @@ import type { EditRestriction, RestrictionMode } from '../storage/editRestrictio
 import type { SpacingModel } from '../storage/spacingModel';
 import { pageDimsCm, type PageFormat } from '../storage/pageFormat';
 import { isWordAttrs } from '../storage/docxProtection';
-import { languageFromOdf, NO_LANGUAGE, type DocumentLanguage } from '../storage/documentLanguage';
+import { codeForTag, LANG_ATTRS, NO_LANGUAGE, type DocumentLanguage } from '../storage/documentLanguage';
 import { hfIsEmpty, type HfDistances, type HfDoc, type HfFrame, type HfFrames, type HfSet, type HfZoneKey } from '../storage/headerFooter';
 import { NOTE_FONT_SIZE_PT, NOTE_INDENT_CM, type NoteKind, type NoteNumFormat, type NoteSettings } from '../storage/noteSettings';
 import { noteIndentPair, noteParaAttrs } from '../utils/noteParagraph';
@@ -1608,7 +1608,7 @@ export function importOdt(bytes: Uint8Array, convertedImages: ConvertedImages = 
   const odfLang = docLangs.main ? odfFromTag(docLangs.main) : null;
   let language: DocumentLanguage | null = null;
   if (odfLang) {
-    const code = languageFromOdf(odfLang.language, odfLang.country || undefined);
+    const code = codeForTag(docLangs.main!);
     if (code) {
       language = code;
     } else {
@@ -2778,7 +2778,11 @@ function collectStyleSheet(resolver: StyleResolver, ctx: Ctx): StyleSheet {
   }
   // A character style keeps its named parents short of a property-less root ("Default
   // Paragraph Font"): each holds what differs from the one above.
-  const isCharParent = (n: string) => Object.keys(charTextProps(resolver.spanTextProps(n), resolver)).length > 0;
+  const charStyleProps = (n: string): TextProps => {
+    const props = resolver.spanTextProps(n), { west, asian } = langTagsOfProps(props);
+    return { ...charTextProps(props, resolver), ...(west ? { lang: west } : {}), ...(asian ? { langAsian: asian } : {}) };
+  };
+  const isCharParent = (n: string) => Object.keys(charStyleProps(n)).length > 0;
   const charKeep = new Set<string>();
   const charRoots = new Set(ctx.usedCharStyles);
   for (const [odfName, name] of ctx.charStyleNames) if (sheet.character[name] || !isProductStyle('character', name)) charRoots.add(odfName);
@@ -2793,11 +2797,11 @@ function collectStyleSheet(resolver: StyleResolver, ctx: Ctx): StyleSheet {
     const builtin = sheet.character[name];
     const parentOdf = resolver.styleParent(odfName, 'text');
     const parent = parentOdf && charKeep.has(parentOdf) ? ctx.charStyleNames.get(parentOdf) ?? parentOdf : null;
-    const own = charTextProps(resolver.spanTextProps(odfName), resolver);
+    const own = charStyleProps(odfName);
     sheet.character[name] = {
       name, parent: parent !== name ? parent : null, next: null, builtin: builtin?.builtin,
       ...(resolver.isHiddenStyle(odfName, 'text') && !builtin && !ctx.usedCharStyles.has(odfName) ? { hidden: true } : {}),
-      para: {}, text: parent ? ownProps(own, charTextProps(resolver.spanTextProps(parentOdf), resolver)) : own,
+      para: {}, text: parent ? ownProps(own, charStyleProps(parentOdf!)) : own,
     };
   }
   const loose = [...resolver.namedListStyles()].filter((n) => {
@@ -2932,8 +2936,11 @@ function charDefaults(ctx: Ctx, base: BlockDefaults, odfName: string): BlockDefa
   const asianFonts = withFont(base.asianFonts, ctx.resolver.asianFontOf(props));
   const weight = props['fo:font-weight'];
   const fontStyle = props['fo:font-style'];
+  const langs = langTagsOfProps(props);
   return {
     ...base,
+    lang: langs.west ?? base.lang,
+    langAsian: langs.asian ?? base.langAsian,
     fontSizePt: lengthToPt(props['fo:font-size']) ?? base.fontSizePt,
     boldByDefault: weight ? weight === 'bold' || parseInt(weight, 10) >= 600 : base.boldByDefault,
     fonts,
@@ -4434,10 +4441,11 @@ function scriptProps(text: string, props: PropMap): PropMap {
   }
   // Complex-script text is in the complex language, never in the western one beside it.
   if (suffix === '-complex') {
-    delete out['fo:language'];
-    delete out['fo:country'];
-    if (props['style:language-complex']) out['fo:language'] = props['style:language-complex'];
-    if (props['style:country-complex']) out['fo:country'] = props['style:country-complex'];
+    LANG_ATTRS.west.forEach((name, i) => {
+      const value = props[LANG_ATTRS.complex[i]];
+      if (value) out[name] = value;
+      else delete out[name];
+    });
   }
   return out;
 }
