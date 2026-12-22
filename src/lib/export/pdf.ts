@@ -233,8 +233,8 @@ function multilevelRoot(ol: HTMLElement, root: HTMLElement): HTMLElement | null 
   for (let e: HTMLElement | null = ol; e && e !== root; e = e.parentElement) {
     if (e.tagName !== 'OL') continue;
     const style = e.getAttribute('data-eff-list-style');
-    // A level showing no number leaves the chain through it unbroken.
-    if (style === NO_NUMBER && found && !e.hasAttribute('data-chain-top')) continue;
+    // A level showing no number leaves the chain through it unbroken, and may start it.
+    if (style === NO_NUMBER && found && !e.hasAttribute('data-chain-top')) { found = e; continue; }
     if (style !== 'multilevel') {
       if (found && e.hasAttribute('data-chain-top')) found = e;
       break;

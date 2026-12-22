@@ -169,17 +169,21 @@
   const levelMarker = listLevelMarker;
 
   // A number level's label as a format with `#` for the number, and back; the type's own
-  // suffix and no prefix stay unset, so a plain level keeps no affixes.
+  // suffix and no prefix stay unset, so a plain level keeps no affixes. A level without a
+  // number has none in its format; a `#` put there makes it count in digits.
   function levelFormat(def: ListLevelStyle): string {
     const { prefix, suffix } = numAffixes(def, orderedTypeDef(def.numType ?? 'decimal'));
-    return `${prefix}#${suffix}`;
+    return prefix + (def.numType === NO_NUMBER ? '' : '#') + suffix;
   }
   function setLevelFormat(def: ListLevelStyle, raw: string) {
     const i = raw.indexOf('#');
+    const fixed = def.numType === NO_NUMBER;
+    if (fixed && i < 0) return editLevel({ numPrefix: raw || undefined, numSuffix: undefined });
     if (i < 0 || raw.indexOf('#', i + 1) >= 0) return;
     const prefix = raw.slice(0, i);
     const suffix = raw.slice(i + 1);
-    editLevel({ numPrefix: prefix || undefined, numSuffix: suffix === orderedTypeDef(def.numType ?? 'decimal').numSuffix ? undefined : suffix });
+    const numType = fixed ? 'decimal' : def.numType;
+    editLevel({ ...(fixed ? { numType } : {}), numPrefix: prefix || undefined, numSuffix: suffix === orderedTypeDef(numType ?? 'decimal').numSuffix ? undefined : suffix });
   }
 
   // ---- chapter numbering: one document-wide definition, a level at a time.
@@ -734,11 +738,11 @@
 
           <div class="row">
             <label>{t().styles.outline.before}
-              <input type="text" value={oLevel.prefix} disabled={oLevel.format === 'none'}
+              <input type="text" value={oLevel.prefix} disabled={!showsLabel(oLevel)}
                 onchange={(e) => editOutline({ prefix: e.currentTarget.value })} />
             </label>
             <label>{t().styles.outline.after}
-              <input type="text" value={oLevel.suffix} disabled={oLevel.format === 'none'}
+              <input type="text" value={oLevel.suffix} disabled={!showsLabel(oLevel)}
                 onchange={(e) => editOutline({ suffix: e.currentTarget.value })} />
             </label>
           </div>
@@ -751,7 +755,7 @@
             </label>
             <label>{withUnit(t().styles.outline.indent)}
               <input type="number" {...lengthAttrs(oLevel.indentCm, 0, 10)}
-                placeholder="0" disabled={oLevel.format === 'none'}
+                placeholder="0" disabled={!showsLabel(oLevel)}
                 onchange={(e) => outlineIndent(len(e.currentTarget.value))} />
             </label>
           </div>
@@ -817,6 +821,7 @@
                   disabled={!!lStyle.multilevel}
                   onchange={(e) => editLevel({ numType: e.currentTarget.value as ListLevelStyle['numType'], ...(lLevel.numType === NO_NUMBER ? { numPrefix: undefined, numSuffix: undefined } : {}) })}
                 >
+                  {#if lLevel.numType === NO_NUMBER}<option value={NO_NUMBER}>{t().styles.outline.none}</option>{/if}
                   {#each orderedTypesFor(scripts, lLevel.numType, true).filter((o) => !o.multilevel) as o}
                     <option value={o.key}>{sampleDir(o) === 'ltr' ? `${ltrIsland(o.preview)} — ${ltrIsland(o.label)}` : `${o.preview} — ${o.label}`}</option>
                   {/each}

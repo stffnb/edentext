@@ -167,6 +167,8 @@ whole chain ("1.1" as against the default "1.1."), which a newly indented sub-li
 `numPrefix`, `chainTop: 'none'` on top of a chain, `displayLevels: 0` for a chapter; they still count. ODF
 writes an empty `style:num-format`; in a chain, where the level has to count, `1` with a `loext:num-list-format` holding
 only the text, as LibreOffice does. Other ODF readers show that level's number behind the text.
+Number Format and the style manager show such a label without a `#`; one typed in makes the level count in digits. Picking
+a numbering drops the text, and over a named style stays explicit.
 
 ## Load styles from a file
 

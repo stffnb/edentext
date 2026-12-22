@@ -7,7 +7,7 @@ import type { ResolvedPos } from '@tiptap/pm/model';
 import { childCycle, defaultOrderedTypeAt, NO_NUMBER, orderedTypeAttrAt, orderedTypeDef, ROOT_ORDERED_CYCLE, type OrderedCycle, type OrderedListType } from '../../utils/orderedListTypes';
 import { decimalOutline, MAX_OUTLINE_LEVELS, outlineIsEmpty, type OutlineNumbering } from '../../styles/outlineNumbering';
 import { inNote } from './notes';
-import { cssString, keepingListBelow } from './listStyle';
+import { cssString, keepingListBelow, listStyleNameAt } from './listStyle';
 
 declare module '@tiptap/core' {
   interface Commands<ReturnType> {
@@ -191,10 +191,10 @@ export const OrderedList = OrderedListBase.extend<{ headingNumbering: HeadingNum
           const node = $from.node(target);
           const pos = $from.before(target);
           // Inside a multilevel chain an explicit style must stay explicit even if
-          // it matches the depth default — null would re-join the chain.
+          // it matches the depth default — null would re-join the chain, or the list style.
           const inChain = target !== ctx.outermost && $from.node(ctx.outermost).attrs.listStyleType === 'multilevel';
           const value = key === 'multilevel' ? 'multilevel'
-            : inChain ? key
+            : inChain || listStyleNameAt(state) ? key
             : orderedTypeAttrAt(key, baseCycleAt($from, target));
           // The text of a level without a number was its whole label.
           const fixed = node.attrs.listStyleType === NO_NUMBER || node.attrs.chainTop === NO_NUMBER;
