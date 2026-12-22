@@ -131,6 +131,7 @@ type Ctx = {
   usedListStyles: Map<number, string>; // numId → the named numbering style it links to
   // Text width (cm) of the file's page setup; a table's margins are relative to it.
   contentWidthCm: number;
+  framedTable?: Element; // the floating table last put in a frame of its own width
   // Text width (cm) of the cell being converted: what a table nested in it measures against.
   cellWidthCm?: number;
   // Left page margin (cm), the origin a page-relative frame offset is measured against.
@@ -5424,6 +5425,7 @@ function floatingTableBox(tbl: Element, ctx: Ctx): Node | null {
   // The table fills its frame, so what margins it declares are measured against that.
   ctx.contentWidthCm = widthCm;
   let table: Node | null;
+  ctx.framedTable = tbl;
   try { table = convertTable(tbl, ctx); } finally { ctx.contentWidthCm = outerCm; }
   if (!table) return null;
   const xCm = twipToCm(intAttr(pos, W, 'tblpX') ?? 0);
@@ -5795,8 +5797,9 @@ function tableMargins(tbl: Element, weights: number[] | null, ctx: Ctx, leftPadC
   const jc = jcEl ? wVal(jcEl) : null;
   const declared = dxa(fc(tblPr, 'tblW'));
   const pct = tblWidthFraction(fc(tblPr, 'tblW'));
+  // A floating table's frame has taken the share already.
   const width = pct != null
-    ? content * pct
+    ? content * (ctx.framedTable === tbl ? 1 : pct)
     : declared && declared > 0
       ? twipToCm(declared)
       : weights ? twipToCm(weights.reduce((a, b) => a + b, 0)) : null;

@@ -22,6 +22,13 @@ const FILE = docxOf(`<w:tbl><w:tblPr><w:tblW w:w="6000" w:type="dxa"/></w:tblPr>
 const KEPT = ['w:tblPrEx>', 'w:gridAfter w:val="1"', 'w:wAfter ', 'w:jc w:val="center"', 'w:insideH w:val="single" w:sz="4"', 'w:val="pct25"',
   'w:val="tbRlV"', 'w:val="both"', 'w:hideMark/', 'w:tblCellSpacing w:w="20"', 'w:hidden/'];
 
+const TABLE = docxOf(`<w:tbl><w:tblPr><w:tblpPr w:leftFromText="141" w:rightFromText="141" w:vertAnchor="margin" w:horzAnchor="page" w:tblpXSpec="center" w:tblpYSpec="bottom"/>
+  <w:tblOverlap w:val="never"/><w:tblW w:w="2500" w:type="pct"/><w:tblCellSpacing w:w="30" w:type="dxa"/><w:shd w:val="pct10" w:color="auto" w:fill="FFFF00"/></w:tblPr>
+  <w:tblGrid><w:gridCol w:w="2000"/><w:gridCol w:w="2000"/></w:tblGrid>
+  <w:tr>${tc('x', '<w:shd w:val="clear" w:color="auto" w:fill="00FFFF"/>')}${tc('y', '<w:shd w:val="clear" w:color="auto" w:fill="00FFFF"/>')}</w:tr></w:tbl><w:p><w:r><w:t>z</w:t></w:r></w:p>
+  <w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134" w:header="709" w:footer="709" w:gutter="0"/></w:sectPr>`);
+
+globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} } as never;
 let editor: Editor;
 const open = (bytes: Uint8Array) => {
   editor = new Editor({ element: document.createElement('div'), extensions, content: importDocx(bytes).content as never });
@@ -70,6 +77,11 @@ describe('table properties the editor does not draw', () => {
       const xml = xmlOf(await save());
       expect([at, count(xml, '<w:hidden'), count(xml, '<w:gridAfter'), count(xml, '<w:tc>')]).toEqual([at, 1, 1, cells]);
     }
+  });
+
+  it('measure a floating table by its share of the text once', () => {
+    open(TABLE);
+    editor.state.doc.descendants((n) => { if (n.type.name === 'table') expect(n.attrs.marginRight).toBe(0); });
   });
 
   it('take only listed names and plain values', () => {
