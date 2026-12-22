@@ -1385,7 +1385,7 @@ function sectionPages(host: HTMLElement, o: PrintPdfOptions, strip: number): str
     const head = sectionOpenerEl(el);
     if (head && index < sets.length) {
       const set = sets[index++];
-      const own = paperOf(set), rtl = set.rtl ?? o.rtl === true;
+      const own = paperOf(set), rtl = o.rtl === true;
       const breaks = head.dataset.pageBreakBefore === 'page' || el.dataset.pageBreakBefore === 'page';
       if (breaks || own.size !== paper.size || own.margin !== paper.margin) {
         name = `section${index}`;

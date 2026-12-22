@@ -332,10 +332,8 @@
     dom.style.overflowAnchor = 'none';
     return dom;
   }
-  // The direction of a section's zones: its own, else the document's.
-  const rtlOf = (section: number) => sets[section]?.rtl ?? pageRtl;
-  // A zone lies outside the body's host, so it takes the page's direction itself; set
-  // on change only, as the host's is (Editor.svelte pageDir).
+  // A zone lies outside the body's host, so it takes the document's direction itself, which a
+  // block's own `dir` is relative to in every section; set on change only (Editor.svelte pageDir).
   function pageDir(node: HTMLElement, rtl: boolean) {
     const set = (on: boolean) => node.setAttribute('dir', on ? 'rtl' : 'ltr');
     set(rtl);
@@ -1060,7 +1058,7 @@
 <div class="hf-measure" aria-hidden="true" bind:this={measureRoot}>
   {#each sets as set, i}
     {#each HF_ZONE_KEYS as key}
-      <div class="hf-zone hf-measure-box" use:pageDir={rtlOf(i)} style="width: {contentWidthOf(sectionFirstPage(i))}px;{frameVars(frameOf(i, key), key.startsWith('header'))}{measureVar(i, key)}">
+      <div class="hf-zone hf-measure-box" use:pageDir={pageRtl} style="width: {contentWidthOf(sectionFirstPage(i))}px;{frameVars(frameOf(i, key), key.startsWith('header'))}{measureVar(i, key)}">
         {#if setSig[i]?.[key]}
           <div use:staticZone={[`${i}:${key}`, set[key]]}></div>
         {/if}
@@ -1072,7 +1070,7 @@
     <div
       class="hf-zone hf-measure-box"
       data-filled={f.key}
-      use:pageDir={rtlOf(f.index)}
+      use:pageDir={pageRtl}
       style="width: {contentWidthOf(f.page)}px;{frameVars(frameOf(f.index, f.zoneKey), f.zone === 'header')}{measureVar(f.index, f.zoneKey)}"
       use:fillZone={[f.page, sig.includes('"pageCount"') ? numPages : 0, sources[f.id], sig.includes('"chapterField"') ? chapterStarts : null, f.zone, pageLabel(f.page), sourceVersion]}
     ></div>
@@ -1092,7 +1090,7 @@
           class="hf-zone hf-zone-bg hf-{zone}"
           class:hf-clipped={clipOf(zone, p) !== null}
           style={boxStyle(zb) + pageVar(zb, p) + pageFrameVars(zone, p)}
-          use:pageDir={rtlOf(sectionOf(p))}
+          use:pageDir={pageRtl}
           use:fillZone={[p, sig.includes('"pageCount"') ? numPages : 0, sources[id], sig.includes('"chapterField"') ? chapterStarts : null, zone, pageLabel(p), sourceVersion]}
         ></div>
       {/if}
@@ -1119,7 +1117,7 @@
           ondblclick={() => interactive && startEdit(zone, p)}
           role="button"
           tabindex="-1"
-          use:pageDir={rtlOf(sectionOf(p))}
+          use:pageDir={pageRtl}
           use:fillZone={[p, total, src, chapters, zone, pageLabel(p), sourceVersion]}
         ></div>
         {@const holder = zoneHolder(`hf:${id}`)}
@@ -1140,7 +1138,7 @@
     {@const box = activeZoneBox(hfActive, editingPage)}
     {@const index = sectionOf(editingPage)}
     {@const variant = variantFor(editingPage, index)}
-    <div class="hf-zone hf-{hfActive} hf-active" class:hf-clipped={clipOf(hfActive, editingPage) !== null} style={boxStyle(box) + pageVar(box, editingPage) + pageFrameVars(hfActive, editingPage) + ` --hf-tb-offset: ${-activeTrailingPx}px;`} use:pageDir={rtlOf(index)} bind:this={liveMount}></div>
+    <div class="hf-zone hf-{hfActive} hf-active" class:hf-clipped={clipOf(hfActive, editingPage) !== null} style={boxStyle(box) + pageVar(box, editingPage) + pageFrameVars(hfActive, editingPage) + ` --hf-tb-offset: ${-activeTrailingPx}px;`} use:pageDir={pageRtl} bind:this={liveMount}></div>
     <div class="hf-tag ui-dir" style="top: {box.top}px; left: {box.left}px;">
       {hfActive === 'header'
         ? (variant === 'first' ? t().hf.firstPageHeader : variant === 'even' ? t().hf.evenPageHeader : t().hf.headerLabel)
