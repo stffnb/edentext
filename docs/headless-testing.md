@@ -223,3 +223,5 @@ different block once an edit has reflowed the document. Two more from the DOM ru
 `focus()` lands on the next animation frame, so a key sent right after it is lost unless
 `document.activeElement` is awaited; and a page break before the empty last paragraph yields
 no page. Reproduce deterministically before touching any code.
+
+**DOCX coverage** (`tests/unit/docx-coverage.test.ts`, generator `tests/docxAudit.ts`): every WordprocessingML element and attribute of the vendored schema goes once through open and save; the table lists what is lost and why, so a loss fixed must leave it and a new one fails.
