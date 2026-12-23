@@ -520,6 +520,8 @@ export const WrapBothSides = Extension.create({
               .setMeta(FORCE_PAGE_RECALC, true)
               .setMeta(LAYOUT_ANSWER, true)
               .setMeta('addToHistory', false));
+            // Once more on what the browser made of it, which the page breaks may leave as it is.
+            schedule();
           };
           const schedule = () => {
             if (rafId !== null) cancelAnimationFrame(rafId);
