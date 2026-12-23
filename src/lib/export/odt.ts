@@ -15,7 +15,7 @@ import type { EditRestriction } from '../storage/editRestriction.svelte';
 import type { SpacingAtPageStart, SpacingModel } from '../storage/spacingModel';
 import { pageDimsCm, type PageFormat } from '../storage/pageFormat';
 import { DEFAULT_TAB_INTERVAL_CM } from '../storage/tabInterval';
-import { HF_DISTANCE_CM, HF_ZONE_KEYS, hfIsEmpty, leftMargins, type HfDoc, type HfFrame, type HfFrames, type HfSet, type HfZoneKey } from '../storage/headerFooter';
+import { HF_DISTANCE_CM, HF_ZONE_KEYS, hfIsEmpty, leftMargins, zonesInPlay, type HfDoc, type HfFrame, type HfFrames, type HfSet, type HfZoneKey } from '../storage/headerFooter';
 import { DEFAULT_NOTE_SETTINGS, ODF_CHICAGO, NOTE_FONT_SIZE_PT, NOTE_INDENT_CM, type NoteKind, type NoteNumFormat, type NoteSettings } from '../storage/noteSettings';
 import { noteParaAttrs } from '../utils/noteParagraph';
 import { docInfoAsForeign } from '../editor/extensions/docInfoField';
@@ -7859,7 +7859,7 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
   // Sections past the first get their own master page, which is where ODF keeps a
   // section's header/footer; the SEC-marked block points at it. The page decor goes
   // into every master's header after that, so the section pages show it too.
-  const withSections = applySectionMasterPages(applySectionText(withHf, looks, shownLines, tableMargins), (hf?.sections ?? []).map((s) => withBlankZones(s, docLook)), zoneXmlOf, margins, pageFormat, orientation,
+  const withSections = applySectionMasterPages(applySectionText(withHf, looks, shownLines, tableMargins), (hf?.sections ?? []).map((s) => withBlankZones(zonesInPlay(s), docLook)), zoneXmlOf, margins, pageFormat, orientation,
     { header: docZones.header, footer: docZones.footer }, { header: headerDist, footer: footerDist }, docLook, tableMargins);
   const withPages = applyPagesBorder(withSections, decor.border, margins.mirrored === true);
   const withWatermark = applyFoldMarksOdf(applyMarksOdf(hoistPageFramesOdf(withPages), looks, hf?.sections?.length ? hf.sections : [(hf ?? {}) as HfSet]), foldMarks);

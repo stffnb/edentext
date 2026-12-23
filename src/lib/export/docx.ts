@@ -44,7 +44,7 @@ import type { EditRestriction } from '../storage/editRestriction.svelte';
 import { pageDimsCm, formatDimsCm, type PageFormat } from '../storage/pageFormat';
 import { DEFAULT_TAB_INTERVAL_CM } from '../storage/tabInterval';
 import type { SpacingAtPageStart, SpacingModel } from '../storage/spacingModel';
-import { HF_DISTANCE_CM, HF_ZONE_KEYS, hfIsEmpty, leftMargins, type HfDoc, type HfSet } from '../storage/headerFooter';
+import { HF_DISTANCE_CM, HF_ZONE_KEYS, hfIsEmpty, leftMargins, sameDoc, type HfDoc, type HfSet } from '../storage/headerFooter';
 import { DEFAULT_NOTE_SETTINGS, type NoteKind, type NoteNumFormat, type NoteSettings } from '../storage/noteSettings';
 import { noteMarkHangs, noteParaAttrs, ownNoteIndent, NOTE_HANG_CM } from '../utils/noteParagraph';
 import { docxSeqName, indexSeqCategory, seqCategoryOf, stampSeqNames } from '../editor/extensions/caption';
@@ -6237,16 +6237,16 @@ export async function buildDocx(
   docZoneLists = [];
   // Fresh instances per section (Word's per-sectPr references, i.e. no "Link to
   // Previous"). A first-page variant rides `first:` and is activated by titlePage below.
+  // A watermark (and the fold marks) lives in a header part, so every page variant
+  // needs one — empty where the zone has no text — for the post-passes to inject
+  // into; a variant without its own part would blank the decor on those pages.
+  const decorated = foldMarks || looks.some((l) => hasMark(l.marks));
   const mkHeaders = (i: number) => {
     const s = setAt(i);
     // Odd/even is the document's setting: a section not asking for it repeats its
     // running zone on even pages, so that is what its even part holds.
     const d = zone(s.header), f = s.differentFirstPage ? zone(s.headerFirst) : null,
       e = s.differentOddEven ? zone(s.headerEven) : differentOddEven ? d : null;
-    // A watermark (and the fold marks) lives in a header part, so every page variant
-    // needs one — empty where the zone has no text — for the post-passes to inject
-    // into; a variant without its own part would blank the decor on those pages.
-    const decorated = foldMarks || looks.some((l) => hasMark(l.marks));
     // A section after one showing a header says what it has, blank included: a zone naming
     // no part of its own is Word's "Link to Previous" and repeats the section above it.
     const spellOut = decorated || shownBefore(i, 'header') || blankAt(i, 'header');
@@ -6284,19 +6284,36 @@ export async function buildDocx(
   // A section linked to the one before names no part of that kind either, which is how
   // Word stores "Link to Previous" — where the parts it inherits are the zones it shows.
   const marksAt = (i: number) => (i > 0 ? setAt(i).marks : null) ?? docLook.marks;
-  const inherits = (i: number, zone: 'header' | 'footer') => {
-    const s = setAt(i), prev = setAt(i - 1);
+  const mayInherit = (i: number, zone: 'header' | 'footer') => {
+    const s = setAt(i);
     // Its watermarks ride the header too, so those that differ need parts of its own.
     return i > 0 && (zone === 'footer' || JSON.stringify(marksAt(i)) === JSON.stringify(marksAt(i - 1))) && i < hfSets.length && !!s[`${zone}Linked`]
-      && (!blankAt(i, zone) || blankAt(i - 1, zone))
-      && (!s.differentFirstPage || prev.differentFirstPage || hfIsEmpty(s[`${zone}First`]));
+      && (!blankAt(i, zone) || blankAt(i - 1, zone));
   };
+  // Of each kind the last part named counts, also past sections not showing that kind: a
+  // section whose first or even page shows something else than that names its own.
+  const inheriting = { header: new Set<number>(), footer: new Set<number>() };
+  for (const zone of ['header', 'footer'] as const) {
+    // undefined: no part yet, which leaves the marks no page of that kind to ride on.
+    let first: HfDoc | undefined, even: HfDoc | undefined;
+    const differs = (a: HfDoc, b: HfDoc | undefined) => (b === undefined && zone === 'header' && decorated)
+      || (!(hfIsEmpty(a) && hfIsEmpty(b ?? null)) && !sameDoc(a, b ?? null));
+    hfSets.forEach((s, i) => {
+      const ownEven = s.differentOddEven ? s[`${zone}Even`] : s[zone];
+      if (mayInherit(i, zone) && !(s.differentFirstPage && differs(s[`${zone}First`], first)) && !(differentOddEven && differs(ownEven, even))) {
+        inheriting[zone].add(i);
+        return;
+      }
+      if (s.differentFirstPage) first = s[`${zone}First`];
+      even = ownEven;
+    });
+  }
   const paperKey = (i: number) => {
     const s = setAt(i);
     return `${s.format ?? pageFormat}:${s.orientation ?? orientation}`;
   };
   const groupZones = groups.map((g, i) => (groups.findIndex((x) => x.section === g.section) === i
-    ? { headers: inherits(g.section, 'header') ? undefined : mkHeaders(g.section), footers: inherits(g.section, 'footer') ? undefined : mkFooters(g.section) }
+    ? { headers: inheriting.header.has(g.section) ? undefined : mkHeaders(g.section), footers: inheriting.footer.has(g.section) ? undefined : mkFooters(g.section) }
     : { headers: undefined, footers: undefined }));
   // Styles the zones name count as used, as the body's do.
   // A box's tables go after the body's last block, for applyTextBoxesDocx to move.

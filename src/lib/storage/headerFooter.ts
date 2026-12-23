@@ -129,7 +129,7 @@ export const leftMargins = (margins: PageMargins, sections?: readonly Pick<HfSet
   [margins, ...(sections ?? []).flatMap((s) => [s.margins, s.marginsFirst])].flatMap((m) => (m ? [m.left] : []));
 
 const LINKED_KEYS = [['headerLinked', ['header', 'headerFirst', 'headerEven']], ['footerLinked', ['footer', 'footerFirst', 'footerEven']]] as const;
-const sameDoc = (a: HfDoc, b: HfDoc) => a === b || JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+export const sameDoc = (a: HfDoc, b: HfDoc) => a === b || JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
 /** Every set, section 1 first, with each linked zone the previous section's; the same
  *  array where nothing differs, so an effect running it settles. */
@@ -152,6 +152,14 @@ export function linkZones(sets: HfSet[]): HfSet[] {
 export function zoneSource(sets: HfSet[], index: number, zone: HfZone): number {
   while (index > 0 && sets[index]?.[zone === 'header' ? 'headerLinked' : 'footerLinked']) index--;
   return index;
+}
+
+/** The set without the zones its switches hide, which it may hold for a later section. */
+export function zonesInPlay(s: HfSet): HfSet {
+  return {
+    ...s, ...(s.differentFirstPage ? {} : { headerFirst: null, footerFirst: null }),
+    ...(s.differentOddEven ? {} : { headerEven: null, footerEven: null }),
+  };
 }
 
 export function hfSetIsEmpty(s: HfSet): boolean {

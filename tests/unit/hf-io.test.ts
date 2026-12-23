@@ -230,6 +230,63 @@ describe('per-section header/footer', () => {
 // A header logo placed against the page keeps its place through both formats: the
 // importers keep x against the text column and y against the page top (or the body top
 // where it is measured from there), and both exporters write that pair back.
+// A section without a header of a kind shows the last one a section before it named, also
+// past sections that show none of that kind. Read off the file by that rule, before and after
+// saving, and off the sets in between. T: a first page of its own; d, f, e: the headers named.
+describe('headers inherited over several sections', () => {
+  const KINDS = { d: 'default', f: 'first', e: 'even' } as const;
+  const shownIn = (bytes: Uint8Array) => {
+    const files = unzipSync(bytes), text = (path: string) => strFromU8(files[path] ?? new Uint8Array());
+    const evens = /<w:evenAndOddHeaders\/>/.test(text('word/settings.xml'));
+    const rels = text('word/_rels/document.xml.rels'), named: Record<string, string> = {};
+    return (text('word/document.xml').match(/<w:sectPr\b[\s\S]*?<\/w:sectPr>/g) ?? []).map((sect) => {
+      for (const [ref] of sect.matchAll(/<w:headerReference\b[^>]*>/g)) {
+        const id = /r:id="([^"]*)"/.exec(ref)![1], rel = [...rels.matchAll(/<Relationship\b[^>]*>/g)].find(([r]) => r.includes(`Id="${id}"`))![0];
+        named[/w:type="([^"]*)"/.exec(ref)![1]] = [...text(`word/${/Target="([^"]*)"/.exec(rel)![1]}`).matchAll(/<w:t\b[^>]*>([^<]*)/g)].map((m) => m[1]).join('');
+      }
+      const first = /<w:titlePg\/>/.test(sect);
+      return [named.default || '', first ? named.first || '' : null, evens ? named.even || '' : null];
+    });
+  };
+  const heldIn = (sets: HfSet[]) => sets.map((s) => [zoneOf(s.header), s.differentFirstPage ? zoneOf(s.headerFirst) : null, s.differentOddEven ? zoneOf(s.headerEven) : null]);
+  const zoneOf = (d: N) => d?.content?.[0]?.content?.map((n: N) => n.text ?? '').join('') ?? '';
+  const file = (sections: string[]) => {
+    const files: Record<string, string> = {}, rels: string[] = [];
+    const sects = sections.map((s, i) => `<w:sectPr>${(['d', 'f', 'e'] as const).filter((k) => s.includes(k)).map((k) => {
+      const id = `${k}${i + 1}`;
+      files[`word/${id}.xml`] = `<w:hdr xmlns:w="${W_NS}"><w:p><w:r><w:t>${id}</w:t></w:r></w:p></w:hdr>`;
+      rels.push(`<Relationship Id="${id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="${id}.xml"/>`);
+      return `<w:headerReference w:type="${KINDS[k]}" r:id="${id}"/>`;
+    }).join('')}<w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1417" w:right="1417" w:bottom="1134" w:left="1417" w:header="708" w:footer="708" w:gutter="0"/>${s.includes('T') ? '<w:titlePg/>' : ''}</w:sectPr>`);
+    files['word/_rels/document.xml.rels'] = `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${rels.join('')}</Relationships>`;
+    return docxOf(sects.map((x, i) => `<w:p>${i < sects.length - 1 ? `<w:pPr>${x}</w:pPr>` : ''}<w:r><w:t>Body ${i + 1}</w:t></w:r></w:p>${i < sects.length - 1 ? '' : x}`).join(''),
+      { files, ...(sections.some((s) => s.includes('e')) ? { settings: '<w:evenAndOddHeaders/>' } : {}) });
+  };
+  it.each([
+    ['T d f', 'd', 'T'], ['T d f', '', 'T'], ['T d f', 'T d', 'T'], ['T d f', 'f', 'T'], ['d f', 'd', 'T'], ['d f', '', 'T', ''],
+    ['T d', 'd', 'T d'], ['T d f', '', '', 'T'], ['d e', 'd', 'T'], ['T d f e', '', 'T e'],
+  ])('%s | %s | %s', async (...sections) => {
+    const given = file(sections), expected = shownIn(given), doc = importDocx(given);
+    const sets = linkZones(doc.hfSections);
+    expect(heldIn(sets)).toEqual(expected);
+    const zones = { ...hfOf(sets[0]), sections: sets, pageCount: 4 };
+    expect(shownIn(await buildDocx(doc.content, MARGINS, 'portrait', zones))).toEqual(expected);
+    expect(heldIn(linkZones(importOdt(await buildOdt(doc.content, MARGINS, 'portrait', zones)).hfSections))).toEqual(expected);
+  });
+  // The same rule on saving: a zone the editor shows blank, or one its own switch hides.
+  it.each<[string, Partial<HfSet>[]]>([
+    ['a blank first page past a section without one', [{ differentFirstPage: true, headerFirst: zone(p(t('F'))) }, {}, { differentFirstPage: true }]],
+    ['a first page switched off', [{ differentFirstPage: true, headerFirst: zone(p(t('F'))) }, { headerFirst: zone(p(t('F'))) }, {}]],
+    ['even pages switched off', [{ differentOddEven: true, headerEven: zone(p(t('E'))) }, { headerEven: zone(p(t('E'))) }]],
+  ])('saves %s', async (_name, own) => {
+    const sets = own.map((s, i): HfSet => ({ ...EMPTY_HF_SET, header: zone(p(t('H'))), ...s, ...(i ? { headerLinked: true } : {}) }));
+    const doc = zone(...sets.map((_, i) => ({ type: 'paragraph', attrs: i ? { sectionBreak: true } : {}, content: [t(`Body ${i}`)] })));
+    const saved = shownIn(await buildDocx(doc, MARGINS, 'portrait', { ...hfOf(sets[0]), sections: sets, pageCount: 4 }));
+    const evens = sets.some((s) => s.differentOddEven);
+    expect(saved).toEqual(heldIn(sets).map(([d, f, e]) => [d, f, evens ? e ?? d : null]));
+  });
+});
+
 describe('a header frame', () => {
   const PNG = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNwaDgAAAKEAYEml6crAAAAAElFTkSuQmCC'), (c) => c.charCodeAt(0));
   const REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
@@ -344,6 +401,7 @@ describe.each([
     ['a text and a picture', { default: picture }, { default: B }, {}, { header: h }],
     ['not on the title page', { default: A, first: none }, { default: A }, { ...first, header: h }, {}],
     ['only on the title page, no header', { default: none, first: A }, { default: none }, first, {}],
+    ['a title page only the linked second has', { default: A }, { default: A }, { header: h }, { ...first, header: h, headerLinked: true }],
     ['left pages of the second', { default: none }, { default: none, even: B }, even, { ...even, header: h, headerLinked: true }],
   ] as [string, N, N, Partial<HfSet>, Partial<HfSet>][])('%s', async (_case, one, two, setOne, setTwo) => {
     const doc: N = zone(p(t('One')), { type: 'paragraph', attrs: { sectionBreak: true, breakBefore: 'page' }, content: [t('Two')] });
