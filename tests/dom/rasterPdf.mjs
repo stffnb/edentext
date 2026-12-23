@@ -379,6 +379,20 @@ export async function checkVectorDecor({ page: tab, check }) {
   check(numbers.live.length >= 4 && numbers.live.length === numbers.printed.length
     && numbers.live.every((n, i) => n.every((v, j) => (j < 2 ? v === numbers.printed[i][j] : Math.abs(v - numbers.printed[i][j]) <= 2))),
   `the vector PDF numbers the lines the page numbers (${JSON.stringify(numbers)})`);
+
+  // Every column has its numbers at its own left, in the gap before a further one.
+  await tab.evaluate(() => document.querySelector('.tiptap').editor.commands.setContent({ type: 'doc', content: [
+    { type: 'columns', attrs: { count: 2, gapCm: 1 }, content: Array.from({ length: 6 }, () => ({ type: 'paragraph', content: [{ type: 'text', text: 'Lorem ipsum dolor sit amet. '.repeat(6) }] })) },
+    { type: 'paragraph', content: [{ type: 'text', text: 'After' }] },
+  ] }));
+  await settle(tab, true);
+  const columns = await tab.evaluate(() => {
+    const section = document.querySelector('.tiptap .columns-node').getBoundingClientRect(), k = section.width / document.querySelector('.tiptap .columns-node').offsetWidth;
+    const second = (section.width + 37.8 * k) / 2;
+    return [...document.querySelectorAll('.line-number')].map((n) => { const r = n.getBoundingClientRect(), x = section.left + second; return r.right <= section.left ? 0 : r.right <= x && r.left >= x - 37.8 * k ? 1 : -1; });
+  });
+  const inPrint = [...(await vectorHtml(tab)).matchAll(/class="print-line-number"/g)].length;
+  check(columns.join('').match(/^0+1+$/) && inPrint === columns.length, `each column's line numbers stand at its own left (${columns}; ${inPrint} in the vector PDF)`);
 }
 
 // RTF carries each formula's picture for a reader without RTF math (`\mmathPict`): the
