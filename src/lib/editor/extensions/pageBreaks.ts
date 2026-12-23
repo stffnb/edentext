@@ -3486,8 +3486,10 @@ export const PageBreaks = Extension.create({
               // boundary sends the notes below the split to the next page.
               for (const anchor of leaf.refs ?? []) {
                 let shift = shiftAtLeafTop;
-                for (const br of applied) if (br.at <= anchor.dy + 0.5) shift += br.height;
-                const landed = grid.pageAt(leaf.naturalTop + anchor.dy + shift);
+                // A raised number in the first line can reach above its block's top.
+                const dy = Math.max(0, anchor.dy);
+                for (const br of applied) if (br.at <= dy + 0.5) shift += br.height;
+                const landed = grid.pageAt(leaf.naturalTop + dy + shift);
                 anchorPages.set(anchor.id, landed);
                 const h = noteHeights.get(anchor.id);
                 if (h !== undefined) claimed.set(landed, (claimed.get(landed) ?? 0) + h);

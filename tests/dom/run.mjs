@@ -1023,7 +1023,7 @@ try {
 
     // A footnote anchored in a table cell goes to its anchor's page, and every note ends above
     // that page's footer, one below the other.
-    const NOTE_IDS = ['n1', 'n2', 'n3', 'n4', 'n5', 'n6'];
+    const NOTE_IDS = ['n1', 'n2', 'n3', 'n4', 'n5', 'n6', 'n7'];
     await page.evaluate(([d, f]) => {
       localStorage.setItem('edentext-doc', JSON.stringify(d));
       localStorage.setItem('edentext-footer', JSON.stringify(f));
@@ -1042,6 +1042,8 @@ try {
       { ...block(words('broken para')), attrs: { breakBefore: 'page' } },
       { type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell',
         content: [block(words('cell after break'), { type: 'noteRef', attrs: { id: 'n6', kind: 'footnote' } })] }] }] },
+      // In tight lines the number reaches above its block's top.
+      { ...block(words('tight'), { type: 'noteRef', attrs: { id: 'n7', kind: 'footnote' } }), attrs: { breakBefore: 'page', lineHeight: '8pt' } },
       block(words('end')),
       { type: 'noteSection', content: NOTE_IDS.map((id) => ({ type: 'note', attrs: { id, kind: 'footnote' }, content: [words(`note ${id}`)] })) },
     ] }, tallFooter]);
