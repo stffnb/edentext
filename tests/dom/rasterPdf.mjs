@@ -145,7 +145,7 @@ export async function checkRasterPdf({ page: tab, check }) {
 }
 
 // The vector PDF's print page, as the export dialog hands it to the engine.
-async function vectorHtml(tab) {
+export async function vectorHtml(tab) {
   await tab.evaluate(() => { window.__printHtml = null; window.__edentextPrintSink = (h) => { window.__printHtml = h; }; });
   await tab.click('.ribbon-tab-file');
   await tab.click('[data-cmd="export"]'); await tab.click('dialog[open] [data-format="pdf"]'); await tab.click('dialog[open] [data-export]');
