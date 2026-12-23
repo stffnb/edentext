@@ -5,7 +5,7 @@
 // style does not. A table whose cells would not read back the same keeps all it states.
 
 import {
-  cellBorderSide, cellMarginsCm, condAreasFor, condFill, docxBorderAttr, docxLookFlags, fc, shadingFill, sideEl,
+  cellBorderSide, cellMarginsCm, cellVAlign, condAreasFor, condFill, docxBorderAttr, docxLookFlags, fc, shadingFill, sideEl,
   type CellSide, type CondArea, type GridBox,
 } from '../import/docxTableAreas';
 import { applyTabs, DocxStyles, mergeRunProps, parseRunProps, readSpacing, W, wVal, type ParaSpacing, type RunProps } from '../import/docxStyles';
@@ -422,7 +422,7 @@ class Linker {
     }
   }
 
-  private cell(part: Part, tcPr: Tag | undefined, styleId: string, tableEls: Element[], table: GridBox, areas: CondArea[], box: GridBox, edits: Edit[]): void {
+  private cell(part: Part, tcPr: Tag | undefined, styleId: string, tableEls: Element[], table: GridBox, areas: CondArea[], box: GridBox, covered: boolean, edits: Edit[]): void {
     const props = propsOf(textOf(part, tcPr));
     const own = (name: string) => props.find((p) => p.name === `w:${name}`)?.xml ?? '';
     const linked = (el: Element | null, from: Element | null) => !themeAttrs(attrXml(el)) || themeAttrs(attrXml(el)) === themeAttrs(attrXml(from));
@@ -438,13 +438,17 @@ class Linker {
       const keep = Array.from(kept.children).map((el) => `<w:${el.localName}${attrXml(el)}/>`).join('');
       if (keep) place(props, 'tcBorders', `<w:tcBorders>${keep}</w:tcBorders>`, TCPR_ORDER); else props.splice(props.findIndex((p) => p.name === 'w:tcBorders'), 1);
     }
-    const shd = this.el(part, own('shd')), styleShd = this.styles.tableCellShading(styleId);
+    const shd = this.el(part, own('shd')), styleShd = this.styles.tableCellProp(styleId, 'shd');
     const gives = condFill(areas, shadingFill(styleShd));
     if (!shd) { if (gives) place(props, 'shd', '<w:shd w:val="clear" w:color="auto" w:fill="auto"/>', TCPR_ORDER); }
     else if (shadingFill(shd) === gives && wVal(shd) === 'clear' && !/^(?!auto)./.test(shd.getAttributeNS(W, 'color') ?? 'auto')) {
       const from = [...areas.map((a) => fc(fc(a.el, 'tcPr'), 'shd')).reverse(), styleShd].find(Boolean) ?? null;
       if (linked(shd, from)) props.splice(props.findIndex((p) => p.name === 'w:shd'), 1);
     }
+    const styleVAlign = this.styles.tableCellProp(styleId, 'vAlign'), stands = cellVAlign(null, areas, styleVAlign), vAlign = this.el(part, own('vAlign'));
+    if (covered) { /* said by the cell its merge begins in */ }
+    else if (cellVAlign(vAlign, [], null) !== stands) { if (!vAlign) place(props, 'vAlign', '<w:vAlign w:val="top"/>', TCPR_ORDER); }
+    else if (vAlign && stands) props.splice(props.findIndex((p) => p.name === 'w:vAlign'), 1);
     const now = wrap('w:tcPr', props);
     if (tcPr && now !== textOf(part, tcPr)) edits.push({ start: tcPr.start, end: tcPr.end, text: now });
   }
@@ -499,7 +503,7 @@ class Linker {
           at = { box, areas: conds.size ? condAreasFor(conds, flags, band, box, rows.length, cols) : [] };
         }
         above.set(c.col, at);
-        this.cell(part, c.tcPr, styleId, tableEls, { row: 0, col: r.lead, rowEnd: rows.length, colEnd: r.end }, at.areas, at.box, edits);
+        this.cell(part, c.tcPr, styleId, tableEls, { row: 0, col: r.lead, rowEnd: rows.length, colEnd: r.end }, at.areas, at.box, c.merge === 'continue', edits);
         if (c.merge !== 'continue') this.text(part, c.tc.kids.filter((k) => k.name !== 'w:tcPr'), this.view(styleId, at.areas), edits);
       }
     });

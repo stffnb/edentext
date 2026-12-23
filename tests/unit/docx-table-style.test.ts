@@ -102,6 +102,29 @@ describe('the table style of an opened DOCX table', () => {
     expect(after).toEqual(before);
   });
 
+  it('sets the text in the height of its cells, by its areas and the style it is based on', async () => {
+    const at = (v: string) => `<w:vAlign w:val="${v}"/>`;
+    const styles = STYLES.replace('</w:tblPr></w:style><w:style w:type="table" w:customStyle="1"', `</w:tblPr><w:tcPr>${at('bottom')}</w:tcPr></w:style><w:style w:type="table" w:customStyle="1"`)
+      .replace('4F81BD" w:themeFill="accent1"/>', (m) => m + at('center'));
+    // The first cell states the top, the third the bottom itself.
+    let n = 0;
+    const own = table(4, 3, 2400).replace(/<\/w:tcPr>/g, (m) => (++n === 1 ? at('top') : n === 3 ? at('bottom') : '') + m);
+    const file = docxOf(`${own}<w:p/><w:sectPr/>`, { styles });
+    const read = (e: Editor) => { const out: unknown[] = []; e.state.doc.descendants((c) => { if (c.type.name === 'tableCell') out.push(c.attrs.verticalAlign ?? 'top'); }); return out; };
+    let first: unknown[] = [], after: unknown[] = [], again: unknown[] = [];
+    const saved = await openAndSave(file, 'docx', (e) => { first = read(e); });
+    expect(first).toEqual(['top', 'middle', 'bottom', ...Array(9).fill('bottom')]);
+    expect(part(saved.files).match(/<w:vAlign[^>]*>/g)).toEqual([at('top'), at('bottom')]);
+    const edited = await openAndSave(saved.bytes, 'docx', (e) => {
+      expect(read(e)).toEqual(first);
+      cells(e, 1, 0, 1, 1); e.commands.setCellAttribute('verticalAlign', null);
+      caret(e, 0, 0); e.commands.addRowBefore();
+      after = read(e);
+    });
+    await openAndSave(edited.bytes, 'docx', (e) => { again = read(e); });
+    expect(again).toEqual(after);
+  });
+
   it('is left out where a cell cannot be written to look the same, the cells saying it all', async () => {
     const saved = await openAndSave(FILE, 'docx', (e) => {
       e.view.dispatch(e.state.tr.setNodeAttribute(cellPos(e, 1, 2) + 1, 'borderTop', null));

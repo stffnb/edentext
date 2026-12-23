@@ -158,6 +158,14 @@ export function condFill(areas: CondArea[], fill?: string): string | undefined {
   return fill;
 }
 
+/** Where a cell's text stands by its w:vAlign: its own, else the last area's that has one,
+ *  else its table style's. The editor's name, undefined for the top. */
+export function cellVAlign(own: Element | null, areas: CondArea[], style: Element | null): 'middle' | 'bottom' | undefined {
+  const el = [own, ...areas.map((a) => fc(fc(a.el, 'tcPr'), 'vAlign')).reverse(), style].find(Boolean);
+  const v = el ? wVal(el) : null;
+  return v === 'center' ? 'middle' : v === 'bottom' ? 'bottom' : undefined;
+}
+
 export type CellSide = 'top' | 'bottom' | 'left' | 'right';
 // The leading and trailing sides are w:left/w:right, or w:start/w:end as the
 // strict schema and LibreOffice name them.

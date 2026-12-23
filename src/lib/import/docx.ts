@@ -9,7 +9,7 @@ import en from '../i18n/locales/en';
 import { readDocxSect } from '../storage/docxSection';
 import { DOCX_CARRIED_ATTRS, DOCX_CARRIED_SETTINGS, DOCX_COMPAT_MODELLED, WORD_COMPAT_URI, carriedFontsXml, carriedSettingsXml, compatModeEntry, orderedCompat } from '../storage/docxCompat';
 import { DocxStyles, fixedLabel, parseRunProps, mergeRunProps, runFill, readNumPr, readSpacing, readTabStops, applyTabs, toggle as onOff, wordFmtChar, wVal, W, R, WP, A, B, WPS, WPG, MC, VML, O, W10, PKG_REL, IMPORT_NS, type RunProps, type ParaSpacing } from './docxStyles';
-import { cellBorderSide, cellMarginsCm, condAreasFor, condFill, docxBorderAttr, docxBorderLine, docxLookFlags, hexColor, shadingFill, vMergeRows, type CellSide, type CondArea, type GridBox } from './docxTableAreas';
+import { cellBorderSide, cellMarginsCm, cellVAlign, condAreasFor, condFill, docxBorderAttr, docxBorderLine, docxLookFlags, hexColor, shadingFill, vMergeRows, type CellSide, type CondArea, type GridBox } from './docxTableAreas';
 import { ASIAN_SCRIPT_RE, COMPLEX_SCRIPT_RE, dominantScript } from '../utils/script';
 import { AUTO_COLOR } from '../utils/color';
 import { W14 } from '../utils/w14Effects';
@@ -5622,8 +5622,9 @@ function buildTable(tbl: Element, ctx: Ctx): Node | null {
   const conds = ctx.styles.tableConditional(styleId);
   // Under every area lies the style's whole-table shading (probed: it fills the body
   // rows a band leaves alone); the table's own w:tblPr/w:shd LibreOffice does not draw.
-  const styleShd = ctx.styles.tableCellShading(styleId);
+  const styleShd = ctx.styles.tableCellProp(styleId, 'shd');
   const styleFill = shadingFill(styleShd);
+  const styleVAlign = ctx.styles.tableCellProp(styleId, 'vAlign');
   const flags = docxLookFlags(fc(tbl, 'tblPr'));
   // The text formatting of the style and its areas, per set of areas a cell lies in.
   const views = new Map<string, DocxStyles>();
@@ -5699,11 +5700,8 @@ function buildTable(tbl: Element, ctx: Ctx): Node | null {
       const attrs: Record<string, unknown> = { colspan, rowspan: 1 };
       if (styled?.regions.length) attrs.region = styled.regions.join(' ');
       if (bg) attrs.backgroundColor = bg;
-      // w:vAlign — Word's "center" is the editor's "middle"; "top"/"both" stay the default.
-      const vAlignEl = fc(tcPr, 'vAlign');
-      const vAlign = vAlignEl ? wVal(vAlignEl) : null;
-      if (vAlign === 'center') attrs.verticalAlign = 'middle';
-      else if (vAlign === 'bottom') attrs.verticalAlign = 'bottom';
+      const vAlign = cellVAlign(fc(tcPr, 'vAlign'), areas, styleVAlign);
+      if (vAlign) attrs.verticalAlign = vAlign;
       for (const [name, attr] of [['noWrap', 'noWrap'], ['tcFitText', 'fitText']]) {
         const el = fc(tcPr, name);
         if (el && onOff(el)) attrs[attr] = true;
