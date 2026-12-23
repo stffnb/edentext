@@ -874,6 +874,9 @@ describe('an item indented on its own', () => {
     walk(doc, 0);
     return out;
   };
+  // Whether each sub-list counts on from the one before it.
+  const subs = (n: N, inItem = false): boolean[] => (n.content ?? []).flatMap((c: N) => [
+    ...(inItem && c.type === 'orderedList' ? [!!c.attrs?.continueNumbering] : []), ...subs(c, c.type === 'listItem')]);
   const want = { a: [1, 1.27, 0.635, 0], b: [1, 2.54, 0.635, 0], c: [2, 4, 0.635, 0], d: [3, 2.54, 0.635, 0],
     e: [2, 4, 0.635, 0], f: [3, 1.27, -0.5, 0], g: [4, 1.27, 0.635, 3], h: [5, 1.27, 0.635, 0] };
   const inList = `<text:list text:style-name="L">${list}</text:list>`;
@@ -885,7 +888,20 @@ describe('an item indented on its own', () => {
       for (let i = 0; i < 2; i++) {
         d = read(await write(d.content, undefined, 'portrait', undefined, null, 'A4', d.styles));
         expect(places(d.content)).toEqual(want);
+        expect([write === buildOdt ? 'odt' : 'docx', i, subs(d.content)]).toEqual([write === buildOdt ? 'odt' : 'docx', i, [false, true, true]]);
       }
     }
+  });
+
+  it('counts a sub-list on from the one before it in its item', async () => {
+    const { Schema } = await import('@tiptap/pm/model');
+    const { listStarts } = await import('../../src/lib/editor/extensions/listStyle');
+    const attrs = { start: { default: null }, continueNumbering: { default: false }, listStyleName: { default: null } };
+    const schema = new Schema({ nodes: { doc: { content: 'block+' }, text: {}, paragraph: { group: 'block', content: 'text*' },
+      orderedList: { group: 'block', content: 'listItem+', attrs }, listItem: { content: 'block+' } } });
+    const para = { type: 'paragraph' }, li = (...more: N[]) => ({ type: 'listItem', content: [para, ...more] });
+    const ol = (attrs: N, ...content: N[]) => ({ type: 'orderedList', attrs, content });
+    const doc = schema.nodeFromJSON({ type: 'doc', content: [ol({}, li(ol({}, li(), li()), ol({ start: 2, continueNumbering: true }, li())))] });
+    expect(listStarts(doc, { list: {} } as N).fixes.map((f) => f.start)).toEqual([3]);
   });
 });

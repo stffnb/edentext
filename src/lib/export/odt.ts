@@ -510,7 +510,7 @@ function splitNestedLists(node: TiptapNode): TiptapNode {
         items.push({ ...item, content: cur });
         cur = [{ type: 'paragraph', content: [{ type: 'text', text: NLI }] }];
       }
-      // A sub-list's continueNumbering counts nothing on (only a top-level list's does).
+      // A sub-list counting on in its item states its start too, which the editor keeps in step.
       const start = b.type === 'orderedList' && statesStart(node, item, b) && typeof b.attrs?.start === 'number' ? b.attrs.start : null;
       if (start != null) cur.push({ type: 'paragraph', content: [{ type: 'text', text: `${NLI}#${start}` }] });
       cur.push(isList(b) ? splitNestedLists(b) : b);
@@ -3988,6 +3988,18 @@ export function labelledItems(list: TiptapNode): number {
     if (first?.type === 'paragraph' && first.content?.[0]?.text?.startsWith(NLI)) return false;
     return first?.type !== 'bulletList' && first?.type !== 'orderedList';
   }).length;
+}
+// A sub-list starting right after the one before it in its item counts on from it: the file
+// states the number, the editor keeps it in step (listStarts).
+export function countSubListsOn(node: TiptapNode): void {
+  let end: number | null = null;
+  for (const child of node.content ?? []) {
+    countSubListsOn(child);
+    if (node.type !== 'listItem' || child.type !== 'orderedList') continue;
+    const start: unknown = child.attrs?.start;
+    if (end != null && start === end + 1) child.attrs = { ...child.attrs, continueNumbering: true };
+    end = (typeof start === 'number' ? start : 1) + labelledItems(child) - 1;
+  }
 }
 function collectListStartValues(node: TiptapNode, result: ListStart[]): void {
   let prev: { slot: number; end: number } | null = null;

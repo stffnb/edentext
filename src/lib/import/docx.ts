@@ -14,7 +14,7 @@ import { AUTO_COLOR } from '../utils/color';
 import { W14 } from '../utils/w14Effects';
 import { runRawBeyond } from '../utils/docxRunRaw';
 import { lengthToPt, WATERMARK_NAME } from './styleResolver';
-import { normalizeColor, labelledItems } from '../export/odt';
+import { normalizeColor, countSubListsOn, labelledItems } from '../export/odt';
 import { HEADING_STYLE_OVERRIDES, MAX_HEADING_LEVEL } from '../styles/headings';
 import { PLACEHOLDER_SDT_TAG, collapsesInCell } from '../export/docx';
 import { ownControlAttrs } from '../editor/extensions/contentControl';
@@ -503,6 +503,7 @@ export function importDocx(bytes: Uint8Array, convertedImages: ConvertedImages =
     if (cols) pushColumnRuns(inner, cols, blocks, ctx);
     else blocks.push(...inner);
   });
+  blocks.forEach(countSubListsOn);
   if (blocks.length === 0) blocks.push({ type: 'paragraph' });
   pairAlignedFrames(blocks, Math.floor(cmToPx(ctx.contentWidthCm)));
 

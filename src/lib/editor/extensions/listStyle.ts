@@ -312,7 +312,7 @@ export const isLabelless = (item: ProseMirrorNode) => !!item.firstChild && isLis
 
 /**
  * Where the ordered lists that count on start. A list continued by its attr takes the last
- * number of the ordered list before it in the same parent, plus one (LibreOffice's
+ * number of the ordered list before it in the same parent (an item, for a sub-list), plus one (LibreOffice's
  * continue-list, Word's shared numId), and its `start` is kept in step (`fixes`). The
  * first sub-list of an item without a label counts on from the same level of the item
  * before, as nothing numbered reset it (`implicit`, derived, never stored). A list that
@@ -342,8 +342,14 @@ export function listStarts(doc: ProseMirrorNode | Fragment, sheet: StyleSheet): 
       const labelled = !isLabelless(item);
       if (labelled) { count++; carry = []; }
       let childPos = itemPos + 1;
+      let before: number[] = [];
       item.forEach((child, _o, index) => {
-        if (isListNode(child)) carry = visitList(child, childPos, !labelled && index === 0 && !(opens && !at) ? carry : null, 'implicit', depth + 1, style);
+        if (isListNode(child)) {
+          const under = !labelled && index === 0 && !(opens && !at);
+          const continued = !under && child.type.name === 'orderedList' && !!child.attrs.continueNumbering;
+          carry = visitList(child, childPos, under ? carry : continued ? before : null, continued ? 'attr' : 'implicit', depth + 1, style);
+          if (child.type.name === 'orderedList') before = carry;
+        }
         childPos += child.nodeSize;
       });
       itemPos += item.nodeSize;

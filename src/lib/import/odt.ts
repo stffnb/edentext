@@ -17,7 +17,7 @@ import { eastAsianFromOdf, type EastAsianProps } from '../utils/eastAsianLayout'
 import { StyleResolver, type OdfColumns, NS, WATERMARK_NAME, lengthToPt, lengthToCm, layerTextProps, collectProps, langTagsOfProps, type PropMap } from './styleResolver';
 import { cjkDocFont, odfFromTag } from '../storage/documentLanguage';
 import { ASIAN_SCRIPT_RE, COMPLEX_SCRIPT_RE } from '../utils/script';
-import { GENERATOR, ODF_LOOK_ATTRS, normalizeColor, labelledItems } from '../export/odt';
+import { GENERATOR, ODF_LOOK_ATTRS, normalizeColor, countSubListsOn, labelledItems } from '../export/odt';
 import { AUTO_COLOR } from '../utils/color';
 import { warpFromOdf, type TextWarp } from '../utils/textWarp';
 import { CHAPTER_DISPLAYS, type ChapterDisplay } from '../utils/chapterField';
@@ -1626,6 +1626,7 @@ export function importOdt(bytes: Uint8Array, convertedImages: ConvertedImages = 
   const pageCols = resolver.pageColumns();
   ctx.sectionCols = pageCols;
   let blocks = convertBlocks(Array.from(body.children), ctx, 'body');
+  blocks.forEach(countSubListsOn);
   resolver.sectionRtl = null;
   ctx.sectionCols = null;
   if (blocks.length === 0) blocks.push({ type: 'paragraph' });
@@ -5108,7 +5109,7 @@ function convertList(el: Element, ctx: Ctx, inheritedStyleName: string | null, d
     const restart = restartAt.find((r) => r.at === at);
     const from = restart?.start ?? (i ? next : start ?? levelStart);
     const own = placed(!i ? attrs : restart ? { ...rest, ...(from !== ownStart ? { start: from } : {}) }
-      : { ...rest, start: from, ...(depth === 1 ? { continueNumbering: true } : {}) }, places[at]);
+      : { ...rest, start: from, continueNumbering: true }, places[at]);
     next = from + labelledItems({ ...node, attrs: { continueNumbering: true } });
     if (Object.keys(own).length) node.attrs = own;
     return node;
