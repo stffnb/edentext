@@ -7,6 +7,7 @@
 import { readVerticalMargins } from '../editor/extensions/pageBreaks';
 import { sectionOpenerEl } from '../utils/sectionOpener';
 import { textLines } from '../utils/textLines';
+import { drawnZoom } from '../utils/zoom';
 import { livePage } from './printPlaces';
 import { characters, pairBlocks, spotIn, textNodes, textOf } from './printNumbers';
 
@@ -38,7 +39,7 @@ export function numberNotes(host: El): void {
 function measuredNotes(live: El, copies: El[]): { items: Item[]; line: number } {
   const notes = Array.from(live.querySelectorAll<El>('.note-section .note'));
   if (notes.length !== copies.length) return { items: [], line: 0 };
-  const { grid } = readVerticalMargins(live), base = live.getBoundingClientRect(), k = base.width / live.offsetWidth || 1;
+  const { grid } = readVerticalMargins(live), base = live.getBoundingClientRect(), k = drawnZoom(live);
   const items: Item[] = [];
   let line = 0, below: { page: number; top: number } | null = null;
   for (let i = notes.length - 1; i >= 0; i--) {
@@ -54,7 +55,7 @@ function measuredNotes(live: El, copies: El[]): { items: Item[]; line: number } 
 // Where the editor ends its pages, in the print page's own elements; null where a page ends in
 // what cannot be parted here, a row or a column.
 function editorSpots(live: El, host: El): (Spot | null)[] {
-  const { grid } = readVerticalMargins(live), base = live.getBoundingClientRect(), k = base.width / live.offsetWidth || 1;
+  const { grid } = readVerticalMargins(live), base = live.getBoundingClientRect(), k = drawnZoom(live);
   const pair = pairBlocks(live, host), blocks = Array.from(pair.keys());
   const tables = Array.from(live.querySelectorAll<HTMLTableElement>('.tableWrapper > table')), copies = Array.from(host.querySelectorAll<HTMLTableElement>('table'));
   const tableOf = (t: HTMLTableElement) => (tables.length === copies.length ? copies[tables.indexOf(t)] : undefined);
@@ -96,6 +97,13 @@ function editorSpots(live: El, host: El): (Spot | null)[] {
   return spots;
 }
 
+// A plain box of blocks, a table of contents for one: neither columns nor a frame.
+function stacked(el: El): boolean {
+  const s = getComputedStyle(el);
+  return s.display === 'block' && s.float === 'none' && s.position === 'static' && s.columnCount === 'auto' && s.breakInside === 'auto'
+    && Array.from(el.children).every((c) => !getComputedStyle(c).display.startsWith('inline'));
+}
+
 // The last place at or above `limit` where a page can end, looked for among `root`'s children.
 function cutAbove(root: El, from: number, limit: number): Spot | null {
   const rows = root instanceof HTMLTableElement ? Array.from(root.rows) : null;
@@ -104,7 +112,7 @@ function cutAbove(root: El, from: number, limit: number): Spot | null {
   let i = children.findIndex((c) => c.getBoundingClientRect().bottom > limit);
   if (i < 0) return null;
   const el = children[i];
-  if (el.matches('ul, ol, li, table')) {
+  if (el.matches('ul, ol, li, table') || (el.matches('div') && stacked(el))) {
     const inner = cutAbove(el, from, limit);
     if (inner) return inner;
   } else if (el.matches(BLOCK) && el.dataset.keepLines !== 'true') {

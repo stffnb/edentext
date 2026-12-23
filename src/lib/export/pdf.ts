@@ -10,6 +10,7 @@ import { Node as PMNode } from '@tiptap/pm/model';
 import { allPagesDrawn } from '../components/pageWindow.svelte';
 import { type Orientation } from '../storage/pageOrientation';
 import { cmToPx, DEFAULT_MARGINS, PX_PER_CM, type PageMargins } from '../storage/pageMargins';
+import { DEFAULT_TAB_INTERVAL_CM } from '../storage/tabInterval';
 import type { SpacingModel } from '../storage/spacingModel';
 import { pageDimsCm, type PageFormat } from '../storage/pageFormat';
 import { DEFAULT_HF_DISTANCES, hfIsEmpty, zoneEdges, type HfDistances, type HfDoc, type HfSet } from '../storage/headerFooter';
@@ -42,6 +43,7 @@ const DEFAULT_COMMENT_LABELS: CommentLabels = { heading: 'Comments', onPage: (n)
 import globalCss from '../../styles/global.css?inline';
 import editorCss from '../../styles/editor.css?inline';
 import { sectionOpenerEl } from '../utils/sectionOpener';
+import { drawnZoom } from '../utils/zoom';
 import { controlText, type ContentControlAttrs } from '../editor/extensions/contentControl';
 import { bakeFilter, bakeShapeShadow } from '../utils/pictureLook';
 import { docInfoText } from '../editor/extensions/docInfoField';
@@ -677,7 +679,7 @@ function cropPage(canvas: HTMLCanvasElement, box: PageBox, scale: number): Promi
 // own pagination, while the vector path re-paginates in the browser.
 function withAnchorPages(list: PrintedComment[], source: HTMLElement, boxes: PageBox[]): PrintedComment[] {
   const base = source.getBoundingClientRect();
-  const scale = source.offsetWidth ? base.width / source.offsetWidth : 1;
+  const scale = drawnZoom(source);
   return list.map((c) => {
     const el = source.querySelector(`[data-comment="${CSS.escape(c.id)}"]`);
     if (!el) return c;
@@ -1541,8 +1543,10 @@ async function printHtml(opts: PrintPdfOptions): Promise<{ html: string; title: 
   // The print engine writes the page title as the PDF's and tags the text in the page's language.
   // The document's named styles follow the editor's, as its `#document-styles` element does.
   const lang = opts.info?.lang ? ` lang="${esc(opts.info.lang).replace(/"/g, '&quot;')}"` : '';
+  const tab = document.documentElement.style.getPropertyValue('--tab-interval');
+  const tabs = tab && parseFloat(tab) !== DEFAULT_TAB_INTERVAL_CM ? ` style="--tab-interval: ${tab}"` : '';
   const html =
-    `<!doctype html><html data-theme="light"${lang}><head><meta charset="utf-8"><title>${esc(opts.info?.title?.trim() || title)}</title>` +
+    `<!doctype html><html data-theme="light"${lang}${tabs}><head><meta charset="utf-8"><title>${esc(opts.info?.title?.trim() || title)}</title>` +
     `<style>${globalCss}\n${editorCss}\n${styleCss(styleSheet())}\n${css}</style></head>` +
     `<body><div class="paper"${o.markupAttrs ?? ''}${o.spacingModel ? ` data-spacing-model="${o.spacingModel}"` : ''}>${o.rtl ? '<div class="tiptap-host" dir="rtl">' : ''}<div class="tiptap" data-em-spans>${host.innerHTML}</div>${o.rtl ? '</div>' : ''}${list}</div></body></html>`;
   return { html, title };

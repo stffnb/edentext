@@ -292,6 +292,23 @@ export async function checkVectorNotes({ page: tab, check }) {
   }, html);
   check(got.feet === pages && !got.flowing && !got.strays && got.apart === 24 && got.numbers === '1,2,3,4,5,6,7,8,9,10,11,12',
     `the vector PDF sets each footnote, numbered, at the foot of its page (${JSON.stringify({ pages, ...got })})`);
+
+  // Far down a long document the foot still has the whole note's room.
+  await tab.evaluate(() => {
+    const text = (s) => ({ type: 'text', text: s });
+    document.querySelector('.tiptap').editor.commands.setContent({ type: 'doc', content: [
+      ...Array.from({ length: 30 }, () => ({ type: 'paragraph', attrs: { breakBefore: 'page' }, content: [text('page')] })),
+      { type: 'paragraph', content: [text('anchor'), { type: 'noteRef', attrs: { id: 'far', kind: 'footnote' } }] },
+      { type: 'noteSection', content: [{ type: 'note', attrs: { id: 'far', kind: 'footnote' }, content: [text('Far note')] }] },
+    ] });
+  });
+  await settle(tab, true);
+  const tall = await tab.evaluate(() => { const n = document.querySelector('.tiptap .note'); return n.offsetHeight; });
+  const far = await vectorHtml(tab), room = await tab.evaluate((html) => {
+    const note = new DOMParser().parseFromString(html, 'text/html').querySelector('.print-foot .note');
+    return note && parseFloat(note.parentElement.style.height) - parseFloat(note.style.top);
+  }, far);
+  check(tall > 0 && room >= tall - 1, `a footnote on page 30 has its full room in the vector PDF (${room} of ${tall} px)`);
 }
 
 // The vector PDF's page borders: one picture per kind of page, which must show the ring the

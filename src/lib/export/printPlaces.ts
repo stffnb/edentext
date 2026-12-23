@@ -6,6 +6,7 @@
 
 import { readVerticalMargins } from '../editor/extensions/pageBreaks';
 import { sectionOpenerEl } from '../utils/sectionOpener';
+import { drawnZoom } from '../utils/zoom';
 
 type El = HTMLElement;
 
@@ -31,7 +32,7 @@ export const livePage = () => document.querySelector<El>('.paper .tiptap-host:no
 export function sectionEndPages(): number[] {
   const live = livePage();
   if (!live) return [];
-  const base = live.getBoundingClientRect(), k = base.width / live.offsetWidth || 1, { grid } = readVerticalMargins(live);
+  const base = live.getBoundingClientRect(), k = drawnZoom(live), { grid } = readVerticalMargins(live);
   const ends = [1];
   for (const el of Array.from(live.children) as El[]) {
     if (el.classList.contains('ProseMirror-widget')) continue;
@@ -83,7 +84,7 @@ export function placeFrames(host: El): boolean {
     return false;
   }
 
-  const base = live.getBoundingClientRect(), k = base.width / live.offsetWidth || 1;
+  const base = live.getBoundingClientRect(), k = drawnZoom(live);
   const grid = readVerticalMargins(live).grid;
   const topOf = (el: Element) => (el.getBoundingClientRect().top - base.top) / k;
   const px = (v: number) => `${Math.round(v * 100) / 100 || 0}px`;

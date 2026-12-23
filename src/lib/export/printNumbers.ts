@@ -5,6 +5,7 @@
 
 import { livePage } from './printPlaces';
 import { numberedBlocks, textLines } from '../utils/textLines';
+import { drawnZoom } from '../utils/zoom';
 
 type El = HTMLElement;
 
@@ -80,7 +81,7 @@ export function placeLineNumbers(host: El): boolean {
   const live = livePage();
   const shown = live ? Array.from(live.closest('.paper')!.querySelectorAll<El>('.line-number-layer > .line-number')) : [];
   if (!live || !shown.length) return false;
-  const k = live.getBoundingClientRect().width / live.offsetWidth || 1;
+  const k = drawnZoom(live);
   const marks = shown.map((el) => { const r = el.getBoundingClientRect(); return { label: el.textContent ?? '', y: (r.top + r.bottom) / 2, right: r.right }; });
   let next = 0;
   for (const [block, copy] of pairBlocks(live, host)) {
