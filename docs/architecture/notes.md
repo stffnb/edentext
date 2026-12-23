@@ -84,8 +84,8 @@ and position on the footnote tab only, which is where LibreOffice keeps them.
 
 ## Placement (`pageBreaks.ts`)
 
-A footnote is out of the flow (`position: absolute`, `left`/`right` = the page margins)
-and `pageBreaks.ts` gives it its `top`. A **collected** note stays in flow and the first one
+A footnote is out of the flow (`position: absolute`) and `pageBreaks.ts` gives it its `top` and its page's
+side margins (`--note-inset-*`: the section at the page's top, a left page mirrored). A **collected** note stays in flow and the first one
 carries `forceBreakBefore`, because LibreOffice opens a new page for the list (probed).
 Which of the two a footnote is comes from `position: 'document'` → the `data-collect-footnotes`
 attribute (`applyNoteVars`) → `editor.css`, and pagination reads it back off the note's own
@@ -95,8 +95,8 @@ The reservation runs **inside** one pagination pass — reading it back across p
 break the file's own rule that a pass must not read its own last answer:
 
 1. `collectLeaves` skips the notes that are out of flow and walks the section for the rest.
-2. Each footnote's height is measured once: out of flow at a fixed width, it does not
-   depend on the page it lands on.
+2. Each footnote's height is measured once a pass, at the width it has; one moved to a
+   section of another width takes its new height in the next pass.
 3. `placeLeaves` takes the notes off each leaf's `contentEnd` as it goes: those the leaves
    above it on the page have claimed, plus the leaf's own while anchor and note both fit.
    The first anchor that does not ends the page at its line, so a row or a line moves on

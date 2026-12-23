@@ -1649,7 +1649,8 @@ try {
       block(words(lorem.repeat(70))),
       { type: 'bulletList', content: Array.from({ length: 70 }, (_, i) => ({ type: 'listItem', content: [block(words(`item ${i}`))] })) },
       { type: 'table', content: Array.from({ length: 70 }, (_, i) => ({ type: 'tableRow', content: [0, 1].map((c) => ({
-        type: 'tableCell', content: [block(words(`row ${i} cell ${c}`))] })) })) },
+        type: 'tableCell', content: [block(words(`row ${i} cell ${c}`), ...(i % 30 || c ? [] : [{ type: 'noteRef', attrs: { id: `m${i}` } }]))] })) })) },
+      { type: 'noteSection', content: [0, 30, 60].map((i) => ({ type: 'note', attrs: { id: `m${i}` }, content: [words(lorem.repeat(3))] })) },
     ] }, { top: 2, bottom: 2, left: 1, right: 4, mirrored: true }]);
     await page.reload({ waitUntil: 'load' });
     await page.waitForSelector('.tiptap table', { timeout: 15_000 });
@@ -1678,9 +1679,10 @@ try {
       const items = firstText(Array.from(dom.querySelectorAll(':scope > ul p')));
       const cells = firstText(Array.from(dom.querySelectorAll(':scope table tr > :first-child p')));
       const spread = (rects) => { const o = rects.map(offset); return { pages: pages(rects), spread: Math.max(...o) - Math.min(...o) }; };
-      return { mirror, para: spread(lines), list: spread(items), table: spread(cells) };
+      const notes = firstText(Array.from(dom.querySelectorAll('.note')));
+      return { mirror, para: spread(lines), list: spread(items), table: spread(cells), notes: spread(notes) };
     });
-    for (const [what, s] of [['a paragraph\'s lines', sides.para], ['a list\'s items', sides.list], ['a table\'s rows', sides.table]]) {
+    for (const [what, s] of [['a paragraph\'s lines', sides.para], ['a list\'s items', sides.list], ['a table\'s rows', sides.table], ['the footnotes', sides.notes]]) {
       check(sides.mirror > 50 && s.pages > 1 && s.spread <= 1,
         `mirrored margins put ${what} at their own page's side (${s.pages} pages, spread ${s.spread}px)`);
     }

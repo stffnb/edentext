@@ -2826,17 +2826,19 @@ export const PageBreaks = Extension.create({
 
             // A page's side insets against .tiptap's padding: the section's own margins,
             // and on a left page of a mirrored section the difference between its two.
-            const sideInset = (pg: number): [number, number] => {
-              const ins = insetAt(sectionIndex);
-              const first = pg === sectionFirstPage;
+            const sideInset = (pg: number, section = sectionIndex): [number, number] => {
+              const ins = insetAt(section);
+              const first = pg === sectionFirstPages[section];
               const printed = printedPageNumber(pg, sectionAtTop(pg, sectionFirstPages.slice(1), sharedStarts), numStarts, (i) => sectionFirstPages[i] ?? 1);
-              const mir = isLeftPage(printed) ? mirrorAt(sectionIndex)[first ? 0 : 1] : 0;
+              const mir = isLeftPage(printed) ? mirrorAt(section)[first ? 0 : 1] : 0;
               return [Math.round((first ? ins[0] : ins[2]) + mir), Math.round((first ? ins[1] : ins[3]) - mir)];
             };
             // The inset the top-level block takes is the page its first leaf starts on. A
             // later part on a page of the same text width but other sides is moved across
             // (`pb-shift`, out of the flow so nothing is re-measured), as both word processors
             // set each part at its own page's margins; a width change would re-break the lines.
+            // A page's notes stand at the sides of the section in force at its top.
+            const noteInset = (pg: number) => (sided ? sideInset(pg, sectionAtTop(pg, sectionFirstPages.slice(1), sharedStarts)) : [0, 0]);
             const blockSides = new Map<HTMLElement, { from: number; left: number; right: number }>();
             const placeSides = (leaf: Leaf, shiftAtTop: number, applied: { at: number; height: number; docPos: number; split: boolean }[]) => {
               let shift = shiftAtTop;
@@ -3543,7 +3545,7 @@ export const PageBreaks = Extension.create({
             }
             return {
               anchorPages, maxEffectiveBottom, sectionStartPages, sharedStarts, blankPages, placements, collapsedTrailing, pageStarts, allStarts, fragmentTops,
-              pageTopBlocks, topCells, sectionInsets, sectionTops, sideShifts, vShifts, tableBands, leavesDebug, placementsDebug, grid,
+              pageTopBlocks, topCells, sectionInsets, sectionTops, sideShifts, vShifts, tableBands, leavesDebug, placementsDebug, grid, noteInset,
             };
           }
 
@@ -3598,7 +3600,7 @@ export const PageBreaks = Extension.create({
 
           // Stack each page's notes up from its content end, in anchor order. The top
           // of the block is where the separator is drawn (editor.css).
-          const notePlacements: { from: number; to: number; top: number; opensPage: boolean }[] = [];
+          const notePlacements: { from: number; to: number; top: number; left: number; right: number; opensPage: boolean }[] = [];
           const nextTop = new Map<number, number>();
           const notePages = new Set<number>();
           for (const note of footnotes) {
@@ -3614,7 +3616,8 @@ export const PageBreaks = Extension.create({
             const from = docPosBeforeElement(note.el);
             const node = from === null ? null : editorView.state.doc.nodeAt(from);
             if (from === null || !node) continue;
-            notePlacements.push({ from, to: from + node.nodeSize, top, opensPage: !notePages.has(page) });
+            const [left, right] = placed.noteInset(page);
+            notePlacements.push({ from, to: from + node.nodeSize, top, left, right, opensPage: !notePages.has(page) });
             notePages.add(page);
           }
 
@@ -3638,7 +3641,7 @@ export const PageBreaks = Extension.create({
             vShifts.map((v) => `|v${v.from}:${v.dy}`).join('') +
             // The notes ride the same guard: a frozen layout would leave every footnote
             // at the position, and on the page, it used to belong to.
-            notePlacements.map((n) => `|n${n.from}:${Math.round(n.top)}`).join('');
+            notePlacements.map((n) => `|n${n.from}:${Math.round(n.top)}:${n.left}:${n.right}`).join('');
           // Layouts that imply each other in a cycle are placed in turn until the one the
           // document prefers stands — the larger page count, then the larger key — so the
           // pages never depend on which of them came first (a reload, another client).
@@ -3762,7 +3765,7 @@ export const PageBreaks = Extension.create({
             // carries the separator (editor.css draws it above the box).
             for (const n of notePlacements) {
               decoArray.push(blockDeco(n.from, n.to, {
-                style: `top:${Math.round(n.top)}px`,
+                style: `top:${Math.round(n.top)}px${n.left || n.right ? `;--note-inset-left:${n.left}px;--note-inset-right:${n.right}px` : ''}`,
                 ...(n.opensPage ? { 'data-note-page-first': 'true' } : {}),
               }));
             }
