@@ -24,7 +24,7 @@
   import { formatLength, lengthAttrs, parseLength, withUnit } from '../i18n/lengthUnit.svelte';
   import { levelInChain, listLevelMarker, listStyleMarginCm, MAX_LIST_LEVELS, type ListLevelStyle, type ListStyle } from '../styles/listStyles';
   import { listStyleNameAt } from '../editor/extensions/listStyle';
-  import { formatOrdinal, NO_NUMBER, numAffixes, orderedTypeDef, orderedTypesFor, sampleDir } from '../utils/orderedListTypes';
+  import { formatOrdinal, NO_NUMBER, numAffixes, orderedTypeDef, orderedTypesFor, sampleDir, type OrderedListType } from '../utils/orderedListTypes';
   import { ltrIsland } from '../i18n/shortcut';
   import { BULLET_TYPES } from '../utils/bulletListTypes';
   import {
@@ -167,6 +167,15 @@
 
   // The marker one item of a level shows — the preview's and the level picker's label.
   const levelMarker = listLevelMarker;
+
+  // A chain's level holds its format in chainTop/chainFormat, a level by itself in numType:
+  // what the user sees or picks in one stays in the other.
+  function levelType(def: ListLevelStyle, key: NonNullable<ListLevelStyle['numType']>): Partial<ListLevelStyle> {
+    return { numType: key, ...(def.chainTop ? { chainTop: key } : {}), ...(def.chainFormat ? { chainFormat: key } : {}) };
+  }
+  function setMultilevel(on: boolean) {
+    editList({ multilevel: on || undefined, ...(on || !lStyle ? {} : { levels: lStyle.levels.map((l) => ({ ...l, numType: l.numType ?? (l.chainTop ?? l.chainFormat) as ListLevelStyle['numType'] })) }) });
+  }
 
   // A number level's label as a format with `#` for the number, and back; the type's own
   // suffix and no prefix stay unset, so a plain level keeps no affixes. A level without a
@@ -773,7 +782,7 @@
           </div>
 
           <label class="check"><input type="checkbox" checked={!!lStyle.multilevel}
-            onchange={(e) => editList({ multilevel: e.currentTarget.checked || undefined })} />{t().styles.multilevelAll}</label>
+            onchange={(e) => setMultilevel(e.currentTarget.checked)} />{t().styles.multilevelAll}</label>
 
           <div class="row">
             <label>{t().styles.level}
@@ -821,7 +830,7 @@
                 <select
                   value={lLevel.numType ?? 'decimal'}
                   disabled={!!lStyle.multilevel}
-                  onchange={(e) => editLevel({ numType: e.currentTarget.value as ListLevelStyle['numType'], ...(lLevel.numType === NO_NUMBER ? { numPrefix: undefined, numSuffix: undefined } : {}) })}
+                  onchange={(e) => editLevel({ ...levelType(lLevel, e.currentTarget.value as NonNullable<ListLevelStyle['numType']>), ...(lLevel.numType === NO_NUMBER ? { numPrefix: undefined, numSuffix: undefined } : {}) })}
                 >
                   {#if lLevel.numType === NO_NUMBER}<option value={NO_NUMBER}>{t().styles.outline.none}</option>{/if}
                   {#each orderedTypesFor(scripts, lLevel.numType, true).filter((o) => !o.multilevel) as o}
