@@ -3,7 +3,13 @@
 // Table styles: region resolution (precedence, banding, shared grid lines) and the
 // command that materializes them into cell attrs, incl. re-banding after a row insert.
 import { describe, it, expect } from 'vitest';
-import { Editor } from '@tiptap/core';
+import { Editor, Extension, type AnyExtension } from '@tiptap/core';
+import { history, undo } from '@tiptap/pm/history';
+import type { Plugin } from '@tiptap/pm/state';
+import { prosemirrorToYXmlFragment, ySyncPlugin } from '@tiptap/y-tiptap';
+import * as Y from 'yjs';
+import { addRowAfter } from '@tiptap/pm/tables';
+import { insertLines } from '../../src/lib/editor/extensions/tableInsert';
 import Document from '@tiptap/extension-document';
 import Paragraph from '@tiptap/extension-paragraph';
 import Text from '@tiptap/extension-text';
@@ -12,6 +18,8 @@ import { Table, TableHeader, TableCell } from '@tiptap/extension-table';
 import { ResizableTableRow } from '../../src/lib/editor/extensions/tableRow';
 import { TableCellBackground } from '../../src/lib/editor/extensions/tableCellBackground';
 import { TableCellBorders } from '../../src/lib/editor/extensions/tableCellBorders';
+import { TableReorder } from '../../src/lib/editor/extensions/tableReorder';
+import { TableSort } from '../../src/lib/editor/extensions/tableSort';
 import { TableStyle } from '../../src/lib/editor/extensions/tableStyle';
 import { HEADER_SHADE, TableHeaderRow, isHeaderStyled } from '../../src/lib/editor/extensions/tableHeaderRow';
 import {
@@ -85,7 +93,7 @@ const cell = (text: string): N => ({
 });
 const row = (...cells: N[]): N => ({ type: 'tableRow', content: cells });
 
-function makeEditor(rows = 3, registry: Record<string, TableStyleDef> = styles) {
+function makeEditor(rows = 3, registry: Record<string, TableStyleDef> = styles, extra: AnyExtension[] = []) {
   const el = document.createElement('div');
   document.body.appendChild(el);
   const content = Array.from({ length: rows }, (_, r) => row(cell(`a${r}`), cell(`b${r}`)));
@@ -95,7 +103,7 @@ function makeEditor(rows = 3, registry: Record<string, TableStyleDef> = styles) 
       Document, Paragraph, Text, Bold,
       Table.configure({ resizable: false }), ResizableTableRow, TableHeader, TableCell,
       TableCellBackground, TableCellBorders, TableHeaderRow,
-      TableStyle.configure({ styles: () => registry }),
+      TableStyle.configure({ styles: () => registry }), TableSort, TableReorder, ...extra,
     ],
     content: { type: 'doc', content: [{ type: 'table', content }] },
   });
@@ -421,6 +429,120 @@ describe("a cell's own formatting", () => {
     editor.destroy();
   });
 
+  // The table as the style alone paints it at its present size, `own` cells (by text) apart.
+  const KEYS = ['backgroundColor', 'borderTop', 'borderRight', 'borderBottom', 'borderLeft'];
+  const expectPainted = (editor: Editor, style: TableStyleDef, own: Record<string, Record<string, unknown>>, label: string) => {
+    const t = table(editor);
+    const rows = t.content.length, cols = t.content[0].content.length;
+    t.content.forEach((r: N, i: number) => r.content.forEach((c: N, j: number) => {
+      const paint = resolveTableCell(style, { row: i, col: j, rows, cols }, parseTableLook(t.attrs.tableLook));
+      const text = c.content[0].content?.[0].text ?? '';
+      const wanted = { backgroundColor: paint.fill, ...paint.borders, ...own[text] } as Record<string, unknown>;
+      const pick = (from: Record<string, unknown>) => KEYS.map((k) => `${k} ${String(from[k] ?? null).toLowerCase()}`);
+      expect(pick(c.attrs), `${label}: cell ${i},${j} "${text}"`).toEqual(pick(wanted));
+    }));
+  };
+  const caretIn = (editor: Editor, text: string) => {
+    let at = 0;
+    editor.state.doc.descendants((n, pos) => { if (n.text === text) at = pos; });
+    editor.commands.setTextSelection(at);
+  };
+  const STRUCTURE: [string, string, (e: Editor) => unknown][] = [
+    ['row above', 'a1', (e) => e.commands.addRowBefore()],
+    ['row below', 'b3', (e) => e.commands.addRowAfter()],
+    ['column before', 'a2', (e) => e.commands.addColumnBefore()],
+    ['column after', 'b2', (e) => e.commands.addColumnAfter()],
+    ['row deleted', 'a1', (e) => e.commands.deleteRow()],
+    ['last row deleted', 'a3', (e) => e.commands.deleteRow()],
+    ['column deleted', 'a3', (e) => e.commands.deleteColumn()],
+  ];
+
+  it.each(Object.keys(builtinTableStyles()))('survives inserted and deleted rows and columns under %s', async (name) => {
+    const registry = builtinTableStyles();
+    const drawn = styled(name, registry);
+    // By hand too: a fill taken away, where the style had one.
+    const cleared = !!table(drawn).content[0].content[1].attrs.backgroundColor;
+    const tr = drawn.state.tr;
+    drawn.state.doc.descendants((n, pos) => {
+      if (n.type.name === 'tableCell' && n.textContent === 'b0') tr.setNodeMarkup(pos, undefined, { ...n.attrs, backgroundColor: null });
+    });
+    drawn.view.dispatch(tr);
+    const { backgroundColor, borderBottom } = own;
+    const kept = {
+      a0: { backgroundColor, borderBottom }, b2: { backgroundColor, borderBottom },
+      ...(cleared ? { b0: { backgroundColor: null } } : {}),
+    };
+    const doc = drawn.getJSON();
+    drawn.destroy();
+    for (const [i, start] of [doc, ...await roundTrips(doc)].entries()) {
+      for (const [label, cellText, edit] of STRUCTURE) {
+        const editor = makeEditor(1, registry);
+        editor.commands.setContent(start as N);
+        editor.commands.refreshTableStyles();
+        caretIn(editor, cellText);
+        edit(editor);
+        expectPainted(editor, registry[name], kept, `${['editor', 'DOCX', 'ODT'][i]}, ${label}`);
+        editor.destroy();
+      }
+    }
+  });
+
+  const plugin = (name: string, make: () => Plugin) => Extension.create({ name, addProseMirrorPlugins: () => [make()] });
+  const shade = (editor: Editor, text: string, backgroundColor: string | null) => {
+    caretIn(editor, text);
+    const { $from } = editor.state.selection;
+    editor.view.dispatch(editor.state.tr.setNodeMarkup($from.before(-1), undefined, { ...$from.node(-1).attrs, backgroundColor }));
+  };
+
+  it('goes with a moved row and into a row inserted from it, in one undo step', () => {
+    const editor = makeEditor(4, styles, [plugin('undo', () => history({ newGroupDelay: 0 }))]);
+    editor.commands.focus('start');
+    editor.commands.setTableStyle('Test Bands');
+    shade(editor, 'a1', '#FFD700');
+    // The colour of a stripe on a cell the style leaves blank is the cell's own as well.
+    shade(editor, 'b2', '#FAFAFA');
+    for (const [edit, left, right] of [
+      [() => editor.commands.moveRow(1), ['#EEEEEE', '#FAFAFA', '#FFD700', '#FAFAFA'], ['#EEEEEE', '#FAFAFA', null, '#FAFAFA']],
+      [() => editor.commands.command(insertLines(addRowAfter, 'row', 'after')), ['#EEEEEE', '#FFD700', '#FFD700', '#FAFAFA', null], ['#EEEEEE', '#FAFAFA', null, '#FAFAFA', null]],
+    ] as [() => void, (string | null)[], (string | null)[]][]) {
+      caretIn(editor, 'a1');
+      const before = JSON.stringify(editor.getJSON());
+      edit();
+      expect(fills(editor)).toEqual(left);
+      expect(table(editor).content.map((r: N) => r.content[1].attrs.backgroundColor)).toEqual(right);
+      undo(editor.state, editor.view.dispatch);
+      expect(JSON.stringify(editor.getJSON())).toBe(before);
+    }
+    editor.destroy();
+  });
+
+  it('is judged alike by everyone in a shared session', () => {
+    const docs = [new Y.Doc(), new Y.Doc()];
+    const updates = [0, 0];
+    const start = makeEditor(5);
+    start.commands.focus('start');
+    start.commands.setTableStyle('Test Bands');
+    prosemirrorToYXmlFragment(start.state.doc, docs[0].getXmlFragment('body'));
+    Y.applyUpdate(docs[1], Y.encodeStateAsUpdate(docs[0]));
+    docs.forEach((doc, i) => doc.on('update', (u: Uint8Array, origin: unknown) => {
+      if (origin === 'peer') return;
+      updates[i]++;
+      Y.applyUpdate(docs[1 - i], u, 'peer');
+    }));
+    const [a, b] = docs.map((doc) => makeEditor(1, styles, [plugin('sync', () => ySyncPlugin(doc.getXmlFragment('body')))]));
+    for (const e of [a, b]) e.view.dispatch(e.state.tr.setMeta('ready', true));
+    expect(fills(b)).toEqual(['#EEEEEE', '#FAFAFA', null, '#FAFAFA', null]);
+    shade(a, 'a2', '#FFD700');
+    shade(a, 'a3', null);
+    updates.fill(0);
+    caretIn(a, 'a0');
+    a.commands.addRowAfter();
+    expect(fills(a)).toEqual(['#EEEEEE', '#FAFAFA', null, '#FFD700', null, '#FAFAFA']);
+    expect(b.getJSON()).toEqual(a.getJSON());
+    expect(updates[1]).toBe(0);
+    for (const e of [a, b, start]) e.destroy();
+  });
+
   it('survives another table coming and going, and a style edit elsewhere', () => {
     const registry: Record<string, TableStyleDef> = { ...styles, Other: { ...banded, name: 'Other' } };
     const editor = styled('Test Bands', registry);
@@ -432,10 +554,10 @@ describe("a cell's own formatting", () => {
     expect(JSON.stringify(table(editor))).toBe(before);
     expect(editor.getJSON().content!.filter((n) => n.type === 'table')[1].content![0].content![0].attrs!.backgroundColor).toBe('#123456');
 
-    // Its own style edited: painted anew.
+    // Its own style edited: painted anew but for the two cells' own fill.
     registry['Test Bands'] = { ...banded, regions: { headerRow: { fill: '#ABCDEF' } } };
     editor.commands.refreshTableStyles();
-    expect(fills(editor)).toEqual(['#ABCDEF', null, null, null]);
+    expect(fills(editor)).toEqual(['#FFD700', null, null, null]);
     editor.destroy();
   });
 });
