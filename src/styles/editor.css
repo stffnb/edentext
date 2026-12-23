@@ -254,6 +254,12 @@
   overflow: hidden;
 }
 
+/* Between blocks it starts below a float reaching down the page before it, in every engine
+   also where that float sank after the spacer was laid out. */
+.paper .tiptap > div[data-page-break-spacer] {
+  clear: both;
+}
+
 /* A page break inside an automatically hyphenated word ends the line by force, which
    drops the hyphen the break drew (pageBreaks.ts). */
 .paper .tiptap .pb-hyphen::after {
@@ -681,14 +687,14 @@
   padding-inline-start: calc(var(--pad-start) - var(--box-hang));
 }
 /* A footnote is lifted out of the flow to the foot of its anchor's page; pageBreaks.ts
-   sets `top` in document px and marks the first note of each page. The margin custom
-   properties are .tiptap's own, so the box spans exactly the text width. Above the
+   sets `top` in document px, that page's side margins as insets against the document's
+   (--note-inset-*), and marks the first note of each page. Above the
    .band-layer (21), whose mask over a split table starts where the notes do. */
 .paper .tiptap .note[data-note-kind='footnote'] {
   position: absolute;
   z-index: 22;
-  left: var(--page-margin-left);
-  right: var(--page-margin-right);
+  left: calc(var(--page-margin-left) + var(--note-inset-left, 0px));
+  right: calc(var(--page-margin-right) + var(--note-inset-right, 0px));
 }
 /* Collected at the end of the document instead (noteSettings.ts): the footnotes rejoin
    the flow and open their own page, where the endnote list also starts. */

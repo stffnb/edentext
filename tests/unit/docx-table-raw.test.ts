@@ -146,7 +146,8 @@ describe('table properties the editor does not draw', () => {
     const again = xmlOf(await save());
     for (const s of KEPT_TABLE) expect([s, count(xmlOf(first), s), count(again, s)]).toEqual([s, 1, 1]);
     const edits: [RegExp, () => void][] = [
-      [/Anchor|tblp.Spec/, () => set('textBox', { wrapOffset: 3 })],
+      [/horzAnchor|tblpXSpec/, () => set('textBox', { wrapOffset: 3 })],
+      [/horzAnchor|tblp.Spec/, () => set('textBox', { wrapOffsetY: 3 })],
       [/tblW/, () => set('table', { marginRight: 1 })],
       [/tblW/, () => set('table', { autofit: 'content' })],
       [/tblW/, () => set('textBox', { width: 200 })],

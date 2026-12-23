@@ -167,7 +167,9 @@ describe.skipIf(!files.length)('the authored corpus', () => {
   // numbering and a heading's own style live there and nowhere in the document tree, so
   // an export handed builtinStyleSheet() never carries either.
   // OOXML has no place for the box an ODF formula frame stores, so DOCX reads back none.
+  // A note whose ODF style has no indent is drawn with the stock hang, which DOCX has to state.
   const unboxed = (n: N): N => ({ ...n,
+    ...(n.type === 'note' && n.attrs.styleName ? { attrs: { ...n.attrs, indent: n.attrs.indent ?? 0.6, indentFirst: n.attrs.indentFirst ?? -0.6 } } : {}),
     ...(n.type === 'formula' ? { attrs: { latex: n.attrs.latex, display: n.attrs.display } } : {}),
     content: n.content?.map(unboxed) });
   for (const name of files.filter((f) => f.endsWith('.docx')).map((f) => f.slice(0, -5))) {

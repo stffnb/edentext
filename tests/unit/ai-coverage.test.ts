@@ -187,6 +187,7 @@ const SCHEMA: Record<string, Entry> = {
   'image.wrapDist': check(frame({ gap_cm: 1 }), (d) => !!first(d, 'image')!.attrs.wrapDist, FRAME),
   'image.anchorPage': na('a frame fixed to a page number; the assistant places frames from their paragraph or page top (y_from), which stays true as text moves'),
   'image.wrapSide': na('the sides an imported file lets text take; a wrap set by a tool names its own'),
+  'image.frameAlign': na('the alignment words of an imported file, kept for its save'), 'textBox.frameAlign': same('image.frameAlign'),
   'image.wrapAlign': na('a picture\'s is set only where two imported frames share one band'),
   'image.crop': na('needs the picture, which the model does not see'),
   'image.colorMode': check(frame({ css: 'filter: grayscale(1)' }), attr('image', 'colorMode', 'greyscale'), FRAME),
@@ -217,7 +218,7 @@ const SCHEMA: Record<string, Entry> = {
   frameGroup: todo('a group of frames (Group/Ungroup in the Arrange menu); the dialect lists frames one by one and has no group token'),
   // A group is placed as a picture is: its attrs are the picture's, reached once the group is.
   ...Object.fromEntries(['src', 'alt', 'width', 'height', 'rotation', 'flipH', 'flipV', 'wrap', 'wrapOffset', 'wrapOffsetY', 'wrapDist',
-    'anchorPage', 'wrapAlign', 'wrapSide', 'crop', 'colorMode', 'border', 'opacity', 'brightness', 'contrast', 'shadow', 'vAlign', 'wrapFromPage',
+    'anchorPage', 'wrapAlign', 'wrapSide', 'frameAlign', 'crop', 'colorMode', 'border', 'opacity', 'brightness', 'contrast', 'shadow', 'vAlign', 'wrapFromPage',
     'wrapFromBody', 'wrapFromCarrier', 'zIndex', 'inFront', 'object', 'chart'].map((k) => [`frameGroup.${k}`, na('a group\'s placement, a picture\'s attrs; see frameGroup')])),
   'textBox.wrapDist': same('image.wrapDist'),
   'textBox.wrapSide': same('image.wrapSide'),

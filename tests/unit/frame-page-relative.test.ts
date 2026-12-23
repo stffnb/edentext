@@ -148,3 +148,44 @@ describe('a frame aligned to the page corner', () => {
       .toMatchObject({ wrapFromPage: true, wrapOffsetY: 0, wrapOffset: -2 });
   });
 });
+
+// A frame its file aligns by words stands where they put it and saves with them, in both
+// formats, until it is moved: then its new place counts.
+describe('a frame aligned by words, without text wrapping', () => {
+  const words = (files: Record<string, Uint8Array>): string[] => [...strFromU8(files['word/document.xml'])
+    .matchAll(/<wp:position([HV]) relativeFrom="(\w+)"><wp:(?:align>(\w+)|posOffset)/g)].map((m) => `${m[1]} ${m[2]} ${m[3] ?? '-'}`);
+  const box = (attrs: N) => ({ width: 100, height: 50, wrap: 'through', inFront: true, wrapOffset: 1, wrapOffsetY: 1, wrapFromPage: true, ...attrs });
+  // A4 with 2 cm margins; the frame is 2.646 x 1.323 cm.
+  it.each<[string, string, string, string, number, number]>([
+    ['page', 'right', 'page', 'bottom', 21 - 2.646 - 2, 29.7 - 1.323],
+    ['page', 'center', 'margin', 'center', (21 - 2.646) / 2 - 2, (25.7 - 1.323) / 2],
+    ['page', 'left', 'page', 'center', -2, (29.7 - 1.323) / 2],
+    ['rightMargin', 'left', 'margin', 'bottom', 17, 25.7 - 1.323],
+    ['margin', 'right', 'margin', 'top', 17 - 2.646, 0],
+  ])('%s %s, %s %s', async (hFrom, h, vFrom, v, x, y) => {
+    const files = unzipSync(await buildDocx({ type: 'doc', content: [{ type: 'paragraph', content: [
+      { type: 'image', attrs: { src: PNG, ...box({}) } }, { type: 'textBox', attrs: box({}), content: [{ type: 'paragraph' }] }, { type: 'text', text: 'Body' },
+    ] }] }));
+    files['word/document.xml'] = strToU8(strFromU8(files['word/document.xml'])
+      .replace(/<wp:positionH .*?<\/wp:positionH>/g, `<wp:positionH relativeFrom="${hFrom}"><wp:align>${h}</wp:align></wp:positionH>`)
+      .replace(/<wp:positionV .*?<\/wp:positionV>/g, `<wp:positionV relativeFrom="${vFrom}"><wp:align>${v}</wp:align></wp:positionV>`));
+    const said = [`H ${hFrom} ${h}`, `V ${vFrom} ${v}`];
+    const read = importDocx(zipSync(files)).content as N;
+    const placed = (d: N) => {
+      for (const type of ['image', 'textBox']) {
+        const a = find(d, type).attrs;
+        expect(a.wrapOffset ?? (a.wrapAlign === 'right' ? 17 - 2.646 : 0), type).toBeCloseTo(x, 1);
+        expect(a.wrapOffsetY, type).toBeCloseTo(y, 1);
+      }
+    };
+    placed(read);
+    const saved = await buildDocx(read);
+    expect(words(unzipSync(saved))).toEqual([...said, ...said]);
+    placed(importDocx(saved).content);
+    const viaOdt = importOdt(await buildOdt(read)).content as N;
+    placed(viaOdt);
+    expect(words(unzipSync(await buildDocx(viaOdt)))).toEqual([...said, ...said]);
+    for (const type of ['image', 'textBox']) Object.assign(find(read, type).attrs, { wrapOffset: 3, wrapOffsetY: 4 });
+    expect(words(unzipSync(await buildDocx(read))).filter((w) => !w.endsWith('-'))).toEqual([]);
+  });
+});

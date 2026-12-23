@@ -557,7 +557,7 @@
     let px = 0;
     for (const el of Array.from(box?.querySelectorAll<HTMLElement>('[data-from-body]') ?? [])) {
       const wrap = el.dataset.wrap;
-      const x = Number(el.dataset.pageX) || 0;
+      const x = el.dataset.columnSide ? el.offsetLeft : Number(el.dataset.pageX) || 0;
       const room = wrap === 'left' ? box!.clientWidth - x - el.offsetWidth : wrap === 'right' ? x : 0;
       if (wrap === 'through' || room >= WRAP_ROOM_PX) continue;
       px = Math.max(px, (Number(el.dataset.pageY) || 0) + el.offsetHeight);

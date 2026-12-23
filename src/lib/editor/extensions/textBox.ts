@@ -15,8 +15,9 @@ import type { EditorState } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { EditorView } from '@tiptap/pm/view';
 import { placeFrameSoon, placeInColumn, placeTogether, freeDragX } from './pageBreaks';
+import { frameAlignAttr } from '../../utils/frameAlign';
 import { posAtPoint } from './overlay';
-import { HANDLES, MIN_SIZE_PX, asWrapSide, type WrapSide, inlineMargin, clamp, parsePx, frameMargins, parseWrapGap, wrapGapText, BOX_WRAP_GAP, type WrapGap, unstackFloat, pageContentHeightPx, sinkFrame, wrapGap, applyRunThrough, runInZone, clearPagePlace, startFreeMove, startGroupMove, freeMoveTr, dragCopies, droppedFrameAttrs, takeFocus, pickFrame, frameOffsets, withKeptPictures, type WrapMode } from './image';
+import { HANDLES, MIN_SIZE_PX, asWrapSide, type WrapSide, inlineMargin, clamp, parsePx, frameMargins, parseWrapGap, wrapGapText, BOX_WRAP_GAP, type WrapGap, unstackFloat, pageContentHeightPx, sinkFrame, wrapGap, applyRunThrough, runInZone, setAcross, clearPagePlace, startFreeMove, startGroupMove, freeMoveTr, dragCopies, droppedFrameAttrs, takeFocus, pickFrame, frameOffsets, withKeptPictures, type WrapMode } from './image';
 import { mapSrcs, shownSrc } from '../../storage/imageStore';
 import { FrameSelection, deferToGroup, shiftPickFrame } from '../frameSelection';
 import { pictureShadowCss } from '../../utils/pictureLook';
@@ -333,6 +334,7 @@ export const TextBox = Node.create({
         parseHTML: el => (el as HTMLElement).getAttribute('data-wrap-align') || null,
         renderHTML: () => ({}),
       },
+      frameAlign: frameAlignAttr,
       // The file's own fo:padding (cm). A figure frame declares 0, and the default
       // ring would make every such box a little taller and its text a little inset.
       paddingCm: {
@@ -1327,10 +1329,11 @@ class TextBoxView {
     delete d.dataset.gapTop;
     this.rotor.style.left = '';
     clearPagePlace(d);
+    const edge = a.wrap === 'right' || (a.wrap !== 'left' && a.wrapAlign === 'right') ? 'right' : a.wrap !== 'left' && a.wrapAlign === 'center' ? 'center' : 'left';
     if (a.wrap !== 'through' && this.pastZone()) {
       applyRunThrough(d, this.offX(), this.offY(), true, a.wrapFromPage, a.wrapFromBody, a.zIndex);
+      setAcross(d, edge, this.offX(), this.wrapperWidth());
     } else if (a.wrap !== 'through' && this.inZone()) {
-      const edge = a.wrap === 'right' || (a.wrap === 'topBottom' && a.wrapAlign === 'right') ? 'right' : a.wrap === 'topBottom' && a.wrapAlign === 'center' ? 'center' : 'left';
       runInZone(this.view, d, edge, this.offX(), this.offY(), a.wrapDist, a.zIndex);
     } else if (a.wrap === 'left' || a.wrap === 'right') {
       d.style.float = a.wrap;
@@ -1343,6 +1346,7 @@ class TextBoxView {
       // — and under a picture behind the text too (-1), which is the order LibreOffice
       // paints a cover page in; a box the file puts in front of the text sits above both.
       applyRunThrough(d, this.offX(), this.offY(), a.inFront === true, a.wrapFromPage === true, a.wrapFromBody === true, a.zIndex, a.wrapFromCarrier === true);
+      setAcross(d, edge, this.offX(), this.wrapperWidth());
       // Deferred: the frame has to be laid out before its own page can be read. Its
       // column only needs it in the document, so one already there lands at once.
       if (!a.wrapFromPage && !a.wrapFromBody && d.isConnected) placeInColumn(this.view, d);

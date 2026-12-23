@@ -26,6 +26,7 @@ import { asFillGradient, asShapeShadow, asTextArea, boxHeads, foldAngle, SHAPES,
 import { asTextWarp, FONTWORK_MODIFIERS, type TextWarp } from '../utils/textWarp';
 import { TEXTBOX_PADDING_CM } from '../editor/extensions/textBox';
 import { wrapGap } from '../editor/extensions/image';
+import { shareAbove } from '../utils/frameAlign';
 import { rtfMath } from '../math/rtfMath';
 import { formulaFonts, type FormulaFonts } from '../math/formulaFonts';
 import { DEFAULT_NOTE_SETTINGS, type NoteFormat, type NoteRestart, type NoteSettings } from '../storage/noteSettings';
@@ -385,6 +386,7 @@ class RtfWriter {
     const [x, ry] = this.origin(a, w).map(Math.round);
     const [rw, rh] = [w, h];
     const posh = typeof a.wrapOffset === 'number' ? 0 : wrap === 'right' || a.wrapAlign === 'right' ? 3 : a.wrapAlign === 'center' ? 2 : 1;
+    const share = shareAbove(a), posv = share == null ? 0 : share === 1 ? 3 : 2;
     const how = ({ left: '\\shpwr2\\shpwrk2', right: '\\shpwr2\\shpwrk1', topBottom: '\\shpwr1', through: '\\shpwr3' } as Record<string, string>)[wrap];
     const behind = wrap === 'through' && !a.inFront ? 1 : 0;
     const fromPage = page || a.wrapFromPage === true, fromBody = !fromPage && a.wrapFromBody === true;
@@ -394,7 +396,7 @@ class RtfWriter {
     const dist = sp('dxWrapDistLeft', emu(gap.left)) + sp('dxWrapDistRight', emu(gap.right)) + sp('dyWrapDistTop', emu(gap.top)) + sp('dyWrapDistBottom', emu(gap.bottom));
     return `\\shpleft${x}\\shptop${ry}\\shpright${x + rw}\\shpbottom${ry + rh}\\shpfhdr0`
       + `${bx}\\shpbxignore${by}\\shpbyignore${how}\\shpfblwtxt${behind}\\shpz${this.shapes++}`
-      + (posh ? sp('posh', posh) : '') + sp('posrelh', page ? 1 : 2) + sp('posv', 0) + sp('posrelv', fromPage ? 1 : fromBody ? 0 : 2)
+      + (posh ? sp('posh', posh) : '') + sp('posrelh', page ? 1 : 2) + sp('posv', posv) + sp('posrelv', fromPage ? 1 : fromBody ? 0 : 2)
       + sp('fBehindDocument', behind) + dist;
   }
 

@@ -10,6 +10,9 @@ export const NOTE_PARA_ATTRS = [
 
 type Attrs = Record<string, unknown>;
 
+/** The hang the editor draws for a note with no indent of its own or its style's. */
+export const NOTE_HANG_CM = 0.6;
+
 /** Whether the note states its own left and first-line indent, which come as a pair. */
 export const ownNoteIndent = (a: Attrs | undefined): boolean => a?.indent != null || a?.indentFirst != null;
 
@@ -24,9 +27,11 @@ export function noteParaAttrs(a: Attrs | undefined): Attrs {
   return out;
 }
 
-/** A left and first-line indent in cm as a note's attrs; none where they are what its style gives. */
+/** A left and first-line indent in cm as a note's attrs; none where they are what its style gives.
+ *  A note at the margin always says so, or it would be drawn with the stock hang. */
 export function noteIndentPair(own: { left: number; first: number }, style: { left: number; first: number }): Attrs {
   const near = (a: number, b: number) => Math.abs(a - b) < 0.02;
   const cm = (v: number) => Math.round(v * 100) / 100;
+  if (near(own.left, 0) && near(own.first, 0)) return { indent: 0, indentFirst: 0 };
   return near(own.left, style.left) && near(own.first, style.first) ? {} : { indent: cm(own.left), indentFirst: cm(own.first) };
 }

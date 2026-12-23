@@ -531,7 +531,7 @@ function pagePlace(view: EditorView, el: HTMLElement, grid?: PageGrid): (() => v
   const page = g.pageAt(top);
   const from = el.dataset.fromBody != null ? g.contentTopOf(page) : g.topOf(page);
   const marginTop = `${Math.round(from + (Number(el.dataset.pageY) || 0) - top)}px`;
-  const shift = layoutUnits(column + (Number(el.dataset.pageX) || 0) - left);
+  const shift = layoutUnits(column + (acrossColumn(view, el) ?? (Number(el.dataset.pageX) || 0)) - left);
   return () => {
     el.style.marginTop = marginTop;
     shiftX(el, shift);
@@ -561,6 +561,15 @@ export function placeTogether(run: () => void): void {
   }
 }
 
+// Where a frame stands without its margin, which past a column's foot moves it into the next.
+function unpushedTop(view: EditorView, el: HTMLElement): number {
+  const was = el.style.marginTop;
+  el.style.marginTop = '0px';
+  const top = topInEditor(view, el);
+  el.style.marginTop = was;
+  return top;
+}
+
 function columnPlace(view: EditorView, el: HTMLElement): (() => void) | void {
   // A note is a textblock of its own, so a picture in one is anchored to it.
   const blockOf = (e: HTMLElement) => e.parentElement?.closest<HTMLElement>('p, h1, h2, h3, h4, h5, h6, .note');
@@ -568,17 +577,16 @@ function columnPlace(view: EditorView, el: HTMLElement): (() => void) | void {
   if (!el.isConnected || !block || el.dataset.columnY == null || el.parentElement?.classList.contains('frame-members')) return;
   const side = el.dataset.columnSide, cs = getComputedStyle(block);
   const left = staticLeft(view, el);
-  // Against the column's far edge or in its middle, or at its own x from the near one.
-  const room = side ? frameColumnWidth(view, el) - el.offsetWidth : 0;
-  const x = side === 'right' ? room : side === 'center' ? room / 2 : Number(el.dataset.columnX) || 0;
+  const x = acrossColumn(view, el) ?? (Number(el.dataset.columnX) || 0);
   // A dissolved in-line group's member counts from the frame holding the group's box.
   const carrier = el.dataset.fromCarrier == null ? null : Array.from(block.querySelectorAll<HTMLElement>('.image-node, .textbox-node'))
     .find((c) => !c.dataset.wrap && blockOf(c) === block && (el.compareDocumentPosition(c) & Node.DOCUMENT_POSITION_FOLLOWING));
   const edge = carrier ? leftInEditor(view, carrier) : side || el.dataset.columnX != null ? frameColumn(view, el) : leftInEditor(view, block) + (parseFloat(cs.paddingLeft) || 0);
   const shift = layoutUnits(edge + x - left);
-  // A multi-column block's box spans its columns, so there the frame keeps its anchor's y.
-  if (block.closest('[style*="column-count"]')) return () => shiftX(el, shift);
-  const top = topInEditor(view, el) - (parseFloat(el.style.marginTop) || 0);
+  // A block over several columns spans them with its box, so there the frame keeps its anchor's y.
+  const columns = !!block.closest('[style*="column-count"]');
+  if (columns && block.getClientRects().length > 1) return () => shiftX(el, shift);
+  const top = columns ? unpushedTop(view, el) : topInEditor(view, el) - (parseFloat(el.style.marginTop) || 0);
   // The block's flow top, its space above included (bandRise; a line spacing's paint shift
   // comes off); on a later page of the block, the top of the part the anchor stands in.
   let from = topInEditor(view, block) - bandRise(block) - (cs.position === 'relative' ? parseFloat(cs.top) || 0 : 0);
@@ -586,6 +594,8 @@ function columnPlace(view: EditorView, el: HTMLElement): (() => void) | void {
   else for (const sp of Array.from(block.querySelectorAll<HTMLElement>('[data-page-break-spacer]'))) {
     if (sp.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) from = topInEditor(view, sp) + sp.offsetHeight;
   }
+  // Past the last line of a column its place is already the next one's top.
+  if (columns && top < from - 1) return () => shiftX(el, shift);
   const marginTop = `${Math.round(from + Number(el.dataset.columnY) - top)}px`;
   return () => {
     shiftX(el, shift);
@@ -598,8 +608,14 @@ function columnPlace(view: EditorView, el: HTMLElement): (() => void) | void {
 // column instead, and starting from 0 would make the frame jump.
 export function freeDragX(view: EditorView, el: HTMLElement, x: unknown): number {
   if (typeof x === 'number') return x;
-  if (el.dataset.wrap !== 'through' || el.dataset.pageX != null || el.dataset.anchorPage != null) return 0;
+  if (el.dataset.wrap !== 'through' || (el.dataset.pageX != null && !el.dataset.columnSide) || el.dataset.anchorPage != null) return 0;
   return Math.round(((leftInEditor(view, el) - frameColumn(view, el)) * 2.54 * 1000) / 96) / 1000;
+}
+
+// The x (px) of a frame against its column's far edge or in its middle; null at its own x.
+function acrossColumn(view: EditorView, el: HTMLElement): number | null {
+  const side = el.dataset.columnSide;
+  return side ? (frameColumnWidth(view, el) - el.offsetWidth) * (side === 'center' ? 0.5 : 1) : null;
 }
 
 function frameColumn(view: EditorView, el: HTMLElement): number {
@@ -649,7 +665,7 @@ export function sinkFromPage(view: EditorView, el: HTMLElement, grid?: PageGrid)
   const was = parseFloat(el.style.marginTop) || 0;
   const top = topInEditor(view, el) - was;
   const g = grid ?? readVerticalMargins(dom).grid, page = g.pageAt(top);
-  const y = pageFloatOrigin(el, g, page) + Number(el.dataset.pageFloat);
+  const y = pageFloatOrigin(el, g, page) + Number(el.dataset.pageFloat) + shareTop(el, g, page);
   const at = Math.max(g.topOf(page), Math.min(y, g.bottomOf(page) - el.offsetHeight));
   const gap = Math.round(Math.max(at, at < top ? roomAbove(view, el, top, g, page) : top) - top);
   el.style.marginTop = `${gap}px`;
@@ -657,6 +673,10 @@ export function sinkFromPage(view: EditorView, el: HTMLElement, grid?: PageGrid)
   return Math.abs(gap - was) >= 1;
 }
 const pageFloatOrigin = (el: HTMLElement, g: PageGrid, page: number) => (el.dataset.fromBody != null ? g.contentTopOf(page) : g.topOf(page));
+
+// How far down that a frame of no offset stands, centred or at the bottom (`data-page-share`).
+const shareTop = (el: HTMLElement, g: PageGrid, page: number) => (Number(el.dataset.pageShare) || 0)
+  * Math.max(0, (el.dataset.fromBody != null ? g.contentBottomOf(page) : g.bottomOf(page)) - pageFloatOrigin(el, g, page) - el.offsetHeight);
 
 // How far down its page, or that page's body, a float shows (px).
 export function shownFromPage(view: EditorView, el: HTMLElement, body: boolean): number {
@@ -2826,13 +2846,15 @@ export const PageBreaks = Extension.create({
 
             // A page's side insets against .tiptap's padding: the section's own margins,
             // and on a left page of a mirrored section the difference between its two.
-            const sideInset = (pg: number): [number, number] => {
-              const ins = insetAt(sectionIndex);
-              const first = pg === sectionFirstPage;
+            const sideInset = (pg: number, section = sectionIndex): [number, number] => {
+              const ins = insetAt(section);
+              const first = pg === sectionFirstPages[section];
               const printed = printedPageNumber(pg, sectionAtTop(pg, sectionFirstPages.slice(1), sharedStarts), numStarts, (i) => sectionFirstPages[i] ?? 1);
-              const mir = isLeftPage(printed) ? mirrorAt(sectionIndex)[first ? 0 : 1] : 0;
+              const mir = isLeftPage(printed) ? mirrorAt(section)[first ? 0 : 1] : 0;
               return [Math.round((first ? ins[0] : ins[2]) + mir), Math.round((first ? ins[1] : ins[3]) - mir)];
             };
+            // A page's notes stand at the sides of the section in force at its top.
+            const noteInset = (pg: number) => (sided ? sideInset(pg, sectionAtTop(pg, sectionFirstPages.slice(1), sharedStarts)) : [0, 0]);
             // The inset the top-level block takes is the page its first leaf starts on. A
             // later part on a page of the same text width but other sides is moved across
             // (`pb-shift`, out of the flow so nothing is re-measured), as both word processors
@@ -3543,7 +3565,7 @@ export const PageBreaks = Extension.create({
             }
             return {
               anchorPages, maxEffectiveBottom, sectionStartPages, sharedStarts, blankPages, placements, collapsedTrailing, pageStarts, allStarts, fragmentTops,
-              pageTopBlocks, topCells, sectionInsets, sectionTops, sideShifts, vShifts, tableBands, leavesDebug, placementsDebug, grid,
+              pageTopBlocks, topCells, sectionInsets, sectionTops, sideShifts, vShifts, tableBands, leavesDebug, placementsDebug, grid, noteInset,
             };
           }
 
@@ -3598,7 +3620,7 @@ export const PageBreaks = Extension.create({
 
           // Stack each page's notes up from its content end, in anchor order. The top
           // of the block is where the separator is drawn (editor.css).
-          const notePlacements: { from: number; to: number; top: number; opensPage: boolean }[] = [];
+          const notePlacements: { from: number; to: number; top: number; left: number; right: number; opensPage: boolean }[] = [];
           const nextTop = new Map<number, number>();
           const notePages = new Set<number>();
           for (const note of footnotes) {
@@ -3614,7 +3636,8 @@ export const PageBreaks = Extension.create({
             const from = docPosBeforeElement(note.el);
             const node = from === null ? null : editorView.state.doc.nodeAt(from);
             if (from === null || !node) continue;
-            notePlacements.push({ from, to: from + node.nodeSize, top, opensPage: !notePages.has(page) });
+            const [left, right] = placed.noteInset(page);
+            notePlacements.push({ from, to: from + node.nodeSize, top, left, right, opensPage: !notePages.has(page) });
             notePages.add(page);
           }
 
@@ -3638,7 +3661,7 @@ export const PageBreaks = Extension.create({
             vShifts.map((v) => `|v${v.from}:${v.dy}`).join('') +
             // The notes ride the same guard: a frozen layout would leave every footnote
             // at the position, and on the page, it used to belong to.
-            notePlacements.map((n) => `|n${n.from}:${Math.round(n.top)}`).join('');
+            notePlacements.map((n) => `|n${n.from}:${Math.round(n.top)}:${n.left}:${n.right}`).join('');
           // Layouts that imply each other in a cycle are placed in turn until the one the
           // document prefers stands — the larger page count, then the larger key — so the
           // pages never depend on which of them came first (a reload, another client).
@@ -3762,7 +3785,7 @@ export const PageBreaks = Extension.create({
             // carries the separator (editor.css draws it above the box).
             for (const n of notePlacements) {
               decoArray.push(blockDeco(n.from, n.to, {
-                style: `top:${Math.round(n.top)}px`,
+                style: `top:${Math.round(n.top)}px${n.left || n.right ? `;--note-inset-left:${n.left}px;--note-inset-right:${n.right}px` : ''}`,
                 ...(n.opensPage ? { 'data-note-page-first': 'true' } : {}),
               }));
             }

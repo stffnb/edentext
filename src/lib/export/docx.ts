@@ -9,7 +9,7 @@ import {
   AlignmentType, LevelFormat, LevelSuffix, UnderlineType, BorderStyle, ShadingType,
   WidthType, HeightRule, PageOrientation, LineRuleType, LineNumberRestartFormat, DocumentGridType, TableLayoutType, SectionType, NumberFormat,
   HorizontalPositionAlign, VerticalPositionRelativeFrom, HorizontalPositionRelativeFrom,
-  TableAnchorType, RelativeHorizontalPosition,
+  TableAnchorType, RelativeHorizontalPosition, RelativeVerticalPosition,
   TextWrappingType, TextWrappingSide, TabStopType, LeaderType, Column,
 } from 'docx';
 import { clampColumnCount, sameColumns } from '../editor/extensions/columns';
@@ -33,6 +33,7 @@ import { asWrapSide, sideGap, type WrapSide, colorModeOf, cropOf, wrapGap, wrapG
 import { SHAPES, shapeAdjust, asStrokeDash, PRST_DASH, asFillGradient, asOpacity, foldAngle, type FillGradient, asShapeShadow, type ShapeShadow, type StrokeDash, boxHeads, isShapeKind, isLineKind, holdsNoText, drawingMlPath, asShapePreset, asTextArea, type PathHeads, type ShapeKind, type DrawingMlPreset, type TextArea } from '../utils/shapes';
 import { cellFormatCode, isCellFormat } from '../utils/cellFormat';
 import { rtlRunFlags } from '../utils/bidi';
+import { alignOf as alignWordOf, shareAbove, type AlignWord } from '../utils/frameAlign';
 import { cellRawKeys, currentTableRaw, movedFrameRaw, normalizeTableRaw, rowRawKeys, tableRawKeys, tableRawXml, type TableRawEl } from '../utils/docxTableRaw';
 import { isSymbolFont, markedPieces, symbolOf, type SymbolRef } from '../utils/symbolFonts';
 import { cjkDocFont, langSlot, tagOfOdf, type ExportLanguage } from '../storage/documentLanguage';
@@ -45,7 +46,7 @@ import { DEFAULT_TAB_INTERVAL_CM } from '../storage/tabInterval';
 import type { SpacingAtPageStart, SpacingModel } from '../storage/spacingModel';
 import { HF_DISTANCE_CM, HF_ZONE_KEYS, hfIsEmpty, type HfDoc, type HfSet } from '../storage/headerFooter';
 import { DEFAULT_NOTE_SETTINGS, type NoteKind, type NoteNumFormat, type NoteSettings } from '../storage/noteSettings';
-import { noteMarkHangs, noteParaAttrs } from '../utils/noteParagraph';
+import { noteMarkHangs, noteParaAttrs, ownNoteIndent, NOTE_HANG_CM } from '../utils/noteParagraph';
 import { docxSeqName, indexSeqCategory, seqCategoryOf, stampSeqNames } from '../editor/extensions/caption';
 import { controlText, showsPlaceholder, isLegacyField, EMPTY_FORM_TEXT, type ContentControlAttrs } from '../editor/extensions/contentControl';
 import { sanitizeBookmarkName, stampBookmarkEdges, bookmarkEdgesOf } from '../editor/extensions/bookmark';
@@ -1625,6 +1626,13 @@ function seqRefBookmarks(doc: TiptapNode): TiptapNode {
   return renamed(out);
 }
 
+// The file's own alignment words in place of the offsets they came to (frameAlign.ts).
+function alignedAs(floating: IFloating | undefined, h: AlignWord | null, v: AlignWord | null): void {
+  const f = floating as Writable<IFloating> | undefined;
+  if (f && h) f.horizontalPosition = { relative: h[0], align: h[1] } as IFloating['horizontalPosition'];
+  if (f && v) f.verticalPosition = { relative: v[0], align: v[1] } as IFloating['verticalPosition'];
+}
+
 function floatingFor(wrap: string, offsetCm: number | null, offsetYCm: number | null, alignH?: string | null, dist?: unknown, inFront?: boolean, fromPage?: boolean, fromBody?: boolean, fromCarrier?: boolean, textSide: WrapSide | null = null): IFloating | undefined {
   if (wrap === 'inline') return undefined;
   // The gap on every side the frame keeps one (a plain number is both sides).
@@ -1774,6 +1782,7 @@ function imageRun(node: TiptapNode): ImageRun | null {
   const placed = onPage
     ? floatingFor('through', null, offsetYCm, null, node.attrs?.wrapDist, node.attrs?.inFront === true, true)
     : floatingFor(wrap, offsetCm, offsetYCm, node.attrs?.wrapAlign as string | null, node.attrs?.wrapDist, node.attrs?.inFront === true, node.attrs?.wrapFromPage === true, node.attrs?.wrapFromBody === true, wrap === 'through' && node.attrs?.wrapFromCarrier === true, asWrapSide(node.attrs?.wrapSide));
+  if (!onPage) alignedAs(placed, alignWordOf('h', node.attrs), alignWordOf('v', node.attrs));
   const floating = onPage && placed ? { ...placed, horizontalPosition: { relative: HorizontalPositionRelativeFrom.PAGE, offset: Math.round((offsetCm ?? 0) * 360000) } } : placed;
   return new ImageRun({
     type: decoded.type,
@@ -1800,6 +1809,7 @@ type TextBoxDocx = {
   dist: WrapGap | null;
   textSide: WrapSide | null;
   alignH: string | null;
+  words: { h: AlignWord | null; v: AlignWord | null };
   fromPage: boolean;
   fromBody: boolean;
   fromCarrier: boolean;
@@ -1912,6 +1922,7 @@ function textBoxDocxDescriptor(node: TiptapNode): TextBoxDocx {
     dist: sideGap(wrapGapAttr(wrapGap(a.wrapDist)), a.wrap === 'left' || a.wrap === 'right' ? asWrapSide(a.wrapSide) : null),
     textSide: asWrapSide(a.wrapSide),
     alignH: a.wrapAlign === 'center' || a.wrapAlign === 'right' || a.wrapAlign === 'left' ? a.wrapAlign : null,
+    words: { h: alignWordOf('h', a), v: alignWordOf('v', a) },
     fromPage: a.wrapFromPage === true,
     fromBody: a.wrapFromBody === true,
     fromCarrier: a.wrapFromCarrier === true && a.wrap === 'through',
@@ -2585,6 +2596,7 @@ function anchoredDrawingXml(box: TextBoxDocx, index: number, parts: TxbxParts, c
   const align = box.wrap === 'right' ? 'right'
     : box.wrap === 'topBottom' || box.wrap === 'through' ? box.alignH ?? 'left' : 'left';
   const emu = (cm: number) => Math.round(cm * 360000);
+  const { words } = box;
   // The x rides topBottom too: it moves the frame within its full-width band.
   const posH = box.offsetCm != null
     ? `<wp:posOffset>${emu(box.offsetCm)}</wp:posOffset>`
@@ -2593,8 +2605,10 @@ function anchoredDrawingXml(box: TextBoxDocx, index: number, parts: TxbxParts, c
     `<w:drawing><wp:anchor ${WP_NS} distT="${emu(box.dist?.top ?? 0)}" distB="${emu(box.dist?.bottom ?? 0)}" distL="${emu(box.dist?.left ?? 0)}" distR="${emu(box.dist?.right ?? 0)}"` +
     ` simplePos="0" relativeHeight="${box.zIndex}" behindDoc="${box.wrap === 'through' && !box.inFront ? 1 : 0}" locked="0" layoutInCell="1" allowOverlap="${box.wrap === 'topBottom' ? 0 : 1}">` +
     `<wp:simplePos x="0" y="0"/>` +
-    `<wp:positionH relativeFrom="${box.fromCarrier ? 'character' : 'margin'}">${posH}</wp:positionH>` +
-    (box.fromCarrier ? `<wp:positionV relativeFrom="line"><wp:posOffset>${emu(box.offsetYCm ?? 0)}</wp:posOffset></wp:positionV>`
+    (words.h ? `<wp:positionH relativeFrom="${words.h[0]}"><wp:align>${words.h[1]}</wp:align></wp:positionH>`
+      : `<wp:positionH relativeFrom="${box.fromCarrier ? 'character' : 'margin'}">${posH}</wp:positionH>`) +
+    (words.v ? `<wp:positionV relativeFrom="${words.v[0]}"><wp:align>${words.v[1]}</wp:align></wp:positionV>`
+      : box.fromCarrier ? `<wp:positionV relativeFrom="line"><wp:posOffset>${emu(box.offsetYCm ?? 0)}</wp:posOffset></wp:positionV>`
       : box.fromPage || box.fromBody
       ? `<wp:positionV relativeFrom="${box.fromPage ? 'page' : 'margin'}"><wp:posOffset>${Math.round((box.offsetYCm ?? 0) * 360000)}</wp:posOffset></wp:positionV>`
       : `<wp:positionV relativeFrom="paragraph"><wp:posOffset>${paraOffsetEmu(box.offsetYCm ?? 0)}</wp:posOffset></wp:positionV>`) +
@@ -5307,13 +5321,16 @@ function tableFloatOptions(box: TiptapNode): ITableFloatOptions {
   const a = box.attrs ?? {};
   const g = wrapGap(a.wrapDist);
   const x = typeof a.wrapOffset === 'number' ? a.wrapOffset : null;
+  const share = shareAbove(a);
   return {
     horizontalAnchor: TableAnchorType.MARGIN,
     ...(x != null
       ? { absoluteHorizontalPosition: cmToTwip(x) }
       : { relativeHorizontalPosition: a.wrap === 'right' ? RelativeHorizontalPosition.RIGHT : RelativeHorizontalPosition.LEFT }),
     verticalAnchor: a.wrapFromPage === true ? TableAnchorType.PAGE : a.wrapFromBody === true ? TableAnchorType.MARGIN : TableAnchorType.TEXT,
-    absoluteVerticalPosition: cmToTwip(typeof a.wrapOffsetY === 'number' ? a.wrapOffsetY : 0),
+    ...(share != null
+      ? { relativeVerticalPosition: share === 1 ? RelativeVerticalPosition.BOTTOM : RelativeVerticalPosition.CENTER }
+      : { absoluteVerticalPosition: cmToTwip(typeof a.wrapOffsetY === 'number' ? a.wrapOffsetY : 0) }),
     leftFromText: cmToTwip(g.left),
     rightFromText: cmToTwip(g.right),
     topFromText: cmToTwip(g.top),
@@ -5504,6 +5521,15 @@ function styleOf(node: TiptapNode): string {
 function noteStyleName(node: TiptapNode): string | null {
   const own = node.attrs?.styleName;
   return typeof own === 'string' && own ? own : null;
+}
+
+// The indent a note writes beside its named style: none at the margin where the style
+// stands there too, and the hang the editor draws for a note whose style names no indent.
+function noteIndentOut(note: TiptapNode, own: Record<string, unknown>): Record<string, unknown> {
+  const name = noteStyleName(note), para = name && exportSheet.paragraph[name] ? resolveStyle(exportSheet, name).para : null;
+  if (!para || para.indent || para.indentFirst) return {};
+  if (!ownNoteIndent(own)) return { indent: NOTE_HANG_CM, indentFirst: -NOTE_HANG_CM };
+  return own.indent === 0 && own.indentFirst === 0 ? { indent: null, indentFirst: null } : {};
 }
 
 // ---- document styles -------------------------------------------------------
@@ -5983,7 +6009,7 @@ export async function buildDocx(
     if (!begun) docNoteIds.set(noteId, { id, kind, label });
     const own = noteParaAttrs(note.attrs);
     const paragraph = new Paragraph({
-      ...paragraphProps({ type: 'paragraph', attrs: { ...own, styleName: noteStyleName(note) } }, {}),
+      ...paragraphProps({ type: 'paragraph', attrs: { ...own, ...noteIndentOut(note, own), styleName: noteStyleName(note) } }, {}),
       // The note keeps the paragraph style it names; without one it falls to the
       // stock note style, which is the 10pt look a styleName-less note renders.
       style: noteStyleName(note) ? docxStyleId(noteStyleName(note)!) : kind === 'endnote' ? 'EndnoteText' : 'FootnoteText',

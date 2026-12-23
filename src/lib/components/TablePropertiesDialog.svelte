@@ -9,8 +9,9 @@
   import { tableGeometry, type TableAlign } from '../editor/extensions/tableDistribute';
   import { autofitOf } from '../editor/extensions/tableAutofit';
   import { floatingFrameOf } from '../editor/extensions/tableFloat';
-  import { floatFrom, wrapGap } from '../editor/extensions/image';
+  import { floatFrom, frameOffsets, wrapGap } from '../editor/extensions/image';
   import { frameFrom, type FrameFrom } from './frameCommands';
+  import { shareAbove } from '../utils/frameAlign';
   import { PX_PER_CM } from '../storage/pageMargins';
   import { columnWidthOf, rowHeightOf, type TablePropertiesTab } from '../editor/extensions/tableProperties';
   import { cellSideIndex } from '../editor/extensions/tableView';
@@ -76,6 +77,10 @@
   };
   // Left and right as the reader sees them; a right-to-left table's cells run mirrored.
   const sideIndex = (i: number) => (editor ? cellSideIndex(editor.view, i) : i);
+
+  // A table centred on the page or at its bottom has no distance of its own but where it shows.
+  const topOf = (f: NonNullable<typeof frame>): number =>
+    f.node.attrs.wrapOffsetY ?? ((shareAbove(f.node.attrs) != null && editor && frameOffsets(editor.view, f.pos)?.y) || 0);
 
   // A new reference keeps the table where it stands, as the Position menu does.
   function measureFrom(from: FrameFrom) {
@@ -185,7 +190,7 @@
               onchange={(e) => { const v = cmOf(e); if (v != null) run((c) => c.setTextBoxAttrs({ wrapOffset: v, wrap: 'left' })); }} /><em>{unitSymbol()}</em>
           </label>
           <label class="row"><span>{t().tableProps.vertical}</span>
-            <input type="text" inputmode="decimal" value={num(frame.node.attrs.wrapOffsetY ?? 0)}
+            <input type="text" inputmode="decimal" value={num(topOf(frame))}
               onchange={(e) => { const v = cmOf(e); if (v != null) run((c) => c.setTextBoxAttrs({ wrapOffsetY: v || (frame.node.attrs.wrapFromPage || frame.node.attrs.wrapFromBody ? 0 : null) })); }} /><em>{unitSymbol()}</em>
           </label>
           <label class="row newline"><span>{t().tableProps.measuredFrom}</span>
