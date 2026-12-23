@@ -64,6 +64,7 @@ import { dropCapChars, normalizeDropCap, type DropCap } from '../editor/extensio
 import { FRAME_PR_KEYS, normalizeFramePr } from '../editor/extensions/paragraphFrame';
 import { placeStyleFlags } from '../styles/docxStyleFlags';
 import { liveRunRaw } from '../utils/docxRunRaw';
+import { withTheme } from '../utils/docxTheme';
 import { paraRawIndents, paraRawPayload, placeParaRaw } from '../editor/extensions/docxParaRaw';
 import { emphasisToWord, isEmphasis, normalizeTextScale, runKerns, type TextEffectAttrs, type W14El } from '../editor/extensions/textEffects';
 import { isBidiEmbed } from '../utils/bidiEmbed';
@@ -3760,7 +3761,8 @@ function arabicIndicLevels(xml: string): string {
 // a paragraph's w:pBdr sides in the schema's sequence (top, left, bottom, right, between,
 // bar), and a page field with no cached result (a reader shows what it finds there).
 const PBDR_ORDER = ['w:top', 'w:left', 'w:bottom', 'w:right', 'w:between', 'w:bar'];
-function patchPackedXml(bytes: Uint8Array): Uint8Array {
+// The document's own theme and the links to it are settled here too (docxTheme.ts).
+function patchPackedXml(bytes: Uint8Array, carried: readonly string[] = []): Uint8Array {
   const files = unzipSync(bytes);
   let changed = uniqueDocPrIds(files);
   for (const [path, data] of Object.entries(files)) {
@@ -3777,6 +3779,7 @@ function patchPackedXml(bytes: Uint8Array): Uint8Array {
     files[path] = strToU8(sorted);
     changed = true;
   }
+  if (withTheme(files, carried, strFromU8, strToU8)) changed = true;
   if (!changed) return bytes;
   const out: Record<string, [Uint8Array, { level: 6 }]> = {};
   for (const [path, data] of Object.entries(files)) out[path] = [data, { level: 6 }];
@@ -6448,8 +6451,8 @@ export async function buildDocx(
   })), notesSettings);
   const marked = applyRecordLockDocx(applySectionMarksDocx(applyEmbeddedFontsDocx(applyFontTableDocx(sectioned, styles, docxCompat), fonts)), recordLock, docxProtection, restriction);
   const marks = looks.map((l, i) => (kind: MarkKind) => markOf(l.marks, kind, setAt(groups[i].section)));
-  if (isEmptyPageDecor(decor) && !borders.some(Boolean) && !looks.some((l) => hasMark(l.marks))) return patchPackedXml(orderDocxSettings(marked));
+  if (isEmptyPageDecor(decor) && !borders.some(Boolean) && !looks.some((l) => hasMark(l.marks))) return patchPackedXml(orderDocxSettings(marked), docxCompat);
   const pt = (cm: number) => (cm / 2.54) * 72;
   return patchPackedXml(orderDocxSettings(applyPageDecorDocx(marked, decor, borders, marks,
-    pt(dims.w - margins.left - margins.right), pt(dims.h - margins.top - margins.bottom))));
+    pt(dims.w - margins.left - margins.right), pt(dims.h - margins.top - margins.bottom))), docxCompat);
 }

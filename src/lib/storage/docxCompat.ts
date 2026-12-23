@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
 import { docKey, docStore } from './docScope';
+import { carriedThemeEntry, isThemeEntry } from '../utils/docxTheme';
 import { carriedXml, NUMBER_FORMATS, parseCarried, readCarried, type Carried, type CarryRule, type CarryRules } from '../utils/docxCarry';
 
 // The settings.xml options of a DOCX the editor does not model, carried through to the next
@@ -10,7 +11,8 @@ import { carriedXml, NUMBER_FORMATS, parseCarried, readCarried, type Carried, ty
 // DOCX_CARRIED_SETTINGS ('hyphenationZone=425'; one of several attributes holds them in
 // DOCX_CARRIED_ATTRS' order, joined by '|': 'themeFontLang=de-DE|zh-CN|'), or an element of
 // DOCX_CARRIED_XML as XML ('<w:documentType w:val="letter"/>'), or a font table entry
-// (DOCX_CARRIED_FONT, '<w:font w:name="Arial"><w:pitch w:val="variable"/></w:font>').
+// (DOCX_CARRIED_FONT, '<w:font w:name="Arial"><w:pitch w:val="variable"/></w:font>'), or the document's theme
+// part (utils/docxTheme.ts, '<a:theme …>').
 
 /** CT_Compat's on/off children in the schema's order, which a writer must keep. */
 export const DOCX_COMPAT_ORDER = [
@@ -182,6 +184,11 @@ export function orderedCompat(names: Iterable<string>): string[] {
   });
   const elements = new Map<string, string>();
   for (const n of all) {
+    if (isThemeEntry(n)) {
+      const xml = elements.has('theme') ? null : carriedThemeEntry(n);
+      if (xml) elements.set('theme', xml);
+      continue;
+    }
     const font = carriedFont(n);
     const el = font ? { name: `font ${font.name}`, xml: carriedFontXml(font) } : n.startsWith('<') ? carriedSettingXml(n) : null;
     if (el && !elements.has(el.name)) elements.set(el.name, el.xml);

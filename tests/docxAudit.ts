@@ -312,7 +312,7 @@ const ROOT = (n: string, inner: string) => `<?xml version="1.0"?><w:${n} xmlns:w
 const THEME = `<?xml version="1.0"?><a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" name="Probe"><a:themeElements><a:clrScheme name="Probe">${
   Object.entries({ dk1: '000000', lt1: 'FFFFFF', dk2: '44546A', lt2: 'E7E6E6', accent1: '4472C4', accent2: 'ED7D31', accent3: 'A5A5A5', accent4: 'FFC000', accent5: '5B9BD5', accent6: '70AD47', hlink: '0563C1', folHlink: '954F72' })
     .map(([n, v]) => `<a:${n}><a:srgbClr val="${v}"/></a:${n}>`).join('')}</a:clrScheme><a:fontScheme name="Probe">${
-  [['major', 'Georgia'], ['minor', 'Verdana']].map(([n, f]) => `<a:${n}Font><a:latin typeface="${f}"/><a:ea typeface="SimSun"/><a:cs typeface="Tahoma"/></a:${n}Font>`).join('')}</a:fontScheme></a:themeElements></a:theme>`;
+  [['major', 'Georgia'], ['minor', 'Verdana']].map(([n, f]) => `<a:${n}Font><a:latin typeface="${f}"/><a:ea typeface="SimSun"/><a:cs typeface="Tahoma"/></a:${n}Font>`).join('')}</a:fontScheme><a:fmtScheme name="Probe"><a:fillStyleLst><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:fillStyleLst><a:lnStyleLst><a:ln w="6350"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln><a:ln w="6350"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln><a:ln w="6350"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln></a:lnStyleLst><a:effectStyleLst><a:effectStyle><a:effectLst/></a:effectStyle><a:effectStyle><a:effectLst/></a:effectStyle><a:effectStyle><a:effectLst/></a:effectStyle></a:effectStyleLst><a:bgFillStyleLst><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:bgFillStyleLst></a:fmtScheme></a:themeElements></a:theme>`;
 
 /** A whole document round `block`, with the parts most fixtures lean on. */
 export function docWith(block: string, over: DocxParts & { sect?: string; rels?: [string, string, string, boolean?][] } = {}): Doc {
@@ -457,7 +457,7 @@ export function casesOf(place: Place, own: Values, all = true): Case[] {
       for (const a of t.attrs) {
         const values = valuesOf(c.name, a, vals);
         if (c.type === 'CT_OnOff') continue;
-        const company = WITH[`${c.name}@${a.name}`] ?? (c.type === 'CT_Border' ? BORDER : {});
+        const company = WITH[`${c.name}@${a.name}`] ?? (c.type === 'CT_Border' ? { ...BORDER, ...(/^theme(Tint|Shade)$/.test(a.name) ? { themeColor: 'accent1' } : {}) } : {});
         const { [a.name]: _own, ...others } = company as Record<string, string>;
         for (const v of all ? values : values.slice(0, 1)) {
           push({ key: `${key}@${a.name}${values.length > 1 ? `=${v}` : ''}`, base: doc(a.required ? '' : make(others, m.children, a.name)), probe: doc(make({ ...others, [a.name]: v })) });

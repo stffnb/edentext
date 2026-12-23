@@ -6,6 +6,7 @@ import { SHD_ATTRS } from '../editor/extensions/docxParaRaw';
 import type { W14El } from '../editor/extensions/textEffects';
 import { langSlot } from '../storage/documentLanguage';
 import { normalizeColor } from './color';
+import { mergeThemeNotes, pickThemeNote, THEME_NOTE, THEME_NOTE_VALUE, themeNoteBeyond } from './docxTheme';
 
 const W_NS = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const ON_OFF = { val: /^(0|1|true|false|on|off)$/ };
@@ -19,6 +20,8 @@ const SPEC: Record<string, { attrs: Record<string, RegExp>; needs?: string }> = 
   shd: { attrs: SHD_ATTRS, needs: 'val' },
   lang: { attrs: { bidi: /^[A-Za-z0-9]{1,8}([-_][A-Za-z0-9]{1,8}){0,4}$/ }, needs: 'bidi' },
   specVanish: { attrs: ON_OFF },
+  // Which colours and fonts of the run come from the theme (docxTheme.ts).
+  [THEME_NOTE]: { attrs: { val: THEME_NOTE_VALUE }, needs: 'val' },
 };
 // The importer maps these two; a document autosaved before it did holds them here.
 const STORED: typeof SPEC = {
@@ -28,7 +31,7 @@ const STORED: typeof SPEC = {
 
 /** The stored elements the list above allows, one per name in its order; null for none. */
 export function normalizeRunRaw(v: unknown): W14El[] | null {
-  if (typeof v === 'string') { try { v = v.length > 2000 ? null : JSON.parse(v); } catch { return null; } }
+  if (typeof v === 'string') { try { v = v.length > 4000 ? null : JSON.parse(v); } catch { return null; } }
   if (!Array.isArray(v)) return null;
   const out: W14El[] = [];
   for (const [n, { attrs, needs }] of Object.entries({ ...SPEC, ...STORED })) {
@@ -59,12 +62,20 @@ export function readRunRaw(rPr: Element): W14El[] | null {
 
 /** `over`'s elements on top of `base`'s, an element whole. */
 export const mergeRunRaw = (base: W14El[], over: W14El[]): W14El[] =>
-  normalizeRunRaw([...over, ...base.filter((b) => !over.some((o) => o.n === b.n))]) ?? [];
+  normalizeRunRaw([...withNote(over, mergeThemeNotes(noteOf(base), noteOf(over))), ...base.filter((b) => !over.some((o) => o.n === b.n))]) ?? [];
+const noteOf = (raw: W14El[] | undefined) => raw?.find((e) => e.n === THEME_NOTE)?.a?.val;
+const withNote = (raw: W14El[], val: string | undefined): W14El[] => [...raw.filter((e) => e.n !== THEME_NOTE), ...(val ? [{ n: THEME_NOTE, a: { val } }] : [])];
 /** `raw` without what `other` says just so, and without the names given. */
 export function runRawBeyond(raw: W14El[] | undefined, other: W14El[] | undefined, without: string[] = []): W14El[] | undefined {
   const same = new Set((other ?? []).map((e) => JSON.stringify(e)));
-  const out = (raw ?? []).filter((e) => !without.includes(e.n) && !same.has(JSON.stringify(e)));
+  const out = withNote(raw ?? [], themeNoteBeyond(noteOf(raw), noteOf(other))).filter((e) => !without.includes(e.n) && !same.has(JSON.stringify(e)));
   return out.length ? out : undefined;
+}
+
+/** `raw` with the theme fonts of `full`, for a run that states a font of its own. */
+export function withThemeFonts(raw: W14El[] | undefined, full: W14El[] | undefined): W14El[] | undefined {
+  const fonts = pickThemeNote(noteOf(full), (path) => (path.startsWith('rFonts.') ? path : null));
+  return fonts ? withNote(raw ?? [], mergeThemeNotes(noteOf(raw), fonts)) : raw;
 }
 
 /** The elements to write: a pattern only over the highlight the text still has, and a western

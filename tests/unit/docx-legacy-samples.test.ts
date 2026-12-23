@@ -96,7 +96,7 @@ function features(r: N): unknown {
     for (const c of n.content ?? []) walk(c);
   })(r.content);
   const e = r.editRestriction;
-  return { out, restriction: e ? [e.mode, !!e.word] : null, carried: r.docxProtection ?? null, compat: r.docxCompat ?? [], justify: r.justifyBeforeBreak };
+  return { out, restriction: e ? [e.mode, !!e.word] : null, carried: r.docxProtection ?? null, compat: (r.docxCompat ?? []).filter((e: string) => !e.startsWith('<a:theme')), justify: r.justifyBeforeBreak };
 }
 
 // The editor's own save of an opened file: its settings go back with its tree.

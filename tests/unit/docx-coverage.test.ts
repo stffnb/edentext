@@ -66,7 +66,7 @@ const TABLE: Record<string, Row> = {
     untested: 'tabs/tab@val,pos',
   },
   tblPr: {
-    equivalent: 'tblBorders/top@color,sz,space tblBorders/start@val,color,sz,space tblBorders/end@val,color,sz,space tblBorders/insideH@color,sz,space ' +
+    equivalent: 'tblBorders/top@themeColor,themeTint,themeShade tblBorders/start@themeColor,themeTint,themeShade tblBorders/left@themeColor,themeTint,themeShade tblBorders/bottom@themeColor,themeTint,themeShade tblBorders/end@themeColor,themeTint,themeShade tblBorders/right@themeColor,themeTint,themeShade tblBorders/insideH@themeColor,themeTint,themeShade tblBorders/insideV@themeColor,themeTint,themeShade tblBorders/top@color,sz,space tblBorders/start@val,color,sz,space tblBorders/end@val,color,sz,space tblBorders/insideH@color,sz,space ' +
       'tblCellMar/start@w,type tblCellMar/end@w,type tblInd@type', // a kind other than dxa counts as none
     silent: 'tblStyle@,val tblStyleRowBandSize@,val tblStyleColBandSize@,val tblLook@firstRow,lastRow,firstColumn,lastColumn,noHBand,noVBand,val ' +
       'tblPrChange@,author,date',
@@ -85,7 +85,7 @@ const TABLE: Record<string, Row> = {
     untested: 'trPrChange/trPr',
   },
   tcPr: {
-    equivalent: 'vMerge@val tcBorders/start@val,color,sz,space tcBorders/end@val,color,sz,space tcBorders/top@space tcBorders/tl2br@space tcMar tcMar/start@w,type ' +
+    equivalent: 'tcBorders/start@themeColor,themeTint,themeShade tcBorders/end@themeColor,themeTint,themeShade vMerge@val tcBorders/start@val,color,sz,space tcBorders/end@val,color,sz,space tcBorders/top@space tcBorders/tl2br@space tcMar tcMar/start@w,type ' +
       'tcMar/end@w,type',
     visible: 'hMerge@val',
     silent: 'headers headers/header@,val cellIns@author,date cellDel@author,date tcPrChange@,author,date',
@@ -93,7 +93,7 @@ const TABLE: Record<string, Row> = {
     meaningless: 'cellMerge@author,date,vMerge,vMergeOrig',
     untested: 'tcPrChange/tcPr',
   },
-  'tcPr:style': { onlyKept: 'shd@fill' },
+  'tcPr:style': { onlyKept: 'shd@fill,themeFill,themeFillTint,themeFillShade' },
   tblStylePr: { onlyKept: '' },
   tbl: {
     equivalent: 'customXml@,element sdt sdt/sdtPr m:oMathPara m:oMath',
@@ -244,15 +244,14 @@ const TABLE: Record<string, Row> = {
   },
   extras: {
     equivalent: 'range/moveFrom w14/checkbox vml/rect vml/picture part/customXml',
-    visible: 'picture/hidden picture/recolour picture/softEdge picture/geometry shape/patternFill shape/pictureFill shape/glow shape/bevel shape/columns ole/object ' +
-      'part/theme',
-    silent: 'range/perm picture/name w15/repeatingSection w15/sdtColor w15/collapsed part/glossary part/printerSettings part/themeColours part/appProperties',
+    visible: 'picture/hidden picture/recolour picture/softEdge picture/geometry shape/patternFill shape/pictureFill shape/glow shape/bevel shape/columns ole/object',
+    silent: 'range/perm picture/name w15/repeatingSection w15/sdtColor w15/collapsed part/glossary part/printerSettings part/appProperties',
     meaningless: 'part/webSettings w14/paraId part/people',
   },
 };
-/** Lost in every place alike: theme links (their colour or font stays), border effects, cached
+/** Lost in every place alike: border effects, cached
  *  conditional formatting, save ids and the numbers of changes, which the export gives anew. */
-const EVERYWHERE = /@theme|Theme$|@cstheme$|@(shadow|frame)$|cnfStyle|@rsid|(Change|ins|del|cellIns|cellDel|cellMerge|numberingChange|moveFrom|moveTo)@id$/;
+const EVERYWHERE = /@(shadow|frame)$|cnfStyle|@rsid|(Change|ins|del|cellIns|cellDel|cellMerge|numberingChange|moveFrom|moveTo)@id$/;
 /** The other sides of a border or a margin go as the top one does. */
 const OTHER_SIDES = /(Borders|Bdr|Mar)\/(left|bottom|right|insideV|tr2bl)@(color|sz|space|w|type)$/;
 

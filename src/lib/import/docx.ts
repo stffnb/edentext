@@ -12,7 +12,8 @@ import { DocxStyles, fixedLabel, parseRunProps, mergeRunProps, runFill, readNumP
 import { ASIAN_SCRIPT_RE, COMPLEX_SCRIPT_RE, dominantScript } from '../utils/script';
 import { AUTO_COLOR } from '../utils/color';
 import { W14 } from '../utils/w14Effects';
-import { runRawBeyond } from '../utils/docxRunRaw';
+import { runRawBeyond, withThemeFonts } from '../utils/docxRunRaw';
+import { carriedTheme, linksColor, mergeThemeNotes, noteThemeLinks, pickThemeNote, THEME_NOTE, themeLinkOf, themeNoteOf, themeOfEntries, type DocxTheme } from '../utils/docxTheme';
 import { lengthToPt, WATERMARK_NAME } from './styleResolver';
 import { normalizeColor, countSubListsOn, labelledItems } from '../export/odt';
 import { HEADING_STYLE_OVERRIDES, MAX_HEADING_LEVEL } from '../styles/headings';
@@ -331,8 +332,12 @@ function markBidiRuns(wrapper: Element): void {
     rPr.appendChild(mark);
   }
 }
+// The opened file's theme, for the parts read after it.
+let docTheme: DocxTheme | null = null;
+
 function parseXml(xml: string): Document {
   const doc = parseImportXml(xml, 'docx');
+  if (docTheme && /[Tt]heme\w*="/.test(xml)) noteThemeLinks(doc, docTheme);
   // A symbol (w:sym) reads as the text it shows wherever a run's text does (a field's result,
   // a comment, a note's mark); its font and code stay on the element for the run's mark.
   for (const sym of list(doc.getElementsByTagNameNS(W, 'sym'))) {
@@ -406,12 +411,16 @@ export function importDocx(bytes: Uint8Array, convertedImages: ConvertedImages =
   const docBytes = files['word/document.xml'];
   if (!docBytes) throw new Error(en.importError.docxMissing);
 
+  docTheme = null;
+  const themeDoc = files['word/theme/theme1.xml'] ? parseXml(strFromU8(files['word/theme/theme1.xml'])) : null;
+  const ownTheme = carriedTheme(themeDoc);
+  const theming = themeOfEntries([...(ownTheme ? [ownTheme] : []), ...docCompatSwitches(files, 15)]);
+  docTheme = theming?.theme ?? null;
   const docDoc = parseXml(strFromU8(docBytes));
   // Word's w:gutterAtTop binds at the top edge; mirror margins keep the gutter inside.
   gutterTop = docSetting(files, 'gutterAtTop') && !docHasMirrorMargins(files);
   const stylesDoc = files['word/styles.xml'] ? parseXml(strFromU8(files['word/styles.xml'])) : null;
   const numberingDoc = files['word/numbering.xml'] ? parseXml(strFromU8(files['word/numbering.xml'])) : null;
-  const themeDoc = files['word/theme/theme1.xml'] ? parseXml(strFromU8(files['word/theme/theme1.xml'])) : null;
   const theme = themeColors(themeDoc);
   const styles = new DocxStyles(stylesDoc, numberingDoc, themeDoc, (holder) => drawingColor(holder, { themeColors: theme }, W14));
   const warnings = new Set<string>();
@@ -584,7 +593,7 @@ export function importDocx(bytes: Uint8Array, convertedImages: ConvertedImages =
     justifyShrink: ctx.compatMode >= 15,
     justifyBeforeBreak: !docSetting(files, 'doNotExpandShiftReturn'),
     // A page border holds its own w:bordersDoNotSurround*; without one they are only carried.
-    docxCompat: [...docCompatSwitches(files, ctx.compatMode).filter((e) => !(ownLooks.some((l) => l.border) && e.startsWith('bordersDoNotSurround'))), ...docFontEntries(files)],
+    docxCompat: [...docCompatSwitches(files, ctx.compatMode).filter((e) => !(ownLooks.some((l) => l.border) && e.startsWith('bordersDoNotSurround'))), ...docFontEntries(files), ...(ownTheme ? [ownTheme] : [])],
     docxProtection: protection,
     header: first.header,
     footer: first.footer,
@@ -4058,7 +4067,8 @@ function marksFor(props: RunProps, defaults: BlockDefaults, inLink: boolean): Ma
   if (ea.combine && props.combineId != null) textStyle.textCombineId = props.combineId;
   const animation = animationOf(props);
   if (animation !== defaults.animation) textStyle.textAnimation = animation ?? 'none';
-  const raw = runRawBeyond(props.wordRaw, defaults.wordRaw);
+  const rawBeyond = runRawBeyond(props.wordRaw, defaults.wordRaw);
+  const raw = textStyle.fontFamily ? withThemeFonts(rawBeyond, props.wordRaw) : rawBeyond;
   if (raw) textStyle.docxRunRaw = raw;
   if (props.fitTwip) {
     textStyle.fitTextWidth = Math.round((props.fitTwip / 20) * 100) / 100;
@@ -5871,17 +5881,20 @@ function buildTable(tbl: Element, ctx: Ctx): Node | null {
       const sideEl = (el: Element | null, name: string) =>
         fc(el, name) ?? (name === 'left' ? fc(el, 'start') : name === 'right' ? fc(el, 'end') : null);
       const resolve = (side: 'top' | 'bottom' | 'left' | 'right') => {
-        let v: string | null | undefined;
+        let v: string | null | undefined, from: Element | null = null;
         for (const layer of layers) {
           const name = areaSide(layer.box, box, side);
           const own = layer.band === (side === 'top' || side === 'bottom' ? 'h' : 'v') && name !== side;
           for (const el of layer.els) {
-            const got = (own ? docxBorderAttr(sideEl(el, side)) : undefined) ?? docxBorderAttr(sideEl(el, name));
-            if (got !== undefined) { v = got; break; }
+            const ownEl = own ? sideEl(el, side) : null, said = docxBorderAttr(ownEl);
+            const got = said ?? docxBorderAttr(sideEl(el, name));
+            if (got !== undefined) { v = got; from = said != null ? ownEl : sideEl(el, name); break; }
           }
         }
+        links = mergeThemeNotes(links, themeLinkOf(from, 'color', `tcBorders.${side}.color`));
         return v === undefined ? 'none' : v;
       };
+      let links = themeNoteOf(tcPr);
       const sides: [string, string | null][] = [
         ['borderTop', resolve('top')], ['borderBottom', resolve('bottom')],
         ['borderLeft', resolve('left')], ['borderRight', resolve('right')],
@@ -5899,7 +5912,12 @@ function buildTable(tbl: Element, ctx: Ctx): Node | null {
       // A `= …` field in the cell is Word's table formula; its cached result is already
       // the cell's text, so only the formula itself moves onto the cell.
       const { formula, format } = cellFormulaOf(tc);
-      const raw = readTableRaw('cell', tcPr).filter((e) => e.n !== 'shd' || drawsShading(e) || (tableShaded && !bg));
+      const raw = readTableRaw('cell', tcPr).filter((e) => e.n !== 'shd' || drawsShading(e) || (tableShaded && !bg)).filter((e) => e.n !== THEME_NOTE);
+      // What a table style or the table itself gives the cell keeps its link to the theme too.
+      const fillLink = bg && !ownShd ? [...areas.map((a) => fc(fc(a.el, 'tcPr'), 'shd')).reverse(), styleShd]
+        .map((el) => themeLinkOf(el, 'fill', 'shd.fill')).find((l) => linksColor(l, bg)) : undefined;
+      links = mergeThemeNotes(links, fillLink);
+      if (links) raw.unshift({ n: THEME_NOTE, a: { val: links } });
       if (raw.length) attrs.docxRaw = keyTableRaw(raw, cellRawKeys(attrs));
       if (formula) attrs.formula = formula;
       if (formula && format) attrs.cellFormat = format;
@@ -5994,6 +6012,8 @@ function keptOfTable({ n, a = {} }: TableRawEl): boolean {
 // A cell's (or table's) left and right borders and margins change places.
 function swapCellSides(attrs: Record<string, unknown>): void {
   const { borderLeft, borderRight } = attrs;
+  const turned = (path: string) => path.replace(/\.(left|right)\./, (_, side: string) => (side === 'left' ? '.right.' : '.left.'));
+  if (Array.isArray(attrs.docxRaw)) attrs.docxRaw = (attrs.docxRaw as TableRawEl[]).map((e) => (e.n === THEME_NOTE ? { ...e, a: { val: pickThemeNote(e.a!.val, turned)! } } : e));
   delete attrs.borderLeft;
   delete attrs.borderRight;
   if (borderRight != null) attrs.borderLeft = borderRight;

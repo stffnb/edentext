@@ -67,7 +67,7 @@ too). Worked out from natural widths, so a line already spread measures the same
 settles; a stretch whose greedy breaks do not match the browser's is left ragged. Probed in
 Chromium (within 1px) and WebKit (within 2.5px, a nearly full line left alone). The other
 `w:compat` switches, the `w:compatSetting` entries and a few `w:val` settings the editor does not
-draw ride along as `docxCompat` (`storage/docxCompat.ts`) to the next DOCX save; ODT has no place for them. `compatibilityMode` rides along too where it is not 15, as Word keeps a file's mode on saving (probed: a 14 stays 14); a file without one, an older one to Word, is saved without one. A new or ODT-born document gets 15.
+draw ride along as `docxCompat` (`storage/docxCompat.ts`) to the next DOCX save; ODT has no place for them. `compatibilityMode` rides along too where it is not 15, as Word keeps a file's mode on saving (probed: a 14 stays 14); a file without one, an older one to Word, is saved without one. A new or ODT-born document gets 15. The file's theme part is one more entry there, and `utils/docxTheme.ts` keeps each colour's and font's link to it: a note in the raw run, paragraph and table properties (`themeLink`), which the DOCX export turns into `w:themeColor`/`w:asciiTheme` where the value is still the noted one and the theme says the same.
 
 ## Alignment and direction
 

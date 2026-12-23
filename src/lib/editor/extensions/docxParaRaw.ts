@@ -2,6 +2,7 @@
 
 import { Extension } from '@tiptap/core';
 import { normalizeColor } from '../../utils/color';
+import { mergeThemeNotes, THEME_NOTE, THEME_NOTE_VALUE, themeNoteBeyond } from '../../utils/docxTheme';
 
 // The DOCX paragraph properties the editor does not draw, carried from open to save as one
 // text of listed names ('kinsoku:val=0;shd:val=pct25,color=C00000,fill=FFFF00'). A block
@@ -38,12 +39,14 @@ const SPEC: Record<string, { attrs: Record<string, RegExp>; usual?: string }> = 
   textDirection: { attrs: { val: /^(tb|rl|lr|tbV|rlV|lrV|btLr|lrTb|lrTbV|tbLrV|tbRl|tbRlV)$/ } },
   textAlignment: { attrs: { val: /^(auto|top|center|baseline|bottom)$/ }, usual: 'auto' },
   textboxTightWrap: { attrs: { val: /^(none|allLines|firstAndLastLine|firstLineOnly|lastLineOnly)$/ }, usual: 'none' },
+  // Which colours of the block's lines and shading come from the theme (docxTheme.ts).
+  [THEME_NOTE]: { attrs: { val: THEME_NOTE_VALUE } },
 };
 type Props = Record<string, Record<string, string>>;
 
 function parse(v: unknown): Props {
   const out: Props = {};
-  if (typeof v !== 'string' || v.length > 2000) return out;
+  if (typeof v !== 'string' || v.length > 4000) return out;
   for (const part of v.split(';')) {
     const [name, list = ''] = part.split(':');
     if (!Object.hasOwn(SPEC, name) || out[name]) continue;
@@ -60,10 +63,17 @@ const pick = (p: Props, keep: (name: string) => boolean): Props => Object.fromEn
 export const normalizeParaRaw = (v: unknown): string | null => format(parse(v));
 
 /** `over`'s properties on top of `base`'s, a name whole. */
-export const mergeParaRaw = (base: string | null, over: string | null): string | null => format({ ...parse(base), ...parse(over) });
+export function mergeParaRaw(base: string | null, over: string | null): string | null {
+  const b = parse(base), o = parse(over);
+  return format(withNote({ ...b, ...o }, mergeThemeNotes(b[THEME_NOTE]?.val, o[THEME_NOTE]?.val)));
+}
+function withNote(p: Props, val: string | undefined): Props {
+  const { [THEME_NOTE]: _, ...rest } = p;
+  return val ? { ...rest, [THEME_NOTE]: { val } } : rest;
+}
 /** `raw` without what `other` says just so. */
 export function paraRawBeyond(raw: string | null, other: string | null): string | null {
-  const p = parse(raw), o = parse(other);
+  const o = parse(other), all = parse(raw), p = withNote(all, themeNoteBeyond(all[THEME_NOTE]?.val, o[THEME_NOTE]?.val));
   return format(pick(p, (n) => !o[n] || format({ [n]: p[n] }) !== format({ [n]: o[n] })));
 }
 /** `raw` without the names given. */
