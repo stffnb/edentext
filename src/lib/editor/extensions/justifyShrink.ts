@@ -31,6 +31,7 @@ export function holding(test: (node: PmNode) => boolean): (node: PmNode) => bool
   };
   return holds;
 }
+const holdsFrame = holding((n) => (n.type.name === 'textBox' || n.type.name === 'image' || n.type.name === 'frameGroup') && n.attrs.wrap !== 'inline');
 
 /** The text drawn without these two extensions' spans while wrapBothSides.ts measures it: a
  *  word's width is off by a hair where one splits the text, so it would hang on the last layout. */
@@ -317,7 +318,8 @@ export const JustifyShrink = Extension.create({
             const scale = dom.offsetWidth ? dom.getBoundingClientRect().width / dom.offsetWidth : 1;
             if (!scale) return;
             const decos: Decoration[] = [];
-            const floats = floatsOf(dom, scale);
+            const framed = holdsFrame(view.state.doc);
+            const floats = framed ? floatsOf(dom, scale) : [];
             const sizeOf = (el: HTMLElement) => {
               const r = el.getBoundingClientRect();
               return [r.width / scale * 100, ...beside(floats, r).flatMap((f) => [f.left - r.left, f.right - r.left, f.top - r.top, f.bottom - r.top])].map(Math.round).join();
@@ -329,7 +331,7 @@ export const JustifyShrink = Extension.create({
               view.state.doc.descendants((node, pos) => {
                 if (!node.isTextblock) return true;
                 // Beside a frame with text on both sides wrapBothSides.ts sets the lines.
-                const block = view.nodeDOM(pos);
+                const block = framed ? view.nodeDOM(pos) : null;
                 if (block instanceof HTMLElement && block.querySelector('[data-wrap-gap]')) return false;
                 let hit = cache.get(node);
                 const el = hit?.size == null ? null : view.nodeDOM(pos);
@@ -356,10 +358,15 @@ export const JustifyShrink = Extension.create({
               });
             } catch { return; }
             const was = live.find();
-            const same = was.length === decos.length && was.every((d, i) => d.from === decos[i].from && d.to === decos[i].to && d.spec.px === decos[i].spec.px);
-            if (same) return;
+            // Only what changed: building the whole set anew takes longer than all the measuring.
+            const same = (a?: Decoration, b?: Decoration) => !!a && !!b && a.from === b.from && a.to === b.to && a.spec.px === b.spec.px;
+            let head = 0, tail = 0;
+            while (same(was[head], decos[head])) head++;
+            while (tail < Math.min(was.length, decos.length) - head && same(was[was.length - 1 - tail], decos[decos.length - 1 - tail])) tail++;
+            const gone = was.slice(head, was.length - tail), added = decos.slice(head, decos.length - tail);
+            if (!gone.length && !added.length) return;
             view.dispatch(view.state.tr
-              .setMeta(justifyShrinkKey, DecorationSet.create(view.state.doc, decos))
+              .setMeta(justifyShrinkKey, live.remove(gone).add(view.state.doc, added))
               .setMeta(FORCE_PAGE_RECALC, true)
               .setMeta(LAYOUT_ANSWER, true)
               .setMeta('addToHistory', false));
@@ -371,7 +378,7 @@ export const JustifyShrink = Extension.create({
           };
           const lookLater = () => {
             clearTimeout(later);
-            later = setTimeout(schedule, 200);
+            if (holdsFrame(view.state.doc)) later = setTimeout(schedule, 200);
           };
           schedule();
           lookLater();
