@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
-// Which areas of a DOCX table style cover a cell, and what they and the table draw there.
+// Which areas of a DOCX table style cover a cell, and what they and the table draw there:
+// one rule for the import and for the save, which leaves out what the style says itself.
 
 import { borderValue, type BorderLine } from '../editor/extensions/tableCellBorders';
 import { normalizeColor } from '../utils/color';

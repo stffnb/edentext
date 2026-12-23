@@ -15,6 +15,7 @@ import { AUTO_COLOR } from '../utils/color';
 import { W14 } from '../utils/w14Effects';
 import { runRawBeyond, withThemeFonts } from '../utils/docxRunRaw';
 import { carriedTheme, linksColor, mergeThemeNotes, noteThemeLinks, pageThemeEntry, pickThemeNote, THEME_NOTE, themeLinkOf, themeNoteOf, themeOfEntries, type DocxTheme } from '../utils/docxTheme';
+import { carriedTableStyles } from '../utils/docxTableStyles';
 import { lengthToPt, WATERMARK_NAME } from './styleResolver';
 import { normalizeColor, countSubListsOn, labelledItems } from '../export/odt';
 import { HEADING_STYLE_OVERRIDES, MAX_HEADING_LEVEL } from '../styles/headings';
@@ -589,7 +590,8 @@ export function importDocx(bytes: Uint8Array, convertedImages: ConvertedImages =
     justifyShrink: ctx.compatMode >= 15,
     justifyBeforeBreak: !docSetting(files, 'doNotExpandShiftReturn'),
     // A page border holds its own w:bordersDoNotSurround*; without one they are only carried.
-    docxCompat: [...docCompatSwitches(files, ctx.compatMode).filter((e) => !(ownLooks.some((l) => l.border) && e.startsWith('bordersDoNotSurround'))), ...docFontEntries(files), ...(ownTheme ? [ownTheme] : []), ...(pageTheme ? [pageTheme] : [])],
+    docxCompat: [...docCompatSwitches(files, ctx.compatMode).filter((e) => !(ownLooks.some((l) => l.border) && e.startsWith('bordersDoNotSurround'))), ...docFontEntries(files), ...(ownTheme ? [ownTheme] : []), ...(pageTheme ? [pageTheme] : []),
+      ...carriedTableStyles(stylesDoc?.documentElement, (name) => !!builtinTableStyles()[name])],
     docxProtection: protection,
     header: first.header,
     footer: first.footer,

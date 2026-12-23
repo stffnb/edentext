@@ -710,6 +710,7 @@ export class DocxStyles {
   }
 
   // The style Word applies when a paragraph names none.
+  get defaultSizeHalfPt(): number { return this.defaultsRun.sizeHalfPt!; } // docDefaults' size
   defaultParagraphStyle(): string | null {
     return this.defaultParaStyle;
   }

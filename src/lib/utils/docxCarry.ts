@@ -25,6 +25,7 @@ const KINDS: Record<string, RegExp> = {
   // A length, in twips or with its unit; a share, in fiftieths of a percent or with its sign.
   twips: /^(?:\d{1,6}|\d{1,5}(?:\.\d{1,4})?(?:mm|cm|in|pt|pc|pi))$/,
   share: /^-?\d{1,7}(?:\.\d{1,4})?%?$/,
+  color: /^(?:auto|[\da-f]{6})$/i,
   hex2: /^[\da-f]{2}$/i,
   hex8: /^[\da-f]{8}$/i,
   panose: /^[\da-f]{20}$/i,
@@ -112,8 +113,8 @@ export function carriedXml(list: readonly Carried[]): string {
 }
 
 /** Carried XML from storage or a session, read by the same list; nothing where it is not that. */
-export function parseCarried(xml: unknown, rules: CarryRules): Carried[] {
-  if (typeof xml !== 'string' || !xml.startsWith('<') || xml.length > MAX_XML || /<[!?]/.test(xml)) return [];
+export function parseCarried(xml: unknown, rules: CarryRules, max = MAX_XML): Carried[] {
+  if (typeof xml !== 'string' || !xml.startsWith('<') || xml.length > max || /<[!?]/.test(xml)) return [];
   const doc = new DOMParser().parseFromString(`<x xmlns:w="${W}" xmlns:m="${M}">${xml}</x>`, 'application/xml');
   return doc.getElementsByTagName('parsererror').length ? [] : readCarried(doc.documentElement, rules);
 }

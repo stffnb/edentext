@@ -65,6 +65,7 @@ import { FRAME_PR_KEYS, normalizeFramePr } from '../editor/extensions/paragraphF
 import { placeStyleFlags } from '../styles/docxStyleFlags';
 import { liveRunRaw } from '../utils/docxRunRaw';
 import { withTheme } from '../utils/docxTheme';
+import { carriedStyleIds, linkTableStyles, TABLE_STYLE_LINK } from './docxTableStyles';
 import { paraRawIndents, paraRawPayload, placeParaRaw } from '../editor/extensions/docxParaRaw';
 import { emphasisToWord, isEmphasis, normalizeTextScale, runKerns, type TextEffectAttrs, type W14El } from '../editor/extensions/textEffects';
 import { isBidiEmbed } from '../utils/bidiEmbed';
@@ -143,6 +144,8 @@ let exportChapterStyles = new Map<number, string>();
 let exportPageRtl = false;
 // Whether w:tblInd is to the cell's text: the compatibilityMode written is below 15.
 let exportTblIndToText = false;
+// The ids of the opened file's table styles, by name (docxTableStyles.ts).
+let exportCarriedStyles = new Map<string, string>();
 const isRtl = (attrs: TiptapNode['attrs']): boolean => attrs?.dir === 'rtl' || (attrs?.dir !== 'ltr' && exportPageRtl);
 // Whether the table whose cells are being written runs right to left.
 let aroundTableRtl = false;
@@ -3761,7 +3764,8 @@ function arabicIndicLevels(xml: string): string {
 // a paragraph's w:pBdr sides in the schema's sequence (top, left, bottom, right, between,
 // bar), and a page field with no cached result (a reader shows what it finds there).
 const PBDR_ORDER = ['w:top', 'w:left', 'w:bottom', 'w:right', 'w:between', 'w:bar'];
-// The document's own theme and the links to it are settled here too (docxTheme.ts).
+// The document's own theme, its table styles and the links to them are settled here too
+// (docxTheme.ts, docxTableStyles.ts).
 function patchPackedXml(bytes: Uint8Array, carried: readonly string[] = []): Uint8Array {
   const files = unzipSync(bytes);
   let changed = uniqueDocPrIds(files);
@@ -3780,6 +3784,7 @@ function patchPackedXml(bytes: Uint8Array, carried: readonly string[] = []): Uin
     changed = true;
   }
   if (withTheme(files, carried, strFromU8, strToU8)) changed = true;
+  if (linkTableStyles(files, carried, strFromU8, strToU8)) changed = true;
   if (!changed) return bytes;
   const out: Record<string, [Uint8Array, { level: 6 }]> = {};
   for (const [path, data] of Object.entries(files)) out[path] = [data, { level: 6 }];
@@ -5215,11 +5220,25 @@ function tableToDocx(node: TiptapNode, contentWidthCm: number, num: Numbering, f
     if (e.n === 'tblpPr' && !float) continue;
     placeProperty(rootOf(rootOf(table)[0]), e.n === 'tblpPr' ? { ...e, a: { ...e.a, ...changedGaps(e.a ?? {}, float!) } } : e, TBLPR_ORDER);
   }
+  // A style of the opened file: the last step settles what the cells still say themselves.
+  const carriedId = styleName && exportCarriedStyles.get(styleName);
+  if (carriedId) {
+    const props = rootOf(rootOf(table)[0]);
+    placeProperty(props, { n: 'tblStyle', a: { val: escapeXml(TABLE_STYLE_LINK + carriedId) } }, TBLPR_ORDER);
+    if (typeof node.attrs?.tableLook === 'string') placeProperty(props, { n: 'tblLook', a: lookAttrs(look) }, TBLPR_ORDER);
+  }
   for (const [name, attr] of [['tblCaption', 'altTitle'], ['tblDescription', 'altText']]) {
     const v = node.attrs?.[attr];
     if (typeof v === 'string' && v) addProperty(table, `<w:${name} w:val="${escapeXml(v)}"/>`);
   }
   return table;
+}
+
+// Word's Table Style Options as w:tblLook, its bit mask beside the flags older readers lack.
+function lookAttrs(look: ReturnType<typeof parseTableLook>): Record<string, string> {
+  const on = { firstRow: look.headerRow, lastRow: look.lastRow, firstColumn: look.firstColumn, lastColumn: look.lastColumn, noHBand: !look.bandedRow, noVBand: !look.bandedColumn };
+  const bits = Object.values(on).reduce((sum, v, i) => sum + (v ? 0x20 << i : 0), 0);
+  return { val: bits.toString(16).toUpperCase().padStart(4, '0'), ...Object.fromEntries(Object.entries(on).map(([k, v]) => [k, v ? '1' : '0'])) };
 }
 
 // What follows w:tcFitText in a cell's properties.
@@ -6065,6 +6084,7 @@ export async function buildDocx(
   exportSheet = styles;
   exportPageRtl = rtl;
   exportTblIndToText = docxCompatMode(docxCompat) < 15;
+  exportCarriedStyles = carriedStyleIds(docxCompat, styles.table);
   docJson = stampCombineIds(bakeCase(throughAtIndent(stampBookmarkEdges(seqRefBookmarks(stampSeqNames(pageFramesIntoText(alignDisplayFormulas(clampListLevels(docJson, DOCX_LIST_LEVELS)), hf?.pageCount, hf?.blockPages)))))));
   if (hf) hf = bakeZonesCase(hf);
   exportChapterStyles = chapterStyles(docJson);

@@ -2,6 +2,7 @@
 
 import { docKey, docStore } from './docScope';
 import { carriedPageEntry, carriedThemeEntry, isThemeEntry } from '../utils/docxTheme';
+import { carriedTableBase, carriedTableStyle } from '../utils/docxTableStyles';
 import { carriedXml, NUMBER_FORMATS, parseCarried, readCarried, type Carried, type CarryRule, type CarryRules } from '../utils/docxCarry';
 
 // The settings.xml options of a DOCX the editor does not model, carried through to the next
@@ -12,7 +13,8 @@ import { carriedXml, NUMBER_FORMATS, parseCarried, readCarried, type Carried, ty
 // DOCX_CARRIED_ATTRS' order, joined by '|': 'themeFontLang=de-DE|zh-CN|'), or an element of
 // DOCX_CARRIED_XML as XML ('<w:documentType w:val="letter"/>'), or a font table entry
 // (DOCX_CARRIED_FONT, '<w:font w:name="Arial"><w:pitch w:val="variable"/></w:font>'), or the document's theme
-// part ('<a:theme …>') and what of the page is linked to it (utils/docxTheme.ts, '<w:themeLink …/>').
+// part ('<a:theme …>') and what of the page is linked to it (utils/docxTheme.ts, '<w:themeLink …/>'),
+// or one of its table styles (utils/docxTableStyles.ts).
 
 /** CT_Compat's on/off children in the schema's order, which a writer must keep. */
 export const DOCX_COMPAT_ORDER = [
@@ -191,6 +193,12 @@ export function orderedCompat(names: Iterable<string>): string[] {
     }
     if (carriedPageEntry(n)) {
       elements.set('themeLink', elements.get('themeLink') ?? n);
+      continue;
+    }
+    const style = carriedTableStyle(n), base = carriedTableBase(n);
+    if (style || base) {
+      const key = style ? `style ${style.id}` : 'tableBase';
+      elements.set(key, elements.get(key) ?? style?.xml ?? n);
       continue;
     }
     const font = carriedFont(n);
