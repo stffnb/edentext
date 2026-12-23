@@ -232,7 +232,7 @@ export async function checkVectorPage({ page: tab, check }) {
 }
 
 // Styles whose lines, box, highlight, width and raise the page draws on each piece of text,
-// fitted text, two lines in one, a turned run and an exact row, in the body, a cell and a box.
+// fitted text, two lines in one, a turned run, a spread line and an exact row, in the body, a cell and a box.
 const LOOKS = {
   Under: '<w:u w:val="double" w:color="C00000"/>', Lit: '<w:shd w:val="clear" w:color="auto" w:fill="FFFF00"/>',
   Boxed: '<w:bdr w:val="single" w:sz="8" w:space="1" w:color="0000FF"/>', Wide: '<w:w w:val="150"/>',
@@ -246,7 +246,8 @@ function looksDocx() {
     para(run('Plain ') + run(`${n} by character`, `<w:rStyle w:val="C${n}"/>`) + run(' end'))]).join('');
   const fit = (t, w, id) => run(t, `<w:fitText w:val="${w}" w:id="${id}"/>`);
   const own = para(run('Fit ') + fit('spaced', 2880, 1) + run(' and ') + fit('narrow fitted words', 900, 2) + run(' end'))
-    + para(run('Two ') + run('lines in one', '<w:eastAsianLayout w:id="3" w:combine="1" w:combineBrackets="round"/>') + run(' and ') + run('turned', '<w:eastAsianLayout w:id="4" w:vert="1"/>') + run(' end'));
+    + para(run('Two ') + run('lines in one', '<w:eastAsianLayout w:id="3" w:combine="1" w:combineBrackets="round"/>') + run(' and ') + run('turned', '<w:eastAsianLayout w:id="4" w:vert="1"/>') + run(' end'))
+    + para(run('Spread to the margin') + '<w:r><w:br/></w:r>' + run('and the rest'), '<w:jc w:val="both"/>');
   const tbl = (row, inner) => `<w:tbl><w:tblPr><w:tblW w:w="9000" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="9000"/></w:tblGrid><w:tr>${row}<w:tc><w:tcPr><w:tcW w:w="9000" w:type="dxa"/></w:tcPr>${inner}</w:tc></w:tr></w:tbl>`;
   const body = all + own + tbl('', all + own) + para(run('Between'))
     + tbl('<w:trPr><w:trHeight w:val="600" w:hRule="exact"/></w:trPr>', ['one', 'two', 'three', 'four'].map((t) => para(run(`Exact ${t}`))).join('')) + para(run('After the row.'))
@@ -313,7 +314,7 @@ async function checkVectorLooks({ page: tab, check }) {
   await vectorHtml(tab);
   const printed = await tab.evaluate(async () => {
     const frame = document.createElement('iframe');
-    frame.style.cssText = 'position:fixed; left:0; top:0; width:643px; height:1200px; border:0';
+    frame.style.cssText = 'position:fixed; left:0; top:0; width:794px; height:1200px; border:0';
     document.body.appendChild(frame);
     frame.contentDocument.open(); frame.contentDocument.write(window.__printHtml); frame.contentDocument.close();
     window.__printHtml = null;
@@ -340,7 +341,7 @@ async function checkVectorLooks({ page: tab, check }) {
     `a text box draws its text in its styles' looks as the body does (${JSON.stringify(live.looks[boxed])})`);
   if (process.env.LOOKS_DEBUG) for (const o of off) console.log(JSON.stringify(o));
   check(live.looks.length === printed.looks.length && !off.length,
-    `the vector PDF draws styles' lines, boxes, highlights, widths and raises, fitted text and East Asian layout as the page does (${live.looks.length} blocks, apart: ${JSON.stringify(off.map((o) => o.text)).slice(0, 600)})`);
+    `the vector PDF draws styles' lines, boxes, highlights, widths and raises, fitted text, East Asian layout and justified spaces as the page does (${live.looks.length} blocks, apart: ${JSON.stringify(off.map((o) => o.text)).slice(0, 600)})`);
   check(Math.abs(live.exact - printed.exact) <= 2, `the vector PDF keeps an exact row's height (${JSON.stringify([live.exact, printed.exact])})`);
 }
 

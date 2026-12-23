@@ -6,6 +6,7 @@ import { Mark, type Editor } from '@tiptap/core';
 import { Fragment, type Mark as PMMark, type Node as PMNode } from '@tiptap/pm/model';
 import { eastAsianLayoutKey } from '../editor/extensions/eastAsianLayout';
 import { fitTextKey } from '../editor/extensions/fitText';
+import { justifyShrinkKey } from '../editor/extensions/justifyShrink';
 import { runBoxes } from '../editor/extensions/runBox';
 import { livePage } from './printPlaces';
 
@@ -92,7 +93,7 @@ export function pageLooks(doc: PMNode): { looks: Look[]; texts: LookText[] } {
   const looks = runBoxes(doc), texts: LookText[] = [];
   const state = (livePage() as (HTMLElement & { editor?: Editor }) | null)?.editor?.state;
   if (!state || state.doc.content.size !== doc.content.size || state.doc.textContent !== doc.textContent) return { looks, texts };
-  for (const key of [fitTextKey, eastAsianLayoutKey]) {
+  for (const key of [fitTextKey, eastAsianLayoutKey, justifyShrinkKey]) {
     for (const d of key.getState(state)?.find() ?? []) {
       const { attrs, toDOM } = (d as unknown as { type: { attrs?: Attrs; toDOM?: () => HTMLElement } }).type;
       if (attrs) looks.push({ from: d.from, to: d.to, attrs });
