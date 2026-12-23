@@ -20,6 +20,8 @@ import {
   type TableLook, type TableRegion, type TableStyle as TableStyleDef,
 } from '../../src/lib/styles/tableStyles';
 
+import { roundTrips } from '../docxFixture';
+
 type N = any;
 
 const RULE = '1pt solid #000000';
@@ -83,7 +85,7 @@ const cell = (text: string): N => ({
 });
 const row = (...cells: N[]): N => ({ type: 'tableRow', content: cells });
 
-function makeEditor(rows = 3) {
+function makeEditor(rows = 3, registry: Record<string, TableStyleDef> = styles) {
   const el = document.createElement('div');
   document.body.appendChild(el);
   const content = Array.from({ length: rows }, (_, r) => row(cell(`a${r}`), cell(`b${r}`)));
@@ -93,7 +95,7 @@ function makeEditor(rows = 3) {
       Document, Paragraph, Text, Bold,
       Table.configure({ resizable: false }), ResizableTableRow, TableHeader, TableCell,
       TableCellBackground, TableCellBorders, TableHeaderRow,
-      TableStyle.configure({ styles: () => styles }),
+      TableStyle.configure({ styles: () => registry }),
     ],
     content: { type: 'doc', content: [{ type: 'table', content }] },
   });
@@ -372,6 +374,68 @@ describe('setTableStyle', () => {
     editor.commands.focus('start');
     expect(editor.commands.setTableStyle('Nope')).toBe(false);
     expect(table(editor).attrs.tableStyle).toBe(null);
+    editor.destroy();
+  });
+});
+
+describe("a cell's own formatting", () => {
+  const own = { backgroundColor: '#FFD700', borderBottom: '3pt solid #C00000', verticalAlign: null };
+  const paintOf = (doc: N) => doc.content.find((n: N) => n.type === 'table').content.map((r: N) => r.content.map((c: N) => ['backgroundColor', 'borderTop', 'borderBottom', 'borderLeft', 'borderRight', 'region']
+    .map((k) => String(c.attrs[k] ?? (/^border/.test(k) ? 'none' : '')).toLowerCase())));
+  const styled = (name: string, registry = styles) => {
+    const editor = makeEditor(4, registry);
+    editor.commands.focus('start');
+    editor.commands.setTableStyle(name);
+    let cell = 0;
+    const tr = editor.state.tr;
+    editor.state.doc.descendants((n, pos) => {
+      if (n.type.name === 'tableCell' && [0, 5].includes(cell++)) tr.setNodeMarkup(pos, undefined, { ...n.attrs, ...own });
+    });
+    editor.view.dispatch(tr);
+    return editor;
+  };
+
+  it.each(Object.keys(builtinTableStyles()))('survives saving and opening under %s', async (name) => {
+    const registry = builtinTableStyles();
+    const editor = styled(name, registry);
+    const doc = editor.getJSON() as N;
+    for (const file of await roundTrips(doc)) {
+      const opened = makeEditor(1, registry);
+      opened.commands.setContent(file);
+      const loaded = opened.getJSON() as N;
+      opened.commands.refreshTableStyles();
+      expect(paintOf(opened.getJSON())).toEqual(paintOf(loaded));
+      expect(paintOf(loaded)).toEqual(paintOf(doc));
+      opened.destroy();
+    }
+    editor.destroy();
+  });
+
+  it('survives opening under a style of the registry alone, whose areas the file does not name', () => {
+    const editor = styled('Test Bands');
+    const doc = JSON.parse(JSON.stringify(editor.getJSON()).replace(/"region":"[^"]*"/g, '"region":null'));
+    editor.commands.setContent(doc);
+    editor.commands.refreshTableStyles();
+    expect(fills(editor)).toEqual(['#FFD700', '#FAFAFA', null, '#FAFAFA']);
+    expect(table(editor).content[0].content[0].attrs.region).toBe('firstColumn headerRow');
+    editor.destroy();
+  });
+
+  it('survives another table coming and going, and a style edit elsewhere', () => {
+    const registry: Record<string, TableStyleDef> = { ...styles, Other: { ...banded, name: 'Other' } };
+    const editor = styled('Test Bands', registry);
+    const before = JSON.stringify(table(editor));
+    editor.commands.insertContentAt(editor.state.doc.content.size, { type: 'table', attrs: { tableStyle: 'Other' }, content: [row(cell('x'))] });
+    editor.commands.refreshTableStyles();
+    registry.Other = { ...registry.Other, regions: { headerRow: { fill: '#123456' } } };
+    editor.commands.refreshTableStyles();
+    expect(JSON.stringify(table(editor))).toBe(before);
+    expect(editor.getJSON().content!.filter((n) => n.type === 'table')[1].content![0].content![0].attrs!.backgroundColor).toBe('#123456');
+
+    // Its own style edited: painted anew.
+    registry['Test Bands'] = { ...banded, regions: { headerRow: { fill: '#ABCDEF' } } };
+    editor.commands.refreshTableStyles();
+    expect(fills(editor)).toEqual(['#ABCDEF', null, null, null]);
     editor.destroy();
   });
 });
