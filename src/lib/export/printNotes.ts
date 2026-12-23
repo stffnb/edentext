@@ -19,6 +19,8 @@ type Spot = { before: El; text?: { node: Text; at: number }; hyphen?: boolean };
 type Item = { copy: El; height: number };
 
 const SPACER = 'data-page-break-spacer';
+// Measured places differ in the last digits from one layout of a page to the next; never above the room.
+const cut2 = (v: number) => Math.floor(v * 100 + 0.05) / 100;
 const BLOCK = 'p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10';
 // What a note takes from the page, whatever list it stands in.
 const INHERITED = ['font-family', 'font-size', 'font-weight', 'font-style', 'color', 'text-align', 'letter-spacing', 'word-spacing', 'text-transform', 'direction'];
@@ -289,14 +291,14 @@ export async function placeNotes(host: El, css: string, sheets: Sheet[], rtl: bo
       const notes = due(spot), room = notes.length ? bottom - at(spot).end : 0;
       const foot = document.createElement('div');
       foot.className = `print-foot${spot.before === section ? '' : ' print-foot-breaks'}`;
-      foot.style.cssText = `${look};height:${room}px`;
+      foot.style.cssText = `${look};height:${cut2(room)}px`;
       const holder = spot.text ? spot.before.parentElement! : spot.before.tagName === 'TR' ? topChild(spot.before).parentElement! : spot.before.parentElement!;
       const h = holder.getBoundingClientRect(), cs = getComputedStyle(holder), page = topChild(spot.before).parentElement!.getBoundingClientRect();
       const inset = page.left - h.left - parseFloat(cs.paddingLeft) - parseFloat(cs.borderLeftWidth);
       let top = room;
       for (const { copy, height: tall } of [...notes].reverse()) {
         top -= tall;
-        copy.style.cssText += `;margin:0;top:${top}px;left:${inset}px;width:${sheets[sheet].width}px`;
+        copy.style.cssText += `;margin:0;top:${cut2(top)}px;left:${cut2(inset)}px;width:${sheets[sheet].width}px`;
         foot.prepend(copy.cloneNode(true));
       }
       if (notes.length) (foot.firstElementChild as El).dataset.notePageFirst = 'true';
