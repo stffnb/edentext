@@ -352,13 +352,18 @@ function unwrapControls(doc: Document): void {
     const inline = parent.localName === 'p' || !!content && Array.from(content.children).some((c) => ['r', 'hyperlink', 'ins', 'del', 'fldSimple', 'smartTag'].includes(c.localName));
     if (inline && (sdtIsPlaceholder(sdt) || sdtControl(sdt))) continue;
     const ref = `${sdtRef(sdt)} #${docSdts.push(fc(sdt, 'sdtPr')) - 1}`.trim();
-    if (!inline && sdtIsToc(sdt)) { sdt.setAttributeNS(IMPORT_NS, 'sdt', ref); continue; }
+    if (!inline && !zoneOrCell(sdt) && sdtIsToc(sdt)) { sdt.setAttributeNS(IMPORT_NS, 'sdt', ref); continue; }
     const kids = Array.from(content?.children ?? []);
     const runs = inline ? kids.flatMap((k) => list(k.getElementsByTagNameNS(W, 'r'))).filter((run) => !boxWithin(run, content!)) : [];
     for (const el of [...kids, ...runs]) el.setAttributeNS(IMPORT_NS, 'sdt', ref);
     for (const k of kids) parent.insertBefore(k, sdt);
     parent.removeChild(sdt);
   }
+}
+// Where no index can stand: its rows are paragraphs there.
+function zoneOrCell(el: Element): boolean {
+  for (let up = el.parentElement; up; up = up.parentElement) if (up.localName === 'body') return false; else if (!['sdt', 'sdtContent', 'customXml'].includes(up.localName)) return true;
+  return true;
 }
 function boxWithin(el: Element, top: Element): boolean {
   for (let up = el.parentElement; up && up !== top; up = up.parentElement) if (up.localName === 'txbxContent') return true;
@@ -914,9 +919,9 @@ function splitRunsAt(p: Element, at: number, head: boolean): Element {
 // a TOC field instruction inside its content.
 function sdtIsToc(sdt: Element): boolean {
   const gallery = fc(sdt, 'sdtPr')?.getElementsByTagNameNS(W, 'docPartGallery')[0];
-  if (gallery && /table of contents/i.test(gallery.getAttributeNS(W, 'val') ?? '')) return true;
+  const named = !!gallery && /table of contents/i.test(gallery.getAttributeNS(W, 'val') ?? '');
   const content = fc(sdt, 'sdtContent');
-  if (!content || !Array.from(content.getElementsByTagNameNS(W, 'instrText')).some(i => /\bTOC\b/.test(i.textContent ?? ''))) return false;
+  if (!content || !Array.from(content.getElementsByTagNameNS(W, 'instrText')).some(i => /\bTOC\b/.test(i.textContent ?? ''))) return named;
   // A control with more in it than the field and its heading is no table of contents.
   let depth = 0, begun = false, beside = 0;
   for (const p of Array.from(content.children)) {
@@ -1238,7 +1243,7 @@ function convertBlocks(children: Element[], ctx: Ctx, kind: BlockKind, boldByDef
         trackRanges(el, ctx);
         continue;
       }
-      const { emit, closedAt } = scanTocField(el, tocState);
+      const { emit, closedAt } = kind === 'body' ? scanTocField(el, tocState) : { emit: false, closedAt: -1 };
       // The paragraph the field ends in goes on as body text after the end.
       const tail = closedAt >= 0 ? splitRunsAt(el, closedAt, false) : null;
       const tailKept = !!tail && ['t', 'drawing', 'pict', 'object'].some((n) =>
@@ -2993,6 +2998,8 @@ function inlineChildren(el: Element): Element[] {
 // text control whose content is plain runs. Any other kind (rich text, picture, a
 // repeating section, a gallery) is null and read through as ordinary content.
 const SDT_NOT_PLAIN = new Set(['drawing', 'pict', 'object', 'fldChar', 'fldSimple', 'footnoteReference', 'endnoteReference', 'p']);
+// Characters a control's one text cannot hold; a box shows its own in place of them.
+const SDT_NOT_LINE = new Set(['br', 'cr', 'tab', 'sym', 'noBreakHyphen', 'softHyphen']);
 function sdtControl(sdt: Element): Record<string, unknown> | null {
   const pr = fc(sdt, 'sdtPr');
   if (!pr || sdtIsPlaceholder(sdt)) return null;
@@ -3003,7 +3010,7 @@ function sdtControl(sdt: Element): Record<string, unknown> | null {
     : date ? 'date' : fc(pr, 'text') ? 'text' : null;
   if (!kind) return null;
   const content = fc(sdt, 'sdtContent');
-  if (content && Array.from(content.getElementsByTagName('*')).some((e) => SDT_NOT_PLAIN.has(e.localName))) return null;
+  if (content && Array.from(content.getElementsByTagName('*')).some((e) => SDT_NOT_PLAIN.has(e.localName) || (kind !== 'checkbox' && SDT_NOT_LINE.has(e.localName)))) return null;
   // A control recorded as deleted holds its text as w:delText.
   const shown = content ? Array.from(content.getElementsByTagNameNS(W, '*')).filter((t) => t.localName === 't' || t.localName === 'delText')
     .map((t) => t.textContent ?? '').join('') : '';
@@ -3112,7 +3119,7 @@ function noteRefNode(wid: string | null, kind: NoteKind, ctx: Ctx, baseRun: RunP
   };
   const paragraphs = Array.from(note.children)
     .filter((para) => para.namespaceURI === W && para.localName === 'p')
-    .map((para) => ({ content: convertInline(para, noteCtx, baseRun, defaults), styleName: styleOf(para), attrs: noteParagraphAttrs(para, noteCtx) }));
+    .map((para) => ({ content: convertInline(para, noteCtx, baseRun, defaults), styleName: styleOf(para), attrs: { ...noteParagraphAttrs(para, noteCtx), ...(sdtRef(para) ? { docxSdt: sdtRef(para) } : {}) } as Record<string, unknown> }));
   // An empty paragraph closing the note is no text of it; one between two paragraphs is.
   while (paragraphs.length > 1 && !paragraphs[paragraphs.length - 1].content.length) paragraphs.pop();
   if (!paragraphs.length) paragraphs.push({ content: [], styleName: null, attrs: {} });
