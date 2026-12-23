@@ -15,7 +15,8 @@ cut is a new one, so text typed there would stay at the cut. Attributes (style, 
 indent, marks) change in place and keep everything; y-tiptap writes no node's marks (a
 formula's font size), so `editor/yjsMarks.ts` writes them as the attribute `_marks`, one JSON
 string on a copy the editor never sees, and the wrapped `schema.node` reads them back: last
-writer wins per node, an undo takes back its own. Three mechanisms handle what follows.
+writer wins per node, an undo takes back its own. A null y-tiptap leaves out too, so a null
+whose attribute has another default (a box without fill) is named in `_nulls` alike. Three mechanisms handle what follows.
 
 ### Rescue (`editor/yjsRescue.ts`)
 
