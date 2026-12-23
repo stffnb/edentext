@@ -39,7 +39,8 @@ import { NUMBERS_CSS, keepShortBlocks, placeLineNumbers, takeBreakSpaces, takeNe
 import { NOTES_CSS, numberNotes, placeNotes } from './printNotes';
 import { DECOR_CSS, decorBox, type PageLook } from './printDecor';
 import { placeTabs } from './printTabs';
-import { pageLooks, PrintLook, settleAtoms, takeExactRows, withLooks } from './printLooks';
+import { inkClass } from '../utils/color';
+import { inkFills, pageLooks, PrintLook, settleAtoms, takeExactRows, withLooks } from './printLooks';
 import { drawZones, fieldBoxes, loadArt, numberStyle, zoneSvg, type DrawnZone, type ZoneSection } from './printZones';
 import { blankPages, BOX_SPOT, dropBoxSpots, livePage, placeFrames, PLACES_CSS, sectionEndPages, takePageFields } from './printPlaces';
 import { BAR_STRIP_CM, commentListHtml, esc, markReviewBlocks, printedComments, reviewPrintCss, type CommentLabels, type PrintedComment } from './reviewPrint';
@@ -158,7 +159,7 @@ function buildClone(paper: HTMLElement, pageW: number, markup: boolean, hidden =
    html2canvas copies every style of a pseudo-element, thousands of times over. */
 [data-pdf-export] .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10):not(.columns-node *)::after { content:none !important; }
 [data-pdf-export] .hf-bar { display:none !important; }
-[data-pdf-export] .tiptap [data-color] { color:var(--font-color, currentColor) !important; }
+[data-pdf-export] .tiptap [data-color] { color:var(--font-color, var(--color-page-text)) !important; }
 `;
   return { holder, clone, style };
 }
@@ -716,7 +717,7 @@ async function renderCommentPages(
 
   const holder = document.createElement('div');
   holder.setAttribute('data-pdf-export', '');
-  holder.style.cssText = `position:fixed; left:-100000px; top:0; width:${contentW}px; background:#fff; color:#000;`;
+  holder.style.cssText = `position:fixed; left:-100000px; top:0; width:${contentW}px; background:#fff; color:#000; --color-page-text:#000;`;
   holder.innerHTML = `<style>${reviewPrintCss()}\n.comment-list { break-before: auto; }</style>`
     + commentListHtml(list, opts.commentLabels ?? DEFAULT_COMMENT_LABELS);
   document.body.appendChild(holder);
@@ -1142,6 +1143,7 @@ export function buildBodyHtml(json: Json, sheet: StyleSheet = styleSheet(), spot
   settleAtoms(host);
   nodeViewLooks(host, PMNode.fromJSON(schema, shown), sheet);
   markerLooks(host, doc, sheet);
+  inkFills(host);
   // The two empty paragraphs the split above leaves around each box. A blank line the
   // reader wrote sits one further out, so immediate adjacency picks only the artifacts.
   for (const box of Array.from(host.querySelectorAll('div[data-textbox]'))) {
@@ -1524,7 +1526,7 @@ const TEXT_CSS = `/* generateHTML drops TipTap's .tableWrapper; mirror its (zero
 .paper .tiptap table { margin: 0; }
 .paper .tiptap tr { break-inside: avoid; }
 .paper .tiptap [data-widow-control="false"] { orphans: 1; widows: 1; }
-.paper .tiptap [data-color] { color: var(--font-color, currentColor) !important; }
+.paper .tiptap [data-color] { color: var(--font-color, var(--color-page-text)) !important; }
 /* Manual page break (breakBefore) → native page break; never on the first block (no blank leading page).
    As on the page, a list item takes one too, and in a columns section the fragment it opens;
    the one before it fills its columns in turn, as only a section's end balances them. */
@@ -1569,7 +1571,7 @@ ${pageRules(o, drawn, 0, '', false, ends[0] ?? 1, strip, right)}
 ${m.mirrored ? '.paper { overflow: visible !important; }\n' : ''}${sectionPages(host, o, strip, right, drawn, ends)}
 html, body { margin: 0; padding: 0; background: #fff; }
 .paper { width: auto !important; padding-left: ${strip}cm !important;${padded ? ` padding-right: ${right}cm !important;` : ''} transform: none !important; box-shadow: none !important; background: #fff !important; }
-.paper .tiptap { padding: 0 !important; min-height: 0 !important; background: none !important; box-shadow: none !important; color: #000 !important; }
+.paper .tiptap { padding: 0 !important; min-height: 0 !important; background: none !important; box-shadow: none !important; color: var(--color-page-text) !important; }
 ${review ? reviewPrintCss() : ''}${placed ? PLACES_CSS + WRAP_CSS : ''}${numbered ? NUMBERS_CSS : ''}${noted ? NOTES_CSS : ''}${look || drawn.size ? DECOR_CSS : ''}
 ${TEXT_CSS}`;
 }
@@ -1643,7 +1645,7 @@ async function printHtml(opts: PrintPdfOptions): Promise<{ html: string; title: 
   const ends = sectionEndPages(), carried = carriedSections(host, o, ends), noted = !!host.querySelector('.note') || !!carried.length;
   if (noted) {
     numberNotes(host);
-    const css = `${globalCss}\n${editorCss}\n${styleCss(styleSheet())}\n${TEXT_CSS}.paper .tiptap { padding: 0 !important; min-height: 0 !important; background: none !important; box-shadow: none !important; color: #000 !important; }${placed ? PLACES_CSS + WRAP_CSS : ''}${numbered ? NUMBERS_CSS : ''}${NOTES_CSS}`;
+    const css = `${globalCss}\n${editorCss}\n${styleCss(styleSheet())}\n${TEXT_CSS}.paper .tiptap { padding: 0 !important; min-height: 0 !important; background: none !important; box-shadow: none !important; color: var(--color-page-text) !important; }${placed ? PLACES_CSS + WRAP_CSS : ''}${numbered ? NUMBERS_CSS : ''}${NOTES_CSS}`;
     await placeNotes(host, css, sections.map(({ size: d, margins, zones }, i) => {
       const height = (first: boolean) => { const m = clearOf(margins, drawn, i, first); return cmToPx(d.h - m.top - m.bottom); };
       return { width: cmToPx(d.w - margins.left - margins.right), height: height(false), first: height(zones.differentFirstPage) };
@@ -1672,7 +1674,7 @@ async function printHtml(opts: PrintPdfOptions): Promise<{ html: string; title: 
   const html =
     `<!doctype html><html data-theme="light"${lang}${tabs}><head><meta charset="utf-8"><title>${esc(opts.info?.title?.trim() || title)}</title>` +
     `<style>${globalCss}\n${editorCss}\n${styleCss(styleSheet())}\n${css}</style></head>` +
-    `<body>${art?.body ?? ''}<div class="paper"${o.markupAttrs ?? ''}${o.spacingModel ? ` data-spacing-model="${o.spacingModel}"` : ''}>${o.rtl ? '<div class="tiptap-host" dir="rtl">' : ''}<div class="tiptap" data-em-spans>${host.innerHTML}</div>${o.rtl ? '</div>' : ''}${list}</div></body></html>`;
+    `<body>${art?.body ?? ''}<div class="paper ${inkClass(o.pageDecor?.background)}"${o.markupAttrs ?? ''}${o.spacingModel ? ` data-spacing-model="${o.spacingModel}"` : ''}>${o.rtl ? '<div class="tiptap-host" dir="rtl">' : ''}<div class="tiptap" data-em-spans>${host.innerHTML}</div>${o.rtl ? '</div>' : ''}${list}</div></body></html>`;
   return { html, title };
 }
 

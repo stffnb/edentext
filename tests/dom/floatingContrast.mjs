@@ -69,8 +69,8 @@ const DOC = { type: 'doc', content: [
   { type: 'paragraph', content: [{ type: 'text', text: 'Tail' }] },
 ] };
 
-// Automatic text on the document's own fills, one inside the other, which the allBlack theme
-// has to draw in the ink that reads there (extensions/autoInk.ts); `red` keeps its colour.
+// Automatic text on the document's own fills, one inside the other, which every theme draws in
+// the ink that reads there (extensions/autoInk.ts); `red` keeps its colour.
 const run = (text, ...marks) => ({ type: 'text', text, marks });
 const hl = (color) => ({ type: 'highlight', attrs: { color } });
 const inked = (color) => ({ type: 'textStyle', attrs: { color } });
@@ -178,8 +178,10 @@ export async function floatingContrast(browser, port, check, pageErrors) {
       await measure(`${theme} header bar`, '.hf-bar');
       await page.locator('.hf-bar-done').click().catch(() => {});
 
-      if (theme !== 'allBlack') continue;
-      await ed(`ed.chain().setMeta('addToHistory', false).setContent(a).run()`, INK_DOC);
+      // The dark theme's sheet is the light one's. There an author's colour is not mixed to read.
+      if (theme === 'dark') continue;
+      const inkDoc = theme === 'light' ? JSON.parse(JSON.stringify(INK_DOC).replace('"type":"insertion"', '"type":"bold"')) : INK_DOC;
+      await ed(`ed.chain().setMeta('addToHistory', false).setContent(a).run()`, inkDoc);
       await page.waitForTimeout(300);
       await measure(`${theme} text on document fills`, '.tiptap-host .tiptap');
       const kept = await page.evaluate(() => [...document.querySelectorAll('.tiptap-host .tiptap [data-color="#C00000"]')].map((e) => getComputedStyle(e.querySelector('.ink-dark') ?? e).color));

@@ -157,5 +157,5 @@ export function placeLineNumbers(host: El): boolean {
 /** As high as its line, whose middle the number stands at. */
 export const NUMBERS_CSS = `
 .print-line-number { position: absolute; width: 0; height: 1lh; display: inline-flex; align-items: center; justify-content: flex-end; direction: ltr; }
-.print-line-number > span { font: 10pt/1 var(--font-serif); letter-spacing: 0; text-transform: none; text-indent: 0; white-space: nowrap; color: #000; }
+.print-line-number > span { font: 10pt/1 var(--font-serif); letter-spacing: 0; text-transform: none; text-indent: 0; white-space: nowrap; color: var(--color-page-text); }
 `;

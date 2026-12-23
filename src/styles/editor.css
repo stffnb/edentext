@@ -171,7 +171,7 @@
    (export/pdf.ts) wins there; the print page is light. The overrides are below the
    allBlack text rule. */
 .paper { --color-auto-line: #000; }
-[data-theme="allBlack"] .paper { --color-auto-line: var(--color-page-text); --forced-ink: var(--color-page-text); }
+[data-theme="allBlack"] .paper:not(:is([data-pdf-export], [data-print-sheet]) *) { --color-auto-line: var(--color-page-text); --forced-ink: var(--color-page-text); }
 
 /* The allBlack theme paints the sheet itself dark, so black on black shows nothing. */
 [data-theme="allBlack"] .paper.field-shading {
@@ -424,7 +424,7 @@
   cursor: text;
 }
 .paper .tiptap a:not([data-plain]) {
-  color: #1a56db;
+  color: var(--link-ink);
   text-decoration: underline;
 }
 
@@ -718,7 +718,7 @@
   height: max(1px, var(--note-sep-weight));
   /* The two non-length values carry their own default: only a registered property
      takes one from @property, and the dialog writes all of them onto :root. */
-  background-image: linear-gradient(var(--note-sep-color, var(--color-auto-line)), var(--note-sep-color, var(--color-auto-line)));
+  background-image: linear-gradient(var(--note-sep-color, var(--color-page-text)), var(--note-sep-color, var(--color-page-text)));
   background-size: var(--note-sep-rel-width, 25%) 100%;
   background-repeat: no-repeat;
   background-position: var(--note-sep-align, left) top;
@@ -1509,6 +1509,7 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
 .paper .tiptap li:has(> :is(ul, ol):first-child) {
   counter-increment: list-item 0;
 }
+.paper .tiptap li { --label-ink: var(--color-page-text); }
 /* The level's hanging indent; a list's own `hanging` attr sets it inline (listMarker.ts). */
 .paper .tiptap :is(ol, ul) {
   --list-hang: 0.635cm;
@@ -1564,7 +1565,9 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
   font-weight: var(--marker-weight, inherit);
   font-style: var(--marker-style, inherit);
   font-size: var(--marker-size, inherit);
-  color: var(--marker-color, inherit);
+  /* It hangs outside its paragraph's own fill, unless it stands in the line. */
+  --in-ink: var(--label-in-line) var(--color-page-text);
+  color: var(--marker-color, var(--font-color, var(--in-ink, var(--label-ink, inherit))));
 }
 
 /* A level sized apart from its text (listMarker.ts) sits in the line, whose first line
@@ -3036,28 +3039,41 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
   color: var(--forced-ink, var(--font-color, var(--color-page-text))) !important;
 }
 
-/* allBlack: automatic text takes the ink that reads on the fill it stands on, the nearest one
-   (a highlight in a shaded cell) by inheritance; on a light fill an explicit colour is the
-   document's own. The classes come from utils/color.ts inkClass, a style's from styleSheet.ts.
-   A copy of the page for the PDF or the print preview is light and takes none of it. */
-[data-theme="allBlack"] .paper:not(:is([data-pdf-export], [data-print-sheet]) *) {
+/* Automatic text takes the ink that reads on the fill it stands on, the nearest one (a
+   highlight in a shaded cell) by inheritance. The classes come from utils/color.ts inkClass,
+   a style's from styleSheet.ts. White text prints with its fill. */
+.paper {
   --ink-dark: #000;
-  --ink-light: #e6edf3;
-  --link-ink: #7aa7ff;
-  &.ink-dark, & .ink-dark { --color-page-text: var(--ink-dark); --color-auto-line: var(--ink-dark); --forced-ink: initial; --link-ink: #1a56db; }
-  &.ink-light, & .ink-light { --color-page-text: var(--ink-light); --color-auto-line: var(--ink-light); --forced-ink: var(--ink-light); --link-ink: #7aa7ff; }
+  --ink-light: #fff;
+  --link-ink: #1a56db;
+  &.ink-dark, & .ink-dark { --color-page-text: var(--ink-dark); }
+  &.ink-light, & .ink-light { --color-page-text: var(--ink-light); print-color-adjust: exact; }
   /* An automatic colour is no colour of its own, so a fill inside its run still counts. */
   & [data-color^='var('] { --font-color: initial !important; }
-  & .tiptap a:not([data-plain]) { color: var(--link-ink); }
+  /* A box's text is not its anchor paragraph's. */
+  & :is(.textbox-content, [data-textbox]):is(.ink-dark, .ink-light) { --font-color: initial; }
+}
+/* A see-through fill lets the sheet show, which only allBlack paints dark. */
+:root:not([data-theme="allBlack"]) .paper .white-sheet-ink-dark,
+:is([data-pdf-export], [data-print-sheet]) .paper .white-sheet-ink-dark { --color-page-text: var(--ink-dark); }
+:root:not([data-theme="allBlack"]) .paper .white-sheet-ink-light,
+:is([data-pdf-export], [data-print-sheet]) .paper .white-sheet-ink-light { --color-page-text: var(--ink-light); }
+
+/* allBlack lights its links and lines as well, and forces explicit colours but on a light
+   fill. A copy of the page for the PDF or the print preview is light and takes none of it. */
+[data-theme="allBlack"] .paper:not(:is([data-pdf-export], [data-print-sheet]) *) {
+  --ink-light: #e6edf3;
+  --link-ink: #7aa7ff;
+  &.ink-dark, & .ink-dark { --color-auto-line: var(--ink-dark); --forced-ink: initial; --link-ink: #1a56db; }
+  &.ink-light, & .ink-light { --color-auto-line: var(--ink-light); --forced-ink: var(--ink-light); --link-ink: #7aa7ff; }
   /* An author's colour keeps its hue and reads on the sheet and on a light fill (authorInk). */
   &:not([data-plain-markup]) :is(.pm-rev-ins, .pm-rev-del) { color: color-mix(in srgb, var(--rev-color) 55%, var(--color-page-text)) !important; }
-  & .textbox-content:is(.ink-dark, .ink-light) { --font-color: initial; }
 }
 /* Weightless, so a colour the block's style or a recorded change sets still wins. */
-:where([data-theme="allBlack"] .paper:not(:is([data-pdf-export], [data-print-sheet]) *)) :where(.ink-dark, .ink-light) {
+:where(.paper) :where(.ink-dark, .ink-light) {
   color: var(--forced-ink, var(--font-color, var(--color-page-text)));
 }
-:where([data-theme="allBlack"] .paper:not(:is([data-pdf-export], [data-print-sheet]) *)) :where(a:not([data-plain]) :is(.ink-dark, .ink-light):not([data-color]:not(mark) *)) {
+:where(.paper) :where(a:not([data-plain]) :is(.ink-dark, .ink-light):not([data-color]:not(mark) *)) {
   color: var(--link-ink);
 }
 

@@ -23,7 +23,7 @@ const SPACER = 'data-page-break-spacer';
 const cut2 = (v: number) => Math.floor(v * 100 + 0.05) / 100;
 const BLOCK = 'p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10';
 // What a note takes from the page, whatever list it stands in.
-const INHERITED = ['font-family', 'font-size', 'font-weight', 'font-style', 'color', 'text-align', 'letter-spacing', 'word-spacing', 'text-transform', 'direction'];
+const INHERITED = ['font-family', 'font-size', 'font-weight', 'font-style', 'text-align', 'letter-spacing', 'word-spacing', 'text-transform', 'direction'];
 const SEPARATOR = ['above', 'weight', 'below', 'color', 'rel-width', 'align'].map((p) => `--note-sep-${p}`);
 
 /** Writes each note's number before it, which the editor draws. */
@@ -185,7 +185,7 @@ export async function placeNotes(host: El, css: string, sheets: Sheet[], rtl: bo
   }
   const spots = editorSpots(live, host);
   const looks = getComputedStyle(live);
-  const look = [...INHERITED, ...SEPARATOR].map((p) => [p, looks.getPropertyValue(p)]).filter(([, v]) => v).map((p) => p.join(':')).join(';');
+  const look = [...INHERITED, ...SEPARATOR].map((p) => [p, looks.getPropertyValue(p)]).filter(([, v]) => v).map((p) => p.join(':')).concat('color:var(--color-page-text)').join(';');
 
   // The page in one length, out of sight, each section at its own width.
   const stage = document.body.appendChild(document.createElement('div'));

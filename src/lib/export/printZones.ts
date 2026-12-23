@@ -212,7 +212,7 @@ async function drawZone(source: El, footer: boolean, s: ZoneSection, labels: (ro
   paper?.classList.remove(...screen);
   const holder = source.parentElement!.appendChild(document.createElement('div'));
   holder.setAttribute('data-pdf-export', '');
-  holder.style.cssText = `position:absolute;left:-20000px;top:0;width:${width}px;--color-page-bg:#fff;--color-page-text:#000`;
+  holder.style.cssText = `position:absolute;left:-20000px;top:0;width:${width}px;--color-page-bg:#fff;--color-page-text:${paper?.classList.contains('ink-light') ? 'var(--ink-light)' : '#000'}`;
   const zone = holder.appendChild(source.cloneNode(true) as El);
   zone.classList.remove('hf-has-bg', 'hf-measure-box');
   Object.assign(zone.style, { position: 'relative', left: '0', top: '0', width: `${width}px` });

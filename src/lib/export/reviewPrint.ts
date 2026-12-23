@@ -136,7 +136,7 @@ export function reviewPrintCss(): string {
   content: ''; position: absolute; left: -${BAR_GAP_CM}cm; top: 0; bottom: 0;
   width: 2px; border-radius: 1px; background: var(--review-bar, ${AUTHOR_COLORS[0]});
 }
-.comment-list { break-before: page; font-family: var(--font-serif); color: #000; }
+.comment-list { break-before: page; font-family: var(--font-serif); color: var(--color-page-text); }
 .comment-list h2 { font-family: var(--font-sans); font-size: 14pt; margin: 0 0 0.4cm; }
 .comment-list ol { margin: 0; padding-left: 1.1cm; }
 .comment-list li { margin: 0 0 0.35cm; break-inside: avoid; }

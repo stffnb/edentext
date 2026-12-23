@@ -2530,7 +2530,7 @@ function blockDefaults(resolver: StyleResolver, named: string | null, headingLev
     fonts: new Set(headingLevel != null ? DEFAULT_HEADING_FONTS : DEFAULT_FONTS),
     // The file's default asian font, and an East Asian document's Han default besides.
     asianFonts: withFont(withFont(DEFAULT_FONTS, resolver.asianFontOf(resolver.paraTextProps(null))), docLang && cjkDocFont(docLang)),
-    color: '#000000',
+    color: AUTO_COLOR,
     italic: hdef ? hdef.italic : false,
     underline: null,
     strike: null,
@@ -3089,7 +3089,7 @@ function charDefaults(ctx: Ctx, base: BlockDefaults, odfName: string): BlockDefa
     boldByDefault: weight ? weight === 'bold' || parseInt(weight, 10) >= 600 : base.boldByDefault,
     fonts,
     asianFonts,
-    color: (props['fo:color'] && normalizeColor(props['fo:color'])) || (autoColor(props) ? '#000000' : base.color),
+    color: (props['fo:color'] && normalizeColor(props['fo:color'])) || (autoColor(props) ? AUTO_COLOR : base.color),
     italic: fontStyle ? fontStyle === 'italic' || fontStyle === 'oblique' : base.italic,
     underline: props['style:text-underline-style'] ? lineSig(props, 'underline') : base.underline,
     strike: props['style:text-line-through-style'] ? lineSig(props, 'line-through') : base.strike,
@@ -4695,9 +4695,9 @@ function marksFor(props: PropMap, resolver: StyleResolver, defaults: BlockDefaul
   if (rbox.highlight !== dbox.highlight) marks.push({ type: 'highlight', attrs: { color: rbox.highlight ?? 'transparent' } });
 
   const color = props['fo:color'] ? normalizeColor(props['fo:color']) : undefined;
-  // The style's own color (black by default; an explicit black mark would fight dark/allBlack).
+  // Against the style's own, automatic by default: an explicit black stays black on a dark fill.
   if (color && color !== defaults.color) textStyle.color = color;
-  else if (!color && autoColor(props) && defaults.color !== '#000000') textStyle.color = AUTO_COLOR;
+  else if (!color && autoColor(props) && defaults.color !== AUTO_COLOR) textStyle.color = AUTO_COLOR;
 
   const sizePt = lengthToPt(props['fo:font-size']);
   if (sizePt != null && Math.abs(sizePt - defaults.fontSizePt) > 0.05) textStyle.fontSize = formatPt(sizePt);

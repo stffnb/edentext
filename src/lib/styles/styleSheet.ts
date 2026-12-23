@@ -709,19 +709,23 @@ function hiddenRules(selector: string, block: boolean): string[] {
 // Specificity beats editor.css's `.paper .tiptap hN`; inline attrs/marks still win.
 // The allBlack sheet on the screen: its copies for the PDF and the print preview are light.
 const DARK_PAPER = '[data-theme="allBlack"] .paper:not(:is([data-pdf-export], [data-print-sheet]) *)';
-// What .ink-dark and .ink-light set (editor.css), for a style's own shading.
-const inkVars = (dark: boolean): string[] => [`--color-page-text: var(--ink-${dark ? 'dark' : 'light'})`,
-  '--color-auto-line: var(--color-page-text)', `--forced-ink: ${dark ? 'initial' : 'var(--ink-light)'}`];
+// What .ink-dark and .ink-light set (editor.css), for a style's own shading on the blocks
+// that state no fill of their own.
+function inkRules(r: ResolvedStyle, selectors: string[]): string[] {
+  const ink = inkClass(r.para.backgroundColor), color = normalizeColor(r.text.color);
+  if (!ink) return [];
+  const own = selectors.map((s) => `${s}:not(.ink-dark, .ink-light, .ink-none)`);
+  const text = [`--color-page-text: var(--${ink})`, ...(!color || color === AUTO_COLOR ? ['color: var(--color-page-text)'] : []),
+    ...(ink === 'ink-light' ? ['print-color-adjust: exact'] : [])];
+  const dark = ['--color-auto-line: var(--color-page-text)', `--forced-ink: ${ink === 'ink-dark' ? 'initial' : 'var(--ink-light)'}`];
+  return [`${own.join(',\n')} {\n  ${text.join(';\n  ')};\n}`,
+    `${own.map((s) => s.replace('.paper', DARK_PAPER)).join(',\n')} {\n  ${dark.join(';\n  ')};\n}`];
+}
 
 // A style's lines in plain black are automatic ones: the allBlack theme draws them in the
 // text's colour (editor.css --color-auto-line), as it does a block's own.
-// Its shading names the ink that reads on it (editor.css .ink-dark).
 function autoLineDeclarations(r: ResolvedStyle): string[] {
   const out: string[] = [];
-  const ink = inkClass(r.para.backgroundColor);
-  if (ink) out.push(...inkVars(ink === 'ink-dark'));
-  const color = normalizeColor(r.text.color);
-  if (ink && (!color || color === AUTO_COLOR)) out.push('color: var(--color-page-text)');
   for (const [key, side] of [['borderTop', 'top'], ['borderRight', 'right'], ['borderBottom', 'bottom'], ['borderLeft', 'left']] as const) {
     const b = parseBorderAttr(r.para[key]);
     if (b && b !== 'none' && b.color === '#000000') out.push(`border-${side}-color: var(--color-auto-line)`);
@@ -765,6 +769,7 @@ export function styleCss(sheet: StyleSheet): string {
     // the rest in; :where keeps the selector's weight what it was.
     if (style.name === DEFAULT_STYLE) selectors.push('.paper .tiptap p:not([data-style]):where(:not(.hf-zone *))', '.paper .tiptap .toc');
     rules.push(`${selectors.join(',\n')} {\n  ${decls.join(';\n  ')};\n}`);
+    rules.push(...inkRules(resolved, selectors));
     const auto = autoLineDeclarations(resolved);
     if (auto.length) rules.push(`${selectors.map((s) => s.replace('.paper', DARK_PAPER)).join(',\n')} {\n  ${auto.join(';\n  ')};\n}`);
     // Blocks of one ruled style in a row are one box (editor.css data-pjoin-*): the rule

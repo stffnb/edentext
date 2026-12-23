@@ -48,17 +48,22 @@ export function luminance(hex: string): number {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
-// The allBlack theme's sheet and text (global.css).
-const DARK_SHEET = '#161B22', LIGHT_INK = '#E6EDF3';
+// The allBlack theme's sheet and text (global.css), the other themes' sheet.
+const DARK_SHEET = '#161B22', LIGHT_INK = '#E6EDF3', WHITE_SHEET = '#FFFFFF';
 
 /** The class naming the automatic text colour that reads on a fill (several: a gradient's
- *  stops), black or light. Only the allBlack theme draws it (editor.css); '' for no fill. */
+ *  stops), black or light, drawn by editor.css; '' for no fill. A see-through fill that asks
+ *  for another colour on the white sheet than on the allBlack one names both. */
 export function inkClass(fill: unknown, opacity = 1): string {
   const stops = (Array.isArray(fill) ? fill : [fill]).map(normalizeColor).filter((c) => c?.startsWith('#')) as string[];
-  if (!stops.length) return '';
-  const under = luminance(DARK_SHEET) * (1 - opacity);
-  const l = stops.reduce((sum, c) => sum + luminance(c), 0) / stops.length * opacity + under;
-  return (l + 0.05) / 0.05 >= (luminance(LIGHT_INK) + 0.05) / (l + 0.05) ? 'ink-dark' : 'ink-light';
+  if (!stops.length || !opacity) return '';
+  const own = stops.reduce((sum, c) => sum + luminance(c), 0) / stops.length * opacity;
+  const on = (sheet: string) => {
+    const l = own + luminance(sheet) * (1 - opacity);
+    return (l + 0.05) / 0.05 >= (luminance(LIGHT_INK) + 0.05) / (l + 0.05) ? 'ink-dark' : 'ink-light';
+  };
+  const dark = on(DARK_SHEET), white = on(WHITE_SHEET);
+  return white === dark ? dark : `${dark} white-sheet-${white}`;
 }
 
 const CSS_NAMES = new Map(('aliceblue:F0F8FF antiquewhite:FAEBD7 aqua:00FFFF aquamarine:7FFFD4 azure:F0FFFF '

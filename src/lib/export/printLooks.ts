@@ -4,10 +4,12 @@
 // that draw a run's look on the page are written into its document as marks first.
 import { Mark, type Editor } from '@tiptap/core';
 import { Fragment, type Mark as PMMark, type Node as PMNode } from '@tiptap/pm/model';
+import { blockInk } from '../editor/extensions/autoInk';
 import { eastAsianLayoutKey } from '../editor/extensions/eastAsianLayout';
 import { fitTextKey } from '../editor/extensions/fitText';
 import { justifyShrinkKey } from '../editor/extensions/justifyShrink';
 import { runBoxes } from '../editor/extensions/runBox';
+import { inkClass } from '../utils/color';
 import { livePage } from './printPlaces';
 
 type Attrs = Record<string, string>;
@@ -104,6 +106,17 @@ export function pageLooks(doc: PMNode): { looks: Look[]; texts: LookText[] } {
     }
   }
   return { looks, texts };
+}
+
+/** The ink class of every fill the document states (autoInk.ts, textBox.ts), a run box's aside. */
+export function inkFills(host: HTMLElement): void {
+  for (const el of Array.from(host.querySelectorAll<HTMLElement>('[style*="background"], [data-fill]'))) {
+    if (el.matches('.rb, .ink-dark, .ink-light')) continue;
+    const { fill, fillGradient, fillOpacity } = el.dataset;
+    const stops = fillGradient ? (JSON.parse(fillGradient).stops as { color: string }[]).map((s) => s.color) : fill;
+    const ink = el.hasAttribute('data-textbox') ? inkClass(stops, Number(fillOpacity ?? 1)) : blockInk(el.style.backgroundColor);
+    if (ink) el.classList.add(...ink.split(' '));
+  }
 }
 
 /** What an exact row's cells hold beyond its height, measured in the live view (tableRow.ts). */

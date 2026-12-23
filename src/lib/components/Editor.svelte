@@ -291,7 +291,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
     return font ? `"${font}"` : null;
   });
   let asianFauxBold = $derived(fauxBold(cjkDocFont(tagForLanguage(documentLanguage) ?? '') ?? ''));
-  // The ink reading on the document's own page colour, which only the allBlack theme draws.
+  // The ink reading on the document's own page colour (editor.css).
   let pageInk = $derived(inkClass(pageDecor.background));
   let footerDistPx = $derived(cmToPx((hfDistances ?? DEFAULT_HF_DISTANCES).footer));
   let headerDistPx = $derived(cmToPx((hfDistances ?? DEFAULT_HF_DISTANCES).header));

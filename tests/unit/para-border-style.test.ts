@@ -6,10 +6,13 @@ import { describe, it, expect } from 'vitest';
 import { zipSync, unzipSync, strToU8, strFromU8 } from 'fflate';
 import { importDocx } from '../../src/lib/import/docx';
 import { importOdt } from '../../src/lib/import/odt';
+import { buildDocx } from '../../src/lib/export/docx';
 import { buildOdt } from '../../src/lib/export/odt';
 import { styleCss } from '../../src/lib/styles/styleSheet';
 import { Editor } from '@tiptap/core';
 import { zoneExtensions } from '../../src/lib/editor/extensions';
+import { blockInk } from '../../src/lib/editor/extensions/autoInk';
+import { inkClass } from '../../src/lib/utils/color';
 import { AUTO_LINE_ON_DARK, autoDiagonal, diagonalBackground } from '../../src/lib/editor/extensions/tableCellBorders';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -135,6 +138,31 @@ describe('hostile style values', () => {
 
 // The class naming the ink that reads on a fill (editor.css .ink-dark) follows every edit and
 // stays out of the document's own HTML.
+describe('a font colour', () => {
+  const inks = (n: N, out: string[] = []): string[] => {
+    if (n.type === 'text') out.push(`${n.text} ${n.marks?.find((m: N) => m.type === 'textStyle')?.attrs.color ?? '-'}`);
+    for (const c of n.content ?? []) inks(c, out);
+    return out;
+  };
+  // Explicit black stays black on a dark fill, automatic text does not: the two are told apart.
+  it('of plain black is kept where the style is automatic, and none is stated where the file states none', async () => {
+    const r = (text: string, color?: string) => `<w:r><w:rPr>${color ? `<w:color w:val="${color}"/>` : ''}</w:rPr><w:t>${text}</w:t></w:r>`;
+    const p = (style: string) => `<w:p><w:pPr><w:pStyle w:val="${style}"/></w:pPr>${r('none')}${r('black', '000000')}${r('auto', 'auto')}</w:p>`;
+    const read = importDocx(zipSync({
+      'word/document.xml': strToU8(`<w:document xmlns:w="${W}"><w:body>${p('Normal')}${p('Ink')}</w:body></w:document>`),
+      'word/styles.xml': strToU8(`<w:styles xmlns:w="${W}"><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>
+        <w:style w:type="paragraph" w:styleId="Ink"><w:name w:val="Ink"/><w:rPr><w:color w:val="000000"/></w:rPr></w:style></w:styles>`),
+    }));
+    const kept = ['none -', 'black #000000', 'auto -', 'noneblack -', 'auto auto'];
+    expect(inks(read.content)).toEqual(kept);
+    const margins = { top: 2, bottom: 2, left: 2, right: 2 };
+    const docx = await buildDocx(read.content as N, margins, 'portrait', undefined, undefined, undefined, read.styles);
+    const odt = await buildOdt(read.content as N, margins, 'portrait', undefined, undefined, undefined, read.styles);
+    expect(inks(importDocx(docx).content)).toEqual(kept);
+    expect(inks(importOdt(odt).content)).toEqual(kept);
+  });
+});
+
 describe('the automatic ink on a fill', () => {
   const p = (text: string, fill: string | null, mark?: string): N => ({ type: 'paragraph', attrs: { backgroundColor: fill },
     content: [{ type: 'text', text }, ...(mark ? [{ type: 'text', text: ' marked', marks: [{ type: 'highlight', attrs: { color: mark } }] }] : [])] });
@@ -163,5 +191,15 @@ describe('the automatic ink on a fill', () => {
     }
     expect(e.getHTML()).not.toContain('ink-');
     e.destroy();
+  });
+
+  it('of a style gives way to the fill a block states itself', () => {
+    const css = styleCss({ paragraph: { Dark: { name: 'Dark', type: 'paragraph', para: { backgroundColor: '#1F3864' }, text: {} } } } as N);
+    expect(css).toMatch(/^\.paper \.tiptap \[data-style="Dark"\]:not\(\.ink-dark, \.ink-light, \.ink-none\) \{\s+--color-page-text: var\(--ink-light\)/m);
+    expect([blockInk('transparent'), blockInk(null)]).toEqual(['ink-none', '']);
+  });
+
+  it('counts how much of the sheet shows through', () => {
+    expect([1, 0.4, 0].map((o) => inkClass('#1F3864', o))).toEqual(['ink-light', 'ink-light white-sheet-ink-dark', '']);
   });
 });

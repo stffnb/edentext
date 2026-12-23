@@ -1716,7 +1716,7 @@ function blockDefaults(baseRun: RunProps, headingLevel: number | null, boldByDef
     boldByDefault: baseRun.bold ?? ((headingLevel != null && headingBold) || boldByDefault),
     fonts,
     asianFonts,
-    color: hexColor(baseRun.color) ?? '#000000',
+    color: hexColor(baseRun.color) ?? AUTO_COLOR,
     italic: baseRun.italic ?? (headingLevel != null && HEADING_ITALIC[headingLevel - 1]),
     underline: lineSig(baseRun).underline,
     strike: lineSig(baseRun).strike,
@@ -3996,7 +3996,7 @@ function marksFor(props: RunProps, defaults: BlockDefaults, inLink: boolean): Ma
   if (inLink && color === LINK_BLUE) color = undefined; // strip the exporter's link visual
   if (color && color !== defaults.color) textStyle.color = color;
   // Automatic outranks a coloured style: LibreOffice draws it black.
-  else if (props.color === AUTO_COLOR && defaults.color !== '#000000') textStyle.color = AUTO_COLOR;
+  else if (props.color === AUTO_COLOR && defaults.color !== AUTO_COLOR) textStyle.color = AUTO_COLOR;
 
   const sizePt = props.sizeHalfPt != null ? props.sizeHalfPt / 2 : null;
   if (sizePt != null && Math.abs(sizePt - defaults.fontSizePt) > 0.05) textStyle.fontSize = `${Math.round(sizePt * 10) / 10}pt`;
