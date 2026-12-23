@@ -293,6 +293,22 @@ export function regionText(style: TableStyle | null | undefined, regionAttr: unk
   return text;
 }
 
+// Whether `style` paints `value` (a cell's `key` attr) on some cell with these regions. A
+// fill follows from the regions; a border also from the neighbours, so any of the style's counts.
+export function stylePaints(style: TableStyle, regionAttr: unknown, key: string, value: unknown): boolean {
+  const eq = (v: unknown) => String(v ?? '').toLowerCase() === String(value ?? '').toLowerCase();
+  if (key === 'backgroundColor') {
+    let fill = style.wholeTable?.fill;
+    for (const name of String(regionAttr ?? '').split(' ')) {
+      const own = style.regions[name as TableRegion]?.fill;
+      if (own !== undefined) fill = own;
+    }
+    return eq(fill);
+  }
+  return value == null || [style.border, style.innerBorder, style.innerBorderH, style.innerBorderV,
+    ...Object.values(style.regions).flatMap(r => Object.values(r?.borders ?? {}))].some(eq);
+}
+
 // Inline CSS for one cell of a style's preview grid (the toolbar gallery and the style
 // manager show the same tile). Widths collapse to 1–2px so a thick rule stays legible;
 // the table default border rides on currentColor, so the tile has to carry a page color.

@@ -1054,7 +1054,7 @@
 <div class="hf-measure" aria-hidden="true" bind:this={measureRoot}>
   {#each sets as set, i}
     {#each HF_ZONE_KEYS as key}
-      <div class="hf-zone hf-measure-box" use:pageDir={pageRtl} style="width: {contentWidthOf(zoneFirstPage(i))}px;{frameVars(frameOf(i, key), key.startsWith('header'))}{measureVar(i, key)}">
+      <div class="hf-zone hf-measure-box" data-zone="{i}:{key}" use:pageDir={pageRtl} style="width: {contentWidthOf(zoneFirstPage(i))}px;{frameVars(frameOf(i, key), key.startsWith('header'))}{measureVar(i, key)}">
         {#if setSig[i]?.[key]}
           <div use:staticZone={[`${i}:${key}`, set[key]]}></div>
         {/if}
@@ -1108,6 +1108,7 @@
           class:hf-empty={!sig}
           class:hf-has-bg={bg}
           class:hf-clipped={clipOf(zone, p) !== null}
+          data-zone={id}
           data-hf-label={zone === 'header' ? t().hf.addHeaderHint : t().hf.addFooterHint}
           style={boxStyle(zb) + pageVar(zb, p) + pageFrameVars(zone, p) + (interactive ? hitVars(zone, p, zb) : '')}
           ondblclick={() => interactive && startEdit(zone, p)}

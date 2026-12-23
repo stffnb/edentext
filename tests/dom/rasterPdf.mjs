@@ -405,6 +405,81 @@ export async function checkVectorDecor({ page: tab, check }) {
   check(zone.own === 'section1' && zone.after === 'print-foot print-foot-breaks' && zone.at > 4, `a section begun mid-page has its own zones from the next page in the vector PDF (${JSON.stringify(zone)})`);
 }
 
+// The vector PDF's headers and footers of more than one plain line are drawn as on the page, a
+// page number apart as a margin box; tabs in the text, a cell and a text box stand at their stops.
+export async function checkVectorZones({ page: tab, check }) {
+  await tab.evaluate(() => {
+    const text = (s, ...marks) => ({ type: 'text', text: s, marks: marks.map((type) => ({ type })) }), number = { type: 'pageNumber' };
+    const para = (attrs, ...content) => ({ type: 'paragraph', attrs, content: content.map((c) => (typeof c === 'string' ? text(c) : c)) });
+    const cell = (s) => ({ type: 'tableCell', content: [para({ tabStops: '2l;6r.' }, s)] });
+    const table = (...cells) => ({ type: 'table', content: [{ type: 'tableRow', content: cells.map(cell) }] });
+    const store = {
+      'edentext-doc': { type: 'doc', content: [para({ tabStops: '3c;8r;11d;14l' }, 'Aa\tCentre\tRight\t12,5\tLeft'), para({ tabStops: '16r.' }, 'Chapter\t12'), table('c1\tc2\tc3', 'd1\td2\td3'),
+        para({}, { type: 'textBox', attrs: { width: 300 }, content: [para({ tabStops: '2l;5r' }, 'e1\te2\te3')] })] },
+      'edentext-header': { type: 'doc', content: [para({}, 'One'), para({ textAlign: 'center' }, text('Two', 'bold')), para({ textAlign: 'right' }, 'Three'),
+        { type: 'orderedList', content: [{ type: 'listItem', content: [para({}, 'Four')] }] }, table('Five', 'Six')] },
+      'edentext-footer': { type: 'doc', content: [para({ tabStops: '8c;16r' }, 'Left\tMid\tPage ', number, ' of ', { type: 'pageCount' }), para({}, 'Last')] },
+      'edentext-page-decor': { background: '#fff0c0', border: null, watermark: null, picture: null },
+    };
+    localStorage.clear();
+    for (const [k, v] of Object.entries(store)) localStorage.setItem(k, JSON.stringify(v));
+  });
+  await tab.reload({ waitUntil: 'load' });
+  await tab.waitForSelector('.tiptap');
+  await settle(tab, true);
+  const html = await vectorHtml(tab);
+  const got = await tab.evaluate(async (html) => {
+    const words = (root, from, zoom) => {
+      const out = {}, walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      while (walk.nextNode()) {
+        const n = walk.currentNode, view = n.ownerDocument.defaultView;
+        if (view.getComputedStyle(n.parentElement).visibility === 'hidden' || n.parentElement.closest('.hf-measure')) continue;
+        for (const m of n.data.matchAll(/[A-Za-z\d,]+/g)) {
+          const r = n.ownerDocument.createRange();
+          r.setStart(n, m.index); r.setEnd(n, m.index + m[0].length);
+          const b = r.getClientRects()[0];
+          if (b) out[m[0]] ??= [(b.left - from.left) / zoom, (b.top - from.top) / zoom].map(Math.round);
+        }
+      }
+      return out;
+    };
+    const paper = document.querySelector('.paper'), zoom = paper.getBoundingClientRect().width / paper.offsetWidth;
+    const sheet = document.querySelector('.page-sheet').getBoundingClientRect(), textLeft = paper.querySelector('.tiptap-host .tiptap > p').getBoundingClientRect();
+    const svg = [...html.matchAll(/--page-art-\d+: url\("data:image\/svg\+xml,([^"]*)"/g)].map((m) => decodeURIComponent(m[1])).find((a) => a.includes('<foreignObject')) ?? '';
+    const frame = document.createElement('iframe');
+    frame.style.cssText = 'position:fixed; left:0; top:0; border:0; height:1200px';
+    frame.style.width = `${paper.querySelector('.tiptap-host .tiptap > p').offsetWidth}px`;
+    document.body.appendChild(frame);
+    const show = async (s) => {
+      frame.contentDocument.open(); frame.contentDocument.write(s); frame.contentDocument.close();
+      await frame.contentDocument.fonts.ready;
+      await new Promise((ok) => setTimeout(ok, 300));
+      return frame.contentDocument;
+    };
+    let doc = await show(html);
+    const body = words(doc.querySelector('.tiptap'), doc.querySelector('.tiptap > p').getBoundingClientRect(), 1);
+    doc = await show('<!doctype html><body style="margin:0"></body>');
+    doc.body.append(doc.importNode(new DOMParser().parseFromString(svg, 'image/svg+xml').documentElement, true));
+    await new Promise((ok) => setTimeout(ok, 300));
+    const zones = words(doc.body, { left: 0, top: 0 }, 1);
+    frame.remove();
+    return {
+      body, zones, fill: /<rect width="100%" height="100%" fill="#fff0c0"/.test(svg),
+      liveBody: words(paper.querySelector('.tiptap-host .tiptap'), textLeft, zoom), liveZones: words(paper.querySelector('.hf-layer'), sheet, zoom),
+      field: html.match(/@bottom-left \{ content: ([^;]*); [^}]*text-align: (\w+)/)?.slice(1).join(' ').replace(/\s+/g, ' '),
+    };
+  }, html);
+  // Only what stands beside each tab is compared across, as the box prints below its paragraph.
+  const off = (live, printed, names, down) => names.filter((w) => !live[w] || !printed[w] || Math.abs(live[w][0] - printed[w][0]) > 2 || (down && Math.abs(live[w][1] - printed[w][1]) > 2)).map((w) => `${w} ${live[w]} / ${printed[w]}`);
+  const zones = off(got.liveZones, got.zones, ['One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Left', 'Mid', 'Last'], true);
+  check(!zones.length && !!got.zones['1'] && !got.zones.Page, `the vector PDF draws each header and footer paragraph where the page has it (${zones.join('; ')})`);
+  check(got.field === '"Page " counter(page) " of " counter(pages) right', `a page number after a right tab is a margin box ending at its stop (${got.field})`);
+  check(got.fill, "the vector PDF has the page's background colour");
+  const body = off(got.liveBody, got.body, ['Centre', 'Right', '12,5', 'Left', '12', 'c2', 'c3', 'd2', 'd3', 'e2', 'e3'], false);
+  const inCell = got.liveBody.d2?.[0] - got.liveBody.d1?.[0];
+  check(!body.length && Math.abs(inCell - 75.6) <= 2, `tabs stand at their own stops in the vector PDF, a second column's from its own edge (${inCell}; ${body.join('; ')})`);
+}
+
 // RTF carries each formula's picture for a reader without RTF math (`\mmathPict`): the
 // browser's own typesetting, drawn off screen at the formula's size.
 export async function checkRtfFormulaPicture({ page: tab, check }) {

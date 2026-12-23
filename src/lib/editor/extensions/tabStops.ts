@@ -270,10 +270,19 @@ function runBreaks(view: EditorView, blockEl: HTMLElement, tabs: number[], stops
   return out;
 }
 
+// In a cell or a text box the stops count from where its text begins.
+function holderOrigin(el: HTMLElement, rtl: boolean, scale: number): Origin {
+  const cs = getComputedStyle(el), rect = el.getBoundingClientRect(), side = rtl ? 'Right' : 'Left';
+  const edge = ((parseFloat(cs[`padding${side}`]) || 0) + (parseFloat(cs[`border${side}Width`]) || 0)) * scale;
+  return { x: rtl ? rect.right - edge : rect.left + edge, rtl };
+}
+
 // A section with side margins of its own insets its top-level blocks (editor.css), and
 // its stops count from that inset margin.
 function sectionOrigin(dom: HTMLElement, blockEl: Node | null, origin: Origin, scale: number): Origin {
   let top = blockEl instanceof HTMLElement ? blockEl : null;
+  const own = top?.closest<HTMLElement>('td, th, .textbox-content');
+  if (own && dom.contains(own)) return holderOrigin(own, origin.rtl, scale);
   while (top && top.parentElement !== dom) top = top.parentElement;
   const inset = top ? parseFloat(getComputedStyle(top).getPropertyValue(origin.rtl ? '--sec-inset-right' : '--sec-inset-left')) || 0 : 0;
   return inset ? { ...origin, x: origin.x + (origin.rtl ? -inset : inset) * scale } : origin;
@@ -301,7 +310,7 @@ function measure(view: EditorView): TabLayout {
   view.state.doc.descendants((node, pos) => {
     if (!node.isTextblock) return true;
     const tabs = tabPositions(node, pos);
-    if (!tabs.length) return false;
+    if (!tabs.length) return true;
     const blockEl = view.nodeDOM(pos);
     const origin = sectionOrigin(dom, blockEl, mixed && blockEl instanceof HTMLElement && isRtl(blockEl) ? rtl : ltr, scale);
     const blockRect = blockEl instanceof HTMLElement ? blockEl.getBoundingClientRect() : null;
@@ -310,7 +319,7 @@ function measure(view: EditorView): TabLayout {
     if (blockEl instanceof HTMLElement) breaks.push(...runBreaks(view, blockEl, tabs, clamped, scale, origin));
     // A stop at the line end (within the clamp's slack) stays clamped; only one past it holds.
     const stops = overMargin && !origin.rtl && blockRect ? stopsOf(node).map((s, i) => (s.pos > lineEnd + 0.03 ? s : clamped[i])) : clamped;
-    if (!stops.length) return false;
+    if (!stops.length) return true;
     const blockEnd = pos + node.nodeSize - 1;
 
     // Where the pen stands (cm from the text margin) after the tab before this one.
@@ -356,7 +365,7 @@ function measure(view: EditorView): TabLayout {
         ...(origin.rtl ? { rtl: true } : {}), ...(over > 0 ? { over, end: segEnd } : {}),
       });
     }
-    return false;
+    return true; // on to the text boxes in it
   });
   return { widths: out, breaks };
 }
