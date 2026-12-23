@@ -159,7 +159,8 @@ export function listNumberAt(
     let index = isLabelless(node.child($pos.index(d))) ? -1 : 0;
     for (let i = 0; i < $pos.index(d); i++) if (!isLabelless(node.child(i))) index++;
     chain.push({ list: node, index, pos: $pos.before(d) });
-    if (d > 1 && $pos.index(d - 1) === 0 && isLabelless($pos.node(d - 1))) derived = true;
+    // Under an item without a label, or in a list that opens with one (listStarts).
+    if (isLabelless(node.child(0)) || (d > 1 && $pos.index(d - 1) === 0 && isLabelless($pos.node(d - 1)))) derived = true;
   }
   if (!chain.length) return null;
   // A whole-document walk, so only where a level's start is derived at all.
