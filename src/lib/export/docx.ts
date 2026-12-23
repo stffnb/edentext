@@ -740,7 +740,7 @@ class Numbering {
       const def = effectiveOrderedDefAt(chainTopKey(node.attrs) ?? (attr === 'multilevel' ? 'decimal' : attr), cycle);
       format = this.formatOf(def, reference);
       text = lvlTextOf(eff, def, depth);
-      if (this.mlRefs.has(reference) && !node.attrs?.listStyleType) return reference; // chain member inherits
+      if (this.mlRefs.has(reference) && (!node.attrs?.listStyleType || (depth && attr === 'multilevel'))) return reference; // chain member inherits
     } else {
       format = LevelFormat.BULLET;
       text = bulletCharOf(node, depth, style);

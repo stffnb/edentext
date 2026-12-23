@@ -199,6 +199,13 @@ describe('a list\'s own start beside its style\'s', () => {
       const back = read(await write(doc as never, undefined, undefined, undefined, null, undefined, own));
       expect(text(back.content, back.styles)).toBe(want);
     }
+
+    // Sub-lists naming the chain themselves are members of it too.
+    const m = { listStyleType: 'multilevel' }, more = { ...m, start: 2, continueNumbering: true };
+    const named = { type: 'doc', content: [list(m, [p('a')]), p('x'), list(more, [list(m, [p('b')])]), p('x'), list(more, [list(m, [p('c')])], [p('d')])] };
+    for (const [write, read] of [[buildOdt, importOdt], [buildDocx, importDocx]] as const) {
+      expect(text(read(await write(named as never)).content)).toBe('1.\ta|x|\t1.1.\tb|x|\t1.2.\tc|2.\td');
+    }
   });
   it('takes a numbering or a number format over a level without a number and over a list style', () => {
     const sheet = builtinStyleSheet();
