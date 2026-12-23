@@ -13,7 +13,7 @@ import { characters, pairBlocks, spotIn, textNodes, textOf } from './printNumber
 
 type El = HTMLElement;
 /** The text area of a section's pages, in px. */
-export type Sheet = { width: number; height: number };
+export type Sheet = { width: number; height: number; first: number };
 // Where a page can end: before an element, or before a character of a paragraph.
 type Spot = { before: El; text?: { node: Text; at: number }; hyphen?: boolean };
 type Item = { copy: El; height: number };
@@ -165,8 +165,9 @@ function putFoot(foot: El, { before, text, hyphen }: Spot, forced: boolean): voi
 }
 
 /** Sets each footnote at the foot of the page its anchor prints on. `css` is the print page's,
- *  `sheets` the text area of each section's pages. `carried` are openers of sections that begin
- *  mid-page: `data-print-section` marks where the first page after such a one begins. */
+ *  `sheets` the text area of each section's pages (`first`: its first one's height). `carried`
+ *  are openers of sections whose next page is of another kind: `data-print-section` marks where
+ *  that page begins. */
 export async function placeNotes(host: El, css: string, sheets: Sheet[], rtl: boolean, carried: El[] = []): Promise<void> {
   const live = livePage();
   if (!live) return;
@@ -239,9 +240,10 @@ export async function placeNotes(host: El, css: string, sheets: Sheet[], rtl: bo
     let left = items, owed = carried;
     // The section a page begins in, where one begun mid-page has none of its own pages yet.
     const carry = ({ before }: Spot): number | undefined => {
-      const top = children.indexOf(topChild(before)), passed = owed.filter((el) => children.indexOf(el) <= top);
+      const top = children.indexOf(topChild(before)), opens = forced.has(before) && !!sectionOpenerEl(before);
+      const passed = owed.filter((el) => children.indexOf(el) < top + (opens ? 0 : 1));
       owed = owed.slice(passed.length);
-      return passed.length && !(forced.has(before) && sectionOpenerEl(before)) ? sheetOf.get(passed[passed.length - 1]) : undefined;
+      return passed.length && !opens ? sheetOf.get(passed[passed.length - 1]) : undefined;
     };
     // The notes whose anchors stand above a spot, and the room they take.
     const due = ({ before, text }: Spot) => {
@@ -258,10 +260,10 @@ export async function placeNotes(host: El, css: string, sheets: Sheet[], rtl: bo
     const end: Spot = { before: section };
     const stops: Spot[] = [...Array.from(forced, (el) => ({ before: el })), end].filter((s, i, all) => all.findIndex((o) => o.before === s.before) === i);
     const pages = spots.map((spot, i) => ({ spot, from: i ? (spots[i - 1] ? at(spots[i - 1]!).start : null) : paper.getBoundingClientRect().top }));
-    let begin = paper.getBoundingClientRect().top, sheet = 0;
+    let begin = paper.getBoundingClientRect().top, sheet = 0, first = true;
     for (let guard = 0; (left.length || owed.length) && guard < 5000; guard++) {
       // A little short of the page, as the engine's own line heights come out a pixel or two apart.
-      const height = sheets[sheet].height - 6, bottom = begin + height;
+      const height: number = (first ? sheets[sheet].first : sheets[sheet].height) - 6, bottom = begin + height;
       const fits = (s: Spot | null): s is Spot => {
         if (!s) return false;
         const e = at(s).end;
@@ -285,7 +287,8 @@ export async function placeNotes(host: El, css: string, sheets: Sheet[], rtl: bo
           const at = carry(stop);
           if (at !== undefined) stop.before.dataset.printSection = String(at);
           sheet = sheetOf.get(topChild(stop.before))!;
-        } else begin = bottom;
+          first = !!sectionOpenerEl(stop.before);
+        } else [begin, first] = [bottom, false];
         continue;
       }
       const notes = due(spot), room = notes.length ? bottom - at(spot).end : 0;
@@ -307,6 +310,7 @@ export async function placeNotes(host: El, css: string, sheets: Sheet[], rtl: bo
       if (spot.before === section) break;
       begin = at(spot).start;
       sheet = sheetOf.get(topChild(spot.before))!;
+      first = forced.has(spot.before) && !!sectionOpenerEl(spot.before);
     }
     // From the end, so the places found in the text still stand.
     for (const { foot, spot, forced: opens, carry } of placed.reverse()) {

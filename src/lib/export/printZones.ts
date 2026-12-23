@@ -1,19 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
-// Headers and footers of the vector PDF that are more than one plain line. A margin box holds
-// text of one look, so each zone goes as drawn on the page into the page-sized picture of the
-// corner box (printDecor.ts); only what a page field stands in is a margin box, at its place.
+// Headers and footers of the vector PDF. A margin box holds text of one look, so each zone goes
+// as drawn on the page into the page-sized picture of the corner box (printDecor.ts); only what
+// a page field stands in is a margin box, at its place.
 
 import { parseTabStops } from '../editor/extensions/tabStops';
 import { embeddedFonts } from '../fonts/embeddedFonts';
-import { HF_ZONE_KEYS, type HfDistances, type HfDoc, type HfSet, type HfZoneKey } from '../storage/headerFooter';
+import { hfIsEmpty, HF_ZONE_KEYS, type HfDistances, type HfSet, type HfZoneKey } from '../storage/headerFooter';
 import { cmToPx, PX_PER_CM, type PageMargins } from '../storage/pageMargins';
 import { drawnZoom } from '../utils/zoom';
 import { esc } from './reviewPrint';
 import { characters, textNodes } from './printNumbers';
 
 type El = HTMLElement;
-type Json = { type?: string; text?: string; marks?: unknown[]; attrs?: Record<string, unknown> | null; content?: Json[] };
 export type ZoneSection = {
   zones: Pick<HfSet, HfZoneKey | 'differentFirstPage' | 'differentOddEven'>;
   size: { w: number; h: number }; margins: PageMargins; distances: HfDistances;
@@ -24,16 +23,6 @@ type FieldBox = { content: string; align: 'left' | 'center' | 'right'; x: number
 export type DrawnZone = { markup: string; faces: Set<string>; boxes: FieldBox[]; fonts: string[]; reach: number };
 
 const BLOCK = /^(P|H\d+)$/;
-const FIELDS = new Set(['pageNumber', 'pageCount', 'chapterField', 'foreignField', 'docInfoField', 'variableField', 'conditionalText', 'mergeField', 'contentControl']);
-
-// One paragraph of plain text and fields is a single margin box, as far as its look goes.
-function plainZone(doc: HfDoc): boolean {
-  const blocks = ((doc as Json | null)?.content ?? []);
-  if (blocks.length !== 1 || blocks[0].type !== 'paragraph') return !blocks.length;
-  const { attrs, content } = blocks[0];
-  return Object.entries(attrs ?? {}).every(([k, v]) => k === 'textAlign' || k === 'dir' || v == null || v === false)
-    && (content ?? []).every((n) => !n.marks?.length && (n.type === 'text' ? !n.text?.includes('\t') : FIELDS.has(n.type ?? '')));
-}
 
 const shownKeys = (z: ZoneSection['zones']) =>
   HF_ZONE_KEYS.filter((k) => (!k.endsWith('First') || z.differentFirstPage) && (!k.endsWith('Even') || z.differentOddEven));
@@ -274,10 +263,9 @@ async function mixFaces(boxes: FieldBox[]): Promise<string[]> {
 }
 let mixes = 0;
 
-/** Each section's zones as the page shows them, by `section:key`; null where every one is a
- *  plain line. `labels` writes the list and heading numbers of a copy as text. */
-export async function drawZones(sections: ZoneSection[], labels: (root: El) => void): Promise<Map<string, DrawnZone> | null> {
-  if (sections.every((s) => shownKeys(s.zones).every((k) => plainZone(s.zones[k])))) return null;
+/** Each section's zones as the page shows them, by `section:key`. `labels` writes the list and heading numbers of a copy as text. */
+export async function drawZones(sections: ZoneSection[], labels: (root: El) => void): Promise<Map<string, DrawnZone>> {
+  if (sections.every((s) => shownKeys(s.zones).every((k) => hfIsEmpty(s.zones[k])))) return new Map();
   const frame = document.body.appendChild(document.createElement('iframe'));
   frame.style.cssText = 'position:fixed;left:-1000px;width:500px;height:500px;visibility:hidden';
   const bare = frame.contentDocument!;
