@@ -9,6 +9,7 @@ import en from '../i18n/locales/en';
 import { readDocxSect } from '../storage/docxSection';
 import { DOCX_CARRIED_ATTRS, DOCX_CARRIED_SETTINGS, DOCX_COMPAT_MODELLED, WORD_COMPAT_URI, carriedFontsXml, carriedSettingsXml, compatModeEntry, orderedCompat } from '../storage/docxCompat';
 import { DocxStyles, fixedLabel, parseRunProps, mergeRunProps, runFill, readNumPr, readSpacing, readTabStops, applyTabs, toggle as onOff, wordFmtChar, wVal, W, R, WP, A, B, WPS, WPG, MC, VML, O, W10, PKG_REL, IMPORT_NS, type RunProps, type ParaSpacing } from './docxStyles';
+import { cellBorderSide, cellMarginsCm, condAreasFor, condFill, docxBorderAttr, docxBorderLine, docxLookFlags, hexColor, shadingFill, vMergeRows, type CellSide, type CondArea, type GridBox } from './docxTableAreas';
 import { ASIAN_SCRIPT_RE, COMPLEX_SCRIPT_RE, dominantScript } from '../utils/script';
 import { AUTO_COLOR } from '../utils/color';
 import { W14 } from '../utils/w14Effects';
@@ -393,12 +394,6 @@ function parseXml(xml: string): Document {
   return doc;
 }
 const RANGE_MARKERS = new Set(['bookmarkStart', 'bookmarkEnd', 'commentRangeStart', 'commentRangeEnd']);
-
-// '#RRGGBB' from a Word color (6-hex without #, or named). null for auto/empty.
-function hexColor(v: string | null | undefined): string | undefined {
-  if (!v || v === 'auto') return undefined;
-  return /^[0-9a-fA-F]{6}$/.test(v) ? normalizeColor(`#${v}`) : normalizeColor(v);
-}
 
 // ---- entry ------------------------------------------------------------------
 export function importDocx(bytes: Uint8Array, convertedImages: ConvertedImages = new Map()): OdtImportResult {
@@ -2801,7 +2796,6 @@ function blockAttrs(ppr: Element | null, kind: BlockKind, headingLevel: number |
 }
 
 // A w:shd's fill colour; none for "auto", which also takes an inherited fill away.
-const shadingFill = (shd: Element | null): string | undefined => hexColor(shd?.getAttributeNS(W, 'fill'));
 
 // Paragraph background + per-side border attrs (paragraphBox.ts) from direct w:pPr.
 // Shading: w:shd/@w:fill; borders: w:pBdr/w:{top,right,bottom,left} (w:sz in eighths of a
@@ -2855,22 +2849,6 @@ function betweenGroup(pBdr: Element): { first: boolean; last: boolean } | null {
 const PARA_BORDER_SIDES = [
   ['top', 'borderTop'], ['right', 'borderRight'], ['bottom', 'borderBottom'], ['left', 'borderLeft'],
 ] as const;
-
-// A drawn border side's line and total width. w:sz is one stroke in eighths of a point;
-// LibreOffice draws the multi-line kinds as a double line this wide in all (probed).
-export function docxBorderLine(el: Element): { line: BorderLine; widthPt: number } {
-  const val = el.getAttributeNS(W, 'val') ?? '';
-  const sz = intAttr(el, W, 'sz');
-  const s = sz != null ? sz / 8 : 0.5;
-  const w = (pt: number) => Math.round(pt * 100) / 100;
-  if (val === 'double' || val === 'triple') return { line: 'double', widthPt: w(3 * s) };
-  if (/SmallGap$/.test(val)) return { line: 'double', widthPt: w(s + 1.5) };
-  if (/MediumGap$/.test(val)) return { line: 'double', widthPt: w(2 * s) };
-  if (/LargeGap$/.test(val)) return { line: 'double', widthPt: w(s + 2.25) };
-  if (val === 'dotted') return { line: 'dotted', widthPt: w(s) };
-  if (/dash/i.test(val)) return { line: 'dashed', widthPt: w(s) };
-  return { line: 'solid', widthPt: w(s) };
-}
 
 // One w:pBdr side → the canonical '<W>pt <line> #RRGGBB'. null when it draws nothing:
 // unlike a table cell, a paragraph has no 0.5pt-black default to collapse against.
@@ -5482,119 +5460,6 @@ function convertPict(pict: Element, ctx: Ctx): Node | Node[] | null {
 
 // ---- tables -----------------------------------------------------------------
 
-// A w:tcBorders/w:tblBorders side element → border attr value: null = the editor
-// default (0.5pt black), 'none', or '<W>pt <line> #RRGGBB'.
-// undefined when the element is absent (side not declared at this level).
-function docxBorderAttr(el: Element | null): string | null | undefined {
-  if (!el) return undefined;
-  const val = el.getAttributeNS(W, 'val');
-  if (!val || val === 'none' || val === 'nil') return 'none';
-  const { line, widthPt: w } = docxBorderLine(el);
-  const c = (hexColor(el.getAttributeNS(W, 'color')) ?? '#000000').toUpperCase();
-  if (Math.abs(w - 0.5) < 0.11 && c === '#000000' && line === 'solid') return null;
-  return borderValue(w, c, line);
-}
-
-// A conditional table-style area (w:tblStylePr) and the grid box it covers. A band's box
-// is the whole banded region, not the single band: that is what makes its insideH the
-// line *between* two band rows, which is how Word and LibreOffice draw one.
-type GridBox = { row: number; col: number; rowEnd: number; colEnd: number };
-type CondArea = { el: Element; box: GridBox };
-type LookFlags = { firstRow: boolean; lastRow: boolean; firstCol: boolean; lastCol: boolean; hBand: boolean; vBand: boolean };
-
-// w:tblLook: Word 2010+ writes the named attributes, older files only the w:val bitmask.
-// No element at all means no conditional area applies.
-function docxLookFlags(tblPr: Element | null): LookFlags {
-  const el = fc(tblPr, 'tblLook');
-  const bits = parseInt(el?.getAttributeNS(W, 'val') ?? '', 16);
-  const on = (name: string, bit: number) => {
-    const v = el?.getAttributeNS(W, name);
-    if (v != null) return v === '1' || v === 'true';
-    return Number.isFinite(bits) && (bits & bit) !== 0;
-  };
-  if (!el) return { firstRow: false, lastRow: false, firstCol: false, lastCol: false, hBand: false, vBand: false };
-  return {
-    firstRow: on('firstRow', 0x020), lastRow: on('lastRow', 0x040),
-    firstCol: on('firstColumn', 0x080), lastCol: on('lastColumn', 0x100),
-    hBand: !on('noHBand', 0x200), vBand: !on('noVBand', 0x400),
-  };
-}
-
-// The areas covering one cell, lowest precedence first ([MS-OI29500] 17.7.6: column bands
-// over row bands, corners over all). Banding counts from the first body
-// row/column, so the row under a header row is the first band (as in Word and LibreOffice).
-function condAreasFor(
-  conds: Map<string, Element>, flags: LookFlags, band: { row: number; col: number },
-  cell: GridBox, rows: number, cols: number,
-): CondArea[] {
-  const out: CondArea[] = [];
-  const push = (type: string, box: GridBox) => {
-    const el = conds.get(type);
-    if (el) out.push({ el, box });
-  };
-  const r0 = flags.firstRow ? 1 : 0, r1 = flags.lastRow ? rows - 2 : rows - 1;
-  const c0 = flags.firstCol ? 1 : 0, c1 = flags.lastCol ? cols - 2 : cols - 1;
-  if (flags.hBand && cell.row >= r0 && cell.row <= r1) {
-    const even = Math.floor((cell.row - r0) / band.row) % 2 === 0;
-    push(even ? 'band1Horz' : 'band2Horz', { row: r0, rowEnd: r1 + 1, col: 0, colEnd: cols });
-  }
-  if (flags.vBand && cell.col >= c0 && cell.col <= c1) {
-    const even = Math.floor((cell.col - c0) / band.col) % 2 === 0;
-    push(even ? 'band1Vert' : 'band2Vert', { row: 0, rowEnd: rows, col: c0, colEnd: c1 + 1 });
-  }
-  if (flags.lastCol && cell.colEnd === cols) push('lastCol', { row: 0, rowEnd: rows, col: cols - 1, colEnd: cols });
-  if (flags.firstCol && cell.col === 0) push('firstCol', { row: 0, rowEnd: rows, col: 0, colEnd: 1 });
-  if (flags.lastRow && cell.rowEnd === rows) push('lastRow', { row: rows - 1, rowEnd: rows, col: 0, colEnd: cols });
-  if (flags.firstRow && cell.row === 0) push('firstRow', { row: 0, rowEnd: 1, col: 0, colEnd: cols });
-  // A corner counts only where both its row and its column do.
-  const at = (type: string) => push(type, cell);
-  if (flags.lastRow && flags.lastCol && cell.rowEnd === rows && cell.colEnd === cols) at('seCell');
-  if (flags.lastRow && flags.firstCol && cell.rowEnd === rows && cell.col === 0) at('swCell');
-  if (flags.firstRow && flags.lastCol && cell.row === 0 && cell.colEnd === cols) at('neCell');
-  if (flags.firstRow && flags.firstCol && cell.row === 0 && cell.col === 0) at('nwCell');
-  return out;
-}
-
-// How many rows a vertically merged cell covers. Its box has to say so before the covered
-// rows are read, or a merge reaching the table's last row reads as an inside line there —
-// which a style whose band declares insideH nil then drops.
-function vMergeRows(trs: Element[], from: number, col: number): number {
-  let n = 1;
-  for (let ri = from + 1; ri < trs.length; ri++) {
-    let c = 0;
-    let covered = false;
-    for (const tc of fcAll(trs[ri], 'tc')) {
-      if (c >= col) {
-        const el = fc(fc(tc, 'tcPr'), 'vMerge');
-        covered = c === col && !!el && (wVal(el) ?? 'continue') !== 'restart';
-        break;
-      }
-      c += intAttr(fc(fc(tc, 'tcPr'), 'gridSpan'), W, 'val') ?? 1;
-    }
-    if (!covered) break;
-    n++;
-  }
-  return n;
-}
-
-// Which side of an area a cell's edge is: its own outer side where the cell sits on the
-// area's edge, the area's inside line otherwise.
-function areaSide(area: GridBox, cell: GridBox, side: 'top' | 'bottom' | 'left' | 'right'): string {
-  if (side === 'top') return cell.row <= area.row ? 'top' : 'insideH';
-  if (side === 'bottom') return cell.rowEnd >= area.rowEnd ? 'bottom' : 'insideH';
-  if (side === 'left') return cell.col <= area.col ? 'left' : 'insideV';
-  return cell.colEnd >= area.colEnd ? 'right' : 'insideV';
-}
-
-// A cell's shading from the table style, layered over its areas.
-function condFill(areas: CondArea[], fill?: string): string | undefined {
-  for (const a of areas) {
-    const shd = fc(fc(a.el, 'tcPr'), 'shd');
-    if (shd) fill = shadingFill(shd);
-  }
-  return fill;
-}
-
 // The export bakes a region's color onto every run (it is CSS in the editor); a run
 // matching the region's own color carries the style, not direct formatting. Bold rides
 // the boldByDefault channel instead, so an explicitly normal run keeps its override.
@@ -5725,24 +5590,6 @@ function inTableStyle<T>(ctx: Ctx, styles: DocxStyles, read: () => T): T {
   try { return read(); } finally { ctx.styles = outer; }
 }
 
-// A w:tblCellMar / w:tcMar's four sides in cm, taking the first element that declares
-// each. w:type="nil" is an explicit zero; a side nobody declares comes back null.
-// Hundredth-cm: a twip is 0.0018cm, so an authored round2 value reads back exactly.
-function cellMarginsCm(els: (Element | null)[]): (number | null)[] {
-  return [['top'], ['right', 'end'], ['bottom'], ['left', 'start']].map((names) => {
-    for (const el of els) {
-      for (const name of names) {
-        const s = el && fc(el, name);
-        if (!s) continue;
-        if (s.getAttributeNS(W, 'type') === 'nil') return 0;
-        const w = intAttr(s, W, 'w');
-        if (w != null) return round2(twipToCm(w));
-      }
-    }
-    return null;
-  });
-}
-
 // The table's own cell margins: direct before the table style's.
 function docxCellPadding(tbl: Element, styleId: string | null, ctx: Ctx): CellPadding | null {
   return cellPaddingAttr(cellMarginsCm([fc(fc(tbl, 'tblPr'), 'tblCellMar'), ctx.styles.tableCellMar(styleId)]));
@@ -5871,33 +5718,10 @@ function buildTable(tbl: Element, ctx: Ctx): Node | null {
       // outer side, anything inside it the layer's insideH/insideV.
       const tcBorders = fc(tcPr, 'tcBorders');
       const table: GridBox = { row: 0, col: lead, rowEnd: trs.length, colEnd: rowCols };
-      // A band's own edges (top/bottom of a row band, left/right of a column band) close
-      // each band row or column; inside the banded region it declares none for, its
-      // insideH/insideV stands (probed in LibreOffice).
-      const bandAxis = (el: Element): 'h' | 'v' | null => /^band\dHorz$/.test(el.getAttributeNS(W, 'type') ?? '') ? 'h'
-        : /^band\dVert$/.test(el.getAttributeNS(W, 'type') ?? '') ? 'v' : null;
-      const layers: { els: (Element | null)[]; box: GridBox; band?: 'h' | 'v' | null }[] = [
-        { els: tblBorderEls, box: table },
-        ...areas.map((a) => ({ els: [fc(fc(a.el, 'tcPr'), 'tcBorders')], box: a.box, band: bandAxis(a.el) })),
-        { els: [tcBorders], box },
-      ];
-      // The leading and trailing sides are w:left/w:right, or w:start/w:end as the
-      // strict schema and LibreOffice name them.
-      const sideEl = (el: Element | null, name: string) =>
-        fc(el, name) ?? (name === 'left' ? fc(el, 'start') : name === 'right' ? fc(el, 'end') : null);
-      const resolve = (side: 'top' | 'bottom' | 'left' | 'right') => {
-        let v: string | null | undefined, from: Element | null = null;
-        for (const layer of layers) {
-          const name = areaSide(layer.box, box, side);
-          const own = layer.band === (side === 'top' || side === 'bottom' ? 'h' : 'v') && name !== side;
-          for (const el of layer.els) {
-            const ownEl = own ? sideEl(el, side) : null, said = docxBorderAttr(ownEl);
-            const got = said ?? docxBorderAttr(sideEl(el, name));
-            if (got !== undefined) { v = got; from = said != null ? ownEl : sideEl(el, name); break; }
-          }
-        }
+      const resolve = (side: CellSide) => {
+        const { value, from } = cellBorderSide(tblBorderEls, table, areas, tcBorders, box, side);
         links = mergeThemeNotes(links, themeLinkOf(from, 'color', `tcBorders.${side}.color`));
-        return v === undefined ? 'none' : v;
+        return value === undefined ? 'none' : value;
       };
       let links = themeNoteOf(tcPr);
       const sides: [string, string | null][] = [
