@@ -3,6 +3,7 @@
 import { tiptapToOdt, type TiptapNode, type TiptapMark, type TextFormatting, type OdtDocument, type ParagraphBuilder, type TableBuilder, type RowBuilder, type CellBuilder, type CellOptions, type HeaderFooterBuilder } from 'odf-kit';
 import { clampColumnCount, COLUMN_RULE_PT, sameColumns } from '../editor/extensions/columns';
 import { cmToTwips, columnWidthsAttr, columnWidthsFor, TEXT_TOLERANCE_TWIPS, twipsToCm, type ColumnWidths } from '../utils/columnWidths';
+import { odfAlign } from '../utils/frameAlign';
 import { strFromU8, strToU8 } from 'fflate';
 import { headerRowCount } from '../utils/headerRows';
 import { linkedRuns, odfLinkHref } from '../utils/linkedSections';
@@ -568,7 +569,7 @@ function replaceSectionBreaks(doc: TiptapNode): TiptapNode {
 // bytes is ArrayBuffer-backed to match fflate's zip entry map. rotationDeg is CW;
 // wrap floats the frame at its anchor paragraph (left/right/top-bottom/run-through).
 type WrapMode = 'inline' | 'left' | 'right' | 'topBottom' | 'through';
-type ImageExport = { inCell?: boolean; path: string; bytes: Uint8Array<ArrayBuffer>; mimeType: string; widthCm: number; heightCm: number; alt: string; href: string | null; rotationDeg: number; wrap: WrapMode; wrapOffsetCm: number | null; wrapOffsetYCm: number | null; wrapDist: WrapGap | null; wrapAlign: string | null; anchorPage: number | null; vAlign: string | null; inFront: boolean; zIndex: number; wrapFromPage: boolean; wrapFromBody: boolean; wrapFromCarrier: boolean; clip: string | null; colorMode: ColorMode | null; mirror: string | null; look: string; object: EmbeddedObject | null; objectDir?: string };
+type ImageExport = { inCell?: boolean; words: OdfWords; path: string; bytes: Uint8Array<ArrayBuffer>; mimeType: string; widthCm: number; heightCm: number; alt: string; href: string | null; rotationDeg: number; wrap: WrapMode; wrapOffsetCm: number | null; wrapOffsetYCm: number | null; wrapDist: WrapGap | null; wrapAlign: string | null; anchorPage: number | null; vAlign: string | null; inFront: boolean; zIndex: number; wrapFromPage: boolean; wrapFromBody: boolean; wrapFromCarrier: boolean; clip: string | null; colorMode: ColorMode | null; mirror: string | null; look: string; object: EmbeddedObject | null; objectDir?: string };
 
 function base64ToBytes(b64: string): Uint8Array<ArrayBuffer> {
   const bin = atob(b64);
@@ -620,6 +621,7 @@ function imageDescriptor(node: TiptapNode, index: number, namePrefix = 'image'):
     wrapOffsetCm: typeof node.attrs?.wrapOffset === 'number' ? round3(node.attrs.wrapOffset) : null,
     wrapOffsetYCm: typeof node.attrs?.wrapOffsetY === 'number' ? round3(node.attrs.wrapOffsetY) : null,
     wrapDist: wrapGapAttr(wrapGap(node.attrs?.wrapDist)),
+    words: node.attrs?.rotation ? {} : odfWords(node.attrs),
     wrapAlign: node.attrs?.wrapAlign === 'left' || node.attrs?.wrapAlign === 'right' ? node.attrs.wrapAlign : null,
     anchorPage: typeof node.attrs?.anchorPage === 'number' && node.attrs.anchorPage > 0 ? node.attrs.anchorPage : null,
     wrapFromPage: node.attrs?.wrapFromPage === true,
@@ -1461,6 +1463,7 @@ type TextBoxExport = {
   wrapFromBody: boolean;
   wrapFromCarrier: boolean;
   inCell?: boolean;
+  words: OdfWords;
   inFront: boolean;
   zIndex: number;
   paddingCm: number;
@@ -1529,6 +1532,7 @@ function textBoxDescriptor(node: TiptapNode): TextBoxExport {
     wrapOffsetYCm: strokeCm ? round3((typeof a.wrapOffsetY === 'number' ? a.wrapOffsetY : 0) + strokeCm)
       : typeof a.wrapOffsetY === 'number' ? round3(a.wrapOffsetY) : null,
     wrapDist: wrapGapAttr(wrapGap(a.wrapDist)),
+    words: line || rotated || strokeCm ? {} : odfWords(a),
     wrapAlign: a.wrapAlign === 'center' || a.wrapAlign === 'right' ? a.wrapAlign : null,
     wrapFromPage: a.wrapFromPage === true,
     wrapFromBody: a.wrapFromBody === true,
@@ -6120,7 +6124,7 @@ function imageWrapProps(wrap: WrapMode, offset: number | null, align?: string | 
     .filter(([, v]) => v > 0).map(([k, v]) => ` fo:margin-${k}="${v}cm"`).join('');
   // run-through reserves nothing; without style:run-through it sits behind the text,
   // which is LibreOffice's own default for a frame whose style has no parent.
-  if (wrap === 'through') return `style:wrap="run-through" style:horizontal-pos="${pos ?? 'left'}"`;
+  if (wrap === 'through') return `style:wrap="run-through" style:horizontal-pos="${pos ?? align ?? 'left'}"`;
   if (wrap === 'left') return `style:wrap="right" style:horizontal-pos="${pos ?? 'left'}"${gap}`;
   if (wrap === 'right') return `style:wrap="left" style:horizontal-pos="${pos ?? 'right'}"${gap}`;
   return `style:wrap="none" style:horizontal-pos="${align ?? pos ?? noneAlign}"${wrap === 'topBottom' ? gap : ''}`;
@@ -6147,6 +6151,17 @@ const INLINE_VALIGN_ODF: Record<string, string> = {
 const verticalRel = (f: { wrapFromPage: boolean; wrapFromBody: boolean; wrapFromCarrier?: boolean; inCell?: boolean }) =>
   ` style:vertical-rel="${f.wrapFromCarrier ? 'line' : f.wrapFromPage ? 'page' : f.wrapFromBody ? 'page-content' : 'paragraph'}"`
   + (f.inCell && !f.wrapFromCarrier && (f.wrapFromPage || f.wrapFromBody) ? ' style:flow-with-text="true"' : '');
+// A frame still where its file aligned it keeps those words, not the offsets they came to
+// (frameAlign.ts); in a cell the page is the cell, so there it keeps the offsets.
+type OdfWords = { h?: string | null; v?: string | null };
+const odfWords = (a: TiptapNode['attrs']): OdfWords =>
+  (!a?.wrap || a.wrap === 'inline' || typeof a.anchorPage === 'number' ? {} : { h: odfAlign('h', a), v: odfAlign('v', a) });
+const worded = (axis: 'h' | 'v', f: { inCell?: boolean; words: OdfWords }) => (f.inCell ? null : f.words[axis]);
+const asWorded = (style: string, f: { inCell?: boolean; words: OdfWords }): string =>
+  ([['h', 'horizontal'], ['v', 'vertical']] as const).reduce((s, [axis, name]) => {
+    const word = worded(axis, f);
+    return word ? s.replace(new RegExp(` ?style:${name}-(pos|rel)="[^"]*"`, 'g'), '').replace('<style:graphic-properties', `$&${word}`) : s;
+  }, style);
 const framesInCell = (node: TiptapNode, within: boolean) =>
   node.type === 'tableCell' || node.type === 'tableHeader' || (within && node.type !== 'textBox');
 // LibreOffice counts a line-relative y upwards (probed; its own DOCX conversion negates it).
@@ -6155,7 +6170,7 @@ const carrierY = (f: { wrapFromCarrier?: boolean }, y: number | null) => (f.wrap
 // Graphic style for a floating frame (wrap + side, anchored to the paragraph top).
 // Inline images need none. Injected into content.xml automatic-styles by applyImages.
 function imageGraphicStyle(img: ImageExport, index: number): string {
-  const style = frameGraphicStyle(img, index);
+  const style = asWorded(frameGraphicStyle(img, index), img);
   const own = (img.clip ? ` fo:clip="${img.clip}"` : '') + (img.colorMode ? ` draw:color-mode="${img.colorMode}"` : '')
     + (img.mirror ? ` style:mirror="${img.mirror}"` : '') + img.look;
   if (!own) return style;
@@ -6227,9 +6242,9 @@ function imageFrameXml(img: ImageExport, index: number): string {
     : ` text:anchor-type="${floats ? 'char' : 'as-char'}"`;
   const named = floats || !!img.rotationDeg || !!img.clip || !!img.colorMode || !!img.mirror || !!img.look || (img.vAlign != null && img.vAlign in INLINE_VALIGN_ODF) || !!inlineMarginProps(img.wrapDist);
   const styleName = named ? ` draw:style-name="ImgFr${index + 1}"` : '';
-  const xCm = img.wrapOffsetCm != null && floats && !img.wrapAlign ? img.wrapOffsetCm : null;
+  const xCm = img.wrapOffsetCm != null && floats && !img.wrapAlign && !worded('h', img) ? img.wrapOffsetCm : null;
   // An as-char frame carries svg:y only for the offset alignment, which is what it means.
-  const yCm = img.wrapOffsetYCm != null && (floats || img.vAlign === 'offset') ? carrierY(img, img.wrapOffsetYCm) : null;
+  const yCm = img.wrapOffsetYCm != null && !worded('v', img) && (floats || img.vAlign === 'offset') ? carrierY(img, img.wrapOffsetYCm) : null;
   const transform = frameTransform(img.rotationDeg, img.widthCm, img.heightCm, xCm ?? 0, yCm ?? 0);
   const at = transform ? transform
     : (xCm != null ? ` svg:x="${xCm}cm"` : '') + (yCm != null ? ` svg:y="${yCm}cm"` : '');
@@ -6600,7 +6615,8 @@ function contentControlXml(a: ContentControlAttrs): string {
 // text *frame* (lists, nested images, borders); without it it is a drawing object
 // whose text loses both (probed on a re-save). Frames take fo:background-color and
 // fo:border — draw:stroke is ignored there — so those carry the look.
-function textBoxGraphicStyle(box: TextBoxExport, index: number): string {
+const textBoxGraphicStyle = (box: TextBoxExport, index: number): string => asWorded(boxGraphicStyle(box, index), box);
+function boxGraphicStyle(box: TextBoxExport, index: number): string {
   const r3 = (v: number) => Math.round(v * 1000) / 1000;
   const isFrame = box.isFrame;
   const gradient = box.fill && box.gradient ? odfGradientDef(box.gradient) : null;
@@ -6713,8 +6729,8 @@ function textBoxXml(box: TextBoxExport, inner: string, index: number): string {
   const n = index + 1;
   const anchor = box.wrap === 'inline' ? 'as-char' : 'char';
   const placed = box.wrap !== 'inline';
-  const xCm = placed ? box.wrapOffsetCm : null;
-  const yCm = placed ? carrierY(box, box.wrapOffsetYCm) : null;
+  const xCm = placed && !worded('h', box) ? box.wrapOffsetCm : null;
+  const yCm = placed && !worded('v', box) ? carrierY(box, box.wrapOffsetYCm) : null;
   // A growing rectangle shape is as tall as it renders, its minimum in its style (read back as
   // growing): LibreOffice grows no shape (draw:auto-grow-height shrinks it to its text, probed).
   const heightCm = !box.isFrame && growingRect(box) ? Math.max(box.heightCm, box.shownHeightCm ?? 0) : box.heightCm;

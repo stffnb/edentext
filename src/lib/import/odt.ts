@@ -3,6 +3,7 @@
 import { strFromU8 } from 'fflate';
 import { MAX_COLUMN_COUNT } from '../editor/extensions/columns';
 import { firstGapCm } from '../utils/columnWidths';
+import { keepAlign, odfWord } from '../utils/frameAlign';
 import { headerRowAttr } from '../utils/headerRows';
 import { linkOfOdfHref, withLink } from '../utils/linkedSections';
 import { markerFormatFromText, pruneImportedMarkers, type MarkerFormat } from '../editor/extensions/listMarker';
@@ -379,14 +380,27 @@ function applyInlineVAlign(el: Element, attrs: Record<string, unknown>, gp: Prop
   else if (pos === 'top' && area) attrs.vAlign = 'text-top';
 }
 
+// The words the file aligns the frame by, for a save that leaves it there (frameAlign.ts).
+function keepWords(gp: PropMap, attrs: Record<string, unknown>, ctx: Ctx): void {
+  if (!attrs.wrap || attrs.wrap === 'inline' || attrs.anchorPage || attrs.wrapFromCarrier || ctx.cellWidthCm != null) return;
+  keepAlign(attrs, { h: odfWord('h', gp['style:horizontal-pos'], gp['style:horizontal-rel']), v: odfWord('v', gp['style:vertical-pos'], gp['style:vertical-rel']) });
+}
+
+// A <draw:frame> whose text box is one table: the editor's floating table.
+function holdsOnlyTable(frame: Element): boolean {
+  const box = Array.from(frame.children).find((c) => c.localName === 'text-box');
+  return box?.children.length === 1 && box.children[0].namespaceURI === NS.table;
+}
+
 // A box is a block of its own, so a figure frame's centring — which its as-char anchor
 // would otherwise give it — rides the box. Never at a side float (horizontal-pos is the
 // float's side there); the image band-pairing left/right mapping is not a box's either.
-function boxWrapAlign(gp: PropMap, attrs: Record<string, unknown>): void {
+function boxWrapAlign(gp: PropMap, attrs: Record<string, unknown>, ctx: Ctx): void {
   delete attrs.wrapAlign;
   const hpos = gp['style:horizontal-pos'];
   if ((hpos === 'center' || hpos === 'right') && attrs.wrapOffset == null
       && attrs.wrap !== 'left' && attrs.wrap !== 'right') attrs.wrapAlign = hpos;
+  keepWords(gp, attrs, ctx);
 }
 
 // Vertical text in any box shape: the style's writing mode, ODF's top-to-bottom modes
@@ -406,7 +420,11 @@ function boxTextFlow(el: Element, ctx: Ctx, attrs: Record<string, unknown>): voi
 
 // Nothing floats a run-through picture to a side, so its alignment in the column
 // becomes the x that alignment gives, as the DOCX leg does for wrapNone.
-function pictureAlignX(frame: Element, attrs: Record<string, unknown>, gp: PropMap, contentCm: number): void {
+function pictureAlignX(frame: Element, attrs: Record<string, unknown>, gp: PropMap, ctx: Ctx): void {
+  throughAlignX(frame, attrs, gp, ctx.contentWidthCm);
+  keepWords(gp, attrs, ctx);
+}
+function throughAlignX(frame: Element, attrs: Record<string, unknown>, gp: PropMap, contentCm: number): void {
   const hpos = gp['style:horizontal-pos'], rel = gp['style:horizontal-rel'];
   const w = lengthToCm(frame.getAttributeNS(NS.svg, 'width'));
   if (attrs.wrap !== 'through' || attrs.wrapOffset != null || w == null || !contentCm) return;
@@ -439,7 +457,7 @@ function asCharGap(gp: PropMap): WrapGap | null {
   return wrapGapAttr(wrapGap({ top: at('top'), right: at('right'), bottom: at('bottom'), left: at('left') }));
 }
 
-function applyFrameRotationAndWrap(el: Element, attrs: Record<string, unknown>, gp: PropMap, contentCm = 0, leftMarginCm = 0, heights?: { pageHeightCm: number; textHeightCm: number; zone?: boolean; wrapSmall?: boolean; rightMarginCm?: number; resolver?: StyleResolver }): void {
+function applyFrameRotationAndWrap(el: Element, attrs: Record<string, unknown>, gp: PropMap, contentCm = 0, leftMarginCm = 0, heights?: { pageHeightCm: number; textHeightCm: number; cellWidthCm?: number; zone?: boolean; wrapSmall?: boolean; rightMarginCm?: number; resolver?: StyleResolver }): void {
   const deg = frameRotationDeg(el);
   if (deg) attrs.rotation = deg;
   const anchor = el.getAttributeNS(NS.text, 'anchor-type');
@@ -483,6 +501,17 @@ function applyFrameRotationAndWrap(el: Element, attrs: Record<string, unknown>, 
     const w = lengthToCm(el.getAttributeNS(NS.svg, 'width')) ?? 0;
     x = contentCm - (hrel === 'page' ? rawX! - (heights?.rightMarginCm ?? 0) : rawX!) - w;
   }
+  // Aligned to the page or a margin strip it stands at the x that gives in any mode; a float
+  // has no middle either, so one centred keeps its x.
+  const width = lengthToCm(el.getAttributeNS(NS.svg, 'width'));
+  const share = ({ left: 0, center: 0.5, right: 1 } as Record<string, number>)[hpos ?? ''];
+  const inCell = heights?.cellWidthCm != null, end = contentCm + (heights?.rightMarginCm ?? 0);
+  const band = inCell ? undefined : ({ page: [-leftMarginCm, end], 'page-start-margin': [-leftMarginCm, 0], 'page-end-margin': [contentCm, end] } as Record<string, number[]>)[hrel ?? ''];
+  const floats = attrs.wrap === 'left' || attrs.wrap === 'right';
+  if (x == null && share != null && width != null && contentCm > 0 && (band || (floats && share === 0.5))) {
+    const [from, to] = band ?? [0, contentCm];
+    x = from + (to - from - width) * share;
+  }
   if (x != null && attrs.wrap) attrs.wrapOffset = Math.round(x * 100) / 100;
   // Where the file names no side (parallel/dynamic), the text takes whichever side of
   // the frame has room: a frame set past the middle of the column is a float on the
@@ -493,7 +522,7 @@ function applyFrameRotationAndWrap(el: Element, attrs: Record<string, unknown>, 
     attrs.wrap = x > contentCm - (x + w) ? 'right' : 'left';
   }
   // Set against one end of its band rather than filling it (Word's positionH align).
-  if (attrs.wrap === 'topBottom' && (hpos === 'left' || hpos === 'right')) attrs.wrapAlign = hpos;
+  if (attrs.wrap === 'topBottom' && !band && (hpos === 'left' || hpos === 'right')) attrs.wrapAlign = hpos;
   // Likewise down the page — against the anchor paragraph, or against the top of the
   // page it lands on (`page`, which is how LibreOffice writes a Word cover block; the
   // node view resolves the page, so the frame stays in the flow it is anchored in).
@@ -505,12 +534,16 @@ function applyFrameRotationAndWrap(el: Element, attrs: Record<string, unknown>, 
   // Centred or set to the bottom of the page or its body: the top that puts it there.
   const room = heights && (fromPage ? heights.pageHeightCm : heights.textHeightCm)
     - (lengthToCm(el.getAttributeNS(NS.svg, 'height')) ?? 0);
+  // A floating table's height is its text's: it keeps the word, and the editor its place by it.
+  const word = (fromPage || fromBody) && !inCell && !heights?.zone && /^(left|right|topBottom)$/.test(String(attrs.wrap)) && holdsOnlyTable(el)
+    ? odfWord('v', vpos === 'top' ? undefined : vpos, rel) : null;
+  if (word) attrs[fromPage ? 'wrapFromPage' : 'wrapFromBody'] = true;
   // A band set to the top of its paragraph stands its own top margin below it (probed).
   const bandTop = vpos === 'top' && attrs.wrap === 'topBottom' && (!rel || rel.startsWith('paragraph'))
     ? lengthToCm(gp['fo:margin-top'] ?? gp['fo:margin']) ?? null : null;
   if (rel === 'paragraph-content') fromContentTop.add(attrs);
   if (rel === 'line' || rel === 'char') fromLine.add(attrs);
-  const y = vpos === 'from-top' && (!rel || rel.startsWith('paragraph') || rel === 'line' || fromPage || fromBody)
+  const y = word ? null : vpos === 'from-top' && (!rel || rel.startsWith('paragraph') || rel === 'line' || fromPage || fromBody)
     ? placedAt(el, 'y') : vpos === 'top' && (fromPage || fromBody) ? 0 : bandTop
       ?? (room != null && (fromPage || fromBody) && (vpos === 'middle' || vpos === 'bottom') ? (vpos === 'middle' ? room / 2 : room) : null);
   // Run-through from the anchor character and its line: it counts from the in-line frame
@@ -730,7 +763,7 @@ function convertFrame(frame: Element, ctx: Ctx): Node | null {
   if (mirror.includes('horizontal')) attrs.flipH = true;
   if (mirror.includes('vertical')) attrs.flipV = true;
   applyFrameRotationAndWrap(frame, attrs, gp, ctx.contentWidthCm, ctx.leftMarginCm, ctx);
-  pictureAlignX(frame, attrs, gp, ctx.contentWidthCm);
+  pictureAlignX(frame, attrs, gp, ctx);
   if (!attrs.wrap || attrs.wrap === 'inline') fitInlineImage(attrs, Math.floor(cmToPx(ctx.contentWidthCm)));
   return { type: 'image', attrs };
 }
@@ -987,7 +1020,7 @@ function textBoxNode(frame: Element, textBoxEl: Element, ctx: Ctx): Node {
   const style = frame.getAttributeNS(NS.draw, 'style-name') || 'Frame';
   const gp = ctx.resolver.frameGraphicProps(style);
   applyFrameRotationAndWrap(frame, attrs, gp, ctx.contentWidthCm, ctx.leftMarginCm, ctx);
-  boxWrapAlign(gp, attrs);
+  boxWrapAlign(gp, attrs, ctx);
   boxPadding(gp, attrs);
   shapeStyleAttrs(gp, attrs, false, ctx.resolver);
   // A text frame without a fill under a common style still covers what lies behind it —
@@ -1082,7 +1115,7 @@ function convertChartFrame(frame: Element, ctx: Ctx): Node | null {
   frameAlt(frame, attrs);
   const gp = ctx.resolver.frameGraphicProps(frame.getAttributeNS(NS.draw, 'style-name'));
   applyFrameRotationAndWrap(frame, attrs, gp, ctx.contentWidthCm, ctx.leftMarginCm, ctx);
-  pictureAlignX(frame, attrs, gp, ctx.contentWidthCm);
+  pictureAlignX(frame, attrs, gp, ctx);
   if (!attrs.wrap || attrs.wrap === 'inline') fitInlineImage(attrs, Math.floor(cmToPx(ctx.contentWidthCm)));
   return { type: 'image', attrs };
 }
@@ -1204,7 +1237,7 @@ function convertShape(el: Element, ctx: Ctx): Node | null {
   const pad = (side: string) => lengthToCm(gp[`fo:padding-${side}`] ?? gp['fo:padding']) ?? 0;
   if (minHCm && hCm != null) attrs.height = framePx(cmToPx(Math.min(hCm, minHCm + pad('top') + pad('bottom'))));
   applyFrameRotationAndWrap(el, attrs, gp, ctx.contentWidthCm, ctx.leftMarginCm, ctx);
-  boxWrapAlign(gp, attrs);
+  boxWrapAlign(gp, attrs, ctx);
   boxPadding(gp, attrs);
   if (!fontwork) shapeStyleAttrs(gp, attrs, true, ctx.resolver);
   if (path) outlineHeads(gp, attrs);
@@ -1302,7 +1335,7 @@ function convertFreeform(el: Element, ctx: Ctx): Node | null {
   };
   const gp = ctx.resolver.graphicProps(el.getAttributeNS(NS.draw, 'style-name'));
   applyFrameRotationAndWrap(el, attrs, gp, ctx.contentWidthCm, ctx.leftMarginCm, ctx);
-  boxWrapAlign(gp, attrs);
+  boxWrapAlign(gp, attrs, ctx);
   shapeStyleAttrs(gp, attrs, true, ctx.resolver);
   outlineHeads(gp, attrs);
   frameAlt(el, attrs);
@@ -1335,7 +1368,7 @@ function convertLine(el: Element, ctx: Ctx): Node | null {
   if ((y2 < y1) !== back) attrs.flipV = true;
   if ((x2 < x1) !== back) attrs.flipH = true;
   applyFrameRotationAndWrap(el, attrs, gp, ctx.contentWidthCm, ctx.leftMarginCm, ctx);
-  boxWrapAlign(gp, attrs);
+  boxWrapAlign(gp, attrs, ctx);
   shapeStyleAttrs(gp, attrs, true, ctx.resolver);
   frameAlt(el, attrs);
   return { type: 'textBox', attrs, content: [{ type: 'paragraph' }] };

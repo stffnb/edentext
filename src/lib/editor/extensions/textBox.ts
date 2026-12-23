@@ -15,7 +15,7 @@ import type { EditorState } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { EditorView } from '@tiptap/pm/view';
 import { placeFrameSoon, placeInColumn, placeTogether, freeDragX } from './pageBreaks';
-import { frameAlignAttr } from '../../utils/frameAlign';
+import { frameAlignAttr, withHeight } from '../../utils/frameAlign';
 import { posAtPoint } from './overlay';
 import { HANDLES, MIN_SIZE_PX, inlineMargin, clamp, parsePx, frameMargins, parseWrapGap, wrapGapText, BOX_WRAP_GAP, type WrapGap, unstackFloat, pageContentHeightPx, sinkFrame, wrapGap, applyRunThrough, runInZone, setAcross, clearPagePlace, startFreeMove, startGroupMove, freeMoveTr, dragCopies, droppedFrameAttrs, takeFocus, pickFrame, frameOffsets, withKeptPictures, type WrapMode } from './image';
 import { mapSrcs, shownSrc } from '../../storage/imageStore';
@@ -1753,7 +1753,7 @@ export function withRenderedBoxHeights(view: EditorView, key: 'height' | 'shownH
   const walk = (n: BoxJson): BoxJson => {
     if (n.type === 'textBox') {
       const h = heights[i++];
-      return h == null ? n : { ...n, attrs: { ...n.attrs, [key]: h } };
+      return h == null ? n : { ...n, attrs: key === 'height' ? withHeight(n.attrs ?? {}, h) : { ...n.attrs, [key]: h } };
     }
     return n.content ? { ...n, content: n.content.map(walk) } : n;
   };
