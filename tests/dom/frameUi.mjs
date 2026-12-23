@@ -189,6 +189,15 @@ export async function frameAndTableUi(page, check, MOD, units = ['in']) {
       for (let i = 0; i < 8 && await ed("return ed.getText().includes('more');"); i++) await undoAll(1);
       if (Math.abs((await at('undone')) - low) > 1) bad.push(`${align}: undo left it grown`);
     }
+    // One on every page of a longer document: each gap follows from the pages before it.
+    await load({ type: 'doc', content: Array.from({ length: 14 }, (_, i) => [
+      { type: 'paragraph', attrs: { breakBefore: i % 2 ? 'page' : null, spaceBefore: 12 }, content: [{ type: 'text', text: `Part ${i}` }] },
+      { type: 'paragraph', content: [{ type: 'textBox', attrs: { width: 220, wrap: 'left', wrapFromPage: true, borderWidth: 0, paddingCm: 0,
+        frameAlign: { v: { from: 'page', align: i % 2 ? 'bottom' : 'center', at: '|true|||' } } }, content: [{ type: 'table', content: [{ type: 'tableRow', content: [cell('A'), cell('B')] }] }] },
+      { type: 'text', text: 'Text beside the table. '.repeat(20) }] }, ...Array.from({ length: 11 }, () => para('Text that runs past the table. '.repeat(9)))]).flat() });
+    await quiet(1500);
+    const off = await ed('return ed.view.dom.pageBreakDebug().problems.filter((p) => /^block/.test(p));');
+    if (off.length) bad.push(`one on every page: ${off.slice(0, 2).join(', ')}`);
     check(!bad.length, `a floating table centred on its page or at the bottom stays so while its text grows and is undone (${bad.join('; ') || 'both held'})`);
   }
 

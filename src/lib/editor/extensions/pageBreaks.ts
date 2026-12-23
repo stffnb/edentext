@@ -1398,6 +1398,10 @@ export const PageBreaks = Extension.create({
     // a layout cycle can't loop forever; reset per external change.
     let convergePasses = 0;
     const MAX_CONVERGE_PASSES = 4;
+    // A frame placed on its page finds its gap only once the pages before it stand, so with
+    // such frames each pass may settle just one page more: one that does costs no budget.
+    let lastPlaced: string[] = [];
+    let settledPlacements = 0;
     // Hard bound on the passes since the reader last did something (a key, a click, a drop)
     // or the document was edited: no recalc can lift it, so a feedback loop no guard knows
     // stops, the layout it reached stands and the busy state clears.
@@ -3933,14 +3937,21 @@ export const PageBreaks = Extension.create({
             editorView.dispatch(editorView.state.tr.setMeta(RESYNC_NOTES, true).setMeta('addToHistory', false));
           }
 
+          const placedNow = placements.map((p) => `${p.docPos}:${p.height}`);
+          const differs = placedNow.findIndex((p, i) => p !== lastPlaced[i]);
+          const settled = differs < 0 ? placedNow.length : differs;
+          const headway = !draft && settled > settledPlacements && !!pageFloats.get(dom)?.size;
+          settledPlacements = Math.max(settledPlacements, settled);
+          lastPlaced = placedNow;
+
           // A changed result needs another pass to re-measure and settle (an orientation
           // switch), on a budget. A cycle's other layout, just placed, measures on towards
           // the preferred one, past the budget; nothing measures on from that one.
           if (cycle && !preferred && convergePasses < MAX_CONVERGE_PASSES + 2) {
             convergePasses++;
             schedule();
-          } else if (!cycle && (rewrote || notePagesMoved || floatsMoved) && convergePasses < MAX_CONVERGE_PASSES) {
-            convergePasses++;
+          } else if (!cycle && (rewrote || notePagesMoved || floatsMoved) && (headway || convergePasses < MAX_CONVERGE_PASSES)) {
+            if (!headway) convergePasses++;
             schedule();
           }
         }
@@ -4022,6 +4033,7 @@ export const PageBreaks = Extension.create({
             placeEditedFrames(editorView, prevState.doc);
             if (!isUpdating && (prevState.doc !== editorView.state.doc || forced || answered)) {
               convergePasses = 0; // fresh convergence budget per external change
+              settledPlacements = 0;
               // Layout-only writes and answers (the TOC's page numbers, its breaks) answer the last
               // pass and keep the layouts seen; another client's edit is new content, like one's own, and
               // may well bring back the layout of two passes ago.
