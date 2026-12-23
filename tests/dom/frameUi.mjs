@@ -161,6 +161,35 @@ export async function frameAndTableUi(page, check, MOD, units = ['in']) {
     check(!bad.length, `a wrapped box counted from the page stays there while text above grows, after undo and with a new reference, and takes clicks (${bad.join('; ') || 'all held'})`);
   }
 
+  // A floating table its file sets at the middle or bottom of the page stays there as its text
+  // grows and through undo, and the next page's text starts at its top beside no table.
+  {
+    const bad = [];
+    const cell = (t) => ({ type: 'tableCell', content: [para(t)] });
+    for (const [align, share] of [['center', 0.5], ['bottom', 1]]) {
+      await load({ type: 'doc', content: [para('First'), { type: 'paragraph', content: [{ type: 'textBox',
+        attrs: { width: 220, wrap: 'left', wrapFromPage: true, borderWidth: 0, frameAlign: { v: { from: 'page', align, at: '|true|||' } } },
+        content: [{ type: 'table', content: [{ type: 'tableRow', content: [cell('A'), cell('B')] }] }] }] }, ...Array.from({ length: 70 }, (_, i) => para(`Line ${i}`))] });
+      const at = async (what) => {
+        await quiet(900);
+        const [stands, next, tall] = await ed(`const dom = ed.view.dom, h = dom.getBoundingClientRect(), z = h.width / dom.offsetWidth;
+          const t = dom.querySelector('.textbox-node table').getBoundingClientRect(), y = (r) => (r - h.top) / z;
+          const p = [...dom.querySelectorAll(':scope > p')].map((e) => y(e.getBoundingClientRect().top)).find((v) => v > 1123);
+          return [(y(t.top) + (t.height / z) * a) / 1123, p - 1143, t.height / z];`, share);
+        if (Math.abs(stands - share) > 0.003 || Math.abs(next - 75.6) > 6) bad.push(`${align} ${what}: at ${stands.toFixed(3)} of the page, page 2 from ${next.toFixed(1)}px`);
+        return tall;
+      };
+      const low = await at('opened');
+      // By command: at the bottom of the page the footer's zone takes the click.
+      await ed("let p = null; ed.state.doc.descendants((n, pos) => { if (p == null && n.type.name === 'tableCell') p = pos; }); ed.chain().focus().setTextSelection(p + 3).run();");
+      for (let i = 0; i < 3; i++) { await page.keyboard.press('Enter'); await page.keyboard.type('more'); }
+      if ((await at('typed')) < low + 30) bad.push(`${align}: the table did not grow`);
+      await undoAll(8);
+      if (Math.abs((await at('undone')) - low) > 1) bad.push(`${align}: undo left it grown`);
+    }
+    check(!bad.length, `a floating table centred on its page or at the bottom stays so while its text grows and is undone (${bad.join('; ') || 'both held'})`);
+  }
+
   // The table properties dialog, in each length unit (inch by default: the rest of the run is in cm): every field and list of the table, row,
   // column and cell tabs, then a double diagonal from the borders tab.
   for (const unit of units) {
