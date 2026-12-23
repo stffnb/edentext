@@ -153,6 +153,14 @@ describe('the look of each section', () => {
   });
 
   // The second's line is as far from every edge, which without a word is LibreOffice's form of "from the edge".
+  it('names a distance of the line numbers only where the file does, through DOCX and ODT', async () => {
+    for (const [attrs, want] of [['', null], ['w:distance="0"', '0'], ['w:distance="283"', '283'], ['w:distance="720"', '720']] as const) {
+      const once = await openAndSave(fileOf([{ look: lines(attrs) }])), odt = await openAndSave(once.bytes, 'odt');
+      const back = await openAndSave((await openAndSave(odt.bytes, 'odt')).bytes, 'docx');
+      for (const { files } of [once, back]) expect(/<w:lnNumType\b[^>]*?(?:w:distance="(\d+)"[^>]*)?\/>/.exec(sects(files)[0])?.[1] ?? null).toBe(want);
+    }
+  });
+
   it('keeps the four distances of a border, through DOCX and ODT', async () => {
     const even = PAGE.replace(/<w:pgMar[^>]*>/, '<w:pgMar w:top="1134" w:right="1134" w:bottom="1254" w:left="1134" w:header="709" w:footer="709" w:gutter="0"/>');
     for (const [page, from, space] of [[PAGE, 'text', [1, 4, 12, 24]], [even, 'text', [4, 4, 10, 4]], [PAGE, 'page', [24, 10, 31, 12]]] as const) {

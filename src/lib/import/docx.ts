@@ -6260,10 +6260,11 @@ const LINE_RESTART: Record<string, LineNumbering['restart']> = { newPage: 'page'
 function docxLineNumbering(sectPr: Element | null): LineNumbering {
   const ln = fc(sectPr, 'lnNumType');
   if (!ln) return DEFAULT_LINE_NUMBERING;
+  const distance = intAttr(ln, W, 'distance');
   return normalizeLineNumbering({
     on: true,
     interval: intAttr(ln, W, 'countBy') ?? DEFAULT_LINE_NUMBERING.interval,
-    distanceCm: twipToCm(intAttr(ln, W, 'distance') ?? 283),
+    distanceCm: distance == null ? null : twipToCm(distance),
     // Unnamed it is each page; w:start is the number before the first one.
     restart: LINE_RESTART[ln.getAttributeNS(W, 'restart') || 'newPage'] ?? 'page',
     start: (intAttr(ln, W, 'start') ?? 0) + 1,

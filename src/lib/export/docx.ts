@@ -6318,7 +6318,7 @@ export async function buildDocx(
               countBy: looks[i].counting.interval,
               ...((looks[i].counting.start ?? 1) > 1 ? { start: looks[i].counting.start! - 1 } : {}),
               restart: LINE_RESTART[looks[i].counting.restart],
-              distance: cmToTwip(looks[i].counting.distanceCm),
+              ...(looks[i].counting.distanceCm != null ? { distance: cmToTwip(looks[i].counting.distanceCm!) } : {}),
             } }
           : {}),
         // Word blanks a titlePg section's first page when no w:type="first" header is

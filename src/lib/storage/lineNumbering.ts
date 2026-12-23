@@ -13,8 +13,8 @@ export type LineNumbering = {
   on: boolean;
   /** Only every nth line shows its number — LibreOffice's "Interval". */
   interval: number;
-  /** Gap from the number to the text, in cm. */
-  distanceCm: number;
+  /** Gap from the number to the text, in cm; null is Word's automatic one (autoDistanceCm). */
+  distanceCm: number | null;
   /** Where the count starts over; `section` only comes from a file. */
   restart: 'continuous' | 'page' | 'section';
   /** The number the count begins at, absent at 1; from a file as well. */
@@ -23,9 +23,12 @@ export type LineNumbering = {
   countEmpty: boolean;
 };
 
-export const DEFAULT_LINE_NUMBERING: LineNumbering = {
+export const DEFAULT_LINE_NUMBERING: LineNumbering & { distanceCm: number } = {
   on: false, interval: 5, distanceCm: 0.5, restart: 'continuous', countEmpty: true,
 };
+
+/** Word's own gap where a section names none, narrower in columns (measured in its PDFs). */
+export const autoDistanceCm = (inColumns: boolean): number => (inColumns ? 0.3175 : 0.635);
 
 export function normalizeLineNumbering(raw: unknown): LineNumbering {
   const v = raw as Partial<LineNumbering> | null | undefined;
@@ -37,7 +40,7 @@ export function normalizeLineNumbering(raw: unknown): LineNumbering {
   return {
     on: v.on === true,
     interval: Math.round(clamp(v.interval, 1, 100, DEFAULT_LINE_NUMBERING.interval)),
-    distanceCm: clamp(v.distanceCm, 0, 5, DEFAULT_LINE_NUMBERING.distanceCm),
+    distanceCm: v.distanceCm === null ? null : clamp(v.distanceCm, 0, 5, DEFAULT_LINE_NUMBERING.distanceCm),
     restart: v.restart === 'page' || v.restart === 'section' ? v.restart : 'continuous',
     countEmpty: v.countEmpty !== false,
     ...(Number(v.start) > 1 ? { start: Math.round(clamp(v.start, 1, 32767, 1)) } : {}),

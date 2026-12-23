@@ -1256,7 +1256,8 @@ export class StyleResolver {
     return normalizeLineNumbering({
       on: true,
       interval: Number(cfg.getAttributeNS(NS.text, 'increment')) || DEFAULT_LINE_NUMBERING.interval,
-      distanceCm: lengthToCm(cfg.getAttributeNS(NS.text, 'offset')) ?? DEFAULT_LINE_NUMBERING.distanceCm,
+      distanceCm: cfg.getAttributeNS(NS.edentext, 'offset') === 'auto' ? null
+        : lengthToCm(cfg.getAttributeNS(NS.text, 'offset')) ?? DEFAULT_LINE_NUMBERING.distanceCm,
       restart: cfg.getAttributeNS(NS.text, 'restart-on-page') === 'true' ? 'page' : 'continuous',
       countEmpty: cfg.getAttributeNS(NS.text, 'count-empty-lines') !== 'false',
     });

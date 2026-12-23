@@ -3,7 +3,7 @@
 <script lang="ts">
   import type { Editor } from '@tiptap/core';
   import { cmToPx, type PageMargins } from '../storage/pageMargins';
-  import type { LineNumbering } from '../storage/lineNumbering';
+  import { autoDistanceCm, type LineNumbering } from '../storage/lineNumbering';
   import { sectionOpeners } from '../utils/sectionOpener';
   import { columnStart, numberedBlocks, textLines } from '../utils/textLines';
   import { drawnZoom } from '../utils/zoom';
@@ -37,7 +37,7 @@
   // Measured from the page's own left edge: a narrower section's page is centred.
   const leftOf = ({ top, label, section, column }: Mark) => {
     const page = pageAt(top), m = marginsAt(page, section);
-    const text = (pageBoxes[page - 1]?.left ?? 0) + cmToPx(m.mirrored && isLeft(page) ? m.right : m.left), far = cmToPx(numberingOf(section).distanceCm);
+    const text = (pageBoxes[page - 1]?.left ?? 0) + cmToPx(m.mirrored && isLeft(page) ? m.right : m.left), far = cmToPx(numberingOf(section).distanceCm ?? autoDistanceCm(!!column));
     // Beside a further column only the gap is free: closer to the text, but clear of the column before.
     return column?.left ? text + column.left - Math.max(1, Math.min(far, column.gap - label.length * DIGIT_PX - 2)) : text - far;
   };

@@ -27,7 +27,7 @@ import { borderOn, borderPaddings, EMPTY_PAGE_DECOR, pictureMarkSize, watermarkS
 import { documentMarks, markOf, type MarkKind } from '../storage/pageMarks';
 import { asPageFieldFormat, pageFieldNumber } from '../utils/pageFieldFormat';
 import { FOLD_MARK_MM, PUNCH_MARK_MM, MARK_START_MM, FOLD_MARK_LEN_MM, PUNCH_MARK_LEN_MM, FOLD_MARK_NAME } from '../storage/foldMarks';
-import { DEFAULT_LINE_NUMBERING, type LineNumbering } from '../storage/lineNumbering';
+import { autoDistanceCm, DEFAULT_LINE_NUMBERING, type LineNumbering } from '../storage/lineNumbering';
 import { lookOf, type Look } from '../storage/sectionLook';
 import { DEFAULT_LINE_GRID, type LineGrid } from '../storage/lineGrid';
 import { asianLang, cjkDocFont, LANG_ATTRS, langSlot, odfFromTag, tagOfOdf, westLang, type ExportLanguage, type OdfLanguage } from '../storage/documentLanguage';
@@ -5152,7 +5152,8 @@ function rewriteStylesXml(odtBytes: Uint8Array, lang: ExportLanguage | null, pag
   // writes only what differs from the ODF defaults, so an unnumbered document has none.
   if (lineNumbering.on) {
     const cfg = `<text:linenumbering-configuration text:number-lines="true"`
-      + ` text:offset="${round3(lineNumbering.distanceCm)}cm" style:num-format="1"`
+      // ODF has no automatic distance: the one it has here, and a mark that it is.
+      + ` text:offset="${round3(lineNumbering.distanceCm ?? autoDistanceCm(false))}cm"${lineNumbering.distanceCm == null ? ' edentext:offset="auto"' : ''} style:num-format="1"`
       + ` text:number-position="left" text:increment="${lineNumbering.interval}"`
       + ` text:count-empty-lines="${lineNumbering.countEmpty}"`
       + ` text:restart-on-page="${lineNumbering.restart === 'page'}"/>`;
