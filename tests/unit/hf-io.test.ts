@@ -317,8 +317,9 @@ describe('a header box growing with its text', () => {
     const hf = { header: { type: 'doc', content: [box(lines, attrs)] }, footer: null, pageCount: 1 } as never;
     const doc = { type: 'doc', content: [{ type: 'paragraph' }] };
     const odt = importOdt(await buildOdt(doc, undefined, 'portrait', hf));
-    const back = importDocx(await buildDocx(odt.content as never, undefined, 'portrait', { header: odt.header, footer: null, pageCount: 1 } as never));
-    const height = (back.header as any).content[0].content[0].attrs.height;
+    const files = unzipSync(await buildDocx(odt.content as never, undefined, 'portrait', { header: odt.header, footer: null, pageCount: 1 } as never));
+    const header = Object.keys(files).filter((f) => /header\d*\.xml$/.test(f)).map((f) => strFromU8(files[f])).join('');
+    const height = Number(/<wp:extent [^>]*cy="(\d+)"/.exec(header)?.[1]) / 9525;
     expect(height).toBeGreaterThanOrEqual(least);
     expect(height).toBeLessThanOrEqual(most);
   });
