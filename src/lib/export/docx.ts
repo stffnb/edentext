@@ -5494,6 +5494,12 @@ function noteStyleName(node: TiptapNode): string | null {
   return typeof own === 'string' && own ? own : null;
 }
 
+// Whether a note standing at the margin is there by its named style already.
+function styleAtMargin(note: TiptapNode, own: Record<string, unknown>): boolean {
+  const name = noteStyleName(note), para = name && exportSheet.paragraph[name] ? resolveStyle(exportSheet, name).para : null;
+  return !!para && own.indent === 0 && own.indentFirst === 0 && !para.indent && !para.indentFirst;
+}
+
 // ---- document styles -------------------------------------------------------
 // Word style ids are XML names; "Heading 1" → "Heading1" (which is also what
 // HeadingLevel.HEADING_1 references), "Standard" → Word's own default style "Normal".
@@ -5970,7 +5976,7 @@ export async function buildDocx(
     if (!begun) docNoteIds.set(noteId, { id, kind, label });
     const own = noteParaAttrs(note.attrs);
     const paragraph = new Paragraph({
-      ...paragraphProps({ type: 'paragraph', attrs: { ...own, styleName: noteStyleName(note) } }, {}),
+      ...paragraphProps({ type: 'paragraph', attrs: { ...own, ...(styleAtMargin(note, own) ? { indent: null, indentFirst: null } : {}), styleName: noteStyleName(note) } }, {}),
       // The note keeps the paragraph style it names; without one it falls to the
       // stock note style, which is the 10pt look a styleName-less note renders.
       style: noteStyleName(note) ? docxStyleId(noteStyleName(note)!) : kind === 'endnote' ? 'EndnoteText' : 'FootnoteText',

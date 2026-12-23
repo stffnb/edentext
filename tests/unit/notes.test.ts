@@ -524,3 +524,33 @@ it('carries a DOCX file\'s own note number format and position', async () => {
   const crafted = clampNoteSettings({ footnote: { docxFormat: '<w:numFmt w:val="custom" w:format="file:///etc"/>', docxPos: '"/>' } });
   expect(crafted).toEqual(DEFAULT_NOTE_SETTINGS);
 });
+
+// A DOCX note whose file names no indent stands at the margin; the stock hang belongs to the
+// notes that name one, or that this editor made.
+describe('the indent of a DOCX note', () => {
+  const NORMAL = '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>';
+  const styled = (size: number, ppr = '') => `${NORMAL}<w:style w:type="paragraph" w:styleId="NT"><w:name w:val="footnote text"/><w:basedOn w:val="Normal"/><w:pPr>${ppr}</w:pPr><w:rPr><w:sz w:val="${size}"/></w:rPr></w:style>`;
+  const HANG = '<w:ind w:left="340" w:hanging="340"/>', AT = '<w:pPr><w:pStyle w:val="NT"/></w:pPr>', MARGIN = { indent: 0, indentFirst: 0 };
+  it.each<[string, string, string, object]>([
+    ['a style without one', styled(18), AT, MARGIN],
+    ['a 10pt style without one', styled(20), AT, MARGIN],
+    ['no style', NORMAL, '', MARGIN],
+    ['a hang of its own', styled(18), `<w:pPr><w:pStyle w:val="NT"/>${HANG}</w:pPr>`, { indent: 0.6, indentFirst: -0.6 }],
+    ['a hanging 10pt style', styled(20, HANG), AT, {}],
+    ['a style with another indent', styled(18, '<w:ind w:left="567"/>'), AT, {}],
+  ])('%s', async (name, styles, ppr, want) => {
+    const ref = '<w:p><w:r><w:t>x</w:t></w:r><w:r><w:footnoteReference w:id="2"/></w:r></w:p>';
+    const ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
+    const read = importDocx(docxOf(ref, { styles, files: { 'word/footnotes.xml': `<w:footnotes ${ns}><w:footnote w:id="2"><w:p>${ppr}<w:r><w:footnoteRef/></w:r><w:r><w:t xml:space="preserve"> Note</w:t></w:r></w:p></w:footnote></w:footnotes>` } })) as any;
+    const own = (docJson: any) => noteParaAttrs(docJson.content.at(-1).content[0].attrs);
+    expect(own(read.content)).toEqual(want);
+    const args = [undefined, 'portrait', undefined, null, 'A4', read.styles] as const;
+    const saved = await buildDocx(read.content, ...args);
+    expect(own(importDocx(saved).content)).toEqual(want);
+    if (want === MARGIN) {
+      const files = unzipSync(saved);
+      expect(strFromU8(files['word/footnotes.xml'])).not.toContain('<w:ind ');
+      expect(own(importOdt(await buildOdt(read.content, ...args)).content)).toEqual(want);
+    }
+  });
+});

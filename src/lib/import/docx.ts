@@ -3016,7 +3016,9 @@ function noteRefNode(wid: string | null, kind: NoteKind, ctx: Ctx, baseRun: RunP
 // Its text stays out (it is converted once, for the note), its neighbours count for a border group.
 function noteParagraphAttrs(para: Element, ctx: Ctx): Record<string, unknown> {
   const ppr = fc(para, 'pPr');
-  if (!ppr) return {};
+  const styleId = styleIdOf(ppr, ctx);
+  const style = { left: twipToCm(ctx.styles.styleIndentTwip(styleId) ?? 0), first: twipToCm(ctx.styles.styleFirstLineTwip(styleId) ?? 0) };
+  if (!ppr) return noteIndentPair(style, style);
   const strip = (p: Element) => {
     const own = fc(p, 'pPr');
     const out = p.cloneNode(false) as Element;
@@ -3034,9 +3036,7 @@ function noteParagraphAttrs(para: Element, ctx: Ctx): Record<string, unknown> {
   const flags = [read.noHyphenation === true && 'suppressAutoHyphens:val=1', read.snapToGrid === false && 'snapToGrid:val=0'].filter(Boolean).join(';');
   if (flags) attrs.docxParaRaw = mergeParaRaw(read.docxParaRaw as string | null, flags);
   const ind = fc(ppr, 'ind');
-  if (!ind) return attrs;
-  const styleId = styleIdOf(ppr, ctx);
-  const style = { left: twipToCm(ctx.styles.styleIndentTwip(styleId) ?? 0), first: twipToCm(ctx.styles.styleFirstLineTwip(styleId) ?? 0) };
+  if (!ind) return { ...attrs, ...noteIndentPair(style, style) };
   const pt = (ctx.styles.paragraphRun(styleId).sizeHalfPt ?? 20) / 2;
   const chars = (k: string) => intAttr(ind, W, k), said = (...names: string[]) => names.some((n) => chars(n) != null);
   const own = {
@@ -3058,9 +3058,9 @@ function isStockNoteStyle(ctx: Ctx, styleId: string): boolean {
   const sp = ctx.styles.paragraphSpacing(styleId);
   if (sp.before || sp.after || (sp.line ?? 240) !== 240 || (sp.lineRule ?? 'auto') !== 'auto') return false;
   // LibreOffice's stock hanging pair (0.6cm both ways, the marker tab's jump) nets to
-  // zero: the editor draws that indent itself.
+  // zero: the editor draws that indent itself. A style without one keeps its name, so saves without.
   const ind = ctx.styles.styleIndentTwip(styleId) ?? 0;
-  return ind === 0 || ind === (ctx.styles.styleHangingTwip(styleId) ?? 0);
+  return ind !== 0 && ind === (ctx.styles.styleHangingTwip(styleId) ?? 0);
 }
 
 // A note is no part of the table its anchor stands in: the table style leaves its text alone.
