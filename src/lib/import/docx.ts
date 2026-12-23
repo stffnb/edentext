@@ -3390,11 +3390,13 @@ function convertInline(p: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockD
           break;
         }
         case 'ruby': {
-          // Word nests both halves in runs of their own; the editor keeps them as one
-          // atom, so only their text is read.
+          // Word nests both halves in runs of their own; the editor keeps them as one atom:
+          // their text, and the base's formatting as its marks.
           const base = fcAll(child, 'rubyBase')[0]?.textContent ?? '';
           const reading = fcAll(child, 'rt')[0]?.textContent ?? '';
-          if (base.trim() && !skipResult()) out.push({ type: 'ruby', attrs: { base: base.trim(), text: reading.trim() } });
+          const run = fcAll(child, 'rubyBase')[0]?.getElementsByTagNameNS(W, 'r')[0];
+          const own = run ? runMarks(run) : marks;
+          if (base.trim() && !skipResult()) out.push({ type: 'ruby', attrs: { base: base.trim(), text: reading.trim() }, ...(own.length ? { marks: own } : {}) });
           break;
         }
         // A tab to an alignment of the margin or indent (w:ptab) is read as an ordinary one.
