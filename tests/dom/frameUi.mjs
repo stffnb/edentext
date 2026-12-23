@@ -196,7 +196,8 @@ export async function frameAndTableUi(page, check, MOD, units = ['in']) {
         frameAlign: { v: { from: 'page', align: i % 2 ? 'bottom' : 'center', at: '|true|||' } } }, content: [{ type: 'table', content: [{ type: 'tableRow', content: [cell('A'), cell('B')] }] }] },
       { type: 'text', text: 'Text beside the table. '.repeat(20) }] }, ...Array.from({ length: 11 }, () => para('Text that runs past the table. '.repeat(9)))]).flat() });
     await quiet(1500);
-    const off = await ed('return ed.view.dom.pageBreakDebug().problems.filter((p) => /^block/.test(p));');
+    // A page's first line stands up to half its extra leading above the margin; a gap off is a line.
+    const off = await ed('return ed.view.dom.pageBreakDebug().problems.filter((p) => /^block/.test(p) && !(parseFloat((/starts ([\\d.]+)px into the top/.exec(p) ?? [])[1]) < 4));');
     if (off.length) bad.push(`one on every page: ${off.slice(0, 2).join(', ')}`);
     check(!bad.length, `a floating table centred on its page or at the bottom stays so while its text grows and is undone (${bad.join('; ') || 'both held'})`);
   }
