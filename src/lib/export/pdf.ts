@@ -275,8 +275,8 @@ function listMarkerGlyph(li: HTMLElement, root: HTMLElement): string {
 // html2canvas can't paint our markers (counter() numbering), so each
 // marker becomes a real span boxed exactly as editor.css boxes the ::before — floated, or
 // inline where a sized label grows the line — which the class then switches off.
-const MARKER_BOX = ['float', 'display', 'position', 'top', 'right', 'min-width', 'margin-left',
-  'white-space', 'line-height', 'text-indent', 'vertical-align',
+const MARKER_BOX = ['float', 'display', 'position', 'top', 'right', 'min-width', 'margin-left', 'margin-right',
+  'white-space', 'line-height', 'text-indent', 'text-align', 'vertical-align', 'justify-content',
   'font-family', 'font-weight', 'font-style', 'font-size', 'color',
   // A picture bullet is the box's background (editor.css): none on every other marker.
   'box-sizing', 'padding-left', 'padding-right', 'background-image', 'background-size', 'background-position', 'background-repeat'];
@@ -290,7 +290,9 @@ function materializeListMarkers(root: HTMLElement): void {
     if (!glyph && !picture) return [];
     const target = li.querySelector<HTMLElement>(':scope > :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10)') ?? li;
     const before = getComputedStyle(target, '::before');
-    return [{ target, glyph, css: MARKER_BOX.map((p) => `${p}:${before.getPropertyValue(p)}`).join(';') }];
+    // The right-aligned label of a centred line: its box has no width (editor.css).
+    const width = before.display === 'inline-flex' ? ';width:0' : '';
+    return [{ target, glyph, css: MARKER_BOX.map((p) => `${p}:${before.getPropertyValue(p)}`).join(';') + width }];
   });
   root.classList.add('pdf-list-markers');
   for (const { target, glyph, css } of labels) {

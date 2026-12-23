@@ -2,7 +2,8 @@
 
 // A list style starting at 3: a list without a start of its own shows 3, Set Numbering Value
 // offers 3, the context menu's Restart Numbering makes it start at 1 on the page, and that
-// explicit 1 outlives a reload. run.mjs calls it; `node tests/dom/listStartUi.mjs` runs it alone.
+// explicit 1 outlives a reload. A centred or far-aligned item takes its label along, at the
+// distance a left one has it (listLabels). run.mjs calls it; `node tests/dom/listStartUi.mjs` runs it alone.
 import { checker, openApp, previewServer, settle } from '../browser.mjs';
 
 const para = (text) => ({ type: 'paragraph', content: [{ type: 'text', text }] });
@@ -49,6 +50,47 @@ export async function listStartUi(page, check) {
   await page.waitForSelector('.tiptap');
   await settle(page, true);
   check(JSON.stringify(await starts()) === '["1","1"]', `list start: the restart outlives a reload (${JSON.stringify(await starts())})`);
+  await listLabels(page, check);
+}
+
+// The label is generated content, so its place is read off the ink: red in a screenshot of its
+// line (the text is a word the spelling check draws no red line under).
+async function listLabels(page, check) {
+  const LTR = [['left'], ['center'], ['right'], ['justify'], [null, 'Title'], ['left', 'Title']];
+  const RTL = [['right'], ['center'], ['left']];
+  const item = (dir) => ([textAlign, styleName]) => ({ type: 'listItem', content: [{ type: 'paragraph', attrs: { textAlign, styleName, dir }, content: [{ type: 'text', text: 'text' }] }] });
+  const shapes = [['orderedList', {}], ['bulletList', {}], ['orderedList', { markerAlign: 'right', listStyleType: 'upper-roman' }]];
+  await page.evaluate((doc) => document.querySelector('.tiptap').editor.commands.setContent(doc), { type: 'doc', content: shapes.flatMap(([type, attrs]) =>
+    [LTR.map(item(null)), RTL.map(item('rtl'))].map((content) => ({ type, attrs, content }))) });
+  const red = await page.addStyleTag({ content: '.paper .tiptap li > p::before { color: #f00 !important; }' });
+  await settle(page, true);
+  const rows = page.locator('.tiptap-host .tiptap li > p');
+  const gaps = [];
+  for (let i = 0; i < shapes.length * (LTR.length + RTL.length); i++) {
+    await rows.nth(i).scrollIntoViewIfNeeded();
+    const box = await rows.nth(i).evaluate((p) => {
+      const b = p.getBoundingClientRect(), r = document.createRange();
+      r.selectNodeContents(p);
+      const t = r.getBoundingClientRect();
+      return { left: b.left, top: b.top, width: b.width, height: b.height, text: [t.left, t.right] };
+    });
+    const clip = { x: box.left - 60, y: box.top, width: box.width + 120, height: box.height };
+    const shot = (await page.screenshot({ clip })).toString('base64');
+    gaps.push(await page.evaluate(async ([shot, text, x0]) => {
+      const img = await createImageBitmap(await (await fetch(`data:image/png;base64,${shot}`)).blob());
+      const cv = Object.assign(document.createElement('canvas'), { width: img.width, height: img.height }), ctx = cv.getContext('2d');
+      ctx.drawImage(img, 0, 0);
+      const px = ctx.getImageData(0, 0, img.width, img.height).data;
+      let a = Infinity, b = -1;
+      for (let k = 0; k < px.length; k += 4) if (px[k] > 180 && px[k + 1] < 130 && px[k + 2] < 130) { const x = (k / 4) % img.width; a = Math.min(a, x); b = Math.max(b, x + 1); }
+      return b < 0 ? null : Math.round(b + x0 <= text[0] + 1 ? text[0] - b - x0 : a + x0 - text[1]);
+    }, [shot, box.text, clip.x]));
+  }
+  await red.evaluate((el) => el.remove());
+  // Each beside the start-aligned item of its list, the last of six beside the left one in its style.
+  const off = gaps.map((gap, i) => { const k = i % 9, own = k < 4 ? 0 : k < 6 ? 5 : 6; return Math.abs(gap - gaps[i - k + own]); });
+  check(gaps.every((g) => g !== null && g > 0) && off.every((d) => d <= 2),
+    `list label: centred and far-aligned items keep it before their text, as a start-aligned one has it (${JSON.stringify(gaps)})`);
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {

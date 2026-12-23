@@ -1504,11 +1504,42 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
   position: relative;
 }
 
+/* Centred, or set against the side its text ends at, a line takes its label along: both are
+   one unit in both word processors. What aligns a block (its own style here, a named one in
+   styleSheet.ts) switches the label into the line, by the direction the block reads in: an
+   empty value lets the rules below apply, an unset one voids them. */
+.paper .tiptap li > :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10) {
+  --label-ltr: initial;
+  --label-rtl: initial;
+  --label-in-line: var(--label-ltr);
+}
+:is(.tiptap-host, .hf-zone)[dir='rtl'] .tiptap li > :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10):not([dir='ltr']),
+.paper .tiptap li > :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10)[dir='rtl'] {
+  --label-in-line: var(--label-rtl);
+}
+.paper .tiptap li > :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10)[style*='text-align'] {
+  --label-ltr: initial;
+  --label-rtl: initial;
+}
+.paper .tiptap li > :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10):is([style*='text-align: center'], [style*='text-align: right']) {
+  --label-ltr: ;
+}
+.paper .tiptap li > :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10):is([style*='text-align: center'], [style*='text-align: left']) {
+  --label-rtl: ;
+}
+
 /* Floated, so the marker never grows the line box (in flow it grew every list line by a
    pixel, which cost a fixture a page) yet a label wider than the hanging indent pushes
    the first line right instead of printing under it, as both word processors do. */
 .paper .tiptap li > :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10)::before {
-  float: inline-start;
+  /* In the line it has no height of its own, so it grows that no more than floated. */
+  --line-run: var(--label-in-line) 0;
+  --in-float: var(--label-in-line) none;
+  --in-zero: var(--label-in-line) 0;
+  float: var(--in-float, inline-start);
+  display: inline-block;
+  text-indent: var(--in-zero, inherit);
+  text-align: start;
   min-width: max(0cm, var(--list-hang));
   margin-inline-start: calc(-1 * var(--list-hang));
   white-space: pre;
@@ -1526,8 +1557,8 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
    does the label beside an in-line frame, to stand on the baseline of the line it raises. */
 .paper .tiptap li:is(.marker-sized, .marker-font, .marker-inline) > :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10)::before {
   float: none;
-  display: inline-block;
   text-indent: 0;
+  --line-run: initial;
 }
 /* A label in its own font adds that font's ascent and descent to the line (a Symbol bullet
    under Arial: +0.23mm in LibreOffice), which its normal line height gives; a fixed line
@@ -1540,11 +1571,19 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
    of into the text — what keeps Word's Roman numerals off the words they label. Its
    last glyph ends there: nowrap drops the trailing space the label content carries. */
 .paper .tiptap :is(ol, ul)[data-marker-align="right"] > li > :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10)::before {
+  /* In a centred line: a box of no width at the hang, the label running out at its start. */
+  --in-place: var(--label-in-line) static;
+  --in-box: var(--label-in-line) inline-flex;
+  --in-start: var(--label-in-line) calc(-1 * var(--list-hang));
+  --in-end: var(--label-in-line) var(--list-hang);
   float: none;
-  position: absolute;
+  position: var(--in-place, absolute);
+  display: var(--in-box, block);
+  justify-content: flex-end;
+  width: var(--in-zero, auto);
   top: 0;
   min-width: 0;
-  margin-inline-start: 0;
+  margin-inline: var(--in-start, 0) var(--in-end, 0);
   inset-inline-end: calc(100% + var(--list-hang));
   white-space: nowrap;
 }

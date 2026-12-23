@@ -749,6 +749,10 @@ export function styleCss(sheet: StyleSheet): string {
     // A character indent counts in the style's size, whatever the block's own mark or
     // runs say (probed in LibreOffice); indent.ts reads it.
     if (finite(resolved.text.fontSizePt)) decls.push(`--char-unit: ${resolved.text.fontSizePt}pt`);
+    // A list label follows its text to the centre or the far side (editor.css --label-in-line).
+    const align = resolved.para.textAlign;
+    if (align === 'center' || align === 'right') decls.push('--label-ltr: ');
+    if (align === 'center' || align === 'left') decls.push('--label-rtl: ');
     const attr = `[data-style="${cssString(style.name)}"]`;
     if (resolved.text.hidden) rules.push(...hiddenRules(attr, true));
     if (!decls.length) continue;
