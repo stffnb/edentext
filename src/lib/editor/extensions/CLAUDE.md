@@ -79,8 +79,8 @@ cannot live — inside a note, or inside a text box — is dropped by `strayRefs
 goes with it: Word writes no note in a shape's text, so the `.docx` lost both silently.
 ProseMirror never **invents** a text box: `textBox.ts` reports required attributes, which its
 wrap and fit search skips — else a list toggle on a heading wrapped it as list › paragraph › box.
-Blocks wrapped into a columns section lose a manual page break: pagination breaks a
-fragment as a whole, so nothing there shows one. One read from a file stays and is saved.
+A manual page break inside a columns section ends the fragment (`columnsFlow.ts`): the text goes
+on in the next page's first column. Not before a list's later item there, one block to the flow.
 
 **What the schema refuses** (same source): `subscript` and `superscript` exclude each other —
 no run is raised and lowered at once, and a file keeps only whichever it writes last; a

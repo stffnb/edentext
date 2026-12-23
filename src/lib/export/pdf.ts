@@ -19,6 +19,7 @@ import { paraHides, runHidden } from '../editor/extensions/hiddenText';
 import { fillEmphasis, wrapEmphasis } from '../editor/extensions/emphasisMarks';
 import { blockText } from '../editor/extensions/outline';
 import { columnPercents } from '../editor/extensions/tableView';
+import { opensPage } from '../editor/extensions/columns';
 import { effectiveOrderedDef, formatOrdinal } from '../utils/orderedListTypes';
 import { defaultBulletChar } from '../utils/bulletListTypes';
 import { styleSheet } from '../styles/sheet.svelte';
@@ -1373,6 +1374,17 @@ function pageRules(o: PrintPdfOptions, zones: Map<string, DrawnZone>, section: n
   ].join('\n');
 }
 
+// Marks each columns fragment a manual page break opens (columnsFlow.ts), `goesOn` where it
+// goes on with the section before it.
+function markColumnBreaks(host: HTMLElement): void {
+  const setup = (el: Element | null) => el?.classList.contains('columns-node') && ['columns', 'columnGap', 'columnSep', 'columnWidths'].map((k) => (el as HTMLElement).dataset[k] ?? '').join('|');
+  for (const el of Array.from(host.querySelectorAll<HTMLElement>(':scope > .columns-node'))) {
+    if (!opensPage(el.firstElementChild)) continue;
+    el.dataset.opensPage = '';
+    if (setup(el) === setup(el.previousElementSibling)) el.dataset.goesOn = '';
+  }
+}
+
 const breaksPage = (head: HTMLElement, el: HTMLElement) => head.dataset.pageBreakBefore === 'page' || el.dataset.pageBreakBefore === 'page';
 
 // The paper and margins of a section's pages, as a key.
@@ -1465,9 +1477,11 @@ const TEXT_CSS = `/* generateHTML drops TipTap's .tableWrapper; mirror its (zero
 .paper .tiptap [data-widow-control="false"] { orphans: 1; widows: 1; }
 .paper .tiptap [data-color] { color: var(--font-color, currentColor) !important; }
 /* Manual page break (breakBefore) → native page break; never on the first block (no blank leading page).
-   As on the page, a list item takes one too, and a columns section from its first block alone. */
+   As on the page, a list item takes one too, and in a columns section the fragment it opens;
+   the one before it fills its columns in turn, as only a section's end balances them. */
 .paper .tiptap > [data-page-break-before], .paper .tiptap li > [data-page-break-before]:not(td *, th *, .columns-node *, [data-textbox] *),
-.paper .tiptap > .columns-node:has(> [data-page-break-before='page']:first-child) { break-before: page; }
+.paper .tiptap > [data-opens-page] { break-before: page; }
+.paper .tiptap > .columns-node:has(+ [data-goes-on]) { column-fill: auto; }
 .paper .tiptap > :is([data-page-break-before], .columns-node):first-child { break-before: auto; }
 /* A heading, and any block set to, keeps with the next one. */
 .paper .tiptap :is(h1, h2, h3, h4, h5, [data-keep-next="true"]):not([data-keep-next="false"], td *, th *, .columns-node *, [data-textbox] *) { break-after: avoid; }
@@ -1564,6 +1578,7 @@ async function printHtml(opts: PrintPdfOptions): Promise<{ html: string; title: 
   // rebuilds the review markup from the marks the document itself carries.
   const host = document.createElement('div');
   host.innerHTML = buildBodyHtml(o.json, styleSheet(), true);
+  markColumnBreaks(host);
   drawnShapes(host);
   takePageFields(host);
   takeNeighbourLooks(host);

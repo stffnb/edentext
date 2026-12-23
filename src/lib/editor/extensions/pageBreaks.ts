@@ -6,7 +6,7 @@ import { Mapping, ReplaceStep, StepMap } from '@tiptap/pm/transform';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
 import { ySyncPluginKey } from '@tiptap/y-tiptap';
-import { COLUMNS_FIT_MARGIN_PX, headFitPx } from './columns';
+import { COLUMNS_FIT_MARGIN_PX, headFitPx, opensPage } from './columns';
 import { isLeftPage, printedPageNumber, sectionAtTop } from '../../storage/pageNumbering';
 import { PX_PER_CM } from '../../storage/pageMargins';
 import { RESYNC_NOTES, setNoteAnchorPages } from './notes';
@@ -2473,7 +2473,7 @@ export const PageBreaks = Extension.create({
               if (child.classList.contains('columns-node')) {
                 const count = Math.max(1, parseInt(child.dataset?.columns ?? '', 10) || 1);
                 const first = child.firstElementChild as HTMLElement | null;
-                const breaks = !inTableCell && first?.dataset?.pageBreakBefore === 'page';
+                const breaks = !inTableCell && opensPage(first);
                 const firstPx = first ? headFitPx(first, count, scaleFactor) : 0;
                 leaves.push({
                   el: child,

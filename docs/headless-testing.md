@@ -104,8 +104,8 @@ file and redo forward, then Save As both formats, xmllint each against the schem
 it back through the app's importer. A failing seed prints its last ops and keeps the file
 and both documents under the OS temp dir. Found so far: a note inserted in a text box or a
 text box in a note breaks the ODT's XML, and a table in a cell is dropped on save — both
-commands now refuse there; a page break inside a columns section, which the editor never
-shows and only DOCX writes, is now cleared as the blocks are wrapped; an `.odt` dropped
+commands now refuse there; a page break inside a columns section was
+shown nowhere and written by DOCX alone; an `.odt` dropped
 every block of a list item after the first, and a header row that the table did not ask to
 repeat came back as ordinary cells. Then: setting one of a heading's two vertical margins
 zeroed the other in the `.odt` (LibreOffice pairs them); a page break before a list item
