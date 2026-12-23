@@ -268,3 +268,50 @@ export async function checkColumnFill({ page: tab, check }) {
   check(JSON.stringify(got) === JSON.stringify(WANT),
     `a section's lines take the columns LibreOffice gives them: widow control, keep with next, a column break (${JSON.stringify(got)})`);
 }
+
+// A page break inside a section moves the text on to the next page's first column, the part
+// before it filling its columns in turn; Backspace and undo bring the same places back, and
+// the document opened with its breaks lies as the edited one.
+export async function checkColumnPageBreak({ page: tab, check }) {
+  const load = async (breaks) => {
+    await tab.evaluate((breaks) => {
+      const p = (t) => ({ type: 'paragraph', attrs: breaks.includes(t) ? { breakBefore: 'page' } : {}, content: [{ type: 'text', text: t }] });
+      document.querySelector('.tiptap').editor.commands.setContent({ type: 'doc', content: [p('Intro'),
+        { type: 'columns', attrs: { count: 2, gapCm: 1 }, content: Array.from({ length: 80 }, (_, i) => p(`c${i + 1}`)) }, p('Outro')] });
+    }, breaks);
+    await settle(tab, true);
+  };
+  // Each paragraph's sheet, column and line place.
+  const places = () => tab.evaluate(() => {
+    const sheets = [...document.querySelectorAll('.page-sheet')].map((s) => s.getBoundingClientRect());
+    return Object.fromEntries([...document.querySelectorAll('.tiptap-host .tiptap p')].map((p) => {
+      const r = p.getBoundingClientRect(), n = sheets.findIndex((s) => r.top >= s.top && r.top < s.bottom);
+      return [p.textContent, [n + 1, r.left > sheets[0].left + sheets[0].width / 2 - 5 ? 2 : 1, Math.round(r.top - sheets[n]?.top)]];
+    }));
+  });
+  const at = (text) => tab.evaluate((text) => {
+    const { editor } = document.querySelector('.tiptap');
+    let pos = 0;
+    editor.state.doc.descendants((n, p) => { if (n.isTextblock && n.textContent === text) pos = p + 1; });
+    editor.chain().focus().setTextSelection(pos).run();
+  }, text);
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  await load([]);
+  const plain = await places();
+  const run = async (text) => { await at(text); await tab.evaluate(() => document.querySelector('.tiptap').editor.commands.insertPageBreak()); await settle(tab, true); };
+  await run('c70');
+  await run('c10');
+  const broken = await places();
+  check(same(broken.c9.slice(0, 2), [1, 1]) && same(broken.c10.slice(0, 2), [2, 1]) && broken.c69[0] === 2 && same(broken.c70.slice(0, 2), [3, 1]) && broken.c80[1] === 2,
+    `a page break in the first or last column goes on in the next page's first column (${JSON.stringify([broken.c9, broken.c10, broken.c69, broken.c70, broken.c80])})`);
+  await at('c10'); await tab.keyboard.press('Backspace');
+  await at('c70'); await tab.keyboard.press('Backspace');
+  await settle(tab, true);
+  const removed = await places();
+  await tab.evaluate(() => { const { editor } = document.querySelector('.tiptap'); for (let i = 0; i < 4; i++) { editor.commands.undo(); if (JSON.stringify(editor.getJSON()).split('"breakBefore":"page"').length === 3) break; } });
+  await settle(tab, true);
+  const undone = await places();
+  await load(['c10', 'c70']);
+  check(same(removed, plain) && same(undone, broken) && same(await places(), broken),
+    `removing the breaks, undo and a fresh open give the same places (${JSON.stringify([same(removed, plain), same(undone, broken), undone.c10, undone.c70])})`);
+}

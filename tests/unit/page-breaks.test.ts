@@ -14,10 +14,11 @@ import { ResizableTableRow } from '../../src/lib/editor/extensions/tableRow';
 import { PageBreak } from '../../src/lib/editor/extensions/pageBreak';
 import { extensions as fullExtensions } from '../../src/lib/editor/extensions';
 import { TableJoin } from '../../src/lib/editor/extensions/tableJoin';
-import { zipSync, strToU8, unzipSync, strFromU8 } from 'fflate';
+import { unzipSync, strFromU8 } from 'fflate';
 import { importDocx } from '../../src/lib/import/docx';
 import { importOdt } from '../../src/lib/import/odt';
 import { buildOdt } from '../../src/lib/export/odt';
+import { buildDocx } from '../../src/lib/export/docx';
 import { docxOf } from '../docxFixture';
 import { EMPTY_HF_SET } from '../../src/lib/storage/headerFooter';
 import { documentLook } from '../../src/lib/storage/pageLayout.svelte';
@@ -174,39 +175,35 @@ describe('where Ctrl+Enter breaks the page', () => {
 });
 
 // Where a block opening a page keeps its space above (all probed in LibreOffice): Word's
-// 2013 layout drops it after a paragraph's own page break, an older file keeps it, a
-// section start always does, and a page break character never leaves it.
+// 2013 layout drops it after a paragraph's own page break but a section start, an older file
+// keeps it. The value stays; a page break character's paragraph never has one.
 const spaced = '<w:spacing w:before="480"/>';
 const sect = '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/></w:sectPr>';
 const body = `<w:p><w:r><w:t>first</w:t></w:r></w:p>`
   + `<w:p><w:pPr><w:pageBreakBefore/>${spaced}</w:pPr><w:r><w:t>own break</w:t></w:r></w:p>`
-  + `<w:p><w:pPr>${sect}</w:pPr><w:r><w:t>ends section</w:t></w:r></w:p>`
-  + `<w:p><w:pPr><w:pageBreakBefore/>${spaced}</w:pPr><w:r><w:t>opens section</w:t></w:r></w:p>`
   + `<w:p><w:r><w:br w:type="page"/></w:r></w:p><w:p><w:pPr>${spaced}</w:pPr><w:r><w:t>after a break character</w:t></w:r></w:p>`;
 const docx = (mode: string | null) => docxOf(body + sect, mode ? {
   settings: `<w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="${mode}"/></w:compat>`,
 } : {});
-const spaces = (doc: any): Record<string, unknown> => Object.fromEntries((doc.content as any[])
-  .filter((n) => n.content?.[0]?.text && n.content[0].text !== 'first' && n.content[0].text !== 'ends section')
-  .map((n) => [n.content[0].text, n.attrs?.spaceBefore]));
+const spaces = (r: any): unknown[] => [r.spacingAtPageStart, ...(r.content.content as any[]).filter((n) => n.attrs?.breakBefore).map((n) => n.attrs?.spaceBefore ?? 0)];
 
 describe('the space above a block opening a page', () => {
-  it('goes after its own break in Word 2013 layout, but not at a section start', () => {
-    expect(spaces(importDocx(docx('15')).content)).toEqual({ 'own break': 0, 'opens section': 24, 'after a break character': 0 });
+  it('stays in the text while the file\'s layout says where a page start shows it', () => {
+    expect(spaces(importDocx(docx('15')))).toEqual(['sections', 24, 0]);
+    expect(spaces(importDocx(docx('14')))).toEqual([true, 24, 0]);
+    expect(spaces(importDocx(docx(null)))).toEqual([true, 24, 0]);
   });
-  it('stays after its own break in an older file', () => {
-    expect(spaces(importDocx(docx('14')).content)).toEqual({ 'own break': 24, 'opens section': 24, 'after a break character': 0 });
-  });
-  it('goes in a LibreOffice file that stores the 2013 layout as TabOverSpacing', async () => {
-    const doc = { type: 'doc', content: [
-      { type: 'paragraph', content: [{ type: 'text', text: 'first' }] },
-      { type: 'paragraph', attrs: { breakBefore: 'page', spaceBefore: 24 }, content: [{ type: 'text', text: 'own break' }] },
-    ] };
-    const files = unzipSync(await buildOdt(doc as any));
-    expect(spaces(importOdt(zipSync(files)).content)).toEqual({ 'own break': 24 });
-    const settings = strFromU8(files['settings.xml']).replace('</config:config-item-set>',
-      '<config:config-item config:name="TabOverSpacing" config:type="boolean">true</config:config-item></config:config-item-set>');
-    expect(spaces(importOdt(zipSync({ ...files, 'settings.xml': strToU8(settings) })).content)).toEqual({ 'own break': 0 });
+  it('survives a save in both formats under each layout', async () => {
+    const doc = importDocx(docx('15')).content as any;
+    const at = [undefined, 'portrait', undefined, null, 'A4', undefined, undefined, 'max', false, undefined, undefined, false,
+      undefined, undefined, undefined, false, false] as const;
+    for (const mode of ['sections', true] as const) {
+      expect(spaces(importOdt(await buildOdt(doc, ...at, mode)))).toEqual([mode, 24, 0]);
+    }
+    expect(spaces(importDocx(await buildDocx(doc, ...at, 'sections')))).toEqual(['sections', 24, 0]);
+    // Without a page break the file says nothing of it, as LibreOffice's form reaches tabs too.
+    const plain = await buildOdt({ type: 'doc', content: [{ type: 'paragraph' }] } as any, ...at, 'sections');
+    expect(strFromU8(unzipSync(plain)['settings.xml'])).not.toContain('TabOverSpacing');
   });
 });
 
@@ -436,12 +433,19 @@ describe('column break', () => {
     editor.destroy();
   });
 
-  it('is the only break a columns section takes', () => {
+  it('stands in a columns section beside a page break, which a list there refuses', () => {
     const editor = new Editor({ extensions: fullExtensions, content: { type: 'doc', content: [
-      { type: 'columns', attrs: { count: 2, gapCm: 0.5 }, content: [p('left'), p('right')] }] } });
+      { type: 'columns', attrs: { count: 2, gapCm: 0.5 }, content: [p('left'), p('right'),
+        { type: 'bulletList', content: [{ type: 'listItem', content: [p('item')] }] }] }] } });
+    const kinds = () => (editor.getJSON().content as N[])[0].content.map((b: N) => b.attrs?.breakBefore ?? null);
     editor.commands.setTextSelection(4);
-    expect(editor.can().insertPageBreak()).toBe(false);
     expect(editor.commands.insertColumnBreak()).toBe(true);
+    expect(editor.commands.insertPageBreak()).toBe(true);
+    expect(kinds()).toContain('page');
+    let item = 0;
+    editor.state.doc.descendants((n, pos) => { if (n.type.name === 'listItem') item = pos + 3; });
+    editor.commands.setTextSelection(item);
+    expect(editor.can().insertPageBreak()).toBe(false);
     editor.destroy();
   });
 });

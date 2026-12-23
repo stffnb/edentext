@@ -23,22 +23,23 @@ function boxSpots(host: ParentNode, boxes: El[]): Map<El, El> {
   return new Map(boxes.flatMap((b) => { const s = left.get(outer(b))?.shift(); return s ? [[b, s] as const] : []; }));
 }
 
-/** Takes the boxes' stand-ins out; with `keepWrapped` only those of boxes in the line. */
-export function dropBoxSpots(host: ParentNode, keepWrapped = false): void {
-  boxSpots(host, Array.from(host.querySelectorAll<El>('div[data-textbox]'))).forEach((spot, box) => {
-    if (keepWrapped && box.dataset.wrap) return;
-    const line = spot.parentElement;
-    spot.remove();
-    if (!line || line.firstChild) return;
-    line.appendChild(document.createElement('br'));
-    if (box.dataset.wrap || box.dataset.shape === 'line') return;
-    // The box alone was the paragraph's line: it takes its place, space and alignment.
-    const { marginBottom, textAlign } = line.style;
-    line.style.cssText += ';height:0;min-height:0;margin-bottom:0';
-    if (marginBottom) box.style.marginBottom = marginBottom;
-    if (/center|right|end/.test(textAlign)) box.style.marginLeft = 'auto';
-    if (textAlign === 'center') box.style.marginRight = 'auto';
-  });
+/** Takes the boxes' stand-ins out: each box prints as a block after its paragraph. */
+export function dropBoxSpots(host: ParentNode): void {
+  boxSpots(host, Array.from(host.querySelectorAll<El>('div[data-textbox]'))).forEach(dropSpot);
+}
+
+function dropSpot(spot: El, box: El): void {
+  const line = spot.parentElement;
+  spot.remove();
+  if (!line || line.firstChild) return;
+  line.appendChild(document.createElement('br'));
+  if (box.dataset.wrap || box.dataset.shape === 'line') return;
+  // The box alone was the paragraph's line: it takes its place, space and alignment.
+  const { marginBottom, textAlign } = line.style;
+  line.style.cssText += ';height:0;min-height:0;margin-bottom:0';
+  if (marginBottom) box.style.marginBottom = marginBottom;
+  if (/center|right|end/.test(textAlign)) box.style.marginLeft = 'auto';
+  if (textAlign === 'center') box.style.marginRight = 'auto';
 }
 
 /** The editor's text, whose layout the print page takes over. */
@@ -92,15 +93,14 @@ function liveFrames(live: El): El[] {
 // What a line without the editor's ¶ can stand lower on the print page, px.
 const SLACK = 6;
 
-/** Puts every frame the text runs round, over or under where the page shows it; false
+/** Puts every frame the text runs round, over or under and every text box where the page shows it; false
  *  where there is none, or the page's frames are not the document's. `edge`: how far right
  *  (px from the sheet's left) a page prints; what reaches further would shrink every page. */
 export function placeFrames(host: El, edge?: (page: number) => number): boolean {
   const live = livePage();
   const boxes = Array.from(host.querySelectorAll<El>('div[data-textbox]'));
-  // A wrapped box's stand-in, by box; a box in the line has none left.
-  const spots = boxSpots(host, boxes.filter((b) => b.dataset.wrap));
-  // In document order, a wrapped box where it stood in the line, its own pictures after it.
+  const spots = boxSpots(host, boxes);
+  // In document order, a box where it stood in the line, its own pictures after it.
   const byspot = new Map([...spots].map(([b, s]) => [s, b]));
   const inOrder = (root: El): El[] => Array.from(root.querySelectorAll<El>('img, div[data-textbox]')).flatMap((el) => {
     const outer = el.parentElement?.closest<El>('div[data-textbox]') ?? null;
@@ -108,7 +108,7 @@ export function placeFrames(host: El, edge?: (page: number) => number): boolean 
     const box = byspot.get(el) ?? (el.matches('div') ? el : null);
     return box ? [box, ...inOrder(box)] : [el];
   });
-  const from = live?.querySelector(edge ? FRAME : `:is(${FRAME}):is([data-wrap], [data-anchor-page], .frame-group)`) ? liveFrames(live) : [];
+  const from = live?.querySelector(edge ? FRAME : `.textbox-node, .image-node:is([data-wrap], [data-anchor-page], .frame-group)`) ? liveFrames(live) : [];
   const to = from.length ? inOrder(host) : [];
   if (!live || !from.length || from.length !== to.length
     || from.some((el, i) => el.classList.contains('textbox-node') !== to[i].matches('div'))) {
@@ -119,6 +119,7 @@ export function placeFrames(host: El, edge?: (page: number) => number): boolean 
   const base = live.getBoundingClientRect(), k = drawnZoom(live);
   const grid = readVerticalMargins(live).grid;
   const topOf = (el: Element) => (el.getBoundingClientRect().top - base.top) / k;
+  const pageText = grid.contentBottomOf(1) - grid.contentTopOf(1);
   const px = (v: number) => `${Math.round(v * 100) / 100 || 0}px`;
 
   // How far a frame moves to stay out of the top and bottom margin, which the engine cuts.
@@ -154,7 +155,7 @@ export function placeFrames(host: El, edge?: (page: number) => number): boolean 
   const wrapperOf = (el: El, inner: El | null): El => {
     const out = document.createElement(inner?.matches('img') ? 'span' : 'object');
     const cs = getComputedStyle(el), s = out.style;
-    const move = inMembers(el) ? 0 : inText(el);
+    const move = inMembers(el) || cs.display === 'inline-block' ? 0 : inText(el);
     out.className = 'print-frame';
     s.width = el.style.width;
     s.height = px(el.offsetHeight);
@@ -171,7 +172,7 @@ export function placeFrames(host: El, edge?: (page: number) => number): boolean 
       // Centred as its rotor only when turned: before the transform it stands half a height
       // lower, where the page's end would break it.
       inner.style.top = turn ? '50%' : '0px';
-      if (turn && el.offsetHeight <= grid.contentBottomOf(1) - grid.contentTopOf(1)) s.contain = 'size';
+      if (turn && el.offsetHeight <= pageText) s.contain = 'size';
       inner.style.left = el.querySelector<El>(':scope > :is(.image-rotor, .textbox-rotor)')?.style.left || '50%';
       inner.style.transform = turn ? `translate(-50%, -50%) ${turn}` : 'translateX(-50%)';
       out.appendChild(inner);
@@ -241,7 +242,11 @@ export function placeFrames(host: El, edge?: (page: number) => number): boolean 
         makeRoom(m, el, mark);
         groups.get(group)!.appendChild(m);
       }
-    } else if (el.dataset.wrap || el.dataset.anchorPage) {
+    } else if (mark.matches('div') && !el.dataset.wrap && el.offsetHeight > pageText) {
+      // One in the line, higher than a page's text, goes on across the pages as a block.
+      dropSpot(spot, mark);
+      return;
+    } else if (el.dataset.wrap || el.dataset.anchorPage || mark.matches('div')) {
       const hole = document.createComment('');
       spot.replaceWith(hole);
       const w = wrapperOf(el, mark);

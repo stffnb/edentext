@@ -8,6 +8,7 @@ import { REBUILDING } from './trackChanges';
 import { emphasisReach } from './emphasisMarks';
 import { carryPos } from '../shownChange';
 import { drawnZoom } from '../../utils/zoom';
+import { sectionOpenerEl } from '../../utils/sectionOpener';
 import { columnWidthsAttr } from '../../utils/columnWidths';
 
 // A multi-column (newspaper) section: content flows through balanced CSS columns.
@@ -193,10 +194,38 @@ export function columnsChain(state: EditorState, pos: number): Fragment[] {
 
 const WRAPPABLE = new Set(['paragraph', 'heading', 'bulletList', 'orderedList', 'table']);
 
-// Pagination breaks a columns fragment as a whole, so a manual page break inside one is
-// honoured by nothing — the blocks lose theirs on the way in. A column break stays.
-function withoutPageBreaks(blocks: PMNode[]): PMNode[] {
-  return blocks.map((b) => (b.attrs?.breakBefore === 'page' ? b.type.create({ ...b.attrs, breakBefore: null }, b.content, b.marks) : b));
+// Whether a rendered block of a section opens a page: a paragraph by its own mark, a table
+// by the one on its <table>, a list by its first item's first block.
+export function opensPage(block: Element | null | undefined): boolean {
+  for (let el = block; el; ) {
+    if ((el as HTMLElement).dataset?.pageBreakBefore === 'page') return true;
+    if (el.classList.contains('tableWrapper')) el = el.querySelector(':scope > table');
+    else if (/^(UL|OL|LI)$/.test(el.tagName)) el = el.firstElementChild;
+    else return false;
+  }
+  return false;
+}
+
+/** A rendered section's column setup, null for any other block. */
+export const columnSetup = (el: Element | null): string | null => (el?.classList.contains('columns-node')
+  ? ['columns', 'columnGap', 'columnSep', 'columnWidths'].map((k) => (el as HTMLElement).dataset[k] ?? '').join('|') : null);
+
+// Whether `block` begins a section of the file, where Word 2013's layout keeps the space above
+// a page break: it opens one (sectionOpener.ts), or the columns change above it.
+export function startsSection(block: HTMLElement): boolean {
+  const root = block.closest('.tiptap');
+  const before = (el: Element) => {
+    let prev = el.previousElementSibling;
+    while (prev?.matches('.ProseMirror-widget, [data-page-break-spacer]')) prev = prev.previousElementSibling;
+    return prev;
+  };
+  let top: HTMLElement = block;
+  while (top.parentElement && top.parentElement !== root) {
+    if (before(top)) return false;
+    top = top.parentElement;
+  }
+  const prev = before(top);
+  return !prev || sectionOpenerEl(top) !== null || columnSetup(prev) !== columnSetup(top);
 }
 
 function childArray(n: PMNode): PMNode[] {
@@ -265,7 +294,7 @@ function applyToWholeDoc(state: EditorState, tr: Transaction, attrs: ColumnsAttr
   if (run) runs.push(run);
   if (!runs.length) return false;
   for (const r of [...runs].reverse()) {
-    tr.replaceWith(r.from, r.to, type.create(attrs, withoutPageBreaks(mergeJoinedBlocks(r.blocks))));
+    tr.replaceWith(r.from, r.to, type.create(attrs, mergeJoinedBlocks(r.blocks)));
   }
   return true;
 }
@@ -333,7 +362,7 @@ function applyToSelection(state: EditorState, tr: Transaction, attrs: ColumnsAtt
     }
     if (a) {
       at++;
-      out.push(state.schema.nodes.columns.create(a, withoutPageBreaks(run.map((it) => it.node))));
+      out.push(state.schema.nodes.columns.create(a, run.map((it) => it.node)));
     } else {
       out.push(items[k].node);
     }

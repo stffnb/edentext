@@ -348,6 +348,7 @@ const SCHEMA: Record<string, Entry> = {
   'orderedList.numPrefix': check([fmt({ from: 2, to: 3, list: 'number' }), fmt({ from: 2, css: 'prefix: "("; suffix: ")"' })], (d) => first(d, 'orderedList')!.attrs.numPrefix === '(' && first(d, 'orderedList')!.attrs.numSuffix === ')', LIST),
   'orderedList.numSuffix': same('orderedList.numPrefix'),
   'orderedList.chainTop': IMPORT,
+  'orderedList.numChain': IMPORT,
   'orderedList.continueNumbering': na('set where a table splits a list, which counts on past it'),
   'orderedList.listStyleType': check([fmt({ from: 2, to: 3, list: 'number' }), fmt({ from: 2, css: 'list-style-type: lower-roman' })], attr('orderedList', 'listStyleType', 'lower-roman'), LIST),
   table: check(insert(TABLE), (d) => !!first(d, 'table')),

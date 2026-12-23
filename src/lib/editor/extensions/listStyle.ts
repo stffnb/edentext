@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
-import { Extension, getNodeType, type CommandProps, type RawCommands } from '@tiptap/core';
+import { Extension, getNodeType, isNodeActive, type CommandProps, type RawCommands } from '@tiptap/core';
 import { Plugin, PluginKey, type EditorState, type Transaction } from '@tiptap/pm/state';
 import type { ResolvedPos } from '@tiptap/pm/model';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { Fragment, Node as ProseMirrorNode } from '@tiptap/pm/model';
-import { chainTopKey, childCycle, defaultOrderedTypeAt, formatOrdinal, listStart, NO_NUMBER, orderedTypeDef, ownStart, ROOT_ORDERED_CYCLE, type OrderedCycle, type OrderedListType } from '../../utils/orderedListTypes';
+import { chainParts, chainTopKey, childCycle, defaultOrderedType, defaultOrderedTypeAt, formatOrdinal, listStart, NO_NUMBER, orderedTypeDef, ownStart, ROOT_ORDERED_CYCLE, type OrderedCycle, type OrderedListType } from '../../utils/orderedListTypes';
+import { bulletCharAttr, defaultBulletChar } from '../../utils/bulletListTypes';
 import { sinkListItem } from '@tiptap/pm/schema-list';
 import { DOCX_LIST_LEVELS, effectiveListLevel } from '../../styles/listStyles';
 import type { ListStyle as ListStyleDef } from '../../styles/listStyles';
@@ -34,14 +35,16 @@ export function listStyleAttrs(doc: ProseMirrorNode, sheet: StyleSheet): { pos: 
   const { implicit } = listStarts(doc, sheet);
   // A chain's levels count on counters named by depth: the browser's own list-item counter
   // reaches from a list into the table or box after it, which `counters()` would print.
-  const chain = (levels: NumberLevel[]) => {
+  const chain = (levels: NumberLevel[], shown: string | null) => {
     for (const level of levels) {
       if (level.chained) continue;
       level.chained = true;
       level.css.push(`--level-counter: ${level.counter}`, `--level-from: ${level.start - 1}`);
       level.attrs['data-level-counter'] = '';
     }
-    return `--level-chain: ${levels.map((l) => `counter(${l.counter})`).join(' "." ')}`;
+    if (!shown) return `--level-chain: ${levels.map((l) => `counter(${l.counter})`).join(' "." ')}`;
+    return `--level-chain: ${chainParts(shown, (n) => levels.find((l) => l.counter === `edt-level-${n}`))
+      .map((p) => (typeof p === 'string' ? cssString(p) : `counter(${p.counter})`)).join(' ')}`;
   };
   const walk = (
     node: ProseMirrorNode, pos: number,
@@ -81,9 +84,13 @@ export function listStyleAttrs(doc: ProseMirrorNode, sheet: StyleSheet): { pos: 
         }
         const start = counted ?? (name === 'orderedList' ? listStart(node.attrs.start, eff.startAt) : eff.startAt ?? 1);
         nextLevels = [...(inList ? levels : []), { counter: `edt-level-${nextDepth}`, start, attrs, css, chained: false }];
-        if ((top ?? type) === 'multilevel') css.push(chain(nextLevels));
-        // A level showing no number leaves the chain through it unbroken.
-        nextMultilevel = type === 'multilevel' || (type === NO_NUMBER && listMultilevel);
+        if ((top ?? type) === 'multilevel') {
+          css.push(chain(nextLevels, eff.numChain));
+          if (eff.numChain) attrs['data-level-text'] = eff.numChain;
+        }
+        // A level showing no number leaves the chain through it unbroken; one naming the
+        // levels it shows opens none.
+        nextMultilevel = (type === 'multilevel' && (!eff.numChain || listMultilevel)) || (type === NO_NUMBER && listMultilevel);
         // A style level's label text, drawn as orderedList.ts draws a node's own.
         if (typeof node.attrs.numPrefix !== 'string' && typeof node.attrs.numSuffix !== 'string') {
           for (const [k, data, prop] of [['numPrefix', 'data-num-prefix', '--num-prefix'], ['numSuffix', 'data-num-suffix', '--num-suffix']] as const) {
@@ -134,11 +141,11 @@ export function listStyleAttrs(doc: ProseMirrorNode, sheet: StyleSheet): { pos: 
  * resolved here with the same rules `listStyleDecos` decorates with.
  *
  * null = not in a list, or a level that renders a bullet and so has no number.
- * `multilevel` says whether the marker itself shows the parent chain ("1.2.1").
+ * `shown` is the marker's own number, with the parent chain where it shows one ("1.2.1").
  */
 export function listNumberAt(
   doc: ProseMirrorNode, pos: number, sheet: StyleSheet,
-): { parts: string[]; multilevel: boolean } | null {
+): { parts: string[]; shown: string } | null {
   const $pos = doc.resolve(Math.max(0, Math.min(pos, doc.content.size)));
   const chain: { list: ProseMirrorNode; index: number; pos: number }[] = [];
   let derived = false;
@@ -159,6 +166,8 @@ export function listNumberAt(
   let cycle = ROOT_ORDERED_CYCLE;
   let multilevel = false;
   const parts: string[] = [];
+  const byLevel: string[] = [];
+  let numChain: string | null = null;
   for (let depth = 1; depth <= chain.length; depth++) {
     const { list, index, pos: listPos } = chain[depth - 1];
     const ordered = list.type.name === 'orderedList';
@@ -179,15 +188,20 @@ export function listNumberAt(
       // It counts for a chain below, but shows no number itself.
       if (depth === chain.length) return null;
       multilevel ||= !!style?.multilevel && !list.attrs.listStyleType;
-      if (multilevel) parts.push(String(start + index));
+      byLevel[depth] = String(start + index);
+      if (multilevel) parts.push(byLevel[depth]);
       cycle = childCycle(cycle, own as OrderedListType | null, true);
       continue;
     }
     parts.push(formatOrdinal(start + index, orderedTypeDef(top ?? type).numFormat));
+    byLevel[depth] = String(start + index);
     cycle = childCycle(cycle, own as OrderedListType | null, true);
-    multilevel = type === 'multilevel';
+    numChain = eff.numChain;
+    multilevel = type === 'multilevel' && (!numChain || multilevel);
   }
-  return parts.length ? { parts, multilevel } : null;
+  if (!parts.length) return null;
+  const shown = numChain ? chainParts(numChain, (n) => byLevel[n]).join('') : multilevel ? parts.join('.') : parts[parts.length - 1];
+  return { parts, shown };
 }
 
 const listStyleKey = new PluginKey<DecorationSet>('listStyleEff');
@@ -282,10 +296,10 @@ function joinChainLook(tr: Transaction): Transaction {
     else find(child, level + 1);
   }));
   find(top, 0);
-  const { numPrefix, numSuffix } = (like as ProseMirrorNode | null)?.attrs
+  const { numPrefix, numSuffix, numChain = null } = (like as ProseMirrorNode | null)?.attrs
     ?? { numPrefix: null, numSuffix: $from.node(above).attrs.chainTop ? null : $from.node(above).attrs.numSuffix };
-  if (numPrefix == null && numSuffix == null) return tr;
-  return tr.setNodeMarkup($from.before(at), undefined, { ...list.attrs, numPrefix, numSuffix });
+  if (numPrefix == null && numSuffix == null && !numChain) return tr;
+  return tr.setNodeMarkup($from.before(at), undefined, { ...list.attrs, numPrefix, numSuffix, numChain });
 }
 
 /** An item of sub-lists only — ODF's item without a paragraph: no label, no count. */
@@ -384,8 +398,6 @@ export function setNumberingValue(state: EditorState, value: number): Transactio
   return tr.split(itemPos, 1, [{ type: at.list.type, attrs }]);
 }
 
-// The named style governing the cursor's list (the outermost list's), for the
-// dropdowns' active state; null = none or not in a list.
 // A block made a list joins the list after it, and a join keeps the first list's attrs:
 // the list that was there stays what it was. Attr steps, as that is no change of the block's.
 export function keepingListBelow(props: CommandProps, toggle: () => boolean): boolean {
@@ -403,6 +415,81 @@ export function keepingListBelow(props: CommandProps, toggle: () => boolean): bo
   return true;
 }
 
+/** The sheet the list decorations of this state resolve against. */
+const sheetOf = (state: EditorState): StyleSheet =>
+  (listStyleKey.get(state)?.spec as { sheet?: () => StyleSheet } | undefined)?.sheet?.() ?? EMPTY_SHEET;
+
+// A command's state shows what its transaction did so far once the transaction is read off it.
+const refresh = (state: EditorState): EditorState => { void state.tr; return state; };
+
+/** The innermost list at the cursor with the level its named style gives it. */
+export function listLevelAt(state: EditorState): { node: ProseMirrorNode; pos: number; depth: number; style: ListStyleDef | null; shows: 'bullet' | 'number' } | null {
+  const { $from } = state.selection;
+  const at = Array.from({ length: $from.depth }, (_, i) => i + 1).filter((d) => isListNode($from.node(d)));
+  // A box or a cell inside an item starts a chain of its own.
+  let top = at.length - 1;
+  while (top > 0 && at[top - 1] === at[top] - 2) top--;
+  if (top < 0) return null;
+  const node = $from.node(at.at(-1)!);
+  const style = sheetOf(state).list[$from.node(at[top]).attrs.listStyleName as string] ?? null;
+  const depth = at.length - top;
+  return { node, pos: $from.before(at.at(-1)!), depth, style, shows: effectiveListLevel(node.attrs, node.type.name === 'orderedList', style, depth).kind };
+}
+
+/** Whether the selection stands in lists and its level shows this kind of marker, for the
+ *  list buttons and for the pickers, which make such a list first. */
+export function listShows(state: EditorState, kind: 'bullet' | 'number'): boolean {
+  const at = listLevelAt(state);
+  return at?.shows === kind && (isNodeActive(state, 'bulletList') || isNodeActive(state, 'orderedList'));
+}
+
+/** Gives the list at the cursor the node type its named style's level shows, so a command
+ *  on that type takes the list the user sees. */
+export function matchShownKind(state: EditorState, tr: Transaction): void {
+  const at = listLevelAt(state);
+  const type = at && state.schema.nodes[at.shows === 'number' ? 'orderedList' : 'bulletList'];
+  if (at && type !== at.node.type) tr.setNodeMarkup(at.pos, type, at.node.attrs);
+  refresh(state);
+}
+
+/** Runs a list button's toggle; a sub-list whose style's level shows the other kind takes
+ *  the button's default marker as its own. */
+export function toggleShown(props: CommandProps, kind: 'bullet' | 'number', toggle: () => boolean): boolean {
+  matchShownKind(props.state, props.tr);
+  if (!keepingListBelow(props, toggle)) return false;
+  const at = listLevelAt(refresh(props.state));
+  if (!props.dispatch || !at || at.shows === kind || (at.node.type.name === 'orderedList') !== (kind === 'number')) return true;
+  props.tr.setNodeAttribute(at.pos, kind === 'number' ? 'listStyleType' : 'bulletChar', kind === 'number' ? defaultOrderedType(at.depth - 1) : defaultBulletChar(at.depth - 1));
+  return true;
+}
+
+/** Takes the outermost list at the cursor out of its named style, each list keeping what
+ *  the style gave it as its own; lists inside `numbered` keep only their place. */
+export function leaveListStyle(state: EditorState, tr: Transaction, numbered: number): void {
+  const at = listLevelAt(state);
+  if (!at?.style) return;
+  const { style } = at;
+  const $list = state.doc.resolve(at.pos);
+  const outer = $list.depth - 2 * (at.depth - 1);
+  const pos = at.depth === 1 ? at.pos : $list.before(outer + 1);
+  const bake = (node: ProseMirrorNode, p: number, depth: number, inNumbered: boolean) => {
+    const ordered = node.type.name === 'orderedList';
+    const eff = effectiveListLevel(node.attrs, ordered, style, depth);
+    const chained = inNumbered || p === numbered;
+    const marker = eff.kind === 'bullet' ? { bulletChar: bulletCharAttr(eff.bulletChar, depth - 1) }
+      : chained ? {} : { listStyleType: eff.listStyleType, numPrefix: eff.numPrefix, numSuffix: eff.numSuffix, numChain: eff.numChain, start: ownStart(node.attrs.start) ?? eff.startAt };
+    tr.setNodeMarkup(p, state.schema.nodes[eff.kind === 'number' ? 'orderedList' : 'bulletList'], {
+      ...node.attrs, listStyleName: null, ...marker,
+      indent: eff.indent || null, hanging: eff.hanging, markerAlign: eff.markerAlign, markerSuffix: eff.markerSuffix,
+    });
+    node.forEach((item, o) => item.forEach((child, c) => { if (isListNode(child)) bake(child, p + o + c + 2, depth + 1, chained); }));
+  };
+  bake(state.doc.nodeAt(pos)!, pos, 1, false);
+  refresh(state);
+}
+
+// The named style governing the cursor's list (the outermost list's), for the
+// dropdowns' active state; null = none or not in a list.
 export function listStyleNameAt(state: EditorState): string | null {
   const { $from } = state.selection;
   for (let d = 1; d <= $from.depth; d++) {
@@ -471,7 +558,7 @@ export const ListStyle = Extension.create<{ sheet: () => StyleSheet }>({
               return kind ? state.schema.nodes[kind === 'number' ? 'orderedList' : 'bulletList'] : node.type;
             };
             const clear = (attrs: Record<string, unknown>) =>
-              ({ ...attrs, bulletChar: null, listStyleType: null, markerAlign: null, indent: null, hanging: null, markerSuffix: null, numPrefix: null, numSuffix: null, docxLevel: null });
+              ({ ...attrs, bulletChar: null, listStyleType: null, markerAlign: null, indent: null, hanging: null, markerSuffix: null, numPrefix: null, numSuffix: null, numChain: null, docxLevel: null });
             const pos = $from.before(outer);
             const node = $from.node(outer);
             tr.setNodeMarkup(pos, typeFor(node, 1), { ...clear(node.attrs), listStyleName: name });
@@ -496,6 +583,7 @@ export const ListStyle = Extension.create<{ sheet: () => StyleSheet }>({
     return [
       new Plugin({
         key: listStyleKey,
+        sheet,
         state: {
           init: (_, state) => listStyleDecos(state.doc, sheet()),
           apply: (tr, old) =>

@@ -13,7 +13,7 @@
   import { pickPictureBullet } from './pickPictureBullet';
   import { effectiveOrderedTypeAt, inChapterHeading } from '../editor/extensions/orderedList';
   import { outlineIsEmpty } from '../styles/outlineNumbering';
-  import { listStyleNameAt, numberingAt } from '../editor/extensions/listStyle';
+  import { listShows, listStyleNameAt, numberingAt } from '../editor/extensions/listStyle';
   import { askNumberingValue, askNumberFormat, orderedListAt } from '../editor/numberingValue';
   import { sampleDir } from '../utils/orderedListTypes';
   import { listLevelMarker, type ListStyle } from '../styles/listStyles';
@@ -109,14 +109,14 @@
   let isUnderline  = $derived(shown('underline'));
   let underlineColor = $derived(isUnderline ? ((editor!.getAttributes('underline').lineColor as string | null) ?? null) : null);
   let isStrike     = $derived(shown('strike'));
-  let isBulletList = $derived(tick >= 0 && !!editor?.isActive('bulletList'));
+  let isBulletList = $derived(tick >= 0 && !!editor && listShows(editor.state, 'bullet'));
   let isChecklist = $derived(tick >= 0 && !!editor && checklistActive(editor.state));
   let canChecklist = $derived(tick >= 0 && !!editor && editor.can().toggleChecklist());
   // A note takes no list, nor a table selected whole.
   let canList = $derived(tick >= 0 && editor ? { bullet: editor.can().toggleBulletList(), ordered: editor.can().toggleOrderedList() } : { bullet: false, ordered: false });
   // On a heading the button stands for the chapter numbering it switches.
   let isOrderedList = $derived(tick >= 0 && !!editor
-    && (editor.isActive('orderedList') || (inChapterHeading(editor.state) && !outlineIsEmpty(sheet.outline))));
+    && (listShows(editor.state, 'number') || (inChapterHeading(editor.state) && !outlineIsEmpty(sheet.outline))));
 
   // Effective numbering at the cursor's list level — explicit attr, inherited
   // multilevel chain, or the depth default (null when not in an ordered list).
@@ -180,7 +180,7 @@
     if (!editor) return;
     closeMenu();
     const chain = editor.chain().focus();
-    if (!editor.isActive('bulletList')) chain.toggleBulletList();
+    if (!listShows(editor.state, 'bullet')) chain.toggleBulletList();
     chain.setBulletChar(char).run();
   }
 
@@ -195,7 +195,7 @@
     if (!editor) return;
     closeMenu();
     const chain = editor.chain().focus();
-    if (!editor.isActive('orderedList')) chain.toggleOrderedList();
+    if (!listShows(editor.state, 'number')) chain.toggleOrderedList();
     chain.setOrderedListType(key).run();
   }
 

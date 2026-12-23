@@ -5,7 +5,7 @@ import type { Node as PMNode } from '@tiptap/pm/model';
 import type { Transaction } from '@tiptap/pm/state';
 import { headingStyleName } from '../../styles/styleSheet';
 import { MAX_HEADING_LEVEL } from '../../styles/headings';
-import { outlineIsEmpty, outlineLabel, type OutlineNumbering } from '../../styles/outlineNumbering';
+import { isBulletLabel, outlineIsEmpty, outlineLabel, type OutlineNumbering } from '../../styles/outlineNumbering';
 import { formatOrdinal } from '../../utils/orderedListTypes';
 import { sequenceFieldText } from './caption';
 import { MOVING } from './trackChanges';
@@ -77,9 +77,9 @@ export function inCellOrItem(doc: PMNode, pos: number): boolean {
  *
  * `label` is what the heading shows, prefix and suffix included; `parts` the bare
  * ordinal per level, which is what a reference "with no context" or "full context"
- * picks from.
+ * picks from. A bullet is no number: it stands in `bullet`, for a copy of the page only.
  */
-export type HeadingNumber = { parts: string[]; label: string };
+export type HeadingNumber = { parts: string[]; label: string; bullet?: string };
 
 export function headingNumbers(doc: PMNode, numbering: OutlineNumbering | null | undefined): Map<number, HeadingNumber> {
   const out = new Map<number, HeadingNumber>();
@@ -98,7 +98,8 @@ export function headingNumbers(doc: PMNode, numbering: OutlineNumbering | null |
       if (!at || at.format === 'none') continue;
       parts.push(formatOrdinal(counts[l - 1] ?? at.start, at.format));
     }
-    out.set(pos, { parts, label: outlineLabel(levels, level, counts, formatOrdinal) });
+    const label = outlineLabel(levels, level, counts, formatOrdinal);
+    out.set(pos, isBulletLabel(levels[level - 1]) ? { parts, label: '', bullet: label } : { parts, label });
     return false;
   });
   return out;

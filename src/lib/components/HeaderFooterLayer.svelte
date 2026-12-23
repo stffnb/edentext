@@ -6,7 +6,7 @@
   import { layOutZoneTabs, zoneDefaultStops } from '../editor/extensions/tabStops';
   import { FORCE_PAGE_RECALC, placeZoneFrames } from '../editor/extensions/pageBreaks';
   import { fitFrameOverhang, frameRoom, type FrameGeometry } from '../editor/extensions/paragraphFrame';
-  import { setPageLabels, zoneOpened } from '../editor/extensions/pageField';
+  import { setChapterStarts, setPageLabels, zoneOpened } from '../editor/extensions/pageField';
   import { zoneExtensions } from '../editor/extensions';
   import { scrollMarginBelowBar } from '../editor/extensions/overlay';
   import { StateStep, ZoneHistory } from '../editor/extensions/stateHistory';
@@ -721,6 +721,7 @@
   $effect(() => {
     const sheets = Array.from({ length: Math.max(1, numPages) }, (_, i) => i + 1);
     setPageLabels(sheets.map(pageLabel), sheets.map(pageNumberAt));
+    setChapterStarts(chapterStarts);
   });
 
   function chapterText(el: Element, page: number, zone: HfZone): string {

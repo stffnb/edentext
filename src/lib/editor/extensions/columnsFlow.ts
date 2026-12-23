@@ -11,7 +11,7 @@ import {
   readVerticalMargins, bandAt, noteReservesOf, FORCE_PAGE_RECALC, LAYOUT_ANSWER, isSplitPane, isPageless, isDraft, draftFragmentTop, blockDeco, isBlockDeco, repairDecos, decoMapping,
 } from './pageBreaks';
 import {
-  sameColumnsAttrs, columnsChain, COLUMNS_FIT_MARGIN_PX, MIN_TAIL_LINES, DEFAULT_LINE_PX, headFitPx, lineRects, lineAdvance,
+  sameColumnsAttrs, columnsChain, COLUMNS_FIT_MARGIN_PX, MIN_TAIL_LINES, DEFAULT_LINE_PX, headFitPx, lineRects, lineAdvance, opensPage,
   type LineRect,
 } from './columns';
 import { tabStopsKey } from './tabStops';
@@ -22,8 +22,8 @@ import { changedRanges } from '../changedRanges';
 import { balanceColumns, fillColumns, measureColumnBlocks, rowHeight, rowsTearInColumns, tablesWholeInColumns, ROW_LEAD_PX, headerRowsOf, tableRowEls, type ColumnPlan, type MeasuredBlock } from './columnFill';
 
 // Cross-page column flow: keeps a columns chain's fragmentation in sync with the
-// page grid (split an overflowing fragment at a block or line boundary, pull a
-// fragment with room back) via layout-only transactions that never enter undo history.
+// page grid (split an overflowing fragment at a block or line boundary and any before a
+// manual page break, pull a fragment with room back) via layout-only transactions that never enter undo history.
 
 const flowKey = new PluginKey<number>('columnsFlow');
 const FLOW_TX = 'columnsFlowTx';
@@ -555,14 +555,14 @@ export const ColumnsFlow = Extension.create({
             const el = editorView.nodeDOM(pos) as HTMLElement | null;
             const nextEl = editorView.nodeDOM(frags[i + 1].pos) as HTMLElement | null;
             const nextFirst = nextEl?.firstElementChild;
-            if (!el || !nextFirst || !el.classList.contains('columns-node')) continue;
+            if (!el || !nextFirst || opensPage(nextFirst) || !el.classList.contains('columns-node')) continue;
             const top = topWithin(el);
             if (Number.isNaN(top)) continue;
             const children = sectionBlocks(el);
             if (children.length !== node.childCount) continue;
             const continued = i > 0 && hasNextInChain(frags, i - 1);
             const band = continued ? landingBand(vm, top, editorView) : bandAt(vm, top, noteReservesOf(editorView));
-            const available = continued ? band.height : band.end - top - (parseFloat(getComputedStyle(el).paddingTop) || 0);
+            const available = (continued ? band.height : band.end - top) - (parseFloat(getComputedStyle(el).paddingTop) || 0);
             const count = Math.max(1, node.attrs.count as number);
             const spans = flowSpans(children, scale, available - SAFETY_PX);
             const used = (spans.end[spans.end.length - 1] ?? 0) / count;
@@ -632,12 +632,23 @@ export const ColumnsFlow = Extension.create({
               // Mid-move (pageBreaks hasn't repositioned it yet) — measure next pass. offsetTop
               // is whole px, the band's start is not.
               if (top < band.start - 1 || top >= band.end) continue;
-              // Less the space above a page break keeps on the section (pageBreaks.ts).
-              available = band.end - top - (parseFloat(getComputedStyle(el).paddingTop) || 0);
+              available = band.end - top;
             }
             const count = Math.max(1, node.attrs.count as number);
             const children = sectionBlocks(el);
             if (children.length !== node.childCount) continue;
+            // A manual page break ends the fragment; pageBreaks.ts moves on what it opens.
+            const broken = children.findIndex((c, j) => j > 0 && opensPage(c));
+            if (broken > 0) {
+              let at = pos + 1;
+              for (let j = 0; j < broken; j++) at += node.child(j).nodeSize;
+              dispatchFlow(editorView.state.tr.split(at, 1, [{ type: node.type, attrs: node.attrs }]));
+              done(true);
+              continue;
+            }
+            // Less the space above a page break keeps on the section (pageBreaks.ts).
+            const pad = parseFloat(getComputedStyle(el).paddingTop) || 0;
+            available -= pad;
             // The rendered box height is our own decoration, so overflow and room
             // are judged from the content itself (per-column share of the flow).
             const spans = flowSpans(children, scale, available - SAFETY_PX);
@@ -661,7 +672,7 @@ export const ColumnsFlow = Extension.create({
                 // fragment; at a page top pushing can't help — split the paragraph
                 // or table at a line or row boundary instead.
                 if (
-                  available >= band.height - 1 &&
+                  available + pad >= band.height - 1 &&
                   splitBlock(frags[i], children, 0, 0, available, count, scale, true)
                 ) {
                   done(false);
@@ -696,7 +707,7 @@ export const ColumnsFlow = Extension.create({
               const next = frags[i + 1];
               const nextEl = editorView.nodeDOM(next.pos) as HTMLElement | null;
               const nextFirst = nextEl?.firstElementChild;
-              if (!nextFirst) continue;
+              if (!nextFirst || opensPage(nextFirst)) continue;
               const joinPos = pos + node.nodeSize;
               if (splitAt.has(joinPos)) continue; // this budget split here; see splitAt
               const { headIsJoinPrev, need } = headNeed(node, next, nextFirst, count, scale);
@@ -1070,7 +1081,7 @@ export const ColumnsFlow = Extension.create({
               if (nextFirst) {
                 const { headIsJoinPrev, need: needPx } = headNeed(node, next, nextFirst, count, scale);
                 const roomPx = available - HYSTERESIS_PX - usedPerColumn;
-                join = { needPx: Math.round(needPx), headIsJoinPrev, roomPx: Math.round(roomPx), wouldJoin: usedPerColumn + needPx <= available - HYSTERESIS_PX };
+                join = { needPx: Math.round(needPx), headIsJoinPrev, roomPx: Math.round(roomPx), wouldJoin: !opensPage(nextFirst) && usedPerColumn + needPx <= available - HYSTERESIS_PX };
               }
             }
             out.push({

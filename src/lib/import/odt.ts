@@ -23,7 +23,7 @@ import { inHeadingFamily, isProductStyle } from '../styles/productStyles';
 import { HEADING_STYLE_OVERRIDES, MAX_HEADING_LEVEL } from '../styles/headings';
 import { isAllowedUri } from '@tiptap/extension-link';
 import { builtinStyleSheet, DEFAULT_STYLE, HEADING_PARENT, lineMarkAttrs, lineValue, screenFontName, styleLine, type ParaProps, type Style, type StyleLine, type StyleSheet, type TextProps } from '../styles/styleSheet';
-import { DEFAULT_OUTLINE_LEVEL, MAX_OUTLINE_LEVELS, showsLabel, type OutlineLevel, type OutlineNumbering } from '../styles/outlineNumbering';
+import { chainLook, bulletLabel, DEFAULT_OUTLINE_LEVEL, MAX_OUTLINE_LEVELS, showsLabel, type OutlineLevel, type OutlineNumbering } from '../styles/outlineNumbering';
 import { clampListLevels, LIST_LEVEL_STEP_CM, MAX_LIST_LEVELS, type ListLevelStyle, type ListStyle } from '../styles/listStyles';
 import { HEADER_SHADE } from '../editor/extensions/tableHeaderRow';
 import { asLevel, asPictureBorder, asPictureOpacity } from '../utils/pictureLook';
@@ -37,7 +37,7 @@ import {
   TABLE_REGIONS, builtinTableStyles, parseTableLook, resolveTableCell, tableLookAttr,
   type TableLook, type TableRegion,
 } from '../styles/tableStyles';
-import { chainTopAttrs, knownNumFormat, listStart, NO_NUMBER, numAffixAttrs, odfFixedLabel, odfNumFormatOf, orderedTypeFromFormat, orderedTypeAttrAt, childCycle, ROOT_ORDERED_CYCLE, type OrderedCycle, type OrderedListType } from '../utils/orderedListTypes';
+import { chainLevels, chainOf, chainOfFormat, chainTopAttrs, ownChain, knownNumFormat, listStart, NO_NUMBER, numAffixAttrs, odfFixedLabel, odfNumFormatOf, orderedTypeFromFormat, orderedTypeAttrAt, childCycle, ROOT_ORDERED_CYCLE, type OrderedCycle, type OrderedListType } from '../utils/orderedListTypes';
 import { bulletCharAttr, bulletCharFromOdf } from '../utils/bulletListTypes';
 import { pictureBulletAttr, type PictureBullet } from '../utils/pictureBullet';
 import { docxPicture, matchFormat, toDateValue, type Token } from '../utils/dateTime';
@@ -57,7 +57,7 @@ import { PX_PER_CM, cmToPx, type PageMargins } from '../storage/pageMargins';
 import type { Orientation } from '../storage/pageOrientation';
 import type { RecordLock } from '../storage/trackChanges.svelte';
 import type { EditRestriction, RestrictionMode } from '../storage/editRestriction.svelte';
-import type { SpacingModel } from '../storage/spacingModel';
+import type { SpacingAtPageStart, SpacingModel } from '../storage/spacingModel';
 import { pageDimsCm, type PageFormat } from '../storage/pageFormat';
 import { isWordAttrs } from '../storage/docxProtection';
 import { codeForTag, LANG_ATTRS, NO_LANGUAGE, type DocumentLanguage } from '../storage/documentLanguage';
@@ -150,7 +150,7 @@ export interface OdtImportResult {
   // How the space between two blocks is measured; 'max' only where the file says so
   // (settings.xml AddParaTableSpacing=false, what LibreOffice writes for a Word import).
   spacingModel: SpacingModel;
-  spacingAtPageStart: boolean;
+  spacingAtPageStart: SpacingAtPageStart;
   // Zone docs in the zoneExtensions schema; null = no zone.
   header: HfDoc;
   footer: HfDoc;
@@ -250,8 +250,6 @@ type Ctx = {
   // The document's direction, its first section's: a block running the same way is not
   // formatted, so only one that differs carries a `dir` attr, whatever its section's.
   pageRtl: boolean;
-  // LibreOffice's Word 2013 layout (TabOverSpacing without TabOverMargin, settings.xml).
-  breakDropsSpace: boolean;
   // settings.xml MinRowHeightInclBorder: a row height leaves the margins and a minimum
   // row's top border out, the editor's model; without it the height includes them.
   rowHeightInclBorder: boolean;
@@ -1567,7 +1565,7 @@ export function importOdt(bytes: Uint8Array, convertedImages: ConvertedImages = 
   resolver.pageRtl = geo?.rtl ?? false;
   resolver.physicalEdges = odfPhysicalEdges(files);
   const contentWidthCm = contentWidthOf(geo);
-  const ctx: Ctx = { resolver, styleNames, usedStyles: new Set(), charStyleNames, usedCharStyles: new Set(), usedListStyles: new Set(), listEnds: new Map(), styleStarts: new Map(), warnings, seqRefNames: sequenceRefNames(body), fieldDecls: fieldDecls(body), userVars: userFieldValues(body), files, imageCache: new Map(), convertedImages, contentWidthCm, docContentWidthCm: contentWidthCm, leftMarginCm: geo?.margins.left ?? 0, ...heightsOf(geo), pageRtl: geo?.rtl ?? false, breakDropsSpace: odfBreakDropsSpace(files), rowHeightInclBorder: /MinRowHeightInclBorder"[^>]*>true</.test(files['settings.xml'] ? strFromU8(files['settings.xml']) : ''), wrapSmall: /SurroundTextWrapSmall"[^>]*>true</.test(files['settings.xml'] ? strFromU8(files['settings.xml']) : ''), markerStyles: odfMarkerStyles(files), masterPages: [], leadingMaster: masters.leading ?? 'Standard', masterPageStarts: [], sectionOpeners: [], bodyBlocks: 0, openBookmarks: new Map(), pointBookmarks: new Set(), openComments: new Map(), commentReplies: odfCommentReplies(body), revisions: odfRevisions(body), openInsertions: new Map(), openFormats: new Map(), notes: [], foldMarks: false };
+  const ctx: Ctx = { resolver, styleNames, usedStyles: new Set(), charStyleNames, usedCharStyles: new Set(), usedListStyles: new Set(), listEnds: new Map(), styleStarts: new Map(), warnings, seqRefNames: sequenceRefNames(body), fieldDecls: fieldDecls(body), userVars: userFieldValues(body), files, imageCache: new Map(), convertedImages, contentWidthCm, docContentWidthCm: contentWidthCm, leftMarginCm: geo?.margins.left ?? 0, ...heightsOf(geo), pageRtl: geo?.rtl ?? false, rowHeightInclBorder: /MinRowHeightInclBorder"[^>]*>true</.test(files['settings.xml'] ? strFromU8(files['settings.xml']) : ''), wrapSmall: /SurroundTextWrapSmall"[^>]*>true</.test(files['settings.xml'] ? strFromU8(files['settings.xml']) : ''), markerStyles: odfMarkerStyles(files), masterPages: [], leadingMaster: masters.leading ?? 'Standard', masterPageStarts: [], sectionOpeners: [], bodyBlocks: 0, openBookmarks: new Map(), pointBookmarks: new Set(), openComments: new Map(), commentReplies: odfCommentReplies(body), revisions: odfRevisions(body), openInsertions: new Map(), openFormats: new Map(), notes: [], foldMarks: false };
   // Whole-document columns declared on the page layout instead of a
   // text:section: the body's wrappable runs are wrapped the way a section's would be.
   const pageCols = resolver.pageColumns();
@@ -1665,7 +1663,7 @@ export function importOdt(bytes: Uint8Array, convertedImages: ConvertedImages = 
     pageNumbering: { format: docNumFormat, start: odfPageNumberStart(resolver, body) },
     tabIntervalCm: resolver.defaultTabInterval(),
     spacingModel: odfSpacingModel(files),
-    spacingAtPageStart: odfSpacingAtPageStart(files),
+    spacingAtPageStart: odfSpacingAtPageStart(files) && (odfBreakDropsSpace(files) ? 'sections' : true),
     balanceSpaces: /BalanceSpacesAndIdeographicSpaces"[^>]*>true</.test(files['settings.xml'] ? strFromU8(files['settings.xml']) : ''),
     justifyShrink: /JustifyLinesWithShrinking"[^>]*>true</.test(files['settings.xml'] ? strFromU8(files['settings.xml']) : ''),
     justifyBeforeBreak: !/DoNotJustifyLinesWithManualBreak"[^>]*>true</.test(files['settings.xml'] ? strFromU8(files['settings.xml']) : ''),
@@ -2831,6 +2829,8 @@ function collectStyleSheet(resolver: StyleResolver, ctx: Ctx): StyleSheet {
 
 const labelledLevel = (def: Element | null | undefined): boolean => !!def && !!(knownNumFormat(odfNumFormatOf(def)) || odfFixedLabel(def));
 
+const isBulletLevel = (def: Element | null | undefined): boolean => def?.localName === 'list-level-style-bullet' && def.getAttributeNS(NS.text, 'bullet-char') !== '';
+
 // The definition numbering the headings of each level, level 1 first: the outline style's,
 // or where that shows no label, the level of the list style most of these headings stand
 // in — LibreOffice writes a DOCX numbering its heading styles or headings name so.
@@ -2853,12 +2853,14 @@ function readChapterLevels(resolver: StyleResolver, body: Element): (Element | n
       name ||= top.getAttributeNS(NS.text, 'style-name');
     }
     if (!top || !name || !/^(text|section|index-body)$/.test(top.parentElement?.localName ?? '') || !headingLeaves(top)) continue;
-    if (!isChapterList(top, resolver)) {
+    const own = !isChapterList(top, resolver);
+    if (own) {
       if (!chains.has(name)) chains.set(name, isHeadingChain(name, body, resolver));
       if (!chains.get(name) || depth !== level) continue;
     }
     const def = listLevelDef(resolver.listStyle(name), depth);
-    if (def?.localName !== 'list-level-style-number' || !labelledLevel(def)) continue;
+    // A bullet counts only from the heading style's list: one of the heading's own is a list.
+    if (!def || !(def.localName === 'list-level-style-number' ? labelledLevel(def) : !own && isBulletLevel(def))) continue;
     at.numbered++;
     at.def ??= def;
   }
@@ -2874,6 +2876,13 @@ function isHeadingChain(name: string, body: Element, resolver: StyleResolver): b
     && !Array.from(l.getElementsByTagNameNS(NS.text, 'list-item')).some((item) => item.hasAttributeNS(NS.text, 'start-value')));
 }
 
+// The levels a numbered level shows: LibreOffice's list format names them, the standard
+// counts the last ones (text:display-levels).
+function shownChain(def: Element, level: number): string {
+  const count = Math.max(1, parseInt(def.getAttributeNS(NS.text, 'display-levels') ?? '1', 10) || 1);
+  return ownChain(chainOfFormat(def.getAttributeNS(NS.loext, 'num-list-format')), level) ?? chainOf(Math.max(1, level - count + 1), level);
+}
+
 // The levels' definitions → the chapter-numbering definition, level 1 first. A level the
 // file leaves out is unnumbered, which is how both products switch one off.
 function outlineFromOdf(levels: (Element | null)[], ctx: Ctx): OutlineNumbering | null {
@@ -2882,7 +2891,8 @@ function outlineFromOdf(levels: (Element | null)[], ctx: Ctx): OutlineNumbering 
   for (let level = 1; level <= MAX_OUTLINE_LEVELS; level++) {
     const def = levels[level - 1];
     const format = def ? knownNumFormat(odfNumFormatOf(def)) : null;
-    const fixed = def ? odfFixedLabel(def) : null;
+    const sign = def && isBulletLevel(def) ? bulletCharFromOdf(def.getAttributeNS(NS.text, 'bullet-char'), listLevelFontName(def, ctx.resolver)) ?? '•' : null;
+    const fixed = sign ?? (def ? odfFixedLabel(def) : null);
     const geometry = def ? outlineLevelGeometry(def) : null;
     // A level without a label still sets where its heading stands.
     if (!def || !geometry || (!format && !fixed && (fixed == null || !Object.keys(geometry.pos).length))) {
@@ -2897,11 +2907,11 @@ function outlineFromOdf(levels: (Element | null)[], ctx: Ctx): OutlineNumbering 
       format: format ?? 'none',
       prefix: fixed?.trimEnd() ?? def.getAttributeNS(NS.style, 'num-prefix') ?? '',
       suffix: (fixed?.slice(fixed.trimEnd().length) ?? def.getAttributeNS(NS.style, 'num-suffix') ?? '') + geometry.pad,
-      displayLevels: fixed != null ? 0 : Math.max(1, parseInt(def.getAttributeNS(NS.text, 'display-levels') ?? '1', 10) || 1),
+      ...(fixed != null ? { displayLevels: 0 } : chainLook(shownChain(def, level), level, out)),
       start: Math.max(0, listStart(parseInt(def.getAttributeNS(NS.text, 'start-value') ?? '1', 10))),
       ...(def.getAttributeNS(NS.loext, 'is-legal') === 'true' ? { legal: true } : {}),
       ...(name ? { charStyle: name } : {}),
-      ...(labelText && Object.keys(labelText).length ? { labelText } : {}),
+      ...(sign ? bulletLabel(sign, labelText) : labelText && Object.keys(labelText).length ? { labelText } : {}),
       ...geometry.pos,
     });
   }
@@ -2965,7 +2975,7 @@ function listStyleFromOdf(name: string, el: Element, builtin?: boolean, resolver
       level.numType = NO_NUMBER;
       if (fixed) level.numPrefix = fixed;
     } else if (ordered) {
-      if (parseInt(def.getAttributeNS(NS.text, 'display-levels') ?? '1', 10) > 1) multilevel = true;
+      if (chainLevels(shownChain(def, d)).length > 1) multilevel = true;
       const key = orderedTypeFromFormat(odfNumFormatOf(def), def.getAttributeNS(NS.style, 'num-suffix'));
       level.numType = key === 'multilevel' ? 'decimal' : key;
       if (key !== 'multilevel') Object.assign(level, affixes(def, key));
@@ -2980,8 +2990,11 @@ function listStyleFromOdf(name: string, el: Element, builtin?: boolean, resolver
   // A chain shows digits at every level, so its label text is held against theirs.
   if (multilevel) levels.forEach((level, i) => {
     if (level.kind !== 'number' || level.numType === NO_NUMBER) return;
+    const def = listLevelDef(el, i + 1)!, shown = shownChain(def, i + 1);
+    if (shown !== chainOf(1, i + 1)) level.numChain = shown;
+    if (i && chainLevels(shown).length < 2) return;
     delete level.numSuffix;
-    Object.assign(level, affixes(listLevelDef(el, i + 1)!, 'decimal'));
+    Object.assign(level, affixes(def, 'decimal'));
   });
   const style: ListStyle = { name, levels };
   if (builtin) style.builtin = true;
@@ -3078,11 +3091,6 @@ function convertParaLike(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault =
   }
   paraProps = resolver.blockParaProps(styleName);
   const attrs = blockAttrs(paraProps, baseTextProps, defaults, kind, resolver);
-  // A paragraph breaking itself onto a page under LibreOffice's Word 2013 layout opens it
-  // without its space above (probed; a master page or the first page keeps it). It always
-  // sits there: a 0.
-  if (attrs.breakBefore === 'page' && !master && kind === 'body' && ctx.bodyBlocks > 0 && ctx.breakDropsSpace
-    && (lengthToPt(paraProps['fo:margin-top']) ?? 0) > 0) attrs.spaceBefore = 0;
   // A body block keeps the flag where it differs from its style's, drawn by paragraphStyle.ts
   // between body siblings; beside a list item, and anywhere else, where the block carries no
   // style name, the rule resolves into its spacing.
@@ -4760,16 +4768,17 @@ function convertList(el: Element, ctx: Ctx, inheritedStyleName: string | null, d
   const levelDef = listLevelDef(ctx.resolver.listStyle(styleName), depth);
   const fixed = noNumberLabel(levelDef);
   const ordered = levelDef?.localName === 'list-level-style-number' || fixed != null;
-  const displayLevels = fixed != null ? 1 : parseInt(levelDef?.getAttributeNS(NS.text, 'display-levels') ?? '1', 10);
+  const shown = ordered && fixed == null ? shownChain(levelDef!, depth) : null;
+  const displayLevels = shown ? chainLevels(shown).length : 1;
   // A multilevel top shows plain numbers itself — detect it from its level-2 def.
   const isMultilevelTop = ordered && depth === 1 && chainBelowTop(ctx.resolver.listStyle(styleName));
   // A level without a number leaves the levels below it in the chain.
-  const inChain = ordered && (isMultilevelTop || displayLevels > 1 || (fixed != null && govMultilevel));
+  const inChain = ordered && (isMultilevelTop || (govMultilevel && (displayLevels > 1 || fixed != null)));
   // This list's rendered numbering re-anchors its children's default cycle (slot + suffix).
-  const renderedKey: OrderedListType | null = fixed != null ? NO_NUMBER : ordered && !inChain
+  const renderedKey: OrderedListType | null = fixed != null ? NO_NUMBER : ordered && !isMultilevelTop && displayLevels < 2
     ? orderedTypeFromFormat(odfNumFormatOf(levelDef!), levelDef!.getAttributeNS(NS.style, 'num-suffix'))
     : null;
-  const childBaseCycle = childCycle(baseCycle, inChain ? 'multilevel' : renderedKey, ordered);
+  const childBaseCycle = childCycle(baseCycle, inChain || displayLevels > 1 ? 'multilevel' : renderedKey, ordered);
 
   const items: Node[] = [];
   let start: number | null = null;
@@ -4877,6 +4886,7 @@ function convertList(el: Element, ctx: Ctx, inheritedStyleName: string | null, d
   } else if (displayLevels > 1) {
     listStyleType = null; // chain member — the multilevel top carries the attr
     if (!named) chain = numAffixAttrs('decimal', levelDef!.getAttributeNS(NS.style, 'num-prefix'), levelDef!.getAttributeNS(NS.style, 'num-suffix') ?? '');
+    if (!named && !(govMultilevel && shown === chainOf(1, depth))) chain.numChain = shown!;
   } else {
     const key = renderedKey!;
     // Explicit styles inside a chain stay explicit; elsewhere the cycle default

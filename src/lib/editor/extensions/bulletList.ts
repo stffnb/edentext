@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
 import BulletListBase from '@tiptap/extension-bullet-list';
-import { keepingListBelow } from './listStyle';
+import { listLevelAt, matchShownKind, toggleShown } from './listStyle';
 import { bulletCharAttr } from '../../utils/bulletListTypes';
 import { inNote } from './notes';
 import { pictureBulletAttr, type PictureBullet } from '../../utils/pictureBullet';
@@ -70,18 +70,23 @@ export const BulletList = BulletListBase.extend({
       ...parent,
       // A note holds its inline content without a paragraph, so there is nothing to wrap:
       // ProseMirror would fit the note itself into the list and lose its text.
-      toggleBulletList: () => (props) => !inNote(props.state) && keepingListBelow(props, () => parent!.toggleBulletList!()(props)),
+      toggleBulletList: () => (props) => !inNote(props.state) && toggleShown(props, 'bullet', () => parent!.toggleBulletList!()(props)),
       // setNodeMarkup on exactly the innermost list: updateAttributes would also
       // rewrite every ancestor bulletList (it visits all nodes across the range).
       setBulletChar:
         (char) =>
         ({ state, tr, dispatch }) => {
+          matchShownKind(state, tr);
+          const at = listLevelAt(state);
           const { $from } = state.selection;
           for (let d = $from.depth; d > 0; d--) {
             const node = $from.node(d);
             if (node.type.name !== this.name) continue;
+            // Under a named style the level's own char is the default, any other is stated.
+            const level = $from.before(d) === at?.pos ? at.style?.levels[at.depth - 1] : null;
             // Suppress the char when it matches the default cycle at this depth.
-            const value = bulletCharAttr(char, countListDepth($from, d));
+            const value = !level || !char ? bulletCharAttr(char, countListDepth($from, d))
+              : level.kind === 'bullet' && (level.bulletChar ?? '•') === char ? null : char;
             if (dispatch) {
               tr.setNodeMarkup($from.before(d), undefined, { ...node.attrs, bulletChar: value, bulletImage: null });
             }
@@ -92,6 +97,7 @@ export const BulletList = BulletListBase.extend({
       setBulletImage:
         (pic) =>
         ({ state, tr, dispatch }) => {
+          matchShownKind(state, tr);
           const { $from } = state.selection;
           for (let d = $from.depth; d > 0; d--) {
             const node = $from.node(d);

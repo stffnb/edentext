@@ -19,10 +19,11 @@ import { paraHides, runHidden } from '../editor/extensions/hiddenText';
 import { fillEmphasis, wrapEmphasis } from '../editor/extensions/emphasisMarks';
 import { blockText } from '../editor/extensions/outline';
 import { columnPercents } from '../editor/extensions/tableView';
-import { effectiveOrderedDef, formatOrdinal } from '../utils/orderedListTypes';
+import { columnSetup, opensPage } from '../editor/extensions/columns';
+import { chainParts, effectiveOrderedDef, formatOrdinal } from '../utils/orderedListTypes';
 import { defaultBulletChar } from '../utils/bulletListTypes';
 import { styleSheet } from '../styles/sheet.svelte';
-import { outlineLabel, showsLabel } from '../styles/outlineNumbering';
+import { isBulletLabel, outlineLabel, showsLabel } from '../styles/outlineNumbering';
 import { deriveFilename } from '../storage/documentName';
 import { featureFace } from '../fonts/fontFeatureSupport';
 import { desktopPrintToPdf } from '../storage/desktopFiles';
@@ -33,7 +34,7 @@ import { bakeFormulas } from './formulaPicture';
 import { addTextLayer, type TextRun } from './pdfTextLayer';
 import { addPdfNavigation, type PdfInfo, type PdfLink, type PdfOutlineItem, type PdfSpot } from './pdfNav';
 import type { PageDecor } from '../storage/pageDecor';
-import { NUMBERS_CSS, keepShortBlocks, placeLineNumbers, takeNeighbourLooks } from './printNumbers';
+import { NUMBERS_CSS, keepShortBlocks, placeLineNumbers, takeBreakSpaces, takeNeighbourLooks } from './printNumbers';
 import { NOTES_CSS, numberNotes, placeNotes } from './printNotes';
 import { DECOR_CSS, decorBox, type PageLook } from './printDecor';
 import { placeTabs } from './printTabs';
@@ -239,11 +240,13 @@ function listMarkerGlyph(li: HTMLElement, root: HTMLElement): string {
   if (parent.tagName === 'OL') {
     if (parent.getAttribute('data-eff-list-style') === 'multilevel') {
       // The numbered levels it stands in, as listStyle.ts chains them: a cell or box starts anew.
-      const chain: number[] = [];
+      const chain: (number | null)[] = [];
       for (let e: HTMLElement | null = li; e?.tagName === 'LI'; e = e.parentElement?.parentElement ?? null) {
-        if (e.parentElement?.hasAttribute('data-level-counter')) chain.unshift(liOrdinal(e));
+        chain.unshift(e.parentElement?.hasAttribute('data-level-counter') ? liOrdinal(e) : null);
       }
-      return (parent.getAttribute('data-num-prefix') ?? '') + chain.join('.') + (parent.getAttribute('data-num-suffix') ?? '.');
+      const shown = parent.getAttribute('data-level-text');
+      const numbers = shown ? chainParts<number>(shown, (n) => chain[n - 1]).join('') : chain.filter((n) => n != null).join('.');
+      return (parent.getAttribute('data-num-prefix') ?? '') + numbers + (parent.getAttribute('data-num-suffix') ?? '.');
     }
     let olDepth = 0;
     for (let e: HTMLElement | null = parent; e && e !== root; e = e.parentElement) {
@@ -306,9 +309,12 @@ function materializeOutlineLabels(root: HTMLElement): void {
   const counts: number[] = [];
   const heads = root.querySelectorAll<HTMLElement>(`.tiptap :is(${Array.from({ length: 10 }, (_, i) => `h${i + 1}`).join(', ')})`);
   for (const h of Array.from(heads)) {
-    if (h.closest('td, th, li, .frame-node')) continue;
-    const level = Number(h.tagName.slice(1));
-    if (!showsLabel(levels[level - 1])) continue;
+    const level = Number(h.tagName.slice(1)), own = levels[level - 1];
+    if (!showsLabel(own) || h.closest('li')) continue;
+    if (h.closest('td, th, .frame-node')) {
+      if (isBulletLabel(own)) h.style.setProperty('--pdf-outline', JSON.stringify(own.prefix + own.suffix));
+      continue;
+    }
     counts[level - 1] = (counts[level - 1] ?? (levels[level - 1].start ?? 1) - 1) + 1;
     for (let d = level; d < levels.length; d++) counts[d] = (levels[d]?.start ?? 1) - 1;
     const label = outlineLabel(levels, level, counts, formatOrdinal).replace(/ /g, '\u00a0');
@@ -1079,7 +1085,7 @@ function weightsFromRow(row: Json): (number | null)[] {
 // breaks the paragraph open around it, so the text after the box would print as a
 // paragraph of its own. Give each box a paragraph of its own first — the split then
 // leaves the box a block between two whole paragraphs, which is how it prints. A stand-in
-// (`BOX_SPOT`) keeps its place in the line, where a wrapped box goes back (`placeFrames`).
+// (`BOX_SPOT`) keeps its place in the line, where the box goes back (`placeFrames`).
 export function hoistTextBoxes(json: Json): Json {
   const walk = (node: Json): Json => {
     if (!node?.content?.length) return node;
@@ -1114,7 +1120,7 @@ function bakeStyleHidden(n: Json): Json {
   return n.content ? { ...n, content: n.content.map(bakeStyleHidden) } : n;
 }
 
-// `spots` keeps each wrapped box's stand-in, for `placeFrames` to take.
+// `spots` keeps each box's stand-in, for `placeFrames` to take.
 export function buildBodyHtml(json: Json, sheet: StyleSheet = styleSheet(), spots = false): string {
   const host = document.createElement('div');
   // A group prints as its members placed on their own, as the static page has no group view.
@@ -1164,7 +1170,7 @@ export function buildBodyHtml(json: Json, sheet: StyleSheet = styleSheet(), spot
   host.querySelectorAll('p, h1, h2, h3, h4, h5').forEach((el) => {
     if (!el.firstChild) el.appendChild(document.createElement('br'));
   });
-  dropBoxSpots(host, spots);
+  if (!spots) dropBoxSpots(host);
   printTargets(host);
   return host.innerHTML;
 }
@@ -1200,8 +1206,7 @@ function drawnShapes(host: HTMLElement): void {
   if (live.length !== boxes.length) return;
   boxes.forEach((box, i) => {
     const layers = Array.from(live[i].querySelectorAll(':scope > .textbox-rotor > :is(.textbox-outline, .textbox-line, .textbox-warp)'));
-    if (!layers.length) return;
-    box.style.position ||= 'relative';
+    if (layers.length) box.style.position ||= 'relative';
     // A line has no text and is no higher than it is drawn.
     if (live[i].classList.contains('textbox-is-line')) {
       box.replaceChildren();
@@ -1214,8 +1219,14 @@ function drawnShapes(host: HTMLElement): void {
     if (rotor && content?.style.padding) {
       const r = rotor.getBoundingClientRect(), c = content.getBoundingClientRect(), k = r.width / (rotor.offsetWidth || r.width) || 1;
       const cs = getComputedStyle(content);
-      const side = (outer: number, inner: number, pad: string) => `${Math.max(0, Math.round(Math.abs(inner - outer) / k + parseFloat(pad)))}px`;
+      const side = (outer: number, inner: number, pad: string) => `${Math.max(0, Math.round(Math.abs(inner - outer) / k - rotor.clientLeft + parseFloat(pad)))}px`;
       box.style.padding = [side(r.top, c.top, cs.paddingTop), side(r.right, c.right, cs.paddingRight), side(r.bottom, c.bottom, cs.paddingBottom), side(r.left, c.left, cs.paddingLeft)].join(' ');
+    }
+    // Vertical text runs down the height its box has on the page.
+    if (rotor && content?.style.writingMode) {
+      box.style.writingMode = content.style.writingMode;
+      box.style.boxSizing = 'border-box';
+      box.style.height = `${rotor.offsetHeight}px`;
     }
     if (layers.some((l) => l.classList.contains('textbox-warp'))) {
       for (const c of Array.from(box.children) as HTMLElement[]) c.style.opacity = '0';
@@ -1373,6 +1384,16 @@ function pageRules(o: PrintPdfOptions, zones: Map<string, DrawnZone>, section: n
   ].join('\n');
 }
 
+// Marks each columns fragment a manual page break opens (columnsFlow.ts), `goesOn` where it
+// goes on with the section before it.
+function markColumnBreaks(host: HTMLElement): void {
+  for (const el of Array.from(host.querySelectorAll<HTMLElement>(':scope > .columns-node'))) {
+    if (!opensPage(el.firstElementChild)) continue;
+    el.dataset.opensPage = '';
+    if (columnSetup(el) === columnSetup(el.previousElementSibling)) el.dataset.goesOn = '';
+  }
+}
+
 const breaksPage = (head: HTMLElement, el: HTMLElement) => head.dataset.pageBreakBefore === 'page' || el.dataset.pageBreakBefore === 'page';
 
 // The paper and margins of a section's pages, as a key.
@@ -1465,9 +1486,11 @@ const TEXT_CSS = `/* generateHTML drops TipTap's .tableWrapper; mirror its (zero
 .paper .tiptap [data-widow-control="false"] { orphans: 1; widows: 1; }
 .paper .tiptap [data-color] { color: var(--font-color, currentColor) !important; }
 /* Manual page break (breakBefore) → native page break; never on the first block (no blank leading page).
-   As on the page, a list item takes one too, and a columns section from its first block alone. */
+   As on the page, a list item takes one too, and in a columns section the fragment it opens;
+   the one before it fills its columns in turn, as only a section's end balances them. */
 .paper .tiptap > [data-page-break-before], .paper .tiptap li > [data-page-break-before]:not(td *, th *, .columns-node *, [data-textbox] *),
-.paper .tiptap > .columns-node:has(> [data-page-break-before='page']:first-child) { break-before: page; }
+.paper .tiptap > [data-opens-page] { break-before: page; }
+.paper .tiptap > .columns-node:has(+ [data-goes-on]) { column-fill: auto; }
 .paper .tiptap > :is([data-page-break-before], .columns-node):first-child { break-before: auto; }
 /* A heading, and any block set to, keeps with the next one. */
 .paper .tiptap :is(h1, h2, h3, h4, h5, [data-keep-next="true"]):not([data-keep-next="false"], td *, th *, .columns-node *, [data-textbox] *) { break-after: avoid; }
@@ -1564,6 +1587,8 @@ async function printHtml(opts: PrintPdfOptions): Promise<{ html: string; title: 
   // rebuilds the review markup from the marks the document itself carries.
   const host = document.createElement('div');
   host.innerHTML = buildBodyHtml(o.json, styleSheet(), true);
+  markColumnBreaks(host);
+  takeBreakSpaces(host);
   drawnShapes(host);
   takePageFields(host);
   takeNeighbourLooks(host);

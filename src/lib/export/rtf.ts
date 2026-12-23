@@ -16,6 +16,7 @@ import { HEADING_FONT, HEADING_STYLE_OVERRIDES } from '../styles/headings';
 import { headerRowCount } from '../utils/headerRows';
 import { keptPictureFor, svgToPngDataUrl } from '../import/imageFormats';
 import { DEFAULT_DATE_FORMAT, DEFAULT_TIME_FORMAT, docxPicture, findFormat } from '../utils/dateTime';
+import { chainOf, chainParts } from '../utils/orderedListTypes';
 import { besideBox, countedLists, itemPlaces, joinedColumns, leafShown, innerListPlace, listLabel, listLevelLook, topListPlace, type ListLevelLook, type ListPlace } from './textExport';
 import { parseBorderAttr } from '../editor/extensions/tableCellBorders';
 import { DEFAULT_CELL_PADDING, parseCellPadding } from '../editor/extensions/tableCellPadding';
@@ -787,14 +788,14 @@ class RtfWriter {
     };
     const root = topListPlace(top, this.sheet);
     walk(top, root);
-    const look = ({ start: _s, parents, ...l }: ListLevel) => JSON.stringify({ ...l, parents: parents.length });
+    const look = ({ start: _s, outer: _o, parents, ...l }: ListLevel) => JSON.stringify({ ...l, parents: parents.length });
     if (before && levels.every((l, d) => !l || !before.reached[d] || look(l) === look(before.levels[d]))) {
       levels.forEach((l, d) => { if (l && !before.reached[d]) { before.levels[d] = l; before.reached[d] = true; } });
       return before;
     }
     const reached = levels.map(Boolean);
     // Levels no list reaches take the style's, else the editor's own.
-    const plain = top.type.create({ ...top.attrs, start: null, listStyleType: null, chainTop: null, numPrefix: null, numSuffix: null, bulletChar: null, indent: null, hanging: null });
+    const plain = top.type.create({ ...top.attrs, start: null, listStyleType: null, chainTop: null, numChain: null, numPrefix: null, numSuffix: null, bulletChar: null, indent: null, hanging: null });
     let at = root;
     for (let d = 0; d < 9; d++) {
       levels[d] ??= listLevelLook(plain, { ...at, outerCm: d ? levels[d - 1]!.marginCm : 0 });
@@ -817,11 +818,13 @@ class RtfWriter {
       const nfc = l.numFormat ? NFC[l.numFormat] ?? 0 : l.chain ? 0 : 255;
       const suffix = l.suffix === '、' ? '.' : l.suffix;
       // The levels the label shows, a dot between them.
-      const shown = !l.numFormat ? [] : l.parents.length ? Array.from({ length: d + 1 }, (_, k) => k) : [d];
-      const numbers = shown.map((k) => hex(k)).join('.');
-      const at = shown.map((_, k) => hex(l.prefix.length + 1 + 2 * k)).join('');
+      const text = !l.numFormat ? [] : chainParts<number[]>(l.numChain ?? chainOf(l.parents.length ? 1 : d + 1, d + 1), (n) => [n - 1]);
+      const shown = text.filter((p) => typeof p !== 'string');
+      const numbers = text.map((p) => (typeof p === 'string' ? rtfText(p) : hex(p[0]))).join('');
+      let size = 0;
+      const at = text.map((p) => { size += typeof p === 'string' ? p.length : 1; return typeof p === 'string' ? '' : hex(l.prefix.length + size); }).join('');
       const legal = shown.length > 1 && all[0].numFormat && all[0].numFormat !== '1' ? '\\levellegal1' : '';
-      const len = hex(l.prefix.length + Math.max(0, 2 * shown.length - 1) + suffix.length);
+      const len = hex(l.prefix.length + size + suffix.length);
       return `{\\listlevel\\levelnfc${nfc}\\levelnfcn${nfc}\\leveljc0\\leveljcn0\\levelfollow0\\levelstartat${l.start}{\\leveltext${len}${rtfText(l.prefix)}${numbers}${rtfText(suffix)};}{\\levelnumbers${at};}${legal}${li}}`;
     };
     const defs = this.lists.map((l) => `{\\list\\listtemplateid${l.id}\\listhybrid${l.levels.map(level).join('')}{\\listname ;}\\listid${l.id}}`);

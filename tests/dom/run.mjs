@@ -19,7 +19,7 @@ import { clipboardUi } from './clipboardUi.mjs';
 import { quickPartsUi } from './quickPartsUi.mjs';
 import { sweepValues } from './values.mjs';
 import { checkRasterPdf, checkRtfFormulaPicture, checkVectorBreaks, checkVectorDecor, checkVectorFrames, checkVectorNotes, checkVectorNumbers, checkVectorPage, checkVectorWidth, checkVectorZones } from './rasterPdf.mjs';
-import { checkColumnFill, checkColumnTables, checkSpanAcrossPages } from './columnFill.mjs';
+import { checkColumnFill, checkColumnPageBreak, checkColumnTables, checkSpanAcrossPages } from './columnFill.mjs';
 import { checkCaretReveal, checkScrollAnchor } from './caretReveal.mjs';
 import { fontFeaturesUi } from './fontFeaturesUi.mjs';
 import { listStartUi } from './listStartUi.mjs';
@@ -1307,6 +1307,7 @@ try {
     await page.evaluate((d) => {
       localStorage.setItem('edentext-doc', JSON.stringify(d));
       localStorage.setItem('edentext-spacing-model', 'max');
+      localStorage.removeItem('edentext-spacing-at-page-start'); // a DOCX opened before leaves its own
     }, { type: 'doc', content: [{ type: 'paragraph', attrs: { spaceAfter: 6 }, content: [words('first page')] },
       { type: 'paragraph', attrs: { breakBefore: 'page', spaceBefore: 24 }, content: [words('spaced page')] }] });
     await page.reload({ waitUntil: 'load' });
@@ -4434,6 +4435,7 @@ try {
     await page.reload({ waitUntil: 'load' });
     await page.waitForSelector('.tiptap');
     await checkColumnFill({ page, check });
+    await checkColumnPageBreak({ page, check });
     await page.goto(`http://localhost:${PORT}/`, { waitUntil: 'load' });
     await page.evaluate(() => localStorage.clear());
     await page.reload({ waitUntil: 'load' });

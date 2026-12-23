@@ -22,13 +22,18 @@ export function saveSpacingModel(m: SpacingModel): void {
 // other way round). Off, the block that opens a page loses its space above however the
 // page broke — probed: the same document renders its heading at 25.4mm with the option
 // on and at 20.0mm with it off. On is the default both products write.
+// 'sections' is Word 2013's layout (DOCX compatibilityMode 15, ODF TabOverSpacing without
+// TabOverMargin): of the breaks a document asks for, only a section start keeps the space.
+export type SpacingAtPageStart = boolean | 'sections';
+
 const AT_START_KEY = docKey('edentext-spacing-at-page-start');
 
-export function loadSpacingAtPageStart(): boolean {
-  return docStore.getItem(AT_START_KEY) !== 'false';
+export function loadSpacingAtPageStart(): SpacingAtPageStart {
+  const kept = docStore.getItem(AT_START_KEY);
+  return kept === 'sections' ? kept : kept !== 'false';
 }
 
-export function saveSpacingAtPageStart(on: boolean): void {
-  if (on) docStore.removeItem(AT_START_KEY);
-  else docStore.setItem(AT_START_KEY, 'false');
+export function saveSpacingAtPageStart(on: SpacingAtPageStart): void {
+  if (on === true) docStore.removeItem(AT_START_KEY);
+  else docStore.setItem(AT_START_KEY, String(on));
 }

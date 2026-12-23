@@ -6,7 +6,7 @@ import { Mapping, ReplaceStep, StepMap } from '@tiptap/pm/transform';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
 import { ySyncPluginKey } from '@tiptap/y-tiptap';
-import { COLUMNS_FIT_MARGIN_PX, headFitPx } from './columns';
+import { COLUMNS_FIT_MARGIN_PX, headFitPx, opensPage, startsSection } from './columns';
 import { isLeftPage, printedPageNumber, sectionAtTop } from '../../storage/pageNumbering';
 import { PX_PER_CM } from '../../storage/pageMargins';
 import { RESYNC_NOTES, setNoteAnchorPages } from './notes';
@@ -2473,7 +2473,7 @@ export const PageBreaks = Extension.create({
               if (child.classList.contains('columns-node')) {
                 const count = Math.max(1, parseInt(child.dataset?.columns ?? '', 10) || 1);
                 const first = child.firstElementChild as HTMLElement | null;
-                const breaks = !inTableCell && first?.dataset?.pageBreakBefore === 'page';
+                const breaks = !inTableCell && opensPage(first);
                 const firstPx = first ? headFitPx(first, count, scaleFactor) : 0;
                 leaves.push({
                   el: child,
@@ -2690,7 +2690,7 @@ export const PageBreaks = Extension.create({
           // blocks move right by the difference. Per section — a cover between mirrored
           // ones has margins of its own and mirrors nothing.
           // The document's "spacing at the start of a page" switch (spacingModel.ts).
-          const spacingAtStart = csRoot.getPropertyValue('--pb-space-at-page-start').trim() !== '0';
+          const atStart = csRoot.getPropertyValue('--pb-space-at-page-start').trim();
           const marginModel = spaceAboveIsMargin();
           // Where each section restarts numbering ('x' = it counts on), section 0 the
           // document's own start: the side a page is on follows its number, not its sheet.
@@ -2915,14 +2915,14 @@ export const PageBreaks = Extension.create({
               // The space a manual break keeps is a margin in the larger-of spacing model,
               // outside the box the leaf is measured by, less the space below the block
               // before it, which LibreOffice still collapses with it (probed: 24 − 6pt → 18).
-              const keeps = !!leaf.forceBreakBefore && spacingAtStart;
-              const sectionTop = keeps ? Math.max(0, (leaf.columnsFragment?.spaceAbovePx ?? 0) - (leaves[i - 1]?.spaceAfter ?? 0)) : 0;
+              const blockEl = leaf.tableRow?.isFirstRow ? leaf.tableRow.wrapperEl : leaf.el;
+              const keeps = !!leaf.forceBreakBefore && (atStart === 's' ? startsSection(blockEl) : atStart !== '0');
+              const sectionTop = keeps ? Math.max(0, (leaf.columnsFragment?.spaceAbovePx ?? 0) - (marginModel ? leaves[i - 1]?.spaceAfter ?? 0 : 0)) : 0;
               if (sectionTop > 0.5) {
                 const from = docPosBeforeElement(leaf.el);
                 const node = from !== null ? editorView.state.doc.nodeAt(from) : null;
                 if (from !== null && node) sectionTops.push({ from, to: from + node.nodeSize, px: Math.round(sectionTop) });
               }
-              const blockEl = leaf.tableRow?.isFirstRow ? leaf.tableRow.wrapperEl : leaf.el;
               const kept = keeps && !leaf.inTableCell && !leaf.lifted ? Math.max(0,
                 (parseFloat(getComputedStyle(blockEl).marginTop) || 0) - (leaves[i - 1]?.spaceAfter ?? 0)) : 0;
               // A section's first page uses its "first" reaches, every other page its

@@ -314,7 +314,7 @@ export function numberAt(
   if (!list) return null;
   return format === 'number-no-superior' ? list.parts[list.parts.length - 1]
     : format === 'number-all-superior' ? join(list.parts)
-    : list.multilevel ? list.parts.join('.') : list.parts[list.parts.length - 1];
+    : list.shown;
 }
 
 // Every target of one type, in document order — the dialog's pick list. Word hides the
@@ -355,8 +355,7 @@ export function refTargets(
       const number = listNumberAt(doc, pos, sheet);
       const text = blockText(node);
       if (number && text) {
-        const shown = number.multilevel ? number.parts.join('.') : number.parts[number.parts.length - 1];
-        out.push({ kind: 'bookmark', from: pos + 1, to: pos + node.nodeSize - 1, label: `${shown}. ${text}` });
+        out.push({ kind: 'bookmark', from: pos + 1, to: pos + node.nodeSize - 1, label: `${number.shown}. ${text}` });
       }
       // On into the block: an inline frame carries its own, and a list in a text box is
       // as numbered as one in the body.
