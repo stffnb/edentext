@@ -39,7 +39,7 @@ import { NUMBERS_CSS, keepShortBlocks, placeLineNumbers, takeBreakSpaces, takeNe
 import { NOTES_CSS, numberNotes, placeNotes } from './printNotes';
 import { DECOR_CSS, decorBox, type PageLook } from './printDecor';
 import { placeTabs } from './printTabs';
-import { pageLooks, PrintLook, settleAtoms, withLooks } from './printLooks';
+import { pageLooks, PrintLook, settleAtoms, takeExactRows, withLooks } from './printLooks';
 import { drawZones, fieldBoxes, loadArt, numberStyle, zoneSvg, type DrawnZone, type ZoneSection } from './printZones';
 import { blankPages, BOX_SPOT, dropBoxSpots, livePage, placeFrames, PLACES_CSS, sectionEndPages, takePageFields } from './printPlaces';
 import { BAR_STRIP_CM, commentListHtml, esc, markReviewBlocks, printedComments, reviewPrintCss, type CommentLabels, type PrintedComment } from './reviewPrint';
@@ -1627,6 +1627,7 @@ async function printHtml(opts: PrintPdfOptions): Promise<{ html: string; title: 
   markColumnBreaks(host);
   takeBreakSpaces(host);
   drawnShapes(host);
+  takeExactRows(host);
   takePageFields(host);
   takeNeighbourLooks(host);
   keepShortBlocks(host);

@@ -2,13 +2,18 @@
 
 // The vector PDF's page is static HTML, which no decoration reaches: the inline decorations
 // that draw a run's look on the page are written into its document as marks first.
-import { Mark } from '@tiptap/core';
+import { Mark, type Editor } from '@tiptap/core';
 import { Fragment, type Mark as PMMark, type Node as PMNode } from '@tiptap/pm/model';
+import { eastAsianLayoutKey } from '../editor/extensions/eastAsianLayout';
+import { fitTextKey } from '../editor/extensions/fitText';
 import { runBoxes } from '../editor/extensions/runBox';
+import { livePage } from './printPlaces';
 
 type Attrs = Record<string, string>;
 /** An inline decoration: a `nodeName` among its attributes gives it a span of its own. */
 export type Look = { from: number; to: number; attrs: Attrs };
+/** A widget of plain text, after the text ending at `pos` (`before`) or ahead of what starts there. */
+export type LookText = { pos: number; before: boolean; text: string; attrs: Attrs };
 
 // Innermost of all marks, as a decoration's span is; `piece` keeps neighbours apart.
 export const PrintLook = Mark.create({
@@ -31,10 +36,10 @@ function levels(looks: Look[]): Attrs[] {
   return out;
 }
 
-/** The document with each look as marks on its text and inline nodes. */
-export function withLooks(doc: PMNode, looks: Look[]): PMNode {
+/** The document with each look as marks on its text and inline nodes, and each widget's text. */
+export function withLooks(doc: PMNode, { looks, texts }: { looks: Look[]; texts: LookText[] }): PMNode {
   if (!looks.length) return doc;
-  const type = doc.type.schema.marks.printLook;
+  const { schema } = doc.type, type = schema.marks.printLook;
   const sorted = [...looks].sort((a, b) => a.from - b.from);
   let first = 0, piece = 0;
   const marked = (node: PMNode, own: Look[]): PMNode => {
@@ -58,7 +63,10 @@ export function withLooks(doc: PMNode, looks: Look[]): PMNode {
       const cuts = [...new Set([at, end, ...own.flatMap((l) => [l.from, l.to])])].filter((p) => p >= at && p <= end).sort((a, b) => a - b);
       for (let i = 1; i < cuts.length; i++) {
         const [a, b] = [cuts[i - 1], cuts[i]];
+        const widget = (t: LookText) => { kids.push(marked(schema.text(t.text, child.marks), [{ from: a, to: b, attrs: t.attrs }])); };
+        texts.filter((t) => !t.before && t.pos === a).forEach(widget);
         kids.push(marked(child.cut(a - at, b - at), own.filter((l) => l.from <= a && l.to >= b)));
+        texts.filter((t) => t.before && t.pos === b).forEach(widget);
       }
     });
     return node.copy(Fragment.fromArray(kids));
@@ -78,7 +86,32 @@ export function settleAtoms(host: HTMLElement): void {
   }
 }
 
-/** Every look the page draws on the text of `doc`. */
-export function pageLooks(doc: PMNode): Look[] {
-  return runBoxes(doc);
+/** Every look the page draws on the text of `doc`: what its styles say, and what was measured
+ *  in the live view, where that still shows this very text. */
+export function pageLooks(doc: PMNode): { looks: Look[]; texts: LookText[] } {
+  const looks = runBoxes(doc), texts: LookText[] = [];
+  const state = (livePage() as (HTMLElement & { editor?: Editor }) | null)?.editor?.state;
+  if (!state || state.doc.content.size !== doc.content.size || state.doc.textContent !== doc.textContent) return { looks, texts };
+  for (const key of [fitTextKey, eastAsianLayoutKey]) {
+    for (const d of key.getState(state)?.find() ?? []) {
+      const { attrs, toDOM } = (d as unknown as { type: { attrs?: Attrs; toDOM?: () => HTMLElement } }).type;
+      if (attrs) looks.push({ from: d.from, to: d.to, attrs });
+      else if (toDOM) {
+        const el = toDOM();
+        texts.push({ pos: d.from, before: d.spec.side < 0, text: el.textContent ?? '', attrs: el.className ? { class: el.className } : {} });
+      }
+    }
+  }
+  return { looks, texts };
+}
+
+/** What an exact row's cells hold beyond its height, measured in the live view (tableRow.ts). */
+export function takeExactRows(host: HTMLElement): void {
+  const cells = (root: HTMLElement | null) => Array.from(root?.querySelectorAll<HTMLElement>('tr[data-fixed-height]:not([data-page-break-spacer], [data-col-spacer], [data-col-header]) > :is(td, th)') ?? []);
+  const live = cells(livePage()), copies = cells(host);
+  if (live.length !== copies.length) return;
+  copies.forEach((td, i) => {
+    const over = live[i].style.getPropertyValue('--exact-over');
+    if (over) td.style.setProperty('--exact-over', over);
+  });
 }
