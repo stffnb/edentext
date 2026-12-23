@@ -832,6 +832,12 @@
 .paper .tiptap .image-node[data-wrap]:not([data-anchor-page]) {
   z-index: 1;
 }
+/* Text on both sides (wrapBothSides.ts): the frame excludes none, the gaps in the lines do.
+   While they are measured the text runs as if nothing stood in it. */
+.paper .tiptap [data-wrap-both] { shape-outside: inset(0 100% 100% 0) !important; }
+.paper[data-wrap-select] .tiptap [data-wrap-both], .paper[data-wrap-select] .tiptap [data-wrap-both] * { pointer-events: none !important; }
+.paper[data-wrap-measure] .tiptap [data-wrap-gap] { margin: 0 !important; word-spacing: normal !important; }
+.paper[data-wrap-measure] .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10) > [data-page-break-spacer] { display: none; }
 /* No text beside a band means the next block too, or a short one would slot into the
    clearance gap above the sunk float; a spacer starts a new page, and a block holding
    the partner frame (wrapAlign pair) shares the band. image.ts writes the attribute. */
@@ -1564,6 +1570,15 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
   float: none;
   text-indent: 0;
   --line-run: initial;
+}
+/* Beside a frame with text on both sides the label stands in the line (its float would queue
+   behind the frame), without height so the line keeps its own. */
+.paper .tiptap li:not(.marker-sized, .marker-font, .marker-inline) > [data-wrap-item]::before {
+  float: none !important;
+  display: inline-block;
+  height: 0;
+  vertical-align: top;
+  text-indent: 0;
 }
 /* A label in its own font adds that font's ascent and descent to the line (a Symbol bullet
    under Arial: +0.23mm in LibreOffice), which its normal line height gives; a fixed line

@@ -55,7 +55,7 @@ export function shrinkBreaks(words: number[], spaces: number[], blanks: number[]
 
 let canvas: CanvasRenderingContext2D | null = null;
 const spaceCache = new Map<string, number>();
-function spaceWidth(el: Element): number {
+export function spaceWidth(el: Element): number {
   const cs = getComputedStyle(el);
   const font = cs.font || `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
   let w = spaceCache.get(font);
@@ -105,7 +105,7 @@ function wordsOf(node: PmNode, pos: number): Word[] | null {
   return segs && segs.length === 1 ? segs[0] : null;
 }
 
-function rectOf(view: EditorView, from: number, to: number): DOMRect[] {
+export function rectOf(view: EditorView, from: number, to: number): DOMRect[] {
   const a = view.domAtPos(from, 1);
   const b = view.domAtPos(to, -1);
   const r = document.createRange();

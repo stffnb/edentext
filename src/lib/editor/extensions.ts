@@ -62,6 +62,7 @@ import { Language } from './extensions/language';
 import { Indent } from './extensions/indent';
 import { TabStops } from './extensions/tabStops';
 import { JustifyShrink } from './extensions/justifyShrink';
+import { WrapBothSides } from './extensions/wrapBothSides';
 import { FitText } from './extensions/fitText';
 import { EastAsianLayout } from './extensions/eastAsianLayout';
 import { RunBox } from './extensions/runBox';
@@ -360,6 +361,7 @@ export const extensions = [
   Indent,
   TabStops,
   JustifyShrink,
+  WrapBothSides,
   FitText,
   EastAsianLayout,
   RunBox,
