@@ -69,6 +69,29 @@ const DOC = { type: 'doc', content: [
   { type: 'paragraph', content: [{ type: 'text', text: 'Tail' }] },
 ] };
 
+// Automatic text on the document's own fills, one inside the other, which the allBlack theme
+// has to draw in the ink that reads there (extensions/autoInk.ts); `red` keeps its colour.
+const run = (text, ...marks) => ({ type: 'text', text, marks });
+const hl = (color) => ({ type: 'highlight', attrs: { color } });
+const inked = (color) => ({ type: 'textStyle', attrs: { color } });
+const para = (content, attrs = {}) => ({ type: 'paragraph', attrs, content });
+const cell = (backgroundColor, ...content) => ({ type: 'tableCell', attrs: { backgroundColor }, content });
+const link = { type: 'link', attrs: { href: 'https://example.com/a/page' } };
+const box = (attrs, text) => para([{ type: 'textBox', attrs: { width: 200, height: 40, ...attrs }, content: [para([run(text), run(' marked', hl('#1F3864'))])] }]);
+export const INK_DOC = { type: 'doc', content: [
+  para([run('plain '), run('yellow', hl('#FFFF99')), run(' navy', hl('#1F3864')), run(' auto', inked('auto'), hl('#FFFF99')), run(' red', inked('#C00000'), hl('#FFFF99')),
+    run(' link', link), run(' marked link', link, hl('#FFFF99')), run(' added', { type: 'insertion', attrs: { id: 'k1', author: 'Di', date: '2026-08-14T10:00:00.000Z' } }, hl('#FFFF99'))]),
+  para([run('shaded '), run('navy on shade', hl('#1F3864')), run(' link', link)], { backgroundColor: '#DDEBF7' }),
+  para([run('dark shade '), run('yellow on dark', hl('#FFFF99'))], { backgroundColor: '#1F3864' }),
+  { type: 'table', content: [
+    { type: 'tableRow', content: [cell('#D9E2F3', para([run('light cell '), run('auto', inked('auto')), run(' red', inked('#C00000')), run(' navy', hl('#1F3864'))])),
+      cell('#1F3864', para([run('dark cell '), run('yellow', hl('#FFFF99'))]), para([run('shaded in dark')], { backgroundColor: '#FFF2CC' }))] },
+    { type: 'tableRow', content: [cell(null, para([run('bare cell')])), cell('#D9E2F3', { type: 'bulletList', content: [{ type: 'listItem', content: [para([run('item')])] }] },
+      box({ fillColor: '#1F3864' }, 'dark box in light cell'))] }] },
+  box({ fillColor: '#FFFFFF' }, 'white box'), box({ fillColor: null }, 'bare box'),
+  para([run('Tail')]),
+] };
+
 export async function floatingContrast(browser, port, check, pageErrors) {
   const page = await browser.newPage({ viewport: { width: 1400, height: 1000 }, locale: 'en-US', serviceWorkers: 'block' });
   collectErrors(page, pageErrors, 'contrast: ');
@@ -154,6 +177,13 @@ export async function floatingContrast(browser, port, check, pageErrors) {
       await measure(`${theme} header tag`, '.hf-tag');
       await measure(`${theme} header bar`, '.hf-bar');
       await page.locator('.hf-bar-done').click().catch(() => {});
+
+      if (theme !== 'allBlack') continue;
+      await ed(`ed.chain().setMeta('addToHistory', false).setContent(a).run()`, INK_DOC);
+      await page.waitForTimeout(300);
+      await measure(`${theme} text on document fills`, '.tiptap-host .tiptap');
+      const kept = await page.evaluate(() => [...document.querySelectorAll('.tiptap-host .tiptap [data-color="#C00000"]')].map((e) => getComputedStyle(e.querySelector('.ink-dark') ?? e).color));
+      if (kept.length !== 2 || kept.some((c) => c !== 'rgb(192, 0, 0)')) faults.push(`red on a light fill: ${kept.join(', ')}`);
     }
   } finally {
     await page.close();

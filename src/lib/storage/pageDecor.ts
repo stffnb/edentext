@@ -3,6 +3,7 @@
 import { docKey, docStore, volatile } from './docScope';
 import { storePictured, dropPictured } from './imageStore';
 import { warnStorageFull } from './autosave';
+import { cmToPx, type PageMargins } from './pageMargins';
 import { BORDER_LINES, type BorderLine } from '../editor/extensions/tableCellBorders';
 
 // The page's own decoration: LibreOffice's Format ▸ Page Style ▸ Area and Borders, and
@@ -25,9 +26,31 @@ export type PageBorder = {
   from?: 'page'; pages?: 'first' | 'rest';
 };
 
+/** Where a page's header and footer band begin (cm from the page's edge), null without one. */
+export type ZoneEdges = { headerCm: number | null; footerCm: number | null };
+
 /** Whether a border shows on its section's first page, or on the ones after it. */
 export const borderOn = (border: PageBorder | null, first: boolean): boolean =>
   !!border && (!border.pages || (border.pages === 'first') === first);
+
+/** The width a border is drawn at; a double line needs room for its gap. */
+export const borderLinePt = (b: PageBorder): number => (b.line === 'double' ? Math.max(b.widthPt, 2.25) : b.widthPt);
+
+/** How far (px) a border's outer edge stands from each page edge. It rings the text area,
+ *  grown by its padding (fo:padding, w:space), and the header and footer band where `zones`
+ *  has one, unless left out; `swap` is a left page of mirrored margins. */
+export function borderRing(border: PageBorder, m: PageMargins, zones: ZoneEdges, swap: boolean) {
+  const gap = cmToPx(border.paddingCm);
+  if (border.from === 'page') return { top: gap, bottom: gap, left: gap, right: gap };
+  // The gap is clear space: the line stands outside it (measured in LibreOffice).
+  const pad = gap + (borderLinePt(border) * 96) / 72;
+  return {
+    top: cmToPx((border.skipHeader ? null : zones.headerCm) ?? m.top) - pad,
+    bottom: cmToPx((border.skipFooter ? null : zones.footerCm) ?? m.bottom) - pad,
+    left: cmToPx(swap ? m.right : m.left) - pad,
+    right: cmToPx(swap ? m.left : m.right) - pad,
+  };
+}
 
 // LibreOffice's watermark dialog, field for field.
 export type Watermark = {
@@ -64,6 +87,23 @@ export function pictureMarkSize(p: PictureMark, areaW: number, areaH: number): {
   if (p.scale > 0) return { w: (p.widthPt * p.scale) / 100, h: (p.heightPt * p.scale) / 100 };
   const k = Math.min(areaW / p.widthPt, areaH / p.heightPt);
   return { w: p.widthPt * k, h: p.heightPt * k };
+}
+
+// The watermark's aspect ratio, measured off LibreOffice's own shape.
+const WATERMARK_RATIO = 4.487;
+
+/** A text watermark's size (px) before it is turned: as wide as its page's text area. */
+export function watermarkSize(page: { width: number }, m: PageMargins): { w: number; h: number } {
+  const w = page.width - cmToPx(m.left) - cmToPx(m.right);
+  return { w, h: w / WATERMARK_RATIO };
+}
+
+/** Where a picture watermark stands on its page (px): centred on the text area, as Word sets
+ *  it relative to the margins; `swap` is a left page of mirrored margins. */
+export function pictureMarkBox(p: PictureMark, page: { width: number; height: number }, m: PageMargins, swap: boolean) {
+  const aw = page.width - cmToPx(m.left) - cmToPx(m.right), ah = page.height - cmToPx(m.top) - cmToPx(m.bottom);
+  const pt = pictureMarkSize(p, aw * 0.75, ah * 0.75), w = pt.w / 0.75, h = pt.h / 0.75;
+  return { left: cmToPx(swap ? m.right : m.left) + (aw - w) / 2, top: cmToPx(m.top) + (ah - h) / 2, w, h };
 }
 
 // LibreOffice's own defaults for a freshly switched-on border and watermark.

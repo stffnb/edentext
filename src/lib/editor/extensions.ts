@@ -65,6 +65,7 @@ import { JustifyShrink } from './extensions/justifyShrink';
 import { FitText } from './extensions/fitText';
 import { EastAsianLayout } from './extensions/eastAsianLayout';
 import { RunBox } from './extensions/runBox';
+import { AutoInk } from './extensions/autoInk';
 import { LinkedSection } from './extensions/linkedSection';
 import { FormattingMarks } from './extensions/formattingMarks';
 import { FrameAnchor } from './extensions/frameAnchor';
@@ -362,6 +363,8 @@ export const extensions = [
   FitText,
   EastAsianLayout,
   RunBox,
+  // The automatic text colour on a cell's, block's or run's own fill (allBlack theme).
+  AutoInk,
   LinkedSection,
   // Its own Mod-Alt-N is dropped: a keymap plugin runs ahead of every plugin from
   // addProseMirrorPlugins, so it would beat the code-based binding in shortcuts.ts

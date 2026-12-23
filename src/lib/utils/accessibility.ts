@@ -2,7 +2,7 @@
 
 import type { Node as PmNode, Mark } from 'prosemirror-model';
 import type { EditorState, Transaction } from 'prosemirror-state';
-import { normalizeColor } from './color';
+import { luminance, normalizeColor } from './color';
 import { headerRowCount } from './headerRows';
 import { resolveStyle, type StyleSheet } from '../styles/styleSheet';
 
@@ -57,14 +57,6 @@ const FRAMES = new Set(['image', 'textBox', 'frameGroup']);
 const URL_TEXT = /^(?:(?:https?|ftp):\/\/|www\.)\S+$|^mailto:\S+$/i;
 
 // ---- colour contrast (WCAG 2) ----
-
-function luminance(hex: string): number {
-  const [r, g, b] = [1, 3, 5].map((i) => {
-    const c = parseInt(hex.slice(i, i + 2), 16) / 255;
-    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-  });
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-}
 
 /** WCAG contrast ratio of two colours (1–21); null where one is no colour we can read. */
 export function contrastRatio(fg: unknown, bg: unknown): number | null {

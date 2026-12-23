@@ -20,7 +20,7 @@ import { PLACEHOLDER_SDT_TAG, collapsesInCell } from '../export/docx';
 import { ownControlAttrs } from '../editor/extensions/contentControl';
 import { isAllowedUri } from '@tiptap/extension-link';
 import { FOLD_MARK_NAME } from '../storage/foldMarks';
-import { builtinStyleSheet, DEFAULT_STYLE, lineMarkAttrs, lineValue, nameFontClass, screenFontName, styleLine, type FontClass, type ParaProps, type Style, type StyleLine, type StyleSheet, type TextProps } from '../styles/styleSheet';
+import { builtinStyleSheet, DEFAULT_STYLE, HEADING_PARENT, lineMarkAttrs, lineValue, nameFontClass, screenFontName, styleLine, type FontClass, type ParaProps, type Style, type StyleLine, type StyleSheet, type TextProps } from '../styles/styleSheet';
 import { DEFAULT_OUTLINE_LEVEL, MAX_OUTLINE_LEVELS, showsLabel, type OutlineNumbering } from '../styles/outlineNumbering';
 import { markerFormatFromText, pruneImportedMarkers } from '../editor/extensions/listMarker';
 import { MAX_LIST_LEVELS, type ListLevelStyle, type ListStyle } from '../styles/listStyles';
@@ -54,7 +54,7 @@ import type { RecordLock } from '../storage/trackChanges.svelte';
 import type { EditRestriction, RestrictionMode } from '../storage/editRestriction.svelte';
 import { pageFormatOf, type PageFormat } from '../storage/pageFormat';
 import { clampTabInterval, DOCX_IMPLIED_TAB_CM } from '../storage/tabInterval';
-import { languageFromOdf, langSlot, mainOfSlots, NO_LANGUAGE, type DocumentLanguage } from '../storage/documentLanguage';
+import { codeForTag, langSlot, mainOfSlots, NO_LANGUAGE, type DocumentLanguage } from '../storage/documentLanguage';
 import { EMPTY_HF_SET, HF_DISTANCE_CM, HF_ZONE_KEYS, hfIsEmpty, type HfDistances, type HfDoc, type HfSet } from '../storage/headerFooter';
 import { DEFAULT_NOTE_SETTINGS, type NoteFormat, type NoteKind, type NoteNumFormat, type NoteSettings } from '../storage/noteSettings';
 import { docInfoOfDocx } from '../editor/extensions/docInfoField';
@@ -63,7 +63,7 @@ import { EMPTY_DOC_PROPERTIES, customPropFromDocx, withCustom, withVariables, ty
 import { mergeFieldOfDocx } from '../editor/extensions/mergeField';
 import { clampPageStart, DEFAULT_PAGE_NUMBERING, type PageNumbering } from '../storage/pageNumbering';
 import { citationStyleFromDocx, type CitationStyle } from '../utils/citationStyle';
-import { applyUniformRunFont, FONTLESS_INLINE, dropDefaultAsianFont, smallestRunStrut, fromLine, pairAlignedFrames, sinkOffsetFrames, unnestBoxes, type OdtImportResult } from './odt';
+import { applyUniformRunFont, charStyleFonts, styleSets, FONTLESS_INLINE, dropDefaultAsianFont, smallestRunStrut, fromLine, pairAlignedFrames, sinkOffsetFrames, unnestBoxes, type OdtImportResult } from './odt';
 import { shownSymbol, symbolFieldText, symbolFontsToMarks, type SymbolRef } from '../utils/symbolFonts';
 import { emptyMarkRun, marksBeyond, markSizeOf, ownMarkRun } from '../utils/markRun';
 import { chartDataUrl, docxChartData } from './chart';
@@ -665,8 +665,7 @@ function documentLanguage(run: RunProps, body: Element, warnings: Set<string>): 
   const { main, other } = mainOfSlots({ west: run.lang ?? null, asian: run.langEastAsia ?? null, complex: run.langBidi ?? null },
     dominantScript(text), COMPLEX_SCRIPT_RE.test(text) && !ASIAN_SCRIPT_RE.test(text));
   if (!main) return { language: null, main, other };
-  const [language, country] = main.split('-');
-  const code = languageFromOdf(language, country);
+  const code = codeForTag(main);
   if (!code) warnings.add(WARN.noDictionary(main));
   return { language: code ?? NO_LANGUAGE, main, other };
 }
@@ -1606,6 +1605,8 @@ function splitParaAtPageBreaks(para: Node, kind: BlockKind): { blocks: Node[]; t
 type BlockDefaults = {
   fontSizePt: number;
   boldByDefault: boolean;
+  // A heading under a style the editor cannot name there: its runs state weight and slant.
+  statesLook?: boolean;
   shadeBold?: boolean;
   box: RunBox; // the width, raise, superscript, box and highlight its styles give the runs
   fonts: Set<string>;
@@ -1646,7 +1647,7 @@ const FONT_TWINS: Record<string, string[]> = {
 
 // baseRun = docDefaults ← the paragraph style's basedOn chain, i.e. exactly what the
 // style gives its runs. `headingBold` is false where the registry renders the heading
-// with the file's own style, which inherits Standard rather than the bold built-in.
+// with the file's own style, which is bold only where it says so.
 function blockDefaults(baseRun: RunProps, headingLevel: number | null, boldByDefault: boolean, headingBold = true): BlockDefaults {
   const withFont = (set: Set<string>, font: string | undefined) => {
     const f = font?.toLowerCase();
@@ -1872,6 +1873,8 @@ function styleText(ctx: Ctx, id: string | null, own = false): TextProps {
     const run = ctx.styles.styleOwn(id), t = runTextProps(run.fontTheme ? themed(run, ctx) : run);
     if (run.kernHalfPt == null) delete t.kerning;
     if (run.color === AUTO_COLOR) t.color = AUTO_COLOR;
+    if (run.lang) t.lang = run.lang;
+    if (run.langEastAsia) t.langAsian = run.langEastAsia;
     return Object.assign(t, boxTextProps(run));
   }
   // A paragraph style naming no font uses the document's theme (minorHAnsi for body,
@@ -2039,6 +2042,8 @@ function collectStyleSheet(ctx: Ctx): StyleSheet {
       if (k === 'keepNext' && v && resolved === false) style.para.keepNext = false;
     }
     if (!parentId && style.para.tabStops === 'none') delete style.para.tabStops;
+    // One without a parent in the file is not bold for the editor's Heading above it.
+    if (!parentId && style.parent === HEADING_PARENT) style.text.bold ??= false;
     // A paragraph frame (w:framePr) is the style's own, as the file states it; its children
     // inherit it through the parent chain.
     const frame = ctx.styles.paragraphOwnFramePr(id);
@@ -2294,16 +2299,19 @@ function convertParagraph(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault:
   // A block that cannot carry its style's name — one in a cell or a text box — has to
   // carry the formatting instead, so it is measured against the default style: the only
   // thing re-applied on import. A caption's italic and colour live nowhere else.
-  // A heading the file gives its own style is rendered by that style, and a style based
-  // on another one inherits Standard — so its runs' bold is formatting, not the default.
-  const headingBold = !ctx.styles.styleBasedOn(styleId);
-  // A heading keeps its level in a cell or a box, where the editor re-applies the level's
-  // own style (`hN:not([data-style])`) — so it is measured against that one, which is the
-  // file's only where the paragraph names it; any other style renders as the built-in.
-  const levelStyled = level != null && kind !== 'zone' && !!styleId && ctx.styleNames.get(styleId) === `Heading ${level}`;
-  const defaults = blockDefaults(themed(ctx.styles.base.paragraphRun(name || levelStyled ? styleId : null), ctx), level, boldByDefault, headingBold);
+  // A heading keeps its level in a cell, a box or a zone, where the editor re-applies the
+  // level's own style (`hN:not([data-style])`) — so it is measured against that one, which
+  // is the file's only where the paragraph names it.
+  const levelStyled = level != null && !!styleId && ctx.styleNames.get(styleId) === `Heading ${level}`;
+  const defaults = blockDefaults(themed(ctx.styles.base.paragraphRun(name || levelStyled ? styleId : null), ctx), level, boldByDefault, !name && !levelStyled);
   defaults.shadeBold = ctx.shadeBold;
-  if (!name && !levelStyled && level != null) defaults.fontSizePt = HEADING_SIZES[level - 1];
+  // Under any other style the level's own is no yardstick, so the block and its runs state
+  // their font, size, weight and slant.
+  if (!name && !levelStyled && level != null) {
+    defaults.fontSizePt = 0;
+    defaults.fonts = new Set();
+    defaults.statesLook = !styleId || ctx.styles.definesParagraphStyle(styleId);
+  }
   // A run inherits the block's own size, not the default style's, so that is what it is
   // measured against — else a size the block overrides is suppressed and lost (odt.ts).
   const ownSizePt = blockDefaults(baseRun, level, boldByDefault).fontSizePt;
@@ -2490,7 +2498,7 @@ function applyAutoSpacing(el: Element, ppr: Element | null, ctx: Ctx, styleId: s
 function keepRunDefault(content: Node[], key: 'fontSize' | 'fontFamily' | 'fontFamilyAsian', value: string): void {
   for (const n of content) {
     if (key === 'fontFamilyAsian' && !ASIAN_SCRIPT_RE.test(n.text ?? '')) continue; // western text shows none of it
-    if (FONTLESS_INLINE.has(n.type)) continue;
+    if (FONTLESS_INLINE.has(n.type) || styleSets(n, key)) continue;
     const ts = (n.marks ??= []).find((m) => m.type === 'textStyle');
     if (!ts) n.marks.push({ type: 'textStyle', attrs: { [key]: value } });
     else if (ts.attrs?.[key] == null) ts.attrs = { ...ts.attrs, [key]: value };
@@ -3059,13 +3067,13 @@ function runMarksOf(r: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockDefa
   // The block's language survives the character style's yardstick — only a style that
   // names one of its own replaces it.
   const runDefaults = charName
-    ? { ...blockDefaults(themed(mergeRunProps(defaults.base, styleRun), ctx), null, defaults.boldByDefault), ...(styleRun.sizeHalfPt == null ? { fontSizePt: defaults.fontSizePt } : {}), shadeBold: defaults.shadeBold, lang: styleRun.lang ?? defaults.lang, langAsian: styleRun.langEastAsia ?? defaults.langAsian, langComplex: styleRun.langBidi ?? defaults.langComplex, eastAsian: layerEastAsian(defaults.eastAsian, styleRun), box: runBoxOf(styleRun, defaults.box) }
+    ? { ...blockDefaults(themed(mergeRunProps(defaults.base, styleRun), ctx), null, defaults.boldByDefault), ...(styleRun.sizeHalfPt == null ? { fontSizePt: defaults.fontSizePt } : {}), shadeBold: defaults.shadeBold, statesLook: defaults.statesLook, ...(defaults.statesLook && !styleRun.font && !styleRun.fontTheme ? { fonts: defaults.fonts } : {}), lang: styleRun.lang ?? defaults.lang, langAsian: styleRun.langEastAsia ?? defaults.langAsian, langComplex: styleRun.langBidi ?? defaults.langComplex, eastAsian: layerEastAsian(defaults.eastAsian, styleRun), box: runBoxOf(styleRun, defaults.box) }
     : defaults;
   const props = mergeRunProps(mergeRunProps(baseRun, styleRun), own);
-  // A run's language is inherited unless its own properties name one: the document
-  // default must not become a mark inside a paragraph in another language.
-  props.lang = own.lang ?? styleRun.lang ?? runDefaults.lang ?? undefined;
-  props.langEastAsia = own.langEastAsia ?? styleRun.langEastAsia ?? runDefaults.langAsian ?? undefined;
+  // A run names its language or has its style's; the paragraph mark's, which the block
+  // carries (runDefaults), says nothing about it.
+  props.lang ??= runDefaults.lang ?? undefined;
+  props.langEastAsia ??= runDefaults.langAsian ?? undefined;
   // No font resolved anywhere: fall back to the document's own theme (not the editor
   // default) — Word's implicit default is the minor font for body text, the major one
   // for headings.
@@ -3088,7 +3096,9 @@ function runMarksOf(r: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockDefa
     : marksFor(props, runDefaults, ours);
   if (charName) {
     ctx.usedCharStyles.add(charId!);
-    marks.push({ type: 'charStyle', attrs: { name: charName } });
+    const mark = { type: 'charStyle', attrs: { name: charName } };
+    charStyleFonts.set(mark, { fontSize: styleRun.sizeHalfPt != null, fontFamily: !!(styleRun.font || styleRun.fontTheme), fontFamilyAsian: !!styleRun.fontEastAsia });
+    marks.push(mark);
   }
   if (linkHref) {
     // Word never paints a hyperlink for being one: the blue is its Hyperlink character
@@ -3896,7 +3906,10 @@ function marksFor(props: RunProps, defaults: BlockDefaults, inLink: boolean): Ma
   const textStyle: Record<string, unknown> = {};
 
   // Headings and header-row cells render bold via CSS: only a non-bold run needs a mark.
-  if (defaults.boldByDefault) {
+  if (defaults.statesLook) {
+    if (props.bold) marks.push({ type: 'bold' });
+    else textStyle.fontWeight = 'normal';
+  } else if (defaults.boldByDefault) {
     if (props.bold === false) textStyle.fontWeight = 'normal';
   } else if (props.bold === true) {
     if (!defaults.shadeBold) marks.push({ type: 'bold' });
@@ -3905,8 +3918,8 @@ function marksFor(props: RunProps, defaults: BlockDefaults, inLink: boolean): Ma
   }
 
   // Marks the block's named style already renders need no mark of their own.
-  if (props.italic && !defaults.italic) marks.push({ type: 'italic' });
-  else if (props.italic === false && defaults.italic) textStyle.fontStyle = 'normal';
+  if (props.italic && (!defaults.italic || defaults.statesLook)) marks.push({ type: 'italic' });
+  else if (defaults.statesLook ? !props.italic : props.italic === false && defaults.italic) textStyle.fontStyle = 'normal';
   const line = lineSig(props);
   if (props.underline && !inLink && line.underline !== defaults.underline) { // link underline is the CSS default
     const attrs = lineMarkAttrs(docxLine(props), 'underline');

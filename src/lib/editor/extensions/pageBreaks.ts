@@ -7,7 +7,7 @@ import type { Node as PMNode } from '@tiptap/pm/model';
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
 import { ySyncPluginKey } from '@tiptap/y-tiptap';
 import { COLUMNS_FIT_MARGIN_PX, headFitPx } from './columns';
-import { isLeftPage, printedPageNumber } from '../../storage/pageNumbering';
+import { isLeftPage, printedPageNumber, sectionAtTop } from '../../storage/pageNumbering';
 import { PX_PER_CM } from '../../storage/pageMargins';
 import { RESYNC_NOTES, setNoteAnchorPages } from './notes';
 import { coordsAt } from './overlay';
@@ -353,7 +353,8 @@ export class PageGrid {
     while (this.runs.length > 1 && this.runs[this.runs.length - 1].from >= page) this.runs.pop();
     const last = this.runs[this.runs.length - 1];
     if (last.from === page) { last.height = height; last.left = left; last.band = band; }
-    else if (last.height !== height || last.left !== left || last.band.some((v, i) => v !== band[i])) {
+    else if (last.height !== height || last.left !== left || last.band.some((v, i) => v !== band[i])
+      || band[0] !== band[1] || band[2] !== band[3]) {
       this.runs.push({ from: Math.max(1, page), height, left, band });
     }
   }
@@ -2695,9 +2696,10 @@ export const PageBreaks = Extension.create({
           // document's own start: the side a page is on follows its number, not its sheet.
           const numStarts = csRoot.getPropertyValue('--pb-section-numstart').split(',')
             .map((v) => (Number.isFinite(Number(v)) && v.trim() !== '' ? Number(v) : null));
-          // The side a section must open on ('o'/'e'), else 'x'.
+          // The side a section must open on ('o'/'e'), after 'r' only where it begins a page, else 'x'.
           const sides = csRoot.getPropertyValue('--pb-section-startson').split(',').map((v) => v.trim());
-          const sideAt = (i: number) => (sides[i] === 'o' ? 'odd' : sides[i] === 'e' ? 'even' : null);
+          const sideAt = (i: number, breaks: boolean) => (sides[i]?.startsWith('r') && !breaks ? null
+            : sides[i]?.endsWith('o') ? 'odd' : sides[i]?.endsWith('e') ? 'even' : null);
           // Where each section's text sits between its margins ('t'op, 'c'entre, 'b'ottom,
           // 'j'ustified); a section past the list takes the last, as the other lists do.
           const vAligns = csRoot.getPropertyValue('--pb-section-valign').split(',').map((v) => v.trim());
@@ -2827,7 +2829,7 @@ export const PageBreaks = Extension.create({
             const sideInset = (pg: number): [number, number] => {
               const ins = insetAt(sectionIndex);
               const first = pg === sectionFirstPage;
-              const printed = printedPageNumber(pg, sectionIndex, numStarts, (i) => sectionFirstPages[i] ?? 1);
+              const printed = printedPageNumber(pg, sectionAtTop(pg, sectionFirstPages.slice(1), sharedStarts), numStarts, (i) => sectionFirstPages[i] ?? 1);
               const mir = isLeftPage(printed) ? mirrorAt(sectionIndex)[first ? 0 : 1] : 0;
               return [Math.round((first ? ins[0] : ins[2]) + mir), Math.round((first ? ins[1] : ins[3]) - mir)];
             };
@@ -2928,7 +2930,7 @@ export const PageBreaks = Extension.create({
               if (leaf.sectionStart) {
                 // Where the section really begins: a forced break moves its first block to
                 // the next page, and that page is the one its "first" zones belong to.
-                const prevStart = grid.topOf(page) + (ownReach.get(page)?.[0] ?? reachAt(sectionIndex)[1]);
+                const prevStart = grid.contentTopOf(page);
                 const pushed = !!leaf.forceBreakBefore && i > 0 && effectiveTop - kept > prevStart + 0.5;
                 sectionIndex++;
                 sectionFirstPage = pushed ? page + 1 : page;
@@ -2936,7 +2938,7 @@ export const PageBreaks = Extension.create({
                 // A section that must open on a right or left page takes the blank page
                 // before it — never the document's first page. The sheet decides, not the
                 // printed number: LibreOffice pads a restart at 1 onto an even sheet (probed).
-                const side = i > 0 ? sideAt(sectionIndex) : null;
+                const side = i > 0 ? sideAt(sectionIndex, !!leaf.forceBreakBefore) : null;
                 if (side) {
                   if ((sectionFirstPage % 2 === 0 ? 'even' : 'odd') !== side) {
                     blankPages.push(sectionFirstPage);
@@ -2945,19 +2947,25 @@ export const PageBreaks = Extension.create({
                   }
                 }
                 // Its paper governs from its first page on. Setting it here can only move
-                // pages *below* that one, so the page just resolved stays valid.
-                grid.setFrom(sectionFirstPage, paperAt(sectionIndex), 0, reachAt(sectionIndex));
+                // pages *below* that one, so the page just resolved stays valid. Below another's
+                // text it governs from the next page, its first if the first line goes there too.
+                if (i > 0 && grid.pageAt(maxEffectiveBottom - 1) >= sectionFirstPage) sharedStarts.push(sectionIndex);
+                grid.setFrom(sectionFirstPage + (sharedStarts.includes(sectionIndex) ? 1 : 0), paperAt(sectionIndex), 0, reachAt(sectionIndex));
               }
-              const [topFirst, topRest, bottomFirst, bottomRest] = reachAt(sectionIndex);
-              const onFirst = page === sectionFirstPage;
+              // Its first line kept on the shared page, the next one is no first page of its own.
+              const keepShared = () => {
+                if (!leaf.sectionStart || sharedStarts.at(-1) !== sectionIndex) return;
+                const [, top, , bottom] = reachAt(sectionIndex);
+                grid.setFrom(sectionFirstPage + 1, paperAt(sectionIndex), 0, [top, top, bottom, bottom]);
+              };
+              const onFirst = page === sectionFirstPage && !sharedStarts.includes(sectionIndex);
               const pageTop = grid.topOf(page);
-              // A page's own reach wins over its section's.
-              const topAt = (pg: number) => ownReach.get(pg)?.[0] ?? (pg === sectionFirstPage ? topFirst : topRest);
+              const topAt = (pg: number) => grid.reachOf(pg)[0];
               const contentStart = pageTop + topAt(page);
               // The page's notes end its body: those claimed by the leaves above, plus this
               // leaf's own while anchor and note both fit. The first anchor that does not
               // ends the page at its line, so anchor and note move on together.
-              let contentEnd = pageTop + grid.heightOf(page) - (ownReach.get(page)?.[1] ?? (onFirst ? bottomFirst : bottomRest));
+              let contentEnd = grid.contentBottomOf(page);
               let taken = claimed.get(page) ?? 0;
               if (taken) contentEnd -= Math.min(taken + sepSpace, CONTENT_HEIGHT - 1);
               if (span?.cuts.has(page)) contentEnd = Math.min(contentEnd, span.cuts.get(page)!);
@@ -3219,6 +3227,7 @@ export const PageBreaks = Extension.create({
                       continue;
                     }
                     if (split === null) break;
+                    if (!breaks.length) keepShared();
                     const target = pageContentStart(targetPage, topAt(targetPage), grid);
                     const h = target + headerExtra - (effectiveTop + extraShift + split.naturalLineTop);
                     if (h <= 0) break;
@@ -3457,11 +3466,14 @@ export const PageBreaks = Extension.create({
               }
 
               // Read after this leaf's own spacer, so the page is the one it really lands on.
-              const landedPage = grid.pageAt(leaf.naturalTop + cumulativeShift);
+              const landedPage = grid.pageAt(leaf.naturalTop + cumulativeShift - applied.reduce((sum, a) => sum + (a.split ? a.height : 0), 0));
               if (leaf.columnsFragment) fragmentTops.set(leaf.el, leaf.naturalTop + cumulativeShift);
               if (leaf.sectionStart) {
                 sectionStartPages.push(landedPage);
-                if (i > 0 && grid.pageAt(maxEffectiveBottom - 1) >= landedPage) sharedStarts.push(sectionStartPages.length);
+                if (landedPage > sectionFirstPage) {
+                  sectionFirstPage = sectionFirstPages[sectionIndex] = landedPage;
+                  if (sharedStarts.at(-1) === sectionIndex) sharedStarts.pop();
+                } else keepShared();
               }
               if (sided) placeSides(leaf, shiftAtLeafTop, applied);
               cumulativeShift -= droppedShift;

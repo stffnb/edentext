@@ -54,6 +54,19 @@ describe('orderedListStyleDecos (effective numbering per <ol>)', () => {
     expect(effStyles(d)).toEqual(['multilevel', 'multilevel']);
   });
 
+  it('chains only the numbered levels a list stands in, each from its own start', () => {
+    const multi = { listStyleType: 'multilevel' };
+    const d = doc(ol(multi, li(p('1'))), ul(li(p('x'), ol({ ...multi, start: 3 }, li(p('3'), ol(null, li(p('3.1'))))))), ol(null, li(p('1'))));
+    const styles = listStyleDecos(d, builtinStyleSheet()).find().sort((a, b) => a.from - b.from)
+      .map((x) => (x as unknown as { type: { attrs: Record<string, string> } }).type.attrs.style?.replace(/edt-level-/g, 'L') ?? null);
+    expect(styles).toEqual([
+      '--level-counter: L1;--level-from: 0;--level-chain: counter(L1)',
+      '--level-counter: L2;--level-from: 2;--level-chain: counter(L2)',
+      '--level-counter: L3;--level-from: 0;--level-chain: counter(L2) "." counter(L3)',
+      null,
+    ]);
+  });
+
   it('counts a bullet ancestor: an ol one level inside a ul defaults to a.', () => {
     const d = doc(ul(li(p('x'), ol(null, li(p('y'))))));
     expect(effStyles(d)).toEqual(['lower-alpha']);

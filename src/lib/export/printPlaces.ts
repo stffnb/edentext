@@ -1,0 +1,201 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
+// Places the frames out of the text line on the vector PDF's print page. Their node views
+// have worked every place out as the wrapper's own styles, relative to the anchor's line, so
+// the static copy takes those over and holds them where the engine breaks pages elsewhere.
+
+import { readVerticalMargins } from '../editor/extensions/pageBreaks';
+import { sectionOpenerEl } from '../utils/sectionOpener';
+
+type El = HTMLElement;
+
+/** Stands in the line for a text box that is written after its paragraph (`hoistTextBoxes`). */
+export const BOX_SPOT = 'data:,text-box';
+const spotsOf = (root: ParentNode) => Array.from(root.querySelectorAll<El>(`img[src="${BOX_SPOT}"]`));
+
+/** Takes the boxes' stand-ins out; with `keepWrapped` only those of boxes in the line. */
+export function dropBoxSpots(host: ParentNode, keepWrapped = false): void {
+  const boxes = Array.from(host.querySelectorAll<El>('div[data-textbox]'));
+  spotsOf(host).forEach((spot, i) => {
+    if (keepWrapped && boxes[i]?.dataset.wrap) return;
+    const line = spot.parentElement;
+    spot.remove();
+    if (line && !line.firstChild) line.appendChild(document.createElement('br'));
+  });
+}
+
+const livePage = () => document.querySelector<El>('.paper .tiptap-host:not([data-split-pane]) > .tiptap');
+
+/** The page each section ends on in the editor, the first one's at 0. */
+export function sectionEndPages(): number[] {
+  const live = livePage();
+  if (!live) return [];
+  const base = live.getBoundingClientRect(), k = base.width / live.offsetWidth || 1, { grid } = readVerticalMargins(live);
+  const ends = [1];
+  for (const el of Array.from(live.children) as El[]) {
+    if (el.classList.contains('ProseMirror-widget')) continue;
+    if (sectionOpenerEl(el)) ends.push(ends[ends.length - 1]);
+    const r = el.getBoundingClientRect();
+    if (r.height) ends[ends.length - 1] = grid.pageAt((r.bottom - base.top) / k - 1);
+  }
+  return ends;
+}
+
+const FRAME = '.image-node, .textbox-node';
+const BLOCK = 'p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10';
+const isGroup = (el: Element) => el.classList.contains('frame-group');
+const inMembers = (el: Element) => !!el.parentElement?.closest('.frame-members');
+
+// The live frames in the order the static page writes them: a group out of the flow only as
+// its members, one in the line after them, a wrapped one before them (`dissolveGroup`).
+function liveFrames(live: El): El[] {
+  return Array.from(live.querySelectorAll<El>(FRAME)).flatMap((el) => {
+    if (!el.getClientRects().length || inMembers(el)) return [];
+    if (!isGroup(el)) return [el];
+    const members = Array.from(el.querySelectorAll<El>(FRAME));
+    if (getComputedStyle(el).position === 'absolute') return members;
+    return el.dataset.wrap ? [el, ...members] : [...members, el];
+  });
+}
+
+/** Puts every frame the text runs round, over or under where the page shows it; false
+ *  where there is none, or the page's frames are not the document's. */
+export function placeFrames(host: El): boolean {
+  const live = livePage();
+  const boxes = Array.from(host.querySelectorAll<El>('div[data-textbox]'));
+  // A wrapped box's stand-in, by box; a box in the line has none left.
+  const spots = new Map<El, El>();
+  boxes.filter((b) => b.dataset.wrap).forEach((b, i) => { const s = spotsOf(host)[i]; if (s) spots.set(b, s); });
+  // In document order, a wrapped box where it stood in the line, its own pictures after it.
+  const byspot = new Map([...spots].map(([b, s]) => [s, b]));
+  const inOrder = (root: El): El[] => Array.from(root.querySelectorAll<El>('img, div[data-textbox]')).flatMap((el) => {
+    const outer = el.parentElement?.closest<El>('div[data-textbox]') ?? null;
+    if (outer !== (root === host ? null : root) || spots.has(el)) return [];
+    const box = byspot.get(el) ?? (el.matches('div') ? el : null);
+    return box ? [box, ...inOrder(box)] : [el];
+  });
+  const from = live?.querySelector(`:is(${FRAME}):is([data-wrap], [data-anchor-page], .frame-group)`) ? liveFrames(live) : [];
+  const to = from.length ? inOrder(host) : [];
+  if (!live || !from.length || from.length !== to.length
+    || from.some((el, i) => el.classList.contains('textbox-node') !== to[i].matches('div'))) {
+    dropBoxSpots(host);
+    return false;
+  }
+
+  const base = live.getBoundingClientRect(), k = base.width / live.offsetWidth || 1;
+  const grid = readVerticalMargins(live).grid;
+  const topOf = (el: Element) => (el.getBoundingClientRect().top - base.top) / k;
+  const px = (v: number) => `${Math.round(v * 100) / 100 || 0}px`;
+
+  // How far a frame moves to stay out of the top and bottom margin, which the engine cuts.
+  const inText = (el: El): number => {
+    const y = topOf(el), h = el.offsetHeight, page = grid.pageAt(y + h / 2);
+    const lo = Math.round(grid.contentTopOf(page) - y), hi = Math.round(grid.contentBottomOf(page) - y - h);
+    return lo > hi ? 0 : Math.max(lo, Math.min(hi, 0));
+  };
+  // How far a box draws past its wrapper (turned, a callout's tail, a shadow): the engine cuts
+  // an object at its edge, whatever its overflow, so that grows by it, its margins shrinking.
+  const makeRoom = (w: El, el: El, inner: El): void => {
+    if (!w.matches('object')) return;
+    const own = el.getBoundingClientRect(), rotor = el.querySelector<El>(':scope > .textbox-rotor');
+    let cast = 0;
+    try { const s = JSON.parse(inner.dataset.shadow ?? 'null'); if (s) cast = Math.abs(s.x) + Math.abs(s.y) + 3 * (s.blur || 0) + 4; } catch { /* none */ }
+    let [x, y] = [0, 0];
+    for (const p of rotor ? [rotor, ...rotor.querySelectorAll(':scope > svg *')] : []) {
+      const r = p.getBoundingClientRect(), line = p instanceof SVGElement ? parseFloat(getComputedStyle(p).strokeWidth) || 0 : 0;
+      if (!r.width && !r.height) continue;
+      x = Math.max(x, (own.left - r.left) / k + line, (r.right - own.right) / k + line);
+      y = Math.max(y, (own.top - r.top) / k + line, (r.bottom - own.bottom) / k + line);
+    }
+    const [dx, dy] = [x, y].map((v) => (v + cast > 0.5 ? Math.ceil(v + cast) : 0)), s = w.style;
+    if (!dx && !dy) return;
+    s.width = px(el.offsetWidth + 2 * dx);
+    s.height = px(el.offsetHeight + 2 * dy);
+    s.margin = [[s.marginTop, dy], [s.marginRight, dx], [s.marginBottom, dy], [s.marginLeft, dx]].map(([m, d]) => px(parseFloat(m as string) - (d as number))).join(' ');
+    if (inner.style.left !== '50%') inner.style.left = `calc(${inner.style.left} + ${dx}px)`;
+  };
+  // A copy of the wrapper, holding `inner` as its rotor does. An object is the one inline
+  // element whose blocks do not close the paragraph around it.
+  const wrapperOf = (el: El, inner: El | null): El => {
+    const out = document.createElement(inner?.matches('img') ? 'span' : 'object');
+    const cs = getComputedStyle(el), s = out.style;
+    const move = inMembers(el) ? 0 : inText(el);
+    out.className = 'print-frame';
+    s.width = el.style.width;
+    s.height = px(el.offsetHeight);
+    s.zIndex = el.style.zIndex;
+    if (cs.position === 'absolute') s.position = 'absolute';
+    else if (cs.float !== 'none') { s.cssFloat = cs.float; s.clear = cs.clear; }
+    else { s.display = 'inline-block'; s.verticalAlign = cs.verticalAlign; }
+    s.margin = [parseFloat(cs.marginTop) + move, ...[cs.marginRight, cs.marginBottom, cs.marginLeft].map(parseFloat)].map(px).join(' ');
+    s.shapeOutside = el.style.shapeOutside.replace(/inset\(([\d.]+)px/, (_, v) => `inset(${Math.max(0, +v + move)}px`);
+    if (inner) {
+      const turn = inner.style.transform;
+      inner.style.position = 'absolute';
+      inner.style.top = '50%';
+      inner.style.left = el.querySelector<El>(':scope > :is(.image-rotor, .textbox-rotor)')?.style.left || '50%';
+      inner.style.transform = `translate(-50%, -50%) ${turn}`.trim();
+      out.appendChild(inner);
+    }
+    return out;
+  };
+  // A frame bound to a page hangs on the first block starting there, wherever its own
+  // paragraph is; without one it stays with that paragraph.
+  const blocks = (root: El) => (Array.from(root.children) as El[]).filter((b) => b.matches(BLOCK));
+  const liveBlocks = blocks(live), copies = blocks(host);
+  const onPage = (el: El, w: El, line: El): void => {
+    let ref = el.parentElement!.closest<El>(BLOCK)!, copy = line;
+    if (liveBlocks.length === copies.length) {
+      const n = liveBlocks.findIndex((b) => b.offsetHeight > 0 && grid.pageAt(topOf(b)) === Number(el.dataset.anchorPage));
+      if (n >= 0) [ref, copy] = [liveBlocks[n], copies[n]];
+    }
+    const cs = getComputedStyle(ref), r = ref.getBoundingClientRect(), f = el.getBoundingClientRect();
+    w.style.display = 'block';
+    w.style.margin = `${px((f.top - r.top) / k - parseFloat(cs.paddingTop) + inText(el))} 0 0 ${px((f.left - r.left) / k - parseFloat(cs.paddingLeft))}`;
+    copy.prepend(w);
+  };
+
+  const groups = new Map<El, El>();
+  from.forEach((el, i) => {
+    const mark = to[i], spot = spots.get(mark) ?? mark, line = spot.parentElement!;
+    const group = isGroup(el) ? el : inMembers(el) ? el.parentElement!.closest<El>('.frame-group')! : null;
+    if (group) {
+      if (el !== group && !el.parentElement!.classList.contains('frame-members')) return;
+      if (!groups.has(group)) {
+        groups.set(group, wrapperOf(group, null));
+        spot.before(groups.get(group)!);
+      }
+      spot.remove();
+      if (el !== group) {
+        const m = wrapperOf(el, mark), r = el.getBoundingClientRect(), o = group.getBoundingClientRect();
+        m.style.margin = '0';
+        m.style.left = px((r.left - o.left) / k);
+        m.style.top = px((r.top - o.top) / k);
+        makeRoom(m, el, mark);
+        groups.get(group)!.appendChild(m);
+      }
+    } else if (el.dataset.wrap || el.dataset.anchorPage) {
+      const hole = document.createComment('');
+      spot.replaceWith(hole);
+      const w = wrapperOf(el, mark);
+      hole.replaceWith(w);
+      if (el.dataset.anchorPage) onPage(el, w, line);
+      makeRoom(w, el, mark);
+    } else return;
+    const band = el.parentElement!.closest<El>(BLOCK)?.dataset.wrapBand;
+    if (band) line.dataset.wrapBand = band;
+    // A paragraph of nothing but frames keeps its line, a hair wide to stand beside a band.
+    if (Array.from(line.childNodes).every((n) => n instanceof HTMLElement && n.matches('.print-frame') && n.style.display !== 'inline-block')) {
+      line.appendChild(document.createElement('span')).style.cssText = 'display:inline-block;width:0.1px';
+    }
+  });
+  dropBoxSpots(host);
+  return true;
+}
+
+/** A placed frame's rules; isolated, the sheet shows a frame that stands behind the text. */
+export const PLACES_CSS = `
+.paper { isolation: isolate; }
+.print-frame { position: relative; }
+.print-frame > :is(img, div) { max-width: none; }
+`;

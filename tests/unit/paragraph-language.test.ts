@@ -9,6 +9,8 @@ import { buildOdt } from '../../src/lib/export/odt';
 import { buildDocx } from '../../src/lib/export/docx';
 import { importOdt } from '../../src/lib/import/odt';
 import { importDocx } from '../../src/lib/import/docx';
+import { docWith, openAndSave } from '../docxAudit';
+import { docxOf } from '../docxFixture';
 
 type N = any;
 
@@ -65,6 +67,20 @@ describe('a paragraph and a run language', () => {
     ]) {
       expect(langOf(back, 0)).toBe('en-US');
       expect(runLangs(back, 0).filter(Boolean)).toEqual(['fr-FR']);
+    }
+  });
+
+  it('keeps a run in its style\'s language beside another paragraph mark, and every part of a tag', async () => {
+    const lang = (tag: string) => `<w:rPr><w:lang w:val="${tag}"/></w:rPr>`;
+    const r = (text: string, rPr = '') => `<w:r>${rPr}<w:t>${text}</w:t></w:r>`;
+    const d = docWith(`<w:p><w:pPr>${lang('fr-FR')}</w:pPr>${r('a')}${r('b', lang('sr-Latn-RS'))}${r('c', lang('ca-ES-valencia'))}${r('d', '<w:rPr><w:rStyle w:val="CL"/></w:rPr>')}</w:p>`, {
+      styles: `<w:docDefaults><w:rPrDefault>${lang('uz-Cyrl-UZ')}</w:rPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>`
+        + `<w:style w:type="character" w:customStyle="1" w:styleId="CL"><w:name w:val="CL"/>${lang('it-IT')}</w:style>` });
+    const docx = docxOf(d.body, d.parts), odt = (await openAndSave(docx, 'odt')).bytes;
+    for (const back of [importDocx(docx), importDocx((await openAndSave(docx)).bytes), importOdt(odt), importOdt((await openAndSave(odt, 'odt')).bytes)]) {
+      const i = (back.content as N).content.findIndex((n: N) => n.content?.[0]?.text === 'a');
+      expect([back.languageTag, langOf(back.content, i), ...runLangs(back.content, i), back.styles.character.CL?.text.lang])
+        .toEqual(['uz-Cyrl-UZ', 'fr-FR', 'uz-Cyrl-UZ', 'sr-Latn-RS', 'ca-ES-valencia', null, 'it-IT']);
     }
   });
 });

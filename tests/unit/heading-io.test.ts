@@ -9,9 +9,11 @@ import { importOdt } from '../../src/lib/import/odt';
 import { importDocx } from '../../src/lib/import/docx';
 import { buildOdt } from '../../src/lib/export/odt';
 import { buildDocx } from '../../src/lib/export/docx';
-import { builtinStyleSheet } from '../../src/lib/styles/styleSheet';
+import { builtinStyleSheet, resolveStyle } from '../../src/lib/styles/styleSheet';
 import { decimalOutline } from '../../src/lib/styles/outlineNumbering';
+import { headingNumbers } from '../../src/lib/editor/extensions/outline';
 import { docxOf } from '../docxFixture';
+import { docWith, openAndSave } from '../docxAudit';
 
 type N = any;
 
@@ -127,7 +129,7 @@ describe('a heading in a table cell', () => {
 });
 
 // A heading's own bold run is only "what the style supplies" where the editor's bold
-// built-in still renders it — a file declaring its own heading style re-parents it.
+// built-in still renders it — a file's own heading style is bold where it says so.
 describe('heading bold', () => {
   const HEADING_BASED = '<w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/>'
     + '<w:basedOn w:val="Normal"/><w:pPr><w:outlineLvl w:val="0"/></w:pPr>'
@@ -141,8 +143,31 @@ describe('heading bold', () => {
     expect(marks(importDocx(docx(HEADING_BASED)))).toContain('bold');
   });
 
-  it('drops it where the bold built-in renders the heading (DOCX)', () => {
-    expect(marks(importDocx(docx(HEADING_ROOT)))).not.toContain('bold');
+  it('takes no bold from the built-in for a style without a parent (DOCX)', () => {
+    const res: N = importDocx(docx(HEADING_ROOT));
+    expect(marks(res)).toContain('bold');
+    expect(resolveStyle(res.styles, 'Heading 1').text.bold).toBe(false);
+  });
+
+  // Where the block carries no style name the level's style draws it: what a reader sees
+  // is what the file's style says, whatever style that is.
+  it.each(['Heading1', 'Own'])('is the file\'s in a header and a cell (%s)', async (id) => {
+    const p = (t: string, rPr = '') => `<w:p><w:pPr><w:pStyle w:val="${id}"/></w:pPr><w:r><w:rPr>${rPr}</w:rPr><w:t>${t}</w:t></w:r></w:p>`;
+    const body = p('plain') + p('loud', '<w:b/>');
+    const d = docWith(`<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="3000"/></w:tblGrid><w:tr><w:tc><w:tcPr/>${body}</w:tc></w:tr></w:tbl>`, {
+      styles: NORMAL + (id === 'Own' ? HEADING_BASED.replace('"Heading1"', '"Own"').replace('heading 1', 'Own') : HEADING_BASED),
+      sect: '<w:headerReference w:type="default" r:id="rIdH"/>', rels: [['rIdH', 'header', 'header1.xml']],
+      files: { 'word/header1.xml': `<?xml version="1.0"?><w:hdr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">${body}</w:hdr>` } });
+    const file = docxOf(d.body, d.parts);
+    const headings = (n: N): N[] => (n?.type === 'heading' ? [n] : (n?.content ?? []).flatMap(headings));
+    for (const res of [importDocx(file), importDocx((await openAndSave(file)).bytes), importOdt((await openAndSave(file, 'odt')).bytes)] as N[]) {
+      const styled = !!resolveStyle(res.styles, 'Heading 1').text.bold;
+      for (const zone of [res.content, res.header]) {
+        const bold = headings(zone).map((h) => h.content[0].marks?.some((m: N) => m.type === 'bold')
+          || (styled && h.content[0].marks?.find((m: N) => m.type === 'textStyle')?.attrs?.fontWeight !== 'normal'));
+        expect(bold.map(Boolean)).toEqual([false, true]);
+      }
+    }
   });
 
   it('survives the ODT round trip under a re-parented heading style', async () => {
@@ -245,6 +270,36 @@ describe('a list on a heading', () => {
   it('keeps chapter numbering a plain heading', () => {
     expect(shape(importOdt(odt('Outline')).content)).toEqual([['heading', null]]);
     expect(shape(importOdt(odt('WWNum2', 'WWNum2')).content)).toEqual([['heading', null]]);
+  });
+
+  // LibreOffice's ODT of a DOCX with numbered headings: the outline style shows nothing, the
+  // chapter numbers are the levels of a list, named by the heading styles or the headings.
+  const chapters = (named: boolean, { flat = false, rest = '' } = {}) => odtOf(`<style:style style:name="Standard" style:family="paragraph"/>
+   ${[1, 2].map((l) => `<style:style style:name="Heading_20_${l}" style:display-name="Heading ${l}" style:family="paragraph" style:parent-style-name="Standard"
+     style:default-outline-level="${l}"${named ? ` style:list-style-name="WWNum1" style:list-level="${l}"` : ''}/>`).join('')}
+   <text:list-style style:name="WWNum1">${[1, 2].map((l) => `<text:list-level-style-number text:level="${l}" style:num-format="1" style:num-suffix=")"${l > 1 && !flat ? ' text:display-levels="2"' : ''}/>`).join('')}</text:list-style>
+   <text:outline-style style:name="Outline"><text:outline-level-style text:level="1" style:num-format=""/></text:outline-style>`,
+  `<office:automatic-styles>${[1, 2].map((l) => `<style:style style:name="P${l}" style:family="paragraph" style:parent-style-name="Heading_20_${l}" style:list-style-name="WWNum1"/>`).join('')}</office:automatic-styles>
+   <office:body><office:text>${[1, 2, 2, 1].map((l, i) => `<text:list${i ? ' text:continue-numbering="true"' : ''} text:style-name="WWNum1">${'<text:list-item><text:list>'.repeat(l - 1)}<text:list-item>
+     <text:h text:style-name="P${l}" text:outline-level="${l}">H${i}</text:h></text:list-item>${'</text:list></text:list-item>'.repeat(l - 1)}</text:list><text:p text:style-name="Standard">text</text:p>`).join('')}${rest}</office:text></office:body>`);
+  const numbers = (r: N): string[] => [...headingNumbers(schema.nodeFromJSON(r.content), r.styles.outline).values()].map((n) => n.label);
+
+  it.each([['its style', true], ['the heading itself', false]])('reads the chapter number a list gives through %s, and keeps it', async (_n, named) => {
+    const first = importOdt(chapters(named)) as N;
+    expect(shape(first.content).every(([type]: string[]) => type !== 'orderedList')).toBe(true);
+    expect(numbers(first)).toEqual(['1)', '1.1)', '1.2)', '2)']);
+    const args = [undefined, 'portrait', undefined, null, 'A4', first.styles] as const;
+    expect(numbers(importOdt(await buildOdt(first.content, ...args)))).toEqual(numbers(first));
+    expect(numbers(importDocx(await buildDocx(first.content, ...args)))).toEqual(numbers(first));
+  });
+
+  it.each([
+    ['body text shares', chapters(false, { rest: '<text:list text:continue-numbering="true" text:style-name="WWNum1"><text:list-item><text:p>item</text:p></text:list-item></text:list>' })],
+    ['counts no chain', chapters(false, { flat: true })],
+  ])('leaves headings in a list that %s as its items', (_n, file) => {
+    const { content, styles } = importOdt(file) as N;
+    expect(shape(content)[0]).toEqual(['orderedList', 'heading']);
+    expect(styles.outline).toBeNull();
   });
 
   it('imports a heading with a bullet of its own from DOCX as a list item', () => {

@@ -132,3 +132,36 @@ describe('hostile style values', () => {
     }
   });
 });
+
+// The class naming the ink that reads on a fill (editor.css .ink-dark) follows every edit and
+// stays out of the document's own HTML.
+describe('the automatic ink on a fill', () => {
+  const p = (text: string, fill: string | null, mark?: string): N => ({ type: 'paragraph', attrs: { backgroundColor: fill },
+    content: [{ type: 'text', text }, ...(mark ? [{ type: 'text', text: ' marked', marks: [{ type: 'highlight', attrs: { color: mark } }] }] : [])] });
+  const open = (content: N) => new Editor({ extensions: zoneExtensions(), content });
+  const inks = (e: Editor) => [...e.view.dom.querySelectorAll('.ink-dark, .ink-light')].map((el) => `${el.className}:${el.textContent}`);
+
+  it('is black on a light fill and light on a dark one, and follows edits and undo', () => {
+    const e = open({ type: 'doc', content: [p('plain', null, '#FFFF99'), p('light', '#DDEBF7', '#1F3864'), p('dark', '#1F3864'), p('bare', null)] });
+    expect(inks(e)).toEqual(['ink-dark: marked', 'ink-dark:light marked', 'ink-light: marked', 'ink-light:dark']);
+    const steps: (() => unknown)[] = [
+      () => e.view.dispatch(e.state.tr.insertText('x', 3)),
+      () => e.chain().setTextSelection({ from: 2, to: 4 }).toggleHighlight({ color: '#1F3864' }).run(),
+      () => e.view.dispatch(e.state.tr.split(20)),
+      () => e.view.dispatch(e.state.tr.join(e.state.doc.child(0).nodeSize)),
+      () => e.view.dispatch(e.state.tr.setNodeAttribute(0, 'backgroundColor', '#FFFFFF')),
+      () => e.view.dispatch(e.state.tr.insert(0, e.state.doc.child(1))),
+      () => e.view.dispatch(e.state.tr.delete(0, e.state.doc.child(0).nodeSize)),
+      () => e.view.dispatch(e.state.tr.insertText('y', 1).insertText('z', e.state.doc.content.size)),
+      ...Array.from({ length: 6 }, () => () => (e.commands as N).undo?.()),
+    ];
+    for (const step of steps) {
+      step();
+      const fresh = open(e.getJSON());
+      expect(inks(e)).toEqual(inks(fresh));
+      fresh.destroy();
+    }
+    expect(e.getHTML()).not.toContain('ink-');
+    e.destroy();
+  });
+});

@@ -25,16 +25,30 @@ export function listStyleDecos(doc: ProseMirrorNode, sheet: StyleSheet): Decorat
   return DecorationSet.create(doc, listStyleAttrs(doc, sheet).map(({ pos, node, attrs }) => Decoration.node(pos, pos + node.nodeSize, attrs)));
 }
 
+type NumberLevel = { counter: string; start: number; attrs: Record<string, string>; css: string[]; chained: boolean };
+
 /** What `listStyleDecos` puts on each list it decorates, in document order (the static
  *  print page applies the same). */
 export function listStyleAttrs(doc: ProseMirrorNode, sheet: StyleSheet): { pos: number; node: ProseMirrorNode; attrs: Record<string, string> }[] {
-  const decos: { pos: number; node: ProseMirrorNode; attrs: Record<string, string> }[] = [];
+  const decos: { pos: number; node: ProseMirrorNode; attrs: Record<string, string>; css: string[] }[] = [];
   const { implicit } = listStarts(doc, sheet);
+  // A chain's levels count on counters named by depth: the browser's own list-item counter
+  // reaches from a list into the table or box after it, which `counters()` would print.
+  const chain = (levels: NumberLevel[]) => {
+    for (const level of levels) {
+      if (level.chained) continue;
+      level.chained = true;
+      level.css.push(`--level-counter: ${level.counter}`, `--level-from: ${level.start - 1}`);
+      level.attrs['data-level-counter'] = '';
+    }
+    return `--level-chain: ${levels.map((l) => `counter(${l.counter})`).join(' "." ')}`;
+  };
   const walk = (
     node: ProseMirrorNode, pos: number,
     cycle: OrderedCycle, multilevel: boolean, inList: boolean,
-    style: ListStyleDef | null, depth: number,
+    style: ListStyleDef | null, depth: number, levels: NumberLevel[],
   ) => {
+    let nextLevels: NumberLevel[] = [];
     let nextCycle = ROOT_ORDERED_CYCLE;
     let nextMultilevel = false;
     let nextInList = false;
@@ -65,6 +79,9 @@ export function listStyleAttrs(doc: ProseMirrorNode, sheet: StyleSheet): { pos: 
           if (name === 'orderedList') attrs.start = String(eff.startAt);
           else css.push(`counter-reset: list-item ${eff.startAt - 1}`);
         }
+        const start = counted ?? (name === 'orderedList' ? listStart(node.attrs.start, eff.startAt) : eff.startAt ?? 1);
+        nextLevels = [...(inList ? levels : []), { counter: `edt-level-${nextDepth}`, start, attrs, css, chained: false }];
+        if ((top ?? type) === 'multilevel') css.push(chain(nextLevels));
         // A level showing no number leaves the chain through it unbroken.
         nextMultilevel = type === 'multilevel' || (type === NO_NUMBER && listMultilevel);
         // A style level's label text, drawn as orderedList.ts draws a node's own.
@@ -75,17 +92,19 @@ export function listStyleAttrs(doc: ProseMirrorNode, sheet: StyleSheet): { pos: 
             else if (eff.numPrefix != null || eff.numSuffix != null) css.push(`${prop}: initial`);
           }
         }
-      } else if (!node.attrs.bulletChar && eff.bulletChar) {
-        // data-bullet too: editor.css keys the var()-reading marker rule on it.
-        attrs['data-bullet'] = eff.bulletChar;
-        css.push(`--bullet: "${eff.bulletChar}"`);
+      } else {
+        nextLevels = levels;
+        if (!node.attrs.bulletChar && eff.bulletChar) {
+          // data-bullet too: editor.css keys the var()-reading marker rule on it.
+          attrs['data-bullet'] = eff.bulletChar;
+          css.push(`--bullet: "${eff.bulletChar}"`);
+        }
       }
       if (!node.attrs.markerAlign && eff.markerAlign) attrs['data-marker-align'] = eff.markerAlign;
       if (typeof node.attrs.hanging !== 'number' && eff.hanging != null) css.push(`--list-hang: ${eff.hanging}cm`);
       if (!node.attrs.markerSuffix && eff.markerSuffix) attrs['data-marker-suffix'] = eff.markerSuffix;
       if (node.attrs.indent == null && eff.indent) css.push(`margin-inline-start: calc(var(--sec-inset-start, 0px) + ${eff.indent}cm)`);
-      if (css.length) attrs.style = css.join(';');
-      if (Object.keys(attrs).length) decos.push({ pos, node, attrs });
+      decos.push({ pos, node, attrs, css });
       nextCycle = childCycle(listCycle, eff.listStyleType as OrderedListType | null, eff.kind === 'number');
       nextInList = true;
     } else if (name === 'listItem') {
@@ -94,15 +113,18 @@ export function listStyleAttrs(doc: ProseMirrorNode, sheet: StyleSheet): { pos: 
       nextInList = inList;
       nextStyle = style;
       nextDepth = depth;
+      nextLevels = levels;
     }
     let p = pos + 1;
     node.forEach((child) => {
-      walk(child, p, nextCycle, nextMultilevel, nextInList, nextStyle, nextDepth);
+      walk(child, p, nextCycle, nextMultilevel, nextInList, nextStyle, nextDepth, nextLevels);
       p += child.nodeSize;
     });
   };
-  walk(doc, -1, ROOT_ORDERED_CYCLE, false, false, null, 0);
-  return decos;
+  walk(doc, -1, ROOT_ORDERED_CYCLE, false, false, null, 0, []);
+  // Joined last: a level learns from the lists inside it that it is part of a chain.
+  for (const { attrs, css } of decos) if (css.length) attrs.style = css.join(';');
+  return decos.filter(({ attrs }) => Object.keys(attrs).length > 0);
 }
 
 /**

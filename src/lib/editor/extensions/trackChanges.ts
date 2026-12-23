@@ -853,12 +853,13 @@ export const TrackChanges = Extension.create<{ recording: () => boolean; author:
                 ...r.marks.map((pos) => Decoration.node(pos, pos + state.doc.nodeAt(pos)!.nodeSize, { class: 'pm-block-format', style: `--rev-color: ${color}` })),
               ];
               return [
-                ...r.spans.map(([from, to]) => Decoration.inline(from, to, { class: cls, style: `color: ${color}` })),
+                ...r.spans.map(([from, to]) => Decoration.inline(from, to, { class: cls, style: `color: ${color}; --rev-color: ${color}` })),
                 // A widget factory: a split view draws the decoration twice.
                 ...r.marks.map((pos) => (tableLine(state.doc.nodeAt(pos)!) ? Decoration.node(pos, pos + state.doc.nodeAt(pos)!.nodeSize, { class: `pm-line-${r.kind}`, style: `--rev-color: ${color}` }) : Decoration.widget(pos + state.doc.nodeAt(pos)!.nodeSize - 1, () => {
                   const el = document.createElement('span');
                   el.className = `pm-para-mark ${cls}`;
                   el.style.color = color;
+                  el.style.setProperty('--rev-color', color);
                   return el;
                 }, { side: -1, ignoreSelection: true, key: `${r.kind}${pos}${color}` }))),
               ];

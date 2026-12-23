@@ -39,6 +39,28 @@ export function normalizeColor(input: unknown): string | undefined {
   return CSS_NAMES.get(name) ?? name;
 }
 
+/** WCAG relative luminance of a `#RRGGBB` colour. */
+export function luminance(hex: string): number {
+  const [r, g, b] = [1, 3, 5].map((i) => {
+    const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+// The allBlack theme's sheet and text (global.css).
+const DARK_SHEET = '#161B22', LIGHT_INK = '#E6EDF3';
+
+/** The class naming the automatic text colour that reads on a fill (several: a gradient's
+ *  stops), black or light. Only the allBlack theme draws it (editor.css); '' for no fill. */
+export function inkClass(fill: unknown, opacity = 1): string {
+  const stops = (Array.isArray(fill) ? fill : [fill]).map(normalizeColor).filter((c) => c?.startsWith('#')) as string[];
+  if (!stops.length) return '';
+  const under = luminance(DARK_SHEET) * (1 - opacity);
+  const l = stops.reduce((sum, c) => sum + luminance(c), 0) / stops.length * opacity + under;
+  return (l + 0.05) / 0.05 >= (luminance(LIGHT_INK) + 0.05) / (l + 0.05) ? 'ink-dark' : 'ink-light';
+}
+
 const CSS_NAMES = new Map(('aliceblue:F0F8FF antiquewhite:FAEBD7 aqua:00FFFF aquamarine:7FFFD4 azure:F0FFFF '
   + 'beige:F5F5DC bisque:FFE4C4 black:000000 blanchedalmond:FFEBCD blue:0000FF blueviolet:8A2BE2 brown:A52A2A '
   + 'burlywood:DEB887 cadetblue:5F9EA0 chartreuse:7FFF00 chocolate:D2691E coral:FF7F50 cornflowerblue:6495ED '

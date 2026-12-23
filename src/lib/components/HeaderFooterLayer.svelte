@@ -25,7 +25,7 @@
   import { cmToPx, PX_PER_CM, type PageMargins } from '../storage/pageMargins';
   import { type Orientation } from '../storage/pageOrientation';
   import { pageDimsCm, type PageFormat } from '../storage/pageFormat';
-  import { DEFAULT_PAGE_NUMBERING, isLeftPage, printedPageNumber, type PageNumbering } from '../storage/pageNumbering';
+  import { DEFAULT_PAGE_NUMBERING, isLeftPage, printedPageNumber, sectionAtTop, type PageNumbering } from '../storage/pageNumbering';
   import { formatOrdinal } from '../utils/orderedListTypes';
   import { publishHfLink } from './hfLink.svelte';
   import { floatingToolbars } from '../storage/floatingToolbars.svelte';
@@ -62,6 +62,7 @@
     hfTick = $bindable(),
     extraHfSections = $bindable([]),
     sectionStartPages = [],
+    sharedStarts = [],
     blankPages = [],
     pageRtl = false,
     chapterStarts = [],
@@ -99,6 +100,8 @@
     hfTick: number;
     extraHfSections?: HfSet[];
     sectionStartPages?: number[];
+    /** The sections (1 = the first past the document's own) opening below another's text. */
+    sharedStarts?: number[];
     // Pages a section's start side leaves blank: LibreOffice draws no zone there.
     blankPages?: number[];
     pageRtl?: boolean;
@@ -126,7 +129,7 @@
   const MIN_ZONE_PX = 20;
   // The read-only editors the inactive zones are cloned from, one per section's page, which
   // their paragraph frames are placed on (paragraphFrame.ts).
-  const renderExts = (index: number) => zoneExtensions('', false, () => frameGeoOf(sectionFirstPage(index)));
+  const renderExts = (index: number) => zoneExtensions('', false, () => frameGeoOf(zoneFirstPage(index)));
 
   // All geometry is in unscaled document px — the layer lives inside the scaled
   // .paper, so the zoom transform applies to it identically to the page background.
@@ -297,7 +300,7 @@
   // A new page setup places the paragraph frames anew: their decorations read it.
   let frameGeoKey = '';
   $effect(() => {
-    const key = JSON.stringify([sets.map((_, i) => frameGeoOf(sectionFirstPage(i))), frameGeoOf(editingPage)]);
+    const key = JSON.stringify([sets.map((_, i) => frameGeoOf(zoneFirstPage(i))), frameGeoOf(editingPage)]);
     if (key === frameGeoKey) return;
     frameGeoKey = key;
     untrack(() => {
@@ -534,7 +537,7 @@
     const d = (first ? s?.distancesFirst ?? s?.distances : s?.distances) ?? hfDistances;
     const top = header ? cmToPx(d.header) : cmToPx(m.top);
     const bottom = footer ? cmToPx(d.footer) : cmToPx(m.bottom);
-    const room = HF_MAX_SHARE * (boxOf(sectionFirstPage(i)).height - top - bottom);
+    const room = HF_MAX_SHARE * (boxOf(zoneFirstPage(i)).height - top - bottom);
     // Cut to its share but never below a line, and never grown past its content.
     const foot = footer && Math.min(footer, Math.max(MIN_ZONE_PX, room - (header ? MIN_ZONE_PX : 0)));
     return [header && Math.min(header, Math.max(MIN_ZONE_PX, room - foot)), foot];
@@ -604,24 +607,13 @@
     return { header: band('header'), footer: band('footer') };
   }
 
-  // Which section a page belongs to: the count of section starts at or before it,
-  // clamped to what the document actually carries.
+  // Which section a page belongs to, clamped to what the document actually carries.
   function sectionOf(page: number): number {
-    let i = 0;
-    for (const start of sectionStartPages) {
-      if (page >= start) i++;
-      else break;
-    }
-    return Math.min(i, sets.length - 1);
+    return Math.min(ownSectionOf(page), sets.length - 1);
   }
   // The section a page is in, also past the last one with a set of its own.
   function ownSectionOf(page: number): number {
-    let i = 0;
-    for (const start of sectionStartPages) {
-      if (page >= start) i++;
-      else break;
-    }
-    return i;
+    return sectionAtTop(page, sectionStartPages, sharedStarts);
   }
   // Whether a page's zone is the previous section's: a section without a set of its own
   // shows the last one there is, which is the same.
@@ -658,6 +650,10 @@
   function sectionFirstPage(index: number): number {
     return index === 0 ? 1 : sectionStartPages[index - 1] ?? 1;
   }
+  // The first page showing a section's zones, which its measuring copies stand on.
+  function zoneFirstPage(index: number): number {
+    return sectionFirstPage(index) + (sharedStarts.includes(index) ? 1 : 0);
+  }
 
   // Which variant a page shows, in precedence order: a section's own first page →
   // first (if on), other even pages → even (if on), everything else → default/odd.
@@ -682,7 +678,7 @@
   // A measuring copy stands where its section's first page has the zone: a header at its
   // distance; a footer's top depends on its height, so its frames measure from the page top.
   const measureVar = (index: number, key: HfZoneKey) =>
-    frameVarsOf(sectionFirstPage(index), key.startsWith('header') ? distancesOf(sectionFirstPage(index)).header : 0);
+    frameVarsOf(zoneFirstPage(index), key.startsWith('header') ? distancesOf(zoneFirstPage(index)).header : 0);
 
 
   // Page, the page count and chapter map (only where the zone shows them), its source
@@ -1058,7 +1054,7 @@
 <div class="hf-measure" aria-hidden="true" bind:this={measureRoot}>
   {#each sets as set, i}
     {#each HF_ZONE_KEYS as key}
-      <div class="hf-zone hf-measure-box" use:pageDir={pageRtl} style="width: {contentWidthOf(sectionFirstPage(i))}px;{frameVars(frameOf(i, key), key.startsWith('header'))}{measureVar(i, key)}">
+      <div class="hf-zone hf-measure-box" use:pageDir={pageRtl} style="width: {contentWidthOf(zoneFirstPage(i))}px;{frameVars(frameOf(i, key), key.startsWith('header'))}{measureVar(i, key)}">
         {#if setSig[i]?.[key]}
           <div use:staticZone={[`${i}:${key}`, set[key]]}></div>
         {/if}

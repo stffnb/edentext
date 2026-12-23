@@ -23,7 +23,7 @@ import { pictureShadowCss } from '../../utils/pictureLook';
 import { SHAPES, asFillGradient, asOpacity, rgba, gradientCss, gradientLine, type FillGradient, asShapeShadow, shadowCss, type ShapeShadow, asStrokeDash, dashArray, dashBorder, type StrokeDash, shapePath, linePaths, pathHeadPaths, arrowHeadPx, isShapeKind, isLineKind, outlineLayers, shadeColor, asShapePreset, asTextArea, type PathHeads, type ShapeKind, type DrawingMlPreset, type TextArea } from '../../utils/shapes';
 import type { ResolvedGeometry } from '../../utils/enhancedGeometry';
 import { cmToPx } from '../../storage/pageMargins';
-import { normalizeColor } from '../../utils/color';
+import { inkClass, normalizeColor } from '../../utils/color';
 import { asTextWarp, fontworkScale, isDrawnWarp, warpPath, type TextWarp } from '../../utils/textWarp';
 
 // cm attribute value → number, for the frame offsets (px ones use parsePx).
@@ -1040,6 +1040,8 @@ class TextBoxView {
     const fill = normalizeColor(a.fillColor);
     const strokeColor = normalizeColor(a.strokeColor);
     this.rotor.style.background = !poly && !line && fill ? fillCss(a, fill) : 'transparent';
+    // The text on a fill takes the ink that reads there, a warped line too (read below).
+    this.contentDOM.className = `textbox-content ${line ? '' : inkClass(a.fillGradient ? a.fillGradient.stops.map((s) => s.color) : fill, a.fillOpacity ?? 1)}`.trim();
     // Plain black is an automatic line, which the allBlack theme draws light (editor.css).
     this.rotor.toggleAttribute('data-auto-line', strokeColor === '#000000');
     this.rotor.style.border = !poly && !line && strokeColor

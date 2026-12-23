@@ -9,7 +9,7 @@ import { builtinTableStyles, tableStyleCss, type TableStyle } from './tableStyle
 import { outlineCss, type OutlineNumbering } from './outlineNumbering';
 import { builtinListStyles, type ListStyle } from './listStyles';
 import { effectCss, emphasisCss, EMPHASIS_OFF_CSS, isEmphasis, type CapsMode, type Emphasis, type LineStyle, type Relief, type TextGlow, type TextOutline, type TextShadow, type W14El } from '../editor/extensions/textEffects';
-import { cssColor, normalizeColor } from '../utils/color';
+import { AUTO_COLOR, cssColor, inkClass, normalizeColor } from '../utils/color';
 import { featuresCss, normalizeFeatures } from '../utils/fontFeatures';
 import type { TextAnimation, TextCombine } from '../utils/eastAsianLayout';
 import { cssBorder, parseBorderAttr, rulePad } from '../editor/extensions/tableCellBorders';
@@ -632,7 +632,7 @@ export function textDeclarations(t: TextProps, asBlock = false, lines = true): s
   }
   const color = cssColor(t.color);
   // --font-color names it for what currentcolor cannot reach (a plain outline's ring).
-  if (color) out.push(`color: ${color}`, `--font-color: ${color}`);
+  if (color) out.push(`color: ${color}`, `--font-color: ${normalizeColor(t.color) === AUTO_COLOR ? 'initial' : color}`);
   if (t.caps && CAPS.has(t.caps)) out.push(t.caps === 'smallCaps' ? 'font-variant-caps: small-caps' : `text-transform: ${t.caps}`);
   else if (t.caps === false) out.push('text-transform: none', 'font-variant-caps: normal');
   const fx = effectCss(t);
@@ -707,10 +707,21 @@ function hiddenRules(selector: string, block: boolean): string[] {
 // The document stylesheet: one rule per style, keyed by the block's data-style attr,
 // plus per-level fallbacks for headings that carry no style name (imported documents).
 // Specificity beats editor.css's `.paper .tiptap hN`; inline attrs/marks still win.
+// The allBlack sheet on the screen: its copies for the PDF and the print preview are light.
+const DARK_PAPER = '[data-theme="allBlack"] .paper:not(:is([data-pdf-export], [data-print-sheet]) *)';
+// What .ink-dark and .ink-light set (editor.css), for a style's own shading.
+const inkVars = (dark: boolean): string[] => [`--color-page-text: var(--ink-${dark ? 'dark' : 'light'})`,
+  '--color-auto-line: var(--color-page-text)', `--forced-ink: ${dark ? 'initial' : 'var(--ink-light)'}`];
+
 // A style's lines in plain black are automatic ones: the allBlack theme draws them in the
 // text's colour (editor.css --color-auto-line), as it does a block's own.
+// Its shading names the ink that reads on it (editor.css .ink-dark).
 function autoLineDeclarations(r: ResolvedStyle): string[] {
   const out: string[] = [];
+  const ink = inkClass(r.para.backgroundColor);
+  if (ink) out.push(...inkVars(ink === 'ink-dark'));
+  const color = normalizeColor(r.text.color);
+  if (ink && (!color || color === AUTO_COLOR)) out.push('color: var(--color-page-text)');
   for (const [key, side] of [['borderTop', 'top'], ['borderRight', 'right'], ['borderBottom', 'bottom'], ['borderLeft', 'left']] as const) {
     const b = parseBorderAttr(r.para[key]);
     if (b && b !== 'none' && b.color === '#000000') out.push(`border-${side}-color: var(--color-auto-line)`);
@@ -730,7 +741,7 @@ export function styleCss(sheet: StyleSheet): string {
     if (!decls.length) continue;
     rules.push(`.paper .tiptap ${attr} {\n  ${decls.join(';\n  ')};\n}`);
     const auto = autoLineDeclarations(resolved);
-    if (auto.length) rules.push(`[data-theme="allBlack"] .paper .tiptap ${attr} {\n  ${auto.join(';\n  ')};\n}`);
+    if (auto.length) rules.push(`${DARK_PAPER} .tiptap ${attr} {\n  ${auto.join(';\n  ')};\n}`);
   }
   for (const style of Object.values(sheet.paragraph)) {
     const resolved = resolveStyle(sheet, style.name);
@@ -751,7 +762,7 @@ export function styleCss(sheet: StyleSheet): string {
     if (style.name === DEFAULT_STYLE) selectors.push('.paper .tiptap p:not([data-style]):where(:not(.hf-zone *))', '.paper .tiptap .toc');
     rules.push(`${selectors.join(',\n')} {\n  ${decls.join(';\n  ')};\n}`);
     const auto = autoLineDeclarations(resolved);
-    if (auto.length) rules.push(`${selectors.map((s) => `[data-theme="allBlack"] ${s}`).join(',\n')} {\n  ${auto.join(';\n  ')};\n}`);
+    if (auto.length) rules.push(`${selectors.map((s) => s.replace('.paper', DARK_PAPER)).join(',\n')} {\n  ${auto.join(';\n  ')};\n}`);
     // Blocks of one ruled style in a row are one box (editor.css data-pjoin-*): the rule
     // and its gap are drawn above the first and below the last only.
     const p = resolved.para;
@@ -775,6 +786,10 @@ export function styleCss(sheet: StyleSheet): string {
       items.push('.paper .hf-zone .tiptap.ProseMirror');
     }
     rules.push(`${items.join(',\n')} {\n  ${text.join(';\n  ')};\n}`);
+    // Its paragraphs take their line from the font's variables, as the body's do.
+    const zoneFont = style.name === DEFAULT_STYLE && resolveStyle(sheet, style.name).text.fontFamily;
+    const zoneLine = zoneFont ? naturalLineDeclarations(zoneFont) : [];
+    if (zoneLine.length) rules.push(`.paper .hf-zone .tiptap.ProseMirror {\n  ${zoneLine.join(';\n  ')};\n}`);
   }
   // Table styles last: their cell selectors must outrank the paragraph rules above.
   const table = tableStyleCss(sheet.table ?? {});

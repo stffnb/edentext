@@ -13,7 +13,7 @@ import { symbolFontsToMarks } from '../utils/symbolFonts';
 import { emptyMarkRun, marksBeyond, markSizeOf, ownMarkRun } from '../utils/markRun';
 import { eastAsianFromOdf, type EastAsianProps } from '../utils/eastAsianLayout';
 import { StyleResolver, type OdfColumns, NS, WATERMARK_NAME, lengthToPt, lengthToCm, layerTextProps, collectProps, langTagsOfProps, type PropMap } from './styleResolver';
-import { cjkDocFont, odfFromTag, tagFromOdf } from '../storage/documentLanguage';
+import { cjkDocFont, odfFromTag } from '../storage/documentLanguage';
 import { ASIAN_SCRIPT_RE, COMPLEX_SCRIPT_RE } from '../utils/script';
 import { GENERATOR, ODF_LOOK_ATTRS, normalizeColor, labelledItems } from '../export/odt';
 import { AUTO_COLOR } from '../utils/color';
@@ -22,7 +22,7 @@ import { CHAPTER_DISPLAYS, type ChapterDisplay } from '../utils/chapterField';
 import { inHeadingFamily, isProductStyle } from '../styles/productStyles';
 import { HEADING_STYLE_OVERRIDES, MAX_HEADING_LEVEL } from '../styles/headings';
 import { isAllowedUri } from '@tiptap/extension-link';
-import { builtinStyleSheet, DEFAULT_STYLE, lineMarkAttrs, lineValue, screenFontName, styleLine, type ParaProps, type Style, type StyleLine, type StyleSheet, type TextProps } from '../styles/styleSheet';
+import { builtinStyleSheet, DEFAULT_STYLE, HEADING_PARENT, lineMarkAttrs, lineValue, screenFontName, styleLine, type ParaProps, type Style, type StyleLine, type StyleSheet, type TextProps } from '../styles/styleSheet';
 import { DEFAULT_OUTLINE_LEVEL, MAX_OUTLINE_LEVELS, showsLabel, type OutlineLevel, type OutlineNumbering } from '../styles/outlineNumbering';
 import { clampListLevels, LIST_LEVEL_STEP_CM, MAX_LIST_LEVELS, type ListLevelStyle, type ListStyle } from '../styles/listStyles';
 import { HEADER_SHADE } from '../editor/extensions/tableHeaderRow';
@@ -60,7 +60,7 @@ import type { EditRestriction, RestrictionMode } from '../storage/editRestrictio
 import type { SpacingModel } from '../storage/spacingModel';
 import { pageDimsCm, type PageFormat } from '../storage/pageFormat';
 import { isWordAttrs } from '../storage/docxProtection';
-import { languageFromOdf, NO_LANGUAGE, type DocumentLanguage } from '../storage/documentLanguage';
+import { codeForTag, LANG_ATTRS, NO_LANGUAGE, type DocumentLanguage } from '../storage/documentLanguage';
 import { hfIsEmpty, type HfDistances, type HfDoc, type HfFrame, type HfFrames, type HfSet, type HfZoneKey } from '../storage/headerFooter';
 import { NOTE_FONT_SIZE_PT, NOTE_INDENT_CM, type NoteKind, type NoteNumFormat, type NoteSettings } from '../storage/noteSettings';
 import { noteIndentPair, noteParaAttrs } from '../utils/noteParagraph';
@@ -546,6 +546,12 @@ function applyFrameRotationAndWrap(el: Element, attrs: Record<string, unknown>, 
 export const FONTLESS_INLINE = new Set(['hardBreak', 'image', 'textBox', 'formula', 'indexEntry']);
 type InlineJson = { type: string; marks?: { type: string; attrs?: Record<string, unknown> }[] };
 
+// The font keys a run's character style states (keyed by its charStyle mark): such a run
+// shows the style's, so no block default is written onto it.
+type FontKey = 'fontSize' | 'fontFamily' | 'fontFamilyAsian';
+export const charStyleFonts = new WeakMap<object, Partial<Record<FontKey, boolean>>>();
+export const styleSets = (n: InlineJson, key: FontKey): boolean => !!n.marks?.some((m) => charStyleFonts.get(m)?.[key]);
+
 export function applyUniformRunFont(attrs: Record<string, unknown>, content: InlineJson[], natural: { fontSize?: string | null; fontFamily?: string | null } = {}): void {
   let family: string | null | undefined;
   let size: string | null | undefined;
@@ -573,7 +579,7 @@ export function applyUniformRunFont(attrs: Record<string, unknown>, content: Inl
     attrs[k] = v;
     for (const f of fields) {
       const ts = (f.marks ??= []).find((m) => m.type === 'textStyle');
-      if (ts?.attrs?.[k] != null) continue;
+      if (ts?.attrs?.[k] != null || styleSets(f, k as FontKey)) continue;
       if (ts) ts.attrs = { ...ts.attrs, [k]: keep };
       else f.marks.push({ type: 'textStyle', attrs: { [k]: keep } });
     }
@@ -590,7 +596,7 @@ export function smallestRunStrut(content: InlineJson[], natural: string, base = 
   if (sizes.every((s) => same(s, sizes[0]))) return undefined;
   const least = sizes.reduce((a, b) => (parseFloat(b) < parseFloat(a) ? b : a));
   for (const n of content) {
-    if (FONTLESS_INLINE.has(n.type)) continue;
+    if (FONTLESS_INLINE.has(n.type) || styleSets(n, 'fontSize')) continue;
     const size = sizeOf(n) ?? natural;
     const ts = n.marks?.find((m) => m.type === 'textStyle');
     if (!same(least, base) || !same(size, base)) {
@@ -977,7 +983,8 @@ function textBoxNode(frame: Element, textBoxEl: Element, ctx: Ctx): Node {
   if (wCm != null) attrs.width = framePx(cmToPx(wCm));
   const minHCm = lengthToCm(textBoxEl.getAttributeNS(NS.fo, 'min-height'));
   const hCm = minHCm ?? lengthToCm(frame.getAttributeNS(NS.svg, 'height'));
-  if (hCm != null) attrs.height = framePx(cmToPx(hCm));
+  // LibreOffice's least minimum (0.041cm) states none: the box is as tall as its content.
+  if (hCm != null && (minHCm == null || minHCm > 0.05)) attrs.height = framePx(cmToPx(hCm));
   if (minHCm == null && hCm != null) attrs.fixedHeight = true;
   const style = frame.getAttributeNS(NS.draw, 'style-name') || 'Frame';
   const gp = ctx.resolver.frameGraphicProps(style);
@@ -1544,6 +1551,7 @@ export function importOdt(bytes: Uint8Array, convertedImages: ConvertedImages = 
 
   const body = contentDoc.getElementsByTagNameNS(NS.office, 'text')[0];
   if (!body) throw new Error(en.importError.odtNoBody);
+  resolver.chapterLevels = readChapterLevels(resolver, body);
 
   const styleNames = new Map<string, string>();
   for (const [name, def] of resolver.namedParagraphStyles()) styleNames.set(name, displayStyleName(name, def.display));
@@ -1602,7 +1610,7 @@ export function importOdt(bytes: Uint8Array, convertedImages: ConvertedImages = 
   const odfLang = docLangs.main ? odfFromTag(docLangs.main) : null;
   let language: DocumentLanguage | null = null;
   if (odfLang) {
-    const code = languageFromOdf(odfLang.language, odfLang.country || undefined);
+    const code = codeForTag(docLangs.main!);
     if (code) {
       language = code;
     } else {
@@ -2358,6 +2366,8 @@ type BlockDefaults = {
   // direction starts at, which a block follows.
   textAlign: string | null;
   boldByDefault: boolean;
+  // A heading under a style the editor cannot name there: its runs state weight and slant.
+  statesLook?: boolean;
   shadeBold?: boolean;
   fonts: Set<string>;
   // The asian fonts the block already renders its CJK text in.
@@ -2389,6 +2399,12 @@ type BlockDefaults = {
   box: Record<string, string | number | boolean>;
 };
 
+
+// What a zone's paragraph does not take from the default style: its paragraph half and lines.
+const NO_PARA_DEFAULTS = {
+  marginTopPt: 0, marginBottomPt: 0, indentPt: 0, indentRightCm: 0, indentFirstCm: 0,
+  lineHeight: '1', textAlign: null, underline: null, strike: null, box: {},
+};
 
 // Metric twins: the on-screen font and the name we declare in files mean the same thing.
 const FONT_TWINS: Record<string, string[]> = {
@@ -2450,9 +2466,9 @@ function blockDefaults(resolver: StyleResolver, named: string | null, headingLev
     indentFirstCm: 0,
     lineHeight: '1',
     textAlign: null,
-    // A heading is bold by default only where the registry keeps the bold built-in: a
-    // file that declares its own heading style re-parents it, so bold is formatting.
-    boldByDefault: (headingLevel != null && !resolver.styleParent(named)) || boldByDefault,
+    // A heading is bold by default only where the registry keeps the bold built-in; the
+    // file's own heading style is bold where it says so.
+    boldByDefault: (headingLevel != null && !named) || boldByDefault,
     fonts: new Set(headingLevel != null ? DEFAULT_HEADING_FONTS : DEFAULT_FONTS),
     // The file's default asian font, and an East Asian document's Han default besides.
     asianFonts: withFont(withFont(DEFAULT_FONTS, resolver.asianFontOf(resolver.paraTextProps(null))), docLang && cjkDocFont(docLang)),
@@ -2755,6 +2771,8 @@ function collectStyleSheet(resolver: StyleResolver, ctx: Ctx): StyleSheet {
     if (name === 'Heading') delete style.para.keepNext;
     // A heading style without the keep says so: a heading keeps by default.
     if (level && style.para.keepNext === undefined && resolver.paraProps(odfName)['fo:keep-with-next'] !== 'always') style.para.keepNext = false;
+    // One without a parent in the file is not bold for the editor's Heading above it.
+    if (!def.parent && style.parent === HEADING_PARENT) style.text.bold ??= false;
     if (name === DEFAULT_STYLE) {
       dropDefaultAsianFont(style.text, resolver.documentLanguage().main);
     }
@@ -2762,13 +2780,19 @@ function collectStyleSheet(resolver: StyleResolver, ctx: Ctx): StyleSheet {
   }
   // A chapter number's character style is named by the outline definition, not by any
   // run, so the walk never sees it — and the export would reference a style it dropped.
-  for (const level of Array.from(resolver.outlineStyle()?.children ?? [])) {
+  const outlineLevels = resolver.chapterLevels;
+  for (const level of outlineLevels) {
+    if (!level) continue;
     const named = level.getAttributeNS(NS.text, 'style-name');
     if (named) ctx.usedCharStyles.add(named);
   }
   // A character style keeps its named parents short of a property-less root ("Default
   // Paragraph Font"): each holds what differs from the one above.
-  const isCharParent = (n: string) => Object.keys(charTextProps(resolver.spanTextProps(n), resolver)).length > 0;
+  const charStyleProps = (n: string): TextProps => {
+    const props = resolver.spanTextProps(n), { west, asian } = langTagsOfProps(props);
+    return { ...charTextProps(props, resolver), ...(west ? { lang: west } : {}), ...(asian ? { langAsian: asian } : {}) };
+  };
+  const isCharParent = (n: string) => Object.keys(charStyleProps(n)).length > 0;
   const charKeep = new Set<string>();
   const charRoots = new Set(ctx.usedCharStyles);
   for (const [odfName, name] of ctx.charStyleNames) if (sheet.character[name] || !isProductStyle('character', name)) charRoots.add(odfName);
@@ -2783,11 +2807,11 @@ function collectStyleSheet(resolver: StyleResolver, ctx: Ctx): StyleSheet {
     const builtin = sheet.character[name];
     const parentOdf = resolver.styleParent(odfName, 'text');
     const parent = parentOdf && charKeep.has(parentOdf) ? ctx.charStyleNames.get(parentOdf) ?? parentOdf : null;
-    const own = charTextProps(resolver.spanTextProps(odfName), resolver);
+    const own = charStyleProps(odfName);
     sheet.character[name] = {
       name, parent: parent !== name ? parent : null, next: null, builtin: builtin?.builtin,
       ...(resolver.isHiddenStyle(odfName, 'text') && !builtin && !ctx.usedCharStyles.has(odfName) ? { hidden: true } : {}),
-      para: {}, text: parent ? ownProps(own, charTextProps(resolver.spanTextProps(parentOdf), resolver)) : own,
+      para: {}, text: parent ? ownProps(own, charStyleProps(parentOdf!)) : own,
     };
   }
   const loose = [...resolver.namedListStyles()].filter((n) => {
@@ -2800,20 +2824,63 @@ function collectStyleSheet(resolver: StyleResolver, ctx: Ctx): StyleSheet {
     const name = displayStyleName(odfName, resolver.listStyleDisplayName(odfName));
     sheet.list[name] = listStyleFromOdf(name, el, sheet.list[name]?.builtin, resolver);
   }
-  sheet.outline = outlineFromOdf(resolver.outlineStyle(), ctx);
+  sheet.outline = outlineFromOdf(outlineLevels, ctx);
   if (Object.keys(resolver.fontClasses).length) sheet.fontClasses = resolver.fontClasses;
   return sheet;
 }
 
-// <text:outline-style> → the chapter-numbering definition, level 1 first. A level the
+const labelledLevel = (def: Element | null | undefined): boolean => !!def && !!(knownNumFormat(odfNumFormatOf(def)) || odfFixedLabel(def));
+
+// The definition numbering the headings of each level, level 1 first: the outline style's,
+// or where that shows no label, the level of the list style most of these headings stand
+// in — LibreOffice writes a DOCX numbering its heading styles or headings name so.
+function readChapterLevels(resolver: StyleResolver, body: Element): (Element | null)[] {
+  const outline = Array.from(resolver.outlineStyle()?.children ?? []).filter((c) => c.localName === 'outline-level-style');
+  const out = Array.from({ length: MAX_OUTLINE_LEVELS }, (_, i): Element | null =>
+    outline.find((c) => c.getAttributeNS(NS.text, 'level') === String(i + 1)) ?? null);
+  if (out.some(labelledLevel)) return out;
+  const tally: { all: number; numbered: number; def: Element | null }[] = out.map(() => ({ all: 0, numbered: 0, def: null }));
+  const chains = new Map<string, boolean>();
+  for (const h of Array.from(body.getElementsByTagNameNS(NS.text, 'h'))) {
+    const level = Math.max(1, parseInt(h.getAttributeNS(NS.text, 'outline-level') ?? '1', 10) || 1);
+    const at = tally[level - 1];
+    if (!at) continue;
+    at.all++;
+    let depth = 0, name: string | null = null, top: Element | null = null;
+    for (let item = h.parentElement; item?.namespaceURI === NS.text && item.localName === 'list-item'; item = top.parentElement) {
+      top = item.parentElement!;
+      depth++;
+      name ||= top.getAttributeNS(NS.text, 'style-name');
+    }
+    if (!top || !name || !/^(text|section|index-body)$/.test(top.parentElement?.localName ?? '') || !headingLeaves(top)) continue;
+    if (!isChapterList(top, resolver)) {
+      if (!chains.has(name)) chains.set(name, isHeadingChain(name, body, resolver));
+      if (!chains.get(name) || depth !== level) continue;
+    }
+    const def = listLevelDef(resolver.listStyle(name), depth);
+    if (def?.localName !== 'list-level-style-number' || !labelledLevel(def)) continue;
+    at.numbered++;
+    at.def ??= def;
+  }
+  return out.map((def, i) => (tally[i].numbered * 2 > tally[i].all ? tally[i].def : def));
+}
+
+// Whether a list style the headings name themselves counts the chapters: a chain
+// ("1.1") on headings alone, counting on through the document.
+function isHeadingChain(name: string, body: Element, resolver: StyleResolver): boolean {
+  if (!Array.from(resolver.listStyle(name)?.children ?? []).some((l) => Number(l.getAttributeNS(NS.text, 'display-levels')) > 1)) return false;
+  return Array.from(body.getElementsByTagNameNS(NS.text, 'list')).filter((l) => l.getAttributeNS(NS.text, 'style-name') === name).every((l, i) =>
+    !!headingLeaves(l) && (!i || l.getAttributeNS(NS.text, 'continue-numbering') === 'true' || !!l.getAttributeNS(NS.text, 'continue-list'))
+    && !Array.from(l.getElementsByTagNameNS(NS.text, 'list-item')).some((item) => item.hasAttributeNS(NS.text, 'start-value')));
+}
+
+// The levels' definitions → the chapter-numbering definition, level 1 first. A level the
 // file leaves out is unnumbered, which is how both products switch one off.
-function outlineFromOdf(el: Element | null, ctx: Ctx): OutlineNumbering | null {
-  if (!el) return null;
+function outlineFromOdf(levels: (Element | null)[], ctx: Ctx): OutlineNumbering | null {
   const out: OutlineNumbering = [];
   let numbered = false;
   for (let level = 1; level <= MAX_OUTLINE_LEVELS; level++) {
-    const def = Array.from(el.children).find(
-      (c) => c.localName === 'outline-level-style' && c.getAttributeNS(NS.text, 'level') === String(level));
+    const def = levels[level - 1];
     const format = def ? knownNumFormat(odfNumFormatOf(def)) : null;
     const fixed = def ? odfFixedLabel(def) : null;
     const geometry = def ? outlineLevelGeometry(def) : null;
@@ -2922,8 +2989,11 @@ function charDefaults(ctx: Ctx, base: BlockDefaults, odfName: string): BlockDefa
   const asianFonts = withFont(base.asianFonts, ctx.resolver.asianFontOf(props));
   const weight = props['fo:font-weight'];
   const fontStyle = props['fo:font-style'];
+  const langs = langTagsOfProps(props);
   return {
     ...base,
+    lang: langs.west ?? base.lang,
+    langAsian: langs.asian ?? base.langAsian,
     fontSizePt: lengthToPt(props['fo:font-size']) ?? base.fontSizePt,
     boldByDefault: weight ? weight === 'bold' || parseInt(weight, 10) >= 600 : base.boldByDefault,
     fonts,
@@ -2966,13 +3036,19 @@ function convertParaLike(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault =
   // box — the formatting has to become direct, so it is measured against the default
   // style instead: the one `p:not([data-style])` re-applies (styleSheet.ts). A heading
   // keeps its level's yardstick, which is what `hN:not([data-style])` re-applies: the
-  // file's style where the heading names it, the built-in (null) under any other style.
-  // A header/footer zone renders its paragraphs at the editor's own defaults with only the
-  // default style's font on top, so that is what its formatting is measured against.
-  const levelStyled = isHeading && kind !== 'zone' && !!named && (ctx.styleNames.get(named) ?? named) === `Heading ${level}`;
-  const yardstick = kind === 'body' || levelStyled ? named : kind === 'zone' || isHeading ? null : DEFAULT_STYLE;
+  // file's style where the heading names it; under any other one it states its font itself.
+  // A header/footer zone renders its paragraphs in the default style's text half alone
+  // (styleSheet.ts), so that is what its formatting is measured against.
+  const levelStyled = isHeading && !!named && (ctx.styleNames.get(named) ?? named) === `Heading ${level}`;
+  const yardstick = kind === 'body' || levelStyled ? named : isHeading ? null : DEFAULT_STYLE;
   const defaults = blockDefaults(resolver, yardstick, isHeading ? level : null, boldByDefault);
+  if (kind === 'zone' && !isHeading) Object.assign(defaults, NO_PARA_DEFAULTS);
   defaults.shadeBold = ctx.shadeBold;
+  if (isHeading && named && !yardstick) {
+    if (lengthToPt(baseTextProps['fo:font-size']) != null) defaults.fontSizePt = 0;
+    defaults.fonts = new Set();
+    defaults.statesLook = true;
+  }
   // A cell paragraph's spacing is the exception: editor.css zeroes it whatever the default
   // style declares (only that rule outranks the style's — not the `li p` one, and not for a
   // heading), so the file's own margins there are direct formatting.
@@ -3046,10 +3122,15 @@ function convertParaLike(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault =
   // A block in a complex-script language says so in that slot alone, or beside a western
   // default every block repeats; its runs are measured against the block's.
   const blockLangComplex = ownLangs.complex ?? defaults.langComplex;
+  // In a block with a font of its own (attrs.fontFamily below) every run states its font,
+  // one in the default style's too.
+  const markFont = resolver.fontFamilyOf(baseTextProps);
+  const ownFamily = !!markFont && !defaults.fonts.has(markFont.toLowerCase());
   const runDefaults = {
     ...(markSizePt != null && Math.abs(markSizePt - defaults.fontSizePt) > 0.05
       ? { ...defaults, fontSizePt: markSizePt }
       : defaults),
+    ...(ownFamily ? { fonts: new Set<string>() } : {}),
     lang: blockLang,
     langAsian: blockLangAsian,
     langComplex: blockLangComplex,
@@ -3074,7 +3155,7 @@ function convertParaLike(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault =
   const lowered = hasText && content[content.length - 1]?.type === 'hardBreak' && markPt < blockPt - 0.05;
   if (lowered) {
     for (const n of content) {
-      if (FONTLESS_INLINE.has(n.type)) continue;
+      if (FONTLESS_INLINE.has(n.type) || styleSets(n, 'fontSize')) continue;
       const ts = (n.marks ??= []).find((m) => m.type === 'textStyle');
       if (!ts) n.marks.push({ type: 'textStyle', attrs: { fontSize: formatPt(blockPt) } });
       else if (ts.attrs?.fontSize == null) ts.attrs = { ...ts.attrs, fontSize: formatPt(blockPt) };
@@ -3108,8 +3189,7 @@ function convertParaLike(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault =
   else if (wm === 'lr-tb' && ctx.pageRtl) attrs.dir = 'ltr';
   if (blockLang && blockLang !== defaults.lang) attrs.lang = blockLang;
   if (blockLangAsian && blockLangAsian !== defaults.langAsian) attrs.langAsian = blockLangAsian;
-  const markFont = resolver.fontFamilyOf(baseTextProps);
-  if (markFont && !defaults.fonts.has(markFont.toLowerCase())) attrs.fontFamily = markFont;
+  if (ownFamily) attrs.fontFamily = markFont;
   const markAsian = resolver.asianFontOf(baseTextProps);
   if (markAsian && !defaults.asianFonts.has(markAsian.toLowerCase())) attrs.fontFamilyAsian = markAsian;
   // Outside the body the named style's font is baked in rather than declared, so runs
@@ -3723,11 +3803,14 @@ function noteBodyStyle(own: Element | undefined, ctx: Ctx, kind: NoteKind): stri
   return ctx.styleNames.get(named) ?? decodeStyleName(named);
 }
 
+// The style a note paragraph is written in, automatic or named.
+const noteStyleOf = (para: Element, ctx: Ctx, kind: NoteKind) =>
+  para.getAttributeNS(NS.text, 'style-name') ?? ctx.resolver.noteSettings()[kind].bodyStyle.replace(/ /g, '_20_');
+
 // A note paragraph's runs are measured against its own style, never the anchor's paragraph:
 // that one's spacing or slant would otherwise come back as direct formatting on the note.
 function noteDefaults(para: Element, ctx: Ctx, kind: NoteKind, anchor: BlockDefaults): BlockDefaults {
-  const raw = para.getAttributeNS(NS.text, 'style-name') ?? ctx.resolver.noteSettings()[kind].bodyStyle.replace(/ /g, '_20_');
-  const out = blockDefaults(ctx.resolver, ctx.resolver.namedAncestor(raw, 'paragraph'), null, false);
+  const out = blockDefaults(ctx.resolver, ctx.resolver.namedAncestor(noteStyleOf(para, ctx, kind), 'paragraph'), null, false);
   out.shadeBold = anchor.shadeBold;
   return out;
 }
@@ -3760,7 +3843,7 @@ function convertNote(e: Element, ctx: Ctx, defaults: BlockDefaults): Node | null
   const paragraphs = Array.from(body?.children ?? [])
     .filter((para) => para.localName === 'p' || para.localName === 'h')
     .map((para) => ({
-      content: convertInline(para, ctx, {}, noteDefaults(para, ctx, kind, defaults)).filter((n) => n.type !== REV_BREAK),
+      content: convertInline(para, ctx, ctx.resolver.paraTextProps(noteStyleOf(para, ctx, kind)), noteDefaults(para, ctx, kind, defaults)).filter((n) => n.type !== REV_BREAK),
       styleName: noteBodyStyle(para, ctx, kind),
       attrs: noteParagraphAttrs(para, ctx),
     }));
@@ -3812,7 +3895,10 @@ function convertInline(root: Element, ctx: Ctx, baseProps: PropMap, defaults: Bl
     if (charStyle) {
       const display = ctx.charStyleNames.get(charStyle) ?? charStyle;
       ctx.usedCharStyles.add(charStyle);
-      marks.push({ type: 'charStyle', attrs: { name: display } });
+      const mark = { type: 'charStyle', attrs: { name: display } };
+      const own = ctx.resolver.spanTextProps(charStyle);
+      charStyleFonts.set(mark, { fontSize: !!own['fo:font-size'], fontFamily: !!ctx.resolver.fontFamilyOf(own), fontFamilyAsian: !!ctx.resolver.asianFontOf(own) });
+      marks.push(mark);
     }
     if (linkHref) marks.push({ type: 'link', attrs: { href: linkHref } });
     // Ranges overlap, so the run carries every bookmark it is in — plus any point
@@ -4412,10 +4498,11 @@ function scriptProps(text: string, props: PropMap): PropMap {
   }
   // Complex-script text is in the complex language, never in the western one beside it.
   if (suffix === '-complex') {
-    delete out['fo:language'];
-    delete out['fo:country'];
-    if (props['style:language-complex']) out['fo:language'] = props['style:language-complex'];
-    if (props['style:country-complex']) out['fo:country'] = props['style:country-complex'];
+    LANG_ATTRS.west.forEach((name, i) => {
+      const value = props[LANG_ATTRS.complex[i]];
+      if (value) out[name] = value;
+      else delete out[name];
+    });
   }
   return out;
 }
@@ -4433,7 +4520,10 @@ function marksFor(props: PropMap, resolver: StyleResolver, defaults: BlockDefaul
   const bold = weight ? weight === 'bold' || parseInt(weight, 10) >= 600 : null;
   // Headings and header-row cells render bold by default (CSS): only a *non*-bold run
   // needs a mark (fontWeight:normal), and a bold run needs none.
-  if (defaults.boldByDefault) {
+  if (defaults.statesLook) {
+    if (bold) marks.push({ type: 'bold' });
+    else textStyle.fontWeight = 'normal';
+  } else if (defaults.boldByDefault) {
     if (bold === false) textStyle.fontWeight = 'normal';
   } else if (bold === true) {
     if (!defaults.shadeBold) marks.push({ type: 'bold' });
@@ -4443,8 +4533,9 @@ function marksFor(props: PropMap, resolver: StyleResolver, defaults: BlockDefaul
 
   // Marks the block's named style already renders need no mark of their own.
   const fs = props['fo:font-style'];
-  if ((fs === 'italic' || fs === 'oblique') && !defaults.italic) marks.push({ type: 'italic' });
-  else if (fs === 'normal' && defaults.italic) textStyle.fontStyle = 'normal';
+  const slanted = fs === 'italic' || fs === 'oblique';
+  if (slanted && (!defaults.italic || defaults.statesLook)) marks.push({ type: 'italic' });
+  else if (defaults.statesLook ? !slanted : fs === 'normal' && defaults.italic) textStyle.fontStyle = 'normal';
   const ul = props['style:text-underline-style'];
   if (ul && ul !== 'none' && lineSig(props, 'underline') !== defaults.underline) {
     const line = lineMarkAttrs(odfLine(props, 'underline'), 'underline');
@@ -4590,7 +4681,8 @@ function sectionSource(el: Element): string | null {
 
 // Whether a <text:list> around headings is chapter numbering rather than a list: it is
 // the outline style, the list a heading's named style carries, or no style at all. A list
-// on the heading alone is a real one — LibreOffice's bullet on a heading (probed).
+// on the heading alone is a real one — LibreOffice's bullet on a heading (probed) — but
+// for the chain readChapterLevels takes over.
 function isChapterList(listEl: Element, resolver: StyleResolver): boolean {
   const name = listEl.getAttributeNS(NS.text, 'style-name');
   if (!name || name === resolver.outlineStyle()?.getAttributeNS(NS.style, 'name')) return true;
@@ -4604,8 +4696,12 @@ function isChapterList(listEl: Element, resolver: StyleResolver): boolean {
 // (each list-item holds only a text:h and/or nested such lists), so they import as plain
 // headings. null when it's a genuine list.
 function outlineHeadingEls(listEl: Element, resolver: StyleResolver): Element[] | null {
-  if (!isChapterList(listEl, resolver)) return null;
-  return headingLeaves(listEl);
+  const headings = headingLeaves(listEl);
+  if (!headings || isChapterList(listEl, resolver)) return headings;
+  // A chain on the headings themselves: the outline numbers them, where it took it over.
+  const style = resolver.listStyle(listEl.getAttributeNS(NS.text, 'style-name'));
+  const levels = resolver.chapterLevels;
+  return style && headings.every((h) => levels[(parseInt(h.getAttributeNS(NS.text, 'outline-level') ?? '1', 10) || 1) - 1]?.parentElement === style) ? headings : null;
 }
 
 function headingLeaves(listEl: Element): Element[] | null {

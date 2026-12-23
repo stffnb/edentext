@@ -35,7 +35,7 @@ import { cellFormatCode, isCellFormat } from '../utils/cellFormat';
 import { rtlRunFlags } from '../utils/bidi';
 import { cellRawKeys, currentTableRaw, movedFrameRaw, normalizeTableRaw, rowRawKeys, tableRawKeys, tableRawXml, type TableRawEl } from '../utils/docxTableRaw';
 import { isSymbolFont, markedPieces, symbolOf, type SymbolRef } from '../utils/symbolFonts';
-import { cjkDocFont, langSlot, tagFromOdf, type ExportLanguage } from '../storage/documentLanguage';
+import { cjkDocFont, langSlot, tagOfOdf, type ExportLanguage } from '../storage/documentLanguage';
 import { DEFAULT_MARGINS, gutterEdge, gutterOf, type PageMargins } from '../storage/pageMargins';
 import type { Orientation } from '../storage/pageOrientation';
 import type { RecordLock } from '../storage/trackChanges.svelte';
@@ -567,6 +567,18 @@ function textMarkerRun(run: Writable<IRunStylePropertiesOptions> | undefined) {
   return Object.keys(rest).length ? rest : undefined;
 }
 
+// A level's place: which end of the hanging indent its label is set against (w:lvlJc),
+// its indent and what follows the label.
+function levelGeometry(eff: ReturnType<typeof effectiveListLevel>, depth: number, extraIndentCm: number) {
+  const indent: IIndentAttributesProperties = {
+    left: cmToTwip((depth + 1) * LIST_LEFT_STEP_CM + extraIndentCm), ...listHangIndent(eff.hanging),
+  };
+  return {
+    alignment: eff.markerAlign === 'right' ? AlignmentType.RIGHT : AlignmentType.LEFT, indent,
+    suffix: eff.markerSuffix === 'space' ? LevelSuffix.SPACE : eff.markerSuffix === 'nothing' ? LevelSuffix.NOTHING : undefined,
+  };
+}
+
 // ---- numbering registry ----------------------------------------------------
 // docx needs every numbering definition up front, so the body is built first: one
 // reference per top-level list, each nesting level's format filled in when first met.
@@ -708,12 +720,12 @@ class Numbering {
     return [...this.styleRefs.entries()].map(([name, e]) => ({ name, configIndex: e.configIndex }));
   }
 
-  // A level keeps the first format it saw, so a sibling nested list of another kind,
+  // A level keeps the first format it saw, so a sibling nested list of another kind, indent,
   // number format, bullet char or label formatting forks its own reference (the ODT side mints its own
   // list style). The fork copies the shallower levels so the importer's cycle walk
   // (listBaseCycle) still sees the ancestry.
   // `restarts`: an item's later sub-list, which counts afresh here but on in Word.
-  forkFor(reference: string, depth: number, node: TiptapNode, cycle: OrderedCycle, style: ListStyleDef | null = null, restarts = false): string {
+  forkFor(reference: string, depth: number, node: TiptapNode, cycle: OrderedCycle, style: ListStyleDef | null = null, restarts = false, aboveCm = 0): string {
     const levels = this.map.get(reference)!;
     const l = levels.find((lv) => lv.level === depth);
     if (!l) return reference;
@@ -733,7 +745,9 @@ class Numbering {
       format = LevelFormat.BULLET;
       text = bulletCharOf(node, depth, style);
     }
-    if (!restarts && l.format === format && l.text === text
+    const { alignment, indent, suffix } = levelGeometry(eff, depth, aboveCm + eff.indent);
+    if (!restarts && l.format === format && l.text === text && l.alignment === alignment && l.suffix === suffix
+      && JSON.stringify(l.style?.paragraph?.indent) === JSON.stringify(indent)
       && JSON.stringify(l.style?.run ?? null) === JSON.stringify(markerRunProps(node, style, depth) ?? null)) return reference;
     const fork = this.newReference();
     this.map.get(fork)!.push(...levels.filter((lv) => lv.level < depth));
@@ -748,14 +762,8 @@ class Numbering {
     const levels = this.map.get(reference)!;
     this.carry(reference, depth, node.attrs?.docxLevel ?? style?.levels[depth]?.docx);
     if (levels.some((l) => l.level === depth)) return;
-    // w:lvlJc: which end of the hanging indent the label is set against.
     const eff = effectiveListLevel(node.attrs ?? {}, node.type === 'orderedList', style, depth + 1);
-    const alignment = eff.markerAlign === 'right' ? AlignmentType.RIGHT : AlignmentType.LEFT;
-    const indent: IIndentAttributesProperties = {
-      left: cmToTwip((depth + 1) * LIST_LEFT_STEP_CM + extraIndentCm),
-      ...listHangIndent(eff.hanging),
-    };
-    const suffix = eff.markerSuffix === 'space' ? LevelSuffix.SPACE : eff.markerSuffix === 'nothing' ? LevelSuffix.NOTHING : undefined;
+    const { alignment, indent, suffix } = levelGeometry(eff, depth, extraIndentCm);
     if (eff.kind === 'number') {
       const attr = eff.listStyleType;
       const chained = this.mlRefs.has(reference) && (depth === 0 || !attr || attr === 'multilevel');
@@ -818,10 +826,16 @@ function styleLinesToRun(run: Writable<IRunStylePropertiesOptions>, t: TextProps
   else if (st) run.strike = true;
 }
 
+// What a run's character style states, over the formatting its block or cell bakes onto it.
+const charStyleText = (marks: TiptapNode['marks']): TextProps =>
+  resolveStyle(exportSheet, marks?.find((m) => m.type === 'charStyle')?.attrs?.name as string | undefined, 'character').text;
+
 // TipTap marks + textStyle attrs → Word run properties. `force` bakes a cell's
 // presentational formatting (header row, table-style region) onto every run,
 // respecting an explicit fontWeight:normal un-bold.
-function runPropsFromMarks(marks: TiptapNode['marks'] = [], force: TextProps = {}): Writable<IRunStylePropertiesOptions> {
+function runPropsFromMarks(marks: TiptapNode['marks'] = [], baked: TextProps = {}): Writable<IRunStylePropertiesOptions> {
+  const stated = charStyleText(marks);
+  const force = Object.fromEntries(Object.entries(baked).filter(([k]) => stated[k as keyof TextProps] == null)) as TextProps;
   const ts = marks.find((m) => m.type === 'textStyle');
   const props: Writable<IRunStylePropertiesOptions> & { style?: string } = {};
 
@@ -1808,6 +1822,47 @@ function groupDocxDescriptor(node: TiptapNode): TextBoxDocx {
   return desc;
 }
 
+// About how tall a growing box's content stands: for one in a header or footer, whose
+// rendered height the export never sees (the body's: withRenderedBoxHeights). Half an em
+// a character, so it rather runs over than cuts text off.
+function contentHeightPx(blocks: TiptapNode[] | undefined, widthPx: number): number {
+  let height = 0;
+  for (const b of blocks ?? []) {
+    if (b.type === 'table') {
+      for (const row of b.content ?? []) height += Math.max(0, ...(row.content ?? []).map((c) => contentHeightPx(c.content, widthPx / (row.content?.length || 1))));
+    } else if (b.type !== 'paragraph' && b.type !== 'heading') {
+      height += contentHeightPx(b.content, widthPx - (b.type === 'listItem' ? cmToTwip(LIST_LEFT_STEP_CM) / 15 : 0));
+    } else {
+      const named = resolveStyle(exportSheet, (b.attrs?.styleName as string | null) ?? (b.type === 'heading' ? `Heading ${b.attrs?.level ?? 1}` : DEFAULT_STYLE));
+      const ptOf = (size: unknown): number => (typeof size === 'string' ? (fontSizeToHalfPoints(size) ?? 0) / 2 : 0);
+      const base = ptOf(b.attrs?.fontSize) || named.text.fontSizePt || 12;
+      let size = 0, chars = 0, breaks = 0, picture = 0;
+      for (const c of b.content ?? []) {
+        if (c.type === 'hardBreak') breaks++;
+        else if (c.type === 'image') picture = Math.max(picture, Number(c.attrs?.height) || 0);
+        else {
+          chars += c.text?.length ?? 4;
+          size = Math.max(size, ...(c.marks ?? []).map((m) => ptOf(m.attrs?.fontSize)), 0);
+        }
+      }
+      const px = ((size || base) * 4) / 3;
+      const lines = breaks + Math.max(1, Math.ceil((chars * px * 0.5) / Math.max(px, widthPx)));
+      const lead = String(b.attrs?.lineHeight ?? named.para.lineHeight ?? '');
+      const line = /pt$/.test(lead) ? (parseFloat(lead) * 4) / 3 : px * 1.2 * Math.max(1, parseFloat(lead) || 1);
+      const gap = (k: 'spaceBefore' | 'spaceAfter') => Number(b.attrs?.[k] ?? named.para[k] ?? 0);
+      height += Math.max(lines * line, picture) + ((gap('spaceBefore') + gap('spaceAfter')) * 4) / 3;
+    }
+  }
+  return height;
+}
+
+function growingBoxHeightPx(node: TiptapNode, widthPx: number): number {
+  const a = node.attrs ?? {};
+  const px = (cm: unknown, or: number) => (typeof cm === 'number' && cm >= 0 ? (cm * 96) / 2.54 : or);
+  const all = px(a.paddingCm, (TEXTBOX_PADDING_CM * 96) / 2.54);
+  return Math.ceil(contentHeightPx(node.content, widthPx - 2 * all) + px(a.paddingTopCm, all) + px(a.paddingBottomCm, all));
+}
+
 function textBoxDocxDescriptor(node: TiptapNode): TextBoxDocx {
   const a = node.attrs ?? {};
   const wrapAttr = a.wrap;
@@ -1815,9 +1870,11 @@ function textBoxDocxDescriptor(node: TiptapNode): TextBoxDocx {
   // none draws it across the frame's diagonal.
   const line = isShapeKind(a.shapeKind) && isLineKind(a.shapeKind);
   // Fractional, as the attrs are: a 0.08mm rule is 0.3px, which rounded is no shape at all.
+  const widthPx = typeof a.width === 'number' && a.width > 0 ? a.width : 280;
   return {
-    widthPx: typeof a.width === 'number' && a.width > 0 ? a.width : 280,
-    heightPx: typeof a.height === 'number' && a.height > 0 ? a.height : line ? 0 : 96,
+    widthPx,
+    heightPx: typeof a.height === 'number' && a.height > 0 ? a.height : line ? 0
+      : (a.shapeKind ?? 'textbox') === 'textbox' && node.content?.length ? growingBoxHeightPx(node, widthPx) : 96,
     rotationDeg: typeof a.rotation === 'number' ? a.rotation : 0,
     wrap: wrapAttr === 'left' || wrapAttr === 'right' || wrapAttr === 'topBottom' || wrapAttr === 'through' ? wrapAttr : 'inline',
     offsetCm: typeof a.wrapOffset === 'number' ? a.wrapOffset : null,
@@ -1886,11 +1943,12 @@ function szXml(size: unknown): string {
 
 function txbxRunPropsXml(marks: TiptapNode['marks'] = [], blockLangs: unknown[] = [], block: TiptapNode['attrs'] = {}, rtl = false): string {
   const ts = marks.find((m) => m.type === 'textStyle');
+  const stated = charStyleText(marks);
   const parts: string[] = [];
   // w:rStyle leads w:rPr; the run's own properties below still win, as in the body.
   const cs = marks.find((m) => m.type === 'charStyle')?.attrs?.name;
   if (typeof cs === 'string' && cs) parts.push(`<w:rStyle w:val="${escapeXml(docxCharStyleId(cs))}"/>`);
-  const font = fontPair(ts?.attrs?.fontFamily ?? block?.fontFamily, ts?.attrs?.fontFamilyAsian ?? block?.fontFamilyAsian, screenToDoc);
+  const font = fontPair(ts?.attrs?.fontFamily ?? (stated.fontFamily ? null : block?.fontFamily), ts?.attrs?.fontFamilyAsian ?? (stated.fontFamilyAsian ? null : block?.fontFamilyAsian), screenToDoc);
   if (font) parts.push(rFontsXml(font));
   let bold = markPresent(marks, 'bold');
   const fw = ts?.attrs?.fontWeight;
@@ -1900,6 +1958,7 @@ function txbxRunPropsXml(marks: TiptapNode['marks'] = [], blockLangs: unknown[] 
     else if (s === 'bold' || /^[5-9]\d\d$/.test(s)) bold = true;
   }
   if (bold) parts.push('<w:b/><w:bCs/>');
+  else if (fw != null) parts.push('<w:b w:val="0"/><w:bCs w:val="0"/>');
   if (markPresent(marks, 'italic')) parts.push('<w:i/><w:iCs/>');
   else if (ts?.attrs?.fontStyle === 'normal') parts.push('<w:i w:val="0"/><w:iCs w:val="0"/>');
   const st = marks.find((m) => m.type === 'strike');
@@ -1926,7 +1985,7 @@ function txbxRunPropsXml(marks: TiptapNode['marks'] = [], blockLangs: unknown[] 
     const h = hexColor(String(col));
     if (h) parts.push(`<w:color w:val="${h}"/>`);
   }
-  const sz = szXml(ts?.attrs?.fontSize ?? block?.fontSize);
+  const sz = szXml(ts?.attrs?.fontSize ?? (stated.fontSizePt ? null : block?.fontSize));
   if (sz) parts.push(sz);
   const u = marks.find((m) => m.type === 'underline');
   if (u) {
@@ -1949,7 +2008,7 @@ function txbxRunPropsXml(marks: TiptapNode['marks'] = [], blockLangs: unknown[] 
   else if (markPresent(marks, 'subscript')) parts.push('<w:vertAlign w:val="subscript"/>');
   if (rtl) parts.push('<w:rtl/>');
   // Last in CT_RPr's order, and the only place Word reads a run's language from.
-  const lang = langXml(...blockLangs, ts?.attrs?.lang, ts?.attrs?.langAsian);
+  const lang = langXml(stated.lang ? null : blockLangs[0], stated.langAsian ? null : blockLangs[1], ts?.attrs?.lang, ts?.attrs?.langAsian);
   if (lang) parts.push(lang);
   if (w14) parts.push(w14);
   const change = marks.find((m) => m.type === 'formatChange')?.attrs;
@@ -1962,7 +2021,7 @@ function txbxRunPropsXml(marks: TiptapNode['marks'] = [], blockLangs: unknown[] 
 // runs after packing, so it holds the whole zip and can mint all three.
 type TxbxParts = {
   media: { path: string; bytes: Uint8Array; rid: string; type: string }[];
-  nums: { id: number; levels: string[]; legal?: boolean }[];
+  num: Numbering;
   // External hyperlink targets of box runs, each a relationship to mint.
   links: { rid: string; href: string }[];
   nextRid: () => string;
@@ -2278,63 +2337,47 @@ function txbxParagraphXml(node: TiptapNode, parts: TxbxParts, indentTwip = 0, nu
   return `<w:p>${pPr.length ? `<w:pPr>${pPr.join('')}</w:pPr>` : ''}${runs}</w:p>`;
 }
 
-// One <w:lvl> of a numbering definition minted for a box — the same shape
-// Numbering.ensureLevel hands the package for a body list.
-function txbxLevelXml(node: TiptapNode, depth: number, chain: boolean, inChain: boolean, cycle: OrderedCycle, legal: boolean): string {
-  const ordered = node.type === 'orderedList';
-  const attr = node.attrs?.listStyleType as string | null | undefined;
-  const top = chainTopKey(node.attrs);
-  const chained = chain && !top;
-  const def = effectiveOrderedDefAt(top ?? (attr === 'multilevel' ? 'decimal' : attr), cycle);
-  const fmt = ordered
-    ? (chained || (inChain && !def.numFormat) ? 'decimal' : String(ORDERED_FORMAT[def.numFormat] ?? 'decimal'))
-    : 'bullet';
-  const text = !ordered
-    ? bulletCharOf(node, depth)
-    : lvlTextOf(node.attrs, chained ? orderedTypeDef('decimal') : def, depth, chained);
-  const start = ordered && typeof node.attrs?.start === 'number' ? node.attrs.start : 1;
-  const jc = node.attrs?.markerAlign === 'right' ? 'right' : 'left';
-  const suff = node.attrs?.markerSuffix === 'space' || node.attrs?.markerSuffix === 'nothing' ? `<w:suff w:val="${node.attrs.markerSuffix}"/>` : '';
-  const hang = listHangIndent(typeof node.attrs?.hanging === 'number' ? node.attrs.hanging : null);
-  const hangXml = hang.firstLine != null ? ` w:firstLine="${hang.firstLine}"` : ` w:hanging="${hang.hanging}"`;
+// One <w:lvl> of a box's numbering definition, as the package writes the body's.
+function txbxLevelXml(level: ILevelsOptions, docx: unknown): string {
+  const run = (level.style?.run ?? {}) as Writable<IRunStylePropertiesOptions>;
+  const font = typeof run.font === 'string' ? run.font : null;
+  const { left, hanging, firstLine } = level.style?.paragraph?.indent ?? {};
+  const rPr = (font ? rFontsXml({ ascii: font, eastAsia: font, hAnsi: font, cs: font }) : '')
+    + (run.bold != null ? `<w:b${run.bold ? '' : ' w:val="0"'}/>` : '') + (run.italics ? '<w:i/>' : '')
+    + (run.color ? `<w:color w:val="${run.color}"/>` : '') + (run.size ? `<w:sz w:val="${run.size}"/>` : '');
   return withCarriedLevel(
-    `<w:lvl w:ilvl="${depth}"><w:start w:val="${start}"/><w:numFmt w:val="${fmt}"/>${chained && legal ? '<w:isLgl/>' : ''}${suff}` +
-    `<w:lvlText w:val="${escapeXml(text)}"/><w:lvlJc w:val="${jc}"/>` +
-    `<w:pPr><w:ind w:left="${cmToTwip((depth + 1) * LIST_LEFT_STEP_CM)}"${hangXml}/></w:pPr></w:lvl>`,
-    node.attrs?.docxLevel, depth);
+    `<w:lvl w:ilvl="${level.level}"><w:start w:val="${level.start ?? 1}"/><w:numFmt w:val="${level.format}"/>` +
+    `${level.isLegalNumberingStyle ? '<w:isLgl/>' : ''}${level.suffix ? `<w:suff w:val="${level.suffix}"/>` : ''}` +
+    `<w:lvlText w:val="${escapeXml(level.text ?? '')}"/><w:lvlJc w:val="${level.alignment}"/>` +
+    `<w:pPr><w:ind w:left="${left}"${firstLine != null ? ` w:firstLine="${firstLine}"` : ` w:hanging="${hanging}"`}/></w:pPr>` +
+    `${rPr ? `<w:rPr>${rPr}</w:rPr>` : ''}</w:lvl>`,
+    docx, level.level);
 }
 
-// A list inside a box, as a real Word list: one numbering definition per top-level
-// list, each nesting level's format filled in when first met — as the body's
-// Numbering registry does, only written straight to XML.
+// A list inside a box, as a real Word list: the boxes' own registry holds its levels, as
+// the body's does (listToParagraphs), only written straight to XML.
 function txbxListXml(
-  node: TiptapNode, depth: number, parts: TxbxParts,
-  num: TxbxParts['nums'][number] | null = null, chainRoot = false, cycle: OrderedCycle = ROOT_ORDERED_CYCLE,
+  node: TiptapNode, depth: number, parts: TxbxParts, reference: string, aboveCm = 0,
+  cycle: OrderedCycle = ROOT_ORDERED_CYCLE, style: ListStyleDef | null = null,
 ): string {
-  const ordered = node.type === 'orderedList';
-  const attr = node.attrs?.listStyleType as string | null | undefined;
-  const chained = ordered && (attr === 'multilevel' || (chainRoot && !attr));
-  const inChain = chained || (chainRoot && attr === NO_NUMBER);
-  const cChild = childCycle(cycle, attr, ordered);
-  const def: TxbxParts['nums'][number] = num ?? { id: 0, levels: [] };
-  if (!num) {
-    def.id = parts.nums.length;
-    parts.nums.push(def);
-  }
-  const top = chainTopKey(node.attrs);
-  if (top && top !== NO_NUMBER && orderedTypeDef(top).numFormat !== '1') def.legal = true;
-  if (!def.levels[depth]) def.levels[depth] = txbxLevelXml(node, depth, chained, inChain, cycle, !!def.legal);
-  const numPr = `<w:numPr><w:ilvl w:val="${depth}"/><w:numId w:val="${TXBX_NUM}${def.id}${TXBX_NUM}"/></w:numPr>`;
+  const eff = effectiveListLevel(node.attrs ?? {}, node.type === 'orderedList', style, depth + 1);
+  const indentCm = aboveCm + eff.indent;
+  parts.num.ensureLevel(reference, depth, node, indentCm, cycle, style);
+  const cChild = childCycle(cycle, eff.listStyleType, eff.kind === 'number');
+  const index = parts.num.config.findIndex((c) => c.reference === reference);
+  const numPr = `<w:numPr><w:ilvl w:val="${depth}"/><w:numId w:val="${TXBX_NUM}${index}${TXBX_NUM}"/></w:numPr>`;
   let out = '';
   for (const item of node.content ?? []) {
     if (item.type !== 'listItem') continue;
-    let numbered = false;
+    let numbered = false, lists = 0;
     for (const child of item.content ?? []) {
       if (child.type === 'bulletList' || child.type === 'orderedList') {
-        out += txbxListXml(child, depth + 1, parts, def, inChain, cChild);
+        const sub = child === item.content?.[0] && child.attrs?.start != null ? { ...child, attrs: { ...child.attrs, start: null } } : child;
+        const ref = parts.num.forkFor(reference, depth + 1, sub, cChild, style, lists++ > 0 && child.type === 'orderedList', indentCm);
+        out += txbxListXml(sub, depth + 1, parts, ref, indentCm, cChild, style);
       } else if (child.type === 'paragraph' || child.type === 'heading') {
         // A further paragraph stands at the item's text, unnumbered, as in the body.
-        out += numbered ? txbxParagraphXml(child, parts, cmToTwip((depth + 1) * LIST_LEFT_STEP_CM), FURTHER_NUMPR)
+        out += numbered ? txbxParagraphXml(child, parts, cmToTwip((depth + 1) * LIST_LEFT_STEP_CM + indentCm), FURTHER_NUMPR)
           : txbxParagraphXml(child, parts, 0, numPr);
         numbered = true;
       }
@@ -2347,7 +2390,7 @@ function txbxContentXml(blocks: TiptapNode[], parts: TxbxParts): string {
   let out = '';
   for (const b of blocks) {
     if (b.type === 'paragraph' || b.type === 'heading') out += txbxParagraphXml(b, parts);
-    else if (b.type === 'bulletList' || b.type === 'orderedList') out += txbxListXml(b, 0, parts);
+    else if (b.type === 'bulletList' || b.type === 'orderedList') out += txbxListXml(b, 0, parts, parts.num.newReference(), 0, ROOT_ORDERED_CYCLE, listStyleOf(b));
     else if (b.type === 'boxTable') out += parts.tables.get(Number(b.attrs?.index)) ?? '';
   }
   // A table may not end the box, as it may not end a cell.
@@ -2716,7 +2759,7 @@ function applyTextBoxesDocx(bytes: Uint8Array, boxes: TextBoxDocx[]): Uint8Array
   let nextBm = 8000;
   // Media and numbering are named package-wide; relationships are each part's own.
   const media: TxbxParts['media'] = [];
-  const nums: TxbxParts['nums'] = [];
+  const num = new Numbering();
   // The staged box tables leave the body. A box in a header or footer takes them too, each
   // relationship a picture or link in one names copied into that part's own (`rehomed`).
   const tables = new Map<number, string>();
@@ -2737,7 +2780,7 @@ function applyTextBoxesDocx(bytes: Uint8Array, boxes: TextBoxDocx[]): Uint8Array
     const from = media.length;
     const diagramRels: string[] = [];
     const parts: TxbxParts = {
-      media, nums, links: [], nextRid: () => `rId${++nextRid}`, nextBookmarkId: () => ++nextBm,
+      media, num, links: [], nextRid: () => `rId${++nextRid}`, nextBookmarkId: () => ++nextBm,
       tables: part === bodyPath ? tables : rehomed(tables, bodyRels, () => `rId${++nextRid}`, diagramRels),
       diagram: (obj) => {
         const out = writeDocxDiagram(files, obj, part.slice(0, part.lastIndexOf('/') + 1), parts.nextRid);
@@ -2775,14 +2818,14 @@ function applyTextBoxesDocx(bytes: Uint8Array, boxes: TextBoxDocx[]): Uint8Array
 
   const numPath = 'word/numbering.xml';
   const numXml = files[numPath] ? strFromU8(files[numPath]) : '';
-  if (nums.length && numXml) {
+  if (num.config.length && numXml) {
     // Both id spaces are the package's, so one free number above its highest serves
     // as the abstract id and the concrete one alike.
     const base = Math.max(maxIdIn(numXml, /w:abstractNumId="(\d+)"/g), maxIdIn(numXml, /w:numId="(\d+)"/g)) + 1;
-    const abstracts = nums.map((n, i) =>
+    const abstracts = num.config.map(({ reference, levels }, i) =>
       `<w:abstractNum w:abstractNumId="${base + i}"><w:multiLevelType w:val="hybridMultilevel"/>` +
-      `${n.levels.filter(Boolean).join('')}</w:abstractNum>`).join('');
-    const concretes = nums.map((_n, i) =>
+      `${levels.map((l) => txbxLevelXml(l, num.carried.get(reference)?.[l.level])).join('')}</w:abstractNum>`).join('');
+    const concretes = num.config.map((_n, i) =>
       `<w:num w:numId="${base + i}"><w:abstractNumId w:val="${base + i}"/></w:num>`).join('');
     // w:abstractNum must precede every w:num, so both go where the first w:num is.
     const at = numXml.indexOf('<w:num ');
@@ -4727,7 +4770,7 @@ function listToParagraphs(
       if (child.type === 'bulletList' || child.type === 'orderedList') {
         // An item's opening sub-list counts its level on (listStarts), whatever its start says.
         const sub = child === item.content?.[0] && child.attrs?.start != null ? { ...child, attrs: { ...child.attrs, start: null } } : child;
-        const ref = num.forkFor(reference, depth + 1, sub, cChild, style, lists++ > 0 && child.type === 'orderedList');
+        const ref = num.forkFor(reference, depth + 1, sub, cChild, style, lists++ > 0 && child.type === 'orderedList', indentCm);
         listToParagraphs(sub, depth + 1, ref, indentCm, num, out, cChild, style, ref === reference ? instance : 0);
       } else if (child.type === 'paragraph' || child.type === 'heading') {
         if (!numberedFirst) {
@@ -5588,6 +5631,8 @@ function runPropsOf(t: TextProps, shown = t.highlight): Writable<IRunStyleProper
   const run: Writable<IRunStylePropertiesOptions> = {};
   const font = fontPair(t.fontFamily, t.fontFamilyAsian, screenToDoc);
   if (font) run.font = font;
+  const language = langProp(t.lang, t.langAsian);
+  if (language) run.language = language;
   if (t.fontSizePt != null) run.size = Math.round(t.fontSizePt * 2);
   if (t.letterSpacingPt != null) run.characterSpacing = docxSpacing(t.letterSpacingPt);
   // Only a state the style states: unset, its runs keep the paragraph's kerning.
@@ -5756,7 +5801,7 @@ const FACTORY_SLOTS: Record<string, string> = {
 function buildStyles(sheet: StyleSheet, language?: ExportLanguage | null) {
   const run: Writable<IRunStylePropertiesOptions> = { font: DOC_FONT, size: 24 };
   if (language) {
-    const tag = tagFromOdf(language.language, language.country);
+    const tag = tagOfOdf(language);
     run.language = langProp(language.other, tag);
     // A plain font name reaches all four w:rFonts slots, east-asian included, which would
     // make Times New Roman the default for every Han run that names no asian font.

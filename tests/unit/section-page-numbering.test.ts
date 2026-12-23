@@ -10,7 +10,7 @@ import { buildDocx } from '../../src/lib/export/docx';
 import { importOdt } from '../../src/lib/import/odt';
 import { importDocx } from '../../src/lib/import/docx';
 import { EMPTY_HF_SET } from '../../src/lib/storage/headerFooter';
-import { isLeftPage, printedPageNumber } from '../../src/lib/storage/pageNumbering';
+import { isLeftPage, printedPageNumber, sectionAtTop } from '../../src/lib/storage/pageNumbering';
 
 type N = any;
 
@@ -71,6 +71,11 @@ describe('the side a page is on', () => {
     expect([3, 4].map((p) => isLeftPage(printedPageNumber(p, 1, [1, 2], firstPage)))).toEqual([true, false]);
     // Two left pages in a row: sheet 2 is number 2 as well.
     expect(isLeftPage(printedPageNumber(2, 0, [1, 2], firstPage))).toBe(true);
+  });
+
+  it('leaves a page to the section in force at its top', () => {
+    // Section 2 opens below text on page 2, section 3 at the top of page 4, section 4 below it.
+    expect([1, 2, 3, 4, 5].map((page) => sectionAtTop(page, [2, 4, 4], [1, 3]))).toEqual([0, 0, 1, 2, 3]);
   });
 
   it('is the sheet again where the restart keeps the parity', () => {

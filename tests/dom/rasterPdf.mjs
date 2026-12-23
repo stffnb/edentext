@@ -144,6 +144,17 @@ export async function checkRasterPdf({ page: tab, check }) {
     `the raster PDF draws each formula, its fraction bar and root line (${JSON.stringify(got.formulas)})`);
 }
 
+// The vector PDF's print page, as the export dialog hands it to the engine.
+async function vectorHtml(tab) {
+  await tab.evaluate(() => { window.__printHtml = null; window.__edentextPrintSink = (h) => { window.__printHtml = h; }; });
+  await tab.click('.ribbon-tab-file');
+  await tab.click('[data-cmd="export"]'); await tab.click('dialog[open] [data-format="pdf"]'); await tab.click('dialog[open] [data-export]');
+  await tab.check('dialog[open] input[name="pdf-kind"][value="vector"]');
+  await tab.click('dialog[open] [data-pdf-export-go]');
+  await tab.waitForFunction(() => window.__printHtml, null, { timeout: 60_000 });
+  return tab.evaluate(() => { delete window.__edentextPrintSink; return window.__printHtml; });
+}
+
 // The vector PDF's print page is the document's HTML without node views or decorations, so
 // it takes their looks over: each list's label and start (a named list style's too), each
 // formula's MathML and a shape's, a line's and WordArt's drawn layers.
@@ -171,11 +182,7 @@ export async function checkVectorPage({ page: tab, check }) {
     return window.__looks(document.querySelector('.tiptap-host .tiptap'), '.textbox-node');
   });
   await tab.evaluate(() => { window.__printHtml = null; window.__edentextPrintSink = (h) => { window.__printHtml = h; }; });
-  await tab.click('.ribbon-tab-file');
-  await tab.click('[data-cmd="export"]'); await tab.click('dialog[open] [data-format="pdf"]'); await tab.click('dialog[open] [data-export]');
-  await tab.check('dialog[open] input[name="pdf-kind"][value="vector"]');
-  await tab.click('dialog[open] [data-pdf-export-go]');
-  await tab.waitForFunction(() => window.__printHtml, null, { timeout: 60_000 });
+  await vectorHtml(tab);
   // The print page in a frame of this page, so its fonts load as the print engine's would.
   const printed = await tab.evaluate(async () => {
     delete window.__edentextPrintSink;
@@ -198,6 +205,127 @@ export async function checkVectorPage({ page: tab, check }) {
     `the vector PDF typesets each formula as the page does (${JSON.stringify({ live: live.formulas, printed: printed.formulas, latex: printed.latex })})`);
   check(live.layers.join() === '1,1,1' && printed.layers.join() === live.layers.join(),
     `the vector PDF draws a shape's outline, a line and WordArt (${JSON.stringify({ live: live.layers, printed: printed.layers })})`);
+}
+
+// A frame out of the text line stands on the print page where the page shows it, measured
+// from its anchor paragraph: wrapped at either side, across, free, and a group's members.
+export async function checkVectorFrames({ page: tab, check }) {
+  await tab.evaluate(() => {
+    const ed = document.querySelector('.tiptap').editor;
+    const text = (s) => ({ type: 'text', text: s });
+    const para = (frames, s) => ({ type: 'paragraph', content: [...frames, text(s)] });
+    const long = 'Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor. '.repeat(12);
+    const src = 'data:image/gif;base64,R0lGODlhAQABAIAAAP8A/wAAACH5BAAAAAAALAAAAAABAAEAAAICRAEAOw==';
+    const pic = (attrs) => ({ type: 'image', attrs: { src, width: 90, height: 60, ...attrs } });
+    const box = (attrs) => ({ type: 'textBox', attrs: { width: 90, height: 60, ...attrs }, content: [{ type: 'paragraph', content: [text('Box')] }] });
+    ed.commands.setContent({ type: 'doc', content: [
+      para([], long),
+      para([pic({ wrap: 'right', wrapFromPage: true, wrapOffsetY: 9 }), box({ wrap: 'left', wrapFromBody: true, wrapOffsetY: 9 })], `A ${long}`),
+      para([box({ wrap: 'topBottom', wrapAlign: 'right', wrapOffsetY: 0.5 })], `B ${long}`),
+      para([pic({ wrap: 'through', wrapFromPage: true, wrapOffset: 0.5, wrapOffsetY: 20 }), box({ wrap: 'through', wrapOffset: 3, wrapOffsetY: 1, rotation: 30 })], `C ${long}`),
+      para([{ type: 'frameGroup', attrs: { wrap: 'right', width: 200, height: 80 }, content: [pic({ wrap: 'through', wrapOffset: 0, wrapOffsetY: 0 }), box({ wrap: 'through', wrapOffset: 2.9, wrapOffsetY: 0.5 })] }], `D ${long}`),
+    ] });
+  });
+  await settle(tab, true);
+  await tab.evaluate(() => {
+    window.__places = (root, frames, zoom = 1) => [...root.querySelectorAll(frames)].map((f) => {
+      const p = f.parentElement.closest('.tiptap > p'), r = f.getBoundingClientRect(), b = p.getBoundingClientRect();
+      return [(r.left - b.left) / zoom, (r.top - b.top) / zoom, r.width / zoom, r.height / zoom].map(Math.round);
+    });
+    window.__printHtml = null; window.__edentextPrintSink = (h) => { window.__printHtml = h; };
+  });
+  await vectorHtml(tab);
+  const got = await tab.evaluate(async () => {
+    delete window.__edentextPrintSink;
+    const paper = document.querySelector('.paper');
+    const live = window.__places(document.querySelector('.tiptap-host .tiptap'), '.image-node:not(.frame-group) .image-rotor, .textbox-rotor', paper.getBoundingClientRect().width / paper.offsetWidth);
+    const frame = document.createElement('iframe');
+    // The page's width without its side margins, which the print page holds as padding.
+    frame.style.cssText = `position:fixed; left:0; top:0; width:${paper.offsetWidth}px; height:1200px; border:0`;
+    document.body.appendChild(frame);
+    frame.contentDocument.open(); frame.contentDocument.write(window.__printHtml); frame.contentDocument.close();
+    await frame.contentDocument.fonts.ready;
+    await new Promise((r) => setTimeout(r, 300));
+    const printed = window.__places(frame.contentDocument.querySelector('.tiptap'), '.print-frame > :is(img, [data-textbox])');
+    // The engine cuts a box at the edge of the element holding it.
+    const cut = [...frame.contentDocument.querySelectorAll('object.print-frame')].filter((o) => {
+      const b = o.querySelector('[data-textbox]').getBoundingClientRect(), r = o.getBoundingClientRect();
+      return b.left < r.left - 1 || b.top < r.top - 1 || b.right > r.right + 1 || b.bottom > r.bottom + 1;
+    }).length;
+    frame.remove();
+    delete window.__places; window.__printHtml = null;
+    return { live, printed, cut };
+  });
+  check(!got.cut && got.live.length === 7 && got.printed.length === 7 && got.live.every((f, i) => f.every((v, j) => Math.abs(v - got.printed[i][j]) <= 2)),
+    `the vector PDF places each wrapped, free and grouped frame as the page does (${JSON.stringify(got)})`);
+}
+
+// The vector PDF's page borders: one picture per kind of page, which must show the ring the
+// page draws there. Page by page: a first page, another, and three sections of a page each,
+// the second of them a left page of mirrored margins. The watermark is on all.
+// Its line numbers stand beside the lines the page numbers.
+export async function checkVectorDecor({ page: tab, check }) {
+  await tab.evaluate(() => {
+    const zone = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Head' }] }] };
+    const edge = (pages) => ({ color: '#ff0000', widthPt: 1.5, paddingCm: 0.85, from: 'page', pages });
+    const para = (text, attrs = {}) => ({ type: 'paragraph', attrs, content: [{ type: 'text', text }] });
+    const open = { sectionBreak: true, breakBefore: 'page' };
+    const store = {
+      'edentext-doc': { type: 'doc', content: [para('Lorem ipsum dolor sit amet, consetetur. '.repeat(12)), { type: 'bulletList', content: [{ type: 'listItem', content: [para('A1 '.repeat(90))] }] }, para('A2', { breakBefore: 'page' }), para('B', open), para('C', open), para('D', open)] },
+      'edentext-line-numbering': { on: true, interval: 2, distanceCm: 0.7, restart: 'page', countEmpty: true },
+      'edentext-page-margins': { top: 2, bottom: 2, left: 3, right: 1.5, mirrored: true },
+      'edentext-page-decor': { background: null, border: edge('first'), watermark: { text: 'Draft', font: 'Liberation Sans', color: '#c0c0c0', angle: 45, transparency: 50 }, picture: null },
+      'edentext-hf-sections': [{ header: zone, distances: { header: 0.5, footer: 1.25 }, border: { color: '#0000ff', widthPt: 6, paddingCm: 0.1, line: 'double' } }, { border: { color: '#0000ff', widthPt: 6, paddingCm: 0.1 } }, { border: edge('rest') }],
+    };
+    localStorage.clear();
+    for (const [k, v] of Object.entries(store)) localStorage.setItem(k, JSON.stringify(v));
+  });
+  await tab.reload({ waitUntil: 'load' });
+  await tab.waitForSelector('.tiptap');
+  await settle(tab, true);
+  const live = await tab.evaluate(() => {
+    const paper = document.querySelector('.paper'), k = paper.getBoundingClientRect().width / paper.offsetWidth;
+    const rings = [...document.querySelectorAll('.page-border')].map((b) => b.getBoundingClientRect());
+    return [...document.querySelectorAll('.page-sheet')].map((s) => {
+      const p = s.getBoundingClientRect(), b = rings.find((r) => r.top >= p.top && r.bottom <= p.bottom);
+      return b ? [b.left - p.left, b.top - p.top, b.width, b.height].map((v) => Math.round(v / k)) : null;
+    });
+  });
+  const html = await vectorHtml(tab);
+  const marks = [];
+  const printed = ['@page :first', '@page :left', '@page section1', '@page section2:left', '@page section3'].map((rule) => {
+    const svg = decodeURIComponent(html.match(new RegExp(`${rule} \\{ (?:margin: [^;]*; )?@top-left-corner \\{ content: url\\("data:image/svg\\+xml,([^"]*)"`))?.[1] ?? '');
+    const m = svg.match(/<rect x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)" stroke-width="([\d.]+)"/)?.slice(1).map(Number);
+    marks.push(svg.includes('>Draft</text>'));
+    return m ? [m[0] - m[4] / 2, m[1] - m[4] / 2, m[2] + m[4], m[3] + m[4]].map(Math.round) : null;
+  });
+  check(marks.every(Boolean), `the vector PDF draws the watermark on every page (${marks})`);
+  check(live.length === 5 && live.map((b) => (b ? 1 : 0)).join('') === '10110' && live.every((b, i) => (b ?? [0]).every((v, j) => Math.abs(v - (printed[i] ?? [0])[j]) <= 1) && !b === !printed[i]),
+    `the vector PDF draws each page's border where the page does (${JSON.stringify({ live, printed })})`);
+  const numbers = await tab.evaluate(async (html) => {
+    const read = (root, zoom) => {
+      const blocks = [...root.querySelectorAll('.tiptap > p, .tiptap li > p')].map((b) => b.getBoundingClientRect());
+      return [...root.querySelectorAll('.line-number, .print-line-number > span')].map((n) => {
+        const r = n.getBoundingClientRect(), y = (r.top + r.bottom) / 2, i = blocks.findIndex((b) => y > b.top && y < b.bottom);
+        return [n.textContent, i, Math.round((r.right - blocks[i]?.left) / zoom), Math.round((y - blocks[i]?.top) / zoom)];
+      });
+    };
+    const paper = document.querySelector('.paper'), frame = document.createElement('iframe');
+    frame.style.cssText = `position:fixed; left:0; top:0; width:800px; height:1200px; border:0`;
+    document.body.appendChild(frame);
+    frame.contentDocument.open(); frame.contentDocument.write(html); frame.contentDocument.close();
+    // As wide as makes the text's lines the page's; the sheet's padding is what both sides keep of the margins.
+    const pad = getComputedStyle(frame.contentDocument.querySelector('.paper'));
+    frame.style.width = `${paper.querySelector('.tiptap-host .tiptap > p').offsetWidth + parseFloat(pad.paddingLeft) + parseFloat(pad.paddingRight)}px`;
+    await frame.contentDocument.fonts.ready;
+    await new Promise((ok) => setTimeout(ok, 300));
+    const printed = read(frame.contentDocument, 1);
+    frame.remove();
+    return { live: read(paper, paper.getBoundingClientRect().width / paper.offsetWidth), printed };
+  }, html);
+  check(numbers.live.length >= 4 && numbers.live.length === numbers.printed.length
+    && numbers.live.every((n, i) => n.every((v, j) => (j < 2 ? v === numbers.printed[i][j] : Math.abs(v - numbers.printed[i][j]) <= 2))),
+  `the vector PDF numbers the lines the page numbers (${JSON.stringify(numbers)})`);
 }
 
 // RTF carries each formula's picture for a reader without RTF math (`\mmathPict`): the

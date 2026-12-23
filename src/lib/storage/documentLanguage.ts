@@ -241,20 +241,33 @@ export function odfFromLanguage(code: DocumentLanguage): { language: string; cou
 
 // The document's language as the exporters take it: the main one split for ODF, plus
 // the other slot's tag.
-export type ExportLanguage = { language: string; country: string; other?: string | null };
+export type ExportLanguage = OdfLanguage & { other?: string | null };
 
-// A full language tag ('en-US', 'fr-FR') ↔ ODF's split fo:language/fo:country. The tag is
+/** A tag's parts: `script` ('Latn') and `variant` ('valencia') only where the tag has them. */
+export type OdfLanguage = { language: string; country: string; script?: string; variant?: string };
+
+// A full language tag ('en-US', 'sr-Latn-RS') ↔ ODF's split fo:language/fo:script/fo:country. The tag is
 // what a paragraph and a run carry, so a document in a language we have no dictionary for
 // still saves the one it came with.
-export function odfFromTag(tag: string): { language: string; country: string } | null {
-  const m = /^([A-Za-z]{2,3})(?:[-_]([A-Za-z]{2}|\d{3}))?$/.exec(tag.trim());
-  return m ? { language: m[1].toLowerCase(), country: (m[2] ?? '').toUpperCase() } : null;
+export function odfFromTag(tag: string): OdfLanguage | null {
+  const m = /^([a-z]{2,3})(?:[-_]([a-z]{4}))?(?:[-_]([a-z]{2}|\d{3}))?((?:[-_](?:[a-z\d]{5,8}|\d[a-z\d]{3}))*)$/i.exec(tag.trim());
+  if (!m) return null;
+  const out: OdfLanguage = { language: m[1].toLowerCase(), country: (m[3] ?? '').toUpperCase() };
+  if (m[2]) out.script = m[2][0].toUpperCase() + m[2].slice(1).toLowerCase();
+  if (m[4]) out.variant = m[4].slice(1).replaceAll('_', '-');
+  return out;
 }
 
-export function tagFromOdf(language: string, country?: string): string {
-  const lang = language.toLowerCase();
-  return country ? `${lang}-${country.toUpperCase()}` : lang;
-}
+// The ODF attributes of a tag's parts per slot: language, script, country, and the whole
+// tag, which a file adds where the three cannot say it.
+export const LANG_ATTRS = {
+  west: ['fo:language', 'fo:script', 'fo:country', 'style:rfc-language-tag'],
+  asian: ['style:language-asian', 'style:script-asian', 'style:country-asian', 'style:rfc-language-tag-asian'],
+  complex: ['style:language-complex', 'style:script-complex', 'style:country-complex', 'style:rfc-language-tag-complex'],
+} as const;
+
+export const tagOfOdf = (l: OdfLanguage): string =>
+  [l.language.toLowerCase(), l.script, l.country.toUpperCase(), l.variant].filter(Boolean).join('-');
 
 // The dictionary code a language tag maps onto, null where we have no dictionary for it.
 export function codeForTag(tag: string): DocumentLanguage | null {
@@ -265,7 +278,7 @@ export function codeForTag(tag: string): DocumentLanguage | null {
 // The tag a dictionary code stands for, for the language picker's own entries.
 export function tagForLanguage(code: DocumentLanguage): string | null {
   const odf = odfFromLanguage(code);
-  return odf ? tagFromOdf(odf.language, odf.country) : null;
+  return odf ? tagOfOdf(odf) : null;
 }
 
 // ODF fo:language(/country) → a known code, else null (caller maps to 'none').
