@@ -6,7 +6,7 @@
 
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { carriedXml, type Carried } from '../utils/docxCarry';
-import { parseSdt, parseSdtPr, sdtSigns, docsWithin, formValue, signOf, type SdtEntry } from '../utils/docxSdt';
+import { parseSdt, parseSdtPr, sdtSigns, docsWithin, formValue, isPasted, signOf, signWas, type SdtEntry } from '../utils/docxSdt';
 import {
   APP_STORE, CORE_STORE, bindingsOf, boundNode, controlPartEntry, kidOf, parseData, placeholderOf, type DataPart, type PlaceholderPart,
 } from '../utils/docxControlParts';
@@ -39,7 +39,7 @@ export const controlMark = (node: { marks?: { type: string; attrs?: Record<strin
 type El = { name: string; start: number; end: number; inner: number; tail: number; attrs: string; kids: El[] };
 type Edit = { at: number; to?: number; text: string };
 type Item = { el: El; path: SdtEntry[] };
-type Wrap = { entry: SdtEntry; pr: Carried[]; form?: ContentControlAttrs; text: string | null; extra: boolean; edit: Edit };
+type Wrap = { entry: SdtEntry; pr: Carried[]; form?: ContentControlAttrs; text: string | null; many?: boolean; extra: boolean; edit: Edit };
 
 function parse(xml: string): El {
   const root: El = { name: '', start: 0, end: xml.length, inner: 0, tail: xml.length, attrs: '', kids: [] };
@@ -65,6 +65,8 @@ const pathOf = (value: string): SdtEntry[] => parseSdt(refs[Number(value) - 1]?.
 const numOf = (el: El): string => /w:val="(\d+)"/.exec(el.attrs)?.[1] ?? '0';
 const some = (el: El, test: (e: El) => boolean): boolean => test(el) || el.kids.some((k) => some(k, test));
 
+const paragraphsIn = (els: El[]): number => els.reduce((n, e) => n + (e.name === 'w:p' ? 1 : paragraphsIn(e.kids)), 0);
+
 // What the elements show as plain text, or null where they hold more than that.
 function plainText(xml: string, els: El[]): string | null {
   let text = '';
@@ -76,7 +78,7 @@ function plainText(xml: string, els: El[]): string | null {
     if (['w:pPr', 'w:rPr', 'w:tcPr', 'w:del', 'w:moveFrom'].includes(el.name) || (POINTS.test(el.name) && el.name !== FORM)) return true;
     return ['w:p', 'w:r', 'w:tc', 'w:ins', 'w:moveTo', 'w:hyperlink', 'w:smartTag', 'w:sdt', 'w:sdtContent', 'w:sdtPr'].includes(el.name) && el.kids.every(walk);
   };
-  return els.every(walk) && els.filter((e) => e.name === 'w:p').length < 2 ? text : null;
+  return els.every(walk) && paragraphsIn(els) < 2 ? text : null;
 }
 
 // The wraps of one part and the edits that write it.
@@ -97,7 +99,7 @@ function wrapPart(xml: string): { edits: Edit[]; wraps: Wrap[] } {
     const edit: Edit = { at: els[0].start, text: '' }, close: Edit = { at: els[els.length - 1].end, text: '' };
     edits.push(edit);
     const pr = parseSdtPr(entry.pr);
-    wraps.push({ entry, pr, text: pr.some((c) => PLAIN.includes(c.name)) ? plainText(xml, els) : null, extra, edit });
+    wraps.push({ entry, pr, text: pr.some((c) => PLAIN.includes(c.name)) ? plainText(xml, els) : null, many: paragraphsIn(els) > 1, extra, edit });
     group(then);
     edits.push(close);
     closes.set(edit, close);
@@ -115,7 +117,10 @@ function wrapPart(xml: string): { edits: Edit[]; wraps: Wrap[] } {
         && (it.el.name !== 'w:p' || some(it.el, (e) => e.name === 'w:t' || e.name === 'w:drawing')));
       const inner = run.map((it) => (it.path[0]?.k === entry.k ? { ...it, path: it.path.slice(1) } : it));
       const blocks = BLOCKS.has(items[i].el.name) && run.length > 1;
-      if (blocks && parseSdtPr(entry.pr).some((c) => SINGLE.includes(c.name))) {
+      const kinds = parseSdtPr(entry.pr).map((c) => c.name);
+      // What was put between the items of a repeating section belongs to the one before it.
+      if (kinds.includes('w15:repeatingSection')) inner.forEach((it, n) => { if (n && !it.path.length) it.path = inner[n - 1].path.slice(0, 1); });
+      if (blocks && kinds.some((k) => SINGLE.includes(k))) {
         // A control of a single value holds one paragraph; the rest stands beside it.
         const own = run.flatMap((it, n) => (it.path[0]?.k === entry.k ? [n] : []));
         const at = own.find((n) => some(run[n].el, (e) => e.name === 'w:t' || e.name === 'w:drawing')) ?? own[0];
@@ -214,15 +219,16 @@ function storedValue(pr: Carried[], text: string | null, form: ContentControlAtt
   if (kind.name === 'date') {
     const as = kidOf(kind.kids, 'storeMappedDataAs')?.attrs.val ?? 'dateTime';
     if (as === 'text') return text;
-    return form?.date ? (as === 'date' ? form.date : `${form.date}T00:00:00`) : null;
+    const day = form ? form.date : (kind.attrs.fullDate ?? '').slice(0, 10);
+    return !day ? null : old.startsWith(day) ? old : as === 'date' ? day : `${day}T00:00:00`;
   }
   const item = kind.kids.find((i) => (i.attrs.displayText || i.attrs.value) === text);
   return item ? item.attrs.value ?? text : kind.name === 'comboBox' ? text : null;
 }
 
-// Properties naming a value that is no longer the one shown.
+// Properties without a value that is no longer the one shown, or a kind of one paragraph over more.
 function changedPr(pr: Carried[], w: Wrap): Carried[] {
-  const next = w.form ? pr : without(pr, 'showingPlcHdr');
+  const next = w.form ? pr : without(pr, 'showingPlcHdr', ...(w.many ? SINGLE : []));
   for (const kind of next) {
     if (kind.name === 'date' && !w.form) delete kind.attrs.fullDate;
     if (kind.name === 'w14:checkbox' && !w.form) {
@@ -270,15 +276,24 @@ export function applyControlsDocx(bytes: Uint8Array, carried: readonly string[],
 
   const ids = new Set<string>(), own = new Set(wraps.map((w) => kidOf(w.pr, 'id')?.attrs.val));
   let nextId = 1;
-  for (const w of wraps) {
-    const changed = w.form ? signOf(formValue(w.form)) !== w.entry.was : w.extra || !signs.every((s) => (s.get(w.entry.k) ?? w.entry.was) === w.entry.was);
+  const isChanged = (w: Wrap) => (w.form ? signOf(formValue(w.form)) !== signWas(w.entry) : w.extra || !signs.every((s) => (s.get(w.entry.k) ?? signWas(w.entry)) === signWas(w.entry)));
+  const nodeOf = (b: Carried) => { const s = storeOf(b.attrs.storeItemID); return s && boundNode(s.doc, b.attrs.xpath, b.attrs.prefixMappings); };
+  const settled = new Map<Wrap, { pr: Carried[]; changed: boolean }>();
+  // The changed ones set the data; another control bound to the same value then stays bound
+  // only where it shows that value too, since the bound value is what a reader displays. A
+  // pasted one sets only what no control of the document itself is bound to.
+  const claimed = new Set<Node | null>(wraps.flatMap((w) => (isPasted(w.entry) ? [] : bindingsOf(w.pr).map(nodeOf))));
+  const rank = (w: Wrap, changed: boolean) => (isPasted(w.entry) ? 2 : changed ? 0 : 1);
+  for (const [w, changed] of wraps.map((x) => [x, isChanged(x)] as const).sort((a, b) => rank(...a) - rank(...b))) {
+    const pasted = isPasted(w.entry);
     let pr = w.form ? formPr(w.pr, w.form) : w.pr;
     if (changed) pr = changedPr(pr, w);
     const drop: Carried[] = [];
     for (const b of bindingsOf(pr)) {
       const store = storeOf(b.attrs.storeItemID);
-      if (!store) { if (changed) drop.push(b); continue; }
-      let node = boundNode(store.doc, b.attrs.xpath, b.attrs.prefixMappings);
+      if (!store) { if (changed || pasted) drop.push(b); continue; }
+      let node = nodeOf(b);
+      const shown = kidOf(pr, 'showingPlcHdr') ? '' : w.text;
       const property = !store.part && !node && w.text ? PROPERTY.exec(b.attrs.xpath)?.[1] : null;
       if (property && !kidOf(pr, 'showingPlcHdr')) {
         const root = store.doc.documentElement;
@@ -287,15 +302,22 @@ export function applyControlsDocx(bytes: Uint8Array, carried: readonly string[],
         node.textContent = w.text;
         store.dirty = true;
       }
-      if (changed) {
-        const value = node && b.name === 'dataBinding' ? storedValue(pr, w.text, w.form, node.textContent ?? '') : null;
+      const now = node?.textContent ?? '';
+      if (pasted ? !claimed.has(node) : changed) {
+        const value = node && b.name === 'dataBinding' ? storedValue(pr, shown, w.form, now) : null;
         if (value == null || (store.set.get(node!) ?? value) !== value) { drop.push(b); continue; }
         store.set.set(node!, value);
-        if (node!.textContent !== value) { node!.textContent = value; store.dirty = true; }
+        if (now !== value) { node!.textContent = value; store.dirty = true; }
+      } else if ((pasted || (node && store.set.has(node))) && !(node && storedValue(pr, shown, w.form, now) === now)) {
+        drop.push(b);
+        continue;
       }
       store.used = true;
     }
-    pr = pr.filter((c) => !drop.includes(c));
+    settled.set(w, { pr: pr.filter((c) => !drop.includes(c)), changed });
+  }
+  for (const w of wraps) {
+    const { pr, changed } = settled.get(w)!;
     const id = kidOf(pr, 'id');
     if (id) {
       if (ids.has(id.attrs.val)) { while (own.has(String(nextId))) nextId++; id.attrs.val = String(nextId++); }

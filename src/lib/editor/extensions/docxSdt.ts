@@ -3,7 +3,7 @@
 import { Extension, Mark } from '@tiptap/core';
 import { Fragment, Slice, type Node as PMNode } from '@tiptap/pm/model';
 import { Plugin } from '@tiptap/pm/state';
-import { formatSdt, mapSdt, normalizeSdt, parseSdt, sdtSigns } from '../../utils/docxSdt';
+import { PASTED, formatSdt, mapSdt, normalizeSdt, parseSdt, sdtSigns, signWas } from '../../utils/docxSdt';
 
 // The DOCX content controls around blocks, rows, cells (an attribute) and runs (a mark), drawn
 // by nobody and carried for its export (utils/docxSdt.ts). Enter keeps the new paragraph inside.
@@ -51,7 +51,7 @@ export const DocxSdt = Extension.create({
           if (!sliceHolds(slice)) return slice;
           const fresh = new Map<string, string>();
           const keyFor = (k: string) => fresh.get(k) ?? fresh.set(k, Math.random().toString(36).slice(2, 12)).get(k)!;
-          return mapSlice(slice, (v) => formatSdt(parseSdt(v).map((e) => ({ ...e, k: keyFor(e.k) }))));
+          return mapSlice(slice, (v) => formatSdt(parseSdt(v).map((e) => ({ ...e, k: keyFor(e.k), was: PASTED + signWas(e) }))));
         },
       },
     })];

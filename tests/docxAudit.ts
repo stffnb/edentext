@@ -152,8 +152,9 @@ let editor: Editor | null = null;
 globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };
 export type Saved = { files: Record<string, Uint8Array>; warnings: string[] };
 
-/** What App.svelte does between Open and Save, without a layout; `bytes` of either format. */
-export async function openAndSave(bytes: Uint8Array, to: 'docx' | 'odt' = 'docx'): Promise<Saved & { bytes: Uint8Array }> {
+/** What App.svelte does between Open and Save, without a layout; `bytes` of either format.
+ *  `edit` stands for the user's work on the body and the zones between the two. */
+export async function openAndSave(bytes: Uint8Array, to: 'docx' | 'odt' = 'docx', edit?: (body: Editor, read: ReturnType<typeof importDocx>) => void): Promise<Saved & { bytes: Uint8Array }> {
   editor ??= new Editor({ element: document.createElement('div'), extensions });
   const r = unzipSync(bytes)['content.xml'] ? importOdt(bytes) : importDocx(bytes);
   const warnings = [...r.warnings];
@@ -165,6 +166,7 @@ export async function openAndSave(bytes: Uint8Array, to: 'docx' | 'odt' = 'docx'
   editor.commands.setContent(content);
   resetLayout();
   adoptLayout(r);
+  edit?.(editor, r);
   const zones = {
     header: r.header, footer: r.footer, headerFirst: r.headerFirst, footerFirst: r.footerFirst, differentFirstPage: layout.differentFirstPage,
     headerEven: r.headerEven, footerEven: r.footerEven, differentOddEven: layout.differentOddEven,

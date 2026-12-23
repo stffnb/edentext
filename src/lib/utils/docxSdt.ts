@@ -6,9 +6,14 @@
 
 import { carriedXml, parseCarried, readCarried, type Carried, type CarryRule, type CarryRules } from './docxCarry';
 
-/** `k` tells one control from another, `was` the content it had when it was read. */
+/** `k` tells one control from another, `was` the content it had when it was read, behind
+ *  PASTED for one put in from the clipboard. */
 export type SdtEntry = { k: string; pr: string; was: string };
 type Json = { type?: string; text?: string; attrs?: Record<string, unknown>; marks?: { type: string; attrs?: Record<string, unknown> }[]; content?: Json[] };
+
+export const PASTED = '~';
+export const isPasted = (e: SdtEntry): boolean => e.was.startsWith(PASTED);
+export const signWas = (e: SdtEntry): string => e.was.slice(isPasted(e) ? 1 : 0);
 
 const VAL: CarryRule = { attrs: 'val*:string' };
 const BOTH: CarryRule = { toggle: 'both' };
@@ -99,6 +104,8 @@ export function sdtSigns(doc: Json, read: (v: unknown) => { k: string; pr: strin
     return above;
   };
   const walk = (node: Json, outer: string[]) => {
+    // A recorded deletion is no content: taking it back or carrying it out changes the sign.
+    if (node.marks?.some((m) => m.type === 'deletion')) return;
     let keys = outer;
     for (const m of node.marks ?? []) if (m.type === 'docxSdt') keys = open(m.attrs?.docxSdt, keys);
     if (node.type !== 'contentControl') keys = open(node.attrs?.docxSdt, keys);
