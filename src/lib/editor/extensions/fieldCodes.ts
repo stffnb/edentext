@@ -7,6 +7,7 @@ import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { DEFAULT_DATE_FORMAT, DEFAULT_TIME_FORMAT, docxPicture, findFormat, toDateValue } from '../../utils/dateTime';
 import { FORCE_PAGE_RECALC } from './pageBreaks';
 import { LOCKABLE_FIELDS } from './fieldLock';
+import { pageFieldInstr } from '../../utils/pageFieldFormat';
 import { docInfoText } from './docInfoField';
 import { docVariableInstr, parseCondition, wordIfField } from '../../utils/fieldCondition';
 
@@ -31,8 +32,7 @@ const DOC_INFO_CODES: Record<string, string> = {
 export function fieldCode(node: PMNode): string | null {
   const a = node.attrs;
   switch (node.type.name) {
-    case 'pageNumber': return 'PAGE';
-    case 'pageCount': return 'NUMPAGES';
+    case 'pageNumber': case 'pageCount': return pageFieldInstr(node.type.name, a.format);
     case 'chapterField': return `STYLEREF ${Number(a.level) || 1}`;
     case 'dateTimeField': {
       const time = a.kind === 'time';

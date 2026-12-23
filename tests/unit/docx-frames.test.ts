@@ -173,7 +173,7 @@ it('keeps a footer text box with a live page number in it', () => {
   const inline = (res.footer as N)?.content?.[0]?.content ?? [];
   const box = inline.find((n: N) => n.type === 'textBox');
   expect(inline.map((n: N) => n.type === 'text' ? n.text : `<${n.type}>`).join('')).toBe('<textBox>Annual report');
-  expect(box.content[0].content).toEqual([{ type: 'pageNumber' }]);
+  expect(box.content[0].content).toEqual([{ type: 'pageNumber', attrs: { format: '1' } }]);
   expect(box.content[0].attrs.textAlign).toBe('right');
   expect(box.attrs.wrapOffsetY).toBe(0.26);
   expect([...res.warnings]).not.toContain('Text boxes in headers or footers were flattened to text');

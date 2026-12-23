@@ -89,6 +89,7 @@ import { NEST_CLOSE, NEST_OPEN, NEST_SEP, isUserField, undeclaredConditionVars, 
 import { mergeFieldAsForeign } from '../editor/extensions/mergeField';
 import { EMPTY_DOC_PROPERTIES, customPropsDocx, type DocProperties } from '../storage/docProperties';
 import { DEFAULT_PAGE_NUMBERING, type PageNumbering } from '../storage/pageNumbering';
+import { asPageFieldFormat, pageFieldInstr, pageFieldNumber } from '../utils/pageFieldFormat';
 import { EMPTY_PAGE_DECOR, isEmptyPageDecor, pictureMarkSize, type PageBorder, type PageDecor, type PictureMark, type Watermark } from '../storage/pageDecor';
 import { FOLD_MARK_MM, PUNCH_MARK_MM, MARK_START_MM, FOLD_MARK_LEN_MM, PUNCH_MARK_LEN_MM, FOLD_MARK_NAME } from '../storage/foldMarks';
 import { DEFAULT_LINE_NUMBERING, type LineNumbering } from '../storage/lineNumbering';
@@ -1404,6 +1405,8 @@ function inlineToRuns(content: TiptapNode[] = [], force: TextProps = {}, rtl = e
       // A group goes out as a box marker too, placed as one, its members in a wpg:wgp.
       docTextBoxes.push(groupDocxDescriptor(node));
       out.push(new TextRun({ text: `${TBX}${docTextBoxes.length - 1}${TBX}` }));
+    } else if ((node.type === 'pageNumber' || node.type === 'pageCount') && asPageFieldFormat(node.attrs?.format)) {
+      out.push(...styledField(pageFieldInstr(node.type, node.attrs!.format), pageFieldNumber(1, String(node.attrs!.format)), node.marks));
     } else if (node.type === 'pageNumber') {
       out.push(new TextRun({ children: [PageNumber.CURRENT], ...runPropsFromMarks(node.marks) }));
     } else if (node.type === 'pageCount') {
@@ -2305,7 +2308,7 @@ function txbxParagraphXml(node: TiptapNode, parts: TxbxParts, indentTwip = 0, nu
     } else if (child.type === 'pageNumber' || child.type === 'pageCount' || child.type === 'chapterField') {
       // A header's page fields, the same fields the zone's own runs carry.
       const parts = child.type === 'chapterField' ? chapterFieldParts(child)
-        : [{ instr: child.type === 'pageNumber' ? 'PAGE' : 'NUMPAGES', text: '1' }];
+        : [{ instr: pageFieldInstr(child.type, child.attrs?.format), text: pageFieldNumber(1, asPageFieldFormat(child.attrs?.format) ?? '1') }];
       for (const { instr, text } of parts) {
         runs += instr === ' ' ? `<w:r>${runProps(child.marks)}<w:t xml:space="preserve"> </w:t></w:r>` : styledFieldXml(instr, text, runProps(child.marks));
       }

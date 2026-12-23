@@ -62,6 +62,7 @@ import { conditionFromWordIf, docVariableOf, formatCondition } from '../utils/fi
 import { EMPTY_DOC_PROPERTIES, customPropFromDocx, withCustom, withVariables, type CustomProperty, type DocProperties } from '../storage/docProperties';
 import { mergeFieldOfDocx } from '../editor/extensions/mergeField';
 import { clampPageStart, DEFAULT_PAGE_NUMBERING, type PageNumbering } from '../storage/pageNumbering';
+import { pageFieldFormatOf } from '../utils/pageFieldFormat';
 import { citationStyleFromDocx, type CitationStyle } from '../utils/citationStyle';
 import { applyUniformRunFont, charStyleFonts, styleSets, FONTLESS_INLINE, dropDefaultAsianFont, smallestRunStrut, fromLine, pairAlignedFrames, sinkOffsetFrames, unnestBoxes, type OdtImportResult } from './odt';
 import { shownSymbol, symbolFieldText, symbolFontsToMarks, type SymbolRef } from '../utils/symbolFonts';
@@ -3603,8 +3604,11 @@ function liveField(instr: string, ctx: Ctx, marks: Mark[] = [], cached = ''): No
 // The atom carries the field run's marks so its digits render in the run's font/size.
 function zoneField(instr: string, marks: Mark[] = [], cached = '', ctx?: Ctx): Node | null {
   const withMarks = (n: Node): Node => (marks.length ? { ...n, marks } : n);
-  if (/\bNUMPAGES\b/.test(instr)) return withMarks({ type: 'pageCount' });
-  if (/\bPAGE\b/.test(instr)) return withMarks({ type: 'pageNumber' });
+  const page = /\b(NUM)?PAGES?\b/.exec(instr);
+  if (page && (page[0] === 'PAGE' || page[1])) {
+    const format = pageFieldFormatOf(instr);
+    return withMarks({ type: page[1] ? 'pageCount' : 'pageNumber', ...(format ? { attrs: { format } } : {}) });
+  }
   const ref = /\bSTYLEREF\s+(?:"([^"]*)"|([^\\"]+?)(?=\s*(?:\\|$)))/i.exec(instr);
   const name = ref ? ref[1] ?? ref[2] : '';
   const level = /^\d$/.test(name) ? Number(name) : (ctx && name ? styleRefLevel(name, ctx) : undefined)

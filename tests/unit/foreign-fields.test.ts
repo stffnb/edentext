@@ -10,7 +10,9 @@ import { buildDocx } from '../../src/lib/export/docx';
 import { buildOdt } from '../../src/lib/export/odt';
 import { EMPTY_HF_SET } from '../../src/lib/storage/headerFooter';
 import { docxOf } from '../docxFixture';
-import { Editor, generateHTML, generateJSON } from '@tiptap/core';
+import { rtfDocument } from '../../src/lib/export/rtf';
+import { importRtf } from '../../src/lib/import/rtf';
+import { Editor, getSchema, generateHTML, generateJSON } from '@tiptap/core';
 import { extensions } from '../../src/lib/editor/extensions';
 import { setDocInfo, DOC_INFO_KINDS, DOC_INFO_EMPTY_EVENT, type DocInfo } from '../../src/lib/editor/extensions/docInfoField';
 import { insertDocInfo } from '../../src/lib/components/toolbar/docInfoLabel';
@@ -136,6 +138,25 @@ describe('a page number or count in the body', () => {
     expect(fieldsOf(doc)).toEqual([]);
     expect(kinds(importDocx(await buildDocx(doc)).content)).toEqual(['pageNumber', 'pageCount']);
     expect(kinds(importOdt(await buildOdt(doc)).content)).toEqual(['pageNumber', 'pageCount']);
+  });
+
+  const PAGE = { widthCm: 21, heightCm: 29.7, margins: { top: 2, bottom: 2, left: 2, right: 2 } };
+  // `\*` and style:num-format give one field a format apart from its section's.
+  it('keeps a number format of its own, in a header and a body, through every format', async () => {
+    const formats = (d: N) => inline(d).filter((n) => /^page(Number|Count)$/.test(n.type)).map((n) => `${n.type} ${n.attrs?.format ?? ''}`);
+    const line = `<w:p>${complex('PAGE  \\* ROMAN  \\* MERGEFORMAT', 'III')}${simple('PAGE \\* roman', 'iii')}${complex('PAGE \\*Alphabetic', 'C')}${simple('PAGE \\* alphabetic', 'c')}`
+      + `${simple('PAGE \\* Arabic', '3')}${simple('NUMPAGES \\* ROMAN', 'VII')}${simple('PAGE', '3')}</w:p>`;
+    const doc = importDocx(docxOf(line)).content as N;
+    const all = ['pageNumber I', 'pageNumber i', 'pageNumber A', 'pageNumber a', 'pageNumber 1', 'pageCount I', 'pageNumber '];
+    expect(formats(doc)).toEqual(all);
+    const hf = { ...EMPTY_HF_SET, header: doc, pageCount: 7 };
+    for (const back of [importDocx(await buildDocx(doc, undefined, 'portrait', hf)), importOdt(await buildOdt(doc, undefined, 'portrait', hf))]) {
+      expect([formats(back.content), formats(back.header)]).toEqual([all, all]);
+    }
+    expect(formats(importRtf(strToU8(rtfDocument(getSchema(extensions).nodeFromJSON(doc), PAGE, { title: '' }))).content)).toEqual(all);
+    const dash = importDocx(docxOf(`<w:p>${simple('PAGE \\* ArabicDash', '- 3 -')}</w:p>`)).content as N;
+    expect(formats(importDocx(await buildDocx(dash)).content)).toEqual(['pageNumber -1-']);
+    expect(strFromU8(unzipSync(await buildOdt(dash))['content.xml'])).toMatch(/- <text:page-number[^>]*style:num-format="1"[^>]*>1<\/text:page-number> -/);
   });
 });
 

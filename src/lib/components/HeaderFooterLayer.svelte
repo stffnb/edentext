@@ -6,7 +6,7 @@
   import { layOutZoneTabs, zoneDefaultStops } from '../editor/extensions/tabStops';
   import { FORCE_PAGE_RECALC, placeZoneFrames } from '../editor/extensions/pageBreaks';
   import { fitFrameOverhang, frameRoom, type FrameGeometry } from '../editor/extensions/paragraphFrame';
-  import { setChapterStarts, setPageLabels, zoneOpened } from '../editor/extensions/pageField';
+  import { setChapterStarts, setPageLabels, pageFieldText, zoneOpened } from '../editor/extensions/pageField';
   import { zoneExtensions } from '../editor/extensions';
   import { scrollMarginBelowBar } from '../editor/extensions/overlay';
   import { StateStep, ZoneHistory } from '../editor/extensions/stateHistory';
@@ -717,6 +717,8 @@
     return formatOrdinal(pageNumberAt(page), sets[sectionOf(page)]?.pageNumberFormat ?? pageNumbering.format);
   }
 
+  const pageKey = (page: number) => `${pageLabel(page)} ${pageNumberAt(page)}`;
+
   // A page field in the body prints the label the zones do (pageField.ts).
   $effect(() => {
     const sheets = Array.from({ length: Math.max(1, numPages) }, (_, i) => i + 1);
@@ -732,9 +734,8 @@
   // What a field shows on a page: the chapter there, the page count or the page's label.
   // The count stays decimal, as the field LibreOffice and Word write does.
   function fieldText(el: Element, page: number, total: number, zone: HfZone): string {
-    const kind = el.getAttribute('data-page-field');
-    return kind === 'chapter' ? chapterText(el, page, zone)
-      : kind === 'count' ? String(total) : pageLabel(page);
+    if (el.getAttribute('data-page-field') === 'chapter') return chapterText(el, page, zone);
+    return el.hasAttribute('data-num-format') ? pageFieldText(el, 1, total, [], [pageNumberAt(page)]) : pageFieldText(el, 1, total, [pageLabel(page)]);
   }
 
   // Clone the zone's source, replace the placeholder text in every page-field span with
@@ -1015,13 +1016,11 @@
     void editingPage;
     if (!liveMount) return;
     for (const el of Array.from(liveMount.querySelectorAll('[data-page-field]'))) {
-      const kind = el.getAttribute('data-page-field');
-      if (kind === 'chapter') el.textContent = chapterText(el, editingPage, hfActive ?? 'header');
-      else el.textContent = kind === 'count' ? String(numPages) : pageLabel(editingPage);
+      el.textContent = fieldText(el, editingPage, numPages, hfActive ?? 'header');
     }
-    const fieldText = Array.from(liveMount.querySelectorAll('[data-page-field]'), (el) => el.textContent).join('\u0001');
-    if (fieldText !== liveFieldText) {
-      liveFieldText = fieldText;
+    const shownText = Array.from(liveMount.querySelectorAll('[data-page-field]'), (el) => el.textContent).join('\u0001');
+    if (shownText !== liveFieldText) {
+      liveFieldText = shownText;
       // A wider number moves what a right tab stop aligns; without this the segment
       // keeps the advance of the old one and wraps the zone onto a second line.
       hfEditor?.view.dispatch(hfEditor.state.tr.setMeta(FORCE_PAGE_RECALC, true).setMeta('addToHistory', false));
@@ -1070,7 +1069,7 @@
       data-filled={f.key}
       use:pageDir={pageRtl}
       style="width: {contentWidthOf(f.page)}px;{frameVars(frameOf(f.index, f.zoneKey), f.zone === 'header')}{measureVar(f.index, f.zoneKey)}"
-      use:fillZone={[f.page, sig.includes('"pageCount"') ? numPages : 0, sources[f.id], sig.includes('"chapterField"') ? chapterStarts : null, f.zone, pageLabel(f.page), sourceVersion]}
+      use:fillZone={[f.page, sig.includes('"pageCount"') ? numPages : 0, sources[f.id], sig.includes('"chapterField"') ? chapterStarts : null, f.zone, pageKey(f.page), sourceVersion]}
     ></div>
   {/each}
 </div>
@@ -1089,7 +1088,7 @@
           class:hf-clipped={clipOf(zone, p) !== null}
           style={boxStyle(zb) + pageVar(zb, p) + pageFrameVars(zone, p)}
           use:pageDir={pageRtl}
-          use:fillZone={[p, sig.includes('"pageCount"') ? numPages : 0, sources[id], sig.includes('"chapterField"') ? chapterStarts : null, zone, pageLabel(p), sourceVersion]}
+          use:fillZone={[p, sig.includes('"pageCount"') ? numPages : 0, sources[id], sig.includes('"chapterField"') ? chapterStarts : null, zone, pageKey(p), sourceVersion]}
         ></div>
       {/if}
     {/each}
@@ -1117,7 +1116,7 @@
           role="button"
           tabindex="-1"
           use:pageDir={pageRtl}
-          use:fillZone={[p, total, src, chapters, zone, pageLabel(p), sourceVersion]}
+          use:fillZone={[p, total, src, chapters, zone, pageKey(p), sourceVersion]}
         ></div>
         {@const holder = zoneHolder(`hf:${id}`)}
         {#if holder}

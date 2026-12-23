@@ -26,6 +26,7 @@ import { EMPTY_PAGE_DECOR } from '../storage/pageDecor';
 import { DEFAULT_LINE_NUMBERING } from '../storage/lineNumbering';
 import { DEFAULT_LINE_GRID } from '../storage/lineGrid';
 import { DEFAULT_PAGE_NUMBERING } from '../storage/pageNumbering';
+import { pageFieldFormatOf } from '../utils/pageFieldFormat';
 import { DEFAULT_TAB_INTERVAL_CM } from '../storage/tabInterval';
 import { mathFromRtf } from '../math/rtfMath';
 import { DEFAULT_NOTE_SETTINGS, type NoteFormat } from '../storage/noteSettings';
@@ -807,7 +808,8 @@ class Reader {
       this.inline({ type: 'text', text: shownSymbol(ref), marks: [{ type: 'symbol', attrs: { ...ref } }] });
       this.skip();
     } else if (kind === 'PAGE' || kind === 'NUMPAGES') {
-      this.inline({ type: kind === 'PAGE' ? 'pageNumber' : 'pageCount' });
+      const format = pageFieldFormatOf(instr);
+      this.inline({ type: kind === 'PAGE' ? 'pageNumber' : 'pageCount', ...(format ? { attrs: { format } } : {}) });
       this.skip();
     } else if (kind === 'STYLEREF' && Object.values(this.zones).includes(g.sink)) {
       // A running head: the level's number, or the digit of a (localized) heading name.

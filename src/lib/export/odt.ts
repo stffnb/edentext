@@ -22,6 +22,7 @@ import { isUserField, undeclaredConditionVars, userFieldAsForeign, userFieldDecl
 import { mergeFieldAsForeign } from '../editor/extensions/mergeField';
 import { EMPTY_DOC_PROPERTIES, customPropsOdf, keywordList, type DocProperties } from '../storage/docProperties';
 import { DEFAULT_PAGE_NUMBERING, type PageNumbering } from '../storage/pageNumbering';
+import { asPageFieldFormat, pageFieldNumber } from '../utils/pageFieldFormat';
 import { borderOn, EMPTY_PAGE_DECOR, pictureMarkSize, type PageBorder, type PageDecor, type PictureMark, type Watermark } from '../storage/pageDecor';
 import { FOLD_MARK_MM, PUNCH_MARK_MM, MARK_START_MM, FOLD_MARK_LEN_MM, PUNCH_MARK_LEN_MM, FOLD_MARK_NAME } from '../storage/foldMarks';
 import { DEFAULT_LINE_NUMBERING, type LineNumbering } from '../storage/lineNumbering';
@@ -129,7 +130,7 @@ const SEG = '';
 // swaps the char for <text:line-break/> in content.xml. U+E001 (SEG is U+E000).
 const LBR = '';
 
-// Sentinel wrapping page-count digits (PGC<n>PGC), from replacePageFields;
+// Sentinel wrapping page-count digits (PGC<format>:<n>PGC), from replacePageFields;
 // applyInlineSentinels rewrites it to <text:page-count>. U+E002 (SEG/LBR are E000/E001).
 const PGC = '';
 
@@ -239,7 +240,7 @@ const XRF = '\uE015';
 // applyInlineSentinels rewrites it to <text:chapter>. U+E016.
 const CHP = '\uE016';
 
-// Sentinel for a page-number field, from replacePageFields; applyInlineSentinels
+// Sentinel for a page-number field (PGN<format>PGN), from replacePageFields; applyInlineSentinels
 // rewrites it to <text:page-number>. U+E027.
 const PGN = '\uE027';
 
@@ -5601,13 +5602,16 @@ function chapterSentinel(node: TiptapNode): string {
 
 // A header's page fields → sentinel runs carrying the atom's marks, so they ride every
 // odf-kit path — cells and text boxes included; applyInlineSentinels resolves them.
+// ODF has no dashed page number: its dashes go out as text.
 function replacePageFields(node: TiptapNode, pageCount: number): TiptapNode {
   if (!node.content?.length) return node;
   return {
     ...node,
     content: node.content.map((child) => {
-      const text = child.type === 'pageNumber' ? PGN
-        : child.type === 'pageCount' ? `${PGC}${pageCount}${PGC}`
+      const format = asPageFieldFormat(child.attrs?.format) ?? '', dash = format === '-1-';
+      const num = dash ? '1' : format, field = (s: string) => (dash ? `- ${s} -` : s);
+      const text = child.type === 'pageNumber' ? field(`${PGN}${num}${PGN}`)
+        : child.type === 'pageCount' ? field(`${PGC}${num}:${pageFieldNumber(pageCount, num || '1')}${PGC}`)
         : child.type === 'chapterField' ? chapterSentinel(child) : null;
       return text == null ? replacePageFields(child, pageCount) : { type: 'text', text, ...(child.marks ? { marks: child.marks } : {}) };
     }),
@@ -6091,8 +6095,9 @@ function applyInlineSentinels(odtBytes: Uint8Array): Uint8Array {
 
   content = content.split(LBR).join('<text:line-break/>').split(TAB).join('<text:tab/>')
     .replace(new RegExp(`${SPC}+`, 'g'), (m) => (m.length > 1 ? `<text:s text:c="${m.length}"/>` : '<text:s/>'))
-    .split(PGN).join('<text:page-number text:select-page="current">1</text:page-number>')
-    .replace(new RegExp(`${PGC}(\\d*)${PGC}`, 'g'), '<text:page-count>$1</text:page-count>')
+    .replace(new RegExp(`${PGN}(\\w?)${PGN}`, 'g'), (_m, f: string) =>
+      `<text:page-number text:select-page="current"${f && ` style:num-format="${f}"`}>${pageFieldNumber(1, f || '1')}</text:page-number>`)
+    .replace(new RegExp(`${PGC}(\\w?):(\\w*)${PGC}`, 'g'), (_m, f: string, n: string) => `<text:page-count${f && ` style:num-format="${f}"`}>${n}</text:page-count>`)
     .replace(new RegExp(`${CHP}(\\d)(?::(\\d))?${CHP}([\\s\\S]*?)${CHP}`, 'g'),
       (_m, level: string, display: string | undefined, name: string) =>
         `<text:chapter text:display="${CHAPTER_DISPLAYS[Number(display ?? 0)]}" text:outline-level="${level}">${name}</text:chapter>`);

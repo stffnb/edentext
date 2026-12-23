@@ -69,6 +69,7 @@ import { conditionKnown, normalCondition } from '../editor/extensions/userFields
 import { EMPTY_DOC_PROPERTIES, customPropFromOdf, withCustom, withVariables, type DocProperties } from '../storage/docProperties';
 import { mergeFieldOfOdf } from '../editor/extensions/mergeField';
 import { clampPageStart, type PageNumbering } from '../storage/pageNumbering';
+import { asPageFieldFormat } from '../utils/pageFieldFormat';
 import { newCommentId } from '../editor/extensions/comment';
 import { seqCategoryFromName, seqOwnName } from '../editor/extensions/caption';
 import { isCrossRefFormat } from '../editor/extensions/crossReference';
@@ -4158,7 +4159,8 @@ function convertInline(root: Element, ctx: Ctx, baseProps: PropMap, defaults: Bl
             // carries the run's marks so its digits render in the run's font/size.
             if (e.localName === 'page-count'
               || (e.localName === 'page-number' && (ctx.zone || (e.getAttributeNS(NS.text, 'select-page') ?? 'current') === 'current'))) {
-              const field: Node = { type: e.localName === 'page-count' ? 'pageCount' : 'pageNumber' };
+              const format = asPageFieldFormat(e.getAttributeNS(NS.style, 'num-format'));
+              const field: Node = { type: e.localName === 'page-count' ? 'pageCount' : 'pageNumber', ...(format ? { attrs: { format } } : {}) };
               const marks = marksFor(props, ctx.resolver, defaults);
               if (marks.length) field.marks = marks;
               out.push(field);

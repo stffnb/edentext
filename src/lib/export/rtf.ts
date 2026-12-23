@@ -9,6 +9,7 @@ import { Fragment, type Mark, type Node as PMNode, type Schema } from '@tiptap/p
 import type { HfExport } from './odt';
 import type { HfDoc, HfSet } from '../storage/headerFooter';
 import type { PageNumbering } from '../storage/pageNumbering';
+import { asPageFieldFormat, pageFieldInstr, pageFieldNumber } from '../utils/pageFieldFormat';
 import { pageDimsCm } from '../storage/pageFormat';
 import { getSchema } from '@tiptap/core';
 import { zoneExtensions } from '../editor/extensions';
@@ -574,8 +575,8 @@ class RtfWriter {
       case 'hardBreak': return '\\line ';
       case 'image': return this.picture(n);
       case 'noteRef': return this.note(n);
-      case 'pageNumber': return '{\\field{\\*\\fldinst PAGE}{\\fldrslt 1}}';
-      case 'pageCount': return '{\\field{\\*\\fldinst NUMPAGES}{\\fldrslt 1}}';
+      case 'pageNumber': case 'pageCount':
+        return `{\\field{\\*\\fldinst ${pageFieldInstr(n.type.name, n.attrs.format).replace('\\', '\\\\')}}{\\fldrslt ${pageFieldNumber(1, asPageFieldFormat(n.attrs.format) ?? '1')}}}`;
       case 'chapterField': {
         // A running head's chapter: STYLEREF of its heading level, `\n` its number.
         const level = Number(n.attrs.level) || 1, shown = rtfText(leafShown(n)) || ' ';
