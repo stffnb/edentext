@@ -53,6 +53,7 @@ import { bakeFilter, bakeShapeShadow } from '../utils/pictureLook';
 import { withoutGroups } from '../utils/frameGroups';
 import { resolveStyle, styleCss, type StyleSheet } from '../styles/styleSheet';
 import { charStyleProps, listMarkerAttrs } from '../editor/extensions/listMarker';
+import { paragraphHidden } from '../editor/extensions/userFields';
 import { listStyleAttrs } from '../editor/extensions/listStyle';
 import { renderFormula } from '../editor/extensions/formula';
 import { fitInCell, keepHiddenText, sheetGroups, sheetLayout, type PerSheet } from './printLayout';
@@ -1115,6 +1116,7 @@ function bakeStyleHidden(n: Json): Json {
     const para = paraHides(n);
     if (!n.content?.length) return para && typeof n.attrs?.hiddenMark !== 'boolean' ? { ...n, attrs: { ...n.attrs, hiddenMark: true } } : n;
     return { ...n, content: n.content.map((c: Json) => {
+      if (c.content) return bakeStyleHidden(c);
       const own = c.marks?.find((m: Json) => m.type === 'textStyle');
       if (c.type !== 'text' || typeof own?.attrs?.hidden === 'boolean' || !runHidden(c.marks, para)) return c;
       const marks = (c.marks ?? []).filter((m: Json) => m !== own);
@@ -1169,6 +1171,10 @@ export function buildBodyHtml(json: Json, sheet: StyleSheet = styleSheet(), spot
   host.querySelectorAll('li').forEach((li) => {
     const blocks = li.querySelectorAll('p, h1, h2, h3, h4, h5, h6');
     if (blocks.length && [...blocks].every((b) => b.classList.contains('pm-hidden-block'))) li.classList.add('pm-hidden-item');
+  });
+  // A paragraph its condition hides, by the page's own reading of it (userFields.ts).
+  host.querySelectorAll<HTMLElement>('[data-hidden-paragraph]').forEach((el) => {
+    if (paragraphHidden({ condition: el.dataset.hiddenParagraph })) el.closest(`p, ${HEADINGS}`)?.classList.add('pm-hidden-block');
   });
   // generateHTML omits ProseMirror's trailing <br>, so empty textblocks collapse to zero
   // height and blank lines vanish in print. Re-add a break so each keeps a line.

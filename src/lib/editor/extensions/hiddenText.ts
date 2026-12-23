@@ -118,15 +118,12 @@ function textblockDecos(node: PMNode, at: number, out: BlockDeco[]): void {
 
 function hiddenBlocks(block: PMNode): BlockDeco[] {
   const out: BlockDeco[] = [];
-  if (block.isTextblock) {
-    textblockDecos(block, 0, out);
-    return out;
-  }
+  if (block.isTextblock) textblockDecos(block, 0, out);
   block.descendants((node, pos) => {
     if (node.type.name === 'listItem' && isHiddenItem(node)) out.push({ from: pos + 1, to: pos + 1 + node.nodeSize, attrs: { class: 'pm-hidden-item' } });
-    if (!node.isTextblock) return true;
-    textblockDecos(node, pos + 1, out);
-    return false;
+    if (node.isTextblock) textblockDecos(node, pos + 1, out);
+    // Into a textblock too: a text box stands inline in its anchor's paragraph.
+    return true;
   });
   return out;
 }

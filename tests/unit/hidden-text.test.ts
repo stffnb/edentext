@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { zipSync, strToU8, unzipSync, strFromU8 } from 'fflate';
 import { Editor } from '@tiptap/core';
 import { importOdt } from '../../src/lib/import/odt';
@@ -250,6 +250,32 @@ describe('hidden text in the editor', () => {
     const host = document.createElement('div');
     host.innerHTML = buildBodyHtml(doc);
     expect(flags(host)).toEqual([false, true, false]);
+  });
+
+  it('hides by run, style and condition in a text box, in the editor and the printed page', () => {
+    const was = styleSheet();
+    const sheet = builtinStyleSheet();
+    sheet.paragraph.Hidden = { name: 'Hidden', parent: 'Standard', next: null, para: {}, text: { hidden: true } };
+    setStyleSheet(sheet);
+    const when = (condition: string, text: string) => ({ type: 'paragraph', content: [{ type: 'hiddenParagraph', attrs: { condition } }, T(text)] });
+    const inner = [
+      { type: 'paragraph', content: [T('run', { hidden: true })] }, { type: 'paragraph', attrs: { styleName: 'Hidden' }, content: [T('style')] },
+      when('1 == 1', 'holds'), when('1 == 2', 'fails'), { type: 'paragraph', content: [T('plain')] },
+    ];
+    const doc = { type: 'doc', content: [...inner, { type: 'paragraph', content: [T('anchor'), { type: 'textBox', content: inner }] }] };
+    vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
+    const editor = new Editor({ extensions, content: doc });
+    const hidden = (root: Element) => [...root.querySelectorAll('p.pm-hidden-block')].map((p) => p.textContent);
+    try {
+      expect(hidden(editor.view.dom)).toEqual(['run', 'style', 'holds', 'run', 'style', 'holds']);
+      const host = document.createElement('div');
+      host.innerHTML = buildBodyHtml(doc);
+      expect(hidden(host)).toEqual(['run', 'style', 'holds', 'run', 'style', 'holds']);
+    } finally {
+      vi.unstubAllGlobals();
+      editor.destroy();
+      setStyleSheet(was);
+    }
   });
 
   it('resolves hiding through character and paragraph styles for the page, find, count and print', () => {

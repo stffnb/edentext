@@ -90,7 +90,8 @@ function hiddenParagraphs(doc: PMNode): DecorationSet {
     let hide = false;
     node.forEach((child) => { if (child.type.name === 'hiddenParagraph' && paragraphHidden(child.attrs)) hide = true; });
     if (hide) decos.push(Decoration.node(pos, pos + node.nodeSize, { class: 'pm-hidden-block' }));
-    return false;
+    // A text box stands inline in its anchor's paragraph, its own paragraphs within it.
+    return true;
   });
   return DecorationSet.create(doc, decos);
 }
