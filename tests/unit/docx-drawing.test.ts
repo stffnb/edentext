@@ -80,6 +80,21 @@ describe('DrawingML the editor does not model', () => {
     expect(await saved()).toEqual([]);
   });
 
+  it('draws what is kept, until an edit drops it', () => {
+    open(FILE);
+    const page = editor.view.dom as HTMLElement;
+    const drawn = () => [!!page.querySelector('.image-shape img'), !!page.querySelector('.textbox-rotor')?.getAttribute('style')?.includes('url(')];
+    expect(drawn()).toEqual([true, true]);
+    set('textBox', { fillColor: '#FF0000' });
+    expect(drawn()).toEqual([true, false]);
+    editor.commands.undo();
+    expect(drawn()).toEqual([true, true]);
+    set('image', { docxDrawing: null });
+    expect(drawn()).toEqual([false, true]);
+    editor.commands.undo();
+    expect(drawn()).toEqual([true, true]);
+  });
+
   it('rides a copy', async () => {
     open(FILE);
     const div = document.createElement('div');

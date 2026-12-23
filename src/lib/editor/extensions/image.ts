@@ -28,7 +28,8 @@ import { keptPictureFor } from '../../import/imageFormats';
 import { openChartDialog } from '../chart';
 import { movedFrameRaw } from '../../utils/docxTableRaw';
 import { frameAlignAttr, fromSheet, shareAbove } from '../../utils/frameAlign';
-import { asDocxDrawing } from '../../utils/docxDrawing';
+import { asDocxDrawing, drawnLook } from '../../utils/docxDrawing';
+import { dressPicture } from '../../utils/pictureOutline';
 import { asLevel, asPictureBorder, asPictureOpacity, asPictureShadow, borderPx, pictureFilter, pictureLookStyle, pictureOpacityCss, pictureShadowCss } from '../../utils/pictureLook';
 
 // Inline, as-character image, or a floating text-wrapped frame (wrap = flow mode);
@@ -865,7 +866,7 @@ export const Image = Node.create({
         renderHTML: () => ({}),
       },
       // What a DOCX says of the picture and no attribute does (utils/docxDrawing.ts), for its
-      // next DOCX save. Clipboard as `object`.
+      // next DOCX save; an outline, soft edge or glow in it is drawn (utils/pictureOutline.ts). Clipboard as `object`.
       docxDrawing: {
         default: null,
         parseHTML: (el) => asDocxDrawing(el.getAttribute('data-docx-drawing')),
@@ -1065,6 +1066,7 @@ export const Image = Node.create({
       // object-view-box is Chromium's; the node view clips with a box instead.
       crop ? `object-view-box:inset(${crop.t * 100}% ${crop.r * 100}% ${crop.b * 100}% ${crop.l * 100}%)` : '',
       ...pictureLookStyle(node.attrs),
+      drawnLook('image', node.attrs).hidden ? 'display:none' : '',
     ].filter(Boolean).join(';');
     const border = asPictureBorder(node.attrs.border);
     const shadow = asPictureShadow(node.attrs.shadow);
@@ -1472,6 +1474,7 @@ export class ImageView {
   private img: HTMLImageElement;
   private badge: HTMLElement;
   private border: HTMLElement;
+  private crop: HTMLElement;
   private node: PMNode;
   private editor: Editor;
   // Handed in with the node: editor.view is not there yet while a saved document builds.
@@ -1518,10 +1521,10 @@ export class ImageView {
       e.preventDefault();
       openChartDialog(this.getPos());
     });
-    const clip = document.createElement('span');
-    clip.className = 'image-crop';
-    clip.appendChild(this.img);
-    this.rotor.appendChild(clip);
+    this.crop = document.createElement('span');
+    this.crop.className = 'image-crop';
+    this.crop.appendChild(this.img);
+    this.rotor.appendChild(this.crop);
     this.border = document.createElement('span');
     this.border.className = 'image-border';
     this.rotor.appendChild(this.border);
@@ -1612,6 +1615,19 @@ export class ImageView {
       this.dom.style.verticalAlign = '';
     }
     this.rotor.style.transform = `translate(-50%, -50%) rotate(${deg}deg)`;
+    this.dress(w, h);
+  }
+
+  // The outline, soft edge and glow a DOCX gives the picture; the line and the shadow follow
+  // the outline then, in place of the frame's own.
+  private dress(w = this.attrW(), h = this.attrH()): void {
+    if (this.contentDOM) return;
+    const a = this.node.attrs;
+    const look = dressPicture(this.img, a, w, h, this.attrRot(), () => this.dress());
+    const outlined = !!look && 'outlined' in look.dataset;
+    this.crop.style.overflow = look ? 'visible' : '';
+    this.crop.style.boxShadow = outlined ? '' : pictureShadowCss(asPictureShadow(a.shadow), this.attrRot());
+    this.border.style.display = !outlined && asPictureBorder(a.border) ? '' : 'none';
   }
 
   // Float the wrapper per wrap mode so text flows beside it at its anchor paragraph
@@ -1624,7 +1640,7 @@ export class ImageView {
     // live view and in generated static HTML alike.
     if (wrap === 'inline') delete d.dataset.wrap; else d.dataset.wrap = wrap;
     d.style.float = '';
-    d.style.display = '';
+    d.style.display = drawnLook('image', this.node.attrs).hidden ? 'none' : '';
     d.style.clear = '';
     d.style.margin = '';
     d.style.shapeOutside = '';
@@ -1845,7 +1861,7 @@ export class ImageView {
     // So are a chart's large parts (its workbook), named by key alike.
     for (const off of this.unwaitKept) off();
     this.unwaitKept = [];
-    mapSrcs({ original: this.node.attrs.original, object: this.node.attrs.object }, (v) => {
+    mapSrcs({ original: this.node.attrs.original, object: this.node.attrs.object, docxDrawing: this.node.attrs.docxDrawing }, (v) => {
       if (shownSrc(v).startsWith(IDB_SRC)) this.unwaitKept.push(awaitImage(v.slice(IDB_SRC.length), () => {}, this.dom));
       return v;
     });
@@ -2045,7 +2061,7 @@ export class ImageView {
 
   // The mirror flips the cropped picture inside the rotor, so the handles keep their places.
   private applyFlip(): void {
-    (this.img.parentElement as HTMLElement).style.transform = flipCss(this.node.attrs);
+    this.crop.style.transform = flipCss(this.node.attrs);
   }
 
   // The colour mode and levels filter the picture; the outline straddles the frame's edge
@@ -2061,10 +2077,9 @@ export class ImageView {
     const b = asPictureBorder(a.border);
     const w = borderPx(b);
     const bs = this.border.style;
-    bs.display = b ? '' : 'none';
     bs.inset = `${-w / 2}px`;
     bs.border = b ? `${w}px ${b.dash === 'dot' ? 'dotted' : b.dash ? 'dashed' : 'solid'} ${b.color}` : '';
-    (this.img.parentElement as HTMLElement).style.boxShadow = pictureShadowCss(asPictureShadow(a.shadow), this.attrRot());
+    this.dress();
   }
 
   selectNode(): void {

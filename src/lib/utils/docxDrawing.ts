@@ -5,8 +5,8 @@
 // can be drawn (`d`). A slot goes back where the attributes in its key still say what they did.
 import { asPictureOpacity } from './pictureLook';
 import { fnv1a } from './hash';
-import { keyOf, IDB_SRC } from '../storage/imageStore';
-import { asShapePreset, type DrawingMlPreset } from './shapes';
+import { keyOf, IDB_SRC, mapSrcs, shownSrc } from '../storage/imageStore';
+import { asShapePreset, rgba, type DrawingMlPreset } from './shapes';
 import type { ObjectPart } from './embeddedObject';
 
 const A = 'http://schemas.openxmlformats.org/drawingml/2006/main';
@@ -26,8 +26,9 @@ export type DrawingEl = { n: string; a?: Record<string, string>; c?: DrawingEl[]
 /** A media part, its data stored as any kept part's (storage/imageStore.ts); `rel`: its relationship type. */
 export type DrawingPart = ObjectPart & { rel: string };
 type Kept = { x: DrawingEl[]; k?: string; l?: string };
-/** What of it can be drawn: px and #rrggbb; `path` in the outline's 0…100 box. */
-export type DrawingLook = { soft?: number; glow?: { r: number; color: string; opacity: number }; path?: string; preset?: DrawingMlPreset };
+type Glow = { r: number; color: string; opacity: number };
+/** What of it can be drawn: px and #rrggbb; `path` in the outline's 0…100 box, `tile` one tile of a picture fill. */
+export type DrawingLook = { soft?: number; glow?: Glow; path?: string; preset?: DrawingMlPreset; tile?: [number, number] };
 export type DocxDrawing = { name?: string; s: Record<string, Kept>; parts?: DrawingPart[]; d?: DrawingLook };
 export type DrawingKind = 'image' | 'textBox';
 
@@ -107,8 +108,9 @@ function lookOf(v: unknown): DrawingLook | undefined {
   const g = isRecord(v.glow) && /^#[0-9a-f]{6}$/i.test(String(v.glow.color)) && px(v.glow.r)
     ? { r: px(v.glow.r), color: String(v.glow.color), opacity: asPictureOpacity(v.glow.opacity) ?? 1 } : null;
   const preset = asShapePreset(v.preset);
+  const tile = Array.isArray(v.tile) && v.tile.length === 2 && v.tile.every(px) ? v.tile as [number, number] : null;
   const d: DrawingLook = { ...(px(v.soft) ? { soft: px(v.soft) } : {}), ...(g ? { glow: g } : {}),
-    ...(typeof v.path === 'string' && /^[MLHVCSQTAZF-K\d\s.,e-]+$/i.test(v.path) ? { path: v.path } : {}), ...(preset ? { preset } : {}) };
+    ...(typeof v.path === 'string' && /^[MLHVCSQTAZF-K\d\s.,e-]+$/i.test(v.path) ? { path: v.path } : {}), ...(preset ? { preset } : {}), ...(tile ? { tile } : {}) };
   return Object.keys(d).length ? d : undefined;
 }
 
@@ -147,14 +149,62 @@ const current = (raw: DocxDrawing, slot: string, kind: DrawingKind, attrs: Attrs
   return kept && keys && kept.k === keyFor(attrs, keys) ? kept.x : null;
 };
 
-/** The attribute without one slot, as an edit that sets the same value again leaves it. */
-export function withoutDrawingSlot(v: unknown, slot: string): DocxDrawing | null {
+/** The attribute without some slots, as an edit that sets the same value again leaves it. */
+export function withoutDrawingSlots(v: unknown, ...slots: string[]): DocxDrawing | null {
   const raw = asDocxDrawing(v);
-  if (!raw || !(slot in raw.s)) return raw;
-  const { [slot]: _gone, ...s } = raw.s;
-  return asDocxDrawing({ ...raw, s });
+  if (!raw || !slots.some((k) => k in raw.s)) return raw;
+  return asDocxDrawing({ ...raw, s: Object.fromEntries(Object.entries(raw.s).filter(([k]) => !slots.includes(k))) });
 }
 
+// ---- drawing ---------------------------------------------------------------
+
+/** A shape's picture fill: an image URL for the whole shape, or one tile of it (px). */
+export type PictureFill = { url: string; tile?: [number, number] };
+export type DrawnLook = { soft?: number; glow?: Glow; path?: string; preset?: DrawingMlPreset; fill?: PictureFill; hidden?: boolean };
+const NOTHING: DrawnLook = {};
+/** What the page draws of the slots a node still has. */
+export function drawnLook(kind: DrawingKind, attrs: Attrs): DrawnLook {
+  const raw = attrs?.docxDrawing ? asDocxDrawing(attrs.docxDrawing) : null;
+  if (!raw) return NOTHING;
+  const { soft, glow, path, preset } = raw.d ?? {};
+  const fill = kind === 'textBox' ? pictureFill(raw, current(raw, 'fill', kind, attrs)?.[0]) : null;
+  return { ...(raw.s.effect ? { soft, glow } : {}), ...(raw.s.geom && kind === 'image' ? { path, preset } : {}),
+    ...(fill ? { fill } : {}), ...(raw.s.hidden ? { hidden: true } : {}) };
+}
+
+const fills = new WeakMap<DrawingEl, PictureFill>();
+function pictureFill(raw: DocxDrawing, el: DrawingEl | undefined): PictureFill | null {
+  const kid = (of: DrawingEl | undefined, n: string) => of?.c?.find((e) => e.n === n);
+  const blip = el?.n === 'a:blipFill' ? kid(el, 'a:blip') : undefined;
+  const id = blip?.a?.['r:embed'];
+  if (!el || !blip || id == null) return null;
+  const known = fills.get(el);
+  if (known) return known;
+  const part = (mapSrcs(raw.parts, shownSrc) as DrawingPart[])[Number(id)];
+  if (!/^image\/(png|jpeg|gif|webp|bmp|svg\+xml)$/.test(part.type) || part.data.startsWith(IDB_SRC)) return null;
+  const src = `data:${part.type};base64,${part.data}`;
+  const sides = (e: DrawingEl | undefined) => ['l', 't', 'r', 'b'].map((k) => (Number(e?.a?.[k]) || 0) / 1000);
+  const amt = kid(blip, 'a:alphaModFix')?.a?.amt;
+  const opacity = amt != null ? Number(amt) / 100000 || 0 : 1;
+  const tile = kid(el, 'a:tile') ? raw.d?.tile : undefined;
+  // Which part of the picture shows, and where in the shape, in percent.
+  const [cl, ct, cr, cb] = sides(kid(el, 'a:srcRect')), [l, t, r, b] = tile ? [0, 0, 0, 0] : sides(kid(kid(el, 'a:stretch'), 'a:fillRect'));
+  const plain = opacity === 1 && ![cl, ct, cr, cb, l, t, r, b].some(Boolean);
+  const url = plain ? src : `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="1000" viewBox="0 0 100 100" preserveAspectRatio="none">'
+    + `<svg x="${l}" y="${t}" width="${Math.max(0, 100 - l - r)}" height="${Math.max(0, 100 - t - b)}" viewBox="${cl} ${ct} ${Math.max(0.1, 100 - cl - cr)} ${Math.max(0.1, 100 - ct - cb)}" preserveAspectRatio="none">`
+    + `<image width="100" height="100" preserveAspectRatio="none" opacity="${opacity}" href="${src}"/></svg></svg>`)}`;
+  const out = { url, ...(tile ? { tile } : {}) };
+  fills.set(el, out);
+  return out;
+}
+
+/** A picture fill as a box's CSS background, from the outer edge of its line. */
+export const pictureFillCss = (f: PictureFill): string =>
+  `url("${f.url}") 0 0 / ${f.tile ? f.tile.map((v) => `${v}px`).join(' ') : '100% 100%'} ${f.tile ? 'repeat' : 'no-repeat'} border-box`;
+
+/** A glow as CSS drop shadows: three in turn, as one alone is faint at the outline. */
+export const glowCss = (g: Glow): string =>
+  Array(3).fill(`drop-shadow(0px 0px ${Math.round(g.r * 33) / 100}px ${rgba(g.color, g.opacity)})`).join(' ');
 // ---- reading ---------------------------------------------------------------
 
 export type DrawingReader = {

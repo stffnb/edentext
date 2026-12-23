@@ -97,7 +97,37 @@ export async function bakeFilter(img: HTMLImageElement, filter: string): Promise
 }
 
 const SVG_XMLNS = 'http://www.w3.org/2000/svg';
-const BAKE_SCALE = 2; // device pixels per CSS pixel of a baked shape, so it prints sharp
+export const BAKE_SCALE = 2; // device pixels per CSS pixel of a baked shape, so it prints sharp
+
+/** `src` with the `drop-shadow`s of a CSS filter cast in turn, by canvas shadows, which every
+ *  engine has; `scale`: its device pixels per CSS pixel. */
+export function castShadows(src: HTMLCanvasElement, filter: string, scale: number): HTMLCanvasElement {
+  for (const [, shadow] of filter.matchAll(/drop-shadow\(((?:[^()]|\([^()]*\))*)\)/g)) {
+    const [x = 0, y = 0, blur = 0] = (shadow.match(/-?[\d.]+px/g) ?? []).map((v) => parseFloat(v) * scale);
+    const c = document.createElement('canvas');
+    c.width = src.width;
+    c.height = src.height;
+    const ctx = c.getContext('2d');
+    if (!ctx) return src;
+    ctx.shadowOffsetX = x;
+    ctx.shadowOffsetY = y;
+    // A filter's blur is the standard deviation, a canvas shadow's twice that.
+    ctx.shadowBlur = 2 * blur;
+    ctx.shadowColor = shadow.replace(/-?[\d.]+px/g, '').trim();
+    ctx.drawImage(src, 0, 0);
+    src = c;
+  }
+  return src;
+}
+
+/** A baked canvas as the `<img>` that stands for a w × h box, `pad` px past it on each side. */
+export async function canvasPicture(c: HTMLCanvasElement, pad: number, w: number, h: number): Promise<HTMLImageElement> {
+  const img = new Image();
+  img.src = c.toDataURL('image/png');
+  img.style.cssText = `position:absolute;left:${-pad}px;top:${-pad}px;width:${w + 2 * pad}px;height:${h + 2 * pad}px;max-width:none;pointer-events:none`;
+  await img.decode();
+  return img;
+}
 
 /** A drawn shape's `drop-shadow` filter (`rotor`, its turning box) into pixels, for the
  *  raster path, which draws no CSS filter: each outline SVG becomes a picture of itself
@@ -108,8 +138,7 @@ export async function bakeShapeShadow(rotor: HTMLElement): Promise<void> {
   const svgs = Array.from(rotor.children).filter((c): c is SVGSVGElement => c instanceof SVGSVGElement);
   if (!filter.includes('drop-shadow') || !svgs.length) return;
   const nums = (filter.match(/-?[\d.]+px/g) ?? []).map((v) => Math.abs(parseFloat(v)));
-  const pad = Math.ceil((nums[0] ?? 0) + (nums[1] ?? 0) + 3 * (nums[2] ?? 0) + 4);
-  const scaled = filter.replace(/(-?[\d.]+)px/g, (_m, v: string) => `${parseFloat(v) * BAKE_SCALE}px`);
+  const pad = Math.ceil(3 * nums.reduce((a, b) => a + b, 0) + 4);
   try {
     for (const svg of svgs) {
       const sw = Number(svg.getAttribute('width')) || w, sh = Number(svg.getAttribute('height')) || h;
@@ -125,13 +154,9 @@ export async function bakeShapeShadow(rotor: HTMLElement): Promise<void> {
       c.width = Math.ceil((sw + 2 * pad) * BAKE_SCALE);
       c.height = Math.ceil((sh + 2 * pad) * BAKE_SCALE);
       const ctx = c.getContext('2d');
-      if (!ctx || !('filter' in ctx)) return;
-      ctx.filter = scaled;
+      if (!ctx) return;
       ctx.drawImage(src, pad * BAKE_SCALE, pad * BAKE_SCALE, sw * BAKE_SCALE, sh * BAKE_SCALE);
-      const img = new Image();
-      img.src = c.toDataURL('image/png');
-      img.style.cssText = `position:absolute;left:${-pad}px;top:${-pad}px;width:${sw + 2 * pad}px;height:${sh + 2 * pad}px;max-width:none;pointer-events:none`;
-      await img.decode();
+      const img = await canvasPicture(castShadows(c, filter, BAKE_SCALE), pad, sw, sh);
       svg.replaceWith(img);
     }
     rotor.style.filter = 'none';

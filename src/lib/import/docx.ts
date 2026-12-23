@@ -45,7 +45,7 @@ import { asLevel, asPictureBorder, asPictureOpacity } from '../utils/pictureLook
 import { holdsNoText, shapeFromPrst, drawnAsKind, dashFromName, foldAngle, type FillGradient, type ShapeShadow, isLineKind, lineKindFor, parseSvgPath, parseVmlPath, fitPath, pathHeadsFor, isOpenOutline, joinOutlineParts, shadeFromDrawingMl, asTextArea, type OutlinePart, type PathCmd, type DrawingMlPreset } from '../utils/shapes';
 import { drawingMlArc, drawingMlGuides, drawingMlValue, type ResolvedGeometry } from '../utils/enhancedGeometry';
 import { isPresetName, presetGeometry } from '../utils/shapePresets';
-import { bytesToBase64, imageDataUrl, keptPictureOf, placeholderImage, SPACER_IMAGE, unzipArchive, type ConvertedImages } from './imageFormats';
+import { bytesToBase64, imageDataUrl, imageSizeCm, keptPictureOf, placeholderImage, SPACER_IMAGE, unzipArchive, type ConvertedImages } from './imageFormats';
 import { groupJson, memberJson } from '../utils/frameGroups';
 import { parseImportXml } from './importLimits';
 import { PX_PER_CM, cmToPx, fitMargins, type PageMargins } from '../storage/pageMargins';
@@ -4298,9 +4298,12 @@ function atFooterTop(blocks: Node[], frames: Set<Record<string, unknown>>): void
 const PIC_NS = 'http://schemas.openxmlformats.org/drawingml/2006/picture';
 
 // The media part a relationship names, whole, for a kept slot (utils/docxDrawing.ts).
-function drawingPart(id: string, ctx: Ctx): DrawingPart | null {
+function drawingPath(id: string, ctx: Ctx): string {
   const rel = ctx.rels.get(id);
-  const path = rel && !rel.external ? resolvePart('word/', rel.target) : '';
+  return rel && !rel.external ? resolvePart('word/', rel.target) : '';
+}
+function drawingPart(id: string, ctx: Ctx): DrawingPart | null {
+  const path = drawingPath(id, ctx);
   const bytes = ctx.files[path];
   if (!bytes) return null;
   const types = ctx.files['[Content_Types].xml'] ? strFromU8(ctx.files['[Content_Types].xml']) : '';
@@ -4355,7 +4358,12 @@ function keepDrawing(attrs: Record<string, unknown>, frame: Element | null, name
   const fill = Array.from(spPr?.children ?? []).find((c) => c.namespaceURI === A && FILLS.includes(c.localName));
   const alphas = new Set(Array.from(fill?.getElementsByTagNameNS(A, 'gs') ?? [], (g) => colorAlpha(g) ?? 1));
   if (fill && (['pattFill', 'blipFill'].includes(fill.localName) || (picture && ['solidFill', 'gradFill'].includes(fill.localName))
-    || (fill.localName === 'gradFill' && (!!nsChild(fill, A, 'path') || alphas.size > 1)))) keep.keep('fill', [fill]);
+    || (fill.localName === 'gradFill' && (!!nsChild(fill, A, 'path') || alphas.size > 1))) && keep.keep('fill', [fill])) {
+    // One tile of a texture: the picture's own size at the scale the fill sets.
+    const tile = nsChild(fill, A, 'tile'), path = tile && drawingPath(nsChild(fill, A, 'blip')?.getAttributeNS(R, 'embed') ?? '', ctx);
+    const cm = path && ctx.files[path] ? imageSizeCm(ctx.files[path]) : null;
+    if (cm) keep.look = { ...keep.look, tile: [cm.w * (intAttr(tile ?? null, '', 'sx') ?? 100000), cm.h * (intAttr(tile ?? null, '', 'sy') ?? 100000)].map((v) => Math.round((v * 96) / 2540) / 100) as [number, number] };
+  }
   const ln = nsChild(spPr, A, 'ln');
   const plainHead = (n: string) => { const h = nsChild(ln, A, n), t = h?.getAttribute('type') ?? 'none'; return t === 'none' || (t === 'triangle' && !attrsOf(h, 'w', 'len')); };
   const dash = nsChild(ln, A, 'prstDash')?.getAttribute('val');
