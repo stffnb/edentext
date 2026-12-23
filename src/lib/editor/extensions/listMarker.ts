@@ -208,16 +208,16 @@ const LIST_TYPES = new Set(['bulletList', 'orderedList', 'listItem']);
 // (`from`/`to` or `pos`, which is all a mark step has — its position map is empty) and
 // by what its map moved, in the document before and after it. Anything else leaves every
 // marker as it was, so the old decorations are mapped instead of rebuilt.
-export function touchesList(tr: Transaction): boolean {
+export function touchesList(tr: Transaction, types = LIST_TYPES): boolean {
   for (let i = 0; i < tr.steps.length; i++) {
     const step = tr.steps[i] as unknown as { from?: number; to?: number; pos?: number };
     const before = tr.docs[i];
     const after = tr.docs[i + 1] ?? tr.doc;
-    if (typeof step.from === 'number' && inList(before, step.from, step.to ?? step.from)) return true;
-    if (typeof step.pos === 'number' && inList(before, step.pos, step.pos + 1)) return true;
+    if (typeof step.from === 'number' && inList(before, step.from, step.to ?? step.from, types)) return true;
+    if (typeof step.pos === 'number' && inList(before, step.pos, step.pos + 1, types)) return true;
     let hit = false;
     tr.steps[i].getMap().forEach((oldStart, oldEnd, newStart, newEnd) => {
-      hit ||= inList(before, oldStart, oldEnd) || inList(after, newStart, newEnd);
+      hit ||= inList(before, oldStart, oldEnd, types) || inList(after, newStart, newEnd, types);
     });
     if (hit) return true;
   }
@@ -226,12 +226,12 @@ export function touchesList(tr: Transaction): boolean {
 
 // A list node in the range, or one around it — a marker's format is read from the item's
 // first text portion, so a change inside an item counts as much as one to the list.
-function inList(doc: ProseMirrorNode, from: number, to: number): boolean {
+function inList(doc: ProseMirrorNode, from: number, to: number, types: Set<string>): boolean {
   if (from > doc.content.size) return true; // out of this document: rebuild rather than miss
   const $from = doc.resolve(from);
-  for (let d = $from.depth; d > 0; d--) if (LIST_TYPES.has($from.node(d).type.name)) return true;
+  for (let d = $from.depth; d > 0; d--) if (types.has($from.node(d).type.name)) return true;
   let hit = false;
-  doc.nodesBetween(from, Math.min(to, doc.content.size), (node) => { hit ||= LIST_TYPES.has(node.type.name); return !hit; });
+  doc.nodesBetween(from, Math.min(to, doc.content.size), (node) => { hit ||= types.has(node.type.name); return !hit; });
   return hit;
 }
 

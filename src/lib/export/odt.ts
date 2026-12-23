@@ -7792,7 +7792,7 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
   const withPages = applyPagesBorder(withSections, decor.border, margins.mirrored === true);
   const withWatermark = applyFoldMarksOdf(applyPictureMarkOdf(applyWatermarkOdf(hoistPageFramesOdf(withPages), decor.watermark), decor.picture), foldMarks);
   const withFonts = applyPictureBulletsOdf(applyEmbeddedFontsOdf(declareReferencedFonts(withWatermark, styles), fonts));
-  return zipFinal(applyLineAtLeast(collapseTableBorders(fillScriptSlots(declareLoext(applyOdfVersion(applyDocProperties(applyPageNumberStart(applySpacingModel(withFonts, spacingModel, spacingAtPageStart, balanceSpaces, recordLock, rowHeights.some((r) => r?.includes('row-height=')), justifyShrink, justifyBeforeBreak, restriction, !!margins.gutterTop && !margins.mirrored), pageNumbering.start), props)))))));
+  return zipFinal(applyLineAtLeast(collapseTableBorders(fillScriptSlots(declareLoext(applyOdfVersion(applyDocProperties(applyPageNumberStart(applySpacingModel(withFonts, spacingModel, spacingAtPageStart, balanceSpaces, recordLock, rowHeights.some((r) => r?.includes('row-height=')), justifyShrink, justifyBeforeBreak, restriction, !!margins.gutterTop && !margins.mirrored, !outlineIsEmpty(styles?.outline)), pageNumbering.start), props)))))));
 }
 
 // A pass that writes a loext: attribute (a character indent) or a drawooo: one (a shape's
@@ -7912,7 +7912,7 @@ function restrictionItems(r: EditRestriction | null): string {
     + (r.word ? item('EdentextEditRestrictionWord', 'string', escapeXml(r.word)) : '');
 }
 
-function applySpacingModel(odtBytes: Uint8Array, model: SpacingModel, atPageStart: SpacingAtPageStart = true, balanceSpaces = false, lock: RecordLock | null = null, rowHeights = false, justifyShrink = false, justifyBeforeBreak = true, restriction: EditRestriction | null = null, gutterAtTop = false): Uint8Array {
+function applySpacingModel(odtBytes: Uint8Array, model: SpacingModel, atPageStart: SpacingAtPageStart = true, balanceSpaces = false, lock: RecordLock | null = null, rowHeights = false, justifyShrink = false, justifyBeforeBreak = true, restriction: EditRestriction | null = null, gutterAtTop = false, chapters = false): Uint8Array {
   const files = unzipSync(odtBytes);
   // LibreOffice's own form of it, which also reaches tabs: only where a page break asks for it.
   const sectionsOnly = atPageStart === 'sections' && ['content.xml', 'styles.xml'].some((f) => files[f] && strFromU8(files[f]).includes('fo:break-before="page"'));
@@ -7929,6 +7929,8 @@ function applySpacingModel(odtBytes: Uint8Array, model: SpacingModel, atPageStar
     (justifyBeforeBreak ? '' : '<config:config-item config:name="DoNotJustifyLinesWithManualBreak" config:type="boolean">true</config:config-item>') +
     (justifyShrink ? '<config:config-item config:name="JustifyLinesWithShrinking" config:type="boolean">true</config:config-item>' : '') +
     (rowHeights ? '<config:config-item config:name="MinRowHeightInclBorder" config:type="boolean">true</config:config-item>' : '') +
+    // Absent, a chapter level no heading had yet shows 0 (5.0.1) instead of its start (probed).
+    (chapters ? '<config:config-item config:name="UseOldNumbering" config:type="boolean">false</config:config-item>' : '') +
     // The gutter is then inside fo:margin-top, as the model keeps it (probed).
     (gutterAtTop ? '<config:config-item config:name="GutterAtTop" config:type="boolean">true</config:config-item>' : '') +
     (lock?.key ? `<config:config-item config:name="RedlineProtectionKey" config:type="base64Binary">${lock.key}</config:config-item>` : '') +

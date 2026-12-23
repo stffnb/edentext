@@ -323,7 +323,7 @@ export const extensions = [
   TableOfContents,
   // The document's chapters for the Navigator pane, plus LibreOffice's move and
   // promote/demote of a whole chapter.
-  Outline.configure({ maxLevel: MAX_HEADING_LEVEL }),
+  Outline.configure({ maxLevel: MAX_HEADING_LEVEL, numbering: () => styleSheet().outline }),
   BlockMove.configure({ maxLevel: MAX_HEADING_LEVEL }),
   // Footnotes and endnotes: the anchor rides the text, the note text lives in the one
   // noteSection at the document end. pageBreaks.ts lifts a footnote to the foot of its

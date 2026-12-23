@@ -156,6 +156,23 @@ function labelContent(outline: OutlineNumbering, level: number): string | null {
     .filter(Boolean).join(' ');
 }
 
+/** Counts a heading of `level` in `counts`, the number in force per level, and returns the
+ *  levels above it that no heading had yet: each stands at its start from here on, and the
+ *  next heading there counts on (5 → 5.1.1 → 5.2). */
+export function countHeading(outline: OutlineNumbering, counts: number[], level: number): number[] {
+  const start = (l: number) => outline[l - 1]?.start ?? 1;
+  const opened: number[] = [];
+  for (let l = 1; l < level; l++) if (counts[l - 1] == null) { counts[l - 1] = start(l); opened.push(l); }
+  counts[level - 1] = counts[level - 1] == null ? start(level) : counts[level - 1] + 1;
+  counts.length = level;
+  return opened;
+}
+
+/** The levels `countHeading` opened, as the `counter-set` pairs the page's rule takes in. */
+export function openedCounters(outline: OutlineNumbering, opened: number[]): string {
+  return opened.filter((l) => outline[l - 1] && outline[l - 1].format !== 'none').map((l) => `${COUNTER(l)} ${outline[l - 1].start ?? 1}`).join(' ');
+}
+
 // The plain-text label — what the contents entry and the chapter field show, where the
 // browser's counters are not available. `counts` holds the number in force per level.
 export function outlineLabel(
@@ -196,7 +213,9 @@ export function outlineCss(
     // counter-set, not -reset: a reset on a later sibling opens a counter of its own that
     // the headings after it do not increment (probed in Chromium), a set rewinds theirs.
     const count = own.format === 'none' ? [] : [`counter-increment: ${COUNTER(level)}`];
-    if (deeper) count.push(`counter-set: ${deeper}`);
+    // Before them the levels a heading skips (outline.ts puts the property on it).
+    if (level > 1 && own.format !== 'none') count.push(`counter-set: var(--outline-opened${deeper ? ',' : ', none'}) ${deeper}`.trimEnd());
+    else if (deeper) count.push(`counter-set: ${deeper}`);
     if (count.length) rules.push(`${head} {\n  ${count.join(';\n  ')};\n}`);
     const drawn = isBulletLabel(own) ? `.paper .tiptap ${BOXED} h${level}:not(li *)` : '';
     const block: string[] = [];
