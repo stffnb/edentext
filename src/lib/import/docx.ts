@@ -5594,8 +5594,9 @@ function floatingTableBox(tbl: Element, ctx: Ctx): Node | null {
   const { side: wrap, xCm } = floatTableX(pos, widthCm, textCm, ctx);
   const attrs: Record<string, unknown> = {
     width: framePx(cmToPx(widthCm)),
-    // The wrap names the side the frame sits on; text flows on the open one.
+    // The wrap names the side the frame sits on; text runs on both of a floating table's.
     wrap,
+    wrapSide: 'both',
     // No ring of its own: the cells' own margins are the whole inset a table has. Nor
     // an outline or a fill — only the table's own borders and shading are drawn.
     paddingCm: 0,
