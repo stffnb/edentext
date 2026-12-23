@@ -457,13 +457,15 @@ export function importDocx(bytes: Uint8Array, convertedImages: ConvertedImages =
   // group shares the previous one's header/footer set. One naming zones of its own opens one.
   const ownZones = (sect: Element | null | undefined) => !!sect
     && (fcAll(sect, 'headerReference').length > 0 || fcAll(sect, 'footerReference').length > 0);
-  // So does one with a border, line numbers or a direction the section it stands in has not.
+  // So does one with a border, line numbers, a direction or side margins the section it stands in has not.
+  const sides = groups.map((g) => ['left', 'right'].map((k) => intAttr(fc(g.sectPr ?? finalSectPr, 'pgMar'), W, k) ?? 1440));
   const looks = groups.map((g) => sectionLook(g.sectPr ?? finalSectPr, files));
   let lead = 0;
   const colsOnly = groups.map((g, gi) => {
     const only = gi > 0
       && !sectionStartsNewPage(g.sectPr ?? finalSectPr) && !ownZones(g.sectPr ?? finalSectPr)
-      && JSON.stringify(groupCols[gi]) !== JSON.stringify(groupCols[gi - 1]) && goesOnLooking(looks[gi], looks[lead]);
+      && JSON.stringify(groupCols[gi]) !== JSON.stringify(groupCols[gi - 1]) && goesOnLooking(looks[gi], looks[lead])
+      && sides[gi].every((v, k) => Math.abs(v - sides[lead][k]) <= SAME_SIDE_TWIPS);
     if (!only) lead = gi;
     return only;
   });
@@ -6780,6 +6782,9 @@ function parseSectPr(sect: Element | null, ctx: Ctx, oddEven = false): {
     footerDistCm: clampCm(intAttr(pgMar, W, 'footer')),
   };
 }
+
+// Side margins closer than this (0.02 cm) are one section's, rounded.
+const SAME_SIDE_TWIPS = 11;
 
 // The section's own page margins (w:pgMar). Word has no first-page variant of them.
 const withMirror = (m: PageMargins | null, mirrored: boolean): PageMargins | null =>
