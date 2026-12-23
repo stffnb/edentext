@@ -185,8 +185,7 @@ const inlineShape = (cNvPr: string, xfrm: string, geom: string, rest: string) =>
   + `<wps:spPr><a:xfrm${xfrm}><a:off x="0" y="0"/><a:ext cx="1800000" cy="360000"/></a:xfrm><a:prstGeom prst="${geom}"><a:avLst/></a:prstGeom>${rest}`
   + '</a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>';
 
-// Each case reads a property of every text box, then again after both exports; a DOCX
-// export writes every box at its fixed extent (see buildDocx), so a growing one comes back fixed.
+// Each case reads a property of every text box, then again after both exports.
 // A connector flipped across runs from its frame's right edge, so the head at its end
 // points left; a head at the start alone is the same line run the other way.
 const line = (flip: string, head: string, tail: string) => inlineShape('<wps:cNvCnPr/>', flip, 'straightConnector1',
@@ -201,7 +200,7 @@ describe('a text box property through import and both exports', () => {
     ['a line flipped across, or headed at its start', line(' flipH="1"', 'none', 'triangle') + line('', 'triangle', 'none'),
       (b: N) => `${b.attrs.shapeKind} ${b.attrs.flipH ? 'H' : '-'}${b.attrs.flipV ? 'V' : '-'}`, ['lineArrow H-', 'lineArrow HV']],
     ['a box fixed without a:spAutoFit, growing with it', box('<a:noAutofit/>') + box('<a:spAutoFit/>'),
-      (b: N) => b.attrs.fixedHeight ?? false, [true, false], [true, true]],
+      (b: N) => [!!b.attrs.fixedHeight, !!b.attrs.height], [[true, true], [false, false]]],
     ['a wps or VML rect without text at its extent', inlineShape('<wps:cNvSpPr/>', '', 'rect', '</wps:spPr><wps:bodyPr/></wps:wsp>')
       + '<w:p><w:r><w:pict><v:rect style="width:2cm;height:1cm" fillcolor="#4472c4"/></w:pict></w:r></w:p>',
       (b: N) => [b.attrs.fixedHeight, Math.round(b.attrs.height)], [[true, 38], [true, 38]]],
@@ -210,14 +209,38 @@ describe('a text box property through import and both exports', () => {
     ['a gradient fill with transparency', box('', '', '<a:gradFill><a:gsLst>' + ['0', '100000'].map((pos) =>
       `<a:gs pos="${pos}"><a:srgbClr val="FF0000"><a:alpha val="40000"/></a:srgbClr></a:gs>`).join('') + '</a:gsLst><a:lin ang="0"/></a:gradFill>'),
       (b: N) => [b.attrs.fillOpacity, b.attrs.fillGradient?.stops.length], [[0.4, 2]]],
-  ])('%s', async (_name, body, pick, want, docxWant = want) => {
+  ])('%s', async (_name, body, pick, want) => {
     // As the editor holds it: every attr the schema defaults filled in.
     const doc = getSchema(extensions).nodeFromJSON(importDocx(docxOf(body)).content).toJSON();
     expect(collect(doc, 'textBox').map(pick)).toEqual(want);
     const [docx, odt] = await roundTrips(doc);
-    expect(collect(docx, 'textBox').map(pick), 'DOCX').toEqual(docxWant);
+    expect(collect(docx, 'textBox').map(pick), 'DOCX').toEqual(want);
     expect(collect(odt, 'textBox').map(pick), 'ODT').toEqual(want);
   });
+});
+
+// A header's or footer's box is never measured, so whether it still fits its text or is cut
+// off at its height has to follow from the file; a least height its text passes grows too.
+it('keeps a box growing with its text, or fixed, in header, footer and cell', async () => {
+  const lines = (fit: string) => box(fit).replace(/<w:p><w:r><w:t>text<\/w:t><\/w:r><\/w:p>/, '$&$&$&');
+  const read = (d: N) => collect(d, 'textBox').map((b) => [!!b.attrs.fixedHeight, !!b.attrs.height]);
+  const zone = lines('<a:spAutoFit/>') + lines('<a:noAutofit/>');
+  const src = importDocx(docxOf(`<w:tbl><w:tblGrid><w:gridCol w:w="9000"/></w:tblGrid><w:tr><w:tc>${zone}</w:tc></w:tr></w:tbl>`
+    + ZONE_SECT('<w:headerReference w:type="default" r:id="rIdH"/><w:footerReference w:type="default" r:id="rIdF"/>'), { files: {
+    'word/_rels/document.xml.rels': rels(['rIdH', 'header', 'header1.xml'], ['rIdF', 'footer', 'footer1.xml']),
+    'word/header1.xml': `<?xml version="1.0"?><w:hdr ${NS}>${zone}</w:hdr>`,
+    'word/footer1.xml': `<?xml version="1.0"?><w:ftr ${NS}>${zone}</w:ftr>`,
+  } }));
+  const want = [[false, false], [true, true]];
+  const args = [undefined, 'portrait', { ...EMPTY_HF_SET, header: src.header, footer: src.footer, pageCount: 1 }] as const;
+  for (const res of [src, importDocx(await buildDocx(src.content as N, ...args as N)), importOdt(await buildOdt(src.content as N, ...args as N))]) {
+    expect([read(res.content), read(res.header), read(res.footer)]).toEqual([want, want, want]);
+  }
+  const least = (height: number) => ({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'textBox', attrs: { width: 200, height },
+    content: Array(3).fill({ type: 'paragraph', content: [{ type: 'text', text: 'line' }] }) }] }] });
+  const saved = async (height: number) => read(importDocx(await buildDocx({ type: 'doc', content: [{ type: 'paragraph' }] } as N, undefined, 'portrait',
+    { ...EMPTY_HF_SET, header: least(height), pageCount: 1 } as N)).header);
+  expect([await saved(24), await saved(200)]).toEqual([[[false, false]], [[true, true]]]);
 });
 
 // An embedded OLE object (spreadsheet, drawing, old equation) keeps its preview picture at its

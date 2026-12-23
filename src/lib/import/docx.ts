@@ -42,7 +42,7 @@ import { bulletCharAttr, bulletCharFromDocx } from '../utils/bulletListTypes';
 import { pictureBulletAttr, type PictureBullet } from '../utils/pictureBullet';
 import { DATE_FORMATS, TIME_FORMATS, docxPicture, findFormat, toDateValue } from '../utils/dateTime';
 import { asLevel, asPictureBorder, asPictureOpacity } from '../utils/pictureLook';
-import { shapeFromPrst, drawnAsKind, dashFromName, foldAngle, type FillGradient, type ShapeShadow, isLineKind, lineKindFor, parseSvgPath, parseVmlPath, fitPath, pathHeadsFor, isOpenOutline, joinOutlineParts, shadeFromDrawingMl, asTextArea, type OutlinePart, type PathCmd, type DrawingMlPreset } from '../utils/shapes';
+import { holdsNoText, shapeFromPrst, drawnAsKind, dashFromName, foldAngle, type FillGradient, type ShapeShadow, isLineKind, lineKindFor, parseSvgPath, parseVmlPath, fitPath, pathHeadsFor, isOpenOutline, joinOutlineParts, shadeFromDrawingMl, asTextArea, type OutlinePart, type PathCmd, type DrawingMlPreset } from '../utils/shapes';
 import { drawingMlArc, drawingMlGuides, drawingMlValue, type ResolvedGeometry } from '../utils/enhancedGeometry';
 import { isPresetName, presetGeometry } from '../utils/shapePresets';
 import { imageDataUrl, keptPictureOf, placeholderImage, SPACER_IMAGE, unzipArchive, type ConvertedImages } from './imageFormats';
@@ -4903,6 +4903,14 @@ function presetOf(prstGeom: Element, prst: string, xfrm: Element | null): Drawin
     ...(xfrm?.getAttribute('flipV') === '1' ? { flipV: true } : {}) };
 }
 
+// A box fitted to its text (a:spAutoFit) is as tall as that text, its extent only what it
+// last measured: Word and LibreOffice grow and shrink it on opening. A turned or vertical
+// one and any other outline keep the extent as their least height.
+function dropFittedHeight(attrs: Record<string, unknown>, blocks: Node[]): void {
+  if (attrs.fixedHeight || attrs.shapeKind || attrs.shapePath || attrs.rotation || attrs.textVertical || attrs.textWarp || holdsNoText(blocks)) return;
+  delete attrs.height;
+}
+
 // A DrawingML <wps:wsp> (text box, preset shape or freeform) → a textBox node. A preset
 // neither `utils/shapes.ts` nor the preset table draws is dropped with a warning. All property lookups are scoped to spPr so a nested image's fill/xfrm can't leak in.
 // `box` overrides the drawing's own extent for a shape inside a group, whose size is
@@ -5011,6 +5019,7 @@ function convertWpsShape(wsp: Element, root: Element, isAnchor: boolean, ctx: Ct
   const alt = altEl?.getAttribute('descr') || altEl?.getAttribute('title');
   if (alt) attrs.alt = alt;
   const blocks = txbxContent ? boxBlocks(txbxContent, ctx, attrs) : [];
+  if (!box) dropFittedHeight(attrs, blocks);
   return { type: 'textBox', attrs, content: blocks.length ? blocks : [{ type: 'paragraph' }] };
 }
 
@@ -5074,6 +5083,8 @@ function convertVmlGroup(group: Element, ctx: Ctx): Node[] {
     const pict = group.ownerDocument.createElementNS(W, 'w:pict');
     pict.appendChild(el);
     const node = convertPict(pict, ctx);
+    // A group draws its members at their size in it.
+    if (node && !Array.isArray(node) && node.type === 'textBox' && !node.attrs?.height && leaf.h) node.attrs = { ...node.attrs, height: framePx(px(leaf.h)) };
     if (node && !Array.isArray(node)) members.push({ node, box: { x: px(leaf.x), y: px(leaf.y), w: framePx(px(leaf.w)), h: framePx(px(leaf.h)) } });
   }
   return stackGroup(members, { w: framePx(px(vmlPt(style, 'width'))), h: framePx(px(vmlPt(style, 'height'))) }, anchor, ctx);
@@ -5359,6 +5370,7 @@ function convertPict(pict: Element, ctx: Ctx): Node | Node[] | null {
   if (vmlDash) attrs.strokeDash = vmlDash;
 
   const blocks = txbxContent ? boxBlocks(txbxContent, ctx, attrs) : [];
+  dropFittedHeight(attrs, blocks);
   return { type: 'textBox', attrs, content: blocks.length ? blocks : [{ type: 'paragraph' }] };
 }
 

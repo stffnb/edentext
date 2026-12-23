@@ -224,13 +224,17 @@ export function unhoist(node: any): any {
   return node;
 }
 
-// A .docx box keeps its extent: Word's one growing frame (a:spAutoFit) is drawn detached
-// by LibreOffice, so the export writes a box as tall as it renders and the import reads it
-// back fixed (textBox.ts withRenderedBoxHeights). DOCX legs compare without the flag.
+// A .docx box is as tall as its text (a:spAutoFit) or as its extent: a least height is written
+// as the one or the other, and which one is the layout's to say. DOCX legs compare a plain
+// box without its height, any other without the flag.
 export function stripBoxGrowth(node: any): any {
-  if (node?.type === 'textBox' && node.attrs?.fixedHeight) {
-    delete node.attrs.fixedHeight;
-    if (!Object.keys(node.attrs).length) delete node.attrs;
+  const a = node?.type === 'textBox' ? node.attrs : null;
+  if (a) {
+    if (a.shownHeight) a.height = a.shownHeight;
+    delete a.shownHeight;
+    delete a.fixedHeight;
+    if (!a.shapePath && (a.shapeKind ?? 'textbox') === 'textbox' && !a.textWarp && !a.rotation && !a.textVertical) delete a.height;
+    if (!Object.keys(a).length) delete node.attrs;
   }
   for (const c of node?.content ?? []) stripBoxGrowth(c);
   return node;

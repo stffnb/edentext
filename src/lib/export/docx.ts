@@ -1790,6 +1790,8 @@ function imageRun(node: TiptapNode): ImageRun | null {
 type TextBoxDocx = {
   widthPx: number;
   heightPx: number;
+  // As tall as its text (a:spAutoFit), which Word and LibreOffice also shrink a box to.
+  grows: boolean;
   rotationDeg: number;
   wrap: 'inline' | 'left' | 'right' | 'topBottom' | 'through';
   offsetCm: number | null;
@@ -1843,7 +1845,7 @@ function groupDocxDescriptor(node: TiptapNode): TextBoxDocx {
 }
 
 // About how tall a growing box's content stands: for one in a header or footer, whose
-// rendered height the export never sees (the body's: withRenderedBoxHeights). Half an em
+// rendered height the export never sees (the body's `shownHeight`: withRenderedBoxHeights). Half an em
 // a character, so it rather runs over than cuts text off.
 function contentHeightPx(blocks: TiptapNode[] | undefined, widthPx: number): number {
   let height = 0;
@@ -1891,10 +1893,15 @@ function textBoxDocxDescriptor(node: TiptapNode): TextBoxDocx {
   const line = isShapeKind(a.shapeKind) && isLineKind(a.shapeKind);
   // Fractional, as the attrs are: a 0.08mm rule is 0.3px, which rounded is no shape at all.
   const widthPx = typeof a.width === 'number' && a.width > 0 ? a.width : 280;
+  const own = typeof a.height === 'number' && a.height > 0 ? a.height : null;
+  const plain = (a.shapeKind ?? 'textbox') === 'textbox';
+  const grows = plain && a.fixedHeight !== true && !a.shapePath && !a.textVertical && !a.rotation && !a.textWarp && !holdsNoText(node.content);
+  const shown = typeof a.shownHeight === 'number' ? a.shownHeight : grows ? growingBoxHeightPx(node, widthPx) : 0;
   return {
     widthPx,
-    heightPx: typeof a.height === 'number' && a.height > 0 ? a.height : line ? 0
-      : (a.shapeKind ?? 'textbox') === 'textbox' && node.content?.length ? growingBoxHeightPx(node, widthPx) : 96,
+    heightPx: shown > (own ?? 0) ? shown : own ?? (line ? 0 : plain && node.content?.length ? growingBoxHeightPx(node, widthPx) : 96),
+    // A minimum the text does not fill has no counterpart: that box keeps its height.
+    grows: grows && shown > (own ?? 0),
     rotationDeg: typeof a.rotation === 'number' ? a.rotation : 0,
     wrap: wrapAttr === 'left' || wrapAttr === 'right' || wrapAttr === 'topBottom' || wrapAttr === 'through' ? wrapAttr : 'inline',
     offsetCm: typeof a.wrapOffset === 'number' ? a.wrapOffset : null,
@@ -2502,10 +2509,6 @@ function wspXml(box: TextBoxDocx, parts: TxbxParts, x = 0, y = 0): string {
   const inset = Math.round(box.paddingCm * EMU_PER_CM);
   const insetT = Math.round((box.paddingTopCm ?? box.paddingCm) * EMU_PER_CM);
   const insetB = Math.round((box.paddingBottomCm ?? box.paddingCm) * EMU_PER_CM);
-  // The box keeps the height it declares — LibreOffice's own DOCX export writes this for
-  // the same frame, and read as spAutoFit it lays the text out detached from the shape
-  // (probed: the text lands in the body, over whatever follows).
-  const autofit = '<a:noAutofit/>';
   // A freeform is its own outline: custGeom over the same 0…100 box, in the shape's
   // own EMU extent so the path needs no second scale. A preset is only its name.
   const preset = box.shapePreset;
@@ -2536,7 +2539,7 @@ function wspXml(box: TextBoxDocx, parts: TxbxParts, x = 0, y = 0): string {
     body +
     `<wps:bodyPr rot="0" vert="${box.textVertical === 'up' ? 'vert270' : box.textVertical ? 'vert' : 'horz'}" wrap="square"` +
     ` lIns="${inset}" tIns="${insetT}" rIns="${inset}" bIns="${insetB}" anchor="${box.textVAlign === 'middle' ? 'ctr' : box.textVAlign === 'bottom' ? 'b' : 't'}"${box.textWarp ? ' fromWordArt="1"' : ''}>` +
-    `${box.textWarp ? `<a:prstTxWarp prst="${box.textWarp}"><a:avLst/></a:prstTxWarp>` : ''}${autofit}</wps:bodyPr>` +
+    `${box.textWarp ? `<a:prstTxWarp prst="${box.textWarp}"><a:avLst/></a:prstTxWarp>` : ''}${box.grows ? '<a:spAutoFit/>' : '<a:noAutofit/>'}</wps:bodyPr>` +
     `</wps:wsp>`;
   return wsp;
 }

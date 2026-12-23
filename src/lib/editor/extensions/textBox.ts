@@ -1732,24 +1732,24 @@ function ringCss(a: TextBoxAttrs): string {
   return `${px(top)} ${px(paddingPx(a.paddingCm))} ${px(bottom)}`;
 }
 
-// The document's JSON with every growing box taller than its height carrying the height
-// it renders at in `key`: a .docx box keeps its extent (a:spAutoFit makes LibreOffice draw
-// the text detached, probed), as does a rotated box ODT writes as a shape (`shownHeight`).
+// The document's JSON with every growing box's `shownHeight`, the height it renders at
+// where that is above its own, else 0: a .docx writes it as the box's extent, ODT as the
+// height of a frame without one and of a rotated box, which goes out as a shape.
 type BoxJson = { type?: string; attrs?: Record<string, unknown>; content?: BoxJson[] };
-export function withRenderedBoxHeights(view: EditorView, key: 'height' | 'shownHeight' = 'height'): BoxJson {
+export function withRenderedBoxHeights(view: EditorView): BoxJson {
   const heights: (number | null)[] = [];
   view.state.doc.descendants((node, pos) => {
     if (node.type.name !== 'textBox') return true;
     const rotor = (view.nodeDOM(pos) as HTMLElement | null)?.querySelector?.<HTMLElement>('.textbox-rotor');
     const h = rotor?.offsetHeight ?? 0;
-    heights.push(!node.attrs.fixedHeight && h > (node.attrs.height ?? 0) + 0.5 ? h : null);
+    heights.push(node.attrs.fixedHeight || !h ? null : h > (node.attrs.height ?? 0) + 0.5 ? h : 0);
     return false;
   });
   let i = 0;
   const walk = (n: BoxJson): BoxJson => {
     if (n.type === 'textBox') {
       const h = heights[i++];
-      return h == null ? n : { ...n, attrs: { ...n.attrs, [key]: h } };
+      return h == null ? n : { ...n, attrs: { ...n.attrs, shownHeight: h } };
     }
     return n.content ? { ...n, content: n.content.map(walk) } : n;
   };
