@@ -4847,8 +4847,8 @@ function convertList(el: Element, ctx: Ctx, inheritedStyleName: string | null, d
       : el.getAttributeNS(NS.text, 'continue-numbering') === 'true' ? ctx.listEnds.get(`style:${styleName}`) : undefined;
     if (start == null && prev != null) { start = prev + 1; continued = true; }
     const last = restartAt[restartAt.length - 1];
-    const end = last ? last.start + labelledItems({ type: 'orderedList', content: items.slice(last.at) }) - 1
-      : (start ?? levelStart) + labelledItems({ type: 'orderedList', content: items }) - 1;
+    const end = last ? last.start + labelledItems({ type: 'orderedList', attrs: { continueNumbering: true }, content: items.slice(last.at) }) - 1
+      : (start ?? levelStart) + labelledItems({ type: 'orderedList', attrs: { continueNumbering: continued }, content: items }) - 1;
     ctx.listEnds.set(`style:${styleName}`, end);
     const id = el.getAttribute('xml:id');
     if (id) ctx.listEnds.set(`id:${id}`, end);

@@ -81,7 +81,7 @@ import { mergeDocxSect, splitSect } from '../storage/docxSection';
 import { DOCX_COMPAT_MODELLED, WORD_COMPAT_URI, carriedAttrs, carriedFont, carriedFontXml, carriedSetting, carriedSettingXml, docxCompatMode, orderedCompat } from '../storage/docxCompat';
 import { carriedFormat, withCarriedLevel } from '../utils/docxLevel';
 import { atLeastPt, exactPt } from '../utils/lineSpacing';
-import { normalizeColor, GENERATOR, mergeJoinedParagraphsJson, twinFontName, frameRank, labelledItems, zoneParagraph, type HfExport } from './odt';
+import { normalizeColor, GENERATOR, mergeJoinedParagraphsJson, twinFontName, frameRank, labelledItems, statesStart, zoneParagraph, type HfExport } from './odt';
 import { MAX_HEADING_LEVEL } from '../styles/headings';
 import { isWordStyle } from '../styles/productStyles';
 import { docInfoAsForeign } from '../editor/extensions/docInfoField';
@@ -2405,7 +2405,7 @@ function txbxListXml(
     let numbered = false, lists = 0;
     for (const child of item.content ?? []) {
       if (child.type === 'bulletList' || child.type === 'orderedList') {
-        const sub = child === item.content?.[0] && child.attrs?.start != null ? { ...child, attrs: { ...child.attrs, start: null } } : child;
+        const sub = child.attrs?.start != null && !statesStart(node, item, child) ? { ...child, attrs: { ...child.attrs, start: null } } : child;
         const ref = parts.num.forkFor(reference, depth + 1, sub, cChild, style, lists++ > 0 && child.type === 'orderedList', indentCm);
         out += txbxListXml(sub, depth + 1, parts, ref, indentCm, cChild, style);
       } else if (child.type === 'paragraph' || child.type === 'heading') {
@@ -2423,7 +2423,7 @@ function txbxContentXml(blocks: TiptapNode[], parts: TxbxParts): string {
   let out = '';
   for (const b of blocks) {
     if (b.type === 'paragraph' || b.type === 'heading') out += txbxParagraphXml(b, parts);
-    else if (b.type === 'bulletList' || b.type === 'orderedList') out += txbxListXml(b, 0, parts, parts.num.newReference(), 0, ROOT_ORDERED_CYCLE, listStyleOf(b));
+    else if (b.type === 'bulletList' || b.type === 'orderedList') for (const part of splitOpening(b)) out += txbxListXml(part, 0, parts, parts.num.newReference(), 0, ROOT_ORDERED_CYCLE, listStyleOf(b));
     else if (b.type === 'boxTable') out += parts.tables.get(Number(b.attrs?.index)) ?? '';
   }
   // A table may not end the box, as it may not end a cell.
@@ -4802,8 +4802,8 @@ function listToParagraphs(
     let numberedFirst = false, lists = 0;
     for (const child of item.content ?? []) {
       if (child.type === 'bulletList' || child.type === 'orderedList') {
-        // An item's opening sub-list counts its level on (listStarts), whatever its start says.
-        const sub = child === item.content?.[0] && child.attrs?.start != null ? { ...child, attrs: { ...child.attrs, start: null } } : child;
+        // An item's opening sub-list mostly counts its level on (listStarts), whatever its start says.
+        const sub = child.attrs?.start != null && !statesStart(node, item, child) ? { ...child, attrs: { ...child.attrs, start: null } } : child;
         const ref = num.forkFor(reference, depth + 1, sub, cChild, style, lists++ > 0 && child.type === 'orderedList', indentCm);
         listToParagraphs(sub, depth + 1, ref, indentCm, num, out, cChild, style, ref === reference ? instance : 0);
       } else if (child.type === 'paragraph' || child.type === 'heading') {
@@ -4818,6 +4818,20 @@ function listToParagraphs(
     }
   }
 }
+
+// A list opening with a level that starts apart ("1.2" in a cell, "1.1" in the text before):
+// a w:lvl has one start, so what follows that sub-list takes a numbering of its own.
+function splitOpening(list: TiptapNode): TiptapNode[] {
+  const [open, ...rest] = list.content ?? [], inner = open?.content?.[0];
+  if (inner?.type !== 'orderedList' && inner?.type !== 'bulletList') return [list];
+  if (list.attrs?.continueNumbering === true || !openingStart(inner)) return [list];
+  const parts = splitOpening(inner), last = parts.length - 1;
+  const lists = parts.map((p, i) => ({ ...list, content: [{ ...open, content: i < last ? [p] : [p, ...open.content!.slice(1)] }] }));
+  const start = (list.attrs?.start as number | null) ?? listStyleOf(list)?.levels[0]?.startAt ?? 1;
+  return rest.length ? [...lists, { ...list, attrs: { ...list.attrs, start: start + 1 }, content: rest }] : lists;
+}
+const openingStart = (list: TiptapNode | undefined): boolean => !!list && (typeof list.attrs?.start === 'number'
+  || (/^(ordered|bullet)List$/.test(list.content?.[0]?.content?.[0]?.type ?? '') && openingStart(list.content![0].content![0])));
 
 // A list carrying an unoverridden named list style shares the style's numbering
 // definition (its own instance); anything else keeps a private, fully resolved one.
@@ -4932,7 +4946,7 @@ function cellBlocksToDocx(content: TiptapNode[] = [], force: TextProps, num: Num
   for (const block of content) {
     const child = keepNext ? keptBlock(block) : block;
     if (child.type === 'bulletList' || child.type === 'orderedList') {
-      listEntryToDocx(child, num, out);
+      for (const part of splitOpening(child)) listEntryToDocx(part, num, out);
     } else if (child.type === 'table') {
       out.push(tableToDocx(child, contentWidthCm, num));
     } else if (child.type === 'paragraph' || child.type === 'heading') {
@@ -5329,7 +5343,7 @@ function blocksToDocx(content: TiptapNode[], num: Numbering, contentWidthCm: num
       // ahead of the paragraph anchoring it, placed by w:tblpPr, not a shape in its run.
       out.push(...paragraphsToDocx(emitFloatingTables(node, contentWidthCm, num, out, inZone)));
     } else if (node.type === 'bulletList' || node.type === 'orderedList') {
-      listEntryToDocx(node, num, out);
+      for (const part of splitOpening(node)) listEntryToDocx(part, num, out);
     } else if (node.type === 'table') {
       out.push(tableToDocx(breakInFirstCell(node), contentWidthCm, num));
     } else if (node.type === 'image') {

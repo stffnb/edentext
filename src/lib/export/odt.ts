@@ -502,9 +502,8 @@ function splitNestedLists(node: TiptapNode): TiptapNode {
         items.push({ ...item, content: cur });
         cur = [{ type: 'paragraph', content: [{ type: 'text', text: NLI }] }];
       }
-      // An item's opening sub-list counts its level on (listStarts), whatever its start says;
-      // a sub-list's continueNumbering counts nothing on (only a top-level list's does).
-      const start = b.type === 'orderedList' && b !== item.content?.[0] && typeof b.attrs?.start === 'number' ? b.attrs.start : null;
+      // A sub-list's continueNumbering counts nothing on (only a top-level list's does).
+      const start = b.type === 'orderedList' && statesStart(node, item, b) && typeof b.attrs?.start === 'number' ? b.attrs.start : null;
       if (start != null) cur.push({ type: 'paragraph', content: [{ type: 'text', text: `${NLI}#${start}` }] });
       cur.push(isList(b) ? splitNestedLists(b) : b);
     }
@@ -3837,10 +3836,21 @@ function applyOrderedListFormats(odtBytes: Uint8Array, formats: (OlStyleFix | nu
 // value when >1, or the slot of the list it continues — the ordered list before it, which
 // it counts on from (orderedList.ts).
 type ListStart = { start: number | null; continues: number | null };
-// The items a list numbers: an item of sub-lists only has no label (listStyle.ts), nor
-// does one splitNestedLists opens with its marker paragraph (it goes out as such an item).
+// The numbers a list uses: an item of sub-lists only has no label (listStyle.ts) and takes
+// one only where it opens a list that counts on from nothing (`listStarts`); nor has a label
+// what splitNestedLists opens with its marker paragraph (it goes out as such an item).
+const opensLabelless = (item: TiptapNode): boolean => {
+  const first = item.content?.[0];
+  return first?.type === 'bulletList' || first?.type === 'orderedList' || (first?.type === 'paragraph' && first.content?.[0]?.text === NLI + NLI);
+};
+/** Whether the sub-list `child` states its own start: not where it opens an item without a
+ *  label, which counts its level on, unless that item opens a list with nothing before it. */
+export const statesStart = (list: TiptapNode, item: TiptapNode, child: TiptapNode): boolean =>
+  child !== item.content?.[0] || (item === list.content?.[0] && list.attrs?.continueNumbering !== true);
 export function labelledItems(list: TiptapNode): number {
-  return (list.content ?? []).filter(i => {
+  const fresh = list.attrs?.continueNumbering !== true;
+  return (list.content ?? []).filter((i, at) => {
+    if (fresh && !at && opensLabelless(i)) return true;
     const first = i.content?.[0];
     if (first?.type === 'paragraph' && first.content?.[0]?.text?.startsWith(NLI)) return false;
     return first?.type !== 'bulletList' && first?.type !== 'orderedList';
@@ -4533,7 +4543,7 @@ function applyCellBlocks(odtBytes: Uint8Array, cellBlocks: CellBlock[][]): Uint8
         links[prev.at] = ` xml:id="${id}"${links[prev.at]}`;
         links[i] = ` text:continue-list="${id}"`;
       }
-      prev = { at: i, end: start + b.items.filter(it => !it.labelless).length - 1 };
+      prev = { at: i, end: start + b.items.filter((it, at) => !it.labelless || (!at && !b.continues)).length - 1 };
     });
     return links;
   };

@@ -314,7 +314,9 @@ export const isLabelless = (item: ProseMirrorNode) => !!item.firstChild && isLis
  * number of the ordered list before it in the same parent, plus one (LibreOffice's
  * continue-list, Word's shared numId), and its `start` is kept in step (`fixes`). The
  * first sub-list of an item without a label counts on from the same level of the item
- * before, as nothing numbered reset it (`implicit`, derived, never stored).
+ * before, as nothing numbered reset it (`implicit`, derived, never stored). A list that
+ * counts on from nothing and opens with such an item shows its start there, as Word and
+ * LibreOffice do for a level no item has: its first labelled item is one more.
  */
 export function listStarts(doc: ProseMirrorNode | Fragment, sheet: StyleSheet): { fixes: { pos: number; start: number }[]; implicit: Map<number, number> } {
   const fixes: { pos: number; start: number }[] = [];
@@ -330,14 +332,17 @@ export function listStarts(doc: ProseMirrorNode | Fragment, sheet: StyleSheet): 
       if (ordered && how === 'implicit') implicit.set(pos, start);
       carry = from.slice(1);
     }
+    // Nothing before it: the deeper levels it opens with start where they say.
+    const opens = from?.[0] == null && !!list.firstChild && isLabelless(list.firstChild);
+    if (opens && ordered && how !== 'attr') implicit.set(pos, ++start);
     let count = 0;
     let itemPos = pos + 1;
-    list.forEach((item) => {
+    list.forEach((item, _p, at) => {
       const labelled = !isLabelless(item);
       if (labelled) { count++; carry = []; }
       let childPos = itemPos + 1;
       item.forEach((child, _o, index) => {
-        if (isListNode(child)) carry = visitList(child, childPos, !labelled && index === 0 ? carry : null, 'implicit', depth + 1, style);
+        if (isListNode(child)) carry = visitList(child, childPos, !labelled && index === 0 && !(opens && !at) ? carry : null, 'implicit', depth + 1, style);
         childPos += child.nodeSize;
       });
       itemPos += item.nodeSize;
