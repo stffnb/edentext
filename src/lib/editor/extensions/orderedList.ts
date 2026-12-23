@@ -7,7 +7,7 @@ import type { ResolvedPos } from '@tiptap/pm/model';
 import { childCycle, defaultOrderedTypeAt, NO_NUMBER, orderedTypeAttrAt, orderedTypeDef, ROOT_ORDERED_CYCLE, type OrderedCycle, type OrderedListType } from '../../utils/orderedListTypes';
 import { decimalOutline, MAX_OUTLINE_LEVELS, outlineIsEmpty, type OutlineNumbering } from '../../styles/outlineNumbering';
 import { inNote } from './notes';
-import { cssString, keepingListBelow, listStyleNameAt } from './listStyle';
+import { cssString, leaveListStyle, listStyleNameAt, matchShownKind, toggleShown } from './listStyle';
 
 declare module '@tiptap/core' {
   interface Commands<ReturnType> {
@@ -170,7 +170,7 @@ export const OrderedList = OrderedListBase.extend<{ headingNumbering: HeadingNum
         (props) => {
           // No list in a note, as for a bullet list (bulletList.ts).
           if (inNote(props.state)) return false;
-          if (!numbering || !inChapterHeading(props.state)) return keepingListBelow(props, () => parent!.toggleOrderedList!()(props));
+          if (!numbering || !inChapterHeading(props.state)) return toggleShown(props, 'number', () => parent!.toggleOrderedList!()(props));
           if (props.dispatch) numbering.set(outlineIsEmpty(numbering.get()) ? decimalOutline() : null);
           return true;
         },
@@ -184,8 +184,11 @@ export const OrderedList = OrderedListBase.extend<{ headingNumbering: HeadingNum
             if (dispatch) numbering.set(outlineFor(key));
             return true;
           }
+          matchShownKind(state, tr);
           const ctx = orderedContext(state);
           if (!ctx) return false;
+          // The style's levels below would go on showing instead of the chain.
+          if (key === 'multilevel' && dispatch) leaveListStyle(state, tr, state.selection.$from.before(ctx.outermost));
           const { $from } = state.selection;
           const target = key === 'multilevel' ? ctx.outermost : ctx.innermost;
           const node = $from.node(target);

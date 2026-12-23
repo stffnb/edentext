@@ -29,7 +29,7 @@
   import { orderedTypesFor, sampleDir, type OrderedListType } from '../../../utils/orderedListTypes';
   import { effectiveOrderedTypeAt, inChapterHeading } from '../../../editor/extensions/orderedList';
   import { outlineIsEmpty } from '../../../styles/outlineNumbering';
-  import { listStyleNameAt, numberingAt } from '../../../editor/extensions/listStyle';
+  import { listShows, listStyleNameAt, numberingAt } from '../../../editor/extensions/listStyle';
   import { askNumberingValue, askNumberFormat, orderedListAt } from '../../../editor/numberingValue';
   import { listLevelMarker, type ListStyle } from '../../../styles/listStyles';
   import { formatActive, shownColor, type FormatKind } from '../../../editor/styleToggle';
@@ -75,10 +75,10 @@
   let hasEffect = $derived(tick >= 0 && !!editor && shownEffect(editor.state));
   let isSuper = $derived(shown('superscript'));
   let isSub = $derived(shown('subscript'));
-  let isBulletList = $derived(tick >= 0 && !!editor?.isActive('bulletList'));
+  let isBulletList = $derived(tick >= 0 && !!editor && listShows(editor.state, 'bullet'));
   // On a heading the button stands for the chapter numbering it switches.
   let isOrderedList = $derived(tick >= 0 && !!editor
-    && (editor.isActive('orderedList') || (inChapterHeading(editor.state) && !outlineIsEmpty(sheet.outline))));
+    && (listShows(editor.state, 'number') || (inChapterHeading(editor.state) && !outlineIsEmpty(sheet.outline))));
   let align = $derived(tick >= 0 && editor ? shownAlign(editor.view) : '');
   let canSetNumbering = $derived(tick >= 0 && !!editor && !!numberingAt(editor.state));
   // What the selection takes (a note has no alignment and no list, a selected table no list).
@@ -148,7 +148,7 @@
     closeMenu();
     if (!editor) return;
     const chain = editor.chain().focus();
-    if (!editor.isActive('bulletList')) chain.toggleBulletList();
+    if (!listShows(editor.state, 'bullet')) chain.toggleBulletList();
     chain.setBulletChar(char).run();
   }
 
@@ -156,7 +156,7 @@
     closeMenu();
     if (!editor) return;
     const chain = editor.chain().focus();
-    if (!editor.isActive('orderedList')) chain.toggleOrderedList();
+    if (!listShows(editor.state, 'number')) chain.toggleOrderedList();
     chain.setOrderedListType(key).run();
   }
 
