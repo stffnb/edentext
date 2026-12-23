@@ -3558,6 +3558,19 @@ function listStyleOf(list: TiptapNode): ListStyle | null {
   return typeof name === 'string' && name ? exportSheet.list?.[name] ?? null : null;
 }
 
+// Every list style a list still refers to by name, wherever it stands: a cell's, a box's,
+// a header's or a note's list needs its definition in the file as a body list does.
+function namedListsIn(part: unknown, out = new Set<string>()): Set<string> {
+  if (!part || typeof part !== 'object') return out;
+  const node = part as TiptapNode;
+  if (node.attrs?.listStyleName) {
+    const style = listStyleOf(node);
+    if (style && !listStyleOverridden(node)) out.add(style.name);
+  }
+  for (const child of Object.values(part)) namedListsIn(child, out);
+  return out;
+}
+
 // The list's numbering key after its style: node attr ?? style level ?? null.
 function effOrderedKey(list: TiptapNode, style: ListStyle | null, depth: number): string | null {
   return effectiveListLevel(list.attrs ?? {}, list.type === 'orderedList', style, depth).listStyleType;
@@ -7328,6 +7341,7 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
   exportSheet = styles;
   exportPageRtl = rtl;
   exportSpacingModel = spacingModel;
+  const usedLists = namedListsIn([docJson, hf]);
   const docLook: Look = { border: decor.border, lineNumbering, rtl };
   const looks = [docLook];
   for (const node of docJson.content ?? []) {
@@ -7623,7 +7637,7 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
   // Effects first: applyCharacterStyles then clones the style that already carries them.
   const withNamedStyles = applyMarkerStyles(applyCharacterStyles(applyTextEffects(applyParagraphStyles(withParaBoxes))));
   const usedTables = new Set(tableStyleNames.filter((t): t is TableStyleRef => !!t).map(t => t.name));
-  const withStyles = rewriteStylesXml(withNamedStyles, language ?? null, pageFormat, orientation, styles, usedTables, new Set(listStyleRepoints.filter((n): n is string => !!n)), tabIntervalCm, margins.mirrored === true, rtl, notesSettings, hyphenate, pageNumbering, decor, shownLines, lineGrid, gutterOf(margins));
+  const withStyles = rewriteStylesXml(withNamedStyles, language ?? null, pageFormat, orientation, styles, usedTables, usedLists, tabIntervalCm, margins.mirrored === true, rtl, notesSettings, hyphenate, pageNumbering, decor, shownLines, lineGrid, gutterOf(margins));
   const withBib = applyBibliographyConfig(withStyles, tocs.find((t) => t.kind === 'bibliography'));
   const cut = cutZones(withBib, zoneIds.size);
   zoneXml = cut.xml;
