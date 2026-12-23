@@ -127,6 +127,27 @@ type Overlay = { base: PMNode | null; held: Held | null };
 export const repairKey = new PluginKey<Overlay>('collabRepair');
 const REPLAYED = 'collabRepairReplayed';
 
+// y-tiptap checks the caret's shared place against the block as it was, and where the block's
+// text changed at all it may put back the old offset. The shared place holds as long as its
+// text does, so the check (skipped at -1) stays for a block gone or whose text moved (a sort).
+function trustShared(binding: Binding, state: EditorState, t: Y.Transaction): void {
+  const sel = binding.beforeTransactionSelection;
+  if (!sel) return;
+  const plain = (text: Y.XmlText): string => Y.Text.prototype.toString.call(text);
+  const holds = (rel: Y.RelativePosition, was: string): boolean => {
+    const at = Y.createAbsolutePositionFromRelativePosition(rel, binding.doc);
+    if (!at || at.type._item?.deleted) return false;
+    if (!was || !(at.type instanceof Y.XmlText) || plain(at.type) === was) return true;
+    return ![...t.changed.keys()].some((x) => x instanceof Y.XmlText && x !== at.type && !x._item?.deleted && plain(x) === was);
+  };
+  const { $anchor, $head } = state.selection;
+  binding.beforeTransactionSelection = {
+    ...sel,
+    absAnchor: holds(sel.anchor, $anchor.parent.textContent) ? -1 : sel.absAnchor,
+    absHead: holds(sel.head, $head.parent.textContent) ? -1 : sel.absHead,
+  };
+}
+
 /**
  * Keeps the plugins' repairs after a binding-dispatched transaction out of the shared doc
  * on every client but the repairer (`setRepairer`), which writes them under its own id
@@ -264,6 +285,7 @@ export function attachRepair(editor: Editor, ydoc: Y.Doc, binding: Binding, onPa
   // redraw must then be the fragment; where it is not, nothing more is written.
   const observe = binding._observeFunction;
   binding._observeFunction = (events, t) => {
+    trustShared(binding, editor.state, t);
     try { observe(events, t); } catch (e) {
       if (!(e instanceof RangeError)) throw e;
       console.warn('collab: caret not restorable, redrawn', e.message);

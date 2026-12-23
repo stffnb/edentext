@@ -289,6 +289,51 @@ try {
         `typing letter by letter, ${label}: a step per run, each undo and redo A's alone (steps ${depths}, ${json(read)})`);
       await setTimeouts(500);
     }
+
+    // Both at once in one block, letter by letter: whatever the block is and whatever the other
+    // does ahead, each caret stays behind its own last letter and a word stays one undo step.
+    const L = 'Left mid right end.';
+    const note = (kind) => [{ type: 'paragraph', content: [{ type: 'text', text: 'Body' }, { type: 'noteRef', attrs: { id: 'n1', kind, text: '1' } }] },
+      { type: 'noteSection', content: [{ type: 'note', attrs: { id: 'n1', kind, text: '1' }, content: [{ type: 'text', text: L }] }] }];
+    const centred = [{ type: 'paragraph', attrs: { textAlign: 'center' }, content: [{ type: 'text', text: L }] }, para('End')];
+    const blocks = (page) => page.evaluate(() => {
+      const { doc, selection: { $anchor, $head } } = document.querySelector('.tiptap-host .tiptap').editor.state;
+      const out = [];
+      doc.descendants((n) => { if (n.isTextblock) out.push(n.textContent); });
+      const before = ($p) => $p.parent.textBetween(0, $p.parentOffset);
+      return { text: out.join('|'), anchor: before($anchor), head: before($head) };
+    });
+    const typed = [...'crocodile'];
+    for (const [label, content, theirs, becomes] of [
+      ['the other ahead in a centred paragraph', centred, typed, 'Leftcrocodile mid right'],
+      ['the other ahead in a footnote', note('footnote'), typed, 'Leftcrocodile mid right'],
+      ['the other ahead in an endnote', note('endnote'), typed, 'Leftcrocodile mid right'],
+    ]) {
+      await a.evaluate((d) => document.querySelector('.tiptap-host .tiptap').editor.commands.setContent({ type: 'doc', content: d }), [para('####')]);
+      await pause();
+      await a.evaluate((d) => document.querySelector('.tiptap-host .tiptap').editor.commands.setContent({ type: 'doc', content: d }), content);
+      await pause(); await pause();
+      const start = (await blocks(a)).text;
+      await setTimeouts(60_000);
+      await caretAfter(a, 'right');
+      await caretAfter(b, 'Left');
+      const ours = [...'elephants'];
+      for (let i = 0; i < 9; i++) {
+        await a.keyboard.press(ours[i]);
+        await relay();
+        await b.keyboard.press(theirs[i]);
+        await relay();
+      }
+      const without = start.replace('Left mid right', becomes), whole = without.replace('right', 'rightelephants');
+      const read = async () => [await blocks(a), await blocks(b)];
+      const v = await settled(read, (r) => r.every((x) => x.text === whole));
+      const steps = await a.evaluate(() => window.__yjsUndo.undoManager.undoStack.length);
+      check(v.every((x) => x.text === whole) && v[0].head.endsWith('rightelephants') && v[1].head.endsWith('Leftcrocodile') && steps === 1,
+        `typing at once, ${label}: both words whole, each caret behind its own (${steps} steps, ${json(v)})`);
+      await undo(a);
+      await verify(read, (r) => r.every((x) => x.text === without), (r) => `and A's undo takes its word alone (${json(r.map((x) => x.text))})`);
+      await setTimeouts(500);
+    }
   }
 
   // An image dragged right after typing beside it is a step of its own (closeGroup), and
