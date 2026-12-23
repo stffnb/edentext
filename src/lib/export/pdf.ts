@@ -34,6 +34,7 @@ import { bakeFormulas } from './formulaPicture';
 import { addTextLayer, type TextRun } from './pdfTextLayer';
 import { addPdfNavigation, type PdfInfo, type PdfLink, type PdfOutlineItem, type PdfSpot } from './pdfNav';
 import type { PageDecor } from '../storage/pageDecor';
+import { documentMarks, hasMark, markOf, type MarkKind } from '../storage/pageMarks';
 import { NUMBERS_CSS, keepShortBlocks, placeLineNumbers, takeBreakSpaces, takeNeighbourLooks } from './printNumbers';
 import { NOTES_CSS, numberNotes, placeNotes } from './printNotes';
 import { DECOR_CSS, decorBox, type PageLook } from './printDecor';
@@ -1314,10 +1315,14 @@ function showsText(el: Element): boolean {
 
 const bordered = (o: PrintPdfOptions) => !!o.pageDecor?.border || !!o.sections?.some((s) => s.border);
 
+const marksOf = (o: PrintPdfOptions, section: number) =>
+  (section > 0 ? o.sections![section - 1].marks : null) ?? (o.pageDecor ? documentMarks(o.pageDecor) : { default: null });
+const marked = (o: PrintPdfOptions) => hasMark(marksOf(o, 0)) || !!o.sections?.some((s) => s.marks && hasMark(s.marks));
+
 // What a section's pages are decorated with (0 = the document's first), null where no page is.
 function pageLook(o: PrintPdfOptions, section: number): PageLook | null {
   const decor = o.pageDecor;
-  return bordered(o) || decor?.background || decor?.watermark || decor?.picture ? sectionLook(o, section) : null;
+  return bordered(o) || decor?.background || marked(o) ? sectionLook(o, section) : null;
 }
 
 function zoneSection(o: PrintPdfOptions, section: number): ZoneSection {
@@ -1335,16 +1340,16 @@ function zoneSection(o: PrintPdfOptions, section: number): ZoneSection {
   };
 }
 
-function sectionLook(o: PrintPdfOptions, section: number): PageLook {
+function sectionLook(o: PrintPdfOptions, section: number, kind: MarkKind = 'default'): PageLook {
   const s = section > 0 ? o.sections![section - 1] : null, decor = o.pageDecor;
-  const { zones, size, margins, distances } = zoneSection(o, section);
+  const { zones, size, margins, distances } = zoneSection(o, section), mark = markOf(marksOf(o, section), kind, zones);
   return {
     size, margins,
     zones: zoneEdges(zones, distances),
     border: s?.border === false ? null : s?.border ?? decor?.border ?? null,
     background: decor?.background ?? null,
-    watermark: decor?.watermark ?? null,
-    picture: decor?.picture ?? null,
+    watermark: mark?.watermark ?? null,
+    picture: mark?.picture ?? null,
   };
 }
 
@@ -1370,7 +1375,7 @@ function pageRules(o: PrintPdfOptions, zones: Map<string, DrawnZone>, section: n
     const header = zones.get(`${section}:header${kind}`), footer = zones.get(`${section}:footer${kind}`);
     const own = clearOf(m, zones, section, kind === 'First'), [l, r] = swap ? [m.right, m.left] : [m.left, m.right];
     const engine = { top: cmToPx(own.top), right: cmToPx(r - right), bottom: cmToPx(own.bottom), left: cmToPx(l - Math.min(strip, l)) };
-    const corner = decor ? ` ${decorBox(look, opens, swap, zoneSvg([header, footer], look.size, cmToPx(l)))}` : '';
+    const corner = decor ? ` ${decorBox(sectionLook(o, section, kind === 'First' ? 'first' : kind === 'Even' ? 'even' : 'default'), opens, swap, zoneSvg([header, footer], look.size, cmToPx(l)))}` : '';
     return `@page ${name}${at} { margin: ${pageMargin(own, strip, right, swap)};${corner}${fields ? `\n${fieldBoxes(header, footer, look.size, engine, cmToPx(l))}` : ''} }`;
   };
   const kind = first && z.differentFirstPage ? 'First' : '', leftKind = kind || (z.differentOddEven ? 'Even' : '');
@@ -1404,8 +1409,8 @@ const paperOf = (o: PrintPdfOptions, section: number): string => {
 
 // Whether a section's first page has a header, footer or border its others do not.
 function ownFirstPage(o: PrintPdfOptions, section: number): boolean {
-  const { zones: z } = zoneSection(o, section);
-  return !!sectionLook(o, section).border?.pages
+  const { zones: z } = zoneSection(o, section), marks = marksOf(o, section);
+  return !!sectionLook(o, section).border?.pages || (z.differentFirstPage && marks.first !== undefined)
     || (z.differentFirstPage && JSON.stringify([z.headerFirst, z.footerFirst]) !== JSON.stringify([z.header, z.footer]));
 }
 
@@ -1417,8 +1422,8 @@ const onOnePage = (ends: number[], blank: Set<number>, n: number) => ends[n] - e
 function carriedSections(host: HTMLElement, o: PrintPdfOptions, ends: number[]): HTMLElement[] {
   const sets = o.sections ?? [], blank = blankPages();
   const zones = (s: HfSet | null) => JSON.stringify(s
-    ? [s.header, s.footer, s.differentOddEven && [s.headerEven, s.footerEven], s.border ?? null]
-    : [o.headerDoc, o.footerDoc, !!o.differentOddEven && [o.headerEvenDoc ?? null, o.footerEvenDoc ?? null], o.pageDecor?.border ?? null]);
+    ? [s.header, s.footer, s.differentOddEven && [s.headerEven, s.footerEven], s.border ?? null, s.marks ?? null]
+    : [o.headerDoc, o.footerDoc, !!o.differentOddEven && [o.headerEvenDoc ?? null, o.footerEvenDoc ?? null], o.pageDecor?.border ?? null, null]);
   let index = 0;
   return (Array.from(host.children) as HTMLElement[]).filter((el) => {
     const head = sectionOpenerEl(el);

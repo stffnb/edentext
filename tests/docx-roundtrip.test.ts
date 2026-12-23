@@ -1411,10 +1411,10 @@ describe('DOCX import: a watermark only from a header a page shows', () => {
       + '<Relationship Id="rIdH" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="header1.xml"/></Relationships>'),
     'word/header1.xml': strToU8(`<?xml version="1.0"?><w:hdr ${NS}><w:p><w:r><w:pict><v:shape id="PowerPlusWaterMarkObject1">`
       + '<v:textpath string="DRAFT"/></v:shape></w:pict></w:r></w:p></w:hdr>'),
-  })).decor as { watermark: { text: string } | null };
+  })).decor as { watermark: { text: string } | null; marks?: { first?: { watermark: { text: string } } } };
 
   it('takes it from the default header', () => expect(build('default', false).watermark?.text).toBe('DRAFT'));
-  it('takes it from a first-page header under titlePg', () => expect(build('first', true).watermark?.text).toBe('DRAFT'));
+  it('takes it from a first-page header under titlePg', () => expect(build('first', true)).toMatchObject({ watermark: null, marks: { first: { watermark: { text: 'DRAFT' } } } }));
   it('leaves it off when the first-page header is not in use', () => expect(build('first', false).watermark).toBeNull());
 });
 

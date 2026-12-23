@@ -1215,13 +1215,12 @@ export class StyleResolver {
         ? { widthPt: Math.round(widthPt * 100) / 100, color: parts[2] ?? '#000000', line,
             paddingCm: edge ?? (props ? this.decorPaddingCm(props, 'top') : 0), ...(edge != null ? { from: 'page' } : {}) }
         : null,
-      watermark: this.watermark(pageName),
     });
   }
 
-  private watermark(pageName: string | null): Watermark | null {
-    const master = this.masterPageEl(pageName);
-    const shapes = master?.getElementsByTagNameNS(NS.draw, 'custom-shape') ?? [];
+  /** The watermark shape a header zone holds. */
+  watermark(zone: Element | null): Watermark | null {
+    const shapes = zone?.getElementsByTagNameNS(NS.draw, 'custom-shape') ?? [];
     const shape = Array.from(shapes).find((s) => s.getAttributeNS(NS.draw, 'name')?.startsWith(WATERMARK_NAME));
     if (!shape) return null;
     const text = (shape.textContent ?? '').trim();

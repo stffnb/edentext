@@ -75,7 +75,15 @@ export type PageDecor = {
   watermark: Watermark | null;
   /** Shown instead of a text watermark: a page has one watermark or the other. */
   picture?: PictureMark | null;
+  /** The first section's first-page and even-page watermark where not the one above. */
+  marks?: Omit<MarkSet, 'default'>;
 };
+
+/** One page's watermark, a text or a picture; a page without one is null. */
+export type PageMark = { watermark: Watermark; picture?: null } | { watermark?: null; picture: PictureMark };
+/** A section's watermarks by the kind of page, as its header parts hold them; a kind left
+ *  out shows the default one (storage/pageMarks.ts). */
+export type MarkSet = { default: PageMark | null; first?: PageMark | null; even?: PageMark | null };
 
 export const EMPTY_PAGE_DECOR: PageDecor = { background: null, border: null, watermark: null };
 
@@ -165,21 +173,41 @@ function readPicture(raw: unknown): PictureMark | null {
   };
 }
 
+/** A page's watermark, checked; the picture wins, as it is the one set last in either dialog. */
+export function readMark(raw: unknown): PageMark | null {
+  const d = raw as Partial<PageDecor> | null | undefined;
+  const picture = readPicture(d?.picture);
+  if (picture) return { picture };
+  const watermark = readWatermark(d?.watermark);
+  return watermark && { watermark };
+}
+
+/** The first-page and even-page watermarks of a set that differ from `running`. */
+export function readMarkVariants(raw: unknown, running: PageMark | null): Omit<MarkSet, 'default'> {
+  const m = raw as Partial<MarkSet> | null | undefined, out: Omit<MarkSet, 'default'> = {};
+  for (const k of ['first', 'even'] as const) {
+    if (m?.[k] === undefined) continue;
+    const own = readMark(m[k]);
+    if (JSON.stringify(own) !== JSON.stringify(running)) out[k] = own;
+  }
+  return out;
+}
+
 export function normalizePageDecor(raw: unknown): PageDecor {
   const d = raw as Partial<PageDecor> | null | undefined;
   if (!d || typeof d !== 'object') return EMPTY_PAGE_DECOR;
-  const picture = readPicture(d.picture);
+  const mark = readMark(d), marks = readMarkVariants(d.marks, mark);
   return {
     background: hex(d.background, null),
     border: readBorder(d.border),
-    // One watermark a page: the picture wins, as it is the one set last in either dialog.
-    watermark: picture ? null : readWatermark(d.watermark),
-    ...(picture ? { picture } : {}),
+    watermark: mark?.watermark ?? null,
+    ...(mark?.picture ? { picture: mark.picture } : {}),
+    ...(Object.keys(marks).length ? { marks } : {}),
   };
 }
 
 export function isEmptyPageDecor(d: PageDecor): boolean {
-  return !d.background && !d.border && !d.watermark && !d.picture;
+  return !d.background && !d.border && !d.watermark && !d.picture && !d.marks?.first && !d.marks?.even;
 }
 
 export function loadPageDecor(): PageDecor {

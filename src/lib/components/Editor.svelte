@@ -59,6 +59,7 @@ import { DEFAULT_LINE_NUMBERING, type LineNumbering } from '../storage/lineNumbe
 import { DEFAULT_LINE_GRID, type LineGrid } from '../storage/lineGrid';
 import { borderOn, EMPTY_PAGE_DECOR, type PageDecor } from '../storage/pageDecor';
   import { lookOf } from '../storage/sectionLook';
+  import { documentMarks, markOf } from '../storage/pageMarks';
 import type { PageVAlign } from '../storage/pageVAlign';
   import Ruler from './Ruler.svelte';
   import VerticalRuler from './VerticalRuler.svelte';
@@ -449,8 +450,8 @@ import type { PageVAlign } from '../storage/pageVAlign';
   // (sectionLook.ts); null leaves every layer to the document's.
   let looks = $derived.by(() => {
     const own = extraHfSections.slice(0, Math.max(0, docSections - 1));
-    if (!own.some((s) => s.border != null || s.lineNumbering != null || s.rtl != null)) return null;
-    const doc = { border: pageDecor.border, lineNumbering, rtl: pageRtl };
+    if (!own.some((s) => s.border != null || s.marks != null || s.lineNumbering != null || s.rtl != null)) return null;
+    const doc = { border: pageDecor.border, marks: documentMarks(pageDecor), lineNumbering, rtl: pageRtl };
     return [doc, ...own.map((s) => lookOf(s, doc))];
   });
   let lookAt = $derived((section: number) => looks?.[Math.min(section, looks.length - 1)]);
@@ -471,6 +472,12 @@ import type { PageVAlign } from '../storage/pageVAlign';
     const border = looks ? lookAt(i)!.border : pageDecor.border;
     const first = page === (i === 0 ? 1 : sectionStartPages[i - 1]);
     return { border: borderOn(border, first) ? border : null, margins: marginsAt(page), zones: zoneEdgesAt(page) };
+  });
+  let markAt = $derived((page: number) => {
+    const i = pageBoxes[page - 1]?.section ?? 0;
+    const set = i > 0 && extraHfSections.length ? extraHfSections[Math.min(i, extraHfSections.length) - 1] : { differentFirstPage, differentOddEven };
+    const first = set.differentFirstPage && page === (i === 0 ? 1 : sectionStartPages[i - 1]);
+    return markOf(lookAt(i)?.marks ?? documentMarks(pageDecor), first ? 'first' : leftPageAt(page) ? 'even' : 'default', set);
   });
   // The direction of each section's columns where it is not the document's (pageBreaks.ts).
   let sectionRtl = $derived(looks?.some((l) => l.rtl !== pageRtl) ? looks.map((l) => (l.rtl === pageRtl ? 'x' : l.rtl ? 'r' : 'l')).join(',') : '');
@@ -2476,7 +2483,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
       {/if}
       {#if !pageless}
         <PageSheetLayer {pageBoxes} {blankPages} />
-        <PageDecorLayer decor={pageDecor} {borderAt} {pageBoxes} {marginsAt} isLeft={leftPageAt} {blankPages} />
+        <PageDecorLayer {borderAt} {markAt} {pageBoxes} {marginsAt} isLeft={leftPageAt} {blankPages} />
         {#if foldMarks}
           <FoldMarkLayer {pageBoxes} />
         {/if}

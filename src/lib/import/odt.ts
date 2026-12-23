@@ -76,7 +76,8 @@ import type { IndexKind, TocEntry } from '../editor/extensions/tableOfContents';
 import { cleanIndexEntry, EDENTEXT_NS, parseIndexPages } from '../editor/extensions/indexEntry';
 import { isBibType } from '../editor/extensions/bibliographyEntry';
 import { citationStyleFromTemplate } from '../utils/citationStyle';
-import { normalizePageDecor, type PageDecor } from '../storage/pageDecor';
+import { readMark, type MarkSet, type PageDecor, type PageMark } from '../storage/pageDecor';
+import { readMarks, withDocumentMarks } from '../storage/pageMarks';
 import { FOLD_MARK_NAME } from '../storage/foldMarks';
 import { DEFAULT_LINE_NUMBERING, normalizeLineNumbering, type LineNumbering } from '../storage/lineNumbering';
 import { ownLook, type Look } from '../storage/sectionLook';
@@ -302,20 +303,29 @@ const PICTURE_MARK_NAME = 'WordPictureWatermark';
 function pictureMarkFrame(e: Element): boolean {
   return e.localName === 'frame' && !!e.getAttributeNS(NS.draw, 'name')?.startsWith(PICTURE_MARK_NAME);
 }
-function withPictureMark(decor: PageDecor, stylesDoc: Document | null, resolver: StyleResolver, ctx: Ctx): PageDecor {
-  const masters = stylesDoc?.getElementsByTagNameNS(NS.style, 'master-page') ?? [];
-  for (const master of Array.from(masters)) {
-    const frame = Array.from(master.getElementsByTagNameNS(NS.draw, 'frame')).find(pictureMarkFrame);
-    const href = frame?.getElementsByTagNameNS(NS.draw, 'image')[0]?.getAttributeNS(NS.xlink, 'href')?.replace(/^\.\//, '');
+// A master page's watermarks, each in the header (or footer) zone of its kind of page.
+function masterMarks(name: string | null, resolver: StyleResolver, ctx: Ctx): MarkSet {
+  const hf = resolver.masterPageHF(name);
+  const at = (...zones: (Element | null)[]) => zones.reduce<PageMark | null>((m, z) => m ?? (z && (pictureMark(z, resolver, ctx) ?? readMark({ watermark: resolver.watermark(z) }))), null);
+  return readMarks({
+    default: at(hf.header, hf.footer),
+    ...(hf.headerFirst || hf.footerFirst || hf.firstPageOnly ? { first: at(hf.headerFirst, hf.footerFirst) } : {}),
+    // An absent left variant repeats the running zone.
+    ...(hf.headerLeft || hf.footerLeft ? { even: at(hf.headerLeft ?? hf.header, hf.footerLeft ?? hf.footer) } : {}),
+  });
+}
+function pictureMark(zone: Element, resolver: StyleResolver, ctx: Ctx): PageMark | null {
+  for (const frame of Array.from(zone.getElementsByTagNameNS(NS.draw, 'frame')).filter(pictureMarkFrame)) {
+    const href = frame.getElementsByTagNameNS(NS.draw, 'image')[0]?.getAttributeNS(NS.xlink, 'href')?.replace(/^\.\//, '');
     const widthPt = lengthToPt(frame?.getAttributeNS(NS.svg, 'width')) ?? 0, heightPt = lengthToPt(frame?.getAttributeNS(NS.svg, 'height')) ?? 0;
     // A metafile shows decoded, or as a placeholder, and keeps its own bytes for the save.
     const original = href ? keptPictureOf(ctx.files[href], href) : null;
     const src = (href && loadImageDataUrl(href, ctx)) || (original && placeholderImage('Image', widthPt / 0.75, heightPt / 0.75));
-    if (!frame || !src) continue;
+    if (!src) continue;
     const mode = resolver.graphicProps(frame.getAttributeNS(NS.draw, 'style-name'))['draw:color-mode'];
-    return normalizePageDecor({ ...decor, picture: { src, original, scale: 100, washout: mode === 'watermark', widthPt, heightPt } });
+    return readMark({ picture: { src, original, scale: 100, washout: mode === 'watermark', widthPt, heightPt } });
   }
-  return decor;
+  return null;
 }
 
 function loadImageDataUrl(href: string, ctx: Ctx): string | null {
@@ -1633,11 +1643,12 @@ export function importOdt(bytes: Uint8Array, convertedImages: ConvertedImages = 
   const headerEven = hf.headerLeft ? zoneOf(hf.headerLeft) : differentOddEven ? header : null;
   const footerEven = hf.footerLeft ? zoneOf(hf.footerLeft, true) : differentOddEven ? footer : null;
   const lines = sectionLineNumbering(body, ctx);
-  const decor = withPictureMark({ ...resolver.pageDecor(first), border: resolver.pageBorder(first, 'first') }, stylesDoc, resolver, ctx);
-  const docLook: Look = { border: decor.border, lineNumbering: lines[0], rtl: geometry?.rtl ?? false };
+  const docMarks = masterMarks(first, resolver, ctx);
+  const decor: PageDecor = { ...withDocumentMarks(resolver.pageDecor(first), docMarks), border: resolver.pageBorder(first, 'first') };
+  const docLook: Look = { border: decor.border, marks: docMarks, lineNumbering: lines[0], rtl: geometry?.rtl ?? false };
   const sections = ctx.masterPages.map((name, i) => {
     // The look of the pages after the first, where the master hands over to one.
-    const look: Look = { border: resolver.pageBorder(name, 'rest'), lineNumbering: lines[i + 1], rtl: sectionRtlOf(name, resolver) };
+    const look: Look = { border: resolver.pageBorder(name, 'rest'), marks: masterMarks(name, resolver, ctx), lineNumbering: lines[i + 1], rtl: sectionRtlOf(name, resolver) };
     return { ...hfSetOfMasterPage(name, ctx, geometry, docNumFormat, edge), pageNumberStart: ctx.masterPageStarts[i] ?? null, ...ownLook(look, docLook) };
   });
   // A first-page/even zone reserves the band even if its default counterpart is empty. A

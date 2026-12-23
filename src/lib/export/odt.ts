@@ -22,7 +22,8 @@ import { isUserField, undeclaredConditionVars, userFieldAsForeign, userFieldDecl
 import { mergeFieldAsForeign } from '../editor/extensions/mergeField';
 import { EMPTY_DOC_PROPERTIES, customPropsOdf, keywordList, type DocProperties } from '../storage/docProperties';
 import { DEFAULT_PAGE_NUMBERING, type PageNumbering } from '../storage/pageNumbering';
-import { borderOn, EMPTY_PAGE_DECOR, pictureMarkSize, type PageBorder, type PageDecor, type PictureMark, type Watermark } from '../storage/pageDecor';
+import { borderOn, EMPTY_PAGE_DECOR, pictureMarkSize, type PageBorder, type PageDecor, type PageMark, type PictureMark, type Watermark } from '../storage/pageDecor';
+import { documentMarks, markOf, type MarkKind } from '../storage/pageMarks';
 import { FOLD_MARK_MM, PUNCH_MARK_MM, MARK_START_MM, FOLD_MARK_LEN_MM, PUNCH_MARK_LEN_MM, FOLD_MARK_NAME } from '../storage/foldMarks';
 import { DEFAULT_LINE_NUMBERING, type LineNumbering } from '../storage/lineNumbering';
 import { lookOf, type Look } from '../storage/sectionLook';
@@ -4740,7 +4741,7 @@ const WATERMARK_RATIO = 4.487;
 // The watermark shape plus its two automatic styles, spliced into the master page's
 // header — where both word processors keep it. A document without a header gets an
 // explicit zero-height header band, so the body's geometry is unchanged.
-function applyWatermarkOdf(odtBytes: Uint8Array, wm: Watermark | null): Uint8Array {
+function applyWatermarkOdf(odtBytes: Uint8Array, wm: Watermark | null | undefined, nth: number, on: ZoneShows): Uint8Array {
   if (!wm?.text) return odtBytes;
   const files = unzipSync(odtBytes);
   const stylesBytes = files['styles.xml'];
@@ -4751,18 +4752,18 @@ function applyWatermarkOdf(odtBytes: Uint8Array, wm: Watermark | null): Uint8Arr
   const heightCm = round3(widthCm / WATERMARK_RATIO);
   const opacity = `${round3(100 - wm.transparency)}%`;
   const minted =
-    `<style:style style:name="Wmk1" style:family="graphic"><style:graphic-properties` +
+    `<style:style style:name="Wmk${nth}" style:family="graphic"><style:graphic-properties` +
     ` draw:stroke="none" draw:fill="solid" draw:fill-color="${wm.color}" draw:opacity="${opacity}"` +
     ` draw:auto-grow-height="false" draw:auto-grow-width="false"` +
     ` fo:min-height="${heightCm}cm" fo:min-width="${round3(widthCm)}cm"` +
     ` style:run-through="background" style:wrap="run-through" style:number-wrapped-paragraphs="no-limit"` +
     ` style:vertical-pos="middle" style:vertical-rel="page-content"` +
     ` style:horizontal-pos="center" style:horizontal-rel="page-content" style:flow-with-text="false"/></style:style>` +
-    `<style:style style:name="WmkP1" style:family="paragraph"><style:text-properties` +
+    `<style:style style:name="WmkP${nth}" style:family="paragraph"><style:text-properties` +
     ` fo:font-family="${escapeXml(`'${wm.font}'`)}" fo:font-size="1pt"/></style:style>`;
   const shape =
     `<draw:custom-shape text:anchor-type="char" draw:z-index="0" draw:name="${WATERMARK_NAME}"` +
-    ` draw:style-name="Wmk1" draw:text-style-name="WmkP1"` +
+    ` draw:style-name="Wmk${nth}" draw:text-style-name="WmkP${nth}"` +
     ` svg:width="${round3(widthCm)}cm" svg:height="${heightCm}cm"` +
     ` draw:transform="rotate (${(wm.angle * Math.PI) / 180})">` +
     `<text:p>${escapeXml(wm.text)}</text:p>${WATERMARK_GEOMETRY}</draw:custom-shape>`;
@@ -4773,7 +4774,7 @@ function applyWatermarkOdf(odtBytes: Uint8Array, wm: Watermark | null): Uint8Arr
     ? styles
     : styles.replace(/<office:document-styles\b/, '<office:document-styles xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0"');
   out = injectAutomaticStyles(out, minted);
-  files['styles.xml'] = strToU8(injectIntoHeaderZones(out, shape));
+  files['styles.xml'] = strToU8(injectIntoHeaderZones(out, shape, on));
   return rezipOdt(files);
 }
 
@@ -4781,7 +4782,33 @@ function applyWatermarkOdf(odtBytes: Uint8Array, wm: Watermark | null): Uint8Arr
 // WordPictureWatermark in the master page's header, centred on the text area behind the
 // text, a washout as the `watermark` colour mode.
 const PICTURE_MARK_NAME = 'WordPictureWatermark';
-function applyPictureMarkOdf(odtBytes: Uint8Array, pic: PictureMark | null | undefined): Uint8Array {
+
+// Whether a master page's header zone ('' the running one, '-first', '-left') shows a shape.
+type ZoneShows = (master: string) => (suffix: string) => boolean;
+
+// Every watermark into the header zones of the sections and kinds of page it belongs to.
+function applyMarksOdf(odtBytes: Uint8Array, looks: Look[], sets: HfSet[]): Uint8Array {
+  const zoneMark = (master: string) => {
+    const name = /style:name="([^"]*)"/.exec(master)?.[1] ?? '', next = /style:next-style-name="([^"]*)"/.exec(master)?.[1];
+    const index = Number(/^Section(\d+)c?$/.exec(name)?.[1] ?? 1) - 1, set = sets[index];
+    const marks = (index > 0 && set?.marks) || looks[0].marks;
+    // A master handing over governs the one page that opens its section.
+    const only: MarkKind = !next || next === name ? 'default' : set?.differentFirstPage ? 'first' : set?.startsOn === 'even' ? 'even' : 'default';
+    return (suffix: string) => markOf(marks, suffix === '-first' ? 'first' : suffix === '-left' ? 'even' : only, set);
+  };
+  const all = new Map<string, PageMark>();
+  for (const set of [looks[0].marks, ...sets.slice(1).flatMap((s) => s.marks ?? [])]) {
+    for (const mark of [set.default, set.first, set.even]) if (mark) all.set(JSON.stringify(mark), mark);
+  }
+  let out = odtBytes, nth = 0;
+  for (const [key, mark] of all) {
+    const on: ZoneShows = (master) => { const at = zoneMark(master); return (suffix) => JSON.stringify(at(suffix)) === key; };
+    nth++;
+    out = applyPictureMarkOdf(applyWatermarkOdf(out, mark.watermark, nth, on), mark.picture, nth, on);
+  }
+  return out;
+}
+function applyPictureMarkOdf(odtBytes: Uint8Array, pic: PictureMark | null | undefined, nth: number, on: ZoneShows): Uint8Array {
   // The file's own metafile where it kept one, else the picture shown.
   const kept = pic ? keptPictureFor(pic, 'odt') : null;
   const m = pic && (kept ? [pic.src, kept.mime] : /^data:(image\/[a-z+]+);base64,(.*)$/i.exec(pic.src));
@@ -4795,22 +4822,22 @@ function applyPictureMarkOdf(odtBytes: Uint8Array, pic: PictureMark | null | und
   const pt = (cm: number) => (cm / 2.54) * 72, cm = (v: number) => `${Math.round((v / 72) * 2.54 * 1000) / 1000}cm`;
   const size = pictureMarkSize(pic, pt(Math.max(1, lengthOfPageLayout(styles))), pt(Math.max(1, areaH)));
   const ext = kept?.ext ?? (m[1].toLowerCase() === 'image/jpeg' ? 'jpg' : m[1].toLowerCase().slice(6).replace('+xml', ''));
-  const path = `Pictures/edenPictureMark.${ext}`;
+  const path = `Pictures/edenPictureMark${nth > 1 ? nth : ''}.${ext}`;
   files[path] = kept?.bytes ?? Uint8Array.from(atob(m[2]), (c) => c.charCodeAt(0));
   const manifest = files['META-INF/manifest.xml'];
   if (manifest) {
     files['META-INF/manifest.xml'] = strToU8(strFromU8(manifest).replace('</manifest:manifest>',
       `<manifest:file-entry manifest:full-path="${path}" manifest:media-type="${m[1].toLowerCase()}"/></manifest:manifest>`));
   }
-  const minted = '<style:style style:name="WmkPic1" style:family="graphic"><style:graphic-properties'
+  const minted = `<style:style style:name="WmkPic${nth}" style:family="graphic"><style:graphic-properties`
     + ` draw:stroke="none" draw:fill="none" draw:color-mode="${pic.washout ? 'watermark' : 'standard'}"`
     + ' style:run-through="background" style:wrap="run-through" style:number-wrapped-paragraphs="no-limit"'
     + ' style:vertical-pos="middle" style:vertical-rel="page-content"'
     + ' style:horizontal-pos="center" style:horizontal-rel="page-content" style:flow-with-text="false"/></style:style>';
-  const frame = `<draw:frame text:anchor-type="char" draw:z-index="0" draw:name="${PICTURE_MARK_NAME}1" draw:style-name="WmkPic1"`
+  const frame = `<draw:frame text:anchor-type="char" draw:z-index="0" draw:name="${PICTURE_MARK_NAME}${nth}" draw:style-name="WmkPic${nth}"`
     + ` svg:width="${cm(size.w)}" svg:height="${cm(size.h)}"><draw:image xlink:href="${path}" xlink:type="simple"`
     + ` xlink:show="embed" xlink:actuate="onLoad" draw:mime-type="${m[1].toLowerCase()}"/></draw:frame>`;
-  files['styles.xml'] = strToU8(injectIntoHeaderZones(injectAutomaticStyles(ensureDrawNamespaces(styles), minted), frame));
+  files['styles.xml'] = strToU8(injectIntoHeaderZones(injectAutomaticStyles(ensureDrawNamespaces(styles), minted), frame, on));
   return rezipOdt(files);
 }
 
@@ -4818,9 +4845,15 @@ function applyPictureMarkOdf(odtBytes: Uint8Array, pic: PictureMark | null | und
 // first-page and even-page variants show them too, so a zone left out would blank the
 // decor on those pages. A zone with no paragraph gets one that reserves no band: a
 // Header paragraph would be a line's height LibreOffice pushes the body down by.
-function injectIntoHeaderZones(styles: string, shapes: string): string {
+// `on` names the zones of a master page that show them, where not all do.
+function injectIntoHeaderZones(styles: string, shapes: string, on?: ZoneShows): string {
   const shapePara = `<text:p text:style-name="EdenDecorBand">${shapes}</text:p>`;
-  const blank = `<style:header>${shapePara}</style:header>`;
+  // In the schema's order; a variant needs an element of its own where it differs.
+  const blankFor = (master: string) => {
+    const shows = on?.(master);
+    return (['', '-left', '-first'] as const).filter((s) => !s || (shows && shows(s) !== shows('')))
+      .map((s) => `<style:header${s}>${!shows || shows(s) ? shapePara : '<text:p text:style-name="EdenDecorBand"/>'}</style:header${s}>`).join('');
+  };
   const band = '<style:header-style><style:header-footer-properties fo:min-height="0cm" fo:margin-bottom="0cm"/></style:header-style>';
   const out = styles.replace(/<style:header-style\s*\/>/g, band)
     .replace(/(<style:page-layout\b[^>]*>)((?:(?!<\/style:page-layout>)[\s\S])*?)(<style:footer-style|<\/style:page-layout>)/g,
@@ -4829,13 +4862,16 @@ function injectIntoHeaderZones(styles: string, shapes: string): string {
   // Self-closing first, or a greedy attribute run eats the `/` and the open form swallows
   // an empty master page together with the next one's closing tag.
   const masters = out.replace(/<style:master-page\b[^>]*\/>|<style:master-page\b[^>]*>[\s\S]*?<\/style:master-page>/g, (master) => {
+    const shows = on?.(master);
+    if (shows && !['', '-left', '-first'].some((s) => shows(s))) return master;
     if (!/<style:header[\s/>]/.test(master)) {
       return master.endsWith('/>')
-        ? master.replace(/\/>$/, () => `>${blank}</style:master-page>`)
-        : master.replace(/(<style:master-page\b[^>]*>)/, (m) => `${m}${blank}`);
+        ? master.replace(/\/>$/, () => `>${blankFor(master)}</style:master-page>`)
+        : master.replace(/(<style:master-page\b[^>]*>)/, (m) => `${m}${blankFor(master)}`);
     }
     return master.replace(/<style:header(-first|-left)?\s*\/>|<style:header(-first|-left)?>([\s\S]*?)<\/style:header(?:-first|-left)?>/g,
-      (_m, selfSuffix: string | undefined, suffix: string | undefined, inner: string | undefined) => {
+      (whole, selfSuffix: string | undefined, suffix: string | undefined, inner: string | undefined) => {
+        if (shows && !shows(selfSuffix ?? suffix ?? '')) return whole;
         const tag = `style:header${selfSuffix ?? suffix ?? ''}`;
         const para = inner == null ? null : /<text:p\b[^>]*?(\/?)>/.exec(inner);
         if (inner == null || !para) return `<${tag}>${shapePara}${inner ?? ''}</${tag}>`;
@@ -7382,7 +7418,7 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
   exportPageRtl = rtl;
   exportSpacingModel = spacingModel;
   const usedLists = namedListsIn([docJson, hf]);
-  const docLook: Look = { border: decor.border, lineNumbering, rtl };
+  const docLook: Look = { border: decor.border, marks: documentMarks(decor), lineNumbering, rtl };
   const looks = [docLook];
   for (const node of docJson.content ?? []) {
     if (opensSectionJson(node)) looks.push(lookOf(hf?.sections?.[Math.min(looks.length, hf.sections.length - 1)], docLook));
@@ -7690,7 +7726,7 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
   const withSections = applySectionMasterPages(applySectionText(withHf, looks, shownLines, tableMargins), hf?.sections ?? [], zoneXmlOf, margins, pageFormat, orientation,
     { header: docZones.header, footer: docZones.footer }, { header: headerDist, footer: footerDist }, docLook, tableMargins);
   const withPages = applyPagesBorder(withSections, decor.border, margins.mirrored === true);
-  const withWatermark = applyFoldMarksOdf(applyPictureMarkOdf(applyWatermarkOdf(hoistPageFramesOdf(withPages), decor.watermark), decor.picture), foldMarks);
+  const withWatermark = applyFoldMarksOdf(applyMarksOdf(hoistPageFramesOdf(withPages), looks, hf?.sections?.length ? hf.sections : [(hf ?? {}) as HfSet]), foldMarks);
   const withFonts = applyPictureBulletsOdf(applyEmbeddedFontsOdf(declareReferencedFonts(withWatermark, styles), fonts));
   return zipFinal(applyLineAtLeast(collapseTableBorders(fillScriptSlots(declareLoext(applyOdfVersion(applyDocProperties(applyPageNumberStart(applySpacingModel(withFonts, spacingModel, spacingAtPageStart, balanceSpaces, recordLock, rowHeights.some((r) => r?.includes('row-height=')), justifyShrink, justifyBeforeBreak, restriction, !!margins.gutterTop && !margins.mirrored), pageNumbering.start), props)))))));
 }

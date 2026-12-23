@@ -10,6 +10,8 @@ import { buildDocx } from '../../src/lib/export/docx';
 import { importDocx } from '../../src/lib/import/docx';
 import { EMPTY_HF_SET, linkZones, type HfSet } from '../../src/lib/storage/headerFooter';
 import { withSectionProps } from '../../src/lib/components/sectionSetup';
+import { EMPTY_PAGE_DECOR, type PageDecor } from '../../src/lib/storage/pageDecor';
+import { documentMarks, markOf, withDocumentMarks } from '../../src/lib/storage/pageMarks';
 import { zoneDefaultStops } from '../../src/lib/editor/extensions/tabStops';
 import { docxOf, W_NS } from '../docxFixture';
 
@@ -319,5 +321,39 @@ describe('a header box growing with its text', () => {
     const height = (back.header as any).content[0].content[0].attrs.height;
     expect(height).toBeGreaterThanOrEqual(least);
     expect(height).toBeLessThanOrEqual(most);
+  });
+});
+
+// A watermark lives in a header part, so it belongs to a section and a kind of page.
+describe.each([
+  ['ODT', buildOdt, importOdt], ['DOCX', buildDocx, importDocx],
+] as const)('watermarks stay on their pages through %s', (_name, build, read) => {
+  const text = (s: string) => ({ watermark: { text: s, font: 'Liberation Sans', color: '#c0c0c0', angle: 45, transparency: 50 } });
+  const picture = { picture: { src: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', widthPt: 100, heightPt: 50, scale: 100, washout: true } };
+  const A = text('DRAFT'), B = text('SECRET'), none = null;
+  const h = zone(p(t('Head')));
+  const first = { differentFirstPage: true }, even = { differentOddEven: true };
+  // Two sections: what each shows, its header and what tells its pages apart.
+  it.each([
+    ['only the second', { default: none }, { default: A }, {}, {}],
+    ['only the first', { default: A }, { default: none }, {}, {}],
+    ['the whole document', { default: A }, { default: A }, { header: h }, { header: h }],
+    ['another one each', { default: A }, { default: B }, { header: h }, { header: h }],
+    ['a text and a picture', { default: picture }, { default: B }, {}, { header: h }],
+    ['not on the title page', { default: A, first: none }, { default: A }, { ...first, header: h }, {}],
+    ['only on the title page, no header', { default: none, first: A }, { default: none }, first, {}],
+    ['left pages of the second', { default: none }, { default: none, even: B }, even, { ...even, header: h, headerLinked: true }],
+  ] as [string, N, N, Partial<HfSet>, Partial<HfSet>][])('%s', async (_case, one, two, setOne, setTwo) => {
+    const doc: N = zone(p(t('One')), { type: 'paragraph', attrs: { sectionBreak: true, breakBefore: 'page' }, content: [t('Two')] });
+    const save = (content: N, decor: PageDecor, sections: HfSet[]) => build(content, MARGINS, 'portrait', hfOf({ ...sections[0], sections }),
+      undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, decor);
+    let r = await read(await save(doc, withDocumentMarks(EMPTY_PAGE_DECOR, one), [{ ...EMPTY_HF_SET, ...setOne }, { ...EMPTY_HF_SET, ...setTwo, marks: two }]));
+    const shown = () => [0, 1].flatMap((i) => (['default', 'first', 'even'] as const).map((kind) =>
+      markOf((i ? r.hfSections![1].marks : null) ?? documentMarks(r.decor), kind, r.hfSections![i])));
+    const want = [[one, setOne], [two, setTwo]].flatMap(([m, s]) => (['default', 'first', 'even'] as const).map((kind) => markOf(m as N, kind, s as HfSet)));
+    const plain = (marks: N[]) => marks.map((m) => m?.watermark?.text ?? (m?.picture ? 'picture' : null));
+    expect(plain(shown())).toEqual(plain(want));
+    r = await read(await save(r.content, r.decor, r.hfSections!));
+    expect(plain(shown())).toEqual(plain(want));
   });
 });

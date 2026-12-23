@@ -4,13 +4,14 @@
   import { tick } from 'svelte';
   import {
     DEFAULT_EDGE_CM, DEFAULT_PAGE_BORDER, DEFAULT_WATERMARK, EMPTY_PAGE_DECOR, MAX_EDGE_CM, PICTURE_MARK_SCALES, readBorder,
-    type PageBorder, type PageDecor, type PictureMark, type Watermark,
+    type PageBorder, type PageDecor, type PageMark, type PictureMark, type Watermark,
   } from '../storage/pageDecor';
   import { t } from '../i18n/i18n.svelte';
   import { parseDecimal } from '../i18n/number';
   import { lengthAttrs, readLength, withUnit } from '../i18n/lengthUnit.svelte';
   import type { HfSet } from '../storage/headerFooter';
   import { dropOwn } from '../storage/sectionLook';
+  import { changeMark, shownMark } from '../storage/pageMarks';
   import ColorPicker from './ColorPicker.svelte';
 
   // LibreOffice's Format ▸ Page Style ▸ Area and Borders plus its Format ▸ Watermark,
@@ -18,7 +19,7 @@
   let { open = $bindable(false), decor = $bindable(EMPTY_PAGE_DECOR), sections = $bindable([]) }: {
     open?: boolean;
     decor?: PageDecor;
-    /** The later sections, whose own borders give way to one set here. */
+    /** The later sections, whose own borders give way to one set here, their watermarks to a first one. */
     sections?: HfSet[];
   } = $props();
 
@@ -58,13 +59,17 @@
   const measureFrom = (page: boolean) => patchBorder(page
     ? { from: 'page', paddingCm: DEFAULT_EDGE_CM } : { from: undefined, paddingCm: DEFAULT_PAGE_BORDER.paddingCm });
 
+  const mark = $derived(shownMark(decor, sections));
+  function setMark(next: PageMark | null) {
+    ({ decor, sections } = changeMark($state.snapshot(decor) as PageDecor, $state.snapshot(sections) as HfSet[], next));
+  }
   function patchWatermark(next: Partial<Watermark>) {
-    decor = { ...decor, watermark: { ...(decor.watermark ?? DEFAULT_WATERMARK), ...next }, picture: null };
+    setMark({ watermark: { ...(mark?.watermark ?? DEFAULT_WATERMARK), ...next } });
   }
 
   // A page has one watermark: a picture replaces the text one and the other way round.
   function patchPicture(next: Partial<PictureMark>) {
-    if (decor.picture) decor = { ...decor, picture: { ...decor.picture, ...next } };
+    if (mark?.picture) setMark({ picture: { ...mark.picture, ...next } });
   }
 
   // Read at its own size (96 dpi, as the browser draws it), Auto scale and washed out:
@@ -80,9 +85,9 @@
       const img = new Image();
       img.onload = () => {
         if (!img.naturalWidth || !img.naturalHeight) return;
-        decor = { ...decor, watermark: null, picture: {
+        setMark({ picture: {
           src, widthPt: img.naturalWidth * 0.75, heightPt: img.naturalHeight * 0.75, scale: 0, washout: true,
-        } };
+        } });
       };
       img.src = src;
     };
@@ -180,11 +185,12 @@
         <span class="grow">{t().pageDecor.watermarkText}</span>
         <input
           type="text"
-          value={decor.watermark?.text ?? ''}
+          value={mark?.watermark?.text ?? ''}
           placeholder={t().pageDecor.watermarkHint}
           oninput={(e) => {
             const text = e.currentTarget.value;
-            decor = text ? { ...decor, watermark: { ...(decor.watermark ?? DEFAULT_WATERMARK), text }, picture: null } : { ...decor, watermark: null };
+            if (text) patchWatermark({ text });
+            else if (mark?.watermark) setMark(null);
           }}
         />
       </label>
@@ -192,40 +198,40 @@
         <span class="grow">{t().pageDecor.watermarkColor}</span>
         <ColorPicker
           editor={null}
-          currentColor={decor.watermark?.color ?? DEFAULT_WATERMARK.color}
-          defaultColor={decor.watermark?.color ?? DEFAULT_WATERMARK.color}
+          currentColor={mark?.watermark?.color ?? DEFAULT_WATERMARK.color}
+          defaultColor={mark?.watermark?.color ?? DEFAULT_WATERMARK.color}
           title={t().pageDecor.watermarkColor}
           chevronTitle={t().pageDecor.watermarkColor}
-          disabled={!decor.watermark}
+          disabled={!mark?.watermark}
           onApply={(c) => patchWatermark({ color: c })}
           onClear={() => patchWatermark({ color: DEFAULT_WATERMARK.color })}
         />
       </div>
       <label class="row">
         <span class="grow">{t().pageDecor.watermarkAngle}</span>
-        <input type="number" min="-180" max="180" step="5" disabled={!decor.watermark}
-          value={decor.watermark?.angle ?? DEFAULT_WATERMARK.angle} onchange={(e) => patchWatermark({ angle: num(e) })} />
+        <input type="number" min="-180" max="180" step="5" disabled={!mark?.watermark}
+          value={mark?.watermark?.angle ?? DEFAULT_WATERMARK.angle} onchange={(e) => patchWatermark({ angle: num(e) })} />
       </label>
       <label class="row">
         <span class="grow">{t().pageDecor.watermarkTransparency}</span>
-        <input type="number" min="0" max="100" step="5" disabled={!decor.watermark}
-          value={decor.watermark?.transparency ?? DEFAULT_WATERMARK.transparency} onchange={(e) => patchWatermark({ transparency: num(e) })} />
+        <input type="number" min="0" max="100" step="5" disabled={!mark?.watermark}
+          value={mark?.watermark?.transparency ?? DEFAULT_WATERMARK.transparency} onchange={(e) => patchWatermark({ transparency: num(e) })} />
       </label>
     </fieldset>
 
     <fieldset>
       <legend>{t().pageDecor.pictureMark}</legend>
       <div class="row">
-        <span class="grow">{decor.picture ? t().pageDecor.pictureChosen : t().pageDecor.pictureNone}</span>
+        <span class="grow">{mark?.picture ? t().pageDecor.pictureChosen : t().pageDecor.pictureNone}</span>
         <label class="pick">
           {t().pageDecor.pictureChoose}
           <input type="file" accept="image/png,image/jpeg,image/gif" onchange={pickPicture} />
         </label>
-        <button class="pick" disabled={!decor.picture} onclick={() => (decor = { ...decor, picture: null })}>{t().pageDecor.pictureRemove}</button>
+        <button class="pick" disabled={!mark?.picture} onclick={() => setMark(null)}>{t().pageDecor.pictureRemove}</button>
       </div>
       <label class="row">
         <span class="grow">{t().pageDecor.pictureScale}</span>
-        <select disabled={!decor.picture} value={decor.picture?.scale ?? 0}
+        <select disabled={!mark?.picture} value={mark?.picture?.scale ?? 0}
           onchange={(e) => patchPicture({ scale: Number(e.currentTarget.value) })}>
           {#each PICTURE_MARK_SCALES as s}
             <option value={s}>{scaleLabel(s)}</option>
@@ -233,7 +239,7 @@
         </select>
       </label>
       <label class="row">
-        <input type="checkbox" disabled={!decor.picture} checked={decor.picture?.washout ?? true}
+        <input type="checkbox" disabled={!mark?.picture} checked={mark?.picture?.washout ?? true}
           onchange={(e) => patchPicture({ washout: e.currentTarget.checked })} />
         <span class="grow">{t().pageDecor.pictureWashout}</span>
       </label>

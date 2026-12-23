@@ -2,18 +2,19 @@
 
 <script lang="ts">
   import { type PageMargins } from '../storage/pageMargins';
-  import { borderLinePt, borderRing, pictureMarkBox, watermarkSize, type PageBorder, type PageDecor, type ZoneEdges } from '../storage/pageDecor';
+  import { borderLinePt, borderRing, pictureMarkBox, watermarkSize, type PageBorder, type PageMark, type ZoneEdges } from '../storage/pageDecor';
   import { IDB_SRC, shownSrc } from '../storage/imageStore';
   import { normalizeColor } from '../utils/color';
 
   // The page's border and watermark, one box per page — the background itself is a
   // custom property on .paper, which already paints the sheet. Geometry is unscaled
   // document px: the layer sits inside .paper, so the zoom transform covers it.
-  let { decor, borderAt, pageBoxes, marginsAt, isLeft = () => false, blankPages = [] }: {
-    decor: PageDecor;
+  let { borderAt, markAt, pageBoxes, marginsAt, isLeft = () => false, blankPages = [] }: {
     /** A page's border, the margins it stands at (those of the section it starts with) and
      *  where the page's header and footer band begin, which the border wraps. */
     borderAt: (page: number) => { border: PageBorder | null; margins: PageMargins; zones: ZoneEdges };
+    /** A page's watermark, its section's for that kind of page. */
+    markAt: (page: number) => PageMark | null;
     /** One box per page (Editor.svelte): a section on its own paper differs in size. */
     pageBoxes: { top: number; left: number; height: number; width: number }[];
     /** The margins of a page's own section. */
@@ -25,7 +26,10 @@
   } = $props();
   // A picture still a key (back from the image store after start-up, or on its way in a
   // session) draws nothing rather than a broken picture.
-  const markSrc = $derived(decor.picture ? shownSrc(decor.picture.src) : '');
+  const srcOf = (mark: PageMark | null) => {
+    const src = mark?.picture ? shownSrc(mark.picture.src) : '';
+    return src.startsWith(IDB_SRC) ? '' : src;
+  };
 </script>
 
 <div class="page-decor-layer" aria-hidden="true">
@@ -33,6 +37,8 @@
     {@const p = i + 1}
     {@const blank = blankPages.includes(p)}
     {@const { border, margins, zones } = borderAt(p)}
+    {@const shown = blank ? null : markAt(p)}
+    {@const markSrc = srcOf(shown)}
     {#if border && !blank}
       {@const ring = borderRing(border, margins, zones, margins.mirrored === true && isLeft(p))}
       <div
@@ -44,13 +50,13 @@
                border: {borderLinePt(border)}pt {border.line ?? 'solid'} {border.color};"
       ></div>
     {/if}
-    {#if decor.picture && markSrc && !markSrc.startsWith(IDB_SRC) && !blank}
+    {#if shown?.picture && markSrc}
       {@const m = marginsAt(p)}
-      {@const pic = pictureMarkBox(decor.picture, box, m, m.mirrored === true && isLeft(p))}
-      <img class="picture-mark" class:washout={decor.picture.washout} src={markSrc} alt=""
+      {@const pic = pictureMarkBox(shown.picture, box, m, m.mirrored === true && isLeft(p))}
+      <img class="picture-mark" class:washout={shown.picture.washout} src={markSrc} alt=""
         style="top: {box.top + pic.top}px; left: {box.left + pic.left}px; width: {pic.w}px; height: {pic.h}px;" />
     {/if}
-    {#if decor.watermark && !blank}
+    {#if shown?.watermark}
       {@const mark = watermarkSize(box, marginsAt(p))}
       <div class="watermark" style="top: {box.top}px; left: {box.left}px; width: {box.width}px; height: {box.height}px;">
         <!-- A fontwork shape stretches its text to the box rather than setting it at a
@@ -60,7 +66,7 @@
           width={mark.w}
           height={mark.h}
           viewBox="0 0 {mark.w} {mark.h}"
-          style="transform: rotate({-decor.watermark.angle}deg); opacity: {1 - decor.watermark.transparency / 100};"
+          style="transform: rotate({-shown.watermark.angle}deg); opacity: {1 - shown.watermark.transparency / 100};"
           aria-hidden="true"
         >
           <text
@@ -69,11 +75,11 @@
             dominant-baseline="central"
             textLength={mark.w}
             lengthAdjust="spacingAndGlyphs"
-            font-family="{decor.watermark.font}, sans-serif"
+            font-family="{shown.watermark.font}, sans-serif"
             font-size={mark.h}
             font-weight="700"
-            fill={decor.watermark.color}
-          >{decor.watermark.text}</text>
+            fill={shown.watermark.color}
+          >{shown.watermark.text}</text>
         </svg>
       </div>
     {/if}

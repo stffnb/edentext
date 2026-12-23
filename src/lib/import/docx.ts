@@ -81,7 +81,8 @@ import type { CrossRefFormat } from '../editor/extensions/crossReference';
 import type { IndexKind, TocEntry } from '../editor/extensions/tableOfContents';
 import { cleanIndexEntry, parseIndexPages } from '../editor/extensions/indexEntry';
 import { bibTypeFromDocx, DOCX_BIB_FIELD, type BibSource } from '../editor/extensions/bibliographyEntry';
-import { normalizePageDecor, readBorder, type PageBorder, type PageDecor } from '../storage/pageDecor';
+import { normalizePageDecor, readBorder, readMark, type MarkSet, type PageBorder, type PageDecor, type PageMark } from '../storage/pageDecor';
+import { readMarks, withDocumentMarks } from '../storage/pageMarks';
 import { ownLook, type Look, type OwnLook } from '../storage/sectionLook';
 import { DEFAULT_LINE_NUMBERING, normalizeLineNumbering, type LineNumbering } from '../storage/lineNumbering';
 import { DEFAULT_LINE_GRID, normalizeLineGrid, type LineGrid } from '../storage/lineGrid';
@@ -526,8 +527,10 @@ export function importDocx(bytes: Uint8Array, convertedImages: ConvertedImages =
   const docNumbering = docxPageNumbering(groups[0]?.sectPr ?? finalSectPr);
   const notes = docNoteSettings(files);
   const ownLooks = looks.filter((_, gi) => !colsOnly[gi] && marked[gi]);
+  const sectPrs = groups.filter((_, gi) => !colsOnly[gi] && marked[gi]).map((g) => g.sectPr ?? finalSectPr);
+  sectionMarks(sectPrs, ctx, files, oddEven, convertedImages).forEach((marks, i) => { ownLooks[i].marks = marks; });
   const hfSections = sectionHfSets(
-    groups.filter((_, gi) => !colsOnly[gi] && marked[gi]).map((g) => g.sectPr ?? finalSectPr), ctx, oddEven,
+    sectPrs, ctx, oddEven,
     { ...docPaper, numFormat: docNumbering.format, mirrored, notes })
     .map((s, i) => (i ? { ...s, ...laterLook(ownLooks[i], looks[0]) } : s));
   const first = hfSections[0];
@@ -536,8 +539,7 @@ export function importDocx(bytes: Uint8Array, convertedImages: ConvertedImages =
   const hasHeader = hfSections.some((s) => s.header || (s.differentFirstPage && s.headerFirst) || (s.differentOddEven && s.headerEven));
   const hasFooter = hfSections.some((s) => s.footer || (s.differentFirstPage && s.footerFirst) || (s.differentOddEven && s.footerEven));
   const protection = docProtection(files);
-  const decor = docxPageDecor(docDoc, looks[0].border, files,
-    shownHeaderParts([...groups.map((g) => g.sectPr), finalSectPr], ctx, oddEven), convertedImages);
+  const decor = docxPageDecor(docDoc, looks[0].border, looks[0].marks);
 
   const result: OdtImportResult = {
     content: citeBracketsOf(foldSeqChapters({ type: 'doc', content: blocks })),
@@ -6030,16 +6032,9 @@ function closingSectPr(el: Element): Element | null {
 // The page's own decoration: Word keeps the background on w:document, the border in the
 // section, and the watermark as a VML fontwork shape in a header part — the same three
 // places LibreOffice writes them (probed).
-function docxPageDecor(
-  docDoc: Document, border: PageBorder | null, files: Record<string, Uint8Array>, headers: Set<string>, converted: ConvertedImages,
-): PageDecor {
+function docxPageDecor(docDoc: Document, border: PageBorder | null, marks: MarkSet): PageDecor {
   const bg = fc(docDoc.documentElement, 'background')?.getAttributeNS(W, 'color');
-  return normalizePageDecor({
-    background: bg && bg !== 'auto' ? `#${bg}` : null,
-    border,
-    watermark: docxWatermark(files, headers),
-    picture: docxPictureMark(files, headers, converted),
-  });
+  return withDocumentMarks(normalizePageDecor({ background: bg && bg !== 'auto' ? `#${bg}` : null, border }), marks);
 }
 
 function docxPageBorder(sectPr: Element | null, files: Record<string, Uint8Array>): PageBorder | null {
@@ -6062,7 +6057,7 @@ function docxPageBorder(sectPr: Element | null, files: Record<string, Uint8Array
 
 // What storage/sectionLook.ts keeps per section, the first one's being the document's.
 const sectionLook = (sectPr: Element | null, files: Record<string, Uint8Array>): Look => ({
-  border: docxPageBorder(sectPr, files), lineNumbering: docxLineNumbering(sectPr), rtl: sectPrRtl(sectPr),
+  border: docxPageBorder(sectPr, files), marks: { default: null }, lineNumbering: docxLineNumbering(sectPr), rtl: sectPrRtl(sectPr),
 });
 
 const sameJson = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -6091,31 +6086,27 @@ function laterLook(look: Look, doc: Look): OwnLook {
 // part, read at 100 % of the size it was drawn at (the shape's style).
 const PICTURE_MARK_NAME = 'WordPictureWatermark';
 const VML_UNIT_PT: Record<string, number> = { pt: 1, in: 72, cm: 72 / 2.54, mm: 72 / 25.4, px: 0.75 };
-function docxPictureMark(files: Record<string, Uint8Array>, headers: Set<string>, converted: ConvertedImages): unknown {
-  for (const path of headers) {
-    if (!files[path]) continue;
-    const xml = strFromU8(files[path]);
-    const i = xml.indexOf(`id="${PICTURE_MARK_NAME}`);
-    if (i < 0) continue;
-    const shape = xml.slice(i, xml.indexOf('</v:shape>', i));
-    const rid = /<v:imagedata\b[^>]*\br:id="([^"]+)"/.exec(shape)?.[1];
-    const rels = files[path.replace(/^word\/(.*)$/, 'word/_rels/$1.rels')];
-    const rel = rid && rels ? Array.from(strFromU8(rels).matchAll(/<Relationship\b[^>]*>/g)).find((r) => r[0].includes(`Id="${rid}"`))?.[0] : null;
-    const target = rel ? /\bTarget="([^"]+)"/.exec(rel)?.[1] : null;
-    const media = target ? (target.startsWith('/') ? target.slice(1) : `word/${target}`) : null;
-    const style = /\bstyle="([^"]*)"/.exec(shape)?.[1] ?? '';
-    const pt = (key: string) => {
-      const m = new RegExp(`(?:^|;)\\s*${key}:\\s*([\\d.]+)(pt|in|cm|mm|px)?`).exec(style);
-      return m ? parseFloat(m[1]) * (VML_UNIT_PT[m[2] ?? 'pt'] ?? 1) : 0;
-    };
-    // A metafile shows decoded, or as a placeholder, and keeps its own bytes for the save.
-    const original = media ? keptPictureOf(files[media], media) : null;
-    const src = (media && (converted.get(media) ?? (files[media] && imageDataUrl(files[media], media))))
-      || (original && placeholderImage('Image', pt('width') / 0.75, pt('height') / 0.75));
-    if (!src) continue;
-    return { src, original, widthPt: pt('width'), heightPt: pt('height'), scale: 100, washout: /\bgain="/.test(shape) && /\bblacklevel="/.test(shape) };
-  }
-  return null;
+function docxPictureMark(files: Record<string, Uint8Array>, path: string, converted: ConvertedImages): unknown {
+  const xml = strFromU8(files[path]);
+  const i = xml.indexOf(`id="${PICTURE_MARK_NAME}`);
+  if (i < 0) return null;
+  const shape = xml.slice(i, xml.indexOf('</v:shape>', i));
+  const rid = /<v:imagedata\b[^>]*\br:id="([^"]+)"/.exec(shape)?.[1];
+  const rels = files[path.replace(/^word\/(.*)$/, 'word/_rels/$1.rels')];
+  const rel = rid && rels ? Array.from(strFromU8(rels).matchAll(/<Relationship\b[^>]*>/g)).find((r) => r[0].includes(`Id="${rid}"`))?.[0] : null;
+  const target = rel ? /\bTarget="([^"]+)"/.exec(rel)?.[1] : null;
+  const media = target ? (target.startsWith('/') ? target.slice(1) : `word/${target}`) : null;
+  const style = /\bstyle="([^"]*)"/.exec(shape)?.[1] ?? '';
+  const pt = (key: string) => {
+    const m = new RegExp(`(?:^|;)\\s*${key}:\\s*([\\d.]+)(pt|in|cm|mm|px)?`).exec(style);
+    return m ? parseFloat(m[1]) * (VML_UNIT_PT[m[2] ?? 'pt'] ?? 1) : 0;
+  };
+  // A metafile shows decoded, or as a placeholder, and keeps its own bytes for the save.
+  const original = media ? keptPictureOf(files[media], media) : null;
+  const src = (media && (converted.get(media) ?? (files[media] && imageDataUrl(files[media], media))))
+    || (original && placeholderImage('Image', pt('width') / 0.75, pt('height') / 0.75));
+  if (!src) return null;
+  return { src, original, widthPt: pt('width'), heightPt: pt('height'), scale: 100, washout: /\bgain="/.test(shape) && /\bblacklevel="/.test(shape) };
 }
 
 // The export's named fold-mark lines, in whichever header part carries them.
@@ -6124,47 +6115,47 @@ function docxFoldMarks(files: Record<string, Uint8Array>): boolean {
     /^word\/header\d*\.xml$/.test(path) && strFromU8(files[path]).includes(FOLD_MARK_NAME));
 }
 
-// The header parts a page shows: a section's default, its first only under w:titlePg,
-// its even only with odd/even on. Both word processors draw nothing from the rest.
-function shownHeaderParts(sectPrs: (Element | null)[], ctx: Ctx, oddEven: boolean): Set<string> {
-  const out = new Set<string>();
-  for (const sect of sectPrs) {
-    const titlePgEl = fc(sect, 'titlePg');
-    const titlePg = !!titlePgEl && onOff(titlePgEl);
+// Each section's watermarks, by the header part a kind of page shows: a kind a section names
+// no part for is the previous section's, the first one only under w:titlePg, the even one
+// only with odd/even on. Both word processors draw nothing from the rest.
+function sectionMarks(sectPrs: (Element | null)[], ctx: Ctx, files: Record<string, Uint8Array>, oddEven: boolean, converted: ConvertedImages): MarkSet[] {
+  const parts: Record<string, string> = {}, read = new Map<string, PageMark | null>();
+  const markAt = (kind: string): PageMark | null => {
+    const path = parts[kind];
+    if (!path || !files[path]) return null;
+    if (!read.has(path)) read.set(path, readMark({ watermark: docxWatermark(files, path), picture: docxPictureMark(files, path, converted) }));
+    return read.get(path)!;
+  };
+  return sectPrs.map((sect) => {
     for (const ref of sect ? fcAll(sect, 'headerReference') : []) {
-      const type = ref.getAttributeNS(W, 'type') || 'default';
-      if ((type === 'first' && !titlePg) || (type === 'even' && !oddEven)) continue;
       const target = ctx.rels.get(ref.getAttributeNS(R, 'id') ?? '')?.target;
-      if (target) out.add(`word/${target.replace(/^\/+/, '')}`);
+      if (target) parts[ref.getAttributeNS(W, 'type') || 'default'] = `word/${target.replace(/^\/+/, '')}`;
     }
-  }
-  return out;
+    const titlePg = fc(sect, 'titlePg');
+    return readMarks({ default: markAt('default'), ...(titlePg && onOff(titlePg) ? { first: markAt('first') } : {}), ...(oddEven ? { even: markAt('even') } : {}) });
+  });
 }
 
-// The VML shape Word and LibreOffice both name PowerPlusWaterMarkObject, in whichever
-// shown header part carries it. Its text rides v:textpath, its angle the style's rotation.
-function docxWatermark(files: Record<string, Uint8Array>, headers: Set<string>): unknown {
-  for (const path of headers) {
-    if (!files[path]) continue;
-    const xml = strFromU8(files[path]);
-    const i = xml.indexOf(WATERMARK_NAME);
-    if (i < 0) continue;
-    const shape = xml.slice(i, xml.indexOf('</v:shape>', i));
-    const text = /\bstring="([^"]*)"/.exec(shape)?.[1];
-    if (!text) continue;
-    const style = /<v:textpath[^>]*\bstyle="([^"]*)"/.exec(shape)?.[1] ?? '';
-    const rotation = Number(/rotation:\s*(-?[\d.]+)/.exec(shape)?.[1] ?? '0');
-    const opacity = Number(/<v:fill[^>]*\bopacity="([\d.]+)"/.exec(shape)?.[1] ?? '1');
-    return {
-      text: decodeXml(text),
-      font: decodeXml(/font-family:\s*&quot;?([^;&"]+)/.exec(style)?.[1] ?? '').trim() || undefined,
-      color: vmlColor(/\bfillcolor="([^"]*)"/.exec(shape)?.[1]) ?? undefined,
-      // VML counts clockwise, the editor (and ODF) counter-clockwise.
-      angle: -(((rotation % 360) + 360) % 360) + (rotation > 180 ? 360 : 0),
-      transparency: Math.round((1 - opacity) * 100),
-    };
-  }
-  return null;
+// The VML shape Word and LibreOffice both name PowerPlusWaterMarkObject, in a
+// header part. Its text rides v:textpath, its angle the style's rotation.
+function docxWatermark(files: Record<string, Uint8Array>, path: string): unknown {
+  const xml = strFromU8(files[path]);
+  const i = xml.indexOf(WATERMARK_NAME);
+  if (i < 0) return null;
+  const shape = xml.slice(i, xml.indexOf('</v:shape>', i));
+  const text = /\bstring="([^"]*)"/.exec(shape)?.[1];
+  if (!text) return null;
+  const style = /<v:textpath[^>]*\bstyle="([^"]*)"/.exec(shape)?.[1] ?? '';
+  const rotation = Number(/rotation:\s*(-?[\d.]+)/.exec(shape)?.[1] ?? '0');
+  const opacity = Number(/<v:fill[^>]*\bopacity="([\d.]+)"/.exec(shape)?.[1] ?? '1');
+  return {
+    text: decodeXml(text),
+    font: decodeXml(/font-family:\s*&quot;?([^;&"]+)/.exec(style)?.[1] ?? '').trim() || undefined,
+    color: vmlColor(/\bfillcolor="([^"]*)"/.exec(shape)?.[1]) ?? undefined,
+    // VML counts clockwise, the editor (and ODF) counter-clockwise.
+    angle: -(((rotation % 360) + 360) % 360) + (rotation > 180 ? 360 : 0),
+    transparency: Math.round((1 - opacity) * 100),
+  };
 }
 
 const decodeXml = (s: string) =>

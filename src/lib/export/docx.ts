@@ -89,7 +89,8 @@ import { NEST_CLOSE, NEST_OPEN, NEST_SEP, isUserField, undeclaredConditionVars, 
 import { mergeFieldAsForeign } from '../editor/extensions/mergeField';
 import { EMPTY_DOC_PROPERTIES, customPropsDocx, type DocProperties } from '../storage/docProperties';
 import { DEFAULT_PAGE_NUMBERING, type PageNumbering } from '../storage/pageNumbering';
-import { EMPTY_PAGE_DECOR, isEmptyPageDecor, pictureMarkSize, type PageBorder, type PageDecor, type PictureMark, type Watermark } from '../storage/pageDecor';
+import { EMPTY_PAGE_DECOR, isEmptyPageDecor, pictureMarkSize, type MarkSet, type PageBorder, type PageDecor, type PageMark, type PictureMark, type Watermark } from '../storage/pageDecor';
+import { documentMarks, hasMark, markOf, withDocumentMarks, type MarkKind } from '../storage/pageMarks';
 import { FOLD_MARK_MM, PUNCH_MARK_MM, MARK_START_MM, FOLD_MARK_LEN_MM, PUNCH_MARK_LEN_MM, FOLD_MARK_NAME } from '../storage/foldMarks';
 import { DEFAULT_LINE_NUMBERING, type LineNumbering } from '../storage/lineNumbering';
 import { lookOf, type Look } from '../storage/sectionLook';
@@ -1715,11 +1716,16 @@ async function rasterizeSvgImages(node: TiptapNode): Promise<TiptapNode> {
 }
 
 // A picture watermark shown as an SVG goes out as PNG too, unless it keeps its metafile.
-async function rasterizePictureMark(decor: PageDecor): Promise<PageDecor> {
-  const pic = decor.picture;
-  if (!pic || !isSvgDataUrl(pic.src) || keptPictureFor(pic, 'docx')) return decor;
+async function rasterizePictureMark(mark: PageMark | null): Promise<PageMark | null> {
+  const pic = mark?.picture;
+  if (!pic || !isSvgDataUrl(pic.src) || keptPictureFor(pic, 'docx')) return mark;
   const png = await svgToPngDataUrl(pic.src, pic.widthPt / 0.75, pic.heightPt / 0.75);
-  return png ? { ...decor, picture: { ...pic, src: png } } : decor;
+  return png ? { picture: { ...pic, src: png } } : mark;
+}
+async function rasterizeMarks(marks: MarkSet): Promise<MarkSet> {
+  const out = { ...marks };
+  for (const k of ['default', 'first', 'even'] as const) if (out[k]) out[k] = await rasterizePictureMark(out[k]!);
+  return out;
 }
 
 // The same for every header and footer, of every section: a letterhead logo is often a
@@ -3965,7 +3971,8 @@ function applyEmbeddedFontsDocx(bytes: Uint8Array, fonts: EmbeddedFont[]): Uint8
 // Post-pack pass: the page's own decoration. Word keeps the background on w:document
 // (switched on in settings.xml), the border in every w:sectPr, and the watermark as a
 // VML fontwork shape in each header part — the shapes LibreOffice writes, probed.
-function applyPageDecorDocx(bytes: Uint8Array, decor: PageDecor, borders: (PageBorder | null)[], widthPt: number, heightPt: number): Uint8Array {
+// `marks`: the watermark each w:sectPr's pages show, by kind.
+function applyPageDecorDocx(bytes: Uint8Array, decor: PageDecor, borders: (PageBorder | null)[], marks: ((kind: MarkKind) => PageMark | null)[], widthPt: number, heightPt: number): Uint8Array {
   const files = unzipSync(bytes);
   const docBytes = files['word/document.xml'];
   if (!docBytes) return bytes;
@@ -4009,11 +4016,21 @@ function applyPageDecorDocx(bytes: Uint8Array, decor: PageDecor, borders: (PageB
 
   files['word/document.xml'] = strToU8(doc);
 
-  const wm = decor.watermark;
-  if (wm?.text) {
-    const shape = watermarkVml(wm, widthPt, heightPt);
-    for (const path of Object.keys(files)) {
-      if (!/^word\/header\d*\.xml$/.test(path)) continue;
+  // Each header part belongs to one w:sectPr and one kind of page.
+  const rels = strFromU8(files['word/_rels/document.xml.rels'] ?? new Uint8Array());
+  const partMarks = new Map<string, PageMark>();
+  Array.from(doc.matchAll(/<w:sectPr\b[\s\S]*?<\/w:sectPr>/g)).forEach(([sect], i) => {
+    for (const [ref] of sect.matchAll(/<w:headerReference\b[^>]*>/g)) {
+      const mark = marks[i]?.((/w:type="(first|even)"/.exec(ref)?.[1] as MarkKind) ?? 'default');
+      const rid = /r:id="([^"]+)"/.exec(ref)?.[1];
+      const target = Array.from(rels.matchAll(/<Relationship\b[^>]*>/g)).find((r) => r[0].includes(`Id="${rid}"`))?.[0];
+      const path = target && /\bTarget="([^"]+)"/.exec(target)?.[1];
+      if (mark && path) partMarks.set(`word/${path}`, mark);
+    }
+  });
+  for (const [path, { watermark: wm }] of partMarks) {
+    if (wm?.text) {
+      const shape = watermarkVml(wm, widthPt, heightPt);
       const xml = strFromU8(files[path]);
       if (xml.includes(WATERMARK_NAME)) continue;
       // The shape has to sit inside a paragraph — as a child of w:hdr it is dropped
@@ -4024,7 +4041,13 @@ function applyPageDecorDocx(bytes: Uint8Array, decor: PageDecor, borders: (PageB
     }
   }
 
-  if (decor.picture) addPictureMarkDocx(files, decor.picture, widthPt, heightPt);
+  const pictures = new Map<string, [PictureMark, string[]]>();
+  for (const [path, { picture }] of partMarks) if (picture) {
+    const key = JSON.stringify(picture);
+    pictures.set(key, [picture, [...(pictures.get(key)?.[1] ?? []), path]]);
+  }
+  let nth = 0;
+  for (const [pic, paths] of pictures.values()) addPictureMarkDocx(files, pic, paths, nth++ ? String(nth) : '', widthPt, heightPt);
 
   const out: Record<string, [Uint8Array, { level: 6 }]> = {};
   for (const [path, data] of Object.entries(files)) out[path] = [data, { level: 6 }];
@@ -4089,16 +4112,16 @@ function applyPictureBulletsDocx(bytes: Uint8Array): Uint8Array {
   return zipSync(out);
 }
 
-// Word's picture watermark: a VML picture named WordPictureWatermark in every header part,
+// Word's picture watermark: a VML picture named WordPictureWatermark in a header part,
 // centred on the margins behind the text; a washout is gain 0.3 over black level 0.35.
 const PICTURE_MARK_NAME = 'WordPictureWatermark';
-function addPictureMarkDocx(files: Record<string, Uint8Array>, pic: PictureMark, widthPt: number, heightPt: number): void {
+function addPictureMarkDocx(files: Record<string, Uint8Array>, pic: PictureMark, paths: string[], nth: string, widthPt: number, heightPt: number): void {
   // The file's own metafile where it kept one, else the picture shown.
   const kept = keptPictureFor(pic, 'docx');
   const m = kept ? null : /^data:image\/([a-z+]+);base64,(.*)$/i.exec(pic.src);
   if (!kept && !m) return;
   const ext = kept?.ext ?? (m![1].toLowerCase() === 'jpeg' ? 'jpg' : m![1].toLowerCase().replace('+xml', ''));
-  const media = `media/edenPictureMark.${ext}`;
+  const media = `media/edenPictureMark${nth}.${ext}`;
   files[`word/${media}`] = kept?.bytes ?? Uint8Array.from(atob(m![2]), (c) => c.charCodeAt(0));
   ensureImageType(files, ext, kept?.mime ?? `image/${m![1].toLowerCase()}`);
   const size = pictureMarkSize(pic, widthPt, heightPt);
@@ -4110,7 +4133,7 @@ function addPictureMarkDocx(files: Record<string, Uint8Array>, pic: PictureMark,
     + 'mso-position-vertical:center;mso-position-vertical-relative:margin" o:allowincell="f">'
     + `<v:imagedata r:id="${rid}" o:title=""${pic.washout ? ' gain="19661f" blacklevel="22938f"' : ''}/></v:shape></w:pict>`;
   let n = 0;
-  for (const path of Object.keys(files)) {
+  for (const path of paths) {
     const part = /^word\/(header\d*\.xml)$/.exec(path);
     if (!part) continue;
     const xml = strFromU8(files[path]);
@@ -5895,7 +5918,8 @@ export async function buildDocx(
   // Before the walk: every picture the file can hold has to be a raster by then, and
   // rasterizing is async where the emitters that place them are not.
   docJson = await rasterizeSvgImages(docJson);
-  decor = await rasterizePictureMark(decor);
+  decor = withDocumentMarks(decor, await rasterizeMarks(documentMarks(decor)));
+  if (hf?.sections?.some((s) => s.marks)) hf = { ...hf, sections: await Promise.all(hf.sections.map(async (s) => (s.marks ? { ...s, marks: await rasterizeMarks(s.marks) } : s))) };
   if (hf) hf = await rasterizeZoneImages(hf);
   exportSheet = styles;
   exportPageRtl = rtl;
@@ -6000,7 +6024,7 @@ export async function buildDocx(
   }];
   const setAt = (i: number) => hfSets[Math.min(i, hfSets.length - 1)];
   // Each group's border and line numbers, its section's own or the document's.
-  const docLook: Look = { border: decor.border, lineNumbering, rtl };
+  const docLook: Look = { border: decor.border, marks: documentMarks(decor), lineNumbering, rtl };
   const looks = groups.map((g, i): Look & { counting: LineNumbering } => {
     const own = g.section > 0 ? setAt(g.section) : null;
     const look = lookOf(own, docLook), lines = look.lineNumbering;
@@ -6080,7 +6104,7 @@ export async function buildDocx(
     // A watermark (and the fold marks) lives in a header part, so every page variant
     // needs one — empty where the zone has no text — for the post-passes to inject
     // into; a variant without its own part would blank the decor on those pages.
-    const decorated = Boolean(decor.watermark?.text) || Boolean(decor.picture) || foldMarks;
+    const decorated = foldMarks || looks.some((l) => hasMark(l.marks));
     // A section after one showing a header says what it has, blank included: a zone naming
     // no part of its own is Word's "Link to Previous" and repeats the section above it.
     const spellOut = decorated || shownBefore(i, 'header');
@@ -6117,9 +6141,11 @@ export async function buildDocx(
   // page as a continuous break never may.
   // A section linked to the one before names no part of that kind either, which is how
   // Word stores "Link to Previous" — where the parts it inherits are the zones it shows.
+  const marksAt = (i: number) => (i > 0 ? setAt(i).marks : null) ?? docLook.marks;
   const inherits = (i: number, zone: 'header' | 'footer') => {
     const s = setAt(i), prev = setAt(i - 1);
-    return i > 0 && i < hfSets.length && !!s[`${zone}Linked`]
+    // Its watermarks ride the header too, so those that differ need parts of its own.
+    return i > 0 && (zone === 'footer' || JSON.stringify(marksAt(i)) === JSON.stringify(marksAt(i - 1))) && i < hfSets.length && !!s[`${zone}Linked`]
       && (!s.differentFirstPage || prev.differentFirstPage || hfIsEmpty(s[`${zone}First`]));
   };
   const paperKey = (i: number) => {
@@ -6261,8 +6287,9 @@ export async function buildDocx(
     first: i === 0, lead: groups.findIndex((x) => x.section === g.section) === i,
   })), notesSettings);
   const marked = applyRecordLockDocx(applySectionMarksDocx(applyEmbeddedFontsDocx(applyFontTableDocx(sectioned, styles, docxCompat), fonts)), recordLock, docxProtection, restriction);
-  if (isEmptyPageDecor(decor) && !borders.some(Boolean)) return patchPackedXml(orderDocxSettings(marked));
+  const marks = looks.map((l, i) => (kind: MarkKind) => markOf(l.marks, kind, setAt(groups[i].section)));
+  if (isEmptyPageDecor(decor) && !borders.some(Boolean) && !looks.some((l) => hasMark(l.marks))) return patchPackedXml(orderDocxSettings(marked));
   const pt = (cm: number) => (cm / 2.54) * 72;
-  return patchPackedXml(orderDocxSettings(applyPageDecorDocx(marked, decor, borders,
+  return patchPackedXml(orderDocxSettings(applyPageDecorDocx(marked, decor, borders, marks,
     pt(dims.w - margins.left - margins.right), pt(dims.h - margins.top - margins.bottom))));
 }

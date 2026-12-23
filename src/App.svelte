@@ -60,6 +60,7 @@
   import { layout, layoutValues, setLayout, resetLayout, adoptLayout, firstSectionOwn, documentLook, persistLayout } from './lib/storage/pageLayout.svelte';
   import { defaultPageRtl } from './lib/storage/writingMode';
   import { dropOwn } from './lib/storage/sectionLook';
+  import { withDocumentMarks } from './lib/storage/pageMarks';
   import { setStyleSheet, showAllStyles, styleSheet } from './lib/styles/sheet.svelte';
   import { noteSettings, setNoteSettings } from './lib/storage/notes.svelte';
   import { OPEN_COMPARE_EVENT, OPEN_RECORD_LOCK_EVENT, recordChanges, recordLock, setRecordChanges, setRecordLock } from './lib/storage/trackChanges.svelte';
@@ -535,7 +536,7 @@
     layout.pageVAlign = f.vAlign ?? 'top'; layout.hfFrames = { frames: f.frames, framesFirst: f.framesFirst };
     layout.docxSection = f.docxSect ?? null;
     if (JSON.stringify(f.look) !== JSON.stringify(was.look)) {
-      layout.pageDecor = { ...layout.pageDecor, border: f.look.border };
+      layout.pageDecor = { ...withDocumentMarks(layout.pageDecor, f.look.marks), border: f.look.border };
       layout.lineNumbering = f.look.lineNumbering;
       layout.pageRtl = f.look.rtl;
     }
@@ -607,6 +608,11 @@
       if (hyphenation != null) layout.hyphenate = hyphenation;
       if (fold != null) layout.foldMarks = fold;
       if (decor) layout.pageDecor = { ...layout.pageDecor, ...decor };
+      // A watermark named here is every page's.
+      if (decor?.watermark !== undefined) {
+        layout.pageDecor = withDocumentMarks(layout.pageDecor, { default: decor.watermark ? { watermark: decor.watermark } : null });
+        extraHfSections = dropOwn(extraHfSections, 'marks');
+      }
       if (decor?.border !== undefined) extraHfSections = dropOwn(extraHfSections, 'border');
       if (properties) { docProps = { ...docProps, ...properties }; saveDocProperties(docProps); }
     },
