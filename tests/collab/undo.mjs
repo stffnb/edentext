@@ -238,6 +238,59 @@ try {
     await verify(texts, ([pa, pb]) => pa === 'One|Two x' && pb === pa, ([pa, pb]) => `one undo takes back the composed word (${pa} | ${pb})`);
   } else console.log(`- IME composition: not driven in ${ENGINE}`);
 
+  // Typing at once in one paragraph or one table, letter by letter: steps as typed alone, a
+  // run each and a new one elsewhere, none taking the other's. The pause rule is off here,
+  // as a loaded runner puts pauses between the letters.
+  {
+    const para = (text) => ({ type: 'paragraph', content: [{ type: 'text', text }] });
+    const row = { type: 'table', content: [{ type: 'tableRow', content: ['One two six end', 'Far'].map((t) => ({ type: 'tableCell', content: [para(t)] })) }] };
+    const text = async () => [(await view(a)).text, (await view(b)).text];
+    const caretAfter = (page, word) => page.evaluate((w) => {
+      const ed = document.querySelector('.tiptap-host .tiptap').editor;
+      let at = null;
+      ed.state.doc.descendants((n, p) => { if (at === null && n.isText && n.text.includes(w)) at = p + n.text.indexOf(w) + w.length; return at === null; });
+      ed.chain().focus().setTextSelection(at).run();
+    }, word);
+    const setTimeouts = (ms) => Promise.all([a, b].map((p) => p.evaluate((t) => { const um = window.__yjsUndo.undoManager; um.clear(); um.captureTimeout = t; }, ms)));
+    const BACK = Array(3).fill('Backspace');
+    for (const [label, content, other] of [
+      ['alone', [para('One two six end'), para('Far')], null],
+      ['the other ahead in the paragraph', [para('One two six end'), para('Far')], 'One'],
+      ['the other behind in the paragraph', [para('One two six end'), para('Far')], 'end'],
+      ['the other in another cell of the table', [row, para('End')], 'Far'],
+    ]) {
+      await a.evaluate((d) => document.querySelector('.tiptap-host .tiptap').editor.commands.setContent({ type: 'doc', content: d }), content);
+      await pause(); await pause();
+      const start = (await view(a)).text;
+      await setTimeouts(60_000);
+      if (other) await caretAfter(b, other);
+      const theirs = [...'uvwxyzuvwxyz'];
+      const put = (t, done) => (other ? t.replace(other, other + theirs.slice(0, done).join('')) : t);
+      const want = [start];
+      let sent = 0;
+      for (const [after, keys, was, becomes] of [['two', [...'abc'], 'two', 'twoabc'], ['six', [...'def'], 'six', 'sixdef'], ['twoabc', BACK, 'twoabc', 'two']]) {
+        // Beside the other's letters the marker word still ends where A types.
+        await caretAfter(a, after);
+        for (const k of keys) {
+          await a.keyboard.press(k);
+          await relay();
+          if (other) { await b.keyboard.press(theirs[sent++]); await relay(); }
+        }
+        want.push(want.at(-1).replace(was, becomes));
+      }
+      const depths = await Promise.all([a, b].map((p) => p.evaluate(() => window.__yjsUndo.undoManager.undoStack.length)));
+      const read = [];
+      const same = (t) => (v) => v.every((s) => s === put(t, sent));
+      read.push((await settled(text, same(want[3])))[0]);
+      for (const t of [want[2], want[1], want[0]]) { await undo(a); read.push((await settled(text, same(t)))[0]); }
+      for (const t of want.slice(1)) { await redo(a); read.push((await settled(text, same(t)))[0]); }
+      const expected = [3, 2, 1, 0, 1, 2, 3].map((i) => put(want[i], sent));
+      check(depths[0] === 3 && depths[1] === (other ? 1 : 0) && json(read) === json(expected),
+        `typing letter by letter, ${label}: a step per run, each undo and redo A's alone (steps ${depths}, ${json(read)})`);
+      await setTimeouts(500);
+    }
+  }
+
   // An image dragged right after typing beside it is a step of its own (closeGroup), and
   // its moves are one step together.
   await a.evaluate((src) => document.querySelector('.tiptap-host .tiptap').editor.commands.setContent({ type: 'doc', content: [

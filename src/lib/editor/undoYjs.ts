@@ -6,7 +6,10 @@ import type { ContentMatch, Schema } from '@tiptap/pm/model';
 import { history, isHistoryTransaction } from '@tiptap/pm/history';
 import * as Y from 'yjs';
 import { restrictionMode } from '../storage/editRestriction.svelte';
-import { ySyncPlugin, ySyncPluginKey, yUndoPlugin, yUndoPluginKey, prosemirrorToYXmlFragment } from '@tiptap/y-tiptap';
+import {
+  ySyncPlugin, ySyncPluginKey, yUndoPlugin, yUndoPluginKey, prosemirrorToYXmlFragment,
+  absolutePositionToRelativePosition, relativePositionToAbsolutePosition,
+} from '@tiptap/y-tiptap';
 import { StateStep, commitState, stateValues } from './extensions/stateHistory';
 import { pmUndo, setUndoBackend, STATE_RESTORED, type UndoBackend } from './undo';
 import { changesText } from './shownChange';
@@ -407,6 +410,21 @@ export function attachYjsUndo(
   um.stopCapturing = () => {};
   let composition: unknown = null;
   let prev: number[] | null = null;
+  // A redraw replaces every block an update touched, so `prev` is carried over it as shared
+  // positions, read before the update as y-tiptap reads the caret; over an undo it is not.
+  let shared: Y.RelativePosition[] | null = null;
+  const share = (t: Y.Transaction) => {
+    shared = null;
+    if (!prev || t.origin === um || t.origin === ySyncPluginKey) return;
+    try { shared = prev.map((p) => absolutePositionToRelativePosition(p, frag, binding.mapping)); } catch { /* inside a repair not yet shared */ }
+  };
+  const redrawn = (rel: Y.RelativePosition[]): number[] => {
+    const at = rel.map((r) => relativePositionToAbsolutePosition(ydoc, frag, r, binding.mapping));
+    return at.flatMap((from, i) => {
+      const to = at[i + 1];
+      return i % 2 || from === null || to === null || from > to ? [] : [from, to];
+    });
+  };
   const tracked = (tr: Transaction) => !tr.getMeta(ySyncPluginKey) && !tr.getMeta(STATE_RESTORED) && tr.getMeta('addToHistory') !== false;
   const before = ({ transaction: tr }: { transaction: Transaction }) => {
     rescuing = !!tr.getMeta(RESCUED) || !!tr.getMeta(SETTLED);
@@ -420,7 +438,7 @@ export function attachYjsUndo(
   const track = ({ transaction, appendedTransactions }: { transaction: Transaction; appendedTransactions: Transaction[] }) => {
     rescuing = false;
     if (transaction.docChanged && tracked(transaction)) prev = rangesFor(transaction);
-    else if (transaction.docChanged) prev = mapRanges(prev, transaction);
+    else if (transaction.docChanged) prev = shared && transaction.getMeta(ySyncPluginKey) ? redrawn(shared) : mapRanges(prev, transaction);
     for (const t of appendedTransactions) prev = mapRanges(prev, t);
   };
 
@@ -518,6 +536,7 @@ export function attachYjsUndo(
   editor.on('beforeTransaction', before);
   editor.on('transaction', mirror);
   editor.on('transaction', track);
+  ydoc.on('beforeTransaction', share);
   side.observe(restore);
   setUndoBackend(backend);
   resetHistoryLog();
@@ -539,6 +558,7 @@ export function attachYjsUndo(
       detachRescue();
       side.unobserve(restore);
       ydoc.off('afterTransaction', linkLayout);
+      ydoc.off('beforeTransaction', share);
       editor.off('beforeTransaction', before);
       editor.off('transaction', mirror);
       editor.off('transaction', track);
