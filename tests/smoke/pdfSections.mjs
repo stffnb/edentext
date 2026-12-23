@@ -165,11 +165,11 @@ export async function checkSectionPdfs({ browser, page, port, check }) {
   const sheet = await page.evaluate(() => document.getElementById('document-styles')?.textContent ?? '');
   check(sheet.length > 0 && vectorPage.html.includes(sheet), 'vector PDF: the print page carries the document\'s styles');
   if (!vector) return;
-  // A later section's first-page zones are not expressible there (export/CLAUDE.md).
   const land = vector.filter((p) => /Landscape body/.test(p.text));
   check(!vector.some((p) => p.text.includes('¶')), 'vector PDF: no paragraph mark in the text');
   check(vector.length >= 2 && portraitA4(vector[0]) && /Header Portrait/.test(vector[0].text) && /Footer Portrait/.test(vector[0].text)
-    && land.length > 0 && land.every((p) => landscapeA4(p) && /Header Landscape/.test(p.text) && /Footer Landscape/.test(p.text) && !/Portrait/.test(p.text)),
+    && land.length > 1 && land.every((p) => landscapeA4(p) && !/Portrait/.test(p.text)) && /First Landscape/.test(land[0].text) && !/Header Landscape/.test(land[0].text)
+    && land.slice(1).every((p) => /Header Landscape/.test(p.text) && /Footer Landscape/.test(p.text)),
   `vector PDF: each section's pages on its paper with its header and footer (${sizes(vector)}; ${zones(vector)})`);
 }
 

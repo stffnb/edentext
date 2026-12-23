@@ -351,7 +351,8 @@ export function fieldBoxes(header: DrawnZone | undefined, footer: DrawnZone | un
     const atX = /right-corner|^right/.test(spot) ? W - margins.right : /left-corner|^left/.test(spot) ? margins.left - w
       : spot.endsWith('left') ? margins.left : spot.endsWith('right') ? W - margins.right - w : (margins.left + W - margins.right - w) / 2;
     const atY = spot.startsWith('top') ? margins.top - f.h : spot.startsWith('bottom') ? H - margins.bottom : edge === 'top' ? margins.top : H - margins.bottom - f.h;
-    const dx = x - atX, dy = f.y - atY;
-    return `@${spot} { content: ${f.content}; ${f.look} box-sizing: border-box; padding: 0; width: ${w}px; height: ${f.h}px; line-height: ${f.h}px; margin: ${dy}px ${-dx}px ${-dy}px ${dx}px; text-align: ${f.align}; vertical-align: top; white-space: pre; }`;
+    // Measured places differ in the last digits from one drawing of a page to the next.
+    const [wide, high, dx, dy] = [w, f.h, x - atX, f.y - atY].map((v) => Math.round(v * 100) / 100 || 0);
+    return `@${spot} { content: ${f.content}; ${f.look} box-sizing: border-box; padding: 0; width: ${wide}px; height: ${high}px; line-height: ${high}px; margin: ${dy}px ${-dx}px ${-dy}px ${dx}px; text-align: ${f.align}; vertical-align: top; white-space: pre; }`;
   })).join('\n');
 }
