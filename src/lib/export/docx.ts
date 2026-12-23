@@ -1901,7 +1901,7 @@ function textBoxDocxDescriptor(node: TiptapNode): TextBoxDocx {
     href: frameLink(node),
     fill: typeof a.fillColor === 'string' && a.fillColor ? a.fillColor : null,
     stroke: typeof a.strokeColor === 'string' && a.strokeColor ? a.strokeColor : null,
-    strokeWidthPt: typeof a.strokeWidthPt === 'number' && a.strokeWidthPt > 0 ? a.strokeWidthPt : 1,
+    strokeWidthPt: typeof a.strokeWidthPt === 'number' ? Math.max(0, a.strokeWidthPt) : 1,
     strokeDash: asStrokeDash(a.strokeDash),
     gradient: asFillGradient(a.fillGradient),
     shadow: asShapeShadow(a.shadow),

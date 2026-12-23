@@ -54,12 +54,15 @@ const ELLIPSE_INSET_RATIO = (1 - 1 / Math.SQRT2) / 2;
 const DEFAULT_WIDTH_PX = 280;
 const DEFAULT_HEIGHT_PX = 96;
 
+// A width of 0 is the thinnest line there is (LibreOffice's default for drawn shapes), not none.
+const strokePx = (pt: number): number => Math.max(0.5, pt * PX_PER_PT);
+
 // LibreOffice strokes a box astride its edge and keeps text off the outer half, so a line
 // ending at a band's top would drop below it: a file sets a stroked band that half lower (cm).
 // Not an ODF text frame, whose border lies inside its box (the ODT legs check that).
 export function bandStrokeCm(a: Record<string, unknown> | undefined): number {
   if (!a || a.wrap !== 'topBottom' || !a.strokeColor || a.wrapFromPage || a.wrapFromBody || typeof a.anchorPage === 'number' || (isShapeKind(a.shapeKind) && isLineKind(a.shapeKind))) return 0;
-  const pt = typeof a.strokeWidthPt === 'number' && a.strokeWidthPt > 0 ? a.strokeWidthPt : 1;
+  const pt = typeof a.strokeWidthPt === 'number' ? a.strokeWidthPt : 1;
   return Math.ceil((pt / 2) * (2.54 / 72) * 1000) / 1000;
 }
 
@@ -69,7 +72,7 @@ function sideStrokeGap(a: Record<string, unknown>): WrapGap {
   const g = wrapGap(a.wrapDist);
   const drawn = (isShapeKind(a.shapeKind) && a.shapeKind !== 'textbox' && !isLineKind(a.shapeKind)) || (typeof a.shapePath === 'string' && !!a.shapePath);
   if (!drawn || !a.strokeColor) return g;
-  const half = ((typeof a.strokeWidthPt === 'number' && a.strokeWidthPt > 0 ? a.strokeWidthPt : 1) / 2) * (2.54 / 72);
+  const half = ((typeof a.strokeWidthPt === 'number' ? a.strokeWidthPt : 1) / 2) * (2.54 / 72);
   return { top: g.top + half, right: g.right + half, bottom: g.bottom + half, left: g.left + half };
 }
 
@@ -495,7 +498,7 @@ export const TextBox = Node.create({
       // either of them stays bare.
       fill && !isDrawnShape(a) ? `background:${fillCss(a, fill)}` : '',
       stroke && !isDrawnShape(a)
-        ? `border:${a.strokeWidthPt * PX_PER_PT}px ${dashBorder(a.strokeDash)} ${stroke}` : '',
+        ? `border:${strokePx(a.strokeWidthPt)}px ${dashBorder(a.strokeDash)} ${stroke}` : '',
       a.shapeKind !== 'textbox' ? `border-radius:${shapeRadius(a.shapeKind, a.width || DEFAULT_WIDTH_PX, a.height || DEFAULT_HEIGHT_PX)}` : '',
       a.rotation ? `transform:rotate(${a.rotation}deg)` : '',
       a.shadow ? (isDrawnShape(a) ? `filter:${shadowCss(a.shadow, a.rotation)}` : `box-shadow:${pictureShadowCss(a.shadow, a.rotation)}`) : '',
@@ -1045,7 +1048,7 @@ class TextBoxView {
     // Plain black is an automatic line, which the allBlack theme draws light (editor.css).
     this.rotor.toggleAttribute('data-auto-line', strokeColor === '#000000');
     this.rotor.style.border = !poly && !line && strokeColor
-      ? `${a.strokeWidthPt * PX_PER_PT}px ${dashBorder(a.strokeDash)} ${strokeColor}`
+      ? `${strokePx(a.strokeWidthPt)}px ${dashBorder(a.strokeDash)} ${strokeColor}`
       : 'none';
     this.rotor.style.borderRadius = shapeRadius(a.shapeKind, a.width || DEFAULT_WIDTH_PX, a.height || DEFAULT_HEIGHT_PX);
     this.rotor.style.transform = `translate(-50%, -50%) rotate(${a.rotation}deg)`;
@@ -1089,7 +1092,7 @@ class TextBoxView {
     const a = this.attrs();
     const w = a.width ?? DEFAULT_WIDTH_PX;
     const h = a.height ?? DEFAULT_LINE_HEIGHT_PX;
-    const stroke = a.strokeWidthPt * PX_PER_PT;
+    const stroke = strokePx(a.strokeWidthPt);
     const headLen = arrowHeadPx(a.strokeWidthPt);
     // An outline's heads ride the same real-pixel layer, over the stretched outline.
     const paths = linePaths(a.shapeKind, w, h, a.flipV, headLen, a.flipH)
@@ -1187,8 +1190,8 @@ class TextBoxView {
       p.setAttribute('fill', l.fill);
       if (a.fillOpacity != null) p.setAttribute('fill-opacity', String(a.fillOpacity)); else p.removeAttribute('fill-opacity');
       p.setAttribute('stroke', l.stroke);
-      p.setAttribute('stroke-width', String(a.strokeWidthPt * PX_PER_PT));
-      const dashes = dashArray(a.strokeDash, a.strokeWidthPt * PX_PER_PT);
+      p.setAttribute('stroke-width', String(strokePx(a.strokeWidthPt)));
+      const dashes = dashArray(a.strokeDash, strokePx(a.strokeWidthPt));
       if (dashes) p.setAttribute('stroke-dasharray', dashes); else p.removeAttribute('stroke-dasharray');
     });
     paths.slice(layers.length).forEach((p) => p.remove());

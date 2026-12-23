@@ -1551,7 +1551,7 @@ function textBoxDescriptor(node: TiptapNode): TextBoxExport {
     href: frameHref(node),
     fill: typeof a.fillColor === 'string' && a.fillColor ? a.fillColor : null,
     stroke: typeof a.strokeColor === 'string' && a.strokeColor ? a.strokeColor : null,
-    strokeWidthPt: typeof a.strokeWidthPt === 'number' && a.strokeWidthPt > 0 ? a.strokeWidthPt : 1,
+    strokeWidthPt: typeof a.strokeWidthPt === 'number' ? Math.max(0, a.strokeWidthPt) : 1,
     strokeDash: asStrokeDash(a.strokeDash),
     gradient: asFillGradient(a.fillGradient),
     shadow: asShapeShadow(a.shadow),
@@ -6566,7 +6566,7 @@ function textBoxGraphicStyle(box: TextBoxExport, index: number): string {
     ? (warp.outline ? `draw:stroke="solid" svg:stroke-color="${warp.outline.color}" svg:stroke-width="${r3(warp.outline.widthPt)}pt"` : 'draw:stroke="none"')
     : isFrame
     ? (box.stroke
-      ? `fo:border="${r3(box.strokeWidthPt)}pt ${box.strokeDash === 'dashDot' ? 'dash-dot' : dashBorder(box.strokeDash)} ${normalizeColor(box.stroke) ?? '#000000'}"`
+      ? `fo:border="${r3(box.strokeWidthPt || 0.05)}pt ${box.strokeDash === 'dashDot' ? 'dash-dot' : dashBorder(box.strokeDash)} ${normalizeColor(box.stroke) ?? '#000000'}"`
       : 'fo:border="none"')
     : (box.stroke
       ? `draw:stroke="${box.strokeDash ? `dash" draw:stroke-dash="${ODF_DASH[box.strokeDash].name}` : 'solid'}" svg:stroke-color="${normalizeColor(box.stroke) ?? '#000000'}" svg:stroke-width="${r3(box.strokeWidthPt)}pt"`

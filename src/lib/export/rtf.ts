@@ -495,7 +495,7 @@ class RtfWriter {
       else props += sp('fFilled', 0);
       if (typeof a.fillOpacity === 'number' && a.fillOpacity < 1) props += sp('fillOpacity', Math.round(Math.max(0, a.fillOpacity) * 65536));
       if (typeof a.strokeColor === 'string' && a.strokeColor) {
-        props += sp('lineColor', bgr(a.strokeColor)) + sp('lineWidth', Math.round((typeof a.strokeWidthPt === 'number' && a.strokeWidthPt > 0 ? a.strokeWidthPt : 1) * 12700));
+        props += sp('lineColor', bgr(a.strokeColor)) + sp('lineWidth', Math.round((typeof a.strokeWidthPt === 'number' ? a.strokeWidthPt : 1) * 12700));
         const dash = ({ dot: 2, dash: 1, dashDot: 3 } as Record<string, number>)[String(a.strokeDash)];
         if (dash) props += sp('lineDashing', dash);
         const heads = boxHeads(kind, a.arrowHeads as PathHeads | null, path);
