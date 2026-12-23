@@ -274,11 +274,12 @@ describe('the notes sync after typing', () => {
 
   // Every DOCX counts its notes from the same id, so two files share them.
   for (const kind of ['footnote', 'endnote']) {
-    const file = async (tag: string) => {
+    const file = async (tag: string, refs = false) => {
+      const see = refs ? [{ type: 'crossRef', attrs: { name: 'x0', kind: 'note', text: '1' } }] : [];
       const mark = (n: number) => ({ type: 'noteRef', attrs: { id: `x${n}`, kind } });
       const content = [
-        ...[0, 1].map((n) => ({ type: 'paragraph', content: [{ type: 'text', text: `${tag} body${n}` }, mark(n), { type: 'text', text: ' end' }] })),
-        { type: 'noteSection', content: [0, 1].map((n) => ({ type: 'note', attrs: { id: `x${n}`, kind }, content: [{ type: 'text', text: `${tag} note${n}` }] })) },
+        ...[0, 1].map((n) => ({ type: 'paragraph', content: [{ type: 'text', text: `${tag} body${n}` }, mark(n), { type: 'text', text: ' end' }, ...see] })),
+        { type: 'noteSection', content: [0, 1].map((n) => ({ type: 'note', attrs: { id: `x${n}`, kind }, content: [{ type: 'text', text: `${tag} note${n}` }, ...(n ? see : [])] })) },
       ];
       return new Editor({ element: document.createElement('div'), extensions, content: importDocx(await buildDocx({ type: 'doc', content } as never)).content as never });
     };
@@ -315,6 +316,40 @@ describe('the notes sync after typing', () => {
       b.view.pasteHTML(all.html, new Event('paste') as ClipboardEvent);
       expect(pairs(b)).toEqual(A);
       expect(notes(b).notes).toHaveLength(2);
+      a.destroy();
+      b.destroy();
+    });
+
+    it(`a reference copied with its ${kind} follows it to its new id`, async () => {
+      const [a, b] = [await file('A', true), await file('B', true)];
+      // Each reference by the text before it, with the text of the note it names.
+      const named = (editor: Editor) => {
+        const out: string[] = [];
+        editor.state.doc.descendants((n, _pos, parent) => {
+          if (n.type.name !== 'crossRef') return;
+          const to: string[] = [];
+          editor.state.doc.descendants((m) => { if (m.type.name === 'note' && m.attrs.id === n.attrs.name) to.push(m.textContent.slice(0, 7)); });
+          out.push(`${parent!.textContent.slice(0, 7)}>${to.join('+')}`);
+        });
+        return out;
+      };
+      const own = (t: string) => ({ body: [`${t} body0>${t} note0`, `${t} body1>${t} note0`], note: [`${t} note1>${t} note0`] });
+      const [A, B] = [own('A'), own('B')];
+      expect(named(b)).toEqual([...B.body, ...B.note]);
+      const all = clip(a, 0, a.state.doc.content.size);
+      const entry = withNoteBodies(a.state.doc.slice(0, a.state.doc.content.size - a.state.doc.lastChild!.nodeSize), a.state.doc).content.toJSON();
+      const ways: ((e: Editor) => unknown)[] = [
+        (e) => paste(e, 1, all),
+        (e) => { e.commands.setTextSelection(1); return e.commands.insertAutoText({ name: 'n', shortcut: '', content: entry }); },
+        (e) => e.commands.insertContentAt(0, insertableBlocks(a.getJSON().content as never, null) as never),
+      ];
+      for (const way of ways) {
+        const before = b.getJSON();
+        way(b);
+        expect(named(b)).toEqual([...A.body, ...B.body, ...A.note, ...B.note]);
+        b.commands.undo();
+        expect(b.getJSON()).toEqual(before);
+      }
       a.destroy();
       b.destroy();
     });

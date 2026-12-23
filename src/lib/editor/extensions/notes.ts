@@ -594,11 +594,13 @@ export const Notes = Extension.create<NotesOptions>({
           }
           let out: Transaction | null = null;
           let state = newState;
+          let added = addedRanges(trs);
           for (let pass = 0; pass < 6; pass++) {
-            const fix = syncStructure(state) ?? syncNumbers(state, getSettings()) ?? stripAnchorMarks(state);
+            const fix = syncStructure(state, added) ?? syncNumbers(state, getSettings()) ?? stripAnchorMarks(state);
             if (!fix) break;
             out ??= newState.tr;
             for (const step of fix.steps) out.step(step);
+            added = added.map((r) => ({ from: fix.mapping.map(r.from, 1), to: fix.mapping.map(r.to, -1) }));
             state = EditorState.create({ schema: newState.schema, doc: out.doc });
           }
           if (!out && !findNoteSection(newState.doc) && !collectNoteRefs(newState.doc).length) noteless.add(newState.doc);
@@ -620,6 +622,17 @@ function bringsNotes(step: Step): boolean {
     return found;
   }
   return !(step instanceof AddMarkStep || step instanceof RemoveMarkStep || step instanceof AttrStep);
+}
+
+// Where the transactions put content in, as positions of the document they lead to.
+type Range = { from: number; to: number };
+function addedRanges(trs: readonly Transaction[]): Range[] {
+  let out: Range[] = [];
+  for (const map of trs.flatMap((tr) => tr.mapping.maps)) {
+    out = out.map((r) => ({ from: map.map(r.from, 1), to: map.map(r.to, -1) }));
+    map.forEach((_from, _to, from, to) => { out.push({ from, to }); });
+  }
+  return out.filter((r) => r.to > r.from);
 }
 
 // The anchor takes no format marks: ODF's text:note-citation is bare text, so none could be
@@ -654,7 +667,7 @@ function clampToSide(state: EditorState): Transaction | null {
 // already satisfies that, so the pass converges after one repair. The repair rides the
 // history event of the change it follows (undo replays both; kept out, a later undo
 // lands on positions the repair moved).
-function syncStructure(state: EditorState): Transaction | null {
+function syncStructure(state: EditorState, added: Range[]): Transaction | null {
   const noteType = state.schema.nodes.note;
   const sectionType = state.schema.nodes.noteSection;
   if (!noteType || !sectionType) return null;
@@ -707,6 +720,8 @@ function syncStructure(state: EditorState): Transaction | null {
       pasted.set(ref.pos, notesFromJson(state, String(body)));
     } else held.add(ref.id);
   }
+  // Old id → fresh one, for the references that came in with the anchor.
+  const renamed = new Map<string, string>();
   for (const ref of refs) {
     const brought = pasted.get(ref.pos);
     // The same id twice means an anchor was copied: the copy earns its own note, a
@@ -715,6 +730,7 @@ function syncStructure(state: EditorState): Transaction | null {
       const source = brought ?? existing.get(ref.id);
       const id = newNoteId();
       reIds.push({ pos: ref.pos, id });
+      if (brought) renamed.set(ref.id, id);
       for (const p of source ?? [null]) wanted.push(noteType.create({ ...(p?.attrs ?? {}), id, kind: ref.kind }, p?.content));
       used.add(id);
       continue;
@@ -725,12 +741,32 @@ function syncStructure(state: EditorState): Transaction | null {
     used.add(ref.id);
   }
 
+  const refIds: { pos: number; id: string }[] = [];
+  if (renamed.size) {
+    const fresh = (n: PMNode) => (n.type.name === 'crossRef' && n.attrs.kind === 'note' ? renamed.get(String(n.attrs.name)) : undefined);
+    for (const { from, to } of added) {
+      state.doc.nodesBetween(from, to, (n, pos) => {
+        const id = pos >= from && pos < (section?.pos ?? Infinity) && fresh(n);
+        if (id) refIds.push({ pos, id });
+      });
+    }
+    const here = new Set(section?.node.children);
+    wanted.forEach((n, i) => {
+      if (here.has(n)) return;
+      wanted[i] = n.copy(mapInline(new Slice(n.content, 0, 0), (c) => {
+        const id = fresh(c);
+        return id ? c.type.create({ ...c.attrs, name: id }, null, c.marks) : c;
+      }).content);
+    });
+  }
+
   const current = section?.node.children ?? [];
   const sameOrder = current.length === wanted.length && current.every((n, i) => n === wanted[i]);
   if (sameOrder && !reIds.length && !carried.length) return null;
 
   const tr = state.tr;
   for (const fix of reIds) tr.setNodeAttribute(fix.pos, 'id', fix.id);
+  for (const fix of refIds) tr.setNodeAttribute(fix.pos, 'name', fix.id);
   for (const pos of carried) tr.setNodeAttribute(pos, 'body', null);
   if (!sameOrder) {
     if (!wanted.length && section) tr.delete(section.pos, section.pos + section.node.nodeSize);
