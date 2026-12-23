@@ -1079,7 +1079,7 @@ function weightsFromRow(row: Json): (number | null)[] {
 // breaks the paragraph open around it, so the text after the box would print as a
 // paragraph of its own. Give each box a paragraph of its own first — the split then
 // leaves the box a block between two whole paragraphs, which is how it prints. A stand-in
-// (`BOX_SPOT`) keeps its place in the line, where a wrapped box goes back (`placeFrames`).
+// (`BOX_SPOT`) keeps its place in the line, where the box goes back (`placeFrames`).
 export function hoistTextBoxes(json: Json): Json {
   const walk = (node: Json): Json => {
     if (!node?.content?.length) return node;
@@ -1114,7 +1114,7 @@ function bakeStyleHidden(n: Json): Json {
   return n.content ? { ...n, content: n.content.map(bakeStyleHidden) } : n;
 }
 
-// `spots` keeps each wrapped box's stand-in, for `placeFrames` to take.
+// `spots` keeps each box's stand-in, for `placeFrames` to take.
 export function buildBodyHtml(json: Json, sheet: StyleSheet = styleSheet(), spots = false): string {
   const host = document.createElement('div');
   // A group prints as its members placed on their own, as the static page has no group view.
@@ -1164,7 +1164,7 @@ export function buildBodyHtml(json: Json, sheet: StyleSheet = styleSheet(), spot
   host.querySelectorAll('p, h1, h2, h3, h4, h5').forEach((el) => {
     if (!el.firstChild) el.appendChild(document.createElement('br'));
   });
-  dropBoxSpots(host, spots);
+  if (!spots) dropBoxSpots(host);
   printTargets(host);
   return host.innerHTML;
 }
@@ -1200,8 +1200,7 @@ function drawnShapes(host: HTMLElement): void {
   if (live.length !== boxes.length) return;
   boxes.forEach((box, i) => {
     const layers = Array.from(live[i].querySelectorAll(':scope > .textbox-rotor > :is(.textbox-outline, .textbox-line, .textbox-warp)'));
-    if (!layers.length) return;
-    box.style.position ||= 'relative';
+    if (layers.length) box.style.position ||= 'relative';
     // A line has no text and is no higher than it is drawn.
     if (live[i].classList.contains('textbox-is-line')) {
       box.replaceChildren();
@@ -1214,8 +1213,14 @@ function drawnShapes(host: HTMLElement): void {
     if (rotor && content?.style.padding) {
       const r = rotor.getBoundingClientRect(), c = content.getBoundingClientRect(), k = r.width / (rotor.offsetWidth || r.width) || 1;
       const cs = getComputedStyle(content);
-      const side = (outer: number, inner: number, pad: string) => `${Math.max(0, Math.round(Math.abs(inner - outer) / k + parseFloat(pad)))}px`;
+      const side = (outer: number, inner: number, pad: string) => `${Math.max(0, Math.round(Math.abs(inner - outer) / k - rotor.clientLeft + parseFloat(pad)))}px`;
       box.style.padding = [side(r.top, c.top, cs.paddingTop), side(r.right, c.right, cs.paddingRight), side(r.bottom, c.bottom, cs.paddingBottom), side(r.left, c.left, cs.paddingLeft)].join(' ');
+    }
+    // Vertical text runs down the height its box has on the page.
+    if (rotor && content?.style.writingMode) {
+      box.style.writingMode = content.style.writingMode;
+      box.style.boxSizing = 'border-box';
+      box.style.height = `${rotor.offsetHeight}px`;
     }
     if (layers.some((l) => l.classList.contains('textbox-warp'))) {
       for (const c of Array.from(box.children) as HTMLElement[]) c.style.opacity = '0';

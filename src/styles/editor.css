@@ -1089,6 +1089,9 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
 .paper .tiptap .textbox-content {
   cursor: text;
   position: relative;
+}
+/* `.print-frame` holds a box on the vector PDF's page (export/printPlaces.ts). */
+.paper .tiptap :is(.textbox-content, .print-frame > [data-textbox]) {
   /* A frame's paragraphs take nothing from the one holding it, as in both word
      processors: CSS would hand a centred or bold anchor's look to every one of them. */
   text-align: start;
@@ -1099,13 +1102,14 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
   text-transform: none;
   letter-spacing: normal;
 }
-.paper .tiptap .textbox-content > :first-child {
+.paper .tiptap .textbox-content > :first-child,
+.paper .tiptap .print-frame > [data-textbox] > :is(:first-child, .textbox-outline + *) {
   margin-top: 0;
   padding-top: 0;
 }
 /* A box grows to its last line, not past that block's space below, which a block's own
    spacing doesn't change (probed: LibreOffice frames and shapes alike). */
-.paper .tiptap .textbox-content > :last-child {
+.paper .tiptap :is(.textbox-content, .print-frame > [data-textbox]) > :last-child {
   margin-bottom: 0 !important;
 }
 
