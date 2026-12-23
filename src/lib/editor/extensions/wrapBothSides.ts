@@ -19,8 +19,9 @@ export const MIN_SIDE = 96;
 export interface Hole { left: number; right: number; top: number; bottom: number }
 /** A block's words on one endless line, in px: each one's start and end there, and the count of
  *  spaces after it that a justified line stretches, `inner` that of the non-breaking ones in
- *  it, stretched too; `ends`, whether a manual break follows. */
-export interface LineWords { start: number[]; end: number[]; blanks: number[]; inner: number[]; ends: boolean[]; height: number[] }
+ *  it, stretched too; `ends`, whether a manual break follows; `rise` and `drop`, how far a line
+ *  holding it reaches above and below the baseline. */
+export interface LineWords { start: number[]; end: number[]; blanks: number[]; inner: number[]; ends: boolean[]; rise: number[]; drop: number[] }
 export interface LineBox { left: number; right: number; first: number; top: number; align: 'left' | 'right' | 'center' | 'justify'; slack: number }
 /** One stretch of a line: words `from`…`to`, starting at `x`, their spaces widened by `stretch`. */
 export interface Piece { from: number; to: number; x: number; stretch: number; line: number }
@@ -32,6 +33,8 @@ const spacesIn = (w: LineWords, from: number, to: number): number => {
   return n;
 };
 
+const lineHeight = (w: LineWords, from: number, to: number): number => Math.max(...w.rise.slice(from, to)) + Math.max(...w.drop.slice(from, to));
+
 /** Sets words into lines round the holes. Null where a word fits beside none of them;
  *  `besides`, whether any line met a hole; it stops at the first line below them all,
  *  unless the alignment needs every line. */
@@ -41,9 +44,9 @@ export function linesAround(w: LineWords, box: LineBox, holes: Hole[]): { pieces
   let k = 0, y = box.top, line = 0, beside = false;
   while (k < n) {
     if (!all && !holes.some((h) => h.bottom > y + 0.5)) break;
-    let high = w.height[k], placed: Piece[] = [], next = k;
+    let high = lineHeight(w, k, k + 1), placed: Piece[] = [], next = k;
     // A line as tall as its tallest word may reach a hole the first word's line did not.
-    for (let tries = 0; tries < 3; tries++) {
+    for (;;) {
       const left = line ? box.left : box.first;
       let free: [number, number][] = [[left, box.right]];
       for (const h of holes) {
@@ -65,14 +68,15 @@ export function linesAround(w: LineWords, box: LineBox, holes: Hole[]): { pieces
         placed.push({ from: a, to: next - 1, x, stretch: full ? room / blanks : 0, line });
       }
       if (free.length !== 1 || free[0][0] > left || free[0][1] < box.right) beside = true;
-      const tall = Math.max(high, ...w.height.slice(k, next));
-      if (tall === high) break;
+      const tall = next > k ? lineHeight(w, k, next) : 0;
+      if (tall <= high) break;
       high = tall;
     }
     if (next === k) return null;
     pieces.push(...placed);
+    // The hole may have sent the tall word on to the next line: this one is as high as what it holds.
+    y += lineHeight(w, k, next);
     k = next;
-    y += high;
     line++;
   }
   return { pieces, bottom: y, done: k, beside };
@@ -131,6 +135,29 @@ function elementAt(view: EditorView, pos: number, side: -1 | 1): Element {
   return node.nodeType === 3 ? node.parentElement! : (node as Element);
 }
 
+// How far a line of the block that holds the text of `el` reaches above and below its baseline,
+// measured: with two fonts or sizes in it that is more than either's line height.
+const reaches = new Map<string, [number, number]>();
+const FONT = ['fontFamily', 'fontSize', 'fontWeight', 'fontStyle', 'fontStretch', 'lineHeight', 'verticalAlign'] as const;
+function reachOf(block: Element, el: Element): [number, number] {
+  const looks = [getComputedStyle(block), getComputedStyle(el)].map((cs) => FONT.map((k) => cs[k]));
+  const key = looks.join('|');
+  let got = reaches.get(key);
+  if (!got) {
+    const [line, text, mark] = ['div', 'span', 'span'].map((tag) => document.createElement(tag));
+    [line, text].forEach((e, i) => FONT.forEach((k, j) => { e.style[k] = looks[i][j]; }));
+    Object.assign(line.style, { position: 'absolute', visibility: 'hidden', whiteSpace: 'pre' });
+    Object.assign(mark.style, { display: 'inline-block', width: '0', height: '0' });
+    text.append('x');
+    line.append(mark, text);
+    document.body.append(line);
+    const box = line.getBoundingClientRect(), base = mark.getBoundingClientRect().bottom;
+    line.remove();
+    reaches.set(key, got = [base - box.top, box.bottom - base]);
+  }
+  return got;
+}
+
 /** The text of a block and where it stands without this extension's gaps. */
 type Flow = { pos: number; node: PmNode; words: Word[]; set: LineWords; box: Omit<LineBox, 'top'>; head: number; foot: number; before: number; height: number } | { stop: true; before: number };
 
@@ -144,9 +171,8 @@ function flowOf(view: EditorView, node: PmNode, pos: number, aligns: Map<Node, s
   const cs = getComputedStyle(el);
   if (!words || !aligns.has(el) || cs.direction === 'rtl' || el.querySelector('.drop-cap')) return { flow: { stop: true, before }, bottom: r.bottom };
   const px = (k: keyof CSSStyleDeclaration) => parseFloat(cs[k] as string) || 0;
-  const set: LineWords = { start: [], end: [], blanks: [], inner: [], ends: [], height: [] };
-  const strut = parseFloat(cs.lineHeight) || 0;
-  let whole = true, at = 0, last: DOMRect | null = null, first = 0;
+  const set: LineWords = { start: [], end: [], blanks: [], inner: [], ends: [], rise: [], drop: [] };
+  let whole = 0, at = 0, last: DOMRect | null = null, first = 0;
   for (const [i, w] of words.entries()) {
     const rects = rectOf(view, w.from, w.to);
     if (!rects.length) return { flow: { stop: true, before }, bottom: r.bottom };
@@ -163,14 +189,16 @@ function flowOf(view: EditorView, node: PmNode, pos: number, aligns: Map<Node, s
     set.inner.push(w.inner);
     set.ends.push(w.ends);
     // Each part of a word in several sizes counts for its line's height.
-    let high = strut;
+    let rise = 0, drop = 0;
     node.nodesBetween(w.from - pos - 1, w.to - pos - 1, (part, o) => {
-      const cut = Math.min(w.to, pos + 1 + o + part.nodeSize);
-      high = Math.max(high, parseFloat(getComputedStyle(elementAt(view, cut, -1)).lineHeight) || a.height / scale);
+      const [up, down] = reachOf(el, elementAt(view, Math.min(w.to, pos + 1 + o + part.nodeSize), -1));
+      rise = Math.max(rise, up);
+      drop = Math.max(drop, down);
       return false;
     });
-    set.height.push(high);
-    if (rects.some((x) => x.left % 1 > 0.01)) whole = false;
+    set.rise.push(rise);
+    set.drop.push(drop);
+    if (Math.abs(a.width / scale - Math.round(a.width / scale)) < 0.005) whole++;
     // The word after a broken one is measured from the words' sum.
     last = split ? new DOMRect(1e6, z.top, 0, z.height) : new DOMRect(a.left, a.top, width * scale, a.height);
   }
@@ -179,9 +207,10 @@ function flowOf(view: EditorView, node: PmNode, pos: number, aligns: Map<Node, s
   const x = (r.left - view.dom.getBoundingClientRect().left) / scale;
   const left = x + px('paddingLeft') + px('borderLeftWidth');
   return {
-    // WebKit gives a text's rects in whole pixels, up to one off at either end.
+    // WebKit gives a text's rects in whole pixels, up to one off at either end, but for the
+    // ends of a run: told by the widths, since they count from the block's own edge.
     flow: { pos, node, words, set, before, height: r.height / scale, head: px('paddingTop') + px('borderTopWidth'), foot: px('paddingBottom') + px('borderBottomWidth'),
-      box: { left, right: x + r.width / scale - px('paddingRight') - px('borderRightWidth'), first: align === 'left' || align === 'justify' ? x + first : left + px('textIndent'), align, slack: whole ? 1.5 : 0.5 } },
+      box: { left, right: x + r.width / scale - px('paddingRight') - px('borderRightWidth'), first: align === 'left' || align === 'justify' ? x + first : left + px('textIndent'), align, slack: whole * 4 > words.length ? 1.5 : 0.5 } },
     bottom: r.bottom,
   };
 }
@@ -204,7 +233,7 @@ function gapsOf(flow: Extract<Flow, { set: LineWords }>, pieces: Piece[], out: D
     const to = next?.line === p.line ? next.x : box.right - box.slack;
     const at = words[p.to + 1].from;
     // A line's end is marked for the vector PDF even where nothing is left of it (printWrap.ts).
-    const space = p.stretch && set.blanks[p.to] ? `;--wrap-space:${r2((set.end[p.to] - start[p.to + 1]) / set.blanks[p.to])}px` : '';
+    const space = box.align === 'justify' && set.blanks[p.to] ? `;--wrap-space:${r2((set.end[p.to] - start[p.to + 1]) / set.blanks[p.to])}px` : '';
     if (next?.line !== p.line) out.push(deco(at - 1, at, `margin-right:${r2(Math.max(0, to - used))}px${space}`, 'data-wrap-end'));
     else if (to - used > 0.05) out.push(deco(at - 1, at, `margin-right:${r2(to - used)}px`));
   });
@@ -263,7 +292,8 @@ export function computeWrapBoth(view: EditorView, cache: WrapCache = new WeakMap
   const paper = view.dom.closest('.paper');
   if (!found.length || !paper || isPageless(view)) return [];
   const root = view.dom.getBoundingClientRect();
-  const scale = root.width / ((view.dom as HTMLElement).offsetWidth || 1);
+  // Unrounded, as offsetWidth is not: a page of 793.7px would make every line 0.3px too long.
+  const scale = root.width / (parseFloat(getComputedStyle(view.dom).width) || 1);
   if (!scale) return [];
   const grid = readVerticalMargins(view.dom as HTMLElement).grid;
   const others = Array.from(view.dom.querySelectorAll<HTMLElement>('[style*="float"], .drop-cap')).filter((e) => !e.parentElement!.closest('.textbox-content'));
@@ -425,8 +455,11 @@ function covered(view: EditorView): number[] {
       const walk = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
       while (walk.nextNode()) {
         if (walk.currentNode.parentElement!.closest('.textbox-node, .image-node')) continue;
-        range.selectNodeContents(walk.currentNode);
         // A text's rect is higher than its line, and the space before a gap has no ink.
+        const text = walk.currentNode.nodeValue!, from = text.search(/\S/);
+        if (from < 0) continue;
+        range.setStart(walk.currentNode, from);
+        range.setEnd(walk.currentNode, text.trimEnd().length);
         for (const r of range.getClientRects()) {
           const slip = r.height / 4;
           if (r.width > 2 && r.left < f.right - 2 && r.right > f.left + slip && r.top < f.bottom - slip && r.bottom > f.top + slip) return [pos];
@@ -487,7 +520,7 @@ export const WrapBothSides = Extension.create({
                 drawn = new Map();
                 stopped = new Set();
                 // A font, a style or the zoom may have changed, not only the text.
-                if (!tr.docChanged) cache = new WeakMap();
+                if (!tr.docChanged) { cache = new WeakMap(); reaches.clear(); }
               }
             }
             if (tr.getMeta(pageBreakKey)) placed++;
@@ -525,9 +558,16 @@ export const WrapBothSides = Extension.create({
               if (key === ends) {
                 const over = covered(view);
                 if (!over.length) return;
-                over.forEach((pos) => stopped.add(pos));
+                // The words may have changed unnoticed: measured anew before giving up.
+                cache = new WeakMap();
                 decos = computeWrapBoth(view, cache, stopped);
-              } else if ((drawn.get(key) ?? 0) >= MAX_REDRAWS) {
+                key = keyOf(decos);
+                if (key === ends) {
+                  over.forEach((pos) => stopped.add(pos));
+                  decos = computeWrapBoth(view, cache, stopped);
+                }
+              }
+              if (key !== ends && (drawn.get(key) ?? 0) >= MAX_REDRAWS) {
                 // Whichever of two layouts comes last must not decide: neither does.
                 alternating(view.state.doc, was, decos, stopped).forEach((pos) => stopped.add(pos));
                 decos = computeWrapBoth(view, cache, stopped);
@@ -551,6 +591,7 @@ export const WrapBothSides = Extension.create({
           // A box is fitted to its text after it is drawn, and a frame dragged larger has no
           // transaction yet.
           let sizes: ResizeObserver | null = null;
+          let later: ReturnType<typeof setTimeout> | undefined;
           let watched: HTMLElement[] = [];
           const watch = () => {
             const els = candidates(view.state.doc).map(({ pos }) => view.nodeDOM(pos)).filter((e) => e instanceof HTMLElement);
@@ -564,6 +605,9 @@ export const WrapBothSides = Extension.create({
           view.dom.addEventListener('compositionend', schedule);
           return {
             update() {
+              // Whatever drew last (a mark, a font, a frame set to its place), the lines it left
+              // are looked at once more.
+              if (watched.length) { clearTimeout(later); later = setTimeout(schedule, 200); }
               const now = `${forced}:${placed}`;
               if (now === seen) return;
               seen = now;
@@ -571,6 +615,7 @@ export const WrapBothSides = Extension.create({
               schedule();
             },
             destroy() {
+              clearTimeout(later);
               sizes?.disconnect();
               view.dom.removeEventListener('compositionend', schedule);
               if (rafId !== null) cancelAnimationFrame(rafId);

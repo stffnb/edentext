@@ -290,6 +290,9 @@ export const JustifyShrink = Extension.create({
             try {
               view.state.doc.descendants((node, pos) => {
                 if (!node.isTextblock) return true;
+                // Beside a frame with text on both sides wrapBothSides.ts sets the lines.
+                const dom = view.nodeDOM(pos);
+                if (dom instanceof HTMLElement && dom.querySelector('[data-wrap-gap]')) return false;
                 let hit = cache.get(node);
                 const el = hit?.size == null ? null : view.nodeDOM(pos);
                 if (hit && hit.size !== (el instanceof HTMLElement ? sizeOf(el) : null)) hit = undefined;

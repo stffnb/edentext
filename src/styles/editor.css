@@ -836,7 +836,8 @@
    While they are measured the text runs as if nothing stood in it. */
 .paper .tiptap :is([data-wrap-both], [data-wrap-try]) { shape-outside: inset(0 100% 100% 0) !important; }
 .paper[data-wrap-select] .tiptap [data-wrap-both], .paper[data-wrap-select] .tiptap [data-wrap-both] * { pointer-events: none !important; }
-.paper .tiptap [data-wrap-measure] [data-wrap-gap] { margin: 0 !important; word-spacing: normal !important; }
+.paper .tiptap [data-wrap-measure] [data-wrap-gap] { margin: 0 !important; }
+.paper .tiptap [data-wrap-measure] :is([data-wrap-gap], [style*='word-spacing']) { word-spacing: normal !important; }
 .paper .tiptap :is([data-wrap-measure=''], [data-wrap-flush]:not([data-wrap-measure])) { text-align: left !important; }
 .paper .tiptap [data-wrap-measure] > [data-page-break-spacer] { display: none; }
 /* Firefox justifies a line past the edge by a last space in a span of its own: it gets no width. */
