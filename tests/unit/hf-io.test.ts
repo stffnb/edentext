@@ -358,3 +358,13 @@ describe.each([
     expect(plain(shown())).toEqual(plain(want));
   });
 });
+
+// Paragraph and list styles come before the page layout, with margins of their own.
+it('an ODT watermark spans the text area whatever the styles indent', async () => {
+  const indented = { type: 'bulletList', content: [{ type: 'listItem', content: [p(t('Item'))] }] };
+  const mark = { watermark: { text: 'DRAFT', font: 'Liberation Sans', color: '#c0c0c0', angle: 45, transparency: 50 } };
+  const bytes = await buildOdt(zone({ ...p(t('Body')), attrs: { indent: 2 } }, indented), { ...MARGINS, left: 3.5, right: 2 }, 'portrait', hfOf({ header: zone({ type: 'blockquote', content: [p(t('Head'))] }) } as never),
+    undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, withDocumentMarks(EMPTY_PAGE_DECOR, { default: mark }));
+  const styles = strFromU8(unzipSync(bytes)['styles.xml']);
+  expect(Number(/PowerPlusWaterMarkObject[^>]*svg:width="([\d.]+)cm"/.exec(styles)?.[1])).toBeCloseTo(15.5, 1);
+});

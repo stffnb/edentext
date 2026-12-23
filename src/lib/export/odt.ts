@@ -4820,7 +4820,7 @@ function applyPictureMarkOdf(odtBytes: Uint8Array, pic: PictureMark | null | und
   const stylesBytes = files['styles.xml'];
   if (!stylesBytes) return odtBytes;
   const styles = strFromU8(stylesBytes);
-  const num = (attr: string) => parseFloat(new RegExp(`${attr}="([\\d.]+)cm"`).exec(styles)?.[1] ?? '0');
+  const num = pageLayoutCm(styles);
   const areaH = (num('fo:page-height') || 29.7) - num('fo:margin-top') - num('fo:margin-bottom');
   const pt = (cm: number) => (cm / 2.54) * 72, cm = (v: number) => `${Math.round((v / 72) * 2.54 * 1000) / 1000}cm`;
   const size = pictureMarkSize(pic, pt(Math.max(1, lengthOfPageLayout(styles))), pt(Math.max(1, areaH)));
@@ -4951,13 +4951,16 @@ function applyFoldMarksOdf(odtBytes: Uint8Array, on: boolean): Uint8Array {
   return rezipOdt(files);
 }
 
+// A length of the first page layout, in cm; styles before it carry margins of their own.
+function pageLayoutCm(styles: string): (attr: string) => number {
+  const props = /<style:page-layout-properties\b[^>]*>/.exec(styles)?.[0] ?? '';
+  return (attr) => parseFloat(new RegExp(`${attr}="([\\d.]+)cm"`).exec(props)?.[1] ?? '0');
+}
+
 // The text width the page layout declares, in cm — the watermark spans it, as
 // LibreOffice's does.
 function lengthOfPageLayout(styles: string): number {
-  const num = (attr: string) => {
-    const m = new RegExp(`${attr}="([\\d.]+)cm"`).exec(styles);
-    return m ? parseFloat(m[1]) : 0;
-  };
+  const num = pageLayoutCm(styles);
   const width = num('fo:page-width');
   return width ? width - num('fo:margin-left') - num('fo:margin-right') : 17;
 }
