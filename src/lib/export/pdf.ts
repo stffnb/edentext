@@ -52,6 +52,7 @@ import { drawnZoom } from '../utils/zoom';
 import { bakeFilter, bakeShapeShadow } from '../utils/pictureLook';
 import { withoutGroups } from '../utils/frameGroups';
 import { resolveStyle, styleCss, type StyleSheet } from '../styles/styleSheet';
+import { charStyleProps, listMarkerAttrs } from '../editor/extensions/listMarker';
 import { listStyleAttrs } from '../editor/extensions/listStyle';
 import { renderFormula } from '../editor/extensions/formula';
 import { fitInCell, keepHiddenText, sheetGroups, sheetLayout, type PerSheet } from './printLayout';
@@ -1130,6 +1131,7 @@ export function buildBodyHtml(json: Json, sheet: StyleSheet = styleSheet(), spot
   const shown = hoistTextBoxes(bakeStyleHidden(withoutGroups(json)));
   host.innerHTML = generateHTML(shown, extensions);
   nodeViewLooks(host, PMNode.fromJSON(getSchema(extensions), shown), sheet);
+  markerLooks(host, PMNode.fromJSON(getSchema(extensions), json), sheet);
   // The two empty paragraphs the split above leaves around each box. A blank line the
   // reader wrote sits one further out, so immediate adjacency picks only the artifacts.
   for (const box of Array.from(host.querySelectorAll('div[data-textbox]'))) {
@@ -1202,6 +1204,19 @@ function nodeViewLooks(host: HTMLElement, doc: PMNode, sheet: StyleSheet): void 
   if (headEls.length === heads.length) headEls.forEach((el, i) => { if (heads[i]) el.style.setProperty('--outline-opened', heads[i]); });
   const formulaEls = Array.from(host.querySelectorAll<HTMLElement>('span.formula[data-formula]'));
   if (formulaEls.length === formulas.length) formulaEls.forEach((el, i) => renderFormula(el, formulas[i].attrs));
+}
+
+// Each list label's own look, as the editor's decoration has it (listMarker.ts). Read off the
+// document as it is: a box taken out of its line would count there as a picture.
+function markerLooks(host: HTMLElement, doc: PMNode, sheet: StyleSheet): void {
+  const items = listMarkerAttrs(doc, charStyleProps(sheet), sheet);
+  const els = Array.from(host.querySelectorAll<HTMLElement>('li'));
+  if (els.length !== items.length) return;
+  els.forEach((el, i) => {
+    const { style, class: cls } = items[i].attrs, own = el.getAttribute('style');
+    el.setAttribute('style', own ? `${own};${style}` : style);
+    if (cls) el.classList.add(...cls.split(' '));
+  });
 }
 
 // A shape's outline, a line and WordArt's warped text are SVG layers its node view draws

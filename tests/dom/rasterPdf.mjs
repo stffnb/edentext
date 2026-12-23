@@ -157,6 +157,7 @@ async function vectorHtml(tab) {
 
 // The vector PDF's print page is the document's HTML without node views or decorations, so
 // it takes their looks over: each list's label and start (a named list style's too), each
+// label's own format (level, first portion, paragraph style; in a cell and a box), each
 // formula's MathML and a shape's, a line's and WordArt's drawn layers.
 export async function checkVectorPage({ page: tab, check }) {
   await tab.evaluate(() => {
@@ -164,11 +165,26 @@ export async function checkVectorPage({ page: tab, check }) {
     const t = (s) => ({ type: 'text', text: s });
     const li = (s, sub) => ({ type: 'listItem', content: [{ type: 'paragraph', content: [t(s)] }, ...(sub ? [sub] : [])] });
     const box = (attrs, text) => ({ type: 'textBox', attrs: { width: 160, height: 80, ...attrs }, content: [{ type: 'paragraph', content: text ? [t(text)] : [] }] });
+    const run = (s, ...marks) => ({ type: 'text', text: s, marks });
+    const look = (attrs) => ({ type: 'textStyle', attrs });
+    const item = (content, type = 'paragraph', attrs = {}) => ({ type: 'listItem', content: [{ type, attrs, content }] });
+    const own = { fontFamily: 'Liberation Mono', fontWeight: 'bold', fontStyle: 'italic', fontSize: '20pt', color: '#c00000' };
+    const labelled = [
+      { type: 'orderedList', attrs: { markerFormat: own }, content: [item([t('level')]), item([t('centred')], 'paragraph', { textAlign: 'center' }),
+        { type: 'listItem', content: [{ type: 'paragraph', content: [t('outer')] }, { type: 'orderedList', content: [item([t('plain sub')])] }] }] },
+      { type: 'orderedList', attrs: { markerFormat: { fontFamily: 'Liberation Mono' } }, content: [item([t('font')])] },
+      { type: 'bulletList', content: [item([run('portion', { type: 'bold' }, look({ fontSize: '18pt', color: '#0000c0' })), t(' plain')]), item([]),
+        item([run('named', { type: 'charStyle', attrs: { name: 'Strong Emphasis' } })]), item([t('heading')], 'heading', { level: 1 })] },
+    ];
+    const boxed = { type: 'bulletList', content: [item([box({}, 'in line'), run('after a box', { type: 'italic' })])] };
     ed.commands.setContent({ type: 'doc', content: [
       { type: 'paragraph', content: [t('Formulas '), { type: 'formula', attrs: { latex: '\\frac{a+b}{c}' } }, t(' and '), { type: 'formula', attrs: { latex: '\\sqrt[3]{x^2}' } }] },
       { type: 'orderedList', attrs: { listStyleName: 'Outline I.A.1' }, content: [li('first', { type: 'orderedList', content: [li('sub')] }), li('second')] },
       { type: 'orderedList', attrs: { start: 4 }, content: [li('four')] },
       { type: 'paragraph', content: [box({ shapeKind: 'triangle', fillColor: '#ff0000' }, 'Tri'), box({ textWarp: 'textArchUp' }, 'Arch'), box({ shapeKind: 'line', height: 2, strokeColor: '#0000ff' })] },
+      ...labelled, boxed,
+      { type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: labelled }] }] },
+      { type: 'paragraph', content: [{ type: 'textBox', attrs: { width: 300, height: 200 }, content: labelled }] },
     ] });
   });
   await settle(tab, true);
@@ -176,6 +192,10 @@ export async function checkVectorPage({ page: tab, check }) {
   const live = await tab.evaluate(() => {
     window.__looks = (root, boxes) => ({
       lists: [...root.querySelectorAll('ol, ul')].map((l) => `${l.getAttribute('data-eff-list-style')}@${l.getAttribute('start') ?? ''}`),
+      labels: [...root.querySelectorAll('li > :is(p, h1)')].map((b) => {
+        const c = b.ownerDocument.defaultView.getComputedStyle(b, '::before');
+        return [b.textContent, c.fontFamily, c.fontWeight, c.fontStyle, c.fontSize, c.color, c.float, c.lineHeight].join('|');
+      }),
       formulas: [...root.querySelectorAll('.formula')].map((f) => Math.round(f.getBoundingClientRect().width)),
       layers: [...root.querySelectorAll(boxes)].map((b) => b.querySelectorAll('.textbox-outline, .textbox-line, .textbox-warp').length),
     });
@@ -201,9 +221,12 @@ export async function checkVectorPage({ page: tab, check }) {
   });
   check(JSON.stringify(printed.lists) === JSON.stringify(live.lists),
     `the vector PDF numbers each list as the page does (${JSON.stringify({ live: live.lists, printed: printed.lists })})`);
+  const apart = live.labels.flatMap((l, i) => (l === printed.labels[i] ? [] : [[l, printed.labels[i]]]));
+  check(live.labels.length === 32 && printed.labels.length === live.labels.length && !apart.length,
+    `the vector PDF draws each list label in its own format as the page does (${live.labels.length} labels, apart: ${JSON.stringify(apart.slice(0, 4))})`);
   check(!printed.latex && printed.formulas.length === live.formulas.length && printed.formulas.every((w, i) => Math.abs(w - live.formulas[i]) <= 3),
     `the vector PDF typesets each formula as the page does (${JSON.stringify({ live: live.formulas, printed: printed.formulas, latex: printed.latex })})`);
-  check(live.layers.join() === '1,1,1' && printed.layers.join() === live.layers.join(),
+  check(live.layers.slice(0, 3).join() === '1,1,1' && printed.layers.join() === live.layers.join(),
     `the vector PDF draws a shape's outline, a line and WordArt (${JSON.stringify({ live: live.layers, printed: printed.layers })})`);
 }
 

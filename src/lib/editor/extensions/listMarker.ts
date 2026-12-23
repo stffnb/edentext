@@ -166,7 +166,13 @@ function markerStyle(format: MarkerFormat | null): string {
 }
 
 export function listMarkerDecos(doc: ProseMirrorNode, charProps?: CharStyleProps, sheet?: StyleSheet): DecorationSet {
-  const decos: Decoration[] = [];
+  return DecorationSet.create(doc, listMarkerAttrs(doc, charProps, sheet).map(({ pos, node, attrs }) => Decoration.node(pos, pos + node.nodeSize, attrs)));
+}
+
+/** What `listMarkerDecos` puts on each list item, in document order (the static print page
+ *  applies the same). */
+export function listMarkerAttrs(doc: ProseMirrorNode, charProps?: CharStyleProps, sheet?: StyleSheet): { pos: number; node: ProseMirrorNode; attrs: Record<string, string> }[] {
+  const items: { pos: number; node: ProseMirrorNode; attrs: Record<string, string> }[] = [];
   // Each list's named style and depth, as listStyle.ts resolves them: the outermost list's
   // style, one level per list nested in an item.
   const lists = new Map<number, { style: ListStyle | null; depth: number }>();
@@ -193,9 +199,9 @@ export function listMarkerDecos(doc: ProseMirrorNode, charProps?: CharStyleProps
       if ((c.type.name === 'image' || c.type.name === 'textBox' || c.type.name === 'frameGroup') && (c.attrs.wrap ?? 'inline') === 'inline') framed = true;
     });
     const cls = [own?.fontSize && 'marker-sized', own?.fontFamily && 'marker-font', framed && 'marker-inline'].filter(Boolean).join(' ');
-    decos.push(Decoration.node(pos, pos + node.nodeSize, { style: markerStyle(format), ...(cls ? { class: cls } : {}) }));
+    items.push({ pos, node, attrs: { style: markerStyle(format), ...(cls ? { class: cls } : {}) } });
   });
-  return DecorationSet.create(doc, decos);
+  return items;
 }
 
 // Set on the transaction Editor.svelte's stylesheet effect dispatches: an edited registry
