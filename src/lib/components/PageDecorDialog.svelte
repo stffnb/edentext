@@ -246,7 +246,7 @@
     </fieldset>
 
     <div class="actions">
-      <button class="reset" onclick={() => { setBorder(null); decor = { ...EMPTY_PAGE_DECOR }; }}>{t().pageDecor.clear}</button>
+      <button class="reset" onclick={() => { setBorder(null); setMark(null); decor = { ...EMPTY_PAGE_DECOR }; }}>{t().pageDecor.clear}</button>
       <span class="spacer"></span>
       <button class="primary" onclick={() => (open = false)}>{t().common.close}</button>
     </div>
