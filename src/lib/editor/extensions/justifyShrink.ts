@@ -65,7 +65,8 @@ function spaceWidth(el: Element): number {
 }
 
 // A run of a line and the word-spacing it takes, in px: less to shrink, more to spread.
-type Span = [from: number, to: number, px: number];
+// `end` marks the spaces after a line, which take no width in Firefox (editor.css).
+type Span = [from: number, to: number, px: number, end?: boolean];
 type Word = { from: number; to: number; blanks: number };
 
 // The words of a block (runs between plain spaces or after a hyphen between letters, an
@@ -166,6 +167,10 @@ function measureBlock(view: EditorView, node: PmNode, pos: number, el: HTMLEleme
     if (!l.shrink) return;
     const end = k + 1 < lines.length ? lines[k + 1].start - 1 : words.length - 1;
     out.push([words[l.start].from - pos, words[end].to - pos, -Math.round((l.shrink + 0.02) * 100) / 100]);
+    if (k + 1 < lines.length && m.blanks[end]) {
+      const to = words[end].to - pos;
+      out.push([to, to + m.blanks[end], -Math.round((m.spaces[end] / m.blanks[end]) * 100) / 100, true]);
+    }
   });
   return out;
 }
@@ -280,7 +285,7 @@ export const JustifyShrink = Extension.create({
                   if (broken && own && !spans.length) retry = true;
                   else cache.set(node, hit);
                 }
-                for (const [f, t, px] of hit.spans) decos.push(Decoration.inline(pos + f, pos + t, { style: `word-spacing:${px}px` }, { px }));
+                for (const [f, t, px, end] of hit.spans) decos.push(Decoration.inline(pos + f, pos + t, end ? { 'data-line-end': '', style: `--line-space:${px}px` } : { style: `word-spacing:${px}px` }, { px }));
                 return false;
               });
             } catch { return; }

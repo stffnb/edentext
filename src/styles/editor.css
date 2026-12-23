@@ -1345,6 +1345,9 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
      table column's min-content width is still the longest word. */
   overflow-wrap: break-word;
 }
+/* Firefox justifies a line past the margin by a last space in a span of its own
+   (justifyShrink.ts): it gets no width. */
+@supports (-moz-appearance: none) { .paper .tiptap [data-line-end] { word-spacing: var(--line-space); } }
 
 .paper .tiptap :is(h1, h2, h3, h4, h5, h6, h7, h8, h9, h10) {
   /* Neutral base: font, size and margins come from the named paragraph styles
