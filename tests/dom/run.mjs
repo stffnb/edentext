@@ -18,7 +18,7 @@ import { objectsUi, blockSelectUi } from './objectsUi.mjs';
 import { clipboardUi } from './clipboardUi.mjs';
 import { quickPartsUi } from './quickPartsUi.mjs';
 import { sweepValues } from './values.mjs';
-import { checkRasterPdf, checkRtfFormulaPicture, checkVectorDecor, checkVectorFrames, checkVectorNotes, checkVectorPage, checkVectorZones } from './rasterPdf.mjs';
+import { checkRasterPdf, checkRtfFormulaPicture, checkVectorBreaks, checkVectorDecor, checkVectorFrames, checkVectorNotes, checkVectorNumbers, checkVectorPage, checkVectorWidth, checkVectorZones } from './rasterPdf.mjs';
 import { checkColumnFill, checkColumnTables, checkSpanAcrossPages } from './columnFill.mjs';
 import { checkCaretReveal, checkScrollAnchor } from './caretReveal.mjs';
 import { fontFeaturesUi } from './fontFeaturesUi.mjs';
@@ -4418,6 +4418,9 @@ try {
     await checkVectorNotes({ page, check });
     await checkVectorDecor({ page, check });
     await checkVectorZones({ page, check });
+    await checkVectorNumbers({ page, check });
+    await checkVectorWidth({ page, check });
+    await checkVectorBreaks({ page, check });
     // RTF carries a formula's picture for a reader without math (rasterPdf.mjs).
     await page.goto(`http://localhost:${PORT}/`, { waitUntil: 'load' });
     await page.evaluate(() => localStorage.clear());

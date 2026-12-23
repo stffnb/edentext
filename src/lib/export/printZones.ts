@@ -1,19 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
-// Headers and footers of the vector PDF that are more than one plain line. A margin box holds
-// text of one look, so each zone goes as drawn on the page into the page-sized picture of the
-// corner box (printDecor.ts); only what a page field stands in is a margin box, at its place.
+// Headers and footers of the vector PDF. A margin box holds text of one look, so each zone goes
+// as drawn on the page into the page-sized picture of the corner box (printDecor.ts); only what
+// a page field stands in is a margin box, at its place.
 
+import { shownPageNumbers } from '../editor/extensions/pageField';
 import { parseTabStops } from '../editor/extensions/tabStops';
 import { embeddedFonts } from '../fonts/embeddedFonts';
-import { HF_ZONE_KEYS, type HfDistances, type HfDoc, type HfSet, type HfZoneKey } from '../storage/headerFooter';
+import { hfIsEmpty, HF_ZONE_KEYS, type HfDistances, type HfSet, type HfZoneKey } from '../storage/headerFooter';
 import { cmToPx, PX_PER_CM, type PageMargins } from '../storage/pageMargins';
 import { drawnZoom } from '../utils/zoom';
 import { esc } from './reviewPrint';
 import { characters, textNodes } from './printNumbers';
 
 type El = HTMLElement;
-type Json = { type?: string; text?: string; marks?: unknown[]; attrs?: Record<string, unknown> | null; content?: Json[] };
 export type ZoneSection = {
   zones: Pick<HfSet, HfZoneKey | 'differentFirstPage' | 'differentOddEven'>;
   size: { w: number; h: number }; margins: PageMargins; distances: HfDistances;
@@ -24,16 +24,6 @@ type FieldBox = { content: string; align: 'left' | 'center' | 'right'; x: number
 export type DrawnZone = { markup: string; faces: Set<string>; boxes: FieldBox[]; fonts: string[]; reach: number };
 
 const BLOCK = /^(P|H\d+)$/;
-const FIELDS = new Set(['pageNumber', 'pageCount', 'chapterField', 'foreignField', 'docInfoField', 'variableField', 'conditionalText', 'mergeField', 'contentControl']);
-
-// One paragraph of plain text and fields is a single margin box, as far as its look goes.
-function plainZone(doc: HfDoc): boolean {
-  const blocks = ((doc as Json | null)?.content ?? []);
-  if (blocks.length !== 1 || blocks[0].type !== 'paragraph') return !blocks.length;
-  const { attrs, content } = blocks[0];
-  return Object.entries(attrs ?? {}).every(([k, v]) => k === 'textAlign' || k === 'dir' || v == null || v === false)
-    && (content ?? []).every((n) => !n.marks?.length && (n.type === 'text' ? !n.text?.includes('\t') : FIELDS.has(n.type ?? '')));
-}
 
 const shownKeys = (z: ZoneSection['zones']) =>
   HF_ZONE_KEYS.filter((k) => (!k.endsWith('First') || z.differentFirstPage) && (!k.endsWith('Even') || z.differentOddEven));
@@ -131,6 +121,15 @@ function fieldRuns(block: El): Char[][] {
   return runs.filter((r) => r.some((c) => c.field));
 }
 
+// The engine counts sheets: where the pages count otherwise (a restart, roman numbers) each
+// sheet has its label from the page.
+const SHEETS = 'edentext-sheets';
+/** The counter style the page numbers are written in, empty where the sheet's own number will do. */
+export function numberStyle(): string {
+  const { labels } = shownPageNumbers();
+  return labels.every((l, i) => l === String(i + 1)) ? '' : `@counter-style ${SHEETS} { system: fixed 1; symbols: ${labels.map(quoted).join(' ')}; }`;
+}
+
 const quoted = (t: string) => `"${t.replace(/\\/g, '\\5c ').replace(/"/g, '\\22 ')}"`;
 
 function fieldBox(run: Char[], block: El, k: number, corner: DOMRect): { box: FieldBox; hidden: Char[] } {
@@ -158,7 +157,7 @@ function fieldBox(run: Char[], block: El, k: number, corner: DOMRect): { box: Fi
     if (!field) { text += c.ch; continue; }
     if (text) parts.push(quoted(text));
     text = '';
-    parts.push(field.getAttribute('data-page-field') === 'count' ? 'counter(pages)' : 'counter(page)');
+    parts.push(field.getAttribute('data-page-field') === 'count' ? 'counter(pages)' : `counter(page${numberStyle() ? `, ${SHEETS}` : ''})`);
   }
   if (text) parts.push(quoted(text));
   const first = hidden.find((c) => c.field)!, look = getComputedStyle(first.node.parentElement!), r = first.rect;
@@ -192,7 +191,9 @@ async function drawZone(source: El, footer: boolean, s: ZoneSection, labels: (ro
     const k = drawnZoom(zone) || 1;
     const clipped = zone.classList.contains('hf-clipped');
     const box = zone.getBoundingClientRect();
-    const height = clipped ? box.height / k : Math.max(...Array.from(zone.children, (c) => c.getBoundingClientRect().height)) / k;
+    // The room the page keeps for it, the space around its paragraphs included.
+    const kept = document.querySelector<El>(`.hf-measure [data-zone="${source.dataset.zone}"]`);
+    const height = clipped || !kept ? box.height / k : parseFloat(getComputedStyle(kept).height);
     const top = footer ? cmToPx(s.size.h - s.distances.footer) - box.height / k : cmToPx(s.distances.header);
     labels(zone);
     const boxes: FieldBox[] = [], hidden = new Map<Text, Set<number>>();
@@ -274,10 +275,9 @@ async function mixFaces(boxes: FieldBox[]): Promise<string[]> {
 }
 let mixes = 0;
 
-/** Each section's zones as the page shows them, by `section:key`; null where every one is a
- *  plain line. `labels` writes the list and heading numbers of a copy as text. */
-export async function drawZones(sections: ZoneSection[], labels: (root: El) => void): Promise<Map<string, DrawnZone> | null> {
-  if (sections.every((s) => shownKeys(s.zones).every((k) => plainZone(s.zones[k])))) return null;
+/** Each section's zones as the page shows them, by `section:key`. `labels` writes the list and heading numbers of a copy as text. */
+export async function drawZones(sections: ZoneSection[], labels: (root: El) => void): Promise<Map<string, DrawnZone>> {
+  if (sections.every((s) => shownKeys(s.zones).every((k) => hfIsEmpty(s.zones[k])))) return new Map();
   const frame = document.body.appendChild(document.createElement('iframe'));
   frame.style.cssText = 'position:fixed;left:-1000px;width:500px;height:500px;visibility:hidden';
   const bare = frame.contentDocument!;
@@ -351,7 +351,8 @@ export function fieldBoxes(header: DrawnZone | undefined, footer: DrawnZone | un
     const atX = /right-corner|^right/.test(spot) ? W - margins.right : /left-corner|^left/.test(spot) ? margins.left - w
       : spot.endsWith('left') ? margins.left : spot.endsWith('right') ? W - margins.right - w : (margins.left + W - margins.right - w) / 2;
     const atY = spot.startsWith('top') ? margins.top - f.h : spot.startsWith('bottom') ? H - margins.bottom : edge === 'top' ? margins.top : H - margins.bottom - f.h;
-    const dx = x - atX, dy = f.y - atY;
-    return `@${spot} { content: ${f.content}; ${f.look} box-sizing: border-box; padding: 0; width: ${w}px; height: ${f.h}px; line-height: ${f.h}px; margin: ${dy}px ${-dx}px ${-dy}px ${dx}px; text-align: ${f.align}; vertical-align: top; white-space: pre; }`;
+    // Measured places differ in the last digits from one drawing of a page to the next.
+    const [wide, high, dx, dy] = [w, f.h, x - atX, f.y - atY].map((v) => Math.round(v * 100) / 100 || 0);
+    return `@${spot} { content: ${f.content}; ${f.look} box-sizing: border-box; padding: 0; width: ${wide}px; height: ${high}px; line-height: ${high}px; margin: ${dy}px ${-dx}px ${-dy}px ${dx}px; text-align: ${f.align}; vertical-align: top; white-space: pre; }`;
   })).join('\n');
 }

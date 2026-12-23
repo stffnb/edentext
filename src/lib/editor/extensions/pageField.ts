@@ -49,8 +49,13 @@ export function zoneOpened(zone: string, editor: Editor): void {
 // The label each sheet prints (its section's format and restart), as HeaderFooterLayer
 // resolves it for the zones; the body's fields show the same.
 let sheetLabels: string[] = [];
+let sheetNumbers: number[] = [];
 
-export function setPageLabels(labels: string[]): void {
+/** What each sheet prints as its page number, and that number itself. */
+export const shownPageNumbers = (): { labels: string[]; numbers: number[] } => ({ labels: sheetLabels, numbers: sheetNumbers });
+
+export function setPageLabels(labels: string[], numbers: number[]): void {
+  sheetNumbers = numbers;
   if (labels.length === sheetLabels.length && labels.every((l, i) => l === sheetLabels[i])) return;
   sheetLabels = labels;
   for (const batch of bodyBatches) batch.schedule();

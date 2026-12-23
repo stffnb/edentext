@@ -311,6 +311,13 @@ export async function checkVectorNotes({ page: tab, check }) {
   check(tall > 0 && room >= tall - 1, `a footnote on page 30 has its full room in the vector PDF (${room} of ${tall} px)`);
 }
 
+// The print page's pictures back in the rules that draw them, and the one a page rule draws.
+const withArt = (html) => {
+  const art = new Map([...html.matchAll(/(--page-art-\d+): (url\("[^"]*"\));/g)].map((m) => [m[1], m[2]]));
+  return html.replace(/content: var\((--page-art-\d+)\)/g, (all, name) => (art.has(name) ? `content: ${art.get(name)}` : all));
+};
+const pageArt = (html, rule) => decodeURIComponent(html.match(new RegExp(`${rule} \\{ margin: [^;]*;\\s+@top-left-corner \\{ content: url\\("data:image/svg\\+xml,([^"]*)"`))?.[1] ?? '');
+
 // The vector PDF's page borders: one picture per kind of page, which must show the ring the
 // page draws there. Page by page: a first page, another, and three sections of a page each,
 // the second of them a left page of mirrored margins. The watermark is on all.
@@ -342,16 +349,16 @@ export async function checkVectorDecor({ page: tab, check }) {
       return b ? [b.left - p.left, b.top - p.top, b.width, b.height].map((v) => Math.round(v / k)) : null;
     });
   });
-  const html = await vectorHtml(tab);
+  const html = withArt(await vectorHtml(tab));
   const marks = [];
   const printed = ['@page :first', '@page :left', '@page section1', '@page section2:left', '@page section3'].map((rule) => {
-    const svg = decodeURIComponent(html.match(new RegExp(`${rule} \\{ (?:margin: [^;]*; )?@top-left-corner \\{ content: url\\("data:image/svg\\+xml,([^"]*)"`))?.[1] ?? '');
+    const svg = pageArt(html, rule);
     const m = svg.match(/<rect x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)" stroke-width="([\d.]+)"/)?.slice(1).map(Number);
     marks.push(svg.includes('>Draft</text>'));
     return m ? [m[0] - m[4] / 2, m[1] - m[4] / 2, m[2] + m[4], m[3] + m[4]].map(Math.round) : null;
   });
-  const far = ['@page', '@page section1'].map((rule) => [...html.matchAll(new RegExp(`${rule} \\{ .*?@top-left \\{ vertical-align: top; padding-top: ([\\d.]+)cm`, 'g'))].map((m) => +m[1])[0]);
-  check(far.join() === '1.25,0.5', `the vector PDF keeps the header's distance where a border rings it (${far})`);
+  const far = Math.round(pageArt(html, '@page section1').match(/(?:inset|top): ([\d.]+)px/)?.[1]);
+  check(far === 19, `the vector PDF has a plain header at its own distance from the edge (${far} px)`);
   check(marks.every(Boolean), `the vector PDF draws the watermark on every page (${marks})`);
   check(live.length === 5 && live.map((b) => (b ? 1 : 0)).join('') === '10110' && live.every((b, i) => (b ?? [0]).every((v, j) => Math.abs(v - (printed[i] ?? [0])[j]) <= 1) && !b === !printed[i]),
     `the vector PDF draws each page's border where the page does (${JSON.stringify({ live, printed })})`);
@@ -480,6 +487,46 @@ export async function checkVectorZones({ page: tab, check }) {
   check(!body.length && Math.abs(inCell - 75.6) <= 2, `tabs stand at their own stops in the vector PDF, a second column's from its own edge (${inCell}; ${body.join('; ')})`);
 }
 
+// The vector PDF counts and heads each page as the editor does: a roman page first, then,
+// a blank page before it, a section restarting at 1 whose first page has zones of its own,
+// then one counting in letters.
+export async function checkVectorNumbers({ page: tab, check }) {
+  await tab.evaluate(() => {
+    const zone = (...content) => ({ type: 'doc', content: [{ type: 'paragraph', content: content.map((c) => (typeof c === 'string' ? { type: 'text', text: c } : c)) }] });
+    const number = { type: 'pageNumber' }, text = (n) => Array.from({ length: n }, () => ({ type: 'paragraph', content: [{ type: 'text', text: 'Lorem ipsum dolor sit amet. '.repeat(24) }] }));
+    const open = (s) => ({ type: 'paragraph', attrs: { sectionBreak: true, breakBefore: 'page' }, content: [{ type: 'text', text: s }, number] });
+    const store = {
+      'edentext-doc': { type: 'doc', content: [...text(3), open('Two '), ...text(20), open('Three ')] },
+      'edentext-page-numbering': { format: 'i', start: 1 },
+      'edentext-footer': zone('Foot ', number),
+      'edentext-hf-sections': [
+        { header: zone('Running'), footer: zone('Foot ', number), headerFirst: zone('Opening'), footerFirst: zone('Foot ', number), differentFirstPage: true, pageNumberStart: 1, pageNumberFormat: '1' },
+        { header: zone('Last'), footer: zone('Foot ', number), pageNumberStart: 3, pageNumberFormat: 'A' }],
+    };
+    localStorage.clear();
+    for (const [k, v] of Object.entries(store)) localStorage.setItem(k, JSON.stringify(v));
+  });
+  await tab.reload({ waitUntil: 'load' });
+  await tab.waitForSelector('.tiptap');
+  await settle(tab, true);
+  const live = await tab.evaluate(() => ({
+    sheets: document.querySelectorAll('.page-sheet').length, blank: [...document.querySelectorAll('.page-sheet')].findIndex((s) => s.classList.contains('blank')) + 1,
+    shown: [...document.querySelectorAll('.hf-layer .hf-footer [data-page-field]')].map((f) => f.textContent),
+    fields: [...document.querySelectorAll('.tiptap-host .tiptap [data-page-field]')].map((f) => f.textContent),
+  }));
+  const html = withArt(await vectorHtml(tab));
+  const labels = html.match(/@counter-style [\w-]+ \{ system: fixed 1; symbols: ([^;]*);/)?.[1].replaceAll('"', '').split(' ') ?? [];
+  const printed = await tab.evaluate((html) => {
+    const root = new DOMParser().parseFromString(html, 'text/html').querySelector('.tiptap');
+    return { names: [...root.children].map((e) => e.dataset.printPage ?? '').filter((n, i, all) => n !== all[i - 1]), fields: [...root.querySelectorAll('[data-page-field]')].map((f) => f.textContent) };
+  }, html);
+  check(live.blank === 2 && labels.length === live.sheets && labels.filter((_, i) => i + 1 !== live.blank).join() === live.shown.join() && /^i,1,2,(\d,)+C$/.test(live.shown.join()) && /content: "Foot " counter\(page, |content: counter\(page, /.test(html),
+    `the vector PDF numbers its pages as the editor does (${JSON.stringify({ live, labels })})`);
+  check(printed.fields.join() === live.fields.join() && live.fields.join() === '1,C', `a page number in the text prints as shown (${printed.fields})`);
+  const heads = printed.names.map((n) => ['Opening', 'Running', 'Last'].find((t) => pageArt(html, `@page ${n}`).includes(`${t}<`)) ?? '');
+  check(printed.names.join() === ',blank1,section1first,section1,section2' && heads.join() === ',,Opening,Running,Last', `a later section's first page has its own header, a blank page none (${JSON.stringify({ names: printed.names, heads })})`);
+}
+
 // RTF carries each formula's picture for a reader without RTF math (`\mmathPict`): the
 // browser's own typesetting, drawn off screen at the formula's size.
 export async function checkRtfFormulaPicture({ page: tab, check }) {
@@ -511,4 +558,77 @@ export async function checkRtfFormulaPicture({ page: tab, check }) {
   const goal = m ? { w: +m[3] / 15, h: +m[4] / 15 } : null;
   check(!!got && got.ink > got.w * got.h * 0.03 && goal.h > 24 && goal.h < 80 && goal.w > 20 && goal.w < 120,
     `the RTF carries a formula's picture for a reader without math (${JSON.stringify({ got, goal })})`);
+}
+
+// What is wider than the page would lose its end and shrink the print of every page: stored
+// table widths, a picture over the sheet's edge beside sections of other margins.
+export async function checkVectorWidth({ page: tab, check }) {
+  await tab.evaluate(() => {
+    const text = (t, marks) => ({ type: 'text', text: t, marks });
+    const para = (content, attrs = {}) => ({ type: 'paragraph', attrs, content });
+    const cell = (t) => ({ type: 'tableCell', attrs: { colwidth: [900] }, content: [para([text(t)])] });
+    const src = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="700" height="200"><rect width="700" height="200" fill="red"/></svg>')}`;
+    const picture = { type: 'image', attrs: { src, width: 700, height: 200, wrap: 'through', wrapOffset: 4, wrapOffsetY: 0 } };
+    const box = { type: 'textBox', attrs: { width: 200 }, content: [para([text('Inner')])] };
+    const store = {
+      'edentext-doc': { type: 'doc', content: [para([picture, text('Lead')]), para([box]), { type: 'table', content: [{ type: 'tableRow', content: ['one', 'two', 'last'].map(cell) }] },
+        para([text('gone', [{ type: 'deletion', attrs: { id: 1, author: 'A', date: '' } }])]), para([text('Next')], { sectionBreak: true, breakBefore: 'page' })] },
+      'edentext-hf-sections': [{ margins: { top: 2, bottom: 2, left: 4, right: 4 } }],
+    };
+    localStorage.clear();
+    for (const [k, v] of Object.entries(store)) localStorage.setItem(k, JSON.stringify(v));
+  });
+  await tab.reload({ waitUntil: 'load' });
+  await tab.waitForSelector('.tiptap');
+  await settle(tab, true);
+  const html = await vectorHtml(tab);
+  const got = await tab.evaluate(async (html) => {
+    const frame = document.body.appendChild(document.createElement('iframe'));
+    frame.style.cssText = 'position:fixed;left:0;top:0;border:0;width:794px;height:900px';
+    const doc = frame.contentDocument;
+    doc.open(); doc.write(html); doc.close();
+    await doc.fonts.ready;
+    const edge = (q) => { const e = doc.querySelector(q); return e && Math.round(e.getBoundingClientRect().right); };
+    const gone = doc.querySelector('.pm-deletion'), inner = doc.querySelector('[data-textbox]');
+    const out = { table: edge('.tiptap table'), frame: edge('.print-frame'), line: gone && frame.contentWindow.getComputedStyle(gone).textDecorationLine, above: inner?.previousElementSibling.getBoundingClientRect().height };
+    frame.remove();
+    return out;
+  }, html);
+  check(got.table && got.table <= 794 && got.frame && got.frame <= 795, `the vector PDF keeps tables and pictures within the page (${JSON.stringify(got)})`);
+  check(got.line === 'line-through' && got.above === 0, `the vector PDF strikes deleted text and gives a box alone in its paragraph no second line (${JSON.stringify(got)})`);
+}
+
+// Where the vector PDF's print page starts a page or keeps blocks together, as the page does:
+// each block by its text, with the break rules it is printed with.
+export async function checkVectorBreaks({ page: tab, check }) {
+  await tab.evaluate(() => {
+    const page = { breakBefore: 'page' };
+    const para = (t, attrs = {}) => ({ type: 'paragraph', attrs, content: [{ type: 'text', text: t }] });
+    const columns = (...content) => ({ type: 'columns', attrs: { count: 2, gap: 1 }, content });
+    const item = (...content) => ({ type: 'listItem', content });
+    const cell = (...content) => ({ type: 'tableCell', content });
+    localStorage.clear();
+    localStorage.setItem('edentext-doc', JSON.stringify({ type: 'doc', content: [para('open', page), para('own', page),
+      columns(para('columns', page), para('second', page)), { type: 'bulletList', content: [item(para('item')), item(para('later item', page))] },
+      { type: 'table', attrs: { keepNext: true }, content: [{ type: 'tableRow', content: [cell(para('cell', page))] }] },
+      { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: 'heading' }] }, para('kept', { keepNext: true }),
+      { type: 'heading', attrs: { level: 2, keepNext: false }, content: [{ type: 'text', text: 'loose' }] }, para('end')] }));
+  });
+  await tab.reload({ waitUntil: 'load' });
+  await tab.waitForSelector('.tiptap');
+  await settle(tab, true);
+  const sheets = await tab.evaluate(() => document.querySelectorAll('.page-sheet').length);
+  const html = await vectorHtml(tab);
+  const got = await tab.evaluate((html) => {
+    const frame = document.body.appendChild(document.createElement('iframe')), doc = frame.contentDocument;
+    doc.open(); doc.write(html); doc.close();
+    const looks = (e) => frame.contentWindow.getComputedStyle(e);
+    const breaks = [...doc.querySelectorAll('.tiptap :is(p, .columns-node)')].filter((e) => looks(e).breakBefore === 'page').map((e) => (e.matches('p') ? e : e.querySelector('p')).textContent);
+    const keeps = [...doc.querySelectorAll('.tiptap :is(p, h2, table)')].filter((e) => looks(e).breakAfter === 'avoid').map((e) => e.textContent);
+    const whole = looks(doc.querySelector('.tiptap table')).breakInside;
+    frame.remove();
+    return { breaks, keeps, whole };
+  }, html);
+  check(sheets === 4 && [...new Set(got.breaks)].join() === 'own,columns,later item', `the vector PDF starts a page where the page does, in columns and lists too (${JSON.stringify({ sheets, ...got })})`);
+  check(got.keeps.join() === 'cell,heading,kept' && got.whole === 'avoid', `a heading and a block set to keep with the next do so in the vector PDF (${JSON.stringify(got)})`);
 }

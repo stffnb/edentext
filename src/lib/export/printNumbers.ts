@@ -49,6 +49,16 @@ export function takeNeighbourLooks(host: El): void {
   }
 }
 
+/** Keeps a paragraph of three lines whole, as the editor does with two to stay and two to
+ *  go on: the engine would leave its last line alone on the next page. */
+export function keepShortBlocks(host: El): void {
+  const live = livePage();
+  if (!live) return;
+  for (const [block, copy] of pairBlocks(live, host)) {
+    if (copy && block.offsetHeight < 200 && block.dataset.widowControl !== 'false' && !block.closest('td, th') && textLines(block).length === 3) copy.style.breakInside = 'avoid';
+  }
+}
+
 /** Where character `at` of a paragraph's text stands in its copy, whose text may be shorter. */
 export function spotIn(copy: El, text: string, at: number): { node: Text; at: number } | null {
   const into = textNodes(copy), whole = textOf(into);
