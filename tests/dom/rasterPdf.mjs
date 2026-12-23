@@ -512,3 +512,41 @@ export async function checkRtfFormulaPicture({ page: tab, check }) {
   check(!!got && got.ink > got.w * got.h * 0.03 && goal.h > 24 && goal.h < 80 && goal.w > 20 && goal.w < 120,
     `the RTF carries a formula's picture for a reader without math (${JSON.stringify({ got, goal })})`);
 }
+
+// What is wider than the page would lose its end and shrink the print of every page: stored
+// table widths, a picture over the sheet's edge beside sections of other margins.
+export async function checkVectorWidth({ page: tab, check }) {
+  await tab.evaluate(() => {
+    const text = (t, marks) => ({ type: 'text', text: t, marks });
+    const para = (content, attrs = {}) => ({ type: 'paragraph', attrs, content });
+    const cell = (t) => ({ type: 'tableCell', attrs: { colwidth: [900] }, content: [para([text(t)])] });
+    const src = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="700" height="200"><rect width="700" height="200" fill="red"/></svg>')}`;
+    const picture = { type: 'image', attrs: { src, width: 700, height: 200, wrap: 'through', wrapOffset: 4, wrapOffsetY: 0 } };
+    const box = { type: 'textBox', attrs: { width: 200 }, content: [para([text('Inner')])] };
+    const store = {
+      'edentext-doc': { type: 'doc', content: [para([picture, text('Lead')]), para([box]), { type: 'table', content: [{ type: 'tableRow', content: ['one', 'two', 'last'].map(cell) }] },
+        para([text('gone', [{ type: 'deletion', attrs: { id: 1, author: 'A', date: '' } }])]), para([text('Next')], { sectionBreak: true, breakBefore: 'page' })] },
+      'edentext-hf-sections': [{ margins: { top: 2, bottom: 2, left: 4, right: 4 } }],
+    };
+    localStorage.clear();
+    for (const [k, v] of Object.entries(store)) localStorage.setItem(k, JSON.stringify(v));
+  });
+  await tab.reload({ waitUntil: 'load' });
+  await tab.waitForSelector('.tiptap');
+  await settle(tab, true);
+  const html = await vectorHtml(tab);
+  const got = await tab.evaluate(async (html) => {
+    const frame = document.body.appendChild(document.createElement('iframe'));
+    frame.style.cssText = 'position:fixed;left:0;top:0;border:0;width:794px;height:900px';
+    const doc = frame.contentDocument;
+    doc.open(); doc.write(html); doc.close();
+    await doc.fonts.ready;
+    const edge = (q) => { const e = doc.querySelector(q); return e && Math.round(e.getBoundingClientRect().right); };
+    const gone = doc.querySelector('.pm-deletion'), inner = doc.querySelector('[data-textbox]');
+    const out = { table: edge('.tiptap table'), frame: edge('.print-frame'), line: gone && frame.contentWindow.getComputedStyle(gone).textDecorationLine, above: inner?.previousElementSibling.getBoundingClientRect().height };
+    frame.remove();
+    return out;
+  }, html);
+  check(got.table && got.table <= 794 && got.frame && got.frame <= 795, `the vector PDF keeps tables and pictures within the page (${JSON.stringify(got)})`);
+  check(got.line === 'line-through' && got.above === 0, `the vector PDF strikes deleted text and gives a box alone in its paragraph no second line (${JSON.stringify(got)})`);
+}

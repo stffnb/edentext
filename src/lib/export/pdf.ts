@@ -38,7 +38,7 @@ import { NOTES_CSS, numberNotes, placeNotes } from './printNotes';
 import { DECOR_CSS, decorBox, zonePlace, type PageLook } from './printDecor';
 import { placeTabs } from './printTabs';
 import { drawZones, fieldBoxes, loadArt, zoneSvg, type DrawnZone, type ZoneSection } from './printZones';
-import { BOX_SPOT, dropBoxSpots, placeFrames, PLACES_CSS, sectionEndPages } from './printPlaces';
+import { BOX_SPOT, dropBoxSpots, livePage, placeFrames, PLACES_CSS, sectionEndPages } from './printPlaces';
 import { BAR_STRIP_CM, commentListHtml, esc, markReviewBlocks, printedComments, reviewPrintCss, type CommentLabels, type PrintedComment } from './reviewPrint';
 
 const DEFAULT_COMMENT_LABELS: CommentLabels = { heading: 'Comments', onPage: (n) => `Page ${n}` };
@@ -1091,7 +1091,7 @@ export function hoistTextBoxes(json: Json): Json {
       const boxes = (child.content ?? []).filter((n: Json) => n.type === 'textBox');
       if (!boxes.length) { out.push(walk(child)); continue; }
       out.push({ ...child, content: child.content!.map((n: Json) => (n.type === 'textBox' ? { type: 'image', attrs: { src: BOX_SPOT } } : n)) });
-      for (const b of boxes) out.push({ type: 'paragraph', content: [b] });
+      for (const b of boxes) out.push({ type: 'paragraph', content: [walk(b)] });
     }
     return { ...node, content: out };
   };
@@ -1138,6 +1138,10 @@ export function buildBodyHtml(json: Json, sheet: StyleSheet = styleSheet(), spot
     for (const c of n.content ?? []) walk(c);
   })(json);
   host.querySelectorAll('table').forEach((table, i) => {
+    // The stored widths only share out the text width (tableView.ts); a table wider than the
+    // page would lose its last columns and shrink every page's print.
+    if (/px$/.test(table.style.width)) table.style.width = '';
+    table.style.minWidth = '';
     const cols = percents[i];
     if (!cols?.length) return;
     table.querySelector(':scope > colgroup')?.remove();
@@ -1201,6 +1205,12 @@ function drawnShapes(host: HTMLElement): void {
     const layers = Array.from(live[i].querySelectorAll(':scope > .textbox-rotor > :is(.textbox-outline, .textbox-line, .textbox-warp)'));
     if (!layers.length) return;
     box.style.position ||= 'relative';
+    // A line has no text and is no higher than it is drawn.
+    if (live[i].classList.contains('textbox-is-line')) {
+      box.replaceChildren();
+      box.style.padding = '0';
+      box.style.height = `${(live[i] as HTMLElement).offsetHeight}px`;
+    }
     // A shape's text stands in its text area, which the node view sets as the content's padding.
     const rotor = live[i].querySelector<HTMLElement>(':scope > .textbox-rotor');
     const content = rotor?.querySelector<HTMLElement>(':scope > .textbox-content');
@@ -1513,12 +1523,19 @@ const TEXT_CSS = `/* generateHTML drops TipTap's .tableWrapper; mirror its (zero
 /* Manual page break (breakBefore) → native page break; never on the first block (no blank leading page). */
 .paper .tiptap > [data-page-break-before] { break-before: page; }
 .paper .tiptap > [data-page-break-before]:first-child { break-before: auto; }
+/* The line under or through a recorded change, which its decoration draws in the editor. */
+.paper:not([data-plain-markup]) .tiptap .pm-insertion { text-decoration: underline; }
+.paper:not([data-plain-markup]) .tiptap .pm-deletion { text-decoration: line-through; }
 .column-resize-handle, .row-resize-handle, .is-editor-empty::before { display: none !important; }
 /* The transparent ¶ is out of flow (in flow only in a columns section), yet a PDF keeps it as text. */
 .paper .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10):not(.columns-node *)::after { content: none !important; }
 `;
 
-function printCss(o: PrintPdfOptions, review: boolean, host: HTMLElement, placed: boolean, numbered: boolean, noted: boolean, drawn: Map<string, DrawnZone> | null): string {
+// The side margin every page has, which goes into the sheet's padding.
+const leastMargin = (o: PrintPdfOptions, side: 'left' | 'right') =>
+  Math.min(...[o.margins, ...(o.sections ?? []).map((s) => s.margins ?? o.margins)].map((m) => (m.mirrored ? Math.min(m.left, m.right) : m[side])));
+
+function printCss(o: PrintPdfOptions, review: boolean, host: HTMLElement, placed: boolean, padded: boolean, numbered: boolean, noted: boolean, drawn: Map<string, DrawnZone> | null): string {
   const m = o.margins;
   // Explicit cm size (orientation baked into w/h) works for any format, unlike a CSS
   // size keyword such as A4/letter.
@@ -1527,12 +1544,10 @@ function printCss(o: PrintPdfOptions, review: boolean, host: HTMLElement, placed
   // The margin bar has to be paid for: the print engine clips to the page area, so a
   // strip comes out of the left page margin and the text gets it back as padding —
   // which leaves the text column exactly where it was. Measured, not assumed.
-  // Frames and line numbers stand in the side margins, so with any both go into the padding.
-  const padded = placed || numbered;
-  const all = [m, ...(o.sections ?? []).map((s) => s.margins ?? m)];
-  const least = (side: 'left' | 'right') => Math.min(...all.map((s) => (s.mirrored ? Math.min(s.left, s.right) : s[side])));
-  const strip = padded ? least('left') : review ? Math.min(BAR_STRIP_CM, m.left) : 0;
-  const right = padded ? least('right') : 0;
+  // Frames, line numbers and hanging text stand in the side margins, so with any both go into
+  // the padding (`padded`).
+  const strip = padded ? leastMargin(o, 'left') : review ? Math.min(BAR_STRIP_CM, m.left) : 0;
+  const right = padded ? leastMargin(o, 'right') : 0;
   const zones = padded ? ['top', 'bottom'].map((e) => `
   @${e}-left { padding-left: ${strip}cm; } @${e}-center { padding: 0 ${right}cm 0 ${strip}cm; } @${e}-right { padding-right: ${right}cm; }`).join('') : '';
   const look = pageLook(o, 0);
@@ -1551,6 +1566,29 @@ html, body { margin: 0; padding: 0; background: #fff; }
 .paper .tiptap { padding: 0 !important; min-height: 0 !important; background: none !important; box-shadow: none !important; color: #000 !important; }
 ${review ? reviewPrintCss() : ''}${placed ? PLACES_CSS : ''}${numbered ? NUMBERS_CSS : ''}${noted ? NOTES_CSS : ''}${look || drawn ? DECOR_CSS : ''}
 ${TEXT_CSS}`;
+}
+
+// Whether text, a table for one, hangs into a side margin, where the engine would cut it.
+function hangsOut(): boolean {
+  return Array.from(livePage()?.children ?? []).some((el) => {
+    if (!(el instanceof HTMLElement) || el.classList.contains('ProseMirror-widget')) return false;
+    const cs = getComputedStyle(el), [left, right, first] = [cs.marginLeft, cs.marginRight, cs.textIndent].map((v) => parseFloat(v) || 0);
+    return Math.min(left, right) < -1 || (/^(P|H\d+)$/.test(el.tagName) && Math.min(0, first) + (cs.direction === 'rtl' ? right : left) < -1);
+  });
+}
+
+// Where each page's print ends, px from its sheet's left; undefined where one text width
+// holds for all pages, whose sheet clips there. Frames take the side margins along (`printCss`).
+function printEdges(o: PrintPdfOptions): ((page: number) => number) | undefined {
+  const paper = [null, ...(o.sections ?? [])].map((s) => ({
+    w: pageDimsCm(s?.format ?? o.pageFormat ?? 'A4', s?.orientation ?? o.orientation).w, m: s?.margins ?? o.margins,
+  }));
+  if (paper.every(({ w, m }) => w === paper[0].w && m.left === paper[0].m.left && m.right === paper[0].m.right && !m.mirrored)) return undefined;
+  const least = leastMargin(o, 'right'), ends = sectionEndPages();
+  return (page) => {
+    const { w, m } = paper[Math.max(0, ends.findIndex((e) => page <= e))] ?? paper[0];
+    return cmToPx(w - (m.mirrored && page % 2 === 0 ? m.left : m.right) + least);
+  };
 }
 
 // The print page as one HTML string, for the browser's print dialog or Electron's printToPDF.
@@ -1586,7 +1624,7 @@ async function printHtml(opts: PrintPdfOptions): Promise<{ html: string; title: 
   drawnShapes(host);
   takeNeighbourLooks(host);
   placeTabs(host);
-  const placed = placeFrames(host);
+  const placed = placeFrames(host, printEdges(o));
   const numbered = placeLineNumbers(host);
   const sections = [null, ...(o.sections ?? [])].map((_, i) => zoneSection(o, i));
   const drawn = await drawZones(sections, (root) => { materializeListMarkers(root); materializeOutlineLabels(root); });
@@ -1611,7 +1649,7 @@ async function printHtml(opts: PrintPdfOptions): Promise<{ html: string; title: 
   const review = markup && markReviewBlocks(host);
   const list = comments.length ? commentListHtml(comments, o.commentLabels ?? DEFAULT_COMMENT_LABELS) : '';
   // Before the body is read: the section pages tag its blocks.
-  const plain = printCss(o, review, host, placed, numbered, noted, drawn);
+  const plain = printCss(o, review, host, placed, placed || numbered || hangsOut(), numbered, noted, drawn);
   const art = drawn ? loadArt(plain, drawn) : null, css = art?.css ?? plain;
 
   // The print engine writes the page title as the PDF's and tags the text in the page's language.
