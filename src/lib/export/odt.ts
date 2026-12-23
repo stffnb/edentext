@@ -3,7 +3,7 @@
 import { tiptapToOdt, type TiptapNode, type TiptapMark, type TextFormatting, type OdtDocument, type ParagraphBuilder, type TableBuilder, type RowBuilder, type CellBuilder, type CellOptions, type HeaderFooterBuilder } from 'odf-kit';
 import { clampColumnCount, COLUMN_RULE_PT, sameColumns } from '../editor/extensions/columns';
 import { cmToTwips, columnWidthsAttr, columnWidthsFor, TEXT_TOLERANCE_TWIPS, twipsToCm, type ColumnWidths } from '../utils/columnWidths';
-import { odfAlign } from '../utils/frameAlign';
+import { odfAlign, pageXOf } from '../utils/frameAlign';
 import { strFromU8, strToU8 } from 'fflate';
 import { headerRowCount } from '../utils/headerRows';
 import { linkedRuns, odfLinkHref } from '../utils/linkedSections';
@@ -15,7 +15,7 @@ import type { EditRestriction } from '../storage/editRestriction.svelte';
 import type { SpacingAtPageStart, SpacingModel } from '../storage/spacingModel';
 import { pageDimsCm, type PageFormat } from '../storage/pageFormat';
 import { DEFAULT_TAB_INTERVAL_CM } from '../storage/tabInterval';
-import { HF_DISTANCE_CM, HF_ZONE_KEYS, hfIsEmpty, type HfDoc, type HfFrame, type HfFrames, type HfSet, type HfZoneKey } from '../storage/headerFooter';
+import { HF_DISTANCE_CM, HF_ZONE_KEYS, hfIsEmpty, leftMargins, type HfDoc, type HfFrame, type HfFrames, type HfSet, type HfZoneKey } from '../storage/headerFooter';
 import { DEFAULT_NOTE_SETTINGS, ODF_CHICAGO, NOTE_FONT_SIZE_PT, NOTE_INDENT_CM, type NoteKind, type NoteNumFormat, type NoteSettings } from '../storage/noteSettings';
 import { noteParaAttrs } from '../utils/noteParagraph';
 import { docInfoAsForeign } from '../editor/extensions/docInfoField';
@@ -697,7 +697,7 @@ function imageDescriptor(node: TiptapNode, index: number, namePrefix = 'image'):
     wrapOffsetYCm: typeof node.attrs?.wrapOffsetY === 'number' ? round3(node.attrs.wrapOffsetY) : null,
     wrapDist: wrapGapAttr(wrapGap(node.attrs?.wrapDist)),
     wrapSide: asWrapSide(node.attrs?.wrapSide),
-    words: node.attrs?.rotation ? {} : odfWords(node.attrs),
+    words: odfWords(node.attrs, !node.attrs?.rotation),
     wrapAlign: node.attrs?.wrapAlign === 'left' || node.attrs?.wrapAlign === 'right' ? node.attrs.wrapAlign : null,
     anchorPage: typeof node.attrs?.anchorPage === 'number' && node.attrs.anchorPage > 0 ? node.attrs.anchorPage : null,
     wrapFromPage: node.attrs?.wrapFromPage === true,
@@ -1610,7 +1610,7 @@ function textBoxDescriptor(node: TiptapNode): TextBoxExport {
       : typeof a.wrapOffsetY === 'number' ? round3(a.wrapOffsetY) : null,
     wrapDist: wrapGapAttr(wrapGap(a.wrapDist)),
     wrapSide: asWrapSide(a.wrapSide),
-    words: line || rotated || strokeCm ? {} : odfWords(a),
+    words: odfWords(a, !line && !rotated && !strokeCm),
     wrapAlign: a.wrapAlign === 'center' || a.wrapAlign === 'right' ? a.wrapAlign : null,
     wrapFromPage: a.wrapFromPage === true,
     wrapFromBody: a.wrapFromBody === true,
@@ -6300,9 +6300,16 @@ const verticalRel = (f: { wrapFromPage: boolean; wrapFromBody: boolean; wrapFrom
   + (f.inCell && !f.wrapFromCarrier && (f.wrapFromPage || f.wrapFromBody) ? ' style:flow-with-text="true"' : '');
 // A frame still where its file aligned it keeps those words, not the offsets they came to
 // (frameAlign.ts); in a cell the page is the cell, so there it keeps the offsets.
-type OdfWords = { h?: string | null; v?: string | null };
-const odfWords = (a: TiptapNode['attrs']): OdfWords =>
-  (!a?.wrap || a.wrap === 'inline' || typeof a.anchorPage === 'number' ? {} : { h: odfAlign('h', a), v: odfAlign('v', a) });
+type OdfWords = { h?: string | null; v?: string | null; x?: number };
+let exportLefts: number[] = [];
+// So does an x counted from the sheet, also of a frame whose words do not hold (turned, a line).
+const odfWords = (a: TiptapNode['attrs'], aligned = true): OdfWords => {
+  if (!a?.wrap || a.wrap === 'inline' || typeof a.anchorPage === 'number') return {};
+  const x = pageXOf(a, exportLefts);
+  if (x) return { h: ' style:horizontal-pos="from-left" style:horizontal-rel="page"', v: aligned ? odfAlign('v', a) : null, x: Math.round(x.cm * 1000) / 1000 };
+  return aligned ? { h: odfAlign('h', a), v: odfAlign('v', a) } : {};
+};
+const wordedX = (f: { inCell?: boolean; words: OdfWords; wrapOffsetCm: number | null }) => (worded('h', f) ? f.words.x ?? null : f.wrapOffsetCm);
 const worded = (axis: 'h' | 'v', f: { inCell?: boolean; words: OdfWords }) => (f.inCell ? null : f.words[axis]);
 const asWorded = (style: string, f: { inCell?: boolean; words: OdfWords }): string =>
   ([['h', 'horizontal'], ['v', 'vertical']] as const).reduce((s, [axis, name]) => {
@@ -6389,7 +6396,7 @@ function imageFrameXml(img: ImageExport, index: number): string {
     : ` text:anchor-type="${floats ? 'char' : 'as-char'}"`;
   const named = floats || !!img.rotationDeg || !!img.clip || !!img.colorMode || !!img.mirror || !!img.look || (img.vAlign != null && img.vAlign in INLINE_VALIGN_ODF) || !!inlineMarginProps(img.wrapDist);
   const styleName = named ? ` draw:style-name="ImgFr${index + 1}"` : '';
-  const xCm = img.wrapOffsetCm != null && floats && !img.wrapAlign && !worded('h', img) ? img.wrapOffsetCm : null;
+  const xCm = floats && !img.wrapAlign ? wordedX(img) : null;
   // An as-char frame carries svg:y only for the offset alignment, which is what it means.
   const yCm = img.wrapOffsetYCm != null && !worded('v', img) && (floats || img.vAlign === 'offset') ? carrierY(img, img.wrapOffsetYCm) : null;
   const transform = frameTransform(img.rotationDeg, img.widthCm, img.heightCm, xCm ?? 0, yCm ?? 0);
@@ -6876,7 +6883,7 @@ function textBoxXml(box: TextBoxExport, inner: string, index: number): string {
   const n = index + 1;
   const anchor = box.wrap === 'inline' ? 'as-char' : 'char';
   const placed = box.wrap !== 'inline';
-  const xCm = placed && !worded('h', box) ? box.wrapOffsetCm : null;
+  const xCm = placed ? wordedX(box) : null;
   const yCm = placed && !worded('v', box) ? carrierY(box, box.wrapOffsetYCm) : null;
   // A growing rectangle shape is as tall as it renders, its minimum in its style (read back as
   // growing): LibreOffice grows no shape (draw:auto-grow-height shrinks it to its text, probed).
@@ -7543,6 +7550,7 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
   // (so PGB misses their blocks) and before the inline passes (which then cover them).
   exportSheet = styles;
   exportPageRtl = rtl;
+  exportLefts = leftMargins(margins, hf?.sections);
   exportSpacingModel = spacingModel;
   const usedLists = namedListsIn([docJson, hf]);
   const docLook: Look = { border: decor.border, marks: documentMarks(decor), lineNumbering, rtl };

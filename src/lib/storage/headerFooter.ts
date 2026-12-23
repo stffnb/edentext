@@ -124,6 +124,10 @@ export function spreadMargins(sections: HfSet[], prev: PageMargins, next: PageMa
   return sections.map((s) => ({ ...s, margins: apply(s.margins), marginsFirst: apply(s.marginsFirst) }));
 }
 
+/** The left margin (cm) of every section, its first page's included. */
+export const leftMargins = (margins: PageMargins, sections?: readonly Pick<HfSet, 'margins' | 'marginsFirst'>[] | null): number[] =>
+  [margins, ...(sections ?? []).flatMap((s) => [s.margins, s.marginsFirst])].flatMap((m) => (m ? [m.left] : []));
+
 const LINKED_KEYS = [['headerLinked', ['header', 'headerFirst', 'headerEven']], ['footerLinked', ['footer', 'footerFirst', 'footerEven']]] as const;
 const sameDoc = (a: HfDoc, b: HfDoc) => a === b || JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 

@@ -5,6 +5,8 @@
 // notes the place it was read with: moved since then, the frame has only its offsets.
 export type AlignWord = [from: string, align: string];
 type Kept = { from: string; align: string; at: string };
+type KeptX = { from: string; cm: number; at: string };
+type FrameAlign = Partial<Record<'h' | 'v', Kept>> & { x?: KeptX };
 type Attrs = Record<string, unknown> | null | undefined;
 type Axis = 'h' | 'v';
 
@@ -51,6 +53,24 @@ export function shareAbove(attrs: Attrs): number | null {
   return word === 'center' ? 0.5 : word === 'bottom' || word === 'outside' ? 1 : null;
 }
 
+const PAGE_LEFT = /^(page|leftMargin)$/;
+const xKey = (a: NonNullable<Attrs>): string => ['wrapOffset', 'wrapFromCarrier', 'anchorPage'].map((n) => a[n] || (a[n] === 0 ? 0 : '')).join('|');
+
+/** Notes an x the file counts from the sheet's left edge, where wrapOffset counts from the
+ *  text's: the two differ by another width where margins mirror or sections share a zone. */
+export function keepPageX(attrs: Record<string, unknown>, from: string, cm: number): void {
+  if (typeof attrs.wrapOffset === 'number' && !attrs.wrapAlign && PAGE_LEFT.test(from)) attrs.frameAlign = { ...asFrameAlign(attrs.frameAlign), x: { from, cm, at: xKey(attrs) } };
+}
+
+/** The kept x and what it counts from, unless the frame was moved since or no section has
+ *  the left margin (`lefts`, cm) it was read with. */
+export function pageXOf(attrs: Attrs, lefts: readonly number[]): { from: string; cm: number } | null {
+  const x = asFrameAlign(attrs?.frameAlign)?.x;
+  if (!x || attrs!.wrapAlign || x.at !== xKey(attrs!)) return null;
+  const left = x.cm - (attrs!.wrapOffset as number);
+  return lefts.some((l) => Math.abs(l - left) < 0.02) ? { from: x.from, cm: x.cm } : null;
+}
+
 const ODF_REL: Record<Axis, Record<string, string>> = {
   h: { page: 'page', margin: 'page-content', column: 'paragraph', leftMargin: 'page-start-margin', rightMargin: 'page-end-margin' },
   v: { page: 'page', margin: 'page-content' },
@@ -70,15 +90,17 @@ export function odfWord(axis: Axis, pos: string | undefined, rel: string | undef
   return from && align && ALIGN[axis].test(align) ? [from, align] : null;
 }
 
-export function asFrameAlign(v: unknown): Partial<Record<Axis, Kept>> | null {
+export function asFrameAlign(v: unknown): FrameAlign | null {
   if (!v || typeof v !== 'object') return null;
-  const out: Partial<Record<Axis, Kept>> = {};
+  const out: FrameAlign = {};
+  const x = (v as FrameAlign).x;
+  if (typeof x?.cm === 'number' && Number.isFinite(x.cm) && PAGE_LEFT.test(String(x.from)) && typeof x.at === 'string') out.x = { from: x.from, cm: x.cm, at: x.at };
   for (const axis of ['h', 'v'] as const) {
     const k = (v as Record<string, Partial<Kept> | undefined>)[axis];
     if (typeof k?.from === 'string' && typeof k.align === 'string' && typeof k.at === 'string'
       && FROM[axis].test(k.from) && ALIGN[axis].test(k.align)) out[axis] = { from: k.from, align: k.align, at: k.at };
   }
-  return out.h || out.v ? out : null;
+  return out.h || out.v || out.x ? out : null;
 }
 
 /** The node attribute both frame nodes carry it in. */

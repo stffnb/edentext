@@ -3,7 +3,7 @@
 import { strFromU8 } from 'fflate';
 import { MAX_COLUMN_COUNT } from '../editor/extensions/columns';
 import { firstGapCm } from '../utils/columnWidths';
-import { keepAlign, odfWord } from '../utils/frameAlign';
+import { keepAlign, keepPageX, odfWord } from '../utils/frameAlign';
 import { headerRowAttr } from '../utils/headerRows';
 import { linkOfOdfHref, withLink } from '../utils/linkedSections';
 import { markerFormatFromText, pruneImportedMarkers, type MarkerFormat } from '../editor/extensions/listMarker';
@@ -245,6 +245,7 @@ type Ctx = {
   // The section's left page margin: a frame placed against the page is kept against the
   // text column, as the DOCX importer keeps it.
   leftMarginCm: number;
+  mirrored?: boolean; // the section's margins mirror on even pages
   // Page and body-text height (cm): what a frame centred on either sits in.
   pageHeightCm: number;
   textHeightCm: number;
@@ -468,7 +469,7 @@ function asCharGap(gp: PropMap): WrapGap | null {
   return wrapGapAttr(wrapGap({ top: at('top'), right: at('right'), bottom: at('bottom'), left: at('left') }));
 }
 
-function applyFrameRotationAndWrap(el: Element, attrs: Record<string, unknown>, gp: PropMap, contentCm = 0, leftMarginCm = 0, heights?: { pageHeightCm: number; textHeightCm: number; cellWidthCm?: number; zone?: boolean; wrapSmall?: boolean; rightMarginCm?: number; resolver?: StyleResolver }): void {
+function applyFrameRotationAndWrap(el: Element, attrs: Record<string, unknown>, gp: PropMap, contentCm = 0, leftMarginCm = 0, heights?: { pageHeightCm: number; textHeightCm: number; cellWidthCm?: number; zone?: boolean; mirrored?: boolean; wrapSmall?: boolean; rightMarginCm?: number; resolver?: StyleResolver }): void {
   const deg = frameRotationDeg(el);
   if (deg) attrs.rotation = deg;
   const anchor = el.getAttributeNS(NS.text, 'anchor-type');
@@ -526,6 +527,8 @@ function applyFrameRotationAndWrap(el: Element, attrs: Record<string, unknown>, 
     x = from + (to - from - width) * share;
   }
   if (x != null && attrs.wrap) attrs.wrapOffset = Math.round(x * 100) / 100;
+  // Counted from the sheet, it stays so where the text edge differs between its pages.
+  if (hpos === 'from-left' && hrel === 'page' && x === rawX! - pageX && attrs.wrap && !inCell && (heights?.zone || heights?.mirrored)) keepPageX(attrs, 'page', rawX!);
   // Where the file names no side (parallel/dynamic), the text takes whichever side of
   // the frame has room: a frame set past the middle of the column is a float on the
   // right, not one on the left pushed there — which the browser drops below instead.
@@ -1611,7 +1614,7 @@ export function importOdt(bytes: Uint8Array, convertedImages: ConvertedImages = 
   resolver.pageRtl = geo?.rtl ?? false;
   resolver.physicalEdges = odfPhysicalEdges(files);
   const contentWidthCm = contentWidthOf(geo);
-  const ctx: Ctx = { resolver, styleNames, usedStyles: new Set(), charStyleNames, usedCharStyles: new Set(), usedListStyles: new Set(), listEnds: new Map(), styleStarts: new Map(), warnings, seqRefNames: sequenceRefNames(body), fieldDecls: fieldDecls(body), userVars: userFieldValues(body), files, imageCache: new Map(), convertedImages, contentWidthCm, docContentWidthCm: contentWidthCm, leftMarginCm: geo?.margins.left ?? 0, ...heightsOf(geo), pageRtl: geo?.rtl ?? false, rowHeightInclBorder: /MinRowHeightInclBorder"[^>]*>true</.test(files['settings.xml'] ? strFromU8(files['settings.xml']) : ''), wrapSmall: /SurroundTextWrapSmall"[^>]*>true</.test(files['settings.xml'] ? strFromU8(files['settings.xml']) : ''), markerStyles: odfMarkerStyles(files), masterPages: [], leadingMaster: masters.leading ?? 'Standard', masterPageStarts: [], sectionOpeners: [], bodyBlocks: 0, openBookmarks: new Map(), pointBookmarks: new Set(), openComments: new Map(), commentReplies: odfCommentReplies(body), revisions: odfRevisions(body), openInsertions: new Map(), openFormats: new Map(), notes: [], foldMarks: false };
+  const ctx: Ctx = { resolver, styleNames, usedStyles: new Set(), charStyleNames, usedCharStyles: new Set(), usedListStyles: new Set(), listEnds: new Map(), styleStarts: new Map(), warnings, seqRefNames: sequenceRefNames(body), fieldDecls: fieldDecls(body), userVars: userFieldValues(body), files, imageCache: new Map(), convertedImages, contentWidthCm, docContentWidthCm: contentWidthCm, leftMarginCm: geo?.margins.left ?? 0, mirrored: geo?.margins.mirrored, ...heightsOf(geo), pageRtl: geo?.rtl ?? false, rowHeightInclBorder: /MinRowHeightInclBorder"[^>]*>true</.test(files['settings.xml'] ? strFromU8(files['settings.xml']) : ''), wrapSmall: /SurroundTextWrapSmall"[^>]*>true</.test(files['settings.xml'] ? strFromU8(files['settings.xml']) : ''), markerStyles: odfMarkerStyles(files), masterPages: [], leadingMaster: masters.leading ?? 'Standard', masterPageStarts: [], sectionOpeners: [], bodyBlocks: 0, openBookmarks: new Map(), pointBookmarks: new Set(), openComments: new Map(), commentReplies: odfCommentReplies(body), revisions: odfRevisions(body), openInsertions: new Map(), openFormats: new Map(), notes: [], foldMarks: false };
   // Whole-document columns declared on the page layout instead of a
   // text:section: the body's wrappable runs are wrapped the way a section's would be.
   const pageCols = resolver.pageColumns();
@@ -3145,7 +3148,7 @@ function convertParaLike(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault =
     ctx.masterPageStarts.push(Number.isFinite(restart) ? clampPageStart(restart) : null);
     const geo = resolver.pageGeometry(master!);
     resolver.sectionRtl = sectionRtlOf(master!, resolver);
-    if (geo) { ctx.contentWidthCm = contentWidthOf(geo); ctx.leftMarginCm = geo.margins.left; Object.assign(ctx, heightsOf(geo)); }
+    if (geo) { ctx.contentWidthCm = contentWidthOf(geo); ctx.leftMarginCm = geo.margins.left; ctx.mirrored = geo.margins.mirrored; Object.assign(ctx, heightsOf(geo)); }
   }
   paraProps = resolver.blockParaProps(styleName);
   const attrs = blockAttrs(paraProps, baseTextProps, defaults, kind, resolver);
@@ -5176,7 +5179,7 @@ function sectionFlowAttrs(el: Element, master: string | null, breakBefore: boole
     ctx.masterPageStarts.push(null);
     const geo = ctx.resolver.pageGeometry(master);
     ctx.resolver.sectionRtl = sectionRtlOf(master, ctx.resolver);
-    if (geo) { ctx.contentWidthCm = contentWidthOf(geo); ctx.leftMarginCm = geo.margins.left; Object.assign(ctx, heightsOf(geo)); }
+    if (geo) { ctx.contentWidthCm = contentWidthOf(geo); ctx.leftMarginCm = geo.margins.left; ctx.mirrored = geo.margins.mirrored; Object.assign(ctx, heightsOf(geo)); }
     attrs.sectionBreak = true;
   }
   if (master && ctx.bodyBlocks) attrs.breakBefore = 'page';

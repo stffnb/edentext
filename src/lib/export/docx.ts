@@ -33,7 +33,7 @@ import { asWrapSide, sideGap, type WrapSide, colorModeOf, cropOf, wrapGap, wrapG
 import { SHAPES, shapeAdjust, asStrokeDash, PRST_DASH, asFillGradient, asOpacity, foldAngle, type FillGradient, asShapeShadow, type ShapeShadow, type StrokeDash, boxHeads, isShapeKind, isLineKind, holdsNoText, drawingMlPath, asShapePreset, asTextArea, type PathHeads, type ShapeKind, type DrawingMlPreset, type TextArea } from '../utils/shapes';
 import { cellFormatCode, isCellFormat } from '../utils/cellFormat';
 import { rtlRunFlags } from '../utils/bidi';
-import { alignOf as alignWordOf, shareAbove, type AlignWord } from '../utils/frameAlign';
+import { alignOf as alignWordOf, pageXOf, shareAbove, type AlignWord } from '../utils/frameAlign';
 import { cellRawKeys, currentTableRaw, movedFrameRaw, normalizeTableRaw, rowRawKeys, tableRawKeys, tableRawXml, type TableRawEl } from '../utils/docxTableRaw';
 import { isSymbolFont, markedPieces, symbolOf, type SymbolRef } from '../utils/symbolFonts';
 import { cjkDocFont, langSlot, tagOfOdf, type ExportLanguage } from '../storage/documentLanguage';
@@ -44,7 +44,7 @@ import type { EditRestriction } from '../storage/editRestriction.svelte';
 import { pageDimsCm, formatDimsCm, type PageFormat } from '../storage/pageFormat';
 import { DEFAULT_TAB_INTERVAL_CM } from '../storage/tabInterval';
 import type { SpacingAtPageStart, SpacingModel } from '../storage/spacingModel';
-import { HF_DISTANCE_CM, HF_ZONE_KEYS, hfIsEmpty, type HfDoc, type HfSet } from '../storage/headerFooter';
+import { HF_DISTANCE_CM, HF_ZONE_KEYS, hfIsEmpty, leftMargins, type HfDoc, type HfSet } from '../storage/headerFooter';
 import { DEFAULT_NOTE_SETTINGS, type NoteKind, type NoteNumFormat, type NoteSettings } from '../storage/noteSettings';
 import { noteMarkHangs, noteParaAttrs, ownNoteIndent, NOTE_HANG_CM } from '../utils/noteParagraph';
 import { docxSeqName, indexSeqCategory, seqCategoryOf, stampSeqNames } from '../editor/extensions/caption';
@@ -360,6 +360,8 @@ function docCiteBrackets(node: TiptapNode): CiteBrackets | null {
 // Word numbers footnotes and endnotes in separate files, so each class counts from 1.
 // Filled from the note section before the body is walked, then read by the anchor —
 // module-level for the same reason as docFormulas.
+// Every section's left margin: which x counted from the sheet still holds (frameAlign.ts).
+let docLefts: number[] = [];
 let docNoteIds = new Map<string, { id: number; kind: NoteKind; label: string | null }>();
 // The boxes inlineToRuns met, in document order; applyTextBoxesDocx writes them. A
 // module-level collector like docNoteIds: a box sits in a run, and the run builder is
@@ -1658,8 +1660,10 @@ function seqRefBookmarks(doc: TiptapNode): TiptapNode {
 }
 
 // The file's own alignment words in place of the offsets they came to (frameAlign.ts).
-function alignedAs(floating: IFloating | undefined, h: AlignWord | null, v: AlignWord | null): void {
+function alignedAs(floating: IFloating | undefined, a: TiptapNode['attrs']): void {
   const f = floating as Writable<IFloating> | undefined;
+  const h = alignWordOf('h', a), v = alignWordOf('v', a), x = pageXOf(a, docLefts);
+  if (f && x) f.horizontalPosition = { relative: x.from, offset: emuOf(x.cm) } as IFloating['horizontalPosition'];
   if (f && h) f.horizontalPosition = { relative: h[0], align: h[1] } as IFloating['horizontalPosition'];
   if (f && v) f.verticalPosition = { relative: v[0], align: v[1] } as IFloating['verticalPosition'];
 }
@@ -1813,7 +1817,7 @@ function imageRun(node: TiptapNode): ImageRun | null {
   const placed = onPage
     ? floatingFor('through', null, offsetYCm, null, node.attrs?.wrapDist, node.attrs?.inFront === true, true)
     : floatingFor(wrap, offsetCm, offsetYCm, node.attrs?.wrapAlign as string | null, node.attrs?.wrapDist, node.attrs?.inFront === true, node.attrs?.wrapFromPage === true, node.attrs?.wrapFromBody === true, wrap === 'through' && node.attrs?.wrapFromCarrier === true, asWrapSide(node.attrs?.wrapSide));
-  if (!onPage) alignedAs(placed, alignWordOf('h', node.attrs), alignWordOf('v', node.attrs));
+  if (!onPage) alignedAs(placed, node.attrs);
   const floating = onPage && placed ? { ...placed, horizontalPosition: { relative: HorizontalPositionRelativeFrom.PAGE, offset: Math.round((offsetCm ?? 0) * 360000) } } : placed;
   return new ImageRun({
     type: decoded.type,
@@ -1840,7 +1844,7 @@ type TextBoxDocx = {
   dist: WrapGap | null;
   textSide: WrapSide | null;
   alignH: string | null;
-  words: { h: AlignWord | null; v: AlignWord | null };
+  words: { h: AlignWord | null; v: AlignWord | null; x: ReturnType<typeof pageXOf> };
   fromPage: boolean;
   fromBody: boolean;
   fromCarrier: boolean;
@@ -1953,7 +1957,7 @@ function textBoxDocxDescriptor(node: TiptapNode): TextBoxDocx {
     dist: sideGap(wrapGapAttr(wrapGap(a.wrapDist)), a.wrap === 'left' || a.wrap === 'right' ? asWrapSide(a.wrapSide) : null),
     textSide: asWrapSide(a.wrapSide),
     alignH: a.wrapAlign === 'center' || a.wrapAlign === 'right' || a.wrapAlign === 'left' ? a.wrapAlign : null,
-    words: { h: alignWordOf('h', a), v: alignWordOf('v', a) },
+    words: { h: alignWordOf('h', a), v: alignWordOf('v', a), x: pageXOf(a, docLefts) },
     fromPage: a.wrapFromPage === true,
     fromBody: a.wrapFromBody === true,
     fromCarrier: a.wrapFromCarrier === true && a.wrap === 'through',
@@ -2637,6 +2641,7 @@ function anchoredDrawingXml(box: TextBoxDocx, index: number, parts: TxbxParts, c
     ` simplePos="0" relativeHeight="${box.zIndex}" behindDoc="${box.wrap === 'through' && !box.inFront ? 1 : 0}" locked="0" layoutInCell="1" allowOverlap="${box.wrap === 'topBottom' ? 0 : 1}">` +
     `<wp:simplePos x="0" y="0"/>` +
     (words.h ? `<wp:positionH relativeFrom="${words.h[0]}"><wp:align>${words.h[1]}</wp:align></wp:positionH>`
+      : words.x ? `<wp:positionH relativeFrom="${words.x.from}"><wp:posOffset>${emu(words.x.cm)}</wp:posOffset></wp:positionH>`
       : `<wp:positionH relativeFrom="${box.fromCarrier ? 'character' : 'margin'}">${posH}</wp:positionH>`) +
     (words.v ? `<wp:positionV relativeFrom="${words.v[0]}"><wp:align>${words.v[1]}</wp:align></wp:positionV>`
       : box.fromCarrier ? `<wp:positionV relativeFrom="line"><wp:posOffset>${emu(box.offsetYCm ?? 0)}</wp:posOffset></wp:positionV>`
@@ -6029,6 +6034,7 @@ export async function buildDocx(
   exportChapterStyles = chapterStyles(docJson);
   exportSpacingModel = spacingModel;
   docFormulas = [];
+  docLefts = leftMargins(margins, hf?.sections);
   nextBookmarkId = 0;
   docBookmarkIds = new Map();
   docxBookmarkNames = new Map();

@@ -8,6 +8,7 @@ import { buildOdt } from '../../src/lib/export/odt';
 import { importOdt } from '../../src/lib/import/odt';
 import { buildDocx } from '../../src/lib/export/docx';
 import { importDocx } from '../../src/lib/import/docx';
+import { EMPTY_HF_SET } from '../../src/lib/storage/headerFooter';
 import { zipSync, unzipSync, strToU8, strFromU8 } from 'fflate';
 
 type N = any;
@@ -188,4 +189,34 @@ describe('a frame aligned by words, without text wrapping', () => {
     for (const type of ['image', 'textBox']) Object.assign(find(read, type).attrs, { wrapOffset: 3, wrapOffsetY: 4 });
     expect(words(unzipSync(await buildDocx(read))).filter((w) => !w.endsWith('-'))).toEqual([]);
   });
+});
+
+// An x the file counts from the sheet is saved as one, for the text edge it is drawn from is
+// another on an even page of mirrored margins; a move or other margins count instead.
+it('keeps an x counted from the sheet in body and footer of mirrored margins', async () => {
+  const margins = { top: 2, bottom: 2, left: 3.5, right: 2, mirrored: true };
+  const attrs = { width: 100, height: 50, wrap: 'through', inFront: true, wrapOffset: 1, wrapOffsetY: 1, wrapFromPage: true };
+  const frames = (): N => ({ type: 'doc', content: [{ type: 'paragraph', content: [
+    { type: 'image', attrs: { src: PNG, ...attrs } }, { type: 'textBox', attrs, content: [{ type: 'paragraph' }] },
+    { type: 'image', attrs: { src: PNG, ...attrs, rotation: 90 } }, { type: 'text', text: 'Text' },
+  ] }] });
+  const hf = (footer: N) => ({ ...EMPTY_HF_SET, footer, pageCount: 1 }) as N;
+  const docx = (d: N, m = margins) => buildDocx(d.content, m, 'portrait', hf(d.footer));
+  const odt = (d: N, m = margins) => buildOdt(d.content, m, 'portrait', hf(d.footer));
+  const places = (bytes: Uint8Array) => Object.entries(unzipSync(bytes)).filter(([n]) => /document|footer\d/.test(n) && n.endsWith('.xml')).sort()
+    .flatMap(([, xml]) => [...strFromU8(xml).matchAll(/<wp:positionH relativeFrom="(\w+)"><wp:posOffset>(\d+)/g)].map((m) => `${m[1]} ${+(+m[2] / 360000).toFixed(2)}`));
+  const files = unzipSync(await docx({ content: frames(), footer: frames() }));
+  for (const n of Object.keys(files)) {
+    if (/document|footer\d/.test(n) && n.endsWith('.xml')) files[n] = strToU8(strFromU8(files[n]).replace(/<wp:positionH .*?<\/wp:positionH>/g, '<wp:positionH relativeFrom="page"><wp:posOffset>3960000</wp:posOffset></wp:positionH>'));
+  }
+  const all = Array(6).fill('page 11');
+  const read = importDocx(zipSync(files)) as N;
+  expect(find(read.footer, 'textBox').attrs.wrapOffset).toBe(7.5);
+  expect(places(await docx(read))).toEqual(all);
+  const viaOdt = importOdt(await odt(read)) as N;
+  expect(places(await docx(viaOdt))).toEqual(all);
+  // From here they are the text's: 7.5 cm from an edge at 3 cm, then at 8 cm.
+  expect(places(await docx(read, { ...margins, left: 3 }))).toEqual(Array(6).fill('margin 7.5'));
+  for (const d of [read.content, read.footer]) for (const n of d.content[0].content) if (n.attrs) n.attrs = { ...n.attrs, wrapOffset: 8 };
+  expect(places(await docx(read))).toEqual(Array(6).fill('margin 8'));
 });

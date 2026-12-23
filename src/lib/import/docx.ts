@@ -74,7 +74,7 @@ import { asTextWarp } from '../utils/textWarp';
 import { deobfuscateOdttf, type EmbeddedFont } from '../fonts/embeddedFonts';
 import { cellPaddingAttr, DEFAULT_CELL_PADDING, type CellPadding } from '../editor/extensions/tableCellPadding';
 import { fromWriterFormula } from '../utils/tableFormula';
-import { keepAlign, type AlignWord } from '../utils/frameAlign';
+import { keepAlign, keepPageX, type AlignWord } from '../utils/frameAlign';
 import { cellRawKeys, keyTableRaw, movedFrameRaw, readTableRaw, rowRawKeys, tableRawKeys, type TableRawEl } from '../utils/docxTableRaw';
 import { cellFormatFromCode, type CellFormat } from '../utils/cellFormat';
 import { foldSeqChapters, seqCategoryFromName, seqOwnName } from '../editor/extensions/caption';
@@ -146,6 +146,7 @@ type Ctx = {
   // Left page margin (cm), the origin a page-relative frame offset is measured against.
   leftMarginCm: number;
   rightMarginCm: number;
+  mirrored?: boolean; // the document's margins mirror on even pages
   // Page and text-area height (cm): what a frame centred or set to the bottom of either sits in.
   pageHeightCm: number;
   textHeightCm: number;
@@ -437,7 +438,7 @@ export function importDocx(bytes: Uint8Array, convertedImages: ConvertedImages =
   const contentWidthCm = sectionContentWidthCm(sectPr);
   const leftMarginCm = twipToCm(sideMarginsTw(sectPr).left);
   const rightMarginCm = twipToCm(sideMarginsTw(sectPr).right);
-  const ctx: Ctx = { styles, styleNames, usedStyles: new Set(), charStyleNames, usedCharStyles: new Set(), warnings, files, rels: parseRels(files['word/_rels/document.xml.rels']), imageCache: new Map(), convertedImages, listCounters: new Map(), listCounted: new Map(), listOverridden: new Set(), headingNumPr: new Map(), bodyNumLevels: new Set(), usedListStyles: new Map(), contentWidthCm, leftMarginCm, rightMarginCm, ...sectionHeightsCm(sectPr), pageRtl: sectPrRtl(groups[0].sectPr ?? sectPr), sectionDir: sectionDirOnly(files, styles), furtherMarked: furtherMarked(files), mainLang: docLangs.main, hyphenate: docSetting(files, 'autoHyphenation'), mathJc: docMathJc(files), mathLims: docMathLims(files), tableStyleYields: !(compatSetting(files, 'overrideTableStyleFontSizeAndJustification') ?? wordCompatMode(files) >= 15), compatMode: wordCompatMode(files), accents: themeAccents(themeDoc), themeColors: theme, themeLineWidths: Array.from(themeDoc?.getElementsByTagNameNS(A, 'lnStyleLst')[0]?.children ?? [], (ln) => (Number(ln.getAttribute('w')) || 12700) / 12700), openBookmarks: new Map(), pointBookmarks: new Set(), openComments: new Map(), commentDefs: docxComments(files), moveNames: moveNames(body), bibSources: docxSources(files), citationStyle: docxCitationStyle(files), notes: [], noteParts: {
+  const ctx: Ctx = { styles, styleNames, usedStyles: new Set(), charStyleNames, usedCharStyles: new Set(), warnings, files, rels: parseRels(files['word/_rels/document.xml.rels']), imageCache: new Map(), convertedImages, listCounters: new Map(), listCounted: new Map(), listOverridden: new Set(), headingNumPr: new Map(), bodyNumLevels: new Set(), usedListStyles: new Map(), contentWidthCm, leftMarginCm, rightMarginCm, mirrored: docHasMirrorMargins(files), ...sectionHeightsCm(sectPr), pageRtl: sectPrRtl(groups[0].sectPr ?? sectPr), sectionDir: sectionDirOnly(files, styles), furtherMarked: furtherMarked(files), mainLang: docLangs.main, hyphenate: docSetting(files, 'autoHyphenation'), mathJc: docMathJc(files), mathLims: docMathLims(files), tableStyleYields: !(compatSetting(files, 'overrideTableStyleFontSizeAndJustification') ?? wordCompatMode(files) >= 15), compatMode: wordCompatMode(files), accents: themeAccents(themeDoc), themeColors: theme, themeLineWidths: Array.from(themeDoc?.getElementsByTagNameNS(A, 'lnStyleLst')[0]?.children ?? [], (ln) => (Number(ln.getAttribute('w')) || 12700) / 12700), openBookmarks: new Map(), pointBookmarks: new Set(), openComments: new Map(), commentDefs: docxComments(files), moveNames: moveNames(body), bibSources: docxSources(files), citationStyle: docxCitationStyle(files), notes: [], noteParts: {
     footnote: noteParts(files, 'footnotes', 'footnote'),
     endnote: noteParts(files, 'endnotes', 'endnote'),
   }, noteBookmarks: new Map() };
@@ -4233,6 +4234,7 @@ function setAnchorAttrs(attrs: Record<string, unknown>, anchor: Element, ctx: Ct
   if (distCm != null) attrs.wrapDist = distCm;
   if (alignH && wrap === 'topBottom') attrs.wrapAlign = alignH;
   keepAlign(attrs, alignWords(anchor), wrap === 'topBottom' ? 'center' : 'left');
+  keepSheetX(attrs, anchor, ctx);
   if (wrap === 'through') attrs.inFront = anchor.getAttribute('behindDoc') !== '1';
   const rank = stackRank(anchor, null, 'relativeHeight');
   if (rank) attrs.zIndex = rank;
@@ -4662,6 +4664,14 @@ function alignWords(anchor: Element): { h: AlignWord | null; v: AlignWord | null
   return { h: word('positionH'), v: word('positionV') };
 }
 
+// An x counted from the sheet stays one where the text edge is not the same on every page
+// it stands on: mirrored margins, a zone sections of several margins share.
+function keepSheetX(attrs: Record<string, unknown>, anchor: Element, ctx: Ctx): void {
+  const pos = anchor.getElementsByTagNameNS(WP, 'positionH')[0];
+  const emu = parseInt(pos?.getElementsByTagNameNS(WP, 'posOffset')[0]?.textContent ?? '', 10);
+  if (Number.isFinite(emu) && (ctx.zone || ctx.mirrored) && ctx.cellWidthCm == null) keepPageX(attrs, pos.getAttribute('relativeFrom') ?? '', emu / 360000);
+}
+
 // Wrap mode and place are independent: the mode is what the file's wrap element says,
 // the place its position offsets. Only where neither names a side does the frame's own
 // x decide which half of the column it fills (text flows on one side of a CSS float).
@@ -4752,6 +4762,7 @@ function setBoxAnchorAttrs(attrs: Record<string, unknown>, root: Element, ctx: C
   if ((wrap === 'topBottom' || wrap === 'through') && offsetCm == null
     && (align === 'center' || align === 'right' || align === 'outside')) attrs.wrapAlign = align === 'center' ? align : 'right';
   keepAlign(attrs, alignWords(root));
+  keepSheetX(attrs, root, ctx);
   if (wrap === 'through') attrs.inFront = root.getAttribute('behindDoc') !== '1';
   const rank = stackRank(root, null, 'relativeHeight');
   if (rank) attrs.zIndex = rank;
@@ -6870,7 +6881,7 @@ function convertHfPart(relId: string | null, ctx: Ctx, sect: Element | null): Hf
     ...ctx, zone: true, footer: root.localName === 'ftr', footerTop: root.localName === 'ftr' ? new Set() : undefined, rels: parseRels(ctx.files[path.replace(/^word\/(.*)$/, 'word/_rels/$1.rels')]),
     openBookmarks: new Map(), pointBookmarks: new Set(), openComments: new Map(), commentDefs: new Map(), moveNames: moveNames(root),
     listCounters: new Map(), listCounted: new Map(), listOverridden: new Set(),
-    contentWidthCm: sectionContentWidthCm(sect), leftMarginCm: twipToCm(intAttr(fc(sect, 'pgMar'), W, 'left') ?? 1440), rightMarginCm: twipToCm(intAttr(fc(sect, 'pgMar'), W, 'right') ?? 1440),
+    contentWidthCm: sectionContentWidthCm(sect), leftMarginCm: twipToCm(sideMarginsTw(sect).left), rightMarginCm: twipToCm(sideMarginsTw(sect).right),
     ...sectionHeightsCm(sect),
   };
   const zone: HfDoc = { type: 'doc', content: convertBlocks(Array.from(root.children), zoneCtx, 'zone') };
