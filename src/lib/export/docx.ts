@@ -9,7 +9,7 @@ import {
   AlignmentType, LevelFormat, LevelSuffix, UnderlineType, BorderStyle, ShadingType,
   WidthType, HeightRule, PageOrientation, LineRuleType, LineNumberRestartFormat, DocumentGridType, TableLayoutType, SectionType, NumberFormat,
   HorizontalPositionAlign, VerticalPositionRelativeFrom, HorizontalPositionRelativeFrom,
-  TableAnchorType, RelativeHorizontalPosition,
+  TableAnchorType, RelativeHorizontalPosition, RelativeVerticalPosition,
   TextWrappingType, TextWrappingSide, TabStopType, LeaderType, Column,
 } from 'docx';
 import { clampColumnCount, sameColumns } from '../editor/extensions/columns';
@@ -33,7 +33,7 @@ import { colorModeOf, cropOf, wrapGap, wrapGapAttr, type ColorMode, type Crop, t
 import { SHAPES, shapeAdjust, asStrokeDash, PRST_DASH, asFillGradient, asOpacity, foldAngle, type FillGradient, asShapeShadow, type ShapeShadow, type StrokeDash, boxHeads, isShapeKind, isLineKind, holdsNoText, drawingMlPath, asShapePreset, asTextArea, type PathHeads, type ShapeKind, type DrawingMlPreset, type TextArea } from '../utils/shapes';
 import { cellFormatCode, isCellFormat } from '../utils/cellFormat';
 import { rtlRunFlags } from '../utils/bidi';
-import { alignOf as alignWordOf, type AlignWord } from '../utils/frameAlign';
+import { alignOf as alignWordOf, shareAbove, type AlignWord } from '../utils/frameAlign';
 import { cellRawKeys, currentTableRaw, movedFrameRaw, normalizeTableRaw, rowRawKeys, tableRawKeys, tableRawXml, type TableRawEl } from '../utils/docxTableRaw';
 import { isSymbolFont, markedPieces, symbolOf, type SymbolRef } from '../utils/symbolFonts';
 import { cjkDocFont, langSlot, tagOfOdf, type ExportLanguage } from '../storage/documentLanguage';
@@ -5292,13 +5292,16 @@ function tableFloatOptions(box: TiptapNode): ITableFloatOptions {
   const a = box.attrs ?? {};
   const g = wrapGap(a.wrapDist);
   const x = typeof a.wrapOffset === 'number' ? a.wrapOffset : null;
+  const share = shareAbove(a);
   return {
     horizontalAnchor: TableAnchorType.MARGIN,
     ...(x != null
       ? { absoluteHorizontalPosition: cmToTwip(x) }
       : { relativeHorizontalPosition: a.wrap === 'right' ? RelativeHorizontalPosition.RIGHT : RelativeHorizontalPosition.LEFT }),
     verticalAnchor: a.wrapFromPage === true ? TableAnchorType.PAGE : a.wrapFromBody === true ? TableAnchorType.MARGIN : TableAnchorType.TEXT,
-    absoluteVerticalPosition: cmToTwip(typeof a.wrapOffsetY === 'number' ? a.wrapOffsetY : 0),
+    ...(share != null
+      ? { relativeVerticalPosition: share === 1 ? RelativeVerticalPosition.BOTTOM : RelativeVerticalPosition.CENTER }
+      : { absoluteVerticalPosition: cmToTwip(typeof a.wrapOffsetY === 'number' ? a.wrapOffsetY : 0) }),
     leftFromText: cmToTwip(g.left),
     rightFromText: cmToTwip(g.right),
     topFromText: cmToTwip(g.top),

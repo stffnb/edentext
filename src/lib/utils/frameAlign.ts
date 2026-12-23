@@ -15,7 +15,7 @@ const FROM: Record<Axis, RegExp> = {
 const ALIGN: Record<Axis, RegExp> = { h: /^(left|center|right|inside|outside)$/, v: /^(top|center|bottom|inside|outside)$/ };
 const PLACE: Record<Axis, [string[], offset: string, size: string]> = {
   h: [['wrap', 'wrapOffset', 'wrapAlign', 'wrapFromCarrier', 'anchorPage'], 'wrapOffset', 'width'],
-  v: [['wrap', 'wrapOffsetY', 'wrapFromPage', 'wrapFromBody', 'wrapFromCarrier', 'anchorPage'], 'wrapOffsetY', 'height'],
+  v: [['wrapOffsetY', 'wrapFromPage', 'wrapFromBody', 'wrapFromCarrier', 'anchorPage'], 'wrapOffsetY', 'height'],
 };
 
 // An offset stands for the alignment only at the size it was worked out for.
@@ -40,12 +40,37 @@ export function alignOf(axis: Axis, attrs: Attrs): AlignWord | null {
   return kept && kept.at === placeKey(axis, attrs!) ? [kept.from, kept.align] : null;
 }
 
+/** The attributes with a height written that the frame shows at anyway: its words still hold. */
+export function withHeight(attrs: Record<string, unknown>, height: number): Record<string, unknown> {
+  const out = { ...attrs, height }, word = alignOf('v', attrs), kept = asFrameAlign(attrs.frameAlign);
+  return word ? { ...out, frameAlign: { ...kept, v: { from: word[0], align: word[1], at: placeKey('v', out) } } } : out;
+}
+
 /** Of what a page or its text area leaves over, the share standing above a frame that has no
  *  offset of its own, only the word: a floating table, whose height the text decides. */
 export function shareAbove(attrs: Attrs): number | null {
   if (typeof attrs?.wrapOffsetY === 'number' || (attrs?.wrapFromPage !== true && attrs?.wrapFromBody !== true)) return null;
   const word = alignOf('v', attrs)?.[1];
   return word === 'center' ? 0.5 : word === 'bottom' || word === 'outside' ? 1 : null;
+}
+
+const ODF_REL: Record<Axis, Record<string, string>> = {
+  h: { page: 'page', margin: 'page-content', column: 'paragraph', leftMargin: 'page-start-margin', rightMargin: 'page-end-margin' },
+  v: { page: 'page', margin: 'page-content' },
+};
+/** The kept words as ODF's position and relation; null where ODF has none for them. */
+export function odfAlign(axis: Axis, attrs: Attrs): string | null {
+  const word = alignOf(axis, attrs), rel = word && ODF_REL[axis][word[0]];
+  const pos = word && (axis === 'h' ? { left: 'left', center: 'center', right: 'right' } as Record<string, string>
+    : { top: 'top', center: 'middle', bottom: 'bottom', outside: 'bottom' } as Record<string, string>)[word[1]];
+  const name = axis === 'h' ? 'horizontal' : 'vertical';
+  return rel && pos ? ` style:${name}-pos="${pos}" style:${name}-rel="${rel}"` : null;
+}
+/** The words an ODF frame is placed by, as DOCX names them. */
+export function odfWord(axis: Axis, pos: string | undefined, rel: string | undefined): AlignWord | null {
+  const from = Object.entries(ODF_REL[axis]).find(([, r]) => r === rel)?.[0];
+  const align = pos === 'middle' ? 'center' : pos;
+  return from && align && ALIGN[axis].test(align) ? [from, align] : null;
 }
 
 export function asFrameAlign(v: unknown): Partial<Record<Axis, Kept>> | null {

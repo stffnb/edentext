@@ -653,7 +653,7 @@ export function sinkFromPage(view: EditorView, el: HTMLElement, grid?: PageGrid)
   const was = parseFloat(el.style.marginTop) || 0;
   const top = topInEditor(view, el) - was;
   const g = grid ?? readVerticalMargins(dom).grid, page = g.pageAt(top);
-  const y = pageFloatOrigin(el, g, page) + Number(el.dataset.pageFloat);
+  const y = pageFloatOrigin(el, g, page) + Number(el.dataset.pageFloat) + shareTop(el, g, page);
   const at = Math.max(g.topOf(page), Math.min(y, g.bottomOf(page) - el.offsetHeight));
   const gap = Math.round(Math.max(at, at < top ? roomAbove(view, el, top, g, page) : top) - top);
   el.style.marginTop = `${gap}px`;
@@ -661,6 +661,10 @@ export function sinkFromPage(view: EditorView, el: HTMLElement, grid?: PageGrid)
   return Math.abs(gap - was) >= 1;
 }
 const pageFloatOrigin = (el: HTMLElement, g: PageGrid, page: number) => (el.dataset.fromBody != null ? g.contentTopOf(page) : g.topOf(page));
+
+// How far down that a frame of no offset stands, centred or at the bottom (`data-page-share`).
+const shareTop = (el: HTMLElement, g: PageGrid, page: number) => (Number(el.dataset.pageShare) || 0)
+  * Math.max(0, (el.dataset.fromBody != null ? g.contentBottomOf(page) : g.bottomOf(page)) - pageFloatOrigin(el, g, page) - el.offsetHeight);
 
 // How far down its page, or that page's body, a float shows (px).
 export function shownFromPage(view: EditorView, el: HTMLElement, body: boolean): number {

@@ -5545,12 +5545,14 @@ function floatingTableBox(tbl: Element, ctx: Ctx): Node | null {
   const yCm = twipToCm(intAttr(pos, W, 'tblpY') ?? 0);
   // w:vertAnchor names what the offset counts from: the page, the text it rides, or the page's
   // text area, which is also what a file naming none means (probed). A place named there
-  // instead of an offset (centre, bottom) stays on the kept w:tblpPr.
+  // instead of an offset (centre, bottom) is kept as its word: the text decides the height.
   const anchor = pos.getAttributeNS(W, 'vertAnchor') ?? (ctx.zone ? 'text' : 'margin');
-  const named = !ctx.zone && /^(center|bottom|outside)$/.test(pos.getAttributeNS(W, 'tblpYSpec') ?? '');
-  if (anchor !== 'text' && !named) {
+  const spec = pos.getAttributeNS(W, 'tblpYSpec') ?? '';
+  const named = !ctx.zone && /^(center|bottom|outside)$/.test(spec);
+  if (anchor !== 'text') {
     attrs[anchor === 'page' ? 'wrapFromPage' : 'wrapFromBody'] = true;
-    attrs.wrapOffsetY = round2(yCm);
+    if (named) keepAlign(attrs, { v: [anchor, spec] });
+    else attrs.wrapOffsetY = round2(yCm);
   } else if (Math.abs(yCm) > 0.01) attrs.wrapOffsetY = round2(yCm);
   const from = (name: string) => round2(twipToCm(intAttr(pos, W, name) ?? 0));
   const side = from('leftFromText') || from('rightFromText');

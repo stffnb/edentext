@@ -27,7 +27,7 @@ import { asEmbeddedObject } from '../../utils/embeddedObject';
 import { keptPictureFor } from '../../import/imageFormats';
 import { openChartDialog } from '../chart';
 import { movedFrameRaw } from '../../utils/docxTableRaw';
-import { frameAlignAttr } from '../../utils/frameAlign';
+import { frameAlignAttr, shareAbove } from '../../utils/frameAlign';
 import { asLevel, asPictureBorder, asPictureOpacity, asPictureShadow, borderPx, pictureFilter, pictureLookStyle, pictureOpacityCss, pictureShadowCss } from '../../utils/pictureLook';
 
 // Inline, as-character image, or a floating text-wrapped frame (wrap = flow mode);
@@ -353,6 +353,7 @@ export function clearPagePlace(el: HTMLElement): void {
   delete el.dataset.zoneGap;
   delete el.dataset.fromBody;
   delete el.dataset.pageFloat;
+  delete el.dataset.pageShare;
   delete el.dataset.bandY;
   delete el.dataset.bandLift;
   delete el.dataset.pageX;
@@ -669,11 +670,13 @@ export function sinkToOffset(d: HTMLElement, y: unknown): number | null {
 
 // A frame set at its wrapOffsetY, which places the unrotated box: its top lies `turnPx`, half
 // the turn's extra height, below the wrapper's. A side float's lines run beside the offset
-// as Word keeps them (sinkSideFloat). One counted from the page is measured on it (sinkFromPage).
+// as Word keeps them (sinkSideFloat). One counted from the page is measured on it (sinkFromPage),
+// one centred there or at its bottom by the height it has (`data-page-share`).
 export function sinkFrame(view: EditorView, d: HTMLElement, attrs: { wrap?: unknown; wrapOffsetY?: unknown; wrapDist?: unknown; wrapFromPage?: unknown; wrapFromBody?: unknown }, turnPx: number): void {
-  const y = attrs.wrapOffsetY;
-  if (typeof y === 'number' && d.parentElement && countsFromPage(d, attrs)) {
-    d.dataset.pageFloat = String(cmToPx(y) - turnPx);
+  const y = attrs.wrapOffsetY, share = shareAbove(attrs);
+  if ((typeof y === 'number' || share != null) && d.parentElement && countsFromPage(d, attrs)) {
+    d.dataset.pageFloat = String(typeof y === 'number' ? cmToPx(y) - turnPx : 0);
+    if (share != null) d.dataset.pageShare = String(share);
     if (!attrs.wrapFromPage) d.dataset.fromBody = '';
     if (attrs.wrap !== 'topBottom') d.dataset.gapTop = String(gapPx(wrapGap(attrs.wrapDist).top));
     sinkFromPage(view, d);
