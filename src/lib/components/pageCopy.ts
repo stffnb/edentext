@@ -9,6 +9,8 @@ import { flowRange, stripOf, type PageBox } from '../utils/pageStrip';
 // page's own blocks, sheet, header/footer and decoration layers, positioned so the page
 // sits at the copy's top left. The caller places it and runs `alignStrip` once attached.
 
+const HEADS = Array.from({ length: 10 }, (_, i) => `h${i + 1}:not([data-page-break-spacer] *)`).join(', ');
+
 /** The chapter labels of the whole document by heading position, as text a copy can show. */
 export function chapterLabels(editor: Editor): Map<number, string> {
   const labels = new Map<number, string>();
@@ -38,9 +40,9 @@ export function copyPage(
     }
   }
   const copy = stripOf(paper, holders, keep, blocks[0] ?? null, firstTop, false);
-  const heads = copy.querySelector('.tiptap')!.querySelectorAll<HTMLElement>(':scope > :is(h1, h2, h3, h4, h5, h6, h7, h8, h9, h10)');
+  const heads = copy.querySelector('.tiptap')!.querySelectorAll<HTMLElement>(HEADS);
   if (heads.length && labels.size) {
-    const live = blocks.filter((b) => /^H\d+$/.test(b.tagName));
+    const live = blocks.flatMap((b) => (/^H\d+$/.test(b.tagName) ? [b] : Array.from(b.querySelectorAll<HTMLElement>(HEADS))));
     live.forEach((h, i) => {
       const label = labels.get(editor.view.posAtDOM(h, 0) - 1);
       if (label && heads[i]) heads[i].style.setProperty('--thumb-outline', label);

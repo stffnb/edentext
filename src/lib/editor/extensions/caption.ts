@@ -4,7 +4,7 @@ import { Node, mergeAttributes } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { NodeSelection, Plugin, PluginKey, type EditorState, type Transaction } from '@tiptap/pm/state';
 import type { EditorView } from '@tiptap/pm/view';
-import { blockText, headingNumbers, inCellOrItem } from './outline';
+import { blockText, headingNumbers, inListItem } from './outline';
 import { styleSheet } from '../../styles/sheet.svelte';
 import type { OutlineNumbering } from '../../styles/outlineNumbering';
 import { formatOrdinal } from '../../utils/orderedListTypes';
@@ -81,7 +81,7 @@ export function sequenceFields(doc: PMNode, numbering?: OutlineNumbering | null)
   const parts: (string[] | undefined)[] = [];
   doc.descendants((node, pos) => {
     if (node.type.name === 'heading') {
-      if (inCellOrItem(doc, pos)) return false;
+      if (inListItem(doc, pos)) return false;
       const level = Math.max(1, Number(node.attrs.level) || 1);
       seen[level - 1] = (seen[level - 1] ?? 0) + 1;
       seen.length = level;

@@ -135,11 +135,10 @@ export function chainLook(chain: string | null, level: number, above: OutlineNum
 const COUNTER = (level: number) => `edt-outline-${level}`;
 const quote = (s: string) => `"${s.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
 
-// A heading in a cell, a list item or a frame is not part of the chapter count —
-// neither product numbers one, so no rule below reaches it. A bullet its style brings
-// stands in a cell or a frame too.
-const LOOSE = ':not(:is(td, th, li, .frame-node) *)';
-const BOXED = ':is(td, th, .frame-node)';
+// A heading in a list item (it shows the list's label) or a frame is not part of the
+// chapter count, one in a table cell is. A bullet its style brings stands in a frame too.
+const LOOSE = ':not(:is(li, .frame-node) *)';
+const BOXED = '.frame-node';
 
 // The label a heading shows, as the parts of a CSS `content` value. The parent levels a
 // display-levels chain shows are joined by '.', or as the level itself says.

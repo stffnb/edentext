@@ -60,12 +60,11 @@ export function inlineText(node: PMNode): string {
   return node.textContent;
 }
 
-// A heading inside a table cell or a list item is numbered by neither product.
-export function inCellOrItem(doc: PMNode, pos: number): boolean {
+// A heading in a list item shows the list's label; one in a table cell counts as any other.
+export function inListItem(doc: PMNode, pos: number): boolean {
   const $pos = doc.resolve(pos);
   for (let d = $pos.depth; d > 0; d--) {
-    const name = $pos.node(d).type.name;
-    if (name === 'tableCell' || name === 'tableHeader' || name === 'listItem') return true;
+    if ($pos.node(d).type.name === 'listItem') return true;
   }
   return false;
 }
@@ -88,7 +87,7 @@ export function headingNumbers(doc: PMNode, numbering: OutlineNumbering | null |
   const counts: number[] = [];
   doc.descendants((node, pos) => {
     if (node.type.name !== 'heading') return true;
-    if (inCellOrItem(doc, pos)) return false;
+    if (inListItem(doc, pos)) return false;
     const level = Math.min(MAX_HEADING_LEVEL, Number(node.attrs.level) || 1);
     counts[level - 1] = (counts[level - 1] ?? (levels[level - 1]?.start ?? 1) - 1) + 1;
     for (let d = level; d < counts.length; d++) counts[d] = (levels[d]?.start ?? 1) - 1;

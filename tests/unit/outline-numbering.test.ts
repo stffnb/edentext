@@ -159,8 +159,8 @@ describe('chapter numbering', () => {
     // Set, not reset: a reset on a later chapter would open a counter its sections skip.
     expect(css).toContain('counter-set: edt-outline-2 0 edt-outline-3 1');
     expect(css).toMatch(/h2[^{\n]*::before \{\n {2}content: counter\(edt-outline-1, decimal\) "\." counter\(edt-outline-2, decimal\) " ";/);
-    // A heading in a cell or a list item is not part of the chapter count.
-    expect(css).toContain(':not(:is(td, th, li, .frame-node) *)');
+    // A heading in a list item is not part of the chapter count, one in a cell is.
+    expect(css).toContain(':not(:is(li, .frame-node) *)');
   });
 
   it('reads the label position and the style it is set in', () => {

@@ -311,8 +311,8 @@ function materializeOutlineLabels(root: HTMLElement): void {
   const heads = root.querySelectorAll<HTMLElement>(`.tiptap :is(${Array.from({ length: 10 }, (_, i) => `h${i + 1}`).join(', ')})`);
   for (const h of Array.from(heads)) {
     const level = Number(h.tagName.slice(1)), own = levels[level - 1];
-    if (!showsLabel(own) || h.closest('li')) continue;
-    if (h.closest('td, th, .frame-node')) {
+    if (!showsLabel(own) || h.closest('li, [data-page-break-spacer]')) continue;
+    if (h.closest('.frame-node')) {
       if (isBulletLabel(own)) h.style.setProperty('--pdf-outline', JSON.stringify(own.prefix + own.suffix));
       continue;
     }

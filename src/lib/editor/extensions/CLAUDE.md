@@ -97,4 +97,4 @@ into a table rebuilds the cell it lands in the same way, so `tableColumnResize.t
 the lost column weight back from the column's other rows. A **list item** holds no table:
 neither file keeps one there, and a list toggle over a table would wrap it in silently
 (`LIST_ITEM_CONTENT`, `extensions.ts`). It may open with a heading: a bullet on a heading keeps
-it, as LibreOffice does, and the heading is left out of the chapter count (`inCellOrItem`).
+it, as LibreOffice does, and the heading is left out of the chapter count (`inListItem`).

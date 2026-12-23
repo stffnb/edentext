@@ -70,7 +70,7 @@ export function effectiveOrderedTypeAt(state: EditorState): OrderedListType | nu
 // The chapter numbering the list commands switch on a heading, the sheet's (extensions.ts).
 export type HeadingNumbering = { get: () => OutlineNumbering | null | undefined; set: (outline: OutlineNumbering | null) => void };
 
-// A heading the chapter numbering counts: not in a list, a cell or a frame (outlineCss).
+// A heading the list commands set the chapter numbering on: in a cell or a frame they make a list.
 const LOOSE_PARENTS = new Set(['listItem', 'tableCell', 'tableHeader', 'textBox']);
 export function inChapterHeading(state: EditorState): boolean {
   const { $from } = state.selection;
