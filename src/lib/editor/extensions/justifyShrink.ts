@@ -14,6 +14,35 @@ import { FORCE_PAGE_RECALC, LAYOUT_ANSWER, decoMapping, isSplitPane, pageBreakKe
 // (storage/justifyBeforeBreak.ts): a positive word-spacing fills it to the width.
 
 export const justifyShrinkKey = new PluginKey<DecorationSet>('justifyShrink');
+export const wrapBothKey = new PluginKey<DecorationSet>('wrapBothSides');
+
+/** Whether a node or one inside it passes the test, remembered per node. */
+export function holding(test: (node: PmNode) => boolean): (node: PmNode) => boolean {
+  const known = new WeakMap<PmNode, boolean>();
+  const holds = (n: PmNode): boolean => {
+    if (n.isText) return false;
+    let hit = known.get(n);
+    if (hit === undefined) {
+      hit = test(n);
+      for (let i = 0; !hit && i < n.childCount; i++) hit = holds(n.child(i));
+      known.set(n, hit);
+    }
+    return hit;
+  };
+  return holds;
+}
+
+/** The text drawn without these two extensions' spans while wrapBothSides.ts measures it: a
+ *  word's width is off by a hair where one splits the text, so it would hang on the last layout. */
+let bare: { from: number; to: number } | null = null;
+const spansIn = (set: DecorationSet, { from, to }: { from: number; to: number }) => set.find(from, to, (spec) => !spec.node);
+export const undrawn = (set: DecorationSet | undefined): DecorationSet | undefined => (bare && set ? set.remove(spansIn(set, bare)) : set);
+export function drawBare(view: EditorView, range: { from: number; to: number } | null): void {
+  const split = range && [justifyShrinkKey, wrapBothKey].some((k) => spansIn(k.getState(view.state) ?? DecorationSet.empty, range).length);
+  if (!split && !bare) return;
+  bare = range;
+  view.updateState(view.state);
+}
 
 // The lines' choice, in px: `words` natural widths, `spaces[i]` what follows word i (0 after a
 // hyphen a line may break at), `blanks[i]` its count of spaces, `widths[k]` what line k holds.
@@ -63,6 +92,8 @@ export function spaceWidth(el: Element): number {
   if (w == null && canvas) { canvas.font = font; w = canvas.measureText(' ').width; spaceCache.set(font, w); }
   return (w ?? 0) + (parseFloat(cs.letterSpacing) || 0);
 }
+/** A font that arrived, or another document's under the same name, has other widths. */
+export const forgetSpaces = (): void => spaceCache.clear();
 
 // A run of a line and the word-spacing it takes, in px: less to shrink, more to spread.
 // `end` marks the spaces after a line, which take no width in Firefox (editor.css).
@@ -252,13 +283,20 @@ export const JustifyShrink = Extension.create({
           apply(tr, old) {
             const next = tr.getMeta(justifyShrinkKey) as DecorationSet | undefined;
             if (next) return next;
-            if (tr.getMeta(FORCE_PAGE_RECALC) && !tr.getMeta(LAYOUT_ANSWER)) forced++;
-            if (tr.getMeta(pageBreakKey)) placed++;
-            return old.map(decoMapping(tr), tr.doc);
+            if (tr.getMeta(FORCE_PAGE_RECALC) && !tr.getMeta(LAYOUT_ANSWER)) { forced++; forgetSpaces(); }
+            const gaps = tr.getMeta(wrapBothKey) as DecorationSet | undefined;
+            if (tr.getMeta(pageBreakKey) || gaps) placed++;
+            const mapped = old.map(decoMapping(tr), tr.doc);
+            // A line has one of the two spacings: a block drawn with gaps loses these at once.
+            if (!gaps || mapped === DecorationSet.empty) return mapped;
+            return mapped.remove(mapped.find().filter((d) => {
+              const $at = tr.doc.resolve(d.from);
+              return gaps.find($at.start(), $at.end()).some((g) => (g.spec as { attrs?: object }).attrs);
+            }));
           },
         },
         props: {
-          decorations: (state) => justifyShrinkKey.getState(state),
+          decorations: (state) => undrawn(justifyShrinkKey.getState(state)),
         },
         view(view) {
           if (isSplitPane(view) || !view.editable) return {};
@@ -291,8 +329,8 @@ export const JustifyShrink = Extension.create({
               view.state.doc.descendants((node, pos) => {
                 if (!node.isTextblock) return true;
                 // Beside a frame with text on both sides wrapBothSides.ts sets the lines.
-                const dom = view.nodeDOM(pos);
-                if (dom instanceof HTMLElement && dom.querySelector('[data-wrap-gap]')) return false;
+                const block = view.nodeDOM(pos);
+                if (block instanceof HTMLElement && block.querySelector('[data-wrap-gap]')) return false;
                 let hit = cache.get(node);
                 const el = hit?.size == null ? null : view.nodeDOM(pos);
                 if (hit && hit.size !== (el instanceof HTMLElement ? sizeOf(el) : null)) hit = undefined;

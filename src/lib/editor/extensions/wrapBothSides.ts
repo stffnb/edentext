@@ -1,17 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
 import { Extension } from '@tiptap/core';
-import { Plugin, PluginKey } from '@tiptap/pm/state';
+import { Plugin } from '@tiptap/pm/state';
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
 import type { Node as PmNode } from '@tiptap/pm/model';
 import { FORCE_PAGE_RECALC, LAYOUT_ANSWER, decoMapping, isPageless, isSplitPane, pageBreakKey, readVerticalMargins } from './pageBreaks';
-import { rectOf, spaceWidth } from './justifyShrink';
+import { drawBare, forgetSpaces, holding, rectOf, spaceWidth, undrawn, wrapBothKey } from './justifyShrink';
 
 // Text on both sides of a frame (`wrapSide: 'both'`), which no CSS float does: the frame stays
 // the float it is but excludes no text, and each line beside it gets a gap at the word where
 // the frame begins (docs/architecture/frames.md). Decorations only, nothing in the document.
-
-export const wrapBothKey = new PluginKey<DecorationSet>('wrapBothSides');
 
 /** A side narrower than this (1 inch) takes no text. */
 export const MIN_SIDE = 96;
@@ -243,17 +241,7 @@ function gapsOf(flow: Extract<Flow, { set: LineWords }>, pieces: Piece[], out: D
 const isBoth = (n: PmNode): boolean => (n.type.name === 'textBox' || n.type.name === 'image' || n.type.name === 'frameGroup')
   && n.attrs.wrapSide === 'both' && (n.attrs.wrap === 'left' || n.attrs.wrap === 'right');
 
-const holds = new WeakMap<PmNode, boolean>();
-function holdsBoth(n: PmNode): boolean {
-  if (n.isText) return false;
-  let hit = holds.get(n);
-  if (hit === undefined) {
-    hit = isBoth(n);
-    for (let i = 0; !hit && i < n.childCount; i++) hit = holdsBoth(n.child(i));
-    holds.set(n, hit);
-  }
-  return hit;
-}
+const holdsBoth = holding(isBoth);
 
 function candidates(doc: PmNode): { pos: number; node: PmNode }[] {
   const out: { pos: number; node: PmNode }[] = [];
@@ -336,7 +324,7 @@ export function computeWrapBoth(view: EditorView, cache: WrapCache = new WeakMap
     if (!k.decos || floats.some(({ r }) => { const at = (r.top - live.get(frames[i].anchor)!) / scale; return r.height > 0 && at < k.bottom && at + r.height / scale > k.top; })) continue;
     // `kept` holds places from the anchor on; the frames' own are the document's.
     out.push(...k.decos.map((d) => shifted(d, frames[i].anchor)));
-    for (const f of frames.slice(i, i + k.count)) out.push(Decoration.node(f.pos, f.pos + f.node.nodeSize, { 'data-wrap-both': '' }, { style: 'both' }));
+    for (const f of frames.slice(i, i + k.count)) out.push(Decoration.node(f.pos, f.pos + f.node.nodeSize, { 'data-wrap-both': '' }, { style: 'both', node: true }));
   }
   return out;
 }
@@ -360,6 +348,7 @@ function measure(view: EditorView, frames: Frame[], kept: Map<number, Kept>, cac
   // The blocks beside a frame now or once the ones above them are shorter: by its own height at
   // most. With them the ones beside a frame in one of these.
   const near = new Map<Node, DOMRect>(), blocks: HTMLElement[] = [], open: Frame[] = [];
+  const range = { from: Infinity, to: 0 };
   const known = new Set([...kept].flatMap(([i, k]) => Array.from({ length: k.count }, (_, j) => i + j)));
   for (const [i, f] of frames.entries()) {
     if (known.has(i) && !near.has(view.nodeDOM(f.anchor)!)) continue;
@@ -371,7 +360,11 @@ function measure(view: EditorView, frames: Frame[], kept: Map<number, Kept>, cac
       const el = view.nodeDOM(pos);
       if (el instanceof HTMLElement) {
         const r = near.get(el) ?? el.getBoundingClientRect();
-        if (node.isTextblock && !near.has(el)) blocks.push(el);
+        if (node.isTextblock && !near.has(el)) {
+          blocks.push(el);
+          range.from = Math.min(range.from, pos);
+          range.to = Math.max(range.to, pos + node.nodeSize);
+        }
         near.set(el, r);
         past = r.top > until;
       }
@@ -381,8 +374,9 @@ function measure(view: EditorView, frames: Frame[], kept: Map<number, Kept>, cac
   const aligns = new Map<Node, string>();
   // Marks for the stylesheet, no change of the text: the view must not read them as one.
   const { domObserver } = view as unknown as { domObserver: { stop(): void; start(): void } };
-  domObserver.stop();
   try {
+    if (blocks.length) drawBare(view, range);
+    domObserver.stop();
     // Their own alignment, which neither the last layout nor the measuring sets.
     for (const el of blocks) el.setAttribute(MEASURE, 'align');
     for (const el of blocks) aligns.set(el, getComputedStyle(el).textAlign);
@@ -404,6 +398,7 @@ function measure(view: EditorView, frames: Frame[], kept: Map<number, Kept>, cac
     for (const el of blocks) el.removeAttribute(MEASURE);
     for (const f of open) delete f.el.dataset.wrapTry;
     domObserver.start();
+    drawBare(view, null);
   }
 }
 
@@ -520,7 +515,7 @@ export const WrapBothSides = Extension.create({
                 drawn = new Map();
                 stopped = new Set();
                 // A font, a style or the zoom may have changed, not only the text.
-                if (!tr.docChanged) { cache = new WeakMap(); reaches.clear(); }
+                if (!tr.docChanged) { cache = new WeakMap(); reaches.clear(); forgetSpaces(); }
               }
             }
             if (tr.getMeta(pageBreakKey)) placed++;
@@ -528,7 +523,7 @@ export const WrapBothSides = Extension.create({
           },
         },
         props: {
-          decorations: (state) => wrapBothKey.getState(state),
+          decorations: (state) => undrawn(wrapBothKey.getState(state)),
           handleDOMEvents: {
             // Selecting from one side to the other crosses the frame, where Firefox and
             // WebKit would lose the selection's start.

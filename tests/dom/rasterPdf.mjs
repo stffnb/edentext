@@ -436,11 +436,19 @@ export async function checkTextBothSides({ page: tab, check, mod }) {
       ...beside.filter((w) => w.l < f.r - 1 && w.r > f.l + 1).map((w) => `${i}: ${w.w} under the frame`),
       ...words.filter((w) => w.r > width + 1.5).map((w) => `${i}: ${w.w} past the margin`)];
   });
-  // As a DOCX sets it (small text, lines that may shrink) first, then plain for the rest.
-  for (const docx of [true, false]) {
+  // As a DOCX sets it (small text, lines that may shrink), then plain; both again after the
+  // other one, which must not show in them.
+  const seen = [];
+  for (const docx of [true, false, true, false]) {
     await fill(docx);
     await rest();
-    const start = await lay(), first = faults(start);
+    const start = await lay(), first = faults(start), twice = seen.length > 1;
+    if (twice) {
+      const was = seen[docx ? 0 : 1].flatMap((p) => p.words), apart = start.flatMap((p) => p.words).filter((w, i) => Math.abs(w.l - was[i].l) > 0.05 || Math.abs(w.t - was[i].t) > 0.05);
+      check(!apart.length, `the document open before does not move the text beside a frame${docx ? ', in a DOCX' : ''} (${apart.length} words elsewhere)`);
+      continue;
+    }
+    seen.push(start);
     check(start.length === 2 && !first.length, `text runs on both sides of a frame, none under it${docx ? ', in a DOCX' : ''} (${first.slice(0, 4).join(', ') || 'ok'})`);
   }
 
