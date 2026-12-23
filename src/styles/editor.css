@@ -1030,6 +1030,10 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
 .paper .tiptap .textbox-rotor {
   cursor: move;
 }
+/* TipTap's own rule for what is not editable would collapse spaces and tabs until a click. */
+.paper .tiptap .textbox-content {
+  white-space: pre-wrap;
+}
 /* A shape drawn as an outline is hit where it is painted, its text where the lines are:
    everywhere else on the shape grabs it, and the empty corners of its box hit the page. */
 .paper .tiptap .textbox-node:is(.textbox-outlined, .textbox-is-line),
