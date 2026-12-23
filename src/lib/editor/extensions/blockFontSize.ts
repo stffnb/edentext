@@ -197,7 +197,8 @@ export const BlockFontSize = Extension.create({
       appendTransaction: (trs, _old, state) => joinedMarks(trs, state),
     }), new Plugin({
       // Its own plugin, so a join appended above does not hide the caret's move from it.
-      appendTransaction: (trs, old, state) => (trs.some((t) => t.getMeta(ySyncPluginKey)) ? null : emptyMarkTransaction(trs, old, state)),
+      // It answers a shared doc's redraw too, which drops the caret's stored marks.
+      appendTransaction: (trs, old, state) => emptyMarkTransaction(trs, old, state),
     })];
   },
 

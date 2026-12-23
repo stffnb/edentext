@@ -5,7 +5,9 @@
 import { describe, it, expect } from 'vitest';
 import { unzipSync, strFromU8 } from 'fflate';
 import { Editor } from '@tiptap/core';
+import * as Y from 'yjs';
 import { extensions } from '../../src/lib/editor/extensions';
+import { attachYjsUndo } from '../../src/lib/editor/undoYjs';
 import { importDocx } from '../../src/lib/import/docx';
 import { importOdt } from '../../src/lib/import/odt';
 import { buildDocx } from '../../src/lib/export/docx';
@@ -15,6 +17,9 @@ import { docxOf, firstBlock } from '../docxFixture';
 import { hasXmllint, validateDocx, validateOdt } from '../schemaValidate';
 
 type N = any;
+
+// jsdom has no ResizeObserver; the text box's view only fits its frame with one.
+globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} } as unknown as typeof ResizeObserver;
 
 const MARGINS = { top: 2, bottom: 2, left: 2, right: 2 };
 // A paragraph of `text` at `run` half-points ending in a line break, its mark at `mark`.
@@ -426,6 +431,46 @@ describe('the paragraph mark of a block without text', () => {
     const joined = editor.state.doc.child(0);
     expect(joined.textContent).toBe('abc42');
     expect(joined.lastChild!.marks.find((m) => m.type.name === 'textStyle')?.attrs.fontSize).toBe('21pt');
+    editor.destroy();
+  });
+
+  // The shared doc redraws the text on an undo and on another client's edit, which takes a
+  // caret's stored marks with it; the caret types on with the mark of the block it stands in.
+  const places: Record<string, (p: N) => N> = {
+    paragraph: (p) => p,
+    heading: (p) => ({ ...p, type: 'heading', attrs: { level: 2 } }),
+    'list item': (p) => ({ type: 'bulletList', content: [{ type: 'listItem', content: [p] }] }),
+    cell: (p) => table(1, 1, () => p),
+    'text box': (p) => ({ type: 'paragraph', content: [{ type: 'textBox', content: [p] }] }),
+  };
+  it.each(Object.keys(places).flatMap((where) => [[where, 'an undo'], [where, 'another client\'s edit']]))('in a %s: types with the mark after %s in a shared doc', (where, how) => {
+    const editor = make([places[where](empty()), { type: 'paragraph', content: [{ type: 'text', text: 'abc' }] }]);
+    const ydoc = new Y.Doc(), undo = attachYjsUndo(editor, ydoc);
+    let at = -1;
+    editor.state.doc.descendants((n, pos) => { if (n.isTextblock && !n.content.size) at = pos + 1; });
+    editor.commands.setTextSelection(at);
+    editor.chain().setFontSize('21pt').setFontFamily('Arial').setColor('#ff0000').run();
+    editor.commands.toggleUnderline();
+    const marks = editor.state.storedMarks;
+    undo.undoManager.stopCapturing();
+    if (how === 'an undo') {
+      editor.view.dispatch(editor.state.tr.insertText(' new', editor.state.doc.content.size - 1));
+      editor.commands.undo();
+    } else {
+      const peer = new Y.Doc();
+      Y.applyUpdate(peer, Y.encodeStateAsUpdate(ydoc));
+      ((peer.getXmlFragment('body').get(1) as Y.XmlElement).get(0) as Y.XmlText).insert(3, ' new');
+      Y.applyUpdate(ydoc, Y.encodeStateAsUpdate(peer), 'relay');
+    }
+    expect(editor.state.doc.lastChild!.textContent).toBe(how === 'an undo' ? 'abc' : 'abc new');
+    expect(editor.state.selection.from).toBe(at);
+    expect(editor.state.storedMarks).toEqual(marks);
+    editor.view.dispatch(editor.state.tr.insertText('42'));
+    let typed: readonly N[] = [];
+    editor.state.doc.descendants((n) => { if (n.text === '42') typed = n.marks; });
+    expect(typed.map((m) => m.type.name).sort()).toEqual(['textStyle', 'underline']);
+    expect(typed.find((m) => m.type.name === 'textStyle').attrs).toMatchObject({ fontSize: '21pt', fontFamily: 'Arial', color: '#FF0000' });
+    undo.detach();
     editor.destroy();
   });
 });
