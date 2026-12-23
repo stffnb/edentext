@@ -181,7 +181,9 @@ async function drawZone(source: El, footer: boolean, s: ZoneSection, labels: (ro
     const k = drawnZoom(zone) || 1;
     const clipped = zone.classList.contains('hf-clipped');
     const box = zone.getBoundingClientRect();
-    const height = clipped ? box.height / k : Math.max(...Array.from(zone.children, (c) => c.getBoundingClientRect().height)) / k;
+    // The room the page keeps for it, the space around its paragraphs included.
+    const kept = document.querySelector<El>(`.hf-measure [data-zone="${source.dataset.zone}"]`);
+    const height = clipped || !kept ? box.height / k : parseFloat(getComputedStyle(kept).height);
     const top = footer ? cmToPx(s.size.h - s.distances.footer) - box.height / k : cmToPx(s.distances.header);
     labels(zone);
     const boxes: FieldBox[] = [], hidden = new Map<Text, Set<number>>();

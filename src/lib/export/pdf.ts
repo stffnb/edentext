@@ -33,7 +33,7 @@ import { bakeFormulas } from './formulaPicture';
 import { addTextLayer, type TextRun } from './pdfTextLayer';
 import { addPdfNavigation, type PdfInfo, type PdfLink, type PdfOutlineItem, type PdfSpot } from './pdfNav';
 import type { PageDecor } from '../storage/pageDecor';
-import { NUMBERS_CSS, placeLineNumbers, takeNeighbourLooks } from './printNumbers';
+import { NUMBERS_CSS, keepShortBlocks, placeLineNumbers, takeNeighbourLooks } from './printNumbers';
 import { NOTES_CSS, numberNotes, placeNotes } from './printNotes';
 import { DECOR_CSS, decorBox, type PageLook } from './printDecor';
 import { placeTabs } from './printTabs';
@@ -1447,6 +1447,7 @@ function sectionPages(host: HTMLElement, o: PrintPdfOptions, strip: number, righ
 const TEXT_CSS = `/* generateHTML drops TipTap's .tableWrapper; mirror its (zero) margin. */
 .paper .tiptap table { margin: 0; }
 .paper .tiptap tr { break-inside: avoid; }
+.paper .tiptap [data-widow-control="false"] { orphans: 1; widows: 1; }
 .paper .tiptap [data-color] { color: var(--font-color, currentColor) !important; }
 /* Manual page break (breakBefore) → native page break; never on the first block (no blank leading page). */
 .paper .tiptap > [data-page-break-before] { break-before: page; }
@@ -1544,6 +1545,7 @@ async function printHtml(opts: PrintPdfOptions): Promise<{ html: string; title: 
   host.innerHTML = buildBodyHtml(o.json, styleSheet(), true);
   drawnShapes(host);
   takeNeighbourLooks(host);
+  keepShortBlocks(host);
   placeTabs(host);
   const placed = placeFrames(host, printEdges(o));
   const numbered = placeLineNumbers(host);
