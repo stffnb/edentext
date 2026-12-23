@@ -49,6 +49,26 @@ export function takeNeighbourLooks(host: El): void {
   }
 }
 
+/** The space above a block a manual page break moves, which the page's rules may drop or
+ *  shorten there and a columns section takes on itself (pageBreaks.ts). */
+export function takeBreakSpaces(host: El): void {
+  const live = livePage();
+  if (!live?.querySelector('[data-page-break-spacer]')) return;
+  const px = (v: string) => parseFloat(v) || 0;
+  const of = (root: El) => Array.from(root.querySelectorAll<El>('[data-page-break-before="page"]')).filter((b) => !b.closest('table, .textbox-node, [data-textbox]'));
+  const blocks = of(live), copies = of(host);
+  if (blocks.length !== copies.length) return;
+  blocks.forEach((block, i) => {
+    const section = copies[i].closest<El>('[data-opens-page]'), from = section ? block.closest<El>('.columns-node') : block;
+    if (!from || from === live.firstElementChild) return;
+    let above = from.previousElementSibling as El | null;
+    while (above?.dataset.pageBreakSpacer) above = above.previousElementSibling as El | null;
+    const cs = getComputedStyle(from), to = (section ?? copies[i]).style;
+    to.setProperty('padding-top', cs.paddingTop, section ? '' : 'important');
+    if (!section) to.setProperty('margin-top', `${Math.max(0, px(cs.marginTop) - (above ? px(getComputedStyle(above).marginBottom) : 0))}px`, 'important');
+  });
+}
+
 /** Keeps a paragraph of three lines whole, as the editor does with two to stay and two to
  *  go on: the engine would leave its last line alone on the next page. */
 export function keepShortBlocks(host: El): void {

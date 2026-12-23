@@ -562,8 +562,9 @@ export function importDocx(bytes: Uint8Array, convertedImages: ConvertedImages =
     // Word takes the larger of the two spacings, and LibreOffice follows it for a
     // Word document — its own ODF default adds them (probed).
     spacingModel: 'max' as const,
-    // Word applies space above at a page top unless its own compatibility flag says not to.
-    spacingAtPageStart: !docSetting(files, 'suppressSpBfAfterPgBrk'),
+    // Word 2013's layout keeps the space above a block the document breaks to a page only at
+    // a section start, an older one everywhere (probed in LibreOffice), its own flag nowhere.
+    spacingAtPageStart: docSetting(files, 'suppressSpBfAfterPgBrk') ? false : ctx.compatMode >= 15 ? 'sections' : true,
     balanceSpaces: docSetting(files, 'balanceSingleByteDoubleByteWidth'),
     justifyShrink: ctx.compatMode >= 15,
     justifyBeforeBreak: !docSetting(files, 'doNotExpandShiftReturn'),
@@ -2259,20 +2260,10 @@ function convertParagraph(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault:
   // A list item carries no style name, so the style's rides it.
   const directPb = fc(ppr, 'pageBreakBefore');
   const stylePb = (kind === 'body' || kind === 'list') && ctx.styles.paragraphPageBreakBefore(styleId);
-  const breaks = attrs.breakBefore === 'page' || (stylePb && !directPb);
   if (stylePb && styled) {
     if (directPb && onOff(directPb)) { if (attrs.breakBefore === 'page') delete attrs.breakBefore; }
     else if (directPb && attrs.breakBefore == null) attrs.breakBefore = 'none';
   } else if (stylePb && !directPb) attrs.breakBefore = 'page';
-  // Word 2013's layout (compatibilityMode 15) opens the page a paragraph breaks itself onto
-  // without its space above; 14 keeps it, as a section start always does (all probed in
-  // LibreOffice). The block always sits at that page top, so this is an explicit 0.
-  let prev = el.previousElementSibling;
-  while (prev && prev.localName !== 'p' && prev.localName !== 'tbl') prev = prev.previousElementSibling;
-  // The document's first block keeps it, and so does one opening a section.
-  const opensSection = !prev || (prev.localName === 'p' && !!fc(fc(prev, 'pPr'), 'sectPr'));
-  if ((kind === 'body' || kind === 'list') && breaks && ctx.compatMode >= 15 && !opensSection
-    && ((attrs.spaceBefore as number | undefined) ?? ctx.styles.paragraphSpacing(styleId).before ?? 0) > 0) attrs.spaceBefore = 0;
   // "Don't hyphenate this paragraph" — only formatting where the document hyphenates
   // at all; below that switch it says what is already true.
   const directSah = fc(ppr, 'suppressAutoHyphens');

@@ -14,7 +14,7 @@ import { loadPageDecor, savePageDecor, EMPTY_PAGE_DECOR } from './pageDecor';
 import { loadLineNumbering, saveLineNumbering, DEFAULT_LINE_NUMBERING } from './lineNumbering';
 import { loadLineGrid, saveLineGrid, DEFAULT_LINE_GRID } from './lineGrid';
 import { loadTabInterval, saveTabInterval, DEFAULT_TAB_INTERVAL_CM } from './tabInterval';
-import { loadSpacingModel, saveSpacingModel, loadSpacingAtPageStart, saveSpacingAtPageStart, type SpacingModel } from './spacingModel';
+import { loadSpacingModel, saveSpacingModel, loadSpacingAtPageStart, saveSpacingAtPageStart, type SpacingAtPageStart, type SpacingModel } from './spacingModel';
 import { loadPageRtl, savePageRtl } from './writingMode';
 import { loadHyphenation, saveHyphenation } from './hyphenation';
 import { loadBalanceSpaces, saveBalanceSpaces } from './balanceSpaces';
@@ -61,7 +61,7 @@ const FIELDS = {
   lineGrid: field({ load: loadLineGrid, save: saveLineGrid, blank: () => ({ ...DEFAULT_LINE_GRID }), opened: (f) => f.lineGrid }),
   tabIntervalCm: field({ load: loadTabInterval, save: saveTabInterval, blank: () => DEFAULT_TAB_INTERVAL_CM, opened: (f) => f.tabIntervalCm || undefined }),
   spacingModel: field<SpacingModel>({ load: loadSpacingModel, save: saveSpacingModel, blank: () => 'add', opened: (f) => f.spacingModel }),
-  spacingAtPageStart: field({ load: loadSpacingAtPageStart, save: saveSpacingAtPageStart, blank: () => true, opened: (f) => f.spacingAtPageStart !== false }),
+  spacingAtPageStart: field<SpacingAtPageStart>({ load: loadSpacingAtPageStart, save: saveSpacingAtPageStart, blank: () => true, opened: (f) => f.spacingAtPageStart ?? true }),
   pageRtl: field({ load: loadPageRtl, save: savePageRtl, blank: () => false, opened: (f) => f.rtl }),
   hyphenate: field({ load: loadHyphenation, save: saveHyphenation, blank: () => false, opened: (f) => f.hyphenate }),
   balanceSpaces: field({ load: loadBalanceSpaces, save: saveBalanceSpaces, blank: () => false, opened: (f) => f.balanceSpaces }),

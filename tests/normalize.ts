@@ -258,19 +258,6 @@ export function stripShapeGrowth(node: any): any {
   return node;
 }
 
-// The editor writes Word's 2013 layout, which opens a page a paragraph breaks itself onto
-// without its space above; the import reads that back as a 0. DOCX legs compare without it.
-// `styleBreaks` names the paragraph styles that break the page themselves.
-export function stripBreakSpace(node: any, styleBreaks: (name: string) => boolean = () => false): any {
-  const breaks = node?.attrs?.breakBefore === 'page'
-    || (node?.attrs?.breakBefore !== 'none' && typeof node?.attrs?.styleName === 'string' && styleBreaks(node.attrs.styleName));
-  if (breaks && !node.attrs.sectionBreak && 'spaceBefore' in node.attrs) {
-    delete node.attrs.spaceBefore;
-  }
-  for (const c of node?.content ?? []) stripBreakSpace(c, styleBreaks);
-  return node;
-}
-
 // Text runs of several sizes come back with their smallest as the block's size (the line
 // strut both word processors use), and the runs and fields that rendered at the block's
 // own size `natural` (null: leave the block) stating it as a mark.

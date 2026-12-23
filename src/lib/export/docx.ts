@@ -42,7 +42,7 @@ import type { RecordLock } from '../storage/trackChanges.svelte';
 import type { EditRestriction } from '../storage/editRestriction.svelte';
 import { pageDimsCm, formatDimsCm, type PageFormat } from '../storage/pageFormat';
 import { DEFAULT_TAB_INTERVAL_CM } from '../storage/tabInterval';
-import type { SpacingModel } from '../storage/spacingModel';
+import type { SpacingAtPageStart, SpacingModel } from '../storage/spacingModel';
 import { HF_DISTANCE_CM, HF_ZONE_KEYS, hfIsEmpty, type HfDoc, type HfSet } from '../storage/headerFooter';
 import { DEFAULT_NOTE_SETTINGS, type NoteKind, type NoteNumFormat, type NoteSettings } from '../storage/noteSettings';
 import { noteMarkHangs, noteParaAttrs } from '../utils/noteParagraph';
@@ -5862,7 +5862,7 @@ export async function buildDocx(
   lineNumbering: LineNumbering = DEFAULT_LINE_NUMBERING,
   recordChanges = false,
   foldMarks = false,
-  spacingAtPageStart = true,
+  spacingAtPageStart: SpacingAtPageStart = true,
   fonts: EmbeddedFont[] = [],
   lineGrid: LineGrid = DEFAULT_LINE_GRID,
   balanceSpaces = false,

@@ -641,4 +641,31 @@ export async function checkVectorBreaks({ page: tab, check }) {
   }, html);
   check(sheets === 5 && [...new Set(got.breaks)].join() === 'own,columns,second,later item', `the vector PDF starts a page where the page does, in columns and lists too (${JSON.stringify({ sheets, ...got })})`);
   check(got.keeps.join() === 'cell,heading,kept' && got.whole === 'avoid', `a heading and a block set to keep with the next do so in the vector PDF (${JSON.stringify(got)})`);
+  // The space above a manual break under each rule for page starts: on the page and in print.
+  for (const [rule, kept] of [['true', [24, 24, 24, 24]], ['sections', [0, 24, 0, 0]], ['false', [0, 0, 0, 0]]]) {
+    await tab.evaluate((rule) => {
+      const doc = JSON.parse(localStorage.getItem('edentext-doc'));
+      const space = (n) => { if (n.attrs?.breakBefore) n.attrs.spaceBefore = 18; n.content?.forEach(space); };
+      space(doc);
+      localStorage.setItem('edentext-doc', JSON.stringify(doc));
+      localStorage.setItem('edentext-spacing-at-page-start', rule);
+    }, rule);
+    await tab.reload({ waitUntil: 'load' });
+    await tab.waitForSelector('.tiptap');
+    await settle(tab, true);
+    const print = await vectorHtml(tab);
+    const spaces = await tab.evaluate((html) => {
+      const read = (root, view) => ['own', 'columns', 'second', 'later item'].map((t) => {
+        let e = [...root.querySelectorAll('p')].find((p) => p.textContent === t), px = 0;
+        for (; e && !e.matches('.tiptap'); e = e.matches('p') ? e.closest('.columns-node') : null) px += parseFloat(view.getComputedStyle(e).paddingTop) + parseFloat(view.getComputedStyle(e).marginTop);
+        return Math.round(px);
+      });
+      const frame = document.body.appendChild(document.createElement('iframe')), doc = frame.contentDocument;
+      doc.open(); doc.write(html); doc.close();
+      const out = [read(document.querySelector('.tiptap-host .tiptap'), window), read(doc.querySelector('.tiptap'), frame.contentWindow)];
+      frame.remove();
+      return out;
+    }, print);
+    check(spaces.every((s) => s.join() === kept.join()), `the space above a page break shows alike on the page and in the vector PDF, rule ${rule} (${JSON.stringify(spaces)})`);
+  }
 }

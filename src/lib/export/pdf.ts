@@ -19,7 +19,7 @@ import { paraHides, runHidden } from '../editor/extensions/hiddenText';
 import { fillEmphasis, wrapEmphasis } from '../editor/extensions/emphasisMarks';
 import { blockText } from '../editor/extensions/outline';
 import { columnPercents } from '../editor/extensions/tableView';
-import { opensPage } from '../editor/extensions/columns';
+import { columnSetup, opensPage } from '../editor/extensions/columns';
 import { effectiveOrderedDef, formatOrdinal } from '../utils/orderedListTypes';
 import { defaultBulletChar } from '../utils/bulletListTypes';
 import { styleSheet } from '../styles/sheet.svelte';
@@ -34,7 +34,7 @@ import { bakeFormulas } from './formulaPicture';
 import { addTextLayer, type TextRun } from './pdfTextLayer';
 import { addPdfNavigation, type PdfInfo, type PdfLink, type PdfOutlineItem, type PdfSpot } from './pdfNav';
 import type { PageDecor } from '../storage/pageDecor';
-import { NUMBERS_CSS, keepShortBlocks, placeLineNumbers, takeNeighbourLooks } from './printNumbers';
+import { NUMBERS_CSS, keepShortBlocks, placeLineNumbers, takeBreakSpaces, takeNeighbourLooks } from './printNumbers';
 import { NOTES_CSS, numberNotes, placeNotes } from './printNotes';
 import { DECOR_CSS, decorBox, type PageLook } from './printDecor';
 import { placeTabs } from './printTabs';
@@ -1382,11 +1382,10 @@ function pageRules(o: PrintPdfOptions, zones: Map<string, DrawnZone>, section: n
 // Marks each columns fragment a manual page break opens (columnsFlow.ts), `goesOn` where it
 // goes on with the section before it.
 function markColumnBreaks(host: HTMLElement): void {
-  const setup = (el: Element | null) => el?.classList.contains('columns-node') && ['columns', 'columnGap', 'columnSep', 'columnWidths'].map((k) => (el as HTMLElement).dataset[k] ?? '').join('|');
   for (const el of Array.from(host.querySelectorAll<HTMLElement>(':scope > .columns-node'))) {
     if (!opensPage(el.firstElementChild)) continue;
     el.dataset.opensPage = '';
-    if (setup(el) === setup(el.previousElementSibling)) el.dataset.goesOn = '';
+    if (columnSetup(el) === columnSetup(el.previousElementSibling)) el.dataset.goesOn = '';
   }
 }
 
@@ -1584,6 +1583,7 @@ async function printHtml(opts: PrintPdfOptions): Promise<{ html: string; title: 
   const host = document.createElement('div');
   host.innerHTML = buildBodyHtml(o.json, styleSheet(), true);
   markColumnBreaks(host);
+  takeBreakSpaces(host);
   drawnShapes(host);
   takePageFields(host);
   takeNeighbourLooks(host);
