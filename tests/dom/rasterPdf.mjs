@@ -228,6 +228,115 @@ export async function checkVectorPage({ page: tab, check }) {
     `the vector PDF typesets each formula as the page does (${JSON.stringify({ live: live.formulas, printed: printed.formulas, latex: printed.latex })})`);
   check(live.layers.slice(0, 3).join() === '1,1,1' && printed.layers.join() === live.layers.join(),
     `the vector PDF draws a shape's outline, a line and WordArt (${JSON.stringify({ live: live.layers, printed: printed.layers })})`);
+  await checkVectorLooks({ page: tab, check });
+}
+
+// Styles whose lines, box, highlight, width and raise the page draws on each piece of text,
+// in the body, a cell and a box.
+const LOOKS = {
+  Under: '<w:u w:val="double" w:color="C00000"/>', Lit: '<w:shd w:val="clear" w:color="auto" w:fill="FFFF00"/>',
+  Boxed: '<w:bdr w:val="single" w:sz="8" w:space="1" w:color="0000FF"/>', Wide: '<w:w w:val="150"/>',
+  Struck: '<w:strike/><w:u w:val="dotted"/>', Raised: '<w:vertAlign w:val="superscript"/>', Words: '<w:u w:val="words"/>',
+};
+function looksDocx() {
+  const styles = Object.entries(LOOKS).map(([n, r]) => `<w:style w:type="paragraph" w:customStyle="1" w:styleId="P${n}"><w:name w:val="P${n}"/><w:rPr>${r}</w:rPr></w:style>`
+    + `<w:style w:type="character" w:customStyle="1" w:styleId="C${n}"><w:name w:val="C${n}"/><w:rPr>${r}</w:rPr></w:style>`).join('');
+  const all = Object.keys(LOOKS).flatMap((n) => [
+    para(run(`${n} style text `) + run('bold', '<w:b/>') + run(' off', '<w:u w:val="none"/><w:strike w:val="0"/><w:w w:val="100"/><w:vertAlign w:val="baseline"/>'), `<w:pStyle w:val="P${n}"/>`),
+    para(run('Plain ') + run(`${n} by character`, `<w:rStyle w:val="C${n}"/>`) + run(' end'))]).join('');
+  const tbl = (row, inner) => `<w:tbl><w:tblPr><w:tblW w:w="9000" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="9000"/></w:tblGrid><w:tr>${row}<w:tc><w:tcPr><w:tcW w:w="9000" w:type="dxa"/></w:tcPr>${inner}</w:tc></w:tr></w:tbl>`;
+  const body = all + tbl('', all) + para(run('After the table.'))
+    + `<w:sectPr>${page}</w:sectPr>`;
+  const files = {
+    '[Content_Types].xml': '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>'
+      + '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/></Types>',
+    '_rels/.rels': `<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${REL}/officeDocument" Target="word/document.xml"/></Relationships>`,
+    'word/_rels/document.xml.rels': `<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="s1" Type="${REL}/styles" Target="styles.xml"/></Relationships>`,
+    'word/document.xml': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document ${W}><w:body>${body}</w:body></w:document>`,
+    'word/styles.xml': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles ${W}>${styles}</w:styles>`,
+  };
+  return Buffer.from(zipSync(Object.fromEntries(Object.entries(files).map(([k, v]) => [k, strToU8(v)]))));
+}
+
+async function checkVectorLooks({ page: tab, check }) {
+  await tab.setInputFiles('input.file-input[accept*=".odt"]',
+    { name: 'looks.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: looksDocx() });
+  await tab.waitForFunction(() => document.querySelector('.tiptap')?.textContent.includes('After the table.'), null, { timeout: 30_000 });
+  // The styled paragraphs in a text box too, and paragraphs a condition hides or leaves shown.
+  await tab.evaluate(() => {
+    const ed = document.querySelector('.tiptap').editor;
+    const own = ed.getJSON().content.filter((n) => n.type === 'paragraph').slice(0, 14);
+    const cond = (condition, text) => ({ type: 'paragraph', content: [{ type: 'hiddenParagraph', attrs: { condition } }, { type: 'text', text }] });
+    const field = { type: 'paragraph', attrs: { styleName: 'PStruck' }, content: [{ type: 'text', text: 'Field ' }, { type: 'conditionalText', attrs: { condition: '1 == 1', then: 'in a line', else: '' } }] };
+    const conds = [cond('1 == 1', 'Hidden by a condition'), cond('1 == 2', 'Shown by a condition')];
+    ed.commands.insertContentAt(ed.state.doc.content.size, [field, ...conds,
+      { type: 'bulletList', content: conds.map((p) => ({ type: 'listItem', content: [p] })) },
+      { type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: conds }] }] },
+      { type: 'paragraph', content: [{ type: 'textBox', attrs: { width: 400, height: 100 }, content: [...own, ...conds] }] },
+      { type: 'paragraph', content: [{ type: 'text', text: 'Last line' }] }]);
+  });
+  await settle(tab, true);
+  // Each block's text cut where its look changes: lines, colour behind, box, size, place and width.
+  await tab.evaluate(() => {
+    window.__looks = (root, k) => [...root.querySelectorAll('p')].filter((p) => !p.querySelector('p') && p.textContent.trim()).map((p) => {
+      const view = p.ownerDocument.defaultView, base = p.getBoundingClientRect(), out = [];
+      const walk = p.ownerDocument.createTreeWalker(p, 4);
+      for (let t = walk.nextNode(); t; t = walk.nextNode()) {
+        const look = [];
+        for (let e = t.parentElement; e && e !== p; e = e.parentElement) {
+          const c = view.getComputedStyle(e);
+          if (c.textDecorationLine !== 'none') look.push(`${c.textDecorationLine} ${c.textDecorationStyle} ${c.textDecorationColor}`);
+          // A field's faint shading is the screen's alone.
+          if (!/^rgba\(0, 0, 0, 0/.test(c.backgroundColor)) look.push(c.backgroundColor);
+          if (parseFloat(c.borderTopWidth)) look.push(`box ${c.borderTopColor}`);
+        }
+        const key = look.join(' / '), last = out[out.length - 1];
+        const r = p.ownerDocument.createRange();
+        r.selectNodeContents(t);
+        const b = r.getBoundingClientRect();
+        if (!t.data.replace(/[\u2060\s]/g, '')) continue;
+        const spot = { text: t.data.trim(), key, x: Math.round((b.left - base.left) / k), y: Math.round((b.top - base.top) / k), w: Math.round(b.width / k), h: Math.round(b.height / k) };
+        if (last && last.key === key && last.y === spot.y && last.h === spot.h) { last.text += ` ${spot.text}`; last.w = spot.x + spot.w - last.x; } else out.push(spot);
+      }
+      return { text: p.textContent.replace(/\u2060/g, ''), height: Math.round(base.height / k), out };
+    });
+  });
+  const live = await tab.evaluate(() => {
+    const paper = document.querySelector('.paper');
+    const root = document.querySelector('.tiptap-host .tiptap'), k = paper.getBoundingClientRect().width / paper.offsetWidth;
+    return { looks: window.__looks(root, k) };
+  });
+  await vectorHtml(tab);
+  const printed = await tab.evaluate(async () => {
+    const frame = document.createElement('iframe');
+    frame.style.cssText = 'position:fixed; left:0; top:0; width:643px; height:1200px; border:0';
+    document.body.appendChild(frame);
+    frame.contentDocument.open(); frame.contentDocument.write(window.__printHtml); frame.contentDocument.close();
+    window.__printHtml = null;
+    await frame.contentDocument.fonts.ready;
+    await new Promise((r) => setTimeout(r, 300));
+    const root = frame.contentDocument.querySelector('.tiptap');
+    const got = { looks: window.__looks(root, 1) };
+    frame.remove();
+    delete window.__looks;
+    return got;
+  });
+  const near = (a, b) => a.key === b.key && a.text === b.text && ['x', 'y', 'w', 'h'].every((n) => Math.abs(a[n] - b[n]) <= 2);
+  // A box is taken out of its line, so its blocks are matched by their order all the same.
+  const hidden = (l) => l.filter((b) => b.text.startsWith('Hidden by')).map((b) => b.height).join();
+  check(hidden(live.looks) === '0,0,0,0' && hidden(printed.looks) === '0,0,0,0',
+    `a paragraph its condition hides stays out of the vector PDF, in a list, a cell and a box too (${JSON.stringify({ live: hidden(live.looks), printed: hidden(printed.looks) })})`);
+  const off = live.looks.flatMap((l, i) => {
+    const p = printed.looks[i];
+    if (p && l.text === p.text && Math.abs(l.height - p.height) <= 2 && l.out.length === p.out.length && l.out.every((s, j) => near(s, p.out[j]))) return [];
+    return [{ text: l.text, live: l, printed: p }];
+  });
+  const boxed = live.looks.findLastIndex((l) => l.text.startsWith('Under style'));
+  check(boxed > 14 && JSON.stringify(live.looks.slice(boxed, boxed + 14)) === JSON.stringify(live.looks.slice(0, 14)),
+    `a text box draws its text in its styles' looks as the body does (${JSON.stringify(live.looks[boxed])})`);
+  if (process.env.LOOKS_DEBUG) for (const o of off) console.log(JSON.stringify(o));
+  check(live.looks.length === printed.looks.length && !off.length,
+    `the vector PDF draws styles' lines, boxes, highlights, widths and raises as the page does (${live.looks.length} blocks, apart: ${JSON.stringify(off.map((o) => o.text)).slice(0, 600)})`);
 }
 
 // A frame out of the text line stands on the print page where the page shows it, measured

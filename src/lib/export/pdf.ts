@@ -39,6 +39,7 @@ import { NUMBERS_CSS, keepShortBlocks, placeLineNumbers, takeBreakSpaces, takeNe
 import { NOTES_CSS, numberNotes, placeNotes } from './printNotes';
 import { DECOR_CSS, decorBox, type PageLook } from './printDecor';
 import { placeTabs } from './printTabs';
+import { pageLooks, PrintLook, settleAtoms, withLooks } from './printLooks';
 import { drawZones, fieldBoxes, loadArt, numberStyle, zoneSvg, type DrawnZone, type ZoneSection } from './printZones';
 import { blankPages, BOX_SPOT, dropBoxSpots, livePage, placeFrames, PLACES_CSS, sectionEndPages, takePageFields } from './printPlaces';
 import { BAR_STRIP_CM, commentListHtml, esc, markReviewBlocks, printedComments, reviewPrintCss, type CommentLabels, type PrintedComment } from './reviewPrint';
@@ -1130,10 +1131,14 @@ function bakeStyleHidden(n: Json): Json {
 export function buildBodyHtml(json: Json, sheet: StyleSheet = styleSheet(), spots = false): string {
   const host = document.createElement('div');
   // A group prints as its members placed on their own, as the static page has no group view.
-  const shown = hoistTextBoxes(bakeStyleHidden(withoutGroups(json)));
-  host.innerHTML = generateHTML(shown, extensions);
-  nodeViewLooks(host, PMNode.fromJSON(getSchema(extensions), shown), sheet);
-  markerLooks(host, PMNode.fromJSON(getSchema(extensions), json), sheet);
+  // What the page's decorations draw on the text goes in first, by the document's positions.
+  const known = [...extensions, PrintLook], schema = getSchema(known);
+  const doc = PMNode.fromJSON(schema, json);
+  const shown = hoistTextBoxes(bakeStyleHidden(withoutGroups(withLooks(doc, pageLooks(doc)).toJSON())));
+  host.innerHTML = generateHTML(shown, known);
+  settleAtoms(host);
+  nodeViewLooks(host, PMNode.fromJSON(schema, shown), sheet);
+  markerLooks(host, doc, sheet);
   // The two empty paragraphs the split above leaves around each box. A blank line the
   // reader wrote sits one further out, so immediate adjacency picks only the artifacts.
   for (const box of Array.from(host.querySelectorAll('div[data-textbox]'))) {

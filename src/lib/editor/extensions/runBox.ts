@@ -154,10 +154,10 @@ function blockBoxes(block: PmNode): BlockDeco[] {
     });
   };
   if (block.isTextblock) visit(block, 1);
-  else block.descendants((node, pos) => {
-    if (!node.isTextblock) return true;
-    visit(node, pos + 2);
-    return false;
+  // Into a textblock too: a text box stands inline in its anchor's paragraph.
+  block.descendants((node, pos) => {
+    if (node.isTextblock) visit(node, pos + 2);
+    return true;
   });
   return out;
 }
@@ -172,6 +172,15 @@ function holdsOwnBox(node: PmNode | Fragment): boolean {
   let found = false;
   node.descendants((n) => { found ||= n.marks.some(ownBoxed); return !found; });
   return found;
+}
+
+/** What the page draws on the text of `doc`, by document position (the static print page too). */
+export function runBoxes(doc: PmNode): { from: number; to: number; attrs: Record<string, string> }[] {
+  const out: BlockDeco[] = [];
+  if (anyBoxed() || holdsOwnBox(doc)) {
+    doc.forEach((block, pos) => { for (const d of blockBoxes(block)) out.push({ ...d, from: pos + d.from, to: pos + d.to }); });
+  }
+  return out;
 }
 function addsOwnBox(tr: Transaction): boolean {
   return tr.steps.some((step) => {
