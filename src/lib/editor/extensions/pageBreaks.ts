@@ -561,6 +561,15 @@ export function placeTogether(run: () => void): void {
   }
 }
 
+// Where a frame stands without its margin, which past a column's foot moves it into the next.
+function unpushedTop(view: EditorView, el: HTMLElement): number {
+  const was = el.style.marginTop;
+  el.style.marginTop = '0px';
+  const top = topInEditor(view, el);
+  el.style.marginTop = was;
+  return top;
+}
+
 function columnPlace(view: EditorView, el: HTMLElement): (() => void) | void {
   // A note is a textblock of its own, so a picture in one is anchored to it.
   const blockOf = (e: HTMLElement) => e.parentElement?.closest<HTMLElement>('p, h1, h2, h3, h4, h5, h6, .note');
@@ -574,9 +583,10 @@ function columnPlace(view: EditorView, el: HTMLElement): (() => void) | void {
     .find((c) => !c.dataset.wrap && blockOf(c) === block && (el.compareDocumentPosition(c) & Node.DOCUMENT_POSITION_FOLLOWING));
   const edge = carrier ? leftInEditor(view, carrier) : side || el.dataset.columnX != null ? frameColumn(view, el) : leftInEditor(view, block) + (parseFloat(cs.paddingLeft) || 0);
   const shift = layoutUnits(edge + x - left);
-  // A multi-column block's box spans its columns, so there the frame keeps its anchor's y.
-  if (block.closest('[style*="column-count"]')) return () => shiftX(el, shift);
-  const top = topInEditor(view, el) - (parseFloat(el.style.marginTop) || 0);
+  // A block over several columns spans them with its box, so there the frame keeps its anchor's y.
+  const columns = !!block.closest('[style*="column-count"]');
+  if (columns && block.getClientRects().length > 1) return () => shiftX(el, shift);
+  const top = columns ? unpushedTop(view, el) : topInEditor(view, el) - (parseFloat(el.style.marginTop) || 0);
   // The block's flow top, its space above included (bandRise; a line spacing's paint shift
   // comes off); on a later page of the block, the top of the part the anchor stands in.
   let from = topInEditor(view, block) - bandRise(block) - (cs.position === 'relative' ? parseFloat(cs.top) || 0 : 0);
@@ -584,6 +594,8 @@ function columnPlace(view: EditorView, el: HTMLElement): (() => void) | void {
   else for (const sp of Array.from(block.querySelectorAll<HTMLElement>('[data-page-break-spacer]'))) {
     if (sp.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) from = topInEditor(view, sp) + sp.offsetHeight;
   }
+  // Past the last line of a column its place is already the next one's top.
+  if (columns && top < from - 1) return () => shiftX(el, shift);
   const marginTop = `${Math.round(from + Number(el.dataset.columnY) - top)}px`;
   return () => {
     shiftX(el, shift);
