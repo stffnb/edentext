@@ -12,7 +12,7 @@ import { type Orientation } from '../storage/pageOrientation';
 import { DEFAULT_MARGINS, PX_PER_CM, type PageMargins } from '../storage/pageMargins';
 import type { SpacingModel } from '../storage/spacingModel';
 import { pageDimsCm, type PageFormat } from '../storage/pageFormat';
-import { hfIsEmpty, type HfDoc, type HfSet } from '../storage/headerFooter';
+import { DEFAULT_HF_DISTANCES, hfIsEmpty, zoneEdges, type HfDistances, type HfDoc, type HfSet } from '../storage/headerFooter';
 import { extensions } from '../editor/extensions';
 import { paraHides, runHidden } from '../editor/extensions/hiddenText';
 import { fillEmphasis, wrapEmphasis } from '../editor/extensions/emphasisMarks';
@@ -31,6 +31,10 @@ import { makePdfA } from './pdfa';
 import { bakeFormulas } from './formulaPicture';
 import { addTextLayer, type TextRun } from './pdfTextLayer';
 import { addPdfNavigation, type PdfInfo, type PdfLink, type PdfOutlineItem, type PdfSpot } from './pdfNav';
+import type { PageDecor } from '../storage/pageDecor';
+import { NUMBERS_CSS, placeLineNumbers } from './printNumbers';
+import { DECOR_CSS, decorBox, type PageLook } from './printDecor';
+import { BOX_SPOT, dropBoxSpots, placeFrames, PLACES_CSS, sectionEndPages } from './printPlaces';
 import { BAR_STRIP_CM, commentListHtml, esc, markReviewBlocks, printedComments, reviewPrintCss, type CommentLabels, type PrintedComment } from './reviewPrint';
 
 const DEFAULT_COMMENT_LABELS: CommentLabels = { heading: 'Comments', onPage: (n) => `Page ${n}` };
@@ -1050,6 +1054,8 @@ export interface PrintPdfOptions {
   markupAttrs?: string;
   /** The document's spacing model (`storage/spacingModel`), which the page's CSS reads. */
   spacingModel?: SpacingModel;
+  pageDecor?: PageDecor;
+  hfDistances?: HfDistances;
   /** Bookmarks from the headings; only the desktop app's engine can make them (default on). */
   bookmarks?: boolean;
   /** Document properties and language: the browser takes the title and language only. */
@@ -1070,7 +1076,8 @@ function weightsFromRow(row: Json): (number | null)[] {
 // A text box is an inline node carrying blocks, and no <p> can hold those: the parser
 // breaks the paragraph open around it, so the text after the box would print as a
 // paragraph of its own. Give each box a paragraph of its own first — the split then
-// leaves the box a block between two whole paragraphs, which is how it prints.
+// leaves the box a block between two whole paragraphs, which is how it prints. A stand-in
+// (`BOX_SPOT`) keeps its place in the line, where a wrapped box goes back (`placeFrames`).
 export function hoistTextBoxes(json: Json): Json {
   const walk = (node: Json): Json => {
     if (!node?.content?.length) return node;
@@ -1078,7 +1085,7 @@ export function hoistTextBoxes(json: Json): Json {
     for (const child of node.content) {
       const boxes = (child.content ?? []).filter((n: Json) => n.type === 'textBox');
       if (!boxes.length) { out.push(walk(child)); continue; }
-      out.push({ ...child, content: child.content!.filter((n: Json) => n.type !== 'textBox') });
+      out.push({ ...child, content: child.content!.map((n: Json) => (n.type === 'textBox' ? { type: 'image', attrs: { src: BOX_SPOT } } : n)) });
       for (const b of boxes) out.push({ type: 'paragraph', content: [b] });
     }
     return { ...node, content: out };
@@ -1105,7 +1112,8 @@ function bakeStyleHidden(n: Json): Json {
   return n.content ? { ...n, content: n.content.map(bakeStyleHidden) } : n;
 }
 
-export function buildBodyHtml(json: Json, sheet: StyleSheet = styleSheet()): string {
+// `spots` keeps each wrapped box's stand-in, for `placeFrames` to take.
+export function buildBodyHtml(json: Json, sheet: StyleSheet = styleSheet(), spots = false): string {
   const host = document.createElement('div');
   // A group prints as its members placed on their own, as the static page has no group view.
   const shown = hoistTextBoxes(bakeStyleHidden(withoutGroups(json)));
@@ -1150,6 +1158,7 @@ export function buildBodyHtml(json: Json, sheet: StyleSheet = styleSheet()): str
   host.querySelectorAll('p, h1, h2, h3, h4, h5').forEach((el) => {
     if (!el.firstChild) el.appendChild(document.createElement('br'));
   });
+  dropBoxSpots(host, spots);
   printTargets(host);
   return host.innerHTML;
 }
@@ -1345,21 +1354,57 @@ function replacingBoxes(headerDoc: HfDoc, footerDoc: HfDoc, rtl: boolean): strin
   return edge('top', headerDoc) + '\n' + edge('bottom', footerDoc);
 }
 
+// What a section's pages are decorated with (0 = the document's first), null where no page is.
+function pageLook(o: PrintPdfOptions, section: number): PageLook | null {
+  const sets = o.sections ?? [], s = section > 0 ? sets[section - 1] : null;
+  const decor = o.pageDecor;
+  if (!decor?.border && !decor?.watermark && !decor?.picture && !sets.some((x) => x.border)) return null;
+  const zones = s ?? {
+    header: o.headerDoc, headerFirst: o.headerFirstDoc ?? null, headerEven: o.headerEvenDoc ?? null,
+    footer: o.footerDoc, footerFirst: o.footerFirstDoc ?? null, footerEven: o.footerEvenDoc ?? null,
+    differentFirstPage: o.differentFirstPage === true, differentOddEven: o.differentOddEven === true,
+  };
+  return {
+    size: pageDimsCm(s?.format ?? o.pageFormat ?? 'A4', s?.orientation ?? o.orientation),
+    margins: s?.margins ?? o.margins,
+    zones: zoneEdges(zones, s?.distances ?? o.hfDistances ?? DEFAULT_HF_DISTANCES),
+    border: s?.border === false ? null : s?.border ?? decor?.border ?? null,
+    watermark: decor?.watermark ?? null,
+    picture: decor?.picture ?? null,
+  };
+}
+
+// The margins an `@page` leaves the engine once `strip` and `right` are the sheet's padding.
+function pageMargin(m: PageMargins, strip: number, right: number, swap = false): string {
+  const [l, r] = swap ? [m.right, m.left] : [m.left, m.right];
+  return `${m.top}cm ${r - right}cm ${m.bottom}cm ${l - Math.min(strip, l)}cm`;
+}
+
+// Mirrored margins: a left page has them the other way round, its decoration too.
+function leftPage(name: string, m: PageMargins, look: PageLook | null, strip: number, right: number): string {
+  return m.mirrored ? `@page ${name}:left { margin: ${pageMargin(m, strip, right, true)}; ${look ? decorBox(look, false, true) : ''} }` : '';
+}
+
 // A later section prints on a named page of its own (paper, margins, zones), set on its
 // top-level blocks; one opening mid-page keeps the page before it unless its paper differs,
 // as a new name breaks the page. `:first` matches no section's first page but the document's.
-function sectionPages(host: HTMLElement, o: PrintPdfOptions, strip: number): string {
+function sectionPages(host: HTMLElement, o: PrintPdfOptions, strip: number, right: number): string {
   const sets = o.sections ?? [];
   if (!sets.length) return '';
   const paperOf = (s: HfSet | null) => {
     const d = pageDimsCm(s?.format ?? o.pageFormat ?? 'A4', s?.orientation ?? o.orientation);
     const m = s?.margins ?? o.margins;
-    return { size: `${d.w}cm ${d.h}cm`, margin: `${m.top}cm ${m.right}cm ${m.bottom}cm ${m.left - Math.min(strip, m.left)}cm` };
+    return { size: `${d.w}cm ${d.h}cm`, margin: pageMargin(m, strip, right) };
   };
   const rules: string[] = [];
-  let paper = paperOf(null);
+  const first = paperOf(null);
+  let paper = first;
   let index = 0;
   let name = '';
+  // `:first` cannot name a later section's first page: its decoration is that of its other
+  // pages, unless it stands on one page alone.
+  const own0 = pageLook(o, 0), ends = own0 ? sectionEndPages() : [];
+  const shared = own0 ? decorBox(own0, false) : '';
   for (const el of Array.from(host.children) as HTMLElement[]) {
     const head = sectionOpenerEl(el);
     if (head && index < sets.length) {
@@ -1369,6 +1414,13 @@ function sectionPages(host: HTMLElement, o: PrintPdfOptions, strip: number): str
       if (breaks || own.size !== paper.size || own.margin !== paper.margin) {
         name = `section${index}`;
         rules.push(`@page ${name} {\n  size: ${own.size};\n  margin: ${own.margin};\n  ${replacingBoxes(set.header, set.footer, rtl)}\n}`);
+        const look = pageLook(o, index);
+        const box = look ? decorBox(look, ends[index] - ends[index - 1] === 1) : '';
+        const m = set.margins ?? o.margins;
+        if (box !== shared || (box && o.margins.mirrored)) rules.push(`@page ${name} { ${box} }`);
+        if (m.mirrored) rules.push(leftPage(name, m, look, strip, right));
+        // The sheet's own clip would hold the text to the first page's width.
+        if (own.size !== first.size || own.margin !== first.margin || m.mirrored) rules.push('.paper { overflow: visible !important; }');
         if (set.differentOddEven) rules.push(`@page ${name}:left {\n  ${replacingBoxes(set.headerEven, set.footerEven, rtl)}\n}`);
         rules.push(`[data-print-page="${name}"] { page: ${name}; }`);
         paper = own;
@@ -1381,7 +1433,7 @@ function sectionPages(host: HTMLElement, o: PrintPdfOptions, strip: number): str
   return rules.join('\n');
 }
 
-function printCss(o: PrintPdfOptions, review: boolean, host: HTMLElement): string {
+function printCss(o: PrintPdfOptions, review: boolean, host: HTMLElement, placed: boolean, numbered: boolean): string {
   const m = o.margins;
   // Explicit cm size (orientation baked into w/h) works for any format, unlike a CSS
   // size keyword such as A4/letter.
@@ -1390,20 +1442,28 @@ function printCss(o: PrintPdfOptions, review: boolean, host: HTMLElement): strin
   // The margin bar has to be paid for: the print engine clips to the page area, so a
   // strip comes out of the left page margin and the text gets it back as padding —
   // which leaves the text column exactly where it was. Measured, not assumed.
-  const strip = review ? Math.min(BAR_STRIP_CM, m.left) : 0;
+  // Frames and line numbers stand in the side margins, so with any both go into the padding.
+  const padded = placed || numbered;
+  const all = [m, ...(o.sections ?? []).map((s) => s.margins ?? m)];
+  const least = (side: 'left' | 'right') => Math.min(...all.map((s) => (s.mirrored ? Math.min(s.left, s.right) : s[side])));
+  const strip = padded ? least('left') : review ? Math.min(BAR_STRIP_CM, m.left) : 0;
+  const right = padded ? least('right') : 0;
+  const zones = padded ? ['top', 'bottom'].map((e) => `
+  @${e}-left { padding-left: ${strip}cm; } @${e}-center { padding: 0 ${right}cm 0 ${strip}cm; } @${e}-right { padding-right: ${right}cm; }`).join('') : '';
+  const look = pageLook(o, 0);
   return `
 @page {
   size: ${size};
-  margin: ${m.top}cm ${m.right}cm ${m.bottom}cm ${m.left - strip}cm;
-  ${marginBoxes(o.headerDoc, o.footerDoc, o.rtl === true)}
+  margin: ${pageMargin(m, strip, right)};
+  ${marginBoxes(o.headerDoc, o.footerDoc, o.rtl === true)}${zones}
 }
 ${o.differentOddEven ? `@page :left {\n  ${replacingBoxes(o.headerEvenDoc ?? null, o.footerEvenDoc ?? null, o.rtl === true)}\n}` : ''}
 ${o.differentFirstPage ? `@page :first {\n  ${replacingBoxes(o.headerFirstDoc ?? null, o.footerFirstDoc ?? null, o.rtl === true)}\n}` : ''}
-${sectionPages(host, o, strip)}
+${look ? `@page { ${decorBox(look, false)} }\n${look.border?.pages ? `@page :first { ${decorBox(look, true)} }\n` : ''}` : ''}${m.mirrored ? `${leftPage('', m, look, strip, right)}\n.paper { overflow: visible !important; }\n` : ''}${sectionPages(host, o, strip, right)}
 html, body { margin: 0; padding: 0; background: #fff; }
-.paper { width: auto !important; padding-left: ${strip}cm !important; transform: none !important; box-shadow: none !important; background: #fff !important; }
+.paper { width: auto !important; padding-left: ${strip}cm !important;${padded ? ` padding-right: ${right}cm !important;` : ''} transform: none !important; box-shadow: none !important; background: #fff !important; }
 .paper .tiptap { padding: 0 !important; min-height: 0 !important; background: none !important; box-shadow: none !important; color: #000 !important; }
-${review ? reviewPrintCss() : ''}
+${review ? reviewPrintCss() : ''}${placed ? PLACES_CSS : ''}${numbered ? NUMBERS_CSS : ''}${look ? DECOR_CSS : ''}
 /* generateHTML drops TipTap's .tableWrapper; mirror its (zero) margin. */
 .paper .tiptap table { margin: 0; }
 .paper .tiptap tr { break-inside: avoid; }
@@ -1435,6 +1495,8 @@ function printHtml(opts: PrintPdfOptions): { html: string; title: string } {
     differentOddEven: opts.differentOddEven ?? false,
     sections: opts.sections ?? [],
     rtl: opts.rtl ?? false,
+    pageDecor: opts.pageDecor,
+    hfDistances: opts.hfDistances,
     commentLabels: opts.commentLabels,
     printMarkup: opts.printMarkup,
     markupAttrs: opts.markupAttrs,
@@ -1444,8 +1506,10 @@ function printHtml(opts: PrintPdfOptions): { html: string; title: string } {
   // The layers are Svelte DOM and generateHTML knows nothing of them, so this path
   // rebuilds the review markup from the marks the document itself carries.
   const host = document.createElement('div');
-  host.innerHTML = buildBodyHtml(o.json);
+  host.innerHTML = buildBodyHtml(o.json, styleSheet(), true);
   drawnShapes(host);
+  const placed = placeFrames(host);
+  const numbered = placeLineNumbers(host);
   // The editor's emphasis marks and their line growth, not the engine's (emphasisMarks.ts).
   wrapEmphasis(host);
   // Levels past six are custom elements to the engine; the role keeps them headings in a tagged PDF.
@@ -1458,7 +1522,7 @@ function printHtml(opts: PrintPdfOptions): { html: string; title: string } {
   const review = markup && markReviewBlocks(host);
   const list = comments.length ? commentListHtml(comments, o.commentLabels ?? DEFAULT_COMMENT_LABELS) : '';
   // Before the body is read: the section pages tag its blocks.
-  const css = printCss(o, review, host);
+  const css = printCss(o, review, host, placed, numbered);
 
   // The print engine writes the page title as the PDF's and tags the text in the page's language.
   // The document's named styles follow the editor's, as its `#document-styles` element does.

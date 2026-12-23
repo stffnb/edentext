@@ -1,12 +1,10 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md -->
 
 <script lang="ts">
-  import { cmToPx, type PageMargins } from '../storage/pageMargins';
-  import { pictureMarkSize, type PageBorder, type PageDecor } from '../storage/pageDecor';
+  import { type PageMargins } from '../storage/pageMargins';
+  import { borderLinePt, borderRing, pictureMarkBox, watermarkSize, type PageBorder, type PageDecor, type ZoneEdges } from '../storage/pageDecor';
   import { IDB_SRC, shownSrc } from '../storage/imageStore';
   import { normalizeColor } from '../utils/color';
-
-  type Zones = { headerCm: number | null; footerCm: number | null };
 
   // The page's border and watermark, one box per page — the background itself is a
   // custom property on .paper, which already paints the sheet. Geometry is unscaled
@@ -15,7 +13,7 @@
     decor: PageDecor;
     /** A page's border, the margins it stands at (those of the section it starts with) and
      *  where the page's header and footer band begin, which the border wraps. */
-    borderAt: (page: number) => { border: PageBorder | null; margins: PageMargins; zones: Zones };
+    borderAt: (page: number) => { border: PageBorder | null; margins: PageMargins; zones: ZoneEdges };
     /** One box per page (Editor.svelte): a section on its own paper differs in size. */
     pageBoxes: { top: number; left: number; height: number; width: number }[];
     /** The margins of a page's own section. */
@@ -28,44 +26,6 @@
   // A picture still a key (back from the image store after start-up, or on its way in a
   // session) draws nothing rather than a broken picture.
   const markSrc = $derived(decor.picture ? shownSrc(decor.picture.src) : '');
-
-  // The watermark's aspect ratio, measured off LibreOffice's own shape.
-  const WATERMARK_RATIO = 4.487;
-
-  // The border rings the text area, grown by its own padding — where ODF's fo:padding
-  // and Word's w:space put it. A header/footer band sits inside the border (both word
-  // processors wrap it, unless Word's w:bordersDoNotSurround* leave it out), so its edge
-  // distance replaces the margin there. A border measured from the page's edge heeds neither.
-  const linePt = (b: PageBorder) => (b.line === 'double' ? Math.max(b.widthPt, 2.25) : b.widthPt);
-  const inset = (border: PageBorder, m: PageMargins, zones: Zones, page: number) => {
-    const gap = cmToPx(border.paddingCm);
-    if (border.from === 'page') return { top: gap, bottom: gap, left: gap, right: gap };
-    // The gap is clear space: the line stands outside it (measured in LibreOffice).
-    const pad = gap + (linePt(border) * 96) / 72;
-    const swap = m.mirrored === true && isLeft(page);
-    return {
-      top: cmToPx((border.skipHeader ? null : zones.headerCm) ?? m.top) - pad,
-      bottom: cmToPx((border.skipFooter ? null : zones.footerCm) ?? m.bottom) - pad,
-      left: cmToPx(swap ? m.right : m.left) - pad,
-      right: cmToPx(swap ? m.left : m.right) - pad,
-    };
-  };
-
-  // The watermark spans its own page's text width, a landscape section's wider one too.
-  const markWidthOf = (box: { width: number }, page: number) =>
-    box.width - cmToPx(marginsAt(page).left) - cmToPx(marginsAt(page).right);
-
-  // A picture watermark is centred on its page's text area, at its own size or (Auto) as
-  // large as fits it — where Word sets it, relative to the margins.
-  const pictureBox = (box: { top: number; left: number; width: number; height: number }, page: number) => {
-    const m = marginsAt(page);
-    const swap = m.mirrored === true && isLeft(page);
-    const area = { left: cmToPx(swap ? m.right : m.left), top: cmToPx(m.top) };
-    const aw = box.width - cmToPx(m.left) - cmToPx(m.right), ah = box.height - cmToPx(m.top) - cmToPx(m.bottom);
-    const pt = pictureMarkSize(decor.picture!, aw * 0.75, ah * 0.75);
-    const w = pt.w / 0.75, h = pt.h / 0.75;
-    return { left: box.left + area.left + (aw - w) / 2, top: box.top + area.top + (ah - h) / 2, w, h };
-  };
 </script>
 
 <div class="page-decor-layer" aria-hidden="true">
@@ -74,42 +34,43 @@
     {@const blank = blankPages.includes(p)}
     {@const { border, margins, zones } = borderAt(p)}
     {#if border && !blank}
-      {@const ring = inset(border, margins, zones, p)}
+      {@const ring = borderRing(border, margins, zones, margins.mirrored === true && isLeft(p))}
       <div
         class="page-border"
         data-auto-line={normalizeColor(border.color) === '#000000' ? '' : null}
         style="top: {box.top + ring.top}px; left: {box.left + ring.left}px;
                width: {box.width - ring.left - ring.right}px;
                height: {box.height - ring.top - ring.bottom}px;
-               border: {linePt(border)}pt {border.line ?? 'solid'} {border.color};"
+               border: {borderLinePt(border)}pt {border.line ?? 'solid'} {border.color};"
       ></div>
     {/if}
     {#if decor.picture && markSrc && !markSrc.startsWith(IDB_SRC) && !blank}
-      {@const pic = pictureBox(box, p)}
+      {@const m = marginsAt(p)}
+      {@const pic = pictureMarkBox(decor.picture, box, m, m.mirrored === true && isLeft(p))}
       <img class="picture-mark" class:washout={decor.picture.washout} src={markSrc} alt=""
-        style="top: {pic.top}px; left: {pic.left}px; width: {pic.w}px; height: {pic.h}px;" />
+        style="top: {box.top + pic.top}px; left: {box.left + pic.left}px; width: {pic.w}px; height: {pic.h}px;" />
     {/if}
     {#if decor.watermark && !blank}
-      {@const markWidth = markWidthOf(box, p)}
+      {@const mark = watermarkSize(box, marginsAt(p))}
       <div class="watermark" style="top: {box.top}px; left: {box.left}px; width: {box.width}px; height: {box.height}px;">
         <!-- A fontwork shape stretches its text to the box rather than setting it at a
              size, which is what textLength does here — the box is the text width, as
              LibreOffice sizes its own watermark. -->
         <svg
-          width={markWidth}
-          height={markWidth / WATERMARK_RATIO}
-          viewBox="0 0 {markWidth} {markWidth / WATERMARK_RATIO}"
+          width={mark.w}
+          height={mark.h}
+          viewBox="0 0 {mark.w} {mark.h}"
           style="transform: rotate({-decor.watermark.angle}deg); opacity: {1 - decor.watermark.transparency / 100};"
           aria-hidden="true"
         >
           <text
             x="0"
-            y={markWidth / WATERMARK_RATIO / 2}
+            y={mark.h / 2}
             dominant-baseline="central"
-            textLength={markWidth}
+            textLength={mark.w}
             lengthAdjust="spacingAndGlyphs"
             font-family="{decor.watermark.font}, sans-serif"
-            font-size={markWidth / WATERMARK_RATIO}
+            font-size={mark.h}
             font-weight="700"
             fill={decor.watermark.color}
           >{decor.watermark.text}</text>
