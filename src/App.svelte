@@ -7,7 +7,7 @@
   import { cubicOut } from 'svelte/easing';
   import type { Content, Editor } from '@tiptap/core';
   import { EditorState, Selection, type Transaction } from '@tiptap/pm/state';
-  import { StateStep, watchState, noteState, rebaseStates } from './lib/editor/extensions/stateHistory';
+  import { StateStep, watchState, noteState, rebaseStates, shareZoneValues } from './lib/editor/extensions/stateHistory';
   import EditorComponent from './lib/components/Editor.svelte';
   import Toolbar from './lib/components/Toolbar.svelte';
   import ToolbarExpanded from './lib/components/ToolbarExpanded.svelte';
@@ -482,6 +482,7 @@
     documentLanguageTag = (to.tag as string | null) ?? null;
   });
   for (const w of [layoutWatch, styleWatch, noteWatch, languageWatch]) $effect(() => noteState(w));
+  shareZoneValues(() => [hfSetOfState(), ...extraHfSections].flatMap((set, i) => HF_ZONE_KEYS.map((key): [string, unknown] => [`hf:${i}:${key}`, set[key] ?? null])));
 
   // The scoped page setup (margins, zone distances, first-page and odd/even zones): what
   // the section in question shows, and a change going to it alone or to every section.
