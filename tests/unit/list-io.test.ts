@@ -821,6 +821,9 @@ describe('a chain resumed at a deeper level', () => {
     ['two levels down', '0 [ 1 | 1 2 ] [ 2 1 0 1 | 1 ] 0', '1 1.1 1.2 1.2.1 1.2.2 1.3 2 2.1 2.2 3'],
     ['before any item of the level above', '1 0 1 t [ 2 | 0 ] 2', '1.1 2 2.1 2.1.1 3 3.1.1'],
     ['nowhere, cell by cell', '[ 0 0 | 0 ] 0', '1 2 3 4'],
+    ['then a fresh sub-list in the next list', '[ 0 1 | 1 0 1 1 ] 1 t 0 1', '1 1.1 1.2 2 2.1 2.2 2.3 3 3.1'],
+    ['twice, then a fresh sub-list', '[ 0 1 1 ] 1 t 1 0 1 t 1 0 1', '1 1.1 1.2 1.3 1.4 2 2.1 2.2 3 3.1'],
+    ['two levels down, then a fresh one', '[ 0 1 2 2 ] 2 t 2 1 2 0 1 2', '1 1.1 1.1.1 1.1.2 1.1.3 1.1.4 1.2 1.2.1 2 2.1 2.1.1'],
   ])('%s', async (_n, code, want) => {
     const first = imported(body(code) + '<w:p/>', { numbering: NUMBERING }) as N;
     expect(shown(first)).toBe(want);

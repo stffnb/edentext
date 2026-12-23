@@ -599,7 +599,7 @@ class Numbering {
   private styleRefs = new Map<string, { reference: string; configIndex: number; instances: number; lastEnd: number }>();
   // The last ordered list written, which a continued one (orderedList.ts) shares its
   // numbering with, as Word counts one numId on across whatever stands between.
-  lastOrdered: { reference: string; instance: number; end: number } | null = null;
+  lastOrdered: { reference: string; instance: number; end: number; counts: number[] } | null = null;
 
   private carry(reference: string, level: number, docx: unknown): void {
     if (!docx) return;
@@ -773,6 +773,20 @@ class Numbering {
     this.digitLevels.set(fork, (this.digitLevels.get(reference) ?? []).filter((l) => l <= depth));
     for (const [l, docx] of Object.entries(this.carried.get(reference) ?? {})) if (Number(l) < depth) this.carry(fork, Number(l), docx);
     return fork;
+  }
+
+  // Whether a list counting on in `reference` opens a sub-list of its chain that starts
+  // elsewhere than the level there, which the one w:start of a level cannot say.
+  startsElsewhere(reference: string, node: TiptapNode, style: ListStyleDef | null, depth = 1): boolean {
+    if (!this.mlRefs.has(reference)) return false;
+    const level = this.map.get(reference)!.find((l) => l.level === depth);
+    return (node.content ?? []).some((item) => (item.content ?? []).some((child) => {
+      if (child.type !== 'orderedList' && child.type !== 'bulletList') return false;
+      const type = child.attrs?.listStyleType, eff = effectiveListLevel(child.attrs ?? {}, child.type === 'orderedList', style, depth + 1);
+      const start = typeof child.attrs?.start === 'number' ? child.attrs.start : eff.startAt ?? 1;
+      return (level && statesStart(node, item, child) && eff.kind === 'number' && (!type || type === 'multilevel') && start !== (level.start ?? 1))
+        || this.startsElsewhere(reference, child, style, depth + 1);
+    }));
   }
 
   // Where a chain's later sub-list stands other than its level says: its items state the
@@ -4868,13 +4882,34 @@ function splitOpening(list: TiptapNode): TiptapNode[] {
   const [open, ...rest] = list.content ?? [], inner = open?.content?.[0];
   if (inner?.type !== 'orderedList' && inner?.type !== 'bulletList') return [list];
   if (list.attrs?.continueNumbering === true || !openingStart(inner)) return [list];
-  const parts = splitOpening(inner), last = parts.length - 1;
-  const lists = parts.map((p, i) => ({ ...list, content: [{ ...open, content: i < last ? [p] : [p, ...open.content!.slice(1)] }] }));
+  const parts = splitOpening(inner), more = open.content!.slice(1), withInner = !isLabelless({ type: 'listItem', content: more });
+  const lists = parts.map((p, i) => ({ ...list, content: [{ ...open, content: withInner && i === parts.length - 1 ? [p, ...more] : [p] }] }));
+  if (!withInner) lists.push(...splitOpening({ ...list, content: [{ ...open, content: more }] }) as typeof lists);
   const start = (list.attrs?.start as number | null) ?? listStyleOf(list)?.levels[0]?.startAt ?? 1;
   return rest.length ? [...lists, { ...list, attrs: { ...list.attrs, start: start + 1 }, content: rest }] : lists;
 }
 const openingStart = (list: TiptapNode | undefined): boolean => !!list && (typeof list.attrs?.start === 'number'
   || (/^(ordered|bullet)List$/.test(list.content?.[0]?.content?.[0]?.type ?? '') && openingStart(list.content![0].content![0])));
+
+const isLabelless = (item: TiptapNode | undefined): boolean => /^(ordered|bullet)List$/.test(item?.content?.[0]?.type ?? '');
+// The number each level stands at after `list`; `before` is where a list that counts on begins.
+function listCounts(list: TiptapNode, style: ListStyleDef | null, before: number[], depth = 0): number[] {
+  const start = typeof list.attrs?.start === 'number' ? list.attrs.start : style?.levels[depth]?.startAt ?? 1;
+  let count = before[0] ?? (isLabelless(list.content?.[0]) ? start : start - 1), below = before.slice(1);
+  for (const item of list.content ?? []) {
+    if (!isLabelless(item)) { count++; below = []; }
+    for (const child of item.content ?? []) {
+      if (child.type === 'orderedList' || child.type === 'bulletList') below = listCounts(child, style, statesStart(list, item, child) ? [] : below, depth + 1);
+    }
+  }
+  return [count, ...below];
+}
+// A list that counts on from `counts`, stating its numbers itself.
+function withStarts(list: TiptapNode, counts: number[]): TiptapNode {
+  const [open, ...rest] = list.content ?? [], opens = isLabelless(open), start = (counts[0] ?? 0) + (opens ? 0 : 1);
+  return { ...list, attrs: { ...list.attrs, start, continueNumbering: null },
+    content: opens ? [{ ...open, content: [withStarts(open.content![0], counts.slice(1)), ...open.content!.slice(1)] }, ...rest] : list.content };
+}
 
 // A list carrying an unoverridden named list style shares the style's numbering
 // definition (its own instance); anything else keeps a private, fully resolved one.
@@ -4883,6 +4918,10 @@ function listEntryToDocx(node: TiptapNode, num: Numbering, out: (Paragraph | Tab
   const start = typeof node.attrs?.start === 'number' ? node.attrs.start : null;
   const items = labelledItems(node);
   const last = num.lastOrdered;
+  if (last && node.attrs?.continueNumbering === true && start === last.end + 1 && num.startsElsewhere(last.reference, node, style)) {
+    for (const part of splitOpening(withStarts(node, last.counts))) listEntryToDocx(part, num, out);
+    return;
+  }
   const continued = node.type === 'orderedList' && node.attrs?.continueNumbering === true
     && last && start === last.end + 1 ? last : null;
   const shared = continued ? null : style && !listStyleOverridden(node) && !(node.content ?? []).some(subtreeHasStart)
@@ -4890,7 +4929,8 @@ function listEntryToDocx(node: TiptapNode, num: Numbering, out: (Paragraph | Tab
   const target = continued ?? (style && shared ? shared : { reference: num.newReference(), instance: 0 });
   listToParagraphs(node, 0, target.reference, 0, num, out, ROOT_ORDERED_CYCLE, style, target.instance);
   if (node.type === 'orderedList') {
-    num.lastOrdered = { reference: target.reference, instance: target.instance, end: (start ?? style?.levels[0]?.startAt ?? 1) + items - 1 };
+    num.lastOrdered = { reference: target.reference, instance: target.instance, end: (start ?? style?.levels[0]?.startAt ?? 1) + items - 1,
+      counts: listCounts(node, style, continued ? continued.counts : []) };
   }
 }
 
