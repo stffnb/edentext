@@ -24,11 +24,14 @@ function placeKey(axis: Axis, a: NonNullable<Attrs>): string {
   return [...names, ...(typeof a[offset] === 'number' ? [size] : [])].map((n) => (a[n] == null || a[n] === false ? '' : String(a[n]))).join('|');
 }
 
-/** Notes the file's words on a frame whose place is read. */
-export function keepAlign(attrs: Record<string, unknown>, words: { h?: AlignWord | null; v?: AlignWord | null }): void {
+/** Notes the file's words on a frame whose place is read, but for what the place says itself:
+ *  in the text's width its wrap or alignment, `plain` where it has neither. */
+export function keepAlign(attrs: Record<string, unknown>, words: { h?: AlignWord | null; v?: AlignWord | null }, plain = 'left'): void {
   const out: Partial<Record<Axis, Kept>> = {};
+  const said = typeof attrs.wrapOffset === 'number' ? null : /^(left|right)$/.test(String(attrs.wrap)) ? attrs.wrap : attrs.wrapAlign ?? plain;
   for (const axis of ['h', 'v'] as const) {
     const w = words[axis];
+    if (axis === 'h' && w?.[0] === 'margin' && w[1] === said) continue;
     if (w && FROM[axis].test(w[0]) && ALIGN[axis].test(w[1])) out[axis] = { from: w[0], align: w[1], at: placeKey(axis, attrs) };
   }
   if (out.h || out.v) attrs.frameAlign = out;

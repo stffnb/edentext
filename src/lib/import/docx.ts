@@ -4202,7 +4202,7 @@ function setAnchorAttrs(attrs: Record<string, unknown>, anchor: Element, ctx: Ct
   if (fromBody) attrs.wrapFromBody = true;
   if (distCm != null) attrs.wrapDist = distCm;
   if (alignH && wrap === 'topBottom') attrs.wrapAlign = alignH;
-  keepAlign(attrs, alignWords(anchor));
+  keepAlign(attrs, alignWords(anchor), wrap === 'topBottom' ? 'center' : 'left');
   if (wrap === 'through') attrs.inFront = anchor.getAttribute('behindDoc') !== '1';
   const rank = stackRank(anchor, null, 'relativeHeight');
   if (rank) attrs.zIndex = rank;
