@@ -783,8 +783,9 @@ class RtfWriter {
     const before = top.attrs.continueNumbering === true ? this.prevList : null;
     const walk = (list: PMNode, at: ListPlace) => {
       if (at.depth > 8) return;
-      levels[at.depth] ??= listLevelLook(list, at);
-      const places = itemPlaces(list);
+      const places = itemPlaces(list), look = listLevelLook(list, at);
+      // Opening without a label, the level stands one before its first number (listStarts).
+      levels[at.depth] ??= places[0]?.labelled === false ? { ...look, start: Math.max(0, look.start - 1) } : look;
       list.forEach((item, _o, i) => item.forEach((c) => { if (isList(c)) walk(c, innerListPlace(list, at, places[i].index)); }));
     };
     const root = topListPlace(top, this.sheet);

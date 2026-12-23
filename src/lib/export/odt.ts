@@ -525,6 +525,80 @@ function applyNestedListItems(odtBytes: Uint8Array): Uint8Array {
   return rezipOdt(files);
 }
 
+// LibreOffice counts a level no item has yet from its style's start, not the item's
+// start-value: a list opening so gets a copy of its style starting there. A later sub-list
+// at that level then says 1 itself. A named style (styles.xml) keeps its name instead.
+function applyOpeningStarts(odtBytes: Uint8Array): Uint8Array {
+  const files = unzipSync(odtBytes);
+  const content = strFromU8(files['content.xml']);
+  if (!/<text:list-item text:start-value="\d+">\s*<text:list[\s>]/.test(content)) return odtBytes;
+  type Open = { at: number; tag: string; style: string | null; items: number; item: { at: number; tag: string; start: number | null } | null; opens: boolean; first: boolean };
+  const edits: { at: number; was: string; now: string }[] = [];
+  const minted = new Map<string, string>();
+  const defs: string[] = [];
+  const copy = (name: string, starts: Map<number, number>): string | null => {
+    const at = content.indexOf(`<text:list-style style:name="${name}"`), end = '</text:list-style>';
+    if (at < 0) return null;
+    const def = content.slice(at, content.indexOf(end, at) + end.length);
+    let out = def;
+    for (const [level, start] of starts) out = out.replace(new RegExp(`(<text:list-level-style-number\\b[^>]*?text:level="${level}")([^>]*)`),
+      (_m, head: string, rest: string) => `${head}${rest.replace(/ text:start-value="\d+"/, '')} text:start-value="${start}"`);
+    if (out === def) return name;
+    let as = minted.get(out);
+    if (!as) {
+      as = `ListOpen${minted.size + 1}`;
+      minted.set(out, as);
+      defs.push(out.replace(`style:name="${name}"`, `style:name="${as}"`));
+    }
+    return as;
+  };
+  let stack: Open[] = [], tree: { list: Open; depth: number }[] = [], starts = new Map<number, number>();
+  const outer: [Open[], typeof tree, typeof starts][] = [];
+  const finish = () => {
+    if (!starts.size) return;
+    for (const { list, depth } of tree) {
+      const as = list.style && copy(list.style, starts);
+      if (list.style && !as) continue;
+      if (as && as !== list.style) edits.push({ at: list.at, was: list.tag, now: list.tag.replace(`text:style-name="${list.style}"`, `text:style-name="${as}"`) });
+      const first = list.item;
+      if (starts.has(depth) && first && first.start == null && !list.opens && !list.tag.includes('text:continue-list=')) {
+        edits.push({ at: first.at, was: first.tag, now: first.tag.replace('<text:list-item', '<text:list-item text:start-value="1"') });
+      }
+    }
+  };
+  let last: Open | null = null;
+  for (const m of content.matchAll(/<(\/?)(text:list|text:list-item|draw:text-box|table:table|text:p|text:h)(?=[\s\/>])[^>]*>/g)) {
+    const [tag, close, name] = m;
+    if (name === 'draw:text-box' || name === 'table:table') {
+      if (tag.endsWith('/>')) continue;
+      if (!close) { outer.push([stack, tree, starts]); stack = []; tree = []; starts = new Map(); }
+      else [stack, tree, starts] = outer.pop() ?? [[], [], new Map()];
+      last = null;
+    } else if (name === 'text:list') {
+      if (close) { stack.pop(); if (!stack.length) { finish(); tree = []; starts = new Map(); } last = null; continue; }
+      // `last`: the list an item of which opens right here, without a label; `first`: all
+      // above it are first items, so nothing has numbered their levels.
+      const parent = stack.at(-1), first = !parent || (!!last && parent.first && parent.items === 1);
+      if (parent && first && parent.item?.start != null) starts.set(stack.length, parent.item.start);
+      const list: Open = { at: m.index, tag, style: /text:style-name="([^"]*)"/.exec(tag)?.[1] ?? null, items: 0, item: null, opens: !!last, first };
+      stack.push(list);
+      tree.push({ list, depth: stack.length });
+      last = null;
+    } else if (name === 'text:list-item') {
+      const list = stack.at(-1);
+      last = close || !list ? null : list;
+      if (!last || last.items++) continue;
+      const start = /text:start-value="(\d+)"/.exec(tag)?.[1];
+      last.item = { at: m.index, tag, start: start == null ? null : Number(start) };
+    } else last = null;
+  }
+  if (!edits.length) return odtBytes;
+  let out = '', from = 0;
+  for (const e of edits.sort((a, b) => a.at - b.at)) { out += content.slice(from, e.at) + e.now; from = e.at + e.was.length; }
+  files['content.xml'] = strToU8(injectAutomaticStyles(out + content.slice(from), defs.join('')));
+  return rezipOdt(files);
+}
+
 // odf-kit writes a list item's first paragraph only, so its further blocks ride it SEG-separated
 // (an opening heading as that paragraph) and applyListItemBlocks re-emits them. Not in a cell:
 // buildCellContent rebuilds its lists from SEG-separated paragraphs already.
@@ -7690,7 +7764,7 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
   const withPlaceholders = applyContentControls(applyPlaceholderFields(withDateFields, placeholderLabels), controls);
   const withSequences = applyRuby(applyBibEntries(applyIndexEntries(applyRevisions(applyForeignFields(applySequenceFields(withPlaceholders, seqFields), foreignFields), revisionList, recordChanges), indexMarks), bibMarks), rubies);
   const withFormulas = applyFormulas(withSequences, formulas);
-  const withTextBoxes = applyTextBoxes(withFormulas, textBoxes);
+  const withTextBoxes = applyOpeningStarts(applyTextBoxes(withFormulas, textBoxes));
   const withColumns = applyLinkedSections(applyColumns(applyGroups(withTextBoxes), columns), linkHrefs);
   const withBookmarks = applyComments(applyBookmarks(withColumns, crossRefs, seqAnchors, seqFields, notes), commentList);
   // After every other content.xml pass: the note's own runs are hoisted into the body,
