@@ -254,6 +254,12 @@
   overflow: hidden;
 }
 
+/* Between blocks it starts below a float reaching down the page before it, in every engine
+   also where that float sank after the spacer was laid out. */
+.paper .tiptap > div[data-page-break-spacer] {
+  clear: both;
+}
+
 /* A page break inside an automatically hyphenated word ends the line by force, which
    drops the hyphen the break drew (pageBreaks.ts). */
 .paper .tiptap .pb-hyphen::after {

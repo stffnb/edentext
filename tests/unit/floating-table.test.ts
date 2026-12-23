@@ -8,6 +8,7 @@ import { importOdt } from '../../src/lib/import/odt';
 import { buildDocx } from '../../src/lib/export/docx';
 import { importDocx } from '../../src/lib/import/docx';
 import { unzipSync, strFromU8 } from 'fflate';
+import { shareAbove } from '../../src/lib/utils/frameAlign';
 import { docxOf } from '../docxFixture';
 
 type N = any;
@@ -172,14 +173,15 @@ describe("a floating table's place across the page", () => {
   });
 
   // Down the page: the reference on the frame, its y (cm), and what a moved one names.
-  it.each<[string, string | null, number | null, string]>([
+  it.each<[string, string | null, number | null, string, number?]>([
     ['w:vertAnchor="page" w:tblpY="5670"', 'wrapFromPage', 10, 'page'],
     ['w:vertAnchor="margin" w:tblpY="5670"', 'wrapFromBody', 10, 'margin'],
     ['w:vertAnchor="margin"', 'wrapFromBody', 0, 'margin'],
     ['w:tblpY="5670"', 'wrapFromBody', 10, 'margin'],
     ['w:vertAnchor="text" w:tblpY="5670"', null, 10, 'text'],
-    ['w:vertAnchor="page" w:tblpYSpec="bottom"', null, null, 'text'],
-  ])('%s: counts from %s at %s, over two saves in both formats', async (place, ref, y, anchor) => {
+    ['w:vertAnchor="page" w:tblpYSpec="bottom"', 'wrapFromPage', null, 'page', 1],
+    ['w:vertAnchor="margin" w:tblpYSpec="center"', 'wrapFromBody', null, 'margin', 0.5],
+  ])('%s: counts from %s at %s, over two saves in both formats', async (place, ref, y, anchor, share) => {
     const own = `<w:tblpPr w:leftFromText="141" w:rightFromText="141" w:horzAnchor="margin" w:tblpX="567" ${place}/>`;
     const bytes = docxOf(xmlOf(file('')).replace(/^.*?<w:body>|<\/w:body>.*$/gs, '').replace(/<w:tblpPr[^>]*\/>/, own));
     const docx = async (d: N) => importDocx(await buildDocx(d)).content as N, odt = async (d: N) => importOdt(await buildOdt(d)).content as N;
@@ -187,6 +189,7 @@ describe("a floating table's place across the page", () => {
     for (const d of [read, await docx(read), await docx(await docx(read)), await odt(read), await odt(await odt(read)), await docx(await odt(read))]) {
       const a = find(d, 'textBox').attrs;
       expect([['wrapFromPage', 'wrapFromBody'].filter((k) => a[k]).join(), a.wrapOffsetY ?? null]).toEqual([ref ?? '', y]);
+      expect(shareAbove(a)).toBe(share ?? null);
     }
     expect(attrsOf(xmlOf(await buildDocx(await docx(read))))).toEqual(attrsOf(own));
     find(read, 'textBox').attrs.wrapOffsetY = 12;
