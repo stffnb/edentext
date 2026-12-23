@@ -162,7 +162,8 @@ export async function frameAndTableUi(page, check, MOD, units = ['in']) {
   }
 
   // A floating table its file sets at the middle or bottom of the page stays there as its text
-  // grows and through undo, and the next page's text starts at its top beside no table.
+  // grows and through undo, and page 2's text starts as far below its sheet's top as page 1's
+  // (the margins are those of the document opened before).
   {
     const bad = [];
     const cell = (t) => ({ type: 'tableCell', content: [para(t)] });
@@ -172,11 +173,11 @@ export async function frameAndTableUi(page, check, MOD, units = ['in']) {
         content: [{ type: 'table', content: [{ type: 'tableRow', content: [cell('A'), cell('B')] }] }] }] }, ...Array.from({ length: 70 }, (_, i) => para(`Line ${i}`))] });
       const at = async (what) => {
         await quiet(900);
-        const [stands, next, tall] = await ed(`const dom = ed.view.dom, h = dom.getBoundingClientRect(), z = h.width / dom.offsetWidth;
+        const [stands, first, next, tall] = await ed(`const dom = ed.view.dom, h = dom.getBoundingClientRect(), z = h.width / dom.offsetWidth;
           const t = dom.querySelector('.textbox-node table').getBoundingClientRect(), y = (r) => (r - h.top) / z;
-          const p = [...dom.querySelectorAll(':scope > p')].map((e) => y(e.getBoundingClientRect().top)).find((v) => v > 1123);
-          return [(y(t.top) + (t.height / z) * a) / 1123, p - 1143, t.height / z];`, share);
-        if (Math.abs(stands - share) > 0.003 || Math.abs(next - 75.6) > 6) bad.push(`${align} ${what}: at ${stands.toFixed(3)} of the page, page 2 from ${next.toFixed(1)}px`);
+          const p = [...dom.querySelectorAll(':scope > p')].map((e) => y(e.getBoundingClientRect().top));
+          return [(y(t.top) + (t.height / z) * a) / 1123, p[0], p.find((v) => v > 1123) - 1143, t.height / z];`, share);
+        if (Math.abs(stands - share) > 0.003 || Math.abs(next - first) > 6) bad.push(`${align} ${what}: at ${stands.toFixed(3)} of the page, page 1 from ${first.toFixed(1)}px, page 2 from ${next.toFixed(1)}px`);
         return tall;
       };
       const low = await at('opened');
