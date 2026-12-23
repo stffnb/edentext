@@ -6,6 +6,7 @@
 // in a theme that says the same there (`linkTheme`). An edited value so loses its link.
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+const W14 = 'http://schemas.microsoft.com/office/word/2010/wordml';
 const A = 'http://schemas.openxmlformats.org/drawingml/2006/main';
 
 /** A properties element's note: its name among the carried ones, and the values it may have. */
@@ -16,6 +17,8 @@ export const THEME_NOTE_VALUE = /^[\w.%!'()*~\-/+]{1,1500}$/;
 // accent1/t99'), rFonts.slot/font/name for a font; entries are joined by '+'.
 const COLOR = /^((?:\w+\.)?\w+\.(?:val|color|fill))\/([\dA-F]{6}|auto|)\/([\dA-F]{6})\/(\w{1,20})((?:\/[ts][\dA-F]{2}){0,2})$/;
 const FONT = /^rFonts\.(ascii|hAnsi|eastAsia|cs)\/([^/+]*)\/((?:major|minor)(?:HAnsi|Ascii|EastAsia|Bidi))$/;
+// A w14 effect's colour: the shown one, the slot's, the slot and its modifiers but the opacity ('satMod175000').
+const EFFECT = /^fx\.(glow|shadow|textOutline)\/([\dA-F]{6})\/([\dA-F]{6})\/(\w{1,20})((?:\/[a-zA-Z]{3,6}-?\d{1,9}){0,6})$/;
 const pathOf = (entry: string) => entry.slice(0, entry.indexOf('/'));
 const entriesOf = (note: string | null | undefined) => (note ? note.split('+') : []);
 
@@ -149,8 +152,18 @@ function fontEntries(el: Element, theme: DocxTheme): string[] {
   });
 }
 
-/** Notes on every properties element of a part what of it comes from the theme. */
-export function noteThemeLinks(doc: Document, theme: DocxTheme): void {
+// The colour of a glow, a shadow or an outline's solid fill.
+function effectEntry(el: Element, theme: DocxTheme, shift: (hex: string, el: Element, ns: string) => string): string | null {
+  const c = childNamed(childNamed(el, 'solidFill') ?? el, 'schemeClr'), slot = c?.getAttributeNS(W14, 'val');
+  const base = slot ? theme.slot(slot) : undefined;
+  if (!c || !base) return null;
+  const more = Array.from(c.children).filter((m) => m.localName !== 'alpha').map((m) => `/${m.localName}${m.getAttributeNS(W14, 'val') ?? ''}`).join('');
+  return `fx.${el.localName}/${shift(`#${base}`, c, W14).slice(1).toUpperCase()}/${base}/${slot}${more}`;
+}
+
+/** Notes on every properties element of a part what of it comes from the theme; `shift`
+ *  applies a DrawingML colour's modifiers. */
+export function noteThemeLinks(doc: Document, theme: DocxTheme, shift: (hex: string, el: Element, ns: string) => string): void {
   const notes = new Map<Element, string[]>();
   const add = (el: Element, entries: (string | null)[]) => {
     const said = entries.filter((e) => e !== null);
@@ -168,6 +181,10 @@ export function noteThemeLinks(doc: Document, theme: DocxTheme): void {
       if (el.hasAttributeNS(W, 'themeColor')) add(el, [colorEntry(el, `${el.parentElement!.localName}.${EDGE[side] ?? side}`, 'color', theme)]);
     }
   }
+  for (const el of all('background')) if (el.hasAttributeNS(W, 'themeColor')) add(el, [colorEntry(el, 'background', 'color', theme)]);
+  for (const name of ['glow', 'shadow', 'textOutline']) {
+    for (const el of Array.from(doc.getElementsByTagNameNS(W14, name))) add(el, [effectEntry(el, theme, shift)]);
+  }
   for (const [box, entries] of notes) {
     const el = doc.createElementNS(W, `w:${THEME_NOTE}`);
     el.setAttributeNS(W, 'w:val', entries.join('+'));
@@ -178,6 +195,29 @@ export function noteThemeLinks(doc: Document, theme: DocxTheme): void {
 /** The note on a properties element. */
 export const themeNoteOf = (props: Element | null | undefined): string | undefined =>
   childNamed(props, THEME_NOTE)?.getAttributeNS(W, 'val') ?? undefined;
+
+/** The links of the page background and the page borders, as an entry of the carried settings:
+ *  a colour one section links and another only states has none. */
+export function pageThemeEntry(doc: Document): string | null {
+  const links = new Map<string, string | null>();
+  const take = (key: string, link: string | undefined) => links.set(key, link && (links.get(key) ?? link) === link && links.get(key) !== null ? link : null);
+  const root = doc.documentElement;
+  take('background', pickThemeNote(themeNoteOf(root), (p) => (p === 'background.color' ? p : null)));
+  for (const borders of Array.from(doc.getElementsByTagNameNS(W, 'pgBorders'))) {
+    for (const el of Array.from(borders.children)) {
+      const path = `pgBorders.${el.localName}.color`;
+      take(`${path}/${el.getAttributeNS(W, 'color')?.toUpperCase()}`, themeLinkOf(el, 'color', path));
+    }
+  }
+  const note = [...links.values()].filter(Boolean).join('+');
+  return note ? noteXml(note) : null;
+}
+const noteXml = (note: string) => `<w:${THEME_NOTE} w:val="${note}"/>`;
+/** That entry read from storage or a session; null for anything else. */
+export function carriedPageEntry(entry: string): string | null {
+  const note = new RegExp(`^${NOTE.source}$`).exec(entry)?.[1];
+  return note && THEME_NOTE_VALUE.test(note) ? entry : null;
+}
 
 /** The link of one element's colour (a border side, a w:shd's fill), under another path. */
 export function themeLinkOf(el: Element | null | undefined, attr: 'color' | 'fill', path: string): string | undefined {
@@ -239,19 +279,30 @@ export function linkTheme(xml: string, theme: DocxTheme | null): string {
   return out;
 }
 
+const PAGE_PARTS = /<w:background [^>]*\/>|<w:pgBorders[ >][\s\S]*?<\/w:pgBorders>/g;
+
+function linkEffect(xml: string, [, name, value, base, slot, more]: RegExpExecArray, theme: DocxTheme): string {
+  if (theme.slot(slot) !== base) return xml;
+  const mods = [...more.matchAll(/\/([a-zA-Z]+)(-?\d+)/g)].map(([, n, v]) => `<w14:${n} w14:val="${v}"/>`).join('');
+  return xml.replace(new RegExp(`(<w14:${name} [^>]*>(?:<w14:solidFill>)?)<w14:srgbClr w14:val="${value}"(?:/>|>(<w14:alpha [^>]*/>)</w14:srgbClr>)`),
+    (_, head: string, alpha = '') => `${head}<w14:schemeClr w14:val="${slot}"${alpha || mods ? `>${alpha}${mods}</w14:schemeClr>` : '/>'}`);
+}
+
 function linkProps(inner: string, note: string, theme: DocxTheme): string {
   let out = inner;
   const fonts: RegExpExecArray[] = [];
   for (const entry of entriesOf(note)) {
     const font = FONT.exec(entry);
     if (font) { fonts.push(font); continue; }
+    const effect = EFFECT.exec(entry);
+    if (effect) { out = linkEffect(out, effect, theme); continue; }
     const m = COLOR.exec(entry);
     if (!m) continue;
     const [, path, value, base, slot, shifts] = m, names = path.split('.'), attr = names.pop()!;
     const el = names.pop()!, alias = el === 'left' ? '(?:left|start)' : el === 'right' ? '(?:right|end)' : el;
     const link = (tag: string) => linkColor(tag, attr, value, base, slot, shifts, theme);
     const tag = new RegExp(`<w:${alias} [^>]*/>`);
-    if (names.length) out = out.replace(new RegExp(`<w:${names[0]}>[\\s\\S]*?</w:${names[0]}>`), (box) => box.replace(tag, link));
+    if (names.length) out = out.replace(new RegExp(`<w:${names[0]}(?: [^>]*)?>[\\s\\S]*?</w:${names[0]}>`), (box) => box.replace(tag, link));
     else out = out.replace(tag, link);
   }
   if (!fonts.length) return out;
@@ -325,12 +376,14 @@ export function themeOfEntries(entries: readonly string[]): { xml: string; theme
 
 /** The theme added to a package's files, and every part's notes turned into links. */
 export function withTheme(files: Record<string, Uint8Array>, entries: readonly string[], text: (b: Uint8Array) => string, bytes: (s: string) => Uint8Array): boolean {
-  const own = themeOfEntries(entries);
+  const own = themeOfEntries(entries), page = NOTE.exec(entries.find(carriedPageEntry) ?? '')?.[1];
   let changed = false;
   for (const [path, data] of Object.entries(files)) {
     if (!/^word\/[^/]+\.xml$/.test(path)) continue;
-    const xml = text(data);
-    if (!xml.includes(`<w:${THEME_NOTE} `)) continue;
+    let xml = text(data);
+    const paged = own && page && path === 'word/document.xml';
+    if (!paged && !xml.includes(`<w:${THEME_NOTE} `)) continue;
+    if (paged) xml = xml.replace(PAGE_PARTS, (part) => linkProps(part, page, own.theme));
     files[path] = bytes(linkTheme(xml, own?.theme ?? null));
     changed = true;
   }

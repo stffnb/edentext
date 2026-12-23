@@ -458,8 +458,8 @@ export class DocxStyles {
   constructor(stylesDoc: Document | null, numberingDoc: Document | null, themeDoc: Document | null = null, colorOf?: (holder: Element) => string | undefined) {
     this.colorOf = colorOf;
     if (stylesDoc) this.parseStyles(stylesDoc);
-    if (numberingDoc) this.parseNumbering(numberingDoc);
     if (themeDoc) this.parseTheme(themeDoc);
+    if (numberingDoc) this.parseNumbering(numberingDoc);
   }
 
   private parseTheme(doc: Document): void {
@@ -719,7 +719,7 @@ export class DocxStyles {
     for (const abs of Array.from(doc.getElementsByTagNameNS(W, 'abstractNum'))) {
       const id = abs.getAttributeNS(W, 'abstractNumId');
       if (!id) continue;
-      this.abstractLevels.set(id, readLevels(Array.from(abs.getElementsByTagNameNS(W, 'lvl'))));
+      this.abstractLevels.set(id, readLevels(Array.from(abs.getElementsByTagNameNS(W, 'lvl')), (kind) => this.themeFont(kind)));
       const sl = firstChild(abs, 'styleLink');
       if (sl) { const v = wVal(sl); if (v) this.abstractStyleLink.set(id, v); }
       const nsl = firstChild(abs, 'numStyleLink');
@@ -732,7 +732,7 @@ export class DocxStyles {
       const absId = firstChild(num, 'abstractNumId');
       if (numId && absId) this.numToAbstract.set(numId, wVal(absId) ?? '');
       const overrides = Array.from(num.children).filter((c) => c.localName === 'lvlOverride');
-      const own = readLevels(overrides.flatMap((o) => firstChild(o, 'lvl') ?? []));
+      const own = readLevels(overrides.flatMap((o) => firstChild(o, 'lvl') ?? []), (kind) => this.themeFont(kind));
       if (numId && own.size) this.numLevels.set(numId, own);
       for (const o of overrides) {
         const so = firstChild(o, 'startOverride');
@@ -1128,7 +1128,7 @@ export class DocxStyles {
 }
 
 // The levels an abstract list states, or a w:num in place of some of its.
-function readLevels(els: Element[]): Map<number, LevelDef> {
+function readLevels(els: Element[], themeFont: (kind: 'minor' | 'major') => string | undefined): Map<number, LevelDef> {
   const levels = new Map<number, LevelDef>();
   for (const lvl of els) {
     const ilvl = boundedInt(lvl.getAttributeNS(W, 'ilvl'), 0, 8);
@@ -1158,6 +1158,7 @@ function readLevels(els: Element[]): Map<number, LevelDef> {
     const ps = firstChild(lvl, 'pStyle'); if (ps) def.pStyle = wVal(ps) ?? undefined;
     const pb = firstChild(lvl, 'lvlPicBulletId'); if (pb) def.picBulletId = wVal(pb) ?? undefined;
     const rPr = firstChild(lvl, 'rPr'); if (rPr) def.run = parseRunProps(rPr);
+    if (def.run?.fontTheme) def.run.font ??= themeFont(def.run.fontTheme);
     const jc = firstChild(lvl, 'lvlJc');
     if (jc && (wVal(jc) === 'right' || wVal(jc) === 'end')) def.rightAligned = true;
     const rf = firstChild(lvl, 'rPr') && firstChild(firstChild(lvl, 'rPr')!, 'rFonts');

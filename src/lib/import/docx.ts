@@ -13,7 +13,7 @@ import { ASIAN_SCRIPT_RE, COMPLEX_SCRIPT_RE, dominantScript } from '../utils/scr
 import { AUTO_COLOR } from '../utils/color';
 import { W14 } from '../utils/w14Effects';
 import { runRawBeyond, withThemeFonts } from '../utils/docxRunRaw';
-import { carriedTheme, linksColor, mergeThemeNotes, noteThemeLinks, pickThemeNote, THEME_NOTE, themeLinkOf, themeNoteOf, themeOfEntries, type DocxTheme } from '../utils/docxTheme';
+import { carriedTheme, linksColor, mergeThemeNotes, noteThemeLinks, pageThemeEntry, pickThemeNote, THEME_NOTE, themeLinkOf, themeNoteOf, themeOfEntries, type DocxTheme } from '../utils/docxTheme';
 import { lengthToPt, WATERMARK_NAME } from './styleResolver';
 import { normalizeColor, countSubListsOn, labelledItems } from '../export/odt';
 import { HEADING_STYLE_OVERRIDES, MAX_HEADING_LEVEL } from '../styles/headings';
@@ -337,7 +337,7 @@ let docTheme: DocxTheme | null = null;
 
 function parseXml(xml: string): Document {
   const doc = parseImportXml(xml, 'docx');
-  if (docTheme && /[Tt]heme\w*="/.test(xml)) noteThemeLinks(doc, docTheme);
+  if (docTheme && /[Tt]heme\w*="/.test(xml)) noteThemeLinks(doc, docTheme, shiftColor);
   // A symbol (w:sym) reads as the text it shows wherever a run's text does (a field's result,
   // a comment, a note's mark); its font and code stay on the element for the run's mark.
   for (const sym of list(doc.getElementsByTagNameNS(W, 'sym'))) {
@@ -417,6 +417,7 @@ export function importDocx(bytes: Uint8Array, convertedImages: ConvertedImages =
   const theming = themeOfEntries([...(ownTheme ? [ownTheme] : []), ...docCompatSwitches(files, 15)]);
   docTheme = theming?.theme ?? null;
   const docDoc = parseXml(strFromU8(docBytes));
+  const pageTheme = ownTheme && pageThemeEntry(docDoc);
   // Word's w:gutterAtTop binds at the top edge; mirror margins keep the gutter inside.
   gutterTop = docSetting(files, 'gutterAtTop') && !docHasMirrorMargins(files);
   const stylesDoc = files['word/styles.xml'] ? parseXml(strFromU8(files['word/styles.xml'])) : null;
@@ -593,7 +594,7 @@ export function importDocx(bytes: Uint8Array, convertedImages: ConvertedImages =
     justifyShrink: ctx.compatMode >= 15,
     justifyBeforeBreak: !docSetting(files, 'doNotExpandShiftReturn'),
     // A page border holds its own w:bordersDoNotSurround*; without one they are only carried.
-    docxCompat: [...docCompatSwitches(files, ctx.compatMode).filter((e) => !(ownLooks.some((l) => l.border) && e.startsWith('bordersDoNotSurround'))), ...docFontEntries(files), ...(ownTheme ? [ownTheme] : [])],
+    docxCompat: [...docCompatSwitches(files, ctx.compatMode).filter((e) => !(ownLooks.some((l) => l.border) && e.startsWith('bordersDoNotSurround'))), ...docFontEntries(files), ...(ownTheme ? [ownTheme] : []), ...(pageTheme ? [pageTheme] : [])],
     docxProtection: protection,
     header: first.header,
     footer: first.footer,
@@ -2438,7 +2439,7 @@ function convertParagraph(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault:
   const ff = paragraphMarkFont(ppr, ctx, baseRun, defaults);
   if (ff.west) attrs.fontFamily = ff.west;
   const styleFont = baseRun.font ?? ctx.styles.themeFont(baseRun.fontTheme ?? 'minor');
-  if (ff.west && styleFont) keepRunDefault(content, 'fontFamily', styleFont);
+  if (ff.west && styleFont) keepRunDefault(content, 'fontFamily', styleFont, baseRun.wordRaw);
   if (ff.asian) attrs.fontFamilyAsian = ff.asian;
   if (ff.asian && baseRun.fontEastAsia) keepRunDefault(content, 'fontFamilyAsian', baseRun.fontEastAsia);
   if (blockLang && blockLang !== defaults.lang) attrs.lang = blockLang;
@@ -2573,14 +2574,18 @@ function applyAutoSpacing(el: Element, ppr: Element | null, ctx: Ctx, styleId: s
   if (after && numbered(el.nextElementSibling)) attrs.spaceAfter = 0;
 }
 
-// Runs and fields without their own `key` render the block's; give them the style's `value`.
-function keepRunDefault(content: Node[], key: 'fontSize' | 'fontFamily' | 'fontFamilyAsian', value: string): void {
+// Runs and fields without their own `key` render the block's; give them the style's `value`,
+// a font with its links to the theme out of `raw`.
+function keepRunDefault(content: Node[], key: 'fontSize' | 'fontFamily' | 'fontFamilyAsian', value: string, raw?: RunProps['wordRaw']): void {
   for (const n of content) {
     if (key === 'fontFamilyAsian' && !ASIAN_SCRIPT_RE.test(n.text ?? '')) continue; // western text shows none of it
     if (FONTLESS_INLINE.has(n.type) || styleSets(n, key)) continue;
     const ts = (n.marks ??= []).find((m) => m.type === 'textStyle');
-    if (!ts) n.marks.push({ type: 'textStyle', attrs: { [key]: value } });
-    else if (ts.attrs?.[key] == null) ts.attrs = { ...ts.attrs, [key]: value };
+    if (ts?.attrs?.[key] != null) continue;
+    const linked = raw && withThemeFonts(ts?.attrs?.docxRunRaw as RunProps['wordRaw'], raw);
+    const attrs = { ...ts?.attrs, [key]: value, ...(linked ? { docxRunRaw: linked } : {}) };
+    if (ts) ts.attrs = attrs;
+    else n.marks.push({ type: 'textStyle', attrs });
   }
 }
 

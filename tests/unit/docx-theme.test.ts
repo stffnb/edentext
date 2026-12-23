@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { strFromU8, unzipSync } from 'fflate';
 import { buildDocx } from '../../src/lib/export/docx';
 import { importDocx } from '../../src/lib/import/docx';
-import { docxOf } from '../docxFixture';
+import { openAndSave } from '../docxAudit';
+import { docxOf, W_NS } from '../docxFixture';
+import { hasXmllint, validateDocx } from '../schemaValidate';
 import { linkTheme, mergeThemeNotes, themeOfEntries } from '../../src/lib/utils/docxTheme';
 
 type N = any;
@@ -36,6 +38,32 @@ describe('the theme of an opened DOCX', () => {
     expect((await save(pasted)).body).not.toContain('themeColor');
     pasted.docxCompat = [];
     expect((await save(pasted)).body).not.toContain('themeColor');
+  });
+
+  it('keeps the links of the page, list labels and text effects, twice over', async () => {
+    const link = 'w:val="336699" w:themeColor="accent1"', line = 'w:color="336699" w:themeColor="accent1"', W14 = 'http://schemas.microsoft.com/office/word/2010/wordml';
+    const glow = '<w14:glow w14:rad="63500"><w14:schemeClr w14:val="accent1"><w14:alpha w14:val="60000"/><w14:satMod w14:val="175000"/></w14:schemeClr></w14:glow>';
+    const parts = {
+      'word/theme/theme1.xml': theme('336699'),
+      'word/document.xml': `<?xml version="1.0"?><w:document xmlns:w="${W_NS}" xmlns:w14="${W14}"><w:background ${line}/><w:body>`
+        + '<w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr><w:r><w:t>Item</w:t></w:r></w:p>'
+        + `<w:p><w:r><w:rPr>${glow}</w:rPr><w:t>Glow</w:t></w:r></w:p>`
+        + `<w:sectPr><w:pgBorders>${['top', 'left'].map((side) => `<w:${side} w:val="single" w:sz="8" w:space="4" ${side === 'top' ? line : 'w:color="336699"'}/>`).join('')}</w:pgBorders></w:sectPr></w:body></w:document>`,
+    };
+    const numbering = '<w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%1."/><w:lvlJc w:val="left"/>'
+      + `<w:rPr><w:rFonts w:asciiTheme="majorHAnsi" w:hAnsiTheme="majorHAnsi"/><w:color ${link}/></w:rPr></w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num>`;
+    let { bytes } = await openAndSave(docxOf('', { styles: '<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/></w:rPr></w:rPrDefault></w:docDefaults>', numbering, files: parts }));
+    for (let round = 0; round < 2; round++) {
+      const f = unzipSync(bytes), body = strFromU8(f['word/document.xml']), num = strFromU8(f['word/numbering.xml']);
+      expect(body).toContain(`<w:background ${line}/>`);
+      expect(body).toMatch(new RegExp(`<w:pgBorders[^>]*><w:top [^>]*${line}/><w:left [^>]*w:color="336699"/>`));
+      expect(body).toContain(glow);
+      expect(num).toMatch(/<w:rFonts w:ascii="Georgia"[^>]*w:asciiTheme="majorHAnsi" w:hAnsiTheme="majorHAnsi"/);
+      expect(num).toContain(`<w:color ${link}/>`);
+      expect(body + num).not.toContain('themeLink');
+      if (hasXmllint) expect(validateDocx(f).join('\n')).toBe('');
+      ({ bytes } = await openAndSave(bytes));
+    }
   });
 
   it('merges notes by place, and reads the mapping of the document', () => {

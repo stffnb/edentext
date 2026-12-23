@@ -4,6 +4,7 @@
 // the editor counts as 1, 2, 3, when the level restarts and Word 6's label spacing. It rides
 // as XML on the list, the list style's level or the heading numbering's level.
 
+import { THEME_NOTE } from './docxTheme';
 import { carriedXml, NUMBER_FORMATS, parseCarried, readCarried, type Carried, type CarryRules } from './docxCarry';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
@@ -15,6 +16,8 @@ export const DOCX_CARRIED_LEVEL: CarryRules = {
   numFmt: NUM_FMT_RULE,
   lvlRestart: { attrs: 'val*:0|1|2|3|4|5|6|7|8|9' },
   legacy: { attrs: 'legacy:bool legacySpace:twips legacyIndent:int', same: { legacy: '0' } },
+  // Which colour and fonts of the label come from the theme (docxTheme.ts), from its w:rPr.
+  [THEME_NOTE]: { attrs: 'val*:themeNote' },
 };
 
 /** Word wraps a custom number format ("001, 002, …") in mc:AlternateContent, its fallback
@@ -49,7 +52,9 @@ export function readFormat(parent: Element): string | undefined {
 
 /** What a w:lvl holds of it; `asDecimal`: whether the editor shows its format as 1, 2, 3. */
 export function carriedLevel(lvl: Element, ilvl: number, asDecimal: boolean): string | undefined {
-  return carriedXml(readCarried(lvl, DOCX_CARRIED_LEVEL).filter((c) => says(c, ilvl, asDecimal))) || undefined;
+  const rPr = Array.from(lvl.children).find((c) => c.localName === 'rPr');
+  return carriedXml([...readCarried(lvl, DOCX_CARRIED_LEVEL).filter((c) => says(c, ilvl, asDecimal)),
+    ...readCarried(rPr, { [THEME_NOTE]: DOCX_CARRIED_LEVEL[THEME_NOTE] })]) || undefined;
 }
 
 // A level restarts after the one above it unless told otherwise.
@@ -65,7 +70,8 @@ export function withCarriedLevel(lvlXml: string, carried: unknown, ilvl: number)
   const decimal = '<w:numFmt w:val="decimal"/>';
   for (const c of parseCarried(carried, DOCX_CARRIED_LEVEL).reverse()) {
     if (!says(c, ilvl, xml.includes(decimal) && !xml.includes('<w:isLgl/>'))) continue;
-    if (c.name === 'numFmt') xml = xml.replace(decimal, () => numFmtXml(c.attrs));
+    if (c.name === THEME_NOTE) xml = xml.replace('<w:rPr>', () => `<w:rPr>${carriedXml([c])}`);
+    else if (c.name === 'numFmt') xml = xml.replace(decimal, () => numFmtXml(c.attrs));
     else if (c.name === 'lvlRestart') xml = xml.replace(/<w:numFmt\b[^>]*\/>/, (m) => m + carriedXml([c]));
     else xml = xml.replace('<w:lvlJc', () => `${carriedXml([c])}<w:lvlJc`);
   }

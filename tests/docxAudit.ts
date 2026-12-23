@@ -532,7 +532,7 @@ export const EXTRAS: Case[] = [
   partCase('part/webSettings', 'word/webSettings.xml', 'webSettings', ROOT('webSettings', '<w:optimizeForBrowser/><w:pixelsPerInch w:val="96"/>')),
   partCase('part/people', 'word/people.xml', 'people', `<?xml version="1.0"?><w15:people ${W15}><w15:person w15:author="A"/></w15:people>`),
   partCase('part/printerSettings', 'word/printerSettings/printerSettings1.bin', 'printerSettings', PNG),
-  partCase('part/theme', 'word/theme/themeOverride1.xml', 'themeOverride', THEME),
+  partCase('part/theme', 'word/theme/themeOverride1.xml', 'themeOverride', THEME.replace('4472C4', '654321')),
   { key: 'part/themeColours', base: docWith(para()), probe: ((d) => ({ ...d, parts: { ...d.parts, files: { ...d.parts!.files, 'word/theme/theme1.xml': THEME.replace('4472C4', '123456') } } }))(docWith(para())) },
   { key: 'part/appProperties', base: docWith(para()), probe: docWith(para(), { files: { 'docProps/app.xml': '<?xml version="1.0"?><Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"><Company>Probe</Company><Manager>Boss</Manager></Properties>' } }) },
 ];

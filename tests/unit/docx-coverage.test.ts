@@ -244,7 +244,8 @@ const TABLE: Record<string, Row> = {
   },
   extras: {
     equivalent: 'range/moveFrom w14/checkbox vml/rect vml/picture part/customXml',
-    visible: 'picture/hidden picture/recolour picture/softEdge picture/geometry shape/patternFill shape/pictureFill shape/glow shape/bevel shape/columns ole/object',
+    visible: 'picture/hidden picture/recolour picture/softEdge picture/geometry shape/patternFill shape/pictureFill shape/glow shape/bevel shape/columns ole/object ' +
+      'part/theme',
     silent: 'range/perm picture/name w15/repeatingSection w15/sdtColor w15/collapsed part/glossary part/printerSettings part/appProperties',
     meaningless: 'part/webSettings w14/paraId part/people',
   },

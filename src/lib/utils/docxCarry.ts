@@ -4,6 +4,8 @@
 // save: a fixed list of names per place. Only what a list knows is read, and the XML is
 // built anew from it, on import and again on export, as storage and sessions hold it as text.
 
+import { THEME_NOTE_VALUE } from './docxTheme';
+
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const M = 'http://schemas.openxmlformats.org/officeDocument/2006/math';
 
@@ -30,6 +32,7 @@ const KINDS: Record<string, RegExp> = {
   lang: /^[A-Za-z\d-]{1,32}$/,
   // Plain text: no control character, no address and no path.
   text: /^(?!.*:\/\/|\s*(?:mailto:|file:|[a-z]:[\\/]|\\\\))[^\u0000-\u001f\u007f\ufffe\uffff]{1,255}$/i,
+  themeNote: THEME_NOTE_VALUE,
   format: new RegExp(`^(?:${NUMBER_FORMATS})$`),
 };
 
