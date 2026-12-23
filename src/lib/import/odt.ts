@@ -6,6 +6,7 @@ import { firstGapCm } from '../utils/columnWidths';
 import { keepAlign, keepPageX, odfWord } from '../utils/frameAlign';
 import { headerRowAttr } from '../utils/headerRows';
 import { linkOfOdfHref, withLink } from '../utils/linkedSections';
+import { FLOW_SECTION_NAME, firstBlockJson } from '../utils/sectionOpener';
 import { markerFormatFromText, pruneImportedMarkers, type MarkerFormat } from '../editor/extensions/listMarker';
 import { ownControlAttrs } from '../editor/extensions/contentControl';
 import en from '../i18n/locales/en';
@@ -267,6 +268,11 @@ type Ctx = {
   masterPageStarts: (number | null)[];
   // The block each of them opens with.
   sectionOpeners: Element[];
+  // The <text:section> margins each of them lies in, and whether it goes on on the page
+  // before it; then the ones around the block being read, and those its section has.
+  sectionFlows: { flow: Flow; continuous: boolean }[];
+  flow: Flow;
+  openFlow: Flow;
   // Body blocks walked so far: only the document's first has nothing above it to break
   // from when a style names a master page.
   bodyBlocks: number;
@@ -1614,7 +1620,7 @@ export function importOdt(bytes: Uint8Array, convertedImages: ConvertedImages = 
   resolver.pageRtl = geo?.rtl ?? false;
   resolver.physicalEdges = odfPhysicalEdges(files);
   const contentWidthCm = contentWidthOf(geo);
-  const ctx: Ctx = { resolver, styleNames, usedStyles: new Set(), charStyleNames, usedCharStyles: new Set(), usedListStyles: new Set(), listEnds: new Map(), styleStarts: new Map(), warnings, seqRefNames: sequenceRefNames(body), fieldDecls: fieldDecls(body), userVars: userFieldValues(body), files, imageCache: new Map(), convertedImages, contentWidthCm, docContentWidthCm: contentWidthCm, leftMarginCm: geo?.margins.left ?? 0, mirrored: geo?.margins.mirrored, ...heightsOf(geo), pageRtl: geo?.rtl ?? false, rowHeightInclBorder: /MinRowHeightInclBorder"[^>]*>true</.test(files['settings.xml'] ? strFromU8(files['settings.xml']) : ''), wrapSmall: /SurroundTextWrapSmall"[^>]*>true</.test(files['settings.xml'] ? strFromU8(files['settings.xml']) : ''), markerStyles: odfMarkerStyles(files), masterPages: [], leadingMaster: masters.leading ?? 'Standard', masterPageStarts: [], sectionOpeners: [], bodyBlocks: 0, openBookmarks: new Map(), pointBookmarks: new Set(), openComments: new Map(), commentReplies: odfCommentReplies(body), revisions: odfRevisions(body), openInsertions: new Map(), openFormats: new Map(), notes: [], foldMarks: false };
+  const ctx: Ctx = { resolver, styleNames, usedStyles: new Set(), charStyleNames, usedCharStyles: new Set(), usedListStyles: new Set(), listEnds: new Map(), styleStarts: new Map(), warnings, seqRefNames: sequenceRefNames(body), fieldDecls: fieldDecls(body), userVars: userFieldValues(body), files, imageCache: new Map(), convertedImages, contentWidthCm, docContentWidthCm: contentWidthCm, leftMarginCm: geo?.margins.left ?? 0, mirrored: geo?.margins.mirrored, ...heightsOf(geo), pageRtl: geo?.rtl ?? false, rowHeightInclBorder: /MinRowHeightInclBorder"[^>]*>true</.test(files['settings.xml'] ? strFromU8(files['settings.xml']) : ''), wrapSmall: /SurroundTextWrapSmall"[^>]*>true</.test(files['settings.xml'] ? strFromU8(files['settings.xml']) : ''), markerStyles: odfMarkerStyles(files), masterPages: [], leadingMaster: masters.leading ?? 'Standard', masterPageStarts: [], sectionOpeners: [], sectionFlows: [], flow: NO_FLOW, openFlow: NO_FLOW, bodyBlocks: 0, openBookmarks: new Map(), pointBookmarks: new Set(), openComments: new Map(), commentReplies: odfCommentReplies(body), revisions: odfRevisions(body), openInsertions: new Map(), openFormats: new Map(), notes: [], foldMarks: false };
   // Whole-document columns declared on the page layout instead of a
   // text:section: the body's wrappable runs are wrapped the way a section's would be.
   const pageCols = resolver.pageColumns();
@@ -1688,7 +1694,7 @@ export function importOdt(bytes: Uint8Array, convertedImages: ConvertedImages = 
   const docLook: Look = { border: decor.border, marks: docMarks, lineNumbering: lines[0], rtl: geometry?.rtl ?? false };
   const sections = ctx.masterPages.map((name, i) => {
     // The look of the pages after the first, where the master hands over to one.
-    const set = hfSetOfMasterPage(name, ctx, geometry, docNumFormat, edge);
+    const set = withFlow(hfSetOfMasterPage(name, ctx, geometry, docNumFormat, edge), ctx.sectionFlows[i], geometry?.margins ?? null, edge);
     const border = wrapBlankZones(resolver.pageBorder(name, 'rest'), set, zonesOf(resolver.masterPageHF(name)));
     const look: Look = { border, marks: masterMarks(name, resolver, ctx), lineNumbering: lines[i + 1], rtl: sectionRtlOf(name, resolver) };
     return { ...set, pageNumberStart: ctx.masterPageStarts[i] ?? null, ...ownLook(look, docLook) };
@@ -1941,6 +1947,68 @@ function convertHfZone(zoneEl: Element, ctx: Ctx, geo: ReturnType<StyleResolver[
 }
 
 // The text width of a page setup; the ODF default page where the file declares none.
+// The side margins of the <text:section>s around a block (cm) and the page values our own
+// export adds; `name` is that export's, one section even where its margins are the page's.
+type Flow = { left: number; right: number; name: string; own?: ReturnType<StyleResolver['sectionPageValues']> };
+const NO_FLOW: Flow = { left: 0, right: 0, name: '' };
+const sameFlow = (a: Flow, b: Flow) => a.name === b.name && Math.abs(a.left - b.left) < 0.005 && Math.abs(a.right - b.right) < 0.005;
+const FLOW_NAME = new RegExp(`^${FLOW_SECTION_NAME}\\d+`);
+
+function flowOf(el: Element, ctx: Ctx): Flow {
+  const own = ctx.resolver.sectionPageValues(el.getAttributeNS(NS.text, 'style-name'));
+  const name = FLOW_NAME.exec(el.getAttributeNS(NS.text, 'name') ?? '')?.[0];
+  if (!name && !own.left && !own.right) return ctx.flow;
+  return { left: ctx.flow.left + own.left, right: ctx.flow.right + own.right, name: name ?? ctx.flow.name, own: name ? own : ctx.flow.own };
+}
+
+// Whether nothing stands before `el` in the body: a section there is the document's first,
+// whose margins are the page's, so its own are not read.
+function leadsBody(el: Element): boolean {
+  for (let n: Element | null = el; n && n.localName !== 'text'; n = n.parentElement) {
+    for (let p = n.previousElementSibling; p; p = p.previousElementSibling) {
+      if (/^(p|h|list|table|section|table-of-content|.*-index|bibliography)$/.test(p.localName)) return false;
+    }
+  }
+  return true;
+}
+
+/** Opens a section at `el` on the pages of `master`, and measures from there against it. */
+function openSection(el: Element, master: string, start: number | null, ctx: Ctx, continuous = false): void {
+  ctx.masterPages.push(master);
+  ctx.sectionOpeners.push(el);
+  ctx.masterPageStarts.push(start);
+  ctx.sectionFlows.push({ flow: ctx.flow, continuous });
+  ctx.openFlow = ctx.flow;
+  const geo = ctx.resolver.pageGeometry(master);
+  ctx.resolver.sectionRtl = sectionRtlOf(master, ctx.resolver);
+  if (!geo) return;
+  const { left, right } = ctx.flow;
+  ctx.contentWidthCm = contentWidthOf(geo) - left - right;
+  ctx.leftMarginCm = geo.margins.left + left;
+  ctx.mirrored = geo.margins.mirrored;
+  Object.assign(ctx, heightsOf(geo));
+  ctx.rightMarginCm += right;
+}
+
+// The set of a section inside <text:section> margins: its pages' with those added. One that
+// goes on on its page has no first page of its own.
+function withFlow(set: HfSet, { flow, continuous }: { flow: Flow; continuous: boolean }, page: PageMargins | null, edge: { top: number; bottom: number } | null): HfSet {
+  const own = flow.own;
+  const wide = (m: PageMargins | null | undefined) => (m ? {
+    ...m, left: roundCm(m.left + flow.left), right: roundCm(m.right + flow.right),
+    top: roundCm(own?.['margin-top'] ?? m.top), bottom: roundCm(own?.['margin-bottom'] ?? m.bottom),
+  } : m);
+  const plain = !flow.left && !flow.right && !own;
+  const out = plain ? set : { ...set, margins: wide(set.margins ?? page), marginsFirst: wide(set.marginsFirst) };
+  if (!continuous) return out;
+  const header = own?.['header-distance'], footer = own?.['footer-distance'];
+  return {
+    ...out, ...(header != null || footer != null ? { distances: { header: roundCm(header ?? edge?.top ?? 0), footer: roundCm(footer ?? edge?.bottom ?? 0) } } : {}),
+    marginsFirst: null, distancesFirst: null, framesFirst: null, startsOn: null, headerFirst: null, footerFirst: null, differentFirstPage: false,
+  };
+}
+const roundCm = (v: number) => Math.round(v * 1000) / 1000;
+
 function heightsOf(geo: { margins: PageMargins; orientation: Orientation; format: PageFormat } | null): { pageHeightCm: number; textHeightCm: number; rightMarginCm: number } {
   const h = pageDimsCm(geo?.format ?? 'A4', geo?.orientation ?? 'portrait').h;
   return { pageHeightCm: h, textHeightCm: h - (geo ? geo.margins.top + geo.margins.bottom : 2 * 2), rightMarginCm: geo?.margins.right ?? 2.12 };
@@ -2074,6 +2142,18 @@ function hiddenParagraph(el: Element, ctx: Ctx): boolean {
 
 const blocksOf = ({ parts, ...node }: Node): Node[] => parts ?? [node];
 
+// Marks the block that opens the section pushed at `index`, or takes that section back where
+// the element left no block that can, or opened one on a master page of its own.
+function keepFlowSection(block: Node | undefined, index: number, before: Flow, ctx: Ctx): void {
+  const own = ctx.masterPages.length === index + 1;
+  if (own && block && /^(paragraph|heading|table|tableOfContents)$/.test(block.type)) {
+    block.attrs = { ...block.attrs, sectionBreak: true };
+    return;
+  }
+  for (const list of [ctx.masterPages, ctx.sectionOpeners, ctx.masterPageStarts, ctx.sectionFlows]) list.splice(index, 1);
+  if (own) ctx.openFlow = before;
+}
+
 function convertBlocks(elements: Element[], ctx: Ctx, kind: BlockKind, boldByDefault = false): Node[] {
   const out: Node[] = [];
 
@@ -2095,6 +2175,12 @@ function convertBlocks(elements: Element[], ctx: Ctx, kind: BlockKind, boldByDef
   };
 
   for (const el of elements) {
+    // Entering or leaving a <text:section> with margins of its own opens a section that goes
+    // on on the page, unless the block names a master page (then that is the one it opens).
+    const at = out.length, sections = ctx.masterPages.length;
+    const flows = kind === 'body' && el.localName !== 'section' && !sameFlow(ctx.flow, ctx.openFlow);
+    const before = ctx.openFlow;
+    if (flows) openSection(el, ctx.masterPages[sections - 1] ?? ctx.leadingMaster, null, ctx, true);
     if (el.namespaceURI === NS.text) {
       if (el.localName === 'p' || el.localName === 'h') {
         const hiddenMark = hiddenParagraph(el, ctx);
@@ -2116,10 +2202,11 @@ function convertBlocks(elements: Element[], ctx: Ctx, kind: BlockKind, boldByDef
         }
       } else if (el.localName === 'section') {
         const cols = ctx.resolver.sectionColumns(el.getAttributeNS(NS.text, 'style-name'));
-        const outerCols = ctx.sectionCols;
+        const outerCols = ctx.sectionCols, outerFlow = ctx.flow;
         if (kind === 'body' && cols) ctx.sectionCols = cols;
+        if (kind === 'body' && !leadsBody(el)) ctx.flow = flowOf(el, ctx);
         let inner: Node[];
-        try { inner = convertBlocks(Array.from(el.children), ctx, kind, boldByDefault); } finally { ctx.sectionCols = outerCols; }
+        try { inner = convertBlocks(Array.from(el.children), ctx, kind, boldByDefault); } finally { ctx.sectionCols = outerCols; ctx.flow = outerFlow; }
         // A linked section (a master document's subdocument) keeps its source on its blocks.
         const source = kind === 'body' && !cols ? sectionSource(el) : null;
         if (kind === 'body' && cols) pushColumnRuns(inner, cols, out, ctx);
@@ -2165,6 +2252,7 @@ function convertBlocks(elements: Element[], ctx: Ctx, kind: BlockKind, boldByDef
       const frames = conv?.group ?? [conv?.inline ?? conv?.block].filter((n): n is Node => !!n);
       if (frames.length) out.push({ type: 'paragraph', content: frames });
     }
+    if (flows) keepFlowSection(firstBlockJson(out[at]), sections, before, ctx);
   }
   // A block's own "break after" becomes the next block's break before — the same page
   // break, and the only one the editor stores. A trailing one has nothing left to break,
@@ -3151,14 +3239,9 @@ function convertParaLike(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault =
   const master = kind === 'body' || (kind === 'list' && leadsBodyList(el)) ? resolver.masterPageOf(styleName) : null;
   const opensSection = !!master && opensMaster(master, ctx);
   if (opensSection) {
-    ctx.masterPages.push(master!);
-    ctx.sectionOpeners.push(el);
     // The same paragraph carries the number the section restarts at, if it does.
     const restart = Number(paraProps['style:page-number']);
-    ctx.masterPageStarts.push(Number.isFinite(restart) ? clampPageStart(restart) : null);
-    const geo = resolver.pageGeometry(master!);
-    resolver.sectionRtl = sectionRtlOf(master!, resolver);
-    if (geo) { ctx.contentWidthCm = contentWidthOf(geo); ctx.leftMarginCm = geo.margins.left; ctx.mirrored = geo.margins.mirrored; Object.assign(ctx, heightsOf(geo)); }
+    openSection(el, master!, Number.isFinite(restart) ? clampPageStart(restart) : null, ctx);
   }
   paraProps = resolver.blockParaProps(styleName);
   const attrs = blockAttrs(paraProps, baseTextProps, defaults, kind, resolver);
@@ -3908,7 +3991,7 @@ function noteParagraphAttrs(para: Element, ctx: Ctx): Record<string, unknown> {
   if (!raw || raw === named) return {};
   const bare = para.ownerDocument.createElementNS(NS.text, 'text:p');
   bare.setAttributeNS(NS.text, 'text:style-name', raw);
-  const read = convertParaLike(bare, { ...ctx, usedStyles: new Set(), usedCharStyles: new Set(), masterPages: [], masterPageStarts: [], sectionOpeners: [], openInsertions: new Map() }, 'body').attrs;
+  const read = convertParaLike(bare, { ...ctx, usedStyles: new Set(), usedCharStyles: new Set(), masterPages: [], masterPageStarts: [], sectionOpeners: [], sectionFlows: [], flow: NO_FLOW, openFlow: NO_FLOW, openInsertions: new Map() }, 'body').attrs;
   const { indent: _left, indentFirst: _first, ...attrs } = noteParaAttrs(read);
   const pair = (style: string | null) => {
     const props = ctx.resolver.paraProps(style);
@@ -5221,12 +5304,7 @@ function sectionFlowAttrs(el: Element, master: string | null, breakBefore: boole
   const attrs: Record<string, unknown> = {};
   if (breakBefore && ctx.bodyBlocks) attrs.breakBefore = 'page';
   if (master && opensMaster(master, ctx)) {
-    ctx.masterPages.push(master);
-    ctx.sectionOpeners.push(el);
-    ctx.masterPageStarts.push(null);
-    const geo = ctx.resolver.pageGeometry(master);
-    ctx.resolver.sectionRtl = sectionRtlOf(master, ctx.resolver);
-    if (geo) { ctx.contentWidthCm = contentWidthOf(geo); ctx.leftMarginCm = geo.margins.left; ctx.mirrored = geo.margins.mirrored; Object.assign(ctx, heightsOf(geo)); }
+    openSection(el, master, null, ctx);
     attrs.sectionBreak = true;
   }
   if (master && ctx.bodyBlocks) attrs.breakBefore = 'page';

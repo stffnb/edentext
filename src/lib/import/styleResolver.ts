@@ -837,6 +837,16 @@ export class StyleResolver {
     return this.columnsFrom(props ?? null);
   }
 
+  // A section style's side margins (cm), and what our own export adds where the section
+  // has other values than the page it stands on.
+  sectionPageValues(name: string | null): { left: number; right: number } & Record<'margin-top' | 'margin-bottom' | 'header-distance' | 'footer-distance', number | null> {
+    const el = name ? this.sectionStyleEls.get(name) : null;
+    const props = el?.getElementsByTagNameNS(NS.style, 'section-properties')[0];
+    const own = (key: string) => lengthToCm(props?.getAttributeNS(NS.edentext, key) ?? null);
+    const side = (key: string) => lengthToCm(props?.getAttributeNS(NS.fo, key) ?? null) ?? 0;
+    return { left: side('margin-left'), right: side('margin-right'), 'margin-top': own('margin-top'), 'margin-bottom': own('margin-bottom'), 'header-distance': own('header-distance'), 'footer-distance': own('footer-distance') };
+  }
+
   // Column layout of the master page's page layout — Word-produced files put
   // whole-document columns here instead of in a text:section.
   pageColumns(): OdfColumns | null {
