@@ -60,7 +60,7 @@ import { SHAPES, asStrokeDash, dashBorder, ODF_DASH, asFillGradient, asOpacity, 
 import { normalizeLeader, parseTabStops } from '../editor/extensions/tabStops';
 import { normalizeDropCap } from '../editor/extensions/dropCap';
 import { charStyleProps, listMarkerFormat, styleLevelMarker, type MarkerFormat } from '../editor/extensions/listMarker';
-import { chainLevels, chainOf, chainTopKey, defaultOrderedTypeAt, NO_NUMBER, ownChain, orderedTypeDef, effectiveOrderedDef, odfNumFormatAttrs, effectiveOrderedDefAt, childCycle, formatOrdinal, ROOT_ORDERED_CYCLE, type OrderedCycle } from '../utils/orderedListTypes';
+import { chainLevels, chainNumFormat, chainOf, defaultOrderedTypeAt, NO_NUMBER, ownChain, orderedTypeDef, effectiveOrderedDef, odfNumFormatAttrs, effectiveOrderedDefAt, childCycle, formatOrdinal, ROOT_ORDERED_CYCLE, type OrderedCycle } from '../utils/orderedListTypes';
 import { indexSeqCategory, odfSeqName, seqCategoryOf, sequenceFieldText, stampSeqNames, type SeqCategory } from '../editor/extensions/caption';
 import { controlText, showsPlaceholder, isLegacyField, EMPTY_FORM_TEXT, type ContentControlAttrs } from '../editor/extensions/contentControl';
 import { isCrossRefFormat, isCrossRefKind, type CrossRefFormat, type CrossRefKind } from '../editor/extensions/crossReference';
@@ -3499,7 +3499,9 @@ function applyParagraphBoxes(odtBytes: Uint8Array): Uint8Array {
 // matching L# list style per level: the depth-default cycle (1. → a. → i.), explicit
 // listStyleType attrs, or the multilevel chain (decimal + text:display-levels).
 // `chain`: the levels the label shows (`numChain`) where its place does not say it.
-type OrderedFmt = { numFormat: string; numSuffix: string; numPrefix?: string; chain?: string };
+// `digits`: a chain's labels show the number in digits all the same; `counts`: what a level
+// showing none counts in there.
+type OrderedFmt = { numFormat: string; numSuffix: string; numPrefix?: string; chain?: string; digits?: boolean; counts?: string };
 // A bullet is one code point in ODF, so the selector of a coloured emoji stays out.
 const odfBullet = (char: string): string => escapeXml(char.replace(/\ufe0f/g, ''));
 // A level's number and the label text around it: style:num-prefix only where there is one.
@@ -3507,11 +3509,11 @@ const odfBullet = (char: string): string => escapeXml(char.replace(/\ufe0f/g, ''
 // LibreOffice reads from a list format without a number.
 const levelLabelAttrs = (f: OrderedFmt, chained: boolean): string => {
   const counts = !f.numFormat && chained;
-  return `${odfNumFormatAttrs(counts ? '1' : f.numFormat)}${f.numPrefix ? ` style:num-prefix="${escapeXml(f.numPrefix)}"` : ''} style:num-suffix="${escapeXml(f.numSuffix)}"`
+  return `${odfNumFormatAttrs(counts ? f.counts ?? '1' : f.numFormat)}${f.numPrefix ? ` style:num-prefix="${escapeXml(f.numPrefix)}"` : ''} style:num-suffix="${escapeXml(f.numSuffix)}"`
     + (counts ? ` loext:num-list-format="${escapeXml((f.numPrefix ?? '') + f.numSuffix)}"` : '');
 };
 const sameFmt = (a: OrderedFmt, b: OrderedFmt): boolean =>
-  a.numFormat === b.numFormat && a.numSuffix === b.numSuffix && (a.numPrefix ?? '') === (b.numPrefix ?? '') && a.chain === b.chain;
+  a.numFormat === b.numFormat && a.numSuffix === b.numSuffix && (a.numPrefix ?? '') === (b.numPrefix ?? '') && a.chain === b.chain && !a.digits === !b.digits && a.counts === b.counts;
 type OlStyleFix = { fmts: OrderedFmt[]; multilevel: boolean };
 
 const DEFAULT_ORDERED_FMTS: OrderedFmt[] = Array.from({ length: MAX_LIST_LEVELS }, (_, i) => {
@@ -3548,7 +3550,8 @@ function chainFmt(list: TiptapNode, style: ListStyle | null, depth: number): Ord
   const eff = effectiveListLevel(list.attrs ?? {}, true, style, depth);
   const fixed = eff.listStyleType === NO_NUMBER;
   if (eff.listStyleType && eff.listStyleType !== 'multilevel' && !fixed) return { ...effOrderedFmt(list, ROOT_ORDERED_CYCLE, style, depth), chain: `%${depth}%` };
-  return { numFormat: fixed ? '' : '1', numSuffix: eff.numSuffix ?? (fixed ? '' : '.'), ...(eff.numPrefix ? { numPrefix: eff.numPrefix } : {}), ...(eff.numChain ? { chain: eff.numChain } : {}) };
+  const format = chainNumFormat(eff.chainFormat);
+  return { numFormat: fixed ? '' : format, ...(fixed && format !== '1' ? { counts: format } : {}), numSuffix: eff.numSuffix ?? (fixed ? '' : '.'), ...(eff.numPrefix ? { numPrefix: eff.numPrefix } : {}), ...(eff.numChain ? { chain: eff.numChain } : {}) };
 }
 const isListJson = (n: TiptapNode) => n.type === 'orderedList' || n.type === 'bulletList';
 const hasNumChain = (list: TiptapNode): boolean => !!list.attrs?.numChain
@@ -3576,7 +3579,8 @@ function statedChains(node: TiptapNode, within?: TiptapNode): TiptapNode {
 // names, which only its own list format says where they are not the last ones.
 const chainAttrs = (level: number, fmts: OrderedFmt[], chained: boolean): string => {
   const shown = shownLevelsAttrs(level, fmts[level - 1], chained);
-  return shown && fmts[0].numFormat && fmts[0].numFormat !== '1' ? `${shown} loext:is-legal="true"` : shown;
+  const levels = shown ? chainLevels(ownChain(fmts[level - 1].chain, level) ?? chainOf(1, level)) : [];
+  return levels.some((l) => fmts[l - 1]?.digits) ? `${shown} loext:is-legal="true"` : shown;
 };
 function shownLevelsAttrs(level: number, f: OrderedFmt | undefined, chained: boolean): string {
   if (level < 2 || !f?.numFormat) return '';
@@ -3618,9 +3622,13 @@ function effOrderedKey(list: TiptapNode, style: ListStyle | null, depth: number)
 function effOrderedFmt(list: TiptapNode, cycle: OrderedCycle, style: ListStyle | null = null, depth = 0): OrderedFmt {
   const eff = effectiveListLevel(list.attrs ?? {}, list.type === 'orderedList', style, depth);
   const key = eff.listStyleType;
-  const def = effectiveOrderedDefAt(chainTopKey(list.attrs) ?? (key === 'multilevel' ? 'decimal' : key), cycle);
+  const def = effectiveOrderedDefAt(eff.chainTop ?? (key === 'multilevel' ? 'decimal' : key), cycle);
+  const below = chainNumFormat(eff.chainFormat);
+  const numFormat = key === 'multilevel' && !eff.chainTop ? below : def.numFormat;
   return {
-    numFormat: def.numFormat,
+    numFormat,
+    ...(numFormat && numFormat !== '1' && below === '1' ? { digits: true } : {}),
+    ...(!numFormat && below !== '1' ? { counts: below } : {}),
     numSuffix: eff.numSuffix ?? def.numSuffix,
     ...(eff.numPrefix ? { numPrefix: eff.numPrefix } : {}),
     ...(eff.numChain ? { chain: eff.numChain } : {}),
@@ -3667,15 +3675,18 @@ function orderedFmtVector(list: TiptapNode, startDepth: number, base: OrderedFmt
 // A named style's level of the other kind than the L# clone's element (a <ul> whose
 // depth the style numbers, or the reverse): that level element must switch species,
 // with the effective format/char baked in — the passes below only patch matching kinds.
-type LevelKindFix = { kind: LevelKind; fmt: OrderedFmt; char: string; displayLevels: number; chained: boolean };
+type LevelKindFix = { kind: LevelKind; fmt: OrderedFmt; char: string; displayLevels: number; chained: boolean; fmts: OrderedFmt[] };
 
 // What a named style's level shows, a chain's levels being digits.
 function styleLevelFmt(style: ListStyle, level: number): OrderedFmt {
   const def = style.levels[level - 1];
   const chained = levelInChain(style, level);
   const chain = style.multilevel ? ownChain(def?.numChain, level) : null;
-  const type = orderedTypeDef(chained ? 'decimal' : def?.numType ?? 'decimal');
-  return { numFormat: type.numFormat, numSuffix: def?.numSuffix ?? type.numSuffix, ...(def?.numPrefix ? { numPrefix: def.numPrefix } : {}), ...(chain ? { chain } : {}) };
+  const top = chained && level === 1 ? def?.chainTop : undefined;
+  const type = orderedTypeDef(top ?? (chained ? 'decimal' : def?.numType ?? 'decimal'));
+  const below = chainNumFormat(def?.chainFormat);
+  const numFormat = chained && !top ? below : type.numFormat;
+  return { numFormat, ...(numFormat && numFormat !== '1' && below === '1' ? { digits: true } : {}), ...(!numFormat && below !== '1' ? { counts: below } : {}), numSuffix: def?.numSuffix ?? type.numSuffix, ...(def?.numPrefix ? { numPrefix: def.numPrefix } : {}), ...(chain ? { chain } : {}) };
 }
 
 function collectListLevelKinds(doc: TiptapNode, result: (LevelKindFix | null)[][]): void {
@@ -3686,7 +3697,7 @@ function collectListLevelKinds(doc: TiptapNode, result: (LevelKindFix | null)[][
     if (style) {
       const topOrdered = child.type === 'orderedList';
       const fixAt = (kind: LevelKind, fmt: OrderedFmt, char: string, displayLevels: number): LevelKindFix | null =>
-        (kind === 'number') === topOrdered ? null : { kind, fmt, char, displayLevels, chained: !!style.multilevel };
+        (kind === 'number') === topOrdered ? null : { kind, fmt, char, displayLevels, chained: !!style.multilevel, fmts: style.levels.map((_, i) => styleLevelFmt(style, i + 1)) };
       const walk = (list: TiptapNode, depth: number, cycle: OrderedCycle) => {
         if (depth > MAX_LIST_LEVELS) return;
         if (fixes[depth - 1] === undefined) {
@@ -3760,7 +3771,7 @@ function applyListLevelKinds(odtBytes: Uint8Array, kinds: (LevelKindFix | null)[
           const fix = fixes[+lvl - 1];
           if (!fix) return m;
           if (fix.kind === 'number') {
-            const disp = shownLevelsAttrs(+lvl, fix.fmt, fix.displayLevels > 1);
+            const disp = chainAttrs(+lvl, fix.fmts, fix.displayLevels > 1);
             return `<text:list-level-style-number${lvlAttr} ${levelLabelAttrs(fix.fmt, fix.chained)}${disp}>${inner}</text:list-level-style-number>`;
           }
           return `<text:list-level-style-bullet${lvlAttr} text:bullet-char="${odfBullet(fix.char)}">${inner}</text:list-level-style-bullet>`;
@@ -4348,7 +4359,7 @@ function buildNamedListStyleXml(style: ListStyle): string {
       levels += `<text:list-level-style-bullet text:level="${level}"${label.attr} text:bullet-char="${odfBullet(label.char ?? char)}">${labelAlign}</text:list-level-style-bullet>`;
     } else {
       const fmt = styleLevelFmt(style, level);
-      const disp = shownLevelsAttrs(level, fmt, !!style.multilevel);
+      const disp = chainAttrs(level, style.levels.map((_, i) => styleLevelFmt(style, i + 1)), !!style.multilevel);
       const start = def?.startAt != null && def.startAt !== 1 ? ` text:start-value="${def.startAt}"` : '';
       levels += `<text:list-level-style-number text:level="${level}"${labelStyle(level, null).attr} ${levelLabelAttrs(fmt, !!style.multilevel)}${disp}${start}>${labelAlign}</text:list-level-style-number>`;
     }
@@ -5676,7 +5687,7 @@ function buildCellContent(cell: TiptapNode, c: CellBuilder, force: TextProps = {
     const bulletChar = ordered ? null : pictureBulletCharOf(listNode.attrs) ?? eff.bulletChar;
     return { kind: 'list', ordered, start, continues: ordered && listNode.attrs?.continueNumbering === true, listStyleType, bulletChar, items,
       look: { levels, markers: [...above.map(() => null), statedMarker(listNode, style, depth)] },
-      ...(chained ? { chain: chainFmts(listNode, style, depth) } : {}), ...(stated && ordered && depth > 1 ? { stated: chainFmt(listNode, style, depth) } : {}),
+      ...(chained ? { chain: chainFmts(listNode, style, depth) } : {}), ...((stated || (eff.chainFormat && (!eff.listStyleType || eff.listStyleType === 'multilevel' || eff.listStyleType === NO_NUMBER))) && ordered && depth > 1 ? { stated: chainFmt(listNode, style, depth) } : {}),
       ...(style && depth === 1 && !listStyleOverridden(listNode) ? { named: odfStyleName(style.name), start: ordered ? (listNode.attrs?.start as number) ?? null : null } : {}),
       affixes: { ...(eff.numPrefix != null ? { numPrefix: eff.numPrefix } : {}), ...(eff.numSuffix != null ? { numSuffix: eff.numSuffix } : {}) } };
   };

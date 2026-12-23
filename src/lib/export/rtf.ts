@@ -795,7 +795,7 @@ class RtfWriter {
     }
     const reached = levels.map(Boolean);
     // Levels no list reaches take the style's, else the editor's own.
-    const plain = top.type.create({ ...top.attrs, start: null, listStyleType: null, chainTop: null, numChain: null, numPrefix: null, numSuffix: null, bulletChar: null, indent: null, hanging: null });
+    const plain = top.type.create({ ...top.attrs, start: null, listStyleType: null, chainTop: null, chainFormat: null, numChain: null, numPrefix: null, numSuffix: null, bulletChar: null, indent: null, hanging: null });
     let at = root;
     for (let d = 0; d < 9; d++) {
       levels[d] ??= listLevelLook(plain, { ...at, outerCm: d ? levels[d - 1]!.marginCm : 0 });
@@ -815,7 +815,7 @@ class RtfWriter {
         return `{\\listlevel\\levelnfc23\\levelnfcn23\\leveljc0\\leveljcn0\\levelfollow0\\levelstartat1{\\leveltext\\'01${rtfText(l.bullet)};}{\\levelnumbers;}${li}}`;
       }
       // A level without a number is `255`; one a chain below counts on keeps a format.
-      const nfc = l.numFormat ? NFC[l.numFormat] ?? 0 : l.chain ? 0 : 255;
+      const nfc = l.numFormat ? NFC[l.numFormat] ?? 0 : l.chain ? NFC[l.formatBelow] ?? 0 : 255;
       const suffix = l.suffix === '、' ? '.' : l.suffix;
       // The levels the label shows, a dot between them.
       const text = !l.numFormat ? [] : chainParts<number[]>(l.numChain ?? chainOf(l.parents.length ? 1 : d + 1, d + 1), (n) => [n - 1]);
@@ -823,7 +823,7 @@ class RtfWriter {
       const numbers = text.map((p) => (typeof p === 'string' ? rtfText(p) : hex(p[0]))).join('');
       let size = 0;
       const at = text.map((p) => { size += typeof p === 'string' ? p.length : 1; return typeof p === 'string' ? '' : hex(l.prefix.length + size); }).join('');
-      const legal = shown.length > 1 && all[0].numFormat && all[0].numFormat !== '1' ? '\\levellegal1' : '';
+      const legal = shown.length > 1 && shown.some(([n]) => all[n].numFormat && all[n].numFormat !== '1' && all[n].formatBelow === '1') ? '\\levellegal1' : '';
       const len = hex(l.prefix.length + size + suffix.length);
       return `{\\listlevel\\levelnfc${nfc}\\levelnfcn${nfc}\\leveljc0\\leveljcn0\\levelfollow0\\levelstartat${l.start}{\\leveltext${len}${rtfText(l.prefix)}${numbers}${rtfText(suffix)};}{\\levelnumbers${at};}${legal}${li}}`;
     };

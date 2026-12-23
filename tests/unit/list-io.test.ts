@@ -223,6 +223,8 @@ describe('a multilevel list\'s label text', () => {
   it.each<[string, string, string, string, string[], string?]>([
     ['Article I. over 1.1', items, lvl(0, 'upperRoman', 'Article %1.'), '<w:isLgl/>', ['Article I.', '1.1.', '1.2.', 'Article II.', '2.1.']],
     ['the same in a cell', cell(items), lvl(0, 'upperRoman', 'Article %1.'), '<w:isLgl/>', ['Article I.', '1.1.', '1.2.', 'Article II.', '2.1.']],
+    ['I. over I.1', items, lvl(0, 'upperRoman', '%1.'), '', ['I.', 'I.1', 'I.2', 'II.', 'II.1'], '%1.%2'],
+    ['a. over three levels in a cell', cell(items + at('deep', 2)), lvl(0, 'lowerLetter', '%1.') + lvl(2, 'lowerRoman', '%1.%2.%3.'), '', ['a.', 'a.1.', 'a.2.', 'b.', 'b.1.', 'b.1.i.']],
     ['§ 1 over 1.1', items, lvl(0, 'decimal', '§ %1.'), '', ['§ 1.', '1.1.', '1.2.', '§ 2.', '2.1.']],
     ['1 over 1.1, no period', items, lvl(0, 'decimal', '%1'), '', ['1', '1.1', '1.2', '2', '2.1'], '%1.%2'],
     ['the same in a cell', cell(items), lvl(0, 'decimal', '%1.'), '', ['1.', '(1.1)', '(1.2)', '2.', '(2.1)'], '(%1.%2)'],

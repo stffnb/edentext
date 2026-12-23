@@ -145,6 +145,12 @@ export const OrderedList = OrderedListBase.extend<{ headingNumbering: HeadingNum
         parseHTML: (element) => element.getAttribute('data-chain-top') || null,
         renderHTML: (attributes) => (attributes.chainTop ? { 'data-chain-top': attributes.chainTop } : {}),
       },
+      // What a chain's labels show of its number where not digits (chainFormatFrom).
+      chainFormat: {
+        default: null,
+        parseHTML: (element) => element.getAttribute('data-chain-format') || null,
+        renderHTML: (attributes) => (attributes.chainFormat ? { 'data-chain-format': attributes.chainFormat } : {}),
+      },
       // The list's own label text before and after the number ("(1)", "§ 1"); null keeps
       // the type's. editor.css draws them from --num-prefix/--num-suffix, pdf.ts from the data.
       numPrefix: affixAttr('numPrefix', 'data-num-prefix', '--num-prefix'),
@@ -208,11 +214,11 @@ export const OrderedList = OrderedListBase.extend<{ headingNumbering: HeadingNum
           // The text of a level without a number was its whole label.
           const fixed = node.attrs.listStyleType === NO_NUMBER || node.attrs.chainTop === NO_NUMBER;
           if (dispatch) {
-            tr.setNodeMarkup(pos, undefined, { ...node.attrs, listStyleType: value, chainTop: null, numChain: null, docxLevel: null, ...(key === 'multilevel' || fixed ? { numPrefix: null, numSuffix: null } : {}) });
+            tr.setNodeMarkup(pos, undefined, { ...node.attrs, listStyleType: value, chainTop: null, chainFormat: key !== 'multilevel' && node.attrs.chainFormat ? key : null, numChain: null, docxLevel: null, ...(key === 'multilevel' || fixed ? { numPrefix: null, numSuffix: null } : {}) });
             if (key === 'multilevel') {
               node.descendants((child, offset) => {
-                if (child.type.name === 'orderedList' && (child.attrs.listStyleType || child.attrs.numPrefix != null || child.attrs.numSuffix != null || child.attrs.numChain || child.attrs.docxLevel)) {
-                  tr.setNodeMarkup(tr.mapping.map(pos + 1 + offset), undefined, { ...child.attrs, listStyleType: null, numPrefix: null, numSuffix: null, numChain: null, docxLevel: null });
+                if (child.type.name === 'orderedList' && (child.attrs.listStyleType || child.attrs.numPrefix != null || child.attrs.numSuffix != null || child.attrs.numChain || child.attrs.chainFormat || child.attrs.docxLevel)) {
+                  tr.setNodeMarkup(tr.mapping.map(pos + 1 + offset), undefined, { ...child.attrs, listStyleType: null, numPrefix: null, numSuffix: null, numChain: null, chainFormat: null, docxLevel: null });
                 }
               });
             }

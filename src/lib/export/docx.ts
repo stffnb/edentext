@@ -71,7 +71,7 @@ import { w14EffectsXml } from '../utils/w14Effects';
 import { parseFeatures } from '../utils/fontFeatures';
 import { firstLineCm, leftCm, rightCm } from '../editor/extensions/indent';
 import { charStyleProps, listMarkerFormat, styleLevelMarker, type MarkerFormat } from '../editor/extensions/listMarker';
-import { chainOf, chainTopKey, ownChain, effectiveOrderedDefAt, NO_NUMBER, numAffixes, formatOrdinal, childCycle, orderedTypeDef, ROOT_ORDERED_CYCLE, type OrderedCycle } from '../utils/orderedListTypes';
+import { chainLevels, chainNumFormat, chainOf, ownChain, effectiveOrderedDefAt, NO_NUMBER, numAffixes, formatOrdinal, childCycle, orderedTypeDef, ROOT_ORDERED_CYCLE, type OrderedCycle, type OrderedListType } from '../utils/orderedListTypes';
 import { clampListLevels, DOCX_LIST_LEVELS, effectiveListLevel, levelInChain, listStyleMarginCm, listStyleOverridden, type ListStyle as ListStyleDef } from '../styles/listStyles';
 import { isBulletLabel, outlineIsEmpty, showsLabel, type OutlineNumbering } from '../styles/outlineNumbering';
 import { defaultBulletChar, symbolFontChar } from '../utils/bulletListTypes';
@@ -588,7 +588,8 @@ class Numbering {
   readonly config: { reference: string; levels: ILevelsOptions[] }[] = [];
   private map = new Map<string, ILevelsOptions[]>();
   private mlRefs = new Set<string>();
-  private legalRefs = new Set<string>();
+  // The levels of a reference counting in no digits that a chain's labels show in digits.
+  private digitLevels = new Map<string, number[]>();
   private counter = 0;
   // What the levels of a reference carry from a DOCX (utils/docxLevel.ts), by level.
   readonly carried = new Map<string, Record<number, unknown>>();
@@ -639,10 +640,15 @@ class Numbering {
         } else {
           const fixed = def?.numType === NO_NUMBER;
           const inChain = levelInChain(style, l + 1);
-          const t = orderedTypeDef(inChain ? 'decimal' : def?.numType ?? 'decimal');
+          const top = inChain && l === 0 ? def?.chainTop : undefined;
+          const t = orderedTypeDef(top ?? (inChain ? 'decimal' : def?.numType ?? 'decimal'));
+          const below = chainNumFormat(def?.chainFormat);
+          const format = (inChain && !top) || (fixed && style.multilevel) ? below : t.numFormat;
+          if (!fixed && format && format !== '1' && below === '1') this.digitLevels.set(reference, [...this.digitLevels.get(reference) ?? [], l + 1]);
           levels.push({
             level: l,
-            format: fixed && style.multilevel ? LevelFormat.DECIMAL : ORDERED_FORMAT[t.numFormat] ?? LevelFormat.DECIMAL,
+            ...(style.multilevel ? this.legalOf(reference, def?.numChain, l, inChain) : {}),
+            format: ORDERED_FORMAT[format] ?? LevelFormat.DECIMAL,
             text: lvlTextOf(style.multilevel ? def : { ...def, numChain: null }, t, l, inChain),
             alignment, start: def?.startAt ?? 1,
             style: { paragraph: { indent }, ...(textMarkerRun(run) ? { run: textMarkerRun(run) } : {}) }, ...(suffix ? { suffix } : {}),
@@ -709,8 +715,14 @@ class Numbering {
   }
 
   // A level's w:numFmt: one showing no number counts on where a chain below shows its number.
-  private formatOf(def: ReturnType<typeof orderedTypeDef>, reference: string): (typeof LevelFormat)[keyof typeof LevelFormat] {
-    return (!def.numFormat && this.mlRefs.has(reference) ? null : ORDERED_FORMAT[def.numFormat]) ?? LevelFormat.DECIMAL;
+  private formatOf(def: ReturnType<typeof orderedTypeDef>, reference: string, below: OrderedListType | null): (typeof LevelFormat)[keyof typeof LevelFormat] {
+    return ORDERED_FORMAT[!def.numFormat && this.mlRefs.has(reference) ? chainNumFormat(below) : def.numFormat] ?? LevelFormat.DECIMAL;
+  }
+
+  // Whether a level's label (w:isLgl) shows a level in digits that counts in something else.
+  private legalOf(reference: string, numChain: unknown, depth: number, chained: boolean): { isLegalNumberingStyle?: true } {
+    const shown = depth ? chainLevels(ownChain(numChain, depth + 1) ?? (chained ? chainOf(1, depth + 1) : '')) : [];
+    return shown.length > 1 && this.digitLevels.get(reference)?.some((l) => shown.includes(l)) ? { isLegalNumberingStyle: true } : {};
   }
 
   // The document's own list styles no list uses, which a template keeps.
@@ -741,8 +753,8 @@ class Numbering {
     let format: string, text: string;
     if (eff.kind === 'number') {
       const attr = eff.listStyleType;
-      const def = effectiveOrderedDefAt(chainTopKey(node.attrs) ?? (attr === 'multilevel' ? 'decimal' : attr), cycle);
-      format = this.formatOf(def, reference);
+      const def = effectiveOrderedDefAt(eff.chainTop ?? (attr === 'multilevel' ? 'decimal' : attr), cycle);
+      format = this.formatOf(def, reference, eff.chainFormat);
       text = lvlTextOf(eff, def, depth);
       if (this.mlRefs.has(reference) && (!node.attrs?.listStyleType || (depth && attr === 'multilevel'))) return reference; // chain member inherits
     } else {
@@ -755,6 +767,7 @@ class Numbering {
       && JSON.stringify(l.style?.run ?? null) === JSON.stringify(markerRunProps(node, style, depth) ?? null)) return reference;
     const fork = this.newReference();
     this.map.get(fork)!.push(...levels.filter((lv) => lv.level < depth));
+    this.digitLevels.set(fork, (this.digitLevels.get(reference) ?? []).filter((l) => l <= depth));
     for (const [l, docx] of Object.entries(this.carried.get(reference) ?? {})) if (Number(l) < depth) this.carry(fork, Number(l), docx);
     return fork;
   }
@@ -781,13 +794,14 @@ class Numbering {
     if (eff.kind === 'number') {
       const attr = eff.listStyleType;
       const chained = this.mlRefs.has(reference) && (depth === 0 || !attr || attr === 'multilevel');
-      const top = chainTopKey(node.attrs);
+      const top = eff.chainTop;
       const def = effectiveOrderedDefAt(top ?? (attr === 'multilevel' ? 'decimal' : attr), cycle);
-      if (top && def.numFormat && def.numFormat !== '1') this.legalRefs.add(reference);
+      const format = (chained && !top) || (attr === 'multilevel' && !top) ? chainNumFormat(eff.chainFormat) : def.numFormat;
+      if (format && format !== '1' && !eff.chainFormat) this.digitLevels.set(reference, [...this.digitLevels.get(reference) ?? [], depth + 1]);
       levels.push({
         level: depth,
-        ...(chained && depth && this.legalRefs.has(reference) ? { isLegalNumberingStyle: true } : {}),
-        format: chained && !top ? LevelFormat.DECIMAL : this.formatOf(def, reference),
+        ...this.legalOf(reference, eff.numChain, depth, chained),
+        format: format ? ORDERED_FORMAT[format] ?? LevelFormat.DECIMAL : this.formatOf(def, reference, eff.chainFormat),
         text: chained && !top ? lvlTextOf(eff, orderedTypeDef('decimal'), depth, true) : lvlTextOf(eff, def, depth),
         alignment,
         start: typeof node.attrs?.start === 'number' ? node.attrs.start : eff.startAt ?? 1,

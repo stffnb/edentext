@@ -5,12 +5,13 @@ import { Plugin, PluginKey, type EditorState, type Transaction } from '@tiptap/p
 import type { ResolvedPos } from '@tiptap/pm/model';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { Fragment, Node as ProseMirrorNode } from '@tiptap/pm/model';
-import { chainParts, chainTopKey, childCycle, defaultOrderedType, defaultOrderedTypeAt, formatOrdinal, listStart, NO_NUMBER, orderedTypeDef, ownStart, ROOT_ORDERED_CYCLE, type OrderedCycle, type OrderedListType } from '../../utils/orderedListTypes';
+import { chainNumFormat, chainParts, childCycle, defaultOrderedType, defaultOrderedTypeAt, formatOrdinal, listStart, NO_NUMBER, orderedTypeDef, ownStart, ROOT_ORDERED_CYCLE, type OrderedCycle, type OrderedListType } from '../../utils/orderedListTypes';
 import { bulletCharAttr, defaultBulletChar } from '../../utils/bulletListTypes';
 import { sinkListItem } from '@tiptap/pm/schema-list';
 import { DOCX_LIST_LEVELS, effectiveListLevel } from '../../styles/listStyles';
 import type { ListStyle as ListStyleDef } from '../../styles/listStyles';
 import type { StyleSheet } from '../../styles/styleSheet';
+import { CSS_STYLE } from '../../styles/outlineNumbering';
 import { SHEET_CHANGED, touchesList } from './listMarker';
 
 // A label text as a CSS string value.
@@ -26,7 +27,7 @@ export function listStyleDecos(doc: ProseMirrorNode, sheet: StyleSheet): Decorat
   return DecorationSet.create(doc, listStyleAttrs(doc, sheet).map(({ pos, node, attrs }) => Decoration.node(pos, pos + node.nodeSize, attrs)));
 }
 
-type NumberLevel = { counter: string; start: number; attrs: Record<string, string>; css: string[]; chained: boolean };
+type NumberLevel = { counter: string; start: number; format: ReturnType<typeof chainNumFormat>; attrs: Record<string, string>; css: string[]; chained: boolean };
 
 /** What `listStyleDecos` puts on each list it decorates, in document order (the static
  *  print page applies the same). */
@@ -35,6 +36,7 @@ export function listStyleAttrs(doc: ProseMirrorNode, sheet: StyleSheet): { pos: 
   const { implicit } = listStarts(doc, sheet);
   // A chain's levels count on counters named by depth: the browser's own list-item counter
   // reaches from a list into the table or box after it, which `counters()` would print.
+  const counterOf = (l: NumberLevel) => `counter(${l.counter}${l.format === '1' ? '' : `, ${CSS_STYLE[l.format]}`})`;
   const chain = (levels: NumberLevel[], shown: string | null) => {
     for (const level of levels) {
       if (level.chained) continue;
@@ -42,9 +44,9 @@ export function listStyleAttrs(doc: ProseMirrorNode, sheet: StyleSheet): { pos: 
       level.css.push(`--level-counter: ${level.counter}`, `--level-from: ${level.start - 1}`);
       level.attrs['data-level-counter'] = '';
     }
-    if (!shown) return `--level-chain: ${levels.map((l) => `counter(${l.counter})`).join(' "." ')}`;
+    if (!shown) return `--level-chain: ${levels.map(counterOf).join(' "." ')}`;
     return `--level-chain: ${chainParts(shown, (n) => levels.find((l) => l.counter === `edt-level-${n}`))
-      .map((p) => (typeof p === 'string' ? cssString(p) : `counter(${p.counter})`)).join(' ')}`;
+      .map((p) => (typeof p === 'string' ? cssString(p) : counterOf(p))).join(' ')}`;
   };
   const walk = (
     node: ProseMirrorNode, pos: number,
@@ -72,7 +74,8 @@ export function listStyleAttrs(doc: ProseMirrorNode, sheet: StyleSheet): { pos: 
       if (eff.kind === 'number') {
         const own = eff.listStyleType;
         const type = own === 'multilevel' || (listMultilevel && !own) ? 'multilevel' : own ?? defaultOrderedTypeAt(listCycle);
-        const top = chainTopKey(node.attrs);
+        const top = eff.chainTop, format = chainNumFormat(eff.chainFormat);
+        if (format !== '1') attrs['data-level-format'] = format;
         attrs['data-eff-list-style'] = top ?? type;
         const counted = name === 'orderedList' ? implicit.get(pos) : undefined;
         if (counted != null) {
@@ -83,7 +86,7 @@ export function listStyleAttrs(doc: ProseMirrorNode, sheet: StyleSheet): { pos: 
           else css.push(`counter-reset: list-item ${eff.startAt - 1}`);
         }
         const start = counted ?? (name === 'orderedList' ? listStart(node.attrs.start, eff.startAt) : eff.startAt ?? 1);
-        nextLevels = [...(inList ? levels : []), { counter: `edt-level-${nextDepth}`, start, attrs, css, chained: false }];
+        nextLevels = [...(inList ? levels : []), { counter: `edt-level-${nextDepth}`, start, format, attrs, css, chained: false }];
         if ((top ?? type) === 'multilevel') {
           css.push(chain(nextLevels, eff.numChain));
           if (eff.numChain) attrs['data-level-text'] = eff.numChain;
@@ -182,19 +185,20 @@ export function listNumberAt(
     const own = eff.listStyleType;
     const type: OrderedListType = own === 'multilevel' || (multilevel && !own) ? 'multilevel' : own ?? defaultOrderedTypeAt(cycle);
     const start = implicit.get(listPos) ?? listStart(list.attrs.start, eff.startAt);
-    // A chain below its top level counts in digits, the top's own format aside.
-    const top = depth === chain.length ? chainTopKey(list.attrs) : null;
+    // The top's own format shows on itself only; a chain's labels take each level's chainFormat.
+    const top = depth === chain.length ? eff.chainTop : null;
+    const chained = formatOrdinal(start + index, chainNumFormat(eff.chainFormat));
     if ((top ?? type) === NO_NUMBER) {
       // It counts for a chain below, but shows no number itself.
       if (depth === chain.length) return null;
       multilevel ||= !!style?.multilevel && !list.attrs.listStyleType;
-      byLevel[depth] = String(start + index);
+      byLevel[depth] = chained;
       if (multilevel) parts.push(byLevel[depth]);
       cycle = childCycle(cycle, own as OrderedListType | null, true);
       continue;
     }
-    parts.push(formatOrdinal(start + index, orderedTypeDef(top ?? type).numFormat));
-    byLevel[depth] = String(start + index);
+    parts.push(!top && type === 'multilevel' ? chained : formatOrdinal(start + index, orderedTypeDef(top ?? type).numFormat));
+    byLevel[depth] = chained;
     cycle = childCycle(cycle, own as OrderedListType | null, true);
     numChain = eff.numChain;
     multilevel = type === 'multilevel' && (!numChain || multilevel);
@@ -296,10 +300,10 @@ function joinChainLook(tr: Transaction): Transaction {
     else find(child, level + 1);
   }));
   find(top, 0);
-  const { numPrefix, numSuffix, numChain = null } = (like as ProseMirrorNode | null)?.attrs
+  const { numPrefix, numSuffix, numChain = null, chainFormat = null } = (like as ProseMirrorNode | null)?.attrs
     ?? { numPrefix: null, numSuffix: $from.node(above).attrs.chainTop ? null : $from.node(above).attrs.numSuffix };
-  if (numPrefix == null && numSuffix == null && !numChain) return tr;
-  return tr.setNodeMarkup($from.before(at), undefined, { ...list.attrs, numPrefix, numSuffix, numChain });
+  if (numPrefix == null && numSuffix == null && !numChain && !chainFormat) return tr;
+  return tr.setNodeMarkup($from.before(at), undefined, { ...list.attrs, numPrefix, numSuffix, numChain, chainFormat });
 }
 
 /** An item of sub-lists only — ODF's item without a paragraph: no label, no count. */

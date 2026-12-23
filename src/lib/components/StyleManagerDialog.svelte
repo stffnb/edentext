@@ -172,7 +172,7 @@
   // suffix and no prefix stay unset, so a plain level keeps no affixes. A level without a
   // number has none in its format; a `#` put there makes it count in digits.
   // A chain shows digits, whatever the level alone would count in.
-  const affixType = (def: ListLevelStyle) => (lStyle && levelInChain(lStyle, levelIdx + 1) ? 'decimal' : def.numType ?? 'decimal');
+  const affixType = (def: ListLevelStyle) => (lStyle && levelInChain(lStyle, levelIdx + 1) ? (levelIdx === 0 && def.chainTop) || 'decimal' : def.numType ?? 'decimal');
   function levelFormat(def: ListLevelStyle): string {
     const { prefix, suffix } = numAffixes(def, orderedTypeDef(affixType(def)));
     return prefix + (def.numType === NO_NUMBER ? '' : '#') + suffix;

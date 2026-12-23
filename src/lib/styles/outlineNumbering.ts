@@ -98,7 +98,7 @@ export function outlineIsEmpty(outline: OutlineNumbering | null | undefined): bo
 }
 
 // The lists' counter styles (editor.css), plus capitals for upper Cyrillic chapters.
-const CSS_STYLE: Record<OutlineFormat, string> = {
+export const CSS_STYLE: Record<OutlineFormat, string> = {
   '1': 'decimal', a: 'lower-alpha', A: 'upper-alpha', i: 'lower-roman', I: 'upper-roman',
   '一, 二, 三, ...': 'simp-chinese-informal', '壹, 贰, 叁, ...': 'simp-chinese-formal',
   '甲, 乙, 丙, ...': 'edt-stem', '①, ②, ③, ...': 'edt-circled',

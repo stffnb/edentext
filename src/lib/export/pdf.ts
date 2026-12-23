@@ -20,7 +20,7 @@ import { fillEmphasis, wrapEmphasis } from '../editor/extensions/emphasisMarks';
 import { blockText } from '../editor/extensions/outline';
 import { columnPercents } from '../editor/extensions/tableView';
 import { columnSetup, opensPage } from '../editor/extensions/columns';
-import { chainParts, effectiveOrderedDef, formatOrdinal } from '../utils/orderedListTypes';
+import { chainParts, effectiveOrderedDef, formatOrdinal, knownNumFormat } from '../utils/orderedListTypes';
 import { defaultBulletChar } from '../utils/bulletListTypes';
 import { styleSheet } from '../styles/sheet.svelte';
 import { isBulletLabel, outlineLabel, showsLabel } from '../styles/outlineNumbering';
@@ -240,12 +240,13 @@ function listMarkerGlyph(li: HTMLElement, root: HTMLElement): string {
   if (parent.tagName === 'OL') {
     if (parent.getAttribute('data-eff-list-style') === 'multilevel') {
       // The numbered levels it stands in, as listStyle.ts chains them: a cell or box starts anew.
-      const chain: (number | null)[] = [];
+      const chain: (string | null)[] = [];
       for (let e: HTMLElement | null = li; e?.tagName === 'LI'; e = e.parentElement?.parentElement ?? null) {
-        chain.unshift(e.parentElement?.hasAttribute('data-level-counter') ? liOrdinal(e) : null);
+        const list = e.parentElement!;
+        chain.unshift(list.hasAttribute('data-level-counter') ? formatOrdinal(liOrdinal(e), knownNumFormat(list.getAttribute('data-level-format')) ?? '1') : null);
       }
       const shown = parent.getAttribute('data-level-text');
-      const numbers = shown ? chainParts<number>(shown, (n) => chain[n - 1]).join('') : chain.filter((n) => n != null).join('.');
+      const numbers = shown ? chainParts<string>(shown, (n) => chain[n - 1]).join('') : chain.filter((n) => n != null).join('.');
       return (parent.getAttribute('data-num-prefix') ?? '') + numbers + (parent.getAttribute('data-num-suffix') ?? '.');
     }
     let olDepth = 0;

@@ -37,7 +37,7 @@ import { normalizeTextScale, type CapsMode, type Emphasis, type LineStyle, type 
 import type { TextAnimation, TextCombine } from '../utils/eastAsianLayout';
 import { inHeadingFamily, isOwnDocxStyle } from '../styles/productStyles';
 import { builtinTableStyles, parseTableLook, resolveTableCell, tableLookAttr } from '../styles/tableStyles';
-import { chainOf, chainOfFormat, chainTopAttrs, ownChain, formatOrdinal, listStart, NO_NUMBER, numAffixAttrs, knownNumFormat, orderedTypeFromFormat, orderedTypeAttrAt, childCycle, ROOT_ORDERED_CYCLE, type OrderedCycle } from '../utils/orderedListTypes';
+import { chainFormatFrom, chainOf, chainOfFormat, chainTopAttrs, ownChain, formatOrdinal, listStart, NO_NUMBER, numAffixAttrs, knownNumFormat, orderedTypeFromFormat, orderedTypeAttrAt, childCycle, ROOT_ORDERED_CYCLE, type OrderedCycle } from '../utils/orderedListTypes';
 import { bulletCharAttr, bulletCharFromDocx } from '../utils/bulletListTypes';
 import { pictureBulletAttr, type PictureBullet } from '../utils/pictureBullet';
 import { DATE_FORMATS, TIME_FORMATS, docxPicture, findFormat, toDateValue } from '../utils/dateTime';
@@ -1501,7 +1501,7 @@ function makeListNode(ctx: Ctx, numId: number, ilvl: number, own: ItemIndent = E
       const key = orderedTypeFromFormat(wordFmtChar(def.legal ? 'decimal' : def.numFmt), lvlSuffix(def.lvlText));
       const holder = /%\d/.exec(def.lvlText ?? '');
       if (holder && placeholders === 1) {
-        Object.assign(attrs, chainTopAttrs(key, def.lvlText!.slice(0, holder.index), def.lvlText!.slice(holder.index + 2), !!ctx.styles.level(numId, 1).legal));
+        Object.assign(attrs, chainTopAttrs(key, def.lvlText!.slice(0, holder.index), def.lvlText!.slice(holder.index + 2)));
       }
     } else if (placeholders <= 1) {
       const key = orderedTypeFromFormat(wordFmtChar(def.legal ? 'decimal' : def.numFmt), lvlSuffix(def.lvlText));
@@ -1517,6 +1517,8 @@ function makeListNode(ctx: Ctx, numId: number, ilvl: number, own: ItemIndent = E
       const shown = lvlChain(def, ilvl);
       if (shown && !(inChain && shown === chainOf(1, ilvl + 1))) attrs.numChain = shown;
     }
+    const chainFormat = lvlChainFormat(ctx, numId, ilvl);
+    if (chainFormat) attrs.chainFormat = chainFormat;
     if (def.start != null && def.start !== 1 && (fixed == null || chainBelow)) attrs.start = def.start;
   }
   const ownLeft = own.left ?? def.leftTwip;
@@ -1548,6 +1550,11 @@ function makeListNode(ctx: Ctx, numId: number, ilvl: number, own: ItemIndent = E
 
 // The levels a level's label shows, as `numChain` has them; null for one without a number.
 const lvlChain = (def: { lvlText?: string }, ilvl: number): string | null => ownChain(chainOfFormat(def.lvlText, true), ilvl + 1);
+// What the labels of the numbering show of a level where not digits (chainFormatFrom).
+const lvlChainFormat = (ctx: Ctx, numId: number, ilvl: number) => ctx.styles.level(numId, ilvl).legal ? null : chainFormatFrom((l) => {
+  const def = ctx.styles.level(numId, l - 1);
+  return { format: def.numFmt && !/^(bullet|none)$/.test(def.numFmt) ? wordFmtChar(def.numFmt) : null, shown: lvlChain(def, l - 1), legal: !!def.legal };
+}, ilvl + 1);
 const placesOf = (def: { lvlText?: string }): number => (def.lvlText?.match(/%\d/g) ?? []).length;
 
 // Whether a chain opened by the list on top reaches the level: each one between shows its
@@ -2163,14 +2170,17 @@ function listStyleFromDocx(name: string, ctx: Ctx, numId: number, builtin?: bool
       const shown = l ? lvlChain(def, l) : null;
       if (shown && shown !== chainOf(1, l + 1)) level.numChain = shown;
       if (after != null) Object.assign(level, numAffixAttrs(placesOf(def) > 1 || (multilevel && !shown) ? 'decimal' : key, before, after));
+      if (!l && placesOf(def) < 2 && !def.legal && wordFmtChar(def.numFmt) !== '1' && key !== 'multilevel') level.chainTop = key;
       if (def.start != null && def.start !== 1) level.startAt = def.start;
     }
+    const chainFormat = level.kind === 'number' ? lvlChainFormat(ctx, numId, l) : null;
+    if (chainFormat) level.chainFormat = chainFormat;
     levels.push(level);
   }
   const style: ListStyle = { name, levels };
   if (builtin) style.builtin = true;
   if (multilevel) style.multilevel = true;
-  else for (const level of levels) delete level.numChain;
+  else for (const level of levels) { delete level.numChain; delete level.chainTop; }
   return style;
 }
 
