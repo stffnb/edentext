@@ -771,7 +771,10 @@ export function shiftToOffset(el: HTMLElement): void {
 
 function setFloatMargins(el: HTMLElement, ml: number, mr: number): void {
   const em = getComputedStyle(el);
-  if (Math.abs(ml - parseFloat(em.marginLeft)) < 0.5 && Math.abs(mr - parseFloat(em.marginRight)) < 0.5) return;
+  // Text on both sides is set from the frame's place, where half a pixel moves a line's words:
+  // it stands exactly, not near where an earlier pass left it.
+  const near = el.hasAttribute('data-wrap-both') ? 0.05 : 0.5;
+  if (Math.abs(ml - parseFloat(em.marginLeft)) < near && Math.abs(mr - parseFloat(em.marginRight)) < near) return;
   el.style.marginLeft = `${ml.toFixed(2)}px`;
   el.style.marginRight = `${mr.toFixed(2)}px`;
   el.dataset.unstack = `${el.style.float}${el.dataset.floatX}:${el.style.marginLeft}:${el.style.marginRight}`;
