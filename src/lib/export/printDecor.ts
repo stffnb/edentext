@@ -10,7 +10,7 @@ import { IDB_SRC, shownSrc } from '../storage/imageStore';
 import { cmToPx, type PageMargins } from '../storage/pageMargins';
 import { esc } from './reviewPrint';
 
-export type PageLook = { size: { w: number; h: number }; margins: PageMargins; zones: ZoneEdges; border: PageBorder | null; watermark: Watermark | null; picture: PictureMark | null };
+export type PageLook = { size: { w: number; h: number }; margins: PageMargins; zones: ZoneEdges; border: PageBorder | null; background: string | null; watermark: Watermark | null; picture: PictureMark | null };
 
 const attr = (v: string) => esc(v).replace(/"/g, '&quot;');
 
@@ -44,9 +44,10 @@ function markSvg(look: PageLook, swap: boolean): string {
 }
 
 /** The corner box drawing a page's decoration (`swap`: a left page of mirrored margins); it
- *  clears an inherited one where there is none. */
-export function decorBox(look: PageLook, first: boolean, swap = false): string {
-  const art = markSvg(look, swap) + (borderOn(look.border, first) ? borderSvg(look.border!, look, swap) : '');
+ *  clears an inherited one where there is none. `zones` is the drawn header and footer. */
+export function decorBox(look: PageLook, first: boolean, swap = false, zones = ''): string {
+  const sheet = look.background ? `<rect width="100%" height="100%" fill="${attr(look.background)}"/>` : '';
+  const art = sheet + markSvg(look, swap) + (borderOn(look.border, first) ? borderSvg(look.border!, look, swap) : '') + zones;
   if (!art) return '@top-left-corner { content: none; }';
   const w = cmToPx(look.size.w), h = cmToPx(look.size.h);
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${art}</svg>`;

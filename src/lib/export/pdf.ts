@@ -36,6 +36,8 @@ import type { PageDecor } from '../storage/pageDecor';
 import { NUMBERS_CSS, placeLineNumbers, takeNeighbourLooks } from './printNumbers';
 import { NOTES_CSS, numberNotes, placeNotes } from './printNotes';
 import { DECOR_CSS, decorBox, zonePlace, type PageLook } from './printDecor';
+import { placeTabs } from './printTabs';
+import { drawZones, fieldBoxes, loadArt, zoneSvg, type DrawnZone, type ZoneSection } from './printZones';
 import { BOX_SPOT, dropBoxSpots, placeFrames, PLACES_CSS, sectionEndPages } from './printPlaces';
 import { BAR_STRIP_CM, commentListHtml, esc, markReviewBlocks, printedComments, reviewPrintCss, type CommentLabels, type PrintedComment } from './reviewPrint';
 
@@ -1299,8 +1301,7 @@ function cssStr(t: string): string {
 // HfDoc → a CSS `content` value + alignment, mapping page-field atoms to
 // counter(page)/counter(pages); its text blocks, lists and cells included, follow one
 // another as its line breaks do. Returns null for an empty zone.
-// Text only — pictures, tables and frames reach print through the raster path;
-// build them here once someone needs a letterhead in the vector PDF.
+// For a zone of one plain line; any other is drawn (printZones.ts).
 function hfContent(doc: HfDoc, rtl: boolean): { content: string; align: 'left' | 'center' | 'right'; rtl: boolean } | null {
   if (hfIsEmpty(doc)) return null;
   const blocks = ((doc as Json).content ?? []) as Json[];
@@ -1361,19 +1362,33 @@ const bordered = (o: PrintPdfOptions) => !!o.pageDecor?.border || !!o.sections?.
 
 // What a section's pages are decorated with (0 = the document's first), null where no page is.
 function pageLook(o: PrintPdfOptions, section: number): PageLook | null {
-  const sets = o.sections ?? [], s = section > 0 ? sets[section - 1] : null;
   const decor = o.pageDecor;
-  if (!bordered(o) && !decor?.watermark && !decor?.picture) return null;
+  return bordered(o) || decor?.background || decor?.watermark || decor?.picture ? sectionLook(o, section) : null;
+}
+
+function zoneSection(o: PrintPdfOptions, section: number): ZoneSection {
+  const s = section > 0 ? o.sections![section - 1] : null;
   const zones = s ?? {
     header: o.headerDoc, headerFirst: o.headerFirstDoc ?? null, headerEven: o.headerEvenDoc ?? null,
     footer: o.footerDoc, footerFirst: o.footerFirstDoc ?? null, footerEven: o.footerEvenDoc ?? null,
     differentFirstPage: o.differentFirstPage === true, differentOddEven: o.differentOddEven === true,
   };
   return {
+    zones,
     size: pageDimsCm(s?.format ?? o.pageFormat ?? 'A4', s?.orientation ?? o.orientation),
     margins: s?.margins ?? o.margins,
-    zones: zoneEdges(zones, s?.distances ?? o.hfDistances ?? DEFAULT_HF_DISTANCES),
+    distances: s?.distances ?? o.hfDistances ?? DEFAULT_HF_DISTANCES,
+  };
+}
+
+function sectionLook(o: PrintPdfOptions, section: number): PageLook {
+  const s = section > 0 ? o.sections![section - 1] : null, decor = o.pageDecor;
+  const { zones, size, margins, distances } = zoneSection(o, section);
+  return {
+    size, margins,
+    zones: zoneEdges(zones, distances),
     border: s?.border === false ? null : s?.border ?? decor?.border ?? null,
+    background: decor?.background ?? null,
     watermark: decor?.watermark ?? null,
     picture: decor?.picture ?? null,
   };
@@ -1388,6 +1403,31 @@ function pageMargin(m: PageMargins, strip: number, right: number, swap = false):
 // Mirrored margins: a left page has them the other way round, its decoration too.
 function leftPage(name: string, m: PageMargins, look: PageLook | null, strip: number, right: number): string {
   return m.mirrored ? `@page ${name}:left { margin: ${pageMargin(m, strip, right, true)}; ${look ? decorBox(look, false, true) : ''} }` : '';
+}
+
+// The margins of pages whose drawn zones reach further than they do, as in the editor: one
+// for the odd and the even ones.
+function clearOf(m: PageMargins, zones: Map<string, DrawnZone> | null, section: number, first = false): PageMargins {
+  const reach = (edge: 'header' | 'footer') => Math.max(...(first ? ['First'] : ['', 'Even']).map((k) => zones?.get(`${section}:${edge}${k}`)?.reach ?? 0));
+  return { ...m, top: Math.max(m.top, reach('header')), bottom: Math.max(m.bottom, reach('footer')) };
+}
+
+// The pages of a section whose zones are drawn (`drawZones`): over every rule for a plain zone.
+function drawnPages(o: PrintPdfOptions, zones: Map<string, DrawnZone> | null, section: number, name: string, whole: boolean, strip: number, right: number): string {
+  if (!zones) return '';
+  const look = sectionLook(o, section), { zones: z } = zoneSection(o, section), m = look.margins;
+  const rule = (at: string, kind: '' | 'First' | 'Even', first: boolean, swap = false) => {
+    const header = zones.get(`${section}:header${kind}`), footer = zones.get(`${section}:footer${kind}`);
+    const own = clearOf(m, zones, section, kind === 'First'), [l, r] = swap ? [m.right, m.left] : [m.left, m.right];
+    const engine = { top: cmToPx(own.top), right: cmToPx(r - right), bottom: cmToPx(own.bottom), left: cmToPx(l - Math.min(strip, l)) };
+    const corner = decorBox(look, first, swap, zoneSvg([header, footer], look.size, cmToPx(l)));
+    return `@page ${name}${at} { margin: ${pageMargin(own, strip, right, swap)};\n${corner}\n${fieldBoxes(header, footer, look.size, engine, cmToPx(l))} }`;
+  };
+  return [
+    rule('', '', whole),
+    z.differentOddEven || m.mirrored ? rule(':left', z.differentOddEven ? 'Even' : '', false, m.mirrored) : '',
+    !section && (z.differentFirstPage || look.border?.pages) ? rule(':first', z.differentFirstPage ? 'First' : '', true) : '',
+  ].join('\n');
 }
 
 const breaksPage = (head: HTMLElement, el: HTMLElement) => head.dataset.pageBreakBefore === 'page' || el.dataset.pageBreakBefore === 'page';
@@ -1410,7 +1450,7 @@ function carriedSections(host: HTMLElement, o: PrintPdfOptions): HTMLElement[] {
 // A later section prints on a named page of its own (paper, margins, zones), set on its
 // top-level blocks; one opening mid-page takes it from the next page
 // on unless its paper differs, as a new name breaks the page. `:first` matches no section's first page but the document's.
-function sectionPages(host: HTMLElement, o: PrintPdfOptions, strip: number, right: number): string {
+function sectionPages(host: HTMLElement, o: PrintPdfOptions, strip: number, right: number, zones: Map<string, DrawnZone> | null): string {
   const sets = o.sections ?? [];
   if (!sets.length) return '';
   const paperOf = (s: HfSet | null) => {
@@ -1425,7 +1465,7 @@ function sectionPages(host: HTMLElement, o: PrintPdfOptions, strip: number, righ
   let name = '';
   // `:first` cannot name a later section's first page: its decoration is that of its other
   // pages, unless it stands on one page alone.
-  const own0 = pageLook(o, 0), ends = own0 ? sectionEndPages() : [];
+  const own0 = pageLook(o, 0), ends = own0 || zones ? sectionEndPages() : [];
   const shared = own0 ? decorBox(own0, false) : '';
   // The page a section's own pages take, `whole` where it stands on one alone.
   const open = (n: number, whole: boolean) => {
@@ -1441,6 +1481,7 @@ function sectionPages(host: HTMLElement, o: PrintPdfOptions, strip: number, righ
     // The sheet's own clip would hold the text to the first page's width.
     if (own.size !== first.size || own.margin !== first.margin || m.mirrored) rules.push('.paper { overflow: visible !important; }');
     if (set.differentOddEven) rules.push(`@page ${name}:left {\n  ${replacingBoxes(set.headerEven, set.footerEven, rtl)}\n}`);
+    if (zones) rules.push(drawnPages(o, zones, n, name, whole, strip, right));
     rules.push(`[data-print-page="${name}"] { page: ${name}; }`);
     paper = own;
   };
@@ -1477,7 +1518,7 @@ const TEXT_CSS = `/* generateHTML drops TipTap's .tableWrapper; mirror its (zero
 .paper .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10):not(.columns-node *)::after { content: none !important; }
 `;
 
-function printCss(o: PrintPdfOptions, review: boolean, host: HTMLElement, placed: boolean, numbered: boolean, noted: boolean): string {
+function printCss(o: PrintPdfOptions, review: boolean, host: HTMLElement, placed: boolean, numbered: boolean, noted: boolean, drawn: Map<string, DrawnZone> | null): string {
   const m = o.margins;
   // Explicit cm size (orientation baked into w/h) works for any format, unlike a CSS
   // size keyword such as A4/letter.
@@ -1495,7 +1536,8 @@ function printCss(o: PrintPdfOptions, review: boolean, host: HTMLElement, placed
   const zones = padded ? ['top', 'bottom'].map((e) => `
   @${e}-left { padding-left: ${strip}cm; } @${e}-center { padding: 0 ${right}cm 0 ${strip}cm; } @${e}-right { padding-right: ${right}cm; }`).join('') : '';
   const look = pageLook(o, 0);
-  return `
+  const fonts = [...(drawn?.values() ?? [])].flatMap((z) => z.fonts).join('\n');
+  return `${fonts}
 @page {
   size: ${size};
   margin: ${pageMargin(m, strip, right)};
@@ -1503,11 +1545,11 @@ function printCss(o: PrintPdfOptions, review: boolean, host: HTMLElement, placed
 }
 ${o.differentOddEven ? `@page :left {\n  ${replacingBoxes(o.headerEvenDoc ?? null, o.footerEvenDoc ?? null, o.rtl === true)}\n}` : ''}
 ${o.differentFirstPage ? `@page :first {\n  ${replacingBoxes(o.headerFirstDoc ?? null, o.footerFirstDoc ?? null, o.rtl === true)}\n}` : ''}
-${look ? `@page { ${decorBox(look, false)}${bordered(o) ? ` ${zonePlace(o.hfDistances ?? DEFAULT_HF_DISTANCES)}` : ''} }\n${look.border?.pages ? `@page :first { ${decorBox(look, true)} }\n` : ''}` : ''}${m.mirrored ? `${leftPage('', m, look, strip, right)}\n.paper { overflow: visible !important; }\n` : ''}${sectionPages(host, o, strip, right)}
+${look ? `@page { ${decorBox(look, false)}${bordered(o) ? ` ${zonePlace(o.hfDistances ?? DEFAULT_HF_DISTANCES)}` : ''} }\n${look.border?.pages ? `@page :first { ${decorBox(look, true)} }\n` : ''}` : ''}${m.mirrored ? `${leftPage('', m, look, strip, right)}\n.paper { overflow: visible !important; }\n` : ''}${drawnPages(o, drawn, 0, '', false, strip, right)}${sectionPages(host, o, strip, right, drawn)}
 html, body { margin: 0; padding: 0; background: #fff; }
 .paper { width: auto !important; padding-left: ${strip}cm !important;${padded ? ` padding-right: ${right}cm !important;` : ''} transform: none !important; box-shadow: none !important; background: #fff !important; }
 .paper .tiptap { padding: 0 !important; min-height: 0 !important; background: none !important; box-shadow: none !important; color: #000 !important; }
-${review ? reviewPrintCss() : ''}${placed ? PLACES_CSS : ''}${numbered ? NUMBERS_CSS : ''}${noted ? NOTES_CSS : ''}${look ? DECOR_CSS : ''}
+${review ? reviewPrintCss() : ''}${placed ? PLACES_CSS : ''}${numbered ? NUMBERS_CSS : ''}${noted ? NOTES_CSS : ''}${look || drawn ? DECOR_CSS : ''}
 ${TEXT_CSS}`;
 }
 
@@ -1543,14 +1585,17 @@ async function printHtml(opts: PrintPdfOptions): Promise<{ html: string; title: 
   host.innerHTML = buildBodyHtml(o.json, styleSheet(), true);
   drawnShapes(host);
   takeNeighbourLooks(host);
+  placeTabs(host);
   const placed = placeFrames(host);
   const numbered = placeLineNumbers(host);
+  const sections = [null, ...(o.sections ?? [])].map((_, i) => zoneSection(o, i));
+  const drawn = await drawZones(sections, (root) => { materializeListMarkers(root); materializeOutlineLabels(root); });
   const carried = carriedSections(host, o), noted = !!host.querySelector('.note') || !!carried.length;
   if (noted) {
     numberNotes(host);
     const css = `${globalCss}\n${editorCss}\n${styleCss(styleSheet())}\n${TEXT_CSS}.paper .tiptap { padding: 0 !important; min-height: 0 !important; background: none !important; box-shadow: none !important; color: #000 !important; }${placed ? PLACES_CSS : ''}${numbered ? NUMBERS_CSS : ''}${NOTES_CSS}`;
-    await placeNotes(host, css, [null, ...(o.sections ?? [])].map((set) => {
-      const d = pageDimsCm(set?.format ?? o.pageFormat ?? 'A4', set?.orientation ?? o.orientation), m = set?.margins ?? o.margins;
+    await placeNotes(host, css, sections.map(({ size: d, margins }, i) => {
+      const m = clearOf(margins, drawn, i);
       return { width: cmToPx(d.w - m.left - m.right), height: cmToPx(d.h - m.top - m.bottom) };
     }), o.rtl === true, carried);
   }
@@ -1566,7 +1611,8 @@ async function printHtml(opts: PrintPdfOptions): Promise<{ html: string; title: 
   const review = markup && markReviewBlocks(host);
   const list = comments.length ? commentListHtml(comments, o.commentLabels ?? DEFAULT_COMMENT_LABELS) : '';
   // Before the body is read: the section pages tag its blocks.
-  const css = printCss(o, review, host, placed, numbered, noted);
+  const plain = printCss(o, review, host, placed, numbered, noted, drawn);
+  const art = drawn ? loadArt(plain, drawn) : null, css = art?.css ?? plain;
 
   // The print engine writes the page title as the PDF's and tags the text in the page's language.
   // The document's named styles follow the editor's, as its `#document-styles` element does.
@@ -1576,7 +1622,7 @@ async function printHtml(opts: PrintPdfOptions): Promise<{ html: string; title: 
   const html =
     `<!doctype html><html data-theme="light"${lang}${tabs}><head><meta charset="utf-8"><title>${esc(opts.info?.title?.trim() || title)}</title>` +
     `<style>${globalCss}\n${editorCss}\n${styleCss(styleSheet())}\n${css}</style></head>` +
-    `<body><div class="paper"${o.markupAttrs ?? ''}${o.spacingModel ? ` data-spacing-model="${o.spacingModel}"` : ''}>${o.rtl ? '<div class="tiptap-host" dir="rtl">' : ''}<div class="tiptap" data-em-spans>${host.innerHTML}</div>${o.rtl ? '</div>' : ''}${list}</div></body></html>`;
+    `<body>${art?.body ?? ''}<div class="paper"${o.markupAttrs ?? ''}${o.spacingModel ? ` data-spacing-model="${o.spacingModel}"` : ''}>${o.rtl ? '<div class="tiptap-host" dir="rtl">' : ''}<div class="tiptap" data-em-spans>${host.innerHTML}</div>${o.rtl ? '</div>' : ''}${list}</div></body></html>`;
   return { html, title };
 }
 
