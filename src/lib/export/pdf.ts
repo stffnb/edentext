@@ -9,7 +9,8 @@ import { generateHTML, getSchema } from '@tiptap/core';
 import { Node as PMNode } from '@tiptap/pm/model';
 import { allPagesDrawn } from '../components/pageWindow.svelte';
 import { type Orientation } from '../storage/pageOrientation';
-import { DEFAULT_MARGINS, PX_PER_CM, type PageMargins } from '../storage/pageMargins';
+import { cmToPx, DEFAULT_MARGINS, PX_PER_CM, type PageMargins } from '../storage/pageMargins';
+import { DEFAULT_TAB_INTERVAL_CM } from '../storage/tabInterval';
 import type { SpacingModel } from '../storage/spacingModel';
 import { pageDimsCm, type PageFormat } from '../storage/pageFormat';
 import { DEFAULT_HF_DISTANCES, hfIsEmpty, zoneEdges, type HfDistances, type HfDoc, type HfSet } from '../storage/headerFooter';
@@ -32,8 +33,9 @@ import { bakeFormulas } from './formulaPicture';
 import { addTextLayer, type TextRun } from './pdfTextLayer';
 import { addPdfNavigation, type PdfInfo, type PdfLink, type PdfOutlineItem, type PdfSpot } from './pdfNav';
 import type { PageDecor } from '../storage/pageDecor';
-import { NUMBERS_CSS, placeLineNumbers } from './printNumbers';
-import { DECOR_CSS, decorBox, type PageLook } from './printDecor';
+import { NUMBERS_CSS, placeLineNumbers, takeNeighbourLooks } from './printNumbers';
+import { NOTES_CSS, numberNotes, placeNotes } from './printNotes';
+import { DECOR_CSS, decorBox, zonePlace, type PageLook } from './printDecor';
 import { BOX_SPOT, dropBoxSpots, placeFrames, PLACES_CSS, sectionEndPages } from './printPlaces';
 import { BAR_STRIP_CM, commentListHtml, esc, markReviewBlocks, printedComments, reviewPrintCss, type CommentLabels, type PrintedComment } from './reviewPrint';
 
@@ -41,6 +43,7 @@ const DEFAULT_COMMENT_LABELS: CommentLabels = { heading: 'Comments', onPage: (n)
 import globalCss from '../../styles/global.css?inline';
 import editorCss from '../../styles/editor.css?inline';
 import { sectionOpenerEl } from '../utils/sectionOpener';
+import { drawnZoom } from '../utils/zoom';
 import { controlText, type ContentControlAttrs } from '../editor/extensions/contentControl';
 import { bakeFilter, bakeShapeShadow } from '../utils/pictureLook';
 import { docInfoText } from '../editor/extensions/docInfoField';
@@ -676,7 +679,7 @@ function cropPage(canvas: HTMLCanvasElement, box: PageBox, scale: number): Promi
 // own pagination, while the vector path re-paginates in the browser.
 function withAnchorPages(list: PrintedComment[], source: HTMLElement, boxes: PageBox[]): PrintedComment[] {
   const base = source.getBoundingClientRect();
-  const scale = source.offsetWidth ? base.width / source.offsetWidth : 1;
+  const scale = drawnZoom(source);
   return list.map((c) => {
     const el = source.querySelector(`[data-comment="${CSS.escape(c.id)}"]`);
     if (!el) return c;
@@ -1354,11 +1357,13 @@ function replacingBoxes(headerDoc: HfDoc, footerDoc: HfDoc, rtl: boolean): strin
   return edge('top', headerDoc) + '\n' + edge('bottom', footerDoc);
 }
 
+const bordered = (o: PrintPdfOptions) => !!o.pageDecor?.border || !!o.sections?.some((s) => s.border);
+
 // What a section's pages are decorated with (0 = the document's first), null where no page is.
 function pageLook(o: PrintPdfOptions, section: number): PageLook | null {
   const sets = o.sections ?? [], s = section > 0 ? sets[section - 1] : null;
   const decor = o.pageDecor;
-  if (!decor?.border && !decor?.watermark && !decor?.picture && !sets.some((x) => x.border)) return null;
+  if (!bordered(o) && !decor?.watermark && !decor?.picture) return null;
   const zones = s ?? {
     header: o.headerDoc, headerFirst: o.headerFirstDoc ?? null, headerEven: o.headerEvenDoc ?? null,
     footer: o.footerDoc, footerFirst: o.footerFirstDoc ?? null, footerEven: o.footerEvenDoc ?? null,
@@ -1385,9 +1390,26 @@ function leftPage(name: string, m: PageMargins, look: PageLook | null, strip: nu
   return m.mirrored ? `@page ${name}:left { margin: ${pageMargin(m, strip, right, true)}; ${look ? decorBox(look, false, true) : ''} }` : '';
 }
 
+const breaksPage = (head: HTMLElement, el: HTMLElement) => head.dataset.pageBreakBefore === 'page' || el.dataset.pageBreakBefore === 'page';
+
+// The openers of the sections beginning mid-page whose next pages have other zones or border.
+function carriedSections(host: HTMLElement, o: PrintPdfOptions): HTMLElement[] {
+  const sets = o.sections ?? [];
+  const zones = (s: HfSet | null) => JSON.stringify(s
+    ? [s.header, s.footer, s.differentOddEven && [s.headerEven, s.footerEven], s.border ?? null]
+    : [o.headerDoc, o.footerDoc, !!o.differentOddEven && [o.headerEvenDoc ?? null, o.footerEvenDoc ?? null], o.pageDecor?.border ?? null]);
+  let index = 0;
+  return (Array.from(host.children) as HTMLElement[]).filter((el) => {
+    const head = sectionOpenerEl(el);
+    if (!head || index >= sets.length) return false;
+    index++;
+    return !breaksPage(head, el) && zones(sets[index - 1]) !== zones(sets[index - 2] ?? null);
+  });
+}
+
 // A later section prints on a named page of its own (paper, margins, zones), set on its
-// top-level blocks; one opening mid-page keeps the page before it unless its paper differs,
-// as a new name breaks the page. `:first` matches no section's first page but the document's.
+// top-level blocks; one opening mid-page takes it from the next page
+// on unless its paper differs, as a new name breaks the page. `:first` matches no section's first page but the document's.
 function sectionPages(host: HTMLElement, o: PrintPdfOptions, strip: number, right: number): string {
   const sets = o.sections ?? [];
   if (!sets.length) return '';
@@ -1405,35 +1427,57 @@ function sectionPages(host: HTMLElement, o: PrintPdfOptions, strip: number, righ
   // pages, unless it stands on one page alone.
   const own0 = pageLook(o, 0), ends = own0 ? sectionEndPages() : [];
   const shared = own0 ? decorBox(own0, false) : '';
+  // The page a section's own pages take, `whole` where it stands on one alone.
+  const open = (n: number, whole: boolean) => {
+    const set = sets[n - 1], own = paperOf(set), rtl = o.rtl === true;
+    name = `section${n}`;
+    rules.push(`@page ${name} {\n  size: ${own.size};\n  margin: ${own.margin};\n  ${replacingBoxes(set.header, set.footer, rtl)}\n}`);
+    const look = pageLook(o, n);
+    const box = look ? decorBox(look, whole) : '';
+    const m = set.margins ?? o.margins;
+    if (bordered(o) && set.distances) rules.push(`@page ${name} { ${zonePlace(set.distances)} }`);
+    if (box !== shared || (box && o.margins.mirrored)) rules.push(`@page ${name} { ${box} }`);
+    if (m.mirrored) rules.push(leftPage(name, m, look, strip, right));
+    // The sheet's own clip would hold the text to the first page's width.
+    if (own.size !== first.size || own.margin !== first.margin || m.mirrored) rules.push('.paper { overflow: visible !important; }');
+    if (set.differentOddEven) rules.push(`@page ${name}:left {\n  ${replacingBoxes(set.headerEven, set.footerEven, rtl)}\n}`);
+    rules.push(`[data-print-page="${name}"] { page: ${name}; }`);
+    paper = own;
+  };
   for (const el of Array.from(host.children) as HTMLElement[]) {
     const head = sectionOpenerEl(el);
     if (head && index < sets.length) {
-      const set = sets[index++];
-      const own = paperOf(set), rtl = o.rtl === true;
-      const breaks = head.dataset.pageBreakBefore === 'page' || el.dataset.pageBreakBefore === 'page';
-      if (breaks || own.size !== paper.size || own.margin !== paper.margin) {
-        name = `section${index}`;
-        rules.push(`@page ${name} {\n  size: ${own.size};\n  margin: ${own.margin};\n  ${replacingBoxes(set.header, set.footer, rtl)}\n}`);
-        const look = pageLook(o, index);
-        const box = look ? decorBox(look, ends[index] - ends[index - 1] === 1) : '';
-        const m = set.margins ?? o.margins;
-        if (box !== shared || (box && o.margins.mirrored)) rules.push(`@page ${name} { ${box} }`);
-        if (m.mirrored) rules.push(leftPage(name, m, look, strip, right));
-        // The sheet's own clip would hold the text to the first page's width.
-        if (own.size !== first.size || own.margin !== first.margin || m.mirrored) rules.push('.paper { overflow: visible !important; }');
-        if (set.differentOddEven) rules.push(`@page ${name}:left {\n  ${replacingBoxes(set.headerEven, set.footerEven, rtl)}\n}`);
-        rules.push(`[data-print-page="${name}"] { page: ${name}; }`);
-        paper = own;
-      }
+      const own = paperOf(sets[index++]);
+      if (breaksPage(head, el) || own.size !== paper.size || own.margin !== paper.margin) open(index, ends[index] - ends[index - 1] === 1);
     }
-    if (name) el.dataset.printPage = name;
+    // Where the first page after a section begun mid-page starts (`placeNotes`), in a list too.
+    const from = el.matches('[data-print-section]') ? el : el.querySelector<HTMLElement>('[data-print-section]');
+    if (from && from !== el && name) el.dataset.printPage = name;
+    if (from) open(Number(from.dataset.printSection), false);
+    for (let at = from; at && at !== el; at = at.parentElement) {
+      for (let e: Element | null = at.dataset.printSection ? at : at.nextElementSibling; e; e = e.nextElementSibling) (e as HTMLElement).dataset.printPage = name;
+    }
+    if (name && (!from || from === el)) el.dataset.printPage = name;
     const way = index > 0 ? sets[index - 1].rtl : null;
     if (way != null && way !== o.rtl && el.classList.contains('columns-node')) el.dataset.colDir = way ? 'rtl' : 'ltr';
   }
   return rules.join('\n');
 }
 
-function printCss(o: PrintPdfOptions, review: boolean, host: HTMLElement, placed: boolean, numbered: boolean): string {
+// The print page's text where it differs from the editor's.
+const TEXT_CSS = `/* generateHTML drops TipTap's .tableWrapper; mirror its (zero) margin. */
+.paper .tiptap table { margin: 0; }
+.paper .tiptap tr { break-inside: avoid; }
+.paper .tiptap [data-color] { color: var(--font-color, currentColor) !important; }
+/* Manual page break (breakBefore) → native page break; never on the first block (no blank leading page). */
+.paper .tiptap > [data-page-break-before] { break-before: page; }
+.paper .tiptap > [data-page-break-before]:first-child { break-before: auto; }
+.column-resize-handle, .row-resize-handle, .is-editor-empty::before { display: none !important; }
+/* The transparent ¶ is out of flow (in flow only in a columns section), yet a PDF keeps it as text. */
+.paper .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10):not(.columns-node *)::after { content: none !important; }
+`;
+
+function printCss(o: PrintPdfOptions, review: boolean, host: HTMLElement, placed: boolean, numbered: boolean, noted: boolean): string {
   const m = o.margins;
   // Explicit cm size (orientation baked into w/h) works for any format, unlike a CSS
   // size keyword such as A4/letter.
@@ -1459,26 +1503,16 @@ function printCss(o: PrintPdfOptions, review: boolean, host: HTMLElement, placed
 }
 ${o.differentOddEven ? `@page :left {\n  ${replacingBoxes(o.headerEvenDoc ?? null, o.footerEvenDoc ?? null, o.rtl === true)}\n}` : ''}
 ${o.differentFirstPage ? `@page :first {\n  ${replacingBoxes(o.headerFirstDoc ?? null, o.footerFirstDoc ?? null, o.rtl === true)}\n}` : ''}
-${look ? `@page { ${decorBox(look, false)} }\n${look.border?.pages ? `@page :first { ${decorBox(look, true)} }\n` : ''}` : ''}${m.mirrored ? `${leftPage('', m, look, strip, right)}\n.paper { overflow: visible !important; }\n` : ''}${sectionPages(host, o, strip, right)}
+${look ? `@page { ${decorBox(look, false)}${bordered(o) ? ` ${zonePlace(o.hfDistances ?? DEFAULT_HF_DISTANCES)}` : ''} }\n${look.border?.pages ? `@page :first { ${decorBox(look, true)} }\n` : ''}` : ''}${m.mirrored ? `${leftPage('', m, look, strip, right)}\n.paper { overflow: visible !important; }\n` : ''}${sectionPages(host, o, strip, right)}
 html, body { margin: 0; padding: 0; background: #fff; }
 .paper { width: auto !important; padding-left: ${strip}cm !important;${padded ? ` padding-right: ${right}cm !important;` : ''} transform: none !important; box-shadow: none !important; background: #fff !important; }
 .paper .tiptap { padding: 0 !important; min-height: 0 !important; background: none !important; box-shadow: none !important; color: #000 !important; }
-${review ? reviewPrintCss() : ''}${placed ? PLACES_CSS : ''}${numbered ? NUMBERS_CSS : ''}${look ? DECOR_CSS : ''}
-/* generateHTML drops TipTap's .tableWrapper; mirror its (zero) margin. */
-.paper .tiptap table { margin: 0; }
-.paper .tiptap tr { break-inside: avoid; }
-.paper .tiptap [data-color] { color: var(--font-color, currentColor) !important; }
-/* Manual page break (breakBefore) → native page break; never on the first block (no blank leading page). */
-.paper .tiptap > [data-page-break-before] { break-before: page; }
-.paper .tiptap > [data-page-break-before]:first-child { break-before: auto; }
-.column-resize-handle, .row-resize-handle, .is-editor-empty::before { display: none !important; }
-/* The transparent ¶ is out of flow (in flow only in a columns section), yet a PDF keeps it as text. */
-.paper .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10):not(.columns-node *)::after { content: none !important; }
-`;
+${review ? reviewPrintCss() : ''}${placed ? PLACES_CSS : ''}${numbered ? NUMBERS_CSS : ''}${noted ? NOTES_CSS : ''}${look ? DECOR_CSS : ''}
+${TEXT_CSS}`;
 }
 
 // The print page as one HTML string, for the browser's print dialog or Electron's printToPDF.
-function printHtml(opts: PrintPdfOptions): { html: string; title: string } {
+async function printHtml(opts: PrintPdfOptions): Promise<{ html: string; title: string }> {
   const o: PrintPdfOptions = {
     json: opts.json,
     fileName: opts.fileName,
@@ -1508,8 +1542,18 @@ function printHtml(opts: PrintPdfOptions): { html: string; title: string } {
   const host = document.createElement('div');
   host.innerHTML = buildBodyHtml(o.json, styleSheet(), true);
   drawnShapes(host);
+  takeNeighbourLooks(host);
   const placed = placeFrames(host);
   const numbered = placeLineNumbers(host);
+  const carried = carriedSections(host, o), noted = !!host.querySelector('.note') || !!carried.length;
+  if (noted) {
+    numberNotes(host);
+    const css = `${globalCss}\n${editorCss}\n${styleCss(styleSheet())}\n${TEXT_CSS}.paper .tiptap { padding: 0 !important; min-height: 0 !important; background: none !important; box-shadow: none !important; color: #000 !important; }${placed ? PLACES_CSS : ''}${numbered ? NUMBERS_CSS : ''}${NOTES_CSS}`;
+    await placeNotes(host, css, [null, ...(o.sections ?? [])].map((set) => {
+      const d = pageDimsCm(set?.format ?? o.pageFormat ?? 'A4', set?.orientation ?? o.orientation), m = set?.margins ?? o.margins;
+      return { width: cmToPx(d.w - m.left - m.right), height: cmToPx(d.h - m.top - m.bottom) };
+    }), o.rtl === true, carried);
+  }
   // The editor's emphasis marks and their line growth, not the engine's (emphasisMarks.ts).
   wrapEmphasis(host);
   // Levels past six are custom elements to the engine; the role keeps them headings in a tagged PDF.
@@ -1522,13 +1566,15 @@ function printHtml(opts: PrintPdfOptions): { html: string; title: string } {
   const review = markup && markReviewBlocks(host);
   const list = comments.length ? commentListHtml(comments, o.commentLabels ?? DEFAULT_COMMENT_LABELS) : '';
   // Before the body is read: the section pages tag its blocks.
-  const css = printCss(o, review, host, placed, numbered);
+  const css = printCss(o, review, host, placed, numbered, noted);
 
   // The print engine writes the page title as the PDF's and tags the text in the page's language.
   // The document's named styles follow the editor's, as its `#document-styles` element does.
   const lang = opts.info?.lang ? ` lang="${esc(opts.info.lang).replace(/"/g, '&quot;')}"` : '';
+  const tab = document.documentElement.style.getPropertyValue('--tab-interval');
+  const tabs = tab && parseFloat(tab) !== DEFAULT_TAB_INTERVAL_CM ? ` style="--tab-interval: ${tab}"` : '';
   const html =
-    `<!doctype html><html data-theme="light"${lang}><head><meta charset="utf-8"><title>${esc(opts.info?.title?.trim() || title)}</title>` +
+    `<!doctype html><html data-theme="light"${lang}${tabs}><head><meta charset="utf-8"><title>${esc(opts.info?.title?.trim() || title)}</title>` +
     `<style>${globalCss}\n${editorCss}\n${styleCss(styleSheet())}\n${css}</style></head>` +
     `<body><div class="paper"${o.markupAttrs ?? ''}${o.spacingModel ? ` data-spacing-model="${o.spacingModel}"` : ''}>${o.rtl ? '<div class="tiptap-host" dir="rtl">' : ''}<div class="tiptap" data-em-spans>${host.innerHTML}</div>${o.rtl ? '</div>' : ''}${list}</div></body></html>`;
   return { html, title };
@@ -1538,7 +1584,7 @@ function printHtml(opts: PrintPdfOptions): { html: string; title: string } {
 // open its print dialog, where "Save as PDF" gives crisp vector text with fonts embedded.
 // There the engine draws the bookmarks from the headings; the info is added after.
 export async function printPdf(opts: PrintPdfOptions): Promise<void> {
-  const { html, title } = printHtml(opts);
+  const { html, title } = await printHtml(opts);
   if (desktopPrintToPdf) {
     let bytes = await desktopPrintToPdf(html, { outline: opts.bookmarks !== false });
     try {

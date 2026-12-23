@@ -176,7 +176,7 @@ item and is omitted when its geometry cannot be unambiguous.
 
 Change bars, fold marks, line numbers, page decoration, and header/footer backgrounds render
 inside `.paper` so raster export and printing include them. Line numbering deliberately excludes
-tables and floating frames; it derives lines from range rectangles and must be remeasured after
+tables and floating frames; it derives lines from range rectangles, sets a further column's numbers in the gap before it, and must be remeasured after
 edits and pagination settles.
 
 ## Secondary features

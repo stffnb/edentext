@@ -5,6 +5,7 @@
 // exported file does.
 
 import { sameColumnsAttrs } from '../editor/extensions/columns';
+import { isLabelless, listStarts } from '../editor/extensions/listStyle';
 import { DOMSerializer, Fragment, type Mark, type Node as PMNode } from '@tiptap/pm/model';
 import { defaultBulletChar } from '../utils/bulletListTypes';
 import { chainTopKey, childCycle, effectiveOrderedDefAt, formatOrdinal, listStart, NO_NUMBER, ROOT_ORDERED_CYCLE, type OrderedCycle } from '../utils/orderedListTypes';
@@ -31,7 +32,32 @@ export interface ListPlace { style: ListStyle | null; depth: number; outerCm: nu
 export const topListPlace = (list: PMNode, sheet: StyleSheet | undefined): ListPlace =>
   ({ style: sheet?.list?.[String(list.attrs.listStyleName ?? '')] ?? null, depth: 0, outerCm: 0, cycle: ROOT_ORDERED_CYCLE, chain: false, numbers: [] });
 
-/** The place of a list inside the `index`th item of `list`. */
+/** The blocks with every ordered list that counts on from another naming its start itself:
+ *  the page derives those (`listStarts`), a walk list by list cannot. */
+export function countedLists(content: Fragment, sheet: StyleSheet | undefined): Fragment {
+  const { fixes, implicit } = listStarts(content, sheet ?? { paragraph: {}, character: {}, table: {}, list: {} });
+  for (const { pos, start } of fixes) implicit.set(pos, start);
+  if (!implicit.size) return content;
+  const walk = (nodes: Fragment, base: number): Fragment => {
+    const out: PMNode[] = [];
+    nodes.forEach((n, offset) => {
+      const pos = base + offset, start = implicit.get(pos);
+      const inner = n.isLeaf || n.isTextblock ? n.content : walk(n.content, pos + 1);
+      out.push(start == null ? n.copy(inner) : n.type.create({ ...n.attrs, start }, inner, n.marks));
+    });
+    return Fragment.from(out);
+  };
+  return walk(content, 0);
+}
+
+/** Each item's place in its list's count; one that opens with a sub-list has no label, counts
+ *  nothing and stands at the item before it. */
+export function itemPlaces(list: PMNode): { index: number; labelled: boolean }[] {
+  let count = 0;
+  return Array.from({ length: list.childCount }, (_, i) => (isLabelless(list.child(i)) ? { index: count - 1, labelled: false } : { index: count++, labelled: true }));
+}
+
+/** The place of a list inside the item of `list` at `index` of its count. */
 export function innerListPlace(list: PMNode, at: ListPlace, index: number): ListPlace {
   const level = listLevelLook(list, at);
   const numbered = level.bullet == null;
@@ -56,7 +82,7 @@ export function listLevelLook(list: PMNode, at: ListPlace): ListLevelLook {
     parents: type === 'multilevel' && !top ? at.numbers : [], chain: type === 'multilevel' || (type === NO_NUMBER && (at.chain || (!!style?.multilevel && !list.attrs.listStyleType))) };
 }
 
-/** An item's label under `level`, the `index`th of its list. */
+/** An item's label under `level`, at `index` of its list's count. */
 export const listLabel = (level: ListLevelLook, index: number) =>
   level.bullet ?? `${level.prefix}${[...level.parents, formatOrdinal(level.start + index, level.numFormat)].join('.')}${level.suffix}`;
 
@@ -104,9 +130,11 @@ function blocksText(content: Fragment, depth: number, lead = '', sheet?: StyleSh
     else if (isList(node)) {
       const at = around ?? topListPlace(node, sheet);
       const level = listLevelLook(node, at);
+      const places = itemPlaces(node);
       node.forEach((item, _o, i) => {
-        const mark = `${'\t'.repeat(depth)}${listLabel(level, i)}\t`;
-        const inner = blocksText(item.content, depth + 1, '', sheet, innerListPlace(node, at, i));
+        const { index, labelled } = places[i];
+        const mark = labelled ? `${'\t'.repeat(depth)}${listLabel(level, index)}\t` : '';
+        const inner = blocksText(item.content, depth + 1, '', sheet, innerListPlace(node, at, index));
         // A nested list keeps its own markers; only the item's first line takes this one.
         lines.push(...inner.map((l, k) => (k ? l : mark + l)));
       });
@@ -161,7 +189,7 @@ export function plainText(content: Fragment, sheet: StyleSheet | undefined = sty
     content.descendants((n) => { if (n.isTextblock) only = n; return !only; });
     if (only || !content.size) return only ? inlineText(only) : '';
   }
-  return blocksText(content, 0, '', sheet).join('\n');
+  return blocksText(countedLists(content, sheet), 0, '', sheet).join('\n');
 }
 
 // Markdown
@@ -248,17 +276,21 @@ function mdBlocks(content: Fragment, indent: string, inCell = false, sheet?: Sty
       const text = mdInline(node);
       if (text.trim()) out.push(text.split('\n').map((l) => indent + mdBlockStart(l)).join('\n'));
     } else if (isList(node)) {
-      const items: string[] = [];
+      let items: string[] = [];
       const at = around ?? topListPlace(node, sheet);
       const level = listLevelLook(node, at);
+      const places = itemPlaces(node);
       node.forEach((item, _o, i) => {
+        const { index, labelled } = places[i];
+        // Another marker opens another list.
+        if (i && labelled !== places[i - 1].labelled && level.bullet == null) { out.push(items.join('\n')); items = []; }
         // Markdown has no label of its own words: such a level is a bullet, the words its text.
         const fixed = level.bullet == null && !level.numFormat;
-        const bullet = level.bullet == null && !fixed ? `${level.start + i}.` : '-';
-        const words = fixed && item.firstChild?.isTextblock ? mdText(listLabel(level, i)) : '';
+        const bullet = level.bullet == null && !fixed && labelled ? `${level.start + index}.` : '-';
+        const words = fixed && item.firstChild?.isTextblock ? mdText(listLabel(level, index)) : '';
         // A sub-list follows its item's text on the next line, or the list would read as loose;
         // one opening with an empty item keeps the blank line, its bare `-` would underline the text.
-        const inner = mdBlocks(item.content, ' '.repeat(bullet.length + 1), inCell, sheet, innerListPlace(node, at, i))
+        const inner = mdBlocks(item.content, ' '.repeat(bullet.length + 1), inCell, sheet, innerListPlace(node, at, index))
           .reduce((all, part, k, parts) => (k ? `${all}${/^\s*(?:-|\d+\.) \S/.test(part) && !isMdList(parts[k - 1]) ? '\n' : '\n\n'}${part}` : part), '');
         items.push(`${indent}${bullet} ${words && `${words} `}${inner.slice(bullet.length + 1) || ''}`.replace(/\n/g, `\n${indent}`));
       });
@@ -295,7 +327,7 @@ const noteKey = (id: unknown) => String(id ?? '').replace(/[^\p{L}\p{N}_-]/gu, '
 
 /** The document as Markdown (GitHub's dialect: pipe tables, `~~`, footnotes); pictures as data. */
 export function markdown(content: Fragment, sheet: StyleSheet | undefined = styleSheet()): string {
-  const out = mdBlocks(content, '', false, sheet);
+  const out = mdBlocks(countedLists(content, sheet), '', false, sheet);
   // Each note once, after the text: `[^id]: …`, its further paragraphs indented under it.
   const notes = new Map<string, string[]>();
   content.descendants((n) => {
@@ -613,7 +645,7 @@ export function htmlBody(doc: PMNode, look: HtmlLook): HTMLElement {
   if (look.sheet) namedStyles(host, look.sheet);
   floats(host);
   selfContained(host, look, false);
-  listLooks(host, doc, look.sheet);
+  listLooks(host, countedLists(doc.content, look.sheet), look.sheet);
   anchors(host);
   hoistBoxes(host);
   for (const el of Array.from(host.querySelectorAll('*'))) {
@@ -638,25 +670,31 @@ const LIST_KEYWORD: Record<string, string> = { '': 'none', '1': 'decimal', a: 'l
 /** Each list's labels and margins as the page draws them (a named list style's too): the
  *  serialized `ul`/`ol` follow the document's lists in order. A label goes onto its item as
  *  a CSS string, after the nearest keyword for a reader that knows no string. */
-function listLooks(host: HTMLElement, doc: PMNode, sheet: StyleSheet | undefined): void {
+function listLooks(host: HTMLElement, doc: Fragment, sheet: StyleSheet | undefined): void {
   const els = Array.from(host.querySelectorAll<HTMLElement>('ul, ol'));
   let k = 0;
   const walk = (list: PMNode, at: ListPlace) => {
     const el = els[k++];
     const level = listLevelLook(list, at);
+    const places = itemPlaces(list);
+    const gaps = places.some((p) => !p.labelled);
     if (el) {
       el.style.paddingInlineStart = `${+(level.marginCm - at.outerCm).toFixed(3)}cm`;
       if (el.tagName === 'OL') el.setAttribute('start', String(level.start));
       const items = Array.from(el.children).filter((c): c is HTMLElement => c.tagName === 'LI');
       items.forEach((li, i) => {
+        const { index, labelled } = places[i] ?? { index: i, labelled: true };
+        if (!labelled) { li.setAttribute('style', `list-style-type: none; ${li.getAttribute('style') ?? ''}`.trim()); return; }
+        // A reader counting by itself would count the item without a label.
+        if (gaps && level.bullet == null) li.setAttribute('value', String(level.start + index));
         const keyword = level.bullet != null ? 'disc' : LIST_KEYWORD[level.numFormat] ?? 'decimal';
-        const label = JSON.stringify(`${listLabel(level, i)} `).replace(/[\u2028\u2029]/g, ' ');
+        const label = JSON.stringify(`${listLabel(level, index)} `).replace(/[\u2028\u2029]/g, ' ');
         li.setAttribute('style', `list-style-type: ${keyword}; list-style-type: ${label}; ${li.getAttribute('style') ?? ''}`.trim());
       });
     }
-    list.forEach((item, _o, i) => item.forEach((c) => { if (isList(c)) walk(c, innerListPlace(list, at, i)); }));
+    list.forEach((item, _o, i) => item.forEach((c) => { if (isList(c)) walk(c, innerListPlace(list, at, places[i].index)); }));
   };
-  const visit = (node: PMNode) => node.forEach((n) => {
+  const visit = (node: PMNode | Fragment) => node.forEach((n) => {
     if (isList(n)) walk(n, topListPlace(n, sheet));
     else if (!n.isLeaf || n.type.name === 'textBox') visit(n);
   });

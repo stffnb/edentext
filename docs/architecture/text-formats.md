@@ -101,7 +101,7 @@ PDF goes on to its options with that name. The document is exported with every r
 (`settledDoc`) and each columns section whole (`joinedColumns`: a paragraph split at a page one again), pictures waited for as for any save; the file is a copy, never bound.
 
 - **Plain text** (`plainText`): a line per paragraph; a list item led by its label as the
-  page draws it (`listLevelLook`: a named list style's prefix, numbering, suffix and start too, a chain's outer numbers) and a tab, one tab of
+  page draws it (`listLevelLook`: a named list style's prefix, numbering, suffix and start too, a chain's outer numbers; `countedLists` sets the starts the page derives, and an item without a label shows none, a `-` in Markdown) and a tab, one tab of
   indentation per nesting level; a table row's cells joined by tabs. Notes and pictures are
   left out, a text box's text stands in its line (`besideBox` sets it off by a space), a
   field shows its text (`leafShown`: the spec's `leafText`, else TipTap's `renderText`).

@@ -24,7 +24,7 @@ export type ListLevelStyle = {
   /** What the DOCX level said that nothing here shows (utils/docxLevel.ts). */
   docx?: string;
   // A number level's own label text around the number ("Step 1:"); a suffix only where it
-  // is not the type's own, as on a list node.
+  // is not the type's own (a chain's is "."), as on a list node.
   numPrefix?: string;
   numSuffix?: string;
   // The label's own font, size, weight, slant and colour (ODF's text style and text
@@ -45,7 +45,10 @@ export type ListStyle = {
 export function listLevelMarker(s: ListStyle, depth: number): string {
   const def = s.levels[depth - 1];
   if (def?.kind === 'bullet') return def.bulletChar ?? '\u2022';
-  if (s.multilevel && def?.numType !== NO_NUMBER) return `${Array.from({ length: depth }, () => '1').join('.')}.`;
+  if (s.multilevel && def?.numType !== NO_NUMBER) {
+    const { prefix, suffix } = numAffixes(def, orderedTypeDef('decimal'));
+    return prefix + Array.from({ length: depth }, () => '1').join('.') + suffix;
+  }
   const type = orderedTypeDef(def?.numType ?? 'decimal');
   const { prefix, suffix } = numAffixes(def, type);
   return prefix + formatOrdinal(def?.startAt ?? 1, type.numFormat) + suffix;
@@ -134,7 +137,7 @@ export function effectiveListLevel(
     hanging: typeof a.hanging === 'number' ? a.hanging : (level?.hanging ?? null),
     markerSuffix: a.markerSuffix === 'space' || a.markerSuffix === 'nothing' ? a.markerSuffix : (level?.markerSuffix ?? null),
     startAt: kind === 'number' && styled ? level?.startAt ?? null : null,
-    ...affixesOf(a, kind === 'number' && styled && (!style?.multilevel || level?.numType === NO_NUMBER) ? level : null),
+    ...affixesOf(a, kind === 'number' && styled ? level : null),
   };
 }
 

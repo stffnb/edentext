@@ -260,6 +260,57 @@ export async function checkVectorFrames({ page: tab, check }) {
     `the vector PDF places each wrapped, free and grouped frame as the page does (${JSON.stringify(got)})`);
 }
 
+// The vector PDF's footnotes: each page the editor ends in the text, a list or a table ends in
+// a foot with its own notes, numbered, none on another, and fits the sheet.
+export async function checkVectorNotes({ page: tab, check }) {
+  await tab.evaluate(() => {
+    const text = (s) => ({ type: 'text', text: s }), long = 'Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor. '.repeat(5);
+    const para = (i) => ({ type: 'paragraph', content: [text(long), ...(i % 4 === 3 ? [{ type: 'noteRef', attrs: { id: `v${i}`, kind: 'footnote' } }] : []), text(' end')] });
+    const some = (from, to) => Array.from({ length: to - from }, (_, n) => para(from + n));
+    const note = (i, s) => ({ type: 'note', attrs: { id: `v${i}`, kind: 'footnote' }, content: [text(s)] });
+    document.querySelector('.tiptap').editor.commands.setContent({ type: 'doc', content: [
+      ...some(0, 14), { type: 'bulletList', content: some(14, 28).map((p) => ({ type: 'listItem', content: [p] })) },
+      { type: 'table', content: some(28, 44).map((p) => ({ type: 'tableRow', content: [{ type: 'tableCell', content: [p] }] })) }, ...some(44, 48),
+      { type: 'noteSection', content: Array.from({ length: 48 }, (_, i) => i).filter((i) => i % 4 === 3).flatMap((i) => [note(i, `Note ${i}`), note(i, 'more')]) },
+    ] });
+  });
+  await settle(tab, true);
+  const pages = await tab.evaluate(() => document.querySelectorAll('.page-sheet').length);
+  const html = await vectorHtml(tab);
+  const got = await tab.evaluate((html) => {
+    const root = new DOMParser().parseFromString(html, 'text/html').querySelector('.tiptap');
+    const feet = [...root.querySelectorAll('.print-foot')];
+    return {
+      feet: feet.length, flowing: root.querySelectorAll('.note-section .note').length,
+      apart: new Set(feet.flatMap((f) => [...f.querySelectorAll('.note')].map((n) => `${n.id} ${n.style.top}`))).size,
+      numbers: feet.flatMap((f) => [...f.querySelectorAll('.note-marker')].map((m) => m.textContent)).join(),
+      strays: feet.flatMap((f, i) => [...f.querySelectorAll('.note')].filter((n) => {
+        const ref = root.querySelector(`[data-note-ref="${n.dataset.noteId}"]`), after = (a, b) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+        return !after(ref, f) || (i && !after(feet[i - 1], ref));
+      })).length,
+    };
+  }, html);
+  check(got.feet === pages && !got.flowing && !got.strays && got.apart === 24 && got.numbers === '1,2,3,4,5,6,7,8,9,10,11,12',
+    `the vector PDF sets each footnote, numbered, at the foot of its page (${JSON.stringify({ pages, ...got })})`);
+
+  // Far down a long document the foot still has the whole note's room.
+  await tab.evaluate(() => {
+    const text = (s) => ({ type: 'text', text: s });
+    document.querySelector('.tiptap').editor.commands.setContent({ type: 'doc', content: [
+      ...Array.from({ length: 30 }, () => ({ type: 'paragraph', attrs: { breakBefore: 'page' }, content: [text('page')] })),
+      { type: 'paragraph', content: [text('anchor'), { type: 'noteRef', attrs: { id: 'far', kind: 'footnote' } }] },
+      { type: 'noteSection', content: [{ type: 'note', attrs: { id: 'far', kind: 'footnote' }, content: [text('Far note')] }] },
+    ] });
+  });
+  await settle(tab, true);
+  const tall = await tab.evaluate(() => { const n = document.querySelector('.tiptap .note'); return n.offsetHeight; });
+  const far = await vectorHtml(tab), room = await tab.evaluate((html) => {
+    const note = new DOMParser().parseFromString(html, 'text/html').querySelector('.print-foot .note');
+    return note && parseFloat(note.parentElement.style.height) - parseFloat(note.style.top);
+  }, far);
+  check(tall > 0 && room >= tall - 1, `a footnote on page 30 has its full room in the vector PDF (${room} of ${tall} px)`);
+}
+
 // The vector PDF's page borders: one picture per kind of page, which must show the ring the
 // page draws there. Page by page: a first page, another, and three sections of a page each,
 // the second of them a left page of mirrored margins. The watermark is on all.
@@ -299,6 +350,8 @@ export async function checkVectorDecor({ page: tab, check }) {
     marks.push(svg.includes('>Draft</text>'));
     return m ? [m[0] - m[4] / 2, m[1] - m[4] / 2, m[2] + m[4], m[3] + m[4]].map(Math.round) : null;
   });
+  const far = ['@page', '@page section1'].map((rule) => [...html.matchAll(new RegExp(`${rule} \\{ .*?@top-left \\{ vertical-align: top; padding-top: ([\\d.]+)cm`, 'g'))].map((m) => +m[1])[0]);
+  check(far.join() === '1.25,0.5', `the vector PDF keeps the header's distance where a border rings it (${far})`);
   check(marks.every(Boolean), `the vector PDF draws the watermark on every page (${marks})`);
   check(live.length === 5 && live.map((b) => (b ? 1 : 0)).join('') === '10110' && live.every((b, i) => (b ?? [0]).every((v, j) => Math.abs(v - (printed[i] ?? [0])[j]) <= 1) && !b === !printed[i]),
     `the vector PDF draws each page's border where the page does (${JSON.stringify({ live, printed })})`);
@@ -326,6 +379,30 @@ export async function checkVectorDecor({ page: tab, check }) {
   check(numbers.live.length >= 4 && numbers.live.length === numbers.printed.length
     && numbers.live.every((n, i) => n.every((v, j) => (j < 2 ? v === numbers.printed[i][j] : Math.abs(v - numbers.printed[i][j]) <= 2))),
   `the vector PDF numbers the lines the page numbers (${JSON.stringify(numbers)})`);
+
+  // Every column has its numbers at its own left, in the gap before a further one.
+  await tab.evaluate(() => document.querySelector('.tiptap').editor.commands.setContent({ type: 'doc', content: [
+    { type: 'columns', attrs: { count: 2, gapCm: 1 }, content: Array.from({ length: 6 }, () => ({ type: 'paragraph', content: [{ type: 'text', text: 'Lorem ipsum dolor sit amet. '.repeat(6) }] })) },
+    { type: 'paragraph', content: [{ type: 'text', text: 'After' }] },
+  ] }));
+  await settle(tab, true);
+  const columns = await tab.evaluate(() => {
+    const section = document.querySelector('.tiptap .columns-node').getBoundingClientRect(), k = section.width / document.querySelector('.tiptap .columns-node').offsetWidth;
+    const second = (section.width + 37.8 * k) / 2;
+    return [...document.querySelectorAll('.line-number')].map((n) => { const r = n.getBoundingClientRect(), x = section.left + second; return r.right <= section.left ? 0 : r.right <= x && r.left >= x - 37.8 * k ? 1 : -1; });
+  });
+  const inPrint = [...(await vectorHtml(tab)).matchAll(/class="print-line-number"/g)].length;
+  check(columns.join('').match(/^0+1+$/) && inPrint === columns.length, `each column's line numbers stand at its own left (${columns}; ${inPrint} in the vector PDF)`);
+
+  // A section begun mid-page has its header from the next page on.
+  await tab.evaluate(() => document.querySelector('.tiptap').editor.commands.setContent({ type: 'doc', content: Array.from({ length: 30 }, (_, i) => (
+    { type: 'paragraph', attrs: { sectionBreak: i === 3 }, content: [{ type: 'text', text: 'Lorem ipsum dolor sit amet. '.repeat(12) }] })) }));
+  await settle(tab, true);
+  const zone = await tab.evaluate((html) => {
+    const root = new DOMParser().parseFromString(html, 'text/html').querySelector('.tiptap'), own = root.querySelector('[data-print-page]');
+    return { own: own?.dataset.printPage, after: own?.previousElementSibling?.className, at: [...root.children].indexOf(own) };
+  }, await vectorHtml(tab));
+  check(zone.own === 'section1' && zone.after === 'print-foot print-foot-breaks' && zone.at > 4, `a section begun mid-page has its own zones from the next page in the vector PDF (${JSON.stringify(zone)})`);
 }
 
 // RTF carries each formula's picture for a reader without RTF math (`\mmathPict`): the

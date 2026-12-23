@@ -105,9 +105,9 @@ describe('zone tab stops', () => {
 });
 
 // LibreOffice keeps a zone's vertical margins on the Header/Footer paragraph style. A
-// footer's space above grows the band; the space below a zone's last paragraph is
-// dropped, so neither zone carries it back.
-it('carries a zone’s space above through ODF and drops its trailing space below', async () => {
+// footer's space above grows the band; the space below a header's last paragraph, which it
+// ignores there, is the header area's gap to the text.
+it('carries a zone’s space toward the text through ODF', async () => {
   const hf = hfOf({ header: zone({ type: 'paragraph', attrs: { spaceAfter: 34 }, content: [t('Kopf')] }), footer: zone({ type: 'paragraph', attrs: { spaceBefore: 24 }, content: [t('Fuss')] }) });
   const bytes = await buildOdt(body, undefined, 'portrait', hf);
   const styles = strFromU8(unzipSync(bytes)['styles.xml']);
@@ -115,7 +115,7 @@ it('carries a zone’s space above through ODF and drops its trailing space belo
   expect(styles).toContain('fo:margin-top="24pt"');
   const back = importOdt(bytes);
   expect(back.footer?.content?.[0]?.attrs?.spaceBefore).toBeCloseTo(24, 1);
-  expect(back.header?.content?.[0]?.attrs?.spaceAfter ?? 0).toBe(0);
+  expect(back.header?.content?.[0]?.attrs?.spaceAfter).toBeCloseTo(34, 1);
 });
 
 // A section past the first carries its own header/footer: Word puts it on the section's

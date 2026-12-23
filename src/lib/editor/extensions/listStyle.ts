@@ -4,7 +4,7 @@ import { Extension, getNodeType, type CommandProps, type RawCommands } from '@ti
 import { Plugin, PluginKey, type EditorState, type Transaction } from '@tiptap/pm/state';
 import type { ResolvedPos } from '@tiptap/pm/model';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
-import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
+import type { Fragment, Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { chainTopKey, childCycle, defaultOrderedTypeAt, formatOrdinal, listStart, NO_NUMBER, orderedTypeDef, ownStart, ROOT_ORDERED_CYCLE, type OrderedCycle, type OrderedListType } from '../../utils/orderedListTypes';
 import { sinkListItem } from '@tiptap/pm/schema-list';
 import { DOCX_LIST_LEVELS, effectiveListLevel } from '../../styles/listStyles';
@@ -85,7 +85,7 @@ export function listStyleAttrs(doc: ProseMirrorNode, sheet: StyleSheet): { pos: 
         // A level showing no number leaves the chain through it unbroken.
         nextMultilevel = type === 'multilevel' || (type === NO_NUMBER && listMultilevel);
         // A style level's label text, drawn as orderedList.ts draws a node's own.
-        if (typeof node.attrs.numPrefix !== 'string' && typeof node.attrs.numSuffix !== 'string' && type !== 'multilevel') {
+        if (typeof node.attrs.numPrefix !== 'string' && typeof node.attrs.numSuffix !== 'string') {
           for (const [k, data, prop] of [['numPrefix', 'data-num-prefix', '--num-prefix'], ['numSuffix', 'data-num-suffix', '--num-suffix']] as const) {
             const v = eff[k];
             if (v != null) { attrs[data] = v; css.push(`${prop}: ${cssString(v)}`); }
@@ -298,7 +298,7 @@ export const isLabelless = (item: ProseMirrorNode) => !!item.firstChild && isLis
  * first sub-list of an item without a label counts on from the same level of the item
  * before, as nothing numbered reset it (`implicit`, derived, never stored).
  */
-export function listStarts(doc: ProseMirrorNode, sheet: StyleSheet): { fixes: { pos: number; start: number }[]; implicit: Map<number, number> } {
+export function listStarts(doc: ProseMirrorNode | Fragment, sheet: StyleSheet): { fixes: { pos: number; start: number }[]; implicit: Map<number, number> } {
   const fixes: { pos: number; start: number }[] = [];
   const implicit = new Map<number, number>();
   // A list's last number, then those of its open deeper levels after its last item.
@@ -326,7 +326,7 @@ export function listStarts(doc: ProseMirrorNode, sheet: StyleSheet): { fixes: { 
     });
     return [ordered ? start + count - 1 : 0, ...carry];
   };
-  const visit = (parent: ProseMirrorNode, base: number) => {
+  const visit = (parent: ProseMirrorNode | Fragment, base: number) => {
     let prev: number[] = [];
     parent.forEach((child, offset) => {
       const pos = base + offset;

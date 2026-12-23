@@ -640,7 +640,7 @@ class Numbering {
           levels.push({
             level: l,
             format: fixed && style.multilevel ? LevelFormat.DECIMAL : ORDERED_FORMAT[t.numFormat] ?? LevelFormat.DECIMAL,
-            text: style.multilevel && !fixed ? Array.from({ length: l + 1 }, (_, i) => `%${i + 1}.`).join('') : lvlTextOf(def, t, l),
+            text: lvlTextOf(def, t, l, style.multilevel && !fixed),
             alignment, start: def?.startAt ?? 1,
             style: { paragraph: { indent }, ...(textMarkerRun(run) ? { run: textMarkerRun(run) } : {}) }, ...(suffix ? { suffix } : {}),
           });
@@ -740,7 +740,7 @@ class Numbering {
       const def = effectiveOrderedDefAt(chainTopKey(node.attrs) ?? (attr === 'multilevel' ? 'decimal' : attr), cycle);
       format = this.formatOf(def, reference);
       text = lvlTextOf(eff, def, depth);
-      if (this.mlRefs.has(reference) && !node.attrs?.listStyleType) return reference; // chain member inherits
+      if (this.mlRefs.has(reference) && (!node.attrs?.listStyleType || (depth && attr === 'multilevel'))) return reference; // chain member inherits
     } else {
       format = LevelFormat.BULLET;
       text = bulletCharOf(node, depth, style);
@@ -1901,7 +1901,7 @@ function textBoxDocxDescriptor(node: TiptapNode): TextBoxDocx {
     href: frameLink(node),
     fill: typeof a.fillColor === 'string' && a.fillColor ? a.fillColor : null,
     stroke: typeof a.strokeColor === 'string' && a.strokeColor ? a.strokeColor : null,
-    strokeWidthPt: typeof a.strokeWidthPt === 'number' && a.strokeWidthPt > 0 ? a.strokeWidthPt : 1,
+    strokeWidthPt: typeof a.strokeWidthPt === 'number' ? Math.max(0, a.strokeWidthPt) : 1,
     strokeDash: asStrokeDash(a.strokeDash),
     gradient: asFillGradient(a.fillGradient),
     shadow: asShapeShadow(a.shadow),

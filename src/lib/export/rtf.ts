@@ -16,7 +16,7 @@ import { HEADING_FONT, HEADING_STYLE_OVERRIDES } from '../styles/headings';
 import { headerRowCount } from '../utils/headerRows';
 import { keptPictureFor, svgToPngDataUrl } from '../import/imageFormats';
 import { DEFAULT_DATE_FORMAT, DEFAULT_TIME_FORMAT, docxPicture, findFormat } from '../utils/dateTime';
-import { besideBox, joinedColumns, leafShown, innerListPlace, listLabel, listLevelLook, topListPlace, type ListLevelLook, type ListPlace } from './textExport';
+import { besideBox, countedLists, itemPlaces, joinedColumns, leafShown, innerListPlace, listLabel, listLevelLook, topListPlace, type ListLevelLook, type ListPlace } from './textExport';
 import { parseBorderAttr } from '../editor/extensions/tableCellBorders';
 import { DEFAULT_CELL_PADDING, parseCellPadding } from '../editor/extensions/tableCellPadding';
 import { DEFAULT_STYLE, resolveStyle, type StyleSheet, type TextProps } from '../styles/styleSheet';
@@ -208,12 +208,14 @@ export function pictureSize(bytes: Uint8Array, kind: 'png' | 'jpeg'): { w: numbe
 const NFC: Record<string, number> = { '1': 0, I: 1, i: 2, A: 3, a: 4 };
 
 type ListLevel = ListLevelLook;
-interface ListDef { id: number; levels: ListLevel[] }
+interface ListDef { id: number; levels: ListLevel[]; /** The levels its lists use. */ reached: boolean[] }
 
 class RtfWriter {
   private fonts = new Map<string, number>([[BODY_FONT, 0], [HEADING_FONT, 1]]);
   private colors = new Map<string, number>();
   readonly lists: ListDef[] = [];
+  // The ordered list before in the same parent.
+  private prevList: ListDef | null = null;
   mathPictures?: Map<string, MathPicture>;
   private notes = new Map<string, PMNode[]>();
   // The document's named styles past the headings' \s1–\s9, numbered as the body meets them.
@@ -493,7 +495,7 @@ class RtfWriter {
       else props += sp('fFilled', 0);
       if (typeof a.fillOpacity === 'number' && a.fillOpacity < 1) props += sp('fillOpacity', Math.round(Math.max(0, a.fillOpacity) * 65536));
       if (typeof a.strokeColor === 'string' && a.strokeColor) {
-        props += sp('lineColor', bgr(a.strokeColor)) + sp('lineWidth', Math.round((typeof a.strokeWidthPt === 'number' && a.strokeWidthPt > 0 ? a.strokeWidthPt : 1) * 12700));
+        props += sp('lineColor', bgr(a.strokeColor)) + sp('lineWidth', Math.round((typeof a.strokeWidthPt === 'number' ? a.strokeWidthPt : 1) * 12700));
         const dash = ({ dot: 2, dash: 1, dashDot: 3 } as Record<string, number>)[String(a.strokeDash)];
         if (dash) props += sp('lineDashing', dash);
         const heads = boxHeads(kind, a.arrowHeads as PathHeads | null, path);
@@ -772,15 +774,25 @@ class RtfWriter {
 
   // ---- lists ---------------------------------------------------------------
 
+  // A list counting on from the one before in the same look is that list in RTF too: its
+  // chain ("1.2" after a paragraph) needs the count of the levels above.
   private listDef(top: PMNode): ListDef {
     const levels: (ListLevel | null)[] = Array(9).fill(null);
+    const before = top.attrs.continueNumbering === true ? this.prevList : null;
     const walk = (list: PMNode, at: ListPlace) => {
       if (at.depth > 8) return;
       levels[at.depth] ??= listLevelLook(list, at);
-      list.forEach((item, _o, i) => item.forEach((c) => { if (isList(c)) walk(c, innerListPlace(list, at, i)); }));
+      const places = itemPlaces(list);
+      list.forEach((item, _o, i) => item.forEach((c) => { if (isList(c)) walk(c, innerListPlace(list, at, places[i].index)); }));
     };
     const root = topListPlace(top, this.sheet);
     walk(top, root);
+    const look = ({ start: _s, parents, ...l }: ListLevel) => JSON.stringify({ ...l, parents: parents.length });
+    if (before && levels.every((l, d) => !l || !before.reached[d] || look(l) === look(before.levels[d]))) {
+      levels.forEach((l, d) => { if (l && !before.reached[d]) { before.levels[d] = l; before.reached[d] = true; } });
+      return before;
+    }
+    const reached = levels.map(Boolean);
     // Levels no list reaches take the style's, else the editor's own.
     const plain = top.type.create({ ...top.attrs, start: null, listStyleType: null, chainTop: null, numPrefix: null, numSuffix: null, bulletChar: null, indent: null, hanging: null });
     let at = root;
@@ -788,7 +800,7 @@ class RtfWriter {
       levels[d] ??= listLevelLook(plain, { ...at, outerCm: d ? levels[d - 1]!.marginCm : 0 });
       at = { ...innerListPlace(plain, at, 0), chain: levels[d]!.chain };
     }
-    const def = { id: this.lists.length + 1, levels: levels as ListLevel[] };
+    const def = { id: this.lists.length + 1, levels: levels as ListLevel[], reached };
     this.lists.push(def);
     return def;
   }
@@ -821,13 +833,15 @@ class RtfWriter {
     const out: string[] = [];
     const level = listLevelLook(list, at);
     const indent = `\\li${twips(level.marginCm)}`;
+    const places = itemPlaces(list);
     list.forEach((item, _o, i) => {
+      const { index } = places[i];
       let first = true;
       item.forEach((child) => {
-        if (isList(child)) { out.push(...this.listItems(child, def, innerListPlace(list, at, i), cell)); return; }
+        if (isList(child)) { out.push(...this.listItems(child, def, innerListPlace(list, at, index), cell)); return; }
         if (!child.isTextblock) { out.push(...this.blocks(child.content, cell)); return; }
         if (first) {
-          const marker = listLabel(level, i);
+          const marker = listLabel(level, index);
           out.push(this.paragraph(child, `{\\listtext\\pard\\plain ${rtfText(marker)}\\tab}`, `${cell}\\ls${def.id}\\ilvl${Math.min(at.depth, 8)}${indent}\\fi-${twips(level.hangCm)}`));
           first = false;
         } else out.push(this.paragraph(child, '', `${cell}${indent}`));
@@ -921,13 +935,18 @@ class RtfWriter {
   private cellWidth = 0;
 
   /** Each block as its paragraphs (without the closing `\par`); a table as itself. */
-  blocks(content: PMNode['content'], cell = ''): string[] {
+  blocks(content: PMNode['content'], cell = '', body = false): string[] {
     const out: string[] = [];
+    const around = this.prevList;
+    if (!body) this.prevList = null;
     content.forEach((node) => {
       const name = node.type.name;
       if (node.isTextblock) out.push(this.paragraph(node, '', cell));
-      else if (isList(node)) out.push(...this.listItems(node, this.listDef(node), topListPlace(node, this.sheet), cell));
-      else if (name === 'table') {
+      else if (isList(node)) {
+        const def = this.listDef(node);
+        out.push(...this.listItems(node, def, topListPlace(node, this.sheet), cell));
+        if (node.type.name === 'orderedList') this.prevList = def;
+      } else if (name === 'table') {
         // A table in a cell nests one level deeper (`\itap`), at the cell's width.
         const depth = cell ? Number(/\\itap(\d+)/.exec(cell)?.[1] ?? 1) + 1 : 1;
         out.push(`${this.table(node, cell ? this.cellWidth : this.textWidth, depth)}${ROW_END}`);
@@ -941,6 +960,7 @@ class RtfWriter {
         if (text) out.push(`\\pard\\plain\\s0${cell} ${rtfText(text)}`);
       } else out.push(...this.blocks(node.content, cell));
     });
+    if (!body) this.prevList = around;
     return out;
   }
 
@@ -1000,6 +1020,7 @@ class RtfWriter {
 /** The document as one RTF file, every recorded change taken as it stands in `doc`. */
 export function rtfDocument(doc: PMNode, page: RtfPage, meta: { title: string; author?: string; subject?: string; keywords?: string; description?: string }, sheet?: StyleSheet): string {
   doc = joinedColumns(doc);
+  doc = doc.copy(countedLists(doc.content, sheet));
   const w = new RtfWriter(doc, sheet);
   w.spacingModel = page.spacingModel ?? 'add';
   w.noteSettings = page.notes ?? DEFAULT_NOTE_SETTINGS;
@@ -1015,7 +1036,7 @@ export function rtfDocument(doc: PMNode, page: RtfPage, meta: { title: string; a
     const cols = node.type.name === 'columns';
     if (node.attrs.sectionBreak === true && k > 0) parts.push(`${SECT}\\sect${w.sectionProps(page, ++section, 'page', cols ? node : undefined)}`);
     else if (cols && k > 0) parts.push(`${SECT}\\sect${w.sectionProps(page, section, 'continue', node)}`);
-    parts.push(...w.blocks(Fragment.from(node)));
+    parts.push(...w.blocks(Fragment.from(node), '', true));
     const next = kids[k + 1];
     if (cols && next && next.attrs.sectionBreak !== true && next.type.name !== 'columns') parts.push(`${SECT}\\sect${w.sectionProps(page, section, 'continue')}`);
   });

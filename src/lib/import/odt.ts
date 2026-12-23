@@ -2891,7 +2891,7 @@ function outlineFromOdf(levels: (Element | null)[], ctx: Ctx): OutlineNumbering 
     }
     if (format || fixed) numbered = true;
     const charStyle = def.getAttributeNS(NS.text, 'style-name');
-    const name = charStyle ? ctx.charStyleNames.get(charStyle) ?? charStyle : null;
+    const name = charStyle ? ctx.charStyleNames.get(charStyle) ?? decodeStyleName(charStyle) : null;
     const labelText = charStyle ? textPropsFromOdf(ctx.resolver.spanTextProps(charStyle), ctx.resolver) : null;
     out.push({
       format: format ?? 'none',
@@ -2946,6 +2946,7 @@ function listStyleFromOdf(name: string, el: Element, builtin?: boolean, resolver
   const levels: ListLevelStyle[] = [];
   let multilevel = false;
   let prevMargin = 0;
+  const affixes = (def: Element, key: string) => numAffixAttrs(key, def.getAttributeNS(NS.style, 'num-prefix'), def.getAttributeNS(NS.style, 'num-suffix') ?? '');
   for (let d = 1; d <= MAX_LIST_LEVELS; d++) {
     const def = listLevelDef(el, d);
     if (!def) break;
@@ -2967,7 +2968,7 @@ function listStyleFromOdf(name: string, el: Element, builtin?: boolean, resolver
       if (parseInt(def.getAttributeNS(NS.text, 'display-levels') ?? '1', 10) > 1) multilevel = true;
       const key = orderedTypeFromFormat(odfNumFormatOf(def), def.getAttributeNS(NS.style, 'num-suffix'));
       level.numType = key === 'multilevel' ? 'decimal' : key;
-      if (key !== 'multilevel') Object.assign(level, numAffixAttrs(key, def.getAttributeNS(NS.style, 'num-prefix'), def.getAttributeNS(NS.style, 'num-suffix') ?? ''));
+      if (key !== 'multilevel') Object.assign(level, affixes(def, key));
     } else {
       const ch = bulletCharFromOdf(def.getAttributeNS(NS.text, 'bullet-char'), listLevelFontName(def, resolver));
       if (ch) level.bulletChar = ch;
@@ -2976,6 +2977,12 @@ function listStyleFromOdf(name: string, el: Element, builtin?: boolean, resolver
     if (Number.isFinite(sv) && sv >= 0 && sv !== 1) level.startAt = sv;
     levels.push(level);
   }
+  // A chain shows digits at every level, so its label text is held against theirs.
+  if (multilevel) levels.forEach((level, i) => {
+    if (level.kind !== 'number' || level.numType === NO_NUMBER) return;
+    delete level.numSuffix;
+    Object.assign(level, affixes(listLevelDef(el, i + 1)!, 'decimal'));
+  });
   const style: ListStyle = { name, levels };
   if (builtin) style.builtin = true;
   if (multilevel) style.multilevel = true;
@@ -3108,7 +3115,7 @@ function convertParaLike(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault =
   const cap = resolver.dropCap(styleName);
   if (cap) {
     if (cap.style) ctx.usedCharStyles.add(cap.style);
-    attrs.dropCap = normalizeDropCap({ ...cap, style: cap.style ? ctx.charStyleNames.get(cap.style) ?? cap.style : null });
+    attrs.dropCap = normalizeDropCap({ ...cap, style: cap.style ? ctx.charStyleNames.get(cap.style) ?? decodeStyleName(cap.style) : null });
   }
   // A run inherits the block's own size (attrs.fontSize below), not the default style's,
   // so that is what it is measured against — else a list item whose style sets 11pt drops

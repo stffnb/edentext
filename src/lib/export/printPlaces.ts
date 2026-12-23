@@ -6,6 +6,7 @@
 
 import { readVerticalMargins } from '../editor/extensions/pageBreaks';
 import { sectionOpenerEl } from '../utils/sectionOpener';
+import { drawnZoom } from '../utils/zoom';
 
 type El = HTMLElement;
 
@@ -24,13 +25,14 @@ export function dropBoxSpots(host: ParentNode, keepWrapped = false): void {
   });
 }
 
-const livePage = () => document.querySelector<El>('.paper .tiptap-host:not([data-split-pane]) > .tiptap');
+/** The editor's text, whose layout the print page takes over. */
+export const livePage = () => document.querySelector<El>('.paper .tiptap-host:not([data-split-pane]) > .tiptap');
 
 /** The page each section ends on in the editor, the first one's at 0. */
 export function sectionEndPages(): number[] {
   const live = livePage();
   if (!live) return [];
-  const base = live.getBoundingClientRect(), k = base.width / live.offsetWidth || 1, { grid } = readVerticalMargins(live);
+  const base = live.getBoundingClientRect(), k = drawnZoom(live), { grid } = readVerticalMargins(live);
   const ends = [1];
   for (const el of Array.from(live.children) as El[]) {
     if (el.classList.contains('ProseMirror-widget')) continue;
@@ -82,7 +84,7 @@ export function placeFrames(host: El): boolean {
     return false;
   }
 
-  const base = live.getBoundingClientRect(), k = base.width / live.offsetWidth || 1;
+  const base = live.getBoundingClientRect(), k = drawnZoom(live);
   const grid = readVerticalMargins(live).grid;
   const topOf = (el: Element) => (el.getBoundingClientRect().top - base.top) / k;
   const px = (v: number) => `${Math.round(v * 100) / 100 || 0}px`;

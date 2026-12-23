@@ -5,10 +5,10 @@
   import { cmToPx, type PageMargins } from '../storage/pageMargins';
   import type { LineNumbering } from '../storage/lineNumbering';
   import { sectionOpeners } from '../utils/sectionOpener';
-  import { numberedBlocks, textLines } from '../utils/textLines';
+  import { columnStart, numberedBlocks, textLines } from '../utils/textLines';
   import { drawnZoom } from '../utils/zoom';
 
-  // Numbers in the left margin, one per rendered line. CSS exposes no line boxes, so
+  // Numbers left of the text, one per rendered line. CSS exposes no line boxes, so
   // every line has to be measured: a Range over each block yields one client rect per
   // run per line, and rects merged by vertical overlap are the lines.
   //
@@ -35,16 +35,20 @@
     return 1;
   };
   // Measured from the page's own left edge: a narrower section's page is centred.
-  const leftOf = ({ top, section }: Mark) => {
+  const leftOf = ({ top, label, section, column }: Mark) => {
     const page = pageAt(top), m = marginsAt(page, section);
-    return (pageBoxes[page - 1]?.left ?? 0) + cmToPx(m.mirrored && isLeft(page) ? m.right : m.left) - cmToPx(numberingOf(section).distanceCm);
+    const text = (pageBoxes[page - 1]?.left ?? 0) + cmToPx(m.mirrored && isLeft(page) ? m.right : m.left), far = cmToPx(numberingOf(section).distanceCm);
+    // Beside a further column only the gap is free: closer to the text, but clear of the column before.
+    return column?.left ? text + column.left - Math.max(1, Math.min(far, column.gap - label.length * DIGIT_PX - 2)) : text - far;
   };
   // A section past the last one stored shows that one's, as its header does.
   const numberingOf = (section?: number) =>
     (section !== undefined && sectionNumbering?.[Math.min(section, sectionNumbering.length - 1)]) || lineNumbering;
 
   /** `section` only where the sections differ. */
-  type Mark = { top: number; label: string; section?: number };
+  type Mark = { top: number; label: string; section?: number; column?: { left: number; gap: number } };
+  // Half an em of the 10 pt the numbers are set in.
+  const DIGIT_PX = (5 * 96) / 72;
   let marks = $state<Mark[]>([]);
   let host = $state<HTMLElement | null>(null);
   let paper: HTMLElement | null = null;
@@ -102,7 +106,8 @@
       const numbering = numberingOf(section);
       if (!numbering.on) continue;
       const empty = !block.textContent?.trim();
-      const lines = textLines(block).map((l) => ({ top: (l.top - origin) / scale, height: (l.bottom - l.top) / scale }));
+      const columns = block.closest('.columns-node');
+      const lines = textLines(block).map((l) => ({ left: l.left, top: (l.top - origin) / scale, height: (l.bottom - l.top) / scale }));
       for (const line of lines) {
         const linePage = pageAt(line.top);
         // A trailing block pushed past the page surface (into the gap) is no line of
@@ -116,7 +121,7 @@
         page = linePage;
         last = section;
         if (count % numbering.interval === 0) {
-          out.push({ top: line.top + line.height / 2, label: String(count), section });
+          out.push({ top: line.top + line.height / 2, label: String(count), section, column: columns ? columnStart(columns, line.left, scale) : undefined });
         }
       }
     }

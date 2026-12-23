@@ -14,7 +14,7 @@ export function numberedBlocks(body: ParentNode): HTMLElement[] {
 }
 
 /** The lines a block renders, in screen px; `column` counts the boxes it is split into. */
-export function textLines(block: Element): { top: number; bottom: number; column: number }[] {
+export function textLines(block: Element): { top: number; bottom: number; left: number; column: number }[] {
   const range = document.createRange();
   range.selectNodeContents(block);
   let rects = Array.from(range.getClientRects()).filter((r) => r.height > 0);
@@ -29,7 +29,7 @@ export function textLines(block: Element): { top: number; bottom: number; column
   }
   if (!rects.length) {
     const r = block.getBoundingClientRect();
-    return r.height > 0 ? [{ top: r.top, bottom: r.bottom, column: 0 }] : [];
+    return r.height > 0 ? [{ top: r.top, bottom: r.bottom, left: r.left, column: 0 }] : [];
   }
   // One rect per run per line. A run shifted off the baseline (super/subscript, a
   // formula, a rotated char) still overlaps its line's span, so rects merge into one
@@ -37,7 +37,7 @@ export function textLines(block: Element): { top: number; bottom: number; column
   // A paragraph running over columns has a box in each: its lines go column by column.
   const boxes = Array.from(block.getClientRects());
   const columnOf = (r: DOMRect) => (boxes.length < 2 ? 0 : Math.max(0, boxes.findIndex((b) => r.left < b.right && r.right > b.left)));
-  const lines: { top: number; bottom: number; column: number }[] = [];
+  const lines: ReturnType<typeof textLines> = [];
   let column = -1;
   for (const { r, c } of rects.map((r) => ({ r, c: columnOf(r) })).sort((a, b) => a.c - b.c || a.r.top - b.r.top)) {
     const cur = c === column ? lines[lines.length - 1] : undefined;
@@ -46,9 +46,20 @@ export function textLines(block: Element): { top: number; bottom: number; column
     if (cur && overlap > Math.min(cur.bottom - cur.top, r.height) / 2) {
       cur.top = Math.min(cur.top, r.top);
       cur.bottom = Math.max(cur.bottom, r.bottom);
+      cur.left = Math.min(cur.left, r.left);
     } else {
-      lines.push({ top: r.top, bottom: r.bottom, column: c });
+      lines.push({ top: r.top, bottom: r.bottom, left: r.left, column: c });
     }
   }
   return lines;
+}
+
+/** Where the text column at a screen `x` begins in a section of columns: its distance from
+ *  the first one's left edge and the gap before it, in px of the page. 0 is the leftmost. */
+export function columnStart(section: Element, x: number, zoom: number): { left: number; gap: number } {
+  const s = getComputedStyle(section), n = parseInt(s.columnCount, 10) || 1, gap = parseFloat(s.columnGap) || 0;
+  const from = section.getBoundingClientRect().left / zoom + parseFloat(s.borderLeftWidth) + parseFloat(s.paddingLeft);
+  const step = (parseFloat(s.width) - (s.boxSizing === 'border-box' ? parseFloat(s.paddingLeft) + parseFloat(s.paddingRight) + parseFloat(s.borderLeftWidth) + parseFloat(s.borderRightWidth) : 0) + gap) / n;
+  const at = Math.max(0, Math.min(n - 1, Math.floor((x / zoom - from + gap / 2) / step)));
+  return { left: at * step, gap };
 }
