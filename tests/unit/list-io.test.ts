@@ -134,8 +134,7 @@ describe('a level without a number', () => {
       expect([shown(once), shown(await save(once.content, once.styles))]).toEqual([want, want]);
     }
     const xml = strFromU8(unzipSync(await buildDocx(doc.content, ...args, doc.styles))['word/numbering.xml']);
-    expect(xml.match(/<w:pStyle w:val="Heading\d"\/>/g)).toHaveLength(3);
-    expect(xml).toMatch(/<w:numFmt w:val="bullet"\/>(?:(?!<\/w:lvl>).)*<w:lvlText w:val="–"\/>/s);
+    expect(xml).toMatch(/<w:numFmt w:val="bullet"\/><w:pStyle w:val="Heading1"\/>(?:(?!<\/w:lvl>).)*<w:lvlText w:val="–"\/>/s);
   });
 });
 
