@@ -19,7 +19,7 @@ import { clipboardUi } from './clipboardUi.mjs';
 import { quickPartsUi } from './quickPartsUi.mjs';
 import { sweepValues } from './values.mjs';
 import { checkRasterPdf, checkRtfFormulaPicture, checkVectorBreaks, checkVectorDecor, checkVectorFrames, checkVectorNotes, checkVectorNumbers, checkVectorPage, checkVectorWidth, checkVectorZones } from './rasterPdf.mjs';
-import { checkColumnFill, checkColumnTables, checkSpanAcrossPages } from './columnFill.mjs';
+import { checkColumnFill, checkColumnPageBreak, checkColumnTables, checkSpanAcrossPages } from './columnFill.mjs';
 import { checkCaretReveal, checkScrollAnchor } from './caretReveal.mjs';
 import { fontFeaturesUi } from './fontFeaturesUi.mjs';
 import { listStartUi } from './listStartUi.mjs';
@@ -4434,6 +4434,7 @@ try {
     await page.reload({ waitUntil: 'load' });
     await page.waitForSelector('.tiptap');
     await checkColumnFill({ page, check });
+    await checkColumnPageBreak({ page, check });
     await page.goto(`http://localhost:${PORT}/`, { waitUntil: 'load' });
     await page.evaluate(() => localStorage.clear());
     await page.reload({ waitUntil: 'load' });

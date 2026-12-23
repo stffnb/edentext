@@ -629,6 +629,6 @@ export async function checkVectorBreaks({ page: tab, check }) {
     frame.remove();
     return { breaks, keeps, whole };
   }, html);
-  check(sheets === 4 && [...new Set(got.breaks)].join() === 'own,columns,later item', `the vector PDF starts a page where the page does, in columns and lists too (${JSON.stringify({ sheets, ...got })})`);
+  check(sheets === 5 && [...new Set(got.breaks)].join() === 'own,columns,second,later item', `the vector PDF starts a page where the page does, in columns and lists too (${JSON.stringify({ sheets, ...got })})`);
   check(got.keeps.join() === 'cell,heading,kept' && got.whole === 'avoid', `a heading and a block set to keep with the next do so in the vector PDF (${JSON.stringify(got)})`);
 }
