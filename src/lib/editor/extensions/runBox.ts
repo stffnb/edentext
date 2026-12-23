@@ -94,8 +94,9 @@ function attrsOf(b: Box, open: boolean, close: boolean): Record<string, string> 
     // Plain black is an automatic line, which the allBlack theme draws light (editor.css).
     if (b.border.endsWith(' #000000')) cls.push('rb-auto-border');
     // Adjacent pieces in one box draw it as one, as LibreOffice merges a run's borders.
-    if (!open) style.push('border-inline-start:none', 'padding-inline-start:0');
-    if (!close) style.push('border-inline-end:none', 'padding-inline-end:0');
+    // By width: Chromium writes two sides of `none` out as CSS it does not read back (print).
+    if (!open) style.push('border-inline-start-width:0', 'padding-inline-start:0');
+    if (!close) style.push('border-inline-end-width:0', 'padding-inline-end:0');
   }
   if (b.bg) { style.push(`background-color:${b.bg}`); cls.push(inkClass(b.bg)); }
   if ([b.under, b.strike].some((l) => l && normalizeColor(l.color) === '#000000')) cls.push('rb-auto-line');

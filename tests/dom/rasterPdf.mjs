@@ -293,7 +293,7 @@ async function checkVectorLooks({ page: tab, check }) {
           if (c.textDecorationLine !== 'none') look.push(`${c.textDecorationLine} ${c.textDecorationStyle} ${c.textDecorationColor}`);
           // A field's faint shading is the screen's alone.
           if (!/^rgba\(0, 0, 0, 0/.test(c.backgroundColor)) look.push(c.backgroundColor);
-          if (parseFloat(c.borderTopWidth)) look.push(`box ${c.borderTopColor}`);
+          if (parseFloat(c.borderTopWidth)) look.push(`box ${c.borderTopColor} ${[c.borderLeftWidth, c.borderRightWidth].map((w) => (parseFloat(w) ? 'side' : 'open')).join(' ')}`);
         }
         const key = look.join(' / '), last = out[out.length - 1];
         const r = p.ownerDocument.createRange();
