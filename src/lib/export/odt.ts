@@ -4082,6 +4082,9 @@ function collectListLevelProps(node: TiptapNode, result: ListLevelProps[][]): vo
 function rewriteListLevels(body: string, levels: ListLevelProps[]): string {
   const bump = (cm: number) => (_m: string, attr: string, v: string) =>
     `${attr}="${(parseFloat(v) + cm).toFixed(3)}cm"`;
+  // The defaults hang a label out by its depth, which suits their own margins only: over a
+  // moved level it would stand at the page margin, whatever the depth.
+  const moved = levels.some((l) => l?.indent);
   // The editor nests the levels, so a level's margin grows by every indent above it too.
   return body.replace(/<text:list-level-style-[a-z]+[\s\S]*?(?=<text:list-level-style-|$)/g, (lvl) => {
     const n = parseInt(/text:level="(\d+)"/.exec(lvl)?.[1] ?? '', 10);
@@ -4095,7 +4098,8 @@ function rewriteListLevels(body: string, levels: ListLevelProps[]): string {
     let out = own?.right
       ? shifted.replace('<style:list-level-properties ', '<style:list-level-properties fo:text-align="end" ')
       : shifted;
-    if (own?.hanging != null) out = out.replace(/fo:text-indent="[^"]*"/, `fo:text-indent="${-own.hanging}cm"`);
+    const hang = own?.hanging ?? (moved ? 0.635 : null);
+    if (hang != null) out = out.replace(/fo:text-indent="[^"]*"/, `fo:text-indent="${-hang}cm"`);
     if (own?.suffix) out = out.replace(/text:label-followed-by="[^"]*"/, `text:label-followed-by="${own.suffix}"`);
     return out;
   });
