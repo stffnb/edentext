@@ -216,3 +216,8 @@ export function cellMarginsCm(els: (Element | null)[]): (number | null)[] {
     return null;
   });
 }
+
+/** The margins a cell has over its table's (even those the table states itself), by side:
+ *  its own, else the last area's that has one, else its style's w:tcMar. */
+export const cellOwnMargins = (own: Element | null, areas: CondArea[], style: Element | null): (number | null)[] =>
+  cellMarginsCm([own, ...areas.map((a) => fc(fc(a.el, 'tcPr'), 'tcMar')).reverse(), style]);

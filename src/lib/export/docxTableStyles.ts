@@ -5,7 +5,7 @@
 // style does not. A table whose cells would not read back the same keeps all it states.
 
 import {
-  cellBorderSide, cellMarginsCm, cellVAlign, condAreasFor, condFill, docxBorderAttr, docxLookFlags, fc, shadingFill, sideEl,
+  cellBorderSide, cellMarginsCm, cellOwnMargins, cellVAlign, condAreasFor, condFill, docxBorderAttr, docxLookFlags, fc, shadingFill, sideEl,
   type CellSide, type CondArea, type GridBox,
 } from '../import/docxTableAreas';
 import { applyTabs, DocxStyles, mergeRunProps, parseRunProps, readSpacing, W, wVal, type ParaSpacing, type RunProps } from '../import/docxStyles';
@@ -422,7 +422,7 @@ class Linker {
     }
   }
 
-  private cell(part: Part, tcPr: Tag | undefined, styleId: string, tableEls: Element[], table: GridBox, areas: CondArea[], box: GridBox, covered: boolean, edits: Edit[]): void {
+  private cell(part: Part, tcPr: Tag | undefined, styleId: string, tableEls: Element[], table: GridBox, areas: CondArea[], box: GridBox, margins: number[], covered: boolean, edits: Edit[]): void {
     const props = propsOf(textOf(part, tcPr));
     const own = (name: string) => props.find((p) => p.name === `w:${name}`)?.xml ?? '';
     const linked = (el: Element | null, from: Element | null) => !themeAttrs(attrXml(el)) || themeAttrs(attrXml(el)) === themeAttrs(attrXml(from));
@@ -449,6 +449,15 @@ class Linker {
     if (covered) { /* said by the cell its merge begins in */ }
     else if (cellVAlign(vAlign, [], null) !== stands) { if (!vAlign) place(props, 'vAlign', '<w:vAlign w:val="top"/>', TCPR_ORDER); }
     else if (vAlign && stands) props.splice(props.findIndex((p) => p.name === 'w:vAlign'), 1);
+    const ownMar = this.el(part, own('tcMar')), styleMar = this.styles.tableCellProp(styleId, 'tcMar');
+    const givesMar = cellOwnMargins(null, areas, styleMar);
+    if (!covered && givesMar.some((v) => v != null)) {
+      const target = cellMarginsCm([ownMar]).map((v, i) => v ?? margins[i]), at = props.findIndex((p) => p.name === 'w:tcMar');
+      if (target.some((v, i) => Math.abs(v - (givesMar[i] ?? margins[i])) > 0.005)) {
+        const [top, right, bottom, left] = target.map((v) => Math.round(v / 2.54 * 1440));
+        place(props, 'tcMar', `<w:tcMar>${Object.entries({ top, left, bottom, right }).map(([n, w]) => `<w:${n} w:w="${w}" w:type="dxa"/>`).join('')}</w:tcMar>`, TCPR_ORDER);
+      } else if (at >= 0) props.splice(at, 1);
+    }
     const now = wrap('w:tcPr', props);
     if (tcPr && now !== textOf(part, tcPr)) edits.push({ start: tcPr.start, end: tcPr.end, text: now });
   }
@@ -492,6 +501,8 @@ class Linker {
       return { cells, lead: num(trPr, 'gridBefore'), end: col, after: num(trPr, 'gridAfter') };
     });
     const cols = kid(t, 'w:tblGrid')?.kids.filter((k) => k.name === 'w:gridCol').length || Math.max(1, ...rows.map((r) => r.end + r.after));
+    const direct = cellMarginsCm([fc(el, 'tblCellMar')]), given = cellMarginsCm([styles.tableCellMar(styleId)]);
+    const margins = direct.map((v, i) => v ?? given[i] ?? 0);
     const above = new Map<number, { box: GridBox; areas: CondArea[] }>();
     rows.forEach((r, row) => {
       for (const c of r.cells) {
@@ -503,7 +514,7 @@ class Linker {
           at = { box, areas: conds.size ? condAreasFor(conds, flags, band, box, rows.length, cols) : [] };
         }
         above.set(c.col, at);
-        this.cell(part, c.tcPr, styleId, tableEls, { row: 0, col: r.lead, rowEnd: rows.length, colEnd: r.end }, at.areas, at.box, c.merge === 'continue', edits);
+        this.cell(part, c.tcPr, styleId, tableEls, { row: 0, col: r.lead, rowEnd: rows.length, colEnd: r.end }, at.areas, at.box, margins, c.merge === 'continue', edits);
         if (c.merge !== 'continue') this.text(part, c.tc.kids.filter((k) => k.name !== 'w:tcPr'), this.view(styleId, at.areas), edits);
       }
     });

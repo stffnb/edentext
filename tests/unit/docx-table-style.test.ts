@@ -102,22 +102,25 @@ describe('the table style of an opened DOCX table', () => {
     expect(after).toEqual(before);
   });
 
-  it('sets the text in the height of its cells, by its areas and the style it is based on', async () => {
-    const at = (v: string) => `<w:vAlign w:val="${v}"/>`;
-    const styles = STYLES.replace('</w:tblPr></w:style><w:style w:type="table" w:customStyle="1"', `</w:tblPr><w:tcPr>${at('bottom')}</w:tcPr></w:style><w:style w:type="table" w:customStyle="1"`)
-      .replace('4F81BD" w:themeFill="accent1"/>', (m) => m + at('center'));
+  it('sets the text in its cells and their margins, by its areas and the style it is based on', async () => {
+    const at = (v: string) => `<w:vAlign w:val="${v}"/>`, mar = (tag: string, side: string, w: number) => `<w:${tag}><w:${side} w:w="${w}" w:type="dxa"/></w:${tag}>`;
+    const styles = STYLES.replace('</w:tblPr></w:style><w:style w:type="table" w:customStyle="1"', `</w:tblPr><w:tcPr>${mar('tcMar', 'left', 300)}${at('bottom')}</w:tcPr></w:style><w:style w:type="table" w:customStyle="1"`)
+      .replace('4F81BD" w:themeFill="accent1"/>', (m) => m + mar('tcMar', 'top', 200) + at('center'));
     // The first cell states the top, the third the bottom itself.
     let n = 0;
-    const own = table(4, 3, 2400).replace(/<\/w:tcPr>/g, (m) => (++n === 1 ? at('top') : n === 3 ? at('bottom') : '') + m);
-    const file = docxOf(`${own}<w:p/><w:sectPr/>`, { styles });
-    const read = (e: Editor) => { const out: unknown[] = []; e.state.doc.descendants((c) => { if (c.type.name === 'tableCell') out.push(c.attrs.verticalAlign ?? 'top'); }); return out; };
+    const own = table(4, 3, 2400).replace(/<\/w:tcPr>/g, (m) => (++n === 1 ? at('top') : n === 3 ? mar('tcMar', 'left', 600) + at('bottom') : '') + m);
+    // Those come before what the second table states itself.
+    const file = docxOf(`${own}<w:p/>${table(2, 2, 2400).replace('<w:tblLook', `${mar('tblCellMar', 'left', 0)}<w:tblLook`)}<w:p/><w:sectPr/>`, { styles });
+    const read = (e: Editor) => { const out: unknown[] = []; e.state.doc.descendants((c) => { if (c.type.name === 'tableCell') out.push([c.attrs.verticalAlign ?? 'top', c.attrs.cellPadding?.join() ?? '']); }); return out; };
     let first: unknown[] = [], after: unknown[] = [], again: unknown[] = [];
     const saved = await openAndSave(file, 'docx', (e) => { first = read(e); });
-    expect(first).toEqual(['top', 'middle', 'bottom', ...Array(9).fill('bottom')]);
+    expect(first).toEqual([['top', '0.35,0.19,0,0.53'], ['middle', '0.35,0.19,0,0.53'], ['bottom', '0.35,0.19,0,1.06'], ...Array(9).fill(['bottom', '0,0.19,0,0.53']),
+      ...Array(2).fill(['middle', '0.35,0.19,0,0.53']), ...Array(2).fill(['bottom', '0,0.19,0,0.53'])]);
     expect(part(saved.files).match(/<w:vAlign[^>]*>/g)).toEqual([at('top'), at('bottom')]);
+    expect([count(part(saved.files), 'tcMar'), count(part(saved.files), 'tblCellMar')]).toEqual([1, 1]);
     const edited = await openAndSave(saved.bytes, 'docx', (e) => {
       expect(read(e)).toEqual(first);
-      cells(e, 1, 0, 1, 1); e.commands.setCellAttribute('verticalAlign', null);
+      cells(e, 1, 0, 1, 1); e.commands.setCellAttribute('verticalAlign', null); e.commands.setCellAttribute('cellPadding', null);
       caret(e, 0, 0); e.commands.addRowBefore();
       after = read(e);
     });

@@ -9,7 +9,7 @@ import en from '../i18n/locales/en';
 import { readDocxSect } from '../storage/docxSection';
 import { DOCX_CARRIED_ATTRS, DOCX_CARRIED_SETTINGS, DOCX_COMPAT_MODELLED, WORD_COMPAT_URI, carriedFontsXml, carriedSettingsXml, compatModeEntry, orderedCompat } from '../storage/docxCompat';
 import { DocxStyles, fixedLabel, parseRunProps, mergeRunProps, runFill, readNumPr, readSpacing, readTabStops, applyTabs, toggle as onOff, wordFmtChar, wVal, W, R, WP, A, B, WPS, WPG, MC, VML, O, W10, PKG_REL, IMPORT_NS, type RunProps, type ParaSpacing } from './docxStyles';
-import { cellBorderSide, cellMarginsCm, cellVAlign, condAreasFor, condFill, docxBorderAttr, docxBorderLine, docxLookFlags, hexColor, shadingFill, vMergeRows, type CellSide, type CondArea, type GridBox } from './docxTableAreas';
+import { cellBorderSide, cellMarginsCm, cellOwnMargins, cellVAlign, condAreasFor, condFill, docxBorderAttr, docxBorderLine, docxLookFlags, hexColor, shadingFill, vMergeRows, type CellSide, type CondArea, type GridBox } from './docxTableAreas';
 import { ASIAN_SCRIPT_RE, COMPLEX_SCRIPT_RE, dominantScript } from '../utils/script';
 import { AUTO_COLOR } from '../utils/color';
 import { W14 } from '../utils/w14Effects';
@@ -5624,6 +5624,7 @@ function buildTable(tbl: Element, ctx: Ctx): Node | null {
   // rows a band leaves alone); the table's own w:tblPr/w:shd LibreOffice does not draw.
   const styleShd = ctx.styles.tableCellProp(styleId, 'shd');
   const styleFill = shadingFill(styleShd);
+  const styleTcMar = ctx.styles.tableCellProp(styleId, 'tcMar');
   const styleVAlign = ctx.styles.tableCellProp(styleId, 'vAlign');
   const flags = docxLookFlags(fc(tbl, 'tblPr'));
   // The text formatting of the style and its areas, per set of areas a cell lies in.
@@ -5685,7 +5686,7 @@ function buildTable(tbl: Element, ctx: Ctx): Node | null {
       const bg = ownShd ? shadingFill(ownShd) : condFill(areas, styleFill);
       // A bold region renders bold by default (CSS): only an explicitly normal run gets
       // fontWeight:normal. The header shade does too, but there every run not bold does.
-      const ownSides = cellMarginsCm([fc(tcPr, 'tcMar')]);
+      const ownSides = cellOwnMargins(fc(tcPr, 'tcMar'), areas, styleTcMar);
       const spanTwip = useWeights?.slice(col, col + colspan).reduce((a, b) => a + b, 0);
       const outerCellCm = ctx.cellWidthCm;
       const outerShade = ctx.shadeBold;
@@ -5710,7 +5711,7 @@ function buildTable(tbl: Element, ctx: Ctx): Node | null {
       const flowEl = fc(tcPr, 'textDirection');
       const flow = flowEl ? wVal(flowEl) : null;
       if (flow === 'btLr' || flow === 'tbRl' || flow === 'tbRlV') attrs.textFlow = flow === 'btLr' ? 'btLr' : 'tbRl';
-      // The cell's own margins (w:tcMar), kept only where they differ from the table's.
+      // The cell's margins (w:tcMar, the style's too), kept only where they differ from the table's.
       const ownPad = cellPaddingAttr(ownSides, padBase);
       if (ownPad) attrs.cellPadding = ownPad;
       // Per side: the table's borders, then each conditional area over them, then the
