@@ -68,7 +68,7 @@ describe('spacing at the start of a page', () => {
     const on = await buildOdt(doc, ...args);
     expect(strFromU8(unzipSync(on)['settings.xml'] ?? new Uint8Array())).not.toContain('AddParaTableSpacingAtStart');
     expect(importOdt(on).spacingAtPageStart).toBe(true);
-    expect(importDocx(await buildDocx(doc, ...args)).spacingAtPageStart).toBe(true);
+    expect(importDocx(await buildDocx(doc, ...args)).spacingAtPageStart).toBe('sections');
   });
 
   it('rides both formats when it is off', async () => {

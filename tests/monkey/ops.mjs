@@ -304,7 +304,7 @@ export function monkeyOn(page) {
   // The file the app saved, read back by the app's importer against the editor's document
   // (its paragraphs joined across a column or page merged, as the export merges them).
   const roundTrip = (bytes, ext) => ed(async ({ b64, ext }) => {
-    const [{ importOdt }, { importDocx }, { mergeJoinedParagraphsJson }, { normalize, firstDiff, smallestStrut, stripFontHoist, unhoist, stripBoxGrowth, stripBreakSpace, odtEffectFallback }, hfStore, { effectiveListLevel, defaultLevelBullet }, { withRenderedBoxHeights }] = await Promise.all([
+    const [{ importOdt }, { importDocx }, { mergeJoinedParagraphsJson }, { normalize, firstDiff, smallestStrut, stripFontHoist, unhoist, stripBoxGrowth, odtEffectFallback }, hfStore, { effectiveListLevel, defaultLevelBullet }, { withRenderedBoxHeights }] = await Promise.all([
       import('/src/lib/import/odt.ts'), import('/src/lib/import/docx.ts'), import('/src/lib/export/odt.ts'), import('/tests/normalize.ts'),
       import('/src/lib/storage/headerFooter.ts'), import('/src/lib/styles/listStyles.ts'), import('/src/lib/editor/extensions/textBox.ts')]);
     const bin = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
@@ -469,7 +469,7 @@ export function monkeyOn(page) {
     // ODT reads text at its paragraph's own size without a mark (import/odt.ts runDefaults),
     // text the editor holds at its block's size marked (a caret typing with the mark): one
     // look, compared with the block's font spelled out on its runs (unhoist).
-    const flat = (n) => stripFontHoist(normalize(lookless(ext === 'docx' ? cellTail(stripBreakSpace(stripBoxGrowth(flatLists(n)))) : unhoist(n))));
+    const flat = (n) => stripFontHoist(normalize(lookless(ext === 'docx' ? cellTail(stripBoxGrowth(flatLists(n))) : unhoist(n))));
     // The zones the app holds (its own storage is what it exports from) against the ones
     // the file gives back — a zone is no part of the document compared above.
     const { loadHfDoc, loadExtraHfSections, loadDifferentFirstPage, loadDifferentOddEven, hfIsEmpty, EMPTY_HF_SET } = hfStore;

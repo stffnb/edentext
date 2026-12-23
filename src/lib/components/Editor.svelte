@@ -73,7 +73,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
   import { applyMarginVars, cmToPx, PX_PER_CM, DEFAULT_MARGINS, type PageMargins } from '../storage/pageMargins';
   import { DEFAULT_TAB_INTERVAL_CM } from '../storage/tabInterval';
   import { type Orientation } from '../storage/pageOrientation';
-  import { type SpacingModel } from '../storage/spacingModel';
+  import { type SpacingAtPageStart, type SpacingModel } from '../storage/spacingModel';
   import { NO_LANGUAGE, cjkDocFont, tagForLanguage } from '../storage/documentLanguage';
   import { DEFAULT_PAGE_NUMBERING, isLeftPage, printedPageNumber, sectionAtTop, type PageNumbering } from '../storage/pageNumbering';
   import { applyNoteVars } from '../storage/noteSettings';
@@ -119,7 +119,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
     /** The stored document was given up at startup; the editor starts empty. */
     onDocumentLost?: () => void;
     onSectionsRemoved?: (sections: number[]) => Step[];
-    showFormattingMarks?: boolean; showFieldShading?: boolean; showPageLabels?: boolean; showRuler?: boolean; pageMargins?: PageMargins; orientation?: Orientation; pageFormat?: PageFormat; tabIntervalCm?: number; spacingModel?: SpacingModel; spacingAtPageStart?: boolean;
+    showFormattingMarks?: boolean; showFieldShading?: boolean; showPageLabels?: boolean; showRuler?: boolean; pageMargins?: PageMargins; orientation?: Orientation; pageFormat?: PageFormat; tabIntervalCm?: number; spacingModel?: SpacingModel; spacingAtPageStart?: SpacingAtPageStart;
     /** Two panes onto this document, scrolled on their own (Word's View ▸ Split). */
     splitView?: boolean;
     /** How many pages sit side by side (LibreOffice's View layout ▸ Columns); 1 = off. */
@@ -580,7 +580,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
     s.setProperty('--pb-section-valign', sectionVAligns);
     s.setProperty('--pb-section-rtl', sectionRtl || 'x');
     s.setProperty('--pb-section-inset', sectionInset);
-    s.setProperty('--pb-space-at-page-start', spacingAtPageStart ? '1' : '0');
+    s.setProperty('--pb-space-at-page-start', spacingAtPageStart === 'sections' ? 's' : spacingAtPageStart ? '1' : '0');
     s.setProperty('--pb-section-mirror', sectionMirror);
     s.setProperty('--pb-section-page', sectionPaper.map((p) => p.h).join(','));
     s.setProperty('--pb-section-page-w', sectionPaper.map((p) => p.w).join(','));

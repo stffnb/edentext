@@ -1307,6 +1307,7 @@ try {
     await page.evaluate((d) => {
       localStorage.setItem('edentext-doc', JSON.stringify(d));
       localStorage.setItem('edentext-spacing-model', 'max');
+      localStorage.removeItem('edentext-spacing-at-page-start'); // a DOCX opened before leaves its own
     }, { type: 'doc', content: [{ type: 'paragraph', attrs: { spaceAfter: 6 }, content: [words('first page')] },
       { type: 'paragraph', attrs: { breakBefore: 'page', spaceBefore: 24 }, content: [words('spaced page')] }] });
     await page.reload({ waitUntil: 'load' });

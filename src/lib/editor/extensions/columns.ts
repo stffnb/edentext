@@ -8,6 +8,7 @@ import { REBUILDING } from './trackChanges';
 import { emphasisReach } from './emphasisMarks';
 import { carryPos } from '../shownChange';
 import { drawnZoom } from '../../utils/zoom';
+import { sectionOpenerEl } from '../../utils/sectionOpener';
 import { columnWidthsAttr } from '../../utils/columnWidths';
 
 // A multi-column (newspaper) section: content flows through balanced CSS columns.
@@ -203,6 +204,28 @@ export function opensPage(block: Element | null | undefined): boolean {
     else return false;
   }
   return false;
+}
+
+/** A rendered section's column setup, null for any other block. */
+export const columnSetup = (el: Element | null): string | null => (el?.classList.contains('columns-node')
+  ? ['columns', 'columnGap', 'columnSep', 'columnWidths'].map((k) => (el as HTMLElement).dataset[k] ?? '').join('|') : null);
+
+// Whether `block` begins a section of the file, where Word 2013's layout keeps the space above
+// a page break: it opens one (sectionOpener.ts), or the columns change above it.
+export function startsSection(block: HTMLElement): boolean {
+  const root = block.closest('.tiptap');
+  const before = (el: Element) => {
+    let prev = el.previousElementSibling;
+    while (prev?.matches('.ProseMirror-widget, [data-page-break-spacer]')) prev = prev.previousElementSibling;
+    return prev;
+  };
+  let top: HTMLElement = block;
+  while (top.parentElement && top.parentElement !== root) {
+    if (before(top)) return false;
+    top = top.parentElement;
+  }
+  const prev = before(top);
+  return !prev || sectionOpenerEl(top) !== null || columnSetup(prev) !== columnSetup(top);
 }
 
 function childArray(n: PMNode): PMNode[] {

@@ -9,14 +9,13 @@ import { buildOdt } from '../src/lib/export/odt';
 import { importOdt } from '../src/lib/import/odt';
 import { buildDocx } from '../src/lib/export/docx';
 import { importDocx } from '../src/lib/import/docx';
-import { normalize, leftoverSentinels, doubleDrawingIds, firstDiff, smallestStrut, stripFontHoist, stripBoxGrowth, stripBreakSpace, odtEffectFallback, effectRuns, stripPlainCellFormat, stripShapeGrowth } from './normalize';
+import { normalize, leftoverSentinels, doubleDrawingIds, firstDiff, smallestStrut, stripFontHoist, stripBoxGrowth, odtEffectFallback, effectRuns, stripPlainCellFormat, stripShapeGrowth } from './normalize';
 import { mulberry32 } from './fuzzDoc';
 import { genCase, exportArgs, expectedOptions, declaredEmpty, unhidden, importedOptions, diffLoose, omit, DOCX_LOSSY, docWideOddEven, ownSize,
   odtLinks, relink, odtOpeners, pageOpeners, docxOpenerStarts, openerStarts } from './fuzzOptions';
 import { hasXmllint, validateOdt, validateDocx } from './schemaValidate';
 import { getSchema } from '@tiptap/core';
 import { extensions } from '../src/lib/editor/extensions';
-import { resolveStyle } from '../src/lib/styles/styleSheet';
 
 // The document as the editor holds it, every attr at its schema default spelled out:
 // what a save exports, where the importers leave defaults out (normalize drops both).
@@ -74,14 +73,14 @@ describe('fuzz round-trip: editor → buildOdt → importOdt', () => {
       expect.soft(leftoverSentinels(docx), `seed ${seed}: DOCX sentinels`).toEqual([]);
       expect.soft(doubleDrawingIds(docx), `seed ${seed}: DOCX drawing ids`).toEqual([]);
       const res = importDocx(docx);
-      const styleBreaks = (name: string) => resolveStyle(opts.styles, name).para.pageBreakBefore === true;
       // where the two start a section's page is held against each format's own rule
-      const diff = firstDiff(pageOpeners(stripPlainCellFormat(stripBreakSpace(stripBoxGrowth(stripColwidth(stripFontHoist(normalize(noChapterlessRows(unhidden(viaOdt)))))), styleBreaks))),
-        pageOpeners(stripBreakSpace(stripBoxGrowth(stripColwidth(stripFontHoist(odtEffectFallback(normalize(res.content))))), styleBreaks)));
+      const diff = firstDiff(pageOpeners(stripPlainCellFormat(stripBoxGrowth(stripColwidth(stripFontHoist(normalize(noChapterlessRows(unhidden(viaOdt)))))))),
+        pageOpeners(stripBoxGrowth(stripColwidth(stripFontHoist(odtEffectFallback(normalize(res.content)))))));
       expect.soft(diff, `seed ${seed}: ODT vs DOCX import`).toBeNull();
       expect.soft(openerStarts(res.content), `seed ${seed}: DOCX section starts`).toEqual(docxOpenerStarts(doc, opts));
       expect.soft(firstDiff(effectRuns(normalize(doc)), effectRuns(normalize(res.content))), `seed ${seed}: DOCX text effects`).toBeNull();
-      const optDiff = diffLoose(relink(docWideOddEven(omit(declaredEmpty(expectedOptions(opts), doc, 'docx'), DOCX_LOSSY))),
+      // DOCX is written in Word 2013's layout, which keeps the space at section starts alone.
+      const optDiff = diffLoose(relink(docWideOddEven(omit(declaredEmpty({ ...expectedOptions(opts), spacingAtPageStart: opts.spacingAtPageStart && 'sections' }, doc, 'docx'), DOCX_LOSSY))),
         omit(importedOptions(res, opts), DOCX_LOSSY));
       expect.soft(optDiff, `seed ${seed}: DOCX options`).toBeNull();
     }
