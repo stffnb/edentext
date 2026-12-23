@@ -649,6 +649,7 @@ export async function checkVectorDecor({ page: tab, check }) {
 
 // The vector PDF's headers and footers of more than one plain line are drawn as on the page, a
 // page number apart as a margin box; tabs in the text, a cell and a text box stand at their stops.
+// The fonts arrive after the first layout; Linux's stand-in for them has other widths.
 export async function checkVectorZones({ page: tab, check }) {
   await tab.evaluate(() => {
     const text = (s, ...marks) => ({ type: 'text', text: s, marks: marks.map((type) => ({ type })) }), number = { type: 'pageNumber' };
@@ -666,9 +667,12 @@ export async function checkVectorZones({ page: tab, check }) {
     localStorage.clear();
     for (const [k, v] of Object.entries(store)) localStorage.setItem(k, JSON.stringify(v));
   });
+  const fonts = /\.(ttf|woff2)$/, late = async (route) => { await new Promise((r) => setTimeout(r, 1500)); await route.continue(); };
+  await tab.route(fonts, late);
   await tab.reload({ waitUntil: 'load' });
   await tab.waitForSelector('.tiptap');
   await settle(tab, true);
+  await tab.unroute(fonts, late);
   const html = await vectorHtml(tab);
   const got = await tab.evaluate(async (html) => {
     const words = (root, from, zoom) => {
