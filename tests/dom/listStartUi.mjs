@@ -54,7 +54,8 @@ export async function listStartUi(page, check) {
 }
 
 // The label is generated content, so its place is read off the ink: red in a screenshot of its
-// line (the text is a word the spelling check draws no red line under).
+// line, the text itself unpainted, as Linux smooths black letters with red and blue edges.
+// The text is a word the spelling check draws no red line under.
 async function listLabels(page, check) {
   const LTR = [['left'], ['center'], ['right'], ['justify'], [null, 'Title'], ['left', 'Title']];
   const RTL = [['right'], ['center'], ['left']];
@@ -62,7 +63,7 @@ async function listLabels(page, check) {
   const shapes = [['orderedList', {}], ['bulletList', {}], ['orderedList', { markerAlign: 'right', listStyleType: 'upper-roman' }]];
   await page.evaluate((doc) => document.querySelector('.tiptap').editor.commands.setContent(doc), { type: 'doc', content: shapes.flatMap(([type, attrs]) =>
     [LTR.map(item(null)), RTL.map(item('rtl'))].map((content) => ({ type, attrs, content }))) });
-  const red = await page.addStyleTag({ content: '.paper .tiptap li > p::before { color: #f00 !important; }' });
+  const red = await page.addStyleTag({ content: '.paper .tiptap li > p, .paper .tiptap li > p * { color: transparent !important; } .paper .tiptap li > p::before { color: #f00 !important; }' });
   await settle(page, true);
   const rows = page.locator('.tiptap-host .tiptap li > p');
   const gaps = [];
