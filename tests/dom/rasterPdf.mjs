@@ -600,12 +600,12 @@ export async function checkVectorWidth({ page: tab, check }) {
     await doc.fonts.ready;
     const edge = (q) => { const e = doc.querySelector(q); return e && Math.round(e.getBoundingClientRect().right); };
     const gone = doc.querySelector('.pm-deletion'), inner = doc.querySelector('[data-textbox]');
-    const out = { table: edge('.tiptap table'), frame: edge('.print-frame'), line: gone && frame.contentWindow.getComputedStyle(gone).textDecorationLine, above: inner?.previousElementSibling.getBoundingClientRect().height };
+    const out = { table: edge('.tiptap table'), frame: edge('.print-frame'), line: gone && frame.contentWindow.getComputedStyle(gone).textDecorationLine, extra: inner && Math.round(inner.closest('p').getBoundingClientRect().height - inner.getBoundingClientRect().height) };
     frame.remove();
     return out;
   }, html);
   check(got.table && got.table <= 794 && got.frame && got.frame <= 795, `the vector PDF keeps tables and pictures within the page (${JSON.stringify(got)})`);
-  check(got.line === 'line-through' && got.above === 0, `the vector PDF strikes deleted text and gives a box alone in its paragraph no second line (${JSON.stringify(got)})`);
+  check(got.line === 'line-through' && got.extra >= 0 && got.extra < 10, `the vector PDF strikes deleted text and gives a box alone in its paragraph no second line (${JSON.stringify(got)})`);
 }
 
 // Where the vector PDF's print page starts a page or keeps blocks together, as the page does:
