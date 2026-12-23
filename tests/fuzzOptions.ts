@@ -7,7 +7,7 @@ import { builtinStyleSheet, resolveStyle, type StyleSheet, type Style, type Para
 import { DEFAULT_OUTLINE_LEVEL, MAX_OUTLINE_LEVELS, type OutlineNumbering } from '../src/lib/styles/outlineNumbering';
 import { EMPTY_HF_SET, HF_DISTANCE_CM, linkZones, type HfSet, type HfDoc } from '../src/lib/storage/headerFooter';
 import { DEFAULT_NOTE_SETTINGS, type NoteSettings } from '../src/lib/storage/noteSettings';
-import { EMPTY_PAGE_DECOR, type PageDecor } from '../src/lib/storage/pageDecor';
+import { EMPTY_PAGE_DECOR, readBorder, type BorderSides, type PageDecor } from '../src/lib/storage/pageDecor';
 import { DEFAULT_LINE_NUMBERING, type LineNumbering } from '../src/lib/storage/lineNumbering';
 import { DEFAULT_PAGE_NUMBERING, type PageNumbering } from '../src/lib/storage/pageNumbering';
 import { EMPTY_DOC_PROPERTIES, type DocProperties } from '../src/lib/storage/docProperties';
@@ -233,6 +233,11 @@ function genOptions(r: Rng, sheet: StyleSheet, nSections: number, carrier: boole
   if (maybe(r, 0.15)) {
     const widthPt = pick(r, [0.5, 1, 2.25]);
     decor.border = { widthPt, color: '#0046a0', paddingCm: pick(r, [0.05, 0.2, 0.5]), ...(widthPt === 2.25 ? { line: pick(r, ['double', 'dotted'] as const) } : {}) };
+    // Sides of their own: from the feature stream too.
+    if (maybe(f, 0.5)) {
+      const own = [0, 1, 2, 3].map(() => (maybe(f, 0.5) ? { widthPt: pick(f, [0.5, 1, 3]), color: pick(f, ['#0046a0', '#c00000']) } : null)) as BorderSides;
+      if (own.some(Boolean)) decor.border = readBorder({ ...decor.border, sides: own });
+    }
   }
   if (maybe(r, 0.15)) {
     decor.watermark = { text: pick(r, ['ENTWURF', 'DRAFT & <x>']), font: 'Liberation Sans',

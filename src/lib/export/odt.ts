@@ -23,7 +23,7 @@ import { isUserField, undeclaredConditionVars, userFieldAsForeign, userFieldDecl
 import { mergeFieldAsForeign } from '../editor/extensions/mergeField';
 import { EMPTY_DOC_PROPERTIES, customPropsOdf, keywordList, type DocProperties } from '../storage/docProperties';
 import { DEFAULT_PAGE_NUMBERING, type PageNumbering } from '../storage/pageNumbering';
-import { borderOn, borderPaddings, EMPTY_PAGE_DECOR, pictureMarkSize, watermarkSize, type PageBorder, type PageDecor, type PageMark, type PictureMark, type Watermark } from '../storage/pageDecor';
+import { borderOn, borderPaddings, borderSides, EMPTY_PAGE_DECOR, pictureMarkSize, watermarkSize, type BorderSide, type PageBorder, type PageDecor, type PageMark, type PictureMark, type Watermark } from '../storage/pageDecor';
 import { documentMarks, markOf, type MarkKind } from '../storage/pageMarks';
 import { asPageFieldFormat, pageFieldNumber } from '../utils/pageFieldFormat';
 import { FOLD_MARK_MM, PUNCH_MARK_MM, MARK_START_MM, FOLD_MARK_LEN_MM, PUNCH_MARK_LEN_MM, FOLD_MARK_NAME } from '../storage/foldMarks';
@@ -8286,23 +8286,31 @@ function masterPageXml(name: string, layoutName: string, set: HfSet, zoneXmlOf: 
 // margin or zone nearer the edge than the border pushes it out, the text keeping its place.
 function placePageBorder(props: string, border: PageBorder, mirrored: boolean): { props: string; border: string } {
   const round3 = (v: number) => Math.round(v * 1000) / 1000;
-  const width = (border.widthPt * 2.54) / 72, byEdge = border.from === 'page';
-  const own = borderPaddings(border), [top, right, bottom, left] = own;
+  const byEdge = border.from === 'page', own = borderPaddings(border), lines = borderSides(border);
+  const NAMES = ['top', 'right', 'bottom', 'left'];
+  const width = (side: string) => ((lines[NAMES.indexOf(side)]?.widthPt ?? 0) * 2.54) / 72;
   const margin = (side: string) => Number(new RegExp(`fo:margin-${side}="([\\d.]+)cm"`).exec(props)?.[1] ?? 0);
   // LibreOffice swaps mirrored margins on left pages but not the paddings (probed), so
   // there both sides share the padding of the narrower one, and the smaller of two paddings.
+  // A side without a line has none, unless mirrored: then it takes as much room as the other.
   const near = (side: string) => (mirrored && (side === 'left' || side === 'right') ? Math.min(margin('left'), margin('right')) : margin(side));
-  const shared = byEdge ? Math.max(left, right) : Math.min(left, right);
-  const gaps: Record<string, number> = { top, bottom, left: mirrored ? shared : left, right: mirrored ? shared : right };
-  const padding = (side: string) => (byEdge ? Math.max(0, round3(near(side) - width - gaps[side])) : gaps[side]);
-  const line = `fo:border="${round3(border.widthPt)}pt ${border.line ?? 'solid'} ${border.color}"`;
+  const across = [1, 3].filter((i) => lines[i]);
+  const padding = (side: string) => {
+    const i = NAMES.indexOf(side), pair = mirrored && i % 2 === 1 && across.length > 0;
+    if (!lines[i] && !pair) return 0;
+    const gap = pair ? Math[byEdge ? 'max' : 'min'](...across.map((k) => own[k])) : own[i];
+    if (byEdge) return Math.max(0, round3(near(side) - width(side) - gap));
+    return gap + (pair ? Math.max(width('left'), width('right')) - width(side) : 0);
+  };
+  const lineOf = (s: BorderSide | null) => (s ? `${round3(s.widthPt)}pt ${s.line ?? 'solid'} ${s.color}` : 'none');
+  const line = border.sides ? NAMES.map((side, i) => `fo:border-${side}="${lineOf(lines[i])}"`).join(' ') : `fo:border="${lineOf(border)}"`;
   return {
     props: props.replace(/fo:margin-(top|bottom|left|right)="([\d.]+)cm"/g, (_m, side: string, v: string) =>
-      `fo:margin-${side}="${Math.max(0, round3(Number(v) - (padding(side) + width)))}cm"`),
-    border: byEdge || border.paddings
+      `fo:margin-${side}="${Math.max(0, round3(Number(v) - (padding(side) + width(side))))}cm"`),
+    border: byEdge || border.paddings || border.sides
       ? `${line}${['top', 'bottom', 'left', 'right'].map((side) => ` fo:padding-${side}="${round3(padding(side))}cm"`).join('')}`
-        + ` edentext:border-distance="${byEdge ? '' : 'text '}${(border.paddings ? own : [top]).map((v) => `${round3(v)}cm`).join(' ')}"`
-      : `${line} fo:padding="${round3(top)}cm"`,
+        + ` edentext:border-distance="${byEdge ? '' : 'text '}${(border.paddings || (border.sides && !byEdge) ? own : [own[0]]).map((v) => `${round3(v)}cm`).join(' ')}"`
+      : `${line} fo:padding="${round3(own[0])}cm"`,
   };
 }
 
@@ -8517,9 +8525,9 @@ function applySectionMasterPages(odtBytes: Uint8Array, sets: HfSet[], zoneXmlOf:
         }
         const placed = border && placePageBorder(p, border, body.mirrored === true);
         if (placed) p = placed.props;
-        if (own || border?.from) {
+        if (own || border?.from || border?.sides) {
           const props = [placed?.border, rtl || docLook.rtl ? `style:writing-mode="${rtl ? 'rl-tb' : 'lr-tb'}"` : ''].filter(Boolean).join(' ');
-          p = p.replace(/\s*(?:fo:(?:border|padding(?:-\w+)?)|edentext:border-distance|style:writing-mode)="[^"]*"/g, '');
+          p = p.replace(/\s*(?:fo:(?:border|padding)(?:-\w+)?|edentext:border-distance|style:writing-mode)="[^"]*"/g, '');
           if (props) p = p.replace('<style:page-layout-properties ', `<style:page-layout-properties ${props} `);
         }
         // The page-number format rides the layout, which is where LibreOffice keeps it.

@@ -36,7 +36,7 @@ import { loadLineNumbering } from '../storage/lineNumbering';
 import { loadHyphenation } from '../storage/hyphenation';
 import { loadPageRtl } from '../storage/writingMode';
 import { loadFoldMarks } from '../storage/foldMarks';
-import { loadPageDecor } from '../storage/pageDecor';
+import { loadPageDecor, type BorderSide } from '../storage/pageDecor';
 import { loadDocProperties } from '../storage/docProperties';
 import { docInfoText } from '../editor/extensions/docInfoField';
 import { conditionalResult, variableText } from '../editor/extensions/userFields';
@@ -498,7 +498,8 @@ function documentSettings(): string[] {
   if (loadPageRtl()) out.push('right-to-left page');
   const decor = loadPageDecor();
   if (decor.background) out.push(`background ${decor.background}`);
-  if (decor.border) out.push(`border ${decor.border.widthPt}pt ${decor.border.line ?? 'solid'} ${decor.border.color}`);
+  const line = (s: BorderSide) => `${s.widthPt}pt ${s.line ?? 'solid'} ${s.color}`, sides = decor.border?.sides;
+  if (decor.border) out.push(`border ${sides ? ['top', 'right', 'bottom', 'left'].flatMap((n, i) => (sides[i] ? `${n} ${line(sides[i])}` : [])).join(', ') : line(decor.border)}`);
   if (decor.watermark) out.push(`watermark ${JSON.stringify(decor.watermark.text)}`);
   if (decor.picture) out.push(`picture watermark${decor.picture.washout ? ' (washout)' : ''}`);
   const props = loadDocProperties();

@@ -13,7 +13,7 @@ import { importDocx } from '../../src/lib/import/docx';
 import { loadDocxSection, saveDocxSection } from '../../src/lib/storage/docxSection';
 import { importOdt } from '../../src/lib/import/odt';
 import { EMPTY_HF_SET, zoneEdges, type HfSet } from '../../src/lib/storage/headerFooter';
-import { borderRing } from '../../src/lib/storage/pageDecor';
+import { borderRing, readBorder, restyleBorder } from '../../src/lib/storage/pageDecor';
 import { DEFAULT_NOTE_SETTINGS } from '../../src/lib/storage/noteSettings';
 import { adoptLayout, documentLook, firstSectionOwn, layout, resetLayout } from '../../src/lib/storage/pageLayout.svelte';
 import { applySetup, mergeSection, withSection } from '../../src/lib/components/sectionSetup';
@@ -172,6 +172,29 @@ describe('the look of each section', () => {
       const back = await openAndSave(odt2.bytes, 'docx');
       for (const { files } of [once, back]) expect(spaces(files)).toEqual([from, ...space]);
     }
+  });
+
+  it('keeps each side\'s own line, and a side without one, through DOCX and ODT', async () => {
+    type Side = [name: string, val: string, sz: number, space: number, color: string];
+    const look = (sides: Side[], from = 'text') => `<w:pgBorders w:display="allPages" w:offsetFrom="${from}">${sides.map(([n, v, z, s, c]) => `<w:${n} w:val="${v}" w:sz="${z}" w:space="${s}" w:color="${c}"/>`).join('')}</w:pgBorders>`;
+    const bottom = look([['bottom', 'single', 12, 6, 'C00000']]), left = look([['left', 'dashed', 24, 24, '0000C0']], 'page');
+    const mixed = look([['top', 'single', 4, 4, '000000'], ['left', 'double', 8, 4, '00A000'], ['bottom', 'single', 24, 10, 'C00000']]);
+    const none = look([['top', 'none', 0, 0, 'auto'], ['right', 'single', 8, 4, 'C00000']]);
+    for (const mirror of ['', '<w:mirrorMargins/>']) {
+      const file = fileOf([{ look: bottom }, { type: next, look: mixed }, { type: next, look: left }, { type: next, look: none }], mirror);
+      const once = await openAndSave(file), odt = await openAndSave(once.bytes, 'odt'), odt2 = await openAndSave(odt.bytes, 'odt');
+      const back = await openAndSave(odt2.bytes, 'docx');
+      for (const { files } of [once, back]) {
+        if (hasXmllint) expect(validateDocx(files).join('\n')).toBe('');
+        expect(sects(files).map((x) => /<w:pgBorders.*?<\/w:pgBorders>/.exec(x)?.[0])).toEqual([bottom, mixed, left, none.replace(/<w:top[^>]*>/, '')]);
+        expect(sects(files).map((x) => /<w:pgMar[^>]*>/.exec(x)?.[0])).toEqual(sects(once.files).map((x) => /<w:pgMar[^>]*>/.exec(x)?.[0]));
+      }
+    }
+    // A colour or width set by hand goes to the sides that are there.
+    const own = (importDocx(fileOf([{ look: mixed }])) as N).decor.border;
+    const red = readBorder(restyleBorder(own, { color: '#ff0000' }))!;
+    expect(red.sides!.map((s) => s && [s.widthPt, s.color])).toEqual([[0.5, '#ff0000'], null, [3, '#ff0000'], [3, '#ff0000']]);
+    expect(readBorder({ ...own, sides: Array(4).fill(own.sides[2]) })).toEqual({ widthPt: 3, color: '#c00000', paddingCm: own.paddingCm, paddings: own.paddings });
   });
 
   it('is the first section\'s for the document, and stored only where another differs', () => {

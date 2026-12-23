@@ -7,7 +7,7 @@ import { ODF_IMPLIED_TAB_CM } from '../storage/tabInterval';
 import { normalizeLeader, type TabAlign, type TabStop } from '../editor/extensions/tabStops';
 import { borderLineOf } from '../editor/extensions/tableCellBorders';
 import { DEFAULT_NOTE_SETTINGS, type NoteKind, type NoteNumFormat, type NoteSettings } from '../storage/noteSettings';
-import { DEFAULT_WATERMARK, normalizePageDecor, ownWatermarkSize, type BorderPaddings, type PageBorder, type PageDecor, type Watermark } from '../storage/pageDecor';
+import { DEFAULT_WATERMARK, normalizePageDecor, ownWatermarkSize, type BorderPaddings, type BorderSide, type BorderSides, type PageBorder, type PageDecor, type Watermark } from '../storage/pageDecor';
 import { DEFAULT_LINE_NUMBERING, normalizeLineNumbering, type LineNumbering } from '../storage/lineNumbering';
 import { DEFAULT_LINE_GRID, normalizeLineGrid, type LineGrid } from '../storage/lineGrid';
 import { asianLang, LANG_ATTRS, mainOfSlots, odfFromTag, tagOfOdf } from '../storage/documentLanguage';
@@ -44,6 +44,7 @@ export const NS = {
 } as const;
 
 const SIDES = ['top', 'bottom', 'left', 'right'] as const;
+const PAGE_SIDES = ['top', 'right', 'bottom', 'left'] as const;
 type Side = (typeof SIDES)[number];
 
 // One embedded-font binary referenced from a <style:font-face>: the CSS family runs use,
@@ -1202,18 +1203,10 @@ export class StyleResolver {
   pageDecor(pageName: string | null = null): PageDecor {
     const props = this.pageLayoutEl(pageName)?.getElementsByTagNameNS(NS.style, 'page-layout-properties')[0] ?? null;
     const bg = props?.getAttributeNS(NS.fo, 'background-color') ?? null;
-    const border = props?.getAttributeNS(NS.fo, 'border')
-      ?? props?.getAttributeNS(NS.fo, 'border-top') ?? null;
-    // '<width> <style> <color>' — the same shorthand a paragraph border uses.
-    const parts = border && border !== 'none' ? border.trim().split(/\s+/) : null;
-    const widthPt = parts ? lengthToPt(parts[0]) : null;
-    const line = borderLineOf(parts?.[1]);
+    const sides = PAGE_SIDES.map((side) => props && this.decorLine(props, side)) as BorderSides;
     return normalizePageDecor({
       background: bg && bg !== 'transparent' ? bg : null,
-      border: parts && widthPt
-        ? { widthPt: Math.round(widthPt * 100) / 100, color: parts[2] ?? '#000000', line,
-            ...(props ? this.borderDistance(props) : { paddingCm: 0 }) }
-        : null,
+      border: props && sides.some(Boolean) ? { ...sides.find(Boolean)!, sides, ...this.borderDistance(props) } : null,
     });
   }
 
@@ -1276,13 +1269,19 @@ export class StyleResolver {
     return { top: cm('margin-top') ?? 1.25, bottom: cm('margin-bottom') ?? 1.25 };
   }
 
-  // Border width + padding of the page's own border on one side, 0 without one — the amount
-  // ODF pushed the text in past the declared margin (pageGeometry adds it back).
-  private decorInsetCm(props: Element, side: Side): number {
+  // The page border's line on one side: '<width> <style> <color>', the shorthand a paragraph
+  // border uses. Null without one.
+  private decorLine(props: Element, side: Side): BorderSide | null {
     const border = props.getAttributeNS(NS.fo, `border-${side}`) ?? props.getAttributeNS(NS.fo, 'border');
-    if (!border || border === 'none') return 0;
-    const widthPt = lengthToPt(border.trim().split(/\s+/)[0]) ?? 0;
-    return this.decorPaddingCm(props, side) + (widthPt * 2.54) / 72;
+    const [width, style, color] = border?.trim().split(/\s+/) ?? [];
+    const widthPt = /^(?:none|hidden)$/.test(style ?? '') ? 0 : lengthToPt(width ?? '') ?? 0;
+    return widthPt > 0 ? { widthPt, color: color ?? '#000000', line: borderLineOf(style) } : null;
+  }
+
+  // Border width + padding on one side: the amount ODF pushed the text in past the declared
+  // margin (pageGeometry adds it back). The padding counts without a line too (measured).
+  private decorInsetCm(props: Element, side: Side): number {
+    return this.decorPaddingCm(props, side) + ((this.decorLine(props, side)?.widthPt ?? 0) * 2.54) / 72;
   }
 
   // LibreOffice writes a negative padding for a border the text reaches past, and lays out 0.
@@ -1299,12 +1298,13 @@ export class StyleResolver {
     const said = own.slice(from ? 0 : 1).map((v) => lengthToCm(v));
     if (said.length === 4 && said.every((v) => v != null)) return { paddingCm: said[0]!, paddings: said as BorderPaddings, from };
     if (from && said[0] != null) return { paddingCm: said[0], from };
-    const sides = ['top', 'right', 'bottom', 'left'] as const;
-    const pads = sides.map((side) => this.decorPaddingCm(props, side)) as BorderPaddings;
-    const edges = sides.map((side) => lengthToCm(props.getAttributeNS(NS.fo, `margin-${side}`)) ?? 0);
+    // A side without a line says nothing about them.
+    const drawn = PAGE_SIDES.filter((side) => this.decorLine(props, side));
+    const pads = drawn.map((side) => this.decorPaddingCm(props, side));
+    const edges = drawn.map((side) => lengthToCm(props.getAttributeNS(NS.fo, `margin-${side}`)) ?? 0);
     const far = Math.max(...edges), uneven = Math.max(...pads) - Math.min(...pads) > 0.01;
     if (uneven && edges.every((e, i) => far - e < 0.01 || pads[i] < 0.01)) return { paddingCm: far, from: 'page' };
-    return { paddingCm: pads[0], ...(uneven ? { paddings: pads } : {}) };
+    return { paddingCm: pads[0] ?? 0, ...(uneven ? { paddings: PAGE_SIDES.map((side) => this.decorPaddingCm(props, side)) as BorderPaddings } : {}) };
   }
 
   /** A master page's border. One on only the first page of a master that hands over to

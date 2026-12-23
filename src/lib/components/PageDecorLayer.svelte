@@ -24,6 +24,11 @@
     /** Inserted blank pages: LibreOffice draws neither border nor watermark there (probed). */
     blankPages?: number[];
   } = $props();
+  // The four lines where they differ; a black one follows the page's text (editor.css).
+  const sidesCss = (b: PageBorder) => (b.sides ? b.sides.map((s, i) => {
+    const name = ['top', 'right', 'bottom', 'left'][i];
+    return `border-${name}: ${s ? `${borderLinePt(s)}pt ${s.line ?? 'solid'} ${normalizeColor(s.color) === '#000000' ? 'var(--color-auto-line)' : s.color}` : 'none'};`;
+  }).join(' ') : `border: ${borderLinePt(b)}pt ${b.line ?? 'solid'} ${b.color};`);
   // A picture still a key (back from the image store after start-up, or on its way in a
   // session) draws nothing rather than a broken picture.
   const srcOf = (mark: PageMark | null) => {
@@ -43,11 +48,11 @@
       {@const ring = borderRing(border, margins, zones, margins.mirrored === true && isLeft(p))}
       <div
         class="page-border"
-        data-auto-line={normalizeColor(border.color) === '#000000' ? '' : null}
+        data-auto-line={!border.sides && normalizeColor(border.color) === '#000000' ? '' : null}
         style="top: {box.top + ring.top}px; left: {box.left + ring.left}px;
                width: {box.width - ring.left - ring.right}px;
                height: {box.height - ring.top - ring.bottom}px;
-               border: {borderLinePt(border)}pt {border.line ?? 'solid'} {border.color};"
+               {sidesCss(border)}"
       ></div>
     {/if}
     {#if shown?.picture && markSrc}

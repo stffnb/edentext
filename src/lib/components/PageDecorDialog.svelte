@@ -3,8 +3,8 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import {
-    DEFAULT_EDGE_CM, DEFAULT_PAGE_BORDER, DEFAULT_WATERMARK, EMPTY_PAGE_DECOR, MAX_EDGE_CM, PICTURE_MARK_SCALES, readBorder,
-    type PageBorder, type PageDecor, type PageMark, type PictureMark, type Watermark,
+    DEFAULT_EDGE_CM, DEFAULT_PAGE_BORDER, DEFAULT_WATERMARK, EMPTY_PAGE_DECOR, MAX_EDGE_CM, PICTURE_MARK_SCALES, readBorder, restyleBorder,
+    type BorderSide, type PageBorder, type PageDecor, type PageMark, type PictureMark, type Watermark,
   } from '../storage/pageDecor';
   import { t } from '../i18n/i18n.svelte';
   import { parseDecimal } from '../i18n/number';
@@ -45,13 +45,24 @@
     setBorder(readBorder({ ...(decor.border ?? DEFAULT_PAGE_BORDER), ...next }));
   }
 
+  // A width or colour goes to the sides that are there.
+  const restyle = (next: Partial<BorderSide>) => patchBorder(restyleBorder(decor.border ?? DEFAULT_PAGE_BORDER, next));
+
   // The field shows what is stored: a value capped or refused leaves it as typed otherwise.
-  async function borderField(input: HTMLInputElement, next: Partial<PageBorder> | null, shown: () => number | string) {
-    if (next) patchBorder(next);
+  async function borderField(input: HTMLInputElement, change: (() => void) | null, shown: () => number | string) {
+    change?.();
     await tick();
     input.value = String(shown());
   }
-  const shownWidth = () => decor.border?.widthPt ?? DEFAULT_PAGE_BORDER.widthPt;
+  // Blank where the sides that have a line differ in it.
+  const width = () => {
+    const four = decor.border?.sides?.map((s) => s?.widthPt);
+    return four && new Set(four.filter(Boolean)).size > 1 ? { value: '', placeholder: '–', title: four.map((v) => v ?? '–').join(' / ') }
+      : { value: decor.border?.widthPt ?? DEFAULT_PAGE_BORDER.widthPt };
+  };
+  // The sides as they are, where they differ, for the small page beside the checkbox.
+  const sidesCss = $derived(decor.border?.sides?.map((s, i) =>
+    `border-${['top', 'right', 'bottom', 'left'][i]}: ${s ? `${Math.min(4, Math.max(1, s.widthPt))}px ${s.line ?? 'solid'} ${s.color}` : 'none'}`).join('; '));
   // Blank where a file's four distances differ; one typed here goes all round.
   const distance = () => {
     const at = (cm: number) => lengthAttrs(cm, 0, fromEdge ? MAX_EDGE_CM : 5), four = decor.border?.paddings;
@@ -148,6 +159,7 @@
           />
           <span>{t().pageDecor.useBorder}</span>
         </label>
+        {#if sidesCss}<span class="sides" aria-hidden="true"><span style={sidesCss}></span></span>{/if}
         <ColorPicker
           editor={null}
           currentColor={decor.border?.color ?? DEFAULT_PAGE_BORDER.color}
@@ -155,14 +167,14 @@
           title={t().pageDecor.border}
           chevronTitle={t().pageDecor.border}
           disabled={!decor.border}
-          onApply={(c) => patchBorder({ color: c })}
-          onClear={() => patchBorder({ color: DEFAULT_PAGE_BORDER.color })}
+          onApply={(c) => restyle({ color: c })}
+          onClear={() => restyle({ color: DEFAULT_PAGE_BORDER.color })}
         />
       </div>
       <label class="row">
         <span class="grow">{t().pageDecor.borderWidth}</span>
         <input type="number" min="0.25" max="20" step="0.25" disabled={!decor.border}
-          value={shownWidth()} onchange={(e) => { const v = num(e); void borderField(e.currentTarget, v > 0 ? { widthPt: v } : null, shownWidth); }} />
+          {...width()} onchange={(e) => { const v = num(e); void borderField(e.currentTarget, v > 0 ? () => restyle({ widthPt: v }) : null, () => width().value); }} />
       </label>
       <label class="row">
         <span class="grow">{t().pageDecor.borderFrom}</span>
@@ -174,7 +186,7 @@
       <label class="row">
         <span class="grow">{withUnit(fromEdge ? t().pageDecor.borderEdgeDistance : t().pageDecor.borderPadding)}</span>
         <input type="number" {...distance()} disabled={!decor.border}
-          onchange={(e) => { const v = readLength(e.currentTarget); void borderField(e.currentTarget, v >= 0 ? { paddingCm: fromEdge ? Math.min(v, MAX_EDGE_CM) : v, paddings: undefined } : null, () => distance().value); }} />
+          onchange={(e) => { const v = readLength(e.currentTarget); void borderField(e.currentTarget, v >= 0 ? () => patchBorder({ paddingCm: fromEdge ? Math.min(v, MAX_EDGE_CM) : v, paddings: undefined }) : null, () => distance().value); }} />
       </label>
       <label class="row">
         <span class="grow">{t().pageDecor.borderPages}</span>
@@ -280,6 +292,8 @@
   .row { display: flex; align-items: center; gap: 8px; padding: 3px 0; }
   .row .grow { flex: 1; color: var(--color-text-muted); }
   .row span { color: var(--color-text-muted); }
+  .sides { width: 20px; height: 26px; padding: 3px; background: #fff; border: 1px solid var(--color-border); }
+  .sides span { display: block; box-sizing: border-box; height: 100%; }
   .row label.grow { display: flex; align-items: center; gap: 8px; }
 
   input[type='text'], input[type='number'] {

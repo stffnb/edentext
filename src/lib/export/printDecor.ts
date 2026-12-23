@@ -4,7 +4,7 @@
 // page margin, but not a margin box: the top left corner one holds a picture of the whole
 // page, behind the text and also with background printing off.
 
-import { borderLinePt, borderOn, borderRing, pictureMarkBox, watermarkBox, type PageBorder, type PictureMark, type Watermark, type ZoneEdges } from '../storage/pageDecor';
+import { borderLinePt, borderOn, borderRing, pictureMarkBox, watermarkBox, type BorderSide, type BorderSides, type PageBorder, type PictureMark, type Watermark, type ZoneEdges } from '../storage/pageDecor';
 import type { HfDistances } from '../storage/headerFooter';
 import { IDB_SRC, shownSrc } from '../storage/imageStore';
 import { cmToPx, type PageMargins } from '../storage/pageMargins';
@@ -14,17 +14,37 @@ export type PageLook = { size: { w: number; h: number }; margins: PageMargins; z
 
 const attr = (v: string) => esc(v).replace(/"/g, '&quot;');
 
+const dashes = (line: BorderSide['line'], width: number): string =>
+  (line === 'dotted' ? ` stroke-dasharray="0 ${width * 2}" stroke-linecap="round"` : line === 'dashed' ? ` stroke-dasharray="${width * 3} ${width * 2}"` : '');
+
+// Sides that differ, a line each: two thirds in, the inner stroke of a double one meets its
+// neighbour's inner stroke, any other runs to the corner.
+function sidesSvg(sides: BorderSides, box: { left: number; top: number; right: number; bottom: number }): string {
+  const px = sides.map((s) => (s ? (borderLinePt(s) * 96) / 72 : 0));
+  return sides.map((s, i) => {
+    if (!s) return '';
+    const twin = s.line === 'double', strokes = twin ? [0, (px[i] * 2) / 3] : [0], thick = twin ? px[i] / 3 : px[i];
+    return `<g stroke="${s.color}" stroke-width="${thick}">${strokes.map((inside, k) => {
+      const end = (n: number) => (k && sides[n]?.line === 'double' ? (px[n] * 2) / 3 : 0), d = inside + thick / 2;
+      const [x1, x2, y1, y2] = i % 2 === 0
+        ? [box.left + end(3), box.right - end(1), ...Array(2).fill(i ? box.bottom - d : box.top + d)]
+        : [...Array(2).fill(i === 1 ? box.right - d : box.left + d), box.top + end(0), box.bottom - end(2)];
+      return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"${dashes(s.line, px[i])}/>`;
+    }).join('')}</g>`;
+  }).join('');
+}
+
 function borderSvg(b: PageBorder, look: PageLook, swap: boolean): string {
   const ring = borderRing(b, look.margins, look.zones, swap), width = (borderLinePt(b) * 96) / 72;
   const w = cmToPx(look.size.w), h = cmToPx(look.size.h);
+  if (b.sides) return sidesSvg(b.sides, { left: ring.left, top: ring.top, right: w - ring.right, bottom: h - ring.bottom });
   // A stroke of `line` whose outer edge stands `inside` the border's.
   const rect = (inside: number, line: number, more = '') => {
     const d = inside + line / 2;
     return `<rect x="${ring.left + d}" y="${ring.top + d}" width="${Math.max(0, w - ring.left - ring.right - 2 * d)}" height="${Math.max(0, h - ring.top - ring.bottom - 2 * d)}" stroke-width="${line}"${more}/>`;
   };
   const lines = b.line === 'double' ? rect(0, width / 3) + rect((width * 2) / 3, width / 3)
-    : rect(0, width, b.line === 'dotted' ? ` stroke-dasharray="0 ${width * 2}" stroke-linecap="round"`
-      : b.line === 'dashed' ? ` stroke-dasharray="${width * 3} ${width * 2}"` : '');
+    : rect(0, width, dashes(b.line, width));
   return `<g fill="none" stroke="${b.color}">${lines}</g>`;
 }
 
