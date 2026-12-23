@@ -29,7 +29,7 @@ function rasterDocx() {
   const body = [
     para(run('Plain line above the marks.')),
     para(run('Marked words here', '<w:em w:val="dot"/>')),
-    para(run(words.repeat(5)), `<w:sectPr><w:type w:val="continuous"/>${page}${ring}<w:cols w:num="2" w:sep="1" w:space="708"/></w:sectPr>`),
+    para(run(words.repeat(5)), `<w:sectPr><w:headerReference w:type="default" r:id="h1"/><w:type w:val="continuous"/>${page}${ring}<w:cols w:num="2" w:sep="1" w:space="708"/></w:sectPr>`),
     para(run('After the columns.')),
     para(run('Formulas ') + `<m:oMath ${M}>${frac}</m:oMath>` + run(' and ') + `<m:oMath ${M}>${root}</m:oMath>`),
     para(`<m:oMathPara ${M}><m:oMath>${matrix}</m:oMath></m:oMathPara>`),

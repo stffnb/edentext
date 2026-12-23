@@ -184,7 +184,8 @@ export async function frameAndTableUi(page, check, MOD, units = ['in']) {
       await ed("let p = null; ed.state.doc.descendants((n, pos) => { if (p == null && n.type.name === 'tableCell') p = pos; }); ed.chain().focus().setTextSelection(p + 3).run();");
       for (let i = 0; i < 3; i++) { await page.keyboard.press('Enter'); await page.keyboard.type('more'); }
       if ((await at('typed')) < low + 30) bad.push(`${align}: the table did not grow`);
-      await undoAll(8);
+      // Typing groups by its pace, so undo goes on until the typed text is gone.
+      for (let i = 0; i < 8 && await ed("return ed.getText().includes('more');"); i++) await undoAll(1);
       if (Math.abs((await at('undone')) - low) > 1) bad.push(`${align}: undo left it grown`);
     }
     check(!bad.length, `a floating table centred on its page or at the bottom stays so while its text grows and is undone (${bad.join('; ') || 'both held'})`);
