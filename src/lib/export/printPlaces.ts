@@ -59,6 +59,19 @@ export function sectionEndPages(): number[] {
   return ends;
 }
 
+/** The blank pages the editor puts before a section that opens on a right or left page. */
+export function blankPages(): Set<number> {
+  const sheets = Array.from(livePage()?.closest('.paper')?.querySelectorAll('.page-sheet') ?? []);
+  return new Set(sheets.flatMap((s, i) => (s.classList.contains('blank') ? [i + 1] : [])));
+}
+
+/** Writes the page number and count each field in the text shows in the editor. */
+export function takePageFields(host: El): void {
+  const fields = (root: El | null) => Array.from(root?.querySelectorAll<El>('[data-page-field]') ?? []);
+  const live = fields(livePage()), copies = fields(host);
+  if (live.length === copies.length) copies.forEach((f, i) => { f.textContent = live[i].textContent; });
+}
+
 const FRAME = '.image-node, .textbox-node';
 const BLOCK = 'p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10';
 const isGroup = (el: Element) => el.classList.contains('frame-group');

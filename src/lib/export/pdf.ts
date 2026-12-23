@@ -37,13 +37,14 @@ import { NUMBERS_CSS, keepShortBlocks, placeLineNumbers, takeNeighbourLooks } fr
 import { NOTES_CSS, numberNotes, placeNotes } from './printNotes';
 import { DECOR_CSS, decorBox, type PageLook } from './printDecor';
 import { placeTabs } from './printTabs';
-import { drawZones, fieldBoxes, loadArt, zoneSvg, type DrawnZone, type ZoneSection } from './printZones';
-import { BOX_SPOT, dropBoxSpots, livePage, placeFrames, PLACES_CSS, sectionEndPages } from './printPlaces';
+import { drawZones, fieldBoxes, loadArt, numberStyle, zoneSvg, type DrawnZone, type ZoneSection } from './printZones';
+import { blankPages, BOX_SPOT, dropBoxSpots, livePage, placeFrames, PLACES_CSS, sectionEndPages, takePageFields } from './printPlaces';
 import { BAR_STRIP_CM, commentListHtml, esc, markReviewBlocks, printedComments, reviewPrintCss, type CommentLabels, type PrintedComment } from './reviewPrint';
 
 const DEFAULT_COMMENT_LABELS: CommentLabels = { heading: 'Comments', onPage: (n) => `Page ${n}` };
 import globalCss from '../../styles/global.css?inline';
 import editorCss from '../../styles/editor.css?inline';
+import { shownPageNumbers } from '../editor/extensions/pageField';
 import { sectionOpenerEl } from '../utils/sectionOpener';
 import { drawnZoom } from '../utils/zoom';
 import { bakeFilter, bakeShapeShadow } from '../utils/pictureLook';
@@ -1350,8 +1351,8 @@ function clearOf(m: PageMargins, zones: Map<string, DrawnZone>, section: number,
 }
 
 // The rules of a section's pages: margins, decoration and zones. `first` where the page
-// named is the section's first one.
-function pageRules(o: PrintPdfOptions, zones: Map<string, DrawnZone>, section: number, name: string, first: boolean, strip: number, right: number): string {
+// named is the section's first one, `end` the last page it has in the editor.
+function pageRules(o: PrintPdfOptions, zones: Map<string, DrawnZone>, section: number, name: string, first: boolean, end: number, strip: number, right: number): string {
   const look = sectionLook(o, section), { zones: z } = zoneSection(o, section), m = look.margins;
   const fields = [...zones.values()].some((d) => d.boxes.length), decor = zones.size > 0 || !!pageLook(o, section);
   const rule = (at: string, kind: '' | 'First' | 'Even', opens: boolean, swap = false) => {
@@ -1362,10 +1363,13 @@ function pageRules(o: PrintPdfOptions, zones: Map<string, DrawnZone>, section: n
     return `@page ${name}${at} { margin: ${pageMargin(own, strip, right, swap)};${corner}${fields ? `\n${fieldBoxes(header, footer, look.size, engine, cmToPx(l))}` : ''} }`;
   };
   const kind = first && z.differentFirstPage ? 'First' : '', leftKind = kind || (z.differentOddEven ? 'Even' : '');
+  // A left page is one of an even number; the engine calls an even sheet left.
+  const turned = (sheet: number) => ((shownPageNumbers().numbers[sheet - 1] ?? sheet) - sheet) % 2 !== 0;
+  const sides = z.differentOddEven || m.mirrored, opensLeft = sides && turned(1);
   return [
     rule('', kind, first),
-    z.differentOddEven || m.mirrored ? rule(':left', leftKind, first, m.mirrored) : '',
-    !section && (z.differentFirstPage || look.border?.pages) ? rule(':first', z.differentFirstPage ? 'First' : '', true) : '',
+    sides ? rule(turned(end) ? ':right' : ':left', leftKind, first, m.mirrored) : '',
+    !section && (z.differentFirstPage || look.border?.pages) ? rule(':first', z.differentFirstPage ? 'First' : opensLeft ? leftKind : '', true, opensLeft && m.mirrored) : '',
   ].join('\n');
 }
 
@@ -1384,10 +1388,13 @@ function ownFirstPage(o: PrintPdfOptions, section: number): boolean {
     || (z.differentFirstPage && JSON.stringify([z.headerFirst, z.footerFirst]) !== JSON.stringify([z.header, z.footer]));
 }
 
+// Whether a section that opens a page of its own has only that one.
+const onOnePage = (ends: number[], blank: Set<number>, n: number) => ends[n] - ends[n - 1] - (blank.has(ends[n - 1] + 1) ? 1 : 0) === 1;
+
 // The openers of the sections whose next page is of another kind than the one they open on:
 // begun mid-page with other zones or border, or with a first page of their own.
 function carriedSections(host: HTMLElement, o: PrintPdfOptions, ends: number[]): HTMLElement[] {
-  const sets = o.sections ?? [];
+  const sets = o.sections ?? [], blank = blankPages();
   const zones = (s: HfSet | null) => JSON.stringify(s
     ? [s.header, s.footer, s.differentOddEven && [s.headerEven, s.footerEven], s.border ?? null]
     : [o.headerDoc, o.footerDoc, !!o.differentOddEven && [o.headerEvenDoc ?? null, o.footerEvenDoc ?? null], o.pageDecor?.border ?? null]);
@@ -1396,7 +1403,7 @@ function carriedSections(host: HTMLElement, o: PrintPdfOptions, ends: number[]):
     const head = sectionOpenerEl(el);
     if (!head || index >= sets.length) return false;
     index++;
-    if (breaksPage(head, el) || paperOf(o, index) !== paperOf(o, index - 1)) return ends[index] - ends[index - 1] > 1 && ownFirstPage(o, index);
+    if (breaksPage(head, el) || paperOf(o, index) !== paperOf(o, index - 1)) return !onOnePage(ends, blank, index) && ownFirstPage(o, index);
     return zones(sets[index - 1]) !== zones(sets[index - 2] ?? null);
   });
 }
@@ -1409,12 +1416,13 @@ function sectionPages(host: HTMLElement, o: PrintPdfOptions, strip: number, righ
   const sets = o.sections ?? [];
   if (!sets.length) return '';
   const rules: string[] = [];
+  const blank = blankPages();
   let paper = 0, index = 0, name = '';
   // The page a section's own pages take, `first` where it is the section's first one.
   const open = (n: number, first: boolean, more = false) => {
     const { size, margins } = zoneSection(o, n);
     name = `section${n}${more ? 'first' : ''}`;
-    rules.push(`@page ${name} { size: ${size.w}cm ${size.h}cm; }`, pageRules(o, zones, n, name, first, strip, right));
+    rules.push(`@page ${name} { size: ${size.w}cm ${size.h}cm; }`, pageRules(o, zones, n, name, first, ends[n], strip, right));
     // The sheet's own clip would hold the text to the first page's width.
     if (paperOf(o, n) !== paperOf(o, 0) || margins.mirrored) rules.push('.paper { overflow: visible !important; }');
     rules.push(`[data-print-page="${name}"] { page: ${name}; }`);
@@ -1425,7 +1433,14 @@ function sectionPages(host: HTMLElement, o: PrintPdfOptions, strip: number, righ
     if (head && index < sets.length) {
       index++;
       if (breaksPage(head, el) || paperOf(o, index) !== paperOf(o, paper)) {
-        const alone = ends[index] - ends[index - 1] === 1, more = !alone && ownFirstPage(o, index);
+        if (blank.has(ends[index - 1] + 1)) {
+          const { size } = zoneSection(o, index - 1), empty = document.createElement('div');
+          empty.dataset.printPage = `blank${index}`;
+          el.before(empty);
+          rules.push(`@page blank${index} { size: ${size.w}cm ${size.h}cm; ${decorBox({ ...sectionLook(o, index - 1), background: null, watermark: null, picture: null, border: null }, false)} ${fieldBoxes(undefined, undefined, size, { top: 0, right: 0, bottom: 0, left: 0 }, 0)} }`,
+            `[data-print-page="blank${index}"] { page: blank${index}; }`);
+        }
+        const alone = onOnePage(ends, blank, index), more = !alone && ownFirstPage(o, index);
         open(index, alone || more, more);
       }
     }
@@ -1480,8 +1495,9 @@ function printCss(o: PrintPdfOptions, review: boolean, host: HTMLElement, placed
   const look = pageLook(o, 0);
   const fonts = [...drawn.values()].flatMap((z) => z.fonts).join('\n');
   return `${fonts}
+${drawn.size ? numberStyle() : ''}
 @page { size: ${size}; }
-${pageRules(o, drawn, 0, '', false, strip, right)}
+${pageRules(o, drawn, 0, '', false, ends[0] ?? 1, strip, right)}
 ${m.mirrored ? '.paper { overflow: visible !important; }\n' : ''}${sectionPages(host, o, strip, right, drawn, ends)}
 html, body { margin: 0; padding: 0; background: #fff; }
 .paper { width: auto !important; padding-left: ${strip}cm !important;${padded ? ` padding-right: ${right}cm !important;` : ''} transform: none !important; box-shadow: none !important; background: #fff !important; }
@@ -1544,6 +1560,7 @@ async function printHtml(opts: PrintPdfOptions): Promise<{ html: string; title: 
   const host = document.createElement('div');
   host.innerHTML = buildBodyHtml(o.json, styleSheet(), true);
   drawnShapes(host);
+  takePageFields(host);
   takeNeighbourLooks(host);
   keepShortBlocks(host);
   placeTabs(host);

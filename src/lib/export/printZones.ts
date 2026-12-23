@@ -4,6 +4,7 @@
 // as drawn on the page into the page-sized picture of the corner box (printDecor.ts); only what
 // a page field stands in is a margin box, at its place.
 
+import { shownPageNumbers } from '../editor/extensions/pageField';
 import { parseTabStops } from '../editor/extensions/tabStops';
 import { embeddedFonts } from '../fonts/embeddedFonts';
 import { hfIsEmpty, HF_ZONE_KEYS, type HfDistances, type HfSet, type HfZoneKey } from '../storage/headerFooter';
@@ -120,6 +121,15 @@ function fieldRuns(block: El): Char[][] {
   return runs.filter((r) => r.some((c) => c.field));
 }
 
+// The engine counts sheets: where the pages count otherwise (a restart, roman numbers) each
+// sheet has its label from the page.
+const SHEETS = 'edentext-sheets';
+/** The counter style the page numbers are written in, empty where the sheet's own number will do. */
+export function numberStyle(): string {
+  const { labels } = shownPageNumbers();
+  return labels.every((l, i) => l === String(i + 1)) ? '' : `@counter-style ${SHEETS} { system: fixed 1; symbols: ${labels.map(quoted).join(' ')}; }`;
+}
+
 const quoted = (t: string) => `"${t.replace(/\\/g, '\\5c ').replace(/"/g, '\\22 ')}"`;
 
 function fieldBox(run: Char[], block: El, k: number, corner: DOMRect): { box: FieldBox; hidden: Char[] } {
@@ -147,7 +157,7 @@ function fieldBox(run: Char[], block: El, k: number, corner: DOMRect): { box: Fi
     if (!field) { text += c.ch; continue; }
     if (text) parts.push(quoted(text));
     text = '';
-    parts.push(field.getAttribute('data-page-field') === 'count' ? 'counter(pages)' : 'counter(page)');
+    parts.push(field.getAttribute('data-page-field') === 'count' ? 'counter(pages)' : `counter(page${numberStyle() ? `, ${SHEETS}` : ''})`);
   }
   if (text) parts.push(quoted(text));
   const first = hidden.find((c) => c.field)!, look = getComputedStyle(first.node.parentElement!), r = first.rect;

@@ -719,7 +719,8 @@
 
   // A page field in the body prints the label the zones do (pageField.ts).
   $effect(() => {
-    setPageLabels(Array.from({ length: Math.max(1, numPages) }, (_, i) => pageLabel(i + 1)));
+    const sheets = Array.from({ length: Math.max(1, numPages) }, (_, i) => i + 1);
+    setPageLabels(sheets.map(pageLabel), sheets.map(pageNumberAt));
   });
 
   function chapterText(el: Element, page: number, zone: HfZone): string {
