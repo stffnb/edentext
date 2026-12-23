@@ -3986,9 +3986,14 @@ function collectListMarkerFormats(doc: TiptapNode, result: (MarkerFormat | null)
   const charProps = charStyleProps(exportSheet);
   for (const child of doc.content ?? []) {
     if (child.type !== 'bulletList' && child.type !== 'orderedList') continue;
-    // Overridden, the list takes a copy of its named style, whose label formats it then needs.
-    const style = listStyleOverridden(child) ? listStyleOf(child) : null;
-    result.push(markerVector(child, 1, (l, depth) => listMarkerFormat(l, charProps, styleLevelMarker(l, style, depth))));
+    // A named style whose level states all of a label's format carries it itself; overridden,
+    // the list takes a copy of the style and needs those formats too.
+    const style = listStyleOf(child), copied = listStyleOverridden(child);
+    result.push(markerVector(child, 1, (l, depth) => {
+      const level = styleLevelMarker(l, style, depth);
+      const format = listMarkerFormat(l, charProps, level);
+      return !copied && format && Object.entries(format).every(([k, v]) => !v || level?.[k as keyof MarkerFormat] === v) ? null : format;
+    }));
   }
 }
 
