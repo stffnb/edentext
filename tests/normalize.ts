@@ -328,6 +328,8 @@ export function odtEffectFallback(node: any, plainShadow = true, fontwork = fals
       return out;
     }, []);
   }
+  // A paragraph mark's own run falls back as a text's does.
+  if (node?.attrs?.markRun) node.attrs = { ...node.attrs, markRun: odtEffectFallback({ marks: structuredClone(node.attrs.markRun) }, plainShadow).marks ?? null };
   if (!node?.marks) return node;
   for (const m of node.marks) {
     if (m.type !== 'textStyle' || !m.attrs) continue;

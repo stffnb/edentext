@@ -102,6 +102,19 @@ describe('a paragraph mark of its own beside text', () => {
     expect(back.content[0].content.map((n: N) => n.text ?? n.type)).toEqual(['Text', 'hardBreak']);
     expect(back.content[0].attrs.markRun).toEqual(p.attrs.markRun);
   });
+
+  // What only the mark wears, beside text without it or with another; an effect ODF has no
+  // word for falls back there as on text.
+  it.each(['DOCX', 'ODT'])('keeps a relief, outline or shadow only the mark wears through %s', async (format) => {
+    const fx = [{ relief: 'engraved' }, { relief: 'embossed' }, { outline: true }, { shadow: true }, { textShadow: { color: '#2063DF', alpha: 0.7, dxPt: 2, dyPt: 2, blurPt: 4 } }];
+    const text = (attrs: N) => ({ type: 'text', text: 'Text', ...(attrs ? { marks: [{ type: 'textStyle', attrs }] } : {}) });
+    const doc = { type: 'doc', content: fx.flatMap((attrs) => [null, { relief: 'embossed' }, { relief: 'engraved' }].filter((t) => JSON.stringify(t) !== JSON.stringify(attrs))
+      .map((t) => ({ type: 'paragraph', attrs: { markRun: [{ type: 'textStyle', attrs }] }, content: [text(t)] }))) };
+    const styles = open('<w:p/>').styles;
+    const back = format === 'DOCX' ? importDocx(await save(doc, styles)) : importOdt(await buildOdt(doc as N, MARGINS, 'portrait', undefined, null, 'A4', styles));
+    const want = doc.content.map((p) => (format === 'ODT' && 'textShadow' in p.attrs.markRun[0].attrs ? { shadow: true } : p.attrs.markRun[0].attrs));
+    expect((back.content as N).content.map((p: N) => ts(p.attrs?.markRun))).toEqual(want);
+  });
 });
 
 // Enter: the block below keeps the old mark; the one above gets a new one formatted as the
