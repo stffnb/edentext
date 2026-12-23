@@ -3105,36 +3105,42 @@ try {
 
     // Zooming out step by step leaves nothing of the page's earlier edges on the dark
     // backdrop: the scaled page's clip sits on fractional pixels, which Chromium kept painted.
-    // The vertical ruler's strip beside the page is no such edge.
+    // Such a line goes once the pane is painted afresh; the page's shadow and number stay.
     await page.mouse.move(700, 500);
     await page.keyboard.down('Control');
     for (let i = 0; i < 40; i++) { await page.mouse.wheel(0, 60); await page.waitForTimeout(30); }
     await page.keyboard.up('Control');
     await page.waitForTimeout(600);
-    const shot = (await page.screenshot()).toString('base64');
-    const stale = await page.evaluate(async (png) => {
-      const img = await createImageBitmap(await (await fetch(`data:image/png;base64,${png}`)).blob());
-      const ctx = Object.assign(document.createElement('canvas'), { width: img.width, height: img.height }).getContext('2d');
-      ctx.drawImage(img, 0, 0);
-      const data = ctx.getImageData(0, 0, img.width, img.height).data;
-      const at = (x, y) => (y * img.width + x) * 4;
-      const pane = document.querySelector('.editor').getBoundingClientRect();
-      const papers = Array.from(document.querySelectorAll('.paper'), (p) => p.getBoundingClientRect());
-      const vruler = document.querySelector('.vruler .strip')?.getBoundingClientRect();
-      const onRuler = (x, y) => vruler && x > vruler.left - 1 && x < vruler.right + 1 && y > vruler.top - 1 && y < vruler.bottom + 1;
-      const top = Math.ceil(pane.top + 40), bottom = Math.floor(pane.bottom - 20), bg = at(Math.ceil(pane.left) + 20, bottom - 5);
-      const columns = [];
-      for (let x = Math.ceil(pane.left) + 2; x < pane.right - 20; x++) {
-        if (papers.some((p) => x > p.left - 8 && x < p.right + 8)) continue;
+    const zoomed = (await page.screenshot()).toString('base64');
+    await page.evaluate(async () => {
+      const pane = document.querySelector('.editor'), { scrollTop, scrollLeft } = pane;
+      const painted = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      pane.style.display = 'none';
+      await painted();
+      pane.style.display = '';
+      pane.scrollTo(scrollLeft, scrollTop);
+      await painted();
+    });
+    await page.waitForTimeout(500);
+    const afresh = (await page.screenshot()).toString('base64');
+    const stale = await page.evaluate(async (shots) => {
+      const [a, b] = await Promise.all(shots.map(async (png) => {
+        const img = await createImageBitmap(await (await fetch(`data:image/png;base64,${png}`)).blob());
+        const ctx = Object.assign(document.createElement('canvas'), { width: img.width, height: img.height }).getContext('2d');
+        ctx.drawImage(img, 0, 0);
+        return ctx.getImageData(0, 0, img.width, img.height);
+      }));
+      const pane = document.querySelector('.editor').getBoundingClientRect(), columns = [];
+      for (let x = Math.ceil(pane.left); x < Math.floor(pane.right); x++) {
         let n = 0;
-        for (let y = top; y < bottom; y++) {
-          const i = at(x, y);
-          if (!onRuler(x, y) && [0, 1, 2].some((k) => Math.abs(data[i + k] - data[bg + k]) > 2)) n++;
+        for (let y = Math.ceil(pane.top); y < Math.floor(pane.bottom); y++) {
+          const i = (y * a.width + x) * 4;
+          if ([0, 1, 2].some((k) => Math.abs(a.data[i + k] - b.data[i + k]) > 2)) n++;
         }
         if (n > 20) columns.push(x);
       }
       return columns;
-    }, shot);
+    }, [zoomed, afresh]);
     check(stale.length === 0, `zooming out leaves no line beside the page (${stale.length ? `at x ${stale.join(', ')}` : 'none'})`);
     await page.evaluate(() => localStorage.setItem('edentext-zoom', '100'));
     await page.reload({ waitUntil: 'load' });
