@@ -640,7 +640,7 @@ class Numbering {
           levels.push({
             level: l,
             format: fixed && style.multilevel ? LevelFormat.DECIMAL : ORDERED_FORMAT[t.numFormat] ?? LevelFormat.DECIMAL,
-            text: style.multilevel && !fixed ? Array.from({ length: l + 1 }, (_, i) => `%${i + 1}.`).join('') : lvlTextOf(def, t, l),
+            text: lvlTextOf(def, t, l, style.multilevel && !fixed),
             alignment, start: def?.startAt ?? 1,
             style: { paragraph: { indent }, ...(textMarkerRun(run) ? { run: textMarkerRun(run) } : {}) }, ...(suffix ? { suffix } : {}),
           });

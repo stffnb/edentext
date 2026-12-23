@@ -3621,8 +3621,7 @@ function styleLevelFmt(style: ListStyle, level: number): OrderedFmt {
   const def = style.levels[level - 1];
   const chained = !!style.multilevel && def?.numType !== NO_NUMBER;
   const type = orderedTypeDef(chained ? 'decimal' : def?.numType ?? 'decimal');
-  return chained ? { numFormat: type.numFormat, numSuffix: type.numSuffix }
-    : { numFormat: type.numFormat, numSuffix: def?.numSuffix ?? type.numSuffix, ...(def?.numPrefix ? { numPrefix: def.numPrefix } : {}) };
+  return { numFormat: type.numFormat, numSuffix: def?.numSuffix ?? type.numSuffix, ...(def?.numPrefix ? { numPrefix: def.numPrefix } : {}) };
 }
 
 function collectListLevelKinds(doc: TiptapNode, result: (LevelKindFix | null)[][]): void {

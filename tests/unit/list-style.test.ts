@@ -183,6 +183,23 @@ describe('a list\'s own start beside its style\'s', () => {
     const back = importRtf(utf8(rtfDocument(labels, page, { title: 'T' }, named)));
     expect(plainText(schema.nodeFromJSON(back.content).content, named).trimEnd().split('\n').join('|')).toBe(shownLabels);
   });
+  it('counts a chain on past paragraphs and keeps its label text, in every format', async () => {
+    const p = (t: string) => ({ type: 'paragraph', content: [{ type: 'text', text: t }] });
+    const list = (attrs: Record<string, unknown>, ...items: object[][]) => ({ type: 'orderedList', attrs, content: items.map((content) => ({ type: 'listItem', content })) });
+    const own = { ...builtinStyleSheet() };
+    own.list = { ...own.list, Num: { name: 'Num', multilevel: true, levels: [{ kind: 'number', numType: 'decimal' }, { kind: 'number', numType: 'decimal', numSuffix: '' }] } };
+    const on = { listStyleName: 'Num', continueNumbering: true };
+    const doc = { type: 'doc', content: [list({ listStyleName: 'Num' }, [p('a')]), p('x'), list({ ...on, start: 2 }, [list({}, [p('b')])]), p('x'), list({ ...on, start: 2 }, [list({}, [p('c')])], [p('d')]), p('x')] };
+    const node = schema.nodeFromJSON(doc);
+    const text = (d: object, sheet = own) => plainText(schema.nodeFromJSON(d).content, sheet).trimEnd().split('\n').join('|');
+    const want = '1.\ta|x|\t1.1\tb|x|\t1.2\tc|2.\td|x';
+    expect(text(doc)).toBe(want);
+    expect(text(importRtf(utf8(rtfDocument(node, page, { title: 'T' }, own))).content)).toBe(want);
+    for (const [write, read] of [[buildOdt, importOdt], [buildDocx, importDocx]] as const) {
+      const back = read(await write(doc as never, undefined, undefined, undefined, null, undefined, own));
+      expect(text(back.content, back.styles)).toBe(want);
+    }
+  });
   it('takes a numbering or a number format over a level without a number and over a list style', () => {
     const sheet = builtinStyleSheet();
     sheet.list.Flat = { name: 'Flat', levels: [{ kind: 'number', numType: 'none', numPrefix: 'Flat' }] };

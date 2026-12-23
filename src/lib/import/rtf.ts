@@ -1195,6 +1195,7 @@ const SKIPPED = new Set([
 // A run of list paragraphs as nested lists; a list met again later counts on.
 function groupLists(entries: Entry[], ends: Map<string, number>): Json[] {
   const out: Json[] = [];
+  let before = '';
   for (let i = 0; i < entries.length;) {
     const e = entries[i];
     if ('table' in e) { out.push(e.table); i++; continue; }
@@ -1211,6 +1212,11 @@ function groupLists(entries: Entry[], ends: Map<string, number>): Json[] {
     const pos = { k: 0 };
     const root = buildList(items, pos, 0, ROOT_ORDERED_CYCLE, ends.get(key));
     ends.set(key, root.count + (root.start - 1));
+    // Counting on from the ordered list before, its sub-lists do too (listStarts).
+    if (root.node.type === 'orderedList') {
+      if (before === key) root.node.attrs = { ...root.node.attrs, continueNumbering: true };
+      before = key;
+    }
     out.push(root.node);
     i = j;
   }

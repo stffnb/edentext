@@ -171,8 +171,10 @@
   // A number level's label as a format with `#` for the number, and back; the type's own
   // suffix and no prefix stay unset, so a plain level keeps no affixes. A level without a
   // number has none in its format; a `#` put there makes it count in digits.
+  // A chain shows digits, whatever the level alone would count in.
+  const affixType = (def: ListLevelStyle) => (lStyle?.multilevel && def.numType !== NO_NUMBER ? 'decimal' : def.numType ?? 'decimal');
   function levelFormat(def: ListLevelStyle): string {
-    const { prefix, suffix } = numAffixes(def, orderedTypeDef(def.numType ?? 'decimal'));
+    const { prefix, suffix } = numAffixes(def, orderedTypeDef(affixType(def)));
     return prefix + (def.numType === NO_NUMBER ? '' : '#') + suffix;
   }
   function setLevelFormat(def: ListLevelStyle, raw: string) {
@@ -183,7 +185,7 @@
     const prefix = raw.slice(0, i);
     const suffix = raw.slice(i + 1);
     const numType = fixed ? 'decimal' : def.numType;
-    editLevel({ ...(fixed ? { numType } : {}), numPrefix: prefix || undefined, numSuffix: suffix === orderedTypeDef(numType ?? 'decimal').numSuffix ? undefined : suffix });
+    editLevel({ ...(fixed ? { numType } : {}), numPrefix: prefix || undefined, numSuffix: suffix === orderedTypeDef(affixType({ ...def, numType })).numSuffix ? undefined : suffix });
   }
 
   // ---- chapter numbering: one document-wide definition, a level at a time.
@@ -833,12 +835,10 @@
                   onchange={(e) => editLevel({ startAt: num(e.currentTarget.value) })} />
               </label>
             </div>
-            {#if !lStyle.multilevel}
-              <label class="field" title={t().contextMenu.numberFormatLabel}>{t().styles.numberFormat}
-                <input dir="ltr" value={levelFormat(lLevel)} placeholder="#"
-                  onchange={(e) => setLevelFormat(lLevel, e.currentTarget.value)} />
-              </label>
-            {/if}
+            <label class="field" title={t().contextMenu.numberFormatLabel}>{t().styles.numberFormat}
+              <input dir="ltr" value={levelFormat(lLevel)} placeholder="#"
+                onchange={(e) => setLevelFormat(lLevel, e.currentTarget.value)} />
+            </label>
           {/if}
 
           <div class="row">
