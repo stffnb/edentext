@@ -2891,7 +2891,7 @@ function outlineFromOdf(levels: (Element | null)[], ctx: Ctx): OutlineNumbering 
     }
     if (format || fixed) numbered = true;
     const charStyle = def.getAttributeNS(NS.text, 'style-name');
-    const name = charStyle ? ctx.charStyleNames.get(charStyle) ?? charStyle : null;
+    const name = charStyle ? ctx.charStyleNames.get(charStyle) ?? decodeStyleName(charStyle) : null;
     const labelText = charStyle ? textPropsFromOdf(ctx.resolver.spanTextProps(charStyle), ctx.resolver) : null;
     out.push({
       format: format ?? 'none',
@@ -3115,7 +3115,7 @@ function convertParaLike(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault =
   const cap = resolver.dropCap(styleName);
   if (cap) {
     if (cap.style) ctx.usedCharStyles.add(cap.style);
-    attrs.dropCap = normalizeDropCap({ ...cap, style: cap.style ? ctx.charStyleNames.get(cap.style) ?? cap.style : null });
+    attrs.dropCap = normalizeDropCap({ ...cap, style: cap.style ? ctx.charStyleNames.get(cap.style) ?? decodeStyleName(cap.style) : null });
   }
   // A run inherits the block's own size (attrs.fontSize below), not the default style's,
   // so that is what it is measured against — else a list item whose style sets 11pt drops
