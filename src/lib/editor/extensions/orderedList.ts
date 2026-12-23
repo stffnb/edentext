@@ -3,7 +3,7 @@
 import OrderedListBase from '@tiptap/extension-ordered-list';
 import { mergeAttributes } from '@tiptap/core';
 import type { EditorState } from '@tiptap/pm/state';
-import type { ResolvedPos } from '@tiptap/pm/model';
+import type { Node as PMNode, ResolvedPos } from '@tiptap/pm/model';
 import { childCycle, defaultOrderedTypeAt, NO_NUMBER, orderedTypeAttrAt, orderedTypeDef, ROOT_ORDERED_CYCLE, type OrderedCycle, type OrderedListType } from '../../utils/orderedListTypes';
 import { decimalOutline, MAX_OUTLINE_LEVELS, outlineIsEmpty, type OutlineNumbering } from '../../styles/outlineNumbering';
 import { inNote } from './notes';
@@ -99,6 +99,18 @@ const affixAttr = (name: string, data: string, prop: string) => ({
     return typeof other === 'string' ? { style: `${prop}: initial` } : {};
   },
 });
+
+// What picking `key` makes of a chain's top list with levels below it, null where it is none.
+function chainTopPick(list: PMNode, key: OrderedListType): Record<string, unknown> | null {
+  const { listStyleType, chainTop, chainFormat, numSuffix } = list.attrs;
+  if (listStyleType !== 'multilevel' || key === 'multilevel' || key === (chainTop ?? 'decimal') || chainTop === NO_NUMBER) return null;
+  let below = false;
+  list.descendants((n) => { below ||= n.type.name === 'orderedList' && !n.attrs.listStyleType; return !below; });
+  if (!below) return null;
+  if (orderedTypeDef(key).numFormat === '1') return { chainTop: null, chainFormat: null, numSuffix: numSuffix ?? (key === 'decimal' ? null : orderedTypeDef(key).numSuffix) };
+  // Labels asking for digits whatever this level counts in go on doing so.
+  return { chainTop: key, chainFormat: chainTop && !chainFormat ? null : key };
+}
 
 // OrderedList with a `listStyleType` attr (an ORDERED_LIST_TYPES key; null = the
 // per-depth default cycle 1. → a. → i.), rendered as `data-list-style` on the <ol>:
@@ -213,6 +225,13 @@ export const OrderedList = OrderedListBase.extend<{ headingNumbering: HeadingNum
             : orderedTypeAttrAt(key, baseCycleAt($from, target));
           // The text of a level without a number was its whole label.
           const fixed = node.attrs.listStyleType === NO_NUMBER || node.attrs.chainTop === NO_NUMBER;
+          // Another format for the top of a chain ("1", "1.1") changes that level alone, its
+          // number in the labels below too; the format it shows already leaves the chain.
+          const top = chainTopPick(node, key);
+          if (top) {
+            if (dispatch) tr.setNodeMarkup(pos, undefined, { ...node.attrs, ...top, docxLevel: null });
+            return true;
+          }
           if (dispatch) {
             tr.setNodeMarkup(pos, undefined, { ...node.attrs, listStyleType: value, chainTop: null, chainFormat: key !== 'multilevel' && node.attrs.chainFormat ? key : null, numChain: null, docxLevel: null, ...(key === 'multilevel' || fixed ? { numPrefix: null, numSuffix: null } : {}) });
             if (key === 'multilevel') {

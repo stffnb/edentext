@@ -318,6 +318,7 @@ describe('a marker picked in the sub-list of a named list style', () => {
   type Act = (ed: Editor) => unknown;
   const bullets: Act = (ed) => ed.commands.toggleBulletList(), numbers: Act = (ed) => ed.commands.toggleOrderedList();
   const char = (c: string): Act => (ed) => ed.commands.setBulletChar(c);
+  const top: Act = (ed) => ed.state.doc.descendants((n, pos) => { if (n.text === 'a') ed.commands.setTextSelection(pos + 1); });
   const type = (k: OrderedListType): Act => (ed) => ed.commands.setOrderedListType(k);
   it.each<[string, string, string, Act[], string]>([
     ['bullets over a number', 'Outline I.A.1', 'orderedList', [bullets], 'I. a|◦ b|II. c'],
@@ -329,6 +330,10 @@ describe('a marker picked in the sub-list of a named list style', () => {
     ['a number format over a bullet', 'Numbering with Bullets', 'bulletList', [numbers, type('lower-alpha')], '1. a|a. b|2. c'],
     ['bullets and back', 'Outline I.A.1', 'orderedList', [bullets, numbers], 'I. a|A. b|II. c'],
     ['a chain over the whole list', 'Outline I.A.1', 'orderedList', [type('multilevel')], '1. a|1.1. b|2. c'],
+    ['another format on top of a chain', 'Outline I.A.1', 'orderedList', [type('multilevel'), top, type('upper-roman')], 'I. a|I.1. b|II. c'],
+    ['a letter in brackets on top of a chain', 'Outline I.A.1', 'orderedList', [type('multilevel'), top, type('lower-alpha-paren')], 'a) a|a.1. b|b) c'],
+    ['digits on top of a chain again', 'Outline I.A.1', 'orderedList', [type('multilevel'), top, type('upper-roman'), type('decimal')], '1. a|1.1. b|2. c'],
+    ['the format a chain\'s top has', 'Outline I.A.1', 'orderedList', [type('multilevel'), top, type('decimal')], '1. a|a. b|2. c'],
   ])('%s', async (_n, name, node, acts, shown) => {
     const list = { type: sheet.list[name].levels[0].kind === 'number' ? 'orderedList' : 'bulletList', attrs: { listStyleName: name },
       content: [li(p('a'), { type: node, content: [li(p('b'))] }), li(p('c'))] };
