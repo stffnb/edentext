@@ -260,6 +260,40 @@ export async function checkVectorFrames({ page: tab, check }) {
     `the vector PDF places each wrapped, free and grouped frame as the page does (${JSON.stringify(got)})`);
 }
 
+// The vector PDF's footnotes: each page the editor ends in the text, a list or a table ends in
+// a foot with its own notes, numbered, none on another, and fits the sheet.
+export async function checkVectorNotes({ page: tab, check }) {
+  await tab.evaluate(() => {
+    const text = (s) => ({ type: 'text', text: s }), long = 'Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor. '.repeat(5);
+    const para = (i) => ({ type: 'paragraph', content: [text(long), ...(i % 4 === 3 ? [{ type: 'noteRef', attrs: { id: `v${i}`, kind: 'footnote' } }] : []), text(' end')] });
+    const some = (from, to) => Array.from({ length: to - from }, (_, n) => para(from + n));
+    const note = (i, s) => ({ type: 'note', attrs: { id: `v${i}`, kind: 'footnote' }, content: [text(s)] });
+    document.querySelector('.tiptap').editor.commands.setContent({ type: 'doc', content: [
+      ...some(0, 14), { type: 'bulletList', content: some(14, 28).map((p) => ({ type: 'listItem', content: [p] })) },
+      { type: 'table', content: some(28, 44).map((p) => ({ type: 'tableRow', content: [{ type: 'tableCell', content: [p] }] })) }, ...some(44, 48),
+      { type: 'noteSection', content: Array.from({ length: 48 }, (_, i) => i).filter((i) => i % 4 === 3).flatMap((i) => [note(i, `Note ${i}`), note(i, 'more')]) },
+    ] });
+  });
+  await settle(tab, true);
+  const pages = await tab.evaluate(() => document.querySelectorAll('.page-sheet').length);
+  const html = await vectorHtml(tab);
+  const got = await tab.evaluate((html) => {
+    const root = new DOMParser().parseFromString(html, 'text/html').querySelector('.tiptap');
+    const feet = [...root.querySelectorAll('.print-foot')];
+    return {
+      feet: feet.length, flowing: root.querySelectorAll('.note-section .note').length,
+      apart: new Set(feet.flatMap((f) => [...f.querySelectorAll('.note')].map((n) => `${n.id} ${n.style.top}`))).size,
+      numbers: feet.flatMap((f) => [...f.querySelectorAll('.note-marker')].map((m) => m.textContent)).join(),
+      strays: feet.flatMap((f, i) => [...f.querySelectorAll('.note')].filter((n) => {
+        const ref = root.querySelector(`[data-note-ref="${n.dataset.noteId}"]`), after = (a, b) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+        return !after(ref, f) || (i && !after(feet[i - 1], ref));
+      })).length,
+    };
+  }, html);
+  check(got.feet === pages && !got.flowing && !got.strays && got.apart === 24 && got.numbers === '1,2,3,4,5,6,7,8,9,10,11,12',
+    `the vector PDF sets each footnote, numbered, at the foot of its page (${JSON.stringify({ pages, ...got })})`);
+}
+
 // The vector PDF's page borders: one picture per kind of page, which must show the ring the
 // page draws there. Page by page: a first page, another, and three sections of a page each,
 // the second of them a left page of mirrored margins. The watermark is on all.

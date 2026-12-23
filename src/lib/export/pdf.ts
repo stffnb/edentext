@@ -9,7 +9,7 @@ import { generateHTML, getSchema } from '@tiptap/core';
 import { Node as PMNode } from '@tiptap/pm/model';
 import { allPagesDrawn } from '../components/pageWindow.svelte';
 import { type Orientation } from '../storage/pageOrientation';
-import { DEFAULT_MARGINS, PX_PER_CM, type PageMargins } from '../storage/pageMargins';
+import { cmToPx, DEFAULT_MARGINS, PX_PER_CM, type PageMargins } from '../storage/pageMargins';
 import type { SpacingModel } from '../storage/spacingModel';
 import { pageDimsCm, type PageFormat } from '../storage/pageFormat';
 import { DEFAULT_HF_DISTANCES, hfIsEmpty, zoneEdges, type HfDistances, type HfDoc, type HfSet } from '../storage/headerFooter';
@@ -32,7 +32,8 @@ import { bakeFormulas } from './formulaPicture';
 import { addTextLayer, type TextRun } from './pdfTextLayer';
 import { addPdfNavigation, type PdfInfo, type PdfLink, type PdfOutlineItem, type PdfSpot } from './pdfNav';
 import type { PageDecor } from '../storage/pageDecor';
-import { NUMBERS_CSS, placeLineNumbers } from './printNumbers';
+import { NUMBERS_CSS, placeLineNumbers, takeNeighbourLooks } from './printNumbers';
+import { NOTES_CSS, numberNotes, placeNotes } from './printNotes';
 import { DECOR_CSS, decorBox, type PageLook } from './printDecor';
 import { BOX_SPOT, dropBoxSpots, placeFrames, PLACES_CSS, sectionEndPages } from './printPlaces';
 import { BAR_STRIP_CM, commentListHtml, esc, markReviewBlocks, printedComments, reviewPrintCss, type CommentLabels, type PrintedComment } from './reviewPrint';
@@ -1433,7 +1434,20 @@ function sectionPages(host: HTMLElement, o: PrintPdfOptions, strip: number, righ
   return rules.join('\n');
 }
 
-function printCss(o: PrintPdfOptions, review: boolean, host: HTMLElement, placed: boolean, numbered: boolean): string {
+// The print page's text where it differs from the editor's.
+const TEXT_CSS = `/* generateHTML drops TipTap's .tableWrapper; mirror its (zero) margin. */
+.paper .tiptap table { margin: 0; }
+.paper .tiptap tr { break-inside: avoid; }
+.paper .tiptap [data-color] { color: var(--font-color, currentColor) !important; }
+/* Manual page break (breakBefore) → native page break; never on the first block (no blank leading page). */
+.paper .tiptap > [data-page-break-before] { break-before: page; }
+.paper .tiptap > [data-page-break-before]:first-child { break-before: auto; }
+.column-resize-handle, .row-resize-handle, .is-editor-empty::before { display: none !important; }
+/* The transparent ¶ is out of flow (in flow only in a columns section), yet a PDF keeps it as text. */
+.paper .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10):not(.columns-node *)::after { content: none !important; }
+`;
+
+function printCss(o: PrintPdfOptions, review: boolean, host: HTMLElement, placed: boolean, numbered: boolean, noted: boolean): string {
   const m = o.margins;
   // Explicit cm size (orientation baked into w/h) works for any format, unlike a CSS
   // size keyword such as A4/letter.
@@ -1463,22 +1477,12 @@ ${look ? `@page { ${decorBox(look, false)} }\n${look.border?.pages ? `@page :fir
 html, body { margin: 0; padding: 0; background: #fff; }
 .paper { width: auto !important; padding-left: ${strip}cm !important;${padded ? ` padding-right: ${right}cm !important;` : ''} transform: none !important; box-shadow: none !important; background: #fff !important; }
 .paper .tiptap { padding: 0 !important; min-height: 0 !important; background: none !important; box-shadow: none !important; color: #000 !important; }
-${review ? reviewPrintCss() : ''}${placed ? PLACES_CSS : ''}${numbered ? NUMBERS_CSS : ''}${look ? DECOR_CSS : ''}
-/* generateHTML drops TipTap's .tableWrapper; mirror its (zero) margin. */
-.paper .tiptap table { margin: 0; }
-.paper .tiptap tr { break-inside: avoid; }
-.paper .tiptap [data-color] { color: var(--font-color, currentColor) !important; }
-/* Manual page break (breakBefore) → native page break; never on the first block (no blank leading page). */
-.paper .tiptap > [data-page-break-before] { break-before: page; }
-.paper .tiptap > [data-page-break-before]:first-child { break-before: auto; }
-.column-resize-handle, .row-resize-handle, .is-editor-empty::before { display: none !important; }
-/* The transparent ¶ is out of flow (in flow only in a columns section), yet a PDF keeps it as text. */
-.paper .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10):not(.columns-node *)::after { content: none !important; }
-`;
+${review ? reviewPrintCss() : ''}${placed ? PLACES_CSS : ''}${numbered ? NUMBERS_CSS : ''}${noted ? NOTES_CSS : ''}${look ? DECOR_CSS : ''}
+${TEXT_CSS}`;
 }
 
 // The print page as one HTML string, for the browser's print dialog or Electron's printToPDF.
-function printHtml(opts: PrintPdfOptions): { html: string; title: string } {
+async function printHtml(opts: PrintPdfOptions): Promise<{ html: string; title: string }> {
   const o: PrintPdfOptions = {
     json: opts.json,
     fileName: opts.fileName,
@@ -1508,8 +1512,18 @@ function printHtml(opts: PrintPdfOptions): { html: string; title: string } {
   const host = document.createElement('div');
   host.innerHTML = buildBodyHtml(o.json, styleSheet(), true);
   drawnShapes(host);
+  takeNeighbourLooks(host);
   const placed = placeFrames(host);
   const numbered = placeLineNumbers(host);
+  const noted = !!host.querySelector('.note');
+  if (noted) {
+    numberNotes(host);
+    const css = `${globalCss}\n${editorCss}\n${styleCss(styleSheet())}\n${TEXT_CSS}.paper .tiptap { padding: 0 !important; min-height: 0 !important; background: none !important; box-shadow: none !important; color: #000 !important; }${placed ? PLACES_CSS : ''}${numbered ? NUMBERS_CSS : ''}${NOTES_CSS}`;
+    await placeNotes(host, css, [null, ...(o.sections ?? [])].map((set) => {
+      const d = pageDimsCm(set?.format ?? o.pageFormat ?? 'A4', set?.orientation ?? o.orientation), m = set?.margins ?? o.margins;
+      return { width: cmToPx(d.w - m.left - m.right), height: cmToPx(d.h - m.top - m.bottom) };
+    }), o.rtl === true);
+  }
   // The editor's emphasis marks and their line growth, not the engine's (emphasisMarks.ts).
   wrapEmphasis(host);
   // Levels past six are custom elements to the engine; the role keeps them headings in a tagged PDF.
@@ -1522,7 +1536,7 @@ function printHtml(opts: PrintPdfOptions): { html: string; title: string } {
   const review = markup && markReviewBlocks(host);
   const list = comments.length ? commentListHtml(comments, o.commentLabels ?? DEFAULT_COMMENT_LABELS) : '';
   // Before the body is read: the section pages tag its blocks.
-  const css = printCss(o, review, host, placed, numbered);
+  const css = printCss(o, review, host, placed, numbered, noted);
 
   // The print engine writes the page title as the PDF's and tags the text in the page's language.
   // The document's named styles follow the editor's, as its `#document-styles` element does.
@@ -1538,7 +1552,7 @@ function printHtml(opts: PrintPdfOptions): { html: string; title: string } {
 // open its print dialog, where "Save as PDF" gives crisp vector text with fonts embedded.
 // There the engine draws the bookmarks from the headings; the info is added after.
 export async function printPdf(opts: PrintPdfOptions): Promise<void> {
-  const { html, title } = printHtml(opts);
+  const { html, title } = await printHtml(opts);
   if (desktopPrintToPdf) {
     let bytes = await desktopPrintToPdf(html, { outline: opts.bookmarks !== false });
     try {

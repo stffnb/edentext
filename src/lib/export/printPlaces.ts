@@ -24,7 +24,8 @@ export function dropBoxSpots(host: ParentNode, keepWrapped = false): void {
   });
 }
 
-const livePage = () => document.querySelector<El>('.paper .tiptap-host:not([data-split-pane]) > .tiptap');
+/** The editor's text, whose layout the print page takes over. */
+export const livePage = () => document.querySelector<El>('.paper .tiptap-host:not([data-split-pane]) > .tiptap');
 
 /** The page each section ends on in the editor, the first one's at 0. */
 export function sectionEndPages(): number[] {
