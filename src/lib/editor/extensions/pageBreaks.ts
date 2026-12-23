@@ -750,13 +750,18 @@ export function shiftToOffset(el: HTMLElement): void {
   const top = el.getBoundingClientRect().top - parseFloat(getComputedStyle(el).marginTop) * s;
   [el.style.marginLeft, el.style.marginRight] = keep;
   const before = queuedBehind(el, side, top, s);
-  // The outer edge it lines up against, and the near side's gap, cut at the block's edge.
+  // The outer edge it lines up against, and the near side's gap, cut at the block's edge. A frame
+  // reaching no further in than the one before keeps a pixel there, where the block has one:
+  // a float of no width excludes no text, which would run under it.
+  const reach = (room: number, far: number, on: number) => Math.max(0, Math.min(gap, room), before && on >= s ? 1 - far - w : 0);
   if (side === 'right') {
     const edge = before ? before.getBoundingClientRect().left - parseFloat(getComputedStyle(before).marginLeft) * s : right;
-    setFloatMargins(el, Math.max(0, Math.min(gap, (x0 - left) / s)), (edge - x1) / s);
+    const far = (edge - x1) / s;
+    setFloatMargins(el, reach((x0 - left) / s, far, edge - left), far);
   } else {
     const edge = before ? before.getBoundingClientRect().right + parseFloat(getComputedStyle(before).marginRight) * s : left;
-    setFloatMargins(el, (x0 - edge) / s, Math.max(0, Math.min(gap, (right - x1) / s)));
+    const far = (x0 - edge) / s;
+    setFloatMargins(el, far, reach((right - x1) / s, far, right - edge));
   }
 }
 
