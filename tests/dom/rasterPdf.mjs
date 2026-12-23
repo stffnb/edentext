@@ -208,7 +208,7 @@ export async function checkVectorPage({ page: tab, check }) {
 }
 
 // A frame out of the text line stands on the print page where the page shows it, measured
-// from its anchor paragraph: wrapped at either side, across, free, and a group's members.
+// from its anchor paragraph: in the line, wrapped at either side, across, free, and a group's members.
 export async function checkVectorFrames({ page: tab, check }) {
   await tab.evaluate(() => {
     const ed = document.querySelector('.tiptap').editor;
@@ -220,6 +220,7 @@ export async function checkVectorFrames({ page: tab, check }) {
     const box = (attrs) => ({ type: 'textBox', attrs: { width: 90, height: 60, ...attrs }, content: [{ type: 'paragraph', content: [text('Box')] }] });
     ed.commands.setContent({ type: 'doc', content: [
       para([], long),
+      { type: 'paragraph', attrs: { textAlign: 'center' }, content: [text('In '), box({}), text(' the '), box({ shapeKind: 'ellipse' }), text(' line')] },
       para([pic({ wrap: 'right', wrapFromPage: true, wrapOffsetY: 9 }), box({ wrap: 'left', wrapFromBody: true, wrapOffsetY: 9 })], `A ${long}`),
       para([box({ wrap: 'topBottom', wrapAlign: 'right', wrapOffsetY: 0.5 })], `B ${long}`),
       para([pic({ wrap: 'through', wrapFromPage: true, wrapOffset: 0.5, wrapOffsetY: 20 }), box({ wrap: 'through', wrapOffset: 3, wrapOffsetY: 1, rotation: 30 })], `C ${long}`),
@@ -256,8 +257,8 @@ export async function checkVectorFrames({ page: tab, check }) {
     delete window.__places; window.__printHtml = null;
     return { live, printed, cut };
   });
-  check(!got.cut && got.live.length === 7 && got.printed.length === 7 && got.live.every((f, i) => f.every((v, j) => Math.abs(v - got.printed[i][j]) <= 2)),
-    `the vector PDF places each wrapped, free and grouped frame as the page does (${JSON.stringify(got)})`);
+  check(!got.cut && got.live.length === 9 && got.printed.length === 9 && got.live.every((f, i) => f.every((v, j) => Math.abs(v - got.printed[i][j]) <= 2)),
+    `the vector PDF places each wrapped, free and grouped frame and each box in the line as the page does (${JSON.stringify(got)})`);
 }
 
 // The vector PDF's footnotes: each page the editor ends in the text, a list or a table ends in
@@ -455,7 +456,8 @@ export async function checkVectorZones({ page: tab, check }) {
     const svg = [...html.matchAll(/--page-art-\d+: url\("data:image\/svg\+xml,([^"]*)"/g)].map((m) => decodeURIComponent(m[1])).find((a) => a.includes('<foreignObject')) ?? '';
     const frame = document.createElement('iframe');
     frame.style.cssText = 'position:fixed; left:0; top:0; border:0; height:1200px';
-    frame.style.width = `${paper.querySelector('.tiptap-host .tiptap > p').offsetWidth}px`;
+    // With a text box the print page holds its side margins as padding.
+    frame.style.width = `${paper.offsetWidth}px`;
     document.body.appendChild(frame);
     const show = async (s) => {
       frame.contentDocument.open(); frame.contentDocument.write(s); frame.contentDocument.close();
@@ -476,31 +478,32 @@ export async function checkVectorZones({ page: tab, check }) {
       field: html.match(/@bottom-left \{ content: ([^;]*); [^}]*text-align: (\w+)/)?.slice(1).join(' ').replace(/\s+/g, ' '),
     };
   }, html);
-  // Only what stands beside each tab is compared across, as the box prints below its paragraph.
   const off = (live, printed, names, down) => names.filter((w) => !live[w] || !printed[w] || Math.abs(live[w][0] - printed[w][0]) > 2 || (down && Math.abs(live[w][1] - printed[w][1]) > 2)).map((w) => `${w} ${live[w]} / ${printed[w]}`);
   const zones = off(got.liveZones, got.zones, ['One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Left', 'Mid', 'Last'], true);
   check(!zones.length && !!got.zones['1'] && !got.zones.Page, `the vector PDF draws each header and footer paragraph where the page has it (${zones.join('; ')})`);
   check(got.field === '"Page " counter(page) " of " counter(pages) right', `a page number after a right tab is a margin box ending at its stop (${got.field})`);
   check(got.fill, "the vector PDF has the page's background colour");
-  const body = off(got.liveBody, got.body, ['Centre', 'Right', '12,5', 'Left', '12', 'c2', 'c3', 'd2', 'd3', 'e2', 'e3'], false);
+  const body = off(got.liveBody, got.body, ['Centre', 'Right', '12,5', 'Left', '12', 'c2', 'c3', 'd2', 'd3', 'e2', 'e3'], true);
   const inCell = got.liveBody.d2?.[0] - got.liveBody.d1?.[0];
   check(!body.length && Math.abs(inCell - 75.6) <= 2, `tabs stand at their own stops in the vector PDF, a second column's from its own edge (${inCell}; ${body.join('; ')})`);
 }
 
 // The vector PDF counts and heads each page as the editor does: a roman page first, then,
 // a blank page before it, a section restarting at 1 whose first page has zones of its own,
-// then one counting in letters.
+// then one counting in letters. A header has more fields than the engine has margin boxes
+// on its side of the sheet, one of them the page's chapter.
 export async function checkVectorNumbers({ page: tab, check }) {
   await tab.evaluate(() => {
     const zone = (...content) => ({ type: 'doc', content: [{ type: 'paragraph', content: content.map((c) => (typeof c === 'string' ? { type: 'text', text: c } : c)) }] });
     const number = { type: 'pageNumber' }, text = (n) => Array.from({ length: n }, () => ({ type: 'paragraph', content: [{ type: 'text', text: 'Lorem ipsum dolor sit amet. '.repeat(24) }] }));
-    const open = (s) => ({ type: 'paragraph', attrs: { sectionBreak: true, breakBefore: 'page' }, content: [{ type: 'text', text: s }, number] });
+    const open = (s) => ({ type: 'heading', attrs: { level: 1, sectionBreak: true, breakBefore: 'page' }, content: [{ type: 'text', text: s }, number] });
+    const many = zone('Running', ...Array.from({ length: 9 }, () => ['\t', number]).flat(), '\t', { type: 'pageCount' }, '\t', { type: 'chapterField' });
     const store = {
       'edentext-doc': { type: 'doc', content: [...text(3), open('Two '), ...text(20), open('Three ')] },
       'edentext-page-numbering': { format: 'i', start: 1 },
       'edentext-footer': zone('Foot ', number),
       'edentext-hf-sections': [
-        { header: zone('Running'), footer: zone('Foot ', number), headerFirst: zone('Opening'), footerFirst: zone('Foot ', number), differentFirstPage: true, pageNumberStart: 1, pageNumberFormat: '1' },
+        { header: many, footer: zone('Foot ', number), headerFirst: zone('Opening'), footerFirst: zone('Foot ', number), differentFirstPage: true, pageNumberStart: 1, pageNumberFormat: '1' },
         { header: zone('Last'), footer: zone('Foot ', number), pageNumberStart: 3, pageNumberFormat: 'A' }],
     };
     localStorage.clear();
@@ -512,10 +515,11 @@ export async function checkVectorNumbers({ page: tab, check }) {
   const live = await tab.evaluate(() => ({
     sheets: document.querySelectorAll('.page-sheet').length, blank: [...document.querySelectorAll('.page-sheet')].findIndex((s) => s.classList.contains('blank')) + 1,
     shown: [...document.querySelectorAll('.hf-layer .hf-footer [data-page-field]')].map((f) => f.textContent),
+    chapters: [...document.querySelectorAll('.page-sheet')].map((_, i) => [...document.querySelectorAll('.hf-layer .hf-header [data-page-field="chapter"]')].map((f) => [f.textContent, f.getBoundingClientRect().top]).find(([, y]) => y > _.getBoundingClientRect().top && y < _.getBoundingClientRect().bottom)?.[0] ?? null),
     fields: [...document.querySelectorAll('.tiptap-host .tiptap [data-page-field]')].map((f) => f.textContent),
   }));
   const html = withArt(await vectorHtml(tab));
-  const labels = html.match(/@counter-style [\w-]+ \{ system: fixed 1; symbols: ([^;]*);/)?.[1].replaceAll('"', '').split(' ') ?? [];
+  const labels = html.match(/@counter-style edentext-sheets \{ system: fixed 1; symbols: ([^;]*);/)?.[1].replaceAll('"', '').split(' ') ?? [];
   const printed = await tab.evaluate((html) => {
     const root = new DOMParser().parseFromString(html, 'text/html').querySelector('.tiptap');
     return { names: [...root.children].map((e) => e.dataset.printPage ?? '').filter((n, i, all) => n !== all[i - 1]), fields: [...root.querySelectorAll('[data-page-field]')].map((f) => f.textContent) };
@@ -523,7 +527,13 @@ export async function checkVectorNumbers({ page: tab, check }) {
   check(live.blank === 2 && labels.length === live.sheets && labels.filter((_, i) => i + 1 !== live.blank).join() === live.shown.join() && /^i,1,2,(\d,)+C$/.test(live.shown.join()) && /content: "Foot " counter\(page, |content: counter\(page, /.test(html),
     `the vector PDF numbers its pages as the editor does (${JSON.stringify({ live, labels })})`);
   check(printed.fields.join() === live.fields.join() && live.fields.join() === '1,C', `a page number in the text prints as shown (${printed.fields})`);
-  const heads = printed.names.map((n) => ['Opening', 'Running', 'Last'].find((t) => pageArt(html, `@page ${n}`).includes(`${t}<`)) ?? '');
+  const rule = html.match(/@page section1 \{[^@]*(?:@[\w-]+ \{[^}]*\}\s*)+/)?.[0] ?? '', runs = [...rule.matchAll(/@[\w-]+ \{ content: ([^;]*);/g)].map((m) => m[1]);
+  const names = html.match(/@counter-style chapter-1-header-0 \{ system: fixed 1; symbols: ([^;]*);/)?.[1].slice(1, -1).split('" "') ?? [];
+  // Nine in the header, the tenth is the footer's.
+  check(runs.filter((c) => c === 'counter(page, edentext-sheets)').length === 10 && runs.some((c) => c === 'counter(page, chapter-1-header-0)') && pageArt(html, '@page section1').includes(`>${live.sheets}<`),
+    `a header prints every one of its fields (${runs.filter((c) => !c.startsWith('url')).join('; ')})`);
+  check(live.chapters.some((c) => c) && live.chapters.every((c, i) => c === null || c === names[i]), `a chapter field prints each page's chapter (${JSON.stringify({ live: live.chapters, names })})`);
+  const heads = printed.names.map((n) => ['Opening', 'Running', 'Last'].find((t) => pageArt(html, `@page ${n}`).includes(t)) ?? '');
   check(printed.names.join() === ',blank1,section1first,section1,section2' && heads.join() === ',,Opening,Running,Last', `a later section's first page has its own header, a blank page none (${JSON.stringify({ names: printed.names, heads })})`);
 }
 

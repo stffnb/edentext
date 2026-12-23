@@ -4,11 +4,12 @@
 // as drawn on the page into the page-sized picture of the corner box (printDecor.ts); only what
 // a page field stands in is a margin box, at its place.
 
-import { shownPageNumbers } from '../editor/extensions/pageField';
-import { parseTabStops } from '../editor/extensions/tabStops';
+import { shownChapters, shownPageNumbers } from '../editor/extensions/pageField';
+import { layOutZoneTabs, parseTabStops } from '../editor/extensions/tabStops';
 import { embeddedFonts } from '../fonts/embeddedFonts';
 import { hfIsEmpty, HF_ZONE_KEYS, type HfDistances, type HfSet, type HfZoneKey } from '../storage/headerFooter';
 import { cmToPx, PX_PER_CM, type PageMargins } from '../storage/pageMargins';
+import { chapterOn, type ChapterDisplay } from '../utils/chapterField';
 import { drawnZoom } from '../utils/zoom';
 import { esc } from './reviewPrint';
 import { characters, textNodes } from './printNumbers';
@@ -19,8 +20,9 @@ export type ZoneSection = {
   size: { w: number; h: number }; margins: PageMargins; distances: HfDistances;
 };
 type Looks = [text: CSSStyleDeclaration, field: CSSStyleDeclaration];
-type FieldBox = { content: string; align: 'left' | 'center' | 'right'; x: number; y: number; w: number; h: number; look: string; mixed: Looks | null };
-/** `x` of the boxes and the picture count from the text's left edge; `reach` is in cm. */
+type FieldBox = { content: string; align: 'left' | 'center' | 'right'; x: number; y: number; w: number; h: number; room: number; look: string; mixed: Looks | null };
+/** `x` of the boxes and the picture count from the text's left edge; `reach` is in cm; `fonts` are
+ *  the print page's own rules: a box's faces and counter styles. */
 export type DrawnZone = { markup: string; faces: Set<string>; boxes: FieldBox[]; fonts: string[]; reach: number };
 
 const BLOCK = /^(P|H\d+)$/;
@@ -102,10 +104,10 @@ const generated = (css: CSSStyleDeclaration): string | null =>
 
 type Char = { node: Text; at: number; ch: string; rect: DOMRect; field: Element | null };
 
-// The runs of a block that a page number or count stands in: from tab to tab on one line.
+// The runs of a block that a page number, count or chapter stands in: from tab to tab on one line.
 function fieldRuns(block: El): Char[][] {
   const nodes = textNodes(block), all: Char[] = [];
-  const starts = nodes.map((n) => { const at = all.length; for (let i = 0; i < n.length; i++) all.push({ node: n, at: i, ch: n.data[i], rect: new DOMRect(), field: n.parentElement!.closest('[data-page-field]:not([data-page-field="chapter"])') }); return at; });
+  const starts = nodes.map((n) => { const at = all.length; for (let i = 0; i < n.length; i++) all.push({ node: n, at: i, ch: n.data[i], rect: new DOMRect(), field: n.parentElement!.closest('[data-page-field]') }); return at; });
   if (!starts.length || !all.some((c) => c.field)) return [];
   const shown: Char[] = [];
   for (const { at, rect } of characters(nodes)) shown.push(Object.assign(all[at], { rect }));
@@ -132,7 +134,20 @@ export function numberStyle(): string {
 
 const quoted = (t: string) => `"${t.replace(/\\/g, '\\5c ').replace(/"/g, '\\22 ')}"`;
 
-function fieldBox(run: Char[], block: El, k: number, corner: DOMRect): { box: FieldBox; hidden: Char[] } {
+const chapterText = (field: Element, page: number, footer: boolean) => chapterOn(shownChapters(), page, Number(field.getAttribute('data-level')) || 1,
+  footer ? 'footer' : 'header', (field.getAttribute('data-display') as ChapterDisplay | null) ?? 'name');
+
+// A chapter is a counter too, each sheet's name its label; a sheet past the editor's has the last.
+function chapterStyle(field: Element, footer: boolean, id: string, styles: string[]): string {
+  const names = shownPageNumbers().labels.map((_, i) => quoted(chapterText(field, i + 1, footer)));
+  const name = `chapter-${id}-${styles.length}`;
+  styles.push(`@counter-style ${name}-last { system: cyclic; symbols: ${names[names.length - 1]}; }`,
+    `@counter-style ${name} { system: fixed 1; symbols: ${names.join(' ')}; fallback: ${name}-last; }`);
+  return `counter(page, ${name})`;
+}
+
+// `done`: the fields an earlier line of the paragraph has printed whole.
+function fieldBox(run: Char[], block: El, k: number, corner: DOMRect, footer: boolean, id: string, done: Set<Element>, styles: string[]): { box: FieldBox; hidden: Char[] } {
   const css = getComputedStyle(block), rtl = css.direction === 'rtl', edge = block.getBoundingClientRect();
   const left = Math.min(...run.map((c) => c.rect.left)), right = Math.max(...run.map((c) => c.rect.right)), mid = (left + right) / 2;
   const top = (c: Char) => c.rect.top < run[0].rect.bottom && c.rect.bottom > run[0].rect.top;
@@ -157,7 +172,10 @@ function fieldBox(run: Char[], block: El, k: number, corner: DOMRect): { box: Fi
     if (!field) { text += c.ch; continue; }
     if (text) parts.push(quoted(text));
     text = '';
-    parts.push(field.getAttribute('data-page-field') === 'count' ? 'counter(pages)' : `counter(page${numberStyle() ? `, ${SHEETS}` : ''})`);
+    if (done.has(field)) continue;
+    done.add(field);
+    const kind = field.getAttribute('data-page-field');
+    parts.push(kind === 'count' ? 'counter(pages)' : kind === 'chapter' ? chapterStyle(field, footer, id, styles) : `counter(page${numberStyle() ? `, ${SHEETS}` : ''})`);
   }
   if (text) parts.push(quoted(text));
   const first = hidden.find((c) => c.field)!, look = getComputedStyle(first.node.parentElement!), r = first.rect;
@@ -166,12 +184,13 @@ function fieldBox(run: Char[], block: El, k: number, corner: DOMRect): { box: Fi
   // Text beside the number in another face: "Page" light, its number bold.
   const beside = hidden.find((c) => !c.field && c.ch.trim()), other = beside && getComputedStyle(beside.node.parentElement!);
   const face = (c: CSSStyleDeclaration) => [c.fontFamily, c.fontWeight, c.fontStyle].join();
-  const mixed: Looks | null = other && face(other) !== face(look) && !hidden.some((c) => !c.field && /\d/.test(c.ch)) ? [other, look] : null;
+  const chapter = hidden.some((c) => c.field?.getAttribute('data-page-field') === 'chapter');
+  const mixed: Looks | null = other && !chapter && face(other) !== face(look) && !hidden.some((c) => !c.field && /\d/.test(c.ch)) ? [other, look] : null;
   let line = '';
   for (let e: Element | null = first.node.parentElement; e && e !== block; e = e.parentElement) line ||= getComputedStyle(e).textDecorationLine.replace('none', '');
   return {
     hidden: hidden.filter(top),
-    box: { mixed, content: parts.join(' '), align, x: (from - corner.left) / k, y: (r.top - corner.top) / k, w: (to - from) / k, h: r.height / k, look: props + (line ? ` text-decoration: ${line};` : '') },
+    box: { mixed, content: parts.join(' ') || '""', align, room: chapter ? 400 : 60, x: (from - corner.left) / k, y: (r.top - corner.top) / k, w: (to - from) / k, h: r.height / k, look: props + (line ? ` text-decoration: ${line};` : '') },
   };
 }
 
@@ -196,13 +215,20 @@ async function drawZone(source: El, footer: boolean, s: ZoneSection, labels: (ro
     const height = clipped || !kept ? box.height / k : parseFloat(getComputedStyle(kept).height);
     const top = footer ? cmToPx(s.size.h - s.distances.footer) - box.height / k : cmToPx(s.distances.header);
     labels(zone);
+    // Its place is read off a chapter's name, which the page drawn may lack.
+    const blank = Array.from(zone.querySelectorAll('[data-page-field="chapter"]')).filter((f) => !f.textContent?.trim());
+    for (const f of blank) f.textContent = shownPageNumbers().labels.map((_, i) => chapterText(f, i + 1, footer)).find((t) => t) ?? '';
+    if (blank.length) layOutZoneTabs([zone]);
+    const id = source.dataset.zone!.replace(':', '-'), styles: string[] = [], done = new Set<Element>();
     const boxes: FieldBox[] = [], hidden = new Map<Text, Set<number>>();
-    for (const block of Array.from(zone.querySelectorAll<El>('*')).filter((e) => BLOCK.test(e.tagName))) {
-      for (const run of fieldRuns(block)) {
-        const made = fieldBox(run, block, k, box);
-        boxes.push({ ...made.box, y: made.box.y + top });
-        for (const c of made.hidden) hidden.set(c.node, (hidden.get(c.node) ?? new Set()).add(c.at));
-      }
+    const lines = Array.from(zone.querySelectorAll<El>('*')).filter((e) => BLOCK.test(e.tagName))
+      .flatMap((block) => fieldRuns(block).map((run) => ({ block, run })));
+    // The page count is the same on every page: with many fields it stays in the picture.
+    const numbered = (run: Char[]) => run.some((c) => c.field && c.field.getAttribute('data-page-field') !== 'count');
+    for (const { block, run } of lines.length > SPOTS.length / 2 ? lines.filter((l) => numbered(l.run)) : lines) {
+      const made = fieldBox(run, block, k, box, footer, id, done, styles);
+      boxes.push({ ...made.box, y: made.box.y + top });
+      for (const c of made.hidden) hidden.set(c.node, (hidden.get(c.node) ?? new Set()).add(c.at));
     }
     const faces = new Map<string, CSSStyleDeclaration>(), pictures: Promise<void>[] = [];
     const span = (css: CSSStyleDeclaration, over: CSSStyleDeclaration, text: string) => {
@@ -247,9 +273,9 @@ async function drawZone(source: El, footer: boolean, s: ZoneSection, labels: (ro
     paper?.classList.add(...screen);
     await Promise.all(pictures);
     const rules = await Promise.all(Array.from(faces.values(), (css) => faceRule(css).catch(() => null)));
-    const fonts = await mixFaces(boxes);
+    const fonts = await mixFaces(boxes, id);
     return {
-      fonts,
+      fonts: [...styles, ...fonts],
       markup: new XMLSerializer().serializeToString(drawn), boxes, faces: new Set(rules.filter((r): r is string => !!r)),
       reach: (footer ? s.distances.footer : s.distances.header) + height / PX_PER_CM,
     };
@@ -260,20 +286,19 @@ async function drawZone(source: El, footer: boolean, s: ZoneSection, labels: (ro
 }
 
 // A margin box has one font: a family of its digits' face and its letters' face draws both.
-async function mixFaces(boxes: FieldBox[]): Promise<string[]> {
+async function mixFaces(boxes: FieldBox[], id: string): Promise<string[]> {
   const out: string[] = [];
-  for (const b of boxes) {
+  for (const [i, b] of boxes.entries()) {
     if (!b.mixed) continue;
     const [text, digits] = await Promise.all(b.mixed.map((l) => faceRule(l).catch(() => null)));
     if (!text || !digits || text === digits) continue;
-    const name = `zone-face-${++mixes}`;
+    const name = `zone-face-${id}-${i}`;
     const as = (rule: string, range: string) => rule.replace(/(font-family|font-weight|font-style|unicode-range)\s*:[^;}]*;?/g, '').replace('{', `{font-family:${name};unicode-range:${range};`);
     out.push(as(text, 'U+0-2F,U+3A-10FFFF'), as(digits, 'U+30-39'));
     b.look += ` font-family: ${name}, ${b.mixed[1].fontFamily}; font-weight: 400; font-style: normal;`;
   }
   return out;
 }
-let mixes = 0;
 
 /** Each section's zones as the page shows them, by `section:key`. `labels` writes the list and heading numbers of a copy as text. */
 export async function drawZones(sections: ZoneSection[], labels: (root: El) => void): Promise<Map<string, DrawnZone>> {
@@ -332,27 +357,30 @@ export function zoneSvg(zones: (DrawnZone | undefined)[], size: { w: number; h: 
   return `<style>${esc(faces)}</style><foreignObject x="0" y="0" width="${w}" height="${h}"><div xmlns="${HTML_NS}" style="position:absolute;left:${left}px;top:0;width:${w}px;height:${h}px">${drawn.map((z) => z.markup).join('')}</div></foreignObject>`;
 }
 
-// The margin boxes a page has for the lines with fields; the engine puts each somewhere, and
-// its margins move it, the opposite one by as much the other way.
-const SPOTS = {
-  top: ['top-left', 'top-center', 'top-right', 'top-right-corner', 'left-top', 'right-top'],
-  bottom: ['bottom-left', 'bottom-center', 'bottom-right', 'bottom-left-corner', 'bottom-right-corner', 'left-bottom', 'right-bottom'],
-};
+// The margin boxes a page has for the lines with fields, the header's taken from the front and
+// the footer's from the back, so further ones find no room only past 15 together. The engine
+// puts each somewhere, and its margins move it, the opposite one by as much the other way.
+const SPOTS = [
+  'top-left', 'top-center', 'top-right', 'top-right-corner', 'left-top', 'right-top', 'left-middle', 'right-middle',
+  'right-bottom', 'left-bottom', 'bottom-right-corner', 'bottom-left-corner', 'bottom-right', 'bottom-center', 'bottom-left',
+];
 
 /** The margin boxes of a page's fields. `margins` are the ones its `@page` leaves the engine,
  *  `left` where its text begins, both px. */
 export function fieldBoxes(header: DrawnZone | undefined, footer: DrawnZone | undefined, size: { w: number; h: number }, margins: { top: number; right: number; bottom: number; left: number }, left: number): string {
   const W = cmToPx(size.w), H = cmToPx(size.h);
-  return ([['top', header], ['bottom', footer]] as const).flatMap(([edge, zone]) => SPOTS[edge].map((spot, i) => {
-    const f = zone?.boxes[i];
+  return SPOTS.map((spot, i) => {
+    const f = header?.boxes[i] ?? footer?.boxes[SPOTS.length - 1 - i];
     if (!f) return `@${spot} { content: none; }`;
-    // Room for more digits than the page shown has.
-    const room = 60, w = f.w + 2 * room, x = left + f.x - (f.align === 'left' ? 0 : f.align === 'center' ? room : 2 * room);
+    // Room for more digits, or a longer name, than the page shown has.
+    const { room } = f, w = f.w + 2 * room, x = left + f.x - (f.align === 'left' ? 0 : f.align === 'center' ? room : 2 * room);
     const atX = /right-corner|^right/.test(spot) ? W - margins.right : /left-corner|^left/.test(spot) ? margins.left - w
       : spot.endsWith('left') ? margins.left : spot.endsWith('right') ? W - margins.right - w : (margins.left + W - margins.right - w) / 2;
-    const atY = spot.startsWith('top') ? margins.top - f.h : spot.startsWith('bottom') ? H - margins.bottom : edge === 'top' ? margins.top : H - margins.bottom - f.h;
+    const [first, last] = [margins.top, H - margins.bottom - f.h];
+    const atY = spot.startsWith('top') ? margins.top - f.h : spot.startsWith('bottom') ? H - margins.bottom
+      : spot.endsWith('top') ? first : spot.endsWith('bottom') ? last : (first + last) / 2;
     // Measured places differ in the last digits from one drawing of a page to the next.
     const [wide, high, dx, dy] = [w, f.h, x - atX, f.y - atY].map((v) => Math.round(v * 100) / 100 || 0);
     return `@${spot} { content: ${f.content}; ${f.look} box-sizing: border-box; padding: 0; width: ${wide}px; height: ${high}px; line-height: ${high}px; margin: ${dy}px ${-dx}px ${-dy}px ${dx}px; text-align: ${f.align}; vertical-align: top; white-space: pre; }`;
-  })).join('\n');
+  }).join('\n');
 }

@@ -4,6 +4,7 @@ import { Node, type Editor } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import type { Transaction } from '@tiptap/pm/state';
 import type { EditorView } from '@tiptap/pm/view';
+import type { ChapterStart } from '../../utils/chapterField';
 import { FORCE_PAGE_RECALC, isSplitPane, pageOfElement, scheduleFieldRound, type VMargins } from './pageBreaks';
 
 // Inline atom fields: current page number and total page count. In a header/footer the
@@ -60,6 +61,11 @@ export function setPageLabels(labels: string[], numbers: number[]): void {
   sheetLabels = labels;
   for (const batch of bodyBatches) batch.schedule();
 }
+
+let chapterStarts: readonly ChapterStart[] = [];
+/** The headings a chapter field in a header or footer names, by page. */
+export const shownChapters = (): readonly ChapterStart[] => chapterStarts;
+export function setChapterStarts(starts: readonly ChapterStart[]): void { chapterStarts = starts; }
 
 const bodyBatches = new Set<PageFieldBatch>();
 const batchOf = new WeakMap<EditorView, PageFieldBatch>();
