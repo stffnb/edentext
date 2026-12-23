@@ -357,11 +357,18 @@ export function attachYjsUndo(
       if (body) lastOwn = true;
       return;
     } else if (!rescuing && t.origin !== ySyncPluginKey && t.origin !== REPAIR_ORIGIN) return;
-    // A rewrite after this client's own change joins its step; one after another's is linked.
-    const own = t.local && !rescuing && lastOwn && current && (um.undoStack.at(-1) === current || um.redoStack.at(-1) === current);
+    // Another client's is linked by now (`linkRemote`). A rewrite after this client's own change
+    // joins its step; one after another's is linked.
+    if (!t.local) return;
+    const own = !rescuing && lastOwn && current && (um.undoStack.at(-1) === current || um.redoStack.at(-1) === current);
     if (own && linkMoves(t, frag, leaf, null, authors.copied)) joinStep(current!, t);
     else if (!own) linkMoves(t, frag, leaf, moves, authors.copied);
   };
+  // Before the redraw, so the caret and the last range follow text moved by an Enter or a join.
+  const linkRemote = (t: Y.Transaction) => {
+    if (!t.local && !editor.isDestroyed) linkMoves(t, frag, leaf, moves, authors.copied);
+  };
+  ydoc.on('beforeObserverCalls', linkRemote);
   ydoc.on('afterTransaction', linkLayout);
 
   // y-tiptap's undo plugin destroys the manager whenever the plugin views rebuild, which
@@ -557,6 +564,7 @@ export function attachYjsUndo(
       repair.detach();
       detachRescue();
       side.unobserve(restore);
+      ydoc.off('beforeObserverCalls', linkRemote);
       ydoc.off('afterTransaction', linkLayout);
       ydoc.off('beforeTransaction', share);
       editor.off('beforeTransaction', before);

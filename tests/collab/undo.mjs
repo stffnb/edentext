@@ -295,6 +295,8 @@ try {
     const L = 'Left mid right end.';
     const note = (kind) => [{ type: 'paragraph', content: [{ type: 'text', text: 'Body' }, { type: 'noteRef', attrs: { id: 'n1', kind, text: '1' } }] },
       { type: 'noteSection', content: [{ type: 'note', attrs: { id: 'n1', kind, text: '1' }, content: [{ type: 'text', text: L }] }] }];
+    const cell = [{ type: 'table', content: [{ type: 'tableRow', content: [L, 'Far'].map((t) => ({ type: 'tableCell', content: [para(t)] })) }] }, para('End')];
+    const list = [{ type: 'bulletList', content: [L, 'Far'].map((t) => ({ type: 'listItem', content: [para(t)] })) }, para('End')];
     const centred = [{ type: 'paragraph', attrs: { textAlign: 'center' }, content: [{ type: 'text', text: L }] }, para('End')];
     const blocks = (page) => page.evaluate(() => {
       const { doc, selection: { $anchor, $head } } = document.querySelector('.tiptap-host .tiptap').editor.state;
@@ -303,11 +305,17 @@ try {
       const before = ($p) => $p.parent.textBetween(0, $p.parentOffset);
       return { text: out.join('|'), anchor: before($anchor), head: before($head) };
     });
-    const typed = [...'crocodile'];
-    for (const [label, content, theirs, becomes] of [
+    const typed = [...'crocodile'], ENTER = ['', '', 'Enter', ...'xyz'];
+    for (const [label, content, theirs, becomes, from = 'Left'] of [
       ['the other ahead in a centred paragraph', centred, typed, 'Leftcrocodile mid right'],
       ['the other ahead in a footnote', note('footnote'), typed, 'Leftcrocodile mid right'],
       ['the other ahead in an endnote', note('endnote'), typed, 'Leftcrocodile mid right'],
+      ['the other pressing Enter ahead in a paragraph', [para(L), para('End')], ENTER, 'Left|xyz mid right'],
+      ['the other pressing Enter ahead in a cell', cell, ENTER, 'Left|xyz mid right'],
+      ['the other pressing Enter ahead in a list item', list, ENTER, 'Left|xyz mid right'],
+      ['the other pressing Enter ahead in a footnote', note('footnote'), ENTER, 'Left|xyz mid right'],
+      ['the other pressing Enter where A typed', [para(L), para('End')], ['', '', 'Enter'], 'Left mid right|^', 'right'],
+      ['the other pasting three paragraphs ahead', [para(L), para('End')], ['', '', 'PASTE'], 'Leftone|two|three mid right'],
     ]) {
       await a.evaluate((d) => document.querySelector('.tiptap-host .tiptap').editor.commands.setContent({ type: 'doc', content: d }), [para('####')]);
       await pause();
@@ -316,24 +324,35 @@ try {
       const start = (await blocks(a)).text;
       await setTimeouts(60_000);
       await caretAfter(a, 'right');
-      await caretAfter(b, 'Left');
+      await caretAfter(b, from);
       const ours = [...'elephants'];
       for (let i = 0; i < 9; i++) {
         await a.keyboard.press(ours[i]);
         await relay();
-        await b.keyboard.press(theirs[i]);
+        if (theirs[i] === 'PASTE') await b.evaluate(() => document.querySelector('.tiptap-host .tiptap').editor.view.pasteHTML('<p>one</p><p>two</p><p>three</p>'));
+        else if (theirs[i]) await b.keyboard.press(theirs[i]);
         await relay();
       }
-      const without = start.replace('Left mid right', becomes), whole = without.replace('right', 'rightelephants');
+      const last = theirs.length > 1 && theirs.at(-1).length === 1 ? theirs.filter((k) => k.length === 1).join('') : '';
+      const marked = start.replace('Left mid right', becomes.includes('^') ? becomes : `${becomes}^`), without = marked.replace('^', ''), whole = marked.replace('^', 'elephants');
       const read = async () => [await blocks(a), await blocks(b)];
       const v = await settled(read, (r) => r.every((x) => x.text === whole));
       const steps = await a.evaluate(() => window.__yjsUndo.undoManager.undoStack.length);
-      check(v.every((x) => x.text === whole) && v[0].head.endsWith('rightelephants') && v[1].head.endsWith('Leftcrocodile') && steps === 1,
+      check(v.every((x) => x.text === whole) && v[0].head.endsWith('elephants') && v[1].head.endsWith(last) && steps === 1,
         `typing at once, ${label}: both words whole, each caret behind its own (${steps} steps, ${json(v)})`);
       await undo(a);
       await verify(read, (r) => r.every((x) => x.text === without), (r) => `and A's undo takes its word alone (${json(r.map((x) => x.text))})`);
       await setTimeouts(500);
     }
+
+    // A selection holds the same text while the other splits the paragraph ahead of it.
+    await a.evaluate((d) => document.querySelector('.tiptap-host .tiptap').editor.commands.setContent({ type: 'doc', content: d }), [para('One two six end')]);
+    await pause(); await pause();
+    await caretAfter(a, 'two');
+    for (let i = 0; i < 4; i++) await a.keyboard.press('Shift+ArrowRight');
+    await caretAfter(b, 'One');
+    await b.keyboard.press('Enter');
+    await verify(() => blocks(a), (r) => r.text === 'One| two six end' && r.anchor === ' two' && r.head === ' two six', (r) => `a selection stays on its text over the other's Enter ahead (${json(r)})`);
   }
 
   // An image dragged right after typing beside it is a step of its own (closeGroup), and
