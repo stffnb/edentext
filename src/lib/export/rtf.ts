@@ -316,8 +316,7 @@ class RtfWriter {
         case 'subscript': out += '\\sub'; break;
         case 'superscript': out += '\\super'; break;
         case 'highlight': {
-          const c = hexColor(a.color) ?? 'ffff00';
-          out += `\\chcbpat${this.color(c)}`;
+          out += `\\chcbpat${a.color === 'transparent' ? 0 : this.color(hexColor(a.color) ?? 'ffff00')}`;
           break;
         }
         case 'textStyle': {
@@ -703,6 +702,7 @@ class RtfWriter {
     if (a.keepLines) out += '\\keep';
     if (a.dir === 'rtl') out += '\\rtlpar';
     if (hexColor(a.backgroundColor)) out += `\\cbpat${this.color(hexColor(a.backgroundColor)!)}`;
+    else if (a.backgroundColor === 'transparent') out += '\\cbpat0';
     const pad = Math.round((points(a.borderPadding) ?? 0) * 20);
     for (const [side, word] of [['borderTop', 't'], ['borderLeft', 'l'], ['borderBottom', 'b'], ['borderRight', 'r']] as const) {
       const line = this.border(a[side]);
@@ -753,6 +753,8 @@ class RtfWriter {
       if (!this.styles.has(named)) this.styles.set(named, 10 + this.styles.size);
       style = `\\s${this.styles.get(named)}${this.styleProps(named)}`;
     }
+    // LibreOffice takes a fill away only where the style's own is not repeated before it.
+    if (n.attrs.backgroundColor === 'transparent') style = style.replace(/\\cbpat\d+/g, '');
     const props = `${style}${extra}${this.cellSpacing(n, extra)}${this.paraProps(n)}`;
     const text = this.inline(n);
     const before = this.band ? `\\sb${Number([...props.matchAll(/\\sb(\d+)/g)].pop()?.[1] ?? 0) + this.band}` : '';

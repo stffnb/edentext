@@ -1894,9 +1894,9 @@ function stylePara(ctx: Ctx, id: string | null): ParaProps {
   out.tabStops = formatTabStops(ctx.styles.paragraphTabs(id)) ?? 'none';
   // The style's own rule lines and colored field — a Title's rule lives here, not on the
   // block, so every paragraph the style governs draws it (styleCss).
+  // 'transparent' where one along the chain takes the shading away again.
   const shd = ctx.styles.paragraphShading(id);
-  const fill = shd ? hexColor(shd.getAttributeNS(W, 'fill')) : undefined;
-  if (fill) out.backgroundColor = fill;
+  if (shd) out.backgroundColor = shadingFill(shd) ?? 'transparent';
   let space: number | null = null;
   for (const [wSide, attr] of PARA_BORDER_SIDES) {
     for (const pBdr of ctx.styles.paragraphBorders(id)) {
@@ -2105,6 +2105,7 @@ function collectStyleSheet(ctx: Ctx): StyleSheet {
       if (k === 'keepNext' && v && resolved === false) style.para.keepNext = false;
     }
     if (!parentId && style.para.tabStops === 'none') delete style.para.tabStops;
+    if (style.para.backgroundColor === 'transparent' && !shadingFill(ctx.styles.paragraphShading(parentId))) delete style.para.backgroundColor;
     // One without a parent in the file is not bold for the editor's Heading above it.
     if (!parentId && style.parent === HEADING_PARENT) style.text.bold ??= false;
     // A paragraph frame (w:framePr) is the style's own, as the file states it; its children
@@ -2309,6 +2310,11 @@ function convertParagraph(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault:
     if (direct != null ? styled : !styled) attrs.indentRight = round2(twipToCm(direct ?? styleRight));
   }
   if (baked) Object.assign(attrs, unnamedStyleAttrs(ppr, ctx, styleId, level, attrs));
+  // Shading the block takes away from the style it renders by: its own named one, else the default.
+  if (attrs.backgroundColor == null && styleId && (fc(ppr, 'shd') || (!styled && !shadingFill(ctx.styles.paragraphShading(styleId))))) {
+    const under = styled ? ctx.styles.paragraphShading(styleId) : ctx.styles.base.paragraphShading(unnamedStyleOf(ctx, styleId, level));
+    if (shadingFill(under)) attrs.backgroundColor = 'transparent';
+  }
   const directWc = fc(ppr, 'widowControl');
   const styleWc = ctx.styles.paragraphWidowControl(styleId);
   if (!(directWc ? onOff(directWc) : styleWc) && (!styled || styleWc)) attrs.widowControl = false;
@@ -2484,6 +2490,10 @@ function paragraphRawOf(ppr: Element | null, ctx: Ctx, kind: BlockKind, named: s
   return withoutUsualParaRaw(paraRawPayload(mergeParaRaw(styles, direct), attrs), base);
 }
 
+// The style a block without its style's name renders by: its heading level's, else the default.
+const unnamedStyleOf = (ctx: Ctx, styleId: string, level: number | null): string | null =>
+  (level != null && ctx.styleNames.get(styleId) === `Heading ${level}` ? styleId : ctx.styles.base.defaultParagraphStyle());
+
 // The indents, colored field and rule lines a block without its style's name (a cell's, a
 // zone's, a box's) takes from its style or the table's: what the default style (or its
 // heading level's), which it renders by, does not give it and its own w:pPr does not state.
@@ -2491,7 +2501,7 @@ function unnamedStyleAttrs(ppr: Element | null, ctx: Ctx, styleId: string | null
   const out: Record<string, unknown> = {};
   if (!styleId) return out;
   const base = ctx.styles.base;
-  const defId = level != null && ctx.styleNames.get(styleId) === `Heading ${level}` ? styleId : base.defaultParagraphStyle();
+  const defId = unnamedStyleOf(ctx, styleId, level);
   const style: Record<string, unknown> = stylePara(ctx, styleId);
   const def: Record<string, unknown> = stylePara({ ...ctx, styles: base }, defId);
   const ind = fc(ppr, 'ind'), pBdr = fc(ppr, 'pBdr');
@@ -2501,7 +2511,7 @@ function unnamedStyleAttrs(ppr: Element | null, ctx: Ctx, styleId: string | null
   };
   take('indent', says('left', 'start', 'leftChars', 'startChars', 'hangingChars'));
   take('indentFirst', says('hanging', 'firstLine', 'hangingChars', 'firstLineChars'));
-  take('backgroundColor', !!fc(ppr, 'shd'));
+  take('backgroundColor', !!fc(ppr, 'shd') || style.backgroundColor === 'transparent');
   for (const [side, attr] of PARA_BORDER_SIDES) take(attr, !!fc(pBdr, side));
   if (PARA_BORDER_SIDES.some(([, attr]) => out[attr])) for (const key of ['borderPadding', 'borderJoin']) take(key, own[key] != null);
   return out;
@@ -2776,14 +2786,16 @@ function blockAttrs(ppr: Element | null, kind: BlockKind, headingLevel: number |
   return attrs;
 }
 
+// A w:shd's fill colour; none for "auto", which also takes an inherited fill away.
+const shadingFill = (shd: Element | null): string | undefined => hexColor(shd?.getAttributeNS(W, 'fill'));
+
 // Paragraph background + per-side border attrs (paragraphBox.ts) from direct w:pPr.
 // Shading: w:shd/@w:fill; borders: w:pBdr/w:{top,right,bottom,left} (w:sz in eighths of a
 // point). Sides with w:val none/nil are skipped. Matches the ODF paraBoxAttrs shape.
 function readParaBox(ppr: Element | null): Record<string, string | number | boolean> {
   const out: Record<string, string | number | boolean> = {};
   if (!ppr) return out;
-  const shd = fc(ppr, 'shd');
-  const fill = shd ? hexColor(shd.getAttributeNS(W, 'fill')) : undefined;
+  const fill = shadingFill(fc(ppr, 'shd'));
   if (fill) out.backgroundColor = fill;
 
   const pBdr = fc(ppr, 'pBdr');
@@ -5561,7 +5573,7 @@ function areaSide(area: GridBox, cell: GridBox, side: 'top' | 'bottom' | 'left' 
 function condFill(areas: CondArea[], fill?: string): string | undefined {
   for (const a of areas) {
     const shd = fc(fc(a.el, 'tcPr'), 'shd');
-    if (shd) fill = hexColor(shd.getAttributeNS(W, 'fill'));
+    if (shd) fill = shadingFill(shd);
   }
   return fill;
 }
@@ -5745,7 +5757,7 @@ function buildTable(tbl: Element, ctx: Ctx): Node | null {
   // Under every area lies the style's whole-table shading (probed: it fills the body
   // rows a band leaves alone); the table's own w:tblPr/w:shd LibreOffice does not draw.
   const styleShd = ctx.styles.tableCellShading(styleId);
-  const styleFill = styleShd ? hexColor(styleShd.getAttributeNS(W, 'fill')) : undefined;
+  const styleFill = shadingFill(styleShd);
   const flags = docxLookFlags(fc(tbl, 'tblPr'));
   // The text formatting of the style and its areas, per set of areas a cell lies in.
   const views = new Map<string, DocxStyles>();
@@ -5802,8 +5814,8 @@ function buildTable(tbl: Element, ctx: Ctx): Node | null {
       const styled = regStyle ? resolveTableCell(regStyle, {
         row: ri, col, rowSpan: rowEnd - ri, colSpan: colspan, rows: trs.length, cols: gridCols,
       }, regLook) : null;
-      const fill = fc(tcPr, 'shd')?.getAttributeNS(W, 'fill');
-      const bg = fill ? hexColor(fill) : condFill(areas, styleFill);
+      const ownShd = fc(tcPr, 'shd');
+      const bg = ownShd ? shadingFill(ownShd) : condFill(areas, styleFill);
       // A bold region renders bold by default (CSS): only an explicitly normal run gets
       // fontWeight:normal. The header shade does too, but there every run not bold does.
       const ownSides = cellMarginsCm([fc(tcPr, 'tcMar')]);

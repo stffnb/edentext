@@ -2694,6 +2694,13 @@ function startEdge(resolver: StyleResolver, para: PropMap): 'left' | 'right' {
   return resolver.paraRtl(para) ? 'right' : 'left';
 }
 
+// ownProps, "transparent" kept only over a parent's own fill.
+function ownPara(resolved: ParaProps, parent: ParaProps): ParaProps {
+  const out = ownProps(resolved, parent);
+  if (out.backgroundColor === 'transparent' && !parent.backgroundColor) delete out.backgroundColor;
+  return out;
+}
+
 function paraPropsFromOdf(props: PropMap, resolver: StyleResolver): ParaProps {
   const out: ParaProps = {};
   const ta = resolver.textAlign(props);
@@ -2711,7 +2718,7 @@ function paraPropsFromOdf(props: PropMap, resolver: StyleResolver): ParaProps {
   const lh = lineSpacingOf(props);
   if (lh) out.lineHeight = lh;
   const bg = props['fo:background-color'];
-  if (bg && bg !== 'transparent') out.backgroundColor = normalizeColor(bg) ?? undefined;
+  if (bg) out.backgroundColor = normalizeColor(bg) ?? undefined;
   let pad: number | null = null;
   for (const [key, side] of [['borderTop', 'top'], ['borderRight', 'right'], ['borderBottom', 'bottom'], ['borderLeft', 'left']] as const) {
     const v = props[`fo:border-${side}`] ?? props['fo:border'];
@@ -2882,7 +2889,7 @@ function collectStyleSheet(resolver: StyleResolver, ctx: Ctx): StyleSheet {
     const text = textPropsFromOdf(resolver.paraTextProps(null), resolver);
     dropDefaultAsianFont(text, resolver.documentLanguage().main);
     sheet.paragraph[DEFAULT_STYLE] = { ...sheet.paragraph[DEFAULT_STYLE], text,
-      para: ownProps(paraPropsFromOdf(resolver.paraProps(null), resolver), { ...paraPropsFromOdf(rootBase, resolver), ...FLOW_ROOT }) };
+      para: ownPara(paraPropsFromOdf(resolver.paraProps(null), resolver), { ...paraPropsFromOdf(rootBase, resolver), ...FLOW_ROOT }) };
   }
   for (const odfName of keep) {
     const def = defs.get(odfName)!;
@@ -2898,7 +2905,7 @@ function collectStyleSheet(resolver: StyleResolver, ctx: Ctx): StyleSheet {
       next: def.next ? displayStyleName(def.next, defs.get(def.next)?.display) : builtin?.next ?? null,
       builtin: builtin?.builtin,
       ...(resolver.isHiddenStyle(odfName) && !builtin && !ctx.usedStyles.has(odfName) ? { hidden: true } : {}),
-      para: ownProps(paraPropsFromOdf(resolver.paraProps(odfName), resolver), def.parent ? paraPropsFromOdf(resolver.paraProps(def.parent), resolver) : { ...paraPropsFromOdf(rootBase, resolver), ...FLOW_ROOT }),
+      para: ownPara(paraPropsFromOdf(resolver.paraProps(odfName), resolver), def.parent ? paraPropsFromOdf(resolver.paraProps(def.parent), resolver) : { ...paraPropsFromOdf(rootBase, resolver), ...FLOW_ROOT }),
       text: ownProps(charTextProps(resolver.paraTextProps(odfName), resolver), charTextProps(def.parent ? resolver.paraTextProps(def.parent) : {}, resolver)),
     };
     // The style's languages where they differ from its parent's, at the root from the
@@ -3525,7 +3532,9 @@ function blockAttrs(paraProps: PropMap, textProps: PropMap, defaults: BlockDefau
 
   // Paragraph background ("colored field") + per-side borders ("rule line"), less
   // what the named style supplies.
-  for (const [k, v] of Object.entries(paraBoxAttrs(paraProps))) if (defaults.box[k] !== v) attrs[k] = v;
+  const box = paraBoxAttrs(paraProps);
+  for (const [k, v] of Object.entries(box)) if (defaults.box[k] !== v) attrs[k] = v;
+  if (defaults.box.backgroundColor && !box.backgroundColor) attrs.backgroundColor = 'transparent';
 
   return attrs;
 }

@@ -335,6 +335,6 @@ export function hfIsEmpty(doc: HfDoc): boolean {
     if (b.type !== 'paragraph' && b.type !== 'heading') return true;
     if (b.content?.length) return true;
     const a = b.attrs ?? {};
-    return !!(a.backgroundColor || a.borderTop || a.borderRight || a.borderBottom || a.borderLeft);
+    return !!((a.backgroundColor && a.backgroundColor !== 'transparent') || a.borderTop || a.borderRight || a.borderBottom || a.borderLeft);
   });
 }

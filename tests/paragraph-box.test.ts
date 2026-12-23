@@ -8,6 +8,11 @@ import { buildDocx } from '../src/lib/export/docx';
 import { importDocx } from '../src/lib/import/docx';
 import { DEFAULT_MARGINS } from '../src/lib/storage/pageMargins';
 import { hfIsEmpty } from '../src/lib/storage/headerFooter';
+import { Editor } from '@tiptap/core';
+import { extensions } from '../src/lib/editor/extensions';
+import { setStyleSheet } from '../src/lib/styles/sheet.svelte';
+import { rtfDocument } from '../src/lib/export/rtf';
+import { docxOf } from './docxFixture';
 
 type N = { type: string; attrs?: any; content?: N[] };
 
@@ -123,5 +128,56 @@ describe.skipIf(!existsSync(FIXTURE))('colored header/footer from a real ODT', (
     const res: any = importOdt(new Uint8Array(readFileSync(FIXTURE)));
     expect(res.margins.top).toBeCloseTo(3.0, 1);
     expect(res.margins.bottom).toBeCloseTo(2.22, 1); // 1.199 page + 1.021 footer height
+  });
+});
+
+// A w:shd of fill "auto" (ODF "transparent") takes away what the style above it fills.
+describe('shading a paragraph, run or cell takes away from its style', () => {
+  const shd = (fill?: string) => `<w:shd w:val="clear" w:color="auto"${fill ? ` w:fill="${fill}"` : ''}/>`;
+  const style = (type: string, id: string, inner: string) => `<w:style w:type="${type}" w:styleId="${id}"${id === 'Normal' ? ' w:default="1"' : ''}><w:name w:val="${id}"/>${inner}</w:style>`;
+  const sheet = (normal: string) => style('paragraph', 'Normal', `<w:pPr>${normal}</w:pPr>`)
+    + style('paragraph', 'Box', `<w:basedOn w:val="Normal"/><w:pPr>${shd('FFFF00')}</w:pPr>`) + style('paragraph', 'Clear', `<w:basedOn w:val="Box"/><w:pPr>${shd('auto')}</w:pPr>`)
+    + style('paragraph', 'Plain', `<w:basedOn w:val="Normal"/><w:pPr>${shd('auto')}</w:pPr>`)
+    + style('character', 'Pen', `<w:rPr>${shd('00FF00')}</w:rPr>`) + style('table', 'T', `<w:tcPr>${shd('FF0000')}</w:tcPr>`);
+  const p = (text: string, pPr = '', rPr = '') => `<w:p><w:pPr>${pPr}</w:pPr><w:r><w:rPr>${rPr}</w:rPr><w:t>${text}</w:t></w:r></w:p>`;
+  const box = '<w:pStyle w:val="Box"/>';
+  const cell = (tcPr: string, inner: string) => `<w:tc><w:tcPr>${tcPr}</w:tcPr>${inner}</w:tc>`;
+  const file = (normal = '') => docxOf(p('box', box) + p('off', box + shd('auto')) + p('clear', '<w:pStyle w:val="Clear"/>') + p('bare', shd('auto'))
+    + p('run', '', `<w:rStyle w:val="Pen"/>${shd('auto')}`)
+    + `<w:tbl><w:tblPr><w:tblStyle w:val="T"/></w:tblPr><w:tblGrid><w:gridCol w:w="2000"/><w:gridCol w:w="2000"/><w:gridCol w:w="2000"/></w:tblGrid><w:tr>${
+      cell('', p('red', box))}${cell(shd('auto'), p('none', '<w:pStyle w:val="Clear"/>'))}${cell(shd(), p('unfilled', box + shd('auto')))}</w:tr></w:tbl>` + p('end'), { styles: sheet(normal) });
+  // Each text's own fill, its highlight and its cell's.
+  const fills = (doc: any) => {
+    const out: Record<string, unknown[]> = {};
+    const walk = (n: any, of: any) => {
+      if (n.type === 'text') out[n.text] = [of.p ?? null, n.marks?.find((m: any) => m.type === 'highlight')?.attrs.color ?? null, of.cell ?? null];
+      for (const c of n.content ?? []) walk(c, n.type === 'tableCell' ? { cell: n.attrs?.backgroundColor } : n.type === 'paragraph' ? { ...of, p: n.attrs?.backgroundColor } : of);
+    };
+    walk(doc, {});
+    return out;
+  };
+
+  it.each([['an unfilled', '', null], ['a filled', shd('CCCCCC'), 'transparent']])('over %s default style, through DOCX and ODT', async (_, normal, off) => {
+    const first = importDocx(file(normal));
+    const args = [DEFAULT_MARGINS, 'portrait', undefined, null, 'A4', first.styles] as const;
+    for (const r of [first, importDocx(await buildDocx(first.content as any, ...args as any)), importOdt(await buildOdt(first.content as any, ...args as any))] as any[]) {
+      expect(fills(r.content)).toEqual({ box: [null, null, null], off: ['transparent', null, null], clear: [null, null, null], bare: [off, null, null],
+        run: [null, 'transparent', null], red: ['#FFFF00', null, '#FF0000'], none: [off, null, null], unfilled: [off, null, null], end: [null, null, null] });
+      expect(['Box', 'Clear'].map((n) => r.styles.paragraph[n]?.para.backgroundColor ?? null)).toEqual(['#FFFF00', 'transparent']);
+    }
+  });
+
+  it('the shading button takes a style\'s fill away, and RTF clears it too', () => {
+    const { content, styles } = importDocx(file());
+    setStyleSheet(styles!);
+    const editor = new Editor({ element: document.createElement('div'), extensions, content });
+    editor.chain().setTextSelection(2).setParagraphBackground(null).run();
+    editor.chain().setTextSelection(editor.state.doc.content.size - 1).setParagraphBackground(null).run();
+    expect([editor.state.doc.firstChild!, editor.state.doc.lastChild!].map((n) => n.attrs.backgroundColor)).toEqual(['transparent', null]);
+    expect((editor.view.dom.firstElementChild as HTMLElement).style.backgroundColor).toBe('transparent');
+    const rtf = rtfDocument(editor.state.doc, { widthCm: 21, heightCm: 29.7, margins: DEFAULT_MARGINS } as any, { title: 'T' }, styles);
+    const line = (text: string) => rtf.split('\\par').find((l) => l.includes(` ${text}`))!.match(/\\(ch)?cbpat\d+/g);
+    expect([line('off'), line('run')]).toEqual([['\\cbpat0'], ['\\chcbpat0']]);
+    editor.destroy();
   });
 });

@@ -17,7 +17,7 @@
   import { CASE_CHANGES, applyCase, type CaseChange } from '../../editor/changeCase';
   import TextEffectsMenu from './TextEffectsMenu.svelte';
   import TextEffectsIcon from './TextEffectsIcon.svelte';
-  import { hasAsianLanguage, uniformBlockAttr } from '../../utils/selectionFormat';
+  import { hasAsianLanguage, shownFill, uniformBlockAttr } from '../../utils/selectionFormat';
   import { t } from '../../i18n/i18n.svelte';
   import { formatDecimal, parseDecimal } from '../../i18n/number';
   import { withShortcut } from '../../i18n/shortcut';
@@ -40,7 +40,7 @@
   let asianSelection = $derived(tick >= 0 && !!editor && hasAsianLanguage(editor.state));
   let emphasis = $derived(tick >= 0 ? editor?.getAttributes('textStyle').emphasis ?? null : null);
   let hasEffect = $derived(tick >= 0 && !!editor && hasTextEffect(editor.getAttributes('textStyle')));
-  let paraShade = $derived(tick >= 0 && editor ? (uniformBlockAttr<string | null>(editor.state, 'backgroundColor', null) || null) : null);
+  let paraShade = $derived(tick >= 0 && editor ? shownFill(uniformBlockAttr<string | null>(editor.state, 'backgroundColor', null)) : null);
   let lineHeight = $derived(tick >= 0 && editor ? uniformBlockAttr(editor.state, 'lineHeight', '1') : '1');
   let spaceBefore = $derived(tick >= 0 && editor ? uniformBlockAttr<number | null>(editor.state, 'spaceBefore', null) : null);
   let spaceAfter = $derived(tick >= 0 && editor ? uniformBlockAttr<number | null>(editor.state, 'spaceAfter', null) : null);
