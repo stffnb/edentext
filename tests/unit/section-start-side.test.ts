@@ -104,7 +104,7 @@ describe('how a section begins', () => {
   });
 
   // A column break is the page break's sentinel doubled: the section marker must still
-  // land on the opener. A section is a master page in ODF, which always begins a page.
+  // land on the opener. A section going on on its page is a <text:section>, which begins none.
   it.each([['continuous', {}], ['other margins', { margins: { ...margins, left: 3 } }]])('keeps a %s section opening with a column break through ODF', async (_name, second) => {
     const d = two({ breakBefore: 'column' });
     const xml = strFromU8(unzipSync(await buildOdt(d, margins, 'portrait', setsOf(second) as never))['content.xml']);
@@ -112,8 +112,44 @@ describe('how a section begins', () => {
     const back = importOdt(await buildOdt(d, margins, 'portrait', setsOf(second) as never));
     const blocks = (back.content as N).content;
     const opener = blocks.find((b: N) => b.attrs?.sectionBreak);
-    expect([opener?.content?.[0]?.text, opener?.attrs?.breakBefore ?? null]).toEqual(['next', 'page']);
+    expect([opener?.content?.[0]?.text, opener?.attrs?.breakBefore ?? null]).toEqual(['next', 'column']);
     expect(blocks.map((b: N) => b.content?.map((c: N) => c.text).join(''))).toEqual(['front', 'next']);
+  });
+
+  // A master page always begins a page, so a section going on on its page is a <text:section>
+  // with the difference to the page's side margins, negative where it is wider.
+  it('keeps continuous sections and their margins on the page through ODF, and what begins a page on a new one', async () => {
+    const at = (left: number, right: number, more: N = {}) => ({ ...EMPTY_HF_SET, margins: { top: 2, bottom: 2, left, right }, ...more });
+    const open = { sectionBreak: true };
+    const item = (text: string, attrs?: N): N => ({ type: 'listItem', content: [P(text, attrs)] });
+    const blocks = [
+      P('first'),
+      P('narrow', open), { type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [P('cell')] }] }] },
+      { type: 'orderedList', content: [item('back', open), item('two')] },
+      { type: 'columns', attrs: { count: 2, gapCm: 1 }, content: [P('wide', open), P('col')] },
+      P('zones', open), P('linked', { linkSource: 'a.odt' }), P('turned', open), P('page', { ...open, breakBefore: 'page' }), P('last', open),
+    ];
+    const top = { margins: { top: 3, bottom: 2, left: 4, right: 1 }, distances: { header: 1, footer: 1.25 } };
+    const sections = [at(2, 2), at(5, 4), at(2, 2), at(1, 1), at(2, 2, { header: zone }), at(2, 2, { header: zone, orientation: 'landscape' }), at(3, 3), at(4, 1, top)];
+    const save = (content: N, sets: N[]) => buildOdt(content, margins, 'portrait', { header: null, footer: null, pageCount: 1, sections: sets } as never);
+    const read = (bytes: Uint8Array) => {
+      const r: N = importOdt(bytes);
+      const openers: N[] = [];
+      const walk = (n: N) => { if (n.attrs?.sectionBreak) openers.push([n.content[0].text, n.attrs.breakBefore ?? null]); n.content?.forEach(walk); };
+      walk(r.content);
+      return { r, seen: openers.map((o, i) => [...o, r.hfSections[i + 1].margins.left, r.hfSections[i + 1].margins.right, r.hfSections[i + 1].margins.top]) };
+    };
+    const expected = [
+      ['narrow', null, 5, 4, 2], ['back', null, 2, 2, 2], ['wide', null, 1, 1, 2], ['zones', 'page', 2, 2, 2],
+      ['turned', 'page', 2, 2, 2], ['page', 'page', 3, 3, 2], ['last', null, 4, 1, 3],
+    ];
+    const bytes = await save({ type: 'doc', content: blocks }, sections);
+    const xml = strFromU8(unzipSync(bytes)['content.xml']);
+    expect(xml).toContain('fo:margin-left="-1cm" fo:margin-right="-1cm"');
+    const once = read(bytes);
+    expect(once.seen).toEqual(expected);
+    expect(once.r.hfSections.at(-1).distances).toEqual(top.distances);
+    expect(read(await save(once.r.content, once.r.hfSections)).seen).toEqual(expected);
   });
 
   it.each([['continuous', {}, null], ['next page', { breakBefore: 'page' }, 'page']])('reads a %s section back from DOCX', async (_name, attrs, brk) => {

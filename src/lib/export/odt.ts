@@ -7,6 +7,8 @@ import { odfAlign, pageXOf } from '../utils/frameAlign';
 import { strFromU8, strToU8 } from 'fflate';
 import { headerRowCount } from '../utils/headerRows';
 import { linkedRuns, odfLinkHref } from '../utils/linkedSections';
+import { flowSections, type FlowSection } from './flowSections';
+import { FLOW_SECTION_NAME } from '../utils/sectionOpener';
 import { unzipSync, zipSync } from './zipParts';
 import { DEFAULT_MARGINS, gutterOf, type PageMargins } from '../storage/pageMargins';
 import type { Orientation } from '../storage/pageOrientation';
@@ -194,6 +196,10 @@ const COL = '';
 // mechanism of COL above; applyLinkedSections wraps the region into a <text:section>
 // with its <text:section-source>. U+E05A.
 const LNK = '\uE05A';
+
+// The same around the blocks of a section flowing on on its page (FLW S{i} FLW), which
+// applyFlowSections wraps into a <text:section> with its side margins. U+E05C.
+const FLW = '\uE05C';
 
 // Sentinel wrapping a date/time field's index (DTF{i}DTF), emitted as plain run text
 // by replaceDateTimeFields so it rides every odf-kit path; applyDateTimeFields
@@ -504,7 +510,7 @@ function splitNestedLists(node: TiptapNode): TiptapNode {
         items.push({ ...item, content: cur });
         cur = [{ type: 'paragraph', content: [{ type: 'text', text: NLI }] }];
       }
-      // A sub-list's continueNumbering counts nothing on (only a top-level list's does).
+      // A sub-list counting on in its item states its start too, which the editor keeps in step.
       const start = b.type === 'orderedList' && statesStart(node, item, b) && typeof b.attrs?.start === 'number' ? b.attrs.start : null;
       if (start != null) cur.push({ type: 'paragraph', content: [{ type: 'text', text: `${NLI}#${start}` }] });
       cur.push(isList(b) ? splitNestedLists(b) : b);
@@ -2076,6 +2082,51 @@ function applyLinkedSections(odtBytes: Uint8Array, hrefs: string[]): Uint8Array 
     new RegExp(`<text:p\\b[^>]*>${LNK}S(\\d+)${LNK}</text:p>([\\s\\S]*?)<text:p\\b[^>]*>${LNK}E\\1${LNK}</text:p>`, 'g'),
     (_m, idx: string, inner: string) => `<text:section text:name="Link${Number(idx) + 1}"><text:section-source xlink:type="simple" xlink:href="${escapeXml(odfLinkHref(hrefs[Number(idx)] ?? ''))}"/>${inner}</text:section>`,
   );
+  files['content.xml'] = strToU8(content);
+  return rezipOdt(files);
+}
+
+// Bracket the blocks of every section that flows on (flowSections.ts), in parts that
+// no linked section's edge falls inside, so the two always nest.
+function replaceFlowSections(doc: TiptapNode, flows: (FlowSection | null)[]): TiptapNode {
+  if (!flows.some(Boolean)) return doc;
+  const content: TiptapNode[] = [];
+  const mark = (kind: string, i: number): TiptapNode => ({ type: 'paragraph', content: [{ type: 'text', text: `${FLW}${kind}${i}${FLW}` }] });
+  let section = 0, open = -1;
+  const close = () => { if (open >= 0) content.push(mark('E', open)); open = -1; };
+  for (const node of doc.content ?? []) {
+    const opens = opensSectionJson(node);
+    const outside = node.type === 'noteSection' || node.content?.[0]?.text?.startsWith(LNK);
+    if (opens) section++;
+    if (opens || outside) close();
+    if (open < 0 && !outside && flows[section]) content.push(mark('S', open = section));
+    content.push(node);
+  }
+  close();
+  return { ...doc, content };
+}
+
+// The marker pairs become <text:section>s: a master page would begin a page there. The side
+// margins are the difference to the page's (negative = wider, which LibreOffice draws and
+// keeps); what a section cannot hold rides as edentext: values. The import knows the name.
+function applyFlowSections(odtBytes: Uint8Array, flows: (FlowSection | null)[]): Uint8Array {
+  if (!flows.some(Boolean)) return odtBytes;
+  const files = unzipSync(odtBytes);
+  const parts = new Map<string, number>();
+  let content = strFromU8(files['content.xml']).replace(
+    new RegExp(`<text:p\\b[^>]*>${FLW}S(\\d+)${FLW}</text:p>([\\s\\S]*?)<text:p\\b[^>]*>${FLW}E\\1${FLW}</text:p>`, 'g'),
+    (_m, idx: string, inner: string) => {
+      const part = (parts.get(idx) ?? 0) + 1, n = Number(idx) + 1;
+      parts.set(idx, part);
+      return `<text:section text:style-name="FlowSec${n}" text:name="${FLOW_SECTION_NAME}${n}${part > 1 ? `-${part}` : ''}">${inner}</text:section>`;
+    },
+  );
+  content = injectAutomaticStyles(content, flows.map((f, i) => {
+    if (!f) return '';
+    const own = { 'margin-top': f.top, 'margin-bottom': f.bottom, 'header-distance': f.distances?.header, 'footer-distance': f.distances?.footer };
+    const extra = Object.entries(own).map(([k, v]) => (v == null ? '' : ` edentext:${k}="${v}cm"`)).join('');
+    return `<style:style style:name="FlowSec${i + 1}" style:family="section"><style:section-properties fo:margin-left="${f.left}cm" fo:margin-right="${f.right}cm"${extra} style:editable="false"/></style:style>`;
+  }).join(''));
   files['content.xml'] = strToU8(content);
   return rezipOdt(files);
 }
@@ -3937,6 +3988,18 @@ export function labelledItems(list: TiptapNode): number {
     if (first?.type === 'paragraph' && first.content?.[0]?.text?.startsWith(NLI)) return false;
     return first?.type !== 'bulletList' && first?.type !== 'orderedList';
   }).length;
+}
+// A sub-list starting right after the one before it in its item counts on from it: the file
+// states the number, the editor keeps it in step (listStarts).
+export function countSubListsOn(node: TiptapNode): void {
+  let end: number | null = null;
+  for (const child of node.content ?? []) {
+    countSubListsOn(child);
+    if (node.type !== 'listItem' || child.type !== 'orderedList') continue;
+    const start: unknown = child.attrs?.start;
+    if (end != null && start === end + 1) child.attrs = { ...child.attrs, continueNumbering: true };
+    end = (typeof start === 'number' ? start : 1) + labelledItems(child) - 1;
+  }
 }
 function collectListStartValues(node: TiptapNode, result: ListStart[]): void {
   let prev: { slot: number; end: number } | null = null;
@@ -7614,8 +7677,13 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
     return pageDimsCm(s.format ?? pageFormat, s.orientation ?? orientation).w - m.left - m.right;
   };
 
+  const flows = flowSections(docJson.content ?? [], hf?.sections ?? [], looks, {
+    margins, format: pageFormat, orientation,
+    distances: { header: hf?.headerDistanceCm ?? HF_DISTANCE_CM, footer: hf?.footerDistanceCm ?? HF_DISTANCE_CM },
+  });
   const linkedJson = replaceLinkedSections(docJson, linkHrefs);
-  const withZones: TiptapNode = stampMarkRuns(splitNestedLists(statedChains(clampListLevels({ ...linkedJson, content: [...bodyTables(linkedJson.content ?? [], looks), ...zoneBlocks] }, MAX_LIST_LEVELS))));
+  const flowedJson = replaceFlowSections(linkedJson, flows);
+  const withZones: TiptapNode = stampMarkRuns(splitNestedLists(statedChains(clampListLevels({ ...flowedJson, content: [...bodyTables(flowedJson.content ?? [], looks), ...zoneBlocks] }, MAX_LIST_LEVELS))));
   const sentinels = replaceRuby(replaceBibEntries(replaceIndexEntries(replaceRevisions(replaceSequenceFields(replaceComments(replaceBookmarks(replaceFormulas(replaceContentControls(replacePlaceholderFields(replaceDateTimeFields(replaceImages(replaceTabs(replaceHardBreaks(replaceSectionBreaks(replaceNotes(replaceColumns(replaceTextBoxes(replaceNestedTables(replacePageBreaks(replaceTableOfContents(replacePageFields(startRelativeFrames(replaceGroups(stampBookmarkEdges(stampSeqNames(withZones), BOOKMARK_EDGE_ATOMS)), contentWidthCm), hf?.pageCount ?? 1), tocs, sectionTextCm)), contentWidthCm), textBoxes), columns, sectionTextCm), notes)))), images), dateFields), placeholderLabels, foreignFields), controls), formulas), crossRefs), commentList), seqFields, seqAnchors), revisionList), indexMarks), bibMarks), rubies);
   const unmerged = markTextEffects(bakeListCharStyles(sentinels, styles), DEFAULT_FONT_SIZE_PT, styles);
   const raw = mergeListItemBlocks(unmerged);
@@ -7837,7 +7905,7 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
   const withSequences = applyRuby(applyBibEntries(applyIndexEntries(applyRevisions(applyForeignFields(applySequenceFields(withPlaceholders, seqFields), foreignFields), revisionList, recordChanges), indexMarks), bibMarks), rubies);
   const withFormulas = applyFormulas(withSequences, formulas);
   const withTextBoxes = applyOpeningStarts(applyTextBoxes(withFormulas, textBoxes));
-  const withColumns = applyLinkedSections(applyColumns(applyGroups(withTextBoxes), columns), linkHrefs);
+  const withColumns = applyLinkedSections(applyFlowSections(applyColumns(applyGroups(withTextBoxes), columns), flows), linkHrefs);
   const withBookmarks = applyComments(applyBookmarks(withColumns, crossRefs, seqAnchors, seqFields, notes), commentList);
   // After every other content.xml pass: the note's own runs are hoisted into the body,
   // so they must be fully resolved before they are cut out and moved into <text:note>.
@@ -7859,7 +7927,7 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
   // Sections past the first get their own master page, which is where ODF keeps a
   // section's header/footer; the SEC-marked block points at it. The page decor goes
   // into every master's header after that, so the section pages show it too.
-  const withSections = applySectionMasterPages(applySectionText(withHf, looks, shownLines, tableMargins), (hf?.sections ?? []).map((s) => withBlankZones(s, docLook)), zoneXmlOf, margins, pageFormat, orientation,
+  const withSections = applySectionMasterPages(applySectionText(withHf, looks, shownLines, tableMargins), (hf?.sections ?? []).map((s, i) => (flows[i] ? null : withBlankZones(s, docLook))), zoneXmlOf, margins, pageFormat, orientation,
     { header: docZones.header, footer: docZones.footer }, { header: headerDist, footer: footerDist }, docLook, tableMargins);
   const withPages = applyPagesBorder(withSections, decor.border, margins.mirrored === true);
   const withWatermark = applyFoldMarksOdf(applyMarksOdf(hoistPageFramesOdf(withPages), looks, hf?.sections?.length ? hf.sections : [(hf ?? {}) as HfSet]), foldMarks);
@@ -8415,7 +8483,7 @@ function withBlankZones(set: HfSet, docLook: Look): HfSet {
 // Point each SEC-marked block at its section's master page (ODF's only per-section
 // header/footer), minting the master pages beside the Standard one odf-kit wrote.
 // `docZones`/`dists` are the document's own running zones and edge→zone distances.
-function applySectionMasterPages(odtBytes: Uint8Array, sets: HfSet[], zoneXmlOf: (doc: HfDoc, kind: 'header' | 'footer') => string, margins: PageMargins, format: PageFormat, orientation: Orientation, docZones: { header: boolean; footer: boolean }, dists: { header: number; footer: number }, docLook: Look, tables: (TableProps | null)[]): Uint8Array {
+function applySectionMasterPages(odtBytes: Uint8Array, sets: (HfSet | null)[], zoneXmlOf: (doc: HfDoc, kind: 'header' | 'footer') => string, margins: PageMargins, format: PageFormat, orientation: Orientation, docZones: { header: boolean; footer: boolean }, dists: { header: number; footer: number }, docLook: Look, tables: (TableProps | null)[]): Uint8Array {
   const files = unzipSync(odtBytes);
   const contentBytes = files['content.xml'];
   const stylesBytes = files['styles.xml'];

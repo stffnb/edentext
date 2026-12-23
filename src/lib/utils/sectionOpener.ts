@@ -9,6 +9,10 @@ import type { Transaction } from '@tiptap/pm/state';
 
 const WRAPPERS = new Set(['columns', 'bulletList', 'orderedList', 'listItem']);
 
+/** What the ODT export names the <text:section> of a section that begins on the page
+ *  before it (its number follows): the import opens one there whatever its margins. */
+export const FLOW_SECTION_NAME = 'Continuous';
+
 /** A document node as JSON, the exports' form. */
 export type JsonBlock = { type?: string; attrs?: Record<string, any> | null; content?: JsonBlock[] };
 

@@ -6,6 +6,7 @@ import { firstGapCm } from '../utils/columnWidths';
 import { keepAlign, keepPageX, odfWord } from '../utils/frameAlign';
 import { headerRowAttr } from '../utils/headerRows';
 import { linkOfOdfHref, withLink } from '../utils/linkedSections';
+import { FLOW_SECTION_NAME, firstBlockJson } from '../utils/sectionOpener';
 import { markerFormatFromText, pruneImportedMarkers, type MarkerFormat } from '../editor/extensions/listMarker';
 import { ownControlAttrs } from '../editor/extensions/contentControl';
 import en from '../i18n/locales/en';
@@ -16,7 +17,7 @@ import { eastAsianFromOdf, type EastAsianProps } from '../utils/eastAsianLayout'
 import { StyleResolver, type OdfColumns, NS, WATERMARK_NAME, lengthToPt, lengthToCm, layerTextProps, collectProps, langTagsOfProps, type PropMap } from './styleResolver';
 import { cjkDocFont, odfFromTag } from '../storage/documentLanguage';
 import { ASIAN_SCRIPT_RE, COMPLEX_SCRIPT_RE } from '../utils/script';
-import { GENERATOR, ODF_LOOK_ATTRS, normalizeColor, labelledItems } from '../export/odt';
+import { GENERATOR, ODF_LOOK_ATTRS, normalizeColor, countSubListsOn, labelledItems } from '../export/odt';
 import { AUTO_COLOR } from '../utils/color';
 import { warpFromOdf, type TextWarp } from '../utils/textWarp';
 import { CHAPTER_DISPLAYS, type ChapterDisplay } from '../utils/chapterField';
@@ -267,6 +268,11 @@ type Ctx = {
   masterPageStarts: (number | null)[];
   // The block each of them opens with.
   sectionOpeners: Element[];
+  // The <text:section> margins each of them lies in, and whether it goes on on the page
+  // before it; then the ones around the block being read, and those its section has.
+  sectionFlows: { flow: Flow; continuous: boolean }[];
+  flow: Flow;
+  openFlow: Flow;
   // Body blocks walked so far: only the document's first has nothing above it to break
   // from when a style names a master page.
   bodyBlocks: number;
@@ -1614,12 +1620,13 @@ export function importOdt(bytes: Uint8Array, convertedImages: ConvertedImages = 
   resolver.pageRtl = geo?.rtl ?? false;
   resolver.physicalEdges = odfPhysicalEdges(files);
   const contentWidthCm = contentWidthOf(geo);
-  const ctx: Ctx = { resolver, styleNames, usedStyles: new Set(), charStyleNames, usedCharStyles: new Set(), usedListStyles: new Set(), listEnds: new Map(), styleStarts: new Map(), warnings, seqRefNames: sequenceRefNames(body), fieldDecls: fieldDecls(body), userVars: userFieldValues(body), files, imageCache: new Map(), convertedImages, contentWidthCm, docContentWidthCm: contentWidthCm, leftMarginCm: geo?.margins.left ?? 0, mirrored: geo?.margins.mirrored, ...heightsOf(geo), pageRtl: geo?.rtl ?? false, rowHeightInclBorder: /MinRowHeightInclBorder"[^>]*>true</.test(files['settings.xml'] ? strFromU8(files['settings.xml']) : ''), wrapSmall: /SurroundTextWrapSmall"[^>]*>true</.test(files['settings.xml'] ? strFromU8(files['settings.xml']) : ''), markerStyles: odfMarkerStyles(files), masterPages: [], leadingMaster: masters.leading ?? 'Standard', masterPageStarts: [], sectionOpeners: [], bodyBlocks: 0, openBookmarks: new Map(), pointBookmarks: new Set(), openComments: new Map(), commentReplies: odfCommentReplies(body), revisions: odfRevisions(body), openInsertions: new Map(), openFormats: new Map(), notes: [], foldMarks: false };
+  const ctx: Ctx = { resolver, styleNames, usedStyles: new Set(), charStyleNames, usedCharStyles: new Set(), usedListStyles: new Set(), listEnds: new Map(), styleStarts: new Map(), warnings, seqRefNames: sequenceRefNames(body), fieldDecls: fieldDecls(body), userVars: userFieldValues(body), files, imageCache: new Map(), convertedImages, contentWidthCm, docContentWidthCm: contentWidthCm, leftMarginCm: geo?.margins.left ?? 0, mirrored: geo?.margins.mirrored, ...heightsOf(geo), pageRtl: geo?.rtl ?? false, rowHeightInclBorder: /MinRowHeightInclBorder"[^>]*>true</.test(files['settings.xml'] ? strFromU8(files['settings.xml']) : ''), wrapSmall: /SurroundTextWrapSmall"[^>]*>true</.test(files['settings.xml'] ? strFromU8(files['settings.xml']) : ''), markerStyles: odfMarkerStyles(files), masterPages: [], leadingMaster: masters.leading ?? 'Standard', masterPageStarts: [], sectionOpeners: [], sectionFlows: [], flow: NO_FLOW, openFlow: NO_FLOW, bodyBlocks: 0, openBookmarks: new Map(), pointBookmarks: new Set(), openComments: new Map(), commentReplies: odfCommentReplies(body), revisions: odfRevisions(body), openInsertions: new Map(), openFormats: new Map(), notes: [], foldMarks: false };
   // Whole-document columns declared on the page layout instead of a
   // text:section: the body's wrappable runs are wrapped the way a section's would be.
   const pageCols = resolver.pageColumns();
   ctx.sectionCols = pageCols;
   let blocks = convertBlocks(Array.from(body.children), ctx, 'body');
+  blocks.forEach(countSubListsOn);
   resolver.sectionRtl = null;
   ctx.sectionCols = null;
   if (blocks.length === 0) blocks.push({ type: 'paragraph' });
@@ -1688,7 +1695,7 @@ export function importOdt(bytes: Uint8Array, convertedImages: ConvertedImages = 
   const docLook: Look = { border: decor.border, marks: docMarks, lineNumbering: lines[0], rtl: geometry?.rtl ?? false };
   const sections = ctx.masterPages.map((name, i) => {
     // The look of the pages after the first, where the master hands over to one.
-    const set = hfSetOfMasterPage(name, ctx, geometry, docNumFormat, edge);
+    const set = withFlow(hfSetOfMasterPage(name, ctx, geometry, docNumFormat, edge), ctx.sectionFlows[i], geometry?.margins ?? null, edge);
     const border = wrapBlankZones(resolver.pageBorder(name, 'rest'), set, zonesOf(resolver.masterPageHF(name)));
     const look: Look = { border, marks: masterMarks(name, resolver, ctx), lineNumbering: lines[i + 1], rtl: sectionRtlOf(name, resolver) };
     return { ...set, pageNumberStart: ctx.masterPageStarts[i] ?? null, ...ownLook(look, docLook) };
@@ -1941,6 +1948,68 @@ function convertHfZone(zoneEl: Element, ctx: Ctx, geo: ReturnType<StyleResolver[
 }
 
 // The text width of a page setup; the ODF default page where the file declares none.
+// The side margins of the <text:section>s around a block (cm) and the page values our own
+// export adds; `name` is that export's, one section even where its margins are the page's.
+type Flow = { left: number; right: number; name: string; own?: ReturnType<StyleResolver['sectionPageValues']> };
+const NO_FLOW: Flow = { left: 0, right: 0, name: '' };
+const sameFlow = (a: Flow, b: Flow) => a.name === b.name && Math.abs(a.left - b.left) < 0.005 && Math.abs(a.right - b.right) < 0.005;
+const FLOW_NAME = new RegExp(`^${FLOW_SECTION_NAME}\\d+`);
+
+function flowOf(el: Element, ctx: Ctx): Flow {
+  const own = ctx.resolver.sectionPageValues(el.getAttributeNS(NS.text, 'style-name'));
+  const name = FLOW_NAME.exec(el.getAttributeNS(NS.text, 'name') ?? '')?.[0];
+  if (!name && !own.left && !own.right) return ctx.flow;
+  return { left: ctx.flow.left + own.left, right: ctx.flow.right + own.right, name: name ?? ctx.flow.name, own: name ? own : ctx.flow.own };
+}
+
+// Whether nothing stands before `el` in the body: a section there is the document's first,
+// whose margins are the page's, so its own are not read.
+function leadsBody(el: Element): boolean {
+  for (let n: Element | null = el; n && n.localName !== 'text'; n = n.parentElement) {
+    for (let p = n.previousElementSibling; p; p = p.previousElementSibling) {
+      if (/^(p|h|list|table|section|table-of-content|.*-index|bibliography)$/.test(p.localName)) return false;
+    }
+  }
+  return true;
+}
+
+/** Opens a section at `el` on the pages of `master`, and measures from there against it. */
+function openSection(el: Element, master: string, start: number | null, ctx: Ctx, continuous = false): void {
+  ctx.masterPages.push(master);
+  ctx.sectionOpeners.push(el);
+  ctx.masterPageStarts.push(start);
+  ctx.sectionFlows.push({ flow: ctx.flow, continuous });
+  ctx.openFlow = ctx.flow;
+  const geo = ctx.resolver.pageGeometry(master);
+  ctx.resolver.sectionRtl = sectionRtlOf(master, ctx.resolver);
+  if (!geo) return;
+  const { left, right } = ctx.flow;
+  ctx.contentWidthCm = contentWidthOf(geo) - left - right;
+  ctx.leftMarginCm = geo.margins.left + left;
+  ctx.mirrored = geo.margins.mirrored;
+  Object.assign(ctx, heightsOf(geo));
+  ctx.rightMarginCm += right;
+}
+
+// The set of a section inside <text:section> margins: its pages' with those added. One that
+// goes on on its page has no first page of its own.
+function withFlow(set: HfSet, { flow, continuous }: { flow: Flow; continuous: boolean }, page: PageMargins | null, edge: { top: number; bottom: number } | null): HfSet {
+  const own = flow.own;
+  const wide = (m: PageMargins | null | undefined) => (m ? {
+    ...m, left: roundCm(m.left + flow.left), right: roundCm(m.right + flow.right),
+    top: roundCm(own?.['margin-top'] ?? m.top), bottom: roundCm(own?.['margin-bottom'] ?? m.bottom),
+  } : m);
+  const plain = !flow.left && !flow.right && !own;
+  const out = plain ? set : { ...set, margins: wide(set.margins ?? page), marginsFirst: wide(set.marginsFirst) };
+  if (!continuous) return out;
+  const header = own?.['header-distance'], footer = own?.['footer-distance'];
+  return {
+    ...out, ...(header != null || footer != null ? { distances: { header: roundCm(header ?? edge?.top ?? 0), footer: roundCm(footer ?? edge?.bottom ?? 0) } } : {}),
+    marginsFirst: null, distancesFirst: null, framesFirst: null, startsOn: null, headerFirst: null, footerFirst: null, differentFirstPage: false,
+  };
+}
+const roundCm = (v: number) => Math.round(v * 1000) / 1000;
+
 function heightsOf(geo: { margins: PageMargins; orientation: Orientation; format: PageFormat } | null): { pageHeightCm: number; textHeightCm: number; rightMarginCm: number } {
   const h = pageDimsCm(geo?.format ?? 'A4', geo?.orientation ?? 'portrait').h;
   return { pageHeightCm: h, textHeightCm: h - (geo ? geo.margins.top + geo.margins.bottom : 2 * 2), rightMarginCm: geo?.margins.right ?? 2.12 };
@@ -2074,6 +2143,18 @@ function hiddenParagraph(el: Element, ctx: Ctx): boolean {
 
 const blocksOf = ({ parts, ...node }: Node): Node[] => parts ?? [node];
 
+// Marks the block that opens the section pushed at `index`, or takes that section back where
+// the element left no block that can, or opened one on a master page of its own.
+function keepFlowSection(block: Node | undefined, index: number, before: Flow, ctx: Ctx): void {
+  const own = ctx.masterPages.length === index + 1;
+  if (own && block && /^(paragraph|heading|table|tableOfContents)$/.test(block.type)) {
+    block.attrs = { ...block.attrs, sectionBreak: true };
+    return;
+  }
+  for (const list of [ctx.masterPages, ctx.sectionOpeners, ctx.masterPageStarts, ctx.sectionFlows]) list.splice(index, 1);
+  if (own) ctx.openFlow = before;
+}
+
 function convertBlocks(elements: Element[], ctx: Ctx, kind: BlockKind, boldByDefault = false): Node[] {
   const out: Node[] = [];
 
@@ -2095,6 +2176,12 @@ function convertBlocks(elements: Element[], ctx: Ctx, kind: BlockKind, boldByDef
   };
 
   for (const el of elements) {
+    // Entering or leaving a <text:section> with margins of its own opens a section that goes
+    // on on the page, unless the block names a master page (then that is the one it opens).
+    const at = out.length, sections = ctx.masterPages.length;
+    const flows = kind === 'body' && el.localName !== 'section' && !sameFlow(ctx.flow, ctx.openFlow);
+    const before = ctx.openFlow;
+    if (flows) openSection(el, ctx.masterPages[sections - 1] ?? ctx.leadingMaster, null, ctx, true);
     if (el.namespaceURI === NS.text) {
       if (el.localName === 'p' || el.localName === 'h') {
         const hiddenMark = hiddenParagraph(el, ctx);
@@ -2116,10 +2203,11 @@ function convertBlocks(elements: Element[], ctx: Ctx, kind: BlockKind, boldByDef
         }
       } else if (el.localName === 'section') {
         const cols = ctx.resolver.sectionColumns(el.getAttributeNS(NS.text, 'style-name'));
-        const outerCols = ctx.sectionCols;
+        const outerCols = ctx.sectionCols, outerFlow = ctx.flow;
         if (kind === 'body' && cols) ctx.sectionCols = cols;
+        if (kind === 'body' && !leadsBody(el)) ctx.flow = flowOf(el, ctx);
         let inner: Node[];
-        try { inner = convertBlocks(Array.from(el.children), ctx, kind, boldByDefault); } finally { ctx.sectionCols = outerCols; }
+        try { inner = convertBlocks(Array.from(el.children), ctx, kind, boldByDefault); } finally { ctx.sectionCols = outerCols; ctx.flow = outerFlow; }
         // A linked section (a master document's subdocument) keeps its source on its blocks.
         const source = kind === 'body' && !cols ? sectionSource(el) : null;
         if (kind === 'body' && cols) pushColumnRuns(inner, cols, out, ctx);
@@ -2165,6 +2253,7 @@ function convertBlocks(elements: Element[], ctx: Ctx, kind: BlockKind, boldByDef
       const frames = conv?.group ?? [conv?.inline ?? conv?.block].filter((n): n is Node => !!n);
       if (frames.length) out.push({ type: 'paragraph', content: frames });
     }
+    if (flows) keepFlowSection(firstBlockJson(out[at]), sections, before, ctx);
   }
   // A block's own "break after" becomes the next block's break before — the same page
   // break, and the only one the editor stores. A trailing one has nothing left to break,
@@ -3151,14 +3240,9 @@ function convertParaLike(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault =
   const master = kind === 'body' || (kind === 'list' && leadsBodyList(el)) ? resolver.masterPageOf(styleName) : null;
   const opensSection = !!master && opensMaster(master, ctx);
   if (opensSection) {
-    ctx.masterPages.push(master!);
-    ctx.sectionOpeners.push(el);
     // The same paragraph carries the number the section restarts at, if it does.
     const restart = Number(paraProps['style:page-number']);
-    ctx.masterPageStarts.push(Number.isFinite(restart) ? clampPageStart(restart) : null);
-    const geo = resolver.pageGeometry(master!);
-    resolver.sectionRtl = sectionRtlOf(master!, resolver);
-    if (geo) { ctx.contentWidthCm = contentWidthOf(geo); ctx.leftMarginCm = geo.margins.left; ctx.mirrored = geo.margins.mirrored; Object.assign(ctx, heightsOf(geo)); }
+    openSection(el, master!, Number.isFinite(restart) ? clampPageStart(restart) : null, ctx);
   }
   paraProps = resolver.blockParaProps(styleName);
   const attrs = blockAttrs(paraProps, baseTextProps, defaults, kind, resolver);
@@ -3908,7 +3992,7 @@ function noteParagraphAttrs(para: Element, ctx: Ctx): Record<string, unknown> {
   if (!raw || raw === named) return {};
   const bare = para.ownerDocument.createElementNS(NS.text, 'text:p');
   bare.setAttributeNS(NS.text, 'text:style-name', raw);
-  const read = convertParaLike(bare, { ...ctx, usedStyles: new Set(), usedCharStyles: new Set(), masterPages: [], masterPageStarts: [], sectionOpeners: [], openInsertions: new Map() }, 'body').attrs;
+  const read = convertParaLike(bare, { ...ctx, usedStyles: new Set(), usedCharStyles: new Set(), masterPages: [], masterPageStarts: [], sectionOpeners: [], sectionFlows: [], flow: NO_FLOW, openFlow: NO_FLOW, openInsertions: new Map() }, 'body').attrs;
   const { indent: _left, indentFirst: _first, ...attrs } = noteParaAttrs(read);
   const pair = (style: string | null) => {
     const props = ctx.resolver.paraProps(style);
@@ -4827,11 +4911,28 @@ function chainBelowTop(listStyle: Element | null): boolean {
   return false;
 }
 
+// Where an item's text and label stand by its own paragraph's indents, null where the list
+// level says it; null altogether for an item without a paragraph of its own.
+type ItemPlace = { left: number | null; hang: number | null };
+function itemPlace(item: Element, levelDef: Element | null, list: string | null, ctx: Ctx): ItemPlace | null {
+  const para = Array.from(item.children).find((c) => c.namespaceURI === NS.text && ['p', 'h', 'list'].includes(c.localName));
+  if (!para || para.localName === 'list') return null;
+  const own = ctx.resolver.itemIndents(para.getAttributeNS(NS.text, 'style-name'), list);
+  const level = levelDef?.getElementsByTagNameNS(NS.style, 'list-level-label-alignment')[0];
+  const over = (v: string | null, attr: string) => {
+    const cm = lengthToCm(v), at = lengthToCm(level?.getAttributeNS(NS.fo, attr) ?? null);
+    return cm == null || (at != null && Math.abs(cm - at) < 0.02) ? null : cm;
+  };
+  const first = over(own.first, 'text-indent');
+  return { left: over(own.left, 'margin-left'), hang: first == null ? null : 0 - first };
+}
+
 // `inheritedStyleName`: a nested text:list usually carries no style-name of its own — the
 // outermost list's style governs, one level def per depth. `govMultilevel`: inside a
 // display-levels chain, so an explicit numbering here is never suppressed (null = rejoin).
 // `keepHeadings`: the list is no chapter numbering, so a heading opening an item stays one.
-function convertList(el: Element, ctx: Ctx, inheritedStyleName: string | null, depth: number, govMultilevel = false, baseCycle: OrderedCycle = ROOT_ORDERED_CYCLE, keepHeadings = false): Node[] {
+// `aboveCm`: where the text of the item it hangs in stands, if not at that level's margin.
+function convertList(el: Element, ctx: Ctx, inheritedStyleName: string | null, depth: number, govMultilevel = false, baseCycle: OrderedCycle = ROOT_ORDERED_CYCLE, keepHeadings = false, aboveCm: number | null = null): Node[] {
   const styleName = el.getAttributeNS(NS.text, 'style-name') ?? inheritedStyleName;
   // A named list style travels as `listStyleName` on the outermost list; everything the
   // style's levels say stays in the registry, so no per-level attrs are derived.
@@ -4856,6 +4957,8 @@ function convertList(el: Element, ctx: Ctx, inheritedStyleName: string | null, d
   let start: number | null = null;
   // A later item's own start value restarts the count there: the list splits before it.
   const restartAt: { at: number; start: number }[] = [];
+  // The editor keeps one geometry per list: an item indented on its own splits it too.
+  const places: ItemPlace[] = [];
   for (const item of Array.from(el.children)) {
     if (item.namespaceURI !== NS.text || (item.localName !== 'list-item' && item.localName !== 'list-header')) continue;
 
@@ -4864,16 +4967,17 @@ function convertList(el: Element, ctx: Ctx, inheritedStyleName: string | null, d
     if (items.length === 0 && Number.isFinite(sv) && sv >= 0) start = sv;
 
     const blocks: Node[] = [];
+    const place = itemPlace(item, levelDef, styleName, ctx) ?? places[places.length - 1] ?? { left: null, hang: null };
     for (const child of Array.from(item.children)) {
       if (child.namespaceURI === NS.text && (child.localName === 'p' || child.localName === 'h')) {
         const parts = blocksOf(convertParaLike(child, ctx, 'list', false, keepHeadings || blocks.length > 0));
         for (const [i, part] of parts.entries()) {
           // LibreOffice wraps a mark between list items in text:list, each in its item.
-          if (i) items.push({ type: 'listItem', content: blocks.splice(0) });
+          if (i) { items.push({ type: 'listItem', content: blocks.splice(0) }); places.push(place); }
           blocks.push(part);
         }
       } else if (child.namespaceURI === NS.text && child.localName === 'list') {
-        blocks.push(...convertList(child, ctx, styleName, depth + 1, inChain, childBaseCycle, keepHeadings));
+        blocks.push(...convertList(child, ctx, styleName, depth + 1, inChain, childBaseCycle, keepHeadings, place.left));
       } else if (child.namespaceURI === NS.table && child.localName === 'table') {
         // Kept in place for now; liftListTables cuts the list around it.
         const table = convertTable(child, ctx);
@@ -4894,6 +4998,7 @@ function convertList(el: Element, ctx: Ctx, inheritedStyleName: string | null, d
     if (!blocks.length) blocks.push({ type: 'paragraph' });
     if (items.length && Number.isFinite(sv) && sv >= 0) restartAt.push({ at: items.length, start: sv });
     items.push({ type: 'listItem', content: blocks });
+    places.push(place);
   }
   if (items.length === 0) return [];
   let continued = false;
@@ -4916,14 +5021,24 @@ function convertList(el: Element, ctx: Ctx, inheritedStyleName: string | null, d
   // A level's margin-left is absolute, the editor nests one LIST_BASE_MARGIN_CM per
   // level — so the attr is this level's step past the one above, which DOM nesting adds
   // to. Signed, floored there: a level may sit left of the one above, never of the column.
-  let indent: number | null = null;
-  if (listLevelMarginLeftCm(levelDef) != null) {
-    const marginCm = (d: number) =>
-      listLevelMarginLeftCm(listLevelDef(ctx.resolver.listStyle(styleName), d)) ?? d * LIST_BASE_MARGIN_CM;
-    const above = depth > 1 ? marginCm(depth - 1) : 0;
-    const extra = Math.round(Math.max(-LIST_BASE_MARGIN_CM - above, marginCm(depth) - above - LIST_BASE_MARGIN_CM) * 100) / 100;
-    if (extra !== 0) indent = extra;
-  }
+  const marginCm = (d: number) =>
+    listLevelMarginLeftCm(listLevelDef(ctx.resolver.listStyle(styleName), d)) ?? d * LIST_BASE_MARGIN_CM;
+  const above = depth > 1 ? aboveCm ?? marginCm(depth - 1) : 0;
+  const stepTo = (left: number) => Math.round(Math.max(-LIST_BASE_MARGIN_CM - above, left - above - LIST_BASE_MARGIN_CM) * 100) / 100;
+  const indent = (listLevelMarginLeftCm(levelDef) != null || aboveCm != null) && stepTo(marginCm(depth)) || null;
+  // What an item's own indents say over the level's attrs; a named style holds the rest.
+  const placed = (attrs: Record<string, unknown>, { left, hang }: ItemPlace): Record<string, unknown> => {
+    const out = { ...attrs };
+    if (left != null || (named && aboveCm != null)) {
+      const step = stepTo(left ?? marginCm(depth));
+      if (step || named) out.indent = step; else delete out.indent;
+    }
+    if (hang != null) { if (Math.abs(hang - LIST_HANGING_CM) < 0.01 && !named) delete out.hanging; else out.hanging = Math.round(hang * 100) / 100; }
+    return out;
+  };
+  const apart = (a: number | null, b: number | null) => (a == null || b == null ? a !== b : Math.abs(a - b) >= 0.02);
+  const cuts = items.flatMap((_, i) => !i || restartAt.some((r) => r.at === i)
+    || apart(places[i].left, places[i - 1].left) || apart(places[i].hang, places[i - 1].hang) ? [i] : []);
 
   if (!ordered) {
     const attrs: Record<string, unknown> = {};
@@ -4939,9 +5054,10 @@ function convertList(el: Element, ctx: Ctx, inheritedStyleName: string | null, d
       if (listLevelRightAligned(levelDef)) attrs.markerAlign = 'right';
       Object.assign(attrs, listLevelLabel(levelDef, depth), listLevelMarker(levelDef, ctx.resolver));
     }
-    const node: Node = { type: 'bulletList', content: items };
-    if (Object.keys(attrs).length) node.attrs = attrs;
-    return [node];
+    return cuts.map((at, i) => {
+      const own = placed(attrs, places[at]);
+      return { type: 'bulletList', content: items.slice(at, cuts[i + 1]), ...(Object.keys(own).length ? { attrs: own } : {}) };
+    });
   }
 
   let listStyleType: string | null;
@@ -4985,11 +5101,16 @@ function convertList(el: Element, ctx: Ctx, inheritedStyleName: string | null, d
     if (fixed) attrs.numPrefix = fixed;
     else if (fixed == null && renderedKey) Object.assign(attrs, numAffixAttrs(renderedKey, levelDef!.getAttributeNS(NS.style, 'num-prefix'), levelDef!.getAttributeNS(NS.style, 'num-suffix') ?? ''));
   }
-  // Each restart opens a list of its own, the same but for its start.
+  // Each restart or indented item opens a list of its own, which else counts on.
   const { start: _s, continueNumbering: _c, ...rest } = attrs;
-  return [0, ...restartAt.map((r) => r.at)].map((at, i, cuts) => {
+  let next = 0;
+  return cuts.map((at, i) => {
     const node: Node = { type: 'orderedList', content: items.slice(at, cuts[i + 1]) };
-    const own = i ? { ...rest, ...(restartAt[i - 1].start !== ownStart ? { start: restartAt[i - 1].start } : {}) } : attrs;
+    const restart = restartAt.find((r) => r.at === at);
+    const from = restart?.start ?? (i ? next : start ?? levelStart);
+    const own = placed(!i ? attrs : restart ? { ...rest, ...(from !== ownStart ? { start: from } : {}) }
+      : { ...rest, start: from, continueNumbering: true }, places[at]);
+    next = from + labelledItems({ ...node, attrs: { continueNumbering: true } });
     if (Object.keys(own).length) node.attrs = own;
     return node;
   });
@@ -5184,12 +5305,7 @@ function sectionFlowAttrs(el: Element, master: string | null, breakBefore: boole
   const attrs: Record<string, unknown> = {};
   if (breakBefore && ctx.bodyBlocks) attrs.breakBefore = 'page';
   if (master && opensMaster(master, ctx)) {
-    ctx.masterPages.push(master);
-    ctx.sectionOpeners.push(el);
-    ctx.masterPageStarts.push(null);
-    const geo = ctx.resolver.pageGeometry(master);
-    ctx.resolver.sectionRtl = sectionRtlOf(master, ctx.resolver);
-    if (geo) { ctx.contentWidthCm = contentWidthOf(geo); ctx.leftMarginCm = geo.margins.left; ctx.mirrored = geo.margins.mirrored; Object.assign(ctx, heightsOf(geo)); }
+    openSection(el, master, null, ctx);
     attrs.sectionBreak = true;
   }
   if (master && ctx.bodyBlocks) attrs.breakBefore = 'page';

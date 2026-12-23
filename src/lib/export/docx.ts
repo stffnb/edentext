@@ -791,10 +791,10 @@ class Numbering {
     }));
   }
 
-  // Where a chain's later sub-list stands other than its level says: its items state the
-  // place, since a level of its own would leave the chain's count.
+  // Where a chain's later sub-list or a list counting on stands other than its level says:
+  // its items state the place, since a level of its own would leave the count.
   itemIndent(reference: string, depth: number, node: TiptapNode, extraIndentCm: number, style: ListStyleDef | null = null): IIndentAttributesProperties | undefined {
-    const level = this.mlRefs.has(reference) ? this.map.get(reference)!.find((l) => l.level === depth)?.style?.paragraph?.indent : undefined;
+    const level = this.map.get(reference)!.find((l) => l.level === depth)?.style?.paragraph?.indent;
     if (!level) return undefined;
     const { indent } = levelGeometry(effectiveListLevel(node.attrs ?? {}, node.type === 'orderedList', style, depth + 1), depth, extraIndentCm);
     const hang = (i: IIndentAttributesProperties) => Number(i.hanging ?? 0) - Number(i.firstLine ?? 0);

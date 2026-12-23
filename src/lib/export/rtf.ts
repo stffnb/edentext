@@ -30,6 +30,7 @@ import { pagelessLevels, type TocEntry } from '../editor/extensions/tableOfConte
 import { TEXTBOX_PADDING_CM } from '../editor/extensions/textBox';
 import { wrapGap } from '../editor/extensions/image';
 import { shareAbove } from '../utils/frameAlign';
+import { opensSection, sectionOpenerIn } from '../utils/sectionOpener';
 import { rtfMath } from '../math/rtfMath';
 import { formulaFonts, type FormulaFonts } from '../math/formulaFonts';
 import { DEFAULT_NOTE_SETTINGS, type NoteFormat, type NoteRestart, type NoteSettings } from '../storage/noteSettings';
@@ -986,10 +987,11 @@ class RtfWriter {
   }
 
   /**
-   * `\sectd` with section `i`'s paper, margins, page numbers and zones (`page`), or the
+   * `\sectd` with section `i`'s paper, margins, page numbers and zones (`page`; `flow` goes
+   * on on the page before it), or the
    * same paper as a continuous section: in `cols` columns, else back to one.
    */
-  sectionProps(page: RtfPage, i: number, mode: 'page' | 'continue' = 'page', cols?: PMNode): string {
+  sectionProps(page: RtfPage, i: number, mode: 'page' | 'flow' | 'continue' = 'page', cols?: PMNode): string {
     const hf = page.hf;
     const set: Partial<HfSet> = hf?.sections?.[i] ?? (i === 0 ? hf ?? {} : {});
     let w = page.widthCm, h = page.heightCm;
@@ -1010,7 +1012,8 @@ class RtfWriter {
     }
     if (mode === 'continue') { this.textWidth = narrow; return `${out}\\sbknone${colWords}`; }
     let props = colWords;
-    props += i > 0 ? (set.startsOn === 'odd' ? '\\sbkodd' : set.startsOn === 'even' ? '\\sbkeven' : '\\sbkpage') : '';
+    const opens = set.startsOn === 'odd' ? '\\sbkodd' : set.startsOn === 'even' ? '\\sbkeven' : null;
+    props += i > 0 ? opens ?? (mode === 'flow' && set.pageNumberStart == null ? '\\sbknone' : '\\sbkpage') : '';
     props += ({ center: '\\vertalc', bottom: '\\vertalb', both: '\\vertalj' } as Record<string, string>)[set.vAlign ?? ''] ?? '';
     const numbering = i === 0 ? page.pageNumbering : null;
     const start = set.pageNumberStart ?? (numbering && numbering.start !== 1 ? numbering.start : null);
@@ -1042,14 +1045,20 @@ export function rtfDocument(doc: PMNode, page: RtfPage, meta: { title: string; a
   const kids: PMNode[] = [];
   doc.forEach((n) => kids.push(n));
   const first = w.sectionProps(page, 0, 'page', kids[0]?.type.name === 'columns' ? kids[0] : undefined);
+  // A section on other paper than the one before begins a page.
+  const paper = (i: number) => { const s = page.hf?.sections?.[i]; return `${s?.format ?? ''}:${s?.orientation ?? ''}`; };
   let section = 0;
   kids.forEach((node, k) => {
     const cols = node.type.name === 'columns';
-    if (node.attrs.sectionBreak === true && k > 0) parts.push(`${SECT}\\sect${w.sectionProps(page, ++section, 'page', cols ? node : undefined)}`);
-    else if (cols && k > 0) parts.push(`${SECT}\\sect${w.sectionProps(page, section, 'continue', node)}`);
+    const opener = sectionOpenerIn(node, 0)?.node;
+    if (opener && k > 0) {
+      section++;
+      const flows = opener.attrs.breakBefore !== 'page' && paper(section) === paper(section - 1);
+      parts.push(`${SECT}\\sect${w.sectionProps(page, section, flows ? 'flow' : 'page', cols ? node : undefined)}`);
+    } else if (cols && k > 0) parts.push(`${SECT}\\sect${w.sectionProps(page, section, 'continue', node)}`);
     parts.push(...w.blocks(Fragment.from(node), '', true));
     const next = kids[k + 1];
-    if (cols && next && next.attrs.sectionBreak !== true && next.type.name !== 'columns') parts.push(`${SECT}\\sect${w.sectionProps(page, section, 'continue')}`);
+    if (cols && next && !opensSection(next) && next.type.name !== 'columns') parts.push(`${SECT}\\sect${w.sectionProps(page, section, 'continue')}`);
   });
   const facing = [page.hf, ...(page.hf?.sections ?? [])].some((s) => s?.differentOddEven);
   const m = page.margins;

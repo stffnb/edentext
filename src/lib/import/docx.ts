@@ -14,7 +14,7 @@ import { AUTO_COLOR } from '../utils/color';
 import { W14 } from '../utils/w14Effects';
 import { runRawBeyond } from '../utils/docxRunRaw';
 import { lengthToPt, WATERMARK_NAME } from './styleResolver';
-import { normalizeColor, labelledItems } from '../export/odt';
+import { normalizeColor, countSubListsOn, labelledItems } from '../export/odt';
 import { HEADING_STYLE_OVERRIDES, MAX_HEADING_LEVEL } from '../styles/headings';
 import { PLACEHOLDER_SDT_TAG, collapsesInCell } from '../export/docx';
 import { ownControlAttrs } from '../editor/extensions/contentControl';
@@ -457,13 +457,15 @@ export function importDocx(bytes: Uint8Array, convertedImages: ConvertedImages =
   // group shares the previous one's header/footer set. One naming zones of its own opens one.
   const ownZones = (sect: Element | null | undefined) => !!sect
     && (fcAll(sect, 'headerReference').length > 0 || fcAll(sect, 'footerReference').length > 0);
-  // So does one with a border, line numbers or a direction the section it stands in has not.
+  // So does one with a border, line numbers, a direction or side margins the section it stands in has not.
+  const sides = groups.map((g) => ['left', 'right'].map((k) => intAttr(fc(g.sectPr ?? finalSectPr, 'pgMar'), W, k) ?? 1440));
   const looks = groups.map((g) => sectionLook(g.sectPr ?? finalSectPr, files));
   let lead = 0;
   const colsOnly = groups.map((g, gi) => {
     const only = gi > 0
       && !sectionStartsNewPage(g.sectPr ?? finalSectPr) && !ownZones(g.sectPr ?? finalSectPr)
-      && JSON.stringify(groupCols[gi]) !== JSON.stringify(groupCols[gi - 1]) && goesOnLooking(looks[gi], looks[lead]);
+      && JSON.stringify(groupCols[gi]) !== JSON.stringify(groupCols[gi - 1]) && goesOnLooking(looks[gi], looks[lead])
+      && sides[gi].every((v, k) => Math.abs(v - sides[lead][k]) <= SAME_SIDE_TWIPS);
     if (!only) lead = gi;
     return only;
   });
@@ -501,6 +503,7 @@ export function importDocx(bytes: Uint8Array, convertedImages: ConvertedImages =
     if (cols) pushColumnRuns(inner, cols, blocks, ctx);
     else blocks.push(...inner);
   });
+  blocks.forEach(countSubListsOn);
   if (blocks.length === 0) blocks.push({ type: 'paragraph' });
   pairAlignedFrames(blocks, Math.floor(cmToPx(ctx.contentWidthCm)));
 
@@ -1099,7 +1102,7 @@ function convertBlocks(children: Element[], ctx: Ctx, kind: BlockKind, boldByDef
   children = mergeDropCaps(children);
   const out: Node[] = [];
   // `textTwip`: where the level's item text starts, which a further paragraph of an item lines up with.
-  const stack: { ilvl: number; numId: number; list: Node; textTwip: number | null; at: number }[] = [];
+  const stack: { ilvl: number; numId: number; list: Node; textTwip: number | null; hang: number | null; at: number }[] = [];
   // A page break ending one paragraph moves the next block to a new page (breakBefore).
   // Only SECTION_CARRIERS hold it; any other block kind clears it (break dropped).
   let breakPending = false;
@@ -1207,11 +1210,16 @@ function convertBlocks(children: Element[], ctx: Ctx, kind: BlockKind, boldByDef
         while (stack.length && stack[stack.length - 1].ilvl > num.ilvl) closeTop();
         let top = stack[stack.length - 1];
         if (top && top.ilvl === num.ilvl && top.numId !== num.numId) { closeTop(); top = stack[stack.length - 1]; }
+        // The editor keeps one geometry per list: an item indented otherwise opens a list of
+        // its own, which counts on.
+        const own = listItemIndent(src, ctx), level = ctx.styles.level(num.numId, num.ilvl);
+        const textTwip = own.left ?? level.leftTwip ?? null, hang = own.hang ?? level.hangingTwip ?? null;
+        const apart = (a: number | null, b: number | null) => a != null && b != null && Math.abs(a - b) > 11;
+        if (top && top.ilvl === num.ilvl && !ctx.styles.numberingStyleOf(num.numId) && (apart(top.textTwip, textTwip) || apart(top.hang, hang))) closeTop();
         const number = nextListNumber(ctx, num.numId, num.ilvl);
         const key = ctx.styles.counterKey(num.numId), at = ctx.listCounted.get(key)!;
         // Only the item's own level takes its w:ind; the levels opened above it to reach
         // it have no item of their own to speak for them.
-        const own = listItemIndent(src, ctx);
         while (stack.length === 0 || stack[stack.length - 1].ilvl < num.ilvl) {
           const ilvl = stack.length ? stack[stack.length - 1].ilvl + 1 : 0;
           const list = makeListNode(ctx, num.numId, ilvl, ilvl === num.ilvl ? own : EMPTY_ITEM_INDENT, stack[stack.length - 1]?.textTwip);
@@ -1226,8 +1234,8 @@ function convertBlocks(children: Element[], ctx: Ctx, kind: BlockKind, boldByDef
             // Counted in another cell or box: it shows the number that level stands at.
             list.attrs = { ...(list.attrs ?? {}), start: count };
           }
-          stack.push({ ilvl, numId: num.numId, list, at,
-            textTwip: (ilvl === num.ilvl ? own.left : null) ?? ctx.styles.level(num.numId, ilvl).leftTwip ?? null });
+          const def = ctx.styles.level(num.numId, ilvl);
+          stack.push({ ilvl, numId: num.numId, list, at, ...(ilvl === num.ilvl ? { textTwip, hang } : { textTwip: def.leftTwip ?? null, hang: def.hangingTwip ?? null }) });
           if (ilvl === num.ilvl) break;
         }
         const targetList = stack[stack.length - 1].list;
@@ -1429,7 +1437,7 @@ function listBaseCycle(ctx: Ctx, numId: number, ilvl: number): OrderedCycle {
 
 // A list item's own left indent and hang (twips), which override the level's — Word
 // resolves direct paragraph properties over the numbering's. The editor keeps one
-// geometry per list, so the item opening it is the one that sets it. A character count
+// geometry per list, so an item standing elsewhere opens one of its own. A character count
 // wins over the twips and counts in the paragraph style's size, as blockAttrs reads it.
 type ItemIndent = { left: number | null; hang: number | null };
 const EMPTY_ITEM_INDENT: ItemIndent = { left: null, hang: null };
@@ -6775,6 +6783,9 @@ function parseSectPr(sect: Element | null, ctx: Ctx, oddEven = false): {
     footerDistCm: clampCm(intAttr(pgMar, W, 'footer')),
   };
 }
+
+// Side margins closer than this (0.02 cm) are one section's, rounded.
+const SAME_SIDE_TWIPS = 11;
 
 // The section's own page margins (w:pgMar). Word has no first-page variant of them.
 const withMirror = (m: PageMargins | null, mirrored: boolean): PageMargins | null =>
