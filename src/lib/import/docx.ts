@@ -21,7 +21,7 @@ import { ownControlAttrs } from '../editor/extensions/contentControl';
 import { isAllowedUri } from '@tiptap/extension-link';
 import { FOLD_MARK_NAME } from '../storage/foldMarks';
 import { builtinStyleSheet, DEFAULT_STYLE, HEADING_PARENT, lineMarkAttrs, lineValue, nameFontClass, screenFontName, styleLine, type FontClass, type ParaProps, type Style, type StyleLine, type StyleSheet, type TextProps } from '../styles/styleSheet';
-import { DEFAULT_OUTLINE_LEVEL, MAX_OUTLINE_LEVELS, showsLabel, type OutlineNumbering } from '../styles/outlineNumbering';
+import { bulletLabel, DEFAULT_OUTLINE_LEVEL, MAX_OUTLINE_LEVELS, showsLabel, type OutlineNumbering } from '../styles/outlineNumbering';
 import { markerFormatFromText, pruneImportedMarkers } from '../editor/extensions/listMarker';
 import { MAX_LIST_LEVELS, type ListLevelStyle, type ListStyle } from '../styles/listStyles';
 import { HEADER_SHADE } from '../editor/extensions/tableHeaderRow';
@@ -1948,9 +1948,10 @@ function outlineFromDocx(ctx: Ctx): OutlineNumbering | null {
     const styleId = byName.get(`heading${level}`) ?? `Heading${level}`;
     const np = ctx.styles.styleNumPr(styleId) ?? ctx.headingNumPr.get(level);
     const def = np && np.numId !== 0 ? ctx.styles.level(np.numId, np.ilvl) : null;
-    // A format the editor lacks counts 1, 2, 3, as in a list; a bullet is no chapter number.
-    const fixed = def && def.numFmt !== 'bullet' ? fixedLabel(def) : null;
-    const format = def?.numFmt && !/^(bullet|none)$/.test(def.numFmt) ? knownNumFormat(wordFmtChar(def.numFmt))
+    // A format the editor lacks counts 1, 2, 3, as in a list; a bullet is a label without a number.
+    const fixed = def ? fixedLabel(def) : null;
+    const sign = def && fixed == null && /^(bullet|none)$/.test(def.numFmt ?? '') ? bulletCharFromDocx(def.lvlText, def.bulletFont) ?? '•' : null;
+    const format = sign ? 'none' : def?.numFmt && !/^(bullet|none)$/.test(def.numFmt) ? knownNumFormat(wordFmtChar(def.numFmt))
       // An empty label still sets the heading's indent.
       : fixed || (fixed === '' && (def?.leftTwip || def?.hangingTwip)) ? 'none' : null;
     if (!def || !format) { out.push({ ...DEFAULT_OUTLINE_LEVEL }); continue; }
@@ -1971,7 +1972,7 @@ function outlineFromDocx(ctx: Ctx): OutlineNumbering | null {
       start: ctx.styles.startOverride(np!.numId, np!.ilvl) ?? def.start ?? 1,
       ...(def.legal ? { legal: true } : {}),
       ...(def.carried ? { docx: def.carried } : {}),
-      ...(labelText && Object.keys(labelText).length ? { labelText } : {}),
+      ...(sign ? bulletLabel(sign, labelText) : labelText && Object.keys(labelText).length ? { labelText } : {}),
       ...(indentCm ? { indentCm } : {}),
       ...(firstCm ? { firstIndentCm: firstCm } : {}),
       ...(def.suffix === 'space' || def.suffix === 'nothing' ? {} : { tabCm: indentCm }),

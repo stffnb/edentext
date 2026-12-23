@@ -73,7 +73,7 @@ import { firstLineCm, leftCm, rightCm } from '../editor/extensions/indent';
 import { charStyleProps, listMarkerFormat, styleLevelMarker, type MarkerFormat } from '../editor/extensions/listMarker';
 import { chainTopKey, effectiveOrderedDefAt, NO_NUMBER, numAffixes, formatOrdinal, childCycle, orderedTypeDef, ROOT_ORDERED_CYCLE, type OrderedCycle } from '../utils/orderedListTypes';
 import { clampListLevels, DOCX_LIST_LEVELS, effectiveListLevel, listStyleMarginCm, listStyleOverridden, type ListStyle as ListStyleDef } from '../styles/listStyles';
-import { outlineIsEmpty, showsLabel, type OutlineNumbering } from '../styles/outlineNumbering';
+import { isBulletLabel, outlineIsEmpty, showsLabel, type OutlineNumbering } from '../styles/outlineNumbering';
 import { defaultBulletChar, symbolFontChar } from '../utils/bulletListTypes';
 import { pictureBulletAttr, pictureBulletCharOf, pictureBulletFile, pictureBulletOf, pictureBulletSize } from '../utils/pictureBullet';
 import { bakeCase, bakeZonesCase } from './bakeCase';
@@ -689,7 +689,7 @@ class Numbering {
       if (Object.keys(indent).length) style.paragraph = { indent };
       levels.push({
         level: l,
-        format: def.format === 'none' ? LevelFormat.NONE : ORDERED_FORMAT[def.format] ?? LevelFormat.DECIMAL,
+        format: isBulletLabel(def) ? LevelFormat.BULLET : def.format === 'none' ? LevelFormat.NONE : ORDERED_FORMAT[def.format] ?? LevelFormat.DECIMAL,
         text: `${def.prefix}${chain.join('.')}${def.suffix}`,
         start: def.start ?? 1,
         ...(def.legal ? { isLegalNumberingStyle: true } : {}),

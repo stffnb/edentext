@@ -261,6 +261,10 @@ describe('a list on a heading', () => {
   const schema = getSchema(extensions);
   const shape = (content: N) => content.content!.map((b: N) => [b.type, b.content?.[0]?.content?.[0]?.type ?? null]);
 
+  it('takes the bullet of a list the heading style names as the headings\' label', () => {
+    const { content, styles } = importOdt(odt('L1', 'L1'));
+    expect([shape(content), styles?.outline?.map((l) => l.prefix)]).toEqual([[['heading', null]], ['•']]);
+  });
   it('imports LibreOffice\'s bullet on a heading as a list item holding the heading', () => {
     const { content } = importOdt(odt('L1'));
     expect(() => schema.nodeFromJSON(content).check()).not.toThrow();

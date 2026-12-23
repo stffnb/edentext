@@ -6,6 +6,7 @@
 
 import type { OrderedTypeDef } from '../utils/orderedListTypes';
 import type { TextProps } from './styleSheet';
+import { isSymbolFont } from '../utils/symbolFonts';
 
 // The list formats, CJK ones included: WPS numbers chapters 一、二、三 by default.
 export type OutlineFormat = Exclude<OrderedTypeDef['numFormat'], ''>;
@@ -75,6 +76,21 @@ export function outlineLevelAt(outline: OutlineNumbering | null | undefined, lev
 /** Whether a level sets a label, if only a fixed text, and its place in front of the title. */
 export const showsLabel = (l: OutlineLevel | null | undefined): boolean => !!l && (l.format !== 'none' || l.displayLevels === 0);
 
+/** Whether a level's label is a bullet: one sign in place of a number. Contents entries,
+ *  references and chapter fields leave it out, as they do a list's. */
+export function isBulletLabel(l: OutlineLevel | null | undefined): boolean {
+  if (!l || l.format !== 'none' || l.displayLevels !== 0) return false;
+  const sign = (l.prefix + l.suffix).trim();
+  return [...sign.replace(/\ufe0f/g, '')].length === 1 && !/[\p{L}\p{N}]/u.test(sign);
+}
+
+/** A bullet level as the label it draws, without the symbol font its sign needed. */
+export function bulletLabel(sign: string, labelText: TextProps | null): Pick<OutlineLevel, 'format' | 'prefix' | 'displayLevels' | 'labelText'> {
+  const { fontFamily, ...rest } = labelText ?? {};
+  const text = isSymbolFont(fontFamily) ? rest : labelText ?? {};
+  return { format: 'none', prefix: sign, displayLevels: 0, labelText: Object.keys(text).length ? text : undefined };
+}
+
 export function outlineIsEmpty(outline: OutlineNumbering | null | undefined): boolean {
   return !outline?.some(showsLabel);
 }
@@ -97,8 +113,10 @@ const COUNTER = (level: number) => `edt-outline-${level}`;
 const quote = (s: string) => `"${s.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
 
 // A heading in a cell, a list item or a frame is not part of the chapter count —
-// neither product numbers one, so no rule below reaches it.
+// neither product numbers one, so no rule below reaches it. A bullet its style brings
+// stands in a cell or a frame too.
 const LOOSE = ':not(:is(td, th, li, .frame-node) *)';
+const BOXED = ':is(td, th, .frame-node)';
 
 // The label a heading shows, as the parts of a CSS `content` value. The parent levels a
 // display-levels chain shows are joined by '.', the way both products render one.
@@ -169,15 +187,18 @@ export function outlineCss(
       .filter(Boolean).join(' ');
     // counter-set, not -reset: a reset on a later sibling opens a counter of its own that
     // the headings after it do not increment (probed in Chromium), a set rewinds theirs.
-    const block = own.format === 'none' ? [] : [`counter-increment: ${COUNTER(level)}`];
-    if (deeper) block.push(`counter-set: ${deeper}`);
+    const count = own.format === 'none' ? [] : [`counter-increment: ${COUNTER(level)}`];
+    if (deeper) count.push(`counter-set: ${deeper}`);
+    if (count.length) rules.push(`${head} {\n  ${count.join(';\n  ')};\n}`);
+    const drawn = isBulletLabel(own) ? `.paper .tiptap ${BOXED} h${level}:not(li *)` : '';
+    const block: string[] = [];
     // The label hangs out of the paragraph's indent, so a title that wraps lines up
     // under itself — plus the section inset, which .tiptap's padding can't draw.
     const indent = own.indentCm ?? 0;
     const first = own.firstIndentCm ?? 0;
     if (indent) block.push(`margin-inline-start: calc(var(--sec-inset-start, 0px) + ${cm(indent)} + var(--box-hang, 0px))`, `--ind: ${cm(indent)}`);
     if (first) block.push(`text-indent: ${cm(first)}`, `--indent-first: ${cm(first)}`);
-    if (block.length) rules.push(`${head} {\n  ${block.join(';\n  ')};\n}`);
+    if (block.length) rules.push(`${drawn ? `${head}, ${drawn}` : head} {\n  ${block.join(';\n  ')};\n}`);
 
     const content = labelContent(levels, level);
     if (!content) continue;
@@ -192,7 +213,7 @@ export function outlineCss(
     if (own.tabCm != null && own.tabCm === indent) label.push(`min-width: calc(-1 * var(--indent-first, ${cm(first)}))`);
     else if ((own.tabCm ?? 0) - (indent + first) > 0) label.push(`min-width: ${cm(own.tabCm! - indent - first)}`);
     label.push(...labelDecls(own.labelText ?? {}));
-    rules.push(`${head}::before {\n  ${label.join(';\n  ')};\n}`);
+    rules.push(`${drawn ? `${head}::before, ${drawn}` : head}::before {\n  ${label.join(';\n  ')};\n}`);
   }
   return rules.join('\n\n');
 }

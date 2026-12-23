@@ -23,7 +23,7 @@ import { inHeadingFamily, isProductStyle } from '../styles/productStyles';
 import { HEADING_STYLE_OVERRIDES, MAX_HEADING_LEVEL } from '../styles/headings';
 import { isAllowedUri } from '@tiptap/extension-link';
 import { builtinStyleSheet, DEFAULT_STYLE, HEADING_PARENT, lineMarkAttrs, lineValue, screenFontName, styleLine, type ParaProps, type Style, type StyleLine, type StyleSheet, type TextProps } from '../styles/styleSheet';
-import { DEFAULT_OUTLINE_LEVEL, MAX_OUTLINE_LEVELS, showsLabel, type OutlineLevel, type OutlineNumbering } from '../styles/outlineNumbering';
+import { bulletLabel, DEFAULT_OUTLINE_LEVEL, MAX_OUTLINE_LEVELS, showsLabel, type OutlineLevel, type OutlineNumbering } from '../styles/outlineNumbering';
 import { clampListLevels, LIST_LEVEL_STEP_CM, MAX_LIST_LEVELS, type ListLevelStyle, type ListStyle } from '../styles/listStyles';
 import { HEADER_SHADE } from '../editor/extensions/tableHeaderRow';
 import { asLevel, asPictureBorder, asPictureOpacity } from '../utils/pictureLook';
@@ -2831,6 +2831,8 @@ function collectStyleSheet(resolver: StyleResolver, ctx: Ctx): StyleSheet {
 
 const labelledLevel = (def: Element | null | undefined): boolean => !!def && !!(knownNumFormat(odfNumFormatOf(def)) || odfFixedLabel(def));
 
+const isBulletLevel = (def: Element | null | undefined): boolean => def?.localName === 'list-level-style-bullet' && def.getAttributeNS(NS.text, 'bullet-char') !== '';
+
 // The definition numbering the headings of each level, level 1 first: the outline style's,
 // or where that shows no label, the level of the list style most of these headings stand
 // in — LibreOffice writes a DOCX numbering its heading styles or headings name so.
@@ -2853,12 +2855,14 @@ function readChapterLevels(resolver: StyleResolver, body: Element): (Element | n
       name ||= top.getAttributeNS(NS.text, 'style-name');
     }
     if (!top || !name || !/^(text|section|index-body)$/.test(top.parentElement?.localName ?? '') || !headingLeaves(top)) continue;
-    if (!isChapterList(top, resolver)) {
+    const own = !isChapterList(top, resolver);
+    if (own) {
       if (!chains.has(name)) chains.set(name, isHeadingChain(name, body, resolver));
       if (!chains.get(name) || depth !== level) continue;
     }
     const def = listLevelDef(resolver.listStyle(name), depth);
-    if (def?.localName !== 'list-level-style-number' || !labelledLevel(def)) continue;
+    // A bullet counts only from the heading style's list: one of the heading's own is a list.
+    if (!def || !(def.localName === 'list-level-style-number' ? labelledLevel(def) : !own && isBulletLevel(def))) continue;
     at.numbered++;
     at.def ??= def;
   }
@@ -2882,7 +2886,8 @@ function outlineFromOdf(levels: (Element | null)[], ctx: Ctx): OutlineNumbering 
   for (let level = 1; level <= MAX_OUTLINE_LEVELS; level++) {
     const def = levels[level - 1];
     const format = def ? knownNumFormat(odfNumFormatOf(def)) : null;
-    const fixed = def ? odfFixedLabel(def) : null;
+    const sign = def && isBulletLevel(def) ? bulletCharFromOdf(def.getAttributeNS(NS.text, 'bullet-char'), listLevelFontName(def, ctx.resolver)) ?? '•' : null;
+    const fixed = sign ?? (def ? odfFixedLabel(def) : null);
     const geometry = def ? outlineLevelGeometry(def) : null;
     // A level without a label still sets where its heading stands.
     if (!def || !geometry || (!format && !fixed && (fixed == null || !Object.keys(geometry.pos).length))) {
@@ -2901,7 +2906,7 @@ function outlineFromOdf(levels: (Element | null)[], ctx: Ctx): OutlineNumbering 
       start: Math.max(0, listStart(parseInt(def.getAttributeNS(NS.text, 'start-value') ?? '1', 10))),
       ...(def.getAttributeNS(NS.loext, 'is-legal') === 'true' ? { legal: true } : {}),
       ...(name ? { charStyle: name } : {}),
-      ...(labelText && Object.keys(labelText).length ? { labelText } : {}),
+      ...(sign ? bulletLabel(sign, labelText) : labelText && Object.keys(labelText).length ? { labelText } : {}),
       ...geometry.pos,
     });
   }

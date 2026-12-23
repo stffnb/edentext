@@ -116,6 +116,27 @@ describe('a level without a number', () => {
       expect([...headingNumbers(pm, d.styles.outline).values()].map((h) => h.label.trim())).toEqual(['Chapter', '1.1', 'Aside']);
     }
   });
+  it('keeps the bullets heading styles bring, no list items and no numbers', async () => {
+    const style = (n: number) => `<w:style w:type="paragraph" w:styleId="Heading${n}"><w:name w:val="heading ${n}"/><w:pPr><w:numPr><w:ilvl w:val="${n - 1}"/><w:numId w:val="1"/></w:numPr></w:pPr></w:style>`;
+    const head = (n: number) => `<w:p><w:pPr><w:pStyle w:val="Heading${n}"/></w:pPr><w:r><w:t>h${n}</w:t></w:r></w:p>`;
+    const symbol = lvl(1, 'bullet', '\uf0b7').replace('</w:lvl>', '<w:rPr><w:rFonts w:ascii="Symbol" w:hAnsi="Symbol"/><w:sz w:val="40"/></w:rPr></w:lvl>');
+    const doc = imported([1, 2, 3].map(head).join(''), { numbering: levels(['bullet', '–'], ['bullet', '?'], ['decimal', '%3.']).replace(lvl(1, 'bullet', '?'), symbol), styles: [1, 2, 3].map(style).join('') });
+    const shown = (d: N) => {
+      const pm = getSchema(extensions).nodeFromJSON(d.content);
+      const heads = [...headingNumbers(pm, d.styles.outline).values()].map((h) => [h.label.trim(), h.bullet?.trim()]);
+      return [d.content.content.slice(0, 3).map((n: N) => n.type), heads];
+    };
+    const want = [['heading', 'heading', 'heading'], [['', '–'], ['', '•'], ['1.', undefined]]];
+    expect(shown(doc)).toEqual(want);
+    expect(doc.styles.outline![1].labelText).toEqual({ fontSizePt: 20, kerning: false });
+    for (const save of [saved, savedOdt]) {
+      const once = await save(doc.content, doc.styles);
+      expect([shown(once), shown(await save(once.content, once.styles))]).toEqual([want, want]);
+    }
+    const xml = strFromU8(unzipSync(await buildDocx(doc.content, ...args, doc.styles))['word/numbering.xml']);
+    expect(xml.match(/<w:pStyle w:val="Heading\d"\/>/g)).toHaveLength(3);
+    expect(xml).toMatch(/<w:numFmt w:val="bullet"\/>(?:(?!<\/w:lvl>).)*<w:lvlText w:val="–"\/>/s);
+  });
 });
 
 describe('an ODT level without a number', () => {

@@ -22,7 +22,7 @@ import { columnPercents } from '../editor/extensions/tableView';
 import { effectiveOrderedDef, formatOrdinal } from '../utils/orderedListTypes';
 import { defaultBulletChar } from '../utils/bulletListTypes';
 import { styleSheet } from '../styles/sheet.svelte';
-import { outlineLabel, showsLabel } from '../styles/outlineNumbering';
+import { isBulletLabel, outlineLabel, showsLabel } from '../styles/outlineNumbering';
 import { deriveFilename } from '../storage/documentName';
 import { featureFace } from '../fonts/fontFeatureSupport';
 import { desktopPrintToPdf } from '../storage/desktopFiles';
@@ -306,9 +306,12 @@ function materializeOutlineLabels(root: HTMLElement): void {
   const counts: number[] = [];
   const heads = root.querySelectorAll<HTMLElement>(`.tiptap :is(${Array.from({ length: 10 }, (_, i) => `h${i + 1}`).join(', ')})`);
   for (const h of Array.from(heads)) {
-    if (h.closest('td, th, li, .frame-node')) continue;
-    const level = Number(h.tagName.slice(1));
-    if (!showsLabel(levels[level - 1])) continue;
+    const level = Number(h.tagName.slice(1)), own = levels[level - 1];
+    if (!showsLabel(own) || h.closest('li')) continue;
+    if (h.closest('td, th, .frame-node')) {
+      if (isBulletLabel(own)) h.style.setProperty('--pdf-outline', JSON.stringify(own.prefix + own.suffix));
+      continue;
+    }
     counts[level - 1] = (counts[level - 1] ?? (levels[level - 1].start ?? 1) - 1) + 1;
     for (let d = level; d < levels.length; d++) counts[d] = (levels[d]?.start ?? 1) - 1;
     const label = outlineLabel(levels, level, counts, formatOrdinal).replace(/ /g, '\u00a0');

@@ -13,7 +13,8 @@ import { flowRange, stripOf, type PageBox } from '../utils/pageStrip';
 export function chapterLabels(editor: Editor): Map<number, string> {
   const labels = new Map<number, string>();
   for (const [pos, n] of headingNumbers(editor.state.doc, styleSheet().outline)) {
-    if (n.label) labels.set(pos, JSON.stringify(n.label.replace(/ /g, ' ')));
+    const label = n.bullet ?? n.label;
+    if (label) labels.set(pos, JSON.stringify(label.replace(/ /g, ' ')));
   }
   return labels;
 }
