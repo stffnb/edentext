@@ -73,6 +73,7 @@ import { asTextWarp } from '../utils/textWarp';
 import { deobfuscateOdttf, type EmbeddedFont } from '../fonts/embeddedFonts';
 import { cellPaddingAttr, DEFAULT_CELL_PADDING, type CellPadding } from '../editor/extensions/tableCellPadding';
 import { fromWriterFormula } from '../utils/tableFormula';
+import { keepAlign, type AlignWord } from '../utils/frameAlign';
 import { cellRawKeys, keyTableRaw, movedFrameRaw, readTableRaw, rowRawKeys, tableRawKeys, type TableRawEl } from '../utils/docxTableRaw';
 import { cellFormatFromCode, type CellFormat } from '../utils/cellFormat';
 import { foldSeqChapters, seqCategoryFromName, seqOwnName } from '../editor/extensions/caption';
@@ -4201,6 +4202,7 @@ function setAnchorAttrs(attrs: Record<string, unknown>, anchor: Element, ctx: Ct
   if (fromBody) attrs.wrapFromBody = true;
   if (distCm != null) attrs.wrapDist = distCm;
   if (alignH && wrap === 'topBottom') attrs.wrapAlign = alignH;
+  keepAlign(attrs, alignWords(anchor));
   if (wrap === 'through') attrs.inFront = anchor.getAttribute('behindDoc') !== '1';
   const rank = stackRank(anchor, null, 'relativeHeight');
   if (rank) attrs.zIndex = rank;
@@ -4573,10 +4575,11 @@ function anchorOffsetY(anchor: Element, ctx: Ctx): { cm: number | null; fromPage
   if (!fromPage && !fromBody && from !== 'paragraph' && from !== 'line') return none;
   // Aligned to the page or its text area: the top that puts it there.
   const align = posV?.getElementsByTagNameNS(WP, 'align')[0]?.textContent?.trim();
-  if (align && (from === 'page' || fromBody)) {
-    const room = (from === 'page' ? ctx.pageHeightCm : ctx.textHeightCm)
-      - (intAttr(anchor.getElementsByTagNameNS(WP, 'extent')[0], '', 'cy') ?? 0) / 360000;
-    const cm = align === 'center' ? room / 2 : align === 'bottom' || align === 'outside' ? room : 0;
+  if (align && (fromPage || fromBody)) {
+    const band = from === 'page' ? ctx.pageHeightCm : fromBody ? ctx.textHeightCm : from === 'bottomMargin' ? ctx.bottomMarginCm
+      : ctx.pageHeightCm - ctx.textHeightCm - ctx.bottomMarginCm;
+    const room = band - (intAttr(anchor.getElementsByTagNameNS(WP, 'extent')[0], '', 'cy') ?? 0) / 360000;
+    const cm = strip + (align === 'center' ? room / 2 : align === 'bottom' || align === 'outside' ? room : 0);
     return { cm: round2(cm), fromPage, fromBody };
   }
   const off = parseInt(posV?.getElementsByTagNameNS(WP, 'posOffset')[0]?.textContent ?? '', 10);
@@ -4605,14 +4608,28 @@ function anchorOffsetX(anchor: Element, ctx: Ctx): number | null {
   return round2((off + base) / 360000);
 }
 
-// The column x of a frame centred on its positionH band, or null for a band the
-// editor has no width for (a character, a margin strip).
-function centreOffsetCm(anchor: Element, cx: number, ctx: Ctx): number | null {
-  const from = anchor.getElementsByTagNameNS(WP, 'positionH')[0]?.getAttribute('relativeFrom');
-  const room = ctx.contentWidthCm - cx / 360000;
-  if (from === 'margin' || from === 'column') return round2(room / 2);
-  if (from === 'page') return round2((room + ctx.rightMarginCm - ctx.leftMarginCm) / 2);
-  return null;
+// The column x of a frame aligned in its positionH band, or null for one the editor has no
+// width for (a character). Inside and outside are read as on an odd page; in a table cell
+// the page is the cell.
+function alignOffsetCm(anchor: Element, cx: number, align: string, ctx: Ctx): number | null {
+  const from = anchor.getElementsByTagNameNS(WP, 'positionH')[0]?.getAttribute('relativeFrom') ?? '';
+  const text: [number, number] = [0, ctx.contentWidthCm];
+  const left: [number, number] = [-ctx.leftMarginCm, 0], right: [number, number] = [ctx.contentWidthCm, ctx.contentWidthCm + ctx.rightMarginCm];
+  const band = ({ margin: text, column: [0, ctx.cellWidthCm ?? columnWidthCm(ctx)], page: [left[0], right[1]], leftMargin: left, insideMargin: left, rightMargin: right, outsideMargin: right } as Record<string, [number, number]>)[from];
+  if (!band) return null;
+  const [start, end] = ctx.cellWidthCm != null ? text : band;
+  const share = align === 'center' ? 0.5 : align === 'right' || align === 'outside' ? 1 : 0;
+  return round2(start + (end - start - cx / 360000) * share);
+}
+
+// The words a file aligns the frame by, for a save that leaves it there (frameAlign.ts).
+function alignWords(anchor: Element): { h: AlignWord | null; v: AlignWord | null } {
+  const word = (tag: string): AlignWord | null => {
+    const pos = anchor.getElementsByTagNameNS(WP, tag)[0];
+    const align = pos?.getElementsByTagNameNS(WP, 'align')[0]?.textContent?.trim();
+    return align ? [pos!.getAttribute('relativeFrom') ?? '', align] : null;
+  };
+  return { h: word('positionH'), v: word('positionV') };
 }
 
 // Wrap mode and place are independent: the mode is what the file's wrap element says,
@@ -4651,8 +4668,8 @@ function anchorWrap(anchor: Element, ctx: Ctx, attrs: Record<string, unknown>): 
   // wrapNone is Word's in-front-of / behind-text: the text runs through the frame, so it
   // reserves neither width nor height. behindDoc picks the side of the text it lands on.
   // Nothing floats a picture to a side, so its alignment in the column becomes that x
-  // (alignXCm); a text box keeps the alignment itself (wrapAlign). Flush left is no x
-  // of its own, which the editor draws at its paragraph's text edge.
+  // (alignXCm); a text box keeps the alignment itself (wrapAlign). Flush left of the text
+  // is no x of its own, which the editor draws at its paragraph's text edge.
   if (anchor.getElementsByTagNameNS(WP, 'wrapNone')[0]) {
     const from = anchor.getElementsByTagNameNS(WP, 'positionH')[0]?.getAttribute('relativeFrom');
     // From the anchor character and its line: it counts from the in-line frame after it,
@@ -4663,18 +4680,20 @@ function anchorWrap(anchor: Element, ctx: Ctx, attrs: Record<string, unknown>): 
       attrs.wrapFromCarrier = true;
       return { ...at('through'), offsetCm: round2(emu('positionH') / 360000), offsetYCm: round2(emu('positionV') / 360000) };
     }
-    const room = cmToEmu(ctx.contentWidthCm) - cx;
-    const x = offsetCm != null || (from !== 'margin' && from !== 'column') ? null : alignH === 'right' ? room : null;
-    const half = offsetCm == null && align === 'center' ? centreOffsetCm(anchor, cx, ctx) : null;
-    return { ...at('through'), alignXCm: x == null ? half : round2(x / 360000) };
+    const inText = from === 'margin' || from === 'column';
+    const x = align && !(inText && /^(left|inside)$/.test(align)) ? alignOffsetCm(anchor, cx, align, ctx) : null;
+    return { ...at('through'), ...(inText ? { alignXCm: x } : { offsetCm: offsetCm ?? x }) };
   }
-  if (anchor.getElementsByTagNameNS(WP, 'wrapTopAndBottom')[0]) return at('topBottom');
+  // Aligned beyond the text (the page, a margin strip) it stands at that x in any mode; a
+  // float has no middle either, so one centred keeps its x.
+  const beyond = align && !/^(margin|column)$/.test(anchor.getElementsByTagNameNS(WP, 'positionH')[0]?.getAttribute('relativeFrom') ?? '')
+    && ctx.cellWidthCm == null ? alignOffsetCm(anchor, cx, align, ctx) : null;
+  const placed = beyond ?? (align === 'center' ? alignOffsetCm(anchor, cx, align, ctx) : null);
+  if (anchor.getElementsByTagNameNS(WP, 'wrapTopAndBottom')[0]) return beyond == null ? at('topBottom') : { ...at('topBottom'), alignH: null, offsetCm: beyond };
   const wt = anchor.getElementsByTagNameNS(WP, 'wrapSquare')[0]?.getAttribute('wrapText');
-  if (wt === 'right') return at('left'); // text on right ⇒ image on left
-  if (wt === 'left') return at('right');
-  // A float has no middle: a frame centred on the page or the column keeps that x.
-  const half = align === 'center' && offsetCm == null ? centreOffsetCm(anchor, cx, ctx) : null;
-  if (half != null) return { ...at(half + cx / 720000 > ctx.contentWidthCm / 2 ? 'right' : 'left'), offsetCm: half };
+  if (wt === 'right') return { ...at('left'), offsetCm: offsetCm ?? placed }; // text on right ⇒ image on left
+  if (wt === 'left') return { ...at('right'), offsetCm: offsetCm ?? placed };
+  if (placed != null) return { ...at(placed + cx / 720000 > ctx.contentWidthCm / 2 ? 'right' : 'left'), offsetCm: placed };
   if (align === 'right' || align === 'outside') return at('right');
   if (align) return at('left');
   if (offsetCm == null) return at('left');
@@ -4685,7 +4704,9 @@ function anchorWrap(anchor: Element, ctx: Ctx, attrs: Record<string, unknown>): 
 
 // A floating text box's wrap and place, from its wp:anchor.
 function setBoxAnchorAttrs(attrs: Record<string, unknown>, root: Element, ctx: Ctx): void {
-  const { wrap, offsetCm, offsetYCm, fromPage, fromBody, distCm } = anchorWrap(root, ctx, attrs);
+  const { wrap, offsetCm: ownCm, offsetYCm, fromPage, fromBody, distCm, alignXCm } = anchorWrap(root, ctx, attrs);
+  // A column of a section with several is narrower than what the box's own alignment spans.
+  const offsetCm = ownCm ?? (ctx.sectionCols ? alignXCm : null);
   attrs.wrap = wrap;
   if (offsetCm != null) attrs.wrapOffset = offsetCm;
   if (offsetYCm != null) attrs.wrapOffsetY = offsetYCm;
@@ -4697,7 +4718,8 @@ function setBoxAnchorAttrs(attrs: Record<string, unknown>, root: Element, ctx: C
   const align = root.getElementsByTagNameNS(WP, 'positionH')[0]
     ?.getElementsByTagNameNS(WP, 'align')[0]?.textContent?.trim();
   if ((wrap === 'topBottom' || wrap === 'through') && offsetCm == null
-    && (align === 'center' || align === 'right')) attrs.wrapAlign = align;
+    && (align === 'center' || align === 'right' || align === 'outside')) attrs.wrapAlign = align === 'center' ? align : 'right';
+  keepAlign(attrs, alignWords(root));
   if (wrap === 'through') attrs.inFront = root.getAttribute('behindDoc') !== '1';
   const rank = stackRank(root, null, 'relativeHeight');
   if (rank) attrs.zIndex = rank;

@@ -33,6 +33,7 @@ import { colorModeOf, cropOf, wrapGap, wrapGapAttr, type ColorMode, type Crop, t
 import { SHAPES, shapeAdjust, asStrokeDash, PRST_DASH, asFillGradient, asOpacity, foldAngle, type FillGradient, asShapeShadow, type ShapeShadow, type StrokeDash, boxHeads, isShapeKind, isLineKind, holdsNoText, drawingMlPath, asShapePreset, asTextArea, type PathHeads, type ShapeKind, type DrawingMlPreset, type TextArea } from '../utils/shapes';
 import { cellFormatCode, isCellFormat } from '../utils/cellFormat';
 import { rtlRunFlags } from '../utils/bidi';
+import { alignOf as alignWordOf, type AlignWord } from '../utils/frameAlign';
 import { cellRawKeys, currentTableRaw, movedFrameRaw, normalizeTableRaw, rowRawKeys, tableRawKeys, tableRawXml, type TableRawEl } from '../utils/docxTableRaw';
 import { isSymbolFont, markedPieces, symbolOf, type SymbolRef } from '../utils/symbolFonts';
 import { cjkDocFont, langSlot, tagOfOdf, type ExportLanguage } from '../storage/documentLanguage';
@@ -1624,6 +1625,13 @@ function seqRefBookmarks(doc: TiptapNode): TiptapNode {
   return renamed(out);
 }
 
+// The file's own alignment words in place of the offsets they came to (frameAlign.ts).
+function alignedAs(floating: IFloating | undefined, h: AlignWord | null, v: AlignWord | null): void {
+  const f = floating as Writable<IFloating> | undefined;
+  if (f && h) f.horizontalPosition = { relative: h[0], align: h[1] } as IFloating['horizontalPosition'];
+  if (f && v) f.verticalPosition = { relative: v[0], align: v[1] } as IFloating['verticalPosition'];
+}
+
 function floatingFor(wrap: string, offsetCm: number | null, offsetYCm: number | null, alignH?: string | null, dist?: unknown, inFront?: boolean, fromPage?: boolean, fromBody?: boolean, fromCarrier?: boolean): IFloating | undefined {
   if (wrap === 'inline') return undefined;
   // The gap on every side the frame keeps one (a plain number is both sides).
@@ -1767,6 +1775,7 @@ function imageRun(node: TiptapNode): ImageRun | null {
   const placed = onPage
     ? floatingFor('through', null, offsetYCm, null, node.attrs?.wrapDist, node.attrs?.inFront === true, true)
     : floatingFor(wrap, offsetCm, offsetYCm, node.attrs?.wrapAlign as string | null, node.attrs?.wrapDist, node.attrs?.inFront === true, node.attrs?.wrapFromPage === true, node.attrs?.wrapFromBody === true, wrap === 'through' && node.attrs?.wrapFromCarrier === true);
+  if (!onPage) alignedAs(placed, alignWordOf('h', node.attrs), alignWordOf('v', node.attrs));
   const floating = onPage && placed ? { ...placed, horizontalPosition: { relative: HorizontalPositionRelativeFrom.PAGE, offset: Math.round((offsetCm ?? 0) * 360000) } } : placed;
   return new ImageRun({
     type: decoded.type,
@@ -1790,6 +1799,7 @@ type TextBoxDocx = {
   offsetYCm: number | null;
   dist: WrapGap | null;
   alignH: string | null;
+  words: { h: AlignWord | null; v: AlignWord | null };
   fromPage: boolean;
   fromBody: boolean;
   fromCarrier: boolean;
@@ -1896,6 +1906,7 @@ function textBoxDocxDescriptor(node: TiptapNode): TextBoxDocx {
       : typeof a.wrapOffsetY === 'number' ? a.wrapOffsetY : null,
     dist: wrapGapAttr(wrapGap(a.wrapDist)),
     alignH: a.wrapAlign === 'center' || a.wrapAlign === 'right' || a.wrapAlign === 'left' ? a.wrapAlign : null,
+    words: { h: alignWordOf('h', a), v: alignWordOf('v', a) },
     fromPage: a.wrapFromPage === true,
     fromBody: a.wrapFromBody === true,
     fromCarrier: a.wrapFromCarrier === true && a.wrap === 'through',
@@ -2573,6 +2584,7 @@ function anchoredDrawingXml(box: TextBoxDocx, index: number, parts: TxbxParts, c
   const align = box.wrap === 'right' ? 'right'
     : box.wrap === 'topBottom' || box.wrap === 'through' ? box.alignH ?? 'left' : 'left';
   const emu = (cm: number) => Math.round(cm * 360000);
+  const { words } = box;
   // The x rides topBottom too: it moves the frame within its full-width band.
   const posH = box.offsetCm != null
     ? `<wp:posOffset>${emu(box.offsetCm)}</wp:posOffset>`
@@ -2581,8 +2593,10 @@ function anchoredDrawingXml(box: TextBoxDocx, index: number, parts: TxbxParts, c
     `<w:drawing><wp:anchor ${WP_NS} distT="${emu(box.dist?.top ?? 0)}" distB="${emu(box.dist?.bottom ?? 0)}" distL="${emu(box.dist?.left ?? 0)}" distR="${emu(box.dist?.right ?? 0)}"` +
     ` simplePos="0" relativeHeight="${box.zIndex}" behindDoc="${box.wrap === 'through' && !box.inFront ? 1 : 0}" locked="0" layoutInCell="1" allowOverlap="${box.wrap === 'topBottom' ? 0 : 1}">` +
     `<wp:simplePos x="0" y="0"/>` +
-    `<wp:positionH relativeFrom="${box.fromCarrier ? 'character' : 'margin'}">${posH}</wp:positionH>` +
-    (box.fromCarrier ? `<wp:positionV relativeFrom="line"><wp:posOffset>${emu(box.offsetYCm ?? 0)}</wp:posOffset></wp:positionV>`
+    (words.h ? `<wp:positionH relativeFrom="${words.h[0]}"><wp:align>${words.h[1]}</wp:align></wp:positionH>`
+      : `<wp:positionH relativeFrom="${box.fromCarrier ? 'character' : 'margin'}">${posH}</wp:positionH>`) +
+    (words.v ? `<wp:positionV relativeFrom="${words.v[0]}"><wp:align>${words.v[1]}</wp:align></wp:positionV>`
+      : box.fromCarrier ? `<wp:positionV relativeFrom="line"><wp:posOffset>${emu(box.offsetYCm ?? 0)}</wp:posOffset></wp:positionV>`
       : box.fromPage || box.fromBody
       ? `<wp:positionV relativeFrom="${box.fromPage ? 'page' : 'margin'}"><wp:posOffset>${Math.round((box.offsetYCm ?? 0) * 360000)}</wp:posOffset></wp:positionV>`
       : `<wp:positionV relativeFrom="paragraph"><wp:posOffset>${paraOffsetEmu(box.offsetYCm ?? 0)}</wp:posOffset></wp:positionV>`) +

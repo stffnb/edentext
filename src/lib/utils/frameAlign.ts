@@ -1,0 +1,67 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
+// The alignment a file places a floating frame by ("right of the page", "bottom of the
+// margin"), kept beside the offsets it came to so a save writes the same words. Each axis
+// notes the place it was read with: moved since then, the frame has only its offsets.
+export type AlignWord = [from: string, align: string];
+type Kept = { from: string; align: string; at: string };
+type Attrs = Record<string, unknown> | null | undefined;
+type Axis = 'h' | 'v';
+
+const FROM: Record<Axis, RegExp> = {
+  h: /^(page|margin|column|character|(left|right|inside|outside)Margin)$/,
+  v: /^(page|margin|paragraph|line|(top|bottom|inside|outside)Margin)$/,
+};
+const ALIGN: Record<Axis, RegExp> = { h: /^(left|center|right|inside|outside)$/, v: /^(top|center|bottom|inside|outside)$/ };
+const PLACE: Record<Axis, [string[], offset: string, size: string]> = {
+  h: [['wrap', 'wrapOffset', 'wrapAlign', 'wrapFromCarrier', 'anchorPage'], 'wrapOffset', 'width'],
+  v: [['wrap', 'wrapOffsetY', 'wrapFromPage', 'wrapFromBody', 'wrapFromCarrier', 'anchorPage'], 'wrapOffsetY', 'height'],
+};
+
+// An offset stands for the alignment only at the size it was worked out for.
+function placeKey(axis: Axis, a: NonNullable<Attrs>): string {
+  const [names, offset, size] = PLACE[axis];
+  return [...names, ...(typeof a[offset] === 'number' ? [size] : [])].map((n) => (a[n] == null || a[n] === false ? '' : String(a[n]))).join('|');
+}
+
+/** Notes the file's words on a frame whose place is read. */
+export function keepAlign(attrs: Record<string, unknown>, words: { h?: AlignWord | null; v?: AlignWord | null }): void {
+  const out: Partial<Record<Axis, Kept>> = {};
+  for (const axis of ['h', 'v'] as const) {
+    const w = words[axis];
+    if (w && FROM[axis].test(w[0]) && ALIGN[axis].test(w[1])) out[axis] = { from: w[0], align: w[1], at: placeKey(axis, attrs) };
+  }
+  if (out.h || out.v) attrs.frameAlign = out;
+}
+
+/** The kept words of an axis, unless the frame was placed anew since. */
+export function alignOf(axis: Axis, attrs: Attrs): AlignWord | null {
+  const kept = asFrameAlign(attrs?.frameAlign)?.[axis];
+  return kept && kept.at === placeKey(axis, attrs!) ? [kept.from, kept.align] : null;
+}
+
+/** Of what a page or its text area leaves over, the share standing above a frame that has no
+ *  offset of its own, only the word: a floating table, whose height the text decides. */
+export function shareAbove(attrs: Attrs): number | null {
+  if (typeof attrs?.wrapOffsetY === 'number' || (attrs?.wrapFromPage !== true && attrs?.wrapFromBody !== true)) return null;
+  const word = alignOf('v', attrs)?.[1];
+  return word === 'center' ? 0.5 : word === 'bottom' || word === 'outside' ? 1 : null;
+}
+
+export function asFrameAlign(v: unknown): Partial<Record<Axis, Kept>> | null {
+  if (!v || typeof v !== 'object') return null;
+  const out: Partial<Record<Axis, Kept>> = {};
+  for (const axis of ['h', 'v'] as const) {
+    const k = (v as Record<string, Partial<Kept> | undefined>)[axis];
+    if (typeof k?.from === 'string' && typeof k.align === 'string' && typeof k.at === 'string'
+      && FROM[axis].test(k.from) && ALIGN[axis].test(k.align)) out[axis] = { from: k.from, align: k.align, at: k.at };
+  }
+  return out.h || out.v ? out : null;
+}
+
+/** The node attribute both frame nodes carry it in. */
+export const frameAlignAttr = {
+  default: null,
+  parseHTML: (el: HTMLElement) => { try { return asFrameAlign(JSON.parse(el.getAttribute('data-frame-align') ?? 'null')); } catch { return null; } },
+  renderHTML: (attrs: Record<string, unknown>) => (asFrameAlign(attrs.frameAlign) ? { 'data-frame-align': JSON.stringify(attrs.frameAlign) } : {}),
+};

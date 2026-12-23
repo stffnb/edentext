@@ -27,6 +27,7 @@ import { asEmbeddedObject } from '../../utils/embeddedObject';
 import { keptPictureFor } from '../../import/imageFormats';
 import { openChartDialog } from '../chart';
 import { movedFrameRaw } from '../../utils/docxTableRaw';
+import { frameAlignAttr } from '../../utils/frameAlign';
 import { asLevel, asPictureBorder, asPictureOpacity, asPictureShadow, borderPx, pictureFilter, pictureLookStyle, pictureOpacityCss, pictureShadowCss } from '../../utils/pictureLook';
 
 // Inline, as-character image, or a floating text-wrapped frame (wrap = flow mode);
@@ -231,6 +232,14 @@ export function applyRunThrough(el: HTMLElement, offsetCm: unknown, offsetYCm: u
     if (typeof offsetCm === 'number') el.dataset.columnX = String(px(offsetCm));
     if (fromCarrier) el.dataset.fromCarrier = '';
   }
+}
+
+// A run-through frame with no x of its own, set against its column's far end or middle: its
+// width decides the x (pageBreaks.ts), which in a header or footer CSS works out.
+export function setAcross(el: HTMLElement, edge: 'left' | 'right' | 'center', offsetCm: unknown, widthPx: number): void {
+  if (typeof offsetCm === 'number' || edge === 'left') return;
+  el.dataset.columnSide = edge;
+  if (el.dataset.pageX != null) el.style.setProperty('--page-x', edge === 'right' ? `calc(100% - ${widthPx}px)` : `calc(50% - ${widthPx / 2}px)`);
 }
 
 // A header's or footer's text does not wrap around a frame anchored in it (probed in
@@ -914,6 +923,7 @@ export const Image = Node.create({
         parseHTML: el => (el as HTMLElement).getAttribute('data-wrap-align') || null,
         renderHTML: () => ({}),
       },
+      frameAlign: frameAlignAttr,
       crop: {
         default: null,
         parseHTML: el => parseCrop((el as HTMLElement).getAttribute('data-crop')),
@@ -1597,12 +1607,13 @@ export class ImageView {
       return;
     }
     delete d.dataset.anchorPage;
+    const edge = wrap === 'topBottom' ? (a.wrapAlign === 'left' || a.wrapAlign === 'right' ? a.wrapAlign : 'center') : wrap === 'right' ? 'right' : 'left';
     if (wrap !== 'through' && this.pastZone()) {
       applyRunThrough(d, this.offX(), this.offY(), true, a.wrapFromPage === true, a.wrapFromBody === true, a.zIndex);
+      setAcross(d, edge, this.offX(), this.boxWidth());
       return;
     }
     if (wrap !== 'through' && this.inZone()) {
-      const edge = wrap === 'topBottom' ? (a.wrapAlign === 'left' || a.wrapAlign === 'right' ? a.wrapAlign : 'center') : wrap;
       runInZone(this.view, d, edge, this.offX(), this.offY(), a.wrapDist, a.zIndex);
       return;
     }

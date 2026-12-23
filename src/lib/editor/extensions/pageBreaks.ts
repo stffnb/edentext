@@ -531,7 +531,7 @@ function pagePlace(view: EditorView, el: HTMLElement, grid?: PageGrid): (() => v
   const page = g.pageAt(top);
   const from = el.dataset.fromBody != null ? g.contentTopOf(page) : g.topOf(page);
   const marginTop = `${Math.round(from + (Number(el.dataset.pageY) || 0) - top)}px`;
-  const shift = layoutUnits(column + (Number(el.dataset.pageX) || 0) - left);
+  const shift = layoutUnits(column + (acrossColumn(view, el) ?? (Number(el.dataset.pageX) || 0)) - left);
   return () => {
     el.style.marginTop = marginTop;
     shiftX(el, shift);
@@ -568,9 +568,7 @@ function columnPlace(view: EditorView, el: HTMLElement): (() => void) | void {
   if (!el.isConnected || !block || el.dataset.columnY == null || el.parentElement?.classList.contains('frame-members')) return;
   const side = el.dataset.columnSide, cs = getComputedStyle(block);
   const left = staticLeft(view, el);
-  // Against the column's far edge or in its middle, or at its own x from the near one.
-  const room = side ? frameColumnWidth(view, el) - el.offsetWidth : 0;
-  const x = side === 'right' ? room : side === 'center' ? room / 2 : Number(el.dataset.columnX) || 0;
+  const x = acrossColumn(view, el) ?? (Number(el.dataset.columnX) || 0);
   // A dissolved in-line group's member counts from the frame holding the group's box.
   const carrier = el.dataset.fromCarrier == null ? null : Array.from(block.querySelectorAll<HTMLElement>('.image-node, .textbox-node'))
     .find((c) => !c.dataset.wrap && blockOf(c) === block && (el.compareDocumentPosition(c) & Node.DOCUMENT_POSITION_FOLLOWING));
@@ -598,8 +596,14 @@ function columnPlace(view: EditorView, el: HTMLElement): (() => void) | void {
 // column instead, and starting from 0 would make the frame jump.
 export function freeDragX(view: EditorView, el: HTMLElement, x: unknown): number {
   if (typeof x === 'number') return x;
-  if (el.dataset.wrap !== 'through' || el.dataset.pageX != null || el.dataset.anchorPage != null) return 0;
+  if (el.dataset.wrap !== 'through' || (el.dataset.pageX != null && !el.dataset.columnSide) || el.dataset.anchorPage != null) return 0;
   return Math.round(((leftInEditor(view, el) - frameColumn(view, el)) * 2.54 * 1000) / 96) / 1000;
+}
+
+// The x (px) of a frame against its column's far edge or in its middle; null at its own x.
+function acrossColumn(view: EditorView, el: HTMLElement): number | null {
+  const side = el.dataset.columnSide;
+  return side ? (frameColumnWidth(view, el) - el.offsetWidth) * (side === 'center' ? 0.5 : 1) : null;
 }
 
 function frameColumn(view: EditorView, el: HTMLElement): number {
@@ -2833,12 +2837,12 @@ export const PageBreaks = Extension.create({
               const mir = isLeftPage(printed) ? mirrorAt(section)[first ? 0 : 1] : 0;
               return [Math.round((first ? ins[0] : ins[2]) + mir), Math.round((first ? ins[1] : ins[3]) - mir)];
             };
+            // A page's notes stand at the sides of the section in force at its top.
+            const noteInset = (pg: number) => (sided ? sideInset(pg, sectionAtTop(pg, sectionFirstPages.slice(1), sharedStarts)) : [0, 0]);
             // The inset the top-level block takes is the page its first leaf starts on. A
             // later part on a page of the same text width but other sides is moved across
             // (`pb-shift`, out of the flow so nothing is re-measured), as both word processors
             // set each part at its own page's margins; a width change would re-break the lines.
-            // A page's notes stand at the sides of the section in force at its top.
-            const noteInset = (pg: number) => (sided ? sideInset(pg, sectionAtTop(pg, sectionFirstPages.slice(1), sharedStarts)) : [0, 0]);
             const blockSides = new Map<HTMLElement, { from: number; left: number; right: number }>();
             const placeSides = (leaf: Leaf, shiftAtTop: number, applied: { at: number; height: number; docPos: number; split: boolean }[]) => {
               let shift = shiftAtTop;
