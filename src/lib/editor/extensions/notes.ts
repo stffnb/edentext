@@ -562,6 +562,10 @@ export const Notes = Extension.create<NotesOptions>({
             return withNoteBodies(slice, view.state.doc);
           },
 
+          transformPasted(slice, view) {
+            return inNote(view.state) ? slice : pastedNotes(slice);
+          },
+
           // Clicking an anchor jumps to its note, the way the TOC's rows jump to their
           // heading; the note's own marker jumps back (its widget, above).
           handleClickOn(view, _pos, node, _nodePos, event) {
@@ -692,15 +696,23 @@ function syncStructure(state: EditorState): Transaction | null {
   const reIds: { pos: number; id: string }[] = [];
   const carried: number[] = [];
   const used = new Set<string>();
+  // An anchor with a `body` was just pasted: the text it brought is its note's. The id says
+  // nothing about that, as every DOCX counts its notes alike; an anchor in place keeps it.
+  const pasted = new Map<number, PMNode[] | null>();
+  const held = new Set<string>();
   for (const ref of refs) {
-    // A pasted anchor's own note text, for an id this document holds no note of.
     const body = state.doc.nodeAt(ref.pos)?.attrs.body;
-    if (body) carried.push(ref.pos);
-    const pasted = () => (body ? notesFromJson(state, String(body)) : null);
+    if (body) {
+      carried.push(ref.pos);
+      pasted.set(ref.pos, notesFromJson(state, String(body)));
+    } else held.add(ref.id);
+  }
+  for (const ref of refs) {
+    const brought = pasted.get(ref.pos);
     // The same id twice means an anchor was copied: the copy earns its own note, a
     // clone of the one it was duplicated from.
-    if (used.has(ref.id) || !ref.id) {
-      const source = existing.get(ref.id) ?? pasted();
+    if (used.has(ref.id) || !ref.id || (brought && held.has(ref.id))) {
+      const source = brought ?? existing.get(ref.id);
       const id = newNoteId();
       reIds.push({ pos: ref.pos, id });
       for (const p of source ?? [null]) wanted.push(noteType.create({ ...(p?.attrs ?? {}), id, kind: ref.kind }, p?.content));
@@ -708,14 +720,13 @@ function syncStructure(state: EditorState): Transaction | null {
       continue;
     }
     const own = existing.get(ref.id);
-    if (own) wanted.push(...own);
-    else for (const p of pasted() ?? [null]) wanted.push(noteType.create({ ...(p?.attrs ?? {}), id: ref.id, kind: ref.kind }, p?.content));
+    if (own && (!brought || sameNote(own, brought))) wanted.push(...own);
+    else for (const p of brought ?? [null]) wanted.push(noteType.create({ ...(p?.attrs ?? {}), id: ref.id, kind: ref.kind }, p?.content));
     used.add(ref.id);
   }
 
-  const currentIds = section ? section.node.children.map((c) => String(c.attrs.id ?? '')) : [];
-  const wantedIds = wanted.map((c) => String(c.attrs.id ?? ''));
-  const sameOrder = currentIds.length === wantedIds.length && currentIds.every((v, i) => v === wantedIds[i]);
+  const current = section?.node.children ?? [];
+  const sameOrder = current.length === wanted.length && current.every((n, i) => n === wanted[i]);
   if (sameOrder && !reIds.length && !carried.length) return null;
 
   const tr = state.tr;
@@ -734,19 +745,52 @@ function syncStructure(state: EditorState): Transaction | null {
  * kept outside the document (the clipboard, an AutoText entry) brings its notes along.
  */
 export function withNoteBodies(slice: Slice, doc: PMNode): Slice {
-  const section = findNoteSection(doc);
-  if (!section) return slice;
   const notes = noteParagraphs(doc);
+  return notes.size ? withBodies(slice, notes) : slice;
+}
+
+function withBodies(slice: Slice, notes: Map<string, PMNode[]>): Slice {
   const plain = (note: PMNode) => {
     const { id: _id, ...attrs } = note.attrs;
     return { attrs, content: note.content.toJSON() };
   };
   return mapInline(slice, (node) => {
-    const paras = node.type.name === 'noteRef' ? notes.get(String(node.attrs.id ?? '')) : undefined;
+    const paras = node.type.name === 'noteRef' && !node.attrs.body ? notes.get(String(node.attrs.id ?? '')) : undefined;
     if (!paras) return node;
     // The first paragraph in the shape a one-paragraph note has, the rest beside it.
     const body = { ...plain(paras[0]), ...(paras.length > 1 ? { more: paras.slice(1).map(plain) } : {}) };
     return node.type.create({ ...node.attrs, body: JSON.stringify(body) }, null, node.marks);
+  });
+}
+
+// A pasted slice without note blocks: the notes of its anchors ride those as `body`, and the
+// text of any other note becomes paragraphs, since a note outside its section is no note.
+function pastedNotes(slice: Slice): Slice {
+  const notes = new Map<string, PMNode[]>();
+  slice.content.descendants((node) => {
+    if (node.type.name !== 'note') return;
+    const id = String(node.attrs.id ?? '');
+    notes.set(id, [...(notes.get(id) ?? []), node]);
+  });
+  if (!notes.size) return slice;
+  const { content, openStart, openEnd } = withBodies(slice, notes);
+  content.descendants((node) => { if (node.type.name === 'noteRef') notes.delete(String(node.attrs.id ?? '')); });
+  const out: PMNode[] = [];
+  content.forEach((block) => (block.type.name === 'noteSection' ? block.children : [block]).forEach((n) => {
+    if (n.type.name !== 'note') out.push(n);
+    else if (notes.has(String(n.attrs.id ?? ''))) out.push(n.type.schema.nodes.paragraph.create(null, n.content));
+  }));
+  // The section was a level of its own around its notes; one that went leaves a closed end.
+  const open = (depth: number, side: PMNode | null, kept: PMNode | undefined) =>
+    side?.type.name !== 'noteSection' ? depth : kept?.type.name === 'paragraph' && notes.size ? Math.max(0, depth - 1) : 0;
+  return new Slice(Fragment.from(out), open(openStart, content.firstChild, out[0]), open(openEnd, content.lastChild, out[out.length - 1]));
+}
+
+// Whether the text an anchor brought is the note as it stands, its id and number aside.
+function sameNote(own: PMNode[], brought: PMNode[]): boolean {
+  return own.length === brought.length && own.every((n, i) => {
+    const { id, text } = n.attrs;
+    return n.eq(n.type.create({ ...brought[i].attrs, id, text }, brought[i].content));
   });
 }
 
