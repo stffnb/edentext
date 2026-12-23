@@ -138,6 +138,37 @@ export function numAffixAttrs(key: string, prefix: string | null | undefined, su
   return out;
 }
 
+// A label's levels and the text between them, as `numChain` ("%1%.%3%", the way LibreOffice's
+// list format writes them), on a list, a list style's level or a heading level; it is set
+// only where the label is not the default one ("1.1.1").
+const PLACE = /%(\d+)%/;
+export const chainLevels = (chain: string): number[] => chain.split(PLACE).filter((_, i) => i % 2).map(Number);
+export const chainOf = (from: number, to: number): string => Array.from({ length: to - from + 1 }, (_, i) => `%${from + i}%`).join('.');
+
+/** A `numChain` where it fits its place: the level's own number is the deepest it shows. */
+export function ownChain(chain: unknown, depth: number): string | null {
+  return typeof chain === 'string' && Math.max(...chainLevels(chain)) === depth ? chain : null;
+}
+
+/** The levels and separators of a list format, or of a DOCX level text ("%1.%3"). */
+export function chainOfFormat(format: string | null | undefined, docx = false): string | null {
+  const text = docx ? format?.replace(/%([1-9])/g, '%$1%') : format;
+  return /%\d+%(?:.*%\d+%)?/s.exec(text ?? '')?.[0] ?? null;
+}
+
+/** What a chain shows: `at` gives a level's number; one without leaves its separator out. */
+export function chainParts<T>(chain: string, at: (level: number) => T | null | undefined): (T | string)[] {
+  const pieces = chain.split(PLACE);
+  const out: (T | string)[] = [];
+  for (let i = 1; i < pieces.length; i += 2) {
+    const shown = at(Number(pieces[i]));
+    if (shown == null) continue;
+    if (i + 2 < pieces.length) out.push(shown, pieces[i + 1]);
+    else out.push(shown);
+  }
+  return out;
+}
+
 // The numbering a multilevel list's own level shows where that counts in no digits
 // ("Article I." over "1.1."), as the `chainTop` attr; the levels below stay digits.
 export function chainTopKey(attrs: Record<string, unknown> | null | undefined): OrderedListType | null {

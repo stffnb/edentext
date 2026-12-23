@@ -71,9 +71,9 @@ import { w14EffectsXml } from '../utils/w14Effects';
 import { parseFeatures } from '../utils/fontFeatures';
 import { firstLineCm, leftCm, rightCm } from '../editor/extensions/indent';
 import { charStyleProps, listMarkerFormat, styleLevelMarker, type MarkerFormat } from '../editor/extensions/listMarker';
-import { chainTopKey, effectiveOrderedDefAt, NO_NUMBER, numAffixes, formatOrdinal, childCycle, orderedTypeDef, ROOT_ORDERED_CYCLE, type OrderedCycle } from '../utils/orderedListTypes';
-import { clampListLevels, DOCX_LIST_LEVELS, effectiveListLevel, listStyleMarginCm, listStyleOverridden, type ListStyle as ListStyleDef } from '../styles/listStyles';
-import { outlineIsEmpty, showsLabel, type OutlineNumbering } from '../styles/outlineNumbering';
+import { chainOf, chainTopKey, ownChain, effectiveOrderedDefAt, NO_NUMBER, numAffixes, formatOrdinal, childCycle, orderedTypeDef, ROOT_ORDERED_CYCLE, type OrderedCycle } from '../utils/orderedListTypes';
+import { clampListLevels, DOCX_LIST_LEVELS, effectiveListLevel, levelInChain, listStyleMarginCm, listStyleOverridden, type ListStyle as ListStyleDef } from '../styles/listStyles';
+import { isBulletLabel, outlineIsEmpty, showsLabel, type OutlineNumbering } from '../styles/outlineNumbering';
 import { defaultBulletChar, symbolFontChar } from '../utils/bulletListTypes';
 import { pictureBulletAttr, pictureBulletCharOf, pictureBulletFile, pictureBulletOf, pictureBulletSize } from '../utils/pictureBullet';
 import { bakeCase, bakeZonesCase } from './bakeCase';
@@ -95,13 +95,15 @@ import { DEFAULT_LINE_NUMBERING, type LineNumbering } from '../storage/lineNumbe
 import { lookOf, type Look } from '../storage/sectionLook';
 import { DEFAULT_LINE_GRID, type LineGrid } from '../storage/lineGrid';
 
+// A numChain as w:lvlText has it: "%1.%3".
+const docxChain = (chain: string): string => chain.replace(/%(\d+)%/g, '%$1');
+
 // A number level's w:lvlText: the list's own text around the number ("(%1)", "§ %1"), or
 // around a chain's numbers ("%1.%2"). A "%" beside it stays single: the format knows no escape.
-const lvlTextOf = (attrs: { numPrefix?: unknown; numSuffix?: unknown } | null | undefined, def: Parameters<typeof numAffixes>[1], depth: number, chained = false): string => {
+const lvlTextOf = (attrs: { numPrefix?: unknown; numSuffix?: unknown; numChain?: unknown } | null | undefined, def: Parameters<typeof numAffixes>[1], depth: number, chained = false): string => {
   const { prefix, suffix } = numAffixes(attrs, def);
   if (!def.numFormat) return prefix + suffix;
-  const numbers = chained ? Array.from({ length: depth + 1 }, (_, i) => `%${i + 1}`).join('.') : `%${depth + 1}`;
-  return prefix + numbers + suffix;
+  return prefix + docxChain(ownChain(attrs?.numChain, depth + 1) ?? chainOf(chained ? 1 : depth + 1, depth + 1)) + suffix;
 };
 
 // The five page-number formats both word processors offer → Word's own names.
@@ -636,11 +638,12 @@ class Numbering {
           });
         } else {
           const fixed = def?.numType === NO_NUMBER;
-          const t = orderedTypeDef(style.multilevel && !fixed ? 'decimal' : def?.numType ?? 'decimal');
+          const inChain = levelInChain(style, l + 1);
+          const t = orderedTypeDef(inChain ? 'decimal' : def?.numType ?? 'decimal');
           levels.push({
             level: l,
             format: fixed && style.multilevel ? LevelFormat.DECIMAL : ORDERED_FORMAT[t.numFormat] ?? LevelFormat.DECIMAL,
-            text: lvlTextOf(def, t, l, style.multilevel && !fixed),
+            text: lvlTextOf(style.multilevel ? def : { ...def, numChain: null }, t, l, inChain),
             alignment, start: def?.startAt ?? 1,
             style: { paragraph: { indent }, ...(textMarkerRun(run) ? { run: textMarkerRun(run) } : {}) }, ...(suffix ? { suffix } : {}),
           });
@@ -673,6 +676,7 @@ class Numbering {
       }
       this.carry(reference, l, def.docx);
       const from = Math.max(1, l + 1 - Math.max(1, def.displayLevels) + 1);
+      const own = def.displayLevels ? ownChain(def.numChain, l + 1) : null;
       const chain = [];
       if (def.displayLevels) for (let k = from; k <= l + 1; k++) if (outline[k - 1]?.format !== 'none') chain.push(`%${k}`);
       // The label's own run and the indent it hangs out of; a level with no stop to
@@ -689,8 +693,8 @@ class Numbering {
       if (Object.keys(indent).length) style.paragraph = { indent };
       levels.push({
         level: l,
-        format: def.format === 'none' ? LevelFormat.NONE : ORDERED_FORMAT[def.format] ?? LevelFormat.DECIMAL,
-        text: `${def.prefix}${chain.join('.')}${def.suffix}`,
+        format: isBulletLabel(def) ? LevelFormat.BULLET : def.format === 'none' ? LevelFormat.NONE : ORDERED_FORMAT[def.format] ?? LevelFormat.DECIMAL,
+        text: `${def.prefix}${own ? docxChain(own) : chain.join('.')}${def.suffix}`,
         start: def.start ?? 1,
         ...(def.legal ? { isLegalNumberingStyle: true } : {}),
         alignment: AlignmentType.LEFT,
@@ -753,6 +757,16 @@ class Numbering {
     this.map.get(fork)!.push(...levels.filter((lv) => lv.level < depth));
     for (const [l, docx] of Object.entries(this.carried.get(reference) ?? {})) if (Number(l) < depth) this.carry(fork, Number(l), docx);
     return fork;
+  }
+
+  // Where a chain's later sub-list stands other than its level says: its items state the
+  // place, since a level of its own would leave the chain's count.
+  itemIndent(reference: string, depth: number, node: TiptapNode, extraIndentCm: number, style: ListStyleDef | null = null): IIndentAttributesProperties | undefined {
+    const level = this.mlRefs.has(reference) ? this.map.get(reference)!.find((l) => l.level === depth)?.style?.paragraph?.indent : undefined;
+    if (!level) return undefined;
+    const { indent } = levelGeometry(effectiveListLevel(node.attrs ?? {}, node.type === 'orderedList', style, depth + 1), depth, extraIndentCm);
+    const hang = (i: IIndentAttributesProperties) => Number(i.hanging ?? 0) - Number(i.firstLine ?? 0);
+    return Math.abs(Number(level.left) - Number(indent.left)) > 1 || Math.abs(hang(level) - hang(indent)) > 1 ? indent : undefined;
   }
 
   ensureLevel(reference: string, depth: number, node: TiptapNode, extraIndentCm: number, cycle: OrderedCycle, style: ListStyleDef | null = null): void {
@@ -2366,6 +2380,8 @@ function txbxListXml(
   const cChild = childCycle(cycle, eff.listStyleType, eff.kind === 'number');
   const index = parts.num.config.findIndex((c) => c.reference === reference);
   const numPr = `<w:numPr><w:ilvl w:val="${depth}"/><w:numId w:val="${TXBX_NUM}${index}${TXBX_NUM}"/></w:numPr>`;
+  const own = parts.num.itemIndent(reference, depth, node, indentCm, style)
+    && { indent: (depth + 1) * LIST_LEFT_STEP_CM + indentCm, indentFirst: -(eff.hanging ?? LIST_HANGING_CM) };
   let out = '';
   for (const item of node.content ?? []) {
     if (item.type !== 'listItem') continue;
@@ -2378,7 +2394,7 @@ function txbxListXml(
       } else if (child.type === 'paragraph' || child.type === 'heading') {
         // A further paragraph stands at the item's text, unnumbered, as in the body.
         out += numbered ? txbxParagraphXml(child, parts, cmToTwip((depth + 1) * LIST_LEFT_STEP_CM + indentCm), FURTHER_NUMPR)
-          : txbxParagraphXml(child, parts, 0, numPr);
+          : txbxParagraphXml(own ? { ...child, attrs: { ...child.attrs, ...own } } : child, parts, 0, numPr);
         numbered = true;
       }
     }
@@ -4532,7 +4548,7 @@ function spacingOf(attrs: TiptapNode['attrs']): ISpacingProperties | undefined {
 }
 
 
-type ParaOpts = { numbering?: { reference: string; level: number; instance?: number }; indentLeftTwip?: number; force?: TextProps; inCell?: boolean; further?: boolean };
+type ParaOpts = { numbering?: { reference: string; level: number; instance?: number }; indentLeftTwip?: number; itemIndent?: IIndentAttributesProperties; force?: TextProps; inCell?: boolean; further?: boolean };
 
 // Paragraph background ("colored field") → w:shd; per-side borders ("rule line") → w:pBdr.
 function paraShadingOf(attrs: TiptapNode['attrs']) {
@@ -4596,7 +4612,7 @@ function paragraphProps(node: TiptapNode, opts: ParaOpts): IParagraphPropertiesO
     const first = firstLineCm(attrs, pt);
     if (first < 0) indent.hanging = cmToTwip(-first);
     else if (first > 0 || attrs.indentFirst === 0) indent.firstLine = cmToTwip(first);
-  }
+  } else Object.assign(indent, opts.itemIndent);
   // The block's named style (a heading style id is what HeadingLevel references anyway).
   const style = docxStyleId(styleOf(node));
   // w:tabs (docxTabStops). Word measures w:pos from the left text margin, the same origin
@@ -4762,6 +4778,7 @@ function listToParagraphs(
   const indentCm = extraIndentCm + eff.indent;
   num.ensureLevel(reference, depth, node, indentCm, cycle, style);
   const levelLeftTwip = cmToTwip((depth + 1) * LIST_LEFT_STEP_CM + indentCm);
+  const itemIndent = num.itemIndent(reference, depth, node, indentCm, style);
   const cChild = childCycle(cycle, eff.listStyleType, eff.kind === 'number');
   for (const item of node.content ?? []) {
     if (item.type !== 'listItem') continue;
@@ -4775,7 +4792,7 @@ function listToParagraphs(
       } else if (child.type === 'paragraph' || child.type === 'heading') {
         if (!numberedFirst) {
           docZoneLists?.push({ reference, instance });
-          out.push(...paragraphsToDocx(child, { numbering: { reference, level: depth, instance } }));
+          out.push(...paragraphsToDocx(child, { numbering: { reference, level: depth, instance }, itemIndent }));
           numberedFirst = true;
         } else {
           out.push(...paragraphsToDocx(child, { indentLeftTwip: levelLeftTwip, further: true }));

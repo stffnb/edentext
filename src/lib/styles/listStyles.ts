@@ -6,7 +6,7 @@
 // override its level.
 
 import { defaultBulletChar } from '../utils/bulletListTypes';
-import { formatOrdinal, NO_NUMBER, numAffixes, orderedTypeDef, type OrderedListType } from '../utils/orderedListTypes';
+import { chainLevels, chainOf, formatOrdinal, NO_NUMBER, numAffixes, orderedTypeDef, ownChain, type OrderedListType } from '../utils/orderedListTypes';
 import type { MarkerFormat } from '../editor/extensions/listMarker';
 
 // One level. `indentCm` is this level's extra step past the level above (signed),
@@ -27,6 +27,8 @@ export type ListLevelStyle = {
   // is not the type's own (a chain's is "."), as on a list node.
   numPrefix?: string;
   numSuffix?: string;
+  // The levels a chain's label shows where not all (ownChain); its own alone counts in `numType`.
+  numChain?: string;
   // The label's own font, size, weight, slant and colour (ODF's text style and text
   // properties on the level), over the item's first portion as a list's `markerFormat` is.
   marker?: Partial<MarkerFormat>;
@@ -45,9 +47,9 @@ export type ListStyle = {
 export function listLevelMarker(s: ListStyle, depth: number): string {
   const def = s.levels[depth - 1];
   if (def?.kind === 'bullet') return def.bulletChar ?? '\u2022';
-  if (s.multilevel && def?.numType !== NO_NUMBER) {
+  if (levelInChain(s, depth)) {
     const { prefix, suffix } = numAffixes(def, orderedTypeDef('decimal'));
-    return prefix + Array.from({ length: depth }, () => '1').join('.') + suffix;
+    return prefix + (ownChain(def?.numChain, depth) ?? chainOf(1, depth)).replace(/%\d+%/g, '1') + suffix;
   }
   const type = orderedTypeDef(def?.numType ?? 'decimal');
   const { prefix, suffix } = numAffixes(def, type);
@@ -85,6 +87,14 @@ export function listLevelOf(style: ListStyle | null | undefined, depth: number):
   return style?.levels[depth - 1] ?? null;
 }
 
+/** Whether a style's level shows its chain: one of a multilevel style, but for a level
+ *  without a number or with its own number alone. */
+export function levelInChain(style: ListStyle, depth: number): boolean {
+  const def = listLevelOf(style, depth);
+  const chain = ownChain(def?.numChain, depth);
+  return !!style.multilevel && def?.numType !== NO_NUMBER && !(depth > 1 && chain && chainLevels(chain).length === 1);
+}
+
 // What a list node at `depth` renders under `style` after its own attrs: node attr ??
 // style level ?? null (= the depth-cycle default the walk resolves). Single source of
 // truth for the decoration walk, both exporters and both importers' suppression.
@@ -104,6 +114,8 @@ export type EffectiveListLevel = {
   // The label text around the number: the node's own, else the style level's; null = the type's.
   numPrefix: string | null;
   numSuffix: string | null;
+  // The levels the label shows where not the default ones: the node's own, else the style level's.
+  numChain: string | null;
 };
 
 export function effectiveListLevel(
@@ -114,7 +126,9 @@ export function effectiveListLevel(
 ): EffectiveListLevel {
   const level = listLevelOf(style, depth);
   const a = attrs ?? {};
-  const own = (ordered ? a.listStyleType : a.bulletChar) as string | null | undefined;
+  // A list saying which levels it shows is a chain's, whatever is around it.
+  const nodeChain = ordered && (!a.listStyleType || a.listStyleType === 'multilevel') ? ownChain(a.numChain, depth) : null;
+  const own = (ordered ? a.listStyleType ?? (nodeChain && 'multilevel') : a.bulletChar) as string | null | undefined;
   const kind: 'bullet' | 'number' = own || !level ? (ordered ? 'number' : 'bullet') : level.kind;
   const styled = !own && level != null; // the style level governs this depth
   let bulletChar: string | null = null;
@@ -123,7 +137,7 @@ export function effectiveListLevel(
     bulletChar = own ? (own as string) : styled ? level?.bulletChar ?? '•' : null;
   } else if (own) {
     listStyleType = own as OrderedListType;
-  } else if (style?.multilevel && level?.numType !== NO_NUMBER) {
+  } else if (style && levelInChain(style, depth)) {
     listStyleType = 'multilevel';
   } else if (styled) {
     listStyleType = level?.numType ?? 'decimal';
@@ -137,6 +151,7 @@ export function effectiveListLevel(
     hanging: typeof a.hanging === 'number' ? a.hanging : (level?.hanging ?? null),
     markerSuffix: a.markerSuffix === 'space' || a.markerSuffix === 'nothing' ? a.markerSuffix : (level?.markerSuffix ?? null),
     startAt: kind === 'number' && styled ? level?.startAt ?? null : null,
+    numChain: listStyleType === 'multilevel' ? nodeChain ?? (styled ? ownChain(level?.numChain, depth) : null) : null,
     ...affixesOf(a, kind === 'number' && styled ? level : null),
   };
 }
@@ -167,7 +182,7 @@ type JsonNode = { type?: string; attrs?: Record<string, unknown> | null; content
 export function listStyleOverridden(list: JsonNode): boolean {
   if (list.type === 'bulletList' || list.type === 'orderedList') {
     const a = list.attrs ?? {};
-    if (a.bulletChar || a.listStyleType || a.markerAlign || a.markerSuffix || typeof a.numPrefix === 'string' || typeof a.numSuffix === 'string' || typeof a.hanging === 'number' || (typeof a.indent === 'number' && a.indent !== 0)) return true;
+    if (a.bulletChar || a.listStyleType || a.markerAlign || a.markerSuffix || typeof a.numPrefix === 'string' || typeof a.numSuffix === 'string' || a.numChain || typeof a.hanging === 'number' || (typeof a.indent === 'number' && a.indent !== 0)) return true;
   }
   return (list.content ?? []).some(listStyleOverridden);
 }

@@ -15,7 +15,7 @@ import { rtfDocument } from '../../src/lib/export/rtf';
 import { importRtf } from '../../src/lib/import/rtf';
 import { htmlDocument, markdown, plainText, type HtmlLook } from '../../src/lib/export/textExport';
 import { textFileContent } from '../../src/lib/import/textFormats';
-import { listStart, readStoredLists, storedListJson } from '../../src/lib/utils/orderedListTypes';
+import { listStart, readStoredLists, storedListJson, type OrderedListType } from '../../src/lib/utils/orderedListTypes';
 import { buildDocx } from '../../src/lib/export/docx';
 import { buildOdt } from '../../src/lib/export/odt';
 import { importDocx } from '../../src/lib/import/docx';
@@ -299,6 +299,58 @@ describe('the built-ins (the preset gallery)', () => {
 });
 
 // Tab into a new level reuses the style a sibling list on that level already carries.
+// A named style's level says what a sub-list shows: a button or a marker picked there wins
+// over it, on the page and in both files, saved twice, in the text and in a table cell.
+describe('a marker picked in the sub-list of a named list style', () => {
+  const p = (text: string) => ({ type: 'paragraph', content: [{ type: 'text', text }] });
+  const li = (...content: object[]) => ({ type: 'listItem', content });
+  const sheet = builtinStyleSheet();
+  const labels = (doc: { descendants: PmNode['descendants'] }) => {
+    const out: string[] = [];
+    doc.descendants((n) => {
+      if (!/^(bullet|ordered)List$/.test(n.type.name)) return true;
+      out.push(...plainText(n.type.schema.node('doc', null, [n]).content, sheet).trim().split('\n').map((l) => l.trim().replace('\t', ' ')));
+      return false;
+    });
+    return out.join('|');
+  };
+  const cell = (list: object) => ({ type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [list] }] }] });
+  type Act = (ed: Editor) => unknown;
+  const bullets: Act = (ed) => ed.commands.toggleBulletList(), numbers: Act = (ed) => ed.commands.toggleOrderedList();
+  const char = (c: string): Act => (ed) => ed.commands.setBulletChar(c);
+  const type = (k: OrderedListType): Act => (ed) => ed.commands.setOrderedListType(k);
+  it.each<[string, string, string, Act[], string]>([
+    ['bullets over a number', 'Outline I.A.1', 'orderedList', [bullets], 'I. a|◦ b|II. c'],
+    ['bullets where the node is one already', 'Outline I.A.1', 'bulletList', [bullets], 'I. a|◦ b|II. c'],
+    ['the depth\'s own bullet', 'Outline I.A.1', 'orderedList', [bullets, char('◦')], 'I. a|◦ b|II. c'],
+    ['a bullet for a bullet', 'Diamond Bullets', 'bulletList', [char('◦')], '❖ a|◦ b|❖ c'],
+    ['numbers over a bullet', 'Diamond Bullets', 'bulletList', [numbers], '❖ a|a. b|❖ c'],
+    ['numbers where the node is one already', 'Numbering with Bullets', 'orderedList', [numbers], '1. a|a. b|2. c'],
+    ['a number format over a bullet', 'Numbering with Bullets', 'bulletList', [numbers, type('lower-alpha')], '1. a|a. b|2. c'],
+    ['bullets and back', 'Outline I.A.1', 'orderedList', [bullets, numbers], 'I. a|A. b|II. c'],
+    ['a chain over the whole list', 'Outline I.A.1', 'orderedList', [type('multilevel')], '1. a|1.1. b|2. c'],
+  ])('%s', async (_n, name, node, acts, shown) => {
+    const list = { type: sheet.list[name].levels[0].kind === 'number' ? 'orderedList' : 'bulletList', attrs: { listStyleName: name },
+      content: [li(p('a'), { type: node, content: [li(p('b'))] }), li(p('c'))] };
+    for (const content of [list, cell(list)]) {
+      const ed = new Editor({ element: document.createElement('div'), extensions: fullExtensions, content: { type: 'doc', content: [content, p('end')] } });
+      try {
+        ed.state.doc.descendants((n, pos) => { if (n.text === 'b') ed.commands.setTextSelection(pos + 1); });
+        for (const act of acts) act(ed);
+        expect(labels(ed.state.doc)).toBe(shown);
+        for (const [write, read] of [[buildOdt, importOdt], [buildDocx, importDocx]] as const) {
+          let json: object = ed.getJSON();
+          for (let save = 1; save <= 2; save++) {
+            const back = read(await write(json as never, undefined, undefined, undefined, null, undefined, sheet));
+            json = back.content;
+            expect(labels(ed.schema.nodeFromJSON(json))).toBe(shown);
+          }
+        }
+      } finally { ed.destroy(); }
+    }
+  });
+});
+
 describe('list-style memory', () => {
   let editor: Editor;
   afterEach(() => editor?.destroy());

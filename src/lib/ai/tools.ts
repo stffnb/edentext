@@ -4,6 +4,7 @@
 // are tracked changes under the assistant's own author, for the user to accept or reject
 // in the Review pane, formatting too.
 
+import { listShows } from '../editor/extensions/listStyle';
 import { MAX_COLUMN_COUNT } from '../editor/extensions/columns';
 import type { Editor } from '@tiptap/core';
 import { Fragment, Slice, type Mark, type Node as PMNode } from '@tiptap/pm/model';
@@ -524,7 +525,7 @@ function setList(ctx: TurnContext, from: number, to: number, kind: string): void
   }
   const type = ['number', 'numbered', 'ordered'].includes(kind) ? 'orderedList' : ['bullet', 'bullets', 'unordered'].includes(kind) ? 'bulletList' : null;
   if (!type) throw new ToolError('list is bullet, number or none');
-  if (!ed.isActive(type) && !(type === 'orderedList' ? ed.commands.toggleOrderedList() : ed.commands.toggleBulletList())) throw new ToolError('these paragraphs cannot become a list');
+  if (!listShows(ed.state, type === 'orderedList' ? 'number' : 'bullet') && !(type === 'orderedList' ? ed.commands.toggleOrderedList() : ed.commands.toggleBulletList())) throw new ToolError('these paragraphs cannot become a list');
 }
 
 const escapeAttr = (v: string) => v.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');

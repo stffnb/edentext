@@ -7,7 +7,7 @@ import type { ResolvedPos } from '@tiptap/pm/model';
 import { childCycle, defaultOrderedTypeAt, NO_NUMBER, orderedTypeAttrAt, orderedTypeDef, ROOT_ORDERED_CYCLE, type OrderedCycle, type OrderedListType } from '../../utils/orderedListTypes';
 import { decimalOutline, MAX_OUTLINE_LEVELS, outlineIsEmpty, type OutlineNumbering } from '../../styles/outlineNumbering';
 import { inNote } from './notes';
-import { cssString, keepingListBelow, listStyleNameAt } from './listStyle';
+import { cssString, leaveListStyle, listStyleNameAt, matchShownKind, toggleShown } from './listStyle';
 
 declare module '@tiptap/core' {
   interface Commands<ReturnType> {
@@ -149,6 +149,12 @@ export const OrderedList = OrderedListBase.extend<{ headingNumbering: HeadingNum
       // the type's. editor.css draws them from --num-prefix/--num-suffix, pdf.ts from the data.
       numPrefix: affixAttr('numPrefix', 'data-num-prefix', '--num-prefix'),
       numSuffix: affixAttr('numSuffix', 'data-num-suffix', '--num-suffix'),
+      // The levels the label shows where not the whole chain (ownChain): "%1%.%3%".
+      numChain: {
+        default: null,
+        parseHTML: (element) => element.getAttribute('data-num-chain') || null,
+        renderHTML: (attributes) => (attributes.numChain ? { 'data-num-chain': attributes.numChain } : {}),
+      },
     };
   },
 
@@ -170,7 +176,7 @@ export const OrderedList = OrderedListBase.extend<{ headingNumbering: HeadingNum
         (props) => {
           // No list in a note, as for a bullet list (bulletList.ts).
           if (inNote(props.state)) return false;
-          if (!numbering || !inChapterHeading(props.state)) return keepingListBelow(props, () => parent!.toggleOrderedList!()(props));
+          if (!numbering || !inChapterHeading(props.state)) return toggleShown(props, 'number', () => parent!.toggleOrderedList!()(props));
           if (props.dispatch) numbering.set(outlineIsEmpty(numbering.get()) ? decimalOutline() : null);
           return true;
         },
@@ -184,8 +190,11 @@ export const OrderedList = OrderedListBase.extend<{ headingNumbering: HeadingNum
             if (dispatch) numbering.set(outlineFor(key));
             return true;
           }
+          matchShownKind(state, tr);
           const ctx = orderedContext(state);
           if (!ctx) return false;
+          // The style's levels below would go on showing instead of the chain.
+          if (key === 'multilevel' && dispatch) leaveListStyle(state, tr, state.selection.$from.before(ctx.outermost));
           const { $from } = state.selection;
           const target = key === 'multilevel' ? ctx.outermost : ctx.innermost;
           const node = $from.node(target);
@@ -199,11 +208,11 @@ export const OrderedList = OrderedListBase.extend<{ headingNumbering: HeadingNum
           // The text of a level without a number was its whole label.
           const fixed = node.attrs.listStyleType === NO_NUMBER || node.attrs.chainTop === NO_NUMBER;
           if (dispatch) {
-            tr.setNodeMarkup(pos, undefined, { ...node.attrs, listStyleType: value, chainTop: null, docxLevel: null, ...(key === 'multilevel' || fixed ? { numPrefix: null, numSuffix: null } : {}) });
+            tr.setNodeMarkup(pos, undefined, { ...node.attrs, listStyleType: value, chainTop: null, numChain: null, docxLevel: null, ...(key === 'multilevel' || fixed ? { numPrefix: null, numSuffix: null } : {}) });
             if (key === 'multilevel') {
               node.descendants((child, offset) => {
-                if (child.type.name === 'orderedList' && (child.attrs.listStyleType || child.attrs.numPrefix != null || child.attrs.numSuffix != null || child.attrs.docxLevel)) {
-                  tr.setNodeMarkup(tr.mapping.map(pos + 1 + offset), undefined, { ...child.attrs, listStyleType: null, numPrefix: null, numSuffix: null, docxLevel: null });
+                if (child.type.name === 'orderedList' && (child.attrs.listStyleType || child.attrs.numPrefix != null || child.attrs.numSuffix != null || child.attrs.numChain || child.attrs.docxLevel)) {
+                  tr.setNodeMarkup(tr.mapping.map(pos + 1 + offset), undefined, { ...child.attrs, listStyleType: null, numPrefix: null, numSuffix: null, numChain: null, docxLevel: null });
                 }
               });
             }
