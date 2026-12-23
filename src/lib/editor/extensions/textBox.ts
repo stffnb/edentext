@@ -520,7 +520,9 @@ export const TextBox = Node.create({
       { tag: 'div[data-textbox]' },
       // The clipboard's inline form, whose blocks ride an attribute (see
       // boxClipboardSerializer); its own text is what the attribute already holds.
-      { tag: 'span[data-tbx]', getContent: (dom, schema) => clipboardContent(dom as HTMLElement, schema) },
+      // It names every fill and line there is; a null from an attribute's own parser would
+      // leave the default, a white box with a black line.
+      { tag: 'span[data-tbx]', getAttrs: () => ({ fillColor: null, strokeColor: null }), getContent: (dom, schema) => clipboardContent(dom as HTMLElement, schema) },
     ];
   },
 

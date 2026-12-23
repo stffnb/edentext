@@ -37,12 +37,20 @@ type Slot = { root: RegExp; image?: string[]; textBox?: string[] };
 const LOOK = ['colorMode', 'opacity', 'brightness', 'contrast'];
 const FILL = ['fillColor', 'fillGradient', 'fillOpacity'];
 const FRAME = ['wrap', 'wrapSide'];
+const PLACED = ['wrap', 'wrapOffset', 'wrapOffsetY', 'wrapAlign', 'wrapFromPage', 'wrapFromBody', 'anchorPage'];
+/** The switches of a wp:anchor kept where they differ from what the export writes. */
+export const ANCHOR_FLAGS: Record<string, RegExp> = { locked: /^(1|true)$/, layoutInCell: /^(0|false)$/, allowOverlap: /^(0|false)$/ };
 const both = (root: RegExp, keys: string[]): Slot => ({ root, image: keys, textBox: keys });
 // Each slot's elements and, per node type that has it, the attributes that overrule it.
 const SLOTS: Record<string, Slot> = {
   hidden: both(/^wp:docPr$/, []),
   title: both(/^wp:docPr$/, ['alt']),
   docExt: both(/^a:extLst$/, ['alt']),
+  locks: { root: /^a:picLocks$/, image: [] },
+  // The anchor's switches, an attribute each; where a frame may stand goes with its placing.
+  locked: both(/^wp:anchor$/, []),
+  layoutInCell: both(/^wp:anchor$/, PLACED),
+  allowOverlap: both(/^wp:anchor$/, PLACED),
   effectExtent: both(/^wp:effectExtent$/, ['width', 'height', 'rotation']),
   wrap: { root: /^wp:wrap(Tight|Through)$/, image: ['src', ...FRAME], textBox: ['shapeKind', 'shapePath', ...FRAME] },
   relW: both(/^wp14:sizeRelH$/, ['width']),
@@ -70,8 +78,8 @@ const stable = (v: unknown): string => JSON.stringify(v, (_k, x) => (x && typeof
   ? Object.fromEntries(Object.entries(x).filter(([, y]) => y != null).sort(([p], [q]) => (p < q ? -1 : 1))) : x)) ?? '';
 function keyFor(attrs: Attrs, names: string[]): string {
   return fnv1a(names.map((n) => {
-    // No fill or line counts as the default one, which a pasted box has in its place.
-    const v = attrs?.[n] ?? DEFAULTS[n];
+    // Left out is the node's default; a null fill or line is none.
+    const v = attrs?.[n] === undefined ? DEFAULTS[n] : attrs[n];
     // A session names a large picture by its key, elsewhere it is the data itself.
     if (n === 'src' && typeof v === 'string') return v.startsWith(IDB_SRC) ? v.slice(IDB_SRC.length) : keyOf(v);
     return n in DEFAULTS ? stable(v) : v == null || v === false || v === 0 || v === '' ? '' : stable(v);
@@ -344,6 +352,10 @@ export class DrawingWriter {
     const attr = (tag: string, k: string, v: string) => (new RegExp(`\\s${k}="[^"]*"`).test(tag)
       ? tag.replace(new RegExp(`(\\s${k}=")[^"]*"`), (_m, b: string) => `${b}${esc(v)}"`) : tag.replace(/\s*(\/?>)$/, (_m, end: string) => ` ${k}="${esc(v)}"${end}`));
     const extra = this.xml(this.els('docExt'));
+    xml = xml.replace(/<wp:anchor\b[^>]*>/, (tag) => Object.keys(ANCHOR_FLAGS).reduce((t, k) => {
+      const v = this.els(k)?.[0].a?.[k];
+      return v == null ? t : attr(t, k, v);
+    }, tag));
     xml = xml.replace(/<wp:docPr\b[^>]*?(?:\/>|>[\s\S]*?<\/wp:docPr>)/, (whole) => whole.replace(/^<wp:docPr\b[^>]*>/, (open) => {
       if (this.raw.name) open = attr(open, 'name', this.raw.name + marksIn(/\sname="([^"]*)"/.exec(open)?.[1]));
       const title = this.els('title')?.[0].a?.title;
@@ -369,6 +381,8 @@ export class DrawingWriter {
       xml = xml.replace(/<a:blip\b([^>]*?)(?:\/>|>([\s\S]*?)<\/a:blip>)/, (_m, attrs: string, inner = '') => `<a:blip${attrs}>${same ? '' : inner}${this.xml(rest)}</a:blip>`);
     }
     if (place) xml = xml.replace(/<a:srcRect\b[^>]*?(?:\/>|><\/a:srcRect>)\s*<a:stretch>[\s\S]*?<\/a:stretch>/, () => this.xml(place));
+    const locks = this.els('locks');
+    if (locks) xml = xml.replace(/<pic:cNvPicPr\b[^>]*?(?:\/>|>[\s\S]*?<\/pic:cNvPicPr>)/, () => `<pic:cNvPicPr>${this.xml(locks)}</pic:cNvPicPr>`);
     if (this.raw.name) xml = xml.replace(/(<pic:cNvPr\b[^>]*?\sname=")([^"]*)"/, (_m, b: string, old: string) => `${b}${esc(this.raw.name!)}${marksIn(old)}"`);
     return xml.replace(/(<pic:spPr\b[^>]*>\s*<a:xfrm\b[\s\S]*?<\/a:xfrm>)\s*(<a:prstGeom\b[\s\S]*?<\/a:prstGeom>)([\s\S]*?)(<\/pic:spPr>)/, (_m, open: string, geom: string, tail: string, close: string) => {
       const ln = /<a:ln\b[\s\S]*?<\/a:ln>/.exec(tail)?.[0] ?? '', effect = /<a:effectLst>[\s\S]*?<\/a:effectLst>/.exec(tail)?.[0] ?? '';

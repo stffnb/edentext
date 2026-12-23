@@ -75,7 +75,7 @@ import { deobfuscateOdttf, type EmbeddedFont } from '../fonts/embeddedFonts';
 import { cellPaddingAttr, DEFAULT_CELL_PADDING, type CellPadding } from '../editor/extensions/tableCellPadding';
 import { fromWriterFormula } from '../utils/tableFormula';
 import { keepAlign, keepPageX, type AlignWord } from '../utils/frameAlign';
-import { DrawingCollector, keyDrawings, type DrawingPart } from '../utils/docxDrawing';
+import { ANCHOR_FLAGS, DrawingCollector, keyDrawings, type DrawingPart } from '../utils/docxDrawing';
 import { cellRawKeys, keyTableRaw, movedFrameRaw, readTableRaw, rowRawKeys, tableRawKeys, type TableRawEl } from '../utils/docxTableRaw';
 import { cellFormatFromCode, type CellFormat } from '../utils/cellFormat';
 import { foldSeqChapters, seqCategoryFromName, seqOwnName } from '../editor/extensions/caption';
@@ -4327,6 +4327,11 @@ function keepDrawing(attrs: Record<string, unknown>, frame: Element | null, name
     if (title && title !== attrs.alt) keep.keepAttrs('title', 'wp:docPr', { title });
     keep.keep('docExt', [nsChild(names, A, 'extLst')]);
     if (frame.localName === 'anchor') {
+      for (const [k, news] of Object.entries(ANCHOR_FLAGS)) {
+        const v = frame.getAttribute(k) ?? '';
+        // A band is written without overlap as it is.
+        if (news.test(v) && (k !== 'allowOverlap' || !nsChild(frame, WP, 'wrapTopAndBottom'))) keep.keepAttrs(k, 'wp:anchor', { [k]: v });
+      }
       keep.keep('wrap', [nsChild(frame, WP, 'wrapTight') ?? nsChild(frame, WP, 'wrapThrough')]);
       for (const [slot, el] of [['relW', 'sizeRelH'], ['relH', 'sizeRelV']]) {
         const size = Array.from(frame.children).find((c) => c.localName === el);
@@ -4336,6 +4341,9 @@ function keepDrawing(attrs: Record<string, unknown>, frame: Element | null, name
   }
   const attrsOf = (el: Element | null, ...ks: string[]) => ks.some((k) => el?.hasAttribute(k));
   if (blipFill) {
+    const locks = blipFill.parentElement?.getElementsByTagNameNS(A, 'picLocks')[0];
+    // The two every picture is written with are no news.
+    if (Array.from(locks?.attributes ?? []).some((a) => !/^noChange(Aspect|Arrowheads)$/.test(a.name) && /^(1|true)$/.test(a.value))) keep.keep('locks', [locks]);
     const blip = nsChild(blipFill, A, 'blip');
     const effects = Array.from(blip?.children ?? []);
     // An SVG or an artistic effect is an extension; three plain effects have attributes.
