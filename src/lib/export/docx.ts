@@ -90,7 +90,7 @@ import { NEST_CLOSE, NEST_OPEN, NEST_SEP, isUserField, undeclaredConditionVars, 
 import { mergeFieldAsForeign } from '../editor/extensions/mergeField';
 import { EMPTY_DOC_PROPERTIES, customPropsDocx, type DocProperties } from '../storage/docProperties';
 import { DEFAULT_PAGE_NUMBERING, type PageNumbering } from '../storage/pageNumbering';
-import { EMPTY_PAGE_DECOR, isEmptyPageDecor, pictureMarkSize, watermarkSize, type MarkSet, type PageBorder, type PageDecor, type PageMark, type PictureMark, type Watermark } from '../storage/pageDecor';
+import { borderPaddings, EMPTY_PAGE_DECOR, isEmptyPageDecor, pictureMarkSize, watermarkSize, type MarkSet, type PageBorder, type PageDecor, type PageMark, type PictureMark, type Watermark } from '../storage/pageDecor';
 import { documentMarks, hasMark, markOf, withDocumentMarks, type MarkKind } from '../storage/pageMarks';
 import { asPageFieldFormat, pageFieldInstr, pageFieldNumber } from '../utils/pageFieldFormat';
 import { FOLD_MARK_MM, PUNCH_MARK_MM, MARK_START_MM, FOLD_MARK_LEN_MM, PUNCH_MARK_LEN_MM, FOLD_MARK_NAME } from '../storage/foldMarks';
@@ -4054,11 +4054,11 @@ function applyPageDecorDocx(bytes: Uint8Array, decor: PageDecor, borders: (PageB
     const color = border.color.replace('#', '').toUpperCase();
     // w:sz is eighths of a point, w:space whole points from the text or the page's edge.
     const { style, size: sz } = docxLine({ widthPt: border.widthPt, line: border.line ?? 'solid' });
-    const space = Math.min(31, Math.round((border.paddingCm / 2.54) * 72));
-    const side = (name: string) => `<w:${name} w:val="${style}" w:sz="${sz}" w:space="${space}" w:color="${color}"/>`;
+    const [top, right, bottom, left] = borderPaddings(border).map((cm) => Math.min(31, Math.round((cm / 2.54) * 72)));
+    const side = (name: string, space: number) => `<w:${name} w:val="${style}" w:sz="${sz}" w:space="${space}" w:color="${color}"/>`;
     const display = border.pages === 'first' ? 'firstPage' : border.pages === 'rest' ? 'notFirstPage' : 'allPages';
     return `<w:pgBorders w:display="${display}" w:offsetFrom="${border.from ?? 'text'}">`
-      + `${side('top')}${side('left')}${side('bottom')}${side('right')}</w:pgBorders>`;
+      + `${side('top', top)}${side('left', left)}${side('bottom', bottom)}${side('right', right)}</w:pgBorders>`;
   };
   if (borders.some(Boolean)) {
     // One w:sectPr per group. Its children have a fixed order: put ahead of the header

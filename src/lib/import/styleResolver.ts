@@ -7,7 +7,7 @@ import { ODF_IMPLIED_TAB_CM } from '../storage/tabInterval';
 import { normalizeLeader, type TabAlign, type TabStop } from '../editor/extensions/tabStops';
 import { borderLineOf } from '../editor/extensions/tableCellBorders';
 import { DEFAULT_NOTE_SETTINGS, type NoteKind, type NoteNumFormat, type NoteSettings } from '../storage/noteSettings';
-import { DEFAULT_WATERMARK, normalizePageDecor, ownWatermarkSize, type PageBorder, type PageDecor, type Watermark } from '../storage/pageDecor';
+import { DEFAULT_WATERMARK, normalizePageDecor, ownWatermarkSize, type BorderPaddings, type PageBorder, type PageDecor, type Watermark } from '../storage/pageDecor';
 import { DEFAULT_LINE_NUMBERING, normalizeLineNumbering, type LineNumbering } from '../storage/lineNumbering';
 import { DEFAULT_LINE_GRID, normalizeLineGrid, type LineGrid } from '../storage/lineGrid';
 import { asianLang, LANG_ATTRS, mainOfSlots, odfFromTag, tagOfOdf } from '../storage/documentLanguage';
@@ -1208,12 +1208,11 @@ export class StyleResolver {
     const parts = border && border !== 'none' ? border.trim().split(/\s+/) : null;
     const widthPt = parts ? lengthToPt(parts[0]) : null;
     const line = borderLineOf(parts?.[1]);
-    const edge = props && parts ? this.borderEdgeCm(props) : null;
     return normalizePageDecor({
       background: bg && bg !== 'transparent' ? bg : null,
       border: parts && widthPt
         ? { widthPt: Math.round(widthPt * 100) / 100, color: parts[2] ?? '#000000', line,
-            paddingCm: edge ?? (props ? this.decorPaddingCm(props, 'top') : 0), ...(edge != null ? { from: 'page' } : {}) }
+            ...(props ? this.borderDistance(props) : { paddingCm: 0 }) }
         : null,
     });
   }
@@ -1290,16 +1289,21 @@ export class StyleResolver {
     return Math.max(0, lengthToCm(props.getAttributeNS(NS.fo, `padding-${side}`)) ?? lengthToCm(props.getAttributeNS(NS.fo, 'padding')) ?? 0);
   }
 
-  // The distance of a page border measured from the page's edge, null for one measured from
-  // the text. ODF has no word for it: the export's own attribute says so, else paddings that
-  // differ under one margin all round (LibreOffice's form of w:offsetFrom="page").
-  private borderEdgeCm(props: Element): number | null {
-    const own = lengthToCm(props.getAttributeNS(NS.edentext, 'border-distance'));
-    if (own != null) return own;
-    const pads = SIDES.map((side) => this.decorPaddingCm(props, side));
-    const edges = SIDES.map((side) => lengthToCm(props.getAttributeNS(NS.fo, `margin-${side}`)) ?? 0);
-    const far = Math.max(...edges);
-    return Math.max(...pads) - Math.min(...pads) > 0.01 && edges.every((e, i) => far - e < 0.01 || pads[i] < 0.01) ? far : null;
+  // A page border's distances and what they are measured from. ODF knows only the text, so the
+  // export's own attribute says the rest: one or four from the page's edge, or four after
+  // "text". Else paddings differing under one margin all round are the edge's (LibreOffice).
+  private borderDistance(props: Element): Pick<PageBorder, 'paddingCm' | 'paddings' | 'from'> {
+    const own = (props.getAttributeNS(NS.edentext, 'border-distance') ?? '').split(/\s+/).filter(Boolean);
+    const from = own[0] === 'text' ? undefined : 'page';
+    const said = own.slice(from ? 0 : 1).map((v) => lengthToCm(v));
+    if (said.length === 4 && said.every((v) => v != null)) return { paddingCm: said[0]!, paddings: said as BorderPaddings, from };
+    if (from && said[0] != null) return { paddingCm: said[0], from };
+    const sides = ['top', 'right', 'bottom', 'left'] as const;
+    const pads = sides.map((side) => this.decorPaddingCm(props, side)) as BorderPaddings;
+    const edges = sides.map((side) => lengthToCm(props.getAttributeNS(NS.fo, `margin-${side}`)) ?? 0);
+    const far = Math.max(...edges), uneven = Math.max(...pads) - Math.min(...pads) > 0.01;
+    if (uneven && edges.every((e, i) => far - e < 0.01 || pads[i] < 0.01)) return { paddingCm: far, from: 'page' };
+    return { paddingCm: pads[0], ...(uneven ? { paddings: pads } : {}) };
   }
 
   /** A master page's border. One on only the first page of a master that hands over to

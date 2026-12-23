@@ -107,7 +107,7 @@ describe('carried section properties', () => {
 // The page border and line numbers of each section (storage/sectionLook.ts), read and written.
 describe('the look of each section', () => {
   beforeEach(resetLayout);
-  const border = (color: string, space = 4) => `<w:pgBorders w:offsetFrom="text">${['top', 'left', 'bottom', 'right'].map((s) => `<w:${s} w:val="single" w:sz="8" w:space="${space}" w:color="${color}"/>`).join('')}</w:pgBorders>`;
+  const border = (color: string, space: number | number[] = 4, from = 'text') => `<w:pgBorders w:offsetFrom="${from}">${['top', 'left', 'bottom', 'right'].map((s, i) => `<w:${s} w:val="single" w:sz="8" w:space="${typeof space === 'number' ? space : space[i]}" w:color="${color}"/>`).join('')}</w:pgBorders>`;
   const lines = (attrs: string) => `<w:lnNumType w:countBy="1" ${attrs}/>`;
   type Part = { look?: string; type?: string; cols?: number; text?: string };
   const COLS = '<w:cols w:num="2" w:space="708"/>';
@@ -150,6 +150,18 @@ describe('the look of each section', () => {
     const twice = await openAndSave(once.bytes);
     expect(sects(twice.files)).toEqual(sects(once.files));
     expect((importDocx(once.bytes) as N).hfSections).toHaveLength(sections);
+  });
+
+  // The second's line is as far from every edge, which without a word is LibreOffice's form of "from the edge".
+  it('keeps the four distances of a border, through DOCX and ODT', async () => {
+    const even = PAGE.replace(/<w:pgMar[^>]*>/, '<w:pgMar w:top="1134" w:right="1134" w:bottom="1254" w:left="1134" w:header="709" w:footer="709" w:gutter="0"/>');
+    for (const [page, from, space] of [[PAGE, 'text', [1, 4, 12, 24]], [even, 'text', [4, 4, 10, 4]], [PAGE, 'page', [24, 10, 31, 12]]] as const) {
+      const spaces = (files: Record<string, Uint8Array>) => [/w:offsetFrom="(\w+)"/.exec(sects(files)[0])?.[1], ...Array.from(sects(files)[0].matchAll(/w:space="(\d+)" w:color/g), (m) => Number(m[1]))];
+      const start = docxOf(`<w:p><w:r><w:t>a</w:t></w:r></w:p><w:sectPr>${page}${border('C00000', [...space], from)}</w:sectPr>`);
+      const once = await openAndSave(start), odt = await openAndSave(once.bytes, 'odt'), odt2 = await openAndSave(odt.bytes, 'odt');
+      const back = await openAndSave(odt2.bytes, 'docx');
+      for (const { files } of [once, back]) expect(spaces(files)).toEqual([from, ...space]);
+    }
   });
 
   it('is the first section\'s for the document, and stored only where another differs', () => {

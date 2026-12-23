@@ -23,7 +23,7 @@ import { isUserField, undeclaredConditionVars, userFieldAsForeign, userFieldDecl
 import { mergeFieldAsForeign } from '../editor/extensions/mergeField';
 import { EMPTY_DOC_PROPERTIES, customPropsOdf, keywordList, type DocProperties } from '../storage/docProperties';
 import { DEFAULT_PAGE_NUMBERING, type PageNumbering } from '../storage/pageNumbering';
-import { borderOn, EMPTY_PAGE_DECOR, pictureMarkSize, watermarkSize, type PageBorder, type PageDecor, type PageMark, type PictureMark, type Watermark } from '../storage/pageDecor';
+import { borderOn, borderPaddings, EMPTY_PAGE_DECOR, pictureMarkSize, watermarkSize, type PageBorder, type PageDecor, type PageMark, type PictureMark, type Watermark } from '../storage/pageDecor';
 import { documentMarks, markOf, type MarkKind } from '../storage/pageMarks';
 import { asPageFieldFormat, pageFieldNumber } from '../utils/pageFieldFormat';
 import { FOLD_MARK_MM, PUNCH_MARK_MM, MARK_START_MM, FOLD_MARK_LEN_MM, PUNCH_MARK_LEN_MM, FOLD_MARK_NAME } from '../storage/foldMarks';
@@ -8285,19 +8285,23 @@ function masterPageXml(name: string, layoutName: string, set: HfSet, zoneXmlOf: 
 // margin or zone nearer the edge than the border pushes it out, the text keeping its place.
 function placePageBorder(props: string, border: PageBorder, mirrored: boolean): { props: string; border: string } {
   const round3 = (v: number) => Math.round(v * 1000) / 1000;
-  const width = (border.widthPt * 2.54) / 72, gap = border.paddingCm;
+  const width = (border.widthPt * 2.54) / 72, byEdge = border.from === 'page';
+  const own = borderPaddings(border), [top, right, bottom, left] = own;
   const margin = (side: string) => Number(new RegExp(`fo:margin-${side}="([\\d.]+)cm"`).exec(props)?.[1] ?? 0);
   // LibreOffice swaps mirrored margins on left pages but not the paddings (probed), so
-  // there both sides share the padding of the narrower one.
+  // there both sides share the padding of the narrower one, and the smaller of two paddings.
   const near = (side: string) => (mirrored && (side === 'left' || side === 'right') ? Math.min(margin('left'), margin('right')) : margin(side));
-  const padding = (side: string) => (border.from === 'page' ? Math.max(0, round3(near(side) - width - gap)) : gap);
+  const shared = byEdge ? Math.max(left, right) : Math.min(left, right);
+  const gaps: Record<string, number> = { top, bottom, left: mirrored ? shared : left, right: mirrored ? shared : right };
+  const padding = (side: string) => (byEdge ? Math.max(0, round3(near(side) - width - gaps[side])) : gaps[side]);
   const line = `fo:border="${round3(border.widthPt)}pt ${border.line ?? 'solid'} ${border.color}"`;
   return {
     props: props.replace(/fo:margin-(top|bottom|left|right)="([\d.]+)cm"/g, (_m, side: string, v: string) =>
       `fo:margin-${side}="${Math.max(0, round3(Number(v) - (padding(side) + width)))}cm"`),
-    border: border.from === 'page'
-      ? `${line}${['top', 'bottom', 'left', 'right'].map((side) => ` fo:padding-${side}="${padding(side)}cm"`).join('')} edentext:border-distance="${round3(gap)}cm"`
-      : `${line} fo:padding="${round3(gap)}cm"`,
+    border: byEdge || border.paddings
+      ? `${line}${['top', 'bottom', 'left', 'right'].map((side) => ` fo:padding-${side}="${round3(padding(side))}cm"`).join('')}`
+        + ` edentext:border-distance="${byEdge ? '' : 'text '}${(border.paddings ? own : [top]).map((v) => `${round3(v)}cm`).join(' ')}"`
+      : `${line} fo:padding="${round3(top)}cm"`,
   };
 }
 

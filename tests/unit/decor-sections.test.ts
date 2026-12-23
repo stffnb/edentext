@@ -5,7 +5,7 @@
 import { describe, it, expect } from 'vitest';
 import { buildOdt } from '../../src/lib/export/odt';
 import { importOdt } from '../../src/lib/import/odt';
-import { EMPTY_PAGE_DECOR, DEFAULT_WATERMARK } from '../../src/lib/storage/pageDecor';
+import { EMPTY_PAGE_DECOR, DEFAULT_WATERMARK, type BorderPaddings } from '../../src/lib/storage/pageDecor';
 import { DEFAULT_LINE_NUMBERING, type LineNumbering } from '../../src/lib/storage/lineNumbering';
 import { lookOf, type Look, type OwnLook } from '../../src/lib/storage/sectionLook';
 import { EMPTY_HF_SET } from '../../src/lib/storage/headerFooter';
@@ -103,7 +103,13 @@ describe('the look of each section', () => {
   // there, the rest is padding, and a first page alone is a master page of its own.
   const EDGE = { ...RED, paddingCm: 0.85, from: 'page' as const }, FIRST = { pages: 'first' as const }, REST = { pages: 'rest' as const };
   const ZONE = { type: 'doc', content: [P('zone')] };
+  // Four distances, and margins under which the line is as far from every edge.
+  const UNEVEN = { ...RED, paddingCm: 0.2, paddings: [0.2, 0.4, 0.7, 1.2] as BorderPaddings }, EDGES = { ...EDGE, paddings: [0.85, 0.5, 0.3, 1] as BorderPaddings };
   const PLACED: [string, OwnLook['border'][], { mirrored?: true; left?: number }?][] = [
+    ['four distances from the text', [UNEVEN, { ...UNEVEN, ...FIRST }]],
+    ['four distances from the text, mirrored', [UNEVEN], { mirrored: true }],
+    ['four distances from the page edge', [EDGES, { ...EDGES, ...REST }]],
+    ['four distances from the page edge, mirrored', [EDGES], { mirrored: true }],
     ['from the page edge', [EDGE]],
     ['from the page edge, mirrored', [EDGE], { mirrored: true }],
     ['on the first page', [{ ...RED, ...FIRST }]],

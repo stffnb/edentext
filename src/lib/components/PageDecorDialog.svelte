@@ -52,12 +52,17 @@
     input.value = String(shown());
   }
   const shownWidth = () => decor.border?.widthPt ?? DEFAULT_PAGE_BORDER.widthPt;
-  const distance = () => lengthAttrs(decor.border?.paddingCm ?? DEFAULT_PAGE_BORDER.paddingCm, 0, fromEdge ? MAX_EDGE_CM : 5);
+  // Blank where a file's four distances differ; one typed here goes all round.
+  const distance = () => {
+    const at = (cm: number) => lengthAttrs(cm, 0, fromEdge ? MAX_EDGE_CM : 5), four = decor.border?.paddings;
+    return four ? { ...at(four[0]), value: '', placeholder: '–', title: four.map((cm) => at(cm).value).join(' / ') }
+      : at(decor.border?.paddingCm ?? DEFAULT_PAGE_BORDER.paddingCm);
+  };
 
   const fromEdge = $derived(decor.border?.from === 'page');
   // The two distances have nothing in common, so each starts at its own default.
   const measureFrom = (page: boolean) => patchBorder(page
-    ? { from: 'page', paddingCm: DEFAULT_EDGE_CM } : { from: undefined, paddingCm: DEFAULT_PAGE_BORDER.paddingCm });
+    ? { from: 'page', paddingCm: DEFAULT_EDGE_CM, paddings: undefined } : { from: undefined, paddingCm: DEFAULT_PAGE_BORDER.paddingCm, paddings: undefined });
 
   const mark = $derived(shownMark(decor, sections));
   function setMark(next: PageMark | null) {
@@ -169,7 +174,7 @@
       <label class="row">
         <span class="grow">{withUnit(fromEdge ? t().pageDecor.borderEdgeDistance : t().pageDecor.borderPadding)}</span>
         <input type="number" {...distance()} disabled={!decor.border}
-          onchange={(e) => { const v = readLength(e.currentTarget); void borderField(e.currentTarget, v >= 0 ? { paddingCm: fromEdge ? Math.min(v, MAX_EDGE_CM) : v } : null, () => distance().value); }} />
+          onchange={(e) => { const v = readLength(e.currentTarget); void borderField(e.currentTarget, v >= 0 ? { paddingCm: fromEdge ? Math.min(v, MAX_EDGE_CM) : v, paddings: undefined } : null, () => distance().value); }} />
       </label>
       <label class="row">
         <span class="grow">{t().pageDecor.borderPages}</span>

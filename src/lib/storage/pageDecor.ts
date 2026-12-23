@@ -21,10 +21,15 @@ const KEY = docKey('edentext-page-decor');
 // which ODF has no form for) say not to; both are absent when off.
 // `from` 'page' (w:offsetFrom): `paddingCm` runs from the page's edge to the border instead,
 // whatever the margins and zones. `pages` (w:display): only the section's first page, or the rest.
+// `paddings`: the four distances where they differ, `paddingCm` being the top one.
 export type PageBorder = {
   widthPt: number; color: string; paddingCm: number; line?: BorderLine; skipHeader?: true; skipFooter?: true;
   from?: 'page'; pages?: 'first' | 'rest';
+  paddings?: BorderPaddings;
 };
+export type BorderPaddings = [top: number, right: number, bottom: number, left: number];
+
+export const borderPaddings = (b: PageBorder): BorderPaddings => b.paddings ?? [b.paddingCm, b.paddingCm, b.paddingCm, b.paddingCm];
 
 /** Where a page's header and footer band begin (cm from the page's edge), null without one. */
 export type ZoneEdges = { headerCm: number | null; footerCm: number | null };
@@ -37,18 +42,18 @@ export const borderOn = (border: PageBorder | null, first: boolean): boolean =>
 export const borderLinePt = (b: PageBorder): number => (b.line === 'double' ? Math.max(b.widthPt, 2.25) : b.widthPt);
 
 /** How far (px) a border's outer edge stands from each page edge. It rings the text area,
- *  grown by its padding (fo:padding, w:space), and the header and footer band where `zones`
+ *  grown by its paddings (fo:padding, w:space), and the header and footer band where `zones`
  *  has one, unless left out; `swap` is a left page of mirrored margins. */
 export function borderRing(border: PageBorder, m: PageMargins, zones: ZoneEdges, swap: boolean) {
-  const gap = cmToPx(border.paddingCm);
-  if (border.from === 'page') return { top: gap, bottom: gap, left: gap, right: gap };
+  const [top, right, bottom, left] = borderPaddings(border).map(cmToPx);
+  if (border.from === 'page') return { top, bottom, left, right };
   // The gap is clear space: the line stands outside it (measured in LibreOffice).
-  const pad = gap + (borderLinePt(border) * 96) / 72;
+  const line = (borderLinePt(border) * 96) / 72;
   return {
-    top: cmToPx((border.skipHeader ? null : zones.headerCm) ?? m.top) - pad,
-    bottom: cmToPx((border.skipFooter ? null : zones.footerCm) ?? m.bottom) - pad,
-    left: cmToPx(swap ? m.right : m.left) - pad,
-    right: cmToPx(swap ? m.left : m.right) - pad,
+    top: cmToPx((border.skipHeader ? null : zones.headerCm) ?? m.top) - top - line,
+    bottom: cmToPx((border.skipFooter ? null : zones.footerCm) ?? m.bottom) - bottom - line,
+    left: cmToPx(swap ? m.right : m.left) - left - line,
+    right: cmToPx(swap ? m.left : m.right) - right - line,
   };
 }
 
@@ -156,15 +161,17 @@ function hex(value: unknown, fallback: string | null): string | null {
 export function readBorder(raw: unknown): PageBorder | null {
   const b = raw as Partial<PageBorder> | null | undefined;
   if (!b || typeof b !== 'object') return null;
+  const sides = (Array.isArray(b.paddings) && b.paddings.length === 4 ? b.paddings : []).map((v) => clamp(Number(v) || 0, 0, 5));
   return {
     widthPt: clamp(Number(b.widthPt) || DEFAULT_PAGE_BORDER.widthPt, 0.25, 20),
     color: hex(b.color, DEFAULT_PAGE_BORDER.color)!,
-    paddingCm: clamp(Number(b.paddingCm) || 0, 0, 5),
+    paddingCm: sides[0] ?? clamp(Number(b.paddingCm) || 0, 0, 5),
     ...(b.line && b.line !== 'solid' && BORDER_LINES.includes(b.line) ? { line: b.line } : {}),
     ...(b.skipHeader === true ? { skipHeader: true as const } : {}),
     ...(b.skipFooter === true ? { skipFooter: true as const } : {}),
     ...(b.from === 'page' ? { from: b.from } : {}),
     ...(b.pages === 'first' || b.pages === 'rest' ? { pages: b.pages } : {}),
+    ...(sides.some((v) => v !== sides[0]) ? { paddings: sides as BorderPaddings } : {}),
   };
 }
 

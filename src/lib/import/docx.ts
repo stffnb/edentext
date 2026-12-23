@@ -83,7 +83,7 @@ import type { CrossRefFormat } from '../editor/extensions/crossReference';
 import type { IndexKind, TocEntry } from '../editor/extensions/tableOfContents';
 import { cleanIndexEntry, parseIndexPages } from '../editor/extensions/indexEntry';
 import { bibTypeFromDocx, DOCX_BIB_FIELD, type BibSource } from '../editor/extensions/bibliographyEntry';
-import { normalizePageDecor, ownWatermarkSize, readBorder, readMark, type MarkSet, type PageBorder, type PageDecor, type PageMark } from '../storage/pageDecor';
+import { normalizePageDecor, ownWatermarkSize, readBorder, readMark, type BorderPaddings, type MarkSet, type PageBorder, type PageDecor, type PageMark } from '../storage/pageDecor';
 import { readMarks, withDocumentMarks } from '../storage/pageMarks';
 import { ownLook, type Look, type OwnLook } from '../storage/sectionLook';
 import { DEFAULT_LINE_NUMBERING, normalizeLineNumbering, type LineNumbering } from '../storage/lineNumbering';
@@ -6125,7 +6125,8 @@ function docxPageBorder(sectPr: Element | null, files: Record<string, Uint8Array
   return sz && top && line && wVal(top) !== 'none'
     ? readBorder({ widthPt: line.widthPt, line: line.line,
         color: color && color !== 'auto' ? `#${color}` : '#000000',
-        paddingCm: Math.round(((intAttr(top, W, 'space') ?? 0) / 72) * 2.54 * 100) / 100,
+        paddings: ['top', 'right', 'bottom', 'left'].map((side) =>
+          Math.round(((intAttr(fc(borders, side) ?? top, W, 'space') ?? 0) / 72) * 2.54 * 100) / 100) as BorderPaddings,
         skipHeader: docSetting(files, 'bordersDoNotSurroundHeader'), skipFooter: docSetting(files, 'bordersDoNotSurroundFooter'),
         from: borders?.getAttributeNS(W, 'offsetFrom') === 'page' ? 'page' : undefined,
         pages: display === 'firstPage' ? 'first' : display === 'notFirstPage' ? 'rest' : undefined })
