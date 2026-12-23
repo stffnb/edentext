@@ -204,7 +204,8 @@ function gapsOf(flow: Extract<Flow, { set: LineWords }>, pieces: Piece[], out: D
     const to = next?.line === p.line ? next.x : box.right - box.slack;
     const at = words[p.to + 1].from;
     // A line's end is marked for the vector PDF even where nothing is left of it (printWrap.ts).
-    if (next?.line !== p.line) out.push(deco(at - 1, at, `margin-right:${r2(Math.max(0, to - used))}px`, 'data-wrap-end'));
+    const space = p.stretch && set.blanks[p.to] ? `;--wrap-space:${r2((set.end[p.to] - start[p.to + 1]) / set.blanks[p.to])}px` : '';
+    if (next?.line !== p.line) out.push(deco(at - 1, at, `margin-right:${r2(Math.max(0, to - used))}px${space}`, 'data-wrap-end'));
     else if (to - used > 0.05) out.push(deco(at - 1, at, `margin-right:${r2(to - used)}px`));
   });
   if (box.align === 'right' || box.align === 'center') out.push(nodeDeco(pos, node, 'data-wrap-flush'));

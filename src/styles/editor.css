@@ -839,6 +839,8 @@
 .paper .tiptap [data-wrap-measure] [data-wrap-gap] { margin: 0 !important; word-spacing: normal !important; }
 .paper .tiptap :is([data-wrap-measure=''], [data-wrap-flush]:not([data-wrap-measure])) { text-align: left !important; }
 .paper .tiptap [data-wrap-measure] > [data-page-break-spacer] { display: none; }
+/* Firefox justifies a line past the edge by a last space in a span of its own: it gets no width. */
+@supports (-moz-appearance: none) { .paper .tiptap [data-wrap-end] { word-spacing: var(--wrap-space, normal); } }
 /* No text beside a band means the next block too, or a short one would slot into the
    clearance gap above the sunk float; a spacer starts a new page, and a block holding
    the partner frame (wrapAlign pair) shares the band. image.ts writes the attribute. */
