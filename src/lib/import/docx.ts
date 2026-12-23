@@ -4671,9 +4671,11 @@ function anchorWrap(anchor: Element, ctx: Ctx, attrs: Record<string, unknown>): 
     return { ...at('through'), alignXCm: x == null ? half : round2(x / 360000) };
   }
   if (anchor.getElementsByTagNameNS(WP, 'wrapTopAndBottom')[0]) return at('topBottom');
-  const wt = anchor.getElementsByTagNameNS(WP, 'wrapSquare')[0]?.getAttribute('wrapText');
+  // Tight and through wrap keep their side; their contour has no counterpart here.
+  const wt = ['wrapSquare', 'wrapTight', 'wrapThrough'].map((n) => anchor.getElementsByTagNameNS(WP, n)[0]).find(Boolean)?.getAttribute('wrapText');
   if (wt === 'right') return at('left'); // text on right ⇒ image on left
   if (wt === 'left') return at('right');
+  if (wt) attrs.wrapSide = wt === 'largest' ? 'largest' : 'both';
   // A float has no middle: a frame centred on the page or the column keeps that x.
   const half = align === 'center' && offsetCm == null ? centreOffsetCm(anchor, cx, ctx) : null;
   if (half != null) return { ...at(half + cx / 720000 > ctx.contentWidthCm / 2 ? 'right' : 'left'), offsetCm: half };

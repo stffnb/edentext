@@ -16,7 +16,7 @@ import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { EditorView } from '@tiptap/pm/view';
 import { placeFrameSoon, placeInColumn, placeTogether, freeDragX } from './pageBreaks';
 import { posAtPoint } from './overlay';
-import { HANDLES, MIN_SIZE_PX, inlineMargin, clamp, parsePx, frameMargins, parseWrapGap, wrapGapText, BOX_WRAP_GAP, type WrapGap, unstackFloat, pageContentHeightPx, sinkFrame, wrapGap, applyRunThrough, runInZone, clearPagePlace, startFreeMove, startGroupMove, freeMoveTr, dragCopies, droppedFrameAttrs, takeFocus, pickFrame, frameOffsets, withKeptPictures, type WrapMode } from './image';
+import { HANDLES, MIN_SIZE_PX, asWrapSide, type WrapSide, inlineMargin, clamp, parsePx, frameMargins, parseWrapGap, wrapGapText, BOX_WRAP_GAP, type WrapGap, unstackFloat, pageContentHeightPx, sinkFrame, wrapGap, applyRunThrough, runInZone, clearPagePlace, startFreeMove, startGroupMove, freeMoveTr, dragCopies, droppedFrameAttrs, takeFocus, pickFrame, frameOffsets, withKeptPictures, type WrapMode } from './image';
 import { mapSrcs, shownSrc } from '../../storage/imageStore';
 import { FrameSelection, deferToGroup, shiftPickFrame } from '../frameSelection';
 import { pictureShadowCss } from '../../utils/pictureLook';
@@ -96,6 +96,7 @@ export interface TextBoxAttrs {
   wrap: WrapMode;
   wrapOffset: number | null;  // cm from the text column's left edge
   wrapOffsetY: number | null; // cm below the anchor paragraph
+  wrapSide: WrapSide | null;  // the sides the file lets text take, where not just one
   wrapFromPage: boolean;      // …or below the top of the page the anchor lands on
   wrapFromBody: boolean;      // …or below the top of that page's body text
   wrapFromCarrier: boolean;   // both from the next in-line frame of its paragraph
@@ -293,6 +294,12 @@ export const TextBox = Node.create({
       zIndex: {
         default: 0,
         parseHTML: el => parsePx((el as HTMLElement).getAttribute('data-z-index')) ?? 0,
+        renderHTML: () => ({}),
+      },
+      // The sides the file lets text take beside it — as on an image.
+      wrapSide: {
+        default: null,
+        parseHTML: el => asWrapSide((el as HTMLElement).getAttribute('data-wrap-side')),
         renderHTML: () => ({}),
       },
       // Whether wrapOffsetY counts from the top of the frame's page — as on an image.
@@ -518,6 +525,7 @@ export const TextBox = Node.create({
       ...(a.wrapAlign ? { 'data-wrap-align': a.wrapAlign } : {}),
       ...(a.inFront ? { 'data-in-front': '' } : {}),
       ...(a.zIndex ? { 'data-z-index': String(a.zIndex) } : {}),
+      ...(a.wrapSide ? { 'data-wrap-side': a.wrapSide } : {}),
       ...(a.wrapFromPage ? { 'data-wrap-from-page': '' } : {}),
       ...(a.wrapFromBody ? { 'data-wrap-from-body': '' } : {}),
       ...(a.wrapFromCarrier ? { 'data-wrap-from-carrier': '' } : {}),

@@ -137,6 +137,14 @@ export function wrapGap(v: unknown): WrapGap {
 export function wrapGapAttr(g: WrapGap): WrapGap | null {
   return g.top || g.right || g.bottom || g.left ? g : null;
 }
+// The sides a file's text takes beside a left or right frame where it names no single one:
+// both, the wider, or LibreOffice's optimal. The page draws one side (a float), `wrap`.
+export type WrapSide = 'both' | 'largest' | 'dynamic';
+export const asWrapSide = (v: unknown): WrapSide | null => (v === 'both' || v === 'largest' || v === 'dynamic' ? v : null);
+/** What a file writes for such a frame: the gap the page draws on the text's side, on both. */
+export function sideGap(g: WrapGap | null, side: WrapSide | null): WrapGap | null {
+  return g && side ? { ...g, left: Math.max(g.left, g.right), right: Math.max(g.left, g.right) } : g;
+}
 // A new frame's gap once it wraps: Word's 0.32cm beside a picture (LibreOffice's Graphics
 // style has none, so the text touches it), and LibreOffice's Frame style 0.2cm all round.
 export const PICTURE_WRAP_GAP: WrapGap = { top: 0, right: 0.32, bottom: 0, left: 0.32 };
@@ -202,6 +210,7 @@ export function droppedFrameAttrs(wrap: WrapMode, inFront: boolean, from: unknow
     wrapFromBody: false,
     wrapFromCarrier: false,
     anchorPage: null,
+    wrapSide: null,
     inFront: wrap === 'through' && inFront,
   };
 }
@@ -957,6 +966,12 @@ export const Image = Node.create({
         parseHTML: el => (el as HTMLElement).getAttribute('data-v-align') || null,
         renderHTML: () => ({}),
       },
+      // The sides the file lets text take beside the frame, where not just one (WrapSide).
+      wrapSide: {
+        default: null,
+        parseHTML: el => asWrapSide((el as HTMLElement).getAttribute('data-wrap-side')),
+        renderHTML: () => ({}),
+      },
       // Whether wrapOffsetY counts from the top of the page the anchor lands on rather
       // than from the anchor paragraph (Word's positionV relativeFrom="page", ODF's
       // style:vertical-rel="page") — how a cover page's own blocks are placed.
@@ -1045,6 +1060,7 @@ export const Image = Node.create({
       ...(node.attrs.anchorPage ? { 'data-anchor-page': String(node.attrs.anchorPage) } : {}),
       ...(node.attrs.inFront ? { 'data-in-front': '' } : {}),
       ...(node.attrs.zIndex ? { 'data-z-index': String(node.attrs.zIndex) } : {}),
+      ...(node.attrs.wrapSide ? { 'data-wrap-side': String(node.attrs.wrapSide) } : {}),
       ...(node.attrs.wrapFromPage ? { 'data-wrap-from-page': '' } : {}),
       ...(node.attrs.wrapFromBody ? { 'data-wrap-from-body': '' } : {}),
       ...(node.attrs.wrapFromCarrier ? { 'data-wrap-from-carrier': '' } : {}),

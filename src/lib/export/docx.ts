@@ -29,7 +29,7 @@ import { unzipSync, zipSync } from './zipParts';
 import { isSvgDataUrl, keptPictureFor, keptPictureMime, svgToPngDataUrl, SPACER_IMAGE } from '../import/imageFormats';
 import { TEXTBOX_PADDING_CM, bandStrokeCm, boxTextWidthCm, type TextVAlign } from '../editor/extensions/textBox';
 import { asLevel, asPictureBorder, asPictureOpacity } from '../utils/pictureLook';
-import { colorModeOf, cropOf, wrapGap, wrapGapAttr, type ColorMode, type Crop, type WrapGap } from '../editor/extensions/image';
+import { asWrapSide, sideGap, type WrapSide, colorModeOf, cropOf, wrapGap, wrapGapAttr, type ColorMode, type Crop, type WrapGap } from '../editor/extensions/image';
 import { SHAPES, shapeAdjust, asStrokeDash, PRST_DASH, asFillGradient, asOpacity, foldAngle, type FillGradient, asShapeShadow, type ShapeShadow, type StrokeDash, boxHeads, isShapeKind, isLineKind, holdsNoText, drawingMlPath, asShapePreset, asTextArea, type PathHeads, type ShapeKind, type DrawingMlPreset, type TextArea } from '../utils/shapes';
 import { cellFormatCode, isCellFormat } from '../utils/cellFormat';
 import { rtlRunFlags } from '../utils/bidi';
@@ -1625,10 +1625,10 @@ function seqRefBookmarks(doc: TiptapNode): TiptapNode {
   return renamed(out);
 }
 
-function floatingFor(wrap: string, offsetCm: number | null, offsetYCm: number | null, alignH?: string | null, dist?: unknown, inFront?: boolean, fromPage?: boolean, fromBody?: boolean, fromCarrier?: boolean): IFloating | undefined {
+function floatingFor(wrap: string, offsetCm: number | null, offsetYCm: number | null, alignH?: string | null, dist?: unknown, inFront?: boolean, fromPage?: boolean, fromBody?: boolean, fromCarrier?: boolean, textSide: WrapSide | null = null): IFloating | undefined {
   if (wrap === 'inline') return undefined;
   // The gap on every side the frame keeps one (a plain number is both sides).
-  const g = wrapGapAttr(wrapGap(dist));
+  const g = sideGap(wrapGapAttr(wrapGap(dist)), wrap === 'left' || wrap === 'right' ? textSide : null);
   const margins = g ? { top: emuOf(g.top), bottom: emuOf(g.bottom), left: emuOf(g.left), right: emuOf(g.right) } : undefined;
   // A page-relative offset counts from the top of the page the anchor lands on and may
   // start above it, so it is written as it stands rather than floored at one twip.
@@ -1680,7 +1680,8 @@ function floatingFor(wrap: string, offsetCm: number | null, offsetYCm: number | 
   }
   // left: image at left, text on the right; right: mirror.
   const align = wrap === 'right' ? HorizontalPositionAlign.RIGHT : HorizontalPositionAlign.LEFT;
-  const side = wrap === 'right' ? TextWrappingSide.LEFT : TextWrappingSide.RIGHT;
+  const side = textSide ? (textSide === 'largest' ? TextWrappingSide.LARGEST : TextWrappingSide.BOTH_SIDES)
+    : wrap === 'right' ? TextWrappingSide.LEFT : TextWrappingSide.RIGHT;
   const horizontalPosition = offsetCm != null
     ? { relative: HorizontalPositionRelativeFrom.MARGIN, offset: Math.round(offsetCm * 360000) }
     : { relative: HorizontalPositionRelativeFrom.MARGIN, align };
@@ -1772,7 +1773,7 @@ function imageRun(node: TiptapNode): ImageRun | null {
   const onPage = typeof node.attrs?.anchorPage === 'number' && node.attrs.anchorPage > 0;
   const placed = onPage
     ? floatingFor('through', null, offsetYCm, null, node.attrs?.wrapDist, node.attrs?.inFront === true, true)
-    : floatingFor(wrap, offsetCm, offsetYCm, node.attrs?.wrapAlign as string | null, node.attrs?.wrapDist, node.attrs?.inFront === true, node.attrs?.wrapFromPage === true, node.attrs?.wrapFromBody === true, wrap === 'through' && node.attrs?.wrapFromCarrier === true);
+    : floatingFor(wrap, offsetCm, offsetYCm, node.attrs?.wrapAlign as string | null, node.attrs?.wrapDist, node.attrs?.inFront === true, node.attrs?.wrapFromPage === true, node.attrs?.wrapFromBody === true, wrap === 'through' && node.attrs?.wrapFromCarrier === true, asWrapSide(node.attrs?.wrapSide));
   const floating = onPage && placed ? { ...placed, horizontalPosition: { relative: HorizontalPositionRelativeFrom.PAGE, offset: Math.round((offsetCm ?? 0) * 360000) } } : placed;
   return new ImageRun({
     type: decoded.type,
@@ -1797,6 +1798,7 @@ type TextBoxDocx = {
   offsetCm: number | null;
   offsetYCm: number | null;
   dist: WrapGap | null;
+  textSide: WrapSide | null;
   alignH: string | null;
   fromPage: boolean;
   fromBody: boolean;
@@ -1907,7 +1909,8 @@ function textBoxDocxDescriptor(node: TiptapNode): TextBoxDocx {
     offsetCm: typeof a.wrapOffset === 'number' ? a.wrapOffset : null,
     offsetYCm: bandStrokeCm(a) ? (typeof a.wrapOffsetY === 'number' ? a.wrapOffsetY : 0) + bandStrokeCm(a)
       : typeof a.wrapOffsetY === 'number' ? a.wrapOffsetY : null,
-    dist: wrapGapAttr(wrapGap(a.wrapDist)),
+    dist: sideGap(wrapGapAttr(wrapGap(a.wrapDist)), a.wrap === 'left' || a.wrap === 'right' ? asWrapSide(a.wrapSide) : null),
+    textSide: asWrapSide(a.wrapSide),
     alignH: a.wrapAlign === 'center' || a.wrapAlign === 'right' || a.wrapAlign === 'left' ? a.wrapAlign : null,
     fromPage: a.wrapFromPage === true,
     fromBody: a.wrapFromBody === true,
@@ -2576,7 +2579,7 @@ function anchoredDrawingXml(box: TextBoxDocx, index: number, parts: TxbxParts, c
   // wrapText names the side TEXT flows on (inverse of the box side), like ODT.
   const wrapEl = box.wrap === 'through' ? '<wp:wrapNone/>'
     : box.wrap === 'topBottom' ? '<wp:wrapTopAndBottom/>'
-    : `<wp:wrapSquare wrapText="${box.wrap === 'right' ? 'left' : 'right'}"/>`;
+    : `<wp:wrapSquare wrapText="${box.textSide ? (box.textSide === 'largest' ? 'largest' : 'bothSides') : box.wrap === 'right' ? 'left' : 'right'}"/>`;
   // A side wrap names the side itself; a box spanning the column — banded or behind the
   // text — has a place across it to choose, and a figure usually sits in the middle.
   const align = box.wrap === 'right' ? 'right'

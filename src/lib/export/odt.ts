@@ -52,7 +52,7 @@ import { parseCellPadding, DEFAULT_CELL_PADDING, type CellPadding } from '../edi
 import { cellTextFlow } from '../editor/extensions/tableCellAlign';
 import { TEXTBOX_PADDING_CM, bandStrokeCm, boxTextWidthCm, type TextVAlign } from '../editor/extensions/textBox';
 import { asLevel, asPictureBorder, asPictureOpacity } from '../utils/pictureLook';
-import { colorModeOf, cropOf, wrapGap, wrapGapAttr, type ColorMode, type Crop, type WrapGap } from '../editor/extensions/image';
+import { asWrapSide, sideGap, type WrapSide, colorModeOf, cropOf, wrapGap, wrapGapAttr, type ColorMode, type Crop, type WrapGap } from '../editor/extensions/image';
 import { imageSizeCm, keptPictureFor } from '../import/imageFormats';
 import { numberLocale, parseCellNumber, toWriterFormula, type CellRef, type NumberLocale } from '../utils/tableFormula';
 import { presetOdfGeometry } from '../utils/shapePresets';
@@ -569,7 +569,7 @@ function replaceSectionBreaks(doc: TiptapNode): TiptapNode {
 // bytes is ArrayBuffer-backed to match fflate's zip entry map. rotationDeg is CW;
 // wrap floats the frame at its anchor paragraph (left/right/top-bottom/run-through).
 type WrapMode = 'inline' | 'left' | 'right' | 'topBottom' | 'through';
-type ImageExport = { inCell?: boolean; path: string; bytes: Uint8Array<ArrayBuffer>; mimeType: string; widthCm: number; heightCm: number; alt: string; href: string | null; rotationDeg: number; wrap: WrapMode; wrapOffsetCm: number | null; wrapOffsetYCm: number | null; wrapDist: WrapGap | null; wrapAlign: string | null; anchorPage: number | null; vAlign: string | null; inFront: boolean; zIndex: number; wrapFromPage: boolean; wrapFromBody: boolean; wrapFromCarrier: boolean; clip: string | null; colorMode: ColorMode | null; mirror: string | null; look: string; object: EmbeddedObject | null; objectDir?: string };
+type ImageExport = { inCell?: boolean; path: string; bytes: Uint8Array<ArrayBuffer>; mimeType: string; widthCm: number; heightCm: number; alt: string; href: string | null; rotationDeg: number; wrap: WrapMode; wrapOffsetCm: number | null; wrapOffsetYCm: number | null; wrapDist: WrapGap | null; wrapSide: WrapSide | null; wrapAlign: string | null; anchorPage: number | null; vAlign: string | null; inFront: boolean; zIndex: number; wrapFromPage: boolean; wrapFromBody: boolean; wrapFromCarrier: boolean; clip: string | null; colorMode: ColorMode | null; mirror: string | null; look: string; object: EmbeddedObject | null; objectDir?: string };
 
 function base64ToBytes(b64: string): Uint8Array<ArrayBuffer> {
   const bin = atob(b64);
@@ -621,6 +621,7 @@ function imageDescriptor(node: TiptapNode, index: number, namePrefix = 'image'):
     wrapOffsetCm: typeof node.attrs?.wrapOffset === 'number' ? round3(node.attrs.wrapOffset) : null,
     wrapOffsetYCm: typeof node.attrs?.wrapOffsetY === 'number' ? round3(node.attrs.wrapOffsetY) : null,
     wrapDist: wrapGapAttr(wrapGap(node.attrs?.wrapDist)),
+    wrapSide: asWrapSide(node.attrs?.wrapSide),
     wrapAlign: node.attrs?.wrapAlign === 'left' || node.attrs?.wrapAlign === 'right' ? node.attrs.wrapAlign : null,
     anchorPage: typeof node.attrs?.anchorPage === 'number' && node.attrs.anchorPage > 0 ? node.attrs.anchorPage : null,
     wrapFromPage: node.attrs?.wrapFromPage === true,
@@ -1457,6 +1458,7 @@ type TextBoxExport = {
   wrapOffsetCm: number | null;
   wrapOffsetYCm: number | null;
   wrapDist: WrapGap | null;
+  wrapSide: WrapSide | null;
   wrapAlign: string | null;
   wrapFromPage: boolean;
   wrapFromBody: boolean;
@@ -1530,6 +1532,7 @@ function textBoxDescriptor(node: TiptapNode): TextBoxExport {
     wrapOffsetYCm: strokeCm ? round3((typeof a.wrapOffsetY === 'number' ? a.wrapOffsetY : 0) + strokeCm)
       : typeof a.wrapOffsetY === 'number' ? round3(a.wrapOffsetY) : null,
     wrapDist: wrapGapAttr(wrapGap(a.wrapDist)),
+    wrapSide: asWrapSide(a.wrapSide),
     wrapAlign: a.wrapAlign === 'center' || a.wrapAlign === 'right' ? a.wrapAlign : null,
     wrapFromPage: a.wrapFromPage === true,
     wrapFromBody: a.wrapFromBody === true,
@@ -6146,17 +6149,20 @@ function frameTransform(rotationDeg: number, widthCm: number, heightCm: number, 
 // places the frame on that side. topBottom ⇒ no wrap, placed at noneAlign — centred
 // for an image, but a box with no align of its own sits at the left, as the editor
 // draws it. An offset frame is placed by coordinate instead (svg:x on the frame).
-function imageWrapProps(wrap: WrapMode, offset: number | null, align?: string | null, dist?: WrapGap | null, noneAlign = 'center'): string {
+const ODF_WRAP_SIDE: Record<WrapSide, string> = { both: 'parallel', largest: 'biggest', dynamic: 'dynamic' };
+function imageWrapProps(wrap: WrapMode, offset: number | null, align?: string | null, dist?: WrapGap | null, noneAlign = 'center', textSide: WrapSide | null = null): string {
   const pos = offset != null ? 'from-left' : null;
   // Beside a side float only the text side is written; the frame's own offset covers
   // the other one. Above and below go with every mode that wraps.
-  const g = wrapGap(dist);
+  const beside = wrap === 'left' || wrap === 'right' ? textSide : null;
+  const g = wrapGap(sideGap(dist ?? null, beside));
   const side = wrap === 'right' ? 'left' : wrap === 'left' ? 'right' : null;
-  const gap = ([['top', g.top], ['bottom', g.bottom], ...(side ? [[side, g[side]]] : [])] as [string, number][])
+  const gap = ([['top', g.top], ['bottom', g.bottom], ...(beside ? [['left', g.left], ['right', g.right]] : side ? [[side, g[side]]] : [])] as [string, number][])
     .filter(([, v]) => v > 0).map(([k, v]) => ` fo:margin-${k}="${v}cm"`).join('');
   // run-through reserves nothing; without style:run-through it sits behind the text,
   // which is LibreOffice's own default for a frame whose style has no parent.
   if (wrap === 'through') return `style:wrap="run-through" style:horizontal-pos="${pos ?? 'left'}"`;
+  if (beside) return `style:wrap="${ODF_WRAP_SIDE[beside]}" style:horizontal-pos="${pos ?? wrap}"${gap}`;
   if (wrap === 'left') return `style:wrap="right" style:horizontal-pos="${pos ?? 'left'}"${gap}`;
   if (wrap === 'right') return `style:wrap="left" style:horizontal-pos="${pos ?? 'right'}"${gap}`;
   return `style:wrap="none" style:horizontal-pos="${align ?? pos ?? noneAlign}"${wrap === 'topBottom' ? gap : ''}`;
@@ -6238,7 +6244,7 @@ function frameGraphicStyle(img: ImageExport, index: number): string {
   }
   return (
     `<style:style style:name="ImgFr${index + 1}" style:family="graphic">` +
-    `<style:graphic-properties ${imageWrapProps(img.wrap, img.wrapOffsetCm, img.wrapAlign, img.wrapDist)}` +
+    `<style:graphic-properties ${imageWrapProps(img.wrap, img.wrapOffsetCm, img.wrapAlign, img.wrapDist, undefined, img.wrapSide)}` +
     ` style:number-wrapped-paragraphs="no-limit"` +
     ` style:horizontal-rel="paragraph-content"` +
     ` style:vertical-pos="${img.wrapOffsetYCm != null ? 'from-top' : 'top'}"${verticalRel(img)}/>` +
@@ -6673,7 +6679,7 @@ function textBoxGraphicStyle(box: TextBoxExport, index: number): string {
   // where a style-less as-char frame (an image) stands on it (probed).
   const wrap = box.wrap === 'inline'
     ? ' style:vertical-pos="top" style:vertical-rel="baseline"' + inlineMarginProps(box.wrapDist)
-    : ` ${imageWrapProps(box.wrap, box.wrapOffsetCm, box.wrapAlign, box.wrapDist, 'left')} style:number-wrapped-paragraphs="no-limit"`
+    : ` ${imageWrapProps(box.wrap, box.wrapOffsetCm, box.wrapAlign, box.wrapDist, 'left', box.wrapSide)} style:number-wrapped-paragraphs="no-limit"`
       // Spelled out either way: under the `Frame` parent an absent one reads as foreground.
       + (box.wrap === 'through' ? ` style:run-through="${box.inFront ? 'foreground' : 'background'}"` : '') +
       // A run-through x counts from the column, as on an image.

@@ -361,6 +361,7 @@ function paragraph(r: Rng, indents = true, top = false): N {
       // a gap beside a side wrap: the plain number older documents store, or all four
       // sides (picked without a draw, so the seeds stay the documents they were)
       if (img.wrap !== 'topBottom' && maybe(r, 0.3)) img.wrapDist = img.wrapOffset ? 0.5 : GAP4;
+      if (img.wrap !== 'topBottom' && maybe(geoRng, 0.3)) img.wrapSide = pick(geoRng, ['both', 'largest']);
       if (img.wrap === 'topBottom' && maybe(r, 0.3)) img.wrapOffsetY = 1.5;
     }
     pictureLook(img);
@@ -430,6 +431,7 @@ function textBox(r: Rng): N {
     attrs.wrap = pick(r, ['left', 'right', 'topBottom']);
     if (maybe(r, 0.5)) attrs.wrapOffset = pick(r, [1.5, 2.25]);
     if (attrs.wrap !== 'topBottom' && maybe(r, 0.3)) attrs.wrapDist = attrs.wrapOffset ? 0.5 : GAP4;
+    if (attrs.wrap !== 'topBottom' && maybe(geoRng, 0.3)) attrs.wrapSide = pick(geoRng, ['both', 'largest']);
     if (attrs.wrap === 'topBottom' && maybe(r, 0.3)) attrs.wrapOffsetY = 1.5;
   }
   const kids = Array.from({ length: int(r, 1, 2) }, () => paragraph(r));

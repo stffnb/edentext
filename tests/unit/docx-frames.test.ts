@@ -15,6 +15,7 @@ import { docxOf, roundTrips, W_NS } from '../docxFixture';
 import { EMPTY_HF_SET } from '../../src/lib/storage/headerFooter';
 import { open } from '../trackChangesCases';
 import { hasXmllint, validateDocx } from '../schemaValidate';
+import { droppedFrameAttrs } from '../../src/lib/editor/extensions/image';
 import { framePlacement } from '../../src/lib/editor/extensions/paragraphFrame';
 
 type N = any;
@@ -241,6 +242,38 @@ it('keeps a box growing with its text, or fixed, in header, footer and cell', as
   const saved = async (height: number) => read(importDocx(await buildDocx({ type: 'doc', content: [{ type: 'paragraph' }] } as N, undefined, 'portrait',
     { ...EMPTY_HF_SET, header: least(height), pageCount: 1 } as N)).header);
   expect([await saved(24), await saved(200)]).toEqual([[[false, false]], [[true, true]]]);
+});
+
+// The page draws text on one side of a frame; the file keeps the sides it names, with the
+// same gap on both, until the user picks a wrap.
+it('keeps the sides a file lets text take beside a frame', async () => {
+  const png = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNwaDgAAAKEAYEml6crAAAAAElFTkSuQmCC'), (c) => c.charCodeAt(0));
+  const ext = '<a:off x="0" y="0"/><a:ext cx="1800000" cy="360000"/>';
+  const shape = '<a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:wsp><wps:cNvSpPr txBox="1"/><wps:spPr><a:xfrm>' + ext
+    + '</a:xfrm><a:prstGeom prst="rect"/></wps:spPr><wps:txbx><w:txbxContent><w:p><w:r><w:t>text</w:t></w:r></w:p></w:txbxContent></wps:txbx><wps:bodyPr/></wps:wsp></a:graphicData>';
+  const pic = '<a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">'
+    + `<pic:blipFill><a:blip r:embed="rIdImg"/></pic:blipFill><pic:spPr><a:xfrm>${ext}</a:xfrm></pic:spPr></pic:pic></a:graphicData>`;
+  const anchor = (wrap: string, graphic: string) => '<w:p><w:r><w:drawing><wp:anchor distL="72000" distR="72000" allowOverlap="1"><wp:positionH relativeFrom="margin"><wp:posOffset>900000</wp:posOffset></wp:positionH>'
+    + `<wp:positionV relativeFrom="paragraph"><wp:posOffset>0</wp:posOffset></wp:positionV><wp:extent cx="1800000" cy="360000"/>${wrap}<wp:docPr id="1" name="F"/>`
+    + `<a:graphic>${graphic}</a:graphic></wp:anchor></w:drawing></w:r></w:p>`;
+  const vml = '<w:p><w:r><w:pict><v:rect style="position:absolute;margin-left:72pt;width:144pt;height:36pt" fillcolor="red"><w10:wrap xmlns:w10="urn:schemas-microsoft-com:office:word" type="square" side="largest"/></v:rect></w:pict></w:r></w:p>';
+  const body = [['Square', 'bothSides'], ['Tight', 'largest'], ['Through', 'right'], ['Tight', 'left']]
+    .flatMap(([kind, side]) => [shape, pic].map((g) => anchor(`<wp:wrap${kind} wrapText="${side}"/>`, g))).join('') + vml;
+  const files = { 'word/_rels/document.xml.rels': rels(['rIdImg', 'image', 'media/image1.png']), 'word/media/image1.png': png };
+  const doc = getSchema(extensions).nodeFromJSON(importDocx(docxOf(body, { files })).content).toJSON();
+  const frames = (d: N) => ['textBox', 'image'].map((type) => collect(d, type).map((n) => [n.attrs.wrap, n.attrs.wrapSide ?? null]));
+  const sides = [['left', 'both'], ['left', 'largest'], ['left', null], ['right', null]];
+  const want = [[...sides, ['left', 'largest']], sides];
+  expect(frames(doc)).toEqual(want);
+  const [docx, odt] = await Promise.all([buildDocx(doc), buildOdt(doc)]);
+  expect(frames(importDocx(docx).content)).toEqual(want);
+  expect(frames(importOdt(odt).content)).toEqual(want);
+  const xml = strFromU8(unzipSync(docx)['word/document.xml']);
+  expect(xml.match(/wrapText="\w+"/g)?.map((m) => m.slice(10, -1))).toEqual(['bothSides', 'bothSides', 'largest', 'largest', 'right', 'right', 'left', 'left', 'largest']);
+  expect(xml.match(/<wp:anchor[^>]*distL="72000" distR="72000"/g)).toHaveLength(8);
+  const odf = strFromU8(unzipSync(odt)['content.xml']);
+  expect([...odf.matchAll(/style:wrap="(\w+)"/g)].map((m) => m[1]).sort()).toEqual(['biggest', 'biggest', 'biggest', 'left', 'left', 'parallel', 'parallel', 'right', 'right']);
+  expect(droppedFrameAttrs('left', false, 'left')).toMatchObject({ wrapSide: null });
 });
 
 // An embedded OLE object (spreadsheet, drawing, old equation) keeps its preview picture at its

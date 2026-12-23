@@ -739,7 +739,7 @@ function pictureCss(css: string, state: Editor['state']): Record<string, unknown
 function captionFrame(ctx: TurnContext, pos: number, text: string): number {
   const { schema, doc } = ctx.editor.state;
   const pic = doc.nodeAt(pos)!;
-  const keep = ['width', 'wrap', 'wrapOffset', 'wrapOffsetY', 'wrapFromPage', 'wrapFromBody', 'wrapDist', 'anchorPage', 'zIndex', 'inFront'] as const;
+  const keep = ['width', 'wrap', 'wrapOffset', 'wrapOffsetY', 'wrapFromPage', 'wrapFromBody', 'wrapSide', 'wrapDist', 'anchorPage', 'zIndex', 'inFront'] as const;
   const boxAttrs: Record<string, unknown> = { fillColor: null, strokeColor: null, paddingCm: 0 };
   for (const k of keep) boxAttrs[k] = pic.attrs[k];
   if (boxAttrs.wrap === 'inline') boxAttrs.wrap = 'topBottom';

@@ -8,7 +8,7 @@ export type FrameJson = { type?: string; attrs?: Record<string, unknown>; conten
 
 // What places a frame in the text: a member has the group's instead.
 export const FRAME_PLACEMENT = ['wrap', 'wrapOffset', 'wrapOffsetY', 'wrapFromPage', 'wrapFromBody', 'wrapFromCarrier', 'wrapAlign',
-  'wrapDist', 'anchorPage', 'vAlign'] as const;
+  'wrapSide', 'wrapDist', 'anchorPage', 'vAlign'] as const;
 
 // A see-through picture, standing in for a group's box where a format or path has no group.
 export const CLEAR_PICTURE = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR42mNgAAIAAAUAAen63NgAAAAASUVORK5CYII=';

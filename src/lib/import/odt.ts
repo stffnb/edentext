@@ -463,6 +463,8 @@ function applyFrameRotationAndWrap(el: Element, attrs: Record<string, unknown>, 
   if (anchor || wrapVal) {
     attrs.wrap = wrapModeFromOdf(wrapVal, gp['style:horizontal-pos']);
     if (wrapVal === 'dynamic' && !dynamicWrapRoom(el, gp, contentCm, heights?.wrapSmall)) attrs.wrap = 'topBottom';
+    const sides = wrapVal === 'parallel' ? 'both' : wrapVal === 'biggest' ? 'largest' : wrapVal === 'dynamic' ? 'dynamic' : null;
+    if (sides && attrs.wrap !== 'topBottom') attrs.wrapSide = sides;
   }
   // "background" sits behind the text, "foreground" in front (frameGraphicProps).
   if (attrs.wrap === 'through' && gp['style:run-through'] === 'foreground') attrs.inFront = true;
@@ -956,7 +958,7 @@ export function unnestBoxes(blocks: Node[], ctx: { warnings: Set<string> }): Nod
 }
 
 const PLACEMENT_ATTRS = ['wrap', 'wrapOffset', 'wrapOffsetY', 'wrapFromPage', 'wrapFromBody', 'wrapFromCarrier', 'wrapAlign',
-  'wrapDist', 'inFront', 'anchorPage', 'vAlign', 'zIndex'];
+  'wrapSide', 'wrapDist', 'inFront', 'anchorPage', 'vAlign', 'zIndex'];
 
 // The room a box takes from the text, as a see-through picture placed like it: its box
 // in the line, or what the text wraps around. One the text runs through takes none.

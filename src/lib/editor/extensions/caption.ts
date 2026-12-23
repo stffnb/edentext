@@ -261,7 +261,7 @@ function frameSpanCm(view: EditorView, block: PMNode, blockPos: number): { left:
 }
 
 // The frame attrs a floating picture hands to the box that frames it with its caption.
-const FRAME_KEYS = ['wrap', 'wrapOffset', 'wrapOffsetY', 'wrapDist', 'wrapAlign', 'inFront', 'zIndex', 'wrapFromPage', 'wrapFromBody'] as const;
+const FRAME_KEYS = ['wrap', 'wrapOffset', 'wrapOffsetY', 'wrapSide', 'wrapDist', 'wrapAlign', 'inFront', 'zIndex', 'wrapFromPage', 'wrapFromBody'] as const;
 
 // A selected floating picture and its caption go into one borderless box that takes the
 // picture's place and wrap, as LibreOffice frames a figure (Word puts the caption in a box
