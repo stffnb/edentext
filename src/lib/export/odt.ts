@@ -7624,7 +7624,7 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
   zoneXml = cut.xml;
   const docZoneXml = Object.fromEntries(HF_ZONE_KEYS.map((key) =>
     [key, docZones[key] ? zoneXmlOf(hf?.[key], key.startsWith('header') ? 'header' : 'footer') : null])) as Record<HfZoneKey, string | null>;
-  const withHf = applyHfPostProcess(cut.bytes, margins, docZoneXml, headerDist, footerDist, hf?.sections?.[0]?.frames ?? null, hf?.sections?.[0]?.framesFirst ?? null);
+  const withHf = applyHfPostProcess(cut.bytes, margins, docZoneXml, headerDist, footerDist, hf?.sections?.[0]?.frames ?? null, hf?.sections?.[0]?.framesFirst ?? null, headerGapCm(hf), headerGapCm(hf, true));
   // Sections past the first get their own master page, which is where ODF keeps a
   // section's header/footer; the SEC-marked block points at it. The page decor goes
   // into every master's header after that, so the section pages show it too.
@@ -7799,7 +7799,7 @@ function applySpacingModel(odtBytes: Uint8Array, model: SpacingModel, atPageStar
 // body-facing edge, which keeps a header at its distance; a footer stands on its distance,
 // as the editor draws it, only as a dynamic gap the size of the band (probed).
 // A framed area (HfFrame) keeps its gap as the spacing LibreOffice puts outside it.
-function hfBandProps(kind: 'header' | 'footer', minH: number, frame: HfFrame | null = null): string {
+function hfBandProps(kind: 'header' | 'footer', minH: number, frame: HfFrame | null = null, headerGap = 0): string {
   if (frame) {
     const b = frame.border;
     const p = frame.padding;
@@ -7811,14 +7811,28 @@ function hfBandProps(kind: 'header' | 'footer', minH: number, frame: HfFrame | n
       (frame.background ? ` fo:background-color="${frame.background}"/>` : '/>');
   }
   return kind === 'header'
-    ? `<style:header-footer-properties fo:min-height="${minH}cm" fo:margin-bottom="0cm" style:dynamic-spacing="false"/>`
+    ? `<style:header-footer-properties fo:min-height="${minH}cm" fo:margin-bottom="${headerGap}cm" style:dynamic-spacing="false"/>`
     : `<style:header-footer-properties fo:min-height="${minH}cm" fo:margin-top="${minH}cm" style:dynamic-spacing="true"/>`;
+}
+
+// The space (cm) under a header's last paragraph, which LibreOffice ignores there and takes
+// from the area's gap. One layout serves every variant: the running header's counts, page
+// one's where only that page has one or a layout of its own (`first`).
+function headerGapCm(set: Partial<HfSet> | null | undefined, first = false): number {
+  const filled = (doc: HfDoc | undefined) => (doc && !hfIsEmpty(doc) ? doc : null);
+  const own = set?.differentFirstPage ? filled(set.headerFirst) : null;
+  const doc = first && set?.differentFirstPage ? own : filled(set?.header) ?? own ?? (set?.differentOddEven ? filled(set.headerEven) : null);
+  const last = doc?.content?.at(-1) as TiptapNode | undefined;
+  if (last?.type !== 'paragraph' && last?.type !== 'heading') return 0;
+  const style = last.attrs?.styleName ?? (last.type === 'heading' ? `Heading ${last.attrs?.level ?? 1}` : null);
+  const pt = Number(last.attrs?.spaceAfter ?? (style ? resolveStyle(exportSheet, String(style)).para.spaceAfter : 0) ?? 0);
+  return Math.round(Math.max(0, (pt * 2.54) / 72) * 1000) / 1000;
 }
 
 // Header/footer post-processing on styles.xml: section 1's zones replace the sentinel
 // paragraphs odf-kit wrote (variants go in beside them), and the geometry is rewritten
 // to ODF's own mapping (page margin = HF distance, min-height fills up to the body margin).
-function applyHfPostProcess(odtBytes: Uint8Array, margins: PageMargins, zones: Record<HfZoneKey, string | null>, headerDist: number, footerDist: number, frames: HfFrames | null = null, framesFirst: HfFrames | null = null): Uint8Array {
+function applyHfPostProcess(odtBytes: Uint8Array, margins: PageMargins, zones: Record<HfZoneKey, string | null>, headerDist: number, footerDist: number, frames: HfFrames | null = null, framesFirst: HfFrames | null = null, gap = 0, gapFirst = gap): Uint8Array {
   if (!Object.values(zones).some((z) => z != null)) return odtBytes;
   const files = unzipSync(odtBytes);
   const stylesBytes = files['styles.xml'];
@@ -7832,7 +7846,7 @@ function applyHfPostProcess(odtBytes: Uint8Array, margins: PageMargins, zones: R
     const minH = round3(Math.max(0.2, bodyMarginCm - distCm));
     styles = styles.replace(
       new RegExp(`<style:${kind}-style>[\\s\\S]*?</style:${kind}-style>`),
-      `<style:${kind}-style>${hfBandProps(kind, minH, frames?.[kind] ?? null)}</style:${kind}-style>`,
+      `<style:${kind}-style>${hfBandProps(kind, minH, frames?.[kind] ?? null, gap)}</style:${kind}-style>`,
     );
   };
   if (zones.header != null) band('header', margins.top, headerDist);
@@ -7855,7 +7869,7 @@ function applyHfPostProcess(odtBytes: Uint8Array, margins: PageMargins, zones: R
   injectVariant('header', 'left', zones.headerEven);
   injectVariant('footer', 'first', zones.footerFirst);
   injectVariant('footer', 'left', zones.footerEven);
-  if (framesFirst) styles = splitFirstPageMaster(styles, framesFirst);
+  if (framesFirst) styles = splitFirstPageMaster(styles, framesFirst, gapFirst);
 
   files['styles.xml'] = strToU8(styles);
   return rezipOdt(files);
@@ -7864,7 +7878,7 @@ function applyHfPostProcess(odtBytes: Uint8Array, margins: PageMargins, zones: R
 // Page one framed otherwise than the rest, or alone with or without the border: the Standard master governs it alone, on a layout
 // of its own, and hands over to a copy for the rest (LibreOffice's title-page idiom). Page
 // one is a right page, so it shows its first-page zones, else the running ones.
-function splitFirstPageMaster(styles: string, framesFirst: HfFrames | null): string {
+function splitFirstPageMaster(styles: string, framesFirst: HfFrames | null, gap = 0): string {
   const master = /<style:master-page style:name="Standard"[^>]*?(?:\/>|>[\s\S]*?<\/style:master-page>)/.exec(styles)?.[0];
   const layout = master && /style:page-layout-name="([^"]*)"/.exec(master)?.[1];
   const layoutXml = layout && new RegExp(`<style:page-layout\\b[^>]*style:name="${layout}"[\\s\\S]*?</style:page-layout>`).exec(styles)?.[0];
@@ -7887,7 +7901,7 @@ function splitFirstPageMaster(styles: string, framesFirst: HfFrames | null): str
     /<style:(header|footer)-style>\s*<style:header-footer-properties\b([^>]*?)\/>\s*<\/style:\1-style>/g,
     (m, kind: 'header' | 'footer', attrs: string) => {
       const minH = Number(/fo:min-height="([\d.]+)cm"/.exec(attrs)?.[1] ?? NaN);
-      return Number.isFinite(minH) ? `<style:${kind}-style>${hfBandProps(kind, minH, framesFirst[kind] ?? null)}</style:${kind}-style>` : m;
+      return Number.isFinite(minH) ? `<style:${kind}-style>${hfBandProps(kind, minH, framesFirst[kind] ?? null, gap)}</style:${kind}-style>` : m;
     });
   return styles.replace(layoutXml, () => layoutXml + firstLayout).replace(master, () => first + rest);
 }
@@ -8219,7 +8233,7 @@ function applySectionMasterPages(odtBytes: Uint8Array, sets: HfSet[], zoneXmlOf:
     const { border: shown, rtl } = lookOf(index > 0 ? set : null, docLook);
     const border = borderOn(shown, !!side || first) ? shown : null;
     const own = index > 0 && (set.border != null || rtl !== docLook.rtl || !!shown?.pages);
-    const sameZones = has.header === docZones.header && has.footer === docZones.footer && !distances
+    const sameZones = has.header === docZones.header && has.footer === docZones.footer && !distances && headerGapCm(set) === headerGapCm(sets[0])
       && JSON.stringify(frames ?? null) === JSON.stringify(sets[0]?.frames ?? null);
     if ((!m && !paper && !numFormat && sameZones && !own && !side && !first) || !layoutXml) return layout;
     const body = m ?? margins;
@@ -8234,7 +8248,7 @@ function applySectionMasterPages(odtBytes: Uint8Array, sets: HfSet[], zoneXmlOf:
     const bottom = band('footer', 'bottom');
     const bandXml = (kind: 'header' | 'footer', minH: number | null) => (minH == null
       ? `<style:${kind}-style/>`
-      : `<style:${kind}-style>${hfBandProps(kind, round3(minH), frames?.[kind] ?? null)}</style:${kind}-style>`);
+      : `<style:${kind}-style>${hfBandProps(kind, round3(minH), frames?.[kind] ?? null, headerGapCm(set, first))}</style:${kind}-style>`);
     const name = `${layout}Sec${index + 1}${side ? side[0] : ''}${first ? 'f' : ''}`;
     // The usage is the section's own: mirrored or not, whatever the document's layout says.
     const usage = side ?? (body.mirrored ? 'mirrored' : null);

@@ -83,7 +83,7 @@ right-to-left pages, running fields, and page-number formats travel with their a
 layout or master. A first page with its own margins, distances or area frames gets a one-page
 master on its own layout, handing over by `style:next-style-name` (LibreOffice's title page;
 section 1 splits Standard). DOCX has no first-page margins: `w:titlePg` switches zones only, and
-LibreOffice splits such a page into a section of its own, which needs the layout's page end.
+LibreOffice splits such a page into a section of its own, which needs the layout's page end. The space under a header's last paragraph goes out as the area's `fo:margin-bottom` (LibreOffice ignores the paragraph's own there), the running header's for all variants of a layout.
 
 ## DOCX post-pack
 
