@@ -1469,6 +1469,9 @@ const TEXT_CSS = `/* generateHTML drops TipTap's .tableWrapper; mirror its (zero
 .paper .tiptap > [data-page-break-before], .paper .tiptap li > [data-page-break-before]:not(td *, th *, .columns-node *, [data-textbox] *),
 .paper .tiptap > .columns-node:has(> [data-page-break-before='page']:first-child) { break-before: page; }
 .paper .tiptap > :is([data-page-break-before], .columns-node):first-child { break-before: auto; }
+/* A heading, and any block set to, keeps with the next one. */
+.paper .tiptap :is(h1, h2, h3, h4, h5, [data-keep-next="true"]):not([data-keep-next="false"], td *, th *, .columns-node *, [data-textbox] *) { break-after: avoid; }
+.paper .tiptap table:is([data-keep-rows="true"], [data-keep-next="true"]) { break-inside: avoid; }
 /* The line under or through a recorded change, which its decoration draws in the editor. */
 .paper:not([data-plain-markup]) .tiptap .pm-insertion { text-decoration: underline; }
 .paper:not([data-plain-markup]) .tiptap .pm-deletion { text-decoration: line-through; }

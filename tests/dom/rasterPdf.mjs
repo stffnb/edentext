@@ -610,7 +610,9 @@ export async function checkVectorBreaks({ page: tab, check }) {
     localStorage.clear();
     localStorage.setItem('edentext-doc', JSON.stringify({ type: 'doc', content: [para('open', page), para('own', page),
       columns(para('columns', page), para('second', page)), { type: 'bulletList', content: [item(para('item')), item(para('later item', page))] },
-      { type: 'table', content: [{ type: 'tableRow', content: [cell(para('cell', page))] }] }] }));
+      { type: 'table', attrs: { keepNext: true }, content: [{ type: 'tableRow', content: [cell(para('cell', page))] }] },
+      { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: 'heading' }] }, para('kept', { keepNext: true }),
+      { type: 'heading', attrs: { level: 2, keepNext: false }, content: [{ type: 'text', text: 'loose' }] }, para('end')] }));
   });
   await tab.reload({ waitUntil: 'load' });
   await tab.waitForSelector('.tiptap');
@@ -622,8 +624,11 @@ export async function checkVectorBreaks({ page: tab, check }) {
     doc.open(); doc.write(html); doc.close();
     const looks = (e) => frame.contentWindow.getComputedStyle(e);
     const breaks = [...doc.querySelectorAll('.tiptap :is(p, .columns-node)')].filter((e) => looks(e).breakBefore === 'page').map((e) => (e.matches('p') ? e : e.querySelector('p')).textContent);
+    const keeps = [...doc.querySelectorAll('.tiptap :is(p, h2, table)')].filter((e) => looks(e).breakAfter === 'avoid').map((e) => e.textContent);
+    const whole = looks(doc.querySelector('.tiptap table')).breakInside;
     frame.remove();
-    return { breaks };
+    return { breaks, keeps, whole };
   }, html);
   check(sheets === 4 && [...new Set(got.breaks)].join() === 'own,columns,later item', `the vector PDF starts a page where the page does, in columns and lists too (${JSON.stringify({ sheets, ...got })})`);
+  check(got.keeps.join() === 'cell,heading,kept' && got.whole === 'avoid', `a heading and a block set to keep with the next do so in the vector PDF (${JSON.stringify(got)})`);
 }
