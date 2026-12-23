@@ -331,7 +331,8 @@ describe.each([
 ] as const)('watermarks stay on their pages through %s', (_name, build, read) => {
   const text = (s: string) => ({ watermark: { text: s, font: 'Liberation Sans', color: '#c0c0c0', angle: 45, transparency: 50 } });
   const picture = { picture: { src: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', widthPt: 100, heightPt: 50, scale: 100, washout: true } };
-  const A = text('DRAFT'), B = text('SECRET'), none = null;
+  // The second names a size, the first takes the one it has by itself.
+  const A = text('DRAFT'), B = { watermark: { ...text('SECRET').watermark, widthPt: 300, heightPt: 60 } }, none = null;
   const h = zone(p(t('Head')));
   const first = { differentFirstPage: true }, even = { differentOddEven: true };
   // Two sections: what each shows, its header and what tells its pages apart.
@@ -352,7 +353,7 @@ describe.each([
     const shown = () => [0, 1].flatMap((i) => (['default', 'first', 'even'] as const).map((kind) =>
       markOf((i ? r.hfSections![1].marks : null) ?? documentMarks(r.decor), kind, r.hfSections![i])));
     const want = [[one, setOne], [two, setTwo]].flatMap(([m, s]) => (['default', 'first', 'even'] as const).map((kind) => markOf(m as N, kind, s as HfSet)));
-    const plain = (marks: N[]) => marks.map((m) => m?.watermark?.text ?? (m?.picture ? 'picture' : null));
+    const plain = (marks: N[]) => marks.map((m) => (m?.watermark ? [m.watermark.text, Math.round(m.watermark.widthPt ?? 0), Math.round(m.watermark.heightPt ?? 0)].join(' ') : null) ?? (m?.picture ? 'picture' : null));
     expect(plain(shown())).toEqual(plain(want));
     r = await read(await save(r.content, r.decor, r.hfSections!));
     expect(plain(shown())).toEqual(plain(want));

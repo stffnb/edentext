@@ -61,6 +61,9 @@ export type Watermark = {
   angle: number;
   /** Percent; 0 is opaque. */
   transparency: number;
+  /** The size a file gives it, before it is turned; without one it is as wide as the text area. */
+  widthPt?: number;
+  heightPt?: number;
 };
 
 // Word's picture watermark (Design ▸ Watermark ▸ Picture): centred on the text area behind
@@ -100,10 +103,24 @@ export function pictureMarkSize(p: PictureMark, areaW: number, areaH: number): {
 // The watermark's aspect ratio, measured off LibreOffice's own shape.
 const WATERMARK_RATIO = 4.487;
 
-/** A text watermark's size (px) before it is turned: as wide as its page's text area. */
-export function watermarkSize(page: { width: number }, m: PageMargins): { w: number; h: number } {
-  const w = page.width - cmToPx(m.left) - cmToPx(m.right);
-  return { w, h: w / WATERMARK_RATIO };
+/** A text watermark's size (pt) before it is turned, on a text area `areaW` pt wide. */
+export function watermarkSize(m: Watermark, areaW: number): { w: number; h: number } {
+  return m.widthPt && m.heightPt ? { w: m.widthPt, h: m.heightPt } : { w: areaW, h: areaW / WATERMARK_RATIO };
+}
+
+/** The size a file gives a text watermark, nothing where it is the one it has by itself. */
+export function ownWatermarkSize(widthPt: number, heightPt: number, textWidthsPt: number[]): Pick<Watermark, 'widthPt' | 'heightPt'> {
+  if (!(widthPt > 0) || !(heightPt > 0)) return {};
+  const auto = Math.abs(widthPt / WATERMARK_RATIO - heightPt) < 0.3 && textWidthsPt.some((w) => Math.abs(w - widthPt) < 0.3);
+  return auto ? {} : { widthPt, heightPt };
+}
+
+/** Where a text watermark stands on its page (px), as the picture one: centred on the text area. */
+export function watermarkBox(m: Watermark, page: { width: number; height: number }, margins: PageMargins, swap: boolean) {
+  const left = cmToPx(swap ? margins.right : margins.left), right = cmToPx(swap ? margins.left : margins.right);
+  const top = cmToPx(margins.top), aw = page.width - left - right, ah = page.height - top - cmToPx(margins.bottom);
+  const pt = watermarkSize(m, aw * 0.75), w = pt.w / 0.75, h = pt.h / 0.75;
+  return { left: left + (aw - w) / 2, top: top + (ah - h) / 2, w, h };
 }
 
 /** Where a picture watermark stands on its page (px): centred on the text area, as Word sets
@@ -157,6 +174,7 @@ function readWatermark(raw: unknown): Watermark | null {
     color: hex(w.color, DEFAULT_WATERMARK.color)!,
     angle: clamp(Number(w.angle) || 0, -180, 180),
     transparency: clamp(Number(w.transparency) || 0, 0, 100),
+    ...(Number(w.widthPt) > 0 && Number(w.heightPt) > 0 ? { widthPt: clamp(Number(w.widthPt), 1, 5000), heightPt: clamp(Number(w.heightPt), 1, 5000) } : {}),
   };
 }
 

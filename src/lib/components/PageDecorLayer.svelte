@@ -2,7 +2,7 @@
 
 <script lang="ts">
   import { type PageMargins } from '../storage/pageMargins';
-  import { borderLinePt, borderRing, pictureMarkBox, watermarkSize, type PageBorder, type PageMark, type ZoneEdges } from '../storage/pageDecor';
+  import { borderLinePt, borderRing, pictureMarkBox, watermarkBox, type PageBorder, type PageMark, type ZoneEdges } from '../storage/pageDecor';
   import { IDB_SRC, shownSrc } from '../storage/imageStore';
   import { normalizeColor } from '../utils/color';
 
@@ -57,30 +57,32 @@
         style="top: {box.top + pic.top}px; left: {box.left + pic.left}px; width: {pic.w}px; height: {pic.h}px;" />
     {/if}
     {#if shown?.watermark}
-      {@const mark = watermarkSize(box, marginsAt(p))}
+      {@const m = marginsAt(p)}
+      {@const mark = watermarkBox(shown.watermark, box, m, m.mirrored === true && isLeft(p))}
       <div class="watermark" style="top: {box.top}px; left: {box.left}px; width: {box.width}px; height: {box.height}px;">
-        <!-- A fontwork shape stretches its text to the box rather than setting it at a
-             size, which is what textLength does here — the box is the text width, as
-             LibreOffice sizes its own watermark. -->
-        <svg
-          width={mark.w}
-          height={mark.h}
-          viewBox="0 0 {mark.w} {mark.h}"
-          style="transform: rotate({-shown.watermark.angle}deg); opacity: {1 - shown.watermark.transparency / 100};"
-          aria-hidden="true"
-        >
-          <text
-            x="0"
-            y={mark.h / 2}
-            dominant-baseline="central"
-            textLength={mark.w}
-            lengthAdjust="spacingAndGlyphs"
-            font-family="{shown.watermark.font}, sans-serif"
-            font-size={mark.h}
-            font-weight="700"
-            fill={shown.watermark.color}
-          >{shown.watermark.text}</text>
-        </svg>
+        <div style="top: {mark.top}px; left: {mark.left}px;">
+          <!-- A fontwork shape stretches its text to the box rather than setting it at a
+               size, which is what textLength does here. -->
+          <svg
+            width={mark.w}
+            height={mark.h}
+            viewBox="0 0 {mark.w} {mark.h}"
+            style="transform: rotate({-shown.watermark.angle}deg); opacity: {1 - shown.watermark.transparency / 100};"
+            aria-hidden="true"
+          >
+            <text
+              x="0"
+              y={mark.h / 2}
+              dominant-baseline="central"
+              textLength={mark.w}
+              lengthAdjust="spacingAndGlyphs"
+              font-family="{shown.watermark.font}, sans-serif"
+              font-size={mark.h}
+              font-weight="700"
+              fill={shown.watermark.color}
+            >{shown.watermark.text}</text>
+          </svg>
+        </div>
       </div>
     {/if}
   {/each}
@@ -104,9 +106,6 @@
   .watermark {
     left: 0;
     right: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
     overflow: hidden;
   }
 
@@ -120,7 +119,12 @@
     filter: contrast(0.3) brightness(1.55);
   }
 
-    .watermark svg {
+  .watermark div {
+    position: absolute;
+    display: flex;
+  }
+
+  .watermark svg {
     overflow: visible;
   }
 </style>

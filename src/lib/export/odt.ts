@@ -23,7 +23,7 @@ import { isUserField, undeclaredConditionVars, userFieldAsForeign, userFieldDecl
 import { mergeFieldAsForeign } from '../editor/extensions/mergeField';
 import { EMPTY_DOC_PROPERTIES, customPropsOdf, keywordList, type DocProperties } from '../storage/docProperties';
 import { DEFAULT_PAGE_NUMBERING, type PageNumbering } from '../storage/pageNumbering';
-import { borderOn, EMPTY_PAGE_DECOR, pictureMarkSize, type PageBorder, type PageDecor, type PageMark, type PictureMark, type Watermark } from '../storage/pageDecor';
+import { borderOn, EMPTY_PAGE_DECOR, pictureMarkSize, watermarkSize, type PageBorder, type PageDecor, type PageMark, type PictureMark, type Watermark } from '../storage/pageDecor';
 import { documentMarks, markOf, type MarkKind } from '../storage/pageMarks';
 import { asPageFieldFormat, pageFieldNumber } from '../utils/pageFieldFormat';
 import { FOLD_MARK_MM, PUNCH_MARK_MM, MARK_START_MM, FOLD_MARK_LEN_MM, PUNCH_MARK_LEN_MM, FOLD_MARK_NAME } from '../storage/foldMarks';
@@ -4842,8 +4842,6 @@ const WATERMARK_GEOMETRY =
 // LibreOffice's own shape name; Word looks for exactly this one, so a round trip
 // through either keeps recognising the shape as a watermark rather than a drawing.
 const WATERMARK_NAME = 'PowerPlusWaterMarkObject';
-// The shape's aspect ratio, measured off LibreOffice's own output (17cm × 3.789cm).
-const WATERMARK_RATIO = 4.487;
 
 // The watermark shape plus its two automatic styles, spliced into the master page's
 // header — where both word processors keep it. A document without a header gets an
@@ -4855,8 +4853,8 @@ function applyWatermarkOdf(odtBytes: Uint8Array, wm: Watermark | null | undefine
   if (!stylesBytes) return odtBytes;
   const styles = strFromU8(stylesBytes);
   const round3 = (v: number) => Math.round(v * 1000) / 1000;
-  const widthCm = Math.max(1, lengthOfPageLayout(styles) );
-  const heightCm = round3(widthCm / WATERMARK_RATIO);
+  const size = watermarkSize(wm, (Math.max(1, lengthOfPageLayout(styles)) * 72) / 2.54);
+  const widthCm = (size.w * 2.54) / 72, heightCm = round3((size.h * 2.54) / 72);
   const opacity = `${round3(100 - wm.transparency)}%`;
   const minted =
     `<style:style style:name="Wmk${nth}" style:family="graphic"><style:graphic-properties` +

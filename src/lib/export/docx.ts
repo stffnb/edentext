@@ -90,7 +90,7 @@ import { NEST_CLOSE, NEST_OPEN, NEST_SEP, isUserField, undeclaredConditionVars, 
 import { mergeFieldAsForeign } from '../editor/extensions/mergeField';
 import { EMPTY_DOC_PROPERTIES, customPropsDocx, type DocProperties } from '../storage/docProperties';
 import { DEFAULT_PAGE_NUMBERING, type PageNumbering } from '../storage/pageNumbering';
-import { EMPTY_PAGE_DECOR, isEmptyPageDecor, pictureMarkSize, type MarkSet, type PageBorder, type PageDecor, type PageMark, type PictureMark, type Watermark } from '../storage/pageDecor';
+import { EMPTY_PAGE_DECOR, isEmptyPageDecor, pictureMarkSize, watermarkSize, type MarkSet, type PageBorder, type PageDecor, type PageMark, type PictureMark, type Watermark } from '../storage/pageDecor';
 import { documentMarks, hasMark, markOf, withDocumentMarks, type MarkKind } from '../storage/pageMarks';
 import { asPageFieldFormat, pageFieldInstr, pageFieldNumber } from '../utils/pageFieldFormat';
 import { FOLD_MARK_MM, PUNCH_MARK_MM, MARK_START_MM, FOLD_MARK_LEN_MM, PUNCH_MARK_LEN_MM, FOLD_MARK_NAME } from '../storage/foldMarks';
@@ -4237,8 +4237,6 @@ function applyFoldMarksDocx(bytes: Uint8Array, on: boolean, pageWidthMm: number)
 }
 
 const WATERMARK_NAME = 'PowerPlusWaterMarkObject';
-// The shape's aspect ratio, measured off LibreOffice's own watermark.
-const WATERMARK_RATIO = 4.487;
 
 // Word has the `_x0000_t136` WordArt preset built in; LibreOffice resolves the shape's
 // type only when the definition travels with it (probed: without this the watermark is
@@ -4259,8 +4257,7 @@ const WATERMARK_SHAPETYPE =
 // Word's WordArt shape for a watermark: the `_x0000_t136` preset, positioned relative to
 // the margins and centred, which is what makes it sit behind the whole page.
 function watermarkVml(wm: Watermark, widthPt: number, heightPt: number): string {
-  const w = Math.round(widthPt * 10) / 10;
-  const h = Math.round((widthPt / WATERMARK_RATIO) * 10) / 10;
+  const size = watermarkSize(wm, widthPt), w = Math.round(size.w * 10) / 10, h = Math.round(size.h * 10) / 10;
   // VML counts rotation clockwise, the dialog counter-clockwise.
   const rotation = ((-wm.angle % 360) + 360) % 360;
   const opacity = Math.round((1 - wm.transparency / 100) * 100) / 100;

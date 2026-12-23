@@ -4,7 +4,7 @@
 // page margin, but not a margin box: the top left corner one holds a picture of the whole
 // page, behind the text and also with background printing off.
 
-import { borderLinePt, borderOn, borderRing, pictureMarkBox, watermarkSize, type PageBorder, type PictureMark, type Watermark, type ZoneEdges } from '../storage/pageDecor';
+import { borderLinePt, borderOn, borderRing, pictureMarkBox, watermarkBox, type PageBorder, type PictureMark, type Watermark, type ZoneEdges } from '../storage/pageDecor';
 import type { HfDistances } from '../storage/headerFooter';
 import { IDB_SRC, shownSrc } from '../storage/imageStore';
 import { cmToPx, type PageMargins } from '../storage/pageMargins';
@@ -38,7 +38,7 @@ function markSvg(look: PageLook, swap: boolean): string {
   }
   const m = look.watermark;
   if (!m) return '';
-  const { w, h } = watermarkSize(page, look.margins), x = page.width / 2, y = page.height / 2;
+  const { left, top, w, h } = watermarkBox(m, page, look.margins, swap), x = left + w / 2, y = top + h / 2;
   return `<text x="${x - w / 2}" y="${y}" transform="rotate(${-m.angle} ${x} ${y})" dominant-baseline="central" textLength="${w}" lengthAdjust="spacingAndGlyphs"`
     + ` font-family="${attr(m.font)}, sans-serif" font-size="${h}" font-weight="700" fill="${m.color}" opacity="${1 - m.transparency / 100}">${esc(m.text)}</text>`;
 }

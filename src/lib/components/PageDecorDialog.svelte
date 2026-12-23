@@ -63,8 +63,10 @@
   function setMark(next: PageMark | null) {
     ({ decor, sections } = changeMark($state.snapshot(decor) as PageDecor, $state.snapshot(sections) as HfSet[], next));
   }
+  // One changed here takes the size it has by itself, not the one its file gave it.
   function patchWatermark(next: Partial<Watermark>) {
-    setMark({ watermark: { ...(mark?.watermark ?? DEFAULT_WATERMARK), ...next } });
+    const { widthPt: _w, heightPt: _h, ...was } = mark?.watermark ?? DEFAULT_WATERMARK;
+    setMark({ watermark: { ...was, ...next } });
   }
 
   // A page has one watermark: a picture replaces the text one and the other way round.

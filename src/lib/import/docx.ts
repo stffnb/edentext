@@ -83,7 +83,7 @@ import type { CrossRefFormat } from '../editor/extensions/crossReference';
 import type { IndexKind, TocEntry } from '../editor/extensions/tableOfContents';
 import { cleanIndexEntry, parseIndexPages } from '../editor/extensions/indexEntry';
 import { bibTypeFromDocx, DOCX_BIB_FIELD, type BibSource } from '../editor/extensions/bibliographyEntry';
-import { normalizePageDecor, readBorder, readMark, type MarkSet, type PageBorder, type PageDecor, type PageMark } from '../storage/pageDecor';
+import { normalizePageDecor, ownWatermarkSize, readBorder, readMark, type MarkSet, type PageBorder, type PageDecor, type PageMark } from '../storage/pageDecor';
 import { readMarks, withDocumentMarks } from '../storage/pageMarks';
 import { ownLook, type Look, type OwnLook } from '../storage/sectionLook';
 import { DEFAULT_LINE_NUMBERING, normalizeLineNumbering, type LineNumbering } from '../storage/lineNumbering';
@@ -6152,6 +6152,10 @@ function laterLook(look: Look, doc: Look): OwnLook {
 // part, read at 100 % of the size it was drawn at (the shape's style).
 const PICTURE_MARK_NAME = 'WordPictureWatermark';
 const VML_UNIT_PT: Record<string, number> = { pt: 1, in: 72, cm: 72 / 2.54, mm: 72 / 25.4, px: 0.75 };
+function vmlStylePt(style: string, key: string): number {
+  const m = new RegExp(`(?:^|;)\\s*${key}:\\s*([\\d.]+)(pt|in|cm|mm|px)?`).exec(style);
+  return m ? parseFloat(m[1]) * (VML_UNIT_PT[m[2] ?? 'pt'] ?? 1) : 0;
+}
 function docxPictureMark(files: Record<string, Uint8Array>, path: string, converted: ConvertedImages): unknown {
   const xml = strFromU8(files[path]);
   const i = xml.indexOf(`id="${PICTURE_MARK_NAME}`);
@@ -6163,10 +6167,7 @@ function docxPictureMark(files: Record<string, Uint8Array>, path: string, conver
   const target = rel ? /\bTarget="([^"]+)"/.exec(rel)?.[1] : null;
   const media = target ? (target.startsWith('/') ? target.slice(1) : `word/${target}`) : null;
   const style = /\bstyle="([^"]*)"/.exec(shape)?.[1] ?? '';
-  const pt = (key: string) => {
-    const m = new RegExp(`(?:^|;)\\s*${key}:\\s*([\\d.]+)(pt|in|cm|mm|px)?`).exec(style);
-    return m ? parseFloat(m[1]) * (VML_UNIT_PT[m[2] ?? 'pt'] ?? 1) : 0;
-  };
+  const pt = (key: string) => vmlStylePt(style, key);
   // A metafile shows decoded, or as a placeholder, and keeps its own bytes for the save.
   const original = media ? keptPictureOf(files[media], media) : null;
   const src = (media && (converted.get(media) ?? (files[media] && imageDataUrl(files[media], media))))
@@ -6189,9 +6190,10 @@ function sectionMarks(sectPrs: (Element | null)[], ctx: Ctx, files: Record<strin
   const markAt = (kind: string): PageMark | null => {
     const path = parts[kind];
     if (!path || !files[path]) return null;
-    if (!read.has(path)) read.set(path, readMark({ watermark: docxWatermark(files, path), picture: docxPictureMark(files, path, converted) }));
+    if (!read.has(path)) read.set(path, readMark({ watermark: docxWatermark(files, path, widths), picture: docxPictureMark(files, path, converted) }));
     return read.get(path)!;
   };
+  const widths = sectPrs.map((sect) => (sectionContentWidthCm(sect) * 72) / 2.54);
   return sectPrs.map((sect) => {
     for (const ref of sect ? fcAll(sect, 'headerReference') : []) {
       const target = ctx.rels.get(ref.getAttributeNS(R, 'id') ?? '')?.target;
@@ -6204,7 +6206,7 @@ function sectionMarks(sectPrs: (Element | null)[], ctx: Ctx, files: Record<strin
 
 // The VML shape Word and LibreOffice both name PowerPlusWaterMarkObject, in a
 // header part. Its text rides v:textpath, its angle the style's rotation.
-function docxWatermark(files: Record<string, Uint8Array>, path: string): unknown {
+function docxWatermark(files: Record<string, Uint8Array>, path: string, textWidthsPt: number[]): unknown {
   const xml = strFromU8(files[path]);
   const i = xml.indexOf(WATERMARK_NAME);
   if (i < 0) return null;
@@ -6212,6 +6214,7 @@ function docxWatermark(files: Record<string, Uint8Array>, path: string): unknown
   const text = /\bstring="([^"]*)"/.exec(shape)?.[1];
   if (!text) return null;
   const style = /<v:textpath[^>]*\bstyle="([^"]*)"/.exec(shape)?.[1] ?? '';
+  const own = /^[^>]*?\bstyle="([^"]*)"/.exec(shape)?.[1] ?? '';
   const rotation = Number(/rotation:\s*(-?[\d.]+)/.exec(shape)?.[1] ?? '0');
   const opacity = Number(/<v:fill[^>]*\bopacity="([\d.]+)"/.exec(shape)?.[1] ?? '1');
   return {
@@ -6221,6 +6224,7 @@ function docxWatermark(files: Record<string, Uint8Array>, path: string): unknown
     // VML counts clockwise, the editor (and ODF) counter-clockwise.
     angle: -(((rotation % 360) + 360) % 360) + (rotation > 180 ? 360 : 0),
     transparency: Math.round((1 - opacity) * 100),
+    ...ownWatermarkSize(vmlStylePt(own, 'width'), vmlStylePt(own, 'height'), textWidthsPt),
   };
 }
 

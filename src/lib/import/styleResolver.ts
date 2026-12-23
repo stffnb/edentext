@@ -7,7 +7,7 @@ import { ODF_IMPLIED_TAB_CM } from '../storage/tabInterval';
 import { normalizeLeader, type TabAlign, type TabStop } from '../editor/extensions/tabStops';
 import { borderLineOf } from '../editor/extensions/tableCellBorders';
 import { DEFAULT_NOTE_SETTINGS, type NoteKind, type NoteNumFormat, type NoteSettings } from '../storage/noteSettings';
-import { DEFAULT_WATERMARK, normalizePageDecor, type PageBorder, type PageDecor, type Watermark } from '../storage/pageDecor';
+import { DEFAULT_WATERMARK, normalizePageDecor, ownWatermarkSize, type PageBorder, type PageDecor, type Watermark } from '../storage/pageDecor';
 import { DEFAULT_LINE_NUMBERING, normalizeLineNumbering, type LineNumbering } from '../storage/lineNumbering';
 import { DEFAULT_LINE_GRID, normalizeLineGrid, type LineGrid } from '../storage/lineGrid';
 import { asianLang, LANG_ATTRS, mainOfSlots, odfFromTag, tagOfOdf } from '../storage/documentLanguage';
@@ -1218,6 +1218,14 @@ export class StyleResolver {
     });
   }
 
+  // The width between the margins of each page layout the file has.
+  private textWidthsPt(): number[] {
+    return Array.from(this.stylesDoc?.getElementsByTagNameNS(NS.style, 'page-layout-properties') ?? [], (p) => {
+      const pt = (k: string) => lengthToPt(p.getAttributeNS(NS.fo, k)) ?? 0;
+      return pt('page-width') - (pt('margin-left') || pt('margin')) - (pt('margin-right') || pt('margin'));
+    });
+  }
+
   /** The watermark shape a header zone holds. */
   watermark(zone: Element | null): Watermark | null {
     const shapes = zone?.getElementsByTagNameNS(NS.draw, 'custom-shape') ?? [];
@@ -1236,6 +1244,7 @@ export class StyleResolver {
       color: String(gfx['draw:fill-color'] ?? DEFAULT_WATERMARK.color),
       angle: rot ? Math.round((parseFloat(rot[1]) * 180) / Math.PI) : 0,
       transparency: Number.isFinite(opacity) ? Math.round(100 - opacity) : 0,
+      ...ownWatermarkSize(...(['width', 'height'].map((k) => lengthToPt(shape.getAttributeNS(NS.svg, k)) ?? 0) as [number, number]), this.textWidthsPt()),
     };
   }
 
