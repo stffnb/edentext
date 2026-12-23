@@ -86,6 +86,46 @@ function shape(ed: Editor) {
   return { rows, sections, notes, refs };
 }
 
+// Every anchor behind a new note is renumbered with it; each keeps its block and its text.
+describe('notes put into a shared doc by both, then undone', () => {
+  const noted = (tag: string) => ({ type: 'doc', content: [
+    ...[0, 1].map((n) => ({ type: 'paragraph', content: [{ type: 'text', text: `${tag}${n} ` }, { type: 'noteRef', attrs: { id: `x${n}`, kind: 'footnote', text: `${n + 1}` } }, { type: 'text', text: ' end' }] })),
+    { type: 'noteSection', content: [0, 1].map((n) => ({ type: 'note', attrs: { id: `x${n}`, kind: 'footnote', text: `${n + 1}` }, content: [{ type: 'text', text: `${tag} note${n}` }] })) },
+  ] });
+  const copyOf = (blocks?: number) => {
+    const src = new Editor({ extensions, content: noted('A') });
+    const { doc } = src.state;
+    const html = src.view.serializeForClipboard(doc.slice(0, blocks ? doc.child(0).nodeSize : doc.content.size)).dom.innerHTML;
+    src.destroy();
+    return html;
+  };
+  const paste = (html: string) => (ed: Editor) => { ed.commands.setTextSelection(1); ed.view.pasteHTML(html, new Event('paste') as ClipboardEvent); };
+  const cases: [string, (ed: Editor) => void][] = [
+    ['a new footnote', (ed) => { ed.chain().setTextSelection(2).insertNote('footnote').run(); }],
+    ['a pasted paragraph with its note', paste(copyOf(1))],
+    ['a pasted document with its notes', paste(copyOf())],
+  ];
+  for (const [name, edit] of cases) {
+    it(`each takes back its own alone: ${name}`, async () => {
+      const cs = clients(2, noted('B'));
+      const [a, b] = cs;
+      const start = a.ed.getJSON();
+      edit(a.ed);
+      await relay(cs, () => 0.5);
+      const one = a.ed.getJSON();
+      edit(b.ed);
+      await relay(cs, () => 0.5);
+      expect(b.ed.getJSON()).not.toEqual(one);
+      b.undo.undoManager.undo();
+      await relay(cs, () => 0.5);
+      for (const c of cs) expect(c.ed.getJSON()).toEqual(one);
+      a.undo.undoManager.undo();
+      await relay(cs, () => 0.5);
+      for (const c of cs) expect(c.ed.getJSON()).toEqual(start);
+    });
+  }
+});
+
 describe('repairs after concurrent edits in a shared doc', () => {
   for (let seed = 1; seed <= 6; seed++) {
     it(`converge without doubles, written by the repairer alone (order ${seed})`, async () => {
