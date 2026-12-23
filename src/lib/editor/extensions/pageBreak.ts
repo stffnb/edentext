@@ -136,7 +136,9 @@ function removeBreak(state: EditorState, dispatch: ((tr: Transaction) => void) |
     if ($from.parentOffset !== $from.parent.content.size) return false;
     pos = $from.after();
     node = state.doc.resolve(pos).nodeAfter;
-    while (node && !carriesBreak(node) && LIST_PARTS.includes(node.type.name)) { node = node.firstChild; pos++; }
+    // The page a break opens in a columns section is a fragment of its own (columnsFlow.ts).
+    if (!node && $from.node(-1).type.name === 'columns') node = state.doc.resolve(++pos).nodeAfter;
+    while (node && !carriesBreak(node) && [...LIST_PARTS, 'columns'].includes(node.type.name)) { node = node.firstChild; pos++; }
   }
   if (!node || !carriesBreak(node)) return false;
   dispatch?.(state.tr.setNodeMarkup(pos, undefined, { ...node.attrs, breakBefore: null, sectionBreak: null }).scrollIntoView());
@@ -161,13 +163,15 @@ function insertBreak({ state, chain }: CommandProps, kind: 'page' | 'column'): b
   const types = ['paragraph', 'heading'];
   const { $from, empty } = state.selection;
   if ($from.depth < 1 || !types.includes($from.parent.type.name)) return false;
-  // A columns section's blocks carry column breaks only: pagination breaks a fragment whole
-  // and the ODF section has no page break inside (columns.ts drops one wrapped in).
-  for (let d = 1; d < $from.depth; d++) if (![...LIST_PARTS, ...(kind === 'column' ? ['columns'] : [])].includes($from.node(d).type.name)) return false;
+  for (let d = 1; d < $from.depth; d++) if (![...LIST_PARTS, 'columns'].includes($from.node(d).type.name)) return false;
+  // Between two blocks of a columns section its page goes on in the next fragment, but a
+  // list there is one block to the flow (columnsFlow.ts), so a page break can't part it.
+  const inColumns = $from.node(1).type.name === 'columns';
+  if (kind === 'page' && inColumns && $from.depth > 2) return false;
   const atBlockStart = empty && $from.parentOffset === 0;
   // Pressed again where the break already stands, a body block gets an empty page before
   // it, as each Ctrl+Enter in a word processor is a break of its own.
-  if (atBlockStart && $from.depth === 1 && breakKind($from.parent.attrs.breakBefore) === kind) {
+  if (atBlockStart && $from.depth === (inColumns && kind === 'page' ? 2 : 1) && breakKind($from.parent.attrs.breakBefore) === kind) {
     return chain().command(({ tr }) => {
       tr.insert($from.before(), state.schema.nodes.paragraph.create({ breakBefore: kind }));
       return true;

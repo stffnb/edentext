@@ -436,12 +436,19 @@ describe('column break', () => {
     editor.destroy();
   });
 
-  it('is the only break a columns section takes', () => {
+  it('stands in a columns section beside a page break, which a list there refuses', () => {
     const editor = new Editor({ extensions: fullExtensions, content: { type: 'doc', content: [
-      { type: 'columns', attrs: { count: 2, gapCm: 0.5 }, content: [p('left'), p('right')] }] } });
+      { type: 'columns', attrs: { count: 2, gapCm: 0.5 }, content: [p('left'), p('right'),
+        { type: 'bulletList', content: [{ type: 'listItem', content: [p('item')] }] }] }] } });
+    const kinds = () => (editor.getJSON().content as N[])[0].content.map((b: N) => b.attrs?.breakBefore ?? null);
     editor.commands.setTextSelection(4);
-    expect(editor.can().insertPageBreak()).toBe(false);
     expect(editor.commands.insertColumnBreak()).toBe(true);
+    expect(editor.commands.insertPageBreak()).toBe(true);
+    expect(kinds()).toContain('page');
+    let item = 0;
+    editor.state.doc.descendants((n, pos) => { if (n.type.name === 'listItem') item = pos + 3; });
+    editor.commands.setTextSelection(item);
+    expect(editor.can().insertPageBreak()).toBe(false);
     editor.destroy();
   });
 });
