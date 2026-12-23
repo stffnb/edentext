@@ -35,7 +35,7 @@ import { addPdfNavigation, type PdfInfo, type PdfLink, type PdfOutlineItem, type
 import type { PageDecor } from '../storage/pageDecor';
 import { NUMBERS_CSS, placeLineNumbers, takeNeighbourLooks } from './printNumbers';
 import { NOTES_CSS, numberNotes, placeNotes } from './printNotes';
-import { DECOR_CSS, decorBox, type PageLook } from './printDecor';
+import { DECOR_CSS, decorBox, zonePlace, type PageLook } from './printDecor';
 import { BOX_SPOT, dropBoxSpots, placeFrames, PLACES_CSS, sectionEndPages } from './printPlaces';
 import { BAR_STRIP_CM, commentListHtml, esc, markReviewBlocks, printedComments, reviewPrintCss, type CommentLabels, type PrintedComment } from './reviewPrint';
 
@@ -1357,11 +1357,13 @@ function replacingBoxes(headerDoc: HfDoc, footerDoc: HfDoc, rtl: boolean): strin
   return edge('top', headerDoc) + '\n' + edge('bottom', footerDoc);
 }
 
+const bordered = (o: PrintPdfOptions) => !!o.pageDecor?.border || !!o.sections?.some((s) => s.border);
+
 // What a section's pages are decorated with (0 = the document's first), null where no page is.
 function pageLook(o: PrintPdfOptions, section: number): PageLook | null {
   const sets = o.sections ?? [], s = section > 0 ? sets[section - 1] : null;
   const decor = o.pageDecor;
-  if (!decor?.border && !decor?.watermark && !decor?.picture && !sets.some((x) => x.border)) return null;
+  if (!bordered(o) && !decor?.watermark && !decor?.picture) return null;
   const zones = s ?? {
     header: o.headerDoc, headerFirst: o.headerFirstDoc ?? null, headerEven: o.headerEvenDoc ?? null,
     footer: o.footerDoc, footerFirst: o.footerFirstDoc ?? null, footerEven: o.footerEvenDoc ?? null,
@@ -1420,6 +1422,7 @@ function sectionPages(host: HTMLElement, o: PrintPdfOptions, strip: number, righ
         const look = pageLook(o, index);
         const box = look ? decorBox(look, ends[index] - ends[index - 1] === 1) : '';
         const m = set.margins ?? o.margins;
+        if (bordered(o) && set.distances) rules.push(`@page ${name} { ${zonePlace(set.distances)} }`);
         if (box !== shared || (box && o.margins.mirrored)) rules.push(`@page ${name} { ${box} }`);
         if (m.mirrored) rules.push(leftPage(name, m, look, strip, right));
         // The sheet's own clip would hold the text to the first page's width.
@@ -1475,7 +1478,7 @@ function printCss(o: PrintPdfOptions, review: boolean, host: HTMLElement, placed
 }
 ${o.differentOddEven ? `@page :left {\n  ${replacingBoxes(o.headerEvenDoc ?? null, o.footerEvenDoc ?? null, o.rtl === true)}\n}` : ''}
 ${o.differentFirstPage ? `@page :first {\n  ${replacingBoxes(o.headerFirstDoc ?? null, o.footerFirstDoc ?? null, o.rtl === true)}\n}` : ''}
-${look ? `@page { ${decorBox(look, false)} }\n${look.border?.pages ? `@page :first { ${decorBox(look, true)} }\n` : ''}` : ''}${m.mirrored ? `${leftPage('', m, look, strip, right)}\n.paper { overflow: visible !important; }\n` : ''}${sectionPages(host, o, strip, right)}
+${look ? `@page { ${decorBox(look, false)}${bordered(o) ? ` ${zonePlace(o.hfDistances ?? DEFAULT_HF_DISTANCES)}` : ''} }\n${look.border?.pages ? `@page :first { ${decorBox(look, true)} }\n` : ''}` : ''}${m.mirrored ? `${leftPage('', m, look, strip, right)}\n.paper { overflow: visible !important; }\n` : ''}${sectionPages(host, o, strip, right)}
 html, body { margin: 0; padding: 0; background: #fff; }
 .paper { width: auto !important; padding-left: ${strip}cm !important;${padded ? ` padding-right: ${right}cm !important;` : ''} transform: none !important; box-shadow: none !important; background: #fff !important; }
 .paper .tiptap { padding: 0 !important; min-height: 0 !important; background: none !important; box-shadow: none !important; color: #000 !important; }

@@ -350,6 +350,8 @@ export async function checkVectorDecor({ page: tab, check }) {
     marks.push(svg.includes('>Draft</text>'));
     return m ? [m[0] - m[4] / 2, m[1] - m[4] / 2, m[2] + m[4], m[3] + m[4]].map(Math.round) : null;
   });
+  const far = ['@page', '@page section1'].map((rule) => [...html.matchAll(new RegExp(`${rule} \\{ .*?@top-left \\{ vertical-align: top; padding-top: ([\\d.]+)cm`, 'g'))].map((m) => +m[1])[0]);
+  check(far.join() === '1.25,0.5', `the vector PDF keeps the header's distance where a border rings it (${far})`);
   check(marks.every(Boolean), `the vector PDF draws the watermark on every page (${marks})`);
   check(live.length === 5 && live.map((b) => (b ? 1 : 0)).join('') === '10110' && live.every((b, i) => (b ?? [0]).every((v, j) => Math.abs(v - (printed[i] ?? [0])[j]) <= 1) && !b === !printed[i]),
     `the vector PDF draws each page's border where the page does (${JSON.stringify({ live, printed })})`);
