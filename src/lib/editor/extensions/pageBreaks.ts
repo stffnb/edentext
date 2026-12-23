@@ -744,7 +744,10 @@ export function shiftToOffset(el: HTMLElement): void {
   const gap = Number(el.dataset.floatGap) || 0, w = el.offsetWidth;
   const x0 = col + (offsetCm * PX_PER_CM - mirrorShift(el)) * s, x1 = x0 + w * s;   // the box, in the viewport
   // Where the frame's line puts it with nothing beside it: a box of no width always fits.
-  const keep = [el.style.marginLeft, el.style.marginRight];
+  // WebKit leaves the lines beside a float as they were when only its margins change, and text
+  // under it: a change of its shape, taken back once they are set, lays them out anew.
+  const keep = [el.style.marginLeft, el.style.marginRight], shape = el.style.shapeOutside;
+  el.style.shapeOutside = 'inset(1px)';
   el.style.marginLeft = '0px';
   el.style.marginRight = `${-w}px`;
   const top = el.getBoundingClientRect().top - parseFloat(getComputedStyle(el).marginTop) * s;
@@ -763,6 +766,7 @@ export function shiftToOffset(el: HTMLElement): void {
     const far = (x0 - edge) / s;
     setFloatMargins(el, far, reach((right - x1) / s, far, right - edge));
   }
+  el.style.shapeOutside = shape;
 }
 
 function setFloatMargins(el: HTMLElement, ml: number, mr: number): void {
