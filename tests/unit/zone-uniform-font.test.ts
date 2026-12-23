@@ -6,6 +6,7 @@ import { importOdt } from '../../src/lib/import/odt';
 import { buildOdt } from '../../src/lib/export/odt';
 import { buildDocx } from '../../src/lib/export/docx';
 import { importDocx } from '../../src/lib/import/docx';
+import { styleCss, type StyleSheet } from '../../src/lib/styles/styleSheet';
 
 // A footer paragraph whose style says 11pt but whose runs all say 10pt is a 10pt line,
 // as it is in the body: its style's size must not stay on the block as a floor. Runs of
@@ -102,4 +103,14 @@ describe('text in the editor default look under another default style', () => {
     const bytes = await (build as any)(read.content, { top: 2, bottom: 2, left: 2, right: 2 }, 'portrait', { header: read.header, footer: null, pageCount: 1 }, undefined, undefined, read.styles);
     expect(all((again as any)(bytes))).toEqual(want);
   });
+});
+
+// The zone inherits the default style's font, so it has to inherit that font's line too.
+it('a header/footer zone gets the natural line of the default style\'s font', () => {
+  const css = styleCss({ paragraph: { Standard: { name: 'Standard', parent: null, text: { fontFamily: 'Calibri', fontSizePt: 11 }, para: {} } } } as unknown as StyleSheet);
+  const lineOf = (rules: string[]) => rules.map((r) => r.match(/--natural-line: ([\d.]+)/)?.[1]).find(Boolean);
+  const rules = css.split('}');
+  const zone = lineOf(rules.filter((r) => r.includes('.hf-zone .tiptap')));
+  expect(zone).toBeDefined();
+  expect(zone).toBe(lineOf(rules.filter((r) => r.includes('p:not([data-style])'))));
 });

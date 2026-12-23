@@ -786,6 +786,10 @@ export function styleCss(sheet: StyleSheet): string {
       items.push('.paper .hf-zone .tiptap.ProseMirror');
     }
     rules.push(`${items.join(',\n')} {\n  ${text.join(';\n  ')};\n}`);
+    // Its paragraphs take their line from the font's variables, as the body's do.
+    const zoneFont = style.name === DEFAULT_STYLE && resolveStyle(sheet, style.name).text.fontFamily;
+    const zoneLine = zoneFont ? naturalLineDeclarations(zoneFont) : [];
+    if (zoneLine.length) rules.push(`.paper .hf-zone .tiptap.ProseMirror {\n  ${zoneLine.join(';\n  ')};\n}`);
   }
   // Table styles last: their cell selectors must outrank the paragraph rules above.
   const table = tableStyleCss(sheet.table ?? {});
