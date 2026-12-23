@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
 // An ODT opened, saved, opened and saved again reads the same each time.
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { readdirSync, readFileSync } from 'node:fs';
 import { openAndSave } from '../docxAudit';
 import { kitchenSinkDoc, kitchenSinkOptions, kitchenSinkSheet } from '../kitchenSink';
@@ -43,6 +43,10 @@ async function check(bytes: Uint8Array) {
 const cell = (text: string, attrs: N = {}): N => ({ type: 'tableCell', attrs, content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] });
 
 describe('an ODT saved twice', () => {
+  // A date field takes the time of each save.
+  beforeAll(() => { vi.useFakeTimers({ toFake: ['Date'] }); });
+  afterAll(() => { vi.useRealTimers(); });
+
   it.each(readdirSync(DIR).filter((f) => f.endsWith('.odt')))('says the same: %s', async (name) => {
     await check(new Uint8Array(readFileSync(`${DIR}/${name}`)));
   });
