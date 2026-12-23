@@ -6,6 +6,7 @@ import type { Mark } from '@tiptap/pm/model';
 import * as Y from 'yjs';
 import { relativePositionToAbsolutePosition } from '@tiptap/y-tiptap';
 import type { Binding } from './yjsRepair';
+import { knownUpTo, unseenBy } from './yjsKnown';
 
 // Text typed into a block another client rebuilt elsewhere (heading, join, move, merged
 // cell, split) follows it, as the rebuild copies only the text its author saw. Only the
@@ -25,17 +26,22 @@ type Unit = {
   at: number;
   /** Everything else in the text went with the update: the block stays only for this run. */
   abandoned: boolean;
+  /** The copy the update made of the text beside the run, and the run's side of it. */
+  beside: Beside | null;
   /** A whole block of this client's text: its type and the text of the blocks around it. */
   block?: { name: string; prev: string; next: string };
 };
+type Place = { text: Y.XmlText; offset: number; skip: number; side?: 'after' | 'before'; near?: Y.ID };
+type Beside = { id: Y.ID; side: 'after' | 'before' } | { text: Y.XmlText };
 type Site = { s: string; fresh: boolean[] };
 
 const textOf = (chars: Char[]) => chars.map((c) => c.ch).join('');
 
 // The runs of this client's text that the update took away (their block deleted) or left
 // behind (everything around them gone), with the text around them before the update.
-function unitsOf(text: Y.XmlText, me: number, t: Y.Transaction, isNew: (it: Y.Item) => boolean, foreign: (it: Y.Item) => boolean): Unit[] {
-  const all: (Char & { own: boolean; live: boolean })[] = [];
+function unitsOf(text: Y.XmlText, me: number, known: number, t: Y.Transaction, isNew: (it: Y.Item) => boolean, foreign: (it: Y.Item) => boolean): Unit[] {
+  const unseen = unseenBy(t);
+  const all: Around = [];
   let attrs: Record<string, unknown> = {};
   for (let it = text._start; it; it = it.right) {
     if (isNew(it) || (it.deleted && !Y.isDeleted(t.deleteSet, it.id))) continue;
@@ -48,12 +54,20 @@ function unitsOf(text: Y.XmlText, me: number, t: Y.Transaction, isNew: (it: Y.It
     }
     if (!(it.content instanceof Y.ContentString)) continue;
     const str = it.content.str;
-    for (let i = 0; i < str.length; i++) all.push({ ch: str[i], clock: it.id.clock + i, item: it, attrs, own: !foreign(it), live: !it.deleted });
+    const theirs = foreign(it);
+    for (let i = 0; i < str.length; i++) {
+      // Text the author named went on purpose or into a copy; a third's unseen text is its own
+      // client's to move, and no place to go by.
+      const clock = it.id.clock + i;
+      const gone = it.deleted && unseen && !unseen(it.id.client, clock);
+      if (theirs && it.deleted && unseen && !gone) continue;
+      all.push({ ch: str[i], clock, item: it, attrs, own: !theirs && !gone, live: !it.deleted, known: !it.deleted && it.id.client === me && clock < known, theirs });
+    }
   }
   const textLive = !text._item?.deleted;
   let rewritten = false;
   for (let it = text._start; it && !rewritten; it = it.right) rewritten = isNew(it) && !it.deleted && it.content instanceof Y.ContentString;
-  const others = all.filter((c) => !c.own);
+  const others = all.filter((c) => c.theirs);
   const abandoned = textLive && others.length > 0 && others.every((c) => !c.live);
   const owner = text.parent instanceof Y.XmlElement ? text.parent._item?.id.client : undefined;
   const foreignBlock = owner !== undefined && owner !== me;
@@ -62,15 +76,16 @@ function unitsOf(text: Y.XmlText, me: number, t: Y.Transaction, isNew: (it: Y.It
     const c = all[i];
     if (!c.own) { i++; continue; }
     let j = i;
-    while (j < all.length && all[j].own && all[j].live === c.live) j++;
+    while (j < all.length && all[j].own && all[j].live === c.live && all[j].known === c.known) j++;
     const before = all[i - 1], after = all[j];
     const lost = !c.live;
     // Left behind: both sides went and the run stayed, unknown to the update that moved them.
     // At the text's edge one side will do where that update rewrote the text in place (a
     // sort) or another's block lost all but this run (its undo kept the block for it).
     const gone = (c: Char & { live: boolean } | undefined) => !!c && !c.live;
-    const left = !lost && textLive && (gone(before) && gone(after)
-      || ((rewritten || (abandoned && foreignBlock)) && ((gone(before) && !after) || (!before && gone(after)))));
+    const beside = unseen && besideOf(text, all, i, j);
+    const left = !lost && textLive && (gone(before) && gone(after) || (beside && parted(all, i, j))
+      || (((rewritten && !c.known) || (abandoned && foreignBlock)) && ((gone(before) && !after) || (!before && gone(after)))));
     if (lost || left) {
       let l = '';
       for (let k = i - 1; k >= 0 && l.length < CONTEXT && !all[k].own; k--) l = all[k].ch + l;
@@ -78,13 +93,32 @@ function unitsOf(text: Y.XmlText, me: number, t: Y.Transaction, isNew: (it: Y.It
       let r = '';
       for (let k = j; k < all.length && r.length < CONTEXT && !all[k].own; k++) r += all[k].ch;
       if (j + r.length === all.length) r += END;
-      const unit: Unit = { text, chars: all.slice(i, j), lost, left: l, right: r, at: lost ? -1 : liveIndex(text, c), abandoned };
+      const unit: Unit = { text, chars: all.slice(i, j), lost, left: l, right: r, at: lost ? -1 : liveIndex(text, c), abandoned, beside };
       if (lost && l === START && r === END && text.parent instanceof Y.XmlElement) unit.block = blockOf(text.parent, t, isNew);
       out.push(unit);
     }
     i = j;
   }
   return out;
+}
+
+type Around = (Char & { own: boolean; live: boolean; known: boolean; theirs: boolean })[];
+const nearest = (all: Around, k: number, step: number) => { while (all[k]?.live || all[k]?.own) k += step; return all[k]; };
+
+// Text on both sides moved, past this run and what others typed beside it.
+const parted = (all: Around, i: number, j: number) => !!nearest(all, i - 1, -1)?.item.redone && !!nearest(all, j, 1)?.item.redone;
+
+// The copy (`redone`, yjsMoves.ts) of the character next to a run, else of its whole text.
+function besideOf(text: Y.XmlText, all: Around, i: number, j: number): Beside | null {
+  const before = nearest(all, i - 1, -1), after = nearest(all, j, 1);
+  const c = before?.item.redone ? before : after?.item.redone ? after : null;
+  if (c) {
+    const to = c.item.redone!;
+    return { id: Y.createID(to.client, to.clock + c.clock - c.item.id.clock), side: c === before ? 'after' : 'before' };
+  }
+  const to = !before && !after && text._item?.deleted && text._item.redone;
+  const it = to ? Y.getItem(text.doc!.store, to) : null;
+  return it instanceof Y.Item && it.content instanceof Y.ContentType && it.content.type instanceof Y.XmlText ? { text: it.content.type } : null;
 }
 
 // A block with nothing but this client's text has no text around it to find its place by;
@@ -142,10 +176,28 @@ function sitesOf(ydoc: Y.Doc, t: Y.Transaction, me: number, isNew: (it: Y.Item) 
   return out;
 }
 
+// The place beside a copy, followed on where a later update moved it again.
+function besideNow(beside: Beside, ydoc: Y.Doc): Place | null {
+  let { client, clock } = 'id' in beside ? beside.id : beside.text._item!.id;
+  let it = Y.getItem(ydoc.store, Y.createID(client, clock));
+  for (let n = 0; it instanceof Y.Item && it.deleted && it.redone && n < 1000; n++) {
+    clock = it.redone.clock + clock - it.id.clock;
+    client = it.redone.client;
+    it = Y.getItem(ydoc.store, Y.createID(client, clock));
+  }
+  if (!(it instanceof Y.Item) || it.deleted) return null;
+  if ('text' in beside) return it.content instanceof Y.ContentType && it.content.type instanceof Y.XmlText ? { text: it.content.type, offset: 0, skip: 0 } : null;
+  if (!(it.parent instanceof Y.XmlText)) return null;
+  let offset = clock - it.id.clock + (beside.side === 'after' ? 1 : 0);
+  for (let x = it.left; x; x = x.left) if (!x.deleted && x.countable) offset += x.length;
+  return { text: it.parent, offset, skip: 0, near: Y.createID(client, clock) };
+}
+
 // Where the update put the text around a run: the place whose surroundings match the run's
 // best, new characters among them. `skip` is how much of the run is there already.
-type Place = { text: Y.XmlText; offset: number; skip: number; side?: 'after' | 'before' };
-function placeOf(u: Unit, sites: Map<Y.XmlText, Site>): Place | null {
+function placeOf(u: Unit, sites: Map<Y.XmlText, Site>, ydoc: Y.Doc): Place | null {
+  const near = u.beside && besideNow(u.beside, ydoc);
+  if (near) return near;
   if (u.block) {
     // Beside the block that holds what stood beside it, rebuilt by the update.
     for (const [side, near] of [['after', u.block.prev], ['before', u.block.next]] as const) {
@@ -184,7 +236,7 @@ function placeOf(u: Unit, sites: Map<Y.XmlText, Site>): Place | null {
 
 const markName = (key: string) => key.replace(/--[a-zA-Z0-9+/=]{8}$/, '');
 
-type Plan = { unit: Unit; text: Y.XmlText; at: Y.RelativePosition; side?: 'after' | 'before'; caret: number | null; assoc: number };
+type Plan = { unit: Unit; text: Y.XmlText; at: Y.RelativePosition; side?: 'after' | 'before'; caret: number | null; assoc: number; near?: Y.ID };
 
 // `foreign`: whose text a character is, an undo's restored copy counting as its author's.
 export function attachRescue(editor: Editor, ydoc: Y.Doc, binding: Binding, um: Y.UndoManager,
@@ -212,18 +264,19 @@ export function attachRescue(editor: Editor, ydoc: Y.Doc, binding: Binding, um: 
         if (s instanceof Y.Item && s.parent instanceof Y.XmlText) texts.add(s.parent);
       }
     }
-    const units = [...texts].flatMap((text) => unitsOf(text, me, t, isNew, foreign));
+    const known = knownUpTo(t, me);
+    const units = [...texts].flatMap((text) => unitsOf(text, me, known, t, isNew, foreign));
     if (!units.length) return;
     const sites = sitesOf(ydoc, t, me, isNew);
-    if (!sites.size) return;
+    if (!sites.size && !units.some((u) => u.beside)) return;
     // The caret in a moved run moves with it.
     const head = binding.beforeTransactionSelection?.head;
     const caret = head?.item && head.item.client === me ? head.item.clock : null;
     for (const u of units) {
-      const place = placeOf(u, sites);
+      const place = placeOf(u, sites, ydoc);
       if (!place || place.skip === u.chars.length) continue;
       const at = Y.createRelativePositionFromTypeIndex(place.text, place.offset + place.skip);
-      queue.push({ unit: { ...u, chars: u.chars.slice(place.skip) }, text: place.text, at, side: place.side, caret, assoc: head?.assoc ?? 0 });
+      queue.push({ unit: { ...u, chars: u.chars.slice(place.skip) }, text: place.text, at, side: place.side, near: place.near, caret, assoc: head?.assoc ?? 0 });
     }
     // After the repairer writes this update's repairs (a microtask its observers queued
     // first; elsewhere they stay an overlay the write leaves out): the rescue goes alone.
@@ -245,6 +298,13 @@ export function attachRescue(editor: Editor, ydoc: Y.Doc, binding: Binding, um: 
 
   const apply = (p: Plan) => {
     const u = p.unit, schema = editor.state.schema;
+    // A later update may have moved the place before the rescue came to it.
+    if (u.beside && ((p.near && Y.getItem(ydoc.store, p.near).deleted) || p.text._item?.deleted)) {
+      const now = besideNow(u.beside, ydoc);
+      if (!now) return;
+      p.text = now.text;
+      p.at = Y.createRelativePositionFromTypeIndex(now.text, now.offset);
+    }
     if (p.text._item?.deleted) return;
     const abs = Y.createAbsolutePositionFromRelativePosition(p.at, ydoc);
     if (!abs || abs.type !== p.text) return;

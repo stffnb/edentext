@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
 import * as Y from 'yjs';
+import { unseenBy } from './yjsKnown';
 
 // A rewrite outside the undo stack (the columns flow splitting a section or a paragraph at a
 // page, a repair) deletes text and writes it again as new items; Yjs's undo knows items, not
@@ -12,6 +13,8 @@ import * as Y from 'yjs';
 type Tok = { item: Y.Item; off: number; key: string };
 type El = { item: Y.Item; start: number; end: number; name: string };
 type Fmt = { item: Y.Item; at: number; key: string };
+// Matching text this long is a move even where not all of it came back.
+const MOVED = 8;
 type Walked = { toks: Tok[]; els: El[]; fmts: Fmt[] };
 
 /** What a layout rewrite made, for the undo that follows its links. */
@@ -54,11 +57,12 @@ export function alignLinks(tr: Y.Transaction, ranges: Y.UndoManager["undoStack"]
 /** What a move tells the caller: an item now continues in `to` (`length` long from there). */
 export type Moved = (from: Y.Item, to: Y.ID, length: number) => void;
 
-function walk(type: Y.AbstractType<any>, live: (it: Y.Item) => boolean, leaf: (name: string) => boolean, out: Walked, top?: Set<Y.Item>): void {
+function walk(type: Y.AbstractType<any>, live: (it: Y.Item) => boolean, leaf: (name: string) => boolean, out: Walked, top?: Set<Y.Item>, known?: (it: Y.Item, off: number) => boolean): void {
   for (let it = type._start; it; it = it.right) {
     if ((top && !top.has(it)) || !live(it)) continue;
     const c = it.content;
-    if (c instanceof Y.ContentString) for (let i = 0; i < it.length; i++) out.toks.push({ item: it, off: i, key: c.str[i] });
+    if (c instanceof Y.ContentString) { for (let i = 0; i < it.length; i++) if (!known || known(it, i)) out.toks.push({ item: it, off: i, key: c.str[i] }); }
+    else if (known && !known(it, 0)) continue;
     else if (c instanceof Y.ContentFormat) out.fmts.push({ item: it, at: out.toks.length, key: `${c.key}=${JSON.stringify(c.value)}` });
     else if (c instanceof Y.ContentEmbed) out.toks.push({ item: it, off: 0, key: `embed:${JSON.stringify(c.embed)}` });
     else if (c instanceof Y.ContentType) {
@@ -66,7 +70,7 @@ function walk(type: Y.AbstractType<any>, live: (it: Y.Item) => boolean, leaf: (n
       const name = t instanceof Y.XmlElement ? t.nodeName : '#text';
       const start = out.toks.length;
       if (t instanceof Y.XmlElement && leaf(name)) out.toks.push({ item: it, off: 0, key: `<${name}>` });
-      walk(t, live, leaf, out);
+      walk(t, live, leaf, out, undefined, known);
       out.els.push({ item: it, start, end: out.toks.length, name });
     }
   }
@@ -152,7 +156,7 @@ const markKept = (it: Y.Item) => { for (let x: Y.Item | null = it; x && !x.keep;
 /**
  * Points what `tr` deleted from the body at the copies it wrote of the same text, run by run,
  * where the text before and after it agrees from either end; elements at the element that
- * took them over.
+ * took them over. Text the author did not know has no copy and is passed over.
  */
 export function linkMoves(tr: Y.Transaction, frag: Y.XmlFragment, leaf: (name: string) => boolean, moves: Moves | null, moved: Moved): boolean {
   const top = touched(tr, frag);
@@ -161,22 +165,48 @@ export function linkMoves(tr: Y.Transaction, frag: Y.XmlFragment, leaf: (name: s
   const goneNow = (it: Y.Item) => it.deleted && Y.isDeleted(tr.deleteSet, it.id);
   const before: Walked = { toks: [], els: [], fmts: [] };
   const after: Walked = { toks: [], els: [], fmts: [] };
-  walk(frag, (it) => !inserted(it) && (!it.deleted || goneNow(it)), leaf, before, top);
+  const unseen = unseenBy(tr);
+  walk(frag, (it) => !inserted(it) && (!it.deleted || goneNow(it)), leaf, before, top,
+    unseen ? (it, off) => !it.deleted || !unseen(it.id.client, it.id.clock + off) : undefined);
   walk(frag, (it) => !it.deleted, leaf, after, top);
   const b = before.toks, a = after.toks;
+  // Text that stayed pairs with itself alone, text that went with a new copy.
+  const agree = (x: Tok, y: Tok) => (x.item === y.item ? x.off === y.off : x.key === y.key && goneNow(x.item) && inserted(y.item));
   let pre = 0;
-  while (pre < b.length && pre < a.length && b[pre].key === a[pre].key) pre++;
+  while (pre < b.length && pre < a.length && agree(b[pre], a[pre])) pre++;
   let suf = 0;
-  while (suf < b.length - pre && suf < a.length - pre && b[b.length - 1 - suf].key === a[a.length - 1 - suf].key) suf++;
+  while (suf < b.length - pre && suf < a.length - pre && agree(b[b.length - 1 - suf], a[a.length - 1 - suf])) suf++;
   const delta = a.length - b.length;
   const at = (i: number) => (i < pre ? i : i >= b.length - suf ? i + delta : -1);
   const boundary = (i: number) => (i <= pre ? i : i >= b.length - suf ? i + delta : -1);
+
+  // Text typed meanwhile that a split left in the old block parts what moved past it: between
+  // the ends that agree, only what went and what came is compared. A few letters could be
+  // alike by chance, so they count only where all came back in another block.
+  const moveOf = new Map<number, number>();
+  const went: number[] = [], now: number[] = [];
+  for (let i = pre; i < b.length - suf; i++) if (goneNow(b[i].item)) went.push(i);
+  for (let j = pre; j < a.length - suf; j++) now.push(j);
+  const boxOf = (t: Tok) => (t.item.parent as Y.AbstractType<any>)._item;
+  const across = (x: Y.Item | null, y: Y.Item | null) => x !== y && !!((x && goneNow(x)) || (y && inserted(y)));
+  // The second try is for a character of the old text that the new one happens to end or
+  // start with (a full stop), which the binding leaves in place.
+  for (const came of went.length ? [now.filter((j) => inserted(a[j].item)), now] : []) {
+    let p = 0, q = 0;
+    while (p < went.length && p < came.length && b[went[p]].key === a[came[p]].key) p++;
+    while (q < went.length - p && q < came.length - p && b[went.at(-1 - q)!].key === a[came.at(-1 - q)!].key) q++;
+    const whole = p + q === went.length;
+    const pair = (i: number, j: number) => { if (inserted(a[j].item) && across(boxOf(b[i]), boxOf(a[j]))) moveOf.set(i, j); };
+    if (whole || p >= MOVED) for (let n = 0; n < p; n++) pair(went[n], came[n]);
+    if (whole || q >= MOVED) for (let n = 1; n <= q; n++) pair(went.at(-n)!, came.at(-n)!);
+    if (moveOf.size) break;
+  }
 
   // Runs of characters: consecutive in one deleted item and in one client's new clocks.
   type Run = { from: Y.ID; to: Y.ID; len: number };
   const runs: Run[] = [];
   for (let i = 0; i < b.length; i++) {
-    const j = at(i);
+    const j = moveOf.get(i) ?? at(i);
     if (j < 0) continue;
     const x = b[i], y = a[j];
     if (!goneNow(x.item) || !inserted(y.item) || y.item === x.item) continue;
@@ -208,7 +238,7 @@ export function linkMoves(tr: Y.Transaction, frag: Y.XmlFragment, leaf: (name: s
   const fresh = after.els.filter((e) => inserted(e.item));
   for (const e of before.els) {
     if (!goneNow(e.item) || e.item.redone) continue;
-    const s = boundary(e.start), end = e.end > e.start ? at(e.end - 1) : boundary(e.end);
+    const s = moveOf.get(e.start) ?? boundary(e.start), end = e.end > e.start ? moveOf.get(e.end - 1) ?? at(e.end - 1) : boundary(e.end);
     if (s < 0 || end < 0) continue;
     const to = fresh.find((f) => !taken.has(f.item) && f.name === e.name && f.start === s && (e.end > e.start || f.end === s));
     let target = to?.item ?? null;

@@ -18,6 +18,7 @@ import { REPAIR_ORIGIN, attachRepair, bindingOf, repairKey } from './yjsRepair';
 import { RESCUED, attachRescue } from './yjsRescue';
 import { withMarks } from './yjsMarks';
 import './yjsRedo';
+import { applyRemote, encodeState } from './yjsKnown';
 import { Moves, SETTLED, addDeleted, alignLinks, joinStep, linkMoves, madeEmptied } from './yjsMoves';
 import { isSplitPane } from './extensions/pageBreaks';
 
@@ -242,7 +243,7 @@ function assemble(id: string, side: Y.Map<unknown>): unknown {
 }
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
-export { Y };
+export { Y, applyRemote, encodeState };
 
 export type YjsUndo = {
   ydoc: Y.Doc; undoManager: Y.UndoManager; detach: () => void;
@@ -445,6 +446,8 @@ export function attachYjsUndo(
   const track = ({ transaction, appendedTransactions }: { transaction: Transaction; appendedTransactions: Transaction[] }) => {
     rescuing = false;
     if (transaction.docChanged && tracked(transaction)) prev = rangesFor(transaction);
+    // The rescue takes the caret along with the word being typed: typing goes on there.
+    else if (transaction.getMeta(RESCUED) && transaction.selectionSet) prev = rangesFor(transaction);
     else if (transaction.docChanged) prev = shared && transaction.getMeta(ySyncPluginKey) ? redrawn(shared) : mapRanges(prev, transaction);
     for (const t of appendedTransactions) prev = mapRanges(prev, t);
   };

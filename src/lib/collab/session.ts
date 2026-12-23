@@ -5,7 +5,7 @@ import type { Editor } from '@tiptap/core';
 import * as Y from 'yjs';
 import { Awareness, applyAwarenessUpdate, encodeAwarenessUpdate, removeAwarenessStates } from 'y-protocols/awareness';
 import { yCursorPlugin, yCursorPluginKey } from '@tiptap/y-tiptap';
-import { attachYjsUndo, type StoreCodec, type YjsUndo } from '../editor/undoYjs';
+import { applyRemote, encodeState, attachYjsUndo, type StoreCodec, type YjsUndo } from '../editor/undoYjs';
 import { openChannel, type ChannelStatus } from './channel';
 import { newKey, opened, roomId, sessionLink, signed, viewLink, writeKeys, type SessionKeys } from './key';
 import { pictureStore } from './pictureStore';
@@ -472,7 +472,7 @@ function connect(editor: Editor, keys: SessionKeys, host: SessionHost, ydoc: Y.D
     if (!inbox.length) return;
     const merged = Y.mergeUpdates(inbox);
     inbox = [];
-    Y.applyUpdate(ydoc, merged, REMOTE);
+    applyRemote(ydoc, merged, REMOTE);
     for (const f of after.splice(0)) f();
   };
   // A batch's cost includes the frame callbacks it set off (pagination), timed between one
@@ -537,7 +537,7 @@ function connect(editor: Editor, keys: SessionKeys, host: SessionHost, ydoc: Y.D
     if (!lacking.length) return;
     const least = new Map<number, number>();
     for (const [client, clock] of sv) least.set(client, Math.min(clock, ...lacking.map((o) => o.sv.get(client) ?? 0)));
-    send(UPDATE, Y.encodeStateAsUpdate(ydoc, Y.encodeStateVector(least)));
+    send(UPDATE, encodeState(ydoc, Y.encodeStateVector(least)));
     for (const o of r.offers.values()) if (o.sv.size) { o.sv = sv; o.ds = ds; }
   };
   // Every other client answered: an offer, or a reader's NOTHING, each counted once by the relay's id.
@@ -625,7 +625,7 @@ function connect(editor: Editor, keys: SessionKeys, host: SessionHost, ydoc: Y.D
       if (reading || answering.get(from) === seen) return;
       applyInbox();
       answering.set(from, seen);
-      post(() => { if (answering.get(from) === seen) answering.delete(from); }, ANSWER, from, Y.encodeStateAsUpdate(ydoc, sv));
+      post(() => { if (answering.get(from) === seen) answering.delete(from); }, ANSWER, from, encodeState(ydoc, sv));
     } else if (kind === ANSWER) {
       performance.mark('collab:answer');
       gotAnswer = true;

@@ -45,7 +45,7 @@ await outbox(b);
 const relay = async () => {
   for (const [from, to] of [[a, b], [b, a]]) {
     const out = await from.evaluate(() => window.__yOut.splice(0));
-    if (out.length) await to.evaluate((us) => { for (const u of us) window.__undoYjs.Y.applyUpdate(window.__yjsUndo.ydoc, Uint8Array.from(u), 'relay'); }, out);
+    if (out.length) await to.evaluate((us) => { for (const u of us) window.__undoYjs.applyRemote(window.__yjsUndo.ydoc, Uint8Array.from(u), 'relay'); }, out);
   }
   await a.waitForTimeout(150);
 };
