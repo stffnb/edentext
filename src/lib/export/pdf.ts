@@ -1363,7 +1363,7 @@ const bordered = (o: PrintPdfOptions) => !!o.pageDecor?.border || !!o.sections?.
 // What a section's pages are decorated with (0 = the document's first), null where no page is.
 function pageLook(o: PrintPdfOptions, section: number): PageLook | null {
   const decor = o.pageDecor;
-  return bordered(o) || decor?.watermark || decor?.picture ? sectionLook(o, section) : null;
+  return bordered(o) || decor?.background || decor?.watermark || decor?.picture ? sectionLook(o, section) : null;
 }
 
 function zoneSection(o: PrintPdfOptions, section: number): ZoneSection {
@@ -1388,6 +1388,7 @@ function sectionLook(o: PrintPdfOptions, section: number): PageLook {
     size, margins,
     zones: zoneEdges(zones, distances),
     border: s?.border === false ? null : s?.border ?? decor?.border ?? null,
+    background: decor?.background ?? null,
     watermark: decor?.watermark ?? null,
     picture: decor?.picture ?? null,
   };
