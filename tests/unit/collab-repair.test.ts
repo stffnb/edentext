@@ -4,7 +4,7 @@ import { describe, it, expect, afterEach } from 'vitest';
 import { Editor } from '@tiptap/core';
 import * as Y from 'yjs';
 import { extensions } from '../../src/lib/editor/extensions';
-import { attachYjsUndo, type YjsUndo } from '../../src/lib/editor/undoYjs';
+import { applyRemote, attachYjsUndo, type YjsUndo } from '../../src/lib/editor/undoYjs';
 import { StateStep } from '../../src/lib/editor/extensions/stateHistory';
 import { commentRanges, comments } from '../../src/lib/editor/extensions/comment';
 
@@ -67,7 +67,7 @@ async function relay(cs: Client[], rnd: () => number) {
     const waiting = inbox.map((q, j) => (q.length ? j : -1)).filter((j) => j >= 0);
     if (!waiting.length) return;
     const j = waiting[Math.floor(rnd() * waiting.length)];
-    for (const u of inbox[j].splice(0, 1 + Math.floor(rnd() * inbox[j].length))) Y.applyUpdate(cs[j].ydoc, u, 'relay');
+    for (const u of inbox[j].splice(0, 1 + Math.floor(rnd() * inbox[j].length))) applyRemote(cs[j].ydoc, u, 'relay');
   }
   throw new Error('the clients kept sending');
 }
@@ -281,7 +281,7 @@ describe('an edit into a repair not yet shared', () => {
     });
     return at;
   };
-  const deliver = (from: Client, to: Client) => { for (const u of from.out.splice(0)) Y.applyUpdate(to.ydoc, u, 'relay'); };
+  const deliver = (from: Client, to: Client) => { for (const u of from.out.splice(0)) applyRemote(to.ydoc, u, 'relay'); };
 
   for (const gone of [false, true]) {
     it(gone ? 'is written by the next repairer once the repairer is gone' : 'goes out once the repairer has written', async () => {
@@ -298,7 +298,7 @@ describe('an edit into a repair not yet shared', () => {
       b.ed.commands.insertContent('R');
       await Promise.resolve();
       expect(b.ed.state.doc.textContent).toContain('QR');
-      for (const u of aEdit) Y.applyUpdate(c.ydoc, u, 'relay');
+      for (const u of aEdit) applyRemote(c.ydoc, u, 'relay');
       if (gone) {
         // A's column reached C too, never its repair: B takes over, as C would have.
         b.undo.setRepairer(() => true);
@@ -330,7 +330,7 @@ describe('an edit into a repair not yet shared', () => {
     b.ed.commands.setTextSelection(posOf(b.ed, 'a2', 1));
     b.ed.commands.addRowAfter();
     const aEdit = a.out.splice(0);
-    for (const u of aEdit) Y.applyUpdate(b.ydoc, u, 'relay');
+    for (const u of aEdit) applyRemote(b.ydoc, u, 'relay');
     await Promise.resolve();
     b.ed.chain().setTextSelection(padded(b.ed)).insertContent('Q').run();
     await Promise.resolve();
@@ -451,7 +451,7 @@ describe('text and a store changed together', () => {
   it('arrive as one update, and the receiver writes nothing', () => {
     const [a, b] = clients(2);
     both(a.ed, 'Omega.', 1);
-    Y.applyUpdate(b.ydoc, Y.mergeUpdates(a.out.splice(0)), 'relay');
+    applyRemote(b.ydoc, Y.mergeUpdates(a.out.splice(0)), 'relay');
     expect(b.out).toHaveLength(0);
     expect(b.ed.state.doc.textContent).toContain('Omega.');
     expect(b.ydoc.getXmlFragment('body').toString()).toBe(a.ydoc.getXmlFragment('body').toString());

@@ -99,12 +99,26 @@ const relay = async () => {
     // The binding can throw while it applies an update; the case notes it and goes on.
     if (out.length) await to.evaluate((us) => {
       for (const u of us) {
-        try { window.__undoYjs.Y.applyUpdate(window.__yjsUndo.ydoc, Uint8Array.from(u), 'relay'); } catch (e) { (window.__thrown ??= []).push(String(e).slice(0, 80)); }
+        try { window.__undoYjs.applyRemote(window.__yjsUndo.ydoc, Uint8Array.from(u), 'relay'); } catch (e) { (window.__thrown ??= []).push(String(e).slice(0, 80)); }
       }
     }, out);
   }
   await a.waitForTimeout(150);
   return n;
+};
+// The exchange after a line that was down: one update each way, or as a session syncs, A pulling
+// B's whole state and then giving what B lacks.
+const exchange = async (send) => {
+  if (send === 'joined') for (const p of [a, b]) await p.evaluate(() => { if (window.__yOut.length > 1) window.__yOut.splice(0, Infinity, [...window.__undoYjs.Y.mergeUpdates(window.__yOut.map((u) => Uint8Array.from(u)))]); });
+  if (send !== 'state') return relay();
+  for (const p of [a, b]) await p.evaluate(() => window.__yOut.splice(0));
+  for (const [from, to] of [[b, a], [a, b]]) {
+    const sv = await to.evaluate(() => [...window.__undoYjs.Y.encodeStateVector(window.__yjsUndo.ydoc)]);
+    const u = await from.evaluate((s) => [...window.__undoYjs.encodeState(window.__yjsUndo.ydoc, Uint8Array.from(s))], sv);
+    await to.evaluate((u) => window.__undoYjs.applyRemote(window.__yjsUndo.ydoc, Uint8Array.from(u), 'relay'), u);
+    await a.waitForTimeout(100);
+  }
+  return relay();
 };
 // Relays (`move`) until every page holds the same doc, as a slow runner applies late; returns
 // how many updates went meanwhile.
@@ -262,6 +276,39 @@ const CASES = [
   { name: 'A adds a footnote, B one before it', doc: NOTED, a: 'h.select(h.at("After", 5)); h.ed.commands.insertNote("footnote")', b: 'h.select(h.at("Before", 6)); h.ed.commands.insertNote("footnote")', keep: [], notes: 3, want: ok },
 ];
 
+// B types "elephants" in "lazy dog"; A has "el" when it acts, the rest is under way. What A
+// deleted never comes back, nothing shows twice, and B's word stays whole unless A took the
+// text on both sides of it. Each with the paragraph from A and from B, whose own earlier text
+// must not count as unknown to A, and with the updates one by one, joined or as whole states
+// in turn (ALL=1: each of them).
+const WAY = [
+  ['splits before it', 'h.select(h.at("brown ", 6)); h.ed.commands.splitBlock()', 'over the lazy elephantsdog.'],
+  ['splits at it', 'h.select(h.at("lazy el", 7)); h.ed.commands.splitBlock()', 'lazy elephantsdog.'],
+  ['splits and types', 'h.select(h.at("brown ", 6)); h.ed.commands.splitBlock(); h.ed.view.dispatch(h.ed.state.tr.insertText("Ann"))', 'Annfox jumps over the lazy elephantsdog.'],
+  ['joins it to the one before', 'h.select(h.at("The ")); h.ed.commands.joinBackward()', 'Before.The quick brown fox jumps over the lazy elephantsdog.'],
+  ['makes it a heading', 'h.select(h.at("The ")); h.ed.commands.setParagraphStyle("Heading 1")', 'over the lazy elephantsdog.After'],
+  ['makes it a list item', 'h.select(h.at("The ")); h.ed.commands.toggleBulletList()', 'over the lazy elephantsdog.After'],
+  ['pastes before it', 'h.select(h.at("brown ", 6)); h.ed.view.pasteHTML("<p>one</p><p>two</p>")', 'over the lazy elephantsdog.After'],
+  ['deletes a word, then makes it a heading', 'h.ed.view.dispatch(h.ed.state.tr.delete(h.at("quick "), h.at("quick ", 6))); h.ed.commands.setParagraphStyle("Heading 1")', 'The brown fox jumps over the lazy elephantsdog.After', ['quick']],
+  ['deletes the word before it, then makes it a heading', 'h.ed.view.dispatch(h.ed.state.tr.delete(h.at("lazy "), h.at("lazy ", 5))); h.ed.commands.setParagraphStyle("Heading 1")', 'over the elephantsdog.After', ['lazy']],
+  ['deletes a word, then splits', 'h.ed.view.dispatch(h.ed.state.tr.delete(h.at("jumps "), h.at("jumps ", 6))); h.select(h.at("brown ", 6)); h.ed.commands.splitBlock()', 'fox over the lazy elephantsdog.After', ['jumps']],
+  ['deletes a word', 'h.ed.view.dispatch(h.ed.state.tr.delete(h.at("quick "), h.at("quick ", 6)))', 'The brown fox jumps over the lazy elephantsdog.After', ['quick']],
+  ['deletes the word being typed', 'h.ed.view.dispatch(h.ed.state.tr.delete(h.at("lazy el"), h.at("lazy el", 7)))', 'over the ephantsdog.After', ['lazy', 'el']],
+  ['deletes the word being typed, then makes it a heading', 'h.ed.view.dispatch(h.ed.state.tr.delete(h.at("lazy el"), h.at("lazy el", 7))); h.ed.commands.setParagraphStyle("Heading 1")', 'over the ephantsdog.After', ['lazy', 'el']],
+  ['deletes from it into the next one', 'h.ed.view.dispatch(h.ed.state.tr.delete(h.at("jumps "), h.at("After", 2)))', 'The quick brown fox ', ['jumps', 'lazy', 'dog', 'Aft']],
+  ['deletes from the one before into it', 'h.ed.view.dispatch(h.ed.state.tr.delete(h.at("Before", 2), h.at("fox ", 4)))', 'jumps over the lazy elephantsdog.After', ['quick', 'brown', 'Bef']],
+  ['deletes all three', 'h.select(h.at("Before", 2), h.at("After", 2)); h.ed.commands.deleteSelection()', 'Be', ['quick', 'lazy', 'dog', 'fore']],
+  ['deletes it whole', 'const f = h.block(1); h.ed.view.dispatch(h.ed.state.tr.delete(f, f + h.doc().child(1).nodeSize))', 'Before.', ['quick', 'lazy', 'dog']],
+];
+// Two updates in a row, both unknown to B: the second moves the first one's copy.
+WAY.push(['splits it twice', 'h.select(h.at("brown ", 6)); h.ed.commands.splitBlock(); h.select(h.at("over ", 5)); h.ed.commands.splitBlock()', 'the lazy elephantsdog.'],
+  ['splits it, then makes that a heading', 'h.select(h.at("brown ", 6)); h.ed.commands.splitBlock(); h.ed.commands.setParagraphStyle("Heading 1")', 'fox jumps over the lazy elephantsdog.After']);
+const EL = 'h.type(h.at("lazy ", 5), "el")', EPHANTS = 'h.type(h.at("lazy el", 7), "ephants")';
+const SENDS = ['each', 'joined', 'state'];
+for (const [i, [does, code, has, none = []]] of WAY.entries()) for (const own of [false, true]) for (const send of process.env.ALL ? SENDS : [SENDS[(i + +own) % 3]]) {
+  CASES.push({ name: `under way: A ${does} (${own ? "B's" : "A's"} text, ${send})`, doc: PARA, own, send, pre: EL, a: code, b: EPHANTS, keep: [has], none, once: true, want: { same: true, valid: true, clean: true, kept: true } });
+}
+
 // Emptying: each container with entries One…Four (a 3 × 3 table: rows or columns); `E` the
 // entries, as page code. A takes the first half, B the rest, or both take all; C adds an
 // entry after the second and types in it.
@@ -331,6 +378,8 @@ try {
       await a.evaluate((d) => window.__h.ed.commands.setContent({ type: 'doc', content: d }), c.doc);
       await attach(a, 1);
       await attach(b, 2, await a.evaluate(() => [...window.__undoYjs.Y.encodeStateAsUpdate(window.__yjsUndo.ydoc)]));
+      // `own`: B wrote the text, not A.
+      if (c.own) for (const d of [[P('####')], c.doc]) await b.evaluate((d) => window.__h.ed.commands.setContent({ type: 'doc', content: d }), d);
     } else {
       // B empties the doc first: A's new rows then rebuild none of B's text, which B would rescue.
       await b.evaluate(() => window.__h.ed.commands.clearContent());
@@ -343,12 +392,14 @@ try {
     await thrown();
     for (const p of [a, b]) await p.evaluate(() => { window.__yjsUndo.undoManager.clear(); window.__yOut.length = 0; });
     if (c.recordB) await record(b, true);
+    // What A has of B's typing before it acts.
+    if (c.pre) { await run(b, c.pre); await relay(); await agree([a, b], relay); }
     const base = await view(a);
     await run(a, c.a);
     await run(b, c.b);
     const onlyB = await view(b);
     // The exchange, then whatever either sends on its own afterwards.
-    await relay();
+    await exchange(c.send);
     // A, the repairer, may write its repair once, right after the exchange.
     let extra = 0, quietRounds = 0;
     for (let i = 0; i < ROUNDS && quietRounds < 3; i++) {
@@ -364,6 +415,7 @@ try {
     const threw = await thrown();
     const lost = c.keep.filter((s) => !va.text.includes(s) && !va.json.includes(s));
     for (const s of c.none ?? []) if (va.text.includes(s)) lost.push(`"${s}" injected`);
+    if (c.once) for (const w of va.text.match(/ephants|After|Before|quick|lazy|dog|jumps/g)?.filter((w, i, all) => all.indexOf(w) < i) ?? []) lost.push(`"${w}" doubled`);
     if (c.notes && va.notes.length !== c.notes) lost.push(`${c.notes - va.notes.length} of ${c.notes} notes`);
     if (c.bookmarks && va.bookmarks.length !== c.bookmarks) lost.push(`bookmarks ${va.bookmarks.join('|')}`);
     const got = {
@@ -387,7 +439,7 @@ try {
       !got.same && `differ: ${diff(va.json, vb.json)}`,
       threw.length && `threw: ${threw[0]}`,
       !got.valid && `invalid: ${va.error || vb.error} ragged ${va.ragged}|${vb.ragged} notes ${va.notes}|${vb.notes} twins ${va.twins}`,
-      lost.length && `lost ${lost.join(', ')}`,
+      lost.length && `lost ${lost.join(', ')} in ${va.text}`,
       extra && `${extra} updates after the exchange${quietRounds < 3 ? ', still going' : ', then quiet'}`,
       !got.undo && c.undoB && `B's undo: ${ua.text}`,
       !got.undo && !c.undoB && `undo: ${ua.json === onlyB.json ? '' : diff(ua.json, onlyB.json)}${ua.json === ub.json ? '' : ' (clients differ)'}`,
@@ -416,7 +468,7 @@ try {
         n += out.length;
         for (const to of pages) if (to !== from && out.length) await to.evaluate((us) => {
           for (const u of us) {
-            try { window.__undoYjs.Y.applyUpdate(window.__yjsUndo.ydoc, Uint8Array.from(u), 'relay'); } catch (e) { (window.__thrown ??= []).push(String(e).slice(0, 80)); }
+            try { window.__undoYjs.applyRemote(window.__yjsUndo.ydoc, Uint8Array.from(u), 'relay'); } catch (e) { (window.__thrown ??= []).push(String(e).slice(0, 80)); }
           }
         }, out);
       }
