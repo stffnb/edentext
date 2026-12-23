@@ -5680,12 +5680,12 @@ function tableColumnWidthsCm(node: TiptapNode, contentWidthCm: number): string[]
 }
 
 // What rides on a table's own automatic style: its left/right margins (cm, from the
-// outer-edge drag, clamped into the text width) and whether a page break may fall
-// between its rows. null = a full-width table that may break, the common case.
+// outer-edge drag; negative ones reach into the page margin) and whether a page break
+// may fall between its rows. null = a full-width table that may break, the common case.
 function tablePropsOf(node: TiptapNode, contentWidthCm: number): TableProps | null {
   const round3 = (v: number) => Math.round(v * 1000) / 1000;
-  let ml = Math.max(0, Number(node.attrs?.marginLeft) || 0);
-  let mr = Math.max(0, Number(node.attrs?.marginRight) || 0);
+  let ml = Number(node.attrs?.marginLeft) || 0;
+  let mr = Number(node.attrs?.marginRight) || 0;
   const mt = Math.max(0, Number(node.attrs?.marginTop) || 0);
   const mb = Math.max(0, Number(node.attrs?.marginBottom) || 0);
   const keepRows = node.attrs?.keepRows === true;

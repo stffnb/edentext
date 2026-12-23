@@ -768,6 +768,13 @@ describe('Leg 1e: table margins (dragged outer edges)', () => {
     check('column ratio survives', weights[0] === 2 * weights[1], weights);
   });
 
+  it('keeps a table reaching into the page margins', async () => {
+    const wide: N = { type: 'doc', content: [{ ...doc.content[0], attrs: { marginLeft: -1, marginRight: -0.5 } }] };
+    const bytes = await buildOdt(wide, margins, 'portrait');
+    expect(strFromU8(unzipSync(bytes)['content.xml'])).toContain('style:width="18.5cm" fo:margin-left="-1cm" fo:margin-right="-0.5cm"');
+    expect(importOdt(bytes).content.content![0].attrs).toMatchObject({ marginLeft: -1, marginRight: -0.5 });
+  });
+
   it('leaves a full-width table without margin attrs', async () => {
     const plain: N = { type: 'doc', content: [
       { type: 'table', content: [ROW(CELL([100], P(null, T('A'))), CELL([100], P(null, T('B'))))] },
