@@ -469,3 +469,33 @@ describe('text and a store changed together', () => {
     }
   });
 });
+
+// A null whose attribute has another default: y-tiptap leaves it out, and the box would turn
+// white with a black line on every client, the starter's too.
+describe('a text box without fill or line in a shared doc', () => {
+  it('stays so, and takes a fill and gives it back', async () => {
+    const box = { type: 'textBox', attrs: { width: 200, height: 50, fillColor: null, strokeColor: null }, content: [P('In.')] };
+    const cs = clients(2, { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Pre ' }, box] }, P('End.')] }, { type: 'doc', content: [{ type: 'paragraph' }] });
+    const looks = () => cs.map((c) => {
+      let out: unknown;
+      c.ed.state.doc.descendants((n) => { if (n.type.name === 'textBox') out = [n.attrs.fillColor, n.attrs.strokeColor]; });
+      return out;
+    });
+    const twice = (v: unknown) => [v, v];
+    const type = (c: Client) => c.ed.view.dispatch(c.ed.state.tr.insertText('x', posOf(c.ed, 'In.')));
+    const fill = (c: Client, fillColor: string | null) => {
+      let at = -1;
+      c.ed.state.doc.descendants((n, pos) => { if (n.type.name === 'textBox') at = pos; });
+      c.ed.view.dispatch(c.ed.state.tr.setNodeAttribute(at, 'fillColor', fillColor));
+    };
+    type(cs[1]);
+    await relay(cs, Math.random);
+    expect(looks()).toEqual(twice([null, null]));
+    fill(cs[1], '#FF0000');
+    await relay(cs, Math.random);
+    expect(looks()).toEqual(twice(['#FF0000', null]));
+    fill(cs[0], null);
+    await relay(cs, Math.random);
+    expect(looks()).toEqual(twice([null, null]));
+  });
+});
