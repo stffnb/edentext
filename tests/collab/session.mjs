@@ -529,13 +529,13 @@ try {
   check(same(va, vc) && await sheet(c) === await sheet(a), `a late joiner gets every edit so far, styles and the picture too (${brief(vc)})`);
   const once = [await sent(c, ASK), await answers() - answered];
   check(once.join() === '1,1', `the late joiner asks once and gets one answer (${once})`);
-  // Five keys: the picture, the metafile it keeps, its chart's workbook (which may come after
+  // Six keys: the picture in the header, the one in the text, the metafile it keeps, its chart's workbook (which may come after
   // it shows), the picture bullet and the embedded font.
   const givenNow = async () => await sent(a, PICTURE) + await sent(b, PICTURE) - pictured;
-  await until(async () => await shown(c) === 1 && await givenNow() >= 5, 30_000);
+  await until(async () => await shown(c) === 1 && await givenNow() >= 6, 30_000);
   await c.waitForTimeout(500);
   const given = await givenNow();
-  check(await shown(c) === 1 && given === 5, `the late joiner gets the picture inserted after the start, its original, chart part, a picture bullet and the font once, by one client (${given})`);
+  check(await shown(c) === 1 && given === 6, `the late joiner gets the picture inserted after the start, its original, chart part, a picture bullet and the font once, by one client (${given})`);
   await until(async () => (await bulletShown(c)).style.includes(oldBullet), 10_000);
   const bc = await bulletShown(c);
   check(bc.keyed && bc.style.includes(oldBullet), `the late joiner's list names its picture bullet by key and draws it once it came (${bc.keyed ? 'keyed' : 'inline'})`);
