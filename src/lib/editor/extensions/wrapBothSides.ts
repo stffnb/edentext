@@ -109,7 +109,7 @@ const r2 = (v: number) => Math.round(v * 100) / 100;
 /** The text of a block and where it stands without this extension's gaps. */
 type Flow = { pos: number; node: PmNode; words: Word[]; set: LineWords; box: Omit<LineBox, 'top'>; head: number; foot: number; before: number; height: number } | { stop: true; before: number };
 
-function flowOf(view: EditorView, node: PmNode, pos: number, scale: number, prevBottom: number | null): { flow: Flow; bottom: number } | null {
+function flowOf(view: EditorView, node: PmNode, pos: number, aligns: Map<Node, string>, scale: number, prevBottom: number | null): { flow: Flow; bottom: number } | null {
   const el = view.nodeDOM(pos);
   if (!(el instanceof HTMLElement)) return null;
   const r = el.getBoundingClientRect();
@@ -143,7 +143,8 @@ function flowOf(view: EditorView, node: PmNode, pos: number, scale: number, prev
     // The word after a broken one is measured from the words' sum.
     last = split ? new DOMRect(1e6, z.top, 0, z.height) : new DOMRect(a.left, a.top, width * scale, a.height);
   }
-  const align = /^(right|end)$/.test(cs.textAlign) ? 'right' : cs.textAlign === 'center' ? 'center' : cs.textAlign === 'justify' ? 'justify' : 'left';
+  const own = aligns.get(el) ?? 'left';
+  const align = /^(right|end)$/.test(own) ? 'right' : own === 'center' || own === 'justify' ? own : 'left';
   const x = (r.left - view.dom.getBoundingClientRect().left) / scale;
   const left = x + px('paddingLeft') + px('borderLeftWidth');
   return {
@@ -230,23 +231,43 @@ export function computeWrapBoth(view: EditorView): Decoration[] {
   if (!frames.length) return [];
   const live = new Map(frames.map((f) => [f.anchor, (view.nodeDOM(f.anchor) as HTMLElement).getBoundingClientRect().top]));
   const floats = others.map((el) => ({ el, r: el.getBoundingClientRect() })).filter(({ el }) => !frames.some((f) => f.el === el));
+  // Read before the measuring sets every line flush left. The blocks beside a frame now or once
+  // the ones above them are shorter: by its own height at most.
+  const aligns = new Map<Node, string>();
+  for (const f of frames) {
+    let past = false;
+    const until = live.get(f.anchor)! + (2 * f.hole.bottom - f.hole.top) * scale;
+    doc.nodesBetween(f.anchor, doc.content.size, (node, pos) => {
+      if (past || !node.isTextblock) return !past;
+      const el = view.nodeDOM(pos);
+      if (el instanceof HTMLElement) {
+        aligns.set(el, getComputedStyle(el).textAlign);
+        past = el.getBoundingClientRect().top > until;
+      }
+      return false;
+    });
+  }
   const out: Decoration[] = [];
   paper.setAttribute('data-wrap-measure', '');
+  for (const f of frames) f.el.dataset.wrapTry = '';
   try {
     for (let i = 0; i < frames.length;) {
-      const s = setCluster(view, frames, i, live, floats, scale);
+      const s = setCluster(view, frames, i, live, floats, aligns, scale);
       if (s.decos) {
         out.push(...s.decos);
         for (let j = i; j < s.next; j++) out.push(Decoration.node(frames[j].pos, frames[j].pos + frames[j].node.nodeSize, { 'data-wrap-both': '' }, { style: 'both' }));
       }
       i = s.next;
     }
-  } finally { paper.removeAttribute('data-wrap-measure'); }
+  } finally {
+    paper.removeAttribute('data-wrap-measure');
+    for (const f of frames) delete f.el.dataset.wrapTry;
+  }
   return out;
 }
 
 // The blocks beside a frame, and beside any other frame anchored in one of them.
-function setCluster(view: EditorView, frames: Frame[], i: number, live: Map<number, number>, floats: { el: HTMLElement; r: DOMRect }[], scale: number): { decos: Decoration[] | null; next: number } {
+function setCluster(view: EditorView, frames: Frame[], i: number, live: Map<number, number>, floats: { el: HTMLElement; r: DOMRect }[], aligns: Map<Node, string>, scale: number): { decos: Decoration[] | null; next: number } {
   const { doc } = view.state;
   const $a = doc.resolve(frames[i].anchor);
   let depth = $a.depth;
@@ -258,7 +279,7 @@ function setCluster(view: EditorView, frames: Frame[], i: number, live: Map<numb
   doc.nodesBetween(frames[i].anchor, end, (node, pos) => {
     if (over || pos < frames[i].anchor) return !over;
     if (!node.isTextblock && !node.isAtom && !/^(table|columns)/i.test(node.type.name)) return true;
-    const got = flowOf(view, node, pos, scale, prev);
+    const got = flowOf(view, node, pos, aligns, scale, prev);
     if (!got) return false;
     const { flow } = got;
     prev = got.bottom;
@@ -290,8 +311,10 @@ export const WrapBothSides = Extension.create({
   addProseMirrorPlugins() {
     let rafId: number | null = null;
     let forced = 0, placed = 0, seen = '';
-    // The layouts drawn since the last outside change: one coming back closes a cycle.
-    let drawn = new Set<string>();
+    // How often each layout was drawn since the last outside change: a frame settling on its
+    // page may bring one back, one coming back again and again is a cycle.
+    let drawn = new Map<string, number>();
+    const MAX_REDRAWS = 3;
     return [
       new Plugin<DecorationSet>({
         key: wrapBothKey,
@@ -302,7 +325,7 @@ export const WrapBothSides = Extension.create({
             if (next) return next;
             if (tr.docChanged || tr.getMeta(FORCE_PAGE_RECALC)) {
               forced++;
-              if (!tr.getMeta(LAYOUT_ANSWER)) drawn = new Set();
+              if (!tr.getMeta(LAYOUT_ANSWER)) drawn = new Map();
             }
             if (tr.getMeta(pageBreakKey)) placed++;
             return old === DecorationSet.empty ? old : old.map(decoMapping(tr), tr.doc);
@@ -335,8 +358,8 @@ export const WrapBothSides = Extension.create({
             try { decos = computeWrapBoth(view); } catch { return; }
             const keyOf = (ds: Decoration[]) => ds.map((d) => `${d.from}-${d.to}:${d.spec.style}`).sort().join('|');
             const key = keyOf(decos);
-            if (key === keyOf(was) || drawn.has(key)) return;
-            drawn.add(key);
+            if (key === keyOf(was) || (drawn.get(key) ?? 0) >= MAX_REDRAWS) return;
+            drawn.set(key, (drawn.get(key) ?? 0) + 1);
             view.dispatch(view.state.tr
               .setMeta(wrapBothKey, DecorationSet.create(view.state.doc, decos))
               .setMeta(FORCE_PAGE_RECALC, true)
@@ -349,7 +372,7 @@ export const WrapBothSides = Extension.create({
           };
           // A box is fitted to its text after it is drawn, and a frame dragged larger has no
           // transaction yet.
-          const sizes = new ResizeObserver(() => { drawn = new Set(); schedule(); });
+          const sizes = new ResizeObserver(() => { drawn = new Map(); schedule(); });
           let watched: HTMLElement[] = [];
           const watch = () => {
             const els = candidates(view.state.doc).map(({ pos }) => view.nodeDOM(pos)).filter((e) => e instanceof HTMLElement);
