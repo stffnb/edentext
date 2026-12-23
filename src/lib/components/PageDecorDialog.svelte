@@ -65,8 +65,8 @@
   }
   // The size a file gave it fits its text: another text takes the size it has by itself.
   function patchWatermark(next: Partial<Watermark>) {
-    const { widthPt, heightPt, ...was } = mark?.watermark ?? DEFAULT_WATERMARK;
-    const size = widthPt && heightPt && (next.text ?? was.text) === was.text ? { widthPt, heightPt } : {};
+    const { widthPt, heightPt, trim, ...was } = mark?.watermark ?? DEFAULT_WATERMARK;
+    const size = (next.text ?? was.text) === was.text ? { widthPt, heightPt, trim } : {};
     setMark({ watermark: { ...was, ...size, ...next } });
   }
 

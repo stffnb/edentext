@@ -64,6 +64,9 @@ export type Watermark = {
   /** The size a file gives it, before it is turned; without one it is as wide as the text area. */
   widthPt?: number;
   heightPt?: number;
+  /** A DOCX's `v:textpath trim`: Word fills the shape with the letters themselves. Without it,
+   *  as in its own watermarks, they stay clear of the shape's edge, as the page draws them. */
+  trim?: true;
 };
 
 // Word's picture watermark (Design ▸ Watermark ▸ Picture): centred on the text area behind
@@ -175,6 +178,7 @@ function readWatermark(raw: unknown): Watermark | null {
     angle: clamp(Number(w.angle) || 0, -180, 180),
     transparency: clamp(Number(w.transparency) || 0, 0, 100),
     ...(Number(w.widthPt) > 0 && Number(w.heightPt) > 0 ? { widthPt: clamp(Number(w.widthPt), 1, 5000), heightPt: clamp(Number(w.heightPt), 1, 5000) } : {}),
+    ...(w.trim === true ? { trim: true as const } : {}),
   };
 }
 

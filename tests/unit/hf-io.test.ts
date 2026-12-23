@@ -360,6 +360,19 @@ describe.each([
   });
 });
 
+// Word sets the letters larger under `trim`, which its own watermarks do not name.
+it('a DOCX watermark is trimmed only where the file says so', async () => {
+  for (const trim of [undefined, true] as const) {
+    const mark = { watermark: { text: 'DRAFT', font: 'Liberation Sans', color: '#c0c0c0', angle: 45, transparency: 50, widthPt: 300, heightPt: 60, ...(trim ? { trim } : {}) } };
+    const bytes = await buildDocx(zone(p(t('Body'))), MARGINS, 'portrait', undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined,
+      withDocumentMarks(EMPTY_PAGE_DECOR, { default: mark }));
+    const files = unzipSync(bytes), vml = Object.keys(files).filter((f) => /header\d*\.xml$/.test(f)).map((f) => strFromU8(files[f])).join('');
+    expect(vml).toContain('string="DRAFT"');
+    expect(/\btrim="t"/.test(vml)).toBe(!!trim);
+    expect((await importDocx(bytes)).decor.watermark).toEqual(mark.watermark);
+  }
+});
+
 // Paragraph and list styles come before the page layout, with margins of their own.
 it('an ODT watermark spans the text area whatever the styles indent', async () => {
   const indented = { type: 'bulletList', content: [{ type: 'listItem', content: [p(t('Item'))] }] };

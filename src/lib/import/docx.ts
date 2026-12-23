@@ -6236,6 +6236,7 @@ function docxWatermark(files: Record<string, Uint8Array>, path: string, textWidt
     angle: -(((rotation % 360) + 360) % 360) + (rotation > 180 ? 360 : 0),
     transparency: Math.round((1 - opacity) * 100),
     ...ownWatermarkSize(vmlStylePt(own, 'width'), vmlStylePt(own, 'height'), textWidthsPt),
+    trim: /<v:textpath[^>]*\btrim="(?:t|true)"/.test(shape),
   };
 }
 

@@ -4267,7 +4267,7 @@ function watermarkVml(wm: Watermark, widthPt: number, heightPt: number): string 
   const rotation = ((-wm.angle % 360) + 360) % 360;
   const opacity = Math.round((1 - wm.transparency / 100) * 100) / 100;
   const style = `position:absolute;margin-left:0pt;margin-top:${Math.round((heightPt - h) / 2 * 10) / 10}pt;`
-    + `width:${w}pt;height:${h}pt;mso-wrap-style:none;v-text-anchor:middle;rotation:${rotation};`
+    + `width:${w}pt;height:${h}pt;${wm.trim ? 'mso-wrap-style:none;v-text-anchor:middle;' : ''}rotation:${rotation};`
     + 'mso-position-horizontal:center;mso-position-horizontal-relative:margin;'
     + 'mso-position-vertical:center;mso-position-vertical-relative:margin';
   return '<w:pict>' + WATERMARK_SHAPETYPE
@@ -4275,7 +4275,7 @@ function watermarkVml(wm: Watermark, widthPt: number, heightPt: number): string 
     + ` fillcolor="${wm.color}" stroked="f" o:allowincell="f" style="${style}">`
     + '<v:path textpathok="t"/>'
     + `<v:textpath on="t" fitshape="t" string="${escapeXmlAttr(wm.text)}"`
-    + ` style="font-family:&quot;${escapeXmlAttr(wm.font)}&quot;;font-size:1pt" trim="t"/>`
+    + ` style="font-family:&quot;${escapeXmlAttr(wm.font)}&quot;;font-size:1pt"${wm.trim ? ' trim="t"' : ''}/>`
     + `<v:fill type="solid" opacity="${opacity}"/><w10:wrap type="none"/></v:shape></w:pict>`;
 }
 
