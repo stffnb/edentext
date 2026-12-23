@@ -466,10 +466,21 @@ export function monkeyOn(page) {
       kids.forEach(cellTail);
       return n;
     };
+    // A paragraph mark formatted just as the last text before it reads back as none of its own
+    // (utils/markRun.ts ownMarkRun); one naming a font, or anything that text lacks, is compared.
+    const ownMarks = (n) => {
+      const run = n.attrs?.markRun, last = run && (n.content ?? []).findLast((c) => c.type === 'text')?.marks;
+      const set = (a) => Object.entries(a ?? {}).filter(([, v]) => v != null);
+      const worn = (m) => (last ?? []).some((l) => l.type === m.type && set(m.attrs).every(([k, v]) =>
+        !['fontSize', 'fontFamily', 'fontFamilyAsian'].includes(k) && JSON.stringify(l.attrs?.[k]) === JSON.stringify(v)));
+      if (run?.every(worn)) n.attrs = { ...n.attrs, markRun: null };
+      (n.content ?? []).forEach(ownMarks);
+      return n;
+    };
     // ODT reads text at its paragraph's own size without a mark (import/odt.ts runDefaults),
     // text the editor holds at its block's size marked (a caret typing with the mark): one
     // look, compared with the block's font spelled out on its runs (unhoist).
-    const flat = (n) => stripFontHoist(normalize(lookless(ext === 'docx' ? cellTail(stripBoxGrowth(flatLists(n))) : unhoist(n))));
+    const flat = (n) => stripFontHoist(normalize(lookless(ownMarks(ext === 'docx' ? cellTail(stripBoxGrowth(flatLists(n))) : unhoist(n)))));
     // The zones the app holds (its own storage is what it exports from) against the ones
     // the file gives back — a zone is no part of the document compared above.
     const { loadHfDoc, loadExtraHfSections, loadDifferentFirstPage, loadDifferentOddEven, hfIsEmpty, EMPTY_HF_SET } = hfStore;
@@ -482,7 +493,9 @@ export function monkeyOn(page) {
     // (smallestStrut): its unsized runs state the size they rendered at.
     const ownSize = (b) => (b.type === 'heading' ? null : b.attrs?.fontSize ?? `${resolveStyle(sheet, b.attrs?.styleName).text.fontSizePt ?? 12}pt`);
     const zoneOfAs = (d, held) => (hfIsEmpty(d) ? null
-      : stripFontHoist(normalize(held ? smallestStrut(structuredClone(d), ownSize) : structuredClone(d))));
+      : stripFontHoist(normalize(hoisted(ownMarks(held ? smallestStrut(structuredClone(d), ownSize) : structuredClone(d))))));
+    // The ODT export states a size all of a block's text shares on the block, as in the body.
+    const hoisted = (d) => (ext === 'odt' ? unhoist(d) : d);
     // Only the variants a set's flags put in play: the file carries them nowhere else.
     const zonesOf = (s, held = false) => {
       const zoneOf = (d) => zoneOfAs(d, held);
@@ -492,13 +505,13 @@ export function monkeyOn(page) {
       if (out.differentOddEven) { out.headerEven = zoneOf(s.headerEven); out.footerEven = zoneOf(s.footerEven); }
       return out;
     };
-    // A section without a set of its own shows the one before (sectionSetup.ts). DOCX writes
-    // it out as that copy; ODT has no section without a master of its own and drops the marker.
+    // A section without a set of its own shows the running zones of the one before, no first
+    // page of its own (sectionSetup.ts). DOCX writes it out as that copy; ODT has no section without a master of its own and drops the marker.
     const { opensSectionJson, mapFirstBlockJson } = await import('/src/lib/utils/sectionOpener.ts');
     let opened = 0;
     held.content = (held.content ?? []).map((b) => !opensSectionJson(b) ? b : mapFirstBlockJson(b, (c) => {
       if (++opened < heldSets.length) return c;
-      if (ext === 'docx') { heldSets.push({ ...heldSets[heldSets.length - 1], pageNumberStart: null, startsOn: null }); return c; }
+      if (ext === 'docx') { heldSets.push({ ...heldSets[heldSets.length - 1], differentFirstPage: false, pageNumberStart: null, startsOn: null }); return c; }
       return { ...c, attrs: { ...c.attrs, sectionBreak: null } };
     }));
     // ODF keeps a parametrised shadow as the plain one and drops outline and glow (by design).

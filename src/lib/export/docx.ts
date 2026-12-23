@@ -2,7 +2,7 @@
 
 import {
   Document, Packer, Paragraph, TextRun, ColumnBreak, ImageRun, ExternalHyperlink, InternalHyperlink, BookmarkStart, BookmarkEnd, Tab,
-  FootnoteReferenceRun, EndnoteReferenceRun,
+  FootnoteReference, EndnoteIdReference,
   TableOfContents,
   Table, TableRow, TableCell, Header, Footer, PageNumber, SimpleField, ImportedXmlComponent, XmlComponent, XmlAttributeComponent,
   CommentRangeStart, CommentRangeEnd, CommentReference, InsertedTextRun, DeletedTextRun,
@@ -44,7 +44,7 @@ import type { EditRestriction } from '../storage/editRestriction.svelte';
 import { pageDimsCm, formatDimsCm, type PageFormat } from '../storage/pageFormat';
 import { DEFAULT_TAB_INTERVAL_CM } from '../storage/tabInterval';
 import type { SpacingAtPageStart, SpacingModel } from '../storage/spacingModel';
-import { HF_DISTANCE_CM, HF_ZONE_KEYS, hfIsEmpty, leftMargins, type HfDoc, type HfSet } from '../storage/headerFooter';
+import { HF_DISTANCE_CM, HF_ZONE_KEYS, hfIsEmpty, leftMargins, sameDoc, type HfDoc, type HfSet } from '../storage/headerFooter';
 import { DEFAULT_NOTE_SETTINGS, type NoteKind, type NoteNumFormat, type NoteSettings } from '../storage/noteSettings';
 import { noteMarkHangs, noteParaAttrs, ownNoteIndent, NOTE_HANG_CM } from '../utils/noteParagraph';
 import { docxSeqName, indexSeqCategory, seqCategoryOf, stampSeqNames } from '../editor/extensions/caption';
@@ -311,7 +311,7 @@ const CCT = '\uE03A';
 
 // Formulas collected while serializing, in document order (module-level like
 // docLangTag: inlineToRuns is reached from every block path without a collector).
-type FormulaDocx = { latex: string; display: boolean; align?: unknown };
+type FormulaDocx = { latex: string; display: boolean; align?: unknown; size?: number };
 let docFormulas: FormulaDocx[] = [];
 
 // The ruby annotations, in the same document order their sentinels are met in.
@@ -967,6 +967,11 @@ function runPropsFromMarks(marks: TiptapNode['marks'] = [], baked: TextProps = {
   return props;
 }
 
+const halfPoints = (marks: TiptapNode['marks'], force: TextProps): number | undefined => {
+  const { size } = runPropsFromMarks(marks, force);
+  return typeof size === 'number' ? size : undefined;
+};
+
 // A text node → one run; tab chars become <w:tab/> via mixed children (a literal \t
 // would otherwise be dropped). Returned as an array so a link wrapper can adopt it.
 function textNodeToRuns(node: TiptapNode, force: TextProps, cuts?: DirectionCut[]): Inline[] {
@@ -1134,13 +1139,13 @@ function dateTimeFieldParts(node: TiptapNode): { fixed: boolean; instr: string; 
   };
 }
 
-// A field carrying marks is a complex one with the marks on every run: LibreOffice reads
+// A field with formatting is a complex one with it on every run: LibreOffice reads
 // no formatting inside w:fldSimple (probed). An instruction with nested fields stays
 // w:fldSimple for applyNestedFieldsDocx.
 const fieldChar = (type: string) => (ImportedXmlComponent.fromXmlString(`<w:fldChar w:fldCharType="${type}"/>`) as any).root[0];
-function styledField(instruction: string, cachedValue: string, marks: TiptapNode['marks']): Inline[] {
-  const props = runPropsFromMarks(marks);
-  if (!marks?.length || instruction.includes(NEST_OPEN)) {
+function styledField(instruction: string, cachedValue: string, marks: TiptapNode['marks'], force: TextProps): Inline[] {
+  const props = runPropsFromMarks(marks, force);
+  if ((!marks?.length && !Object.keys(props).length) || instruction.includes(NEST_OPEN)) {
     const field = new SimpleField(instruction);
     (field as any).addChildElement(new TextRun({ text: cachedValue, ...props }));
     return [field];
@@ -1213,10 +1218,10 @@ function chapterStyles(doc: TiptapNode): Map<number, string> {
   return out;
 }
 
-function dateTimeRun(node: TiptapNode): Inline[] {
+function dateTimeRun(node: TiptapNode, force: TextProps): Inline[] {
   const { fixed, instr, text } = dateTimeFieldParts(node);
   // A fixed field is a locked one: Word keeps its result through every update.
-  return styledField(lockInstr(instr, fixed), text, node.marks);
+  return styledField(lockInstr(instr, fixed), text, node.marks, force);
 }
 
 // The XE field instruction; a literal quote is backslash-escaped, as Word writes it,
@@ -1268,12 +1273,12 @@ function sequenceFieldParts(node: TiptapNode): { instr: string; text: string; ch
   };
 }
 
-function sequenceField(node: TiptapNode): Inline[] {
+function sequenceField(node: TiptapNode, force: TextProps): Inline[] {
   const { instr, text, chapter } = sequenceFieldParts(node);
-  if (!chapter) return styledField(instr, text, node.marks);
-  const out: Inline[] = styledField(chapter.instr, chapter.text, node.marks);
-  if (chapter.sep) out.push(new TextRun({ text: chapter.sep, ...runPropsFromMarks(node.marks) }));
-  out.push(...styledField(instr, text, node.marks));
+  if (!chapter) return styledField(instr, text, node.marks, force);
+  const out: Inline[] = styledField(chapter.instr, chapter.text, node.marks, force);
+  if (chapter.sep) out.push(new TextRun({ text: chapter.sep, ...runPropsFromMarks(node.marks, force) }));
+  out.push(...styledField(instr, text, node.marks, force));
   return out;
 }
 
@@ -1310,8 +1315,8 @@ function crossRefInstr(attrs: Record<string, unknown> | undefined): string {
   return parts.join(' ');
 }
 
-function crossRefField(node: TiptapNode): Inline[] {
-  return styledField(lockInstr(crossRefInstr(node.attrs), node.attrs?.locked), String(node.attrs?.text ?? ''), node.marks);
+function crossRefField(node: TiptapNode, force: TextProps): Inline[] {
+  return styledField(lockInstr(crossRefInstr(node.attrs), node.attrs?.locked), String(node.attrs?.text ?? ''), node.marks, force);
 }
 
 // The Word ids of every comment on a run: ranges overlap, as bookmarks' do.
@@ -1400,17 +1405,23 @@ function inlineToRuns(content: TiptapNode[] = [], force: TextProps = {}, rtl = e
       else out.push(...runs);
       continue;
     }
-    if (node.type === 'crossRef') { out.push(...crossRefField(node)); continue; }
+    if (node.type === 'crossRef') { out.push(...crossRefField(node, force)); continue; }
     if (node.type === 'noteRef') {
       const note = docNoteIds.get(String(node.attrs?.id ?? ''));
       if (note) {
-        out.push(note.kind === 'endnote' ? new EndnoteReferenceRun(note.id) : new FootnoteReferenceRun(note.id));
+        // The anchor takes no marks of its own (notes.ts): the block's font over its style's.
+        const end = note.kind === 'endnote';
+        out.push(new TextRun({ ...runPropsFromMarks([], force), style: end ? 'EndnoteReference' : 'FootnoteReference',
+          children: [end ? new EndnoteIdReference(note.id) : new FootnoteReference(note.id)] }));
       }
       continue;
     }
     if (node.type === 'hardBreak') {
-      // Carry the run's props so an empty line between two breaks keeps its font size.
-      out.push(revisedRun(node, { break: 1, ...runPropsFromMarks(node.marks) }));
+      // Carry the run's props so an empty line between two breaks keeps its font size;
+      // beside text the line is the text's, and the break states only its own.
+      const before = content[content.indexOf(raw) - 1];
+      const lone = !before || before.type === 'hardBreak' ? force : {};
+      out.push(revisedRun(node, { break: 1, ...runPropsFromMarks(node.marks, lone) }, lone));
     } else if (node.type === 'image') {
       const img = imageRun(node);
       if (img) out.push(img);
@@ -1424,41 +1435,41 @@ function inlineToRuns(content: TiptapNode[] = [], force: TextProps = {}, rtl = e
       docTextBoxes.push(groupDocxDescriptor(node));
       out.push(new TextRun({ text: `${TBX}${docTextBoxes.length - 1}${TBX}` }));
     } else if ((node.type === 'pageNumber' || node.type === 'pageCount') && asPageFieldFormat(node.attrs?.format)) {
-      out.push(...styledField(pageFieldInstr(node.type, node.attrs!.format), pageFieldNumber(1, String(node.attrs!.format)), node.marks));
+      out.push(...styledField(pageFieldInstr(node.type, node.attrs!.format), pageFieldNumber(1, String(node.attrs!.format)), node.marks, force));
     } else if (node.type === 'pageNumber') {
-      out.push(new TextRun({ children: [PageNumber.CURRENT], ...runPropsFromMarks(node.marks) }));
+      out.push(new TextRun({ children: [PageNumber.CURRENT], ...runPropsFromMarks(node.marks, force) }));
     } else if (node.type === 'pageCount') {
-      out.push(new TextRun({ children: [PageNumber.TOTAL_PAGES], ...runPropsFromMarks(node.marks) }));
+      out.push(new TextRun({ children: [PageNumber.TOTAL_PAGES], ...runPropsFromMarks(node.marks, force) }));
     } else if (node.type === 'chapterField') {
       // Word's running head: STYLEREF picks the heading of that level in force on the
       // page. The numeric form names the level's Heading style in any UI language, where
       // a quoted "Heading 1" is looked up localized; a style of the file's own is named.
       for (const f of chapterFieldParts(node)) {
-        out.push(...(f.instr === ' ' ? [new TextRun({ text: ' ', ...runPropsFromMarks(node.marks) })] : styledField(f.instr, f.text, node.marks)));
+        out.push(...(f.instr === ' ' ? [new TextRun({ text: ' ', ...runPropsFromMarks(node.marks, force) })] : styledField(f.instr, f.text, node.marks, force)));
       }
     } else if (node.type === 'dateTimeField') {
-      out.push(...dateTimeRun(node));
+      out.push(...dateTimeRun(node, force));
     } else if (node.type === 'sequenceField') {
-      out.push(...sequenceField(node));
+      out.push(...sequenceField(node, force));
     } else if (node.type === 'foreignField') {
       // A field this format brought goes back with its own instruction and cached result;
       // an ODF one is its result's text. One without a result is a marker, as it came.
       const text = String(node.attrs?.text ?? '');
       const code = node.attrs?.format === 'docx' ? String(node.attrs?.code ?? '') : '';
       if (code && !text) out.push(...markerFieldRuns(code));
-      else if (code) out.push(...styledField(lockInstr(code, node.attrs?.locked), text, node.marks));
-      else if (text) out.push(new TextRun({ text, ...runPropsFromMarks(node.marks) }));
+      else if (code) out.push(...styledField(lockInstr(code, node.attrs?.locked), text, node.marks, force));
+      else if (text) out.push(new TextRun({ text, ...runPropsFromMarks(node.marks, force) }));
     } else if (node.type === 'ruby') {
       // The reading over its base text; applyRubyDocx swaps this run for <w:ruby>.
       docRubies.push({ base: String(node.attrs?.base ?? ''), text: String(node.attrs?.text ?? '') });
-      out.push(new TextRun({ text: `${RBY}${docRubies.length - 1}${RBY}` }));
+      out.push(new TextRun({ text: `${RBY}${docRubies.length - 1}${RBY}`, ...runPropsFromMarks(node.marks, force) }));
     } else if (node.type === 'placeholderField') {
       // applyPlaceholdersDocx swaps this run for a tagged <w:sdt> content control.
       docPlaceholders.push(String(node.attrs?.text ?? ''));
-      out.push(new TextRun({ text: `${PLH}${docPlaceholders.length - 1}${PLH}`, ...runPropsFromMarks(node.marks) }));
+      out.push(new TextRun({ text: `${PLH}${docPlaceholders.length - 1}${PLH}`, ...runPropsFromMarks(node.marks, force) }));
     } else if (node.type === 'contentControl') {
       docControls.push(node.attrs as unknown as ContentControlAttrs);
-      out.push(new TextRun({ text: `${CCT}${docControls.length - 1}${CCT}`, ...runPropsFromMarks(node.marks) }));
+      out.push(new TextRun({ text: `${CCT}${docControls.length - 1}${CCT}`, ...runPropsFromMarks(node.marks, force) }));
     } else if (node.type === 'indexEntry') {
       // Word's index entry: a hidden XE field, its term in the instruction. A key files
       // the term under it, "key:term", exactly as LibreOffice's text:key1 does.
@@ -1471,7 +1482,7 @@ function inlineToRuns(content: TiptapNode[] = [], force: TextProps = {}, rtl = e
       if (identifier) {
         addDocSource({ identifier, type: String(node.attrs?.type ?? 'misc'), fields: (node.attrs?.fields ?? {}) as Record<string, string> });
         const shown = String(node.attrs?.text || citationText(identifier));
-        out.push(...styledField(`CITATION "${docxTag(identifier)}"`, shown, node.marks));
+        out.push(...styledField(`CITATION "${docxTag(identifier)}"`, shown, node.marks, force));
       }
     } else if (node.type === FORMULA_CELL) {
       // Word keeps a table formula in a field inside the cell, where ODF puts it on
@@ -1483,11 +1494,11 @@ function inlineToRuns(content: TiptapNode[] = [], force: TextProps = {}, rtl = e
       // A date is the field's date-time picture; Word's own formula dialog offers none,
       // so that switch is ours to write and read back.
       const switches = picture ? ` \\${format === 'date' ? '@' : '#'} "${picture}"` : '';
-      out.push(new SimpleField(`=${node.attrs?.formula ?? ''}${switches}`, String(node.attrs?.text ?? '')));
+      out.push(...styledField(`=${node.attrs?.formula ?? ''}${switches}`, String(node.attrs?.text ?? ''), node.marks, force));
     } else if (node.type === 'formula') {
       const latex = typeof node.attrs?.latex === 'string' ? node.attrs.latex : '';
       if (latex) {
-        docFormulas.push({ latex, display: node.attrs?.display === true, align: node.attrs?.align });
+        docFormulas.push({ latex, display: node.attrs?.display === true, align: node.attrs?.align, size: halfPoints(node.marks, force) });
         out.push(new TextRun({ text: `${MTH}${docFormulas.length - 1}${MTH}` }));
       }
     }
@@ -2361,12 +2372,13 @@ function txbxParagraphXml(node: TiptapNode, parts: TxbxParts, indentTwip = 0, nu
       // A sentinel run, resolved by applyFormulasDocx — it runs after the boxes are packed.
       const latex = typeof child.attrs?.latex === 'string' ? child.attrs.latex : '';
       if (latex) {
-        docFormulas.push({ latex, display: child.attrs?.display === true, align: child.attrs?.align });
+        docFormulas.push({ latex, display: child.attrs?.display === true, align: child.attrs?.align,
+          size: halfPoints(child.marks, typeof attrs.fontSize === 'string' ? { fontSizePt: parseFloat(attrs.fontSize) } : {}) });
         runs += `<w:r><w:t xml:space="preserve">${MTH}${docFormulas.length - 1}${MTH}</w:t></w:r>`;
       }
     } else if (child.type === 'ruby') {
       docRubies.push({ base: String(child.attrs?.base ?? ''), text: String(child.attrs?.text ?? '') });
-      runs += `<w:r><w:t xml:space="preserve">${RBY}${docRubies.length - 1}${RBY}</w:t></w:r>`;
+      runs += `<w:r>${runProps(child.marks)}<w:t xml:space="preserve">${RBY}${docRubies.length - 1}${RBY}</w:t></w:r>`;
     } else if (child.type === 'placeholderField') {
       docPlaceholders.push(String(child.attrs?.text ?? ''));
       runs += `<w:r>${runProps(child.marks)}<w:t xml:space="preserve">${PLH}${docPlaceholders.length - 1}${PLH}</w:t></w:r>`;
@@ -3082,6 +3094,17 @@ function applyBibliographyDocx(bytes: Uint8Array, sources: BibSource[], cite: Ci
 }
 
 
+// A formula at the size of the text it stands in: every run and every sign Word draws
+// itself (m:ctrlPr) states it, or it takes the paragraph style's.
+function sizedOmml(xml: string, size: number | undefined): string {
+  if (!size) return xml;
+  const font = '<w:rFonts w:ascii="Cambria Math" w:hAnsi="Cambria Math"/>', sz = `<w:sz w:val="${size}"/><w:szCs w:val="${size}"/>`;
+  return xml
+    .replace(/<m:ctrlPr\/>/g, `<m:ctrlPr><w:rPr>${font}${sz}</w:rPr></m:ctrlPr>`)
+    .replace(/<m:r>(<m:rPr>(?:(?!<\/m:rPr>).)*<\/m:rPr>)?(?:<w:rPr>((?:(?!<\/w:rPr>).)*)<\/w:rPr>)?/g,
+      (_m, own = '', w = '') => `<m:r>${own}<w:rPr>${font}${w}${sz}</w:rPr>`);
+}
+
 // Post-pack pass: swap each sentinel run for its <m:oMath>. A display formula
 // additionally wraps its paragraph's content in <m:oMathPara>, which is how Word
 // centers a formula on its own line.
@@ -3098,7 +3121,7 @@ function applyFormulasDocx(bytes: Uint8Array, formulas: FormulaDocx[]): Uint8Arr
     files[part] = strToU8(strFromU8(partBytes).replace(pattern, (_m, idx: string) => {
       const f = formulas[Number(idx)];
       if (!f) return '';
-      const omath = ommlDocument(parseLatex(f.latex));
+      const omath = sizedOmml(ommlDocument(parseLatex(f.latex)), f.size);
       // Centered is the math paragraph's default, so only another edge is written.
       const jc = f.align === 'left' || f.align === 'right' ? `<m:oMathParaPr><m:jc m:val="${f.align}"/></m:oMathParaPr>` : '';
       return f.display ? `<m:oMathPara xmlns:m="${OMML_NS}">${jc}${omath}</m:oMathPara>` : omath;
@@ -3110,8 +3133,8 @@ function applyFormulasDocx(bytes: Uint8Array, formulas: FormulaDocx[]): Uint8Arr
 }
 
 // Post-pack pass: swap each sentinel run for a <w:ruby>. The sizes are half-points of
-// the body default (12pt): Word wants the base size and the reading's, and recomputes
-// neither — LibreOffice's own export writes the same four properties.
+// the base text (12pt where nothing sizes it): Word wants the base size and the reading's,
+// and recomputes neither — LibreOffice's own export writes the same four properties.
 function applyRubyDocx(bytes: Uint8Array, rubies: RubyDocx[]): Uint8Array {
   if (!rubies.length) return bytes;
   const files = unzipSync(bytes);
@@ -3119,15 +3142,21 @@ function applyRubyDocx(bytes: Uint8Array, rubies: RubyDocx[]): Uint8Array {
   // at a box's drawing run swallow the box preamble.
   const pattern = new RegExp(`<w:r\\b[^>]*?>(?:(?!</?w:r[\\s>])[\\s\\S])*?${RBY}(\\d+)${RBY}(?:(?!</?w:r[\\s>])[\\s\\S])*?</w:r>`, 'g');
   const rewrite = (xml: string) => xml.replace(pattern,
-    (_m, idx: string) => {
+    (m, idx: string) => {
       const r = rubies[Number(idx)];
       if (!r) return '';
-      const run = (text: string, size = 0) =>
-        `<w:r>${size ? `<w:rPr><w:sz w:val="${size}"/><w:szCs w:val="${size}"/></w:rPr>` : ''}`
-        + `<w:t xml:space="preserve">${escapeXml(text)}</w:t></w:r>`;
-      return '<w:r><w:ruby><w:rubyPr><w:rubyAlign w:val="center"/><w:hps w:val="12"/>'
-        + `<w:hpsRaise w:val="24"/><w:hpsBaseText w:val="24"/><w:lid w:val="${docLangTag.split('-u-')[0]}"/></w:rubyPr>`
-        + `<w:rt>${run(r.text, 12)}</w:rt><w:rubyBase>${run(r.base)}</w:rubyBase></w:ruby></w:r>`;
+      // Its run's own formatting goes on both halves, the reading at half the size.
+      const rpr = /<w:rPr>([\s\S]*?)<\/w:rPr>/.exec(m)?.[1] ?? '';
+      const size = Number(/<w:sz w:val="(\d+)"/.exec(rpr)?.[1] ?? 24), half = Math.round(size / 2);
+      const sz = `<w:sz w:val="${half}"/><w:szCs w:val="${half}"/>`;
+      const bare = rpr.replace(/<w:szC?s? [^>]*\/>/g, '');
+      const at = bare.search(/<w:(?:highlight|u|effect|bdr|shd|fitText|vertAlign|rtl|cs|em|lang|eastAsianLayout|specVanish|oMath)\b/);
+      const small = at < 0 ? bare + sz : bare.slice(0, at) + sz + bare.slice(at);
+      const run = (text: string, props: string) =>
+        `<w:r>${props ? `<w:rPr>${props}</w:rPr>` : ''}<w:t xml:space="preserve">${escapeXml(text)}</w:t></w:r>`;
+      return `<w:r><w:ruby><w:rubyPr><w:rubyAlign w:val="center"/><w:hps w:val="${half}"/>`
+        + `<w:hpsRaise w:val="${size}"/><w:hpsBaseText w:val="${size}"/><w:lid w:val="${docLangTag.split('-u-')[0]}"/></w:rubyPr>`
+        + `<w:rt>${run(r.text, small)}</w:rt><w:rubyBase>${run(r.base, rpr)}</w:rubyBase></w:ruby></w:r>`;
     },
   );
   for (const part of textParts(files)) {
@@ -4998,6 +5027,7 @@ function docxCellDiagonals(attrs: Record<string, unknown> | undefined): { diagon
 // inline walker turns it into the field Word reads.
 const FORMULA_CELL = '__formula_cell__';
 
+const FORMULA_CELL_MARKS = new Set(['charStyle', 'textStyle', 'bold', 'italic', 'underline', 'strike', 'subscript', 'superscript', 'highlight']);
 // The cell's blocks with its first paragraph replaced by that field, or null when the
 // cell carries no formula. Everything the paragraph itself sets is kept.
 function formulaCellContent(cell: TiptapNode): TiptapNode[] | null {
@@ -5008,7 +5038,8 @@ function formulaCellContent(cell: TiptapNode): TiptapNode[] | null {
     return n.type === 'text' ? n.text ?? '' : (n.content ?? []).map(textOf).join('');
   }).join('');
   const format = isCellFormat(cell.attrs?.cellFormat) ? cell.attrs.cellFormat : null;
-  const field: TiptapNode = { type: FORMULA_CELL, attrs: { formula, text, format } };
+  const marks = (first.content ?? []).find((n) => n.type === 'text')?.marks?.filter((m) => FORMULA_CELL_MARKS.has(m.type));
+  const field: TiptapNode = { type: FORMULA_CELL, attrs: { formula, text, format }, ...(marks?.length ? { marks } : {}) };
   return [{ ...first, content: [field] }, ...(cell.content ?? []).slice(1)];
 }
 
@@ -6206,16 +6237,16 @@ export async function buildDocx(
   docZoneLists = [];
   // Fresh instances per section (Word's per-sectPr references, i.e. no "Link to
   // Previous"). A first-page variant rides `first:` and is activated by titlePage below.
+  // A watermark (and the fold marks) lives in a header part, so every page variant
+  // needs one — empty where the zone has no text — for the post-passes to inject
+  // into; a variant without its own part would blank the decor on those pages.
+  const decorated = foldMarks || looks.some((l) => hasMark(l.marks));
   const mkHeaders = (i: number) => {
     const s = setAt(i);
     // Odd/even is the document's setting: a section not asking for it repeats its
     // running zone on even pages, so that is what its even part holds.
     const d = zone(s.header), f = s.differentFirstPage ? zone(s.headerFirst) : null,
       e = s.differentOddEven ? zone(s.headerEven) : differentOddEven ? d : null;
-    // A watermark (and the fold marks) lives in a header part, so every page variant
-    // needs one — empty where the zone has no text — for the post-passes to inject
-    // into; a variant without its own part would blank the decor on those pages.
-    const decorated = foldMarks || looks.some((l) => hasMark(l.marks));
     // A section after one showing a header says what it has, blank included: a zone naming
     // no part of its own is Word's "Link to Previous" and repeats the section above it.
     const spellOut = decorated || shownBefore(i, 'header') || blankAt(i, 'header');
@@ -6253,19 +6284,36 @@ export async function buildDocx(
   // A section linked to the one before names no part of that kind either, which is how
   // Word stores "Link to Previous" — where the parts it inherits are the zones it shows.
   const marksAt = (i: number) => (i > 0 ? setAt(i).marks : null) ?? docLook.marks;
-  const inherits = (i: number, zone: 'header' | 'footer') => {
-    const s = setAt(i), prev = setAt(i - 1);
+  const mayInherit = (i: number, zone: 'header' | 'footer') => {
+    const s = setAt(i);
     // Its watermarks ride the header too, so those that differ need parts of its own.
     return i > 0 && (zone === 'footer' || JSON.stringify(marksAt(i)) === JSON.stringify(marksAt(i - 1))) && i < hfSets.length && !!s[`${zone}Linked`]
-      && (!blankAt(i, zone) || blankAt(i - 1, zone))
-      && (!s.differentFirstPage || prev.differentFirstPage || hfIsEmpty(s[`${zone}First`]));
+      && (!blankAt(i, zone) || blankAt(i - 1, zone));
   };
+  // Of each kind the last part named counts, also past sections not showing that kind: a
+  // section whose first or even page shows something else than that names its own.
+  const inheriting = { header: new Set<number>(), footer: new Set<number>() };
+  for (const zone of ['header', 'footer'] as const) {
+    // undefined: no part yet, which leaves the marks no page of that kind to ride on.
+    let first: HfDoc | undefined, even: HfDoc | undefined;
+    const differs = (a: HfDoc, b: HfDoc | undefined) => (b === undefined && zone === 'header' && decorated)
+      || (!(hfIsEmpty(a) && hfIsEmpty(b ?? null)) && !sameDoc(a, b ?? null));
+    hfSets.forEach((s, i) => {
+      const ownEven = s.differentOddEven ? s[`${zone}Even`] : s[zone];
+      if (mayInherit(i, zone) && !(s.differentFirstPage && differs(s[`${zone}First`], first)) && !(differentOddEven && differs(ownEven, even))) {
+        inheriting[zone].add(i);
+        return;
+      }
+      if (s.differentFirstPage) first = s[`${zone}First`];
+      even = ownEven;
+    });
+  }
   const paperKey = (i: number) => {
     const s = setAt(i);
     return `${s.format ?? pageFormat}:${s.orientation ?? orientation}`;
   };
   const groupZones = groups.map((g, i) => (groups.findIndex((x) => x.section === g.section) === i
-    ? { headers: inherits(g.section, 'header') ? undefined : mkHeaders(g.section), footers: inherits(g.section, 'footer') ? undefined : mkFooters(g.section) }
+    ? { headers: inheriting.header.has(g.section) ? undefined : mkHeaders(g.section), footers: inheriting.footer.has(g.section) ? undefined : mkFooters(g.section) }
     : { headers: undefined, footers: undefined }));
   // Styles the zones name count as used, as the body's do.
   // A box's tables go after the body's last block, for applyTextBoxesDocx to move.

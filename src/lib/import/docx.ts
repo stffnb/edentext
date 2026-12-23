@@ -588,8 +588,8 @@ export function importDocx(bytes: Uint8Array, convertedImages: ConvertedImages =
     docxProtection: protection,
     header: first.header,
     footer: first.footer,
-    headerFirst: first.differentFirstPage ? first.headerFirst : null,
-    footerFirst: first.differentFirstPage ? first.footerFirst : null,
+    headerFirst: first.headerFirst,
+    footerFirst: first.footerFirst,
     differentFirstPage: first.differentFirstPage,
     headerEven: first.differentOddEven ? first.headerEven : null,
     footerEven: first.differentOddEven ? first.footerEven : null,
@@ -3398,11 +3398,13 @@ function convertInline(p: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockD
           break;
         }
         case 'ruby': {
-          // Word nests both halves in runs of their own; the editor keeps them as one
-          // atom, so only their text is read.
+          // Word nests both halves in runs of their own; the editor keeps them as one atom:
+          // their text, and the base's formatting as its marks.
           const base = fcAll(child, 'rubyBase')[0]?.textContent ?? '';
           const reading = fcAll(child, 'rt')[0]?.textContent ?? '';
-          if (base.trim() && !skipResult()) out.push({ type: 'ruby', attrs: { base: base.trim(), text: reading.trim() } });
+          const run = fcAll(child, 'rubyBase')[0]?.getElementsByTagNameNS(W, 'r')[0];
+          const own = run ? runMarks(run) : marks;
+          if (base.trim() && !skipResult()) out.push({ type: 'ruby', attrs: { base: base.trim(), text: reading.trim() }, ...(own.length ? { marks: own } : {}) });
           break;
         }
         // A tab to an alignment of the margin or indent (w:ptab) is read as an ordinary one.
@@ -6819,7 +6821,8 @@ function sectMargins(sect: Element | null): PageMargins | null {
 
 // One HfSet per section, in body order, resolving Word's "Link to Previous": a section
 // that declares no reference of a type keeps the previous section's. w:titlePg is per
-// section, odd/even is document-wide (settings.xml).
+// section, odd/even is document-wide (settings.xml); the first-page zone passes through a
+// section that shows none.
 function sectionHfSets(
   sectPrs: (Element | null)[], ctx: Ctx, oddEven: boolean,
   doc: { format: PageFormat | null; orientation: Orientation | null; numFormat: NoteNumFormat; mirrored: boolean; notes: NoteSettings },
@@ -6839,6 +6842,8 @@ function sectionHfSets(
   const docDist = distOf(sectPrs[0] ?? null);
   const sameDist = (a: HfDistances | null, b: HfDistances | null) =>
     !!a && !!b && Math.abs(a.header - b.header) < 0.01 && Math.abs(a.footer - b.footer) < 0.01;
+  // Per kind, the first-page zone in force: which section names it, read when one shows it.
+  const firstOf: Partial<Record<'header' | 'footer', { from: number; doc: () => HfDoc }>> = {};
   for (const sect of sectPrs) {
     const prev = out[out.length - 1] ?? EMPTY_HF_SET;
     const dist = distOf(sect);
@@ -6849,6 +6854,18 @@ function sectionHfSets(
         ? fcAll(sect, `${type}Reference`).find((r) => (r.getAttributeNS(W, 'type') ?? 'default') === variant)
         : null;
       return ref ? convertHfPart(ref.getAttributeNS(R, 'id'), ctx, sect) : inherited;
+    };
+    const firstZone = (type: 'header' | 'footer'): HfDoc => {
+      if (sect && fcAll(sect, `${type}Reference`).some((r) => r.getAttributeNS(W, 'type') === 'first')) {
+        let read: HfDoc | undefined;
+        firstOf[type] = { from: out.length, doc: () => (read === undefined ? (read = zone(type, 'first', null)) : read) };
+      }
+      const source = firstOf[type];
+      if (!titlePg || !source) return null;
+      const doc = source.doc();
+      // The sections it passed through hold it, or a linked one would take their blank.
+      for (const s of out.slice(source.from)) if (!s.differentFirstPage) s[`${type}First`] = doc;
+      return doc;
     };
     // Only a section disagreeing with the document carries its own paper: matching it is
     // inheritance, not formatting, exactly as for the margins.
@@ -6871,8 +6888,8 @@ function sectionHfSets(
       orientation: paper.orientation && paper.orientation !== doc.orientation ? paper.orientation : null,
       header: zone('header', 'default', prev.header),
       footer: zone('footer', 'default', prev.footer),
-      headerFirst: titlePg ? zone('header', 'first', prev.headerFirst) : null,
-      footerFirst: titlePg ? zone('footer', 'first', prev.footerFirst) : null,
+      headerFirst: firstZone('header'),
+      footerFirst: firstZone('footer'),
       differentFirstPage: titlePg,
       headerEven: oddEven ? zone('header', 'even', prev.headerEven) : null,
       footerEven: oddEven ? zone('footer', 'even', prev.footerEven) : null,
