@@ -138,9 +138,11 @@ export function addDeleted(step: Step, item: Y.Item): void {
   markKept(item);
 }
 
-/** The elements a rewrite made that deleting `item` leaves empty, innermost first. */
+/** The elements a rewrite made that deleting `item` leaves empty, innermost first; an
+ *  attribute's old value is no content (a note anchor has nothing but attributes). */
 export function madeEmptied(item: Y.Item, made: WeakSet<Y.Item>): Y.Item[] {
   const out: Y.Item[] = [];
+  if (item.parentSub !== null) return out;
   for (let it = item; ;) {
     const parent = it.parent as Y.AbstractType<any>;
     const p = parent._item;

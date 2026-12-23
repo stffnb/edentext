@@ -75,7 +75,7 @@ page from one's own pagination) stay local instead of answering each other.
   it was. A repair after one's own edit is part of that edit, as alone.
 - **Moves.** A move is a rewrite in Yjs, so the notes plugin moves as little as it can:
   the fullest note section stays, the others' notes join it, blocks past it go ahead of it,
-  and anchor order keeps the longest run of notes already in order. What is typed into a
+  and anchor order keeps the longest run of notes already in order. A note that comes or goes is written before the numbers it shifts (`numberedAs`), or every block behind it would differ and be matched to its neighbour's. What is typed into a
   moved note meanwhile is the rescue's.
 - `holdsForeign` (the undo's delete filter) counts another client's text and inline
   objects, not its empty elements, so a padding cell keeps no row of an undone insert.
