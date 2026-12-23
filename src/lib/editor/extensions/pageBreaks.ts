@@ -531,7 +531,7 @@ function pagePlace(view: EditorView, el: HTMLElement, grid?: PageGrid): (() => v
   const page = g.pageAt(top);
   const from = el.dataset.fromBody != null ? g.contentTopOf(page) : g.topOf(page);
   const marginTop = `${Math.round(from + (Number(el.dataset.pageY) || 0) - top)}px`;
-  const shift = layoutUnits(column + (acrossColumn(view, el) ?? (Number(el.dataset.pageX) || 0)) - left);
+  const shift = layoutUnits(column - mirrorShift(el) + (acrossColumn(view, el) ?? (Number(el.dataset.pageX) || 0)) - left);
   return () => {
     el.style.marginTop = marginTop;
     shiftX(el, shift);
@@ -582,7 +582,7 @@ function columnPlace(view: EditorView, el: HTMLElement): (() => void) | void {
   const carrier = el.dataset.fromCarrier == null ? null : Array.from(block.querySelectorAll<HTMLElement>('.image-node, .textbox-node'))
     .find((c) => !c.dataset.wrap && blockOf(c) === block && (el.compareDocumentPosition(c) & Node.DOCUMENT_POSITION_FOLLOWING));
   const edge = carrier ? leftInEditor(view, carrier) : side || el.dataset.columnX != null ? frameColumn(view, el) : leftInEditor(view, block) + (parseFloat(cs.paddingLeft) || 0);
-  const shift = layoutUnits(edge + x - left);
+  const shift = layoutUnits(edge - mirrorShift(el) + x - left);
   // A block over several columns spans them with its box, so there the frame keeps its anchor's y.
   const columns = !!block.closest('[style*="column-count"]');
   if (columns && block.getClientRects().length > 1) return () => shiftX(el, shift);
@@ -607,7 +607,10 @@ function columnPlace(view: EditorView, el: HTMLElement): (() => void) | void {
 // column without an x, the static place it shows — any x the drag sets counts from the
 // column instead, and starting from 0 would make the frame jump.
 export function freeDragX(view: EditorView, el: HTMLElement, x: unknown): number {
-  if (typeof x === 'number') return x;
+  if (typeof x === 'number') {
+    const px = mirrorShift(el) + (el.dataset.sheetX != null ? parseFloat(getComputedStyle(el).getPropertyValue('--hf-mirror')) || 0 : 0);
+    return px ? Math.round((x - (px * 2.54) / 96) * 1000) / 1000 : x;
+  }
   if (el.dataset.wrap !== 'through' || (el.dataset.pageX != null && !el.dataset.columnSide) || el.dataset.anchorPage != null) return 0;
   return Math.round(((leftInEditor(view, el) - frameColumn(view, el)) * 2.54 * 1000) / 96) / 1000;
 }
@@ -635,6 +638,13 @@ function frameColumnWidth(view: EditorView, el: HTMLElement): number {
 
 // The body column's left edge: the page margin, and in a section with margins of its own
 // the inset its top-level block carries (descendants clear it, editor.css).
+// How far right (px) a left page of mirrored margins has its text, which a frame counted from
+// the sheet does not move along with; in a header or footer CSS takes it (HeaderFooterLayer).
+function mirrorShift(el: HTMLElement): number {
+  if (el.dataset.sheetX == null || el.parentElement?.closest('td, th, .textbox-content')) return 0;
+  return parseFloat(getComputedStyle(el).getPropertyValue('--sec-mirror')) || 0;
+}
+
 function columnLeft(view: EditorView, el: HTMLElement): number {
   let block = el;
   while (block.parentElement && block.parentElement !== view.dom) block = block.parentElement;
@@ -732,7 +742,7 @@ export function shiftToOffset(el: HTMLElement): void {
   const col = floatColumn(el);
   if (col == null) return;
   const gap = Number(el.dataset.floatGap) || 0, w = el.offsetWidth;
-  const x0 = col + offsetCm * PX_PER_CM * s, x1 = x0 + w * s;   // the box, in the viewport
+  const x0 = col + (offsetCm * PX_PER_CM - mirrorShift(el)) * s, x1 = x0 + w * s;   // the box, in the viewport
   // Where the frame's line puts it with nothing beside it: a box of no width always fits.
   const keep = [el.style.marginLeft, el.style.marginRight];
   el.style.marginLeft = '0px';
@@ -2830,7 +2840,7 @@ export const PageBreaks = Extension.create({
             // Cells of a broken row drawn from their top (`cellAlign`).
             const topCells: { from: number; to: number }[] = [];
             // Top-level blocks a section's own side margins inset, keyed by doc position.
-            const sectionInsets = new Map<number, { to: number; left: number; right: number }>();
+            const sectionInsets = new Map<number, { to: number; left: number; right: number; mirror: number }>();
             // Columns sections whose page break keeps their first block's space above.
             const sectionTops: { from: number; to: number; px: number }[] = [];
             // Parts of a block moved across to their own page's sides (placeSides).
@@ -2848,12 +2858,12 @@ export const PageBreaks = Extension.create({
 
             // A page's side insets against .tiptap's padding: the section's own margins,
             // and on a left page of a mirrored section the difference between its two.
-            const sideInset = (pg: number, section = sectionIndex): [number, number] => {
+            const sideInset = (pg: number, section = sectionIndex): [left: number, right: number, mirror: number] => {
               const ins = insetAt(section);
               const first = pg === sectionFirstPages[section];
               const printed = printedPageNumber(pg, sectionAtTop(pg, sectionFirstPages.slice(1), sharedStarts), numStarts, (i) => sectionFirstPages[i] ?? 1);
               const mir = isLeftPage(printed) ? mirrorAt(section)[first ? 0 : 1] : 0;
-              return [Math.round((first ? ins[0] : ins[2]) + mir), Math.round((first ? ins[1] : ins[3]) - mir)];
+              return [Math.round((first ? ins[0] : ins[2]) + mir), Math.round((first ? ins[1] : ins[3]) - mir), mir];
             };
             // A page's notes stand at the sides of the section in force at its top.
             const noteInset = (pg: number) => (sided ? sideInset(pg, sectionAtTop(pg, sectionFirstPages.slice(1), sharedStarts)) : [0, 0]);
@@ -2865,7 +2875,7 @@ export const PageBreaks = Extension.create({
             const placeSides = (leaf: Leaf, shiftAtTop: number, applied: { at: number; height: number; docPos: number; split: boolean }[]) => {
               let shift = shiftAtTop;
               for (const a of applied) if (!a.split) shift += a.height;
-              const [left, right] = sideInset(grid.pageAt(leaf.naturalTop + shift));
+              const [left, right, mirror] = sideInset(grid.pageAt(leaf.naturalTop + shift));
               let block: HTMLElement = leaf.el;
               while (block.parentElement && block.parentElement !== dom) block = block.parentElement;
               let sides = blockSides.get(block);
@@ -2875,7 +2885,7 @@ export const PageBreaks = Extension.create({
                 if (from === null || !node) return;
                 sides = { from, left, right };
                 blockSides.set(block, sides);
-                if (left || right) sectionInsets.set(from, { to: from + node.nodeSize, left, right });
+                if (left || right) sectionInsets.set(from, { to: from + node.nodeSize, left, right, mirror });
               }
               if (leaf.inTableCell) return;
               const width = sides.left + sides.right;
@@ -3656,7 +3666,7 @@ export const PageBreaks = Extension.create({
             (collapsedTrailing ? `|c${collapsedTrailing.from}` : '') +
             pageTopBlocks.map((b) => `|t${b.from}`).join('') +
             topCells.map((c) => `|a${c.from}`).join('') +
-            Array.from(sectionInsets, ([f, s]) => `|i${f}:${s.left}:${s.right}`).join('') +
+            Array.from(sectionInsets, ([f, s]) => `|i${f}:${s.left}:${s.right}:${s.mirror}`).join('') +
             sectionTops.map((t) => `|o${t.from}:${t.px}`).join('') +
             columnDirs.map((c) => `|d${c.from}:${c.dir}`).join('') +
             sideShifts.map((s) => `|s${s.from}-${s.to}:${s.dx}`).join('') +
@@ -3763,7 +3773,7 @@ export const PageBreaks = Extension.create({
             }
             for (const [from, s] of sectionInsets) {
               decoArray.push(blockDeco(from, s.to, {
-                style: `--sec-inset-left:${s.left}px;--sec-inset-right:${s.right}px`,
+                style: `--sec-inset-left:${s.left}px;--sec-inset-right:${s.right}px${s.mirror ? `;--sec-mirror:${s.mirror}px` : ''}`,
               }));
             }
             for (const c of columnDirs) decoArray.push(blockDeco(c.from, c.to, { 'data-col-dir': c.dir }));

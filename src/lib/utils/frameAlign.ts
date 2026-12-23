@@ -71,6 +71,10 @@ export function pageXOf(attrs: Attrs, lefts: readonly number[]): { from: string;
   return lefts.some((l) => Math.abs(l - left) < 0.02) ? { from: x.from, cm: x.cm } : null;
 }
 
+/** Whether the frame stands where its file set it on the sheet, whatever the page's margins. */
+export const fromSheet = (attrs: Attrs): boolean =>
+  !!attrs && attrs.wrap !== 'inline' && (alignOf('h', attrs)?.[0] === 'page' || asFrameAlign(attrs.frameAlign)?.x?.at === xKey(attrs));
+
 const ODF_REL: Record<Axis, Record<string, string>> = {
   h: { page: 'page', margin: 'page-content', column: 'paragraph', leftMargin: 'page-start-margin', rightMargin: 'page-end-margin' },
   v: { page: 'page', margin: 'page-content' },

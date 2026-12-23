@@ -208,7 +208,8 @@
   }
   function frameVarsOf(page: number, zoneTop: number): string {
     const g = frameGeoOf(page);
-    return ` --hf-page-x: ${g.left}px; --hf-page-w: ${g.pageW}px; --hf-page-h: ${g.pageH}px; --hf-margin-t: ${g.top}px; --hf-margin-b: ${g.bottom}px; --hf-page-y: ${zoneTop}px;`;
+    const m = marginsOf(page), mirror = g.left - cmToPx(m.left);
+    return `${mirror ? ` --hf-mirror: ${mirror}px;` : ''} --hf-page-x: ${g.left}px; --hf-page-w: ${g.pageW}px; --hf-page-h: ${g.pageH}px; --hf-margin-t: ${g.top}px; --hf-margin-b: ${g.bottom}px; --hf-page-y: ${zoneTop}px;`;
   }
   // The active (edited) zone grows to fit its content, keeping the anchored edge fixed
   // (footer bottom at footerDistPx, header top at headerDistPx) so the boundary line
@@ -1212,6 +1213,11 @@
     margin: 0 !important;
     left: var(--page-x);
     top: calc(var(--page-y) - var(--hf-page-y, 0px));
+  }
+  /* On a left page of mirrored margins the zone stands elsewhere, a frame counted from the sheet
+     does not; in a cell it counts from the cell. */
+  .hf-zone :global([data-sheet-x]:not(:is(td, th, .textbox-content) *)) {
+    translate: calc(0px - var(--hf-mirror, 0px));
   }
   .hf-zone :global([data-from-body]) {
     top: calc(var(--hf-body-y, 0px) + var(--page-y) - var(--hf-page-y, 0px));

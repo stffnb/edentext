@@ -27,7 +27,7 @@ import { asEmbeddedObject } from '../../utils/embeddedObject';
 import { keptPictureFor } from '../../import/imageFormats';
 import { openChartDialog } from '../chart';
 import { movedFrameRaw } from '../../utils/docxTableRaw';
-import { frameAlignAttr, shareAbove } from '../../utils/frameAlign';
+import { frameAlignAttr, fromSheet, shareAbove } from '../../utils/frameAlign';
 import { asLevel, asPictureBorder, asPictureOpacity, asPictureShadow, borderPx, pictureFilter, pictureLookStyle, pictureOpacityCss, pictureShadowCss } from '../../utils/pictureLook';
 
 // Inline, as-character image, or a floating text-wrapped frame (wrap = flow mode);
@@ -1621,6 +1621,7 @@ export class ImageView {
     this.rotor.style.top = '';
     clearPagePlace(d);
     const a = this.node.attrs;
+    if (!this.dragBy && fromSheet(a)) d.dataset.sheetX = ''; else delete d.dataset.sheetX;
     if (typeof a.anchorPage === 'number' && a.anchorPage > 0) {
       this.applyPageAnchor(a.anchorPage);
       return;
