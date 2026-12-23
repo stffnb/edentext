@@ -163,14 +163,23 @@ function putFoot(foot: El, { before, text, hyphen }: Spot, forced: boolean): voi
 }
 
 /** Sets each footnote at the foot of the page its anchor prints on. `css` is the print page's,
- *  `sheets` the text area of each section's pages. */
-export async function placeNotes(host: El, css: string, sheets: Sheet[], rtl: boolean): Promise<void> {
-  const live = livePage(), section = host.querySelector<El>('.note-section');
-  if (!live || !section) return;
+ *  `sheets` the text area of each section's pages. `carried` are openers of sections that begin
+ *  mid-page: `data-print-section` marks where the first page after such a one begins. */
+export async function placeNotes(host: El, css: string, sheets: Sheet[], rtl: boolean, carried: El[] = []): Promise<void> {
+  const live = livePage();
+  if (!live) return;
+  let section = host.querySelector<El>('.note-section')!;
+  if (!section) {
+    section = host.appendChild(document.createElement('div'));
+    section.className = 'note-section';
+  }
   // Notes in the flow open a page of their own.
   if (live.querySelector(`.note-section [${SPACER}]`)) section.dataset.pageBreakBefore = 'page';
   const { items, line } = measuredNotes(live, Array.from(section.querySelectorAll<El>('.note')));
-  if (!items.length) return;
+  if (!items.length && !carried.length) {
+    if (!section.childElementCount) section.remove();
+    return;
+  }
   const spots = editorSpots(live, host);
   const looks = getComputedStyle(live);
   const look = [...INHERITED, ...SEPARATOR].map((p) => [p, looks.getPropertyValue(p)]).filter(([, v]) => v).map((p) => p.join(':')).join(';');
@@ -204,7 +213,7 @@ export async function placeNotes(host: El, css: string, sheets: Sheet[], rtl: bo
     sheetOf.set(el, index);
     area.append(el);
   }
-  const placed: { foot: El; spot: Spot; forced: boolean }[] = [];
+  const placed: { foot: El; spot: Spot; forced: boolean; carry?: number }[] = [];
   try {
     await Promise.all(Array.from(paper.querySelectorAll('img'), (img) => img.decode().catch(() => {})));
     section.style.height = '0';
@@ -225,7 +234,13 @@ export async function placeNotes(host: El, css: string, sheets: Sheet[], rtl: bo
       return { end: above ? Math.min(box.top, above.getBoundingClientRect().bottom + (parseFloat(getComputedStyle(above).marginBottom) || 0)) : box.top, start: box.top };
     };
     const anchors = new Map(Array.from(paper.querySelectorAll<El>('[data-note-ref]'), (a) => [a.dataset.noteRef, a]));
-    let left = items;
+    let left = items, owed = carried;
+    // The section a page begins in, where one begun mid-page has none of its own pages yet.
+    const carry = ({ before }: Spot): number | undefined => {
+      const top = children.indexOf(topChild(before)), passed = owed.filter((el) => children.indexOf(el) <= top);
+      owed = owed.slice(passed.length);
+      return passed.length && !(forced.has(before) && sectionOpenerEl(before)) ? sheetOf.get(passed[passed.length - 1]) : undefined;
+    };
     // The notes whose anchors stand above a spot, and the room they take.
     const due = ({ before, text }: Spot) => {
       const range = document.createRange();
@@ -242,7 +257,7 @@ export async function placeNotes(host: El, css: string, sheets: Sheet[], rtl: bo
     const stops: Spot[] = [...Array.from(forced, (el) => ({ before: el })), end].filter((s, i, all) => all.findIndex((o) => o.before === s.before) === i);
     const pages = spots.map((spot, i) => ({ spot, from: i ? (spots[i - 1] ? at(spots[i - 1]!).start : null) : paper.getBoundingClientRect().top }));
     let begin = paper.getBoundingClientRect().top, sheet = 0;
-    for (let guard = 0; left.length && guard < 5000; guard++) {
+    for (let guard = 0; (left.length || owed.length) && guard < 5000; guard++) {
       // A little short of the page, as the engine's own line heights come out a pixel or two apart.
       const height = sheets[sheet].height - 6, bottom = begin + height;
       const fits = (s: Spot | null): s is Spot => {
@@ -265,6 +280,8 @@ export async function placeNotes(host: El, css: string, sheets: Sheet[], rtl: bo
         if (bottom >= until) {
           if (stop === end) break;
           begin = until;
+          const at = carry(stop);
+          if (at !== undefined) stop.before.dataset.printSection = String(at);
           sheet = sheetOf.get(topChild(stop.before))!;
         } else begin = bottom;
         continue;
@@ -283,14 +300,17 @@ export async function placeNotes(host: El, css: string, sheets: Sheet[], rtl: bo
         foot.prepend(copy.cloneNode(true));
       }
       if (notes.length) (foot.firstElementChild as El).dataset.notePageFirst = 'true';
-      placed.push({ foot, spot, forced: forced.has(spot.before) });
+      placed.push({ foot, spot, forced: forced.has(spot.before), carry: spot.before === section ? undefined : carry(spot) });
       left = left.slice(notes.length);
       if (spot.before === section) break;
       begin = at(spot).start;
       sheet = sheetOf.get(topChild(spot.before))!;
     }
     // From the end, so the places found in the text still stand.
-    for (const { foot, spot, forced: opens } of placed.reverse()) putFoot(foot, spot, opens);
+    for (const { foot, spot, forced: opens, carry } of placed.reverse()) {
+      putFoot(foot, spot, opens);
+      if (carry !== undefined) (foot.nextElementSibling as El).dataset.printSection = String(carry);
+    }
     for (const { copy } of items) if (!left.some((n) => n.copy === copy)) copy.remove();
   } finally {
     section.style.height = section.style.overflow = '';

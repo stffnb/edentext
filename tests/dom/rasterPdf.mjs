@@ -393,6 +393,16 @@ export async function checkVectorDecor({ page: tab, check }) {
   });
   const inPrint = [...(await vectorHtml(tab)).matchAll(/class="print-line-number"/g)].length;
   check(columns.join('').match(/^0+1+$/) && inPrint === columns.length, `each column's line numbers stand at its own left (${columns}; ${inPrint} in the vector PDF)`);
+
+  // A section begun mid-page has its header from the next page on.
+  await tab.evaluate(() => document.querySelector('.tiptap').editor.commands.setContent({ type: 'doc', content: Array.from({ length: 30 }, (_, i) => (
+    { type: 'paragraph', attrs: { sectionBreak: i === 3 }, content: [{ type: 'text', text: 'Lorem ipsum dolor sit amet. '.repeat(12) }] })) }));
+  await settle(tab, true);
+  const zone = await tab.evaluate((html) => {
+    const root = new DOMParser().parseFromString(html, 'text/html').querySelector('.tiptap'), own = root.querySelector('[data-print-page]');
+    return { own: own?.dataset.printPage, after: own?.previousElementSibling?.className, at: [...root.children].indexOf(own) };
+  }, await vectorHtml(tab));
+  check(zone.own === 'section1' && zone.after === 'print-foot print-foot-breaks' && zone.at > 4, `a section begun mid-page has its own zones from the next page in the vector PDF (${JSON.stringify(zone)})`);
 }
 
 // RTF carries each formula's picture for a reader without RTF math (`\mmathPict`): the
