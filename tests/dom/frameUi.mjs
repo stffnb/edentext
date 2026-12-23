@@ -168,7 +168,7 @@ export async function frameAndTableUi(page, check, MOD, units = ['in']) {
     const cell = (t) => ({ type: 'tableCell', content: [para(t)] });
     for (const [align, share] of [['center', 0.5], ['bottom', 1]]) {
       await load({ type: 'doc', content: [para('First'), { type: 'paragraph', content: [{ type: 'textBox',
-        attrs: { width: 220, wrap: 'left', wrapFromPage: true, borderWidth: 0, frameAlign: { v: { from: 'page', align, at: '|true|||' } } },
+        attrs: { width: 220, wrap: 'left', wrapFromPage: true, borderWidth: 0, paddingCm: 0, frameAlign: { v: { from: 'page', align, at: '|true|||' } } },
         content: [{ type: 'table', content: [{ type: 'tableRow', content: [cell('A'), cell('B')] }] }] }] }, ...Array.from({ length: 70 }, (_, i) => para(`Line ${i}`))] });
       const at = async (what) => {
         await quiet(900);
