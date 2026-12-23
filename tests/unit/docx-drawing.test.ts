@@ -1,0 +1,92 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
+// DrawingML of a picture or shape no attribute holds (utils/docxDrawing.ts): kept across
+// saves, copies and a reload, dropped by the edit that contradicts it, back with undo.
+import { afterEach, describe, expect, it } from 'vitest';
+import { Editor } from '@tiptap/core';
+import { DOMParser as PMParser } from '@tiptap/pm/model';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
+import { extensions } from '../../src/lib/editor/extensions';
+import { boxClipboardSerializer } from '../../src/lib/editor/extensions/textBox';
+import { importDocx } from '../../src/lib/import/docx';
+import { buildDocx } from '../../src/lib/export/docx';
+import { docxOf } from '../docxFixture';
+import { hasXmllint, validateDocx } from '../schemaValidate';
+
+const PNG = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='), (c) => c.charCodeAt(0));
+const SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><path d="M0 0h4v4z"/></svg>';
+const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+const A = 'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"';
+const PIC = `<pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="0" name="Logo"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="rIdP" xmlns:r="${R}"><a:duotone><a:srgbClr val="000000"/><a:srgbClr val="C00000"/></a:duotone><a:lum bright="20000"/><a:extLst><a:ext uri="{96DAC541-7B7A-43D3-8B79-37D633B846F1}"><asvg:svgBlip xmlns:asvg="http://schemas.microsoft.com/office/drawing/2016/SVG/main" r:embed="rIdS"/></a:ext></a:extLst></a:blip><a:stretch><a:fillRect/></a:stretch></pic:blipFill>`
+  + '<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="952500" cy="952500"/></a:xfrm><a:prstGeom prst="ellipse"><a:avLst/></a:prstGeom><a:effectLst><a:outerShdw dist="38100" dir="0" algn="tl" rotWithShape="0"><a:srgbClr val="00FF00"/></a:outerShdw><a:softEdge rad="63500"/></a:effectLst></pic:spPr></pic:pic>';
+const WPS = 'http://schemas.microsoft.com/office/word/2010/wordprocessingShape';
+const SHAPE = `<wps:wsp xmlns:wps="${WPS}"><wps:cNvSpPr/><wps:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="952500" cy="952500"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:blipFill><a:blip r:embed="rIdF" xmlns:r="${R}"/><a:stretch><a:fillRect/></a:stretch></a:blipFill></wps:spPr><wps:txbx><w:txbxContent><w:p><w:r><w:t>in</w:t></w:r></w:p></w:txbxContent></wps:txbx><wps:bodyPr numCol="2" spcCol="360000"/></wps:wsp>`;
+const inline = (id: number, name: string, uri: string, xml: string) => `<w:p><w:r><w:drawing><wp:inline xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"><wp:extent cx="952500" cy="952500"/><wp:docPr id="${id}" name="${name}"/><a:graphic ${A}><a:graphicData uri="${uri}">${xml}</a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>`;
+const FILE = (() => {
+  const files = unzipSync(docxOf(inline(1, 'Logo', 'http://schemas.openxmlformats.org/drawingml/2006/picture', PIC) + inline(2, 'Frame', WPS, SHAPE)));
+  const path = 'word/_rels/document.xml.rels';
+  const rel = (id: string, target: string) => `<Relationship Id="${id}" Type="${R}/image" Target="media/${target}"/>`;
+  const old = files[path] ? strFromU8(files[path]).replace(/<Relationships\b([^>]*?)\s*\/>/, '<Relationships$1></Relationships>')
+    : '<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"></Relationships>';
+  files[path] = strToU8(old.replace('</Relationships>', `${rel('rIdP', 'a.png')}${rel('rIdS', 'b.svg')}${rel('rIdF', 'c.png')}</Relationships>`));
+  Object.assign(files, { 'word/media/a.png': PNG, 'word/media/b.svg': strToU8(SVG), 'word/media/c.png': PNG });
+  files['[Content_Types].xml'] = strToU8(strFromU8(files['[Content_Types].xml']).replace(/(<Types\b[^>]*>)/, '$1<Default Extension="png" ContentType="image/png"/><Default Extension="svg" ContentType="image/svg+xml"/>'));
+  return zipSync(files);
+})();
+const KEPT = ['name="Logo"', 'name="Frame"', '<a:duotone', 'svgBlip', 'prst="ellipse"', '<a:softEdge', '<a:outerShdw', '<a:blipFill', 'numCol="2"', 'spcCol="360000"'];
+
+globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} } as never;
+let editor: Editor;
+const open = (bytes: Uint8Array) => { editor = new Editor({ element: document.createElement('div'), extensions, content: importDocx(bytes).content as never }); };
+const xmlOf = (bytes: Uint8Array) => strFromU8(unzipSync(bytes)['word/document.xml']);
+const missing = (xml: string) => KEPT.filter((k) => !xml.includes(k));
+const saved = async () => missing(xmlOf(await buildDocx(editor.getJSON() as never)));
+const set = (type: string, attrs: Record<string, unknown>) => {
+  let at = -1;
+  editor.state.doc.descendants((n, pos) => { if (n.type.name === type) at = pos; });
+  editor.view.dispatch(editor.state.tr.setNodeMarkup(at, null, { ...editor.state.doc.nodeAt(at)!.attrs, ...attrs }));
+};
+afterEach(() => editor?.destroy());
+
+describe('DrawingML the editor does not model', () => {
+  it('survives two saves, its media related and each file valid', async () => {
+    let bytes = FILE;
+    for (let n = 0; n < 2; n++) {
+      open(bytes);
+      bytes = await buildDocx(editor.getJSON() as never);
+      expect(missing(xmlOf(bytes))).toEqual([]);
+      const files = unzipSync(bytes);
+      const rels = strFromU8(files['word/_rels/document.xml.rels']);
+      for (const [, id] of xmlOf(bytes).matchAll(/r:embed="([^"]+)"/g)) {
+        const target = new RegExp(`Id="${id}"[^>]*Target="([^"]+)"`).exec(rels)?.[1];
+        expect(files[`word/${target}`], id).toBeTruthy();
+      }
+      const svg = /svgBlip[^>]*r:embed="([^"]+)"/.exec(xmlOf(bytes))![1];
+      expect(strFromU8(files[`word/${new RegExp(`Id="${svg}"[^>]*Target="([^"]+)"`).exec(rels)![1]}`])).toBe(SVG);
+      if (hasXmllint) expect(validateDocx(files).join('\n')).toBe('');
+    }
+  });
+
+  it.each([
+    ['image', { src: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=' }, ['<a:duotone', 'svgBlip']],
+    ['image', { brightness: 40 }, []],
+    ['image', { shadow: null }, ['<a:outerShdw']],
+    ['textBox', { fillColor: '#FF0000' }, ['<a:blipFill']],
+  ])('an edited %s %o overrules only what it contradicts', async (type, attrs, gone) => {
+    open(FILE);
+    set(type, attrs);
+    expect(await saved()).toEqual(gone);
+    editor.commands.undo();
+    expect(await saved()).toEqual([]);
+  });
+
+  it('rides a copy', async () => {
+    open(FILE);
+    const div = document.createElement('div');
+    div.appendChild(boxClipboardSerializer(editor.schema).serializeFragment(editor.state.doc.content));
+    const html = document.createElement('div');
+    html.innerHTML = div.innerHTML;
+    const copy = PMParser.fromSchema(editor.schema).parse(html);
+    expect(missing(xmlOf(await buildDocx(copy.toJSON() as never)))).toEqual([]);
+  });
+});

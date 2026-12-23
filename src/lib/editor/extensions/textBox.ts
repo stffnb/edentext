@@ -21,6 +21,7 @@ import { HANDLES, MIN_SIZE_PX, asWrapSide, type WrapSide, inlineMargin, clamp, p
 import { mapSrcs, shownSrc } from '../../storage/imageStore';
 import { FrameSelection, deferToGroup, shiftPickFrame } from '../frameSelection';
 import { pictureShadowCss } from '../../utils/pictureLook';
+import { asDocxDrawing, withoutDrawingSlot, type DocxDrawing } from '../../utils/docxDrawing';
 import { SHAPES, asFillGradient, asOpacity, rgba, gradientCss, gradientLine, type FillGradient, asShapeShadow, shadowCss, type ShapeShadow, asStrokeDash, dashArray, dashBorder, type StrokeDash, shapePath, linePaths, pathHeadPaths, arrowHeadPx, isShapeKind, isLineKind, outlineLayers, shadeColor, asShapePreset, asTextArea, type PathHeads, type ShapeKind, type DrawingMlPreset, type TextArea } from '../../utils/shapes';
 import type { ResolvedGeometry } from '../../utils/enhancedGeometry';
 import { cmToPx } from '../../storage/pageMargins';
@@ -126,6 +127,7 @@ export interface TextBoxAttrs {
   fillGradient: FillGradient | null; // a linear fill, drawn over fillColor (its first stop)
   shadow: ShapeShadow | null;  // a cast shadow
   fillOpacity: number | null;  // 0…1 for a see-through fill
+  docxDrawing: DocxDrawing | null; // what a DOCX says beyond these (utils/docxDrawing.ts)
 }
 
 declare module '@tiptap/core' {
@@ -484,6 +486,12 @@ export const TextBox = Node.create({
         },
         renderHTML: () => ({}),
       },
+      // What a DOCX says of the shape and no attribute does (utils/docxDrawing.ts), for its next DOCX save.
+      docxDrawing: {
+        default: null,
+        parseHTML: (el) => asDocxDrawing((el as HTMLElement).getAttribute('data-docx-drawing')),
+        renderHTML: () => ({}),
+      },
     };
   },
 
@@ -616,8 +624,8 @@ export const TextBox = Node.create({
             // A box that starts to wrap without a gap of its own takes a new frame's.
             const gap = attrs.wrap && attrs.wrap !== 'inline' && attrs.wrap !== 'through' && was.wrapDist == null && attrs.wrapDist === undefined
               ? { wrapDist: BOX_WRAP_GAP } : {};
-            // A fill picked is the whole fill: it replaces a gradient.
-            const solid = 'fillColor' in attrs && !('fillGradient' in attrs) ? { fillGradient: null } : {};
+            // A fill picked is the whole fill: it replaces a gradient, a pattern and a picture.
+            const solid = 'fillColor' in attrs && !('fillGradient' in attrs) ? { fillGradient: null, ...(was.docxDrawing ? { docxDrawing: withoutDrawingSlot(was.docxDrawing, 'fill') } : {}) } : {};
             const tr = state.tr.setNodeMarkup(found.pos, undefined, { ...was, ...freed, ...gap, ...solid, ...attrs });
             // As in commit(): a selected frame stays selected, its toolbar with it. A line
             // holds no text, so the caret it had moves out onto the frame.

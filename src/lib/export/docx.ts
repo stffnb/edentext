@@ -29,6 +29,7 @@ import { unzipSync, zipSync } from './zipParts';
 import { isSvgDataUrl, keptPictureFor, keptPictureMime, svgToPngDataUrl, SPACER_IMAGE } from '../import/imageFormats';
 import { TEXTBOX_PADDING_CM, bandStrokeCm, boxTextWidthCm, type TextVAlign } from '../editor/extensions/textBox';
 import { asLevel, asPictureBorder, asPictureOpacity } from '../utils/pictureLook';
+import { DrawingWriter, relateDrawingParts, type DrawingPart } from '../utils/docxDrawing';
 import { asWrapSide, sideGap, type WrapSide, colorModeOf, cropOf, wrapGap, wrapGapAttr, type ColorMode, type Crop, type WrapGap } from '../editor/extensions/image';
 import { SHAPES, shapeAdjust, asStrokeDash, PRST_DASH, asFillGradient, asOpacity, foldAngle, type FillGradient, asShapeShadow, type ShapeShadow, type StrokeDash, boxHeads, isShapeKind, isLineKind, holdsNoText, drawingMlPath, asShapePreset, asTextArea, type PathHeads, type ShapeKind, type DrawingMlPreset, type TextArea } from '../utils/shapes';
 import { cellFormatCode, isCellFormat } from '../utils/cellFormat';
@@ -479,6 +480,11 @@ let docCharts: EmbeddedObject[] = [];
 // applyKeptPicturesDocx turns into a media part of its own under the picture's blip.
 const KEPT = '\uE037';
 let docKept: { bytes: Uint8Array; mime: string; ext: string }[] = [];
+// Wraps the index of a picture's attributes in its name where it keeps DrawingML of its own
+// (utils/docxDrawing.ts), which the picture pass writes in; the media that names waits here.
+const RAW = '\uE039';
+let docRaw: Record<string, unknown>[] = [];
+let docRawParts = new Map<string, DrawingPart>();
 const PICTURE_LOOK_KEYS = ['border', 'opacity', 'brightness', 'contrast', 'shadow'] as const;
 function pictureLookOf(attrs: Record<string, unknown> | undefined): Record<string, unknown> | null {
   const look: Record<string, unknown> = {};
@@ -1816,12 +1822,14 @@ function imageRun(node: TiptapNode): ImageRun | null {
   const mode = colorModeOf(node.attrs?.colorMode);
   const look = pictureLookOf(node.attrs);
   const href = frameLink(node);
-  docPictureMarks ||= !!crop || !!mode || !!look || !!href || (!!rotation && wrap === 'inline');
+  const raw = !chart && DrawingWriter.of('image', node.attrs, docRawParts) ? node.attrs! : null;
+  docPictureMarks ||= !!raw || !!crop || !!mode || !!look || !!href || (!!rotation && wrap === 'inline');
   const mark = (crop ? `${CROP}${[crop.l, crop.t, crop.r, crop.b].join(',')}${CROP}` : '')
     + (mode ? `${COLOR}${mode}${COLOR}` : '') + (look ? `${LOOK}${b64(JSON.stringify(look))}${LOOK}` : '')
     + (href ? `${HREF}${b64(href)}${HREF}` : '')
     + (chart ? `${CHART}${docCharts.push(chart) - 1}${CHART}` : '')
-    + (kept ? `${KEPT}${docKept.push(kept) - 1}${KEPT}` : '');
+    + (kept ? `${KEPT}${docKept.push(kept) - 1}${KEPT}` : '')
+    + (raw ? `${RAW}${docRaw.push(raw) - 1}${RAW}` : '');
   // Word has no page anchor: a frame on a page of its own is placed from that page's
   // corner, out of the text, in the paragraph that holds it.
   const onPage = typeof node.attrs?.anchorPage === 'number' && node.attrs.anchorPage > 0;
@@ -1844,6 +1852,8 @@ function imageRun(node: TiptapNode): ImageRun | null {
 // A textBox node collected by blocksToDocx; applyTextBoxesDocx rewrites its marker
 // paragraph into DrawingML (wp:inline/wp:anchor > wps:wsp > wps:txbx) after packing.
 type TextBoxDocx = {
+  // The DrawingML the box keeps from the file it came in.
+  kept: DrawingWriter | null;
   widthPx: number;
   heightPx: number;
   // As tall as its text (a:spAutoFit), which Word and LibreOffice also shrink a box to.
@@ -1960,6 +1970,7 @@ function textBoxDocxDescriptor(node: TiptapNode): TextBoxDocx {
     heightPx: shown > (own ?? 0) ? shown : own ?? (line ? 0 : plain && node.content?.length ? growingBoxHeightPx(node, widthPx) : 96),
     // A minimum the text does not fill has no counterpart: that box keeps its height.
     grows: grows && shown > (own ?? 0),
+    kept: DrawingWriter.of('textBox', a, docRawParts),
     rotationDeg: typeof a.rotation === 'number' ? a.rotation : 0,
     wrap: wrapAttr === 'left' || wrapAttr === 'right' || wrapAttr === 'topBottom' || wrapAttr === 'through' ? wrapAttr : 'inline',
     offsetCm: typeof a.wrapOffset === 'number' ? a.wrapOffset : null,
@@ -2134,7 +2145,8 @@ function txbxImageXml(node: TiptapNode, parts: TxbxParts): string {
   const cy = Math.round((typeof node.attrs?.height === 'number' && node.attrs.height > 0 ? node.attrs.height : 150) * EMU_PER_PX);
   const alt = escapeXml(typeof node.attrs?.alt === 'string' ? node.attrs.alt : '');
   const look = pictureLookXml(pictureLookOf(node.attrs), colorModeOf(node.attrs?.colorMode));
-  return (
+  const kept = DrawingWriter.of('image', node.attrs, docRawParts);
+  const xml =
     `<w:drawing><wp:inline ${WP_NS} distT="0" distB="0" distL="0" distR="0">` +
     `<wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${9000 + n}" name="Picture ${n}" descr="${alt}"/>` +
     `<a:graphic xmlns:a="${A_NS}"><a:graphicData uri="${PIC_NS}">` +
@@ -2142,8 +2154,8 @@ function txbxImageXml(node: TiptapNode, parts: TxbxParts): string {
     `<pic:blipFill><a:blip r:embed="${rid}" xmlns:r="${R_NS}">${BLIP_EFFECT[colorModeOf(node.attrs?.colorMode)!] ?? ''}${look.blip}</a:blip>${srcRectXml(cropOf(node.attrs?.crop))}<a:stretch><a:fillRect/></a:stretch></pic:blipFill>` +
     `<pic:spPr><a:xfrm${typeof node.attrs?.rotation === 'number' && node.attrs.rotation ? ` rot="${Math.round(node.attrs.rotation * 60000)}"` : ''}${node.attrs?.flipH ? ' flipH="1"' : ''}${node.attrs?.flipV ? ' flipV="1"' : ''}><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm>` +
     `<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>${look.sp}</pic:spPr></pic:pic>` +
-    `</a:graphicData></a:graphic></wp:inline></w:drawing>`
-  );
+    `</a:graphicData></a:graphic></wp:inline></w:drawing>`;
+  return kept ? kept.frame(kept.picture(xml)) : xml;
 }
 
 // The box paragraph's own formatting, hand-serialized in CT_PPr child order
@@ -2499,7 +2511,8 @@ function textBoxDrawingXml(box: TextBoxDocx, index: number, parts: TxbxParts): s
       : box.group
       ? `<a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingGroup">${groupXml(box, index, parts)}</a:graphicData></a:graphic>`
       : `<a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape">${wspXml(box, parts)}</a:graphicData></a:graphic>`);
-  return anchoredDrawingXml(box, index, parts, cx, cy, graphic);
+  const xml = anchoredDrawingXml(box, index, parts, cx, cy, graphic);
+  return box.kept?.frame(xml) ?? xml;
 }
 
 // A group's wpg:wgp: its child space is its own extent, so each member's a:off is its EMU
@@ -2509,7 +2522,10 @@ function groupXml(box: TextBoxDocx, index: number, parts: TxbxParts): string {
   const cy = Math.round(box.heightPx * EMU_PER_PX);
   const members = (box.group ?? []).map((m, i) => {
     const id = (index + 1) * 100 + i + 1;
-    if (m.box) return wspXml(m.box, parts, m.x, m.y).replace('<wps:cNvSpPr', `<wps:cNvPr id="${id}" name="Shape ${id}"/><wps:cNvSpPr`);
+    if (m.box) {
+      const xml = wspXml(m.box, parts, m.x, m.y).replace('<wps:cNvSpPr', `<wps:cNvPr id="${id}" name="Shape ${id}"/><wps:cNvSpPr`);
+      return m.box.kept?.named(xml) ?? xml;
+    }
     return groupPicXml(m.pic!, parts, id, m.x, m.y);
   }).join('');
   return `<wpg:wgp xmlns:wpg="http://schemas.microsoft.com/office/word/2010/wordprocessingGroup"><wpg:cNvGrpSpPr/><wpg:grpSpPr>`
@@ -2539,10 +2555,11 @@ function groupPicXml(node: TiptapNode, parts: TxbxParts, id: number, x: number, 
   const mode = colorModeOf(a.colorMode);
   const look = pictureLookXml(pictureLookOf(a), mode);
   const alt = escapeXml(typeof a.alt === 'string' ? a.alt : '');
-  return `<pic:pic xmlns:pic="${PIC_NS}"><pic:nvPicPr><pic:cNvPr id="${id}" name="Picture ${id}" descr="${alt}"/><pic:cNvPicPr/></pic:nvPicPr>`
+  const xml = `<pic:pic xmlns:pic="${PIC_NS}"><pic:nvPicPr><pic:cNvPr id="${id}" name="Picture ${id}" descr="${alt}"/><pic:cNvPicPr/></pic:nvPicPr>`
     + `<pic:blipFill><a:blip r:embed="${rid}" xmlns:r="${R_NS}">${BLIP_EFFECT[mode!] ?? ''}${look.blip}</a:blip>${srcRectXml(cropOf(a.crop))}<a:stretch><a:fillRect/></a:stretch></pic:blipFill>`
     + `<pic:spPr><a:xfrm${typeof a.rotation === 'number' && a.rotation ? ` rot="${Math.round(a.rotation * 60000)}"` : ''}${a.flipH ? ' flipH="1"' : ''}${a.flipV ? ' flipV="1"' : ''}>`
     + `<a:off x="${x}" y="${y}"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom>${look.sp}</pic:spPr></pic:pic>`;
+  return DrawingWriter.of('image', a, docRawParts)?.picture(xml) ?? xml;
 }
 
 // One shape's wps:wsp, at `x`/`y` EMU in a group's child space (0 on its own).
@@ -2566,7 +2583,8 @@ function wspXml(box: TextBoxDocx, parts: TxbxParts, x = 0, y = 0): string {
     ? `<a:ln w="${Math.round(box.strokeWidthPt * EMU_PER_PT)}"><a:solidFill><a:srgbClr val="${hexColor(box.stroke) ?? '000000'}"/></a:solidFill>${box.strokeDash ? `<a:prstDash val="${PRST_DASH[box.strokeDash]}"/>` : ''}${ends}</a:ln>`
     : '<a:ln><a:noFill/></a:ln>';
   // The shadow's offset as a distance and a direction, clockwise from the x axis.
-  const effects = effectsXml(box.shadow);
+  const { kept } = box;
+  const effects = kept?.effects(effectsXml(box.shadow)) ?? effectsXml(box.shadow);
   const inset = Math.round(box.paddingCm * EMU_PER_CM);
   const insetT = Math.round((box.paddingTopCm ?? box.paddingCm) * EMU_PER_CM);
   const insetB = Math.round((box.paddingBottomCm ?? box.paddingCm) * EMU_PER_CM);
@@ -2596,13 +2614,13 @@ function wspXml(box: TextBoxDocx, parts: TxbxParts, x = 0, y = 0): string {
     `<wps:wsp xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape">` +
     `<wps:cNvSpPr${text && plainBox ? ' txBox="1"' : ''}/>` +
     `<wps:spPr><a:xfrm${rot}${flip}><a:off x="${x}" y="${y}"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm>` +
-    `${geom}${line ? '<a:noFill/>' : fill}${ln}${effects}</wps:spPr>` +
-    body +
+    `${geom}${line ? '<a:noFill/>' : kept?.fill(fill) ?? fill}${kept?.line(ln) ?? ln}${effects}</wps:spPr>` +
+    body;
+  const bodyPr =
     `<wps:bodyPr rot="0" vert="${box.textVertical === 'up' ? 'vert270' : box.textVertical ? 'vert' : 'horz'}" wrap="square"` +
     ` lIns="${inset}" tIns="${insetT}" rIns="${inset}" bIns="${insetB}" anchor="${box.textVAlign === 'middle' ? 'ctr' : box.textVAlign === 'bottom' ? 'b' : 't'}"${box.textWarp ? ' fromWordArt="1"' : ''}>` +
-    `${box.textWarp ? `<a:prstTxWarp prst="${box.textWarp}"><a:avLst/></a:prstTxWarp>` : ''}${box.grows ? '<a:spAutoFit/>' : '<a:noAutofit/>'}</wps:bodyPr>` +
-    `</wps:wsp>`;
-  return wsp;
+    `${box.textWarp ? `<a:prstTxWarp prst="${box.textWarp}"><a:avLst/></a:prstTxWarp>` : ''}${box.grows ? '<a:spAutoFit/>' : '<a:noAutofit/>'}</wps:bodyPr>`;
+  return `${wsp}${kept?.body(bodyPr) ?? bodyPr}</wps:wsp>`;
 }
 
 // A turned frame in the line takes its turned bounding box, as in the editor: Word (and
@@ -2701,7 +2719,7 @@ function applyPictureMarksDocx(bytes: Uint8Array): Uint8Array {
   const hrefMark = new RegExp(`${HREF}([A-Za-z0-9+/=]+)${HREF}`);
   for (const part of textParts(files)) {
     const xml = strFromU8(files[part]);
-    if (!xml.includes(CROP) && !xml.includes(COLOR) && !xml.includes(LOOK) && !xml.includes(HREF) && !xml.includes('<a:xfrm rot=')) continue;
+    if (!xml.includes(CROP) && !xml.includes(COLOR) && !xml.includes(LOOK) && !xml.includes(HREF) && !xml.includes(RAW) && !xml.includes('<a:xfrm rot=')) continue;
     hit = true;
     const relsPath = relsOf(part);
     const rels = openRels(files[relsPath] && strFromU8(files[relsPath]));
@@ -2731,6 +2749,12 @@ function applyPictureMarksDocx(bytes: Uint8Array): Uint8Array {
       const x = pictureLookXml(look, mode);
       if (x.blip) d = d.replace(/<a:blip\b([^>]*?)\/>/, '<a:blip$1></a:blip>').replace('</a:blip>', `${x.blip}</a:blip>`);
       if (x.sp) d = d.replace('</pic:spPr>', `${x.sp}</pic:spPr>`);
+      const own = new RegExp(`${RAW}(\\d+)${RAW}`).exec(d);
+      if (own) {
+        d = d.replace(new RegExp(`${RAW}\\d+${RAW}`, 'g'), '');
+        const kept = DrawingWriter.of('image', docRaw[Number(own[1])], docRawParts);
+        if (kept) d = kept.frame(kept.picture(d));
+      }
       return d.replace(new RegExp(`${CROP}[\\d.,e-]+${CROP}|${COLOR}[a-z]+${COLOR}|${LOOK}[A-Za-z0-9+/=]*${LOOK}|${HREF}[A-Za-z0-9+/=]*${HREF}`, 'g'), '');
     }));
     if (links.length) files[relsPath] = strToU8(rels.replace('</Relationships>', `${links.join('')}</Relationships>`));
@@ -2817,6 +2841,40 @@ function applyKeptPicturesDocx(bytes: Uint8Array, kept: typeof docKept): Uint8Ar
   const named = Object.keys(files).filter((p) => p.endsWith('.rels')).map((p) => strFromU8(files[p])).join('');
   for (const p of standIns) if (!named.includes(`"media/${p.split('/').pop()}"`)) delete files[p];
   for (const k of kept) ensureImageType(files, k.ext, k.mime);
+  const zipped: Record<string, [Uint8Array, { level: 6 }]> = {};
+  for (const [path, data] of Object.entries(files)) zipped[path] = [data, { level: 6 }];
+  return zipSync(zipped);
+}
+
+// Post-pack pass: the media kept DrawingML names (utils/docxDrawing.ts), written once and
+// related from each part naming it.
+function applyRawPartsDocx(bytes: Uint8Array, pending: typeof docRawParts): Uint8Array {
+  if (!pending.size) return bytes;
+  const files = unzipSync(bytes);
+  const paths = new Map<string, string>();
+  for (const part of textParts(files)) {
+    const relsPath = relsOf(part);
+    const rels = openRels(files[relsPath] && strFromU8(files[relsPath]));
+    let nextRid = maxIdIn(rels, /Id="rId(\d+)"/g);
+    const added: string[] = [];
+    const xml = strFromU8(files[part]);
+    const out = relateDrawingParts(xml, pending, (p, key) => {
+      let target = paths.get(key);
+      if (!target) {
+        const ext = /\.(\w{1,8})$/.exec(p.path)?.[1].toLowerCase() ?? 'bin';
+        let n = paths.size + 1;
+        while (files[`word/media/image${n}.${ext}`]) n++;
+        paths.set(key, target = `media/image${n}.${ext}`);
+        files[`word/${target}`] = Uint8Array.from(atob(p.data), (c) => c.charCodeAt(0));
+        ensureImageType(files, ext, p.type);
+      }
+      added.push(`<Relationship Id="rId${++nextRid}" Type="${p.rel}" Target="${target}"/>`);
+      return `rId${nextRid}`;
+    });
+    if (!added.length) continue;
+    files[part] = strToU8(out);
+    files[relsPath] = strToU8(rels.replace('</Relationships>', `${added.join('')}</Relationships>`));
+  }
   const zipped: Record<string, [Uint8Array, { level: 6 }]> = {};
   for (const [path, data] of Object.entries(files)) zipped[path] = [data, { level: 6 }];
   return zipSync(zipped);
@@ -6098,6 +6156,8 @@ export async function buildDocx(
   docTextBoxes = [];
   docCharts = [];
   docKept = [];
+  docRaw = [];
+  docRawParts = new Map();
   docBoxTables = [];
   docComments = [];
   docCommentIds = new Map();
@@ -6415,7 +6475,7 @@ export async function buildDocx(
       .map((st) => [docxStyleId(st.name), styleFlowXml(st, styles)])));
   const linked = applyCarriedLevelsDocx(applyOutlineNumberingDocx(applyListStylesDocx(styled, num.styleLinks()), outlineIndex), num);
   const formulas = applyPictureBulletsDocx(applyFormulasDocx(applyTextBoxesDocx(linked, docTextBoxes), docFormulas));
-  const packed = applyKeptPicturesDocx(applyChartsDocx(docPictureMarks ? applyPictureMarksDocx(formulas) : formulas, docCharts), docKept);
+  const packed = applyRawPartsDocx(applyKeptPicturesDocx(applyChartsDocx(docPictureMarks ? applyPictureMarksDocx(formulas) : formulas, docCharts), docKept), docRawParts);
   const cited = applyBibliographyDocx(applyContentControlsDocx(applyPlaceholdersDocx(applyRubyDocx(packed, docRubies), docPlaceholders), docControls), docSources, docCitationStyle(docJson), docCiteBrackets(docJson));
   // The note configuration goes out whether or not a note exists yet, as Word keeps its
   // own in settings.xml — a document numbering its first footnote from 3 must still say so.

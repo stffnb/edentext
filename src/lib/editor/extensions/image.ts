@@ -28,6 +28,7 @@ import { keptPictureFor } from '../../import/imageFormats';
 import { openChartDialog } from '../chart';
 import { movedFrameRaw } from '../../utils/docxTableRaw';
 import { frameAlignAttr, fromSheet, shareAbove } from '../../utils/frameAlign';
+import { asDocxDrawing } from '../../utils/docxDrawing';
 import { asLevel, asPictureBorder, asPictureOpacity, asPictureShadow, borderPx, pictureFilter, pictureLookStyle, pictureOpacityCss, pictureShadowCss } from '../../utils/pictureLook';
 
 // Inline, as-character image, or a floating text-wrapped frame (wrap = flow mode);
@@ -810,13 +811,21 @@ export function atomAttrTr(state: EditorState, pos: number, attrs: Record<string
  * ignore them, and neither the HTML export nor the assistant's view of the document has them.
  */
 export function withKeptPictures(base: DOMSerializer): DOMSerializer {
-  const { image, bulletList } = base.nodes;
+  const { image, bulletList, textBox } = base.nodes;
   const nodes = { ...base.nodes };
+  const drawingData = (node: PMNode): Record<string, string> => {
+    const kept = asDocxDrawing(mapSrcs(node.attrs.docxDrawing, shownSrc));
+    return kept ? { 'data-docx-drawing': JSON.stringify(kept) } : {};
+  };
   if (image) nodes.image = (node: PMNode): DOMOutputSpec => {
     const [tag, attrs] = image(node) as [string, Record<string, string>];
     const original = shownSrc(node.attrs.original), object = asEmbeddedObject(mapSrcs(node.attrs.object, shownSrc));
     return [tag, { ...attrs, ...(original.startsWith('data:') ? { 'data-original': original } : {}),
-      ...(object ? { 'data-object': JSON.stringify(object) } : {}) }];
+      ...(object ? { 'data-object': JSON.stringify(object) } : {}), ...drawingData(node) }];
+  };
+  if (textBox) nodes.textBox = (node: PMNode): DOMOutputSpec => {
+    const [tag, attrs, ...rest] = textBox(node) as [string, Record<string, string>, ...DOMOutputSpec[]];
+    return [tag, { ...attrs, ...drawingData(node) }, ...rest] as DOMOutputSpec;
   };
   // A picture bullet's own metafile (utils/pictureBullet.ts) rides its list the same way.
   if (bulletList) nodes.bulletList = (node: PMNode): DOMOutputSpec => {
@@ -853,6 +862,13 @@ export const Image = Node.create({
       original: {
         default: null,
         parseHTML: (el) => { const v = el.getAttribute('data-original'); return v && (keptPictureFor({ original: v }, 'docx') || keptPictureFor({ original: v }, 'odt')) ? v : null; },
+        renderHTML: () => ({}),
+      },
+      // What a DOCX says of the picture and no attribute does (utils/docxDrawing.ts), for its
+      // next DOCX save. Clipboard as `object`.
+      docxDrawing: {
+        default: null,
+        parseHTML: (el) => asDocxDrawing(el.getAttribute('data-docx-drawing')),
         renderHTML: () => ({}),
       },
       // A chart's table (utils/chartData.ts), which the picture is drawn from and the chart

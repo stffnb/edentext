@@ -37,3 +37,7 @@ watermark (`PictureMark.original`) keep them the same way and go out as `w:numPi
 placeholder. A DOCX export draws an SVG bullet or watermark without kept bytes to PNG,
 as it does a picture; ODT writes the SVG. The editor has no picture page, paragraph,
 cell or shape fill, so no other place holds a picture.
+
+## DrawingML carried across a DOCX save
+
+`utils/docxDrawing.ts` keeps what no attribute of an `image` or `textBox` holds in one `docxDrawing` attribute, by slot (`blip`, `geom`, `fill`, `effect`, `body@numCol` and so on). Each slot notes a hash of the attributes that overrule it, taken when the import is done (`keyDrawings`), and is written only while they still say the same, so an edit wins and undo brings the slot back. Media travel as `ObjectPart`s, which the picture store and shared sessions already handle, and get fresh relationships on export (`applyRawPartsDocx`). Theme colours are resolved on import, as the saved file has another theme.

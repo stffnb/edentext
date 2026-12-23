@@ -475,6 +475,8 @@ export function casesOf(place: Place, own: Values, all = true): Case[] {
 const inline = (graphic: string, uri: string, more = '', ext = '') => `<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="1800000" cy="900000"/><wp:docPr id="7" name="Pic"${more}/>${ext}<a:graphic><a:graphicData uri="${uri}">${graphic}</a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
 const picture = (o: { docPr?: string; blip?: string; fill?: string; spPr?: string; ext?: string } = {}) => para(text('PROBE') + inline(`<pic:pic><pic:nvPicPr><pic:cNvPr id="0" name="p"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="rIdI">${o.blip ?? ''}</a:blip>${o.fill ?? ''}<a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="1800000" cy="900000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom>${o.spPr ?? ''}</pic:spPr></pic:pic>`,
   'http://schemas.openxmlformats.org/drawingml/2006/picture', o.docPr, o.ext));
+const anchored = (wrap: string, size = '') => picture().replace(/<wp:inline\b[^>]*>/, '<wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="1" behindDoc="0" locked="0" layoutInCell="1" allowOverlap="1"><wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="column"><wp:posOffset>0</wp:posOffset></wp:positionH><wp:positionV relativeFrom="paragraph"><wp:posOffset>0</wp:posOffset></wp:positionV>')
+  .replace('<wp:docPr', `${wrap}<wp:docPr`).replace('</wp:inline>', `${size}</wp:anchor>`);
 const shape = (spPr = '', bodyPr = '') => para(text('PROBE') + BOX(para(text('in'))).replace('</a:prstGeom>', `</a:prstGeom>${spPr}`).replace('<wps:bodyPr/>', bodyPr || '<wps:bodyPr/>'));
 const W14 = 'xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml"';
 const W15 = 'xmlns:w15="http://schemas.microsoft.com/office/word/2012/wordml"';
@@ -504,6 +506,8 @@ export const EXTRAS: Case[] = [
   own('picture/flip', picture(), picture().replace('<a:xfrm>', '<a:xfrm flipH="1">')),
   own('picture/rotation', picture(), picture().replace('<a:xfrm>', '<a:xfrm rot="5400000">')),
   own('picture/link', picture(), picture().replace('name="Pic"/>', 'name="Pic"><a:hlinkClick r:id="rIdX"/></wp:docPr>')),
+  own('picture/wrapPolygon', anchored('<wp:wrapSquare wrapText="bothSides"/>'), anchored('<wp:wrapTight wrapText="bothSides"><wp:wrapPolygon edited="0"><wp:start x="0" y="0"/><wp:lineTo x="0" y="21600"/><wp:lineTo x="21600" y="10800"/><wp:lineTo x="0" y="0"/></wp:wrapPolygon></wp:wrapTight>')),
+  own('picture/sizeRel', anchored('<wp:wrapSquare wrapText="bothSides"/>'), anchored('<wp:wrapSquare wrapText="bothSides"/>', '<wp14:sizeRelH xmlns:wp14="http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing" relativeFrom="margin"><wp14:pctWidth>50000</wp14:pctWidth></wp14:sizeRelH>')),
   own('shape/fill', shape(), shape('<a:solidFill><a:srgbClr val="C00000"/></a:solidFill>')),
   own('shape/patternFill', shape(), shape('<a:pattFill prst="pct50"><a:fgClr><a:srgbClr val="C00000"/></a:fgClr><a:bgClr><a:srgbClr val="FFFF00"/></a:bgClr></a:pattFill>')),
   own('shape/pictureFill', shape(), shape('<a:blipFill><a:blip r:embed="rIdI"/><a:stretch><a:fillRect/></a:stretch></a:blipFill>')),
