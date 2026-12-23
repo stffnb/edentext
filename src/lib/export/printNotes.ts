@@ -202,7 +202,7 @@ export async function placeNotes(host: El, css: string, sheets: Sheet[], rtl: bo
     const opens = !!sectionOpenerEl(el) && index < sheets.length - 1, last = sheets[index];
     if (opens) index++;
     const other = sheets[index].width !== last.width || sheets[index].height !== last.height;
-    if (el !== children[0] && (other || el.hasAttribute('data-page-break-before'))) forced.add(el);
+    if (el !== children[0] && (other || el.matches('[data-page-break-before], .columns-node:has(> [data-page-break-before="page"]:first-child)'))) forced.add(el);
     if (!area || other) {
       area = document.createElement('div');
       area.className = 'tiptap';
