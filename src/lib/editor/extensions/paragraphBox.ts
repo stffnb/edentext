@@ -7,6 +7,7 @@ import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { borderValue, cssBorder, parseBorderAttr, rulePad, type BorderSpec } from './tableCellBorders';
 import { normalizeColor } from '../../utils/color';
+import { blockStyleOf } from './paragraphStyle';
 import { blockDecorations, type BlockDeco } from '../blockDecorations';
 
 // Paragraph/heading background ("colored field") + borders ("rule line"), as in
@@ -39,6 +40,9 @@ const PRESET_SIDES: Record<ParaBorderPreset, Side[]> = {
 export function paraBorderValue(spec: BorderSpec): string | null {
   return spec ? borderValue(spec.widthPt, spec.color, spec.line) : null;
 }
+
+// The fill a block's style gives it: 'transparent' on the block takes it away.
+const styleFill = (node: PMNode): boolean => (normalizeColor(blockStyleOf(node).para.backgroundColor) ?? 'transparent') !== 'transparent';
 
 const HORIZONTAL_LINE = '0.5pt solid #000000';
 
@@ -174,7 +178,7 @@ export const ParagraphBox = Extension.create({
           if (!blocks.length) return false;
           if (dispatch) {
             for (const { pos, node } of blocks) {
-              tr.setNodeMarkup(pos, undefined, { ...node.attrs, backgroundColor: color });
+              tr.setNodeMarkup(pos, undefined, { ...node.attrs, backgroundColor: color ?? (styleFill(node) ? 'transparent' : null) });
             }
             dispatch(tr);
           }

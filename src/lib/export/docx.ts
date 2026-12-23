@@ -4660,7 +4660,7 @@ type ParaOpts = { numbering?: { reference: string; level: number; instance?: num
 // Paragraph background ("colored field") → w:shd; per-side borders ("rule line") → w:pBdr.
 function paraShadingOf(attrs: TiptapNode['attrs']) {
   const c = typeof attrs?.backgroundColor === 'string' ? hexColor(attrs.backgroundColor) : undefined;
-  return c ? { type: ShadingType.CLEAR, fill: c, color: 'auto' } : undefined;
+  return c ? { type: ShadingType.CLEAR, fill: c === 'transparent' ? 'auto' : c, color: 'auto' } : undefined;
 }
 
 // A drawn side's w:val and w:sz: a double line's w:sz is one of its three equal parts,

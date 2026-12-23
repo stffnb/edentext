@@ -7941,6 +7941,7 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
 // paragraphs on load (probed).
 const EXTENSION_NS: Record<string, string> = {
   loext: 'urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0',
+  draw: 'urn:oasis:names:tc:opendocument:xmlns:drawing:1.0',
   drawooo: 'http://openoffice.org/2010/draw',
   field: 'urn:openoffice:names:experimental:ooo-ms-interop:xmlns:field:1.0',
   ooow: 'http://openoffice.org/2004/writer',
@@ -7952,6 +7953,8 @@ function declareLoext(odtBytes: Uint8Array): Uint8Array {
     let xml = files[name] && strFromU8(files[name]);
     if (!xml) continue;
     const before = xml;
+    // A paragraph without the fill of its style: LibreOffice reads that off draw:fill alone.
+    xml = xml.replace(/(<style:style\b[^>]*[^/]>)(<style:paragraph-properties\b[^>]*fo:background-color="transparent")/g, '$1<loext:graphic-properties draw:fill="none"/>$2');
     for (const [prefix, uri] of Object.entries(EXTENSION_NS)) {
       if (!new RegExp(`[\\s<"]${prefix}:`).test(xml) || xml.includes(`xmlns:${prefix}=`)) continue;
       xml = xml.replace(/<office:document-(?:content|styles)\b/, `$& xmlns:${prefix}="${uri}"`);

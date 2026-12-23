@@ -26,7 +26,7 @@ import { parseLatex } from '../math/latex';
 import { asFillGradient, asShapeShadow, asTextArea, boxHeads, foldAngle, SHAPES, holdsNoText, isLineKind, isShapeKind, parseSvgPath, type PathHeads, type ShapeKind } from '../utils/shapes';
 import { asTextWarp, FONTWORK_MODIFIERS, type TextWarp } from '../utils/textWarp';
 import { indexPageText } from '../editor/extensions/indexEntry';
-import { pagelessLevels, type TocEntry } from '../editor/extensions/tableOfContents';
+import { leaderOfLevel, levelLeaders, pagelessLevels, type TocEntry } from '../editor/extensions/tableOfContents';
 import { TEXTBOX_PADDING_CM } from '../editor/extensions/textBox';
 import { wrapGap } from '../editor/extensions/image';
 import { shareAbove } from '../utils/frameAlign';
@@ -174,6 +174,8 @@ function hexColor(v: unknown): string | null {
   return null;
 }
 
+const TAB_LEADERS: Record<string, string> = { '.': '\\tldot', '-': '\\tlhyph', _: '\\tlul', '·': '\\tlmdot' };
+
 const firstFamily = (v: string) => v.split(',')[0].trim().replace(/^["']|["']$/g, '');
 
 function base64Bytes(b64: string): Uint8Array {
@@ -316,8 +318,7 @@ class RtfWriter {
         case 'subscript': out += '\\sub'; break;
         case 'superscript': out += '\\super'; break;
         case 'highlight': {
-          const c = hexColor(a.color) ?? 'ffff00';
-          out += `\\chcbpat${this.color(c)}`;
+          out += `\\chcbpat${a.color === 'transparent' ? 0 : this.color(hexColor(a.color) ?? 'ffff00')}`;
           break;
         }
         case 'textStyle': {
@@ -696,13 +697,14 @@ class RtfWriter {
       const m = /^(-?\d*\.?\d+)([lcrd])(\S)?$/.exec(part.trim());
       if (!m || parseFloat(m[1]) < 0) continue;
       out += (({ c: '\\tqc', r: '\\tqr', d: '\\tqdec' } as Record<string, string>)[m[2]] ?? '')
-        + (({ '.': '\\tldot', '-': '\\tlhyph', _: '\\tlul', '·': '\\tlmdot' } as Record<string, string>)[m[3]] ?? '') + `\\tx${twips(parseFloat(m[1]))}`;
+        + (TAB_LEADERS[m[3]] ?? '') + `\\tx${twips(parseFloat(m[1]))}`;
     }
     if (a.breakBefore === 'page') out += '\\pagebb';
     if (a.keepNext) out += '\\keepn';
     if (a.keepLines) out += '\\keep';
     if (a.dir === 'rtl') out += '\\rtlpar';
     if (hexColor(a.backgroundColor)) out += `\\cbpat${this.color(hexColor(a.backgroundColor)!)}`;
+    else if (a.backgroundColor === 'transparent') out += '\\cbpat0';
     const pad = Math.round((points(a.borderPadding) ?? 0) * 20);
     for (const [side, word] of [['borderTop', 't'], ['borderLeft', 'l'], ['borderBottom', 'b'], ['borderRight', 'r']] as const) {
       const line = this.border(a[side]);
@@ -753,6 +755,8 @@ class RtfWriter {
       if (!this.styles.has(named)) this.styles.set(named, 10 + this.styles.size);
       style = `\\s${this.styles.get(named)}${this.styleProps(named)}`;
     }
+    // LibreOffice takes a fill away only where the style's own is not repeated before it.
+    if (n.attrs.backgroundColor === 'transparent') style = style.replace(/\\cbpat\d+/g, '');
     const props = `${style}${extra}${this.cellSpacing(n, extra)}${this.paraProps(n)}`;
     const text = this.inline(n);
     const before = this.band ? `\\sb${Number([...props.matchAll(/\\sb(\d+)/g)].pop()?.[1] ?? 0) + this.band}` : '';
@@ -962,11 +966,14 @@ class RtfWriter {
         out.push(`${this.table(node, cell ? this.cellWidth : this.textWidth, depth)}${ROW_END}`);
       } else if (name === 'noteSection' || name === 'note') return;
       else if (name === 'tableOfContents') {
-        const toc = node.attrs as { title?: string; index?: string; entries?: TocEntry[] | null; pageNumbers?: boolean; pagelessLevels?: unknown };
+        const toc = node.attrs as { title?: string; index?: string; entries?: TocEntry[] | null; pageNumbers?: boolean; pagelessLevels?: unknown; leader?: string | null; levelLeaders?: unknown; tabPosCm?: number | null };
         const bare = toc.index === 'bibliography' || toc.pageNumbers === false, pageless = pagelessLevels(toc.pagelessLevels);
         const pages = (e: TocEntry) => (bare || pageless?.includes(e.level) ? '' : indexPageText(e));
+        // The page column ends at the index's own stop, else at the text's edge.
+        const edge = Number(toc.tabPosCm) > 0 ? twips(Number(toc.tabPosCm)) : cell ? this.cellWidth : this.textWidth;
+        const stop = (e: TocEntry) => `\\tqr${TAB_LEADERS[leaderOfLevel(toc.leader ?? null, levelLeaders(toc.levelLeaders), e.level) ?? ''] ?? ''}\\tx${edge}`;
         if (toc.title) out.push(`\\pard\\plain\\s0${cell}\\b ${rtfText(toc.title)}`);
-        for (const e of toc.entries ?? []) out.push(`\\pard\\plain\\s0${cell}\\li${360 * Math.max(0, e.level - 1)} ${rtfText(e.text)}${pages(e) && `\\tab ${rtfText(pages(e))}`}`);
+        for (const e of toc.entries ?? []) out.push(`\\pard\\plain\\s0${cell}\\li${360 * Math.max(0, e.level - 1)}${pages(e) && stop(e)} ${rtfText(e.text)}${pages(e) && `\\tab ${rtfText(pages(e))}`}`);
       } else if (node.isLeaf) {
         const text = leafShown(node);
         if (text) out.push(`\\pard\\plain\\s0${cell} ${rtfText(text)}`);

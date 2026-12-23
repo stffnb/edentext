@@ -122,6 +122,9 @@ export function uniformBlockAttr<T>(state: EditorState, attr: string, fallback: 
   return v === undefined ? fallback : v;
 }
 
+/** A block's fill as the shading button shows it: 'transparent' (its style's taken away) is none. */
+export const shownFill = (fill: string | null): string | null => (fill === 'transparent' ? null : fill || null);
+
 // The edge each selected paragraph is drawn at: its own alignment, else its style's, else
 // the side its direction starts at (read off the rendered block, which knows the page's,
 // a table's and its own direction). '' where the paragraphs differ.

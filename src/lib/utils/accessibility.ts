@@ -167,7 +167,8 @@ function checkTable(table: PmNode, pos: number, out: A11yFinding[]): void {
 
 /** The background behind a paragraph: its shading, else its cell's, else the page. */
 function backgroundAt(node: PmNode, parent: PmNode | null, page: string, para: string | undefined): string {
-  return normalizeColor(node.attrs.backgroundColor) ?? normalizeColor(para)
+  const own = normalizeColor(node.attrs.backgroundColor) ?? normalizeColor(para);
+  return (own === 'transparent' ? undefined : own)
     ?? (parent && /cell/.test(parent.type.spec.tableRole ?? '') ? normalizeColor(parent.attrs.backgroundColor) : undefined) ?? page;
 }
 
