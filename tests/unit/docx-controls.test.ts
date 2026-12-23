@@ -202,6 +202,12 @@ describe('DOCX content controls', () => {
     }
   });
 
+  it('keep the page break before their contents on a second save', async () => {
+    const titled = gallery(p('Contents').replace('<w:p>', '<w:p><w:pPr><w:pageBreakBefore/></w:pPr>') + TOC);
+    const once = await openAndSave(fileOf(p('m') + titled));
+    for (const { files } of [once, await openAndSave(once.bytes)]) expect(strFromU8(files['word/document.xml']).match(/<w:pageBreakBefore\/>/g)).toHaveLength(1);
+  });
+
   it('leave nothing in an ODT', async () => {
     const files = unzipSync(await buildOdt(open(FILE).editor.getJSON() as never) as Uint8Array);
     expect(strFromU8(files['content.xml'])).not.toMatch(/sdt|c3|storeItem/i);

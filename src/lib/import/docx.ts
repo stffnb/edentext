@@ -1418,6 +1418,8 @@ function convertBlocks(children: Element[], ctx: Ctx, kind: BlockKind, boldByDef
             ...(levelStyles ? { levelStyles } : {}),
             ...(sdtRef(el) ? { docxSdt: sdtRef(el) } : {}),
           } });
+          const own = fc(fc(content && fcAll(content, 'p')[0], 'pPr'), 'pageBreakBefore');
+          if (own && !['0', 'false', 'off'].includes(wVal(own) ?? '')) applyBreakBefore(out[at]);
         }
         trackRanges(el, ctx);
       } else {
