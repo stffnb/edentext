@@ -316,9 +316,9 @@ function measure(view: EditorView, frames: Frame[], kept: Map<number, Kept>, cac
     let past = false;
     const until = live.get(f.anchor)! + (2 * f.hole.bottom - f.hole.top) * scale;
     doc.nodesBetween(f.anchor, doc.content.size, (node, pos) => {
-      if (past || (!node.isTextblock && !isStop(node))) return !past;
+      if (past || pos < f.anchor || (!node.isTextblock && !isStop(node))) return !past;
       const el = view.nodeDOM(pos);
-      if (el instanceof HTMLElement && pos >= f.anchor) {
+      if (el instanceof HTMLElement) {
         const r = near.get(el) ?? el.getBoundingClientRect();
         if (node.isTextblock && !near.has(el)) blocks.push(el);
         near.set(el, r);
@@ -529,12 +529,13 @@ export const WrapBothSides = Extension.create({
           };
           // A box is fitted to its text after it is drawn, and a frame dragged larger has no
           // transaction yet.
-          const sizes = new ResizeObserver(schedule);
+          let sizes: ResizeObserver | null = null;
           let watched: HTMLElement[] = [];
           const watch = () => {
             const els = candidates(view.state.doc).map(({ pos }) => view.nodeDOM(pos)).filter((e) => e instanceof HTMLElement);
-            for (const e of watched) if (!els.includes(e)) sizes.unobserve(e);
-            for (const e of els) if (!watched.includes(e)) sizes.observe(e);
+            if (els.length && typeof ResizeObserver !== 'undefined') sizes ??= new ResizeObserver(schedule);
+            for (const e of watched) if (!els.includes(e)) sizes?.unobserve(e);
+            for (const e of els) if (!watched.includes(e)) sizes?.observe(e);
             watched = els;
           };
           watch();
@@ -549,7 +550,7 @@ export const WrapBothSides = Extension.create({
               schedule();
             },
             destroy() {
-              sizes.disconnect();
+              sizes?.disconnect();
               view.dom.removeEventListener('compositionend', schedule);
               if (rafId !== null) cancelAnimationFrame(rafId);
             },
