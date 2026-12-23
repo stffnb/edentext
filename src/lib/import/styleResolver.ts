@@ -342,6 +342,25 @@ export class StyleResolver {
     return null;
   }
 
+  // The indents a paragraph in a list sets over the list level's: its direct ones, and
+  // those of the named styles up to the one bringing `list`, as LibreOffice reads them.
+  itemIndents(styleName: string | null, list: string | null): { left: string | null; first: string | null } {
+    const out: { left: string | null; first: string | null } = { left: null, first: null };
+    const byStyle = !!list && this.paraListStyle(styleName) === list;
+    const seen = new Set<string>();
+    for (let cur = styleName; cur && !seen.has(cur);) {
+      seen.add(cur);
+      const entry = this.styles.get(`paragraph\0${cur}`);
+      const named = this.namedParagraphNames.has(cur);
+      if (!entry || (named && !byStyle)) break;
+      out.left ??= entry.para['fo:margin-left'] ?? null;
+      out.first ??= entry.para['fo:text-indent'] ?? null;
+      if (named && entry.misc['style:list-style-name']) break;
+      cur = entry.parent;
+    }
+    return out;
+  }
+
   // Named text (character) styles from <office:styles>, own props only.
   namedTextStyles(): Map<string, { display?: string; text: PropMap }> {
     const out = new Map<string, { display?: string; text: PropMap }>();

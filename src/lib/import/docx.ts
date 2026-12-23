@@ -1099,7 +1099,7 @@ function convertBlocks(children: Element[], ctx: Ctx, kind: BlockKind, boldByDef
   children = mergeDropCaps(children);
   const out: Node[] = [];
   // `textTwip`: where the level's item text starts, which a further paragraph of an item lines up with.
-  const stack: { ilvl: number; numId: number; list: Node; textTwip: number | null; at: number }[] = [];
+  const stack: { ilvl: number; numId: number; list: Node; textTwip: number | null; hang: number | null; at: number }[] = [];
   // A page break ending one paragraph moves the next block to a new page (breakBefore).
   // Only SECTION_CARRIERS hold it; any other block kind clears it (break dropped).
   let breakPending = false;
@@ -1207,11 +1207,16 @@ function convertBlocks(children: Element[], ctx: Ctx, kind: BlockKind, boldByDef
         while (stack.length && stack[stack.length - 1].ilvl > num.ilvl) closeTop();
         let top = stack[stack.length - 1];
         if (top && top.ilvl === num.ilvl && top.numId !== num.numId) { closeTop(); top = stack[stack.length - 1]; }
+        // The editor keeps one geometry per list: an item indented otherwise opens a list of
+        // its own, which counts on.
+        const own = listItemIndent(src, ctx), level = ctx.styles.level(num.numId, num.ilvl);
+        const textTwip = own.left ?? level.leftTwip ?? null, hang = own.hang ?? level.hangingTwip ?? null;
+        const apart = (a: number | null, b: number | null) => a != null && b != null && Math.abs(a - b) > 11;
+        if (top && top.ilvl === num.ilvl && !ctx.styles.numberingStyleOf(num.numId) && (apart(top.textTwip, textTwip) || apart(top.hang, hang))) closeTop();
         const number = nextListNumber(ctx, num.numId, num.ilvl);
         const key = ctx.styles.counterKey(num.numId), at = ctx.listCounted.get(key)!;
         // Only the item's own level takes its w:ind; the levels opened above it to reach
         // it have no item of their own to speak for them.
-        const own = listItemIndent(src, ctx);
         while (stack.length === 0 || stack[stack.length - 1].ilvl < num.ilvl) {
           const ilvl = stack.length ? stack[stack.length - 1].ilvl + 1 : 0;
           const list = makeListNode(ctx, num.numId, ilvl, ilvl === num.ilvl ? own : EMPTY_ITEM_INDENT, stack[stack.length - 1]?.textTwip);
@@ -1226,8 +1231,8 @@ function convertBlocks(children: Element[], ctx: Ctx, kind: BlockKind, boldByDef
             // Counted in another cell or box: it shows the number that level stands at.
             list.attrs = { ...(list.attrs ?? {}), start: count };
           }
-          stack.push({ ilvl, numId: num.numId, list, at,
-            textTwip: (ilvl === num.ilvl ? own.left : null) ?? ctx.styles.level(num.numId, ilvl).leftTwip ?? null });
+          const def = ctx.styles.level(num.numId, ilvl);
+          stack.push({ ilvl, numId: num.numId, list, at, ...(ilvl === num.ilvl ? { textTwip, hang } : { textTwip: def.leftTwip ?? null, hang: def.hangingTwip ?? null }) });
           if (ilvl === num.ilvl) break;
         }
         const targetList = stack[stack.length - 1].list;
@@ -1429,7 +1434,7 @@ function listBaseCycle(ctx: Ctx, numId: number, ilvl: number): OrderedCycle {
 
 // A list item's own left indent and hang (twips), which override the level's — Word
 // resolves direct paragraph properties over the numbering's. The editor keeps one
-// geometry per list, so the item opening it is the one that sets it. A character count
+// geometry per list, so an item standing elsewhere opens one of its own. A character count
 // wins over the twips and counts in the paragraph style's size, as blockAttrs reads it.
 type ItemIndent = { left: number | null; hang: number | null };
 const EMPTY_ITEM_INDENT: ItemIndent = { left: null, hang: null };

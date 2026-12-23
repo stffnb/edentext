@@ -845,3 +845,47 @@ describe('a chain resumed at a deeper level', () => {
     expect([...rtf.matchAll(/\\list\\listtemplateid.*?\\levelstartat(\d+)/gs)].map((m) => m[1])).toEqual(['1', '2', '2']);
   });
 });
+
+// The paragraph's own indents rank over the level's, each by itself: the item stands there,
+// its neighbours where they stood, the numbers going on.
+describe('an item indented on its own', () => {
+  const level = (n: number) => `<text:list-level-style-number text:level="${n}" style:num-suffix="." style:num-format="1"><style:list-level-properties text:list-level-position-and-space-mode="label-alignment">`
+    + `<style:list-level-label-alignment text:label-followed-by="listtab" fo:text-indent="-0.635cm" fo:margin-left="${1.27 * n}cm"/></style:list-level-properties></text:list-level-style-number>`;
+  const style = (name: string, props: string) => `<style:style style:name="${name}" style:family="paragraph"><style:paragraph-properties ${props}/></style:style>`;
+  const item = (t: string, s: string, more = '') => `<text:list-item><text:p text:style-name="${s}">${t}</text:p>${more}</text:list-item>`;
+  const list = item('a', 'P', `<text:list>${item('b', 'P')}${item('c', 'Left')}${item('d', 'P')}</text:list>`) + item('e', 'Left') + item('f', 'First') + item('g', 'Right') + item('h', 'P');
+  const file = (body: string) => zipSync({ 'content.xml': strToU8(`<office:document-content ${ODF_NS} xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0"><office:automatic-styles>`
+    + `${style('P', 'fo:text-align="start"')}${style('Left', 'fo:margin-left="4cm"')}${style('First', 'fo:text-indent="0.5cm"')}${style('Right', 'fo:margin-right="3cm"')}`
+    + `<text:list-style style:name="L">${level(1)}${level(2)}</text:list-style></office:automatic-styles><office:body><office:text>${body}</office:text></office:body></office:document-content>`) });
+  // Each item's number, where its text stands, its label's hang and its right indent.
+  const places = (doc: N) => {
+    const out: Record<string, number[]> = {};
+    const walk = (n: N, left: number) => {
+      let next = n.attrs?.start ?? 1;
+      for (const c of n.content ?? []) {
+        if (c.type === 'orderedList') walk(c, left + 1.27 + (c.attrs?.indent ?? 0));
+        else if (c.type === 'listItem') {
+          const p = c.content[0];
+          out[p.content[0].text] = [next++, Math.round(left * 100) / 100, n.attrs?.hanging ?? 0.635, p.attrs?.indentRight ?? 0];
+          walk(c, left);
+        } else walk(c, left);
+      }
+    };
+    walk(doc, 0);
+    return out;
+  };
+  const want = { a: [1, 1.27, 0.635, 0], b: [1, 2.54, 0.635, 0], c: [2, 4, 0.635, 0], d: [3, 2.54, 0.635, 0],
+    e: [2, 4, 0.635, 0], f: [3, 1.27, -0.5, 0], g: [4, 1.27, 0.635, 3], h: [5, 1.27, 0.635, 0] };
+  const inList = `<text:list text:style-name="L">${list}</text:list>`;
+  it.each([['in the text', inList], ['in a cell', `<table:table><table:table-column/><table:table-row><table:table-cell>${inList}</table:table-cell></table:table-row></table:table><text:p/>`]])('keeps its place %s', async (_n, body) => {
+    const first = importOdt(file(body)) as N;
+    expect(places(first.content)).toEqual(want);
+    for (const [write, read] of [[buildOdt, importOdt], [buildDocx, importDocx]] as [N, N][]) {
+      let d = first;
+      for (let i = 0; i < 2; i++) {
+        d = read(await write(d.content, undefined, 'portrait', undefined, null, 'A4', d.styles));
+        expect(places(d.content)).toEqual(want);
+      }
+    }
+  });
+});

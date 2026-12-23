@@ -4827,11 +4827,28 @@ function chainBelowTop(listStyle: Element | null): boolean {
   return false;
 }
 
+// Where an item's text and label stand by its own paragraph's indents, null where the list
+// level says it; null altogether for an item without a paragraph of its own.
+type ItemPlace = { left: number | null; hang: number | null };
+function itemPlace(item: Element, levelDef: Element | null, list: string | null, ctx: Ctx): ItemPlace | null {
+  const para = Array.from(item.children).find((c) => c.namespaceURI === NS.text && ['p', 'h', 'list'].includes(c.localName));
+  if (!para || para.localName === 'list') return null;
+  const own = ctx.resolver.itemIndents(para.getAttributeNS(NS.text, 'style-name'), list);
+  const level = levelDef?.getElementsByTagNameNS(NS.style, 'list-level-label-alignment')[0];
+  const over = (v: string | null, attr: string) => {
+    const cm = lengthToCm(v), at = lengthToCm(level?.getAttributeNS(NS.fo, attr) ?? null);
+    return cm == null || (at != null && Math.abs(cm - at) < 0.02) ? null : cm;
+  };
+  const first = over(own.first, 'text-indent');
+  return { left: over(own.left, 'margin-left'), hang: first == null ? null : 0 - first };
+}
+
 // `inheritedStyleName`: a nested text:list usually carries no style-name of its own — the
 // outermost list's style governs, one level def per depth. `govMultilevel`: inside a
 // display-levels chain, so an explicit numbering here is never suppressed (null = rejoin).
 // `keepHeadings`: the list is no chapter numbering, so a heading opening an item stays one.
-function convertList(el: Element, ctx: Ctx, inheritedStyleName: string | null, depth: number, govMultilevel = false, baseCycle: OrderedCycle = ROOT_ORDERED_CYCLE, keepHeadings = false): Node[] {
+// `aboveCm`: where the text of the item it hangs in stands, if not at that level's margin.
+function convertList(el: Element, ctx: Ctx, inheritedStyleName: string | null, depth: number, govMultilevel = false, baseCycle: OrderedCycle = ROOT_ORDERED_CYCLE, keepHeadings = false, aboveCm: number | null = null): Node[] {
   const styleName = el.getAttributeNS(NS.text, 'style-name') ?? inheritedStyleName;
   // A named list style travels as `listStyleName` on the outermost list; everything the
   // style's levels say stays in the registry, so no per-level attrs are derived.
@@ -4856,6 +4873,8 @@ function convertList(el: Element, ctx: Ctx, inheritedStyleName: string | null, d
   let start: number | null = null;
   // A later item's own start value restarts the count there: the list splits before it.
   const restartAt: { at: number; start: number }[] = [];
+  // The editor keeps one geometry per list: an item indented on its own splits it too.
+  const places: ItemPlace[] = [];
   for (const item of Array.from(el.children)) {
     if (item.namespaceURI !== NS.text || (item.localName !== 'list-item' && item.localName !== 'list-header')) continue;
 
@@ -4864,16 +4883,17 @@ function convertList(el: Element, ctx: Ctx, inheritedStyleName: string | null, d
     if (items.length === 0 && Number.isFinite(sv) && sv >= 0) start = sv;
 
     const blocks: Node[] = [];
+    const place = itemPlace(item, levelDef, styleName, ctx) ?? places[places.length - 1] ?? { left: null, hang: null };
     for (const child of Array.from(item.children)) {
       if (child.namespaceURI === NS.text && (child.localName === 'p' || child.localName === 'h')) {
         const parts = blocksOf(convertParaLike(child, ctx, 'list', false, keepHeadings || blocks.length > 0));
         for (const [i, part] of parts.entries()) {
           // LibreOffice wraps a mark between list items in text:list, each in its item.
-          if (i) items.push({ type: 'listItem', content: blocks.splice(0) });
+          if (i) { items.push({ type: 'listItem', content: blocks.splice(0) }); places.push(place); }
           blocks.push(part);
         }
       } else if (child.namespaceURI === NS.text && child.localName === 'list') {
-        blocks.push(...convertList(child, ctx, styleName, depth + 1, inChain, childBaseCycle, keepHeadings));
+        blocks.push(...convertList(child, ctx, styleName, depth + 1, inChain, childBaseCycle, keepHeadings, place.left));
       } else if (child.namespaceURI === NS.table && child.localName === 'table') {
         // Kept in place for now; liftListTables cuts the list around it.
         const table = convertTable(child, ctx);
@@ -4894,6 +4914,7 @@ function convertList(el: Element, ctx: Ctx, inheritedStyleName: string | null, d
     if (!blocks.length) blocks.push({ type: 'paragraph' });
     if (items.length && Number.isFinite(sv) && sv >= 0) restartAt.push({ at: items.length, start: sv });
     items.push({ type: 'listItem', content: blocks });
+    places.push(place);
   }
   if (items.length === 0) return [];
   let continued = false;
@@ -4916,14 +4937,24 @@ function convertList(el: Element, ctx: Ctx, inheritedStyleName: string | null, d
   // A level's margin-left is absolute, the editor nests one LIST_BASE_MARGIN_CM per
   // level — so the attr is this level's step past the one above, which DOM nesting adds
   // to. Signed, floored there: a level may sit left of the one above, never of the column.
-  let indent: number | null = null;
-  if (listLevelMarginLeftCm(levelDef) != null) {
-    const marginCm = (d: number) =>
-      listLevelMarginLeftCm(listLevelDef(ctx.resolver.listStyle(styleName), d)) ?? d * LIST_BASE_MARGIN_CM;
-    const above = depth > 1 ? marginCm(depth - 1) : 0;
-    const extra = Math.round(Math.max(-LIST_BASE_MARGIN_CM - above, marginCm(depth) - above - LIST_BASE_MARGIN_CM) * 100) / 100;
-    if (extra !== 0) indent = extra;
-  }
+  const marginCm = (d: number) =>
+    listLevelMarginLeftCm(listLevelDef(ctx.resolver.listStyle(styleName), d)) ?? d * LIST_BASE_MARGIN_CM;
+  const above = depth > 1 ? aboveCm ?? marginCm(depth - 1) : 0;
+  const stepTo = (left: number) => Math.round(Math.max(-LIST_BASE_MARGIN_CM - above, left - above - LIST_BASE_MARGIN_CM) * 100) / 100;
+  const indent = (listLevelMarginLeftCm(levelDef) != null || aboveCm != null) && stepTo(marginCm(depth)) || null;
+  // What an item's own indents say over the level's attrs; a named style holds the rest.
+  const placed = (attrs: Record<string, unknown>, { left, hang }: ItemPlace): Record<string, unknown> => {
+    const out = { ...attrs };
+    if (left != null || (named && aboveCm != null)) {
+      const step = stepTo(left ?? marginCm(depth));
+      if (step || named) out.indent = step; else delete out.indent;
+    }
+    if (hang != null) { if (Math.abs(hang - LIST_HANGING_CM) < 0.01 && !named) delete out.hanging; else out.hanging = Math.round(hang * 100) / 100; }
+    return out;
+  };
+  const apart = (a: number | null, b: number | null) => (a == null || b == null ? a !== b : Math.abs(a - b) >= 0.02);
+  const cuts = items.flatMap((_, i) => !i || restartAt.some((r) => r.at === i)
+    || apart(places[i].left, places[i - 1].left) || apart(places[i].hang, places[i - 1].hang) ? [i] : []);
 
   if (!ordered) {
     const attrs: Record<string, unknown> = {};
@@ -4939,9 +4970,10 @@ function convertList(el: Element, ctx: Ctx, inheritedStyleName: string | null, d
       if (listLevelRightAligned(levelDef)) attrs.markerAlign = 'right';
       Object.assign(attrs, listLevelLabel(levelDef, depth), listLevelMarker(levelDef, ctx.resolver));
     }
-    const node: Node = { type: 'bulletList', content: items };
-    if (Object.keys(attrs).length) node.attrs = attrs;
-    return [node];
+    return cuts.map((at, i) => {
+      const own = placed(attrs, places[at]);
+      return { type: 'bulletList', content: items.slice(at, cuts[i + 1]), ...(Object.keys(own).length ? { attrs: own } : {}) };
+    });
   }
 
   let listStyleType: string | null;
@@ -4985,11 +5017,16 @@ function convertList(el: Element, ctx: Ctx, inheritedStyleName: string | null, d
     if (fixed) attrs.numPrefix = fixed;
     else if (fixed == null && renderedKey) Object.assign(attrs, numAffixAttrs(renderedKey, levelDef!.getAttributeNS(NS.style, 'num-prefix'), levelDef!.getAttributeNS(NS.style, 'num-suffix') ?? ''));
   }
-  // Each restart opens a list of its own, the same but for its start.
+  // Each restart or indented item opens a list of its own, which else counts on.
   const { start: _s, continueNumbering: _c, ...rest } = attrs;
-  return [0, ...restartAt.map((r) => r.at)].map((at, i, cuts) => {
+  let next = 0;
+  return cuts.map((at, i) => {
     const node: Node = { type: 'orderedList', content: items.slice(at, cuts[i + 1]) };
-    const own = i ? { ...rest, ...(restartAt[i - 1].start !== ownStart ? { start: restartAt[i - 1].start } : {}) } : attrs;
+    const restart = restartAt.find((r) => r.at === at);
+    const from = restart?.start ?? (i ? next : start ?? levelStart);
+    const own = placed(!i ? attrs : restart ? { ...rest, ...(from !== ownStart ? { start: from } : {}) }
+      : { ...rest, start: from, ...(depth === 1 ? { continueNumbering: true } : {}) }, places[at]);
+    next = from + labelledItems({ ...node, attrs: { continueNumbering: true } });
     if (Object.keys(own).length) node.attrs = own;
     return node;
   });
