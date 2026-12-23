@@ -68,7 +68,7 @@ import { indexSeqCategory, odfSeqName, seqCategoryOf, sequenceFieldText, stampSe
 import { controlText, showsPlaceholder, isLegacyField, EMPTY_FORM_TEXT, type ContentControlAttrs } from '../editor/extensions/contentControl';
 import { isCrossRefFormat, isCrossRefKind, type CrossRefFormat, type CrossRefKind } from '../editor/extensions/crossReference';
 import { stampBookmarkEdges, bookmarkEdgesOf } from '../editor/extensions/bookmark';
-import { cleanIndexEntry, EDENTEXT_NS, indexPageText, type IndexEntryAttrs } from '../editor/extensions/indexEntry';
+import { cleanIndexEntry, EDENTEXT_NS, indexPageText, pagePrint, type IndexEntryAttrs, type PagePrint } from '../editor/extensions/indexEntry';
 import { indexKindOf, INDEX_TITLES, INDEX_COLUMN_GAP_CM, type IndexKind, leaderOfLevel, levelLeaders, pagelessLevels, tocSourceStyles } from '../editor/extensions/tableOfContents';
 import { citationText, isBibType } from '../editor/extensions/bibliographyEntry';
 import { isCitationStyle, rowTemplate, SQUARE_BRACKETS, type CitationStyle, type CiteBrackets } from '../utils/citationStyle';
@@ -2082,7 +2082,7 @@ function applyLinkedSections(odtBytes: Uint8Array, hrefs: string[]): Uint8Array 
 
 // One generated table of contents, collected by replaceTableOfContents and emitted by
 // applyToc. Entries are the cached heading→page rows (the node view keeps them current).
-type TocEntry = { text: string; level: number; page: number; pages?: number[]; see?: string };
+type TocEntry = { text: string; level: number; page: PagePrint; pages?: PagePrint[]; see?: string };
 type TocExport = { kind: IndexKind; entries: TocEntry[]; title: string | null; maxLevel: number; leader: string | null; tabPosCm: number | null; pageNumbers: boolean; pageless: number[]; levelLeaders: (string | null)[] | null; numberless: number[]; levelStyles: (string | null)[] | null; citationStyle: CitationStyle; citeBrackets: CiteBrackets | null; columns: ColumnsExport | null; seqCategory: string | null; seqName: string | null; sourceStyles: { style: string; level: number }[]; links: boolean };
 
 // Swap each top-level tableOfContents node for a marker paragraph carrying the TOC
@@ -2101,10 +2101,10 @@ function replaceTableOfContents(doc: TiptapNode, tocs: TocExport[], textCm: (sec
         .map(e => ({
           text: String(e.text),
           level: Math.min(MAX_HEADING_LEVEL, Math.max(1, Number(e.level) || 1)),
-          page: Math.max(1, Number(e.page) || 1),
+          page: pagePrint(e.page),
           // An alphabetical row lists every page its term appears on.
           // An empty list is a term heading its subentries, with no page of its own.
-          ...(Array.isArray(e.pages) ? { pages: e.pages.map((n: unknown) => Math.max(1, Number(n) || 1)) } : {}),
+          ...(Array.isArray(e.pages) ? { pages: e.pages.map(pagePrint) } : {}),
           ...(typeof e.see === 'string' && e.see ? { see: e.see } : {}),
         }));
       const rawTitle = child.attrs?.title;

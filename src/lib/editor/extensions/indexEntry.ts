@@ -192,15 +192,32 @@ export function indexRows(entries: IndexMark[]): IndexRow[] {
   return out;
 }
 
+/** A page as an index row prints it: a number, or text for any other format ("iv", "A-2"). */
+export type PagePrint = number | string;
+
+export const pagePrint = (v: unknown): PagePrint => {
+  if (typeof v !== 'string') return Math.max(1, Number(v) || 1);
+  const text = v.trim();
+  return !text || /^\d+$/.test(text) ? Math.max(1, Number(text) || 1) : text;
+};
+
 /** What a row prints after its leader: its pages, then its cross-references. */
-export function indexPageText(e: { page: number; pages?: number[]; see?: string }): string {
+export function indexPageText(e: { page: PagePrint; pages?: PagePrint[]; see?: string }): string {
   const pages = e.pages ? e.pages.join(', ') : String(e.page);
   return e.see ? (pages ? `${pages}; ${e.see}` : e.see) : pages;
 }
 
-/** A cached row's page column read back: the numbers leading it, the rest its cross-reference. */
-export function parseIndexPages(text: string): { nums: number[]; see: string } {
-  const m = /^\s*((?:\d+\s*[,;–-]?\s*)*)([\s\S]*)$/.exec(text)!;
-  const nums = m[1].split(/[,;–-]/).map((n) => parseInt(n, 10)).filter((n) => n > 0);
-  return { nums, see: m[2].replace(/^[;.,\s]+/, '').trim() };
+// One page of a list: digits, roman numerals, or a letter format's (a, bb), a range of two too.
+const PAGE = '(?:\\d+|[ivxlcdm]+|[IVXLCDM]+|([a-zA-Z])\\1*)(?![\\p{L}\\p{N}])';
+const PAGE_ITEM = new RegExp(`^\\s*(${PAGE}(?:\\s*[–-]\\s*${PAGE.replace('\\1', '\\3')})?)\\s*(?:[,;]|$)`, 'u');
+
+/** A cached row's page column read back: the pages leading it, the rest its cross-reference. */
+export function parseIndexPages(text: string): { nums: PagePrint[]; see: string } {
+  const nums: PagePrint[] = [];
+  let rest = text;
+  for (let m = PAGE_ITEM.exec(rest); m; m = PAGE_ITEM.exec(rest)) {
+    nums.push(pagePrint(m[1]));
+    rest = rest.slice(m[0].length);
+  }
+  return { nums, see: rest.replace(/^[;.,\s]+/, '').trim() };
 }

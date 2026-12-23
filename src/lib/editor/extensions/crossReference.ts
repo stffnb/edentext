@@ -7,6 +7,7 @@ import type { EditorView } from '@tiptap/pm/view';
 import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
 import { bookmarks, findBookmark, goToTarget, type BookmarkRef } from './bookmark';
 import { LAYOUT_ANSWER, pageOfElement, scheduleFieldRound, type FieldWrite, type PageGrid, type VMargins } from './pageBreaks';
+import { onPageLabels, sheetPrint } from './pageField';
 import { blockText, headingNumbers, inListItem, inlineText, type HeadingNumber } from './outline';
 import { listNumberAt } from './listStyle';
 import { liveText } from './trackChanges';
@@ -504,7 +505,7 @@ function resolveText(view: EditorView, node: PMNode, pos: number, target: Bookma
   if (format === 'page') {
     const at = view.domAtPos(target.from).node;
     const el = (at.nodeType === 1 ? at : at.parentElement) as HTMLElement | null;
-    return el ? String(pageOfElement(view, el, ctx.grid())) : cached;
+    return el ? String(sheetPrint(pageOfElement(view, el, ctx.grid()))) : cached;
   }
   if (format === 'direction') return pos < target.from ? t().crossRef.below : t().crossRef.above;
   if (format.startsWith('number')) {
@@ -548,6 +549,8 @@ class CrossRefBatch {
     if (!this.listening) {
       this.listening = true;
       view.dom.addEventListener('pm-pagecount', () => this.schedule());
+      const off = onPageLabels(() => this.schedule());
+      editor.on('destroy', off);
     }
     const doc = editor.state.doc;
     const targets = new Map<string, BookmarkRef>();

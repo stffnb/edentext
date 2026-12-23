@@ -75,7 +75,7 @@ import { newCommentId } from '../editor/extensions/comment';
 import { seqCategoryFromName, seqOwnName } from '../editor/extensions/caption';
 import { isCrossRefFormat } from '../editor/extensions/crossReference';
 import type { IndexKind, TocEntry } from '../editor/extensions/tableOfContents';
-import { cleanIndexEntry, EDENTEXT_NS, parseIndexPages } from '../editor/extensions/indexEntry';
+import { cleanIndexEntry, EDENTEXT_NS, pagePrint, parseIndexPages } from '../editor/extensions/indexEntry';
 import { isBibType } from '../editor/extensions/bibliographyEntry';
 import { citationStyleFromTemplate } from '../utils/citationStyle';
 import { readMark, type MarkSet, type PageDecor, type PageMark } from '../storage/pageDecor';
@@ -2369,7 +2369,7 @@ function convertToc(el: Element, ctx: Ctx, indexKind: IndexKind): Node {
     const { text, page } = tocEntryTextAndPage(p, pages);
     // An alphabetical row may print a cross-reference after its pages.
     const { nums, see } = indexKind === 'alphabetical' ? parseIndexPages(page)
-      : { nums: page.split(/[,;]/).map((n) => parseInt(n, 10)).filter((n) => n > 0), see: '' };
+      : { nums: page ? [pagePrint(page)] : [], see: '' };
     if (!text) continue;
     // A letter row (its own separator style) is no entry; a term heading its subentries
     // has a level style and lists no page.

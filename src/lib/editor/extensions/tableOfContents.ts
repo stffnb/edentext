@@ -8,7 +8,8 @@ import type { Node as PMNode } from '@tiptap/pm/model';
 import { MAX_HEADING_LEVEL } from '../../styles/headings';
 import { indexSeqCategory, seqCategoryOf } from './caption';
 import { blockText, headingNumbers } from './outline';
-import { indexEntries, indexPageText, indexRows } from './indexEntry';
+import { indexEntries, indexPageText, indexRows, type PagePrint } from './indexEntry';
+import { onPageLabels, sheetPrint } from './pageField';
 import { bibliographyEntries, bibliographyRows } from './bibliographyEntry';
 import { isCitationStyle, type CitationStyle, type CiteBrackets } from '../../utils/citationStyle';
 import { t } from '../../i18n/i18n.svelte';
@@ -29,9 +30,10 @@ import { pageOfElement, topInEditor, scheduleFieldRound, isSplitPane, FORCE_PAGE
 export type TocEntry = {
   text: string;
   level: number;
-  page: number;
+  /** As the page prints it: "iv" in a section counting in roman numerals. */
+  page: PagePrint;
   /** Alphabetical index only: every page the term appears on, `page` being the first. */
-  pages?: number[];
+  pages?: PagePrint[];
   /** Alphabetical index only: the cross-references printed after the pages ("See also …"). */
   see?: string;
 };
@@ -384,6 +386,7 @@ class TocView {
   private updating: IndexUpdate | false;
   private paper: HTMLElement | null = null;
   private onPageCount = () => this.schedule();
+  private offLabels = onPageLabels(() => { if (this.updating) this.schedule(); });
   private onUpdate = (e: Event) => {
     this.updating = (e as CustomEvent).detail === 'pages' && Array.isArray(this.node()?.attrs?.entries) ? 'pages' : 'all';
     this.schedule();
@@ -496,12 +499,14 @@ class TocView {
       // to the first of them.
       const marks = indexEntries(this.editor.state.doc).map(m => ({ ...m, page: this.pageOf(m.pos, grid) }));
       const rows = indexRows(marks);
-      entries = rows.map(r => ({ text: r.text, level: r.level, page: r.pages[0] ?? 1, pages: r.pages, ...(r.see ? { see: r.see } : {}) }));
+      // Merged by sheet: two sheets printing the same number stay two pages.
+      const printed = rows.map((r) => r.pages.map(sheetPrint));
+      entries = rows.map((r, i) => ({ text: r.text, level: r.level, page: printed[i][0] ?? 1, pages: printed[i], ...(r.see ? { see: r.see } : {}) }));
       heads = rows.map(r => ({ text: r.text, level: r.level, pos: marks[r.first].pos }));
     } else {
       const sources = this.sources();
       heads = sources;
-      entries = sources.map(h => ({ text: h.text, level: h.level, page: this.pageOf(h.pos, grid) }));
+      entries = sources.map(h => ({ text: h.text, level: h.level, page: sheetPrint(this.pageOf(h.pos, grid)) }));
     }
     if (this.updating === 'pages' && Array.isArray(cached)) {
       // The saved rows stay as they are; each takes the page of the source it names.
@@ -847,6 +852,7 @@ class TocView {
   destroy(): void {
     tocViews.delete(this);
     document.fonts?.removeEventListener?.('loadingdone', this.onFonts);
+    this.offLabels();
     this.paper?.removeEventListener('pm-pagecount', this.onPageCount);
     this.paper?.removeEventListener(INDEX_UPDATE, this.onUpdate);
   }

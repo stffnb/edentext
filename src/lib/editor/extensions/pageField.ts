@@ -6,6 +6,7 @@ import type { Transaction } from '@tiptap/pm/state';
 import type { EditorView } from '@tiptap/pm/view';
 import type { ChapterStart } from '../../utils/chapterField';
 import { asPageFieldFormat, pageFieldNumber } from '../../utils/pageFieldFormat';
+import { pagePrint, type PagePrint } from './indexEntry';
 import { FORCE_PAGE_RECALC, isSplitPane, pageOfElement, scheduleFieldRound, type VMargins } from './pageBreaks';
 
 // Inline atom fields: current page number and total page count. In a header/footer the
@@ -79,7 +80,18 @@ export function setPageLabels(labels: string[], numbers: number[]): void {
   if (same) return;
   sheetLabels = labels;
   for (const batch of bodyBatches) batch.schedule();
+  for (const run of labelListeners) run();
 }
+
+const labelListeners = new Set<() => void>();
+/** Calls `run` when a page prints another number than before; returns the unsubscribe. */
+export function onPageLabels(run: () => void): () => void {
+  labelListeners.add(run);
+  return () => { labelListeners.delete(run); };
+}
+
+/** What a sheet (from 1) prints as its number, for a field or index row naming that page. */
+export const sheetPrint = (sheet: number): PagePrint => pagePrint(sheetLabels[sheet - 1] ?? sheet);
 
 let chapterStarts: readonly ChapterStart[] = [];
 /** The headings a chapter field in a header or footer names, by page. */

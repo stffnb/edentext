@@ -81,7 +81,7 @@ import { foldSeqChapters, seqCategoryFromName, seqOwnName } from '../editor/exte
 import { foldChapterNames, styleRefDisplay } from '../utils/chapterField';
 import type { CrossRefFormat } from '../editor/extensions/crossReference';
 import type { IndexKind, TocEntry } from '../editor/extensions/tableOfContents';
-import { cleanIndexEntry, parseIndexPages } from '../editor/extensions/indexEntry';
+import { cleanIndexEntry, pagePrint, parseIndexPages } from '../editor/extensions/indexEntry';
 import { bibTypeFromDocx, DOCX_BIB_FIELD, type BibSource } from '../editor/extensions/bibliographyEntry';
 import { normalizePageDecor, ownWatermarkSize, readBorder, readMark, type BorderPaddings, type BorderSides, type MarkSet, type PageBorder, type PageDecor, type PageMark } from '../storage/pageDecor';
 import { readMarks, withDocumentMarks } from '../storage/pageMarks';
@@ -870,14 +870,14 @@ function cachedIndexEntry(p: Element, ctx: Ctx, kind: IndexKind, pages: boolean)
     }
   }
   // An INDEX field without \e puts ", " before the numbers instead of a tab.
-  const comma = pages && kind === 'alphabetical' && !text.includes('\t') ? /,\s*(?=\d[\d,;\s]*$)/.exec(text) : null;
+  const comma = pages && kind === 'alphabetical' && !text.includes('\t') ? /,\s*(?=(?:\d+|[ivxlcdm]+)(?:\s*[,;–-]\s*(?:\d+|[ivxlcdm]+))*\s*$)/.exec(text) : null;
   const cut = comma ? comma.index : pages ? text.lastIndexOf('\t') : -1;
   // A tab inside the text stays one: it sets the title at the level's hanging indent.
   const body = (cut < 0 ? text : text.slice(0, cut)).replace(/\t+/g, '\t').trim();
   const tail = cut < 0 ? '' : text.slice(cut + (comma ? comma[0].length : 1));
   // An alphabetical row may print a cross-reference after its pages.
   const { nums, see } = kind === 'alphabetical' ? parseIndexPages(tail)
-    : { nums: tail.split(/[,;]/).map((n) => parseInt(n, 10)).filter((n) => n > 0), see: '' };
+    : { nums: tail.trim() ? [pagePrint(tail)] : [], see: '' };
   if (!body) return null;
   // A style the file names but does not define still says its level in its id (TOC2).
   const id = styleIdOf(fc(p, 'pPr'), ctx) ?? '';

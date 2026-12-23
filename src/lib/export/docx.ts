@@ -51,7 +51,7 @@ import { docxSeqName, indexSeqCategory, seqCategoryOf, stampSeqNames } from '../
 import { controlText, showsPlaceholder, isLegacyField, EMPTY_FORM_TEXT, type ContentControlAttrs } from '../editor/extensions/contentControl';
 import { sanitizeBookmarkName, stampBookmarkEdges, bookmarkEdgesOf } from '../editor/extensions/bookmark';
 import { isCrossRefFormat, isCrossRefKind, type CrossRefFormat, type CrossRefKind } from '../editor/extensions/crossReference';
-import { cleanIndexEntry, indexPageText } from '../editor/extensions/indexEntry';
+import { cleanIndexEntry, indexPageText, pagePrint } from '../editor/extensions/indexEntry';
 import { indexKindOf, INDEX_TITLES, INDEX_COLUMN_GAP_CM, type IndexKind, leaderOfLevel, levelLeaders, pagelessLevels, tocSourceStyles } from '../editor/extensions/tableOfContents';
 import { bibSources, citationText, DOCX_BIB_FIELD, DOCX_SOURCE_TYPE, type BibSource } from '../editor/extensions/bibliographyEntry';
 import { docxBibStyle, isCitationStyle, type CitationStyle, type CiteBrackets } from '../utils/citationStyle';
@@ -5288,8 +5288,8 @@ function indexFieldParagraphs(node: TiptapNode, kind: IndexKind, maxLevel: numbe
     level: typeof e.level === 'number' && e.level >= 1 ? Math.round(e.level) : 1,
     // '' is a term heading its subentries, which lists no page.
     pages: indexPageText({
-      page: typeof e.page === 'number' ? e.page : 1,
-      ...(Array.isArray(e.pages) ? { pages: e.pages as number[] } : {}),
+      page: pagePrint(e.page),
+      ...(Array.isArray(e.pages) ? { pages: e.pages.map(pagePrint) } : {}),
       ...(typeof e.see === 'string' && e.see ? { see: e.see } : {}),
     }),
   }));

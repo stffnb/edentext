@@ -62,6 +62,19 @@ describe('an imported index', () => {
     expect(toc(importDocx(await buildDocx(doc, MARGINS, 'portrait'))).attrs.entries).toEqual(CACHED);
   });
 
+  it('keep a page printed in another format', async () => {
+    const kept = async (index: string, entries: any[]) => {
+      const doc = { type: 'doc', content: [{ type: 'tableOfContents', attrs: { index, title: 'T', entries } }] };
+      expect(toc(importOdt(await buildOdt(doc, MARGINS, 'portrait'))).attrs.entries).toEqual(entries);
+      expect(toc(importDocx(await buildDocx(doc, MARGINS, 'portrait'))).attrs.entries).toEqual(entries);
+    };
+    const contents = [{ text: 'Preface', level: 1, page: 'iv' }, { text: 'Chapter', level: 1, page: '2-5' }, { text: 'Annex', level: 2, page: 1 }];
+    for (const index of ['toc', 'figures']) await kept(index, contents.map((e) => ({ ...e, level: index === 'toc' ? e.level : 1 })));
+    // Two sheets printing the same number stay two pages of the row.
+    await kept('alphabetical', [{ text: 'apple', level: 1, page: 'iv', pages: ['iv', 1, 1, '5–9'] },
+      { text: 'pear', level: 1, page: 'ii', pages: ['ii', 3], see: 'See also Cider, dry' }, { text: 'plum', level: 1, page: 'B' }]);
+  });
+
   it('reads an ODF bibliography whose body is a table, one source per row', () => {
     const NS = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" '
       + 'xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" '

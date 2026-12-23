@@ -47,6 +47,8 @@ import { BAR_STRIP_CM, commentListHtml, esc, markReviewBlocks, printedComments, 
 const DEFAULT_COMMENT_LABELS: CommentLabels = { heading: 'Comments', onPage: (n) => `Page ${n}` };
 import globalCss from '../../styles/global.css?inline';
 import editorCss from '../../styles/editor.css?inline';
+import { indexPageText } from '../editor/extensions/indexEntry';
+import type { TocEntry } from '../editor/extensions/tableOfContents';
 import { shownPageNumbers } from '../editor/extensions/pageField';
 import { sectionOpenerEl } from '../utils/sectionOpener';
 import { drawnZoom } from '../utils/zoom';
@@ -1299,7 +1301,7 @@ function printTargets(host: HTMLElement): void {
     .filter(({ el, text }) => !el.closest('td, th, li, [data-textbox], [data-toc]') && text)
     .map((e, k) => { e.el.id ||= `heading-${k + 1}`; return e; });
   for (const toc of Array.from(host.querySelectorAll<HTMLElement>('div[data-toc]'))) {
-    let entries: { text: string; level: number; page: number; pages?: number[] }[] = [];
+    let entries: TocEntry[] = [];
     try { entries = JSON.parse(toc.dataset.entries ?? '[]') ?? []; } catch { /* none cached */ }
     const kind = toc.dataset.tocIndex ?? 'toc';
     const noPage = kind === 'bibliography' || toc.dataset.tocPages === 'off';
@@ -1326,13 +1328,13 @@ function printTargets(host: HTMLElement): void {
       const text = row.appendChild(document.createElement('span'));
       text.className = 'toc-text';
       text.textContent = e.text;
-      if (!noPage && e.pages?.length !== 0) {
+      if (!noPage && (e.pages?.length !== 0 || e.see)) {
         const leader = row.appendChild(document.createElement('span'));
         leader.className = 'toc-leader';
         leader.textContent = fill.repeat(fill ? 400 : 0);
         const page = row.appendChild(document.createElement('span'));
         page.className = 'toc-page';
-        page.textContent = e.pages ? e.pages.join(', ') : String(e.page);
+        page.textContent = indexPageText(e);
       }
       toc.appendChild(row);
     }
