@@ -51,6 +51,7 @@ import { ParagraphSpacing } from './extensions/paragraphSpacing';
 import { DropCapExtension } from './extensions/dropCap';
 import { ParagraphFrame, type FrameGeometry } from './extensions/paragraphFrame';
 import { DocxParaRaw } from './extensions/docxParaRaw';
+import { DocxSdt, DocxSdtMark } from './extensions/docxSdt';
 import { ParagraphBox } from './extensions/paragraphBox';
 import { BlockFontSize } from './extensions/blockFontSize';
 import { ParagraphStyle } from './extensions/paragraphStyle';
@@ -341,6 +342,9 @@ export const extensions = [
   ParagraphFrame,
   // The DOCX paragraph properties nobody draws, kept for the round trip.
   DocxParaRaw,
+  // The DOCX content controls around blocks, rows, cells and runs, kept for the round trip.
+  DocxSdt,
+  DocxSdtMark,
   // Paragraph background ("colored field") + borders ("colored rule line"); round-trips
   // to ODF fo:background-color/fo:border-* and DOCX w:shd/w:pBdr.
   ParagraphBox,

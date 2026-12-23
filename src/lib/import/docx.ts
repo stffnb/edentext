@@ -18,6 +18,9 @@ import { lengthToPt, WATERMARK_NAME } from './styleResolver';
 import { normalizeColor, countSubListsOn, labelledItems } from '../export/odt';
 import { HEADING_STYLE_OVERRIDES, MAX_HEADING_LEVEL } from '../styles/headings';
 import { PLACEHOLDER_SDT_TAG, collapsesInCell } from '../export/docx';
+import { carriedXml } from '../utils/docxCarry';
+import { docsWithin, formatSdt, formValue, plainForm, readSdtPr, sdtSigns, signOf } from '../utils/docxSdt';
+import { controlPartEntries } from '../utils/docxControlParts';
 import { ownControlAttrs } from '../editor/extensions/contentControl';
 import { isAllowedUri } from '@tiptap/extension-link';
 import { FOLD_MARK_NAME } from '../storage/foldMarks';
@@ -332,6 +335,64 @@ function markBidiRuns(wrapper: Element): void {
     rPr.appendChild(mark);
   }
 }
+// The w:sdtPr of the opened file's content controls; an element one held names it by its
+// place here ('#2', a nested one's after the outer's), until carryControls settles them.
+let docSdts: (Element | null)[] = [];
+// Those of form controls, which stand alone: their key need not tell equal ones apart.
+let docForms = new Set<number>();
+const sdtRef = (el: Element): string => el.getAttributeNS(IMPORT_NS, 'sdt') ?? '';
+
+// A content control is unwrapped where it stands, in reading order, and named on what it
+// held. A form control in a line and a table of contents stay: they are nodes of their own.
+function unwrapControls(doc: Document): void {
+  for (const sdt of list(doc.getElementsByTagNameNS(W, 'sdt'))) {
+    const parent = sdt.parentNode as Element | null;
+    const content = fc(sdt, 'sdtContent');
+    if (!parent) continue;
+    const inline = parent.localName === 'p' || !!content && Array.from(content.children).some((c) => ['r', 'hyperlink', 'ins', 'del', 'fldSimple', 'smartTag'].includes(c.localName));
+    if (inline && (sdtIsPlaceholder(sdt) || sdtControl(sdt))) continue;
+    const ref = `${sdtRef(sdt)} #${docSdts.push(fc(sdt, 'sdtPr')) - 1}`.trim();
+    if (!inline && sdtIsToc(sdt)) { sdt.setAttributeNS(IMPORT_NS, 'sdt', ref); continue; }
+    const kids = Array.from(content?.children ?? []);
+    const runs = inline ? kids.flatMap((k) => list(k.getElementsByTagNameNS(W, 'r'))).filter((run) => !boxWithin(run, content!)) : [];
+    for (const el of [...kids, ...runs]) el.setAttributeNS(IMPORT_NS, 'sdt', ref);
+    for (const k of kids) parent.insertBefore(k, sdt);
+    parent.removeChild(sdt);
+  }
+}
+function boxWithin(el: Element, top: Element): boolean {
+  for (let up = el.parentElement; up && up !== top; up = up.parentElement) if (up.localName === 'txbxContent') return true;
+  return false;
+}
+
+// Settles what the nodes name their controls by (docxSdt.ts), and collects the data parts and
+// placeholder texts those controls refer to (docxControlParts.ts), as entries to carry.
+function carryControls(roots: unknown, files: Record<string, Uint8Array>, ctx: Ctx): string[] {
+  if (!docSdts.length) return [];
+  const prs = docSdts.map((el) => readSdtPr(el).map((c) => c.name !== 'rPr' ? c
+    : { ...c, kids: c.kids.map((k) => (k.name === 'rStyle' ? { ...k, attrs: { val: ctx.charStyleNames.get(k.attrs.val) ?? k.attrs.val } } : k)) }));
+  const entries = prs.map((pr, i) => { const xml = carriedXml(pr); return { k: docForms.has(i) ? signOf(xml) : `${i}-${signOf(xml)}`, pr: xml, was: '' }; });
+  const used = new Set<number>();
+  const read = (v: unknown) => (String(v).match(/\d+/g) ?? []).map((n) => { used.add(Number(n)); return entries[Number(n)]; });
+  const done = new Set<object>();
+  for (const doc of docsWithin(roots)) {
+    const signs = sdtSigns(doc as Parameters<typeof sdtSigns>[0], read);
+    const settle = (at: Record<string, unknown> | undefined, own?: string) => {
+      if (at?.docxSdt && !done.has(at)) { done.add(at); at.docxSdt = formatSdt(read(at.docxSdt).map((e) => ({ ...e, was: own ?? signs.get(e.k) ?? '' }))); }
+    };
+    const walk = (n: Node) => {
+      const form = n.type === 'contentControl' ? n.attrs : undefined;
+      const at = /^#(\d+)$/.exec(String(form?.docxSdt ?? ''));
+      if (form && at && plainForm(prs[Number(at[1])])) delete form.docxSdt;
+      settle(form ?? n.attrs, form && signOf(formValue(form)));
+      for (const m of n.marks ?? []) if (m.type === 'docxSdt') settle(m.attrs);
+      n.content?.forEach(walk);
+    };
+    walk(doc as Node);
+  }
+  return controlPartEntries([...used].map((i) => prs[i]), files);
+}
+
 // The opened file's theme, for the parts read after it.
 let docTheme: DocxTheme | null = null;
 
@@ -362,15 +423,7 @@ function parseXml(xml: string): Document {
       parent.removeChild(el);
     }
   }
-  // A content control around a row or a cell holds nothing a table walk reads but the
-  // w:tr / w:tc itself, so it is unwrapped where it stands.
-  for (const sdt of list(doc.getElementsByTagNameNS(W, 'sdt'))) {
-    const parent = sdt.parentNode as Element | null;
-    if (parent?.namespaceURI !== W || (parent.localName !== 'tbl' && parent.localName !== 'tr')) continue;
-    const content = fc(sdt, 'sdtContent');
-    if (content) while (content.firstChild) parent.insertBefore(content.firstChild, sdt);
-    parent.removeChild(sdt);
-  }
+  unwrapControls(doc);
   // A range marker beside a table's rows or cells moves into the cell paragraph next to it,
   // where the paragraph walk reads it: the walk over rows and cells passes it by.
   const moved = new Set<Element>();
@@ -412,6 +465,8 @@ export function importDocx(bytes: Uint8Array, convertedImages: ConvertedImages =
   if (!docBytes) throw new Error(en.importError.docxMissing);
 
   docTheme = null;
+  docSdts = [];
+  docForms = new Set();
   const themeDoc = files['word/theme/theme1.xml'] ? parseXml(strFromU8(files['word/theme/theme1.xml'])) : null;
   const ownTheme = carriedTheme(themeDoc);
   const theming = themeOfEntries([...(ownTheme ? [ownTheme] : []), ...docCompatSwitches(files, 15)]);
@@ -616,6 +671,8 @@ export function importDocx(bytes: Uint8Array, convertedImages: ConvertedImages =
   };
   rankRowLevels(result.content as Node);
   throughAtIndent(result.content as Node);
+  const parts = carryControls([result.content, result.hfSections, ...HF_ZONE_KEYS.map((k) => result[k])], files, ctx);
+  if (parts.length) result.docxCompat = [...result.docxCompat ?? [], ...parts];
   symbolFontsToMarks([result.content, result.hfSections, ...HF_ZONE_KEYS.map((k) => result[k])]);
   pruneImportedMarkers(result as unknown as Parameters<typeof pruneImportedMarkers>[0]);
   return result;
@@ -859,8 +916,20 @@ function sdtIsToc(sdt: Element): boolean {
   const gallery = fc(sdt, 'sdtPr')?.getElementsByTagNameNS(W, 'docPartGallery')[0];
   if (gallery && /table of contents/i.test(gallery.getAttributeNS(W, 'val') ?? '')) return true;
   const content = fc(sdt, 'sdtContent');
-  if (!content) return false;
-  return Array.from(content.getElementsByTagNameNS(W, 'instrText')).some(i => /\bTOC\b/.test(i.textContent ?? ''));
+  if (!content || !Array.from(content.getElementsByTagNameNS(W, 'instrText')).some(i => /\bTOC\b/.test(i.textContent ?? ''))) return false;
+  // A control with more in it than the field and its heading is no table of contents.
+  let depth = 0, begun = false, beside = 0;
+  for (const p of Array.from(content.children)) {
+    if (p.localName !== 'p') return false;
+    const inside = depth > 0;
+    for (const c of Array.from(p.getElementsByTagNameNS(W, 'fldChar'))) {
+      const type = c.getAttributeNS(W, 'fldCharType');
+      depth += type === 'begin' ? 1 : type === 'end' ? -1 : 0;
+      begun ||= type === 'begin';
+    }
+    if (!inside && !depth && (p.textContent ?? '').trim() && !p.getElementsByTagNameNS(W, 'fldChar').length && (begun || ++beside > 1)) return false;
+  }
+  return true;
 }
 
 // The heading Word caches above a TOC's entries ("Inhalt", "Sommaire", …): the control's
@@ -1189,7 +1258,8 @@ function convertBlocks(children: Element[], ctx: Ctx, kind: BlockKind, boldByDef
           ...(index === 'alphabetical' ? indexColumns(instr) : {}),
           ...(levels == null ? {} : { maxLevel: levels }),
           ...(levelStyles ? { levelStyles } : {}),
-          ...(index === 'bibliography' ? { citationStyle: ctx.citationStyle } : {}) } };
+          ...(index === 'bibliography' ? { citationStyle: ctx.citationStyle } : {}),
+          ...(sdtRef(el) ? { docxSdt: sdtRef(el) } : {}) } };
         field.into = { entries: node.attrs!.entries as TocEntry[], kind: index, pages: pageNumbers.pageNumbers !== false && index !== 'bibliography', node };
         out.push(node);
       }
@@ -1341,6 +1411,7 @@ function convertBlocks(children: Element[], ctx: Ctx, kind: BlockKind, boldByDef
             ...tocPageNumbers(instr),
             ...tocSwitchAttrs(instr),
             ...(levelStyles ? { levelStyles } : {}),
+            ...(sdtRef(el) ? { docxSdt: sdtRef(el) } : {}),
           } });
         }
         trackRanges(el, ctx);
@@ -2370,6 +2441,7 @@ function convertParagraph(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault:
   }
   const raw = paragraphRawOf(ppr, ctx, kind, styled ? styleId : null, styleId, attrs);
   if (raw) attrs.docxParaRaw = raw;
+  if (sdtRef(el)) attrs.docxSdt = sdtRef(el);
   const baseRun = ctx.styles.paragraphRun(styleId);
   const name = styleId && kind === 'body' ? ctx.styleNames.get(styleId) : undefined;
   // A block that cannot carry its style's name — one in a cell or a text box — has to
@@ -3530,6 +3602,10 @@ function convertInline(p: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockD
     const from = out.length;
     const open = openCommentMarks(ctx), ranges = [...ctx.openBookmarks.values()];
     handleInlineIn(el, linkHref);
+    const control = sdtRef(el);
+    if (control) for (const n of out.slice(from)) {
+      if (!n.marks?.some((m) => m.type === 'docxSdt')) n.marks = [...(n.marks ?? []), { type: 'docxSdt', attrs: { docxSdt: control } }];
+    }
     for (const n of out.slice(from)) {
       if (commented.has(n)) continue;
       commented.add(n);
@@ -3562,7 +3638,9 @@ function convertInline(p: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockD
         const content = fc(el, 'sdtContent');
         const control = sdtControl(el);
         if (control) {
-          const node: Node = { type: 'contentControl', attrs: { kind: control.kind, ...ownControlAttrs(control) } };
+          const at = docSdts.push(fc(el, 'sdtPr')) - 1;
+          docForms.add(at);
+          const node: Node = { type: 'contentControl', attrs: { kind: control.kind, ...ownControlAttrs(control), docxSdt: `#${at}` } };
           const first = content ? Array.from(content.getElementsByTagNameNS(W, 'r'))[0] : undefined;
           const m = first ? runMarks(first) : [];
           if (m.length) node.marks = m;
@@ -5715,7 +5793,9 @@ function floatTableWidthCm(tbl: Element, contentCm: number): number | null {
 
 function convertTable(tbl: Element, ctx: Ctx): Node | null {
   // A nested table is no part of the outer one's style.
-  return inTableStyle(ctx, ctx.styles.base, () => buildTable(tbl, ctx));
+  const table = inTableStyle(ctx, ctx.styles.base, () => buildTable(tbl, ctx));
+  if (table && sdtRef(tbl)) table.attrs = { ...table.attrs, docxSdt: sdtRef(tbl) };
+  return table;
 }
 
 // Reads with a table's view of the styles, its style under every paragraph style's chain.
@@ -5924,6 +6004,7 @@ function buildTable(tbl: Element, ctx: Ctx): Node | null {
       links = mergeThemeNotes(links, fillLink);
       if (links) raw.unshift({ n: THEME_NOTE, a: { val: links } });
       if (raw.length) attrs.docxRaw = keyTableRaw(raw, cellRawKeys(attrs));
+      if (sdtRef(tc)) attrs.docxSdt = sdtRef(tc);
       if (formula) attrs.formula = formula;
       if (formula && format) attrs.cellFormat = format;
       const revMark = revMarkIn(tcPr, [['cellIns', 'insertion'], ['cellDel', 'deletion']]);
@@ -5952,6 +6033,7 @@ function buildTable(tbl: Element, ctx: Ctx): Node | null {
     if (revMark) row.attrs = { ...row.attrs, revMark };
     const raw = [...readTableRaw('row', tr), ...readTableRaw('row', fc(tr, 'trPr'))];
     if (raw.length) row.attrs = { ...row.attrs, docxRaw: raw };
+    if (sdtRef(tr)) row.attrs = { ...row.attrs, docxSdt: sdtRef(tr) };
     rows.push(row);
   }
   if (rows.length === 0) return null;

@@ -112,7 +112,7 @@ const TABLE: Record<string, Row> = {
     untested: 'sdt/sdtContent',
   },
   tc: {
-    equivalent: 'customXml@,element sdt sdt/sdtPr m:oMathPara m:oMath',
+    equivalent: 'customXml@,element m:oMathPara m:oMath',
     visible: 'altChunk@,r:id altChunk/altChunkPr altChunk/altChunkPr/matchSrc',
     silent: 'customXml@uri customXml/customXmlPr customXml/customXmlPr/placeholder@,val customXml/customXmlPr/attr@uri,name,val',
     rare: 'tbl',
@@ -132,7 +132,7 @@ const TABLE: Record<string, Row> = {
     meaningless: 'pgSz@code',
   },
   body: {
-    equivalent: 'customXml@,element sdt sdt/sdtPr m:oMathPara m:oMath',
+    equivalent: 'customXml@,element m:oMathPara m:oMath',
     visible: 'altChunk@,r:id altChunk/altChunkPr altChunk/altChunkPr/matchSrc',
     silent: 'customXml@uri customXml/customXmlPr customXml/customXmlPr/placeholder@,val customXml/customXmlPr/attr@uri,name,val',
     rare: 'ins@,author,date del@,author,date',
@@ -140,7 +140,7 @@ const TABLE: Record<string, Row> = {
     untested: 'sdt/sdtContent',
   },
   p: {
-    equivalent: 'customXml@,element sdt sdt/sdtPr moveFrom@,author,date moveTo@,author,date m:oMathPara m:oMath fldSimple@fldLock',
+    equivalent: 'customXml@,element moveFrom@,author,date moveTo@,author,date m:oMathPara m:oMath fldSimple@fldLock',
     visible: 'subDoc@,r:id',
     silent: 'customXml@uri customXml/customXmlPr customXml/customXmlPr/placeholder@,val customXml/customXmlPr/attr@uri,name,val permStart@edGrp,ed ' +
       'hyperlink@,tgtFrame,tooltip,docLocation',
@@ -159,21 +159,10 @@ const TABLE: Record<string, Row> = {
   },
   sdtPr: {
     equivalent: 'rPr',
-    silent: 'alias@,val tag@,val id lock@val placeholder temporary showingPlcHdr dataBinding@prefixMappings,xpath,storeItemID label@,val tabIndex@,val equation ' +
-      'comboBox@,lastValue comboBox/listItem@displayText,value date@,fullDate date/dateFormat@,val date/lid date/storeMappedDataAs@val date/calendar@val ' +
-      'docPartObj docPartObj/docPartGallery@,val docPartObj/docPartCategory@,val docPartObj/docPartUnique docPartList docPartList/docPartGallery@,val ' +
-      'docPartList/docPartCategory@,val docPartList/docPartUnique dropDownList@,lastValue dropDownList/listItem@displayText,value picture richText ' +
-      'text@multiLine citation group bibliography',
-    meaningless: 'id@val date/lid@val',
     untested: 'placeholder/docPart@,val',
   },
   'sdtPr:run': {
     equivalent: 'rPr',
-    silent: 'id lock@val placeholder temporary dataBinding@prefixMappings,xpath,storeItemID label@,val tabIndex@,val equation comboBox@lastValue date@fullDate ' +
-      'date/storeMappedDataAs@val docPartObj docPartObj/docPartGallery@,val docPartObj/docPartCategory@,val docPartObj/docPartUnique docPartList ' +
-      'docPartList/docPartGallery@,val docPartList/docPartCategory@,val docPartList/docPartUnique dropDownList@lastValue picture richText text@multiLine ' +
-      'citation group bibliography',
-    meaningless: 'id@val',
     untested: 'placeholder/docPart@,val',
   },
   ffData: {
@@ -243,10 +232,10 @@ const TABLE: Record<string, Row> = {
     meaningless: 'comment@id,date,initials',
   },
   extras: {
-    equivalent: 'range/moveFrom w14/checkbox vml/rect vml/picture part/customXml',
+    equivalent: 'range/moveFrom vml/rect vml/picture part/customXml',
     visible: 'picture/hidden picture/recolour picture/softEdge picture/geometry shape/patternFill shape/pictureFill shape/glow shape/bevel shape/columns ole/object ' +
       'part/theme',
-    silent: 'range/perm picture/name w15/repeatingSection w15/sdtColor w15/collapsed part/glossary part/printerSettings part/appProperties',
+    silent: 'range/perm picture/name w15/collapsed part/glossary part/printerSettings part/appProperties',
     meaningless: 'part/webSettings w14/paraId part/people',
   },
 };

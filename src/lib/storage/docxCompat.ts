@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
+import { controlPartEntry } from '../utils/docxControlParts';
 import { docKey, docStore } from './docScope';
 import { carriedPageEntry, carriedThemeEntry, isThemeEntry } from '../utils/docxTheme';
 import { carriedXml, NUMBER_FORMATS, parseCarried, readCarried, type Carried, type CarryRule, type CarryRules } from '../utils/docxCarry';
@@ -187,6 +188,11 @@ export function orderedCompat(names: Iterable<string>): string[] {
     if (isThemeEntry(n)) {
       const xml = elements.has('theme') ? null : carriedThemeEntry(n);
       if (xml) elements.set('theme', xml);
+      continue;
+    }
+    const part = controlPartEntry(n);
+    if (part) {
+      if (!elements.has(part.name)) elements.set(part.name, n);
       continue;
     }
     if (carriedPageEntry(n)) {

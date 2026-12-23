@@ -35,7 +35,7 @@ const TYPE_DEFAULTS: Record<string, Record<string, unknown>> = {
   crossRef: { kind: 'bookmark', link: true },
   indexEntry: { key1: '', key2: '', seeAlso: '' },
   contentControl: { kind: 'text', alias: '', tag: '', placeholder: '', text: '', checked: false, checkedChar: '☒',
-    uncheckedChar: '☐', items: [], date: '', dateFormat: '', dateLang: '', legacy: false, legacyProps: {} },
+    uncheckedChar: '☐', items: [], date: '', dateFormat: '', dateLang: '', legacy: false, legacyProps: {}, docxSdt: '' },
   chapterField: { display: 'name' },
 };
 

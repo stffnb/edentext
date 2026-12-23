@@ -65,6 +65,8 @@ import { FRAME_PR_KEYS, normalizeFramePr } from '../editor/extensions/paragraphF
 import { placeStyleFlags } from '../styles/docxStyleFlags';
 import { liveRunRaw } from '../utils/docxRunRaw';
 import { withTheme } from '../utils/docxTheme';
+import { controlPartEntry } from '../utils/docxControlParts';
+import { applyControlsDocx, beginControls, controlMark, formMarker, fromMarker, heldMarker } from './docxControls';
 import { paraRawIndents, paraRawPayload, placeParaRaw } from '../editor/extensions/docxParaRaw';
 import { emphasisToWord, isEmphasis, normalizeTextScale, runKerns, type TextEffectAttrs, type W14El } from '../editor/extensions/textEffects';
 import { isBidiEmbed } from '../utils/bidiEmbed';
@@ -1384,7 +1386,7 @@ function inlineToRuns(content: TiptapNode[] = [], force: TextProps = {}, rtl = e
     }
   };
 
-  let closeAtom: string | null = null;
+  let closeAtom: string | null = null, control = '';
   for (const raw of content) {
     const node = raw.type === 'docInfoField' ? docInfoAsForeign(raw, 'docx') as typeof raw
       : raw.type === 'mergeField' ? mergeFieldAsForeign(raw, 'docx') as typeof raw
@@ -1393,6 +1395,7 @@ function inlineToRuns(content: TiptapNode[] = [], force: TextProps = {}, rtl = e
     if (closeAtom) out.push(new TextRun({ text: closeAtom }));
     commentsAt(commentIdsOf(node));
     edgesAt(node);
+    if (controlMark(node) !== control) out.push(...runsFromXml(fromMarker(control = controlMark(node))));
     const atom = atomRevisionMarks(node);
     if (atom) out.push(new TextRun({ text: atom[0] }));
     closeAtom = atom?.[1] ?? null;
@@ -2314,6 +2317,7 @@ function txbxParagraphXml(node: TiptapNode, parts: TxbxParts, indentTwip = 0, nu
     }
   };
   const content = boxPictureRow(node.content ?? []);
+  let control = '';
   for (const [i, raw] of content.entries()) {
     const child = raw.type === 'docInfoField' ? docInfoAsForeign(raw, 'docx') as typeof raw
       : raw.type === 'mergeField' ? mergeFieldAsForeign(raw, 'docx') as typeof raw
@@ -2321,6 +2325,7 @@ function txbxParagraphXml(node: TiptapNode, parts: TxbxParts, indentTwip = 0, nu
     if (!child) continue;
     commentsAt(commentIdsOf(child));
     edgesAt(child);
+    if (controlMark(child) !== control) runs += fromMarker(control = controlMark(child));
     const atom = atomRevisionMarks(child);
     if (atom) runs += `<w:r><w:t>${atom[0]}</w:t></w:r>`;
     if (child.type === 'image') {
@@ -2423,7 +2428,7 @@ function txbxParagraphXml(node: TiptapNode, parts: TxbxParts, indentTwip = 0, nu
   }
   closeBookmark();
   commentsAt([]);
-  return `<w:p>${pPr.length ? `<w:pPr>${pPr.join('')}</w:pPr>` : ''}${runs}</w:p>`;
+  return `<w:p>${pPr.length ? `<w:pPr>${pPr.join('')}</w:pPr>` : ''}${runs}${heldMarker(attrs.docxSdt)}</w:p>`;
 }
 
 // One <w:lvl> of a box's numbering definition, as the package writes the body's.
@@ -3204,7 +3209,7 @@ function applyContentControlsDocx(bytes: Uint8Array, controls: ContentControlAtt
       if (!a) return '';
       const rpr = /<w:rPr>[\s\S]*?<\/w:rPr>/.exec(m)?.[0] ?? '';
       if (isLegacyField(a)) return legacyFieldDocx(a, rpr);
-      return `<w:sdt><w:sdtPr>${contentControlPr(a)}</w:sdtPr><w:sdtContent>`
+      return `<w:sdt><w:sdtPr>${formMarker(a) || contentControlPr(a)}</w:sdtPr><w:sdtContent>`
         + `<w:r>${rpr}<w:t xml:space="preserve">${escapeXml(controlText(a))}</w:t></w:r></w:sdtContent></w:sdt>`;
     },
   ));
@@ -4800,6 +4805,7 @@ function paragraphToDocx(node: TiptapNode, opts: ParaOpts = {}): Paragraph {
       ...(raw && raw !== '|' ? [new TextRun(`${PRAW}${raw}${PRAW}`)] : []),
       ...(attrs.breakBefore === 'column' ? [new ColumnBreak()] : []),
       ...runs,
+      ...(attrs.docxSdt ? runsFromXml(heldMarker(attrs.docxSdt)) : []),
     ],
   });
 }
@@ -5158,6 +5164,7 @@ function tableToDocx(node: TiptapNode, contentWidthCm: number, num: Numbering, f
       for (const e of currentTableRaw('cell', cell.attrs?.docxRaw, cellRawKeys(cell.attrs))) {
         if (e.n !== 'gridGap') placeProperty(rootOf(rootOf(out)[0]), e.n === 'shd' && fill ? { ...e, a: { ...e.a, fill } } : e, TCPR_ORDER);
       }
+      if (cell.attrs?.docxSdt) addProperty(out, heldMarker(cell.attrs.docxSdt));
       cells.push(out);
     }
     return new TableRow({
@@ -5219,6 +5226,7 @@ function tableToDocx(node: TiptapNode, contentWidthCm: number, num: Numbering, f
     const v = node.attrs?.[attr];
     if (typeof v === 'string' && v) addProperty(table, `<w:${name} w:val="${escapeXml(v)}"/>`);
   }
+  if (node.attrs?.docxSdt) addProperty(table, heldMarker(node.attrs.docxSdt));
   return table;
 }
 
@@ -5288,6 +5296,7 @@ function writeRowRaw(out: TableRow, row: TiptapNode, table: TiptapNode['attrs'])
     if (e.n === 'tblPrEx') rootOf(out).unshift(rawElement(e));
     else placeProperty(props, e, TRPR_ORDER);
   }
+  if (row.attrs?.docxSdt) props.push(...runsFromXml(heldMarker(row.attrs.docxSdt)));
 }
 
 // `\t "Style,1,Other,2"`: the additional styles, by the name the file's styles carry.
@@ -5478,6 +5487,7 @@ function blocksToDocx(content: TiptapNode[], num: Numbering, contentWidthCm: num
       // the heading levels. The title is a plain bold paragraph so it isn't itself
       // listed, and is omitted where the index has none.
       const kind = indexKindOf(node.attrs?.index);
+      const before = out.length;
       const tocTitle = indexTitleOf(node);
       const depth = Number(node.attrs?.maxLevel);
       const maxLevel = depth >= 1 ? Math.min(MAX_HEADING_LEVEL, depth) : MAX_HEADING_LEVEL;
@@ -5486,6 +5496,7 @@ function blocksToDocx(content: TiptapNode[], num: Numbering, contentWidthCm: num
       const brk = node.attrs?.breakBefore === 'page';
       if (tocTitle) out.push(new Paragraph({ children: [new TextRun({ text: tocTitle, bold: true, size: 32 })], spacing: { after: cmToTwip(0.3) }, ...(brk ? { pageBreakBefore: true } : {}) }));
       out.push(...indexFieldParagraphs(node, kind, maxLevel, contentWidthCm, brk && !tocTitle));
+      if (node.attrs?.docxSdt) for (const p of out.slice(before)) rootOf(p).push(...runsFromXml(heldMarker(node.attrs.docxSdt)));
     }
   }
   return out;
@@ -6105,6 +6116,7 @@ export async function buildDocx(
   docComments = [];
   docCommentIds = new Map();
   docCommentReplies = new Map();
+  beginControls(docJson, hf);
   docRevisionIds = new Map();
   docStacked = new Map();
   collectComments(docJson);
@@ -6126,7 +6138,7 @@ export async function buildDocx(
       // The tab after the marker jumps to the note style's hanging indent (the gap the
       // editor draws itself); the importer strips it back off. A mark that does not hang has
       // its tab, if any, in the text.
-      children: [...(blockRawPayload(own) ? [new TextRun(`${PRAW}${blockRawPayload(own)}${PRAW}`)] : []), ...(begun || note.attrs?.markerTab === false || !noteMarkHangs(own) ? [] : [new TextRun({ children: [new Tab()] })]), ...inlineToRuns(note.content ?? [], {}, isRtl(own))],
+      children: [...(note.attrs?.docxSdt ? runsFromXml(heldMarker(note.attrs.docxSdt)) : []), ...(blockRawPayload(own) ? [new TextRun(`${PRAW}${blockRawPayload(own)}${PRAW}`)] : []), ...(begun || note.attrs?.markerTab === false || !noteMarkHangs(own) ? [] : [new TextRun({ children: [new Tab()] })]), ...inlineToRuns(note.content ?? [], {}, isRtl(own))],
     });
     if (begun) notesByClass[begun.kind][String(id)].children.push(paragraph);
     else notesByClass[kind][String(id)] = { children: [paragraph] };
@@ -6439,7 +6451,7 @@ export async function buildDocx(
   const foldMarked = applyFoldMarksDocx(bidi, foldMarks, dims.w * 10);
   // No space above the block opening a page is Word's w:suppressSpBfAfterPgBrk.
   const spaced = applyCompatDocx(foldMarked, [
-    ...docxCompat.filter((f) => !DOCX_COMPAT_MODELLED.has(f)),
+    ...docxCompat.filter((f) => !DOCX_COMPAT_MODELLED.has(f) && !controlPartEntry(f)),
     ...(balanceSpaces ? ['balanceSingleByteDoubleByteWidth'] : []),
     ...(justifyBeforeBreak ? [] : ['doNotExpandShiftReturn']),
     ...(spacingAtPageStart ? [] : ['suppressSpBfAfterPgBrk']),
@@ -6449,7 +6461,7 @@ export async function buildDocx(
     carried: g.section < hfSets.length ? setAt(g.section).docxSect : splitSect(setAt(g.section).docxSect),
     first: i === 0, lead: groups.findIndex((x) => x.section === g.section) === i,
   })), notesSettings);
-  const marked = applyRecordLockDocx(applySectionMarksDocx(applyEmbeddedFontsDocx(applyFontTableDocx(sectioned, styles, docxCompat), fonts)), recordLock, docxProtection, restriction);
+  const marked = applyControlsDocx(applyRecordLockDocx(applySectionMarksDocx(applyEmbeddedFontsDocx(applyFontTableDocx(sectioned, styles, docxCompat), fonts)), recordLock, docxProtection, restriction), docxCompat, textParts, (name) => docxCharStyleId(name, styles));
   const marks = looks.map((l, i) => (kind: MarkKind) => markOf(l.marks, kind, setAt(groups[i].section)));
   if (isEmptyPageDecor(decor) && !borders.some(Boolean) && !looks.some((l) => hasMark(l.marks))) return patchPackedXml(orderDocxSettings(marked), docxCompat);
   const pt = (cm: number) => (cm / 2.54) * 72;
