@@ -18,7 +18,7 @@ import { objectsUi, blockSelectUi } from './objectsUi.mjs';
 import { clipboardUi } from './clipboardUi.mjs';
 import { quickPartsUi } from './quickPartsUi.mjs';
 import { sweepValues } from './values.mjs';
-import { checkRasterPdf, checkRtfFormulaPicture, checkVectorBreaks, checkVectorDecor, checkVectorFrames, checkVectorNotes, checkVectorNumbers, checkVectorPage, checkVectorWidth, checkVectorZones } from './rasterPdf.mjs';
+import { checkLineEnds, checkRasterPdf, checkRtfFormulaPicture, checkVectorBreaks, checkVectorDecor, checkVectorFrames, checkVectorNotes, checkVectorNumbers, checkVectorPage, checkVectorWidth, checkVectorZones } from './rasterPdf.mjs';
 import { checkColumnFill, checkColumnPageBreak, checkColumnTables, checkSpanAcrossPages } from './columnFill.mjs';
 import { checkCaretReveal, checkScrollAnchor } from './caretReveal.mjs';
 import { fontFeaturesUi } from './fontFeaturesUi.mjs';
@@ -4420,6 +4420,7 @@ try {
     await page.waitForSelector('.tiptap');
     await checkVectorPage({ page, check });
     await checkVectorFrames({ page, check });
+    await checkLineEnds({ page, check, browser: process.env.BROWSER });
     await checkVectorNotes({ page, check });
     await checkVectorDecor({ page, check });
     await checkVectorZones({ page, check });

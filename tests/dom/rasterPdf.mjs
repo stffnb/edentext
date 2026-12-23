@@ -807,3 +807,43 @@ export async function checkVectorBreaks({ page: tab, check }) {
     check(spaces.every((s) => s.join() === kept.join()), `the space above a page break shows alike on the page and in the vector PDF, rule ${rule} (${JSON.stringify(spaces)})`);
   }
 }
+
+// Lines end where the document lets them: no break at a non-breaking space, no justified word past
+// the margin, one line before a manual break beside a frame, no word
+// under the second of two frames. WebKit's whole-pixel widths keep it from shrinking lines.
+export async function checkLineEnds({ page: tab, check, browser }) {
+  const got = await tab.evaluate(async () => {
+    const text = (s) => ({ type: 'text', text: s }), ed = document.querySelector('.tiptap').editor, paper = document.querySelector('.paper');
+    const para = (textAlign, ...content) => ({ type: 'paragraph', attrs: { textAlign }, content });
+    const frame = (width, height, wrapOffset, wrapOffsetY) => ({ type: 'textBox', attrs: { width, height, wrap: 'left', wrapOffset, wrapOffsetY, wrapDist: 0.1 }, content: [{ type: 'paragraph', content: [text('B')] }] });
+    const some = 'The words beside this frame go on at its far\u00a0side and never under it. ';
+    const shrank = paper.hasAttribute('data-justify-shrink');
+    paper.setAttribute('data-justify-shrink', '');
+    ed.commands.setContent({ type: 'doc', content: [
+      para('left', frame(120, 90, 3.2, 0.01), frame(80, 80, 11.2, 0.48), text(some.repeat(9))),
+      ...Array.from({ length: 16 }, (_, i) => para(i % 2 ? 'left' : 'justify', text(`${'i'.repeat(i + 1)} ${some.repeat(4)}`))),
+      para('justify', frame(160, 90, 5, 0), text('A few short words'), { type: 'hardBreak' }, text('the second line'), { type: 'hardBreak' }, text('and the last one')),
+    ] });
+    await new Promise((r) => setTimeout(r, 1500));
+    const range = document.createRange();
+    const out = Array.from(document.querySelectorAll('.tiptap-host .tiptap > p'), (p) => {
+      const o = p.getBoundingClientRect(), chars = [], walk = document.createTreeWalker(p, 4);
+      while (walk.nextNode()) {
+        const n = walk.currentNode;
+        if (n.parentElement.closest('.textbox-node')) continue;
+        for (let i = 0; i < n.data.length; i++) { range.setStart(n, i); range.setEnd(n, i + 1); chars.push({ c: n.data[i], r: range.getBoundingClientRect() }); }
+      }
+      const ink = chars.filter(({ c }) => c.trim());
+      return {
+        split: chars.filter(({ c }, i) => c === '\u00a0' && chars[i + 1].r.top > chars[i - 1].r.top + 5).length,
+        past: Math.max(...ink.map(({ r }) => r.right - o.right)),
+        lines: ink.filter(({ r }, i) => !i || r.top > ink[i - 1].r.top + 5).length,
+        under: [...p.querySelectorAll('.textbox-node')].map((e) => e.getBoundingClientRect()).reduce((k, f) => k + ink.filter(({ r }) => r.left < f.right - 2 && r.right > f.left + 2 && r.top < f.bottom - 5 && r.bottom > f.top + 5).length, 0),
+      };
+    });
+    paper.toggleAttribute('data-justify-shrink', shrank);
+    return { split: out.reduce((n, p) => n + p.split, 0), past: Math.max(...out.map((p) => p.past)), lines: out.at(-1).lines, under: out[0].under, shrunk: document.querySelectorAll('.tiptap [style*="word-spacing: -"]').length };
+  });
+  check(!got.split && got.past < 1.5 && !got.under && got.lines === 3 && (browser === 'webkit' || got.shrunk > 1),
+    `lines end at the margin and beside frames, none at a non-breaking space (${got.split} split, ${got.past.toFixed(1)}px past, ${got.lines} of 3 lines, ${got.under} letters under a frame, ${got.shrunk} shrunk)`);
+}
