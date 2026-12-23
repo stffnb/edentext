@@ -9,6 +9,7 @@ import { MAX_HEADING_LEVEL } from '../../styles/headings';
 import { countHeading, isBulletLabel, openedCounters, outlineIsEmpty, outlineLabel, type OutlineNumbering } from '../../styles/outlineNumbering';
 import { formatOrdinal } from '../../utils/orderedListTypes';
 import { sequenceFieldText } from './caption';
+import { inlineEdit } from '../changedRanges';
 import { MOVING } from './trackChanges';
 import { SHEET_CHANGED, touchesList } from './listMarker';
 import { markupView } from '../../storage/markup.svelte';
@@ -249,7 +250,7 @@ export const Outline = Extension.create<{ maxLevel: number; numbering: () => Out
         state: {
           init: (_, state) => openedDecos(state.doc, numbering()),
           apply: (tr, old) =>
-            tr.getMeta(SHEET_CHANGED) || (tr.docChanged && touchesList(tr, HEADING_TYPES)) ? openedDecos(tr.doc, numbering())
+            tr.getMeta(SHEET_CHANGED) || (tr.docChanged && !inlineEdit(tr) && touchesList(tr, HEADING_TYPES)) ? openedDecos(tr.doc, numbering())
             : tr.docChanged ? old.map(tr.mapping, tr.doc) : old,
         },
         props: { decorations: (state) => openedKey.getState(state) },
