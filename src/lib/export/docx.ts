@@ -755,6 +755,16 @@ class Numbering {
     return fork;
   }
 
+  // Where a chain's later sub-list stands other than its level says: its items state the
+  // place, since a level of its own would leave the chain's count.
+  itemIndent(reference: string, depth: number, node: TiptapNode, extraIndentCm: number, style: ListStyleDef | null = null): IIndentAttributesProperties | undefined {
+    const level = this.mlRefs.has(reference) ? this.map.get(reference)!.find((l) => l.level === depth)?.style?.paragraph?.indent : undefined;
+    if (!level) return undefined;
+    const { indent } = levelGeometry(effectiveListLevel(node.attrs ?? {}, node.type === 'orderedList', style, depth + 1), depth, extraIndentCm);
+    const hang = (i: IIndentAttributesProperties) => Number(i.hanging ?? 0) - Number(i.firstLine ?? 0);
+    return Math.abs(Number(level.left) - Number(indent.left)) > 1 || Math.abs(hang(level) - hang(indent)) > 1 ? indent : undefined;
+  }
+
   ensureLevel(reference: string, depth: number, node: TiptapNode, extraIndentCm: number, cycle: OrderedCycle, style: ListStyleDef | null = null): void {
     // A multilevel top list turns the whole reference into a "%1.%2." chain; its
     // attr-less nested lists inherit it (the top registers first — pre-order walk).
@@ -2366,6 +2376,8 @@ function txbxListXml(
   const cChild = childCycle(cycle, eff.listStyleType, eff.kind === 'number');
   const index = parts.num.config.findIndex((c) => c.reference === reference);
   const numPr = `<w:numPr><w:ilvl w:val="${depth}"/><w:numId w:val="${TXBX_NUM}${index}${TXBX_NUM}"/></w:numPr>`;
+  const own = parts.num.itemIndent(reference, depth, node, indentCm, style)
+    && { indent: (depth + 1) * LIST_LEFT_STEP_CM + indentCm, indentFirst: -(eff.hanging ?? LIST_HANGING_CM) };
   let out = '';
   for (const item of node.content ?? []) {
     if (item.type !== 'listItem') continue;
@@ -2378,7 +2390,7 @@ function txbxListXml(
       } else if (child.type === 'paragraph' || child.type === 'heading') {
         // A further paragraph stands at the item's text, unnumbered, as in the body.
         out += numbered ? txbxParagraphXml(child, parts, cmToTwip((depth + 1) * LIST_LEFT_STEP_CM + indentCm), FURTHER_NUMPR)
-          : txbxParagraphXml(child, parts, 0, numPr);
+          : txbxParagraphXml(own ? { ...child, attrs: { ...child.attrs, ...own } } : child, parts, 0, numPr);
         numbered = true;
       }
     }
@@ -4532,7 +4544,7 @@ function spacingOf(attrs: TiptapNode['attrs']): ISpacingProperties | undefined {
 }
 
 
-type ParaOpts = { numbering?: { reference: string; level: number; instance?: number }; indentLeftTwip?: number; force?: TextProps; inCell?: boolean; further?: boolean };
+type ParaOpts = { numbering?: { reference: string; level: number; instance?: number }; indentLeftTwip?: number; itemIndent?: IIndentAttributesProperties; force?: TextProps; inCell?: boolean; further?: boolean };
 
 // Paragraph background ("colored field") → w:shd; per-side borders ("rule line") → w:pBdr.
 function paraShadingOf(attrs: TiptapNode['attrs']) {
@@ -4596,7 +4608,7 @@ function paragraphProps(node: TiptapNode, opts: ParaOpts): IParagraphPropertiesO
     const first = firstLineCm(attrs, pt);
     if (first < 0) indent.hanging = cmToTwip(-first);
     else if (first > 0 || attrs.indentFirst === 0) indent.firstLine = cmToTwip(first);
-  }
+  } else Object.assign(indent, opts.itemIndent);
   // The block's named style (a heading style id is what HeadingLevel references anyway).
   const style = docxStyleId(styleOf(node));
   // w:tabs (docxTabStops). Word measures w:pos from the left text margin, the same origin
@@ -4762,6 +4774,7 @@ function listToParagraphs(
   const indentCm = extraIndentCm + eff.indent;
   num.ensureLevel(reference, depth, node, indentCm, cycle, style);
   const levelLeftTwip = cmToTwip((depth + 1) * LIST_LEFT_STEP_CM + indentCm);
+  const itemIndent = num.itemIndent(reference, depth, node, indentCm, style);
   const cChild = childCycle(cycle, eff.listStyleType, eff.kind === 'number');
   for (const item of node.content ?? []) {
     if (item.type !== 'listItem') continue;
@@ -4775,7 +4788,7 @@ function listToParagraphs(
       } else if (child.type === 'paragraph' || child.type === 'heading') {
         if (!numberedFirst) {
           docZoneLists?.push({ reference, instance });
-          out.push(...paragraphsToDocx(child, { numbering: { reference, level: depth, instance } }));
+          out.push(...paragraphsToDocx(child, { numbering: { reference, level: depth, instance }, itemIndent }));
           numberedFirst = true;
         } else {
           out.push(...paragraphsToDocx(child, { indentLeftTwip: levelLeftTwip, further: true }));

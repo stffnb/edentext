@@ -1196,7 +1196,7 @@ function convertBlocks(children: Element[], ctx: Ctx, kind: BlockKind, boldByDef
         const own = listItemIndent(src, ctx);
         while (stack.length === 0 || stack[stack.length - 1].ilvl < num.ilvl) {
           const ilvl = stack.length ? stack[stack.length - 1].ilvl + 1 : 0;
-          const list = makeListNode(ctx, num.numId, ilvl, ilvl === num.ilvl ? own : EMPTY_ITEM_INDENT);
+          const list = makeListNode(ctx, num.numId, ilvl, ilvl === num.ilvl ? own : EMPTY_ITEM_INDENT, stack[stack.length - 1]?.textTwip);
           // Opened by a deeper paragraph, the first level has no item of its own yet; it
           // continues the list before it where that one ends on the numId's count.
           const count = ctx.listCounters.get(ctx.styles.counterKey(num.numId))?.get(0);
@@ -1461,7 +1461,8 @@ function docxPictureBullets(ctx: Ctx): Map<string, PictureBullet> {
   return out;
 }
 
-function makeListNode(ctx: Ctx, numId: number, ilvl: number, own: ItemIndent = EMPTY_ITEM_INDENT): Node {
+// `aboveTwip`: where the text of the list it opens in stands.
+function makeListNode(ctx: Ctx, numId: number, ilvl: number, own: ItemIndent = EMPTY_ITEM_INDENT, aboveTwip: number | null = null): Node {
   const def = ctx.styles.level(numId, ilvl);
   const fixed = fixedLabel(def);
   const bullet = fixed == null && (!def.numFmt || def.numFmt === 'bullet' || def.numFmt === 'none');
@@ -1521,7 +1522,7 @@ function makeListNode(ctx: Ctx, numId: number, ilvl: number, own: ItemIndent = E
     // is a common one) and floored there, so the list stays in the text column; a level
     // may sit left of the one above.
     const leftCm = (l: number) => {
-      const t = l === ilvl ? ownLeft : ctx.styles.level(numId, l).leftTwip;
+      const t = l === ilvl ? ownLeft : aboveTwip ?? ctx.styles.level(numId, l).leftTwip;
       return t != null ? twipToCm(t) : (l + 1) * LIST_LEFT_STEP_CM;
     };
     const above = ilvl === 0 ? 0 : leftCm(ilvl - 1);

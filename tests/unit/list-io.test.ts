@@ -707,7 +707,8 @@ describe('a list\'s place and label format, wherever the list stands', () => {
   const lists = (): N[] => [
     list(ul, RED, item('a', list(ul, BLUE, item('b'))), item('c', list(ul, WIDE, item('d')))), { type: 'paragraph' },
     list(ol, RED, item('e', list(ul, BLUE, item('f'))), item('g', list(ol, WIDE, item('h'))), item('i', list(ol, { indent: 0.3 }, item('j')))), { type: 'paragraph' },
-    list(ol, { ...RED, listStyleType: 'multilevel' }, item('k', list(ol, BLUE, item('l'))), item('m')),
+    list(ol, { ...RED, listStyleType: 'multilevel' }, item('k', list(ol, BLUE, item('l'))),
+      item('m', list(ol, { ...BLUE, indent: 1.5, hanging: 1 }, item('n', list(ol, { indent: 0.4 }, item('o'))), item('p'))), item('q', list(ol, { ...BLUE, indent: -0.3, hanging: -0.5 }, item('r', list(ol, {}, item('s')))))),
   ];
   const cell = (content: N[]) => ({ type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', attrs: { colspan: 1, rowspan: 1 }, content }] }] });
   const box = (content: N[]) => ({ type: 'paragraph', content: [{ type: 'textBox', attrs: { width: 300, height: 100 }, content }] });
