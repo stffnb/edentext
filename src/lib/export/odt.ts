@@ -7626,7 +7626,7 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
   const differentOddEven = !!hf?.differentOddEven;
   const shown = (doc: HfDoc | undefined, on = true) => on && !hfIsEmpty(doc ?? null);
   const docZones: Record<HfZoneKey, boolean> = {
-    header: shown(hf?.header), footer: shown(hf?.footer),
+    header: shown(hf?.header) || !!decor.border?.blankHeader, footer: shown(hf?.footer) || !!decor.border?.blankFooter,
     headerFirst: shown(hf?.headerFirst, differentFirstPage), footerFirst: shown(hf?.footerFirst, differentFirstPage),
     headerEven: shown(hf?.headerEven, differentOddEven), footerEven: shown(hf?.footerEven, differentOddEven),
   };
@@ -7859,7 +7859,7 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
   // Sections past the first get their own master page, which is where ODF keeps a
   // section's header/footer; the SEC-marked block points at it. The page decor goes
   // into every master's header after that, so the section pages show it too.
-  const withSections = applySectionMasterPages(applySectionText(withHf, looks, shownLines, tableMargins), hf?.sections ?? [], zoneXmlOf, margins, pageFormat, orientation,
+  const withSections = applySectionMasterPages(applySectionText(withHf, looks, shownLines, tableMargins), (hf?.sections ?? []).map((s) => withBlankZones(s, docLook)), zoneXmlOf, margins, pageFormat, orientation,
     { header: docZones.header, footer: docZones.footer }, { header: headerDist, footer: footerDist }, docLook, tableMargins);
   const withPages = applyPagesBorder(withSections, decor.border, margins.mirrored === true);
   const withWatermark = applyFoldMarksOdf(applyMarksOdf(hoistPageFramesOdf(withPages), looks, hf?.sections?.length ? hf.sections : [(hf ?? {}) as HfSet]), foldMarks);
@@ -8396,6 +8396,12 @@ function applySectionText(odtBytes: Uint8Array, looks: Look[], shown: LineNumber
   content = injectAutomaticStyles(content.slice(0, at) + body, [...minted.values()].map((s) => s.xml).join(''));
   files['content.xml'] = strToU8(content);
   return rezipOdt(files);
+}
+
+// A section's set with the blank zones its page border wraps, which need a band of their own.
+function withBlankZones(set: HfSet, docLook: Look): HfSet {
+  const { border } = lookOf(set, docLook), blank: HfDoc = { type: 'doc', content: [{ type: 'paragraph' }] };
+  return { ...set, ...(border?.blankHeader ? { header: set.header ?? blank } : {}), ...(border?.blankFooter ? { footer: set.footer ?? blank } : {}) };
 }
 
 // Point each SEC-marked block at its section's master page (ODF's only per-section

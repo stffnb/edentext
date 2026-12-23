@@ -464,7 +464,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
     const d = (first ? s?.distancesFirst ?? s?.distances : s?.distances) ?? hfDistances ?? DEFAULT_HF_DISTANCES;
     const z = s ?? { header: headerDoc, headerFirst: headerFirstDoc, headerEven: headerEvenDoc,
       footer: footerDoc, footerFirst: footerFirstDoc, footerEven: footerEvenDoc, differentFirstPage, differentOddEven };
-    return zoneEdges(z, d);
+    return zoneEdges(z, d, looks ? lookAt(i)!.border : pageDecor.border);
   });
   let borderAt = $derived((page: number) => {
     const i = pageBoxes[page - 1]?.section ?? 0;

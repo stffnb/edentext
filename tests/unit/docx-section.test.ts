@@ -6,12 +6,14 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { strFromU8, unzipSync } from 'fflate';
 import { docWith, openAndSave } from '../docxAudit';
-import { docxOf } from '../docxFixture';
+import { docxOf, W_NS } from '../docxFixture';
 import { hasXmllint, validateDocx } from '../schemaValidate';
 import { buildDocx } from '../../src/lib/export/docx';
 import { importDocx } from '../../src/lib/import/docx';
 import { loadDocxSection, saveDocxSection } from '../../src/lib/storage/docxSection';
-import { EMPTY_HF_SET, type HfSet } from '../../src/lib/storage/headerFooter';
+import { importOdt } from '../../src/lib/import/odt';
+import { EMPTY_HF_SET, zoneEdges, type HfSet } from '../../src/lib/storage/headerFooter';
+import { borderRing } from '../../src/lib/storage/pageDecor';
 import { DEFAULT_NOTE_SETTINGS } from '../../src/lib/storage/noteSettings';
 import { adoptLayout, documentLook, firstSectionOwn, layout, resetLayout } from '../../src/lib/storage/pageLayout.svelte';
 import { applySetup, mergeSection, withSection } from '../../src/lib/components/sectionSetup';
@@ -243,6 +245,37 @@ describe('the look of each section', () => {
     for (const parts of [[{}, { type: next, look: RED }], [{ look: RED }, { type: next }], [{}, { type: next }]]) {
       const settings = strFromU8((await openAndSave(fileOf(parts, flags))).files['word/settings.xml']);
       expect(settings.match(/<w:bordersDoNotSurround\w+/g)).toHaveLength(2);
+    }
+  });
+
+  // Both word processors wrap a header or footer that is there though blank, and LibreOffice
+  // none that is not: the band 12.5 mm down or the 20 mm margin, less the padding and line.
+  it('wraps a blank header and footer the section has, through DOCX and ODT saves', async () => {
+    const ref = (kind: string, type = 'default') => `<w:${kind}Reference w:type="${type}" r:id="${kind}"/>`;
+    const REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+    const files = {
+      'word/_rels/document.xml.rels': `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${['header', 'footer'].map((k) => `<Relationship Id="${k}" Type="${REL}/${k}" Target="${k}1.xml"/>`).join('')}</Relationships>`,
+      'word/header1.xml': `<w:hdr xmlns:w="${W_NS}"><w:p/></w:hdr>`, 'word/footer1.xml': `<w:ftr xmlns:w="${W_NS}"><w:p/></w:ftr>`,
+    };
+    /** Whether each section's border wraps the band at its page's top and bottom. */
+    const wraps = (r: N) => r.hfSections.map((s: HfSet, i: number) => {
+      const border = (i && (s as N).border) || r.decor.border;
+      const zones = zoneEdges(s, s.distances ?? { header: r.headerDistanceCm ?? 1.25, footer: r.footerDistanceCm ?? 1.25 }, border);
+      const ring = borderRing(border, s.margins ?? r.margins, zones, false);
+      return [ring.top, ring.bottom].map((px) => (px / 96) * 2.54 < 1.25);
+    });
+    for (const [first, second, want] of [
+      [ref('header') + ref('footer'), '', [[true, true], [true, true]]],
+      ['', ref('header'), [[false, false], [true, false]]],
+      [ref('footer'), ref('header'), [[false, true], [true, true]]],
+    ] as const) {
+      const at = { start: docxOf(`<w:p><w:pPr><w:sectPr>${first}${PAGE}${RED}</w:sectPr></w:pPr><w:r><w:t>a</w:t></w:r></w:p>`
+        + `<w:p><w:r><w:t>b</w:t></w:r></w:p><w:sectPr>${second}${PAGE}${BLUE}</w:sectPr>`, { files }) };
+      expect(wraps(importDocx(at.start))).toEqual(want);
+      const once = await openAndSave(at.start), twice = await openAndSave(once.bytes);
+      if (hasXmllint) expect(validateDocx(once.files).join('\n')).toBe('');
+      for (const { bytes } of [once, twice]) expect(wraps(importDocx(bytes))).toEqual(want);
+      expect(wraps(importOdt((await openAndSave(at.start, 'odt')).bytes))).toEqual(want);
     }
   });
 

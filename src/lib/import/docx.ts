@@ -55,7 +55,7 @@ import type { EditRestriction, RestrictionMode } from '../storage/editRestrictio
 import { pageFormatOf, type PageFormat } from '../storage/pageFormat';
 import { clampTabInterval, DOCX_IMPLIED_TAB_CM } from '../storage/tabInterval';
 import { codeForTag, langSlot, mainOfSlots, NO_LANGUAGE, type DocumentLanguage } from '../storage/documentLanguage';
-import { EMPTY_HF_SET, HF_DISTANCE_CM, HF_ZONE_KEYS, hfIsEmpty, type HfDistances, type HfDoc, type HfSet } from '../storage/headerFooter';
+import { EMPTY_HF_SET, HF_DISTANCE_CM, HF_ZONE_KEYS, hfIsEmpty, wrapBlankZones, type HfDistances, type HfDoc, type HfSet } from '../storage/headerFooter';
 import { DEFAULT_NOTE_SETTINGS, type NoteFormat, type NoteKind, type NoteNumFormat, type NoteSettings } from '../storage/noteSettings';
 import { docInfoOfDocx } from '../editor/extensions/docInfoField';
 import { conditionFromWordIf, docVariableOf, formatCondition } from '../utils/fieldCondition';
@@ -536,12 +536,18 @@ export function importDocx(bytes: Uint8Array, convertedImages: ConvertedImages =
   const hfSections = sectionHfSets(
     sectPrs, ctx, oddEven,
     { ...docPaper, numFormat: docNumbering.format, mirrored, notes })
+    .map((s, i, all) => {
+      // A part of any kind counts, named here or by the section it links to.
+      const has = (kind: 'header' | 'footer') => sectPrs.slice(0, i + 1).some((p) => !!p && fcAll(p, `${kind}Reference`).length > 0);
+      ownLooks[i].border = wrapBlankZones(ownLooks[i].border, all[i], { header: has('header'), footer: has('footer') });
+      return s;
+    })
     .map((s, i) => (i ? { ...s, ...laterLook(ownLooks[i], looks[0]) } : s));
   const first = hfSections[0];
   // A first-page/even zone reserves the header/footer band even when its default is empty;
   // the distance is document-wide, so any section having one is enough.
-  const hasHeader = hfSections.some((s) => s.header || (s.differentFirstPage && s.headerFirst) || (s.differentOddEven && s.headerEven));
-  const hasFooter = hfSections.some((s) => s.footer || (s.differentFirstPage && s.footerFirst) || (s.differentOddEven && s.footerEven));
+  const hasHeader = hfSections.some((s) => s.header || (s.differentFirstPage && s.headerFirst) || (s.differentOddEven && s.headerEven)) || ownLooks.some((l) => l.border?.blankHeader);
+  const hasFooter = hfSections.some((s) => s.footer || (s.differentFirstPage && s.footerFirst) || (s.differentOddEven && s.footerEven)) || ownLooks.some((l) => l.border?.blankFooter);
   const protection = docProtection(files);
   const decor = docxPageDecor(docDoc, looks[0].border, looks[0].marks);
 

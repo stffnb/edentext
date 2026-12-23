@@ -62,7 +62,7 @@ import type { SpacingAtPageStart, SpacingModel } from '../storage/spacingModel';
 import { pageDimsCm, type PageFormat } from '../storage/pageFormat';
 import { isWordAttrs } from '../storage/docxProtection';
 import { codeForTag, LANG_ATTRS, NO_LANGUAGE, type DocumentLanguage } from '../storage/documentLanguage';
-import { hfIsEmpty, type HfDistances, type HfDoc, type HfFrame, type HfFrames, type HfSet, type HfZoneKey } from '../storage/headerFooter';
+import { hfIsEmpty, wrapBlankZones, type HfDistances, type HfDoc, type HfFrame, type HfFrames, type HfSet, type HfZoneKey } from '../storage/headerFooter';
 import { NOTE_FONT_SIZE_PT, NOTE_INDENT_CM, type NoteKind, type NoteNumFormat, type NoteSettings } from '../storage/noteSettings';
 import { noteIndentPair, noteParaAttrs } from '../utils/noteParagraph';
 import { docInfoOfOdf } from '../editor/extensions/docInfoField';
@@ -1683,17 +1683,22 @@ export function importOdt(bytes: Uint8Array, convertedImages: ConvertedImages = 
   const footerEven = hf.footerLeft ? zoneOf(hf.footerLeft, true) : differentOddEven ? footer : null;
   const lines = sectionLineNumbering(body, ctx);
   const docMarks = masterMarks(first, resolver, ctx);
-  const decor: PageDecor = { ...withDocumentMarks(resolver.pageDecor(first), docMarks), border: resolver.pageBorder(first, 'first') };
+  const zones = { header, footer, headerFirst, footerFirst, differentFirstPage, headerEven, footerEven, differentOddEven };
+  const decor: PageDecor = { ...withDocumentMarks(resolver.pageDecor(first), docMarks), border: wrapBlankZones(resolver.pageBorder(first, 'first'), zones, zonesOf(hf)) };
   const docLook: Look = { border: decor.border, marks: docMarks, lineNumbering: lines[0], rtl: geometry?.rtl ?? false };
   const sections = ctx.masterPages.map((name, i) => {
     // The look of the pages after the first, where the master hands over to one.
-    const look: Look = { border: resolver.pageBorder(name, 'rest'), marks: masterMarks(name, resolver, ctx), lineNumbering: lines[i + 1], rtl: sectionRtlOf(name, resolver) };
-    return { ...hfSetOfMasterPage(name, ctx, geometry, docNumFormat, edge), pageNumberStart: ctx.masterPageStarts[i] ?? null, ...ownLook(look, docLook) };
+    const set = hfSetOfMasterPage(name, ctx, geometry, docNumFormat, edge);
+    const border = wrapBlankZones(resolver.pageBorder(name, 'rest'), set, zonesOf(resolver.masterPageHF(name)));
+    const look: Look = { border, marks: masterMarks(name, resolver, ctx), lineNumbering: lines[i + 1], rtl: sectionRtlOf(name, resolver) };
+    return { ...set, pageNumberStart: ctx.masterPageStarts[i] ?? null, ...ownLook(look, docLook) };
   });
   // A first-page/even zone reserves the band even if its default counterpart is empty. A
   // later section's zone counts too: it inherits the distances where it matches them.
-  const hasHeader = hf.header || headerFirst || headerEven || sections.some((s) => s.header || s.headerFirst || s.headerEven);
-  const hasFooter = hf.footer || footerFirst || footerEven || sections.some((s) => s.footer || s.footerFirst || s.footerEven);
+  const hasHeader = hf.header || headerFirst || headerEven || decor.border?.blankHeader
+    || sections.some((s) => s.header || s.headerFirst || s.headerEven || (s.border && s.border.blankHeader));
+  const hasFooter = hf.footer || footerFirst || footerEven || decor.border?.blankFooter
+    || sections.some((s) => s.footer || s.footerFirst || s.footerEven || (s.border && s.border.blankFooter));
 
   const result: OdtImportResult = {
     // Deeper than ODF's ten levels, LibreOffice shows a list on the tenth.
@@ -1726,7 +1731,7 @@ export function importOdt(bytes: Uint8Array, convertedImages: ConvertedImages = 
     footerEven,
     differentOddEven,
     hfSections: linkedSections([
-      { header, footer, headerFirst, footerFirst, differentFirstPage, headerEven, footerEven, differentOddEven, ...hfFramesOf(resolver, first, hf.restPage) },
+      { ...zones, ...hfFramesOf(resolver, first, hf.restPage) },
       ...sections,
     ]),
     headerDistanceCm: hasHeader ? edge?.top ?? null : null,
@@ -1856,6 +1861,11 @@ function hfSetOfMasterPage(
     differentOddEven: oddEven,
   };
 }
+
+// Which zones a master page has, blank or not.
+const zonesOf = (hf: ReturnType<StyleResolver['masterPageHF']>) => ({
+  header: !!(hf.header || hf.headerFirst || hf.headerLeft), footer: !!(hf.footer || hf.footerFirst || hf.footerLeft),
+});
 
 // The space a zone's content carries toward the body: its first page's layout's where
 // that page has zones of its own.

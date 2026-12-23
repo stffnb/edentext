@@ -22,9 +22,11 @@ const KEY = docKey('edentext-page-decor');
 // `from` 'page' (w:offsetFrom): `paddingCm` runs from the page's edge to the border instead,
 // whatever the margins and zones. `pages` (w:display): only the section's first page, or the rest.
 // `paddings`: the four distances where they differ, `paddingCm` being the top one.
+// `blankHeader`/`blankFooter`: the section has the zone, blank, so the border wraps its band all
+// the same (both word processors do); a zone the file does not have leaves none.
 export type PageBorder = {
   widthPt: number; color: string; paddingCm: number; line?: BorderLine; skipHeader?: true; skipFooter?: true;
-  from?: 'page'; pages?: 'first' | 'rest';
+  from?: 'page'; pages?: 'first' | 'rest'; blankHeader?: true; blankFooter?: true;
   paddings?: BorderPaddings;
 };
 export type BorderPaddings = [top: number, right: number, bottom: number, left: number];
@@ -49,11 +51,14 @@ export function borderRing(border: PageBorder, m: PageMargins, zones: ZoneEdges,
   if (border.from === 'page') return { top, bottom, left, right };
   // The gap is clear space: the line stands outside it (measured in LibreOffice).
   const line = (borderLinePt(border) * 96) / 72;
+  // A blank zone pushes no text down, so past the margin the border stays around the text.
+  const edge = (skip: boolean | undefined, zone: number | null, margin: number, blank: boolean | undefined) =>
+    cmToPx(skip || zone == null ? margin : blank ? Math.min(zone, margin) : zone) - line;
   return {
-    top: cmToPx((border.skipHeader ? null : zones.headerCm) ?? m.top) - top - line,
-    bottom: cmToPx((border.skipFooter ? null : zones.footerCm) ?? m.bottom) - bottom - line,
-    left: cmToPx(swap ? m.right : m.left) - left - line,
-    right: cmToPx(swap ? m.left : m.right) - right - line,
+    top: edge(border.skipHeader, zones.headerCm, m.top, border.blankHeader) - top,
+    bottom: edge(border.skipFooter, zones.footerCm, m.bottom, border.blankFooter) - bottom,
+    left: cmToPx(swap ? m.right : m.left) - line - left,
+    right: cmToPx(swap ? m.left : m.right) - line - right,
   };
 }
 
@@ -172,6 +177,8 @@ export function readBorder(raw: unknown): PageBorder | null {
     ...(b.from === 'page' ? { from: b.from } : {}),
     ...(b.pages === 'first' || b.pages === 'rest' ? { pages: b.pages } : {}),
     ...(sides.some((v) => v !== sides[0]) ? { paddings: sides as BorderPaddings } : {}),
+    ...(b.blankHeader === true ? { blankHeader: true as const } : {}),
+    ...(b.blankFooter === true ? { blankFooter: true as const } : {}),
   };
 }
 

@@ -9,7 +9,7 @@ import type { PageFormat } from './pageFormat';
 import type { Orientation } from './pageOrientation';
 import type { NoteNumFormat } from './noteSettings';
 import type { PageVAlign } from './pageVAlign';
-import type { ZoneEdges } from './pageDecor';
+import type { PageBorder, ZoneEdges } from './pageDecor';
 import { readOwnLook, type OwnLook } from './sectionLook';
 import { docKey, docStore, volatile } from './docScope';
 import { storePictured, dropPictured } from './imageStore';
@@ -228,12 +228,30 @@ export type HfDistances = { header: number; footer: number };
 
 export const DEFAULT_HF_DISTANCES: HfDistances = { header: HF_DISTANCE_CM, footer: HF_DISTANCE_CM };
 
+type ZoneSet = Pick<HfSet, HfZoneKey | 'differentFirstPage' | 'differentOddEven'>;
+
 /** Where the bands of a section begin, on every page of one that has any (measured in
- *  LibreOffice): a title page without a header of its own counts too. */
-export function zoneEdges(z: Pick<HfSet, HfZoneKey | 'differentFirstPage' | 'differentOddEven'>, d: HfDistances): ZoneEdges {
+ *  LibreOffice): a title page without a header of its own counts too, and a blank zone
+ *  that `border` says the section has. */
+export function zoneEdges(z: ZoneSet, d: HfDistances, border?: PageBorder | null): ZoneEdges {
   const any = (all: HfDoc, title: HfDoc, even: HfDoc) =>
     [all, z.differentFirstPage && title, z.differentOddEven && even].some((doc) => doc && !hfIsEmpty(doc));
-  return { headerCm: any(z.header, z.headerFirst, z.headerEven) ? d.header : null, footerCm: any(z.footer, z.footerFirst, z.footerEven) ? d.footer : null };
+  return {
+    headerCm: border?.blankHeader || any(z.header, z.headerFirst, z.headerEven) ? d.header : null,
+    footerCm: border?.blankFooter || any(z.footer, z.footerFirst, z.footerEven) ? d.footer : null,
+  };
+}
+
+/** A file's border measured from the text, with the zones it wraps though they are blank:
+ *  those the file `has` that show nothing. */
+export function wrapBlankZones(border: PageBorder | null, z: ZoneSet, has: Record<HfZone, boolean>): PageBorder | null {
+  if (!border || border.from === 'page') return border;
+  const shown = zoneEdges(z, DEFAULT_HF_DISTANCES);
+  return {
+    ...border,
+    ...(has.header && !border.skipHeader && shown.headerCm == null ? { blankHeader: true as const } : {}),
+    ...(has.footer && !border.skipFooter && shown.footerCm == null ? { blankFooter: true as const } : {}),
+  };
 }
 
 const DIST_KEY = docKey('edentext-hf-distances');

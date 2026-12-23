@@ -1347,10 +1347,10 @@ function zoneSection(o: PrintPdfOptions, section: number): ZoneSection {
 function sectionLook(o: PrintPdfOptions, section: number, kind: MarkKind = 'default'): PageLook {
   const s = section > 0 ? o.sections![section - 1] : null, decor = o.pageDecor;
   const { zones, size, margins, distances } = zoneSection(o, section), mark = markOf(marksOf(o, section), kind, zones);
+  const border = s?.border === false ? null : s?.border ?? decor?.border ?? null;
   return {
-    size, margins,
-    zones: zoneEdges(zones, distances),
-    border: s?.border === false ? null : s?.border ?? decor?.border ?? null,
+    size, margins, border,
+    zones: zoneEdges(zones, distances, border),
     background: decor?.background ?? null,
     watermark: mark?.watermark ?? null,
     picture: mark?.picture ?? null,

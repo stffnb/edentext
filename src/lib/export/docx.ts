@@ -6144,6 +6144,9 @@ export async function buildDocx(
   // then does a blank one past it need parts of its own to stop the inheritance.
   const shownBefore = (i: number, kind: 'header' | 'footer') => Array.from({ length: i }, (_, j) => setAt(j))
     .some((s) => !hfIsEmpty(s[kind]) || !hfIsEmpty(s[`${kind}First`]) || !hfIsEmpty(s[`${kind}Even`]));
+  // A blank zone the page border wraps: without its part the border would shrink to the text.
+  const blankAt = (i: number, kind: 'header' | 'footer') =>
+    !!lookOf(i > 0 ? setAt(i) : null, docLook).border?.[kind === 'header' ? 'blankHeader' : 'blankFooter'];
   // Different odd & even pages is a document setting (w:evenAndOddHeaders), not a
   // section one, so any section asking for it turns it on.
   const differentOddEven = hfSets.some((s) => s.differentOddEven);
@@ -6213,7 +6216,7 @@ export async function buildDocx(
     const decorated = foldMarks || looks.some((l) => hasMark(l.marks));
     // A section after one showing a header says what it has, blank included: a zone naming
     // no part of its own is Word's "Link to Previous" and repeats the section above it.
-    const spellOut = decorated || shownBefore(i, 'header');
+    const spellOut = decorated || shownBefore(i, 'header') || blankAt(i, 'header');
     const h: { default?: Header; first?: Header; even?: Header } = {};
     if (d) h.default = new Header({ children: blocks(d, i) });
     else if (spellOut) h.default = new Header({ children: [new Paragraph({})] });
@@ -6227,7 +6230,7 @@ export async function buildDocx(
     const s = setAt(i);
     const d = zone(s.footer), f = s.differentFirstPage ? zone(s.footerFirst) : null,
       e = s.differentOddEven ? zone(s.footerEven) : differentOddEven ? d : null;
-    const spellOut = shownBefore(i, 'footer');
+    const spellOut = shownBefore(i, 'footer') || blankAt(i, 'footer');
     if (!d && !f && !e && !spellOut) return undefined;
     const fo: { default?: Footer; first?: Footer; even?: Footer } = {};
     // Spelled out past a section showing one, for the reason the headers are.
@@ -6252,6 +6255,7 @@ export async function buildDocx(
     const s = setAt(i), prev = setAt(i - 1);
     // Its watermarks ride the header too, so those that differ need parts of its own.
     return i > 0 && (zone === 'footer' || JSON.stringify(marksAt(i)) === JSON.stringify(marksAt(i - 1))) && i < hfSets.length && !!s[`${zone}Linked`]
+      && (!blankAt(i, zone) || blankAt(i - 1, zone))
       && (!s.differentFirstPage || prev.differentFirstPage || hfIsEmpty(s[`${zone}First`]));
   };
   const paperKey = (i: number) => {
