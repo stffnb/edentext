@@ -411,14 +411,20 @@ describe('a document as its page shows it', () => {
       { type: 'columns', attrs: { count: 2, gapCm: 1, separator: true }, content: [p({}, t('left'))] },
       { type: 'columns', attrs: { count: 2, gapCm: 1, separator: true }, content: [p({ joinPrev: true }, t(' half'))] },
       p({ sectionBreak: true }, t('second')),
+      p({ sectionBreak: true, breakBefore: 'page' }, t('third')),
+      p({ sectionBreak: true }, t('fourth')),
     ] });
     const hf = { header: z('Head'), footer: z('Foot'), headerFirst: z('First'), footerFirst: null, differentFirstPage: true, pageCount: 1,
       sections: [{ header: z('Head'), footer: z('Foot'), headerFirst: z('First'), differentFirstPage: true },
-        { header: z('Later'), footer: null, orientation: 'landscape' }] } as N;
+        { header: z('Later'), footer: null, orientation: 'landscape' },
+        { header: z('Later'), footer: null, orientation: 'landscape' },
+        { header: z('Later'), footer: null, orientation: 'landscape', margins: { top: 2, bottom: 2, left: 4, right: 2 } }] } as N;
     const rtf = rtfDocument(body, { ...page, hf, pageNumbering: { format: 'i', start: 3 } }, { title: 'T' });
     expect(balanced(rtf)).toBe(true);
     // Each section's zones and paper, the columns one continuous section, its split paragraph whole.
-    expect(rtf.match(/\\sectd/g)).toHaveLength(3);
+    expect(rtf.match(/\\sectd/g)).toHaveLength(5);
+    // One on the paper of the section before it goes on on its page.
+    expect(rtf).toMatch(/\\marglsxn2268[^{]*\\sbknone/);
     expect(rtf).toMatch(/\\pgnrestart\\pgnstarts3\\pgnlcrm/);
     expect(rtf).toMatch(/\\sbknone\\cols2\\colsx567\\linebetcol/);
     expect(rtf).toMatch(/left half/);
