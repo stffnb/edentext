@@ -339,7 +339,7 @@ function paragraph(r: Rng, indents = true, top = false): N {
     Object.assign(attrs, seqChapters[category]);
     body.push({ type: 'sequenceField', attrs });
   }
-  if (maybe(g, 0.03)) body.push(pick(g, [{ type: 'pageNumber' }, { type: 'pageCount' }]));
+  if (maybe(g, 0.03)) body.push(pick(g, [{ type: 'pageNumber' }, { type: 'pageCount' }, { type: 'pageNumber', attrs: { format: 'I' } }, { type: 'pageCount', attrs: { format: '1' } }]));
   if (maybe(asmRng, 0.08)) body.push({ ...assemblyField(asmRng), ...runLook() });
   // a link to a place in the document: a bookmark, shown under text of its own
   if (bmNames.length && maybe(g, 0.04)) {

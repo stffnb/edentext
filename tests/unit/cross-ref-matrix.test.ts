@@ -43,19 +43,18 @@ const anchor = (id: string, kind: string, text: string) => ({ type: 'noteRef', a
 const CONTAINERS = ['body', 'cell', 'box'] as const;
 type Container = (typeof CONTAINERS)[number];
 
-// Which types each container offers, and why it offers no more: `refTargets` skips a
-// heading inside a cell (neither product numbers one), and a note in a text box is what
-// the editor's own command refuses — neither file keeps one there.
+// Which types each container offers, and why it offers no more: a note in a text box is
+// what the editor's own command refuses — neither file keeps one there.
 const OFFERED: Record<Container, RefTargetKind[]> = {
   body: ['heading', 'numbered', 'bookmark', 'figure', 'table', 'footnote', 'endnote'],
-  cell: ['numbered', 'bookmark', 'figure', 'table', 'footnote', 'endnote'],
+  cell: ['heading', 'numbered', 'bookmark', 'figure', 'table', 'footnote', 'endnote'],
   box: ['heading', 'numbered', 'bookmark', 'figure', 'table'],
 };
 
 function targetBlocks(tag: Container): N[] {
   const blocks: N[] = [];
-  if (tag !== 'cell') blocks.push({ type: 'heading', attrs: { level: 1 }, content: [T(`Chapter ${tag}`)] });
   blocks.push(
+    { type: 'heading', attrs: { level: 1 }, content: [T(`Chapter ${tag}`)] },
     { type: 'orderedList', content: [{ type: 'listItem', content: [P(T(`Item ${tag}`))] }] },
     P(T(`Marked ${tag}`, bm(`mark_${tag}`))),
     P(T('Figure '), seq('figure'), T(`: a picture ${tag}`)),

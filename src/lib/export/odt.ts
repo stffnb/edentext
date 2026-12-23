@@ -25,6 +25,7 @@ import { EMPTY_DOC_PROPERTIES, customPropsOdf, keywordList, type DocProperties }
 import { DEFAULT_PAGE_NUMBERING, type PageNumbering } from '../storage/pageNumbering';
 import { borderOn, EMPTY_PAGE_DECOR, pictureMarkSize, type PageBorder, type PageDecor, type PageMark, type PictureMark, type Watermark } from '../storage/pageDecor';
 import { documentMarks, markOf, type MarkKind } from '../storage/pageMarks';
+import { asPageFieldFormat, pageFieldNumber } from '../utils/pageFieldFormat';
 import { FOLD_MARK_MM, PUNCH_MARK_MM, MARK_START_MM, FOLD_MARK_LEN_MM, PUNCH_MARK_LEN_MM, FOLD_MARK_NAME } from '../storage/foldMarks';
 import { DEFAULT_LINE_NUMBERING, type LineNumbering } from '../storage/lineNumbering';
 import { lookOf, type Look } from '../storage/sectionLook';
@@ -62,7 +63,7 @@ import { SHAPES, asStrokeDash, dashBorder, ODF_DASH, asFillGradient, asOpacity, 
 import { normalizeLeader, parseTabStops } from '../editor/extensions/tabStops';
 import { normalizeDropCap } from '../editor/extensions/dropCap';
 import { charStyleProps, listMarkerFormat, styleLevelMarker, type MarkerFormat } from '../editor/extensions/listMarker';
-import { chainLevels, chainOf, chainTopKey, defaultOrderedTypeAt, NO_NUMBER, ownChain, orderedTypeDef, effectiveOrderedDef, odfNumFormatAttrs, effectiveOrderedDefAt, childCycle, formatOrdinal, ROOT_ORDERED_CYCLE, type OrderedCycle } from '../utils/orderedListTypes';
+import { chainLevels, chainNumFormat, chainOf, defaultOrderedTypeAt, NO_NUMBER, ownChain, orderedTypeDef, effectiveOrderedDef, odfNumFormatAttrs, effectiveOrderedDefAt, childCycle, formatOrdinal, ROOT_ORDERED_CYCLE, type OrderedCycle } from '../utils/orderedListTypes';
 import { indexSeqCategory, odfSeqName, seqCategoryOf, sequenceFieldText, stampSeqNames, type SeqCategory } from '../editor/extensions/caption';
 import { controlText, showsPlaceholder, isLegacyField, EMPTY_FORM_TEXT, type ContentControlAttrs } from '../editor/extensions/contentControl';
 import { isCrossRefFormat, isCrossRefKind, type CrossRefFormat, type CrossRefKind } from '../editor/extensions/crossReference';
@@ -131,7 +132,7 @@ const SEG = '';
 // swaps the char for <text:line-break/> in content.xml. U+E001 (SEG is U+E000).
 const LBR = '';
 
-// Sentinel wrapping page-count digits (PGC<n>PGC), from replacePageFields;
+// Sentinel wrapping page-count digits (PGC<format>:<n>PGC), from replacePageFields;
 // applyInlineSentinels rewrites it to <text:page-count>. U+E002 (SEG/LBR are E000/E001).
 const PGC = '';
 
@@ -241,7 +242,7 @@ const XRF = '\uE015';
 // applyInlineSentinels rewrites it to <text:chapter>. U+E016.
 const CHP = '\uE016';
 
-// Sentinel for a page-number field, from replacePageFields; applyInlineSentinels
+// Sentinel for a page-number field (PGN<format>PGN), from replacePageFields; applyInlineSentinels
 // rewrites it to <text:page-number>. U+E027.
 const PGN = '\uE027';
 
@@ -503,9 +504,8 @@ function splitNestedLists(node: TiptapNode): TiptapNode {
         items.push({ ...item, content: cur });
         cur = [{ type: 'paragraph', content: [{ type: 'text', text: NLI }] }];
       }
-      // An item's opening sub-list counts its level on (listStarts), whatever its start says;
-      // a sub-list's continueNumbering counts nothing on (only a top-level list's does).
-      const start = b.type === 'orderedList' && b !== item.content?.[0] && typeof b.attrs?.start === 'number' ? b.attrs.start : null;
+      // A sub-list's continueNumbering counts nothing on (only a top-level list's does).
+      const start = b.type === 'orderedList' && statesStart(node, item, b) && typeof b.attrs?.start === 'number' ? b.attrs.start : null;
       if (start != null) cur.push({ type: 'paragraph', content: [{ type: 'text', text: `${NLI}#${start}` }] });
       cur.push(isList(b) ? splitNestedLists(b) : b);
     }
@@ -524,6 +524,80 @@ function applyNestedListItems(odtBytes: Uint8Array): Uint8Array {
   files['content.xml'] = strToU8(content.replace(new RegExp(`<text:p\\b[^>]*>\\s*${NLI}#(\\d+)\\s*</text:p>(\\s*<text:list\\b[^>]*>\\s*<text:list-item)( text:start-value="\\d+")?`, 'g'), '$2 text:start-value="$1"')
     .replace(new RegExp(`<text:p\\b[^>]*>\\s*${NLI}${NLI}\\s*</text:p>`, 'g'), '').replace(new RegExp(`<text:p\\b[^>]*>\\s*${NLI}\\s*</text:p>(\\s*<text:list\\b[^>]*>\\s*<text:list-item)(?![^>]*start-value)`, 'g'),
     '$1 text:start-value="1"').replace(new RegExp(`<text:p\\b[^>]*>\\s*${NLI}\\s*</text:p>`, 'g'), ''));
+  return rezipOdt(files);
+}
+
+// LibreOffice counts a level no item has yet from its style's start, not the item's
+// start-value: a list opening so gets a copy of its style starting there. A later sub-list
+// at that level then says 1 itself. A named style (styles.xml) keeps its name instead.
+function applyOpeningStarts(odtBytes: Uint8Array): Uint8Array {
+  const files = unzipSync(odtBytes);
+  const content = strFromU8(files['content.xml']);
+  if (!/<text:list-item text:start-value="\d+">\s*<text:list[\s>]/.test(content)) return odtBytes;
+  type Open = { at: number; tag: string; style: string | null; items: number; item: { at: number; tag: string; start: number | null } | null; opens: boolean; first: boolean };
+  const edits: { at: number; was: string; now: string }[] = [];
+  const minted = new Map<string, string>();
+  const defs: string[] = [];
+  const copy = (name: string, starts: Map<number, number>): string | null => {
+    const at = content.indexOf(`<text:list-style style:name="${name}"`), end = '</text:list-style>';
+    if (at < 0) return null;
+    const def = content.slice(at, content.indexOf(end, at) + end.length);
+    let out = def;
+    for (const [level, start] of starts) out = out.replace(new RegExp(`(<text:list-level-style-number\\b[^>]*?text:level="${level}")([^>]*)`),
+      (_m, head: string, rest: string) => `${head}${rest.replace(/ text:start-value="\d+"/, '')} text:start-value="${start}"`);
+    if (out === def) return name;
+    let as = minted.get(out);
+    if (!as) {
+      as = `ListOpen${minted.size + 1}`;
+      minted.set(out, as);
+      defs.push(out.replace(`style:name="${name}"`, `style:name="${as}"`));
+    }
+    return as;
+  };
+  let stack: Open[] = [], tree: { list: Open; depth: number }[] = [], starts = new Map<number, number>();
+  const outer: [Open[], typeof tree, typeof starts][] = [];
+  const finish = () => {
+    if (!starts.size) return;
+    for (const { list, depth } of tree) {
+      const as = list.style && copy(list.style, starts);
+      if (list.style && !as) continue;
+      if (as && as !== list.style) edits.push({ at: list.at, was: list.tag, now: list.tag.replace(`text:style-name="${list.style}"`, `text:style-name="${as}"`) });
+      const first = list.item;
+      if (starts.has(depth) && first && first.start == null && !list.opens && !list.tag.includes('text:continue-list=')) {
+        edits.push({ at: first.at, was: first.tag, now: first.tag.replace('<text:list-item', '<text:list-item text:start-value="1"') });
+      }
+    }
+  };
+  let last: Open | null = null;
+  for (const m of content.matchAll(/<(\/?)(text:list|text:list-item|draw:text-box|table:table|text:p|text:h)(?=[\s\/>])[^>]*>/g)) {
+    const [tag, close, name] = m;
+    if (name === 'draw:text-box' || name === 'table:table') {
+      if (tag.endsWith('/>')) continue;
+      if (!close) { outer.push([stack, tree, starts]); stack = []; tree = []; starts = new Map(); }
+      else [stack, tree, starts] = outer.pop() ?? [[], [], new Map()];
+      last = null;
+    } else if (name === 'text:list') {
+      if (close) { stack.pop(); if (!stack.length) { finish(); tree = []; starts = new Map(); } last = null; continue; }
+      // `last`: the list an item of which opens right here, without a label; `first`: all
+      // above it are first items, so nothing has numbered their levels.
+      const parent = stack.at(-1), first = !parent || (!!last && parent.first && parent.items === 1);
+      if (parent && first && parent.item?.start != null) starts.set(stack.length, parent.item.start);
+      const list: Open = { at: m.index, tag, style: /text:style-name="([^"]*)"/.exec(tag)?.[1] ?? null, items: 0, item: null, opens: !!last, first };
+      stack.push(list);
+      tree.push({ list, depth: stack.length });
+      last = null;
+    } else if (name === 'text:list-item') {
+      const list = stack.at(-1);
+      last = close || !list ? null : list;
+      if (!last || last.items++) continue;
+      const start = /text:start-value="(\d+)"/.exec(tag)?.[1];
+      last.item = { at: m.index, tag, start: start == null ? null : Number(start) };
+    } else last = null;
+  }
+  if (!edits.length) return odtBytes;
+  let out = '', from = 0;
+  for (const e of edits.sort((a, b) => a.at - b.at)) { out += content.slice(from, e.at) + e.now; from = e.at + e.was.length; }
+  files['content.xml'] = strToU8(injectAutomaticStyles(out + content.slice(from), defs.join('')));
   return rezipOdt(files);
 }
 
@@ -3507,7 +3581,9 @@ function applyParagraphBoxes(odtBytes: Uint8Array): Uint8Array {
 // matching L# list style per level: the depth-default cycle (1. → a. → i.), explicit
 // listStyleType attrs, or the multilevel chain (decimal + text:display-levels).
 // `chain`: the levels the label shows (`numChain`) where its place does not say it.
-type OrderedFmt = { numFormat: string; numSuffix: string; numPrefix?: string; chain?: string };
+// `digits`: a chain's labels show the number in digits all the same; `counts`: what a level
+// showing none counts in there.
+type OrderedFmt = { numFormat: string; numSuffix: string; numPrefix?: string; chain?: string; digits?: boolean; counts?: string };
 // A bullet is one code point in ODF, so the selector of a coloured emoji stays out.
 const odfBullet = (char: string): string => escapeXml(char.replace(/\ufe0f/g, ''));
 // A level's number and the label text around it: style:num-prefix only where there is one.
@@ -3515,11 +3591,11 @@ const odfBullet = (char: string): string => escapeXml(char.replace(/\ufe0f/g, ''
 // LibreOffice reads from a list format without a number.
 const levelLabelAttrs = (f: OrderedFmt, chained: boolean): string => {
   const counts = !f.numFormat && chained;
-  return `${odfNumFormatAttrs(counts ? '1' : f.numFormat)}${f.numPrefix ? ` style:num-prefix="${escapeXml(f.numPrefix)}"` : ''} style:num-suffix="${escapeXml(f.numSuffix)}"`
+  return `${odfNumFormatAttrs(counts ? f.counts ?? '1' : f.numFormat)}${f.numPrefix ? ` style:num-prefix="${escapeXml(f.numPrefix)}"` : ''} style:num-suffix="${escapeXml(f.numSuffix)}"`
     + (counts ? ` loext:num-list-format="${escapeXml((f.numPrefix ?? '') + f.numSuffix)}"` : '');
 };
 const sameFmt = (a: OrderedFmt, b: OrderedFmt): boolean =>
-  a.numFormat === b.numFormat && a.numSuffix === b.numSuffix && (a.numPrefix ?? '') === (b.numPrefix ?? '') && a.chain === b.chain;
+  a.numFormat === b.numFormat && a.numSuffix === b.numSuffix && (a.numPrefix ?? '') === (b.numPrefix ?? '') && a.chain === b.chain && !a.digits === !b.digits && a.counts === b.counts;
 type OlStyleFix = { fmts: OrderedFmt[]; multilevel: boolean };
 
 const DEFAULT_ORDERED_FMTS: OrderedFmt[] = Array.from({ length: MAX_LIST_LEVELS }, (_, i) => {
@@ -3556,7 +3632,8 @@ function chainFmt(list: TiptapNode, style: ListStyle | null, depth: number): Ord
   const eff = effectiveListLevel(list.attrs ?? {}, true, style, depth);
   const fixed = eff.listStyleType === NO_NUMBER;
   if (eff.listStyleType && eff.listStyleType !== 'multilevel' && !fixed) return { ...effOrderedFmt(list, ROOT_ORDERED_CYCLE, style, depth), chain: `%${depth}%` };
-  return { numFormat: fixed ? '' : '1', numSuffix: eff.numSuffix ?? (fixed ? '' : '.'), ...(eff.numPrefix ? { numPrefix: eff.numPrefix } : {}), ...(eff.numChain ? { chain: eff.numChain } : {}) };
+  const format = chainNumFormat(eff.chainFormat);
+  return { numFormat: fixed ? '' : format, ...(fixed && format !== '1' ? { counts: format } : {}), numSuffix: eff.numSuffix ?? (fixed ? '' : '.'), ...(eff.numPrefix ? { numPrefix: eff.numPrefix } : {}), ...(eff.numChain ? { chain: eff.numChain } : {}) };
 }
 const isListJson = (n: TiptapNode) => n.type === 'orderedList' || n.type === 'bulletList';
 const hasNumChain = (list: TiptapNode): boolean => !!list.attrs?.numChain
@@ -3584,7 +3661,8 @@ function statedChains(node: TiptapNode, within?: TiptapNode): TiptapNode {
 // names, which only its own list format says where they are not the last ones.
 const chainAttrs = (level: number, fmts: OrderedFmt[], chained: boolean): string => {
   const shown = shownLevelsAttrs(level, fmts[level - 1], chained);
-  return shown && fmts[0].numFormat && fmts[0].numFormat !== '1' ? `${shown} loext:is-legal="true"` : shown;
+  const levels = shown ? chainLevels(ownChain(fmts[level - 1].chain, level) ?? chainOf(1, level)) : [];
+  return levels.some((l) => fmts[l - 1]?.digits) ? `${shown} loext:is-legal="true"` : shown;
 };
 function shownLevelsAttrs(level: number, f: OrderedFmt | undefined, chained: boolean): string {
   if (level < 2 || !f?.numFormat) return '';
@@ -3626,9 +3704,13 @@ function effOrderedKey(list: TiptapNode, style: ListStyle | null, depth: number)
 function effOrderedFmt(list: TiptapNode, cycle: OrderedCycle, style: ListStyle | null = null, depth = 0): OrderedFmt {
   const eff = effectiveListLevel(list.attrs ?? {}, list.type === 'orderedList', style, depth);
   const key = eff.listStyleType;
-  const def = effectiveOrderedDefAt(chainTopKey(list.attrs) ?? (key === 'multilevel' ? 'decimal' : key), cycle);
+  const def = effectiveOrderedDefAt(eff.chainTop ?? (key === 'multilevel' ? 'decimal' : key), cycle);
+  const below = chainNumFormat(eff.chainFormat);
+  const numFormat = key === 'multilevel' && !eff.chainTop ? below : def.numFormat;
   return {
-    numFormat: def.numFormat,
+    numFormat,
+    ...(numFormat && numFormat !== '1' && below === '1' ? { digits: true } : {}),
+    ...(!numFormat && below !== '1' ? { counts: below } : {}),
     numSuffix: eff.numSuffix ?? def.numSuffix,
     ...(eff.numPrefix ? { numPrefix: eff.numPrefix } : {}),
     ...(eff.numChain ? { chain: eff.numChain } : {}),
@@ -3675,15 +3757,18 @@ function orderedFmtVector(list: TiptapNode, startDepth: number, base: OrderedFmt
 // A named style's level of the other kind than the L# clone's element (a <ul> whose
 // depth the style numbers, or the reverse): that level element must switch species,
 // with the effective format/char baked in — the passes below only patch matching kinds.
-type LevelKindFix = { kind: LevelKind; fmt: OrderedFmt; char: string; displayLevels: number; chained: boolean };
+type LevelKindFix = { kind: LevelKind; fmt: OrderedFmt; char: string; displayLevels: number; chained: boolean; fmts: OrderedFmt[] };
 
 // What a named style's level shows, a chain's levels being digits.
 function styleLevelFmt(style: ListStyle, level: number): OrderedFmt {
   const def = style.levels[level - 1];
   const chained = levelInChain(style, level);
   const chain = style.multilevel ? ownChain(def?.numChain, level) : null;
-  const type = orderedTypeDef(chained ? 'decimal' : def?.numType ?? 'decimal');
-  return { numFormat: type.numFormat, numSuffix: def?.numSuffix ?? type.numSuffix, ...(def?.numPrefix ? { numPrefix: def.numPrefix } : {}), ...(chain ? { chain } : {}) };
+  const top = chained && level === 1 ? def?.chainTop : undefined;
+  const type = orderedTypeDef(top ?? (chained ? 'decimal' : def?.numType ?? 'decimal'));
+  const below = chainNumFormat(def?.chainFormat);
+  const numFormat = chained && !top ? below : type.numFormat;
+  return { numFormat, ...(numFormat && numFormat !== '1' && below === '1' ? { digits: true } : {}), ...(!numFormat && below !== '1' ? { counts: below } : {}), numSuffix: def?.numSuffix ?? type.numSuffix, ...(def?.numPrefix ? { numPrefix: def.numPrefix } : {}), ...(chain ? { chain } : {}) };
 }
 
 function collectListLevelKinds(doc: TiptapNode, result: (LevelKindFix | null)[][]): void {
@@ -3694,7 +3779,7 @@ function collectListLevelKinds(doc: TiptapNode, result: (LevelKindFix | null)[][
     if (style) {
       const topOrdered = child.type === 'orderedList';
       const fixAt = (kind: LevelKind, fmt: OrderedFmt, char: string, displayLevels: number): LevelKindFix | null =>
-        (kind === 'number') === topOrdered ? null : { kind, fmt, char, displayLevels, chained: !!style.multilevel };
+        (kind === 'number') === topOrdered ? null : { kind, fmt, char, displayLevels, chained: !!style.multilevel, fmts: style.levels.map((_, i) => styleLevelFmt(style, i + 1)) };
       const walk = (list: TiptapNode, depth: number, cycle: OrderedCycle) => {
         if (depth > MAX_LIST_LEVELS) return;
         if (fixes[depth - 1] === undefined) {
@@ -3768,7 +3853,7 @@ function applyListLevelKinds(odtBytes: Uint8Array, kinds: (LevelKindFix | null)[
           const fix = fixes[+lvl - 1];
           if (!fix) return m;
           if (fix.kind === 'number') {
-            const disp = shownLevelsAttrs(+lvl, fix.fmt, fix.displayLevels > 1);
+            const disp = chainAttrs(+lvl, fix.fmts, fix.displayLevels > 1);
             return `<text:list-level-style-number${lvlAttr} ${levelLabelAttrs(fix.fmt, fix.chained)}${disp}>${inner}</text:list-level-style-number>`;
           }
           return `<text:list-level-style-bullet${lvlAttr} text:bullet-char="${odfBullet(fix.char)}">${inner}</text:list-level-style-bullet>`;
@@ -3833,10 +3918,21 @@ function applyOrderedListFormats(odtBytes: Uint8Array, formats: (OlStyleFix | nu
 // value when >1, or the slot of the list it continues — the ordered list before it, which
 // it counts on from (orderedList.ts).
 type ListStart = { start: number | null; continues: number | null };
-// The items a list numbers: an item of sub-lists only has no label (listStyle.ts), nor
-// does one splitNestedLists opens with its marker paragraph (it goes out as such an item).
+// The numbers a list uses: an item of sub-lists only has no label (listStyle.ts) and takes
+// one only where it opens a list that counts on from nothing (`listStarts`); nor has a label
+// what splitNestedLists opens with its marker paragraph (it goes out as such an item).
+const opensLabelless = (item: TiptapNode): boolean => {
+  const first = item.content?.[0];
+  return first?.type === 'bulletList' || first?.type === 'orderedList' || (first?.type === 'paragraph' && first.content?.[0]?.text === NLI + NLI);
+};
+/** Whether the sub-list `child` states its own start: not where it opens an item without a
+ *  label, which counts its level on, unless that item opens a list with nothing before it. */
+export const statesStart = (list: TiptapNode, item: TiptapNode, child: TiptapNode): boolean =>
+  child !== item.content?.[0] || (item === list.content?.[0] && list.attrs?.continueNumbering !== true);
 export function labelledItems(list: TiptapNode): number {
-  return (list.content ?? []).filter(i => {
+  const fresh = list.attrs?.continueNumbering !== true;
+  return (list.content ?? []).filter((i, at) => {
+    if (fresh && !at && opensLabelless(i)) return true;
     const first = i.content?.[0];
     if (first?.type === 'paragraph' && first.content?.[0]?.text?.startsWith(NLI)) return false;
     return first?.type !== 'bulletList' && first?.type !== 'orderedList';
@@ -3994,6 +4090,9 @@ function collectListLevelProps(node: TiptapNode, result: ListLevelProps[][]): vo
 function rewriteListLevels(body: string, levels: ListLevelProps[]): string {
   const bump = (cm: number) => (_m: string, attr: string, v: string) =>
     `${attr}="${(parseFloat(v) + cm).toFixed(3)}cm"`;
+  // The defaults hang a label out by its depth, which suits their own margins only: over a
+  // moved level it would stand at the page margin, whatever the depth.
+  const moved = levels.some((l) => l?.indent);
   // The editor nests the levels, so a level's margin grows by every indent above it too.
   return body.replace(/<text:list-level-style-[a-z]+[\s\S]*?(?=<text:list-level-style-|$)/g, (lvl) => {
     const n = parseInt(/text:level="(\d+)"/.exec(lvl)?.[1] ?? '', 10);
@@ -4007,7 +4106,8 @@ function rewriteListLevels(body: string, levels: ListLevelProps[]): string {
     let out = own?.right
       ? shifted.replace('<style:list-level-properties ', '<style:list-level-properties fo:text-align="end" ')
       : shifted;
-    if (own?.hanging != null) out = out.replace(/fo:text-indent="[^"]*"/, `fo:text-indent="${-own.hanging}cm"`);
+    const hang = own?.hanging ?? (moved ? 0.635 : null);
+    if (hang != null) out = out.replace(/fo:text-indent="[^"]*"/, `fo:text-indent="${-hang}cm"`);
     if (own?.suffix) out = out.replace(/text:label-followed-by="[^"]*"/, `text:label-followed-by="${own.suffix}"`);
     return out;
   });
@@ -4356,7 +4456,7 @@ function buildNamedListStyleXml(style: ListStyle): string {
       levels += `<text:list-level-style-bullet text:level="${level}"${label.attr} text:bullet-char="${odfBullet(label.char ?? char)}">${labelAlign}</text:list-level-style-bullet>`;
     } else {
       const fmt = styleLevelFmt(style, level);
-      const disp = shownLevelsAttrs(level, fmt, !!style.multilevel);
+      const disp = chainAttrs(level, style.levels.map((_, i) => styleLevelFmt(style, i + 1)), !!style.multilevel);
       const start = def?.startAt != null && def.startAt !== 1 ? ` text:start-value="${def.startAt}"` : '';
       levels += `<text:list-level-style-number text:level="${level}"${labelStyle(level, null).attr} ${levelLabelAttrs(fmt, !!style.multilevel)}${disp}${start}>${labelAlign}</text:list-level-style-number>`;
     }
@@ -4529,7 +4629,7 @@ function applyCellBlocks(odtBytes: Uint8Array, cellBlocks: CellBlock[][]): Uint8
         links[prev.at] = ` xml:id="${id}"${links[prev.at]}`;
         links[i] = ` text:continue-list="${id}"`;
       }
-      prev = { at: i, end: start + b.items.filter(it => !it.labelless).length - 1 };
+      prev = { at: i, end: start + b.items.filter((it, at) => !it.labelless || (!at && !b.continues)).length - 1 };
     });
     return links;
   };
@@ -5636,13 +5736,16 @@ function chapterSentinel(node: TiptapNode): string {
 
 // A header's page fields → sentinel runs carrying the atom's marks, so they ride every
 // odf-kit path — cells and text boxes included; applyInlineSentinels resolves them.
+// ODF has no dashed page number: its dashes go out as text.
 function replacePageFields(node: TiptapNode, pageCount: number): TiptapNode {
   if (!node.content?.length) return node;
   return {
     ...node,
     content: node.content.map((child) => {
-      const text = child.type === 'pageNumber' ? PGN
-        : child.type === 'pageCount' ? `${PGC}${pageCount}${PGC}`
+      const format = asPageFieldFormat(child.attrs?.format) ?? '', dash = format === '-1-';
+      const num = dash ? '1' : format, field = (s: string) => (dash ? `- ${s} -` : s);
+      const text = child.type === 'pageNumber' ? field(`${PGN}${num}${PGN}`)
+        : child.type === 'pageCount' ? field(`${PGC}${num}:${pageFieldNumber(pageCount, num || '1')}${PGC}`)
         : child.type === 'chapterField' ? chapterSentinel(child) : null;
       return text == null ? replacePageFields(child, pageCount) : { type: 'text', text, ...(child.marks ? { marks: child.marks } : {}) };
     }),
@@ -5722,7 +5825,7 @@ function buildCellContent(cell: TiptapNode, c: CellBuilder, force: TextProps = {
     const bulletChar = ordered ? null : pictureBulletCharOf(listNode.attrs) ?? eff.bulletChar;
     return { kind: 'list', ordered, start, continues: ordered && listNode.attrs?.continueNumbering === true, listStyleType, bulletChar, items,
       look: { levels, markers: [...above.map(() => null), statedMarker(listNode, style, depth)] },
-      ...(chained ? { chain: chainFmts(listNode, style, depth) } : {}), ...(stated && ordered && depth > 1 ? { stated: chainFmt(listNode, style, depth) } : {}),
+      ...(chained ? { chain: chainFmts(listNode, style, depth) } : {}), ...((stated || (eff.chainFormat && (!eff.listStyleType || eff.listStyleType === 'multilevel' || eff.listStyleType === NO_NUMBER))) && ordered && depth > 1 ? { stated: chainFmt(listNode, style, depth) } : {}),
       ...(style && depth === 1 && !listStyleOverridden(listNode) ? { named: odfStyleName(style.name), start: ordered ? (listNode.attrs?.start as number) ?? null : null } : {}),
       affixes: { ...(eff.numPrefix != null ? { numPrefix: eff.numPrefix } : {}), ...(eff.numSuffix != null ? { numSuffix: eff.numSuffix } : {}) } };
   };
@@ -6126,8 +6229,9 @@ function applyInlineSentinels(odtBytes: Uint8Array): Uint8Array {
 
   content = content.split(LBR).join('<text:line-break/>').split(TAB).join('<text:tab/>')
     .replace(new RegExp(`${SPC}+`, 'g'), (m) => (m.length > 1 ? `<text:s text:c="${m.length}"/>` : '<text:s/>'))
-    .split(PGN).join('<text:page-number text:select-page="current">1</text:page-number>')
-    .replace(new RegExp(`${PGC}(\\d*)${PGC}`, 'g'), '<text:page-count>$1</text:page-count>')
+    .replace(new RegExp(`${PGN}(\\w?)${PGN}`, 'g'), (_m, f: string) =>
+      `<text:page-number text:select-page="current"${f && ` style:num-format="${f}"`}>${pageFieldNumber(1, f || '1')}</text:page-number>`)
+    .replace(new RegExp(`${PGC}(\\w?):(\\w*)${PGC}`, 'g'), (_m, f: string, n: string) => `<text:page-count${f && ` style:num-format="${f}"`}>${n}</text:page-count>`)
     .replace(new RegExp(`${CHP}(\\d)(?::(\\d))?${CHP}([\\s\\S]*?)${CHP}`, 'g'),
       (_m, level: string, display: string | undefined, name: string) =>
         `<text:chapter text:display="${CHAPTER_DISPLAYS[Number(display ?? 0)]}" text:outline-level="${level}">${name}</text:chapter>`);
@@ -7725,7 +7829,7 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
   const withPlaceholders = applyContentControls(applyPlaceholderFields(withDateFields, placeholderLabels), controls);
   const withSequences = applyRuby(applyBibEntries(applyIndexEntries(applyRevisions(applyForeignFields(applySequenceFields(withPlaceholders, seqFields), foreignFields), revisionList, recordChanges), indexMarks), bibMarks), rubies);
   const withFormulas = applyFormulas(withSequences, formulas);
-  const withTextBoxes = applyTextBoxes(withFormulas, textBoxes);
+  const withTextBoxes = applyOpeningStarts(applyTextBoxes(withFormulas, textBoxes));
   const withColumns = applyLinkedSections(applyColumns(applyGroups(withTextBoxes), columns), linkHrefs);
   const withBookmarks = applyComments(applyBookmarks(withColumns, crossRefs, seqAnchors, seqFields, notes), commentList);
   // After every other content.xml pass: the note's own runs are hoisted into the body,
@@ -7753,7 +7857,7 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
   const withPages = applyPagesBorder(withSections, decor.border, margins.mirrored === true);
   const withWatermark = applyFoldMarksOdf(applyMarksOdf(hoistPageFramesOdf(withPages), looks, hf?.sections?.length ? hf.sections : [(hf ?? {}) as HfSet]), foldMarks);
   const withFonts = applyPictureBulletsOdf(applyEmbeddedFontsOdf(declareReferencedFonts(withWatermark, styles), fonts));
-  return zipFinal(applyLineAtLeast(collapseTableBorders(fillScriptSlots(declareLoext(applyOdfVersion(applyDocProperties(applyPageNumberStart(applySpacingModel(withFonts, spacingModel, spacingAtPageStart, balanceSpaces, recordLock, rowHeights.some((r) => r?.includes('row-height=')), justifyShrink, justifyBeforeBreak, restriction, !!margins.gutterTop && !margins.mirrored), pageNumbering.start), props)))))));
+  return zipFinal(applyLineAtLeast(collapseTableBorders(fillScriptSlots(declareLoext(applyOdfVersion(applyDocProperties(applyPageNumberStart(applySpacingModel(withFonts, spacingModel, spacingAtPageStart, balanceSpaces, recordLock, rowHeights.some((r) => r?.includes('row-height=')), justifyShrink, justifyBeforeBreak, restriction, !!margins.gutterTop && !margins.mirrored, !outlineIsEmpty(styles?.outline)), pageNumbering.start), props)))))));
 }
 
 // A pass that writes a loext: attribute (a character indent) or a drawooo: one (a shape's
@@ -7873,7 +7977,7 @@ function restrictionItems(r: EditRestriction | null): string {
     + (r.word ? item('EdentextEditRestrictionWord', 'string', escapeXml(r.word)) : '');
 }
 
-function applySpacingModel(odtBytes: Uint8Array, model: SpacingModel, atPageStart: SpacingAtPageStart = true, balanceSpaces = false, lock: RecordLock | null = null, rowHeights = false, justifyShrink = false, justifyBeforeBreak = true, restriction: EditRestriction | null = null, gutterAtTop = false): Uint8Array {
+function applySpacingModel(odtBytes: Uint8Array, model: SpacingModel, atPageStart: SpacingAtPageStart = true, balanceSpaces = false, lock: RecordLock | null = null, rowHeights = false, justifyShrink = false, justifyBeforeBreak = true, restriction: EditRestriction | null = null, gutterAtTop = false, chapters = false): Uint8Array {
   const files = unzipSync(odtBytes);
   // LibreOffice's own form of it, which also reaches tabs: only where a page break asks for it.
   const sectionsOnly = atPageStart === 'sections' && ['content.xml', 'styles.xml'].some((f) => files[f] && strFromU8(files[f]).includes('fo:break-before="page"'));
@@ -7890,6 +7994,8 @@ function applySpacingModel(odtBytes: Uint8Array, model: SpacingModel, atPageStar
     (justifyBeforeBreak ? '' : '<config:config-item config:name="DoNotJustifyLinesWithManualBreak" config:type="boolean">true</config:config-item>') +
     (justifyShrink ? '<config:config-item config:name="JustifyLinesWithShrinking" config:type="boolean">true</config:config-item>' : '') +
     (rowHeights ? '<config:config-item config:name="MinRowHeightInclBorder" config:type="boolean">true</config:config-item>' : '') +
+    // Absent, a chapter level no heading had yet shows 0 (5.0.1) instead of its start (probed).
+    (chapters ? '<config:config-item config:name="UseOldNumbering" config:type="boolean">false</config:config-item>' : '') +
     // The gutter is then inside fo:margin-top, as the model keeps it (probed).
     (gutterAtTop ? '<config:config-item config:name="GutterAtTop" config:type="boolean">true</config:config-item>' : '') +
     (lock?.key ? `<config:config-item config:name="RedlineProtectionKey" config:type="base64Binary">${lock.key}</config:config-item>` : '') +

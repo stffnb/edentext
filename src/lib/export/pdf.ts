@@ -17,13 +17,13 @@ import { DEFAULT_HF_DISTANCES, zoneEdges, type HfDistances, type HfDoc, type HfS
 import { extensions } from '../editor/extensions';
 import { paraHides, runHidden } from '../editor/extensions/hiddenText';
 import { fillEmphasis, wrapEmphasis } from '../editor/extensions/emphasisMarks';
-import { blockText } from '../editor/extensions/outline';
+import { blockText, headingNumbers } from '../editor/extensions/outline';
 import { columnPercents } from '../editor/extensions/tableView';
 import { columnSetup, opensPage } from '../editor/extensions/columns';
-import { chainParts, effectiveOrderedDef, formatOrdinal } from '../utils/orderedListTypes';
+import { chainParts, effectiveOrderedDef, formatOrdinal, knownNumFormat } from '../utils/orderedListTypes';
 import { defaultBulletChar } from '../utils/bulletListTypes';
 import { styleSheet } from '../styles/sheet.svelte';
-import { isBulletLabel, outlineLabel, showsLabel } from '../styles/outlineNumbering';
+import { countHeading, isBulletLabel, outlineLabel, showsLabel } from '../styles/outlineNumbering';
 import { deriveFilename } from '../storage/documentName';
 import { featureFace } from '../fonts/fontFeatureSupport';
 import { desktopPrintToPdf } from '../storage/desktopFiles';
@@ -241,12 +241,13 @@ function listMarkerGlyph(li: HTMLElement, root: HTMLElement): string {
   if (parent.tagName === 'OL') {
     if (parent.getAttribute('data-eff-list-style') === 'multilevel') {
       // The numbered levels it stands in, as listStyle.ts chains them: a cell or box starts anew.
-      const chain: (number | null)[] = [];
+      const chain: (string | null)[] = [];
       for (let e: HTMLElement | null = li; e?.tagName === 'LI'; e = e.parentElement?.parentElement ?? null) {
-        chain.unshift(e.parentElement?.hasAttribute('data-level-counter') ? liOrdinal(e) : null);
+        const list = e.parentElement!;
+        chain.unshift(list.hasAttribute('data-level-counter') ? formatOrdinal(liOrdinal(e), knownNumFormat(list.getAttribute('data-level-format')) ?? '1') : null);
       }
       const shown = parent.getAttribute('data-level-text');
-      const numbers = shown ? chainParts<number>(shown, (n) => chain[n - 1]).join('') : chain.filter((n) => n != null).join('.');
+      const numbers = shown ? chainParts<string>(shown, (n) => chain[n - 1]).join('') : chain.filter((n) => n != null).join('.');
       return (parent.getAttribute('data-num-prefix') ?? '') + numbers + (parent.getAttribute('data-num-suffix') ?? '.');
     }
     let olDepth = 0;
@@ -303,7 +304,7 @@ function materializeListMarkers(root: HTMLElement): void {
 
 // html2canvas knows no counter-set, which outline numbering rewinds the deeper levels
 // with, so each numbered heading's ::before gets its label as a string, counted the
-// way outlineCss counts: own level up, every deeper one back to its start.
+// way outlineCss counts: own level up, every deeper one back to its start, a skipped one at it.
 function materializeOutlineLabels(root: HTMLElement): void {
   const levels = styleSheet().outline;
   if (!levels?.length) return;
@@ -311,13 +312,12 @@ function materializeOutlineLabels(root: HTMLElement): void {
   const heads = root.querySelectorAll<HTMLElement>(`.tiptap :is(${Array.from({ length: 10 }, (_, i) => `h${i + 1}`).join(', ')})`);
   for (const h of Array.from(heads)) {
     const level = Number(h.tagName.slice(1)), own = levels[level - 1];
-    if (!showsLabel(own) || h.closest('li')) continue;
-    if (h.closest('td, th, .frame-node')) {
+    if (!showsLabel(own) || h.closest('li, [data-page-break-spacer]')) continue;
+    if (h.closest('.frame-node')) {
       if (isBulletLabel(own)) h.style.setProperty('--pdf-outline', JSON.stringify(own.prefix + own.suffix));
       continue;
     }
-    counts[level - 1] = (counts[level - 1] ?? (levels[level - 1].start ?? 1) - 1) + 1;
-    for (let d = level; d < levels.length; d++) counts[d] = (levels[d]?.start ?? 1) - 1;
+    countHeading(levels, counts, level);
     const label = outlineLabel(levels, level, counts, formatOrdinal).replace(/ /g, '\u00a0');
     if (label) h.style.setProperty('--pdf-outline', JSON.stringify(label));
   }
@@ -1181,10 +1181,12 @@ export function buildBodyHtml(json: Json, sheet: StyleSheet = styleSheet(), spot
 // formula's MathML. Serialized in document order, so the elements follow the nodes.
 function nodeViewLooks(host: HTMLElement, doc: PMNode, sheet: StyleSheet): void {
   const decorated = new Map(listStyleAttrs(doc, sheet).map((d) => [d.node, d.attrs]));
-  const lists: PMNode[] = [], formulas: PMNode[] = [];
-  doc.descendants((n) => {
+  const lists: PMNode[] = [], formulas: PMNode[] = [], heads: string[] = [];
+  const numbers = headingNumbers(doc, sheet.outline);
+  doc.descendants((n, pos) => {
     if (n.type.name === 'orderedList' || n.type.name === 'bulletList') lists.push(n);
     else if (n.type.name === 'formula') formulas.push(n);
+    else if (n.type.name === 'heading') heads.push(numbers.get(pos)?.opened ?? '');
   });
   const listEls = Array.from(host.querySelectorAll<HTMLElement>('ol, ul'));
   if (listEls.length === lists.length) {
@@ -1194,6 +1196,8 @@ function nodeViewLooks(host: HTMLElement, doc: PMNode, sheet: StyleSheet): void 
       }
     });
   }
+  const headEls = Array.from(host.querySelectorAll<HTMLElement>(HEADINGS));
+  if (headEls.length === heads.length) headEls.forEach((el, i) => { if (heads[i]) el.style.setProperty('--outline-opened', heads[i]); });
   const formulaEls = Array.from(host.querySelectorAll<HTMLElement>('span.formula[data-formula]'));
   if (formulaEls.length === formulas.length) formulaEls.forEach((el, i) => renderFormula(el, formulas[i].attrs));
 }

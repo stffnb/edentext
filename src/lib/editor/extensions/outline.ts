@@ -2,13 +2,16 @@
 
 import { Extension } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
-import type { Transaction } from '@tiptap/pm/state';
+import { Plugin, PluginKey, type Transaction } from '@tiptap/pm/state';
+import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { headingStyleName } from '../../styles/styleSheet';
 import { MAX_HEADING_LEVEL } from '../../styles/headings';
-import { isBulletLabel, outlineIsEmpty, outlineLabel, type OutlineNumbering } from '../../styles/outlineNumbering';
+import { countHeading, isBulletLabel, openedCounters, outlineIsEmpty, outlineLabel, type OutlineNumbering } from '../../styles/outlineNumbering';
 import { formatOrdinal } from '../../utils/orderedListTypes';
 import { sequenceFieldText } from './caption';
+import { inlineEdit } from '../changedRanges';
 import { MOVING } from './trackChanges';
+import { SHEET_CHANGED, touchesList } from './listMarker';
 import { markupView } from '../../storage/markup.svelte';
 import { runHidden } from './hiddenText';
 
@@ -60,12 +63,11 @@ export function inlineText(node: PMNode): string {
   return node.textContent;
 }
 
-// A heading inside a table cell or a list item is numbered by neither product.
-export function inCellOrItem(doc: PMNode, pos: number): boolean {
+// A heading in a list item shows the list's label; one in a table cell counts as any other.
+export function inListItem(doc: PMNode, pos: number): boolean {
   const $pos = doc.resolve(pos);
   for (let d = $pos.depth; d > 0; d--) {
-    const name = $pos.node(d).type.name;
-    if (name === 'tableCell' || name === 'tableHeader' || name === 'listItem') return true;
+    if ($pos.node(d).type.name === 'listItem') return true;
   }
   return false;
 }
@@ -78,8 +80,9 @@ export function inCellOrItem(doc: PMNode, pos: number): boolean {
  * `label` is what the heading shows, prefix and suffix included; `parts` the bare
  * ordinal per level, which is what a reference "with no context" or "full context"
  * picks from. A bullet is no number: it stands in `bullet`, for a copy of the page only.
+ * `opened`: the counters of the levels it skips, for the page's rule.
  */
-export type HeadingNumber = { parts: string[]; label: string; bullet?: string };
+export type HeadingNumber = { parts: string[]; label: string; bullet?: string; opened?: string };
 
 export function headingNumbers(doc: PMNode, numbering: OutlineNumbering | null | undefined): Map<number, HeadingNumber> {
   const out = new Map<number, HeadingNumber>();
@@ -88,10 +91,9 @@ export function headingNumbers(doc: PMNode, numbering: OutlineNumbering | null |
   const counts: number[] = [];
   doc.descendants((node, pos) => {
     if (node.type.name !== 'heading') return true;
-    if (inCellOrItem(doc, pos)) return false;
+    if (inListItem(doc, pos)) return false;
     const level = Math.min(MAX_HEADING_LEVEL, Number(node.attrs.level) || 1);
-    counts[level - 1] = (counts[level - 1] ?? (levels[level - 1]?.start ?? 1) - 1) + 1;
-    for (let d = level; d < counts.length; d++) counts[d] = (levels[d]?.start ?? 1) - 1;
+    const opened = openedCounters(levels, countHeading(levels, counts, level));
     const parts: string[] = [];
     for (let l = 1; l <= level; l++) {
       const at = levels[l - 1];
@@ -99,7 +101,7 @@ export function headingNumbers(doc: PMNode, numbering: OutlineNumbering | null |
       parts.push(formatOrdinal(counts[l - 1] ?? at.start, at.format));
     }
     const label = outlineLabel(levels, level, counts, formatOrdinal);
-    out.set(pos, isBulletLabel(levels[level - 1]) ? { parts, label: '', bullet: label } : { parts, label });
+    out.set(pos, { parts, ...(isBulletLabel(levels[level - 1]) ? { label: '', bullet: label } : { label }), ...(opened ? { opened } : {}) });
     return false;
   });
   return out;
@@ -221,11 +223,39 @@ declare module '@tiptap/core' {
   }
 }
 
-export const Outline = Extension.create<{ maxLevel: number }>({
+// CSS counters can't tell that a level was skipped: such a heading carries the levels it opens.
+function openedDecos(doc: PMNode, numbering: OutlineNumbering | null | undefined): DecorationSet {
+  const decos: Decoration[] = [];
+  for (const [pos, { opened }] of headingNumbers(doc, numbering)) {
+    if (opened) decos.push(Decoration.node(pos, pos + doc.nodeAt(pos)!.nodeSize, { style: `--outline-opened: ${opened}` }));
+  }
+  return DecorationSet.create(doc, decos);
+}
+
+const HEADING_TYPES = new Set(['heading']);
+const openedKey = new PluginKey<DecorationSet>('outlineOpened');
+
+export const Outline = Extension.create<{ maxLevel: number; numbering: () => OutlineNumbering | null | undefined }>({
   name: 'outline',
 
   addOptions() {
-    return { maxLevel: 6 };
+    return { maxLevel: 6, numbering: () => null };
+  },
+
+  addProseMirrorPlugins() {
+    const numbering = () => this.options.numbering();
+    return [
+      new Plugin({
+        key: openedKey,
+        state: {
+          init: (_, state) => openedDecos(state.doc, numbering()),
+          apply: (tr, old) =>
+            tr.getMeta(SHEET_CHANGED) || (tr.docChanged && !inlineEdit(tr) && touchesList(tr, HEADING_TYPES)) ? openedDecos(tr.doc, numbering())
+            : tr.docChanged ? old.map(tr.mapping, tr.doc) : old,
+        },
+        props: { decorations: (state) => openedKey.getState(state) },
+      }),
+    ];
   },
 
   addCommands() {

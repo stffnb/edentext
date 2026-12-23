@@ -72,7 +72,7 @@ import { w14EffectsXml } from '../utils/w14Effects';
 import { parseFeatures } from '../utils/fontFeatures';
 import { firstLineCm, leftCm, rightCm } from '../editor/extensions/indent';
 import { charStyleProps, listMarkerFormat, styleLevelMarker, type MarkerFormat } from '../editor/extensions/listMarker';
-import { chainOf, chainTopKey, ownChain, effectiveOrderedDefAt, NO_NUMBER, numAffixes, formatOrdinal, childCycle, orderedTypeDef, ROOT_ORDERED_CYCLE, type OrderedCycle } from '../utils/orderedListTypes';
+import { chainLevels, chainNumFormat, chainOf, ownChain, effectiveOrderedDefAt, NO_NUMBER, numAffixes, formatOrdinal, childCycle, orderedTypeDef, ROOT_ORDERED_CYCLE, type OrderedCycle, type OrderedListType } from '../utils/orderedListTypes';
 import { clampListLevels, DOCX_LIST_LEVELS, effectiveListLevel, levelInChain, listStyleMarginCm, listStyleOverridden, type ListStyle as ListStyleDef } from '../styles/listStyles';
 import { isBulletLabel, outlineIsEmpty, showsLabel, type OutlineNumbering } from '../styles/outlineNumbering';
 import { defaultBulletChar, symbolFontChar } from '../utils/bulletListTypes';
@@ -82,7 +82,7 @@ import { mergeDocxSect, splitSect } from '../storage/docxSection';
 import { DOCX_COMPAT_MODELLED, WORD_COMPAT_URI, carriedAttrs, carriedFont, carriedFontXml, carriedSetting, carriedSettingXml, docxCompatMode, orderedCompat } from '../storage/docxCompat';
 import { carriedFormat, withCarriedLevel } from '../utils/docxLevel';
 import { atLeastPt, exactPt } from '../utils/lineSpacing';
-import { normalizeColor, GENERATOR, mergeJoinedParagraphsJson, twinFontName, frameRank, labelledItems, zoneParagraph, type HfExport } from './odt';
+import { normalizeColor, GENERATOR, mergeJoinedParagraphsJson, twinFontName, frameRank, labelledItems, statesStart, zoneParagraph, type HfExport } from './odt';
 import { MAX_HEADING_LEVEL } from '../styles/headings';
 import { isWordStyle } from '../styles/productStyles';
 import { docInfoAsForeign } from '../editor/extensions/docInfoField';
@@ -92,6 +92,7 @@ import { EMPTY_DOC_PROPERTIES, customPropsDocx, type DocProperties } from '../st
 import { DEFAULT_PAGE_NUMBERING, type PageNumbering } from '../storage/pageNumbering';
 import { EMPTY_PAGE_DECOR, isEmptyPageDecor, pictureMarkSize, type MarkSet, type PageBorder, type PageDecor, type PageMark, type PictureMark, type Watermark } from '../storage/pageDecor';
 import { documentMarks, hasMark, markOf, withDocumentMarks, type MarkKind } from '../storage/pageMarks';
+import { asPageFieldFormat, pageFieldInstr, pageFieldNumber } from '../utils/pageFieldFormat';
 import { FOLD_MARK_MM, PUNCH_MARK_MM, MARK_START_MM, FOLD_MARK_LEN_MM, PUNCH_MARK_LEN_MM, FOLD_MARK_NAME } from '../storage/foldMarks';
 import { DEFAULT_LINE_NUMBERING, type LineNumbering } from '../storage/lineNumbering';
 import { lookOf, type Look } from '../storage/sectionLook';
@@ -590,7 +591,8 @@ class Numbering {
   readonly config: { reference: string; levels: ILevelsOptions[] }[] = [];
   private map = new Map<string, ILevelsOptions[]>();
   private mlRefs = new Set<string>();
-  private legalRefs = new Set<string>();
+  // The levels of a reference counting in no digits that a chain's labels show in digits.
+  private digitLevels = new Map<string, number[]>();
   private counter = 0;
   // What the levels of a reference carry from a DOCX (utils/docxLevel.ts), by level.
   readonly carried = new Map<string, Record<number, unknown>>();
@@ -641,10 +643,15 @@ class Numbering {
         } else {
           const fixed = def?.numType === NO_NUMBER;
           const inChain = levelInChain(style, l + 1);
-          const t = orderedTypeDef(inChain ? 'decimal' : def?.numType ?? 'decimal');
+          const top = inChain && l === 0 ? def?.chainTop : undefined;
+          const t = orderedTypeDef(top ?? (inChain ? 'decimal' : def?.numType ?? 'decimal'));
+          const below = chainNumFormat(def?.chainFormat);
+          const format = (inChain && !top) || (fixed && style.multilevel) ? below : t.numFormat;
+          if (!fixed && format && format !== '1' && below === '1') this.digitLevels.set(reference, [...this.digitLevels.get(reference) ?? [], l + 1]);
           levels.push({
             level: l,
-            format: fixed && style.multilevel ? LevelFormat.DECIMAL : ORDERED_FORMAT[t.numFormat] ?? LevelFormat.DECIMAL,
+            ...(style.multilevel ? this.legalOf(reference, def?.numChain, l, inChain) : {}),
+            format: ORDERED_FORMAT[format] ?? LevelFormat.DECIMAL,
             text: lvlTextOf(style.multilevel ? def : { ...def, numChain: null }, t, l, inChain),
             alignment, start: def?.startAt ?? 1,
             style: { paragraph: { indent }, ...(textMarkerRun(run) ? { run: textMarkerRun(run) } : {}) }, ...(suffix ? { suffix } : {}),
@@ -711,8 +718,14 @@ class Numbering {
   }
 
   // A level's w:numFmt: one showing no number counts on where a chain below shows its number.
-  private formatOf(def: ReturnType<typeof orderedTypeDef>, reference: string): (typeof LevelFormat)[keyof typeof LevelFormat] {
-    return (!def.numFormat && this.mlRefs.has(reference) ? null : ORDERED_FORMAT[def.numFormat]) ?? LevelFormat.DECIMAL;
+  private formatOf(def: ReturnType<typeof orderedTypeDef>, reference: string, below: OrderedListType | null): (typeof LevelFormat)[keyof typeof LevelFormat] {
+    return ORDERED_FORMAT[!def.numFormat && this.mlRefs.has(reference) ? chainNumFormat(below) : def.numFormat] ?? LevelFormat.DECIMAL;
+  }
+
+  // Whether a level's label (w:isLgl) shows a level in digits that counts in something else.
+  private legalOf(reference: string, numChain: unknown, depth: number, chained: boolean): { isLegalNumberingStyle?: true } {
+    const shown = depth ? chainLevels(ownChain(numChain, depth + 1) ?? (chained ? chainOf(1, depth + 1) : '')) : [];
+    return shown.length > 1 && this.digitLevels.get(reference)?.some((l) => shown.includes(l)) ? { isLegalNumberingStyle: true } : {};
   }
 
   // The document's own list styles no list uses, which a template keeps.
@@ -743,8 +756,8 @@ class Numbering {
     let format: string, text: string;
     if (eff.kind === 'number') {
       const attr = eff.listStyleType;
-      const def = effectiveOrderedDefAt(chainTopKey(node.attrs) ?? (attr === 'multilevel' ? 'decimal' : attr), cycle);
-      format = this.formatOf(def, reference);
+      const def = effectiveOrderedDefAt(eff.chainTop ?? (attr === 'multilevel' ? 'decimal' : attr), cycle);
+      format = this.formatOf(def, reference, eff.chainFormat);
       text = lvlTextOf(eff, def, depth);
       if (this.mlRefs.has(reference) && (!node.attrs?.listStyleType || (depth && attr === 'multilevel'))) return reference; // chain member inherits
     } else {
@@ -757,6 +770,7 @@ class Numbering {
       && JSON.stringify(l.style?.run ?? null) === JSON.stringify(markerRunProps(node, style, depth) ?? null)) return reference;
     const fork = this.newReference();
     this.map.get(fork)!.push(...levels.filter((lv) => lv.level < depth));
+    this.digitLevels.set(fork, (this.digitLevels.get(reference) ?? []).filter((l) => l <= depth));
     for (const [l, docx] of Object.entries(this.carried.get(reference) ?? {})) if (Number(l) < depth) this.carry(fork, Number(l), docx);
     return fork;
   }
@@ -783,13 +797,14 @@ class Numbering {
     if (eff.kind === 'number') {
       const attr = eff.listStyleType;
       const chained = this.mlRefs.has(reference) && (depth === 0 || !attr || attr === 'multilevel');
-      const top = chainTopKey(node.attrs);
+      const top = eff.chainTop;
       const def = effectiveOrderedDefAt(top ?? (attr === 'multilevel' ? 'decimal' : attr), cycle);
-      if (top && def.numFormat && def.numFormat !== '1') this.legalRefs.add(reference);
+      const format = (chained && !top) || (attr === 'multilevel' && !top) ? chainNumFormat(eff.chainFormat) : def.numFormat;
+      if (format && format !== '1' && !eff.chainFormat) this.digitLevels.set(reference, [...this.digitLevels.get(reference) ?? [], depth + 1]);
       levels.push({
         level: depth,
-        ...(chained && depth && this.legalRefs.has(reference) ? { isLegalNumberingStyle: true } : {}),
-        format: chained && !top ? LevelFormat.DECIMAL : this.formatOf(def, reference),
+        ...this.legalOf(reference, eff.numChain, depth, chained),
+        format: format ? ORDERED_FORMAT[format] ?? LevelFormat.DECIMAL : this.formatOf(def, reference, eff.chainFormat),
         text: chained && !top ? lvlTextOf(eff, orderedTypeDef('decimal'), depth, true) : lvlTextOf(eff, def, depth),
         alignment,
         start: typeof node.attrs?.start === 'number' ? node.attrs.start : eff.startAt ?? 1,
@@ -1392,6 +1407,8 @@ function inlineToRuns(content: TiptapNode[] = [], force: TextProps = {}, rtl = e
       // A group goes out as a box marker too, placed as one, its members in a wpg:wgp.
       docTextBoxes.push(groupDocxDescriptor(node));
       out.push(new TextRun({ text: `${TBX}${docTextBoxes.length - 1}${TBX}` }));
+    } else if ((node.type === 'pageNumber' || node.type === 'pageCount') && asPageFieldFormat(node.attrs?.format)) {
+      out.push(...styledField(pageFieldInstr(node.type, node.attrs!.format), pageFieldNumber(1, String(node.attrs!.format)), node.marks));
     } else if (node.type === 'pageNumber') {
       out.push(new TextRun({ children: [PageNumber.CURRENT], ...runPropsFromMarks(node.marks) }));
     } else if (node.type === 'pageCount') {
@@ -2318,7 +2335,7 @@ function txbxParagraphXml(node: TiptapNode, parts: TxbxParts, indentTwip = 0, nu
     } else if (child.type === 'pageNumber' || child.type === 'pageCount' || child.type === 'chapterField') {
       // A header's page fields, the same fields the zone's own runs carry.
       const parts = child.type === 'chapterField' ? chapterFieldParts(child)
-        : [{ instr: child.type === 'pageNumber' ? 'PAGE' : 'NUMPAGES', text: '1' }];
+        : [{ instr: pageFieldInstr(child.type, child.attrs?.format), text: pageFieldNumber(1, asPageFieldFormat(child.attrs?.format) ?? '1') }];
       for (const { instr, text } of parts) {
         runs += instr === ' ' ? `<w:r>${runProps(child.marks)}<w:t xml:space="preserve"> </w:t></w:r>` : styledFieldXml(instr, text, runProps(child.marks));
       }
@@ -2415,7 +2432,7 @@ function txbxListXml(
     let numbered = false, lists = 0;
     for (const child of item.content ?? []) {
       if (child.type === 'bulletList' || child.type === 'orderedList') {
-        const sub = child === item.content?.[0] && child.attrs?.start != null ? { ...child, attrs: { ...child.attrs, start: null } } : child;
+        const sub = child.attrs?.start != null && !statesStart(node, item, child) ? { ...child, attrs: { ...child.attrs, start: null } } : child;
         const ref = parts.num.forkFor(reference, depth + 1, sub, cChild, style, lists++ > 0 && child.type === 'orderedList', indentCm);
         out += txbxListXml(sub, depth + 1, parts, ref, indentCm, cChild, style);
       } else if (child.type === 'paragraph' || child.type === 'heading') {
@@ -2433,7 +2450,7 @@ function txbxContentXml(blocks: TiptapNode[], parts: TxbxParts): string {
   let out = '';
   for (const b of blocks) {
     if (b.type === 'paragraph' || b.type === 'heading') out += txbxParagraphXml(b, parts);
-    else if (b.type === 'bulletList' || b.type === 'orderedList') out += txbxListXml(b, 0, parts, parts.num.newReference(), 0, ROOT_ORDERED_CYCLE, listStyleOf(b));
+    else if (b.type === 'bulletList' || b.type === 'orderedList') for (const part of splitOpening(b)) out += txbxListXml(part, 0, parts, parts.num.newReference(), 0, ROOT_ORDERED_CYCLE, listStyleOf(b));
     else if (b.type === 'boxTable') out += parts.tables.get(Number(b.attrs?.index)) ?? '';
   }
   // A table may not end the box, as it may not end a cell.
@@ -4828,8 +4845,8 @@ function listToParagraphs(
     let numberedFirst = false, lists = 0;
     for (const child of item.content ?? []) {
       if (child.type === 'bulletList' || child.type === 'orderedList') {
-        // An item's opening sub-list counts its level on (listStarts), whatever its start says.
-        const sub = child === item.content?.[0] && child.attrs?.start != null ? { ...child, attrs: { ...child.attrs, start: null } } : child;
+        // An item's opening sub-list mostly counts its level on (listStarts), whatever its start says.
+        const sub = child.attrs?.start != null && !statesStart(node, item, child) ? { ...child, attrs: { ...child.attrs, start: null } } : child;
         const ref = num.forkFor(reference, depth + 1, sub, cChild, style, lists++ > 0 && child.type === 'orderedList', indentCm);
         listToParagraphs(sub, depth + 1, ref, indentCm, num, out, cChild, style, ref === reference ? instance : 0);
       } else if (child.type === 'paragraph' || child.type === 'heading') {
@@ -4844,6 +4861,20 @@ function listToParagraphs(
     }
   }
 }
+
+// A list opening with a level that starts apart ("1.2" in a cell, "1.1" in the text before):
+// a w:lvl has one start, so what follows that sub-list takes a numbering of its own.
+function splitOpening(list: TiptapNode): TiptapNode[] {
+  const [open, ...rest] = list.content ?? [], inner = open?.content?.[0];
+  if (inner?.type !== 'orderedList' && inner?.type !== 'bulletList') return [list];
+  if (list.attrs?.continueNumbering === true || !openingStart(inner)) return [list];
+  const parts = splitOpening(inner), last = parts.length - 1;
+  const lists = parts.map((p, i) => ({ ...list, content: [{ ...open, content: i < last ? [p] : [p, ...open.content!.slice(1)] }] }));
+  const start = (list.attrs?.start as number | null) ?? listStyleOf(list)?.levels[0]?.startAt ?? 1;
+  return rest.length ? [...lists, { ...list, attrs: { ...list.attrs, start: start + 1 }, content: rest }] : lists;
+}
+const openingStart = (list: TiptapNode | undefined): boolean => !!list && (typeof list.attrs?.start === 'number'
+  || (/^(ordered|bullet)List$/.test(list.content?.[0]?.content?.[0]?.type ?? '') && openingStart(list.content![0].content![0])));
 
 // A list carrying an unoverridden named list style shares the style's numbering
 // definition (its own instance); anything else keeps a private, fully resolved one.
@@ -4958,7 +4989,7 @@ function cellBlocksToDocx(content: TiptapNode[] = [], force: TextProps, num: Num
   for (const block of content) {
     const child = keepNext ? keptBlock(block) : block;
     if (child.type === 'bulletList' || child.type === 'orderedList') {
-      listEntryToDocx(child, num, out);
+      for (const part of splitOpening(child)) listEntryToDocx(part, num, out);
     } else if (child.type === 'table') {
       out.push(tableToDocx(child, contentWidthCm, num));
     } else if (child.type === 'paragraph' || child.type === 'heading') {
@@ -5358,7 +5389,7 @@ function blocksToDocx(content: TiptapNode[], num: Numbering, contentWidthCm: num
       // ahead of the paragraph anchoring it, placed by w:tblpPr, not a shape in its run.
       out.push(...paragraphsToDocx(emitFloatingTables(node, contentWidthCm, num, out, inZone)));
     } else if (node.type === 'bulletList' || node.type === 'orderedList') {
-      listEntryToDocx(node, num, out);
+      for (const part of splitOpening(node)) listEntryToDocx(part, num, out);
     } else if (node.type === 'table') {
       out.push(tableToDocx(breakInFirstCell(node), contentWidthCm, num));
     } else if (node.type === 'image') {

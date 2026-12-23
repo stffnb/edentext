@@ -5,13 +5,14 @@ import type { Node as PMNode } from '@tiptap/pm/model';
 import type { Transaction } from '@tiptap/pm/state';
 import type { EditorView } from '@tiptap/pm/view';
 import type { ChapterStart } from '../../utils/chapterField';
+import { asPageFieldFormat, pageFieldNumber } from '../../utils/pageFieldFormat';
 import { FORCE_PAGE_RECALC, isSplitPane, pageOfElement, scheduleFieldRound, type VMargins } from './pageBreaks';
 
 // Inline atom fields: current page number and total page count. In a header/footer the
 // DOM text is a placeholder — HeaderFooterLayer.svelte patches each [data-page-field]
 // span per page; in the body (`BodyPageNumber`/`BodyPageCount`) a node view shows the
 // page it sits on. Round-trips to ODF <text:page-number>/<text:page-count> and Word's
-// PAGE/NUMPAGES.
+// PAGE/NUMPAGES. `format` is the field's own number format; null counts as its section does.
 
 function pageFieldNode(name: string, kind: 'number' | 'count') {
   return Node.create({
@@ -20,12 +21,21 @@ function pageFieldNode(name: string, kind: 'number' | 'count') {
     inline: true,
     atom: true,
 
+    addAttributes() {
+      return {
+        format: {
+          default: null,
+          parseHTML: (el: HTMLElement) => asPageFieldFormat(el.getAttribute('data-num-format')),
+        },
+      };
+    },
+
     parseHTML() {
       return [{ tag: `span[data-page-field="${kind}"]` }];
     },
 
-    renderHTML() {
-      return ['span', { 'data-page-field': kind }, '1'];
+    renderHTML({ node }) {
+      return ['span', { 'data-page-field': kind, ...(node.attrs.format ? { 'data-num-format': node.attrs.format } : {}) }, '1'];
     },
   });
 }
@@ -55,9 +65,18 @@ let sheetNumbers: number[] = [];
 /** What each sheet prints as its page number, and that number itself. */
 export const shownPageNumbers = (): { labels: string[]; numbers: number[] } => ({ labels: sheetLabels, numbers: sheetNumbers });
 
+/** What a page number or count field shows on `page` of `total`: its own format, else the
+ *  section's label for a number and digits for a count. */
+export function pageFieldText(el: Element, page: number, total: number, labels = sheetLabels, numbers = sheetNumbers): string {
+  const count = el.getAttribute('data-page-field') === 'count', format = asPageFieldFormat(el.getAttribute('data-num-format'));
+  if (format) return pageFieldNumber(count ? total : numbers[page - 1] ?? page, format);
+  return count ? String(total) : labels[page - 1] ?? String(page);
+}
+
 export function setPageLabels(labels: string[], numbers: number[]): void {
+  const same = labels.length === sheetLabels.length && labels.every((l, i) => l === sheetLabels[i] && numbers[i] === sheetNumbers[i]);
   sheetNumbers = numbers;
-  if (labels.length === sheetLabels.length && labels.every((l, i) => l === sheetLabels[i])) return;
+  if (same) return;
   sheetLabels = labels;
   for (const batch of bodyBatches) batch.schedule();
 }
@@ -113,13 +132,12 @@ class PageFieldBatch {
       }
       return () => { for (const [field, text] of jobs) field.show(text); };
     }
-    const total = String(sheetLabels.length || this.pages || 1);
+    const total = sheetLabels.length || this.pages || 1;
     const jobs: [BodyPageFieldView, string][] = [];
     for (const field of this.views) {
       if (!field.dom.isConnected) continue;
-      if (field.kind === 'count') { jobs.push([field, total]); continue; }
-      const page = pageOfElement(this.view, field.dom, vm.grid);
-      jobs.push([field, sheetLabels[page - 1] ?? String(page)]);
+      const page = field.kind === 'count' ? 1 : pageOfElement(this.view, field.dom, vm.grid);
+      jobs.push([field, pageFieldText(field.dom, page, total)]);
     }
     return (tr: Transaction) => {
       let changed = false;
@@ -134,11 +152,12 @@ class BodyPageFieldView {
   dom: HTMLElement;
   private batch: PageFieldBatch;
 
-  constructor(view: EditorView, readonly kind: 'number' | 'count') {
+  constructor(node: PMNode, view: EditorView, readonly kind: 'number' | 'count') {
     this.dom = document.createElement('span');
     this.dom.dataset.pageField = kind;
     this.dom.setAttribute('contenteditable', 'false');
-    this.dom.textContent = kind === 'count' ? String(sheetLabels.length || 1) : '1';
+    if (node.attrs.format) this.dom.dataset.numFormat = node.attrs.format;
+    this.dom.textContent = pageFieldText(this.dom, 1, sheetLabels.length || 1, ['1'], [1]);
     let batch = batchOf.get(view);
     if (!batch) {
       batchOf.set(view, (batch = new PageFieldBatch(view)));
@@ -156,7 +175,7 @@ class BodyPageFieldView {
   }
 
   update(node: PMNode): boolean {
-    return node.type.name === (this.kind === 'count' ? 'pageCount' : 'pageNumber');
+    return node.type.name === (this.kind === 'count' ? 'pageCount' : 'pageNumber') && (node.attrs.format ?? undefined) === this.dom.dataset.numFormat;
   }
 
   ignoreMutation(): boolean {
@@ -170,10 +189,10 @@ class BodyPageFieldView {
 
 // The body's variants: the same nodes, drawn per page by the view above.
 export const BodyPageNumber = PageNumber.extend({
-  addNodeView: () => ({ view }) => new BodyPageFieldView(view, 'number'),
+  addNodeView: () => ({ node, view }) => new BodyPageFieldView(node, view, 'number'),
 });
 export const BodyPageCount = PageCount.extend({
-  addNodeView: () => ({ view }) => new BodyPageFieldView(view, 'count'),
+  addNodeView: () => ({ node, view }) => new BodyPageFieldView(node, view, 'count'),
 });
 
 // The chapter heading in force on the page — the running head every manual has (in a

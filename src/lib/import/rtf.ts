@@ -13,7 +13,7 @@ import { formatTabStops, type TabStop, type TabAlign } from '../editor/extension
 import { fixedLabel } from './docxStyles';
 import { bulletCharAttr, bulletCharFromDocx } from '../utils/bulletListTypes';
 import { isSymbolFont, shownSymbol, symbolFieldRef, symbolFontsToMarks } from '../utils/symbolFonts';
-import { chainLevels, chainOf, chainOfFormat, chainTopAttrs, ownChain, childCycle, knownNumFormat, NO_NUMBER, numAffixAttrs, orderedTypeAttrAt, orderedTypeFromFormat, ROOT_ORDERED_CYCLE, type OrderedCycle } from '../utils/orderedListTypes';
+import { chainFormatFrom, chainLevels, chainOf, chainOfFormat, chainTopAttrs, ownChain, childCycle, knownNumFormat, NO_NUMBER, numAffixAttrs, orderedTypeAttrAt, orderedTypeFromFormat, ROOT_ORDERED_CYCLE, type OrderedCycle } from '../utils/orderedListTypes';
 import { atLeastValue } from '../utils/lineSpacing';
 import { borderValue, type BorderLine } from '../editor/extensions/tableCellBorders';
 import { bytesToBase64, placeholderImage } from './imageFormats';
@@ -26,6 +26,7 @@ import { EMPTY_PAGE_DECOR } from '../storage/pageDecor';
 import { DEFAULT_LINE_NUMBERING } from '../storage/lineNumbering';
 import { DEFAULT_LINE_GRID } from '../storage/lineGrid';
 import { DEFAULT_PAGE_NUMBERING } from '../storage/pageNumbering';
+import { pageFieldFormatOf } from '../utils/pageFieldFormat';
 import { DEFAULT_TAB_INTERVAL_CM } from '../storage/tabInterval';
 import { mathFromRtf } from '../math/rtfMath';
 import { DEFAULT_NOTE_SETTINGS, type NoteFormat } from '../storage/noteSettings';
@@ -807,7 +808,8 @@ class Reader {
       this.inline({ type: 'text', text: shownSymbol(ref), marks: [{ type: 'symbol', attrs: { ...ref } }] });
       this.skip();
     } else if (kind === 'PAGE' || kind === 'NUMPAGES') {
-      this.inline({ type: kind === 'PAGE' ? 'pageNumber' : 'pageCount' });
+      const format = pageFieldFormatOf(instr);
+      this.inline({ type: kind === 'PAGE' ? 'pageNumber' : 'pageCount', ...(format ? { attrs: { format } } : {}) });
       this.skip();
     } else if (kind === 'STYLEREF' && Object.values(this.zones).includes(g.sink)) {
       // A running head: the level's number, or the digit of a (localized) heading name.
@@ -1250,7 +1252,7 @@ function buildList(items: { node: Json; list: ListRef }[], pos: { k: number }, l
     if (first.fixed != null) {
       Object.assign(attrs, top ? { listStyleType: 'multilevel', chainTop: NO_NUMBER } : { listStyleType: NO_NUMBER }, first.fixed ? { numPrefix: first.fixed } : {});
     } else if (top) {
-      Object.assign(attrs, { listStyleType: 'multilevel' }, chainTopAttrs(orderedTypeFromFormat(first.fmt, first.suffix), first.prefix, first.suffix, !!first.atLevel?.(1)?.legal));
+      Object.assign(attrs, { listStyleType: 'multilevel' }, chainTopAttrs(orderedTypeFromFormat(first.fmt, first.suffix), first.prefix, first.suffix));
     } else if (shows) {
       Object.assign(attrs, numAffixAttrs('decimal', first.prefix, first.suffix));
       const own = ownChain(first.shown, level + 1);
@@ -1261,6 +1263,11 @@ function buildList(items: { node: Json; list: ListRef }[], pos: { k: number }, l
       if (type) attrs.listStyleType = type;
       Object.assign(attrs, numAffixAttrs(key, first.prefix, first.suffix));
     }
+    const chainFormat = first.atLevel && chainFormatFrom((l) => {
+      const ref = first.atLevel!(l - 1);
+      return ref ? { format: ref.bullet ? null : ref.fmt, shown: ref.shown ?? null, legal: !!ref.legal } : null;
+    }, level + 1);
+    if (chainFormat) attrs.chainFormat = chainFormat;
     if (level === 0 && continueAfter != null) start = continueAfter + 1;
     if (start !== 1) attrs.start = start;
   }

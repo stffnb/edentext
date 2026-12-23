@@ -153,14 +153,25 @@ describe('chapter numbering', () => {
     expect(outlineLabel(outline, 3, [3, 4, 2], formatOrdinal)).toBe('B) ');
   });
 
+  it('sets a skipped level at its start, on the page as in LibreOffice', async () => {
+    const levels = [3, 1, 3, 3, 2, 1, 4];
+    const content = levels.map((level) => ({ type: 'heading', attrs: { level }, content: [{ type: 'text', text: 'x' }] }));
+    const doc = new Editor({ element: document.createElement('div'), extensions, content: { type: 'doc', content } }).state.doc;
+    const numbers = [...headingNumbers(doc, decimalOutline()).values()];
+    expect(numbers.map((n) => n.label.trim())).toEqual(['1.1.1', '2', '2.1.1', '2.1.2', '2.2', '3', '3.1.1.1']);
+    expect(numbers.map((n) => n.opened ?? '')).toEqual(['edt-outline-1 1 edt-outline-2 1', '', 'edt-outline-2 1', '', '', '', 'edt-outline-2 1 edt-outline-3 1']);
+    const odt = await buildOdt({ type: 'doc', content } as never, { top: 2, bottom: 2, left: 2, right: 2 }, 'portrait', undefined, null, 'A4', { ...builtinStyleSheet(), outline: decimalOutline() });
+    expect(strFromU8(unzipSync(odt)['settings.xml'])).toContain('"UseOldNumbering" config:type="boolean">false<');
+  });
+
   it('draws the label with counters that reset down the levels', () => {
     const css = outlineCss(outline);
     expect(css).toContain('counter-increment: edt-outline-1');
     // Set, not reset: a reset on a later chapter would open a counter its sections skip.
     expect(css).toContain('counter-set: edt-outline-2 0 edt-outline-3 1');
     expect(css).toMatch(/h2[^{\n]*::before \{\n {2}content: counter\(edt-outline-1, decimal\) "\." counter\(edt-outline-2, decimal\) " ";/);
-    // A heading in a cell or a list item is not part of the chapter count.
-    expect(css).toContain(':not(:is(td, th, li, .frame-node) *)');
+    // A heading in a list item is not part of the chapter count, one in a cell is.
+    expect(css).toContain(':not(:is(li, .frame-node) *)');
   });
 
   it('reads the label position and the style it is set in', () => {

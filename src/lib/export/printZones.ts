@@ -4,7 +4,7 @@
 // as drawn on the page into the page-sized picture of the corner box (printDecor.ts); only what
 // a page field stands in is a margin box, at its place.
 
-import { shownChapters, shownPageNumbers } from '../editor/extensions/pageField';
+import { pageFieldText, shownChapters, shownPageNumbers } from '../editor/extensions/pageField';
 import { layOutZoneTabs, parseTabStops } from '../editor/extensions/tabStops';
 import { embeddedFonts } from '../fonts/embeddedFonts';
 import { hfIsEmpty, HF_ZONE_KEYS, type HfDistances, type HfSet, type HfZoneKey } from '../storage/headerFooter';
@@ -123,6 +123,13 @@ function fieldRuns(block: El): Char[][] {
   return runs.filter((r) => r.some((c) => c.field));
 }
 
+// A number or count in a format of its own; '' where the engine's counter will do.
+function ownFormat(field: Element, id: string, styles: string[]): string {
+  if (!field.hasAttribute('data-num-format')) return '';
+  const total = shownPageNumbers().labels.length, texts = shownPageNumbers().labels.map((_, i) => quoted(pageFieldText(field, i + 1, total)));
+  return field.getAttribute('data-page-field') === 'count' ? texts[0] : namedPages(texts, id, styles);
+}
+
 // The engine counts sheets: where the pages count otherwise (a restart, roman numbers) each
 // sheet has its label from the page.
 const SHEETS = 'edentext-sheets';
@@ -139,7 +146,10 @@ const chapterText = (field: Element, page: number, footer: boolean) => chapterOn
 
 // A chapter is a counter too, each sheet's name its label; a sheet past the editor's has the last.
 function chapterStyle(field: Element, footer: boolean, id: string, styles: string[]): string {
-  const names = shownPageNumbers().labels.map((_, i) => quoted(chapterText(field, i + 1, footer)));
+  return namedPages(shownPageNumbers().labels.map((_, i) => quoted(chapterText(field, i + 1, footer))), id, styles);
+}
+
+function namedPages(names: string[], id: string, styles: string[]): string {
   const name = `chapter-${id}-${styles.length}`;
   styles.push(`@counter-style ${name}-last { system: cyclic; symbols: ${names[names.length - 1]}; }`,
     `@counter-style ${name} { system: fixed 1; symbols: ${names.join(' ')}; fallback: ${name}-last; }`);
@@ -175,7 +185,7 @@ function fieldBox(run: Char[], block: El, k: number, corner: DOMRect, footer: bo
     if (done.has(field)) continue;
     done.add(field);
     const kind = field.getAttribute('data-page-field');
-    parts.push(kind === 'count' ? 'counter(pages)' : kind === 'chapter' ? chapterStyle(field, footer, id, styles) : `counter(page${numberStyle() ? `, ${SHEETS}` : ''})`);
+    parts.push(ownFormat(field, id, styles) || (kind === 'count' ? 'counter(pages)' : kind === 'chapter' ? chapterStyle(field, footer, id, styles) : `counter(page${numberStyle() ? `, ${SHEETS}` : ''})`));
   }
   if (text) parts.push(quoted(text));
   const first = hidden.find((c) => c.field)!, look = getComputedStyle(first.node.parentElement!), r = first.rect;

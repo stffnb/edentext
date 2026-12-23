@@ -37,7 +37,7 @@ import { normalizeTextScale, type CapsMode, type Emphasis, type LineStyle, type 
 import type { TextAnimation, TextCombine } from '../utils/eastAsianLayout';
 import { inHeadingFamily, isOwnDocxStyle } from '../styles/productStyles';
 import { builtinTableStyles, parseTableLook, resolveTableCell, tableLookAttr } from '../styles/tableStyles';
-import { chainOf, chainOfFormat, chainTopAttrs, ownChain, formatOrdinal, listStart, NO_NUMBER, numAffixAttrs, knownNumFormat, orderedTypeFromFormat, orderedTypeAttrAt, childCycle, ROOT_ORDERED_CYCLE, type OrderedCycle } from '../utils/orderedListTypes';
+import { chainFormatFrom, chainOf, chainOfFormat, chainTopAttrs, ownChain, formatOrdinal, listStart, NO_NUMBER, numAffixAttrs, knownNumFormat, orderedTypeFromFormat, orderedTypeAttrAt, childCycle, ROOT_ORDERED_CYCLE, type OrderedCycle } from '../utils/orderedListTypes';
 import { bulletCharAttr, bulletCharFromDocx } from '../utils/bulletListTypes';
 import { pictureBulletAttr, type PictureBullet } from '../utils/pictureBullet';
 import { DATE_FORMATS, TIME_FORMATS, docxPicture, findFormat, toDateValue } from '../utils/dateTime';
@@ -62,6 +62,7 @@ import { conditionFromWordIf, docVariableOf, formatCondition } from '../utils/fi
 import { EMPTY_DOC_PROPERTIES, customPropFromDocx, withCustom, withVariables, type CustomProperty, type DocProperties } from '../storage/docProperties';
 import { mergeFieldOfDocx } from '../editor/extensions/mergeField';
 import { clampPageStart, DEFAULT_PAGE_NUMBERING, type PageNumbering } from '../storage/pageNumbering';
+import { pageFieldFormatOf } from '../utils/pageFieldFormat';
 import { citationStyleFromDocx, type CitationStyle } from '../utils/citationStyle';
 import { applyUniformRunFont, charStyleFonts, styleSets, FONTLESS_INLINE, dropDefaultAsianFont, smallestRunStrut, fromLine, pairAlignedFrames, sinkOffsetFrames, unnestBoxes, type OdtImportResult } from './odt';
 import { shownSymbol, symbolFieldText, symbolFontsToMarks, type SymbolRef } from '../utils/symbolFonts';
@@ -128,6 +129,7 @@ type Ctx = {
   rels: Map<string, RelInfo>;
   imageCache: Map<string, string>;
   convertedImages: ConvertedImages;
+  listCounted: Map<string, number>; // counter → how many items it has numbered
   listCounters: Map<string, Map<number, number>>; // counter (abstract) → ilvl → last number used
   listOverridden: Set<string>; // `numId:ilvl` whose w:startOverride has been applied
   // Heading level → the first w:numPr a heading of it states on itself, for chapter
@@ -435,7 +437,7 @@ export function importDocx(bytes: Uint8Array, convertedImages: ConvertedImages =
   const contentWidthCm = sectionContentWidthCm(sectPr);
   const leftMarginCm = twipToCm(sideMarginsTw(sectPr).left);
   const rightMarginCm = twipToCm(sideMarginsTw(sectPr).right);
-  const ctx: Ctx = { styles, styleNames, usedStyles: new Set(), charStyleNames, usedCharStyles: new Set(), warnings, files, rels: parseRels(files['word/_rels/document.xml.rels']), imageCache: new Map(), convertedImages, listCounters: new Map(), listOverridden: new Set(), headingNumPr: new Map(), bodyNumLevels: new Set(), usedListStyles: new Map(), contentWidthCm, leftMarginCm, rightMarginCm, ...sectionHeightsCm(sectPr), pageRtl: sectPrRtl(groups[0].sectPr ?? sectPr), sectionDir: sectionDirOnly(files, styles), furtherMarked: furtherMarked(files), mainLang: docLangs.main, hyphenate: docSetting(files, 'autoHyphenation'), mathJc: docMathJc(files), mathLims: docMathLims(files), tableStyleYields: !(compatSetting(files, 'overrideTableStyleFontSizeAndJustification') ?? wordCompatMode(files) >= 15), compatMode: wordCompatMode(files), accents: themeAccents(themeDoc), themeColors: theme, themeLineWidths: Array.from(themeDoc?.getElementsByTagNameNS(A, 'lnStyleLst')[0]?.children ?? [], (ln) => (Number(ln.getAttribute('w')) || 12700) / 12700), openBookmarks: new Map(), pointBookmarks: new Set(), openComments: new Map(), commentDefs: docxComments(files), moveNames: moveNames(body), bibSources: docxSources(files), citationStyle: docxCitationStyle(files), notes: [], noteParts: {
+  const ctx: Ctx = { styles, styleNames, usedStyles: new Set(), charStyleNames, usedCharStyles: new Set(), warnings, files, rels: parseRels(files['word/_rels/document.xml.rels']), imageCache: new Map(), convertedImages, listCounters: new Map(), listCounted: new Map(), listOverridden: new Set(), headingNumPr: new Map(), bodyNumLevels: new Set(), usedListStyles: new Map(), contentWidthCm, leftMarginCm, rightMarginCm, ...sectionHeightsCm(sectPr), pageRtl: sectPrRtl(groups[0].sectPr ?? sectPr), sectionDir: sectionDirOnly(files, styles), furtherMarked: furtherMarked(files), mainLang: docLangs.main, hyphenate: docSetting(files, 'autoHyphenation'), mathJc: docMathJc(files), mathLims: docMathLims(files), tableStyleYields: !(compatSetting(files, 'overrideTableStyleFontSizeAndJustification') ?? wordCompatMode(files) >= 15), compatMode: wordCompatMode(files), accents: themeAccents(themeDoc), themeColors: theme, themeLineWidths: Array.from(themeDoc?.getElementsByTagNameNS(A, 'lnStyleLst')[0]?.children ?? [], (ln) => (Number(ln.getAttribute('w')) || 12700) / 12700), openBookmarks: new Map(), pointBookmarks: new Set(), openComments: new Map(), commentDefs: docxComments(files), moveNames: moveNames(body), bibSources: docxSources(files), citationStyle: docxCitationStyle(files), notes: [], noteParts: {
     footnote: noteParts(files, 'footnotes', 'footnote'),
     endnote: noteParts(files, 'endnotes', 'endnote'),
   }, noteBookmarks: new Map() };
@@ -1090,7 +1092,7 @@ function convertBlocks(children: Element[], ctx: Ctx, kind: BlockKind, boldByDef
   children = mergeDropCaps(children);
   const out: Node[] = [];
   // `textTwip`: where the level's item text starts, which a further paragraph of an item lines up with.
-  const stack: { ilvl: number; numId: number; list: Node; textTwip: number | null }[] = [];
+  const stack: { ilvl: number; numId: number; list: Node; textTwip: number | null; at: number }[] = [];
   // A page break ending one paragraph moves the next block to a new page (breakBefore).
   // Only SECTION_CARRIERS hold it; any other block kind clears it (break dropped).
   let breakPending = false;
@@ -1109,7 +1111,8 @@ function convertBlocks(children: Element[], ctx: Ctx, kind: BlockKind, boldByDef
   const floatBoxes: { box: Node; at: number }[] = [];
 
   // The last ordered list `out` took, which a later one of the same numId continues.
-  type Ordered = { list: Node; numId: number };
+  // `at` is how many items its counter had numbered by then, those of cells included.
+  type Ordered = { list: Node; numId: number; at: number };
   let lastOrdered = null as Ordered | null;
   const closeTop = () => {
     const top = stack.pop()!;
@@ -1121,9 +1124,11 @@ function convertBlocks(children: Element[], ctx: Ctx, kind: BlockKind, boldByDef
       item.content!.push(top.list);
     } else {
       out.push(top.list);
-      if (top.list.type === 'orderedList') lastOrdered = { list: top.list, numId: top.numId };
+      if (top.list.type === 'orderedList') lastOrdered = { list: top.list, numId: top.numId, at: top.at };
     }
   };
+  // Whether the open lists count on from the list before by themselves (listStarts).
+  const countsOn = () => !!stack[0]?.list.attrs?.continueNumbering && !stack[0].list.content!.length;
   const flush = () => { while (stack.length) closeTop(); };
 
   for (const el of children) {
@@ -1195,6 +1200,8 @@ function convertBlocks(children: Element[], ctx: Ctx, kind: BlockKind, boldByDef
         while (stack.length && stack[stack.length - 1].ilvl > num.ilvl) closeTop();
         let top = stack[stack.length - 1];
         if (top && top.ilvl === num.ilvl && top.numId !== num.numId) { closeTop(); top = stack[stack.length - 1]; }
+        const number = nextListNumber(ctx, num.numId, num.ilvl);
+        const key = ctx.styles.counterKey(num.numId), at = ctx.listCounted.get(key)!;
         // Only the item's own level takes its w:ind; the levels opened above it to reach
         // it have no item of their own to speak for them.
         const own = listItemIndent(src, ctx);
@@ -1203,22 +1210,25 @@ function convertBlocks(children: Element[], ctx: Ctx, kind: BlockKind, boldByDef
           const list = makeListNode(ctx, num.numId, ilvl, ilvl === num.ilvl ? own : EMPTY_ITEM_INDENT, stack[stack.length - 1]?.textTwip);
           // Opened by a deeper paragraph, the first level has no item of its own yet; it
           // continues the list before it where that one ends on the numId's count.
-          const count = ctx.listCounters.get(ctx.styles.counterKey(num.numId))?.get(0);
+          const count = ctx.listCounters.get(key)?.get(ilvl);
           const prev = lastOrdered as Ordered | null;
-          if (ilvl === 0 && num.ilvl > 0 && list.type === 'orderedList' && count != null && prev && ctx.styles.sameList(prev.numId, num.numId)
+          if (ilvl === 0 && num.ilvl > 0 && list.type === 'orderedList' && count != null && prev && prev.at === at - 1 && ctx.styles.sameList(prev.numId, num.numId)
             && listStart(prev.list.attrs?.start, ctx.styles.level(prev.numId, 0).start ?? 1) + labelledItems(prev.list) - 1 === count) {
             list.attrs = { ...(list.attrs ?? {}), start: count + 1, continueNumbering: true };
+          } else if (ilvl < num.ilvl && list.type === 'orderedList' && count != null && count !== (ctx.styles.level(num.numId, ilvl).start ?? 1) && !countsOn()) {
+            // Counted in another cell or box: it shows the number that level stands at.
+            list.attrs = { ...(list.attrs ?? {}), start: count };
           }
-          stack.push({ ilvl, numId: num.numId, list,
+          stack.push({ ilvl, numId: num.numId, list, at,
             textTwip: (ilvl === num.ilvl ? own.left : null) ?? ctx.styles.level(num.numId, ilvl).leftTwip ?? null });
           if (ilvl === num.ilvl) break;
         }
         const targetList = stack[stack.length - 1].list;
-        const number = nextListNumber(ctx, num.numId, num.ilvl);
+        stack[0].at = at;
         // A non-list paragraph splits one Word list into separate nodes here; carry the
         // running count onto a fresh ordered node so numbering continues, not restarts at 1.
         // A level opened under an item without a label counts on by itself (listStarts).
-        const underLabelless = stack.length > 1 && stack[stack.length - 2].list.content!.length === 0;
+        const underLabelless = stack.length > 1 && stack[stack.length - 2].list.content!.length === 0 && countsOn();
         const levelStart = ctx.styles.level(num.numId, num.ilvl).start ?? 1;
         if (targetList.type === 'orderedList' && targetList.content!.length === 0 && number !== levelStart && !underLabelless) {
           targetList.attrs = { ...(targetList.attrs ?? {}), start: number };
@@ -1336,14 +1346,19 @@ function convertBlocks(children: Element[], ctx: Ctx, kind: BlockKind, boldByDef
 // restarts the shared count where that numId first numbers the level.
 function nextListNumber(ctx: Ctx, numId: number, ilvl: number): number {
   const key = ctx.styles.counterKey(numId);
+  ctx.listCounted.set(key, (ctx.listCounted.get(key) ?? 0) + 1);
   let per = ctx.listCounters.get(key);
   if (!per) { per = new Map(); ctx.listCounters.set(key, per); }
-  const cur = per.get(ilvl);
-  const restart = ctx.styles.startOverride(numId, ilvl);
-  const first = !ctx.listOverridden.has(`${numId}:${ilvl}`);
-  ctx.listOverridden.add(`${numId}:${ilvl}`);
-  const n = restart != null && first ? restart : cur == null ? (ctx.styles.level(numId, ilvl).start ?? 1) : cur + 1;
-  per.set(ilvl, n);
+  const count = (l: number, step: number) => {
+    const cur = per.get(l), restart = ctx.styles.startOverride(numId, l);
+    const first = !ctx.listOverridden.has(`${numId}:${l}`);
+    ctx.listOverridden.add(`${numId}:${l}`);
+    per.set(l, restart != null && first ? restart : cur == null ? (ctx.styles.level(numId, l).start ?? 1) : cur + step);
+  };
+  // A level above that no item has yet stands at its start, and the next item there counts on.
+  for (let l = 0; l < ilvl; l++) count(l, 0);
+  count(ilvl, 1);
+  const n = per.get(ilvl)!;
   for (const l of Array.from(per.keys())) if (l > ilvl) per.delete(l);
   return n;
 }
@@ -1504,7 +1519,7 @@ function makeListNode(ctx: Ctx, numId: number, ilvl: number, own: ItemIndent = E
       const key = orderedTypeFromFormat(wordFmtChar(def.legal ? 'decimal' : def.numFmt), lvlSuffix(def.lvlText));
       const holder = /%\d/.exec(def.lvlText ?? '');
       if (holder && placeholders === 1) {
-        Object.assign(attrs, chainTopAttrs(key, def.lvlText!.slice(0, holder.index), def.lvlText!.slice(holder.index + 2), !!ctx.styles.level(numId, 1).legal));
+        Object.assign(attrs, chainTopAttrs(key, def.lvlText!.slice(0, holder.index), def.lvlText!.slice(holder.index + 2)));
       }
     } else if (placeholders <= 1) {
       const key = orderedTypeFromFormat(wordFmtChar(def.legal ? 'decimal' : def.numFmt), lvlSuffix(def.lvlText));
@@ -1520,6 +1535,8 @@ function makeListNode(ctx: Ctx, numId: number, ilvl: number, own: ItemIndent = E
       const shown = lvlChain(def, ilvl);
       if (shown && !(inChain && shown === chainOf(1, ilvl + 1))) attrs.numChain = shown;
     }
+    const chainFormat = lvlChainFormat(ctx, numId, ilvl);
+    if (chainFormat) attrs.chainFormat = chainFormat;
     if (def.start != null && def.start !== 1 && (fixed == null || chainBelow)) attrs.start = def.start;
   }
   const ownLeft = own.left ?? def.leftTwip;
@@ -1551,6 +1568,11 @@ function makeListNode(ctx: Ctx, numId: number, ilvl: number, own: ItemIndent = E
 
 // The levels a level's label shows, as `numChain` has them; null for one without a number.
 const lvlChain = (def: { lvlText?: string }, ilvl: number): string | null => ownChain(chainOfFormat(def.lvlText, true), ilvl + 1);
+// What the labels of the numbering show of a level where not digits (chainFormatFrom).
+const lvlChainFormat = (ctx: Ctx, numId: number, ilvl: number) => ctx.styles.level(numId, ilvl).legal ? null : chainFormatFrom((l) => {
+  const def = ctx.styles.level(numId, l - 1);
+  return { format: def.numFmt && !/^(bullet|none)$/.test(def.numFmt) ? wordFmtChar(def.numFmt) : null, shown: lvlChain(def, l - 1), legal: !!def.legal };
+}, ilvl + 1);
 const placesOf = (def: { lvlText?: string }): number => (def.lvlText?.match(/%\d/g) ?? []).length;
 
 // Whether a chain opened by the list on top reaches the level: each one between shows its
@@ -2166,14 +2188,17 @@ function listStyleFromDocx(name: string, ctx: Ctx, numId: number, builtin?: bool
       const shown = l ? lvlChain(def, l) : null;
       if (shown && shown !== chainOf(1, l + 1)) level.numChain = shown;
       if (after != null) Object.assign(level, numAffixAttrs(placesOf(def) > 1 || (multilevel && !shown) ? 'decimal' : key, before, after));
+      if (!l && placesOf(def) < 2 && !def.legal && wordFmtChar(def.numFmt) !== '1' && key !== 'multilevel') level.chainTop = key;
       if (def.start != null && def.start !== 1) level.startAt = def.start;
     }
+    const chainFormat = level.kind === 'number' ? lvlChainFormat(ctx, numId, l) : null;
+    if (chainFormat) level.chainFormat = chainFormat;
     levels.push(level);
   }
   const style: ListStyle = { name, levels };
   if (builtin) style.builtin = true;
   if (multilevel) style.multilevel = true;
-  else for (const level of levels) delete level.numChain;
+  else for (const level of levels) { delete level.numChain; delete level.chainTop; }
   return style;
 }
 
@@ -3596,8 +3621,11 @@ function liveField(instr: string, ctx: Ctx, marks: Mark[] = [], cached = ''): No
 // The atom carries the field run's marks so its digits render in the run's font/size.
 function zoneField(instr: string, marks: Mark[] = [], cached = '', ctx?: Ctx): Node | null {
   const withMarks = (n: Node): Node => (marks.length ? { ...n, marks } : n);
-  if (/\bNUMPAGES\b/.test(instr)) return withMarks({ type: 'pageCount' });
-  if (/\bPAGE\b/.test(instr)) return withMarks({ type: 'pageNumber' });
+  const page = /\b(NUM)?PAGES?\b/.exec(instr);
+  if (page && (page[0] === 'PAGE' || page[1])) {
+    const format = pageFieldFormatOf(instr);
+    return withMarks({ type: page[1] ? 'pageCount' : 'pageNumber', ...(format ? { attrs: { format } } : {}) });
+  }
   const ref = /\bSTYLEREF\s+(?:"([^"]*)"|([^\\"]+?)(?=\s*(?:\\|$)))/i.exec(instr);
   const name = ref ? ref[1] ?? ref[2] : '';
   const level = /^\d$/.test(name) ? Number(name) : (ctx && name ? styleRefLevel(name, ctx) : undefined)
@@ -6837,7 +6865,7 @@ function convertHfPart(relId: string | null, ctx: Ctx, sect: Element | null): Hf
   const zoneCtx: Ctx = {
     ...ctx, zone: true, footer: root.localName === 'ftr', footerTop: root.localName === 'ftr' ? new Set() : undefined, rels: parseRels(ctx.files[path.replace(/^word\/(.*)$/, 'word/_rels/$1.rels')]),
     openBookmarks: new Map(), pointBookmarks: new Set(), openComments: new Map(), commentDefs: new Map(), moveNames: moveNames(root),
-    listCounters: new Map(), listOverridden: new Set(),
+    listCounters: new Map(), listCounted: new Map(), listOverridden: new Set(),
     contentWidthCm: sectionContentWidthCm(sect), leftMarginCm: twipToCm(intAttr(fc(sect, 'pgMar'), W, 'left') ?? 1440), rightMarginCm: twipToCm(intAttr(fc(sect, 'pgMar'), W, 'right') ?? 1440),
     ...sectionHeightsCm(sect),
   };

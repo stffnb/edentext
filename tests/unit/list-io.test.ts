@@ -15,6 +15,7 @@ import { builtinStyleSheet } from '../../src/lib/styles/styleSheet';
 import { Editor, getSchema } from '@tiptap/core';
 import { extensions } from '../../src/lib/editor/extensions';
 import { listNumberAt } from '../../src/lib/editor/extensions/listStyle';
+import { rtfDocument } from '../../src/lib/export/rtf';
 import { headingNumbers } from '../../src/lib/editor/extensions/outline';
 
 type N = any;
@@ -223,6 +224,8 @@ describe('a multilevel list\'s label text', () => {
   it.each<[string, string, string, string, string[], string?]>([
     ['Article I. over 1.1', items, lvl(0, 'upperRoman', 'Article %1.'), '<w:isLgl/>', ['Article I.', '1.1.', '1.2.', 'Article II.', '2.1.']],
     ['the same in a cell', cell(items), lvl(0, 'upperRoman', 'Article %1.'), '<w:isLgl/>', ['Article I.', '1.1.', '1.2.', 'Article II.', '2.1.']],
+    ['I. over I.1', items, lvl(0, 'upperRoman', '%1.'), '', ['I.', 'I.1', 'I.2', 'II.', 'II.1'], '%1.%2'],
+    ['a. over three levels in a cell', cell(items + at('deep', 2)), lvl(0, 'lowerLetter', '%1.') + lvl(2, 'lowerRoman', '%1.%2.%3.'), '', ['a.', 'a.1.', 'a.2.', 'b.', 'b.1.', 'b.1.i.']],
     ['§ 1 over 1.1', items, lvl(0, 'decimal', '§ %1.'), '', ['§ 1.', '1.1.', '1.2.', '§ 2.', '2.1.']],
     ['1 over 1.1, no period', items, lvl(0, 'decimal', '%1'), '', ['1', '1.1', '1.2', '2', '2.1'], '%1.%2'],
     ['the same in a cell', cell(items), lvl(0, 'decimal', '%1.'), '', ['1.', '(1.1)', '(1.2)', '2.', '(2.1)'], '(%1.%2)'],
@@ -796,5 +799,46 @@ describe('the levels a label names', () => {
         expect(labels(d).join(' ')).toBe(all.join(' '));
       }
     }
+  });
+});
+
+// A chain counts on through cells and the text around them. A level no item has yet stands
+// at its start, and its first item is one more (seen in a DOCX's reference rendering).
+describe('a chain resumed at a deeper level', () => {
+  const NUMBERING = '<w:abstractNum w:abstractNumId="0"><w:multiLevelType w:val="multilevel"/>' + [0, 1, 2].map((l) =>
+    `<w:lvl w:ilvl="${l}"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="${['%1.', '%1.%2.', '%1.%2.%3.'][l]}"/><w:lvlJc w:val="left"/></w:lvl>`).join('')
+    + '</w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num>';
+  // An item is its level, | parts two cells, [ ] is a table, t a paragraph without a number.
+  const body = (code: string) => code.split(' ').map((c) => (c === '[' ? '<w:tbl><w:tr><w:tc>' : c === '|' ? '</w:tc><w:tc>' : c === ']' ? '</w:tc></w:tr></w:tbl>'
+    : c === 't' ? '<w:p><w:r><w:t>t</w:t></w:r></w:p>' : numItem('item', `<w:numPr><w:ilvl w:val="${c}"/><w:numId w:val="1"/></w:numPr>`))).join('');
+  const shown = (d: N) => {
+    const doc = getSchema(extensions).nodeFromJSON(d.content), out: string[] = [];
+    doc.descendants((n, pos) => { if (n.isTextblock && n.textContent === 'item') out.push(listNumberAt(doc, pos + 1, d.styles)!.shown); });
+    return out.join(' ');
+  };
+  it.each([
+    ['in the next cell', '0 1 [ 0 1 | 1 0 ] 1 t 1 2 t', '1 1.1 2 2.1 2.2 3 3.1 3.2 3.2.1'],
+    ['two levels down', '0 [ 1 | 1 2 ] [ 2 1 0 1 | 1 ] 0', '1 1.1 1.2 1.2.1 1.2.2 1.3 2 2.1 2.2 3'],
+    ['before any item of the level above', '1 0 1 t [ 2 | 0 ] 2', '1.1 2 2.1 2.1.1 3 3.1.1'],
+    ['nowhere, cell by cell', '[ 0 0 | 0 ] 0', '1 2 3 4'],
+  ])('%s', async (_n, code, want) => {
+    const first = imported(body(code) + '<w:p/>', { numbering: NUMBERING }) as N;
+    expect(shown(first)).toBe(want);
+    for (const [write, read] of [[buildDocx, importDocx], [buildOdt, importOdt]] as [N, N][]) {
+      let d = first;
+      for (let i = 0; i < 2; i++) {
+        d = read(await write(d.content, undefined, 'portrait', undefined, null, 'A4', d.styles));
+        expect(shown(d)).toBe(want);
+      }
+    }
+  });
+  it('gives LibreOffice the level\'s start in the list style, and RTF in its list table', async () => {
+    const d = imported(`${body('0 [ 0 | 1 0 1 ]')}<w:p/>`, { numbering: NUMBERING }) as N;
+    const xml = strFromU8(unzipSync(await buildOdt(d.content, undefined, 'portrait', undefined, null, 'A4', d.styles))['content.xml']);
+    const [, name] = /<text:list text:style-name="(ListOpen1)"><text:list-item text:start-value="2">/.exec(xml)!;
+    const level = new RegExp(`style:name="${name}".*?<text:list-level-style-number text:level="1"([^>]*)>`, 's').exec(xml)![1];
+    expect(level).toContain('text:start-value="2"');
+    const rtf = rtfDocument(getSchema(extensions).nodeFromJSON(d.content), { widthCm: 21, heightCm: 29.7, margins: { top: 2, bottom: 2, left: 2, right: 2 } }, { title: '' }, d.styles);
+    expect([...rtf.matchAll(/\\list\\listtemplateid.*?\\levelstartat(\d+)/gs)].map((m) => m[1])).toEqual(['1', '2', '2']);
   });
 });

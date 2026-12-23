@@ -1199,6 +1199,8 @@ function headerCopy(h: { html: string; left: number; width: number }): HTMLEleme
 function headerRowCopy(row: HTMLElement): string {
   const copy = row.cloneNode(true) as HTMLElement;
   for (const el of Array.from(copy.querySelectorAll('.column-resize-handle'))) el.remove();
+  // A numbered heading counts once, in the row itself.
+  for (const el of Array.from(copy.querySelectorAll<HTMLElement>('h1, h2, h3, h4, h5, h6, h7, h8, h9, h10'))) el.style.cssText += ';counter-increment:none;counter-set:none';
   for (const el of [copy, ...Array.from(copy.querySelectorAll<HTMLElement>('.selectedCell, .ProseMirror-selectednode'))]) {
     el.classList.remove('selectedCell', 'ProseMirror-selectednode');
     if (!el.classList.length) el.removeAttribute('class');

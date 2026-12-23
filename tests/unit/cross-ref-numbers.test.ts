@@ -10,6 +10,7 @@ import Paragraph from '@tiptap/extension-paragraph';
 import Text from '@tiptap/extension-text';
 import Heading from '@tiptap/extension-heading';
 import ListItem from '@tiptap/extension-list-item';
+import { extensions } from '../../src/lib/editor/extensions';
 import { OrderedList } from '../../src/lib/editor/extensions/orderedList';
 import { BulletList } from '../../src/lib/editor/extensions/bulletList';
 import { headingNumbers } from '../../src/lib/editor/extensions/outline';
@@ -65,7 +66,19 @@ describe('heading numbers', () => {
     expect(headingNumbers(doc, numbering({ format: 'none' })).size).toBe(0);
   });
 
-  it('skips a heading inside a list item, which neither product numbers', () => {
+  it('counts a heading in a table cell on, as DOCX and ODT files do', () => {
+    const text = (t: string) => [{ type: 'text', text: t }];
+    const head = (level: number, t: string) => ({ type: 'heading', attrs: { level }, content: text(t) });
+    const cell = (level: number, t: string) => ({ type: 'tableCell', content: [head(level, t)] });
+    const nested = getSchema(extensions).nodeFromJSON({ type: 'doc', content: [
+      head(1, 'One'), head(2, 'One A'),
+      { type: 'table', content: [{ type: 'tableRow', content: [cell(1, 'In a cell'), cell(2, 'Beside it')] }] },
+      head(2, 'Below'),
+    ] });
+    expect(numbersOf(nested, numbering({}, { displayLevels: 2 })).map((n) => n[1])).toEqual(['1', '1.1', '2', '2.1', '2.2']);
+  });
+
+  it('skips a heading inside a list item, which shows the list\'s number', () => {
     const nested = schema.nodes.doc.create(null, [
       h(1, 'One'),
       schema.nodes.orderedList.create(null, [item(h(1, 'In a list'))]),

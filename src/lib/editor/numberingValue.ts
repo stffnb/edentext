@@ -48,7 +48,7 @@ function shownAt(state: EditorState, sheet?: StyleSheet) {
   if (!at) return null;
   const style = sheet?.list[listStyleNameAt(state) ?? ''] ?? null;
   const own = effectiveListLevel(at.node.attrs, true, style, at.depth0 + 1);
-  const type = chainTopKey(at.node.attrs) ?? own.listStyleType;
+  const type = own.chainTop ?? own.listStyleType;
   return { ...at, own, type, styled: !!style && !at.node.attrs.listStyleType, fixed: type === NO_NUMBER };
 }
 

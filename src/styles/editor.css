@@ -1772,7 +1772,8 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
    every attr-less member of its chain with data-eff-list-style="multilevel", and gives each
    level it shows a counter of its own, opened on the first item so it ends with the list. An item that counts nothing (above) wins. */
 .paper .tiptap [data-level-counter] > li {
-  counter-increment: var(--level-counter);
+  /* list-item by name: WebKit drops the implied one when a list becomes part of a chain. */
+  counter-increment: list-item var(--level-counter);
 }
 .paper .tiptap [data-level-counter] > li:first-of-type {
   counter-reset: var(--level-counter) var(--level-from);

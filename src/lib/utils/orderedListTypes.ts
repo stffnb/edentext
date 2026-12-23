@@ -170,19 +170,34 @@ export function chainParts<T>(chain: string, at: (level: number) => T | null | u
 }
 
 // The numbering a multilevel list's own level shows where that counts in no digits
-// ("Article I." over "1.1."), as the `chainTop` attr; the levels below stay digits.
+// ("Article I." over "1.1."), as the `chainTop` attr; labels below take `chainFormat`.
 export function chainTopKey(attrs: Record<string, unknown> | null | undefined): OrderedListType | null {
   return attrs?.listStyleType === 'multilevel' && typeof attrs.chainTop === 'string' && attrs.chainTop !== 'multilevel' && BY_KEY.has(attrs.chainTop)
     ? attrs.chainTop as OrderedListType : null;
 }
 
-// That attr with the label text around the number, read from the level's label. `legal` says
-// the level below shows its chain in digits, which only then hides another format up here;
-// without it the level reads as the chain's first digit.
-export function chainTopAttrs(key: OrderedListType, prefix: string, suffix: string, legal: boolean): Record<string, string> {
+// That attr with the label text around the number, read from the level's label.
+export function chainTopAttrs(key: OrderedListType, prefix: string, suffix: string): Record<string, string> {
   if (orderedTypeDef(key).numFormat === '1') return numAffixAttrs(DEFAULT_ORDERED_TYPE, prefix, suffix);
-  return legal ? { chainTop: key, ...numAffixAttrs(key, prefix, suffix) } : {};
+  return { chainTop: key, ...numAffixAttrs(key, prefix, suffix) };
 }
+
+// What a level's number counts in within a chain's labels, its own and those below ("A.1"),
+// as the `chainFormat` attr; null is digits, as where a file's labels ask for them (w:isLgl).
+// `at` gives a level (1-based) of the file: its format, the levels its label shows and that flag.
+export type ChainSource = { format: string | null; shown: string | null; legal: boolean };
+export function chainFormatFrom(at: (level: number) => ChainSource | null, level: number): OrderedListType | null {
+  const format = knownNumFormat(at(level)?.format ?? null);
+  if (!format || format === '1') return null;
+  for (let l = level; l <= 10; l++) {
+    const label = at(l), shown = chainLevels(label?.shown ?? '');
+    if (shown.length > 1 && shown.includes(level)) return label!.legal ? null : orderedTypeFromFormat(format, '.');
+  }
+  return null;
+}
+export const chainFormatKey = (v: unknown): OrderedListType | null =>
+  (typeof v === 'string' && v !== 'multilevel' && v !== NO_NUMBER && BY_KEY.has(v) ? v as OrderedListType : null);
+export const chainNumFormat = (key: OrderedListType | null | undefined): Exclude<OrderedTypeDef['numFormat'], ''> => (key && orderedTypeDef(key).numFormat) || '1';
 
 // The label a list shows around its number: its own affixes, else the type's suffix.
 export function numAffixes(attrs: { numPrefix?: unknown; numSuffix?: unknown } | null | undefined, def: OrderedTypeDef): { prefix: string; suffix: string } {

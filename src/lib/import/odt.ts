@@ -38,7 +38,7 @@ import {
   TABLE_REGIONS, builtinTableStyles, parseTableLook, resolveTableCell, tableLookAttr,
   type TableLook, type TableRegion,
 } from '../styles/tableStyles';
-import { chainLevels, chainOf, chainOfFormat, chainTopAttrs, ownChain, knownNumFormat, listStart, NO_NUMBER, numAffixAttrs, odfFixedLabel, odfNumFormatOf, orderedTypeFromFormat, orderedTypeAttrAt, childCycle, ROOT_ORDERED_CYCLE, type OrderedCycle, type OrderedListType } from '../utils/orderedListTypes';
+import { chainFormatFrom, chainLevels, chainOf, chainOfFormat, chainTopAttrs, ownChain, knownNumFormat, listStart, NO_NUMBER, numAffixAttrs, odfFixedLabel, odfNumFormatOf, orderedTypeFromFormat, orderedTypeAttrAt, childCycle, ROOT_ORDERED_CYCLE, type OrderedCycle, type OrderedListType } from '../utils/orderedListTypes';
 import { bulletCharAttr, bulletCharFromOdf } from '../utils/bulletListTypes';
 import { pictureBulletAttr, type PictureBullet } from '../utils/pictureBullet';
 import { docxPicture, matchFormat, toDateValue, type Token } from '../utils/dateTime';
@@ -70,6 +70,7 @@ import { conditionKnown, normalCondition } from '../editor/extensions/userFields
 import { EMPTY_DOC_PROPERTIES, customPropFromOdf, withCustom, withVariables, type DocProperties } from '../storage/docProperties';
 import { mergeFieldOfOdf } from '../editor/extensions/mergeField';
 import { clampPageStart, type PageNumbering } from '../storage/pageNumbering';
+import { asPageFieldFormat } from '../utils/pageFieldFormat';
 import { newCommentId } from '../editor/extensions/comment';
 import { seqCategoryFromName, seqOwnName } from '../editor/extensions/caption';
 import { isCrossRefFormat } from '../editor/extensions/crossReference';
@@ -2929,6 +2930,13 @@ function shownChain(def: Element, level: number): string {
   return ownChain(chainOfFormat(def.getAttributeNS(NS.loext, 'num-list-format')), level) ?? chainOf(Math.max(1, level - count + 1), level);
 }
 
+// What the labels of a list style show of a level where not digits (chainFormatFrom).
+const levelChainFormat = (listStyle: Element | null, level: number) => chainFormatFrom((l) => {
+  const def = listLevelDef(listStyle, l);
+  if (def?.localName !== 'list-level-style-number') return null;
+  return { format: odfNumFormatOf(def), shown: noNumberLabel(def) == null ? shownChain(def, l) : null, legal: def.getAttributeNS(NS.loext, 'is-legal') === 'true' };
+}, level);
+
 // The levels' definitions → the chapter-numbering definition, level 1 first. A level the
 // file leaves out is unnumbered, which is how both products switch one off.
 function outlineFromOdf(levels: (Element | null)[], ctx: Ctx): OutlineNumbering | null {
@@ -3031,16 +3039,20 @@ function listStyleFromOdf(name: string, el: Element, builtin?: boolean, resolver
     }
     const sv = level.kind === 'number' ? parseInt(def.getAttributeNS(NS.text, 'start-value') ?? '', 10) : NaN;
     if (Number.isFinite(sv) && sv >= 0 && sv !== 1) level.startAt = sv;
+    const chainFormat = level.kind === 'number' ? levelChainFormat(el, d) : null;
+    if (chainFormat) level.chainFormat = chainFormat;
     levels.push(level);
   }
-  // A chain shows digits at every level, so its label text is held against theirs.
+  // A chain's label text is held against a digit level's, its top's against its own.
   if (multilevel) levels.forEach((level, i) => {
     if (level.kind !== 'number' || level.numType === NO_NUMBER) return;
     const def = listLevelDef(el, i + 1)!, shown = shownChain(def, i + 1);
     if (shown !== chainOf(1, i + 1)) level.numChain = shown;
     if (i && chainLevels(shown).length < 2) return;
+    const top = i || chainLevels(shown).length > 1 || knownNumFormat(odfNumFormatOf(def)) === '1' ? undefined : level.numType;
+    if (top) level.chainTop = top;
     delete level.numSuffix;
-    Object.assign(level, affixes(def, 'decimal'));
+    Object.assign(level, affixes(def, top ?? 'decimal'));
   });
   const style: ListStyle = { name, levels };
   if (builtin) style.builtin = true;
@@ -4193,7 +4205,8 @@ function convertInline(root: Element, ctx: Ctx, baseProps: PropMap, defaults: Bl
             // carries the run's marks so its digits render in the run's font/size.
             if (e.localName === 'page-count'
               || (e.localName === 'page-number' && (ctx.zone || (e.getAttributeNS(NS.text, 'select-page') ?? 'current') === 'current'))) {
-              const field: Node = { type: e.localName === 'page-count' ? 'pageCount' : 'pageNumber' };
+              const format = asPageFieldFormat(e.getAttributeNS(NS.style, 'num-format'));
+              const field: Node = { type: e.localName === 'page-count' ? 'pageCount' : 'pageNumber', ...(format ? { attrs: { format } } : {}) };
               const marks = marksFor(props, ctx.resolver, defaults);
               if (marks.length) field.marks = marks;
               out.push(field);
@@ -4880,8 +4893,8 @@ function convertList(el: Element, ctx: Ctx, inheritedStyleName: string | null, d
       : el.getAttributeNS(NS.text, 'continue-numbering') === 'true' ? ctx.listEnds.get(`style:${styleName}`) : undefined;
     if (start == null && prev != null) { start = prev + 1; continued = true; }
     const last = restartAt[restartAt.length - 1];
-    const end = last ? last.start + labelledItems({ type: 'orderedList', content: items.slice(last.at) }) - 1
-      : (start ?? levelStart) + labelledItems({ type: 'orderedList', content: items }) - 1;
+    const end = last ? last.start + labelledItems({ type: 'orderedList', attrs: { continueNumbering: true }, content: items.slice(last.at) }) - 1
+      : (start ?? levelStart) + labelledItems({ type: 'orderedList', attrs: { continueNumbering: continued }, content: items }) - 1;
     ctx.listEnds.set(`style:${styleName}`, end);
     const id = el.getAttribute('xml:id');
     if (id) ctx.listEnds.set(`id:${id}`, end);
@@ -4926,8 +4939,7 @@ function convertList(el: Element, ctx: Ctx, inheritedStyleName: string | null, d
     if (!named && fixed != null) {
       chain = { chainTop: NO_NUMBER };
     } else if (!named) {
-      chain = chainTopAttrs(orderedTypeFromFormat(odfNumFormatOf(levelDef!), suffix), levelDef!.getAttributeNS(NS.style, 'num-prefix') ?? '', suffix,
-        listLevelDef(ctx.resolver.listStyle(styleName), 2)?.getAttributeNS(NS.loext, 'is-legal') === 'true');
+      chain = chainTopAttrs(orderedTypeFromFormat(odfNumFormatOf(levelDef!), suffix), levelDef!.getAttributeNS(NS.style, 'num-prefix') ?? '', suffix);
     }
   } else if (displayLevels > 1) {
     listStyleType = null; // chain member — the multilevel top carries the attr
@@ -4952,7 +4964,8 @@ function convertList(el: Element, ctx: Ctx, inheritedStyleName: string | null, d
     }
   } else {
     if (listStyleType) attrs.listStyleType = listStyleType;
-    Object.assign(attrs, chain);
+    const chainFormat = levelChainFormat(ctx.resolver.listStyle(styleName), depth);
+    Object.assign(attrs, chain, chainFormat ? { chainFormat } : {});
     if (indent != null) attrs.indent = indent;
     if (listLevelRightAligned(levelDef)) attrs.markerAlign = 'right';
     Object.assign(attrs, listLevelLabel(levelDef, depth), listLevelMarker(levelDef, ctx.resolver));
