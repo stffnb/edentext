@@ -33,6 +33,12 @@ export function printedPageNumber(
   return page - 1 + (starts[0] ?? 1);
 }
 
+// The section in force at a page's top, whose zones, margins and number the page shows: one
+// opening below another's text (`shared`: section indices) takes over on the next page.
+export function sectionAtTop(page: number, starts: number[], shared: number[]): number {
+  return starts.reduce((at, start, k) => (start < page || (start === page && !shared.includes(k + 1)) ? k + 1 : at), 0);
+}
+
 // Mirrored margins and the left-page header follow the page *number*, not the sheet:
 // probed, LibreOffice calls a page left when its number is even, so a document that
 // restarts numbering on the wrong parity really does show two left pages in a row.

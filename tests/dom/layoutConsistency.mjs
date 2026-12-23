@@ -154,6 +154,27 @@ const DOCS = {
     },
     scope: 'top',
   }),
+  // A section with zones, margins and a number of its own opening near a page's foot, and one
+  // below it on the next: edits move their start on to the next page and back.
+  midPageZones: () => ({
+    doc: {
+      type: 'doc',
+      content: [
+        ...Array.from({ length: 36 }, (_, i) => para(`A${i + 1}`)),
+        ...Array.from({ length: 60 }, (_, i) => para(`B${i + 1} ${'words '.repeat(i ? 1 : 60)}`, i ? {} : { sectionBreak: true })),
+        ...Array.from({ length: 60 }, (_, i) => para(`C${i + 1}`, i ? {} : { sectionBreak: true })),
+      ],
+    },
+    store: {
+      'edentext-header': JSON.stringify(zone([text('One '), field])),
+      'edentext-hf-sections': JSON.stringify([
+        { header: zone([text('Two '), field], [text('second')], [text('third')], [text('fourth')]), headerFirst: zone([text('Title '), field]),
+          differentFirstPage: true, pageNumberStart: 10, margins: { top: 3, bottom: 3, left: 2, right: 2 } },
+        { header: zone([text('Three '), field]) },
+      ]),
+    },
+    scope: 'top',
+  }),
   notes: () => ({
     doc: {
       type: 'doc',
@@ -779,6 +800,13 @@ export async function layoutConsistency(browser, port, check, pageErrors) {
       };
       const [va, vb] = [await vector(tab), await vector(fresh)];
       check(va === vb, `after the same edits the vector PDF's page is the one the document opened afresh makes (${va.length} and ${vb.length} chars)`);
+    }
+    // A page's header is its first section's; one opening below takes over on the next page.
+    if (want('midPageZones')) {
+      const { doc, store } = DOCS.midPageZones();
+      await open(tab, doc, store, 100);
+      const heads = await tab.evaluate(() => [...document.querySelectorAll('.hf-layer .hf-header')].map((z) => z.innerText.trim().split(/\n+/)[0]));
+      check(heads.join() === 'One 1,Two 11,Three 12,Three 13', `a section opening mid-page shows its header and number from the next page (${heads.join()})`);
     }
     // What each section shows where the first one's border and line numbers are not its own:
     // absolute, as the comparison above would pass two tabs both wrong.
