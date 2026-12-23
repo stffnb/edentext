@@ -36,6 +36,7 @@ import type { PageDecor } from '../storage/pageDecor';
 import { NUMBERS_CSS, placeLineNumbers, takeNeighbourLooks } from './printNumbers';
 import { NOTES_CSS, numberNotes, placeNotes } from './printNotes';
 import { DECOR_CSS, decorBox, zonePlace, type PageLook } from './printDecor';
+import { placeTabs } from './printTabs';
 import { drawZones, fieldBoxes, loadArt, zoneSvg, type DrawnZone, type ZoneSection } from './printZones';
 import { BOX_SPOT, dropBoxSpots, placeFrames, PLACES_CSS, sectionEndPages } from './printPlaces';
 import { BAR_STRIP_CM, commentListHtml, esc, markReviewBlocks, printedComments, reviewPrintCss, type CommentLabels, type PrintedComment } from './reviewPrint';
@@ -1583,6 +1584,7 @@ async function printHtml(opts: PrintPdfOptions): Promise<{ html: string; title: 
   host.innerHTML = buildBodyHtml(o.json, styleSheet(), true);
   drawnShapes(host);
   takeNeighbourLooks(host);
+  placeTabs(host);
   const placed = placeFrames(host);
   const numbered = placeLineNumbers(host);
   const sections = [null, ...(o.sections ?? [])].map((_, i) => zoneSection(o, i));

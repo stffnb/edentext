@@ -22,8 +22,7 @@ export const textOf = (nodes: Text[]) => nodes.map((n) => n.data).join('');
 
 /** The editor's paragraphs with their copies on the print page, which lacks the ones a view
  *  hides: by order where both have as many, else by their text. */
-export function pairBlocks(live: El, host: El): Map<El, El | undefined> {
-  const blocks = numberedBlocks(live), copies = numberedBlocks(host);
+export function pairTexts(blocks: El[], copies: El[]): Map<El, El | undefined> {
   if (blocks.length === copies.length) return new Map(blocks.map((b, i) => [b, copies[i]]));
   const texts = copies.map((c) => textOf(textNodes(c)));
   let from = 0;
@@ -33,6 +32,7 @@ export function pairBlocks(live: El, host: El): Map<El, El | undefined> {
     return [b, copies[c]];
   }));
 }
+export const pairBlocks = (live: El, host: El): Map<El, El | undefined> => pairTexts(numberedBlocks(live), numberedBlocks(host));
 
 const BLOCKS = 'p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10';
 const JOINS = ['data-pjoin-prev', 'data-pjoin-next'], SPACES = ['pm-ctx-before', 'pm-ctx-after'];
