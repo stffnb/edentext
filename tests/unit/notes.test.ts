@@ -16,6 +16,7 @@ import { buildDocx } from '../../src/lib/export/docx';
 import { importDocx } from '../../src/lib/import/docx';
 import { buildOdt } from '../../src/lib/export/odt';
 import { importOdt } from '../../src/lib/import/odt';
+import { insertableBlocks } from '../../src/lib/utils/insertDocument';
 import { builtinStyleSheet } from '../../src/lib/styles/styleSheet';
 
 const REF = (id: string, kind: 'footnote' | 'endnote', chapter = 0, section = 0, custom: string | null = null): NoteRefInfo =>
@@ -270,6 +271,74 @@ describe('the notes sync after typing', () => {
       setRecordChanges(false);
     }
   });
+
+  // Every DOCX counts its notes from the same id, so two files share them.
+  for (const kind of ['footnote', 'endnote']) {
+    const file = async (tag: string) => {
+      const mark = (n: number) => ({ type: 'noteRef', attrs: { id: `x${n}`, kind } });
+      const content = [
+        ...[0, 1].map((n) => ({ type: 'paragraph', content: [{ type: 'text', text: `${tag} body${n}` }, mark(n), { type: 'text', text: ' end' }] })),
+        { type: 'noteSection', content: [0, 1].map((n) => ({ type: 'note', attrs: { id: `x${n}`, kind }, content: [{ type: 'text', text: `${tag} note${n}` }] })) },
+      ];
+      return new Editor({ element: document.createElement('div'), extensions, content: importDocx(await buildDocx({ type: 'doc', content } as never)).content as never });
+    };
+    // Each anchor by the body text it stands in, with the text of the notes of its id.
+    const pairs = (editor: Editor) => {
+      const out: string[] = [];
+      editor.state.doc.descendants((n, _pos, parent) => {
+        if (n.type.name !== 'noteRef') return;
+        const own: string[] = [];
+        editor.state.doc.descendants((m) => { if (m.type.name === 'note' && m.attrs.id === n.attrs.id) own.push(m.textContent); });
+        out.push(`${parent!.textContent.slice(0, 7)}=${own.join('+')}`);
+      });
+      return out;
+    };
+    const A = ['A body0=A note0', 'A body1=A note1'], B = ['B body0=B note0', 'B body1=B note1'];
+
+    it(`a pasted ${kind} brings its own text once, whatever ids the document holds`, async () => {
+      const [a, b] = [await file('A'), await file('B')];
+      const all = clip(a, 0, a.state.doc.content.size);
+      const bodyEnd = (e: Editor) => e.state.doc.content.size - e.state.doc.lastChild!.nodeSize - 1;
+      for (const [target, at, want] of [[b, 1, [...A, ...B]], [b, bodyEnd(b), [...B, ...A]], [a, 1, [...A, ...A]], [a, bodyEnd(a), [...A, ...A]]] as const) {
+        const before = target.getJSON();
+        paste(target, at, all);
+        expect(pairs(target)).toEqual(want);
+        expect(notes(target).notes).toHaveLength(4);
+        target.commands.undo();
+        expect(target.getJSON()).toEqual(before);
+      }
+      // One anchor alone, and the whole document replaced.
+      paste(b, 1, clip(a, 2, 14));
+      expect(notes(b).notes).toEqual(['A note0', 'B note0', 'B note1']);
+      b.commands.undo();
+      b.commands.selectAll();
+      b.view.pasteHTML(all.html, new Event('paste') as ClipboardEvent);
+      expect(pairs(b)).toEqual(A);
+      expect(notes(b).notes).toHaveLength(2);
+      a.destroy();
+      b.destroy();
+    });
+
+    it(`the text of two ${kind}s pasted into the body is body text`, async () => {
+      const a = await file('A');
+      const size = a.state.doc.content.size;
+      const text = clip(a, size - a.state.doc.lastChild!.nodeSize + 4, size - 3);
+      paste(a, 1, text);
+      expect(pairs(a).map((p) => p.split('=')[1])).toEqual(['A note0', 'A note1']);
+      expect(notes(a).notes).toEqual(['A note0', 'A note1']);
+      expect([a.state.doc.child(0), a.state.doc.child(1)].map((n) => n.textContent)).toEqual(['note0', 'A noteA body0 end']);
+      a.destroy();
+    });
+
+    it(`text from a file brings its ${kind}s`, async () => {
+      const [a, b] = [await file('A'), await file('B')];
+      b.commands.insertContentAt(0, insertableBlocks(a.getJSON().content as never, null) as never);
+      expect(pairs(b)).toEqual([...A, ...B]);
+      expect(notes(b).notes).toHaveLength(4);
+      a.destroy();
+      b.destroy();
+    });
+  }
 
   it('a copy pasted beside its original clones the note under an id of its own', () => {
     const editor = notesDoc('footnote');
