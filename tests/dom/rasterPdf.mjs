@@ -399,6 +399,94 @@ export async function checkVectorFrames({ page: tab, check }) {
     `the vector PDF places each wrapped, free and grouped frame and each box in the line as the page does (${JSON.stringify(got)})`);
 }
 
+// Text on both sides of a frame (wrapBothSides.ts): both sides hold words, none lies under the
+// frame, typing round a gap lands where the caret is and is one undo step that gives the document
+// back, and the vector PDF's print page sets the page's lines.
+export async function checkTextBothSides({ page: tab, check, mod }) {
+  const rest = () => settle(tab, true, 30_000, 500);
+  const json = () => tab.evaluate(() => JSON.stringify(document.querySelector('.tiptap').editor.getJSON()));
+  const fill = (docx) => tab.evaluate((docx) => {
+    const paper = document.querySelector('.paper');
+    paper.toggleAttribute('data-justify-shrink', docx);
+    const text = (s, size = docx ? '10pt' : null) => ({ type: 'text', text: s, ...(size ? { marks: [{ type: 'textStyle', attrs: { fontSize: size } }] } : {}) });
+    const box = { type: 'textBox', attrs: { width: 160, height: 90, wrap: 'left', wrapSide: 'both', wrapOffset: 6, wrapOffsetY: 1, wrapDist: 0.3 }, content: [{ type: 'paragraph', content: [text('Box')] }] };
+    const some = (n) => 'The words beside this frame go on at its far\u00a0side and never under it. '.repeat(n);
+    document.querySelector('.tiptap').editor.commands.setContent({ type: 'doc', content: ['left', 'justify'].map((textAlign) => (
+      { type: 'paragraph', attrs: { textAlign }, content: [box, text(some(1)), text('Larger words here ', '20pt'), text(some(docx ? 8 : 6))] })) });
+    // Every word outside the frames, from its paragraph's corner in unscaled px, with the frames.
+    window.__words = (root, frames, zoom) => [...root.querySelectorAll(':scope > p')].map((p) => {
+      const o = p.getBoundingClientRect(), at = (r) => ({ l: (r.left - o.left) / zoom, r: (r.right - o.left) / zoom, t: (r.top - o.top) / zoom, b: (r.bottom - o.top) / zoom });
+      const words = [], range = p.ownerDocument.createRange(), walk = p.ownerDocument.createTreeWalker(p, 4);
+      while (walk.nextNode()) {
+        const n = walk.currentNode;
+        if (n.parentElement.closest(frames)) continue;
+        for (const m of n.data.matchAll(/[^\s]+/g)) { range.setStart(n, m.index); range.setEnd(n, m.index + m[0].length); words.push({ ...at(range.getBoundingClientRect()), w: m[0] }); }
+      }
+      return { words, frame: at(p.querySelector(frames).getBoundingClientRect()), width: o.width / zoom };
+    });
+  }, docx);
+  const lay = () => tab.evaluate(() => {
+    const paper = document.querySelector('.paper');
+    return window.__words(document.querySelector('.tiptap-host .tiptap'), '.textbox-node', paper.getBoundingClientRect().width / paper.offsetWidth);
+  });
+  // What is wrong with a layout: a side without words, a word on the frame or past the margin.
+  const faults = (paras) => paras.flatMap(({ words, frame: f, width }, i) => {
+    const beside = words.filter((w) => w.t < f.b - 5 && w.b > f.t + 5);
+    return [...['l', 'r'].filter((s) => beside.filter((w) => (s === 'l' ? w.r <= f.l + 1 : w.l >= f.r - 1)).length < 4).map((s) => `${i}: side ${s} empty`),
+      ...beside.filter((w) => w.l < f.r - 1 && w.r > f.l + 1).map((w) => `${i}: ${w.w} under the frame`),
+      ...words.filter((w) => w.r > width + 1.5).map((w) => `${i}: ${w.w} past the margin`)];
+  });
+  // As a DOCX sets it (small text, lines that may shrink) first, then plain for the rest.
+  for (const docx of [true, false]) {
+    await fill(docx);
+    await rest();
+    const start = await lay(), first = faults(start);
+    check(start.length === 2 && !first.length, `text runs on both sides of a frame, none under it${docx ? ', in a DOCX' : ''} (${first.slice(0, 4).join(', ') || 'ok'})`);
+  }
+
+  const typed = [];
+  for (const off of [-3, 0, 1]) {
+    const before = await json();
+    // The caret by the space a line's gap hangs on: in the word before, at its end, at the far side.
+    const want = await tab.evaluate((off) => {
+      const { state, view, commands } = document.querySelector('.tiptap').editor;
+      const gap = [...document.querySelectorAll('.tiptap [data-wrap-gap]:not([data-wrap-end])')].find((e) => parseFloat(e.style.marginRight) > 100);
+      if (!gap) return null;
+      const at = view.posAtDOM(gap, 0) + off, end = state.doc.firstChild.content.size + 1;
+      commands.setTextSelection(at);
+      view.focus();
+      return `${state.doc.textBetween(1, at)}xy z${state.doc.textBetween(at, end)}`;
+    }, off);
+    if (want === null) { typed.push(`${off}: no gap`); continue; }
+    await tab.keyboard.type('xy z', { delay: 20 });
+    await rest();
+    const got = await tab.evaluate(() => { const { doc } = document.querySelector('.tiptap').editor.state; return doc.textBetween(1, doc.firstChild.content.size + 1); });
+    const bad = faults(await lay());
+    await tab.keyboard.press(`${mod}+z`);
+    await rest();
+    const back = await json() === before;
+    if (got !== want || bad.length || !back) typed.push(`${off}: ${got === want ? '' : 'text elsewhere '}${bad.slice(0, 2).join()} ${back ? '' : 'undo differs'}`);
+  }
+  check(!typed.length, `typing before, at and after a gap keeps both sides and is one undo step (${typed.join(' | ') || 'ok'})`);
+
+  const page = await lay();
+  await vectorHtml(tab);
+  const printed = await tab.evaluate(async () => {
+    const paper = document.querySelector('.paper'), frame = document.createElement('iframe');
+    frame.style.cssText = `position:fixed; left:0; top:0; width:${paper.offsetWidth}px; height:1200px; border:0`;
+    document.body.appendChild(frame);
+    frame.contentDocument.open(); frame.contentDocument.write(window.__printHtml); frame.contentDocument.close();
+    await frame.contentDocument.fonts.ready;
+    await new Promise((r) => setTimeout(r, 300));
+    const got = window.__words(frame.contentDocument.querySelector('.tiptap'), '.print-frame', 1);
+    frame.remove();
+    delete window.__words; window.__printHtml = null;
+    return got;
+  });
+  const moved = page.flatMap(({ words }, i) => words.filter((w, j) => { const p = printed[i]?.words[j]; return !p || p.w !== w.w || Math.abs(p.l - w.l) > 3 || Math.abs(p.t - w.t) > 3; }).map((w) => `${i}: ${w.w}`));
+  check(!moved.length && !faults(printed).length, `the vector PDF sets the lines beside such a frame as the page does (${moved.length} words elsewhere${moved.length ? `, ${moved.slice(0, 4).join(', ')}` : ''}; ${faults(printed).slice(0, 3).join(', ') || 'ok'})`);
+}
+
 // The vector PDF's footnotes: each page the editor ends in the text, a list or a table ends in
 // a foot with its own notes, numbered, none on another, and fits the sheet.
 export async function checkVectorNotes({ page: tab, check }) {
