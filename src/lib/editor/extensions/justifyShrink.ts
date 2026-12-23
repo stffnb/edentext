@@ -175,10 +175,20 @@ function measureBlock(view: EditorView, node: PmNode, pos: number, el: HTMLEleme
   return out;
 }
 
+// The frames text runs beside, in the viewport, with their gaps.
+type Float = { side: string; left: number; right: number; top: number; bottom: number };
+function floatsOf(root: HTMLElement, scale: number): Float[] {
+  return Array.from(root.querySelectorAll<HTMLElement>('[style*="float: "]')).filter((e) => !e.parentElement!.closest('.textbox-content')).map((e) => {
+    const r = e.getBoundingClientRect(), cs = getComputedStyle(e), px = (k: 'marginLeft' | 'marginRight' | 'marginBottom') => (parseFloat(cs[k]) || 0) * scale;
+    return { side: cs.float, left: r.left - px('marginLeft'), right: r.right + px('marginRight'), top: r.top, bottom: r.bottom + px('marginBottom') };
+  });
+}
+const beside = (floats: Float[], r: { top: number; bottom: number }): Float[] => floats.filter((f) => f.top < r.bottom - 1 && f.bottom > r.top + 1);
+
 // The line before each manual break, spread to the full width as Word and LibreOffice do
 // unless the document says not to: its spaces (a no-break one too) take the line's slack,
 // worked out from the line's natural width, so a line already spread measures the same.
-function measureBreakLines(view: EditorView, node: PmNode, pos: number, el: HTMLElement, scale: number): Span[] {
+function measureBreakLines(view: EditorView, node: PmNode, pos: number, el: HTMLElement, scale: number, floats: Float[]): Span[] {
   const segs = segmentsOf(node, pos);
   if (!segs || segs.length < 2) return [];
   const out: Span[] = [];
@@ -201,7 +211,15 @@ function measureBreakLines(view: EditorView, node: PmNode, pos: number, el: HTML
     const host = at.node.nodeType === 3 ? at.node.parentElement : (at.node as Element);
     const spread = host ? parseFloat(getComputedStyle(host).wordSpacing) || 0 : 0;
     const natural = m.rights[e] - m.lefts[k] - spread * n;
-    const slack = avail[Math.min(m.starts.length - 1, avail.length - 1)] - natural;
+    // Beside a frame the line has the room up to it, or between two: read off the frames, since
+    // WebKit gives a line just drawn anew where it stands without them.
+    const near = beside(floats, rectOf(view, words[k].from, words[k].to)[0]), box = el.getBoundingClientRect(), cs = getComputedStyle(el);
+    const pad = (key: 'paddingLeft' | 'paddingRight') => (parseFloat(cs[key]) || 0) * scale;
+    const from = box.left + pad('paddingLeft'), to = box.right - pad('paddingRight');
+    const taken = Math.max(0, ...near.filter((f) => f.side === 'left').map((f) => f.right - from))
+      + Math.max(0, ...near.filter((f) => f.side === 'right').map((f) => to - f.left));
+    const room = avail[Math.min(m.starts.length - 1, avail.length - 1)] - taken / scale;
+    const slack = room - natural;
     // Half a pixel short of the slack, so rounding never pushes the last word onto the next line.
     const px = Math.floor(((slack - 0.5) / n) * 100) / 100;
     if (px > 0) out.push([words[k].from - pos, words[e].to - pos, px]);
@@ -217,10 +235,13 @@ export const JustifyShrink = Extension.create({
     let forced = 0;
     let seenForced = 0;
     // A block's spans hold while the block and its width do: pagination insets a section's
-    // blocks after they were measured (mirrored or section margins), so the width is checked.
-    let cache = new WeakMap<PmNode, { spans: Span[]; width: number | null }>();
+    // blocks after they were measured (mirrored or section margins), so the width is checked,
+    // and the frames beside it, set to their places later too.
+    let cache = new WeakMap<PmNode, { spans: Span[]; size: string | null }>();
     let placed = 0;
     let seenPlaced = 0;
+    // A frame is set to its place after it is drawn, which no transaction tells: one more look.
+    let later: ReturnType<typeof setTimeout> | undefined;
     // Which of the two the spans were measured for.
     let mode = '';
     return [
@@ -258,6 +279,11 @@ export const JustifyShrink = Extension.create({
             const scale = dom.offsetWidth ? dom.getBoundingClientRect().width / dom.offsetWidth : 1;
             if (!scale) return;
             const decos: Decoration[] = [];
+            const floats = floatsOf(dom, scale);
+            const sizeOf = (el: HTMLElement) => {
+              const r = el.getBoundingClientRect();
+              return [r.width / scale * 100, ...beside(floats, r).flatMap((f) => [f.left - r.left, f.right - r.left, f.top - r.top, f.bottom - r.top])].map(Math.round).join();
+            };
             // A block measured under its own stale spacing (set for another width, its lines
             // wrapped by it) reads again once that spacing is gone, in the next frame.
             let retry = false;
@@ -265,23 +291,22 @@ export const JustifyShrink = Extension.create({
               view.state.doc.descendants((node, pos) => {
                 if (!node.isTextblock) return true;
                 let hit = cache.get(node);
-                const el = hit?.width == null ? null : view.nodeDOM(pos);
-                const width = el instanceof HTMLElement ? Math.round(el.getBoundingClientRect().width / scale * 100) : null;
-                if (hit && hit.width !== width) hit = undefined;
+                const el = hit?.size == null ? null : view.nodeDOM(pos);
+                if (hit && hit.size !== (el instanceof HTMLElement ? sizeOf(el) : null)) hit = undefined;
                 if (!hit) {
                   const el = view.nodeDOM(pos);
                   if (!(el instanceof HTMLElement)) return false;
                   const cs = getComputedStyle(el);
                   if (cs.textAlign !== 'justify' || cs.direction === 'rtl') {
-                    cache.set(node, { spans: [], width: null });
+                    cache.set(node, { spans: [], size: null });
                     return false;
                   }
                   let broken = false;
                   node.forEach((c) => { if (c.type.name === 'hardBreak') broken = true; });
                   const own = live.find(pos, pos + node.nodeSize).length > 0;
-                  const spans = broken ? (breaks ? measureBreakLines(view, node, pos, el, scale) : [])
+                  const spans = broken ? (breaks ? measureBreakLines(view, node, pos, el, scale, floats) : [])
                     : on ? measureBlock(view, node, pos, el, scale, own) : [];
-                  hit = { spans, width: Math.round(el.getBoundingClientRect().width / scale * 100) };
+                  hit = { spans, size: sizeOf(el) };
                   if (broken && own && !spans.length) retry = true;
                   else cache.set(node, hit);
                 }
@@ -303,16 +328,23 @@ export const JustifyShrink = Extension.create({
             if (rafId !== null) cancelAnimationFrame(rafId);
             rafId = requestAnimationFrame(calculate);
           };
+          const lookLater = () => {
+            clearTimeout(later);
+            later = setTimeout(schedule, 200);
+          };
           schedule();
+          lookLater();
           return {
             update(_v, prev) {
               if (prev.doc === view.state.doc && forced === seenForced && placed === seenPlaced) return;
               if (forced !== seenForced) cache = new WeakMap();
+              if (forced !== seenForced || prev.doc !== view.state.doc) lookLater();
               seenForced = forced;
               seenPlaced = placed;
               schedule();
             },
             destroy() {
+              clearTimeout(later);
               if (rafId !== null) cancelAnimationFrame(rafId);
             },
           };
