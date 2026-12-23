@@ -58,6 +58,17 @@ function cutsOf(block: El, nodes: Text[], k: number): Cut[] {
   });
 }
 
+const KEPT = '[id], .print-frame, :not(span, a, b, strong, i, em, u, s, sub, sup, mark, code, ins, del)';
+// Taking text out leaves its emptied marks beside it, whose font would still raise a line.
+function dropEmptied(part: El): void {
+  for (const side of ['previousSibling', 'nextSibling'] as const) {
+    for (let n = part[side]; n && !n.textContent; n = part[side]) {
+      if (n instanceof Element && (n.matches(KEPT) || n.querySelector(KEPT))) break;
+      n.remove();
+    }
+  }
+}
+
 /** Sets the lines beside such a frame as the page does; where the copy's text is not the
  *  page's, its frames go back to text on one side. */
 export function placeWraps(host: El): void {
@@ -95,6 +106,7 @@ export function placeWraps(host: El): void {
       part.style.wordSpacing = c.stretch;
       part.append(range.extractContents());
       range.insertNode(part);
+      dropEmptied(part);
       if (c.kind === 'end') part.after(document.createElement('br'));
     }
   }
