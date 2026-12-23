@@ -18,11 +18,19 @@ export const MIN_SIDE = 96;
 
 export interface Hole { left: number; right: number; top: number; bottom: number }
 /** A block's words on one endless line, in px: each one's start and end there, and the count of
- *  spaces after it that a justified line stretches; `ends`, whether a manual break follows. */
-export interface LineWords { start: number[]; end: number[]; blanks: number[]; ends: boolean[]; height: number[] }
+ *  spaces after it that a justified line stretches, `inner` that of the non-breaking ones in
+ *  it, stretched too; `ends`, whether a manual break follows. */
+export interface LineWords { start: number[]; end: number[]; blanks: number[]; inner: number[]; ends: boolean[]; height: number[] }
 export interface LineBox { left: number; right: number; first: number; top: number; align: 'left' | 'right' | 'center' | 'justify'; slack: number }
 /** One stretch of a line: words `from`…`to`, starting at `x`, their spaces widened by `stretch`. */
 export interface Piece { from: number; to: number; x: number; stretch: number; line: number }
+
+// The spaces of the words `from`…`to` a stretched line widens, without those after the last.
+const spacesIn = (w: LineWords, from: number, to: number): number => {
+  let n = w.inner[to];
+  for (let i = from; i < to; i++) n += w.blanks[i] + w.inner[i];
+  return n;
+};
 
 /** Sets words into lines round the holes. Null where a word fits beside none of them;
  *  `besides`, whether any line met a hole; it stops at the first line below them all,
@@ -51,7 +59,7 @@ export function linesAround(w: LineWords, box: LineBox, holes: Hole[]): { pieces
         while (next < n && w.end[next] - w.start[a] <= r - l - box.slack) { next++; if (w.ends[next - 1]) break; }
         if (next === a) continue;
         const room = r - l - box.slack - (w.end[next - 1] - w.start[a]);
-        const blanks = w.blanks.slice(a, next - 1).reduce((x, y) => x + y, 0);
+        const blanks = spacesIn(w, a, next - 1);
         const full = box.align === 'justify' && next < n && !w.ends[next - 1] && blanks > 0;
         const x = l + (box.align === 'right' ? room : box.align === 'center' ? room / 2 : 0);
         placed.push({ from: a, to: next - 1, x, stretch: full ? room / blanks : 0, line });
@@ -70,7 +78,7 @@ export function linesAround(w: LineWords, box: LineBox, holes: Hole[]): { pieces
   return { pieces, bottom: y, done: k, beside };
 }
 
-type Word = { from: number; to: number; blanks: number; ends: boolean };
+type Word = { from: number; to: number; blanks: number; inner: number; ends: boolean };
 // Scripts that break lines without spaces or run right to left are left to the float.
 const OTHER_BREAKS = /[\u0590-\u08ff\u0e00-\u0eff\u1000-\u109f\u1780-\u17ff\u2e80-\u9fff\uac00-\ud7af\uf900-\ufaff\ufb1d-\ufeff\uff00-\uffef]/;
 
@@ -84,14 +92,15 @@ function wordsOf(node: PmNode, pos: number): Word[] | null {
       if (name === 'hardBreak') { close(); if (out.length && !out[out.length - 1].ends) out[out.length - 1].ends = true; else ok = false; return; }
       if (name === 'textBox' || name === 'image' || name === 'frameGroup') { if (child.attrs.wrap === 'inline' || cur || out.length) ok = false; return; }
       if (name === 'tab') ok = false;
-      if (cur) cur.to = at + child.nodeSize; else cur = { from: at, to: at + child.nodeSize, blanks: 0, ends: false };
+      if (cur) cur.to = at + child.nodeSize; else cur = { from: at, to: at + child.nodeSize, blanks: 0, inner: 0, ends: false };
       return;
     }
     const text = child.text ?? '';
     if (text.includes('\t') || OTHER_BREAKS.test(text)) ok = false;
     for (let i = 0; i < text.length; i++) {
       if (text[i] === ' ') { close(); if (!out.length) ok = false; else out[out.length - 1].blanks++; continue; }
-      if (cur) cur.to = at + i + 1; else cur = { from: at + i, to: at + i + 1, blanks: 0, ends: false };
+      if (cur) cur.to = at + i + 1; else cur = { from: at + i, to: at + i + 1, blanks: 0, inner: 0, ends: false };
+      if (text[i] === '\u00a0') cur.inner++;
       if (text[i] === '-' && /\p{L}/u.test(text[i - 1] ?? '') && /\p{L}/u.test(text[i + 1] ?? '')) close();
     }
   });
@@ -117,6 +126,11 @@ const nodeDeco = (pos: number, node: PmNode, attr: string): Decoration => {
 };
 const r2 = (v: number) => Math.round(v * 100) / 100;
 
+function elementAt(view: EditorView, pos: number, side: -1 | 1): Element {
+  const { node } = view.domAtPos(pos, side);
+  return node.nodeType === 3 ? node.parentElement! : (node as Element);
+}
+
 /** The text of a block and where it stands without this extension's gaps. */
 type Flow = { pos: number; node: PmNode; words: Word[]; set: LineWords; box: Omit<LineBox, 'top'>; head: number; foot: number; before: number; height: number } | { stop: true; before: number };
 
@@ -130,26 +144,32 @@ function flowOf(view: EditorView, node: PmNode, pos: number, aligns: Map<Node, s
   const cs = getComputedStyle(el);
   if (!words || !aligns.has(el) || cs.direction === 'rtl' || el.querySelector('.drop-cap')) return { flow: { stop: true, before }, bottom: r.bottom };
   const px = (k: keyof CSSStyleDeclaration) => parseFloat(cs[k] as string) || 0;
-  const set: LineWords = { start: [], end: [], blanks: [], ends: [], height: [] };
+  const set: LineWords = { start: [], end: [], blanks: [], inner: [], ends: [], height: [] };
   const strut = parseFloat(cs.lineHeight) || 0;
   let whole = true, at = 0, last: DOMRect | null = null, first = 0;
   for (const [i, w] of words.entries()) {
     const rects = rectOf(view, w.from, w.to);
     if (!rects.length) return { flow: { stop: true, before }, bottom: r.bottom };
     const a = rects[0], z = rects[rects.length - 1];
-    const host = view.domAtPos(w.to, -1).node;
-    const by = host.nodeType === 3 ? host.parentElement : (host as Element);
     // A word broken over two lines (hyphenated) counts its parts.
     const split = z.left < a.left && z.top > a.top;
     const width = (split ? rects.reduce((s, x) => s + x.width, 0) : Math.max(...rects.map((x) => x.right)) - a.left) / scale;
     if (last && a.left >= last.right - 1 && a.top < last.bottom) at += (a.left - last.left) / scale;
-    else if (last) at = set.end[i - 1] + (by && words[i - 1].blanks ? spaceWidth(by) * words[i - 1].blanks : 0);
+    else if (last) at = set.end[i - 1] + (words[i - 1].blanks ? spaceWidth(elementAt(view, words[i - 1].to, 1)) * words[i - 1].blanks : 0);
     else first = (a.left - r.left) / scale;
     set.start.push(at);
     set.end.push(at + width);
     set.blanks.push(w.blanks);
+    set.inner.push(w.inner);
     set.ends.push(w.ends);
-    set.height.push(Math.max(strut, (by && parseFloat(getComputedStyle(by).lineHeight)) || a.height / scale));
+    // Each part of a word in several sizes counts for its line's height.
+    let high = strut;
+    node.nodesBetween(w.from - pos - 1, w.to - pos - 1, (part, o) => {
+      const cut = Math.min(w.to, pos + 1 + o + part.nodeSize);
+      high = Math.max(high, parseFloat(getComputedStyle(elementAt(view, cut, -1)).lineHeight) || a.height / scale);
+      return false;
+    });
+    set.height.push(high);
     if (rects.some((x) => x.left % 1 > 0.01)) whole = false;
     // The word after a broken one is measured from the words' sum.
     last = split ? new DOMRect(1e6, z.top, 0, z.height) : new DOMRect(a.left, a.top, width * scale, a.height);
@@ -180,7 +200,7 @@ function gapsOf(flow: Extract<Flow, { set: LineWords }>, pieces: Piece[], out: D
     }
     if (p.stretch > 0.01) out.push(deco(words[p.from].from, words[p.to].to, `word-spacing:${r2(p.stretch)}px`));
     if (p.to + 1 >= words.length || set.ends[p.to]) return;
-    const used = p.x + (start[p.to + 1] - start[p.from]) + p.stretch * set.blanks.slice(p.from, p.to).reduce((a, b) => a + b, 0);
+    const used = p.x + (start[p.to + 1] - start[p.from]) + p.stretch * spacesIn(set, p.from, p.to);
     const to = next?.line === p.line ? next.x : box.right - box.slack;
     const at = words[p.to + 1].from;
     // A line's end is marked for the vector PDF even where nothing is left of it (printWrap.ts).
