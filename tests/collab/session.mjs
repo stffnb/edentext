@@ -279,6 +279,11 @@ try {
     const data = new Uint8Array(await (await fetch('/src/assets/fonts/Caladea-Regular.ttf')).arrayBuffer());
     await (await import(url)).registerEmbeddedFonts([{ family: 'Kept Face', weight: 'normal', style: 'normal', data }]);
   }, FONTS);
+  // A header's picture put in before the session: the start file leaves it out.
+  await openZone(a, 'header');
+  await photo(a, '.hf-active .tiptap', 200, 100);
+  await a.keyboard.press('Escape');
+  await settle(a);
   const link = await start(a);
   check(/#collab=[A-Za-z0-9_-]{43}$/.test(link), `the starter gets a link with the key after # (${link.replace(/=.*/, '=…')})`);
 
@@ -286,6 +291,9 @@ try {
   await joinLink(b, link);
   let [va, vb] = await converge([a, b]);
   check(same(va, vb), `the joiner gets the document, its pages and zones (${brief(va)} | ${brief(vb)})`);
+  const hfPictures = (page) => page.evaluate(() => [...document.querySelectorAll('.hf-layer .hf-zone img')].filter((i) => i.naturalWidth === 200).length);
+  await until(async () => await hfPictures(b) > 0 && await hfPictures(b) === await hfPictures(a), 15_000);
+  check(await hfPictures(b) > 0 && await hfPictures(b) === await hfPictures(a), `a header's picture from before the session reaches the joiner (${await hfPictures(a)} | ${await hfPictures(b)})`);
   const stored = await b.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('edentext-doc')));
   check(!stored.length, `the joiner stores no copy (${stored.join(',')})`);
   const fontMeta = await a.evaluate(() => {

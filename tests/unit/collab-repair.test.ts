@@ -3,9 +3,10 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import { Editor } from '@tiptap/core';
 import * as Y from 'yjs';
+import { unzipSync } from 'fflate';
 import { extensions } from '../../src/lib/editor/extensions';
 import { applyRemote, attachYjsUndo, type YjsUndo } from '../../src/lib/editor/undoYjs';
-import { StateStep } from '../../src/lib/editor/extensions/stateHistory';
+import { StateStep, addPending, pushState, removePending, shareZoneValues } from '../../src/lib/editor/extensions/stateHistory';
 import { commentRanges, comments } from '../../src/lib/editor/extensions/comment';
 
 // Concurrent edits that need the plugins' repairs (a ragged table, two note sections,
@@ -497,5 +498,67 @@ describe('a text box without fill or line in a shared doc', () => {
     fill(cs[0], null);
     await relay(cs, Math.random);
     expect(looks()).toEqual(twice([null, null]));
+  });
+});
+
+// A joiner's start file leaves the large pictures out, so the shared doc holds every header and
+// footer zone from the start: untouched ones reach it whole, and its edits bring back no gaps.
+describe('header and footer pictures in a shared doc', () => {
+  it('reach a joiner, who saves the same file and edits a zone without losing them', async () => {
+    const { sessionPictures, PICTURE } = await import('../../src/lib/collab/pictures');
+    const { fetchImagesWith, imageKey } = await import('../../src/lib/storage/imageStore');
+    const { buildDocx } = await import('../../src/lib/export/docx');
+    const { buildOdt } = await import('../../src/lib/export/odt');
+    const pics = [`${PNG}${'A'.repeat(4096)}`, `${PNG}${'B'.repeat(4096)}`];
+    const zone = (text: string, src: string) => ({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }, { type: 'image', attrs: { src, width: 40, height: 40 } }] }] });
+    type Zones = Record<string, any>;
+    const mine: Zones = { 'hf:0:header': zone('Head. ', pics[0]), 'hf:0:footer': zone('Foot. ', pics[1]), 'hf:0:headerFirst': null };
+    // What the start file gives the joiner: the zones without their pictures.
+    const theirs: Zones = { 'hf:0:header': { type: 'doc', content: [P('Head. ')] }, 'hf:0:footer': { type: 'doc', content: [P('Foot. ')] }, 'hf:0:headerFirst': null };
+    const wire = (arrived: (key: string) => void) => sessionPictures({ me: 1, send: () => {}, post: (done) => done(), peers: () => [2], unknown: () => false,
+      heard: () => 0, incoming: () => false, changed: () => {}, arrived, store: null });
+    // Each client's zones follow the steps its editor gets, as the zone layer does it.
+    const open = (ydoc: Y.Doc, zones: Zones, codec: ReturnType<typeof wire>) => {
+      shareZoneValues(() => Object.entries(zones));
+      const ed = new Editor({ extensions, content: START });
+      const undo = attachYjsUndo(ed, ydoc, codec);
+      ed.on('transaction', ({ transaction }) => { for (const s of transaction.steps) if (s instanceof StateStep && s.id in zones) zones[s.id] = s.to; });
+      return { ed, undo, ydoc, out: [] } as Client;
+    };
+    const a = open(new Y.Doc(), mine, wire(() => {}));
+    const start = JSON.stringify(mine);
+    fetchImagesWith(null); // the joiner is another tab: it holds none of them
+    const shared = new Y.Doc();
+    Y.applyUpdate(shared, Y.encodeStateAsUpdate(a.ydoc), 'relay');
+    const codec = wire((key) => b.undo.refresh(`idb:${key}`));
+    const b: Client = open(shared, theirs, codec);
+    try {
+      b.undo.applyState();
+      // The joiner types in the header while its pictures are still coming.
+      const before = theirs['hf:0:header'], typed = structuredClone(before);
+      typed.content[0].content[0].text = 'Typed. ';
+      const flush = () => { removePending(flush); theirs['hf:0:header'] = typed; pushState(b.ed, 'hf:0:header', before, typed); };
+      addPending(flush);
+      const enc = new TextEncoder();
+      for (const src of pics) {
+        const k = enc.encode(imageKey(src)!), body = enc.encode(src), frame = new Uint8Array(13 + k.length + body.length), v = new DataView(frame.buffer);
+        frame[0] = PICTURE; v.setUint32(1, 1); v.setUint32(5, k.length); frame.set(k, 9); frame.set(body, 13 + k.length);
+        codec.receive(frame, 2);
+      }
+      expect(JSON.stringify(theirs)).toBe(start.replace('Head. ', 'Typed. '));
+      Y.applyUpdate(a.ydoc, Y.encodeStateAsUpdate(b.ydoc), 'relay');
+      expect(mine).toEqual(theirs);
+      const files = await Promise.all([mine, theirs].flatMap((z) => [
+        buildDocx(START as any, undefined, 'portrait', { header: z['hf:0:header'], footer: z['hf:0:footer'] } as any),
+        buildOdt(START as any, undefined, 'portrait', { header: z['hf:0:header'], footer: z['hf:0:footer'] } as any)]));
+      const media = files.map((f) => Object.keys(unzipSync(f)).filter((n) => /media\/|Pictures\//.test(n)).sort());
+      expect(media[0]).toEqual(media[2]);
+      expect(media[1]).toEqual(media[3]);
+      expect(media.slice(0, 2).map((m) => m.length)).toEqual([2, 2]);
+    } finally {
+      shareZoneValues(() => []);
+      for (const c of [a, b]) { c.undo.detach(); c.ed.destroy(); }
+      codec.close();
+    }
   });
 });
