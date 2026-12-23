@@ -597,3 +597,33 @@ export async function checkVectorWidth({ page: tab, check }) {
   check(got.table && got.table <= 794 && got.frame && got.frame <= 795, `the vector PDF keeps tables and pictures within the page (${JSON.stringify(got)})`);
   check(got.line === 'line-through' && got.above === 0, `the vector PDF strikes deleted text and gives a box alone in its paragraph no second line (${JSON.stringify(got)})`);
 }
+
+// Where the vector PDF's print page starts a page or keeps blocks together, as the page does:
+// each block by its text, with the break rules it is printed with.
+export async function checkVectorBreaks({ page: tab, check }) {
+  await tab.evaluate(() => {
+    const page = { breakBefore: 'page' };
+    const para = (t, attrs = {}) => ({ type: 'paragraph', attrs, content: [{ type: 'text', text: t }] });
+    const columns = (...content) => ({ type: 'columns', attrs: { count: 2, gap: 1 }, content });
+    const item = (...content) => ({ type: 'listItem', content });
+    const cell = (...content) => ({ type: 'tableCell', content });
+    localStorage.clear();
+    localStorage.setItem('edentext-doc', JSON.stringify({ type: 'doc', content: [para('open', page), para('own', page),
+      columns(para('columns', page), para('second', page)), { type: 'bulletList', content: [item(para('item')), item(para('later item', page))] },
+      { type: 'table', content: [{ type: 'tableRow', content: [cell(para('cell', page))] }] }] }));
+  });
+  await tab.reload({ waitUntil: 'load' });
+  await tab.waitForSelector('.tiptap');
+  await settle(tab, true);
+  const sheets = await tab.evaluate(() => document.querySelectorAll('.page-sheet').length);
+  const html = await vectorHtml(tab);
+  const got = await tab.evaluate((html) => {
+    const frame = document.body.appendChild(document.createElement('iframe')), doc = frame.contentDocument;
+    doc.open(); doc.write(html); doc.close();
+    const looks = (e) => frame.contentWindow.getComputedStyle(e);
+    const breaks = [...doc.querySelectorAll('.tiptap :is(p, .columns-node)')].filter((e) => looks(e).breakBefore === 'page').map((e) => (e.matches('p') ? e : e.querySelector('p')).textContent);
+    frame.remove();
+    return { breaks };
+  }, html);
+  check(sheets === 4 && [...new Set(got.breaks)].join() === 'own,columns,later item', `the vector PDF starts a page where the page does, in columns and lists too (${JSON.stringify({ sheets, ...got })})`);
+}

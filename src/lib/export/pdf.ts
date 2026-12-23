@@ -1464,9 +1464,11 @@ const TEXT_CSS = `/* generateHTML drops TipTap's .tableWrapper; mirror its (zero
 .paper .tiptap tr { break-inside: avoid; }
 .paper .tiptap [data-widow-control="false"] { orphans: 1; widows: 1; }
 .paper .tiptap [data-color] { color: var(--font-color, currentColor) !important; }
-/* Manual page break (breakBefore) → native page break; never on the first block (no blank leading page). */
-.paper .tiptap > [data-page-break-before] { break-before: page; }
-.paper .tiptap > [data-page-break-before]:first-child { break-before: auto; }
+/* Manual page break (breakBefore) → native page break; never on the first block (no blank leading page).
+   As on the page, a list item takes one too, and a columns section from its first block alone. */
+.paper .tiptap > [data-page-break-before], .paper .tiptap li > [data-page-break-before]:not(td *, th *, .columns-node *, [data-textbox] *),
+.paper .tiptap > .columns-node:has(> [data-page-break-before='page']:first-child) { break-before: page; }
+.paper .tiptap > :is([data-page-break-before], .columns-node):first-child { break-before: auto; }
 /* The line under or through a recorded change, which its decoration draws in the editor. */
 .paper:not([data-plain-markup]) .tiptap .pm-insertion { text-decoration: underline; }
 .paper:not([data-plain-markup]) .tiptap .pm-deletion { text-decoration: line-through; }
