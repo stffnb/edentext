@@ -4,7 +4,7 @@
 // Tools ▸ Heading Numbering and Word's multilevel list bound to the heading styles.
 // One definition per document, level 1 first (ODF text:outline-style).
 
-import type { OrderedTypeDef } from '../utils/orderedListTypes';
+import { chainLevels, chainOf, chainParts, ownChain, type OrderedTypeDef } from '../utils/orderedListTypes';
 import type { TextProps } from './styleSheet';
 import { isSymbolFont } from '../utils/symbolFonts';
 
@@ -19,6 +19,8 @@ export type OutlineLevel = {
   // How many levels the label shows: 1 → "2", 3 → "2.1.4" (ODF text:display-levels). 0 → no
   // number, the label being the prefix and suffix; a level with a format still counts.
   displayLevels: number;
+  // Which levels those are and what stands between them, where not the last ones with dots.
+  numChain?: string;
   start: number;
   // Every number of this level's label in digits, whatever its level counts in (w:isLgl).
   legal?: boolean;
@@ -109,6 +111,27 @@ const CSS_STYLE: Record<OutlineFormat, string> = {
   'а, б, .., аа, бб, ... (ru)': 'edt-cyrillic-sync', 'А, Б, .., Аа, Бб, ... (ru)': 'edt-upper-cyrillic-sync',
 };
 
+// The levels a numbered level's label shows; one switched off in the middle of a chain
+// contributes nothing, as in both products — "1..3" is never rendered.
+function shownLevels<T>(outline: OutlineNumbering, level: number, own: OutlineLevel, at: (l: number, format: OutlineFormat) => T): (T | string)[] {
+  return chainParts(ownChain(own.numChain, level) ?? chainOf(Math.max(1, level - Math.max(1, own.displayLevels) + 1), level), (l) => {
+    const format = outline[l - 1]?.format;
+    return !format || format === 'none' ? null : at(l, own.legal ? '1' : format);
+  });
+}
+
+/** What a file's label text makes of a level: how many levels it shows, and which where
+ *  those are not simply the last ones numbered. `above`: the levels read before it. */
+export function chainLook(chain: string | null, level: number, above: OutlineNumbering): Pick<OutlineLevel, 'displayLevels' | 'numChain'> {
+  const own = ownChain(chain, level);
+  const levels = chainLevels(chain ?? '');
+  if (!own) return { displayLevels: Math.max(1, levels.length) };
+  const from = Math.min(...levels);
+  const numbered = Array.from({ length: level - from + 1 }, (_, i) => from + i).filter((l) => l === level || above[l - 1]?.format !== 'none');
+  return own === chainOf(from, level) || own === numbered.map((l) => `%${l}%`).join('.')
+    ? { displayLevels: level - from + 1 } : { displayLevels: levels.length, numChain: own };
+}
+
 const COUNTER = (level: number) => `edt-outline-${level}`;
 const quote = (s: string) => `"${s.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
 
@@ -119,7 +142,7 @@ const LOOSE = ':not(:is(td, th, li, .frame-node) *)';
 const BOXED = ':is(td, th, .frame-node)';
 
 // The label a heading shows, as the parts of a CSS `content` value. The parent levels a
-// display-levels chain shows are joined by '.', the way both products render one.
+// display-levels chain shows are joined by '.', or as the level itself says.
 function labelContent(outline: OutlineNumbering, level: number): string | null {
   const own = outlineLevelAt(outline, level);
   if (!own) return null;
@@ -127,16 +150,8 @@ function labelContent(outline: OutlineNumbering, level: number): string | null {
   // the gap the file puts between label and title out of the measurement.
   const gap = (s: string) => quote(s.replace(/ /g, '\u00a0'));
   if (own.displayLevels === 0) return gap(own.prefix + own.suffix);
-  const from = Math.max(1, level - Math.max(1, own.displayLevels) + 1);
-  const parts: string[] = [];
-  for (let l = from; l <= level; l++) {
-    const at = outline[l - 1];
-    // A level switched off in the middle of a chain contributes nothing, as in both
-    // products — "1..3" is never rendered.
-    if (!at || at.format === 'none') continue;
-    if (parts.length) parts.push(quote('.'));
-    parts.push(`counter(${COUNTER(l)}, ${CSS_STYLE[own.legal ? '1' : at.format]})`);
-  }
+  const parts = shownLevels(outline, level, own, (l, format) => ({ counter: `counter(${COUNTER(l)}, ${CSS_STYLE[format]})` }))
+    .map((p) => (typeof p === 'string' ? gap(p) : p.counter));
   if (!parts.length) return null;
   return [own.prefix ? gap(own.prefix) : '', ...parts, gap(own.suffix || ' ')]
     .filter(Boolean).join(' ');
@@ -152,15 +167,9 @@ export function outlineLabel(
   const own = outlineLevelAt(outline, level);
   if (!own) return '';
   if (own.displayLevels === 0) return own.prefix + own.suffix;
-  const from = Math.max(1, level - Math.max(1, own.displayLevels) + 1);
-  const parts: string[] = [];
-  for (let l = from; l <= level; l++) {
-    const at = outline[l - 1];
-    if (!at || at.format === 'none') continue;
-    parts.push(ordinal(counts[l - 1] ?? at.start, own.legal ? '1' : at.format));
-  }
+  const parts = shownLevels(outline, level, own, (l, format) => ordinal(counts[l - 1] ?? outline[l - 1].start, format));
   if (!parts.length) return '';
-  return `${own.prefix}${parts.join('.')}${own.suffix || ' '}`;
+  return `${own.prefix}${parts.join('')}${own.suffix || ' '}`;
 }
 
 const cm = (v: number) => `${Math.round(v * 1000) / 1000}cm`;

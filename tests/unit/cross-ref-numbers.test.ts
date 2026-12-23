@@ -90,7 +90,7 @@ describe('list numbers', () => {
     const doc = schema.nodes.doc.create(null, schema.nodes.orderedList.create(null, [
       item(p('first')), item(p('second')), item(p('third')),
     ]));
-    expect(numberAt(doc, 'third')).toEqual({ parts: ['3'], multilevel: false });
+    expect(numberAt(doc, 'third')).toEqual({ parts: ['3'], shown: '3' });
   });
 
   it('starts where the list says', () => {
@@ -105,14 +105,14 @@ describe('list numbers', () => {
       item(p('one')),
       item(p('two'), schema.nodes.orderedList.create(null, [item(p('two a')), item(p('two b'))])),
     ]));
-    expect(numberAt(doc, 'two b')).toEqual({ parts: ['2', 'b'], multilevel: false });
+    expect(numberAt(doc, 'two b')).toEqual({ parts: ['2', 'b'], shown: 'b' });
   });
 
   it('reports a multilevel list so the whole chain can be shown', () => {
     const doc = schema.nodes.doc.create(null, schema.nodes.orderedList.create({ listStyleType: 'multilevel' }, [
       item(p('one'), schema.nodes.orderedList.create(null, [item(p('one one'))])),
     ]));
-    expect(numberAt(doc, 'one one')).toEqual({ parts: ['1', '1'], multilevel: true });
+    expect(numberAt(doc, 'one one')).toEqual({ parts: ['1', '1'], shown: '1.1' });
   });
 
   it('has no number for a bullet item, and none outside a list', () => {

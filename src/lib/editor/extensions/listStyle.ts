@@ -5,7 +5,7 @@ import { Plugin, PluginKey, type EditorState, type Transaction } from '@tiptap/p
 import type { ResolvedPos } from '@tiptap/pm/model';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { Fragment, Node as ProseMirrorNode } from '@tiptap/pm/model';
-import { chainTopKey, childCycle, defaultOrderedType, defaultOrderedTypeAt, formatOrdinal, listStart, NO_NUMBER, orderedTypeDef, ownStart, ROOT_ORDERED_CYCLE, type OrderedCycle, type OrderedListType } from '../../utils/orderedListTypes';
+import { chainParts, chainTopKey, childCycle, defaultOrderedType, defaultOrderedTypeAt, formatOrdinal, listStart, NO_NUMBER, orderedTypeDef, ownStart, ROOT_ORDERED_CYCLE, type OrderedCycle, type OrderedListType } from '../../utils/orderedListTypes';
 import { bulletCharAttr, defaultBulletChar } from '../../utils/bulletListTypes';
 import { sinkListItem } from '@tiptap/pm/schema-list';
 import { DOCX_LIST_LEVELS, effectiveListLevel } from '../../styles/listStyles';
@@ -35,14 +35,16 @@ export function listStyleAttrs(doc: ProseMirrorNode, sheet: StyleSheet): { pos: 
   const { implicit } = listStarts(doc, sheet);
   // A chain's levels count on counters named by depth: the browser's own list-item counter
   // reaches from a list into the table or box after it, which `counters()` would print.
-  const chain = (levels: NumberLevel[]) => {
+  const chain = (levels: NumberLevel[], shown: string | null) => {
     for (const level of levels) {
       if (level.chained) continue;
       level.chained = true;
       level.css.push(`--level-counter: ${level.counter}`, `--level-from: ${level.start - 1}`);
       level.attrs['data-level-counter'] = '';
     }
-    return `--level-chain: ${levels.map((l) => `counter(${l.counter})`).join(' "." ')}`;
+    if (!shown) return `--level-chain: ${levels.map((l) => `counter(${l.counter})`).join(' "." ')}`;
+    return `--level-chain: ${chainParts(shown, (n) => levels.find((l) => l.counter === `edt-level-${n}`))
+      .map((p) => (typeof p === 'string' ? cssString(p) : `counter(${p.counter})`)).join(' ')}`;
   };
   const walk = (
     node: ProseMirrorNode, pos: number,
@@ -82,9 +84,13 @@ export function listStyleAttrs(doc: ProseMirrorNode, sheet: StyleSheet): { pos: 
         }
         const start = counted ?? (name === 'orderedList' ? listStart(node.attrs.start, eff.startAt) : eff.startAt ?? 1);
         nextLevels = [...(inList ? levels : []), { counter: `edt-level-${nextDepth}`, start, attrs, css, chained: false }];
-        if ((top ?? type) === 'multilevel') css.push(chain(nextLevels));
-        // A level showing no number leaves the chain through it unbroken.
-        nextMultilevel = type === 'multilevel' || (type === NO_NUMBER && listMultilevel);
+        if ((top ?? type) === 'multilevel') {
+          css.push(chain(nextLevels, eff.numChain));
+          if (eff.numChain) attrs['data-level-text'] = eff.numChain;
+        }
+        // A level showing no number leaves the chain through it unbroken; one naming the
+        // levels it shows opens none.
+        nextMultilevel = (type === 'multilevel' && (!eff.numChain || listMultilevel)) || (type === NO_NUMBER && listMultilevel);
         // A style level's label text, drawn as orderedList.ts draws a node's own.
         if (typeof node.attrs.numPrefix !== 'string' && typeof node.attrs.numSuffix !== 'string') {
           for (const [k, data, prop] of [['numPrefix', 'data-num-prefix', '--num-prefix'], ['numSuffix', 'data-num-suffix', '--num-suffix']] as const) {
@@ -135,11 +141,11 @@ export function listStyleAttrs(doc: ProseMirrorNode, sheet: StyleSheet): { pos: 
  * resolved here with the same rules `listStyleDecos` decorates with.
  *
  * null = not in a list, or a level that renders a bullet and so has no number.
- * `multilevel` says whether the marker itself shows the parent chain ("1.2.1").
+ * `shown` is the marker's own number, with the parent chain where it shows one ("1.2.1").
  */
 export function listNumberAt(
   doc: ProseMirrorNode, pos: number, sheet: StyleSheet,
-): { parts: string[]; multilevel: boolean } | null {
+): { parts: string[]; shown: string } | null {
   const $pos = doc.resolve(Math.max(0, Math.min(pos, doc.content.size)));
   const chain: { list: ProseMirrorNode; index: number; pos: number }[] = [];
   let derived = false;
@@ -160,6 +166,8 @@ export function listNumberAt(
   let cycle = ROOT_ORDERED_CYCLE;
   let multilevel = false;
   const parts: string[] = [];
+  const byLevel: string[] = [];
+  let numChain: string | null = null;
   for (let depth = 1; depth <= chain.length; depth++) {
     const { list, index, pos: listPos } = chain[depth - 1];
     const ordered = list.type.name === 'orderedList';
@@ -180,15 +188,20 @@ export function listNumberAt(
       // It counts for a chain below, but shows no number itself.
       if (depth === chain.length) return null;
       multilevel ||= !!style?.multilevel && !list.attrs.listStyleType;
-      if (multilevel) parts.push(String(start + index));
+      byLevel[depth] = String(start + index);
+      if (multilevel) parts.push(byLevel[depth]);
       cycle = childCycle(cycle, own as OrderedListType | null, true);
       continue;
     }
     parts.push(formatOrdinal(start + index, orderedTypeDef(top ?? type).numFormat));
+    byLevel[depth] = String(start + index);
     cycle = childCycle(cycle, own as OrderedListType | null, true);
-    multilevel = type === 'multilevel';
+    numChain = eff.numChain;
+    multilevel = type === 'multilevel' && (!numChain || multilevel);
   }
-  return parts.length ? { parts, multilevel } : null;
+  if (!parts.length) return null;
+  const shown = numChain ? chainParts(numChain, (n) => byLevel[n]).join('') : multilevel ? parts.join('.') : parts[parts.length - 1];
+  return { parts, shown };
 }
 
 const listStyleKey = new PluginKey<DecorationSet>('listStyleEff');
@@ -283,10 +296,10 @@ function joinChainLook(tr: Transaction): Transaction {
     else find(child, level + 1);
   }));
   find(top, 0);
-  const { numPrefix, numSuffix } = (like as ProseMirrorNode | null)?.attrs
+  const { numPrefix, numSuffix, numChain = null } = (like as ProseMirrorNode | null)?.attrs
     ?? { numPrefix: null, numSuffix: $from.node(above).attrs.chainTop ? null : $from.node(above).attrs.numSuffix };
-  if (numPrefix == null && numSuffix == null) return tr;
-  return tr.setNodeMarkup($from.before(at), undefined, { ...list.attrs, numPrefix, numSuffix });
+  if (numPrefix == null && numSuffix == null && !numChain) return tr;
+  return tr.setNodeMarkup($from.before(at), undefined, { ...list.attrs, numPrefix, numSuffix, numChain });
 }
 
 /** An item of sub-lists only — ODF's item without a paragraph: no label, no count. */
@@ -464,7 +477,7 @@ export function leaveListStyle(state: EditorState, tr: Transaction, numbered: nu
     const eff = effectiveListLevel(node.attrs, ordered, style, depth);
     const chained = inNumbered || p === numbered;
     const marker = eff.kind === 'bullet' ? { bulletChar: bulletCharAttr(eff.bulletChar, depth - 1) }
-      : chained ? {} : { listStyleType: eff.listStyleType, numPrefix: eff.numPrefix, numSuffix: eff.numSuffix, start: ownStart(node.attrs.start) ?? eff.startAt };
+      : chained ? {} : { listStyleType: eff.listStyleType, numPrefix: eff.numPrefix, numSuffix: eff.numSuffix, numChain: eff.numChain, start: ownStart(node.attrs.start) ?? eff.startAt };
     tr.setNodeMarkup(p, state.schema.nodes[eff.kind === 'number' ? 'orderedList' : 'bulletList'], {
       ...node.attrs, listStyleName: null, ...marker,
       indent: eff.indent || null, hanging: eff.hanging, markerAlign: eff.markerAlign, markerSuffix: eff.markerSuffix,
@@ -545,7 +558,7 @@ export const ListStyle = Extension.create<{ sheet: () => StyleSheet }>({
               return kind ? state.schema.nodes[kind === 'number' ? 'orderedList' : 'bulletList'] : node.type;
             };
             const clear = (attrs: Record<string, unknown>) =>
-              ({ ...attrs, bulletChar: null, listStyleType: null, markerAlign: null, indent: null, hanging: null, markerSuffix: null, numPrefix: null, numSuffix: null, docxLevel: null });
+              ({ ...attrs, bulletChar: null, listStyleType: null, markerAlign: null, indent: null, hanging: null, markerSuffix: null, numPrefix: null, numSuffix: null, numChain: null, docxLevel: null });
             const pos = $from.before(outer);
             const node = $from.node(outer);
             tr.setNodeMarkup(pos, typeFor(node, 1), { ...clear(node.attrs), listStyleName: name });

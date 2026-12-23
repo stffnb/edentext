@@ -149,6 +149,12 @@ export const OrderedList = OrderedListBase.extend<{ headingNumbering: HeadingNum
       // the type's. editor.css draws them from --num-prefix/--num-suffix, pdf.ts from the data.
       numPrefix: affixAttr('numPrefix', 'data-num-prefix', '--num-prefix'),
       numSuffix: affixAttr('numSuffix', 'data-num-suffix', '--num-suffix'),
+      // The levels the label shows where not the whole chain (ownChain): "%1%.%3%".
+      numChain: {
+        default: null,
+        parseHTML: (element) => element.getAttribute('data-num-chain') || null,
+        renderHTML: (attributes) => (attributes.numChain ? { 'data-num-chain': attributes.numChain } : {}),
+      },
     };
   },
 
@@ -202,11 +208,11 @@ export const OrderedList = OrderedListBase.extend<{ headingNumbering: HeadingNum
           // The text of a level without a number was its whole label.
           const fixed = node.attrs.listStyleType === NO_NUMBER || node.attrs.chainTop === NO_NUMBER;
           if (dispatch) {
-            tr.setNodeMarkup(pos, undefined, { ...node.attrs, listStyleType: value, chainTop: null, docxLevel: null, ...(key === 'multilevel' || fixed ? { numPrefix: null, numSuffix: null } : {}) });
+            tr.setNodeMarkup(pos, undefined, { ...node.attrs, listStyleType: value, chainTop: null, numChain: null, docxLevel: null, ...(key === 'multilevel' || fixed ? { numPrefix: null, numSuffix: null } : {}) });
             if (key === 'multilevel') {
               node.descendants((child, offset) => {
-                if (child.type.name === 'orderedList' && (child.attrs.listStyleType || child.attrs.numPrefix != null || child.attrs.numSuffix != null || child.attrs.docxLevel)) {
-                  tr.setNodeMarkup(tr.mapping.map(pos + 1 + offset), undefined, { ...child.attrs, listStyleType: null, numPrefix: null, numSuffix: null, docxLevel: null });
+                if (child.type.name === 'orderedList' && (child.attrs.listStyleType || child.attrs.numPrefix != null || child.attrs.numSuffix != null || child.attrs.numChain || child.attrs.docxLevel)) {
+                  tr.setNodeMarkup(tr.mapping.map(pos + 1 + offset), undefined, { ...child.attrs, listStyleType: null, numPrefix: null, numSuffix: null, numChain: null, docxLevel: null });
                 }
               });
             }

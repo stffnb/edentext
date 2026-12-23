@@ -8,7 +8,7 @@ import { sameColumnsAttrs } from '../editor/extensions/columns';
 import { isLabelless, listStarts } from '../editor/extensions/listStyle';
 import { DOMSerializer, Fragment, type Mark, type Node as PMNode } from '@tiptap/pm/model';
 import { defaultBulletChar } from '../utils/bulletListTypes';
-import { chainTopKey, childCycle, effectiveOrderedDefAt, formatOrdinal, listStart, NO_NUMBER, ROOT_ORDERED_CYCLE, type OrderedCycle } from '../utils/orderedListTypes';
+import { chainParts, chainTopKey, childCycle, effectiveOrderedDefAt, formatOrdinal, listStart, NO_NUMBER, ROOT_ORDERED_CYCLE, type OrderedCycle } from '../utils/orderedListTypes';
 import { dropKeysIn } from '../storage/imageStore';
 import { DEFAULT_STYLE, styleDeclarations, type StyleSheet } from '../styles/styleSheet';
 import { styleSheet } from '../styles/sheet.svelte';
@@ -19,15 +19,16 @@ import { effectiveListLevel, LIST_LEVEL_STEP_CM, type ListStyle } from '../style
 const isList = (n: PMNode) => n.type.name === 'bulletList' || n.type.name === 'orderedList';
 
 /** What a list level shows: its text margin (from the page's), hang, label and start.
- *  `parents`: the outer levels' numbers its label opens with; `chain`: the levels below show theirs. */
+ *  `parents`: the outer levels' numbers its label opens with; `chain`: the levels below show theirs;
+ *  `numChain`: the levels it shows where not all, `outer` their numbers. */
 export interface ListLevelLook {
   marginCm: number; hangCm: number; bullet: string | null; numFormat: Parameters<typeof formatOrdinal>[1]; prefix: string; suffix: string; start: number;
-  parents: number[]; chain: boolean;
+  parents: number[]; chain: boolean; numChain: string | null; outer: (number | null)[];
 }
 
 /** Where a list stands: the outermost list's named style, its depth (0-based), the text margin
  *  around it, its place in the default numbering and the numbers of the items it is in. */
-export interface ListPlace { style: ListStyle | null; depth: number; outerCm: number; cycle: OrderedCycle; chain: boolean; numbers: number[] }
+export interface ListPlace { style: ListStyle | null; depth: number; outerCm: number; cycle: OrderedCycle; chain: boolean; numbers: (number | null)[] }
 
 export const topListPlace = (list: PMNode, sheet: StyleSheet | undefined): ListPlace =>
   ({ style: sheet?.list?.[String(list.attrs.listStyleName ?? '')] ?? null, depth: 0, outerCm: 0, cycle: ROOT_ORDERED_CYCLE, chain: false, numbers: [] });
@@ -63,7 +64,7 @@ export function innerListPlace(list: PMNode, at: ListPlace, index: number): List
   const numbered = level.bullet == null;
   const { listStyleType } = effectiveListLevel(list.attrs, list.type.name === 'orderedList', at.style, at.depth + 1);
   return { style: at.style, depth: at.depth + 1, outerCm: level.marginCm, cycle: childCycle(at.cycle, listStyleType, numbered), chain: level.chain,
-    numbers: numbered ? [...at.numbers, level.start + index] : at.numbers };
+    numbers: [...at.numbers, numbered ? level.start + index : null] };
 }
 
 /** What a list node shows at its place, as the editor draws it. */
@@ -72,19 +73,22 @@ export function listLevelLook(list: PMNode, at: ListPlace): ListLevelLook {
   const eff = effectiveListLevel(list.attrs, list.type.name === 'orderedList', style, depth + 1);
   const marginCm = at.outerCm + LIST_LEVEL_STEP_CM + eff.indent;
   const hangCm = eff.hanging ?? 0.635;
-  if (eff.kind === 'bullet') return { marginCm, hangCm, bullet: eff.bulletChar || defaultBulletChar(depth), numFormat: '1', prefix: '', suffix: '', start: 1, parents: [], chain: false };
+  if (eff.kind === 'bullet') return { marginCm, hangCm, bullet: eff.bulletChar || defaultBulletChar(depth), numFormat: '1', prefix: '', suffix: '', start: 1, parents: [], chain: false, numChain: null, outer: [] };
   const type = eff.listStyleType ?? (at.chain ? 'multilevel' : null);
   const top = chainTopKey(list.attrs);
   const def = effectiveOrderedDefAt(top ?? type, at.cycle);
   // A list's own start, else its style level's.
   const start = listStart(list.attrs.start, eff.startAt);
   return { marginCm, hangCm, bullet: null, numFormat: def.numFormat, prefix: eff.numPrefix ?? '', suffix: eff.numSuffix ?? def.numSuffix, start,
-    parents: type === 'multilevel' && !top ? at.numbers : [], chain: type === 'multilevel' || (type === NO_NUMBER && (at.chain || (!!style?.multilevel && !list.attrs.listStyleType))) };
+    parents: type === 'multilevel' && !top && !eff.numChain ? at.numbers.filter((n) => n != null) : [], numChain: eff.numChain, outer: at.numbers,
+    chain: (type === 'multilevel' && (!eff.numChain || at.chain)) || (type === NO_NUMBER && (at.chain || (!!style?.multilevel && !list.attrs.listStyleType))) };
 }
 
 /** An item's label under `level`, at `index` of its list's count. */
 export const listLabel = (level: ListLevelLook, index: number) =>
-  level.bullet ?? `${level.prefix}${[...level.parents, formatOrdinal(level.start + index, level.numFormat)].join('.')}${level.suffix}`;
+  level.bullet ?? `${level.prefix}${level.numChain
+    ? chainParts<string | number>(level.numChain, (n) => (n > level.outer.length ? level.start + index : level.outer[n - 1])).join('')
+    : [...level.parents, formatOrdinal(level.start + index, level.numFormat)].join('.')}${level.suffix}`;
 
 const isCell = (n: PMNode) => n.type.name === 'tableCell' || n.type.name === 'tableHeader';
 // Struck text recorded as a deletion is no longer the document's text.

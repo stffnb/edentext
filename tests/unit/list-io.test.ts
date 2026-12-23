@@ -104,7 +104,7 @@ describe('a level without a number', () => {
       const doc = getSchema(extensions).nodeFromJSON(json);
       const at: N[] = [];
       doc.descendants((n, pos) => { if (n.type.name === 'paragraph' && n.textContent) at.push(listNumberAt(doc, pos + 1, builtinStyleSheet())); });
-      expect(at).toEqual([{ parts: ['1'], multilevel: true }, null, { parts: ['1', '1', '1'], multilevel: true }]);
+      expect(at).toEqual([{ parts: ['1'], shown: '1' }, null, { parts: ['1', '1', '1'], shown: '1.1.1' }]);
     }
   });
   it('labels headings, which count on for the level below', async () => {
@@ -214,7 +214,7 @@ describe('a multilevel list\'s label text', () => {
       if (n.type.name !== 'listItem') return;
       const at = listNumberAt(node, pos + 1, builtinStyleSheet())!;
       const { numPrefix, numSuffix } = node.resolve(pos).parent.attrs;
-      out.push(`${numPrefix ?? ''}${at.multilevel ? at.parts.join('.') : at.parts.at(-1)}${numSuffix ?? '.'}`);
+      out.push(`${numPrefix ?? ''}${at.shown}${numSuffix ?? '.'}`);
     });
     return out;
   };
@@ -760,5 +760,41 @@ describe('a list\'s place and label format, wherever the list stands', () => {
     const own = () => list(ol, { listStyleName: 'Red', markerAlign: 'right' }, item('a'));
     const back = read(await write({ type: 'doc', content: [own(), cell([own()]), box([own()])] }, undefined, 'portrait', undefined, null, 'A4', sheet));
     expect(looks(back.content)).toEqual(Array(3).fill('a orderedList 1 0.9 right - - #FF0000 - -'));
+  });
+});
+
+// A level's text may leave levels out, or join them with something other than a dot.
+describe('the levels a label names', () => {
+  const SETS = [['%1', '%1.%2', '%1.%3', '%1.%2.%3.%4'], ['%1.', '%2.', '%2.%3', '%2.%3.%4'], ['%1', '%1-%2', '%1-%2-%3)', '(%1.%3/%4)'], ['%1.', '%1.%2.', '%3)', '%1.%4']];
+  const WANT = [['1', '1.1', '1.1', '1.1.1.1'], ['1', '1', '1.1', '1.1.1'], ['1', '1-1', '1-1-1', '1.1/1'], ['1', '1.1', '1', '1.1']];
+  const num = (l: number, id: number) => `<w:numPr><w:ilvl w:val="${l}"/><w:numId w:val="${id}"/></w:numPr>`;
+  const para = (ppr: string, t: string) => `<w:p><w:pPr>${ppr}</w:pPr><w:r><w:t>${t}</w:t></w:r></w:p>`;
+  const abs = (id: number, texts: string[], link = '', style = '') => `<w:abstractNum w:abstractNumId="${id}"><w:multiLevelType w:val="multilevel"/>${link}${texts.map((t, l) =>
+    `<w:lvl w:ilvl="${l}"><w:start w:val="1"/><w:numFmt w:val="decimal"/>${style ? `<w:pStyle w:val="${style}${l + 1}"/>` : ''}<w:lvlText w:val="${t}"/><w:lvlJc w:val="left"/></w:lvl>`).join('')}</w:abstractNum>`;
+  const items = (id: number) => [0, 1, 2, 3].map((l) => para(num(l, id), `L${l}`)).join('');
+  const doc = (set: string[]) => imported(`${items(1)}${items(2)}<w:tbl><w:tr><w:tc>${items(4)}<w:p/></w:tc></w:tr></w:tbl>${[1, 2, 3, 4].map((n) => para(`<w:pStyle w:val="Heading${n}"/>`, `H${n}`)).join('')}`, {
+    numbering: `${abs(0, set)}${abs(1, set, '<w:styleLink w:val="Mine"/>')}${abs(2, set, '', 'Heading')}${abs(3, set)}${[1, 2, 3, 4].map((n) => `<w:num w:numId="${n}"><w:abstractNumId w:val="${n - 1}"/></w:num>`).join('')}`,
+    styles: `<w:style w:type="numbering" w:customStyle="1" w:styleId="Mine"><w:name w:val="Mine"/><w:pPr><w:numPr><w:numId w:val="2"/></w:numPr></w:pPr></w:style>${[1, 2, 3, 4].map((n) =>
+      `<w:style w:type="paragraph" w:styleId="Heading${n}"><w:name w:val="heading ${n}"/><w:pPr>${num(n - 1, 3)}<w:outlineLvl w:val="${n - 1}"/></w:pPr></w:style>`).join('')}`,
+  }) as N;
+  const labels = (d: N): string[] => {
+    const node = getSchema(extensions).nodeFromJSON(d.content);
+    const out: string[] = [], heads = headingNumbers(node, d.styles.outline);
+    node.descendants((n, pos) => {
+      if (/^L\d$/.test(n.textContent) && n.isTextblock) out.push(listNumberAt(node, pos + 1, d.styles)!.shown);
+      if (n.type.name === 'heading') out.push(heads.get(pos)!.label.trim().replace(/^\(|[.)]$/g, ''));
+    });
+    return out;
+  };
+  it.each(SETS.map((set, i) => [set.join(' '), set, WANT[i]] as const))('%s', async (_n, set, want) => {
+    const first = doc(set), all = [want, want, want, want].flat();
+    expect(labels(first).join(' ')).toBe(all.join(' '));
+    for (const [write, read] of [[buildDocx, importDocx], [buildOdt, importOdt]] as [N, N][]) {
+      let d = first;
+      for (let i = 0; i < 2; i++) {
+        d = read(await write(d.content, undefined, 'portrait', undefined, null, 'A4', d.styles));
+        expect(labels(d).join(' ')).toBe(all.join(' '));
+      }
+    }
   });
 });

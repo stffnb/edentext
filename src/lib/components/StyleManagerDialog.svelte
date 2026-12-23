@@ -22,7 +22,7 @@
     type OutlineFormat, type OutlineLevel,
   } from '../styles/outlineNumbering';
   import { formatLength, lengthAttrs, parseLength, withUnit } from '../i18n/lengthUnit.svelte';
-  import { listLevelMarker, listStyleMarginCm, MAX_LIST_LEVELS, type ListLevelStyle, type ListStyle } from '../styles/listStyles';
+  import { levelInChain, listLevelMarker, listStyleMarginCm, MAX_LIST_LEVELS, type ListLevelStyle, type ListStyle } from '../styles/listStyles';
   import { listStyleNameAt } from '../editor/extensions/listStyle';
   import { formatOrdinal, NO_NUMBER, numAffixes, orderedTypeDef, orderedTypesFor, sampleDir } from '../utils/orderedListTypes';
   import { ltrIsland } from '../i18n/shortcut';
@@ -172,7 +172,7 @@
   // suffix and no prefix stay unset, so a plain level keeps no affixes. A level without a
   // number has none in its format; a `#` put there makes it count in digits.
   // A chain shows digits, whatever the level alone would count in.
-  const affixType = (def: ListLevelStyle) => (lStyle?.multilevel && def.numType !== NO_NUMBER ? 'decimal' : def.numType ?? 'decimal');
+  const affixType = (def: ListLevelStyle) => (lStyle && levelInChain(lStyle, levelIdx + 1) ? 'decimal' : def.numType ?? 'decimal');
   function levelFormat(def: ListLevelStyle): string {
     const { prefix, suffix } = numAffixes(def, orderedTypeDef(affixType(def)));
     return prefix + (def.numType === NO_NUMBER ? '' : '#') + suffix;
@@ -753,7 +753,7 @@
             <label>{t().styles.outline.sublevels}
               <input type="number" min="1" max={outlineIdx + 1} step="1" value={oLevel.displayLevels}
                 disabled={oLevel.format === 'none'}
-                onchange={(e) => editOutline({ displayLevels: Math.min(outlineIdx + 1, Math.max(1, num(e.currentTarget.value) ?? 1)) })} />
+                onchange={(e) => editOutline({ numChain: undefined, displayLevels: Math.min(outlineIdx + 1, Math.max(1, num(e.currentTarget.value) ?? 1)) })} />
             </label>
             <label>{withUnit(t().styles.outline.indent)}
               <input type="number" {...lengthAttrs(oLevel.indentCm, 0, 10)}

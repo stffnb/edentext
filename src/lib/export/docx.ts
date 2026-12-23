@@ -71,8 +71,8 @@ import { w14EffectsXml } from '../utils/w14Effects';
 import { parseFeatures } from '../utils/fontFeatures';
 import { firstLineCm, leftCm, rightCm } from '../editor/extensions/indent';
 import { charStyleProps, listMarkerFormat, styleLevelMarker, type MarkerFormat } from '../editor/extensions/listMarker';
-import { chainTopKey, effectiveOrderedDefAt, NO_NUMBER, numAffixes, formatOrdinal, childCycle, orderedTypeDef, ROOT_ORDERED_CYCLE, type OrderedCycle } from '../utils/orderedListTypes';
-import { clampListLevels, DOCX_LIST_LEVELS, effectiveListLevel, listStyleMarginCm, listStyleOverridden, type ListStyle as ListStyleDef } from '../styles/listStyles';
+import { chainOf, chainTopKey, ownChain, effectiveOrderedDefAt, NO_NUMBER, numAffixes, formatOrdinal, childCycle, orderedTypeDef, ROOT_ORDERED_CYCLE, type OrderedCycle } from '../utils/orderedListTypes';
+import { clampListLevels, DOCX_LIST_LEVELS, effectiveListLevel, levelInChain, listStyleMarginCm, listStyleOverridden, type ListStyle as ListStyleDef } from '../styles/listStyles';
 import { isBulletLabel, outlineIsEmpty, showsLabel, type OutlineNumbering } from '../styles/outlineNumbering';
 import { defaultBulletChar, symbolFontChar } from '../utils/bulletListTypes';
 import { pictureBulletAttr, pictureBulletCharOf, pictureBulletFile, pictureBulletOf, pictureBulletSize } from '../utils/pictureBullet';
@@ -95,13 +95,15 @@ import { DEFAULT_LINE_NUMBERING, type LineNumbering } from '../storage/lineNumbe
 import { lookOf, type Look } from '../storage/sectionLook';
 import { DEFAULT_LINE_GRID, type LineGrid } from '../storage/lineGrid';
 
+// A numChain as w:lvlText has it: "%1.%3".
+const docxChain = (chain: string): string => chain.replace(/%(\d+)%/g, '%$1');
+
 // A number level's w:lvlText: the list's own text around the number ("(%1)", "§ %1"), or
 // around a chain's numbers ("%1.%2"). A "%" beside it stays single: the format knows no escape.
-const lvlTextOf = (attrs: { numPrefix?: unknown; numSuffix?: unknown } | null | undefined, def: Parameters<typeof numAffixes>[1], depth: number, chained = false): string => {
+const lvlTextOf = (attrs: { numPrefix?: unknown; numSuffix?: unknown; numChain?: unknown } | null | undefined, def: Parameters<typeof numAffixes>[1], depth: number, chained = false): string => {
   const { prefix, suffix } = numAffixes(attrs, def);
   if (!def.numFormat) return prefix + suffix;
-  const numbers = chained ? Array.from({ length: depth + 1 }, (_, i) => `%${i + 1}`).join('.') : `%${depth + 1}`;
-  return prefix + numbers + suffix;
+  return prefix + docxChain(ownChain(attrs?.numChain, depth + 1) ?? chainOf(chained ? 1 : depth + 1, depth + 1)) + suffix;
 };
 
 // The five page-number formats both word processors offer → Word's own names.
@@ -636,11 +638,12 @@ class Numbering {
           });
         } else {
           const fixed = def?.numType === NO_NUMBER;
-          const t = orderedTypeDef(style.multilevel && !fixed ? 'decimal' : def?.numType ?? 'decimal');
+          const inChain = levelInChain(style, l + 1);
+          const t = orderedTypeDef(inChain ? 'decimal' : def?.numType ?? 'decimal');
           levels.push({
             level: l,
             format: fixed && style.multilevel ? LevelFormat.DECIMAL : ORDERED_FORMAT[t.numFormat] ?? LevelFormat.DECIMAL,
-            text: lvlTextOf(def, t, l, style.multilevel && !fixed),
+            text: lvlTextOf(style.multilevel ? def : { ...def, numChain: null }, t, l, inChain),
             alignment, start: def?.startAt ?? 1,
             style: { paragraph: { indent }, ...(textMarkerRun(run) ? { run: textMarkerRun(run) } : {}) }, ...(suffix ? { suffix } : {}),
           });
@@ -673,6 +676,7 @@ class Numbering {
       }
       this.carry(reference, l, def.docx);
       const from = Math.max(1, l + 1 - Math.max(1, def.displayLevels) + 1);
+      const own = def.displayLevels ? ownChain(def.numChain, l + 1) : null;
       const chain = [];
       if (def.displayLevels) for (let k = from; k <= l + 1; k++) if (outline[k - 1]?.format !== 'none') chain.push(`%${k}`);
       // The label's own run and the indent it hangs out of; a level with no stop to
@@ -690,7 +694,7 @@ class Numbering {
       levels.push({
         level: l,
         format: isBulletLabel(def) ? LevelFormat.BULLET : def.format === 'none' ? LevelFormat.NONE : ORDERED_FORMAT[def.format] ?? LevelFormat.DECIMAL,
-        text: `${def.prefix}${chain.join('.')}${def.suffix}`,
+        text: `${def.prefix}${own ? docxChain(own) : chain.join('.')}${def.suffix}`,
         start: def.start ?? 1,
         ...(def.legal ? { isLegalNumberingStyle: true } : {}),
         alignment: AlignmentType.LEFT,
