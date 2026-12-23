@@ -6,10 +6,12 @@ import { describe, expect, it } from 'vitest';
 import { strFromU8, unzipSync } from 'fflate';
 import { importDocx } from '../../src/lib/import/docx';
 import { buildDocx } from '../../src/lib/export/docx';
+import { builtinTableStyles } from '../../src/lib/styles/tableStyles';
 import { EMPTY_HF_SET } from '../../src/lib/storage/headerFooter';
 import { docxOf } from '../docxFixture';
 import { validateDocx } from '../schemaValidate';
 
+const BUILT_IN = Object.values(builtinTableStyles()).find((st: any) => JSON.stringify(st).includes('"bold":true') && !/\s/.test(st.name))?.name ?? '';
 const M = { top: 2, bottom: 2, left: 2, right: 2 };
 const T = (text: string) => ({ type: 'text', text });
 const ATOMS: any[] = [
@@ -69,5 +71,34 @@ describe('an inline atom in a DOCX', () => {
       expect(runs.find((r) => r.includes(what)), what).toContain('<w:sz w:val="42"/>');
     }
     expect(runs.find((r) => r.includes('>7</w:t>'))).toContain('<w:b/>');
+  });
+
+  // The first row of the file's own table style and of a built-in one, against plain rows.
+  it.each(['Look', BUILT_IN].flatMap((table) => [
+    ['nothing', ''], ['a colour of its own', '<w:color w:val="00B050"/>'], ['a sized character style', '<w:rStyle w:val="Big"/>'],
+    ['a coloured character style', '<w:rStyle w:val="Hue"/>'], ['bold off', '<w:b w:val="0"/>'],
+  ].map((c) => [table, ...c])))('looks as its text does in table style %s, with %s', async (table, _name, own) => {
+    const style = (type: string, id: string, inner: string) => `<w:style w:type="${type}" w:styleId="${id}"><w:name w:val="${id}"/>${inner}</w:style>`;
+    const styles = style('character', 'Big', '<w:rPr><w:sz w:val="56"/></w:rPr>') + style('character', 'Hue', '<w:rPr><w:i/><w:color w:val="0070C0"/></w:rPr>')
+      + style('table', table, '<w:tblStylePr w:type="firstRow"><w:rPr><w:b/><w:color w:val="C00000"/></w:rPr></w:tblStylePr>');
+    const run = (inner: string) => `<w:r><w:rPr>${own}</w:rPr>${inner}</w:r>`;
+    const p = `<w:p>${run('<w:t>text</w:t>')}${run('<w:fldChar w:fldCharType="begin"/>')}${run('<w:instrText xml:space="preserve"> PAGE </w:instrText>')}`
+      + `${run('<w:fldChar w:fldCharType="separate"/>')}${run('<w:t>1</w:t>')}${run('<w:fldChar w:fldCharType="end"/>')}${run('<w:t>tail</w:t>')}</w:p>`;
+    const row = `<w:tr><w:tc><w:tcPr><w:tcW w:w="4000" w:type="dxa"/></w:tcPr>${p}</w:tc></w:tr>`;
+    const given = importDocx(docxOf(`<w:tbl><w:tblPr><w:tblStyle w:val="${table}"/><w:tblLook w:val="0020" w:firstRow="1"/></w:tblPr><w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid>${row}${row}</w:tbl>${p}`, { styles })) as any;
+    const save = (r: any) => buildDocx(r.content, M, 'portrait', undefined, null, 'A4', { ...r.styles, table: { ...builtinTableStyles(), ...r.styles.table } });
+    const bytes = await save(given), files = unzipSync(bytes);
+    expect(validateDocx(files)).toEqual([]);
+    // Each paragraph's runs, the field's own among them, state one formatting.
+    const looks = strFromU8(files['word/document.xml']).match(/<w:p>(?:(?!<\/w:p>).)*<\/w:p>/gs)!.filter((x) => x.includes('text</w:t>'))
+      .map((x) => [...new Set((x.match(/<w:r>(?:(?!<\/w:r>).)*<\/w:r>/gs) ?? []).map((r) => /<w:rPr>(.*?)<\/w:rPr>/s.exec(r)?.[1] ?? ''))]);
+    expect(looks.map((l) => l.length)).toEqual([1, 1, 1]);
+    const back = importDocx(bytes) as any;
+    const paragraphs = (n: any): any[] => (n.type === 'paragraph' ? [n] : (n.content ?? []).flatMap(paragraphs));
+    const marks = (r: any) => paragraphs(r.content).map((b) => b.content.map((n: any) => n.marks ?? []));
+    for (const [first, ...rest] of marks(back)) for (const m of rest) expect(m).toEqual(first);
+    // A built-in style draws its header's bold itself, which is then no mark of the text.
+    const drawn = (all: any[]) => (table === 'Look' ? all : all.slice(1));
+    expect(drawn(marks(back))).toEqual(drawn(marks(given)));
   });
 });
