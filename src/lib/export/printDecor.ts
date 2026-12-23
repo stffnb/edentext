@@ -5,6 +5,7 @@
 // page, behind the text and also with background printing off.
 
 import { borderLinePt, borderOn, borderRing, pictureMarkBox, watermarkSize, type PageBorder, type PictureMark, type Watermark, type ZoneEdges } from '../storage/pageDecor';
+import type { HfDistances } from '../storage/headerFooter';
 import { IDB_SRC, shownSrc } from '../storage/imageStore';
 import { cmToPx, type PageMargins } from '../storage/pageMargins';
 import { esc } from './reviewPrint';
@@ -50,6 +51,13 @@ export function decorBox(look: PageLook, first: boolean, swap = false): string {
   const w = cmToPx(look.size.w), h = cmToPx(look.size.h);
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${art}</svg>`;
   return `@top-left-corner { content: url("data:image/svg+xml,${encodeURIComponent(svg)}"); vertical-align: top; text-align: left; }`;
+}
+
+/** The header and footer at their own distance from the page's edge, where a border rings them:
+ *  the engine's middle of the margin would put its line through their text. */
+export function zonePlace(d: HfDistances): string {
+  return (['left', 'center', 'right'] as const).map((side) =>
+    `@top-${side} { vertical-align: top; padding-top: ${d.header}cm; } @bottom-${side} { vertical-align: bottom; padding-bottom: ${d.footer}cm; }`).join(' ');
 }
 
 /** The sheet lets the corner boxes' pictures show through. */

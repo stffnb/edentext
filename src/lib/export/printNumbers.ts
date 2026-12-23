@@ -3,23 +3,66 @@
 // The line numbers of the vector PDF: the ones the page shows, each hung on the text of its
 // line, so it stays beside that text where the engine breaks a page or line elsewhere.
 
+import { livePage } from './printPlaces';
 import { numberedBlocks, textLines } from '../utils/textLines';
+import { drawnZoom } from '../utils/zoom';
 
 type El = HTMLElement;
 
 // The text nodes of a block, without what a frame or an editor widget in it holds.
-function textNodes(block: El): Text[] {
-  const skip = '.ProseMirror-widget, .image-node, .textbox-node, .print-frame, [data-textbox]';
+export function textNodes(block: El): Text[] {
+  const skip = '.ProseMirror-widget, .print-line-number, .image-node, .textbox-node, .print-frame, [data-textbox]';
   const walk = document.createTreeWalker(block, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, (n) =>
     n instanceof Text ? NodeFilter.FILTER_ACCEPT : (n as El).matches(skip) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_SKIP);
   const out: Text[] = [];
   while (walk.nextNode()) out.push(walk.currentNode as Text);
   return out;
 }
-const textOf = (nodes: Text[]) => nodes.map((n) => n.data).join('');
+export const textOf = (nodes: Text[]) => nodes.map((n) => n.data).join('');
+
+/** The editor's paragraphs with their copies on the print page, which lacks the ones a view
+ *  hides: by order where both have as many, else by their text. */
+export function pairBlocks(live: El, host: El): Map<El, El | undefined> {
+  const blocks = numberedBlocks(live), copies = numberedBlocks(host);
+  if (blocks.length === copies.length) return new Map(blocks.map((b, i) => [b, copies[i]]));
+  const texts = copies.map((c) => textOf(textNodes(c)));
+  let from = 0;
+  return new Map(blocks.map((b) => {
+    const c = texts.indexOf(textOf(textNodes(b)), from);
+    if (c >= 0) from = c + 1;
+    return [b, copies[c]];
+  }));
+}
+
+const BLOCKS = 'p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10';
+const JOINS = ['data-pjoin-prev', 'data-pjoin-next'], SPACES = ['pm-ctx-before', 'pm-ctx-after'];
+/** What a paragraph's neighbours change of it, as the editor decorates it: borders of like ones
+ *  drawn as one box, no space between two of a style. */
+export function takeNeighbourLooks(host: El): void {
+  const live = livePage(), of = (root: El) => Array.from(root.querySelectorAll<El>(BLOCKS)).filter((b) => !b.closest('.textbox-node, [data-textbox]'));
+  if (!live?.querySelector([...JOINS.map((a) => `[${a}]`), ...SPACES.map((c) => `.${c}`)].join())) return;
+  const blocks = of(live), copies = of(host);
+  for (const [block, copy] of blocks.length === copies.length ? blocks.map((b, i) => [b, copies[i]] as const) : pairBlocks(live, host)) {
+    if (!copy) continue;
+    for (const a of JOINS) if (block.hasAttribute(a)) copy.setAttribute(a, '');
+    for (const c of SPACES) if (block.classList.contains(c)) copy.classList.add(c);
+  }
+}
+
+/** Where character `at` of a paragraph's text stands in its copy, whose text may be shorter. */
+export function spotIn(copy: El, text: string, at: number): { node: Text; at: number } | null {
+  const into = textNodes(copy), whole = textOf(into);
+  let spot = at < 0 ? -1 : whole === text ? at : whole.indexOf(text.slice(at, at + 20));
+  if (spot < 0) return null;
+  for (const node of into) {
+    if (spot < node.length) return { node, at: spot };
+    spot -= node.length;
+  }
+  return null;
+}
 
 // Every character of a block with the place it shows at, hidden ones left out.
-function* characters(nodes: Text[]): Generator<{ at: number; rect: DOMRect }> {
+export function* characters(nodes: Text[]): Generator<{ at: number; rect: DOMRect }> {
   const range = document.createRange();
   let start = 0;
   for (const node of nodes) {
@@ -35,24 +78,15 @@ function* characters(nodes: Text[]): Generator<{ at: number; rect: DOMRect }> {
 
 /** Hangs the page's line numbers on the print page's text; false where the page has none. */
 export function placeLineNumbers(host: El): boolean {
-  const live = document.querySelector<El>('.paper .tiptap-host:not([data-split-pane]) > .tiptap');
+  const live = livePage();
   const shown = live ? Array.from(live.closest('.paper')!.querySelectorAll<El>('.line-number-layer > .line-number')) : [];
   if (!live || !shown.length) return false;
-  const k = live.getBoundingClientRect().width / live.offsetWidth || 1;
+  const k = drawnZoom(live);
   const marks = shown.map((el) => { const r = el.getBoundingClientRect(); return { label: el.textContent ?? '', y: (r.top + r.bottom) / 2, right: r.right }; });
-  const blocks = numberedBlocks(live), copies = numberedBlocks(host);
-  const same = blocks.length === copies.length;
-  let next = 0, copied = 0;
-  for (const [n, block] of blocks.entries()) {
+  let next = 0;
+  for (const [block, copy] of pairBlocks(live, host)) {
     if (next >= marks.length) break;
     const nodes = textNodes(block), text = textOf(nodes);
-    // Without the text a view hides, a block may be missing or shorter on the print page.
-    let c = n;
-    if (!same) {
-      c = copies.findIndex((b, i) => i >= copied && textOf(textNodes(b)) === text);
-      if (c >= 0) copied = c + 1;
-    }
-    const copy = copies[c] as El | undefined;
     const spots: { at: number; end: number; label: string; left: number; tall: number }[] = [];
     const boxes = Array.from(block.getClientRects()), chars = characters(nodes);
     let char = chars.next();
@@ -72,7 +106,6 @@ export function placeLineNumbers(host: El): boolean {
       spots.push({ at, end, label: mark.label, left: (mark.right - boxes[line.column].left) / k, tall: height > 1.5 * parseFloat(getComputedStyle(block).lineHeight) ? height : 0 });
     }
     if (!copy || !spots.length) continue;
-    const into = textNodes(copy), whole = textOf(into);
     copy.style.position = 'relative';
     for (const { at, end, label, left, tall } of spots.reverse()) {
       const mark = document.createElement('span');
@@ -81,11 +114,10 @@ export function placeLineNumbers(host: El): boolean {
       mark.style.left = `${Math.round(left * 100) / 100}px`;
       if (tall) mark.style.height = `${tall}px`;
       mark.appendChild(document.createElement('span')).textContent = label;
-      let spot = at < 0 ? -1 : whole === text ? at : whole.indexOf(text.slice(at, at + 20));
-      const node = spot < 0 ? undefined : into.find((t) => (spot < t.length ? true : ((spot -= t.length), false)));
-      if (!node) { copy.prepend(mark); continue; }
+      const spot = spotIn(copy, text, at);
+      if (!spot) { copy.prepend(mark); continue; }
       const range = document.createRange();
-      range.setStart(node, Math.min(node.length, spot + end - at));
+      range.setStart(spot.node, Math.min(spot.node.length, spot.at + end - at));
       range.insertNode(mark);
     }
   }

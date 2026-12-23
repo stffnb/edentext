@@ -32,7 +32,7 @@ class, `deleteNote` deletes the anchor. The context menu offers all four on an a
 inside a note.
 
 **The note's own marker is a widget decoration, not generated content.** A CSS `::before`
-draws no text node, so it reaches neither the PDF, the clipboard nor a `Range`
+draws no text node, so it reaches neither the PDF (the vector one writes it anew, `export/printNotes.ts`), the clipboard nor a `Range`
 measurement — the index draws its leader dots as real characters for the same reason. It
 is not document content either: there is nothing to edit, delete or serialize.
 
