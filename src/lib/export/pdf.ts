@@ -57,6 +57,7 @@ import { charStyleProps, listMarkerAttrs } from '../editor/extensions/listMarker
 import { paragraphHidden } from '../editor/extensions/userFields';
 import { listStyleAttrs } from '../editor/extensions/listStyle';
 import { renderFormula } from '../editor/extensions/formula';
+import { placeWraps, WRAP_CSS } from './printWrap';
 import { fitInCell, keepHiddenText, sheetGroups, sheetLayout, type PerSheet } from './printLayout';
 
 const PAGE_GAP = 20; // must match pageBreaks.ts / editor.css --page-gap
@@ -1567,7 +1568,7 @@ ${m.mirrored ? '.paper { overflow: visible !important; }\n' : ''}${sectionPages(
 html, body { margin: 0; padding: 0; background: #fff; }
 .paper { width: auto !important; padding-left: ${strip}cm !important;${padded ? ` padding-right: ${right}cm !important;` : ''} transform: none !important; box-shadow: none !important; background: #fff !important; }
 .paper .tiptap { padding: 0 !important; min-height: 0 !important; background: none !important; box-shadow: none !important; color: #000 !important; }
-${review ? reviewPrintCss() : ''}${placed ? PLACES_CSS : ''}${numbered ? NUMBERS_CSS : ''}${noted ? NOTES_CSS : ''}${look || drawn.size ? DECOR_CSS : ''}
+${review ? reviewPrintCss() : ''}${placed ? PLACES_CSS + WRAP_CSS : ''}${numbered ? NUMBERS_CSS : ''}${noted ? NOTES_CSS : ''}${look || drawn.size ? DECOR_CSS : ''}
 ${TEXT_CSS}`;
 }
 
@@ -1633,13 +1634,14 @@ async function printHtml(opts: PrintPdfOptions): Promise<{ html: string; title: 
   keepShortBlocks(host);
   placeTabs(host);
   const placed = placeFrames(host, printEdges(o));
+  if (placed) placeWraps(host);
   const numbered = placeLineNumbers(host);
   const sections = [null, ...(o.sections ?? [])].map((_, i) => zoneSection(o, i));
   const drawn = await drawZones(sections, (root) => { materializeListMarkers(root); materializeOutlineLabels(root); });
   const ends = sectionEndPages(), carried = carriedSections(host, o, ends), noted = !!host.querySelector('.note') || !!carried.length;
   if (noted) {
     numberNotes(host);
-    const css = `${globalCss}\n${editorCss}\n${styleCss(styleSheet())}\n${TEXT_CSS}.paper .tiptap { padding: 0 !important; min-height: 0 !important; background: none !important; box-shadow: none !important; color: #000 !important; }${placed ? PLACES_CSS : ''}${numbered ? NUMBERS_CSS : ''}${NOTES_CSS}`;
+    const css = `${globalCss}\n${editorCss}\n${styleCss(styleSheet())}\n${TEXT_CSS}.paper .tiptap { padding: 0 !important; min-height: 0 !important; background: none !important; box-shadow: none !important; color: #000 !important; }${placed ? PLACES_CSS + WRAP_CSS : ''}${numbered ? NUMBERS_CSS : ''}${NOTES_CSS}`;
     await placeNotes(host, css, sections.map(({ size: d, margins, zones }, i) => {
       const height = (first: boolean) => { const m = clearOf(margins, drawn, i, first); return cmToPx(d.h - m.top - m.bottom); };
       return { width: cmToPx(d.w - margins.left - margins.right), height: height(false), first: height(zones.differentFirstPage) };

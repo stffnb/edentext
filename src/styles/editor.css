@@ -837,7 +837,7 @@
 .paper .tiptap :is([data-wrap-both], [data-wrap-try]) { shape-outside: inset(0 100% 100% 0) !important; }
 .paper[data-wrap-select] .tiptap [data-wrap-both], .paper[data-wrap-select] .tiptap [data-wrap-both] * { pointer-events: none !important; }
 .paper[data-wrap-measure] .tiptap [data-wrap-gap] { margin: 0 !important; word-spacing: normal !important; }
-.paper[data-wrap-measure] .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10) { text-align: left !important; }
+.paper[data-wrap-measure=''] .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10), .paper:not([data-wrap-measure]) .tiptap [data-wrap-flush] { text-align: left !important; }
 .paper[data-wrap-measure] .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10) > [data-page-break-spacer] { display: none; }
 /* No text beside a band means the next block too, or a short one would slot into the
    clearance gap above the sunk float; a spacer starts a new page, and a block holding

@@ -157,6 +157,8 @@ export function placeFrames(host: El, edge?: (page: number) => number): boolean 
     const cs = getComputedStyle(el), s = out.style;
     const move = inMembers(el) || cs.display === 'inline-block' ? 0 : inText(el);
     out.className = 'print-frame';
+    // Its lines are the page's (printWrap.ts), as long as it stands at their height.
+    if (el.hasAttribute('data-wrap-both') && !move) out.setAttribute('data-wrap-both', '');
     s.width = el.style.width;
     s.height = px(el.offsetHeight);
     s.zIndex = el.style.zIndex;

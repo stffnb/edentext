@@ -103,7 +103,7 @@ type Frame = { pos: number; node: PmNode; el: HTMLElement; anchor: number; hole:
 type Setting = { decos: Decoration[]; frames: Frame[] };
 
 const GAP = 'data-wrap-gap';
-const deco = (from: number, to: number, style: string): Decoration => Decoration.inline(from, to, { [GAP]: '', style }, { style });
+const deco = (from: number, to: number, style: string, kind = GAP): Decoration => Decoration.inline(from, to, { [GAP]: '', [kind]: '', style }, { style });
 const r2 = (v: number) => Math.round(v * 100) / 100;
 
 /** The text of a block and where it stands without this extension's gaps. */
@@ -172,9 +172,11 @@ function gapsOf(flow: Extract<Flow, { set: LineWords }>, pieces: Piece[], out: D
     const used = p.x + (start[p.to + 1] - start[p.from]) + p.stretch * set.blanks.slice(p.from, p.to).reduce((a, b) => a + b, 0);
     const to = next?.line === p.line ? next.x : box.right - box.slack;
     const at = words[p.to + 1].from;
-    if (to - used > 0.05) out.push(deco(at - 1, at, `margin-right:${r2(to - used)}px`));
+    // A line's end is marked for the vector PDF even where nothing is left of it (printWrap.ts).
+    if (next?.line !== p.line) out.push(deco(at - 1, at, `margin-right:${r2(Math.max(0, to - used))}px`, 'data-wrap-end'));
+    else if (to - used > 0.05) out.push(deco(at - 1, at, `margin-right:${r2(to - used)}px`));
   });
-  if (box.align === 'right' || box.align === 'center') out.push(Decoration.node(pos, pos + node.nodeSize, { style: 'text-align: left' }, { style: 'left' }));
+  if (box.align === 'right' || box.align === 'center') out.push(Decoration.node(pos, pos + node.nodeSize, { 'data-wrap-flush': '' }, { style: 'left' }));
 }
 
 const isBoth = (n: PmNode): boolean => (n.type.name === 'textBox' || n.type.name === 'image' || n.type.name === 'frameGroup')
@@ -231,9 +233,8 @@ export function computeWrapBoth(view: EditorView): Decoration[] {
   if (!frames.length) return [];
   const live = new Map(frames.map((f) => [f.anchor, (view.nodeDOM(f.anchor) as HTMLElement).getBoundingClientRect().top]));
   const floats = others.map((el) => ({ el, r: el.getBoundingClientRect() })).filter(({ el }) => !frames.some((f) => f.el === el));
-  // Read before the measuring sets every line flush left. The blocks beside a frame now or once
-  // the ones above them are shorter: by its own height at most.
-  const aligns = new Map<Node, string>();
+  // The blocks beside a frame now or once the ones above them are shorter: by its own height at most.
+  const near: HTMLElement[] = [];
   for (const f of frames) {
     let past = false;
     const until = live.get(f.anchor)! + (2 * f.hole.bottom - f.hole.top) * scale;
@@ -241,13 +242,16 @@ export function computeWrapBoth(view: EditorView): Decoration[] {
       if (past || !node.isTextblock) return !past;
       const el = view.nodeDOM(pos);
       if (el instanceof HTMLElement) {
-        aligns.set(el, getComputedStyle(el).textAlign);
+        near.push(el);
         past = el.getBoundingClientRect().top > until;
       }
       return false;
     });
   }
   const out: Decoration[] = [];
+  // Their own alignment, which neither the last layout nor the measuring sets.
+  paper.setAttribute('data-wrap-measure', 'align');
+  const aligns = new Map<Node, string>(near.map((el) => [el, getComputedStyle(el).textAlign]));
   paper.setAttribute('data-wrap-measure', '');
   for (const f of frames) f.el.dataset.wrapTry = '';
   try {
