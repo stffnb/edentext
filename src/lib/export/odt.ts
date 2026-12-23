@@ -1960,8 +1960,7 @@ function replaceColumns(doc: TiptapNode, cols: ColumnsExport[], textCm: (section
         c++;
       }
       content.push({ type: 'paragraph', content: [{ type: 'text', text: `${COL}S${i}${COL}` }] });
-      // A section's blocks carry only column breaks (columns.ts drops a page break).
-      content.push(...mergeJoinedParagraphsJson(inner).map((b) => (b.attrs?.breakBefore === 'column' ? withBreakSentinel(b) : b)));
+      content.push(...mergeJoinedParagraphsJson(inner).map(withBreakSentinel));
       content.push({ type: 'paragraph', content: [{ type: 'text', text: `${COL}E${i}${COL}` }] });
       continue;
     }

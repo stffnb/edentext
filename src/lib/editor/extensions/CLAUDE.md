@@ -80,7 +80,7 @@ goes with it: Word writes no note in a shape's text, so the `.docx` lost both si
 ProseMirror never **invents** a text box: `textBox.ts` reports required attributes, which its
 wrap and fit search skips — else a list toggle on a heading wrapped it as list › paragraph › box.
 Blocks wrapped into a columns section lose a manual page break: pagination breaks a
-fragment as a whole, so nothing there honours one — and only DOCX could write it.
+fragment as a whole, so nothing there shows one. One read from a file stays and is saved.
 
 **What the schema refuses** (same source): `subscript` and `superscript` exclude each other —
 no run is raised and lowered at once, and a file keeps only whichever it writes last; a

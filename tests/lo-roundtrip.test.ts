@@ -779,7 +779,7 @@ describe.skipIf(!SOFFICE)('LibreOffice round-trip (needs soffice on PATH)', () =
     check('LO notes: bold inside the note survives', JSON.stringify(section).includes('"bold"'), JSON.stringify(section)?.slice(0, 300));
   });
 
-  it('keeps a column break in a paragraph, a list item and a heading through a `soffice` re-save, both formats', { timeout: 240000 }, async () => {
+  it('keeps a column or page break inside columns, in a paragraph, a list item and a heading, through a `soffice` re-save, both formats', { timeout: 240000 }, async () => {
     const { buildDocx } = await import('../src/lib/export/docx');
     const { importDocx } = await import('../src/lib/import/docx');
     const doc: N = { type: 'doc', content: [
@@ -790,6 +790,8 @@ describe.skipIf(!SOFFICE)('LibreOffice round-trip (needs soffice on PATH)', () =
         { type: 'bulletList', content: [LI(P(null, T('item a'))), LI(P({ breakBefore: 'column' }, T('item b'))), LI(P(null, T('item c')))] },
         { type: 'orderedList', content: [LI(P(null, T('num a'))), LI(P({ breakBefore: 'column' }, T('num b')))] },
         { type: 'heading', attrs: { level: 2, breakBefore: 'column' }, content: [T('right head')] },
+        P({ breakBefore: 'page' }, T('next page')),
+        { type: 'heading', attrs: { level: 2, breakBefore: 'page' }, content: [T('page head')] },
       ] },
       P(null, T('after')),
     ] };
@@ -810,7 +812,7 @@ describe.skipIf(!SOFFICE)('LibreOffice round-trip (needs soffice on PATH)', () =
       execSync(`soffice --headless --convert-to ${ext} --outdir ${RT}/colbrout ${RT}/colbr.${ext}`, { stdio: 'pipe', timeout: 120000 });
       const bytes = new Uint8Array(readFileSync(`${RT}/colbrout/colbr.${ext}`));
       const res = ext === 'odt' ? importOdt(bytes) : importDocx(bytes);
-      check(`LO ${ext}: every column break stays on its block inside the columns`, JSON.stringify(breaks(res.content)) === JSON.stringify(want), breaks(res.content));
+      check(`LO ${ext}: every break stays on its block inside the columns`, JSON.stringify(breaks(res.content)) === JSON.stringify(want), breaks(res.content));
     }
   });
 

@@ -570,8 +570,8 @@ function columnsBlock(r: Rng): N {
     if (roll < 0.15) return { type: 'heading', attrs: { level: int(r, 1, 8) }, content: runs(r, true) };
     if (roll < 0.3) return list(r, pick(r, ['bulletList', 'orderedList']), 0);
     const p = paragraph(r); // top=false: breaks, flow flags and tab stops are top-level-only
-    // a column break, though not opening the section (which it would push to a page)
-    if (i > 0 && maybe(lookRng, 0.25)) p.attrs = { ...p.attrs, breakBefore: 'column' };
+    // a column or page break, though not opening the section (which it would push to a page)
+    if (i > 0 && maybe(lookRng, 0.35)) p.attrs = { ...p.attrs, breakBefore: pick(lookRng, ['column', 'column', 'page']) };
     return p;
   });
   return { type: 'columns', attrs, content: kids };
