@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
-// Tab stops: positions are cm from the text margin the block starts at in both formats
-// (probe: a Word stop at 100mm in a 30mm-indented paragraph stays 100mm in ODF and renders
-// there), so neither side shifts them by the paragraph indent or mirrors them for RTL.
+// Tab stops: positions are cm from the text margin the block starts at, in DOCX and in the
+// ODT written here; an ODT that counts them from the indent is converted. RTL mirrors none.
 import { describe, it, expect } from 'vitest';
-import { unzipSync, strFromU8 } from 'fflate';
+import { unzipSync, zipSync, strFromU8, strToU8 } from 'fflate';
 import { buildOdt } from '../../src/lib/export/odt';
 import { buildDocx } from '../../src/lib/export/docx';
 import { importOdt } from '../../src/lib/import/odt';
@@ -74,6 +73,30 @@ describe('tab stops', () => {
     expect(stopsOf(back, 3)).toBe('5l;10r');
   });
 
+  // LibreOffice counts from the indent unless the file says otherwise; ours always counts from
+  // the margin, which its files written before the setting do not say.
+  it('counts ODF stops from where the file does', async () => {
+    const files = unzipSync(await buildOdt(doc, margins, 'portrait'));
+    const item = '<config:config-item config:name="TabsRelativeToIndent" config:type="boolean">false</config:config-item>';
+    const settings = strFromU8(files['settings.xml']);
+    expect(settings).toContain(item);
+    const foreign = strToU8(strFromU8(files['meta.xml']).replace(/<meta:generator>[^<]*/, '<meta:generator>LibreOffice/26.2'));
+    const read = (over: N) => importOdt(zipSync({ ...files, ...over })).content as N;
+    const without = strToU8(settings.replace(item, '')), on = strToU8(settings.replace(item, item.replace('false', 'true')));
+    const cases: [N, string][] = [[{}, '10r'], [{ 'meta.xml': foreign }, '10r'], [{ 'settings.xml': without }, '10r'],
+      [{ 'settings.xml': without, 'meta.xml': foreign }, '13r'], [{ 'settings.xml': on }, '13r']];
+    for (const [over, want] of cases) expect([stopsOf(read(over), 2), stopsOf(read(over), 1)]).toEqual([want, '6c;12r;16d']);
+    // A list item's own stop counts from the text of its level.
+    const list = { type: 'doc', content: [{ type: 'bulletList', content: [{ type: 'listItem', content: [P('a\tb', { tabStops: '5l' })] }] }] } as N;
+    const listed = unzipSync(await buildOdt(list, margins, 'portrait'));
+    expect(strFromU8(listed['settings.xml'])).toContain(item);
+    listed['settings.xml'] = strToU8(strFromU8(listed['settings.xml']).replace(item, item.replace('false', 'true')));
+    expect((importOdt(zipSync(listed)).content as N).content[0].content[0].content[0].attrs.tabStops).toBe('6.27l');
+    // Without a stop in an indented block nothing is said.
+    const plain = unzipSync(await buildOdt({ type: 'doc', content: [doc.content[1], P('a\tb', { indent: 2 })] } as N, margins, 'portrait'));
+    expect(strFromU8(plain['settings.xml'])).not.toContain('TabsRelativeToIndent');
+  });
+
   it('round-trips through DOCX', async () => {
     const bytes = await buildDocx(doc, margins, 'portrait');
     const xml = strFromU8(unzipSync(bytes)['word/document.xml']);
@@ -101,13 +124,13 @@ const wrap = (pos: number) => Decoration.widget(pos, () => document.createElemen
 describe('sameLayout', () => {
   const live = [tab(10, 72.14), tab(40, 30, '.'), wrap(55)];
   it('ignores a sub-pixel change in an advance', () => {
-    expect(sameLayout({ widths: [{ pos: 40, width: 30, leader: '.' }, { pos: 10, width: 72.15, leader: null }], breaks: [55] }, live)).toBe(true);
+    expect(sameLayout({ widths: [{ pos: 40, width: 30, leader: '.' }, { pos: 10, width: 72.15, leader: null }], breaks: [55], labels: [] }, live)).toBe(true);
   });
   it('sees a moved tab, a wider advance, a new leader, a new wrap or a turned direction', () => {
-    expect(sameLayout({ widths: [{ pos: 10, width: 72.14, leader: null, rtl: true }, { pos: 40, width: 30, leader: '.' }], breaks: [55] }, live)).toBe(false);
-    expect(sameLayout({ widths: [{ pos: 11, width: 72.14, leader: null }, { pos: 40, width: 30, leader: '.' }], breaks: [55] }, live)).toBe(false);
-    expect(sameLayout({ widths: [{ pos: 10, width: 80, leader: null }, { pos: 40, width: 30, leader: '.' }], breaks: [55] }, live)).toBe(false);
-    expect(sameLayout({ widths: [{ pos: 10, width: 72.14, leader: null }, { pos: 40, width: 30, leader: '-' }], breaks: [55] }, live)).toBe(false);
-    expect(sameLayout({ widths: [{ pos: 10, width: 72.14, leader: null }, { pos: 40, width: 30, leader: '.' }], breaks: [55, 60] }, live)).toBe(false);
+    expect(sameLayout({ widths: [{ pos: 10, width: 72.14, leader: null, rtl: true }, { pos: 40, width: 30, leader: '.' }], breaks: [55], labels: [] }, live)).toBe(false);
+    expect(sameLayout({ widths: [{ pos: 11, width: 72.14, leader: null }, { pos: 40, width: 30, leader: '.' }], breaks: [55], labels: [] }, live)).toBe(false);
+    expect(sameLayout({ widths: [{ pos: 10, width: 80, leader: null }, { pos: 40, width: 30, leader: '.' }], breaks: [55], labels: [] }, live)).toBe(false);
+    expect(sameLayout({ widths: [{ pos: 10, width: 72.14, leader: null }, { pos: 40, width: 30, leader: '-' }], breaks: [55], labels: [] }, live)).toBe(false);
+    expect(sameLayout({ widths: [{ pos: 10, width: 72.14, leader: null }, { pos: 40, width: 30, leader: '.' }], breaks: [55, 60], labels: [] }, live)).toBe(false);
   });
 });

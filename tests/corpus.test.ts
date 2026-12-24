@@ -63,7 +63,7 @@ function look(node: N, out: string[] = [], d = 0, from: Record<string, N> = {}):
       .filter((m: string) => !m.endsWith(':{}') && !m.endsWith('{}')).join(',');
     // A formula's size is what shows: its own style, else as its display flag. Its spacing
     // is the reading application's.
-    const own = c.type === 'formula' ? (({ displayStyle, spacing: _, ...a }) => ({ ...a, big: displayStyle ?? a.display }))(c.attrs ?? {}) : { ...c.attrs, docxRaw: null }; // docxRaw: drawn by nobody
+    const own = c.type === 'formula' ? (({ displayStyle, spacing: _, ...a }) => ({ ...a, big: displayStyle ?? a.display }))(c.attrs ?? {}) : { ...c.attrs, docxRaw: null, docxDrawing: null, docxSdt: null }; // drawn by nobody
     out.push(`${' '.repeat(d)}${c.type}:${c.type === 'text' ? marks : attrs(own, same)}`);
     look(c, out, d + 1, c.type === 'text' ? from : { ...from, ...(c.attrs ?? {}) });
   }

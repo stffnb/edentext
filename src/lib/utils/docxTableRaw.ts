@@ -4,6 +4,8 @@
 // `docxRaw` attribute per node and written back by the DOCX export. Fixed names, plain
 // values and no relationship: what is not listed here is neither read nor written.
 
+import { THEME_NOTE, THEME_NOTE_VALUE } from './docxTheme';
+
 /** `k`: what the editor showed for the property when it was read; another value drops it. */
 export type TableRawEl = { n: string; a?: Record<string, string>; c?: TableRawEl[]; k?: string };
 export type TableRawPlace = 'table' | 'row' | 'cell';
@@ -20,11 +22,14 @@ const LINE = /^(nil|none|single|thick|double|dotted|dashed|dotDash|dotDotDash|tr
 const SHADING: Spec = { a: { val: PATTERN, color: HEX, fill: HEX }, need: ['val'] };
 const BORDER: Spec = { a: { val: LINE, sz: /^\d{1,3}$/, space: /^\d{1,2}$/, color: HEX }, need: ['val'] };
 const JC: Spec = { a: { val: /^(left|start|center|right|end)$/ }, need: ['val'] };
+// Which colours of the element come from the theme (docxTheme.ts).
+const THEMED = { [THEME_NOTE]: { a: { val: THEME_NOTE_VALUE }, need: ['val'] } };
 const sides = (names: string, spec: Spec) => ({ c: Object.fromEntries(names.split(' ').map((n) => [n, spec])) });
 
 // Every list in the schema's order.
 const SPECS: Record<TableRawPlace, Record<string, Spec>> = {
   table: {
+    ...THEMED,
     tblpPr: { a: { horzAnchor: /^(text|margin|page)$/, vertAnchor: /^(text|margin|page)$/, tblpXSpec: /^(left|center|right|inside|outside)$/, tblpX: NUMBER,
       tblpYSpec: /^(inline|top|center|bottom|inside|outside)$/, tblpY: NUMBER,
       leftFromText: NUMBER, rightFromText: NUMBER, topFromText: NUMBER, bottomFromText: NUMBER } },
@@ -35,6 +40,7 @@ const SPECS: Record<TableRawPlace, Record<string, Spec>> = {
   },
   row: {
     tblPrEx: { c: {
+      ...THEMED,
       tblW: { a: { w: MEASURE, type: /^(dxa|pct)$/ }, need: ['w'] }, jc: JC, tblCellSpacing: WIDTH, tblInd: WIDTH,
       tblBorders: sides('top start left bottom end right insideH insideV', BORDER), shd: SHADING,
       tblLayout: { a: { type: /^(fixed|autofit)$/ }, need: ['type'] }, tblCellMar: sides('top start left bottom end right', WIDTH),
@@ -46,6 +52,7 @@ const SPECS: Record<TableRawPlace, Record<string, Spec>> = {
   cell: {
     // Not an element: the cell stands for grid columns the row leaves out (w:gridBefore/After).
     gridGap: FLAG,
+    ...THEMED,
     tcBorders: sides('insideH insideV', BORDER),
     shd: SHADING,
     textDirection: { a: { val: /^(lrTbV|tbLrV|tbRlV)$/ }, need: ['val'] },

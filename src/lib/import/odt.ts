@@ -61,6 +61,7 @@ import type { RecordLock } from '../storage/trackChanges.svelte';
 import type { EditRestriction, RestrictionMode } from '../storage/editRestriction.svelte';
 import type { SpacingAtPageStart, SpacingModel } from '../storage/spacingModel';
 import { pageDimsCm, type PageFormat } from '../storage/pageFormat';
+import { withLevelTab } from '../utils/docxLevel';
 import { isWordAttrs } from '../storage/docxProtection';
 import { codeForTag, LANG_ATTRS, NO_LANGUAGE, type DocumentLanguage } from '../storage/documentLanguage';
 import { hfIsEmpty, wrapBlankZones, type HfDistances, type HfDoc, type HfFrame, type HfFrames, type HfSet, type HfZoneKey } from '../storage/headerFooter';
@@ -201,6 +202,8 @@ type BlockKind = 'body' | 'list' | 'cell' | 'zone';
 // imageCache dedupes repeated hrefs into one data-URI.
 type Ctx = {
   resolver: StyleResolver;
+  // The list level a paragraph of it is read in: its style and where its text stands.
+  listText?: { style: string | null; cm: number | null };
   // A line holding only the paragraph mark takes its marker style (odfMarkerStyles).
   markerStyles?: boolean;
   // A cell in the header-row shade, which renders its text bold though the file's runs
@@ -1600,6 +1603,7 @@ export function importOdt(bytes: Uint8Array, convertedImages: ConvertedImages = 
   const stylesDoc = files['styles.xml'] ? parseXml(strFromU8(files['styles.xml'])) : null;
   const resolver = new StyleResolver(contentDoc, stylesDoc);
   resolver.gutterAtTop = /GutterAtTop"[^>]*>true</.test(files['settings.xml'] ? strFromU8(files['settings.xml']) : '');
+  resolver.tabsFromIndent = odfTabsFromIndent(files);
   const warnings = new Set<string>();
 
   const body = contentDoc.getElementsByTagNameNS(NS.office, 'text')[0];
@@ -2077,12 +2081,23 @@ function odfDocProperties(files: Record<string, Uint8Array>): DocProperties {
   };
 }
 
+function odfGenerator(files: Record<string, Uint8Array>): string {
+  if (!files['meta.xml']) return '';
+  try { return parseXml(strFromU8(files['meta.xml'])).getElementsByTagNameNS(NS.meta, 'generator')[0]?.textContent?.trim() ?? ''; } catch { return ''; }
+}
+
+// Whether tab stops count from the paragraph's indent: LibreOffice's default, also where the
+// setting is absent. This editor counts from the text margin and left the setting out of
+// files whose generator is its own.
+function odfTabsFromIndent(files: Record<string, Uint8Array>): boolean {
+  const set = /TabsRelativeToIndent"[^>]*>\s*(true|false)\s*</.exec(files['settings.xml'] ? strFromU8(files['settings.xml']) : '');
+  return set ? set[1] === 'true' : ![GENERATOR, 'odf-kit'].includes(odfGenerator(files));
+}
+
 // LibreOffice before 26.2 and OpenOffice have no logical alignment and write the physical
 // left and right as start and end; so did this editor, which now writes neither.
 function odfPhysicalEdges(files: Record<string, Uint8Array>): boolean {
-  if (!files['meta.xml']) return false;
-  let gen: string;
-  try { gen = parseXml(strFromU8(files['meta.xml'])).getElementsByTagNameNS(NS.meta, 'generator')[0]?.textContent?.trim() ?? ''; } catch { return false; }
+  const gen = odfGenerator(files);
   if (gen === GENERATOR || /^OpenOffice/.test(gen)) return true;
   const lo = /^LibreOffice(?:Dev)?\/(\d+)\.(\d+)/.exec(gen);
   return !!lo && (Number(lo[1]) < 26 || (Number(lo[1]) === 26 && Number(lo[2]) < 2));
@@ -3131,7 +3146,8 @@ function listStyleFromOdf(name: string, el: Element, builtin?: boolean, resolver
     if (extra) level.indentCm = extra;
     prevMargin = margin;
     if (listLevelRightAligned(def)) level.markerAlign = 'right';
-    Object.assign(level, listLevelLabel(def, d));
+    const { tab, ...label } = listLevelLabel(def, d);
+    Object.assign(level, label, tab ? { docx: tab } : {});
     const marker = resolver && listLevelMarker(def, resolver).markerFormat;
     if (marker) level.marker = marker;
     if (fixed != null) {
@@ -3277,7 +3293,8 @@ function convertParaLike(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault =
   // Tab stops live in a child element of the paragraph properties, so they come from
   // the resolver's own walk rather than the flattened paraProps. A body block's named
   // style lends its own (paragraphStyle.ts): the block carries a set only where it differs.
-  const stops = formatTabStops(resolver.tabStops(styleName));
+  const stops = formatTabStops(resolver.tabStops(styleName, kind === 'list' && ctx.listText
+    ? lengthToCm(resolver.itemIndents(styleName, ctx.listText.style).left) ?? ctx.listText.cm : null));
   const namedStops = kind === 'body' && named ? formatTabStops(resolver.tabStops(named)) : null;
   if (stops && stops !== namedStops) attrs.tabStops = stops;
   else if (!stops && namedStops) attrs.tabStops = 'none';
@@ -4979,6 +4996,7 @@ function convertList(el: Element, ctx: Ctx, inheritedStyleName: string | null, d
     const place = itemPlace(item, levelDef, styleName, ctx) ?? places[places.length - 1] ?? { left: null, hang: null };
     for (const child of Array.from(item.children)) {
       if (child.namespaceURI === NS.text && (child.localName === 'p' || child.localName === 'h')) {
+        ctx.listText = { style: styleName, cm: listLevelMarginLeftCm(levelDef) };
         const parts = blocksOf(convertParaLike(child, ctx, 'list', false, keepHeadings || blocks.length > 0));
         for (const [i, part] of parts.entries()) {
           // LibreOffice wraps a mark between list items in text:list, each in its item.
@@ -5061,7 +5079,7 @@ function convertList(el: Element, ctx: Ctx, inheritedStyleName: string | null, d
       if (pic) attrs.bulletImage = pic;
       if (indent != null) attrs.indent = indent;
       if (listLevelRightAligned(levelDef)) attrs.markerAlign = 'right';
-      Object.assign(attrs, listLevelLabel(levelDef, depth), listLevelMarker(levelDef, ctx.resolver));
+      Object.assign(attrs, listLevelAttrs(levelDef, depth), listLevelMarker(levelDef, ctx.resolver));
     }
     return cuts.map((at, i) => {
       const own = placed(attrs, places[at]);
@@ -5106,7 +5124,7 @@ function convertList(el: Element, ctx: Ctx, inheritedStyleName: string | null, d
     Object.assign(attrs, chain, chainFormat ? { chainFormat } : {});
     if (indent != null) attrs.indent = indent;
     if (listLevelRightAligned(levelDef)) attrs.markerAlign = 'right';
-    Object.assign(attrs, listLevelLabel(levelDef, depth), listLevelMarker(levelDef, ctx.resolver));
+    Object.assign(attrs, listLevelAttrs(levelDef, depth), listLevelMarker(levelDef, ctx.resolver));
     if (fixed) attrs.numPrefix = fixed;
     else if (fixed == null && renderedKey) Object.assign(attrs, numAffixAttrs(renderedKey, levelDef!.getAttributeNS(NS.style, 'num-prefix'), levelDef!.getAttributeNS(NS.style, 'num-suffix') ?? ''));
   }
@@ -5153,17 +5171,28 @@ function listLevelRightAligned(levelDef: Element | null): boolean {
 // The label's hang (the negated fo:text-indent) and what follows it, where they differ
 // from the flat 0.635cm and tab the editor draws. odf-kit writes depth × 0.635cm, which
 // is the same default.
-function listLevelLabel(levelDef: Element | null, depth: number): { hanging?: number; markerSuffix?: 'space' | 'nothing' } {
+function listLevelLabel(levelDef: Element | null, depth: number): { hanging?: number; markerSuffix?: 'space' | 'nothing'; tab?: string } {
   const la = levelDef?.getElementsByTagNameNS(NS.style, 'list-level-label-alignment')[0];
   if (!la) return {};
-  const out: { hanging?: number; markerSuffix?: 'space' | 'nothing' } = {};
+  const out: ReturnType<typeof listLevelLabel> = {};
   const ti = lengthToCm(la.getAttributeNS(NS.fo, 'text-indent'));
   // Exact: a hang a quarter millimetre off the default is the file's own, and LibreOffice draws it.
   const hang = ti == null ? null : -ti;
   if (hang != null && ![LIST_HANGING_CM, depth * LIST_HANGING_CM].some((d) => Math.abs(hang - d) < 0.001)) out.hanging = Math.round(hang * 100) / 100;
   const follow = la.getAttributeNS(NS.text, 'label-followed-by');
   if (follow === 'space' || follow === 'nothing') out.markerSuffix = follow;
+  else {
+    // The label's stop where it is not the indent, held the way a DOCX level's is.
+    const tab = lengthToCm(la.getAttributeNS(NS.text, 'list-tab-stop-position'));
+    const margin = lengthToCm(la.getAttributeNS(NS.fo, 'margin-left')) ?? 0;
+    if (tab != null && Math.abs(tab - margin) > 0.01) out.tab = withLevelTab(null, tab);
+  }
   return out;
+}
+
+function listLevelAttrs(levelDef: Element | null, depth: number): Record<string, unknown> {
+  const { tab, ...label } = listLevelLabel(levelDef, depth);
+  return tab ? { ...label, docxLevel: tab } : label;
 }
 
 // Level's fo:margin-left (cm) from its <style:list-level-label-alignment> (the

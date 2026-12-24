@@ -16,6 +16,9 @@ import { unzipSync, strFromU8 } from 'fflate';
 import { docxOf } from '../docxFixture';
 import { hasXmllint, validateDocx } from '../schemaValidate';
 
+// The stock theme the DOCX package writes comes back as an entry too (utils/docxTheme.ts).
+const noTheme = (e: string) => !e.startsWith('<a:theme');
+
 type N = any;
 
 const zone = (t: string) => ({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: t }] }] });
@@ -79,7 +82,7 @@ describe.each([['ODT', buildOdt, importOdt], ['DOCX', buildDocx, importDocx]] as
       expect([r.spacingModel, r.spacingAtPageStart, r.balanceSpaces, r.justifyShrink]).toEqual(['max', false, true, true]);
       expect(r.justifyBeforeBreak).toBe(false);
       // Word's own switches go back into a DOCX alone, in the schema's order.
-      expect(r.docxCompat ?? []).toEqual(name === 'DOCX' ? ['spaceForUL', 'adjustLineHeightInTable'] : []);
+      expect((r.docxCompat ?? []).filter(noTheme)).toEqual(name === 'DOCX' ? ['spaceForUL', 'adjustLineHeightInTable'] : []);
       expect([r.hyphenate, r.recordChanges, r.foldMarks]).toEqual([true, true, true]);
       expect(r.pageNumbering).toEqual({ format: 'i', start: 7 });
       expect(r.lineNumbering).toEqual(lineNumbering);
@@ -168,7 +171,7 @@ it('carries a DOCX file\'s compatibility options and foreign settings through a 
   expect(out).toContain('<w:themeFontLang w:val="de-DE" w:eastAsia="zh-CN"/>');
   // Read back, the save carries exactly what the file brought, and once.
   const again = importDocx(bytes) as N;
-  expect(again.docxCompat).toEqual(carried);
+  expect(again.docxCompat.filter(noTheme)).toEqual(carried);
   expect([again.justifyBeforeBreak, again.balanceSpaces]).toEqual([false, true]);
 });
 
@@ -193,7 +196,7 @@ it('carries a DOCX file\'s further settings, and nothing a crafted entry adds', 
     const files = unzipSync(bytes);
     if (hasXmllint) expect(validateDocx(files).join('\n\n')).toBe('');
     expect(strFromU8(files['word/settings.xml'])).not.toMatch(/attachedTemplate|linkStyles|formsDesign|clickAndType|eMail/);
-    expect((importDocx(bytes) as N).docxCompat).toEqual(carried);
+    expect((importDocx(bytes) as N).docxCompat.filter(noTheme)).toEqual(carried);
   }
   // Undo and sessions hand the entries over as they are; a reload reads them from storage.
   saveDocxCompat([...carried, ...crafted]);

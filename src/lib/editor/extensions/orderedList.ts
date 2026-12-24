@@ -8,6 +8,7 @@ import { childCycle, defaultOrderedTypeAt, NO_NUMBER, orderedTypeAttrAt, ordered
 import { decimalOutline, MAX_OUTLINE_LEVELS, outlineIsEmpty, type OutlineNumbering } from '../../styles/outlineNumbering';
 import { inNote } from './notes';
 import { cssString, leaveListStyle, listStyleNameAt, matchShownKind, toggleShown } from './listStyle';
+import { levelTabsOf } from '../../utils/docxLevel';
 
 declare module '@tiptap/core' {
   interface Commands<ReturnType> {
@@ -229,15 +230,15 @@ export const OrderedList = OrderedListBase.extend<{ headingNumbering: HeadingNum
           // number in the labels below too; the format it shows already leaves the chain.
           const top = chainTopPick(node, key);
           if (top) {
-            if (dispatch) tr.setNodeMarkup(pos, undefined, { ...node.attrs, ...top, docxLevel: null });
+            if (dispatch) tr.setNodeMarkup(pos, undefined, { ...node.attrs, ...top, docxLevel: levelTabsOf(node.attrs.docxLevel) });
             return true;
           }
           if (dispatch) {
-            tr.setNodeMarkup(pos, undefined, { ...node.attrs, listStyleType: value, chainTop: null, chainFormat: key !== 'multilevel' && node.attrs.chainFormat ? key : null, numChain: null, docxLevel: null, ...(key === 'multilevel' || fixed ? { numPrefix: null, numSuffix: null } : {}) });
+            tr.setNodeMarkup(pos, undefined, { ...node.attrs, listStyleType: value, chainTop: null, chainFormat: key !== 'multilevel' && node.attrs.chainFormat ? key : null, numChain: null, docxLevel: levelTabsOf(node.attrs.docxLevel), ...(key === 'multilevel' || fixed ? { numPrefix: null, numSuffix: null } : {}) });
             if (key === 'multilevel') {
               node.descendants((child, offset) => {
                 if (child.type.name === 'orderedList' && (child.attrs.listStyleType || child.attrs.numPrefix != null || child.attrs.numSuffix != null || child.attrs.numChain || child.attrs.chainFormat || child.attrs.docxLevel)) {
-                  tr.setNodeMarkup(tr.mapping.map(pos + 1 + offset), undefined, { ...child.attrs, listStyleType: null, numPrefix: null, numSuffix: null, numChain: null, chainFormat: null, docxLevel: null });
+                  tr.setNodeMarkup(tr.mapping.map(pos + 1 + offset), undefined, { ...child.attrs, listStyleType: null, numPrefix: null, numSuffix: null, numChain: null, chainFormat: null, docxLevel: levelTabsOf(child.attrs.docxLevel) });
                 }
               });
             }

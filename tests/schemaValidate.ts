@@ -144,7 +144,7 @@ export function validateOdt(files: Record<string, Uint8Array>): string[] {
 }
 
 function docxPartSchema(name: string): string | null {
-  if (/^word\/(document|styles|numbering|settings|fontTable|footnotes|endnotes|comments|header\d+|footer\d+)\.xml$/.test(name)) return 'ooxml/wml.xsd';
+  if (/^word\/(?:glossary\/)?(document|styles|numbering|settings|fontTable|footnotes|endnotes|comments|header\d+|footer\d+)\.xml$/.test(name)) return 'ooxml/wml.xsd';
   if (/^word\/theme\/theme\d+\.xml$/.test(name)) return 'ooxml/dml-main.xsd';
   if (name === 'docProps/core.xml') return 'opc/opc-coreProperties.xsd';
   if (name === 'docProps/app.xml') return 'ooxml/shared-documentPropertiesExtended.xsd';
@@ -169,6 +169,8 @@ export function validateDocx(files: Record<string, Uint8Array>): string[] {
     if (name.endsWith('/')) continue; // zip directory entry
     const schema = docxPartSchema(name);
     if (schema == null) continue;
+    // The data a file's own controls are bound to has no schema here.
+    if (schema === 'ooxml/shared-bibliography.xsd' && !strFromU8(files[name]).includes(':Sources ')) continue;
     if (schema.startsWith('UNMAPPED:')) { failures.push(schema); continue; }
     const xml = strFromU8(bytes);
     // Word calls a part corrupt whose mc:Choice requires a prefix no element declares.

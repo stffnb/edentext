@@ -54,7 +54,7 @@ a file out (probed on a 212-page manual: list items line-tight, 14pt around the 
 above the cover title). Its first or last paragraph in a table cell is not probed yet.
 
 A DOCX level's number format the editor lacks (`decimalZero`, a custom "001, 002") counts 1, 2, 3; it, `w:lvlRestart`
-(which no list here follows: each sub-list restarts) and `w:legacy` ride to the next DOCX (`utils/docxLevel.ts`) until the user picks a type.
+(which no list here follows: each sub-list restarts) and `w:legacy` ride to the next DOCX (`utils/docxLevel.ts`) until the user picks a type (the level's tab stops stay).
 Named list styles apply to the outer list; their levels determine bullet or number kind. Import
 the definition into the style registry instead of flattening it. A list item's own heading is
 chapter numbering, not a nested heading; a following heading remains nested content. Manual
@@ -123,7 +123,7 @@ A VML shape out of the line (`position:absolute`, `mso-position-*`, `w10:wrap`, 
 so both forms go through `anchorWrap`; without it the shape stood in the line. Colours read through `vmlColor` (named, `#rgb`, `#00f [12]`; probed).
 Read: rect/oval/roundrect, line/polyline/curve, group, a v:shape's path or its v:shapetype's (o:spt 1–3 and 202 as boxes, 20/32 as lines); arcs and `@` formula paths warn.
 
-Resolve table borders and conditional table-style areas before baking them into cells, because
+Resolve table borders, conditional table-style areas, cell margins and `w:vAlign` before baking them into cells, because
 the editor registry does not retain file table styles. Honor compatibility mode when interpreting
 table indentation and page-top spacing (probed): a `w:br` page break drops the next block's space
 above; `pageBreakBefore` drops it from compatibility mode 15 on, but never for the document's first

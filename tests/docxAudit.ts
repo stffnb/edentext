@@ -152,8 +152,9 @@ let editor: Editor | null = null;
 globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };
 export type Saved = { files: Record<string, Uint8Array>; warnings: string[] };
 
-/** What App.svelte does between Open and Save, without a layout; `bytes` of either format. */
-export async function openAndSave(bytes: Uint8Array, to: 'docx' | 'odt' = 'docx'): Promise<Saved & { bytes: Uint8Array }> {
+/** What App.svelte does between Open and Save, without a layout; `bytes` of either format.
+ *  `edit` stands for the user's work on the body and the zones between the two. */
+export async function openAndSave(bytes: Uint8Array, to: 'docx' | 'odt' = 'docx', edit?: (body: Editor, read: ReturnType<typeof importDocx>) => void): Promise<Saved & { bytes: Uint8Array }> {
   editor ??= new Editor({ element: document.createElement('div'), extensions });
   const r = unzipSync(bytes)['content.xml'] ? importOdt(bytes) : importDocx(bytes);
   const warnings = [...r.warnings];
@@ -165,6 +166,7 @@ export async function openAndSave(bytes: Uint8Array, to: 'docx' | 'odt' = 'docx'
   editor.commands.setContent(content);
   resetLayout();
   adoptLayout(r);
+  edit?.(editor, r);
   const zones = {
     header: r.header, footer: r.footer, headerFirst: r.headerFirst, footerFirst: r.footerFirst, differentFirstPage: layout.differentFirstPage,
     headerEven: r.headerEven, footerEven: r.footerEven, differentOddEven: layout.differentOddEven,
@@ -312,7 +314,7 @@ const ROOT = (n: string, inner: string) => `<?xml version="1.0"?><w:${n} xmlns:w
 const THEME = `<?xml version="1.0"?><a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" name="Probe"><a:themeElements><a:clrScheme name="Probe">${
   Object.entries({ dk1: '000000', lt1: 'FFFFFF', dk2: '44546A', lt2: 'E7E6E6', accent1: '4472C4', accent2: 'ED7D31', accent3: 'A5A5A5', accent4: 'FFC000', accent5: '5B9BD5', accent6: '70AD47', hlink: '0563C1', folHlink: '954F72' })
     .map(([n, v]) => `<a:${n}><a:srgbClr val="${v}"/></a:${n}>`).join('')}</a:clrScheme><a:fontScheme name="Probe">${
-  [['major', 'Georgia'], ['minor', 'Verdana']].map(([n, f]) => `<a:${n}Font><a:latin typeface="${f}"/><a:ea typeface="SimSun"/><a:cs typeface="Tahoma"/></a:${n}Font>`).join('')}</a:fontScheme></a:themeElements></a:theme>`;
+  [['major', 'Georgia'], ['minor', 'Verdana']].map(([n, f]) => `<a:${n}Font><a:latin typeface="${f}"/><a:ea typeface="SimSun"/><a:cs typeface="Tahoma"/></a:${n}Font>`).join('')}</a:fontScheme><a:fmtScheme name="Probe"><a:fillStyleLst><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:fillStyleLst><a:lnStyleLst><a:ln w="6350"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln><a:ln w="6350"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln><a:ln w="6350"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln></a:lnStyleLst><a:effectStyleLst><a:effectStyle><a:effectLst/></a:effectStyle><a:effectStyle><a:effectLst/></a:effectStyle><a:effectStyle><a:effectLst/></a:effectStyle></a:effectStyleLst><a:bgFillStyleLst><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:bgFillStyleLst></a:fmtScheme></a:themeElements></a:theme>`;
 
 /** A whole document round `block`, with the parts most fixtures lean on. */
 export function docWith(block: string, over: DocxParts & { sect?: string; rels?: [string, string, string, boolean?][] } = {}): Doc {
@@ -343,7 +345,8 @@ const tableXml = (o: { tblPr?: string; row?: string; tcPr?: string; ex?: string;
 const sorted = (type: string, xml: string[]) => /^<w:x>(.*)<\/w:x>$|/s.exec(tag('x', {}, xml.filter(Boolean), type))?.[1] ?? '';
 const inStyle = (inner: string, type = 'paragraph') => ({ styles: STYLES + style('Probe', inner, type) });
 const probeStyle = '<w:pStyle w:val="Probe"/>';
-const tableStyle = (inner: string): Doc => docWith(tableXml({ tblPr: `<w:tblStyle w:val="Probe"/>${TBL_PR}<w:tblLook w:val="04A0" w:firstRow="1" w:firstColumn="1"/>` }), inStyle(`<w:tblPr><w:tblStyleRowBandSize w:val="1"/></w:tblPr>${inner}`, 'table'));
+const BANDS = '<w:tblStyleRowBandSize w:val="1"/>';
+const tableStyle = (inner: string, tblPr = BANDS): Doc => docWith(tableXml({ tblPr: `<w:tblStyle w:val="Probe"/>${TBL_PR}<w:tblLook w:val="04A0" w:firstRow="1" w:firstColumn="1"/>` }), inStyle(`${tblPr && W('tblPr', tblPr)}${inner}`, 'table'));
 const sdtDoc = (sdtPr: string, inner = para(), end = '') => docWith(W('sdt', `${W('sdtPr', sdtPr)}${end}${W('sdtContent', inner)}`));
 const notePart = (kind: 'footnote' | 'endnote', body: string) => ROOT(`${kind}s`, `${W(kind, para('<w:r><w:separator/></w:r>'), 'w:type="separator" w:id="-1"')}${body}`);
 const noteDoc = (body: string, ref = '<w:footnoteReference w:id="2"/>') => docWith(para(`${text('PROBE')}<w:r>${ref}</w:r>`), {
@@ -387,7 +390,7 @@ export const PLACES: Place[] = [
   { id: 'pPr:box', type: 'CT_PPr', doc: (x) => docWith(para(text('PROBE') + BOX(para(text('PROBE'), x)))) },
   // Tables
   { id: 'tblPr', type: 'CT_TblPr', doc: (x) => docWith(tableXml({ tblPr: x.startsWith('<w:tblW') ? x : sorted('CT_TblPr', [TBL_PR, x]) })) },
-  { id: 'tblPr:style', type: 'CT_TblPr', doc: (x) => tableStyle(x && W('tblPr', x)) },
+  { id: 'tblPr:style', type: 'CT_TblPr', doc: (x) => tableStyle('', x) },
   { id: 'tblPrEx', type: 'CT_TblPrEx', doc: (x) => docWith(tableXml({ ex: x })) },
   { id: 'trPr', type: 'CT_TrPr', doc: (x) => docWith(gapRow(x)), own: { 'gridBefore@val': '1', 'gridAfter@val': '1', 'wBefore@w': '3000', 'wAfter@w': '3000' } },
   { id: 'trPr:style', type: 'CT_TrPr', doc: (x) => tableStyle(x && W('trPr', x)) },
@@ -457,7 +460,7 @@ export function casesOf(place: Place, own: Values, all = true): Case[] {
       for (const a of t.attrs) {
         const values = valuesOf(c.name, a, vals);
         if (c.type === 'CT_OnOff') continue;
-        const company = WITH[`${c.name}@${a.name}`] ?? (c.type === 'CT_Border' ? BORDER : {});
+        const company = WITH[`${c.name}@${a.name}`] ?? (c.type === 'CT_Border' ? { ...BORDER, ...(/^theme(Tint|Shade)$/.test(a.name) ? { themeColor: 'accent1' } : {}) } : {});
         const { [a.name]: _own, ...others } = company as Record<string, string>;
         for (const v of all ? values : values.slice(0, 1)) {
           push({ key: `${key}@${a.name}${values.length > 1 ? `=${v}` : ''}`, base: doc(a.required ? '' : make(others, m.children, a.name)), probe: doc(make({ ...others, [a.name]: v })) });
@@ -475,6 +478,8 @@ export function casesOf(place: Place, own: Values, all = true): Case[] {
 const inline = (graphic: string, uri: string, more = '', ext = '') => `<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="1800000" cy="900000"/><wp:docPr id="7" name="Pic"${more}/>${ext}<a:graphic><a:graphicData uri="${uri}">${graphic}</a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
 const picture = (o: { docPr?: string; blip?: string; fill?: string; spPr?: string; ext?: string } = {}) => para(text('PROBE') + inline(`<pic:pic><pic:nvPicPr><pic:cNvPr id="0" name="p"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="rIdI">${o.blip ?? ''}</a:blip>${o.fill ?? ''}<a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="1800000" cy="900000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom>${o.spPr ?? ''}</pic:spPr></pic:pic>`,
   'http://schemas.openxmlformats.org/drawingml/2006/picture', o.docPr, o.ext));
+const anchored = (wrap: string, size = '') => picture().replace(/<wp:inline\b[^>]*>/, '<wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="1" behindDoc="0" locked="0" layoutInCell="1" allowOverlap="1"><wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="column"><wp:posOffset>0</wp:posOffset></wp:positionH><wp:positionV relativeFrom="paragraph"><wp:posOffset>0</wp:posOffset></wp:positionV>')
+  .replace('<wp:docPr', `${wrap}<wp:docPr`).replace('</wp:inline>', `${size}</wp:anchor>`);
 const shape = (spPr = '', bodyPr = '') => para(text('PROBE') + BOX(para(text('in'))).replace('</a:prstGeom>', `</a:prstGeom>${spPr}`).replace('<wps:bodyPr/>', bodyPr || '<wps:bodyPr/>'));
 const W14 = 'xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml"';
 const W15 = 'xmlns:w15="http://schemas.microsoft.com/office/word/2012/wordml"';
@@ -504,6 +509,8 @@ export const EXTRAS: Case[] = [
   own('picture/flip', picture(), picture().replace('<a:xfrm>', '<a:xfrm flipH="1">')),
   own('picture/rotation', picture(), picture().replace('<a:xfrm>', '<a:xfrm rot="5400000">')),
   own('picture/link', picture(), picture().replace('name="Pic"/>', 'name="Pic"><a:hlinkClick r:id="rIdX"/></wp:docPr>')),
+  own('picture/wrapPolygon', anchored('<wp:wrapSquare wrapText="bothSides"/>'), anchored('<wp:wrapTight wrapText="bothSides"><wp:wrapPolygon edited="0"><wp:start x="0" y="0"/><wp:lineTo x="0" y="21600"/><wp:lineTo x="21600" y="10800"/><wp:lineTo x="0" y="0"/></wp:wrapPolygon></wp:wrapTight>')),
+  own('picture/sizeRel', anchored('<wp:wrapSquare wrapText="bothSides"/>'), anchored('<wp:wrapSquare wrapText="bothSides"/>', '<wp14:sizeRelH xmlns:wp14="http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing" relativeFrom="margin"><wp14:pctWidth>50000</wp14:pctWidth></wp14:sizeRelH>')),
   own('shape/fill', shape(), shape('<a:solidFill><a:srgbClr val="C00000"/></a:solidFill>')),
   own('shape/patternFill', shape(), shape('<a:pattFill prst="pct50"><a:fgClr><a:srgbClr val="C00000"/></a:fgClr><a:bgClr><a:srgbClr val="FFFF00"/></a:bgClr></a:pattFill>')),
   own('shape/pictureFill', shape(), shape('<a:blipFill><a:blip r:embed="rIdI"/><a:stretch><a:fillRect/></a:stretch></a:blipFill>')),
@@ -532,7 +539,7 @@ export const EXTRAS: Case[] = [
   partCase('part/webSettings', 'word/webSettings.xml', 'webSettings', ROOT('webSettings', '<w:optimizeForBrowser/><w:pixelsPerInch w:val="96"/>')),
   partCase('part/people', 'word/people.xml', 'people', `<?xml version="1.0"?><w15:people ${W15}><w15:person w15:author="A"/></w15:people>`),
   partCase('part/printerSettings', 'word/printerSettings/printerSettings1.bin', 'printerSettings', PNG),
-  partCase('part/theme', 'word/theme/themeOverride1.xml', 'themeOverride', THEME),
+  partCase('part/theme', 'word/theme/themeOverride1.xml', 'themeOverride', THEME.replace('4472C4', '654321')),
   { key: 'part/themeColours', base: docWith(para()), probe: ((d) => ({ ...d, parts: { ...d.parts, files: { ...d.parts!.files, 'word/theme/theme1.xml': THEME.replace('4472C4', '123456') } } }))(docWith(para())) },
   { key: 'part/appProperties', base: docWith(para()), probe: docWith(para(), { files: { 'docProps/app.xml': '<?xml version="1.0"?><Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"><Company>Probe</Company><Manager>Boss</Manager></Properties>' } }) },
 ];

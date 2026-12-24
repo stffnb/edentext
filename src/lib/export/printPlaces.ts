@@ -106,6 +106,8 @@ export function placeFrames(host: El, edge?: (page: number) => number): boolean 
     const outer = el.parentElement?.closest<El>('div[data-textbox]') ?? null;
     if (outer !== (root === host ? null : root) || spots.has(el)) return [];
     const box = byspot.get(el) ?? (el.matches('div') ? el : null);
+    // The page has no place for a hidden frame (`liveFrames`).
+    if ((box ?? el).style.display === 'none') return [];
     return box ? [box, ...inOrder(box)] : [el];
   });
   const from = live?.querySelector(edge ? FRAME : `.textbox-node, .image-node:is([data-wrap], [data-anchor-page], .frame-group)`) ? liveFrames(live) : [];
@@ -135,6 +137,7 @@ export function placeFrames(host: El, edge?: (page: number) => number): boolean 
     const own = el.getBoundingClientRect(), rotor = el.querySelector<El>(':scope > .textbox-rotor');
     let cast = 0;
     try { const s = JSON.parse(inner.dataset.shadow ?? 'null'); if (s) cast = Math.abs(s.x) + Math.abs(s.y) + 3 * (s.blur || 0) + 4; } catch { /* none */ }
+    cast += Number(inner.dataset.glow) || 0;
     let [x, y] = [0, 0];
     for (const p of rotor ? [rotor, ...rotor.querySelectorAll(':scope > svg *')] : []) {
       const r = p.getBoundingClientRect(), line = p instanceof SVGElement ? parseFloat(getComputedStyle(p).strokeWidth) || 0 : 0;
@@ -145,9 +148,13 @@ export function placeFrames(host: El, edge?: (page: number) => number): boolean 
     const [dx, dy] = [x, y].map((v) => (v + cast > 0.5 ? Math.ceil(v + cast) : 0)), s = w.style;
     if (!dx && !dy) return;
     s.width = px(el.offsetWidth + 2 * dx);
-    s.height = px(el.offsetHeight + 2 * dy);
-    s.margin = [[s.marginTop, dy], [s.marginRight, dx], [s.marginBottom, dy], [s.marginLeft, dx]].map(([m, d]) => px(parseFloat(m as string) - (d as number))).join(' ');
-    if (inner.style.top !== '50%') inner.style.top = px(dy);
+    // Not past the page's text: what reaches over its end would print on the next page.
+    const y0 = topOf(el), page = grid.pageAt(y0 + el.offsetHeight / 2), centred = inner.style.top === '50%';
+    const up = centred ? dy : Math.min(dy, Math.max(0, y0 - grid.contentTopOf(page)));
+    const down = centred ? dy : Math.min(dy, Math.max(0, grid.contentBottomOf(page) - y0 - el.offsetHeight));
+    s.height = px(el.offsetHeight + up + down);
+    s.margin = [[s.marginTop, up], [s.marginRight, dx], [s.marginBottom, down], [s.marginLeft, dx]].map(([m, d]) => px(parseFloat(m as string) - (d as number))).join(' ');
+    if (!centred) inner.style.top = px(up);
     if (inner.style.left !== '50%') inner.style.left = `calc(${inner.style.left} + ${dx}px)`;
   };
   // A copy of the wrapper, holding `inner` as its rotor does. An object is the one inline

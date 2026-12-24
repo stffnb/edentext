@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
+import { controlPartEntry } from '../utils/docxControlParts';
 import { docKey, docStore } from './docScope';
+import { carriedPageEntry, carriedThemeEntry, isThemeEntry } from '../utils/docxTheme';
+import { carriedTableBase, carriedTableStyle } from '../utils/docxTableStyles';
 import { carriedXml, NUMBER_FORMATS, parseCarried, readCarried, type Carried, type CarryRule, type CarryRules } from '../utils/docxCarry';
 
 // The settings.xml options of a DOCX the editor does not model, carried through to the next
@@ -10,7 +13,9 @@ import { carriedXml, NUMBER_FORMATS, parseCarried, readCarried, type Carried, ty
 // DOCX_CARRIED_SETTINGS ('hyphenationZone=425'; one of several attributes holds them in
 // DOCX_CARRIED_ATTRS' order, joined by '|': 'themeFontLang=de-DE|zh-CN|'), or an element of
 // DOCX_CARRIED_XML as XML ('<w:documentType w:val="letter"/>'), or a font table entry
-// (DOCX_CARRIED_FONT, '<w:font w:name="Arial"><w:pitch w:val="variable"/></w:font>').
+// (DOCX_CARRIED_FONT, '<w:font w:name="Arial"><w:pitch w:val="variable"/></w:font>'), or the document's theme
+// part ('<a:theme …>') and what of the page is linked to it (utils/docxTheme.ts, '<w:themeLink …/>'),
+// or one of its table styles (utils/docxTableStyles.ts).
 
 /** CT_Compat's on/off children in the schema's order, which a writer must keep. */
 export const DOCX_COMPAT_ORDER = [
@@ -182,6 +187,26 @@ export function orderedCompat(names: Iterable<string>): string[] {
   });
   const elements = new Map<string, string>();
   for (const n of all) {
+    if (isThemeEntry(n)) {
+      const xml = elements.has('theme') ? null : carriedThemeEntry(n);
+      if (xml) elements.set('theme', xml);
+      continue;
+    }
+    const part = controlPartEntry(n);
+    if (part) {
+      if (!elements.has(part.name)) elements.set(part.name, n);
+      continue;
+    }
+    if (carriedPageEntry(n)) {
+      elements.set('themeLink', elements.get('themeLink') ?? n);
+      continue;
+    }
+    const style = carriedTableStyle(n), base = carriedTableBase(n);
+    if (style || base) {
+      const key = style ? `style ${style.id}` : 'tableBase';
+      elements.set(key, elements.get(key) ?? style?.xml ?? n);
+      continue;
+    }
     const font = carriedFont(n);
     const el = font ? { name: `font ${font.name}`, xml: carriedFontXml(font) } : n.startsWith('<') ? carriedSettingXml(n) : null;
     if (el && !elements.has(el.name)) elements.set(el.name, el.xml);

@@ -40,8 +40,9 @@ undo stack starts empty from there. An undo scrolls only if it moves the body's 
   `notes`, `language` and each zone (`hf:i:key`) stay one value. A `StateStep` keeps whole
   values; mirroring it writes only the entries that differ between `from` and `to`. The
   client that brings the text fills the map with every store's entries before the history
-  starts (`stateValues`); a joiner never does, and a zone gets its old value on its first
-  write. A change the manager (or another client) makes there returns as a body
+  starts (`stateValues`), zones included: the start file is an `.odt`, which holds neither a
+  zone's large pictures nor what only DOCX has (theme links, kept properties, controls). A joiner
+  never fills it, and a zone new since gets its old value on its first write. A change the manager (or another client) makes there returns as a body
   transaction with the `STATE_RESTORED` meta, one `StateStep` per store, assembled from all
   its entries once the update's observers ran (earlier, the binding wrote the old document back): fields sorted, styles in their family's order, the rest by name, so every
   client builds the same value. The existing listeners apply it as an undo (`watch.write`,

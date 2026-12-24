@@ -439,7 +439,7 @@ export class DocxStyles {
   private ownPBdr = new Map<string, Element>(); // style's own w:pPr/w:pBdr (rule lines)
   private ownParaShd = new Map<string, Element>(); // style's own w:pPr/w:shd (colored field)
   private ownCond = new Map<string, Map<string, Element>>(); // table styleId → w:type → w:tblStylePr
-  private ownTcShd = new Map<string, Element>(); // table style's own w:tcPr/w:shd (whole table)
+  private ownTcPr = new Map<string, Element>(); // table style's own w:tcPr (whole table)
   private ownBandSize = new Map<string, { row: number; col: number }>(); // w:tblStyle*BandSize
   private defaultsWidow: boolean | null = null; // docDefaults w:pPrDefault/w:widowControl
   private numToAbstract = new Map<string, string>();
@@ -458,8 +458,8 @@ export class DocxStyles {
   constructor(stylesDoc: Document | null, numberingDoc: Document | null, themeDoc: Document | null = null, colorOf?: (holder: Element) => string | undefined) {
     this.colorOf = colorOf;
     if (stylesDoc) this.parseStyles(stylesDoc);
-    if (numberingDoc) this.parseNumbering(numberingDoc);
     if (themeDoc) this.parseTheme(themeDoc);
+    if (numberingDoc) this.parseNumbering(numberingDoc);
   }
 
   private parseTheme(doc: Document): void {
@@ -572,8 +572,8 @@ export class DocxStyles {
       if (tblInd) this.ownTblInd.set(id, tblInd);
       const tblBorders = tblPr && firstChild(tblPr, 'tblBorders');
       if (tblBorders) this.ownTblBorders.set(id, tblBorders);
-      const tcShd = firstChild(style, 'tcPr') && firstChild(firstChild(style, 'tcPr')!, 'shd');
-      if (tcShd) this.ownTcShd.set(id, tcShd);
+      const tcPr = firstChild(style, 'tcPr');
+      if (tcPr) this.ownTcPr.set(id, tcPr);
       const conds = Array.from(style.children).filter((c) => c.namespaceURI === W && c.localName === 'tblStylePr');
       if (conds.length) {
         const m = new Map<string, Element>();
@@ -602,12 +602,17 @@ export class DocxStyles {
   // The styles as a cell's paragraphs see them: every paragraph style's chain runs on into
   // the table style (its areas over it), which ranks under all of them and over docDefaults.
   inTableStyle(styleId: string | null | undefined, areas: Element[], sizeAndAlignYield: boolean): DocxStyles {
-    if (!styleId || !this.tableStyleNames.has(styleId)) return this.base;
+    return styleId && this.tableStyleNames.has(styleId) ? this.over(styleId, areas, sizeAndAlignYield) : this.base;
+  }
+  /** The styles as a shape's text sees them: the w:rPr in `area` ranks as a table style's does. */
+  inShapeStyle(area: Element): DocxStyles { return this.base.over(null, [area], false); }
+
+  private over(styleId: string | null, areas: Element[], sizeAndAlignYield: boolean): DocxStyles {
     const view: DocxStyles = Object.assign(Object.create(DocxStyles.prototype), this.base, { base: this.base, memoOwn: new Map() });
     for (const [key, value] of Object.entries(view)) {
       if (value instanceof Map && (/^own[A-Z]/.test(key) || key === 'basedOn' || key === 'next' || key === 'styleNum')) Object.assign(view, { [key]: new OverlayMap(value) });
     }
-    let layer = styleId;
+    let layer = styleId as string;
     areas.forEach((area, i) => {
       const id = `\0area${i}`;
       view.readStyles([area], id);
@@ -710,6 +715,7 @@ export class DocxStyles {
   }
 
   // The style Word applies when a paragraph names none.
+  get defaultSizeHalfPt(): number { return this.defaultsRun.sizeHalfPt!; } // docDefaults' size
   defaultParagraphStyle(): string | null {
     return this.defaultParaStyle;
   }
@@ -719,7 +725,7 @@ export class DocxStyles {
     for (const abs of Array.from(doc.getElementsByTagNameNS(W, 'abstractNum'))) {
       const id = abs.getAttributeNS(W, 'abstractNumId');
       if (!id) continue;
-      this.abstractLevels.set(id, readLevels(Array.from(abs.getElementsByTagNameNS(W, 'lvl'))));
+      this.abstractLevels.set(id, readLevels(Array.from(abs.getElementsByTagNameNS(W, 'lvl')), (kind) => this.themeFont(kind)));
       const sl = firstChild(abs, 'styleLink');
       if (sl) { const v = wVal(sl); if (v) this.abstractStyleLink.set(id, v); }
       const nsl = firstChild(abs, 'numStyleLink');
@@ -732,7 +738,7 @@ export class DocxStyles {
       const absId = firstChild(num, 'abstractNumId');
       if (numId && absId) this.numToAbstract.set(numId, wVal(absId) ?? '');
       const overrides = Array.from(num.children).filter((c) => c.localName === 'lvlOverride');
-      const own = readLevels(overrides.flatMap((o) => firstChild(o, 'lvl') ?? []));
+      const own = readLevels(overrides.flatMap((o) => firstChild(o, 'lvl') ?? []), (kind) => this.themeFont(kind));
       if (numId && own.size) this.numLevels.set(numId, own);
       for (const o of overrides) {
         const so = firstChild(o, 'startOverride');
@@ -1009,11 +1015,12 @@ export class DocxStyles {
     return this.ownParaShd.get(styleId) ?? this.paragraphShading(this.basedOn.get(styleId) ?? null, seen);
   }
 
-  // The nearest whole-table cell shading (the style's own w:tcPr/w:shd), under every area.
-  tableCellShading(styleId: string | null | undefined, seen = new Set<string>()): Element | null {
+  // The nearest property of a table style's own w:tcPr along the chain (whole table, under every area).
+  tableCellProp(styleId: string | null | undefined, name: string, seen = new Set<string>()): Element | null {
     if (!styleId || seen.has(styleId)) return null;
     seen.add(styleId);
-    return this.ownTcShd.get(styleId) ?? this.tableCellShading(this.basedOn.get(styleId) ?? null, seen);
+    const tcPr = this.ownTcPr.get(styleId);
+    return (tcPr ? firstChild(tcPr, name) : null) ?? this.tableCellProp(this.basedOn.get(styleId) ?? null, name, seen);
   }
 
   // The table style's conditional areas (w:tblStylePr) along the w:basedOn chain: Word's
@@ -1128,7 +1135,7 @@ export class DocxStyles {
 }
 
 // The levels an abstract list states, or a w:num in place of some of its.
-function readLevels(els: Element[]): Map<number, LevelDef> {
+function readLevels(els: Element[], themeFont: (kind: 'minor' | 'major') => string | undefined): Map<number, LevelDef> {
   const levels = new Map<number, LevelDef>();
   for (const lvl of els) {
     const ilvl = boundedInt(lvl.getAttributeNS(W, 'ilvl'), 0, 8);
@@ -1158,6 +1165,7 @@ function readLevels(els: Element[]): Map<number, LevelDef> {
     const ps = firstChild(lvl, 'pStyle'); if (ps) def.pStyle = wVal(ps) ?? undefined;
     const pb = firstChild(lvl, 'lvlPicBulletId'); if (pb) def.picBulletId = wVal(pb) ?? undefined;
     const rPr = firstChild(lvl, 'rPr'); if (rPr) def.run = parseRunProps(rPr);
+    if (def.run?.fontTheme) def.run.font ??= themeFont(def.run.fontTheme);
     const jc = firstChild(lvl, 'lvlJc');
     if (jc && (wVal(jc) === 'right' || wVal(jc) === 'end')) def.rightAligned = true;
     const rf = firstChild(lvl, 'rPr') && firstChild(firstChild(lvl, 'rPr')!, 'rFonts');

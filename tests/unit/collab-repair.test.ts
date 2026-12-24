@@ -634,8 +634,16 @@ describe('header and footer pictures in a shared doc', () => {
     const { fetchImagesWith, imageKey } = await import('../../src/lib/storage/imageStore');
     const { buildDocx } = await import('../../src/lib/export/docx');
     const { buildOdt } = await import('../../src/lib/export/odt');
-    const pics = [`${PNG}${'A'.repeat(4096)}`, `${PNG}${'B'.repeat(4096)}`];
-    const zone = (text: string, src: string) => ({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }, { type: 'image', attrs: { src, width: 40, height: 40 } }] }] });
+    const { keyDrawings } = await import('../../src/lib/utils/docxDrawing');
+    // Two pictures and the picture fill of a shape, which is a part of its kept DrawingML.
+    const pics = [`${PNG}${'A'.repeat(4096)}`, `${PNG}${'B'.repeat(4096)}`, `data:application/octet-stream;base64,${'C'.repeat(4096)}`];
+    const zone = (text: string, src: string) => {
+      const doc = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }, { type: 'image', attrs: { src, width: 40, height: 40 } },
+        { type: 'textBox', attrs: { width: 60, height: 40, docxDrawing: { s: { fill: { x: [{ n: 'a:blipFill', c: [{ n: 'a:blip', a: { 'r:embed': '0' } }] }] } },
+          parts: [{ path: 'word/media/fill.png', type: 'image/png', rel: 'image', data: pics[2].split(',')[1] }] } }, content: [P('Box.')] }] }] };
+      keyDrawings(doc);
+      return doc;
+    };
     type Zones = Record<string, any>;
     const mine: Zones = { 'hf:0:header': zone('Head. ', pics[0]), 'hf:0:footer': zone('Foot. ', pics[1]), 'hf:0:headerFirst': null };
     // What the start file gives the joiner: the zones without their pictures.
@@ -679,7 +687,7 @@ describe('header and footer pictures in a shared doc', () => {
       const media = files.map((f) => Object.keys(unzipSync(f)).filter((n) => /media\/|Pictures\//.test(n)).sort());
       expect(media[0]).toEqual(media[2]);
       expect(media[1]).toEqual(media[3]);
-      expect(media.slice(0, 2).map((m) => m.length)).toEqual([2, 2]);
+      expect(media.slice(0, 2).map((m) => m.length)).toEqual([3, 2]);
     } finally {
       shareZoneValues(() => []);
       for (const c of [a, b]) { c.undo.detach(); c.ed.destroy(); }

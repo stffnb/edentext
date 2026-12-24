@@ -37,3 +37,7 @@ watermark (`PictureMark.original`) keep them the same way and go out as `w:numPi
 placeholder. A DOCX export draws an SVG bullet or watermark without kept bytes to PNG,
 as it does a picture; ODT writes the SVG. The editor has no picture page, paragraph,
 cell or shape fill, so no other place holds a picture.
+
+## DrawingML carried across a DOCX save
+
+`utils/docxDrawing.ts` keeps what no attribute of an `image` or `textBox` holds in one `docxDrawing` attribute, by slot (`blip`, `geom`, `fill`, `effect`, `body@numCol` and so on). Each slot notes a hash of the attributes that overrule it, taken when the import is done (`keyDrawings`), and is written only while they still say the same, so an edit wins and undo brings the slot back. Media travel as `ObjectPart`s, which the picture store and shared sessions already handle, and get fresh relationships on export (`applyRawPartsDocx`). A theme colour is kept by value with its slot's name beside it (`themeLink`), and `docxTheme.ts` writes it as `a:schemeClr` where the saved theme has that value there. The colours plain attributes show are linked apart from their other properties (`fillClr`, `lineClr`, `castClr`), so a new line width keeps the line's link. The references of a `wps:style` go back as a whole (`refs`), or not at all with another theme; its `fontRef` colours the shape's text, ranked like a table style's.

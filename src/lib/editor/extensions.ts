@@ -51,12 +51,13 @@ import { ParagraphSpacing } from './extensions/paragraphSpacing';
 import { DropCapExtension } from './extensions/dropCap';
 import { ParagraphFrame, type FrameGeometry } from './extensions/paragraphFrame';
 import { DocxParaRaw } from './extensions/docxParaRaw';
+import { DocxSdt, DocxSdtMark } from './extensions/docxSdt';
 import { ParagraphBox } from './extensions/paragraphBox';
 import { BlockFontSize } from './extensions/blockFontSize';
 import { ParagraphStyle } from './extensions/paragraphStyle';
 import { CharacterStyle } from './extensions/characterStyle';
 import { SymbolMark } from './extensions/symbol';
-import { PageBreak, ZoneSplit } from './extensions/pageBreak';
+import { BlockProps, PageBreak, ZoneSplit } from './extensions/pageBreak';
 import { TextDirection } from './extensions/textDirection';
 import { Language } from './extensions/language';
 import { Indent } from './extensions/indent';
@@ -158,8 +159,22 @@ declare module '@tiptap/core' {
   }
 }
 
-// The attributes a run format is written in without a style (`language.ts`, `textEffects.ts`).
-const RUN_FORMAT_ATTR = /^(?:lang|data-lang-asian|data-text-fx-raw|data-text-border(?:-pad)?|data-(?:outline|shadow|relief|text-outline|text-shadow|text-glow))$/;
+// The attributes of a span that belong to the textStyle mark (`language.ts`, `hiddenText.ts`, `textEffects.ts`).
+const RUN_FORMAT_ATTR = /^(?:lang|data-(?:lang-asian|hidden|caps|no-underline|no-strike|kern-from|docx-run-raw|outline|shadow|relief|fit-(?:width|id)|text-(?:pos|scale|border|border-pad|combine|combine-id|rotation|rotation-fit|animation|fx-raw|outline|shadow|glow)))$/;
+const runFormatAttrs = (el: Element) => el.getAttributeNames().filter((n) => RUN_FORMAT_ATTR.test(n));
+/** Marks of one type replace each other when read, so a span within a span takes over what the
+ *  outer one says. One without a format of its own (a comment, a control) leaves the mark alone;
+ *  a box in the text is not part of the run. */
+function inheritRunFormat(outer: HTMLElement, within: Element = outer): void {
+  for (const el of Array.from(within.children)) {
+    if (el.tagName === 'DIV') continue;
+    const own = runFormatAttrs(el);
+    if (el.tagName !== 'SPAN' || !(el.hasAttribute('style') || own.length)) { inheritRunFormat(outer, el); continue; }
+    const style = outer.getAttribute('style');
+    if (style) el.setAttribute('style', `${style};${el.getAttribute('style') ?? ''}`);
+    for (const n of runFormatAttrs(outer)) if (!own.includes(n)) el.setAttribute(n, outer.getAttribute(n)!);
+  }
+}
 const pxToPt = (size: string): string | null => {
   const px = /^([\d.]+)px$/.exec(size)?.[1];
   return px ? `${Math.round(Number(px) * 0.75 * 10) / 10}pt` : size || null;
@@ -210,12 +225,15 @@ export const extensions = [
   // writes last — so each drops the other instead of stacking with it.
   Subscript.extend({ excludes: 'subscript superscript', addCommands: styleToggles('toggleSubscript', 'subscript') }),
   Superscript.extend({ excludes: 'subscript superscript', addCommands: styleToggles('toggleSuperscript', 'superscript') }),
-  // TipTap reads only a span with a style; a run format written as an attribute alone (a
-  // language, the w14 effects kept for DOCX) comes back from a copy too.
+  // TipTap reads only a span with a style, and hands a span within it the style alone; here a
+  // run format written as an attribute (a language, what is kept for DOCX) comes back as well.
   TextStyle.extend({
     parseHTML() {
-      return [...(this.parent?.() ?? []), { tag: 'span:not([style])', consuming: false, getAttrs: (el: HTMLElement) =>
-        el.getAttributeNames().some((n) => RUN_FORMAT_ATTR.test(n)) && null }];
+      return [{ tag: 'span', consuming: false, getAttrs: (el: HTMLElement) => {
+        if (!el.hasAttribute('style') && !runFormatAttrs(el).length) return false;
+        inheritRunFormat(el);
+        return null;
+      } }];
     },
     // TipTap's own strips the mark from a whole inline node with content (a text box, a
     // note) around the selection, emptying its text's style; here only a leaf loses it.
@@ -341,6 +359,9 @@ export const extensions = [
   ParagraphFrame,
   // The DOCX paragraph properties nobody draws, kept for the round trip.
   DocxParaRaw,
+  // The DOCX content controls around blocks, rows, cells and runs, kept for the round trip.
+  DocxSdt,
+  DocxSdtMark,
   // Paragraph background ("colored field") + borders ("colored rule line"); round-trips
   // to ODF fo:background-color/fo:border-* and DOCX w:shd/w:pBdr.
   ParagraphBox,
@@ -354,6 +375,7 @@ export const extensions = [
   CharacterStyle,
   // A character of a symbol font (DOCX w:sym), kept beside its Unicode text.
   SymbolMark,
+  BlockProps,
   PageBreak,
   // Per-block base direction, overriding the page's (storage/writingMode.ts).
   TextDirection,

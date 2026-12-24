@@ -62,6 +62,7 @@ import { numberLocale, parseCellNumber, toWriterFormula, type CellRef, type Numb
 import { presetOdfGeometry } from '../utils/shapePresets';
 import { CHAPTER_DISPLAYS, type ChapterDisplay } from '../utils/chapterField';
 import { SHAPES, asStrokeDash, dashBorder, ODF_DASH, asFillGradient, asOpacity, foldAngle, type FillGradient, asShapeShadow, type ShapeShadow, type StrokeDash, arrowHeadCm, boxHeads, isShapeKind, isLineKind, holdsNoText, odfEnhancedGeometry, odfEnhancedPath, asShapePreset, asTextArea, type PathHeads, type ShapeKind, type DrawingMlPreset, type TextArea } from '../utils/shapes';
+import { levelTabsCm } from '../utils/docxLevel';
 import { normalizeLeader, parseTabStops } from '../editor/extensions/tabStops';
 import { normalizeDropCap } from '../editor/extensions/dropCap';
 import { charStyleProps, listMarkerFormat, styleLevelMarker, type MarkerFormat } from '../editor/extensions/listMarker';
@@ -4116,15 +4117,15 @@ function applyBulletListChars(odtBytes: Uint8Array, chars: (string[] | null)[]):
 // Per-level indent (cm) and label alignment of each top-level list, from the first list
 // at that level. odf-kit uses label-alignment mode (which ignores the paragraph margin),
 // so both go onto the L# list-style's own level definitions.
-type ListLevelProps = { indent: number; right: boolean; hanging: number | null; suffix: 'space' | 'nothing' | null };
+type ListLevelProps = { indent: number; right: boolean; hanging: number | null; suffix: 'space' | 'nothing' | null; tab?: number };
 
 function levelPropsOf(list: TiptapNode, style: ListStyle | null, depth: number): ListLevelProps {
   const eff = effectiveListLevel(list.attrs ?? {}, list.type === 'orderedList', style, depth);
-  return { indent: eff.indent, right: eff.markerAlign === 'right', hanging: eff.hanging, suffix: eff.markerSuffix };
+  return { indent: eff.indent, right: eff.markerAlign === 'right', hanging: eff.hanging, suffix: eff.markerSuffix, tab: eff.markerSuffix ? undefined : levelTabsCm(eff.docx)[0] };
 }
 
-const plainLevel = (l?: ListLevelProps): boolean => !l?.indent && !l?.right && l?.hanging == null && !l?.suffix;
-const levelKey = (l?: ListLevelProps): string => (plainLevel(l) ? '' : `${l!.indent || 0},${l!.right},${l!.hanging},${l!.suffix}`);
+const plainLevel = (l?: ListLevelProps): boolean => !l?.indent && !l?.right && l?.hanging == null && !l?.suffix && l?.tab == null;
+const levelKey = (l?: ListLevelProps): string => (plainLevel(l) ? '' : `${l!.indent || 0},${l!.right},${l!.hanging},${l!.suffix},${l!.tab ?? ''}`);
 
 // Calls `visit` for a list and every one nested in it, depth-first.
 function eachNestedList(list: TiptapNode, depth: number, visit: (list: TiptapNode, depth: number) => void): void {
@@ -4172,6 +4173,7 @@ function rewriteListLevels(body: string, levels: ListLevelProps[]): string {
     const hang = own?.hanging ?? (moved ? 0.635 : null);
     if (hang != null) out = out.replace(/fo:text-indent="[^"]*"/, `fo:text-indent="${-hang}cm"`);
     if (own?.suffix) out = out.replace(/text:label-followed-by="[^"]*"/, `text:label-followed-by="${own.suffix}"`);
+    if (own?.tab != null) out = out.replace(/text:list-tab-stop-position="[^"]*"/, `text:list-tab-stop-position="${own.tab}cm"`);
     return out;
   });
 }
@@ -4510,7 +4512,7 @@ function buildNamedListStyleXml(style: ListStyle): string {
     const margin = `${listStyleMarginCm(style, level).toFixed(3)}cm`;
     const right = def?.markerAlign === 'right' ? ' fo:text-align="end"' : '';
     const follow = def?.markerSuffix ?? 'listtab';
-    const tab = follow === 'listtab' ? ` text:list-tab-stop-position="${margin}"` : '';
+    const tab = follow === 'listtab' ? ` text:list-tab-stop-position="${levelTabsCm(def?.docx)[0]?.toFixed(3).concat('cm') ?? margin}"` : '';
     const indent = `${(-(def?.hanging ?? 0.635)).toFixed(3)}cm`;
     const labelAlign = `<style:list-level-properties text:list-level-position-and-space-mode="label-alignment"${right}><style:list-level-label-alignment text:label-followed-by="${follow}"${tab} fo:text-indent="${indent}" fo:margin-left="${margin}"/></style:list-level-properties>`;
     if (def?.kind === 'bullet') {
@@ -5391,6 +5393,8 @@ function linkHrefOf(marks: TiptapNode['marks'] = []): string | undefined {
 // without threading it through every cell/list helper (mirrors docLangTag in docx.ts).
 let exportSheet: StyleSheet = builtinStyleSheet();
 let exportSpacingModel: SpacingModel = 'add';
+// Whether the file says its tab stops count from the text margin, as the editor's do.
+let exportTabsFromMargin = false;
 // The page's direction, which the paragraph default-style carries with its edge.
 let exportPageRtl = false;
 // The document language as a tag, for the shape text that inherits none (replaceTextBoxes).
@@ -7186,8 +7190,8 @@ function indexTabStyles(tocs: TocExport[], tabPosCm: number, sheet: StyleSheet):
   return tocs.flatMap((toc, i) => (toc.levelStyles ?? []).map((own, l) => {
     const leader = leaderOfLevel(toc.leader, toc.levelLeaders, l + 1);
     if (!own) return '';
-    // Tab positions count from the paragraph's indent (LibreOffice's TabsRelativeToIndent).
-    const pos = Math.max(0.5, Math.round(((toc.tabPosCm ?? tabPosCm) - (resolveStyle(sheet, own).para.indent ?? 0)) * 1000) / 1000);
+    const indent = exportTabsFromMargin ? 0 : resolveStyle(sheet, own).para.indent ?? 0;
+    const pos = Math.max(0.5, Math.round(((toc.tabPosCm ?? tabPosCm) - indent) * 1000) / 1000);
     return `<style:style style:name="${indexTabStyleName(i, l + 1)}" style:family="paragraph" style:parent-style-name="${odfStyleName(own)}">`
       + `<style:paragraph-properties><style:tab-stops><style:tab-stop style:position="${pos}cm" style:type="right"`
       + `${leader && ODF_LEADER_STYLE[leader] ? ` style:leader-style="${ODF_LEADER_STYLE[leader]}" style:leader-text="${escapeXml(leader)}"` : ''}/>`
@@ -7616,6 +7620,7 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
   exportPageRtl = rtl;
   exportLefts = leftMargins(margins, hf?.sections);
   exportSpacingModel = spacingModel;
+  exportTabsFromMargin = spacingModel === 'max' || stopsInIndent([docJson, hf], styles);
   const usedLists = namedListsIn([docJson, hf]);
   const docLook: Look = { border: decor.border, marks: documentMarks(decor), lineNumbering, rtl };
   const looks = [docLook];
@@ -8055,6 +8060,22 @@ function restrictionItems(r: EditRestriction | null): string {
     + (r.word ? item('EdentextEditRestrictionWord', 'string', escapeXml(r.word)) : '');
 }
 
+// Whether an indented paragraph or a list item, wherever it stands, has tab stops. Without
+// one the setting only moves the default grid, which the page counts from the indent too,
+// so the file does not state it; a Word document's grid counts from the margin.
+function stopsInIndent(value: unknown, sheet: StyleSheet, inList = false): boolean {
+  if (Array.isArray(value)) return value.some((v) => stopsInIndent(v, sheet, inList));
+  if (!value || typeof value !== 'object') return false;
+  const node = value as TiptapNode;
+  if (node.type === 'paragraph' || node.type === 'heading') {
+    const attrs = node.attrs ?? {};
+    const style = resolveStyle(sheet, String(attrs.styleName ?? (node.type === 'heading' ? `Heading ${attrs.level ?? 1}` : DEFAULT_STYLE))).para;
+    if (parseTabStops(attrs.tabStops || style.tabStops).length
+      && (inList || Number(attrs.indent ?? style.indent) || Number(attrs.indentChars))) return true;
+  }
+  return Object.values(value).some((v) => typeof v === 'object' && stopsInIndent(v, sheet, inList || node.type === 'listItem'));
+}
+
 function applySpacingModel(odtBytes: Uint8Array, model: SpacingModel, atPageStart: SpacingAtPageStart = true, balanceSpaces = false, lock: RecordLock | null = null, rowHeights = false, justifyShrink = false, justifyBeforeBreak = true, restriction: EditRestriction | null = null, gutterAtTop = false, chapters = false): Uint8Array {
   const files = unzipSync(odtBytes);
   // LibreOffice's own form of it, which also reaches tabs: only where a page break asks for it.
@@ -8062,7 +8083,8 @@ function applySpacingModel(odtBytes: Uint8Array, model: SpacingModel, atPageStar
   const item =
     '<config:config-item-set config:name="ooo:configuration-settings">' +
     '<config:config-item config:name="AddExternalLeading" config:type="boolean">true</config:config-item>' +
-    (model === 'max' ? '<config:config-item config:name="AddParaTableSpacing" config:type="boolean">false</config:config-item>' : '') +
+    (model === 'max' ? '<config:config-item config:name="AddParaTableSpacing" config:type="boolean">false</config:config-item><config:config-item config:name="TabAtLeftIndentForParagraphsInList" config:type="boolean">true</config:config-item>' : '') +
+    (exportTabsFromMargin ? '<config:config-item config:name="TabsRelativeToIndent" config:type="boolean">false</config:config-item>' : '') +
     (sectionsOnly ? '<config:config-item config:name="TabOverSpacing" config:type="boolean">true</config:config-item>' : '') +
     (atPageStart ? '' : '<config:config-item config:name="AddParaTableSpacingAtStart" config:type="boolean">false</config:config-item>') +
     '<config:config-item config:name="ContinuousEndnotes" config:type="boolean">true</config:config-item>' +

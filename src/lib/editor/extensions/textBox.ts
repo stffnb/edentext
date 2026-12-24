@@ -18,9 +18,11 @@ import { placeFrameSoon, placeInColumn, placeTogether, freeDragX } from './pageB
 import { frameAlignAttr, fromSheet } from '../../utils/frameAlign';
 import { posAtPoint } from './overlay';
 import { HANDLES, MIN_SIZE_PX, asWrapSide, type WrapSide, inlineMargin, clamp, parsePx, frameMargins, parseWrapGap, wrapGapText, BOX_WRAP_GAP, type WrapGap, unstackFloat, pageContentHeightPx, sinkFrame, wrapGap, applyRunThrough, runInZone, setAcross, clearPagePlace, startFreeMove, startGroupMove, freeMoveTr, dragCopies, droppedFrameAttrs, takeFocus, pickFrame, frameOffsets, withKeptPictures, type WrapMode } from './image';
-import { mapSrcs, shownSrc } from '../../storage/imageStore';
+import { IDB_SRC, awaitImage, mapSrcs, shownSrc } from '../../storage/imageStore';
 import { FrameSelection, deferToGroup, shiftPickFrame } from '../frameSelection';
 import { pictureShadowCss } from '../../utils/pictureLook';
+import { asDocxDrawing, drawnLook, glowCss, pictureFillCss, withoutDrawingSlots, type DocxDrawing, type DrawnLook } from '../../utils/docxDrawing';
+import { glowReach, softEdge, softRadius } from '../../utils/pictureOutline';
 import { SHAPES, asFillGradient, asOpacity, rgba, gradientCss, gradientLine, type FillGradient, asShapeShadow, shadowCss, type ShapeShadow, asStrokeDash, dashArray, dashBorder, type StrokeDash, shapePath, linePaths, pathHeadPaths, arrowHeadPx, isShapeKind, isLineKind, outlineLayers, shadeColor, asShapePreset, asTextArea, type PathHeads, type ShapeKind, type DrawingMlPreset, type TextArea } from '../../utils/shapes';
 import type { ResolvedGeometry } from '../../utils/enhancedGeometry';
 import { cmToPx } from '../../storage/pageMargins';
@@ -126,6 +128,7 @@ export interface TextBoxAttrs {
   fillGradient: FillGradient | null; // a linear fill, drawn over fillColor (its first stop)
   shadow: ShapeShadow | null;  // a cast shadow
   fillOpacity: number | null;  // 0…1 for a see-through fill
+  docxDrawing: DocxDrawing | null; // what a DOCX says beyond these (utils/docxDrawing.ts)
 }
 
 declare module '@tiptap/core' {
@@ -183,6 +186,13 @@ function shapeRadius(kind: ShapeKind, w: number, h: number): string {
   return kind === 'ellipse' ? '50%' : kind === 'roundRect' ? `${Math.round(Math.min(w, h) / 6)}px` : '0';
 }
 
+// A shape's glow and shadow: drop shadows of a drawn outline, box shadows of a plain box.
+function castCss(a: TextBoxAttrs, look: DrawnLook, drawn: boolean): string {
+  const glow = look.glow ? glowCss(look.glow) : '';
+  const shadow = a.shadow ? (drawn ? shadowCss : pictureShadowCss)(a.shadow, a.rotation) : '';
+  return [glow, shadow].filter(Boolean).join(drawn ? ' ' : ', ');
+}
+
 // A plain box's background: its gradient or its colour, at the fill's opacity.
 function fillCss(a: TextBoxAttrs, fill: string): string {
   return a.fillGradient ? gradientCss(a.fillGradient, a.fillOpacity ?? 1) : a.fillOpacity != null ? rgba(fill, a.fillOpacity) : fill;
@@ -191,7 +201,19 @@ function fillCss(a: TextBoxAttrs, fill: string): string {
 // A box that paints its own outline — a preset polygon, a freeform, or a line, which
 // is only its stroke. The box behind any of them stays bare.
 function isDrawnShape(a: TextBoxAttrs): boolean {
-  return !!SHAPES[a.shapeKind]?.points || !!a.shapePath || isLineKind(a.shapeKind);
+  return !!SHAPES[a.shapeKind]?.points || !!a.shapePath || isLineKind(a.shapeKind) || drawsOutline(lookOf(a));
+}
+// html2canvas draws neither a soft edge nor a box-shadow's spread, so such a box is an outline too.
+const drawsOutline = (look: DrawnLook): boolean => !!(look.soft || look.glow);
+const lookOf = (a: TextBoxAttrs): DrawnLook => drawnLook('textBox', a as unknown as Record<string, unknown>);
+
+// The outline of a box CSS draws, for one that is drawn as an outline (`drawsOutline`).
+function boxPath(kind: ShapeKind, w: number, h: number): string {
+  if (kind === 'ellipse') return 'M 0 50 A 50 50 0 0 1 100 50 A 50 50 0 0 1 0 50 Z';
+  const r = kind === 'roundRect' ? Math.min(w, h) / 6 : 0, x = (100 * r) / w, y = (100 * r) / h;
+  if (!r) return 'M 0 0 L 100 0 L 100 100 L 0 100 Z';
+  const arc = (px: number, py: number) => `A ${x} ${y} 0 0 1 ${px} ${py}`;
+  return `M 0 ${y} ${arc(x, 0)} L ${100 - x} 0 ${arc(100, y)} L 100 ${100 - y} ${arc(100 - x, 100)} L ${x} 100 ${arc(0, 100 - y)} Z`;
 }
 
 // The blocks a copied box carries, read back off the span the clipboard form is.
@@ -484,6 +506,12 @@ export const TextBox = Node.create({
         },
         renderHTML: () => ({}),
       },
+      // What a DOCX says of the shape and no attribute does (utils/docxDrawing.ts), for its next DOCX save.
+      docxDrawing: {
+        default: null,
+        parseHTML: (el) => asDocxDrawing((el as HTMLElement).getAttribute('data-docx-drawing')),
+        renderHTML: () => ({}),
+      },
     };
   },
 
@@ -492,7 +520,9 @@ export const TextBox = Node.create({
       { tag: 'div[data-textbox]' },
       // The clipboard's inline form, whose blocks ride an attribute (see
       // boxClipboardSerializer); its own text is what the attribute already holds.
-      { tag: 'span[data-tbx]', getContent: (dom, schema) => clipboardContent(dom as HTMLElement, schema) },
+      // It names every fill and line there is; a null from an attribute's own parser would
+      // leave the default, a white box with a black line.
+      { tag: 'span[data-tbx]', getAttrs: () => ({ fillColor: null, strokeColor: null }), getContent: (dom, schema) => clipboardContent(dom as HTMLElement, schema) },
     ];
   },
 
@@ -500,17 +530,19 @@ export const TextBox = Node.create({
     const a = node.attrs as TextBoxAttrs;
     const fill = normalizeColor(a.fillColor);
     const stroke = normalizeColor(a.strokeColor);
+    const look = lookOf(a), drawn = isDrawnShape(a);
     const style = [
       a.width ? `width:${a.width}px` : '',
       a.height ? (a.fixedHeight ? `height:${a.height}px;overflow:hidden` : `min-height:${a.height}px`) : '',
       // A polygon paints itself and a line is only its stroke, so the box behind
       // either of them stays bare.
-      fill && !isDrawnShape(a) ? `background:${fillCss(a, fill)}` : '',
+      drawn ? '' : look.fill ? `background:${pictureFillCss(look.fill)}` : fill ? `background:${fillCss(a, fill)}` : '',
       stroke && !isDrawnShape(a)
         ? `border:${strokePx(a.strokeWidthPt)}px ${dashBorder(a.strokeDash)} ${stroke}` : '',
       a.shapeKind !== 'textbox' ? `border-radius:${shapeRadius(a.shapeKind, a.width || DEFAULT_WIDTH_PX, a.height || DEFAULT_HEIGHT_PX)}` : '',
       a.rotation ? `transform:rotate(${a.rotation}deg)` : '',
-      a.shadow ? (isDrawnShape(a) ? `filter:${shadowCss(a.shadow, a.rotation)}` : `box-shadow:${pictureShadowCss(a.shadow, a.rotation)}`) : '',
+      look.hidden ? 'display:none' : '',
+      a.shadow || look.glow ? `${drawn ? 'filter' : 'box-shadow'}:${castCss(a, look, drawn)}` : '',
       `padding:${ringCss(a)}`,
       a.textVAlign !== 'top'
         ? `display:flex;flex-direction:column;justify-content:${a.textVAlign === 'middle' ? 'safe center' : 'safe flex-end'}` : '',
@@ -548,6 +580,7 @@ export const TextBox = Node.create({
       ...(a.strokeDash ? { 'data-stroke-dash': a.strokeDash } : {}),
       ...(a.fillGradient ? { 'data-fill-gradient': JSON.stringify(a.fillGradient) } : {}),
       ...(a.shadow ? { 'data-shadow': JSON.stringify(a.shadow) } : {}),
+      ...(look.glow ? { 'data-glow': String(glowReach(look)) } : {}),
       ...(a.fillOpacity != null ? { 'data-fill-opacity': String(a.fillOpacity) } : {}),
       ...(a.paddingCm !== TEXTBOX_PADDING_CM ? { 'data-padding': String(a.paddingCm) } : {}),
       ...(a.paddingTopCm != null ? { 'data-padding-top': String(a.paddingTopCm) } : {}),
@@ -616,8 +649,8 @@ export const TextBox = Node.create({
             // A box that starts to wrap without a gap of its own takes a new frame's.
             const gap = attrs.wrap && attrs.wrap !== 'inline' && attrs.wrap !== 'through' && was.wrapDist == null && attrs.wrapDist === undefined
               ? { wrapDist: BOX_WRAP_GAP } : {};
-            // A fill picked is the whole fill: it replaces a gradient.
-            const solid = 'fillColor' in attrs && !('fillGradient' in attrs) ? { fillGradient: null } : {};
+            // A fill picked is the whole fill: it replaces a gradient, a pattern and a picture.
+            const solid = 'fillColor' in attrs && !('fillGradient' in attrs) ? { fillGradient: null, ...(was.docxDrawing ? { docxDrawing: withoutDrawingSlots(was.docxDrawing, 'fill') } : {}) } : {};
             const tr = state.tr.setNodeMarkup(found.pos, undefined, { ...was, ...freed, ...gap, ...solid, ...attrs });
             // As in commit(): a selected frame stays selected, its toolbar with it. A line
             // holds no text, so the caret it had moves out onto the frame.
@@ -872,6 +905,7 @@ class TextBoxView {
   // A preset's outline and text area for the size last drawn (`resolvePreset`).
   private live: { key: string; geo: ResolvedGeometry } | null = null;
   // The line and its arrow heads, for the kinds that are two endpoints, not a box.
+  private unwaitKept: (() => void)[] = [];
   private lineSvg: SVGSVGElement | null = null;
   private lineEnds: HTMLElement[] = [];
   // A line's geometry while one of its ends is dragged, over the node's own attrs.
@@ -1041,20 +1075,21 @@ class TextBoxView {
     const a = this.attrs();
     // A polygon shape paints its own fill and stroke, so the box behind it stays bare;
     // a line has no box at all, only the two endpoints it is drawn between.
-    const poly = !!SHAPES[a.shapeKind]?.points || !!a.shapePath;
+    const own = !!SHAPES[a.shapeKind]?.points || !!a.shapePath;
     const line = isLineKind(a.shapeKind);
+    const look = lookOf(a), poly = own || (drawsOutline(look) && !line);
     // A vertical line is a frame of no width, as a horizontal one is of no height.
     this.rotor.style.width = `${line ? a.width ?? DEFAULT_WIDTH_PX : a.width || DEFAULT_WIDTH_PX}px`;
     this.applyHeight(a.height);
     this.dom.classList.toggle('textbox-is-line', line);
     // The outline covers the padding box, so the frame's own ring moves to the text
     // where a polygon draws it — applyShapeInset adds it back in.
-    this.rotor.style.padding = poly || line ? '0' : ringCss(a);
+    this.rotor.style.padding = own || line ? '0' : ringCss(a);
     const fill = normalizeColor(a.fillColor);
     const strokeColor = normalizeColor(a.strokeColor);
-    this.rotor.style.background = !poly && !line && fill ? fillCss(a, fill) : 'transparent';
+    this.rotor.style.background = poly || line ? 'transparent' : look.fill ? pictureFillCss(look.fill) : fill ? fillCss(a, fill) : 'transparent';
     // The text on a fill takes the ink that reads there, a warped line too (read below).
-    this.contentDOM.className = `textbox-content ${line ? '' : inkClass(a.fillGradient ? a.fillGradient.stops.map((s) => s.color) : fill, a.fillOpacity ?? 1)}`.trim();
+    this.contentDOM.className = `textbox-content ${line ? '' : look.fill ? inkClass('#FFFFFF') : inkClass(a.fillGradient ? a.fillGradient.stops.map((s) => s.color) : fill, a.fillOpacity ?? 1)}`.trim();
     // Plain black is an automatic line, which the allBlack theme draws light (editor.css).
     this.rotor.toggleAttribute('data-auto-line', strokeColor === '#000000');
     this.rotor.style.border = !poly && !line && strokeColor
@@ -1065,8 +1100,9 @@ class TextBoxView {
     // A box drawn by its own background casts a box-shadow, which spares its text and handles
     // (and which html2canvas draws); a drawn outline casts the filter's.
     const boxed = !poly && !line;
-    this.rotor.style.filter = a.shadow && !boxed ? shadowCss(a.shadow, a.rotation) : '';
-    this.rotor.style.boxShadow = a.shadow && boxed ? pictureShadowCss(a.shadow, a.rotation) : '';
+    this.rotor.style.filter = boxed ? '' : castCss(a, look, true);
+    this.rotor.style.boxShadow = boxed ? castCss(a, look, false) : '';
+    this.awaitFill();
     // A line holds no text: the paragraph the schema requires stays in the document
     // (and in both exports' anchor), it just takes no room.
     this.contentDOM.style.display = line ? 'none' : '';
@@ -1094,6 +1130,17 @@ class TextBoxView {
     this.fitWrapper();
     // As on an image: a sunk frame measures what stands above it once it is in the document.
     if (this.sinks()) requestAnimationFrame(() => { if (this.sinks()) sinkFrame(this.view, this.dom, this.attrs(), this.turn); });
+  }
+
+  // A session's large picture fill may still be on its way: drawn once it is here, and the
+  // other kept media asked for as well, so a save has them.
+  private awaitFill(): void {
+    this.unwaitKept.forEach((off) => off());
+    this.unwaitKept = [];
+    mapSrcs(this.attrs().docxDrawing, (v) => {
+      if (shownSrc(v).startsWith(IDB_SRC)) this.unwaitKept.push(awaitImage(v.slice(IDB_SRC.length), () => this.applyAll(), this.dom));
+      return v;
+    });
   }
 
   // A line is drawn in real pixels, not the 0…100 box a polygon is stretched into: an
@@ -1167,7 +1214,8 @@ class TextBoxView {
   // width under that distortion.
   private applyOutline(): void {
     const a = this.attrs();
-    const d = this.live?.geo.path || shapePath(a.shapeKind, a.shapePath);
+    const look = lookOf(a), w = a.width || DEFAULT_WIDTH_PX, h = a.height || DEFAULT_HEIGHT_PX;
+    const d = this.live?.geo.path || shapePath(a.shapeKind, a.shapePath) || (drawsOutline(look) && !isLineKind(a.shapeKind) ? boxPath(a.shapeKind, w, h) : null);
     this.dom.classList.toggle('textbox-outlined', !!d);
     if (!d) {
       this.outline?.remove();
@@ -1188,8 +1236,9 @@ class TextBoxView {
     const stroke = normalizeColor(a.strokeColor) ?? 'none';
     // An outline none of whose parts closes is stroked only, whatever fill its style
     // declares — which is how both products draw a polyline.
-    const grad = fill && a.fillGradient ? this.outlineGradient(a.fillGradient, a.width || DEFAULT_WIDTH_PX, a.height || DEFAULT_HEIGHT_PX) : null;
-    const layers = fills.map((f) => ({ d: f.d, fill: fill && f.d.includes('Z') ? grad ?? shadeColor(fill, f.shade) : 'none', stroke: 'none' }));
+    const grad = fill && a.fillGradient ? this.outlineGradient(a.fillGradient, w, h) : null;
+    const [picture, soft] = this.outlineDefs(look, w, h);
+    const layers = fills.map((f) => ({ d: f.d, fill: !f.d.includes('Z') ? 'none' : picture ?? (fill ? grad ?? shadeColor(fill, f.shade) : 'none'), stroke: 'none' }));
     if (layers.length === 1 && fills[0].d === lines) layers[0].stroke = stroke;
     else layers.push({ d: lines, fill: 'none', stroke });
     const paths = Array.from(this.outline.querySelectorAll(':scope > path'));
@@ -1201,10 +1250,31 @@ class TextBoxView {
       if (a.fillOpacity != null) p.setAttribute('fill-opacity', String(a.fillOpacity)); else p.removeAttribute('fill-opacity');
       p.setAttribute('stroke', l.stroke);
       p.setAttribute('stroke-width', String(strokePx(a.strokeWidthPt)));
+      if (soft) p.setAttribute('filter', soft); else p.removeAttribute('filter');
       const dashes = dashArray(a.strokeDash, strokePx(a.strokeWidthPt));
       if (dashes) p.setAttribute('stroke-dasharray', dashes); else p.removeAttribute('stroke-dasharray');
     });
     paths.slice(layers.length).forEach((p) => p.remove());
+  }
+
+  // A picture fill's pattern and a soft edge's filter, in the stretched 0…100 viewBox;
+  // returns the paint and the filter referring to them. Visible on its own: a zone's copies
+  // share the ids, and the first is its hidden measure's.
+  private outlineDefs(look: DrawnLook, w: number, h: number): [string | null, string | null] {
+    const { fill, soft } = look;
+    let defs = this.outline!.querySelector('defs');
+    if (!fill && !soft) { defs?.remove(); return [null, null]; }
+    if (!defs) {
+      defs = this.outline!.insertBefore(document.createElementNS(SVG_NS, 'defs'), this.outline!.firstChild);
+      defs.id = `tbx-defs-${++gradientIds}`;
+    }
+    const id = defs.id, r = softRadius(soft ?? 0, w, h), [rx, ry] = [(100 * r) / w, (100 * r) / h];
+    const [tw, th] = fill?.tile ? [(100 * fill.tile[0]) / w, (100 * fill.tile[1]) / h] : [100, 100];
+    defs.innerHTML = (fill ? `<pattern id="${id}-fill" style="visibility:visible" patternUnits="userSpaceOnUse" width="${tw}" height="${th}"><image width="${tw}" height="${th}" preserveAspectRatio="none"/></pattern>` : '')
+      + (soft ? `<filter id="${id}-soft" filterUnits="userSpaceOnUse" x="${-rx}" y="${-ry}" width="${100 + 2 * rx}" height="${100 + 2 * ry}">${softEdge(rx, ry)}`
+        + '<feComposite in="SourceGraphic" in2="soft" operator="in"/></filter>' : '');
+    if (fill) defs.querySelector('image')!.setAttribute('href', fill.url);
+    return [fill ? `url(#${id}-fill)` : null, soft ? `url(#${id}-soft)` : null];
   }
 
   // The outline's gradient, laid out in the box's pixels as CSS lays out the plain box's
@@ -1321,7 +1391,7 @@ class TextBoxView {
     d.style.clear = '';
     d.style.position = '';
     d.style.zIndex = '';
-    d.style.display = '';
+    d.style.display = lookOf(this.attrs()).hidden ? 'none' : '';
     d.style.verticalAlign = '';
     d.style.margin = '';
     d.style.shapeOutside = '';
@@ -1366,7 +1436,7 @@ class TextBoxView {
       // In the line: a box is a character, its bottom margin edge on the baseline and its
       // margins taken into the line (probed). inline-block keeps ProseMirror's inline view
       // intact where a block box would not.
-      d.style.display = 'inline-block';
+      d.style.display ||= 'inline-block';
       d.style.margin = inlineMargin(a.wrapDist);
     }
   }
@@ -1715,6 +1785,7 @@ class TextBoxView {
   }
 
   destroy(): void {
+    this.unwaitKept.forEach((off) => off());
     unobserveFit(this.rotor);
     pickFrame(this.picked, false);
   }

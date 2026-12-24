@@ -686,7 +686,7 @@ export const UnderlineStyled = Underline.extend({
       },
       lineColor: {
         default: null,
-        parseHTML: el => (el as HTMLElement).style.textDecorationColor || null,
+        parseHTML: el => normalizeColor((el as HTMLElement).style.textDecorationColor),
         renderHTML: attrs => {
           const color = normalizeColor(attrs.lineColor);
           return color ? { style: `text-decoration-color: ${color}` } : {};

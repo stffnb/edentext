@@ -54,6 +54,8 @@ import { shownPageNumbers } from '../editor/extensions/pageField';
 import { sectionOpenerEl } from '../utils/sectionOpener';
 import { drawnZoom } from '../utils/zoom';
 import { bakeFilter, bakeShapeShadow } from '../utils/pictureLook';
+import { asDocxDrawing, drawnLook } from '../utils/docxDrawing';
+import { bakePicture, dressPicture } from '../utils/pictureOutline';
 import { withoutGroups } from '../utils/frameGroups';
 import { resolveStyle, styleCss, type StyleSheet } from '../styles/styleSheet';
 import { charStyleProps, listMarkerAttrs } from '../editor/extensions/listMarker';
@@ -294,7 +296,6 @@ function materializeListMarkers(root: HTMLElement): void {
     if (labelless(li)) return [];
     const picture = !!li.parentElement?.hasAttribute('data-bullet-image');
     const glyph = picture ? '' : listMarkerGlyph(li, root);
-    if (!glyph && !picture) return [];
     const target = li.querySelector<HTMLElement>(':scope > :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10)') ?? li;
     const before = getComputedStyle(target, '::before');
     // The right-aligned label of a centred line: its box has no width (editor.css).
@@ -535,6 +536,7 @@ export async function renderPages(opts: PdfOptions, scale = 2): Promise<{
     // html2canvas draws no CSS filter: a picture's colour mode and levels go into its pixels.
     await Promise.all(Array.from(clone.querySelectorAll<HTMLImageElement>('.image-node img'))
       .filter((img) => img.style.filter && img.style.filter !== 'none').map((img) => bakeFilter(img, img.style.filter)));
+    await Promise.all(Array.from(clone.querySelectorAll<HTMLElement>('.image-look')).map(bakePicture));
     // A drawn shape's shadow is a drop-shadow filter on its turning box: into pixels too.
     await Promise.all(Array.from(clone.querySelectorAll<HTMLElement>('.textbox-rotor'))
       .filter((r) => r.style.filter.includes('drop-shadow')).map(bakeShapeShadow));
@@ -1201,11 +1203,12 @@ export function buildBodyHtml(json: Json, sheet: StyleSheet = styleSheet(), spot
 // formula's MathML. Serialized in document order, so the elements follow the nodes.
 function nodeViewLooks(host: HTMLElement, doc: PMNode, sheet: StyleSheet): void {
   const decorated = new Map(listStyleAttrs(doc, sheet).map((d) => [d.node, d.attrs]));
-  const lists: PMNode[] = [], formulas: PMNode[] = [], heads: string[] = [];
+  const lists: PMNode[] = [], formulas: PMNode[] = [], heads: string[] = [], pictures: PMNode[] = [];
   const numbers = headingNumbers(doc, sheet.outline);
   doc.descendants((n, pos) => {
     if (n.type.name === 'orderedList' || n.type.name === 'bulletList') lists.push(n);
     else if (n.type.name === 'formula') formulas.push(n);
+    else if (n.type.name === 'image') pictures.push(n);
     else if (n.type.name === 'heading') heads.push(numbers.get(pos)?.opened ?? '');
   });
   const listEls = Array.from(host.querySelectorAll<HTMLElement>('ol, ul'));
@@ -1218,6 +1221,14 @@ function nodeViewLooks(host: HTMLElement, doc: PMNode, sheet: StyleSheet): void 
   }
   const headEls = Array.from(host.querySelectorAll<HTMLElement>(HEADINGS));
   if (headEls.length === heads.length) headEls.forEach((el, i) => { if (heads[i]) el.style.setProperty('--outline-opened', heads[i]); });
+  const pictureEls = Array.from(host.querySelectorAll('img'));
+  if (pictureEls.length === pictures.length) pictureEls.forEach((el, i) => {
+    const a = pictures[i].attrs, look = drawnLook('image', a), raw = asDocxDrawing(a.docxDrawing);
+    if (!raw || !(look.path || look.soft || look.glow)) return;
+    const { geom, effect } = raw.s;
+    el.dataset.dress = JSON.stringify({ width: a.width, height: a.height, rotation: a.rotation, border: a.border, shadow: a.shadow,
+      docxDrawing: { d: raw.d, s: { ...(geom ? { geom } : {}), ...(effect ? { effect } : {}) } } });
+  });
   const formulaEls = Array.from(host.querySelectorAll<HTMLElement>('span.formula[data-formula]'));
   if (formulaEls.length === formulas.length) formulaEls.forEach((el, i) => renderFormula(el, formulas[i].attrs));
 }
@@ -1271,6 +1282,27 @@ function drawnShapes(host: HTMLElement): void {
     }
     for (const l of layers) box.insertBefore(l.cloneNode(true), l.classList.contains('textbox-warp') ? null : box.firstChild);
   });
+}
+
+// A picture cut to an outline, soft or glowing, drawn as its node view has it: a box in the
+// picture's place, which keeps its size, turn and mirror, holds the picture so dressed.
+function dressPictures(host: HTMLElement): void {
+  for (const img of Array.from(host.querySelectorAll<HTMLImageElement>('img[data-dress]'))) {
+    const a = JSON.parse(img.dataset.dress!) as Record<string, unknown>;
+    delete img.dataset.dress;
+    const box = document.createElement('span'), s = box.style;
+    s.cssText = img.style.cssText;
+    for (const k of ['filter', 'opacity', 'object-view-box']) s.removeProperty(k);
+    s.position ||= 'relative';
+    s.display = 'inline-block';
+    s.maxWidth = 'none';
+    for (const k of Array.from(img.style)) if (!['filter', 'opacity', 'object-view-box'].includes(k)) img.style.removeProperty(k);
+    img.style.cssText += ';display:block;width:100%;height:100%;max-width:none';
+    img.replaceWith(box);
+    box.appendChild(img);
+    const look = dressPicture(img, a, a.width as number | null, a.height as number | null, (a.rotation as number) || 0);
+    if (look && 'outlined' in look.dataset) for (const k of ['outline', 'outline-offset', 'box-shadow']) s.removeProperty(k);
+  }
 }
 
 // The print engine turns `#id` links into jumps inside the PDF: bookmarks, headings and
@@ -1639,6 +1671,7 @@ async function printHtml(opts: PrintPdfOptions): Promise<{ html: string; title: 
   placeTabs(host);
   const placed = placeFrames(host, printEdges(o));
   if (placed) placeWraps(host);
+  dressPictures(host);
   const numbered = placeLineNumbers(host);
   const sections = [null, ...(o.sections ?? [])].map((_, i) => zoneSection(o, i));
   const drawn = await drawZones(sections, (root) => { materializeListMarkers(root); materializeOutlineLabels(root); });
