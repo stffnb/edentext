@@ -31,12 +31,16 @@ export function closeMenu(): void {
 // A command run from a button elsewhere (the quick access bar) opens its panel at that
 // button: until the next press or key, a panel mounting in the ribbon belongs to it.
 let lender: HTMLElement | null = null;
+let pressed: HTMLElement | null = null;
 const lent = new WeakMap<HTMLElement, HTMLElement>();
 const panelAt = new WeakMap<HTMLElement, HTMLElement>();
 
 export function lendAnchor(button: HTMLElement): void {
   lender = button;
-  const end = () => {
+  pressed = null;
+  const end = (e: Event) => {
+    // Seen ahead of the panel's own listeners, which close it on this press.
+    if (button.contains(e.target as Node) && panelOf(button)) pressed = button;
     window.removeEventListener('pointerdown', end, true);
     window.removeEventListener('keydown', end, true);
     if (lender === button) lender = null;
@@ -51,12 +55,31 @@ export function panelOf(button: HTMLElement): HTMLElement | null {
   return panel?.isConnected ? panel : null;
 }
 
-function borrowAnchor(panel: HTMLElement): void {
+/** Whether the press now on `button` found its panel open, and so only closes it. */
+export const pressCloses = (button: HTMLElement): boolean => pressed === button || !!panelOf(button);
+
+/** Makes `panel` that of the button elsewhere its command was run from, if there is one. */
+export function borrowAnchor(panel: HTMLElement): void {
   if (!lender || lent.has(panel) || panelOf(lender)?.contains(panel)) return;
   lent.set(panel, lender);
   panelAt.set(lender, panel);
   // Its own control may be in a tab rendered out of sight.
   panel.style.visibility = 'visible';
+}
+
+/** For a picker that places its own panel: the box to put it at and the height it starts from,
+ *  below the whole band, or at the button elsewhere the command was run from. */
+export function pickerAnchor(own: HTMLElement | null | undefined): { box: DOMRect; bottom: number } | null {
+  const box = (lender ?? own)?.getBoundingClientRect();
+  if (!box) return null;
+  const band = lender ? undefined : own?.closest('.ribbon-body')?.getBoundingClientRect();
+  return { box, bottom: Math.max(box.bottom, band?.bottom ?? 0) };
+}
+
+/** Such a panel in the top layer; attach to a `popover="manual"`. */
+export function topLayer(panel: HTMLElement): void {
+  panel.showPopover();
+  borrowAnchor(panel);
 }
 
 const anchorOf = (panel: HTMLElement): HTMLElement | null => {

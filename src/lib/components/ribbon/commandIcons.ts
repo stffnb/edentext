@@ -84,7 +84,7 @@ const NAMED: Partial<Record<IconName, string>> = {
   textDirection: 'cellTextFlow-textDirection verticalText',
   textDirectionUp: 'cellTextFlow-textDirectionUp verticalTextUp',
   distributeCols: 'distributeColumns',
-  sortRows: 'sort',
+  sortRows: 'sort sortParagraphs',
   formula: 'tableFormula',
   wordCount: 'numberRecognition',
   wrapInline: 'wrapMenu wrap-inline',

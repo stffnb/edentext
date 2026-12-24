@@ -3,6 +3,7 @@
 <script lang="ts">
   import { SHAPES, shapePath, linePaths, isLineKind, type ShapeKind } from '../utils/shapes';
   import { t, startEdge, uiRtl } from '../i18n/i18n.svelte';
+  import { pickerAnchor, topLayer } from './ribbon/menu.svelte';
 
   // The shape gallery, shared by the floating box toolbar and the ribbon's Shape tab.
   // Every tile is drawn from the same preset the editor and both exports use, so a
@@ -21,14 +22,12 @@
   // so the menu is placed from the button's rect and shown in the top layer.
   // `left` runs from the window's start side (`startEdge`).
   let pos = $state({ top: 0, left: 0 });
-  const topLayer = (node: HTMLElement) => node.showPopover();
 
   function place() {
-    const r = btn?.getBoundingClientRect();
-    if (!r) return;
-    const band = host?.closest('.ribbon-body')?.getBoundingClientRect();
-    const left = Math.min(startEdge(r).offset, window.innerWidth - 220);
-    pos = { top: Math.max(r.bottom, band?.bottom ?? 0) + 4, left: Math.max(8, left) };
+    const at = pickerAnchor(btn);
+    if (!at) return;
+    const left = Math.min(startEdge(at.box).offset, window.innerWidth - 220);
+    pos = { top: at.bottom + 4, left: Math.max(8, left) };
   }
 
   const label = (k: ShapeKind) => t().textBox.shapes[k];

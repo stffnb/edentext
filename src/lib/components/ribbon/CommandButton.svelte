@@ -2,9 +2,9 @@
 
 <script lang="ts">
   import CommandFace from './CommandFace.svelte';
-  import { panelOf } from './menu.svelte';
+  import { panelOf, pressCloses } from './menu.svelte';
   import type { RibbonCommand } from './commands';
-  import type { CommandState } from './commandStates.svelte';
+  import { ABSENT, type CommandState } from './commandStates.svelte';
   import { shortcutHint, type ShortcutId } from '../../editor/shortcuts';
   import { t } from '../../i18n/i18n.svelte';
 
@@ -19,14 +19,16 @@
 
   const label = $derived(cmd.label(t()));
   const tooltip = $derived.by(() => {
+    if (shown === ABSENT) return `${label}\n${t().quickAccess.unavailable}`;
     const said = shown.title.includes(label) ? shown.title : shown.title ? `${label}\n${shown.title}` : label;
     const key = shortcutHint(cmd.id as ShortcutId);
     return key && !said.includes(key) ? said.replace(label, `${label} (${key})`) : said;
   });
 
+  // A press leaves the focus where it is, so the text goes on from there after any command.
   // The press that lands on the button has already closed its panel; it must not open again.
   let wasOpen = false;
-  function onpointerdown(e: PointerEvent) { wasOpen = !!panelOf(e.currentTarget as HTMLElement); }
+  function onpointerdown(e: PointerEvent) { wasOpen = pressCloses(e.currentTarget as HTMLElement); }
 
   async function onclick(e: MouseEvent) {
     const button = e.currentTarget as HTMLElement;
@@ -62,6 +64,7 @@
   aria-expanded={shown.menu ? shown.expanded : undefined}
   {tabindex}
   {onpointerdown}
+  onmousedown={(e) => e.preventDefault()}
   {onclick}
 ><CommandFace id={cmd.id} fallback={label} /></button>
 

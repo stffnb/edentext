@@ -14,7 +14,7 @@ function stateOf(cmd: RibbonCommand, controls: Map<string, HTMLElement>): Comman
   const target = commandTarget(el ?? null);
   if (!el || !target) return ABSENT;
   // An entry in a closed menu says nothing of itself: the menu's button stands for it.
-  if (cmd.via) return { ...FREE, disabled: target.matches(':disabled') };
+  if (cmd.via) return target.matches(':disabled') ? { ...FREE, disabled: true, title: target.title } : FREE;
   const attr = (name: string) => target.getAttribute(name);
   const popup = !!attr('aria-haspopup');
   return {

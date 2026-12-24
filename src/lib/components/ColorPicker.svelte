@@ -5,6 +5,7 @@
   import type { Snippet } from 'svelte';
   import { onDestroy, tick, untrack } from 'svelte';
   import { t, startEdge, uiRtl } from '../i18n/i18n.svelte';
+  import { pickerAnchor, topLayer } from './ribbon/menu.svelte';
   import CustomColorPanel, { hsvToHex } from './CustomColorPanel.svelte';
 
   let {
@@ -86,19 +87,17 @@
   // …and they live in the top layer, whose containing block is the viewport whatever
   // sits above the button: a transform makes an ancestor the containing block for
   // `fixed`, and the floating table toolbar has one (it hangs itself above the table).
-  const topLayer = (node: HTMLElement) => node.showPopover();
   let panel = $state<HTMLElement>();
   // `left` runs from the window's start side (`startEdge`).
   let pos = $state({ top: 0, left: 0 });
   const posSide = $derived(uiRtl() ? 'right' : 'left');
 
   async function placePanel() {
-    const anchor = split?.getBoundingClientRect();
+    const anchor = pickerAnchor(split);
     if (!anchor) return;
     // A ribbon panel drops below the whole band, or it would cover the controls
     // under it. The modern toolbar has no band, so this finds nothing there.
-    const band = split?.closest('.ribbon-body')?.getBoundingClientRect();
-    pos = { top: Math.max(anchor.bottom, band?.bottom ?? 0) + 3, left: startEdge(anchor).offset };
+    pos = { top: anchor.bottom + 3, left: startEdge(anchor.box).offset };
     await tick();
     const box = panel?.getBoundingClientRect();
     if (!box) return;

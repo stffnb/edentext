@@ -319,8 +319,9 @@
     closeMenu();
     if (c.direct) return void runShortcut(c.id as ShortcutId);
     lateTick = tick;
+    // The click is over first: a picker closes on any click it sees that is not its own.
+    await new Promise((done) => setTimeout(done));
     lendAnchor(button);
-    await settled();
     if (c.via) {
       act(c.via);
       await settled();

@@ -5,6 +5,7 @@
   import { effectCss, presetAttrs } from '../editor/extensions/textEffects';
   import { WORDART_STYLES, pickWordArt, restylesWordArt } from '../editor/wordArt';
   import { t, startEdge, uiRtl } from '../i18n/i18n.svelte';
+  import { pickerAnchor, topLayer } from './ribbon/menu.svelte';
   import Icon from './ribbon/Icon.svelte';
   import TextEffectsMenu from './toolbar/TextEffectsMenu.svelte';
 
@@ -24,15 +25,13 @@
   let host = $state<HTMLElement | null>(null);
   let btn = $state<HTMLElement | null>(null);
   let pos = $state({ top: 0, left: 0 });
-  const topLayer = (node: HTMLElement) => node.showPopover();
   // A tile restyles text selected in a box, else inserts a new WordArt where boxes may go.
   let tilesOn = $derived(tick >= 0 && !!editor && (canInsert || restylesWordArt(editor)));
 
   function place() {
-    const r = btn?.getBoundingClientRect();
-    if (!r) return;
-    const band = host?.closest('.ribbon-body')?.getBoundingClientRect();
-    pos = { top: Math.max(r.bottom, band?.bottom ?? 0) + 4, left: Math.max(8, Math.min(startEdge(r).offset, window.innerWidth - 260)) };
+    const at = pickerAnchor(btn);
+    if (!at) return;
+    pos = { top: at.bottom + 4, left: Math.max(8, Math.min(startEdge(at.box).offset, window.innerWidth - 260)) };
   }
   function close() { open = false; page = 'main'; }
   // The path, not `contains`: a row that opens a page is gone from the panel by now.
