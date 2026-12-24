@@ -237,4 +237,19 @@ describe('DOCX content controls', () => {
     expect([...new Set(controls(await save(again)))]).toEqual(expected);
     expect(again.editor.state.doc.firstChild!.textContent).toBe('ab');
   });
+
+  it('pasted into an empty paragraph hold all of what was copied', async () => {
+    const lines = (n: number) => ['one', 'two', 'three'].slice(0, n).map((t) => p(t)).join('');
+    for (const [n, target, kept] of [[3, '', 'one|two|three'], [1, '', 'one'], [3, 'x', 'two|three']] as const) {
+      const doc = open(docxOf(`${sdt(1, '', lines(n))}<w:p><w:r><w:t>between</w:t></w:r></w:p>${target ? p(target) : '<w:p/>'}<w:p><w:r><w:t>end</w:t></w:r></w:p>`));
+      const { view, commands } = doc.editor;
+      const starts: number[] = [];
+      doc.editor.state.doc.forEach((_, pos) => { starts.push(pos); });
+      commands.setTextSelection({ from: 1, to: starts[n] - 1 });
+      const { dom } = view.serializeForClipboard(view.state.selection.content());
+      commands.setTextSelection(starts[n + 1] + 1 + target.length);
+      view.pasteHTML(dom.innerHTML, {} as never);
+      expect(controls(await save(doc)).map((c) => c.split(':').pop())).toEqual([lines(n).match(/(?<=>)\w+(?=<\/w:t)/g)!.join('|'), kept]);
+    }
+  });
 });
