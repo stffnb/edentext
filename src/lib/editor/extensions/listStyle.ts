@@ -5,7 +5,7 @@ import { Plugin, PluginKey, type EditorState, type Transaction } from '@tiptap/p
 import type { ResolvedPos } from '@tiptap/pm/model';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { Fragment, Node as ProseMirrorNode } from '@tiptap/pm/model';
-import { chainNumFormat, chainParts, childCycle, defaultOrderedType, defaultOrderedTypeAt, formatOrdinal, listStart, NO_NUMBER, orderedTypeDef, ownStart, ROOT_ORDERED_CYCLE, type OrderedCycle, type OrderedListType } from '../../utils/orderedListTypes';
+import { chainNumFormat, chainParts, childCycle, defaultOrderedType, defaultOrderedTypeAt, formatOrdinal, listStart, NO_NUMBER, numberingLook, orderedTypeDef, ownStart, ROOT_ORDERED_CYCLE, type OrderedCycle, type OrderedListType } from '../../utils/orderedListTypes';
 import { bulletCharAttr, defaultBulletChar } from '../../utils/bulletListTypes';
 import { sinkListItem } from '@tiptap/pm/schema-list';
 import { DOCX_LIST_LEVELS, effectiveListLevel } from '../../styles/listStyles';
@@ -318,7 +318,8 @@ export const isLabelless = (item: ProseMirrorNode) => !!item.firstChild && isLis
 
 /**
  * Where the ordered lists that count on start. A list continued by its attr takes the last
- * number of the ordered list before it in the same parent (an item, for a sub-list), plus one (LibreOffice's
+ * number of the ordered list before it in the same parent (an item, for a sub-list; the first
+ * list of a cell that of its look in a cell before), plus one (LibreOffice's
  * continue-list, Word's shared numId), and its `start` is kept in step (`fixes`). The
  * first sub-list of an item without a label counts on from the same level of the item
  * before, as nothing numbered reset it (`implicit`, derived, never stored). A list that
@@ -362,14 +363,30 @@ export function listStarts(doc: ProseMirrorNode | Fragment, sheet: StyleSheet): 
     });
     return [ordered ? start + count - 1 : 0, ...carry];
   };
-  const visit = (parent: ProseMirrorNode | Fragment, base: number) => {
-    let prev: number[] = [];
+  // The last list of each look in the cells of the table at hand; one column's part of a
+  // table goes on from the part before (joinPrev).
+  let cells = new Map<string, number[]>();
+  const visitTable = (table: ProseMirrorNode, base: number, nested: boolean) => {
+    const outer = cells;
+    if (nested || !table.attrs.joinPrev) cells = new Map();
+    const own = cells;
+    table.forEach((row, at) => row.forEach((cell, offset) => { cells = own; visit(cell, base + at + 1 + offset + 1, true); }));
+    cells = nested ? outer : own;
+  };
+  const visit = (parent: ProseMirrorNode | Fragment, base: number, inCell = false) => {
+    let prev: number[] | null = null;
     parent.forEach((child, offset) => {
       const pos = base + offset;
       if (isListNode(child)) {
         const continued = child.type.name === 'orderedList' && !!child.attrs.continueNumbering;
-        const tails = visitList(child, pos, continued ? prev : null, continued ? 'attr' : null, 1, sheet.list[child.attrs.listStyleName as string] ?? null);
-        if (child.type.name === 'orderedList') prev = tails;
+        const look = numberingLook(child.attrs);
+        const tails = visitList(child, pos, continued ? prev ?? (inCell ? cells.get(look) : null) ?? [] : null, continued ? 'attr' : null, 1, sheet.list[child.attrs.listStyleName as string] ?? null);
+        if (child.type.name === 'orderedList') {
+          prev = tails;
+          if (inCell) cells.set(look, tails);
+        }
+      } else if (child.type.name === 'table') {
+        visitTable(child, pos + 1, inCell);
       } else if (child.isBlock && !child.isTextblock) {
         visit(child, pos + 1);
       }

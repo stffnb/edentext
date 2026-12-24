@@ -67,7 +67,7 @@ import { levelCentred, levelTabsCm } from '../utils/docxLevel';
 import { normalizeLeader, parseTabStops } from '../editor/extensions/tabStops';
 import { normalizeDropCap } from '../editor/extensions/dropCap';
 import { charStyleProps, listMarkerFormat, styleLevelMarker, type MarkerFormat } from '../editor/extensions/listMarker';
-import { chainLevels, chainNumFormat, chainOf, defaultOrderedTypeAt, NO_NUMBER, ownChain, orderedTypeDef, effectiveOrderedDef, odfNumFormatAttrs, effectiveOrderedDefAt, childCycle, formatOrdinal, ROOT_ORDERED_CYCLE, type OrderedCycle } from '../utils/orderedListTypes';
+import { cellListsBefore, chainLevels, chainNumFormat, chainOf, defaultOrderedTypeAt, NO_NUMBER, ownChain, orderedTypeDef, effectiveOrderedDef, odfNumFormatAttrs, effectiveOrderedDefAt, childCycle, formatOrdinal, ROOT_ORDERED_CYCLE, type OrderedCycle } from '../utils/orderedListTypes';
 import { indexSeqCategory, odfSeqName, seqCategoryOf, sequenceFieldText, stampSeqNames, type SeqCategory } from '../editor/extensions/caption';
 import { controlText, showsPlaceholder, isLegacyField, EMPTY_FORM_TEXT, type ContentControlAttrs } from '../editor/extensions/contentControl';
 import { isCrossRefFormat, isCrossRefKind, type CrossRefFormat, type CrossRefKind } from '../editor/extensions/crossReference';
@@ -2441,7 +2441,7 @@ type CellListItem = { parts: ({ kind: 'paragraph'; style: ParaStyle; level: numb
 // listStyleType is the list's own or its named style's (null = depth default / inherited
 // multilevel chain); bulletChar likewise (null = default cycle). `named`: the list style
 // that says all of it, which the list then points at.
-type CellListBlock = { kind: 'list'; ordered: boolean; start: number | null; continues: boolean; listStyleType: string | null; affixes?: Pick<OrderedFmt, 'numPrefix'> & { numSuffix?: string }; chain?: OrderedFmt[]; stated?: OrderedFmt; bulletChar: string | null; look: ListLook; named?: string; items: CellListItem[] };
+type CellListBlock = { kind: 'list'; node: TiptapNode; ordered: boolean; start: number | null; continues: boolean; listStyleType: string | null; affixes?: Pick<OrderedFmt, 'numPrefix'> & { numSuffix?: string }; chain?: OrderedFmt[]; stated?: OrderedFmt; bulletChar: string | null; look: ListLook; named?: string; items: CellListItem[] };
 type CellBlock =
   | { kind: 'paragraph'; style: ParaStyle }
   | { kind: 'heading'; level: number; style: ParaStyle }
@@ -4703,16 +4703,27 @@ function applyCellBlocks(odtBytes: Uint8Array, cellBlocks: CellBlock[][]): Uint8
   // A continued ordered list names the one before it in the cell, as a body list does
   // (applyListStartValues) — where counting on from that one gives its start.
   let listIds = 0;
+  const ends = new Map<TiptapNode, number>(), ids = new Map<TiptapNode, string>(), after = new Map<TiptapNode, string>();
+  for (const b of cellBlocks.flat()) {
+    if (b.kind !== 'list' || !b.ordered) continue;
+    ends.set(b.node, (b.start ?? 1) + b.items.filter((it, at) => !it.labelless || (!at && !b.continues)).length - 1);
+    const before = b.continues ? cellListLinks.get(b.node) : null;
+    if (!before || ends.get(before)! + 1 !== (b.start ?? 1)) continue;
+    if (!ids.has(before)) ids.set(before, `list-C${++listIds}`);
+    after.set(b.node, ids.get(before)!);
+  }
   const listLinks = (blocks: CellBlock[]): string[] => {
     const links = blocks.map(() => '');
     let prev: { at: number; end: number } | null = null;
     blocks.forEach((b, i) => {
       if (b.kind !== 'list' || !b.ordered) return;
       const start = b.start ?? 1;
-      if (b.continues && prev && prev.end + 1 === start) {
-        const id = `list-C${++listIds}`;
-        links[prev.at] = ` xml:id="${id}"${links[prev.at]}`;
-        links[i] = ` text:continue-list="${id}"`;
+      if (ids.has(b.node)) links[i] = ` xml:id="${ids.get(b.node)}"`;
+      if (after.has(b.node)) links[i] += ` text:continue-list="${after.get(b.node)}"`;
+      else if (b.continues && prev && prev.end + 1 === start) {
+        const known = ids.get((blocks[prev.at] as CellListBlock).node), id = known ?? `list-C${++listIds}`;
+        if (!known) links[prev.at] = ` xml:id="${id}"${links[prev.at]}`;
+        links[i] += ` text:continue-list="${id}"`;
       }
       prev = { at: i, end: start + b.items.filter((it, at) => !it.labelless || (!at && !b.continues)).length - 1 };
     });
@@ -5412,6 +5423,8 @@ function linkHrefOf(marks: TiptapNode['marks'] = []): string | undefined {
 // The sheet of the export in flight, so the run emitters can resolve character styles
 // without threading it through every cell/list helper (mirrors docLangTag in docx.ts).
 let exportSheet: StyleSheet = builtinStyleSheet();
+// Set with it: the list in a cell before that a cell's list counts on from.
+let cellListLinks = new Map<TiptapNode, TiptapNode>();
 let exportSpacingModel: SpacingModel = 'add';
 // Whether the file says its tab stops count from the text margin, as the editor's do.
 let exportTabsFromMargin = false;
@@ -5909,7 +5922,7 @@ function buildCellContent(cell: TiptapNode, c: CellBuilder, force: TextProps = {
     const chained = startsChain(listNode, style, depth) && (depth === 1 || !!listNode.attrs?.listStyleType);
     const listStyleType = chained ? 'multilevel' : eff.listStyleType === 'multilevel' ? null : eff.listStyleType;
     const bulletChar = ordered ? null : pictureBulletCharOf(listNode.attrs) ?? eff.bulletChar;
-    return { kind: 'list', ordered, start, continues: ordered && listNode.attrs?.continueNumbering === true, listStyleType, bulletChar, items,
+    return { kind: 'list', node: listNode, ordered, start, continues: ordered && listNode.attrs?.continueNumbering === true, listStyleType, bulletChar, items,
       look: { levels, markers: [...above.map(() => null), statedMarker(listNode, style, depth)] },
       ...(chained ? { chain: chainFmts(listNode, style, depth) } : {}), ...((stated || (eff.chainFormat && (!eff.listStyleType || eff.listStyleType === 'multilevel' || eff.listStyleType === NO_NUMBER))) && ordered && depth > 1 ? { stated: chainFmt(listNode, style, depth) } : {}),
       ...(style && depth === 1 && !listStyleOverridden(listNode) ? { named: odfStyleName(style.name), start: ordered ? (listNode.attrs?.start as number) ?? null : null } : {}),
@@ -6199,6 +6212,7 @@ function cellFormulaOf(cell: TiptapNode, grid: CellGridJson, loc: NumberLocale, 
 function exportTable(node: TiptapNode, doc: OdtDocument, contentWidthCm: number, cellBlocks: CellBlock[][], tableMargins: (TableProps | null)[], tableStyleNames: (TableStyleRef | null)[], cellFormulas: (CellFormulaExport | null)[], numberLoc: NumberLocale, numberLang: string): void {
   const rows = (node.content ?? []).filter(r => r.type === 'tableRow');
   if (rows.length === 0) return;
+  cellListsBefore(node, cellListLinks);
   const grid = tableGridJson(rows);
   // A nested table measures against its cell (replaceNestedTables), not the page.
   if (typeof node.attrs?.odtWidthCm === 'number') contentWidthCm = node.attrs.odtWidthCm;
@@ -7646,6 +7660,7 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
   // the Pictures/ + manifest entries. Text boxes and columns hoist after replacePageBreaks
   // (so PGB misses their blocks) and before the inline passes (which then cover them).
   exportSheet = styles;
+  cellListLinks = new Map();
   exportPageRtl = rtl;
   exportLefts = leftMargins(margins, hf?.sections);
   exportSpacingModel = spacingModel;

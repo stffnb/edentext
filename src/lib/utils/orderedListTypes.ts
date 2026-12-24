@@ -379,6 +379,25 @@ export function listStart(start: unknown, inherited: number | null | undefined =
   return ownStart(start) ?? inherited ?? 1;
 }
 
+/** What tells the numberings of one table apart: a cell's first list with
+ *  `continueNumbering` counts on from the nearest list of this look in a cell before it. */
+export const numberingLook = (attrs: Record<string, unknown> | null | undefined): string =>
+  JSON.stringify(['listStyleName', 'listStyleType', 'numPrefix', 'numSuffix', 'chainTop'].map((k) => attrs?.[k] ?? null));
+
+type ListNode = { type?: string; attrs?: Record<string, unknown>; content?: ListNode[] };
+/** The list in a cell before that each continued list of `table` counts on from. */
+export function cellListsBefore(table: ListNode, out = new Map<ListNode, ListNode>()): Map<ListNode, ListNode> {
+  const seen = new Map<string, ListNode>();
+  for (const cell of (table.content ?? []).flatMap((row) => row.content ?? [])) {
+    (cell.content ?? []).filter((c) => c.type === 'orderedList').forEach((list, i) => {
+      const look = numberingLook(list.attrs), before = seen.get(look);
+      if (!i && before && list.attrs?.continueNumbering === true) out.set(list, before);
+      seen.set(look, list);
+    });
+  }
+  return out;
+}
+
 // Stored JSON spelling every attribute (zones, AutoText, an early autosave) predates a null
 // `start`, where 1 was the default and meant "inherit": such a list carries
 // `continueNumbering: false` beside `start: 1`, read as null. `storedListJson` writes no

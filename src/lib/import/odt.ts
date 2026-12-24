@@ -39,7 +39,7 @@ import {
   TABLE_REGIONS, builtinTableStyles, parseTableLook, resolveTableCell, tableLookAttr,
   type TableLook, type TableRegion,
 } from '../styles/tableStyles';
-import { chainFormatFrom, chainLevels, chainOf, chainOfFormat, chainTopAttrs, ownChain, knownNumFormat, listStart, NO_NUMBER, numAffixAttrs, odfFixedLabel, odfNumFormatOf, orderedTypeFromFormat, orderedTypeAttrAt, childCycle, ROOT_ORDERED_CYCLE, type OrderedCycle, type OrderedListType } from '../utils/orderedListTypes';
+import { chainFormatFrom, chainLevels, chainOf, chainOfFormat, chainTopAttrs, ownChain, knownNumFormat, listStart, NO_NUMBER, numberingLook, numAffixAttrs, odfFixedLabel, odfNumFormatOf, orderedTypeFromFormat, orderedTypeAttrAt, childCycle, ROOT_ORDERED_CYCLE, type OrderedCycle, type OrderedListType } from '../utils/orderedListTypes';
 import { bulletCharAttr, bulletCharFromOdf } from '../utils/bulletListTypes';
 import { pictureBulletAttr, type PictureBullet } from '../utils/pictureBullet';
 import { docxPicture, matchFormat, toDateValue, type Token } from '../utils/dateTime';
@@ -205,6 +205,8 @@ type BlockKind = 'body' | 'list' | 'cell' | 'zone';
 // imageCache dedupes repeated hrefs into one data-URI.
 type Ctx = {
   resolver: StyleResolver;
+  // The last list of each look in the cells of the table being read (cellListsBefore).
+  cellLists?: Map<string, { list: Node; el: Element }>;
   // The list level a paragraph of it is read in: its style and where its text stands.
   listText?: { style: string | null; cm: number | null };
   // A line holding only the paragraph mark takes its marker style (odfMarkerStyles).
@@ -2229,7 +2231,7 @@ function convertBlocks(elements: Element[], ctx: Ctx, kind: BlockKind, boldByDef
           for (const h of headingEls) out.push(...blocksOf(convertParaLike(h, ctx, 'body')));
         } else {
           for (const list of convertList(el, ctx, null, 1, false, ROOT_ORDERED_CYCLE, !isChapterList(el, ctx.resolver))) {
-            for (const part of liftListTables(list, true, ctx.styleStarts)) out.push(part.type === 'table' ? part : keepContinuation(out, part, ctx.styleStarts));
+            for (const part of liftListTables(list, true, ctx.styleStarts)) out.push(part.type === 'table' ? part : keepContinuation(out, part, ctx, el));
           }
         }
       } else if (el.localName === 'section') {
@@ -5402,6 +5404,12 @@ function indexSectionFlow(el: Element, ctx: Ctx): Record<string, unknown> | null
 }
 
 function convertTable(el: Element, ctx: Ctx): Node | null {
+  const outer = ctx.cellLists;
+  ctx.cellLists = new Map();
+  try { return buildTable(el, ctx); } finally { ctx.cellLists = outer; }
+}
+
+function buildTable(el: Element, ctx: Ctx): Node | null {
   const weights = columnWeights(el, ctx.resolver);
 
   // The named table style behind the automatic one, hoisted: a registry style's regions
@@ -5736,9 +5744,16 @@ function liftListTables(list: Node, outer: boolean, starts: Map<string, number>)
 
 // The editor continues the ordered list before it in the same parent; the file may name
 // another, so the flag stays only where counting on from that one gives the same start.
-function keepContinuation(out: Node[], list: Node, starts: Map<string, number>): Node {
+// The first list of a cell continues one of its look in a cell before (cellListsBefore).
+function keepContinuation(out: Node[], list: Node, ctx: Ctx, el: Element): Node {
+  const starts = ctx.styleStarts;
+  if (list.type !== 'orderedList') return list;
+  const look = numberingLook(list.attrs), before = ctx.cellLists?.get(look);
+  ctx.cellLists?.set(look, { list, el });
   if (!list.attrs?.continueNumbering) return list;
-  const prev = out.findLast((n) => n.type === 'orderedList');
+  const named = el.getAttributeNS(NS.text, 'continue-list');
+  const prev = out.findLast((n) => n.type === 'orderedList') ?? (before && (named ? before.el.getAttribute('xml:id') === named
+    : before.el.getAttributeNS(NS.text, 'style-name') === el.getAttributeNS(NS.text, 'style-name')) ? before.list : undefined);
   const end = prev ? shownStart(prev, starts) + labelledItems(prev) - 1 : 0;
   if (end + 1 !== list.attrs.start) delete list.attrs.continueNumbering;
   return list;

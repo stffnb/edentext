@@ -78,7 +78,7 @@ import { w14EffectsXml } from '../utils/w14Effects';
 import { parseFeatures } from '../utils/fontFeatures';
 import { firstLineCm, leftCm, rightCm } from '../editor/extensions/indent';
 import { charStyleProps, listMarkerFormat, styleLevelMarker, type MarkerFormat } from '../editor/extensions/listMarker';
-import { chainLevels, chainNumFormat, chainOf, ownChain, effectiveOrderedDefAt, NO_NUMBER, numAffixes, formatOrdinal, childCycle, orderedTypeDef, ROOT_ORDERED_CYCLE, type OrderedCycle, type OrderedListType } from '../utils/orderedListTypes';
+import { cellListsBefore, chainLevels, chainNumFormat, chainOf, ownChain, effectiveOrderedDefAt, NO_NUMBER, numAffixes, formatOrdinal, childCycle, orderedTypeDef, ROOT_ORDERED_CYCLE, type OrderedCycle, type OrderedListType } from '../utils/orderedListTypes';
 import { clampListLevels, DOCX_LIST_LEVELS, effectiveListLevel, levelInChain, listStyleMarginCm, listStyleOverridden, type ListStyle as ListStyleDef } from '../styles/listStyles';
 import { isBulletLabel, outlineIsEmpty, showsLabel, type OutlineNumbering } from '../styles/outlineNumbering';
 import { defaultBulletChar, symbolFontChar } from '../utils/bulletListTypes';
@@ -615,6 +615,9 @@ class Numbering {
   // The last ordered list written, which a continued one (orderedList.ts) shares its
   // numbering with, as Word counts one numId on across whatever stands between.
   lastOrdered: { reference: string; instance: number; end: number; counts: number[] } | null = null;
+  /** For a table's lists: the list in a cell before that each counts on from, and where each ended. */
+  readonly cellBefore = new Map<TiptapNode, TiptapNode>();
+  readonly cellEnds = new Map<TiptapNode, NonNullable<Numbering['lastOrdered']>>();
 
   private carry(reference: string, level: number, docx: unknown): void {
     if (!docx) return;
@@ -5106,7 +5109,8 @@ function listEntryToDocx(node: TiptapNode, num: Numbering, out: (Paragraph | Tab
   const style = listStyleOf(node);
   const start = typeof node.attrs?.start === 'number' ? node.attrs.start : null;
   const items = labelledItems(node);
-  const last = num.lastOrdered;
+  const before = num.cellBefore.get(node);
+  const last = (before && num.cellEnds.get(before)) ?? num.lastOrdered;
   if (last && node.attrs?.continueNumbering === true && start === last.end + 1 && num.startsElsewhere(last.reference, node, style)) {
     for (const part of splitOpening(withStarts(node, last.counts))) listEntryToDocx(part, num, out);
     return;
@@ -5120,6 +5124,7 @@ function listEntryToDocx(node: TiptapNode, num: Numbering, out: (Paragraph | Tab
   if (node.type === 'orderedList') {
     num.lastOrdered = { reference: target.reference, instance: target.instance, end: (start ?? style?.levels[0]?.startAt ?? 1) + items - 1,
       counts: listCounts(node, style, continued ? continued.counts : []) };
+    num.cellEnds.set(node, num.lastOrdered);
   }
 }
 
@@ -5237,6 +5242,7 @@ function cellBlocksToDocx(content: TiptapNode[] = [], force: TextProps, num: Num
 function tableToDocx(node: TiptapNode, contentWidthCm: number, num: Numbering, frame?: { box: TiptapNode; outerCm: number }): Table {
   const float = frame && tableFloatOptions(frame.box);
   const rtl = isRtl(node.attrs);
+  cellListsBefore(node, num.cellBefore);
   const rows = (node.content ?? []).filter((r) => r.type === 'tableRow');
   // LibreOffice's reject takes the whole table for a column some row has no cell of (probed).
   const mergedColumn = rows.some((row) => !row.attrs?.revMark && !row.content?.some((c) => c.attrs?.revMark));

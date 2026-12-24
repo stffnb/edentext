@@ -19,6 +19,7 @@ import { htmlDocument, markdown, plainText, textFile, type HtmlLook } from '../.
 import { textFileContent } from '../../src/lib/import/textFormats';
 import { listStart, readStoredLists, storedListJson, type OrderedListType } from '../../src/lib/utils/orderedListTypes';
 import { buildDocx } from '../../src/lib/export/docx';
+import { docxOf } from '../docxFixture';
 import { buildOdt } from '../../src/lib/export/odt';
 import { importDocx } from '../../src/lib/import/docx';
 import { importOdt } from '../../src/lib/import/odt';
@@ -185,6 +186,34 @@ describe('a list\'s own start beside its style\'s', () => {
     expect(markdown(labels.content, named)).toContain('- Article a\n  1. b\n     - Item c\n');
     const back = importRtf(utf8(rtfDocument(labels, page, { title: 'T' }, named)));
     expect(plainText(schema.nodeFromJSON(back.content).content, named).trimEnd().split('\n').join('|')).toBe(shownLabels);
+  });
+  it('counts a list on through the cells of a table, in both formats', async () => {
+    const numbering = [1, 2].map((n) => `<w:abstractNum w:abstractNumId="${n}"><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%1."/></w:lvl></w:abstractNum>`).join('')
+      + [1, 2].map((n) => `<w:num w:numId="${n}"><w:abstractNumId w:val="${n}"/></w:num>`).join('');
+    const cell = (text: string, num: number) => `<w:tc><w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="${num}"/></w:numPr></w:pPr><w:r><w:t>${text}</w:t></w:r></w:p></w:tc>`;
+    const table = (...rows: string[]) => `<w:tbl><w:tblGrid><w:gridCol w:w="3000"/></w:tblGrid>${rows.map((r) => `<w:tr>${r}</w:tr>`).join('')}</w:tbl><w:p/>`;
+    // Two columns counting apart in one look keep their numbers.
+    const apart = importDocx(docxOf(table(cell('a', 1) + cell('x', 2), cell('b', 1) + cell('y', 2)), { numbering }));
+    const starts = (content: object) => {
+      const out: number[] = [];
+      schema.nodeFromJSON(content).descendants((n) => { if (n.type.name === 'orderedList') out.push(listStart(n.attrs.start)); });
+      return out;
+    };
+    expect(starts(apart.content)).toEqual([1, 1, 2, 2]);
+    const read = importDocx(docxOf(table(cell('a', 1), cell('b', 1), cell('c', 1)), { numbering }));
+    for (const [write, back] of [[null, null], [buildOdt, importOdt], [buildDocx, importDocx]] as const) {
+      const { content } = write ? back!(await write(read.content as never, undefined, undefined, undefined, null, undefined, read.styles)) : read;
+      const editor = new Editor({ element: document.createElement('div'), extensions: fullExtensions, content });
+      expect(starts(editor.getJSON())).toEqual([1, 2, 3]);
+      let at = 0;
+      editor.state.doc.descendants((n, pos) => { if (n.text === 'a') at = pos + 1; });
+      editor.chain().setTextSelection(at).splitListItem('listItem').run();
+      expect(starts(editor.getJSON())).toEqual([1, 3, 4]);
+      editor.commands.undo();
+      editor.chain().setTextSelection(at).deleteRow().run();
+      expect(starts(editor.getJSON())).toEqual([1, 2]);
+      editor.destroy();
+    }
   });
   it('gives RTF and text each sub-list its own label and start, and headings their number', () => {
     const p = (t: string) => ({ type: 'paragraph', content: [{ type: 'text', text: t }] });
