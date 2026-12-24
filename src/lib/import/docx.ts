@@ -498,6 +498,7 @@ export function importDocx(bytes: Uint8Array, convertedImages: ConvertedImages =
   gutterTop = docSetting(files, 'gutterAtTop') && !docHasMirrorMargins(files);
   const stylesDoc = files['word/styles.xml'] ? parseXml(strFromU8(files['word/styles.xml'])) : null;
   if (stylesDoc) dropMadeUpTocStyles(stylesDoc, docDoc);
+  const ownUpdate = ownFile(files) && asksForOwnIndex(docDoc);
   const numberingDoc = files['word/numbering.xml'] ? parseXml(strFromU8(files['word/numbering.xml'])) : null;
   const theme = themeColors(themeDoc);
   const styles = new DocxStyles(stylesDoc, numberingDoc, themeDoc, (holder) => drawingColor(holder, { themeColors: theme }, W14));
@@ -673,7 +674,7 @@ export function importDocx(bytes: Uint8Array, convertedImages: ConvertedImages =
     justifyBeforeBreak: !docSetting(files, 'doNotExpandShiftReturn'),
     rulesOutside: true,
     // A page border holds its own w:bordersDoNotSurround*; without one they are only carried.
-    docxCompat: [...docCompatSwitches(files, ctx.compatMode).filter((e) => !(ownLooks.some((l) => l.border) && e.startsWith('bordersDoNotSurround'))), ...docFontEntries(files), ...(ownTheme ? [ownTheme] : []), ...(pageTheme ? [pageTheme] : []),
+    docxCompat: [...docCompatSwitches(files, ctx.compatMode).filter((e) => !(ownUpdate && e.startsWith('<w:updateFields'))).filter((e) => !(ownLooks.some((l) => l.border) && e.startsWith('bordersDoNotSurround'))), ...docFontEntries(files), ...(ownTheme ? [ownTheme] : []), ...(pageTheme ? [pageTheme] : []),
       ...asStated(stylesDoc, () => carriedTableStyles(stylesDoc?.documentElement, (name) => !!builtinTableStyles()[name]))],
     docxProtection: protection,
     header: first.header,
@@ -883,6 +884,12 @@ function tocSwitchAttrs(instr: string): Record<string, unknown> {
   if (styles.length) out.sourceStyles = styles;
   return out;
 }
+
+// Whether the request to update the fields on opening is this program's: its older files
+// asked for every index, finished or not, marking the field by w:dirty as well.
+const asksForOwnIndex = (doc: Document): boolean => Array.from(doc.getElementsByTagNameNS(W, 'fldChar')).some((c) =>
+  /^(1|true|on)$/.test(c.getAttributeNS(W, 'dirty') ?? '')
+  && /^ (TOC|INDEX|BIBLIOGRAPHY)\b/.test(c.parentElement?.nextElementSibling?.textContent ?? ''));
 
 // A recorded deletion keeps a field's instruction in w:delInstrText, read the same.
 const instrTextOf = (el: Element): string =>

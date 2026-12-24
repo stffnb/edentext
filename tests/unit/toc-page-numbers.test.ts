@@ -67,7 +67,8 @@ describe('the field of an index in DOCX', () => {
   const save = async (content: any, compat: string[] = []) => {
     const bytes = await buildDocx(content, MARGINS, 'portrait', ...Array(22).fill(undefined) as [], compat as never);
     const files = unzipSync(bytes), body = strFromU8(files['word/document.xml']);
-    return { bytes, files, instr: /<w:instrText[^>]*>([^<]*)/.exec(body)![1].trim().replaceAll('&quot;', '"') };
+    return { bytes, files, instr: /<w:instrText[^>]*>([^<]*)/.exec(body)![1].trim().replaceAll('&quot;', '"'),
+      asks: [body.includes('w:dirty'), strFromU8(files['word/settings.xml']).includes('w:updateFields')] };
   };
   const reopen = (bytes: Uint8Array) => toc(importDocx(bytes)).attrs;
 
@@ -93,5 +94,21 @@ describe('the field of an index in DOCX', () => {
   it("separates styles as the file's lists do", async () => {
     const attrs = { maxLevel: 3, sourceStyles: [{ style: 'Legend', level: 1 }, { style: 'Note', level: 2 }] };
     expect((await save(index(attrs), ['listSeparator=;'])).instr).toBe('TOC \\h \\o "1-3" \\t "Legend;1;Note;2"');
+  });
+
+  it('asks for an update on opening only without finished rows', async () => {
+    for (const kind of ['toc', 'figures', 'alphabetical', 'bibliography']) expect((await save(index({ index: kind }))).asks).toEqual([false, false]);
+    for (const entries of [null, [], [{ text: 'Chapter', level: 1 }]]) expect((await save(index({ entries }))).asks).toEqual([true, true]);
+  });
+
+  it("keeps a file's own request, but not the one older versions made for every index", async () => {
+    const saved = await save(index({}));
+    const asking = (dirty: boolean) => zipSync({ ...saved.files,
+      'word/settings.xml': strToU8(strFromU8(saved.files['word/settings.xml']).replace(/(<w:settings\b[^>]*>)/, '$1<w:updateFields/>')),
+      'word/document.xml': strToU8(strFromU8(saved.files['word/document.xml']).replace('w:fldCharType="begin"', `w:fldCharType="begin"${dirty ? ' w:dirty="true"' : ''}`)) });
+    for (const dirty of [false, true]) {
+      const res: any = importDocx(asking(dirty));
+      expect((await save(res.content, res.docxCompat)).asks).toEqual([false, !dirty]);
+    }
   });
 });

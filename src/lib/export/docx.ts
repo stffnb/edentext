@@ -165,6 +165,8 @@ let exportSectionRtl = false;
 let exportTocLevels = new Map<number, TocLevelStyle>();
 // What separates the items of a field's list: the file's w:listSeparator, else a comma.
 let exportListSeparator = ',';
+// An index goes out without finished rows, so the program opening the file is to fill it.
+let exportIndexUnfinished = false;
 function inTable<T>(rtl: boolean, write: () => T): T {
   const outer = aroundTableRtl;
   aroundTableRtl = rtl;
@@ -5612,8 +5614,8 @@ function runOfLook(text?: TextProps): Writable<IRunStylePropertiesOptions> {
 }
 
 // An index (TOC/INDEX/BIBLIOGRAPHY) as a complex field whose result is the editor's
-// cached rows: Word shows them as saved — Word for Mac never updates fields on open —
-// and a field update regenerates them.
+// cached rows: Word shows them as saved, and a field update regenerates them. Asking for one
+// on opening is left to an index without rows: Word puts that question to the reader.
 function indexFieldParagraphs(node: TiptapNode, kind: IndexKind, maxLevel: number, contentWidthCm: number, breakBefore = false): Paragraph[] {
   const a = node.attrs ?? {};
   const noPages = a.pageNumbers === false;
@@ -5653,8 +5655,10 @@ function indexFieldParagraphs(node: TiptapNode, kind: IndexKind, maxLevel: numbe
   const cols = indexColumns(node);
   const rowWidthCm = cols ? (contentWidthCm - cols.gapCm * (cols.count - 1)) / cols.count : contentWidthCm;
   noteTocLevels(node, rowWidthCm);
+  const unfinished = !raw.length || (!noPage && raw.some((e) => e.page == null && !Array.isArray(e.pages) && !e.see));
+  exportIndexUnfinished ||= unfinished;
   const open = runsFromXml(
-    '<w:r><w:fldChar w:fldCharType="begin" w:dirty="true"/></w:r>'
+    `<w:r><w:fldChar w:fldCharType="begin"${unfinished ? ' w:dirty="true"' : ''}/></w:r>`
     + `<w:r><w:instrText xml:space="preserve"> ${escapeXml(instr)} </w:instrText></w:r>`
     + '<w:r><w:fldChar w:fldCharType="separate"/></w:r>');
   const close = runsFromXml('<w:r><w:fldChar w:fldCharType="end"/></w:r>');
@@ -6473,6 +6477,7 @@ export async function buildDocx(
   if (hf) hf = await rasterizeZoneImages(hf);
   exportSheet = styles;
   exportTocLevels = new Map();
+  exportIndexUnfinished = false;
   exportListSeparator = docxCompat.includes('listSeparator=;') ? ';' : ',';
   exportPageRtl = rtl;
   exportTblIndToText = docxCompatMode(docxCompat) < 15;
@@ -6567,10 +6572,6 @@ export async function buildDocx(
     if (!startsSection(node)) continue;
     opensPage.push(firstBlockJson(node)?.attrs?.breakBefore === 'page');
   }
-
-  // The index fields carry the editor's rows as their cached result; still ask the
-  // reader to update fields on open, so a capable one repaginates + hyperlinks them.
-  const hasToc = (docJson.content ?? []).some(n => n.type === 'tableOfContents');
 
   // One set per section; a document with no section breaks has exactly one. The flat
   // fields describe section 1, so they are the fallback when `sections` is absent.
@@ -6770,8 +6771,8 @@ export async function buildDocx(
     ...(differentOddEven ? { evenAndOddHeaderAndFooters: true } : {}),
     // w:updateFields and w:trackRevisions are both settings.xml flags the package
     // takes under one key, so a document wanting both must ask for them together.
-    ...(hasToc || recordChanges
-      ? { features: { ...(hasToc ? { updateFields: true } : {}), ...(recordChanges ? { trackRevisions: true } : {}) } }
+    ...(exportIndexUnfinished || recordChanges
+      ? { features: { ...(exportIndexUnfinished ? { updateFields: true } : {}), ...(recordChanges ? { trackRevisions: true } : {}) } }
       : {}),
     styles: docStyles,
     numbering: { config: num.config },

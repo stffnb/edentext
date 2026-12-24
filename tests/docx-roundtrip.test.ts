@@ -1199,13 +1199,13 @@ describe('DOCX table of contents (TOC field) round trip', () => {
     ],
   };
 
-  it('exports a TOC field (updateFields) and re-imports it as a tableOfContents node', async () => {
+  it('exports a TOC field with its rows and re-imports it as a tableOfContents node', async () => {
     const bytes = await buildDocx(tocDoc as any);
     const files = unzipSync(bytes);
     const docXml = strFromU8(files['word/document.xml']);
     expect(/\bTOC\b/.test(docXml)).toBe(true);
     const settings = files['word/settings.xml'];
-    expect(settings ? strFromU8(settings).includes('updateFields') : false).toBe(true);
+    expect(settings ? strFromU8(settings).includes('updateFields') : false).toBe(false);
 
     const res = importDocx(bytes).content as N;
     const tocs = walk(res, 'tableOfContents');
