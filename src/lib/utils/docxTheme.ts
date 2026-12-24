@@ -105,17 +105,49 @@ const shifted = (base: string, shifts: string): string => withLuminance(base, (s
   return l;
 });
 
+type Rgb = [number, number, number];
+const rgbOf = (hex: string): Rgb => [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255) as Rgb;
+const hexOf = (rgb: Rgb): string => rgb.map((v) => Math.round(Math.max(0, Math.min(1, v)) * 255).toString(16).padStart(2, '0')).join('').toUpperCase();
+function toHsl([r, g, b]: Rgb): Rgb {
+  const max = Math.max(r, g, b), min = Math.min(r, g, b);
+  const l = (max + min) / 2, d = max - min;
+  return [!d ? 0 : max === r ? ((g - b) / d + 6) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4, d ? d / (1 - Math.abs(2 * l - 1)) : 0, l];
+}
+function fromHsl([h, s, light]: Rgb): Rgb {
+  const l = Math.max(0, Math.min(1, light));
+  const c = (1 - Math.abs(2 * l - 1)) * s, x = c * (1 - Math.abs((h % 2) - 1)), m = l - c / 2;
+  return [[c, x, 0], [x, c, 0], [0, c, x], [0, x, c], [x, 0, c], [c, 0, x]][Math.floor(h) % 6].map((v) => v + m) as Rgb;
+}
+
 /** RRGGBB with its HSL luminance (0 to 1) changed, hue and saturation kept. */
 export function withLuminance(base: string, change: (l: number) => number): string {
-  const [r, g, b] = [0, 2, 4].map((i) => parseInt(base.slice(i, i + 2), 16) / 255);
-  const max = Math.max(r, g, b), min = Math.min(r, g, b);
-  let l = (max + min) / 2;
-  const d = max - min, s = d ? d / (1 - Math.abs(2 * l - 1)) : 0;
-  const h = !d ? 0 : max === r ? ((g - b) / d + 6) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
-  l = Math.max(0, Math.min(1, change(l)));
-  const c = (1 - Math.abs(2 * l - 1)) * s, x = c * (1 - Math.abs((h % 2) - 1)), m = l - c / 2;
-  const rgb = [[c, x, 0], [x, c, 0], [0, c, x], [0, x, c], [x, 0, c], [c, 0, x]][Math.floor(h) % 6];
-  return rgb.map((v) => Math.round((v + m) * 255).toString(16).padStart(2, '0')).join('').toUpperCase();
+  const [h, s, l] = toHsl(rgbOf(base));
+  return hexOf(fromHsl([h, s, change(l)]));
+}
+
+const HSL_CHANGE: Record<string, (hsl: Rgb, f: number) => Rgb> = {
+  lumMod: ([h, s, l], f) => [h, s, l * f],
+  lumOff: ([h, s, l], f) => [h, s, l + f],
+  satMod: ([h, s, l], f) => [h, s * f, l],
+  satOff: ([h, s, l], f) => [h, s ? Math.max(0, s + f) : 0, l],
+};
+const LIGHT_CHANGE: Record<string, (v: number, f: number) => number> = { tint: (v, f) => v * f + 1 - f, shade: (v, f) => v * f };
+const toLight = (v: number) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+const fromLight = (v: number) => (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055);
+
+/** RRGGBB under DrawingML's modifiers (1 = 100%) in their order: a tint and a shade act on
+ *  linear light, the rest in HSL, where a saturation may pass 1 and only the result is cut. */
+export function modifiedColor(base: string, mods: [name: string, by: number][]): string {
+  let rgb = rgbOf(base), hsl: Rgb | null = null;
+  for (const [name, f] of mods) {
+    if (HSL_CHANGE[name]) hsl = HSL_CHANGE[name](hsl ?? toHsl(rgb), f);
+    else if (LIGHT_CHANGE[name]) {
+      if (hsl) rgb = fromHsl(hsl);
+      hsl = null;
+      rgb = rgb.map((v) => fromLight(LIGHT_CHANGE[name](toLight(Math.max(0, Math.min(1, v))), f))) as Rgb;
+    }
+  }
+  return hexOf(hsl ? fromHsl(hsl) : rgb);
 }
 
 // ---- open -----------------------------------------------------------------------

@@ -10,6 +10,7 @@ import { embeddedFonts } from '../fonts/embeddedFonts';
 import { hfIsEmpty, HF_ZONE_KEYS, type HfDistances, type HfSet, type HfZoneKey } from '../storage/headerFooter';
 import { cmToPx, PX_PER_CM, type PageMargins } from '../storage/pageMargins';
 import { chapterOn, type ChapterDisplay } from '../utils/chapterField';
+import { duotoneDefs } from '../utils/pictureLook';
 import { drawnZoom } from '../utils/zoom';
 import { esc } from './reviewPrint';
 import { characters, textNodes } from './printNumbers';
@@ -280,6 +281,7 @@ async function drawZone(source: El, footer: boolean, s: ZoneSection, labels: (ro
       return out;
     };
     const drawn = copy(zone, null) as El;
+    drawn.querySelectorAll('img').forEach((img) => duotoneDefs(img.style.filter, drawn));
     Object.assign(drawn.style, { position: 'absolute', left: '0px', top: `${top}px`, margin: '0' });
     paper?.classList.add(...screen);
     await Promise.all(pictures);

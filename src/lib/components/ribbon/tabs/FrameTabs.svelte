@@ -13,6 +13,7 @@
   import { MIN_SIZE_PX, isCropping, type WrapMode } from '../../../editor/extensions/image';
   import { asOpacity, isLineKind, type StrokeDash } from '../../../utils/shapes';
   import { DRAWN_WARPS, isDrawnWarp, warpBoxAttrs, type TextWarp } from '../../../utils/textWarp';
+  import { withoutDuotone } from '../../../utils/docxDrawing';
   import { asLevel, asPictureBorder, asPictureOpacity, asPictureShadow, PICTURE_SHADOW, type PictureBorder } from '../../../utils/pictureLook';
   import { parseDecimal } from '../../../i18n/number';
   import { lengthAttrs, parseLength, withUnit } from '../../../i18n/lengthUnit.svelte';
@@ -266,7 +267,7 @@
       {#if isMenuOpen('pictureColorMenu')}
         <div class="ribbon-menu" use:anchored role="menu">
           {#each ['auto', 'greyscale', 'mono', 'watermark'] as const as m (m)}
-            <button role="menuitemradio" aria-checked={colorMode === m} onclick={() => { closeMenu(); setPic({ colorMode: m === 'auto' ? null : m }); }}>
+            <button role="menuitemradio" aria-checked={colorMode === m} onclick={() => { closeMenu(); setPic({ colorMode: m === 'auto' ? null : m, ...(pic?.docxDrawing ? { docxDrawing: withoutDuotone(pic.docxDrawing) } : {}) }); }}>
               <span class="menu-check">{colorMode === m ? '✓' : ''}</span>{t().image.colorModes[m]}
             </button>
           {/each}

@@ -14,7 +14,7 @@ import { ASIAN_SCRIPT_RE, COMPLEX_SCRIPT_RE, dominantScript } from '../utils/scr
 import { AUTO_COLOR } from '../utils/color';
 import { W14 } from '../utils/w14Effects';
 import { runRawBeyond, withThemeFonts } from '../utils/docxRunRaw';
-import { asStated, carriedTheme, linksColor, mergeThemeNotes, noteThemeLinks, pageThemeEntry, pickThemeNote, THEME_NOTE, themeLinkOf, themeNoteOf, themeOfEntries, withLuminance, type DocxTheme } from '../utils/docxTheme';
+import { asStated, carriedTheme, linksColor, mergeThemeNotes, noteThemeLinks, pageThemeEntry, pickThemeNote, THEME_NOTE, themeLinkOf, themeNoteOf, themeOfEntries, modifiedColor, type DocxTheme } from '../utils/docxTheme';
 import { carriedTableStyles } from '../utils/docxTableStyles';
 import { lengthToPt, WATERMARK_NAME } from './styleResolver';
 import { normalizeColor, countSubListsOn, labelledItems } from '../export/odt';
@@ -4556,6 +4556,8 @@ function keepDrawing(attrs: Record<string, unknown>, frame: Element | null, name
       const plain = effects.filter((e) => e.localName !== 'extLst');
       if (!keep.keep('blip', effects) && plain.some((e) => !['grayscl', 'lum', 'alphaModFix'].includes(e.localName))) keep.keep('blip', plain);
     }
+    const duotone = Array.from(nsChild(blip, A, 'duotone')?.children ?? []).map((c) => elementColor(c, ctx));
+    if (duotone.length === 2 && duotone.every(Boolean)) keep.look.duotone = duotone as [string, string];
     const src = nsChild(blipFill, A, 'srcRect'), stretch = nsChild(blipFill, A, 'stretch'), tile = nsChild(blipFill, A, 'tile');
     const negative = Array.from(src?.attributes ?? []).some((a) => Number(a.value) < 0);
     if (tile || negative || nsChild(stretch, A, 'fillRect')?.attributes.length) keep.keep('place', [src, stretch ?? tile]);
@@ -4566,7 +4568,7 @@ function keepDrawing(attrs: Record<string, unknown>, frame: Element | null, name
     const [w, h] = [intAttr(ext, '', 'cx') || 1, intAttr(ext, '', 'cy') || 1];
     const preset = prst ? presetOf(prst, prst.getAttribute('prst') ?? '', null) : null;
     const path = preset ? presetGeometry(preset, w, h).path : custGeomOutline(spPr, w, h).path;
-    if (path) keep.look = { path, ...(preset ? { preset } : {}) };
+    if (path) Object.assign(keep.look, { path, ...(preset ? { preset } : {}) });
   }
   const fill = Array.from(spPr?.children ?? []).find((c) => c.namespaceURI === A && FILLS.includes(c.localName));
   const alphas = new Set(Array.from(fill?.getElementsByTagNameNS(A, 'gs') ?? [], (g) => colorAlpha(g) ?? 1));
@@ -4888,7 +4890,9 @@ function themeColors(theme: Document | null): Map<string, string> {
 // The same in w14's namespace, whose attributes are qualified (w14:val).
 function drawingColor(holder: Element | null, ctx: Pick<Ctx, 'themeColors'>, ns = A): string | undefined {
   const el = colorOf(holder, ns);
-  if (!el) return undefined;
+  return el && elementColor(el, ctx, ns);
+}
+function elementColor(el: Element, ctx: Pick<Ctx, 'themeColors'>, ns = A): string | undefined {
   const val = nsVal(el, ns) ?? '';
   const base = el.localName === 'srgbClr' ? hexColor(val) : el.localName === 'schemeClr' ? ctx.themeColors.get(val)
     : el.localName === 'sysClr' ? hexColor(el.getAttribute('lastClr') ?? el.getAttributeNS(ns, 'lastClr') ?? (/Text$/.test(val) ? '000000' : 'FFFFFF'))
@@ -4901,26 +4905,11 @@ const colorOf = (holder: Element | null, ns = A) => Array.from(holder?.children 
 const SCHEME_WORD: Record<string, string> = { tx1: 'text1', bg1: 'background1', tx2: 'text2', bg2: 'background2', dk1: 'dark1', lt1: 'light1', dk2: 'dark2', lt2: 'light2', hlink: 'hyperlink', folHlink: 'followedHyperlink' };
 const nsVal = (el: Element, ns: string) => el.getAttribute('val') ?? el.getAttributeNS(ns, 'val');
 
-// The <a:lumMod>/<a:lumOff> children act on the colour's luminance, <a:tint>/<a:shade> are
-// applied per channel, a shade off their linear light.
+// A colour under its modifier children (<a:lumMod>, <a:tint> …), in their order.
 function shiftColor(hex: string, el: Element, ns = A): string {
-  const pct = (name: string) => {
-    const c = nsChild(el, ns, name);
-    const v = c ? nsVal(c, ns) : null;
-    const n = v != null ? Number(v) / 100000 : NaN;
-    return Number.isFinite(n) ? n : null;
-  };
-  const lumMod = pct('lumMod'), lumOff = pct('lumOff'), tint = pct('tint'), shade = pct('shade');
-  if (lumMod == null && lumOff == null && tint == null && shade == null) return hex;
-  const lit = lumMod == null && lumOff == null ? hex.slice(1) : withLuminance(hex.slice(1), (l) => l * (lumMod ?? 1) + (lumOff ?? 0));
-  const ch = [0, 2, 4].map((i) => parseInt(lit.slice(i, i + 2), 16));
-  const out = ch.map((c) => {
-    let v = c;
-    if (tint != null) v = v * tint + 255 * (1 - tint);
-    if (shade != null) v *= shade;
-    return Math.max(0, Math.min(255, Math.round(v)));
-  });
-  return `#${out.map((c) => c.toString(16).padStart(2, '0')).join('').toUpperCase()}`;
+  const mods = Array.from(el.children).filter((c) => c.namespaceURI === ns)
+    .map((c): [string, number] => [c.localName, Number(nsVal(c, ns) ?? NaN) / 100000]).filter(([, f]) => Number.isFinite(f));
+  return mods.length ? `#${modifiedColor(hex.slice(1), mods)}` : hex;
 }
 
 // theme1.xml's accent1..6 as #RRGGBB, in order — a chart series names them by role.

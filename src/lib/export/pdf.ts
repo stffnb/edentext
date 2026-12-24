@@ -54,7 +54,7 @@ import type { TocEntry } from '../editor/extensions/tableOfContents';
 import { shownPageNumbers } from '../editor/extensions/pageField';
 import { sectionOpenerEl } from '../utils/sectionOpener';
 import { drawnZoom } from '../utils/zoom';
-import { bakeFilter, bakeShapeShadow } from '../utils/pictureLook';
+import { bakeFilter, bakeShapeShadow, duotoneCss, duotoneDefs } from '../utils/pictureLook';
 import { asDocxDrawing, drawnLook } from '../utils/docxDrawing';
 import { bakePicture, dressPicture } from '../utils/pictureOutline';
 import { withoutGroups } from '../utils/frameGroups';
@@ -1239,6 +1239,7 @@ function nodeViewLooks(host: HTMLElement, doc: PMNode, sheet: StyleSheet): void 
   const pictureEls = Array.from(host.querySelectorAll('img'));
   if (pictureEls.length === pictures.length) pictureEls.forEach((el, i) => {
     const a = pictures[i].attrs, look = drawnLook('image', a), raw = asDocxDrawing(a.docxDrawing);
+    if (look.duotone) el.style.filter = [el.style.filter, duotoneCss(look.duotone)].filter(Boolean).join(' ');
     if (!raw || !(look.path || look.soft || look.glow)) return;
     const { geom, effect } = raw.s;
     el.dataset.dress = JSON.stringify({ width: a.width, height: a.height, rotation: a.rotation, border: a.border, shadow: a.shadow,
@@ -1690,6 +1691,7 @@ async function printHtml(opts: PrintPdfOptions): Promise<{ html: string; title: 
   const placed = placeFrames(host, printEdges(o));
   if (placed) placeWraps(host);
   dressPictures(host);
+  host.querySelectorAll('img').forEach((img) => duotoneDefs(img.style.filter, host));
   const numbered = placeLineNumbers(host);
   const sections = [null, ...(o.sections ?? [])].map((_, i) => zoneSection(o, i));
   const drawn = await drawZones(sections, (root) => { materializeListMarkers(root); materializeOutlineLabels(root); });

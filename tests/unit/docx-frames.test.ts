@@ -71,7 +71,7 @@ describe('a DrawingML shape', () => {
   const boxes = collect(importDocx(docxOf(`<w:p>${shape('', '<a:prstGeom prst="rect"/>', false)}${shape('rot="10800000" flipH="1"', tri, true)}</w:p>`,
     { files: { 'word/theme/theme1.xml': theme } })).content, 'textBox').map((b) => b.attrs);
   it('takes fill and line from its theme references', () => {
-    expect(boxes[0]).toMatchObject({ fillColor: '#006465', strokeColor: '#003233', strokeWidthPt: 1.5 });
+    expect(boxes[0]).toMatchObject({ fillColor: '#006465', strokeColor: '#004748', strokeWidthPt: 1.5 });
   });
   it('mirrors a custom outline by its flips', () => {
     expect(boxes[1].rotation).toBe(180);

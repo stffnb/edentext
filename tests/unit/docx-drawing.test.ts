@@ -78,6 +78,7 @@ describe('DrawingML the editor does not model', () => {
     ['image', { src: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=' }, ['<a:duotone', 'svgBlip']],
     ['image', { brightness: 40 }, []],
     ['image', { shadow: null }, ['<a:outerShdw']],
+    ['image', { colorMode: 'greyscale' }, ['<a:duotone']],
     ['textBox', { fillColor: '#FF0000' }, ['<a:blipFill']],
   ])('an edited %s %o overrules only what it contradicts', async (type, attrs, gone) => {
     open(FILE);
@@ -96,6 +97,15 @@ describe('DrawingML the editor does not model', () => {
     expect(drawn()).toEqual([true, false]);
     editor.commands.undo();
     expect(drawn()).toEqual([true, true]);
+    // A duotone goes with another colour mode and with another picture.
+    const duotone = () => page.querySelector<HTMLElement>('.image-node img')!.style.filter.includes('#duotone-000000-c00000');
+    expect(duotone()).toBe(true);
+    for (const attrs of [{ colorMode: 'mono' }, { src: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=' }]) {
+      set('image', attrs);
+      expect(duotone()).toBe(false);
+      editor.commands.undo();
+      expect(duotone()).toBe(true);
+    }
     set('image', { docxDrawing: null });
     expect(drawn()).toEqual([false, true]);
     editor.commands.undo();

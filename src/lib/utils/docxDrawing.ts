@@ -26,9 +26,11 @@ export type DrawingEl = { n: string; a?: Record<string, string>; c?: DrawingEl[]
 /** A media part, its data stored as any kept part's (storage/imageStore.ts); `rel`: its relationship type. */
 export type DrawingPart = ObjectPart & { rel: string };
 type Kept = { x: DrawingEl[]; k?: string; l?: string };
+/** The colours a duotone gives a picture's black and its white. */
+export type Duotone = [dark: string, light: string];
 type Glow = { r: number; color: string; opacity: number };
 /** What of it can be drawn: px and #rrggbb; `path` in the outline's 0…100 box, `tile` one tile of a picture fill. */
-export type DrawingLook = { soft?: number; glow?: Glow; path?: string; preset?: DrawingMlPreset; tile?: [number, number] };
+export type DrawingLook = { soft?: number; glow?: Glow; path?: string; preset?: DrawingMlPreset; tile?: [number, number]; duotone?: Duotone };
 export type DocxDrawing = { name?: string; s: Record<string, Kept>; parts?: DrawingPart[]; d?: DrawingLook };
 export type DrawingKind = 'image' | 'textBox';
 
@@ -124,7 +126,8 @@ function lookOf(v: unknown): DrawingLook | undefined {
     ? { r: px(v.glow.r), color: String(v.glow.color), opacity: asPictureOpacity(v.glow.opacity) ?? 1 } : null;
   const preset = asShapePreset(v.preset);
   const tile = Array.isArray(v.tile) && v.tile.length === 2 && v.tile.every(px) ? v.tile as [number, number] : null;
-  const d: DrawingLook = { ...(px(v.soft) ? { soft: px(v.soft) } : {}), ...(g ? { glow: g } : {}),
+  const duotone = Array.isArray(v.duotone) && v.duotone.length === 2 && v.duotone.every((c) => /^#[0-9a-f]{6}$/i.test(String(c))) ? v.duotone as Duotone : null;
+  const d: DrawingLook = { ...(duotone ? { duotone } : {}), ...(px(v.soft) ? { soft: px(v.soft) } : {}), ...(g ? { glow: g } : {}),
     ...(typeof v.path === 'string' && /^[MLHVCSQTAZF-K\d\s.,e-]+$/i.test(v.path) ? { path: v.path } : {}), ...(preset ? { preset } : {}), ...(tile ? { tile } : {}) };
   return Object.keys(d).length ? d : undefined;
 }
@@ -171,19 +174,29 @@ export function withoutDrawingSlots(v: unknown, ...slots: string[]): DocxDrawing
   return asDocxDrawing({ ...raw, s: Object.fromEntries(Object.entries(raw.s).filter(([k]) => !slots.includes(k))) });
 }
 
+/** The attribute without a picture's duotone, as picking another colour mode leaves it. */
+export function withoutDuotone(v: unknown): DocxDrawing | null {
+  const raw = asDocxDrawing(v), blip = raw?.s.blip;
+  const x = blip?.x.filter((e) => e.n !== 'a:duotone');
+  if (!raw || !blip || x!.length === blip.x.length) return raw;
+  const { duotone: _, ...d } = raw.d ?? {};
+  return asDocxDrawing({ ...withoutDrawingSlots(raw, ...(x!.length ? [] : ['blip'])), d, ...(x!.length ? { s: { ...raw.s, blip: { ...blip, x } } } : {}) });
+}
+
 // ---- drawing ---------------------------------------------------------------
 
 /** A shape's picture fill: an image URL for the whole shape, or one tile of it (px). */
 export type PictureFill = { url: string; tile?: [number, number] };
-export type DrawnLook = { soft?: number; glow?: Glow; path?: string; preset?: DrawingMlPreset; fill?: PictureFill; hidden?: boolean };
+export type DrawnLook = { duotone?: Duotone; soft?: number; glow?: Glow; path?: string; preset?: DrawingMlPreset; fill?: PictureFill; hidden?: boolean };
 const NOTHING: DrawnLook = {};
 /** What the page draws of the slots a node still has. */
 export function drawnLook(kind: DrawingKind, attrs: Attrs): DrawnLook {
   const raw = attrs?.docxDrawing ? asDocxDrawing(attrs.docxDrawing) : null;
   if (!raw) return NOTHING;
-  const { soft, glow, path, preset } = raw.d ?? {};
+  const { soft, glow, path, preset, duotone } = raw.d ?? {};
   const fill = kind === 'textBox' ? pictureFill(raw, current(raw, 'fill', kind, attrs)?.[0]) : null;
   return { ...(raw.s.effect ? { soft, glow } : {}), ...(raw.s.geom && kind === 'image' ? { path, preset } : {}),
+    ...(duotone && !attrs?.colorMode && current(raw, 'blip', kind, attrs)?.some((e) => e.n === 'a:duotone') ? { duotone } : {}),
     ...(fill ? { fill } : {}), ...(raw.s.hidden ? { hidden: true } : {}) };
 }
 
@@ -461,7 +474,7 @@ export class DrawingWriter {
       // The picture's own effects stand for the generated ones until its look is edited.
       const same = this.raw.s.blip.l === keyFor(this.attrs, LOOK);
       const rest = same ? blip : blip.map((e): DrawingEl => (e.n === 'a:extLst' ? { ...e, c: e.c?.filter((x) => !x.c?.some((y) => y.n === 'a14:imgProps')) } : e))
-        .filter((e) => (e.n === 'a:extLst' ? !!e.c?.length : !/^a:(grayscl|biLevel|lum|alphaModFix)$/.test(e.n)));
+        .filter((e) => (e.n === 'a:extLst' ? !!e.c?.length : !(e.n === 'a:duotone' && this.attrs?.colorMode) && !/^a:(grayscl|biLevel|lum|alphaModFix)$/.test(e.n)));
       xml = xml.replace(/<a:blip\b([^>]*?)(?:\/>|>([\s\S]*?)<\/a:blip>)/, (_m, attrs: string, inner = '') => `<a:blip${attrs}>${same ? '' : inner}${this.xml(rest)}</a:blip>`);
     }
     if (place) xml = xml.replace(/<a:srcRect\b[^>]*?(?:\/>|><\/a:srcRect>)\s*<a:stretch>[\s\S]*?<\/a:stretch>/, () => this.xml(place));

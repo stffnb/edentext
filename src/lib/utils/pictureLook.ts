@@ -89,24 +89,68 @@ export function pictureLookStyle(a: Record<string, unknown>): string[] {
   ].filter(Boolean);
 }
 
-/** Draw a picture with its filter baked in, for a capture that cannot apply CSS filters. */
+const SVG_XMLNS = 'http://www.w3.org/2000/svg';
+const DUOTONE = /url\(["']?#duotone-([\da-f]{6})-([\da-f]{6})["']?\)/gi;
+const LUMA = [0.2126, 0.7152, 0.0722];
+const channels = (hex: string) => [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+
+/** A duotone as a CSS filter, whose element `duotoneDefs` puts into the document. */
+export const duotoneCss = (colors: [string, string] | undefined): string =>
+  (colors ? `url("#duotone-${colors.map((c) => c.slice(1).toLowerCase()).join('-')}")` : '');
+
+/** Puts the SVG filters the duotones of `css` name into `root`, once each: every engine
+ *  draws one by its id only. The luminance runs from the first colour to the second. */
+export function duotoneDefs(css: string, root: HTMLElement): void {
+  for (const [, dark, light] of css.matchAll(DUOTONE)) {
+    const id = `duotone-${dark}-${light}`;
+    if (root.querySelector(`#${id}`)) continue;
+    const from = channels(dark), to = channels(light);
+    const rows = from.map((v, i) => [...LUMA.map((l) => l * (to[i] - v)), 0, v].map((n) => +n.toFixed(5)).join(' '));
+    const svg = document.createElementNS(SVG_XMLNS, 'svg');
+    for (const [k, v] of Object.entries({ width: '0', height: '0', 'aria-hidden': 'true', style: 'position:absolute' })) svg.setAttribute(k, v);
+    svg.innerHTML = `<filter id="${id}" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="${rows.join(' ')} 0 0 0 1 0"/></filter>`;
+    root.appendChild(svg);
+  }
+}
+
+// The steps of a `pictureFilter` or duotone on one pixel's channels (0…1), in turn.
+function filterSteps(filter: string): ((p: number[]) => number[])[] {
+  const luma = (p: number[]) => p[0] * LUMA[0] + p[1] * LUMA[1] + p[2] * LUMA[2];
+  return [...filter.matchAll(/(grayscale|contrast|brightness)\(([\d.]+)\)|url\([^)]*\)/g)].flatMap(([all, name, by]) => {
+    const f = Number(by);
+    if (name === 'grayscale') return [(p: number[]) => { const l = luma(p); return p.map((v) => v + (l - v) * f); }];
+    if (name) return [(p: number[]) => p.map((v) => (name === 'contrast' ? (v - 0.5) * f + 0.5 : v * f))];
+    return [...all.matchAll(DUOTONE)].map(([, dark, light]) => {
+      const from = channels(dark), to = channels(light);
+      return (p: number[]) => { const l = luma(p); return from.map((v, i) => v + (to[i] - v) * l); };
+    });
+  });
+}
+
+/** Draw a picture with its filter baked in, for a capture that cannot apply CSS filters.
+ *  By pixels, as WebKit's canvas has no filter either. */
 export async function bakeFilter(img: HTMLImageElement, filter: string): Promise<void> {
   try {
     await img.decode();
     const c = document.createElement('canvas');
     c.width = img.naturalWidth;
     c.height = img.naturalHeight;
-    const ctx = c.getContext('2d');
-    if (!ctx || !('filter' in ctx) || !c.width || !c.height) return;
-    ctx.filter = filter;
+    const ctx = c.getContext('2d'), steps = filterSteps(filter);
+    if (!ctx || !steps.length || !c.width || !c.height) return;
     ctx.drawImage(img, 0, 0);
+    const pixels = ctx.getImageData(0, 0, c.width, c.height), d = pixels.data;
+    for (let i = 0; i < d.length; i += 4) {
+      let p = [d[i] / 255, d[i + 1] / 255, d[i + 2] / 255];
+      for (const step of steps) p = step(p).map((v) => Math.max(0, Math.min(1, v)));
+      for (let k = 0; k < 3; k++) d[i + k] = p[k] * 255;
+    }
+    ctx.putImageData(pixels, 0, 0);
     img.src = c.toDataURL('image/png');
     img.style.filter = 'none';
     await img.decode();
   } catch { /* the picture prints unfiltered */ }
 }
 
-const SVG_XMLNS = 'http://www.w3.org/2000/svg';
 export const BAKE_SCALE = 2; // device pixels per CSS pixel of a baked shape, so it prints sharp
 
 /** `src` with the `drop-shadow`s of a CSS filter cast in turn, by canvas shadows, which every

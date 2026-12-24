@@ -50,6 +50,9 @@ has (`drawnLook`): a picture's outline, soft edge and glow by one wrapper round 
 pattern, its soft edge as an SVG filter, its glow as further shadows. An edit that drops the
 slot drops the drawing, undo brings both back; `resetPicture` drops them. A frame the file
 hides (`docPr hidden`) takes no place on the page. The wrap stays rectangular.
+A duotone is an SVG filter from the first colour to the second by the sRGB luminance
+(`duotoneCss`, `duotoneDefs`; `bakeFilter` by pixels); another colour mode or picture drops
+it, and ODF has none, so an ODT shows the picture's own colours.
 
 ## Text boxes and shapes
 

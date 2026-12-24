@@ -7,7 +7,7 @@ import { importDocx } from '../../src/lib/import/docx';
 import { openAndSave } from '../docxAudit';
 import { docxOf, W_NS } from '../docxFixture';
 import { hasXmllint, validateDocx } from '../schemaValidate';
-import { linkTheme, mergeThemeNotes, themeOfEntries } from '../../src/lib/utils/docxTheme';
+import { linkTheme, mergeThemeNotes, modifiedColor, themeOfEntries } from '../../src/lib/utils/docxTheme';
 
 type N = any;
 const fill = '<a:solidFill><a:schemeClr val="phClr"/></a:solidFill>';
@@ -148,4 +148,10 @@ describe('the theme of an opened DOCX', () => {
     expect(own.theme.slot('text1')).toBe('336699');
     expect(linkTheme('<w:rPr><w:themeLink w:val="color.val/336699/336699/text1"/><w:color w:val="336699"/></w:rPr>', own.theme)).toContain('w:themeColor="text1"');
   });
+});
+
+it('applies the modifiers of a drawing colour in their order, as Word shows them', () => {
+  expect(modifiedColor('2E75B6', [['tint', 0.45], ['satMod', 4]])).toBe('9BC4FF');
+  expect(modifiedColor('2E75B6', [['shade', 0.5]])).toBe('1F5485');
+  expect(modifiedColor('4472C4', [['lumMod', 0.4], ['lumOff', 0.6]])).toBe('B4C7E7');
 });

@@ -30,7 +30,7 @@ import { movedFrameRaw } from '../../utils/docxTableRaw';
 import { frameAlignAttr, fromSheet, shareAbove } from '../../utils/frameAlign';
 import { asDocxDrawing, drawnLook } from '../../utils/docxDrawing';
 import { dressPicture } from '../../utils/pictureOutline';
-import { asLevel, asPictureBorder, asPictureOpacity, asPictureShadow, borderPx, pictureFilter, pictureLookStyle, pictureOpacityCss, pictureShadowCss } from '../../utils/pictureLook';
+import { asLevel, asPictureBorder, asPictureOpacity, asPictureShadow, borderPx, duotoneCss, duotoneDefs, pictureFilter, pictureLookStyle, pictureOpacityCss, pictureShadowCss } from '../../utils/pictureLook';
 
 // Inline, as-character image, or a floating text-wrapped frame (wrap = flow mode);
 // width/height are doc px @96dpi, rotation CW degrees. Export → cm + ODF
@@ -2074,7 +2074,9 @@ export class ImageView {
     const mode = colorModeOf(a.colorMode);
     if (mode) this.img.dataset.colorMode = mode;
     else delete this.img.dataset.colorMode;
-    this.img.style.filter = pictureFilter(a);
+    const duotone = duotoneCss(drawnLook('image', a).duotone);
+    duotoneDefs(duotone, this.dom.ownerDocument.body);
+    this.img.style.filter = [pictureFilter(a), duotone].filter(Boolean).join(' ');
     const op = pictureOpacityCss(a);
     this.img.style.opacity = op == null ? '' : String(op);
     const b = asPictureBorder(a.border);
