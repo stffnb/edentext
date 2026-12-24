@@ -24,9 +24,16 @@
   import { OPEN_TABS_DIALOG_EVENT } from '../../editor/extensions/tabStops';
   import CommandSearch from './CommandSearch.svelte';
   import { runShortcut } from '../shortcutList';
+  import QuickAccessBar from './QuickAccessBar.svelte';
+  import CustomizeCommandsDialog from './CustomizeCommandsDialog.svelte';
+  import ContextMenu from '../ContextMenu.svelte';
+  import { commandStates } from './commandStates.svelte';
+  import { BAR_POSITIONS, MAX_COMMANDS, canPin, isFull, withCommand, withoutCommand, type BarPosition } from './commandLists';
+  import { quickAccess, setQuickAccess } from '../../storage/quickAccess.svelte';
+  import type { MenuEntry } from '../../editor/contextMenuItems';
   import type { ZoomFit } from '../../utils/zoom';
-  import { clickOutside, isMenuOpen, pinPanels, toggleMenu, closeMenu, showMenu } from './menu.svelte';
-  import { RIBBON_COMMANDS, TABS, actOnCommand, searchableCommands, styleCommands, tabOf, type RibbonCommand, type Tab } from './commands';
+  import { clickOutside, isMenuOpen, pinPanels, toggleMenu, closeMenu, showMenu, lendAnchor } from './menu.svelte';
+  import { CONTEXTUAL, OPEN_CUSTOMIZE_EVENT, RIBBON_COMMANDS, TABS, actOnCommand, commandTarget, searchableCommands, styleCommands, tabOf, type RibbonCommand, type Tab } from './commands';
   import { contextualTabs, inTextBox } from './contextTabs';
   import { visibleStyles } from '../../styles/styleSheet';
   import { showAllStyles, styleSheet } from '../../styles/sheet.svelte';
@@ -247,16 +254,20 @@
 
   // A hit opens its tab (or the File menu) and clicks the control itself, so the user
   // sees where the command lives and a disabled one stays disabled.
-  let searchable = $derived(searchableCommands([
+  let allCommands = $derived([
     ...RIBBON_COMMANDS,
     ...styleCommands(visibleStyles(styleSheet(), showAllStyles()).map((s) => s.name)),
-  ], shown, { ai: aiEnabled(), volatile, embedded, dictation: dictationAvailable(), collab: !!onCollab, templates: { ...templateOffer(), gallery: ownTemplateOffer().gallery }, ownTemplates: ownTemplateOffer().save }));
+  ]);
+  let offers = $derived({ ai: aiEnabled(), volatile, embedded, dictation: dictationAvailable(), collab: !!onCollab, templates: { ...templateOffer(), gallery: ownTemplateOffer().gallery }, ownTemplates: ownTemplateOffer().save });
+  let searchable = $derived(searchableCommands(allCommands, shown, offers));
 
   // A control in a dialog the File menu opened (Export's formats) counts as the ribbon's.
-  const act = (id: string) => actOnCommand(document.querySelector(`:is(.ribbon, dialog[open]) [data-cmd="${CSS.escape(id)}"]`));
+  const control = (id: string) => document.querySelector(`:is(.ribbon, dialog[open]) [data-cmd="${CSS.escape(id)}"]`);
+  const act = (id: string) => actOnCommand(control(id));
 
   async function runCommand(c: RibbonCommand) {
     closeMenu();
+    if (c.id === 'customizeQuickAccess') return void (customizing = true);
     if (c.direct) return runShortcut(c.id as ShortcutId);
     const to = tabOf(c, shown);
     if (to) {
@@ -270,6 +281,106 @@
     }
     act(c.id);
   }
+
+  // The quick access bar works the ribbon's own controls. Those of a tab that is not open are
+  // rendered out of sight (`backstage`), only for the commands on the bar and only while it shows.
+  let customizing = $state(false);
+  let bar = $derived(quickAccess().position);
+  let pinnable = $derived(bar === 'off' && !customizing ? [] : searchableCommands(allCommands, [...TABS, ...CONTEXTUAL], offers).filter((c) => canPin(c.id)));
+  let pinned = $derived.by(() => {
+    if (bar === 'off') return [];
+    const known = new Map(pinnable.map((c) => [c.id, c]));
+    return quickAccess().commands.map((id) => known.get(id)).filter((c) => !!c);
+  });
+  let backstage = $derived.by(() => {
+    const open = collapsed ? null : tab;
+    const parts = new Set<Tab | 'file' | 'ai'>();
+    for (const c of pinned) {
+      if (c.direct || (open && [c.tab].flat().includes(open))) continue;
+      const on = tabOf(c, shown);
+      if (c.id === 'aiPane') { if (collapsed) parts.add('ai'); }
+      else if (on !== undefined) parts.add(on ?? 'file');
+    }
+    return [...parts];
+  });
+  // Those tabs follow the editor once it pauses, so typing does not pay for them.
+  let lateTick = $state(0);
+  $effect(() => {
+    const now = tick;
+    if (bar === 'off') return;
+    const timer = setTimeout(() => (lateTick = now), 120);
+    return () => clearTimeout(timer);
+  });
+  let root = $state<HTMLElement>();
+  let stage = $state<HTMLElement>();
+  const pinnedState = commandStates(() => (pinned.length ? root : undefined), () => pinned, () => [lateTick, stage]);
+
+  async function runPinned(c: RibbonCommand, button: HTMLElement) {
+    closeMenu();
+    if (c.direct) return void runShortcut(c.id as ShortcutId);
+    lateTick = tick;
+    lendAnchor(button);
+    await settled();
+    if (c.via) {
+      act(c.via);
+      await settled();
+      // Greyed or missing in its menu: the menu stays open at the button and shows why.
+      const target = commandTarget(control(c.id));
+      if (!target || target.matches(':disabled')) return;
+    }
+    act(c.id);
+  }
+
+  $effect(() => {
+    const open = () => (customizing = true);
+    window.addEventListener(OPEN_CUSTOMIZE_EVENT, open);
+    return () => window.removeEventListener(OPEN_CUSTOMIZE_EVENT, open);
+  });
+
+  let pinMenu = $state.raw<{ x: number; y: number; items: MenuEntry[]; from: HTMLElement } | null>(null);
+  const sep = { kind: 'sep' } as const;
+  const setPosition = (position: BarPosition) => setQuickAccess({ position });
+  function openPinMenu(x: number, y: number, from: HTMLElement, id?: string) {
+    const m = t().quickAccess;
+    const { commands, position } = quickAccess();
+    const on = position !== 'off' && !!id && commands.includes(id);
+    const full = !!id && isFull(commands) && !commands.includes(id);
+    const own: MenuEntry[] = !id ? [] : on
+      ? [{ kind: 'item', label: m.remove, run: () => setQuickAccess({ commands: withoutCommand(commands, id) }) }, sep]
+      : [{ kind: 'item', label: m.add, disabled: full, title: full ? m.full(MAX_COMMANDS) : undefined,
+        run: () => setQuickAccess({ commands: withCommand(commands, id), position: position === 'off' ? 'above' : position }) }, sep];
+    pinMenu = { x, y, from, items: [
+      ...own,
+      ...BAR_POSITIONS.map((p): MenuEntry => ({ kind: 'item', label: m[p], checked: position === p, run: () => setPosition(p) })),
+      sep,
+      { kind: 'item', label: m.customize, run: () => (customizing = true) },
+    ] };
+  }
+  function closePinMenu() {
+    const from = pinMenu?.from;
+    const inside = !!document.activeElement?.closest('.pin-menu');
+    pinMenu = null;
+    if (inside) from?.focus();
+  }
+
+  // A right click on a command's control, or on the bar. Anywhere else, fields included, and
+  // on what a button cannot stand for, the browser's own menu opens.
+  function onRibbonMenu(e: MouseEvent) {
+    const target = e.target as HTMLElement;
+    if (e.defaultPrevented || target.closest('input, select, textarea, [contenteditable="true"], dialog')) return;
+    const onBar = target.closest('.quick-bar');
+    const el = target.closest('.rb-split')?.querySelector<HTMLElement>('[data-cmd]') ?? target.closest<HTMLElement>('[data-cmd], [data-pin]');
+    const id = el?.dataset.pin ?? el?.dataset.cmd;
+    const known = !!id && canPin(id) && allCommands.some((c) => c.id === id);
+    if (!known && !onBar) return;
+    e.preventDefault();
+    const from = commandTarget(el ?? null) ?? target;
+    const r = from.getBoundingClientRect();
+    // The menu key gives no place of its own.
+    const [x, y] = e.clientX || e.clientY ? [e.clientX, e.clientY] : [r.left, r.bottom];
+    openPinMenu(x, y, from, known ? id : undefined);
+  }
+
   // The tab strip is one stop for Tab: arrows walk the tabs (mirrored right to left) and
   // open each, Home/End go to the ends, Tab or Down enters the open tab's controls.
   async function tabKeys(e: KeyboardEvent) {
@@ -300,7 +411,14 @@
   const THEME_ICON = { light: 'themeLight', dark: 'themeDark', allBlack: 'themeAllBlack', auto: 'themeAuto' } as const;
 </script>
 
-<div class="ribbon">
+{#snippet quickBar(place: 'above' | 'below')}
+  <QuickAccessBar {place} commands={pinned} stateOf={pinnedState} onRun={runPinned}
+    onMenu={(from) => { const r = from.getBoundingClientRect(); openPinMenu(r.left, r.bottom + 2, from); }} />
+{/snippet}
+
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<div class="ribbon" bind:this={root} oncontextmenu={onRibbonMenu}>
+  {#if bar === 'above'}{@render quickBar('above')}{/if}
   <div class="ribbon-strip" class:strip-only={collapsed}>
   <div class="strip-scroll">
   <div class="ribbon-tabs" bind:this={strip} use:pinPanels>
@@ -316,91 +434,7 @@
       </button>
       {#if isMenuOpen('file')}
         <RibbonMenu minWidth={230}>
-          <!-- Embedded, the host application opens and saves; Save asks it to. -->
-          {#if !embedded}
-          <button data-cmd="newDocument" onclick={() => run(onNew)} disabled={!editor}>
-            <Icon name="newDoc" size={16} />{t().app.newDocument}
-            <span class="menu-key">{shortcutHint('newDocument')}</span>
-          </button>
-          {/if}
-          <!-- The installation decides which templates there are, and an embedding host whether. -->
-          {#if ownTemplateOffer().gallery}
-          <button data-cmd="newFromTemplate" onclick={() => run(onNewFromTemplate)} disabled={!editor}>
-            <Icon name="foldMarks" size={16} />{t().templates.title}
-          </button>
-          {#if embedded}<hr />{/if}
-          {/if}
-          {#if !embedded}
-          <button data-cmd="open" onclick={() => run(onOpen)} disabled={!editor}>
-            <Icon name="folder" size={16} />{t().app.open}
-            <span class="menu-key">{shortcutHint('open')}</span>
-          </button>
-          <!-- Nothing is kept when autosave is off, so there is no list to open. -->
-          {#if !volatile}
-            <button data-cmd="browserDocuments" onclick={() => run(onBrowserDocuments)}>
-              <Icon name="folder" size={16} />{t().browserDocs.title}
-            </button>
-            {#if featureOn('versionHistory')}
-            <button data-cmd="versionHistory" onclick={() => run(onVersionHistory)}>
-              <Icon name="folder" size={16} />{t().browserDocs.versionsTitle}
-            </button>
-            {/if}
-          {/if}
-          <hr />
-          {/if}
-          <button data-cmd="save" onclick={() => run(onSave)} disabled={!editor || pdfBusy}>
-            <Icon name="save" size={16} />{t().app.save}
-            <span class="menu-key">{shortcutHint('save')}</span>
-          </button>
-          {#if !embedded}
-          <button data-cmd="saveAs" onclick={() => run(onSaveAs)} disabled={!editor || pdfBusy}>
-            <Icon name="save" size={16} />{t().ribbon.saveAs}
-            <span class="menu-key">{shortcutHint('saveAs')}</span>
-          </button>
-          {#if ownTemplateOffer().save}
-          <button data-cmd="saveMyTemplate" onclick={() => run(onSaveMyTemplate)} disabled={!editor || pdfBusy}>
-            <Icon name="foldMarks" size={16} />{t().ownTemplates.saveAs}
-          </button>
-          {/if}
-          {/if}
-          <hr />
-          <button data-cmd="export" onclick={() => run(onExport)} disabled={!editor || pdfBusy}>
-            <Icon name="export" size={16} />{t().app.exportMenu}
-          </button>
-          {#if recentFiles.length}
-            <hr />
-            {#each recentFiles as f (f.id)}
-              <button onclick={() => { closeMenu(); onOpenRecent?.(f.id); }}>
-                <Icon name="folder" size={16} /><bdi>{f.name}</bdi>
-              </button>
-            {/each}
-            <button onclick={() => run(onForgetRecent)}>
-              <span class="menu-sub">{t().app.clearRecentFiles}</span>
-            </button>
-          {/if}
-          <hr />
-          <button data-cmd="print" onclick={() => run(onPrint)} disabled={!editor || pdfBusy}>
-            <Icon name="print" size={16} />{t().app.print}
-            <span class="menu-key">{shortcutHint('print')}</span>
-          </button>
-          <button data-cmd="printPreview" onclick={() => run(onPrintPreview)} disabled={!editor || pdfBusy}>
-            <Icon name="printPreview" size={16} />{t().app.printPreview}
-          </button>
-          <button data-cmd="protect" onclick={() => run(onProtect)}>
-            <Icon name="lock" size={16} />{t().password.menu}
-            {#if hasPassword}<span class="menu-key">{t().password.menuOn}</span>{/if}
-          </button>
-          <ReadGate><button data-cmd="docProperties" onclick={() => run(onDocProperties)}>
-            <Icon name="info" size={16} />{t().docProps.title}
-          </button></ReadGate>
-          {#if onCollab}
-            <button data-cmd="collab" onclick={() => run(onCollab)}>
-              <Icon name="people" size={16} />{t().collab.menu}
-            </button>
-          {/if}
-          <button data-cmd="about" onclick={() => run(onAbout)}>
-            <Icon name="info" size={16} />{t().about.label}
-          </button>
+          {@render fileItems()}
         </RibbonMenu>
       {/if}
     </div>
@@ -515,27 +549,139 @@
   {#if !collapsed}
   <div class="ribbon-band">
   <div class="ribbon-body" id="ribbon-panel" role="tabpanel" aria-labelledby="ribbon-tab-{tab}" bind:this={band} use:pinPanels>
-    {#if tab === 'home'}
-      <HomeTab {editor} {tick} asianDocument={isAsianTag(tagForLanguage(documentLanguage) ?? '') || isAsianTag(locale())} scripts={numberingScripts(documentLanguage, documentLanguageOther, locale())} bind:showFormattingMarks {onManageStyles} {onFind} onParagraphDialog={openParagraph} />
-    {:else if tab === 'insert'}
-      <InsertTab {editor} {tick} {hfActive} {pageMargins} {pageOrientation} {pageFormat} bind:hfDistances bind:differentFirstPage bind:differentOddEven {onEditZone} {onManageTableStyles} {onAutoText} {onInsertFile} />
-    {:else if tab === 'layout'}
-      <LayoutTab {editor} {tick} {hfActive} bind:pageMargins bind:pageOrientation bind:pageFormat bind:extraHfSections bind:hyphenate bind:pageRtl bind:pageNumbering bind:pageDecor bind:lineNumbering bind:foldMarks onParagraphDialog={openParagraph} />
-    {:else if tab === 'references'}
-      <ReferencesTab {editor} {tick} {hfActive} {onNoteOptions} {onHeadingNumbering} />
-    {:else if tab === 'review'}
-      <ReviewTab {editor} {tick} {documentLanguage} {documentLanguageOther} {onLanguage} {onAutoCorrect} {onNewComment} {onReviewSettings} />
-    {:else if tab === 'view'}
-      <ViewTab {editor} {tick} bind:showRuler bind:showFormattingMarks bind:showFieldShading bind:splitView bind:pageColumns bind:viewMode bind:focusMode bind:focusDim {zoom} {onZoom} {zoomFit} {onZoomFit} {onDebugDump} {navigatorOpen} {onToggleNavigator} />
-    {:else if tab === 'headerFooter'}
+    {@render tabBody(tab, tick)}
+    <!-- The assistant on every tab, at the right end; gone while it is switched off. -->
+    {#if aiEnabled()}
+      {@render assistant()}
+    {/if}
+  </div>
+  <RibbonScroll {band} />
+  </div>
+  {/if}
+  {#if bar === 'below'}{@render quickBar('below')}{/if}
+  {#if backstage.length}
+    <div class="backstage" bind:this={stage} use:pinPanels>
+      {#each backstage as part (part)}
+        {#if part === 'file'}{@render fileItems()}{:else if part === 'ai'}{@render assistant()}{:else}{@render tabBody(part, lateTick)}{/if}
+      {/each}
+    </div>
+  {/if}
+  {#if pinMenu}
+    <div class="pin-menu"><ContextMenu top={pinMenu.y} left={pinMenu.x} items={pinMenu.items} onClose={closePinMenu} /></div>
+  {/if}
+  <CustomizeCommandsDialog bind:open={customizing} available={pinnable} />
+</div>
+
+{#snippet fileItems()}
+          <!-- Embedded, the host application opens and saves; Save asks it to. -->
+          {#if !embedded}
+          <button data-cmd="newDocument" onclick={() => run(onNew)} disabled={!editor}>
+            <Icon name="newDoc" size={16} />{t().app.newDocument}
+            <span class="menu-key">{shortcutHint('newDocument')}</span>
+          </button>
+          {/if}
+          <!-- The installation decides which templates there are, and an embedding host whether. -->
+          {#if ownTemplateOffer().gallery}
+          <button data-cmd="newFromTemplate" onclick={() => run(onNewFromTemplate)} disabled={!editor}>
+            <Icon name="foldMarks" size={16} />{t().templates.title}
+          </button>
+          {#if embedded}<hr />{/if}
+          {/if}
+          {#if !embedded}
+          <button data-cmd="open" onclick={() => run(onOpen)} disabled={!editor}>
+            <Icon name="folder" size={16} />{t().app.open}
+            <span class="menu-key">{shortcutHint('open')}</span>
+          </button>
+          <!-- Nothing is kept when autosave is off, so there is no list to open. -->
+          {#if !volatile}
+            <button data-cmd="browserDocuments" onclick={() => run(onBrowserDocuments)}>
+              <Icon name="folder" size={16} />{t().browserDocs.title}
+            </button>
+            {#if featureOn('versionHistory')}
+            <button data-cmd="versionHistory" onclick={() => run(onVersionHistory)}>
+              <Icon name="folder" size={16} />{t().browserDocs.versionsTitle}
+            </button>
+            {/if}
+          {/if}
+          <hr />
+          {/if}
+          <button data-cmd="save" onclick={() => run(onSave)} disabled={!editor || pdfBusy}>
+            <Icon name="save" size={16} />{t().app.save}
+            <span class="menu-key">{shortcutHint('save')}</span>
+          </button>
+          {#if !embedded}
+          <button data-cmd="saveAs" onclick={() => run(onSaveAs)} disabled={!editor || pdfBusy}>
+            <Icon name="save" size={16} />{t().ribbon.saveAs}
+            <span class="menu-key">{shortcutHint('saveAs')}</span>
+          </button>
+          {#if ownTemplateOffer().save}
+          <button data-cmd="saveMyTemplate" onclick={() => run(onSaveMyTemplate)} disabled={!editor || pdfBusy}>
+            <Icon name="foldMarks" size={16} />{t().ownTemplates.saveAs}
+          </button>
+          {/if}
+          {/if}
+          <hr />
+          <button data-cmd="export" onclick={() => run(onExport)} disabled={!editor || pdfBusy}>
+            <Icon name="export" size={16} />{t().app.exportMenu}
+          </button>
+          {#if recentFiles.length}
+            <hr />
+            {#each recentFiles as f (f.id)}
+              <button onclick={() => { closeMenu(); onOpenRecent?.(f.id); }}>
+                <Icon name="folder" size={16} /><bdi>{f.name}</bdi>
+              </button>
+            {/each}
+            <button onclick={() => run(onForgetRecent)}>
+              <span class="menu-sub">{t().app.clearRecentFiles}</span>
+            </button>
+          {/if}
+          <hr />
+          <button data-cmd="print" onclick={() => run(onPrint)} disabled={!editor || pdfBusy}>
+            <Icon name="print" size={16} />{t().app.print}
+            <span class="menu-key">{shortcutHint('print')}</span>
+          </button>
+          <button data-cmd="printPreview" onclick={() => run(onPrintPreview)} disabled={!editor || pdfBusy}>
+            <Icon name="printPreview" size={16} />{t().app.printPreview}
+          </button>
+          <button data-cmd="protect" onclick={() => run(onProtect)}>
+            <Icon name="lock" size={16} />{t().password.menu}
+            {#if hasPassword}<span class="menu-key">{t().password.menuOn}</span>{/if}
+          </button>
+          <ReadGate><button data-cmd="docProperties" onclick={() => run(onDocProperties)}>
+            <Icon name="info" size={16} />{t().docProps.title}
+          </button></ReadGate>
+          {#if onCollab}
+            <button data-cmd="collab" onclick={() => run(onCollab)}>
+              <Icon name="people" size={16} />{t().collab.menu}
+            </button>
+          {/if}
+          <button data-cmd="about" onclick={() => run(onAbout)}>
+            <Icon name="info" size={16} />{t().about.label}
+          </button>
+{/snippet}
+
+{#snippet tabBody(id: Tab, now: number)}
+    {#if id === 'home'}
+      <HomeTab {editor} tick={now} asianDocument={isAsianTag(tagForLanguage(documentLanguage) ?? '') || isAsianTag(locale())} scripts={numberingScripts(documentLanguage, documentLanguageOther, locale())} bind:showFormattingMarks {onManageStyles} {onFind} onParagraphDialog={openParagraph} />
+    {:else if id === 'insert'}
+      <InsertTab {editor} tick={now} {hfActive} {pageMargins} {pageOrientation} {pageFormat} bind:hfDistances bind:differentFirstPage bind:differentOddEven {onEditZone} {onManageTableStyles} {onAutoText} {onInsertFile} />
+    {:else if id === 'layout'}
+      <LayoutTab {editor} tick={now} {hfActive} bind:pageMargins bind:pageOrientation bind:pageFormat bind:extraHfSections bind:hyphenate bind:pageRtl bind:pageNumbering bind:pageDecor bind:lineNumbering bind:foldMarks onParagraphDialog={openParagraph} />
+    {:else if id === 'references'}
+      <ReferencesTab {editor} tick={now} {hfActive} {onNoteOptions} {onHeadingNumbering} />
+    {:else if id === 'review'}
+      <ReviewTab {editor} tick={now} {documentLanguage} {documentLanguageOther} {onLanguage} {onAutoCorrect} {onNewComment} {onReviewSettings} />
+    {:else if id === 'view'}
+      <ViewTab {editor} tick={now} bind:showRuler bind:showFormattingMarks bind:showFieldShading bind:splitView bind:pageColumns bind:viewMode bind:focusMode bind:focusDim {zoom} {onZoom} {zoomFit} {onZoomFit} {onDebugDump} {navigatorOpen} {onToggleNavigator} />
+    {:else if id === 'headerFooter'}
       <HeaderFooterTab {editor} {hfActive} bind:hfDistances bind:differentFirstPage bind:differentOddEven {onEditZone} onTabsDialog={openTabs} />
-    {:else if tab === 'tableDesign' || tab === 'tableLayout'}
-      <TableTabs {editor} {tick} which={tab === 'tableDesign' ? 'design' : 'layout'} />
-    {:else if tab === 'pictureFormat' || tab === 'shapeFormat'}
+    {:else if id === 'tableDesign' || id === 'tableLayout'}
+      <TableTabs {editor} tick={now} which={id === 'tableDesign' ? 'design' : 'layout'} />
+    {:else if id === 'pictureFormat' || id === 'shapeFormat'}
       <FrameTabs
         {editor}
-        {tick}
-        which={tab === 'pictureFormat' ? 'picture' : 'shape'}
+        tick={now}
+        which={id === 'pictureFormat' ? 'picture' : 'shape'}
         wrap={(frameAttrs?.wrap ?? 'inline') as never}
         wrapDist={frameAttrs?.wrapDist}
         inFront={frameAttrs?.inFront === true}
@@ -552,20 +698,16 @@
         rotation={(frameAttrs?.rotation ?? 0) as number}
       />
     {/if}
-    <!-- The assistant on every tab, at the right end; gone while it is switched off. -->
-    {#if aiEnabled()}
+{/snippet}
+
+{#snippet assistant()}
       <div class="rb-ai">
         <div class="ribbon-sep"></div>
         <RibbonGroup label={t().ai.group}>
           <RibbonButton variant="big" icon="sparkle" cmd="aiPane" label={t().ai.chat} title={t().ai.chatTitle} active={aiOpen} onclick={() => onToggleAi?.()} />
         </RibbonGroup>
       </div>
-    {/if}
-  </div>
-  <RibbonScroll {band} />
-  </div>
-  {/if}
-</div>
+{/snippet}
 
 <style>
   /* Word's palette reaches the reused pickers (ColorPicker, HistoryButton, the
@@ -593,6 +735,13 @@
     color: var(--w-text);
     user-select: none;
   }
+
+  /* The tabs the quick access bar's commands live on, while they are not open: laid out but
+     neither seen, clicked nor focused. What a command opens there shows itself. */
+  .backstage { position: fixed; top: 0; inset-inline-start: 0; width: 100%; height: 0; overflow: hidden; visibility: hidden; }
+  .backstage :global(:is(dialog, [popover])) { visibility: visible; }
+  .pin-menu { position: fixed; inset: 0; z-index: 300; pointer-events: none; }
+  .pin-menu :global(.cm-menu) { pointer-events: auto; }
 
   /* Points down to bring the band back, up to send it away. */
   .rb-collapse :global(svg) { transition: transform 0.12s ease; }

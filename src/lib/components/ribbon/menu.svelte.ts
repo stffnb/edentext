@@ -28,13 +28,49 @@ export function closeMenu(): void {
   current = null;
 }
 
+// A command run from a button elsewhere (the quick access bar) opens its panel at that
+// button: until the next press or key, a panel mounting in the ribbon belongs to it.
+let lender: HTMLElement | null = null;
+const lent = new WeakMap<HTMLElement, HTMLElement>();
+const panelAt = new WeakMap<HTMLElement, HTMLElement>();
+
+export function lendAnchor(button: HTMLElement): void {
+  lender = button;
+  const end = () => {
+    window.removeEventListener('pointerdown', end, true);
+    window.removeEventListener('keydown', end, true);
+    if (lender === button) lender = null;
+  };
+  window.addEventListener('pointerdown', end, true);
+  window.addEventListener('keydown', end, true);
+}
+
+/** The open panel a command run from `button` brought up. */
+export function panelOf(button: HTMLElement): HTMLElement | null {
+  const panel = panelAt.get(button);
+  return panel?.isConnected ? panel : null;
+}
+
+function borrowAnchor(panel: HTMLElement): void {
+  if (!lender || lent.has(panel) || panelOf(lender)?.contains(panel)) return;
+  lent.set(panel, lender);
+  panelAt.set(lender, panel);
+  // Its own control may be in a tab rendered out of sight.
+  panel.style.visibility = 'visible';
+}
+
+const anchorOf = (panel: HTMLElement): HTMLElement | null => {
+  const button = lent.get(panel);
+  return button?.isConnected ? button : panel.parentElement;
+};
+
 // A panel drops below the whole band, not just below its own button: opened
 // inside the band it would cover the controls and group labels underneath.
 // A panel taller than the room below scrolls rather than running off the window.
 // Viewport coordinates go into the style in the panel's own, zoomed pixels.
 function dropBelow(anchor: DOMRect, panel: HTMLElement): void {
   const z = zoomOf(panel);
-  const band = panel.closest('.ribbon-body')?.getBoundingClientRect();
+  const band = lent.has(panel) ? undefined : panel.closest('.ribbon-body')?.getBoundingClientRect();
   const top = Math.max(anchor.bottom, band?.bottom ?? 0) + 3;
   panel.style.top = `${top / z}px`;
   panel.style.maxHeight = `${(window.innerHeight - top - 8) / z}px`;
@@ -62,8 +98,9 @@ function pinInline(anchor: DOMRect, panel: HTMLElement, align: 'left' | 'right' 
 // flow: this pins the menu under its wrapper in viewport coordinates and keeps it
 // inside the window. Attach to the panel; its parent is the anchor.
 export function anchored(node: HTMLElement, align: 'left' | 'right' = 'left') {
+  borrowAnchor(node);
   function place() {
-    const anchor = node.parentElement;
+    const anchor = anchorOf(node);
     if (!anchor) return;
     const r = anchor.getBoundingClientRect();
     node.style.position = 'fixed';
@@ -88,7 +125,7 @@ export function pinPanels(node: HTMLElement) {
   let panel: HTMLElement | null = null;
 
   function place() {
-    const anchor = panel?.isConnected ? panel.parentElement : null;
+    const anchor = panel?.isConnected ? anchorOf(panel) : null;
     if (!panel || !anchor) return void (panel = null);
     const r = anchor.getBoundingClientRect();
     panel.style.position = 'fixed';
@@ -104,6 +141,7 @@ export function pinPanels(node: HTMLElement) {
         if (!(added instanceof HTMLElement)) continue;
         if (getComputedStyle(added).position !== 'absolute') continue;
         panel = added;
+        borrowAnchor(added);
         return place();
       }
     }
@@ -115,7 +153,7 @@ export function pinPanels(node: HTMLElement) {
   let acted = -Infinity;
   const act = () => { acted = performance.now(); };
   const observer = new MutationObserver((records) => {
-    if (performance.now() - acted < 1000) classify(records);
+    if (lender || performance.now() - acted < 1000) classify(records);
     else setTimeout(() => classify(records), 0);
   });
   observer.observe(node, { childList: true, subtree: true });

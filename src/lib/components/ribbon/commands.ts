@@ -13,6 +13,7 @@ export const CONTEXTUAL = ['tableDesign', 'tableLayout', 'pictureFormat', 'shape
 export type Tab = (typeof TABS)[number] | (typeof CONTEXTUAL)[number];
 
 export const OPEN_COMMAND_SEARCH_EVENT = 'odf-open-command-search';
+export const OPEN_CUSTOMIZE_EVENT = 'odf-customize-commands';
 
 // The search box's index. A hit switches to the first of its tabs that is shown (null: the
 // File menu), clicks `via` to open a menu if it has one, then the control marked
@@ -359,6 +360,7 @@ export const RIBBON_COMMANDS: RibbonCommand[] = [
   c('headerFooter', 'hfLinkPrevious', (m) => m.hf.linkToPrevious),
   c('headerFooter', 'hfRemove', (m) => `${m.hf.removeHeader} / ${m.hf.removeFooter}`),
   { ...c(null, 'shortcutsHelp', (m) => m.keys.helpMenu), direct: true },
+  { ...c(null, 'customizeQuickAccess', (m) => m.quickAccess.customize), direct: true },
   c('home', 'goToPage', (m) => m.keys.goToPage),
   c('review', 'nextSpellingError', (m) => m.keys.nextSpellingError),
   c('view', 'zoomPageWidth', (m) => `${m.status.zoom}: ${m.keys.pageWidth}`),
@@ -394,11 +396,17 @@ export function searchableCommands(cmds: RibbonCommand[], shown: readonly Tab[],
 /** Runs a hit's control: a field is focused, anything else clicked. A colour split's own
  *  half applies the last colour, so its palette is opened through the chevron. */
 export function actOnCommand(el: Element | null): void {
-  const target = el?.matches('button, input, select') ? el : el?.querySelector('.color-chevron') ?? el?.querySelector('button, input, select');
+  const target = commandTarget(el);
   if (target instanceof HTMLSelectElement || (target instanceof HTMLInputElement && !['checkbox', 'radio'].includes(target.type))) {
     target.focus();
     if (target instanceof HTMLInputElement) target.select();
-  } else (target as HTMLElement | null | undefined)?.click();
+  } else target?.click();
+}
+
+/** The part of a command's control that carries it out, and shows its state. */
+export function commandTarget(el: Element | null): HTMLElement | null {
+  return el?.matches('button, input, select') ? el as HTMLElement
+    : el?.querySelector<HTMLElement>('.color-chevron') ?? el?.querySelector<HTMLElement>('button, input, select') ?? null;
 }
 
 // The paragraph styles the Home gallery shows, under their translated names.

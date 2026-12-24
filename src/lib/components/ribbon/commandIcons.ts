@@ -7,7 +7,7 @@ import { FILLED, STROKED, type IconName } from './icons';
 // browser part `quickAccess.mjs` holds the list against the ribbon's controls.
 const NAMED: Partial<Record<IconName, string>> = {
   newDoc: 'newDocument',
-  foldMarks: 'newFromTemplate',
+  foldMarks: 'newFromTemplate saveMyTemplate',
   folder: 'open browserDocuments versionHistory',
   save: 'saveAs picture-save',
   lock: 'protect protectChanges restrictEditing',
