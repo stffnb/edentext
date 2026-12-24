@@ -11,14 +11,21 @@ import type { Node as PMNode } from '@tiptap/pm/model';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { markSizeOf, withoutMarkSize, type MarkJson } from '../../utils/markRun';
 import { emptyMarkTransaction, markEmptyPieces } from '../emptyMark';
+import { blockFontSize } from '../../utils/fontSize';
+import { ASIAN_SCRIPT_RE } from '../../utils/script';
+import { charStyleText } from './paragraphStyle';
 
 const markLineKey = new PluginKey<DecorationSet>('markLine');
 
-// Two blocks joined (Backspace, Delete, a selection across them) end in the lower one's
-// paragraph mark, as in Word: the block keeps the upper one's attrs, the mark the lower's,
-// its font attrs where it had no markRun.
-function joinedMarks(trs: readonly Transaction[], state: EditorState): Transaction | null {
-  const joins: { pos: number; run: MarkJson[] | null }[] = [];
+type Attrs = Record<string, unknown>;
+// What a block's attrs lend its text; a run that differs names its own.
+const LENT = ['fontSize', 'fontFamily', 'fontFamilyAsian', 'lang', 'langAsian'] as const;
+
+// Two blocks joined (Backspace, Delete, a selection across them): the block keeps the upper
+// one's attrs, its paragraph mark is the lower one's, as in Word (its font attrs where it had
+// no markRun), and the text of both keeps the font its own block lent it.
+function joinedBlocks(trs: readonly Transaction[], state: EditorState): Transaction | null {
+  const joins: { pos: number; below: number; upper: Attrs; lower: Attrs }[] = [];
   trs.forEach((t, k) => {
     if (!t.docChanged || t.getMeta(ySyncPluginKey) || isUndoRedo(t)) return;
     t.steps.forEach((step, i) => {
@@ -27,21 +34,58 @@ function joinedMarks(trs: readonly Transaction[], state: EditorState): Transacti
       const $a = doc.resolve(step.from), $b = doc.resolve(step.to);
       if (!$a.parent.isTextblock || !$b.parent.isTextblock || $a.sameParent($b)) return;
       const upper = $a.parent.attrs, lower = $b.parent.attrs;
-      if (!upper.markRun && !lower.markRun) return;
-      let pos = t.mapping.slice(i + 1).map(step.from, -1);
-      for (const later of trs.slice(k + 1)) pos = later.mapping.map(pos, -1);
-      joins.push({ pos, run: (lower.markRun as MarkJson[] | null) ?? fontAsMarkRun(lower, upper) });
+      if (!upper.markRun && !lower.markRun && LENT.every((key) => (upper[key] ?? null) === (lower[key] ?? null))) return;
+      let pos = t.mapping.slice(i + 1).map(step.from, -1), below = t.mapping.slice(i).map(step.to, 1);
+      for (const later of trs.slice(k + 1)) { pos = later.mapping.map(pos, -1); below = later.mapping.map(below, 1); }
+      joins.push({ pos, below, upper, lower });
     });
   });
   if (!joins.length) return null;
   const tr = state.tr;
-  for (const { pos, run } of joins) {
+  for (const { pos, below, upper, lower } of joins) {
     const $at = tr.doc.resolve(Math.min(pos, tr.doc.content.size));
-    if (!$at.parent.isTextblock || !$at.depth || JSON.stringify($at.parent.attrs.markRun ?? null) === JSON.stringify(run)) continue;
-    tr.setNodeMarkup($at.before(), undefined, { ...$at.parent.attrs, markRun: run });
+    if (!$at.parent.isTextblock || !$at.depth) continue;
+    const attrs: Attrs = { ...$at.parent.attrs };
+    if (upper.markRun || lower.markRun) attrs.markRun = (lower.markRun as MarkJson[] | null) ?? fontAsMarkRun(lower, upper);
+    if (below >= pos && below <= $at.end()) keepLent(tr, $at.start(), pos, below, $at.end(), upper, lower, attrs);
+    if (JSON.stringify(attrs) !== JSON.stringify($at.parent.attrs)) tr.setNodeMarkup($at.before(), undefined, attrs);
   }
   return tr.docChanged ? tr : null;
 }
+
+// The joined block's `attrs` lend only what suits both texts, the smaller size (the lines'
+// strut) where they differ; a run that showed something else now names it.
+function keepLent(tr: Transaction, start: number, pos: number, below: number, end: number, upper: Attrs, lower: Attrs, attrs: Attrs): void {
+  if (below === end) return;
+  const styled = blockFontSize({ type: tr.doc.resolve(pos).parent.type, attrs: { ...attrs, fontSize: null } });
+  for (const key of LENT) {
+    const own = upper[key] ?? null, other = lower[key] ?? null;
+    if (own === other || (attrs[key] ?? null) !== own) continue;
+    if (pos === start) attrs[key] = other;
+    else if (key !== 'fontSize') attrs[key] = null;
+    else if (own && parseFloat(String(own)) > parseFloat(String(other ?? styled))) attrs[key] = other;
+    const shown = (v: unknown) => v ?? (key === 'fontSize' ? styled : null);
+    for (const [from, to, v] of [[start, pos, shown(own)], [below, end, shown(other)]] as const) {
+      if (v != null && v !== shown(attrs[key])) nameOnRuns(tr, from, to, key, v);
+    }
+  }
+}
+
+function nameOnRuns(tr: Transaction, from: number, to: number, key: typeof LENT[number], value: unknown): void {
+  const type = tr.doc.type.schema.marks.textStyle;
+  const asian = key === 'fontFamilyAsian' || key === 'langAsian';
+  tr.doc.nodesBetween(from, to, (node, at) => {
+    if (!node.isInline) return true;
+    if (NO_TEXT.has(node.type.name) || (asian && node.isText && !ASIAN_SCRIPT_RE.test(node.text!))) return false;
+    const own = type.isInSet(node.marks)?.attrs;
+    const style = node.marks.find((m) => m.type.name === 'charStyle')?.attrs.name;
+    const named = typeof style === 'string' && style ? charStyleText(style) as Attrs : {};
+    if (own?.[key] != null || named[key === 'fontSize' ? 'fontSizePt' : key] != null) return false;
+    tr.addMark(Math.max(at, from), Math.min(at + node.nodeSize, to), type.create({ ...own, [key]: value }));
+    return false;
+  });
+}
+const NO_TEXT = new Set(['hardBreak', 'image', 'textBox', 'formula', 'indexEntry']);
 
 // A block's own font attrs as a mark beside another block's, null where they agree.
 function fontAsMarkRun(own: Record<string, unknown>, block: Record<string, unknown>): MarkJson[] | null {
@@ -194,7 +238,7 @@ export const BlockFontSize = Extension.create({
         apply: (tr, set) => (tr.docChanged ? update(tr, set) : set),
       },
       props: { decorations: (state) => markLineKey.getState(state) },
-      appendTransaction: (trs, _old, state) => joinedMarks(trs, state),
+      appendTransaction: (trs, _old, state) => joinedBlocks(trs, state),
     }), new Plugin({
       // Its own plugin, so a join appended above does not hide the caret's move from it.
       // It answers a shared doc's redraw too, which drops the caret's stored marks.

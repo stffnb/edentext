@@ -12,6 +12,8 @@ import { importDocx } from '../../src/lib/import/docx';
 import { importOdt } from '../../src/lib/import/odt';
 import { buildDocx } from '../../src/lib/export/docx';
 import { buildOdt } from '../../src/lib/export/odt';
+import { setStyleSheet } from '../../src/lib/styles/sheet.svelte';
+import { builtinStyleSheet } from '../../src/lib/styles/styleSheet';
 import { EMPTY_HF_SET } from '../../src/lib/storage/headerFooter';
 import { docxOf, firstBlock } from '../docxFixture';
 import { hasXmllint, validateDocx, validateOdt } from '../schemaValidate';
@@ -155,6 +157,41 @@ describe('editing a paragraph with a mark of its own', () => {
     expect(editor.state.doc.firstChild!.attrs.fontSize).toBe('14pt');
     expect(editor.state.doc.firstChild!.attrs.markRun).toBeNull();
     editor.destroy();
+  });
+});
+
+// What a block lends its text (font, size, language) is the run's own in a file, so text keeps
+// it when Backspace or Delete joins two paragraphs, on screen, in both formats and undone.
+describe('text of joined paragraphs keeps its look', () => {
+  const G = '<w:rFonts w:ascii="Georgia" w:hAnsi="Georgia" w:cs="Georgia"/>';
+  const p = (text: string, r: string) => `<w:p><w:pPr><w:rPr>${r}</w:rPr></w:pPr>${text ? `<w:r><w:rPr>${r}</w:rPr><w:t>${text}</w:t></w:r>` : ''}</w:p>`;
+  // Each run as [text, font, size, language], what it leaves out filled from its block.
+  const look = (doc: N) => doc.content.map((b: N) => (b.content ?? []).filter((n: N) => n.text).map((n: N) => {
+    const own = ts(n.marks), of = (k: string) => own[k] ?? b.attrs?.[k] ?? null;
+    return [n.text, of('fontFamily'), parseFloat(of('fontSize') ?? '10'), of('lang')];
+  }));
+  it.each([
+    ['font', G, ''], ['no font', '', G], ['larger', '<w:sz w:val="40"/>', ''], ['smaller', '<w:sz w:val="16"/>', ''],
+    ['two sizes', '<w:sz w:val="40"/>', '<w:sz w:val="16"/>'], ['language', '<w:lang w:val="fr-FR"/>', ''],
+    ['all of them', `${G}<w:sz w:val="16"/><w:lang w:val="fr-FR"/>`, '<w:sz w:val="40"/>'], ['an empty one above', null, ''],
+  ])('%s', async (_name, above, below) => {
+    const res = open(p(above === null ? '' : 'Upper', above ?? G) + p('Lower', below));
+    setStyleSheet(res.styles);
+    const editor = new Editor({ extensions, content: res.content as N });
+    const opened = editor.getJSON() as N, start = editor.state.doc.child(0).nodeSize + 1;
+    for (const back of [true, false]) {
+      editor.commands.setTextSelection(back ? start : start - 2);
+      expect(back ? editor.commands.joinBackward() : editor.commands.joinForward()).toBe(true);
+      const json = editor.getJSON() as N, joined = look(json);
+      expect(joined).toEqual([look(opened).flat()]);
+      for (const back of [importDocx(await save(json, res.styles)), importOdt(await buildOdt(json, MARGINS, 'portrait', undefined, null, 'A4', res.styles))]) {
+        expect(look(back.content as N)).toEqual(joined);
+      }
+      editor.commands.undo();
+      expect(editor.getJSON()).toEqual(opened);
+    }
+    editor.destroy();
+    setStyleSheet(builtinStyleSheet());
   });
 });
 
