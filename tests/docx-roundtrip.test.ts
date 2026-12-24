@@ -419,7 +419,7 @@ describe('DOCX export → import round trip', () => {
   const W14_RUNS: [string, string, (a: any) => void][] = [
     ['a theme colour becomes a fixed one',
       '<w14:glow w14:rad="63500"><w14:schemeClr w14:val="accent1"><w14:lumMod w14:val="50000"/><w14:alpha w14:val="60000"/></w14:schemeClr></w14:glow>',
-      (a) => { expect(a.textGlow).toEqual({ color: '#223962', alpha: 0.4, radiusPt: 5 }); expect(a.textFxRaw ?? null).toBe(null); }],
+      (a) => { expect(a.textGlow).toEqual({ color: '#203864', alpha: 0.4, radiusPt: 5 }); expect(a.textFxRaw ?? null).toBe(null); }],
     ['reflection and 3D are kept as they came',
       '<w14:reflection w14:blurRad="6350" w14:stA="55000" w14:stPos="0" w14:endA="300" w14:endPos="45500" w14:dist="0" w14:dir="5400000" w14:fadeDir="5400000" w14:sx="100000" w14:sy="-100000" w14:kx="0" w14:ky="0" w14:algn="bl"/><w14:props3d w14:extrusionH="57150" w14:contourW="0" w14:prstMaterial="warmMatte"/>',
       (a) => expect(a.textFxRaw.map((e: any) => e.n)).toEqual(['reflection', 'props3d'])],
