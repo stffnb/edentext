@@ -18,6 +18,8 @@ import { buildOdt } from '../../src/lib/export/odt';
 import { importOdt } from '../../src/lib/import/odt';
 import { formatSdt } from '../../src/lib/utils/docxSdt';
 import { DEFAULT_MARGINS } from '../../src/lib/storage/pageMargins';
+import { sortScope } from '../../src/lib/editor/extensions/paragraphSort';
+import { genDoc, int, maybe, mulberry32, pick } from '../fuzzDoc';
 
 let editor: Editor;
 afterEach(() => { setRecordChanges(false); editor?.destroy(); });
@@ -444,5 +446,55 @@ describe('sorting paragraphs', () => {
     expect(items()).toEqual(['a', 'under', 'b', 'c', 'y', 'z']);
     expect(editor.state.doc.firstChild!.attrs.start).toBe(5);
     expect(editor.state.doc.child(2).attrs.continueNumbering).toBe(true);
+  });
+});
+
+// jsdom has no ResizeObserver; the text box's view only fits its frame with one.
+globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} } as unknown as typeof ResizeObserver;
+
+describe('sorting in random documents', () => {
+  // Each paragraph with all it holds, whatever its place; numbers and the change on a paragraph's
+  // mark may belong to another place after a sort.
+  const held = (doc: PMNode) => {
+    const out: string[] = [];
+    const plain = (json: any): any => (json.type === 'noteRef' ? { type: 'noteRef', id: json.attrs.id }
+      : { ...json, attrs: { ...json.attrs, revMark: null }, content: json.content?.map(plain) });
+    doc.descendants((n) => {
+      if (n.isTextblock) out.push(JSON.stringify(n.type.name === 'note' ? { id: n.attrs.id, content: n.content } : plain(n.toJSON())));
+      return !n.isTextblock;
+    });
+    return out.sort();
+  };
+
+  it('keeps every block, changes nothing the second time and goes back in one undo', () => {
+    const sorted: Record<string, number> = {};
+    for (let seed = 1; seed <= 75; seed++) {
+      const r = mulberry32(seed);
+      open('');
+      editor.commands.setContent({ type: 'doc', content: [...genDoc(r).content, ...genDoc(r).content.filter((n: any) => n.type !== 'noteSection')] });
+      const texts: number[] = [];
+      editor.state.doc.descendants((n, pos) => { if (n.isTextblock) texts.push(pos + 1); return !n.isTextblock; });
+      for (let i = 0; i < 12; i++) {
+        const from = int(r, 0, texts.length - 1), to = maybe(r, 0.4) ? from : Math.min(texts.length - 1, from + int(r, 1, 6));
+        const $to = editor.state.doc.resolve(texts[to]);
+        editor.commands.setTextSelection({ from: texts[from], to: to === from ? texts[from] : $to.end() });
+        const scope = sortScope(editor.state);
+        if (!scope) continue;
+        const kind = scope.kind === 'table' ? 'rows' : scope.units[0].type.name;
+        const options = { descending: maybe(r, 0.5), type: pick(r, ['auto', 'text', 'number'] as const), header: maybe(r, 0.2) };
+        const before = editor.state.doc, where = `seed ${seed}, ${from}-${to}, ${JSON.stringify(options)}`;
+        editor.commands.sortParagraphs(options);
+        const after = editor.state.doc;
+        after.check();
+        if (after.eq(before)) continue;
+        sorted[kind] = (sorted[kind] ?? 0) + 1;
+        expect(held(after), where).toEqual(held(before));
+        editor.commands.sortParagraphs(options);
+        expect(editor.state.doc.eq(after), `sorted twice: ${where}`).toBe(true);
+        editor.commands.undo();
+        expect(editor.getJSON(), `undone: ${where}`).toEqual(before.toJSON());
+      }
+    }
+    for (const kind of ['paragraph', 'listItem', 'rows']) expect(sorted[kind], kind).toBeGreaterThan(20);
   });
 });

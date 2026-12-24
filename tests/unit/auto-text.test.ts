@@ -25,6 +25,9 @@ import { IDB_SRC, putImages } from '../../src/lib/storage/imageStore';
 import { autoTextFromClip, autoTextFromNode, autoTextFromSelection, insertAutoTextEntry } from '../../src/lib/editor/autoTextContent';
 import { extensions, zoneExtensions } from '../../src/lib/editor/extensions';
 import { kitchenSinkDoc } from '../kitchenSink';
+import { settledDoc } from '../../src/lib/editor/extensions/trackChanges';
+import { genDoc, mulberry32 } from '../fuzzDoc';
+import { firstDiff } from '../normalize';
 
 const entry = { id: 'g', name: 'Greeting', shortcut: 'mfg', category: '', content: '<p>Yours, <strong>Ada</strong></p>' };
 
@@ -245,8 +248,10 @@ describe('what an entry holds', () => {
     p({ type: 'image', attrs: { src: PNG, width: 40 } }, { type: 'crossRef', attrs: { name: 'who' } }, text('up', { type: 'link', attrs: { href: '#who' } })),
   ];
   const open: Editor[] = [];
-  function make(content: Json[], zone = false): Editor {
-    const e = new Editor({ element: document.body.appendChild(document.createElement('div')), extensions: zone ? zoneExtensions('', true) : extensions, content: { type: 'doc', content } });
+  function make(content: Json[], zone = false, into: HTMLElement | null = document.body): Editor {
+    const element = document.createElement('div');
+    into?.append(element);
+    const e = new Editor({ element, extensions: zone ? zoneExtensions('', true) : extensions, content: { type: 'doc', content } });
     open.push(e);
     return e;
   }
@@ -384,6 +389,32 @@ describe('what an entry holds', () => {
       expect([beside.noShortcut, beside.add[0].shortcut]).toEqual([1, '']);
       const after = [...other, ...beside.add.map((e, i) => ({ ...e, id: String(i) }))];
       expect(readAutoTextFile(file, after, schema)).toMatchObject({ add: [], skipped: 3 });
+    });
+
+    // Ids are given anew, a formula counts again; a section's break and link stay behind.
+    const plain = (doc: any): Json => {
+      const ids = new Map<unknown, string>(), own = (v: unknown) => ids.get(v) ?? (ids.set(v, `#${ids.size}`), ids.get(v)!);
+      const walk = (n: Json): Json => {
+        const { sectionBreak: _b, linkSource: _l, body: _n, ...attrs } = n.attrs ?? {};
+        if (/^note(Ref)?$/.test(n.type)) attrs.id = own(attrs.id);
+        const marks = (n.marks ?? []).filter((m: Json) => Object.values(m.attrs ?? { on: true }).some((v) => v !== null))
+          .map((m: Json) => (m.type === 'comment' ? { ...m, attrs: { ...m.attrs, id: own(m.attrs.id) } } : m));
+        return { ...n, attrs, marks, content: attrs.formula ? null : n.content?.map(walk) };
+      };
+      return walk(doc.toJSON());
+    };
+
+    it('comes back as it was selected, recorded changes accepted, whatever the document holds', async () => {
+      for (let seed = 1; seed <= 50; seed++) {
+        const { content } = genDoc(mulberry32(seed)), end = content.at(-1).type === 'noteSection' ? -1 : content.length;
+        const from = make([p(text('A')), ...content.slice(0, end), p(text('Z')), ...content.slice(end)], false, null);
+        const { add: [entry] } = readAutoTextFile(autoTextFile([own('A', (await capture(from)).content)]), [], schema)!;
+        const to = make([p()], false, null);
+        insertAutoTextEntry(to, entry);
+        to.state.doc.check();
+        expect(firstDiff(plain(settledDoc(from.state.doc, true)), plain(to.state.doc)), `seed ${seed}`).toBeNull();
+        for (const e of open.splice(0)) e.destroy();
+      }
     });
 
     it('is refused whole where it is broken, foreign or newer', () => {
