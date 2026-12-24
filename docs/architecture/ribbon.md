@@ -60,7 +60,7 @@ colour, highlight) is no accent; disabled or pressed island buttons and forced c
 
 ```
 Ribbon.svelte
-├─ .ribbon-tabs     File pill · quick access (save, undo, redo) · tabs · contextual tabs
+├─ .ribbon-tabs     File pill · quick access (save, undo, redo) · tabs · Favorites (`quick-access.md`) · contextual tabs
 │                   · spacer · command search · document name · appearance · settings · UI language
 │                   one row that scrolls sideways; its menus are pinned fixed
 └─ .ribbon-body     the active tab's groups, a fixed --w-ribbon-h (84px) band
