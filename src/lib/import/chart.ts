@@ -15,7 +15,7 @@ const AXIS_COLOR = '#a6a6a6';
 const TEXT_COLOR = '#595959';
 const GRID_COLOR = '#d9d9d9';
 
-type Series = { name: string; color: string; values: (number | null)[] };
+type Series = { name: string; color: string; values: (number | null)[]; points?: (string | undefined)[] };
 type Chart = {
   kind: 'bar' | 'hbar' | 'line' | 'pie' | 'area' | 'scatter';
   stacked: boolean;
@@ -68,17 +68,24 @@ function cachePoints(holder: Element | null): { text: string[]; nums: (number | 
   return { text, nums };
 }
 
-// A series' fill: an explicit sRGB, else the theme accent the file names, else the
-// cycle position — which is what Word itself falls back to.
-function seriesColor(ser: Element, index: number, accents: string[]): string {
-  const fill = kid(kid(ser, C, 'spPr'), A, 'solidFill');
+/** Reads a DrawingML colour holder (a:solidFill) against the document's theme. */
+type ColorOf = (holder: Element | null) => string | undefined;
+
+// The colour a series or one of its points states: a line's is its
+// stroke or, without one, its markers', any other's its fill.
+function statedColor(el: Element, stroke: boolean, accents: string[], colorOf?: ColorOf): string | undefined {
+  const spPr = kid(el, C, 'spPr'), own = kid(spPr, A, 'solidFill'), ln = kid(kid(spPr, A, 'ln'), A, 'solidFill');
+  const fill = stroke ? ln ?? own ?? kid(kid(kid(el, C, 'marker'), C, 'spPr'), A, 'solidFill') : own;
+  const known = colorOf?.(fill);
+  if (known) return known;
   const srgb = kid(fill, A, 'srgbClr')?.getAttribute('val');
   if (srgb) return `#${srgb}`;
-  const scheme = kid(fill, A, 'schemeClr')?.getAttribute('val') ?? '';
-  const m = /^accent([1-6])$/.exec(scheme);
-  if (m) return accents[+m[1] - 1] ?? DEFAULT_ACCENTS[+m[1] - 1];
-  return accents[index % accents.length] ?? DEFAULT_ACCENTS[index % DEFAULT_ACCENTS.length];
+  const m = /^accent([1-6])$/.exec(kid(fill, A, 'schemeClr')?.getAttribute('val') ?? '');
+  return m ? accents[+m[1] - 1] ?? DEFAULT_ACCENTS[+m[1] - 1] : undefined;
 }
+
+// A series without a colour of its own takes the theme accent of its place.
+const accentAt = (index: number, accents: string[]): string => accents[index % accents.length] ?? DEFAULT_ACCENTS[index % DEFAULT_ACCENTS.length];
 
 const PLOTS: Record<string, Chart['kind']> = {
   barChart: 'bar', bar3DChart: 'bar', lineChart: 'line', line3DChart: 'line',
@@ -86,7 +93,7 @@ const PLOTS: Record<string, Chart['kind']> = {
   areaChart: 'area', area3DChart: 'area', scatterChart: 'scatter',
 };
 
-function parseChart(doc: Document, accents: string[]): Chart | null {
+function parseChart(doc: Document, accents: string[], colorOf?: ColorOf): Chart | null {
   const space = doc.documentElement;
   if (!space || space.localName !== 'chartSpace') return null;
   const chart = kid(space, C, 'chart');
@@ -96,13 +103,19 @@ function parseChart(doc: Document, accents: string[]): Chart | null {
 
   const series: Series[] = [];
   let cats: string[] = [];
+  const kind = PLOTS[plot.localName], stroke = kind === 'line' || kind === 'scatter';
   kids(plot, C, 'ser').forEach((ser, i) => {
     const { nums } = cachePoints(kid(ser, C, 'val') ?? kid(ser, C, 'yVal'));
     const cat = cachePoints(kid(ser, C, 'cat') ?? kid(ser, C, 'xVal'));
     if (cat.text.length > cats.length) cats = cat.text;
     const tx = kid(ser, C, 'tx');
     const name = richText(tx) || cachePoints(tx).text.find(Boolean) || (kid(tx, C, 'v')?.textContent ?? '').trim();
-    series.push({ name: name || `Series ${i + 1}`, color: seriesColor(ser, i, accents), values: nums });
+    const points: (string | undefined)[] = kind === 'pie' ? nums.map((_, n) => accentAt(n, accents)) : [];
+    for (const pt of kids(ser, C, 'dPt')) {
+      const n = boundedInt(val(pt, C, 'idx'), 0, IMPORT_LIMITS.chartPoints), color = statedColor(pt, false, accents, colorOf);
+      if (n != null && color) points[n] = color;
+    }
+    series.push({ name: name || `Series ${i + 1}`, color: statedColor(ser, stroke, accents, colorOf) ?? accentAt(i, accents), values: nums, points });
   });
   if (!series.length) return null;
 
@@ -116,7 +129,7 @@ function parseChart(doc: Document, accents: string[]): Chart | null {
     return null;
   };
   return {
-    kind: PLOTS[plot.localName] === 'bar' && val(plot, C, 'barDir') === 'bar' ? 'hbar' : PLOTS[plot.localName],
+    kind: kind === 'bar' && val(plot, C, 'barDir') === 'bar' ? 'hbar' : kind,
     stacked: (val(plot, C, 'grouping') ?? '').startsWith('stacked'),
     title: val(chart, C, 'autoTitleDeleted') === '1' ? '' : richText(kid(chart, C, 'title')),
     cats,
@@ -164,6 +177,10 @@ const tickLabel = (v: number, step: number) => {
   return v.toFixed(decimals).replace(/\.?0+$/, (m) => (m.includes('.') ? '' : m));
 };
 
+// A pie draws its first series only.
+const sliceColor = (c: Chart, i: number): string => c.series[0].points?.[i]
+  ?? (c.series.length > 1 ? c.series[i % c.series.length].color : DEFAULT_ACCENTS[i % DEFAULT_ACCENTS.length]);
+
 function drawPie(c: Chart, w: number, h: number, top: number): string {
   const values = c.series[0].values.map((v) => Math.abs(v ?? 0));
   const total = values.reduce((a, b) => a + b, 0) || 1;
@@ -179,8 +196,7 @@ function drawPie(c: Chart, w: number, h: number, top: number): string {
       ? `M ${r(cx)} ${r(cy - rad)} A ${r(rad)} ${r(rad)} 0 1 1 ${r(cx - 0.01)} ${r(cy - rad)} Z`
       : `M ${r(cx)} ${r(cy)} L ${at(angle)} A ${r(rad)} ${r(rad)} 0 ${sweep > Math.PI ? 1 : 0} 1 ${at(end)} Z`;
     angle = end;
-    const fill = DEFAULT_ACCENTS[i % DEFAULT_ACCENTS.length];
-    return `<path d="${path}" fill="${c.series.length > 1 ? c.series[i % c.series.length].color : fill}"/>`;
+    return `<path d="${path}" fill="${sliceColor(c, i)}"/>`;
   }).join('');
 }
 
@@ -190,7 +206,7 @@ function chartSvg(c: Chart, width: number, height: number): string {
   const top = c.title ? titleFs * 2 : 8;
   // A pie's legend names its slices, any other chart's its series.
   const keys = c.kind === 'pie'
-    ? c.cats.map((name, i) => ({ name, color: c.series.length > 1 ? c.series[i % c.series.length].color : DEFAULT_ACCENTS[i % DEFAULT_ACCENTS.length] }))
+    ? c.cats.map((name, i) => ({ name, color: sliceColor(c, i) }))
     : c.series;
   const legendH = c.legend && keys.length ? fs * 2 : 0;
   const head = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"`
@@ -243,7 +259,7 @@ function chartSvg(c: Chart, width: number, height: number): string {
         const base = c.stacked ? ends[i] : 0;
         const x0 = xOf(base), x1 = xOf(base + v);
         const y = plot.y + plot.h - slot * (i + 1) + gap / 2 + (c.stacked ? 0 : bh * (c.series.length - 1 - si));
-        body += `<rect x="${r(Math.min(x0, x1))}" y="${r(y)}" width="${r(Math.abs(x1 - x0))}" height="${r(bh)}" fill="${s.color}"/>`;
+        body += `<rect x="${r(Math.min(x0, x1))}" y="${r(y)}" width="${r(Math.abs(x1 - x0))}" height="${r(bh)}" fill="${s.points?.[i] ?? s.color}"/>`;
         ends[i] = base + v;
       }
     });
@@ -282,7 +298,7 @@ function chartSvg(c: Chart, width: number, height: number): string {
         const base = c.stacked ? tops[i] : 0;
         const y0 = yOf(base + v), y1 = yOf(base);
         const x = plot.x + slot * i + gap / 2 + (c.stacked ? 0 : bw * si);
-        body += `<rect x="${r(x)}" y="${r(Math.min(y0, y1))}" width="${r(bw)}" height="${r(Math.abs(y1 - y0))}" fill="${s.color}"/>`;
+        body += `<rect x="${r(x)}" y="${r(Math.min(y0, y1))}" width="${r(bw)}" height="${r(Math.abs(y1 - y0))}" fill="${s.points?.[i] ?? s.color}"/>`;
         tops[i] = base + v;
       }
     });
@@ -307,7 +323,7 @@ function chartSvg(c: Chart, width: number, height: number): string {
 
 // The chart part as an SVG data-URI of the frame's own size, or null when it holds no
 // plot this can draw — the caller then keeps its placeholder.
-export function chartDataUrl(xml: string, widthPx: number, heightPx: number, accents: string[]): string | null {
+export function chartDataUrl(xml: string, widthPx: number, heightPx: number, accents: string[], colorOf?: ColorOf): string | null {
   const w = Math.max(80, Math.round(widthPx));
   const h = Math.max(60, Math.round(heightPx));
   let doc: Document;
@@ -315,7 +331,7 @@ export function chartDataUrl(xml: string, widthPx: number, heightPx: number, acc
     doc = parseImportXml(xml, 'docx');
   } catch { return null; }
   if (doc.getElementsByTagName('parsererror').length) return null;
-  const chart = parseChart(doc, accents.length ? accents : DEFAULT_ACCENTS);
+  const chart = parseChart(doc, accents.length ? accents : DEFAULT_ACCENTS, colorOf);
   return chart ? svgUrl(chart, w, h) : null;
 }
 
@@ -458,10 +474,10 @@ function tableOf(c: Chart | null): ChartData | null {
 }
 
 /** A DOCX chart part's table, or null where it holds a plot the dialog has no kind for. */
-export function docxChartData(xml: string, accents: string[]): ChartData | null {
+export function docxChartData(xml: string, accents: string[], colorOf?: ColorOf): ChartData | null {
   try {
     const doc = parseImportXml(xml, 'docx');
-    return doc.getElementsByTagName('parsererror').length ? null : tableOf(parseChart(doc, accents.length ? accents : DEFAULT_ACCENTS));
+    return doc.getElementsByTagName('parsererror').length ? null : tableOf(parseChart(doc, accents.length ? accents : DEFAULT_ACCENTS, colorOf));
   } catch { return null; }
 }
 

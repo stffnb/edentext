@@ -96,16 +96,23 @@ export function readTheme(doc: Document | null, mapping: Record<string, string> 
 }
 
 /** A slot's colour made lighter (t) or darker (s) by a w:themeTint or w:themeShade, which act on its luminance. */
-function shifted(base: string, shifts: string): string {
+const shifted = (base: string, shifts: string): string => withLuminance(base, (start) => {
+  let l = start;
+  for (const [, kind, v] of shifts.matchAll(/([ts])([\dA-F]{2})/g)) {
+    const f = parseInt(v, 16) / 255;
+    l = kind === 't' ? l * f + 1 - f : l * f;
+  }
+  return l;
+});
+
+/** RRGGBB with its HSL luminance (0 to 1) changed, hue and saturation kept. */
+export function withLuminance(base: string, change: (l: number) => number): string {
   const [r, g, b] = [0, 2, 4].map((i) => parseInt(base.slice(i, i + 2), 16) / 255);
   const max = Math.max(r, g, b), min = Math.min(r, g, b);
   let l = (max + min) / 2;
   const d = max - min, s = d ? d / (1 - Math.abs(2 * l - 1)) : 0;
   const h = !d ? 0 : max === r ? ((g - b) / d + 6) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
-  for (const [, kind, v] of shifts.matchAll(/([ts])([\dA-F]{2})/g)) {
-    const f = parseInt(v, 16) / 255;
-    l = kind === 't' ? l * f + 1 - f : l * f;
-  }
+  l = Math.max(0, Math.min(1, change(l)));
   const c = (1 - Math.abs(2 * l - 1)) * s, x = c * (1 - Math.abs((h % 2) - 1)), m = l - c / 2;
   const rgb = [[c, x, 0], [x, c, 0], [0, c, x], [0, x, c], [x, 0, c], [c, 0, x]][Math.floor(h) % 6];
   return rgb.map((v) => Math.round((v + m) * 255).toString(16).padStart(2, '0')).join('').toUpperCase();

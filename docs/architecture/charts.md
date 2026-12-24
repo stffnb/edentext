@@ -25,7 +25,7 @@ made has only `chart`; one imported has `object`, and `chart` too where its data
 ## Import
 
 - **Picture.** DOCX `c:chart` and ODF chart objects are drawn as SVG (`import/chart.ts`:
-  columns, bars on their side, lines, areas, pies, the file's colours and axis bounds). One
+  columns, bars on their side, lines, areas, pies, the file's colours (a series' and a point's, theme shades by luminance) and axis bounds). One
   it cannot draw is a placeholder (DOCX, `chartsReplaced`) or the object's replacement
   picture (ODT). A pie's legend names its slices, any other chart's its series.
 - **Parts.** DOCX: the chart part and every part its relationships reach (embedded

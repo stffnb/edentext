@@ -14,7 +14,7 @@ import { ASIAN_SCRIPT_RE, COMPLEX_SCRIPT_RE, dominantScript } from '../utils/scr
 import { AUTO_COLOR } from '../utils/color';
 import { W14 } from '../utils/w14Effects';
 import { runRawBeyond, withThemeFonts } from '../utils/docxRunRaw';
-import { asStated, carriedTheme, linksColor, mergeThemeNotes, noteThemeLinks, pageThemeEntry, pickThemeNote, THEME_NOTE, themeLinkOf, themeNoteOf, themeOfEntries, type DocxTheme } from '../utils/docxTheme';
+import { asStated, carriedTheme, linksColor, mergeThemeNotes, noteThemeLinks, pageThemeEntry, pickThemeNote, THEME_NOTE, themeLinkOf, themeNoteOf, themeOfEntries, withLuminance, type DocxTheme } from '../utils/docxTheme';
 import { carriedTableStyles } from '../utils/docxTableStyles';
 import { lengthToPt, WATERMARK_NAME } from './styleResolver';
 import { normalizeColor, countSubListsOn, labelledItems } from '../export/odt';
@@ -4343,12 +4343,12 @@ function drawingNode(drawing: Element, ctx: Ctx): Node | Node[] | null {
       const part = chartPart(drawing, ctx);
       const object = part ? readDocxObject(ctx.files, part) : null;
       const xml = part && ctx.files[part] ? strFromU8(ctx.files[part]) : null;
-      const drawn = xml ? chartDataUrl(xml, boxPx.w, boxPx.h, ctx.accents) : null;
+      const drawn = xml ? chartDataUrl(xml, boxPx.w, boxPx.h, ctx.accents, (el) => drawingColor(el, ctx)) : null;
       const docPr = root.getElementsByTagNameNS(WP, 'docPr')[0];
       const alt = docPr?.getAttribute('descr') || docPr?.getAttribute('title') || 'Chart';
       if (drawn) {
         if (!object) ctx.warnings.add(WARN.chartsAsPictures);
-        return frameNode(drawn, boxPx, alt, anchor, ctx, object, docxChartData(xml!, ctx.accents));
+        return frameNode(drawn, boxPx, alt, anchor, ctx, object, docxChartData(xml!, ctx.accents, (el) => drawingColor(el, ctx)));
       }
       ctx.warnings.add(WARN.chartsReplaced);
       return frameNode(placeholderImage('Chart', boxPx.w, boxPx.h), boxPx, 'Chart', anchor, ctx, object);
@@ -4682,10 +4682,10 @@ function convertGroup(wgp: Element, root: Element, anchor: Element | undefined, 
       const part = chartPart(kid, ctx);
       const object = part ? readDocxObject(ctx.files, part) : null;
       const xml = part && ctx.files[part] ? strFromU8(ctx.files[part]) : null;
-      const drawn = xml && box.w && box.h ? chartDataUrl(xml, box.w, box.h, ctx.accents) : null;
+      const drawn = xml && box.w && box.h ? chartDataUrl(xml, box.w, box.h, ctx.accents, (el) => drawingColor(el, ctx)) : null;
       if (!drawn) ctx.warnings.add(WARN.chartsReplaced);
       const alt = nsChild(kid, WPG, 'cNvPr')?.getAttribute('descr') || 'Chart';
-      node = drawn ? frameNode(drawn, box, alt, anchor, ctx, object, docxChartData(xml!, ctx.accents))
+      node = drawn ? frameNode(drawn, box, alt, anchor, ctx, object, docxChartData(xml!, ctx.accents, (el) => drawingColor(el, ctx)))
         : box.w && box.h ? frameNode(placeholderImage('Chart', box.w, box.h), box, alt, anchor, ctx, object) : null;
     } else if (kid.localName === 'pic') {
       const blip = kid.getElementsByTagNameNS(A, 'blip')[0];
@@ -4844,9 +4844,8 @@ const colorOf = (holder: Element | null, ns = A) => Array.from(holder?.children 
 const SCHEME_WORD: Record<string, string> = { tx1: 'text1', bg1: 'background1', tx2: 'text2', bg2: 'background2', dk1: 'dark1', lt1: 'light1', dk2: 'dark2', lt2: 'light2', hlink: 'hyperlink', folHlink: 'followedHyperlink' };
 const nsVal = (el: Element, ns: string) => el.getAttribute('val') ?? el.getAttributeNS(ns, 'val');
 
-// The <a:lumMod>/<a:lumOff>/<a:tint>/<a:shade> children, applied per channel (they are
-// defined on luminance; the channel-wise reading is within a shade of it and needs no
-// colour space). Values are thousandths of a percent.
+// The <a:lumMod>/<a:lumOff> children act on the colour's luminance, <a:tint>/<a:shade> are
+// applied per channel, a shade off their linear light.
 function shiftColor(hex: string, el: Element, ns = A): string {
   const pct = (name: string) => {
     const c = nsChild(el, ns, name);
@@ -4856,11 +4855,10 @@ function shiftColor(hex: string, el: Element, ns = A): string {
   };
   const lumMod = pct('lumMod'), lumOff = pct('lumOff'), tint = pct('tint'), shade = pct('shade');
   if (lumMod == null && lumOff == null && tint == null && shade == null) return hex;
-  const ch = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  const lit = lumMod == null && lumOff == null ? hex.slice(1) : withLuminance(hex.slice(1), (l) => l * (lumMod ?? 1) + (lumOff ?? 0));
+  const ch = [0, 2, 4].map((i) => parseInt(lit.slice(i, i + 2), 16));
   const out = ch.map((c) => {
     let v = c;
-    if (lumMod != null) v *= lumMod;
-    if (lumOff != null) v += 255 * lumOff;
     if (tint != null) v = v * tint + 255 * (1 - tint);
     if (shade != null) v *= shade;
     return Math.max(0, Math.min(255, Math.round(v)));

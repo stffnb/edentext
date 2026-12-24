@@ -175,6 +175,23 @@ describe('a chart in an imported document', () => {
     expect(warns(res)).toEqual([]);
   });
 
+  it('DOCX: series and points show the theme colours they name, lighter and darker, and a line its stroke', () => {
+    const clr = (slot: string, mods = '') => `<a:solidFill><a:schemeClr val="${slot}">${mods}</a:schemeClr></a:solidFill>`;
+    const theme = '<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:themeElements><a:clrScheme name="T"><a:dk2><a:srgbClr val="44546A"/></a:dk2>'
+      + '<a:accent1><a:srgbClr val="156082"/></a:accent1><a:accent2><a:srgbClr val="C55A11"/></a:accent2></a:clrScheme></a:themeElements></a:theme>';
+    const colors = (plot: string, own: string, point = '') => {
+      const files = unzipSync(docx(plot));
+      const xml = text(files['word/charts/chart1.xml']).replace(/<c:spPr>.*?<\/c:spPr>/, `${own && `<c:spPr>${own}</c:spPr>`}${point && `<c:dPt><c:idx val="1"/><c:spPr>${point}</c:spPr></c:dPt>`}`);
+      const [img] = images(importDocx(zipSync({ ...files, 'word/theme/theme1.xml': strToU8(theme), 'word/charts/chart1.xml': strToU8(xml) })).content);
+      return [img.attrs.chart?.series[0].color, ...new Set(decodeURIComponent(img.attrs.src).match(/(?:fill|stroke)="#(?!595959)[0-9A-F]{6}"/g)?.map((c) => c.slice(-8, -1)))];
+    };
+    const lighter = (mod: number) => `<a:lumMod val="${mod}000"/><a:lumOff val="${100 - mod}000"/>`;
+    expect(colors('c:barChart', clr('accent2', lighter(60)), clr('tx2'))).toEqual(['#F1985C', '#F1985C', '#44546A']);
+    expect(colors('c:barChart', clr('accent1', lighter(20)))).toEqual(['#C1E5F5', '#C1E5F5']);
+    expect(colors('c:lineChart', `<a:ln>${clr('accent2', '<a:lumMod val="75000"/>')}</a:ln>`)).toEqual(['#94440D', '#94440D']);
+    expect(colors('c:pieChart', '', clr('accent1', lighter(20)))).toEqual(['#156082', '#156082', '#C1E5F5']);
+  });
+
   it('DOCX: one it cannot draw is a placeholder, under the placeholder warning only, and still kept', () => {
     const res = importDocx(docx('c:surfaceChart'));
     expect(warns(res)).toEqual([en.importWarn.chartsReplaced]);
