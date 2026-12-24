@@ -17,6 +17,10 @@ import { alignStrip, type PageBox } from '../utils/pageStrip';
 
 export const TEMPLATE_ACCEPT = '.ott,.odt,.dotx,.docx,.dotm,.docm';
 
+/** A name inside a sentence of the interface's, in its own direction: a browser's question
+ *  takes no markup, so the Unicode isolates stand around it. */
+export const isolated = (name: string): string => `\u2068${name}\u2069`;
+
 export function refusalText(why: Refusal): string {
   const m = t().ownTemplates;
   switch (why) {
@@ -38,7 +42,7 @@ async function askName(suggested: string): Promise<{ name: string; replace: stri
     const name = typed.trim();
     if (!name) continue;
     const there = templateNamed(ownTemplates(), name);
-    if (!there || confirm(t().ownTemplates.confirmReplace(there.name))) return { name, replace: there?.id ?? null };
+    if (!there || confirm(t().ownTemplates.confirmReplace(isolated(there.name)))) return { name, replace: there?.id ?? null };
     value = name;
   }
 }

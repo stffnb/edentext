@@ -2564,7 +2564,7 @@ const zhHans: Messages = {
     signatureChanged: '文档在签名后被修改，签名已不再相符。',
     signatureUnknown: '这里无法检查此签名。',
     signatureSaveRemoves: '此文档带有数字签名。保存后的文件不会保留签名，因为签名将不再相符。仍要保存吗？',
-    busy: { loading: '正在加载文档…', updating: '正在更新文档…', pdf: '正在创建 PDF…', print: '正在准备打印…' },
+    busy: { loading: '正在加载文档…', updating: '正在更新文档…', pdf: '正在创建 PDF…', print: '正在准备打印…', template: '正在保存模板…' },
     pageOf: (current: number, total: number) => `第 ${current} 页，共 ${total} 页`,
     words: (n: number) => `${n.toLocaleString('zh-CN')} 个字词`,
     selectedOf: (sel: number, total: number) =>

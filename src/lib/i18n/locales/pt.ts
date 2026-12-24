@@ -2563,7 +2563,7 @@ const pt: Messages = {
     signatureChanged: 'O documento foi alterado depois de assinado, por isso a assinatura já não corresponde.',
     signatureUnknown: 'Não é possível verificar esta assinatura aqui.',
     signatureSaveRemoves: 'Este documento tem assinatura digital. O ficheiro guardado não a mantém, porque deixaria de corresponder. Guardar mesmo assim?',
-    busy: { loading: 'A carregar o documento…', updating: 'A atualizar o documento…', pdf: 'A criar o PDF…', print: 'A preparar a impressão…' },
+    busy: { loading: 'A carregar o documento…', updating: 'A atualizar o documento…', pdf: 'A criar o PDF…', print: 'A preparar a impressão…', template: 'A guardar o modelo…' },
     pageOf: (current, total) => `Página ${current} de ${total}`,
     words: (n) => `${n.toLocaleString('pt-PT')} ${n === 1 ? 'palavra' : 'palavras'}`,
     selectedOf: (sel, total) =>

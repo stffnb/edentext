@@ -143,7 +143,7 @@
   import { appLanguageStored } from './lib/storage/appLanguage';
   import { spellingOn } from './lib/spell/spelling.svelte';
   import { hostTemplateBytes } from './lib/templates/host';
-  import { firstPagePicture, keepAsOwnTemplate } from './lib/templates/own';
+  import { firstPagePicture, isolated, keepAsOwnTemplate } from './lib/templates/own';
   import { ownTemplateOffer, ownTemplates, ownTemplatesLoaded } from './lib/storage/ownTemplates.svelte';
   import { extensionOf, readTemplateBytes, type OwnTemplate } from './lib/storage/ownTemplates';
   import { aiConfig, aiAnswering, aiEnabled, AI_COMMENT_EVENT, OPEN_AI_CHAT_EVENT } from './lib/storage/ai.svelte';
@@ -1847,6 +1847,7 @@
       if (host) throw err;
       console.error('[import] Failed to open file:', err);
       if (err instanceof Error && CHUNK_FAILURE.test(err.message)) reportLoadFailure(t().dialogs.couldNotOpen, err);
+      else if (templateName !== undefined) alert(t().templates.loadFailed);
       else alert(err instanceof Error ? localizeImportMessage(err.message) : t().dialogs.couldNotOpen);
       return false;
     }
@@ -2293,6 +2294,9 @@
     try {
       const name = await keepAsOwnTemplate(documentName || stripOdtExtension(suggestedFilename(json)), async () => {
         if (!(await ensurePassword()) || !editor) return null;
+        pdfBusy = true;
+        busyTask = 'template';
+        await painted();
         json = await picturesHere(editor.getJSON() as TiptapNode);
         const bytes = await protect(await fileBytes(kind, json), docPassword);
         // A protected document's first page is not shown to whoever opens the gallery.
@@ -2302,10 +2306,12 @@
       if (name === null) return;
       lossNotice = null;
       noticeLosses(kind, json, await dropsMacros(kind));
-      lossNotice = [t().ownTemplates.saved(name), lossNotice].filter(Boolean).join(' ');
+      lossNotice = [t().ownTemplates.saved(isolated(name)), lossNotice].filter(Boolean).join(' ');
     } catch (err) {
       console.error('[templates] Failed to save template:', err);
       reportLoadFailure(t().dialogs.couldNotSave, err);
+    } finally {
+      if (busyTask === 'template') { busyTask = null; pdfBusy = false; }
     }
   }
 

@@ -2566,7 +2566,7 @@ const ja: Messages = {
     signatureChanged: '署名後に文書が変更されたため、署名が一致しなくなりました。',
     signatureUnknown: 'この署名はここでは確認できません。',
     signatureSaveRemoves: 'この文書にはデジタル署名があります。保存したファイルでは署名が一致しなくなるため、署名は残りません。保存しますか?',
-    busy: { loading: '文書を読み込んでいます…', updating: '文書を更新しています…', pdf: 'PDF を作成しています…', print: '印刷を準備しています…' },
+    busy: { loading: '文書を読み込んでいます…', updating: '文書を更新しています…', pdf: 'PDF を作成しています…', print: '印刷を準備しています…', template: 'テンプレートを保存しています…' },
     pageOf: (current: number, total: number) => `${current}/${total} ページ`,
     words: (n: number) => `${n.toLocaleString('ja-JP')} 語`,
     selectedOf: (sel: number, total: number) =>

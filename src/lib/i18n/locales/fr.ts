@@ -2573,7 +2573,7 @@ const fr: Messages = {
     signatureChanged: 'Le document a été modifié après la signature, qui ne correspond donc plus.',
     signatureUnknown: 'Cette signature ne peut pas être vérifiée ici.',
     signatureSaveRemoves: 'Ce document porte une signature numérique. Le fichier enregistré ne la gardera pas, car elle ne correspondrait plus. Enregistrer quand même ?',
-    busy: { loading: 'Chargement du document…', updating: 'Mise à jour du document…', pdf: 'Création du PDF…', print: 'Préparation de l’impression…' },
+    busy: { loading: 'Chargement du document…', updating: 'Mise à jour du document…', pdf: 'Création du PDF…', print: 'Préparation de l’impression…', template: 'Enregistrement du modèle…' },
     pageOf: (current, total) => `Page ${current} sur ${total}`,
     words: (n) => `${n.toLocaleString('fr-FR')} ${n < 2 ? 'mot' : 'mots'}`,
     selectedOf: (sel, total) =>

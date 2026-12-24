@@ -2581,7 +2581,7 @@ const nl: Messages = {
     signatureChanged: 'Het document is na het ondertekenen gewijzigd, dus de handtekening komt niet meer overeen.',
     signatureUnknown: 'Deze handtekening kan hier niet worden gecontroleerd.',
     signatureSaveRemoves: 'Dit document is digitaal ondertekend. Het opgeslagen bestand behoudt de handtekening niet, omdat die dan niet meer zou kloppen. Toch opslaan?',
-    busy: { loading: 'Document laden…', updating: 'Document bijwerken…', pdf: 'PDF maken…', print: 'Afdrukken voorbereiden…' },
+    busy: { loading: 'Document laden…', updating: 'Document bijwerken…', pdf: 'PDF maken…', print: 'Afdrukken voorbereiden…', template: 'Sjabloon opslaan…' },
     pageOf: (current: number, total: number) => `Pagina ${current} van ${total}`,
     words: (n: number) => `${n.toLocaleString('nl-NL')} ${n === 1 ? 'woord' : 'woorden'}`,
     selectedOf: (sel: number, total: number) =>

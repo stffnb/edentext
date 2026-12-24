@@ -2581,7 +2581,7 @@ const en = {
     signatureChanged: 'The document was changed after signing, so the signature no longer matches.',
     signatureUnknown: 'This signature can’t be checked here.',
     signatureSaveRemoves: 'This document is digitally signed. The saved file won’t keep the signature, since it would no longer match. Save anyway?',
-    busy: { loading: 'Loading document…', updating: 'Updating document…', pdf: 'Creating PDF…', print: 'Preparing print…' },
+    busy: { loading: 'Loading document…', updating: 'Updating document…', pdf: 'Creating PDF…', print: 'Preparing print…', template: 'Saving template…' },
     pageOf: (current: number, total: number) => `Page ${current} of ${total}`,
     words: (n: number) => `${n.toLocaleString('en-US')} ${n === 1 ? 'Word' : 'Words'}`,
     selectedOf: (sel: number, total: number) =>

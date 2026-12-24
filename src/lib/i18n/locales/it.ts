@@ -2562,7 +2562,7 @@ const it: Messages = {
     signatureChanged: 'Il documento è stato modificato dopo la firma, che quindi non corrisponde più.',
     signatureUnknown: 'Questa firma non si può verificare qui.',
     signatureSaveRemoves: 'Questo documento ha una firma digitale. Il file salvato non la conserverà, perché non corrisponderebbe più. Salvare comunque?',
-    busy: { loading: 'Caricamento del documento…', updating: 'Aggiornamento del documento…', pdf: 'Creazione del PDF…', print: 'Preparazione della stampa…' },
+    busy: { loading: 'Caricamento del documento…', updating: 'Aggiornamento del documento…', pdf: 'Creazione del PDF…', print: 'Preparazione della stampa…', template: 'Salvataggio del modello…' },
     pageOf: (current: number, total: number) => `Pagina ${current} di ${total}`,
     words: (n: number) => `${n.toLocaleString('it-IT')} ${n === 1 ? 'parola' : 'parole'}`,
     selectedOf: (sel: number, total: number) =>

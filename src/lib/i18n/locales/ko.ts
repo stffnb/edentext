@@ -2566,7 +2566,7 @@ const ko: Messages = {
     signatureChanged: '서명한 뒤 문서가 바뀌어 서명이 더 이상 일치하지 않습니다.',
     signatureUnknown: '이 서명은 여기서 확인할 수 없습니다.',
     signatureSaveRemoves: '이 문서에는 디지털 서명이 있습니다. 저장한 파일에서는 서명이 일치하지 않게 되므로 서명이 남지 않습니다. 그래도 저장할까요?',
-    busy: { loading: '문서를 불러오는 중…', updating: '문서를 업데이트하는 중…', pdf: 'PDF를 만드는 중…', print: '인쇄를 준비하는 중…' },
+    busy: { loading: '문서를 불러오는 중…', updating: '문서를 업데이트하는 중…', pdf: 'PDF를 만드는 중…', print: '인쇄를 준비하는 중…', template: '서식 파일을 저장하는 중…' },
     pageOf: (current: number, total: number) => `${current}/${total} 페이지`,
     words: (n: number) => `단어 ${n.toLocaleString('ko-KR')}개`,
     selectedOf: (sel: number, total: number) =>

@@ -2579,7 +2579,7 @@ const uk: Messages = {
     signatureChanged: 'Документ змінили після підписання, тому підпис більше не збігається.',
     signatureUnknown: 'Цей підпис тут перевірити не можна.',
     signatureSaveRemoves: 'Цей документ має цифровий підпис. У збереженому файлі його не буде, бо він перестав би збігатися. Усе одно зберегти?',
-    busy: { loading: 'Завантаження документа…', updating: 'Оновлення документа…', pdf: 'Створення PDF…', print: 'Підготовка до друку…' },
+    busy: { loading: 'Завантаження документа…', updating: 'Оновлення документа…', pdf: 'Створення PDF…', print: 'Підготовка до друку…', template: 'Збереження шаблону…' },
     pageOf: (current, total) => `Сторінка ${current} з ${total}`,
     words: (n) => `${n.toLocaleString('uk-UA')} ${plural(n, 'слово', 'слова', 'слів')}`,
     selectedOf: (sel, total) =>

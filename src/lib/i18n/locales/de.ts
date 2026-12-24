@@ -2570,7 +2570,7 @@ const de: Messages = {
     signatureChanged: 'Das Dokument wurde nach dem Signieren geändert, die Signatur passt nicht mehr.',
     signatureUnknown: 'Diese Signatur lässt sich hier nicht prüfen.',
     signatureSaveRemoves: 'Dieses Dokument ist digital signiert. Die gespeicherte Datei verliert die Signatur, weil sie nicht mehr passen würde. Trotzdem speichern?',
-    busy: { loading: 'Dokument wird geladen…', updating: 'Dokument wird aktualisiert…', pdf: 'PDF wird erstellt…', print: 'Druck wird vorbereitet…' },
+    busy: { loading: 'Dokument wird geladen…', updating: 'Dokument wird aktualisiert…', pdf: 'PDF wird erstellt…', print: 'Druck wird vorbereitet…', template: 'Vorlage wird gespeichert…' },
     pageOf: (current, total) => `Seite ${current} von ${total}`,
     words: (n) => `${n.toLocaleString('de-DE')} ${n === 1 ? 'Wort' : 'Wörter'}`,
     selectedOf: (sel, total) =>

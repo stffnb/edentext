@@ -2580,7 +2580,7 @@ const el: Messages = {
     signatureChanged: 'Το έγγραφο άλλαξε μετά την υπογραφή, οπότε η υπογραφή δεν ταιριάζει πια.',
     signatureUnknown: 'Αυτή η υπογραφή δεν μπορεί να ελεγχθεί εδώ.',
     signatureSaveRemoves: 'Αυτό το έγγραφο έχει ψηφιακή υπογραφή. Το αποθηκευμένο αρχείο δεν θα την κρατήσει, αφού δεν θα ταίριαζε πια. Να αποθηκευτεί παρ’ όλα αυτά;',
-    busy: { loading: 'Φόρτωση εγγράφου…', updating: 'Ενημέρωση εγγράφου…', pdf: 'Δημιουργία PDF…', print: 'Προετοιμασία εκτύπωσης…' },
+    busy: { loading: 'Φόρτωση εγγράφου…', updating: 'Ενημέρωση εγγράφου…', pdf: 'Δημιουργία PDF…', print: 'Προετοιμασία εκτύπωσης…', template: 'Αποθήκευση προτύπου…' },
     pageOf: (current: number, total: number) => `Σελίδα ${current} από ${total}`,
     words: (n: number) => `${n.toLocaleString('el-GR')} ${n === 1 ? 'λέξη' : 'λέξεις'}`,
     selectedOf: (sel: number, total: number) =>

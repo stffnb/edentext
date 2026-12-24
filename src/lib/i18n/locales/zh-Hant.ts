@@ -2565,7 +2565,7 @@ const zhHant: Messages = {
     signatureChanged: '文件在簽署後經過修改，簽章已不再相符。',
     signatureUnknown: '這裡無法檢查此簽章。',
     signatureSaveRemoves: '這份文件有數位簽章。儲存後的檔案不會保留簽章，因為簽章將不再相符。仍要儲存嗎？',
-    busy: { loading: '正在載入文件…', updating: '正在更新文件…', pdf: '正在建立 PDF…', print: '正在準備列印…' },
+    busy: { loading: '正在載入文件…', updating: '正在更新文件…', pdf: '正在建立 PDF…', print: '正在準備列印…', template: '正在儲存範本…' },
     pageOf: (current: number, total: number) => `第 ${current} 頁，共 ${total} 頁`,
     words: (n: number) => `${n.toLocaleString('zh-TW')} 個字詞`,
     selectedOf: (sel: number, total: number) =>

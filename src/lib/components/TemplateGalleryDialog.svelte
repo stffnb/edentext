@@ -8,7 +8,7 @@
   import { hostTemplatePreview } from '../templates/host';
   import { ownTemplateOffer, ownTemplates, deleteOwnTemplate } from '../storage/ownTemplates.svelte';
   import type { OwnTemplate } from '../storage/ownTemplates';
-  import { TEMPLATE_ACCEPT, addTemplateFile, askRename, refusalText } from '../templates/own';
+  import { TEMPLATE_ACCEPT, addTemplateFile, askRename, isolated, refusalText } from '../templates/own';
 
   let { open = $bindable(false), onPick, onPickHost, onPickOwn, onDownloadOwn }: {
     open?: boolean;
@@ -48,7 +48,7 @@
     if (file) await addTemplateFile(file);
   }
   async function remove(entry: OwnTemplate) {
-    if (!confirm(t().ownTemplates.confirmDelete(entry.name))) return;
+    if (!confirm(t().ownTemplates.confirmDelete(isolated(entry.name)))) return;
     const why = await deleteOwnTemplate(entry.id);
     if (why) return alert(refusalText(why));
     // The button that had the focus is gone with its card.
@@ -145,7 +145,7 @@
                       <span class="line l3"></span>
                     </span>
                   {/if}
-                  <span class="name"><bdi>{entry.name}</bdi></span>
+                  <span class="name doc-quote" dir="auto">{entry.name}</span>
                 </button>
                 <div class="acts">
                   {#snippet act(id: string, label: string, run: () => void, d: string)}
@@ -305,10 +305,20 @@
     display: flex;
     flex-direction: column;
     min-width: 0;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius);
+    transition: border-color 0.12s;
   }
-  .own .tpl { flex: 1; }
+  .own:has(.tpl:hover) { border-color: var(--color-primary); }
+  .own .tpl {
+    flex: 1;
+    border: none;
+    border-radius: var(--radius) var(--radius) 0 0;
+  }
+  /* Within the frame the ring would lie on its line. */
+  .own .tpl:focus-visible { outline-offset: -2px; }
   .own .name {
-    max-width: 100%;
+    width: 100%;
     overflow: hidden;
     display: -webkit-box;
     -webkit-box-orient: vertical;
@@ -320,7 +330,8 @@
     display: flex;
     justify-content: center;
     gap: 4px;
-    padding-top: 4px;
+    padding: 4px;
+    border-top: 1px solid var(--color-border);
   }
   .acts button {
     display: inline-flex;
