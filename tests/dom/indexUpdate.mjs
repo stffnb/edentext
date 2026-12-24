@@ -149,7 +149,10 @@ export async function indexUpdate(browser, port, check, pageErrors) {
     await command('setTableOfContents');
     const inserted = await listed();
     await open(await saveDocx(), 'Remark');
-    await command('updateIndexes', 'all');
+    await page.click('.ribbon-tab:has-text("References")');
+    await page.click('[data-cmd="tocUpdate"]');
+    await page.click('dialog[open] .primary');
+    await settle(page, false, 30_000, 500);
     check(inserted === 'Intro,Part,Annex' && await listed() === inserted, `a new contents lists a heading in a style of its own, saved as DOCX and updated too (${inserted}; ${await listed()})`);
     const untouched = await asJson();
     await inDialog();
@@ -164,6 +167,13 @@ export async function indexUpdate(browser, port, check, pageErrors) {
     const undone = await listed();
     await inDialog(() => page.fill(level, '0'));
     check(only === 'Remark' && undone === inserted && await listed() === 'Intro,Annex', `level 0 lists the added style alone, and is level 1 without one (${only}; undone ${undone}; ${await listed()})`);
+    const sides = await page.evaluate(() => {
+      const { editor } = document.querySelector('.tiptap-host .tiptap');
+      editor.state.doc.forEach((n, at) => { if (n.type.name === 'tableOfContents') editor.view.dispatch(editor.state.tr.setNodeAttribute(at, 'dir', 'rtl')); });
+      const box = (part) => document.querySelector(`.tiptap-host .toc-entry .toc-${part}`).getBoundingClientRect(), all = document.querySelector('.tiptap-host .toc').getBoundingClientRect();
+      return [all.right - box('text').right, box('page').left - all.left].map(Math.round);
+    });
+    check(sides.every((x) => Math.abs(x) <= 1), `right to left, a row starts at the right edge and its page number ends at the left (${sides} px off)`);
 
     await page.close();
     page = await fresh();
