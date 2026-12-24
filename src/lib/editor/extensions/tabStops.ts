@@ -283,13 +283,16 @@ function runBreaks(view: EditorView, blockEl: HTMLElement, tabs: number[], stops
 }
 
 // A Word document's default grid counts from the text margin, CSS's from the block's own
-// edge: the interval (cm) where the two part, 0 where they fall together.
+// edge: the interval (cm) where the two part, 0 where they fall together. Right to left it
+// always counts, as Firefox does not end a left-to-right run at a tab it draws itself.
 function gridShift(el: HTMLElement, origin: Origin, scale: number): number {
   const cs = getComputedStyle(el);
   const interval = (parseFloat(cs.tabSize) || 0) / PX_PER_CM;
   if (!(interval > 0)) return 0;
-  const from = cmFrom(origin, el.getBoundingClientRect().left, scale) + (parseFloat(cs.paddingLeft) || 0) / PX_PER_CM;
-  return Math.abs(from - Math.round(from / interval) * interval) > 0.02 ? interval : 0;
+  const box = el.getBoundingClientRect();
+  const from = cmFrom(origin, origin.rtl ? box.right : box.left, scale)
+    + (parseFloat(origin.rtl ? cs.paddingRight : cs.paddingLeft) || 0) / PX_PER_CM;
+  return origin.rtl || Math.abs(from - Math.round(from / interval) * interval) > 0.02 ? interval : 0;
 }
 
 // In a cell or a text box the stops count from where its text begins.
@@ -468,7 +471,7 @@ function measure(view: EditorView, last: LabelPass | null): TabLayout & { pass: 
     if (blockEl instanceof HTMLElement) breaks.push(...runBreaks(view, blockEl, tabs, clamped, scale, origin, overMargin));
     // A stop at the line end (within the clamp's slack) stays clamped; only one past it holds.
     const stops = overMargin && !origin.rtl && blockRect ? stopsOf(node).map((s, i) => (s.pos > lineEnd + 0.03 ? s : clamped[i])) : clamped;
-    const grid = overMargin && !origin.rtl && blockEl instanceof HTMLElement ? gridShift(blockEl, origin, scale) : 0;
+    const grid = overMargin && blockEl instanceof HTMLElement ? gridShift(blockEl, origin, scale) : 0;
     if (!stops.length && !grid) return true;
     const blockEnd = pos + node.nodeSize - 1;
 
