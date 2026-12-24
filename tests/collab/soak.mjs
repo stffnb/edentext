@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ROOT, checker, collectErrors, devServer, openApp, answerUnsaved } from '../browser.mjs';
 import { startRelay } from '../../relay/server.mjs';
-import { mulberry32, pick, int, drawOp, monkeyOn } from '../monkey/ops.mjs';
+import { mulberry32, pick, int, drawOp, monkeyOn, storeOpCounts } from '../monkey/ops.mjs';
 
 const PORT = +(process.env.SOAK_PORT ?? 4394);
 const RELAY_PORT = +(process.env.SOAK_RELAY_PORT ?? 4395);
@@ -44,10 +44,14 @@ const LETTERS = 'αβγδεζηθ';
 const DELETE_OP = (op) => /^(setTextSelection|deleteRow|deleteColumn|deleteTable)$/.test(op.cmd ?? '')
   || /^(Backspace|Delete|Shift\+Arrow\w+)$/.test(op.key ?? '');
 // Ops that rebuild a block as a copy: the copy is its maker's, so the typist's undo no
-// longer reaches what it holds (and overlapping merges undo apart), as the matrix says.
+// longer reaches what it holds (and overlapping merges undo apart), as the matrix says. A
+// sort keeps what others type meanwhile, so text lost to one is never known.
 const REBUILD_OP = (op) => (op.cmd === 'setParagraphStyle' && op.args[0] !== 'Standard' && op.args[0] !== 'Quotations')
   || /^(toggleBulletList|toggleOrderedList|sinkListItem|liftListItem|indentMore|indentLess|insertNote|setImage|insertFormula|insertTextBox|setHardBreak|insertPageBreak|mergeCells|splitCell|addRowAfter|addColumnAfter|insertTable)$/.test(op.cmd ?? '')
-  || /^(Tab|Shift\+Tab|Enter)$/.test(op.key ?? '') || /\+(Shift\+[78]|Enter)$/.test(op.key ?? '');
+  || /^(Tab|Shift\+Tab|Enter)$/.test(op.key ?? '') || /\+(Shift\+[78]|Enter)$/.test(op.key ?? '')
+  || /^(sort|autoTextInsert|clipPaste|clipPasteAll)$/.test(op.fn ?? '');
+// Ops that leave a range selected: typing next would delete what others wrote in it.
+const SELECTS = new Set(['sort', 'autoTextSave', 'clipCopy']);
 // The columns flow rewrites a section's text outside the history; an undo follows it to
 // the copies (yjsMoves.ts), so a finding after it is new. Left out by default with SKIP.
 const FLOW_OP = (op) => (op.cmd === 'setColumns' && op.args[0] > 1) || op.cmd === 'setColumnGap';
@@ -101,6 +105,7 @@ async function start(c, doc) {
   await page.reload({ waitUntil: 'load' });
   await ready(page);
   if (doc) {
+    await monkeyOn(page).emptyStores();
     await page.setInputFiles('input.file-input[accept*=".odt"]', join(ROOT, 'tests/corpus', doc));
     // The file in first, then the fixed time its layout had before sharing.
     await page.waitForFunction(() => document.querySelector('.tiptap-host .tiptap')?.textContent.trim(), null, { timeout: 30_000 });
@@ -292,7 +297,8 @@ async function play(c, r, n, ops) {
         else for (const k of op.key.split(' ')) await c.page.keyboard.press(k);
       } else {
         const res = await m.runCmd(op);
-        if (res.threw) report('threw', `${c.name}: ${op.cmd} ${res.threw.slice(0, 300)}`, { ops: c.log });
+        if (SKIP && SELECTS.has(op.fn)) await c.page.evaluate(() => { const { commands, state } = document.querySelector('.tiptap-host .tiptap').editor; commands.setTextSelection(state.selection.to); });
+        if (res.threw) report('threw', `${c.name}: ${op.cmd ?? op.fn} ${res.threw.slice(0, 300)}`, { ops: c.log });
       }
     } catch (err) {
       // An editor gone from under the ops is a finding of its own; it has to come back.
@@ -443,6 +449,7 @@ try {
     for (const c of [...cs.slice(1), ...readers.splice(0)]) await c.page.context().close();
   }
   check(true, `${rounds} rounds, ${opsDone} ops on ${CLIENTS} clients${READERS ? ` and ${READERS} readers` : ''} in ${Math.round((Date.now() - t0) / 1000)} s; ${known.length} known conflicts`);
+  console.log(`stores and sorting (did something/ran) — ${storeOpCounts()}`);
 } catch (err) {
   check(false, `soak run threw (seed ${seed}, round ${roundNo}): ${err.stack ?? err}`);
 } finally {
