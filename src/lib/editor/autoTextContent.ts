@@ -83,6 +83,14 @@ export async function autoTextFromClip(editor: Editor, item: { html: string; tex
   return slice && keepable(slice, editor.schema);
 }
 
+// A table lays out a slot for every column a cell spans, so an absurd span would hang the
+// editor: no more than HTML allows a cell.
+const MAX_SPAN = 1000;
+function boundedSpans(attrs: Record<string, unknown>): Record<string, unknown> {
+  const over = ['colspan', 'rowspan'].filter((k) => k in attrs && !(Number(attrs[k]) <= MAX_SPAN));
+  return over.length ? { ...attrs, ...Object.fromEntries(over.map((k) => [k, Number(attrs[k]) > MAX_SPAN ? MAX_SPAN : 1])) } : attrs;
+}
+
 // What the schema knows of `nodes`; an unknown node leaves its children.
 function known(nodes: unknown, schema: Schema, depth = 0): JSONContent[] {
   if (!Array.isArray(nodes) || depth > MAX_DEPTH) return [];
@@ -96,7 +104,7 @@ function known(nodes: unknown, schema: Schema, depth = 0): JSONContent[] {
     return [{
       type: type.name,
       ...(type.isText ? { text: n.text as string } : {}),
-      ...(isObject(n.attrs) ? { attrs: n.attrs } : {}),
+      ...(isObject(n.attrs) ? { attrs: boundedSpans(n.attrs) } : {}),
       ...(marks.length ? { marks } : {}),
       ...(content.length && !type.isLeaf ? { content } : {}),
     }];
