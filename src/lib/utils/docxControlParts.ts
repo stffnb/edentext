@@ -41,22 +41,30 @@ export const kidOf = (list: readonly Carried[], name: string): Carried | undefin
 export const bindingsOf = (pr: readonly Carried[]): Carried[] => pr.filter((c) => c.name === 'dataBinding' || c.name === 'w15:dataBinding');
 export const placeholderOf = (pr: readonly Carried[]): string => kidOf(pr, 'placeholder')?.kids[0]?.attrs.val ?? '';
 
+const partText = (files: Record<string, Uint8Array>, path: string) => (files[path] ? new TextDecoder().decode(files[path]) : '');
+
+// The file's custom XML parts that name their store, in order.
+function dataItems(files: Record<string, Uint8Array>): { path: string; id: string; props: Element }[] {
+  const items = Object.keys(files).map((p) => /^customXml\/item(\d+)\.xml$/.exec(p)).filter((m) => m !== null).sort((a, b) => Number(a[1]) - Number(b[1]));
+  return items.flatMap(([path, n]) => {
+    const target = /Target="([^"]*itemProps[^"]*)"/.exec(partText(files, `customXml/_rels/item${n}.xml.rels`))?.[1].replace(/^.*\//, '');
+    const props = parseData(partText(files, `customXml/${target ?? `itemProps${n}.xml`}`))?.documentElement;
+    return props ? [{ path, id: props.getAttributeNS(DS, 'itemID') ?? '', props }] : [];
+  });
+}
+
 /** The parts the controls of an opened file refer to, an entry each. */
 export function controlPartEntries(controls: Carried[][], files: Record<string, Uint8Array>): string[] {
-  const text = (path: string) => (files[path] ? new TextDecoder().decode(files[path]) : '');
+  const text = (path: string) => partText(files, path);
   const out: string[] = [];
   const stores = new Set(controls.flatMap((pr) => bindingsOf(pr).map((b) => b.attrs.storeItemID.toUpperCase())));
   let room = MAX_ALL;
-  const items = Object.keys(files).map((p) => /^customXml\/item(\d+)\.xml$/.exec(p)).filter((m) => m !== null).sort((a, b) => Number(a[1]) - Number(b[1]));
-  for (const [path, n] of stores.size ? items : []) {
-    const target = /Target="([^"]*itemProps[^"]*)"/.exec(text(`customXml/_rels/item${n}.xml.rels`))?.[1].replace(/^.*\//, '');
-    const props = parseData(text(`customXml/${target ?? `itemProps${n}.xml`}`))?.documentElement;
-    const id = props?.getAttributeNS(DS, 'itemID') ?? '';
+  for (const { path, id, props } of stores.size ? dataItems(files) : []) {
     if (!stores.has(id.toUpperCase())) continue;
     const xml = text(path);
     if (xml.length > Math.min(MAX_PART, room) || !parseData(xml)) continue;
     room -= xml.length;
-    const schemas = Array.from(props!.getElementsByTagNameNS(DS, 'schemaRef'), (r) => r.getAttributeNS(DS, 'uri') ?? '');
+    const schemas = Array.from(props.getElementsByTagNameNS(DS, 'schemaRef'), (r) => r.getAttributeNS(DS, 'uri') ?? '');
     out.push(PREFIX + JSON.stringify({ kind: 'data', id, schemas, xml } satisfies DataPart));
   }
   const names = new Set(controls.map(placeholderOf).filter(Boolean));
@@ -88,4 +96,63 @@ export function boundNode(doc: Document, xpath: string, prefixMappings = ''): El
     if (!at) return null;
   }
   return at && !at.children.length ? at : null;
+}
+
+const CONTENT = /^(?:p|r|t|tc|br|cr|tab|bookmarkStart|bookmarkEnd|proofErr|lastRenderedPageBreak)$/;
+const flat = (s: string) => s.replace(/\s+/g, ' ').trim();
+// What stands under an element, without the properties.
+const within = (el: Element): Element[] => Array.from(el.children).filter((c) => !/^(?:p|r|tc)Pr$/.test(c.localName)).flatMap((c) => [c, ...within(c)]);
+
+/** Puts the data a plain-text control is bound to in place of a text that says otherwise, as Word
+ *  does on opening. The text stays where there is no such data, or an empty value, and where the
+ *  control holds more than one paragraph of plain runs. */
+export function boundDataShower(files: Record<string, Uint8Array>): (sdt: Element) => void {
+  const stores = new Map<string, Document | null>();
+  let items: ReturnType<typeof dataItems> | null = null;
+  const storeOf = (id: string): Document | null => {
+    if (!stores.has(id)) {
+      const path = id === CORE_STORE ? 'docProps/core.xml' : id === APP_STORE ? 'docProps/app.xml' : (items ??= dataItems(files)).find((i) => i.id.toUpperCase() === id)?.path;
+      const xml = path ? partText(files, path) : '';
+      stores.set(id, xml ? parseData(xml) : null);
+    }
+    return stores.get(id)!;
+  };
+  return (sdt) => {
+    const kid = (el: Element | undefined, name: string) => Array.from(el?.children ?? []).find((c) => c.namespaceURI === W && c.localName === name);
+    const pr = kid(sdt, 'sdtPr'), content = kid(sdt, 'sdtContent'), binding = kid(pr, 'dataBinding'), kind = kid(pr, 'text');
+    if (!pr || !content || !binding || !kind) return;
+    const said = (name: string) => binding.getAttributeNS(W, name) ?? '';
+    const store = storeOf(said('storeItemID').toUpperCase());
+    const value = store && boundNode(store, said('xpath'), said('prefixMappings'))?.textContent;
+    if (!value?.trim()) return;
+    const inner = within(content);
+    if (inner.some((e) => e.namespaceURI !== W || !CONTENT.test(e.localName) || e.hasAttribute('font')) || inner.filter((e) => e.localName === 'p').length > 1) return;
+    const shown = inner.map((e) => (e.localName === 't' ? e.textContent : /^(?:br|cr|tab)$/.test(e.localName) ? ' ' : '')).join('');
+    if (flat(shown) === flat(value)) return;
+    const make = (name: string) => sdt.ownerDocument.createElementNS(W, `w:${name}`);
+    const runs = inner.filter((e) => e.localName === 'r');
+    const run = runs.shift() ?? (inner.find((e) => e.localName === 'p') ?? (inner.length ? null : content))?.appendChild(make('r'));
+    if (!run) return;
+    for (const r of runs) r.remove();
+    const hint = kid(pr, 'showingPlcHdr');
+    if (hint) {
+      // The hint's look goes with it; the look the control names for its text takes its place.
+      hint.remove();
+      kid(run, 'rPr')?.remove();
+      const own = kid(pr, 'rPr');
+      if (own) run.prepend(own.cloneNode(true));
+    }
+    for (const c of Array.from(run.children)) if (c.localName !== 'rPr') c.remove();
+    const lines = /^(?:1|true|on)$/.test(kind.getAttributeNS(W, 'multiLine') ?? '') ? value.split(/\r\n?|\n/) : [value.replace(/[\r\n]+/g, ' ')];
+    lines.forEach((line, i) => {
+      if (i) run.append(make('br'));
+      line.split('\t').forEach((text, j) => {
+        if (j) run.append(make('tab'));
+        const t = make('t');
+        t.textContent = text;
+        t.setAttribute('xml:space', 'preserve');
+        if (text) run.append(t);
+      });
+    });
+  };
 }

@@ -53,7 +53,7 @@ paragraph and between two numbered paragraphs (`applyAutoSpacing`), as LibreOffi
 a file out (probed on a 212-page manual: list items line-tight, 14pt around the list, none
 above the cover title). Its first or last paragraph in a table cell is not probed yet.
 
-A DOCX level's number format the editor lacks (`decimalZero`, a custom "001, 002") counts 1, 2, 3; it, `w:lvlRestart`
+A replaced level's own start counts only in a file of this editor (`ownFile`: EdenText up to 0.18 wrote no `w:startOverride`). Alignment tabs (`docxPtab.ts`) become stops, or a line break. A DOCX level's number format the editor lacks (`decimalZero`, a custom "001, 002") counts 1, 2, 3; it, `w:lvlRestart`
 (a level counting on over the one above, in lists by `listStarts`, in headings by `countHeading`; an ODT states the numbers), a centred `w:lvlJc` (drawn as `data-marker-align="center"`) and `w:legacy` ride to the next DOCX (`utils/docxLevel.ts`) until the user picks a type (the level's tab stops stay).
 Named list styles apply to the outer list; their levels determine bullet or number kind. Import
 the definition into the style registry instead of flattening it. A list item's own heading is

@@ -25,7 +25,7 @@ import { alignmentTabs } from '../utils/docxPtab';
 import { BREAK_CLEAR } from '../editor/extensions/hardBreak';
 import { addLinkDetails } from '../utils/linkDetails';
 import { docsWithin, formatSdt, formValue, plainForm, readSdtPr, sdtSigns, signOf } from '../utils/docxSdt';
-import { controlPartEntries } from '../utils/docxControlParts';
+import { boundDataShower, controlPartEntries } from '../utils/docxControlParts';
 import { ownControlAttrs } from '../editor/extensions/contentControl';
 import { isAllowedUri } from '@tiptap/extension-link';
 import { FOLD_MARK_NAME } from '../storage/foldMarks';
@@ -349,6 +349,7 @@ function markBidiRuns(wrapper: Element): void {
 let docSdts: (Element | null)[] = [];
 // Those of form controls, which stand alone: their key need not tell equal ones apart.
 let docForms = new Set<number>();
+let showBoundData: ReturnType<typeof boundDataShower> = () => {};
 const sdtRef = (el: Element): string => el.getAttributeNS(IMPORT_NS, 'sdt') ?? '';
 
 // A content control is unwrapped where it stands, in reading order, and named on what it
@@ -358,6 +359,7 @@ function unwrapControls(doc: Document): void {
     const parent = sdt.parentNode as Element | null;
     const content = fc(sdt, 'sdtContent');
     if (!parent) continue;
+    showBoundData(sdt);
     const inline = parent.localName === 'p' || !!content && Array.from(content.children).some((c) => ['r', 'hyperlink', 'ins', 'del', 'fldSimple', 'smartTag'].includes(c.localName));
     if (inline && (sdtIsPlaceholder(sdt) || sdtControl(sdt))) continue;
     const ref = `${sdtRef(sdt)} #${docSdts.push(fc(sdt, 'sdtPr')) - 1}`.trim();
@@ -484,6 +486,7 @@ export function importDocx(bytes: Uint8Array, convertedImages: ConvertedImages =
   docTheme = null;
   docSdts = [];
   docForms = new Set();
+  showBoundData = boundDataShower(files);
   const themeDoc = files['word/theme/theme1.xml'] ? parseXml(strFromU8(files['word/theme/theme1.xml'])) : null;
   const ownTheme = carriedTheme(themeDoc);
   const theming = themeOfEntries([...(ownTheme ? [ownTheme] : []), ...docCompatSwitches(files, 15)]);
