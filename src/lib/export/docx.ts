@@ -5577,6 +5577,24 @@ function tocStyleSwitch(value: unknown): string {
   return styles.length ? ` \\t "${styles.map((s) => `${s.style.replace(/[",]/g, '')},${s.level}`).join(',')}"` : '';
 }
 
+// An index paragraph's direct formatting, through the block's own writer.
+function lookOfRow({ para, styleName }: { para: Record<string, unknown>; styleName?: unknown }): IParagraphPropertiesOptions {
+  const attrs = { ...(styleName ? { styleName } : {}), ...para };
+  const { alignment, spacing, indent, contextualSpacing, shading, border } = paragraphProps({ type: 'paragraph', attrs }, {});
+  return { spacing, indent, contextualSpacing, shading, border, ...(para.textAlign ? { alignment } : {}) };
+}
+
+function runOfLook(text?: TextProps): Writable<IRunStylePropertiesOptions> {
+  if (!text || !Object.keys(text).length) return {};
+  const run = runPropsFromMarks([], text);
+  if (text.bold != null) run.bold = text.bold;
+  if (text.italic != null) run.italics = text.italic;
+  styleLinesToRun(run, text);
+  if (text.underline === false) run.underline = { type: UnderlineType.NONE };
+  if (text.strike === false) run.strike = false;
+  return run;
+}
+
 // An index (TOC/INDEX/BIBLIOGRAPHY) as a complex field whose result is the editor's
 // cached rows: Word shows them as saved — Word for Mac never updates fields on open —
 // and a field update regenerates them.
@@ -5634,25 +5652,13 @@ function indexFieldParagraphs(node: TiptapNode, kind: IndexKind, maxLevel: numbe
     return typeof name === 'string' && name ? docxStyleId(name) : kind === 'alphabetical' ? `Index${Math.min(9, level)}` : null;
   };
   const formats = levelFormats(a.levelFormats);
-  // The level's direct formatting goes on each row, through the block's own writer.
+  // The level's direct formatting goes on each row.
   const propsOf = (level: number) => {
     const para = formats?.[level - 1]?.para ?? {}, style = own(level);
     const indent = !style && para.indent === undefined && level > 1 ? { indent: levelIndentCm(level) } : {};
-    const attrs = { ...(style ? { styleName: levelStyles[level - 1] } : {}), ...indent, ...para };
-    const { alignment, spacing, indent: ind, contextualSpacing, shading, border } = paragraphProps({ type: 'paragraph', attrs }, {});
-    return { style: style ?? undefined, spacing, indent: ind, contextualSpacing, shading, border, ...(para.textAlign ? { alignment } : {}) };
+    return { style: style ?? undefined, ...lookOfRow({ para: { ...indent, ...para }, styleName: style ? levelStyles[level - 1] : null }) };
   };
-  const runOf = (level: number) => {
-    const text = formats?.[level - 1]?.text;
-    if (!text || !Object.keys(text).length) return {};
-    const run = runPropsFromMarks([], text);
-    if (text.bold != null) run.bold = text.bold;
-    if (text.italic != null) run.italics = text.italic;
-    styleLinesToRun(run, text);
-    if (text.underline === false) run.underline = { type: UnderlineType.NONE };
-    if (text.strike === false) run.strike = false;
-    return run;
-  };
+  const runOf = (level: number) => runOfLook(formats?.[level - 1]?.text);
   return entries.map((e, i) => new Paragraph({
     ...(i === 0 ? brk : {}),
     ...propsOf(e.level),
@@ -5786,7 +5792,12 @@ function blocksToDocx(content: TiptapNode[], num: Numbering, contentWidthCm: num
       const brk = node.attrs?.breakBefore === 'page';
       const titleStyle = typeof node.attrs?.titleStyle === 'string' && node.attrs.titleStyle;
       if (tocTitle && titleStyle) out.push(new Paragraph({ style: docxStyleId(titleStyle), children: [new TextRun(tocTitle)], ...(brk ? { pageBreakBefore: true } : {}) }));
-      else if (tocTitle) out.push(new Paragraph({ children: [new TextRun({ text: tocTitle, bold: true, size: 32 })], spacing: { after: cmToTwip(0.3) }, ...(brk ? { pageBreakBefore: true } : {}) }));
+      else if (tocTitle) {
+        // The look of a chapter heading as direct formatting, as the page draws it: in the
+        // heading's own style the index would list itself.
+        const { para, text } = resolveStyle(exportSheet, 'Heading 1');
+        out.push(new Paragraph({ ...lookOfRow({ para }), children: [new TextRun({ ...runOfLook(text), text: tocTitle })], ...(brk ? { pageBreakBefore: true } : {}) }));
+      }
       out.push(...indexFieldParagraphs(node, kind, maxLevel, contentWidthCm, brk && !tocTitle));
       if (node.attrs?.docxSdt) for (const p of out.slice(before)) rootOf(p).push(...runsFromXml(heldMarker(node.attrs.docxSdt)));
     }

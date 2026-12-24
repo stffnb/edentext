@@ -7278,13 +7278,14 @@ function contentsEntryStyle(name: string, level: number, tabPosCm: number): stri
   );
 }
 
-// The index title style (bold, 16pt) — mirrors the .toc-title on screen.
-function contentsHeadingStyle(name: string): string {
-  return (
-    `<style:style style:name="${name}" style:family="paragraph" style:parent-style-name="Standard">` +
-    `<style:paragraph-properties fo:margin-top="0cm" fo:margin-bottom="0.3cm"/>` +
-    `<style:text-properties fo:font-size="16pt" fo:font-weight="bold"/></style:style>`
-  );
+// The index title's style: the look of a chapter heading, as the page draws it, but not its
+// child, whose outline level would list the index in itself.
+function contentsHeadingStyle(name: string, sheet: StyleSheet): string {
+  const look = resolveStyle(sheet, 'Heading 1');
+  const { para, text } = ownStyleAttrs(look, {}, look.text.fontFamily, look.text.fontSizePt);
+  const attrs = (a: Record<string, string>) => Object.entries(a).map(([k, v]) => ` ${k}="${v}"`).join('');
+  return `<style:style style:name="${name}" style:family="paragraph" style:parent-style-name="Standard">`
+    + `<style:paragraph-properties${attrs(para)}/><style:text-properties${attrs(text)}/></style:style>`;
 }
 
 // A level's entry style: the file's own named one where the index came with it, else the
@@ -7688,7 +7689,7 @@ function applyToc(odtBytes: Uint8Array, tocs: TocExport[], contentWidthCm: numbe
     .map((kind) => {
       const spec = ODF_INDEX[kind];
       const levels = kind === 'toc' ? HEADING_LEVELS : kind === 'alphabetical' ? [1, 2, 3] : [1];
-      return (named.has(spec.heading) ? '' : contentsHeadingStyle(spec.heading))
+      return (named.has(spec.heading) ? '' : contentsHeadingStyle(spec.heading, sheet))
         + levels.filter(l => !named.has(`${spec.entryStyle}${l}`)).map(l => contentsEntryStyle(`${spec.entryStyle}${l}`, l, tabPosCm)).join('');
     })
     .join('')

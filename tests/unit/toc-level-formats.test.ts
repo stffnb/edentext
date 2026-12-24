@@ -3,7 +3,7 @@
 // Formatting given to an index's rows themselves, over (or without) their level's style,
 // is held per level and survives a save through either format.
 import { describe, it, expect } from 'vitest';
-import { zipSync, strToU8 } from 'fflate';
+import { zipSync, unzipSync, strToU8, strFromU8 } from 'fflate';
 import { importDocx } from '../../src/lib/import/docx';
 import { importOdt } from '../../src/lib/import/odt';
 import { buildDocx } from '../../src/lib/export/docx';
@@ -84,4 +84,20 @@ describe('direct formatting on index rows', () => {
     const css = styleCss({ paragraph: { 'Contents 1': { name: 'Contents 1', parent: null, para: {}, text: { underline: true } } } } as never);
     expect(css).toContain('.toc-entry[data-style="Contents 1"] {\n  text-decoration: underline;');
   });
+});
+
+// The page draws the title of an index without a style of its own like a chapter heading.
+it('a new index saves its title in the look of the first heading', async () => {
+  const index = { type: 'tableOfContents', attrs: { index: 'toc', title: 'Contents', entries: [{ text: 'One', level: 1, page: 1 }] } };
+  const doc = { type: 'doc', content: [index, { type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: 'One' }] }] };
+  const word = (await importDocx(await buildDocx(doc as any, MARGINS))).content.content as any[];
+  expect(word[0].type).toBe('paragraph');
+  expect(word[0].attrs).toMatchObject({ spaceBefore: 12, spaceAfter: 6 });
+  expect(word[0].content[0].marks).toEqual(expect.arrayContaining([
+    expect.objectContaining({ type: 'bold' }),
+    { type: 'textStyle', attrs: expect.objectContaining({ fontSize: '18pt', fontFamily: 'Liberation Sans' }) }]));
+  const odf = strFromU8(unzipSync(await buildOdt(doc as any, MARGINS))['content.xml']);
+  const name = /<text:index-title\b[\s\S]*?<text:p text:style-name="([^"]+)"/.exec(odf)![1];
+  const style = new RegExp(`<style:style style:name="${name}"[\\s\\S]*?</style:style>`).exec(odf)![0];
+  for (const part of ['parent-style-name="Standard"', 'margin-top="12pt"', 'margin-bottom="6pt"', 'font-size="18pt"', 'font-weight="bold"', 'style:font-name="Arial"']) expect(style).toContain(part);
 });
