@@ -67,6 +67,11 @@ export function levelTabsCm(carried: unknown): number[] {
     .filter((t) => /^(?:num|left|start)$/.test(t.attrs.val)).map((t) => Math.round(Number(t.attrs.pos) / 1440 * 25400) / 10000);
 }
 
+/** What a level still carries once the user picks another number format: its label's stops. */
+export function levelTabsOf(carried: unknown): string | null {
+  return carriedXml(parseCarried(carried, { tabs: TABS_RULE })) || null;
+}
+
 /** What a level carries, with its label's one stop at `tabCm` in place of its own; null = none. */
 export function withLevelTab(carried: unknown, tabCm: number | null): string | undefined {
   const rest = parseCarried(carried, DOCX_CARRIED_LEVEL).filter((c) => c.name !== 'tabs');

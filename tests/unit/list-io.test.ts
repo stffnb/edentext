@@ -645,6 +645,13 @@ describe('what a DOCX numbering level says and no list shows', () => {
     const [first, second] = written(await save(r, editor.getJSON()));
     expect(first).not.toContain('custom');
     expect(second).toContain('decimalZero');
+    // The stop its label runs to is no part of the type.
+    const subs: number[] = [];
+    editor.state.doc.descendants((n, pos) => { if (n.isTextblock && editor.state.doc.resolve(pos).depth > 2) subs.push(pos + 1); });
+    for (const at of subs) { editor.commands.setTextSelection(at); editor.commands.setOrderedListType('decimal'); }
+    const picked = written(await save(r, editor.getJSON()))[1];
+    expect(picked).toContain(tabs);
+    expect(picked).not.toContain('decimalZero');
     editor.destroy();
   });
 
