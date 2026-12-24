@@ -1,48 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
-// What was copied or cut in this tab, newest first, for the clipboard pane. Memory only:
-// copied text can be private, so it is never stored, synced or sent to a session.
+// How copies and cuts get into the clipboard pane's history (storage/clips.svelte.ts) and
+// back into the text.
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import type { EditorView } from '@tiptap/pm/view';
 import type { Slice } from '@tiptap/pm/model';
 import { Extension } from '@tiptap/core';
 import { closeHistory } from '@tiptap/pm/history';
+import { recordClip, type ClipItem } from '../storage/clips.svelte';
+import { loadDocProtected } from '../storage/documentName';
 import { closeGroup } from './undo';
-
-export const CLIPBOARD_HISTORY_MAX = 24;
-
-export type ClipKind = 'text' | 'picture' | 'table' | 'mixed';
-export type ClipItem = {
-  id: number;
-  /** The editor's own clipboard HTML (with its slice data), pasted as a paste of it would be. */
-  html: string;
-  text: string;
-  kind: ClipKind;
-  /** The first picture's `data:` address, for a thumbnail. */
-  thumb: string | null;
-};
-
-let items = $state<ClipItem[]>([]);
-let nextId = 1;
-
-export function clipboardHistory(): ClipItem[] { return items; }
-
-function kindOf(html: string, text: string): ClipKind {
-  if (/<table[\s>]/i.test(html)) return 'table';
-  if (/<img[\s>]/i.test(html)) return text.trim() ? 'mixed' : 'picture';
-  return 'text';
-}
-
-/** Adds a copy at the top; the same copy again moves up instead of standing twice. */
-export function recordClip(html: string, text: string): void {
-  if (!html && !text.trim()) return;
-  const thumb = /<img[^>]*\ssrc="(data:image\/[^"]+)"/i.exec(html)?.[1] ?? null;
-  const item: ClipItem = { id: nextId++, html, text, kind: kindOf(html, text), thumb };
-  items = [item, ...items.filter((i) => i.html !== html || i.text !== text)].slice(0, CLIPBOARD_HISTORY_MAX);
-}
-
-export function removeClip(id: number): void { items = items.filter((i) => i.id !== id); }
-export function clearClips(): void { items = []; }
 
 /** Pastes an item at the caret through the view's own paste path, as Ctrl+V would: one undo step. */
 export function pasteClip(view: EditorView, item: ClipItem): Promise<void> { return pasteClips(view, [item]); }
@@ -99,11 +66,11 @@ export const ClipboardHistory = Extension.create({
           const data = (e as ClipboardEvent).clipboardData;
           const read = (type: string) => (typeof data?.getData === 'function' ? data.getData(type) : '');
           const html = read('text/html'), text = read('text/plain');
-          if (html || text) { recordClip(html, text); return; }
+          if (html || text) { recordClip(html, text, loadDocProtected()); return; }
           if (!slice) return;
           try {
             const out = view.serializeForClipboard(slice);
-            recordClip(out.dom.innerHTML, out.text);
+            recordClip(out.dom.innerHTML, out.text, loadDocProtected());
           } catch { /* the copy itself goes on */ }
         };
         const events = ['copy', 'cut'] as const;

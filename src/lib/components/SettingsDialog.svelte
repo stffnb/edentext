@@ -24,6 +24,7 @@
     commentPlace, setCommentPlace, changePlace, setChangePlace, MARKUP_PLACES, type MarkupPlace,
     showResolved, setShowResolved,
   } from '../storage/markup.svelte';
+  import { clipsKeepable, clipTrouble, keepClips, setKeepClips } from '../storage/clips.svelte';
   import { ACCENTS, loadAccent, saveAccent, applyAccent, isCustomAccent, parseAccentHex, type Accent, type ChromeMode, type ThemeMode, modernChromeAvailable } from '../storage/theme';
   import { LOCALES, LOCALE_LABELS, isLocale } from '../i18n/config';
   import { dockSide } from '../storage/panes.svelte';
@@ -675,6 +676,14 @@
             </div>
             <div class="desc">{t().settings.protectedHint}</div>
             {#if (retention === 'none') !== volatile}<div class="notice">{t().settings.restartNeeded}</div>{/if}
+          </div>
+          <div class="row" data-setting="keepClips" class:dim={!clipsKeepable}>
+            <div class="info">
+              <div class="name">{t().clipboardHistory.keep}</div>
+              <div class="desc">{clipsKeepable ? t().clipboardHistory.keepHint : t().clipboardHistory.keepOff}</div>
+              {#if clipTrouble()}<div class="notice" role="status">{clipTrouble() === 'store' ? t().clipboardHistory.keepFailed : t().clipboardHistory.deleteFailed}</div>{/if}
+            </div>
+            <Toggle label={t().clipboardHistory.keep} checked={keepClips()} disabled={!clipsKeepable} onchange={setKeepClips} />
           </div>
           <div class="row" data-setting="recentFiles">
             <div class="info"><div class="name">{t().app.recentFiles}</div><div class="desc">{t().settings.recentFilesHint}</div></div>

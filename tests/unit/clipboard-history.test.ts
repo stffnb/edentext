@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
-// The clipboard pane's history: this tab's copies and cuts, newest first, capped, kept in
-// memory only, and pasted back through the editor's own paste with their formatting.
+// The clipboard pane's history: copies and cuts, newest first, capped, in this tab's memory
+// or, where the user wants it, kept in the browser for every tab; pasted back through the editor's own paste with their formatting.
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { Editor } from '@tiptap/core';
+import { fakeIndexedDb } from '../fakeIdb';
 import Document from '@tiptap/extension-document';
 import Paragraph from '@tiptap/extension-paragraph';
 import Text from '@tiptap/extension-text';
@@ -17,9 +18,9 @@ import { extensions } from '../../src/lib/editor/extensions';
 import { attachYjsUndo } from '../../src/lib/editor/undoYjs';
 import { Image } from '../../src/lib/editor/extensions/image';
 import { Deletion, FormatChange, Insertion, TrackChanges, revisions } from '../../src/lib/editor/extensions/trackChanges';
-import {
-  CLIPBOARD_HISTORY_MAX, ClipboardHistory, clearClips, clipboardHistory, pasteClip, pasteClips, recordClip, removeClip,
-} from '../../src/lib/editor/clipboardHistory.svelte';
+import { ClipboardHistory, pasteClip, pasteClips } from '../../src/lib/editor/clipboardHistory.svelte';
+import { clearClips, clipboardHistory, recordClip, removeClip } from '../../src/lib/storage/clips.svelte';
+import { CLIP_LIMITS } from '../../src/lib/storage/clipStore';
 
 const texts = () => clipboardHistory().map((i) => i.text);
 
@@ -37,11 +38,11 @@ describe('clipboard history', () => {
     recordClip('<p>b</p>', 'b');
     recordClip('<p>a</p>', 'a');
     expect(texts()).toEqual(['a', 'b']);
-    for (let i = 0; i < CLIPBOARD_HISTORY_MAX + 5; i++) recordClip(`<p>${i}</p>`, String(i));
-    expect(clipboardHistory()).toHaveLength(CLIPBOARD_HISTORY_MAX);
-    expect(texts()[0]).toBe(String(CLIPBOARD_HISTORY_MAX + 4));
+    for (let i = 0; i < CLIP_LIMITS.count + 5; i++) recordClip(`<p>${i}</p>`, String(i));
+    expect(clipboardHistory()).toHaveLength(CLIP_LIMITS.count);
+    expect(texts()[0]).toBe(String(CLIP_LIMITS.count + 4));
     recordClip('', '  ');
-    expect(texts()[0]).toBe(String(CLIPBOARD_HISTORY_MAX + 4));
+    expect(texts()[0]).toBe(String(CLIP_LIMITS.count + 4));
   });
 
   it('deletes one item or all', () => {
@@ -155,5 +156,150 @@ describe('clipboard history', () => {
     undo.detach();
     ed.destroy();
     vi.unstubAllGlobals();
+  });
+});
+
+describe('the history kept in the browser', () => {
+  // Another tab, or the next start: the module read afresh over the same storage.
+  async function tab() {
+    vi.resetModules();
+    const m = await import('../../src/lib/storage/clips.svelte');
+    const all = m.clipboardHistory, copy = (...list: string[]) => { for (const t of list) m.recordClip(`<p>${t}</p>`, t); };
+    await m.clipsSettled();
+    return { ...m, copy, texts: () => all().map((i) => i.text) };
+  }
+  // Both tabs' turns and the channel between them.
+  const settle = async (...tabs: { clipsSettled(): Promise<void> }[]) => {
+    for (let i = 0; i < 4; i++) { await new Promise((r) => setTimeout(r, 15)); for (const t of tabs) await t.clipsSettled(); }
+  };
+  const disk = { full: false };
+  let idb: ReturnType<typeof fakeIndexedDb>;
+  let opened = 0;
+  const stored = () => [...idb.data].filter(([k]) => k !== 'on').sort(([a], [b]) => (a < b ? 1 : -1)).map(([, v]) => (v as { text: string }).text);
+  beforeEach(() => {
+    localStorage.clear();
+    disk.full = false;
+    idb = fakeIndexedDb(disk);
+    opened = 0;
+    vi.stubGlobal('indexedDB', { open: () => { opened++; return idb.open(); } });
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    // A test's tabs end with it, or they would hear the next one's.
+    const channels: BroadcastChannel[] = [];
+    vi.stubGlobal('BroadcastChannel', class extends BroadcastChannel { constructor(name: string) { super(name); channels.push(this); } });
+    return () => { for (const c of channels) c.close(); vi.unstubAllGlobals(); vi.restoreAllMocks(); };
+  });
+
+  it('stores nothing until it is switched on, then what is listed and each new copy, in order', async () => {
+    const a = await tab();
+    a.copy('one', 'two');
+    a.removeClip(a.clipboardHistory()[1].id);
+    await a.clipsSettled();
+    expect([opened, localStorage.getItem('edentext-clipboard-keep'), a.keepClips()]).toEqual([0, null, false]);
+    a.copy('one');
+    a.setKeepClips(true);
+    a.copy('three', 'two');
+    a.recordClip('<p>secret</p>', 'secret', true);
+    a.recordClip('<img src="idb:k">', '');
+    await a.clipsSettled();
+    expect(a.texts()).toEqual(['', 'secret', 'two', 'three', 'one']);
+    const next = await tab();
+    expect(next.keepClips()).toBe(true);
+    expect(next.texts()).toEqual(['two', 'three', 'one']);
+    expect(next.clipboardHistory()[0]).toMatchObject({ html: '<p>two</p>', kind: 'text', thumb: null });
+  });
+
+  it('keeps the newest within its limits', async () => {
+    const a = await tab();
+    const { CLIP_LIMITS } = await import('../../src/lib/storage/clipStore');
+    a.setKeepClips(true);
+    a.copy(...Array.from({ length: 26 }, (_, i) => `c${i}`));
+    await a.clipsSettled();
+    expect(stored()).toEqual(a.texts());
+    expect(stored()).toHaveLength(24);
+    const before = { ...CLIP_LIMITS };
+    Object.assign(CLIP_LIMITS, { item: 100, total: 180 });
+    a.copy('x'.repeat(200), 'y'.repeat(40), 'z'.repeat(40));
+    await a.clipsSettled();
+    Object.assign(CLIP_LIMITS, before);
+    // The large one is this tab's; the oldest make room for the rest.
+    expect(a.texts()[2]).toHaveLength(200);
+    expect(stored().map((t) => t[0])).toEqual(['z', 'y']);
+  });
+
+  it('deletes what is deleted here, in every tab, and brings nothing back', async () => {
+    const a = await tab();
+    a.copy('one', 'two', 'three');
+    a.setKeepClips(true);
+    await a.clipsSettled();
+    const b = await tab();
+    b.removeClip(b.clipboardHistory()[1].id);
+    a.copy('four');
+    await settle(a, b);
+    expect([a.texts(), b.texts(), stored()]).toEqual(Array(3).fill(['four', 'three', 'one']));
+    a.clearClips();
+    await settle(a, b);
+    expect([a.texts(), b.texts(), stored()]).toEqual([[], [], []]);
+    b.copy('five');
+    await settle(a, b);
+    // Off here is off everywhere, also for a write of a tab that has not heard of it yet.
+    a.setKeepClips(false);
+    await settle(a, b);
+    b.copy('six', 'seven');
+    await settle(a, b);
+    const { putClips } = await import('../../src/lib/storage/clipStore');
+    expect(await putClips([{ id: '1-1-x', html: '', text: 'x' }], [])).toBe(false);
+    expect([idb.data.size, localStorage.getItem('edentext-clipboard-keep'), b.keepClips()]).toEqual([0, null, false]);
+    expect([a.texts(), b.texts()]).toEqual([['five'], ['seven', 'six', 'five']]);
+    // On again: what the other tab never stored comes along, what this one deleted does not.
+    a.clearClips();
+    a.setKeepClips(true);
+    await settle(a, b);
+    expect(stored()).toEqual(['seven', 'six']);
+    expect(a.texts()).toEqual(['seven', 'six']);
+  });
+
+  it('goes on in memory where the storage is full or blocked, and says so', async () => {
+    const a = await tab();
+    a.setKeepClips(true);
+    await a.clipsSettled();
+    disk.full = true;
+    a.copy('one');
+    await a.clipsSettled();
+    expect([a.texts(), a.clipTrouble(), a.keepClips()]).toEqual([['one'], 'store', true]);
+    disk.full = false;
+    a.copy('two');
+    await a.clipsSettled();
+    expect([stored(), a.clipTrouble()]).toEqual([['two'], null]);
+    vi.stubGlobal('indexedDB', { open: () => { throw new Error('blocked'); } });
+    // Not deleted: it stays in sight. Switched off: the next start deletes it.
+    a.removeClip(a.clipboardHistory()[0].id);
+    await a.clipsSettled();
+    expect([a.texts(), a.clipTrouble()]).toEqual([['two', 'one'], 'delete']);
+    a.setKeepClips(false);
+    a.copy('three');
+    await a.clipsSettled();
+    expect([a.texts()[0], a.clipTrouble(), stored()]).toEqual(['three', 'delete', ['two']]);
+    a.setKeepClips(true);
+    await a.clipsSettled();
+    expect([a.keepClips(), a.clipTrouble()]).toEqual([false, 'store']);
+    vi.stubGlobal('indexedDB', { open: idb.open });
+    expect((await tab()).texts()).toEqual([]);
+    expect(idb.data.size).toBe(0);
+  });
+
+  it('is not offered where documents are not kept, and goes with them', async () => {
+    const a = await tab();
+    a.copy('one');
+    a.setKeepClips(true);
+    await a.clipsSettled();
+    localStorage.setItem('edentext-keep-documents', 'none');
+    const b = await tab();
+    expect([b.clipsKeepable, b.keepClips(), b.texts(), idb.data.size]).toEqual([false, false, [], 0]);
+    b.setKeepClips(true);
+    b.copy('two');
+    await b.clipsSettled();
+    expect([b.keepClips(), idb.data.size]).toEqual([false, 0]);
+    localStorage.removeItem('edentext-keep-documents');
+    expect((await tab()).keepClips()).toBe(false);
   });
 });

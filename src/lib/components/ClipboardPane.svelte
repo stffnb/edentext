@@ -5,13 +5,15 @@
   import Icon from './ribbon/Icon.svelte';
   import PaneResize from './PaneResize.svelte';
   import PaneOptions, { layoutItems } from './PaneOptions.svelte';
-  import { clearClips, clipboardHistory, pasteClip, pasteClips, removeClip, type ClipItem } from '../editor/clipboardHistory.svelte';
+  import { pasteClip, pasteClips } from '../editor/clipboardHistory.svelte';
+  import { clearClips, clipboardHistory, clipsKeepable, clipTrouble, keepClips, removeClip, setKeepClips, type ClipItem } from '../storage/clips.svelte';
+  import Toggle from './Toggle.svelte';
   import { autoTextFromClip } from '../editor/autoTextContent';
   import { askAutoText } from './AutoTextSaveDialog.svelte';
   import { t } from '../i18n/i18n.svelte';
   import { clampPaneWidth, dockSide, paneLayout, setPaneLayout, REVIEW_PANE_WIDTH, type PaneLayout } from '../storage/panes.svelte';
 
-  // What was copied or cut in this tab, newest first: a click pastes an item at the caret
+  // What was copied or cut, newest first: a click pastes an item at the caret
   // with its formatting, through the editor's own paste. Docked as the reviewing panes.
   // `bodyEditor` reads an item to save as AutoText: a header's editor knows no notes.
   let { editor, bodyEditor, tick, onClose }: { editor: Editor | null; bodyEditor: Editor | null; tick: number; onClose: () => void } = $props();
@@ -95,6 +97,14 @@
     <button data-clip="clearAll" disabled={!items.length} onclick={() => { clearClips(); heading?.focus(); }}>{m().clearAll}</button>
   </div>
 
+  {#if clipsKeepable}
+    <div class="keep">
+      <span>{m().keep}</span>
+      <Toggle label={m().keep} checked={keepClips()} onchange={setKeepClips} />
+    </div>
+    <p class="trouble" role="status">{clipTrouble() === 'store' ? m().keepFailed : clipTrouble() ? m().deleteFailed : ''}</p>
+  {/if}
+
   {#if items.length}
     <input class="search" type="search" bind:value={query} dir="auto" placeholder={m().search} aria-label={m().search} />
   {/if}
@@ -124,7 +134,7 @@
         {/each}
       </ul>
     {/if}
-    <p class="note">{m().privacy}</p>
+    <p class="note">{keepClips() ? m().privacyKept : m().privacy}</p>
   </div>
 </aside>
 
@@ -180,6 +190,10 @@
   }
   .actions button:hover:not(:disabled), .del:hover { background: var(--color-btn-hover); }
   .actions button:disabled { opacity: 0.5; cursor: default; }
+
+  .keep { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--color-border); }
+  .trouble { margin: 0; padding: 6px 10px 0; color: var(--color-text-muted); font-size: 0.92em; }
+  .trouble:empty { display: none; }
 
   .search { margin: 6px 10px; height: 26px; border: 1px solid var(--color-border); border-radius: var(--radius); background: var(--color-surface); color: var(--color-text); padding: 0 6px; font: inherit; }
 

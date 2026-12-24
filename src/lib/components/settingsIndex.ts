@@ -73,6 +73,7 @@ export const SETTINGS: SettingEntry[] = [
   s('aiCommands', 'ai', (m) => m.ai.customCommands, (m) => m.ai.customCommandsHint),
 
   s('documents', 'storage', (m) => m.settings.documents, (m) => m.settings.autosaveHint),
+  s('keepClips', 'storage', (m) => m.clipboardHistory.keep, (m) => m.clipboardHistory.keepHint),
   s('recentFiles', 'storage', (m) => m.app.recentFiles, (m) => m.settings.recentFilesHint),
 ];
 
