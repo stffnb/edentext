@@ -172,7 +172,7 @@ async function inTabs(context, url, check, shot) {
   said.length = 0;
   await card('Renamed').locator('.tpl').click();
   await quiet(1000);
-  check(said.length === 1 && await body() === text, `own templates: a damaged one says so and leaves the document (${said})`);
+  check(said.length === 1 && /template could not be loaded/.test(said[0]) && await body() === text, `own templates: a damaged one says so and leaves the document (${said})`);
   await openGallery();
   await card('Renamed').locator('[data-own="delete"]').click();
   await card('Renamed').waitFor({ state: 'detached' });

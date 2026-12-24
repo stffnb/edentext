@@ -16,6 +16,7 @@ import { checkViews, checkDraftBreaks } from './views.mjs';
 import { frameAndTableUi } from './frameUi.mjs';
 import { objectsUi, blockSelectUi } from './objectsUi.mjs';
 import { clipboardUi } from './clipboardUi.mjs';
+import { ownTemplatesUi } from './ownTemplatesUi.mjs';
 import { quickPartsUi } from './quickPartsUi.mjs';
 import { sweepValues } from './values.mjs';
 import { checkLineEnds, checkRasterPdf, checkRtfFormulaPicture, checkTextBothSides, checkVectorBreaks, checkVectorDecor, checkVectorFrames, checkVectorIndex, checkVectorNotes, checkVectorNumbers, checkVectorPage, checkVectorWidth, checkVectorZones } from './rasterPdf.mjs';
@@ -4518,6 +4519,9 @@ try {
     await clipboardUi(page, check, MOD).catch((err) => check(false, `clipboard pane threw: ${err.message ?? err}`));
     // Insert ▸ Quick Parts: the AutoText library in two tabs of its own, a field from Field (quickPartsUi.mjs).
     await quickPartsUi(page, check, MOD).catch((err) => check(false, `quick parts threw: ${err.message ?? err}`));
+
+    // File ▸ Save as my template and the gallery's own section, in a context of its own (ownTemplatesUi.mjs).
+    await ownTemplatesUi(page, check).catch((err) => check(false, `own templates threw: ${err.message ?? err}`));
     // The Character dialog's Font features tab on the bundled fonts (fontFeaturesUi.mjs).
     await fontFeaturesUi(page, check, storeDoc).catch((err) => check(false, `font features threw: ${err.message ?? err}`));
     // A list style starting at 3, a list restarted at 1 on it (listStartUi.mjs); last, as it clears the storage.
