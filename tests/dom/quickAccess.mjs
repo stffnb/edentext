@@ -193,6 +193,16 @@ export async function quickAccess(page, check) {
   check((await pins()).join() === 'footnote', 'quick access: the bar outlives a reload');
 
   // Off from its own menu takes the bar and the hidden tabs away; the list stays.
+  // The menu goes with the entry that was clicked: the keys go back to the text, also after
+  // one that changes nothing.
+  for (const [tab, menu, entry] of [['layout', 'margins', 'margins-normal'], ['home', 'changeCase', 'case-sentence']]) {
+    await select('Apple');
+    await page.locator(`.ribbon-tab[data-tab="${tab}"]`).click();
+    await page.locator(`.ribbon-body [data-cmd="${menu}"]`).click();
+    await page.locator(`.ribbon-menu [data-cmd="${entry}"]`).click();
+    check(await until(inText, 2000), `quick access: the text has the keys after ${entry} in its menu`);
+  }
+
   await pin('footnote').click({ button: 'right' });
   await page.getByText('Remove from Quick Access Toolbar', { exact: true }).click();
   check(!(await pins()).length && await page.locator('.quick-bar .hint').count() === 1, 'quick access: a right click removes; the empty bar says how to fill it');

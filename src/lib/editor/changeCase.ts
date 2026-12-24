@@ -103,8 +103,7 @@ export function caseTransaction(state: EditorState, mode: CaseChange | 'cycle'):
 export function applyCase(editor: Editor, mode: CaseChange | 'cycle'): boolean {
   if (!editor.isEditable) return false;
   const tr = caseTransaction(editor.state, mode);
-  if (!tr) return false;
-  editor.view.dispatch(tr.scrollIntoView());
+  if (tr) editor.view.dispatch(tr.scrollIntoView());
   editor.view.focus();
-  return true;
+  return !!tr;
 }

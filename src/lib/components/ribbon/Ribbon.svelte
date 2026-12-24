@@ -34,7 +34,7 @@
   import { favorites, setFavorites } from '../../storage/favorites.svelte';
   import type { MenuEntry } from '../../editor/contextMenuItems';
   import type { ZoomFit } from '../../utils/zoom';
-  import { clickOutside, isMenuOpen, pinPanels, toggleMenu, closeMenu, showMenu, lendAnchor } from './menu.svelte';
+  import { clickOutside, isMenuOpen, openMenu, pinPanels, toggleMenu, closeMenu, showMenu, lendAnchor } from './menu.svelte';
   import { CONTEXTUAL, FAVORITES, OPEN_CUSTOMIZE_EVENT, RIBBON_COMMANDS, TABS, actOnCommand, commandTarget, searchableCommands, styleCommands, tabOf, type CustomTarget, type RibbonCommand, type Tab } from './commands';
   import { contextualTabs, inTextBox } from './contextTabs';
   import { visibleStyles } from '../../styles/styleSheet';
@@ -430,6 +430,15 @@
     await settled();
     document.getElementById(`ribbon-tab-${next}`)?.focus();
   }
+  // A menu goes with the entry that had the focus: where the command left it nowhere, the text
+  // has the keys again. A touch would only bring up the screen keyboard.
+  function onRibbonClick(e: MouseEvent) {
+    if (!(e.target as Element).closest('.ribbon-menu') || (e as PointerEvent).pointerType === 'touch') return;
+    setTimeout(() => {
+      const at = document.activeElement;
+      if (openMenu() === null && (!at || at === document.body) && !document.querySelector('dialog[open]')) editor?.view.focus();
+    });
+  }
   const THEME_ICON = { light: 'themeLight', dark: 'themeDark', allBlack: 'themeAllBlack', auto: 'themeAuto' } as const;
 </script>
 
@@ -439,7 +448,7 @@
 {/snippet}
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="ribbon" bind:this={root} oncontextmenu={onRibbonMenu}>
+<div class="ribbon" bind:this={root} onclick={onRibbonClick} oncontextmenu={onRibbonMenu}>
   {#if bar === 'above'}{@render quickBar('above')}{/if}
   <div class="ribbon-strip" class:strip-only={collapsed}>
   <div class="strip-scroll">
