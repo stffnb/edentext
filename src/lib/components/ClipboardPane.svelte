@@ -6,12 +6,15 @@
   import PaneResize from './PaneResize.svelte';
   import PaneOptions, { layoutItems } from './PaneOptions.svelte';
   import { clearClips, clipboardHistory, pasteClip, pasteClips, removeClip, type ClipItem } from '../editor/clipboardHistory.svelte';
+  import { autoTextFromClip } from '../editor/autoTextContent';
+  import { askAutoText } from './AutoTextSaveDialog.svelte';
   import { t } from '../i18n/i18n.svelte';
   import { clampPaneWidth, dockSide, paneLayout, setPaneLayout, REVIEW_PANE_WIDTH, type PaneLayout } from '../storage/panes.svelte';
 
   // What was copied or cut in this tab, newest first: a click pastes an item at the caret
   // with its formatting, through the editor's own paste. Docked as the reviewing panes.
-  let { editor, tick, onClose }: { editor: Editor | null; tick: number; onClose: () => void } = $props();
+  // `bodyEditor` reads an item to save as AutoText: a header's editor knows no notes.
+  let { editor, bodyEditor, tick, onClose }: { editor: Editor | null; bodyEditor: Editor | null; tick: number; onClose: () => void } = $props();
 
   const MIN_WIDTH = 200;
   const layout = $derived(paneLayout('clipboard'));
@@ -24,6 +27,13 @@
   const items = $derived(clipboardHistory());
   const editable = $derived(tick >= 0 && !!editor?.isEditable);
   let list = $state<HTMLUListElement>();
+  let query = $state('');
+  // Every word typed, case and accents aside, in the text or in what a picture or table is called.
+  const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+  const shown = $derived.by(() => {
+    const words = fold(query).split(/\s+/).filter(Boolean);
+    return words.length ? items.filter((i) => { const text = fold(`${i.text}\n${preview(i)}`); return words.every((w) => text.includes(w)); }) : items;
+  });
 
   function preview(item: ClipItem): string {
     const text = item.text.replace(/\s+/g, ' ').trim();
@@ -33,6 +43,10 @@
 
   function paste(item: ClipItem) {
     if (editor && editable) void pasteClip(editor.view, item);
+  }
+
+  function saveItem(item: ClipItem) {
+    if (bodyEditor) void askAutoText(autoTextFromClip(bodyEditor, item));
   }
 
   function pasteAll() {
@@ -81,12 +95,16 @@
     <button data-clip="clearAll" disabled={!items.length} onclick={() => { clearClips(); heading?.focus(); }}>{m().clearAll}</button>
   </div>
 
+  {#if items.length}
+    <input class="search" type="search" bind:value={query} dir="auto" placeholder={m().search} aria-label={m().search} />
+  {/if}
+
   <div class="body">
-    {#if !items.length}
-      <p class="empty">{m().empty}</p>
+    {#if !shown.length}
+      <p class="empty">{items.length ? m().noMatch : m().empty}</p>
     {:else}
       <ul bind:this={list} aria-label={m().list}>
-        {#each items as item, i (item.id)}
+        {#each shown as item, i (item.id)}
           <li>
             <button class="item" disabled={!editable} aria-label={m().pasteItem(preview(item))} title={m().paste} onclick={() => paste(item)} onkeydown={(e) => onkeydown(e, item, i)}>
               {#if item.thumb}
@@ -96,7 +114,10 @@
               {/if}
               <span class="preview doc-quote" dir="auto">{preview(item)}</span>
             </button>
-            <button class="del" aria-label={m().deleteItem(preview(item))} title={m().delete} onclick={() => remove(item, i)}>
+            <button class="del" data-clip="save" disabled={!bodyEditor} aria-label={`${t().autoText.saveAs}: ${preview(item)}`} title={`${t().autoText.saveAs}…`} onclick={() => saveItem(item)}>
+              <Icon name="quickParts" size={14} />
+            </button>
+            <button class="del" data-clip="delete" aria-label={m().deleteItem(preview(item))} title={m().delete} onclick={() => remove(item, i)}>
               <Icon name="trash" size={14} />
             </button>
           </li>
@@ -159,6 +180,8 @@
   }
   .actions button:hover:not(:disabled), .del:hover { background: var(--color-btn-hover); }
   .actions button:disabled { opacity: 0.5; cursor: default; }
+
+  .search { margin: 6px 10px; height: 26px; border: 1px solid var(--color-border); border-radius: var(--radius); background: var(--color-surface); color: var(--color-text); padding: 0 6px; font: inherit; }
 
   .body { flex: 1; min-height: 0; overflow-y: auto; font-size: var(--pane-text); }
   .empty, .note { margin: 0; padding: 10px; color: var(--color-text-muted); }

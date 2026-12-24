@@ -2,8 +2,10 @@
 
 <script lang="ts">
   import type { Editor } from '@tiptap/core';
-  import type { ContentControlAttrs, ControlItem } from '../editor/extensions/contentControl';
+  import { formatControlDate, type ContentControlAttrs, type ControlItem } from '../editor/extensions/contentControl';
+  import { autoTextFromNode } from '../editor/autoTextContent';
   import { t } from '../i18n/i18n.svelte';
+  import { askAutoText } from './AutoTextSaveDialog.svelte';
 
   // A form control's properties: its title and tag, the placeholder it shows while
   // empty, a list's items (one per line), a date's picture and a checkbox's symbols.
@@ -43,8 +45,8 @@
     uncheckedChar = a.uncheckedChar;
   });
 
-  function apply() {
-    if (!editor || pos === null) return;
+  // What the dialog's fields say.
+  function edited(): Partial<ContentControlAttrs> {
     const attrs: Partial<ContentControlAttrs> = { alias: alias.trim(), tag: tag.trim() };
     if (kind !== 'checkbox') attrs.placeholder = placeholder;
     if (kind === 'dropdown' || kind === 'combobox') {
@@ -57,8 +59,22 @@
       attrs.checkedChar = [...checkedChar.trim()][0] ?? '☒';
       attrs.uncheckedChar = [...uncheckedChar.trim()][0] ?? '☐';
     }
-    editor.chain().focus().updateContentControl(attrs, pos).run();
+    return attrs;
+  }
+
+  function apply() {
+    if (!editor || pos === null) return;
+    editor.chain().focus().updateContentControl(edited(), pos).run();
     open = false;
+  }
+
+  // Keeps the control as the dialog shows it, for use again from Quick Parts.
+  function saveAutoText() {
+    const node = pos === null ? null : editor?.state.doc.nodeAt(pos);
+    if (!editor || node?.type.name !== 'contentControl') return;
+    const attrs = edited();
+    if (kind === 'date') attrs.text = formatControlDate(node.attrs.date, attrs.dateFormat ?? '', node.attrs.dateLang);
+    void askAutoText(autoTextFromNode(editor, node, attrs), alias);
   }
 </script>
 
@@ -109,9 +125,11 @@
     {/if}
 
     <div class="actions">
-      <span class="spacer"></span>
-      <button onclick={() => (open = false)}>{t().common.cancel}</button>
-      <button class="primary" onclick={apply}>{t().common.ok}</button>
+      <button data-form="autoText" onclick={saveAutoText}>{t().autoText.saveAs}…</button>
+      <div class="end">
+        <button onclick={() => (open = false)}>{t().common.cancel}</button>
+        <button class="primary" onclick={apply}>{t().common.ok}</button>
+      </div>
     </div>
   </div>
 </dialog>
@@ -121,7 +139,8 @@
     display: flex;
     flex-direction: column;
     gap: 10px;
-    width: 360px;
+    width: 400px;
+    max-width: 92vw;
     padding: 18px 20px 16px;
     font-family: var(--font-sans);
     font-size: 0.85rem;
@@ -146,8 +165,8 @@
   textarea { resize: vertical; }
   input.char { flex: 0 0 3rem; text-align: center; }
 
-  .actions { display: flex; align-items: center; gap: 8px; padding-top: 4px; }
-  .spacer { flex: 1; }
+  .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 4px; }
+  .end { display: flex; gap: 8px; margin-inline-start: auto; }
 
   .actions button {
     border: 1px solid var(--color-border);

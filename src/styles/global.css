@@ -762,6 +762,11 @@ fieldset.read-gate:disabled label { opacity: 0.4; cursor: default; }
 }
 .ribbon-menu .rb-submenu.flip { inset-inline: auto calc(100% + 4px); }
 .ribbon-menu .rb-submenu[hidden] { display: none; }
+/* A long list scrolls by itself, so the rows under it stay in reach. */
+.ribbon-menu .rb-submenu:has(> .menu-scroll) { overflow: hidden; }
+.ribbon-menu .rb-submenu > .menu-scroll ~ * { flex-shrink: 0; }
+/* A name the user gave a section keeps its own capitals. */
+.ribbon-menu .rb-menu-own { flex-shrink: 0; text-transform: none; letter-spacing: normal; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* A stored entry's name, cut short where it would widen the submenu past its maximum. */
 .ribbon-menu .rb-submenu .rb-entry { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 

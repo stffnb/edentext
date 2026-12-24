@@ -124,7 +124,7 @@ export const RIBBON_COMMANDS: RibbonCommand[] = [
   c('insert', 'hfOptions', (m) => m.ribbon.hfOptions),
   { ...c('insert', 'autoText', (m) => m.autoText.menu), alt: (m) => `${m.autoText.title}, ${m.autoText.aliases}` },
   c('insert', 'autoTextSave', (m) => m.autoText.saveSelection, 'autoText'),
-  c('insert', 'autoTextManage', (m) => m.autoText.manage, 'autoText'),
+  { ...c('insert', 'autoTextManage', (m) => m.autoText.manage, 'autoText'), alt: (m) => [m.autoText.search, m.autoText.category, m.autoText.importFile, m.autoText.exportFile].join(', ') },
   c('insert', 'insertTextFromFile', (m) => m.insertFile.title),
   c('insert', 'ruby', (m) => m.ruby.title),
   c('insert', 'dropCap', (m) => m.ribbon.dropCap.title),

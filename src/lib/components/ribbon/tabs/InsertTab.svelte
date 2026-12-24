@@ -6,10 +6,10 @@
   import RibbonGroup from '../RibbonGroup.svelte';
   import RibbonButton from '../RibbonButton.svelte';
   import RibbonSubmenu from '../RibbonSubmenu.svelte';
-  import { addAutoText, autoTextEntries } from '../../../storage/autoText.svelte';
-  import { autoTextPreview, freeName } from '../../../storage/autoText';
+  import { autoTextEntries } from '../../../storage/autoText.svelte';
+  import { autoTextPreview, groupEntries } from '../../../storage/autoText';
   import { autoTextFromSelection, insertAutoTextEntry } from '../../../editor/autoTextContent';
-  import { askText } from '../../PromptDialog.svelte';
+  import { askAutoText } from '../../AutoTextSaveDialog.svelte';
   import { openTableConvert } from '../../../editor/extensions/tableConvert';
   import TablePicker from '../../TablePicker.svelte';
   import ShapePicker from '../../ShapePicker.svelte';
@@ -92,14 +92,22 @@
 
   let hasSelection = $derived(tick >= 0 && !!editor && !editor.state.selection.empty);
 
-  // Insert ▸ Quick Parts ▸ AutoText ▸ Save selection: the selection is taken before the
-  // name is asked for, since the prompt takes the focus; a name in use gets a number.
-  async function saveSelection() {
+  // Insert ▸ Quick Parts ▸ AutoText: the entries by category, as many as a menu can hold;
+  // the rest is in the manager.
+  const MENU_ENTRIES = 100;
+  const autoTextGroups = $derived.by(() => {
+    let left = MENU_ENTRIES;
+    return groupEntries(autoTextEntries()).map((g) => {
+      const entries = g.entries.slice(0, left);
+      left -= entries.length;
+      return { category: g.category, entries };
+    }).filter((g) => g.entries.length);
+  });
+
+  function saveSelection() {
+    const taken = autoTextFromSelection(editor);
     closeMenu();
-    const taken = await autoTextFromSelection(editor);
-    if (!taken || taken.missing) return;
-    const name = (await askText(t().autoText.name))?.trim();
-    if (name) await addAutoText([{ name: freeName(name, new Set(autoTextEntries().map((e) => e.name))), shortcut: '', category: '', content: taken.content }]);
+    void askAutoText(taken);
   }
 
   // The page text box in px, so an inserted image never starts wider or taller
@@ -309,13 +317,23 @@
     {#if isMenuOpen('autoText')}
       <div class="ribbon-menu" use:anchored role="menu">
         <RibbonSubmenu key="autoText" label={t().autoText.title}>
-          {#each autoTextEntries() as entry (entry.id)}
-            <button role="menuitem" title={autoTextPreview(entry)} onclick={() => { closeMenu(); insertAutoTextEntry(editor, entry); }}>
-              <span class="rb-entry">{entry.name}</span>{#if entry.shortcut}<span class="menu-key">{entry.shortcut}</span>{/if}
-            </button>
-          {:else}
-            <div class="rb-menu-label rb-menu-empty">{t().autoText.noEntries}</div>
-          {/each}
+          <div class="menu-scroll" role="none">
+            {#each autoTextGroups as group (group.category)}
+              {#if group.category || autoTextGroups.length > 1}
+                <div class="rb-menu-label rb-menu-own">{group.category || t().autoText.noCategory}</div>
+              {/if}
+              {#each group.entries as entry (entry.id)}
+                <button role="menuitem" title={autoTextPreview(entry)} onclick={() => { closeMenu(); insertAutoTextEntry(editor, entry); }}>
+                  <span class="rb-entry" dir="auto">{entry.name}</span>{#if entry.shortcut}<bdi class="menu-key">{entry.shortcut}</bdi>{/if}
+                </button>
+              {/each}
+            {:else}
+              <div class="rb-menu-label rb-menu-empty">{t().autoText.noEntries}</div>
+            {/each}
+          </div>
+          {#if autoTextEntries().length > MENU_ENTRIES}
+            <button role="menuitem" disabled={!onAutoText} onclick={() => { closeMenu(); onAutoText?.(); }}>{t().autoText.allEntries(autoTextEntries().length)}</button>
+          {/if}
           <hr />
           <button role="menuitem" data-cmd="autoTextSave" disabled={!hasSelection} title={hasSelection ? undefined : t().autoText.needsSelection} onclick={saveSelection}>{t().autoText.saveSelection}</button>
           <button role="menuitem" data-cmd="autoTextManage" disabled={!onAutoText} onclick={() => { closeMenu(); onAutoText?.(); }}>{t().autoText.manage}</button>
