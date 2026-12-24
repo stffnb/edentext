@@ -2163,6 +2163,7 @@ function outlineFromDocx(ctx: Ctx): OutlineNumbering | null {
       start: ctx.styles.startOverride(np!.numId, np!.ilvl) ?? def.start ?? 1,
       ...(def.legal ? { legal: true } : {}),
       ...(carried ? { docx: carried } : {}),
+      ...(def.rightAligned ? { labelAlign: 'right' as const } : {}),
       ...(sign ? bulletLabel(sign, labelText) : labelText && Object.keys(labelText).length ? { labelText } : {}),
       ...(indentCm ? { indentCm } : {}),
       ...(firstCm ? { firstIndentCm: firstCm } : {}),

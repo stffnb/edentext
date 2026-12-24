@@ -18,7 +18,7 @@ import { headerRowCount } from '../utils/headerRows';
 import { keptPictureFor, svgToPngDataUrl } from '../import/imageFormats';
 import { DEFAULT_DATE_FORMAT, DEFAULT_TIME_FORMAT, docxPicture, findFormat } from '../utils/dateTime';
 import { headingNumbers } from '../editor/extensions/outline';
-import { DEFAULT_OUTLINE_LEVEL, isBulletLabel, outlineIsEmpty, type OutlineLevel } from '../styles/outlineNumbering';
+import { DEFAULT_OUTLINE_LEVEL, isBulletLabel, labelAlignOf, outlineIsEmpty, type OutlineLevel } from '../styles/outlineNumbering';
 import { chainOf, chainParts, ownChain } from '../utils/orderedListTypes';
 import { besideBox, countedLists, itemPlaces, joinedColumns, leafShown, innerListPlace, listLabel, listLevelLook, topListPlace, type ListLevelLook, type ListPlace } from './textExport';
 import { padOn, parseBorderAttr } from '../editor/extensions/tableCellBorders';
@@ -894,8 +894,9 @@ class RtfWriter {
       const chapter = this.chapters?.levels.find((c) => c.look === l);
       const li = `${chapter?.props ?? ''}\\fi${twips(-l.hangCm)}\\li${twips(l.marginCm)}`;
       const follow = chapter && chapter.tabCm == null ? 2 : 0;
+      const jc = { left: 0, center: 1, right: 2 }[labelAlignOf(chapter) ?? 'left'];
       if (l.bullet != null) {
-        return `{\\listlevel\\levelnfc23\\levelnfcn23\\leveljc0\\leveljcn0\\levelfollow${follow}\\levelstartat1{\\leveltext\\'01${rtfText(l.bullet)};}{\\levelnumbers;}${li}}`;
+        return `{\\listlevel\\levelnfc23\\levelnfcn23\\leveljc${jc}\\leveljcn${jc}\\levelfollow${follow}\\levelstartat1{\\leveltext\\'01${rtfText(l.bullet)};}{\\levelnumbers;}${li}}`;
       }
       // A level without a number is `255`; one a chain below counts on keeps a format.
       const nfc = l.numFormat ? NFC[l.numFormat] ?? 0 : l.chain ? NFC[l.formatBelow] ?? 0 : 255;
@@ -908,7 +909,7 @@ class RtfWriter {
       const at = text.map((p) => { size += typeof p === 'string' ? p.length : 1; return typeof p === 'string' ? '' : hex(l.prefix.length + size); }).join('');
       const legal = shown.length > 1 && shown.some(([n]) => all[n].numFormat && all[n].numFormat !== '1' && all[n].formatBelow === '1') ? '\\levellegal1' : '';
       const len = hex(l.prefix.length + size + suffix.length);
-      return `{\\listlevel\\levelnfc${nfc}\\levelnfcn${nfc}\\leveljc0\\leveljcn0\\levelfollow${follow}\\levelstartat${l.start}{\\leveltext${len}${rtfText(l.prefix)}${numbers}${rtfText(suffix)};}{\\levelnumbers${at};}${legal}${li}}`;
+      return `{\\listlevel\\levelnfc${nfc}\\levelnfcn${nfc}\\leveljc${jc}\\leveljcn${jc}\\levelfollow${follow}\\levelstartat${l.start}{\\leveltext${len}${rtfText(l.prefix)}${numbers}${rtfText(suffix)};}{\\levelnumbers${at};}${legal}${li}}`;
     };
     const defs = this.lists.filter((l) => l.base === l.id).map((l) => `{\\list\\listtemplateid${l.id}\\listhybrid${l.levels.map(level).join('')}{\\listname ;}\\listid${l.id}}`);
     const overrides = this.lists.map((l) => {

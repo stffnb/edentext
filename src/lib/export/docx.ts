@@ -749,7 +749,7 @@ class Numbering {
         text: `${def.prefix}${own ? docxChain(own) : chain.join('.')}${def.suffix}`,
         start: def.start ?? 1,
         ...(def.legal ? { isLegalNumberingStyle: true } : {}),
-        alignment: AlignmentType.LEFT,
+        alignment: def.labelAlign === 'right' ? AlignmentType.RIGHT : AlignmentType.LEFT,
         suffix: def.tabCm == null ? LevelSuffix.NOTHING : LevelSuffix.TAB,
         ...(Object.keys(style).length ? { style } : {}),
       });

@@ -41,7 +41,7 @@ import {
   TABLE_REGIONS, parseTableLook, regionText, type TableLook, type TableRegion,
 } from '../styles/tableStyles';
 import { clampListLevels, effectiveListLevel, levelInChain, listStyleMarginCm, listStyleOverridden, MAX_LIST_LEVELS, type ListStyle } from '../styles/listStyles';
-import { outlineIsEmpty, showsLabel, type OutlineLevel, type OutlineNumbering } from '../styles/outlineNumbering';
+import { labelAlignOf, outlineIsEmpty, showsLabel, type OutlineLevel, type OutlineNumbering } from '../styles/outlineNumbering';
 
 // A table's named style plus the conditional areas it opts into (Word's Table Style
 // Options), collected by exportTable in document order.
@@ -3548,14 +3548,15 @@ function outlineLevelPositionXml(level: OutlineLevel): string {
   const indent = level.indentCm ?? 0;
   const first = level.firstIndentCm ?? 0;
   const tab = level.tabCm ?? null;
-  if (!indent && !first && tab == null) return '';
+  const align = labelAlignOf(level);
+  if (!indent && !first && tab == null && !align) return '';
   const attrs: Record<string, string> = {
     'text:label-followed-by': tab == null ? 'nothing' : 'listtab',
     'fo:text-indent': `${first}cm`,
     'fo:margin-left': `${indent}cm`,
   };
   if (tab != null) attrs['text:list-tab-stop-position'] = `${tab}cm`;
-  return '<style:list-level-properties text:list-level-position-and-space-mode="label-alignment">'
+  return `<style:list-level-properties text:list-level-position-and-space-mode="label-alignment"${align ? ` fo:text-align="${align === 'right' ? 'end' : align}"` : ''}>`
     + `${setTagAttrs('<style:list-level-label-alignment/>', attrs)}</style:list-level-properties>`;
 }
 

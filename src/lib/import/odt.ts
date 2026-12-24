@@ -3198,7 +3198,7 @@ function outlineFromOdf(levels: (Element | null)[], ctx: Ctx): OutlineNumbering 
 function outlineLevelGeometry(def: Element): { pos: Partial<OutlineLevel>; pad: string } {
   const props = def.getElementsByTagNameNS(NS.style, 'list-level-properties')[0] ?? null;
   const align = props?.getElementsByTagNameNS(NS.style, 'list-level-label-alignment')[0] ?? null;
-  const pos: Partial<OutlineLevel> = {};
+  const pos: Partial<OutlineLevel> = listLevelRightAligned(def) ? { labelAlign: 'right' } : listLevelAlign(def) === 'center' ? { docx: withLevelCentred() } : {};
   let pad = '';
   const cm = (v: number | null) => (v == null ? null : Math.round(v * 1000) / 1000);
   if (align) {

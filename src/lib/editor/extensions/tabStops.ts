@@ -12,7 +12,7 @@ import { firstLineCm, leftCm, rightCm } from './indent';
 import { coordsAt } from './overlay';
 import { blockStyleOf } from './paragraphStyle';
 import { levelTabsCm } from '../../utils/docxLevel';
-import { outlineLevelAt } from '../../styles/outlineNumbering';
+import { drawnLabelAlign, outlineLevelAt } from '../../styles/outlineNumbering';
 import { styleSheet } from '../../styles/sheet.svelte';
 
 // Per-paragraph tab stops. CSS only has the fixed `tab-size` grid, so a tab that
@@ -365,7 +365,9 @@ function labelGap(node: PmNode, pos: number, el: HTMLElement, origin: Origin, sc
   const before = getComputedStyle(el, '::before');
   const width = parseFloat(before.width);
   if (before.content === 'none' || !(width >= 0)) return null;
-  const right = !label.heading && !!el.parentElement!.parentElement!.matches('[data-marker-align="right"]');
+  const align = label.heading ? drawnLabelAlign(outlineLevelAt(styleSheet().outline, node.attrs.level)) : null;
+  if (align === 'center') return null;
+  const right = label.heading ? align === 'right' : !!el.parentElement!.parentElement!.matches('[data-marker-align="right"]');
   const set = el.hasAttribute('data-label-gap');
   const own = blockStops(node);
   const room = parseFloat(before.minWidth) || 0;

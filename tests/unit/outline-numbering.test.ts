@@ -7,7 +7,8 @@ import { importDocx } from '../../src/lib/import/docx';
 import { buildOdt } from '../../src/lib/export/odt';
 import { buildDocx } from '../../src/lib/export/docx';
 import { builtinStyleSheet, styleCss } from '../../src/lib/styles/styleSheet';
-import { chapterOutline, decimalOutline, romanOutline, outlineCss, outlineLabel, type OutlineNumbering } from '../../src/lib/styles/outlineNumbering';
+import { withLevelCentred } from '../../src/lib/utils/docxLevel';
+import { chapterOutline, decimalOutline, labelAlignOf, romanOutline, outlineCss, outlineLabel, type OutlineNumbering } from '../../src/lib/styles/outlineNumbering';
 import { formatOrdinal } from '../../src/lib/utils/orderedListTypes';
 import { Editor, getSchema } from '@tiptap/core';
 import { extensions } from '../../src/lib/editor/extensions';
@@ -200,6 +201,8 @@ describe('chapter numbering', () => {
     // A tab to the level's indent runs to the heading's own hanging indent when it has one.
     expect(css).toMatch(/h1[^{]*::before \{\n[^}]*min-width: calc\(-1 \* var\(--indent-first, -0\.762cm\)\)/);
     expect(css).toMatch(/h1[^{]*::before \{\n[^}]*font-size: 96pt/);
+    // A centred heading does not move its label within that width.
+    expect(css).toMatch(/h1[^{]*::before \{\n[^}]*text-align: start/);
   });
 
   it('carries the label position through both formats', async () => {
@@ -214,6 +217,16 @@ describe('chapter numbering', () => {
       expect(read.outline![0].labelText).toMatchObject({ fontSizePt: 20, color: '#FF0000' });
       expect(read.outline![0].charStyle ?? null).toBe(charStyle);
       expect(Object.keys(read.character).filter((n) => n.startsWith('LMK'))).toEqual([]);
+    }
+
+    // The end of the label that stands at the first line; the label's box takes no room there.
+    for (const [align, own] of [['right', { labelAlign: 'right' as const }], ['center', { docx: withLevelCentred() }]] as const) {
+      const outline = [{ ...sheet.outline![0], ...own }];
+      for (const [build, read] of [[buildOdt, importOdt], [buildDocx, importDocx]] as const) {
+        const level = read(await build(headingDoc as never, margins, 'portrait', undefined, null, 'A4', { ...sheet, outline })).styles!.outline![0];
+        expect(labelAlignOf(level)).toBe(align);
+      }
+      expect(outlineCss(outline)).toMatch(new RegExp(`::before \\{[^}]*justify-content: ${align === 'right' ? 'flex-end' : 'center'};\\n  width: 0;\\n  margin-inline-end: max\\(0cm, calc\\(`));
     }
 
     const docx = await buildDocx(headingDoc as never, margins, 'portrait', undefined, null, 'A4', sheet);

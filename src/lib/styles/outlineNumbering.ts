@@ -7,6 +7,7 @@
 import { chainLevels, chainOf, chainParts, ownChain, type OrderedTypeDef } from '../utils/orderedListTypes';
 import type { TextProps } from './styleSheet';
 import { isSymbolFont } from '../utils/symbolFonts';
+import { levelCentred } from '../utils/docxLevel';
 
 // The list formats, CJK ones included: WPS numbers chapters 一、二、三 by default.
 export type OutlineFormat = Exclude<OrderedTypeDef['numFormat'], ''>;
@@ -35,6 +36,8 @@ export type OutlineLevel = {
   indentCm?: number;
   firstIndentCm?: number;
   tabCm?: number | null;
+  // The label ends where a left one starts (w:lvlJc); a centred one rides in `docx` (labelAlignOf).
+  labelAlign?: 'right';
   // What the DOCX level said that nothing here shows (utils/docxLevel.ts).
   docx?: string;
 };
@@ -92,6 +95,13 @@ export function bulletLabel(sign: string, labelText: TextProps | null): Pick<Out
   const text = isSymbolFont(fontFamily) ? rest : labelText ?? {};
   return { format: 'none', prefix: sign, displayLevels: 0, labelText: Object.keys(text).length ? text : undefined };
 }
+
+/** Which part of the label stands at the level's first line, where not its start. */
+export const labelAlignOf = (l: OutlineLevel | null | undefined): 'right' | 'center' | null =>
+  l?.labelAlign ?? (levelCentred(l?.docx) ? 'center' : null);
+/** The same as drawn: a centred label whose text follows it without a tab stands as a left one. */
+export const drawnLabelAlign = (l: OutlineLevel | null | undefined): 'right' | 'center' | null =>
+  l?.labelAlign ?? (l?.tabCm != null && l.tabCm > (l.indentCm ?? 0) + (l.firstIndentCm ?? 0) ? labelAlignOf(l) : null);
 
 export function outlineIsEmpty(outline: OutlineNumbering | null | undefined): boolean {
   return !outline?.some(showsLabel);
@@ -152,7 +162,7 @@ function labelContent(outline: OutlineNumbering, level: number, boxed: boolean):
   const parts = shownLevels(outline, level, own, (l, format) => ({ counter: `counter(${COUNTER(l, boxed)}, ${CSS_STYLE[format]})` }))
     .map((p) => (typeof p === 'string' ? gap(p) : p.counter));
   if (!parts.length) return null;
-  return [own.prefix ? gap(own.prefix) : '', ...parts, gap(own.suffix || ' ')]
+  return [own.prefix ? gap(own.prefix) : '', ...parts, gap(own.suffix || (drawnLabelAlign(own) && own.tabCm != null ? '' : ' '))]
     .filter(Boolean).join(' ');
 }
 
@@ -238,11 +248,19 @@ export function outlineCss(
     // a label wider than the stop simply overruns.
     // text-indent inherits, and an inline block applies it to its own first line: the
     // hanging indent below would shrink the label's box by exactly what it hangs it out.
-    const label = [`content: ${content}`, 'white-space: pre', 'display: inline-block', 'text-indent: 0'];
+    // So does text-align, which would move the label within its room in a centred line.
+    const label = [`content: ${content}`, 'white-space: pre', 'display: inline-block', 'text-indent: 0', 'text-align: start'];
     // A tab running to the level's indent runs to the paragraph's own instead, so the
     // label fills whatever first line hangs out of it, a heading's direct one included.
     if (own.tabCm != null && own.tabCm === indent) label.push(`min-width: calc(-1 * var(--indent-first, ${cm(first)}))`);
     else if ((own.tabCm ?? 0) - (indent + first) > 0) label.push(`min-width: ${cm(own.tabCm! - indent - first)}`);
+    // Aligned, the label is a box of no width it runs out of, the way to the tab a margin.
+    const align = drawnLabelAlign(own);
+    if (align) {
+      const way = label.findIndex((d) => d.startsWith('min-width: '));
+      const gap = way < 0 ? null : label.splice(way, 1)[0].slice('min-width: '.length);
+      label.push('display: inline-flex', `justify-content: ${align === 'right' ? 'flex-end' : 'center'}`, 'width: 0', ...(gap ? [`margin-inline-end: max(0cm, ${gap})`] : []));
+    }
     label.push(...labelDecls(own.labelText ?? {}));
     rules.push(`${head}::before, ${drawn}::before {\n  ${label.join(';\n  ')};\n}`);
     if (boxContent !== content) rules.push(`${drawn}::before {\n  content: ${boxContent};\n}`);
