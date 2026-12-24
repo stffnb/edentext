@@ -419,17 +419,10 @@ export const PageBreak = Extension.create({
           if (node.isText) return false; // a text box holds blocks, so only a run is a dead end
           // A section marker stands only where it opens one (utils/sectionOpener.ts), so
           // the cursor's section, the pass and the exports count the same sections.
-          if (node.attrs.sectionBreak === true && !canOpenSection(state.doc, pos)) {
-            tr.setNodeMarkup(pos, undefined, { ...node.attrs, sectionBreak: null });
-            return;
-          }
-          if (!node.attrs.breakBefore) return;
-          const $pos = state.doc.resolve(pos);
-          for (let d = $pos.depth; d >= 0; d--) {
-            if (carriers.includes($pos.node(d).type.name)) continue;
-            tr.setNodeMarkup(pos, undefined, { ...node.attrs, breakBefore: null });
-            break;
-          }
+          const section = node.attrs.sectionBreak === true && !canOpenSection(state.doc, pos);
+          const $pos = node.attrs.breakBefore ? state.doc.resolve(pos) : null;
+          const stray = !!$pos && Array.from({ length: $pos.depth + 1 }, (_, d) => $pos.node(d).type.name).some((name) => !carriers.includes(name));
+          if (section || stray) tr.setNodeMarkup(pos, undefined, { ...node.attrs, ...(section && { sectionBreak: null }), ...(stray && { breakBefore: null }) });
         });
         return tr.steps.length ? tr : null;
       },

@@ -53,6 +53,10 @@ describe('page break carriers', () => {
     after.doc.descendants((n, pos) => { if (n.type.name === 'paragraph' && n.textContent === 'cell') cell = pos; });
     const again = after.apply(after.tr.setNodeAttribute(cell, 'breakBefore', 'page'));
     expect(again.doc.nodeAt(cell)?.attrs.breakBefore).toBeNull();
+    // A section's opening paragraph pasted there loses both its marks at once.
+    const opener = after.doc.nodeAt(cell)!.type.create({ breakBefore: 'page', sectionBreak: true });
+    const pasted = after.applyTransaction(after.tr.insert(cell, opener)).state.doc.nodeAt(cell)!;
+    expect([pasted.attrs.breakBefore, pasted.attrs.sectionBreak]).toEqual([null, null]);
   });
 });
 
