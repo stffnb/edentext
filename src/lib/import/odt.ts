@@ -5078,7 +5078,7 @@ function itemPlace(item: Element, levelDef: Element | null, list: string | null,
 // `keepHeadings`: the list is no chapter numbering, so a heading opening an item stays one.
 // `aboveCm`: where the text of the item it hangs in stands, if not at that level's margin.
 function convertList(el: Element, ctx: Ctx, inheritedStyleName: string | null, depth: number, govMultilevel = false, baseCycle: OrderedCycle = ROOT_ORDERED_CYCLE, keepHeadings = false, aboveCm: number | null = null): Node[] {
-  const styleName = el.getAttributeNS(NS.text, 'style-name') ?? inheritedStyleName;
+  const styleName = ctx.resolver.listStyleCopied(el.getAttributeNS(NS.text, 'style-name') ?? inheritedStyleName);
   // A named list style travels as `listStyleName` on the outermost list; everything the
   // style's levels say stays in the registry, so no per-level attrs are derived.
   const named = ctx.resolver.isNamedListStyle(styleName);

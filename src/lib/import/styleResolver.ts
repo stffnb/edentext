@@ -763,6 +763,12 @@ export class StyleResolver {
     return this.hiddenStyles.has(`${family}\0${name}`);
   }
 
+  // The named style our export copied under an automatic name for a start of its own.
+  listStyleCopied(name: string | null): string | null {
+    const of = name?.startsWith('ListOpen') ? this.listStyles.get(name)?.getAttributeNS(NS.style, 'display-name') : null;
+    return (of && [...this.listStyles.keys()].find((k) => this.isNamedListStyle(k) && (this.listStyleDisplayName(k) ?? k) === of)) || name;
+  }
+
   // Whether a list style came from <office:styles> — a named Listenformatvorlage
   // rather than one list's direct formatting.
   isNamedListStyle(name: string | null): boolean {

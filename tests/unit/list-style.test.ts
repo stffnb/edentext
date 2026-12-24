@@ -126,6 +126,32 @@ describe('a named list style\'s label text', () => {
   });
 });
 
+describe('a named list style through both formats', () => {
+  const sheet = builtinStyleSheet();
+  sheet.list.Named = { name: 'Named', multilevel: true, levels: [{ kind: 'number', startAt: 3 }, { kind: 'number' }] };
+  const p = (text: string) => ({ type: 'paragraph', content: [{ type: 'text', text }] });
+  const li = (...content: object[]) => ({ type: 'listItem', content });
+  const ol = (attrs: object, ...content: object[]) => ({ type: 'orderedList', attrs, content });
+  const named = { listStyleName: 'Named' };
+  it.each<[string, object[]]>([
+    ['a sub-list with a start of its own', [ol(named, li(p('a'), ol({ start: 4 }, li(p('b')))), li(p('c'), ol({}, li(p('d')))), li(p('e')))]],
+    ['a second sub-list in an item', [ol(named, li(p('a'), ol({}, li(p('b'))), p('more'), ol({}, li(p('c')))))]],
+    ['a list opening with a sub-list', [ol({ ...named, start: 5 }, li(ol({ start: 2 }, li(p('a')))))]],
+    ['lists in text boxes', [{ type: 'paragraph', content: [{ type: 'textBox', attrs: { width: 300, height: 150 }, content: [ol({ ...named, start: 7 }, li(p('a'), ol({ start: 2 }, li(p('b')))), li(p('c')))] }] }]],
+  ])('%s', async (_name, content) => {
+    const lists = (n: { type?: string; attrs?: Record<string, unknown>; content?: object[] }): unknown[] => [
+      ...(/List$/.test(n.type ?? '') ? [[n.attrs?.listStyleName ?? null, n.attrs?.start ?? null, n.content!.length]] : []), ...(n.content ?? []).flatMap(lists)];
+    const doc = { type: 'doc', content };
+    for (const [build, read] of [[buildDocx, importDocx], [buildOdt, importOdt]] as [typeof buildDocx, typeof importDocx][]) {
+      let res = { content: doc, styles: sheet } as unknown as ReturnType<typeof importDocx>;
+      for (let i = 0; i < 2; i++) {
+        res = read(await build(res.content as typeof doc, undefined, 'portrait', undefined, undefined, 'A4', res.styles));
+        expect(lists(res.content as object)).toEqual(lists(doc));
+      }
+    }
+  });
+});
+
 describe('a list\'s own start beside its style\'s', () => {
   // A style starting at 3: one list inherits it, one restarts at 1, one at 5.
   const sheet = builtinStyleSheet();

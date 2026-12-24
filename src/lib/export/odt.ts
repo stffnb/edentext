@@ -538,7 +538,7 @@ function applyNestedListItems(odtBytes: Uint8Array): Uint8Array {
 
 // LibreOffice counts a level no item has yet from its style's start, not the item's
 // start-value: a list opening so gets a copy of its style starting there. A later sub-list
-// at that level then says 1 itself. A named style (styles.xml) keeps its name instead.
+// at that level then says 1 itself. A named style's copy says whose it is (`display-name`).
 function applyOpeningStarts(odtBytes: Uint8Array): Uint8Array {
   const files = unzipSync(odtBytes);
   const content = strFromU8(files['content.xml']);
@@ -548,9 +548,11 @@ function applyOpeningStarts(odtBytes: Uint8Array): Uint8Array {
   const minted = new Map<string, string>();
   const defs: string[] = [];
   const copy = (name: string, starts: Map<number, number>): string | null => {
-    const at = content.indexOf(`<text:list-style style:name="${name}"`), end = '</text:list-style>';
+    const named = Object.values(exportSheet.list ?? {}).find((l) => escapeXml(odfStyleName(l.name)) === name);
+    const xml = named ? buildNamedListStyleXml(named) : content;
+    const at = xml.indexOf(`<text:list-style style:name="${name}"`), end = '</text:list-style>';
     if (at < 0) return null;
-    const def = content.slice(at, content.indexOf(end, at) + end.length);
+    const def = xml.slice(at, xml.indexOf(end, at) + end.length);
     let out = def;
     for (const [level, start] of starts) out = out.replace(new RegExp(`(<text:list-level-style-number\\b[^>]*?text:level="${level}")([^>]*)`),
       (_m, head: string, rest: string) => `${head}${rest.replace(/ text:start-value="\d+"/, '')} text:start-value="${start}"`);
