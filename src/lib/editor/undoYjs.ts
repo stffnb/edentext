@@ -61,12 +61,13 @@ function fits(el: Y.XmlElement, gone: Y.Item | null, schema: Schema): boolean {
 
 // The parents an undo deletes along with `item`, as each would be left empty where no
 // empty one fits (a list whose other items another client took out); null where a parent
-// would be left holding something that no longer fits, so `item` stays.
+// would be left holding something that no longer fits, so `item` stays. An empty note
+// section stays, undrawn (yjsRepair.ts): other clients' notes come back into it.
 function emptied(item: Y.Item, schema: Schema): Y.Item[] | null {
   const out: Y.Item[] = [];
   for (let it = item; ;) {
     const parent = it.parent;
-    if (!(parent instanceof Y.XmlElement) || !parent._item || fits(parent, it, schema) || !fits(parent, null, schema)) return out;
+    if (!(parent instanceof Y.XmlElement) || !parent._item || parent.nodeName === 'noteSection' || fits(parent, it, schema) || !fits(parent, null, schema)) return out;
     for (let x = parent._start; x; x = x.right) if (!x.deleted && x !== it && x.countable) return null;
     out.push(parent._item);
     it = parent._item;

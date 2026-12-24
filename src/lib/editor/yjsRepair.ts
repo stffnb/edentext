@@ -251,12 +251,13 @@ export function attachRepair(editor: Editor, ydoc: Y.Doc, binding: Binding, onPa
     } finally { projecting = false; }
   };
 
-  // What the shared document is to hold for `doc`: a note section emptied by two clients
-  // together stays there, undrawn, as a note a third adds meanwhile goes into it.
+  const isEmptySection = (t: unknown) => t instanceof Y.XmlElement && t.nodeName === 'noteSection' && !t.length;
+  // What the shared document is to hold for `doc`: a note section whose last note went stays
+  // there, empty and undrawn, as a note another client adds meanwhile goes into it.
   const shared = (doc: PMNode): PMNode => {
     const last = doc.lastChild, out = withMarks(doc);
     const emptied = last?.type.name !== 'noteSection'
-      && binding.type.toArray().some((t) => t instanceof Y.XmlElement && t.nodeName === 'noteSection' && !t.length);
+      && binding.type.toArray().some((t) => t instanceof Y.XmlElement && t.nodeName === 'noteSection');
     return emptied ? out.copy(out.content.addToEnd(schema.nodes.noteSection.create())) : out;
   };
 
@@ -332,7 +333,7 @@ export function attachRepair(editor: Editor, ydoc: Y.Doc, binding: Binding, onPa
       binding._forceRerender();
       if (binding.invalidContentError) return;
       const base = repairKey.getState(editor.state)?.base ?? editor.state.doc;
-      const drawn = binding.type.toArray().map((type) => binding.mapping.get(type));
+      const drawn = binding.type.toArray().filter((t) => !isEmptySection(t)).map((type) => binding.mapping.get(type));
       let fits = drawn.every((n) => n && !Array.isArray(n)) && base.content.eq(Fragment.from(drawn as PMNode[]));
       try { const t = new Transform(base); fillShort(t); t.doc.check(); } catch { fits = false; }
       if (!fits) {
