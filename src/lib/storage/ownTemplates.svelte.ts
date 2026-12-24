@@ -5,7 +5,7 @@
 
 import { embedded } from '../embed/mode';
 import { loadRetention } from './docScope';
-import { templateOffer } from './hostConfig.svelte';
+import { templateOffer, templatesEnabled } from './hostConfig.svelte';
 import {
   OWN_TEMPLATES_DB, deleteTemplate, putTemplate, readTemplates, renameTemplate,
   type OwnTemplate, type OwnTemplateDraft, type Refusal, type Stored,
@@ -22,7 +22,7 @@ const keepsNothing = (() => { try { return loadRetention() === 'none'; } catch {
  *  stored before saving was switched off, so it can still be used and deleted. */
 export function ownTemplateOffer(): { gallery: boolean; shown: boolean; save: boolean } {
   const host = templateOffer();
-  const allowed = !embedded && (host.gallery || host.save);
+  const allowed = !embedded && templatesEnabled();
   const save = allowed && host.save && !keepsNothing;
   const shown = save || (allowed && list.length > 0);
   return { gallery: host.gallery || (allowed && list.length > 0), shown, save };

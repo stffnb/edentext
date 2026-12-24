@@ -68,10 +68,14 @@ section and field is optional; the file EdenText ships is empty and presets noth
 ```
 
 - **`enabled: false`** removes New from Template from both toolbars and the command search,
-  and the template formats (.ott, .dotx) from the Save As dialog; **`save: false`** removes
-  only the template formats.
+  the template formats (.ott, .dotx) from the Save As dialog, and the readers' own templates;
+  **`save: false`** removes only what saves one: the template formats, Save as My Template
+  and adding a file.
 - **`builtIn: false`** leaves the built-in templates out of the gallery. With no entries
-  left, New from Template goes as well.
+  left, New from Template goes as well, and returns once the reader has templates of their own.
+- **Own templates** are kept in the reader's browser, never on your server. With `save: false`,
+  or with documents set to be kept nowhere (Settings ▸ Storage), no new one can be stored;
+  those already there can still be used, downloaded, renamed and deleted.
 - **`items`**: up to 50 `.ott`, `.odt`, `.dotx` or `.docx` files. `url` is required; a
   relative one is resolved against the editor's page, and only `http(s)` counts. `name`
   and `description` are a text or one per language tag: the UI language's is shown, then
@@ -87,7 +91,7 @@ section and field is optional; the file EdenText ships is empty and presets noth
 **Embedded** (`docs/architecture/embed.md`), the editor offers no templates unless the host's
 `templates` option is an object with `items` or `builtIn: true`; it then takes this file's
 fields under its own, and an entry may carry `bytes` (an ArrayBuffer) and `fileName` instead
-of `url`, so a host behind a sign-in publishes nothing. Save As, and with it saving a template, never shows there.
+of `url`, so a host behind a sign-in publishes nothing. Save As, saving a template and own templates never show there.
 
 ## Keys belong in the proxy
 

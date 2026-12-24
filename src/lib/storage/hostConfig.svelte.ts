@@ -183,6 +183,9 @@ export function hostDefaults(): HostDefaults { return { ...file.defaults, ...emb
 
 export type TemplateOffer = { gallery: boolean; builtIn: boolean; items: HostTemplate[]; save: boolean };
 
+/** Whether the installation leaves templates on at all (`enabled`). */
+export const templatesEnabled = (): boolean => ({ ...file.templates, ...embed.templates }).enabled !== false;
+
 /** What New from Template offers and whether Save as Template shows. Embedded, only the
  *  host's own option with entries or `builtIn: true` opens the gallery, and saving a
  *  template never shows: the host keeps the files. */

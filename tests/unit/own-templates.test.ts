@@ -111,6 +111,7 @@ describe('own templates', () => {
     await on.saveOwnTemplate(draft('Mine'));
     expect(await offer({ save: false })).toEqual({ gallery: true, shown: true, save: false });
     expect(await offer({ builtIn: false })).toEqual({ gallery: true, shown: true, save: true });
+    expect(await offer({ builtIn: false, save: false })).toEqual({ gallery: true, shown: true, save: false });
     expect(await offer({ enabled: false })).toEqual({ gallery: false, shown: false, save: false });
     const { saveRetention } = await import('../../src/lib/storage/docScope');
     saveRetention('none');
