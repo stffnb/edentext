@@ -115,7 +115,14 @@ processors define unasked (`productStyles.ts`): in a DOCX `w:customStyle` marks 
 only Word writes, so without the mark (LibreOffice, generators) and in an ODT the name decides, English
 in both formats whatever the program's language. The character half of a `w:link` pair goes too. The
 export marks own styles the same way. An unused style its author hid (`w:semiHidden`, ODF `loext:hidden`)
-is `Style.hidden`: "show all styles" and the manager list it. **Limit:** unused table styles are lost.
+is `Style.hidden`: "show all styles" and the manager list it. **Limit:** an ODT's unused table styles are lost.
+
+**An opened DOCX's table styles** are carried with its settings (`utils/docxTableStyles.ts`). The last
+save step (`export/docxTableStyles.ts`) puts them back, names them on their tables and takes from the
+cells what the style says; what a cell shows otherwise it states. A table that would not read back the
+same keeps all in its cells. The import applies text, fill, borders, cell margins and `w:vAlign` of a
+style and its areas. **Limits:** its row properties and `w:jc` are carried, not applied; LibreOffice
+takes no area from a style's base.
 
 Character styles follow the same contract for runs: a named text-style reference survives I/O with
 its parents (DOCX `w:basedOn` short of a property-less root, ODF `style:parent-style-name`), each

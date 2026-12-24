@@ -36,6 +36,7 @@ const KINDS: Record<string, RegExp> = {
   // A length, in twips or with its unit; a share, in fiftieths of a percent or with its sign.
   twips: /^(?:\d{1,6}|\d{1,5}(?:\.\d{1,4})?(?:mm|cm|in|pt|pc|pi))$/,
   share: /^-?\d{1,7}(?:\.\d{1,4})?%?$/,
+  color: /^(?:auto|[\da-f]{6})$/i,
   hex2: /^[\da-f]{2}$/i,
   hex8: /^[\da-f]{8}$/i,
   panose: /^[\da-f]{20}$/i,

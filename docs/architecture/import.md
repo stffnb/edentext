@@ -123,7 +123,7 @@ A VML shape out of the line (`position:absolute`, `mso-position-*`, `w10:wrap`, 
 so both forms go through `anchorWrap`; without it the shape stood in the line. Colours read through `vmlColor` (named, `#rgb`, `#00f [12]`; probed).
 Read: rect/oval/roundrect, line/polyline/curve, group, a v:shape's path or its v:shapetype's (o:spt 1–3 and 202 as boxes, 20/32 as lines); arcs and `@` formula paths warn.
 
-Resolve table borders and conditional table-style areas before baking them into cells, because
+Resolve table borders, conditional table-style areas, cell margins and `w:vAlign` before baking them into cells, because
 the editor registry does not retain file table styles. Honor compatibility mode when interpreting
 table indentation and page-top spacing (probed): a `w:br` page break drops the next block's space
 above; `pageBreakBefore` drops it from compatibility mode 15 on, but never for the document's first
