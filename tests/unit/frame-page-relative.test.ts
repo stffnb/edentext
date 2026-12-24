@@ -130,6 +130,21 @@ it('keeps a growing box at the bottom of the page through both formats', async (
   expect(await xml(back)).toMatch(/<wp:positionV relativeFrom="page"><wp:align>bottom/);
 });
 
+// A turned or vertical box, a shape and WordArt keep their extent as the least height, and still
+// say that they grow with their text; a height set by hand overrules it.
+it('saves a turned, vertical or shaped box that grows with its text as one', async () => {
+  const box = (attrs: N): N => ({ type: 'textBox', attrs: { width: 200, height: 90, ...attrs }, content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Text' }] }] });
+  const looks: N[] = [{ rotation: 30 }, { textVertical: true }, { shapeKind: 'ellipse' }, { textWarp: 'textArchUp' }];
+  const files = unzipSync(await buildDocx({ type: 'doc', content: looks.map((a) => ({ type: 'paragraph', content: [box(a)] })) }));
+  files['word/document.xml'] = strToU8(strFromU8(files['word/document.xml']).replaceAll('<a:noAutofit/>', '<a:spAutoFit/>'));
+  const fits = async (d: N) => strFromU8(unzipSync(await buildDocx(d))['word/document.xml']).match(/(?<=<a:)(spAutoFit|noAutofit)/g);
+  const read = importDocx(zipSync(files)).content as N;
+  expect(await fits(read)).toEqual(looks.map(() => 'spAutoFit'));
+  const first = find(read.content[0], 'textBox');
+  first.attrs = { ...first.attrs, height: 300 };
+  expect((await fits(read))![0]).toBe('noAutofit');
+});
+
 // LibreOffice lays a floating frame that only states fo:min-width at the width its anchor
 // leaves it; as a character it stays at its minimum.
 describe('a text box that grows with its text', () => {

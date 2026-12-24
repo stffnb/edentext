@@ -72,7 +72,7 @@ const SLOTS: Record<string, Slot> = {
   // The body's attributes and children, each attribute a slot of its own (`body@…`).
   bodyKids: { root: /^a:(scene3d|sp3d|flatTx)$/, textBox: [] },
   bodyWarp: { root: /^a:prstTxWarp$/, textBox: ['textWarp'] },
-  bodyFit: { root: /^a:normAutofit$/, textBox: ['fixedHeight', 'height'] },
+  bodyFit: { root: /^a:(normAutofit|spAutoFit)$/, textBox: ['fixedHeight', 'height'] },
 };
 /** The body attributes kept, with the attributes that overrule each. */
 const BODY: Record<string, string[]> = {

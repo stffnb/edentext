@@ -4485,7 +4485,9 @@ function keepDrawing(attrs: Record<string, unknown>, frame: Element | null, name
     if (l !== r) keep.keepAttrs('body@rIns', 'a:bodyPr', { rIns: String(r) });
     const warp = nsChild(bodyPr, A, 'prstTxWarp');
     if (nsChild(warp, A, 'avLst')?.children.length) keep.keep('bodyWarp', [warp]);
-    keep.keep('bodyFit', [nsChild(bodyPr, A, 'normAutofit')]);
+    // A box that grows but keeps its extent as its least height (dropFittedHeight) says so again.
+    const least = !attrs.fixedHeight && (!frame || attrs.shapeKind || attrs.shapePath || attrs.rotation || attrs.textVertical || attrs.textWarp);
+    keep.keep('bodyFit', [nsChild(bodyPr, A, 'normAutofit') ?? (least ? nsChild(bodyPr, A, 'spAutoFit') : null)]);
     keep.keep('bodyKids', [nsChild(bodyPr, A, 'scene3d'), nsChild(bodyPr, A, 'sp3d') ?? nsChild(bodyPr, A, 'flatTx')]);
   }
   const refOf = (n: string) => { const el = nsChild(style ?? null, A, n); return Number(el?.getAttribute('idx')) > 0 ? el : null; };
