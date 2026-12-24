@@ -79,6 +79,26 @@ export class Copies {
     this.of.set(step, out);
   }
 
+  /** What a pop left to Yjs moved back, as the step it made knows it. Cuts nothing. */
+  returned(store: Y.Doc['store'], step: Step): Copy[] {
+    const out: Copy[] = [];
+    for (const c of this.of.get(step) ?? []) {
+      for (let k = 0; k < c.len;) {
+        const src = Y.getItem(store, at(c.from, k)) as Y.Item | Y.GC, off = c.from.clock + k - src.id.clock;
+        let id = at(c.to, k), end = Y.getItem(store, id) as Y.Item | Y.GC;
+        let len = Math.min(c.len - k, src.length - off, end.id.clock + end.length - id.clock);
+        for (let n = 0; end instanceof Y.Item && end.redone && n < 1000; n++) {
+          id = at(end.redone, id.clock - end.id.clock);
+          end = Y.getItem(store, id) as Y.Item | Y.GC;
+          len = Math.min(len, end.id.clock + end.length - id.clock);
+        }
+        if (end.deleted && src instanceof Y.Item && src.redone) out.push({ from: id, to: at(src.redone, off), len });
+        k += len;
+      }
+    }
+    return out;
+  }
+
   /** The step's copies as they stand now, cut so that each is one item. */
   pieces(tr: Y.Transaction, step: Step): Piece[] {
     const out: Piece[] = [];
@@ -152,8 +172,8 @@ class Spans<T = true> {
   all(): T[] { return [...this.of.values()].flatMap((rs) => rs.map((r) => r.val)); }
 }
 
-/** A copy that goes back: `from` it `to` its original, `prev` as the item it ends now. */
-type Back = Copy & { end: Y.Item; src: Y.Item; prev?: Y.Item | null; last?: boolean };
+/** A copy that goes back: `from` it `to` its original, `prev` as it stands now, by id as items are cut on the way. */
+type Back = Copy & { end: Y.Item; src: Y.Item; prev?: Y.ID | null; last?: boolean };
 
 /** What a pop does with the text its step wrote and moved. */
 export type Pop = {
@@ -168,7 +188,7 @@ export type Pop = {
   /** Text that came to stand among the copies and went back along with them. */
   along: Copy[];
   /** Originals that go back to the end of their text. */
-  cut: Set<Y.Item>;
+  cut: Spans;
 };
 
 const setOf = (items: Iterable<Y.Item>): Deletes => {
@@ -191,9 +211,9 @@ const written = (tr: Y.Transaction, ranges: Deletes): Deletes => {
   return setOf(out);
 };
 
-/** Tells the step a pop made what it moved and put back. */
-export function notePop(tr: Y.Transaction, pop: Pop, popped: Step, made: Step, copies: Copies): void {
-  const store = tr.doc.store, moved: Copy[] = [];
+/** What a repaired pop moved back to its originals. */
+export function movedBack(store: Y.Doc['store'], pop: Pop): Copy[] {
+  const moved: Copy[] = [];
   // By range, as the items themselves are cut and merged by now.
   for (const { from, to, len } of pop.back.all()) {
     for (let k = 0; k < len;) {
@@ -204,7 +224,12 @@ export function notePop(tr: Y.Transaction, pop: Pop, popped: Step, made: Step, c
       k += n;
     }
   }
-  copies.add(made, [...moved, ...pop.along], store);
+  return moved;
+}
+
+/** Tells the step a pop made what it moved and put back. */
+export function notePop(tr: Y.Transaction, moved: Copy[], popped: Step, made: Step, copies: Copies): void {
+  copies.add(made, moved, tr.doc.store);
   const put: Y.Item[] = [];
   Y.iterateDeletedStructs(tr, popped.deletions, (s) => { if (s instanceof Y.Item && s.redone) { const to = Y.getItem(tr.doc.store, s.redone); if (to instanceof Y.Item) put.push({ id: s.redone, length: s.length } as Y.Item); } });
   copies.restored.set(made, setOf(put));
@@ -222,7 +247,7 @@ export function originOf(tr: Y.Transaction, pop: Pop, it: Y.Item): Y.Item | null
  */
 export function planPop(tr: Y.Transaction, step: Step, copies: Copies): Pop {
   const again = copies.restored.get(step);
-  const pop: Pop = { back: new Spans(), stay: new Spans(), going: Y.createDeleteSet(), again: null, along: [], cut: new Set() };
+  const pop: Pop = { back: new Spans(), stay: new Spans(), going: Y.createDeleteSet(), again: null, along: [], cut: new Spans() };
   // An element the pop restores takes its text back from where its first letter stands now; what
   // another client has split off behind it stays split off.
   const firstBox = new Map<Y.Item, Y.Item | null>();
@@ -250,9 +275,9 @@ export function planPop(tr: Y.Transaction, step: Step, copies: Copies): Pop {
     }
     if (!home && (here === from || here === where || flowed(here, where))) {
       if (linked) src.redone = null;
-      behind = { from: end.id, to: src.id, len: end.length, end, src, prev: edge.prev ? endAt(tr, edge.prev) : edge.prev, last };
+      behind = { from: end.id, to: src.id, len: end.length, end, src, prev: edge.prev ? endAt(tr, edge.prev)?.lastId ?? null : edge.prev, last };
       pop.back.add(end, behind);
-      if (cut) pop.cut.add(src);
+      if (cut) pop.cut.add(src, true);
       edge = {};
     }
     else { drop(step, src); pop.stay.add(end, true); }
@@ -333,7 +358,7 @@ export function carryAlong(tr: Y.Transaction, pop: Pop, copied: (from: Y.Item, t
         // Of the text before the first copy, what stands behind the character that was there.
         first = prev !== undefined;
         if (!left && !goes && prev) {
-          const cutAt = run.indexOf(prev);
+          const cutAt = run.findIndex((x) => x.id.client === prev.client && x.lastId.clock === prev.clock);
           first = cutAt >= 0;
           run = run.slice(cutAt + 1);
         }

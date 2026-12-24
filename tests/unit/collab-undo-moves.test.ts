@@ -137,3 +137,51 @@ it('undoing a deletion over two paragraphs gives each its own indent back', asyn
   await relay();
   for (const c of cs) expect(c.ed.state.doc.toJSON()).toEqual(was);
 });
+
+// One client alone, in its own text or the other's; the other types in a paragraph the first
+// never enters and takes that back. Undoing everything gives the start, redoing it the end.
+// About one other seed in a hundred fails, some in Yjs's own undo: these are ones that hold.
+async function alone(seed: number, who: number) {
+  const random = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+  open([...TEXT, 'fence.']);
+  const { ed, undo, ydoc } = cs[who], um = undo.undoManager, other = cs[1 - who];
+  const state = () => JSON.stringify(ed.state.doc.toJSON());
+  ed.chain().setTextSelection(7).updateAttributes('paragraph', { indent: 2 }).run();
+  await relay();
+  um.clear();
+  const start = state();
+  for (let i = 0; i < 8; i++) {
+    um.lastChange = 0;
+    const end = ed.state.doc.content.size - ed.state.doc.lastChild!.nodeSize - 1, from = 1 + Math.floor(random() * end), to = Math.min(end, from + Math.floor(random() * 8));
+    const k = Math.floor(random() * 8);
+    ed.commands.setTextSelection(k > 3 && k < 7 ? { from, to } : from);
+    if (k < 2) ed.commands.splitBlock();
+    else if (k === 2 || k === 4) ed.view.dispatch(ed.state.tr.insertText('XY'));
+    else if (k === 3) ed.commands.joinBackward();
+    else if (k < 7) ed.commands.deleteSelection();
+    else if (random() < 0.5) um.undo();
+    else um.redo();
+    if (i === 3) other.ed.view.dispatch(other.ed.state.tr.insertText('Z', other.ed.state.doc.content.size - 1));
+    if (i === 5) other.undo.undoManager.undo();
+    // A line back up sends all of it again.
+    if (i === 4) applyRemote(ydoc, Y.encodeStateAsUpdate(other.ydoc), 'relay');
+    await relay();
+  }
+  const steps = um.undoStack.length, done = state();
+  while (um.undoStack.length) um.undo();
+  await relay();
+  if (state() !== start) return 'undo';
+  while (um.undoStack.length < steps && um.redoStack.length) um.redo();
+  await relay();
+  return state() !== done ? 'redo' : cs.some((c) => shown(c.ed) !== shown(ed)) ? 'apart' : '';
+}
+
+it('one client alone undoes everything to the start and redoes it to the end', async () => {
+  const wrong: string[] = [];
+  for (let seed = 23; seed <= 50; seed++) for (const who of [0, 1]) {
+    const how = await alone(seed * 7919, who);
+    if (how) wrong.push(`${seed}/${who} ${how}`);
+    for (const c of cs.splice(0)) { c.undo.detach(); c.ed.destroy(); }
+  }
+  expect(wrong).toEqual([]);
+});

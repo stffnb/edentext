@@ -20,7 +20,8 @@ import { withMarks } from './yjsMarks';
 import './yjsRedo';
 import { applyRemote, encodeState } from './yjsKnown';
 import { Moves, SETTLED, addDeleted, alignLinks, joinStep, linkMoves, linkRestored, madeEmptied } from './yjsMoves';
-import { Copies, carryAlong, notePop, originOf, placeRestored, planPop, type Copy, type Pop } from './yjsRestore';
+import { made, reached, repaired, touch } from './yjsTouched';
+import { Copies, carryAlong, movedBack, notePop, originOf, placeRestored, planPop, type Copy, type Pop } from './yjsRestore';
 import { isSplitPane } from './extensions/pageBreaks';
 
 // Origin of the side stores' writes into the shared doc (a `StateStep` mirrored).
@@ -111,6 +112,11 @@ class Authors {
         }
       }
     });
+  }
+  // Where the copy an item starts in ends.
+  end(it: Y.Item): number {
+    const r = this.ranges.get(it.id.client)?.[this.from(it.id.client, it.id.clock)];
+    return r && r.clock <= it.id.clock ? r.end : Infinity;
   }
   // Counts an own item as another client's text from now on.
   adopt(it: Y.Item): void { this.add(it.id, it.length, true); }
@@ -300,12 +306,12 @@ export function attachYjsUndo(
   const copies = new Copies();
   let pop: Pop | null = null;
   // Text this pop leaves in place: another client's, or what others moved there.
-  const theirs = (it: Y.Item) => !!pop && (pop.stay.has(it) || (it.id.client !== ydoc.clientID && !Y.isDeleted(pop.going, it.id)) || (!takes(it) && authors.foreign(it)));
+  const theirs = (it: Y.Item) => (!pop ? authors.foreign(it) : pop.stay.has(it) || (it.id.client !== ydoc.clientID && !Y.isDeleted(pop.going, it.id)) || (!takes(it) && authors.foreign(it)));
   const takes = (it: Y.Item) => !!pop && (pop.back.has(it) || (!!pop.again && Y.isDeleted(pop.again, it.id)));
-  // Where the text the popped step wrote ends, from an item's start on.
-  const goingTo = (it: Y.Item) => {
-    const r = pop?.going.clients.get(it.id.client)?.find((d) => d.clock <= it.id.clock && it.id.clock < d.clock + d.len);
-    return r ? r.clock + r.len : Infinity;
+  // Where the text the popped step wrote ends, from an item's start on; `none` for an item it did not write.
+  const goingTo = (it: Y.Item, none = Infinity) => {
+    const r = (pop?.going ?? popping?.insertions)?.clients.get(it.id.client)?.find((d) => d.clock <= it.id.clock && it.id.clock < d.clock + d.len);
+    return r ? r.clock + r.len : none;
   };
   let carried = false;
   let joined = new Set<Y.Item>();
@@ -318,7 +324,7 @@ export function attachYjsUndo(
       if (!deletes(item)) return false;
       for (const p of madeEmptied(item, moves.made)) p.delete(ydoc._transaction!);
       // So does a columns section the step reached only through a join.
-      for (let p = (item.parent as Y.AbstractType<any>)._item; p; p = (p.parent as Y.AbstractType<any>)._item) {
+      for (let p = !pop ? null : (item.parent as Y.AbstractType<any>)._item; p; p = (p.parent as Y.AbstractType<any>)._item) {
         const type = (p.content as Y.ContentType).type;
         if (joined.has(p) && !p.deleted && type instanceof Y.XmlElement && type.nodeName === 'columns' && !holdsForeign(type, (it) => it !== item, leaf)) p.delete(ydoc._transaction!);
       }
@@ -339,7 +345,7 @@ export function attachYjsUndo(
     }
     if (!(item.content instanceof Y.ContentType)) {
       // Yjs merges what one client wrote side by side; only the step's own part goes.
-      const end = goingTo(item);
+      const end = pop ? goingTo(item) : Math.max(authors.end(item), goingTo(item, 0));
       if (end < item.id.clock + item.length) Y.getItemCleanStart(ydoc._transaction!, Y.createID(item.id.client, end));
       if (takes(item)) return true;
       if (authors.foreign(item)) return false;
@@ -397,18 +403,22 @@ export function attachYjsUndo(
     const body = t.changedParentTypes.has(frag as unknown as Y.AbstractType<Y.YEvent<any>>);
     if (!t.local) {
       if (body) lastOwn = false;
+      if (body) touch(t);
       restoreDropped(t);
     } else if (t.origin === um || (!rescuing && t.meta.get('addToHistory') !== false)) {
       if (body) lastOwn = true;
-      if (fresh && pop) notePop(t, pop, popping!, fresh, copies);
+      if (pop) touch(t);
+      if (fresh && popping) notePop(t, pop ? [...movedBack(t.doc.store, pop), ...pop.along] : copies.returned(t.doc.store, popping), popping, fresh, copies);
       else if (body && fresh) copies.add(fresh, linkMoves(t, frag, leaf, null, authors.copied), ydoc.store);
+      if (fresh) made(fresh, !!pop);
       fresh = null;
       return;
     } else if (!rescuing && t.origin !== ySyncPluginKey && t.origin !== REPAIR_ORIGIN) return;
     // Another client's is linked by now (`linkRemote`). A rewrite after this client's own change
     // joins its step; one after another's or after an undo is linked, as steps before that one need it too.
     if (!t.local) return;
-    const own = !rescuing && lastOwn && current && um.undoStack.at(-1) === current;
+    if (rescuing || !lastOwn) touch(t);
+    const own = !rescuing && lastOwn && current && (um.undoStack.at(-1) === current || (um.redoStack.at(-1) === current && !repaired(current)));
     if (own) {
       const runs = linkMoves(t, frag, leaf, null, authors.copied);
       if (runs.length) {
@@ -448,8 +458,9 @@ export function attachYjsUndo(
         carried = false;
         if (!step) return step;
         joined = alignLinks(t, step.insertions, moves);
-        pop = planPop(t, step, copies);
-        placeRestored(t, step, pop);
+        // One nobody else's change reached goes Yjs's way.
+        pop = reached(t, step, authors.foreign) ? planPop(t, step, copies) : null;
+        if (pop) placeRestored(t, step, pop);
         return step;
       };
       try {
