@@ -849,6 +849,44 @@ export async function checkVectorWidth({ page: tab, check }) {
 
 // Where the vector PDF's print page starts a page or keeps blocks together, as the page does:
 // each block by its text, with the break rules it is printed with.
+// An index's rows stand and look on the print page as on the page: their level's direct
+// formatting, its own tab stop, and a right indent that leaves the page number at its stop.
+export async function checkVectorIndex({ page: tab, check }) {
+  const rows = await (async () => {
+    await tab.evaluate(() => {
+      const long = 'One entry whose text is too long for the line it starts on, as its right indent ends that line early';
+      const ed = document.querySelector('.tiptap').editor;
+      const head = (level, text) => ({ type: 'heading', attrs: { level }, content: [{ type: 'text', text }] });
+      ed.commands.setContent({ type: 'doc', content: [
+        { type: 'tableOfContents', attrs: { index: 'toc', maxLevel: 3, levelTabs: [null, 12],
+          entries: [[long, 1], ['Two', 2], ['Three', 3]].map(([text, level]) => ({ text, level, page: 1 })),
+          levelFormats: [{ para: { indentRight: 3, spaceBefore: 6 }, text: { underline: true, color: '#1155cc' } }, null, { para: { indent: 2, spaceAfter: 12 }, text: { fontSizePt: 15 } }] } },
+        head(1, long), head(2, 'Two'), head(3, 'Three')] });
+    });
+    await settle(tab, true);
+    const html = await vectorHtml(tab);
+    return tab.evaluate(async (html) => {
+      const looks = (toc) => { const o = toc.getBoundingClientRect(), z = o.width / toc.offsetWidth; return [...toc.querySelectorAll('.toc-entry')].map((r) => {
+        const c = r.ownerDocument.defaultView.getComputedStyle(r), t = r.querySelector('.toc-text').getBoundingClientRect(), p = r.querySelector('.toc-page').getBoundingClientRect();
+        return { at: [t.left - o.left, t.top - o.top, p.right - o.left, t.right - o.left].map((v) => v / z), edge: toc.offsetWidth, look: [c.color, c.textDecorationLine, c.fontSize].join('|') }; }); };
+      const live = looks(document.querySelector('.tiptap-host .tiptap .toc'));
+      const frame = document.body.appendChild(document.createElement('iframe'));
+      frame.style.cssText = `position:fixed; left:0; top:0; width:${live[0].edge}px; height:1200px; border:0`;
+      frame.contentDocument.open(); frame.contentDocument.write(html); frame.contentDocument.close();
+      await frame.contentDocument.fonts.ready;
+      const print = looks(frame.contentDocument.querySelector('.tiptap .toc'));
+      frame.remove();
+      return { live, print };
+    }, html);
+  })();
+  const { live, print } = rows, near = (a, b) => Math.abs(a - b) < 1.5;
+  check(live.length === 3 && near(live[0].at[2], live[0].edge) && near(live[1].at[2], (12 * 96) / 2.54) && near(live[2].at[2], live[2].edge)
+    && live[0].at[3] < live[0].edge - (3 * 96) / 2.54 + 1.5 && live[0].at[3] > live[0].edge * 0.6,
+    `page numbers end at their level's stop, past a right indent (${JSON.stringify(live.map((r) => r.at))})`);
+  check(live[0].look === 'rgb(17, 85, 204)|underline|' + live[1].look.split('|')[2] && live.every((r, i) => r.look === print[i]?.look && r.at.every((v, k) => near(v, print[i].at[k]))),
+    `the print page draws an index's rows as the page does (${JSON.stringify({ live, print })})`);
+}
+
 export async function checkVectorBreaks({ page: tab, check }) {
   await tab.evaluate(() => {
     const page = { breakBefore: 'page' };

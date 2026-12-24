@@ -769,6 +769,9 @@ export function styleCss(sheet: StyleSheet): string {
     if (align === 'center' || align === 'left') decls.push('--label-rtl: ');
     const attr = `[data-style="${cssString(style.name)}"]`;
     if (resolved.text.hidden) rules.push(...hiddenRules(attr, true));
+    // An index row's lines, which a paragraph's runs draw themselves (runBox.ts).
+    const { underline, strike } = resolved.text;
+    if (underline || strike) rules.push(`.paper .tiptap .toc-entry${attr} {\n  ${textDeclarations({ underline, strike }).join(';\n  ')};\n}`);
     if (!decls.length) continue;
     const selectors = [`.paper .tiptap ${attr}`];
     if (style.outlineLevel) selectors.push(`.paper .tiptap h${style.outlineLevel}:not([data-style])`);

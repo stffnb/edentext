@@ -8,6 +8,7 @@ import { importDocx } from '../../src/lib/import/docx';
 import { importOdt } from '../../src/lib/import/odt';
 import { buildDocx } from '../../src/lib/export/docx';
 import { buildOdt } from '../../src/lib/export/odt';
+import { styleCss } from '../../src/lib/styles/styleSheet';
 import { drawIndexRows, tocAttrsOf } from '../../src/lib/editor/extensions/tableOfContents';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
@@ -74,5 +75,13 @@ describe('direct formatting on index rows', () => {
     expect(one.style.color).not.toBe('');
     expect(two.style.getPropertyValue('--space-before')).toBe('');
     expect(two.style.getPropertyValue('--ind')).toBe('0.5cm');
+    const stops = drawIndexRows(document.createElement('div'), { index: 'toc', tabPosCm: 12, levelTabs: [null, 9, 0] },
+      [1, 2, 3].map((level) => ({ text: 'Row', level, page: 1 })));
+    expect(stops.map((r) => r.style.paddingInlineEnd)).toEqual(['max(0px, 100% - 453.543px)', 'max(0px, 100% - 340.157px)', '']);
+  });
+
+  it('underlines a level whose style says so', () => {
+    const css = styleCss({ paragraph: { 'Contents 1': { name: 'Contents 1', parent: null, para: {}, text: { underline: true } } } } as never);
+    expect(css).toContain('.toc-entry[data-style="Contents 1"] {\n  text-decoration: underline;');
   });
 });

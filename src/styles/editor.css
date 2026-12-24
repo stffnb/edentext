@@ -619,9 +619,13 @@
 .paper .tiptap .toc-entry:hover .toc-text {
   text-decoration: underline;
 }
-/* A right indent narrows the entry's text alone: the page number runs on to its tab stop. */
-.paper .tiptap .toc .toc-entry { margin-inline-end: 0; }
-.paper .tiptap .toc-entry .toc-text { max-width: calc(100% - var(--ind-r, 0px)); }
+/* A right indent narrows the entry's text alone: the page number runs on to its tab stop.
+   Over the row's own declarations as well, where the indent is its direct formatting. */
+.paper .tiptap .toc .toc-entry { margin-inline-end: 0 !important; }
+.paper .tiptap .toc-entry .toc-text {
+  --ind-r: inherit; /* past the reset for what stands inside a block */
+  max-width: calc(100% - var(--ind-r, 0px));
+}
 /* An entry longer than the row wraps and the leader follows its last line, which is
    where `align-items: last baseline` puts it — a word processor never truncates one. */
 .paper .tiptap .toc-text {
@@ -1505,13 +1509,13 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
    lines where LibreOffice does and leaves the flow — so pagination — untouched. A fixed spacing
    or a factor below single (--line-shrink) sets the baseline at 80% of the line instead, as
    LibreOffice does (probed; Word not yet); the font's ascent (--font-asc) is where it sits at single spacing. */
-.paper .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10) {
+.paper .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, .toc-entry) {
   position: relative;
   top: calc((1 - var(--line-shrink)) * (1 - var(--line-factor)) * var(--natural-line) * 0.5em
     + var(--line-shrink) * (var(--natural-line) * 0.5em + 0.3lh - var(--font-asc, 0.775em * var(--natural-line))));
 }
 /* On the line grid a line is centred in its grid lines, and a factor below single is moot. */
-.paper[data-line-grid] .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10):not([data-snap-to-grid='false']):not(:is(.hf-zone, .textbox-node) *) {
+.paper[data-line-grid] .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, .toc-entry):not([data-snap-to-grid='false']):not(:is(.hf-zone, .textbox-node) *) {
   top: calc((1 - max(1, var(--line-factor))) * var(--natural-line) * 0.5em);
 }
 

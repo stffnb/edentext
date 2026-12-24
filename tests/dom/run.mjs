@@ -18,7 +18,7 @@ import { objectsUi, blockSelectUi } from './objectsUi.mjs';
 import { clipboardUi } from './clipboardUi.mjs';
 import { quickPartsUi } from './quickPartsUi.mjs';
 import { sweepValues } from './values.mjs';
-import { checkLineEnds, checkRasterPdf, checkRtfFormulaPicture, checkTextBothSides, checkVectorBreaks, checkVectorDecor, checkVectorFrames, checkVectorNotes, checkVectorNumbers, checkVectorPage, checkVectorWidth, checkVectorZones } from './rasterPdf.mjs';
+import { checkLineEnds, checkRasterPdf, checkRtfFormulaPicture, checkTextBothSides, checkVectorBreaks, checkVectorDecor, checkVectorFrames, checkVectorIndex, checkVectorNotes, checkVectorNumbers, checkVectorPage, checkVectorWidth, checkVectorZones } from './rasterPdf.mjs';
 import { checkColumnFill, checkColumnPageBreak, checkColumnTables, checkSpanAcrossPages } from './columnFill.mjs';
 import { checkCaretReveal, checkScrollAnchor } from './caretReveal.mjs';
 import { fontFeaturesUi } from './fontFeaturesUi.mjs';
@@ -4451,6 +4451,7 @@ try {
     await page.reload({ waitUntil: 'load' });
     await page.waitForSelector('.tiptap');
     await checkVectorPage({ page, check });
+    await checkVectorIndex({ page, check });
     await checkVectorFrames({ page, check });
     await checkTextBothSides({ page, check, mod: MOD });
     await checkLineEnds({ page, check, browser: process.env.BROWSER });

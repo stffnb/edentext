@@ -1366,7 +1366,7 @@ function printTargets(host: HTMLElement): void {
       if (i >= 0) {
         from = i + 1;
         row.setAttribute('href', `#${heads[i].el.id}`);
-        row.style.cssText = 'color:inherit;text-decoration:inherit';
+        row.dataset.plain = ''; // the look is its level's, not a link's
       }
       return row;
     });

@@ -2511,7 +2511,7 @@ export const PageBreaks = Extension.create({
                 // Less the gap the index itself gave a first row that crossed a page.
                 const row = child.querySelector<HTMLElement>('.toc-entry');
                 const head = row
-                  ? (row.getBoundingClientRect().bottom - child.getBoundingClientRect().top) / getScaleFactor() - (parseFloat(row.style.marginTop) || 0)
+                  ? (row.getBoundingClientRect().bottom - child.getBoundingClientRect().top) / getScaleFactor() - (parseFloat(row.style.marginTop) || 0) - (parseFloat(getComputedStyle(row).top) || 0)
                   : undefined;
                 leaves.push({
                   indexHead: head,
