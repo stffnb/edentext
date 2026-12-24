@@ -124,7 +124,7 @@ A chevron at the strip's end drops the band, leaving the strip (`edentext-ribbon
 | `RibbonButton.svelte` | `big` / `small` / `icon`, plus the split button. Hover paints the **icon box**, not the whole button. A big label wraps onto two lines at a 78px cap and its caret rides beside the icon, so a three-word label costs width instead of a third row; a one- or two-word label takes the width it wraps at instead of the cap, and a German compound wider than the cap therefore widens its button rather than painting over the neighbour |
 | `RibbonMenu.svelte` | The dropdown panel; its look is global CSS, since its rows come from a caller's snippet |
 | `Icon.svelte`, `icons.ts` | Path data on a 16-unit canvas. `pinnedStroke(size)` holds the painted stroke at ~1.5px on large glyphs and ~1.1px on small ones, so 14px and 28px icons read as one family |
-| `menu.svelte.ts` | The one open-menu id, `anchored`, `pinPanels`, `clickOutside` |
+| `menu.svelte.ts` | The one open-menu id, `anchored`, `pinPanels`, `clickOutside`; `lendAnchor` for the quick access bar, see `quick-access.md` |
 | `selection.ts` | `saveRange` / `withRange` — a popover steals focus, so the range is replayed before the command |
 | `fontList.svelte.ts` | Recent, web-safe and detected fonts, shared by every font picker |
 | `controls/` | Font family box (Enter takes a name in no list as typed, as the island's does), font size box, style gallery, the sort menu (`SortMenu.svelte`: paragraphs, a list, a table's rows) |

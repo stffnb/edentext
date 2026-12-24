@@ -88,7 +88,7 @@ Read directory-level `CLAUDE.md` files when touching that directory; read archit
 | Styles; style text on runs and a run's offs | `src/lib/styles/CLAUDE.md`, `docs/architecture/styles.md`, `docs/architecture/style-runs.md` |
 | localStorage, margins, themes | `src/lib/storage/CLAUDE.md` |
 | UI languages and catalogs | `src/lib/i18n/CLAUDE.md` |
-| Ribbon, floating island | `docs/architecture/ribbon.md`, `docs/architecture/island.md` |
+| Ribbon, quick access bar, floating island | `docs/architecture/ribbon.md`, `docs/architecture/quick-access.md`, `docs/architecture/island.md` |
 | AI assistant, kill switch, tracked tool edits; dictation | `docs/architecture/ai.md`, `docs/architecture/dictation.md`, `docs/architecture/dictation-local.md` |
 | Pagination, columns; web, draft, outline and focus views | `docs/architecture/pagination.md`, `docs/architecture/layout-consistency.md`, `docs/architecture/views.md` |
 | Images, text boxes, wrap; several frames, Align | `docs/architecture/frames.md`, `docs/architecture/frame-groups.md` |

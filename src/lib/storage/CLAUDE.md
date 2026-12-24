@@ -58,6 +58,7 @@ All keys share the `edentext-` prefix — a namespace, not a description: on Git
 - **Toolbar expanded:** `edentext-toolbar-expanded` — boolean string.
 - **Toolbar category:** `edentext-toolbar-category` — the island's Tools category (`toolbar/island.ts`), Home when unknown.
 - **Chrome:** `edentext-chrome` — `'modern' | 'ribbon'` ('classic' read as the modern island's legacy stored name); absent = ribbon. Read only in a development build (`modernChromeAvailable`); elsewhere always the ribbon.
+- **Quick access bar:** `edentext-quick-access` — JSON `{position, commands}` (`quickAccess.svelte.ts`); absent = off and empty, an unknown id is kept unseen, an embedded editor has its own.
 - **Ribbon collapsed:** `edentext-ribbon-collapsed` — boolean string; absent = expanded.
 - **Formatting marks:** `edentext-formatting-marks` — boolean string.
 - **Ruler:** `edentext-ruler` — boolean string; absent = on, off at ≤600px width. An embedding host's `ruler` overrides it unstored.
