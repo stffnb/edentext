@@ -15,7 +15,7 @@ import { attachYjsUndo } from '../../src/lib/editor/undoYjs';
 import { numberFormatAt, setNumberFormat } from '../../src/lib/editor/numberingValue';
 import { rtfDocument } from '../../src/lib/export/rtf';
 import { importRtf } from '../../src/lib/import/rtf';
-import { htmlDocument, markdown, plainText, type HtmlLook } from '../../src/lib/export/textExport';
+import { htmlDocument, markdown, plainText, textFile, type HtmlLook } from '../../src/lib/export/textExport';
 import { textFileContent } from '../../src/lib/import/textFormats';
 import { listStart, readStoredLists, storedListJson, type OrderedListType } from '../../src/lib/utils/orderedListTypes';
 import { buildDocx } from '../../src/lib/export/docx';
@@ -23,6 +23,7 @@ import { buildOdt } from '../../src/lib/export/odt';
 import { importDocx } from '../../src/lib/import/docx';
 import { importOdt } from '../../src/lib/import/odt';
 import { builtinStyleSheet } from '../../src/lib/styles/styleSheet';
+import { decimalOutline } from '../../src/lib/styles/outlineNumbering';
 import { BulletList } from '../../src/lib/editor/extensions/bulletList';
 import { Indent } from '../../src/lib/editor/extensions/indent';
 import {
@@ -184,6 +185,19 @@ describe('a list\'s own start beside its style\'s', () => {
     expect(markdown(labels.content, named)).toContain('- Article a\n  1. b\n     - Item c\n');
     const back = importRtf(utf8(rtfDocument(labels, page, { title: 'T' }, named)));
     expect(plainText(schema.nodeFromJSON(back.content).content, named).trimEnd().split('\n').join('|')).toBe(shownLabels);
+  });
+  it('gives RTF and text each sub-list its own label and start, and headings their number', () => {
+    const p = (t: string) => ({ type: 'paragraph', content: [{ type: 'text', text: t }] });
+    const li = (...content: object[]) => ({ type: 'listItem', content });
+    const ol = (attrs: Record<string, unknown>, ...content: object[]) => ({ type: 'orderedList', attrs, content });
+    const h = (t: string, level: number) => ({ type: 'heading', attrs: { level }, content: [{ type: 'text', text: t }] });
+    const node = schema.nodeFromJSON({ type: 'doc', content: [h('A', 1), h('B', 2), h('C', 1),
+      ol({ listStyleType: 'multilevel' }, li(p('a'), ol({}, li(p('b')))), li(p('c'), ol({ start: 5 }, li(p('d')), li(p('e')))), li(p('f'), ol({ listStyleType: 'upper-roman', numPrefix: '(', numSuffix: ')' }, li(p('g')))), li(p('h'))), p('x')] });
+    const own = { ...builtinStyleSheet(), outline: decimalOutline() };
+    const want = '1 A|1.1 B|2 C|1.\ta|\t1.1.\tb|2.\tc|\t2.5.\td|\t2.6.\te|3.\tf|\t(I)\tg|4.\th|x';
+    const back = importRtf(utf8(rtfDocument(node, page, { title: 'T' }, own)));
+    expect(textFile(node.content, own).trimEnd().split('\n').join('|')).toBe(want);
+    expect(textFile(schema.nodeFromJSON(back.content).content, back.styles).trimEnd().split('\n').join('|')).toBe(want);
   });
   it('counts a chain on past paragraphs and keeps its label text, in every format', async () => {
     const p = (t: string) => ({ type: 'paragraph', content: [{ type: 'text', text: t }] });

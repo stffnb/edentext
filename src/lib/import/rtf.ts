@@ -129,7 +129,8 @@ interface Group {
 
 interface ListLevel { legal?: boolean; nfc: number; start: number; text: number[]; font: number; follow: number; li: number; fi: number }
 interface ListRef {
-  key: string; level: number; bullet: boolean; fmt: string; start: number; prefix: string; suffix: string; char: string | null;
+  // The list as its `\\ls` states it, and the `\\listid` under that.
+  key: string; base?: number; level: number; bullet: boolean; fmt: string; start: number; prefix: string; suffix: string; char: string | null;
   // The levels the label shows (`numChain`), what follows it (0 tab, 1 space, 2 nothing) and its indents.
   shown?: string; follow?: number; li?: number; fi?: number;
   // The label of a level without a number; `shown` counts in digits.
@@ -168,7 +169,8 @@ class Reader {
   private shapeWrap: Record<string, unknown> | null = null;
   styles = new Map<number, { name: string; chars: Chars; para: Para; basedOn: number | null }>();
   private lists = new Map<number, ListLevel[]>();
-  private overrides = new Map<number, number>();
+  private overrides = new Map<number, { list: number; levels: (Partial<ListLevel> | undefined)[] }>();
+  private overrideLevels: (Partial<ListLevel> | undefined)[] = [];
   private rowDefs: CellDef[] = [];
   private rowHeader = false;
   private cellDef: Omit<CellDef, 'right'> = { vmerge: null, hmerge: null, bg: 0, valign: null };
@@ -355,7 +357,8 @@ class Reader {
     if (g.dest === 'listtable') { this.listWord(name, n); }
     if (g.dest === 'listoverride') {
       if (name === 'listid') this.overrideList = n;
-      else if (name === 'ls') this.overrides.set(n, this.overrideList);
+      else if (name === 'ls') this.overrides.set(n, { list: this.overrideList, levels: this.overrideLevels });
+      else if (this.level) this.listWord(name, n);
       return;
     }
     if (g.dest === 'fonttbl') {
@@ -725,6 +728,11 @@ class Reader {
         return true;
       }
       case 'listlevel':
+        if (g.dest === 'listoverride' && this.overrideLevels.length) {
+          this.level = { nfc: 0, start: 1, text: [], font: -1, follow: 0, li: 0, fi: 0 };
+          this.overrideLevels[this.overrideLevels.length - 1] = this.level;
+          return true;
+        }
         if (g.dest !== 'listtable' || !this.listLevels) break;
         this.level = { nfc: 0, start: 1, text: [], font: -1, follow: 0, li: 0, fi: 0 };
         this.listLevels.push(this.level);
@@ -734,7 +742,20 @@ class Reader {
         this.levelText = this.level.text;
         this.open('leveltext');
         return true;
-      case 'listoverride': return g.dest === 'listoverride';
+      case 'listoverride':
+        if (g.dest !== 'listoverride') return false;
+        this.overrideLevels = [];
+        this.level = null;
+        return true;
+      case 'lfolevel': {
+        if (g.dest !== 'listoverride') break;
+        // A start alone stands beside the list's own format.
+        const start: Partial<ListLevel> = {};
+        this.level = start as ListLevel;
+        this.overrideLevels.push(start);
+        g.close = () => { this.level = null; };
+        return true;
+      }
     }
     if (g.dest === 'stylesheet' && parent === 'stylesheet') {
       // A character, section or table style: the model reads paragraph styles only.
@@ -1090,9 +1111,10 @@ class Reader {
 
   private listOf(p: Para): ListRef | undefined {
     if (p.ls) {
-      const levels = this.lists.get(this.overrides.get(p.ls) ?? -1);
+      const over = this.overrides.get(p.ls);
+      const levels = this.lists.get(over?.list ?? -1)?.map((l, i) => ({ ...l, ...over!.levels[i] }));
       const ref = levels && this.levelRef(`ls${p.ls}`, levels, Math.min(p.ilvl, levels.length - 1, 8));
-      if (ref) return ref;
+      if (ref) return { ...ref, base: over!.list };
     }
     if (p.pn) {
       const pn = p.pn;
@@ -1208,7 +1230,9 @@ function groupLists(entries: Entry[], ends: Map<string, number>): Json[] {
     const items: { node: Json; list: ListRef }[] = [];
     while (j < entries.length) {
       const x = entries[j];
-      if ('table' in x || !x.list || x.list.key !== key) break;
+      if ('table' in x || !x.list) break;
+      // A sub-list may stand in another override of the list.
+      if (x.list.key !== key && !(x.list.level && x.list.base != null && x.list.base === e.list.base)) break;
       items.push({ node: x.node, list: x.list });
       j++;
     }
@@ -1277,6 +1301,7 @@ function buildList(items: { node: Json; list: ListRef }[], pos: { k: number }, l
   let count = 0;
   while (pos.k < items.length && items[pos.k].list.level >= level) {
     const it = items[pos.k];
+    if (level && it.list.level === level && it.list.key !== at.key) break;
     if (it.list.level === level) {
       const node = it.node.type === 'heading' ? { ...it.node, type: 'paragraph', attrs: undefined } : it.node;
       listItems.push({ type: 'listItem', content: [node] });

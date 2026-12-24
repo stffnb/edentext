@@ -6,6 +6,8 @@
 
 import { sameColumnsAttrs } from '../editor/extensions/columns';
 import { isLabelless, listStarts } from '../editor/extensions/listStyle';
+import { Transform } from '@tiptap/pm/transform';
+import { headingNumbers } from '../editor/extensions/outline';
 import { DOMSerializer, Fragment, type Mark, type Node as PMNode } from '@tiptap/pm/model';
 import { defaultBulletChar } from '../utils/bulletListTypes';
 import { chainNumFormat, chainParts, childCycle, effectiveOrderedDefAt, formatOrdinal, listStart, NO_NUMBER, ROOT_ORDERED_CYCLE, type OrderedCycle } from '../utils/orderedListTypes';
@@ -181,7 +183,20 @@ export function joinedColumns(doc: PMNode): PMNode {
 }
 
 /** The document as a text file: its lines, each ended, so a last empty paragraph stays. */
-export const textFile = (content: Fragment, sheet?: StyleSheet): string => `${plainText(content, sheet)}\n`;
+export const textFile = (content: Fragment, sheet?: StyleSheet): string => `${plainText(numberedHeadings(content, sheet), sheet)}\n`;
+
+/** The blocks with each chapter number written before its heading's text. */
+function numberedHeadings(content: Fragment, sheet?: StyleSheet): Fragment {
+  const type = content.firstChild?.type.schema.topNodeType;
+  if (!type?.validContent(content)) return content;
+  const doc = type.create(null, content);
+  const tr = new Transform(doc);
+  for (const [pos, { label, bullet }] of [...headingNumbers(doc, sheet?.outline)].reverse()) {
+    const text = (bullet ?? label).trimEnd();
+    if (text) tr.insert(pos + 1, doc.type.schema.text(`${text} `));
+  }
+  return tr.doc.content;
+}
 
 /** The plain text of blocks, as both word processors save it: a line per paragraph, a list
  *  item led by its marker and a tab, a table row's cells joined by tabs. */
