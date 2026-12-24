@@ -1486,7 +1486,7 @@ function inlineToRuns(content: TiptapNode[] = [], force: TextProps = {}, rtl = e
       const code = node.attrs?.format === 'docx' ? String(node.attrs?.code ?? '') : '';
       if (code && !text) out.push(...markerFieldRuns(code));
       else if (code) out.push(...styledField(lockInstr(code, node.attrs?.locked), text, node.marks, force));
-      else if (text) out.push(new TextRun({ text, ...runPropsFromMarks(node.marks, force) }));
+      else if (text || controlMark(node)) out.push(new TextRun({ text, ...runPropsFromMarks(node.marks, force) }));
     } else if (node.type === 'ruby') {
       // The reading over its base text; applyRubyDocx swaps this run for <w:ruby>.
       docRubies.push({ base: String(node.attrs?.base ?? ''), text: String(node.attrs?.text ?? '') });

@@ -358,12 +358,21 @@ function unwrapControls(doc: Document): void {
     if (inline && (sdtIsPlaceholder(sdt) || sdtControl(sdt))) continue;
     const ref = `${sdtRef(sdt)} #${docSdts.push(fc(sdt, 'sdtPr')) - 1}`.trim();
     if (!inline && !zoneOrCell(sdt) && sdtIsToc(sdt)) { sdt.setAttributeNS(IMPORT_NS, 'sdt', ref); continue; }
+    if (inline && content) holdEmptyControl(content);
     const kids = Array.from(content?.children ?? []);
     const runs = inline ? kids.flatMap((k) => list(k.getElementsByTagNameNS(W, 'r'))).filter((run) => !boxWithin(run, content!)) : [];
     for (const el of [...kids, ...runs]) el.setAttributeNS(IMPORT_NS, 'sdt', ref);
     for (const k of kids) parent.insertBefore(k, sdt);
     parent.removeChild(sdt);
   }
+}
+// A control in a line with nothing to show gets a run saying so, which becomes an empty field:
+// a node of no width that the control can stand on.
+function holdEmptyControl(content: Element): void {
+  const all = list(content.getElementsByTagName('*'));
+  if (content.textContent || all.some((e) => !['r', 't', 'rPr'].includes(e.localName) && e.closest('rPr') === null)) return;
+  const run = all.find((e) => e.localName === 'r') ?? content.appendChild(content.ownerDocument.createElementNS(W, 'w:r'));
+  run.appendChild(content.ownerDocument.createElementNS(W, 'w:emptyControl'));
 }
 // Where no index can stand: its rows are paragraphs there.
 function zoneOrCell(el: Element): boolean {
@@ -3555,6 +3564,7 @@ function convertInline(p: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockD
           break;
         }
         case 'cr': out.push(hardBreakNode(marks)); break;
+        case 'emptyControl': if (!skipResult()) out.push({ ...foreignFieldNode('', '', marks), ...(marks.length ? { marks } : {}) }); break; // holdEmptyControl
         case 'drawing': drawn(child, convertDrawing); break;
         case 'pict': drawn(child, convertPict); break;
         case 'object': drawn(child, convertObject); break;

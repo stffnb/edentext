@@ -224,4 +224,17 @@ describe('DOCX content controls', () => {
     const files = unzipSync(await buildOdt(open(FILE).editor.getJSON() as never) as Uint8Array);
     expect(strFromU8(files['content.xml'])).not.toMatch(/sdt|c3|storeItem/i);
   });
+
+  it('of a line stay without anything in them, in the text, a cell and a box', async () => {
+    const line = (n: number) => `<w:p><w:r><w:t>a</w:t></w:r>${sdt(n, '<w:text/>', '')}<w:r><w:t>b</w:t></w:r>${sdt(n + 1, '', '<w:r><w:rPr><w:b/></w:rPr><w:t/></w:r>')}</w:p>`;
+    const box = `<w:p><w:r><w:pict xmlns:v="urn:schemas-microsoft-com:vml"><v:shape style="width:300pt;height:100pt"><v:textbox><w:txbxContent>${line(5)}</w:txbxContent></v:textbox></v:shape></w:pict></w:r></w:p>`;
+    const file = docxOf(`${line(1)}<w:p>${sdt(7, '<w:text/>', '')}</w:p><w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid><w:tr>${cell(line(3))}</w:tr></w:tbl>${box}`);
+    const expected = ['1:p:', '2:p:', '7:p:', '3:p:', '4:p:', '5:p:', '6:p:'];
+    const first = await save(open(file));
+    expect([...new Set(controls(first))]).toEqual(expected);
+    if (hasXmllint) expect(validateDocx(unzipSync(first)).join('\n')).toBe('');
+    const again = open(first);
+    expect([...new Set(controls(await save(again)))]).toEqual(expected);
+    expect(again.editor.state.doc.firstChild!.textContent).toBe('ab');
+  });
 });
