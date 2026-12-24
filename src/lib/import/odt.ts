@@ -39,7 +39,7 @@ import {
   TABLE_REGIONS, builtinTableStyles, parseTableLook, resolveTableCell, tableLookAttr,
   type TableLook, type TableRegion,
 } from '../styles/tableStyles';
-import { chainFormatFrom, chainLevels, chainOf, chainOfFormat, chainTopAttrs, ownChain, knownNumFormat, listStart, NO_NUMBER, numberingLook, numAffixAttrs, odfFixedLabel, odfNumFormatOf, orderedTypeFromFormat, orderedTypeAttrAt, childCycle, ROOT_ORDERED_CYCLE, type OrderedCycle, type OrderedListType } from '../utils/orderedListTypes';
+import { chainFormatFrom, chainLevels, chainOf, chainOfFormat, chainTopAttrs, ownChain, knownNumFormat, listStart, EMPTY_LABEL, NO_NUMBER, numberingLook, numAffixAttrs, odfFixedLabel, odfNumFormatOf, orderedTypeFromFormat, orderedTypeAttrAt, childCycle, ROOT_ORDERED_CYCLE, type OrderedCycle, type OrderedListType } from '../utils/orderedListTypes';
 import { bulletCharAttr, bulletCharFromOdf } from '../utils/bulletListTypes';
 import { pictureBulletAttr, type PictureBullet } from '../utils/pictureBullet';
 import { docxPicture, matchFormat, toDateValue, type Token } from '../utils/dateTime';
@@ -1630,6 +1630,7 @@ export function importOdt(bytes: Uint8Array, convertedImages: ConvertedImages = 
 
   const contentDoc = parseXml(strFromU8(contentBytes));
   const stylesDoc = files['styles.xml'] ? parseXml(strFromU8(files['styles.xml'])) : null;
+  for (const d of [contentDoc, stylesDoc]) emptyLabels(d);
   const resolver = new StyleResolver(contentDoc, stylesDoc);
   resolver.gutterAtTop = /GutterAtTop"[^>]*>true</.test(files['settings.xml'] ? strFromU8(files['settings.xml']) : '');
   resolver.tabsFromIndent = odfTabsFromIndent(files);
@@ -2132,6 +2133,13 @@ function odfPhysicalEdges(files: Record<string, Uint8Array>): boolean {
   if (gen === GENERATOR || /^OpenOffice/.test(gen)) return true;
   const lo = /^LibreOffice(?:Dev)?\/(\d+)\.(\d+)/.exec(gen);
   return !!lo && (Number(lo[1]) < 26 || (Number(lo[1]) === 26 && Number(lo[2]) < 2));
+}
+
+// The space of no width an empty label is written with (levelLabelAttrs) is no part of it.
+function emptyLabels(doc: Document | null): void {
+  for (const def of doc?.getElementsByTagNameNS(NS.text, 'list-level-style-number') ?? []) {
+    for (const a of [...def.attributes]) if (a.value === EMPTY_LABEL) a.value = '';
+  }
 }
 
 function parseXml(xml: string): Document {

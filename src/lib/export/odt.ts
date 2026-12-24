@@ -68,7 +68,7 @@ import { levelCentred, levelTabsCm } from '../utils/docxLevel';
 import { normalizeLeader, parseTabStops } from '../editor/extensions/tabStops';
 import { normalizeDropCap } from '../editor/extensions/dropCap';
 import { charStyleProps, listMarkerFormat, styleLevelMarker, type MarkerFormat } from '../editor/extensions/listMarker';
-import { cellListsBefore, chainLevels, chainNumFormat, chainOf, defaultOrderedTypeAt, NO_NUMBER, ownChain, orderedTypeDef, effectiveOrderedDef, odfNumFormatAttrs, effectiveOrderedDefAt, childCycle, formatOrdinal, ROOT_ORDERED_CYCLE, type OrderedCycle } from '../utils/orderedListTypes';
+import { cellListsBefore, chainLevels, chainNumFormat, chainOf, defaultOrderedTypeAt, EMPTY_LABEL, NO_NUMBER, ownChain, orderedTypeDef, effectiveOrderedDef, odfNumFormatAttrs, effectiveOrderedDefAt, childCycle, formatOrdinal, ROOT_ORDERED_CYCLE, type OrderedCycle } from '../utils/orderedListTypes';
 import { indexSeqCategory, odfSeqName, seqCategoryOf, sequenceFieldText, stampSeqNames, type SeqCategory } from '../editor/extensions/caption';
 import { controlText, showsPlaceholder, isLegacyField, EMPTY_FORM_TEXT, type ContentControlAttrs } from '../editor/extensions/contentControl';
 import { isCrossRefFormat, isCrossRefKind, type CrossRefFormat, type CrossRefKind } from '../editor/extensions/crossReference';
@@ -3696,6 +3696,7 @@ const odfBullet = (char: string): string => escapeXml(char.replace(/\ufe0f/g, ''
 // LibreOffice reads from a list format without a number.
 const levelLabelAttrs = (f: OrderedFmt, chained: boolean): string => {
   const counts = !f.numFormat && chained;
+  if (!f.numFormat && !f.numPrefix && !f.numSuffix) f = { ...f, numSuffix: EMPTY_LABEL };
   return `${odfNumFormatAttrs(counts ? f.counts ?? '1' : f.numFormat)}${f.numPrefix ? ` style:num-prefix="${escapeXml(f.numPrefix)}"` : ''} style:num-suffix="${escapeXml(f.numSuffix)}"`
     + (counts ? ` loext:num-list-format="${escapeXml((f.numPrefix ?? '') + f.numSuffix)}"` : '');
 };
@@ -4230,7 +4231,7 @@ function rewriteListLevels(body: string, levels: ListLevelProps[]): string {
   const bump = (cm: number) => (_m: string, attr: string, v: string) =>
     `${attr}="${(parseFloat(v) + cm).toFixed(3)}cm"`;
   // The defaults hang a label out by its depth, which suits their own margins only: over a
-  // moved level it would stand at the page margin, whatever the depth.
+  // moved level it would stand at the page margin, whatever the depth; an aligned one ends there.
   const moved = levels.some((l) => l?.indent);
   // The editor nests the levels, so a level's margin grows by every indent above it too.
   return body.replace(/<text:list-level-style-[a-z]+[\s\S]*?(?=<text:list-level-style-|$)/g, (lvl) => {
@@ -4245,7 +4246,7 @@ function rewriteListLevels(body: string, levels: ListLevelProps[]): string {
     let out = own?.align
       ? shifted.replace('<style:list-level-properties ', `<style:list-level-properties fo:text-align="${own.align}" `)
       : shifted;
-    const hang = own?.hanging ?? (moved ? 0.635 : null);
+    const hang = own?.hanging ?? (moved || own?.align ? 0.635 : null);
     if (hang != null) out = out.replace(/fo:text-indent="[^"]*"/, `fo:text-indent="${-hang}cm"`);
     if (own?.suffix) out = out.replace(/text:label-followed-by="[^"]*"/, `text:label-followed-by="${own.suffix}"`);
     if (own?.tab != null) out = out.replace(/text:list-tab-stop-position="[^"]*"/, `text:list-tab-stop-position="${own.tab}cm"`);

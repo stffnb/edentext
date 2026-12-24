@@ -178,7 +178,17 @@ it.each([['', null], ['<w:suff w:val="nothing"/>', 'nothing']])('an empty bullet
   const suffix = (d: unknown) => (d as N).content![0].attrs?.markerSuffix ?? null;
   expect(suffix(doc)).toBe(want);
   expect(suffix(importDocx(await buildDocx(doc as never)).content)).toBe(want);
-  expect(suffix(importOdt(await buildOdt(doc as never)).content)).toBe(want);
+  // LibreOffice drops the tab behind a label with no character; the one that fills it is not read.
+  const odt = await buildOdt(doc as never), back = importOdt(odt).content;
+  expect(strFromU8(unzipSync(odt)['content.xml'])).toMatch(/text:level="1"[^>]* style:num-suffix="\u200b"/);
+  expect([suffix(back), JSON.stringify(back).includes('\u200b')]).toEqual([want, false]);
+});
+
+// A nested label set to the right ends where the page draws it, not out by its depth.
+it('an aligned label of a sub-list keeps the default hang in ODT', async () => {
+  const list = (attrs: N, ...more: N[]) => ({ type: 'orderedList', attrs, content: [{ type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'x' }] }, ...more] }] });
+  const doc = { type: 'doc', content: [list({}, list({ markerAlign: 'right' }))] };
+  expect(strFromU8(unzipSync(await buildOdt(doc as never))['content.xml'])).toMatch(/text:level="2"[^>]*>\s*<[^>]*fo:text-align="end"[^>]*>\s*<[^>]*fo:text-indent="-0.635cm"/);
 });
 
 // A number's own text around it ("(1)", "§ 1"): Word's lvlText, ODF's num-prefix/-suffix.
