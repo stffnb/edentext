@@ -15,7 +15,11 @@ import { revisions } from '../../src/lib/editor/extensions/trackChanges';
 let editor: Editor;
 afterEach(() => { setRecordChanges(false); editor?.destroy(); });
 
-const open = (html: string) => (editor = new Editor({ element: document.createElement('div'), extensions, content: html }));
+// A test that opens several closes each: an editor left open checks spelling after the DOM is gone.
+const open = (html: string) => {
+  editor?.destroy();
+  return (editor = new Editor({ element: document.createElement('div'), extensions, content: html }));
+};
 
 // The caret into the text `text`, at its first character.
 function caretAt(text: string) {
