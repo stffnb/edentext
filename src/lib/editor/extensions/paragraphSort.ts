@@ -97,9 +97,15 @@ function blocks(doc: PMNode, start: number, units: PMNode[]): Blocks | null {
 function looseMarks(doc: PMNode, texts: number[]): Map<number, RevMark | null> | null {
   const out = new Map<number, RevMark | null>();
   const markOf = (pos: number) => (out.has(pos) ? out.get(pos)! : (doc.nodeAt(pos)!.attrs.revMark as RevMark | null)) ?? {};
-  const before = blockBefore(doc, texts[0]);
-  for (const pos of before === null ? texts : [before, ...texts]) {
-    for (const kind of ['insertion', 'deletion'] as const) {
+  const kinds = ['insertion', 'deletion'] as const;
+  // The change reaching into the first block may start several paragraphs before it.
+  const reached = [...texts];
+  for (let at = blockBefore(doc, texts[0]); at !== null; at = blockBefore(doc, at)) {
+    if (!kinds.some((k) => markOf(at!)[k])) break;
+    reached.unshift(at);
+  }
+  for (const pos of reached) {
+    for (const kind of kinds) {
       const attrs = markOf(pos)[kind];
       if (!attrs || goesWhole(doc.nodeAt(pos)!, kind)) continue;
       for (let at = pos; ;) {
