@@ -111,6 +111,25 @@ it('places a frame from the bottom margin, and keeps a cell\'s frame in its cell
   expect([await flows(at({})), await flows(inCell(at({}))), await flows(inCell(at({ wrapFromPage: false })))]).toEqual([false, true, false]);
 });
 
+// A box its text decides the height of has none of its own once read: the place its file worked
+// out for the written height still counts as that alignment, which every save says again.
+it('keeps a growing box at the bottom of the page through both formats', async () => {
+  const lines = Array.from({ length: 6 }, () => ({ type: 'paragraph', content: [{ type: 'text', text: 'Line' }] }));
+  const files = unzipSync(await buildDocx({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'textBox', attrs: { width: 300, wrap: 'through', wrapOffset: 0, wrapOffsetY: 5, wrapFromPage: true }, content: lines }] }] }));
+  files['word/document.xml'] = strToU8(strFromU8(files['word/document.xml'])
+    .replace(/(<wp:positionV relativeFrom="page">)<wp:posOffset>-?\d+<\/wp:posOffset>/, '$1<wp:align>bottom</wp:align>'));
+  const read = importDocx(zipSync(files)).content as N, xml = async (d: N) => strFromU8(unzipSync(await buildDocx(d))['word/document.xml']);
+  expect(find(read, 'textBox').attrs.height ?? null).toBeNull();
+  expect(await xml(read)).toMatch(/<wp:positionV relativeFrom="page"><wp:align>bottom/);
+  const odt = unzipSync(await buildOdt(read));
+  expect(strFromU8(odt['content.xml'])).toMatch(/style:vertical-pos="bottom" style:vertical-rel="page"/);
+  // LibreOffice writes such a frame its least height only.
+  odt['content.xml'] = strToU8(strFromU8(odt['content.xml']).replace(/(<draw:frame[^>]*?) svg:height="[^"]*"/, '$1').replace(/fo:min-height="[^"]*"/, 'fo:min-height="2cm"'));
+  const back = importOdt(zipSync(odt)).content as N;
+  expect(find(back, 'textBox').attrs.wrapOffsetY).toBeCloseTo(27.7, 1);
+  expect(await xml(back)).toMatch(/<wp:positionV relativeFrom="page"><wp:align>bottom/);
+});
+
 // LibreOffice lays a floating frame that only states fo:min-width at the width its anchor
 // leaves it; as a character it stays at its minimum.
 describe('a text box that grows with its text', () => {

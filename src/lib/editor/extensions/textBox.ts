@@ -15,7 +15,7 @@ import type { EditorState } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { EditorView } from '@tiptap/pm/view';
 import { placeFrameSoon, placeInColumn, placeTogether, freeDragX } from './pageBreaks';
-import { frameAlignAttr, fromSheet } from '../../utils/frameAlign';
+import { frameAlignAttr, fromSheet, liftPx } from '../../utils/frameAlign';
 import { posAtPoint } from './overlay';
 import { HANDLES, MIN_SIZE_PX, asWrapSide, type WrapSide, inlineMargin, clamp, parsePx, frameMargins, parseWrapGap, wrapGapText, BOX_WRAP_GAP, type WrapGap, unstackFloat, pageContentHeightPx, sinkFrame, wrapGap, applyRunThrough, runInZone, setAcross, clearPagePlace, startFreeMove, startGroupMove, freeMoveTr, dragCopies, droppedFrameAttrs, takeFocus, pickFrame, frameOffsets, withKeptPictures, type WrapMode } from './image';
 import { IDB_SRC, awaitImage, mapSrcs, shownSrc } from '../../storage/imageStore';
@@ -910,6 +910,8 @@ class TextBoxView {
   private lineEnds: HTMLElement[] = [];
   // A line's geometry while one of its ends is dragged, over the node's own attrs.
   private preview: Partial<TextBoxAttrs> | null = null;
+  // The height (px) the box was last seen at, but for one being dragged.
+  private shown = 0;
   // Half the height a turn adds to the wrapper, which a file's wrapOffsetY leaves out.
   private turn = 0;
   // Last text-area inset applied; guards the ResizeObserver feedback loop.
@@ -972,8 +974,14 @@ class TextBoxView {
     this.applyAll();
   }
 
+  private lift(): number { return this.shown ? Math.round(liftPx(this.node.attrs, this.shown) * 2540 / 96) / 1000 : 0; }
+
+  // With the offset the box stands at: one aligned at the bottom or the middle has it moved up
+  // by its share of what its text outgrew the file's height (liftPx).
   private attrs(): TextBoxAttrs {
-    return (this.preview ? { ...this.node.attrs, ...this.preview } : this.node.attrs) as TextBoxAttrs;
+    const a = this.node.attrs, up = this.lift();
+    const own = up ? { ...a, wrapOffsetY: a.wrapOffsetY - up } : a;
+    return (this.preview ? { ...own, ...this.preview } : own) as TextBoxAttrs;
   }
 
   // The frame's offsets, carrying a running free drag (see ImageView).
@@ -1387,6 +1395,7 @@ class TextBoxView {
     // Mirrors renderHTML's data-wrap, so one selector reaches a floating frame in the
     // live view and in generated static HTML alike (as on an image).
     if (a.wrap === 'inline') delete d.dataset.wrap; else d.dataset.wrap = a.wrap;
+    if (this.lift()) d.dataset.lift = String(this.lift()); else delete d.dataset.lift;
     d.style.float = '';
     d.style.clear = '';
     d.style.position = '';
@@ -1522,7 +1531,7 @@ class TextBoxView {
       if (free) {
         this.dragX = freeDragX(view, this.dom, this.attrs().wrapOffset);
         const copy = dragCopies(e);
-        startFreeMove(e, this.dom, { ...this.node.attrs, wrapOffset: this.dragX }, by => { this.dragBy = by; this.applyWrap(); },
+        startFreeMove(e, this.dom, { ...this.attrs(), wrapOffset: this.dragX }, by => { this.dragBy = by; this.applyWrap(); },
           offsets => {
             const at = this.getPos();
             if (offsets && typeof at === 'number') this.editor.view.dispatch(freeMoveTr(this.editor.state, at, offsets, copy));
@@ -1621,7 +1630,7 @@ class TextBoxView {
       win.removeEventListener('mouseup', finish);
       this.badge.style.display = 'none';
       this.resizing = false;
-      if (moved) this.commit({ width: lastW, height: lastH });
+      if (moved) this.commit({ width: lastW, height: lastH, ...(this.lift() ? { wrapOffsetY: this.attrs().wrapOffsetY } : {}) });
     };
     win.addEventListener('mousemove', move);
     win.addEventListener('mouseup', finish);
@@ -1775,6 +1784,7 @@ class TextBoxView {
   // What the shared observer reports, so nothing here reads the rotor back: one
   // frame's write between two reads is a forced layout per frame in the document.
   refit(size: Size): void {
+    if (!this.resizing && size.h) this.shown = size.h;
     if (this.warpSvg) this.drawWarp(size);
     if (size.w && size.h) this.rotor.style.borderRadius = shapeRadius(this.attrs().shapeKind, size.w, size.h);
     this.resolvePreset(size);

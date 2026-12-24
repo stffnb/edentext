@@ -80,7 +80,7 @@ import { asTextWarp } from '../utils/textWarp';
 import { deobfuscateOdttf, type EmbeddedFont } from '../fonts/embeddedFonts';
 import { cellPaddingAttr, DEFAULT_CELL_PADDING, type CellPadding } from '../editor/extensions/tableCellPadding';
 import { fromWriterFormula } from '../utils/tableFormula';
-import { keepAlign, keepPageX, type AlignWord } from '../utils/frameAlign';
+import { dropHeight, keepAlign, keepPageX, type AlignWord } from '../utils/frameAlign';
 import { ANCHOR_FLAGS, DrawingCollector, keyDrawings, type DrawingPart } from '../utils/docxDrawing';
 import { cellRawKeys, keyTableRaw, movedFrameRaw, readTableRaw, rowRawKeys, tableRawKeys, type TableRawEl } from '../utils/docxTableRaw';
 import { cellFormatFromCode, type CellFormat } from '../utils/cellFormat';
@@ -5220,7 +5220,7 @@ function presetOf(prstGeom: Element, prst: string, xfrm: Element | null): Drawin
 // one and any other outline keep the extent as their least height.
 function dropFittedHeight(attrs: Record<string, unknown>, blocks: Node[]): void {
   if (attrs.fixedHeight || attrs.shapeKind || attrs.shapePath || attrs.rotation || attrs.textVertical || attrs.textWarp || holdsNoText(blocks)) return;
-  delete attrs.height;
+  dropHeight(attrs);
 }
 
 // A DrawingML <wps:wsp> (text box, preset shape or freeform) → a textBox node. A preset

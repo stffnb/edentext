@@ -3,7 +3,7 @@
 import { strFromU8 } from 'fflate';
 import { MAX_COLUMN_COUNT } from '../editor/extensions/columns';
 import { firstGapCm } from '../utils/columnWidths';
-import { keepAlign, keepPageX, odfWord } from '../utils/frameAlign';
+import { dropHeight, keepAlign, keepPageX, odfWord } from '../utils/frameAlign';
 import { headerRowAttr } from '../utils/headerRows';
 import { linkOfOdfHref, withLink } from '../utils/linkedSections';
 import { FLOW_SECTION_NAME, firstBlockJson } from '../utils/sectionOpener';
@@ -410,6 +410,10 @@ function holdsOnlyTable(frame: Element): boolean {
   return box?.children.length === 1 && box.children[0].namespaceURI === NS.table;
 }
 
+// The height a frame's place is counted with; a growing one may give its text box's least only.
+const frameHeightCm = (frame: Element): number | null => lengthToCm(frame.getAttributeNS(NS.svg, 'height'))
+  ?? lengthToCm(Array.from(frame.children).find((c) => c.localName === 'text-box')?.getAttributeNS(NS.fo, 'min-height') ?? null);
+
 // A box is a block of its own, so a figure frame's centring — which its as-char anchor
 // would otherwise give it — rides the box. Never at a side float (horizontal-pos is the
 // float's side there); the image band-pairing left/right mapping is not a box's either.
@@ -555,7 +559,7 @@ function applyFrameRotationAndWrap(el: Element, attrs: Record<string, unknown>, 
   const vpos = gp['style:vertical-pos'];
   // Centred or set to the bottom of the page or its body: the top that puts it there.
   const room = heights && (fromPage ? heights.pageHeightCm : heights.textHeightCm)
-    - (lengthToCm(el.getAttributeNS(NS.svg, 'height')) ?? 0);
+    - (frameHeightCm(el) ?? 0);
   // A floating table's height is its text's: it keeps the word, and the editor its place by it.
   const word = (fromPage || fromBody) && !inCell && !heights?.zone && /^(left|right|topBottom)$/.test(String(attrs.wrap)) && holdsOnlyTable(el)
     ? odfWord('v', vpos === 'top' ? undefined : vpos, rel) : null;
@@ -1043,6 +1047,7 @@ function textBoxNode(frame: Element, textBoxEl: Element, ctx: Ctx): Node {
   const gp = ctx.resolver.frameGraphicProps(style);
   applyFrameRotationAndWrap(frame, attrs, gp, ctx.contentWidthCm, ctx.leftMarginCm, ctx);
   boxWrapAlign(gp, attrs, ctx);
+  if (attrs.height == null) dropHeight(attrs, framePx(cmToPx(frameHeightCm(frame) ?? 0)));
   boxPadding(gp, attrs);
   shapeStyleAttrs(gp, attrs, false, ctx.resolver);
   // A text frame without a fill under a common style still covers what lies behind it —
