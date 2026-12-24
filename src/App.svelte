@@ -152,6 +152,7 @@
   import { commentDraft, OPEN_COMMENT_EVENT } from './lib/editor/extensions/comment';
   import AutoCorrectDialog from './lib/components/AutoCorrectDialog.svelte';
   import AutoTextDialog from './lib/components/AutoTextDialog.svelte';
+  import AutoTextSaveDialog from './lib/components/AutoTextSaveDialog.svelte';
   import InsertFileDialog from './lib/components/InsertFileDialog.svelte';
   import { UPDATE_LINK_EVENT } from './lib/editor/extensions/linkedSection';
   import { insertableBlocks, linkedRunAround, mergeStylesByName } from './lib/utils/insertDocument';
@@ -3620,7 +3621,7 @@
     <AltTextPane editor={activeEditor} tick={activeTick} onClose={() => setAltTextOpen(false)} />
   {/if}
   {#if clipboardPaneOpen()}
-    <ClipboardPane editor={activeEditor} tick={activeTick} onClose={() => setClipboardPaneOpen(false)} />
+    <ClipboardPane editor={activeEditor} bodyEditor={editor} tick={activeTick} onClose={() => setClipboardPaneOpen(false)} />
   {/if}
   {#if commentsInPane() || draftInPane}
     <CommentsPane {editor} {tick} author={authorName()} onClose={() => setShowComments(false)} />
@@ -3763,7 +3764,7 @@
   <TemplateGalleryDialog bind:open={templateGalleryOpen} onPick={applyTemplate} onPickHost={applyHostTemplate} />
   <AutoCorrectDialog bind:open={autoCorrectOpen} />
   <DictationConsent />
-  <AutoTextDialog bind:open={autoTextOpen} editor={activeEditor} />
+  <AutoTextDialog bind:open={autoTextOpen} editor={activeEditor} bodyEditor={editor} />
   <InsertFileDialog bind:open={insertFileOpen} onFile={(file, link) => void insertFromFile(file, link)} onDocument={(doc, link) => void insertFromStored(doc, link)} />
   <ThesaurusDialog bind:open={thesaurusOpen} editor={activeEditor} />
   <BrowserDocumentsDialog bind:open={browserDocsOpen} />
@@ -3787,6 +3788,7 @@
   />
   <ResumeCard show={!focusMode && !volatile && tick >= 0 && !!editor && !isDocNonEmpty()} onShowAll={() => (browserDocsOpen = true)} />
   <PromptDialog />
+  <AutoTextSaveDialog />
   <ExportDialog bind:open={exportOpen} name={documentName.trim() || (namePlaceholder === t().app.untitled ? '' : namePlaceholder)} placeholder={namePlaceholder} onPick={pickExport} />
   <PdfExportDialog bind:open={pdfDialogOpen} {numPages} {currentPage} desktop={!!desktopPrintToPdf} onExport={exportPdfAs}
     pageCount={viewMode === 'print' && !showFormattingMarks && printMarkup() ? undefined : () => withPrintLayout(async () => numPages)} />
