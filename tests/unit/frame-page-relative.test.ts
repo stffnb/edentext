@@ -8,6 +8,8 @@ import { buildOdt } from '../../src/lib/export/odt';
 import { importOdt } from '../../src/lib/import/odt';
 import { buildDocx } from '../../src/lib/export/docx';
 import { importDocx } from '../../src/lib/import/docx';
+import { keyDrawings } from '../../src/lib/utils/docxDrawing';
+import { hasXmllint, validateOdt } from '../schemaValidate';
 import { EMPTY_HF_SET } from '../../src/lib/storage/headerFooter';
 import { zipSync, unzipSync, strToU8, strFromU8 } from 'fflate';
 
@@ -253,4 +255,42 @@ it('keeps an x counted from the sheet in body and footer of mirrored margins', a
   expect(places(await docx(read, { ...margins, left: 3 }))).toEqual(Array(6).fill('margin 7.5'));
   for (const d of [read.content, read.footer]) for (const n of d.content[0].content) if (n.attrs) n.attrs = { ...n.attrs, wrapOffset: 8 };
   expect(places(await docx(read))).toEqual(Array(6).fill('margin 8'));
+});
+
+// Text that follows a frame's outline: wp:wrapTight and wrapThrough, ODF's style:wrap-contour.
+describe('a frame with text along its outline', () => {
+  const ring = [[10800, 0], [0, 10800], [10800, 21600], [21600, 10800], [10800, 0]];
+  const outline = (n: string) => ({ s: { wrap: { x: [{ n, a: { wrapText: 'bothSides' }, c: [{ n: 'wp:wrapPolygon', a: { edited: '0' },
+    c: ring.map(([x, y], i) => ({ n: i ? 'wp:lineTo' : 'wp:start', a: { x: String(x), y: String(y) } })) }] }] } } });
+  const frames: N = { type: 'doc', content: [{ type: 'paragraph', content: [
+    { type: 'image', attrs: { src: PNG, width: 100, height: 50, wrap: 'left', wrapSide: 'both', wrapOffset: 3, docxDrawing: outline('wp:wrapTight') } },
+    { type: 'textBox', attrs: { width: 100, height: 50, wrap: 'left', wrapSide: 'both', wrapOffset: 9, shapeKind: 'ellipse', docxDrawing: outline('wp:wrapThrough') }, content: [{ type: 'paragraph' }] },
+    { type: 'text', text: 'Body' },
+  ] }] };
+  const said = (bytes: Uint8Array) => (strFromU8(unzipSync(bytes)['word/document.xml']).match(/<wp:wrap(Tight|Through)\b.*?<\/wp:wrap\1>/g) ?? [])
+    .map((x) => [/^<wp:(\w+)/.exec(x)![1], x.match(/<wp:(start|lineTo)/g)!.length]);
+
+  it('keeps it through ODF and DOCX, and drops it with the wrap', async () => {
+    keyDrawings(frames);
+    const odt = await buildOdt(frames), files = unzipSync(odt), xml = strFromU8(files['content.xml']);
+    expect(xml.match(/style:wrap-contour-mode="\w+"/g)).toEqual(['style:wrap-contour-mode="outside"', 'style:wrap-contour-mode="full"']);
+    // Against the picture's own pixels.
+    expect(xml).toContain(`<draw:contour-polygon svg:width="2px" svg:height="2px" svg:viewBox="0 0 21600 21600" draw:points="${ring.map((p) => p.join()).join(' ')}"`);
+    if (hasXmllint) expect(validateOdt(files).join('\n\n')).toBe('');
+    const back = importOdt(odt).content as N;
+    // ODF leaves a shape's outline to the shape itself: an ellipse in 24 steps.
+    const docx = await buildDocx(back);
+    expect(said(docx)).toEqual([['wrapTight', 5], ['wrapThrough', 25]]);
+    expect(said(await buildDocx(importDocx(docx).content))).toEqual(said(docx));
+    find(back, 'image').attrs.wrap = 'topBottom';
+    expect(strFromU8(unzipSync(await buildOdt(back))['content.xml']).match(/style:wrap-contour=/g)).toHaveLength(1);
+  });
+
+  it('reads a contour path', async () => {
+    const files = unzipSync(await buildOdt(frames));
+    files['content.xml'] = strToU8(strFromU8(files['content.xml']).replace(/<draw:contour-polygon.*?\/>/,
+      '<draw:contour-path svg:width="2px" svg:height="2px" svg:viewBox="0 0 20 20" svg:d="M10 0l-10 10 10 10zM15 5V15H20Z" draw:recreate-on-edit="false"/>'));
+    expect(find(importOdt(zipSync(files)).content, 'image').attrs.docxDrawing.s.wrap.x[0].c[0].c.map((p: N) => `${p.a.x},${p.a.y}`))
+      .toEqual(['10800,0', '0,10800', '10800,21600', '10800,0', '16200,5400', '16200,16200', '21600,16200', '16200,5400', '10800,0']);
+  });
 });

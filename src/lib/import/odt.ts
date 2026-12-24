@@ -88,6 +88,7 @@ import type { LineGrid } from '../storage/lineGrid';
 import type { EmbeddedFont } from '../fonts/embeddedFonts';
 import { cellPaddingAttr, DEFAULT_CELL_PADDING, parseCellPadding, type CellPadding } from '../editor/extensions/tableCellPadding';
 import { DEFAULT_BORDER_WIDTH_PT, borderLineOf, borderValue, parseBorderAttr } from '../editor/extensions/tableCellBorders';
+import { drawingOfContour, keyDrawings } from '../utils/docxDrawing';
 import { fromWriterFormula } from '../utils/tableFormula';
 import { cellFormatFromSpec, type CellFormat, type FormatKind } from '../utils/cellFormat';
 import { TEXTBOX_PADDING_CM, bandStrokeCm, boxTextWidthCm } from '../editor/extensions/textBox';
@@ -495,6 +496,9 @@ function applyFrameRotationAndWrap(el: Element, attrs: Record<string, unknown>, 
     if (wrapVal === 'dynamic' && !dynamicWrapRoom(el, gp, contentCm, heights?.wrapSmall)) attrs.wrap = 'topBottom';
     const sides = wrapVal === 'parallel' ? 'both' : wrapVal === 'biggest' ? 'largest' : wrapVal === 'dynamic' ? 'dynamic' : null;
     if (sides && attrs.wrap !== 'topBottom') attrs.wrapSide = sides;
+  }
+  if (gp['style:wrap-contour'] === 'true' && (attrs.wrap === 'left' || attrs.wrap === 'right')) {
+    attrs.docxDrawing = drawingOfContour(el, gp['style:wrap-contour-mode'] === 'full', attrs.wrap, attrs.wrapSide);
   }
   // "background" sits behind the text, "foreground" in front (frameGraphicProps).
   if (attrs.wrap === 'through' && gp['style:run-through'] === 'foreground') attrs.inFront = true;
@@ -1762,6 +1766,7 @@ export function importOdt(bytes: Uint8Array, convertedImages: ConvertedImages = 
   const texts = [result.content, result.header, result.footer, result.headerFirst, result.footerFirst, result.headerEven, result.footerEven, result.hfSections];
   bidiControlsToAttrs(texts);
   symbolFontsToMarks(texts);
+  keyDrawings([...texts, result.notes]);
   return result;
 }
 

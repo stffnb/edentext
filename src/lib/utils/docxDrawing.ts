@@ -324,6 +324,63 @@ export function keyDrawings(value: unknown): void {
   for (const [k, v] of Object.entries(value)) if (k !== 'attrs' && k !== 'marks') keyDrawings(v);
 }
 
+// ---- ODF contour -----------------------------------------------------------
+
+type Point = [number, number];
+const FULL = 21600; // a wrap polygon's box, whatever the frame's size
+
+// An outline's points in its viewBox: draw:points, or the straight lines of a contour path.
+function contourPoints(el: Element): Point[] {
+  const at = (n: string) => Array.from(el.attributes).find((x) => x.localName === n)?.value ?? '';
+  const [x0, y0, w, h] = at('viewBox').trim().split(/[\s,]+/).map(Number);
+  if (!(w > 0 && h > 0)) return [];
+  const pts: Point[] = [];
+  if (el.localName === 'contour-polygon') {
+    for (const [, x, y] of at('points').matchAll(/(-?[\d.]+),(-?[\d.]+)/g)) pts.push([Number(x), Number(y)]);
+  } else {
+    let x = 0, y = 0, start: Point = [0, 0];
+    for (const [, c, rest] of at('d').matchAll(/([a-z])([^a-z]*)/gi)) {
+      const n = (rest.match(/-?[\d.]+/g) ?? []).map(Number), rel = c === c.toLowerCase(), kind = c.toUpperCase();
+      if (!'MLHVZ'.includes(kind)) return [];
+      if (kind === 'Z') { [x, y] = start; pts.push(start); continue; }
+      for (let i = 0; i < n.length; i += kind === 'M' || kind === 'L' ? 2 : 1) {
+        const dx = kind === 'V' ? null : n[i], dy = kind === 'V' ? n[i] : kind === 'H' ? null : n[i + 1];
+        if (dx != null) x = dx + (rel ? x : 0);
+        if (dy != null) y = dy + (rel ? y : 0);
+        if (kind === 'M' && !i) start = [x, y];
+        pts.push([x, y]);
+      }
+    }
+  }
+  return pts.map(([x, y]): Point => [Math.round(((x - x0) / w) * FULL), Math.round(((y - y0) / h) * FULL)]);
+}
+
+/** ODF's text contour of a frame (style:wrap-contour) as the outline a DOCX has for it. */
+export function drawingOfContour(el: Element, full: boolean, wrap: unknown, wrapSide: unknown): DocxDrawing | null {
+  const kids = Array.from(el.children), outline = kids.find((c) => /^contour-(polygon|path)$/.test(c.localName));
+  const round = /^(ellipse|circle)$/.test(el.localName)
+    || kids.some((c) => c.localName === 'enhanced-geometry' && Array.from(c.attributes).some((a) => a.localName === 'type' && /(^|-)ellipse$/.test(a.value)));
+  let pts = outline ? contourPoints(outline) : [];
+  if (pts.length < 3) {
+    pts = round ? Array.from({ length: 24 }, (_, i): Point => [1 - Math.cos((i * Math.PI) / 12), 1 - Math.sin((i * Math.PI) / 12)].map((v) => Math.round((v * FULL) / 2)) as Point)
+      : [[0, 0], [0, FULL], [FULL, FULL], [FULL, 0]];
+  }
+  const [first, ...more] = pts;
+  if (more.length && more[more.length - 1].join() !== first.join()) more.push(first);
+  const dot = (n: string, [x, y]: Point): DrawingEl => ({ n, a: { x: String(x), y: String(y) } });
+  const wrapText = wrapSide === 'largest' ? 'largest' : wrapSide ? 'bothSides' : wrap === 'right' ? 'left' : 'right';
+  return asDocxDrawing({ s: { wrap: { x: [{ n: full ? 'wp:wrapThrough' : 'wp:wrapTight', a: { wrapText },
+    c: [{ n: 'wp:wrapPolygon', a: { edited: '0' }, c: [dot('wp:start', first), ...more.map((p) => dot('wp:lineTo', p))] }] }] } } });
+}
+
+/** The outline text follows round a frame, for ODF: `points` in a box of 21600 each way. */
+export function contourOf(kind: DrawingKind, attrs: Attrs): { full: boolean; points: string } | null {
+  const raw = attrs?.docxDrawing ? asDocxDrawing(attrs.docxDrawing) : null, el = raw && current(raw, 'wrap', kind, attrs)?.[0];
+  if (!el) return null;
+  const pts = (el.c?.[0]?.c ?? []).map((p) => `${Math.round(Number(p.a?.x))},${Math.round(Number(p.a?.y))}`);
+  return { full: el.n === 'wp:wrapThrough', points: pts.some((p) => p.includes('NaN')) ? '' : pts.join(' ') };
+}
+
 // ---- writing ---------------------------------------------------------------
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');

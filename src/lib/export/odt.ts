@@ -56,8 +56,9 @@ import { parseCellPadding, DEFAULT_CELL_PADDING, type CellPadding } from '../edi
 import { cellTextFlow } from '../editor/extensions/tableCellAlign';
 import { TEXTBOX_PADDING_CM, bandStrokeCm, boxTextWidthCm, type TextVAlign } from '../editor/extensions/textBox';
 import { asLevel, asPictureBorder, asPictureOpacity } from '../utils/pictureLook';
+import { contourOf } from '../utils/docxDrawing';
 import { asWrapSide, sideGap, type WrapSide, colorModeOf, cropOf, wrapGap, wrapGapAttr, type ColorMode, type Crop, type WrapGap } from '../editor/extensions/image';
-import { imageSizeCm, keptPictureFor } from '../import/imageFormats';
+import { contourSize, imageSizeCm, keptPictureFor } from '../import/imageFormats';
 import { numberLocale, parseCellNumber, toWriterFormula, type CellRef, type NumberLocale } from '../utils/tableFormula';
 import { presetOdfGeometry } from '../utils/shapePresets';
 import { CHAPTER_DISPLAYS, type ChapterDisplay } from '../utils/chapterField';
@@ -650,7 +651,7 @@ function replaceSectionBreaks(doc: TiptapNode): TiptapNode {
 // bytes is ArrayBuffer-backed to match fflate's zip entry map. rotationDeg is CW;
 // wrap floats the frame at its anchor paragraph (left/right/top-bottom/run-through).
 type WrapMode = 'inline' | 'left' | 'right' | 'topBottom' | 'through';
-type ImageExport = { inCell?: boolean; words: OdfWords; path: string; bytes: Uint8Array<ArrayBuffer>; mimeType: string; widthCm: number; heightCm: number; alt: string; href: string | null; rotationDeg: number; wrap: WrapMode; wrapOffsetCm: number | null; wrapOffsetYCm: number | null; wrapDist: WrapGap | null; wrapSide: WrapSide | null; wrapAlign: string | null; anchorPage: number | null; vAlign: string | null; inFront: boolean; zIndex: number; wrapFromPage: boolean; wrapFromBody: boolean; wrapFromCarrier: boolean; clip: string | null; colorMode: ColorMode | null; mirror: string | null; look: string; object: EmbeddedObject | null; objectDir?: string };
+type ImageExport = { inCell?: boolean; contour: ReturnType<typeof contourOf>; words: OdfWords; path: string; bytes: Uint8Array<ArrayBuffer>; mimeType: string; widthCm: number; heightCm: number; alt: string; href: string | null; rotationDeg: number; wrap: WrapMode; wrapOffsetCm: number | null; wrapOffsetYCm: number | null; wrapDist: WrapGap | null; wrapSide: WrapSide | null; wrapAlign: string | null; anchorPage: number | null; vAlign: string | null; inFront: boolean; zIndex: number; wrapFromPage: boolean; wrapFromBody: boolean; wrapFromCarrier: boolean; clip: string | null; colorMode: ColorMode | null; mirror: string | null; look: string; object: EmbeddedObject | null; objectDir?: string };
 
 function base64ToBytes(b64: string): Uint8Array<ArrayBuffer> {
   const bin = atob(b64);
@@ -703,6 +704,7 @@ function imageDescriptor(node: TiptapNode, index: number, namePrefix = 'image'):
     wrapOffsetYCm: typeof node.attrs?.wrapOffsetY === 'number' ? round3(node.attrs.wrapOffsetY) : null,
     wrapDist: wrapGapAttr(wrapGap(node.attrs?.wrapDist)),
     wrapSide: asWrapSide(node.attrs?.wrapSide),
+    contour: contourOf('image', node.attrs),
     words: odfWords(node.attrs, !node.attrs?.rotation),
     wrapAlign: node.attrs?.wrapAlign === 'left' || node.attrs?.wrapAlign === 'right' ? node.attrs.wrapAlign : null,
     anchorPage: typeof node.attrs?.anchorPage === 'number' && node.attrs.anchorPage > 0 ? node.attrs.anchorPage : null,
@@ -1541,6 +1543,7 @@ type TextBoxExport = {
   wrapOffsetYCm: number | null;
   wrapDist: WrapGap | null;
   wrapSide: WrapSide | null;
+  contour: ReturnType<typeof contourOf>;
   wrapAlign: string | null;
   wrapFromPage: boolean;
   wrapFromBody: boolean;
@@ -1616,6 +1619,7 @@ function textBoxDescriptor(node: TiptapNode): TextBoxExport {
       : typeof a.wrapOffsetY === 'number' ? round3(a.wrapOffsetY) : null,
     wrapDist: wrapGapAttr(wrapGap(a.wrapDist)),
     wrapSide: asWrapSide(a.wrapSide),
+    contour: contourOf('textBox', a),
     words: odfWords(a, !line && !rotated && !strokeCm),
     wrapAlign: a.wrapAlign === 'center' || a.wrapAlign === 'right' ? a.wrapAlign : null,
     wrapFromPage: a.wrapFromPage === true,
@@ -6323,6 +6327,10 @@ function frameTransform(rotationDeg: number, widthCm: number, heightCm: number, 
 // for an image, but a box with no align of its own sits at the left, as the editor
 // draws it. An offset frame is placed by coordinate instead (svg:x on the frame).
 const ODF_WRAP_SIDE: Record<WrapSide, string> = { both: 'parallel', largest: 'biggest', dynamic: 'dynamic' };
+type Contoured = { wrap: WrapMode; contour: ReturnType<typeof contourOf> };
+// Text following the frame's outline instead of its box; only text beside it can.
+const contourProps = ({ wrap, contour }: Contoured): string => (contour && (wrap === 'left' || wrap === 'right')
+  ? ` style:wrap-contour="true" style:wrap-contour-mode="${contour.full ? 'full' : 'outside'}"` : '');
 function imageWrapProps(wrap: WrapMode, offset: number | null, align?: string | null, dist?: WrapGap | null, noneAlign = 'center', textSide: WrapSide | null = null): string {
   const pos = offset != null ? 'from-left' : null;
   // Beside a side float only the text side is written; the frame's own offset covers
@@ -6398,7 +6406,7 @@ function imageGraphicStyle(img: ImageExport, index: number): string {
   // LibreOffice drops a picture's border and shadow from a style with no parent, and reads
   // a mirrored one as a drawing shape, which loses a vertical mirror (probed, 26.8); it
   // writes its own pictures' styles under "Graphics".
-  return /fo:border=|style:shadow=/.test(img.look) || img.mirror ? out.replace('style:family="graphic"', 'style:family="graphic" style:parent-style-name="Graphics"') : out;
+  return (/fo:border=|style:shadow=/.test(img.look) || img.mirror) && !out.includes('style:parent-style-name') ? out.replace('style:family="graphic"', 'style:family="graphic" style:parent-style-name="Graphics"') : out;
 }
 
 function frameGraphicStyle(img: ImageExport, index: number): string {
@@ -6434,9 +6442,10 @@ function frameGraphicStyle(img: ImageExport, index: number): string {
       : '';
   }
   return (
-    `<style:style style:name="ImgFr${index + 1}" style:family="graphic">` +
+    // LibreOffice follows a picture's contour only under its own "Graphics" style (probed).
+    `<style:style style:name="ImgFr${index + 1}" style:family="graphic"${contourProps(img) ? ' style:parent-style-name="Graphics"' : ''}>` +
     `<style:graphic-properties ${imageWrapProps(img.wrap, img.wrapOffsetCm, img.wrapAlign, img.wrapDist, undefined, img.wrapSide)}` +
-    ` style:number-wrapped-paragraphs="no-limit"` +
+    ` style:number-wrapped-paragraphs="no-limit"${contourProps(img)}` +
     ` style:horizontal-rel="paragraph-content"` +
     ` style:vertical-pos="${img.wrapOffsetYCm != null ? 'from-top' : 'top'}"${verticalRel(img)}/>` +
     `</style:style>`
@@ -6453,7 +6462,9 @@ function imageFrameXml(img: ImageExport, index: number): string {
     (img.heightCm ? ` svg:height="${img.heightCm}cm"` : '');
   // A kept chart goes first, the picture after it as its replacement.
   const object = img.objectDir ? `<draw:object xlink:href="./${img.objectDir}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>` : '';
-  const inner = `${object}<draw:image xlink:href="${img.path}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>${altXml(img.alt)}`;
+  const outline = img.contour ? contourSize(img.bytes) : null;
+  const inner = `${object}<draw:image xlink:href="${img.path}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>${altXml(img.alt)}`
+    + (outline && img.contour?.points && contourProps(img) ? `<draw:contour-polygon svg:width="${outline.w}" svg:height="${outline.h}" svg:viewBox="0 0 21600 21600" draw:points="${img.contour.points}" draw:recreate-on-edit="false"/>` : '');
   const floats = img.anchorPage != null || img.wrap !== 'inline';
   const anchor = img.anchorPage != null
     ? ` text:anchor-type="page" text:anchor-page-number="${img.anchorPage}"`
@@ -6871,7 +6882,7 @@ function boxGraphicStyle(box: TextBoxExport, index: number): string {
   // where a style-less as-char frame (an image) stands on it (probed).
   const wrap = box.wrap === 'inline'
     ? ' style:vertical-pos="top" style:vertical-rel="baseline"' + inlineMarginProps(box.wrapDist)
-    : ` ${imageWrapProps(box.wrap, box.wrapOffsetCm, box.wrapAlign, box.wrapDist, 'left', box.wrapSide)} style:number-wrapped-paragraphs="no-limit"`
+    : ` ${imageWrapProps(box.wrap, box.wrapOffsetCm, box.wrapAlign, box.wrapDist, 'left', box.wrapSide)} style:number-wrapped-paragraphs="no-limit"${contourProps(box)}`
       // Spelled out either way: under the `Frame` parent an absent one reads as foreground.
       + (box.wrap === 'through' ? ` style:run-through="${box.inFront ? 'foreground' : 'background'}"` : '') +
       // A run-through x counts from the column, as on an image.
