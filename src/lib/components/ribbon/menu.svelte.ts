@@ -52,7 +52,32 @@ export function lendAnchor(button: HTMLElement): void {
 /** The open panel a command run from `button` brought up. */
 export function panelOf(button: HTMLElement): HTMLElement | null {
   const panel = panelAt.get(button);
-  return panel?.isConnected ? panel : null;
+  return panel?.isConnected && (!panel.popover || panel.matches(':popover-open')) ? panel : null;
+}
+
+const closers = new WeakMap<HTMLElement, () => void>();
+
+/** A modeless window shown just now: placed at the button elsewhere it was opened from, and
+ *  closed by that button; opened otherwise it keeps `pos`, where it was dragged to. */
+export function windowPlace(win: HTMLElement, pos: { left: number; top: number } | null, close: () => void): { left: number; top: number } | null {
+  if (!lender) return lent.delete(win) ? null : pos;
+  const { box, bottom } = pickerAnchor(null)!;
+  lent.set(win, lender);
+  panelAt.set(lender, win);
+  closers.set(win, close);
+  const { width, height } = win.getBoundingClientRect();
+  const z = zoomOf(win);
+  const left = uiRtl() ? box.right - width : box.left;
+  return {
+    left: Math.max(8, Math.min(left, window.innerWidth - width - 8)) / z,
+    top: Math.max(8, Math.min(bottom + 3, window.innerHeight - height - 8)) / z,
+  };
+}
+
+/** Closes the window `button` opened; a panel closes on the press by itself. */
+export function closePanel(button: HTMLElement): void {
+  const panel = panelOf(button);
+  if (panel) closers.get(panel)?.();
 }
 
 /** Whether the press now on `button` found its panel open, and so only closes it. */

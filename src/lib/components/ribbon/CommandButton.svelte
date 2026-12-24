@@ -3,7 +3,7 @@
 <script lang="ts">
   import CommandFace from './CommandFace.svelte';
   import Icon from './Icon.svelte';
-  import { panelOf, pressCloses } from './menu.svelte';
+  import { closePanel, panelOf, pressCloses } from './menu.svelte';
   import type { RibbonCommand } from './commands';
   import { ABSENT, type CommandState } from './commandStates.svelte';
   import { shortcutHint, type ShortcutId } from '../../editor/shortcuts';
@@ -37,7 +37,8 @@
     const button = e.currentTarget as HTMLElement;
     const closing = wasOpen && e.detail > 0;
     wasOpen = false;
-    if (shown.disabled || closing) return;
+    if (closing) return closePanel(button);
+    if (shown.disabled) return;
     await onRun(cmd, button);
     if (e.detail > 0) return;
     // By keyboard the focus goes into the panel, which may sit elsewhere in the page, and back on Escape.
@@ -46,7 +47,7 @@
       if (!panel || panel.contains(document.activeElement)) return;
       panel.querySelector<HTMLElement>('button:not(:disabled), input:not(:disabled), select:not(:disabled), [tabindex="0"]')?.focus();
       const back = (k: KeyboardEvent) => {
-        if (k.key !== 'Escape' && panel.isConnected) return;
+        if (k.key !== 'Escape' && panelOf(button)) return;
         window.removeEventListener('keydown', back, true);
         if (k.key === 'Escape' && panel.contains(document.activeElement)) button.focus();
       };

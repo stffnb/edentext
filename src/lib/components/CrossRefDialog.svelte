@@ -1,10 +1,12 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md -->
 
 <script lang="ts">
+  import { untrack } from 'svelte';
   import type { Editor } from '@tiptap/core';
   import { focusInPlace } from '../editor/extensions/overlay';
   import { t } from '../i18n/i18n.svelte';
   import { dragWindow } from '../utils/dragWindow';
+  import { windowPlace } from './ribbon/menu.svelte';
   import { styleSheet } from '../styles/sheet.svelte';
   import { noteSettings } from '../storage/notes.svelte';
   import {
@@ -92,7 +94,11 @@
     if (!win) return;
     // The keys go to the window as it opens, as the bookmark window's field takes them,
     // so Escape closes it whatever was clicked to open it.
-    if (open && !win.matches(':popover-open')) { win.showPopover(); win.focus({ preventScroll: true }); }
+    if (open && !win.matches(':popover-open')) {
+      win.showPopover();
+      pos = windowPlace(win, untrack(() => pos), onClose);
+      win.focus({ preventScroll: true });
+    }
     else if (!open && win.matches(':popover-open')) win.hidePopover();
   });
 

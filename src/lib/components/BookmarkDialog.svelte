@@ -1,8 +1,10 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md -->
 
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { t } from '../i18n/i18n.svelte';
   import { dragWindow } from '../utils/dragWindow';
+  import { windowPlace } from './ribbon/menu.svelte';
   import BookmarkRow from './BookmarkRow.svelte';
   // The bookmark window: name the selected range, and jump to, rename or drop a name the
   // document already carries. Modeless and draggable like the cross-reference window —
@@ -40,7 +42,10 @@
   // beside the viewport there. "manual": a click in the document must not dismiss it.
   $effect(() => {
     if (!win) return;
-    if (open && !win.matches(':popover-open')) win.showPopover();
+    if (open && !win.matches(':popover-open')) {
+      win.showPopover();
+      pos = windowPlace(win, untrack(() => pos), onClose);
+    }
     else if (!open && win.matches(':popover-open')) win.hidePopover();
   });
 

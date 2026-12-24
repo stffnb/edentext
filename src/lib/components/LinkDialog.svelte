@@ -1,9 +1,11 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md -->
 
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { t } from '../i18n/i18n.svelte';
   import type { RefTarget } from '../editor/extensions/crossReference';
   import { dragWindow } from '../utils/dragWindow';
+  import { windowPlace } from './ribbon/menu.svelte';
   // The link window: enter or edit a hyperlink URL. A top-layer popover dragged by its
   // title bar, like the bookmark and cross-reference windows — anchored under the button
   // it landed in a corner and covered the text it works on. The parent owns `open` and
@@ -44,7 +46,10 @@
   // ancestor, and the ribbon's toolbar stack is one. "manual": only our own buttons close it.
   $effect(() => {
     if (!win) return;
-    if (open && !win.matches(':popover-open')) win.showPopover();
+    if (open && !win.matches(':popover-open')) {
+      win.showPopover();
+      pos = windowPlace(win, untrack(() => pos), onClose);
+    }
     else if (!open && win.matches(':popover-open')) win.hidePopover();
   });
 
