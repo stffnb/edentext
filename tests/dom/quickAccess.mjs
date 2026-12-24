@@ -126,8 +126,8 @@ export async function quickAccess(page, check) {
       const btn = await pin(id).boundingBox();
       await pin(id).click();
       await page.waitForTimeout(200);
-      check(!!box && Math.abs(box.x - btn.x) < 4 && box.y >= btn.y + btn.height - 1 && box.y < btn.y + btn.height + 12 && !await win.count(),
-        at(`the ${id} window opens at its button and closes with a second press (${JSON.stringify(box)} at ${JSON.stringify(btn)})`));
+      check(!!box && Math.abs(box.x - btn.x) < 4 && box.y >= btn.y + btn.height - 1 && box.y < btn.y + btn.height + 12 && !await win.count() && await inText(),
+        at(`the ${id} window opens at its button and closes with a second press, back in the text (${JSON.stringify(box)} at ${JSON.stringify(btn)})`));
     }
     // Without a data source its button asks for the file; there is no menu yet.
     const chooser = page.waitForEvent('filechooser', { timeout: 3000 }).then(() => true, () => false);

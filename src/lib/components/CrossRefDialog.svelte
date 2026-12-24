@@ -96,7 +96,7 @@
     // so Escape closes it whatever was clicked to open it.
     if (open && !win.matches(':popover-open')) {
       win.showPopover();
-      pos = windowPlace(win, untrack(() => pos), onClose);
+      pos = windowPlace(win, untrack(() => pos));
       win.focus({ preventScroll: true });
     }
     else if (!open && win.matches(':popover-open')) win.hidePopover();

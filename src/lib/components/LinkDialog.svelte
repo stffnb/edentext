@@ -48,7 +48,7 @@
     if (!win) return;
     if (open && !win.matches(':popover-open')) {
       win.showPopover();
-      pos = windowPlace(win, untrack(() => pos), onClose);
+      pos = windowPlace(win, untrack(() => pos));
     }
     else if (!open && win.matches(':popover-open')) win.hidePopover();
   });

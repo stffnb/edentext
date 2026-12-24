@@ -55,16 +55,13 @@ export function panelOf(button: HTMLElement): HTMLElement | null {
   return panel?.isConnected && (!panel.popover || panel.matches(':popover-open')) ? panel : null;
 }
 
-const closers = new WeakMap<HTMLElement, () => void>();
-
 /** A modeless window shown just now: placed at the button elsewhere it was opened from, and
  *  closed by that button; opened otherwise it keeps `pos`, where it was dragged to. */
-export function windowPlace(win: HTMLElement, pos: { left: number; top: number } | null, close: () => void): { left: number; top: number } | null {
+export function windowPlace(win: HTMLElement, pos: { left: number; top: number } | null): { left: number; top: number } | null {
   if (!lender) return lent.delete(win) ? null : pos;
   const { box, bottom } = pickerAnchor(null)!;
   lent.set(win, lender);
   panelAt.set(lender, win);
-  closers.set(win, close);
   const { width, height } = win.getBoundingClientRect();
   const z = zoomOf(win);
   const left = uiRtl() ? box.right - width : box.left;
@@ -74,10 +71,10 @@ export function windowPlace(win: HTMLElement, pos: { left: number; top: number }
   };
 }
 
-/** Closes the window `button` opened; a panel closes on the press by itself. */
+/** Closes the window `button` opened, as Escape in it does, which gives the text the keys back;
+ *  a panel closes on the press by itself. */
 export function closePanel(button: HTMLElement): void {
-  const panel = panelOf(button);
-  if (panel) closers.get(panel)?.();
+  panelOf(button)?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
 }
 
 /** Whether the press now on `button` found its panel open, and so only closes it. */
