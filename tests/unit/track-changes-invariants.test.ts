@@ -7,6 +7,7 @@ import { Editor } from '@tiptap/core';
 import { Fragment, Slice } from '@tiptap/pm/model';
 import { zoneExtensions } from '../../src/lib/editor/extensions';
 import { BLOCK_FORMAT_CASES, CASES, LIST_FIT_CASES, FORMAT_CASES, LIST_CASES, MOVE_CASES, REBUILD_CASES, REPLACE_CASES, TABLE_CASES, THREE, cells, del, edit, enter, open, select } from '../trackChangesCases';
+import { closeEditors } from '../openEditors';
 import { revisions, settledDoc, shownRange } from '../../src/lib/editor/extensions/trackChanges';
 import { commentDraft, comments } from '../../src/lib/editor/extensions/comment';
 import { deriveFilename } from '../../src/lib/storage/documentName';
@@ -31,7 +32,7 @@ const TABLE = '<table><tbody><tr><td><p>a1</p></td><td><p>b1</p></td></tr><tr><t
 const GRID = '<table><tbody><tr><td><p>a</p></td><td><p>b</p></td><td><p>c</p></td></tr><tr><td><p>d</p></td><td><p>e</p></td><td><p>f</p></td></tr></tbody></table><p>tail</p>';
 type Act = (e: Editor) => unknown;
 
-afterEach(() => setRecordChanges(false));
+afterEach(() => { setRecordChanges(false); closeEditors(); });
 
 describe('a comment being written', () => {
   // "one two three", with "two" selected.
