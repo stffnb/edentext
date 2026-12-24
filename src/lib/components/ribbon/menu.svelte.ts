@@ -28,7 +28,7 @@ export function closeMenu(): void {
   current = null;
 }
 
-// A command run from a button elsewhere (the quick access bar) opens its panel at that
+// A command run from a button elsewhere (quick access bar, Favorites tab) opens its panel at that
 // button: until the next press or key, a panel mounting in the ribbon belongs to it.
 let lender: HTMLElement | null = null;
 let pressed: HTMLElement | null = null;
@@ -72,7 +72,7 @@ export function borrowAnchor(panel: HTMLElement): void {
 export function pickerAnchor(own: HTMLElement | null | undefined): { box: DOMRect; bottom: number } | null {
   const box = (lender ?? own)?.getBoundingClientRect();
   if (!box) return null;
-  const band = lender ? undefined : own?.closest('.ribbon-body')?.getBoundingClientRect();
+  const band = (lender ?? own)?.closest('.ribbon-body')?.getBoundingClientRect();
   return { box, bottom: Math.max(box.bottom, band?.bottom ?? 0) };
 }
 
@@ -93,7 +93,7 @@ const anchorOf = (panel: HTMLElement): HTMLElement | null => {
 // Viewport coordinates go into the style in the panel's own, zoomed pixels.
 function dropBelow(anchor: DOMRect, panel: HTMLElement): void {
   const z = zoomOf(panel);
-  const band = lent.has(panel) ? undefined : panel.closest('.ribbon-body')?.getBoundingClientRect();
+  const band = (lent.get(panel) ?? panel).closest('.ribbon-body')?.getBoundingClientRect();
   const top = Math.max(anchor.bottom, band?.bottom ?? 0) + 3;
   panel.style.top = `${top / z}px`;
   panel.style.maxHeight = `${(window.innerHeight - top - 8) / z}px`;

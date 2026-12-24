@@ -25,15 +25,17 @@
   import CommandSearch from './CommandSearch.svelte';
   import { runShortcut } from '../shortcutList';
   import QuickAccessBar from './QuickAccessBar.svelte';
+  import FavoritesTab from './tabs/FavoritesTab.svelte';
   import CustomizeCommandsDialog from './CustomizeCommandsDialog.svelte';
   import ContextMenu from '../ContextMenu.svelte';
   import { commandStates } from './commandStates.svelte';
-  import { BAR_POSITIONS, MAX_COMMANDS, canPin, isFull, withCommand, withoutCommand, type BarPosition } from './commandLists';
+  import { BAR_POSITIONS, MAX_COMMANDS, allOf, canPin, isFull, withCommand, withGroupCommand, withoutCommand, withoutGroupCommand, type BarPosition } from './commandLists';
   import { quickAccess, setQuickAccess } from '../../storage/quickAccess.svelte';
+  import { favorites, setFavorites } from '../../storage/favorites.svelte';
   import type { MenuEntry } from '../../editor/contextMenuItems';
   import type { ZoomFit } from '../../utils/zoom';
   import { clickOutside, isMenuOpen, pinPanels, toggleMenu, closeMenu, showMenu, lendAnchor } from './menu.svelte';
-  import { CONTEXTUAL, OPEN_CUSTOMIZE_EVENT, RIBBON_COMMANDS, TABS, actOnCommand, commandTarget, searchableCommands, styleCommands, tabOf, type RibbonCommand, type Tab } from './commands';
+  import { CONTEXTUAL, FAVORITES, OPEN_CUSTOMIZE_EVENT, RIBBON_COMMANDS, TABS, actOnCommand, commandTarget, searchableCommands, styleCommands, tabOf, type CustomTarget, type RibbonCommand, type Tab } from './commands';
   import { contextualTabs, inTextBox } from './contextTabs';
   import { visibleStyles } from '../../styles/styleSheet';
   import { showAllStyles, styleSheet } from '../../styles/sheet.svelte';
@@ -206,7 +208,7 @@
     return textBox?.node.attrs ?? null;
   });
 
-  let shown = $derived([...TABS, ...(tick >= 0 ? contextualTabs(editor, hfActive) : [])] as Tab[]);
+  let shown = $derived.by(() => [...TABS, ...(favored.length ? [FAVORITES] : []), ...(tick >= 0 ? contextualTabs(editor, hfActive) : [])] as Tab[]);
 
   // The one contextual tab that opens itself: a zone is entered to work on the zone,
   // and the tab is the only place its fields and options are.
@@ -267,7 +269,8 @@
 
   async function runCommand(c: RibbonCommand) {
     closeMenu();
-    if (c.id === 'customizeQuickAccess') return void (customizing = true);
+    if (c.id === 'customizeQuickAccess') return void (customizing = 'bar');
+    if (c.id === 'customizeFavorites') return void (customizing = 'favorites');
     if (c.direct) return runShortcut(c.id as ShortcutId);
     const to = tabOf(c, shown);
     if (to) {
@@ -282,20 +285,25 @@
     act(c.id);
   }
 
-  // The quick access bar works the ribbon's own controls. Those of a tab that is not open are
-  // rendered out of sight (`backstage`), only for the commands on the bar and only while it shows.
-  let customizing = $state(false);
+  // The quick access bar and the Favorites tab work the ribbon's own controls. Those of a tab that
+  // is not open are rendered out of sight (`backstage`), only for what the two show just now.
+  let customizing = $state<CustomTarget | null>(null);
   let bar = $derived(quickAccess().position);
-  let pinnable = $derived(bar === 'off' && !customizing ? [] : searchableCommands(allCommands, [...TABS, ...CONTEXTUAL], offers).filter((c) => canPin(c.id)));
+  let pinnable = $derived(bar === 'off' && !customizing && !favorites().length ? [] : searchableCommands(allCommands, [...TABS, ...CONTEXTUAL], offers).filter((c) => canPin(c.id)));
+  let known = $derived(new Map(pinnable.map((c) => [c.id, c])));
   let pinned = $derived.by(() => {
     if (bar === 'off') return [];
-    const known = new Map(pinnable.map((c) => [c.id, c]));
     return quickAccess().commands.map((id) => known.get(id)).filter((c) => !!c);
   });
+  // The Favorites tab's groups as they show: only what is on offer, and no group without any.
+  let favored = $derived(favorites()
+    .map((g, at) => ({ at, name: g.name || t().favorites.group, commands: g.commands.map((id) => known.get(id)).filter((c) => !!c) }))
+    .filter((g) => g.commands.length));
+  let standIns = $derived([...new Set([...pinned, ...(tab === FAVORITES && !collapsed ? favored.flatMap((g) => g.commands) : [])])]);
   let backstage = $derived.by(() => {
     const open = collapsed ? null : tab;
     const parts = new Set<Tab | 'file' | 'ai'>();
-    for (const c of pinned) {
+    for (const c of standIns) {
       if (c.direct || (open && [c.tab].flat().includes(open))) continue;
       const on = tabOf(c, shown);
       if (c.id === 'aiPane') { if (collapsed) parts.add('ai'); }
@@ -307,13 +315,13 @@
   let lateTick = $state(0);
   $effect(() => {
     const now = tick;
-    if (bar === 'off') return;
+    if (!standIns.length) return;
     const timer = setTimeout(() => (lateTick = now), 120);
     return () => clearTimeout(timer);
   });
   let root = $state<HTMLElement>();
   let stage = $state<HTMLElement>();
-  const pinnedState = commandStates(() => (pinned.length ? root : undefined), () => pinned, () => [lateTick, stage]);
+  const pinnedState = commandStates(() => (standIns.length ? root : undefined), () => standIns, () => [lateTick, stage]);
 
   async function runPinned(c: RibbonCommand, button: HTMLElement) {
     closeMenu();
@@ -333,7 +341,7 @@
   }
 
   $effect(() => {
-    const open = () => (customizing = true);
+    const open = (e: Event) => { customizing = (e as CustomEvent<CustomTarget | undefined>).detail || 'bar'; };
     window.addEventListener(OPEN_CUSTOMIZE_EVENT, open);
     return () => window.removeEventListener(OPEN_CUSTOMIZE_EVENT, open);
   });
@@ -341,21 +349,33 @@
   let pinMenu = $state.raw<{ x: number; y: number; items: MenuEntry[]; from: HTMLElement } | null>(null);
   const sep = { kind: 'sep' } as const;
   const setPosition = (position: BarPosition) => setQuickAccess({ position });
-  function openPinMenu(x: number, y: number, from: HTMLElement, id?: string) {
+  function barItem(id: string): MenuEntry {
     const m = t().quickAccess;
     const { commands, position } = quickAccess();
-    const on = position !== 'off' && !!id && commands.includes(id);
-    const full = !!id && isFull(commands) && !commands.includes(id);
-    const own: MenuEntry[] = !id ? [] : on
-      ? [{ kind: 'item', label: m.remove, run: () => setQuickAccess({ commands: withoutCommand(commands, id) }) }, sep]
-      : [{ kind: 'item', label: m.add, disabled: full, title: full ? m.full(MAX_COMMANDS) : undefined,
-        run: () => setQuickAccess({ commands: withCommand(commands, id), position: position === 'off' ? 'above' : position }) }, sep];
-    pinMenu = { x, y, from, items: [
-      ...own,
-      ...BAR_POSITIONS.map((p): MenuEntry => ({ kind: 'item', label: m[p], checked: position === p, run: () => setPosition(p) })),
-      sep,
-      { kind: 'item', label: m.customize, run: () => (customizing = true) },
-    ] };
+    if (position !== 'off' && commands.includes(id)) return { kind: 'item', label: m.remove, run: () => setQuickAccess({ commands: withoutCommand(commands, id) }) };
+    const full = isFull(commands) && !commands.includes(id);
+    return { kind: 'item', label: m.add, disabled: full, title: full ? m.full(MAX_COMMANDS) : undefined,
+      run: () => setQuickAccess({ commands: withCommand(commands, id), position: position === 'off' ? 'above' : position }) };
+  }
+  // With several groups the entry asks which one.
+  function favoriteItem(id: string): MenuEntry {
+    const m = t().favorites;
+    const groups = favorites();
+    if (allOf(groups).includes(id)) return { kind: 'item', label: m.remove, run: () => setFavorites(withoutGroupCommand(groups, id)) };
+    const disabled = isFull(allOf(groups));
+    const title = disabled ? m.full(MAX_COMMANDS) : undefined;
+    const add = (at?: number) => () => setFavorites(withGroupCommand(groups, id, at));
+    return groups.length < 2 ? { kind: 'item', label: m.add, disabled, title, run: add() }
+      : { kind: 'sub', label: m.add, disabled, title, items: groups.map((g, at) => ({ kind: 'item', label: g.name || m.group, run: add(at) })) };
+  }
+  function openPinMenu(x: number, y: number, from: HTMLElement, id?: string, inFavorites = false) {
+    const { position } = quickAccess();
+    const customizeFavorites: MenuEntry = { kind: 'item', label: t().favorites.customize, run: () => (customizing = 'favorites') };
+    const places = BAR_POSITIONS.map((p): MenuEntry => ({ kind: 'item', label: t().quickAccess[p], checked: position === p, run: () => setPosition(p) }));
+    const customizeBar: MenuEntry = { kind: 'item', label: t().quickAccess.customize, run: () => (customizing = 'bar') };
+    pinMenu = { x, y, from, items: from.closest('.quick-bar') ? [...(id ? [barItem(id), sep] : []), ...places, sep, customizeBar]
+      : inFavorites ? [...(id ? [favoriteItem(id), barItem(id), sep] : []), customizeFavorites]
+      : [barItem(id!), favoriteItem(id!), sep, { kind: 'sub', label: t().quickAccess.title, items: places }, customizeBar, customizeFavorites] };
   }
   function closePinMenu() {
     const from = pinMenu?.from;
@@ -364,22 +384,23 @@
     if (inside) from?.focus();
   }
 
-  // A right click on a command's control, or on the bar. Anywhere else, fields included, and
+  // A right click on a command's control, on the bar or in the Favorites tab. Anywhere else, fields included, and
   // on what a button cannot stand for, the browser's own menu opens.
   function onRibbonMenu(e: MouseEvent) {
     const target = e.target as HTMLElement;
     if (e.defaultPrevented || target.closest('input, select, textarea, [contenteditable="true"], dialog')) return;
     const onBar = target.closest('.quick-bar');
+    const inFavorites = tab === FAVORITES && !!target.closest('.ribbon-body') && !target.closest('.rb-ai');
     const el = target.closest('.rb-split')?.querySelector<HTMLElement>('[data-cmd]') ?? target.closest<HTMLElement>('[data-cmd], [data-pin]');
     const id = el?.dataset.pin ?? el?.dataset.cmd;
     const known = !!id && canPin(id) && allCommands.some((c) => c.id === id);
-    if (!known && !onBar) return;
+    if (!known && !onBar && !inFavorites) return;
     e.preventDefault();
     const from = commandTarget(el ?? null) ?? target;
     const r = from.getBoundingClientRect();
     // The menu key gives no place of its own.
     const [x, y] = e.clientX || e.clientY ? [e.clientX, e.clientY] : [r.left, r.bottom];
-    openPinMenu(x, y, from, known ? id : undefined);
+    openPinMenu(x, y, from, known ? id : undefined, inFavorites);
   }
 
   // The tab strip is one stop for Tab: arrows walk the tabs (mirrored right to left) and
@@ -460,7 +481,7 @@
         tabindex={tab === id ? 0 : -1}
         data-tab={id}
         class:active={tab === id}
-        class:contextual={!(TABS as readonly string[]).includes(id)}
+        class:contextual={(CONTEXTUAL as readonly string[]).includes(id)}
         onclick={() => { tab = id; collapsed = false; }}
       >
         {t().ribbon.tabs[id]}
@@ -570,7 +591,7 @@
   {#if pinMenu}
     <div class="pin-menu"><ContextMenu top={pinMenu.y} left={pinMenu.x} items={pinMenu.items} onClose={closePinMenu} /></div>
   {/if}
-  <CustomizeCommandsDialog bind:open={customizing} available={pinnable} />
+  <CustomizeCommandsDialog bind:target={customizing} available={pinnable} />
 </div>
 
 {#snippet fileItems()}
@@ -672,6 +693,8 @@
       <ReferencesTab {editor} tick={now} {hfActive} {onNoteOptions} {onHeadingNumbering} />
     {:else if id === 'review'}
       <ReviewTab {editor} tick={now} {documentLanguage} {documentLanguageOther} {onLanguage} {onAutoCorrect} {onNewComment} {onReviewSettings} />
+    {:else if id === FAVORITES}
+      <FavoritesTab groups={favored} stateOf={pinnedState} onRun={runPinned} />
     {:else if id === 'view'}
       <ViewTab {editor} tick={now} bind:showRuler bind:showFormattingMarks bind:showFieldShading bind:splitView bind:pageColumns bind:viewMode bind:focusMode bind:focusDim {zoom} {onZoom} {zoomFit} {onZoomFit} {onDebugDump} {navigatorOpen} {onToggleNavigator} />
     {:else if id === 'headerFooter'}

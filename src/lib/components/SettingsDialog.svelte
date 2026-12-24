@@ -127,6 +127,7 @@
     iconColors: () => featureOn('iconAccents'),
     quickAccess: () => chromeMode === 'ribbon',
     quickAccessCommands: () => chromeMode === 'ribbon',
+    favorites: () => chromeMode === 'ribbon',
     chrome: () => modernChromeAvailable,
     grammarServer: () => featureOn('languageTool') && !hostGrammar().locked,
     grammarServerAll: () => featureOn('languageTool') && !!grammarServer(),
@@ -372,6 +373,10 @@
             <div class="row sub" data-setting="quickAccessCommands">
               <div class="info"><div class="name">{t().quickAccess.customize.replace('…', '')}</div></div>
               <button class="btn" onclick={() => { open = false; window.dispatchEvent(new Event(OPEN_CUSTOMIZE_EVENT)); }}>{t().settings.open}</button>
+            </div>
+            <div class="row" data-setting="favorites">
+              <div class="info"><div class="name">{t().ribbon.tabs.favorites}</div><div class="desc">{t().favorites.hint}</div></div>
+              <button class="btn" aria-label={t().favorites.customize} onclick={() => { open = false; window.dispatchEvent(new CustomEvent(OPEN_CUSTOMIZE_EVENT, { detail: 'favorites' })); }}>{t().settings.open}</button>
             </div>
           {/if}
           <!-- The modern chrome is still a beta, so only a development build offers the choice. -->

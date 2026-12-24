@@ -24,6 +24,7 @@ export const SETTINGS: SettingEntry[] = [
   s('uiScale', 'general', (m) => m.settings.uiScale, (m) => m.settings.uiScaleHint),
   s('quickAccess', 'general', (m) => m.quickAccess.title, (m) => m.quickAccess.hint, (m) => [m.quickAccess.above, m.quickAccess.below]),
   s('quickAccessCommands', 'general', (m) => m.quickAccess.customize.replace('…', '')),
+  s('favorites', 'general', (m) => m.ribbon.tabs.favorites, (m) => m.favorites.hint, (m) => [m.favorites.customize]),
   s('chrome', 'general', (m) => m.ribbon.chrome.title, undefined, (m) => [m.ribbon.chrome.ribbon, m.ribbon.chrome.modern]),
 
   s('wordCompletion', 'editing', (m) => m.wordCompletion.enabled, (m) => m.wordCompletion.hint),

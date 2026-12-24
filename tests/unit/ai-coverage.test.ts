@@ -619,7 +619,7 @@ const RIBBON: Record<string, Entry> = {
   reviewSettings: UI, spellLanguage: same('paragraph.lang'),
   'view-print': UI, 'view-web': UI, 'view-draft': UI, 'view-outline': UI, focusMode: UI, focusDim: UI,
   navigator: UI, ruler: UI, fieldShadings: UI, fieldCodes: UI, splitView: UI, pagesAcross: UI, zoomOut: UI, zoomIn: UI, zoomReset: UI,
-  zoomPageWidth: UI, zoomWholePage: UI, shortcutsHelp: UI, customizeQuickAccess: UI, goToPage: UI,
+  zoomPageWidth: UI, zoomWholePage: UI, shortcutsHelp: UI, customizeQuickAccess: UI, customizeFavorites: UI, goToPage: UI,
   nextSpellingError: na('the model reads the text and fixes spelling itself'),
   tableStyle: same('table.tableStyle'), cellShading: same('tableCell.backgroundColor'), tableBorders: same('tableCell.borderTop'),
   headerRow: same('table.tableLook'), firstColumn: same('table.tableLook'), repeatHeaderRow: same('table.repeatHeader'),

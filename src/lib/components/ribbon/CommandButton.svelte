@@ -2,6 +2,7 @@
 
 <script lang="ts">
   import CommandFace from './CommandFace.svelte';
+  import Icon from './Icon.svelte';
   import { panelOf, pressCloses } from './menu.svelte';
   import type { RibbonCommand } from './commands';
   import { ABSENT, type CommandState } from './commandStates.svelte';
@@ -10,11 +11,13 @@
 
   // A button standing in for a ribbon command: it shows the control's state and `onRun`
   // works the control. Greyed by `aria-disabled`, so it keeps the focus and its tooltip.
-  let { cmd, state: shown, onRun, tabindex = 0 }: {
+  let { cmd, state: shown, onRun, tabindex = 0, named = false }: {
     cmd: RibbonCommand;
     state: CommandState;
     onRun: (cmd: RibbonCommand, button: HTMLElement) => Promise<void>;
     tabindex?: number;
+    /** With its name beside the icon, as a row in a group of the band. */
+    named?: boolean;
   } = $props();
 
   const label = $derived(cmd.label(t()));
@@ -54,6 +57,7 @@
 
 <button
   class="cmd-btn"
+  class:named
   class:pressed={shown.pressed || shown.expanded}
   data-pin={cmd.id}
   title={tooltip}
@@ -66,7 +70,8 @@
   {onpointerdown}
   onmousedown={(e) => e.preventDefault()}
   {onclick}
-><CommandFace id={cmd.id} fallback={label} /></button>
+>{#if named}<span class="face"><CommandFace id={cmd.id} size={14} /></span><span class="text">{label}</span>{#if shown.menu}<Icon name="chevronDown" size={10} />{/if}
+{:else}<CommandFace id={cmd.id} fallback={label} />{/if}</button>
 
 <style>
   .cmd-btn {
@@ -88,5 +93,8 @@
   }
   .cmd-btn:hover:not([aria-disabled]) { background: var(--w-hover); }
   .cmd-btn.pressed, .cmd-btn.pressed:hover:not([aria-disabled]) { background: var(--w-pressed); }
+  .named { justify-content: flex-start; gap: 5px; height: 20px; padding: 0 8px; border-radius: 3px; }
+  .face { display: inline-flex; justify-content: center; flex: none; width: 16px; }
+  .text { max-width: 11rem; overflow: hidden; text-overflow: ellipsis; }
   .cmd-btn[aria-disabled] { opacity: 0.4; cursor: default; }
 </style>

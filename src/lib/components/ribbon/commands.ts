@@ -10,10 +10,14 @@ import { commandHidden } from '../../features';
 
 export const TABS = ['home', 'insert', 'layout', 'references', 'review', 'view'] as const;
 export const CONTEXTUAL = ['tableDesign', 'tableLayout', 'pictureFormat', 'shapeFormat', 'headerFooter'] as const;
-export type Tab = (typeof TABS)[number] | (typeof CONTEXTUAL)[number];
+/** After View while it holds a command; its buttons stand for controls of the other tabs. */
+export const FAVORITES = 'favorites';
+export type Tab = (typeof TABS)[number] | typeof FAVORITES | (typeof CONTEXTUAL)[number];
 
 export const OPEN_COMMAND_SEARCH_EVENT = 'odf-open-command-search';
+/** Opens the customise dialog; the event's detail names which list, the bar's without one. */
 export const OPEN_CUSTOMIZE_EVENT = 'odf-customize-commands';
+export type CustomTarget = 'bar' | 'favorites';
 
 // The search box's index. A hit switches to the first of its tabs that is shown (null: the
 // File menu), clicks `via` to open a menu if it has one, then the control marked
@@ -361,6 +365,7 @@ export const RIBBON_COMMANDS: RibbonCommand[] = [
   c('headerFooter', 'hfRemove', (m) => `${m.hf.removeHeader} / ${m.hf.removeFooter}`),
   { ...c(null, 'shortcutsHelp', (m) => m.keys.helpMenu), direct: true },
   { ...c(null, 'customizeQuickAccess', (m) => m.quickAccess.customize), direct: true },
+  { ...c(null, 'customizeFavorites', (m) => m.favorites.customize), direct: true },
   c('home', 'goToPage', (m) => m.keys.goToPage),
   c('review', 'nextSpellingError', (m) => m.keys.nextSpellingError),
   c('view', 'zoomPageWidth', (m) => `${m.status.zoom}: ${m.keys.pageWidth}`),
