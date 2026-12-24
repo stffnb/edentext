@@ -17,6 +17,8 @@ import { extensions } from '../../src/lib/editor/extensions';
 import { listNumberAt } from '../../src/lib/editor/extensions/listStyle';
 import { rtfDocument } from '../../src/lib/export/rtf';
 import { headingNumbers } from '../../src/lib/editor/extensions/outline';
+import { outlineCss } from '../../src/lib/styles/outlineNumbering';
+import { plainText } from '../../src/lib/export/textExport';
 
 type N = any;
 
@@ -702,9 +704,11 @@ describe('a DOCX numbering replacing levels of its list', () => {
   };
 
   it.each<[string, string, string, string[], string?]>([
-    ['in format, text and start', num(1, over(0, lvl(0, 'upperRoman', '(%1)', 5))), item(1) + item(1, 1), ['( upper-roman-paren 5', 'lower-alpha']],
+    // A replaced level's own start says nothing without a start override (measured in Word).
+    ['in format and text, not its start', num(1, over(0, lvl(0, 'upperRoman', '(%1)', 5))), item(1), ['( upper-roman-paren']],
+    ['in format, text and start', num(1, over(0, lvl(0, 'upperRoman', '(%1)', 5), 5)), item(1) + item(1, 1), ['( upper-roman-paren 5', 'lower-alpha']],
     ['with a start override beside it', num(1, over(0, lvl(0, 'decimal', '%1)', 5), 3)), item(1), ['decimal-paren 3']],
-    ['on a sub-level, the others staying', num(1, over(1, lvl(1, 'decimal', '%2)', 4))), item(1) + item(1, 1), ['', 'decimal-paren 4']],
+    ['on a sub-level, the others staying', num(1, over(1, lvl(1, 'decimal', '%2)', 4), 4)), item(1) + item(1, 1), ['', 'decimal-paren 4']],
     ['with a bullet', num(1, over(0, lvl(0, 'bullet', '–'))), item(1), ['–']],
     // One count, each its own look, so neither continues the other's numbering.
     ['after a list that does not', num(1) + num(2, over(0, lvl(0, 'upperLetter', '%1)'))), item(1) + item(2) + item(1), ['', 'upper-alpha-paren 2', '3']],
@@ -726,7 +730,7 @@ describe('a DOCX numbering replacing levels of its list', () => {
 
   it('keeps a sub-list\'s start in a table cell', async () => {
     const cell = `<w:tbl><w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid><w:tr><w:tc>${item(1) + item(1, 1)}</w:tc></w:tr></w:tbl><w:p/>`;
-    let r = imported(cell, { numbering: abs(0, base) + num(1, over(1, lvl(1, 'decimal', '%2)', 4))) }) as N;
+    let r = imported(cell, { numbering: abs(0, base) + num(1, over(1, lvl(1, 'decimal', '%2)', 4), 4)) }) as N;
     for (let i = 0; i < 3; i++) {
       expect(labels(r)).toEqual(['', 'decimal-paren 4']);
       r = importOdt(await (buildOdt as N)(r.content, ...Array(5).fill(undefined), r.styles));
@@ -740,7 +744,7 @@ describe('a DOCX numbering replacing levels of its list', () => {
     const para = (id: string) => `<w:p><w:pPr><w:pStyle w:val="${id}"/></w:pPr><w:r><w:t>x</w:t></w:r></w:p>`;
     const r = imported(para('Item') + para('Heading1') + item(4), {
       numbering: linked + abs(2, base)
-        + num(1, over(1, lvl(1, 'decimal', '%2)', 7, pStyle('Item'))), 2) + num(2, over(0, lvl(0, 'upperRoman', 'Part %1', 3)), 2)
+        + num(1, over(1, lvl(1, 'decimal', '%2)', 7, pStyle('Item')), 7), 2) + num(2, over(0, lvl(0, 'upperRoman', 'Part %1', 3), 3), 2)
         + num(3, over(0, lvl(0, 'upperLetter', '%1.'))) + num(4, '', 1),
       styles: style('Item', 'Item', 1) + style('Heading1', 'heading 1', 2, '<w:outlineLvl w:val="0"/>') + listStyle(3),
     }) as N;
@@ -944,6 +948,49 @@ describe('an item indented on its own', () => {
   });
 });
 
+// w:lvlRestart: a level counting on over the one above it, "B." followed by "3.", in a list as
+// in the headings; what restarts only after the first level goes on over the second.
+describe('a DOCX level that counts on over the level above', () => {
+  const lvl = (l: number, restart: number | null, start = 1) => `<w:lvl w:ilvl="${l}"><w:start w:val="${start}"/><w:numFmt w:val="decimal"/>${restart == null ? '' : `<w:lvlRestart w:val="${restart}"/>`}<w:pStyle w:val="Heading${l + 1}"/><w:lvlText w:val="%${l + 1}."/><w:lvlJc w:val="left"/></w:lvl>`;
+  const numbering = (inner: string, heading = false) => `<w:abstractNum w:abstractNumId="0"><w:multiLevelType w:val="multilevel"/>${heading ? inner : inner.replace(/<w:pStyle[^>]*>/g, '')}</w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num>`;
+  const item = (l: number) => `<w:p><w:pPr><w:numPr><w:ilvl w:val="${l}"/><w:numId w:val="1"/></w:numPr></w:pPr><w:r><w:t>x</w:t></w:r></w:p>`;
+  const plain = '<w:p><w:r><w:t>between</w:t></w:r></w:p>';
+  const shown = (r: N) => {
+    const doc = getSchema(extensions).nodeFromJSON(r.content), out: string[] = [];
+    doc.descendants((n, pos, parent) => { if (n.isTextblock && parent?.type.name === 'listItem') out.push(listNumberAt(doc, pos + 1, r.styles)!.shown); });
+    return out;
+  };
+  it.each<[string, string, string, string[]]>([
+    ['over every level', lvl(0, null) + lvl(1, 0), [0, 1, 1, 0, 1].map(item).join(''), ['1', '1', '2', '2', '3']],
+    ['from a start of its own', lvl(0, null) + lvl(1, 0, 5), [0, 1, 1, 0, 1].map(item).join(''), ['1', '5', '6', '2', '7']],
+    ['past a plain paragraph', lvl(0, null) + lvl(1, 0), [0, 1].map(item).join('') + plain + [1, 0, 1].map(item).join(''), ['1', '1', '2', '2', '3']],
+    ['over the second level only', lvl(0, null) + lvl(1, null) + lvl(2, 1), [0, 1, 2, 1, 2, 0, 1, 2].map(item).join(''), ['1', '1', '1', '2', '2', '2', '1', '1']],
+  ])('%s', async (_n, levels, body, want) => {
+    let docx = imported(body, { numbering: numbering(levels) }) as N, odt = docx;
+    expect(shown(docx)).toEqual(want);
+    for (let i = 0; i < 2; i++) {
+      const bytes = await (buildDocx as N)(docx.content, ...Array(5).fill(undefined), docx.styles);
+      // One count in the file, so an item added in Word renumbers what follows.
+      expect(new Set(strFromU8(unzipSync(bytes)['word/document.xml']).match(/<w:numId w:val="\d+"/g)).size).toBe(1);
+      docx = importDocx(bytes);
+      odt = importOdt(await (buildOdt as N)(odt.content, ...Array(5).fill(undefined), odt.styles));
+      expect(shown(docx)).toEqual(want);
+      expect(shown(odt)).toEqual(want);
+    }
+    const doc = getSchema(extensions).nodeFromJSON(imported(body, { numbering: numbering(levels) }).content);
+    expect(plainText(doc.content, docx.styles).match(/\d+(?=\.\s)/g)).toEqual(want);
+  });
+
+  it('in the headings', () => {
+    const style = (l: number) => `<w:style w:type="paragraph" w:styleId="Heading${l}"><w:name w:val="heading ${l}"/><w:pPr><w:numPr><w:ilvl w:val="${l - 1}"/><w:numId w:val="1"/></w:numPr><w:outlineLvl w:val="${l - 1}"/></w:pPr></w:style>`;
+    const head = (l: number) => `<w:p><w:pPr><w:pStyle w:val="Heading${l}"/></w:pPr><w:r><w:t>x</w:t></w:r></w:p>`;
+    const r = imported([1, 2, 2, 1, 2].map(head).join(''), { numbering: numbering(lvl(0, null) + lvl(1, 0), true), styles: style(1) + style(2) }) as N;
+    const doc = getSchema(extensions).nodeFromJSON(r.content);
+    expect([...headingNumbers(doc, r.styles.outline).values()].map((n) => n.label.trim())).toEqual(['1.', '1.', '2.', '2.', '3.']);
+    expect(outlineCss(r.styles.outline)).not.toMatch(/counter-set: edt-outline-2 0/);
+  });
+});
+
 // A level has one look in a DOCX numbering: a chain's sub-list looking different replaces
 // it in a w:num of its own over the same abstract, so the count goes on through all of them.
 describe('a chain whose sub-lists look different', () => {
@@ -969,7 +1016,7 @@ describe('a chain whose sub-lists look different', () => {
       const bytes = await buildDocx(d.content, undefined, 'portrait', undefined, null, 'A4', d.styles);
       if (hasXmllint) expect(validateDocx(unzipSync(bytes))).toEqual([]);
       const xml = strFromU8(unzipSync(bytes)['word/numbering.xml']);
-      expect(xml.match(/<w:lvlOverride [^>]*><w:lvl /g)).toHaveLength(2);
+      expect(xml.match(/<w:lvlOverride [^>]*>(?:<w:startOverride [^>]*>)?<w:lvl /g)).toHaveLength(2);
       d = importDocx(bytes);
       expect(seen(d)).toEqual(want);
     }

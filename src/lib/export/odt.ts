@@ -20,6 +20,7 @@ import { DEFAULT_TAB_INTERVAL_CM } from '../storage/tabInterval';
 import { HF_DISTANCE_CM, HF_ZONE_KEYS, hfIsEmpty, leftMargins, zonesInPlay, type HfDoc, type HfFrame, type HfFrames, type HfSet, type HfZoneKey } from '../storage/headerFooter';
 import { DEFAULT_NOTE_SETTINGS, ODF_CHICAGO, NOTE_FONT_SIZE_PT, NOTE_INDENT_CM, type NoteKind, type NoteNumFormat, type NoteSettings } from '../storage/noteSettings';
 import { noteParaAttrs } from '../utils/noteParagraph';
+import { listStarts } from '../editor/extensions/listStyle';
 import { docInfoAsForeign } from '../editor/extensions/docInfoField';
 import { isUserField, undeclaredConditionVars, userFieldAsForeign, userFieldDecl, variableMap } from '../editor/extensions/userFields';
 import { mergeFieldAsForeign } from '../editor/extensions/mergeField';
@@ -4042,6 +4043,28 @@ export function labelledItems(list: TiptapNode): number {
     return first?.type !== 'bulletList' && first?.type !== 'orderedList';
   }).length;
 }
+// A sub-list counting on over the level above it (a DOCX w:lvlRestart, which ODF lacks)
+// states the number it goes on from.
+function withKeptStarts(doc: TiptapNode, styles: StyleSheet | undefined): TiptapNode {
+  if (!JSON.stringify([doc, styles?.list]).includes('w:lvlRestart')) return doc;
+  // The walk's view of a JSON node, each two places wide.
+  type Shape = { type: { name: string }; attrs: Record<string, unknown>; nodeSize: number; isBlock: boolean; isTextblock: boolean; childCount: number; firstChild: Shape | null; forEach: (f: (child: Shape, offset: number, index: number) => void) => void };
+  const shape = (n: TiptapNode): Shape => {
+    const kids = (n.content ?? []).map(shape), name = n.type ?? '';
+    return { type: { name }, attrs: n.attrs ?? {}, nodeSize: kids.reduce((sum, k) => sum + k.nodeSize, 2), isBlock: name !== 'text', isTextblock: name === 'paragraph' || name === 'heading',
+      childCount: kids.length, firstChild: kids[0] ?? null, forEach: (f) => { let at = 0; kids.forEach((k, i) => { f(k, at, i); at += k.nodeSize; }); } };
+  };
+  const { kept } = listStarts(shape(doc) as unknown as Parameters<typeof listStarts>[0], styles ?? { paragraph: {}, character: {}, table: {}, list: {} });
+  let pos = 0;
+  const walk = (n: TiptapNode, top = false): TiptapNode => {
+    const start = top ? undefined : kept.get(pos);
+    if (!top) pos++;
+    const content = n.content?.map((c) => walk(c));
+    if (!top) pos++;
+    return { ...n, ...(content ? { content } : {}), ...(start != null ? { attrs: { ...n.attrs, start } } : {}) };
+  };
+  return kept.size ? walk(doc, true) : doc;
+}
 // A sub-list starting right after the one before it in its item counts on from it: the file
 // states the number, the editor keeps it in step (listStarts).
 export function countSubListsOn(node: TiptapNode): void {
@@ -7714,7 +7737,7 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
   }
   // The document-wide setting ODF has is the first numbered section's.
   const shownLines = looks.find((l) => l.lineNumbering.on)?.lineNumbering ?? lineNumbering;
-  docJson = symbolMarksToFonts(docJson);
+  docJson = withKeptStarts(symbolMarksToFonts(docJson), styles);
   const mainLang = language ? tagOfOdf(language) : null;
   exportDocLangs = { lang: westLang(mainLang) ?? westLang(language?.other), langAsian: asianLang(mainLang) ?? asianLang(language?.other) };
   const images: ImageExport[] = [];

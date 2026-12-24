@@ -168,7 +168,7 @@ an outline level carries `legal`; a list's `multilevel` chain counts in digits a
 carries `chainTop` (the numbering its own level shows). Without the flag each level's number keeps its
 format in the labels ("A.1"), as `chainFormat` on that level's list. A level naming other levels than its chain (`%1.%3`, `1-1`) carries them as `numChain`. Every list of a chain has its own `numPrefix`/`numSuffix` around the
 whole chain ("1.1" as against the default "1.1."), which a newly indented sub-list takes over; a named
-`multilevel` list style has the same per level. `w:lvlRestart` is not kept.
+`multilevel` list style has the same per level. `w:lvlRestart` rides in the level's `docx`.
 
 **Levels without a number** (a fixed text or nothing) are `listStyleType` or `numType` `none` with the text in
 `numPrefix`, `chainTop: 'none'` on top of a chain, `displayLevels: 0` for a chapter; they still count. ODF

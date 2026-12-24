@@ -1091,7 +1091,9 @@ export class DocxStyles {
     if (!abs) return {};
     for (const id of via) {
       const own = this.numLevels.get(String(id))?.get(ilvl);
-      if (own && !(this.startOverride(id, ilvl) != null && this.sameButStart(own, abs, ilvl))) return own;
+      // Word reads no start off a replaced level: only a w:startOverride moves the shared one.
+      if (own && this.startOverride(id, ilvl) == null) return { ...own, start: this.abstractLevels.get(abs)?.get(ilvl)?.start ?? own.start };
+      if (own && !this.sameButStart(own, abs, ilvl)) return own;
     }
     return this.abstractLevels.get(abs)?.get(ilvl) ?? {};
   }

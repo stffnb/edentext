@@ -12,6 +12,7 @@ import { DOCX_LIST_LEVELS, effectiveListLevel } from '../../styles/listStyles';
 import type { ListStyle as ListStyleDef } from '../../styles/listStyles';
 import type { StyleSheet } from '../../styles/styleSheet';
 import { CSS_STYLE } from '../../styles/outlineNumbering';
+import { restartLevel } from '../../utils/docxLevel';
 import { SHEET_CHANGED, touchesList } from './listMarker';
 
 // A label text as a CSS string value.
@@ -164,6 +165,9 @@ export function listNumberAt(
     if (isLabelless(node.child(0)) || (d > 1 && $pos.index(d - 1) === 0 && isLabelless($pos.node(d - 1)))) derived = true;
   }
   if (!chain.length) return null;
+  // Or on a level counting on over the level above (w:lvlRestart).
+  const named = sheet.list[chain[0].list.attrs.listStyleName as string];
+  derived ||= chain.some(({ list }, i) => String(list.attrs.docxLevel ?? named?.levels[i]?.docx ?? '').includes('w:lvlRestart'));
   // A whole-document walk, so only where a level's start is derived at all.
   const implicit = derived ? listStarts(doc, sheet).implicit : new Map<number, number>();
   // Only the outermost list's style counts, as in ODF and in the decoration walk.
@@ -325,16 +329,30 @@ export const isLabelless = (item: ProseMirrorNode) => !!item.firstChild && isLis
  * before, as nothing numbered reset it (`implicit`, derived, never stored). A list that
  * counts on from nothing and opens with such an item shows its start there, as Word and
  * LibreOffice do for a level no item has: its first labelled item is one more.
+ * A sub-list without a start of its own whose level restarts only after a higher level
+ * (w:lvlRestart) goes on from the last one there (`implicit`, and by itself `kept`).
  */
-export function listStarts(doc: ProseMirrorNode | Fragment, sheet: StyleSheet): { fixes: { pos: number; start: number }[]; implicit: Map<number, number> } {
+export function listStarts(doc: ProseMirrorNode | Fragment, sheet: StyleSheet): { fixes: { pos: number; start: number }[]; implicit: Map<number, number>; kept: Map<number, number> } {
   const fixes: { pos: number; start: number }[] = [];
+  const kept = new Map<number, number>();
+  // The last number of each such level by depth, in one list and those counting on from it.
+  let running = new Map<number, { last: number; restart: number }>();
   const implicit = new Map<number, number>();
   // A list's last number, then those of its open deeper levels after its last item.
   const visitList = (list: ProseMirrorNode, pos: number, from: number[] | null, how: 'attr' | 'implicit' | null, depth: number, style: ListStyleDef | null): number[] => {
     const ordered = list.type.name === 'orderedList';
-    let start = listStart(list.attrs.start, effectiveListLevel(list.attrs, ordered, style, depth).startAt);
+    const eff = effectiveListLevel(list.attrs, ordered, style, depth);
+    let start = listStart(list.attrs.start, eff.startAt);
     let carry: number[] = [];
-    if (from) {
+    const restart = restartLevel(eff.docx, depth), keeps = ordered && restart < depth - 1;
+    const last = keeps && ownStart(list.attrs.start) == null && how !== 'attr' && from?.[0] == null ? running.get(depth)?.last : undefined;
+    if (last != null) {
+      start = last + 1;
+      implicit.set(pos, start);
+      kept.set(pos, start);
+      from = [last, ...(from ?? []).slice(1)];
+      carry = from.slice(1);
+    } else if (from) {
       if (ordered && how === 'attr' && start !== (from[0] ?? 0) + 1) fixes.push({ pos, start: (from[0] ?? 0) + 1 });
       if (ordered) start = (from[0] ?? 0) + 1;
       if (ordered && how === 'implicit') implicit.set(pos, start);
@@ -347,7 +365,11 @@ export function listStarts(doc: ProseMirrorNode | Fragment, sheet: StyleSheet): 
     let itemPos = pos + 1;
     list.forEach((item, _p, at) => {
       const labelled = !isLabelless(item);
-      if (labelled) { count++; carry = []; }
+      if (labelled) {
+        count++;
+        carry = [];
+        for (const [d, level] of running) if (d > depth && depth <= level.restart) running.delete(d);
+      }
       let childPos = itemPos + 1;
       let before: number[] = [];
       item.forEach((child, _o, index) => {
@@ -361,6 +383,7 @@ export function listStarts(doc: ProseMirrorNode | Fragment, sheet: StyleSheet): 
       });
       itemPos += item.nodeSize;
     });
+    if (keeps) running.set(depth, { last: start + count - 1, restart });
     return [ordered ? start + count - 1 : 0, ...carry];
   };
   // The last list of each look in the cells of the table at hand; one column's part of a
@@ -380,6 +403,7 @@ export function listStarts(doc: ProseMirrorNode | Fragment, sheet: StyleSheet): 
       if (isListNode(child)) {
         const continued = child.type.name === 'orderedList' && !!child.attrs.continueNumbering;
         const look = numberingLook(child.attrs);
+        if (!continued) running = new Map();
         const tails = visitList(child, pos, continued ? prev ?? (inCell ? cells.get(look) : null) ?? [] : null, continued ? 'attr' : null, 1, sheet.list[child.attrs.listStyleName as string] ?? null);
         if (child.type.name === 'orderedList') {
           prev = tails;
@@ -393,7 +417,7 @@ export function listStarts(doc: ProseMirrorNode | Fragment, sheet: StyleSheet): 
     });
   };
   visit(doc, 0);
-  return { fixes, implicit };
+  return { fixes, implicit, kept };
 }
 
 /**

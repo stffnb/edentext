@@ -89,7 +89,7 @@ import { pictureBulletAttr, pictureBulletCharOf, pictureBulletFile, pictureBulle
 import { bakeCase, bakeZonesCase } from './bakeCase';
 import { mergeDocxSect, splitSect } from '../storage/docxSection';
 import { DOCX_COMPAT_MODELLED, WORD_COMPAT_URI, carriedAttrs, carriedFont, carriedFontXml, carriedSetting, carriedSettingXml, docxCompatMode, orderedCompat } from '../storage/docxCompat';
-import { carriedFormat, withCarriedLevel, withLevelTab } from '../utils/docxLevel';
+import { carriedFormat, restartLevel, withCarriedLevel, withLevelTab } from '../utils/docxLevel';
 import { atLeastPt, exactPt } from '../utils/lineSpacing';
 import { normalizeColor, GENERATOR, mergeJoinedParagraphsJson, twinFontName, frameRank, labelledItems, statesStart, zoneParagraph, type HfExport } from './odt';
 import { MAX_HEADING_LEVEL } from '../styles/headings';
@@ -798,7 +798,10 @@ class Numbering {
     // The style level's kind decides what the depth renders, whatever the node species.
     const eff = effectiveListLevel(node.attrs ?? {}, node.type === 'orderedList', style, depth + 1);
     // Word restarts a sub-list at its level's start: one starting elsewhere needs its own.
-    const start = typeof node.attrs?.start === 'number' ? node.attrs.start : eff.startAt ?? 1;
+    // One counting on over the level above states a start only where it is told to begin anew.
+    const keeps = restartLevel(eff.docx, depth + 1) < depth, own = typeof node.attrs?.start === 'number' ? node.attrs.start : null;
+    const start = own ?? (keeps ? l.start : null) ?? eff.startAt ?? 1;
+    if (keeps && own != null) restarts = true;
     restarts ||= eff.kind === 'number' && start !== (l.start ?? 1);
     if (style && this.inStyle.get(reference) === style.name) return restarts && eff.kind === 'number' ? this.styleStartRef(style, [[depth, start]]) : reference;
     let format: string, text: string;
@@ -5115,10 +5118,15 @@ const openStarts = (list: TiptapNode, style: ListStyleDef, depth = 0): [level: n
   return [[depth, typeof start === 'number' ? start : style.levels[depth]?.startAt ?? 1], ...(inner && isLabelless(list.content![0]) ? openStarts(inner, style, depth + 1) : [])];
 };
 
-// The levels of an abstract that differ from the shared one's, as a w:num replaces them.
+// The levels of an abstract that differ from the shared one's, as a w:num replaces them; one
+// starting elsewhere says so beside, as Word reads no start off the level itself.
 function levelOverrides(copy: string, own: string): string {
-  return (copy.match(/<w:lvl w:ilvl="\d"[\s\S]*?<\/w:lvl>/g) ?? []).filter((lvl) => !own.includes(lvl))
-    .map((lvl) => `<w:lvlOverride w:ilvl="${/\d/.exec(lvl)![0]}">${lvl}</w:lvlOverride>`).join('');
+  const levels = (xml: string) => xml.match(/<w:lvl w:ilvl="\d"[\s\S]*?<\/w:lvl>/g) ?? [];
+  const at = (lvl: string) => /\d/.exec(lvl)![0], startOf = (lvl?: string) => /<w:start w:val="(\d+)"/.exec(lvl ?? '')?.[1];
+  return levels(copy).filter((lvl) => !own.includes(lvl)).map((lvl) => {
+    const start = startOf(lvl), other = start !== startOf(levels(own).find((l) => at(l) === at(lvl)));
+    return `<w:lvlOverride w:ilvl="${at(lvl)}">${other && start ? `<w:startOverride w:val="${start}"/>` : ''}${lvl}</w:lvlOverride>`;
+  }).join('');
 }
 
 // ---- lists -----------------------------------------------------------------

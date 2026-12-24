@@ -54,7 +54,7 @@ a file out (probed on a 212-page manual: list items line-tight, 14pt around the 
 above the cover title). Its first or last paragraph in a table cell is not probed yet.
 
 A DOCX level's number format the editor lacks (`decimalZero`, a custom "001, 002") counts 1, 2, 3; it, `w:lvlRestart`
-(which no list here follows: each sub-list restarts) and `w:legacy` ride to the next DOCX (`utils/docxLevel.ts`) until the user picks a type (the level's tab stops stay).
+(a level counting on over the one above, in lists by `listStarts`, in headings by `countHeading`; an ODT states the numbers) and `w:legacy` ride to the next DOCX (`utils/docxLevel.ts`) until the user picks a type (the level's tab stops stay).
 Named list styles apply to the outer list; their levels determine bullet or number kind. Import
 the definition into the style registry instead of flattening it. A list item's own heading is
 chapter numbering, not a nested heading; a following heading remains nested content. Manual

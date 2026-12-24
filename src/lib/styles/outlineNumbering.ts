@@ -7,7 +7,7 @@
 import { chainLevels, chainOf, chainParts, ownChain, type OrderedTypeDef } from '../utils/orderedListTypes';
 import type { TextProps } from './styleSheet';
 import { isSymbolFont } from '../utils/symbolFonts';
-import { levelCentred } from '../utils/docxLevel';
+import { levelCentred, restartLevel } from '../utils/docxLevel';
 
 // The list formats, CJK ones included: WPS numbers chapters 一、二、三 by default.
 export type OutlineFormat = Exclude<OrderedTypeDef['numFormat'], ''>;
@@ -169,6 +169,9 @@ function labelContent(outline: OutlineNumbering, level: number, boxed: boolean):
     .filter(Boolean).join(' ');
 }
 
+// Whether a heading of `by` restarts the deeper level `l`: one may count on over it (w:lvlRestart).
+const restartedBy = (outline: OutlineNumbering, l: number, by: number): boolean => by <= restartLevel(outline[l - 1]?.docx, l);
+
 /** Counts a heading of `level` in `counts`, the number in force per level, and returns the
  *  levels above it that no heading had yet: each stands at its start from here on, and the
  *  next heading there counts on (5 → 5.1.1 → 5.2). */
@@ -177,7 +180,7 @@ export function countHeading(outline: OutlineNumbering, counts: number[], level:
   const opened: number[] = [];
   for (let l = 1; l < level; l++) if (counts[l - 1] == null) { counts[l - 1] = start(l); opened.push(l); }
   counts[level - 1] = counts[level - 1] == null ? start(level) : counts[level - 1] + 1;
-  counts.length = level;
+  for (let l = level + 1; l <= counts.length; l++) if (restartedBy(outline, l, level)) delete counts[l - 1];
   return opened;
 }
 
@@ -207,7 +210,7 @@ export function outlineLabel(
 const cm = (v: number) => `${Math.round(v * 1000) / 1000}cm`;
 
 // The counters that draw the labels. A heading increments its own level and resets every
-// deeper one, which is what makes 2.1.4 restart at every new chapter.
+// deeper one it restarts, which is what makes 2.1.4 restart at every new chapter.
 export function outlineCss(
   outline: OutlineNumbering | null | undefined,
   labelDecls: (t: TextProps) => string[] = () => [],
@@ -225,7 +228,7 @@ export function outlineCss(
     const head = `.paper .tiptap h${level}${LOOSE}`, drawn = `.paper .tiptap ${TEXT_BOX} h${level}${BOXED}`;
     for (const boxed of [false, true]) {
       const deeper = levels
-        .map((l, i) => (i + 1 > level && l.format !== 'none' ? `${COUNTER(i + 1, boxed)} ${Math.max(0, (l.start ?? 1) - 1)}` : ''))
+        .map((l, i) => (i + 1 > level && l.format !== 'none' && restartedBy(levels, i + 1, level) ? `${COUNTER(i + 1, boxed)} ${Math.max(0, (l.start ?? 1) - 1)}` : ''))
         .filter(Boolean).join(' ');
       // counter-set, not -reset: a reset on a later sibling opens a counter of its own that
       // the headings after it do not increment (probed in Chromium), a set rewinds theirs.
