@@ -374,7 +374,8 @@ function labelGap(node: PmNode, pos: number, el: HTMLElement, origin: Origin, sc
   // The ordinary item: a label within its room and no stop to catch it earlier.
   if (!set && !right && !own.length && !label.level.length && room > 0 && width <= room + SAME_WIDTH_PX) return null;
   const cs = getComputedStyle(el);
-  if (/center|right|end/.test(cs.textAlign) && cs.textAlign !== (origin.rtl ? 'right' : '')) return null;
+  // Centred or far-aligned, the label stands in the line; its way is a start-aligned one's.
+  const aligned = ['center', 'end', origin.rtl ? 'left' : 'right'].includes(cs.textAlign);
   const indentPx = parseFloat(cs.textIndent) || 0;
   const hangPx = label.heading ? 0 : listHangPx(el);
   if (right && hangPx > 0 && !own.length && !label.level.length) return null;
@@ -383,7 +384,7 @@ function labelGap(node: PmNode, pos: number, el: HTMLElement, origin: Origin, sc
   const text = cmFrom(origin, origin.rtl ? rect.right : rect.left, scale)
     + ((parseFloat(cs[`padding${side}`]) || 0) + (parseFloat(cs[`border${side}Width`]) || 0)) / PX_PER_CM;
   const floated = !right && before.cssFloat !== 'none';
-  const startPx = (floated ? 0 : indentPx) - hangPx;
+  const startPx = (floated || (aligned && !label.heading) ? 0 : indentPx) - hangPx;
   const start = text + startPx / PX_PER_CM;
   const boxEnd = right ? start : start + width / PX_PER_CM;
   const end = right || !label.space ? boxEnd : Math.max(start, boxEnd - spacePx(before) / PX_PER_CM);
@@ -399,7 +400,7 @@ function labelGap(node: PmNode, pos: number, el: HTMLElement, origin: Origin, sc
   const next = nextStopCm(end - grid, [...stops, ...(indentStop ? [text] : [])].sort((a, b) => a - b).map((s) => s - grid), interval) + grid;
   if (next > cmFrom(origin, origin.rtl ? rect.left : rect.right, scale)) return null;
   const inLine = right || next < text - 0.01;
-  const float = !inLine && (floated || el.dataset.labelGap === 'in-line');
+  const float = !inLine && !aligned && (floated || el.dataset.labelGap === 'in-line');
   const gap = (next - boxEnd) * PX_PER_CM - (float ? indentPx : 0);
   return { pos, end: pos + node.nodeSize, gap: Math.round(gap * 100) / 100, inLine };
 }

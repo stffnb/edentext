@@ -118,6 +118,23 @@ async function listLabels(page, check) {
   const want = [48, 48 + grid, 48 + grid, 48 + grid, 189, 40, 30.2];
   const got = await places();
   check(got.every((x, i) => Math.abs(x - want[i]) <= 1), `the tab behind a label runs to the next stop (${got} for ${want.map(Math.round)})`);
+  // Centred the way is the same: the line's half beyond the middle tells the label's advance.
+  const advances = (centred) => rows.evaluateAll((ps, centred) => ps.map((p) => {
+    const r = document.createRange(), b = p.getBoundingClientRect(); r.selectNodeContents(p);
+    const t = r.getBoundingClientRect();
+    return Math.round((centred ? 2 * t.right - b.left - b.right - t.width : t.left - b.left) * 10) / 10;
+  }), centred);
+  const both = [...cases, at({}, { styleName: 'Subtitle' }), at(wide, { styleName: 'Subtitle' })];
+  const aligned = async (textAlign) => {
+    const doc = both.flatMap((c) => { const d = structuredClone(c); d.content[0].content[0].attrs.textAlign = textAlign; return [d, { type: 'paragraph' }]; });
+    await page.evaluate((doc) => document.querySelector('.tiptap').editor.commands.setContent(doc), { type: 'doc', content: doc });
+    await settle(page, true);
+    return advances(textAlign === 'center');
+  };
+  const [near, mid] = [await aligned('left'), await aligned('center')];
+  check(mid.every((x, i) => Math.abs(x - near[i]) <= 1), `the tab behind a centred label runs as far as a left one's (${mid} for ${near})`);
+  await page.evaluate((doc) => document.querySelector('.tiptap').editor.commands.setContent(doc), { type: 'doc', content: cases.flatMap((c) => [c, { type: 'paragraph' }]) });
+  await settle(page, true);
   // A label back within its room gives the gap up.
   await page.evaluate(() => { const { view } = document.querySelector('.tiptap').editor; view.dispatch(view.state.tr.setNodeMarkup(12, undefined, {})); });
   await settle(page, true);
