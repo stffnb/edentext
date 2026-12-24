@@ -17,13 +17,13 @@ import { DEFAULT_HF_DISTANCES, zoneEdges, type HfDistances, type HfDoc, type HfS
 import { extensions } from '../editor/extensions';
 import { paraHides, runHidden } from '../editor/extensions/hiddenText';
 import { fillEmphasis, wrapEmphasis } from '../editor/extensions/emphasisMarks';
-import { blockText, headingNumbers } from '../editor/extensions/outline';
+import { blockText, headingNumbers, type HeadingNumber } from '../editor/extensions/outline';
 import { columnPercents } from '../editor/extensions/tableView';
 import { columnSetup, opensPage } from '../editor/extensions/columns';
 import { chainParts, effectiveOrderedDef, formatOrdinal, knownNumFormat } from '../utils/orderedListTypes';
 import { defaultBulletChar } from '../utils/bulletListTypes';
 import { styleSheet } from '../styles/sheet.svelte';
-import { countHeading, isBulletLabel, outlineLabel, showsLabel } from '../styles/outlineNumbering';
+import { countHeading, openedProperty, outlineLabel, showsLabel, TEXT_BOX } from '../styles/outlineNumbering';
 import { deriveFilename } from '../storage/documentName';
 import { featureFace } from '../fonts/fontFeatureSupport';
 import { desktopPrintToPdf } from '../storage/desktopFiles';
@@ -318,15 +318,16 @@ function materializeListMarkers(root: HTMLElement): void {
 function materializeOutlineLabels(root: HTMLElement): void {
   const levels = styleSheet().outline;
   if (!levels?.length) return;
-  const counts: number[] = [];
+  // Per text (the body, each copy of a header or footer), its boxes by themselves.
+  const counted = new Map<string, number[]>(), texts: Element[] = [];
   const heads = root.querySelectorAll<HTMLElement>(`.tiptap :is(${Array.from({ length: 10 }, (_, i) => `h${i + 1}`).join(', ')})`);
   for (const h of Array.from(heads)) {
     const level = Number(h.tagName.slice(1)), own = levels[level - 1];
-    if (!showsLabel(own) || h.closest('li, [data-page-break-spacer]')) continue;
-    if (h.closest('.frame-node')) {
-      if (isBulletLabel(own)) h.style.setProperty('--pdf-outline', JSON.stringify(own.prefix + own.suffix));
-      continue;
-    }
+    if (!showsLabel(own) || h.closest(`li, ${TEXT_BOX}`)?.matches('li') || h.closest('[data-page-break-spacer]')) continue;
+    const text = h.closest('.tiptap')!;
+    if (!texts.includes(text)) texts.push(text);
+    const key = `${texts.indexOf(text)}${h.closest(TEXT_BOX) ? ' box' : ''}`, counts = counted.get(key) ?? [];
+    counted.set(key, counts);
     countHeading(levels, counts, level);
     const label = outlineLabel(levels, level, counts, formatOrdinal).replace(/ /g, '\u00a0');
     if (label) h.style.setProperty('--pdf-outline', JSON.stringify(label));
@@ -802,7 +803,7 @@ function collectNav(clone: HTMLElement, source: HTMLElement, boxes: PageBox[], o
   const nodes = liveHeadingNodes(source, every);
   const heads = every
     .map((h, i) => ({ h, text: headingWords(h, nodes[i]) }))
-    .filter(({ h, text }) => !h.closest('td, th, li, .frame-node, [data-toc]') && text)
+    .filter(({ h, text }) => !h.closest('[data-toc], [data-page-break-spacer]') && text)
     .map(({ h, text }) => {
       let label = '';
       try { label = JSON.parse(h.style.getPropertyValue('--pdf-outline') || '""'); } catch { /* none */ }
@@ -1205,13 +1206,13 @@ export function buildBodyHtml(json: Json, sheet: StyleSheet = styleSheet(), spot
 // formula's MathML. Serialized in document order, so the elements follow the nodes.
 function nodeViewLooks(host: HTMLElement, doc: PMNode, sheet: StyleSheet): void {
   const decorated = new Map(listStyleAttrs(doc, sheet).map((d) => [d.node, d.attrs]));
-  const lists: PMNode[] = [], formulas: PMNode[] = [], heads: string[] = [], pictures: PMNode[] = [];
+  const lists: PMNode[] = [], formulas: PMNode[] = [], heads: (HeadingNumber | undefined)[] = [], pictures: PMNode[] = [];
   const numbers = headingNumbers(doc, sheet.outline);
   doc.descendants((n, pos) => {
     if (n.type.name === 'orderedList' || n.type.name === 'bulletList') lists.push(n);
     else if (n.type.name === 'formula') formulas.push(n);
     else if (n.type.name === 'image') pictures.push(n);
-    else if (n.type.name === 'heading') heads.push(numbers.get(pos)?.opened ?? '');
+    else if (n.type.name === 'heading') heads.push(numbers.get(pos));
   });
   const listEls = Array.from(host.querySelectorAll<HTMLElement>('ol, ul'));
   if (listEls.length === lists.length) {
@@ -1222,7 +1223,7 @@ function nodeViewLooks(host: HTMLElement, doc: PMNode, sheet: StyleSheet): void 
     });
   }
   const headEls = Array.from(host.querySelectorAll<HTMLElement>(HEADINGS));
-  if (headEls.length === heads.length) headEls.forEach((el, i) => { if (heads[i]) el.style.setProperty('--outline-opened', heads[i]); });
+  if (headEls.length === heads.length) headEls.forEach((el, i) => { if (heads[i]?.opened) el.style.setProperty(openedProperty(!!heads[i]!.boxed), heads[i]!.opened!); });
   const pictureEls = Array.from(host.querySelectorAll('img'));
   if (pictureEls.length === pictures.length) pictureEls.forEach((el, i) => {
     const a = pictures[i].attrs, look = drawnLook('image', a), raw = asDocxDrawing(a.docxDrawing);
@@ -1334,7 +1335,7 @@ function printTargets(host: HTMLElement): void {
   }
   const heads = Array.from(host.querySelectorAll<HTMLElement>(HEADINGS))
     .map((h) => ({ el: h, text: headingWords(h) }))
-    .filter(({ el, text }) => !el.closest('td, th, li, [data-textbox], [data-toc]') && text)
+    .filter(({ el, text }) => !el.closest('[data-toc]') && text)
     .map((e, k) => { e.el.id ||= `heading-${k + 1}`; return e; });
   for (const toc of Array.from(host.querySelectorAll<HTMLElement>('div[data-toc]'))) {
     let entries: TocEntry[] = [];

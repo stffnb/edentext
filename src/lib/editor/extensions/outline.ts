@@ -63,14 +63,16 @@ export function inlineText(node: PMNode): string {
   return node.textContent;
 }
 
-// A heading in a list item shows the list's label; one in a table cell counts as any other.
-export const inListItem = (doc: PMNode, pos: number): boolean => within(doc, pos, 'listItem');
+// A heading in a list item shows the list's label; one in a table cell counts as any other,
+// as does one in a text box standing in the item.
+export const inListItem = (doc: PMNode, pos: number): boolean => within(doc, pos, 'listItem', 'textBox');
 // The headings in text boxes are counted by themselves, through all boxes (outlineCss).
 const inTextBox = (doc: PMNode, pos: number): boolean => within(doc, pos, 'textBox');
-function within(doc: PMNode, pos: number, type: string): boolean {
+function within(doc: PMNode, pos: number, type: string, until?: string): boolean {
   const $pos = doc.resolve(pos);
   for (let d = $pos.depth; d > 0; d--) {
     if ($pos.node(d).type.name === type) return true;
+    if ($pos.node(d).type.name === until) return false;
   }
   return false;
 }

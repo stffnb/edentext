@@ -256,7 +256,8 @@ async function drawZone(source: El, footer: boolean, s: ZoneSection, labels: (ro
       if (el instanceof HTMLImageElement) pictures.push(dataUrl(el.currentSrc || el.src).then((u) => out.setAttribute('src', u), () => out.removeAttribute('src')));
       else if (el.hasAttribute('href') && el.localName === 'image') pictures.push(dataUrl(el.getAttribute('href')!).then((u) => out.setAttribute('href', u), () => {}));
       const pseudo = (which: '::before' | '::after') => {
-        const own = html && el !== zone && !el.querySelector(':scope > [data-pdf-marker]') ? getComputedStyle(el, which) : null, text = own && own.display !== 'none' ? generated(own) : null;
+        const own = html && el !== zone && !el.querySelector(':scope > [data-pdf-marker]') ? getComputedStyle(el, which) : null, label = html && which === '::before' ? el.style.getPropertyValue('--pdf-outline') : '',
+          text = own && own.display !== 'none' ? (label ? JSON.parse(label) as string : generated(own)) : null;
         if (text != null) out.append(span(own!, css, text));
       };
       pseudo('::before');

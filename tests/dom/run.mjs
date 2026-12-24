@@ -22,6 +22,7 @@ import { checkLineEnds, checkRasterPdf, checkRtfFormulaPicture, checkTextBothSid
 import { checkColumnFill, checkColumnPageBreak, checkColumnTables, checkSpanAcrossPages } from './columnFill.mjs';
 import { checkCaretReveal, checkScrollAnchor } from './caretReveal.mjs';
 import { fontFeaturesUi } from './fontFeaturesUi.mjs';
+import { boxHeadings } from './boxHeadings.mjs';
 import { listStartUi } from './listStartUi.mjs';
 import { tableCaret } from './tableCaret.mjs';
 import { floatingContrast } from './floatingContrast.mjs';
@@ -4495,6 +4496,8 @@ try {
     await fontFeaturesUi(page, check, storeDoc).catch((err) => check(false, `font features threw: ${err.message ?? err}`));
     // A list style starting at 3, a list restarted at 1 on it (listStartUi.mjs); last, as it clears the storage.
     await listStartUi(page, check).catch((err) => check(false, `list start threw: ${err.message ?? err}`));
+    // Numbered headings in text boxes, on the page and in both PDFs (boxHeadings.mjs); clears the storage too.
+    await boxHeadings(page, check).catch((err) => check(false, `box headings threw: ${err.message ?? err}`));
     // A caret set beside or inside a table but not in its text lands in text (tableCaret.mjs).
     await tableCaret(page, check).catch((err) => check(false, `table caret threw: ${err.message ?? err}`));
   }

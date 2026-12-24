@@ -137,8 +137,11 @@ const quote = (s: string) => `"${s.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"
 
 // A heading in a list item (it shows the list's label) is not part of the chapter count, one
 // in a table cell is. The headings in text boxes have a count of their own, as in LibreOffice.
-const LOOSE = ':not(:is(li, .frame-node) *)';
-const BOXED = '.frame-node';
+/** A text box, on the live page and in the vector PDF's. */
+export const TEXT_BOX = ':is(.textbox-node, [data-textbox])';
+const LOOSE = `:not(:is(li, ${TEXT_BOX}) *)`;
+// A list item around the box says nothing about the headings in it.
+const BOXED = `:not(${TEXT_BOX} li *)`;
 
 // The label a heading shows, as the parts of a CSS `content` value. The parent levels a
 // display-levels chain shows are joined by '.', or as the level itself says.
@@ -209,7 +212,7 @@ export function outlineCss(
   for (let level = 1; level <= Math.min(MAX_OUTLINE_LEVELS, levels.length); level++) {
     const own = levels[level - 1];
     if (!own || !showsLabel(own)) continue;
-    const head = `.paper .tiptap h${level}${LOOSE}`, drawn = `.paper .tiptap ${BOXED} h${level}:not(li *)`;
+    const head = `.paper .tiptap h${level}${LOOSE}`, drawn = `.paper .tiptap ${TEXT_BOX} h${level}${BOXED}`;
     for (const boxed of [false, true]) {
       const deeper = levels
         .map((l, i) => (i + 1 > level && l.format !== 'none' ? `${COUNTER(i + 1, boxed)} ${Math.max(0, (l.start ?? 1) - 1)}` : ''))
