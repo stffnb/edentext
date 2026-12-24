@@ -36,7 +36,7 @@ import { paragraphMark } from './paragraphMark.mjs';
 import { indexUpdate } from './indexUpdate.mjs';
 import { printedPages } from './printedPages.mjs';
 import { emptyMark } from './emptyMark.mjs';
-import { pageFill } from './pageFill.mjs';
+import { pageFill, tallLines } from './pageFill.mjs';
 import { tableBreak } from './tableBreak.mjs';
 import { layoutConsistency } from './layoutConsistency.mjs';
 
@@ -4564,6 +4564,7 @@ try {
     await emptyMark(browser, PORT, check, pageErrors).catch((err) => check(false, `empty mark threw: ${err.message ?? err}`));
     // A page filled to its last line keeps its page count through Enter and Backspace (pageFill.mjs).
     await pageFill(browser, PORT, check, pageErrors).catch((err) => check(false, `page fill threw: ${err.message ?? err}`));
+    await tallLines(browser, PORT, check, pageErrors).catch((err) => check(false, `tall lines threw: ${err.message ?? err}`));
     // Rows added or deleted above a table's page break leave no row in a margin (tableBreak.mjs).
     await tableBreak(browser, PORT, check, pageErrors).catch((err) => check(false, `table break threw: ${err.message ?? err}`));
   }

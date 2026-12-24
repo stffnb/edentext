@@ -1344,7 +1344,10 @@ export const isRepairable = (spec: { block?: unknown; spacer?: unknown }): boole
 // The mapping drops a node decoration whose node a step replaced, and changing a block's
 // type or attrs is exactly that step; a spacer between two blocks goes with either. Re-cut
 // the node spans over the blocks the range now holds, and re-seat a spacer still before one.
-export function repairDecos(before: DecorationSet, mapped: DecorationSet, tr: Transaction, mapping = decoMapping(tr)): DecorationSet {
+// `fits`: the only blocks a span may stand on, where it draws one kind (a columns section's height).
+export function repairDecos(
+  before: DecorationSet, mapped: DecorationSet, tr: Transaction, mapping = decoMapping(tr), fits: (node: PMNode) => boolean = () => true,
+): DecorationSet {
   const decos = mapped.find(undefined, undefined, (spec) => !isBlockDeco(spec));
   for (const d of before.find(undefined, undefined, isBlockDeco)) {
     // A bound inside a deleted range means the block was replaced (an open), not restyled:
@@ -1359,7 +1362,7 @@ export function repairDecos(before: DecorationSet, mapped: DecorationSet, tr: Tr
     for (let pos = mapping.map(d.from, -1); pos < to;) {
       const node = tr.doc.nodeAt(pos);
       if (!node?.isBlock) break;
-      decos.push(blockDeco(pos, pos + node.nodeSize, d.spec.block));
+      if (fits(node)) decos.push(blockDeco(pos, pos + node.nodeSize, d.spec.block));
       pos += node.nodeSize;
     }
   }

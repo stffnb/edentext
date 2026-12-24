@@ -78,6 +78,18 @@ describe('block decorations across a doc change', () => {
     expect(remap(before, tr)).toEqual([]);
   });
 
+  it('leaves out a block its owner does not draw on', () => {
+    // A paragraph pasted into a columns section splits it: the section's height is not the paragraph's.
+    const section = schema.node('heading', null, [schema.text('one')]);
+    const tr = EditorState.create({ doc: schema.node('doc', null, [section, para('two')]) }).tr;
+    const before = DecorationSet.create(tr.doc, [blockDeco(0, 5, { style: 'height:971px' })]);
+    tr.split(3).split(3).setNodeMarkup(4, schema.nodes.paragraph);
+    const kinds = (fits?: (n: PMNode) => boolean) => repairDecos(before, before.map(tr.mapping, tr.doc), tr, tr.mapping, fits)
+      .find().map((d) => tr.doc.nodeAt(d.from)!.type.name);
+    expect(kinds()).toEqual(['heading', 'paragraph', 'heading']);
+    expect(kinds((n) => n.type.name === 'heading')).toEqual(['heading', 'heading']);
+  });
+
   it('leaves typing to the mapping', () => {
     const tr = state().tr;
     const before = insets(tr.doc);

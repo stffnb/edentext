@@ -332,7 +332,7 @@ export const ColumnsFlow = Extension.create({
             const mapping = decoMapping(tr);
             const mapped = decorations.map(mapping, tr.doc,
               { onRemove: (spec) => { dropped ||= isBlockDeco(spec); } });
-            decorations = dropped ? repairDecos(decorations, mapped, tr, mapping) : mapped;
+            decorations = dropped ? repairDecos(decorations, mapped, tr, mapping, (n) => n.type.name === 'columns') : mapped;
             // An edit re-breaks the lines of its section: its spacers would stand mid-line
             // and be measured as line ends, so the next pass plans it without them.
             if (!tr.getMeta(FLOW_TX)) {
