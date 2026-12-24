@@ -2493,12 +2493,14 @@ describe('Leg 20c: a contents\' entry parts per level', () => {
   ] });
   const look = (back: N) => {
     const a = back.content.find((n: N) => n.type === 'tableOfContents')?.attrs ?? {};
-    return JSON.stringify(['leader' in a ? a.leader : '.', a.levelLeaders ?? null, a.numberlessLevels ?? null]);
+    return JSON.stringify(['leader' in a ? a.leader : '.', a.levelLeaders ?? null, a.numberlessLevels ?? null, ...(a.levelTabs || a.tabPosCm ? [a.tabPosCm ?? null, a.levelTabs ?? null] : [])]);
   };
   const cases: [string, Record<string, unknown>, string, string][] = [
     // attrs, ODT back, DOCX back (Word regenerates the chapter number on every level)
     ['own leaders', { levelLeaders: [null, '', '_'] }, '[".",[null,"","_"],null]', '[".",[null,"","_"],null]'],
     ['no leader at all', { leader: null }, '[null,null,null]', '[null,null,null]'],
+    ['own stops', { levelTabs: [null, 12, 9.5] }, '[".",null,null,null,[null,12,9.5]]', '[".",null,null,null,[null,12,9.5]]'],
+    ['a stop, one level at the edge', { tabPosCm: 12, levelTabs: [null, 0] }, '[".",null,null,12,[null,0]]', '[".",null,null,12,[null,0]]'],
     ['numberless levels', { numberlessLevels: [2, 3] }, '[".",null,[2,3]]', '[".",null,null]'],
   ];
   for (const [name, attrs, odt, docx] of cases) {

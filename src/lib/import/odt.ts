@@ -77,7 +77,7 @@ import { asPageFieldFormat } from '../utils/pageFieldFormat';
 import { newCommentId } from '../editor/extensions/comment';
 import { seqCategoryFromName, seqOwnName } from '../editor/extensions/caption';
 import { isCrossRefFormat } from '../editor/extensions/crossReference';
-import { levelLooks, rowFormatOf, type IndexKind, type RowLook, type TocEntry } from '../editor/extensions/tableOfContents';
+import { levelLooks, ownLevelTabs, rowFormatOf, type IndexKind, type RowLook, type TocEntry } from '../editor/extensions/tableOfContents';
 import { cleanIndexEntry, EDENTEXT_NS, pagePrint, parseIndexPages } from '../editor/extensions/indexEntry';
 import { isBibType } from '../editor/extensions/bibliographyEntry';
 import { citationStyleFromTemplate } from '../utils/citationStyle';
@@ -2430,14 +2430,15 @@ function convertToc(el: Element, ctx: Ctx, indexKind: IndexKind): Node {
   // LibreOffice opens an alphabetical index with its separator template (the letter
   // rows), which names no page number; the first entry level says whether the rows do.
   const template = templates.find((t) => t.getAttributeNS(NS.text, 'outline-level') !== 'separator') ?? templates[0];
-  const styled = ctx.resolver.tabStops(template?.getAttributeNS(NS.text, 'style-name') ?? null);
-  let tabPosCm = lengthToCm(stop?.getAttributeNS(NS.style, 'position'))
-    ?? [...styled].reverse().find(t => t.align === 'right')?.pos ?? null;
+  const stopOf = (tpl: Element | undefined, own = tpl?.getElementsByTagNameNS(NS.style, 'index-entry-tab-stop')[0]
+    ?? tpl?.getElementsByTagNameNS(NS.text, 'index-entry-tab-stop')[0]) => lengthToCm(own?.getAttributeNS(NS.style, 'position'))
+    ?? [...ctx.resolver.tabStops(tpl?.getAttributeNS(NS.text, 'style-name') ?? null)].reverse().find((t) => t.align === 'right')?.pos ?? null;
   // A stop at the column's end is the attr's own default (null = the text width).
   // The entry styles are one set per document, so an index in a section of other
   // margins carries the document's stop; per-index entry styles would name its own.
-  const atEnd = (w: number) => tabPosCm != null && Math.abs(tabPosCm - w) < 0.05;
-  if (atEnd(ctx.contentWidthCm) || atEnd(ctx.docContentWidthCm)) tabPosCm = null;
+  const atEnd = (pos: number) => [ctx.contentWidthCm, ctx.docContentWidthCm].some((w) => Math.abs(pos - w) < 0.05);
+  const first = stopOf(template, stop);
+  const tabPosCm = first == null || atEnd(first) ? null : first;
   // Each level's own paragraph style: the entry rows carry its name, so the document
   // stylesheet gives them the file's indent, spacing and font instead of our defaults.
   const levelStyles: (string | null)[] = [];
@@ -2503,6 +2504,15 @@ function convertToc(el: Element, ctx: Ctx, indexKind: IndexKind): Node {
       if (mine !== leader) own[levelOf(t) - 1] = mine ?? '';
     }
     if (own.length) attrs.levelLeaders = Array.from(own, (l) => l ?? null);
+    // A level's own stop likewise: its template's, else its style's. One without either
+    // ends at the edge, which only counts beside a template that names a place.
+    const stops: (number | null)[] = [];
+    for (const t of listed) {
+      const pos = stopOf(t);
+      if (pos != null || stop?.hasAttributeNS(NS.style, 'position')) stops[levelOf(t) - 1] = pos == null || atEnd(pos) ? null : pos;
+    }
+    const tabs = ownLevelTabs(stops, tabPosCm);
+    if (tabs) attrs.levelTabs = tabs;
     // The chapter number: where some levels name it, the others leave it out.
     const numbered = listed.filter((t) => t.getElementsByTagNameNS(NS.text, 'index-entry-chapter')[0]);
     if (numbered.length && numbered.length < listed.length) {

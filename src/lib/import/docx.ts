@@ -90,7 +90,7 @@ import { cellFormatFromCode, type CellFormat } from '../utils/cellFormat';
 import { foldSeqChapters, seqCategoryFromName, seqOwnName } from '../editor/extensions/caption';
 import { foldChapterNames, styleRefDisplay } from '../utils/chapterField';
 import type { CrossRefFormat } from '../editor/extensions/crossReference';
-import { levelLooks, rowFormatOf, type IndexKind, type RowLook, type TocEntry } from '../editor/extensions/tableOfContents';
+import { levelLooks, ownLevelTabs, rowFormatOf, type IndexKind, type RowLook, type TocEntry } from '../editor/extensions/tableOfContents';
 import { cleanIndexEntry, pagePrint, parseIndexPages } from '../editor/extensions/indexEntry';
 import { bibTypeFromDocx, DOCX_BIB_FIELD, type BibSource } from '../editor/extensions/bibliographyEntry';
 import { normalizePageDecor, ownWatermarkSize, readBorder, readMark, type BorderPaddings, type BorderSides, type MarkSet, type PageBorder, type PageDecor, type PageMark } from '../storage/pageDecor';
@@ -790,16 +790,20 @@ function rowStop(el: Element, ctx: Ctx) {
 function tocRowTab(el: Element, ctx: Ctx): { leader?: string | null; tabPosCm?: number } {
   const stop = rowStop(el, ctx);
   if (!stop) return {};
-  // A stop at the text width (or the column's, in columns) is where a row's number lands
-  // anyway, so it names no position of its own — the ODF side suppresses it the same way.
-  const columnCm = columnWidthCm(ctx);
-  const own = stop.pos > 0 && Math.abs(stop.pos - ctx.contentWidthCm) > 0.05 && Math.abs(stop.pos - columnCm) > 0.05;
+  const pos = stopPos(stop, ctx);
   // A stop without one is an index whose rows have no fill; dots are the attr's default.
-  return { ...(stop.leader === '.' ? {} : { leader: stop.leader ?? null }), ...(own ? { tabPosCm: stop.pos } : {}) };
+  return { ...(stop.leader === '.' ? {} : { leader: stop.leader ?? null }), ...(pos != null ? { tabPosCm: pos } : {}) };
+}
+
+// A stop at the text width (or the column's, in columns) is where a row's number lands
+// anyway, so it names no position of its own — the ODF side suppresses it the same way.
+function stopPos(stop: { pos: number }, ctx: Ctx): number | null {
+  const own = [ctx.contentWidthCm, columnWidthCm(ctx)].every((edge) => Math.abs(stop.pos - edge) > 0.05);
+  return stop.pos > 0 && own ? stop.pos : null;
 }
 
 // A contents row's own leader, which rankRowLevels turns into its level's.
-const rowLeaders = new WeakMap<TocEntry, string | null>();
+const rowStops = new WeakMap<TocEntry, { leader: string | null; pos: number | null }>();
 
 // The width of one column of the section being read: the text width outside columns.
 function columnWidthCm(ctx: Ctx): number {
@@ -1042,11 +1046,18 @@ function rankRowLevels(node: Node): void {
     const base = 'leader' in node.attrs ? node.attrs.leader : '.';
     const own: (string | null)[] = [];
     for (const e of entries) {
-      const mine = rowLeaders.get(e);
+      const mine = rowStops.get(e)?.leader;
       if (mine === undefined || mine === base || own[e.level - 1] != null) continue;
       own[e.level - 1] = mine ?? '';
     }
     if (own.length) node.attrs.levelLeaders = Array.from(own, (l) => l ?? null);
+    const stops: (number | null)[] = [];
+    for (const e of entries) {
+      const stop = rowStops.get(e);
+      if (stop && stops[e.level - 1] === undefined) stops[e.level - 1] = stop.pos;
+    }
+    const tabs = ownLevelTabs(stops, (node.attrs.tabPosCm as number | undefined) ?? null);
+    if (tabs) node.attrs.levelTabs = tabs;
     const rows = entries.flatMap((e) => { const look = rowLooks.get(e); return look ? [{ level: e.level, look }] : []; });
     Object.assign(node.attrs, levelLooks(rows, node.attrs.levelStyles));
   }
@@ -1327,7 +1338,7 @@ function convertBlocks(children: Element[], ctx: Ctx, kind: BlockKind, boldByDef
         if (entry) {
           into!.entries.push(entry);
           const stop = into!.kind === 'toc' ? rowStop(row, ctx) : undefined;
-          if (stop) rowLeaders.set(entry, stop.leader ?? null);
+          if (stop) rowStops.set(entry, { leader: stop.leader ?? null, pos: stopPos(stop, ctx) });
           // The gap is the one of the section the rows land in, which Word wraps them in.
           const a = into!.node.attrs!;
           if (a.columns && a.columnGapCm == null && ctx.sectionCols?.count === a.columns) {
@@ -1478,7 +1489,7 @@ function convertBlocks(children: Element[], ctx: Ctx, kind: BlockKind, boldByDef
           const cached = rows.flatMap((p) => { const entry = cachedIndexEntry(p, ctx, sdtKind, pages && sdtKind !== 'bibliography'); return entry ? [{ p, entry }] : []; });
           if (sdtKind === 'toc') for (const { p, entry } of cached) {
             const stop = rowStop(p, ctx);
-            if (stop) rowLeaders.set(entry, stop.leader ?? null);
+            if (stop) rowStops.set(entry, { leader: stop.leader ?? null, pos: stopPos(stop, ctx) });
           }
           out.push({ type: 'tableOfContents', attrs: {
             entries: cached.map((c) => c.entry),

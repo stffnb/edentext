@@ -74,7 +74,7 @@ import { controlText, showsPlaceholder, isLegacyField, EMPTY_FORM_TEXT, type Con
 import { isCrossRefFormat, isCrossRefKind, type CrossRefFormat, type CrossRefKind } from '../editor/extensions/crossReference';
 import { stampBookmarkEdges, bookmarkEdgesOf } from '../editor/extensions/bookmark';
 import { cleanIndexEntry, EDENTEXT_NS, indexPageText, pagePrint, type IndexEntryAttrs, type PagePrint } from '../editor/extensions/indexEntry';
-import { indexKindOf, INDEX_TITLES, INDEX_COLUMN_GAP_CM, type IndexKind, leaderOfLevel, levelFormats, levelIndentCm, levelLeaders, pagelessLevels, tocSourceStyles } from '../editor/extensions/tableOfContents';
+import { indexKindOf, INDEX_TITLES, INDEX_COLUMN_GAP_CM, type IndexKind, leaderOfLevel, levelFormats, levelIndentCm, levelLeaders, pagelessLevels, tabOfLevel, tocSourceStyles } from '../editor/extensions/tableOfContents';
 import { citationText, isBibType } from '../editor/extensions/bibliographyEntry';
 import { isCitationStyle, rowTemplate, SQUARE_BRACKETS, type CitationStyle, type CiteBrackets } from '../utils/citationStyle';
 import { defaultBulletChar, symbolFontChar } from '../utils/bulletListTypes';
@@ -2171,7 +2171,7 @@ function applyFlowSections(odtBytes: Uint8Array, flows: (FlowSection | null)[]):
 // One generated table of contents, collected by replaceTableOfContents and emitted by
 // applyToc. Entries are the cached heading→page rows (the node view keeps them current).
 type TocEntry = { text: string; level: number; page: PagePrint; pages?: PagePrint[]; see?: string };
-type TocExport = { kind: IndexKind; entries: TocEntry[]; title: string | null; titleStyle: string | null; maxLevel: number; leader: string | null; tabPosCm: number | null; pageNumbers: boolean; pageless: number[]; levelLeaders: (string | null)[] | null; numberless: number[]; levelStyles: (string | null)[] | null; levelFormats: ReturnType<typeof levelFormats>; citationStyle: CitationStyle; citeBrackets: CiteBrackets | null; columns: ColumnsExport | null; seqCategory: string | null; seqName: string | null; sourceStyles: { style: string; level: number }[]; links: boolean };
+type TocExport = { kind: IndexKind; entries: TocEntry[]; title: string | null; titleStyle: string | null; maxLevel: number; leader: string | null; tabAt: (level: number) => number | null; pageNumbers: boolean; pageless: number[]; levelLeaders: (string | null)[] | null; numberless: number[]; levelStyles: (string | null)[] | null; levelFormats: ReturnType<typeof levelFormats>; citationStyle: CitationStyle; citeBrackets: CiteBrackets | null; columns: ColumnsExport | null; seqCategory: string | null; seqName: string | null; sourceStyles: { style: string; level: number }[]; links: boolean };
 
 // Swap each top-level tableOfContents node for a marker paragraph carrying the TOC
 // sentinel and collect its cached entries. Top-level only (like replacePageBreaks): a
@@ -2205,7 +2205,7 @@ function replaceTableOfContents(doc: TiptapNode, tocs: TocExport[], textCm: (sec
         // A node carrying no leader has the attr's own default; `null` is an index that
         // deliberately has none (tableOfContents.ts).
         leader: normalizeLeader('leader' in (child.attrs ?? {}) ? child.attrs!.leader : '.'),
-        tabPosCm: typeof child.attrs?.tabPosCm === 'number' ? child.attrs.tabPosCm : null,
+        tabAt: (level) => tabOfLevel(child.attrs ?? {}, level),
         pageNumbers: child.attrs?.pageNumbers !== false,
         pageless: indexKindOf(child.attrs?.index) === 'toc' ? pagelessLevels(child.attrs?.pagelessLevels) ?? [] : [],
         levelLeaders: indexKindOf(child.attrs?.index) === 'toc' ? levelLeaders(child.attrs?.levelLeaders) : null,
@@ -7304,7 +7304,7 @@ function indexTabStyles(tocs: TocExport[], tabPosCm: number, sheet: StyleSheet):
     const direct = format ? ownStyleAttrs({ para, text: format.text }, base.para, format.text.fontFamily ?? base.text.fontFamily, format.text.fontSizePt ?? base.text.fontSizePt) : { para: {}, text: {} };
     const attrs = (a: Record<string, string>) => Object.entries(a).map(([k, v]) => ` ${k}="${v}"`).join('');
     const indent = exportTabsFromMargin ? 0 : para.indent ?? base.para.indent ?? 0;
-    const pos = Math.max(0.5, Math.round(((toc.tabPosCm ?? tabPosCm) - indent) * 1000) / 1000);
+    const pos = Math.max(0.5, Math.round(((toc.tabAt(level) ?? tabPosCm) - indent) * 1000) / 1000);
     return `<style:style style:name="${indexTabStyleName(i, l + 1)}" style:family="paragraph" style:parent-style-name="${odfStyleName(own ?? DEFAULT_STYLE)}">`
       + `<style:paragraph-properties${attrs(direct.para)}><style:tab-stops><style:tab-stop style:position="${pos}cm" style:type="right"`
       + `${leader && ODF_LEADER_STYLE[leader] ? ` style:leader-style="${ODF_LEADER_STYLE[leader]}" style:leader-text="${escapeXml(leader)}"` : ''}/>`
@@ -7357,7 +7357,7 @@ function tocXml(toc: TocExport, index: number, bibTypes: string[]): string {
   const stop = (level: number) => {
     const leader = leaderOfLevel(toc.leader, toc.levelLeaders, level);
     return `<text:index-entry-tab-stop style:type="right"` +
-      `${toc.tabPosCm ? ` style:position="${toc.tabPosCm}cm"` : ''}` +
+      `${toc.tabAt(level) ? ` style:position="${toc.tabAt(level)}cm"` : ''}` +
       `${leader ? ` style:leader-char="${escapeXml(leader)}"` : ''}/>`;
   };
   // An index with no page numbers has nothing to lead to either, so the stop goes with

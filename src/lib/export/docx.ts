@@ -53,7 +53,7 @@ import { controlText, showsPlaceholder, isLegacyField, EMPTY_FORM_TEXT, type Con
 import { sanitizeBookmarkName, stampBookmarkEdges, bookmarkEdgesOf } from '../editor/extensions/bookmark';
 import { isCrossRefFormat, isCrossRefKind, type CrossRefFormat, type CrossRefKind } from '../editor/extensions/crossReference';
 import { cleanIndexEntry, indexPageText, pagePrint } from '../editor/extensions/indexEntry';
-import { indexKindOf, INDEX_TITLES, INDEX_COLUMN_GAP_CM, type IndexKind, leaderOfLevel, levelFormats, levelIndentCm, levelLeaders, pagelessLevels, tocSourceStyles } from '../editor/extensions/tableOfContents';
+import { indexKindOf, INDEX_TITLES, INDEX_COLUMN_GAP_CM, type IndexKind, leaderOfLevel, levelFormats, levelIndentCm, levelLeaders, pagelessLevels, tabOfLevel, tocSourceStyles } from '../editor/extensions/tableOfContents';
 import { bibSources, citationText, DOCX_BIB_FIELD, DOCX_SOURCE_TYPE, type BibSource } from '../editor/extensions/bibliographyEntry';
 import { docxBibStyle, isCitationStyle, type CitationStyle, type CiteBrackets } from '../utils/citationStyle';
 import { HEADER_SHADE } from '../editor/extensions/tableHeaderRow';
@@ -5617,7 +5617,6 @@ function indexFieldParagraphs(node: TiptapNode, kind: IndexKind, maxLevel: numbe
   // In columns the rows end at their column's edge.
   const cols = indexColumns(node);
   const rowWidthCm = cols ? (contentWidthCm - cols.gapCm * (cols.count - 1)) / cols.count : contentWidthCm;
-  const tabCm = typeof a.tabPosCm === 'number' && a.tabPosCm > 0 ? a.tabPosCm : rowWidthCm;
   const open = runsFromXml(
     '<w:r><w:fldChar w:fldCharType="begin" w:dirty="true"/></w:r>'
     + `<w:r><w:instrText xml:space="preserve"> ${escapeXml(instr)} </w:instrText></w:r>`
@@ -5659,7 +5658,7 @@ function indexFieldParagraphs(node: TiptapNode, kind: IndexKind, maxLevel: numbe
     ...propsOf(e.level),
     // Written even with no page number running to it: it is where the row's leader is
     // kept, and a stop no tab reaches changes nothing on the page.
-    tabStops: [{ type: TabStopType.RIGHT, position: cmToTwip(tabCm), ...(leaderOf(e.level) ? { leader: leaderOf(e.level) } : {}) }],
+    tabStops: [{ type: TabStopType.RIGHT, position: cmToTwip(tabOfLevel(a, e.level) ?? rowWidthCm), ...(leaderOf(e.level) ? { leader: leaderOf(e.level) } : {}) }],
     children: [
       ...(i === 0 ? open : []),
       ...e.text.split('\n').flatMap((line, li) => line.split('\t').flatMap((part, ti) => [

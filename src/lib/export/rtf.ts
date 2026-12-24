@@ -29,7 +29,7 @@ import { parseLatex } from '../math/latex';
 import { asFillGradient, asShapeShadow, asTextArea, boxHeads, foldAngle, SHAPES, holdsNoText, isLineKind, isShapeKind, parseSvgPath, type PathHeads, type ShapeKind } from '../utils/shapes';
 import { asTextWarp, FONTWORK_MODIFIERS, type TextWarp } from '../utils/textWarp';
 import { indexPageText } from '../editor/extensions/indexEntry';
-import { leaderOfLevel, levelLeaders, pagelessLevels, type TocEntry } from '../editor/extensions/tableOfContents';
+import { leaderOfLevel, levelLeaders, pagelessLevels, tabOfLevel, type TocEntry } from '../editor/extensions/tableOfContents';
 import { TEXTBOX_PADDING_CM } from '../editor/extensions/textBox';
 import { wrapGap } from '../editor/extensions/image';
 import { shareAbove } from '../utils/frameAlign';
@@ -1045,12 +1045,12 @@ class RtfWriter {
         out.push(`${this.table(node, cell ? this.cellWidth : this.textWidth, depth)}${ROW_END}`);
       } else if (name === 'noteSection' || name === 'note') return;
       else if (name === 'tableOfContents') {
-        const toc = node.attrs as { title?: string; index?: string; entries?: TocEntry[] | null; pageNumbers?: boolean; pagelessLevels?: unknown; leader?: string | null; levelLeaders?: unknown; tabPosCm?: number | null };
+        const toc = node.attrs as { title?: string; index?: string; entries?: TocEntry[] | null; pageNumbers?: boolean; pagelessLevels?: unknown; leader?: string | null; levelLeaders?: unknown };
         const bare = toc.index === 'bibliography' || toc.pageNumbers === false, pageless = pagelessLevels(toc.pagelessLevels);
         const pages = (e: TocEntry) => (bare || pageless?.includes(e.level) ? '' : indexPageText(e));
         // The page column ends at the index's own stop, else at the text's edge.
-        const edge = Number(toc.tabPosCm) > 0 ? twips(Number(toc.tabPosCm)) : cell ? this.cellWidth : this.textWidth;
-        const stop = (e: TocEntry) => `\\tqr${TAB_LEADERS[leaderOfLevel(toc.leader ?? null, levelLeaders(toc.levelLeaders), e.level) ?? ''] ?? ''}\\tx${edge}`;
+        const edge = (level: number) => { const cm = tabOfLevel(node.attrs, level); return cm ? twips(cm) : cell ? this.cellWidth : this.textWidth; };
+        const stop = (e: TocEntry) => `\\tqr${TAB_LEADERS[leaderOfLevel(toc.leader ?? null, levelLeaders(toc.levelLeaders), e.level) ?? ''] ?? ''}\\tx${edge(e.level)}`;
         if (toc.title) out.push(`\\pard\\plain\\s0${cell}\\b ${rtfText(toc.title)}`);
         for (const e of toc.entries ?? []) out.push(`\\pard\\plain\\s0${cell}\\li${360 * Math.max(0, e.level - 1)}${pages(e) && stop(e)} ${rtfText(e.text)}${pages(e) && `\\tab ${rtfText(pages(e))}`}`);
       } else if (node.isLeaf) {

@@ -108,6 +108,28 @@ export function leaderOfLevel(leader: string | null, own: (string | null)[] | nu
   return mine == null ? leader : mine || null;
 }
 
+/**
+ * Where each level's page numbers end where not at the index's own stop, cleaned: cm from
+ * the text margin, 0 the end of the column, null the index's. Null where no level has its own.
+ */
+export function levelTabs(value: unknown): (number | null)[] | null {
+  if (!Array.isArray(value)) return null;
+  const out = Array.from(value.slice(0, MAX_HEADING_LEVEL), (v) => (typeof v === 'number' && v >= 0 && v < 200 ? v : null));
+  while (out.length && out[out.length - 1] == null) out.pop();
+  return out.length ? out : null;
+}
+
+/** Where a level's page numbers end, in cm from the text margin; null = the end of the column. */
+export function tabOfLevel(attrs: Record<string, any>, level: number): number | null {
+  const own = indexKindOf(attrs.index) === 'toc' ? levelTabs(attrs.levelTabs)?.[level - 1] : null;
+  return Number(own ?? attrs.tabPosCm) || null;
+}
+
+/** Each level's stop (undefined = none seen) as the attr: the ones other than the index's. */
+export function ownLevelTabs(stops: (number | null | undefined)[], index: number | null): (number | null)[] | null {
+  return levelTabs(Array.from(stops, (s) => (s === undefined || Math.abs((s ?? 0) - (index ?? 0)) < 0.05 ? null : s ?? 0)));
+}
+
 // The additional styles of a table of contents, cleaned: a name and a level 1…10 each.
 export function tocSourceStyles(value: unknown): { style: string; level: number }[] {
   if (!Array.isArray(value)) return [];
@@ -213,6 +235,15 @@ export const TableOfContents = Node.create({
         default: null,
         parseHTML: el => Number((el as HTMLElement).getAttribute('data-toc-tab')) || null,
         renderHTML: attrs => (attrs.tabPosCm ? { 'data-toc-tab': String(attrs.tabPosCm) } : {}),
+      },
+      // A contents' stop per level where it is not `tabPosCm`; see levelTabs.
+      levelTabs: {
+        default: null as (number | null)[] | null,
+        parseHTML: el => {
+          try { return levelTabs(JSON.parse((el as HTMLElement).getAttribute('data-toc-tabs') ?? 'null')); }
+          catch { return null; }
+        },
+        renderHTML: attrs => (levelTabs(attrs.levelTabs) ? { 'data-toc-tabs': JSON.stringify(levelTabs(attrs.levelTabs)) } : {}),
       },
       // Columns the rows flow through (Word's `INDEX \c`, the ODF index section's
       // style:columns), filled down each page in turn; null = one.
@@ -641,8 +672,9 @@ class TocView {
   private rowBreaks(vm: VMargins, rows: HTMLElement[]): Break[] {
     for (const row of rows) row.style.marginTop = '';
     // Read every natural top and height first: applying a gap moves each row below it,
-    // and one reflow for the whole index beats one per row.
-    const boxes = rows.map(row => [topInEditor(this.view, row), row.offsetHeight]);
+    // and one reflow for the whole index beats one per row. The lines' own shift (editor.css)
+    // moves no box, so it comes off.
+    const boxes = rows.map(row => [topInEditor(this.view, row) - (parseFloat(getComputedStyle(row).top) || 0), row.offsetHeight]);
     const breaks: Break[] = [];
     let shift = 0;
     rows.forEach((_, i) => {
@@ -895,8 +927,6 @@ export function drawIndexRows(dom: HTMLElement, attrs: Record<string, any>, entr
   const pageless = kind === 'toc' ? pagelessLevels(attrs.pagelessLevels) : null;
   const formats = levelFormats(attrs.levelFormats);
   const styleOf = (level: number): string => attrs.levelStyles?.[level - 1] || DEFAULT_STYLE;
-  // Where the page numbers end, from the column's own edge: the file's stop, else the edge.
-  const stopCm = Number(attrs.tabPosCm);
   let host = dom;
   const count = Math.min(3, Math.max(1, Number(attrs.columns) || 1));
   if (count > 1) {
@@ -917,7 +947,9 @@ export function drawIndexRows(dom: HTMLElement, attrs: Record<string, any>, entr
       if (same(entries[i - 1])) row.style.setProperty('--space-before', '0pt');
       if (same(entries[i + 1])) row.style.marginBottom = '0';
     }
-    if (stopCm > 0) row.style.paddingInlineEnd = `max(0px, 100% - ${stopCm}cm)`;
+    // Where the page number ends, from the column's own edge: the file's stop, else the edge.
+    const stopCm = tabOfLevel(attrs, e.level);
+    if (stopCm) row.style.paddingInlineEnd = `max(0px, 100% - ${stopCm}cm)`;
     const text = row.appendChild(document.createElement('span'));
     text.className = 'toc-text';
     e.text.split('\n').forEach((part, li) => {

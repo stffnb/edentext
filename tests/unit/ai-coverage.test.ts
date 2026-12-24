@@ -318,6 +318,7 @@ const SCHEMA: Record<string, Entry> = {
   'tableOfContents.pageNumbers': IMPORT,
   'tableOfContents.pagelessLevels': IMPORT,
   'tableOfContents.levelLeaders': IMPORT,
+  'tableOfContents.levelTabs': IMPORT,
   'tableOfContents.numberlessLevels': IMPORT,
   'tableOfContents.levelStyles': IMPORT,
   'tableOfContents.levelFormats': IMPORT,
