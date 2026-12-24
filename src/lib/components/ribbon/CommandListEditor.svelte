@@ -54,10 +54,6 @@
   const current = $derived(entry?.key ?? '');
   const place = $derived(chosen.findIndex((e) => e.key === current));
   const shown = (id: string) => byId.has(id);
-  const steps = (step: 1 | -1) => {
-    if (!entry) return [...groups];
-    return entry.cmd ? movedGroupCommand(groups, entry.key, step, shown) : movedGroup(groups, entry.group, step);
-  };
   // Whether a step leads anywhere: a group among the groups, a command also into the next group.
   const canMove = (step: 1 | -1) => !!entry && (!!groups[entry.group + step]
     || (!!entry.cmd && chosen[place + step]?.group === entry.group && !!chosen[place + step].cmd));
@@ -84,8 +80,9 @@
   }
   function move(step: 1 | -1) {
     if (!entry || !canMove(step)) return;
-    right = entry.cmd ? current : groupKey(entry.group + step);
-    onChange(steps(step));
+    const { cmd, group } = entry;
+    right = cmd ? cmd.id : groupKey(group + step);
+    onChange(cmd ? movedGroupCommand(groups, cmd.id, step, shown) : movedGroup(groups, group, step));
   }
   function newGroup() {
     if (groups.length >= MAX_GROUPS) return;
