@@ -5652,10 +5652,12 @@ function indexFieldParagraphs(node: TiptapNode, kind: IndexKind, maxLevel: numbe
   // A level's own style where the file named one, else one level = 0.5cm — the indent the
   // editor draws (LibreOffice's own Contents 1…5).
   // An alphabetical row names Word's own index level style (`indexLevelStylesXml`): that
-  // is how a term heading its subentries is told from a letter row on the way back.
+  // is how a term heading its subentries is told from a letter row on the way back. So does
+  // a contents made here, whose rows an update in Word then leaves as they are.
   const own = (level: number): string | null => {
     const name = levelStyles[level - 1];
-    return typeof name === 'string' && name ? docxStyleId(name) : kind === 'alphabetical' ? `Index${Math.min(9, level)}` : null;
+    return typeof name === 'string' && name ? docxStyleId(name) : kind === 'alphabetical' ? `Index${Math.min(9, level)}`
+      : mintsLevelStyles(node) && level < 10 && !exportSheet.paragraph[`Contents ${level}`] ? `TOC${level}` : null;
   };
   const formats = levelFormats(a.levelFormats);
   // The level's direct formatting goes on each row.
@@ -5697,9 +5699,28 @@ function indexFieldParagraphs(node: TiptapNode, kind: IndexKind, maxLevel: numbe
   }));
 }
 
+// Whether a contents is one the editor made: rows from a file have a style or formatting.
+const mintsLevelStyles = (node: TiptapNode): boolean => indexKindOf(node.attrs?.index) === 'toc'
+  && !(Array.isArray(node.attrs?.levelStyles) && node.attrs!.levelStyles.some(Boolean)) && !levelFormats(node.attrs?.levelFormats);
+
+// Word's "toc 1"… for the levels of a contents made here: the indent the editor draws, and
+// the index's stop with its level's leader, which an update takes from the style.
+function tocLevelStylesXml(node: TiptapNode, own: Set<string>, contentWidthCm: number): string[] {
+  const a = node.attrs ?? {}, depth = Math.min(9, Number(a.maxLevel) || MAX_HEADING_LEVEL);
+  const base = 'leader' in a ? (typeof a.leader === 'string' ? a.leader : null) : '.';
+  return Array.from({ length: depth }, (_, i) => i + 1).filter((l) => !own.has(`TOC${l}`)).map((l) => {
+    const leader = DOCX_LEADER[String(leaderOfLevel(base, levelLeaders(a.levelLeaders), l) ?? '')];
+    const stop = a.pageNumbers === false || pagelessLevels(a.pagelessLevels)?.includes(l) ? ''
+      : `<w:tabs><w:tab w:val="right"${leader ? ` w:leader="${leader}"` : ''} w:pos="${cmToTwip(tabOfLevel(a, l) ?? contentWidthCm)}"/></w:tabs>`;
+    const ind = l > 1 ? `<w:ind w:left="${cmToTwip(levelIndentCm(l))}"/>` : '';
+    return `<w:style w:type="paragraph" w:styleId="TOC${l}"><w:name w:val="toc ${l}"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/>`
+      + `<w:uiPriority w:val="39"/><w:unhideWhenUsed/>${stop || ind ? `<w:pPr>${stop}${ind}</w:pPr>` : ''}</w:style>`;
+  });
+}
+
 // Word's built-in index level styles ("index 1"…), for the levels an alphabetical index
 // uses and the document does not define itself.
-function indexLevelStylesXml(doc: TiptapNode, own: Set<string>): string[] {
+function indexLevelStylesXml(doc: TiptapNode, own: Set<string>, contentWidthCm: number): string[] {
   let deepest = 0;
   for (const n of doc.content ?? []) {
     if (n.type !== 'tableOfContents' || indexKindOf(n.attrs?.index) !== 'alphabetical') continue;
@@ -5709,9 +5730,10 @@ function indexLevelStylesXml(doc: TiptapNode, own: Set<string>): string[] {
       if (!styles[level - 1]) deepest = Math.max(deepest, level);
     }
   }
-  return Array.from({ length: deepest }, (_, i) => i + 1).filter((l) => !own.has(`Index${l}`)).map((l) =>
+  const contents = (doc.content ?? []).find((n) => n.type === 'tableOfContents' && mintsLevelStyles(n));
+  return [...(contents ? tocLevelStylesXml(contents, own, contentWidthCm) : []), ...Array.from({ length: deepest }, (_, i) => i + 1).filter((l) => !own.has(`Index${l}`)).map((l) =>
     `<w:style w:type="paragraph" w:styleId="Index${l}"><w:name w:val="index ${l}"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/>`
-    + `<w:uiPriority w:val="99"/><w:semiHidden/><w:unhideWhenUsed/><w:pPr><w:ind w:left="${240 * l}" w:hanging="240"/></w:pPr></w:style>`);
+    + `<w:uiPriority w:val="99"/><w:semiHidden/><w:unhideWhenUsed/><w:pPr><w:ind w:left="${240 * l}" w:hanging="240"/></w:pPr></w:style>`)];
 }
 
 // A floating text box whose whole content is one table — the editor's floating table. w:tblpPr
@@ -5980,8 +6002,14 @@ function noteIndentOut(note: TiptapNode, own: Record<string, unknown>): Record<s
 // HeadingLevel.HEADING_1 references), "Standard" → Word's own default style "Normal".
 export function docxStyleId(name: string, sheet: StyleSheet = exportSheet): string {
   if (name === DEFAULT_STYLE) return 'Normal';
-  return idsOf(sheet, 'paragraph').get(name) ?? plainStyleId(name);
+  return idsOf(sheet, 'paragraph').get(name) ?? baseStyleId(name, 'paragraph');
 }
+
+// Word's id for the styles of its indexes: a style's update goes by it as by the name.
+const baseStyleId = (name: string, family: IdFamily): string => {
+  const toc = family === 'paragraph' ? /^toc ([1-9])$/.exec(wordIndexName(name)) : null;
+  return toc ? `TOC${toc[1]}` : family === 'paragraph' && name === 'table of figures' ? 'TableofFigures' : plainStyleId(name);
+};
 
 // A name with no ASCII letter or digit still needs an id of its own.
 const plainStyleId = (name: string): string =>
@@ -6009,7 +6037,7 @@ function idsOf(sheet: StyleSheet, family: IdFamily): Map<string, string> {
   const names = Object.keys(sheet[family] ?? {}).filter((n) => n !== DEFAULT_STYLE);
   const own = (n: string) => plainStyleId(n) === n;
   for (const name of [...names.filter(own), ...names.filter((n) => !own(n))]) {
-    const base = plainStyleId(name);
+    const base = baseStyleId(name, family);
     let id = base;
     for (let i = 1; taken.has(id); i++) id = `${base}${i}`;
     taken.add(id);
@@ -6134,7 +6162,7 @@ function paragraphStyleOf(style: Style, sheet: StyleSheet): IParagraphStyleOptio
   if (border) paragraph.border = border;
   return {
     id: docxStyleId(style.name),
-    name: wordStyleName(style.name),
+    name: wordIndexName(wordStyleName(style.name)),
     basedOn: style.parent ? docxStyleId(style.parent) : undefined,
     next: style.next ? docxStyleId(style.next) : undefined,
     ...(style.hidden ? { semiHidden: true } : { quickFormat: true }),
@@ -6195,11 +6223,14 @@ function characterStyleOf(style: Style, sheet: StyleSheet): ICharacterStyleOptio
 
 // w:customStyle: a style of the document's own, which Word tells from the ones it ships.
 const isCustomStyle = (family: 'paragraph' | 'character' | 'list', name: string): boolean =>
-  !isWordStyle(family, name) && !exportSheet[family]?.[name]?.builtin;
+  !isWordStyle(family, family === 'paragraph' ? wordIndexName(name) : name) && !exportSheet[family]?.[name]?.builtin;
 
-// LibreOffice maps a DOCX style by its name: "Normal" is its Standard, any other name a
-// style of its own beside it ("Standard (WW)"). Word's other names buy nothing: "Strong"
-// comes back as a paragraph style, "Quote" as a new one (probed).
+// The styles an update in Word writes an index's rows in, which this side names as ODF does.
+const wordIndexName = (name: string): string => name.replace(/^Contents (?=[1-9]$)/, 'toc ').replace(/^Index (?=[1-9]$)/, 'index ');
+
+// LibreOffice maps a DOCX style by its name: "Normal" is its Standard, "toc 1" its Contents 1.
+// Word's names beyond the indexes' buy nothing: "Strong" comes back as a paragraph style,
+// "Quote" as a new one (probed).
 const wordStyleName = (name: string): string => (name === DEFAULT_STYLE ? 'Normal' : name);
 
 // Word needs a referenced table style to exist. ODF/our model hold the banding, and the
@@ -6304,7 +6335,7 @@ function applyRawStylesDocx(bytes: Uint8Array, snippets: string[], own: Set<stri
   // otherwise, and the style's own size and kerning never apply.
   stylesXml = stylesXml
     .replace(FACTORY_EXTRAS, (style, id: string) =>
-      own.has(id) || new RegExp(`w:val="${id}"`).test(refs) ? style : '')
+      !snippets.some((x) => x.includes(`w:styleId="${id}"`)) && (own.has(id) || new RegExp(`w:val="${id}"`).test(refs)) ? style : '')
     .replace(/<w:style w:type="(?:paragraph|character)"(?= w:styleId="([^"]*)")/g, (tag, id: string) => (custom.has(id) ? `${tag} w:customStyle="1"` : tag))
     .replace('<w:style w:type="paragraph" w:styleId="Normal">', '<w:style w:type="paragraph" w:default="1" w:styleId="Normal">')
     .replace('</w:styles>', snippets.join('') + '</w:styles>');
@@ -6773,7 +6804,7 @@ export async function buildDocx(
   const styled = applyRawStylesDocx(new Uint8Array(await blob.arrayBuffer()), [
     ...usedTableStyles(withZones, styles).map(tableStyleXml),
     ...num.styleLinks().map((l) => numberingStyleXml(l.name)),
-    ...indexLevelStylesXml(withZones, ownStyles),
+    ...indexLevelStylesXml(withZones, ownStyles, sectionWidthCm(0)),
   ], ownStyles, new Map(
     Object.values(styles.paragraph)
       .filter((st) => st.para.keepNext === false || st.para.keepLines === false || st.para.widowControl != null || st.para.pageBreakBefore === false || !!framePrPayload(st.para.framePr))

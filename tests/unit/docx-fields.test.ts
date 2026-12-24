@@ -67,8 +67,8 @@ describe('a TOC field', () => {
     const r = imported();
     tocOf(r.content).attrs.entries = [{ text: 'Radar', level: 2, page: 3 }];
     const files = unzipSync(await buildDocx(r.content as never, undefined, 'portrait', undefined, null, 'A4', r.styles));
-    expect(strFromU8(files['word/document.xml'])).toContain('<w:pStyle w:val="Contents2"/>');
-    expect(strFromU8(files['word/styles.xml'])).toContain('w:styleId="Contents2"');
+    expect(strFromU8(files['word/document.xml'])).toContain('<w:pStyle w:val="TOC2"/>');
+    expect(strFromU8(files['word/styles.xml'])).toContain('w:styleId="TOC2"');
   });
 });
 
