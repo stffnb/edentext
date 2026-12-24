@@ -8,6 +8,7 @@ import * as Y from 'yjs';
 import { updateYFragment, ySyncPluginKey, type ProsemirrorBinding } from '@tiptap/y-tiptap';
 import { fromShared, withMarks } from './yjsMarks';
 import { setLayoutWriter } from './layoutWriter';
+import { collectNoteRefs, findNoteSection, noteParagraphs, type NoteRefInfo } from './extensions/notes';
 
 // What the plugins repair after a transaction the binding dispatched (another client's
 // update, an undo) is this client's overlay: drawn, never written, until one client, the
@@ -29,6 +30,26 @@ export const bindingOf = (plugin: { spec: { state?: { init: (...a: never[]) => u
   (plugin.spec.state!.init() as { binding: Binding }).binding;
 
 const fromBinding = (tr: Transaction) => !!(tr.getMeta(ySyncPluginKey) as { isChangeOrigin?: boolean } | undefined)?.isChangeOrigin;
+
+// `doc` with the numbers its notes had in `was`, once a note came or went. The binding matches
+// blocks by equality: renumbered in the same write, every anchor behind a new one would differ,
+// and their blocks be taken for each other's.
+function numberedAs(was: PMNode, doc: PMNode): PMNode {
+  const old = collectNoteRefs(was), now = collectNoteRefs(doc);
+  if (!old.length || (old.length === now.length && old.every((r, i) => r.id === now[i].id))) return doc;
+  const text = (d: PMNode, r: NoteRefInfo) => d.nodeAt(r.pos)?.attrs.text;
+  const anchors = new Map(old.map((r) => [r.id, text(was, r)]));
+  const notes = noteParagraphs(was);
+  const tr = new Transform(doc);
+  for (const r of now) if (anchors.has(r.id) && anchors.get(r.id) !== text(doc, r)) tr.setNodeAttribute(r.pos, 'text', anchors.get(r.id));
+  const section = findNoteSection(doc), seen = new Set<string>();
+  section?.node.forEach((note, offset) => {
+    const id = String(note.attrs.id ?? ''), first = notes.get(id)?.[0].attrs.text;
+    if (!seen.has(id) && first !== undefined && first !== note.attrs.text) tr.setNodeAttribute(section.pos + 1 + offset, 'text', first);
+    seen.add(id);
+  });
+  return tr.doc;
+}
 
 // Steps that turn `a` into `b`, as narrow as the two allow: a changed attribute is an
 // AttrStep, a changed child among as many children is replaced alone. Children run back to
@@ -229,7 +250,13 @@ export function attachRepair(editor: Editor, ydoc: Y.Doc, binding: Binding, onPa
 
   // y-tiptap writes the whole document after a local transaction; the overlay stays out.
   const raw = binding._prosemirrorChanged;
-  const write = (doc: PMNode) => raw.call(binding, withMarks(doc));
+  // The document as of the last transaction.
+  let lastDoc = editor.state.doc;
+  const write = (doc: PMNode) => {
+    const held = numberedAs(lastDoc, doc);
+    if (held === doc) { raw.call(binding, withMarks(doc)); return; }
+    ydoc.transact(() => { for (const d of [held, doc]) raw.call(binding, withMarks(d)); }, ySyncPluginKey);
+  };
   binding._prosemirrorChanged = (doc) => write(overlayOf() ?? doc);
 
   let pending = false, replaying = false, destroyed = false, paused = false;
@@ -269,6 +296,7 @@ export function attachRepair(editor: Editor, ydoc: Y.Doc, binding: Binding, onPa
   };
   // After the updates arriving together, so one write covers them all.
   const schedule = () => {
+    lastDoc = editor.state.doc;
     if (paused && !binding.invalidContentError) { paused = false; onPause(null); }
     if (!destroyed && !replaying && stateOf().held && stateOf().held!.doc !== editor.state.doc) {
       replaying = true;

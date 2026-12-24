@@ -21,10 +21,24 @@ export function mergeStylesByName(into: StyleSheet, from: StyleSheet): StyleShee
 }
 
 /** The blocks of a document body ready to go into another: no section marks (they index
- *  the target's header/footer sets) and no note section, which only ends a document. */
+ *  the target's header/footer sets) and no note section, which only ends a document: each
+ *  anchor carries its note as a copied one does (`withNoteBodies`). */
 export function insertableBlocks(blocks: Block[], href: string | null): Block[] {
+  const notes = new Map<unknown, Block[]>();
+  for (const note of blocks.filter((b) => b.type === 'noteSection').flatMap((b) => b.content ?? [])) {
+    notes.set(note.attrs?.id, [...(notes.get(note.attrs?.id) ?? []), note]);
+  }
+  const carry = (b: Block): Block => {
+    const own = b.type === 'noteRef' ? notes.get(b.attrs?.id) : undefined;
+    if (own) {
+      const [first, ...more] = own.map(({ attrs, content }) => ({ attrs: { ...attrs, id: undefined }, content }));
+      return { ...b, attrs: { ...b.attrs, body: JSON.stringify(more.length ? { ...first, more } : first) } };
+    }
+    return b.content ? { ...b, content: b.content.map(carry) } : b;
+  };
   const out = blocks
     .filter((b) => b.type !== 'noteSection')
+    .map((b) => (notes.size ? carry(b) : b))
     .map((b) => {
       if (!b.attrs || !('sectionBreak' in b.attrs)) return b;
       const { sectionBreak: _drop, ...attrs } = b.attrs;

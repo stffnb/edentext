@@ -75,9 +75,17 @@ export function watchState(id: string, body: () => Editor | null, read: () => Fi
   return w;
 }
 
-// Each store's value as its steps carry it, by id: what a shared session starts from.
+// Every header and footer zone by its id (`hf:<section>:<key>`), whose steps the zone editor writes.
+let zones: () => [string, unknown][] = () => [];
+export function shareZoneValues(fn: () => [string, unknown][]): void { zones = fn; }
+
+// Each store's value as its steps carry it, by id: what a shared session starts from. A zone
+// left out would reach a joiner only as the start file has it, without its pictures.
 export function stateValues(): Map<string, unknown> {
-  return new Map([...watches.values()].map((w) => [w.id, JSON.parse(w.json(untrack(w.read)))]));
+  return new Map([
+    ...[...watches.values()].map((w): [string, unknown] => [w.id, JSON.parse(w.json(untrack(w.read)))]),
+    ...untrack(zones).map(([id, doc]): [string, unknown] => [id, doc ? JSON.parse(JSON.stringify(doc)) : null]),
+  ]);
 }
 
 // Called from an effect, so it re-runs on any change to what `read` reaches. Changes

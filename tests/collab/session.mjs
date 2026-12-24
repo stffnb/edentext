@@ -279,6 +279,11 @@ try {
     const data = new Uint8Array(await (await fetch('/src/assets/fonts/Caladea-Regular.ttf')).arrayBuffer());
     await (await import(url)).registerEmbeddedFonts([{ family: 'Kept Face', weight: 'normal', style: 'normal', data }]);
   }, FONTS);
+  // A header's picture put in before the session: the start file leaves it out.
+  await openZone(a, 'header');
+  await photo(a, '.hf-active .tiptap', 200, 100);
+  await a.keyboard.press('Escape');
+  await settle(a);
   const link = await start(a);
   check(/#collab=[A-Za-z0-9_-]{43}$/.test(link), `the starter gets a link with the key after # (${link.replace(/=.*/, '=…')})`);
 
@@ -286,6 +291,9 @@ try {
   await joinLink(b, link);
   let [va, vb] = await converge([a, b]);
   check(same(va, vb), `the joiner gets the document, its pages and zones (${brief(va)} | ${brief(vb)})`);
+  const hfPictures = (page) => page.evaluate(() => [...document.querySelectorAll('.hf-layer .hf-zone img')].filter((i) => i.naturalWidth === 200).length);
+  await until(async () => await hfPictures(b) > 0 && await hfPictures(b) === await hfPictures(a), 15_000);
+  check(await hfPictures(b) > 0 && await hfPictures(b) === await hfPictures(a), `a header's picture from before the session reaches the joiner (${await hfPictures(a)} | ${await hfPictures(b)})`);
   const stored = await b.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('edentext-doc')));
   check(!stored.length, `the joiner stores no copy (${stored.join(',')})`);
   const fontMeta = await a.evaluate(() => {
@@ -521,13 +529,13 @@ try {
   check(same(va, vc) && await sheet(c) === await sheet(a), `a late joiner gets every edit so far, styles and the picture too (${brief(vc)})`);
   const once = [await sent(c, ASK), await answers() - answered];
   check(once.join() === '1,1', `the late joiner asks once and gets one answer (${once})`);
-  // Five keys: the picture, the metafile it keeps, its chart's workbook (which may come after
+  // Six keys: the picture in the header, the one in the text, the metafile it keeps, its chart's workbook (which may come after
   // it shows), the picture bullet and the embedded font.
   const givenNow = async () => await sent(a, PICTURE) + await sent(b, PICTURE) - pictured;
-  await until(async () => await shown(c) === 1 && await givenNow() >= 5, 30_000);
+  await until(async () => await shown(c) === 1 && await givenNow() >= 6, 30_000);
   await c.waitForTimeout(500);
   const given = await givenNow();
-  check(await shown(c) === 1 && given === 5, `the late joiner gets the picture inserted after the start, its original, chart part, a picture bullet and the font once, by one client (${given})`);
+  check(await shown(c) === 1 && given === 6, `the late joiner gets the picture inserted after the start, its original, chart part, a picture bullet and the font once, by one client (${given})`);
   await until(async () => (await bulletShown(c)).style.includes(oldBullet), 10_000);
   const bc = await bulletShown(c);
   check(bc.keyed && bc.style.includes(oldBullet), `the late joiner's list names its picture bullet by key and draws it once it came (${bc.keyed ? 'keyed' : 'inline'})`);

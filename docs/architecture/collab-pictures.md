@@ -17,7 +17,8 @@ once to each client. "Pictures missing" counts pictures, however many keys each 
 - **Body.** The plugin keys every picture a transaction brings in the same dispatch,
   before the sync plugin writes the fragment. A drag deletes and inserts the node, which
   now carries only its key. Leaving puts the pictures back, outside the history.
-- **Stores** (headers and footers, any `StateStep` value): `attachYjsUndo` takes a codec
+- **Stores** (headers and footers, any `StateStep` value; all in the map from the start, the
+  zones through `shareZoneValues`, else a joiner had them without pictures): `attachYjsUndo` takes a codec
   that packs every `src` written into the map `state` and unpacks what comes out. The
   app's stores keep the pictures themselves, so export, autosave and print read them
   as outside a session. A store's picture new here goes to all like the body's; the
