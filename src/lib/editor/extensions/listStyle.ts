@@ -280,6 +280,11 @@ export const sinkListItemWithin: RawCommands['sinkListItem'] = (typeOrName) => (
     for (let i = range.startIndex; i < range.endIndex; i++) {
       if (level + 1 + levelsBelow(range.parent.child(i)) > DOCX_LIST_LEVELS) return false;
     }
+    // A sub-list's first item has none above to go under: it skips a level, as in LibreOffice.
+    if (range.startIndex === 0 && level > 1) {
+      dispatch?.(joinChainLook(state.tr.wrap(range, [{ type }, { type: range.parent.type }])).scrollIntoView());
+      return true;
+    }
   }
   return sinkListItem(type)(state, dispatch && ((tr) => dispatch(joinChainLook(tr))));
 };

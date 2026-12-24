@@ -308,7 +308,7 @@ export const Indent = Extension.create({
       indentListForward: () => ({ state, chain, commands }) => {
         const ctx = listContext(state);
         if (!ctx.inList) return false;
-        if (ctx.wholeList) return commands.indentListMore();
+        if (ctx.wholeList && !ctx.nested) return commands.indentListMore();
         const beforeDepth0 = innermostList(state.selection.$from)?.depth0 ?? -1;
         return chain()
           .sinkListItem('listItem')

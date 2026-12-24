@@ -535,6 +535,7 @@ describe('keys at a list item\'s edges', () => {
   const show = (n: PmNode): string => n.isTextblock ? n.textContent || '_'
     : `${n.type.name === 'listItem' ? '' : n.type.name === 'doc' ? '' : 'L'}(${n.content.content.map(show).join(' ')})`;
   // The document after `key` at the end of the text `at`, taken back by one undo in either history.
+  const stages: string[] = [];
   const press = (key: string, at: string, content: object[], yjs: boolean) => {
     const editor = new Editor({ element: document.createElement('div'), extensions: fullExtensions, content: { type: 'doc', content } });
     const undo = yjs ? attachYjsUndo(editor, new Y.Doc()) : null;
@@ -543,8 +544,11 @@ describe('keys at a list item\'s edges', () => {
     before.descendants((n, start) => { if (n.isTextblock && n.textContent === at) pos = start + 1 + n.content.size; });
     editor.commands.setTextSelection(pos);
     undo?.undoManager.stopCapturing();
-    const event = new KeyboardEvent('keydown', { key, shiftKey: key === 'Tab' });
-    editor.view.someProp('handleKeyDown', (f) => f(editor.view, event));
+    for (const k of key.split(' ')) {
+      const event = new KeyboardEvent('keydown', { key: k.replace('Shift+', ''), shiftKey: k.startsWith('Shift+') });
+      editor.view.someProp('handleKeyDown', (f) => f(editor.view, event));
+      if (k === 'Tab') stages.push(show(editor.state.doc));
+    }
     const out = show(editor.state.doc);
     editor.commands.undo();
     expect(show(editor.state.doc)).toBe(show(before));
@@ -566,6 +570,18 @@ describe('keys at a list item\'s edges', () => {
   });
   it('Shift+Tab lifts the first item of an indented sub-list', () => {
     const doc = [ol(li(p('a'), { ...ol(li(p('b')), li(p('c'))), attrs: { indent: 1.25 } }))];
-    for (const yjs of [false, true]) expect(press('Tab', 'b', doc, yjs)).toBe('(L((a) (b L((c)))))');
+    for (const yjs of [false, true]) expect(press('Shift+Tab', 'b', doc, yjs)).toBe('(L((a) (b L((c)))))');
+  });
+  // Measured in LibreOffice: Tab moves this one item a level down, Shift+Tab takes that back.
+  it.each([
+    ['a sub-list', 'b', [ol(li(p('a'), ol(li(p('b')), li(p('c')))))], '(L((a L((L((b))) (c)))))'],
+    ['an indented sub-list', 'b', [ol(li(p('a'), { ...ol(li(p('b')), li(p('c'))), attrs: { indent: 1.25 } }))], '(L((a L((L((b))) (c)))))'],
+    ['a sub-list with one below', 'b', [ol(li(p('a'), ol(li(p('b'), ol(li(p('c')))), li(p('d')))))], '(L((a L((L((b L((c))))) (d)))))'],
+    ['the only item', 'b', [ol(li(p('a'), ol(li(p('b')))))], '(L((a L((L((b)))))))'],
+  ])('Tab on the first item of %s, then Shift+Tab', (_name, at, content, deeper) => {
+    stages.length = 0;
+    const before = press('', at, content, false);
+    expect(press('Tab Shift+Tab', at, content, false)).toBe(before);
+    expect(stages).toEqual([deeper]);
   });
 });
