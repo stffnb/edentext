@@ -197,6 +197,25 @@ describe('DOCX document variables and IF fields', () => {
     }
   });
 
+  // A field is drawn as its result is: the marker runs say nothing of it, here in green.
+  const bookmark = '<w:bookmarkStart w:id="1" w:name="here"/><w:r><w:t>there</w:t></w:r><w:bookmarkEnd w:id="1"/>';
+  it.each([
+    ['dateTimeField', ' DATE \\@ "dd.MM.yyyy" ', '24.12.2026'],
+    ['crossRef', ' REF here \\h ', 'there'],
+    ['crossRef', ' PAGEREF here \\h ', '1'],
+    ['sequenceField', ' SEQ Figure \\* ARABIC ', '1'],
+    ['pageNumber', ' PAGE ', '1'],
+    ['pageCount', ' NUMPAGES ', '1'],
+    ['variableField', ' DOCVARIABLE client ', 'Smith'],
+  ])('reads a %s (%s) in the formatting of its result', (type, code, result) => {
+    const plain = '<w:rPr><w:color w:val="00B050"/></w:rPr>', own = '<w:rPr><w:b/><w:color w:val="C00000"/></w:rPr>';
+    const xml = field(instr(code), '').replaceAll('<w:r>', `<w:r>${plain}`)
+      .replace(/(fldCharType="separate"\/><\/w:r>)/, `$1<w:r>${own}<w:t>${result}</w:t></w:r>`);
+    const all = inline(importDocx(docxOf(`<w:p>${bookmark}</w:p><w:p>${t('a ')}${xml}${t(' b')}</w:p>`, { settings })).content).slice(1);
+    expect(all.map((n) => n.type)).toEqual(['text', type, 'text']);
+    expect(all.map((n) => (n.marks ?? []).map((m: N) => m.attrs?.color ?? m.type).sort())).toEqual([[], ['#C00000', 'bold'], []]);
+  });
+
   it.skipIf(!hasXmllint)('writes schema-valid parts in both formats', async () => {
     const res = importOdt(odtOf(ODT_BODY));
     expect(validateOdt(unzipSync(await buildOdt(res.content as N, ...exportArgs(res.props)))).join('\n\n')).toBe('');
