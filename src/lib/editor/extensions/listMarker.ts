@@ -7,6 +7,7 @@ import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { cssFontFamily, resolveStyle, screenFontName, type StyleSheet, type TextProps } from '../../styles/styleSheet';
 import { blockStyleName } from './paragraphStyle';
 import type { ListStyle } from '../../styles/listStyles';
+import { emptyMarkRun, type MarkJson } from '../../utils/markRun';
 
 // A list marker's direct formatting. CSS values, since that is what two of the three
 // consumers want; the DOCX exporter converts. The family is the plain name, not a CSS
@@ -138,13 +139,19 @@ export function styleLevelMarker(list: { type?: string | { name: string }; attrs
 const floats = (type: string, attrs: Record<string, unknown> | null | undefined): boolean =>
   (type === 'image' || type === 'textBox' || type === 'frameGroup') && (attrs?.wrap ?? 'inline') !== 'inline';
 
+// An item without content has only its paragraph mark to give the label its format, which
+// is what LibreOffice and Word draw it in.
+const emptyMarks = (attrs: Record<string, unknown> | null | undefined): MarkLike[] | null =>
+  emptyMarkRun(attrs?.markRun as MarkJson[] | null);
+
 function portionMarkerFormat(list: JsonNode, charProps?: CharStyleProps, sheet?: StyleSheet): MarkerFormat | null {
   let common: MarkerFormat | null = null;
   for (const item of list.content ?? []) {
     if (item.type !== 'listItem') continue;
     const block = item.content?.[0];
     const first = block?.content?.find((c) => !floats(String(c.type), c.attrs));
-    const format = block && first?.type === 'text' ? markerFormat(first.marks ?? [], block.attrs?.fontSize, charProps, blockTextProps(sheet, block)) : null;
+    const marks = first?.type === 'text' ? first.marks ?? [] : block?.content?.length ? null : emptyMarks(block?.attrs);
+    const format = block && marks ? markerFormat(marks, block.attrs?.fontSize, charProps, blockTextProps(sheet, block)) : null;
     if (!format || (common && !sameFormat(common, format))) return null;
     common = format;
   }
@@ -246,8 +253,8 @@ function itemMarkerFormat(item: ProseMirrorNode, charProps?: CharStyleProps, she
   const first = block?.children.find((c) => !floats(c.type.name, c.attrs));
   if (!block) return null;
   const para = blockTextProps(sheet, block);
-  // An empty item's label still takes its paragraph style.
-  if (!first) return markerFormat([], block.attrs.fontSize, charProps, para);
+  // An empty item's label still takes its paragraph style, under its mark's own format.
+  if (!first) return markerFormat((block.childCount ? null : emptyMarks(block.attrs)) ?? [], block.attrs.fontSize, charProps, para);
   if (!first.isText) return null;
   return markerFormat(first.marks.map((m) => ({ type: m.type.name, attrs: m.attrs })), block.attrs.fontSize, charProps, para);
 }

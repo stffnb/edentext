@@ -16,6 +16,8 @@ import { extensions } from '../../src/lib/editor/extensions';
 import { builtinStyleSheet, styleCss } from '../../src/lib/styles/styleSheet';
 import { buildOdt } from '../../src/lib/export/odt';
 import { buildDocx } from '../../src/lib/export/docx';
+import { importOdt } from '../../src/lib/import/odt';
+import { importDocx } from '../../src/lib/import/docx';
 
 const schema = getSchema([Document, Paragraph, Text, Bold, Italic, ListItem, OrderedList]);
 
@@ -77,6 +79,21 @@ describe('list marker formatting', () => {
 
   // A level definition covers every item, so a list whose items disagree gets none
   // and both engines fall back to their own per-item rule.
+  // Both files draw it so; taken for the list's own format on reading, it would stay on
+  // the label of plain text typed into the item.
+  it('draws an empty item in its paragraph mark, which a file gives back as no format of the list', async () => {
+    const markRun = [{ type: 'textStyle', attrs: { color: '#FF0000' } }, { type: 'bold' }];
+    const content = [{ type: 'orderedList', content: [{ type: 'listItem', content: [{ type: 'paragraph', attrs: { markRun } }] }] }];
+    const held = getSchema(extensions).nodeFromJSON({ type: 'doc', content });
+    expect(markerStyles(held)[0]).toContain('--marker-weight:bold;--marker-style:initial;--marker-size:initial;--marker-color:#FF0000');
+    const file = { type: 'doc', content } as never;
+    for (const res of [importOdt(await buildOdt(file)), importDocx(await buildDocx(file))]) {
+      const list = (res.content as { content: { type: string; attrs?: Record<string, unknown>; content: { content: { attrs?: Record<string, unknown> }[] }[] }[] }).content.find((b) => b.type === 'orderedList')!;
+      expect(list.attrs?.markerFormat ?? null).toBeNull();
+      expect(list.content[0].content[0].attrs?.markRun).toEqual(markRun);
+    }
+  });
+
   it('has no list-wide format unless every item agrees', () => {
     const bolded = { type: 'listItem', content: [{ type: 'paragraph', content: [text('a', [{ type: 'bold' }])] }] };
     const plain = { type: 'listItem', content: [{ type: 'paragraph', content: [text('b')] }] };
