@@ -124,6 +124,8 @@ export type EffectiveListLevel = {
   // What the level itself shows on top of a chain, and what a chain's labels show of it (null = digits).
   chainTop: OrderedListType | null;
   chainFormat: OrderedListType | null;
+  // What the level carries from a DOCX (utils/docxLevel.ts): its label's own tab stop.
+  docx: string | null;
 };
 
 export function effectiveListLevel(
@@ -162,6 +164,7 @@ export function effectiveListLevel(
     numChain: listStyleType === 'multilevel' ? nodeChain ?? (styled ? ownChain(level?.numChain, depth) : null) : null,
     chainTop: listStyleType !== 'multilevel' ? null : styled ? (depth === 1 && level?.chainTop) || null : chainTopKey(a),
     chainFormat: kind !== 'number' ? null : chainFormatKey(a.chainFormat) ?? (styled ? level?.chainFormat ?? null : null),
+    docx: (a.docxLevel as string | null) ?? level?.docx ?? null,
     ...affixesOf(a, kind === 'number' && styled ? level : null),
   };
 }

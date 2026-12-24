@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
-import { readFormat, unwrapNumFmt } from '../utils/docxLevel';
+import { levelTabsCm, readFormat, unwrapNumFmt, withLevelTab } from '../utils/docxLevel';
 import { UNFORMATTED_MARKS, blockFormat, type RevMark } from '../editor/extensions/trackChanges';
 import { strFromU8 } from 'fflate';
 import { headerRowAttr } from '../utils/headerRows';
@@ -1583,6 +1583,12 @@ function docxPictureBullets(ctx: Ctx): Map<string, PictureBullet> {
   return out;
 }
 
+// What follows a level's label but a tab; an empty bullet takes nothing at all (probed in
+// LibreOffice, where an unnumbered level keeps its tab).
+const levelSuffix = (def: { numFmt?: string; lvlText?: string; suffix?: string; picBulletId?: string | null }): 'space' | 'nothing' | null =>
+  def.numFmt === 'bullet' && def.lvlText === '' && def.picBulletId == null ? 'nothing'
+    : def.suffix === 'space' || def.suffix === 'nothing' ? def.suffix : null;
+
 // `aboveTwip`: where the text of the list it opens in stands.
 function makeListNode(ctx: Ctx, numId: number, ilvl: number, own: ItemIndent = EMPTY_ITEM_INDENT, aboveTwip: number | null = null): Node {
   const def = ctx.styles.level(numId, ilvl);
@@ -1662,7 +1668,8 @@ function makeListNode(ctx: Ctx, numId: number, ilvl: number, own: ItemIndent = E
   if (marker) attrs.markerFormat = marker;
   const hang = own.hang ?? def.hangingTwip;
   if (hang != null && hang !== LIST_HANGING_TWIP) attrs.hanging = round2(twipToCm(hang));
-  if (def.suffix === 'space' || def.suffix === 'nothing') attrs.markerSuffix = def.suffix;
+  const follow = levelSuffix(def);
+  if (follow) attrs.markerSuffix = follow;
   if (def.carried) attrs.docxLevel = def.carried;
   const node: Node = { type: bullet ? 'bulletList' : 'orderedList', content: [] };
   if (Object.keys(attrs).length) node.attrs = attrs;
@@ -2111,6 +2118,7 @@ function outlineFromDocx(ctx: Ctx): OutlineNumbering | null {
     // The label's own run, and where Word hangs it: the level's indent is the stop its
     // tab runs to, the first line the place the label itself starts.
     const labelText = def.run ? runTextProps(def.run) : null;
+    const carried = def.carried && withLevelTab(def.carried, null); // the stop is tabCm
     const indentCm = def.leftTwip != null ? round2(twipToCm(def.leftTwip)) : 0;
     const firstCm = def.hangingTwip != null ? round2(-twipToCm(def.hangingTwip)) : 0;
     out.push({
@@ -2120,11 +2128,11 @@ function outlineFromDocx(ctx: Ctx): OutlineNumbering | null {
       ...(fixed != null ? { displayLevels: 0 } : chainLook(chainOfFormat(text, true), level, out)),
       start: ctx.styles.startOverride(np!.numId, np!.ilvl) ?? def.start ?? 1,
       ...(def.legal ? { legal: true } : {}),
-      ...(def.carried ? { docx: def.carried } : {}),
+      ...(carried ? { docx: carried } : {}),
       ...(sign ? bulletLabel(sign, labelText) : labelText && Object.keys(labelText).length ? { labelText } : {}),
       ...(indentCm ? { indentCm } : {}),
       ...(firstCm ? { firstIndentCm: firstCm } : {}),
-      ...(def.suffix === 'space' || def.suffix === 'nothing' ? {} : { tabCm: indentCm }),
+      ...(def.suffix === 'space' || def.suffix === 'nothing' ? {} : { tabCm: levelTabsCm(def.carried)[0] ?? indentCm }),
     });
   }
   // Trailing unnumbered levels carry nothing — a definition ends at its last number.
@@ -2275,7 +2283,8 @@ function listStyleFromDocx(name: string, ctx: Ctx, numId: number, builtin?: bool
     prevLeftCm = leftCm;
     if (def.rightAligned) level.markerAlign = 'right';
     if (def.hangingTwip != null && def.hangingTwip !== LIST_HANGING_TWIP) level.hanging = round2(twipToCm(def.hangingTwip));
-    if (def.suffix === 'space' || def.suffix === 'nothing') level.markerSuffix = def.suffix;
+    const follow = levelSuffix(def);
+    if (follow) level.markerSuffix = follow;
     if (def.carried) level.docx = def.carried;
     if (bullet) {
       const ch = bulletCharFromDocx(def.lvlText, def.bulletFont);
@@ -2398,6 +2407,11 @@ function convertParagraph(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault:
     if (direct != null ? styled : !styled) attrs.indentRight = round2(twipToCm(direct ?? styleRight));
   }
   if (baked) Object.assign(attrs, unnamedStyleAttrs(ppr, ctx, styleId, level, attrs));
+  else if (kind === 'list') {
+    // The item's indents are its list's (listItemIndent).
+    const { indent: _, indentFirst: __, ...box } = unnamedStyleAttrs(ppr, ctx, styleId, level, attrs);
+    Object.assign(attrs, box);
+  }
   // Shading the block takes away from the style it renders by: its own named one, else the default.
   if (attrs.backgroundColor == null && styleId && (fc(ppr, 'shd') || (!styled && !shadingFill(ctx.styles.paragraphShading(styleId))))) {
     const under = styled ? ctx.styles.paragraphShading(styleId) : ctx.styles.base.paragraphShading(unnamedStyleOf(ctx, styleId, level));

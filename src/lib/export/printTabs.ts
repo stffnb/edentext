@@ -23,7 +23,7 @@ function wrapped(node: Text, from: number, to: number): El {
 
 export function placeTabs(host: El): void {
   const live = livePage();
-  if (!live?.querySelector('.tab-set, br.ProseMirror-widget')) return;
+  if (!live?.querySelector('.tab-set, br.ProseMirror-widget, [data-label-gap]')) return;
   for (const boxed of [false, true]) {
     const of = (root: El) => Array.from(root.querySelectorAll<El>(BLOCKS)).filter((b) => !!b.closest('.textbox-node, [data-textbox]') === boxed);
     for (const [block, copy] of pairTexts(of(live), of(host))) {
@@ -33,6 +33,10 @@ export function placeTabs(host: El): void {
 }
 
 function placeIn(block: El, copy: El): void {
+  if (block.hasAttribute('data-label-gap')) {
+    copy.setAttribute('data-label-gap', block.getAttribute('data-label-gap')!);
+    copy.style.setProperty('--label-gap', block.style.getPropertyValue('--label-gap'));
+  }
   const nodes = textNodes(block), text = textOf(nodes);
   const before = (el: Node) => {
     let at = 0;

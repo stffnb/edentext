@@ -57,7 +57,7 @@ export async function listStartUi(page, check) {
 // line, the text itself unpainted, as Linux smooths black letters with red and blue edges.
 // The text is a word the spelling check draws no red line under.
 async function listLabels(page, check) {
-  const LTR = [['left'], ['center'], ['right'], ['justify'], [null, 'Title'], ['left', 'Title']];
+  const LTR = [['left'], ['center'], ['right'], ['justify'], [null, 'Subtitle'], ['left', 'Subtitle']];
   const RTL = [['right'], ['center'], ['left']];
   const item = (dir) => ([textAlign, styleName]) => ({ type: 'listItem', content: [{ type: 'paragraph', attrs: { textAlign, styleName, dir }, content: [{ type: 'text', text: 'text' }] }] });
   const shapes = [['orderedList', {}], ['bulletList', {}], ['orderedList', { markerAlign: 'right', listStyleType: 'upper-roman' }]];
@@ -92,6 +92,36 @@ async function listLabels(page, check) {
   const off = gaps.map((gap, i) => { const k = i % 9, own = k < 4 ? 0 : k < 6 ? 5 : 6; return Math.abs(gap - gaps[i - k + own]); });
   check(gaps.every((g) => g !== null && g > 0) && off.every((d) => d <= 2),
     `list label: centred and far-aligned items keep it before their text, as a start-aligned one has it (${JSON.stringify(gaps)})`);
+  // Behind a space or nothing the text follows at once, left of the indent too.
+  const para = { type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'text' }] }] };
+  const lists = [{}, { markerSuffix: 'space' }, { markerSuffix: 'nothing' }, { listStyleType: 'none', markerSuffix: 'nothing' }, { markerAlign: 'right', markerSuffix: 'space' }];
+  await page.evaluate((doc) => document.querySelector('.tiptap').editor.commands.setContent(doc),
+    { type: 'doc', content: lists.flatMap((attrs) => [{ type: 'orderedList', attrs, content: [para] }, { type: 'paragraph' }]) });
+  await settle(page, true);
+  const left = await rows.evaluateAll((ps) => ps.map((p) => { const r = document.createRange(); r.selectNodeContents(p); return r.getBoundingClientRect().left; }));
+  const [tab, ...rest] = left.map((x) => Math.round(left[0] - x));
+  check(tab === 0 && rest.every((d, i) => Math.abs(d - [8, 12, 24, 24][i]) <= 1), `text right behind a label without a tab (${rest})`);
+
+  // The tab behind a label reaches the next stop: the indent, the grid past a label wider than
+  // its room or standing at the indent, a stop of the paragraph's or of the level's own.
+  const stop = '<w:tabs><w:tab w:val="num" w:pos="600"/></w:tabs>'; // 40px
+  const wide = { numPrefix: 'Section ', numSuffix: ':' };
+  const at = (attrs, own = {}) => ({ type: 'orderedList', attrs, content: [{ type: 'listItem', content: [{ ...para.content[0], attrs: own }] }] });
+  const cases = [at({}), at(wide), at({ hanging: 0 }), at({ hanging: 0, markerAlign: 'right' }), at(wide, { tabStops: '5l' }), at({ hanging: 1.2, docxLevel: stop }), at({ hanging: 1.2 }, { tabStops: '0.8l' })];
+  const grid = await rows.first().evaluate((p) => parseFloat(getComputedStyle(p).tabSize));
+  const places = () => rows.evaluateAll((ps) => ps.map((p) => {
+    const r = document.createRange(), page = p.closest('.tiptap'); r.selectNodeContents(p);
+    return Math.round(r.getBoundingClientRect().left - page.getBoundingClientRect().left - parseFloat(getComputedStyle(page).paddingLeft));
+  }));
+  await page.evaluate((doc) => document.querySelector('.tiptap').editor.commands.setContent(doc), { type: 'doc', content: cases.flatMap((c) => [c, { type: 'paragraph' }]) });
+  await settle(page, true);
+  const want = [48, 48 + grid, 48 + grid, 48 + grid, 189, 40, 30.2];
+  const got = await places();
+  check(got.every((x, i) => Math.abs(x - want[i]) <= 1), `the tab behind a label runs to the next stop (${got} for ${want.map(Math.round)})`);
+  // A label back within its room gives the gap up.
+  await page.evaluate(() => { const { view } = document.querySelector('.tiptap').editor; view.dispatch(view.state.tr.setNodeMarkup(12, undefined, {})); });
+  await settle(page, true);
+  check(Math.abs((await places())[1] - 48) <= 1, `a shorter label stands at the indent again (${(await places())[1]})`);
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
