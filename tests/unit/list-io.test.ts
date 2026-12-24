@@ -170,13 +170,13 @@ describe('an ODT level without a number', () => {
   });
 });
 
-// An empty bullet level has neither sign nor tab: its text stands where the label would.
-it('an empty bullet level is followed by nothing, after both saves too', async () => {
-  const doc = imported(numItem('one', NUM()), { numbering: numbering('<w:start w:val="1"/><w:numFmt w:val="bullet"/><w:lvlText w:val=""/><w:lvlJc w:val="left"/>') }).content;
-  const suffix = (d: unknown) => (d as N).content![0].attrs?.markerSuffix;
-  expect(suffix(doc)).toBe('nothing');
-  expect(suffix(importDocx(await buildDocx(doc as never)).content)).toBe('nothing');
-  expect(suffix(importOdt(await buildOdt(doc as never)).content)).toBe('nothing');
+// An empty bullet level keeps what follows its label, a tab unless it says otherwise.
+it.each([['', null], ['<w:suff w:val="nothing"/>', 'nothing']])('an empty bullet level keeps its tab, after both saves too (%s)', async (suff, want) => {
+  const doc = imported(numItem('one', NUM()), { numbering: numbering(`<w:start w:val="1"/><w:numFmt w:val="bullet"/>${suff}<w:lvlText w:val=""/><w:lvlJc w:val="left"/>`) }).content;
+  const suffix = (d: unknown) => (d as N).content![0].attrs?.markerSuffix ?? null;
+  expect(suffix(doc)).toBe(want);
+  expect(suffix(importDocx(await buildDocx(doc as never)).content)).toBe(want);
+  expect(suffix(importOdt(await buildOdt(doc as never)).content)).toBe(want);
 });
 
 // A number's own text around it ("(1)", "§ 1"): Word's lvlText, ODF's num-prefix/-suffix.

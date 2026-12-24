@@ -1617,11 +1617,10 @@ function docxPictureBullets(ctx: Ctx): Map<string, PictureBullet> {
   return out;
 }
 
-// What follows a level's label but a tab; an empty bullet takes nothing at all (probed in
-// LibreOffice, where an unnumbered level keeps its tab).
-const levelSuffix = (def: { numFmt?: string; lvlText?: string; suffix?: string; picBulletId?: string | null }): 'space' | 'nothing' | null =>
-  def.numFmt === 'bullet' && def.lvlText === '' && def.picBulletId == null ? 'nothing'
-    : def.suffix === 'space' || def.suffix === 'nothing' ? def.suffix : null;
+// What follows a level's label but a tab. An empty label keeps its tab in Word, a bullet's too,
+// where LibreOffice drops it.
+const levelSuffix = (def: { suffix?: string }): 'space' | 'nothing' | null =>
+  def.suffix === 'space' || def.suffix === 'nothing' ? def.suffix : null;
 
 // `aboveTwip`: where the text of the list it opens in stands.
 function makeListNode(ctx: Ctx, numId: number, ilvl: number, own: ItemIndent = EMPTY_ITEM_INDENT, aboveTwip: number | null = null): Node {
