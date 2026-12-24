@@ -44,6 +44,8 @@ describe('the switches of a contents', () => {
     // as opened, as saved, what an update lists; what it lists from an ODT, where that differs
     ['\\o "1-3" \\h \\z \\u', 'TOC \\h \\o "1-3" \\u \\z', 'H1 1, H2 2, H3 3, App 1, Direct 2'],
     ['\\o "1-3" \\h', 'TOC \\o "1-3" \\h', 'H1 1, H2 2, H3 3'],
+    // what EdenText wrote for every level before it wrote \u
+    ['\\h \\o "1-9"', 'TOC \\h \\o "1-9" \\u', 'H1 1, H2 2, H3 3, H4 4, App 1, Direct 2'],
     ['\\o "1-2" \\t "X,4"', 'TOC \\o "1-2" \\t "X,4"', 'H1 1, H2 2, Ex 4'],
     ['\\o "2-3"', 'TOC \\o "2-3"', 'H2 2, H3 3'],
     ['\\t "X,1"', 'TOC \\t "X,1"', 'Ex 1'],

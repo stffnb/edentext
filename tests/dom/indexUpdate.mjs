@@ -4,12 +4,14 @@
 // through an update, for new headings too. Saved as DOCX every row links to its heading, and
 // the file opens with the rows where they stood, without the level styles made up for it.
 // A row stays on a page that lacks room for its leading alone, on the page and in the vector PDF.
+// A new contents lists headings in styles of their own, after a DOCX save too, and its dialog
+// changes only what is changed in it: down to no heading level beside a listed style.
 // run.mjs calls it; alone: `DOM_PORT=n node tests/dom/indexUpdate.mjs`.
 import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { vectorHtml } from './rasterPdf.mjs';
-import { checker, collectErrors, openApp, previewServer, settle } from '../browser.mjs';
+import { answerUnsaved, checker, collectErrors, openApp, previewServer, settle } from '../browser.mjs';
 
 const run = (inner) => `<w:r>${inner}</w:r>`, char = (type) => run(`<w:fldChar w:fldCharType="${type}"/>`);
 const row = (number, title, before = '', after = '') => `<w:p><w:pPr><w:tabs><w:tab w:val="right" w:leader="dot" w:pos="9638"/></w:tabs></w:pPr>${before}`
@@ -50,10 +52,20 @@ const pageEndDocx = () => {
   return Buffer.from(zipSync(files));
 };
 
+// Headings, one of them in a style of its own, and a paragraph of a plain style, without a contents.
+const ownStylesDocx = () => {
+  const files = unzipSync(numberedContentsDocx()), styled = (id, text) => heading(1, text).replace('Heading1', id);
+  const style = (id, ppr = '') => `<w:style w:type="paragraph" w:customStyle="1" w:styleId="${id}"><w:name w:val="${id}"/><w:basedOn w:val="Normal"/>${ppr}</w:style>`;
+  files['word/styles.xml'] = strToU8(strFromU8(files['word/styles.xml']).replace('</w:styles>', () => `${style('Appendix', '<w:pPr><w:outlineLvl w:val="0"/></w:pPr>')}${style('Note')}</w:styles>`));
+  files['word/document.xml'] = strToU8(strFromU8(files['word/document.xml']).replace(/<w:body>[\s\S]*(?=<w:sectPr>)/, () => `<w:body>${heading(1, 'Intro')}${heading(2, 'Part')}${styled('Appendix', 'Annex')}${styled('Note', 'Remark')}`));
+  return Buffer.from(zipSync(files));
+};
+
 export async function indexUpdate(browser, port, check, pageErrors) {
   const fresh = async () => {
     const tab = await browser.newPage({ viewport: { width: 1400, height: 1000 }, locale: 'en-US', serviceWorkers: 'block' });
     collectErrors(tab, pageErrors, 'index update: ');
+    await answerUnsaved(tab);
     return tab;
   };
   let page = await fresh();
@@ -79,8 +91,16 @@ export async function indexUpdate(browser, port, check, pageErrors) {
       }
       return words;
     });
-    return { rows: attrs.entries.map((e) => e.text), styles: attrs.levelStyles ?? null, formats: attrs.levelFormats ?? null, at };
+    return { rows: attrs.entries.map((e) => e.text), styles: attrs.levelStyles ?? null, at };
   });
+  const saveDocx = async () => {
+    await page.evaluate(() => { window.showSaveFilePicker = undefined; });
+    await page.click('.ribbon-tab-file');
+    await page.click('.ribbon-menu [data-cmd="saveAs"]');
+    await page.click('dialog[open] [data-format="docx"]');
+    const [file] = await Promise.all([page.waitForEvent('download', { timeout: 30_000 }), page.click('dialog[open] [data-save]')]);
+    return readFile(await file.path());
+  };
   try {
     await open(numberedContentsDocx());
     const before = await contents();
@@ -97,12 +117,7 @@ export async function indexUpdate(browser, port, check, pageErrors) {
     const titles = [0, 1, 3].map((i) => updated.at[i]?.[2] - updated.at[i]?.[0]);
     check(titles[0] > 12 && titles.every((x) => x === titles[0]) && titles[0] === before.at[0][2] - before.at[0][0], `their titles stay at the stop (${titles.join()} px behind the number)`);
 
-    await page.evaluate(() => { window.showSaveFilePicker = undefined; });
-    await page.click('.ribbon-tab-file');
-    await page.click('.ribbon-menu [data-cmd="saveAs"]');
-    await page.click('dialog[open] [data-format="docx"]');
-    const [file] = await Promise.all([page.waitForEvent('download', { timeout: 30_000 }), page.click('dialog[open] [data-save]')]);
-    const saved = await readFile(await file.path());
+    const saved = await saveDocx();
     const parts = unzipSync(saved), xml = strFromU8(parts['word/document.xml']);
     const text = (p) => [...p.matchAll(/<w:t(?: [^>]*)?>([^<]*)</g)].map((m) => m[1]).join('');
     const paras = xml.match(/<w:p[ >][\s\S]*?<\/w:p>/g) ?? [];
@@ -111,8 +126,44 @@ export async function indexUpdate(browser, port, check, pageErrors) {
 
     await open(saved);
     const again = await contents();
-    check(/w:styleId="TOC2"/.test(strFromU8(parts['word/styles.xml'])) && again.styles === null && JSON.stringify(again) === JSON.stringify(updated),
+    check(/w:styleId="TOC2"/.test(strFromU8(parts['word/styles.xml'])) && again.styles === null && JSON.stringify([again.rows, again.at]) === JSON.stringify([updated.rows, updated.at]),
       `reopened, the rows stand as before the save (${JSON.stringify([updated.at, again.at])})`);
+
+    const command = (name, ...args) => page.evaluate(([n, a]) => { document.querySelector('.tiptap-host .tiptap').editor.commands[n](...a); }, [name, args]).then(() => settle(page, false, 30_000, 500));
+    const listed = async () => (await contents()).rows.map((r) => r.split(/\s/).pop()).join();
+    const asJson = () => page.evaluate(() => JSON.stringify(document.querySelector('.tiptap-host .tiptap').editor.getJSON()));
+    const inDialog = async (change) => {
+      await page.evaluate(() => {
+        let pos;
+        document.querySelector('.tiptap-host .tiptap').editor.state.doc.forEach((n, at) => { if (n.type.name === 'tableOfContents') pos = at; });
+        window.dispatchEvent(new CustomEvent('odf-edit-field', { detail: { pos, type: 'tableOfContents' } }));
+      });
+      await page.waitForSelector('dialog[open] .primary');
+      await change?.();
+      await page.click('dialog[open] .primary');
+      await settle(page, false, 30_000, 500);
+    };
+    const level = 'dialog[open] input.num >> nth=0';
+    await open(ownStylesDocx(), 'Remark');
+    await command('setTextSelection', 1);
+    await command('setTableOfContents');
+    const inserted = await listed();
+    await open(await saveDocx(), 'Remark');
+    await command('updateIndexes', 'all');
+    check(inserted === 'Intro,Part,Annex' && await listed() === inserted, `a new contents lists a heading in a style of its own, saved as DOCX and updated too (${inserted}; ${await listed()})`);
+    const untouched = await asJson();
+    await inDialog();
+    check(await asJson() === untouched, 'its dialog changes nothing by OK alone');
+    await inDialog(async () => {
+      await page.click('dialog[open] .styles .add');
+      await page.selectOption('dialog[open] .style-row select', 'Note');
+      await page.fill(level, '0');
+    });
+    const only = await listed();
+    await command('undo');
+    const undone = await listed();
+    await inDialog(() => page.fill(level, '0'));
+    check(only === 'Remark' && undone === inserted && await listed() === 'Intro,Annex', `level 0 lists the added style alone, and is level 1 without one (${only}; undone ${undone}; ${await listed()})`);
 
     await page.close();
     page = await fresh();

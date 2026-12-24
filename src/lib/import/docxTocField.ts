@@ -19,10 +19,13 @@ export function listedStyles(instr: string): { name: string; level: number }[] {
   return Array.from(arg.matchAll(/\s*(\S.*?)\s*[;,]\s*(\d+)\s*(?:[;,]|$)/g), (m) => ({ name: m[1], level: Math.min(MAX_HEADING_LEVEL, Number(m[2]) || 1) }));
 }
 
+// What EdenText wrote for a contents of every level before it wrote `\u`.
+const OWN_FULL_RANGE = /^\s*TOC\s+\\h\s+\\o\s+"1-9"/;
+
 /** The heading levels listed, `to` 0 for none, and whether an outline level alone counts
  *  (`\u`) or only a heading style. The last level a field knows, 9, stands for every one. */
 export function headingRange(instr: string): { from: number; to: number; outline: boolean } {
-  const sw = switchesOf(instr), outline = sw.has('u') || !/\bTOC\b/.test(instr);
+  const sw = switchesOf(instr), outline = sw.has('u') || OWN_FULL_RANGE.test(instr) || !/\bTOC\b/.test(instr);
   if (!sw.has('o') && !outline && ['t', 'f', 'l'].some((s) => sw.has(s))) return { from: 1, to: 0, outline };
   const m = /(\d+)\s*-\s*(\d+)/.exec(sw.get('o') ?? '');
   const from = Math.max(1, Number(m?.[1]) || 1), to = Number(m?.[2]) || 9;

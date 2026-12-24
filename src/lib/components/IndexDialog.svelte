@@ -30,8 +30,10 @@
   // A contents' links and its additional styles, each feeding entries at its level.
   let links = $state(true);
   let sourceStyles = $state<{ style: string; level: number; name?: string }[]>([]);
-  // With styles of its own a contents may list no heading level; the rows reach the deepest.
-  const leastLevel = $derived(sourceStyles.length ? 0 : 1);
+  // With styles of its own a contents may list no heading level, as may a file's index of
+  // entry fields alone; the rows reach the deepest.
+  let entryFields = $state(false);
+  const leastLevel = $derived(sourceStyles.length || entryFields ? 0 : 1);
   const depth = $derived(tocRange({ maxLevel: Math.max(leastLevel, Math.round(maxLevel) || 0), sourceStyles }).depth);
   const paraStyles = $derived(Object.keys(styleSheet().paragraph).filter((n) => !/^Heading \d+$/.test(n)));
   // A list of captions picks its category: figures, tables, equations, a user's own.
@@ -64,6 +66,7 @@
     leader = node.attrs.leader ?? '';
     links = node.attrs.links !== false;
     sourceStyles = tocSourceStyles(node.attrs.sourceStyles);
+    entryFields = node.attrs.maxLevel === 0 && !node.attrs.sourceStyles?.length;
     seqCategory = indexSeqCategory(family, node.attrs.seqCategory);
     const own = docSeqCategories(editor.state.doc);
     categories = [...SEQ_CATEGORIES, ...own.filter((c) => !SEQ_CATEGORIES.includes(c))];
