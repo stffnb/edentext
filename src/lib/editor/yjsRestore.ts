@@ -285,7 +285,15 @@ function placeElements(tr: Y.Transaction, step: Step, pop: Pop): void {
     if (prev === undefined || !p.deleted || p.redone || !Y.isDeleted(step.deletions, p.id) || !q || q.deleted || Y.isDeleted(pop.going, q.id)) continue;
     const up = boxOf(p), over = up && follow(tr, up);
     if (boxOf(q) !== over || (!over && p.parent !== q.parent)) continue;
-    insert(tr, p, q.parent as Y.AbstractType<any>, prev ? q : q.left);
+    // With nothing live between the two, Yjs puts it back where it stood.
+    let x = q.right, y = q.left;
+    while (x?.deleted && x !== p) x = x.right;
+    while (y?.deleted && y !== p) y = y.left;
+    if (x === p || y === p) continue;
+    // Without a letter before it: on the side it stood on.
+    let after = !!prev;
+    for (x = q.right; x && !after; x = x.right) after = x === p;
+    insert(tr, p, q.parent as Y.AbstractType<any>, after ? q : q.left);
   }
 }
 

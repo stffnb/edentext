@@ -123,3 +123,17 @@ it("a new document's text stays where it was put, also around text the other's E
   await relay();
   for (const c of cs) expect(shown(c.ed)).toBe(want.join('¶'));
 });
+
+it('undoing a deletion over two paragraphs gives each its own indent back', async () => {
+  open(TEXT);
+  const { ed, undo } = cs[0];
+  ed.chain().setTextSelection(7).updateAttributes('paragraph', { indent: 2 }).run();
+  await relay();
+  const was = ed.state.doc.toJSON();
+  undo.undoManager.clear();
+  ed.view.dispatch(ed.state.tr.delete(1, 10));
+  await relay();
+  undo.undoManager.undo();
+  await relay();
+  for (const c of cs) expect(c.ed.state.doc.toJSON()).toEqual(was);
+});
