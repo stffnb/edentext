@@ -347,14 +347,18 @@ describe('sorting paragraphs', () => {
   });
 
   // Whatever a recording left on the paragraph marks, a sort must only reorder what settling gives.
-  it.each<[string, string, (settle: () => Promise<void>) => Promise<void>]>([
+  it.each<[string, string, (settle: () => Promise<void>) => Promise<void>, string?]>([
     ['typed after a paragraph', paras(['m', 'end']), async (settle) => {
-      caretAt('m');
       editor.commands.setTextSelection(2);
       for (const text of ['z', 'c', 'a']) { editor.commands.splitBlock(); await settle(); editor.view.dispatch(editor.state.tr.insertText(text)); await settle(); }
     }],
+    ['typed, only the last ones sorted', paras(['m', 'end']), async (settle) => {
+      editor.commands.setTextSelection(2);
+      for (const text of ['z', 'c', 'a']) { editor.commands.splitBlock(); await settle(); editor.view.dispatch(editor.state.tr.insertText(text)); await settle(); }
+    }, 'c'],
     ['deleted among others', paras(['m', 'z', 'c', 'end']), async (settle) => { editor.commands.deleteRange({ from: 2, to: 5 }); await settle(); }],
-  ])('keeps recorded paragraphs settling as before: %s', async (_name, html, act) => {
+    ['deleted, only the last ones sorted', paras(['m', 'x', 'z', 'c', 'end']), async (settle) => { editor.commands.deleteRange({ from: 2, to: 8 }); await settle(); }, 'z'],
+  ])('keeps recorded paragraphs settling as before: %s', async (_name, html, act, first) => {
     const settle = () => new Promise<void>((r) => setTimeout(r));
     open(html);
     setRecordChanges(true);
@@ -363,7 +367,7 @@ describe('sorting paragraphs', () => {
     const ids = (d: PMNode) => new Set(revisions(d).map((r) => r.id));
     const both = (d: PMNode) => [true, false].map((accept) => texts(settledDoc(d, accept)));
     const before = both(doc), changes = ids(doc);
-    selectText(from, last);
+    selectText(first ?? from, last);
     expect(editor.commands.sortParagraphs()).toBe(true);
     await settle();
     expect(texts()).not.toEqual(texts(doc));
