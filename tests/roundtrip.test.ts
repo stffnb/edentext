@@ -2859,6 +2859,11 @@ describe('Leg 26: bibliography', () => {
     const back = importDocx(bytes);
     check('citations round-trip', cites(back.content as N) === WANT, cites(back.content as N));
     check('index round-trips as a bibliography', indexKind(back) === 'bibliography', indexKind(back));
+
+    const bold = strToU8(xml.replace(/(<w:fldSimple w:instr="CITATION[^>]*><w:r>)(?:<w:rPr>.*?<\/w:rPr>)?/g, '$1<w:rPr><w:b/></w:rPr>'));
+    const found: N[] = [];
+    (function walk(n: N) { if (n.type === 'bibliographyEntry') found.push(n); n.content?.forEach(walk); })(importDocx(zipSync({ ...files, 'word/document.xml': bold })).content as N);
+    check('a simple field takes its result’s formatting', found.length > 0 && found.every((n) => n.marks?.[0]?.type === 'bold'), found);
   });
 
   // Word's numbered citations take their brackets from the style: IEEE [1], ISO 690 (1).

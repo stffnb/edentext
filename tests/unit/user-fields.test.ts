@@ -97,6 +97,19 @@ describe('ODF user fields and conditional text', () => {
     }
   });
 
+  // The nested field makes the DOCX one a complex field whose result run alone is formatted.
+  it.each(['variableField', 'conditionalText'])('%s keeps its formatting in both formats', async (type) => {
+    const marks = [{ type: 'bold' }, { type: 'textStyle', attrs: { color: '#C00000', fontSize: '18pt' } }];
+    const attrs = type === 'variableField' ? { name: 'client', text: 'Smith' } : { condition: 'client == "Smith"', then: 'ja', else: 'nein', text: 'ja' };
+    const doc = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'a ' }, { type, attrs, marks }, { type: 'text', text: ' b' }] }] };
+    const { viaOdt, viaDocx } = await roundTrip(doc, { ...EMPTY_DOC_PROPERTIES, variables: [{ name: 'client', value: 'Smith' }] });
+    for (const back of [viaOdt, viaDocx]) {
+      const all = inline(back.content);
+      expect(all.map((n) => n.marks?.map((m: N) => m.type).sort())).toEqual([undefined, ['bold', 'textStyle'], undefined]);
+      expect(all[1].marks.find((m: N) => m.type === 'textStyle').attrs).toMatchObject({ color: '#C00000', fontSize: '18pt' });
+    }
+  });
+
   it('declares a variable no field reads', async () => {
     const props = { ...EMPTY_DOC_PROPERTIES, variables: [{ name: 'unused', value: 'v' }] };
     const doc = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'x' }] }] };

@@ -3474,7 +3474,8 @@ function convertInline(p: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockD
     resultText: string;
     // The bookmarks around its collapsed result: they mark the node that takes its place.
     bookmarks?: Set<string>;
-    // A legacy form field's w:ffData, and the marks of its result's first run.
+    // A legacy form field's w:ffData, and the marks of the result's first run: a field is
+    // drawn as its result is, whatever its marker runs say.
     ff: Element | null;
     resultMarks?: Mark[];
     // A GOTOBUTTON's or HYPERLINK's jump, put on the result as a link.
@@ -3617,6 +3618,8 @@ function convertInline(p: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockD
             const f = fields.pop();
             if (!f) break;
             const instr = f.instr;
+            const looks = f.resultMarks ?? f.live?.marks ?? marks;
+            if (f.live) f.live.marks = looks.length ? looks : undefined;
             let node: Node | null = null;
             if (f.mode === 'instr' && legacyControl(instr, f.ff, '')) node = legacyControlNode(instr, f.ff, '', marks);
             else if (f.mode === 'instr') {
@@ -3634,8 +3637,8 @@ function convertInline(p: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockD
               node ??= liveField(instr, ctx, marks) ?? (ctx.zone ? null : indexEntryFromInstr(instr));
               // A field with no result (TC, one never updated) stays, showing nothing.
               if (!node && !button && !f.nested && keepsEmpty(instr) && hyperlinkFromInstr(instr) === undefined) node = foreignFieldNode(instr, symbolFieldText(instr), marks);
-            } else if (f.kind === 'zone') node = zoneField(instr, marks, f.resultText, ctx);
-            else if (f.kind === 'form') node = legacyControlNode(instr, f.ff, f.resultText, f.resultMarks ?? marks);
+            } else if (f.kind === 'zone') node = zoneField(instr, looks, f.resultText, ctx);
+            else if (f.kind === 'form') node = legacyControlNode(instr, f.ff, f.resultText, looks);
             else if (f.kind === 'date') node = f.live;
             else if (f.kind === 'seq') node = { ...f.live!, attrs: { ...f.live!.attrs, number: seqNumberOf(f.resultText) } };
             else if (f.kind === 'shown') node = { ...f.live!, attrs: { ...f.live!.attrs, text: f.resultText } };
@@ -3649,7 +3652,7 @@ function convertInline(p: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockD
             const outer = fields[fields.length - 1];
             if (outer?.mode === 'instr') outer.code += `{ ${f.code.trim()} }`;
             // A field inside another's instruction or live result counts as its text there.
-            if (into) { if (f.kind && f.resultText) sinkText(into, f.resultText); }
+            if (into) { if (f.kind && f.resultText) { if (into.kind) into.resultMarks ??= looks; sinkText(into, f.resultText); } }
             else if (node) out.push(...citeLead(node));
           }
           break;
@@ -3666,7 +3669,7 @@ function convertInline(p: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockD
         case 't': {
           if (customMark !== null && (child.textContent ?? '') === customMark) { customMark = null; break; }
           const into = sink();
-          if (into?.kind === 'form') into.resultMarks ??= marks;
+          if (into?.kind) into.resultMarks ??= marks;
           if (into) sinkText(into, child.textContent ?? '');
           else {
             const own = buttonLink() ? runMarks(r, buttonLink()) : marks;
@@ -3757,7 +3760,10 @@ function convertInline(p: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockD
     const mark = indexEntryFromInstr(instr);
     if (mark) return mark;
     const cite = citationFromInstr(instr, ctx);
-    if (cite) return { ...cite, attrs: { ...cite.attrs, text: el.textContent ?? '' } };
+    if (cite) {
+      const m = first ? runMarks(first) : [];
+      return { ...cite, attrs: { ...cite.attrs, text: el.textContent ?? '' }, ...(m.length ? { marks: m } : {}) };
+    }
     const seq = seqFieldFromInstr(instr);
     if (seq) {
       const first = fcAll(el, 'r')[0];
@@ -3887,7 +3893,7 @@ function convertInline(p: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockD
   for (const el of inlineChildren(p)) handleInline(el);
   // A field running on into the next paragraph keeps what its result showed here as text.
   for (const f of fields) {
-    if (f.kind && f.resultText && !fields.some((o) => o !== f && o.mode === 'instr')) pushText(f.resultText, f.live?.marks ?? []);
+    if (f.kind && f.resultText && !fields.some((o) => o !== f && o.mode === 'instr')) pushText(f.resultText, f.resultMarks ?? f.live?.marks ?? []);
   }
   return mergeAdjacentText(out);
 }
