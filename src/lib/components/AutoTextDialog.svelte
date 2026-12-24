@@ -4,13 +4,14 @@
   import type { Editor } from '@tiptap/core';
   import { tick, untrack } from 'svelte';
   import { autoTextPreview, categoryNamed, groupEntries, searchEntries } from '../storage/autoText';
-  import { addAutoText, autoTextEntries, autoTextLimited, autoTextLoaded, removeAutoText, updateAutoText } from '../storage/autoText.svelte';
+  import { addAutoText, autoTextEntries, autoTextLimited, autoTextLoaded, removeAutoText, updateAutoText, type AutoTextOutcome } from '../storage/autoText.svelte';
+  import { AUTOTEXT_FILE_MAX } from '../storage/autoTextLimits';
   import { autoTextFile, readAutoTextFile } from '../storage/autoTextFile';
   import { autoTextFromSelection, insertAutoTextEntry } from '../editor/autoTextContent';
   import { t } from '../i18n/i18n.svelte';
   import Icon from './ribbon/Icon.svelte';
   import AutoTextFields from './AutoTextFields.svelte';
-  import { askAutoText } from './AutoTextSaveDialog.svelte';
+  import { askAutoText, refusedText } from './AutoTextSaveDialog.svelte';
   import { askText } from './PromptDialog.svelte';
 
   // The AutoText library: found by any word, by category on the left, the picked entry on the
@@ -73,11 +74,11 @@
     confirming = confirmingCategory = null;
   }
 
-  /** Shows whether the storage took a change. */
-  async function stored(change: Promise<boolean>): Promise<boolean> {
+  /** Shows whether a change was taken, and what refused it. */
+  async function stored(change: Promise<AutoTextOutcome>): Promise<boolean> {
     const done = await change;
-    notice = done ? null : { text: t().autoText.saveFailed, warn: true };
-    return done;
+    notice = done === 'stored' ? null : { text: refusedText(done), warn: true };
+    return done === 'stored';
   }
 
   // Saves the form; false where it cannot be saved, with the reason in sight.
@@ -196,10 +197,13 @@
   async function importFile(file: File | undefined) {
     if (fileEl) fileEl.value = '';
     if (!file || !bodyEditor || !await commit()) return;
+    const refused = (text: string) => { notice = { text: `${text} ${t().autoText.importNothing}`, warn: true }; };
+    if (file.size > AUTOTEXT_FILE_MAX) return refused(refusedText('total'));
     await autoTextLoaded();
     const read = await file.text().then((text) => readAutoTextFile(text, autoTextEntries(), bodyEditor.schema)).catch(() => null);
     if (!read) { notice = { text: t().autoText.importFailed(file.name), warn: true }; return; }
-    if (read.add.length && !await stored(addAutoText(read.add))) return;
+    const done = read.add.length ? await addAutoText(read.add) : 'stored';
+    if (done !== 'stored') return refused(refusedText(done));
     const m = t().autoText;
     notice = {
       text: [

@@ -2,6 +2,10 @@
 
 <script lang="ts" module>
   import type { AutoTextCapture } from '../editor/autoTextContent';
+  import { locale, t } from '../i18n/i18n.svelte';
+  import { localeTag } from '../utils/dateTime';
+  import type { AutoTextOutcome } from '../storage/autoText.svelte';
+  import { AUTOTEXT_LIMITS } from '../storage/autoTextLimits';
 
   // Save as AutoText, wherever the content comes from (a selection, a copied item, a form
   // control): asks for name, shortcut and category and stores the entry itself.
@@ -14,12 +18,19 @@
     request?.done(null);
     return new Promise((done) => (request = { capture, name, done }));
   }
+
+  /** What refused a change, and what to do about it. */
+  export function refusedText(by: Exclude<AutoTextOutcome, 'stored'>): string {
+    const m = t().autoText;
+    if (by === 'storage') return m.saveFailed;
+    if (by === 'count') return m.limitCount(AUTOTEXT_LIMITS.count.toLocaleString(localeTag(locale())));
+    return by === 'entry' ? m.limitEntry(AUTOTEXT_LIMITS.entry / 1e6) : m.limitTotal(AUTOTEXT_LIMITS.total / 1e6);
+  }
 </script>
 
 <script lang="ts">
   import { autoTextPreview, categoryNamed, freeName } from '../storage/autoText';
   import { addAutoText, autoTextEntries, autoTextLoaded } from '../storage/autoText.svelte';
-  import { t } from '../i18n/i18n.svelte';
   import AutoTextFields from './AutoTextFields.svelte';
 
   let dialogEl = $state<HTMLDialogElement | null>(null);
@@ -29,12 +40,12 @@
   let category = $state('');
   let ok = $state(false);
   let busy = $state(false);
-  let failed = $state(false);
+  let refused = $state('');
   let shown: typeof request = null;
 
   const capture = $derived(request?.capture ?? null);
   const preview = $derived(capture ? autoTextPreview({ content: capture.content }, 240) : '');
-  const problem = $derived(!request ? '' : !capture ? t().autoText.nothingToSave : capture.missing ? t().autoText.pictureMissing : failed ? t().autoText.saveFailed : '');
+  const problem = $derived(!request ? '' : !capture ? t().autoText.nothingToSave : capture.missing ? t().autoText.pictureMissing : refused);
 
   // The first words of the text, as a name to type over.
   function suggested(text: string): string {
@@ -49,7 +60,8 @@
     name = suggested(request!.name.trim() || preview);
     shortcut = '';
     category = '';
-    failed = busy = false;
+    refused = '';
+    busy = false;
     if (!el.open) el.showModal();
     queueMicrotask(() => { nameEl?.focus(); nameEl?.select(); });
   }
@@ -78,8 +90,8 @@
     const stored = await addAutoText([entry]);
     busy = false;
     if (request !== r) return;
-    if (stored) finish(entry.name);
-    else failed = true;
+    if (stored === 'stored') finish(entry.name);
+    else refused = refusedText(stored);
   }
 </script>
 

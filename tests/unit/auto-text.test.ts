@@ -162,11 +162,11 @@ describe('the library in the browser', () => {
     localStorage.clear();
     const m = await tab();
     const draft = { name: 'Kept', shortcut: '', category: '', content: '<p>x</p>' };
-    expect(await m.addAutoText([draft])).toBe(true);
+    expect(await m.addAutoText([draft])).toBe('stored');
     disk.full = true;
     const id = m.autoTextEntries()[0].id;
-    expect(await m.addAutoText([{ ...draft, name: 'New' }, { ...draft, name: 'Newer' }])).toBe(false);
-    expect(await m.updateAutoText([id], { name: 'Changed' })).toBe(false);
+    expect(await m.addAutoText([{ ...draft, name: 'New' }, { ...draft, name: 'Newer' }])).toBe('storage');
+    expect(await m.updateAutoText([id], { name: 'Changed' })).toBe('storage');
     expect(names(m)).toEqual(['Kept']);
     expect([...idb.data.values()]).toMatchObject([{ name: 'Kept' }]);
     // A list that cannot move over stays where it is, and usable.
@@ -183,7 +183,7 @@ describe('the library in the browser', () => {
     localStorage.setItem(KEY, JSON.stringify(old));
     const m = await tab();
     expect(m.autoTextLimited()).toBe(true);
-    expect(await m.addAutoText([{ name: 'New', shortcut: '', category: 'C', content: '<p>x</p>' }])).toBe(true);
+    expect(await m.addAutoText([{ name: 'New', shortcut: '', category: 'C', content: '<p>x</p>' }])).toBe('stored');
     expect(names(await tab())).toEqual(['New', 'Old', 'Two']);
     vi.stubGlobal('indexedDB', { open: fakeIndexedDb().open });
     const next = await tab();
@@ -191,6 +191,43 @@ describe('the library in the browser', () => {
     expect(next.autoTextLimited()).toBe(false);
     expect(localStorage.getItem(KEY)).toBeNull();
     vi.unstubAllGlobals();
+  });
+
+  it('takes no more than its limits, and leaves what is over one usable', async () => {
+    vi.resetModules();
+    const { AUTOTEXT_LIMITS: limits } = await import('../../src/lib/storage/autoTextLimits');
+    const before = { ...limits };
+    const idb = fakeIndexedDb();
+    vi.stubGlobal('indexedDB', { open: idb.open });
+    const m = await import('../../src/lib/storage/autoText.svelte');
+    await m.autoTextLoaded();
+    const draft = (name: string, size: number) => ({ name, shortcut: '', category: '', content: 'x'.repeat(size) });
+    const id = (name: string) => m.autoTextEntries().find((e) => e.name === name)!.id;
+    const kept = async (outcome: Promise<string>, refusal: string) => {
+      const was = [...idb.data.values()];
+      expect(await outcome).toBe(refusal);
+      expect([...idb.data.values()]).toEqual(was);
+      expect(m.autoTextEntries()).toHaveLength(was.length);
+    };
+    Object.assign(limits, { count: 3, entry: 1000, total: 2500 });
+    try {
+      expect(await m.addAutoText([draft('A', 900), draft('B', 900)])).toBe('stored');
+      await kept(m.addAutoText([draft('C', 1000)]), 'entry');
+      await kept(m.addAutoText([draft('C', 900)]), 'total');
+      await kept(m.addAutoText([draft('C', 1), draft('D', 1)]), 'count');
+      await kept(m.updateAutoText([id('A')], { content: 'y'.repeat(1000) }), 'entry');
+      expect(await m.addAutoText([draft('C', 1)])).toBe('stored');
+      // Over every limit already: renamed, moved, made smaller and deleted, but not enlarged.
+      Object.assign(limits, { count: 1, entry: 100, total: 200 });
+      expect(await m.updateAutoText([id('A')], { name: 'A2', category: 'Letters' })).toBe('stored');
+      expect(await m.updateAutoText([id('A2')], { content: 'z'.repeat(800) })).toBe('stored');
+      await kept(m.updateAutoText([id('A2')], { content: 'z'.repeat(850) }), 'entry');
+      await kept(m.updateAutoText([id('C')], { content: 'z'.repeat(50) }), 'total');
+      expect(await m.removeAutoText([id('B')])).toBe('stored');
+    } finally {
+      Object.assign(limits, before);
+      vi.unstubAllGlobals();
+    }
   });
 });
 

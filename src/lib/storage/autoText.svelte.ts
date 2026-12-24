@@ -8,6 +8,7 @@ import {
   AUTOTEXT_KEY, addRecords, deleteRecords, patchRecords, readListed, readRecords, readRecordsOf, sortEntries, takeOverListed, writeListed,
   type AutoTextDraft, type AutoTextEntry,
 } from './autoText';
+import { autoTextLimit, type AutoTextLimit } from './autoTextLimits';
 import { prefKey } from './prefs';
 
 let current = $state.raw<AutoTextEntry[]>(sortEntries(readListed() ?? []));
@@ -63,17 +64,22 @@ function writeList(ids: string[], entries: AutoTextEntry[]): void {
   listed = new Set(next.map((e) => e.id));
 }
 
-// Stored, then shown; false with nothing changed where the storage refuses.
-function change(run: () => Promise<{ ids: string[]; entries: AutoTextEntry[] }>): Promise<boolean> {
+/** Whether a change was stored, or what refused it: the browser's storage or a limit. */
+export type AutoTextOutcome = 'stored' | 'storage' | AutoTextLimit;
+
+// Stored, then shown; nothing is changed where the storage or a limit refuses.
+function change(run: () => Promise<{ ids: string[]; entries: AutoTextEntry[] } | AutoTextLimit>): Promise<AutoTextOutcome> {
   return inTurn(async () => {
     try {
-      const { ids, entries } = await run();
+      const done = await run();
+      if (typeof done === 'string') return done;
+      const { ids, entries } = done;
       show(ids, entries);
       tell(ids);
-      return true;
+      return 'stored';
     } catch (err) {
       console.warn('[autotext] not stored:', err);
-      return false;
+      return 'storage';
     }
   });
 }
@@ -82,10 +88,12 @@ let seq = 0;
 const newId = () => `e${Date.now().toString(36)}${(seq++).toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 
 /** Adds entries, all or none; the caller has seen to their names (`autoTextClash`). */
-export function addAutoText(drafts: AutoTextDraft[]): Promise<boolean> {
+export function addAutoText(drafts: AutoTextDraft[]): Promise<AutoTextOutcome> {
   const entries: AutoTextEntry[] = drafts.map((d) => ({ ...d, id: newId() }));
   const ids = entries.map((e) => e.id);
   return change(async () => {
+    const limit = autoTextLimit(current, entries);
+    if (limit) return limit;
     if (database) await addRecords(entries);
     else writeList([], entries);
     return { ids, entries };
@@ -93,9 +101,12 @@ export function addAutoText(drafts: AutoTextDraft[]): Promise<boolean> {
 }
 
 /** Changes what `patch` names in the entries of these ids. */
-export function updateAutoText(ids: string[], patch: Partial<AutoTextDraft>): Promise<boolean> {
+export function updateAutoText(ids: string[], patch: Partial<AutoTextDraft>): Promise<AutoTextOutcome> {
   return change(async () => {
     const own = current.filter((e) => ids.includes(e.id));
+    // A name or a category is always taken: it is what an entry over a limit is tidied up by.
+    const limit = patch.content && autoTextLimit(current, own.map((e) => ({ ...e, ...patch })), own);
+    if (limit) return limit;
     const inList = own.filter((e) => listed.has(e.id)).map((e) => ({ ...e, ...patch }));
     const stored = own.filter((e) => !listed.has(e.id));
     if (stored.length) await patchRecords(stored, patch);
@@ -104,7 +115,7 @@ export function updateAutoText(ids: string[], patch: Partial<AutoTextDraft>): Pr
   });
 }
 
-export function removeAutoText(ids: string[]): Promise<boolean> {
+export function removeAutoText(ids: string[]): Promise<AutoTextOutcome> {
   return change(async () => {
     const inList = ids.filter((id) => listed.has(id));
     const stored = ids.filter((id) => !listed.has(id));
