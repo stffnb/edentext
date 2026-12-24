@@ -2,8 +2,12 @@
 
 import { Extension } from '@tiptap/core';
 import { normalizeColor } from '../../utils/color';
-import { PTAB_LIST, PTAB_STOPS } from '../../utils/docxPtab';
 import { mergeThemeNotes, THEME_NOTE, THEME_NOTE_VALUE, themeNoteBeyond } from '../../utils/docxTheme';
+
+/** One kept tab: its three values as digits, `t` for an ordinary one between them. */
+const PTAB_LIST = /^(?:t|[0-2][01][0-4])(?:\.(?:t|[0-2][01][0-4]))*$/;
+/** A set of stops, in the form a kept property may hold. */
+const PTAB_STOPS = /^[^;:,=]*$/;
 
 // The DOCX paragraph properties the editor does not draw, carried from open to save as one
 // text of listed names ('kinsoku:val=0;shd:val=pct25,color=C00000,fill=FFFF00'). A block

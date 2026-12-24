@@ -11,10 +11,6 @@ type JsonNode = { type: string; text?: string; attrs?: Attrs; content?: JsonNode
 
 const ALIGN = ['left', 'center', 'right'], BASE = ['margin', 'indent'];
 const LEADER = ['none', 'dot', 'hyphen', 'underscore', 'middleDot'], DRAWN = [null, '.', '-', '_', '·'];
-/** One kept tab: its three values as digits, `t` for an ordinary one between them. */
-export const PTAB_LIST = /^(?:t|[0-2][01][0-4])(?:\.(?:t|[0-2][01][0-4]))*$/;
-/** A set of stops, in the form a kept property may hold. */
-export const PTAB_STOPS = /^[^;:,=]*$/;
 const asText = (stops: unknown): string => (typeof stops === 'string' ? stops.replace(/;/g, '/') : '');
 
 /** What a paragraph's tabs say, in order, and the stops alignment tabs alone stand for. `left`
