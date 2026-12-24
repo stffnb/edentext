@@ -6162,7 +6162,9 @@ function buildTable(tbl: Element, ctx: Ctx): Node | null {
     if (look != null) attrs.tableLook = look;
   }
   for (const row of rows) if (row.attrs?.docxRaw) row.attrs.docxRaw = keyTableRaw(row.attrs.docxRaw as TableRawEl[], rowRawKeys(row, attrs));
+  const placed = !rtl && !!flowFloatPos(tbl, ctx);
   const raw = readTableRaw('table', fc(tbl, 'tblPr')).filter((e) => (e.n === 'tblW' ? attrs.autofit !== 'window'
+    : e.n === 'tblInd' || (e.n === 'jc' && placed) ? placed
     : e.n === 'jc' ? /^(left|start)$/.test(e.a!.val) && !!ctx.styles.tableJc(styleId)
     : (e.n === 'tblpPr' && ctx.framedTable !== tbl) || keptOfTable(e)));
   if (raw.length) attrs.docxRaw = keyTableRaw(raw, tableRawKeys({ type: 'table', attrs, content: rows }));

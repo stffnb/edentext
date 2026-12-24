@@ -38,9 +38,11 @@ const SPECS: Record<TableRawPlace, Record<string, Spec>> = {
     tblStyleRowBandSize: BAND,
     tblStyleColBandSize: BAND,
     tblW: { a: { w: MEASURE, type: /^pct$/ }, need: ['w', 'type'] },
-    // Only the leading edge said over a style that sets another.
+    // The leading edge said over a style that sets another; beside a floating table's place in a
+    // cell or box also what the file says of it, as the place alone is shown (as tblInd).
     jc: JC,
     tblCellSpacing: WIDTH,
+    tblInd: WIDTH,
     shd: SHADING,
   },
   row: {
@@ -127,7 +129,8 @@ export function tableRawKeys(table: JsonNode, frame?: Attrs): Record<string, str
   // The table's shading comes out under a cell with none of its own, so clearing one drops it.
   const bare = (table.content ?? []).some((row) => row.content?.some((c) =>
     !c.attrs?.backgroundColor && !normalizeTableRaw('cell', c.attrs?.docxRaw)?.some((e) => e.n === 'shd' || e.n === 'gridGap')));
-  return { tblpPr: !frame ? `flow|${place(table.attrs, ['align', 'marginLeft'])}` : place(frame, ['wrap', 'wrapOffset', 'wrapFromPage', 'wrapOffsetY', ...(frame.wrapFromBody ? ['wrapFromBody'] : [])]), tblOverlap: frame ? 'frame' : '',
+  const flow = `flow|${place(table.attrs, ['align', 'marginLeft'])}`;
+  return { tblInd: flow, tblpPr: !frame ? flow : place(frame, ['wrap', 'wrapOffset', 'wrapFromPage', 'wrapOffsetY', ...(frame.wrapFromBody ? ['wrapFromBody'] : [])]), tblOverlap: frame ? 'frame' : '',
     tblStyleRowBandSize: plain(table.attrs?.tableStyle), tblStyleColBandSize: plain(table.attrs?.tableStyle),
     tblW: plain(table.attrs?.autofit), jc: plain(table.attrs?.align), shd: `${plain(table.attrs?.tableStyle)}|${bare}` };
 }

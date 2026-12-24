@@ -349,7 +349,7 @@ function labelStops(node: PmNode, el: HTMLElement): { level: number[]; heading: 
     if (!list || item.firstElementChild !== el || list.hasAttribute('data-marker-suffix')) return null;
     return { level: levelTabsCm(list.getAttribute('data-docx-level')), heading: false, space: true };
   }
-  if (node.type.name !== 'heading' || el.closest('li')) return null;
+  if (node.type.name !== 'heading' || el.closest('li, .textbox-node')?.matches('li')) return null;
   const own = outlineLevelAt(styleSheet().outline, node.attrs.level);
   if (own?.tabCm == null) return null;
   return { level: own.tabCm === (own.indentCm ?? 0) ? [] : [own.tabCm], heading: true, space: /^$|\s$/.test(own.suffix) };

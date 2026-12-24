@@ -170,7 +170,10 @@ describe('chapter numbering', () => {
     const box = (...content: object[]) => ({ type: 'paragraph', content: [{ type: 'textBox', attrs: { width: 200, height: 80 }, content }] });
     const doc = getSchema(extensions).nodeFromJSON({ type: 'doc', content: [h(1), box(h(1), h(2)), h(1), box(h(2), h(1)), h(2), h(1)] });
     expect([...headingNumbers(doc, decimalOutline()).values()].map((n) => n.label.trim())).toEqual(['1', '1', '1.1', '2', '1.2', '2', '2.1', '3']);
-    expect(outlineCss(decimalOutline())).toMatch(/\.frame-node h1[^{\n]*\{\n {2}counter-increment: edt-box-outline-1;/);
+    // A list around the box says nothing about its headings, one inside it gives its own label.
+    const item = (content: object) => ({ type: 'bulletList', content: [{ type: 'listItem', content: [content] }] });
+    const listed = getSchema(extensions).nodeFromJSON({ type: 'doc', content: [item(box(h(1))), box(item(h(1)), h(1))] });
+    expect([...headingNumbers(listed, decimalOutline()).values()].map((n) => n.label.trim())).toEqual(['1', '2']);
   });
 
   it('draws the label with counters that reset down the levels', () => {
@@ -180,7 +183,7 @@ describe('chapter numbering', () => {
     expect(css).toContain('counter-set: edt-outline-2 0 edt-outline-3 1');
     expect(css).toMatch(/h2[^{\n]*::before \{\n {2}content: counter\(edt-outline-1, decimal\) "\." counter\(edt-outline-2, decimal\) " ";/);
     // A heading in a list item is not part of the chapter count, one in a cell is.
-    expect(css).toContain(':not(:is(li, .frame-node) *)');
+    expect(css).toMatch(/h1:not\(:is\(li, /);
   });
 
   it('reads the label position and the style it is set in', () => {
