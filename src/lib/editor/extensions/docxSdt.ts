@@ -32,6 +32,13 @@ function mapSlice(slice: Slice, map: (v: string) => string | null): Slice {
 }
 const sliceHolds = (slice: Slice): boolean => { let has = false; slice.content.forEach((n) => { has ||= holds(n); }); return has; };
 
+/** What each control value of one paste becomes: a control of its own, told apart by a new key. */
+export function pastedSdt(): (v: string) => string | null {
+  const fresh = new Map<string, string>();
+  const keyFor = (k: string) => fresh.get(k) ?? fresh.set(k, Math.random().toString(36).slice(2, 12)).get(k)!;
+  return (v) => formatSdt(parseSdt(v).map((e) => ({ ...e, k: keyFor(e.k), was: PASTED + signWas(e) })));
+}
+
 // Into an empty paragraph the first copied one goes whole, or its text alone would, without the control.
 function wholeStart(slice: Slice, { empty, $from }: Selection): Slice {
   const first = slice.content.firstChild;
@@ -57,9 +64,7 @@ export const DocxSdt = Extension.create({
         transformPasted(pasted, view) {
           const slice = wholeStart(pasted, view.state.selection);
           if (!sliceHolds(slice)) return slice;
-          const fresh = new Map<string, string>();
-          const keyFor = (k: string) => fresh.get(k) ?? fresh.set(k, Math.random().toString(36).slice(2, 12)).get(k)!;
-          return mapSlice(slice, (v) => formatSdt(parseSdt(v).map((e) => ({ ...e, k: keyFor(e.k), was: PASTED + signWas(e) }))));
+          return mapSlice(slice, pastedSdt());
         },
       },
     })];

@@ -2,8 +2,8 @@
 
 <script lang="ts">
   import type { Editor } from '@tiptap/core';
-  import type { AutoTextEntry } from '../storage/autoText';
-  import { autoTextEntries, putAutoText, removeAutoText } from '../storage/autoText.svelte';
+  import { freeName, type AutoTextEntry } from '../storage/autoText';
+  import { addAutoText, autoTextEntries, removeAutoText } from '../storage/autoText.svelte';
   import { t } from '../i18n/i18n.svelte';
   import { autoTextFromSelection } from '../editor/extensions/autoText';
 
@@ -26,10 +26,11 @@
     else if (!open && el.open) el.close();
   });
 
-  function add() {
+  async function add() {
     const content = autoTextFromSelection(editor);
     if (!content || !name.trim()) return;
-    putAutoText({ name: name.trim(), shortcut: shortcut.trim(), content });
+    const taken = new Set(autoTextEntries().map((e) => e.name));
+    if (!await addAutoText([{ name: freeName(name.trim(), taken), shortcut: shortcut.trim(), category: '', content }])) return;
     name = '';
     shortcut = '';
   }
@@ -51,13 +52,13 @@
 
     {#if autoTextEntries().length}
       <ul>
-        {#each autoTextEntries() as entry (entry.name)}
+        {#each autoTextEntries() as entry (entry.id)}
           <li>
             <button class="entry" onclick={() => insert(entry)} title={t().autoText.insertEntry}>
               <span class="entry-name">{entry.name}</span>
               {#if entry.shortcut}<span class="entry-key">{entry.shortcut}</span>{/if}
             </button>
-            <button class="small" onclick={() => removeAutoText(entry.name)} title={t().common.remove}>×</button>
+            <button class="small" onclick={() => removeAutoText([entry.id])} title={t().common.remove}>×</button>
           </li>
         {/each}
       </ul>

@@ -11,10 +11,17 @@ export function fakeIndexedDb() {
   const store = {
     put: (v: unknown, k: IDBValidKey) => { data.set(k, v); return req(undefined); },
     get: (k: IDBValidKey) => req(data.get(k)),
+    getAll: () => req([...data.values()]),
     getAllKeys: () => req([...data.keys()]),
     delete: (k: IDBValidKey) => { data.delete(k); return req(undefined); },
   };
-  const db = { transaction: () => ({ objectStore: () => store }), createObjectStore: () => {}, close: () => {} };
+  // A transaction completes once the requests made in it are done.
+  const transaction = () => {
+    const tx: Record<string, unknown> = { objectStore: () => store, abort: () => (tx.onabort as (() => void) | undefined)?.() };
+    setTimeout(() => (tx.oncomplete as (() => void) | undefined)?.());
+    return tx;
+  };
+  const db = { transaction, createObjectStore: () => {}, close: () => {} };
   return {
     data,
     open: () => {

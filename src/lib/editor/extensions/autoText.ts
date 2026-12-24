@@ -14,7 +14,7 @@ import { withNoteBodies } from './notes';
 declare module '@tiptap/core' {
   interface Commands<ReturnType> {
     autoText: {
-      insertAutoText: (entry: AutoTextEntry) => ReturnType;
+      insertAutoText: (entry: Pick<AutoTextEntry, 'content'>) => ReturnType;
       expandAutoText: () => ReturnType;
     };
   }
