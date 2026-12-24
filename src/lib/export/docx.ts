@@ -5420,6 +5420,12 @@ function tableToDocx(node: TiptapNode, contentWidthCm: number, num: Numbering, f
     });
   });
 
+  // In a cell or a box a floating table has no frame here: it keeps the place it was read with,
+  // beside which the file's own w:tblInd and w:jc stand, not what the editor shows for the place.
+  const tableRaw = currentTableRaw('table', node.attrs?.docxRaw, tableRawKeys(node, frame?.box.attrs))
+    .filter((e) => e.n !== 'tblpPr' || float || nested);
+  const placed = !float && !rtl && tableRaw.some((e) => e.n === 'tblpPr');
+
   // Word mirrors a table by w:bidiVisual alone, LibreOffice also by the section and the
   // table around it, so a table running against either says so too. Cell sides need no
   // swap: w:left is the leading side there, as a cell's left faces the column before it.
@@ -5444,8 +5450,8 @@ function tableToDocx(node: TiptapNode, contentWidthCm: number, num: Numbering, f
     // The table's own leading edge (the right one of a right-to-left table), negative
     // where it hangs into the page margin; below compatibilityMode 15 w:tblInd is to the
     // cell's text, so the left cell margin goes on top, as the import takes it off.
-    indent: (rtl ? mr : ml) ? { size: cmToTwip((rtl ? mr : ml) + (exportTblIndToText ? pad[3] : 0)), type: WidthType.DXA } : undefined,
-    ...(node.attrs?.align === 'center' ? { alignment: AlignmentType.CENTER }
+    indent: !placed && (rtl ? mr : ml) ? { size: cmToTwip((rtl ? mr : ml) + (exportTblIndToText ? pad[3] : 0)), type: WidthType.DXA } : undefined,
+    ...(placed ? {} : node.attrs?.align === 'center' ? { alignment: AlignmentType.CENTER }
       : node.attrs?.align === 'right' ? { alignment: AlignmentType.RIGHT } : {}),
     layout: autofit ? TableLayoutType.AUTOFIT : TableLayoutType.FIXED,
     margins: { marginUnitType: WidthType.DXA, top: cmToTwip(pad[0]), right: cmToTwip(pad[1]), bottom: cmToTwip(pad[2]), left: cmToTwip(pad[3]) },
@@ -5456,12 +5462,11 @@ function tableToDocx(node: TiptapNode, contentWidthCm: number, num: Numbering, f
   });
   // Now that the library has set the merged cells into the rows by their columns.
   rows.forEach((row, i) => writeRowRaw(tableRows[i], row, node.attrs));
-  for (const e of currentTableRaw('table', node.attrs?.docxRaw, tableRawKeys(node, frame?.box.attrs))) {
+  for (const e of tableRaw) {
     // A share of the text width, for as long as it is the width the table has (a frame's is in pixels).
     const share = e.n === 'tblW' ? shareOf(e.a!.w) * cmToTwip(frame?.outerCm ?? contentWidthCm) : totalTwip;
     if (Math.abs(share - totalTwip) > 2 * gridCols + (frame ? 10 : 2)) continue;
-    // In a cell or a box a floating table has no frame here: it keeps the place it was read with.
-    if (e.n === 'tblpPr' && !float && !nested) continue;
+    if (!placed && (e.n === 'tblInd' || (e.n === 'jc' && !/^(left|start)$/.test(e.a!.val)))) continue;
     placeProperty(rootOf(rootOf(table)[0]), e.n === 'tblpPr' && float ? { ...e, a: { ...e.a, ...changedGaps(e.a ?? {}, float) } } : e, TBLPR_ORDER);
   }
   // A style of the opened file: the last step settles what the cells still say themselves.
