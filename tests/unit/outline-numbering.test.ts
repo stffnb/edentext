@@ -199,6 +199,14 @@ describe('chapter numbering', () => {
     const odt = await buildOdt(headingDoc as never, margins, 'portrait', undefined, null, 'A4', sheet);
     expect(strFromU8(unzipSync(odt)['styles.xml'])).toContain('text:list-tab-stop-position="0.762cm"');
     expect(importOdt(odt).styles?.outline?.[0]).toMatchObject({ indentCm: 0.762, firstIndentCm: -0.762, tabCm: 0.762 });
+    // The look the level holds beside a character style, or without one (a DOCX level's).
+    for (const charStyle of [null, 'Emphasis']) {
+      const outline = [{ ...sheet.outline![0], charStyle, labelText: { fontSizePt: 20, color: '#FF0000' } }];
+      const read = importOdt(await buildOdt(headingDoc as never, margins, 'portrait', undefined, null, 'A4', { ...sheet, outline })).styles!;
+      expect(read.outline![0].labelText).toMatchObject({ fontSizePt: 20, color: '#FF0000' });
+      expect(read.outline![0].charStyle ?? null).toBe(charStyle);
+      expect(Object.keys(read.character).filter((n) => n.startsWith('LMK'))).toEqual([]);
+    }
 
     const docx = await buildDocx(headingDoc as never, margins, 'portrait', undefined, null, 'A4', sheet);
     const back = importDocx(docx).styles?.outline?.[0];

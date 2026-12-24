@@ -2977,7 +2977,8 @@ function collectStyleSheet(resolver: StyleResolver, ctx: Ctx): StyleSheet {
   for (const level of outlineLevels) {
     if (!level) continue;
     const named = level.getAttributeNS(NS.text, 'style-name');
-    if (named) ctx.usedCharStyles.add(named);
+    const known = named && knownLabelStyle(named, ctx);
+    if (known) ctx.usedCharStyles.add(known);
   }
   // A character style keeps its named parents short of a property-less root ("Default
   // Paragraph Font"): each holds what differs from the one above.
@@ -2988,7 +2989,7 @@ function collectStyleSheet(resolver: StyleResolver, ctx: Ctx): StyleSheet {
   const isCharParent = (n: string) => Object.keys(charStyleProps(n)).length > 0;
   const charKeep = new Set<string>();
   const charRoots = new Set(ctx.usedCharStyles);
-  for (const [odfName, name] of ctx.charStyleNames) if (sheet.character[name] || !isProductStyle('character', name)) charRoots.add(odfName);
+  for (const [odfName, name] of ctx.charStyleNames) if (!LABEL_STYLE.test(name) && (sheet.character[name] || !isProductStyle('character', name))) charRoots.add(odfName);
   for (let cur of charRoots) {
     for (const seen = new Set<string>(); cur && ctx.charStyleNames.has(cur) && !seen.has(cur) && (!seen.size || isCharParent(cur)); cur = resolver.styleParent(cur, 'text') ?? '') {
       seen.add(cur);
@@ -3085,6 +3086,11 @@ const levelChainFormat = (listStyle: Element | null, level: number) => chainForm
   return { format: odfNumFormatOf(def), shown: noNumberLabel(def) == null ? shownChain(def, l) : null, legal: def.getAttributeNS(NS.loext, 'is-legal') === 'true' };
 }, level);
 
+// The export writes a label's own look as a text style of its own, over the one the user knows.
+const LABEL_STYLE = /^LMK_.+_\d+$/;
+const knownLabelStyle = (style: string, { charStyleNames, resolver }: Ctx) =>
+  LABEL_STYLE.test(charStyleNames.get(style) ?? style) ? resolver.styleParent(style, 'text') : style;
+
 // The levels' definitions → the chapter-numbering definition, level 1 first. A level the
 // file leaves out is unnumbered, which is how both products switch one off.
 function outlineFromOdf(levels: (Element | null)[], ctx: Ctx): OutlineNumbering | null {
@@ -3103,7 +3109,8 @@ function outlineFromOdf(levels: (Element | null)[], ctx: Ctx): OutlineNumbering 
     }
     if (format || fixed) numbered = true;
     const charStyle = def.getAttributeNS(NS.text, 'style-name');
-    const name = charStyle ? ctx.charStyleNames.get(charStyle) ?? decodeStyleName(charStyle) : null;
+    const known = charStyle && knownLabelStyle(charStyle, ctx);
+    const name = known ? ctx.charStyleNames.get(known) ?? decodeStyleName(known) : null;
     const labelText = charStyle ? textPropsFromOdf(ctx.resolver.spanTextProps(charStyle), ctx.resolver) : null;
     out.push({
       format: format ?? 'none',

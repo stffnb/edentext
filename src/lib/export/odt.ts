@@ -3460,16 +3460,18 @@ function applyNamedStyles(styles: string, sheet: StyleSheet, usedTables: Set<str
     block = withStyleTabStops(upsertProps(upsertProps(block, 'paragraph', para), 'text', text), style.para.tabStops);
     added.push(block);
   }
-  const outline = outlineStyleXml(sheet.outline);
+  const outline = outlineStyleXml(sheet);
   if (outline) added.push(outline);
   return added.length ? styles.replace('</office:styles>', `${added.join('')}</office:styles>`) : styles;
 }
 
 // The document's chapter numbering. LibreOffice keeps it in one <text:outline-style>
 // beside the named styles, and numbers a text:h from it with no markup on the heading.
-function outlineStyleXml(outline: OutlineNumbering | null | undefined): string {
+function outlineStyleXml(sheet: StyleSheet): string {
+  const { outline } = sheet;
   if (outlineIsEmpty(outline)) return '';
   const levels: string[] = [];
+  let labels = '';
   outline!.forEach((level, i) => {
     if (!showsLabel(level)) return;
     const attrs: Record<string, string> = {
@@ -3489,12 +3491,25 @@ function outlineStyleXml(outline: OutlineNumbering | null | undefined): string {
     if (level.legal) attrs['loext:is-legal'] = 'true';
     if (level.start !== 1) attrs['text:start-value'] = String(level.start);
     if (level.charStyle) attrs['text:style-name'] = escapeXml(odfStyleName(level.charStyle));
+    // A look the character style does not give itself takes a named style over it.
+    const look = labelTextAttrs(level.labelText ?? {});
+    const named = level.charStyle ? labelTextAttrs(resolveStyle(sheet, level.charStyle, 'character').text) : {};
+    if (Object.entries(look).some(([key, value]) => named[key] !== value)) {
+      attrs['text:style-name'] = `LMK_Outline_${i + 1}`;
+      labels += upsertProps(`${setTagAttrs('<style:style/>', {
+        'style:name': attrs['text:style-name'], 'style:family': 'text',
+        ...(level.charStyle ? { 'style:parent-style-name': escapeXml(odfStyleName(level.charStyle)) } : {}),
+      }).replace('/>', '>')}</style:style>`, 'text', look);
+    }
     const tag = setTagAttrs('<text:outline-level-style/>', attrs);
     const pos = outlineLevelPositionXml(level);
     levels.push(pos ? `${tag.replace('/>', '>')}${pos}</text:outline-level-style>` : tag);
   });
-  return levels.length ? `<text:outline-style style:name="Outline">${levels.join('')}</text:outline-style>` : '';
+  return levels.length ? `${labels}<text:outline-style style:name="Outline">${levels.join('')}</text:outline-style>` : '';
 }
+
+const labelTextAttrs = (text: TextProps): Record<string, string> =>
+  ownStyleAttrs({ para: {}, text }, {}, text.fontFamily, text.fontSizePt).text;
 
 // Where the level puts its label — the label-alignment mode both products write today.
 // A level the file gave no position keeps none, so nothing is invented for it.
