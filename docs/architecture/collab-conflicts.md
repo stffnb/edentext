@@ -165,7 +165,7 @@ leaves both at B's doc alone (in the B's undo rows, B's undo takes its last step
 | merges two cells | types in one | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | kept, undo ✗ |
 | merges cells | merges overlapping ones | ✓ | ✓ | ✓ | ✓ | ✓ | ✗ | same ~, kept ~, quiet, undo ✗ |
 | widens a column | inserts one | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | – |
-| sorts the table | types in a cell | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | kept ✗ |
+| sorts the table, paragraphs, a list | types in a cell, a paragraph, an item | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | kept ✗ |
 | accepts / rejects a change, accepts all | types in it / records | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | – |
 | deletes a comment / edits an answer / resolves it | answers it / deletes another / types in it | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ / ✗ / ✓ | undo ✗ / – / – |
 | comments a change / renames a bookmark | the same, otherwise | ✓ | ✓ | ✓ | ✓ / ✗ | ✓ | ✓ / ✗ | – / kept, undo ✗ |

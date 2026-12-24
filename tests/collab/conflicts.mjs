@@ -257,6 +257,13 @@ const CASES = [
   { name: 'A sorts the table, B types in a cell', doc: TABLE,
     a: 'h.select(h.cells()[0][0] + 2); h.ed.commands.sortTable({ keys: [{ column: 0, descending: true, type: "text" }], headerRow: false })',
     b: 'h.type(h.at("b1", 2), "Zed")', keep: ['b1Zed'], want: ok },
+  // The whole text, so that a line shown twice counts as well.
+  ...[['the middle', 'Cherry cake', 6], ['the first', 'Damson jam', 6], ['the last', 'Apple tart', 10]].map(([which, line, at]) => ({
+    name: `A sorts paragraphs, B types in ${which}`, doc: ['Before.', 'Damson jam', 'Cherry cake', 'Banana bread', 'Apple tart', 'After.'].map((t) => P(t)),
+    a: 'h.select(h.at("Damson"), h.at("tart", 4)); h.ed.commands.sortParagraphs()', b: `h.type(h.at("${line}", ${at}), "Zed")`,
+    keep: [`Before.${['Apple tart', 'Banana bread', 'Cherry cake', 'Damson jam'].map((t) => (t === line ? t.slice(0, at) + 'Zed' + t.slice(at) : t)).join('')}After.`], want: ok })),
+  { name: 'A sorts a list, B types in an item', doc: [P('Before.'), UL(LI('Damson jam'), LI('Cherry cake', UL(LI('with cream'))), LI('Apple tart')), P('After.')],
+    a: 'h.select(h.at("Damson")); h.ed.commands.sortParagraphs()', b: 'h.type(h.at("Cherry cake", 6), "Zed")', keep: ['Before.Apple tartCherryZed cakewith creamDamson jamAfter.'], want: ok },
   { name: 'A deletes the table, B types in a cell', doc: TABLE, a: 'h.select(h.cells()[0][0] + 2); h.ed.commands.deleteTable()', b: 'h.type(h.at("b2", 2), "Zed")', keep: [], want: red('undo') },
 
   // Recorded changes (r1 marks "brown fox ") and comments (c1 on "brown").
