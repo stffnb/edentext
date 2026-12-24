@@ -58,7 +58,8 @@ export const ISLAND_PLACE: Record<string, { tab: Category | null; via?: string }
 // properties dialog in the More menu holds the table's).
 // In front of or behind the text is the frame toolbar's wrap menu there, not its order menu.
 // Quick Parts' save and manage rows: the island's button opens the AutoText dialog, which does both.
-export const RIBBON_ONLY = new Set(['clipboardHistory', 'autoTextSave', 'autoTextManage', 'order-textFront', 'order-textBehind', 'tableDelete', 'tableSelect', 'tableMove',
+// Sorting paragraphs is the ribbon's; the table toolbar's More menu sorts a table.
+export const RIBBON_ONLY = new Set(['clipboardHistory', 'autoTextSave', 'autoTextManage', 'sortParagraphs', 'sort-asc', 'sort-desc', 'sort-options', 'order-textFront', 'order-textBehind', 'tableDelete', 'tableSelect', 'tableMove',
   'splitTable', 'numberRecognition', 'firstColumn', 'rowBreak', 'cellTextFlow', 'cellMargins',
   ...['textDirectionNone', 'textDirection', 'textDirectionUp'].map((k) => `cellTextFlow-${k}`),
   ...['Left', 'Center', 'Right'].map((k) => `tableAlign-${k}`),
