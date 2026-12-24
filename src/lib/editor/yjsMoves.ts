@@ -190,6 +190,27 @@ export function linkRestored(tr: Y.Transaction, moved: Moved): void {
 const markKept = (it: Y.Item) => { for (let x: Y.Item | null = it; x && !x.keep; x = (x.parent as Y.AbstractType<any>)._item) x.keep = true; };
 
 /**
+ * Yjs lets go of a cleared redo step's items and all they stood in, also what an undo step
+ * left still needs. Keeps those again: what each deleted, its elements and all their copies.
+ */
+export function keepSteps(tr: Y.Transaction, steps: Step[]): void {
+  const work: Y.Item[] = [], seen = new Set<Y.Item>();
+  for (const step of steps) Y.iterateDeletedStructs(tr, step.deletions, (s) => { if (s instanceof Y.Item) work.push(s); });
+  while (work.length) {
+    for (let x: Y.Item | null = work.pop()!; x && !seen.has(x); x = (x.parent as Y.AbstractType<any>)._item) {
+      seen.add(x);
+      x.keep = true;
+      // The copy may have been cut up since.
+      for (let k = 0; x.redone && k < x.length;) {
+        const at: number = x.redone.clock + k, to: Y.Item | Y.GC = Y.getItem(tr.doc.store, Y.createID(x.redone.client, at));
+        if (to instanceof Y.Item) work.push(to);
+        k += to.id.clock + to.length - at;
+      }
+    }
+  }
+}
+
+/**
  * Points what `tr` deleted from the body at the copies it wrote of the same text, run by run,
  * where the text before and after it agrees from either end; elements at the element that
  * took them over. Text the author did not know has no copy and is passed over.

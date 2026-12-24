@@ -33,5 +33,8 @@ if (!proto[PATCHED]) {
     }
     return integrate.call(this, tr, offset);
   };
+  // Yjs's undo reads the end of a neighbour's `redone` copies as an item, also where that copy
+  // was collected: it finds no copy and no place there, and goes on to the next neighbour.
+  Object.assign(Y.GC.prototype, { redone: null, right: null, parent: { _item: undefined } });
   proto[PATCHED] = true;
 }

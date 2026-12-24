@@ -19,9 +19,9 @@ import { RESCUED, attachRescue } from './yjsRescue';
 import { withMarks } from './yjsMarks';
 import './yjsRedo';
 import { applyRemote, encodeState } from './yjsKnown';
-import { Moves, SETTLED, addDeleted, alignLinks, joinStep, linkMoves, linkRestored, madeEmptied } from './yjsMoves';
+import { Moves, SETTLED, addDeleted, alignLinks, joinStep, keepSteps, linkMoves, linkRestored, madeEmptied } from './yjsMoves';
 import { made, reached, repaired, touch } from './yjsTouched';
-import { Copies, carryAlong, movedBack, notePop, originOf, placeRestored, planPop, type Copy, type Pop } from './yjsRestore';
+import { Copies, carryAlong, dropLost, movedBack, notePop, originOf, placeRestored, planPop, type Copy, type Pop } from './yjsRestore';
 import { isSplitPane } from './extensions/pageBreaks';
 
 // Origin of the side stores' writes into the shared doc (a `StateStep` mirrored).
@@ -461,6 +461,7 @@ export function attachYjsUndo(
         // One nobody else's change reached goes Yjs's way.
         pop = reached(t, step, authors.foreign) ? planPop(t, step, copies) : null;
         if (pop) placeRestored(t, step, pop);
+        dropLost(t, step);
         return step;
       };
       try {
@@ -485,7 +486,10 @@ export function attachYjsUndo(
     moving = (stackItem.meta.get('label') as string | undefined) ?? 'Edit';
     syncHistoryLog();
   });
-  um.on('stack-cleared', () => syncHistoryLog());
+  um.on('stack-cleared', () => {
+    keepSteps(ydoc._transaction!, [...um.undoStack, ...um.redoStack]);
+    syncHistoryLog();
+  });
 
   // Steps are grouped as the history groups them: an edit away from the last one, or after
   // a pause, opens a new step; one composition (an image dragged along) stays one. Only

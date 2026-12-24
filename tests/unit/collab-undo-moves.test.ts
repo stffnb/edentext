@@ -185,3 +185,42 @@ it('one client alone undoes everything to the start and redoes it to the end', a
   }
   expect(wrong).toEqual([]);
 });
+
+// A paragraph another client rewrites lives on as a copy; once that is deleted, Yjs may collect
+// it, and an undo follows the trail there. `d` deletes the word, `t` types before it, `b` bolds
+// it, `l` toggles a list, `h` makes a heading, `s` splits before it, `j` joins, `x` deletes its block.
+describe('an undo whose paragraph, or the one beside it, was copied, deleted and collected', () => {
+  const act = (c: Client, op: string, w: string) => {
+    let pos = -1;
+    c.ed.state.doc.descendants((n, p) => { if (pos < 0 && n.isText && n.text!.includes(w)) pos = p + n.text!.indexOf(w); });
+    c.undo.undoManager.lastChange = 0;
+    const { tr } = c.ed.state, $p = c.ed.state.doc.resolve(pos), to = c.ed.chain().setTextSelection(pos);
+    if (op === 'd') c.ed.view.dispatch(tr.delete(pos, pos + w.length));
+    else if (op === 'x') c.ed.view.dispatch(tr.delete($p.before(1), $p.after(1)));
+    else if (op === 't') to.insertContent('zz ').run();
+    else if (op === 'b') to.setTextSelection({ from: pos, to: pos + w.length }).toggleBold().run();
+    else if (op === 'l') to.toggleBulletList().run();
+    else if (op === 'h') to.setHeading({ level: 1 }).run();
+    else if (op === 's') to.splitBlock().run();
+    else to.joinBackward().run();
+  };
+  // `+` holds the relay back.
+  for (const [name, steps, left] of [
+    ['its paragraph', 'At:alpha Ad:enough Bl:delta At:foxtrot uA At:golf Bx:delta', 'alpha bravo charlie.'],
+    ['the text beside it', 'Aj:delta+ Aj:hotel Bs:charlie Ah:bravo+ At:foxtrot+ Bl:foxtrot uA Ab:foxtrot Bx:foxtrot', ''],
+  ]) it(name, async () => {
+    open(['alpha bravo charlie.', 'delta enough foxtrot.', 'golf hotel india.']);
+    const [{ ed, undo: { undoManager: um } }, b] = cs;
+    for (const s of steps.split(' ')) {
+      if (s === 'uA') um.undo();
+      else act(cs[s[0] === 'A' ? 0 : 1], s[1], s.slice(3).replace('+', ''));
+      if (!s.endsWith('+')) await relay();
+    }
+    const before = JSON.stringify(ed.getJSON()), same = () => expect(JSON.stringify(b.ed.getJSON())).toBe(JSON.stringify(ed.getJSON()));
+    while (um.undoStack.length) { um.undo(); await relay(); same(); }
+    expect(shown(ed)).toContain(left);
+    expect(shown(ed)).not.toContain('zz');
+    while (um.redoStack.length) { um.redo(); await relay(); same(); }
+    expect(JSON.stringify(ed.getJSON())).toBe(before);
+  });
+});
