@@ -70,6 +70,7 @@ import { withTheme } from '../utils/docxTheme';
 import { controlPartEntry } from '../utils/docxControlParts';
 import { applyControlsDocx, beginControls, controlMark, formMarker, fromMarker, heldMarker } from './docxControls';
 import { carriedStyleIds, linkTableStyles, TABLE_STYLE_LINK } from './docxTableStyles';
+import { BREAK_CLEAR } from '../editor/extensions/hardBreak';
 import { docxLinkAttrs } from '../utils/linkDetails';
 import { hasTabs, heldAlignmentTabs, tabPieces } from '../utils/docxPtab';
 import { paraRawIndents, paraRawPayload, paraRawTabs, placeParaRaw } from '../editor/extensions/docxParaRaw';
@@ -1063,6 +1064,18 @@ function revisedRun(node: TiptapNode, plain: IRunOptions, force: TextProps = {})
     : new DeletedTextRun({ ...opts, ...attrs });
 }
 
+// A break that goes on below what stands beside the line.
+const clearOf = (node: TiptapNode): string | null => (BREAK_CLEAR.test(String(node.attrs?.clear ?? '')) ? String(node.attrs!.clear) : null);
+class ClearBreak extends XmlComponent {
+  constructor(clear: string) {
+    super('w:br');
+    this.root.push(new ClearAttributes({ type: 'textWrapping', clear }));
+  }
+}
+class ClearAttributes extends XmlAttributeComponent<{ type: string; clear: string }> {
+  protected readonly xmlKeys = { type: 'w:type', clear: 'w:clear' };
+}
+
 // `<w:sym>`: a character by its font and code, the same element in a deleted run.
 class SymbolChar extends XmlComponent {
   constructor({ font, char }: SymbolRef) {
@@ -1449,7 +1462,7 @@ function inlineToRuns(content: TiptapNode[] = [], force: TextProps = {}, rtl = e
       // beside text the line is the text's, and the break states only its own.
       const before = content[content.indexOf(raw) - 1];
       const lone = !before || before.type === 'hardBreak' ? force : {};
-      out.push(revisedRun(node, { break: 1, ...runPropsFromMarks(node.marks, lone) }, lone));
+      out.push(revisedRun(node, { ...(clearOf(node) ? { children: [new ClearBreak(clearOf(node)!)] } : { break: 1 }), ...runPropsFromMarks(node.marks, lone) }, lone));
     } else if (node.type === 'image') {
       const img = imageRun(node);
       if (img) out.push(img);
@@ -2454,7 +2467,7 @@ function txbxParagraphXml(node: TiptapNode, parts: TxbxParts, indentTwip = 0, nu
       }
     } else if (child.type === 'hardBreak') {
       const rev = revisionOf(child);
-      const run = `<w:r>${runProps(child.marks)}<w:br/></w:r>`;
+      const run = `<w:r>${runProps(child.marks)}<w:br${clearOf(child) ? ` w:type="textWrapping" w:clear="${clearOf(child)}"` : ''}/></w:r>`;
       runs += rev ? wrapRevisionXml(run, rev, stackedOf(child)) : run;
     }
     if (atom) runs += `<w:r><w:t>${atom[1]}</w:t></w:r>`;

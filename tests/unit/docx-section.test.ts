@@ -163,6 +163,11 @@ describe('the look of each section', () => {
     }
   });
 
+  it('draws no line numbers where the file names no interval', () => {
+    const on = (look: string) => importDocx(fileOf([{ look }])).lineNumbering?.on ?? false;
+    expect(['<w:lnNumType w:restart="continuous"/>', '<w:lnNumType w:countBy="0"/>', lines('')].map(on)).toEqual([false, false, true]);
+  });
+
   it('keeps the four distances of a border, through DOCX and ODT', async () => {
     const even = PAGE.replace(/<w:pgMar[^>]*>/, '<w:pgMar w:top="1134" w:right="1134" w:bottom="1254" w:left="1134" w:header="709" w:footer="709" w:gutter="0"/>');
     for (const [page, from, space] of [[PAGE, 'text', [1, 4, 12, 24]], [even, 'text', [4, 4, 10, 4]], [PAGE, 'page', [24, 10, 31, 12]]] as const) {

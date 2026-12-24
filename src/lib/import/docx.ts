@@ -22,6 +22,7 @@ import { HEADING_STYLE_OVERRIDES, MAX_HEADING_LEVEL } from '../styles/headings';
 import { PLACEHOLDER_SDT_TAG, collapsesInCell } from '../export/docx';
 import { carriedXml } from '../utils/docxCarry';
 import { alignmentTabs } from '../utils/docxPtab';
+import { BREAK_CLEAR } from '../editor/extensions/hardBreak';
 import { addLinkDetails } from '../utils/linkDetails';
 import { docsWithin, formatSdt, formValue, plainForm, readSdtPr, sdtSigns, signOf } from '../utils/docxSdt';
 import { controlPartEntries } from '../utils/docxControlParts';
@@ -3560,7 +3561,7 @@ function convertInline(p: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockD
         case 'softHyphen': if (!skipResult()) pushText('\u00ad', marks); break;
         case 'br': {
           const type = child.getAttributeNS(W, 'type');
-          out.push(type === 'page' ? { type: PB_MARKER } : type === 'column' ? { type: PB_MARKER, attrs: { column: true } } : hardBreakNode(marks));
+          out.push(type === 'page' ? { type: PB_MARKER } : type === 'column' ? { type: PB_MARKER, attrs: { column: true } } : hardBreakNode(marks, child.getAttributeNS(W, 'clear')));
           break;
         }
         case 'cr': out.push(hardBreakNode(marks)); break;
@@ -4114,8 +4115,8 @@ function mergeAdjacentText(nodes: Node[]): Node[] {
 
 // A hardBreak carries its run's marks so an empty line between two breaks keeps the run's
 // font size (Word/LibreOffice render such a line at that size, not the paragraph default).
-function hardBreakNode(marks: Mark[]): Node {
-  const n: Node = { type: 'hardBreak' };
+function hardBreakNode(marks: Mark[], clear?: string | null): Node {
+  const n: Node = { type: 'hardBreak', ...(clear && BREAK_CLEAR.test(clear) ? { attrs: { clear } } : {}) };
   if (marks.length) n.marks = marks;
   return n;
 }
@@ -6439,11 +6440,13 @@ function docxLineGrid(sectPr: Element | null): LineGrid {
 const LINE_RESTART: Record<string, LineNumbering['restart']> = { newPage: 'page', newSection: 'section', continuous: 'continuous' };
 function docxLineNumbering(sectPr: Element | null): LineNumbering {
   const ln = fc(sectPr, 'lnNumType');
-  if (!ln) return DEFAULT_LINE_NUMBERING;
+  // No w:countBy counts by none: no number is drawn.
+  const interval = intAttr(ln, W, 'countBy');
+  if (!ln || !interval) return DEFAULT_LINE_NUMBERING;
   const distance = intAttr(ln, W, 'distance');
   return normalizeLineNumbering({
     on: true,
-    interval: intAttr(ln, W, 'countBy') ?? DEFAULT_LINE_NUMBERING.interval,
+    interval,
     distanceCm: distance == null ? null : twipToCm(distance),
     // Unnamed it is each page; w:start is the number before the first one.
     restart: LINE_RESTART[ln.getAttributeNS(W, 'restart') || 'newPage'] ?? 'page',
