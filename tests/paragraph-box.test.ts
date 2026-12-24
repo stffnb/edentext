@@ -207,3 +207,18 @@ describe('shading a paragraph, run or cell takes away from its style', () => {
     editor.destroy();
   });
 });
+
+describe('the space above a shaded or ruled block', () => {
+  it('adds to the space below the block above, but stays inside a joined box', () => {
+    const p = (text: string, attrs = {}) => ({ type: 'paragraph', attrs, content: [{ type: 'text', text }] });
+    const rule = '1pt solid #FF0000';
+    setStyleSheet({ paragraph: { Box: { name: 'Box', para: { borderTop: rule, borderLeft: rule, spaceBefore: 10, spaceAfter: 6 }, text: {} } }, character: {}, table: {}, list: {} } as any);
+    const editor = new Editor({ extensions, content: { type: 'doc', content: [
+      p('a', { spaceAfter: 4 }), p('shaded', { backgroundColor: '#DDDDDD', spaceBefore: 8 }),
+      p('ruled', { styleName: 'Box' }), p('joined', { styleName: 'Box' }), p('plain', { spaceBefore: 8 }),
+    ] } });
+    const above = [...editor.view.dom.querySelectorAll('p')].map((e) => (e.classList.contains('pm-box-space') ? e.style.getPropertyValue('--after-above') : null));
+    editor.destroy();
+    expect(above).toEqual([null, '4pt', '0pt', null, null]);
+  });
+});
