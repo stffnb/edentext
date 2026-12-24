@@ -2657,8 +2657,8 @@ function alignmentTabsOf(el: Element, ppr: Element | null, ctx: Ctx, styleId: st
 }
 
 // Word draws a paragraph's side rule in a table cell only where the indent is wider than the
-// rule's gap: at the cell's own text edge it would stand in the cell margin. Takes such rules
-// off the block and returns them to keep.
+// rule's gap. Takes such rules off the block and returns them to keep; in a file of this
+// editor only those it kept hidden, since one the user set there is drawn.
 function hideSideRules(p: Element, ppr: Element | null, ctx: Ctx, styleId: string | null, rtl: boolean, attrs: Record<string, unknown>): string | null {
   let host = p.parentElement;
   while (host && !['tc', 'txbxContent', 'body'].includes(host.localName)) host = host.parentElement;
@@ -2671,7 +2671,7 @@ function hideSideRules(p: Element, ppr: Element | null, ctx: Ctx, styleId: strin
     const gap = pads[RULE_SIDES.indexOf(attr)];
     if (!parseBorderAttr(attrs[attr] as string) || attrs[attr] === 'none' || attrs[side === 'left' !== rtl ? 'indentChars' : 'indentRightChars'] != null || inset > gap) continue;
     const el = [fc(ppr, 'pBdr'), ...ctx.styles.paragraphBorders(styleId)].map((b) => fc(b, side)).find(Boolean), rule = el && hiddenRule(el);
-    if (!rule) continue;
+    if (!rule || (ctx.styles.ownStarts && el.getAttributeNS(W, 'frame') !== '0')) continue;
     kept = mergeParaRaw(kept, rule);
     delete attrs[attr];
   }
