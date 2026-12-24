@@ -31,7 +31,7 @@
   import { t } from '../../../i18n/i18n.svelte';
   import { openTableConvert } from '../../../editor/extensions/tableConvert';
   import { shortcutHint } from '../../../editor/shortcuts';
-  import { headerRowCount } from '../../../utils/headerRows';
+  import { hasHeaderRow } from '../../../editor/extensions/tableSort';
   import { formatLength, lengthAttrs, parseLength, readLength, unitSymbol, withUnit } from '../../../i18n/lengthUnit.svelte';
 
   // Word splits the table's contextual tabs in two: Design paints it, Layout
@@ -61,8 +61,7 @@
     return {
       columns: rect.map.width,
       column: rect.left,
-      headerRow: rect.table.firstChild?.firstChild?.type.name === 'tableHeader'
-        || headerRowCount(rect.table.attrs.repeatHeader) > 0,
+      headerRow: hasHeaderRow(rect.table),
       cell: currentCellName(editor.state),
       formula: currentCellFormula(editor.state) || guessFormula(editor.state),
       format: currentCellFormat(editor.state),

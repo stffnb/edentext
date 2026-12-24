@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
-// Moving paragraphs, list items, table rows and columns (Alt+Shift+arrows, the table
+// Moving and sorting paragraphs, list items, table rows and columns (Alt+Shift+arrows, the table
 // ribbon), shifting heading levels and selecting a table's parts: each one undo step,
 // a merged cell never cut, and a recorded move reverted whole by rejecting it.
 import { describe, it, expect, afterEach } from 'vitest';
@@ -10,7 +10,13 @@ import type { NodeSelection } from '@tiptap/pm/state';
 import { CellSelection, TableMap } from '@tiptap/pm/tables';
 import { extensions } from '../../src/lib/editor/extensions';
 import { setRecordChanges } from '../../src/lib/storage/trackChanges.svelte';
-import { revisions } from '../../src/lib/editor/extensions/trackChanges';
+import { revisions, settledDoc } from '../../src/lib/editor/extensions/trackChanges';
+import { setTableLanguage } from '../../src/lib/storage/tableOptions.svelte';
+import { buildDocx } from '../../src/lib/export/docx';
+import { importDocx } from '../../src/lib/import/docx';
+import { buildOdt } from '../../src/lib/export/odt';
+import { importOdt } from '../../src/lib/import/odt';
+import { DEFAULT_MARGINS } from '../../src/lib/storage/pageMargins';
 
 let editor: Editor;
 afterEach(() => { setRecordChanges(false); editor?.destroy(); });
@@ -258,5 +264,131 @@ describe('whole rows and columns on the clipboard', () => {
     await Promise.resolve();
     expect(grid()).toEqual(['cd', 'ab', 'cd', 'ef']);
     expect(revisions(editor.state.doc).length).toBeGreaterThan(1);
+  });
+});
+
+describe('sorting paragraphs', () => {
+  // From the first character of `from` to the last of `to`.
+  const selectText = (from: string, to: string) => {
+    const at = (text: string) => { caretAt(text); return editor.state.selection.from; };
+    const start = at(from);
+    editor.commands.setTextSelection({ from: start, to: at(to) + to.length });
+  };
+  const paras = (list: string[]) => list.map((x) => `<p>${x}</p>`).join('');
+  const texts = (doc: PMNode = editor.state.doc) => { const out: string[] = []; doc.descendants((n) => { if (n.isTextblock) out.push(n.textContent); }); return out; };
+
+  it.each([
+    ['umlauts by the language', ['Zebra', 'Äpfel', 'Apfel', 'Birne'], {}, ['Apfel', 'Äpfel', 'Birne', 'Zebra']],
+    ['numbers by value, before text', ['b', '10', '9', '1.000,5'], {}, ['9', '10', '1.000,5', 'b']],
+    ['numbers as text', ['9', '10', '100'], { type: 'text' as const }, ['10', '100', '9']],
+    ['downwards, the empty one last', ['a', '', 'c', 'b'], { descending: true }, ['c', 'b', 'a', '']],
+    ['under a header', ['Names', 'b', 'a'], { header: true }, ['Names', 'a', 'b']],
+  ])('%s', (_name, given, options, want) => {
+    setTableLanguage('de');
+    open(paras([...given, 'end']));
+    editor.commands.setTextSelection({ from: 2, to: editor.state.doc.content.size - 6 });
+    expect(editor.commands.sortParagraphs(options)).toBe(true);
+    expect(texts()).toEqual([...want, 'end']);
+    // The same blocks stay selected, and one undo puts all back.
+    expect(editor.can().sortParagraphs()).toBe(true);
+    editor.commands.undo();
+    expect(texts()).toEqual([...given, 'end']);
+  });
+
+  it('sorts the caret\'s list level, each item with what is under it', () => {
+    open('<p>x</p><ol start="4"><li><p>b</p><ol><li><p>2</p></li><li><p>1</p></li></ol></li><li><p>a</p></li></ol>');
+    caretAt('b');
+    editor.commands.sortParagraphs();
+    expect(items()).toEqual(['a', 'b', '2', '1']);
+    expect(editor.state.selection.$from.parent.textContent).toBe('b');
+    expect(editor.state.doc.child(1).attrs.start).toBe(4);
+    caretAt('2');
+    editor.commands.sortParagraphs();
+    expect(items()).toEqual(['a', 'b', '1', '2']);
+  });
+
+  it('sorts paragraphs selected in a cell, else the rows below the header', () => {
+    open(`<table><tr><th><p>name</p></th><th><p>n</p></th></tr>${row(td('z</p><p>y'), td('1'))}${row(td('c'), td('2'))}</table>`);
+    selectText('z', 'y');
+    editor.commands.sortParagraphs();
+    expect(texts()).toEqual(['name', 'n', 'y', 'z', '1', 'c', '2', '']);
+    caretAt('2');
+    editor.commands.sortParagraphs({ descending: true });
+    expect(texts()).toEqual(['name', 'n', 'c', '2', 'y', 'z', '1', '']);
+  });
+
+  it('is off where something would not move whole', () => {
+    const off = (html: string, from: string, to: string) => { open(html); selectText(from, to); return !editor.can().sortParagraphs(); };
+    expect(off(paras(['a', 'b']), 'a', 'a')).toBe(true);
+    expect(off(`<p>b</p><table>${row(td('x'))}</table><p>a</p>`, 'b', 'a')).toBe(true);
+    expect(off('<p>b</p><ul><li><p>x</p></li></ul>', 'b', 'x')).toBe(true);
+    open(paras(['b', 'a']));
+    caretAt('b');
+    expect(editor.can().sortParagraphs()).toBe(false);
+    editor.view.dispatch(editor.state.tr.setNodeAttribute(3, 'sectionBreak', { type: 'nextPage' }));
+    selectText('b', 'a');
+    expect(editor.can().sortParagraphs()).toBe(false);
+  });
+
+  it('takes a note, a comment and a page break along', () => {
+    open(paras(['b', 'a', 'end']));
+    caretAt('b');
+    editor.commands.insertNote('footnote');
+    selectText('a', 'a');
+    editor.commands.addComment({ author: 'A', text: 'note' });
+    editor.commands.setTextSelection(editor.state.selection.to);
+    editor.view.dispatch(editor.state.tr.setNodeAttribute(editor.state.selection.$from.before(), 'breakBefore', 'page'));
+    const before = editor.state.doc.child(1), notes = editor.state.doc.lastChild!.toJSON();
+    selectText('b', 'a');
+    editor.commands.sortParagraphs();
+    expect(editor.state.doc.child(0).eq(before)).toBe(true);
+    expect(editor.state.doc.child(1).textContent).toContain('b');
+    expect(editor.state.doc.lastChild!.toJSON()).toEqual(notes);
+  });
+
+  // Whatever a recording left on the paragraph marks, a sort must only reorder what settling gives.
+  it.each<[string, string, (settle: () => Promise<void>) => Promise<void>]>([
+    ['typed after a paragraph', paras(['m', 'end']), async (settle) => {
+      caretAt('m');
+      editor.commands.setTextSelection(2);
+      for (const text of ['z', 'c', 'a']) { editor.commands.splitBlock(); await settle(); editor.view.dispatch(editor.state.tr.insertText(text)); await settle(); }
+    }],
+    ['deleted among others', paras(['m', 'z', 'c', 'end']), async (settle) => { editor.commands.deleteRange({ from: 2, to: 5 }); await settle(); }],
+  ])('keeps recorded paragraphs settling as before: %s', async (_name, html, act) => {
+    const settle = () => new Promise<void>((r) => setTimeout(r));
+    open(html);
+    setRecordChanges(true);
+    await act(settle);
+    const { doc } = editor.state, from = doc.child(0).textContent, last = doc.child(doc.childCount - 2).textContent;
+    const ids = (d: PMNode) => new Set(revisions(d).map((r) => r.id));
+    const both = (d: PMNode) => [true, false].map((accept) => texts(settledDoc(d, accept)));
+    const before = both(doc), changes = ids(doc);
+    selectText(from, last);
+    expect(editor.commands.sortParagraphs()).toBe(true);
+    await settle();
+    expect(texts()).not.toEqual(texts(doc));
+    expect(ids(editor.state.doc)).toEqual(changes);
+    both(editor.state.doc).forEach((after, i) => expect(after.slice().sort()).toEqual(before[i].slice().sort()));
+  });
+
+  it('is off where a recorded join would take in another paragraph', async () => {
+    open(paras(['bx', 'yc', 'a']));
+    setRecordChanges(true);
+    editor.commands.deleteRange({ from: 2, to: 6 });
+    await new Promise((r) => setTimeout(r));
+    selectText('b', 'a');
+    expect(editor.can().sortParagraphs()).toBe(false);
+  });
+
+  it.each<[string, (doc: any) => Promise<any>]>([
+    ['DOCX', async (doc) => importDocx(await buildDocx(doc, DEFAULT_MARGINS)).content],
+    ['ODT', async (doc) => (await importOdt(await buildOdt(doc, DEFAULT_MARGINS))).content],
+  ])('saves a sorted list with its start value: %s', async (_name, trip) => {
+    open('<ol start="5"><li><p>c</p></li><li><p>a</p><ul><li><p>under</p></li></ul></li><li><p>b</p></li></ol><p>end</p>');
+    caretAt('c');
+    editor.commands.sortParagraphs();
+    open(await trip(editor.getJSON()));
+    expect(items()).toEqual(['a', 'under', 'b', 'c']);
+    expect(editor.state.doc.firstChild!.attrs.start).toBe(5);
   });
 });

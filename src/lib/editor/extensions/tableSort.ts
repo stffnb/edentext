@@ -49,6 +49,10 @@ export function canSortTable(table: PMNode): boolean {
   return ok;
 }
 
+/** Whether the table opens with a header row, which a sort then keeps on top. */
+export const hasHeaderRow = (table: PMNode): boolean =>
+  table.firstChild?.firstChild?.type.name === 'tableHeader' || headerRowCount(table.attrs.repeatHeader) > 0;
+
 export type SortCollators = { natural: Intl.Collator; plain: Intl.Collator };
 
 // Alphanumeric is the plain collation — it puts "10" before "2", which is the whole
@@ -60,9 +64,15 @@ export function sortCollators(lang: string): SortCollators {
   };
 }
 
-type Cell = { text: string; num: number | null };
+export type SortValue = { text: string; num: number | null };
 
-function compareCells(a: Cell, b: Cell, key: SortKey, coll: SortCollators): number {
+/** What a cell or paragraph sorts by: its text as accepting would leave it. */
+export function sortValue(node: PMNode | null | undefined, type: SortType, loc: NumberLocale): SortValue {
+  const text = node ? liveText(node).trim() : '';
+  return { text, num: type === 'text' ? null : parseCellNumber(text, loc) };
+}
+
+export function compareValues(a: SortValue, b: SortValue, key: Pick<SortKey, 'descending' | 'type'>, coll: SortCollators): number {
   const dir = key.descending ? -1 : 1;
   if (a.num != null && b.num != null) return dir * (a.num - b.num);
   // Sorted numerically, a cell that is no number sorts last either way, as an empty
@@ -90,16 +100,12 @@ export function sortedRows(
   if (!keys.length) return rows;
   const keyed = rows.slice(first).map((row, i) => ({
     row,
-    cells: keys.map((k) => {
-      const cell = grid.nodeAt({ row: first + i, col: k.column });
-      const text = cell ? liveText(cell).trim() : '';
-      return { text, num: k.type === 'text' ? null : parseCellNumber(text, loc) };
-    }),
+    cells: keys.map((k) => sortValue(grid.nodeAt({ row: first + i, col: k.column }), k.type, loc)),
   }));
   // Stable, so rows sharing every key keep the order they were typed in.
   keyed.sort((a, b) => {
     for (let i = 0; i < keys.length; i++) {
-      const c = compareCells(a.cells[i], b.cells[i], keys[i], coll);
+      const c = compareValues(a.cells[i], b.cells[i], keys[i], coll);
       if (c) return c;
     }
     return 0;

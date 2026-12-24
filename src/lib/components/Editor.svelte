@@ -97,7 +97,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
   import { styleSheet } from '../styles/sheet.svelte';
   import { t, uiRtl } from '../i18n/i18n.svelte';
   import { withShortcut } from '../i18n/shortcut';
-  import { headerRowCount } from '../utils/headerRows';
+  import { hasHeaderRow } from '../editor/extensions/tableSort';
   import '../../styles/editor.css';
 
   let {
@@ -1126,8 +1126,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
     return {
       columns: rect.map.width,
       column: rect.left,
-      headerRow: rect.table.firstChild?.firstChild?.type.name === 'tableHeader'
-        || headerRowCount(rect.table.attrs.repeatHeader) > 0,
+      headerRow: hasHeaderRow(rect.table),
       cell: currentCellName(state),
       formula: currentCellFormula(state) || guessFormula(state),
       format: currentCellFormat(state),

@@ -87,6 +87,7 @@ import { TableSort } from './extensions/tableSort';
 import { TableReorder, selectAllStep } from './extensions/tableReorder';
 import { TableJoin } from './extensions/tableJoin';
 import { TableConvert } from './extensions/tableConvert';
+import { ParagraphSort } from './extensions/paragraphSort';
 import { BlockMove } from './extensions/blockMove';
 import { TableDistribute } from './extensions/tableDistribute';
 import { TableProperties } from './extensions/tableProperties';
@@ -510,6 +511,7 @@ export const extensions = [
   TableSplit,
   TableFormula,
   TableSort,
+  ParagraphSort,
   TableReorder,
   TableJoin,
   TableConvert,
