@@ -97,7 +97,8 @@ character styles by name, table borders and row heights are not read.
 
 File ▸ Export… (`ExportDialog.svelte`, both chromes) asks for the file name first, as a download
 never reports one, then offers PDF, `.txt`, `.md`, `.html`, `.rtf` and `.epub` (`handleExportText`);
-PDF goes on to its options with that name. The document is exported with every recorded change accepted
+PDF goes on to its options with that name. In all formats a heading has its chapter number (`headingNumbers`; in HTML a `data-chapter-number` span,
+which a paste or insertion into a document numbering that level drops), an index its rows (`indexesWritten`: without page numbers, RTF with them). The document is exported with every recorded change accepted
 (`settledDoc`) and each columns section whole (`joinedColumns`: a paragraph split at a page one again), pictures waited for as for any save; the file is a copy, never bound.
 
 - **Plain text** (`plainText`): a line per paragraph; a list item led by its label as the

@@ -1163,8 +1163,8 @@
             {@render borderField(label(), key, paraBorderParts(resolved.para[key]), (w, c) => paraBorder(key, w, c), () => paraBorder(key, 'none', '#000000'))}
           {/each}
           <label class="pad">{t().styles.borderPadding}
-            <input type="number" min="0" max="31" step="0.5" value={style.para.borderPadding ?? ''}
-              placeholder={inherited(resolved.para.borderPadding ?? 0)}
+            <input type="number" min="0" max="31" step="0.5" value={typeof style.para.borderPadding === 'number' ? style.para.borderPadding : ''}
+              placeholder={typeof resolved.para.borderPadding === 'string' ? resolved.para.borderPadding.replaceAll(' ', ' / ') : inherited(resolved.para.borderPadding ?? 0)}
               onchange={(e) => edit({ para: { borderPadding: num(e.currentTarget.value) } })} />
           </label>
         </div>

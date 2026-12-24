@@ -12,7 +12,7 @@ import { effectCss, emphasisCss, EMPHASIS_OFF_CSS, isEmphasis, type CapsMode, ty
 import { AUTO_COLOR, cssColor, inkClass, normalizeColor } from '../utils/color';
 import { featuresCss, normalizeFeatures } from '../utils/fontFeatures';
 import type { TextAnimation, TextCombine } from '../utils/eastAsianLayout';
-import { cssBorder, parseBorderAttr, rulePad } from '../editor/extensions/tableCellBorders';
+import { borderPads, cssBorder, paintedRulePx, parseBorderAttr, rulePad } from '../editor/extensions/tableCellBorders';
 import type { FramePr } from '../editor/extensions/paragraphFrame';
 
 const MAX_STYLE_NAME_LENGTH = 256;
@@ -47,7 +47,8 @@ export type ParaProps = {
   borderLeft?: string;
   // pt between the text and its own rule lines (Word's w:pBdr w:space, ODF fo:padding).
   // Only the sides that draw a border take it.
-  borderPadding?: number;
+  // One figure, or 'top right bottom left' where they differ (borderPads).
+  borderPadding?: number | string;
   // false: like neighbours of the style keep a box each (ODF join-border, DOCX w:between).
   borderJoin?: false;
   // No space above or below where the neighbour has the same style (both formats' flag).
@@ -652,7 +653,7 @@ function declarations(r: ResolvedStyle): string[] {
   // The property beside it is what the multi-column rule turns the space below into.
   if (finite(p.spaceAfter)) out.push(`margin-bottom: ${p.spaceAfter}pt`, `--space-after: ${p.spaceAfter}pt`);
   if (finite(p.indent)) out.push(`--ind: ${p.indent}cm`);
-  if (finite(p.indentRight)) out.push(`margin-inline-end: calc(var(--sec-inset-end, 0px) + ${p.indentRight}cm)`, `--ind-r: ${p.indentRight}cm`);
+  if (finite(p.indentRight)) out.push(`--ind-r: ${p.indentRight}cm`);
   if (finite(p.indentFirst)) out.push(`text-indent: ${p.indentFirst}cm`, `--indent-first: ${p.indentFirst}cm`);
   const background = normalizeColor(p.backgroundColor);
   if (background) out.push(`background-color: ${background}`);
@@ -662,21 +663,28 @@ function declarations(r: ResolvedStyle): string[] {
     drawn[side] = !!b && b !== 'none';
     // Whole pixels, as a block's own rule paints (cssBorder).
     if (b && b !== 'none') out.push(`border-${side}: ${cssBorder(p[key]!)}`);
+    if (b && (side === 'left' || side === 'right')) out.push(`--rule-${side}: ${paintedRulePx(p[key])}px`);
   }
   const boxed = !!background || Object.values(drawn).some(Boolean);
   // The rule and shading start where a hanging first line does (editor.css --box-hang).
-  if (boxed) out.push('--box-hang: min(0px, var(--indent-first, 0px))');
+  if (boxed) out.push('--box-hang: calc(min(0px, var(--indent-first, 0px)) - var(--box-out, 0px))');
   // Plus the section inset, which .tiptap's own padding can't draw (editor.css).
   if (p.indent != null || boxed) out.push('margin-inline-start: calc(var(--sec-inset-start, 0px) + var(--ind, 0px) + var(--box-hang, 0px))');
+  if (p.indentRight != null || boxed) out.push('margin-inline-end: calc(var(--sec-inset-end, 0px) + var(--ind-r, 0px) + var(--box-end, 0px))');
   // The gap the file puts between the text and its rule, on the ruled sides only —
   // a bottom rule must not indent the paragraph or push its first line down.
   // The side the text starts at takes the hang back (editor.css --pad-start).
-  const inline = 'padding-inline: calc(var(--pad-start, 0px) - var(--box-hang, 0px)) var(--pad-end, 0px)';
-  if (finite(p.borderPadding)) {
-    const pad = (side: string) => (drawn[side] ? `${p.borderPadding}pt` : '0px');
-    out.push(`--pad-left: ${pad('left')}`, `--pad-right: ${pad('right')}`, inline,
-      `padding-top: ${rulePad(p.borderPadding!, drawn.top ? p.borderTop : null)}`,
-      `padding-bottom: ${rulePad(p.borderPadding!, drawn.bottom ? p.borderBottom : null)}`);
+  const inline = 'padding-inline: calc(var(--pad-start, 0px) - var(--box-hang, 0px) - var(--box-out, 0px)) var(--pad-end, 0px)';
+  if (p.borderPadding != null) {
+    const pads = borderPads(p.borderPadding);
+    const pad = (side: 'left' | 'right') => (drawn[side] ? `${pads[side === 'left' ? 3 : 1]}pt` : '0px');
+    out.push(`--pad-left: ${pad('left')}`, `--pad-right: ${pad('right')}`, inline);
+    if (drawn.top) {
+      // The variable for a document whose space above is a margin (editor.css).
+      const top = rulePad(pads[0], p.borderTop);
+      out.push(`padding-top: ${top}`, `--pad-top: ${top}`);
+    }
+    if (drawn.bottom) out.push(`padding-bottom: ${rulePad(pads[2], p.borderBottom)}`);
   } else if (boxed) out.push(inline);
   return out;
 }
@@ -762,7 +770,7 @@ export function styleCss(sheet: StyleSheet): string {
     if (!decls.length) continue;
     const selectors = [`.paper .tiptap ${attr}`];
     if (style.outlineLevel) selectors.push(`.paper .tiptap h${style.outlineLevel}:not([data-style])`);
-    if (style.outlineLevel === 1) selectors.push('.paper .tiptap .toc-title'); // the index heads its list like any chapter
+    if (style.outlineLevel === 1) selectors.push('.paper .tiptap .toc-title:where(:not([data-style]))'); // the index heads its list like any chapter
     // The generated index carries no style name, and a word processor bases its own
     // index styles on the default one — so it follows the document's body text. A
     // header/footer zone takes the style's text half alone (below), as its importers bake
@@ -775,9 +783,15 @@ export function styleCss(sheet: StyleSheet): string {
     // Blocks of one ruled style in a row are one box (editor.css data-pjoin-*): the rule
     // and its gap are drawn above the first and below the last only.
     const p = resolved.para;
+    if ([p.borderLeft, p.borderRight].some((b) => b && b !== 'none')) {
+      rules.push(`.paper[data-rules-outside] .tiptap .tableWrapper:has(:is(td, th) ${attr}) {\n  overflow: visible;\n}`);
+    }
     if (p.borderJoin !== false && [p.borderTop, p.borderRight, p.borderBottom, p.borderLeft].some((b) => b && b !== 'none')) {
       rules.push(`.paper .tiptap ${attr}:has(+ ${attr}) {\n  border-bottom-style: none;\n  padding-bottom: 0;\n}`,
-        `.paper .tiptap ${attr} + ${attr} {\n  border-top-style: none;\n  padding-top: 0;\n}`);
+        `.paper .tiptap ${attr} + ${attr} {\n  border-top-style: none;\n  padding-top: 0;\n}`,
+        // The space between stays inside the box where it is padding (editor.css data-pjoin-prev).
+        `.paper:not([data-spacing-model='max']) .tiptap ${attr} + ${attr}:not(.columns-node *) {\n  padding-top: var(--space-before);\n}`,
+        `.paper:not([data-spacing-model='max']) .tiptap ${attr}:has(+ ${attr}):not(.columns-node *) {\n  margin-bottom: 0 !important;\n  padding-bottom: var(--space-after, 0px);\n}`);
     }
 
     // A list marker inherits the item's own font, never its paragraph's, so the item

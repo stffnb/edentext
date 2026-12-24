@@ -119,6 +119,31 @@ export function cssBorder(value: string): string | null {
   return `${paintedPx(b)}px ${b.line} ${b.color}`;
 }
 
+export type RuleSide = 'borderTop' | 'borderRight' | 'borderBottom' | 'borderLeft';
+const RULE_SIDES: readonly RuleSide[] = ['borderTop', 'borderRight', 'borderBottom', 'borderLeft'];
+
+/** A block's gaps to its rules in pt, top, right, bottom, left: one figure for all, or the
+ *  four as text (`'1 4 1 4'`) where they differ. */
+export function borderPads(value: unknown): number[] {
+  const parts = String(value ?? '').trim().split(/\s+/).map(Number);
+  const pads = parts.length === 4 ? parts : Array<number>(4).fill(parts[0]);
+  return pads.map((p) => (p > 0 && Number.isFinite(p) ? p : 0));
+}
+export const padOn = (value: unknown, side: RuleSide): number => borderPads(value)[RULE_SIDES.indexOf(side)];
+
+/** The gaps of the ruled sides as one value; a side without a rule has none of its own. */
+export function packPads(pads: Partial<Record<RuleSide, number>>): number | string | null {
+  const own = Object.values(pads), widest = Math.max(0, ...own);
+  if (!widest) return null;
+  return own.every((p) => p === widest) ? widest : RULE_SIDES.map((s) => pads[s] ?? widest).join(' ');
+}
+
+/** The px a rule is painted with, none for no rule. */
+export function paintedRulePx(value: string | null | undefined): number {
+  const b = parseBorderAttr(value);
+  return b && b !== 'none' ? paintedPx(b) : 0;
+}
+
 // What the painted border costs the row beyond the width the file declares: Chromium
 // floors every border to a whole pixel, LibreOffice reserves the declared width (a
 // 0.05pt hairline is next to nothing). editor.css takes it off the cell's padding.

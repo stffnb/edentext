@@ -6,8 +6,11 @@ import { NodeSelection, Selection, TextSelection, type EditorState, type Transac
 import { TableMap } from '@tiptap/pm/tables';
 import { isInTable, selectedRect } from './tableSelection';
 import { crossed } from './tableReorder';
+import { numberingLook } from '../../utils/orderedListTypes';
 import { REBUILDING } from './trackChanges';
 import { shortcutKeymap } from '../shortcutKeymap';
+import { joinNextItem } from './listJoin';
+import { removeBreak } from './pageBreak';
 
 // Whole tables split, joined and kept apart: Split Table above the cursor's row, a page
 // break there (Ctrl+Enter), the empty paragraph between two tables deleted joining them, and
@@ -54,8 +57,25 @@ function splitTableAt(state: EditorState, tr: Transaction, pageBreak: boolean): 
   const upper = table.copy(table.content.cut(0, rowOffset(table, row)));
   const lower = lowerPart(table, table.content.cut(rowOffset(table, row)), pageBreak);
   tr.replaceWith(tablePos, tablePos + table.nodeSize, [upper, para, lower]);
+  keepNumbers(tr, tablePos + upper.nodeSize + para.nodeSize);
   tr.setSelection(TextSelection.create(tr.doc, tablePos + upper.nodeSize + 1));
   return true;
+}
+
+// Cells count on only within one table (listStarts): what counted on from above the split
+// keeps the number it stands at.
+function keepNumbers(tr: Transaction, tablePos: number): void {
+  const seen = new Set<string>();
+  tr.doc.nodeAt(tablePos)!.forEach((row, at) => row.forEach((cell, offset) => {
+    let first = true;
+    cell.forEach((list, inCell) => {
+      if (list.type.name !== 'orderedList') return;
+      const look = numberingLook(list.attrs);
+      if (first && list.attrs.continueNumbering && !seen.has(look)) tr.setNodeAttribute(tablePos + at + offset + inCell + 3, 'continueNumbering', null);
+      seen.add(look);
+      first = false;
+    });
+  }));
 }
 
 function rowOffset(table: PMNode, row: number): number {
@@ -120,6 +140,10 @@ function besideBlock(editor: Editor, forward: boolean): boolean {
   return false;
 }
 
+// Ahead of the list item's own Delete, which moves the next item instead of joining its text.
+const deleteForward = (editor: Editor): boolean => besideBlock(editor, true)
+  || removeBreak(editor.state, editor.view.dispatch, true) || joinNextItem(editor.state, editor.view.dispatch);
+
 // Shift+arrow over a table from outside it: the head passes the whole table, so the text
 // before (after) it stays selected; prosemirror-tables would make a cell selection of it.
 function extendPast(editor: Editor, dir: 'up' | 'down' | 'left' | 'right'): boolean {
@@ -168,7 +192,8 @@ export const TableJoin = Extension.create({
   addKeyboardShortcuts() {
     return {
       Backspace: ({ editor }) => besideBlock(editor, false),
-      Delete: ({ editor }) => besideBlock(editor, true),
+      Delete: ({ editor }) => deleteForward(editor),
+      'Mod-Delete': ({ editor }) => deleteForward(editor),
       'Shift-ArrowDown': ({ editor }) => extendPast(editor, 'down'),
       'Shift-ArrowUp': ({ editor }) => extendPast(editor, 'up'),
       'Shift-ArrowRight': ({ editor }) => extendPast(editor, 'right'),

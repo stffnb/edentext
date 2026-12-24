@@ -2558,6 +2558,7 @@ const pl: Messages = {
     saveDocument: 'Zapisz dokument',
     couldNotSave: 'Nie można zapisać tego pliku.',
     chartsSavedAsPictures: 'W tym formacie wykresy są zapisywane jako obrazy. Wykresami pozostają tylko w formacie, z którego pochodzą.',
+    objectsSavedAsPictures: 'Niektóre osadzone obiekty (np. arkusze kalkulacyjne) są zapisywane tylko jako obrazy, ponieważ ten format ich nie obsługuje lub ich obraz został zmieniony.',
     smartArtAsShapes: 'W tym formacie grafiki SmartArt są zapisywane jako zwykłe kształty. Jako SmartArt zostają tylko w DOCX.',
     fileChangedElsewhere: (name: string) => `Plik „${name}” został zmieniony poza programem EdenText od czasu ostatniego otwarcia lub zapisania. Czy mimo to chcesz go zastąpić? W przeciwnym razie dokument zostanie zapisany pod nową nazwą.`,
     scriptBlocked: 'Nie można wczytać części aplikacji – blokuje ją narzędzie do blokowania skryptów (uBlock Origin, NoScript, ścisły tryb prywatności). Zezwól na tę witrynę i spróbuj ponownie.',

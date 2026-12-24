@@ -4,7 +4,7 @@
 // margin"), kept beside the offsets it came to so a save writes the same words. Each axis
 // notes the place it was read with: moved since then, the frame has only its offsets.
 export type AlignWord = [from: string, align: string];
-type Kept = { from: string; align: string; at: string };
+type Kept = { from: string; align: string; at: string; size?: number };
 type KeptX = { from: string; cm: number; at: string };
 type FrameAlign = Partial<Record<'h' | 'v', Kept>> & { x?: KeptX };
 type Attrs = Record<string, unknown> | null | undefined;
@@ -51,6 +51,22 @@ export function shareAbove(attrs: Attrs): number | null {
   if (typeof attrs?.wrapOffsetY === 'number' || (attrs?.wrapFromPage !== true && attrs?.wrapFromBody !== true)) return null;
   const word = alignOf('v', attrs)?.[1];
   return word === 'center' ? 0.5 : word === 'bottom' || word === 'outside' ? 1 : null;
+}
+
+/** How far (px) a box drawn `shown` px high stands above its offset: that was worked out for
+ *  its file's height, and one aligned at the bottom grows upwards, a centred one both ways. */
+export function liftPx(attrs: Attrs, shown: number): number {
+  const word = typeof attrs?.wrapOffsetY === 'number' ? alignOf('v', attrs)?.[1] : null;
+  const share = word === 'center' ? 0.5 : word === 'bottom' || word === 'outside' ? 1 : 0;
+  const by = shown - (asFrameAlign(attrs?.frameAlign)?.v?.size ?? (Number(attrs!.height) || shown));
+  return share && Math.abs(by) >= 1 ? by * share : 0;
+}
+
+/** The height the file gives a box its text decides: dropped, it stays noted for its alignment. */
+export function dropHeight(attrs: Record<string, unknown>, size = attrs.height): void {
+  const v = alignOf('v', attrs) && asFrameAlign(attrs.frameAlign)!.v;
+  delete attrs.height;
+  if (v && typeof size === 'number') attrs.frameAlign = { ...asFrameAlign(attrs.frameAlign), v: { ...v, at: placeKey('v', attrs), size } };
 }
 
 const PAGE_LEFT = /^(page|leftMargin)$/;
@@ -102,7 +118,7 @@ export function asFrameAlign(v: unknown): FrameAlign | null {
   for (const axis of ['h', 'v'] as const) {
     const k = (v as Record<string, Partial<Kept> | undefined>)[axis];
     if (typeof k?.from === 'string' && typeof k.align === 'string' && typeof k.at === 'string'
-      && FROM[axis].test(k.from) && ALIGN[axis].test(k.align)) out[axis] = { from: k.from, align: k.align, at: k.at };
+      && FROM[axis].test(k.from) && ALIGN[axis].test(k.align)) out[axis] = { from: k.from, align: k.align, at: k.at, ...(typeof k.size === 'number' && k.size >= 0 ? { size: k.size } : {}) };
   }
   return out.h || out.v || out.x ? out : null;
 }

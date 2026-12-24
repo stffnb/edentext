@@ -21,6 +21,16 @@ export const asPictureOpacity = (v: unknown): number | null =>
   typeof v === 'number' && v >= 0 && v < 1 ? Math.round(v * 1000) / 1000 : null;
 
 export const asPictureShadow = (v: unknown): ShapeShadow | null => asShapeShadow(v);
+/** A picture's outline, shadow, opacity and levels as set, or null for a plain one. */
+export function pictureLookOf(attrs: Record<string, unknown> | undefined): Record<string, unknown> | null {
+  const look: Record<string, unknown> = {};
+  const b = asPictureBorder(attrs?.border), sh = asPictureShadow(attrs?.shadow), o = asPictureOpacity(attrs?.opacity);
+  if (b) look.border = b;
+  if (sh) look.shadow = sh;
+  if (o != null) look.opacity = o;
+  for (const k of ['brightness', 'contrast'] as const) if (asLevel(attrs?.[k])) look[k] = asLevel(attrs?.[k]);
+  return Object.keys(look).length ? look : null;
+}
 // The shadow the Shadow button casts: LibreOffice's default, 0.18cm down and right in grey,
 // which both formats carry whole (ODF's frame shadow has no blur or opacity).
 export const PICTURE_SHADOW: ShapeShadow = { x: 6.8, y: 6.8, blur: 0, color: '#808080', opacity: 1 };

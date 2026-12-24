@@ -2534,6 +2534,7 @@ const id: Messages = {
     saveDocument: 'Simpan dokumen',
     couldNotSave: 'File ini tidak dapat disimpan.',
     chartsSavedAsPictures: 'Dalam format ini, diagram disimpan sebagai gambar. Diagram hanya tetap menjadi diagram dalam format asalnya.',
+    objectsSavedAsPictures: 'Beberapa objek tersemat (mis. lembar kerja) hanya disimpan sebagai gambar, karena format ini tidak dapat memuatnya atau gambarnya telah diubah.',
     smartArtAsShapes: 'Dalam format ini, grafik SmartArt disimpan sebagai bentuk biasa. Grafik tersebut hanya tetap menjadi SmartArt dalam DOCX.',
     fileChangedElsewhere: (name) => `“${name}” telah diubah di luar EdenText sejak terakhir dibuka atau disimpan. Tetap timpa? Jika tidak, dokumen disimpan dengan nama baru.`,
     scriptBlocked: 'Sebagian aplikasi tidak dapat dimuat — pemblokir skrip (uBlock Origin, NoScript, mode privasi ketat) memblokirnya. Izinkan situs ini, lalu coba lagi.',

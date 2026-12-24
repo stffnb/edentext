@@ -11,6 +11,9 @@ import { htmlDocument, markdown, plainText, selfContainedSerializer, type HtmlLo
 import { rtfDocument } from '../../src/lib/export/rtf';
 import { epubPackage } from '../../src/lib/export/epub';
 import { unzipSync, strFromU8 } from 'fflate';
+import { builtinStyleSheet } from '../../src/lib/styles/styleSheet';
+import { decimalOutline } from '../../src/lib/styles/outlineNumbering';
+import { setStyleSheet, styleSheet } from '../../src/lib/styles/sheet.svelte';
 
 const schema = getSchema(extensions);
 const utf8 = (s: string) => new TextEncoder().encode(s);
@@ -223,6 +226,49 @@ describe('exporting RTF and EPUB', () => {
     const nav = new DOMParser().parseFromString(strFromU8(files[base + 'nav.xhtml']), 'application/xhtml+xml');
     expect(nav.querySelector('parsererror')).toBeNull();
     expect(Array.from(nav.querySelectorAll('nav li > a')).map((a) => a.textContent)).toEqual(['One', 'Part', 'Two', 'Later']);
+  });
+});
+
+describe('chapter numbers and indexes', () => {
+  const sheet = { ...builtinStyleSheet(), outline: decimalOutline() };
+  const numbered = { ...look, sheet };
+  const text = (s: string, ...marks: unknown[]) => ({ type: 'text', text: s, ...(marks.length ? { marks } : {}) });
+  const heading = (level: number, s: string) => ({ type: 'heading', attrs: { level }, content: [text(s)] });
+  const cell = (...content: unknown[]) => ({ type: 'tableCell', content });
+  const doc = schema.nodeFromJSON({ type: 'doc', content: [
+    { type: 'tableOfContents', attrs: { title: 'Contents', entries: [{ text: '1 Alpha', level: 1, page: 1 }, { text: '1.1 Beta', level: 2, page: 1 }] } },
+    heading(1, 'Alpha'), heading(2, 'Beta'),
+    { type: 'bulletList', content: [{ type: 'listItem', content: [{ type: 'paragraph' }, heading(2, 'Listed')] }] },
+    { type: 'table', content: [{ type: 'tableRow', content: [cell(heading(2, 'Cell'))] }] },
+    { type: 'paragraph', content: [{ type: 'crossRef', attrs: { name: 'x', format: 'number', text: '1.1' } }] },
+    heading(1, 'Gamma'),
+  ] });
+  const shown = ['Contents', '1 Alpha', '1.1 Beta', '1 Alpha', '1.1 Beta', 'Listed', '1.2 Cell', '1.1', '2 Gamma'];
+  const lines = (d: PMNode) => outline(d).map((l) => l.replace(/^[^:]*:| \[.*$/g, '')).filter(Boolean);
+  const html = htmlDocument(doc, numbered, { title: 'T', lang: 'en', rtl: false });
+
+  it('are written once in HTML and Markdown, and once again after reading back', () => {
+    expect(lines(open(utf8(html), 'a.html'))).toEqual(shown);
+    expect(lines(open(utf8(markdown(doc.content, sheet)), 'a.md'))).toEqual(shown);
+    expect(html).toContain('</span>Gamma</h1>');
+  });
+
+  it('give way to the numbering of the document they go into', () => {
+    const bare = ['Contents', '1 Alpha', '1.1 Beta', 'Alpha', 'Beta', 'Listed', 'Cell', '1.1', 'Gamma'];
+    expect(lines(PMNode.fromJSON(schema, textFileContent(utf8(html), 'html', schema, sheet.outline)))).toEqual(bare);
+    const before = styleSheet();
+    try {
+      setStyleSheet(sheet);
+      expect(lines(fromHtml(localPastedHtml(html, { view: () => null })))).toEqual(bare);
+    } finally { setStyleSheet(before); }
+  });
+
+  it('stand in an EPUB\'s headings, its navigation and its NCX', () => {
+    const files = unzipSync(epubPackage(doc, numbered, { title: 'Book', lang: 'en', rtl: false }));
+    const all = (name: RegExp) => Object.keys(files).filter((f) => name.test(f)).map((f) => strFromU8(files[f])).join('');
+    expect(all(/chapter\d+\.xhtml$/).replace(/<[^>]*>/g, '')).toMatch(/1 Alpha[\s\S]*1\.1 Beta[\s\S]*2 Gamma/);
+    expect(all(/nav\.xhtml$/)).toMatch(/>1 Alpha<[\s\S]*>1\.1 Beta<[\s\S]*>2 Gamma</);
+    expect(all(/\.ncx$/)).toMatch(/>1 Alpha<[\s\S]*>1\.1 Beta<[\s\S]*>2 Gamma</);
   });
 });
 

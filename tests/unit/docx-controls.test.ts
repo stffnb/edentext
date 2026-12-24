@@ -208,8 +208,48 @@ describe('DOCX content controls', () => {
     for (const { files } of [once, await openAndSave(once.bytes)]) expect(strFromU8(files['word/document.xml']).match(/<w:pageBreakBefore\/>/g)).toHaveLength(1);
   });
 
+  it('keep the look of their contents\' heading and the empty line the field ends in', async () => {
+    const heading = '<w:p><w:pPr><w:spacing w:after="120"/><w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:color w:val="225588"/><w:sz w:val="36"/></w:rPr><w:t>Contents</w:t></w:r></w:p>';
+    const once = await openAndSave(fileOf(p('m') + gallery(heading + TOC.replace(field('end'), '') + `<w:p>${field('end')}</w:p>`) + p('after')));
+    for (const { files } of [once, await openAndSave(once.bytes)]) {
+      const xml = strFromU8(files['word/document.xml']);
+      const control = xml.slice(xml.indexOf('<w:sdt>'), xml.lastIndexOf('</w:sdt>'));
+      expect(control.match(/<w:sdt>/g)).toHaveLength(1);
+      expect(control.slice(0, control.indexOf('Contents<'))).toMatch(/w:after="120"[\s\S]*w:val="center"[\s\S]*w:val="225588"[\s\S]*w:val="36"/);
+      expect(control.match(/<w:p>|<w:p\/>/g)).toHaveLength(4);
+    }
+  });
+
   it('leave nothing in an ODT', async () => {
     const files = unzipSync(await buildOdt(open(FILE).editor.getJSON() as never) as Uint8Array);
     expect(strFromU8(files['content.xml'])).not.toMatch(/sdt|c3|storeItem/i);
+  });
+
+  it('of a line stay without anything in them, in the text, a cell and a box', async () => {
+    const line = (n: number) => `<w:p><w:r><w:t>a</w:t></w:r>${sdt(n, '<w:text/>', '')}<w:r><w:t>b</w:t></w:r>${sdt(n + 1, '', '<w:r><w:rPr><w:b/></w:rPr><w:t/></w:r>')}</w:p>`;
+    const box = `<w:p><w:r><w:pict xmlns:v="urn:schemas-microsoft-com:vml"><v:shape style="width:300pt;height:100pt"><v:textbox><w:txbxContent>${line(5)}</w:txbxContent></v:textbox></v:shape></w:pict></w:r></w:p>`;
+    const file = docxOf(`${line(1)}<w:p>${sdt(7, '<w:text/>', '')}</w:p><w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid><w:tr>${cell(line(3))}</w:tr></w:tbl>${box}`);
+    const expected = ['1:p:', '2:p:', '7:p:', '3:p:', '4:p:', '5:p:', '6:p:'];
+    const first = await save(open(file));
+    expect([...new Set(controls(first))]).toEqual(expected);
+    if (hasXmllint) expect(validateDocx(unzipSync(first)).join('\n')).toBe('');
+    const again = open(first);
+    expect([...new Set(controls(await save(again)))]).toEqual(expected);
+    expect(again.editor.state.doc.firstChild!.textContent).toBe('ab');
+  });
+
+  it('pasted into an empty paragraph hold all of what was copied', async () => {
+    const lines = (n: number) => ['one', 'two', 'three'].slice(0, n).map((t) => p(t)).join('');
+    for (const [n, target, kept] of [[3, '', 'one|two|three'], [1, '', 'one'], [3, 'x', 'two|three']] as const) {
+      const doc = open(docxOf(`${sdt(1, '', lines(n))}<w:p><w:r><w:t>between</w:t></w:r></w:p>${target ? p(target) : '<w:p/>'}<w:p><w:r><w:t>end</w:t></w:r></w:p>`));
+      const { view, commands } = doc.editor;
+      const starts: number[] = [];
+      doc.editor.state.doc.forEach((_, pos) => { starts.push(pos); });
+      commands.setTextSelection({ from: 1, to: starts[n] - 1 });
+      const { dom } = view.serializeForClipboard(view.state.selection.content());
+      commands.setTextSelection(starts[n + 1] + 1 + target.length);
+      view.pasteHTML(dom.innerHTML, {} as never);
+      expect(controls(await save(doc)).map((c) => c.split(':').pop())).toEqual([lines(n).match(/(?<=>)\w+(?=<\/w:t)/g)!.join('|'), kept]);
+    }
   });
 });

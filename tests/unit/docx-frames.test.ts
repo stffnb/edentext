@@ -9,6 +9,7 @@ import { importDocx } from '../../src/lib/import/docx';
 import { importOdt } from '../../src/lib/import/odt';
 import { buildDocx } from '../../src/lib/export/docx';
 import { buildOdt } from '../../src/lib/export/odt';
+import { formatLosses } from '../../src/lib/export/formatLosses';
 import { convertUnsupportedImages } from '../../src/lib/import/imageFormats';
 import { strToU8, zipSync, unzipSync, strFromU8 } from 'fflate';
 import { docxOf, roundTrips, W_NS } from '../docxFixture';
@@ -374,6 +375,132 @@ describe('an embedded object', () => {
     expect(imgs(res.content)).toEqual([[picture, 192, 96, 'inline']]);
     expect(warned(res)).toBe(true);
     expect([...res.warnings]).not.toContain('Drawings were removed');
+  });
+
+  // The object goes back into its own format with the picture, so a double click opens it again.
+  const XLSX = strFromU8(zipSync({ 'xl/workbook.xml': strToU8('<workbook/>') }), true);
+  const OLE_BIN = '\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1 equation data';
+  const withPart = (target: string, data: string, external = false) => ({
+    'word/_rels/document.xml.rels': rels(['rIdImg', 'image', 'media/image1.png'], ['rIdOle', 'oleObject', target], ['rIdH', 'header', 'header1.xml']).replace(external ? `"${target}"` : /$^/, `"${target}" TargetMode="External"`),
+    'word/_rels/header1.xml.rels': rels(['rIdImg', 'image', 'media/image1.png'], ['rIdOle', 'oleObject', target]),
+    ...(external ? {} : { [target.startsWith('..') ? target.replace(/^(\.\.\/)+/, '') : `word/${target}`]: Uint8Array.from(data, (c) => c.charCodeAt(0)) }),
+  }) as Record<string, any>;
+  const editor = (d: N) => getSchema(extensions).nodeFromJSON(d).toJSON();
+  const objectsOf = (bytes: Uint8Array) => {
+    const zip = unzipSync(bytes), out: N[] = [];
+    for (const part of Object.keys(zip).filter((p) => /^word\/\w+\.xml$/.test(p))) {
+      const xml = strFromU8(zip[part]), rel = zip[part.replace('word/', 'word/_rels/') + '.rels'];
+      for (const [o] of xml.matchAll(/<w:object\b[\s\S]*?<\/w:object>/g)) {
+        const at = (re: RegExp) => re.exec(o)?.[1];
+        const targetOf = (id?: string) => new RegExp(`<Relationship [^>]*Id="${id}"[^>]*>`).exec(strFromU8(rel))?.[0] ?? '';
+        const r = targetOf(at(/<o:OLEObject[^>]* r:id="(\w+)"/)), target = /Target="([^"]+)"/.exec(r)?.[1] ?? '';
+        const image = /Target="([^"]+)"/.exec(targetOf(at(/<v:imagedata[^>]* r:id="(\w+)"/)))?.[1];
+        out.push({ progId: at(/ProgID="([^"]+)"/), style: at(/<v:shape [^>]*style="([^"]+)"/), type: /Type="[^"]*\/(\w+)"/.exec(r)?.[1], target, external: r.includes('External'), picture: !!zip[`word/${image}`],
+          shape: at(/<v:shape id="(\w+)"/) === at(/ShapeID="(\w+)"/) ? at(/ShapeID="(\w+)"/) : null, id: at(/ObjectID="(\w+)"/),
+          data: zip[`word/${target}`] && strFromU8(zip[`word/${target}`], true), typed: strFromU8(zip['[Content_Types].xml']).includes(`PartName="/word/${target}"`), orig: at(/w:dxaOrig="(\d+)"/), o });
+      }
+    }
+    return out;
+  };
+  const FLOAT = 'position:absolute;margin-left:36pt;margin-top:12pt;width:144pt;height:72pt;z-index:1;mso-position-horizontal-relative:page;mso-position-vertical-relative:text';
+  const LINK = 'Type="Link" ProgID="Excel.Sheet.12" UpdateMode="OnCall"', LOCAL = 'file:///C:\\data\\a.xlsx';
+
+  it.each<[string, string, Record<string, any>, N]>([
+    ['a workbook', para(object()), withPart('embeddings/book.xlsx', XLSX), { type: 'package', data: XLSX, target: 'embeddings/book.xlsx' }],
+    ['an old equation', para(object(undefined, undefined, 'Type="Embed" ProgID="Equation.3"')), withPart('embeddings/oleObject1.bin', OLE_BIN), { type: 'oleObject', data: OLE_BIN, progId: 'Equation.3' }],
+    ['a floating one', para(object(FLOAT)), withPart('embeddings/book.xlsx', XLSX), { data: XLSX, floats: true }],
+    ['one in a w:pict', para(object().replace(/w:object[^>]*>/g, (t) => (t.startsWith('w:object ') ? 'w:pict>' : 'w:pict>'))), withPart('embeddings/book.xlsx', XLSX), { data: XLSX, orig: undefined }],
+    ['one in a cell', `<w:tbl><w:tr><w:tc>${para(object())}</w:tc></w:tr></w:tbl>`, withPart('embeddings/book.xlsx', XLSX), { data: XLSX }],
+    ['one in a text box', para(wpsBox(para(object()))), withPart('embeddings/book.xlsx', XLSX), { data: XLSX }],
+    ['a link to a file', para(object(undefined, undefined, LINK)), withPart(LOCAL, '', true), { type: 'oleObject', external: true, target: LOCAL }],
+    ['a part named outside the package', para(object()), withPart('../../../evil dir/a b.bin', OLE_BIN), { data: OLE_BIN, target: 'embeddings/a_b.bin' }],
+  ])('keeps %s through two saves', async (_name, body, parts, want) => {
+    let bytes = docxOf(body, { files: { ...files(), ...parts } });
+    for (let save = 0; save < 2; save++) {
+      const res = importDocx(bytes);
+      expect(warned(res)).toBe(false);
+      bytes = await buildDocx(editor(res.content));
+      const [got, ...more] = objectsOf(bytes);
+      const { floats, ...rest } = want;
+      expect(more).toEqual([]);
+      expect(got).toMatchObject({ progId: 'Excel.Sheet.12', picture: true, orig: '2880', typed: !want.external, external: false, ...rest });
+      expect(got.shape).toBeTruthy();
+      expect(got.style).toContain('width:144pt;height:72pt');
+      if (floats) expect(got.style).toMatch(/margin-left:-36pt;margin-top:1[12][.\d]*pt.*horizontal-relative:margin/);
+      if (hasXmllint) expect(validateDocx(unzipSync(bytes))).toEqual([]);
+    }
+  });
+
+  it.each<[string, string, Record<string, any>]>([
+    ['with macros', object(), withPart('embeddings/book.xlsm', strFromU8(zipSync({ 'xl/vbaProject.bin': strToU8('x') }), true))],
+    ['with macros in a compound file', object(), withPart('embeddings/a.bin', `${OLE_BIN}${[...'_VBA_PROJECT'].join('\0')}\0`)],
+    ['linked to the web', object(undefined, undefined, LINK), withPart('https://example.com/a.xlsx', '', true)],
+    ['whose part is missing', object(), {}],
+  ])('leaves out an object %s and says so', async (_name, body, parts) => {
+    const res = importDocx(docxOf(para(body), { files: { ...files(), ...parts } }));
+    expect(warned(res)).toBe(true);
+    expect(imgs(res.content)).toEqual([[true, 192, 96, 'inline']]);
+    expect(objectsOf(await buildDocx(editor(res.content)))).toEqual([]);
+  });
+
+  it('follows what the user does to the picture', async () => {
+    const parts = { ...files(), ...withPart('embeddings/book.xlsx', XLSX) };
+    const read = () => editor(importDocx(docxOf(para(object()), { files: parts })).content);
+    const saved = async (change: (img: N, doc: N) => void) => {
+      const doc = read();
+      change(collect(doc, 'image')[0], doc);
+      return { objects: objectsOf(await buildDocx(doc)), losses: ['docx', 'odt'].map((f) => formatLosses(doc as never, f)), parts: Object.keys(unzipSync(await buildDocx(doc))).filter((p) => p.includes('embeddings')) };
+    };
+    expect((await saved((i) => { i.attrs.width = 96; i.attrs.height = 48; i.attrs.rotation = 90; i.attrs.flipH = true; i.attrs.colorMode = 'greyscale'; })))
+      .toMatchObject({ objects: [{ style: 'width:72pt;height:36pt;rotation:90;flip:x', data: XLSX }], losses: [[], ['objects']] });
+    const two = await saved((_i, d) => { d.content.push(JSON.parse(JSON.stringify(d.content[0]))); });
+    expect(two.objects.map((o) => o.data)).toEqual([XLSX, XLSX]);
+    for (const k of ['shape', 'id', 'target']) expect(new Set(two.objects.map((o) => o[k])).size).toBe(2);
+    for (const attrs of [{ crop: { l: 0.2, t: 0, r: 0, b: 0 } }, { shadow: { x: 3, y: 3, blur: 0, color: '#808080', opacity: 1 } }]) {
+      expect(await saved((i) => Object.assign(i.attrs, attrs))).toMatchObject({ objects: [], parts: [], losses: [['objects'], ['objects']] });
+    }
+    expect(await saved((_i, d) => { d.content.splice(0, 1, { type: 'paragraph' }); })).toMatchObject({ objects: [], parts: [], losses: [[], []] });
+    // The attribute also arrives by clipboard and session: names of another making are refused.
+    const forged = (over: N) => saved((i) => { i.attrs.object = { ...i.attrs.object, ...over }; });
+    for (const path of ['word/document.xml', 'word/embeddings/../document.xml', '/etc/x.bin']) {
+      expect((await forged({ parts: [{ path, type: 'a/b', data: 'AAAA' }] })).objects).toEqual([]);
+    }
+  });
+
+  it('keeps an imported crop, and drops the object once the crop changes', async () => {
+    const cropped = object(undefined, '<v:imagedata r:id="rIdImg" cropleft="16384f" o:title=""/>');
+    const doc = editor(importDocx(docxOf(para(cropped), { files: { ...files(), ...withPart('embeddings/book.xlsx', XLSX) } })).content);
+    expect(objectsOf(await buildDocx(doc))[0].o).toContain('cropleft="16384f"');
+    collect(doc, 'image')[0].attrs.crop = null;
+    expect(objectsOf(await buildDocx(doc))).toEqual([]);
+  });
+
+  it('keeps one in a header', async () => {
+    const res = importDocx(docxOf(ZONE_SECT('<w:headerReference w:type="default" r:id="rIdH"/>'), { files: { ...files(), ...withPart('embeddings/book.xlsx', XLSX),
+      'word/header1.xml': `<?xml version="1.0"?><w:hdr ${NS} xmlns:o="urn:schemas-microsoft-com:office:office"><w:p><w:r>${object()}</w:r></w:p></w:hdr>` } }));
+    expect(warned(res)).toBe(false);
+    expect(objectsOf(await buildDocx(res.content, undefined, 'portrait', { ...EMPTY_HF_SET, header: res.header } as never))).toMatchObject([{ data: XLSX, picture: true }]);
+  });
+
+  it.each([['kept', {}, false], ['with macros left out', { 'Object 1/Basic/Standard/Module1.xml': strToU8('<x/>') }, true]])('in ODT, a spreadsheet is %s', async (_n, extra, lost) => {
+    const NSO = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0"'
+      + ' xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:xlink="http://www.w3.org/1999/xlink"';
+    const SHEET = '<office:document-content><office:body><office:spreadsheet/></office:body></office:document-content>', TYPE = 'application/vnd.oasis.opendocument.spreadsheet';
+    let bytes = zipSync({
+      mimetype: strToU8('application/vnd.oasis.opendocument.text'), 'ObjectReplacements/Object 1': PNG, 'Object 1/content.xml': strToU8(SHEET), ...extra,
+      'META-INF/manifest.xml': strToU8(`<manifest:manifest><manifest:file-entry manifest:full-path="Object 1/" manifest:media-type="${TYPE}"/></manifest:manifest>`),
+      'content.xml': strToU8(`<?xml version="1.0"?><office:document-content ${NSO}><office:body><office:text><text:p>a<draw:frame text:anchor-type="as-char" svg:width="5.08cm" svg:height="2.54cm">`
+        + '<draw:object xlink:href="./Object 1"/><draw:image xlink:href="./ObjectReplacements/Object 1"/></draw:frame></text:p></office:text></office:body></office:document-content>'),
+    });
+    for (let save = 0; save < (lost ? 1 : 2); save++) {
+      const res = importOdt(bytes);
+      expect(warned(res)).toBe(lost);
+      bytes = await buildOdt(editor(res.content));
+      const zip = unzipSync(bytes);
+      expect(strFromU8(zip['content.xml']).includes('<draw:object ')).toBe(!lost);
+      if (!lost) expect([strFromU8(zip['Object 1/content.xml']), strFromU8(zip['META-INF/manifest.xml']).includes(`"Object 1/" manifest:media-type="${TYPE}"`)]).toEqual([SHEET, true]);
+      expect(formatLosses(res.content as never, 'docx')).toEqual(lost ? [] : ['objects']);
+    }
   });
 
   // A VML picture whose preview the browser cannot show still holds its place.

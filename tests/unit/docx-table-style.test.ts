@@ -128,6 +128,29 @@ describe('the table style of an opened DOCX table', () => {
     expect(again).toEqual(after);
   });
 
+  it('gives a cell merged into the last row the look of its first, and the last row\'s line below it', async () => {
+    const line = (c: string) => `<w:tcBorders>${sides('bottom', `w:val="single" w:sz="8" w:space="0" w:color="${c}"`)}</w:tcBorders>`;
+    const styles = STYLES.replace(/<\/w:style>$/, `${area('lastRow', '<w:color w:val="FF0000"/>', line('0000FF') + shd('C0E0FF'))}${area('swCell', '', shd('0070C0'))}</w:style>`);
+    let n = 0;
+    const file = docxOf(table(4, 3, 2400).replace('w:lastRow="0"', 'w:lastRow="1"')
+      .replace(/<\/w:tcPr>/g, (m) => (++n === 7 ? '<w:vMerge w:val="restart"/>' : n === 10 ? '<w:vMerge/>' : '') + m) + '<w:p/><w:sectPr/>', { styles });
+    const read = (e: Editor) => { const out: unknown[] = []; e.state.doc.descendants((c) => { if (c.type.name === 'tableCell') out.push([c.attrs.rowspan, c.attrs.backgroundColor, c.attrs.borderBottom]); }); return out.slice(-5); };
+    let first: unknown[] = [];
+    const saved = await openAndSave(file, 'docx', (e) => { first = read(e); });
+    expect(first[0]).toEqual([2, null, '1pt solid #0000FF']);
+    expect(first[3]).toEqual([1, '#C0E0FF', '1pt solid #0000FF']);
+    expect(count(part(saved.files), 'shd')).toBe(0);
+    await openAndSave(saved.bytes, 'docx', (e) => { expect(read(e)).toEqual(first); });
+  });
+
+  it('keeps a table at the left whose style centres it, until it is moved', async () => {
+    const styles = STYLES.replace('<w:tblStyleRowBandSize', '<w:jc w:val="center"/><w:tblStyleRowBandSize');
+    const file = (jc: string) => docxOf(`${table(2, 2, 2400).replace('<w:tblLook', `${jc}<w:tblLook`)}<w:p/><w:sectPr/>`, { styles: jc ? styles : STYLES });
+    const jcs = async (edit: (e: Editor) => void = () => {}) => (part((await openAndSave((await openAndSave(file('<w:jc w:val="left"/>'))).bytes, 'docx', edit)).files).match(/<w:jc [^>]*>/g) ?? []);
+    expect(await jcs()).toEqual(['<w:jc w:val="left"/>']);
+    expect(await jcs((e) => { caret(e, 0, 0); e.commands.updateAttributes('table', { align: 'center' }); })).toEqual(['<w:jc w:val="center"/>']);
+  });
+
   it('is left out where a cell cannot be written to look the same, the cells saying it all', async () => {
     const saved = await openAndSave(FILE, 'docx', (e) => {
       e.view.dispatch(e.state.tr.setNodeAttribute(cellPos(e, 1, 2) + 1, 'borderTop', null));

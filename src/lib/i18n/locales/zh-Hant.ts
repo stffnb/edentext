@@ -2538,6 +2538,7 @@ const zhHant: Messages = {
     saveDocument: '儲存文件',
     couldNotSave: '無法儲存此檔案。',
     chartsSavedAsPictures: '此格式會將圖表儲存為圖片。只有以原始格式儲存時，圖表才會保留為圖表。',
+    objectsSavedAsPictures: '部分內嵌物件（如試算表）僅儲存為圖片，因為此格式無法容納它們，或其圖片已變更。',
     smartArtAsShapes: '此格式會將 SmartArt 圖形儲存為一般圖案。只有 DOCX 會保留 SmartArt。',
     fileChangedElsewhere: (name: string) => `「${name}」自上次開啟或儲存後，已在 EdenText 以外的地方變更。仍要覆寫嗎？否則文件會以新名稱儲存。`,
     scriptBlocked: '應用程式的一部分未能載入——指令碼封鎖程式（uBlock Origin、NoScript、嚴格的隱私模式）擋住了它。請允許此網站後再試一次。',

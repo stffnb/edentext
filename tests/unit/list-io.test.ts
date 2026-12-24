@@ -595,7 +595,7 @@ describe('what a DOCX numbering level says and no list shows', () => {
   const custom = '<mc:AlternateContent><mc:Choice Requires="w14"><w:numFmt w:val="custom" w:format="001, 002, 003, ..."/></mc:Choice><mc:Fallback><w:numFmt w:val="decimal"/></mc:Fallback></mc:AlternateContent>';
   const legacy = '<w:legacy w:legacy="1" w:legacySpace="120" w:legacyIndent="360"/>';
   const tabs = '<w:tabs><w:tab w:val="num" w:pos="600"/></w:tabs>';
-  const lvl = (l: number, fmt: string, more = '', pStyle = '') => `<w:lvl w:ilvl="${l}"><w:start w:val="1"/>${fmt}${more}${pStyle}<w:lvlText w:val="%${l + 1}."/>${l ? legacy : ''}<w:lvlJc w:val="left"/>${l ? `<w:pPr>${tabs}<w:ind w:left="1440" w:hanging="1200"/></w:pPr>` : ''}</w:lvl>`;
+  const lvl = (l: number, fmt: string, more = '', pStyle = '') => `<w:lvl w:ilvl="${l}"><w:start w:val="1"/>${fmt}${more}${pStyle}<w:lvlText w:val="%${l + 1}."/>${l ? legacy : ''}<w:lvlJc w:val="${l ? 'center' : 'left'}"/>${l ? `<w:pPr>${tabs}<w:ind w:left="1440" w:hanging="1200"/></w:pPr>` : ''}</w:lvl>`;
   const levels = (heading = false) => lvl(0, custom, '', heading ? '<w:pStyle w:val="Heading1"/>' : '')
     + lvl(1, '<w:numFmt w:val="decimalZero"/>', '<w:lvlRestart w:val="0"/>', heading ? '<w:pStyle w:val="Heading2"/>' : '');
   const nums = (inner: string) => `<w:abstractNum w:abstractNumId="1"><w:multiLevelType w:val="multilevel"/>${inner}</w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="1"/></w:num>`;
@@ -628,6 +628,7 @@ describe('what a DOCX numbering level says and no list shows', () => {
       expect(second).toContain('<w:lvlRestart w:val="0"/>');
       expect(second).toContain(legacy);
       expect(second).toContain(tabs);
+      expect(second).toContain('<w:lvlJc w:val="center"/>');
       expect(second).toContain('<w:numFmt w:val="decimalZero"/>');
       r = importDocx(zipSync(files));
     }
@@ -653,6 +654,19 @@ describe('what a DOCX numbering level says and no list shows', () => {
     expect(picked).toContain(tabs);
     expect(picked).not.toContain('decimalZero');
     editor.destroy();
+  });
+
+  it.each(['a list', 'a named list style'])('keeps a centred label of %s through ODT, until it is set right', async (name) => {
+    const r = importDocx(cases[name]) as N;
+    for (let i = 0, from = r; i < 2; i++) {
+      const odt = await (buildOdt as N)(from.content, ...Array(5).fill(undefined), from.styles);
+      const files = unzipSync(odt);
+      expect(strFromU8(files['content.xml']) + strFromU8(files['styles.xml'])).toMatch(/text:level="2"[^>]*>\s*<style:list-level-properties[^>]*fo:text-align="center"/);
+      from = importOdt(odt) as N;
+      expect(written(await save(from))[1]).toContain('<w:lvlJc w:val="center"/>');
+    }
+    const right = JSON.parse(JSON.stringify(r.content).replaceAll('"docxLevel"', '"markerAlign":"right","docxLevel"'));
+    if (name === 'a list') expect(written(await save(r, right))[1]).toContain('<w:lvlJc w:val="right"/>');
   });
 
   it('takes nothing a crafted attribute adds', async () => {
@@ -696,6 +710,7 @@ describe('a DOCX numbering replacing levels of its list', () => {
     ['after a list that does not', num(1) + num(2, over(0, lvl(0, 'upperLetter', '%1)'))), item(1) + item(2) + item(1), ['', 'upper-alpha-paren 2', '3']],
     ['stating no format, which is decimal', num(1, over(0, lvl(0, '', '%1)'))), item(1), ['decimal-paren']],
     ['of a list style, which stays as it is', num(1) + num(2, '', 1) + num(3, over(0, lvl(0, 'upperLetter', '%1)')), 1), item(2) + item(3), ['L', 'upper-alpha-paren 2'], listStyle(1)],
+    ['restarting a list style, whose list it stays', num(1) + num(2, '', 1) + num(3, over(0, '', 4), 1), item(2) + item(2, 1) + item(3) + item(3, 1) + item(3), ['L', '', 'L 4', ''], listStyle(1)],
   ])('%s', async (_, nums, body, want, styles) => {
     const r = imported(body, { numbering: (styles ? linked : abs(0, base)) + nums, styles }) as N;
     expect(labels(r)).toEqual(want);
@@ -926,5 +941,37 @@ describe('an item indented on its own', () => {
     const ol = (attrs: N, ...content: N[]) => ({ type: 'orderedList', attrs, content });
     const doc = schema.nodeFromJSON({ type: 'doc', content: [ol({}, li(ol({}, li(), li()), ol({ start: 2, continueNumbering: true }, li())))] });
     expect(listStarts(doc, { list: {} } as N).fixes.map((f) => f.start)).toEqual([3]);
+  });
+});
+
+// A level has one look in a DOCX numbering: a chain's sub-list looking different replaces
+// it in a w:num of its own over the same abstract, so the count goes on through all of them.
+describe('a chain whose sub-lists look different', () => {
+  const p = (text: string) => ({ type: 'paragraph', content: [{ type: 'text', text }] });
+  const li = (...content: N[]) => ({ type: 'listItem', content });
+  const ol = (attrs: N, ...content: N[]) => ({ type: 'orderedList', attrs, content });
+  const odd = { markerAlign: 'right', markerSuffix: 'space', numPrefix: '(', numSuffix: ')' };
+  const list = ol({ listStyleType: 'multilevel' }, li(p('a'), ol({}, li(p('b')))), li(p('c'), ol(odd, li(p('d'), ol({}, li(p('e')))))),
+    li(p('f'), ol({ start: 3 }, li(p('g')))), li(p('h'), ol(odd, li(p('i')))));
+  const seen = (d: N) => {
+    const doc = getSchema(extensions).nodeFromJSON(d.content), out: string[] = [];
+    doc.descendants((n, pos, parent) => {
+      if (n.type.name !== 'paragraph' || parent?.type.name !== 'listItem') return;
+      const { markerAlign, markerSuffix, numPrefix, numSuffix } = doc.resolve(pos).node(-1).attrs;
+      out.push([listNumberAt(doc, pos + 1, d.styles)!.shown, markerAlign, markerSuffix, numPrefix, numSuffix].filter((v) => v != null).join(' '));
+    });
+    return out;
+  };
+  const want = ['1', '1.1', '2', '2.1 right space ( )', '2.1.1', '3', '3.3', '4', '4.1 right space ( )'];
+  it.each([['in the text', [list, p('end')]], ['in a text box', [{ type: 'paragraph', content: [{ type: 'textBox', content: [list] }] }]]])('keeps each %s', async (_n, content) => {
+    let d: N = { content: { type: 'doc', content }, styles: builtinStyleSheet() };
+    for (let i = 0; i < 2; i++) {
+      const bytes = await buildDocx(d.content, undefined, 'portrait', undefined, null, 'A4', d.styles);
+      if (hasXmllint) expect(validateDocx(unzipSync(bytes))).toEqual([]);
+      const xml = strFromU8(unzipSync(bytes)['word/numbering.xml']);
+      expect(xml.match(/<w:lvlOverride [^>]*><w:lvl /g)).toHaveLength(2);
+      d = importDocx(bytes);
+      expect(seen(d)).toEqual(want);
+    }
   });
 });

@@ -164,6 +164,35 @@ describe('table properties the editor does not draw', () => {
     }
   });
 
+  it('of a floating table in a cell or a text box come through two saves, until the table is moved', async () => {
+    const pos = '<w:tblpPr w:leftFromText="141" w:rightFromText="100" w:vertAnchor="text" w:horzAnchor="margin" w:tblpX="567" w:tblpY="200"/>';
+    const band = '<w:tblStyleRowBandSize w:val="2"/>';
+    const innerOf = (own: string) => `<w:tbl><w:tblPr>${pos}${band}<w:tblW w:w="1500" w:type="dxa"/>${own}</w:tblPr><w:tblGrid><w:gridCol w:w="1500"/></w:tblGrid><w:tr>${tc('in', '')}</w:tr></w:tbl><w:p/>`;
+    const cell = (inner: string) => `<w:tbl><w:tblPr><w:tblW w:w="6000" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="6000"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w="6000" w:type="dxa"/></w:tcPr>${inner}</w:tc></w:tr></w:tbl><w:p/>`;
+    const box = (inner: string) => `<w:p><w:r><w:pict xmlns:v="urn:schemas-microsoft-com:vml"><v:shape style="width:300pt;height:100pt"><v:textbox><w:txbxContent>${inner}</w:txbxContent></v:textbox></v:shape></w:pict></w:r></w:p>`;
+    const at = (xml: string) => xml.match(/<w:tblpPr[^>]*>/g)?.map((e) => [...e.matchAll(/w:(\w+)="(\w+)"/g)].map((m) => m.slice(1).join('=')).sort().join(' '));
+    // The file's own indent and side stand beside the place; none of ours joins them.
+    const says = (xml: string) => [...xml.matchAll(/<w:(tblInd|jc) [^>]*w:(?:w|val)="(\w+)"/g)].map((m) => `${m[1]} ${m[2]}`);
+    const OWN: [string, string[]][] = [['', []], ['<w:jc w:val="center"/><w:tblInd w:w="300" w:type="dxa"/>', ['jc center', 'tblInd 300']]];
+    for (const [where, [own, said]] of [cell, box].flatMap((w) => OWN.map((o) => [w, o] as const))) {
+      open(docxOf(where(innerOf(own))));
+      const first = await save();
+      if (hasXmllint) expect(validateDocx(unzipSync(first)).join('\n')).toBe('');
+      open(first);
+      for (const xml of [xmlOf(first), xmlOf(await save())]) {
+        expect(new Set(at(xml))).toEqual(new Set(at(pos)));
+        expect(xml).toContain(band);
+        expect(new Set(says(xml))).toEqual(new Set(said));
+      }
+      let last = -1;
+      editor.state.doc.descendants((n, p) => { if (n.type.name === 'table') last = p; });
+      editor.view.dispatch(editor.state.tr.setNodeMarkup(last, null, { ...editor.state.doc.nodeAt(last)!.attrs, marginLeft: 1.5 }));
+      const moved = xmlOf(await save());
+      expect(at(moved)).toBeUndefined();
+      expect(new Set(says(moved))).toEqual(new Set(['tblInd 850']));
+    }
+  });
+
   it('keep an autofit table at its share, and write one fitted to the window once', async () => {
     for (const [share, raw] of [['3000', true], ['5000', false]] as const) {
       open(docxOf(strFromU8(unzipSync(TABLE)['word/document.xml']).replace(/^[^]*<w:body>|<\/w:body>[^]*$/g, '')

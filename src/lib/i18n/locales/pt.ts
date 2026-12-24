@@ -2537,6 +2537,7 @@ const pt: Messages = {
     saveDocument: 'Guardar documento',
     couldNotSave: 'Não foi possível guardar este ficheiro.',
     chartsSavedAsPictures: 'Neste formato, os gráficos são guardados como imagens. Só continuam a ser gráficos no formato de origem.',
+    objectsSavedAsPictures: 'Alguns objetos incorporados (p. ex., folhas de cálculo) são guardados apenas como imagens, porque este formato não os suporta ou porque a sua imagem foi alterada.',
     smartArtAsShapes: 'Neste formato, os gráficos SmartArt são guardados como formas simples. Só continuam a ser SmartArt em DOCX.',
     fileChangedElsewhere: (name: string) => `«${name}» foi alterado fora do EdenText desde a última vez que foi aberto ou guardado. Substituí-lo mesmo assim? Caso contrário, o documento é guardado com um novo nome.`,
     scriptBlocked: 'Não foi possível carregar parte da aplicação: um bloqueador de scripts (uBlock Origin, NoScript ou modo de privacidade estrito) está a bloqueá-la. Autorize este site e tente novamente.',

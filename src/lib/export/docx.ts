@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
 import {
-  Document, Packer, Paragraph, TextRun, ColumnBreak, ImageRun, ExternalHyperlink, InternalHyperlink, BookmarkStart, BookmarkEnd, Tab,
+  Document, Packer, Paragraph, TextRun, ColumnBreak, ImageRun, ExternalHyperlink, InternalHyperlink, BookmarkStart, BookmarkEnd, PositionalTab, Tab,
   FootnoteReference, EndnoteIdReference,
   TableOfContents,
   Table, TableRow, TableCell, Header, Footer, PageNumber, SimpleField, ImportedXmlComponent, XmlComponent, XmlAttributeComponent,
@@ -28,7 +28,7 @@ import { strFromU8, strToU8 } from 'fflate';
 import { unzipSync, zipSync } from './zipParts';
 import { isSvgDataUrl, keptPictureFor, keptPictureMime, svgToPngDataUrl, SPACER_IMAGE } from '../import/imageFormats';
 import { TEXTBOX_PADDING_CM, bandStrokeCm, boxTextWidthCm, type TextVAlign } from '../editor/extensions/textBox';
-import { asLevel, asPictureBorder, asPictureOpacity } from '../utils/pictureLook';
+import { pictureLookOf, asLevel, asPictureBorder, asPictureOpacity } from '../utils/pictureLook';
 import { DrawingWriter, relateDrawingParts, type DrawingPart } from '../utils/docxDrawing';
 import { asWrapSide, sideGap, type WrapSide, colorModeOf, cropOf, wrapGap, wrapGapAttr, type ColorMode, type Crop, type WrapGap } from '../editor/extensions/image';
 import { SHAPES, shapeAdjust, asStrokeDash, PRST_DASH, asFillGradient, asOpacity, foldAngle, type FillGradient, asShapeShadow, type ShapeShadow, type StrokeDash, boxHeads, isShapeKind, isLineKind, holdsNoText, drawingMlPath, asShapePreset, asTextArea, type PathHeads, type ShapeKind, type DrawingMlPreset, type TextArea } from '../utils/shapes';
@@ -57,19 +57,23 @@ import { indexKindOf, INDEX_TITLES, INDEX_COLUMN_GAP_CM, type IndexKind, leaderO
 import { bibSources, citationText, DOCX_BIB_FIELD, DOCX_SOURCE_TYPE, type BibSource } from '../editor/extensions/bibliographyEntry';
 import { docxBibStyle, isCitationStyle, type CitationStyle, type CiteBrackets } from '../utils/citationStyle';
 import { HEADER_SHADE } from '../editor/extensions/tableHeaderRow';
-import { parseBorderAttr, type BorderLine, type BorderSide } from '../editor/extensions/tableCellBorders';
+import { padOn, parseBorderAttr, type BorderLine, type BorderSide } from '../editor/extensions/tableCellBorders';
 import { parseCellPadding, DEFAULT_CELL_PADDING } from '../editor/extensions/tableCellPadding';
 import { cellTextFlow } from '../editor/extensions/tableCellAlign';
 import { parseTabStops, type TabAlign } from '../editor/extensions/tabStops';
 import { dropCapChars, normalizeDropCap, type DropCap } from '../editor/extensions/dropCap';
 import { FRAME_PR_KEYS, normalizeFramePr } from '../editor/extensions/paragraphFrame';
+import { moveRuledIndents } from '../styles/ruledIndents';
 import { placeStyleFlags } from '../styles/docxStyleFlags';
 import { liveRunRaw } from '../utils/docxRunRaw';
 import { withTheme } from '../utils/docxTheme';
 import { controlPartEntry } from '../utils/docxControlParts';
 import { applyControlsDocx, beginControls, controlMark, formMarker, fromMarker, heldMarker } from './docxControls';
 import { carriedStyleIds, linkTableStyles, TABLE_STYLE_LINK } from './docxTableStyles';
-import { paraRawIndents, paraRawPayload, placeParaRaw } from '../editor/extensions/docxParaRaw';
+import { BREAK_CLEAR } from '../editor/extensions/hardBreak';
+import { docxLinkAttrs } from '../utils/linkDetails';
+import { hasTabs, heldAlignmentTabs, tabPieces } from '../utils/docxPtab';
+import { paraRawIndents, paraRawPayload, paraRawTabs, placeParaRaw } from '../editor/extensions/docxParaRaw';
 import { emphasisToWord, isEmphasis, normalizeTextScale, runKerns, type TextEffectAttrs, type W14El } from '../editor/extensions/textEffects';
 import { isBidiEmbed } from '../utils/bidiEmbed';
 import { eastAsianForDocx, eastAsianToDocx, textCombineIdOf, textCombineOf, type EastAsianProps } from '../utils/eastAsianLayout';
@@ -77,7 +81,7 @@ import { w14EffectsXml } from '../utils/w14Effects';
 import { parseFeatures } from '../utils/fontFeatures';
 import { firstLineCm, leftCm, rightCm } from '../editor/extensions/indent';
 import { charStyleProps, listMarkerFormat, styleLevelMarker, type MarkerFormat } from '../editor/extensions/listMarker';
-import { chainLevels, chainNumFormat, chainOf, ownChain, effectiveOrderedDefAt, NO_NUMBER, numAffixes, formatOrdinal, childCycle, orderedTypeDef, ROOT_ORDERED_CYCLE, type OrderedCycle, type OrderedListType } from '../utils/orderedListTypes';
+import { cellListsBefore, chainLevels, chainNumFormat, chainOf, ownChain, effectiveOrderedDefAt, NO_NUMBER, numAffixes, formatOrdinal, childCycle, orderedTypeDef, ROOT_ORDERED_CYCLE, type OrderedCycle, type OrderedListType } from '../utils/orderedListTypes';
 import { clampListLevels, DOCX_LIST_LEVELS, effectiveListLevel, levelInChain, listStyleMarginCm, listStyleOverridden, type ListStyle as ListStyleDef } from '../styles/listStyles';
 import { isBulletLabel, outlineIsEmpty, showsLabel, type OutlineNumbering } from '../styles/outlineNumbering';
 import { defaultBulletChar, symbolFontChar } from '../utils/bulletListTypes';
@@ -126,9 +130,10 @@ import { parseLatex } from '../math/latex';
 import { firstBlockJson, opensSectionJson } from '../utils/sectionOpener';
 import { ommlDocument, OMML_NS } from '../math/omml';
 import { deobfuscateOdttf, type EmbeddedFont } from '../fonts/embeddedFonts';
+import { applyOleObjects } from './docxOle';
 import { chartObjectFor } from '../utils/chartData';
 import { asTextWarp, type TextWarp } from '../utils/textWarp';
-import { asEmbeddedObject, keptSmartArt, writeDocxDiagram, writeDocxObject, DOCX_CHART_REL, DOCX_CHART_URI, DOCX_DIAGRAM_URI, type EmbeddedObject, type SmartArtObject } from '../utils/embeddedObject';
+import { asEmbeddedObject, keptSmartArt, oleObjectFor, writeDocxDiagram, writeDocxObject, DOCX_CHART_REL, DOCX_CHART_URI, DOCX_DIAGRAM_URI, type EmbeddedObject, type SmartArtObject } from '../utils/embeddedObject';
 import { emptyMarkRun, type MarkJson } from '../utils/markRun';
 
 // BCP-47 tag for rendering a fixed field's cached text; set at buildDocx start from
@@ -215,13 +220,6 @@ function listStyleOf(node: TiptapNode): ListStyleDef | null {
 // The list's numbering key after its style (node attr ?? style level ?? null).
 function effOrderedKey(node: TiptapNode, style: ListStyleDef | null, depth0: number): string | null {
   return effectiveListLevel(node.attrs ?? {}, node.type === 'orderedList', style, depth0 + 1).listStyleType;
-}
-
-// A sub-list's own `start` (a numbering continued across a split, a restart) — only a
-// private reference can carry that; the style's shared abstract starts each level at its own.
-function subtreeHasStart(node: TiptapNode): boolean {
-  if (typeof node.attrs?.start === 'number') return true;
-  return (node.content ?? []).some(subtreeHasStart);
 }
 
 // List geometry: 0.5in left step per level, 0.25in hanging for the marker (Word defaults).
@@ -447,6 +445,9 @@ const INDC = '\uE025';
 const DCAP = '\uE040';
 // Wraps the paragraph properties nobody draws (docxParaRaw.ts), written by the same pass.
 const PRAW = '\uE043';
+// The number of a link's details in `docLinkDetails`, in a run ahead of the link's own.
+const LNKD = '\uE046';
+let docLinkDetails: string[] = [];
 // Marks a paragraph that turns its style's page break before off: <w:pageBreakBefore w:val="0"/>.
 const NOPGB = '\uE041';
 // Marks a list item's further paragraph: numId 0, as LibreOffice writes one (import: continuedLevel).
@@ -485,22 +486,16 @@ let docCharts: EmbeddedObject[] = [];
 // Wraps the index of a picture's kept metafile (`keptPictureFor`) in its name, which
 // applyKeptPicturesDocx turns into a media part of its own under the picture's blip.
 const KEPT = '\uE037';
+// Wraps the index of a kept embedded object in its picture's name, which applyObjectsDocx
+// (export/docxOle.ts) turns into a w:object of the object and that picture.
+const OLE = '\uE046';
+let docOle: EmbeddedObject[] = [];
 let docKept: { bytes: Uint8Array; mime: string; ext: string }[] = [];
 // Wraps the index of a picture's attributes in its name where it keeps DrawingML of its own
 // (utils/docxDrawing.ts), which the picture pass writes in; the media that names waits here.
 const RAW = '\uE039';
 let docRaw: Record<string, unknown>[] = [];
 let docRawParts = new Map<string, DrawingPart>();
-const PICTURE_LOOK_KEYS = ['border', 'opacity', 'brightness', 'contrast', 'shadow'] as const;
-function pictureLookOf(attrs: Record<string, unknown> | undefined): Record<string, unknown> | null {
-  const look: Record<string, unknown> = {};
-  const b = asPictureBorder(attrs?.border), sh = asShapeShadow(attrs?.shadow), o = asPictureOpacity(attrs?.opacity);
-  if (b) look.border = b;
-  if (sh) look.shadow = sh;
-  if (o != null) look.opacity = o;
-  for (const k of ['brightness', 'contrast'] as const) if (asLevel(attrs?.[k])) look[k] = asLevel(attrs?.[k]);
-  return PICTURE_LOOK_KEYS.some((k) => k in look) ? look : null;
-}
 // The look's a:blip children (a watermark's a:lum is its colour mode's) and pic:spPr tail.
 function pictureLookXml(look: Record<string, unknown> | null, mode: ColorMode | null): { blip: string; sp: string } {
   if (!look) return { blip: '', sp: '' };
@@ -614,6 +609,9 @@ class Numbering {
   // The last ordered list written, which a continued one (orderedList.ts) shares its
   // numbering with, as Word counts one numId on across whatever stands between.
   lastOrdered: { reference: string; instance: number; end: number; counts: number[] } | null = null;
+  /** For a table's lists: the list in a cell before that each counts on from, and where each ended. */
+  readonly cellBefore = new Map<TiptapNode, TiptapNode>();
+  readonly cellEnds = new Map<TiptapNode, NonNullable<Numbering['lastOrdered']>>();
 
   private carry(reference: string, level: number, docx: unknown): void {
     if (!docx) return;
@@ -633,8 +631,8 @@ class Numbering {
   // definition; each list gets its own instance, so every one restarts at the style's
   // start (the library writes one w:num with a startOverride per instance). A list whose
   // `start` is one past the previous list's last number shares that instance, so the
-  // count runs on; any other `start` gets null and a private reference.
-  refForStyle(style: ListStyleDef, start: number | null, items: number): { reference: string; instance: number } | null {
+  // count runs on; any other `start` gets a w:num of its own over the style's abstract.
+  refForStyle(style: ListStyleDef, start: number | null, items: number): { reference: string; instance: number } {
     let entry = this.styleRefs.get(style.name);
     if (!entry) {
       const reference = `num-style-${this.styleRefs.size}`;
@@ -677,13 +675,44 @@ class Numbering {
       entry = { reference, configIndex: this.config.length, instances: 0, lastEnd: 0 };
       this.config.push({ reference, levels });
       this.styleRefs.set(style.name, entry);
+      this.inStyle.set(reference, style.name);
     }
     // A start of its own other than the style's counts on from the list before, else
-    // takes a private reference (Restart at 1 on a style starting at 3).
+    // restarts the style's numbering there (Restart at 1 on a style starting at 3).
     const continues = start != null && start !== (style.levels[0]?.startAt ?? 1);
-    if (continues && (entry.instances === 0 || start !== entry.lastEnd + 1)) return null;
+    if (continues && (entry.instances === 0 || start !== entry.lastEnd + 1)) return { reference: this.restartOf(entry.reference, start), instance: 0 };
     entry.lastEnd = (continues ? start : style.levels[0]?.startAt ?? 1) + items - 1;
     return { reference: entry.reference, instance: continues ? entry.instances - 1 : entry.instances++ };
+  }
+
+  // The references numbering in a named style's shared abstract, and those among them that
+  // stand for a w:num starting levels of it elsewhere (w:startOverride).
+  private inStyle = new Map<string, string>();
+  readonly styleStarts = new Map<string, { style: string; starts: [level: number, start: number][] }>();
+
+  // A numbering in `style` some levels of which start elsewhere.
+  styleStartRef(style: ListStyleDef, starts: [level: number, start: number][]): string {
+    const from = this.styleRefs.get(style.name)?.reference ?? this.refForStyle(style, null, 0).reference;
+    const reference = this.newReference();
+    this.map.get(reference)!.push(...this.map.get(from)!.map((l) => ({ ...l, start: starts.find(([at]) => at === l.level)?.[1] ?? l.start })));
+    if (this.mlRefs.has(from)) this.mlRefs.add(reference);
+    this.inStyle.set(reference, style.name);
+    this.styleStarts.set(reference, { style: style.name, starts });
+    return reference;
+  }
+
+  // References standing for a w:num with a start of its own over another one's abstract.
+  readonly restarts = new Map<string, string>();
+
+  private restartOf(from: string, start: number): string {
+    const reference = this.newReference();
+    this.map.get(reference)!.push(...this.map.get(from)!.map((l) => (l.level === 0 ? { ...l, start } : l)));
+    if (this.mlRefs.has(from)) this.mlRefs.add(reference);
+    this.digitLevels.set(reference, this.digitLevels.get(from) ?? []);
+    for (const [l, docx] of Object.entries(this.carried.get(from) ?? {})) this.carry(reference, Number(l), docx);
+    this.restarts.set(reference, from);
+    this.inStyle.set(reference, this.inStyle.get(from)!);
+    return reference;
   }
 
   // Chapter numbering: one multilevel abstract the heading styles are bound to
@@ -720,7 +749,7 @@ class Numbering {
         text: `${def.prefix}${own ? docxChain(own) : chain.join('.')}${def.suffix}`,
         start: def.start ?? 1,
         ...(def.legal ? { isLegalNumberingStyle: true } : {}),
-        alignment: AlignmentType.LEFT,
+        alignment: def.labelAlign === 'right' ? AlignmentType.RIGHT : AlignmentType.LEFT,
         suffix: def.tabCm == null ? LevelSuffix.NOTHING : LevelSuffix.TAB,
         ...(Object.keys(style).length ? { style } : {}),
       });
@@ -740,6 +769,10 @@ class Numbering {
   private legalOf(reference: string, numChain: unknown, depth: number, chained: boolean): { isLegalNumberingStyle?: true } {
     const shown = depth ? chainLevels(ownChain(numChain, depth + 1) ?? (chained ? chainOf(1, depth + 1) : '')) : [];
     return shown.length > 1 && this.digitLevels.get(reference)?.some((l) => shown.includes(l)) ? { isLegalNumberingStyle: true } : {};
+  }
+
+  addStyle(style: ListStyleDef): void {
+    if (!this.styleRefs.has(style.name)) this.refForStyle(style, null, 0);
   }
 
   // The document's own list styles no list uses, which a template keeps.
@@ -767,13 +800,14 @@ class Numbering {
     // Word restarts a sub-list at its level's start: one starting elsewhere needs its own.
     const start = typeof node.attrs?.start === 'number' ? node.attrs.start : eff.startAt ?? 1;
     restarts ||= eff.kind === 'number' && start !== (l.start ?? 1);
+    if (style && this.inStyle.get(reference) === style.name) return restarts && eff.kind === 'number' ? this.styleStartRef(style, [[depth, start]]) : reference;
     let format: string, text: string;
     if (eff.kind === 'number') {
       const attr = eff.listStyleType;
       const def = effectiveOrderedDefAt(eff.chainTop ?? (attr === 'multilevel' ? 'decimal' : attr), cycle);
       format = this.formatOf(def, reference, eff.chainFormat);
       text = lvlTextOf(eff, def, depth);
-      if (this.mlRefs.has(reference) && (!node.attrs?.listStyleType || (depth && attr === 'multilevel'))) return reference; // chain member inherits
+      if (this.mlRefs.has(reference) && (!node.attrs?.listStyleType || (depth && attr === 'multilevel'))) return this.chainMember(reference, depth, l, node, cycle, style, aboveCm + eff.indent);
     } else {
       format = LevelFormat.BULLET;
       text = bulletCharOf(node, depth, style);
@@ -786,6 +820,33 @@ class Numbering {
     this.map.get(fork)!.push(...levels.filter((lv) => lv.level < depth));
     this.digitLevels.set(fork, (this.digitLevels.get(reference) ?? []).filter((l) => l <= depth));
     for (const [l, docx] of Object.entries(this.carried.get(reference) ?? {})) if (Number(l) < depth) this.carry(fork, Number(l), docx);
+    return fork;
+  }
+
+  // References standing for a w:num over another one's abstract, whose count it goes on
+  // with, some levels replaced (w:lvlOverride).
+  readonly overrides = new Map<string, string>();
+
+  // A chain's sub-list inherits its level, or replaces it where its label looks different.
+  private chainMember(reference: string, depth: number, level: ILevelsOptions, node: TiptapNode, cycle: OrderedCycle, style: ListStyleDef | null, indentCm: number): string {
+    // A start of its own counts too; a list counting on states where it stands, no start.
+    const starts = typeof node.attrs?.start === 'number' && !node.attrs.continueNumbering;
+    const look = (l: ILevelsOptions | undefined) => JSON.stringify([l?.format, l?.text, l?.alignment, l?.suffix, l?.style?.run, starts && l?.start]);
+    const own = this.levelOf(reference, depth, node, indentCm, cycle, style);
+    if (look(own) === look(level)) return reference;
+    const from = this.overrides.get(reference) ?? reference;
+    const same = [...this.overrides].find(([ref, of]) => {
+      const levels = this.map.get(ref)!;
+      return of === from && look(levels.find((l) => l.level === depth)) === look(own)
+        && levels.every((l) => l.level >= depth || this.map.get(reference)!.includes(l));
+    });
+    if (same) return same[0];
+    const fork = this.newReference();
+    this.map.get(fork)!.push(...this.map.get(reference)!.filter((l) => l.level < depth));
+    this.mlRefs.add(fork);
+    this.digitLevels.set(fork, this.digitLevels.get(reference) ?? []);
+    for (const [l, docx] of Object.entries(this.carried.get(reference) ?? {})) if (Number(l) < depth) this.carry(fork, Number(l), docx);
+    this.overrides.set(fork, from);
     return fork;
   }
 
@@ -820,6 +881,13 @@ class Numbering {
     const levels = this.map.get(reference)!;
     this.carry(reference, depth, node.attrs?.docxLevel ?? style?.levels[depth]?.docx);
     if (levels.some((l) => l.level === depth)) return;
+    // LibreOffice takes a replaced level only over one the shared abstract has.
+    const from = this.overrides.get(reference);
+    if (from) this.ensureLevel(from, depth, node, extraIndentCm, cycle, style);
+    levels.push(this.levelOf(reference, depth, node, extraIndentCm, cycle, style));
+  }
+
+  private levelOf(reference: string, depth: number, node: TiptapNode, extraIndentCm: number, cycle: OrderedCycle, style: ListStyleDef | null): ILevelsOptions {
     const eff = effectiveListLevel(node.attrs ?? {}, node.type === 'orderedList', style, depth + 1);
     const { alignment, indent, suffix } = levelGeometry(eff, depth, extraIndentCm);
     if (eff.kind === 'number') {
@@ -829,7 +897,7 @@ class Numbering {
       const def = effectiveOrderedDefAt(top ?? (attr === 'multilevel' ? 'decimal' : attr), cycle);
       const format = (chained && !top) || (attr === 'multilevel' && !top) ? chainNumFormat(eff.chainFormat) : def.numFormat;
       if (format && format !== '1' && !eff.chainFormat) this.digitLevels.set(reference, [...this.digitLevels.get(reference) ?? [], depth + 1]);
-      levels.push({
+      return {
         level: depth,
         ...this.legalOf(reference, eff.numChain, depth, chained),
         format: format ? ORDERED_FORMAT[format] ?? LevelFormat.DECIMAL : this.formatOf(def, reference, eff.chainFormat),
@@ -838,20 +906,19 @@ class Numbering {
         start: typeof node.attrs?.start === 'number' ? node.attrs.start : eff.startAt ?? 1,
         style: { paragraph: { indent }, run: textMarkerRun(markerRunProps(node, style, depth)) },
         ...(suffix ? { suffix } : {}),
-      });
-    } else {
-      // The Unicode char goes into w:lvlText literally, or as its private-use code
-      // under a symbol font the label is set in.
-      const { text, run } = symbolBullet(bulletCharOf(node, depth, style), markerRunProps(node, style, depth));
-      levels.push({
-        level: depth,
-        format: LevelFormat.BULLET,
-        text,
-        alignment,
-        style: { paragraph: { indent }, run },
-        ...(suffix ? { suffix } : {}),
-      });
+      };
     }
+    // The Unicode char goes into w:lvlText literally, or as its private-use code
+    // under a symbol font the label is set in.
+    const { text, run } = symbolBullet(bulletCharOf(node, depth, style), markerRunProps(node, style, depth));
+    return {
+      level: depth,
+      format: LevelFormat.BULLET,
+      text,
+      alignment,
+      style: { paragraph: { indent }, run },
+      ...(suffix ? { suffix } : {}),
+    };
   }
 }
 
@@ -991,7 +1058,7 @@ function textNodeToRuns(node: TiptapNode, force: TextProps, cuts?: DirectionCut[
   return (cuts ?? [{ text: node.text ?? '', rtl: false }]).map(({ text, rtl }) => {
     const own = rtl ? { ...props, rightToLeft: true } : props;
     const symbol = symbolOf(node.marks);
-    const opts = text.includes('\t') || symbol
+    const opts = hasTabs(text) || symbol
       ? { children: markedPieces(text, symbol).flatMap((p) => (p.symbol ? [new SymbolChar(p.symbol)] : tabbedChildren(p.text))), ...own }
       : { text, ...own };
     return revisedRun(node, opts, force);
@@ -1044,6 +1111,18 @@ function revisedRun(node: TiptapNode, plain: IRunOptions, force: TextProps = {})
     : new DeletedTextRun({ ...opts, ...attrs });
 }
 
+// A break that goes on below what stands beside the line.
+const clearOf = (node: TiptapNode): string | null => (BREAK_CLEAR.test(String(node.attrs?.clear ?? '')) ? String(node.attrs!.clear) : null);
+class ClearBreak extends XmlComponent {
+  constructor(clear: string) {
+    super('w:br');
+    this.root.push(new ClearAttributes({ type: 'textWrapping', clear }));
+  }
+}
+class ClearAttributes extends XmlAttributeComponent<{ type: string; clear: string }> {
+  protected readonly xmlKeys = { type: 'w:type', clear: 'w:clear' };
+}
+
 // `<w:sym>`: a character by its font and code, the same element in a deleted run.
 class SymbolChar extends XmlComponent {
   constructor({ font, char }: SymbolRef) {
@@ -1055,14 +1134,8 @@ class SymbolAttributes extends XmlAttributeComponent<SymbolRef> {
   protected readonly xmlKeys = { font: 'w:font', char: 'w:char' };
 }
 
-function tabbedChildren(text: string): (string | Tab)[] {
-  const children: (string | Tab)[] = [];
-  text.split('\t').forEach((p, i) => {
-    if (i > 0) children.push(new Tab());
-    if (p) children.push(p);
-  });
-  return children;
-}
+const tabbedChildren = (text: string): (string | Tab | PositionalTab)[] =>
+  tabPieces(text).map((p) => (p === '\t' ? new Tab() : typeof p === 'string' ? p : new PositionalTab(p as ConstructorParameters<typeof PositionalTab>[0])));
 
 // The insertion/deletion mark on a run, if any (trackChanges.ts); the deletion where one
 // author struck what another inserted, the insertion then lying under it (`stackedOf`).
@@ -1413,6 +1486,8 @@ function inlineToRuns(content: TiptapNode[] = [], force: TextProps = {}, rtl = e
       const href = node.marks?.find((m) => m.type === 'link')?.attrs?.href;
       const link = href ? String(href) : '';
       // An internal href targets a bookmark in this document, not a URL.
+      const details = link ? docxLinkAttrs(node.marks) : '';
+      if (details) { docLinkDetails.push(details); runs.unshift(new TextRun(`${LNKD}${docLinkDetails.length - 1}${LNKD}`)); }
       if (link.startsWith('#')) out.push(new InternalHyperlink({ anchor: docxBookmarkName(link.slice(1)), children: runs }));
       else if (link) out.push(new ExternalHyperlink({ link, children: runs }));
       else out.push(...runs);
@@ -1434,7 +1509,7 @@ function inlineToRuns(content: TiptapNode[] = [], force: TextProps = {}, rtl = e
       // beside text the line is the text's, and the break states only its own.
       const before = content[content.indexOf(raw) - 1];
       const lone = !before || before.type === 'hardBreak' ? force : {};
-      out.push(revisedRun(node, { break: 1, ...runPropsFromMarks(node.marks, lone) }, lone));
+      out.push(revisedRun(node, { ...(clearOf(node) ? { children: [new ClearBreak(clearOf(node)!)] } : { break: 1 }), ...runPropsFromMarks(node.marks, lone) }, lone));
     } else if (node.type === 'image') {
       const img = imageRun(node);
       if (img) out.push(img);
@@ -1471,7 +1546,7 @@ function inlineToRuns(content: TiptapNode[] = [], force: TextProps = {}, rtl = e
       const code = node.attrs?.format === 'docx' ? String(node.attrs?.code ?? '') : '';
       if (code && !text) out.push(...markerFieldRuns(code));
       else if (code) out.push(...styledField(lockInstr(code, node.attrs?.locked), text, node.marks, force));
-      else if (text) out.push(new TextRun({ text, ...runPropsFromMarks(node.marks, force) }));
+      else if (text || controlMark(node)) out.push(new TextRun({ text, ...runPropsFromMarks(node.marks, force) }));
     } else if (node.type === 'ruby') {
       // The reading over its base text; applyRubyDocx swaps this run for <w:ruby>.
       docRubies.push({ base: String(node.attrs?.base ?? ''), text: String(node.attrs?.text ?? '') });
@@ -1813,8 +1888,9 @@ function imageRun(node: TiptapNode): ImageRun | null {
   const kept = chart ? null : keptPictureFor(node.attrs, 'docx');
   // A kept chart goes out even where its picture cannot (an SVG no canvas drew): the
   // picture is only the frame the chart replaces; a kept metafile likewise.
+  const ole = oleObjectFor(node.attrs, 'docx');
   const src = kept ? SPACER_IMAGE
-    : typeof node.attrs?.src === 'string' && (!chart || decodeDataUri(node.attrs.src)) ? node.attrs.src : chart ? SPACER_IMAGE : null;
+    : typeof node.attrs?.src === 'string' && (!(chart || ole) || decodeDataUri(node.attrs.src)) ? node.attrs.src : chart || ole ? SPACER_IMAGE : null;
   if (typeof src !== 'string' || !src.startsWith('data:')) return null;
   const decoded = decodeDataUri(src);
   if (!decoded) return null;
@@ -1835,6 +1911,7 @@ function imageRun(node: TiptapNode): ImageRun | null {
     + (mode ? `${COLOR}${mode}${COLOR}` : '') + (look ? `${LOOK}${b64(JSON.stringify(look))}${LOOK}` : '')
     + (href ? `${HREF}${b64(href)}${HREF}` : '')
     + (chart ? `${CHART}${docCharts.push(chart) - 1}${CHART}` : '')
+    + (ole ? `${OLE}${docOle.push(ole) - 1}${OLE}` : '')
     + (kept ? `${KEPT}${docKept.push(kept) - 1}${KEPT}` : '')
     + (raw ? `${RAW}${docRaw.push(raw) - 1}${RAW}` : '');
   // Word has no page anchor: a frame on a page of its own is placed from that page's
@@ -1970,8 +2047,10 @@ function textBoxDocxDescriptor(node: TiptapNode): TextBoxDocx {
   const widthPx = typeof a.width === 'number' && a.width > 0 ? a.width : 280;
   const own = typeof a.height === 'number' && a.height > 0 ? a.height : null;
   const plain = (a.shapeKind ?? 'textbox') === 'textbox';
-  const grows = plain && a.fixedHeight !== true && !a.shapePath && !a.textVertical && !a.rotation && !a.textWarp && !holdsNoText(node.content);
-  const shown = typeof a.shownHeight === 'number' ? a.shownHeight : grows ? growingBoxHeightPx(node, widthPx) : 0;
+  // A vertical box would grow in width, WordArt fits its shape. A turned or shaped box grows
+  // from the height it is shown at only; the estimate is a plain one's.
+  const grows = !line && a.fixedHeight !== true && !a.textVertical && !a.textWarp && !holdsNoText(node.content);
+  const shown = typeof a.shownHeight === 'number' ? a.shownHeight : grows && plain && !a.shapePath && !a.rotation ? growingBoxHeightPx(node, widthPx) : 0;
   return {
     widthPx,
     heightPx: shown > (own ?? 0) ? shown : own ?? (line ? 0 : plain && node.content?.length ? growingBoxHeightPx(node, widthPx) : 96),
@@ -2153,9 +2232,10 @@ function txbxImageXml(node: TiptapNode, parts: TxbxParts): string {
   const alt = escapeXml(typeof node.attrs?.alt === 'string' ? node.attrs.alt : '');
   const look = pictureLookXml(pictureLookOf(node.attrs), colorModeOf(node.attrs?.colorMode));
   const kept = DrawingWriter.of('image', node.attrs, docRawParts);
+  const ole = oleObjectFor(node.attrs, 'docx');
   const xml =
     `<w:drawing><wp:inline ${WP_NS} distT="0" distB="0" distL="0" distR="0">` +
-    `<wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${9000 + n}" name="Picture ${n}" descr="${alt}"/>` +
+    `<wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${9000 + n}" name="Picture ${n}${ole ? `${OLE}${docOle.push(ole) - 1}${OLE}` : ''}" descr="${alt}"/>` +
     `<a:graphic xmlns:a="${A_NS}"><a:graphicData uri="${PIC_NS}">` +
     `<pic:pic xmlns:pic="${PIC_NS}"><pic:nvPicPr><pic:cNvPr id="${9000 + n}" name="Picture ${n}"/><pic:cNvPicPr/></pic:nvPicPr>` +
     `<pic:blipFill><a:blip r:embed="${rid}" xmlns:r="${R_NS}">${BLIP_EFFECT[colorModeOf(node.attrs?.colorMode)!] ?? ''}${look.blip}</a:blip>${srcRectXml(cropOf(node.attrs?.crop))}<a:stretch><a:fillRect/></a:stretch></pic:blipFill>` +
@@ -2287,6 +2367,7 @@ function boxPictureRow(content: TiptapNode[]): TiptapNode[] {
 }
 
 function txbxParagraphXml(node: TiptapNode, parts: TxbxParts, indentTwip = 0, numPr = ''): string {
+  node = heldAlignmentTabs(node, paraRawTabs(node.attrs?.docxParaRaw));
   const attrs = node.attrs ?? {};
   // A list change has a form only where the paragraph was made a list, as in the body.
   const format = attrs.revFormat as RevFormat | null | undefined;
@@ -2415,10 +2496,10 @@ function txbxParagraphXml(node: TiptapNode, parts: TxbxParts, indentTwip = 0, nu
         let inner = '';
         for (const piece of markedPieces(cut.text, symbolOf(child.marks))) {
           if (piece.symbol) { inner += `<w:sym w:font="${escapeXml(piece.symbol.font)}" w:char="${escapeXml(piece.symbol.char)}"/>`; continue; }
-          piece.text.split('\t').forEach((seg, i) => {
-            if (i > 0) inner += '<w:tab/>';
-            if (seg) inner += `<${tag} xml:space="preserve">${escapeXml(seg)}</${tag}>`;
-          });
+          for (const p of tabPieces(piece.text)) {
+            inner += p === '\t' ? '<w:tab/>' : typeof p === 'string' ? `<${tag} xml:space="preserve">${escapeXml(p)}</${tag}>`
+              : `<w:ptab w:relativeTo="${p.relativeTo}" w:alignment="${p.alignment}" w:leader="${p.leader}"/>`;
+          }
         }
         const one = `<w:r>${runProps(child.marks, cut.rtl)}${inner}</w:r>`;
         run += rev ? wrapRevisionXml(one, rev, stackedOf(child)) : one;
@@ -2426,17 +2507,17 @@ function txbxParagraphXml(node: TiptapNode, parts: TxbxParts, indentTwip = 0, nu
       const href = child.marks?.find((m) => m.type === 'link')?.attrs?.href;
       const link = href ? String(href) : '';
       if (link.startsWith('#')) {
-        runs += `<w:hyperlink w:anchor="${escapeXml(link.slice(1))}">${run}</w:hyperlink>`;
+        runs += `<w:hyperlink w:anchor="${escapeXml(link.slice(1))}"${docxLinkAttrs(child.marks)}>${run}</w:hyperlink>`;
       } else if (link) {
         const rid = parts.nextRid();
         parts.links.push({ rid, href: link });
-        runs += `<w:hyperlink r:id="${rid}">${run}</w:hyperlink>`;
+        runs += `<w:hyperlink r:id="${rid}"${docxLinkAttrs(child.marks)}>${run}</w:hyperlink>`;
       } else {
         runs += run;
       }
     } else if (child.type === 'hardBreak') {
       const rev = revisionOf(child);
-      const run = `<w:r>${runProps(child.marks)}<w:br/></w:r>`;
+      const run = `<w:r>${runProps(child.marks)}<w:br${clearOf(child) ? ` w:type="textWrapping" w:clear="${clearOf(child)}"` : ''}/></w:r>`;
       runs += rev ? wrapRevisionXml(run, rev, stackedOf(child)) : run;
     }
     if (atom) runs += `<w:r><w:t>${atom[1]}</w:t></w:r>`;
@@ -2501,7 +2582,11 @@ function txbxContentXml(blocks: TiptapNode[], parts: TxbxParts): string {
   let out = '';
   for (const b of blocks) {
     if (b.type === 'paragraph' || b.type === 'heading') out += txbxParagraphXml(b, parts);
-    else if (b.type === 'bulletList' || b.type === 'orderedList') for (const part of splitOpening(b)) out += txbxListXml(part, 0, parts, parts.num.newReference(), 0, ROOT_ORDERED_CYCLE, listStyleOf(b));
+    else if (b.type === 'bulletList' || b.type === 'orderedList') for (const part of splitOpening(b)) {
+      const style = listStyleOf(b);
+      const reference = style && !listStyleOverridden(b) ? parts.num.styleStartRef(style, openStarts(part, style)) : parts.num.newReference();
+      out += txbxListXml(part, 0, parts, reference, 0, ROOT_ORDERED_CYCLE, style);
+    }
     else if (b.type === 'boxTable') out += parts.tables.get(Number(b.attrs?.index)) ?? '';
   }
   // A table may not end the box, as it may not end a cell.
@@ -2811,6 +2896,23 @@ function applyChartsDocx(bytes: Uint8Array, charts: EmbeddedObject[]): Uint8Arra
   return zipSync(out);
 }
 
+// Post-pack pass: a picture naming a kept embedded object becomes a w:object holding both.
+function applyObjectsDocx(bytes: Uint8Array): Uint8Array {
+  if (!docOle.length) return bytes;
+  const files = unzipSync(bytes);
+  for (const part of textParts(files)) {
+    const xml = strFromU8(files[part]);
+    if (!xml.includes(OLE)) continue;
+    const relsPath = relsOf(part);
+    const out = applyOleObjects(files, xml, openRels(files[relsPath] && strFromU8(files[relsPath])), docOle, OLE);
+    files[part] = strToU8(out.xml);
+    files[relsPath] = strToU8(out.rels);
+  }
+  const zipped: Record<string, [Uint8Array, { level: 6 }]> = {};
+  for (const [path, data] of Object.entries(files)) zipped[path] = [data, { level: 6 }];
+  return zipSync(zipped);
+}
+
 // Post-pack pass: a picture naming a kept metafile gets it as a media part of its own,
 // related from the part holding it; the stand-in picture goes where nothing names it.
 function applyKeptPicturesDocx(bytes: Uint8Array, kept: typeof docKept): Uint8Array {
@@ -2979,11 +3081,19 @@ function applyTextBoxesDocx(bytes: Uint8Array, boxes: TextBoxDocx[]): Uint8Array
     // Both id spaces are the package's, so one free number above its highest serves
     // as the abstract id and the concrete one alike.
     const base = Math.max(maxIdIn(numXml, /w:abstractNumId="(\d+)"/g), maxIdIn(numXml, /w:numId="(\d+)"/g)) + 1;
-    const abstracts = num.config.map(({ reference, levels }, i) =>
+    const own = num.config.map(({ reference, levels }, i) =>
       `<w:abstractNum w:abstractNumId="${base + i}"><w:multiLevelType w:val="hybridMultilevel"/>` +
-      `${levels.map((l) => txbxLevelXml(l, num.carried.get(reference)?.[l.level])).join('')}</w:abstractNum>`).join('');
-    const concretes = num.config.map((_n, i) =>
-      `<w:num w:numId="${base + i}"><w:abstractNumId w:val="${base + i}"/></w:num>`).join('');
+      `${levels.map((l) => txbxLevelXml(l, num.carried.get(reference)?.[l.level])).join('')}</w:abstractNum>`);
+    // A named style's abstract stands in the package already (`addStyle`).
+    const named = num.config.map(({ reference }) => { const at = num.styleStarts.get(reference); return at && styleAbstractId(numXml, at.style); });
+    const inBody = (reference: string) => reference.startsWith('num-style-');
+    const abstracts = own.filter((_a, i) => named[i] == null && !inBody(num.config[i].reference) && !num.overrides.has(num.config[i].reference)).join('');
+    const concretes = num.config.map(({ reference }, i) => {
+      if (inBody(reference)) return '';
+      const from = num.config.findIndex((c) => c.reference === num.overrides.get(reference));
+      if (named[i] != null) return `<w:num w:numId="${base + i}">${styleStartXml(named[i]!, num.styleStarts.get(reference)!, own[i])}</w:num>`;
+      return `<w:num w:numId="${base + i}"><w:abstractNumId w:val="${base + (from < 0 ? i : from)}"/>${from < 0 ? '' : levelOverrides(own[i], own[from])}</w:num>`;
+    }).join('');
     // w:abstractNum must precede every w:num, so both go where the first w:num is.
     const at = numXml.indexOf('<w:num ');
     files[numPath] = strToU8(at < 0
@@ -4531,6 +4641,18 @@ const PPR_FLAGS = [
     before: new RegExp(`<w:(framePr|widowControl|numPr|suppressLineNumbers|pBdr|shd|tabs|suppressAutoHyphens|kinsoku|wordWrap|overflowPunct|topLinePunct|autoSpace|bidi|adjustRightInd|snapToGrid|${PPR_TAIL})\\b`) },
 ];
 
+// Post-pack pass: a link's tooltip, target frame and place go onto its w:hyperlink.
+function applyLinkDetailsDocx(bytes: Uint8Array, details: string[]): Uint8Array {
+  if (!details.length) return bytes;
+  const files = unzipSync(bytes);
+  const marked = new RegExp(`(<w:hyperlink\\b[^>]*)><w:r>(?:(?!</w:r>)[\\s\\S])*${LNKD}(\\d+)${LNKD}(?:(?!</w:r>)[\\s\\S])*</w:r>`, 'g');
+  for (const part of textParts(files)) {
+    const xml = strFromU8(files[part]);
+    if (xml.includes(LNKD)) files[part] = strToU8(xml.replace(marked, (_, open: string, i: string) => `${open}${details[Number(i)]}>`));
+  }
+  return zipSync(files);
+}
+
 // Post-pack pass: the paragraph carries a marker run per flag instead; this drops the
 // run and writes the flag into w:pPr.
 function applyParagraphFlagsDocx(bytes: Uint8Array): Uint8Array {
@@ -4757,7 +4879,7 @@ function paraBordersOf(attrs: TiptapNode['attrs']) {
   for (const [attr, side] of [['borderTop', 'top'], ['borderLeft', 'left'], ['borderBottom', 'bottom'], ['borderRight', 'right']] as const) {
     const b = parseBorderAttr(attrs?.[attr] as string | null);
     // w:space is the gap to the rule in points; the editor draws none unless one is set.
-    if (b && b !== 'none') out[side] = { ...docxLine(b), color: hexColor(b.color) ?? '000000', space: Number(attrs?.borderPadding) || 0 };
+    if (b && b !== 'none') out[side] = { ...docxLine(b), color: hexColor(b.color) ?? '000000', space: Math.min(31, Math.round(padOn(attrs?.borderPadding, attr))) };
   }
   // An unmerged block's top rule is its w:between too: a like neighbour then still draws
   // it between the two instead of merging them into one box.
@@ -4822,6 +4944,7 @@ function paragraphProps(node: TiptapNode, opts: ParaOpts): IParagraphPropertiesO
 }
 
 function paragraphToDocx(node: TiptapNode, opts: ParaOpts = {}): Paragraph {
+  node = heldAlignmentTabs(node, paraRawTabs(node.attrs?.docxParaRaw));
   const attrs = node.attrs ?? {};
   const indChars = [indentCharsPayload(opts.numbering ? { indentRightChars: attrs.indentRightChars } : attrs), indentCharsOff(node)].filter(Boolean).join(' ');
   // Of a list change only a paragraph made a list has a form here: no old numbering.
@@ -4948,6 +5071,56 @@ function applyCarriedLevelsDocx(bytes: Uint8Array, num: Numbering): Uint8Array {
   return zipSync(files);
 }
 
+// Post-pack pass: a list restarting its named style's numbering keeps the w:startOverride
+// the library writes, over the style's abstract in place of the copy it was packed with.
+function applyListRestartsDocx(bytes: Uint8Array, num: Numbering): Uint8Array {
+  if (!num.restarts.size && !num.overrides.size && !num.styleStarts.size) return bytes;
+  const files = unzipSync(bytes);
+  if (!files['word/numbering.xml']) return bytes;
+  let xml = strFromU8(files['word/numbering.xml']);
+  const abstracts = xml.match(/<w:abstractNum [\s\S]*?<\/w:abstractNum>/g) ?? [];
+  const at = (reference: string) => abstracts[num.config.findIndex((c) => c.reference === reference) + 1];
+  const idOf = (abstract: string) => /w:abstractNumId="(\d+)"/.exec(abstract)![1];
+  for (const [reference, from] of num.restarts) {
+    const copy = at(reference), own = at(from);
+    if (!copy || !own) continue;
+    xml = xml.replace(copy, '').replaceAll(`<w:abstractNumId w:val="${idOf(copy)}"/>`, `<w:abstractNumId w:val="${idOf(own)}"/>`);
+  }
+  for (const [reference, at0] of num.styleStarts) {
+    const copy = at(reference), own = styleAbstractId(xml, at0.style);
+    if (!copy || own == null) continue;
+    xml = xml.replace(copy, '').replace(new RegExp(`(<w:num [^>]*>)\\s*<w:abstractNumId w:val="${idOf(copy)}"/>[\\s\\S]*?</w:num>`),
+      (_m, open: string) => `${open}${styleStartXml(own, at0, copy)}</w:num>`);
+  }
+  for (const [reference, from] of num.overrides) {
+    const copy = at(reference), own = at(from);
+    if (!copy || !own) continue;
+    xml = xml.replace(copy, '').replace(new RegExp(`(<w:num [^>]*>)\\s*<w:abstractNumId w:val="${idOf(copy)}"/>[\\s\\S]*?</w:num>`),
+      (_m, open: string) => `${open}<w:abstractNumId w:val="${idOf(own)}"/>${levelOverrides(copy, own)}</w:num>`);
+  }
+  files['word/numbering.xml'] = strToU8(xml);
+  return zipSync(files);
+}
+
+// The abstract a named list style owns in the packed numbering.
+const styleAbstractId = (xml: string, style: string): string | undefined => (xml.match(/<w:abstractNum [\s\S]*?<\/w:abstractNum>/g) ?? [])
+  .find((a) => a.includes(`<w:styleLink w:val="${docxListStyleId(style)}"/>`))?.match(/w:abstractNumId="(\d+)"/)?.[1];
+// A level opening without a label is replaced whole: LibreOffice reads no start of it else.
+const styleStartXml = (abstract: string, { starts }: { starts: [level: number, start: number][] }, copy: string): string =>
+  `<w:abstractNumId w:val="${abstract}"/>${starts.map(([level, start], i) => `<w:lvlOverride w:ilvl="${level}"><w:startOverride w:val="${start}"/>`
+    + `${i < starts.length - 1 ? new RegExp(`<w:lvl w:ilvl="${level}"[\\s\\S]*?</w:lvl>`).exec(copy)?.[0] ?? '' : ''}</w:lvlOverride>`).join('')}`;
+// Where the levels a list opens with start, down through its first items without a label.
+const openStarts = (list: TiptapNode, style: ListStyleDef, depth = 0): [level: number, start: number][] => {
+  const inner = list.content?.[0]?.content?.[0], start = list.attrs?.start;
+  return [[depth, typeof start === 'number' ? start : style.levels[depth]?.startAt ?? 1], ...(inner && isLabelless(list.content![0]) ? openStarts(inner, style, depth + 1) : [])];
+};
+
+// The levels of an abstract that differ from the shared one's, as a w:num replaces them.
+function levelOverrides(copy: string, own: string): string {
+  return (copy.match(/<w:lvl w:ilvl="\d"[\s\S]*?<\/w:lvl>/g) ?? []).filter((lvl) => !own.includes(lvl))
+    .map((lvl) => `<w:lvlOverride w:ilvl="${/\d/.exec(lvl)![0]}">${lvl}</w:lvlOverride>`).join('');
+}
+
 // ---- lists -----------------------------------------------------------------
 function listToParagraphs(
   node: TiptapNode, depth: number, reference: string, extraIndentCm: number,
@@ -5023,20 +5196,23 @@ function listEntryToDocx(node: TiptapNode, num: Numbering, out: (Paragraph | Tab
   const style = listStyleOf(node);
   const start = typeof node.attrs?.start === 'number' ? node.attrs.start : null;
   const items = labelledItems(node);
-  const last = num.lastOrdered;
+  const before = num.cellBefore.get(node);
+  const last = (before && num.cellEnds.get(before)) ?? num.lastOrdered;
   if (last && node.attrs?.continueNumbering === true && start === last.end + 1 && num.startsElsewhere(last.reference, node, style)) {
     for (const part of splitOpening(withStarts(node, last.counts))) listEntryToDocx(part, num, out);
     return;
   }
   const continued = node.type === 'orderedList' && node.attrs?.continueNumbering === true
     && last && start === last.end + 1 ? last : null;
-  const shared = continued ? null : style && !listStyleOverridden(node) && !(node.content ?? []).some(subtreeHasStart)
-    ? num.refForStyle(style, start, items) : null;
-  const target = continued ?? (style && shared ? shared : { reference: num.newReference(), instance: 0 });
+  const shared = continued ? null : style && !listStyleOverridden(node)
+    ? isLabelless(node.content?.[0]) ? { reference: num.styleStartRef(style, openStarts(node, style)), instance: 0 }
+      : num.refForStyle(style, start, items) : null;
+  const target = continued ?? shared ?? { reference: num.newReference(), instance: 0 };
   listToParagraphs(node, 0, target.reference, 0, num, out, ROOT_ORDERED_CYCLE, style, target.instance);
   if (node.type === 'orderedList') {
     num.lastOrdered = { reference: target.reference, instance: target.instance, end: (start ?? style?.levels[0]?.startAt ?? 1) + items - 1,
       counts: listCounts(node, style, continued ? continued.counts : []) };
+    num.cellEnds.set(node, num.lastOrdered);
   }
 }
 
@@ -5139,7 +5315,7 @@ function cellBlocksToDocx(content: TiptapNode[] = [], force: TextProps, num: Num
     if (child.type === 'bulletList' || child.type === 'orderedList') {
       for (const part of splitOpening(child)) listEntryToDocx(part, num, out);
     } else if (child.type === 'table') {
-      out.push(tableToDocx(child, contentWidthCm, num));
+      out.push(tableToDocx(child, contentWidthCm, num, undefined, true));
     } else if (child.type === 'paragraph' || child.type === 'heading') {
       out.push(...paragraphsToDocx(emitFloatingTables(child, contentWidthCm, num, out), { force, inCell: true }));
     }
@@ -5151,9 +5327,10 @@ function cellBlocksToDocx(content: TiptapNode[] = [], force: TextProps, num: Num
   return out;
 }
 
-function tableToDocx(node: TiptapNode, contentWidthCm: number, num: Numbering, frame?: { box: TiptapNode; outerCm: number }): Table {
+function tableToDocx(node: TiptapNode, contentWidthCm: number, num: Numbering, frame?: { box: TiptapNode; outerCm: number }, nested = false): Table {
   const float = frame && tableFloatOptions(frame.box);
   const rtl = isRtl(node.attrs);
+  cellListsBefore(node, num.cellBefore);
   const rows = (node.content ?? []).filter((r) => r.type === 'tableRow');
   // LibreOffice's reject takes the whole table for a column some row has no cell of (probed).
   const mergedColumn = rows.some((row) => !row.attrs?.revMark && !row.content?.some((c) => c.attrs?.revMark));
@@ -5243,6 +5420,12 @@ function tableToDocx(node: TiptapNode, contentWidthCm: number, num: Numbering, f
     });
   });
 
+  // In a cell or a box a floating table has no frame here: it keeps the place it was read with,
+  // beside which the file's own w:tblInd and w:jc stand, not what the editor shows for the place.
+  const tableRaw = currentTableRaw('table', node.attrs?.docxRaw, tableRawKeys(node, frame?.box.attrs))
+    .filter((e) => e.n !== 'tblpPr' || float || nested);
+  const placed = !float && !rtl && tableRaw.some((e) => e.n === 'tblpPr');
+
   // Word mirrors a table by w:bidiVisual alone, LibreOffice also by the section and the
   // table around it, so a table running against either says so too. Cell sides need no
   // swap: w:left is the leading side there, as a cell's left faces the column before it.
@@ -5267,8 +5450,8 @@ function tableToDocx(node: TiptapNode, contentWidthCm: number, num: Numbering, f
     // The table's own leading edge (the right one of a right-to-left table), negative
     // where it hangs into the page margin; below compatibilityMode 15 w:tblInd is to the
     // cell's text, so the left cell margin goes on top, as the import takes it off.
-    indent: (rtl ? mr : ml) ? { size: cmToTwip((rtl ? mr : ml) + (exportTblIndToText ? pad[3] : 0)), type: WidthType.DXA } : undefined,
-    ...(node.attrs?.align === 'center' ? { alignment: AlignmentType.CENTER }
+    indent: !placed && (rtl ? mr : ml) ? { size: cmToTwip((rtl ? mr : ml) + (exportTblIndToText ? pad[3] : 0)), type: WidthType.DXA } : undefined,
+    ...(placed ? {} : node.attrs?.align === 'center' ? { alignment: AlignmentType.CENTER }
       : node.attrs?.align === 'right' ? { alignment: AlignmentType.RIGHT } : {}),
     layout: autofit ? TableLayoutType.AUTOFIT : TableLayoutType.FIXED,
     margins: { marginUnitType: WidthType.DXA, top: cmToTwip(pad[0]), right: cmToTwip(pad[1]), bottom: cmToTwip(pad[2]), left: cmToTwip(pad[3]) },
@@ -5279,12 +5462,12 @@ function tableToDocx(node: TiptapNode, contentWidthCm: number, num: Numbering, f
   });
   // Now that the library has set the merged cells into the rows by their columns.
   rows.forEach((row, i) => writeRowRaw(tableRows[i], row, node.attrs));
-  for (const e of currentTableRaw('table', node.attrs?.docxRaw, tableRawKeys(node, frame?.box.attrs))) {
+  for (const e of tableRaw) {
     // A share of the text width, for as long as it is the width the table has (a frame's is in pixels).
     const share = e.n === 'tblW' ? shareOf(e.a!.w) * cmToTwip(frame?.outerCm ?? contentWidthCm) : totalTwip;
     if (Math.abs(share - totalTwip) > 2 * gridCols + (frame ? 10 : 2)) continue;
-    if (e.n === 'tblpPr' && !float) continue;
-    placeProperty(rootOf(rootOf(table)[0]), e.n === 'tblpPr' ? { ...e, a: { ...e.a, ...changedGaps(e.a ?? {}, float!) } } : e, TBLPR_ORDER);
+    if (!placed && (e.n === 'tblInd' || (e.n === 'jc' && !/^(left|start)$/.test(e.a!.val)))) continue;
+    placeProperty(rootOf(rootOf(table)[0]), e.n === 'tblpPr' && float ? { ...e, a: { ...e.a, ...changedGaps(e.a ?? {}, float) } } : e, TBLPR_ORDER);
   }
   // A style of the opened file: the last step settles what the cells still say themselves.
   const carriedId = styleName && exportCarriedStyles.get(styleName);
@@ -5572,7 +5755,9 @@ function blocksToDocx(content: TiptapNode[], num: Numbering, contentWidthCm: num
       // The break rides whichever paragraph the index opens with — its title, else the
       // field's own first row, which is where Word keeps it.
       const brk = node.attrs?.breakBefore === 'page';
-      if (tocTitle) out.push(new Paragraph({ children: [new TextRun({ text: tocTitle, bold: true, size: 32 })], spacing: { after: cmToTwip(0.3) }, ...(brk ? { pageBreakBefore: true } : {}) }));
+      const titleStyle = typeof node.attrs?.titleStyle === 'string' && node.attrs.titleStyle;
+      if (tocTitle && titleStyle) out.push(new Paragraph({ style: docxStyleId(titleStyle), children: [new TextRun(tocTitle)], ...(brk ? { pageBreakBefore: true } : {}) }));
+      else if (tocTitle) out.push(new Paragraph({ children: [new TextRun({ text: tocTitle, bold: true, size: 32 })], spacing: { after: cmToTwip(0.3) }, ...(brk ? { pageBreakBefore: true } : {}) }));
       out.push(...indexFieldParagraphs(node, kind, maxLevel, contentWidthCm, brk && !tocTitle));
       if (node.attrs?.docxSdt) for (const p of out.slice(before)) rootOf(p).push(...runsFromXml(heldMarker(node.attrs.docxSdt)));
     }
@@ -5875,6 +6060,8 @@ function paragraphStyleOf(style: Style, sheet: StyleSheet): IParagraphStyleOptio
   // A heading keeps with the next block unless its style says otherwise (pageBreaks.ts).
   // A false flag and widow control go in post-pack (styleFlowXml).
   if (style.outlineLevel ? resolveStyle(sheet, style.name).para.keepNext !== false : p.keepNext) paragraph.keepNext = true;
+  // A style based on a heading without being one says so, as TOC Heading does.
+  if (!style.outlineLevel && underHeading(style, sheet)) paragraph.outlineLevel = 9;
   if (p.keepLines) paragraph.keepLines = true;
   if (p.pageBreakBefore) paragraph.pageBreakBefore = true;
   const tabs = docxTabStops(p.tabStops, style.parent ? resolveStyle(sheet, style.parent).para.tabStops : undefined);
@@ -5987,6 +6174,15 @@ function numberingStyleXml(name: string): string {
 // Styles the library writes for its own TOC, citations, captions and line numbers. Unused,
 // they would restyle LibreOffice's Contents and Caption styles and read back as TOC levels.
 const FACTORY_EXTRAS = /<w:style w:type="(?:paragraph|character)" w:styleId="(TOC[1-9]|Bibliography|Caption|LineNumber)">.*?<\/w:style>/g;
+
+function underHeading(style: Style, sheet: StyleSheet): boolean {
+  const seen = new Set<string>();
+  for (let up = style.parent; up && !seen.has(up); up = sheet.paragraph[up]?.parent) {
+    seen.add(up);
+    if (sheet.paragraph[up]?.outlineLevel) return true;
+  }
+  return false;
+}
 
 // The text-flow flags of a paragraph style the package cannot write (an off keep, widow
 // control) and its paragraph frame, in CT_PPrBase's order; the keeps already there go first.
@@ -6143,7 +6339,10 @@ export async function buildDocx(
   docxCompat: readonly string[] = [],
   docxProtection: string | null = null,
   restriction: EditRestriction | null = null,
+  // false: the document keeps its side rules inside the indent, as ODF does.
+  rulesOutside = true,
 ): Promise<Uint8Array> {
+  if (!rulesOutside) [[docJson, hf], styles] = moveRuledIndents([docJson, hf], styles, rtl);
   docLangTag = localeTag(language ? language.language : 'en');
   // Before the walk: every picture the file can hold has to be a raster by then, and
   // rasterizing is async where the emitters that place them are not.
@@ -6190,6 +6389,8 @@ export async function buildDocx(
   docNoteBookmarks = new Map();
   docTextBoxes = [];
   docCharts = [];
+  docLinkDetails = [];
+  docOle = [];
   docKept = [];
   docRaw = [];
   docRawParts = new Map();
@@ -6415,9 +6616,17 @@ export async function buildDocx(
   // A box's tables go after the body's last block, for applyTextBoxesDocx to move.
   const marker = (text: string) => new Paragraph({ children: [new TextRun({ text })] });
   docBoxTables.forEach(({ node, widthCm }, i) => groups[groups.length - 1]?.children.push(
-    marker(`${TBT}S${i}${TBT}`), tableToDocx(node, widthCm, num), marker(`${TBT}E${i}${TBT}`)));
+    marker(`${TBT}S${i}${TBT}`), tableToDocx(node, widthCm, num, undefined, true), marker(`${TBT}E${i}${TBT}`)));
   const withZones: TiptapNode = { ...docJson, content: [...(docJson.content ?? []),
     ...hfSets.flatMap((set) => HF_ZONE_KEYS.flatMap((k) => (set[k]?.content ?? []) as TiptapNode[]))] };
+  // The styles the lists of a box use, whose text is written after the package.
+  const boxStyles = (n: unknown): void => {
+    if (!n || typeof n !== 'object') return;
+    const list = n as TiptapNode, style = /List$/.test(String(list.type)) && !listStyleOverridden(list) ? listStyleOf(list) : null;
+    if (style) num.addStyle(style);
+    Object.values(n).forEach(boxStyles);
+  };
+  docTextBoxes.forEach((box) => boxStyles(box));
   num.addUnusedStyles(Object.values(styles.list ?? {}));
   const docStyles = buildStyles(styles, language);
   const doc = new Document({
@@ -6509,9 +6718,9 @@ export async function buildDocx(
     Object.values(styles.paragraph)
       .filter((st) => st.para.keepNext === false || st.para.keepLines === false || st.para.widowControl != null || st.para.pageBreakBefore === false || !!framePrPayload(st.para.framePr))
       .map((st) => [docxStyleId(st.name), styleFlowXml(st, styles)])));
-  const linked = applyCarriedLevelsDocx(applyOutlineNumberingDocx(applyListStylesDocx(styled, num.styleLinks()), outlineIndex), num);
-  const formulas = applyPictureBulletsDocx(applyFormulasDocx(applyTextBoxesDocx(linked, docTextBoxes), docFormulas));
-  const packed = applyRawPartsDocx(applyKeptPicturesDocx(applyChartsDocx(docPictureMarks ? applyPictureMarksDocx(formulas) : formulas, docCharts), docKept), docRawParts);
+  const linked = applyListRestartsDocx(applyCarriedLevelsDocx(applyOutlineNumberingDocx(applyListStylesDocx(styled, num.styleLinks()), outlineIndex), num), num);
+  const formulas = applyPictureBulletsDocx(applyFormulasDocx(applyTextBoxesDocx(applyLinkDetailsDocx(linked, docLinkDetails), docTextBoxes), docFormulas));
+  const packed = applyObjectsDocx(applyRawPartsDocx(applyKeptPicturesDocx(applyChartsDocx(docPictureMarks ? applyPictureMarksDocx(formulas) : formulas, docCharts), docKept), docRawParts));
   const cited = applyBibliographyDocx(applyContentControlsDocx(applyPlaceholdersDocx(applyRubyDocx(packed, docRubies), docPlaceholders), docControls), docSources, docCitationStyle(docJson), docCiteBrackets(docJson));
   // The note configuration goes out whether or not a note exists yet, as Word keeps its
   // own in settings.xml — a document numbering its first footnote from 3 must still say so.

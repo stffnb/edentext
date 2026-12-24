@@ -67,7 +67,7 @@ describe('reading RTF', () => {
     expect([p3.textContent, p3.attrs.breakBefore]).toEqual(['e', 'page']);
     expect([p4.textContent, p4.attrs.breakBefore]).toEqual(['f', 'page']);
     const ruled = read('\\pard\\brdrt\\brdrdb\\brdrw10\\brdrcf1\\brsp80\\brdrb\\brdrs\\brdrw20 g\\par\\pard\\box\\brdrdash\\brdrw15 h\\par').doc;
-    expect(ruled.child(0).attrs).toMatchObject({ borderTop: '1.5pt double #FF0000', borderBottom: '1pt solid #000000', borderLeft: null, borderPadding: 4 });
+    expect(ruled.child(0).attrs).toMatchObject({ borderTop: '1.5pt double #FF0000', borderBottom: '1pt solid #000000', borderLeft: null, borderPadding: '4 4 0 4' });
     expect(ruled.child(1).attrs).toMatchObject({ borderTop: '0.75pt dashed #000000', borderRight: '0.75pt dashed #000000', borderPadding: null });
   });
 

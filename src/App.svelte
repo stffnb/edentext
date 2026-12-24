@@ -57,7 +57,7 @@
   import { fitMargins } from './lib/storage/pageMargins';
   import { applyTabIntervalVar } from './lib/storage/tabInterval';
   import { pageDimsCm } from './lib/storage/pageFormat';
-  import { layout, layoutValues, setLayout, resetLayout, adoptLayout, firstSectionOwn, documentLook, persistLayout } from './lib/storage/pageLayout.svelte';
+  import { layout, switchLines, layoutValues, setLayout, resetLayout, adoptLayout, firstSectionOwn, documentLook, persistLayout } from './lib/storage/pageLayout.svelte';
   import { defaultPageRtl } from './lib/storage/writingMode';
   import { dropOwn } from './lib/storage/sectionLook';
   import { withDocumentMarks } from './lib/storage/pageMarks';
@@ -609,7 +609,7 @@
       if (numberFormat) layout.pageNumbering = { ...layout.pageNumbering, format: numberFormat };
       if (lineNumbers != null) {
         layout.lineNumbering = { ...layout.lineNumbering, on: lineNumbers };
-        extraHfSections = dropOwn(extraHfSections, 'lineNumbering');
+        extraHfSections = switchLines(extraHfSections, { on: lineNumbers });
       }
       if (hyphenation != null) layout.hyphenate = hyphenation;
       if (fold != null) layout.foldMarks = fold;
@@ -1651,7 +1651,7 @@
       await painted();
       const textFormat = textFormatOf(unsupportedType(bytes, name.toLowerCase()));
       const { result } = textFormat
-        ? { result: { content: (await import('./lib/import/textFormats')).textFileContent(bytes, textFormat, editor.schema), props: { author: '' } } }
+        ? { result: { content: (await import('./lib/import/textFormats')).textFileContent(bytes, textFormat, editor.schema, styleSheet().outline), props: { author: '' } } }
         : await importBytes(bytes, name.toLowerCase());
       const { recordDifferences, recordZoneDifferences } = await import('./lib/editor/compare');
       const other = settledDoc(editor.schema.nodeFromJSON(repairContent(result.content, editor.schema).content), true);
@@ -2004,7 +2004,7 @@
     return exportLanguageOf(documentLanguage, documentLanguageOther, documentLanguageTag);
   }
   function exportArgs(fonts = embeddedFonts()) {
-    return [layout.pageMargins, layout.pageOrientation, hfOpts(), exportLanguage(), layout.pageFormat, styleSheet(), layout.tabIntervalCm, layout.spacingModel, layout.pageRtl, noteSettings(), docProps, layout.hyphenate, layout.pageNumbering, layout.pageDecor, layout.lineNumbering, recordChanges(), foldMarksOn, layout.spacingAtPageStart, fonts, layout.lineGrid, layout.balanceSpaces, recordLock(), layout.justifyShrink, layout.justifyBeforeBreak, layout.docxCompat, layout.docxProtection, editRestriction()] as const;
+    return [layout.pageMargins, layout.pageOrientation, hfOpts(), exportLanguage(), layout.pageFormat, styleSheet(), layout.tabIntervalCm, layout.spacingModel, layout.pageRtl, noteSettings(), docProps, layout.hyphenate, layout.pageNumbering, layout.pageDecor, layout.lineNumbering, recordChanges(), foldMarksOn, layout.spacingAtPageStart, fonts, layout.lineGrid, layout.balanceSpaces, recordLock(), layout.justifyShrink, layout.justifyBeforeBreak, layout.docxCompat, layout.docxProtection, editRestriction(), layout.rulesOutside] as const;
   }
 
   // In a session the document names its pictures by key; a file gets the pictures, never a
@@ -2196,7 +2196,7 @@
     const losses = formatLosses(json as never, format, styleSheet());
     if (!losses.length) return;
     lossNoticed = true;
-    const text = { textEffects: t().ribbon.textEffects.odtLoss, charts: t().dialogs.chartsSavedAsPictures, smartArt: t().dialogs.smartArtAsShapes, fontFeatures: t().characterDialog.featDocxLoss, hiddenParagraphs: t().userFields.hiddenParagraphLoss };
+    const text = { textEffects: t().ribbon.textEffects.odtLoss, charts: t().dialogs.chartsSavedAsPictures, objects: t().dialogs.objectsSavedAsPictures, smartArt: t().dialogs.smartArtAsShapes, fontFeatures: t().characterDialog.featDocxLoss, hiddenParagraphs: t().userFields.hiddenParagraphLoss };
     lossNotice = [...(macrosLeft ? [t().macros.leftOut] : []), ...losses.map((k) => text[k])].join(' ');
   }
 
@@ -2270,7 +2270,7 @@
     }
     const lower = name.toLowerCase();
     const textFormat = textFormatOf(unsupportedType(bytes, lower));
-    if (textFormat) return { content: (await import('./lib/import/textFormats')).textFileContent(bytes, textFormat, editor.schema) as unknown as TiptapNode, styles: null };
+    if (textFormat) return { content: (await import('./lib/import/textFormats')).textFileContent(bytes, textFormat, editor.schema, styleSheet().outline) as unknown as TiptapNode, styles: null };
     const { result } = await importBytes(bytes, lower);
     return { content: result.content as TiptapNode, styles: result.styles };
   }
@@ -2412,7 +2412,7 @@
         const [body, hf] = await pngPictures([doc.toJSON(), $state.snapshot(hfOpts())]);
         const formulas = await mathPictures([body, hf]);
         bytes = new TextEncoder().encode(rtfDocument(editor.schema.nodeFromJSON(body), {
-          widthCm: dims.w, heightCm: dims.h, margins: layout.pageMargins, hf: hf as ReturnType<typeof hfOpts>, pageNumbering: layout.pageNumbering, rtl: layout.pageRtl, spacingModel: layout.spacingModel, notes: $state.snapshot(noteSettings()), mathPictures: formulas,
+          widthCm: dims.w, heightCm: dims.h, margins: layout.pageMargins, hf: hf as ReturnType<typeof hfOpts>, pageNumbering: layout.pageNumbering, rtl: layout.pageRtl, spacingModel: layout.spacingModel, rulesOutside: layout.rulesOutside, notes: $state.snapshot(noteSettings()), mathPictures: formulas,
         }, { title, author: docProps.author, subject: docProps.subject, keywords: docProps.keywords, description: docProps.description }, $state.snapshot(styleSheet())));
       } else if (kind === 'epub') {
         const [{ epubPackage }, { pageLook }] = await Promise.all([import('./lib/export/epub'), import('./lib/export/textExport')]);
@@ -2911,6 +2911,7 @@
         printMarkup: printMarkup(),
         markupAttrs: markupAttrs(view),
         spacingModel: layout.spacingModel,
+        rulesOutside: layout.rulesOutside,
         bookmarks,
         info: pdfInfo(),
       }));
@@ -3580,6 +3581,7 @@
     balanceSpaces={layout.balanceSpaces}
     justifyShrink={layout.justifyShrink}
     justifyBeforeBreak={layout.justifyBeforeBreak}
+    rulesOutside={layout.rulesOutside}
     foldMarks={foldMarksOn}
     commentAuthor={authorName()}
     bind:extraHfSections

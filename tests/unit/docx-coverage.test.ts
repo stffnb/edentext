@@ -65,7 +65,7 @@ const TABLE: Record<string, Row> = {
   tblPr: {
     equivalent: 'tblBorders/top@themeColor,themeTint,themeShade tblBorders/start@themeColor,themeTint,themeShade tblBorders/left@themeColor,themeTint,themeShade tblBorders/bottom@themeColor,themeTint,themeShade tblBorders/end@themeColor,themeTint,themeShade tblBorders/right@themeColor,themeTint,themeShade tblBorders/insideH@themeColor,themeTint,themeShade tblBorders/insideV@themeColor,themeTint,themeShade tblBorders/top@color,sz,space tblBorders/start@val,color,sz,space tblBorders/end@val,color,sz,space tblBorders/insideH@color,sz,space ' +
       'tblCellMar/start@w,type tblCellMar/end@w,type tblInd@type', // a kind other than dxa counts as none
-    silent: 'tblStyle@,val tblStyleRowBandSize@,val tblStyleColBandSize@,val tblLook@firstRow,lastRow,firstColumn,lastColumn,noHBand,noVBand,val ' +
+    silent: 'tblStyle@,val tblLook@firstRow,lastRow,firstColumn,lastColumn,noHBand,noVBand,val ' +
       'tblPrChange@,author,date',
     rare: 'tblCellMar/top@type',
     untested: 'tblPrChange/tblPr',
@@ -154,16 +154,16 @@ const TABLE: Record<string, Row> = {
   p: {
     equivalent: 'customXml@,element moveFrom@,author,date moveTo@,author,date m:oMathPara m:oMath fldSimple@fldLock',
     visible: 'subDoc@,r:id',
-    silent: 'customXml@uri customXml/customXmlPr customXml/customXmlPr/placeholder@,val customXml/customXmlPr/attr@uri,name,val permStart@edGrp,ed ' +
-      'hyperlink@,tgtFrame,tooltip,docLocation',
+    silent: 'customXml@uri customXml/customXmlPr customXml/customXmlPr/placeholder@,val customXml/customXmlPr/attr@uri,name,val permStart@edGrp,ed',
     rare: 'ins del',
     meaningless: 'smartTag@,uri,element smartTag/smartTagPr smartTag/smartTagPr/attr@uri,name,val sdt/sdtEndPr sdt/sdtEndPr/rPr proofErr@,type ' +
-      'permStart@id,displacedByCustomXml,colFirst,colLast bookmarkStart@id,displacedByCustomXml,colFirst,colLast fldSimple@dirty hyperlink@history',
+      'permStart@id,displacedByCustomXml,colFirst,colLast bookmarkStart@id,displacedByCustomXml,colFirst,colLast fldSimple@dirty hyperlink@history ' +
+      'hyperlink@,tgtFrame,tooltip,docLocation', // of a link to nowhere, as the case has it
     untested: 'sdt/sdtContent',
   },
   r: {
     equivalent: 'br@type noBreakHyphen softHyphen sym@font,char cr',
-    visible: 'br@clear contentPart@,r:id dayShort monthShort yearShort dayLong monthLong yearLong pgNum ptab@,alignment,relativeTo,leader',
+    visible: 'contentPart@,r:id dayShort monthShort yearShort dayLong monthLong yearLong pgNum',
     rare: 'annotationRef ruby',
     meaningless: 'ruby/rubyPr/dirty lastRenderedPageBreak',
     untested: 'ruby/rubyPr ruby/rubyPr/rubyAlign@,val ruby/rubyPr/hps@,val ruby/rubyPr/hpsRaise@,val ruby/rubyPr/hpsBaseText@,val ruby/rubyPr/lid@,val ruby/rt ' +
@@ -244,8 +244,8 @@ const TABLE: Record<string, Row> = {
     meaningless: 'comment@id,date,initials',
   },
   extras: {
-    equivalent: 'range/moveFrom vml/rect vml/picture part/customXml',
-    visible: 'ole/object part/theme',
+    equivalent: 'range/moveFrom vml/rect vml/picture ole/object part/customXml',
+    visible: 'part/theme',
     silent: 'range/perm w15/collapsed part/glossary part/printerSettings part/appProperties',
     meaningless: 'part/webSettings w14/paraId part/people',
   },

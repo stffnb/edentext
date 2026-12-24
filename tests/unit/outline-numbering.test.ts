@@ -7,9 +7,10 @@ import { importDocx } from '../../src/lib/import/docx';
 import { buildOdt } from '../../src/lib/export/odt';
 import { buildDocx } from '../../src/lib/export/docx';
 import { builtinStyleSheet, styleCss } from '../../src/lib/styles/styleSheet';
-import { chapterOutline, decimalOutline, romanOutline, outlineCss, outlineLabel, type OutlineNumbering } from '../../src/lib/styles/outlineNumbering';
+import { withLevelCentred } from '../../src/lib/utils/docxLevel';
+import { chapterOutline, decimalOutline, labelAlignOf, romanOutline, outlineCss, outlineLabel, type OutlineNumbering } from '../../src/lib/styles/outlineNumbering';
 import { formatOrdinal } from '../../src/lib/utils/orderedListTypes';
-import { Editor } from '@tiptap/core';
+import { Editor, getSchema } from '@tiptap/core';
 import { extensions } from '../../src/lib/editor/extensions';
 import { headingNumbers, outline as outlineOf } from '../../src/lib/editor/extensions/outline';
 
@@ -164,6 +165,17 @@ describe('chapter numbering', () => {
     expect(strFromU8(unzipSync(odt)['settings.xml'])).toContain('"UseOldNumbering" config:type="boolean">false<');
   });
 
+  it('counts the headings in text boxes by themselves, through all boxes, as LibreOffice does', () => {
+    const h = (level: number) => ({ type: 'heading', attrs: { level }, content: [{ type: 'text', text: 'x' }] });
+    const box = (...content: object[]) => ({ type: 'paragraph', content: [{ type: 'textBox', attrs: { width: 200, height: 80 }, content }] });
+    const doc = getSchema(extensions).nodeFromJSON({ type: 'doc', content: [h(1), box(h(1), h(2)), h(1), box(h(2), h(1)), h(2), h(1)] });
+    expect([...headingNumbers(doc, decimalOutline()).values()].map((n) => n.label.trim())).toEqual(['1', '1', '1.1', '2', '1.2', '2', '2.1', '3']);
+    // A list around the box says nothing about its headings, one inside it gives its own label.
+    const item = (content: object) => ({ type: 'bulletList', content: [{ type: 'listItem', content: [content] }] });
+    const listed = getSchema(extensions).nodeFromJSON({ type: 'doc', content: [item(box(h(1))), box(item(h(1)), h(1))] });
+    expect([...headingNumbers(listed, decimalOutline()).values()].map((n) => n.label.trim())).toEqual(['1', '2']);
+  });
+
   it('draws the label with counters that reset down the levels', () => {
     const css = outlineCss(outline);
     expect(css).toContain('counter-increment: edt-outline-1');
@@ -171,7 +183,7 @@ describe('chapter numbering', () => {
     expect(css).toContain('counter-set: edt-outline-2 0 edt-outline-3 1');
     expect(css).toMatch(/h2[^{\n]*::before \{\n {2}content: counter\(edt-outline-1, decimal\) "\." counter\(edt-outline-2, decimal\) " ";/);
     // A heading in a list item is not part of the chapter count, one in a cell is.
-    expect(css).toContain(':not(:is(li, .frame-node) *)');
+    expect(css).toMatch(/h1:not\(:is\(li, /);
   });
 
   it('reads the label position and the style it is set in', () => {
@@ -192,6 +204,8 @@ describe('chapter numbering', () => {
     // A tab to the level's indent runs to the heading's own hanging indent when it has one.
     expect(css).toMatch(/h1[^{]*::before \{\n[^}]*min-width: calc\(-1 \* var\(--indent-first, -0\.762cm\)\)/);
     expect(css).toMatch(/h1[^{]*::before \{\n[^}]*font-size: 96pt/);
+    // A centred heading does not move its label within that width.
+    expect(css).toMatch(/h1[^{]*::before \{\n[^}]*text-align: start/);
   });
 
   it('carries the label position through both formats', async () => {
@@ -199,6 +213,24 @@ describe('chapter numbering', () => {
     const odt = await buildOdt(headingDoc as never, margins, 'portrait', undefined, null, 'A4', sheet);
     expect(strFromU8(unzipSync(odt)['styles.xml'])).toContain('text:list-tab-stop-position="0.762cm"');
     expect(importOdt(odt).styles?.outline?.[0]).toMatchObject({ indentCm: 0.762, firstIndentCm: -0.762, tabCm: 0.762 });
+    // The look the level holds beside a character style, or without one (a DOCX level's).
+    for (const charStyle of [null, 'Emphasis']) {
+      const outline = [{ ...sheet.outline![0], charStyle, labelText: { fontSizePt: 20, color: '#FF0000' } }];
+      const read = importOdt(await buildOdt(headingDoc as never, margins, 'portrait', undefined, null, 'A4', { ...sheet, outline })).styles!;
+      expect(read.outline![0].labelText).toMatchObject({ fontSizePt: 20, color: '#FF0000' });
+      expect(read.outline![0].charStyle ?? null).toBe(charStyle);
+      expect(Object.keys(read.character).filter((n) => n.startsWith('LMK'))).toEqual([]);
+    }
+
+    // The end of the label that stands at the first line; the label's box takes no room there.
+    for (const [align, own] of [['right', { labelAlign: 'right' as const }], ['center', { docx: withLevelCentred() }]] as const) {
+      const outline = [{ ...sheet.outline![0], ...own }];
+      for (const [build, read] of [[buildOdt, importOdt], [buildDocx, importDocx]] as const) {
+        const level = read(await build(headingDoc as never, margins, 'portrait', undefined, null, 'A4', { ...sheet, outline })).styles!.outline![0];
+        expect(labelAlignOf(level)).toBe(align);
+      }
+      expect(outlineCss(outline)).toMatch(new RegExp(`::before \\{[^}]*justify-content: ${align === 'right' ? 'flex-end' : 'center'};\\n  width: 0;\\n  margin-inline-end: max\\(0cm, calc\\(`));
+    }
 
     const docx = await buildDocx(headingDoc as never, margins, 'portrait', undefined, null, 'A4', sheet);
     const back = importDocx(docx).styles?.outline?.[0];

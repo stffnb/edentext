@@ -7,6 +7,7 @@
 import { chainLevels, chainOf, chainParts, ownChain, type OrderedTypeDef } from '../utils/orderedListTypes';
 import type { TextProps } from './styleSheet';
 import { isSymbolFont } from '../utils/symbolFonts';
+import { levelCentred } from '../utils/docxLevel';
 
 // The list formats, CJK ones included: WPS numbers chapters 一、二、三 by default.
 export type OutlineFormat = Exclude<OrderedTypeDef['numFormat'], ''>;
@@ -35,6 +36,8 @@ export type OutlineLevel = {
   indentCm?: number;
   firstIndentCm?: number;
   tabCm?: number | null;
+  // The label ends where a left one starts (w:lvlJc); a centred one rides in `docx` (labelAlignOf).
+  labelAlign?: 'right';
   // What the DOCX level said that nothing here shows (utils/docxLevel.ts).
   docx?: string;
 };
@@ -93,6 +96,13 @@ export function bulletLabel(sign: string, labelText: TextProps | null): Pick<Out
   return { format: 'none', prefix: sign, displayLevels: 0, labelText: Object.keys(text).length ? text : undefined };
 }
 
+/** Which part of the label stands at the level's first line, where not its start. */
+export const labelAlignOf = (l: OutlineLevel | null | undefined): 'right' | 'center' | null =>
+  l?.labelAlign ?? (levelCentred(l?.docx) ? 'center' : null);
+/** The same as drawn: a centred label whose text follows it without a tab stands as a left one. */
+export const drawnLabelAlign = (l: OutlineLevel | null | undefined): 'right' | 'center' | null =>
+  l?.labelAlign ?? (l?.tabCm != null && l.tabCm > (l.indentCm ?? 0) + (l.firstIndentCm ?? 0) ? labelAlignOf(l) : null);
+
 export function outlineIsEmpty(outline: OutlineNumbering | null | undefined): boolean {
   return !outline?.some(showsLabel);
 }
@@ -132,27 +142,30 @@ export function chainLook(chain: string | null, level: number, above: OutlineNum
     ? { displayLevels: level - from + 1 } : { displayLevels: levels.length, numChain: own };
 }
 
-const COUNTER = (level: number) => `edt-outline-${level}`;
+const COUNTER = (level: number, boxed = false) => `edt-${boxed ? 'box-' : ''}outline-${level}`;
 const quote = (s: string) => `"${s.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
 
-// A heading in a list item (it shows the list's label) or a frame is not part of the
-// chapter count, one in a table cell is. A bullet its style brings stands in a frame too.
-const LOOSE = ':not(:is(li, .frame-node) *)';
-const BOXED = '.frame-node';
+// A heading in a list item (it shows the list's label) is not part of the chapter count, one
+// in a table cell is. The headings in text boxes have a count of their own, as in LibreOffice.
+/** A text box, on the live page and in the vector PDF's. */
+export const TEXT_BOX = ':is(.textbox-node, [data-textbox])';
+const LOOSE = `:not(:is(li, ${TEXT_BOX}) *)`;
+// A list item around the box says nothing about the headings in it.
+const BOXED = `:not(${TEXT_BOX} li *)`;
 
 // The label a heading shows, as the parts of a CSS `content` value. The parent levels a
 // display-levels chain shows are joined by '.', or as the level itself says.
-function labelContent(outline: OutlineNumbering, level: number): string | null {
+function labelContent(outline: OutlineNumbering, level: number, boxed: boolean): string | null {
   const own = outlineLevelAt(outline, level);
   if (!own) return null;
   // No-break spaces: a trailing one hangs at the end of the label's box and would take
   // the gap the file puts between label and title out of the measurement.
   const gap = (s: string) => quote(s.replace(/ /g, '\u00a0'));
   if (own.displayLevels === 0) return gap(own.prefix + own.suffix);
-  const parts = shownLevels(outline, level, own, (l, format) => ({ counter: `counter(${COUNTER(l)}, ${CSS_STYLE[format]})` }))
+  const parts = shownLevels(outline, level, own, (l, format) => ({ counter: `counter(${COUNTER(l, boxed)}, ${CSS_STYLE[format]})` }))
     .map((p) => (typeof p === 'string' ? gap(p) : p.counter));
   if (!parts.length) return null;
-  return [own.prefix ? gap(own.prefix) : '', ...parts, gap(own.suffix || ' ')]
+  return [own.prefix ? gap(own.prefix) : '', ...parts, gap(own.suffix || (drawnLabelAlign(own) && own.tabCm != null ? '' : ' '))]
     .filter(Boolean).join(' ');
 }
 
@@ -168,9 +181,12 @@ export function countHeading(outline: OutlineNumbering, counts: number[], level:
   return opened;
 }
 
+/** The property a heading that skips levels carries them in. */
+export const openedProperty = (boxed: boolean) => `--${boxed ? 'box-' : ''}outline-opened`;
+
 /** The levels `countHeading` opened, as the `counter-set` pairs the page's rule takes in. */
-export function openedCounters(outline: OutlineNumbering, opened: number[]): string {
-  return opened.filter((l) => outline[l - 1] && outline[l - 1].format !== 'none').map((l) => `${COUNTER(l)} ${outline[l - 1].start ?? 1}`).join(' ');
+export function openedCounters(outline: OutlineNumbering, opened: number[], boxed: boolean): string {
+  return opened.filter((l) => outline[l - 1] && outline[l - 1].format !== 'none').map((l) => `${COUNTER(l, boxed)} ${outline[l - 1].start ?? 1}`).join(' ');
 }
 
 // The plain-text label — what the contents entry and the chapter field show, where the
@@ -199,25 +215,26 @@ export function outlineCss(
   if (outlineIsEmpty(outline)) return '';
   const levels = outline!;
   const rules: string[] = [];
-  const resets = levels
-    .map((l, i) => (l.format === 'none' ? '' : `${COUNTER(i + 1)} ${Math.max(0, (l.start ?? 1) - 1)}`))
+  const resets = [false, true].flatMap((boxed) => levels
+    .map((l, i) => (l.format === 'none' ? '' : `${COUNTER(i + 1, boxed)} ${Math.max(0, (l.start ?? 1) - 1)}`)))
     .filter(Boolean).join(' ');
   if (resets) rules.push(`.paper .tiptap {\n  counter-reset: ${resets};\n}`);
   for (let level = 1; level <= Math.min(MAX_OUTLINE_LEVELS, levels.length); level++) {
     const own = levels[level - 1];
     if (!own || !showsLabel(own)) continue;
-    const head = `.paper .tiptap h${level}${LOOSE}`;
-    const deeper = levels
-      .map((l, i) => (i + 1 > level && l.format !== 'none' ? `${COUNTER(i + 1)} ${Math.max(0, (l.start ?? 1) - 1)}` : ''))
-      .filter(Boolean).join(' ');
-    // counter-set, not -reset: a reset on a later sibling opens a counter of its own that
-    // the headings after it do not increment (probed in Chromium), a set rewinds theirs.
-    const count = own.format === 'none' ? [] : [`counter-increment: ${COUNTER(level)}`];
-    // Before them the levels a heading skips (outline.ts puts the property on it).
-    if (level > 1 && own.format !== 'none') count.push(`counter-set: var(--outline-opened${deeper ? ',' : ', none'}) ${deeper}`.trimEnd());
-    else if (deeper) count.push(`counter-set: ${deeper}`);
-    if (count.length) rules.push(`${head} {\n  ${count.join(';\n  ')};\n}`);
-    const drawn = isBulletLabel(own) ? `.paper .tiptap ${BOXED} h${level}:not(li *)` : '';
+    const head = `.paper .tiptap h${level}${LOOSE}`, drawn = `.paper .tiptap ${TEXT_BOX} h${level}${BOXED}`;
+    for (const boxed of [false, true]) {
+      const deeper = levels
+        .map((l, i) => (i + 1 > level && l.format !== 'none' ? `${COUNTER(i + 1, boxed)} ${Math.max(0, (l.start ?? 1) - 1)}` : ''))
+        .filter(Boolean).join(' ');
+      // counter-set, not -reset: a reset on a later sibling opens a counter of its own that
+      // the headings after it do not increment (probed in Chromium), a set rewinds theirs.
+      const count = own.format === 'none' ? [] : [`counter-increment: ${COUNTER(level, boxed)}`];
+      // Before them the levels a heading skips (outline.ts puts the property on it).
+      if (level > 1 && own.format !== 'none') count.push(`counter-set: var(${openedProperty(boxed)}${deeper ? ',' : ', none'}) ${deeper}`.trimEnd());
+      else if (deeper) count.push(`counter-set: ${deeper}`);
+      if (count.length) rules.push(`${boxed ? drawn : head} {\n  ${count.join(';\n  ')};\n}`);
+    }
     const block: string[] = [];
     // The label hangs out of the paragraph's indent, so a title that wraps lines up
     // under itself — plus the section inset, which .tiptap's padding can't draw.
@@ -225,22 +242,31 @@ export function outlineCss(
     const first = own.firstIndentCm ?? 0;
     if (indent) block.push(`margin-inline-start: calc(var(--sec-inset-start, 0px) + ${cm(indent)} + var(--box-hang, 0px))`, `--ind: ${cm(indent)}`);
     if (first) block.push(`text-indent: ${cm(first)}`, `--indent-first: ${cm(first)}`);
-    if (block.length) rules.push(`${drawn ? `${head}, ${drawn}` : head} {\n  ${block.join(';\n  ')};\n}`);
+    if (block.length) rules.push(`${head}, ${drawn} {\n  ${block.join(';\n  ')};\n}`);
 
-    const content = labelContent(levels, level);
+    const [content, boxContent] = [false, true].map((boxed) => labelContent(levels, level, boxed));
     if (!content) continue;
     // An inline block, so a label set larger than its heading grows the line the way
     // both products grow it; its min width is the tab the label is followed by, which
     // a label wider than the stop simply overruns.
     // text-indent inherits, and an inline block applies it to its own first line: the
     // hanging indent below would shrink the label's box by exactly what it hangs it out.
-    const label = [`content: ${content}`, 'white-space: pre', 'display: inline-block', 'text-indent: 0'];
+    // So does text-align, which would move the label within its room in a centred line.
+    const label = [`content: ${content}`, 'white-space: pre', 'display: inline-block', 'text-indent: 0', 'text-align: start'];
     // A tab running to the level's indent runs to the paragraph's own instead, so the
     // label fills whatever first line hangs out of it, a heading's direct one included.
     if (own.tabCm != null && own.tabCm === indent) label.push(`min-width: calc(-1 * var(--indent-first, ${cm(first)}))`);
     else if ((own.tabCm ?? 0) - (indent + first) > 0) label.push(`min-width: ${cm(own.tabCm! - indent - first)}`);
+    // Aligned, the label is a box of no width it runs out of, the way to the tab a margin.
+    const align = drawnLabelAlign(own);
+    if (align) {
+      const way = label.findIndex((d) => d.startsWith('min-width: '));
+      const gap = way < 0 ? null : label.splice(way, 1)[0].slice('min-width: '.length);
+      label.push('display: inline-flex', `justify-content: ${align === 'right' ? 'flex-end' : 'center'}`, 'width: 0', ...(gap ? [`margin-inline-end: max(0cm, ${gap})`] : []));
+    }
     label.push(...labelDecls(own.labelText ?? {}));
-    rules.push(`${drawn ? `${head}::before, ${drawn}` : head}::before {\n  ${label.join(';\n  ')};\n}`);
+    rules.push(`${head}::before, ${drawn}::before {\n  ${label.join(';\n  ')};\n}`);
+    if (boxContent !== content) rules.push(`${drawn}::before {\n  content: ${boxContent};\n}`);
   }
   return rules.join('\n\n');
 }

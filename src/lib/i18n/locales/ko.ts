@@ -2539,6 +2539,7 @@ const ko: Messages = {
     saveDocument: '문서 저장',
     couldNotSave: '이 파일을 저장할 수 없습니다.',
     chartsSavedAsPictures: '이 형식에서는 차트가 그림으로 저장됩니다. 차트는 원래 형식으로 저장할 때만 차트로 유지됩니다.',
+    objectsSavedAsPictures: '일부 포함된 개체(예: 스프레드시트)는 그림으로만 저장됩니다. 이 형식에 담을 수 없거나 그림이 변경되었기 때문입니다.',
     smartArtAsShapes: '이 형식에서는 SmartArt 그래픽이 일반 도형으로 저장됩니다. SmartArt로 남는 것은 DOCX뿐입니다.',
     fileChangedElsewhere: (name: string) => `"${name}" 파일이 마지막으로 열거나 저장한 후 EdenText 밖에서 변경되었습니다. 그래도 덮어쓰시겠습니까? 덮어쓰지 않으면 문서가 새 이름으로 저장됩니다.`,
     scriptBlocked: '앱의 일부를 불러올 수 없습니다. 스크립트 차단 기능(uBlock Origin, NoScript, 엄격한 개인 정보 보호 모드)이 차단하고 있습니다. 이 사이트를 허용한 후 다시 시도하십시오.',

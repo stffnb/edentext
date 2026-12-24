@@ -69,12 +69,12 @@ describe('a paragraph style’s rule line', () => {
     const hang = '<w:ind w:left="1134" w:hanging="567"/>';
     const sheet = importDocx(zipSync({ 'word/document.xml': strToU8(doc), 'word/styles.xml': strToU8(styles(rule + hang)) })).styles;
     const css = styleCss(sheet).split('\n\n').find((r) => r.includes('[data-style="Title"]'))!;
-    expect(css).toContain('--box-hang: min(0px, var(--indent-first, 0px))');
+    expect(css).toContain('--box-hang: calc(min(0px, var(--indent-first, 0px)) - var(--box-out, 0px))');
     expect(css).toContain('margin-inline-start: calc(var(--sec-inset-start, 0px) + var(--ind, 0px) + var(--box-hang, 0px))');
     // A unitless 0 in that calc() would void the whole padding shorthand, the rule's gap with it.
     expect(css).toContain('--pad-left: 0px');
     expect(css).toContain('padding-bottom: 4pt');
-    expect(css).toContain('padding-inline: calc(var(--pad-start, 0px) - var(--box-hang, 0px)) var(--pad-end, 0px)');
+    expect(css).toContain('padding-inline: calc(var(--pad-start, 0px) - var(--box-hang, 0px) - var(--box-out, 0px)) var(--pad-end, 0px)');
   });
 
   // allBlack paints the sheet dark: a rule in plain black is an automatic line, drawn in the

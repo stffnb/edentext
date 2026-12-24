@@ -9,7 +9,7 @@ import en from '../i18n/locales/en';
 import { readDocxSect } from '../storage/docxSection';
 import { DOCX_CARRIED_ATTRS, DOCX_CARRIED_SETTINGS, DOCX_COMPAT_MODELLED, WORD_COMPAT_URI, carriedFontsXml, carriedSettingsXml, compatModeEntry, orderedCompat } from '../storage/docxCompat';
 import { DocxStyles, fixedLabel, parseRunProps, mergeRunProps, runFill, readNumPr, readSpacing, readTabStops, applyTabs, toggle as onOff, wordFmtChar, wVal, W, R, WP, A, B, WPS, WPG, MC, VML, O, W10, PKG_REL, IMPORT_NS, type RunProps, type ParaSpacing } from './docxStyles';
-import { cellBorderSide, cellMarginsCm, cellOwnMargins, cellVAlign, condAreasFor, condFill, docxBorderAttr, docxBorderLine, docxLookFlags, hexColor, shadingFill, vMergeRows, type CellSide, type CondArea, type GridBox } from './docxTableAreas';
+import { cellBorderSide, cellMarginsCm, cellOwnMargins, cellVAlign, condAreasFor, condFill, docxBorderAttr, docxBorderLine, docxLookFlags, footAreas, hexColor, shadingFill, vMergeRows, type CellSide, type CondArea, type GridBox } from './docxTableAreas';
 import { ASIAN_SCRIPT_RE, COMPLEX_SCRIPT_RE, dominantScript } from '../utils/script';
 import { AUTO_COLOR } from '../utils/color';
 import { W14 } from '../utils/w14Effects';
@@ -21,6 +21,9 @@ import { normalizeColor, countSubListsOn, labelledItems } from '../export/odt';
 import { HEADING_STYLE_OVERRIDES, MAX_HEADING_LEVEL } from '../styles/headings';
 import { PLACEHOLDER_SDT_TAG, collapsesInCell } from '../export/docx';
 import { carriedXml } from '../utils/docxCarry';
+import { alignmentTabs } from '../utils/docxPtab';
+import { BREAK_CLEAR } from '../editor/extensions/hardBreak';
+import { addLinkDetails } from '../utils/linkDetails';
 import { docsWithin, formatSdt, formValue, plainForm, readSdtPr, sdtSigns, signOf } from '../utils/docxSdt';
 import { controlPartEntries } from '../utils/docxControlParts';
 import { ownControlAttrs } from '../editor/extensions/contentControl';
@@ -43,7 +46,7 @@ import { normalizeTextScale, type CapsMode, type Emphasis, type LineStyle, type 
 import type { TextAnimation, TextCombine } from '../utils/eastAsianLayout';
 import { inHeadingFamily, isOwnDocxStyle } from '../styles/productStyles';
 import { builtinTableStyles, parseTableLook, resolveTableCell, tableLookAttr } from '../styles/tableStyles';
-import { chainFormatFrom, chainOf, chainOfFormat, chainTopAttrs, ownChain, formatOrdinal, listStart, NO_NUMBER, numAffixAttrs, knownNumFormat, orderedTypeFromFormat, orderedTypeAttrAt, childCycle, ROOT_ORDERED_CYCLE, type OrderedCycle } from '../utils/orderedListTypes';
+import { chainFormatFrom, chainOf, chainOfFormat, chainTopAttrs, ownChain, formatOrdinal, listStart, NO_NUMBER, numberingLook, numAffixAttrs, knownNumFormat, orderedTypeFromFormat, orderedTypeAttrAt, childCycle, ROOT_ORDERED_CYCLE, type OrderedCycle } from '../utils/orderedListTypes';
 import { bulletCharAttr, bulletCharFromDocx } from '../utils/bulletListTypes';
 import { pictureBulletAttr, type PictureBullet } from '../utils/pictureBullet';
 import { DATE_FORMATS, TIME_FORMATS, docxPicture, findFormat, toDateValue } from '../utils/dateTime';
@@ -75,13 +78,13 @@ import { shownSymbol, symbolFieldText, symbolFontsToMarks, type SymbolRef } from
 import { emptyMarkRun, marksBeyond, markSizeOf, ownMarkRun } from '../utils/markRun';
 import { chartDataUrl, docxChartData } from './chart';
 import type { ChartData } from '../utils/chartData';
-import { contentTypeOf, readDocxObject, readDocxDiagram, resolvePart, smartArtSig, DOCX_DIAGRAM_URI, type EmbeddedObject } from '../utils/embeddedObject';
+import { contentTypeOf, cropKey, asEmbeddedObject, readDocxObject, readOlePart, readDocxDiagram, resolvePart, smartArtSig, DOCX_DIAGRAM_URI, type EmbeddedObject } from '../utils/embeddedObject';
 import { asTextWarp } from '../utils/textWarp';
 import { deobfuscateOdttf, type EmbeddedFont } from '../fonts/embeddedFonts';
 import { cellPaddingAttr, DEFAULT_CELL_PADDING, type CellPadding } from '../editor/extensions/tableCellPadding';
 import { fromWriterFormula } from '../utils/tableFormula';
-import { keepAlign, keepPageX, type AlignWord } from '../utils/frameAlign';
-import { ANCHOR_FLAGS, DrawingCollector, keyDrawings, type DrawingPart } from '../utils/docxDrawing';
+import { dropHeight, keepAlign, keepPageX, type AlignWord } from '../utils/frameAlign';
+import { ANCHOR_FLAGS, DrawingCollector, keyDrawings, withGrowingBody, type DrawingPart } from '../utils/docxDrawing';
 import { cellRawKeys, keyTableRaw, movedFrameRaw, readTableRaw, rowRawKeys, tableRawKeys, type TableRawEl } from '../utils/docxTableRaw';
 import { cellFormatFromCode, type CellFormat } from '../utils/cellFormat';
 import { foldSeqChapters, seqCategoryFromName, seqOwnName } from '../editor/extensions/caption';
@@ -99,7 +102,7 @@ import { clampColumnGap, MAX_COLUMN_COUNT } from '../editor/extensions/columns';
 import { cmToTwips, firstGapCm, storeColumnWidths } from '../utils/columnWidths';
 import { astToLatex } from '../math/latex';
 import { parseOmml, OMML_NS, type LimDefaults } from '../math/omml';
-import { borderValue, type BorderLine } from '../editor/extensions/tableCellBorders';
+import { borderValue, packPads, type BorderLine, type RuleSide } from '../editor/extensions/tableCellBorders';
 import { atLeastValue } from '../utils/lineSpacing';
 import { firstBlockJson } from '../utils/sectionOpener';
 
@@ -117,6 +120,8 @@ type BlockKind = 'body' | 'list' | 'cell' | 'zone';
 type RelInfo = { target: string; external: boolean };
 type Ctx = {
   styles: DocxStyles;
+  // The last list of each look in the cells of the table being read (cellListsBefore).
+  cellLists?: Map<string, { list: Node; numId: number }>;
   // A cell in the header-row shade, which renders its text bold though the file's runs
   // are not: a run that is not bold itself says so (fontWeight normal).
   shadeBold?: boolean;
@@ -356,12 +361,21 @@ function unwrapControls(doc: Document): void {
     if (inline && (sdtIsPlaceholder(sdt) || sdtControl(sdt))) continue;
     const ref = `${sdtRef(sdt)} #${docSdts.push(fc(sdt, 'sdtPr')) - 1}`.trim();
     if (!inline && !zoneOrCell(sdt) && sdtIsToc(sdt)) { sdt.setAttributeNS(IMPORT_NS, 'sdt', ref); continue; }
+    if (inline && content) holdEmptyControl(content);
     const kids = Array.from(content?.children ?? []);
     const runs = inline ? kids.flatMap((k) => list(k.getElementsByTagNameNS(W, 'r'))).filter((run) => !boxWithin(run, content!)) : [];
     for (const el of [...kids, ...runs]) el.setAttributeNS(IMPORT_NS, 'sdt', ref);
     for (const k of kids) parent.insertBefore(k, sdt);
     parent.removeChild(sdt);
   }
+}
+// A control in a line with nothing to show gets a run saying so, which becomes an empty field:
+// a node of no width that the control can stand on.
+function holdEmptyControl(content: Element): void {
+  const all = list(content.getElementsByTagName('*'));
+  if (content.textContent || all.some((e) => !['r', 't', 'rPr'].includes(e.localName) && e.closest('rPr') === null)) return;
+  const run = all.find((e) => e.localName === 'r') ?? content.appendChild(content.ownerDocument.createElementNS(W, 'w:r'));
+  run.appendChild(content.ownerDocument.createElementNS(W, 'w:emptyControl'));
 }
 // Where no index can stand: its rows are paragraphs there.
 function zoneOrCell(el: Element): boolean {
@@ -650,6 +664,7 @@ export function importDocx(bytes: Uint8Array, convertedImages: ConvertedImages =
     balanceSpaces: docSetting(files, 'balanceSingleByteDoubleByteWidth'),
     justifyShrink: ctx.compatMode >= 15,
     justifyBeforeBreak: !docSetting(files, 'doNotExpandShiftReturn'),
+    rulesOutside: true,
     // A page border holds its own w:bordersDoNotSurround*; without one they are only carried.
     docxCompat: [...docCompatSwitches(files, ctx.compatMode).filter((e) => !(ownLooks.some((l) => l.border) && e.startsWith('bordersDoNotSurround'))), ...docFontEntries(files), ...(ownTheme ? [ownTheme] : []), ...(pageTheme ? [pageTheme] : []),
       ...carriedTableStyles(stylesDoc?.documentElement, (name) => !!builtinTableStyles()[name])],
@@ -938,11 +953,11 @@ function sdtIsToc(sdt: Element): boolean {
 
 // The heading Word caches above a TOC's entries ("Inhalt", "Sommaire", …): the control's
 // first paragraph, when it is plain text rather than part of the field itself.
-function tocHeading(content: Element | null): string | null {
+function tocHeading(content: Element | null): Element | null {
   const first = content ? fcAll(content, 'p')[0] : null;
   if (!first || first.getElementsByTagNameNS(W, 'fldChar').length || first.getElementsByTagNameNS(W, 'instrText').length) return null;
   const text = (first.textContent ?? '').trim();
-  return text && text.length <= 60 ? text : null;
+  return text && text.length <= 60 ? first : null;
 }
 
 // One cached row of an index field: its text up to the last tab, the page number after
@@ -1217,7 +1232,10 @@ function convertBlocks(children: Element[], ctx: Ctx, kind: BlockKind, boldByDef
       item.content!.push(top.list);
     } else {
       out.push(top.list);
-      if (top.list.type === 'orderedList') lastOrdered = { list: top.list, numId: top.numId, at: top.at };
+      if (top.list.type === 'orderedList') {
+        lastOrdered = { list: top.list, numId: top.numId, at: top.at };
+        ctx.cellLists?.set(numberingLook(top.list.attrs), lastOrdered);
+      }
     }
   };
   // Whether the open lists count on from the list before by themselves (listStarts).
@@ -1245,7 +1263,7 @@ function convertBlocks(children: Element[], ctx: Ctx, kind: BlockKind, boldByDef
       const { emit, closedAt } = kind === 'body' ? scanTocField(el, tocState) : { emit: false, closedAt: -1 };
       // The paragraph the field ends in goes on as body text after the end.
       const tail = closedAt >= 0 ? splitRunsAt(el, closedAt, false) : null;
-      const tailKept = !!tail && ['t', 'drawing', 'pict', 'object'].some((n) =>
+      let tailKept = !!tail && ['t', 'drawing', 'pict', 'object'].some((n) =>
         Array.from(tail.getElementsByTagNameNS(W, n)).some((e) => n !== 't' || e.textContent));
       if (emit && kind === 'body') {
         flush();
@@ -1283,7 +1301,10 @@ function convertBlocks(children: Element[], ctx: Ctx, kind: BlockKind, boldByDef
             if (ctx.sectionCols.widths) a.columnWidths = ctx.sectionCols.widths;
           }
         }
-        if (!tailKept) continue;
+        // A paragraph holding the field's end alone is an empty line below the index.
+        const blank = closedAt >= 0 && !emit && !!tail && !(row.textContent ?? '').trim();
+        if (!tailKept && !blank) continue;
+        if (blank) tailKept = true;
       }
       const src = tailKept ? tail! : el;
       const num = paragraphNum(src, ctx);
@@ -1333,7 +1354,7 @@ function convertBlocks(children: Element[], ctx: Ctx, kind: BlockKind, boldByDef
           targetList.attrs = { ...(targetList.attrs ?? {}), start: number };
           // Word counts the numId on wherever it resumes: the editor's continuation does
           // the same while the list before it shares that count and ends right before.
-          const prev = lastOrdered as Ordered | null;
+          const prev = (lastOrdered ?? ctx.cellLists?.get(numberingLook(targetList.attrs))) as Ordered | null | undefined;
           if (stack.length === 1 && prev && ctx.styles.sameList(prev.numId, num.numId)
             && listStart(prev.list.attrs?.start, ctx.styles.level(prev.numId, 0).start ?? 1) + labelledItems(prev.list) === number) {
             targetList.attrs.continueNumbering = true;
@@ -1406,10 +1427,16 @@ function convertBlocks(children: Element[], ctx: Ctx, kind: BlockKind, boldByDef
           const levelStyles = tocLevelStyles(ctx, maxLevel, sdtKind);
           const heading = tocHeading(content);
           const pages = tocPageNumbers(instr).pageNumbers !== false;
-          const rows = content ? fcAll(content, 'p').slice(heading == null ? 0 : 1) : [];
+          const rows = content ? fcAll(content, 'p').slice(heading ? 1 : 0) : [];
+          if (heading) {
+            heading.setAttributeNS(IMPORT_NS, 'sdt', sdtRef(el));
+            out.push(...convertBlocks([heading], ctx, kind, boldByDefault));
+            heading.remove(); // its bookmarks and comments are read
+          }
+          const index = out.length;
           out.push({ type: 'tableOfContents', attrs: {
             entries: rows.map((p) => cachedIndexEntry(p, ctx, sdtKind, pages && sdtKind !== 'bibliography')).filter((e) => e != null),
-            title: heading ?? '',
+            title: '',
             maxLevel,
             index: sdtKind,
             ...tocPageNumbers(instr),
@@ -1417,8 +1444,16 @@ function convertBlocks(children: Element[], ctx: Ctx, kind: BlockKind, boldByDef
             ...(levelStyles ? { levelStyles } : {}),
             ...(sdtRef(el) ? { docxSdt: sdtRef(el) } : {}),
           } });
-          const own = fc(fc(content && fcAll(content, 'p')[0], 'pPr'), 'pageBreakBefore');
-          if (own && !['0', 'false', 'off'].includes(wVal(own) ?? '')) applyBreakBefore(out[at]);
+          // The lines below the entries stay, the field's end mostly standing in one alone.
+          let end = rows.length;
+          while (end > 1 && !(rows[end - 1].textContent ?? '').trim() && !rows[end - 1].getElementsByTagNameNS(W, 'instrText').length) end--;
+          for (const p of rows.slice(end)) {
+            for (const c of Array.from(p.getElementsByTagNameNS(W, 'fldChar'))) c.remove();
+            p.setAttributeNS(IMPORT_NS, 'sdt', sdtRef(el));
+          }
+          out.push(...convertBlocks(rows.slice(end), ctx, kind, boldByDefault));
+          const own = fc(fc(rows[0] ?? null, 'pPr'), 'pageBreakBefore');
+          if (own && !['0', 'false', 'off'].includes(wVal(own) ?? '')) applyBreakBefore(out[index]);
         }
         trackRanges(el, ctx);
       } else {
@@ -1991,7 +2026,7 @@ function stylePara(ctx: Ctx, id: string | null): ParaProps {
   // 'transparent' where one along the chain takes the shading away again.
   const shd = ctx.styles.paragraphShading(id);
   if (shd) out.backgroundColor = shadingFill(shd) ?? 'transparent';
-  let space: number | null = null;
+  const pads: Partial<Record<RuleSide, number>> = {};
   for (const [wSide, attr] of PARA_BORDER_SIDES) {
     for (const pBdr of ctx.styles.paragraphBorders(id)) {
       const side = fc(pBdr, wSide);
@@ -1999,17 +2034,17 @@ function stylePara(ctx: Ctx, id: string | null): ParaProps {
       const v = paraBorderAttr(side);
       if (v) {
         out[attr] = v;
-        // w:space is in whole points, per side; the widest gap is the paragraph's.
-        space = Math.max(space ?? 0, intAttr(side, W, 'space') ?? 0);
+        pads[attr] = intAttr(side, W, 'space') ?? 0;
       }
       break; // the nearest level that declares the side decides it
     }
   }
-  if (space) out.borderPadding = space;
+  const pad = packPads(pads);
+  if (pad) out.borderPadding = pad;
   // A style's w:between keeps each of its paragraphs a box of its own, as LibreOffice
   // draws it and writes it to ODF (join-border="false", probed); nil lets them merge.
   const between = ctx.styles.paragraphBorders(id).map((pBdr) => fc(pBdr, 'between')).find(Boolean);
-  if (space != null && between && paraBorderAttr(between)) out.borderJoin = false;
+  if (Object.keys(pads).length && between && paraBorderAttr(between)) out.borderJoin = false;
   return out;
 }
 
@@ -2128,6 +2163,7 @@ function outlineFromDocx(ctx: Ctx): OutlineNumbering | null {
       start: ctx.styles.startOverride(np!.numId, np!.ilvl) ?? def.start ?? 1,
       ...(def.legal ? { legal: true } : {}),
       ...(carried ? { docx: carried } : {}),
+      ...(def.rightAligned ? { labelAlign: 'right' as const } : {}),
       ...(sign ? bulletLabel(sign, labelText) : labelText && Object.keys(labelText).length ? { labelText } : {}),
       ...(indentCm ? { indentCm } : {}),
       ...(firstCm ? { firstIndentCm: firstCm } : {}),
@@ -2494,6 +2530,8 @@ function convertParagraph(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault:
     langAsian: blockLangAsian,
   };
   const content = convertInline(el, ctx, baseRun, runDefaults);
+  const aligned = el.getElementsByTagNameNS(W, 'ptab').length ? alignmentTabsOf(el, ppr, ctx, styleId, attrs, content) : null;
+  if (aligned) Object.assign(attrs, aligned.tabStops && { tabStops: aligned.tabStops }, { docxParaRaw: mergeParaRaw(attrs.docxParaRaw as string | null, aligned.raw) });
 
   if (name) {
     ctx.usedStyles.add(styleId!);
@@ -2575,6 +2613,16 @@ function convertParagraph(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault:
   if (Object.keys(attrs).length) node.attrs = attrs;
   if (content.length) node.content = content;
   return node;
+}
+
+// The alignment tabs of a paragraph, unless some of its tabs have not become text.
+function alignmentTabsOf(el: Element, ppr: Element | null, ctx: Ctx, styleId: string | null, attrs: Record<string, unknown>, content: Node[]) {
+  const tabs = Array.from(el.getElementsByTagNameNS(W, '*')).filter((t) => /^p?tab$/.test(t.localName) && t.parentElement?.localName === 'r' && t.closest('p') === el);
+  if (tabs.length !== content.reduce((n, c) => n + (c.text?.split('\t').length ?? 1) - 1, 0)) return null;
+  const ind = fc(ppr, 'ind');
+  const side = (a: string, b: string, style: number | null | undefined) => twipToCm((ind ? intAttr(ind, W, a) ?? intAttr(ind, W, b) : null) ?? style ?? 0);
+  return alignmentTabs(tabs, attrs.tabStops, ctx.cellWidthCm ?? (ctx.zone ? ctx.contentWidthCm : columnWidthCm(ctx)),
+    side('left', 'start', ctx.styles.styleIndentTwip(styleId)), side('right', 'end', ctx.styles.styleRightTwip(styleId)));
 }
 
 // The properties nobody draws (docxParaRaw.ts) a block carries: its own, over its style's where
@@ -2905,7 +2953,7 @@ function readParaBox(ppr: Element | null): Record<string, string | number | bool
 
   const pBdr = fc(ppr, 'pBdr');
   if (pBdr) {
-    let space = 0;
+    const pads: Partial<Record<RuleSide, number>> = {};
     const group = betweenGroup(pBdr);
     for (const [wSide, attr] of PARA_BORDER_SIDES) {
       const side = group && wSide === 'top' && !group.first ? fc(pBdr, 'between')
@@ -2913,11 +2961,11 @@ function readParaBox(ppr: Element | null): Record<string, string | number | bool
       const v = paraBorderAttr(side);
       if (v) {
         out[attr] = v;
-        // w:space in whole points, per side; the widest is the paragraph's, as on styles.
-        space = Math.max(space, intAttr(side!, W, 'space') ?? 0);
+        pads[attr] = intAttr(side!, W, 'space') ?? 0;
       }
     }
-    if (space) out.borderPadding = space;
+    const pad = packPads(pads);
+    if (pad) out.borderPadding = pad;
     if (group) out.borderJoin = false;
   }
   return out;
@@ -3510,7 +3558,7 @@ function convertInline(p: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockD
           if (base.trim() && !skipResult()) out.push({ type: 'ruby', attrs: { base: base.trim(), text: reading.trim() }, ...(own.length ? { marks: own } : {}) });
           break;
         }
-        // A tab to an alignment of the margin or indent (w:ptab) is read as an ordinary one.
+        // A tab to an alignment of the margin or indent (w:ptab): the paragraph gets its stop (alignmentTabsOf).
         case 'ptab':
         case 'tab': if (!skipResult()) pushText('\t', marks); break;
         // Word stores these two as elements, not characters: a non-breaking hyphen and
@@ -3519,10 +3567,11 @@ function convertInline(p: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockD
         case 'softHyphen': if (!skipResult()) pushText('\u00ad', marks); break;
         case 'br': {
           const type = child.getAttributeNS(W, 'type');
-          out.push(type === 'page' ? { type: PB_MARKER } : type === 'column' ? { type: PB_MARKER, attrs: { column: true } } : hardBreakNode(marks));
+          out.push(type === 'page' ? { type: PB_MARKER } : type === 'column' ? { type: PB_MARKER, attrs: { column: true } } : hardBreakNode(marks, child.getAttributeNS(W, 'clear')));
           break;
         }
         case 'cr': out.push(hardBreakNode(marks)); break;
+        case 'emptyControl': if (!skipResult()) out.push({ ...foreignFieldNode('', '', marks), ...(marks.length ? { marks } : {}) }); break; // holdEmptyControl
         case 'drawing': drawn(child, convertDrawing); break;
         case 'pict': drawn(child, convertPict); break;
         case 'object': drawn(child, convertObject); break;
@@ -3671,7 +3720,10 @@ function convertInline(p: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockD
         let href = rid ? ctx.rels.get(rid)?.target : anchor ? `#${anchor}` : undefined;
         // A scheme the editor would never open (javascript:) stops here, not at render time.
         if (!isAllowedUri(href)) href = undefined;
-        handleRuns(el, href);
+        const target = rid && href && anchor && !href.includes('#') ? `${href}#${anchor}` : href;
+        const from = out.length;
+        handleRuns(el, target);
+        addLinkDetails(out.slice(from), { title: el.getAttributeNS(W, 'tooltip'), frame: el.getAttributeNS(W, 'tgtFrame'), location: el.getAttributeNS(W, 'docLocation') });
         break;
       }
       case 'fldSimple': {
@@ -4069,8 +4121,8 @@ function mergeAdjacentText(nodes: Node[]): Node[] {
 
 // A hardBreak carries its run's marks so an empty line between two breaks keeps the run's
 // font size (Word/LibreOffice render such a line at that size, not the paragraph default).
-function hardBreakNode(marks: Mark[]): Node {
-  const n: Node = { type: 'hardBreak' };
+function hardBreakNode(marks: Mark[], clear?: string | null): Node {
+  const n: Node = { type: 'hardBreak', ...(clear && BREAK_CLEAR.test(clear) ? { attrs: { clear } } : {}) };
   if (marks.length) n.marks = marks;
   return n;
 }
@@ -4499,7 +4551,9 @@ function keepDrawing(attrs: Record<string, unknown>, frame: Element | null, name
     if (l !== r) keep.keepAttrs('body@rIns', 'a:bodyPr', { rIns: String(r) });
     const warp = nsChild(bodyPr, A, 'prstTxWarp');
     if (nsChild(warp, A, 'avLst')?.children.length) keep.keep('bodyWarp', [warp]);
-    keep.keep('bodyFit', [nsChild(bodyPr, A, 'normAutofit')]);
+    // A box that grows but keeps its extent as its least height (dropFittedHeight) says so again.
+    const least = !attrs.fixedHeight && (!frame || attrs.shapeKind || attrs.shapePath || attrs.rotation || attrs.textVertical || attrs.textWarp);
+    keep.keep('bodyFit', [nsChild(bodyPr, A, 'normAutofit') ?? (least ? nsChild(bodyPr, A, 'spAutoFit') : null)]);
     keep.keep('bodyKids', [nsChild(bodyPr, A, 'scene3d'), nsChild(bodyPr, A, 'sp3d') ?? nsChild(bodyPr, A, 'flatTx')]);
   }
   const refOf = (n: string) => { const el = nsChild(style ?? null, A, n); return Number(el?.getAttribute('idx')) > 0 ? el : null; };
@@ -5234,7 +5288,7 @@ function presetOf(prstGeom: Element, prst: string, xfrm: Element | null): Drawin
 // one and any other outline keep the extent as their least height.
 function dropFittedHeight(attrs: Record<string, unknown>, blocks: Node[]): void {
   if (attrs.fixedHeight || attrs.shapeKind || attrs.shapePath || attrs.rotation || attrs.textVertical || attrs.textWarp || holdsNoText(blocks)) return;
-  delete attrs.height;
+  dropHeight(attrs);
 }
 
 // A DrawingML <wps:wsp> (text box, preset shape or freeform) → a textBox node. A preset
@@ -5506,9 +5560,40 @@ function vmlStylePx(style: string, key: string): number | null {
 
 // An embedded OLE object (w:object: a spreadsheet, a drawing, an old equation) comes in as
 // its preview picture — a drawing or a VML shape beside the o:OLEObject — or, without one,
-// as a placeholder of its size. The object itself is not kept, which the import reports.
+// as a placeholder of its size. The object rides its picture for the next DOCX save; the
+// import reports one it cannot keep.
 function convertObject(obj: Element, ctx: Ctx): Node | Node[] | null {
-  ctx.warnings.add(WARN.objectsAsPictures);
+  const node = objectPicture(obj, ctx);
+  if (!keepOle(obj, node, ctx)) ctx.warnings.add(WARN.objectsAsPictures);
+  return node;
+}
+
+function keepOle(obj: Element, node: Node | Node[] | null, ctx: Ctx): boolean {
+  const ole = nsChild(obj, O, 'OLEObject');
+  if (!ole || !node || Array.isArray(node) || node.type !== 'image') return false;
+  const rel = ctx.rels.get(ole.getAttributeNS(R, 'id') ?? '');
+  const linked = ole.getAttribute('Type') === 'Link';
+  if (!rel || rel.external !== linked) return false;
+  const part = linked ? null : readOlePart(ctx.files, resolvePart('word/', rel.target));
+  if (!linked && !part) return false;
+  const [w, h] = [intAttr(obj, W, 'dxaOrig'), intAttr(obj, W, 'dyaOrig')];
+  const progId = ole.getAttribute('ProgID');
+  const object = asEmbeddedObject({ format: 'docx', kind: 'ole', type: part?.type ?? '', parts: part ? [part] : [], ole: {
+    crop: cropKey(node.attrs?.crop),
+    ...(progId ? { progId } : {}),
+    ...(ole.getAttribute('DrawAspect') === 'Icon' ? { icon: true } : {}),
+    ...(w && h && w > 0 && h > 0 ? { orig: [w, h] } : {}),
+    ...(linked ? { link: { target: rel.target, always: ole.getAttribute('UpdateMode') === 'Always', codes: nsChild(ole, O, 'FieldCodes')?.textContent ?? '' } } : {}),
+  } });
+  if (!object) return false;
+  const shape = Array.from(obj.children).find((c) => c.namespaceURI === VML && c.localName !== 'shapetype');
+  const [alt, href] = [shape?.getAttribute('alt'), shape?.getAttribute('href')];
+  node.attrs = { ...node.attrs, ...(alt ? { alt } : {}), object };
+  if (href && !node.marks?.some((m) => m.type === 'link')) node.marks = [...(node.marks ?? []), { type: 'link', attrs: { href } }];
+  return true;
+}
+
+function objectPicture(obj: Element, ctx: Ctx): Node | Node[] | null {
   const drawing = nsChild(obj, W, 'drawing');
   const drawn = drawing ? convertDrawing(drawing, ctx) : null;
   if (drawn) return drawn;
@@ -5558,7 +5643,13 @@ function vmlLineOfShape(shape: Element, style: string): Element {
 // Anything else (v:arc, v:image, a formula-driven preset) is dropped with a warning.
 function convertPict(pict: Element, ctx: Ctx): Node | Node[] | null {
   // Older files picture an embedded object in a w:pict of its own.
-  if (nsChild(pict, O, 'OLEObject')) ctx.warnings.add(WARN.objectsAsPictures);
+  if (pict.localName === 'pict' && nsChild(pict, O, 'OLEObject')) {
+    const bare = pict.cloneNode(true) as Element;
+    nsChild(bare, O, 'OLEObject')!.remove();
+    const node = convertPict(bare, ctx);
+    if (!keepOle(pict, node, ctx)) ctx.warnings.add(WARN.objectsAsPictures);
+    return node;
+  }
   // Several drawings in one w:pict are each read as if alone.
   const parts = Array.from(pict.children).filter((c) => c.namespaceURI === VML && c.localName !== 'shapetype');
   if (parts.length > 1) return parts.flatMap((part) => {
@@ -5698,6 +5789,7 @@ function convertPict(pict: Element, ctx: Ctx): Node | Node[] | null {
 
   const blocks = txbxContent ? boxBlocks(txbxContent, ctx, attrs) : [];
   dropFittedHeight(attrs, blocks);
+  if (h && attrs.height && !attrs.fixedHeight && !holdsNoText(blocks)) attrs.docxDrawing = withGrowingBody(attrs.docxDrawing);
   return { type: 'textBox', attrs, content: blocks.length ? blocks : [{ type: 'paragraph' }] };
 }
 
@@ -5823,7 +5915,10 @@ function floatTableWidthCm(tbl: Element, contentCm: number): number | null {
 
 function convertTable(tbl: Element, ctx: Ctx): Node | null {
   // A nested table is no part of the outer one's style.
-  const table = inTableStyle(ctx, ctx.styles.base, () => buildTable(tbl, ctx));
+  const outer = ctx.cellLists;
+  ctx.cellLists = new Map();
+  let table: Node | null;
+  try { table = inTableStyle(ctx, ctx.styles.base, () => buildTable(tbl, ctx)); } finally { ctx.cellLists = outer; }
   if (table && sdtRef(tbl)) table.attrs = { ...table.attrs, docxSdt: sdtRef(tbl) };
   return table;
 }
@@ -5921,7 +6016,8 @@ function buildTable(tbl: Element, ctx: Ctx): Node | null {
       }
       const rowEnd = ri + (vMerge === 'restart' ? vMergeRows(trs, ri, col) : 1);
       const box: GridBox = { row: ri, col, rowEnd, colEnd: col + colspan };
-      const areas = conds.size ? condAreasFor(conds, flags, band, box, trs.length, gridCols) : [];
+      const areasAt = (at: GridBox) => (conds.size ? condAreasFor(conds, flags, band, at, trs.length, gridCols) : []);
+      const areas = areasAt(box), foot = footAreas(areas, box, areasAt);
       const styled = regStyle ? resolveTableCell(regStyle, {
         row: ri, col, rowSpan: rowEnd - ri, colSpan: colspan, rows: trs.length, cols: gridCols,
       }, regLook) : null;
@@ -5963,7 +6059,7 @@ function buildTable(tbl: Element, ctx: Ctx): Node | null {
       const tcBorders = fc(tcPr, 'tcBorders');
       const table: GridBox = { row: 0, col: lead, rowEnd: trs.length, colEnd: rowCols };
       const resolve = (side: CellSide) => {
-        const { value, from } = cellBorderSide(tblBorderEls, table, areas, tcBorders, box, side);
+        const { value, from } = cellBorderSide(tblBorderEls, table, side === 'bottom' ? foot : areas, tcBorders, box, side);
         links = mergeThemeNotes(links, themeLinkOf(from, 'color', `tcBorders.${side}.color`));
         return value === undefined ? 'none' : value;
       };
@@ -6066,7 +6162,11 @@ function buildTable(tbl: Element, ctx: Ctx): Node | null {
     if (look != null) attrs.tableLook = look;
   }
   for (const row of rows) if (row.attrs?.docxRaw) row.attrs.docxRaw = keyTableRaw(row.attrs.docxRaw as TableRawEl[], rowRawKeys(row, attrs));
-  const raw = readTableRaw('table', fc(tbl, 'tblPr')).filter((e) => (e.n === 'tblW' ? attrs.autofit !== 'window' : keptOfTable(e)));
+  const placed = !rtl && !!flowFloatPos(tbl, ctx);
+  const raw = readTableRaw('table', fc(tbl, 'tblPr')).filter((e) => (e.n === 'tblW' ? attrs.autofit !== 'window'
+    : e.n === 'tblInd' || (e.n === 'jc' && placed) ? placed
+    : e.n === 'jc' ? /^(left|start)$/.test(e.a!.val) && !!ctx.styles.tableJc(styleId)
+    : (e.n === 'tblpPr' && ctx.framedTable !== tbl) || keptOfTable(e)));
   if (raw.length) attrs.docxRaw = keyTableRaw(raw, tableRawKeys({ type: 'table', attrs, content: rows }));
   return Object.keys(attrs).length ? { type: 'table', attrs, content: rows } : { type: 'table', content: rows };
 }
@@ -6388,11 +6488,13 @@ function docxLineGrid(sectPr: Element | null): LineGrid {
 const LINE_RESTART: Record<string, LineNumbering['restart']> = { newPage: 'page', newSection: 'section', continuous: 'continuous' };
 function docxLineNumbering(sectPr: Element | null): LineNumbering {
   const ln = fc(sectPr, 'lnNumType');
-  if (!ln) return DEFAULT_LINE_NUMBERING;
+  // No w:countBy counts by none: no number is drawn.
+  const interval = intAttr(ln, W, 'countBy');
+  if (!ln || !interval) return DEFAULT_LINE_NUMBERING;
   const distance = intAttr(ln, W, 'distance');
   return normalizeLineNumbering({
     on: true,
-    interval: intAttr(ln, W, 'countBy') ?? DEFAULT_LINE_NUMBERING.interval,
+    interval,
     distanceCm: distance == null ? null : twipToCm(distance),
     // Unnamed it is each page; w:start is the number before the first one.
     restart: LINE_RESTART[ln.getAttributeNS(W, 'restart') || 'newPage'] ?? 'page',

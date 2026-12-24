@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
 import { describe, it, expect, afterEach } from 'vitest';
+import * as Y from 'yjs';
 import { Editor, getSchema } from '@tiptap/core';
 import Document from '@tiptap/extension-document';
 import Paragraph from '@tiptap/extension-paragraph';
@@ -10,17 +11,20 @@ import type { Node as PmNode } from '@tiptap/pm/model';
 import { OrderedList } from '../../src/lib/editor/extensions/orderedList';
 import { extensions as fullExtensions } from '../../src/lib/editor/extensions';
 import { listNumberAt, numberingAt, setNumberingValue } from '../../src/lib/editor/extensions/listStyle';
+import { attachYjsUndo } from '../../src/lib/editor/undoYjs';
 import { numberFormatAt, setNumberFormat } from '../../src/lib/editor/numberingValue';
 import { rtfDocument } from '../../src/lib/export/rtf';
 import { importRtf } from '../../src/lib/import/rtf';
-import { htmlDocument, markdown, plainText, type HtmlLook } from '../../src/lib/export/textExport';
+import { htmlDocument, markdown, plainText, textFile, type HtmlLook } from '../../src/lib/export/textExport';
 import { textFileContent } from '../../src/lib/import/textFormats';
 import { listStart, readStoredLists, storedListJson, type OrderedListType } from '../../src/lib/utils/orderedListTypes';
 import { buildDocx } from '../../src/lib/export/docx';
+import { docxOf } from '../docxFixture';
 import { buildOdt } from '../../src/lib/export/odt';
 import { importDocx } from '../../src/lib/import/docx';
 import { importOdt } from '../../src/lib/import/odt';
 import { builtinStyleSheet } from '../../src/lib/styles/styleSheet';
+import { decimalOutline } from '../../src/lib/styles/outlineNumbering';
 import { BulletList } from '../../src/lib/editor/extensions/bulletList';
 import { Indent } from '../../src/lib/editor/extensions/indent';
 import {
@@ -122,6 +126,32 @@ describe('a named list style\'s label text', () => {
   });
 });
 
+describe('a named list style through both formats', () => {
+  const sheet = builtinStyleSheet();
+  sheet.list.Named = { name: 'Named', multilevel: true, levels: [{ kind: 'number', startAt: 3 }, { kind: 'number' }] };
+  const p = (text: string) => ({ type: 'paragraph', content: [{ type: 'text', text }] });
+  const li = (...content: object[]) => ({ type: 'listItem', content });
+  const ol = (attrs: object, ...content: object[]) => ({ type: 'orderedList', attrs, content });
+  const named = { listStyleName: 'Named' };
+  it.each<[string, object[]]>([
+    ['a sub-list with a start of its own', [ol(named, li(p('a'), ol({ start: 4 }, li(p('b')))), li(p('c'), ol({}, li(p('d')))), li(p('e')))]],
+    ['a second sub-list in an item', [ol(named, li(p('a'), ol({}, li(p('b'))), p('more'), ol({}, li(p('c')))))]],
+    ['a list opening with a sub-list', [ol({ ...named, start: 5 }, li(ol({ start: 2 }, li(p('a')))))]],
+    ['lists in text boxes', [{ type: 'paragraph', content: [{ type: 'textBox', attrs: { width: 300, height: 150 }, content: [ol({ ...named, start: 7 }, li(p('a'), ol({ start: 2 }, li(p('b')))), li(p('c')))] }] }]],
+  ])('%s', async (_name, content) => {
+    const lists = (n: { type?: string; attrs?: Record<string, unknown>; content?: object[] }): unknown[] => [
+      ...(/List$/.test(n.type ?? '') ? [[n.attrs?.listStyleName ?? null, n.attrs?.start ?? null, n.content!.length]] : []), ...(n.content ?? []).flatMap(lists)];
+    const doc = { type: 'doc', content };
+    for (const [build, read] of [[buildDocx, importDocx], [buildOdt, importOdt]] as [typeof buildDocx, typeof importDocx][]) {
+      let res = { content: doc, styles: sheet } as unknown as ReturnType<typeof importDocx>;
+      for (let i = 0; i < 2; i++) {
+        res = read(await build(res.content as typeof doc, undefined, 'portrait', undefined, undefined, 'A4', res.styles));
+        expect(lists(res.content as object)).toEqual(lists(doc));
+      }
+    }
+  });
+});
+
 describe('a list\'s own start beside its style\'s', () => {
   // A style starting at 3: one list inherits it, one restarts at 1, one at 5.
   const sheet = builtinStyleSheet();
@@ -182,6 +212,55 @@ describe('a list\'s own start beside its style\'s', () => {
     expect(markdown(labels.content, named)).toContain('- Article a\n  1. b\n     - Item c\n');
     const back = importRtf(utf8(rtfDocument(labels, page, { title: 'T' }, named)));
     expect(plainText(schema.nodeFromJSON(back.content).content, named).trimEnd().split('\n').join('|')).toBe(shownLabels);
+  });
+  it('counts a list on through the cells of a table, in both formats', async () => {
+    const numbering = [1, 2].map((n) => `<w:abstractNum w:abstractNumId="${n}"><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%1."/></w:lvl></w:abstractNum>`).join('')
+      + [1, 2].map((n) => `<w:num w:numId="${n}"><w:abstractNumId w:val="${n}"/></w:num>`).join('');
+    const cell = (text: string, num: number) => `<w:tc><w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="${num}"/></w:numPr></w:pPr><w:r><w:t>${text}</w:t></w:r></w:p></w:tc>`;
+    const table = (...rows: string[]) => `<w:tbl><w:tblGrid><w:gridCol w:w="3000"/></w:tblGrid>${rows.map((r) => `<w:tr>${r}</w:tr>`).join('')}</w:tbl><w:p/>`;
+    // Two columns counting apart in one look keep their numbers.
+    const apart = importDocx(docxOf(table(cell('a', 1) + cell('x', 2), cell('b', 1) + cell('y', 2)), { numbering }));
+    const starts = (content: object) => {
+      const out: number[] = [];
+      schema.nodeFromJSON(content).descendants((n) => { if (n.type.name === 'orderedList') out.push(listStart(n.attrs.start)); });
+      return out;
+    };
+    expect(starts(apart.content)).toEqual([1, 1, 2, 2]);
+    const read = importDocx(docxOf(table(cell('a', 1), cell('b', 1), cell('c', 1)), { numbering }));
+    for (const [write, back] of [[null, null], [buildOdt, importOdt], [buildDocx, importDocx]] as const) {
+      const { content } = write ? back!(await write(read.content as never, undefined, undefined, undefined, null, undefined, read.styles)) : read;
+      const editor = new Editor({ element: document.createElement('div'), extensions: fullExtensions, content });
+      expect(starts(editor.getJSON())).toEqual([1, 2, 3]);
+      let at = 0;
+      editor.state.doc.descendants((n, pos) => { if (n.text === 'a') at = pos + 1; });
+      editor.chain().setTextSelection(at).splitListItem('listItem').run();
+      expect(starts(editor.getJSON())).toEqual([1, 3, 4]);
+      editor.commands.undo();
+      editor.chain().setTextSelection(at).deleteRow().run();
+      expect(starts(editor.getJSON())).toEqual([1, 2]);
+      editor.commands.undo();
+      // The part below a split keeps its numbers, and counts on from them.
+      editor.state.doc.descendants((n, pos) => { if (n.text === 'b') at = pos + 1; });
+      editor.chain().setTextSelection(at).splitTable().run();
+      expect(starts(editor.getJSON())).toEqual([1, 2, 3]);
+      editor.state.doc.descendants((n, pos) => { if (n.text === 'b') at = pos + 1; });
+      editor.chain().setTextSelection(at).splitListItem('listItem').run();
+      expect(starts(editor.getJSON())).toEqual([1, 2, 4]);
+      editor.destroy();
+    }
+  });
+  it('gives RTF and text each sub-list its own label and start, and headings their number', () => {
+    const p = (t: string) => ({ type: 'paragraph', content: [{ type: 'text', text: t }] });
+    const li = (...content: object[]) => ({ type: 'listItem', content });
+    const ol = (attrs: Record<string, unknown>, ...content: object[]) => ({ type: 'orderedList', attrs, content });
+    const h = (t: string, level: number) => ({ type: 'heading', attrs: { level }, content: [{ type: 'text', text: t }] });
+    const node = schema.nodeFromJSON({ type: 'doc', content: [h('A', 1), h('B', 2), h('C', 1),
+      ol({ listStyleType: 'multilevel' }, li(p('a'), ol({}, li(p('b')))), li(p('c'), ol({ start: 5 }, li(p('d')), li(p('e')))), li(p('f'), ol({ listStyleType: 'upper-roman', numPrefix: '(', numSuffix: ')' }, li(p('g')))), li(p('h'))), p('x')] });
+    const own = { ...builtinStyleSheet(), outline: decimalOutline() };
+    const want = '1 A|1.1 B|2 C|1.\ta|\t1.1.\tb|2.\tc|\t2.5.\td|\t2.6.\te|3.\tf|\t(I)\tg|4.\th|x';
+    const back = importRtf(utf8(rtfDocument(node, page, { title: 'T' }, own)));
+    expect(textFile(node.content, own).trimEnd().split('\n').join('|')).toBe(want);
+    expect(textFile(schema.nodeFromJSON(back.content).content, back.styles).trimEnd().split('\n').join('|')).toBe(want);
   });
   it('counts a chain on past paragraphs and keeps its label text, in every format', async () => {
     const p = (t: string) => ({ type: 'paragraph', content: [{ type: 'text', text: t }] });
@@ -523,5 +602,63 @@ describe('indenting a list item', () => {
     editor.state.doc.descendants((node) => { if (node.type.name === 'paragraph') attrs.push(node.attrs); });
     editor.destroy();
     expect(attrs.map((a) => [a.indent, a.indentRight])).toEqual([[null, -0.33], [null, -0.33]]);
+  });
+});
+
+describe('keys at a list item\'s edges', () => {
+  const p = (text: string, attrs?: object) => ({ type: 'paragraph', ...(attrs ? { attrs } : {}), content: text ? [{ type: 'text', text }] : [] });
+  const li = (...content: object[]) => ({ type: 'listItem', content });
+  const ol = (...content: object[]) => ({ type: 'orderedList', content });
+  const show = (n: PmNode): string => n.isTextblock ? n.textContent || '_'
+    : `${n.type.name === 'listItem' ? '' : n.type.name === 'doc' ? '' : 'L'}(${n.content.content.map(show).join(' ')})`;
+  // The document after `key` at the end of the text `at`, taken back by one undo in either history.
+  const stages: string[] = [];
+  const press = (key: string, at: string, content: object[], yjs: boolean) => {
+    const editor = new Editor({ element: document.createElement('div'), extensions: fullExtensions, content: { type: 'doc', content } });
+    const undo = yjs ? attachYjsUndo(editor, new Y.Doc()) : null;
+    const before = editor.state.doc;
+    let pos = -1;
+    before.descendants((n, start) => { if (n.isTextblock && n.textContent === at) pos = start + 1 + n.content.size; });
+    editor.commands.setTextSelection(pos);
+    undo?.undoManager.stopCapturing();
+    for (const k of key.split(' ')) {
+      const event = new KeyboardEvent('keydown', { key: k.replace('Shift+', ''), shiftKey: k.startsWith('Shift+') });
+      editor.view.someProp('handleKeyDown', (f) => f(editor.view, event));
+      if (k === 'Tab') stages.push(show(editor.state.doc));
+    }
+    const out = show(editor.state.doc);
+    editor.commands.undo();
+    expect(show(editor.state.doc)).toBe(show(before));
+    undo?.detach();
+    editor.destroy();
+    return out;
+  };
+  it.each([
+    ['the next item', 'a', [ol(li(p('a')), li(p('b'), ol(li(p('c')))))], '(L((ab L((c)))))'],
+    ['its own sub-list', 'a', [ol(li(p('a'), ol(li(p('b')), li(p('c')))))], '(L((ab L((c)))))'],
+    ['a sub-list with one of its own', 'a', [ol(li(p('a'), ol(li(p('b'), ol(li(p('c')))), li(p('d')))))], '(L((ab L((L((c))) (d)))))'],
+    ['an item a level up', 'b', [ol(li(p('a'), ol(li(p('b')))), li(p('c'), ol(li(p('d')))))], '(L((a L((bc) (d)))))'],
+    ['the paragraph after the list', 'a', [ol(li(p('a'))), p('b')], '(L((ab)))'],
+    ['an empty item: it goes', '', [ol(li(p('')), li(p('b')))], '(L((b)))'],
+    ['an empty paragraph before the list: it goes', '', [p(''), ol(li(p('b')))], '(L((b)))'],
+    ['a page break: it goes first', 'a', [ol(li(p('a')), li(p('b', { breakBefore: 'page' })))], '(L((a) (b)))'],
+  ])('Delete before %s', (_name, at, content, out) => {
+    for (const yjs of [false, true]) expect(press('Delete', at, content, yjs)).toBe(out);
+  });
+  it('Shift+Tab lifts the first item of an indented sub-list', () => {
+    const doc = [ol(li(p('a'), { ...ol(li(p('b')), li(p('c'))), attrs: { indent: 1.25 } }))];
+    for (const yjs of [false, true]) expect(press('Shift+Tab', 'b', doc, yjs)).toBe('(L((a) (b L((c)))))');
+  });
+  // Measured in LibreOffice: Tab moves this one item a level down, Shift+Tab takes that back.
+  it.each([
+    ['a sub-list', 'b', [ol(li(p('a'), ol(li(p('b')), li(p('c')))))], '(L((a L((L((b))) (c)))))'],
+    ['an indented sub-list', 'b', [ol(li(p('a'), { ...ol(li(p('b')), li(p('c'))), attrs: { indent: 1.25 } }))], '(L((a L((L((b))) (c)))))'],
+    ['a sub-list with one below', 'b', [ol(li(p('a'), ol(li(p('b'), ol(li(p('c')))), li(p('d')))))], '(L((a L((L((b L((c))))) (d)))))'],
+    ['the only item', 'b', [ol(li(p('a'), ol(li(p('b')))))], '(L((a L((L((b)))))))'],
+  ])('Tab on the first item of %s, then Shift+Tab', (_name, at, content, deeper) => {
+    stages.length = 0;
+    const before = press('', at, content, false);
+    expect(press('Tab Shift+Tab', at, content, false)).toBe(before);
+    expect(stages).toEqual([deeper]);
   });
 });

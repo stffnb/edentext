@@ -211,6 +211,12 @@ export const TableOfContents = Node.create({
         },
         renderHTML: attrs => (attrs.levelStyles ? { 'data-toc-styles': JSON.stringify(attrs.levelStyles) } : {}),
       },
+      // The named paragraph style of the title (ODF); null = the index's own bold line.
+      titleStyle: {
+        default: null as string | null,
+        parseHTML: el => (el as HTMLElement).getAttribute('data-toc-title-style') || null,
+        renderHTML: attrs => (attrs.titleStyle ? { 'data-toc-title-style': String(attrs.titleStyle) } : {}),
+      },
       // Paragraph styles that feed a table of contents beside the headings, each at its
       // level (Word's `TOC \t`, ODF text:index-source-styles); null = headings only.
       sourceStyles: {
@@ -351,7 +357,7 @@ export function matchRows(cached: { text: string }[], fresh: { text: string }[])
 }
 
 // `''` is a title the file deliberately doesn't have, so only a missing one defaults.
-const tocTitle = (title: unknown, index: unknown): string =>
+export const tocTitle = (title: unknown, index: unknown): string =>
   typeof title === 'string' ? title : indexTitle(indexKindOf(index));
 
 type HeadingRef = { text: string; level: number; pos: number };
@@ -682,6 +688,8 @@ class TocView {
     if (titleText) {
       const title = document.createElement('div');
       title.className = 'toc-title';
+      const titleStyle = this.node()?.attrs?.titleStyle;
+      if (titleStyle) title.dataset.style = String(titleStyle);
       title.textContent = titleText;
       this.dom.appendChild(title);
     }

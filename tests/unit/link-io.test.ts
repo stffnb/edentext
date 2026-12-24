@@ -6,6 +6,9 @@ import { importDocx } from '../../src/lib/import/docx';
 import { buildDocx } from '../../src/lib/export/docx';
 import { importOdt } from '../../src/lib/import/odt';
 import { buildOdt } from '../../src/lib/export/odt';
+import { docWith, openAndSave } from '../docxAudit';
+import { docxOf } from '../docxFixture';
+import { hasXmllint, validateDocx } from '../schemaValidate';
 
 // Word paints a hyperlink through its Hyperlink character style, so a run carrying none
 // is drawn like the text around it. `plain` carries that; ODF links are never plain
@@ -66,5 +69,35 @@ describe('a link with a scheme the editor never opens is dropped on import', () 
   it('through DOCX', async () => {
     const back = importDocx(await buildDocx(doc as any, margins, 'portrait')).content as unknown as N;
     expect(links(back)).toEqual(['https://example.com', '#top']);
+  });
+});
+
+describe('what a link says beside its address', () => {
+  // Body, list, cell, box, note and header; the external target is named with a place of its own.
+  const link = (at: string) => `<w:hyperlink ${at} w:tooltip="Tip &amp; &quot;more&quot;" w:tgtFrame="_top" w:docLocation="spot"><w:r><w:t>go</w:t></w:r></w:hyperlink>`;
+  const both = `<w:p>${link('r:id="rIdX" w:anchor="part"')}${link('w:anchor="here"')}</w:p>`;
+  const cell = `<w:tbl><w:tblPr><w:tblW w:w="4000" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w="4000" w:type="dxa"/></w:tcPr>${both}</w:tc></w:tr></w:tbl>`;
+  const box = `<w:p><w:r><w:pict xmlns:v="urn:schemas-microsoft-com:vml"><v:shape style="width:300pt;height:100pt"><v:textbox><w:txbxContent>${both}</w:txbxContent></v:textbox></v:shape></w:pict></w:r></w:p>`;
+  const links = (n: N): N[] => [...(n.marks ?? []).filter((m: N) => m.type === 'link').map((m: N) => m.attrs), ...(n.content ?? []).flatMap(links)];
+  const all = (r: { content: N; header?: N | null }, location: string | null) => {
+    expect(links(r.header!).map((a) => [a.href, a.title, a.frame])).toEqual([['#here', 'Tip & "more"', '_top']]);
+    expect(links(r.content).map((a) => [a.href, a.title, a.frame, a.location ?? null])).toEqual(
+      Array.from({ length: 3 }, () => ['https://example.com/#part', '#here']).flat().concat('#here').map((href) => [href, 'Tip & "more"', '_top', location]));
+  };
+  it('stays through DOCX and ODT', async () => {
+    const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships', NS = `xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="${R}"`;
+    const inner = `<w:p>${link('w:anchor="here"')}</w:p>`;
+    const { body, parts } = docWith(`${both.replace('<w:p>', '<w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr>')}${cell}${box}<w:p><w:r><w:t>x</w:t></w:r><w:r><w:footnoteReference w:id="2"/></w:r></w:p>`, {
+      sect: '<w:headerReference w:type="default" r:id="rIdH"/>', rels: [['rIdH', 'header', 'header1.xml'], ['rIdN', 'footnotes', 'footnotes.xml']],
+      files: { 'word/header1.xml': `<w:hdr ${NS}>${inner}</w:hdr>`, 'word/footnotes.xml': `<w:footnotes ${NS}><w:footnote w:id="2">${inner}</w:footnote></w:footnotes>` },
+    });
+    const file = docxOf(body, parts);
+    all(importDocx(file), 'spot');
+    const docx = await openAndSave(file), odt = await openAndSave(file, 'odt');
+    all(importDocx(docx.bytes), 'spot');
+    all(importOdt(odt.bytes), null);
+    all(importDocx((await openAndSave(odt.bytes)).bytes), null);
+    if (hasXmllint) expect(validateDocx(docx.files).join('\n')).toBe('');
+    expect(new TextDecoder().decode(odt.files['content.xml'])).not.toMatch(/[\uE046\uE047]/);
   });
 });

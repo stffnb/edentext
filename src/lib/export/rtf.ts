@@ -17,10 +17,13 @@ import { HEADING_FONT, HEADING_STYLE_OVERRIDES } from '../styles/headings';
 import { headerRowCount } from '../utils/headerRows';
 import { keptPictureFor, svgToPngDataUrl } from '../import/imageFormats';
 import { DEFAULT_DATE_FORMAT, DEFAULT_TIME_FORMAT, docxPicture, findFormat } from '../utils/dateTime';
-import { chainOf, chainParts } from '../utils/orderedListTypes';
+import { headingNumbers } from '../editor/extensions/outline';
+import { DEFAULT_OUTLINE_LEVEL, isBulletLabel, labelAlignOf, outlineIsEmpty, type OutlineLevel } from '../styles/outlineNumbering';
+import { chainOf, chainParts, ownChain } from '../utils/orderedListTypes';
 import { besideBox, countedLists, itemPlaces, joinedColumns, leafShown, innerListPlace, listLabel, listLevelLook, topListPlace, type ListLevelLook, type ListPlace } from './textExport';
-import { parseBorderAttr } from '../editor/extensions/tableCellBorders';
+import { padOn, parseBorderAttr } from '../editor/extensions/tableCellBorders';
 import { DEFAULT_CELL_PADDING, parseCellPadding } from '../editor/extensions/tableCellPadding';
+import { moveRuledIndents } from '../styles/ruledIndents';
 import { DEFAULT_STYLE, resolveStyle, type StyleSheet, type TextProps } from '../styles/styleSheet';
 import { parseLatex } from '../math/latex';
 import { asFillGradient, asShapeShadow, asTextArea, boxHeads, foldAngle, SHAPES, holdsNoText, isLineKind, isShapeKind, parseSvgPath, type PathHeads, type ShapeKind } from '../utils/shapes';
@@ -55,6 +58,8 @@ export interface RtfPage {
   rtl?: boolean;
   /** 'max': a paragraph's space above and the one below it overlap (`storage/spacingModel.ts`). */
   spacingModel?: 'add' | 'max';
+  /** Side rules stand outside the text's indent already (`storage/rulesOutside.ts`). */
+  rulesOutside?: boolean;
   /** How footnotes and endnotes count and where footnotes sit. */
   notes?: NoteSettings;
   /** Each formula's picture for a reader without RTF math (`mathPictures`, `formulaKey`). */
@@ -216,7 +221,18 @@ export function pictureSize(bytes: Uint8Array, kind: 'png' | 'jpeg'): { w: numbe
 const NFC: Record<string, number> = { '1': 0, I: 1, i: 2, A: 3, a: 4 };
 
 type ListLevel = ListLevelLook;
-interface ListDef { id: number; levels: ListLevel[]; /** The levels its lists use. */ reached: boolean[] }
+interface ListDef {
+  /** `\\ls`, and the `\\listid` it stands over: its own, else the list's it overrides. */
+  id: number; base: number;
+  levels: ListLevel[];
+  /** The levels its lists use. */
+  reached: boolean[];
+}
+
+const sameLevel = (a: ListLevel, b: ListLevel) => {
+  const look = ({ marginCm: _m, hangCm: _h, outer: _o, parents, ...l }: ListLevel) => JSON.stringify({ ...l, parents: parents.length });
+  return look(a) === look(b);
+};
 
 class RtfWriter {
   private fonts = new Map<string, number>([[BODY_FONT, 0], [HEADING_FONT, 1]]);
@@ -224,6 +240,7 @@ class RtfWriter {
   readonly lists: ListDef[] = [];
   // The ordered list before in the same parent.
   private prevList: ListDef | null = null;
+  private chapters: { id: number; levels: (OutlineLevel & { look: ListLevel; props: string })[]; labels: Map<PMNode, string> } | null = null;
   mathPictures?: Map<string, MathPicture>;
   private notes = new Map<string, PMNode[]>();
   // The document's named styles past the headings' \s1–\s9, numbered as the body meets them.
@@ -705,9 +722,9 @@ class RtfWriter {
     if (a.dir === 'rtl') out += '\\rtlpar';
     if (hexColor(a.backgroundColor)) out += `\\cbpat${this.color(hexColor(a.backgroundColor)!)}`;
     else if (a.backgroundColor === 'transparent') out += '\\cbpat0';
-    const pad = Math.round((points(a.borderPadding) ?? 0) * 20);
     for (const [side, word] of [['borderTop', 't'], ['borderLeft', 'l'], ['borderBottom', 'b'], ['borderRight', 'r']] as const) {
       const line = this.border(a[side]);
+      const pad = Math.round(padOn(a.borderPadding, side) * 20);
       if (line) out += `\\brdr${word}${line}${pad ? `\\brsp${pad}` : ''}`;
     }
     // The block's own font and size render its unmarked text: they open its runs.
@@ -751,6 +768,11 @@ class RtfWriter {
     if (n.type.name === 'heading') {
       const level = Math.min(9, Math.max(1, Number(n.attrs.level) || 1));
       style = `\\s${level}\\outlinelevel${level - 1}${this.headingProps(level, named ?? this.headingStyle(level))}`;
+      const label = this.chapters?.labels.get(n);
+      if (label != null) {
+        style += this.chapterProps(level);
+        lead = `{\\listtext\\pard\\plain ${rtfText(label)}${this.chapters!.levels[level - 1].tabCm == null ? '' : '\\tab'}}${lead}`;
+      } else if (this.chapters && !extra.includes('\\ls')) style += '\\ls0';
     } else if (named && named !== DEFAULT_STYLE) {
       if (!this.styles.has(named)) this.styles.set(named, 10 + this.styles.size);
       style = `\\s${this.styles.get(named)}${this.styleProps(named)}`;
@@ -777,7 +799,7 @@ class RtfWriter {
 
   stylesheet(): string {
     const heads = HEADING_STYLE_OVERRIDES.slice(0, 9).map((_, i) =>
-      `{\\s${i + 1}\\outlinelevel${i}\\sbasedon0\\snext0${this.headingProps(i + 1, this.headingStyle(i + 1))} heading ${i + 1};}`);
+      `{\\s${i + 1}\\outlinelevel${i}\\sbasedon0\\snext0${this.headingProps(i + 1, this.headingStyle(i + 1))}${this.chapters ? this.chapterProps(i + 1) : ''} heading ${i + 1};}`);
     const normal = this.sheet ? this.styleProps(DEFAULT_STYLE) : '\\f0\\fs24';
     const named = [...this.styles].map(([name, no]) => `{\\s${no}\\sbasedon0\\snext0${this.styleProps(name)} ${rtfText(name)};}`);
     return `{\\stylesheet{\\s0${normal} Normal;}${heads.join('')}${named.join('')}}`;
@@ -785,11 +807,51 @@ class RtfWriter {
 
   // ---- lists ---------------------------------------------------------------
 
-  // A list counting on from the one before in the same look is that list in RTF too: its
-  // chain ("1.2" after a paragraph) needs the count of the levels above.
-  private listDef(top: PMNode): ListDef {
+  /** The chapter numbering as a list the headings stand in (`labels`: each one's number). */
+  numberChapters(doc: PMNode): void {
+    const outline = this.sheet?.outline;
+    if (outlineIsEmpty(outline)) return;
+    const labels = new Map([...headingNumbers(doc, outline)].map(([pos, n]) => [doc.nodeAt(pos)!, n.bullet ?? n.label]));
+    if (![...labels.values()].some(Boolean)) return;
+    const levels = Array.from({ length: 9 }, (_, i) => {
+      const l = outline![i] ?? DEFAULT_OUTLINE_LEVEL;
+      const from = Math.max(1, i + 2 - Math.max(1, l.displayLevels));
+      const shown = Array.from({ length: i + 2 - from }, (_, k) => from + k).filter((n) => outline![n - 1]?.format !== 'none');
+      const numbered = l.format !== 'none' && l.displayLevels > 0;
+      const look: ListLevel = {
+        marginCm: l.indentCm ?? 0, hangCm: -(l.firstIndentCm ?? 0), bullet: isBulletLabel(l) ? l.prefix : null, numFormat: numbered ? l.format as ListLevel['numFormat'] : '',
+        formatBelow: l.legal ? '1' : l.format === 'none' ? '1' : l.format, prefix: l.prefix, suffix: l.suffix, start: l.start, parents: [], outer: [],
+        chain: l.format !== 'none', numChain: ownChain(l.numChain, i + 1) ?? shown.map((n) => `%${n}%`).join('.'),
+      };
+      return { ...l, look, props: l.labelText ? this.textProps(l.labelText) : '' };
+    });
+    this.lists.push({ id: 1, base: 1, levels: levels.map((l) => l.look), reached: levels.map(() => true) });
+    this.chapters = { id: 1, levels, labels };
+  }
+
+  private chapterProps(level: number): string {
+    const { id, levels } = this.chapters!;
+    const { indentCm = 0, firstIndentCm = 0 } = levels[level - 1];
+    return `\\ls${id}\\ilvl${level - 1}${indentCm || firstIndentCm ? `\\li${twips(indentCm)}\\fi${twips(firstIndentCm)}` : ''}`;
+  }
+
+  // The list a sub-list is written in: its level's look or start may differ from the one
+  // another sub-list gave that level, which RTF states as an override of the same list.
+  private subListDef(list: PMNode, def: ListDef, at: ListPlace): ListDef {
+    if (at.depth > 8) return def;
+    const own = this.levelsFrom(list, at);
+    if (sameLevel(own[at.depth]!, def.levels[at.depth])) return def;
+    const levels = def.levels.map((l, d) => own[d] ?? l);
+    const known = this.lists.find((l) => l.base === def.base && l.levels.every((x, d) => sameLevel(x, levels[d])));
+    if (known) return known;
+    const over = { id: this.lists.length + 1, base: def.base, levels, reached: def.reached };
+    this.lists.push(over);
+    return over;
+  }
+
+  /** What each level of `list` and the lists in it shows, the first list of a level deciding. */
+  private levelsFrom(list: PMNode, place: ListPlace): (ListLevel | null)[] {
     const levels: (ListLevel | null)[] = Array(9).fill(null);
-    const before = top.attrs.continueNumbering === true ? this.prevList : null;
     const walk = (list: PMNode, at: ListPlace) => {
       if (at.depth > 8) return;
       const places = itemPlaces(list), look = listLevelLook(list, at);
@@ -797,8 +859,16 @@ class RtfWriter {
       levels[at.depth] ??= places[0]?.labelled === false ? { ...look, start: Math.max(0, look.start - 1) } : look;
       list.forEach((item, _o, i) => item.forEach((c) => { if (isList(c)) walk(c, innerListPlace(list, at, places[i].index)); }));
     };
+    walk(list, place);
+    return levels;
+  }
+
+  // A list counting on from the one before in the same look is that list in RTF too: its
+  // chain ("1.2" after a paragraph) needs the count of the levels above.
+  private listDef(top: PMNode): ListDef {
+    const before = top.attrs.continueNumbering === true ? this.prevList : null;
     const root = topListPlace(top, this.sheet);
-    walk(top, root);
+    const levels = this.levelsFrom(top, root);
     const look = ({ start: _s, outer: _o, parents, ...l }: ListLevel) => JSON.stringify({ ...l, parents: parents.length });
     if (before && levels.every((l, d) => !l || !before.reached[d] || look(l) === look(before.levels[d]))) {
       levels.forEach((l, d) => { if (l && !before.reached[d]) { before.levels[d] = l; before.reached[d] = true; } });
@@ -812,7 +882,7 @@ class RtfWriter {
       levels[d] ??= listLevelLook(plain, { ...at, outerCm: d ? levels[d - 1]!.marginCm : 0 });
       at = { ...innerListPlace(plain, at, 0), chain: levels[d]!.chain };
     }
-    const def = { id: this.lists.length + 1, levels: levels as ListLevel[], reached };
+    const def = { id: this.lists.length + 1, base: this.lists.length + 1, levels: levels as ListLevel[], reached };
     this.lists.push(def);
     return def;
   }
@@ -821,9 +891,12 @@ class RtfWriter {
     if (!this.lists.length) return '';
     const hex = (n: number) => `\\'${n.toString(16).padStart(2, '0')}`;
     const level = (l: ListLevel, d: number, all: ListLevel[]) => {
-      const li = `\\fi-${twips(l.hangCm)}\\li${twips(l.marginCm)}`;
+      const chapter = this.chapters?.levels.find((c) => c.look === l);
+      const li = `${chapter?.props ?? ''}\\fi${twips(-l.hangCm)}\\li${twips(l.marginCm)}`;
+      const follow = chapter && chapter.tabCm == null ? 2 : 0;
+      const jc = { left: 0, center: 1, right: 2 }[labelAlignOf(chapter) ?? 'left'];
       if (l.bullet != null) {
-        return `{\\listlevel\\levelnfc23\\levelnfcn23\\leveljc0\\leveljcn0\\levelfollow0\\levelstartat1{\\leveltext\\'01${rtfText(l.bullet)};}{\\levelnumbers;}${li}}`;
+        return `{\\listlevel\\levelnfc23\\levelnfcn23\\leveljc${jc}\\leveljcn${jc}\\levelfollow${follow}\\levelstartat1{\\leveltext\\'01${rtfText(l.bullet)};}{\\levelnumbers;}${li}}`;
       }
       // A level without a number is `255`; one a chain below counts on keeps a format.
       const nfc = l.numFormat ? NFC[l.numFormat] ?? 0 : l.chain ? NFC[l.formatBelow] ?? 0 : 255;
@@ -836,14 +909,20 @@ class RtfWriter {
       const at = text.map((p) => { size += typeof p === 'string' ? p.length : 1; return typeof p === 'string' ? '' : hex(l.prefix.length + size); }).join('');
       const legal = shown.length > 1 && shown.some(([n]) => all[n].numFormat && all[n].numFormat !== '1' && all[n].formatBelow === '1') ? '\\levellegal1' : '';
       const len = hex(l.prefix.length + size + suffix.length);
-      return `{\\listlevel\\levelnfc${nfc}\\levelnfcn${nfc}\\leveljc0\\leveljcn0\\levelfollow0\\levelstartat${l.start}{\\leveltext${len}${rtfText(l.prefix)}${numbers}${rtfText(suffix)};}{\\levelnumbers${at};}${legal}${li}}`;
+      return `{\\listlevel\\levelnfc${nfc}\\levelnfcn${nfc}\\leveljc${jc}\\leveljcn${jc}\\levelfollow${follow}\\levelstartat${l.start}{\\leveltext${len}${rtfText(l.prefix)}${numbers}${rtfText(suffix)};}{\\levelnumbers${at};}${legal}${li}}`;
     };
-    const defs = this.lists.map((l) => `{\\list\\listtemplateid${l.id}\\listhybrid${l.levels.map(level).join('')}{\\listname ;}\\listid${l.id}}`);
-    const overrides = this.lists.map((l) => `{\\listoverride\\listid${l.id}\\listoverridecount0\\ls${l.id}}`);
+    const defs = this.lists.filter((l) => l.base === l.id).map((l) => `{\\list\\listtemplateid${l.id}\\listhybrid${l.levels.map(level).join('')}{\\listname ;}\\listid${l.id}}`);
+    const overrides = this.lists.map((l) => {
+      const base = this.lists[l.base - 1];
+      const own = l === base ? '' : l.levels.map((x, d) => (sameLevel(x, base.levels[d]) ? '{\\lfolevel}'
+        : `{\\lfolevel\\listoverridestartat\\listoverrideformat${level(x, d, l.levels)}}`)).join('');
+      return `{\\listoverride\\listid${l.base}\\listoverridecount${own ? 9 : 0}${own}\\ls${l.id}}`;
+    });
     return `{\\*\\listtable${defs.join('')}}{\\*\\listoverridetable${overrides.join('')}}`;
   }
 
-  private listItems(list: PMNode, def: ListDef, at: ListPlace, cell: string): string[] {
+  private listItems(list: PMNode, inDef: ListDef, at: ListPlace, cell: string): string[] {
+    const def = this.subListDef(list, inDef, at);
     const out: string[] = [];
     const level = listLevelLook(list, at);
     const indent = `\\li${twips(level.marginCm)}`;
@@ -1040,9 +1119,16 @@ class RtfWriter {
 
 /** The document as one RTF file, every recorded change taken as it stands in `doc`. */
 export function rtfDocument(doc: PMNode, page: RtfPage, meta: { title: string; author?: string; subject?: string; keywords?: string; description?: string }, sheet?: StyleSheet): string {
+  if (!page.rulesOutside && sheet) {
+    const [[json, hf], styles] = moveRuledIndents([doc.toJSON(), page.hf], sheet, page.rtl);
+    doc = doc.type.schema.nodeFromJSON(json);
+    page = { ...page, hf };
+    sheet = styles;
+  }
   doc = joinedColumns(doc);
   doc = doc.copy(countedLists(doc.content, sheet));
   const w = new RtfWriter(doc, sheet);
+  w.numberChapters(doc);
   w.spacingModel = page.spacingModel ?? 'add';
   w.noteSettings = page.notes ?? DEFAULT_NOTE_SETTINGS;
   w.mathPictures = page.mathPictures;

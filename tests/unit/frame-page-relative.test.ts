@@ -8,6 +8,9 @@ import { buildOdt } from '../../src/lib/export/odt';
 import { importOdt } from '../../src/lib/import/odt';
 import { buildDocx } from '../../src/lib/export/docx';
 import { importDocx } from '../../src/lib/import/docx';
+import { keyDrawings } from '../../src/lib/utils/docxDrawing';
+import { docxOf } from '../docxFixture';
+import { hasXmllint, validateOdt } from '../schemaValidate';
 import { EMPTY_HF_SET } from '../../src/lib/storage/headerFooter';
 import { zipSync, unzipSync, strToU8, strFromU8 } from 'fflate';
 
@@ -109,6 +112,52 @@ it('places a frame from the bottom margin, and keeps a cell\'s frame in its cell
   const flows = async (node: N) => /flow-with-text="true"/.test(strFromU8(unzipSync(await buildOdt({ type: 'doc', content: [node, { type: 'paragraph' }] }))['content.xml']));
   const inCell = (p: N): N => ({ type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [p] }] }] });
   expect([await flows(at({})), await flows(inCell(at({}))), await flows(inCell(at({ wrapFromPage: false })))]).toEqual([false, true, false]);
+});
+
+// A box its text decides the height of has none of its own once read: the place its file worked
+// out for the written height still counts as that alignment, which every save says again.
+it('keeps a growing box at the bottom of the page through both formats', async () => {
+  const lines = Array.from({ length: 6 }, () => ({ type: 'paragraph', content: [{ type: 'text', text: 'Line' }] }));
+  const files = unzipSync(await buildDocx({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'textBox', attrs: { width: 300, wrap: 'through', wrapOffset: 0, wrapOffsetY: 5, wrapFromPage: true }, content: lines }] }] }));
+  files['word/document.xml'] = strToU8(strFromU8(files['word/document.xml'])
+    .replace(/(<wp:positionV relativeFrom="page">)<wp:posOffset>-?\d+<\/wp:posOffset>/, '$1<wp:align>bottom</wp:align>'));
+  const read = importDocx(zipSync(files)).content as N, xml = async (d: N) => strFromU8(unzipSync(await buildDocx(d))['word/document.xml']);
+  expect(find(read, 'textBox').attrs.height ?? null).toBeNull();
+  expect(await xml(read)).toMatch(/<wp:positionV relativeFrom="page"><wp:align>bottom/);
+  const odt = unzipSync(await buildOdt(read));
+  expect(strFromU8(odt['content.xml'])).toMatch(/style:vertical-pos="bottom" style:vertical-rel="page"/);
+  // LibreOffice writes such a frame its least height only.
+  odt['content.xml'] = strToU8(strFromU8(odt['content.xml']).replace(/(<draw:frame[^>]*?) svg:height="[^"]*"/, '$1').replace(/fo:min-height="[^"]*"/, 'fo:min-height="2cm"'));
+  const back = importOdt(zipSync(odt)).content as N;
+  expect(find(back, 'textBox').attrs.wrapOffsetY).toBeCloseTo(27.7, 1);
+  expect(await xml(back)).toMatch(/<wp:positionV relativeFrom="page"><wp:align>bottom/);
+});
+
+// A turned or vertical box, a shape and WordArt keep their extent as the least height, and still
+// say that they grow with their text; a height set by hand overrules it.
+it('saves a turned, vertical or shaped box that grows with its text as one', async () => {
+  const box = (attrs: N): N => ({ type: 'textBox', attrs: { width: 200, height: 90, ...attrs }, content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Text' }] }] });
+  const looks: N[] = [{ rotation: 30 }, { textVertical: true }, { shapeKind: 'ellipse' }, { textWarp: 'textArchUp' }];
+  const files = unzipSync(await buildDocx({ type: 'doc', content: looks.map((a) => ({ type: 'paragraph', content: [box(a)] })) }));
+  files['word/document.xml'] = strToU8(strFromU8(files['word/document.xml']).replaceAll('<a:noAutofit/>', '<a:spAutoFit/>'));
+  const fits = async (d: N) => strFromU8(unzipSync(await buildDocx(d))['word/document.xml']).match(/(?<=<a:)(spAutoFit|noAutofit)/g);
+  const read = importDocx(zipSync(files)).content as N;
+  expect(await fits(read)).toEqual(looks.map(() => 'spAutoFit'));
+  const first = find(read.content[0], 'textBox');
+  first.attrs = { ...first.attrs, height: 300 };
+  expect((await fits(read))![0]).toBe('noAutofit');
+  // Grown in the editor past the least height; a vertical one would grow in width.
+  const made = (more: N) => ({ type: 'doc', content: looks.slice(0, 3).map((a) => ({ type: 'paragraph', content: [box({ ...a, ...more })] })) });
+  expect(await fits(made({ shownHeight: 150 }))).toEqual(['spAutoFit', 'noAutofit', 'spAutoFit']);
+  expect(await fits(made({ shownHeight: 0 }))).toEqual(looks.slice(0, 3).map(() => 'noAutofit'));
+  // As LibreOffice writes a growing shape (a vertical box is a frame), and as VML does.
+  const odt = unzipSync(await buildOdt(made({})));
+  odt['content.xml'] = strToU8(strFromU8(odt['content.xml']).replaceAll('draw:auto-grow-height="false"', 'draw:auto-grow-height="true"'));
+  expect(await fits(importOdt(zipSync(odt)).content)).toEqual(['spAutoFit', 'noAutofit', 'spAutoFit']);
+  const vml = (fit: string) => docxOf(['v:rect style="width:150pt;height:60pt;rotation:30"', 'v:oval style="width:150pt;height:60pt"'].map((v) => `<w:p><w:r><w:pict><${v} xmlns:v="urn:schemas-microsoft-com:vml">`
+    + `<v:textbox${fit}><w:txbxContent><w:p><w:r><w:t>Text</w:t></w:r></w:p></w:txbxContent></v:textbox></${v.split(' ')[0]}></w:pict></w:r></w:p>`).join(''));
+  expect(await fits(importDocx(vml(' style="mso-fit-shape-to-text:t"')).content)).toEqual(['spAutoFit', 'spAutoFit']);
+  expect(await fits(importDocx(vml('')).content)).toEqual(['noAutofit', 'noAutofit']);
 });
 
 // LibreOffice lays a floating frame that only states fo:min-width at the width its anchor
@@ -219,4 +268,42 @@ it('keeps an x counted from the sheet in body and footer of mirrored margins', a
   expect(places(await docx(read, { ...margins, left: 3 }))).toEqual(Array(6).fill('margin 7.5'));
   for (const d of [read.content, read.footer]) for (const n of d.content[0].content) if (n.attrs) n.attrs = { ...n.attrs, wrapOffset: 8 };
   expect(places(await docx(read))).toEqual(Array(6).fill('margin 8'));
+});
+
+// Text that follows a frame's outline: wp:wrapTight and wrapThrough, ODF's style:wrap-contour.
+describe('a frame with text along its outline', () => {
+  const ring = [[10800, 0], [0, 10800], [10800, 21600], [21600, 10800], [10800, 0]];
+  const outline = (n: string) => ({ s: { wrap: { x: [{ n, a: { wrapText: 'bothSides' }, c: [{ n: 'wp:wrapPolygon', a: { edited: '0' },
+    c: ring.map(([x, y], i) => ({ n: i ? 'wp:lineTo' : 'wp:start', a: { x: String(x), y: String(y) } })) }] }] } } });
+  const frames: N = { type: 'doc', content: [{ type: 'paragraph', content: [
+    { type: 'image', attrs: { src: PNG, width: 100, height: 50, wrap: 'left', wrapSide: 'both', wrapOffset: 3, docxDrawing: outline('wp:wrapTight') } },
+    { type: 'textBox', attrs: { width: 100, height: 50, wrap: 'left', wrapSide: 'both', wrapOffset: 9, shapeKind: 'ellipse', docxDrawing: outline('wp:wrapThrough') }, content: [{ type: 'paragraph' }] },
+    { type: 'text', text: 'Body' },
+  ] }] };
+  const said = (bytes: Uint8Array) => (strFromU8(unzipSync(bytes)['word/document.xml']).match(/<wp:wrap(Tight|Through)\b.*?<\/wp:wrap\1>/g) ?? [])
+    .map((x) => [/^<wp:(\w+)/.exec(x)![1], x.match(/<wp:(start|lineTo)/g)!.length]);
+
+  it('keeps it through ODF and DOCX, and drops it with the wrap', async () => {
+    keyDrawings(frames);
+    const odt = await buildOdt(frames), files = unzipSync(odt), xml = strFromU8(files['content.xml']);
+    expect(xml.match(/style:wrap-contour-mode="\w+"/g)).toEqual(['style:wrap-contour-mode="outside"', 'style:wrap-contour-mode="full"']);
+    // Against the picture's own pixels.
+    expect(xml).toContain(`<draw:contour-polygon svg:width="2px" svg:height="2px" svg:viewBox="0 0 21600 21600" draw:points="${ring.map((p) => p.join()).join(' ')}"`);
+    if (hasXmllint) expect(validateOdt(files).join('\n\n')).toBe('');
+    const back = importOdt(odt).content as N;
+    // ODF leaves a shape's outline to the shape itself: an ellipse in 24 steps.
+    const docx = await buildDocx(back);
+    expect(said(docx)).toEqual([['wrapTight', 5], ['wrapThrough', 25]]);
+    expect(said(await buildDocx(importDocx(docx).content))).toEqual(said(docx));
+    find(back, 'image').attrs.wrap = 'topBottom';
+    expect(strFromU8(unzipSync(await buildOdt(back))['content.xml']).match(/style:wrap-contour=/g)).toHaveLength(1);
+  });
+
+  it('reads a contour path', async () => {
+    const files = unzipSync(await buildOdt(frames));
+    files['content.xml'] = strToU8(strFromU8(files['content.xml']).replace(/<draw:contour-polygon.*?\/>/,
+      '<draw:contour-path svg:width="2px" svg:height="2px" svg:viewBox="0 0 20 20" svg:d="M10 0l-10 10 10 10zM15 5V15H20Z" draw:recreate-on-edit="false"/>'));
+    expect(find(importOdt(zipSync(files)).content, 'image').attrs.docxDrawing.s.wrap.x[0].c[0].c.map((p: N) => `${p.a.x},${p.a.y}`))
+      .toEqual(['10800,0', '0,10800', '10800,21600', '10800,0', '16200,5400', '16200,16200', '21600,16200', '16200,5400', '10800,0']);
+  });
 });

@@ -35,7 +35,7 @@ export function pairTexts(blocks: El[], copies: El[]): Map<El, El | undefined> {
 export const pairBlocks = (live: El, host: El): Map<El, El | undefined> => pairTexts(numberedBlocks(live), numberedBlocks(host));
 
 const BLOCKS = 'p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10';
-const JOINS = ['data-pjoin-prev', 'data-pjoin-next'], SPACES = ['pm-ctx-before', 'pm-ctx-after'];
+const JOINS = ['data-pjoin-prev', 'data-pjoin-next'], SPACES = ['pm-ctx-before', 'pm-ctx-after', 'pm-box-space'];
 /** What a paragraph's neighbours change of it, as the editor decorates it: borders of like ones
  *  drawn as one box, no space between two of a style. */
 export function takeNeighbourLooks(host: El): void {
@@ -46,6 +46,8 @@ export function takeNeighbourLooks(host: El): void {
     if (!copy) continue;
     for (const a of JOINS) if (block.hasAttribute(a)) copy.setAttribute(a, '');
     for (const c of SPACES) if (block.classList.contains(c)) copy.classList.add(c);
+    const above = block.style.getPropertyValue('--after-above');
+    if (above) copy.style.setProperty('--after-above', above);
   }
 }
 

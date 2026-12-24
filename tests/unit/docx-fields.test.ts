@@ -31,7 +31,8 @@ describe('a BIBLIOGRAPHY field', () => {
   } })).content as N).content as N[];
 
   it('becomes one index node, its cached table dropped', () => {
-    expect(build('IEEE').map((b) => b.type)).toEqual(['paragraph', 'tableOfContents']);
+    // The line the field ends in is the document's own.
+    expect(build('IEEE').map((b) => b.type)).toEqual(['paragraph', 'tableOfContents', 'paragraph']);
   });
   it.each([
     ['takes the numbered style IEEE names', 'IEEE', { index: 'bibliography', citationStyle: 'numbered' }],

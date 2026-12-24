@@ -10,7 +10,8 @@ import { INDENT_MAX_CM } from './extensions/indent';
 import { RECORDING } from './extensions/trackChanges';
 import { SETTLED } from './yjsMoves';
 import { wordLists, wordPictures } from './wordPaste';
-import { ownStyles } from '../export/textExport';
+import { dropChapterNumbers, ownStyles } from '../export/textExport';
+import { styleSheet } from '../styles/sheet.svelte';
 import { normalizeColor } from '../utils/color';
 import { isSymbolFont, symbolFontPieces } from '../utils/symbolFonts';
 import { namesStoredKey, storedImagesOf } from '../storage/imageStore';
@@ -468,14 +469,16 @@ function plainWeights(doc: Document): boolean {
  * Word's lists and pictures are first put in a browser's shape (`wordPaste.ts`).
  */
 export function localPastedHtml(html: string, target?: PasteTarget): string {
-  if (!/<img\b|\balign=|mso-list:|<font\b|data-pm-style|<blockquote|<pre\b|<code\b|<kbd\b|<samp\b|<tt\b|<mark\b|margin-left|margin-right|text-indent|background|font-weight|font-style|symbol|wingdings|webdings/i.test(html)) return html;
+  if (!/<img\b|\balign=|mso-list:|<font\b|data-pm-style|<blockquote|<pre\b|<code\b|<kbd\b|<samp\b|<tt\b|<mark\b|margin-left|margin-right|text-indent|background|font-weight|font-style|symbol|wingdings|webdings|data-chapter-number/i.test(html)) return html;
   const doc = new DOMParser().parseFromString(html, 'text/html');
   const base = doc.querySelector('base[href]')?.getAttribute('href') ?? null;
   const lists = wordLists(doc);
   // The editor's own copy carries every style it had; the rest reads foreign markup.
   const own = ownStyles(doc);
   const foreign = own ? [] : [fontTags(doc), symbolRuns(doc), highlightRuns(doc), webBlocks(doc), plainWeights(doc)];
-  const restyled = own || foreign.includes(true);
+  // A target numbering its headings itself draws the number that came along as text.
+  const numbered = !!target && dropChapterNumbers(doc, styleSheet().outline);
+  const restyled = own || numbered || foreign.includes(true);
   let dropped = 0;
   const ids: string[] = [];
   const imgs = Array.from(doc.querySelectorAll('img'));

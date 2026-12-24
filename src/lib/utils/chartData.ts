@@ -220,6 +220,7 @@ function odtObject(c: ChartData): EmbeddedObject {
 /** The chart object a save in `format` writes for a picture's attributes: the one kept from
  *  a file of that format while it is unedited, else one built from the chart's table. */
 export function chartObjectFor(attrs: Record<string, unknown> | undefined, format: 'docx' | 'odt', kept: EmbeddedObject | null): EmbeddedObject | null {
+  if (kept?.kind === 'ole') return null;
   if (kept?.format === format) return kept;
   const data = asChartData(attrs?.chart);
   return data ? (format === 'docx' ? docxObject(data) : odtObject(data)) : null;

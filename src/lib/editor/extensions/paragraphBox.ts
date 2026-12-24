@@ -5,7 +5,7 @@ import type { CommandProps } from '@tiptap/core';
 import { Plugin, PluginKey, TextSelection, type EditorState } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { Node as PMNode } from '@tiptap/pm/model';
-import { borderValue, cssBorder, parseBorderAttr, rulePad, type BorderSpec } from './tableCellBorders';
+import { borderPads, borderValue, cssBorder, padOn, paintedRulePx, parseBorderAttr, rulePad, type BorderSpec } from './tableCellBorders';
 import { normalizeColor } from '../../utils/color';
 import { blockStyleOf } from './paragraphStyle';
 import { blockDecorations, type BlockDeco } from '../blockDecorations';
@@ -109,32 +109,37 @@ export const ParagraphBox = Extension.create({
                   if (!v) return {};
                   const css = cssBorder(v);
                   if (!css || css === 'none') return {};
-                  return { [SIDE_META[side].data]: v, style: `${SIDE_META[side].css}: ${css}` };
+                  const own = side === 'borderLeft' ? `; --rule-left: ${paintedRulePx(v)}px` : side === 'borderRight' ? `; --rule-right: ${paintedRulePx(v)}px` : '';
+                  return { [SIDE_META[side].data]: v, style: `${SIDE_META[side].css}: ${css}${own}` };
                 },
               },
             ]),
           ),
           // pt between the text and its rules (w:pBdr w:space, fo:padding-*), on the ruled
-          // sides only; none is no gap, as in both file formats.
+          // sides only; none is no gap, as in both file formats. borderPads reads the value.
           borderPadding: {
             default: null,
             keepOnSplit: false,
             parseHTML: (element: HTMLElement) => {
-              const v = parseFloat(element.getAttribute('data-pborder-pad') ?? '');
-              return Number.isFinite(v) ? v : null;
+              const v = element.getAttribute('data-pborder-pad') ?? '', pads = borderPads(v);
+              if (!Number.isFinite(parseFloat(v))) return null;
+              return pads.every((p) => p === pads[0]) ? pads[0] : pads.join(' ');
             },
             renderHTML: (attributes: Record<string, unknown>) => {
-              const pad = attributes.borderPadding;
-              if (typeof pad !== 'number' || !(pad > 0)) return {};
+              const pad = attributes.borderPadding as number | string | null;
+              if (!borderPads(pad).some(Boolean)) return {};
               const ruled = (side: Side) => {
                 const b = parseBorderAttr(attributes[side] as string | null);
                 return !!b && b !== 'none';
               };
-              const css = [`--pborder-pad: ${pad}pt`];
-              if (ruled('borderLeft')) css.push(`--pad-left: ${pad}pt`);
-              if (ruled('borderRight')) css.push(`--pad-right: ${pad}pt`);
+              const css: string[] = [];
+              if (ruled('borderLeft')) css.push(`--pad-left: ${padOn(pad, 'borderLeft')}pt`);
+              if (ruled('borderRight')) css.push(`--pad-right: ${padOn(pad, 'borderRight')}pt`);
               for (const side of ['borderTop', 'borderBottom'] as const) {
-                if (ruled(side)) css.push(`padding-${side.slice(6).toLowerCase()}: ${rulePad(pad, attributes[side] as string)}`);
+                if (!ruled(side)) continue;
+                const gap = rulePad(padOn(pad, side), attributes[side] as string);
+                css.push(`padding-${side.slice(6).toLowerCase()}: ${gap}`);
+                if (side === 'borderTop') css.push(`--pad-top: ${gap}`);
               }
               return { 'data-pborder-pad': String(pad), style: css.join('; ') };
             },

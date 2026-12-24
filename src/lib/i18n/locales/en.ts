@@ -2554,6 +2554,7 @@ const en = {
     saveDocument: 'Save document',
     couldNotSave: 'Could not save this file.',
     chartsSavedAsPictures: 'Charts are saved as pictures in this format. They only stay charts in the format they came in.',
+    objectsSavedAsPictures: 'Some embedded objects (e.g. spreadsheets) are saved as pictures only, because this format cannot hold them or their picture was changed.',
     smartArtAsShapes: 'SmartArt graphics are saved as plain shapes in this format. They only stay SmartArt in DOCX.',
     fileChangedElsewhere: (name: string) => `“${name}” has been changed outside EdenText since it was last opened or saved. Overwrite it anyway? Otherwise the document is saved under a new name.`,
     scriptBlocked: 'Part of the app could not be loaded — a script blocker (uBlock Origin, NoScript, strict privacy mode) is blocking it. Allow this site and try again.',

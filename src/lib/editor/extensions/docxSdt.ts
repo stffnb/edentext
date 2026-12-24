@@ -2,7 +2,7 @@
 
 import { Extension, Mark } from '@tiptap/core';
 import { Fragment, Slice, type Node as PMNode } from '@tiptap/pm/model';
-import { Plugin } from '@tiptap/pm/state';
+import { Plugin, type Selection } from '@tiptap/pm/state';
 import { PASTED, formatSdt, mapSdt, normalizeSdt, parseSdt, sdtSigns, signWas } from '../../utils/docxSdt';
 
 // The DOCX content controls around blocks, rows, cells (an attribute) and runs (a mark), drawn
@@ -32,6 +32,13 @@ function mapSlice(slice: Slice, map: (v: string) => string | null): Slice {
 }
 const sliceHolds = (slice: Slice): boolean => { let has = false; slice.content.forEach((n) => { has ||= holds(n); }); return has; };
 
+// Into an empty paragraph the first copied one goes whole, or its text alone would, without the control.
+function wholeStart(slice: Slice, { empty, $from }: Selection): Slice {
+  const first = slice.content.firstChild;
+  if (slice.openStart !== 1 || !first?.attrs.docxSdt || !empty || !$from.parent.isTextblock || $from.parent.content.size || $from.parent.attrs.docxSdt) return slice;
+  return new Slice(slice.content, 0, slice.content.childCount > 1 ? slice.openEnd : 0);
+}
+
 export const DocxSdt = Extension.create({
   name: 'docxSdtBlocks',
   addGlobalAttributes() {
@@ -47,7 +54,8 @@ export const DocxSdt = Extension.create({
           return mapSlice(slice, (v) => formatSdt(parseSdt(v).filter((e) => whole.get(e.k) === part.get(e.k))));
         },
         // What is pasted or dropped is a control of its own.
-        transformPasted(slice) {
+        transformPasted(pasted, view) {
+          const slice = wholeStart(pasted, view.state.selection);
           if (!sliceHolds(slice)) return slice;
           const fresh = new Map<string, string>();
           const keyFor = (k: string) => fresh.get(k) ?? fresh.set(k, Math.random().toString(36).slice(2, 12)).get(k)!;

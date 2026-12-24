@@ -132,6 +132,32 @@ describe.skipIf(!existsSync(FIXTURE))('colored header/footer from a real ODT', (
 });
 
 // A w:shd of fill "auto" (ODF "transparent") takes away what the style above it fills.
+// DOCX and RTF draw a side rule outside the indent, ODF inside it unless its settings say so.
+describe('where the side rules of a paragraph stand', () => {
+  const pBdr = (spaces: Record<string, number>) => `<w:pBdr>${Object.entries(spaces).map(([s, n]) => `<w:${s} w:val="single" w:sz="24" w:space="${n}" w:color="FF0000"/>`).join('')}</w:pBdr>`;
+  const file = () => docxOf(`<w:p><w:pPr>${pBdr({ top: 1, left: 4, bottom: 1, right: 4 })}<w:ind w:left="567"/></w:pPr><w:r><w:t>own</w:t></w:r></w:p><w:p><w:pPr><w:pStyle w:val="Box"/></w:pPr><w:r><w:t>style</w:t></w:r></w:p>`, {
+    styles: `<w:style w:type="paragraph" w:styleId="Box"><w:name w:val="Box"/><w:pPr>${pBdr({ top: 2, left: 6 })}</w:pPr></w:style>` });
+  const args = (r: any, outside: boolean) => [r.content, DEFAULT_MARGINS, 'portrait', undefined, null, 'A4', r.styles, ...Array(20).fill(undefined), null, outside] as unknown as Parameters<typeof buildDocx>;
+  const look = (r: any) => [r.content.content[0].attrs.indent, r.content.content[0].attrs.borderPadding, r.styles.paragraph.Box.para.borderPadding, r.rulesOutside];
+
+  it('each side keeps its own space, and an ODT says the rules stand outside', async () => {
+    const read = importDocx(file());
+    expect(look(read)).toEqual([1, '1 4 1 4', '2 6 6 6', true]);
+    expect(look(importDocx(await buildDocx(...args(read, true))))).toEqual(look(read));
+    expect(look(importOdt(await buildOdt(...args(read, true))))).toEqual(look(read));
+    expect(importOdt(await buildOdt(...args(read, false))).rulesOutside).toBe(false);
+  });
+
+  it('a document with the rules inside gets its indents moved, so its text stays in place', async () => {
+    const read = importDocx(file()), back = importDocx(await buildDocx(...args(read, false)));
+    const [own, styled] = back.content.content as N[];
+    expect(own.attrs.indent).toBeCloseTo(1 + (7 * 2.54) / 72, 2);
+    expect(own.attrs.indentRight).toBeCloseTo((7 * 2.54) / 72, 2);
+    expect(styled.attrs.indent ?? null).toBeNull();
+    expect(back.styles.paragraph.Box.para.indent).toBeCloseTo((9 * 2.54) / 72, 2);
+  });
+});
+
 describe('shading a paragraph, run or cell takes away from its style', () => {
   const shd = (fill?: string) => `<w:shd w:val="clear" w:color="auto"${fill ? ` w:fill="${fill}"` : ''}/>`;
   const style = (type: string, id: string, inner: string) => `<w:style w:type="${type}" w:styleId="${id}"${id === 'Normal' ? ' w:default="1"' : ''}><w:name w:val="${id}"/>${inner}</w:style>`;
@@ -179,5 +205,20 @@ describe('shading a paragraph, run or cell takes away from its style', () => {
     const line = (text: string) => rtf.split('\\par').find((l) => l.includes(` ${text}`))!.match(/\\(ch)?cbpat\d+/g);
     expect([line('off'), line('run')]).toEqual([['\\cbpat0'], ['\\chcbpat0']]);
     editor.destroy();
+  });
+});
+
+describe('the space above a shaded or ruled block', () => {
+  it('adds to the space below the block above, but stays inside a joined box', () => {
+    const p = (text: string, attrs = {}) => ({ type: 'paragraph', attrs, content: [{ type: 'text', text }] });
+    const rule = '1pt solid #FF0000';
+    setStyleSheet({ paragraph: { Box: { name: 'Box', para: { borderTop: rule, borderLeft: rule, spaceBefore: 10, spaceAfter: 6 }, text: {} } }, character: {}, table: {}, list: {} } as any);
+    const editor = new Editor({ extensions, content: { type: 'doc', content: [
+      p('a', { spaceAfter: 4 }), p('shaded', { backgroundColor: '#DDDDDD', spaceBefore: 8 }),
+      p('ruled', { styleName: 'Box' }), p('joined', { styleName: 'Box' }), p('plain', { spaceBefore: 8 }),
+    ] } });
+    const above = [...editor.view.dom.querySelectorAll('p')].map((e) => (e.classList.contains('pm-box-space') ? e.style.getPropertyValue('--after-above') : null));
+    editor.destroy();
+    expect(above).toEqual([null, '4pt', '0pt', null, null]);
   });
 });

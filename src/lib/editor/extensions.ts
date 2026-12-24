@@ -24,7 +24,7 @@ import { TextStyle, FontSize } from '@tiptap/extension-text-style';
 import { FontFamily } from './extensions/fontFamily';
 import { FontWeight } from './extensions/fontWeight';
 import { FontColor } from './extensions/fontColor';
-import HardBreak from '@tiptap/extension-hard-break';
+import { HardBreak } from './extensions/hardBreak';
 import Heading, { type Level } from '@tiptap/extension-heading';
 import { BulletList } from './extensions/bulletList';
 import { OrderedList } from './extensions/orderedList';

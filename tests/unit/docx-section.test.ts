@@ -15,7 +15,7 @@ import { importOdt } from '../../src/lib/import/odt';
 import { EMPTY_HF_SET, zoneEdges, type HfSet } from '../../src/lib/storage/headerFooter';
 import { borderRing, readBorder, restyleBorder } from '../../src/lib/storage/pageDecor';
 import { DEFAULT_NOTE_SETTINGS } from '../../src/lib/storage/noteSettings';
-import { adoptLayout, documentLook, firstSectionOwn, layout, resetLayout } from '../../src/lib/storage/pageLayout.svelte';
+import { switchLines, adoptLayout, documentLook, firstSectionOwn, layout, resetLayout } from '../../src/lib/storage/pageLayout.svelte';
 import { applySetup, mergeSection, withSection } from '../../src/lib/components/sectionSetup';
 
 type N = any;
@@ -161,6 +161,25 @@ describe('the look of each section', () => {
       const back = await openAndSave((await openAndSave(odt.bytes, 'odt')).bytes, 'docx');
       for (const { files } of [once, back]) expect(/<w:lnNumType\b[^>]*?(?:w:distance="(\d+)"[^>]*)?\/>/.exec(sects(files)[0])?.[1] ?? null).toBe(want);
     }
+  });
+
+  it('draws no line numbers where the file names no interval', () => {
+    const on = (look: string) => importDocx(fileOf([{ look }])).lineNumbering?.on ?? false;
+    expect(['<w:lnNumType w:restart="continuous"/>', '<w:lnNumType w:countBy="0"/>', lines('')].map(on)).toEqual([false, false, true]);
+  });
+
+  it('keeps what the file says of numbers it does not show, per section, until they are switched', async () => {
+    const said = ['<w:lnNumType w:start="9" w:distance="283" w:restart="newSection"/>', '<w:lnNumType w:countBy="0" w:restart="continuous"/>', '<w:lnNumType/>'];
+    const parts = [...said, '', lines('w:start="3"')].map((look, i) => ({ look, ...(i ? { type: next } : {}) }));
+    const found = (files: Record<string, Uint8Array>) => sects(files).map((x) => (/<w:lnNumType\b[^>]*>/.exec(x)?.[0] ?? '').match(/w:\w+(="[^"]*")?/g)?.sort().join(' ') ?? '');
+    const want = said.map((x) => x.match(/w:\w+(="[^"]*")?/g)!.sort().join(' '));
+    const once = await openAndSave(fileOf(parts)), twice = await openAndSave(once.bytes);
+    for (const { files } of [once, twice]) expect([found(files).slice(0, 4), found(files)[4] !== '']).toEqual([[...want, ''], true]);
+    if (hasXmllint) expect(validateDocx(once.files).join('\n')).toBe('');
+    const file = importDocx(once.bytes) as N;
+    layout.docxSection = file.hfSections[0].docxSect;
+    const left = switchLines(file.hfSections.slice(1), { on: false }) as N[];
+    expect([layout.docxSection, ...left.map((s) => s.docxSect)].join('')).not.toContain('lnNumType');
   });
 
   it('keeps the four distances of a border, through DOCX and ODT', async () => {

@@ -6,6 +6,8 @@
 
 import { DOMParser as PMDOMParser, Fragment, Slice, type Schema } from '@tiptap/pm/model';
 import { localPastedHtml, plainPastedSpaces, unwrapPastedBoxes } from '../editor/paste';
+import { dropChapterNumbers } from '../export/textExport';
+import type { OutlineNumbering } from '../styles/outlineNumbering';
 
 export type TextFormat = 'text' | 'markdown' | 'html';
 
@@ -236,8 +238,9 @@ function linkedNotes(body: HTMLElement): void {
   body.appendChild(section);
 }
 
-/** The document a text, Markdown or HTML file holds, as the editor's JSON. */
-export function textFileContent(bytes: Uint8Array, format: TextFormat, schema: Schema): Record<string, unknown> {
+/** The document a text, Markdown or HTML file holds, as the editor's JSON; `outline`: the numbering of
+ *  the document it goes into, which draws its own chapter numbers. */
+export function textFileContent(bytes: Uint8Array, format: TextFormat, schema: Schema, outline?: OutlineNumbering | null): Record<string, unknown> {
   const text = decodeText(bytes);
   if (format === 'text') {
     // Every line a paragraph, an empty one too, as both word processors open it.
@@ -249,7 +252,7 @@ export function textFileContent(bytes: Uint8Array, format: TextFormat, schema: S
   }
   const html = localPastedHtml(format === 'markdown' ? markdownToHtml(text) : text);
   const body = new DOMParser().parseFromString(html, 'text/html').body;
-  if (format === 'html') linkedNotes(body);
+  if (format === 'html') { linkedNotes(body); dropChapterNumbers(body, outline); }
   const parsed = PMDOMParser.fromSchema(schema).parse(body);
   const fitted = plainPastedSpaces(unwrapPastedBoxes(new Slice(parsed.content, 0, 0))).content;
   return schema.nodes.doc.create(null, fitted.childCount ? fitted : Fragment.from(schema.nodes.paragraph.create())).toJSON();

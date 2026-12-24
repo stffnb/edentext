@@ -5,7 +5,7 @@
 // style does not. A table whose cells would not read back the same keeps all it states.
 
 import {
-  cellBorderSide, cellMarginsCm, cellOwnMargins, cellVAlign, condAreasFor, condFill, docxBorderAttr, docxLookFlags, fc, shadingFill, sideEl,
+  cellBorderSide, cellMarginsCm, cellOwnMargins, cellVAlign, condAreasFor, condFill, docxBorderAttr, docxLookFlags, fc, footAreas, shadingFill, sideEl,
   type CellSide, type CondArea, type GridBox,
 } from '../import/docxTableAreas';
 import { applyTabs, DocxStyles, mergeRunProps, parseRunProps, readSpacing, W, wVal, type ParaSpacing, type RunProps } from '../import/docxStyles';
@@ -422,7 +422,7 @@ class Linker {
     }
   }
 
-  private cell(part: Part, tcPr: Tag | undefined, styleId: string, tableEls: Element[], table: GridBox, areas: CondArea[], box: GridBox, margins: number[], covered: boolean, edits: Edit[]): void {
+  private cell(part: Part, tcPr: Tag | undefined, styleId: string, tableEls: Element[], table: GridBox, areas: CondArea[], foot: CondArea[], box: GridBox, margins: number[], covered: boolean, edits: Edit[]): void {
     const props = propsOf(textOf(part, tcPr));
     const own = (name: string) => props.find((p) => p.name === `w:${name}`)?.xml ?? '';
     const linked = (el: Element | null, from: Element | null) => !themeAttrs(attrXml(el)) || themeAttrs(attrXml(el)) === themeAttrs(attrXml(from));
@@ -431,7 +431,7 @@ class Linker {
       const kept = said.cloneNode(true) as Element;
       for (const side of ['top', 'bottom', 'left', 'right'] as CellSide[]) {
         const el = sideEl(kept, side);
-        const from = cellBorderSide(tableEls, table, areas, null, box, side);
+        const from = cellBorderSide(tableEls, table, side === 'bottom' ? foot : areas, null, box, side);
         const gives = from.value === undefined ? 'none' : from.value;
         if (el && docxBorderAttr(el) === gives && linked(el, from.from)) el.remove();
       }
@@ -503,7 +503,7 @@ class Linker {
     const cols = kid(t, 'w:tblGrid')?.kids.filter((k) => k.name === 'w:gridCol').length || Math.max(1, ...rows.map((r) => r.end + r.after));
     const direct = cellMarginsCm([fc(el, 'tblCellMar')]), given = cellMarginsCm([styles.tableCellMar(styleId)]);
     const margins = direct.map((v, i) => v ?? given[i] ?? 0);
-    const above = new Map<number, { box: GridBox; areas: CondArea[] }>();
+    const above = new Map<number, { box: GridBox; areas: CondArea[]; foot: CondArea[] }>();
     rows.forEach((r, row) => {
       for (const c of r.cells) {
         let at = c.merge === 'continue' ? above.get(c.col) : undefined;
@@ -511,10 +511,12 @@ class Linker {
           let rowEnd = row + 1;
           if (c.merge === 'restart') while (rows[rowEnd]?.cells.some((o) => o.col === c.col && o.merge === 'continue')) rowEnd++;
           const box: GridBox = { row, col: c.col, rowEnd, colEnd: c.colEnd };
-          at = { box, areas: conds.size ? condAreasFor(conds, flags, band, box, rows.length, cols) : [] };
+          const areasAt = (b: GridBox) => (conds.size ? condAreasFor(conds, flags, band, b, rows.length, cols) : []);
+          const areas = areasAt(box);
+          at = { box, areas, foot: footAreas(areas, box, areasAt) };
         }
         above.set(c.col, at);
-        this.cell(part, c.tcPr, styleId, tableEls, { row: 0, col: r.lead, rowEnd: rows.length, colEnd: r.end }, at.areas, at.box, margins, c.merge === 'continue', edits);
+        this.cell(part, c.tcPr, styleId, tableEls, { row: 0, col: r.lead, rowEnd: rows.length, colEnd: r.end }, at.areas, at.foot, at.box, margins, c.merge === 'continue', edits);
         if (c.merge !== 'continue') this.text(part, c.tc.kids.filter((k) => k.name !== 'w:tcPr'), this.view(styleId, at.areas), edits);
       }
     });

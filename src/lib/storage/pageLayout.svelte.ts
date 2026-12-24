@@ -11,7 +11,7 @@ import { loadPageFormat, savePageFormat, type PageFormat } from './pageFormat';
 import { loadHfDistances, saveHfDistances, loadHfFrames, saveHfFrames, loadDifferentFirstPage, saveDifferentFirstPage, loadDifferentOddEven, saveDifferentOddEven, DEFAULT_HF_DISTANCES, NO_HF_FRAMES, type HfSet, type HfSetFrames } from './headerFooter';
 import { loadPageNumbering, savePageNumbering, DEFAULT_PAGE_NUMBERING } from './pageNumbering';
 import { loadPageDecor, savePageDecor, EMPTY_PAGE_DECOR } from './pageDecor';
-import { loadLineNumbering, saveLineNumbering, DEFAULT_LINE_NUMBERING } from './lineNumbering';
+import { loadLineNumbering, saveLineNumbering, DEFAULT_LINE_NUMBERING, type LineNumbering } from './lineNumbering';
 import { loadLineGrid, saveLineGrid, DEFAULT_LINE_GRID } from './lineGrid';
 import { loadTabInterval, saveTabInterval, DEFAULT_TAB_INTERVAL_CM } from './tabInterval';
 import { loadSpacingModel, saveSpacingModel, loadSpacingAtPageStart, saveSpacingAtPageStart, type SpacingAtPageStart, type SpacingModel } from './spacingModel';
@@ -19,11 +19,13 @@ import { loadPageRtl, savePageRtl } from './writingMode';
 import { loadHyphenation, saveHyphenation } from './hyphenation';
 import { loadBalanceSpaces, saveBalanceSpaces } from './balanceSpaces';
 import { loadJustifyShrink, saveJustifyShrink } from './justifyShrink';
+import { loadRulesOutside, saveRulesOutside } from './rulesOutside';
 import { loadJustifyBeforeBreak, saveJustifyBeforeBreak } from './justifyBeforeBreak';
 import { loadDocxCompat, saveDocxCompat } from './docxCompat';
 import { loadDocxProtection, saveDocxProtection } from './docxProtection';
 import { loadFoldMarks, saveFoldMarks } from './foldMarks';
-import { loadDocxSection, saveDocxSection } from './docxSection';
+import { loadDocxSection, saveDocxSection, withoutLines } from './docxSection';
+import { changeLines } from './sectionLook';
 import type { Look } from './sectionLook';
 import { documentMarks } from './pageMarks';
 import { loadPageVAlign, savePageVAlign, type PageVAlign } from './pageVAlign';
@@ -67,6 +69,7 @@ const FIELDS = {
   hyphenate: field({ load: loadHyphenation, save: saveHyphenation, blank: () => false, opened: (f) => f.hyphenate }),
   balanceSpaces: field({ load: loadBalanceSpaces, save: saveBalanceSpaces, blank: () => false, opened: (f) => f.balanceSpaces }),
   justifyShrink: field({ load: loadJustifyShrink, save: saveJustifyShrink, blank: () => false, opened: (f) => f.justifyShrink }),
+  rulesOutside: field({ load: loadRulesOutside, save: saveRulesOutside, blank: () => false, opened: (f) => f.rulesOutside ?? false }),
   justifyBeforeBreak: field({ load: loadJustifyBeforeBreak, save: saveJustifyBeforeBreak, blank: () => true, opened: (f) => f.justifyBeforeBreak }),
   docxCompat: field<string[]>({ load: loadDocxCompat, save: saveDocxCompat, blank: () => [], opened: (f) => f.docxCompat ?? [] }),
   docxSection: field<string | null>({ load: loadDocxSection, save: saveDocxSection, blank: () => null, opened: (f) => f.hfSections?.[0]?.docxSect ?? null }),
@@ -120,6 +123,13 @@ export function firstSectionOwn(): FirstSectionOwn {
 
 /** The border, line numbers and direction the document has: the first section's. */
 export const documentLook = (): Look => ({ border: layout.pageDecor.border, marks: documentMarks(layout.pageDecor), lineNumbering: layout.lineNumbering, rtl: layout.pageRtl });
+
+/** `changeLines`, which also ends what a file said of line numbers nobody saw. */
+export function switchLines<T extends HfSet>(sections: T[], patch: Partial<LineNumbering>): T[] {
+  if (!('on' in patch)) return changeLines(sections, patch);
+  layout.docxSection = withoutLines(layout.docxSection);
+  return changeLines(sections.map((s) => (s.docxSect ? { ...s, docxSect: withoutLines(s.docxSect) } : s)), patch);
+}
 
 /** Keeps each field in localStorage; called once while the app component sets up. */
 export function persistLayout(): void {

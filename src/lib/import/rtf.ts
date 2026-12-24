@@ -15,7 +15,7 @@ import { bulletCharAttr, bulletCharFromDocx } from '../utils/bulletListTypes';
 import { isSymbolFont, shownSymbol, symbolFieldRef, symbolFontsToMarks } from '../utils/symbolFonts';
 import { chainFormatFrom, chainLevels, chainOf, chainOfFormat, chainTopAttrs, ownChain, childCycle, knownNumFormat, NO_NUMBER, numAffixAttrs, orderedTypeAttrAt, orderedTypeFromFormat, ROOT_ORDERED_CYCLE, type OrderedCycle } from '../utils/orderedListTypes';
 import { atLeastValue } from '../utils/lineSpacing';
-import { borderValue, type BorderLine } from '../editor/extensions/tableCellBorders';
+import { borderValue, packPads, type BorderLine } from '../editor/extensions/tableCellBorders';
 import { bytesToBase64, placeholderImage } from './imageFormats';
 import { wmfToSvg } from './wmf';
 import { emfToSvg } from './emf';
@@ -80,7 +80,7 @@ interface Chars {
   del: boolean;
 }
 type BorderSide = 'borderTop' | 'borderLeft' | 'borderBottom' | 'borderRight';
-interface Border { line: BorderLine | null; w: number; cf: number }
+interface Border { line: BorderLine | null; w: number; cf: number; sp?: number }
 const RTF_SIDE: Record<string, BorderSide> = { brdrt: 'borderTop', brdrl: 'borderLeft', brdrb: 'borderBottom', brdrr: 'borderRight' };
 const RTF_LINE: Record<string, BorderLine | null> = { brdrs: 'solid', brdrth: 'solid', brdrsh: 'solid', brdrhair: 'solid', brdrdb: 'double', brdrdot: 'dotted',
   brdrdash: 'dashed', brdrdashsm: 'dashed', brdrdashd: 'dashed', brdrdashdd: 'dashed', brdrnone: null, brdrnil: null };
@@ -102,7 +102,7 @@ interface Pn { level: number; bullet: boolean; fmt: string; start: number; befor
 interface Para {
   align: string | null; li: number; ri: number; fi: number; sb: number; sa: number; sl: number; slmult: boolean;
   pagebb: boolean; keepn: boolean; keep: boolean; rtl: boolean; cbpat: number; intbl: boolean;
-  bd: Partial<Record<BorderSide, Border>>; brsp: number;
+  bd: Partial<Record<BorderSide, Border>>;
   ls: number; ilvl: number; s: number; ol: number; tabs: TabStop[]; tabAlign: TabAlign; tabLeader: string | null; pn: Pn | null;
 }
 const RTF_UNDERLINE: Record<string, StyleLine> = {
@@ -114,7 +114,7 @@ const RTF_UNDERLINE: Record<string, StyleLine> = {
 const plainChars = (f: number): Chars => ({ b: false, i: false, ul: null, strike: 0, vert: null, f, fs: 24, cf: 0, hl: 0, ulc: 0, caps: null, v: false, up: 0, expnd: 0, outl: false, shad: false, relief: null, del: false });
 const plainPara = (): Para => ({
   align: null, li: 0, ri: 0, fi: 0, sb: 0, sa: 0, sl: 0, slmult: false, pagebb: false, keepn: false, keep: false, rtl: false,
-  cbpat: 0, intbl: false, bd: {}, brsp: 0, ls: 0, ilvl: 0, s: 0, ol: -1, tabs: [], tabAlign: 'left', tabLeader: null, pn: null,
+  cbpat: 0, intbl: false, bd: {}, ls: 0, ilvl: 0, s: 0, ol: -1, tabs: [], tabAlign: 'left', tabLeader: null, pn: null,
 });
 
 type Dest = 'body' | 'skip' | 'mark' | 'fonttbl' | 'stylesheet' | 'listtable' | 'leveltext' | 'listoverride'
@@ -129,7 +129,8 @@ interface Group {
 
 interface ListLevel { legal?: boolean; nfc: number; start: number; text: number[]; font: number; follow: number; li: number; fi: number }
 interface ListRef {
-  key: string; level: number; bullet: boolean; fmt: string; start: number; prefix: string; suffix: string; char: string | null;
+  // The list as its `\\ls` states it, and the `\\listid` under that.
+  key: string; base?: number; level: number; bullet: boolean; fmt: string; start: number; prefix: string; suffix: string; char: string | null;
   // The levels the label shows (`numChain`), what follows it (0 tab, 1 space, 2 nothing) and its indents.
   shown?: string; follow?: number; li?: number; fi?: number;
   // The label of a level without a number; `shown` counts in digits.
@@ -168,7 +169,8 @@ class Reader {
   private shapeWrap: Record<string, unknown> | null = null;
   styles = new Map<number, { name: string; chars: Chars; para: Para; basedOn: number | null }>();
   private lists = new Map<number, ListLevel[]>();
-  private overrides = new Map<number, number>();
+  private overrides = new Map<number, { list: number; levels: (Partial<ListLevel> | undefined)[] }>();
+  private overrideLevels: (Partial<ListLevel> | undefined)[] = [];
   private rowDefs: CellDef[] = [];
   private rowHeader = false;
   private cellDef: Omit<CellDef, 'right'> = { vmerge: null, hmerge: null, bg: 0, valign: null };
@@ -355,7 +357,8 @@ class Reader {
     if (g.dest === 'listtable') { this.listWord(name, n); }
     if (g.dest === 'listoverride') {
       if (name === 'listid') this.overrideList = n;
-      else if (name === 'ls') this.overrides.set(n, this.overrideList);
+      else if (name === 'ls') this.overrides.set(n, { list: this.overrideList, levels: this.overrideLevels });
+      else if (this.level) this.listWord(name, n);
       return;
     }
     if (g.dest === 'fonttbl') {
@@ -427,7 +430,7 @@ class Reader {
         if (this.border) this.border.line = RTF_LINE[name]; return;
       case 'brdrw': if (this.border) this.border.w = n; return;
       case 'brdrcf': if (this.border) this.border.cf = n; return;
-      case 'brsp': if (this.border) p.brsp = n; return;
+      case 'brsp': if (this.border) this.border.sp = n; return;
       case 'intbl': p.intbl = true; return;
       case 'itap': p.intbl = n > 0; if (n > 1) this.warnings.add(en.importWarn.nestedTablesFlattened); return;
       case 's': p.s = n; if (g.dest === 'stylesheet') this.styleId = n; return;
@@ -725,6 +728,11 @@ class Reader {
         return true;
       }
       case 'listlevel':
+        if (g.dest === 'listoverride' && this.overrideLevels.length) {
+          this.level = { nfc: 0, start: 1, text: [], font: -1, follow: 0, li: 0, fi: 0 };
+          this.overrideLevels[this.overrideLevels.length - 1] = this.level;
+          return true;
+        }
         if (g.dest !== 'listtable' || !this.listLevels) break;
         this.level = { nfc: 0, start: 1, text: [], font: -1, follow: 0, li: 0, fi: 0 };
         this.listLevels.push(this.level);
@@ -734,7 +742,20 @@ class Reader {
         this.levelText = this.level.text;
         this.open('leveltext');
         return true;
-      case 'listoverride': return g.dest === 'listoverride';
+      case 'listoverride':
+        if (g.dest !== 'listoverride') return false;
+        this.overrideLevels = [];
+        this.level = null;
+        return true;
+      case 'lfolevel': {
+        if (g.dest !== 'listoverride') break;
+        // A start alone stands beside the list's own format.
+        const start: Partial<ListLevel> = {};
+        this.level = start as ListLevel;
+        this.overrideLevels.push(start);
+        g.close = () => { this.level = null; };
+        return true;
+      }
     }
     if (g.dest === 'stylesheet' && parent === 'stylesheet') {
       // A character, section or table style: the model reads paragraph styles only.
@@ -1036,7 +1057,8 @@ class Reader {
       const v = b.line && b.w > 0 ? borderValue((b.w / 20) * (b.line === 'double' ? 3 : 1), this.colors[b.cf] ?? '#000000', b.line) : null;
       if (v && v !== base[side]) attrs[side] = v;
     }
-    if (Object.keys(p.bd).some((k) => attrs[k]) && p.brsp) attrs.borderPadding = pt(p.brsp);
+    const pad = packPads(Object.fromEntries(Object.entries(p.bd).filter(([side]) => attrs[side]).map(([side, b]) => [side, pt(b.sp ?? 0)])));
+    if (pad) attrs.borderPadding = pad;
     const tabs = formatTabStops(p.tabs);
     if (tabs) attrs.tabStops = tabs;
     const node: Json = { type: heading ? 'heading' : 'paragraph', ...(Object.keys(attrs).length ? { attrs } : {}), ...(inline.length ? { content: inline } : {}) };
@@ -1089,9 +1111,10 @@ class Reader {
 
   private listOf(p: Para): ListRef | undefined {
     if (p.ls) {
-      const levels = this.lists.get(this.overrides.get(p.ls) ?? -1);
+      const over = this.overrides.get(p.ls);
+      const levels = this.lists.get(over?.list ?? -1)?.map((l, i) => ({ ...l, ...over!.levels[i] }));
       const ref = levels && this.levelRef(`ls${p.ls}`, levels, Math.min(p.ilvl, levels.length - 1, 8));
-      if (ref) return ref;
+      if (ref) return { ...ref, base: over!.list };
     }
     if (p.pn) {
       const pn = p.pn;
@@ -1207,7 +1230,9 @@ function groupLists(entries: Entry[], ends: Map<string, number>): Json[] {
     const items: { node: Json; list: ListRef }[] = [];
     while (j < entries.length) {
       const x = entries[j];
-      if ('table' in x || !x.list || x.list.key !== key) break;
+      if ('table' in x || !x.list) break;
+      // A sub-list may stand in another override of the list.
+      if (x.list.key !== key && !(x.list.level && x.list.base != null && x.list.base === e.list.base)) break;
       items.push({ node: x.node, list: x.list });
       j++;
     }
@@ -1276,6 +1301,7 @@ function buildList(items: { node: Json; list: ListRef }[], pos: { k: number }, l
   let count = 0;
   while (pos.k < items.length && items[pos.k].list.level >= level) {
     const it = items[pos.k];
+    if (level && it.list.level === level && it.list.key !== at.key) break;
     if (it.list.level === level) {
       const node = it.node.type === 'heading' ? { ...it.node, type: 'paragraph', attrs: undefined } : it.node;
       listItems.push({ type: 'listItem', content: [node] });
@@ -1349,6 +1375,7 @@ export function importRtf(bytes: Uint8Array): OdtImportResult {
     balanceSpaces: false,
     justifyShrink: false,
     justifyBeforeBreak: true,
+    rulesOutside: true,
     foldMarks: false,
     hyphenate: false,
     recordChanges: false,

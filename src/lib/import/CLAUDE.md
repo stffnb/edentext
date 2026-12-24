@@ -44,7 +44,7 @@ run naming one inherits the other. The document's main language is the asian or 
 
 Runs are measured against their style with its theme font by name (`themed`), and a run with a character style against what its block is measured against (`BlockDefaults.base`). A western language in the asian slot is dropped (`asianLang`); the main language's own tag is `languageTag` (`exportLanguageOf`).
 
-Symbols: `parseXml` turns every DOCX `w:sym` into a `w:t` with its Unicode character (font and code stay as `IMPORT_NS` attributes), so every reader of a run's text has it; `symbolFontsToMarks` (`utils/symbolFonts.ts`) then does the same for text whose own or block font is a symbol font, in all three importers. A font set only by a named style is not looked up. A `SYMBOL` field shows its character; `w:ptab` is read as a tab.
+Symbols: `parseXml` turns every DOCX `w:sym` into a `w:t` with its Unicode character (font and code stay as `IMPORT_NS` attributes), so every reader of a run's text has it; `symbolFontsToMarks` (`utils/symbolFonts.ts`) then does the same for text whose own or block font is a symbol font, in all three importers. A font set only by a named style is not looked up. A `SYMBOL` field shows its character; `w:ptab` is read as a tab, and as the only kind of a paragraph gives it stops at its places (`utils/docxPtab.ts`).
 
 A header/footer zone converts through the body's block converter (`'zone'` kind, a
 `zone` ctx flag), so a **text box** anchored in one keeps its PAGE field — what Word's

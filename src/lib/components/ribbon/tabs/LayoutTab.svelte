@@ -28,8 +28,8 @@
   import { shortcutHint } from '../../../editor/shortcuts';
   import { leftCm, rightCm } from '../../../editor/extensions/indent';
   import { blockFontSize } from '../../../utils/fontSize';
-  import { layout } from '../../../storage/pageLayout.svelte';
-  import { changeLines, dropOwn } from '../../../storage/sectionLook';
+  import { layout, switchLines } from '../../../storage/pageLayout.svelte';
+  import { dropOwn } from '../../../storage/sectionLook';
   import { PAGE_VALIGNS, type PageVAlign } from '../../../storage/pageVAlign';
 
   let {
@@ -99,7 +99,7 @@
   // The border, line numbers and direction go to the whole document, over a section's own.
   function setLines(patch: Partial<LineNumbering>): void {
     lineNumbering = { ...lineNumbering, ...patch };
-    extraHfSections = changeLines(extraHfSections, patch);
+    extraHfSections = switchLines(extraHfSections, patch);
   }
   const vAlignLabel = (v: PageVAlign) => ({ top: t().ribbon.vAlignTop, center: t().ribbon.vAlignCenter, bottom: t().ribbon.vAlignBottom, both: t().ribbon.vAlignBoth })[v];
 

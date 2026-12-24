@@ -3,7 +3,7 @@
 import { strFromU8 } from 'fflate';
 import { MAX_COLUMN_COUNT } from '../editor/extensions/columns';
 import { firstGapCm } from '../utils/columnWidths';
-import { keepAlign, keepPageX, odfWord } from '../utils/frameAlign';
+import { dropHeight, keepAlign, keepPageX, odfWord } from '../utils/frameAlign';
 import { headerRowAttr } from '../utils/headerRows';
 import { linkOfOdfHref, withLink } from '../utils/linkedSections';
 import { FLOW_SECTION_NAME, firstBlockJson } from '../utils/sectionOpener';
@@ -31,7 +31,7 @@ import { HEADER_SHADE } from '../editor/extensions/tableHeaderRow';
 import { asLevel, asPictureBorder, asPictureOpacity } from '../utils/pictureLook';
 import { colorModeOf, cropOf, fitInlineImage, framePx, stackRank, wrapGap, wrapGapAttr, type Crop, type WrapGap } from '../editor/extensions/image';
 import { odfChartData, odfChartDataUrl } from './chart';
-import { readOdtObject, type EmbeddedObject } from '../utils/embeddedObject';
+import { cropKey, readOdtObject, type EmbeddedObject } from '../utils/embeddedObject';
 import { formatTabStops, normalizeLeader } from '../editor/extensions/tabStops';
 import { normalizeDropCap } from '../editor/extensions/dropCap';
 import { isEmphasis, normalizeTextScale, type CapsMode, type Emphasis, type LineStyle, type Relief } from '../editor/extensions/textEffects';
@@ -39,11 +39,11 @@ import {
   TABLE_REGIONS, builtinTableStyles, parseTableLook, resolveTableCell, tableLookAttr,
   type TableLook, type TableRegion,
 } from '../styles/tableStyles';
-import { chainFormatFrom, chainLevels, chainOf, chainOfFormat, chainTopAttrs, ownChain, knownNumFormat, listStart, NO_NUMBER, numAffixAttrs, odfFixedLabel, odfNumFormatOf, orderedTypeFromFormat, orderedTypeAttrAt, childCycle, ROOT_ORDERED_CYCLE, type OrderedCycle, type OrderedListType } from '../utils/orderedListTypes';
+import { chainFormatFrom, chainLevels, chainOf, chainOfFormat, chainTopAttrs, ownChain, knownNumFormat, listStart, NO_NUMBER, numberingLook, numAffixAttrs, odfFixedLabel, odfNumFormatOf, orderedTypeFromFormat, orderedTypeAttrAt, childCycle, ROOT_ORDERED_CYCLE, type OrderedCycle, type OrderedListType } from '../utils/orderedListTypes';
 import { bulletCharAttr, bulletCharFromOdf } from '../utils/bulletListTypes';
 import { pictureBulletAttr, type PictureBullet } from '../utils/pictureBullet';
 import { docxPicture, matchFormat, toDateValue, type Token } from '../utils/dateTime';
-import {
+import { holdsNoText,
   shapeFromOdfType, drawnAsKind, dashFromName, foldAngle, type FillGradient, type ShapeShadow, type StrokeDash, lineKindFor, pathHeadsFor, parseSvgPath, parseOdfPoints, fitPath, isOpenOutline, type ShapeKind,
 } from '../utils/shapes';
 import { resolveGeometry, type ResolvedGeometry } from '../utils/enhancedGeometry';
@@ -61,7 +61,8 @@ import type { RecordLock } from '../storage/trackChanges.svelte';
 import type { EditRestriction, RestrictionMode } from '../storage/editRestriction.svelte';
 import type { SpacingAtPageStart, SpacingModel } from '../storage/spacingModel';
 import { pageDimsCm, type PageFormat } from '../storage/pageFormat';
-import { withLevelTab } from '../utils/docxLevel';
+import { addLinkDetails } from '../utils/linkDetails';
+import { withLevelCentred, withLevelTab } from '../utils/docxLevel';
 import { isWordAttrs } from '../storage/docxProtection';
 import { codeForTag, LANG_ATTRS, NO_LANGUAGE, type DocumentLanguage } from '../storage/documentLanguage';
 import { hfIsEmpty, wrapBlankZones, type HfDistances, type HfDoc, type HfFrame, type HfFrames, type HfSet, type HfZoneKey } from '../storage/headerFooter';
@@ -88,7 +89,8 @@ import { ownLook, type Look } from '../storage/sectionLook';
 import type { LineGrid } from '../storage/lineGrid';
 import type { EmbeddedFont } from '../fonts/embeddedFonts';
 import { cellPaddingAttr, DEFAULT_CELL_PADDING, parseCellPadding, type CellPadding } from '../editor/extensions/tableCellPadding';
-import { DEFAULT_BORDER_WIDTH_PT, borderLineOf, borderValue, parseBorderAttr } from '../editor/extensions/tableCellBorders';
+import { DEFAULT_BORDER_WIDTH_PT, borderLineOf, borderValue, packPads, parseBorderAttr, type RuleSide } from '../editor/extensions/tableCellBorders';
+import { drawingOfContour, keyDrawings, withGrowingBody } from '../utils/docxDrawing';
 import { fromWriterFormula } from '../utils/tableFormula';
 import { cellFormatFromSpec, type CellFormat, type FormatKind } from '../utils/cellFormat';
 import { TEXTBOX_PADDING_CM, bandStrokeCm, boxTextWidthCm } from '../editor/extensions/textBox';
@@ -105,6 +107,9 @@ type Mark = { type: string; attrs?: Record<string, unknown> };
 type Node = {
   /** The blocks a paragraph became at its struck paragraph marks (`blocksOf`). */
   parts?: Node[];
+  /** The list levels such a block stood below the outermost before it, with those lists, or above the first. */
+  shift?: number;
+  lists?: Node[];
   type: string;
   attrs?: Record<string, unknown>;
   content?: Node[];
@@ -133,6 +138,8 @@ export interface OdtImportResult {
   // A justified line ending in a manual break is justified too (settings.xml
   // DoNotJustifyLinesWithManualBreak, Word's w:doNotExpandShiftReturn, read the other way).
   justifyBeforeBreak: boolean;
+  // Side rules stand outside the text's indent (DOCX, RTF; storage/rulesOutside.ts).
+  rulesOutside?: boolean;
   // A DOCX's w:compat switches the editor does not model, for the next DOCX save.
   docxCompat?: string[];
   // A DOCX's w:documentProtection the editor does not enforce, its attributes, for the next DOCX save.
@@ -202,6 +209,8 @@ type BlockKind = 'body' | 'list' | 'cell' | 'zone';
 // imageCache dedupes repeated hrefs into one data-URI.
 type Ctx = {
   resolver: StyleResolver;
+  // The last list of each look in the cells of the table being read (cellListsBefore).
+  cellLists?: Map<string, { list: Node; el: Element }>;
   // The list level a paragraph of it is read in: its style and where its text stands.
   listText?: { style: string | null; cm: number | null };
   // A line holding only the paragraph mark takes its marker style (odfMarkerStyles).
@@ -413,6 +422,10 @@ function holdsOnlyTable(frame: Element): boolean {
   return box?.children.length === 1 && box.children[0].namespaceURI === NS.table;
 }
 
+// The height a frame's place is counted with; a growing one may give its text box's least only.
+const frameHeightCm = (frame: Element): number | null => lengthToCm(frame.getAttributeNS(NS.svg, 'height'))
+  ?? lengthToCm(Array.from(frame.children).find((c) => c.localName === 'text-box')?.getAttributeNS(NS.fo, 'min-height') ?? null);
+
 // A box is a block of its own, so a figure frame's centring — which its as-char anchor
 // would otherwise give it — rides the box. Never at a side float (horizontal-pos is the
 // float's side there); the image band-pairing left/right mapping is not a box's either.
@@ -495,6 +508,9 @@ function applyFrameRotationAndWrap(el: Element, attrs: Record<string, unknown>, 
     const sides = wrapVal === 'parallel' ? 'both' : wrapVal === 'biggest' ? 'largest' : wrapVal === 'dynamic' ? 'dynamic' : null;
     if (sides && attrs.wrap !== 'topBottom') attrs.wrapSide = sides;
   }
+  if (gp['style:wrap-contour'] === 'true' && (attrs.wrap === 'left' || attrs.wrap === 'right')) {
+    attrs.docxDrawing = drawingOfContour(el, gp['style:wrap-contour-mode'] === 'full', attrs.wrap, attrs.wrapSide);
+  }
   // "background" sits behind the text, "foreground" in front (frameGraphicProps).
   if (attrs.wrap === 'through' && gp['style:run-through'] === 'foreground') attrs.inFront = true;
   const rank = stackRank(el, NS.draw, 'z-index');
@@ -558,7 +574,7 @@ function applyFrameRotationAndWrap(el: Element, attrs: Record<string, unknown>, 
   const vpos = gp['style:vertical-pos'];
   // Centred or set to the bottom of the page or its body: the top that puts it there.
   const room = heights && (fromPage ? heights.pageHeightCm : heights.textHeightCm)
-    - (lengthToCm(el.getAttributeNS(NS.svg, 'height')) ?? 0);
+    - (frameHeightCm(el) ?? 0);
   // A floating table's height is its text's: it keeps the word, and the editor its place by it.
   const word = (fromPage || fromBody) && !inCell && !heights?.zone && /^(left|right|topBottom)$/.test(String(attrs.wrap)) && holdsOnlyTable(el)
     ? odfWord('v', vpos === 'top' ? undefined : vpos, rel) : null;
@@ -750,8 +766,9 @@ function convertFrame(frame: Element, ctx: Ctx): Node | null {
   const objEl = frameObject(frame);
   const object = !!objEl;
   if (!hrefs.length && !object) return null;
-  // A chart the editor cannot draw keeps its parts for an ODT save, under its replacement.
-  const kept = chartObject(objEl, ctx);
+  // A chart the editor cannot draw, a spreadsheet or another document keeps its parts for an
+  // ODT save, under its replacement.
+  const kept = chartObject(objEl, ctx) ?? odfObject(objEl, ctx);
   if (object && !kept) ctx.warnings.add(WARN.objectsAsPictures);
   const href = hrefs.find(h => loadImageDataUrl(h, ctx)) ?? hrefs[0];
   let src = href ? loadImageDataUrl(href, ctx) : null;
@@ -779,6 +796,7 @@ function convertFrame(frame: Element, ctx: Ctx): Node | null {
   // The clip is measured against the frame's own picture, which a fallback only replaces.
   const crop = clipCrop(gp['fo:clip'], ctx.files[hrefs[0]], ctx.files[href]);
   if (crop) attrs.crop = crop;
+  if (kept?.ole) kept.ole.crop = cropKey(crop);
   const mode = colorModeOf(gp['draw:color-mode']);
   if (mode) attrs.colorMode = mode;
   pictureLook(gp, attrs);
@@ -1046,6 +1064,7 @@ function textBoxNode(frame: Element, textBoxEl: Element, ctx: Ctx): Node {
   const gp = ctx.resolver.frameGraphicProps(style);
   applyFrameRotationAndWrap(frame, attrs, gp, ctx.contentWidthCm, ctx.leftMarginCm, ctx);
   boxWrapAlign(gp, attrs, ctx);
+  if (attrs.height == null) dropHeight(attrs, framePx(cmToPx(frameHeightCm(frame) ?? 0)));
   boxPadding(gp, attrs);
   shapeStyleAttrs(gp, attrs, false, ctx.resolver);
   // A text frame without a fill under a common style still covers what lies behind it —
@@ -1111,6 +1130,13 @@ function formulaFrameBox(frame: Element, ctx: Ctx): Record<string, number> {
   if (pos === 'bottom' && !area) return { ...box, drop: r(outer) };
   if (pos === 'top' && !area) return { ...box, drop: 0 };
   return {};
+}
+
+// The directory of any other object with a content of its own (a spreadsheet, a formula).
+function odfObject(obj: Element | undefined, ctx: Ctx): EmbeddedObject | null {
+  if (obj?.localName !== 'object') return null;
+  const dir = (obj.getAttributeNS(NS.xlink, 'href') ?? '').replace(/^\.\//, '').replace(/\/$/, '');
+  return dir ? readOdtObject(ctx.files, dir, 'ole') : null;
 }
 
 // The directory of a chart object, kept whole so an ODT save writes the chart back; null
@@ -1273,6 +1299,9 @@ function convertShape(el: Element, ctx: Ctx): Node | null {
     if (warp) attrs.textWarp = warp;
     if (hCm != null) attrs.fixedHeight = true;
     fontworkRuns(content, gp);
+  }
+  if (gp['draw:auto-grow-height'] === 'true' && !attrs.fixedHeight && !holdsNoText(content)) {
+    attrs.docxDrawing = withGrowingBody(attrs.docxDrawing);
   }
   return { type: 'textBox', attrs, content };
 }
@@ -1732,6 +1761,7 @@ export function importOdt(bytes: Uint8Array, convertedImages: ConvertedImages = 
     spacingAtPageStart: odfSpacingAtPageStart(files) && (odfBreakDropsSpace(files) ? 'sections' : true),
     balanceSpaces: /BalanceSpacesAndIdeographicSpaces"[^>]*>true</.test(files['settings.xml'] ? strFromU8(files['settings.xml']) : ''),
     justifyShrink: /JustifyLinesWithShrinking"[^>]*>true</.test(files['settings.xml'] ? strFromU8(files['settings.xml']) : ''),
+    rulesOutside: /InvertBorderSpacing"[^>]*>true</.test(files['settings.xml'] ? strFromU8(files['settings.xml']) : ''),
     justifyBeforeBreak: !/DoNotJustifyLinesWithManualBreak"[^>]*>true</.test(files['settings.xml'] ? strFromU8(files['settings.xml']) : ''),
     header,
     footer,
@@ -1761,6 +1791,7 @@ export function importOdt(bytes: Uint8Array, convertedImages: ConvertedImages = 
   const texts = [result.content, result.header, result.footer, result.headerFirst, result.footerFirst, result.headerEven, result.footerEven, result.hfSections];
   bidiControlsToAttrs(texts);
   symbolFontsToMarks(texts);
+  keyDrawings([...texts, result.notes]);
   return result;
 }
 
@@ -2158,6 +2189,54 @@ function hiddenParagraph(el: Element, ctx: Ctx): boolean {
 
 const blocksOf = ({ parts, ...node }: Node): Node[] => parts ?? [node];
 
+const isListNode = (n: Node | undefined): n is Node => n?.type === 'bulletList' || n?.type === 'orderedList';
+
+// A block that stood in a list below the blocks before it goes back there: into the list
+// that follows, whose first item without a line of its own is the rest of its item.
+function sinkParts(blocks: Node[]): Node[] {
+  const into = (list: Node, block: Node, lists: Node[]) => {
+    const first = list.content![0], opens = isListNode(first?.content?.[0]);
+    if (lists.length > 1) {
+      if (!opens) list.content!.unshift({ type: 'listItem', content: [{ ...lists[1], content: [] }] });
+      into(list.content![0].content![0], block, lists.slice(1));
+    } else if (opens) first.content!.unshift(block);
+    else list.content!.unshift({ type: 'listItem', content: [block] });
+  };
+  for (let i = blocks.length - 1; i >= 0; i--) {
+    const { shift, lists, ...block } = blocks[i];
+    if (!shift || shift < 0 || !lists) continue;
+    if (blocks[i + 1]?.type !== lists[0].type) blocks.splice(i + 1, 0, { ...lists[0], content: [] });
+    into(blocks[i + 1], block, lists);
+    blocks.splice(i, 1);
+  }
+  return blocks;
+}
+
+// The first item of a list whose block stood in a list above it parts the list: what
+// follows is the rest of that block's item.
+function risingPart(list: Node): { before: Node; block: Node; rest: Node[] } | null {
+  const at = isListNode(list) ? list.content!.findIndex((item) => (item.content?.[0]?.shift ?? 0) < 0) : -1;
+  if (at < 0) return null;
+  const [block, ...rest] = list.content![at].content!, after = list.content!.slice(at + 1);
+  const { start: _start, continueNumbering: _on, ...attrs } = list.attrs ?? {};
+  const { shift, ...bare } = block;
+  return {
+    before: { ...list, content: list.content!.slice(0, at) },
+    block: shift === -1 ? bare : { ...bare, shift: shift! + 1 },
+    rest: [...rest, ...(after.length ? [{ ...list, ...(list.attrs ? { attrs } : {}), content: after }] : [])],
+  };
+}
+
+// The same at the outermost level, where the block leaves the list for the text.
+function raiseParts(lists: Node[]): Node[] {
+  return lists.flatMap((list) => {
+    const cut = risingPart(list);
+    if (!cut) return [list];
+    const { shift: _left, ...block } = cut.block;
+    return [...(cut.before.content!.length ? [cut.before] : []), block, ...raiseParts(cut.rest)];
+  });
+}
+
 // Marks the block that opens the section pushed at `index`, or takes that section back where
 // the element left no block that can, or opened one on a master page of its own.
 function keepFlowSection(block: Node | undefined, index: number, before: Flow, ctx: Ctx): void {
@@ -2212,8 +2291,8 @@ function convertBlocks(elements: Element[], ctx: Ctx, kind: BlockKind, boldByDef
         if (headingEls) {
           for (const h of headingEls) out.push(...blocksOf(convertParaLike(h, ctx, 'body')));
         } else {
-          for (const list of convertList(el, ctx, null, 1, false, ROOT_ORDERED_CYCLE, !isChapterList(el, ctx.resolver))) {
-            for (const part of liftListTables(list, true, ctx.styleStarts)) out.push(part.type === 'table' ? part : keepContinuation(out, part, ctx.styleStarts));
+          for (const list of raiseParts(convertList(el, ctx, null, 1, false, ROOT_ORDERED_CYCLE, !isChapterList(el, ctx.resolver)))) {
+            for (const part of liftListTables(list, true, ctx.styleStarts)) out.push(isListNode(part) ? keepContinuation(out, part, ctx, el) : part);
           }
         }
       } else if (el.localName === 'section') {
@@ -2282,7 +2361,7 @@ function convertBlocks(elements: Element[], ctx: Ctx, kind: BlockKind, boldByDef
       next.attrs = { ...next.attrs, breakBefore: after };
     }
   }
-  return out;
+  return sinkParts(out);
 }
 
 // A <text:table-of-content> → a tableOfContents node. Its entries (text + level + page)
@@ -2322,6 +2401,10 @@ function convertToc(el: Element, ctx: Ctx, indexKind: IndexKind): Node {
   // No <text:index-title> means the index really has none — its heading is an ordinary
   // paragraph above it, and adding ours would double it.
   const title = el.getElementsByTagNameNS(NS.text, 'index-title')[0]?.textContent?.trim() ?? '';
+  // Its named style, unless that is only the default one (this export's own title look).
+  const titlePara = el.getElementsByTagNameNS(NS.text, 'index-title')[0]?.getElementsByTagNameNS(NS.text, 'p')[0];
+  const titleNamed = title ? ctx.resolver.namedAncestor(titlePara?.getAttributeNS(NS.text, 'style-name') ?? null) : null;
+  const titleStyle = titleNamed && (ctx.styleNames.get(titleNamed) ?? titleNamed);
   const family = el.localName;
   const source = el.getElementsByTagNameNS(NS.text, `${family}-source`)[0];
   const depth = Number(source?.getAttributeNS(NS.text, 'outline-level'));
@@ -2417,6 +2500,10 @@ function convertToc(el: Element, ctx: Ctx, indexKind: IndexKind): Node {
     if (numbered.length && numbered.length < listed.length) {
       attrs.numberlessLevels = listed.filter((t) => !numbered.includes(t)).map(levelOf).sort((a, b) => a - b);
     }
+  }
+  if (titleNamed && titleStyle !== DEFAULT_STYLE) {
+    ctx.usedStyles.add(titleNamed);
+    attrs.titleStyle = titleStyle;
   }
   if (levelStyles.some(Boolean)) attrs.levelStyles = Array.from(levelStyles, (s) => s ?? null);
   // The index's own section style may lay its rows out in columns.
@@ -2734,15 +2821,15 @@ function paraPropsFromOdf(props: PropMap, resolver: StyleResolver): ParaProps {
   if (lh) out.lineHeight = lh;
   const bg = props['fo:background-color'];
   if (bg) out.backgroundColor = normalizeColor(bg) ?? undefined;
-  let pad: number | null = null;
+  const pads: Partial<Record<RuleSide, number>> = {};
   for (const [key, side] of [['borderTop', 'top'], ['borderRight', 'right'], ['borderBottom', 'bottom'], ['borderLeft', 'left']] as const) {
     const v = props[`fo:border-${side}`] ?? props['fo:border'];
     if (!v || v === 'none') continue;
     out[key] = borderAttrFromOdf(v) ?? undefined;
-    const p = lengthToPt(props[`fo:padding-${side}`] ?? props['fo:padding']);
-    if (p) pad = Math.max(pad ?? 0, p);
+    pads[key] = snapPt(lengthToPt(props[`fo:padding-${side}`] ?? props['fo:padding']) ?? 0);
   }
-  if (pad) out.borderPadding = snapPt(pad);
+  const pad = packPads(pads);
+  if (pad) out.borderPadding = pad;
   if (props['style:join-border'] === 'false' && (out.borderTop || out.borderRight || out.borderBottom || out.borderLeft)) out.borderJoin = false;
   const ctxSp = props['style:contextual-spacing'];
   if (ctxSp === 'true' || ctxSp === 'false') out.contextualSpacing = ctxSp === 'true';
@@ -2953,7 +3040,8 @@ function collectStyleSheet(resolver: StyleResolver, ctx: Ctx): StyleSheet {
   for (const level of outlineLevels) {
     if (!level) continue;
     const named = level.getAttributeNS(NS.text, 'style-name');
-    if (named) ctx.usedCharStyles.add(named);
+    const known = named && knownLabelStyle(named, ctx);
+    if (known) ctx.usedCharStyles.add(known);
   }
   // A character style keeps its named parents short of a property-less root ("Default
   // Paragraph Font"): each holds what differs from the one above.
@@ -2964,7 +3052,7 @@ function collectStyleSheet(resolver: StyleResolver, ctx: Ctx): StyleSheet {
   const isCharParent = (n: string) => Object.keys(charStyleProps(n)).length > 0;
   const charKeep = new Set<string>();
   const charRoots = new Set(ctx.usedCharStyles);
-  for (const [odfName, name] of ctx.charStyleNames) if (sheet.character[name] || !isProductStyle('character', name)) charRoots.add(odfName);
+  for (const [odfName, name] of ctx.charStyleNames) if (!LABEL_STYLE.test(name) && (sheet.character[name] || !isProductStyle('character', name))) charRoots.add(odfName);
   for (let cur of charRoots) {
     for (const seen = new Set<string>(); cur && ctx.charStyleNames.has(cur) && !seen.has(cur) && (!seen.size || isCharParent(cur)); cur = resolver.styleParent(cur, 'text') ?? '') {
       seen.add(cur);
@@ -3061,6 +3149,11 @@ const levelChainFormat = (listStyle: Element | null, level: number) => chainForm
   return { format: odfNumFormatOf(def), shown: noNumberLabel(def) == null ? shownChain(def, l) : null, legal: def.getAttributeNS(NS.loext, 'is-legal') === 'true' };
 }, level);
 
+// The export writes a label's own look as a text style of its own, over the one the user knows.
+const LABEL_STYLE = /^LMK_.+_\d+$/;
+const knownLabelStyle = (style: string, { charStyleNames, resolver }: Ctx) =>
+  LABEL_STYLE.test(charStyleNames.get(style) ?? style) ? resolver.styleParent(style, 'text') : style;
+
 // The levels' definitions → the chapter-numbering definition, level 1 first. A level the
 // file leaves out is unnumbered, which is how both products switch one off.
 function outlineFromOdf(levels: (Element | null)[], ctx: Ctx): OutlineNumbering | null {
@@ -3079,7 +3172,8 @@ function outlineFromOdf(levels: (Element | null)[], ctx: Ctx): OutlineNumbering 
     }
     if (format || fixed) numbered = true;
     const charStyle = def.getAttributeNS(NS.text, 'style-name');
-    const name = charStyle ? ctx.charStyleNames.get(charStyle) ?? decodeStyleName(charStyle) : null;
+    const known = charStyle && knownLabelStyle(charStyle, ctx);
+    const name = known ? ctx.charStyleNames.get(known) ?? decodeStyleName(known) : null;
     const labelText = charStyle ? textPropsFromOdf(ctx.resolver.spanTextProps(charStyle), ctx.resolver) : null;
     out.push({
       format: format ?? 'none',
@@ -3104,7 +3198,7 @@ function outlineFromOdf(levels: (Element | null)[], ctx: Ctx): OutlineNumbering 
 function outlineLevelGeometry(def: Element): { pos: Partial<OutlineLevel>; pad: string } {
   const props = def.getElementsByTagNameNS(NS.style, 'list-level-properties')[0] ?? null;
   const align = props?.getElementsByTagNameNS(NS.style, 'list-level-label-alignment')[0] ?? null;
-  const pos: Partial<OutlineLevel> = {};
+  const pos: Partial<OutlineLevel> = listLevelRightAligned(def) ? { labelAlign: 'right' } : listLevelAlign(def) === 'center' ? { docx: withLevelCentred() } : {};
   let pad = '';
   const cm = (v: number | null) => (v == null ? null : Math.round(v * 1000) / 1000);
   if (align) {
@@ -3146,8 +3240,8 @@ function listStyleFromOdf(name: string, el: Element, builtin?: boolean, resolver
     if (extra) level.indentCm = extra;
     prevMargin = margin;
     if (listLevelRightAligned(def)) level.markerAlign = 'right';
-    const { tab, ...label } = listLevelLabel(def, d);
-    Object.assign(level, label, tab ? { docx: tab } : {});
+    const { carried, ...label } = listLevelLabel(def, d);
+    Object.assign(level, label, carried ? { docx: carried } : {});
     const marker = resolver && listLevelMarker(def, resolver).markerFormat;
     if (marker) level.marker = marker;
     if (fixed != null) {
@@ -3453,25 +3547,48 @@ function lineChange(nodes: Node[]): Record<string, unknown> | undefined {
   return undefined;
 }
 
+// The lists a registry block stands in, outermost first.
+function listsAround(el: Element): Element[] {
+  const out: Element[] = [];
+  for (let up = el.parentElement; up && up.localName !== 'deletion'; up = up.parentElement) if (up.localName === 'list') out.unshift(up);
+  return out;
+}
+
+// Such a list without its items, read by its style; it counts for no list after it.
+function listShell(list: Element, ctx: Ctx, depth: number): Node {
+  const el = list.cloneNode(false) as Element, ends = new Map(ctx.listEnds);
+  const style = listsAround(list)[0]?.getAttributeNS(NS.text, 'style-name') ?? null;
+  el.append(list.ownerDocument.createElementNS(NS.text, 'text:list-item'));
+  const [{ type, attrs }] = convertList(el, ctx, style, depth);
+  ctx.listEnds = ends;
+  return { type, ...(attrs ? { attrs } : {}) };
+}
+
 function withParagraphMarks(node: Node, ctx: Ctx, kind: BlockKind): Node {
   const open = [...ctx.openInsertions.values()].pop();
   const shape = (el: unknown) => {
     const block = el as Element;
     if (!block.getAttributeNS(NS.text, 'style-name')) return node;
-    return convertParaLike(block.cloneNode(false) as Element, ctx, kind, false, block.localName === 'h');
+    return convertParaLike(block.cloneNode(false) as Element, ctx, kind === 'body' && listsAround(block).length ? 'list' : kind, false, block.localName === 'h');
   };
   const parts: Node[] = [];
   type Break = { rev: unknown; after: unknown; before: unknown };
-  let run: Node[] = [], last = null as Break | null;
+  let run: Node[] = [], last = null as Break | null, depth = 0, top = 0;
+  const depthOf = (el: unknown) => listsAround(el as Element).length;
   const close = (el: unknown, rev?: unknown) => {
     const { type, attrs } = el ? shape(el) : node;
-    parts.push({ type, ...(attrs || rev ? { attrs: { ...attrs, ...(rev ? { revMark: rev } : {}) } } : {}), ...(run.length ? { content: run } : {}) });
+    // Below the outermost block so far it goes back into that one's sub-lists.
+    const shift = depth > top ? depth - top : depth;
+    top = Math.min(top, depth);
+    const lists = shift > 0 ? listsAround(el as Element).slice(-shift).map((list, i, all) => listShell(list, ctx, depthOf(el) - all.length + i + 1)) : null;
+    parts.push({ type, ...(shift ? { shift } : {}), ...(lists ? { lists } : {}), ...(attrs || rev ? { attrs: { ...attrs, ...(rev ? { revMark: rev } : {}) } } : {}), ...(run.length ? { content: run } : {}) });
     run = [];
   };
   for (const n of node.content ?? []) {
     if (n.type !== REV_BREAK) { run.push(n); continue; }
     last = n.attrs as Break;
     close(last.before, last.rev);
+    depth += depthOf(last.after) - depthOf(last.before);
   }
   if (!last) {
     if (open) node.attrs = { ...node.attrs, revMark: { insertion: open } };
@@ -3611,24 +3728,24 @@ export function paraBoxAttrs(paraProps: PropMap): Record<string, string | number
     if (c) out.backgroundColor = c;
   }
   const all = paraProps['fo:border'];
-  const sides: [string, string][] = [
+  const sides: [RuleSide, string][] = [
     ['borderTop', 'fo:border-top'],
     ['borderRight', 'fo:border-right'],
     ['borderBottom', 'fo:border-bottom'],
     ['borderLeft', 'fo:border-left'],
   ];
-  let pad = 0;
+  const pads: Partial<Record<RuleSide, number>> = {};
   for (const [attr, key] of sides) {
     const raw = paraProps[key] ?? all;
     if (raw == null) continue;
     const v = borderAttrFromOdf(raw, false);
     if (v && v !== 'none') {
       out[attr] = v;
-      // The gap to the rule; the widest ruled side's is the paragraph's, as on styles.
-      pad = Math.max(pad, lengthToPt(paraProps[key.replace('border', 'padding')] ?? paraProps['fo:padding']) ?? 0);
+      pads[attr] = snapPt(lengthToPt(paraProps[key.replace('border', 'padding')] ?? paraProps['fo:padding']) ?? 0);
     }
   }
-  if (pad) out.borderPadding = snapPt(pad);
+  const pad = packPads(pads);
+  if (pad) out.borderPadding = pad;
   // Only a ruled block has rules to merge.
   if (sides.some(([attr]) => out[attr]) && paraProps['style:join-border'] === 'false') out.borderJoin = false;
   return out;
@@ -4209,7 +4326,9 @@ function convertInline(root: Element, ctx: Ctx, baseProps: PropMap, defaults: Bl
             // href is kept as-is and resolved against the document's bookmarks. A scheme
             // the editor would never open (javascript:) stops here, not at render time.
             const href = e.getAttributeNS(NS.xlink, 'href') ?? '';
+            const from = out.length;
             walk(e, props, isAllowedUri(href) ? href || linkHref : linkHref);
+            addLinkDetails(out.slice(from), { title: e.getAttributeNS(NS.office, 'title'), frame: e.getAttributeNS(NS.office, 'target-frame-name') });
             continue;
           }
           case 'ruby': {
@@ -4959,7 +5078,7 @@ function itemPlace(item: Element, levelDef: Element | null, list: string | null,
 // `keepHeadings`: the list is no chapter numbering, so a heading opening an item stays one.
 // `aboveCm`: where the text of the item it hangs in stands, if not at that level's margin.
 function convertList(el: Element, ctx: Ctx, inheritedStyleName: string | null, depth: number, govMultilevel = false, baseCycle: OrderedCycle = ROOT_ORDERED_CYCLE, keepHeadings = false, aboveCm: number | null = null): Node[] {
-  const styleName = el.getAttributeNS(NS.text, 'style-name') ?? inheritedStyleName;
+  const styleName = ctx.resolver.listStyleCopied(el.getAttributeNS(NS.text, 'style-name') ?? inheritedStyleName);
   // A named list style travels as `listStyleName` on the outermost list; everything the
   // style's levels say stays in the registry, so no per-level attrs are derived.
   const named = ctx.resolver.isNamedListStyle(styleName);
@@ -4990,7 +5109,8 @@ function convertList(el: Element, ctx: Ctx, inheritedStyleName: string | null, d
 
     // An item's own start value restarts the count, even one a continue-list names.
     const sv = ordered ? parseInt(item.getAttributeNS(NS.text, 'start-value') ?? '', 10) : NaN;
-    if (items.length === 0 && Number.isFinite(sv) && sv >= 0) start = sv;
+    const at = items.length;
+    if (!at && Number.isFinite(sv) && sv >= 0) start = sv;
 
     const blocks: Node[] = [];
     const place = itemPlace(item, levelDef, styleName, ctx) ?? places[places.length - 1] ?? { left: null, hang: null };
@@ -5000,11 +5120,20 @@ function convertList(el: Element, ctx: Ctx, inheritedStyleName: string | null, d
         const parts = blocksOf(convertParaLike(child, ctx, 'list', false, keepHeadings || blocks.length > 0));
         for (const [i, part] of parts.entries()) {
           // LibreOffice wraps a mark between list items in text:list, each in its item.
-          if (i) { items.push({ type: 'listItem', content: blocks.splice(0) }); places.push(place); }
+          if (i && !(part.shift! > 0)) { items.push({ type: 'listItem', content: blocks.splice(0) }); places.push(place); }
           blocks.push(part);
         }
       } else if (child.namespaceURI === NS.text && child.localName === 'list') {
-        blocks.push(...convertList(child, ctx, styleName, depth + 1, inChain, childBaseCycle, keepHeadings, place.left));
+        const lists = convertList(child, ctx, styleName, depth + 1, inChain, childBaseCycle, keepHeadings, place.left);
+        for (let list = lists.shift(); list; list = lists.shift()) {
+          const cut = risingPart(list);
+          if (!cut || cut.before.content!.length) blocks.push(cut ? cut.before : list);
+          if (!cut) continue;
+          items.push({ type: 'listItem', content: blocks.splice(0) });
+          places.push(place);
+          blocks.push(cut.block);
+          lists.unshift(...cut.rest);
+        }
       } else if (child.namespaceURI === NS.table && child.localName === 'table') {
         // Kept in place for now; liftListTables cuts the list around it.
         const table = convertTable(child, ctx);
@@ -5023,11 +5152,12 @@ function convertList(el: Element, ctx: Ctx, inheritedStyleName: string | null, d
       continue;
     }
     if (!blocks.length) blocks.push({ type: 'paragraph' });
-    if (items.length && Number.isFinite(sv) && sv >= 0) restartAt.push({ at: items.length, start: sv });
+    if (at && Number.isFinite(sv) && sv >= 0) restartAt.push({ at, start: sv });
     items.push({ type: 'listItem', content: blocks });
     places.push(place);
   }
   if (items.length === 0) return [];
+  for (const { content } of items) if (!(content![0].shift! < 0)) sinkParts(content!);
   let continued = false;
   const levelStartRaw = ordered ? parseInt(levelDef!.getAttributeNS(NS.text, 'start-value') ?? '', 10) : NaN;
   const levelStart = Number.isFinite(levelStartRaw) && levelStartRaw >= 0 ? levelStartRaw : 1;
@@ -5160,18 +5290,21 @@ function listLevelMarker(levelDef: Element | null, resolver: StyleResolver): { m
 // fo:text-align="end" on the level properties: the label is set against the far end of
 // its hanging indent (Word's w:lvlJc="right"), so a wide number grows into the margin.
 function listLevelRightAligned(levelDef: Element | null): boolean {
+  return /^(end|right)$/.test(listLevelAlign(levelDef) ?? '');
+}
+
+function listLevelAlign(levelDef: Element | null): string | null {
   for (const props of Array.from(levelDef?.children ?? [])) {
     if (props.namespaceURI !== NS.style || props.localName !== 'list-level-properties') continue;
-    const align = props.getAttributeNS(NS.fo, 'text-align');
-    return align === 'end' || align === 'right';
+    return props.getAttributeNS(NS.fo, 'text-align');
   }
-  return false;
+  return null;
 }
 
 // The label's hang (the negated fo:text-indent) and what follows it, where they differ
 // from the flat 0.635cm and tab the editor draws. odf-kit writes depth × 0.635cm, which
 // is the same default.
-function listLevelLabel(levelDef: Element | null, depth: number): { hanging?: number; markerSuffix?: 'space' | 'nothing'; tab?: string } {
+function listLevelLabel(levelDef: Element | null, depth: number): { hanging?: number; markerSuffix?: 'space' | 'nothing'; carried?: string } {
   const la = levelDef?.getElementsByTagNameNS(NS.style, 'list-level-label-alignment')[0];
   if (!la) return {};
   const out: ReturnType<typeof listLevelLabel> = {};
@@ -5185,14 +5318,15 @@ function listLevelLabel(levelDef: Element | null, depth: number): { hanging?: nu
     // The label's stop where it is not the indent, held the way a DOCX level's is.
     const tab = lengthToCm(la.getAttributeNS(NS.text, 'list-tab-stop-position'));
     const margin = lengthToCm(la.getAttributeNS(NS.fo, 'margin-left')) ?? 0;
-    if (tab != null && Math.abs(tab - margin) > 0.01) out.tab = withLevelTab(null, tab);
+    if (tab != null && Math.abs(tab - margin) > 0.01) out.carried = withLevelTab(null, tab);
   }
+  if (listLevelAlign(levelDef) === 'center') out.carried = withLevelCentred(out.carried);
   return out;
 }
 
 function listLevelAttrs(levelDef: Element | null, depth: number): Record<string, unknown> {
-  const { tab, ...label } = listLevelLabel(levelDef, depth);
-  return tab ? { ...label, docxLevel: tab } : label;
+  const { carried, ...label } = listLevelLabel(levelDef, depth);
+  return carried ? { ...label, docxLevel: carried } : label;
 }
 
 // Level's fo:margin-left (cm) from its <style:list-level-label-alignment> (the
@@ -5367,6 +5501,12 @@ function indexSectionFlow(el: Element, ctx: Ctx): Record<string, unknown> | null
 }
 
 function convertTable(el: Element, ctx: Ctx): Node | null {
+  const outer = ctx.cellLists;
+  ctx.cellLists = new Map();
+  try { return buildTable(el, ctx); } finally { ctx.cellLists = outer; }
+}
+
+function buildTable(el: Element, ctx: Ctx): Node | null {
   const weights = columnWeights(el, ctx.resolver);
 
   // The named table style behind the automatic one, hoisted: a registry style's regions
@@ -5701,9 +5841,16 @@ function liftListTables(list: Node, outer: boolean, starts: Map<string, number>)
 
 // The editor continues the ordered list before it in the same parent; the file may name
 // another, so the flag stays only where counting on from that one gives the same start.
-function keepContinuation(out: Node[], list: Node, starts: Map<string, number>): Node {
+// The first list of a cell continues one of its look in a cell before (cellListsBefore).
+function keepContinuation(out: Node[], list: Node, ctx: Ctx, el: Element): Node {
+  const starts = ctx.styleStarts;
+  if (list.type !== 'orderedList') return list;
+  const look = numberingLook(list.attrs), before = ctx.cellLists?.get(look);
+  ctx.cellLists?.set(look, { list, el });
   if (!list.attrs?.continueNumbering) return list;
-  const prev = out.findLast((n) => n.type === 'orderedList');
+  const named = el.getAttributeNS(NS.text, 'continue-list');
+  const prev = out.findLast((n) => n.type === 'orderedList') ?? (before && (named ? before.el.getAttribute('xml:id') === named
+    : before.el.getAttributeNS(NS.text, 'style-name') === el.getAttributeNS(NS.text, 'style-name')) ? before.list : undefined);
   const end = prev ? shownStart(prev, starts) + labelledItems(prev) - 1 : 0;
   if (end + 1 !== list.attrs.start) delete list.attrs.continueNumbering;
   return list;

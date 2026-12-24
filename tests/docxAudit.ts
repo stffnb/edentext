@@ -5,8 +5,9 @@
 import { unwrapNumFmt } from '../src/lib/utils/docxLevel';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { strFromU8, unzipSync } from 'fflate';
+import { strFromU8, strToU8, unzipSync } from 'fflate';
 import { Editor } from '@tiptap/core';
+import { afterAll } from 'vitest';
 import { extensions } from '../src/lib/editor/extensions';
 import { importDocx } from '../src/lib/import/docx';
 import { importOdt } from '../src/lib/import/odt';
@@ -149,6 +150,8 @@ export function minimal(name: string, type: string, own: Values, depth = 0): { a
 
 // ---- open and save ----------------------------------------------------------
 let editor: Editor | null = null;
+// Its spell check runs on a timer, which may not outlive the file's DOM.
+afterAll(() => { editor?.destroy(); editor = null; });
 globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };
 export type Saved = { files: Record<string, Uint8Array>; warnings: string[] };
 
@@ -530,7 +533,7 @@ export const EXTRAS: Case[] = [
   own('w15/collapsed', para(text('PROBE'), '<w:pStyle w:val="Heading1"/>'), para(text('PROBE'), `<w:pStyle w:val="Heading1"/><w15:collapsed ${W15}/>`)),
   own('vml/rect', para(), vml('<v:rect style="width:100pt;height:50pt" fillcolor="#C00000" strokecolor="#0000FF"/>')),
   own('vml/picture', para(), vml('<v:shape style="width:100pt;height:50pt" alt="Alt"><v:imagedata r:id="rIdI"/></v:shape>')),
-  own('ole/object', para(), para(`${text('PROBE')}<w:r><w:object w:dxaOrig="2000" w:dyaOrig="1000"><v:shape id="s1" style="width:100pt;height:50pt"><v:imagedata r:id="rIdI"/></v:shape><o:OLEObject Type="Embed" ProgID="Package" ShapeID="s1" DrawAspect="Content" ObjectID="_1" r:id="rIdX"/></w:object></w:r>`)),
+  { key: 'ole/object', base: docWith(para()), probe: docWith(para(`${text('PROBE')}<w:r><w:object w:dxaOrig="2000" w:dyaOrig="1000"><v:shape id="s1" style="width:100pt;height:50pt"><v:imagedata r:id="rIdI"/></v:shape><o:OLEObject Type="Embed" ProgID="Package" ShapeID="s1" DrawAspect="Content" ObjectID="_1" r:id="rIdO"/></w:object></w:r>`), { rels: [['rIdO', 'oleObject', 'embeddings/oleObject1.bin']], files: { 'word/embeddings/oleObject1.bin': strToU8('data') } }) },
   ((h: (more: string) => Doc): Case => ({ key: 'style/headingKeepLines', base: h(''), probe: h('<w:keepLines/>') }))((more) => docWith(para(text('PROBE'), '<w:pStyle w:val="H"/>'),
     { styles: style('H', `<w:pPr><w:keepNext/>${more}<w:outlineLvl w:val="0"/></w:pPr>`).replace('w:name w:val="H"', 'w:name w:val="heading 1"') })),
   { key: 'style/unused', base: docWith(para()), probe: docWith(para(), inStyle('<w:rPr><w:b/></w:rPr>')) },
