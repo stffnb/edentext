@@ -50,7 +50,7 @@ const DEFAULT_COMMENT_LABELS: CommentLabels = { heading: 'Comments', onPage: (n)
 import globalCss from '../../styles/global.css?inline';
 import editorCss from '../../styles/editor.css?inline';
 import { indexPageText } from '../editor/extensions/indexEntry';
-import type { TocEntry } from '../editor/extensions/tableOfContents';
+import { drawIndexRows, indexKindOf, tocAttrsOf, type TocEntry } from '../editor/extensions/tableOfContents';
 import { shownPageNumbers } from '../editor/extensions/pageField';
 import { sectionOpenerEl } from '../utils/sectionOpener';
 import { drawnZoom } from '../utils/zoom';
@@ -1351,11 +1351,7 @@ function printTargets(host: HTMLElement): void {
     .filter(({ el, text }) => !el.closest('[data-toc]') && text)
     .map((e, k) => { e.el.id ||= `heading-${k + 1}`; return e; });
   for (const toc of Array.from(host.querySelectorAll<HTMLElement>('div[data-toc]'))) {
-    let entries: TocEntry[] = [];
-    try { entries = JSON.parse(toc.dataset.entries ?? '[]') ?? []; } catch { /* none cached */ }
-    const kind = toc.dataset.tocIndex ?? 'toc';
-    const noPage = kind === 'bibliography' || toc.dataset.tocPages === 'off';
-    const fill = noPage ? '' : toc.dataset.tocLeader ?? '';
+    const attrs = tocAttrsOf(toc), entries: TocEntry[] = attrs.entries ?? [], kind = indexKindOf(attrs.index);
     toc.classList.add('toc');
     const titleText = squash(toc.textContent);
     toc.replaceChildren();
@@ -1363,32 +1359,17 @@ function printTargets(host: HTMLElement): void {
     if (titleText) toc.firstElementChild!.textContent = titleText;
     if (titleText && toc.dataset.tocTitleStyle) (toc.firstElementChild as HTMLElement).dataset.style = toc.dataset.tocTitleStyle;
     let from = 0;
-    for (const e of entries) {
-      const want = squash(e.text);
-      const i = kind === 'toc' ? heads.findIndex((h, k) => k >= from && (h.text === want || want.endsWith(` ${h.text}`))) : -1;
+    drawIndexRows(toc, attrs, entries, (k) => {
+      const want = squash(entries[k].text);
+      const i = kind === 'toc' ? heads.findIndex((h, n) => n >= from && (h.text === want || want.endsWith(` ${h.text}`))) : -1;
       const row = document.createElement(i >= 0 ? 'a' : 'div');
-      row.className = `toc-entry toc-level-${e.level}`;
       if (i >= 0) {
         from = i + 1;
         row.setAttribute('href', `#${heads[i].el.id}`);
         row.style.cssText = 'color:inherit;text-decoration:inherit';
       }
-      if (toc.dataset.tocStyles) {
-        try { const s = JSON.parse(toc.dataset.tocStyles)?.[e.level - 1]; if (s) row.dataset.style = s; } catch { /* none */ }
-      }
-      const text = row.appendChild(document.createElement('span'));
-      text.className = 'toc-text';
-      text.textContent = e.text;
-      if (!noPage && (e.pages?.length !== 0 || e.see)) {
-        const leader = row.appendChild(document.createElement('span'));
-        leader.className = 'toc-leader';
-        leader.textContent = fill.repeat(fill ? 400 : 0);
-        const page = row.appendChild(document.createElement('span'));
-        page.className = 'toc-page';
-        page.textContent = indexPageText(e);
-      }
-      toc.appendChild(row);
-    }
+      return row;
+    });
   }
 }
 

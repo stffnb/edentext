@@ -3,6 +3,7 @@
 import { Node, mergeAttributes } from '@tiptap/core';
 import { REBUILDING } from './trackChanges';
 import { styleSheet } from '../../styles/sheet.svelte';
+import { DEFAULT_STYLE, formatDeclarations, propsFromBlock, type ResolvedStyle } from '../../styles/styleSheet';
 import type { Editor } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { MAX_HEADING_LEVEL } from '../../styles/headings';
@@ -115,6 +116,68 @@ export function tocSourceStyles(value: unknown): { style: string; level: number 
     .map((s) => ({ style: s.style, level: Math.min(MAX_HEADING_LEVEL, Math.max(1, Math.round(Number(s.level)) || 1)) }));
 }
 
+// A level's direct formatting over its style, in the shape of a style's own properties;
+// null = none. Rows of a level without a style stand in the default one.
+export function levelFormats(value: unknown): (ResolvedStyle | null)[] | null {
+  if (!Array.isArray(value)) return null;
+  const half = (v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? { ...v } : {});
+  const out = value.slice(0, MAX_HEADING_LEVEL).map((v): ResolvedStyle | null => {
+    const f = { para: half(v?.para), text: half(v?.text) };
+    return Object.keys(f.para).length || Object.keys(f.text).length ? f : null;
+  });
+  return out.some(Boolean) ? out : null;
+}
+
+/** How far in a level without a style of its own sits: LibreOffice's Contents 1…5. */
+export const levelIndentCm = (level: number): number => 0.5 * (Math.max(1, level) - 1);
+
+/** An imported row's own look: its named style (null = the default one) and what it adds. */
+export type RowLook = { style: string | null; format: ResolvedStyle };
+
+// The block attributes and text marks of an imported row as a style's own properties.
+export function rowFormatOf(node: { attrs?: Record<string, unknown> }, marks: { type: string; attrs?: Record<string, unknown> }[] = []): ResolvedStyle {
+  const { para, text } = propsFromBlock(node, marks);
+  const a = node.attrs ?? {};
+  for (const k of ['indent', 'indentFirst', 'indentRight'] as const) if (typeof a[k] === 'number') para[k] = a[k];
+  if (typeof a.contextualSpacing === 'boolean') para.contextualSpacing = a.contextualSpacing;
+  return { para, text };
+}
+
+// The style and direct formatting most rows of each level share, as the index's attrs: a
+// row differing from its level (one set bold by hand) does not speak for the others.
+export function levelLooks(rows: { level: number; look: RowLook }[], styles: unknown): { levelStyles?: (string | null)[] | null; levelFormats?: (ResolvedStyle | null)[] } {
+  const levelStyles: (string | null)[] = Array.isArray(styles) ? [...styles] : [];
+  const formats: (ResolvedStyle | null)[] = [];
+  for (let level = 1; level <= MAX_HEADING_LEVEL; level++) {
+    const looks = rows.filter((r) => r.level === level).map((r) => r.look);
+    if (!looks.length) continue;
+    const most = <T>(of: (l: RowLook) => T): T | undefined => {
+      const count = new Map<string, { n: number; v: T }>();
+      for (const l of looks) {
+        const v = of(l), key = JSON.stringify(v) ?? '';
+        const c = count.get(key) ?? { n: 0, v };
+        c.n++;
+        count.set(key, c);
+      }
+      return [...count.values()].find((c) => c.n * 2 > looks.length)?.v;
+    };
+    const style = most((l) => l.style);
+    if (style !== undefined) levelStyles[level - 1] = style;
+    const shared = (half: 'para' | 'text') => Object.fromEntries([...new Set(looks.flatMap((l) => Object.keys(l.format[half])))]
+      .map((k) => [k, most((l) => (l.format[half] as Record<string, unknown>)[k])]).filter(([, v]) => v !== undefined));
+    const format = { para: shared('para'), text: shared('text') } as ResolvedStyle;
+    if (!levelStyles[level - 1]) {
+      const indent = format.para.indent ?? 0;
+      if (Math.abs(indent - levelIndentCm(level)) < 0.005) delete format.para.indent;
+      else format.para.indent = indent;
+    }
+    formats[level - 1] = format;
+  }
+  const own = levelFormats(Array.from(formats, (f) => f ?? null));
+  const named = levelStyles.some(Boolean) ? Array.from(levelStyles, (s) => s ?? null) : null;
+  return { ...(named || styles ? { levelStyles: named } : {}), ...(own ? { levelFormats: own } : {}) };
+}
+
 export const TableOfContents = Node.create({
   name: 'tableOfContents',
   group: 'block',
@@ -210,6 +273,16 @@ export const TableOfContents = Node.create({
           catch { return null; }
         },
         renderHTML: attrs => (attrs.levelStyles ? { 'data-toc-styles': JSON.stringify(attrs.levelStyles) } : {}),
+      },
+      // Formatting given to the rows themselves over their level's style (levelFormats). An
+      // update keeps it: the file it came from may have no style that says the same.
+      levelFormats: {
+        default: null as (ResolvedStyle | null)[] | null,
+        parseHTML: el => {
+          try { return levelFormats(JSON.parse((el as HTMLElement).getAttribute('data-toc-formats') ?? 'null')); }
+          catch { return null; }
+        },
+        renderHTML: attrs => (levelFormats(attrs.levelFormats) ? { 'data-toc-formats': JSON.stringify(levelFormats(attrs.levelFormats)) } : {}),
       },
       // The named paragraph style of the title (ODF); null = the index's own bold line.
       titleStyle: {
@@ -703,47 +776,7 @@ class TocView {
       return;
     }
 
-    const noPage = indexKindOf(this.node()?.attrs?.index) === 'bibliography'
-      || this.node()?.attrs?.pageNumbers === false;
-    const leader = typeof this.node()?.attrs?.leader === 'string' ? String(this.node()!.attrs.leader) : null;
-    const ownLeaders = indexKindOf(this.node()?.attrs?.index) === 'toc' ? levelLeaders(this.node()?.attrs?.levelLeaders) : null;
-    const levelStyles = this.node()?.attrs?.levelStyles as (string | null)[] | null | undefined;
-    const pageless = indexKindOf(this.node()?.attrs?.index) === 'toc' ? pagelessLevels(this.node()?.attrs?.pagelessLevels) : null;
-    let host = this.dom;
-    const count = this.columnCount();
-    if (count > 1) {
-      host = document.createElement('div');
-      host.className = 'toc-cols';
-      host.style.columnCount = String(count);
-      host.style.columnGap = `${Number(this.node()?.attrs?.columnGapCm) || INDEX_COLUMN_GAP_CM}cm`;
-      this.dom.appendChild(host);
-    }
-    entries.forEach((e, i) => {
-      const row = document.createElement('div');
-      row.className = `toc-entry toc-level-${e.level}`;
-      const levelStyle = levelStyles?.[e.level - 1];
-      if (levelStyle) row.dataset.style = levelStyle;
-      const text = document.createElement('span');
-      text.className = 'toc-text';
-      e.text.split('\n').forEach((part, li) => {
-        if (li) text.appendChild(document.createElement('br'));
-        text.appendChild(document.createTextNode(part));
-      });
-      // A term heading its subentries lists no page (`pages: []`), and leads to none.
-      if (noPage || (e.pages?.length === 0 && !e.see) || pageless?.includes(e.level)) {
-        row.append(text);
-      } else {
-        const filler = document.createElement('span');
-        filler.className = 'toc-leader';
-        // Real fill characters, as a word processor draws them: they scale with the font
-        // and reach the PDF as text. The row clips whatever the gap has no room for.
-        const fill = leaderOfLevel(leader, ownLeaders, e.level) ?? '';
-        filler.textContent = fill.repeat(fill ? LEADER_DOTS : 0);
-        const page = document.createElement('span');
-        page.className = 'toc-page';
-        page.textContent = indexPageText(e);
-        row.append(text, filler, page);
-      }
+    drawIndexRows(this.dom, this.node()?.attrs ?? {}, entries).forEach((row, i) => {
       row.addEventListener('mousedown', ev => {
         ev.preventDefault();
         ev.stopPropagation();
@@ -751,28 +784,8 @@ class TocView {
         const pos = heads ? heads[i]?.pos : sources![matchRows(entries, sources!)[i]]?.pos;
         if (pos != null) this.goTo(pos);
       });
-      host.appendChild(row);
     });
-    this.stopAtTab();
     this.fillLeaders();
-  }
-
-  // Pull the rows' right edge in to the index's own tab stop, so the page numbers end
-  // where the file puts them rather than at the column's edge.
-  // In columns the stop counts from each column's own edge.
-  private stopAtTab(): void {
-    const cm = Number(this.node()?.attrs?.tabPosCm);
-    const cols = this.dom.querySelector<HTMLElement>('.toc-cols');
-    const el = cols ?? this.dom;
-    el.style.paddingRight = '';
-    if (!(cm > 0)) return;
-    const count = this.columnCount();
-    const gap = cols ? parseFloat(getComputedStyle(cols).columnGap) || 0 : 0;
-    const width = cols ? (cols.clientWidth - gap * (count - 1)) / count : this.dom.clientWidth;
-    const inset = width - (cm * 96) / 2.54;
-    if (inset <= 1) return;
-    if (cols) cols.querySelectorAll<HTMLElement>('.toc-entry').forEach(r => { r.style.paddingRight = `${Math.round(inset)}px`; });
-    else this.dom.style.paddingRight = `${Math.round(inset)}px`;
   }
 
   // As many leader dots as the gap holds. The row clips the rest on screen, but nothing
@@ -864,6 +877,67 @@ class TocView {
     this.paper?.removeEventListener('pm-pagecount', this.onPageCount);
     this.paper?.removeEventListener(INDEX_UPDATE, this.onUpdate);
   }
+}
+
+/** An index's attributes read off its element, as the schema reads them. */
+export function tocAttrsOf(el: HTMLElement): Record<string, any> {
+  const specs = TableOfContents.config.addAttributes!.call({} as never) as Record<string, { default: unknown; parseHTML: (el: HTMLElement) => unknown }>;
+  return Object.fromEntries(Object.entries(specs).map(([k, s]) => [k, s.parseHTML(el) ?? null]));
+}
+
+/** Draws an index's rows into `dom`, on the page and on the print page alike. A leader
+ *  comes out longer than its gap; the row clips it. */
+export function drawIndexRows(dom: HTMLElement, attrs: Record<string, any>, entries: TocEntry[], element?: (i: number) => HTMLElement): HTMLElement[] {
+  const kind = indexKindOf(attrs.index);
+  const noPage = kind === 'bibliography' || attrs.pageNumbers === false;
+  const leader = typeof attrs.leader === 'string' ? attrs.leader : null;
+  const ownLeaders = kind === 'toc' ? levelLeaders(attrs.levelLeaders) : null;
+  const pageless = kind === 'toc' ? pagelessLevels(attrs.pagelessLevels) : null;
+  const formats = levelFormats(attrs.levelFormats);
+  const styleOf = (level: number): string => attrs.levelStyles?.[level - 1] || DEFAULT_STYLE;
+  // Where the page numbers end, from the column's own edge: the file's stop, else the edge.
+  const stopCm = Number(attrs.tabPosCm);
+  let host = dom;
+  const count = Math.min(3, Math.max(1, Number(attrs.columns) || 1));
+  if (count > 1) {
+    host = dom.appendChild(document.createElement('div'));
+    host.className = 'toc-cols';
+    host.style.columnCount = String(count);
+    host.style.columnGap = `${Number(attrs.columnGapCm) || INDEX_COLUMN_GAP_CM}cm`;
+  }
+  return entries.map((e, i) => {
+    const row = element?.(i) ?? document.createElement('div');
+    row.className = `toc-entry toc-level-${e.level}`;
+    row.dataset.style = styleOf(e.level);
+    const own = formats?.[e.level - 1] ?? { para: {}, text: {} };
+    const para = attrs.levelStyles?.[e.level - 1] ? own.para : { indent: levelIndentCm(e.level), ...own.para };
+    row.style.cssText += `;${formatDeclarations({ para, text: own.text }).join(';')}`;
+    if (para.contextualSpacing) {
+      const same = (o?: TocEntry) => !!o && styleOf(o.level) === styleOf(e.level);
+      if (same(entries[i - 1])) row.style.setProperty('--space-before', '0pt');
+      if (same(entries[i + 1])) row.style.marginBottom = '0';
+    }
+    if (stopCm > 0) row.style.paddingInlineEnd = `max(0px, 100% - ${stopCm}cm)`;
+    const text = row.appendChild(document.createElement('span'));
+    text.className = 'toc-text';
+    e.text.split('\n').forEach((part, li) => {
+      if (li) text.appendChild(document.createElement('br'));
+      text.appendChild(document.createTextNode(part));
+    });
+    // A term heading its subentries lists no page (`pages: []`), and leads to none.
+    if (!noPage && (e.pages?.length !== 0 || e.see) && !pageless?.includes(e.level)) {
+      const filler = row.appendChild(document.createElement('span'));
+      filler.className = 'toc-leader';
+      // Real fill characters, as a word processor draws them: they scale with the font
+      // and reach the PDF as text. The row clips whatever the gap has no room for.
+      const fill = leaderOfLevel(leader, ownLeaders, e.level) ?? '';
+      filler.textContent = fill.repeat(fill ? LEADER_DOTS : 0);
+      const page = row.appendChild(document.createElement('span'));
+      page.className = 'toc-page';
+      page.textContent = indexPageText(e);
+    }
+    return host.appendChild(row);
+  });
 }
 
 // Everything a row is drawn from but the entries themselves (and the flow flags).

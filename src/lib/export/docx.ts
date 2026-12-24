@@ -53,7 +53,7 @@ import { controlText, showsPlaceholder, isLegacyField, EMPTY_FORM_TEXT, type Con
 import { sanitizeBookmarkName, stampBookmarkEdges, bookmarkEdgesOf } from '../editor/extensions/bookmark';
 import { isCrossRefFormat, isCrossRefKind, type CrossRefFormat, type CrossRefKind } from '../editor/extensions/crossReference';
 import { cleanIndexEntry, indexPageText, pagePrint } from '../editor/extensions/indexEntry';
-import { indexKindOf, INDEX_TITLES, INDEX_COLUMN_GAP_CM, type IndexKind, leaderOfLevel, levelLeaders, pagelessLevels, tocSourceStyles } from '../editor/extensions/tableOfContents';
+import { indexKindOf, INDEX_TITLES, INDEX_COLUMN_GAP_CM, type IndexKind, leaderOfLevel, levelFormats, levelIndentCm, levelLeaders, pagelessLevels, tocSourceStyles } from '../editor/extensions/tableOfContents';
 import { bibSources, citationText, DOCX_BIB_FIELD, DOCX_SOURCE_TYPE, type BibSource } from '../editor/extensions/bibliographyEntry';
 import { docxBibStyle, isCitationStyle, type CitationStyle, type CiteBrackets } from '../utils/citationStyle';
 import { HEADER_SHADE } from '../editor/extensions/tableHeaderRow';
@@ -5634,20 +5634,39 @@ function indexFieldParagraphs(node: TiptapNode, kind: IndexKind, maxLevel: numbe
     const name = levelStyles[level - 1];
     return typeof name === 'string' && name ? docxStyleId(name) : kind === 'alphabetical' ? `Index${Math.min(9, level)}` : null;
   };
+  const formats = levelFormats(a.levelFormats);
+  // The level's direct formatting goes on each row, through the block's own writer.
+  const propsOf = (level: number) => {
+    const para = formats?.[level - 1]?.para ?? {}, style = own(level);
+    const indent = !style && para.indent === undefined && level > 1 ? { indent: levelIndentCm(level) } : {};
+    const attrs = { ...(style ? { styleName: levelStyles[level - 1] } : {}), ...indent, ...para };
+    const { alignment, spacing, indent: ind, contextualSpacing, shading, border } = paragraphProps({ type: 'paragraph', attrs }, {});
+    return { style: style ?? undefined, spacing, indent: ind, contextualSpacing, shading, border, ...(para.textAlign ? { alignment } : {}) };
+  };
+  const runOf = (level: number) => {
+    const text = formats?.[level - 1]?.text;
+    if (!text || !Object.keys(text).length) return {};
+    const run = runPropsFromMarks([], text);
+    if (text.bold != null) run.bold = text.bold;
+    if (text.italic != null) run.italics = text.italic;
+    styleLinesToRun(run, text);
+    if (text.underline === false) run.underline = { type: UnderlineType.NONE };
+    if (text.strike === false) run.strike = false;
+    return run;
+  };
   return entries.map((e, i) => new Paragraph({
     ...(i === 0 ? brk : {}),
-    style: own(e.level) ?? undefined,
-    indent: own(e.level) || e.level === 1 ? undefined : { left: cmToTwip(0.5 * (e.level - 1)) },
+    ...propsOf(e.level),
     // Written even with no page number running to it: it is where the row's leader is
     // kept, and a stop no tab reaches changes nothing on the page.
     tabStops: [{ type: TabStopType.RIGHT, position: cmToTwip(tabCm), ...(leaderOf(e.level) ? { leader: leaderOf(e.level) } : {}) }],
     children: [
       ...(i === 0 ? open : []),
       ...e.text.split('\n').flatMap((line, li) => line.split('\t').flatMap((part, ti) => [
-        ...(ti ? runsFromXml('<w:r><w:tab/></w:r>') : []),
-        new TextRun(li && !ti ? { text: part, break: 1 } : { text: part }),
+        ...(ti ? [new TextRun({ ...runOf(e.level), children: [new Tab()] })] : []),
+        new TextRun({ ...runOf(e.level), text: part, ...(li && !ti ? { break: 1 } : {}) }),
       ])),
-      ...(noPage || !e.pages || (pageless && e.level >= pageless[0] && e.level <= pageless[pageless.length - 1]) ? [] : runsFromXml(`<w:r><w:tab/></w:r><w:r><w:t xml:space="preserve">${escapeXml(e.pages)}</w:t></w:r>`)),
+      ...(noPage || !e.pages || (pageless && e.level >= pageless[0] && e.level <= pageless[pageless.length - 1]) ? [] : [new TextRun({ ...runOf(e.level), children: [new Tab()] }), new TextRun({ ...runOf(e.level), text: e.pages })]),
       ...(i === entries.length - 1 ? close : []),
     ],
   }));

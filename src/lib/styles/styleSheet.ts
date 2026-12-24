@@ -796,6 +796,12 @@ export function styleCss(sheet: StyleSheet): string {
         `.paper:not([data-spacing-model='max']) .tiptap ${attr}:has(+ ${attr}):not(.columns-node *) {\n  margin-bottom: 0 !important;\n  padding-bottom: var(--space-after, 0px);\n}`);
     }
 
+    // An index's rows are no blocks of their own, so what paragraphStyle.ts decorates is a rule here.
+    if (p.contextualSpacing) {
+      const row = `.paper .tiptap .toc-entry${attr}`;
+      rules.push(`${row}:has(+ ${row.slice('.paper .tiptap '.length)}) {\n  margin-bottom: 0;\n}`, `${row} + .toc-entry${attr} {\n  --space-before: 0pt;\n}`);
+    }
+
     // A list marker inherits the item's own font, never its paragraph's, so the item
     // carries the style's text half too — else the number renders in the editor
     // default while the text it labels follows the style.
@@ -876,6 +882,13 @@ export function propsFromBlock(node: BlockNode, marks: BlockMark[] = []): Resolv
   }
   return { para, text };
 }
+
+/** Direct formatting as the CSS a drawn row takes over its style's rule (tableOfContents.ts). */
+export const formatDeclarations = (r: ResolvedStyle): string[] => {
+  const { underline, strike } = r.text;
+  const off = underline === false || strike === false ? ['text-decoration: none'] : [];
+  return [...declarations(r), ...(underline || strike ? textDeclarations({ underline, strike }) : off)];
+};
 
 // What `shown` declares beyond `base` — a style's own properties (LibreOffice's
 // "new style from selection" stores exactly this against the parent).

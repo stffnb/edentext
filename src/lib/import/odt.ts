@@ -77,7 +77,7 @@ import { asPageFieldFormat } from '../utils/pageFieldFormat';
 import { newCommentId } from '../editor/extensions/comment';
 import { seqCategoryFromName, seqOwnName } from '../editor/extensions/caption';
 import { isCrossRefFormat } from '../editor/extensions/crossReference';
-import type { IndexKind, TocEntry } from '../editor/extensions/tableOfContents';
+import { levelLooks, rowFormatOf, type IndexKind, type RowLook, type TocEntry } from '../editor/extensions/tableOfContents';
 import { cleanIndexEntry, EDENTEXT_NS, pagePrint, parseIndexPages } from '../editor/extensions/indexEntry';
 import { isBibType } from '../editor/extensions/bibliographyEntry';
 import { citationStyleFromTemplate } from '../utils/citationStyle';
@@ -2541,6 +2541,9 @@ function convertToc(el: Element, ctx: Ctx, indexKind: IndexKind): Node {
   }
   const pages = attrs.pageNumbers !== false && indexKind !== 'bibliography';
   const entries: TocEntry[] = [];
+  // A row in its template's own style adds nothing to it.
+  const plain = new Set(templates.map((t) => t.getAttributeNS(NS.text, 'style-name')));
+  const looks: { level: number; look: RowLook }[] = [];
   const indexBody = el.getElementsByTagNameNS(NS.text, 'index-body')[0];
   // Rows whose styles name no level (a converted file's own) take it from how far in they
   // sit, as they are drawn: the least indented is level 1.
@@ -2570,6 +2573,7 @@ function convertToc(el: Element, ctx: Ctx, indexKind: IndexKind): Node {
     const { nums, see } = indexKind === 'alphabetical' ? parseIndexPages(page)
       : { nums: page ? [pagePrint(page)] : [], see: '' };
     if (!text) continue;
+    if (!plain.has(style) && (indexKind !== 'alphabetical' || m)) looks.push({ level, look: rowLook(p, ctx) });
     // A letter row (its own separator style) is no entry; a term heading its subentries
     // has a level style and lists no page.
     if (indexKind === 'alphabetical' && pages && !nums.length) {
@@ -2581,7 +2585,30 @@ function convertToc(el: Element, ctx: Ctx, indexKind: IndexKind): Node {
   // A body with nothing in it was never generated, and LibreOffice fills it on load
   // (probed); one holding an empty paragraph stays empty there.
   attrs.entries = indexBody && !indexBody.children.length ? null : entries;
+  Object.assign(attrs, levelLooks(looks, attrs.levelStyles));
   return { type: 'tableOfContents', attrs };
+}
+
+// A row's named style and direct formatting, read by the paragraph reader off a copy that
+// holds its first words alone, in the spans they stand in.
+function rowLook(p: Element, ctx: Ctx): RowLook {
+  const walker = p.ownerDocument.createTreeWalker(p, 4 /* text */);
+  let words = walker.nextNode();
+  while (words && !words.nodeValue?.trim()) words = walker.nextNode();
+  let bare: globalThis.Node | null = words?.cloneNode() ?? null;
+  for (let el = words?.parentElement; el && el !== p; el = el.parentElement) {
+    if (el.localName !== 'span') continue;
+    const span = el.cloneNode(false);
+    span.appendChild(bare!);
+    bare = span;
+  }
+  const row = p.cloneNode(false) as Element;
+  if (bare) row.appendChild(bare);
+  const para = convertParaLike(row, ctx, 'body');
+  const named = ctx.resolver.namedAncestor(p.getAttributeNS(NS.text, 'style-name'));
+  const display = named && (ctx.styleNames.get(named) ?? named);
+  if (named && display !== DEFAULT_STYLE) ctx.usedStyles.add(named);
+  return { style: display === DEFAULT_STYLE ? null : display, format: rowFormatOf(para, para.content?.find((n) => n.type === 'text')?.marks) };
 }
 
 // A cached row: its text up to the last tab (earlier tabs read as spaces), the page

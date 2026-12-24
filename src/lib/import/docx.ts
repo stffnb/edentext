@@ -90,7 +90,7 @@ import { cellFormatFromCode, type CellFormat } from '../utils/cellFormat';
 import { foldSeqChapters, seqCategoryFromName, seqOwnName } from '../editor/extensions/caption';
 import { foldChapterNames, styleRefDisplay } from '../utils/chapterField';
 import type { CrossRefFormat } from '../editor/extensions/crossReference';
-import type { IndexKind, TocEntry } from '../editor/extensions/tableOfContents';
+import { levelLooks, rowFormatOf, type IndexKind, type RowLook, type TocEntry } from '../editor/extensions/tableOfContents';
 import { cleanIndexEntry, pagePrint, parseIndexPages } from '../editor/extensions/indexEntry';
 import { bibTypeFromDocx, DOCX_BIB_FIELD, type BibSource } from '../editor/extensions/bibliographyEntry';
 import { normalizePageDecor, ownWatermarkSize, readBorder, readMark, type BorderPaddings, type BorderSides, type MarkSet, type PageBorder, type PageDecor, type PageMark } from '../storage/pageDecor';
@@ -781,13 +781,14 @@ function documentLanguage(run: RunProps, body: Element, warnings: Set<string>): 
 // An index row runs its page number out to a right tab stop, and the dots in between are
 // that stop's leader. The field opens on its own first row, so the look sits on the very
 // paragraph the node is built from.
-function rowStop(el: Element) {
+function rowStop(el: Element, ctx: Ctx) {
   const tabs = fc(fc(el, 'pPr'), 'tabs');
-  return tabs ? readTabStops(tabs).find((t) => t.align === 'right') : undefined;
+  return (tabs ? readTabStops(tabs).find((t) => t.align === 'right') : undefined)
+    ?? ctx.styles.paragraphTabs(styleIdOf(fc(el, 'pPr'), ctx)).find((t) => t.align === 'right');
 }
 
 function tocRowTab(el: Element, ctx: Ctx): { leader?: string | null; tabPosCm?: number } {
-  const stop = rowStop(el);
+  const stop = rowStop(el, ctx);
   if (!stop) return {};
   // A stop at the text width (or the column's, in columns) is where a row's number lands
   // anyway, so it names no position of its own — the ODF side suppresses it the same way.
@@ -990,15 +991,40 @@ function cachedIndexEntry(p: Element, ctx: Ctx, kind: IndexKind, pages: boolean)
   const name = ctx.styleNames.get(id);
   const levelMatch = name ? INDEX_LEVEL_STYLES[kind]?.exec(name) : /(\d+)$/.exec(id);
   const level = Number(levelMatch?.[1]) || 1;
-  const indent = levelMatch ? null : intAttr(fc(fc(p, 'pPr'), 'ind'), W, 'left') ?? intAttr(fc(fc(p, 'pPr'), 'ind'), W, 'start') ?? 0;
+  const indent = levelMatch ? null : intAttr(fc(fc(p, 'pPr'), 'ind'), W, 'left') ?? intAttr(fc(fc(p, 'pPr'), 'ind'), W, 'start') ?? ctx.styles.styleIndentTwip(id) ?? 0;
   // An alphabetical row with no number is a letter row, which is no entry, or — in a
   // level's own style — a term heading its subentries, which lists no page (`pages: []`).
   if (kind === 'alphabetical' && pages && !nums.length) {
-    return levelMatch || see ? { text: body, level: Math.min(MAX_HEADING_LEVEL, level), page: 1, pages: [], ...(see ? { see } : {}) } : null;
+    if (!levelMatch && !see) return null;
+    const head: TocEntry = { text: body, level: Math.min(MAX_HEADING_LEVEL, level), page: 1, pages: [], ...(see ? { see } : {}) };
+    rowLooks.set(head, rowLook(p, ctx));
+    return head;
   }
   const entry: TocEntry = { text: body, level: Math.min(MAX_HEADING_LEVEL, level), page: nums[0] ?? 1, ...(nums.length > 1 ? { pages: nums } : {}), ...(see ? { see } : {}) };
   if (indent != null) rowIndents.set(entry, indent);
+  rowLooks.set(entry, rowLook(p, ctx));
   return entry;
+}
+
+// A row's style and direct formatting, read by the paragraph reader off its w:pPr and its
+// first words' w:rPr. Word draws a row without the Hyperlink character style it writes there.
+const rowLooks = new WeakMap<TocEntry, RowLook>();
+function rowLook(p: Element, ctx: Ctx): RowLook {
+  const bare = p.cloneNode(false) as Element;
+  const ppr = fc(p, 'pPr');
+  if (ppr) bare.append(ppr.cloneNode(true));
+  const words = Array.from(p.getElementsByTagNameNS(W, 't')).find((t) => (t.textContent ?? '').trim());
+  if (words) {
+    const run = words.parentElement!.cloneNode(false) as Element, rpr = fc(words.parentElement, 'rPr')?.cloneNode(true) as Element | undefined;
+    fc(rpr ?? null, 'rStyle')?.remove();
+    run.append(...(rpr ? [rpr] : []), words.cloneNode(true));
+    bare.append(run);
+  }
+  const para = convertParagraph(bare, ctx, 'body', false);
+  const id = styleIdOf(ppr, ctx);
+  const name = id === ctx.styles.defaultParagraphStyle() ? null : ctx.styleNames.get(id ?? '') ?? null;
+  if (name && id) ctx.usedStyles.add(id);
+  return { style: name === DEFAULT_STYLE ? null : name, format: rowFormatOf(para, para.content?.find((n) => n.type === 'text')?.marks) };
 }
 
 // Rows whose style names no level (a web export's own) take it from how far in they sit,
@@ -1021,6 +1047,8 @@ function rankRowLevels(node: Node): void {
       own[e.level - 1] = mine ?? '';
     }
     if (own.length) node.attrs.levelLeaders = Array.from(own, (l) => l ?? null);
+    const rows = entries.flatMap((e) => { const look = rowLooks.get(e); return look ? [{ level: e.level, look }] : []; });
+    Object.assign(node.attrs, levelLooks(rows, node.attrs.levelStyles));
   }
   for (const c of node.content ?? []) rankRowLevels(c);
 }
@@ -1298,7 +1326,7 @@ function convertBlocks(children: Element[], ctx: Ctx, kind: BlockKind, boldByDef
         const entry = into ? cachedIndexEntry(row, ctx, into.kind, into.pages) : null;
         if (entry) {
           into!.entries.push(entry);
-          const stop = into!.kind === 'toc' ? rowStop(row) : undefined;
+          const stop = into!.kind === 'toc' ? rowStop(row, ctx) : undefined;
           if (stop) rowLeaders.set(entry, stop.leader ?? null);
           // The gap is the one of the section the rows land in, which Word wraps them in.
           const a = into!.node.attrs!;
@@ -1447,8 +1475,14 @@ function convertBlocks(children: Element[], ctx: Ctx, kind: BlockKind, boldByDef
             heading.remove(); // its bookmarks and comments are read
           }
           const index = out.length;
+          const cached = rows.flatMap((p) => { const entry = cachedIndexEntry(p, ctx, sdtKind, pages && sdtKind !== 'bibliography'); return entry ? [{ p, entry }] : []; });
+          if (sdtKind === 'toc') for (const { p, entry } of cached) {
+            const stop = rowStop(p, ctx);
+            if (stop) rowLeaders.set(entry, stop.leader ?? null);
+          }
           out.push({ type: 'tableOfContents', attrs: {
-            entries: rows.map((p) => cachedIndexEntry(p, ctx, sdtKind, pages && sdtKind !== 'bibliography')).filter((e) => e != null),
+            entries: cached.map((c) => c.entry),
+            ...(cached.length ? tocRowTab(cached[0].p, ctx) : {}),
             title: '',
             maxLevel,
             index: sdtKind,

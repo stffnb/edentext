@@ -592,6 +592,11 @@
   user-select: none;
   cursor: default;
 }
+/* The spacing is its rows' own, each in its paragraph style. */
+.paper .tiptap .toc.toc {
+  --space-before: 0pt;
+  margin-bottom: 0;
+}
 /* Selected, it drags as a whole: Firefox starts no drag from a selection that holds
    nothing selectable, so the selected block's text counts as selectable then. */
 .paper .tiptap .toc.ProseMirror-selectednode { user-select: text; }
@@ -614,12 +619,9 @@
 .paper .tiptap .toc-entry:hover .toc-text {
   text-decoration: underline;
 }
-/* One level = 0.5cm, the indent LibreOffice's own Contents 1…5 styles carry — the
-   fallback for an index whose file names no per-level style (that one brings its own). */
-.paper .tiptap .toc-level-2:not([data-style]) { padding-inline-start: 0.5cm; }
-.paper .tiptap .toc-level-3:not([data-style]) { padding-inline-start: 1cm; }
-.paper .tiptap .toc-level-4:not([data-style]) { padding-inline-start: 1.5cm; }
-.paper .tiptap .toc-level-5:not([data-style]) { padding-inline-start: 2cm; }
+/* A right indent narrows the entry's text alone: the page number runs on to its tab stop. */
+.paper .tiptap .toc .toc-entry { margin-inline-end: 0; }
+.paper .tiptap .toc-entry .toc-text { max-width: calc(100% - var(--ind-r, 0px)); }
 /* An entry longer than the row wraps and the leader follows its last line, which is
    where `align-items: last baseline` puts it — a word processor never truncates one. */
 .paper .tiptap .toc-text {
