@@ -3041,7 +3041,8 @@ function applyTextBoxesDocx(bytes: Uint8Array, boxes: TextBoxDocx[]): Uint8Array
   const bodyPath = 'word/document.xml';
   const bodyRels = files[relsOf(bodyPath)] ? strFromU8(files[relsOf(bodyPath)]) : '';
   if (files[bodyPath] && strFromU8(files[bodyPath]).includes(TBT)) {
-    const para = (mark: string) => `<w:p\\b(?:(?!</w:p>)[\\s\\S])*?${TBT}${mark}${TBT}(?:(?!</w:p>)[\\s\\S])*?</w:p>`;
+    // An empty <w:p/> before the marker (a cell ending in a table) is a paragraph of its own.
+    const para = (mark: string) => `<w:p\\b(?![^>]*/>)(?:(?!</w:p>)[\\s\\S])*?${TBT}${mark}${TBT}(?:(?!</w:p>)[\\s\\S])*?</w:p>`;
     files[bodyPath] = strToU8(strFromU8(files[bodyPath]).replace(new RegExp(`${para('S(\\d+)')}([\\s\\S]*?)${para('E\\1')}`, 'g'),
       (_m, i: string, inner: string) => { tables.set(Number(i), inner); return ''; }));
   }

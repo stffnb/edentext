@@ -128,6 +128,18 @@ describe('a table\'s alternative text and a cell\'s text options', () => {
   });
 });
 
+// The file closes a cell ending in a table with an empty paragraph, which is no part of the next one.
+describe('a text box with a table whose cell ends in a table', () => {
+  const p = (text: string): N => ({ type: 'paragraph', content: [{ type: 'text', text }] });
+  const table = (...content: N[]): N => ({ type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', attrs: { colspan: 1, rowspan: 1 }, content }] }] });
+  const outline = (n: N): unknown => n.text ?? [n.type, ...(n.content ?? []).map(outline)];
+  it('keeps the DOCX readable', async () => {
+    const content = [{ type: 'paragraph', content: [{ type: 'textBox', attrs: { width: 300, height: 200 }, content: [p('box'), table(p('outer'), table(p('inner')))] }, { type: 'text', text: 'body' }] }];
+    const read = importDocx(await buildDocx({ type: 'doc', content } as never, DEFAULT_MARGINS)).content as N;
+    expect(outline(read)).toEqual(outline({ type: 'doc', content }));
+  });
+});
+
 describe("a row's own properties", () => {
   const imported = importDocx(docx);
   it('imports from w:trPr', () => expect(flags(imported.content)).toEqual(expected));
