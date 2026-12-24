@@ -445,7 +445,7 @@ export function monkeyOn(page) {
     // named style resolves to, and bold in a header cell.
     const { resolveStyle } = await import('/src/lib/styles/styleSheet.ts');
     const { dropCapChars, normalizeDropCap } = await import('/src/lib/editor/extensions/dropCap.ts');
-    const { variableText } = await import('/src/lib/editor/extensions/userFields.ts');
+    const { variableText, conditionalResult } = await import('/src/lib/editor/extensions/userFields.ts');
     const pageRtl = (await import('/src/lib/storage/writingMode.ts')).loadPageRtl();
     const sheet = editor.extensionManager.extensions.find((e) => e.name === 'paragraphStyle')?.options.sheet();
     const plainText = (n) => n.text ?? (n.content ?? []).map(plainText).join('');
@@ -534,8 +534,6 @@ export function monkeyOn(page) {
       }
       // The importers keep a frame's distance to a tenth of a millimetre.
       if ((n.type === 'image' || n.type === 'textBox') && typeof n.attrs?.wrapOffsetY === 'number') n.attrs.wrapOffsetY = Math.round(n.attrs.wrapOffsetY * 100) / 100;
-      // A field keeps the value it was inserted with and draws the variable's own, as a save does.
-      if (n.type === 'variableField') n.attrs = { ...n.attrs, text: variableText(n.attrs) };
       // Word has no anchored drawing inside a text box, so a frame in one goes out inline.
       if (boxed && ext === 'docx' && (n.type === 'image' || n.type === 'textBox') && n.attrs) n.attrs = { ...n.attrs, wrap: null, inFront: null };
       // A block in a box or a cell carries no style name (import/CLAUDE.md), so its chain
@@ -583,6 +581,12 @@ export function monkeyOn(page) {
     };
     // A label as drawn: first portion over the block's paragraph style (listMarker.ts).
     const { listMarkerFormat, charStyleProps } = await import('/src/lib/editor/extensions/listMarker.ts');
+    // A variable or conditional text keeps the value it was inserted with; it draws, and a save
+    // writes, the one its variables give. For the editor's side only: the file's text must match.
+    const drawnFields = (n) => ({ ...n,
+      ...(n.type === 'variableField' ? { attrs: { ...n.attrs, text: variableText(n.attrs) } } : {}),
+      ...(n.type === 'conditionalText' ? { attrs: { ...n.attrs, text: conditionalResult(n.attrs) } } : {}),
+      ...(n.content ? { content: n.content.map(drawnFields) } : {}) });
     const drawnMarkers = (n) => {
       if (n.type === 'bulletList' || n.type === 'orderedList') n.attrs = { ...(n.attrs ?? {}), markerFormat: sheet ? listMarkerFormat(n, charStyleProps(sheet), null, sheet) : n.attrs?.markerFormat ?? null };
       (n.content ?? []).forEach(drawnMarkers);
@@ -593,7 +597,8 @@ export function monkeyOn(page) {
     const headingSize = (b) => (b.type !== 'heading' || !sheet ? null
       : b.attrs?.fontSize ?? `${resolveStyle(sheet, b.attrs?.styleName ?? `Heading ${b.attrs?.level ?? 1}`, 'paragraph').text?.fontSizePt ?? 12}pt`);
     const strutted = foldColumns(json.content ?? []).map((b) => (b.type === 'heading' ? smallestStrut(structuredClone(b), headingSize) : b));
-    const held = effListKinds(styled(drawnMarkers(ext === 'docx' ? hungNotes({ ...json, content: strutted }) : { ...json, content: strutted })));
+    const drawn = drawnFields({ ...json, content: strutted });
+    const held = effListKinds(styled(drawnMarkers(ext === 'docx' ? hungNotes(drawn) : drawn)));
     // Word's list model is flat — an item's further blocks are unnumbered paragraphs at its
     // indent, and nesting is the numbering's — so the DOCX leg compares a list's content
     // flat, without its structure or the indent Word writes on a block it does not number.
@@ -674,7 +679,7 @@ export function monkeyOn(page) {
       return n;
     };
     const zoneOfAs = (d, held) => (hfIsEmpty(d) ? null
-      : stripFontHoist(normalize(hoisted(ownMarks(held ? smallestStrut(markSized(structuredClone(d)), ownSize) : structuredClone(d))))));
+      : stripFontHoist(normalize(hoisted(ownMarks(held ? smallestStrut(markSized(structuredClone(drawnFields(d))), ownSize) : structuredClone(d))))));
     // A size all of a block's text shares stands on the block (the ODT export, a zone edited
     // here), and a run without one renders it: spelled out on the runs, as in the body.
     const hoisted = unhoist;
