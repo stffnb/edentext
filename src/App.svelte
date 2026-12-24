@@ -57,7 +57,7 @@
   import { fitMargins } from './lib/storage/pageMargins';
   import { applyTabIntervalVar } from './lib/storage/tabInterval';
   import { pageDimsCm } from './lib/storage/pageFormat';
-  import { layout, layoutValues, setLayout, resetLayout, adoptLayout, firstSectionOwn, documentLook, persistLayout } from './lib/storage/pageLayout.svelte';
+  import { layout, switchLines, layoutValues, setLayout, resetLayout, adoptLayout, firstSectionOwn, documentLook, persistLayout } from './lib/storage/pageLayout.svelte';
   import { defaultPageRtl } from './lib/storage/writingMode';
   import { dropOwn } from './lib/storage/sectionLook';
   import { withDocumentMarks } from './lib/storage/pageMarks';
@@ -609,7 +609,7 @@
       if (numberFormat) layout.pageNumbering = { ...layout.pageNumbering, format: numberFormat };
       if (lineNumbers != null) {
         layout.lineNumbering = { ...layout.lineNumbering, on: lineNumbers };
-        extraHfSections = dropOwn(extraHfSections, 'lineNumbering');
+        extraHfSections = switchLines(extraHfSections, { on: lineNumbers });
       }
       if (hyphenation != null) layout.hyphenate = hyphenation;
       if (fold != null) layout.foldMarks = fold;

@@ -25,6 +25,8 @@ const SECT_RULES: CarryRules = {
   endnotePr: notePr('sectEnd|docEnd', 'docEnd', 'lowerRoman'),
   type: { attrs: 'val*:continuous|nextColumn|evenPage|oddPage' },
   paperSrc: { attrs: 'first:uint other:uint' },
+  // Without an interval no number shows: only then is it carried, the rest is the editor's own.
+  lnNumType: { attrs: 'countBy:0 start:int distance:twips restart:newPage|newSection|continuous', bare: true },
   pgNumType: {
     attrs: `fmt:${NUMBER_FORMATS.split('|').filter((f) => !PAGE_FORMATS.test(f)).join('|')} chapStyle:uint chapSep:hyphen|period|colon|emDash|enDash`,
     same: { chapSep: 'hyphen' },
@@ -50,10 +52,17 @@ export function plainNotes(notes: NoteSettings, kind: NoteKind): boolean {
     && !a.docxFormat && !a.docxPos;
 }
 
+const countsLines = (sectPr: Element): boolean => Array.from(sectPr.children)
+  .some((el) => el.localName === 'lnNumType' && !!Number(el.getAttributeNS(el.namespaceURI, 'countBy')));
+
+/** What is left once the user switches the line numbers on or off. */
+export const withoutLines = (xml: string | null | undefined): string | null => edited(xml, (list) => list.filter((c) => c.name !== 'lnNumType'));
+
 /** What a file's w:sectPr has to carry. A later section's w:type is the editor's own, but for a
  *  column break, which it reads as a continuous one. */
 export function readDocxSect(sectPr: Element | null, first: boolean, notes: NoteSettings): string | null {
-  return xmlOrNull(readCarried(sectPr, SECT_RULES).filter((c) => (c.name === 'type' ? first || c.attrs.val === 'nextColumn'
+  return xmlOrNull(readCarried(sectPr, SECT_RULES).filter((c) => (c.name === 'lnNumType' ? !countsLines(sectPr!)
+    : c.name === 'type' ? first || c.attrs.val === 'nextColumn'
     : c.name === 'footnotePr' ? plainNotes(notes, 'footnote') : c.name === 'endnotePr' ? plainNotes(notes, 'endnote') : true)));
 }
 
