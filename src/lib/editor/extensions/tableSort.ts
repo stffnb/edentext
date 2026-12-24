@@ -9,7 +9,8 @@ import { remapSelection } from './tableReorder';
 import { closeGroup } from '../undo';
 import { headerRowCount } from '../../utils/headerRows';
 import { liveText } from './trackChanges';
-import { parseCellNumber, type NumberLocale } from '../../utils/tableFormula';
+import type { NumberLocale } from '../../utils/tableFormula';
+import { parseCellValue } from '../../utils/cellFormat';
 import { tableLanguage, tableNumberLocale } from '../../storage/tableOptions.svelte';
 
 // LibreOffice's Table ▸ Sort and Word's Table Layout ▸ Sort: up to three keys, each
@@ -68,10 +69,14 @@ export function sortCollators(lang: string): SortCollators {
 
 export type SortValue = { text: string; num: number | null };
 
-/** What a cell or paragraph sorts by: its text as accepting would leave it. */
-export function sortValue(node: PMNode | null | undefined, type: SortType, loc: NumberLocale): SortValue {
+// 1.2.10 is a chapter, though a short date reads the same; 15.01.24 and 1.2.2010 are dates.
+const isChapter = (text: string) => /^\d{1,2}\.\d{1,2}\.\d{1,2}$/.test(text) && text.length < 8;
+
+/** What a cell or paragraph sorts by: its text as accepting would leave it, and the number,
+ *  amount or date it reads as in the document's language. */
+export function sortValue(node: PMNode | null | undefined, type: SortType, loc: NumberLocale, lang: string): SortValue {
   const text = node ? liveText(node).trim() : '';
-  return { text, num: type === 'text' ? null : parseCellNumber(text, loc) };
+  return { text, num: type === 'text' || isChapter(text) ? null : parseCellValue(text, loc, lang) };
 }
 
 export function compareValues(a: SortValue, b: SortValue, key: Pick<SortKey, 'descending' | 'type'>, coll: SortCollators): number {
@@ -92,6 +97,7 @@ export function sortedRows(
   opts: TableSortOptions,
   loc: NumberLocale,
   coll: SortCollators,
+  lang: string,
 ): PMNode[] {
   const grid = cellGrid(table);
   const rows: PMNode[] = [];
@@ -102,7 +108,7 @@ export function sortedRows(
   if (!keys.length) return rows;
   const keyed = rows.slice(first).map((row, i) => ({
     row,
-    cells: keys.map((k) => sortValue(grid.nodeAt({ row: first + i, col: k.column }), k.type, loc)),
+    cells: keys.map((k) => sortValue(grid.nodeAt({ row: first + i, col: k.column }), k.type, loc, lang)),
   }));
   // Stable, so rows sharing every key keep the order they were typed in.
   keyed.sort((a, b) => {
@@ -127,7 +133,7 @@ export const TableSort = Extension.create({
           const rect = selectedRect(state);
           if (!canSortTable(rect.table)) return false;
           if (dispatch) {
-            const rows = sortedRows(rect.table, options, tableNumberLocale(), sortCollators(tableLanguage()));
+            const rows = sortedRows(rect.table, options, tableNumberLocale(), sortCollators(tableLanguage()), tableLanguage());
             // Rows already in order are left alone: no step to undo, nothing unsaved.
             if (rows.every((row, i) => row === rect.table.child(i))) return true;
             const table = rect.table.type.create(rect.table.attrs, rows, rect.table.marks);

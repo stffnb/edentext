@@ -16,11 +16,17 @@ export function numberLocale(lang: string): NumberLocale {
 }
 
 // A cell's text as a number, or null when it is text. Spaces (incl. NBSP and the
-// narrow one Intl groups with) and the group separator are noise; anything else
-// beyond one sign and one decimal separator makes it text, as in LibreOffice.
+// narrow one Intl groups with) are noise, and so are group separators where a grouped
+// number has them, not in a date or a chapter (15.01.2024, 1.2.3 in German); anything
+// else beyond one sign and one decimal separator makes it text, as in LibreOffice.
 export function parseCellNumber(text: string, loc: NumberLocale): number | null {
   let s = text.replace(/[\s  ]/g, '');
-  if (loc.group) s = s.split(loc.group).join('');
+  if (loc.group && s.includes(loc.group)) {
+    const [whole] = s.split(loc.decimal), groups = whole.replace(/^[+-]/, '').split(loc.group);
+    // Two digits between separators are Indian grouping.
+    if (!groups.every((g, i) => (i === groups.length - 1 ? /^\d{3}$/ : i ? /^\d{2,3}$/ : /^\d{1,3}$/).test(g))) return null;
+    s = whole.split(loc.group).join('') + s.slice(whole.length);
+  }
   if (!s) return null;
   if (loc.decimal !== '.') s = s.split(loc.decimal).join('.');
   if (!/^[+-]?(\d+(\.\d*)?|\.\d+)$/.test(s)) return null;

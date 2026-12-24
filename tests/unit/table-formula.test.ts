@@ -48,6 +48,11 @@ describe('number recognition', () => {
     for (const text of ['', 'alpha', '12 apples', '1.2.3', '5%', '€5']) {
       expect(parseCellNumber(text, EN), text).toBeNull();
     }
+    // A separator groups thousands or it is no grouping: dates, chapters, the other language's decimals.
+    for (const text of ['15.01.2024', '1.2.3', '1.10', '1.234.5', '1,234.567']) expect(parseCellNumber(text, DE), text).toBeNull();
+    expect(parseCellNumber('2,5', EN)).toBeNull();
+    expect(parseCellNumber('-12.345.678', DE)).toBe(-12345678);
+    expect(parseCellNumber('12,34,567', EN)).toBe(1234567);
   });
 
   it('writes it back in the general number format', () => {
@@ -164,21 +169,21 @@ describe('sortedRows', () => {
 
   it('orders a column of numbers numerically, not as text', () => {
     const t = table(...column('10', '2', '7'));
-    expect(texts(sortedRows(t, by(0), EN, coll))).toEqual(['2', '7', '10']);
-    expect(texts(sortedRows(t, by(0, true), EN, coll))).toEqual(['10', '7', '2']);
+    expect(texts(sortedRows(t, by(0), EN, coll, 'en'))).toEqual(['2', '7', '10']);
+    expect(texts(sortedRows(t, by(0, true), EN, coll, 'en'))).toEqual(['10', '7', '2']);
     // Alphanumerically the same column reads as text, so "10" comes before "2".
-    expect(texts(sortedRows(t, by(0, false, 'text'), EN, coll))).toEqual(['10', '2', '7']);
+    expect(texts(sortedRows(t, by(0, false, 'text'), EN, coll, 'en'))).toEqual(['10', '2', '7']);
   });
 
   it('orders text by the document\'s collation', () => {
     const t = table(...column('Zebra', 'ähnlich', 'Apfel'));
-    expect(texts(sortedRows(t, by(0), EN, coll))).toEqual(['ähnlich', 'Apfel', 'Zebra']);
+    expect(texts(sortedRows(t, by(0), EN, coll, 'en'))).toEqual(['ähnlich', 'Apfel', 'Zebra']);
   });
 
   it('keeps a header row where it is', () => {
     const t = table(...column('Name', 'Zebra', 'Apfel'));
     const opts = { keys: [{ column: 0, descending: false, type: 'auto' }], headerRow: true };
-    expect(texts(sortedRows(t, opts as N, EN, coll))).toEqual(['Name', 'Apfel', 'Zebra']);
+    expect(texts(sortedRows(t, opts as N, EN, coll, 'en'))).toEqual(['Name', 'Apfel', 'Zebra']);
   });
 
   it('sorts on the column it is given', () => {
@@ -186,7 +191,7 @@ describe('sortedRows', () => {
       [cell('b'), cell('2')],
       [cell('a'), cell('1')],
     );
-    const bySecond = sortedRows(t, by(1), EN, coll);
+    const bySecond = sortedRows(t, by(1), EN, coll, 'en');
     expect(texts(bySecond)).toEqual(['a1', 'b2']);
   });
 
@@ -198,14 +203,14 @@ describe('sortedRows', () => {
       [cell('a'), cell('1'), cell('x')],
     );
     const keys = [0, 1, 2].map((column) => ({ column, descending: false, type: 'auto' as SortType }));
-    expect(texts(sortedRows(t, { keys, headerRow: false }, EN, coll))).toEqual(['a1x', 'a1z', 'a2x', 'b1y']);
+    expect(texts(sortedRows(t, { keys, headerRow: false }, EN, coll, 'en'))).toEqual(['a1x', 'a1z', 'a2x', 'b1y']);
   });
 
   it('sorts numerically past the cells that are no number', () => {
     const t = table(...column('7', 'n/a', '10', '2'));
-    expect(texts(sortedRows(t, by(0, false, 'number'), EN, coll))).toEqual(['2', '7', '10', 'n/a']);
+    expect(texts(sortedRows(t, by(0, false, 'number'), EN, coll, 'en'))).toEqual(['2', '7', '10', 'n/a']);
     // Descending reverses the numbers, not the cells that have none.
-    expect(texts(sortedRows(t, by(0, true, 'number'), EN, coll))).toEqual(['10', '7', '2', 'n/a']);
+    expect(texts(sortedRows(t, by(0, true, 'number'), EN, coll, 'en'))).toEqual(['10', '7', '2', 'n/a']);
   });
 
   it('refuses a table whose cells span rows', () => {

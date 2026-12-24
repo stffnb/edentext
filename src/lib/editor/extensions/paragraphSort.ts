@@ -154,10 +154,10 @@ function blockBefore(doc: PMNode, pos: number): number | null {
 }
 
 function sortedUnits(units: PMNode[], { descending = false, type = 'auto', header = false }: ParagraphSortOptions): PMNode[] {
-  const loc = tableNumberLocale(), coll = sortCollators(tableLanguage()), key = { descending, type };
+  const loc = tableNumberLocale(), lang = tableLanguage(), coll = sortCollators(lang), key = { descending, type };
   const head = units.slice(0, header ? 1 : 0);
   // An item sorts by its own text, not by what is nested under it.
-  const keyed = units.slice(head.length).map((unit) => ({ unit, value: sortValue(unit.type.name === 'listItem' ? unit.firstChild : unit, type, loc) }));
+  const keyed = units.slice(head.length).map((unit) => ({ unit, value: sortValue(unit.type.name === 'listItem' ? unit.firstChild : unit, type, loc, lang) }));
   keyed.sort((a, b) => (!a.value.text || !b.value.text ? Number(!a.value.text) - Number(!b.value.text) : compareValues(a.value, b.value, key, coll)));
   const out = [...head, ...keyed.map((k) => k.unit)];
   if (units[0].type.name !== 'note') return out;

@@ -283,6 +283,8 @@ describe('sorting paragraphs', () => {
   it.each([
     ['umlauts by the language', ['Zebra', 'Äpfel', 'Apfel', 'Birne'], {}, ['Apfel', 'Äpfel', 'Birne', 'Zebra']],
     ['numbers by value, before text', ['b', '10', '9', '1.000,5'], {}, ['9', '10', '1.000,5', 'b']],
+    ['dates by the day they name', ['03.12.2025', '15.01.2024', '01.02.2026'], {}, ['15.01.2024', '03.12.2025', '01.02.2026']],
+    ['chapters part by part', ['2.1.1', '1.10', '1.2', '1.2.3'], {}, ['1.2', '1.2.3', '1.10', '2.1.1']],
     ['numbers as text', ['9', '10', '100'], { type: 'text' as const }, ['10', '100', '9']],
     ['downwards, the empty one last', ['a', '', 'c', 'b'], { descending: true }, ['c', 'b', 'a', '']],
     ['under a header', ['Names', 'b', 'a'], { header: true }, ['Names', 'a', 'b']],

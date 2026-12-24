@@ -160,7 +160,7 @@ export function formatCellValue(n: number, format: CellFormat, loc: NumberLocale
 /** A cell's text read back as a value in any of the formats: a plain number, a percentage,
  *  the language's currency or its short date (as a serial day); null for anything else. */
 export function parseCellValue(text: string, loc: NumberLocale, lang: string): number | null {
-  // The date first: a German 15.03.23 would read as a number with grouping.
+  if (!/\d/.test(text)) return null;
   const date = parseShortDate(text.trim(), lang);
   if (date != null) return date;
   const plain = parseCellNumber(text, loc);
