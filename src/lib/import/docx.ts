@@ -51,7 +51,7 @@ import { asLevel, asPictureBorder, asPictureOpacity } from '../utils/pictureLook
 import { holdsNoText, shapeFromPrst, drawnAsKind, dashFromName, foldAngle, type FillGradient, type ShapeShadow, isLineKind, lineKindFor, parseSvgPath, parseVmlPath, fitPath, pathHeadsFor, isOpenOutline, joinOutlineParts, shadeFromDrawingMl, asTextArea, type OutlinePart, type PathCmd, type DrawingMlPreset } from '../utils/shapes';
 import { drawingMlArc, drawingMlGuides, drawingMlValue, type ResolvedGeometry } from '../utils/enhancedGeometry';
 import { isPresetName, presetGeometry } from '../utils/shapePresets';
-import { imageDataUrl, keptPictureOf, placeholderImage, SPACER_IMAGE, unzipArchive, type ConvertedImages } from './imageFormats';
+import { bytesToBase64, imageDataUrl, imageSizeCm, keptPictureOf, placeholderImage, SPACER_IMAGE, unzipArchive, type ConvertedImages } from './imageFormats';
 import { groupJson, memberJson } from '../utils/frameGroups';
 import { parseImportXml } from './importLimits';
 import { PX_PER_CM, cmToPx, fitMargins, type PageMargins } from '../storage/pageMargins';
@@ -75,12 +75,13 @@ import { shownSymbol, symbolFieldText, symbolFontsToMarks, type SymbolRef } from
 import { emptyMarkRun, marksBeyond, markSizeOf, ownMarkRun } from '../utils/markRun';
 import { chartDataUrl, docxChartData } from './chart';
 import type { ChartData } from '../utils/chartData';
-import { readDocxObject, readDocxDiagram, resolvePart, smartArtSig, DOCX_DIAGRAM_URI, type EmbeddedObject } from '../utils/embeddedObject';
+import { contentTypeOf, readDocxObject, readDocxDiagram, resolvePart, smartArtSig, DOCX_DIAGRAM_URI, type EmbeddedObject } from '../utils/embeddedObject';
 import { asTextWarp } from '../utils/textWarp';
 import { deobfuscateOdttf, type EmbeddedFont } from '../fonts/embeddedFonts';
 import { cellPaddingAttr, DEFAULT_CELL_PADDING, type CellPadding } from '../editor/extensions/tableCellPadding';
 import { fromWriterFormula } from '../utils/tableFormula';
 import { keepAlign, keepPageX, type AlignWord } from '../utils/frameAlign';
+import { ANCHOR_FLAGS, DrawingCollector, keyDrawings, type DrawingPart } from '../utils/docxDrawing';
 import { cellRawKeys, keyTableRaw, movedFrameRaw, readTableRaw, rowRawKeys, tableRawKeys, type TableRawEl } from '../utils/docxTableRaw';
 import { cellFormatFromCode, type CellFormat } from '../utils/cellFormat';
 import { foldSeqChapters, seqCategoryFromName, seqOwnName } from '../editor/extensions/caption';
@@ -676,6 +677,7 @@ export function importDocx(bytes: Uint8Array, convertedImages: ConvertedImages =
   const parts = carryControls([result.content, result.hfSections, ...HF_ZONE_KEYS.map((k) => result[k])], files, ctx);
   if (parts.length) result.docxCompat = [...result.docxCompat ?? [], ...parts];
   symbolFontsToMarks([result.content, result.hfSections, ...HF_ZONE_KEYS.map((k) => result[k])]);
+  keyDrawings([result.content, result.notes, result.hfSections, ...HF_ZONE_KEYS.map((k) => result[k])]);
   pruneImportedMarkers(result as unknown as Parameters<typeof pruneImportedMarkers>[0]);
   return result;
 }
@@ -4323,7 +4325,9 @@ function drawingNode(drawing: Element, ctx: Ctx): Node | Node[] | null {
   if (crop) attrs.crop = crop;
   const mode = blipColorMode(blip);
   if (mode) attrs.colorMode = mode;
-  pictureLookAttrs(attrs, blip, drawing.getElementsByTagNameNS(PIC_NS, 'spPr')[0] ?? null, mode, ctx);
+  const picSpPr = drawing.getElementsByTagNameNS(PIC_NS, 'spPr')[0] ?? null;
+  pictureLookAttrs(attrs, blip, picSpPr, mode, ctx);
+  keepDrawing(attrs, root, docPr ?? null, { blipFill: blip.parentElement, spPr: picSpPr }, ctx);
 
   if (anchor) {
     setAnchorAttrs(attrs, anchor, ctx);
@@ -4374,6 +4378,119 @@ function atFooterTop(blocks: Node[], frames: Set<Record<string, unknown>>): void
 // The blip's colour effect as a colour mode: Word's grayscale and black-and-white, and
 // its washout, which both word processors write as this a:lum pair (probed).
 const PIC_NS = 'http://schemas.openxmlformats.org/drawingml/2006/picture';
+
+// The media part a relationship names, whole, for a kept slot (utils/docxDrawing.ts).
+function drawingPath(id: string, ctx: Ctx): string {
+  const rel = ctx.rels.get(id);
+  return rel && !rel.external ? resolvePart('word/', rel.target) : '';
+}
+function drawingPart(id: string, ctx: Ctx): DrawingPart | null {
+  const path = drawingPath(id, ctx);
+  const bytes = ctx.files[path];
+  if (!bytes) return null;
+  const types = ctx.files['[Content_Types].xml'] ? strFromU8(ctx.files['[Content_Types].xml']) : '';
+  const hd = /\.wdp$/i.test(path);
+  return { path, type: contentTypeOf(types, path) || (hd ? 'image/vnd.ms-photo' : 'image/png'), data: bytesToBase64(bytes),
+    rel: hd ? 'http://schemas.microsoft.com/office/2007/relationships/hdphoto' : `${R}/image` };
+}
+
+// What of a drawing's properties the attributes do not say (utils/docxDrawing.ts): `frame`
+// its wp:inline or wp:anchor, null in a group, whose member `names` holds the name instead.
+function keepDrawing(attrs: Record<string, unknown>, frame: Element | null, names: Element | null, own: { blipFill?: Element | null; spPr: Element | null; bodyPr?: Element | null }, ctx: Ctx): void {
+  const keep = new DrawingCollector({ scheme: (n) => ctx.themeColors.get(n), part: (id) => drawingPart(id, ctx) });
+  const { blipFill, spPr, bodyPr } = own;
+  const name = names?.getAttribute('name') ?? '';
+  // Not the names this export gives, nor one that only repeats the alt text.
+  if (name && name !== attrs.alt && !/^(?:(?:TextBox|Group)\d+|(?:Picture|Chart|Shape) \d+)$/.test(name)) keep.name = name;
+  const picture = blipFill !== undefined;
+  if (frame) {
+    if (/^(1|true)$/.test(names?.getAttribute('hidden') ?? '')) keep.keepAttrs('hidden', 'wp:docPr', { hidden: '1' });
+    const title = names?.getAttribute('title');
+    if (title && title !== attrs.alt) keep.keepAttrs('title', 'wp:docPr', { title });
+    keep.keep('docExt', [nsChild(names, A, 'extLst')]);
+    if (frame.localName === 'anchor') {
+      for (const [k, news] of Object.entries(ANCHOR_FLAGS)) {
+        const v = frame.getAttribute(k) ?? '';
+        // A band is written without overlap as it is.
+        if (news.test(v) && (k !== 'allowOverlap' || !nsChild(frame, WP, 'wrapTopAndBottom'))) keep.keepAttrs(k, 'wp:anchor', { [k]: v });
+      }
+      keep.keep('wrap', [nsChild(frame, WP, 'wrapTight') ?? nsChild(frame, WP, 'wrapThrough')]);
+      for (const [slot, el] of [['relW', 'sizeRelH'], ['relH', 'sizeRelV']]) {
+        const size = Array.from(frame.children).find((c) => c.localName === el);
+        if (size && Number(size.textContent?.trim()) > 0) keep.keep(slot, [size]);
+      }
+    }
+  }
+  const attrsOf = (el: Element | null, ...ks: string[]) => ks.some((k) => el?.hasAttribute(k));
+  if (blipFill) {
+    const locks = blipFill.parentElement?.getElementsByTagNameNS(A, 'picLocks')[0];
+    // The two every picture is written with are no news.
+    if (Array.from(locks?.attributes ?? []).some((a) => !/^noChange(Aspect|Arrowheads)$/.test(a.name) && /^(1|true)$/.test(a.value))) keep.keep('locks', [locks]);
+    const blip = nsChild(blipFill, A, 'blip');
+    const effects = Array.from(blip?.children ?? []);
+    // An SVG or an artistic effect is an extension; three plain effects have attributes.
+    if (effects.some((e) => !['grayscl', 'lum', 'alphaModFix', 'biLevel'].includes(e.localName) || (e.localName === 'biLevel' && e.getAttribute('thresh') !== '50000'))) {
+      const plain = effects.filter((e) => e.localName !== 'extLst');
+      if (!keep.keep('blip', effects) && plain.some((e) => !['grayscl', 'lum', 'alphaModFix'].includes(e.localName))) keep.keep('blip', plain);
+    }
+    const src = nsChild(blipFill, A, 'srcRect'), stretch = nsChild(blipFill, A, 'stretch'), tile = nsChild(blipFill, A, 'tile');
+    const negative = Array.from(src?.attributes ?? []).some((a) => Number(a.value) < 0);
+    if (tile || negative || nsChild(stretch, A, 'fillRect')?.attributes.length) keep.keep('place', [src, stretch ?? tile]);
+  }
+  const prst = nsChild(spPr, A, 'prstGeom'), geom = prst ?? nsChild(spPr, A, 'custGeom');
+  if (picture && geom && prst?.getAttribute('prst') !== 'rect' && keep.keep('geom', [geom])) {
+    const ext = nsChild(nsChild(spPr, A, 'xfrm'), A, 'ext');
+    const [w, h] = [intAttr(ext, '', 'cx') || 1, intAttr(ext, '', 'cy') || 1];
+    const preset = prst ? presetOf(prst, prst.getAttribute('prst') ?? '', null) : null;
+    const path = preset ? presetGeometry(preset, w, h).path : custGeomOutline(spPr, w, h).path;
+    if (path) keep.look = { path, ...(preset ? { preset } : {}) };
+  }
+  const fill = Array.from(spPr?.children ?? []).find((c) => c.namespaceURI === A && FILLS.includes(c.localName));
+  const alphas = new Set(Array.from(fill?.getElementsByTagNameNS(A, 'gs') ?? [], (g) => colorAlpha(g) ?? 1));
+  if (fill && (['pattFill', 'blipFill'].includes(fill.localName) || (picture && ['solidFill', 'gradFill'].includes(fill.localName))
+    || (fill.localName === 'gradFill' && (!!nsChild(fill, A, 'path') || alphas.size > 1))) && keep.keep('fill', [fill])) {
+    // One tile of a texture: the picture's own size at the scale the fill sets.
+    const tile = nsChild(fill, A, 'tile'), path = tile && drawingPath(nsChild(fill, A, 'blip')?.getAttributeNS(R, 'embed') ?? '', ctx);
+    const cm = path && ctx.files[path] ? imageSizeCm(ctx.files[path]) : null;
+    if (cm) keep.look = { ...keep.look, tile: [cm.w * (intAttr(tile ?? null, '', 'sx') ?? 100000), cm.h * (intAttr(tile ?? null, '', 'sy') ?? 100000)].map((v) => Math.round((v * 96) / 2540) / 100) as [number, number] };
+  }
+  const ln = nsChild(spPr, A, 'ln');
+  const plainHead = (n: string) => { const h = nsChild(ln, A, n), t = h?.getAttribute('type') ?? 'none'; return t === 'none' || (t === 'triangle' && !attrsOf(h, 'w', 'len')); };
+  const dash = nsChild(ln, A, 'prstDash')?.getAttribute('val');
+  if (ln && !nsChild(ln, A, 'noFill') && (/^(rnd|sq)$/.test(ln.getAttribute('cap') ?? '') || /^(?!sng$)./.test(ln.getAttribute('cmpd') ?? '') || ln.getAttribute('algn') === 'in'
+    || Array.from(ln.children).some((c) => ['gradFill', 'pattFill', 'custDash', 'round', 'bevel'].includes(c.localName))
+    || (!!dash && !['solid', 'sysDot', 'dash', 'dashDot'].includes(dash)) || !plainHead('headEnd') || !plainHead('tailEnd'))) keep.keep('ln', [ln]);
+  const effects = nsChild(spPr, A, 'effectLst') ?? nsChild(spPr, A, 'effectDag');
+  const cast = nsChild(effects, A, 'outerShdw');
+  const child = (n: string) => nsChild(effects, A, n);
+  if (effects && (effects.localName === 'effectDag' || Array.from(effects.children).some((c) => c !== cast)
+    || (cast && (attrsOf(cast, 'sx', 'sy', 'kx', 'ky') || !/^(tl)?$/.test(cast.getAttribute('algn') ?? '') || !/^(0|false)$/.test(cast.getAttribute('rotWithShape') ?? '0'))))
+    && keep.keep('effect', [effects])) {
+    const soft = emuToPx(intAttr(child('softEdge'), '', 'rad') ?? 0), r = emuToPx(intAttr(child('glow'), '', 'rad') ?? 0);
+    const color = r ? drawingColor(child('glow'), ctx) : undefined;
+    if (soft) keep.look = { ...keep.look, soft };
+    if (color) keep.look = { ...keep.look, glow: { r, color, opacity: colorAlpha(child('glow')) ?? 1 } };
+    const room = frame && nsChild(frame, WP, 'effectExtent');
+    if (room && Array.from(room.attributes).some((a) => Number(a.value) > 0)) keep.keep('effectExtent', [room]);
+  }
+  keep.keep('three', [nsChild(spPr, A, 'scene3d'), nsChild(spPr, A, 'sp3d')]);
+  if (bodyPr) {
+    // Values the export writes on its own are no news.
+    const usual: Record<string, RegExp> = { rot: /^0$/, wrap: /^square$/, vert: /^(horz|vert|vert270)$/, anchor: /^(t|ctr|b)$/, numCol: /^1$/, spcCol: /^0$/, vertOverflow: /^overflow$/, horzOverflow: /^overflow$/ };
+    for (const k of ['numCol', 'spcCol', 'rtlCol', 'upright', 'anchorCtr', 'forceAA', 'spcFirstLastPara', 'vertOverflow', 'horzOverflow', 'rot', 'wrap', 'vert', 'anchor']) {
+      const v = bodyPr.getAttribute(k);
+      if (v && !(usual[k] ?? /^(0|false)$/).test(v)) keep.keepAttrs(`body@${k}`, 'a:bodyPr', { [k]: v });
+    }
+    const [l, r] = ['lIns', 'rIns'].map((k) => intAttr(bodyPr, '', k) ?? 91440);
+    if (l !== r) keep.keepAttrs('body@rIns', 'a:bodyPr', { rIns: String(r) });
+    const warp = nsChild(bodyPr, A, 'prstTxWarp');
+    if (nsChild(warp, A, 'avLst')?.children.length) keep.keep('bodyWarp', [warp]);
+    keep.keep('bodyFit', [nsChild(bodyPr, A, 'normAutofit')]);
+    keep.keep('bodyKids', [nsChild(bodyPr, A, 'scene3d'), nsChild(bodyPr, A, 'sp3d') ?? nsChild(bodyPr, A, 'flatTx')]);
+  }
+  const raw = keep.value();
+  if (raw) attrs.docxDrawing = raw;
+}
 
 // A picture's outline (pic:spPr's a:ln, 0.75pt where it names no width), cast shadow,
 // see-through share (a:alphaModFix) and levels (a:lum, else Word 2010's brightnessContrast).
@@ -4508,6 +4625,7 @@ function convertGroup(wgp: Element, root: Element, anchor: Element | undefined, 
         const look: Record<string, unknown> = {};
         pictureLookAttrs(look, blip ?? null, kid.getElementsByTagNameNS(PIC_NS, 'spPr')[0] ?? null, mode ?? null, ctx);
         node.attrs = { ...node.attrs, ...look };
+        if (blip) keepDrawing(node.attrs, null, kid.getElementsByTagNameNS(PIC_NS, 'cNvPr')[0] ?? null, { blipFill: blip.parentElement, spPr: kid.getElementsByTagNameNS(PIC_NS, 'spPr')[0] ?? null }, ctx);
       }
       const rot = Math.round(((leaf.rot % 360) + 360) % 360);
       if (node && rot) node.attrs = { ...node.attrs, rotation: rot };
@@ -4982,6 +5100,16 @@ function drawingGradient(el: Element | null, ctx: Pick<Ctx, 'themeColors'>): { f
   return { first: stops[0].color, gradient: linear ? { angle: foldAngle((intAttr(lin, '', 'ang') ?? 0) / 60000 + 90), stops } : null };
 }
 
+// A pattern fill as the one colour it looks like from afar: its ink's share over its ground.
+function patternColor(el: Element | null, ctx: Pick<Ctx, 'themeColors'>): string | undefined {
+  const [fg, bg] = ['fgClr', 'bgClr'].map((n) => drawingColor(nsChild(el, A, n), ctx));
+  if (!el || !(fg ?? bg)) return undefined;
+  const prst = el.getAttribute('prst') ?? '';
+  const ink = /^pct(\d+)$/.test(prst) ? Number(prst.slice(3)) / 100 : /^dk|^wd|Check$/.test(prst) ? 0.5 : 0.25;
+  const [f, b] = [fg ?? '#000000', bg ?? '#FFFFFF'].map((c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)));
+  return `#${f.map((v, i) => Math.round(v * ink + b[i] * (1 - ink)).toString(16).padStart(2, '0')).join('').toUpperCase()}`;
+}
+
 // An <a:outerShdw>: its distance and direction (clockwise from the x axis) as an offset,
 // its blur, and its colour's alpha as the opacity.
 function drawingShadow(el: Element | null, ctx: Pick<Ctx, 'themeColors'>): ShapeShadow | null {
@@ -5133,7 +5261,7 @@ function convertWpsShape(wsp: Element, root: Element, isAnchor: boolean, ctx: Ct
   };
   const ownFill = Array.from(spPr?.children ?? []).some((c) => c.namespaceURI === A && FILLS.includes(c.localName));
   const grad = drawingGradient(nsChild(spPr, A, 'gradFill'), ctx);
-  const fill = drawingColor(nsChild(spPr, A, 'solidFill'), ctx) ?? grad?.first ?? (ownFill ? null : drawingColor(ref('fillRef'), ctx) ?? null);
+  const fill = drawingColor(nsChild(spPr, A, 'solidFill'), ctx) ?? grad?.first ?? patternColor(nsChild(spPr, A, 'pattFill'), ctx) ?? (ownFill ? null : drawingColor(ref('fillRef'), ctx) ?? null);
   if (grad?.gradient) attrs.fillGradient = grad.gradient;
   // The editor's one fill opacity; a gradient's is its first stop's.
   const alpha = fill ? colorAlpha(nsChild(spPr, A, 'solidFill') ?? nsChild(nsChild(nsChild(spPr, A, 'gradFill'), A, 'gsLst'), A, 'gs')) : null;
@@ -5191,6 +5319,7 @@ function convertWpsShape(wsp: Element, root: Element, isAnchor: boolean, ctx: Ct
   const altEl = box ? nsChild(wsp, WPS, 'cNvPr') : root.getElementsByTagNameNS(WP, 'docPr')[0];
   const alt = altEl?.getAttribute('descr') || altEl?.getAttribute('title');
   if (alt) attrs.alt = alt;
+  keepDrawing(attrs, box ? null : root, altEl ?? null, { spPr, bodyPr }, ctx);
   const blocks = txbxContent ? boxBlocks(txbxContent, ctx, attrs) : [];
   if (!box) dropFittedHeight(attrs, blocks);
   return { type: 'textBox', attrs, content: blocks.length ? blocks : [{ type: 'paragraph' }] };

@@ -13,6 +13,7 @@ import { lengthAttrs, parseLength, withUnit } from '../i18n/lengthUnit.svelte';
 import { openMenu, toggleMenu } from './ribbon/menu.svelte';
 import { readPicture } from '../utils/pictureData';
 import { requestAltText } from './altTextState.svelte';
+import { withoutDrawingSlots } from '../utils/docxDrawing';
 import { boxHeads, isLineKind, isOpenOutline, isShapeKind, lineKindFor, pathHeadsFor, type PathHeads, type ShapeKind } from '../utils/shapes';
 
 // Wrap, stacking and text gap of a picture or a shape, for the ribbon's frame tabs and
@@ -209,6 +210,7 @@ export function resetPicture(editor: Editor | null, withSize = false): void {
   editor?.chain().focus().setImageAttrs({
     crop: null, rotation: 0, flipH: false, flipV: false, colorMode: null,
     border: null, opacity: null, brightness: null, contrast: null, shadow: null, ...size,
+    ...(pic.docxDrawing ? { docxDrawing: withoutDrawingSlots(pic.docxDrawing, 'geom', 'effect', 'effectExtent', 'three', 'ln', 'place') } : {}),
   }).run();
 }
 

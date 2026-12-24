@@ -71,7 +71,8 @@ function relTargets(xml: string): { tag: string; target: string; external: boole
   }));
 }
 
-function contentTypeOf(types: string, path: string): string {
+/** The content type the package states for a part, '' for none. */
+export function contentTypeOf(types: string, path: string): string {
   for (const m of types.matchAll(/<Override\b[^>]*>/g)) {
     if ((attrOf(m[0], 'PartName') ?? '').replace(/^\//, '').toLowerCase() === path.toLowerCase()) return attrOf(m[0], 'ContentType') ?? '';
   }

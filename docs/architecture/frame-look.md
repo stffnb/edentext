@@ -43,6 +43,14 @@ A shadow follows the frame's rectangle, not a see-through picture's outline.
 **UI.** Picture Format ▸ Adjust (brightness, contrast, transparency in percent, colour mode)
 and Picture style (outline colour through `ColorPicker`, width, dash, a shadow toggle).
 
+**A DOCX's own look** (`docxDrawing`, `import-media.md`) is drawn from the slots a node still
+has (`drawnLook`): a picture's outline, soft edge and glow by one wrapper round the `<img>`
+(`dressPicture`, `pictureOutline.ts`; `dressPictures` puts the same into the vector PDF,
+`bakePicture` bakes it for the raster one), a shape's picture fill as background or SVG
+pattern, its soft edge as an SVG filter, its glow as further shadows. An edit that drops the
+slot drops the drawing, undo brings both back; `resetPicture` drops them. A frame the file
+hides (`docPr hidden`) takes no place on the page. The wrap stays rectangular.
+
 ## Text boxes and shapes
 
 The box's model already carried what both formats write (`frames.md`, Shapes); Shape
