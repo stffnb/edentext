@@ -54,6 +54,12 @@ export const Link = LinkBase.configure({
         parseHTML: (el: HTMLElement) => el.hasAttribute('data-plain'),
         renderHTML: (attrs: Record<string, unknown>) => (attrs.plain ? { 'data-plain': '' } : {}),
       },
+      // The frame a file opens the target in and DOCX's place in it: kept, not acted on.
+      ...Object.fromEntries((['frame', 'location'] as const).map((name) => [name, {
+        default: null,
+        parseHTML: (el: HTMLElement) => el.getAttribute(`data-link-${name}`),
+        renderHTML: (attrs: Record<string, unknown>) => (attrs[name] ? { [`data-link-${name}`]: String(attrs[name]) } : {}),
+      }])),
     };
   },
   // Autolinking reads only typed or pasted text, and its changed-range walk is quadratic

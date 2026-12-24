@@ -93,6 +93,7 @@ import { asTextWarp, fontworkScale, FONTWORK_MODIFIERS, FONTWORK_PATHS, TEXT_WAR
 import { asEmbeddedObject, writeOdtObject, type EmbeddedObject } from '../utils/embeddedObject';
 import { CLEAR_PICTURE, FRAME_PLACEMENT } from '../utils/frameGroups';
 import { emptyMarkRun, type MarkJson } from '../utils/markRun';
+import { markOdfLinks, placeOdfLinkDetails } from '../utils/linkDetails';
 
 type AlignValue = 'left' | 'center' | 'right' | 'justify';
 
@@ -5666,6 +5667,15 @@ function textFormatting(t: TextProps): Record<string, unknown> {
   return fmt;
 }
 
+// The tooltip and target frame of a link go from the end of its address to its text:a.
+function applyLinkDetails(odtBytes: Uint8Array): Uint8Array {
+  const files = unzipSync(odtBytes);
+  const xml = strFromU8(files['content.xml']), placed = placeOdfLinkDetails(xml);
+  if (placed === xml) return odtBytes;
+  files['content.xml'] = strToU8(placed);
+  return rezipOdt(files);
+}
+
 // Resolve CST sentinels: point each marked run's span at its named character style
 // (a clone of the automatic style whose parent becomes the named one), then strip it.
 function applyCharacterStyles(odtBytes: Uint8Array): Uint8Array {
@@ -7705,7 +7715,7 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
   const withZones: TiptapNode = stampMarkRuns(splitNestedLists(statedChains(clampListLevels({ ...flowedJson, content: [...bodyTables(flowedJson.content ?? [], looks), ...zoneBlocks] }, MAX_LIST_LEVELS))));
   const sentinels = replaceRuby(replaceBibEntries(replaceIndexEntries(replaceRevisions(replaceSequenceFields(replaceComments(replaceBookmarks(replaceFormulas(replaceContentControls(replacePlaceholderFields(replaceDateTimeFields(replaceImages(replaceTabs(replaceHardBreaks(replaceSectionBreaks(replaceNotes(replaceColumns(replaceTextBoxes(replaceNestedTables(replacePageBreaks(replaceTableOfContents(replacePageFields(startRelativeFrames(replaceGroups(stampBookmarkEdges(stampSeqNames(withZones), BOOKMARK_EDGE_ATOMS)), contentWidthCm), hf?.pageCount ?? 1), tocs, sectionTextCm)), contentWidthCm), textBoxes), columns, sectionTextCm), notes)))), images), dateFields), placeholderLabels, foreignFields), controls), formulas), crossRefs), commentList), seqFields, seqAnchors), revisionList), indexMarks), bibMarks), rubies);
   const unmerged = markTextEffects(bakeListCharStyles(sentinels, styles), DEFAULT_FONT_SIZE_PT, styles);
-  const raw = mergeListItemBlocks(unmerged);
+  const raw = markOdfLinks(mergeListItemBlocks(unmerged));
   // Section 1's zones, as the Standard master page carries them. With a variant on, page 1
   // (or an even page) is independent: whenever a side has a zone on either, both go out —
   // an empty one blanks its side, as the editor shows it.
@@ -7924,7 +7934,7 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
   const withSequences = applyRuby(applyBibEntries(applyIndexEntries(applyRevisions(applyForeignFields(applySequenceFields(withPlaceholders, seqFields), foreignFields), revisionList, recordChanges), indexMarks), bibMarks), rubies);
   const withFormulas = applyFormulas(withSequences, formulas);
   const withTextBoxes = applyOpeningStarts(applyTextBoxes(withFormulas, textBoxes));
-  const withColumns = applyLinkedSections(applyFlowSections(applyColumns(applyGroups(withTextBoxes), columns), flows), linkHrefs);
+  const withColumns = applyLinkedSections(applyFlowSections(applyColumns(applyGroups(applyLinkDetails(withTextBoxes)), columns), flows), linkHrefs);
   const withBookmarks = applyComments(applyBookmarks(withColumns, crossRefs, seqAnchors, seqFields, notes), commentList);
   // After every other content.xml pass: the note's own runs are hoisted into the body,
   // so they must be fully resolved before they are cut out and moved into <text:note>.

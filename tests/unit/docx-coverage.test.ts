@@ -154,11 +154,11 @@ const TABLE: Record<string, Row> = {
   p: {
     equivalent: 'customXml@,element moveFrom@,author,date moveTo@,author,date m:oMathPara m:oMath fldSimple@fldLock',
     visible: 'subDoc@,r:id',
-    silent: 'customXml@uri customXml/customXmlPr customXml/customXmlPr/placeholder@,val customXml/customXmlPr/attr@uri,name,val permStart@edGrp,ed ' +
-      'hyperlink@,tgtFrame,tooltip,docLocation',
+    silent: 'customXml@uri customXml/customXmlPr customXml/customXmlPr/placeholder@,val customXml/customXmlPr/attr@uri,name,val permStart@edGrp,ed',
     rare: 'ins del',
     meaningless: 'smartTag@,uri,element smartTag/smartTagPr smartTag/smartTagPr/attr@uri,name,val sdt/sdtEndPr sdt/sdtEndPr/rPr proofErr@,type ' +
-      'permStart@id,displacedByCustomXml,colFirst,colLast bookmarkStart@id,displacedByCustomXml,colFirst,colLast fldSimple@dirty hyperlink@history',
+      'permStart@id,displacedByCustomXml,colFirst,colLast bookmarkStart@id,displacedByCustomXml,colFirst,colLast fldSimple@dirty hyperlink@history ' +
+      'hyperlink@,tgtFrame,tooltip,docLocation', // of a link to nowhere, as the case has it
     untested: 'sdt/sdtContent',
   },
   r: {

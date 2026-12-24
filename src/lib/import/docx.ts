@@ -22,6 +22,7 @@ import { HEADING_STYLE_OVERRIDES, MAX_HEADING_LEVEL } from '../styles/headings';
 import { PLACEHOLDER_SDT_TAG, collapsesInCell } from '../export/docx';
 import { carriedXml } from '../utils/docxCarry';
 import { alignmentTabs } from '../utils/docxPtab';
+import { addLinkDetails } from '../utils/linkDetails';
 import { docsWithin, formatSdt, formValue, plainForm, readSdtPr, sdtSigns, signOf } from '../utils/docxSdt';
 import { controlPartEntries } from '../utils/docxControlParts';
 import { ownControlAttrs } from '../editor/extensions/contentControl';
@@ -3702,7 +3703,10 @@ function convertInline(p: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockD
         let href = rid ? ctx.rels.get(rid)?.target : anchor ? `#${anchor}` : undefined;
         // A scheme the editor would never open (javascript:) stops here, not at render time.
         if (!isAllowedUri(href)) href = undefined;
-        handleRuns(el, href);
+        const target = rid && href && anchor && !href.includes('#') ? `${href}#${anchor}` : href;
+        const from = out.length;
+        handleRuns(el, target);
+        addLinkDetails(out.slice(from), { title: el.getAttributeNS(W, 'tooltip'), frame: el.getAttributeNS(W, 'tgtFrame'), location: el.getAttributeNS(W, 'docLocation') });
         break;
       }
       case 'fldSimple': {

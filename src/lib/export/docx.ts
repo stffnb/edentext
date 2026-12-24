@@ -70,6 +70,7 @@ import { withTheme } from '../utils/docxTheme';
 import { controlPartEntry } from '../utils/docxControlParts';
 import { applyControlsDocx, beginControls, controlMark, formMarker, fromMarker, heldMarker } from './docxControls';
 import { carriedStyleIds, linkTableStyles, TABLE_STYLE_LINK } from './docxTableStyles';
+import { docxLinkAttrs } from '../utils/linkDetails';
 import { hasTabs, heldAlignmentTabs, tabPieces } from '../utils/docxPtab';
 import { paraRawIndents, paraRawPayload, paraRawTabs, placeParaRaw } from '../editor/extensions/docxParaRaw';
 import { emphasisToWord, isEmphasis, normalizeTextScale, runKerns, type TextEffectAttrs, type W14El } from '../editor/extensions/textEffects';
@@ -449,6 +450,9 @@ const INDC = '\uE025';
 const DCAP = '\uE040';
 // Wraps the paragraph properties nobody draws (docxParaRaw.ts), written by the same pass.
 const PRAW = '\uE043';
+// The number of a link's details in `docLinkDetails`, in a run ahead of the link's own.
+const LNKD = '\uE046';
+let docLinkDetails: string[] = [];
 // Marks a paragraph that turns its style's page break before off: <w:pageBreakBefore w:val="0"/>.
 const NOPGB = '\uE041';
 // Marks a list item's further paragraph: numId 0, as LibreOffice writes one (import: continuedLevel).
@@ -1422,6 +1426,8 @@ function inlineToRuns(content: TiptapNode[] = [], force: TextProps = {}, rtl = e
       const href = node.marks?.find((m) => m.type === 'link')?.attrs?.href;
       const link = href ? String(href) : '';
       // An internal href targets a bookmark in this document, not a URL.
+      const details = link ? docxLinkAttrs(node.marks) : '';
+      if (details) { docLinkDetails.push(details); runs.unshift(new TextRun(`${LNKD}${docLinkDetails.length - 1}${LNKD}`)); }
       if (link.startsWith('#')) out.push(new InternalHyperlink({ anchor: docxBookmarkName(link.slice(1)), children: runs }));
       else if (link) out.push(new ExternalHyperlink({ link, children: runs }));
       else out.push(...runs);
@@ -2438,11 +2444,11 @@ function txbxParagraphXml(node: TiptapNode, parts: TxbxParts, indentTwip = 0, nu
       const href = child.marks?.find((m) => m.type === 'link')?.attrs?.href;
       const link = href ? String(href) : '';
       if (link.startsWith('#')) {
-        runs += `<w:hyperlink w:anchor="${escapeXml(link.slice(1))}">${run}</w:hyperlink>`;
+        runs += `<w:hyperlink w:anchor="${escapeXml(link.slice(1))}"${docxLinkAttrs(child.marks)}>${run}</w:hyperlink>`;
       } else if (link) {
         const rid = parts.nextRid();
         parts.links.push({ rid, href: link });
-        runs += `<w:hyperlink r:id="${rid}">${run}</w:hyperlink>`;
+        runs += `<w:hyperlink r:id="${rid}"${docxLinkAttrs(child.marks)}>${run}</w:hyperlink>`;
       } else {
         runs += run;
       }
@@ -4543,6 +4549,18 @@ const PPR_FLAGS = [
     before: new RegExp(`<w:(framePr|widowControl|numPr|suppressLineNumbers|pBdr|shd|tabs|suppressAutoHyphens|kinsoku|wordWrap|overflowPunct|topLinePunct|autoSpace|bidi|adjustRightInd|snapToGrid|${PPR_TAIL})\\b`) },
 ];
 
+// Post-pack pass: a link's tooltip, target frame and place go onto its w:hyperlink.
+function applyLinkDetailsDocx(bytes: Uint8Array, details: string[]): Uint8Array {
+  if (!details.length) return bytes;
+  const files = unzipSync(bytes);
+  const marked = new RegExp(`(<w:hyperlink\\b[^>]*)><w:r>(?:(?!</w:r>)[\\s\\S])*${LNKD}(\\d+)${LNKD}(?:(?!</w:r>)[\\s\\S])*</w:r>`, 'g');
+  for (const part of textParts(files)) {
+    const xml = strFromU8(files[part]);
+    if (xml.includes(LNKD)) files[part] = strToU8(xml.replace(marked, (_, open: string, i: string) => `${open}${details[Number(i)]}>`));
+  }
+  return zipSync(files);
+}
+
 // Post-pack pass: the paragraph carries a marker run per flag instead; this drops the
 // run and writes the flag into w:pPr.
 function applyParagraphFlagsDocx(bytes: Uint8Array): Uint8Array {
@@ -6239,6 +6257,7 @@ export async function buildDocx(
   docNoteBookmarks = new Map();
   docTextBoxes = [];
   docCharts = [];
+  docLinkDetails = [];
   docKept = [];
   docRaw = [];
   docRawParts = new Map();
@@ -6559,7 +6578,7 @@ export async function buildDocx(
       .filter((st) => st.para.keepNext === false || st.para.keepLines === false || st.para.widowControl != null || st.para.pageBreakBefore === false || !!framePrPayload(st.para.framePr))
       .map((st) => [docxStyleId(st.name), styleFlowXml(st, styles)])));
   const linked = applyListRestartsDocx(applyCarriedLevelsDocx(applyOutlineNumberingDocx(applyListStylesDocx(styled, num.styleLinks()), outlineIndex), num), num);
-  const formulas = applyPictureBulletsDocx(applyFormulasDocx(applyTextBoxesDocx(linked, docTextBoxes), docFormulas));
+  const formulas = applyPictureBulletsDocx(applyFormulasDocx(applyTextBoxesDocx(applyLinkDetailsDocx(linked, docLinkDetails), docTextBoxes), docFormulas));
   const packed = applyRawPartsDocx(applyKeptPicturesDocx(applyChartsDocx(docPictureMarks ? applyPictureMarksDocx(formulas) : formulas, docCharts), docKept), docRawParts);
   const cited = applyBibliographyDocx(applyContentControlsDocx(applyPlaceholdersDocx(applyRubyDocx(packed, docRubies), docPlaceholders), docControls), docSources, docCitationStyle(docJson), docCiteBrackets(docJson));
   // The note configuration goes out whether or not a note exists yet, as Word keeps its

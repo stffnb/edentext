@@ -61,6 +61,7 @@ import type { RecordLock } from '../storage/trackChanges.svelte';
 import type { EditRestriction, RestrictionMode } from '../storage/editRestriction.svelte';
 import type { SpacingAtPageStart, SpacingModel } from '../storage/spacingModel';
 import { pageDimsCm, type PageFormat } from '../storage/pageFormat';
+import { addLinkDetails } from '../utils/linkDetails';
 import { withLevelCentred, withLevelTab } from '../utils/docxLevel';
 import { isWordAttrs } from '../storage/docxProtection';
 import { codeForTag, LANG_ATTRS, NO_LANGUAGE, type DocumentLanguage } from '../storage/documentLanguage';
@@ -4233,7 +4234,9 @@ function convertInline(root: Element, ctx: Ctx, baseProps: PropMap, defaults: Bl
             // href is kept as-is and resolved against the document's bookmarks. A scheme
             // the editor would never open (javascript:) stops here, not at render time.
             const href = e.getAttributeNS(NS.xlink, 'href') ?? '';
+            const from = out.length;
             walk(e, props, isAllowedUri(href) ? href || linkHref : linkHref);
+            addLinkDetails(out.slice(from), { title: e.getAttributeNS(NS.office, 'title'), frame: e.getAttributeNS(NS.office, 'target-frame-name') });
             continue;
           }
           case 'ruby': {
