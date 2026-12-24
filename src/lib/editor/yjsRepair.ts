@@ -245,17 +245,29 @@ export function attachRepair(editor: Editor, ydoc: Y.Doc, binding: Binding, onPa
   const project = projector.createDocumentContent.bind(binding);
   projector.createDocumentContent = () => {
     projecting = true;
-    try { return project(); } finally { projecting = false; }
+    try {
+      const content = project(), kids = content.content.filter((n) => n.type.name !== 'noteSection' || n.childCount);
+      return kids.length === content.childCount ? content : Fragment.from(kids);
+    } finally { projecting = false; }
+  };
+
+  // What the shared document is to hold for `doc`: a note section emptied by two clients
+  // together stays there, undrawn, as a note a third adds meanwhile goes into it.
+  const shared = (doc: PMNode): PMNode => {
+    const last = doc.lastChild, out = withMarks(doc);
+    const emptied = last?.type.name !== 'noteSection'
+      && binding.type.toArray().some((t) => t instanceof Y.XmlElement && t.nodeName === 'noteSection' && !t.length);
+    return emptied ? out.copy(out.content.addToEnd(schema.nodes.noteSection.create())) : out;
   };
 
   // y-tiptap writes the whole document after a local transaction; the overlay stays out.
   const raw = binding._prosemirrorChanged;
-  // The document as of the last transaction.
+  // The shared document as of the last transaction, the overlay's numbers left out.
   let lastDoc = editor.state.doc;
   const write = (doc: PMNode) => {
     const held = numberedAs(lastDoc, doc);
-    if (held === doc) { raw.call(binding, withMarks(doc)); return; }
-    ydoc.transact(() => { for (const d of [held, doc]) raw.call(binding, withMarks(d)); }, ySyncPluginKey);
+    if (held === doc) { raw.call(binding, shared(doc)); return; }
+    ydoc.transact(() => { for (const d of [held, doc]) raw.call(binding, shared(d)); }, ySyncPluginKey);
   };
   binding._prosemirrorChanged = (doc) => write(overlayOf() ?? doc);
 
@@ -269,10 +281,10 @@ export function attachRepair(editor: Editor, ydoc: Y.Doc, binding: Binding, onPa
     binding.mux(() => {
       ydoc.transact((t) => {
         t.meta.set('addToHistory', false);
-        updateYFragment(ydoc, binding.type, withMarks(repaired), binding);
+        updateYFragment(ydoc, binding.type, shared(repaired), binding);
       }, REPAIR_ORIGIN);
       // Edits held until now go in as this client's own, undoable.
-      if (repaired !== doc) write(doc);
+      if (repaired !== doc) { lastDoc = repaired; write(doc); }
       editor.view.dispatch(editor.state.tr.setMeta(FLUSHED, true).setMeta('addToHistory', false));
     });
   };
@@ -296,7 +308,7 @@ export function attachRepair(editor: Editor, ydoc: Y.Doc, binding: Binding, onPa
   };
   // After the updates arriving together, so one write covers them all.
   const schedule = () => {
-    lastDoc = editor.state.doc;
+    lastDoc = overlayOf() ?? editor.state.doc;
     if (paused && !binding.invalidContentError) { paused = false; onPause(null); }
     if (!destroyed && !replaying && stateOf().held && stateOf().held!.doc !== editor.state.doc) {
       replaying = true;
