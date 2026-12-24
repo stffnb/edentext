@@ -3,8 +3,8 @@
 // A list style starting at 3: a list without a start of its own shows 3, Set Numbering Value
 // offers 3, the context menu's Restart Numbering makes it start at 1 on the page, and that
 // explicit 1 outlives a reload. A centred or far-aligned item takes its label along, at the
-// distance a left one has it (listLabels). run.mjs calls it; `node tests/dom/listStartUi.mjs` runs it alone.
-import { checker, openApp, previewServer, settle } from '../browser.mjs';
+// distance a left one has it (listLabels). The Home tab's sort menu (sortMenu). run.mjs calls it; `node tests/dom/listStartUi.mjs` runs it alone.
+import { MOD, checker, openApp, previewServer, settle } from '../browser.mjs';
 
 const para = (text) => ({ type: 'paragraph', content: [{ type: 'text', text }] });
 const list = (attrs, text) => ({ type: 'orderedList', attrs: { listStyleName: 'From3', ...attrs },
@@ -51,6 +51,61 @@ export async function listStartUi(page, check) {
   await settle(page, true);
   check(JSON.stringify(await starts()) === '["1","1"]', `list start: the restart outlives a reload (${JSON.stringify(await starts())})`);
   await listLabels(page, check);
+  await sortMenu(page, check);
+}
+
+// The sort button orders selected paragraphs, a list or a table's rows, each in one undo step.
+async function sortMenu(page, check) {
+  const cell = (text) => ({ type: 'tableRow', content: [{ type: 'tableCell', content: [para(text)] }] });
+  const item = (text) => ({ type: 'listItem', content: [para(text)] });
+  await page.evaluate((doc) => document.querySelector('.tiptap').editor.commands.setContent(doc), { type: 'doc', content: [
+    para('Cherry'), para('Names'), para('10'), para('9'), para('between'), { type: 'bulletList', content: ['pear', 'fig'].map(item) }, { type: 'table', content: ['two', 'one'].map(cell) }, para('end')] });
+  await settle(page, true);
+  // Each block by its lines: `Cherry|Names|10|9|between|pear fig|two one|end`.
+  const lines = () => page.evaluate(() => { const out = []; document.querySelector('.tiptap').editor.state.doc.forEach((n) => { const own = []; n.descendants((t) => { if (t.isText) own.push(t.text); }); out.push(own.join(' ')); }); return out.join('|'); });
+  const select = (from, to) => page.evaluate(([from, to]) => {
+    const { editor } = document.querySelector('.tiptap');
+    const at = (text) => { let pos = -1; editor.state.doc.descendants((n, p) => { if (n.isText && n.text === text) pos = p; }); return pos; };
+    editor.chain().focus().setTextSelection(to ? { from: at(from), to: at(to) + to.length } : at(from) + 1).run();
+  }, [from, to]);
+  const button = page.locator('[data-cmd="sortParagraphs"]'), rest = 'between|pear fig|two one|end';
+  const pick = async (cmd) => { await button.click(); await page.locator(`[data-cmd="${cmd}"]`).click(); };
+  const undone = async (label, want) => {
+    const got = await lines();
+    await page.keyboard.press(`${MOD}+z`);
+    check(got === want && await lines() === `Cherry|Names|10|9|${rest}`, `sort: ${label}, back in one undo (${got})`);
+  };
+  await select('between');
+  await page.waitForTimeout(200);
+  const [off, tip] = [await button.isDisabled(), await button.getAttribute('title')];
+  await select('Cherry', '9');
+  await page.waitForTimeout(200);
+  check(off && /select/i.test(tip) && await button.isEnabled(), `sort: greyed at a caret in plain text and says why, live with a selection (${tip})`);
+  await pick('sort-asc');
+  await undone('A to Z', `9|10|Cherry|Names|${rest}`);
+  await select('Cherry', '9');
+  await pick('sort-desc');
+  await undone('Z to A', `Names|Cherry|10|9|${rest}`);
+  await select('Cherry', '9');
+  await pick('sort-options');
+  const dialog = page.locator('.sort-dialog');
+  await dialog.locator('select').first().selectOption('text');
+  await dialog.locator('input[type="checkbox"]').check();
+  await dialog.locator('.sort-apply').click();
+  await undone('the dialog, as text under a header line', `Cherry|10|9|Names|${rest}`);
+  await select('Cherry', '9');
+  await pick('sort-options');
+  await page.keyboard.press('Escape');
+  check(!(await dialog.count()) && await lines() === `Cherry|Names|10|9|${rest}`, 'sort: Escape closes the dialog and changes nothing');
+  await select('pear');
+  await pick('sort-asc');
+  await undone('a list at the caret', `Cherry|Names|10|9|${rest}`.replace('pear fig', 'fig pear'));
+  await select('two');
+  await button.click();
+  await page.locator('[data-cmd="sort-options"]').click();
+  const columns = await dialog.locator('select').count();
+  await dialog.locator('.sort-apply').click();
+  await undone(`the rows at a caret in a table, whose dialog asks for columns (${columns} fields)`, `Cherry|Names|10|9|${rest}`.replace('two one', 'one two'));
 }
 
 // The label is generated content, so its place is read off the ink: red in a screenshot of its
