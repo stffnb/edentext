@@ -4,7 +4,8 @@ import { Extension, type Editor } from '@tiptap/core';
 import { Fragment, type Node as PMNode, type ResolvedPos } from '@tiptap/pm/model';
 import { NodeSelection, Selection, TextSelection, type EditorState, type Transaction } from '@tiptap/pm/state';
 import { TableMap } from '@tiptap/pm/tables';
-import { isInTable, selectedRect } from './tableSelection';
+import { isInTable, selectedRect, selectedTableNode } from './tableSelection';
+import { partsAt } from './tableParts';
 import { crossed } from './tableReorder';
 import { numberingLook } from '../../utils/orderedListTypes';
 import { REBUILDING } from './trackChanges';
@@ -38,7 +39,9 @@ function lowerPart(table: PMNode, rows: Fragment, pageBreak: boolean): PMNode {
 function splitTableAt(state: EditorState, tr: Transaction, pageBreak: boolean): boolean {
   if (!isInTable(state)) return false;
   const rect = selectedRect(state);
-  const tablePos = rect.tableStart - 1;
+  // Selected whole, a table cut at a page splits before its first part.
+  const node = selectedTableNode(state.selection);
+  const tablePos = (node != null && partsAt(state.doc, node)?.[0].pos) || rect.tableStart - 1;
   const { table } = rect;
   const $table = state.doc.resolve(tablePos);
   // A break reaches the file only from a body-level table; in a cell, a frame or a column

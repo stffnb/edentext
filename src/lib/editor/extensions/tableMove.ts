@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
-import { NodeSelection, Plugin, PluginKey, Selection, type PluginView } from '@tiptap/pm/state';
+import { NodeSelection, Plugin, PluginKey, Selection, type EditorState, type PluginView, type Transaction } from '@tiptap/pm/state';
+import { Mapping } from '@tiptap/pm/transform';
+import { ySyncPluginKey } from '@tiptap/y-tiptap';
+import { isUndoRedo } from '../undo';
 import { selectedTableNode } from './tableSelection';
 import { onWholeTable, partsAt } from './tableParts';
-import type { EditorView } from '@tiptap/pm/view';
+import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
 import { focusInPlace, placeOver } from './overlay';
 import { listCut, splitListAt } from './listStyle';
 import { t } from '../../i18n/i18n.svelte';
@@ -98,10 +101,38 @@ function intoFirstCell(view: EditorView): void {
 
 const dragCopies = (e: MouseEvent) => (/Mac|iP(hone|ad)/.test(navigator.platform) ? e.altKey : e.ctrlKey);
 
+// Content put in place of a selected table replaces every part of it, not only the one the
+// selection holds; a section left without a block goes with its part.
+function replacedParts(trs: readonly Transaction[], old: EditorState, state: EditorState): Transaction | null {
+  const at = selectedTableNode(old.selection);
+  if (at == null || !trs.some((t) => t.docChanged) || trs.some((t) => isUndoRedo(t) || t.getMeta(ySyncPluginKey) || t.getMeta('addToHistory') === false)) return null;
+  const parts = partsAt(old.doc, at);
+  if (!parts) return null;
+  const map = new Mapping(trs.flatMap((t) => t.mapping.maps));
+  const size = parts.find((p) => p.pos === at)!.node.nodeSize;
+  if (!map.mapResult(at, 1).deletedAfter || !map.mapResult(at + size, -1).deletedBefore) return null;
+  const tr = state.tr;
+  for (const { pos, node } of parts.reverse()) {
+    const now = map.mapResult(pos, 1);
+    if (pos === at || now.deleted || !state.doc.nodeAt(now.pos)?.eq(node)) continue;
+    const $at = state.doc.resolve(now.pos);
+    if ($at.depth && $at.parent.childCount === 1) tr.delete($at.before(), $at.after());
+    else tr.delete(now.pos, now.pos + node.nodeSize);
+  }
+  return tr.docChanged ? tr : null;
+}
+
 export function tableMovePlugin(): Plugin {
   return new Plugin({
     key: tableMoveKey,
+    appendTransaction: (trs, old, state) => replacedParts(trs, old, state),
     props: {
+      // Every part of a table selected whole shows as selected, not only the one it holds.
+      decorations(state) {
+        const pos = selectedTableNode(state.selection);
+        const others = pos == null ? undefined : partsAt(state.doc, pos)?.filter((p) => p.pos !== pos);
+        return others && DecorationSet.create(state.doc, others.map((p) => Decoration.node(p.pos, p.pos + p.node.nodeSize, { class: 'ProseMirror-selectednode' })));
+      },
       // A table selected whole stays on a stray keystroke or pasted text, as in both word
       // processors; Delete, Backspace and Cut still take it. An IME cannot be refused its
       // text, so its composition starts in the first cell instead.

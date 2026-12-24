@@ -3,7 +3,8 @@
 import { Extension, Mark, mergeAttributes } from '@tiptap/core';
 import { Fragment, Mark as PMMark, NodeRange, Slice, type Node as PMNode, type ResolvedPos } from '@tiptap/pm/model';
 import { isUndoRedo } from '../undo';
-import { EditorState, Plugin, PluginKey, type Selection, TextSelection, type Transaction } from '@tiptap/pm/state';
+import { EditorState, NodeSelection, Plugin, PluginKey, type Selection, TextSelection, type Transaction } from '@tiptap/pm/state';
+import { partsAt } from './tableParts';
 import { CellSelection, TableMap, removeColumn, removeRow } from '@tiptap/pm/tables';
 import { AddMarkStep, AttrStep, Mapping, type MapResult, RemoveMarkStep, ReplaceAroundStep, ReplaceStep, liftTarget, type Step, type StepMap } from '@tiptap/pm/transform';
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
@@ -925,7 +926,7 @@ export const TrackChanges = Extension.create<{ recording: () => boolean; author:
           // Taking back one's own pending text goes as it is (appendTransaction marks what
           // replaces it): a replay a microtask later would break an IME's running composition.
           if (ownOnly(tr, author)) return true;
-          const marked = markJoin(tr, state, author) ?? pasteCells(tr, state, author) ?? clearCells(tr, state, author) ?? replayFittedDrop(tr, state, author) ?? replayTracked(tr, state, author)
+          const marked = markJoin(tr, state, author) ?? pasteCells(tr, state, author) ?? clearCells(tr, state, author) ?? replayFittedDrop(tr, state, author) ?? replaceCutTable(tr, state, author) ?? replayTracked(tr, state, author)
             ?? replaceSelection(tr, state, author) ?? markPureDelete(tr, state, author);
           // What passes and removes content only moves or rebuilds it (a sort, merged
           // cells): its output is no insertion either.
@@ -1290,7 +1291,8 @@ function tally(doc: PMNode): Map<string, number> {
 // better than losing the edit. Text replaced within a block needs no such walk.
 function keepsEdit(tr: Transaction, marked: Transaction): boolean {
   const simple = tr.steps.every((s, i) => !(s instanceof ReplaceStep) || (inlineOnly(tr.docs[i], s.from, s.to) && (!s.slice.size || !!s.slice.content.firstChild!.isInline)));
-  if (simple) return true;
+  // The other parts of a replaced table stand untouched in the edit and struck in the replay.
+  if (simple || marked.getMeta(WHOLE_CUT_TABLE)) return true;
   const edited = tally(settledDoc(tr.doc, true)), kept = tally(settledDoc(marked.doc, true));
   // A replay that changes nothing may only stand for what is gone anyway: a struck mark again.
   if (!marked.docChanged && [...kept].some(([key, count]) => edited.get(key) !== count)) return false;
@@ -1491,6 +1493,23 @@ function replaceSelection(tr: Transaction, state: EditorState, author: string): 
   marked.setSelection(TextSelection.near(marked.doc.resolve(end), -1));
   if (tr.scrolledIntoView) marked.scrollIntoView();
   return marked;
+}
+
+const WHOLE_CUT_TABLE = 'wholeCutTable';
+
+// Content put over a selected table that is cut at a page: every part is struck as one
+// change, and the content lands after the last one.
+function replaceCutTable(tr: Transaction, state: EditorState, author: string): Transaction | null {
+  const sel = state.selection, first = tr.steps[0];
+  if (!(sel instanceof NodeSelection && first instanceof ReplaceStep && first.slice.size && first.from === sel.from && first.to === sel.to)) return null;
+  const parts = partsAt(state.doc, sel.from);
+  const slice = parts && editedContent(tr.doc, tr.mapping.map(sel.from, -1), tr.mapping.map(sel.to, 1));
+  if (!slice) return null;
+  const marked = state.tr, gone = revisionAttrs(author);
+  for (const { pos, node } of parts) markDeleted(marked, marked.mapping.map(pos), marked.mapping.map(pos + node.nodeSize), gone);
+  const last = parts[parts.length - 1], at = marked.mapping.map(last.pos + last.node.nodeSize);
+  const end = insertTracked(marked, at, slice, revisionAttrs(author));
+  return marked.setMeta(WHOLE_CUT_TABLE, true).setSelection(TextSelection.near(marked.doc.resolve(end), -1)).scrollIntoView();
 }
 
 // What an edit left in [from,to): the inline content alone where it sits in one block —
