@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
 import {
-  Document, Packer, Paragraph, TextRun, ColumnBreak, ImageRun, ExternalHyperlink, InternalHyperlink, BookmarkStart, BookmarkEnd, Tab,
+  Document, Packer, Paragraph, TextRun, ColumnBreak, ImageRun, ExternalHyperlink, InternalHyperlink, BookmarkStart, BookmarkEnd, PositionalTab, Tab,
   FootnoteReference, EndnoteIdReference,
   TableOfContents,
   Table, TableRow, TableCell, Header, Footer, PageNumber, SimpleField, ImportedXmlComponent, XmlComponent, XmlAttributeComponent,
@@ -70,7 +70,8 @@ import { withTheme } from '../utils/docxTheme';
 import { controlPartEntry } from '../utils/docxControlParts';
 import { applyControlsDocx, beginControls, controlMark, formMarker, fromMarker, heldMarker } from './docxControls';
 import { carriedStyleIds, linkTableStyles, TABLE_STYLE_LINK } from './docxTableStyles';
-import { paraRawIndents, paraRawPayload, placeParaRaw } from '../editor/extensions/docxParaRaw';
+import { hasTabs, heldAlignmentTabs, tabPieces } from '../utils/docxPtab';
+import { paraRawIndents, paraRawPayload, paraRawTabs, placeParaRaw } from '../editor/extensions/docxParaRaw';
 import { emphasisToWord, isEmphasis, normalizeTextScale, runKerns, type TextEffectAttrs, type W14El } from '../editor/extensions/textEffects';
 import { isBidiEmbed } from '../utils/bidiEmbed';
 import { eastAsianForDocx, eastAsianToDocx, textCombineIdOf, textCombineOf, type EastAsianProps } from '../utils/eastAsianLayout';
@@ -1005,7 +1006,7 @@ function textNodeToRuns(node: TiptapNode, force: TextProps, cuts?: DirectionCut[
   return (cuts ?? [{ text: node.text ?? '', rtl: false }]).map(({ text, rtl }) => {
     const own = rtl ? { ...props, rightToLeft: true } : props;
     const symbol = symbolOf(node.marks);
-    const opts = text.includes('\t') || symbol
+    const opts = hasTabs(text) || symbol
       ? { children: markedPieces(text, symbol).flatMap((p) => (p.symbol ? [new SymbolChar(p.symbol)] : tabbedChildren(p.text))), ...own }
       : { text, ...own };
     return revisedRun(node, opts, force);
@@ -1069,14 +1070,8 @@ class SymbolAttributes extends XmlAttributeComponent<SymbolRef> {
   protected readonly xmlKeys = { font: 'w:font', char: 'w:char' };
 }
 
-function tabbedChildren(text: string): (string | Tab)[] {
-  const children: (string | Tab)[] = [];
-  text.split('\t').forEach((p, i) => {
-    if (i > 0) children.push(new Tab());
-    if (p) children.push(p);
-  });
-  return children;
-}
+const tabbedChildren = (text: string): (string | Tab | PositionalTab)[] =>
+  tabPieces(text).map((p) => (p === '\t' ? new Tab() : typeof p === 'string' ? p : new PositionalTab(p as ConstructorParameters<typeof PositionalTab>[0])));
 
 // The insertion/deletion mark on a run, if any (trackChanges.ts); the deletion where one
 // author struck what another inserted, the insertion then lying under it (`stackedOf`).
@@ -2303,6 +2298,7 @@ function boxPictureRow(content: TiptapNode[]): TiptapNode[] {
 }
 
 function txbxParagraphXml(node: TiptapNode, parts: TxbxParts, indentTwip = 0, numPr = ''): string {
+  node = heldAlignmentTabs(node, paraRawTabs(node.attrs?.docxParaRaw));
   const attrs = node.attrs ?? {};
   // A list change has a form only where the paragraph was made a list, as in the body.
   const format = attrs.revFormat as RevFormat | null | undefined;
@@ -2431,10 +2427,10 @@ function txbxParagraphXml(node: TiptapNode, parts: TxbxParts, indentTwip = 0, nu
         let inner = '';
         for (const piece of markedPieces(cut.text, symbolOf(child.marks))) {
           if (piece.symbol) { inner += `<w:sym w:font="${escapeXml(piece.symbol.font)}" w:char="${escapeXml(piece.symbol.char)}"/>`; continue; }
-          piece.text.split('\t').forEach((seg, i) => {
-            if (i > 0) inner += '<w:tab/>';
-            if (seg) inner += `<${tag} xml:space="preserve">${escapeXml(seg)}</${tag}>`;
-          });
+          for (const p of tabPieces(piece.text)) {
+            inner += p === '\t' ? '<w:tab/>' : typeof p === 'string' ? `<${tag} xml:space="preserve">${escapeXml(p)}</${tag}>`
+              : `<w:ptab w:relativeTo="${p.relativeTo}" w:alignment="${p.alignment}" w:leader="${p.leader}"/>`;
+          }
         }
         const one = `<w:r>${runProps(child.marks, cut.rtl)}${inner}</w:r>`;
         run += rev ? wrapRevisionXml(one, rev, stackedOf(child)) : one;
@@ -4838,6 +4834,7 @@ function paragraphProps(node: TiptapNode, opts: ParaOpts): IParagraphPropertiesO
 }
 
 function paragraphToDocx(node: TiptapNode, opts: ParaOpts = {}): Paragraph {
+  node = heldAlignmentTabs(node, paraRawTabs(node.attrs?.docxParaRaw));
   const attrs = node.attrs ?? {};
   const indChars = [indentCharsPayload(opts.numbering ? { indentRightChars: attrs.indentRightChars } : attrs), indentCharsOff(node)].filter(Boolean).join(' ');
   // Of a list change only a paragraph made a list has a form here: no old numbering.

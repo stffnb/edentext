@@ -163,7 +163,7 @@ const TABLE: Record<string, Row> = {
   },
   r: {
     equivalent: 'br@type noBreakHyphen softHyphen sym@font,char cr',
-    visible: 'br@clear contentPart@,r:id dayShort monthShort yearShort dayLong monthLong yearLong pgNum ptab@,alignment,relativeTo,leader',
+    visible: 'br@clear contentPart@,r:id dayShort monthShort yearShort dayLong monthLong yearLong pgNum',
     rare: 'annotationRef ruby',
     meaningless: 'ruby/rubyPr/dirty lastRenderedPageBreak',
     untested: 'ruby/rubyPr ruby/rubyPr/rubyAlign@,val ruby/rubyPr/hps@,val ruby/rubyPr/hpsRaise@,val ruby/rubyPr/hpsBaseText@,val ruby/rubyPr/lid@,val ruby/rt ' +

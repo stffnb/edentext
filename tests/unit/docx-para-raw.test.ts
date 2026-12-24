@@ -72,4 +72,39 @@ describe('DOCX paragraph properties nobody draws', () => {
     expect(paras[0]).toContain('<w:mirrorIndents');
     expect(paras[0]).not.toMatch(/evil|kinsoku|altChunk|textDirection|constructor|red/);
   });
+
+  it('draw an alignment tab at its place and write it back, until the stops are changed', async () => {
+    const ptab = (a: string, rel = 'margin') => `<w:r><w:ptab w:relativeTo="${rel}" w:alignment="${a}" w:leader="none"/></w:r>`;
+    const [centre, right, inner, left] = [ptab('center'), ptab('right'), ptab('right', 'indent'), ptab('left')];
+    const text = '<w:r><w:t>a</w:t></w:r>', tab = '<w:r><w:tab/></w:r>', tabs = '<w:pPr><w:tabs><w:tab w:val="center" w:pos="4535"/><w:tab w:val="right" w:pos="9071"/></w:tabs></w:pPr>';
+    const sect = '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134" w:header="709" w:footer="709" w:gutter="0"/></w:sectPr>';
+    const cell = (p: string) => `<w:tbl><w:tblPr><w:tblW w:w="4000" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w="4000" w:type="dxa"/></w:tcPr>${p}</w:tc></w:tr></w:tbl><w:p/>`;
+    const box = (p: string) => `<w:p><w:r><w:pict xmlns:v="urn:schemas-microsoft-com:vml"><v:shape style="width:300pt;height:100pt"><v:textbox><w:txbxContent>${p}</w:txbxContent></v:textbox></v:shape></w:pict></w:r></w:p>`;
+    const seen = (xml: string) => xml.match(/<w:(?:ptab|tab)\b[^>]*>/g)?.map((t) => /alignment="(\w+)"/.exec(t)?.[1] ?? /pos="(\d+)"/.exec(t)?.[1] ?? 'tab').join(' ');
+    // The body as it is, the stops it is drawn with, the tabs a changed set of stops leaves.
+    const cases: [string, RegExp | null][] = [
+      [`<w:p>${text}${centre}${text}${right}${text}</w:p>`, /^8\.5c;17r$/],
+      [`<w:p>${tabs}${text}${right}${text}</w:p>`, /^17r$/],
+      [`<w:p><w:pPr><w:ind w:left="1134" w:right="1134"/></w:pPr>${text}${inner}${text}</w:p>`, /^15r$/],
+      [`<w:p>${text}${tab}${text}${right}${text}</w:p>`, null],
+      [`<w:p>${text}${left}${text}</w:p>`, null],
+      [cell(`<w:p>${text}${right}${text}</w:p>`), /^6\.\d+r$/],
+      [box(`<w:p>${text}${centre}${text}${right}${text}</w:p>`), /^[\d.]+c;[\d.]+r$/],
+    ];
+    for (const [body, stops] of cases) {
+      const file = docxOf(body + sect);
+      let drawn: unknown = null;
+      const first = await openAndSave(file, 'docx', (e) => e.state.doc.descendants((n) => { drawn ??= n.attrs.tabStops; }));
+      if (hasXmllint) expect(validateDocx(first.files).join('\n')).toBe('');
+      if (stops) expect(drawn).toMatch(stops); else expect(drawn ?? null).toBeNull();
+      const again = await openAndSave(first.bytes);
+      for (const s of [first, again]) expect(new Set([part(s.bytes)].map((x) => seen(x.replace(/<mc:Fallback>[\s\S]*?<\/mc:Fallback>/g, ''))))).toEqual(new Set([seen(body)]));
+      const moved = await openAndSave(file, 'docx', (e) => {
+        const tr = e.state.tr;
+        e.state.doc.descendants((n, p) => { if (n.attrs.docxParaRaw) tr.setNodeAttribute(p, 'tabStops', '5l'); });
+        e.view.dispatch(tr);
+      });
+      expect(part(moved.bytes)).not.toContain('<w:ptab');
+    }
+  });
 });

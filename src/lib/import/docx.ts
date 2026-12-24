@@ -21,6 +21,7 @@ import { normalizeColor, countSubListsOn, labelledItems } from '../export/odt';
 import { HEADING_STYLE_OVERRIDES, MAX_HEADING_LEVEL } from '../styles/headings';
 import { PLACEHOLDER_SDT_TAG, collapsesInCell } from '../export/docx';
 import { carriedXml } from '../utils/docxCarry';
+import { alignmentTabs } from '../utils/docxPtab';
 import { docsWithin, formatSdt, formValue, plainForm, readSdtPr, sdtSigns, signOf } from '../utils/docxSdt';
 import { controlPartEntries } from '../utils/docxControlParts';
 import { ownControlAttrs } from '../editor/extensions/contentControl';
@@ -2512,6 +2513,8 @@ function convertParagraph(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault:
     langAsian: blockLangAsian,
   };
   const content = convertInline(el, ctx, baseRun, runDefaults);
+  const aligned = el.getElementsByTagNameNS(W, 'ptab').length ? alignmentTabsOf(el, ppr, ctx, styleId, attrs, content) : null;
+  if (aligned) Object.assign(attrs, aligned.tabStops && { tabStops: aligned.tabStops }, { docxParaRaw: mergeParaRaw(attrs.docxParaRaw as string | null, aligned.raw) });
 
   if (name) {
     ctx.usedStyles.add(styleId!);
@@ -2593,6 +2596,16 @@ function convertParagraph(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault:
   if (Object.keys(attrs).length) node.attrs = attrs;
   if (content.length) node.content = content;
   return node;
+}
+
+// The alignment tabs of a paragraph, unless some of its tabs have not become text.
+function alignmentTabsOf(el: Element, ppr: Element | null, ctx: Ctx, styleId: string | null, attrs: Record<string, unknown>, content: Node[]) {
+  const tabs = Array.from(el.getElementsByTagNameNS(W, '*')).filter((t) => /^p?tab$/.test(t.localName) && t.parentElement?.localName === 'r' && t.closest('p') === el);
+  if (tabs.length !== content.reduce((n, c) => n + (c.text?.split('\t').length ?? 1) - 1, 0)) return null;
+  const ind = fc(ppr, 'ind');
+  const side = (a: string, b: string, style: number | null | undefined) => twipToCm((ind ? intAttr(ind, W, a) ?? intAttr(ind, W, b) : null) ?? style ?? 0);
+  return alignmentTabs(tabs, attrs.tabStops, ctx.cellWidthCm ?? (ctx.zone ? ctx.contentWidthCm : columnWidthCm(ctx)),
+    side('left', 'start', ctx.styles.styleIndentTwip(styleId)), side('right', 'end', ctx.styles.styleRightTwip(styleId)));
 }
 
 // The properties nobody draws (docxParaRaw.ts) a block carries: its own, over its style's where
@@ -3528,7 +3541,7 @@ function convertInline(p: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockD
           if (base.trim() && !skipResult()) out.push({ type: 'ruby', attrs: { base: base.trim(), text: reading.trim() }, ...(own.length ? { marks: own } : {}) });
           break;
         }
-        // A tab to an alignment of the margin or indent (w:ptab) is read as an ordinary one.
+        // A tab to an alignment of the margin or indent (w:ptab): the paragraph gets its stop (alignmentTabsOf).
         case 'ptab':
         case 'tab': if (!skipResult()) pushText('\t', marks); break;
         // Word stores these two as elements, not characters: a non-breaking hyphen and

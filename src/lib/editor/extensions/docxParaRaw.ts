@@ -2,6 +2,7 @@
 
 import { Extension } from '@tiptap/core';
 import { normalizeColor } from '../../utils/color';
+import { PTAB_LIST, PTAB_STOPS } from '../../utils/docxPtab';
 import { mergeThemeNotes, THEME_NOTE, THEME_NOTE_VALUE, themeNoteBeyond } from '../../utils/docxTheme';
 
 // The DOCX paragraph properties the editor does not draw, carried from open to save as one
@@ -39,6 +40,8 @@ const SPEC: Record<string, { attrs: Record<string, RegExp>; usual?: string }> = 
   textDirection: { attrs: { val: /^(tb|rl|lr|tbV|rlV|lrV|btLr|lrTb|lrTbV|tbLrV|tbRl|tbRlV)$/ } },
   textAlignment: { attrs: { val: /^(auto|top|center|baseline|bottom)$/ }, usual: 'auto' },
   textboxTightWrap: { attrs: { val: /^(none|allLines|firstAndLastLine|firstLineOnly|lastLineOnly)$/ }, usual: 'none' },
+  // The alignment tabs among the block's tabs (docxPtab.ts): no element of the w:pPr.
+  ptab: { attrs: { val: PTAB_LIST, at: PTAB_STOPS, from: PTAB_STOPS } },
   // Which colours of the block's lines and shading come from the theme (docxTheme.ts).
   [THEME_NOTE]: { attrs: { val: THEME_NOTE_VALUE } },
 };
@@ -108,7 +111,7 @@ const cm = (v: unknown) => (typeof v === 'number' ? (v / 2.54) * 1440 : 0);
 /** The properties as elements to write: without those whose own value the user changed since
  *  (`shown` with, `own` without what the style above gives). */
 function live(raw: unknown, own: Block, shown: Block): Props {
-  const p = parse(raw);
+  const { ptab: _, ...p } = parse(raw);
   const stated = (said: string | undefined, attr: string, sign = 1) => (said == null ? own[attr] == null : Math.abs(cm(shown[attr]) - sign * Number(said)) < 12);
   if (p.shd) {
     const color = (o: Block) => /^#(\w{6})$/.exec(normalizeColor(o.backgroundColor) ?? '')?.[1] ?? 'auto';
@@ -126,6 +129,9 @@ function live(raw: unknown, own: Block, shown: Block): Props {
 
 /** A block's or style's carried properties, as placeParaRaw takes them. */
 export const paraRawPayload = (raw: unknown, own: Block, shown: Block = own): string => format(live(raw, own, shown)) ?? '';
+
+/** The alignment tabs a block was read with. */
+export const paraRawTabs = (raw: unknown): Record<string, string> | undefined => parse(raw).ptab;
 
 /** The character indents of a style that a block's own indents have to switch off. */
 export const paraRawIndents = (raw: unknown): string[] => Object.keys(parse(raw).ind ?? {}).filter((k) => k.endsWith('Chars'));
