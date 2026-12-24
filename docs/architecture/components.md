@@ -182,8 +182,8 @@ edits and pagination settles.
 ## Secondary features
 
 The Navigator derives its outline from `editor/extensions/outline.ts` and performs chapter
-operations on the selected entry; it docks either side, outside the AI pane. AutoText stores the selected slice as JSON and inserts it
-through its dialog. The synonym dialog loads data lazily for the selected language; unavailable
+operations on the selected entry; it docks either side, outside the AI pane. AutoText stores the selected slice as JSON (`editor/autoTextContent.ts`); its manager, the menu
+and F3 insert it. The synonym dialog loads data lazily for the selected language; unavailable
 data disables lookup rather than the application.
 
 Applying a built-in template resets document state, then applies its content, settings and styles,

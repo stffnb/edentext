@@ -4516,8 +4516,8 @@ try {
     await blockSelectUi(page, check).catch((err) => check(false, `block selection threw: ${err.message ?? err}`));
     // Clipboard pane: two copies, the older pasted back with its formatting (clipboardUi.mjs).
     await clipboardUi(page, check, MOD).catch((err) => check(false, `clipboard pane threw: ${err.message ?? err}`));
-    // Insert ▸ Quick Parts: save the selection as AutoText, insert it again, a field from Field (quickPartsUi.mjs).
-    await quickPartsUi(page, check).catch((err) => check(false, `quick parts threw: ${err.message ?? err}`));
+    // Insert ▸ Quick Parts: the AutoText library in two tabs of its own, a field from Field (quickPartsUi.mjs).
+    await quickPartsUi(page, check, MOD).catch((err) => check(false, `quick parts threw: ${err.message ?? err}`));
     // The Character dialog's Font features tab on the bundled fonts (fontFeaturesUi.mjs).
     await fontFeaturesUi(page, check, storeDoc).catch((err) => check(false, `font features threw: ${err.message ?? err}`));
     // A list style starting at 3, a list restarted at 1 on it (listStartUi.mjs); last, as it clears the storage.
