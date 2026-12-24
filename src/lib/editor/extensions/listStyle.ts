@@ -12,7 +12,7 @@ import { DOCX_LIST_LEVELS, effectiveListLevel } from '../../styles/listStyles';
 import type { ListStyle as ListStyleDef } from '../../styles/listStyles';
 import type { StyleSheet } from '../../styles/styleSheet';
 import { CSS_STYLE } from '../../styles/outlineNumbering';
-import { restartLevel } from '../../utils/docxLevel';
+import { levelCentred, restartLevel } from '../../utils/docxLevel';
 import { SHEET_CHANGED, touchesList } from './listMarker';
 
 // A label text as a CSS string value.
@@ -112,6 +112,7 @@ export function listStyleAttrs(doc: ProseMirrorNode, sheet: StyleSheet): { pos: 
         }
       }
       if (!node.attrs.markerAlign && eff.markerAlign) attrs['data-marker-align'] = eff.markerAlign;
+      else if (!eff.markerAlign && levelCentred(eff.docx)) attrs['data-marker-align'] = 'center';
       if (typeof node.attrs.hanging !== 'number' && eff.hanging != null) css.push(`--list-hang: ${eff.hanging}cm`);
       if (!node.attrs.markerSuffix && eff.markerSuffix) attrs['data-marker-suffix'] = eff.markerSuffix;
       if (!node.attrs.docxLevel && eff.docx) attrs['data-docx-level'] = eff.docx;

@@ -14,7 +14,7 @@ import { charStyleProps, listMarkerFormat } from '../../src/lib/editor/extension
 import { builtinStyleSheet } from '../../src/lib/styles/styleSheet';
 import { Editor, getSchema } from '@tiptap/core';
 import { extensions } from '../../src/lib/editor/extensions';
-import { listNumberAt } from '../../src/lib/editor/extensions/listStyle';
+import { listNumberAt, listStyleAttrs } from '../../src/lib/editor/extensions/listStyle';
 import { rtfDocument } from '../../src/lib/export/rtf';
 import { headingNumbers } from '../../src/lib/editor/extensions/outline';
 import { outlineCss } from '../../src/lib/styles/outlineNumbering';
@@ -659,6 +659,8 @@ describe('what a DOCX numbering level says and no list shows', () => {
   });
 
   it.each(['a list', 'a named list style'])('keeps a centred label of %s through ODT, until it is set right', async (name) => {
+    const first = importDocx(cases[name]) as N, page = getSchema(extensions).nodeFromJSON(first.content);
+    expect(listStyleAttrs(page, first.styles).map(({ attrs }) => attrs['data-marker-align'])).toContain('center');
     const r = importDocx(cases[name]) as N;
     for (let i = 0, from = r; i < 2; i++) {
       const odt = await (buildOdt as N)(from.content, ...Array(5).fill(undefined), from.styles);
