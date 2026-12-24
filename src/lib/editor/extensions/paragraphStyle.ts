@@ -307,6 +307,20 @@ function flowPlugin(types: Set<string>, sheet: () => StyleSheet): Plugin<Decorat
   });
 }
 
+type Box = Record<string, unknown>;
+const RULES = ['borderTop', 'borderRight', 'borderBottom', 'borderLeft'];
+const BOX_KEYS = [...RULES, 'backgroundColor', 'borderJoin', 'spaceBefore', 'spaceAfter'];
+const drawn = (v: unknown) => !!v && v !== 'none' && v !== 'transparent';
+// Whether a block's look would reach into its space above, were that padding: shading or a
+// rule other than the one below (editor.css .pm-box-space).
+const drawsBox = (box: object) => ['backgroundColor', 'borderTop', 'borderRight', 'borderLeft'].some((k) => drawn((box as Box)[k]));
+
+function lastTextblock(node: PMNode): PMNode | null {
+  let at: PMNode | null = node;
+  while (at && !at.isTextblock) at = at.lastChild;
+  return at;
+}
+
 // Siblings in one parent only: the doc, a columns section, a cell or a frame. A list item's
 // paragraphs carry no style name, so the importers resolve the rule there into the spacing.
 function contextualDecorations(doc: PMNode, types: Set<string>, sheet: StyleSheet): DecorationSet {
@@ -316,19 +330,28 @@ function contextualDecorations(doc: PMNode, types: Set<string>, sheet: StyleShee
     if (on === undefined) byStyle.set(name, (on = resolveStyle(sheet, name).para.contextualSpacing === true));
     return on;
   };
-  let any = Object.keys(sheet.paragraph).some(styled);
+  let any = Object.keys(sheet.paragraph).some((name) => styled(name) || drawsBox(resolveStyle(sheet, name).para));
   if (!any) doc.descendants((n) => {
-    if (types.has(n.type.name) && n.attrs.contextualSpacing === true) any = true;
+    if (types.has(n.type.name) && (n.attrs.contextualSpacing === true || drawsBox(n.attrs))) any = true;
     return !any && !n.isTextblock;
   });
   if (!any) return DecorationSet.empty;
   const decos: Decoration[] = [];
+  const looks = new Map<string, Box>();
+  const look = (node: PMNode, name: string): Box => {
+    let style = looks.get(name);
+    if (!style) looks.set(name, (style = resolveStyle(sheet, name).para as Box));
+    return Object.fromEntries(BOX_KEYS.map((k) => [k, node.attrs[k] ?? style[k]]));
+  };
   const walk = (parent: PMNode, start: number) => {
     let prev: { node: PMNode; style: string } | null = null;
+    let below = 0; // the space the block above leaves, in pt
     parent.forEach((node, offset) => {
       const pos = start + offset;
       if (!types.has(node.type.name)) {
         prev = null;
+        const last = /List$/.test(node.type.name) ? lastTextblock(node) : null;
+        below = last ? Number(look(last, blockStyleName(last)).spaceAfter) || 0 : 0;
         if (!node.isTextblock && !node.isLeaf && node.type.name !== 'listItem') walk(node, pos + 1);
         return;
       }
@@ -337,8 +360,18 @@ function contextualDecorations(doc: PMNode, types: Set<string>, sheet: StyleShee
       if (prev && prev.style === style) {
         if (on(node, style)) decos.push(Decoration.node(pos, pos + node.nodeSize, { class: 'pm-ctx-before' }));
         const before = pos - prev.node.nodeSize;
-        if (on(prev.node, style)) decos.push(Decoration.node(before, pos, { class: 'pm-ctx-after' }));
+        if (on(prev.node, style)) {
+          decos.push(Decoration.node(before, pos, { class: 'pm-ctx-after' }));
+          below = 0;
+        }
       }
+      const box = look(node, style);
+      // Blocks of one ruled style in a row are one box, the space between inside it (styleSheet.ts).
+      const joined = prev?.style === style && box.borderJoin !== false && RULES.some((k) => drawn(looks.get(style)![k]));
+      if (Number(box.spaceBefore) > 0 && drawsBox(box) && !joined) {
+        decos.push(Decoration.node(pos, pos + node.nodeSize, { class: 'pm-box-space', style: `--after-above: ${below}pt` }));
+      }
+      below = Number(box.spaceAfter) || 0;
       prev = { node, style };
     });
   };

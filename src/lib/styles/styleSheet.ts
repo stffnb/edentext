@@ -783,9 +783,15 @@ export function styleCss(sheet: StyleSheet): string {
     // Blocks of one ruled style in a row are one box (editor.css data-pjoin-*): the rule
     // and its gap are drawn above the first and below the last only.
     const p = resolved.para;
+    if ([p.borderLeft, p.borderRight].some((b) => b && b !== 'none')) {
+      rules.push(`.paper[data-rules-outside] .tiptap .tableWrapper:has(:is(td, th) ${attr}) {\n  overflow: visible;\n}`);
+    }
     if (p.borderJoin !== false && [p.borderTop, p.borderRight, p.borderBottom, p.borderLeft].some((b) => b && b !== 'none')) {
       rules.push(`.paper .tiptap ${attr}:has(+ ${attr}) {\n  border-bottom-style: none;\n  padding-bottom: 0;\n}`,
-        `.paper .tiptap ${attr} + ${attr} {\n  border-top-style: none;\n  padding-top: 0;\n}`);
+        `.paper .tiptap ${attr} + ${attr} {\n  border-top-style: none;\n  padding-top: 0;\n}`,
+        // The space between stays inside the box where it is padding (editor.css data-pjoin-prev).
+        `.paper:not([data-spacing-model='max']) .tiptap ${attr} + ${attr}:not(.columns-node *) {\n  padding-top: var(--space-before);\n}`,
+        `.paper:not([data-spacing-model='max']) .tiptap ${attr}:has(+ ${attr}):not(.columns-node *) {\n  margin-bottom: 0 !important;\n  padding-bottom: var(--space-after, 0px);\n}`);
     }
 
     // A list marker inherits the item's own font, never its paragraph's, so the item

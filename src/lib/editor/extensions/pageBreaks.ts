@@ -1958,6 +1958,15 @@ export const PageBreaks = Extension.create({
           return lines;
         }
 
+        // A block that draws its box below its space above (editor.css .pm-box-space) is
+        // measured from the top of that space, as one whose space is padding; `lines` counts
+        // it where the last pass took it off at a page top too.
+        function boxSpace(el: HTMLElement, lines = false): number {
+          if (!el.classList.contains('pm-box-space') || spaceAboveIsMargin()) return 0;
+          const cs = getComputedStyle(el);
+          return parseFloat(cs.marginTop) > 0.5 || (lines && !el.closest('td, th')) ? parseFloat(cs.getPropertyValue('--space-before')) || 0 : 0;
+        }
+
         // What a keep-with-next block has to fit below itself, in unscaled doc px: as many
         // lines of the successor as widow-orphan control would keep together anyway, from
         // its first line; `box` when that is the whole block, from its box top (an empty one).
@@ -1994,6 +2003,7 @@ export const PageBreaks = Extension.create({
           const lines = getLineRects(el);
           if (lines.length === 0) return null;
           const elRect = el.getBoundingClientRect();
+          const above = boxSpace(el, true);
 
           // Pre-existing spacers inside this leaf distort the viewport y of lines below
           // them. Build a map: viewport y → natural offset within the leaf (unscaled, no
@@ -2014,7 +2024,7 @@ export const PageBreaks = Extension.create({
             for (const sp of intraSpacers) {
               if (sp.viewportTop < viewportY) dropped += sp.height;
             }
-            return (viewportY - elRect.top) / scale - dropped;
+            return (viewportY - elRect.top) / scale - dropped + above;
           }
 
           // A spacing above single half-leads each line's glyphs down by the block's lift
@@ -2027,7 +2037,7 @@ export const PageBreaks = Extension.create({
           // which sit a hair above the layout line-box, missing sub-pixel overflows. Use
           // the next line's box top (and offsetHeight for the last line) as the boundary.
           const intraSpacerTotal = intraSpacers.reduce((s, sp) => s + sp.height, 0);
-          const leafNaturalHeight = subPixel(el.offsetHeight, elRect.height / scale) - intraSpacerTotal;
+          const leafNaturalHeight = subPixel(el.offsetHeight, elRect.height / scale) - intraSpacerTotal + above;
           function lineBoxBottomNatural(i: number): number {
             if (i + 1 < lines.length) return toNatural(lines[i + 1].top) - (lines[i + 1].atom ? 0 : lift);
             return leafNaturalHeight;
@@ -2194,7 +2204,7 @@ export const PageBreaks = Extension.create({
               .filter((ref) => !skip?.size || ![...skip].some((cell) => cell.contains(ref)));
             if (!refs.length) return [];
             const spacers = Array.from(el.querySelectorAll<HTMLElement>('[data-page-break-spacer]'));
-            const base = topWithin(el);
+            const base = topWithin(el) - boxSpace(el, true);
             return refs.map((ref) => {
               let above = 0;
               for (const sp of spacers) {
@@ -2589,7 +2599,7 @@ export const PageBreaks = Extension.create({
                 const spaceAbove = !band ? ownSpace
                   : Math.max(0, ownSpace - (marginModel ? leaves[leaves.length - 1]?.spaceAfter ?? 0 : 0) - bandBelow);
                 const dropped = spaceAbove > 0.5 && !inTableCell
-                  && parseFloat(cs.paddingTop) < 0.5 && parseFloat(cs.marginTop) < 0.5
+                  && (child.dataset.pageTop != null || (parseFloat(cs.paddingTop) < 0.5 && parseFloat(cs.marginTop) < 0.5))
                   ? spaceAbove : 0;
                 // A dropped margin moved the box itself up, by what the space below the block
                 // before did not already cover; a dropped padding only made the box shorter.
@@ -2600,11 +2610,12 @@ export const PageBreaks = Extension.create({
                 const lift = cs.position === 'relative' ? -parseFloat(cs.top) || 0 : 0;
                 const hang = lift > 0 && !isAtomic && !inTableCell && floatBottom <= child.offsetHeight
                   && parseFloat(cs.paddingBottom) < 0.5 && parseFloat(cs.borderBottomWidth) < 0.5 ? atomHang(child, lift) : 0;
+                const boxAbove = boxSpace(child);
                 leaves.push({
                   el: child,
                   kind: isAtomic ? 'atomic' : 'splittable',
-                  naturalTop: naturalTopOf(child, cs) + droppedAbove - rise,
-                  naturalHeight: Math.max(boxHeight(child), floatBottom) - intraSpacerHeight + rise + (padded ? dropped : 0),
+                  naturalTop: naturalTopOf(child, cs) + droppedAbove - rise - boxAbove,
+                  naturalHeight: Math.max(boxHeight(child), floatBottom) - intraSpacerHeight + rise + boxAbove + (padded ? dropped : 0),
                   spaceAfter: inTableCell ? 0 : parseFloat(cs.marginBottom) || 0,
                   spaceAbove,
                   lifted: !!band,
@@ -2973,7 +2984,7 @@ export const PageBreaks = Extension.create({
                 const node = from !== null ? editorView.state.doc.nodeAt(from) : null;
                 if (from !== null && node) sectionTops.push({ from, to: from + node.nodeSize, px: Math.round(sectionTop) });
               }
-              const kept = keeps && !leaf.inTableCell && !leaf.lifted ? Math.max(0,
+              const kept = marginModel && keeps && !leaf.inTableCell && !leaf.lifted ? Math.max(0,
                 (parseFloat(getComputedStyle(blockEl).marginTop) || 0) - (leaves[i - 1]?.spaceAfter ?? 0)) : 0;
               // A section's first page uses its "first" reaches, every other page its
               // "rest" ones — page 1 is section 1's first page.
@@ -3804,7 +3815,7 @@ export const PageBreaks = Extension.create({
             for (const c of topCells) decoArray.push(blockDeco(c.from, c.to, { class: 'pb-cell-top' }));
             for (const v of vShifts) decoArray.push(blockDeco(v.from, v.to, { class: 'pb-valign', style: `--pb-valign:${v.dy}px` }));
             for (const b of pageTopBlocks) {
-              decoArray.push(blockDeco(b.from, b.to, { style: 'padding-top:0;margin-top:0;--frame-lift:0px' }));
+              decoArray.push(blockDeco(b.from, b.to, { 'data-page-top': '', style: 'padding-top:var(--pad-top,0px);margin-top:0;--frame-lift:0px' }));
             }
             // A span a break falls inside spans its spacer row too; `data-rowspan` keeps the model's.
             for (const [pos, n] of spacersInSpans(doc, placements.filter((p) => p.row && p.docPos !== null).map((p) => p.docPos!))) {

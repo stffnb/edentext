@@ -136,7 +136,10 @@ export const ParagraphBox = Extension.create({
               if (ruled('borderLeft')) css.push(`--pad-left: ${padOn(pad, 'borderLeft')}pt`);
               if (ruled('borderRight')) css.push(`--pad-right: ${padOn(pad, 'borderRight')}pt`);
               for (const side of ['borderTop', 'borderBottom'] as const) {
-                if (ruled(side)) css.push(`padding-${side.slice(6).toLowerCase()}: ${rulePad(padOn(pad, side), attributes[side] as string)}`);
+                if (!ruled(side)) continue;
+                const gap = rulePad(padOn(pad, side), attributes[side] as string);
+                css.push(`padding-${side.slice(6).toLowerCase()}: ${gap}`);
+                if (side === 'borderTop') css.push(`--pad-top: ${gap}`);
               }
               return { 'data-pborder-pad': String(pad), style: css.join('; ') };
             },

@@ -1411,13 +1411,28 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
   padding-top: var(--pad-top, 0px);
   margin-top: var(--space-before);
 }
+/* Shading and rules start below the space above, so a block that draws them takes it as a
+   margin; the margin holds the space below the block above too, as the two add up. */
+.paper:not([data-spacing-model='max']) .tiptap .pm-box-space:not([data-pjoin-prev], .columns-node *, :is(td, th) > :first-child) {
+  padding-top: var(--pad-top, 0px);
+  margin-top: calc(var(--space-before) + var(--after-above, 0pt));
+}
+.paper .tiptap [data-page-break-spacer] + .pm-box-space { --after-above: 0pt !important; }
+/* Within one joined box the space between stays inside, so its side rules run through. */
+.paper:not([data-spacing-model='max']) .tiptap [data-pjoin-next]:not(.columns-node *) {
+  margin-bottom: 0 !important;
+  padding-bottom: var(--space-after, 0px) !important;
+}
+.paper:not([data-spacing-model='max']) .tiptap [data-pjoin-prev]:not(.columns-node *) {
+  padding-top: var(--space-before) !important;
+}
 /* A band leading its block rises by the block's space above (pageBreaks.ts, liftBand), so
    the text starts below the larger of the two. As padding that is this property; not
    where there is none: a cell's or box's first block, columns, a joined border, a page top. */
 .paper .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10) {
   --frame-lift: 0px;
 }
-.paper:not([data-spacing-model='max']) .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10):not([data-pjoin-prev], .columns-node *, :is(td, th, .textbox-content) > :first-child) {
+.paper:not([data-spacing-model='max']) .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10):not([data-pjoin-prev], .pm-box-space, .columns-node *, :is(td, th, .textbox-content) > :first-child) {
   --frame-lift: var(--space-before);
 }
 /* LibreOffice adds no space above the first block of a table cell (measured; its
@@ -1990,10 +2005,12 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
   /* The table's space above adds to the block above it, as a paragraph's does. */
   padding-top: var(--space-before);
 }
-/* A frame the text runs through reaches past its row, as in LibreOffice; flow-root still
+/* A frame the text runs through reaches past its row, as in LibreOffice, and so does a
+   paragraph's side rule wider than the cell's margin; flow-root still
    keeps the wrapper off a float beside it. In a columns section a scroll container would
    be one unbreakable box, so the table could not run on into the next column. */
 .paper .tiptap .tableWrapper:has(td [data-wrap='through'], th [data-wrap='through']),
+.paper[data-rules-outside] .tiptap .tableWrapper:has(:is(td, th) :is([data-pborder-left], [data-pborder-right])),
 .paper .tiptap .columns-node > .tableWrapper {
   overflow: visible;
   display: flow-root;
