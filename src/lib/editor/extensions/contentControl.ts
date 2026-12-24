@@ -42,6 +42,8 @@ export interface ContentControlAttrs {
   /** The legacy field's settings the control has no slot for: `help`, a text field's
    *  `maxLength`, `type` and `format`, a box's `default` and `size`, a list's `default`. */
   legacyProps: Record<string, string>;
+  /** The DOCX properties beyond these, as one entry of utils/docxSdt.ts. */
+  docxSdt: string;
 }
 
 export const OPEN_FORM_CONTROL_DIALOG_EVENT = 'odf-form-control-dialog';
@@ -109,7 +111,7 @@ function dataOf(el: HTMLElement): Record<string, unknown> {
 const DEFAULTS: ContentControlAttrs = {
   kind: 'text', alias: '', tag: '', placeholder: '', text: '', checked: false,
   checkedChar: CHECKED_CHAR, uncheckedChar: UNCHECKED_CHAR, items: [], date: '', dateFormat: '', dateLang: '',
-  legacy: false, legacyProps: {},
+  legacy: false, legacyProps: {}, docxSdt: '',
 };
 
 export const ContentControl = Node.create({

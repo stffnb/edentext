@@ -7,7 +7,7 @@
   import { cubicOut } from 'svelte/easing';
   import type { Content, Editor } from '@tiptap/core';
   import { EditorState, Selection, type Transaction } from '@tiptap/pm/state';
-  import { StateStep, watchState, noteState, rebaseStates } from './lib/editor/extensions/stateHistory';
+  import { StateStep, watchState, noteState, rebaseStates, shareZoneValues, takeStateSteps, flushPending } from './lib/editor/extensions/stateHistory';
   import EditorComponent from './lib/components/Editor.svelte';
   import Toolbar from './lib/components/Toolbar.svelte';
   import ToolbarExpanded from './lib/components/ToolbarExpanded.svelte';
@@ -482,6 +482,7 @@
     documentLanguageTag = (to.tag as string | null) ?? null;
   });
   for (const w of [layoutWatch, styleWatch, noteWatch, languageWatch]) $effect(() => noteState(w));
+  shareZoneValues(() => [hfSetOfState(), ...extraHfSections].flatMap((set, i) => HF_ZONE_KEYS.map((key): [string, unknown] => [`hf:${i}:${key}`, set[key] ?? null])));
 
   // The scoped page setup (margins, zone distances, first-page and odd/even zones): what
   // the section in question shows, and a change going to it alone or to every section.
@@ -550,23 +551,28 @@
   // so it closes first; a first-page or even-page zone switches its variant on.
   const aiHost: AiHost = {
     setZone(zone, variant, doc, section = 1) {
-      const holder = zoneHolder(`hf:${section - 1}:${zone}${variant === 'first' ? 'First' : variant === 'even' ? 'Even' : ''}`);
+      const key = `${zone}${variant === 'first' ? 'First' : variant === 'even' ? 'Even' : ''}` as const;
+      const id = `hf:${section - 1}:${key}`, holder = zoneHolder(id);
       if (holder) throw new Error(`${holder.name} is editing this ${zone} in the shared session; try again once they are done`);
       hfActive = null;
+      flushPending();
+      const from = JSON.parse(JSON.stringify([hfSetOfState(), ...extraHfSections][section - 1]?.[key] ?? null));
+      // As a step it can be undone and reaches a session; the section it needs comes first.
+      const land = () => editor?.view.dispatch([...takeStateSteps(), new StateStep(id, from, doc)].reduce((tr, step) => tr.step(step), editor.state.tr));
       if (section > 1) {
         // A gap is filled with sets linked to the one before; the section set here gets
         // zones of its own, as unlinking does.
         const out = withSection(extraHfSections, section - 1).slice();
-        const key = `${zone}${variant === 'first' ? 'First' : variant === 'even' ? 'Even' : ''}` as const;
         out[section - 2] = { ...out[section - 2], [key]: doc, [`${zone}Linked`]: false,
           ...(variant === 'first' ? { differentFirstPage: true } : variant === 'even' ? { differentOddEven: true } : {}) };
         extraHfSections = out;
-        return;
+        return land();
       }
       if (variant === 'first') { layout.differentFirstPage = true; if (zone === 'header') headerFirstDoc = doc; else footerFirstDoc = doc; }
       else if (variant === 'even') { layout.differentOddEven = true; if (zone === 'header') headerEvenDoc = doc; else footerEvenDoc = doc; }
       else if (zone === 'header') headerDoc = doc;
       else footerDoc = doc;
+      land();
     },
     setPage({ format, orientation, margins, start, numberFormat, lineNumbers, hyphenation, foldMarks: fold, decor, properties, rtl, section, startsOn }) {
       // One section's page, as the page setup fields set it with their scope on that section.

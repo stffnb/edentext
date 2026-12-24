@@ -9,15 +9,20 @@ import en from '../i18n/locales/en';
 import { readDocxSect } from '../storage/docxSection';
 import { DOCX_CARRIED_ATTRS, DOCX_CARRIED_SETTINGS, DOCX_COMPAT_MODELLED, WORD_COMPAT_URI, carriedFontsXml, carriedSettingsXml, compatModeEntry, orderedCompat } from '../storage/docxCompat';
 import { DocxStyles, fixedLabel, parseRunProps, mergeRunProps, runFill, readNumPr, readSpacing, readTabStops, applyTabs, toggle as onOff, wordFmtChar, wVal, W, R, WP, A, B, WPS, WPG, MC, VML, O, W10, PKG_REL, IMPORT_NS, type RunProps, type ParaSpacing } from './docxStyles';
+import { cellBorderSide, cellMarginsCm, cellOwnMargins, cellVAlign, condAreasFor, condFill, docxBorderAttr, docxBorderLine, docxLookFlags, hexColor, shadingFill, vMergeRows, type CellSide, type CondArea, type GridBox } from './docxTableAreas';
 import { ASIAN_SCRIPT_RE, COMPLEX_SCRIPT_RE, dominantScript } from '../utils/script';
 import { AUTO_COLOR } from '../utils/color';
 import { W14 } from '../utils/w14Effects';
 import { runRawBeyond, withThemeFonts } from '../utils/docxRunRaw';
 import { carriedTheme, linksColor, mergeThemeNotes, noteThemeLinks, pageThemeEntry, pickThemeNote, THEME_NOTE, themeLinkOf, themeNoteOf, themeOfEntries, type DocxTheme } from '../utils/docxTheme';
+import { carriedTableStyles } from '../utils/docxTableStyles';
 import { lengthToPt, WATERMARK_NAME } from './styleResolver';
 import { normalizeColor, countSubListsOn, labelledItems } from '../export/odt';
 import { HEADING_STYLE_OVERRIDES, MAX_HEADING_LEVEL } from '../styles/headings';
 import { PLACEHOLDER_SDT_TAG, collapsesInCell } from '../export/docx';
+import { carriedXml } from '../utils/docxCarry';
+import { docsWithin, formatSdt, formValue, plainForm, readSdtPr, sdtSigns, signOf } from '../utils/docxSdt';
+import { controlPartEntries } from '../utils/docxControlParts';
 import { ownControlAttrs } from '../editor/extensions/contentControl';
 import { isAllowedUri } from '@tiptap/extension-link';
 import { FOLD_MARK_NAME } from '../storage/foldMarks';
@@ -332,6 +337,69 @@ function markBidiRuns(wrapper: Element): void {
     rPr.appendChild(mark);
   }
 }
+// The w:sdtPr of the opened file's content controls; an element one held names it by its
+// place here ('#2', a nested one's after the outer's), until carryControls settles them.
+let docSdts: (Element | null)[] = [];
+// Those of form controls, which stand alone: their key need not tell equal ones apart.
+let docForms = new Set<number>();
+const sdtRef = (el: Element): string => el.getAttributeNS(IMPORT_NS, 'sdt') ?? '';
+
+// A content control is unwrapped where it stands, in reading order, and named on what it
+// held. A form control in a line and a table of contents stay: they are nodes of their own.
+function unwrapControls(doc: Document): void {
+  for (const sdt of list(doc.getElementsByTagNameNS(W, 'sdt'))) {
+    const parent = sdt.parentNode as Element | null;
+    const content = fc(sdt, 'sdtContent');
+    if (!parent) continue;
+    const inline = parent.localName === 'p' || !!content && Array.from(content.children).some((c) => ['r', 'hyperlink', 'ins', 'del', 'fldSimple', 'smartTag'].includes(c.localName));
+    if (inline && (sdtIsPlaceholder(sdt) || sdtControl(sdt))) continue;
+    const ref = `${sdtRef(sdt)} #${docSdts.push(fc(sdt, 'sdtPr')) - 1}`.trim();
+    if (!inline && !zoneOrCell(sdt) && sdtIsToc(sdt)) { sdt.setAttributeNS(IMPORT_NS, 'sdt', ref); continue; }
+    const kids = Array.from(content?.children ?? []);
+    const runs = inline ? kids.flatMap((k) => list(k.getElementsByTagNameNS(W, 'r'))).filter((run) => !boxWithin(run, content!)) : [];
+    for (const el of [...kids, ...runs]) el.setAttributeNS(IMPORT_NS, 'sdt', ref);
+    for (const k of kids) parent.insertBefore(k, sdt);
+    parent.removeChild(sdt);
+  }
+}
+// Where no index can stand: its rows are paragraphs there.
+function zoneOrCell(el: Element): boolean {
+  for (let up = el.parentElement; up; up = up.parentElement) if (up.localName === 'body') return false; else if (!['sdt', 'sdtContent', 'customXml'].includes(up.localName)) return true;
+  return true;
+}
+function boxWithin(el: Element, top: Element): boolean {
+  for (let up = el.parentElement; up && up !== top; up = up.parentElement) if (up.localName === 'txbxContent') return true;
+  return false;
+}
+
+// Settles what the nodes name their controls by (docxSdt.ts), and collects the data parts and
+// placeholder texts those controls refer to (docxControlParts.ts), as entries to carry.
+function carryControls(roots: unknown, files: Record<string, Uint8Array>, ctx: Ctx): string[] {
+  if (!docSdts.length) return [];
+  const prs = docSdts.map((el) => readSdtPr(el).map((c) => c.name !== 'rPr' ? c
+    : { ...c, kids: c.kids.map((k) => (k.name === 'rStyle' ? { ...k, attrs: { val: ctx.charStyleNames.get(k.attrs.val) ?? k.attrs.val } } : k)) }));
+  const entries = prs.map((pr, i) => { const xml = carriedXml(pr); return { k: docForms.has(i) ? signOf(xml) : `${i}-${signOf(xml)}`, pr: xml, was: '' }; });
+  const used = new Set<number>();
+  const read = (v: unknown) => (String(v).match(/\d+/g) ?? []).map((n) => { used.add(Number(n)); return entries[Number(n)]; });
+  const done = new Set<object>();
+  for (const doc of docsWithin(roots)) {
+    const signs = sdtSigns(doc as Parameters<typeof sdtSigns>[0], read);
+    const settle = (at: Record<string, unknown> | undefined, own?: string) => {
+      if (at?.docxSdt && !done.has(at)) { done.add(at); at.docxSdt = formatSdt(read(at.docxSdt).map((e) => ({ ...e, was: own ?? signs.get(e.k) ?? '' }))); }
+    };
+    const walk = (n: Node) => {
+      const form = n.type === 'contentControl' ? n.attrs : undefined;
+      const at = /^#(\d+)$/.exec(String(form?.docxSdt ?? ''));
+      if (form && at && plainForm(prs[Number(at[1])])) delete form.docxSdt;
+      settle(form ?? n.attrs, form && signOf(formValue(form)));
+      for (const m of n.marks ?? []) if (m.type === 'docxSdt') settle(m.attrs);
+      n.content?.forEach(walk);
+    };
+    walk(doc as Node);
+  }
+  return controlPartEntries([...used].map((i) => prs[i]), files);
+}
+
 // The opened file's theme, for the parts read after it.
 let docTheme: DocxTheme | null = null;
 
@@ -362,15 +430,7 @@ function parseXml(xml: string): Document {
       parent.removeChild(el);
     }
   }
-  // A content control around a row or a cell holds nothing a table walk reads but the
-  // w:tr / w:tc itself, so it is unwrapped where it stands.
-  for (const sdt of list(doc.getElementsByTagNameNS(W, 'sdt'))) {
-    const parent = sdt.parentNode as Element | null;
-    if (parent?.namespaceURI !== W || (parent.localName !== 'tbl' && parent.localName !== 'tr')) continue;
-    const content = fc(sdt, 'sdtContent');
-    if (content) while (content.firstChild) parent.insertBefore(content.firstChild, sdt);
-    parent.removeChild(sdt);
-  }
+  unwrapControls(doc);
   // A range marker beside a table's rows or cells moves into the cell paragraph next to it,
   // where the paragraph walk reads it: the walk over rows and cells passes it by.
   const moved = new Set<Element>();
@@ -394,12 +454,6 @@ function parseXml(xml: string): Document {
 }
 const RANGE_MARKERS = new Set(['bookmarkStart', 'bookmarkEnd', 'commentRangeStart', 'commentRangeEnd']);
 
-// '#RRGGBB' from a Word color (6-hex without #, or named). null for auto/empty.
-function hexColor(v: string | null | undefined): string | undefined {
-  if (!v || v === 'auto') return undefined;
-  return /^[0-9a-fA-F]{6}$/.test(v) ? normalizeColor(`#${v}`) : normalizeColor(v);
-}
-
 // ---- entry ------------------------------------------------------------------
 export function importDocx(bytes: Uint8Array, convertedImages: ConvertedImages = new Map()): OdtImportResult {
   let files: Record<string, Uint8Array>;
@@ -412,6 +466,8 @@ export function importDocx(bytes: Uint8Array, convertedImages: ConvertedImages =
   if (!docBytes) throw new Error(en.importError.docxMissing);
 
   docTheme = null;
+  docSdts = [];
+  docForms = new Set();
   const themeDoc = files['word/theme/theme1.xml'] ? parseXml(strFromU8(files['word/theme/theme1.xml'])) : null;
   const ownTheme = carriedTheme(themeDoc);
   const theming = themeOfEntries([...(ownTheme ? [ownTheme] : []), ...docCompatSwitches(files, 15)]);
@@ -594,7 +650,8 @@ export function importDocx(bytes: Uint8Array, convertedImages: ConvertedImages =
     justifyShrink: ctx.compatMode >= 15,
     justifyBeforeBreak: !docSetting(files, 'doNotExpandShiftReturn'),
     // A page border holds its own w:bordersDoNotSurround*; without one they are only carried.
-    docxCompat: [...docCompatSwitches(files, ctx.compatMode).filter((e) => !(ownLooks.some((l) => l.border) && e.startsWith('bordersDoNotSurround'))), ...docFontEntries(files), ...(ownTheme ? [ownTheme] : []), ...(pageTheme ? [pageTheme] : [])],
+    docxCompat: [...docCompatSwitches(files, ctx.compatMode).filter((e) => !(ownLooks.some((l) => l.border) && e.startsWith('bordersDoNotSurround'))), ...docFontEntries(files), ...(ownTheme ? [ownTheme] : []), ...(pageTheme ? [pageTheme] : []),
+      ...carriedTableStyles(stylesDoc?.documentElement, (name) => !!builtinTableStyles()[name])],
     docxProtection: protection,
     header: first.header,
     footer: first.footer,
@@ -616,6 +673,8 @@ export function importDocx(bytes: Uint8Array, convertedImages: ConvertedImages =
   };
   rankRowLevels(result.content as Node);
   throughAtIndent(result.content as Node);
+  const parts = carryControls([result.content, result.hfSections, ...HF_ZONE_KEYS.map((k) => result[k])], files, ctx);
+  if (parts.length) result.docxCompat = [...result.docxCompat ?? [], ...parts];
   symbolFontsToMarks([result.content, result.hfSections, ...HF_ZONE_KEYS.map((k) => result[k])]);
   pruneImportedMarkers(result as unknown as Parameters<typeof pruneImportedMarkers>[0]);
   return result;
@@ -857,10 +916,22 @@ function splitRunsAt(p: Element, at: number, head: boolean): Element {
 // a TOC field instruction inside its content.
 function sdtIsToc(sdt: Element): boolean {
   const gallery = fc(sdt, 'sdtPr')?.getElementsByTagNameNS(W, 'docPartGallery')[0];
-  if (gallery && /table of contents/i.test(gallery.getAttributeNS(W, 'val') ?? '')) return true;
+  const named = !!gallery && /table of contents/i.test(gallery.getAttributeNS(W, 'val') ?? '');
   const content = fc(sdt, 'sdtContent');
-  if (!content) return false;
-  return Array.from(content.getElementsByTagNameNS(W, 'instrText')).some(i => /\bTOC\b/.test(i.textContent ?? ''));
+  if (!content || !Array.from(content.getElementsByTagNameNS(W, 'instrText')).some(i => /\bTOC\b/.test(i.textContent ?? ''))) return named;
+  // A control with more in it than the field and its heading is no table of contents.
+  let depth = 0, begun = false, beside = 0;
+  for (const p of Array.from(content.children)) {
+    if (p.localName !== 'p') return false;
+    const inside = depth > 0;
+    for (const c of Array.from(p.getElementsByTagNameNS(W, 'fldChar'))) {
+      const type = c.getAttributeNS(W, 'fldCharType');
+      depth += type === 'begin' ? 1 : type === 'end' ? -1 : 0;
+      begun ||= type === 'begin';
+    }
+    if (!inside && !depth && (p.textContent ?? '').trim() && !p.getElementsByTagNameNS(W, 'fldChar').length && (begun || ++beside > 1)) return false;
+  }
+  return true;
 }
 
 // The heading Word caches above a TOC's entries ("Inhalt", "Sommaire", …): the control's
@@ -1169,7 +1240,7 @@ function convertBlocks(children: Element[], ctx: Ctx, kind: BlockKind, boldByDef
         trackRanges(el, ctx);
         continue;
       }
-      const { emit, closedAt } = scanTocField(el, tocState);
+      const { emit, closedAt } = kind === 'body' ? scanTocField(el, tocState) : { emit: false, closedAt: -1 };
       // The paragraph the field ends in goes on as body text after the end.
       const tail = closedAt >= 0 ? splitRunsAt(el, closedAt, false) : null;
       const tailKept = !!tail && ['t', 'drawing', 'pict', 'object'].some((n) =>
@@ -1189,7 +1260,8 @@ function convertBlocks(children: Element[], ctx: Ctx, kind: BlockKind, boldByDef
           ...(index === 'alphabetical' ? indexColumns(instr) : {}),
           ...(levels == null ? {} : { maxLevel: levels }),
           ...(levelStyles ? { levelStyles } : {}),
-          ...(index === 'bibliography' ? { citationStyle: ctx.citationStyle } : {}) } };
+          ...(index === 'bibliography' ? { citationStyle: ctx.citationStyle } : {}),
+          ...(sdtRef(el) ? { docxSdt: sdtRef(el) } : {}) } };
         field.into = { entries: node.attrs!.entries as TocEntry[], kind: index, pages: pageNumbers.pageNumbers !== false && index !== 'bibliography', node };
         out.push(node);
       }
@@ -1341,7 +1413,10 @@ function convertBlocks(children: Element[], ctx: Ctx, kind: BlockKind, boldByDef
             ...tocPageNumbers(instr),
             ...tocSwitchAttrs(instr),
             ...(levelStyles ? { levelStyles } : {}),
+            ...(sdtRef(el) ? { docxSdt: sdtRef(el) } : {}),
           } });
+          const own = fc(fc(content && fcAll(content, 'p')[0], 'pPr'), 'pageBreakBefore');
+          if (own && !['0', 'false', 'off'].includes(wVal(own) ?? '')) applyBreakBefore(out[at]);
         }
         trackRanges(el, ctx);
       } else {
@@ -2370,6 +2445,7 @@ function convertParagraph(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault:
   }
   const raw = paragraphRawOf(ppr, ctx, kind, styled ? styleId : null, styleId, attrs);
   if (raw) attrs.docxParaRaw = raw;
+  if (sdtRef(el)) attrs.docxSdt = sdtRef(el);
   const baseRun = ctx.styles.paragraphRun(styleId);
   const name = styleId && kind === 'body' ? ctx.styleNames.get(styleId) : undefined;
   // A block that cannot carry its style's name — one in a cell or a text box — has to
@@ -2801,7 +2877,6 @@ function blockAttrs(ppr: Element | null, kind: BlockKind, headingLevel: number |
 }
 
 // A w:shd's fill colour; none for "auto", which also takes an inherited fill away.
-const shadingFill = (shd: Element | null): string | undefined => hexColor(shd?.getAttributeNS(W, 'fill'));
 
 // Paragraph background + per-side border attrs (paragraphBox.ts) from direct w:pPr.
 // Shading: w:shd/@w:fill; borders: w:pBdr/w:{top,right,bottom,left} (w:sz in eighths of a
@@ -2856,22 +2931,6 @@ const PARA_BORDER_SIDES = [
   ['top', 'borderTop'], ['right', 'borderRight'], ['bottom', 'borderBottom'], ['left', 'borderLeft'],
 ] as const;
 
-// A drawn border side's line and total width. w:sz is one stroke in eighths of a point;
-// LibreOffice draws the multi-line kinds as a double line this wide in all (probed).
-export function docxBorderLine(el: Element): { line: BorderLine; widthPt: number } {
-  const val = el.getAttributeNS(W, 'val') ?? '';
-  const sz = intAttr(el, W, 'sz');
-  const s = sz != null ? sz / 8 : 0.5;
-  const w = (pt: number) => Math.round(pt * 100) / 100;
-  if (val === 'double' || val === 'triple') return { line: 'double', widthPt: w(3 * s) };
-  if (/SmallGap$/.test(val)) return { line: 'double', widthPt: w(s + 1.5) };
-  if (/MediumGap$/.test(val)) return { line: 'double', widthPt: w(2 * s) };
-  if (/LargeGap$/.test(val)) return { line: 'double', widthPt: w(s + 2.25) };
-  if (val === 'dotted') return { line: 'dotted', widthPt: w(s) };
-  if (/dash/i.test(val)) return { line: 'dashed', widthPt: w(s) };
-  return { line: 'solid', widthPt: w(s) };
-}
-
 // One w:pBdr side → the canonical '<W>pt <line> #RRGGBB'. null when it draws nothing:
 // unlike a table cell, a paragraph has no 0.5pt-black default to collapse against.
 function paraBorderAttr(b: Element | null): string | null {
@@ -2921,6 +2980,8 @@ function inlineChildren(el: Element): Element[] {
 // text control whose content is plain runs. Any other kind (rich text, picture, a
 // repeating section, a gallery) is null and read through as ordinary content.
 const SDT_NOT_PLAIN = new Set(['drawing', 'pict', 'object', 'fldChar', 'fldSimple', 'footnoteReference', 'endnoteReference', 'p']);
+// Characters a control's one text cannot hold; a box shows its own in place of them.
+const SDT_NOT_LINE = new Set(['br', 'cr', 'tab', 'sym', 'noBreakHyphen', 'softHyphen']);
 function sdtControl(sdt: Element): Record<string, unknown> | null {
   const pr = fc(sdt, 'sdtPr');
   if (!pr || sdtIsPlaceholder(sdt)) return null;
@@ -2931,7 +2992,7 @@ function sdtControl(sdt: Element): Record<string, unknown> | null {
     : date ? 'date' : fc(pr, 'text') ? 'text' : null;
   if (!kind) return null;
   const content = fc(sdt, 'sdtContent');
-  if (content && Array.from(content.getElementsByTagName('*')).some((e) => SDT_NOT_PLAIN.has(e.localName))) return null;
+  if (content && Array.from(content.getElementsByTagName('*')).some((e) => SDT_NOT_PLAIN.has(e.localName) || (kind !== 'checkbox' && SDT_NOT_LINE.has(e.localName)))) return null;
   // A control recorded as deleted holds its text as w:delText.
   const shown = content ? Array.from(content.getElementsByTagNameNS(W, '*')).filter((t) => t.localName === 't' || t.localName === 'delText')
     .map((t) => t.textContent ?? '').join('') : '';
@@ -3040,7 +3101,7 @@ function noteRefNode(wid: string | null, kind: NoteKind, ctx: Ctx, baseRun: RunP
   };
   const paragraphs = Array.from(note.children)
     .filter((para) => para.namespaceURI === W && para.localName === 'p')
-    .map((para) => ({ content: convertInline(para, noteCtx, baseRun, defaults), styleName: styleOf(para), attrs: noteParagraphAttrs(para, noteCtx) }));
+    .map((para) => ({ content: convertInline(para, noteCtx, baseRun, defaults), styleName: styleOf(para), attrs: { ...noteParagraphAttrs(para, noteCtx), ...(sdtRef(para) ? { docxSdt: sdtRef(para) } : {}) } as Record<string, unknown> }));
   // An empty paragraph closing the note is no text of it; one between two paragraphs is.
   while (paragraphs.length > 1 && !paragraphs[paragraphs.length - 1].content.length) paragraphs.pop();
   if (!paragraphs.length) paragraphs.push({ content: [], styleName: null, attrs: {} });
@@ -3530,6 +3591,10 @@ function convertInline(p: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockD
     const from = out.length;
     const open = openCommentMarks(ctx), ranges = [...ctx.openBookmarks.values()];
     handleInlineIn(el, linkHref);
+    const control = sdtRef(el);
+    if (control) for (const n of out.slice(from)) {
+      if (!n.marks?.some((m) => m.type === 'docxSdt')) n.marks = [...(n.marks ?? []), { type: 'docxSdt', attrs: { docxSdt: control } }];
+    }
     for (const n of out.slice(from)) {
       if (commented.has(n)) continue;
       commented.add(n);
@@ -3562,7 +3627,9 @@ function convertInline(p: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockD
         const content = fc(el, 'sdtContent');
         const control = sdtControl(el);
         if (control) {
-          const node: Node = { type: 'contentControl', attrs: { kind: control.kind, ...ownControlAttrs(control) } };
+          const at = docSdts.push(fc(el, 'sdtPr')) - 1;
+          docForms.add(at);
+          const node: Node = { type: 'contentControl', attrs: { kind: control.kind, ...ownControlAttrs(control), docxSdt: `#${at}` } };
           const first = content ? Array.from(content.getElementsByTagNameNS(W, 'r'))[0] : undefined;
           const m = first ? runMarks(first) : [];
           if (m.length) node.marks = m;
@@ -5482,119 +5549,6 @@ function convertPict(pict: Element, ctx: Ctx): Node | Node[] | null {
 
 // ---- tables -----------------------------------------------------------------
 
-// A w:tcBorders/w:tblBorders side element → border attr value: null = the editor
-// default (0.5pt black), 'none', or '<W>pt <line> #RRGGBB'.
-// undefined when the element is absent (side not declared at this level).
-function docxBorderAttr(el: Element | null): string | null | undefined {
-  if (!el) return undefined;
-  const val = el.getAttributeNS(W, 'val');
-  if (!val || val === 'none' || val === 'nil') return 'none';
-  const { line, widthPt: w } = docxBorderLine(el);
-  const c = (hexColor(el.getAttributeNS(W, 'color')) ?? '#000000').toUpperCase();
-  if (Math.abs(w - 0.5) < 0.11 && c === '#000000' && line === 'solid') return null;
-  return borderValue(w, c, line);
-}
-
-// A conditional table-style area (w:tblStylePr) and the grid box it covers. A band's box
-// is the whole banded region, not the single band: that is what makes its insideH the
-// line *between* two band rows, which is how Word and LibreOffice draw one.
-type GridBox = { row: number; col: number; rowEnd: number; colEnd: number };
-type CondArea = { el: Element; box: GridBox };
-type LookFlags = { firstRow: boolean; lastRow: boolean; firstCol: boolean; lastCol: boolean; hBand: boolean; vBand: boolean };
-
-// w:tblLook: Word 2010+ writes the named attributes, older files only the w:val bitmask.
-// No element at all means no conditional area applies.
-function docxLookFlags(tblPr: Element | null): LookFlags {
-  const el = fc(tblPr, 'tblLook');
-  const bits = parseInt(el?.getAttributeNS(W, 'val') ?? '', 16);
-  const on = (name: string, bit: number) => {
-    const v = el?.getAttributeNS(W, name);
-    if (v != null) return v === '1' || v === 'true';
-    return Number.isFinite(bits) && (bits & bit) !== 0;
-  };
-  if (!el) return { firstRow: false, lastRow: false, firstCol: false, lastCol: false, hBand: false, vBand: false };
-  return {
-    firstRow: on('firstRow', 0x020), lastRow: on('lastRow', 0x040),
-    firstCol: on('firstColumn', 0x080), lastCol: on('lastColumn', 0x100),
-    hBand: !on('noHBand', 0x200), vBand: !on('noVBand', 0x400),
-  };
-}
-
-// The areas covering one cell, lowest precedence first ([MS-OI29500] 17.7.6: column bands
-// over row bands, corners over all). Banding counts from the first body
-// row/column, so the row under a header row is the first band (as in Word and LibreOffice).
-function condAreasFor(
-  conds: Map<string, Element>, flags: LookFlags, band: { row: number; col: number },
-  cell: GridBox, rows: number, cols: number,
-): CondArea[] {
-  const out: CondArea[] = [];
-  const push = (type: string, box: GridBox) => {
-    const el = conds.get(type);
-    if (el) out.push({ el, box });
-  };
-  const r0 = flags.firstRow ? 1 : 0, r1 = flags.lastRow ? rows - 2 : rows - 1;
-  const c0 = flags.firstCol ? 1 : 0, c1 = flags.lastCol ? cols - 2 : cols - 1;
-  if (flags.hBand && cell.row >= r0 && cell.row <= r1) {
-    const even = Math.floor((cell.row - r0) / band.row) % 2 === 0;
-    push(even ? 'band1Horz' : 'band2Horz', { row: r0, rowEnd: r1 + 1, col: 0, colEnd: cols });
-  }
-  if (flags.vBand && cell.col >= c0 && cell.col <= c1) {
-    const even = Math.floor((cell.col - c0) / band.col) % 2 === 0;
-    push(even ? 'band1Vert' : 'band2Vert', { row: 0, rowEnd: rows, col: c0, colEnd: c1 + 1 });
-  }
-  if (flags.lastCol && cell.colEnd === cols) push('lastCol', { row: 0, rowEnd: rows, col: cols - 1, colEnd: cols });
-  if (flags.firstCol && cell.col === 0) push('firstCol', { row: 0, rowEnd: rows, col: 0, colEnd: 1 });
-  if (flags.lastRow && cell.rowEnd === rows) push('lastRow', { row: rows - 1, rowEnd: rows, col: 0, colEnd: cols });
-  if (flags.firstRow && cell.row === 0) push('firstRow', { row: 0, rowEnd: 1, col: 0, colEnd: cols });
-  // A corner counts only where both its row and its column do.
-  const at = (type: string) => push(type, cell);
-  if (flags.lastRow && flags.lastCol && cell.rowEnd === rows && cell.colEnd === cols) at('seCell');
-  if (flags.lastRow && flags.firstCol && cell.rowEnd === rows && cell.col === 0) at('swCell');
-  if (flags.firstRow && flags.lastCol && cell.row === 0 && cell.colEnd === cols) at('neCell');
-  if (flags.firstRow && flags.firstCol && cell.row === 0 && cell.col === 0) at('nwCell');
-  return out;
-}
-
-// How many rows a vertically merged cell covers. Its box has to say so before the covered
-// rows are read, or a merge reaching the table's last row reads as an inside line there —
-// which a style whose band declares insideH nil then drops.
-function vMergeRows(trs: Element[], from: number, col: number): number {
-  let n = 1;
-  for (let ri = from + 1; ri < trs.length; ri++) {
-    let c = 0;
-    let covered = false;
-    for (const tc of fcAll(trs[ri], 'tc')) {
-      if (c >= col) {
-        const el = fc(fc(tc, 'tcPr'), 'vMerge');
-        covered = c === col && !!el && (wVal(el) ?? 'continue') !== 'restart';
-        break;
-      }
-      c += intAttr(fc(fc(tc, 'tcPr'), 'gridSpan'), W, 'val') ?? 1;
-    }
-    if (!covered) break;
-    n++;
-  }
-  return n;
-}
-
-// Which side of an area a cell's edge is: its own outer side where the cell sits on the
-// area's edge, the area's inside line otherwise.
-function areaSide(area: GridBox, cell: GridBox, side: 'top' | 'bottom' | 'left' | 'right'): string {
-  if (side === 'top') return cell.row <= area.row ? 'top' : 'insideH';
-  if (side === 'bottom') return cell.rowEnd >= area.rowEnd ? 'bottom' : 'insideH';
-  if (side === 'left') return cell.col <= area.col ? 'left' : 'insideV';
-  return cell.colEnd >= area.colEnd ? 'right' : 'insideV';
-}
-
-// A cell's shading from the table style, layered over its areas.
-function condFill(areas: CondArea[], fill?: string): string | undefined {
-  for (const a of areas) {
-    const shd = fc(fc(a.el, 'tcPr'), 'shd');
-    if (shd) fill = shadingFill(shd);
-  }
-  return fill;
-}
-
 // The export bakes a region's color onto every run (it is CSS in the editor); a run
 // matching the region's own color carries the style, not direct formatting. Bold rides
 // the boldByDefault channel instead, so an explicitly normal run keeps its override.
@@ -5715,7 +5669,9 @@ function floatTableWidthCm(tbl: Element, contentCm: number): number | null {
 
 function convertTable(tbl: Element, ctx: Ctx): Node | null {
   // A nested table is no part of the outer one's style.
-  return inTableStyle(ctx, ctx.styles.base, () => buildTable(tbl, ctx));
+  const table = inTableStyle(ctx, ctx.styles.base, () => buildTable(tbl, ctx));
+  if (table && sdtRef(tbl)) table.attrs = { ...table.attrs, docxSdt: sdtRef(tbl) };
+  return table;
 }
 
 // Reads with a table's view of the styles, its style under every paragraph style's chain.
@@ -5723,24 +5679,6 @@ function inTableStyle<T>(ctx: Ctx, styles: DocxStyles, read: () => T): T {
   const outer = ctx.styles;
   ctx.styles = styles;
   try { return read(); } finally { ctx.styles = outer; }
-}
-
-// A w:tblCellMar / w:tcMar's four sides in cm, taking the first element that declares
-// each. w:type="nil" is an explicit zero; a side nobody declares comes back null.
-// Hundredth-cm: a twip is 0.0018cm, so an authored round2 value reads back exactly.
-function cellMarginsCm(els: (Element | null)[]): (number | null)[] {
-  return [['top'], ['right', 'end'], ['bottom'], ['left', 'start']].map((names) => {
-    for (const el of els) {
-      for (const name of names) {
-        const s = el && fc(el, name);
-        if (!s) continue;
-        if (s.getAttributeNS(W, 'type') === 'nil') return 0;
-        const w = intAttr(s, W, 'w');
-        if (w != null) return round2(twipToCm(w));
-      }
-    }
-    return null;
-  });
 }
 
 // The table's own cell margins: direct before the table style's.
@@ -5773,8 +5711,10 @@ function buildTable(tbl: Element, ctx: Ctx): Node | null {
   const conds = ctx.styles.tableConditional(styleId);
   // Under every area lies the style's whole-table shading (probed: it fills the body
   // rows a band leaves alone); the table's own w:tblPr/w:shd LibreOffice does not draw.
-  const styleShd = ctx.styles.tableCellShading(styleId);
+  const styleShd = ctx.styles.tableCellProp(styleId, 'shd');
   const styleFill = shadingFill(styleShd);
+  const styleTcMar = ctx.styles.tableCellProp(styleId, 'tcMar');
+  const styleVAlign = ctx.styles.tableCellProp(styleId, 'vAlign');
   const flags = docxLookFlags(fc(tbl, 'tblPr'));
   // The text formatting of the style and its areas, per set of areas a cell lies in.
   const views = new Map<string, DocxStyles>();
@@ -5835,7 +5775,7 @@ function buildTable(tbl: Element, ctx: Ctx): Node | null {
       const bg = ownShd ? shadingFill(ownShd) : condFill(areas, styleFill);
       // A bold region renders bold by default (CSS): only an explicitly normal run gets
       // fontWeight:normal. The header shade does too, but there every run not bold does.
-      const ownSides = cellMarginsCm([fc(tcPr, 'tcMar')]);
+      const ownSides = cellOwnMargins(fc(tcPr, 'tcMar'), areas, styleTcMar);
       const spanTwip = useWeights?.slice(col, col + colspan).reduce((a, b) => a + b, 0);
       const outerCellCm = ctx.cellWidthCm;
       const outerShade = ctx.shadeBold;
@@ -5850,11 +5790,8 @@ function buildTable(tbl: Element, ctx: Ctx): Node | null {
       const attrs: Record<string, unknown> = { colspan, rowspan: 1 };
       if (styled?.regions.length) attrs.region = styled.regions.join(' ');
       if (bg) attrs.backgroundColor = bg;
-      // w:vAlign — Word's "center" is the editor's "middle"; "top"/"both" stay the default.
-      const vAlignEl = fc(tcPr, 'vAlign');
-      const vAlign = vAlignEl ? wVal(vAlignEl) : null;
-      if (vAlign === 'center') attrs.verticalAlign = 'middle';
-      else if (vAlign === 'bottom') attrs.verticalAlign = 'bottom';
+      const vAlign = cellVAlign(fc(tcPr, 'vAlign'), areas, styleVAlign);
+      if (vAlign) attrs.verticalAlign = vAlign;
       for (const [name, attr] of [['noWrap', 'noWrap'], ['tcFitText', 'fitText']]) {
         const el = fc(tcPr, name);
         if (el && onOff(el)) attrs[attr] = true;
@@ -5863,7 +5800,7 @@ function buildTable(tbl: Element, ctx: Ctx): Node | null {
       const flowEl = fc(tcPr, 'textDirection');
       const flow = flowEl ? wVal(flowEl) : null;
       if (flow === 'btLr' || flow === 'tbRl' || flow === 'tbRlV') attrs.textFlow = flow === 'btLr' ? 'btLr' : 'tbRl';
-      // The cell's own margins (w:tcMar), kept only where they differ from the table's.
+      // The cell's margins (w:tcMar, the style's too), kept only where they differ from the table's.
       const ownPad = cellPaddingAttr(ownSides, padBase);
       if (ownPad) attrs.cellPadding = ownPad;
       // Per side: the table's borders, then each conditional area over them, then the
@@ -5871,33 +5808,10 @@ function buildTable(tbl: Element, ctx: Ctx): Node | null {
       // outer side, anything inside it the layer's insideH/insideV.
       const tcBorders = fc(tcPr, 'tcBorders');
       const table: GridBox = { row: 0, col: lead, rowEnd: trs.length, colEnd: rowCols };
-      // A band's own edges (top/bottom of a row band, left/right of a column band) close
-      // each band row or column; inside the banded region it declares none for, its
-      // insideH/insideV stands (probed in LibreOffice).
-      const bandAxis = (el: Element): 'h' | 'v' | null => /^band\dHorz$/.test(el.getAttributeNS(W, 'type') ?? '') ? 'h'
-        : /^band\dVert$/.test(el.getAttributeNS(W, 'type') ?? '') ? 'v' : null;
-      const layers: { els: (Element | null)[]; box: GridBox; band?: 'h' | 'v' | null }[] = [
-        { els: tblBorderEls, box: table },
-        ...areas.map((a) => ({ els: [fc(fc(a.el, 'tcPr'), 'tcBorders')], box: a.box, band: bandAxis(a.el) })),
-        { els: [tcBorders], box },
-      ];
-      // The leading and trailing sides are w:left/w:right, or w:start/w:end as the
-      // strict schema and LibreOffice name them.
-      const sideEl = (el: Element | null, name: string) =>
-        fc(el, name) ?? (name === 'left' ? fc(el, 'start') : name === 'right' ? fc(el, 'end') : null);
-      const resolve = (side: 'top' | 'bottom' | 'left' | 'right') => {
-        let v: string | null | undefined, from: Element | null = null;
-        for (const layer of layers) {
-          const name = areaSide(layer.box, box, side);
-          const own = layer.band === (side === 'top' || side === 'bottom' ? 'h' : 'v') && name !== side;
-          for (const el of layer.els) {
-            const ownEl = own ? sideEl(el, side) : null, said = docxBorderAttr(ownEl);
-            const got = said ?? docxBorderAttr(sideEl(el, name));
-            if (got !== undefined) { v = got; from = said != null ? ownEl : sideEl(el, name); break; }
-          }
-        }
+      const resolve = (side: CellSide) => {
+        const { value, from } = cellBorderSide(tblBorderEls, table, areas, tcBorders, box, side);
         links = mergeThemeNotes(links, themeLinkOf(from, 'color', `tcBorders.${side}.color`));
-        return v === undefined ? 'none' : v;
+        return value === undefined ? 'none' : value;
       };
       let links = themeNoteOf(tcPr);
       const sides: [string, string | null][] = [
@@ -5924,6 +5838,7 @@ function buildTable(tbl: Element, ctx: Ctx): Node | null {
       links = mergeThemeNotes(links, fillLink);
       if (links) raw.unshift({ n: THEME_NOTE, a: { val: links } });
       if (raw.length) attrs.docxRaw = keyTableRaw(raw, cellRawKeys(attrs));
+      if (sdtRef(tc)) attrs.docxSdt = sdtRef(tc);
       if (formula) attrs.formula = formula;
       if (formula && format) attrs.cellFormat = format;
       const revMark = revMarkIn(tcPr, [['cellIns', 'insertion'], ['cellDel', 'deletion']]);
@@ -5952,6 +5867,7 @@ function buildTable(tbl: Element, ctx: Ctx): Node | null {
     if (revMark) row.attrs = { ...row.attrs, revMark };
     const raw = [...readTableRaw('row', tr), ...readTableRaw('row', fc(tr, 'trPr'))];
     if (raw.length) row.attrs = { ...row.attrs, docxRaw: raw };
+    if (sdtRef(tr)) row.attrs = { ...row.attrs, docxSdt: sdtRef(tr) };
     rows.push(row);
   }
   if (rows.length === 0) return null;

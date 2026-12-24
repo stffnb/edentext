@@ -1,0 +1,140 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
+// A table of an opened DOCX keeps its table style over a save (export/docxTableStyles.ts):
+// its cells state only what the style does not, and show the same after it.
+import { describe, expect, it } from 'vitest';
+import { strFromU8, unzipSync } from 'fflate';
+import type { Editor } from '@tiptap/core';
+import { TextSelection } from '@tiptap/pm/state';
+import { CellSelection, TableMap } from '@tiptap/pm/tables';
+import { openAndSave } from '../docxAudit';
+import { docxOf } from '../docxFixture';
+import { hasXmllint, validateDocx } from '../schemaValidate';
+
+const sides = (names: string, attrs: string) => names.split(' ').map((n) => `<w:${n} ${attrs}/>`).join('');
+const area = (type: string, rPr: string, tcPr: string) => `<w:tblStylePr w:type="${type}"><w:rPr>${rPr}</w:rPr><w:tblPr/><w:tcPr>${tcPr}</w:tcPr></w:tblStylePr>`;
+const shd = (fill: string) => `<w:shd w:val="clear" w:color="auto" w:fill="${fill}" w:themeFill="accent1"/>`;
+const STYLES = '<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="22"/></w:rPr></w:rPrDefault></w:docDefaults>'
+  + '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>'
+  + '<w:style w:type="table" w:default="1" w:styleId="TN"><w:name w:val="Normal Table"/><w:tblPr><w:tblInd w:w="0" w:type="dxa"/><w:tblCellMar>'
+  + `${sides('top', 'w:w="0" w:type="dxa"')}${sides('left', 'w:w="108" w:type="dxa"')}${sides('bottom', 'w:w="0" w:type="dxa"')}${sides('right', 'w:w="108" w:type="dxa"')}</w:tblCellMar></w:tblPr></w:style>`
+  + '<w:style w:type="table" w:styleId="Base"><w:name w:val="Base Look"/><w:basedOn w:val="TN"/><w:rPr><w:color w:val="1F497D"/></w:rPr><w:tblPr><w:tblStyleRowBandSize w:val="1"/><w:tblBorders>'
+  + `${sides('top left bottom right insideH insideV', 'w:val="single" w:sz="8" w:space="0" w:color="95B3D7"')}</w:tblBorders></w:tblPr></w:style>`
+  // Its id is one the save gives a paragraph style.
+  + `<w:style w:type="table" w:customStyle="1" w:styleId="Heading1"><w:name w:val="House Look"/><w:basedOn w:val="Base"/><w:pPr><w:pBdr>${sides('top bottom', 'w:val="single" w:sz="4" w:space="1" w:color="C0504D"')}</w:pBdr><w:tabs><w:tab w:val="left" w:pos="1000"/></w:tabs></w:pPr>`
+  + area('firstRow', '<w:b/><w:color w:val="FFFFFF"/>', `<w:tcBorders>${sides('bottom', 'w:val="double" w:sz="4" w:space="0" w:color="4F81BD"')}</w:tcBorders>${shd('4F81BD')}`)
+  + `${area('firstCol', '<w:i/>', '')}${area('band1Horz', '', shd('DBE5F1'))}</w:style>`;
+const LOOK = '<w:tblLook w:val="04A0" w:firstRow="1" w:lastRow="0" w:firstColumn="1" w:lastColumn="0" w:noHBand="0" w:noVBand="1"/>';
+const table = (rows: number, cols: number, width: number, inner = '') => `<w:tbl><w:tblPr><w:tblStyle w:val="Heading1"/><w:tblW w:w="${cols * width}" w:type="dxa"/>${LOOK}</w:tblPr>`
+  + `<w:tblGrid>${`<w:gridCol w:w="${width}"/>`.repeat(cols)}</w:tblGrid>${Array.from({ length: rows }, (_, r) => `<w:tr>${Array.from({ length: cols }, (_c, c) =>
+    `<w:tc><w:tcPr><w:tcW w:w="${width}" w:type="dxa"/></w:tcPr>${r === 2 && c === 1 ? inner : ''}<w:p>${r === 3 && c === 2 ? '' : `<w:r><w:t>${String.fromCharCode(97 + r)}${c}</w:t></w:r>`}</w:p></w:tc>`).join('')}</w:tr>`).join('')}</w:tbl>`;
+const FILE = docxOf(`${table(4, 3, 2400, table(2, 2, 900))}<w:p><w:r><w:t>End</w:t></w:r></w:p><w:sectPr/>`, { styles: STYLES });
+
+const THEME = '<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" name="Own"><a:themeElements><a:clrScheme name="Own"><a:accent1><a:srgbClr val="4F81BD"/></a:accent1></a:clrScheme><a:fontScheme name="Own">'
+  + ['major:Georgia', 'minor:Arial'].map((f) => f.split(':')).map(([k, f]) => `<a:${k}Font><a:latin typeface="${f}"/><a:ea typeface="${k === 'major' ? 'SimSun' : ''}"/><a:cs typeface=""/></a:${k}Font>`).join('') + '</a:fontScheme></a:themeElements></a:theme>';
+
+const part = (files: Record<string, Uint8Array>, name = 'document') => strFromU8(files[`word/${name}.xml`]);
+const count = (xml: string, tag: string) => xml.match(new RegExp(`<w:${tag}[ />]`, 'g'))?.length ?? 0;
+/** What the cells show: fill, lines, and each text with its formatting. */
+function shown(editor: Editor): string[] {
+  const out: string[] = [];
+  editor.state.doc.descendants((node) => {
+    if (node.type.name === 'tableCell') out.push(JSON.stringify([node.attrs.colspan, node.attrs.rowspan, node.attrs.backgroundColor, ...['borderTop', 'borderRight', 'borderBottom', 'borderLeft'].map((k) => node.attrs[k])]));
+    if (node.isTextblock) out.push(JSON.stringify([node.attrs.tabStops, node.attrs.borderTop, node.attrs.borderBottom, node.attrs.textAlign === 'left' ? null : node.attrs.textAlign]));
+    if (node.isText) out.push(JSON.stringify([node.text, ...node.marks.flatMap((m) => (m.type.name === 'textStyle' ? Object.entries(m.attrs).filter(([, v]) => v != null).map((e) => e.join()) : [m.type.name])).sort()]));
+  });
+  return out;
+}
+const cellPos = (editor: Editor, row: number, col: number) => { const map = TableMap.get(editor.state.doc.firstChild!); return 1 + map.map[row * map.width + col]; };
+const cells = (editor: Editor, ...[r, c, r2, c2]: number[]) => editor.view.dispatch(editor.state.tr.setSelection(CellSelection.create(editor.state.doc, cellPos(editor, r, c), cellPos(editor, r2, c2))));
+const caret = (editor: Editor, r: number, c: number) => editor.view.dispatch(editor.state.tr.setSelection(TextSelection.near(editor.state.doc.resolve(cellPos(editor, r, c) + 2))));
+
+describe('the table style of an opened DOCX table', () => {
+  it('goes back with its definition, unrepeated by the cells, and again on the next save', async () => {
+    const first = await openAndSave(FILE), body = part(first.files), styles = part(first.files, 'styles');
+    const id = /w:styleId="([^"]*)"[^>]*><w:name w:val="House Look"/.exec(styles)?.[1];
+    expect(id).not.toBe('Heading1');
+    expect(body.split(`<w:tblStyle w:val="${id}"/>`)).toHaveLength(3);
+    expect(count(body, 'tblLook')).toBe(2);
+    expect(['tcBorders', 'tblBorders', 'shd', 'b', 'i', 'color'].map((tag) => count(body, tag))).toEqual([0, 0, 0, 0, 0, 0]);
+    // The file has no theme for the style to name.
+    expect(styles).not.toContain('themeFill');
+    if (hasXmllint) expect(validateDocx(first.files).join('\n')).toBe('');
+    const again = await openAndSave(first.bytes);
+    expect(part(again.files)).toBe(body);
+  });
+
+  const EDITS: [string, (e: Editor) => boolean][] = [
+    ['a row before the header', (e) => (caret(e, 0, 0), e.commands.addRowBefore())],
+    ['no header row', (e) => (caret(e, 0, 0), e.commands.deleteRow())],
+    ['no first column', (e) => (caret(e, 0, 0), e.commands.deleteColumn())],
+    ['a column more', (e) => (caret(e, 1, 0), e.commands.addColumnRight())],
+    ['a row moved', (e) => (caret(e, 1, 0), e.commands.moveRow(-1))],
+    ['a column moved', (e) => (caret(e, 1, 0), e.commands.moveColumn('right'))],
+    ['merged cells', (e) => (cells(e, 0, 0, 1, 1), e.commands.mergeCells())],
+    ['a split cell', (e) => (caret(e, 1, 1), e.commands.splitCellInto(2, 2))],
+    ['no tab stops', (e) => { e.view.dispatch(e.state.tr.setNodeAttribute(cellPos(e, 1, 2) + 1, 'tabStops', null)); return true; }],
+    ['no borders', (e) => (cells(e, 0, 0, 3, 2), e.commands.setTableBorders('none'))],
+    ['no fill', (e) => (cells(e, 0, 0, 3, 2), e.commands.setCellAttribute('backgroundColor', null))],
+    ['no bold', (e) => (cells(e, 0, 0, 3, 2), e.commands.unsetBold())],
+    ['no italics', (e) => (cells(e, 0, 0, 3, 2), e.commands.unsetItalic())],
+    ['no colour', (e) => (cells(e, 0, 0, 3, 2), e.commands.unsetColor())],
+  ];
+  it.each(EDITS)('gives way to an edit: %s', async (_name, edit) => {
+    let before: string[] = [], after: string[] = [], done = false;
+    const saved = await openAndSave(FILE, 'docx', (e) => { done = edit(e); before = shown(e); });
+    expect(done).toBe(true);
+    expect(count(part(saved.files), 'tblStyle')).toBe(2);
+    await openAndSave(saved.bytes, 'docx', (e) => { after = shown(e); });
+    expect(after).toEqual(before);
+  });
+
+  it('keeps its links to the theme and a mark unlike its text, under a name where it has none', async () => {
+    const fonts = '<w:rPr><w:rFonts w:asciiTheme="majorHAnsi" w:hAnsiTheme="majorHAnsi" w:eastAsiaTheme="majorEastAsia"/></w:rPr>';
+    const styles = STYLES.replace('<w:name w:val="House Look"/>', '').replace('</w:tabs></w:pPr>', `</w:tabs></w:pPr>${fonts}`);
+    const mark = '<w:p><w:pPr><w:rPr><w:b w:val="0"/><w:sz w:val="30"/></w:rPr></w:pPr><w:r><w:t>marked</w:t></w:r></w:p>';
+    const file = docxOf(`${table(3, 3, 2400).replace('<w:p>', `${mark}<w:p>`)}<w:p/><w:sectPr/>`, { styles, files: { 'word/theme/theme1.xml': THEME } });
+    const text = (e: Editor) => { const out: unknown[] = []; e.state.doc.descendants((n) => { if (n.isText || n.isTextblock) out.push([n.text, n.attrs.markRun, n.marks.map((m) => m.toJSON())]); }); return out; };
+    let before: unknown, after: unknown;
+    const saved = await openAndSave(file, 'docx', (e) => { before = text(e); });
+    expect(part(saved.files, 'styles')).toMatch(/w:styleId="Heading1\d"[^>]*><w:name w:val="Heading1"/);
+    await openAndSave(saved.bytes, 'docx', (e) => { after = text(e); });
+    expect(after).toEqual(before);
+  });
+
+  it('sets the text in its cells and their margins, by its areas and the style it is based on', async () => {
+    const at = (v: string) => `<w:vAlign w:val="${v}"/>`, mar = (tag: string, side: string, w: number) => `<w:${tag}><w:${side} w:w="${w}" w:type="dxa"/></w:${tag}>`;
+    const styles = STYLES.replace('</w:tblPr></w:style><w:style w:type="table" w:customStyle="1"', `</w:tblPr><w:tcPr>${mar('tcMar', 'left', 300)}${at('bottom')}</w:tcPr></w:style><w:style w:type="table" w:customStyle="1"`)
+      .replace('4F81BD" w:themeFill="accent1"/>', (m) => m + mar('tcMar', 'top', 200) + at('center'));
+    // The first cell states the top, the third the bottom itself.
+    let n = 0;
+    const own = table(4, 3, 2400).replace(/<\/w:tcPr>/g, (m) => (++n === 1 ? at('top') : n === 3 ? mar('tcMar', 'left', 600) + at('bottom') : '') + m);
+    // Those come before what the second table states itself.
+    const file = docxOf(`${own}<w:p/>${table(2, 2, 2400).replace('<w:tblLook', `${mar('tblCellMar', 'left', 0)}<w:tblLook`)}<w:p/><w:sectPr/>`, { styles });
+    const read = (e: Editor) => { const out: unknown[] = []; e.state.doc.descendants((c) => { if (c.type.name === 'tableCell') out.push([c.attrs.verticalAlign ?? 'top', c.attrs.cellPadding?.join() ?? '']); }); return out; };
+    let first: unknown[] = [], after: unknown[] = [], again: unknown[] = [];
+    const saved = await openAndSave(file, 'docx', (e) => { first = read(e); });
+    expect(first).toEqual([['top', '0.35,0.19,0,0.53'], ['middle', '0.35,0.19,0,0.53'], ['bottom', '0.35,0.19,0,1.06'], ...Array(9).fill(['bottom', '0,0.19,0,0.53']),
+      ...Array(2).fill(['middle', '0.35,0.19,0,0.53']), ...Array(2).fill(['bottom', '0,0.19,0,0.53'])]);
+    expect(part(saved.files).match(/<w:vAlign[^>]*>/g)).toEqual([at('top'), at('bottom')]);
+    expect([count(part(saved.files), 'tcMar'), count(part(saved.files), 'tblCellMar')]).toEqual([1, 1]);
+    const edited = await openAndSave(saved.bytes, 'docx', (e) => {
+      expect(read(e)).toEqual(first);
+      cells(e, 1, 0, 1, 1); e.commands.setCellAttribute('verticalAlign', null); e.commands.setCellAttribute('cellPadding', null);
+      caret(e, 0, 0); e.commands.addRowBefore();
+      after = read(e);
+    });
+    await openAndSave(edited.bytes, 'docx', (e) => { again = read(e); });
+    expect(again).toEqual(after);
+  });
+
+  it('is left out where a cell cannot be written to look the same, the cells saying it all', async () => {
+    const saved = await openAndSave(FILE, 'docx', (e) => {
+      e.view.dispatch(e.state.tr.setNodeAttribute(cellPos(e, 1, 2) + 1, 'borderTop', null));
+    });
+    const body = part(saved.files);
+    expect([count(body, 'tblStyle'), body.includes('carried-table-style')]).toEqual([1, false]);
+    expect(count(body, 'tcBorders')).toBe(12);
+    expect(count(body, 'b')).toBeGreaterThan(0);
+  });
+});

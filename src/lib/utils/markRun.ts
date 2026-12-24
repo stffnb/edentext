@@ -17,7 +17,7 @@ export const MARK_FONT_KEYS = ['fontSize', 'fontFamily', 'fontFamilyAsian'] as c
 // equal), in which ProseMirror keeps a text's marks. A markRun is held in it too, so one
 // mark compares as one however a file or a command listed it.
 export const MARK_ORDER = ['link', 'charStyle', 'textStyle', 'bold', 'italic', 'underline', 'strike', 'bookmark',
-  'comment', 'subscript', 'superscript', 'highlight', 'symbol', 'insertion', 'deletion', 'formatChange'];
+  'comment', 'subscript', 'superscript', 'highlight', 'docxSdt', 'symbol', 'insertion', 'deletion', 'formatChange'];
 const rank = (m: MarkJson) => { const i = MARK_ORDER.indexOf(m.type); return i < 0 ? MARK_ORDER.length : i; };
 export const inMarkOrder = <M extends MarkJson>(marks: M[]): M[] => marks.sort((a, b) => rank(a) - rank(b));
 // A mark as a file gives it: no attr left at its default (null), as the editor's toJSON lists them.

@@ -683,14 +683,14 @@
 
 
   // Page, the page count and chapter map (only where the zone shows them), its source
-  // editor's DOM and version, the zone and the number the page shows: everything the
-  // action below re-runs on. The label is a parameter of its own because numbering can
-  // change without the page doing so.
-  type ZoneParams = [number, number, HTMLElement | undefined, unknown, HfZone, string, number];
+  // editor's DOM and version, the zone, the number the page shows and the fonts' version:
+  // everything the action below re-runs on. The label is a parameter of its own because
+  // numbering can change without the page doing so.
+  type ZoneParams = [number, number, HTMLElement | undefined, unknown, HfZone, string, number, number];
 
   // The zone's tabs: static HTML no ProseMirror plugin reaches, in layout px, so only a new
-  // text or width invalidates them — the action re-runs on every transaction, in each view
-  // of a page grid. The zones of one flush lay out together: one layout, not one each.
+  // text, width or late font invalidates them — the action re-runs on every transaction, in
+  // each view of a page grid. The zones of one flush lay out together: one layout, not one each.
   const tabQueue = new Set<HTMLElement>();
   const tabsDirty = new WeakSet<HTMLElement>();
   const tabsWidth = new WeakMap<HTMLElement, string>();
@@ -746,12 +746,14 @@
   // in each view of a page grid, on every row a scroll brings in.
   function fillZone(node: HTMLElement, params: ZoneParams) {
     let made: [HTMLElement | undefined, unknown] | null = null;
-    const apply = ([page, total, src, , zone, , version]: ZoneParams) => {
+    let laidIn = -1;
+    const apply = ([page, total, src, , zone, , version, fonts]: ZoneParams) => {
       let changed = !made || made[0] !== src || made[1] !== version;
       if (changed) {
         node.replaceChildren(...(src ? [src.cloneNode(true)] : []));
         made = [src, version];
       }
+      if (laidIn !== fonts) { laidIn = fonts; changed = true; }
       for (const el of Array.from(node.querySelectorAll('[data-page-field]'))) {
         const text = fieldText(el, page, total, zone);
         const only = el.firstChild;
@@ -1009,6 +1011,7 @@
   // The field texts the live zone last showed; a change in them is not a document change,
   // so nothing else tells its tab plugin that the advances it measured are stale.
   let liveFieldText = '';
+  let liveFonts = 0;
 
   // Keep the live editor's own page-field spans showing the edited page / total.
   $effect(() => {
@@ -1020,10 +1023,11 @@
       el.textContent = fieldText(el, editingPage, numPages, hfActive ?? 'header');
     }
     const shownText = Array.from(liveMount.querySelectorAll('[data-page-field]'), (el) => el.textContent).join('\u0001');
-    if (shownText !== liveFieldText) {
+    if (shownText !== liveFieldText || liveFonts !== fontVersion) {
       liveFieldText = shownText;
-      // A wider number moves what a right tab stop aligns; without this the segment
-      // keeps the advance of the old one and wraps the zone onto a second line.
+      liveFonts = fontVersion;
+      // A wider number, or a font arriving late, moves what a right tab stop aligns; without this
+      // the segment keeps the advance of the old one and wraps the zone onto a second line.
       hfEditor?.view.dispatch(hfEditor.state.tr.setMeta(FORCE_PAGE_RECALC, true).setMeta('addToHistory', false));
     }
     // Content height (unscaled by the zoom transform) drives the active zone's frame.
@@ -1070,7 +1074,7 @@
       data-filled={f.key}
       use:pageDir={pageRtl}
       style="width: {contentWidthOf(f.page)}px;{frameVars(frameOf(f.index, f.zoneKey), f.zone === 'header')}{measureVar(f.index, f.zoneKey)}"
-      use:fillZone={[f.page, sig.includes('"pageCount"') ? numPages : 0, sources[f.id], sig.includes('"chapterField"') ? chapterStarts : null, f.zone, pageKey(f.page), sourceVersion]}
+      use:fillZone={[f.page, sig.includes('"pageCount"') ? numPages : 0, sources[f.id], sig.includes('"chapterField"') ? chapterStarts : null, f.zone, pageKey(f.page), sourceVersion, fontVersion]}
     ></div>
   {/each}
 </div>
@@ -1089,7 +1093,7 @@
           class:hf-clipped={clipOf(zone, p) !== null}
           style={boxStyle(zb) + pageVar(zb, p) + pageFrameVars(zone, p)}
           use:pageDir={pageRtl}
-          use:fillZone={[p, sig.includes('"pageCount"') ? numPages : 0, sources[id], sig.includes('"chapterField"') ? chapterStarts : null, zone, pageKey(p), sourceVersion]}
+          use:fillZone={[p, sig.includes('"pageCount"') ? numPages : 0, sources[id], sig.includes('"chapterField"') ? chapterStarts : null, zone, pageKey(p), sourceVersion, fontVersion]}
         ></div>
       {/if}
     {/each}
@@ -1117,7 +1121,7 @@
           role="button"
           tabindex="-1"
           use:pageDir={pageRtl}
-          use:fillZone={[p, total, src, chapters, zone, pageKey(p), sourceVersion]}
+          use:fillZone={[p, total, src, chapters, zone, pageKey(p), sourceVersion, fontVersion]}
         ></div>
         {@const holder = zoneHolder(`hf:${id}`)}
         {#if holder}

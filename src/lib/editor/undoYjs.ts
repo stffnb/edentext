@@ -10,7 +10,7 @@ import {
   ySyncPlugin, ySyncPluginKey, yUndoPlugin, yUndoPluginKey, prosemirrorToYXmlFragment,
   absolutePositionToRelativePosition, relativePositionToAbsolutePosition,
 } from '@tiptap/y-tiptap';
-import { StateStep, commitState, stateValues } from './extensions/stateHistory';
+import { StateStep, commitState, flushPending, stateValues } from './extensions/stateHistory';
 import { pmUndo, setUndoBackend, STATE_RESTORED, type UndoBackend } from './undo';
 import { changesText } from './shownChange';
 import { describeTransaction, resetHistoryLog, syncHistoryLog } from '../utils/historyLog.svelte';
@@ -560,7 +560,7 @@ export function attachYjsUndo(
     refresh(text) {
       const keys = [...side.entries()].filter(([, v]) => JSON.stringify(v).includes(text)).map(([k]) => k);
       // An open zone's own edits go into the map first, so the refresh keeps them.
-      for (const id of new Set(keys.map(storeOf))) commitState(id);
+      flushPending();
       apply(keys);
     },
     detach() {

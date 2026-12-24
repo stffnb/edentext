@@ -152,8 +152,9 @@ let editor: Editor | null = null;
 globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };
 export type Saved = { files: Record<string, Uint8Array>; warnings: string[] };
 
-/** What App.svelte does between Open and Save, without a layout; `bytes` of either format. */
-export async function openAndSave(bytes: Uint8Array, to: 'docx' | 'odt' = 'docx'): Promise<Saved & { bytes: Uint8Array }> {
+/** What App.svelte does between Open and Save, without a layout; `bytes` of either format.
+ *  `edit` stands for the user's work on the body and the zones between the two. */
+export async function openAndSave(bytes: Uint8Array, to: 'docx' | 'odt' = 'docx', edit?: (body: Editor, read: ReturnType<typeof importDocx>) => void): Promise<Saved & { bytes: Uint8Array }> {
   editor ??= new Editor({ element: document.createElement('div'), extensions });
   const r = unzipSync(bytes)['content.xml'] ? importOdt(bytes) : importDocx(bytes);
   const warnings = [...r.warnings];
@@ -165,6 +166,7 @@ export async function openAndSave(bytes: Uint8Array, to: 'docx' | 'odt' = 'docx'
   editor.commands.setContent(content);
   resetLayout();
   adoptLayout(r);
+  edit?.(editor, r);
   const zones = {
     header: r.header, footer: r.footer, headerFirst: r.headerFirst, footerFirst: r.footerFirst, differentFirstPage: layout.differentFirstPage,
     headerEven: r.headerEven, footerEven: r.footerEven, differentOddEven: layout.differentOddEven,
@@ -343,7 +345,8 @@ const tableXml = (o: { tblPr?: string; row?: string; tcPr?: string; ex?: string;
 const sorted = (type: string, xml: string[]) => /^<w:x>(.*)<\/w:x>$|/s.exec(tag('x', {}, xml.filter(Boolean), type))?.[1] ?? '';
 const inStyle = (inner: string, type = 'paragraph') => ({ styles: STYLES + style('Probe', inner, type) });
 const probeStyle = '<w:pStyle w:val="Probe"/>';
-const tableStyle = (inner: string): Doc => docWith(tableXml({ tblPr: `<w:tblStyle w:val="Probe"/>${TBL_PR}<w:tblLook w:val="04A0" w:firstRow="1" w:firstColumn="1"/>` }), inStyle(`<w:tblPr><w:tblStyleRowBandSize w:val="1"/></w:tblPr>${inner}`, 'table'));
+const BANDS = '<w:tblStyleRowBandSize w:val="1"/>';
+const tableStyle = (inner: string, tblPr = BANDS): Doc => docWith(tableXml({ tblPr: `<w:tblStyle w:val="Probe"/>${TBL_PR}<w:tblLook w:val="04A0" w:firstRow="1" w:firstColumn="1"/>` }), inStyle(`${tblPr && W('tblPr', tblPr)}${inner}`, 'table'));
 const sdtDoc = (sdtPr: string, inner = para(), end = '') => docWith(W('sdt', `${W('sdtPr', sdtPr)}${end}${W('sdtContent', inner)}`));
 const notePart = (kind: 'footnote' | 'endnote', body: string) => ROOT(`${kind}s`, `${W(kind, para('<w:r><w:separator/></w:r>'), 'w:type="separator" w:id="-1"')}${body}`);
 const noteDoc = (body: string, ref = '<w:footnoteReference w:id="2"/>') => docWith(para(`${text('PROBE')}<w:r>${ref}</w:r>`), {
@@ -387,7 +390,7 @@ export const PLACES: Place[] = [
   { id: 'pPr:box', type: 'CT_PPr', doc: (x) => docWith(para(text('PROBE') + BOX(para(text('PROBE'), x)))) },
   // Tables
   { id: 'tblPr', type: 'CT_TblPr', doc: (x) => docWith(tableXml({ tblPr: x.startsWith('<w:tblW') ? x : sorted('CT_TblPr', [TBL_PR, x]) })) },
-  { id: 'tblPr:style', type: 'CT_TblPr', doc: (x) => tableStyle(x && W('tblPr', x)) },
+  { id: 'tblPr:style', type: 'CT_TblPr', doc: (x) => tableStyle('', x) },
   { id: 'tblPrEx', type: 'CT_TblPrEx', doc: (x) => docWith(tableXml({ ex: x })) },
   { id: 'trPr', type: 'CT_TrPr', doc: (x) => docWith(gapRow(x)), own: { 'gridBefore@val': '1', 'gridAfter@val': '1', 'wBefore@w': '3000', 'wAfter@w': '3000' } },
   { id: 'trPr:style', type: 'CT_TrPr', doc: (x) => tableStyle(x && W('trPr', x)) },
