@@ -2,6 +2,7 @@
 
 <script lang="ts">
   import type { Editor } from '@tiptap/core';
+  import { popover } from './ribbon/menu.svelte';
   import { t } from '../i18n/i18n.svelte';
   import { tableDrawMode, toggleTableDraw } from './tableDraw.svelte';
   import { featureOn } from '../features';
@@ -91,17 +92,9 @@
       insertFromInputs();
     }
   }
-
-  function tablePickerClickOutside(node: HTMLElement) {
-    function handler(e: MouseEvent) {
-      if (!node.contains(e.target as Node)) open = false;
-    }
-    window.addEventListener('mousedown', handler);
-    return { destroy() { window.removeEventListener('mousedown', handler); } };
-  }
 </script>
 
-<div class="table-picker" use:tablePickerClickOutside>
+<div class="table-picker" use:popover={() => (open = false)}>
   <button class="table-trigger" onclick={openPicker} title={t().table.insertTable} aria-pressed={open}>
     <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
       <path class="tint-w tint-blue" d="M1.5 5.5V2.5a1 1 0 0 1 1-1h11a1 1 0 0 1 1 1v3z"/>

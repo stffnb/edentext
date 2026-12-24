@@ -73,7 +73,7 @@ export async function quickAccess(page, check) {
 
   for (const position of ['above', 'below']) {
     const at = (text) => `quick access ${position}: ${text}`;
-    await put(position, ['bold', 'sortParagraphs', 'sort-asc', 'fontColor', 'shapes', 'symbol', 'margins', 'spellLanguage', 'docProperties', 'insertAbove']);
+    await put(position, ['bold', 'sortParagraphs', 'sort-asc', 'fontColor', 'shapes', 'symbol', 'table', 'margins', 'spellLanguage', 'docProperties', 'insertAbove']);
     await select('Cherry');
     const bar = await page.locator('.quick-bar').boundingBox();
     const tabs = await page.locator('.ribbon-tabs').boundingBox();
@@ -98,7 +98,7 @@ export async function quickAccess(page, check) {
 
     // Menus and pickers, of the open tab and of closed ones: at the button, gone with a second press or Escape.
     await select('Cherry', 'Apple');
-    const PANELS = { sortParagraphs: '.ribbon-menu', fontColor: '.color-dropdown', shapes: '.shape-menu', symbol: '.char-dropdown', margins: '.ribbon-menu', spellLanguage: '.menu-layer .cm-menu' };
+    const PANELS = { sortParagraphs: '.ribbon-menu', fontColor: '.color-dropdown', shapes: '.shape-menu', symbol: '.char-dropdown', table: '.table-dropdown', margins: '.ribbon-menu', spellLanguage: '.menu-layer .cm-menu' };
     for (const [id, css] of Object.entries(PANELS)) {
       const panel = page.locator(`.ribbon :is(${css})`).filter({ visible: true }).first();
       const open = async () => { await pin(id).click(); await panel.waitFor({ timeout: 3000 }).catch(() => {}); return panel.boundingBox({ timeout: 500 }).catch(() => null); };
@@ -133,7 +133,7 @@ export async function quickAccess(page, check) {
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press('End');
   await page.keyboard.press('Home');
-  for (let i = 0; i < 6; i++) await page.keyboard.press('ArrowRight');
+  for (let i = 0; i < 7; i++) await page.keyboard.press('ArrowRight');
   const walked = await page.evaluate(() => document.activeElement?.dataset?.pin);
   await page.keyboard.press('Enter');
   await page.waitForTimeout(300);
