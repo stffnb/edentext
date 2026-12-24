@@ -3,7 +3,7 @@
 // Word updates an index in its built-in styles, so a DOCX holds them under Word's names and
 // ids, and a contents made here brings them along.
 import { describe, it, expect } from 'vitest';
-import { unzipSync, strFromU8 } from 'fflate';
+import { unzipSync, zipSync, strFromU8, strToU8 } from 'fflate';
 import { importDocx } from '../../src/lib/import/docx';
 import { buildDocx } from '../../src/lib/export/docx';
 import { builtinStyleSheet } from '../../src/lib/styles/styleSheet';
@@ -47,11 +47,55 @@ describe("Word's index styles in DOCX", () => {
     expect([1, 2, 3, 4].map((l) => styleOf.has(`TOC${l}`))).toEqual([true, true, true, false]);
     expect(styleOf.get('TOC2')![2]).toMatch(/<w:tab w:val="right" w:leader="hyphen" w:pos="9638"\/><\/w:tabs><w:ind w:left="28[34]"\/>/);
     expect(body).toContain('<w:pStyle w:val="TOC2"');
-    const back: any = importDocx(bytes);
-    const toc = back.content.content.find((n: any) => n.type === 'tableOfContents').attrs;
-    expect(toc.levelStyles.slice(0, 2)).toEqual(['Contents 1', 'Contents 2']);
-    expect(back.styles.paragraph['Contents 2'].para.indent).toBeCloseTo(0.5, 2);
-    expect(toc.levelFormats ?? null).toBeNull();
+  });
+
+  // [attrs, styles] of a saved file's contents after reopening, `edit` changing its parts first.
+  const reopen = (bytes: Uint8Array, edit: (xml: string, part: string) => string = (x) => x) => {
+    const files = unzipSync(bytes);
+    for (const part of ['word/styles.xml', 'word/document.xml']) files[part] = strToU8(edit(strFromU8(files[part]), part));
+    const { content, styles } = importDocx(zipSync(files)) as any;
+    return { content, styles, tocs: content.content.filter((n: any) => n.type === 'tableOfContents').map((n: any) => n.attrs) };
+  };
+
+  it('reads a contents made here back without them, save after save', async () => {
+    const made: any = doc({ leader: '-' });
+    // A second one with its numbers elsewhere: the rows keep both stops, the style neither.
+    made.content.push({ type: 'tableOfContents', attrs: { index: 'toc', title: '', maxLevel: 2, tabPosCm: 9, entries: [row('One', 1)] } }, made.content[1]);
+    const first = reopen((await save(made, builtinStyleSheet())).bytes);
+    expect(first.tocs.map((a: any) => [a.levelStyles, a.levelFormats, a.leader, a.tabPosCm])).toEqual([[undefined, undefined, '-', undefined], [undefined, undefined, undefined, 9]]);
+    expect(Object.keys(first.styles.paragraph).filter((n) => /^Contents \d/.test(n))).toEqual([]);
+    const again = await save(first.content, first.styles);
+    expect(again.styleOf.get('TOC1')![2]).not.toContain('<w:tabs>');
+    expect(reopen(again.bytes)).toEqual(first);
+    // Deepened after reopening: every level has its style again, and none on the way back.
+    Object.assign(first.content.content.find((n: any) => n.type === 'tableOfContents').attrs, { maxLevel: 5, entries: [1, 2, 3, 4, 5].map((l) => row(`Row ${l}`, l)) });
+    const deep = await save(first.content, first.styles);
+    expect([1, 2, 3, 4, 5, 6].map((l) => deep.styleOf.has(`TOC${l}`))).toEqual([true, true, true, true, true, false]);
+    expect(reopen(deep.bytes).content).toEqual(first.content);
+  });
+
+  it('knows them in a file another program saved, and takes changed ones as the file’s own', async () => {
+    const { bytes } = await save(doc({ leader: '-' }), builtinStyleSheet());
+    // Ids in the program's language, and rows that leave what the style says to it.
+    const renamed = reopen(bytes, (xml, part) => (part === 'word/styles.xml' ? xml : xml.replace(/(<w:pStyle w:val="TOC\d"\/>)[\s\S]*?<\/w:pPr>/g, '$1</w:pPr>'))
+      .replace(/"TOC(\d)"/g, '"Verzeichnis$1"').replace(/w:val="Normal"\/>(?=<w:(?:next|uiPriority))/g, 'w:val="Standard"/>').replace('w:styleId="Normal"', 'w:styleId="Standard"'));
+    expect(renamed.tocs[0]).toEqual(reopen(bytes).tocs[0]);
+    // An unchanged style as LibreOffice saves it.
+    const saved = reopen(bytes, (xml, part) => (part === 'word/document.xml' ? xml : xml.replace(/<w:style [^>]*w:styleId="TOC\d"[\s\S]*?<\/w:style>/g, (style) => style
+      .replace('<w:tabs>', '<w:tabs><w:tab w:val="clear" w:pos="709"/>').replace('w:left=', 'w:start=').replace('</w:style>', '<w:rPr></w:rPr></w:style>'))));
+    expect(saved.tocs[0]).toEqual(reopen(bytes).tocs[0]);
+    const edits: [RegExp, string][] = [
+      [/(<w:name w:val="toc 3"\/>[\s\S]*?)<w:pPr>/, '$1<w:pPr><w:spacing w:after="100"/>'],
+      [/(<w:name w:val="toc 1"\/>[\s\S]*?)w:leader="hyphen"/, '$1w:leader="dot"'],
+      [/(<w:name w:val="toc 2"\/>[\s\S]*?<\/w:pPr>)/, '$1<w:rPr><w:b/></w:rPr>'],
+      [/(<w:name w:val="toc 2"\/>[\s\S]*?w:rsid w:val=")\w+/, '$100AB12CD'],
+      [/<\/w:styles>/, '<w:style w:type="paragraph" w:styleId="TOC4"><w:name w:val="toc 4"/><w:basedOn w:val="Normal"/></w:style></w:styles>'],
+    ];
+    for (const [from, to] of edits) {
+      const { tocs, styles } = reopen(bytes, (xml, part) => (part === 'word/styles.xml' ? xml.replace(from, to) : xml));
+      expect(tocs[0].levelStyles, to).toEqual(['Contents 1', 'Contents 2', 'Contents 3']);
+      expect(styles.paragraph['Contents 2'].para.indent, to).toBeCloseTo(0.5, 2);
+    }
   });
 
   it("leaves rows a file formatted itself, and a file's own level style, alone", async () => {

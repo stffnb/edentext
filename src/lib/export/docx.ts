@@ -26,6 +26,7 @@ import type {
 } from 'docx';
 import { strFromU8, strToU8 } from 'fflate';
 import { unzipSync, zipSync } from './zipParts';
+import { tocStylesMark, type TocLevelStyle } from '../import/docxTocStyles';
 import { isSvgDataUrl, keptPictureFor, keptPictureMime, svgToPngDataUrl, SPACER_IMAGE } from '../import/imageFormats';
 import { TEXTBOX_PADDING_CM, bandStrokeCm, boxTextWidthCm, type TextVAlign } from '../editor/extensions/textBox';
 import { pictureLookOf, asLevel, asPictureBorder, asPictureOpacity } from '../utils/pictureLook';
@@ -160,6 +161,8 @@ const isRtl = (attrs: TiptapNode['attrs']): boolean => attrs?.dir === 'rtl' || (
 let aroundTableRtl = false;
 // Whether the section being written runs right to left; a paragraph's w:bidi never asks.
 let exportSectionRtl = false;
+// What the contents without level styles say of each level, for the toc styles made up for them.
+let exportTocLevels = new Map<number, TocLevelStyle>();
 function inTable<T>(rtl: boolean, write: () => T): T {
   const outer = aroundTableRtl;
   aroundTableRtl = rtl;
@@ -5641,6 +5644,7 @@ function indexFieldParagraphs(node: TiptapNode, kind: IndexKind, maxLevel: numbe
   // In columns the rows end at their column's edge.
   const cols = indexColumns(node);
   const rowWidthCm = cols ? (contentWidthCm - cols.gapCm * (cols.count - 1)) / cols.count : contentWidthCm;
+  noteTocLevels(node, rowWidthCm);
   const open = runsFromXml(
     '<w:r><w:fldChar w:fldCharType="begin" w:dirty="true"/></w:r>'
     + `<w:r><w:instrText xml:space="preserve"> ${escapeXml(instr)} </w:instrText></w:r>`
@@ -5657,7 +5661,7 @@ function indexFieldParagraphs(node: TiptapNode, kind: IndexKind, maxLevel: numbe
   const own = (level: number): string | null => {
     const name = levelStyles[level - 1];
     return typeof name === 'string' && name ? docxStyleId(name) : kind === 'alphabetical' ? `Index${Math.min(9, level)}`
-      : mintsLevelStyles(node) && level < 10 && !exportSheet.paragraph[`Contents ${level}`] ? `TOC${level}` : null;
+      : mintsLevelStyles(node) && exportTocLevels.has(level) ? `TOC${level}` : null;
   };
   const formats = levelFormats(a.levelFormats);
   // The level's direct formatting goes on each row.
@@ -5703,24 +5707,43 @@ function indexFieldParagraphs(node: TiptapNode, kind: IndexKind, maxLevel: numbe
 const mintsLevelStyles = (node: TiptapNode): boolean => indexKindOf(node.attrs?.index) === 'toc'
   && !(Array.isArray(node.attrs?.levelStyles) && node.attrs!.levelStyles.some(Boolean)) && !levelFormats(node.attrs?.levelFormats);
 
-// Word's "toc 1"… for the levels of a contents made here: the indent the editor draws, and
-// the index's stop with its level's leader, which an update takes from the style.
-function tocLevelStylesXml(node: TiptapNode, own: Set<string>, contentWidthCm: number): string[] {
+// Collects what a contents made here says of its levels: the indent the editor draws, and the
+// index's stop with its level's leader, which an update takes from the style. A stop two of
+// them disagree on stays with the rows, a style's being added to a row's own.
+function noteTocLevels(node: TiptapNode, contentWidthCm: number): void {
+  if (!mintsLevelStyles(node)) return;
   const a = node.attrs ?? {}, depth = Math.min(9, Number(a.maxLevel) || MAX_HEADING_LEVEL);
   const base = 'leader' in a ? (typeof a.leader === 'string' ? a.leader : null) : '.';
-  return Array.from({ length: depth }, (_, i) => i + 1).filter((l) => !own.has(`TOC${l}`)).map((l) => {
-    const leader = DOCX_LEADER[String(leaderOfLevel(base, levelLeaders(a.levelLeaders), l) ?? '')];
-    const stop = a.pageNumbers === false || pagelessLevels(a.pagelessLevels)?.includes(l) ? ''
-      : `<w:tabs><w:tab w:val="right"${leader ? ` w:leader="${leader}"` : ''} w:pos="${cmToTwip(tabOfLevel(a, l) ?? contentWidthCm)}"/></w:tabs>`;
-    const ind = l > 1 ? `<w:ind w:left="${cmToTwip(levelIndentCm(l))}"/>` : '';
-    return `<w:style w:type="paragraph" w:styleId="TOC${l}"><w:name w:val="toc ${l}"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/>`
-      + `<w:uiPriority w:val="39"/><w:unhideWhenUsed/>${stop || ind ? `<w:pPr>${stop}${ind}</w:pPr>` : ''}</w:style>`;
+  for (let level = 1; level <= depth; level++) {
+    if (exportSheet.paragraph[`Contents ${level}`]) continue;
+    const paged = a.pageNumbers !== false && !pagelessLevels(a.pagelessLevels)?.includes(level);
+    const said: TocLevelStyle = {
+      level,
+      pos: paged ? String(cmToTwip(tabOfLevel(a, level) ?? contentWidthCm)) : '',
+      leader: paged ? DOCX_LEADER[String(leaderOfLevel(base, levelLeaders(a.levelLeaders), level) ?? '')] ?? '' : '',
+      left: level > 1 ? String(cmToTwip(levelIndentCm(level))) : '',
+    };
+    const other = exportTocLevels.get(level);
+    exportTocLevels.set(level, other && (other.pos !== said.pos || other.leader !== said.leader) ? { ...said, pos: '', leader: '' } : said);
+  }
+}
+
+// Word's "toc 1"… for the collected levels.
+function tocLevelStylesXml(): string[] {
+  const made = [...exportTocLevels.values()].sort((a, b) => a.level - b.level);
+  const others = Array.from({ length: 9 }, (_, i) => i + 1).filter((l) => exportSheet.paragraph[`Contents ${l}`]);
+  const mark = tocStylesMark(made, others);
+  return made.map(({ level, pos, leader, left }) => {
+    const stop = pos && `<w:tabs><w:tab w:val="right"${leader ? ` w:leader="${leader}"` : ''} w:pos="${pos}"/></w:tabs>`;
+    const ind = left && `<w:ind w:left="${left}"/>`;
+    return `<w:style w:type="paragraph" w:styleId="TOC${level}"><w:name w:val="toc ${level}"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/>`
+      + `<w:uiPriority w:val="39"/><w:unhideWhenUsed/><w:rsid w:val="${mark}"/>${stop || ind ? `<w:pPr>${stop}${ind}</w:pPr>` : ''}</w:style>`;
   });
 }
 
 // Word's built-in index level styles ("index 1"…), for the levels an alphabetical index
 // uses and the document does not define itself.
-function indexLevelStylesXml(doc: TiptapNode, own: Set<string>, contentWidthCm: number): string[] {
+function indexLevelStylesXml(doc: TiptapNode, own: Set<string>): string[] {
   let deepest = 0;
   for (const n of doc.content ?? []) {
     if (n.type !== 'tableOfContents' || indexKindOf(n.attrs?.index) !== 'alphabetical') continue;
@@ -5730,8 +5753,7 @@ function indexLevelStylesXml(doc: TiptapNode, own: Set<string>, contentWidthCm: 
       if (!styles[level - 1]) deepest = Math.max(deepest, level);
     }
   }
-  const contents = (doc.content ?? []).find((n) => n.type === 'tableOfContents' && mintsLevelStyles(n));
-  return [...(contents ? tocLevelStylesXml(contents, own, contentWidthCm) : []), ...Array.from({ length: deepest }, (_, i) => i + 1).filter((l) => !own.has(`Index${l}`)).map((l) =>
+  return [...tocLevelStylesXml(), ...Array.from({ length: deepest }, (_, i) => i + 1).filter((l) => !own.has(`Index${l}`)).map((l) =>
     `<w:style w:type="paragraph" w:styleId="Index${l}"><w:name w:val="index ${l}"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/>`
     + `<w:uiPriority w:val="99"/><w:semiHidden/><w:unhideWhenUsed/><w:pPr><w:ind w:left="${240 * l}" w:hanging="240"/></w:pPr></w:style>`)];
 }
@@ -6442,6 +6464,7 @@ export async function buildDocx(
   if (hf?.sections?.some((s) => s.marks)) hf = { ...hf, sections: await Promise.all(hf.sections.map(async (s) => (s.marks ? { ...s, marks: await rasterizeMarks(s.marks) } : s))) };
   if (hf) hf = await rasterizeZoneImages(hf);
   exportSheet = styles;
+  exportTocLevels = new Map();
   exportPageRtl = rtl;
   exportTblIndToText = docxCompatMode(docxCompat) < 15;
   exportCarriedStyles = carriedStyleIds(docxCompat, styles.table);
@@ -6804,7 +6827,7 @@ export async function buildDocx(
   const styled = applyRawStylesDocx(new Uint8Array(await blob.arrayBuffer()), [
     ...usedTableStyles(withZones, styles).map(tableStyleXml),
     ...num.styleLinks().map((l) => numberingStyleXml(l.name)),
-    ...indexLevelStylesXml(withZones, ownStyles, sectionWidthCm(0)),
+    ...indexLevelStylesXml(withZones, ownStyles),
   ], ownStyles, new Map(
     Object.values(styles.paragraph)
       .filter((st) => st.para.keepNext === false || st.para.keepLines === false || st.para.widowControl != null || st.para.pageBreakBefore === false || !!framePrPayload(st.para.framePr))
