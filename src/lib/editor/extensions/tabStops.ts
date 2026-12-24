@@ -11,6 +11,9 @@ import { blockFontSize } from '../../utils/fontSize';
 import { firstLineCm, leftCm, rightCm } from './indent';
 import { coordsAt } from './overlay';
 import { blockStyleOf } from './paragraphStyle';
+import { levelTabsCm } from '../../utils/docxLevel';
+import { outlineLevelAt } from '../../styles/outlineNumbering';
+import { styleSheet } from '../../styles/sheet.svelte';
 
 // Per-paragraph tab stops. CSS only has the fixed `tab-size` grid, so a tab that
 // resolves to a stop is measured and given the exact advance as an inline margin.
@@ -137,19 +140,26 @@ function tabPositions(node: PmNode, blockPos: number): number[] {
 
 // `over`: px the segment behind the tab runs past the line end, at `end` (tabsOverMargin).
 type TabWidth = { pos: number; width: number; leader: string | null; rtl?: boolean; over?: number; end?: number };
-// Doc positions where a run of tabs has to start a new line.
-export type TabLayout = { widths: TabWidth[]; breaks: number[] };
+// The way (px) from the label of the block at `pos` to its text, where that is not the
+// room its indent leaves it (labelGap).
+// `inLine`: the text stands left of its indent, where no float can put it.
+type LabelGap = { pos: number; end: number; gap: number; inLine: boolean };
+// `breaks`: doc positions where a run of tabs has to start a new line.
+export type TabLayout = { widths: TabWidth[]; breaks: number[]; labels: LabelGap[] };
 
 // An advance re-measured over its own margin lands a rounding step off (72.14 ↔ 72.15 px),
 // which would re-dispatch, and so re-paginate, on every pass; half a pixel nobody sees.
 const SAME_WIDTH_PX = 0.5;
 
-export function sameLayout({ widths, breaks }: TabLayout, live: Decoration[]): boolean {
+export function sameLayout({ widths, breaks, labels }: TabLayout, live: Decoration[]): boolean {
   const tabs = live.filter((d) => d.spec.width !== undefined).sort((a, b) => a.from - b.from);
   const wraps = live.filter((d) => d.spec.key === 'tab-wrap').map((d) => d.from).sort((a, b) => a - b);
   const sorted = [...widths].sort((a, b) => a.pos - b.pos);
   const at = [...breaks].sort((a, b) => a - b);
-  return tabs.length === sorted.length && wraps.length === at.length
+  const gaps = live.filter((d) => d.spec.gap !== undefined).sort((a, b) => a.from - b.from);
+  return gaps.length === labels.length
+    && labels.every((l, i) => gaps[i].from === l.pos && gaps[i].spec.inLine === l.inLine && Math.abs(gaps[i].spec.gap - l.gap) < SAME_WIDTH_PX)
+    && tabs.length === sorted.length && wraps.length === at.length
     && sorted.every((w, i) => tabs[i].from === w.pos && (tabs[i].spec.leader ?? null) === (w.leader ?? null)
       && !tabs[i].spec.rtl === !w.rtl
       && Math.abs((tabs[i].spec.over ?? 0) - (w.over ?? 0)) < SAME_WIDTH_PX
@@ -229,7 +239,7 @@ function tabGlyphPx(el: Element | null | undefined, scale: number, rtl = false):
 // A run of tabs wider than the line continues on the next one, as LibreOffice lays it out
 // (Chromium hangs the leftover tabs instead). Walked from the pen BEFORE the run — the one
 // thing a break of ours can't move — so the answer holds with the break already in place.
-function runBreaks(view: EditorView, blockEl: HTMLElement, tabs: number[], stops: TabStop[], scale: number, origin: Origin): number[] {
+function runBreaks(view: EditorView, blockEl: HTMLElement, tabs: number[], stops: TabStop[], scale: number, origin: Origin, fromMargin: boolean): number[] {
   // Only a run of two or more can outgrow a line, and reading the block's geometry
   // forces a reflow — so the ordinary single tab costs nothing here.
   const runs: [number, number][] = [];
@@ -247,27 +257,39 @@ function runBreaks(view: EditorView, blockEl: HTMLElement, tabs: number[], stops
   const box = blockEl.getBoundingClientRect();
   const lineCm = (box.width / (scale || 1) - parseFloat(cs.paddingLeft || '0') - parseFloat(cs.paddingRight || '0')) / PX_PER_CM;
   if (!(interval > 0) || !(lineCm > 0)) return [];
-  // Stops are measured from the text margin, the grid from the line start.
+  // Stops are measured from the text margin, the grid from the line start (gridShift).
   const offsetCm = cmFrom(origin, origin.rtl ? box.right : box.left, scale)
     + parseFloat((origin.rtl ? cs.paddingRight : cs.paddingLeft) || '0') / PX_PER_CM;
   const stopCms = stops.map((s) => s.pos - offsetCm);
+  const shift = fromMargin ? offsetCm : 0;
+  const nextOf = (x: number) => nextStopCm(x + shift, stopCms.map((s) => s + shift), interval) - shift;
   const out: number[] = [];
 
   for (const [i, end] of runs) {
     let x = tabPenCm(view, tabs[i], origin, scale) - offsetCm;
     for (let j = i; j < end; j++) {
-      let next = nextStopCm(x, stopCms, interval);
+      let next = nextOf(x);
       // Never before the run's own first tab: that pen is what the walk starts from, so
       // moving it would make the next pass decide differently.
       if (next > lineCm + 0.01 && j > i) {
         out.push(tabs[j]);
         x = 0;
-        next = nextStopCm(0, stopCms, interval);
+        next = nextOf(0);
       }
       x = next;
     }
   }
   return out;
+}
+
+// A Word document's default grid counts from the text margin, CSS's from the block's own
+// edge: the interval (cm) where the two part, 0 where they fall together.
+function gridShift(el: HTMLElement, origin: Origin, scale: number): number {
+  const cs = getComputedStyle(el);
+  const interval = (parseFloat(cs.tabSize) || 0) / PX_PER_CM;
+  if (!(interval > 0)) return 0;
+  const from = cmFrom(origin, el.getBoundingClientRect().left, scale) + (parseFloat(cs.paddingLeft) || 0) / PX_PER_CM;
+  return Math.abs(from - Math.round(from / interval) * interval) > 0.02 ? interval : 0;
 }
 
 // In a cell or a text box the stops count from where its text begins.
@@ -277,24 +299,138 @@ function holderOrigin(el: HTMLElement, rtl: boolean, scale: number): Origin {
   return { x: rtl ? rect.right - edge : rect.left + edge, rtl };
 }
 
+// In columns they count from the edge of the column the block starts in.
+function columnOrigin(columns: HTMLElement, el: HTMLElement, rtl: boolean, scale: number): Origin {
+  const cs = getComputedStyle(columns), first = holderOrigin(columns, rtl, scale), count = parseInt(cs.columnCount, 10);
+  if (!(count > 1)) return first;
+  const inner = columns.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
+  const step = ((inner + (parseFloat(cs.columnGap) || 0)) / count) * scale;
+  const box = el.getClientRects()[0] ?? el.getBoundingClientRect();
+  const at = Math.max(0, Math.floor((rtl ? first.x - box.right : box.left - first.x) / step + 0.01));
+  return { x: first.x + (rtl ? -at : at) * step, rtl };
+}
+
 // A section with side margins of its own insets its top-level blocks (editor.css), and
 // its stops count from that inset margin.
 function sectionOrigin(dom: HTMLElement, blockEl: Node | null, origin: Origin, scale: number): Origin {
   let top = blockEl instanceof HTMLElement ? blockEl : null;
   const own = top?.closest<HTMLElement>('td, th, .textbox-content');
   if (own && dom.contains(own)) return holderOrigin(own, origin.rtl, scale);
+  const columns = top?.closest<HTMLElement>('.columns-node');
+  if (top && columns && dom.contains(columns)) return columnOrigin(columns, top, origin.rtl, scale);
   while (top && top.parentElement !== dom) top = top.parentElement;
   const inset = top ? parseFloat(getComputedStyle(top).getPropertyValue(origin.rtl ? '--sec-inset-right' : '--sec-inset-left')) || 0 : 0;
   return inset ? { ...origin, x: origin.x + (origin.rtl ? -inset : inset) * scale } : origin;
 }
 
-function measure(view: EditorView): TabLayout {
+// The width of the space every label's text ends in, by its font.
+const spaces = new Map<string, number>();
+let canvas: CanvasRenderingContext2D | null = null;
+function spacePx(cs: CSSStyleDeclaration): number {
+  const font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+  let width = spaces.get(font);
+  if (width === undefined) {
+    canvas ??= document.createElement('canvas').getContext('2d');
+    if (canvas) canvas.font = font;
+    spaces.set(font, width = canvas?.measureText(' ').width ?? 0);
+  }
+  return width;
+}
+
+// What a numbered block's label may run to besides the block's own stops: its level's (cm
+// from the text margin), and whether its text ends in a space. null where no tab follows it.
+function labelStops(node: PmNode, el: HTMLElement): { level: number[]; heading: boolean; space: boolean } | null {
+  const item = el.parentElement;
+  if (item?.tagName === 'LI') {
+    const list = item.parentElement;
+    if (!list || item.firstElementChild !== el || list.hasAttribute('data-marker-suffix')) return null;
+    return { level: levelTabsCm(list.getAttribute('data-docx-level')), heading: false, space: true };
+  }
+  if (node.type.name !== 'heading' || el.closest('li')) return null;
+  const own = outlineLevelAt(styleSheet().outline, node.attrs.level);
+  if (own?.tabCm == null) return null;
+  return { level: own.tabCm === (own.indentCm ?? 0) ? [] : [own.tabCm], heading: true, space: /^$|\s$/.test(own.suffix) };
+}
+
+// A label is followed by a tab: to the next of the block's own stops, its level's, its
+// indent where the label hangs out of it, else the default grid. The label's box is as wide
+// as its indent leaves room (editor.css), so only a label outgrowing that, or a stop on
+// the way, needs a gap of its own.
+function labelGap(node: PmNode, pos: number, el: HTMLElement, origin: Origin, scale: number, fromMargin: boolean): LabelGap | null {
+  const label = labelStops(node, el);
+  if (!label) return null;
+  const before = getComputedStyle(el, '::before');
+  const width = parseFloat(before.width);
+  if (before.content === 'none' || !(width >= 0)) return null;
+  const right = !label.heading && !!el.parentElement!.parentElement!.matches('[data-marker-align="right"]');
+  const set = el.hasAttribute('data-label-gap');
+  const own = blockStops(node);
+  const room = parseFloat(before.minWidth) || 0;
+  // The ordinary item: a label within its room and no stop to catch it earlier.
+  if (!set && !right && !own.length && !label.level.length && room > 0 && width <= room + SAME_WIDTH_PX) return null;
+  const cs = getComputedStyle(el);
+  if (/center|right|end/.test(cs.textAlign) && cs.textAlign !== (origin.rtl ? 'right' : '')) return null;
+  const indentPx = parseFloat(cs.textIndent) || 0;
+  const hangPx = label.heading ? 0 : listHangPx(el);
+  if (right && hangPx > 0 && !own.length && !label.level.length) return null;
+  const rect = el.getBoundingClientRect();
+  const side = origin.rtl ? 'Right' : 'Left';
+  const text = cmFrom(origin, origin.rtl ? rect.right : rect.left, scale)
+    + ((parseFloat(cs[`padding${side}`]) || 0) + (parseFloat(cs[`border${side}Width`]) || 0)) / PX_PER_CM;
+  const floated = !right && before.cssFloat !== 'none';
+  const startPx = (floated ? 0 : indentPx) - hangPx;
+  const start = text + startPx / PX_PER_CM;
+  const boxEnd = right ? start : start + width / PX_PER_CM;
+  const end = right || !label.space ? boxEnd : Math.max(start, boxEnd - spacePx(before) / PX_PER_CM);
+  const stops = [...own.filter((s) => s.align === 'left').map((s) => s.pos), ...label.level].sort((a, b) => a - b);
+  // Where the text stands without a gap: at the indent, or at a heading level's own stop.
+  const plain = label.heading && label.level.length ? label.level[0] : text;
+  if (plain > start + 0.01 && (right || width <= (plain - start) * PX_PER_CM + SAME_WIDTH_PX)
+    && !stops.some((s) => s > start + 0.01 && s < plain - 0.01)) return null;
+  const interval = (parseFloat(cs.tabSize) || PX_PER_CM * 1.25) / PX_PER_CM;
+  const grid = fromMargin ? 0 : text;
+  const next = nextStopCm(end - grid, [...stops, text].sort((a, b) => a - b).map((s) => s - grid), interval) + grid;
+  if (next > cmFrom(origin, origin.rtl ? rect.left : rect.right, scale)) return null;
+  const inLine = right || next < text - 0.01;
+  const float = !inLine && (floated || el.dataset.labelGap === 'in-line');
+  const gap = (next - boxEnd) * PX_PER_CM - (float ? indentPx : 0);
+  return { pos, end: pos + node.nodeSize, gap: Math.round(gap * 100) / 100, inLine };
+}
+
+// The list's hanging indent in px, read off the label's own box.
+function listHangPx(el: HTMLElement): number {
+  const hang = getComputedStyle(el).getPropertyValue('--list-hang').trim();
+  return (parseFloat(hang) || 0) * (hang.endsWith('cm') ? PX_PER_CM : 1);
+}
+
+// The labelled blocks a pass read, in document order.
+type LabelPass = { doc: PmNode; read: { node: PmNode; gap: LabelGap | null }[] };
+
+// Whether two documents differ in the text of their blocks alone, so every label but the
+// changed blocks' stands: typing in a long list must not read each item's label.
+function sameBlocks(a: PmNode, b: PmNode): boolean {
+  if (a === b) return true;
+  if (!a.sameMarkup(b)) return false;
+  if (a.isTextblock) return !holdsBlocks(a) && !holdsBlocks(b);
+  if (a.childCount !== b.childCount) return false;
+  for (let i = 0; i < a.childCount; i++) if (!sameBlocks(a.child(i), b.child(i))) return false;
+  return true;
+}
+
+function holdsBlocks(block: PmNode): boolean {
+  for (let i = 0; i < block.childCount; i++) if (block.child(i).childCount) return true;
+  return false;
+}
+
+function measure(view: EditorView, last: LabelPass | null): TabLayout & { pass: LabelPass } {
   const dom = view.dom as HTMLElement;
   const tipRect = dom.getBoundingClientRect();
   // From the width, not the height: offsetWidth/Height are rounded, and a one-line
   // header/footer zone is short enough for that rounding to be half a percent.
   const scale = dom.offsetWidth ? tipRect.width / dom.offsetWidth : 1;
-  if (!scale) return { widths: [], breaks: [] };
+  const pass: LabelPass = { doc: view.state.doc, read: [] };
+  if (!scale) return { widths: [], breaks: [], labels: [], pass };
+  const known = last && sameBlocks(last.doc, view.state.doc) ? last.read : null;
   // x = 0 is the text margin (.tiptap's padding edge) on the side a block starts at.
   const tipStyle = getComputedStyle(dom);
   const ltr: Origin = { x: tipRect.left + parseFloat(tipStyle.paddingLeft || '0') * scale, rtl: false };
@@ -306,9 +442,22 @@ function measure(view: EditorView): TabLayout {
   const overMargin = !!dom.closest('[data-spacing-model="max"]');
   const out: TabWidth[] = [];
   const breaks: number[] = [];
+  const labels: LabelGap[] = [];
+  const labelled = !!styleSheet().outline?.length;
 
-  view.state.doc.descendants((node, pos) => {
+  view.state.doc.descendants((node, pos, parent) => {
     if (!node.isTextblock) return true;
+    if (parent?.type.name === 'listItem' ? parent.firstChild === node : labelled && node.type.name === 'heading') {
+      const old = known?.[pass.read.length];
+      let gap: LabelGap | null = null;
+      if (old?.node === node) gap = old.gap && { ...old.gap, pos, end: pos + node.nodeSize };
+      else {
+        const el = view.nodeDOM(pos);
+        if (el instanceof HTMLElement) gap = labelGap(node, pos, el, sectionOrigin(dom, el, mixed && isRtl(el) ? rtl : ltr, scale), scale, overMargin);
+      }
+      pass.read.push({ node, gap });
+      if (gap) labels.push(gap);
+    }
     const tabs = tabPositions(node, pos);
     if (!tabs.length) return true;
     const blockEl = view.nodeDOM(pos);
@@ -316,10 +465,11 @@ function measure(view: EditorView): TabLayout {
     const blockRect = blockEl instanceof HTMLElement ? blockEl.getBoundingClientRect() : null;
     const lineEnd = blockRect ? cmFrom(origin, origin.rtl ? blockRect.left : blockRect.right, scale) - 0.03 : NaN;
     const clamped = blockRect ? clampStops(stopsOf(node), lineEnd) : stopsOf(node);
-    if (blockEl instanceof HTMLElement) breaks.push(...runBreaks(view, blockEl, tabs, clamped, scale, origin));
+    if (blockEl instanceof HTMLElement) breaks.push(...runBreaks(view, blockEl, tabs, clamped, scale, origin, overMargin));
     // A stop at the line end (within the clamp's slack) stays clamped; only one past it holds.
     const stops = overMargin && !origin.rtl && blockRect ? stopsOf(node).map((s, i) => (s.pos > lineEnd + 0.03 ? s : clamped[i])) : clamped;
-    if (!stops.length) return true;
+    const grid = overMargin && !origin.rtl && blockEl instanceof HTMLElement ? gridShift(blockEl, origin, scale) : 0;
+    if (!stops.length && !grid) return true;
     const blockEnd = pos + node.nodeSize - 1;
 
     // Where the pen stands (cm from the text margin) after the tab before this one.
@@ -337,7 +487,9 @@ function measure(view: EditorView): TabLayout {
       // Custom stops replace the default grid to their left; past the last one the CSS
       // grid already does the right thing, so that tab stays undecorated — and the pen
       // has to be read off the DOM again at the next one.
-      const stop = stops.find((s) => s.pos > (pen as number) + 0.01);
+      const own = stops.find((s) => s.pos > (pen as number) + 0.01);
+      const next: number = own || !grid ? NaN : nextStopCm(pen, [], grid);
+      const stop: TabStop | null = own ?? (next < lineEnd ? { pos: next, align: 'left' } : null);
       if (!stop) { pen = null; continue; }
       const tabDom = view.nodeDOM(tabPos);
       let width = (stop.pos - pen) * PX_PER_CM
@@ -367,7 +519,7 @@ function measure(view: EditorView): TabLayout {
     }
     return true; // on to the text boxes in it
   });
-  return { widths: out, breaks };
+  return { widths: out, breaks, labels, pass };
 }
 
 // Natural width of a doc range: the extent of each line it covers, added up — so a segment
@@ -627,6 +779,8 @@ export const TabStops = Extension.create({
     // dispatch returns above the counter, so it can't re-trigger itself.
     let forced = 0;
     let seenForced = 0;
+    // Those that may change a label's own width: not where a line only moved to another page.
+    let restyled = 0;
 
     return [
       new Plugin<DecorationSet>({
@@ -640,6 +794,7 @@ export const TabStops = Extension.create({
             // it are stale — and pagination settles over many frames on a long document,
             // long after two passes of ours have agreed on the layout of the moment.
             if (tr.getMeta(FORCE_PAGE_RECALC) || tr.getMeta(pageBreakKey)) forced++;
+            if (tr.getMeta(FORCE_PAGE_RECALC)) restyled++;
             return old.map(decoMapping(tr), tr.doc);
           },
         },
@@ -655,17 +810,24 @@ export const TabStops = Extension.create({
           // The first pass always dispatches, so a page recalc follows the load: without
           // it WebKit took ~9s over a long document's first spell highlights (cause unknown).
           let applied = false;
+          let labelPass: LabelPass | null = null;
+          let seenRestyled = 0;
           const calculate = () => {
             rafId = null;
-            let layout: TabLayout = { widths: [], breaks: [] };
+            let layout: TabLayout = { widths: [], breaks: [], labels: [] };
             // coordsAtPos throws on a position the browser hasn't rendered yet; the
             // next change re-runs the pass anyway.
-            try { layout = measure(view); } catch { return; }
-            const { widths, breaks } = layout;
+            try {
+              const read = measure(view, labelPass);
+              layout = read;
+              labelPass = read.pass;
+            } catch { return; }
+            const { widths, breaks, labels } = layout;
             // Compared with the live set, which edits have mapped along: typing moves every
             // later tab's position but no advance, and a replaced document has mapped it empty.
             if (applied && sameLayout(layout, tabStopsKey.getState(view.state)?.find() ?? [])) return;
             applied = true;
+            labelPass = null; // the gaps set below, or a tab's, may change what a label's box reads
             const decos: Decoration[] = widths.map((w) => {
               // The margin before the tab (left, or right in a right-to-left block): the gap
               // is the tab's own advance, so a caret placed after the tab has to sit past it.
@@ -688,6 +850,9 @@ export const TabStops = Extension.create({
             for (const at of breaks) {
               decos.push(Decoration.widget(at, () => document.createElement('br'), { side: -1, key: 'tab-wrap' }));
             }
+            for (const l of labels) {
+              decos.push(Decoration.node(l.pos, l.end, { 'data-label-gap': l.inLine ? 'in-line' : '', style: `--label-gap:${l.gap}px` }, { gap: l.gap, inLine: l.inLine }));
+            }
             // The advances change line breaking, so pagination has to re-measure.
             view.dispatch(view.state.tr
               .setMeta(tabStopsKey, DecorationSet.create(view.state.doc, decos))
@@ -708,6 +873,7 @@ export const TabStops = Extension.create({
             update(_v, prev) {
               if (prev.doc === view.state.doc && forced === seenForced) return;
               seenForced = forced;
+              if (restyled !== seenRestyled) { seenRestyled = restyled; labelPass = null; }
               passes = 0;
               schedule();
             },

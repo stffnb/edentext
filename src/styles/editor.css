@@ -1632,6 +1632,17 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
   white-space: pre;
 }
 
+/* The tab behind a label running on past the indent (tabStops.ts measures it): a margin, so
+   the label's own width stays readable. Text left of its indent takes the label into the line. */
+.paper .tiptap li > [data-label-gap="in-line"][style] {
+  --label-in-line: ;
+}
+.paper .tiptap [data-label-gap][data-label-gap][style]::before {
+  --in-end: var(--label-gap);
+  min-width: 0;
+  margin-inline-end: var(--label-gap);
+}
+
 /* Ordered numbering, keyed by data-eff-list-style — the effective numbering
    listStyle.ts's plugin resolves per list from its attr + style + ancestor chain. A <ul>
    carries it too where a named style's level numbers that depth. The undecorated <ol>
