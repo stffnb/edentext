@@ -1588,7 +1588,7 @@ describe('Leg 5: table of contents (text:table-of-content)', () => {
     check('emits <text:table-of-content>', content.includes('<text:table-of-content '), content.slice(0, 200));
     check('source spans all heading levels', content.includes(`<text:table-of-content-source text:outline-level="${MAX_HEADING_LEVEL}"`));
     check('mints Contents_20_1 style', content.includes('style:name="Contents_20_1"'));
-    check('cached entry carries a tab + page', /Contents_20_1">Introduction<text:tab\/>1<\/text:p>/.test(content));
+    check('cached entry carries a tab + page', /Contents_20_1"><text:a [^>]*>Introduction<text:tab\/>1<\/text:a><\/text:p>/.test(content));
     check('ampersand in entry text is escaped', content.includes('Background &amp; Aims'));
     check('no leftover sentinel', !content.includes(''));
 

@@ -37,6 +37,8 @@ export type TocEntry = {
   pages?: PagePrint[];
   /** Alphabetical index only: the cross-references printed after the pages ("See also …"). */
   see?: string;
+  /** The bookmark a file's row links to; an update leaves it out. */
+  anchor?: string;
 };
 
 // Which sources the index collects. ODF has an element per family

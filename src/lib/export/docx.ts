@@ -53,6 +53,7 @@ import { controlText, showsPlaceholder, isLegacyField, EMPTY_FORM_TEXT, type Con
 import { sanitizeBookmarkName, stampBookmarkEdges, bookmarkEdgesOf } from '../editor/extensions/bookmark';
 import { isCrossRefFormat, isCrossRefKind, type CrossRefFormat, type CrossRefKind } from '../editor/extensions/crossReference';
 import { cleanIndexEntry, indexPageText, pagePrint } from '../editor/extensions/indexEntry';
+import { linkIndexRows } from './indexLinks';
 import { indexKindOf, INDEX_TITLES, INDEX_COLUMN_GAP_CM, type IndexKind, leaderOfLevel, levelFormats, levelIndentCm, levelLeaders, levelTextStops, pagelessLevels, tabOfLevel, tocSourceStyles } from '../editor/extensions/tableOfContents';
 import { bibSources, citationText, DOCX_BIB_FIELD, DOCX_SOURCE_TYPE, type BibSource } from '../editor/extensions/bibliographyEntry';
 import { docxBibStyle, isCitationStyle, type CitationStyle, type CiteBrackets } from '../utils/citationStyle';
@@ -1238,6 +1239,10 @@ function styledField(instruction: string, cachedValue: string, marks: TiptapNode
     (field as any).addChildElement(new TextRun({ text: cachedValue, ...props }));
     return [field];
   }
+  return complexField(instruction, cachedValue, props);
+}
+
+function complexField(instruction: string, cachedValue: string, props: Writable<IRunStylePropertiesOptions>): TextRun[] {
   const instr = (ImportedXmlComponent.fromXmlString(`<w:instrText xml:space="preserve"> ${escapeXml(instruction)} </w:instrText>`) as any).root[0];
   return [
     new TextRun({ ...props, children: [fieldChar('begin')] }),
@@ -5615,7 +5620,7 @@ function indexFieldParagraphs(node: TiptapNode, kind: IndexKind, maxLevel: numbe
     // `\c`, not `\a`: Word's own Insert Table of Figures keeps the label and number
     // in the entry, which is what the editor's cached entries already read.
     : `TOC \\h \\c "${docxSeqName(indexSeqCategory(kind, a.seqCategory), a.seqName)}"${noPages ? ' \\n' : ''}`;
-  const raw = Array.isArray(a.entries) ? (a.entries as { text?: unknown; level?: unknown; page?: unknown; pages?: unknown; see?: unknown }[]) : [];
+  const raw = Array.isArray(a.entries) ? (a.entries as { text?: unknown; level?: unknown; page?: unknown; pages?: unknown; see?: unknown; anchor?: unknown }[]) : [];
   const entries = raw.map((e) => ({
     text: typeof e.text === 'string' ? e.text : '',
     level: typeof e.level === 'number' && e.level >= 1 ? Math.round(e.level) : 1,
@@ -5625,6 +5630,7 @@ function indexFieldParagraphs(node: TiptapNode, kind: IndexKind, maxLevel: numbe
       ...(Array.isArray(e.pages) ? { pages: e.pages.map(pagePrint) } : {}),
       ...(typeof e.see === 'string' && e.see ? { see: e.see } : {}),
     }),
+    anchor: typeof e.anchor === 'string' ? docxBookmarkName(e.anchor) : '',
   }));
   const noPage = kind === 'bibliography' || noPages;
   // Each row's stop carries its level's leader, which is how a Word file keeps one per level.
@@ -5665,6 +5671,18 @@ function indexFieldParagraphs(node: TiptapNode, kind: IndexKind, maxLevel: numbe
     const { stops, own: direct, style, fallback } = levelTextStops(a, e.level, entries, exportSheet);
     return docxTabStops(fallback ? formatTabStops(stops) : direct, style) ?? [];
   };
+  // A linked row's page is Word's own PAGEREF, which its update of the numbers alone renews.
+  const rowRuns = (e: (typeof entries)[number]): Inline[] => {
+    const look = runOf(e.level);
+    const paged = !noPage && e.pages && !(pageless && e.level >= pageless[0] && e.level <= pageless[pageless.length - 1]);
+    return [
+      ...e.text.split('\n').flatMap((line, li) => line.split('\t').flatMap((part, ti) => [
+        ...(ti ? [new TextRun({ ...look, children: [new Tab()] })] : []),
+        new TextRun({ ...look, text: part, ...(li && !ti ? { break: 1 } : {}) }),
+      ])),
+      ...(paged ? [new TextRun({ ...look, children: [new Tab()] }), ...(e.anchor ? complexField(`PAGEREF ${e.anchor} \\h`, e.pages, look) : [new TextRun({ ...look, text: e.pages })])] : []),
+    ];
+  };
   return entries.map((e, i) => new Paragraph({
     ...(i === 0 ? brk : {}),
     ...propsOf(e.level),
@@ -5673,11 +5691,7 @@ function indexFieldParagraphs(node: TiptapNode, kind: IndexKind, maxLevel: numbe
     tabStops: [...textTabs(e), { type: TabStopType.RIGHT, position: cmToTwip(tabOfLevel(a, e.level) ?? rowWidthCm), ...(leaderOf(e.level) ? { leader: leaderOf(e.level) } : {}) }],
     children: [
       ...(i === 0 ? open : []),
-      ...e.text.split('\n').flatMap((line, li) => line.split('\t').flatMap((part, ti) => [
-        ...(ti ? [new TextRun({ ...runOf(e.level), children: [new Tab()] })] : []),
-        new TextRun({ ...runOf(e.level), text: part, ...(li && !ti ? { break: 1 } : {}) }),
-      ])),
-      ...(noPage || !e.pages || (pageless && e.level >= pageless[0] && e.level <= pageless[pageless.length - 1]) ? [] : [new TextRun({ ...runOf(e.level), children: [new Tab()] }), new TextRun({ ...runOf(e.level), text: e.pages })]),
+      ...(e.anchor ? [new InternalHyperlink({ anchor: e.anchor, children: rowRuns(e) as TextRun[] })] : rowRuns(e)),
       ...(i === entries.length - 1 ? close : []),
     ],
   }));
@@ -6400,7 +6414,7 @@ export async function buildDocx(
   exportPageRtl = rtl;
   exportTblIndToText = docxCompatMode(docxCompat) < 15;
   exportCarriedStyles = carriedStyleIds(docxCompat, styles.table);
-  docJson = stampCombineIds(bakeCase(throughAtIndent(stampBookmarkEdges(seqRefBookmarks(stampSeqNames(pageFramesIntoText(alignDisplayFormulas(clampListLevels(docJson, DOCX_LIST_LEVELS)), hf?.pageCount, hf?.blockPages)))))));
+  docJson = stampCombineIds(bakeCase(throughAtIndent(stampBookmarkEdges(seqRefBookmarks(stampSeqNames(pageFramesIntoText(alignDisplayFormulas(clampListLevels(linkIndexRows(docJson, styles), DOCX_LIST_LEVELS)), hf?.pageCount, hf?.blockPages)))))));
   if (hf) hf = bakeZonesCase(hf);
   exportChapterStyles = chapterStyles(docJson);
   exportSpacingModel = spacingModel;

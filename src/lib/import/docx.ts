@@ -1005,6 +1005,8 @@ function cachedIndexEntry(p: Element, ctx: Ctx, kind: IndexKind, pages: boolean)
     return head;
   }
   const entry: TocEntry = { text: body, level: Math.min(MAX_HEADING_LEVEL, level), page: nums[0] ?? 1, ...(nums.length > 1 ? { pages: nums } : {}), ...(see ? { see } : {}) };
+  const anchor = kind === 'alphabetical' || kind === 'bibliography' ? null : p.getElementsByTagNameNS(W, 'hyperlink')[0]?.getAttributeNS(W, 'anchor');
+  if (anchor) entry.anchor = anchor;
   if (indent != null) rowIndents.set(entry, indent);
   rowLooks.set(entry, rowLook(p, ctx, body.includes('\t')));
   return entry;

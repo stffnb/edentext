@@ -58,8 +58,8 @@ describe('an imported index', () => {
 
   it('keeps them through ODF and DOCX', async () => {
     const doc: any = importDocx(docx).content;
-    expect(toc(importOdt(await buildOdt(doc, MARGINS, 'portrait'))).attrs.entries).toEqual(CACHED);
-    expect(toc(importDocx(await buildDocx(doc, MARGINS, 'portrait'))).attrs.entries).toEqual(CACHED);
+    expect(toc(importOdt(await buildOdt(doc, MARGINS, 'portrait'))).attrs.entries).toMatchObject(CACHED);
+    expect(toc(importDocx(await buildDocx(doc, MARGINS, 'portrait'))).attrs.entries).toMatchObject(CACHED);
   });
 
   it('keep a page printed in another format', async () => {

@@ -74,6 +74,7 @@ import { controlText, showsPlaceholder, isLegacyField, EMPTY_FORM_TEXT, type Con
 import { isCrossRefFormat, isCrossRefKind, type CrossRefFormat, type CrossRefKind } from '../editor/extensions/crossReference';
 import { stampBookmarkEdges, bookmarkEdgesOf } from '../editor/extensions/bookmark';
 import { cleanIndexEntry, EDENTEXT_NS, indexPageText, pagePrint, type IndexEntryAttrs, type PagePrint } from '../editor/extensions/indexEntry';
+import { linkIndexRows } from './indexLinks';
 import { indexKindOf, INDEX_TITLES, INDEX_COLUMN_GAP_CM, type IndexKind, leaderOfLevel, levelFormats, levelIndentCm, levelLeaders, levelTextStops, pagelessLevels, tabOfLevel, tocSourceStyles } from '../editor/extensions/tableOfContents';
 import { citationText, isBibType } from '../editor/extensions/bibliographyEntry';
 import { isCitationStyle, rowTemplate, SQUARE_BRACKETS, type CitationStyle, type CiteBrackets } from '../utils/citationStyle';
@@ -2170,7 +2171,7 @@ function applyFlowSections(odtBytes: Uint8Array, flows: (FlowSection | null)[]):
 
 // One generated table of contents, collected by replaceTableOfContents and emitted by
 // applyToc. Entries are the cached heading→page rows (the node view keeps them current).
-type TocEntry = { text: string; level: number; page: PagePrint; pages?: PagePrint[]; see?: string };
+type TocEntry = { text: string; level: number; page: PagePrint; pages?: PagePrint[]; see?: string; anchor?: string };
 type TocExport = { kind: IndexKind; entries: TocEntry[]; title: string | null; titleStyle: string | null; maxLevel: number; leader: string | null; tabAt: (level: number) => number | null; pageNumbers: boolean; pageless: number[]; levelLeaders: (string | null)[] | null; numberless: number[]; levelStyles: (string | null)[] | null; levelFormats: ReturnType<typeof levelFormats>; citationStyle: CitationStyle; citeBrackets: CiteBrackets | null; columns: ColumnsExport | null; seqCategory: string | null; seqName: string | null; sourceStyles: { style: string; level: number }[]; links: boolean };
 
 // Swap each top-level tableOfContents node for a marker paragraph carrying the TOC
@@ -2194,6 +2195,7 @@ function replaceTableOfContents(doc: TiptapNode, tocs: TocExport[], textCm: (sec
           // An empty list is a term heading its subentries, with no page of its own.
           ...(Array.isArray(e.pages) ? { pages: e.pages.map(pagePrint) } : {}),
           ...(typeof e.see === 'string' && e.see ? { see: e.see } : {}),
+          ...(e.anchor ? { anchor: e.anchor } : {}),
         }));
       const rawTitle = child.attrs?.title;
       const depth = Number(child.attrs?.maxLevel);
@@ -7318,6 +7320,9 @@ function indexTabStyles(tocs: TocExport[], tabPosCm: number, sheet: StyleSheet):
   })).join('');
 }
 
+// LibreOffice's character style for an index's links, without a look of its own.
+const INDEX_LINK = 'Index_20_Link';
+
 const tocTitleStyle = (toc: TocExport): string => (toc.titleStyle ? odfStyleName(toc.titleStyle) : ODF_INDEX[toc.kind].heading);
 
 function tocLevelStyle(toc: TocExport, level: number): string {
@@ -7431,7 +7436,8 @@ function tocXml(toc: TocExport, index: number, bibTypes: string[], sheet: StyleS
         // index switched to text alone says the same about its rows.
         const page = toc.kind === 'bibliography' || !toc.pageNumbers || (e.pages?.length === 0 && !e.see) || toc.pageless.includes(e.level) ? '' : `<text:tab/>${escapeXml(indexPageText(e))}`;
         const rowStyle = toc.levelFormats?.[e.level - 1] || (page && toc.levelStyles?.[e.level - 1]) || tabbed(e.level) ? indexTabStyleName(index, e.level) : tocLevelStyle(toc, e.level);
-        return `<text:p text:style-name="${rowStyle}">${escapeXml(e.text).replace(/\n/g, '<text:line-break/>').replace(/\t/g, '<text:tab/>')}${page}</text:p>`;
+        const row = `${escapeXml(e.text).replace(/\n/g, '<text:line-break/>').replace(/\t/g, '<text:tab/>')}${page}`;
+        return `<text:p text:style-name="${rowStyle}">${e.anchor ? `<text:a xlink:type="simple" xlink:href="#${escapeXml(e.anchor)}" text:style-name="${INDEX_LINK}" text:visited-style-name="${INDEX_LINK}">${row}</text:a>` : row}</text:p>`;
       })
       .join('') +
     `</text:index-body>`;
@@ -7713,6 +7719,10 @@ function applyToc(odtBytes: Uint8Array, tocs: TocExport[], contentWidthCm: numbe
   content = injectAutomaticStyles(content, styles);
 
   files['content.xml'] = strToU8(content);
+  if (content.includes(INDEX_LINK) && files['styles.xml'] && !sheet.character?.['Index Link']) {
+    files['styles.xml'] = strToU8(strFromU8(files['styles.xml'])
+      .replace('</office:styles>', `<style:style style:name="${INDEX_LINK}" style:display-name="Index Link" style:family="text"/></office:styles>`));
+  }
   return rezipOdt(files);
 }
 
@@ -7818,7 +7828,7 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
     margins, format: pageFormat, orientation,
     distances: { header: hf?.headerDistanceCm ?? HF_DISTANCE_CM, footer: hf?.footerDistanceCm ?? HF_DISTANCE_CM },
   });
-  const linkedJson = replaceLinkedSections(docJson, linkHrefs);
+  const linkedJson = replaceLinkedSections(linkIndexRows(docJson, styles), linkHrefs);
   const flowedJson = replaceFlowSections(linkedJson, flows);
   const withZones: TiptapNode = stampMarkRuns(splitNestedLists(statedChains(clampListLevels({ ...flowedJson, content: [...bodyTables(flowedJson.content ?? [], looks), ...zoneBlocks] }, MAX_LIST_LEVELS))));
   const sentinels = replaceRuby(replaceBibEntries(replaceIndexEntries(replaceRevisions(replaceSequenceFields(replaceComments(replaceBookmarks(replaceFormulas(replaceContentControls(replacePlaceholderFields(replaceDateTimeFields(replaceImages(replaceTabs(replaceHardBreaks(replaceSectionBreaks(replaceNotes(replaceColumns(replaceTextBoxes(replaceNestedTables(replacePageBreaks(replaceTableOfContents(replacePageFields(startRelativeFrames(replaceGroups(stampBookmarkEdges(stampSeqNames(withZones), BOOKMARK_EDGE_ATOMS)), contentWidthCm), hf?.pageCount ?? 1), tocs, sectionTextCm)), contentWidthCm), textBoxes), columns, sectionTextCm), notes)))), images), dateFields), placeholderLabels, foreignFields), controls), formulas), crossRefs), commentList), seqFields, seqAnchors), revisionList), indexMarks), bibMarks), rubies);

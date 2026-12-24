@@ -2588,7 +2588,10 @@ function convertToc(el: Element, ctx: Ctx, indexKind: IndexKind): Node {
       if (m || see) entries.push({ text, level, page: 1, pages: [], ...(see ? { see } : {}) });
       continue;
     }
-    entries.push({ text, level, page: nums[0] ?? 1, ...(nums.length > 1 ? { pages: nums } : {}), ...(see ? { see } : {}) });
+    // LibreOffice also names a heading by its own words ("#1.Scope|outline"), which is no bookmark.
+    const href = indexKind === 'alphabetical' || indexKind === 'bibliography' ? null : p.getElementsByTagNameNS(NS.text, 'a')[0]?.getAttributeNS(NS.xlink, 'href');
+    const anchor = href?.startsWith('#') && !href.includes('|') ? href.slice(1) : '';
+    entries.push({ text, level, page: nums[0] ?? 1, ...(nums.length > 1 ? { pages: nums } : {}), ...(see ? { see } : {}), ...(anchor ? { anchor } : {}) });
   }
   // A body with nothing in it was never generated, and LibreOffice fills it on load
   // (probed); one holding an empty paragraph stays empty there.
