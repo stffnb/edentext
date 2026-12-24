@@ -6089,7 +6089,8 @@ function buildTable(tbl: Element, ctx: Ctx): Node | null {
   }
   for (const row of rows) if (row.attrs?.docxRaw) row.attrs.docxRaw = keyTableRaw(row.attrs.docxRaw as TableRawEl[], rowRawKeys(row, attrs));
   const raw = readTableRaw('table', fc(tbl, 'tblPr')).filter((e) => (e.n === 'tblW' ? attrs.autofit !== 'window'
-    : e.n === 'jc' ? /^(left|start)$/.test(e.a!.val) && !!ctx.styles.tableJc(styleId) : keptOfTable(e)));
+    : e.n === 'jc' ? /^(left|start)$/.test(e.a!.val) && !!ctx.styles.tableJc(styleId)
+    : (e.n === 'tblpPr' && ctx.framedTable !== tbl) || keptOfTable(e)));
   if (raw.length) attrs.docxRaw = keyTableRaw(raw, tableRawKeys({ type: 'table', attrs, content: rows }));
   return Object.keys(attrs).length ? { type: 'table', attrs, content: rows } : { type: 'table', content: rows };
 }

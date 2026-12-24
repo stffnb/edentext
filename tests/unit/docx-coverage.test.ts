@@ -65,7 +65,7 @@ const TABLE: Record<string, Row> = {
   tblPr: {
     equivalent: 'tblBorders/top@themeColor,themeTint,themeShade tblBorders/start@themeColor,themeTint,themeShade tblBorders/left@themeColor,themeTint,themeShade tblBorders/bottom@themeColor,themeTint,themeShade tblBorders/end@themeColor,themeTint,themeShade tblBorders/right@themeColor,themeTint,themeShade tblBorders/insideH@themeColor,themeTint,themeShade tblBorders/insideV@themeColor,themeTint,themeShade tblBorders/top@color,sz,space tblBorders/start@val,color,sz,space tblBorders/end@val,color,sz,space tblBorders/insideH@color,sz,space ' +
       'tblCellMar/start@w,type tblCellMar/end@w,type tblInd@type', // a kind other than dxa counts as none
-    silent: 'tblStyle@,val tblStyleRowBandSize@,val tblStyleColBandSize@,val tblLook@firstRow,lastRow,firstColumn,lastColumn,noHBand,noVBand,val ' +
+    silent: 'tblStyle@,val tblLook@firstRow,lastRow,firstColumn,lastColumn,noHBand,noVBand,val ' +
       'tblPrChange@,author,date',
     rare: 'tblCellMar/top@type',
     untested: 'tblPrChange/tblPr',

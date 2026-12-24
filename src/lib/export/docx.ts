@@ -5174,7 +5174,7 @@ function cellBlocksToDocx(content: TiptapNode[] = [], force: TextProps, num: Num
     if (child.type === 'bulletList' || child.type === 'orderedList') {
       for (const part of splitOpening(child)) listEntryToDocx(part, num, out);
     } else if (child.type === 'table') {
-      out.push(tableToDocx(child, contentWidthCm, num));
+      out.push(tableToDocx(child, contentWidthCm, num, undefined, true));
     } else if (child.type === 'paragraph' || child.type === 'heading') {
       out.push(...paragraphsToDocx(emitFloatingTables(child, contentWidthCm, num, out), { force, inCell: true }));
     }
@@ -5186,7 +5186,7 @@ function cellBlocksToDocx(content: TiptapNode[] = [], force: TextProps, num: Num
   return out;
 }
 
-function tableToDocx(node: TiptapNode, contentWidthCm: number, num: Numbering, frame?: { box: TiptapNode; outerCm: number }): Table {
+function tableToDocx(node: TiptapNode, contentWidthCm: number, num: Numbering, frame?: { box: TiptapNode; outerCm: number }, nested = false): Table {
   const float = frame && tableFloatOptions(frame.box);
   const rtl = isRtl(node.attrs);
   const rows = (node.content ?? []).filter((r) => r.type === 'tableRow');
@@ -5318,8 +5318,9 @@ function tableToDocx(node: TiptapNode, contentWidthCm: number, num: Numbering, f
     // A share of the text width, for as long as it is the width the table has (a frame's is in pixels).
     const share = e.n === 'tblW' ? shareOf(e.a!.w) * cmToTwip(frame?.outerCm ?? contentWidthCm) : totalTwip;
     if (Math.abs(share - totalTwip) > 2 * gridCols + (frame ? 10 : 2)) continue;
-    if (e.n === 'tblpPr' && !float) continue;
-    placeProperty(rootOf(rootOf(table)[0]), e.n === 'tblpPr' ? { ...e, a: { ...e.a, ...changedGaps(e.a ?? {}, float!) } } : e, TBLPR_ORDER);
+    // In a cell or a box a floating table has no frame here: it keeps the place it was read with.
+    if (e.n === 'tblpPr' && !float && !nested) continue;
+    placeProperty(rootOf(rootOf(table)[0]), e.n === 'tblpPr' && float ? { ...e, a: { ...e.a, ...changedGaps(e.a ?? {}, float) } } : e, TBLPR_ORDER);
   }
   // A style of the opened file: the last step settles what the cells still say themselves.
   const carriedId = styleName && exportCarriedStyles.get(styleName);
@@ -6466,7 +6467,7 @@ export async function buildDocx(
   // A box's tables go after the body's last block, for applyTextBoxesDocx to move.
   const marker = (text: string) => new Paragraph({ children: [new TextRun({ text })] });
   docBoxTables.forEach(({ node, widthCm }, i) => groups[groups.length - 1]?.children.push(
-    marker(`${TBT}S${i}${TBT}`), tableToDocx(node, widthCm, num), marker(`${TBT}E${i}${TBT}`)));
+    marker(`${TBT}S${i}${TBT}`), tableToDocx(node, widthCm, num, undefined, true), marker(`${TBT}E${i}${TBT}`)));
   const withZones: TiptapNode = { ...docJson, content: [...(docJson.content ?? []),
     ...hfSets.flatMap((set) => HF_ZONE_KEYS.flatMap((k) => (set[k]?.content ?? []) as TiptapNode[]))] };
   num.addUnusedStyles(Object.values(styles.list ?? {}));
