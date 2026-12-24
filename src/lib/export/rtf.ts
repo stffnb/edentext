@@ -24,12 +24,13 @@ import { besideBox, countedLists, itemPlaces, joinedColumns, leafShown, innerLis
 import { padOn, parseBorderAttr } from '../editor/extensions/tableCellBorders';
 import { DEFAULT_CELL_PADDING, parseCellPadding } from '../editor/extensions/tableCellPadding';
 import { moveRuledIndents } from '../styles/ruledIndents';
-import { DEFAULT_STYLE, resolveStyle, type StyleSheet, type TextProps } from '../styles/styleSheet';
+import { DEFAULT_STYLE, resolveStyle, type ResolvedStyle, type StyleSheet, type TextProps } from '../styles/styleSheet';
 import { parseLatex } from '../math/latex';
 import { asFillGradient, asShapeShadow, asTextArea, boxHeads, foldAngle, SHAPES, holdsNoText, isLineKind, isShapeKind, parseSvgPath, type PathHeads, type ShapeKind } from '../utils/shapes';
 import { asTextWarp, FONTWORK_MODIFIERS, type TextWarp } from '../utils/textWarp';
 import { indexPageText } from '../editor/extensions/indexEntry';
-import { leaderOfLevel, levelLeaders, levelTextStops, pagelessLevels, tabOfLevel, type TocEntry } from '../editor/extensions/tableOfContents';
+import { linkIndexRows } from './indexLinks';
+import { leaderOfLevel, levelFormats, levelIndentCm, levelLeaders, levelTextStops, pagelessLevels, tabOfLevel, tocTitle, type TocEntry } from '../editor/extensions/tableOfContents';
 import { TEXTBOX_PADDING_CM } from '../editor/extensions/textBox';
 import { wrapGap } from '../editor/extensions/image';
 import { shareAbove } from '../utils/frameAlign';
@@ -1027,6 +1028,35 @@ class RtfWriter {
   // The width inside the cell being written, for a table nested in it.
   private cellWidth = 0;
 
+  // An index as its title and rows, each in its level's look and linked to what it lists.
+  private index(node: PMNode, cell: string): string[] {
+    const a = node.attrs as Record<string, any>, entries: TocEntry[] = a.entries ?? [];
+    const bare = a.index === 'bibliography' || a.pageNumbers === false, pageless = pagelessLevels(a.pagelessLevels);
+    const pages = (e: TocEntry) => (bare || pageless?.includes(e.level) ? '' : indexPageText(e));
+    // The page column ends at the index's own stop, else at the text's edge.
+    const edge = (level: number) => { const cm = tabOfLevel(a, level); return cm ? twips(cm) : cell ? this.cellWidth : this.textWidth; };
+    const stop = (e: TocEntry) => `\\tqr${TAB_LEADERS[leaderOfLevel(a.leader ?? null, levelLeaders(a.levelLeaders), e.level) ?? ''] ?? ''}\\tx${edge(e.level)}`;
+    const textStops = (e: TocEntry) => (e.text.includes('\t') ? levelTextStops(a, e.level, entries, this.sheet).stops.map((s) => `\\tx${twips(s.pos)}`).join('') : '');
+    // The stops are the row's; those of the style and the direct formatting stay out.
+    const looks = ({ para, text }: ResolvedStyle) => this.blockProps({ ...para, tabStops: null, breakBefore: null, fontFamily: null, fontSize: null }) + this.textProps(text);
+    const styled = (name: string | null | undefined): string => {
+      if (!this.sheet) return '\\s0';
+      const own = name && name !== DEFAULT_STYLE && this.sheet.paragraph[name] ? name : null;
+      if (own && !this.styles.has(own)) this.styles.set(own, 10 + this.styles.size);
+      return `\\s${own ? this.styles.get(own) : 0}${looks(resolveStyle(this.sheet, own ?? DEFAULT_STYLE))}`;
+    };
+    const dir = a.dir === 'rtl' ? '\\rtlpar' : '', formats = levelFormats(a.levelFormats);
+    const title = tocTitle(a.title, a.index), named = a.titleStyle && this.sheet?.paragraph[a.titleStyle];
+    const lines = title ? [`${named ? styled(a.titleStyle) : `\\s0${this.headingProps(1, 'Heading 1')}`}${cell}${dir} ${rtfText(title)}`] : [];
+    for (const e of entries) {
+      const style = a.levelStyles?.[e.level - 1], own = formats?.[e.level - 1];
+      const props = `${styled(style)}${cell}${style ? '' : `\\li${twips(levelIndentCm(e.level))}`}${own ? looks(own) : ''}${dir}`;
+      const row = `${rtfText(e.text)}${pages(e) && `\\tab ${rtfText(pages(e))}`}`;
+      lines.push(`${props}${textStops(e)}${pages(e) && stop(e)} ${e.anchor ? `{\\field{\\*\\fldinst{HYPERLINK \\\\l "${rtfText(e.anchor)}"}}{\\fldrslt{${row}}}}` : row}`);
+    }
+    return lines.map((line, i) => `\\pard\\plain${!i && a.breakBefore === 'page' ? '\\pagebb' : ''}${line}`);
+  }
+
   /** Each block as its paragraphs (without the closing `\par`); a table as itself. */
   blocks(content: PMNode['content'], cell = '', body = false): string[] {
     const out: string[] = [];
@@ -1045,15 +1075,7 @@ class RtfWriter {
         out.push(`${this.table(node, cell ? this.cellWidth : this.textWidth, depth)}${ROW_END}`);
       } else if (name === 'noteSection' || name === 'note') return;
       else if (name === 'tableOfContents') {
-        const toc = node.attrs as { title?: string; index?: string; entries?: TocEntry[] | null; pageNumbers?: boolean; pagelessLevels?: unknown; leader?: string | null; levelLeaders?: unknown };
-        const bare = toc.index === 'bibliography' || toc.pageNumbers === false, pageless = pagelessLevels(toc.pagelessLevels);
-        const pages = (e: TocEntry) => (bare || pageless?.includes(e.level) ? '' : indexPageText(e));
-        // The page column ends at the index's own stop, else at the text's edge.
-        const edge = (level: number) => { const cm = tabOfLevel(node.attrs, level); return cm ? twips(cm) : cell ? this.cellWidth : this.textWidth; };
-        const stop = (e: TocEntry) => `\\tqr${TAB_LEADERS[leaderOfLevel(toc.leader ?? null, levelLeaders(toc.levelLeaders), e.level) ?? ''] ?? ''}\\tx${edge(e.level)}`;
-        const textStops = (e: TocEntry) => (e.text.includes('\t') ? levelTextStops(node.attrs, e.level, toc.entries!, this.sheet).stops.map((s) => `\\tx${twips(s.pos)}`).join('') : '');
-        if (toc.title) out.push(`\\pard\\plain\\s0${cell}\\b ${rtfText(toc.title)}`);
-        for (const e of toc.entries ?? []) out.push(`\\pard\\plain\\s0${cell}\\li${360 * Math.max(0, e.level - 1)}${textStops(e)}${pages(e) && stop(e)} ${rtfText(e.text)}${pages(e) && `\\tab ${rtfText(pages(e))}`}`);
+        out.push(...this.index(node, cell));
       } else if (node.isLeaf) {
         const text = leafShown(node);
         if (text) out.push(`\\pard\\plain\\s0${cell} ${rtfText(text)}`);
@@ -1125,6 +1147,10 @@ export function rtfDocument(doc: PMNode, page: RtfPage, meta: { title: string; a
     doc = doc.type.schema.nodeFromJSON(json);
     page = { ...page, hf };
     sheet = styles;
+  }
+  if (sheet) {
+    const json = doc.toJSON(), linked = linkIndexRows(json, sheet);
+    if (linked !== json) doc = doc.type.schema.nodeFromJSON(linked);
   }
   doc = joinedColumns(doc);
   doc = doc.copy(countedLists(doc.content, sheet));

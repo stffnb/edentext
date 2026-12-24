@@ -8,6 +8,7 @@ import { localPastedHtml } from '../../src/lib/editor/paste';
 import { textFileContent } from '../../src/lib/import/textFormats';
 import { unsupportedType, textFormatOf } from '../../src/lib/import/fileType';
 import { htmlDocument, markdown, plainText, selfContainedSerializer, type HtmlLook } from '../../src/lib/export/textExport';
+import { importRtf } from '../../src/lib/import/rtf';
 import { rtfDocument } from '../../src/lib/export/rtf';
 import { epubPackage } from '../../src/lib/export/epub';
 import { unzipSync, strFromU8 } from 'fflate';
@@ -251,6 +252,29 @@ describe('chapter numbers and indexes', () => {
     expect(lines(open(utf8(html), 'a.html'))).toEqual(shown);
     expect(lines(open(utf8(markdown(doc.content, sheet)), 'a.md'))).toEqual(shown);
     expect(html).toContain('</span>Gamma</h1>');
+  });
+
+  it('keep the look of the index and lead to what its rows list in RTF', () => {
+    const file = (bold: boolean) => {
+      const styles: any = { ...sheet, paragraph: { ...sheet.paragraph, 'Heading 1': { name: 'Heading 1', parent: null, para: {}, text: { fontSizePt: 20, ...(bold ? { bold } : {}) } },
+        Row: { name: 'Row', parent: null, para: { indent: 1 }, text: { fontSizePt: 9 } } } };
+      const index = { ...doc.firstChild!.toJSON(), attrs: { ...doc.firstChild!.attrs, levelStyles: ['Row'], levelFormats: [null, { para: {}, text: { italic: true } }] } };
+      const node = schema.nodeFromJSON({ type: 'doc', content: [index, ...doc.toJSON().content.slice(1)] });
+      return { rtf: rtfDocument(node, { widthCm: 21, heightCm: 29.7, margins: { top: 2, bottom: 2, left: 2, right: 2 } }, { title: 'T' }, styles), html: htmlDocument(node, { ...look, sheet: styles }, { title: 'T', lang: 'en', rtl: false }) };
+    };
+    for (const bold of [true, false]) {
+      const { rtf, html: page } = file(bold), line = (t: string) => rtf.split('\\par').find((l) => l.includes(t))!;
+      expect([/\\b(?![a-z0-9])/.test(line('Contents')), /\\fs40/.test(line('Contents'))]).toEqual([bold, true]);
+      expect(/<(strong|b)\b[^>]*>Contents/.test(page)).toBe(bold);
+      expect(rtf).toMatch(/\\s1\d[^\n]*\\li567[^\n]*\\fs18[^\n]*1 Alpha/);
+      expect(rtf).toMatch(/\\i\b[^\n]*1\.1 Beta/);
+      const back = schema.nodeFromJSON(importRtf(utf8(rtf)).content), links: string[] = [], marks = new Map<string, string>();
+      back.descendants((n) => n.marks.forEach((m) => {
+        if (m.type.name === 'link') links.push(m.attrs.href.slice(1));
+        if (m.type.name === 'bookmark') marks.set(m.attrs.name, n.text!);
+      }));
+      expect([...new Set(links)].map((l) => marks.get(l))).toEqual(['Alpha', 'Beta']);
+    }
   });
 
   it('give way to the numbering of the document they go into', () => {

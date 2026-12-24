@@ -14,7 +14,7 @@ import { DOMSerializer, Fragment, type Mark, type Node as PMNode } from '@tiptap
 import { defaultBulletChar } from '../utils/bulletListTypes';
 import { chainNumFormat, chainParts, childCycle, effectiveOrderedDefAt, formatOrdinal, listStart, NO_NUMBER, ROOT_ORDERED_CYCLE, type OrderedCycle } from '../utils/orderedListTypes';
 import { dropKeysIn } from '../storage/imageStore';
-import { DEFAULT_STYLE, styleDeclarations, textDeclarations, type StyleSheet } from '../styles/styleSheet';
+import { DEFAULT_STYLE, styleDeclarations, textDeclarations, type StyleSheet, resolveStyle } from '../styles/styleSheet';
 import { styleSheet } from '../styles/sheet.svelte';
 import { parseLatex } from '../math/latex';
 import { mathmlDocument } from '../math/mathml';
@@ -185,19 +185,20 @@ export function joinedColumns(doc: PMNode): PMNode {
 }
 
 /** The document as a text file: its lines, each ended, so a last empty paragraph stays. */
-export const textFile = (content: Fragment, sheet?: StyleSheet): string => `${plainText(numberedHeadings(indexesWritten(content), sheet), sheet)}\n`;
+export const textFile = (content: Fragment, sheet?: StyleSheet): string => `${plainText(numberedHeadings(indexesWritten(content, sheet), sheet), sheet)}\n`;
 
 /** An index as the blocks it shows. These files have no pages, so its rows go without them. */
-function indexesWritten(content: Fragment): Fragment {
+function indexesWritten(content: Fragment, sheet?: StyleSheet): Fragment {
   const out: PMNode[] = [];
   content.forEach((node) => {
-    if (node.type.name !== 'tableOfContents') { out.push(node.isTextblock || node.isLeaf ? node : node.copy(indexesWritten(node.content))); return; }
+    if (node.type.name !== 'tableOfContents') { out.push(node.isTextblock || node.isLeaf ? node : node.copy(indexesWritten(node.content, sheet))); return; }
     const { nodes, marks } = node.type.schema;
     const { titleStyle, levelStyles, entries } = node.attrs as { titleStyle?: string; levelStyles?: (string | null)[]; entries?: TocEntry[] };
     const line = (words: string, attrs: Record<string, unknown>, bold = false) => out.push(nodes.paragraph.create(attrs, words.split('\n').flatMap((part, i) => [
       ...(i ? [nodes.hardBreak.create()] : []), ...(part ? [node.type.schema.text(part, bold ? [marks.bold.create()] : [])] : [])])));
     const shown = tocTitle(node.attrs.title, node.attrs.index);
-    if (shown) line(shown, { styleName: titleStyle ?? null }, !titleStyle);
+    // Without a style of its own the title looks like a chapter heading, as on the page.
+    if (shown) line(shown, { styleName: titleStyle ?? null }, !titleStyle && (!sheet?.paragraph['Heading 1'] || !!resolveStyle(sheet, 'Heading 1').text.bold));
     for (const e of entries ?? []) {
       const styleName = levelStyles?.[e.level - 1] ?? null;
       line(e.see ? `${e.text}; ${e.see}` : e.text, { styleName, ...(styleName ? {} : { indent: 0.5 * Math.max(0, e.level - 1) }) });
@@ -399,7 +400,7 @@ const noteKey = (id: unknown) => String(id ?? '').replace(/[^\p{L}\p{N}_-]/gu, '
 
 /** The document as Markdown (GitHub's dialect: pipe tables, `~~`, footnotes); pictures as data. */
 export function markdown(content: Fragment, sheet: StyleSheet | undefined = styleSheet()): string {
-  const out = mdBlocks(countedLists(numberedHeadings(indexesWritten(content), sheet), sheet), '', false, sheet);
+  const out = mdBlocks(countedLists(numberedHeadings(indexesWritten(content, sheet), sheet), sheet), '', false, sheet);
   // Each note once, after the text: `[^id]: …`, its further paragraphs indented under it.
   const notes = new Map<string, string[]>();
   content.descendants((n) => {
@@ -701,7 +702,7 @@ function hoistBoxes(host: HTMLElement): void {
 /** The document's blocks as standalone HTML (every style resolved, the editor's own
  *  attributes and recorded deletions removed), in a detached `div`. */
 export function htmlBody(source: PMNode, look: HtmlLook): HTMLElement {
-  const doc = source.copy(indexesWritten(source.content));
+  const doc = source.copy(indexesWritten(source.content, look.sheet));
   const host = document.createElement('div');
   host.appendChild(DOMSerializer.fromSchema(doc.type.schema).serializeFragment(doc.content, { document }));
   htmlChapterNumbers(host, doc, look.sheet);

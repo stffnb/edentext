@@ -71,7 +71,7 @@ export async function printedPages(browser, port, check, pageErrors) {
     const [file] = await Promise.all([page.waitForEvent('download', { timeout: 30_000 }), page.click('dialog[open] [data-export]')]);
     const rtf = await readFile(await file.path(), 'latin1');
     const lines = rtf.split('\\par').filter((l) => l.includes('\\tab '));
-    const written = lines.map((l) => l.replace(/^[\s\S]*\\tx\d+ /, '').replace('\\tab ', ' '));
+    const written = lines.map((l) => l.replace(/^[\s\S]*\\tx\d+ /, '').replace(/^\{\\field.*\\fldrslt\{([^{}]*)\}+/, '$1').replace('\\tab ', ' '));
     check(written.join(' | ') === printed.join(' | ') && lines.every((l) => /\\tqr(\\tl\w+)?\\tx\d+ /.test(l)), `the RTF too, each page column on a right tab (${written.join(' | ')})`);
   } finally {
     await page.close();
