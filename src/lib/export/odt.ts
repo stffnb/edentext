@@ -930,9 +930,9 @@ type RevisionExport = { kind: 'insertion' | 'deletion' | 'formatChange'; id: str
   level?: number;
   /** The two blocks a struck paragraph mark joined, which the region spans. */
   shapes?: RevisionShape[];
-  /** That mark ran between two list items. */
-  listed?: boolean };
-type RevisionShape = Pick<TiptapNode, 'type' | 'attrs'>;
+};
+/** A block without its content, and the lists it stood in, outermost first. */
+type RevisionShape = Pick<TiptapNode, 'type' | 'attrs'> & { lists: Pick<TiptapNode, 'type' | 'attrs'>[] };
 
 // Bracket every insertion run with TCI sentinels and cut every deletion run out, leaving
 // a TCD sentinel where it was — ODF keeps a deletion's text in the registry, not inline.
@@ -951,14 +951,13 @@ function replaceRevisions(root: TiptapNode, out: Map<string, RevisionExport>, pa
     if (child.type === REV_BREAK) {
       // The mark ends the deletion before it, if one touches it, and what follows starts a
       // region of its own: LibreOffice's form, [tail, empty] and [head] (review.md).
-      const a = child.attrs as { rev: Record<string, string>; under?: Record<string, string>; shapes: RevisionShape[]; listed: boolean };
+      const a = child.attrs as { rev: Record<string, string>; under?: Record<string, string>; shapes: RevisionShape[] };
       const before = prev ? out.get(prev) : undefined;
       prev = null;
       const entry = before?.kind === 'deletion' ? before : { ...revisionEntry('deletion', `${a.rev.id}¶${out.size}`, a.rev, node), ...(a.under ? { under: revisionOwner(a.under) } : {}) };
       if (entry !== before) { out.set(entry.id, entry); content.push({ type: 'text', text: `${TCD}${entry.id}${TCD}` }); }
       entry.text += '\n';
       entry.shapes = a.shapes;
-      entry.listed = a.listed;
       continue;
     }
     const mark = child.type === 'text'
@@ -999,8 +998,10 @@ function replaceRevisions(root: TiptapNode, out: Map<string, RevisionExport>, pa
       if (entry.kind !== 'deletion') continue;
       // A block per side of a struck paragraph mark, each in that side's own format; the
       // pass below keeps its opening tag.
-      for (const [i, shape] of (entry.shapes ?? []).entries()) {
-        content.push({ ...shape, content: [{ type: 'text', text: `${TCD}#${entry.id}#${i}${TCD}` }, ...(i ? [] : entry.nodes)] });
+      for (const [i, { lists, ...shape }] of (entry.shapes ?? []).entries()) {
+        const side = { ...shape, content: [{ type: 'text', text: `${TCD}#${entry.id}#${i}${TCD}` }, ...(i ? [] : entry.nodes)] };
+        content.push(lists.reduceRight<TiptapNode>((inner, list) => ({ ...list,
+          content: [{ type: 'listItem', content: inner === side ? [side] : [listMarker(NLI + NLI), inner] }] }), side));
       }
       if (entry.nodes.length && !entry.shapes) content.push({ type: 'paragraph',
         content: [{ type: 'text', text: `${TCD}#${entry.id}${TCD}` }, ...entry.nodes] });
@@ -1030,6 +1031,9 @@ function revisionEntry(kind: RevisionExport['kind'], id: string, a: Record<strin
 
 const REV_LIST_NODES = new Set(['listItem', 'bulletList', 'orderedList']);
 const isParagraphNode = (n: TiptapNode) => n.type === 'paragraph' || n.type === 'heading';
+// The paragraphs splitNestedLists put before an item's sub-lists, no blocks of the document.
+const listMarker = (text: string): TiptapNode => ({ type: 'paragraph', content: [{ type: 'text', text }] });
+const isListMarker = (n: TiptapNode) => !!n.content?.[0]?.text?.startsWith(NLI);
 
 // Recorded paragraph marks into the sentinels' terms, the blocks copied. An insertion is a
 // region from this block's end to the next one's start. A deletion joins the two blocks, as
@@ -1059,14 +1063,17 @@ function carryParagraphMarks(doc: TiptapNode, out: Map<string, RevisionExport>):
   // The block a mark runs into, down through the list nodes around it.
   const next = (chain: Place[]): Place[] | null => {
     for (let d = chain.length - 1; d >= 0; d--) {
-      const { parent, index } = chain[d];
-      if (index + 1 < parent.content!.length) {
-        const path = [...chain.slice(0, d), { parent, index: index + 1 }];
-        let node = parent.content![index + 1];
+      const { parent } = chain[d];
+      const block = (n: TiptapNode, from: number) => n.content!.findIndex((c, i) => i >= from && !isListMarker(c));
+      const index = block(parent, chain[d].index + 1);
+      if (index >= 0) {
+        const path = [...chain.slice(0, d), { parent, index }];
+        let node = parent.content![index];
         while (!isParagraphNode(node)) {
-          if (!REV_LIST_NODES.has(node.type) || !node.content?.length) return null;
-          path.push({ parent: node, index: 0 });
-          node = node.content[0];
+          const first = REV_LIST_NODES.has(node.type) && node.content?.length ? block(node, 0) : -1;
+          if (first < 0) return null;
+          path.push({ parent: node, index: first });
+          node = node.content![first];
         }
         return path;
       }
@@ -1077,21 +1084,38 @@ function carryParagraphMarks(doc: TiptapNode, out: Map<string, RevisionExport>):
   const blockAt = (path: Place[]) => { const { parent, index } = path[path.length - 1]; return parent.content![index]; };
   const remove = (path: Place[]) => {
     for (let d = path.length - 1; d >= 0; d--) {
-      const { parent, index } = path[d];
+      const { parent } = path[d];
+      let { index } = path[d];
       parent.content!.splice(index, 1);
+      // A sub-list that went takes the marker of its start along.
+      while (index && isListMarker(parent.content![index - 1]) && !/List$/.test(parent.content![index]?.type ?? '')) parent.content!.splice(--index, 1);
       if (parent.content!.length) return;
     }
   };
-  const shapeOf = ({ type, attrs }: TiptapNode): RevisionShape => {
+  const listsOf = (path: Place[]) => path.filter(({ parent }) => /List$/.test(parent.type));
+  const shapeOf = ({ type, attrs }: TiptapNode, path: Place[]): RevisionShape => {
     const { revMark: _gone, ...rest } = attrs ?? {};
-    return { type, attrs: rest };
+    return { type, attrs: rest, lists: listsOf(path).map(({ parent }) => {
+      const { start: _start, continueNumbering: _on, ...list } = parent.attrs ?? {};
+      return { type: parent.type, attrs: list };
+    }) };
+  };
+  // What else the item of a block joined to the one before it holds: its sub-lists stay, in
+  // an item without a line of its own, and paragraphs go on in the item before at that level.
+  const leaveRest = (after: Place[], here: Place[]) => {
+    const { parent: owner, index } = after[after.length - 1], depth = listsOf(after).length;
+    const behind = listsOf(here).length >= depth ? here[here.indexOf(listsOf(here)[depth - 1]) + 1].parent : null;
+    const rest = owner.content!.slice(index + 1), at = rest.findIndex((n) => /List$/.test(n.type) || isListMarker(n));
+    if (behind) behind.content!.push(...rest.splice(0, at < 0 ? rest.length : at));
+    if (!rest.length) return remove([...after.slice(0, -1)]);
+    owner.content = [...(at < 0 || (at > 0 && !behind) ? [] : [listMarker(behind ? NLI : NLI + NLI)]), ...rest];
   };
   const stays = (n: TiptapNode) => n.type !== REV_BREAK && !n.marks?.some((m) => m.type === 'deletion');
   const walk = (node: TiptapNode, chain: Place[]) => {
     for (let index = 0; index < (node.content?.length ?? 0); index++) {
       const child = node.content![index], here = [...chain, { parent: node, index }];
       if (!isParagraphNode(child)) { if (child.content) walk(child, here); continue; }
-      let side = child;
+      let side = child, sidePath = here;
       for (;;) {
         const rev = child.attrs?.revMark as { insertion?: Record<string, string>; deletion?: Record<string, string> } | null | undefined;
         const after = rev && next(here);
@@ -1107,13 +1131,14 @@ function carryParagraphMarks(doc: TiptapNode, out: Map<string, RevisionExport>):
           break;
         }
         const owner = after[after.length - 1].parent;
-        if (owner.type === 'listItem' && owner.content!.length > 1) break;
         // Each mark parts the blocks on its two sides, whatever the merged block looks like.
-        const shapes = [shapeOf(side), shapeOf(following)];
+        const shapes = [shapeOf(side, sidePath), shapeOf(following, after)];
         side = following;
-        const merged = [...(child.content ?? []), { type: REV_BREAK, attrs: { rev: rev.deletion, ...(rev.insertion ? { under: rev.insertion } : {}), shapes, listed: owner.type === 'listItem' && node.type === 'listItem' && owner !== node } }, ...(following.content ?? [])];
+        sidePath = after;
+        const merged = [...(child.content ?? []), { type: REV_BREAK, attrs: { rev: rev.deletion, ...(rev.insertion ? { under: rev.insertion } : {}), shapes } }, ...(following.content ?? [])];
         const look = child.content?.some(stays) ? child : following;
-        remove(after);
+        if (owner.type === 'listItem' && owner.content!.length > 1) leaveRest(after, here);
+        else remove(after);
         child.type = look.type;
         child.attrs = { ...look.attrs, revMark: following.attrs?.revMark ?? null };
         child.content = merged;
@@ -1160,12 +1185,14 @@ function applyRevisions(odtBytes: Uint8Array, list: Map<string, RevisionExport>,
   // eat their markers) and keep their serialized runs for the registry. A block's own
   // sentinels (an empty line's font size, its named style, its box) come before the marker;
   // they go along at the front, where their later passes look for them.
-  const hoisted = new Map<string, string>(), opening = new Map<string, [string, string]>();
+  // Its lists go with it, for the level: LibreOffice reads that from the registry (probed).
+  const hoisted = new Map<string, string>(), opening = new Map<string, [string, string]>(), around = new Map<string, string[]>();
   const own = [FSZ, STY, PBX].map((c) => `${c}[^${c}]*${c}`).join('|');
   content = content.replace(
-    new RegExp(`<text:([ph])\\b([^>]*)>\\s*((?:${own})*)${TCD}#([^${TCD}]*)${TCD}([\\s\\S]*?)</text:\\1>`, 'g'),
-    (_m, tag: string, attrs: string, lead: string, id: string, inner: string) => {
+    new RegExp(`((?:<text:list(?:-item)?\\b[^>]*>\\s*)*)<text:([ph])\\b([^>]*)>\\s*((?:${own})*)${TCD}#([^${TCD}]*)${TCD}([\\s\\S]*?)</text:\\2>((?:\\s*</text:list(?:-item)?>)*)`, 'g'),
+    (_m, lists: string, tag: string, attrs: string, lead: string, id: string, inner: string, close: string) => {
       hoisted.set(id, lead + inner);
+      around.set(id, [lists.replace(/ (?!text:style-name=)[\w:-]+="[^"]*"/g, ''), close]);
       opening.set(id, [tag, attrs]);
       return '';
     },
@@ -1198,11 +1225,12 @@ function applyRevisions(odtBytes: Uint8Array, list: Map<string, RevisionExport>,
     // The deleted text goes back as the block it was cut from, as LibreOffice writes it (probed).
     const side = (i: number) => {
       const [tag, attrs] = opening.get(`${r.id}#${i}`) ?? ['p', ''], block = `<text:${tag}${attrs}>${registrySpaces(hoisted.get(`${r.id}#${i}`) ?? '')}</text:${tag}>`;
-      return r.listed ? `<text:list-item>${block}</text:list-item>` : block;
+      const [lists, close] = around.get(`${r.id}#${i}`) ?? ['', ''];
+      return lists + block + close;
     };
     const sides = r.shapes ? side(0) + side(1) : '';
     const block = r.shapes
-      ? (r.listed ? `<text:list>${sides}</text:list>` : sides)
+      ? sides
       : r.level
         ? `<text:h text:style-name="Heading_20_${r.level}" text:outline-level="${r.level}">${runs}</text:h>`
         : `<text:p text:style-name="Standard">${runs}</text:p>`;

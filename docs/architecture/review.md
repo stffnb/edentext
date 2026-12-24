@@ -101,9 +101,9 @@ A merge whose two sides keep text stays two lines on the page: `display: inline`
 
 **ODF insertion:** the region runs from a `text:change-start` at the end of one paragraph to the `text:change-end` at the start of the next.
 
-**ODF deletion:** the body holds **one** paragraph with `text:change` where the mark was, and the registry one block per side, the last holding what came after the mark. LibreOffice splits a selection: the region `[tail, empty]` and a second region `[head]`. Over list items the registry wraps both in `text:list`, the body keeps one item. LibreOffice's body keeps the first block's style, or the second's when the first is deleted whole; it loses the other's format on save, while the registry can carry it.
+**ODF deletion:** the body holds **one** paragraph with `text:change` where the mark was, and the registry one block per side, the last holding what came after the mark. LibreOffice splits a selection: the region `[tail, empty]` and a second region `[head]`. Over list items the registry wraps each side in the lists it stood in, where LibreOffice reads its level (probed), and the body keeps one item. LibreOffice's body keeps the first block's style, or the second's when the first is deleted whole; it loses the other's format on save, while the registry can carry it.
 
-Our export writes LibreOffice's form with each side's real format in its registry block, which is what the import parts the paragraph by (`withParagraphMarks`). A mark across a change of list level (a list and the text beside it, an item and its sub-list) keeps no list side in ODF, as in LibreOffice: that structure survives DOCX only.
+Our export writes LibreOffice's form with each side's real format in its registry block, which is what the import parts the paragraph by (`withParagraphMarks`). So a mark across a change of list level parts again too (`risingPart`, `sinkParts`), the joined item's sub-lists staying behind in an item without a line (`leaveRest`); LibreOffice itself brings a paragraph joined to a list item back as an item.
 
 `tests/lo-revisions.test.ts` has LibreOffice open what we write for every edit of `tests/trackChangesCases.ts`, accept and reject all, and compares the paragraphs with ours.
 

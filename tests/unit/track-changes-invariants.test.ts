@@ -88,8 +88,6 @@ describe('recording keeps its promise', () => {
     rejected.commands.rejectRevisions(true);
     expect(rejected.getJSON()).toEqual(start);
     for (const [format, through] of FORMATS) {
-      // ODF has no mark across a change of list level: LibreOffice's form loses the list side.
-      if (format === 'ODT' && /from a list|sub-list$/.test(_name) && !_name.startsWith('Enter')) continue;
       // Removing a cover takes the body's page break off, a paragraph format change; ODF holds
       // no old values for it, so rejecting there cannot bring the break back.
       const reread = open(await through(recorded));
@@ -102,6 +100,33 @@ describe('recording keeps its promise', () => {
 
     accepted.commands.acceptRevisions(true);
     expect(accepted.getJSON()).toEqual(plain.getJSON());
+  });
+
+  // Struck and new paragraph marks across list levels, `-` and `+`, with what the joined item holds.
+  it.each([
+    ['an item\'s end before an item with a sub-list', '<ol><li>one-</li><li>two<ul><li>under</li></ul></li><li>three</li></ol>'],
+    ['a sub-item\'s end before an item with two sub-lists', '<ol><li>one<ul><li>sub-</li></ul></li><li>two<ol start="4"><li>under</li></ol><ul><li>dot</li></ul></li></ol>'],
+    ['an item\'s end before its sub-item with a sub-list', '<ol><li>one-<ul><li>sub<ol><li>deep</li></ol></li><li>next</li></ul></li></ol>'],
+    ['text before an item with a sub-list, and a list before text', '<p>text-</p><ol><li>item<ol><li>under</li></ol></li><li>last-</li></ol><p>tail</p>'],
+    ['several in a row', '<ol><li>one<ul><li>a<ol><li>b-</li></ol></li><li>c-</li></ul></li><li>two-<ol><li>x-</li><li>y<ul><li>z</li></ul></li></ol></li></ol>'],
+    ['new marks between struck ones', '<ol><li>one<ul><li>sub-</li></ul></li><li>two+<ol><li>under-</li><li>last</li></ol></li></ol>'],
+  ])('list levels through ODT twice: %s', async (_name, html) => {
+    const doc = open(html).getJSON();
+    let id = 0;
+    const mark = (n: any) => {
+      const kind = /[-+]$/.exec(n.content?.[0]?.text ?? '')?.[0];
+      if (kind) {
+        n.content[0].text = n.content[0].text.slice(0, -1);
+        n.attrs = { ...n.attrs, revMark: { [kind === '-' ? 'deletion' : 'insertion']: { id: `r${++id}`, author: 'A', date: '2026-01-01T00:00:00' } } };
+      }
+      n.content?.forEach(mark);
+    };
+    mark(doc);
+    // The blocks with their lists and marks, whatever ids a save gives the changes.
+    const shape = (n: any): unknown => n.text ?? [n.type, n.attrs?.start ?? 1, Object.keys(n.attrs?.revMark ?? {}), (n.content ?? []).map(shape)];
+    const once = await FORMATS[1][1](doc), twice = await FORMATS[1][1](open(once).getJSON());
+    expect(shape(open(once).getJSON())).toEqual(shape(open(doc).getJSON()));
+    expect(shape(open(twice).getJSON())).toEqual(shape(open(doc).getJSON()));
   });
 
   it.each(FORMAT_CASES)('%s', async (_name, html, steps) => {
@@ -248,7 +273,6 @@ describe('recording keeps its promise', () => {
       ['ODT', async (doc) => importOdt(await buildOdt(body, DEFAULT_MARGINS, 'portrait', hf(doc))).header],
     ];
     for (const [format, through] of files) {
-      if (format === 'ODT' && /from a list|sub-list$/.test(_name) && !_name.startsWith('Enter')) continue;
       const rejected = zone(await through(recorded));
       expect(revisions(rejected.state.doc).length, format).toBeGreaterThan(0);
       rejected.commands.rejectRevisions(true);

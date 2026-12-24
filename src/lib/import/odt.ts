@@ -107,6 +107,9 @@ type Mark = { type: string; attrs?: Record<string, unknown> };
 type Node = {
   /** The blocks a paragraph became at its struck paragraph marks (`blocksOf`). */
   parts?: Node[];
+  /** The list levels such a block stood below the outermost before it, with those lists, or above the first. */
+  shift?: number;
+  lists?: Node[];
   type: string;
   attrs?: Record<string, unknown>;
   content?: Node[];
@@ -2186,6 +2189,54 @@ function hiddenParagraph(el: Element, ctx: Ctx): boolean {
 
 const blocksOf = ({ parts, ...node }: Node): Node[] => parts ?? [node];
 
+const isListNode = (n: Node | undefined): n is Node => n?.type === 'bulletList' || n?.type === 'orderedList';
+
+// A block that stood in a list below the blocks before it goes back there: into the list
+// that follows, whose first item without a line of its own is the rest of its item.
+function sinkParts(blocks: Node[]): Node[] {
+  const into = (list: Node, block: Node, lists: Node[]) => {
+    const first = list.content![0], opens = isListNode(first?.content?.[0]);
+    if (lists.length > 1) {
+      if (!opens) list.content!.unshift({ type: 'listItem', content: [{ ...lists[1], content: [] }] });
+      into(list.content![0].content![0], block, lists.slice(1));
+    } else if (opens) first.content!.unshift(block);
+    else list.content!.unshift({ type: 'listItem', content: [block] });
+  };
+  for (let i = blocks.length - 1; i >= 0; i--) {
+    const { shift, lists, ...block } = blocks[i];
+    if (!shift || shift < 0 || !lists) continue;
+    if (blocks[i + 1]?.type !== lists[0].type) blocks.splice(i + 1, 0, { ...lists[0], content: [] });
+    into(blocks[i + 1], block, lists);
+    blocks.splice(i, 1);
+  }
+  return blocks;
+}
+
+// The first item of a list whose block stood in a list above it parts the list: what
+// follows is the rest of that block's item.
+function risingPart(list: Node): { before: Node; block: Node; rest: Node[] } | null {
+  const at = isListNode(list) ? list.content!.findIndex((item) => (item.content?.[0]?.shift ?? 0) < 0) : -1;
+  if (at < 0) return null;
+  const [block, ...rest] = list.content![at].content!, after = list.content!.slice(at + 1);
+  const { start: _start, continueNumbering: _on, ...attrs } = list.attrs ?? {};
+  const { shift, ...bare } = block;
+  return {
+    before: { ...list, content: list.content!.slice(0, at) },
+    block: shift === -1 ? bare : { ...bare, shift: shift! + 1 },
+    rest: [...rest, ...(after.length ? [{ ...list, ...(list.attrs ? { attrs } : {}), content: after }] : [])],
+  };
+}
+
+// The same at the outermost level, where the block leaves the list for the text.
+function raiseParts(lists: Node[]): Node[] {
+  return lists.flatMap((list) => {
+    const cut = risingPart(list);
+    if (!cut) return [list];
+    const { shift: _left, ...block } = cut.block;
+    return [...(cut.before.content!.length ? [cut.before] : []), block, ...raiseParts(cut.rest)];
+  });
+}
+
 // Marks the block that opens the section pushed at `index`, or takes that section back where
 // the element left no block that can, or opened one on a master page of its own.
 function keepFlowSection(block: Node | undefined, index: number, before: Flow, ctx: Ctx): void {
@@ -2240,8 +2291,8 @@ function convertBlocks(elements: Element[], ctx: Ctx, kind: BlockKind, boldByDef
         if (headingEls) {
           for (const h of headingEls) out.push(...blocksOf(convertParaLike(h, ctx, 'body')));
         } else {
-          for (const list of convertList(el, ctx, null, 1, false, ROOT_ORDERED_CYCLE, !isChapterList(el, ctx.resolver))) {
-            for (const part of liftListTables(list, true, ctx.styleStarts)) out.push(part.type === 'table' ? part : keepContinuation(out, part, ctx, el));
+          for (const list of raiseParts(convertList(el, ctx, null, 1, false, ROOT_ORDERED_CYCLE, !isChapterList(el, ctx.resolver)))) {
+            for (const part of liftListTables(list, true, ctx.styleStarts)) out.push(isListNode(part) ? keepContinuation(out, part, ctx, el) : part);
           }
         }
       } else if (el.localName === 'section') {
@@ -2310,7 +2361,7 @@ function convertBlocks(elements: Element[], ctx: Ctx, kind: BlockKind, boldByDef
       next.attrs = { ...next.attrs, breakBefore: after };
     }
   }
-  return out;
+  return sinkParts(out);
 }
 
 // A <text:table-of-content> → a tableOfContents node. Its entries (text + level + page)
@@ -3496,25 +3547,48 @@ function lineChange(nodes: Node[]): Record<string, unknown> | undefined {
   return undefined;
 }
 
+// The lists a registry block stands in, outermost first.
+function listsAround(el: Element): Element[] {
+  const out: Element[] = [];
+  for (let up = el.parentElement; up && up.localName !== 'deletion'; up = up.parentElement) if (up.localName === 'list') out.unshift(up);
+  return out;
+}
+
+// Such a list without its items, read by its style; it counts for no list after it.
+function listShell(list: Element, ctx: Ctx, depth: number): Node {
+  const el = list.cloneNode(false) as Element, ends = new Map(ctx.listEnds);
+  const style = listsAround(list)[0]?.getAttributeNS(NS.text, 'style-name') ?? null;
+  el.append(list.ownerDocument.createElementNS(NS.text, 'text:list-item'));
+  const [{ type, attrs }] = convertList(el, ctx, style, depth);
+  ctx.listEnds = ends;
+  return { type, ...(attrs ? { attrs } : {}) };
+}
+
 function withParagraphMarks(node: Node, ctx: Ctx, kind: BlockKind): Node {
   const open = [...ctx.openInsertions.values()].pop();
   const shape = (el: unknown) => {
     const block = el as Element;
     if (!block.getAttributeNS(NS.text, 'style-name')) return node;
-    return convertParaLike(block.cloneNode(false) as Element, ctx, kind, false, block.localName === 'h');
+    return convertParaLike(block.cloneNode(false) as Element, ctx, kind === 'body' && listsAround(block).length ? 'list' : kind, false, block.localName === 'h');
   };
   const parts: Node[] = [];
   type Break = { rev: unknown; after: unknown; before: unknown };
-  let run: Node[] = [], last = null as Break | null;
+  let run: Node[] = [], last = null as Break | null, depth = 0, top = 0;
+  const depthOf = (el: unknown) => listsAround(el as Element).length;
   const close = (el: unknown, rev?: unknown) => {
     const { type, attrs } = el ? shape(el) : node;
-    parts.push({ type, ...(attrs || rev ? { attrs: { ...attrs, ...(rev ? { revMark: rev } : {}) } } : {}), ...(run.length ? { content: run } : {}) });
+    // Below the outermost block so far it goes back into that one's sub-lists.
+    const shift = depth > top ? depth - top : depth;
+    top = Math.min(top, depth);
+    const lists = shift > 0 ? listsAround(el as Element).slice(-shift).map((list, i, all) => listShell(list, ctx, depthOf(el) - all.length + i + 1)) : null;
+    parts.push({ type, ...(shift ? { shift } : {}), ...(lists ? { lists } : {}), ...(attrs || rev ? { attrs: { ...attrs, ...(rev ? { revMark: rev } : {}) } } : {}), ...(run.length ? { content: run } : {}) });
     run = [];
   };
   for (const n of node.content ?? []) {
     if (n.type !== REV_BREAK) { run.push(n); continue; }
     last = n.attrs as Break;
     close(last.before, last.rev);
+    depth += depthOf(last.after) - depthOf(last.before);
   }
   if (!last) {
     if (open) node.attrs = { ...node.attrs, revMark: { insertion: open } };
@@ -5035,7 +5109,8 @@ function convertList(el: Element, ctx: Ctx, inheritedStyleName: string | null, d
 
     // An item's own start value restarts the count, even one a continue-list names.
     const sv = ordered ? parseInt(item.getAttributeNS(NS.text, 'start-value') ?? '', 10) : NaN;
-    if (items.length === 0 && Number.isFinite(sv) && sv >= 0) start = sv;
+    const at = items.length;
+    if (!at && Number.isFinite(sv) && sv >= 0) start = sv;
 
     const blocks: Node[] = [];
     const place = itemPlace(item, levelDef, styleName, ctx) ?? places[places.length - 1] ?? { left: null, hang: null };
@@ -5045,11 +5120,20 @@ function convertList(el: Element, ctx: Ctx, inheritedStyleName: string | null, d
         const parts = blocksOf(convertParaLike(child, ctx, 'list', false, keepHeadings || blocks.length > 0));
         for (const [i, part] of parts.entries()) {
           // LibreOffice wraps a mark between list items in text:list, each in its item.
-          if (i) { items.push({ type: 'listItem', content: blocks.splice(0) }); places.push(place); }
+          if (i && !(part.shift! > 0)) { items.push({ type: 'listItem', content: blocks.splice(0) }); places.push(place); }
           blocks.push(part);
         }
       } else if (child.namespaceURI === NS.text && child.localName === 'list') {
-        blocks.push(...convertList(child, ctx, styleName, depth + 1, inChain, childBaseCycle, keepHeadings, place.left));
+        const lists = convertList(child, ctx, styleName, depth + 1, inChain, childBaseCycle, keepHeadings, place.left);
+        for (let list = lists.shift(); list; list = lists.shift()) {
+          const cut = risingPart(list);
+          if (!cut || cut.before.content!.length) blocks.push(cut ? cut.before : list);
+          if (!cut) continue;
+          items.push({ type: 'listItem', content: blocks.splice(0) });
+          places.push(place);
+          blocks.push(cut.block);
+          lists.unshift(...cut.rest);
+        }
       } else if (child.namespaceURI === NS.table && child.localName === 'table') {
         // Kept in place for now; liftListTables cuts the list around it.
         const table = convertTable(child, ctx);
@@ -5068,11 +5152,12 @@ function convertList(el: Element, ctx: Ctx, inheritedStyleName: string | null, d
       continue;
     }
     if (!blocks.length) blocks.push({ type: 'paragraph' });
-    if (items.length && Number.isFinite(sv) && sv >= 0) restartAt.push({ at: items.length, start: sv });
+    if (at && Number.isFinite(sv) && sv >= 0) restartAt.push({ at, start: sv });
     items.push({ type: 'listItem', content: blocks });
     places.push(place);
   }
   if (items.length === 0) return [];
+  for (const { content } of items) if (!(content![0].shift! < 0)) sinkParts(content!);
   let continued = false;
   const levelStartRaw = ordered ? parseInt(levelDef!.getAttributeNS(NS.text, 'start-value') ?? '', 10) : NaN;
   const levelStart = Number.isFinite(levelStartRaw) && levelStartRaw >= 0 ? levelStartRaw : 1;
