@@ -5876,6 +5876,8 @@ function paragraphStyleOf(style: Style, sheet: StyleSheet): IParagraphStyleOptio
   // A heading keeps with the next block unless its style says otherwise (pageBreaks.ts).
   // A false flag and widow control go in post-pack (styleFlowXml).
   if (style.outlineLevel ? resolveStyle(sheet, style.name).para.keepNext !== false : p.keepNext) paragraph.keepNext = true;
+  // A style based on a heading without being one says so, as TOC Heading does.
+  if (!style.outlineLevel && underHeading(style, sheet)) paragraph.outlineLevel = 9;
   if (p.keepLines) paragraph.keepLines = true;
   if (p.pageBreakBefore) paragraph.pageBreakBefore = true;
   const tabs = docxTabStops(p.tabStops, style.parent ? resolveStyle(sheet, style.parent).para.tabStops : undefined);
@@ -5988,6 +5990,15 @@ function numberingStyleXml(name: string): string {
 // Styles the library writes for its own TOC, citations, captions and line numbers. Unused,
 // they would restyle LibreOffice's Contents and Caption styles and read back as TOC levels.
 const FACTORY_EXTRAS = /<w:style w:type="(?:paragraph|character)" w:styleId="(TOC[1-9]|Bibliography|Caption|LineNumber)">.*?<\/w:style>/g;
+
+function underHeading(style: Style, sheet: StyleSheet): boolean {
+  const seen = new Set<string>();
+  for (let up = style.parent; up && !seen.has(up); up = sheet.paragraph[up]?.parent) {
+    seen.add(up);
+    if (sheet.paragraph[up]?.outlineLevel) return true;
+  }
+  return false;
+}
 
 // The text-flow flags of a paragraph style the package cannot write (an off keep, widow
 // control) and its paragraph frame, in CT_PPrBase's order; the keeps already there go first.

@@ -939,11 +939,11 @@ function sdtIsToc(sdt: Element): boolean {
 
 // The heading Word caches above a TOC's entries ("Inhalt", "Sommaire", …): the control's
 // first paragraph, when it is plain text rather than part of the field itself.
-function tocHeading(content: Element | null): string | null {
+function tocHeading(content: Element | null): Element | null {
   const first = content ? fcAll(content, 'p')[0] : null;
   if (!first || first.getElementsByTagNameNS(W, 'fldChar').length || first.getElementsByTagNameNS(W, 'instrText').length) return null;
   const text = (first.textContent ?? '').trim();
-  return text && text.length <= 60 ? text : null;
+  return text && text.length <= 60 ? first : null;
 }
 
 // One cached row of an index field: its text up to the last tab, the page number after
@@ -1246,7 +1246,7 @@ function convertBlocks(children: Element[], ctx: Ctx, kind: BlockKind, boldByDef
       const { emit, closedAt } = kind === 'body' ? scanTocField(el, tocState) : { emit: false, closedAt: -1 };
       // The paragraph the field ends in goes on as body text after the end.
       const tail = closedAt >= 0 ? splitRunsAt(el, closedAt, false) : null;
-      const tailKept = !!tail && ['t', 'drawing', 'pict', 'object'].some((n) =>
+      let tailKept = !!tail && ['t', 'drawing', 'pict', 'object'].some((n) =>
         Array.from(tail.getElementsByTagNameNS(W, n)).some((e) => n !== 't' || e.textContent));
       if (emit && kind === 'body') {
         flush();
@@ -1284,7 +1284,10 @@ function convertBlocks(children: Element[], ctx: Ctx, kind: BlockKind, boldByDef
             if (ctx.sectionCols.widths) a.columnWidths = ctx.sectionCols.widths;
           }
         }
-        if (!tailKept) continue;
+        // A paragraph holding the field's end alone is an empty line below the index.
+        const blank = closedAt >= 0 && !emit && !!tail && !(row.textContent ?? '').trim();
+        if (!tailKept && !blank) continue;
+        if (blank) tailKept = true;
       }
       const src = tailKept ? tail! : el;
       const num = paragraphNum(src, ctx);
@@ -1407,10 +1410,16 @@ function convertBlocks(children: Element[], ctx: Ctx, kind: BlockKind, boldByDef
           const levelStyles = tocLevelStyles(ctx, maxLevel, sdtKind);
           const heading = tocHeading(content);
           const pages = tocPageNumbers(instr).pageNumbers !== false;
-          const rows = content ? fcAll(content, 'p').slice(heading == null ? 0 : 1) : [];
+          const rows = content ? fcAll(content, 'p').slice(heading ? 1 : 0) : [];
+          if (heading) {
+            heading.setAttributeNS(IMPORT_NS, 'sdt', sdtRef(el));
+            out.push(...convertBlocks([heading], ctx, kind, boldByDefault));
+            heading.remove(); // its bookmarks and comments are read
+          }
+          const index = out.length;
           out.push({ type: 'tableOfContents', attrs: {
             entries: rows.map((p) => cachedIndexEntry(p, ctx, sdtKind, pages && sdtKind !== 'bibliography')).filter((e) => e != null),
-            title: heading ?? '',
+            title: '',
             maxLevel,
             index: sdtKind,
             ...tocPageNumbers(instr),
@@ -1418,8 +1427,16 @@ function convertBlocks(children: Element[], ctx: Ctx, kind: BlockKind, boldByDef
             ...(levelStyles ? { levelStyles } : {}),
             ...(sdtRef(el) ? { docxSdt: sdtRef(el) } : {}),
           } });
-          const own = fc(fc(content && fcAll(content, 'p')[0], 'pPr'), 'pageBreakBefore');
-          if (own && !['0', 'false', 'off'].includes(wVal(own) ?? '')) applyBreakBefore(out[at]);
+          // The lines below the entries stay, the field's end mostly standing in one alone.
+          let end = rows.length;
+          while (end > 1 && !(rows[end - 1].textContent ?? '').trim() && !rows[end - 1].getElementsByTagNameNS(W, 'instrText').length) end--;
+          for (const p of rows.slice(end)) {
+            for (const c of Array.from(p.getElementsByTagNameNS(W, 'fldChar'))) c.remove();
+            p.setAttributeNS(IMPORT_NS, 'sdt', sdtRef(el));
+          }
+          out.push(...convertBlocks(rows.slice(end), ctx, kind, boldByDefault));
+          const own = fc(fc(rows[0] ?? null, 'pPr'), 'pageBreakBefore');
+          if (own && !['0', 'false', 'off'].includes(wVal(own) ?? '')) applyBreakBefore(out[index]);
         }
         trackRanges(el, ctx);
       } else {

@@ -208,6 +208,18 @@ describe('DOCX content controls', () => {
     for (const { files } of [once, await openAndSave(once.bytes)]) expect(strFromU8(files['word/document.xml']).match(/<w:pageBreakBefore\/>/g)).toHaveLength(1);
   });
 
+  it('keep the look of their contents\' heading and the empty line the field ends in', async () => {
+    const heading = '<w:p><w:pPr><w:spacing w:after="120"/><w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:color w:val="225588"/><w:sz w:val="36"/></w:rPr><w:t>Contents</w:t></w:r></w:p>';
+    const once = await openAndSave(fileOf(p('m') + gallery(heading + TOC.replace(field('end'), '') + `<w:p>${field('end')}</w:p>`) + p('after')));
+    for (const { files } of [once, await openAndSave(once.bytes)]) {
+      const xml = strFromU8(files['word/document.xml']);
+      const control = xml.slice(xml.indexOf('<w:sdt>'), xml.lastIndexOf('</w:sdt>'));
+      expect(control.match(/<w:sdt>/g)).toHaveLength(1);
+      expect(control.slice(0, control.indexOf('Contents<'))).toMatch(/w:after="120"[\s\S]*w:val="center"[\s\S]*w:val="225588"[\s\S]*w:val="36"/);
+      expect(control.match(/<w:p>|<w:p\/>/g)).toHaveLength(4);
+    }
+  });
+
   it('leave nothing in an ODT', async () => {
     const files = unzipSync(await buildOdt(open(FILE).editor.getJSON() as never) as Uint8Array);
     expect(strFromU8(files['content.xml'])).not.toMatch(/sdt|c3|storeItem/i);

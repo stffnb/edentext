@@ -588,7 +588,7 @@
 /* Generated table of contents (tableOfContents.ts). A non-editable block listing
    headings with dot leaders to their live page number; entries are clickable. */
 .paper .tiptap .toc {
-  margin: 0 var(--sec-inset-right, 0px) 0.5cm var(--sec-inset-left, 0px);
+  margin: 0 var(--sec-inset-right, 0px) 0 var(--sec-inset-left, 0px);
   user-select: none;
   cursor: default;
 }
