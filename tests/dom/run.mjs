@@ -30,6 +30,7 @@ import { bandScroll } from './bandScroll.mjs';
 import { readGate } from './readGate.mjs';
 import { paragraphFrames } from './paragraphFrames.mjs';
 import { paragraphMark } from './paragraphMark.mjs';
+import { indexUpdate } from './indexUpdate.mjs';
 import { printedPages } from './printedPages.mjs';
 import { emptyMark } from './emptyMark.mjs';
 import { pageFill } from './pageFill.mjs';
@@ -4547,6 +4548,8 @@ try {
     await paragraphMark(browser, PORT, check, pageErrors).catch((err) => check(false, `paragraph mark threw: ${err.message ?? err}`));
     // Contents and index rows carry the printed page number, in RTF and the vector PDF too (printedPages.mjs).
     await printedPages(browser, PORT, check, pageErrors).catch((err) => check(false, `printed pages threw: ${err.message ?? err}`));
+    // An updated contents keeps the tab behind its chapter numbers and its links (indexUpdate.mjs).
+    await indexUpdate(browser, PORT, check, pageErrors).catch((err) => check(false, `index update threw: ${err.message ?? err}`));
     // The font and size boxes over empty cells and paragraphs and over selected cells (emptyMark.mjs).
     await emptyMark(browser, PORT, check, pageErrors).catch((err) => check(false, `empty mark threw: ${err.message ?? err}`));
     // A page filled to its last line keeps its page count through Enter and Backspace (pageFill.mjs).
