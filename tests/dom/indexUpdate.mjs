@@ -3,10 +3,12 @@
 // A contents whose rows set the chapter number off by a tab ("1<tab>Title") keeps doing so
 // through an update, for new headings too. Saved as DOCX every row links to its heading, and
 // the file opens with the rows where they stood, without the level styles made up for it.
+// A row stays on a page that lacks room for its leading alone, on the page and in the vector PDF.
 // run.mjs calls it; alone: `DOM_PORT=n node tests/dom/indexUpdate.mjs`.
 import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
+import { vectorHtml } from './rasterPdf.mjs';
 import { checker, collectErrors, openApp, previewServer, settle } from '../browser.mjs';
 
 const run = (inner) => `<w:r>${inner}</w:r>`, char = (type) => run(`<w:fldChar w:fldCharType="${type}"/>`);
@@ -36,15 +38,31 @@ export const numberedContentsDocx = () => {
   return Buffer.from(zipSync(Object.fromEntries(Object.entries(files).map(([k, v]) => [k, strToU8(v)]))));
 };
 
+// A contents of double-spaced rows whose fourth fits the first page but for its leading, and
+// single-line rows and paragraphs of a least height, each before a plain line.
+const pageEndDocx = () => {
+  const files = unzipSync(numberedContentsDocx());
+  const spacing = (line, rule) => `<w:pPr><w:spacing w:line="${line}" w:lineRule="${rule}"/></w:pPr>`, p = (ppr, text, open = '', end = '') => `<w:p>${ppr}${open}${run(`<w:t>${text}</w:t>`)}${end}</w:p>`;
+  const contents = (names, ppr) => names.map((n, i) => p(ppr, n, i ? '' : char('begin') + run('<w:instrText xml:space="preserve"> TOC \\h \\o "1-3" </w:instrText>') + char('separate'), i === names.length - 1 ? char('end') : '')).join('');
+  const body = p(spacing(12860, 'exact'), 'Method') + contents(['Row1', 'Row2', 'Row3', 'Row4', 'Row5'], spacing(480, 'auto')) + p('', 'After')
+    + contents(['Least1'], spacing(800, 'atLeast')) + p('', 'Plain1') + p(spacing(800, 'atLeast'), 'Least2') + p('', 'Plain2');
+  files['word/document.xml'] = strToU8(strFromU8(files['word/document.xml']).replace(/<w:body>[\s\S]*(?=<w:sectPr>)/, () => `<w:body>${body}`));
+  return Buffer.from(zipSync(files));
+};
+
 export async function indexUpdate(browser, port, check, pageErrors) {
-  const page = await browser.newPage({ viewport: { width: 1400, height: 1000 }, locale: 'en-US', serviceWorkers: 'block' });
-  collectErrors(page, pageErrors, 'index update: ');
-  const open = async (buffer) => {
+  const fresh = async () => {
+    const tab = await browser.newPage({ viewport: { width: 1400, height: 1000 }, locale: 'en-US', serviceWorkers: 'block' });
+    collectErrors(tab, pageErrors, 'index update: ');
+    return tab;
+  };
+  let page = await fresh();
+  const open = async (buffer, text = 'Method') => {
     await page.goto(`http://localhost:${port}/`, { waitUntil: 'load' });
     await page.waitForFunction(() => document.querySelector('.tiptap-host .tiptap')?.editor, null, { timeout: 60_000 });
     await page.setInputFiles('input.file-input[accept*=".odt"]',
       { name: 'numbered.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer });
-    await page.waitForFunction(() => document.querySelector('.tiptap-host .tiptap')?.textContent.includes('Method'), null, { timeout: 30_000 });
+    await page.waitForFunction((t) => document.querySelector('.tiptap-host .tiptap')?.textContent.includes(t), text, { timeout: 30_000 });
     await settle(page, true);
   };
   // The contents: its entries' texts, its level styles, and where each row's title and page begin.
@@ -95,6 +113,25 @@ export async function indexUpdate(browser, port, check, pageErrors) {
     const again = await contents();
     check(/w:styleId="TOC2"/.test(strFromU8(parts['word/styles.xml'])) && again.styles === null && JSON.stringify(again) === JSON.stringify(updated),
       `reopened, the rows stand as before the save (${JSON.stringify([updated.at, again.at])})`);
+
+    await page.close();
+    page = await fresh();
+    await open(pageEndDocx(), 'Plain2');
+    const placed = await page.evaluate(() => {
+      const sheets = [...document.querySelectorAll('.page-sheet')].map((el) => el.getBoundingClientRect()), out = {};
+      const walk = document.createTreeWalker(document.querySelector('.tiptap-host .tiptap'), NodeFilter.SHOW_TEXT), range = document.createRange();
+      for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+        range.selectNodeContents(n);
+        const { top, bottom } = range.getBoundingClientRect(), at = sheets.findIndex((r) => top >= r.top && bottom <= r.bottom);
+        out[n.data.trim()] = { page: at + 1, y: (top + bottom) / 2 };
+      }
+      return out;
+    });
+    const pages = ['Row3', 'Row4', 'Row5', 'After'].map((name) => placed[name]?.page).join();
+    check(pages === '1,1,2,2', `a contents row that lacks only its leading stays on the page (${pages})`);
+    const html = await vectorHtml(page);
+    const tucked = await page.evaluate((h) => [...new DOMParser().parseFromString(h, 'text/html').querySelectorAll('.toc-entry')].filter((r) => /contain:\s*size/.test(r.getAttribute('style'))).map((r) => r.textContent.slice(0, 4)), html);
+    check(tucked.join() === 'Row4', `the vector PDF keeps that row on its page (${tucked})`);
   } finally {
     await page.close();
   }

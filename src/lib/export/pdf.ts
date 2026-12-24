@@ -53,6 +53,7 @@ import { indexPageText } from '../editor/extensions/indexEntry';
 import { drawIndexRows, indexKindOf, tocAttrsOf, type TocEntry } from '../editor/extensions/tableOfContents';
 import { shownPageNumbers } from '../editor/extensions/pageField';
 import { sectionOpenerEl } from '../utils/sectionOpener';
+import { leadingBelow, readVerticalMargins } from '../editor/extensions/pageBreaks';
 import { drawnZoom } from '../utils/zoom';
 import { bakeFilter, bakeShapeShadow, duotoneCss, duotoneDefs } from '../utils/pictureLook';
 import { asDocxDrawing, drawnLook } from '../utils/docxDrawing';
@@ -1607,6 +1608,28 @@ ${review ? reviewPrintCss() : ''}${placed ? PLACES_CSS + WRAP_CSS : ''}${numbere
 ${TEXT_CSS}`;
 }
 
+// An index row whose leading alone hangs past its page: the print engine would move it on, so
+// its copy takes the room without that leading, which goes below it where the page runs on. Its
+// line, set to the row's end, rises by as much and comes back down.
+function tuckLastRows(host: HTMLElement): void {
+  const live = livePage(), tocs = Array.from(live?.querySelectorAll<HTMLElement>('.toc') ?? []);
+  const copies = Array.from(host.querySelectorAll<HTMLElement>('.toc'));
+  if (!live || tocs.length !== copies.length) return;
+  const { grid } = readVerticalMargins(live), base = live.getBoundingClientRect(), zoom = drawnZoom(live);
+  tocs.forEach((toc, i) => {
+    const rows = Array.from(copies[i].querySelectorAll<HTMLElement>('.toc-entry'));
+    if (toc.querySelector('.toc-cols') || toc.closest('td, th')) return;
+    toc.querySelectorAll<HTMLElement>('.toc-entry').forEach((row, k) => {
+      const below = leadingBelow(row);
+      if (!below || !rows[k]) return;
+      const box = row.getBoundingClientRect(), y = (v: number) => (v - base.top) / zoom + below / 2;
+      if (y(box.bottom) <= grid.contentBottomOf(grid.pageAt(y(box.top)))) return;
+      const after = parseFloat(getComputedStyle(row).marginBottom) || 0;
+      rows[k].style.cssText += `;contain:size;height:${row.offsetHeight - below}px;top:${below / 2}px;margin-bottom:${after + below}px`;
+    });
+  });
+}
+
 // Whether text, a table for one, hangs into a side margin, where the engine would cut it.
 function hangsOut(): boolean {
   return Array.from(livePage()?.children ?? []).some((el) => {
@@ -1664,6 +1687,7 @@ async function printHtml(opts: PrintPdfOptions): Promise<{ html: string; title: 
   markColumnBreaks(host);
   takeBreakSpaces(host);
   drawnShapes(host);
+  tuckLastRows(host);
   takeExactRows(host);
   takePageFields(host);
   takeNeighbourLooks(host);

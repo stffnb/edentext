@@ -441,6 +441,14 @@ export class PageGrid {
   }
 }
 
+/** The leading a spacing above single puts below a block's last line (px), which may hang past
+ *  the page end: editor.css draws the block up by half of it (`top`). A padding or border at
+ *  the bottom holds it inside the block. */
+export function leadingBelow(el: HTMLElement, cs = getComputedStyle(el)): number {
+  const lift = cs.position === 'relative' ? -parseFloat(cs.top) || 0 : 0;
+  return lift > 0 && parseFloat(cs.paddingBottom) < 0.5 && parseFloat(cs.borderBottomWidth) < 0.5 ? 2 * lift : 0;
+}
+
 // Rendered page of an element: its offsetTop within the editor DOM (summed up the
 // offsetParent chain, spacers included) resolved against the page grid. The TOC and
 // every cross-reference resolve their page numbers with it.
@@ -2508,13 +2516,15 @@ export const PageBreaks = Extension.create({
               // no inner doc positions, so it can't be line-split — measure it atomically
               // (pushed whole if it overflows; a TOC taller than a page can't be pushed).
               if (child.dataset?.toc) {
+                const columns = inTableCell || !!child.querySelector('.toc-cols'), last = columns ? null : Array.from(child.querySelectorAll<HTMLElement>('.toc-entry')).at(-1);
                 // Less the gap the index itself gave a first row that crossed a page.
                 const row = child.querySelector<HTMLElement>('.toc-entry');
                 const head = row
                   ? (row.getBoundingClientRect().bottom - child.getBoundingClientRect().top) / getScaleFactor() - (parseFloat(row.style.marginTop) || 0) - (parseFloat(getComputedStyle(row).top) || 0)
                   : undefined;
                 leaves.push({
-                  indexHead: head,
+                  indexHead: head === undefined || columns ? head : head - leadingBelow(row!),
+                  hang: last ? leadingBelow(last) : 0,
                   el: child,
                   kind: 'atomic',
                   naturalTop: naturalTopOf(child),
@@ -2609,9 +2619,8 @@ export const PageBreaks = Extension.create({
                   ? Math.max(0, dropped - (leaves[leaves.length - 1]?.spaceAfter ?? 0)) : 0;
                 // editor.css draws the block up by half its extra leading (`top`); a bottom
                 // padding or border holds the last line's leading inside the block.
-                const lift = cs.position === 'relative' ? -parseFloat(cs.top) || 0 : 0;
-                const hang = lift > 0 && !isAtomic && !inTableCell && floatBottom <= child.offsetHeight
-                  && parseFloat(cs.paddingBottom) < 0.5 && parseFloat(cs.borderBottomWidth) < 0.5 ? atomHang(child, lift) : 0;
+                const below = !isAtomic && !inTableCell && floatBottom <= child.offsetHeight ? leadingBelow(child, cs) : 0;
+                const hang = below ? atomHang(child, below / 2) : 0;
                 const boxAbove = boxSpace(child);
                 leaves.push({
                   el: child,

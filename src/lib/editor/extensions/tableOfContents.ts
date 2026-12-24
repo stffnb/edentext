@@ -21,7 +21,7 @@ import { formatTabStops, nextStopCm, normalizeLeader, parseTabStops, type TabSto
 import { inNote } from './notes';
 import { columnWidthsAttr } from '../../utils/columnWidths';
 import type { EditorView } from '@tiptap/pm/view';
-import { pageOfElement, topInEditor, scheduleFieldRound, isSplitPane, FORCE_PAGE_RECALC, type FieldWrite, type PageGrid, type VMargins } from './pageBreaks';
+import { leadingBelow, pageOfElement, topInEditor, scheduleFieldRound, isSplitPane, FORCE_PAGE_RECALC, type FieldWrite, type PageGrid, type VMargins } from './pageBreaks';
 
 // A generated index: a block atom listing every source with its page number — the
 // headings for a table of contents, the captions of one category for a list of figures
@@ -719,7 +719,7 @@ class TocView {
     // Read every natural top and height first: applying a gap moves each row below it,
     // and one reflow for the whole index beats one per row. The lines' own shift (editor.css)
     // moves no box, so it comes off.
-    const boxes = rows.map(row => [topInEditor(this.view, row) - (parseFloat(getComputedStyle(row).top) || 0), row.offsetHeight]);
+    const boxes = rows.map(row => [topInEditor(this.view, row) - (parseFloat(getComputedStyle(row).top) || 0), row.offsetHeight, leadingBelow(row)]);
     const breaks: Break[] = [];
     let shift = 0;
     rows.forEach((_, i) => {
@@ -727,7 +727,7 @@ class TocView {
       // The page's own content band: its section's header and footer reach as far as
       // they do, and a section on its own paper makes the page a different height.
       const page = vm.grid.pageAt(top);
-      if (top + boxes[i][1] <= vm.grid.contentBottomOf(page)) return;
+      if (top + boxes[i][1] - boxes[i][2] <= vm.grid.contentBottomOf(page)) return;
       const gap = vm.grid.contentTopOf(page + 1) - top;
       if (gap <= 0) return;
       // The margin replaces the row's own space above, which its natural top included.
