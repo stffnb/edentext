@@ -71,9 +71,10 @@ export async function quickAccess(page, check) {
   check(offered.length > 300 && !nameless, `quick access: ${offered.length} commands on offer, each with a name`);
   check(!stray.length && lost.length > 0, `quick access: each finds its control in the shown tabs, the open one or not (missing: ${stray.join(' ') || 'none'}; ${lost.length} of hidden tabs)`);
 
+  const LIST = ['bold', 'sortParagraphs', 'sort-asc', 'fontColor', 'shapes', 'symbol', 'table', 'margins', 'spellLanguage', 'docProperties', 'insertAbove'];
   for (const position of ['above', 'below']) {
     const at = (text) => `quick access ${position}: ${text}`;
-    await put(position, ['bold', 'sortParagraphs', 'sort-asc', 'fontColor', 'shapes', 'symbol', 'table', 'margins', 'spellLanguage', 'docProperties', 'insertAbove']);
+    await put(position, LIST);
     await select('Cherry');
     const bar = await page.locator('.quick-bar').boundingBox();
     const tabs = await page.locator('.ribbon-tabs').boundingBox();
@@ -113,6 +114,26 @@ export async function quickAccess(page, check) {
       await page.waitForTimeout(200);
       check(!second && !await panel.count() && await inText(), at(`${id} closes with a second press and with Escape, back in the text`));
     }
+
+    // The modeless windows too; the button that opened one closes it, though the focus is in its field.
+    await put(position, ['bold', 'link', 'bookmark', 'mailMergeSource']);
+    for (const [id, css] of Object.entries({ link: '.lk', bookmark: '.bm' })) {
+      await select('Cherry', 'Apple');
+      const win = page.locator(css).filter({ visible: true });
+      await pin(id).click();
+      await win.waitFor({ timeout: 3000 }).catch(() => {});
+      const box = await win.boundingBox({ timeout: 500 }).catch(() => null);
+      const btn = await pin(id).boundingBox();
+      await pin(id).click();
+      await page.waitForTimeout(200);
+      check(!!box && Math.abs(box.x - btn.x) < 4 && box.y >= btn.y + btn.height - 1 && box.y < btn.y + btn.height + 12 && !await win.count(),
+        at(`the ${id} window opens at its button and closes with a second press (${JSON.stringify(box)} at ${JSON.stringify(btn)})`));
+    }
+    // Without a data source its button asks for the file; there is no menu yet.
+    const chooser = page.waitForEvent('filechooser', { timeout: 3000 }).then(() => true, () => false);
+    await pin('mailMergeSource').click();
+    check(await chooser, at('the mail merge source asks for its file'));
+    await put(position, LIST);
 
     // From the File menu a dialog; from a table's own tab a command, the open tab staying.
     await pin('docProperties').click();
