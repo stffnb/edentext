@@ -47,6 +47,9 @@
   import Toggle from './Toggle.svelte';
   import CustomColorPanel from './CustomColorPanel.svelte';
   import { LANGUAGES, NO_LANGUAGE, type DocumentLanguage } from '../storage/documentLanguage';
+  import { quickAccess, setQuickAccess } from '../storage/quickAccess.svelte';
+  import { BAR_POSITIONS, type BarPosition } from './ribbon/commandLists';
+  import { OPEN_CUSTOMIZE_EVENT } from './ribbon/commands';
   import { hostAi, hostDictation, hostGrammar } from '../storage/hostConfig.svelte';
   import { aiSettings, setAi, aiConfig, aiHostOff, aiInUse, aiFromHost, plainHttpEndpoint, AI_PRESETS, presetOf, DEFAULT_CONTEXT_TOKENS, type CustomCommand } from '../storage/ai.svelte';
   import { COMMANDS, commandName } from '../ai/commands';
@@ -122,6 +125,8 @@
   // offers a row only where it is there. The dom check compares each section with the index.
   const AVAILABLE: Record<string, () => boolean> = {
     iconColors: () => featureOn('iconAccents'),
+    quickAccess: () => chromeMode === 'ribbon',
+    quickAccessCommands: () => chromeMode === 'ribbon',
     chrome: () => modernChromeAvailable,
     grammarServer: () => featureOn('languageTool') && !hostGrammar().locked,
     grammarServerAll: () => featureOn('languageTool') && !!grammarServer(),
@@ -356,6 +361,19 @@
               {#each UI_SCALES as s (s)}<option value={s}>{new Intl.NumberFormat(localeTag(locale()), { style: 'percent' }).format(s)}</option>{/each}
             </select>
           </div>
+          {#if chromeMode === 'ribbon'}
+            <div class="row" data-setting="quickAccess">
+              <div class="info"><div class="name">{t().quickAccess.title}</div><div class="desc">{t().quickAccess.hint}</div></div>
+              <select value={quickAccess().position} aria-label={t().quickAccess.title}
+                onchange={(e) => setQuickAccess({ position: e.currentTarget.value as BarPosition })}>
+                {#each BAR_POSITIONS as p (p)}<option value={p}>{t().quickAccess[p]}</option>{/each}
+              </select>
+            </div>
+            <div class="row sub" data-setting="quickAccessCommands">
+              <div class="info"><div class="name">{t().quickAccess.customize.replace('…', '')}</div></div>
+              <button class="btn" onclick={() => { open = false; window.dispatchEvent(new Event(OPEN_CUSTOMIZE_EVENT)); }}>{t().settings.open}</button>
+            </div>
+          {/if}
           <!-- The modern chrome is still a beta, so only a development build offers the choice. -->
           {#if modernChromeAvailable}
             <div class="row stack" data-setting="chrome">
