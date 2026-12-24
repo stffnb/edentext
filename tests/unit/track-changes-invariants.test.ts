@@ -5,6 +5,7 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { Editor } from '@tiptap/core';
 import { Fragment, Slice } from '@tiptap/pm/model';
+import { deleteCellSelection } from '@tiptap/pm/tables';
 import { zoneExtensions } from '../../src/lib/editor/extensions';
 import { BLOCK_FORMAT_CASES, CASES, LIST_FIT_CASES, FORMAT_CASES, LIST_CASES, MOVE_CASES, REBUILD_CASES, REPLACE_CASES, TABLE_CASES, THREE, cells, del, edit, enter, open, select } from '../trackChangesCases';
 import { closeEditors } from '../openEditors';
@@ -101,6 +102,23 @@ describe('recording keeps its promise', () => {
 
     accepted.commands.acceptRevisions(true);
     expect(accepted.getJSON()).toEqual(plain.getJSON());
+  });
+
+  it('Delete over empty cells of a table just inserted leaves them as they are, and the table goes whole', async () => {
+    const lost = vi.spyOn(console, 'error').mockImplementation(() => {});
+    setRecordChanges(true);
+    const e = open('<p>text</p>');
+    await edit(e, [(x) => select(x, 1), (x) => x.commands.insertTable({ rows: 2, cols: 2, withHeaderRow: false })]);
+    const held = e.getJSON();
+    await edit(e, [cells(2, 3), (x) => deleteCellSelection(x.state, x.view.dispatch)]);
+    expect(e.getJSON()).toEqual(held);
+    await edit(e, [cells(2, 3), (x) => x.commands.deleteSelection()]);
+    expect(e.getJSON()).toEqual(held);
+    await edit(e, [cells(0, 3), (x) => x.commands.deleteColumn()]);
+    expect(e.state.doc.textContent).toBe('text');
+    expect(revisions(e.state.doc)).toEqual([]);
+    expect(lost).not.toHaveBeenCalled();
+    lost.mockRestore();
   });
 
   // Struck and new paragraph marks across list levels, `-` and `+`, with what the joined item holds.

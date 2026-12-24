@@ -60,6 +60,7 @@ export const cells = (from: number, to: number): Act => (e) => {
   e.state.doc.descendants((n, pos) => { if (n.type.spec.tableRole === 'cell') at.push(pos); });
   e.view.dispatch(e.state.tr.setSelection(CellSelection.create(e.state.doc, at[from], at[to])));
 };
+const IMG = `<img src="${PIC}">`;
 const merge: Act[] = [(e) => e.commands.mergeCells()];
 
 const field: Act = (e) => e.commands.insertContent({ type: 'pageNumber' });
@@ -73,6 +74,8 @@ export const TABLE_CASES: [string, string, Act[]][] = [
   ['the table deleted', TABLE, [inCell(14), (e) => e.commands.deleteTable()]],
   ['two columns deleted', grid(['a', 'b', 'c'], ['d', 'e', 'f']), [cells(0, 1), (e) => e.commands.deleteColumn()]],
   ['two empty columns deleted', grid(['', '', 'c'], ['', '', 'f']), [cells(0, 1), (e) => e.commands.deleteColumn()]],
+  ['the table deleted over its cells', TABLE, [cells(2, 3), (e) => e.commands.deleteColumn()]],
+  ['the table of pictures deleted over its cells', grid([IMG, IMG], ['', '']), [cells(0, 3), (e) => e.commands.deleteRow()]],
   ['a row inserted', TABLE, [inCell(14), (e) => e.commands.addRowAfter()]],
   ['a column inserted', TABLE, [inCell(14), (e) => e.commands.addColumnBefore()]],
   ['a note inserted', THREE, [(e) => select(e, 3), (e) => e.commands.insertNote('footnote')]],
@@ -214,6 +217,8 @@ const replaceAll = (term: string, by: string, useRegex = false): Act[] => [
 const REPLACED = '<p>foo one foo</p><ul><li><p>two foo</p></li></ul><table><tbody><tr><td><p>foo</p></td></tr></tbody></table><p>foo</p>';
 
 export const CASES: [string, string, Act[]][] = [
+  ['pictures alone in cells cleared', grid([IMG, IMG], ['c', 'd']), [cells(0, 1), (e) => deleteCellSelection(e.state, e.view.dispatch)]],
+  ['a cell of one picture cleared', grid([IMG, 'b'], ['', 'd']), [cells(0, 0), (e) => e.commands.deleteSelection()]],
   ['Replace All in paragraphs, a list and a cell', REPLACED, replaceAll('foo', 'bar')],
   ['Replace All taking a word out', REPLACED, replaceAll('foo ', '')],
   ['Replace All joining paragraphs', '<p>one</p><p>two</p><p>three</p>', replaceAll('^p', ' ')],

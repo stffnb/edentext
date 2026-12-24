@@ -1457,17 +1457,15 @@ function pasteCells(tr: Transaction, state: EditorState, author: string): Transa
   return marked;
 }
 
-// Delete over a cell selection empties each cell: its text is struck through instead.
+// Delete over a cell selection empties each cell: its text and objects are struck through
+// instead, and a cell with nothing in it stays as it is.
 function clearCells(tr: Transaction, state: EditorState, author: string): Transaction | null {
   const sel = state.selection;
-  if (!(sel instanceof CellSelection) || tr.doc.textContent.length >= state.doc.textContent.length) return null;
-  // Deleting rows or columns over the selection takes the cells away: another change.
-  const takesLines = tr.steps.some((s, i) => {
-    const step = s as ReplaceStep, node = tr.docs[i].nodeAt(step.from);
-    return !!node && !!tableLine(node) && step.from + node.nodeSize <= step.to;
-  });
-  if (takesLines) return null;
-  if (!tr.steps.every((s) => s instanceof ReplaceStep && !s.slice.content.textBetween(0, s.slice.content.size))) return null;
+  if (!(sel instanceof CellSelection)) return null;
+  // Deleting rows, columns or the table takes the cells themselves away: another change.
+  if (tr.steps.some((s, i) => tr.docs[i].resolve((s as ReplaceStep).from ?? 0).depth <= sel.$anchorCell.depth)) return null;
+  // At most an empty paragraph goes in: a picture or a table put over the cells is no clearing.
+  if (!tr.steps.every((s) => s instanceof ReplaceStep && s.to > s.from && s.slice.content.content.every((n) => n.isTextblock && !n.content.size))) return null;
   const marked = state.tr, attrs = revisionAttrs(author);
   sel.forEachCell((cell, pos) => {
     const from = marked.mapping.map(pos + 1), to = marked.mapping.map(pos + cell.nodeSize - 1);
