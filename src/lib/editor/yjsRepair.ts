@@ -8,7 +8,7 @@ import * as Y from 'yjs';
 import { updateYFragment, ySyncPluginKey, type ProsemirrorBinding } from '@tiptap/y-tiptap';
 import { fromShared, withMarks } from './yjsMarks';
 import { setLayoutWriter } from './layoutWriter';
-import { collectNoteRefs, findNoteSection, noteParagraphs, type NoteRefInfo } from './extensions/notes';
+import { collectNoteRefs, noteParagraphs } from './extensions/notes';
 
 // What the plugins repair after a transaction the binding dispatched (another client's
 // update, an undo) is this client's overlay: drawn, never written, until one client, the
@@ -37,18 +37,35 @@ const fromBinding = (tr: Transaction) => !!(tr.getMeta(ySyncPluginKey) as { isCh
 function numberedAs(was: PMNode, doc: PMNode): PMNode {
   const old = collectNoteRefs(was), now = collectNoteRefs(doc);
   if (!old.length || (old.length === now.length && old.every((r, i) => r.id === now[i].id))) return doc;
-  const text = (d: PMNode, r: NoteRefInfo) => d.nodeAt(r.pos)?.attrs.text;
-  const anchors = new Map(old.map((r) => [r.id, text(was, r)]));
-  const notes = noteParagraphs(was);
-  const tr = new Transform(doc);
-  for (const r of now) if (anchors.has(r.id) && anchors.get(r.id) !== text(doc, r)) tr.setNodeAttribute(r.pos, 'text', anchors.get(r.id));
-  const section = findNoteSection(doc), seen = new Set<string>();
-  section?.node.forEach((note, offset) => {
-    const id = String(note.attrs.id ?? ''), first = notes.get(id)?.[0].attrs.text;
-    if (!seen.has(id) && first !== undefined && first !== note.attrs.text) tr.setNodeAttribute(section.pos + 1 + offset, 'text', first);
-    seen.add(id);
-  });
-  return tr.doc;
+  // A block that is as it was is the old node itself, which the binding knows without comparing.
+  const anchors = new Map<string, PMNode>(), parents = new Map<PMNode, PMNode>();
+  for (const r of old) {
+    const at = was.resolve(r.pos), ref = at.nodeAfter!;
+    anchors.set(r.id, ref);
+    parents.set(ref, at.parent);
+    for (let d = at.depth; d > 0; d--) parents.set(at.node(d), at.node(d - 1));
+  }
+  const notes = noteParagraphs(was), seen = new Set<string>();
+  const held = (n: PMNode): PMNode => {
+    const id = String(n.attrs.id ?? '');
+    let before: PMNode | undefined;
+    if (n.type.name === 'noteRef') before = anchors.get(id);
+    else if (n.type.name === 'note' && !seen.has(id)) { seen.add(id); before = notes.get(id)?.[0]; }
+    if (before && before.attrs.text !== n.attrs.text) {
+      const out = n.type.create({ ...n.attrs, text: before.attrs.text }, n.content, n.marks);
+      return out.eq(before) ? before : out;
+    }
+    if (n.isLeaf || n.type.name === 'note') return n;
+    let kids: PMNode[] | null = null, parent: PMNode | undefined;
+    n.forEach((c, _pos, i) => {
+      const k = held(c);
+      if (k !== c) { (kids ??= [...n.children])[i] = k; parent ??= parents.get(k); }
+    });
+    if (!kids) return n;
+    const out = n.copy(Fragment.from(kids as PMNode[]));
+    return parent?.eq(out) ? parent : out;
+  };
+  return held(doc);
 }
 
 // Steps that turn `a` into `b`, as narrow as the two allow: a changed attribute is an
