@@ -19,7 +19,7 @@ import { RESCUED, attachRescue } from './yjsRescue';
 import { withMarks } from './yjsMarks';
 import './yjsRedo';
 import { applyRemote, encodeState } from './yjsKnown';
-import { Moves, SETTLED, addDeleted, alignLinks, joinStep, keepSteps, linkMoves, linkRestored, madeEmptied } from './yjsMoves';
+import { Moves, SETTLED, addDeleted, alignBeside, alignLinks, joinStep, keepSteps, linkMoves, linkRestored, madeEmptied } from './yjsMoves';
 import { made, reached, repaired, touch } from './yjsTouched';
 import { Copies, carryAlong, dropLost, movedBack, notePop, originOf, placeRestored, planPop, type Copy, type Pop } from './yjsRestore';
 import { isSplitPane } from './extensions/pageBreaks';
@@ -460,6 +460,7 @@ export function attachYjsUndo(
         joined = alignLinks(t, step.insertions, moves);
         // One nobody else's change reached goes Yjs's way.
         pop = reached(t, step, authors.foreign) ? planPop(t, step, copies) : null;
+        alignBeside(t, step.deletions);
         if (pop) placeRestored(t, step, pop);
         dropLost(t, step);
         return step;

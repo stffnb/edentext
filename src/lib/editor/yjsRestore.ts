@@ -396,13 +396,6 @@ function insert(tr: Y.Transaction, from: Y.Item, parent: Y.AbstractType<any>, le
 
 /** Restores a step's text beside its neighbours where those have moved on since. */
 export function placeRestored(tr: Y.Transaction, step: Step, pop: Pop): void {
-  // Yjs cuts an item it is about to restore where a neighbour's link ends in it, and then
-  // restores the first part only: cut beforehand.
-  const texts = new Set<Y.XmlText>();
-  Y.iterateDeletedStructs(tr, step.deletions, (s) => { if (s instanceof Y.Item && s.parent instanceof Y.XmlText) texts.add(s.parent); });
-  for (const text of texts) for (let it = text._start; it; it = it.right) {
-    for (let x: Y.Item | null = it, n = 0; x?.redone && n < 1000; n++) { const to = itemAt(tr, x.redone); if (to) cut(tr, to, x.length); x = to; }
-  }
   const todo: Y.Item[] = [];
   const will = (it: Y.Item) => it.deleted && !it.redone && Y.isDeleted(step.deletions, it.id) && !Y.isDeleted(step.insertions, it.id);
   Y.iterateDeletedStructs(tr, step.deletions, (s) => {

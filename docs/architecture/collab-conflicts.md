@@ -134,6 +134,10 @@ vectors and delete sets, with `gc` off too. `yjsRedo.ts` wraps `Item.integrate` 
 transactions: if `right` is not reachable from `left`, the item goes directly after `left`
 (the fallback proposed upstream, PR #795), which every replica decodes alike.
 
+**A copy cut up since.** Yjs goes on behind the item a neighbour's copy starts with, so once
+an edit had cut that copy up, a restored letter came back in the middle of it. `alignBeside`
+(`yjsMoves.ts`) first cuts the texts a step restores in, and their copies, to equal parts.
+
 **A copy that was collected.** The same traces end at a `GC` struct once a copy went with its
 paragraph or list and nothing kept it; Yjs reads that as an item and throws in the middle of
 the undo, which loses the step. Nothing keeps a copy of text no step holds, and clearing the

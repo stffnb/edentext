@@ -104,6 +104,8 @@ describe('undo and redo around a split or join another client worked in', () => 
     'BXYd A#b uB uA rA rB', 'BXYd A#b uA rA uB uA', 'A#d BXYf uB uA rB rA', 'BXYd A^b uB uA rA rB', 'A^d BXYf uA rA uB uA', 'BXYd A#b B¶f uA uB',
     'B-cde uB rB uB rB', 'A^d B-cd^e uB rB uB rB', 'B>XYa A¶Y uA rA', 'A¶d uA ( rA uA ) B-de uB',
     'A-abcd B-mn uA A¶b B<c uB A<c rB', 'A-abcd uA A¶b A¶a uA B<c uB A<c rB',
+    // What came back behind text that was copied and then cut up stands behind all of it.
+    'A-g A=a uA AXYb uA uA rA rA', 'AXYb A=a uA A-c uA uA rA', 'A-g A=a uA rA uA AXYb uA uA rA',
   ]) it(steps, () => run(steps));
   // A paragraph's end may stay: the other took the emptied one away, or moved its text on.
   for (const steps of ['B-abcdefgh A<t uB rB uB', 'B<a A<t uB A=a rB uA rA']) it(steps, () => run(steps, false));

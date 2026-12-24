@@ -33,6 +33,32 @@ export class Moves {
   }
 }
 
+// Cuts an item and its copies, down the chain, to the shortest of them; returns that length.
+function cutAlike(tr: Y.Transaction, it: Y.Item): number {
+  const chain = [it];
+  let len = it.length;
+  for (let x = it; x.redone && chain.length < 1000;) {
+    const to = Y.getItem(tr.doc.store, x.redone) as Y.Item | Y.GC;
+    if (!(to instanceof Y.Item)) break;
+    x = Y.getItemCleanStart(tr, x.redone);
+    chain.push(x);
+    len = Math.min(len, x.length);
+  }
+  for (const x of chain) if (x.length > len) Y.getItemCleanStart(tr, Y.createID(x.id.client, x.id.clock + len));
+  return len;
+}
+
+/**
+ * Yjs puts a restored item behind its left neighbour's copy, taking the item that copy starts
+ * with, and restores only the first part of an item a neighbour's link cuts. Cuts the texts a
+ * step restores in, and their copies, so that each item has one copy as long as itself.
+ */
+export function alignBeside(tr: Y.Transaction, deletions: Step['deletions']): void {
+  const texts = new Set<Y.XmlText>();
+  Y.iterateDeletedStructs(tr, deletions, (s) => { if (s instanceof Y.Item && s.parent instanceof Y.XmlText) texts.add(s.parent); });
+  for (const text of texts) for (let it = text._start; it; it = it.right) if (it.redone) cutAlike(tr, it);
+}
+
 /**
  * Yjs follows a link from an item's start and takes the item it reaches whole, as long as
  * that is; text typed onto a copy merges into it, and a later rewrite or undo cuts it up.
@@ -44,12 +70,8 @@ export function alignLinks(tr: Y.Transaction, ranges: Y.UndoManager["undoStack"]
   const work: Y.Item[] = [];
   Y.iterateDeletedStructs(tr, ranges, (s) => { if (s instanceof Y.Item && s.redone) work.push(s); });
   for (let n = 0; work.length && n < 100_000; n++) {
-    const src = work.pop()!;
-    const to = src.redone!;
-    const t = Y.getItemCleanStart(tr, to);
-    if (t.length < src.length) work.push(Y.getItemCleanStart(tr, Y.createID(src.id.client, src.id.clock + t.length)));
-    else if (t.length > src.length) Y.getItemCleanStart(tr, Y.createID(to.client, to.clock + src.length));
-    if (t.redone) work.push(t);
+    const src = work.pop()!, whole = src.length;
+    if (cutAlike(tr, src) < whole) work.push(Y.getItemCleanStart(tr, Y.createID(src.id.client, src.id.clock + src.length)));
   }
   const direct = new Set<Y.Item>(), joined = new Set<Y.Item>();
   Y.iterateDeletedStructs(tr, ranges, (s) => {
