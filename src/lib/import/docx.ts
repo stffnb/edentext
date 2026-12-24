@@ -9,7 +9,7 @@ import en from '../i18n/locales/en';
 import { readDocxSect } from '../storage/docxSection';
 import { DOCX_CARRIED_ATTRS, DOCX_CARRIED_SETTINGS, DOCX_COMPAT_MODELLED, WORD_COMPAT_URI, carriedFontsXml, carriedSettingsXml, compatModeEntry, orderedCompat } from '../storage/docxCompat';
 import { DocxStyles, fixedLabel, parseRunProps, mergeRunProps, runFill, readNumPr, readSpacing, readTabStops, applyTabs, toggle as onOff, wordFmtChar, wVal, W, R, WP, A, B, WPS, WPG, MC, VML, O, W10, PKG_REL, IMPORT_NS, type RunProps, type ParaSpacing } from './docxStyles';
-import { cellBorderSide, cellMarginsCm, cellOwnMargins, cellVAlign, condAreasFor, condFill, docxBorderAttr, docxBorderLine, docxLookFlags, hexColor, shadingFill, vMergeRows, type CellSide, type CondArea, type GridBox } from './docxTableAreas';
+import { cellBorderSide, cellMarginsCm, cellOwnMargins, cellVAlign, condAreasFor, condFill, docxBorderAttr, docxBorderLine, docxLookFlags, footAreas, hexColor, shadingFill, vMergeRows, type CellSide, type CondArea, type GridBox } from './docxTableAreas';
 import { ASIAN_SCRIPT_RE, COMPLEX_SCRIPT_RE, dominantScript } from '../utils/script';
 import { AUTO_COLOR } from '../utils/color';
 import { W14 } from '../utils/w14Effects';
@@ -5942,7 +5942,8 @@ function buildTable(tbl: Element, ctx: Ctx): Node | null {
       }
       const rowEnd = ri + (vMerge === 'restart' ? vMergeRows(trs, ri, col) : 1);
       const box: GridBox = { row: ri, col, rowEnd, colEnd: col + colspan };
-      const areas = conds.size ? condAreasFor(conds, flags, band, box, trs.length, gridCols) : [];
+      const areasAt = (at: GridBox) => (conds.size ? condAreasFor(conds, flags, band, at, trs.length, gridCols) : []);
+      const areas = areasAt(box), foot = footAreas(areas, box, areasAt);
       const styled = regStyle ? resolveTableCell(regStyle, {
         row: ri, col, rowSpan: rowEnd - ri, colSpan: colspan, rows: trs.length, cols: gridCols,
       }, regLook) : null;
@@ -5984,7 +5985,7 @@ function buildTable(tbl: Element, ctx: Ctx): Node | null {
       const tcBorders = fc(tcPr, 'tcBorders');
       const table: GridBox = { row: 0, col: lead, rowEnd: trs.length, colEnd: rowCols };
       const resolve = (side: CellSide) => {
-        const { value, from } = cellBorderSide(tblBorderEls, table, areas, tcBorders, box, side);
+        const { value, from } = cellBorderSide(tblBorderEls, table, side === 'bottom' ? foot : areas, tcBorders, box, side);
         links = mergeThemeNotes(links, themeLinkOf(from, 'color', `tcBorders.${side}.color`));
         return value === undefined ? 'none' : value;
       };
@@ -6087,7 +6088,8 @@ function buildTable(tbl: Element, ctx: Ctx): Node | null {
     if (look != null) attrs.tableLook = look;
   }
   for (const row of rows) if (row.attrs?.docxRaw) row.attrs.docxRaw = keyTableRaw(row.attrs.docxRaw as TableRawEl[], rowRawKeys(row, attrs));
-  const raw = readTableRaw('table', fc(tbl, 'tblPr')).filter((e) => (e.n === 'tblW' ? attrs.autofit !== 'window' : keptOfTable(e)));
+  const raw = readTableRaw('table', fc(tbl, 'tblPr')).filter((e) => (e.n === 'tblW' ? attrs.autofit !== 'window'
+    : e.n === 'jc' ? /^(left|start)$/.test(e.a!.val) && !!ctx.styles.tableJc(styleId) : keptOfTable(e)));
   if (raw.length) attrs.docxRaw = keyTableRaw(raw, tableRawKeys({ type: 'table', attrs, content: rows }));
   return Object.keys(attrs).length ? { type: 'table', attrs, content: rows } : { type: 'table', content: rows };
 }

@@ -86,6 +86,7 @@ export function docxLookFlags(tblPr: Element | null): LookFlags {
 // The areas covering one cell, lowest precedence first ([MS-OI29500] 17.7.6: column bands
 // over row bands, corners over all). Banding counts from the first body
 // row/column, so the row under a header row is the first band (as in Word and LibreOffice).
+// A cell merged over rows belongs to its first one.
 export function condAreasFor(
   conds: Map<string, Element>, flags: LookFlags, band: { row: number; col: number },
   cell: GridBox, rows: number, cols: number,
@@ -107,16 +108,20 @@ export function condAreasFor(
   }
   if (flags.lastCol && cell.colEnd === cols) push('lastCol', { row: 0, rowEnd: rows, col: cols - 1, colEnd: cols });
   if (flags.firstCol && cell.col === 0) push('firstCol', { row: 0, rowEnd: rows, col: 0, colEnd: 1 });
-  if (flags.lastRow && cell.rowEnd === rows) push('lastRow', { row: rows - 1, rowEnd: rows, col: 0, colEnd: cols });
+  if (flags.lastRow && cell.row === rows - 1) push('lastRow', { row: rows - 1, rowEnd: rows, col: 0, colEnd: cols });
   if (flags.firstRow && cell.row === 0) push('firstRow', { row: 0, rowEnd: 1, col: 0, colEnd: cols });
   // A corner counts only where both its row and its column do.
   const at = (type: string) => push(type, cell);
-  if (flags.lastRow && flags.lastCol && cell.rowEnd === rows && cell.colEnd === cols) at('seCell');
-  if (flags.lastRow && flags.firstCol && cell.rowEnd === rows && cell.col === 0) at('swCell');
+  if (flags.lastRow && flags.lastCol && cell.row === rows - 1 && cell.colEnd === cols) at('seCell');
+  if (flags.lastRow && flags.firstCol && cell.row === rows - 1 && cell.col === 0) at('swCell');
   if (flags.firstRow && flags.lastCol && cell.row === 0 && cell.colEnd === cols) at('neCell');
   if (flags.firstRow && flags.firstCol && cell.row === 0 && cell.col === 0) at('nwCell');
   return out;
 }
+
+/** The areas a cell's lower edge has: those of the last row it reaches, whose line runs on under it. */
+export const footAreas = (areas: CondArea[], cell: GridBox, at: (cell: GridBox) => CondArea[]): CondArea[] =>
+  (cell.rowEnd - cell.row > 1 ? at({ ...cell, row: cell.rowEnd - 1 }) : areas);
 
 // How many rows a vertically merged cell covers. Its box has to say so before the covered
 // rows are read, or a merge reaching the table's last row reads as an inside line there —

@@ -435,6 +435,7 @@ export class DocxStyles {
   private ownCellMar = new Map<string, Element>(); // table style's own w:tblPr/w:tblCellMar
   private ownBidiVisual = new Map<string, Element>(); // table style's own w:tblPr/w:bidiVisual
   private ownTblInd = new Map<string, Element>(); // table style's own w:tblPr/w:tblInd
+  private ownTblJc = new Map<string, Element>(); // table style's own w:tblPr/w:jc
   private ownTblBorders = new Map<string, Element>(); // table style's own w:tblPr/w:tblBorders
   private ownPBdr = new Map<string, Element>(); // style's own w:pPr/w:pBdr (rule lines)
   private ownParaShd = new Map<string, Element>(); // style's own w:pPr/w:shd (colored field)
@@ -570,6 +571,8 @@ export class DocxStyles {
       if (bidiVisual) this.ownBidiVisual.set(id, bidiVisual);
       const tblInd = tblPr && firstChild(tblPr, 'tblInd');
       if (tblInd) this.ownTblInd.set(id, tblInd);
+      const tblJc = tblPr && firstChild(tblPr, 'jc');
+      if (tblJc) this.ownTblJc.set(id, tblJc);
       const tblBorders = tblPr && firstChild(tblPr, 'tblBorders');
       if (tblBorders) this.ownTblBorders.set(id, tblBorders);
       const tcPr = firstChild(style, 'tcPr');
@@ -978,6 +981,13 @@ export class DocxStyles {
     if (!styleId || seen.has(styleId)) return null;
     seen.add(styleId);
     return this.ownTblInd.get(styleId) ?? this.tableInd(this.basedOn.get(styleId) ?? null, seen);
+  }
+
+  // The nearest w:jc of a table style's w:tblPr along the chain.
+  tableJc(styleId: string | null | undefined, seen = new Set<string>()): Element | null {
+    if (!styleId || seen.has(styleId)) return null;
+    seen.add(styleId);
+    return this.ownTblJc.get(styleId) ?? this.tableJc(this.basedOn.get(styleId) ?? null, seen);
   }
 
   // The nearest w:bidiVisual of a table style's w:tblPr along the chain: a table without

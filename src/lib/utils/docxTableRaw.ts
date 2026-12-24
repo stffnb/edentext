@@ -35,6 +35,8 @@ const SPECS: Record<TableRawPlace, Record<string, Spec>> = {
       leftFromText: NUMBER, rightFromText: NUMBER, topFromText: NUMBER, bottomFromText: NUMBER } },
     tblOverlap: { a: { val: /^never$/ }, need: ['val'] },
     tblW: { a: { w: MEASURE, type: /^pct$/ }, need: ['w', 'type'] },
+    // Only the leading edge said over a style that sets another.
+    jc: JC,
     tblCellSpacing: WIDTH,
     shd: SHADING,
   },
@@ -123,7 +125,7 @@ export function tableRawKeys(table: JsonNode, frame?: Attrs): Record<string, str
   const bare = (table.content ?? []).some((row) => row.content?.some((c) =>
     !c.attrs?.backgroundColor && !normalizeTableRaw('cell', c.attrs?.docxRaw)?.some((e) => e.n === 'shd' || e.n === 'gridGap')));
   return { tblpPr: place(frame, ['wrap', 'wrapOffset', 'wrapFromPage', 'wrapOffsetY', ...(frame?.wrapFromBody ? ['wrapFromBody'] : [])]), tblOverlap: frame ? 'frame' : '',
-    tblW: plain(table.attrs?.autofit), shd: `${plain(table.attrs?.tableStyle)}|${bare}` };
+    tblW: plain(table.attrs?.autofit), jc: plain(table.attrs?.align), shd: `${plain(table.attrs?.tableStyle)}|${bare}` };
 }
 export function rowRawKeys(row: JsonNode, table: Attrs): Record<string, string> {
   const geometry = place(table, ['align', 'marginLeft', 'marginRight', 'autofit']);
