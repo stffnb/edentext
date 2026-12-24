@@ -61,7 +61,7 @@ import type { RecordLock } from '../storage/trackChanges.svelte';
 import type { EditRestriction, RestrictionMode } from '../storage/editRestriction.svelte';
 import type { SpacingAtPageStart, SpacingModel } from '../storage/spacingModel';
 import { pageDimsCm, type PageFormat } from '../storage/pageFormat';
-import { withLevelTab } from '../utils/docxLevel';
+import { withLevelCentred, withLevelTab } from '../utils/docxLevel';
 import { isWordAttrs } from '../storage/docxProtection';
 import { codeForTag, LANG_ATTRS, NO_LANGUAGE, type DocumentLanguage } from '../storage/documentLanguage';
 import { hfIsEmpty, wrapBlankZones, type HfDistances, type HfDoc, type HfFrame, type HfFrames, type HfSet, type HfZoneKey } from '../storage/headerFooter';
@@ -3162,8 +3162,8 @@ function listStyleFromOdf(name: string, el: Element, builtin?: boolean, resolver
     if (extra) level.indentCm = extra;
     prevMargin = margin;
     if (listLevelRightAligned(def)) level.markerAlign = 'right';
-    const { tab, ...label } = listLevelLabel(def, d);
-    Object.assign(level, label, tab ? { docx: tab } : {});
+    const { carried, ...label } = listLevelLabel(def, d);
+    Object.assign(level, label, carried ? { docx: carried } : {});
     const marker = resolver && listLevelMarker(def, resolver).markerFormat;
     if (marker) level.marker = marker;
     if (fixed != null) {
@@ -5176,18 +5176,21 @@ function listLevelMarker(levelDef: Element | null, resolver: StyleResolver): { m
 // fo:text-align="end" on the level properties: the label is set against the far end of
 // its hanging indent (Word's w:lvlJc="right"), so a wide number grows into the margin.
 function listLevelRightAligned(levelDef: Element | null): boolean {
+  return /^(end|right)$/.test(listLevelAlign(levelDef) ?? '');
+}
+
+function listLevelAlign(levelDef: Element | null): string | null {
   for (const props of Array.from(levelDef?.children ?? [])) {
     if (props.namespaceURI !== NS.style || props.localName !== 'list-level-properties') continue;
-    const align = props.getAttributeNS(NS.fo, 'text-align');
-    return align === 'end' || align === 'right';
+    return props.getAttributeNS(NS.fo, 'text-align');
   }
-  return false;
+  return null;
 }
 
 // The label's hang (the negated fo:text-indent) and what follows it, where they differ
 // from the flat 0.635cm and tab the editor draws. odf-kit writes depth × 0.635cm, which
 // is the same default.
-function listLevelLabel(levelDef: Element | null, depth: number): { hanging?: number; markerSuffix?: 'space' | 'nothing'; tab?: string } {
+function listLevelLabel(levelDef: Element | null, depth: number): { hanging?: number; markerSuffix?: 'space' | 'nothing'; carried?: string } {
   const la = levelDef?.getElementsByTagNameNS(NS.style, 'list-level-label-alignment')[0];
   if (!la) return {};
   const out: ReturnType<typeof listLevelLabel> = {};
@@ -5201,14 +5204,15 @@ function listLevelLabel(levelDef: Element | null, depth: number): { hanging?: nu
     // The label's stop where it is not the indent, held the way a DOCX level's is.
     const tab = lengthToCm(la.getAttributeNS(NS.text, 'list-tab-stop-position'));
     const margin = lengthToCm(la.getAttributeNS(NS.fo, 'margin-left')) ?? 0;
-    if (tab != null && Math.abs(tab - margin) > 0.01) out.tab = withLevelTab(null, tab);
+    if (tab != null && Math.abs(tab - margin) > 0.01) out.carried = withLevelTab(null, tab);
   }
+  if (listLevelAlign(levelDef) === 'center') out.carried = withLevelCentred(out.carried);
   return out;
 }
 
 function listLevelAttrs(levelDef: Element | null, depth: number): Record<string, unknown> {
-  const { tab, ...label } = listLevelLabel(levelDef, depth);
-  return tab ? { ...label, docxLevel: tab } : label;
+  const { carried, ...label } = listLevelLabel(levelDef, depth);
+  return carried ? { ...label, docxLevel: carried } : label;
 }
 
 // Level's fo:margin-left (cm) from its <style:list-level-label-alignment> (the

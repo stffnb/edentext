@@ -634,8 +634,8 @@ class Numbering {
   // definition; each list gets its own instance, so every one restarts at the style's
   // start (the library writes one w:num with a startOverride per instance). A list whose
   // `start` is one past the previous list's last number shares that instance, so the
-  // count runs on; any other `start` gets null and a private reference.
-  refForStyle(style: ListStyleDef, start: number | null, items: number): { reference: string; instance: number } | null {
+  // count runs on; any other `start` gets a w:num of its own over the style's abstract.
+  refForStyle(style: ListStyleDef, start: number | null, items: number): { reference: string; instance: number } {
     let entry = this.styleRefs.get(style.name);
     if (!entry) {
       const reference = `num-style-${this.styleRefs.size}`;
@@ -680,11 +680,24 @@ class Numbering {
       this.styleRefs.set(style.name, entry);
     }
     // A start of its own other than the style's counts on from the list before, else
-    // takes a private reference (Restart at 1 on a style starting at 3).
+    // restarts the style's numbering there (Restart at 1 on a style starting at 3).
     const continues = start != null && start !== (style.levels[0]?.startAt ?? 1);
-    if (continues && (entry.instances === 0 || start !== entry.lastEnd + 1)) return null;
+    if (continues && (entry.instances === 0 || start !== entry.lastEnd + 1)) return { reference: this.restartOf(entry.reference, start), instance: 0 };
     entry.lastEnd = (continues ? start : style.levels[0]?.startAt ?? 1) + items - 1;
     return { reference: entry.reference, instance: continues ? entry.instances - 1 : entry.instances++ };
+  }
+
+  // References standing for a w:num with a start of its own over another one's abstract.
+  readonly restarts = new Map<string, string>();
+
+  private restartOf(from: string, start: number): string {
+    const reference = this.newReference();
+    this.map.get(reference)!.push(...this.map.get(from)!.map((l) => (l.level === 0 ? { ...l, start } : l)));
+    if (this.mlRefs.has(from)) this.mlRefs.add(reference);
+    this.digitLevels.set(reference, this.digitLevels.get(from) ?? []);
+    for (const [l, docx] of Object.entries(this.carried.get(from) ?? {})) this.carry(reference, Number(l), docx);
+    this.restarts.set(reference, from);
+    return reference;
   }
 
   // Chapter numbering: one multilevel abstract the heading styles are bound to
@@ -4951,6 +4964,25 @@ function applyCarriedLevelsDocx(bytes: Uint8Array, num: Numbering): Uint8Array {
   return zipSync(files);
 }
 
+// Post-pack pass: a list restarting its named style's numbering keeps the w:startOverride
+// the library writes, over the style's abstract in place of the copy it was packed with.
+function applyListRestartsDocx(bytes: Uint8Array, num: Numbering): Uint8Array {
+  if (!num.restarts.size) return bytes;
+  const files = unzipSync(bytes);
+  if (!files['word/numbering.xml']) return bytes;
+  let xml = strFromU8(files['word/numbering.xml']);
+  const abstracts = xml.match(/<w:abstractNum [\s\S]*?<\/w:abstractNum>/g) ?? [];
+  const at = (reference: string) => abstracts[num.config.findIndex((c) => c.reference === reference) + 1];
+  const idOf = (abstract: string) => /w:abstractNumId="(\d+)"/.exec(abstract)![1];
+  for (const [reference, from] of num.restarts) {
+    const copy = at(reference), own = at(from);
+    if (!copy || !own) continue;
+    xml = xml.replace(copy, '').replaceAll(`<w:abstractNumId w:val="${idOf(copy)}"/>`, `<w:abstractNumId w:val="${idOf(own)}"/>`);
+  }
+  files['word/numbering.xml'] = strToU8(xml);
+  return zipSync(files);
+}
+
 // ---- lists -----------------------------------------------------------------
 function listToParagraphs(
   node: TiptapNode, depth: number, reference: string, extraIndentCm: number,
@@ -5035,7 +5067,7 @@ function listEntryToDocx(node: TiptapNode, num: Numbering, out: (Paragraph | Tab
     && last && start === last.end + 1 ? last : null;
   const shared = continued ? null : style && !listStyleOverridden(node) && !(node.content ?? []).some(subtreeHasStart)
     ? num.refForStyle(style, start, items) : null;
-  const target = continued ?? (style && shared ? shared : { reference: num.newReference(), instance: 0 });
+  const target = continued ?? shared ?? { reference: num.newReference(), instance: 0 };
   listToParagraphs(node, 0, target.reference, 0, num, out, ROOT_ORDERED_CYCLE, style, target.instance);
   if (node.type === 'orderedList') {
     num.lastOrdered = { reference: target.reference, instance: target.instance, end: (start ?? style?.levels[0]?.startAt ?? 1) + items - 1,
@@ -6526,7 +6558,7 @@ export async function buildDocx(
     Object.values(styles.paragraph)
       .filter((st) => st.para.keepNext === false || st.para.keepLines === false || st.para.widowControl != null || st.para.pageBreakBefore === false || !!framePrPayload(st.para.framePr))
       .map((st) => [docxStyleId(st.name), styleFlowXml(st, styles)])));
-  const linked = applyCarriedLevelsDocx(applyOutlineNumberingDocx(applyListStylesDocx(styled, num.styleLinks()), outlineIndex), num);
+  const linked = applyListRestartsDocx(applyCarriedLevelsDocx(applyOutlineNumberingDocx(applyListStylesDocx(styled, num.styleLinks()), outlineIndex), num), num);
   const formulas = applyPictureBulletsDocx(applyFormulasDocx(applyTextBoxesDocx(linked, docTextBoxes), docFormulas));
   const packed = applyRawPartsDocx(applyKeptPicturesDocx(applyChartsDocx(docPictureMarks ? applyPictureMarksDocx(formulas) : formulas, docCharts), docKept), docRawParts);
   const cited = applyBibliographyDocx(applyContentControlsDocx(applyPlaceholdersDocx(applyRubyDocx(packed, docRubies), docPlaceholders), docControls), docSources, docCitationStyle(docJson), docCiteBrackets(docJson));

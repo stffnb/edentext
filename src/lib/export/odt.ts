@@ -63,7 +63,7 @@ import { numberLocale, parseCellNumber, toWriterFormula, type CellRef, type Numb
 import { presetOdfGeometry } from '../utils/shapePresets';
 import { CHAPTER_DISPLAYS, type ChapterDisplay } from '../utils/chapterField';
 import { SHAPES, asStrokeDash, dashBorder, ODF_DASH, asFillGradient, asOpacity, foldAngle, type FillGradient, asShapeShadow, type ShapeShadow, type StrokeDash, arrowHeadCm, boxHeads, isShapeKind, isLineKind, holdsNoText, odfEnhancedGeometry, odfEnhancedPath, asShapePreset, asTextArea, type PathHeads, type ShapeKind, type DrawingMlPreset, type TextArea } from '../utils/shapes';
-import { levelTabsCm } from '../utils/docxLevel';
+import { levelCentred, levelTabsCm } from '../utils/docxLevel';
 import { normalizeLeader, parseTabStops } from '../editor/extensions/tabStops';
 import { normalizeDropCap } from '../editor/extensions/dropCap';
 import { charStyleProps, listMarkerFormat, styleLevelMarker, type MarkerFormat } from '../editor/extensions/listMarker';
@@ -4121,15 +4121,15 @@ function applyBulletListChars(odtBytes: Uint8Array, chars: (string[] | null)[]):
 // Per-level indent (cm) and label alignment of each top-level list, from the first list
 // at that level. odf-kit uses label-alignment mode (which ignores the paragraph margin),
 // so both go onto the L# list-style's own level definitions.
-type ListLevelProps = { indent: number; right: boolean; hanging: number | null; suffix: 'space' | 'nothing' | null; tab?: number };
+type ListLevelProps = { indent: number; align: 'end' | 'center' | null; hanging: number | null; suffix: 'space' | 'nothing' | null; tab?: number };
 
 function levelPropsOf(list: TiptapNode, style: ListStyle | null, depth: number): ListLevelProps {
   const eff = effectiveListLevel(list.attrs ?? {}, list.type === 'orderedList', style, depth);
-  return { indent: eff.indent, right: eff.markerAlign === 'right', hanging: eff.hanging, suffix: eff.markerSuffix, tab: eff.markerSuffix ? undefined : levelTabsCm(eff.docx)[0] };
+  return { indent: eff.indent, align: eff.markerAlign === 'right' ? 'end' : levelCentred(eff.docx) ? 'center' : null, hanging: eff.hanging, suffix: eff.markerSuffix, tab: eff.markerSuffix ? undefined : levelTabsCm(eff.docx)[0] };
 }
 
-const plainLevel = (l?: ListLevelProps): boolean => !l?.indent && !l?.right && l?.hanging == null && !l?.suffix && l?.tab == null;
-const levelKey = (l?: ListLevelProps): string => (plainLevel(l) ? '' : `${l!.indent || 0},${l!.right},${l!.hanging},${l!.suffix},${l!.tab ?? ''}`);
+const plainLevel = (l?: ListLevelProps): boolean => !l?.indent && !l?.align && l?.hanging == null && !l?.suffix && l?.tab == null;
+const levelKey = (l?: ListLevelProps): string => (plainLevel(l) ? '' : `${l!.indent || 0},${l!.align},${l!.hanging},${l!.suffix},${l!.tab ?? ''}`);
 
 // Calls `visit` for a list and every one nested in it, depth-first.
 function eachNestedList(list: TiptapNode, depth: number, visit: (list: TiptapNode, depth: number) => void): void {
@@ -4171,8 +4171,8 @@ function rewriteListLevels(body: string, levels: ListLevelProps[]): string {
            .replace(/(text:list-tab-stop-position)="([\d.]+)cm"/g, bump(cm))
       : lvl;
     const own = levels[n - 1];
-    let out = own?.right
-      ? shifted.replace('<style:list-level-properties ', '<style:list-level-properties fo:text-align="end" ')
+    let out = own?.align
+      ? shifted.replace('<style:list-level-properties ', `<style:list-level-properties fo:text-align="${own.align}" `)
       : shifted;
     const hang = own?.hanging ?? (moved ? 0.635 : null);
     if (hang != null) out = out.replace(/fo:text-indent="[^"]*"/, `fo:text-indent="${-hang}cm"`);
@@ -4514,7 +4514,7 @@ function buildNamedListStyleXml(style: ListStyle): string {
   for (let level = 1; level <= MAX_LIST_LEVELS; level++) {
     const def = style.levels[level - 1];
     const margin = `${listStyleMarginCm(style, level).toFixed(3)}cm`;
-    const right = def?.markerAlign === 'right' ? ' fo:text-align="end"' : '';
+    const right = def?.markerAlign === 'right' ? ' fo:text-align="end"' : levelCentred(def?.docx) ? ' fo:text-align="center"' : '';
     const follow = def?.markerSuffix ?? 'listtab';
     const tab = follow === 'listtab' ? ` text:list-tab-stop-position="${levelTabsCm(def?.docx)[0]?.toFixed(3).concat('cm') ?? margin}"` : '';
     const indent = `${(-(def?.hanging ?? 0.635)).toFixed(3)}cm`;
