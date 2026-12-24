@@ -61,6 +61,7 @@ import type { RecordLock } from '../storage/trackChanges.svelte';
 import type { EditRestriction, RestrictionMode } from '../storage/editRestriction.svelte';
 import type { SpacingAtPageStart, SpacingModel } from '../storage/spacingModel';
 import { pageDimsCm, type PageFormat } from '../storage/pageFormat';
+import { withLevelTab } from '../utils/docxLevel';
 import { isWordAttrs } from '../storage/docxProtection';
 import { codeForTag, LANG_ATTRS, NO_LANGUAGE, type DocumentLanguage } from '../storage/documentLanguage';
 import { hfIsEmpty, wrapBlankZones, type HfDistances, type HfDoc, type HfFrame, type HfFrames, type HfSet, type HfZoneKey } from '../storage/headerFooter';
@@ -3131,7 +3132,8 @@ function listStyleFromOdf(name: string, el: Element, builtin?: boolean, resolver
     if (extra) level.indentCm = extra;
     prevMargin = margin;
     if (listLevelRightAligned(def)) level.markerAlign = 'right';
-    Object.assign(level, listLevelLabel(def, d));
+    const { tab, ...label } = listLevelLabel(def, d);
+    Object.assign(level, label, tab ? { docx: tab } : {});
     const marker = resolver && listLevelMarker(def, resolver).markerFormat;
     if (marker) level.marker = marker;
     if (fixed != null) {
@@ -5061,7 +5063,7 @@ function convertList(el: Element, ctx: Ctx, inheritedStyleName: string | null, d
       if (pic) attrs.bulletImage = pic;
       if (indent != null) attrs.indent = indent;
       if (listLevelRightAligned(levelDef)) attrs.markerAlign = 'right';
-      Object.assign(attrs, listLevelLabel(levelDef, depth), listLevelMarker(levelDef, ctx.resolver));
+      Object.assign(attrs, listLevelAttrs(levelDef, depth), listLevelMarker(levelDef, ctx.resolver));
     }
     return cuts.map((at, i) => {
       const own = placed(attrs, places[at]);
@@ -5106,7 +5108,7 @@ function convertList(el: Element, ctx: Ctx, inheritedStyleName: string | null, d
     Object.assign(attrs, chain, chainFormat ? { chainFormat } : {});
     if (indent != null) attrs.indent = indent;
     if (listLevelRightAligned(levelDef)) attrs.markerAlign = 'right';
-    Object.assign(attrs, listLevelLabel(levelDef, depth), listLevelMarker(levelDef, ctx.resolver));
+    Object.assign(attrs, listLevelAttrs(levelDef, depth), listLevelMarker(levelDef, ctx.resolver));
     if (fixed) attrs.numPrefix = fixed;
     else if (fixed == null && renderedKey) Object.assign(attrs, numAffixAttrs(renderedKey, levelDef!.getAttributeNS(NS.style, 'num-prefix'), levelDef!.getAttributeNS(NS.style, 'num-suffix') ?? ''));
   }
@@ -5153,17 +5155,28 @@ function listLevelRightAligned(levelDef: Element | null): boolean {
 // The label's hang (the negated fo:text-indent) and what follows it, where they differ
 // from the flat 0.635cm and tab the editor draws. odf-kit writes depth × 0.635cm, which
 // is the same default.
-function listLevelLabel(levelDef: Element | null, depth: number): { hanging?: number; markerSuffix?: 'space' | 'nothing' } {
+function listLevelLabel(levelDef: Element | null, depth: number): { hanging?: number; markerSuffix?: 'space' | 'nothing'; tab?: string } {
   const la = levelDef?.getElementsByTagNameNS(NS.style, 'list-level-label-alignment')[0];
   if (!la) return {};
-  const out: { hanging?: number; markerSuffix?: 'space' | 'nothing' } = {};
+  const out: ReturnType<typeof listLevelLabel> = {};
   const ti = lengthToCm(la.getAttributeNS(NS.fo, 'text-indent'));
   // Exact: a hang a quarter millimetre off the default is the file's own, and LibreOffice draws it.
   const hang = ti == null ? null : -ti;
   if (hang != null && ![LIST_HANGING_CM, depth * LIST_HANGING_CM].some((d) => Math.abs(hang - d) < 0.001)) out.hanging = Math.round(hang * 100) / 100;
   const follow = la.getAttributeNS(NS.text, 'label-followed-by');
   if (follow === 'space' || follow === 'nothing') out.markerSuffix = follow;
+  else {
+    // The label's stop where it is not the indent, held the way a DOCX level's is.
+    const tab = lengthToCm(la.getAttributeNS(NS.text, 'list-tab-stop-position'));
+    const margin = lengthToCm(la.getAttributeNS(NS.fo, 'margin-left')) ?? 0;
+    if (tab != null && Math.abs(tab - margin) > 0.01) out.tab = withLevelTab(null, tab);
+  }
   return out;
+}
+
+function listLevelAttrs(levelDef: Element | null, depth: number): Record<string, unknown> {
+  const { tab, ...label } = listLevelLabel(levelDef, depth);
+  return tab ? { ...label, docxLevel: tab } : label;
 }
 
 // Level's fo:margin-left (cm) from its <style:list-level-label-alignment> (the

@@ -62,6 +62,7 @@ import { numberLocale, parseCellNumber, toWriterFormula, type CellRef, type Numb
 import { presetOdfGeometry } from '../utils/shapePresets';
 import { CHAPTER_DISPLAYS, type ChapterDisplay } from '../utils/chapterField';
 import { SHAPES, asStrokeDash, dashBorder, ODF_DASH, asFillGradient, asOpacity, foldAngle, type FillGradient, asShapeShadow, type ShapeShadow, type StrokeDash, arrowHeadCm, boxHeads, isShapeKind, isLineKind, holdsNoText, odfEnhancedGeometry, odfEnhancedPath, asShapePreset, asTextArea, type PathHeads, type ShapeKind, type DrawingMlPreset, type TextArea } from '../utils/shapes';
+import { levelTabsCm } from '../utils/docxLevel';
 import { normalizeLeader, parseTabStops } from '../editor/extensions/tabStops';
 import { normalizeDropCap } from '../editor/extensions/dropCap';
 import { charStyleProps, listMarkerFormat, styleLevelMarker, type MarkerFormat } from '../editor/extensions/listMarker';
@@ -4116,15 +4117,15 @@ function applyBulletListChars(odtBytes: Uint8Array, chars: (string[] | null)[]):
 // Per-level indent (cm) and label alignment of each top-level list, from the first list
 // at that level. odf-kit uses label-alignment mode (which ignores the paragraph margin),
 // so both go onto the L# list-style's own level definitions.
-type ListLevelProps = { indent: number; right: boolean; hanging: number | null; suffix: 'space' | 'nothing' | null };
+type ListLevelProps = { indent: number; right: boolean; hanging: number | null; suffix: 'space' | 'nothing' | null; tab?: number };
 
 function levelPropsOf(list: TiptapNode, style: ListStyle | null, depth: number): ListLevelProps {
   const eff = effectiveListLevel(list.attrs ?? {}, list.type === 'orderedList', style, depth);
-  return { indent: eff.indent, right: eff.markerAlign === 'right', hanging: eff.hanging, suffix: eff.markerSuffix };
+  return { indent: eff.indent, right: eff.markerAlign === 'right', hanging: eff.hanging, suffix: eff.markerSuffix, tab: eff.markerSuffix ? undefined : levelTabsCm(eff.docx)[0] };
 }
 
-const plainLevel = (l?: ListLevelProps): boolean => !l?.indent && !l?.right && l?.hanging == null && !l?.suffix;
-const levelKey = (l?: ListLevelProps): string => (plainLevel(l) ? '' : `${l!.indent || 0},${l!.right},${l!.hanging},${l!.suffix}`);
+const plainLevel = (l?: ListLevelProps): boolean => !l?.indent && !l?.right && l?.hanging == null && !l?.suffix && l?.tab == null;
+const levelKey = (l?: ListLevelProps): string => (plainLevel(l) ? '' : `${l!.indent || 0},${l!.right},${l!.hanging},${l!.suffix},${l!.tab ?? ''}`);
 
 // Calls `visit` for a list and every one nested in it, depth-first.
 function eachNestedList(list: TiptapNode, depth: number, visit: (list: TiptapNode, depth: number) => void): void {
@@ -4172,6 +4173,7 @@ function rewriteListLevels(body: string, levels: ListLevelProps[]): string {
     const hang = own?.hanging ?? (moved ? 0.635 : null);
     if (hang != null) out = out.replace(/fo:text-indent="[^"]*"/, `fo:text-indent="${-hang}cm"`);
     if (own?.suffix) out = out.replace(/text:label-followed-by="[^"]*"/, `text:label-followed-by="${own.suffix}"`);
+    if (own?.tab != null) out = out.replace(/text:list-tab-stop-position="[^"]*"/, `text:list-tab-stop-position="${own.tab}cm"`);
     return out;
   });
 }
@@ -4510,7 +4512,7 @@ function buildNamedListStyleXml(style: ListStyle): string {
     const margin = `${listStyleMarginCm(style, level).toFixed(3)}cm`;
     const right = def?.markerAlign === 'right' ? ' fo:text-align="end"' : '';
     const follow = def?.markerSuffix ?? 'listtab';
-    const tab = follow === 'listtab' ? ` text:list-tab-stop-position="${margin}"` : '';
+    const tab = follow === 'listtab' ? ` text:list-tab-stop-position="${levelTabsCm(def?.docx)[0]?.toFixed(3).concat('cm') ?? margin}"` : '';
     const indent = `${(-(def?.hanging ?? 0.635)).toFixed(3)}cm`;
     const labelAlign = `<style:list-level-properties text:list-level-position-and-space-mode="label-alignment"${right}><style:list-level-label-alignment text:label-followed-by="${follow}"${tab} fo:text-indent="${indent}" fo:margin-left="${margin}"/></style:list-level-properties>`;
     if (def?.kind === 'bullet') {

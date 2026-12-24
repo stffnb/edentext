@@ -584,12 +584,13 @@ describe('a picture bullet', () => {
   });
 });
 
-// A number format the editor counts as 1, 2, 3, w:lvlRestart and Word 6's label spacing ride
+// A number format the editor counts as 1, 2, 3, w:lvlRestart, Word 6's label spacing and tab stops ride
 // along, whether the level is a list's own, a named style's, a text box's or the headings'.
 describe('what a DOCX numbering level says and no list shows', () => {
   const custom = '<mc:AlternateContent><mc:Choice Requires="w14"><w:numFmt w:val="custom" w:format="001, 002, 003, ..."/></mc:Choice><mc:Fallback><w:numFmt w:val="decimal"/></mc:Fallback></mc:AlternateContent>';
   const legacy = '<w:legacy w:legacy="1" w:legacySpace="120" w:legacyIndent="360"/>';
-  const lvl = (l: number, fmt: string, more = '', pStyle = '') => `<w:lvl w:ilvl="${l}"><w:start w:val="1"/>${fmt}${more}${pStyle}<w:lvlText w:val="%${l + 1}."/>${l ? legacy : ''}<w:lvlJc w:val="left"/></w:lvl>`;
+  const tabs = '<w:tabs><w:tab w:val="num" w:pos="600"/></w:tabs>';
+  const lvl = (l: number, fmt: string, more = '', pStyle = '') => `<w:lvl w:ilvl="${l}"><w:start w:val="1"/>${fmt}${more}${pStyle}<w:lvlText w:val="%${l + 1}."/>${l ? legacy : ''}<w:lvlJc w:val="left"/>${l ? `<w:pPr>${tabs}<w:ind w:left="1440" w:hanging="1200"/></w:pPr>` : ''}</w:lvl>`;
   const levels = (heading = false) => lvl(0, custom, '', heading ? '<w:pStyle w:val="Heading1"/>' : '')
     + lvl(1, '<w:numFmt w:val="decimalZero"/>', '<w:lvlRestart w:val="0"/>', heading ? '<w:pStyle w:val="Heading2"/>' : '');
   const nums = (inner: string) => `<w:abstractNum w:abstractNumId="1"><w:multiLevelType w:val="multilevel"/>${inner}</w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="1"/></w:num>`;
@@ -621,6 +622,7 @@ describe('what a DOCX numbering level says and no list shows', () => {
       expect(first).not.toMatch(/lvlRestart|legacy/);
       expect(second).toContain('<w:lvlRestart w:val="0"/>');
       expect(second).toContain(legacy);
+      expect(second).toContain(tabs);
       expect(second).toContain('<w:numFmt w:val="decimalZero"/>');
       r = importDocx(zipSync(files));
     }

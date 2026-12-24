@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
-import { readFormat, unwrapNumFmt } from '../utils/docxLevel';
+import { levelTabsCm, readFormat, unwrapNumFmt, withLevelTab } from '../utils/docxLevel';
 import { UNFORMATTED_MARKS, blockFormat, type RevMark } from '../editor/extensions/trackChanges';
 import { strFromU8 } from 'fflate';
 import { headerRowAttr } from '../utils/headerRows';
@@ -2030,6 +2030,7 @@ function outlineFromDocx(ctx: Ctx): OutlineNumbering | null {
     // The label's own run, and where Word hangs it: the level's indent is the stop its
     // tab runs to, the first line the place the label itself starts.
     const labelText = def.run ? runTextProps(def.run) : null;
+    const carried = def.carried && withLevelTab(def.carried, null); // the stop is tabCm
     const indentCm = def.leftTwip != null ? round2(twipToCm(def.leftTwip)) : 0;
     const firstCm = def.hangingTwip != null ? round2(-twipToCm(def.hangingTwip)) : 0;
     out.push({
@@ -2039,11 +2040,11 @@ function outlineFromDocx(ctx: Ctx): OutlineNumbering | null {
       ...(fixed != null ? { displayLevels: 0 } : chainLook(chainOfFormat(text, true), level, out)),
       start: ctx.styles.startOverride(np!.numId, np!.ilvl) ?? def.start ?? 1,
       ...(def.legal ? { legal: true } : {}),
-      ...(def.carried ? { docx: def.carried } : {}),
+      ...(carried ? { docx: carried } : {}),
       ...(sign ? bulletLabel(sign, labelText) : labelText && Object.keys(labelText).length ? { labelText } : {}),
       ...(indentCm ? { indentCm } : {}),
       ...(firstCm ? { firstIndentCm: firstCm } : {}),
-      ...(def.suffix === 'space' || def.suffix === 'nothing' ? {} : { tabCm: indentCm }),
+      ...(def.suffix === 'space' || def.suffix === 'nothing' ? {} : { tabCm: levelTabsCm(def.carried)[0] ?? indentCm }),
     });
   }
   // Trailing unnumbered levels carry nothing — a definition ends at its last number.
