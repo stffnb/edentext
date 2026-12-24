@@ -522,7 +522,7 @@ const SCHEMA: Record<string, Entry> = {
 
 // Ribbon commands: the document features the schema covers point there; the rest says why not.
 const RIBBON: Record<string, Entry> = {
-  newDocument: UI, newFromTemplate: UI, open: UI, browserDocuments: UI, versionHistory: UI, save: UI, saveAs: UI,
+  newDocument: UI, newFromTemplate: UI, open: UI, browserDocuments: UI, versionHistory: UI, save: UI, saveAs: UI, saveMyTemplate: UI,
   export: UI, pdfOptions: UI, exportText: UI, exportMarkdown: UI, exportHtml: UI, exportRtf: UI, exportEpub: UI, print: UI, printPreview: UI, about: UI,
   protect: na('a password is the user\'s to choose; the assistant never sees or sets it'),
   collab: na('sharing a document is the user\'s decision, and its link carries the key'),
