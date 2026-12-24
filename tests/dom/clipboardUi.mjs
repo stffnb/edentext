@@ -62,7 +62,7 @@ export async function clipboardUi(page, check, MOD, shot) {
   await page.keyboard.press(`${MOD}+z`);
   await quiet();
   check(await doc() === before, 'clipboard pane: the single paste before stays its own step');
-  await pane.locator('button.del').first().click();
+  await pane.locator('[data-clip="delete"]').first().click();
   check(await items.count() === 1, 'clipboard pane: deletes an item');
   await pane.locator('[data-clip="clearAll"]').click();
   check(await items.count() === 0 && await pane.locator('.empty').count() === 1, 'clipboard pane: clears all');
