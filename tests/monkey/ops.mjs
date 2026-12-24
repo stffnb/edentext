@@ -36,6 +36,8 @@ export const NEW_KEYS = [`${OUTLINE}+Shift+ArrowUp`, `${OUTLINE}+Shift+ArrowDown
   'F6 Escape', 'F7 Escape', `${process.platform === 'darwin' ? `${MOD}+Alt` : MOD}+g Escape`, `${MOD}+Equal`, `${MOD}+0`];
 export const STYLES = ['Standard', 'Heading 1', 'Heading 2', 'Heading 3', 'Title', 'Quotations'];
 export const WRAPS = ['inline', 'left', 'right', 'topBottom', 'through'];
+// MONKEY_STORES raises the weight of sorting, AutoText and the clipboard's history.
+const STORES = +(process.env.MONKEY_STORES ?? 1);
 // Each entry: a weight and a draw of the op — a key, typed text, or an editor command.
 export const OPS_TABLE = [
   [20, (r) => ({ type: pick(r, WORDS) + (r() < 0.3 ? pick(r, WORDS) : '') })],
@@ -114,11 +116,11 @@ export const OPS_TABLE = [
   ])],
   // Sorting blocks, a list or a table's rows: mostly somewhere it changes the order, else
   // from any text block on, whatever stands there.
-  [4, (r) => ({ fn: 'sort', args: [r(), r(), r() < 0.3 ? null : int(r, 1, 8), { descending: r() < 0.5, type: pick(r, ['auto', 'text', 'number']), header: r() < 0.2 }, r() < 0.25] })],
+  [4 * STORES, (r) => ({ fn: 'sort', args: [r(), r(), r() < 0.3 ? null : int(r, 1, 8), { descending: r() < 0.5, type: pick(r, ['auto', 'text', 'number']), header: r() < 0.2 }, r() < 0.25] })],
   // The reader's own stores: a selection kept as AutoText and put in elsewhere, copies pasted
   // from the clipboard's history, one or all of them.
-  [4, (r) => (r() < 0.4 ? { fn: 'autoTextSave', args: [r(), r()] } : { fn: 'autoTextInsert', args: [r(), r()] })],
-  [4, (r) => { const x = r(); return x < 0.4 ? { fn: 'clipCopy', args: [r(), r()] } : x < 0.75 ? { fn: 'clipPaste', args: [r(), r()] } : { fn: 'clipPasteAll', args: [r()] }; }],
+  [4 * STORES, (r) => (r() < 0.4 ? { fn: 'autoTextSave', args: [r(), r()] } : { fn: 'autoTextInsert', args: [r(), r()] })],
+  [4 * STORES, (r) => { const x = r(); return x < 0.4 ? { fn: 'clipCopy', args: [r(), r()] } : x < 0.75 ? { fn: 'clipPaste', args: [r(), r()] } : { fn: 'clipPasteAll', args: [r()] }; }],
 ];
 // How often each of those ran and how often it did something, as `name: did/ran`.
 const STORE_OPS = ['sort', 'autoTextSave', 'autoTextInsert', 'clipCopy', 'clipPaste', 'clipPasteAll'];
