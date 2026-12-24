@@ -5885,7 +5885,10 @@ function resolveTextEffects(xml: string, mint: (styleXml: string) => void, prefi
     + `|<office:annotation(?=[\\s>])(?:(?!</office:annotation>)[\\s\\S])*</office:annotation>`
     + `|<office:annotation-end\\b[^>]*/>`
     // A field element (reference, caption number, date…) holding only its text; spans and links nest their own.
-    + `|<text:(?<fld>(?!span\\b|a\\b)[a-z-]+)\\b[^>]*>[^<]*</text:\\k<fld>>`;
+    + `|<text:(?<fld>(?!span\\b|a\\b)[a-z-]+)\\b[^>]*>[^<]*</text:\\k<fld>>`
+    // Ruby, a content control and a legacy form field (a range for a text one) hold elements of their own.
+    + `|<field:fieldmark-(?:separator|end)\\b[^>]*/>`
+    + `|<(?<ctl>text:ruby|loext:content-control|field:fieldmark(?:-start)?)(?=[\\s>])(?:(?!</\\k<ctl>>)[^${TEF}])*</\\k<ctl>>`;
   // The props never hold a tag, so a stray sentinel cannot pair across elements.
   out = out.replace(
     new RegExp(`${TEF}([^${TEF}<]+)${TEF}((?:[^<${TEF}]|${inline})*)(?:${TEF}${TEF})?`, 'g'),

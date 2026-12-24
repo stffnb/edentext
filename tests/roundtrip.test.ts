@@ -334,6 +334,41 @@ describe('Leg 1b: text effects ODF has no place for', () => {
   });
 });
 
+describe('Fields and other atoms keep the look of their run', () => {
+  const cc = (attrs: N): N => ({ type: 'contentControl', attrs });
+  const atoms: [string, N][] = [
+    ['check box', cc({ kind: 'checkbox', checked: true })],
+    ['list', cc({ kind: 'dropdown', items: [{ display: 'Red', value: 'r' }], text: 'Red' })],
+    ['date control', cc({ kind: 'date', date: '2026-08-16', dateFormat: 'dd.MM.yyyy', dateLang: 'de-DE', text: '16.08.2026' })],
+    ['legacy box', cc({ kind: 'checkbox', checked: true, legacy: true, tag: 'F1' })],
+    ['legacy text', cc({ kind: 'text', text: 'Value', legacy: true, tag: 'F2' })],
+    ['ruby', { type: 'ruby', attrs: { base: '漢字', text: 'かんじ' } }],
+    ['citation', { type: 'bibliographyEntry', attrs: { identifier: 'src1', type: 'book', fields: { author: 'K' }, text: '' } }],
+    ['date', { type: 'dateTimeField', attrs: { kind: 'date', format: 'iso', fixed: false, value: '2026-08-16T10:30:00' } }],
+  ];
+  const looks: N[][] = [
+    [{ type: 'textStyle', attrs: { shadow: true, outline: true } }],
+    [{ type: 'bold' }, { type: 'textStyle', attrs: { color: '#C00000', caps: 'smallCaps' } }],
+  ];
+  it.each(atoms)('%s', async (_name, atom) => {
+    for (const marks of looks) for (const place of ['body', 'cell', 'header']) {
+      const para = P(null, T('Before '), { ...atom, marks }, T(' after'));
+      const body = place === 'cell' ? TABLE(null, ROW(CELL(null, para))) : place === 'body' ? para : P(null, T('Body'));
+      const hf = { ...EMPTY_HF_SET, ...(place === 'header' ? { header: { type: 'doc', content: [para] } } : {}) } as N;
+      const doc = { type: 'doc', content: [body] } as N;
+      for (const back of [importOdt(await buildOdt(doc, margins, 'portrait', hf)), importDocx(await buildDocx(doc, margins, 'portrait', hf))]) {
+        const kids: N[] = [];
+        const visit = (n: N) => { if (n.type === 'paragraph') kids.push(...(n.content ?? [])); else (n.content ?? []).forEach(visit); };
+        visit(place === 'header' ? back.hfSections![0].header : back.content);
+        const got = kids.find((n) => n.type === atom.type)?.marks ?? [];
+        for (const m of marks) expect(got.find((g: N) => g.type === m.type)?.attrs ?? {}, place).toMatchObject(m.attrs ?? {});
+        expect(got.map((m: N) => m.type)).toEqual(expect.arrayContaining(marks.map((m) => m.type)));
+        expect(kids.at(-1).marks, place).toBeUndefined();
+      }
+    }
+  });
+});
+
 describe('Leg 1a: page format', () => {
   it('round-trips a non-A4 format (legal)', async () => {
     const doc: N = { type: 'doc', content: [P(null, T('Legal page.'))] };

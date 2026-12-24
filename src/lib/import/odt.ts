@@ -4304,16 +4304,21 @@ function convertInline(root: Element, ctx: Ctx, baseProps: PropMap, defaults: Bl
     out.push(node);
   };
 
-  // A field the editor has no model for, kept whole (foreignFieldOf) and drawn in the run's look.
-  const pushForeign = (e: Element, props: PropMap, linkHref?: string, hidden = false): boolean => {
-    const field = foreignFieldOf(e, ctx, hidden);
-    if (!field) return false;
+  // A field or ruby in the look of the run around it.
+  const pushStyled = (node: Node, props: PropMap, linkHref?: string) => {
     const marks = marksFor(props, ctx.resolver, defaults);
     if (linkHref) marks.push({ type: 'link', attrs: { href: linkHref } });
     const format = ctx.openFormats.values().next().value;
     if (format) marks.push({ type: 'formatChange', attrs: format });
-    if (marks.length) field.marks = marks;
-    out.push(field);
+    if (marks.length) node.marks = marks;
+    out.push(node);
+  };
+
+  // A field the editor has no model for, kept whole (foreignFieldOf).
+  const pushForeign = (e: Element, props: PropMap, linkHref?: string, hidden = false): boolean => {
+    const field = foreignFieldOf(e, ctx, hidden);
+    if (!field) return false;
+    pushStyled(field, props, linkHref);
     return true;
   };
 
@@ -4405,9 +4410,10 @@ function convertInline(root: Element, ctx: Ctx, baseProps: PropMap, defaults: Bl
           }
           case 'ruby': {
             // Both halves are elements of their own; the editor keeps them as one atom.
-            const base = e.getElementsByTagNameNS(NS.text, 'ruby-base')[0]?.textContent ?? '';
+            const baseEl = e.getElementsByTagNameNS(NS.text, 'ruby-base')[0];
+            const base = baseEl?.textContent ?? '';
             const reading = e.getElementsByTagNameNS(NS.text, 'ruby-text')[0]?.textContent ?? '';
-            if (base.trim()) out.push({ type: 'ruby', attrs: { base: base.trim(), text: reading.trim() } });
+            if (base.trim()) pushStyled({ type: 'ruby', attrs: { base: base.trim(), text: reading.trim() } }, childSpanProps(baseEl, props, ctx), linkHref);
             continue;
           }
           case 'note': {
@@ -4614,7 +4620,7 @@ function convertInline(root: Element, ctx: Ctx, baseProps: PropMap, defaults: Bl
                 pushText(lead.replace(/\s+/g, ' '), props, linkHref);
                 entry.attrs!.text = String(entry.attrs!.text).slice(lead.length);
               }
-              if (entry) { out.push(entry); continue; }
+              if (entry) { pushStyled(entry, props, linkHref); continue; }
             }
             // Other text fields (title, …) store their evaluated value as element text:
             // a field kept whole shows it, anything else keeps what the document showed.
@@ -4630,7 +4636,7 @@ function convertInline(root: Element, ctx: Ctx, baseProps: PropMap, defaults: Bl
         const control = e.getAttributeNS(NS.loext, 'tag') === 'edentext-placeholder' ? null : odfControl(e);
         if (control) {
           const node: Node = { type: 'contentControl', attrs: { kind: control.kind, ...ownControlAttrs(control) } };
-          const marks = marksFor(controlProps(e, props, ctx), ctx.resolver, defaults);
+          const marks = marksFor(childSpanProps(e, props, ctx), ctx.resolver, defaults);
           if (marks.length) node.marks = marks;
           out.push(node);
         } else if (e.getAttributeNS(NS.loext, 'tag') === 'edentext-placeholder') {
@@ -5986,9 +5992,9 @@ function fieldmarkControl(e: Element): Record<string, unknown> | null {
   return { ...attrs, kind: 'text', placeholder: param('Content') };
 }
 
-// A control's run props: LibreOffice puts the span inside the control, so its first
-// span's style layers over the props around it.
-function controlProps(e: Element, props: PropMap, ctx: Ctx): PropMap {
+// The run props of a control or a ruby base: LibreOffice puts the span inside it, so its
+// first span's style layers over the props around it.
+function childSpanProps(e: Element, props: PropMap, ctx: Ctx): PropMap {
   const span = Array.from(e.children).find((c) => c.namespaceURI === NS.text && c.localName === 'span');
   const style = span?.getAttributeNS(NS.text, 'style-name');
   return style ? layerTextProps(props, ctx.resolver.spanTextProps(style)) : props;
