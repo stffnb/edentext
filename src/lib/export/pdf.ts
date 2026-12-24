@@ -294,7 +294,6 @@ function materializeListMarkers(root: HTMLElement): void {
     if (labelless(li)) return [];
     const picture = !!li.parentElement?.hasAttribute('data-bullet-image');
     const glyph = picture ? '' : listMarkerGlyph(li, root);
-    if (!glyph && !picture) return [];
     const target = li.querySelector<HTMLElement>(':scope > :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10)') ?? li;
     const before = getComputedStyle(target, '::before');
     // The right-aligned label of a centred line: its box has no width (editor.css).

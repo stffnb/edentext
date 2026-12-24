@@ -92,6 +92,15 @@ async function listLabels(page, check) {
   const off = gaps.map((gap, i) => { const k = i % 9, own = k < 4 ? 0 : k < 6 ? 5 : 6; return Math.abs(gap - gaps[i - k + own]); });
   check(gaps.every((g) => g !== null && g > 0) && off.every((d) => d <= 2),
     `list label: centred and far-aligned items keep it before their text, as a start-aligned one has it (${JSON.stringify(gaps)})`);
+  // Behind a space or nothing the text follows at once, left of the indent too.
+  const para = { type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'text' }] }] };
+  const lists = [{}, { markerSuffix: 'space' }, { markerSuffix: 'nothing' }, { listStyleType: 'none', markerSuffix: 'nothing' }, { markerAlign: 'right', markerSuffix: 'space' }];
+  await page.evaluate((doc) => document.querySelector('.tiptap').editor.commands.setContent(doc),
+    { type: 'doc', content: lists.flatMap((attrs) => [{ type: 'orderedList', attrs, content: [para] }, { type: 'paragraph' }]) });
+  await settle(page, true);
+  const left = await rows.evaluateAll((ps) => ps.map((p) => { const r = document.createRange(); r.selectNodeContents(p); return r.getBoundingClientRect().left; }));
+  const [tab, ...rest] = left.map((x) => Math.round(left[0] - x));
+  check(tab === 0 && rest.every((d, i) => Math.abs(d - [8, 12, 24, 24][i]) <= 1), `text right behind a label without a tab (${rest})`);
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {

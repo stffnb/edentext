@@ -1495,6 +1495,12 @@ function docxPictureBullets(ctx: Ctx): Map<string, PictureBullet> {
   return out;
 }
 
+// What follows a level's label but a tab; an empty bullet takes nothing at all (probed in
+// LibreOffice, where an unnumbered level keeps its tab).
+const levelSuffix = (def: { numFmt?: string; lvlText?: string; suffix?: string; picBulletId?: string | null }): 'space' | 'nothing' | null =>
+  def.numFmt === 'bullet' && def.lvlText === '' && def.picBulletId == null ? 'nothing'
+    : def.suffix === 'space' || def.suffix === 'nothing' ? def.suffix : null;
+
 // `aboveTwip`: where the text of the list it opens in stands.
 function makeListNode(ctx: Ctx, numId: number, ilvl: number, own: ItemIndent = EMPTY_ITEM_INDENT, aboveTwip: number | null = null): Node {
   const def = ctx.styles.level(numId, ilvl);
@@ -1574,7 +1580,8 @@ function makeListNode(ctx: Ctx, numId: number, ilvl: number, own: ItemIndent = E
   if (marker) attrs.markerFormat = marker;
   const hang = own.hang ?? def.hangingTwip;
   if (hang != null && hang !== LIST_HANGING_TWIP) attrs.hanging = round2(twipToCm(hang));
-  if (def.suffix === 'space' || def.suffix === 'nothing') attrs.markerSuffix = def.suffix;
+  const follow = levelSuffix(def);
+  if (follow) attrs.markerSuffix = follow;
   if (def.carried) attrs.docxLevel = def.carried;
   const node: Node = { type: bullet ? 'bulletList' : 'orderedList', content: [] };
   if (Object.keys(attrs).length) node.attrs = attrs;
@@ -2187,7 +2194,8 @@ function listStyleFromDocx(name: string, ctx: Ctx, numId: number, builtin?: bool
     prevLeftCm = leftCm;
     if (def.rightAligned) level.markerAlign = 'right';
     if (def.hangingTwip != null && def.hangingTwip !== LIST_HANGING_TWIP) level.hanging = round2(twipToCm(def.hangingTwip));
-    if (def.suffix === 'space' || def.suffix === 'nothing') level.markerSuffix = def.suffix;
+    const follow = levelSuffix(def);
+    if (follow) level.markerSuffix = follow;
     if (def.carried) level.docx = def.carried;
     if (bullet) {
       const ch = bulletCharFromDocx(def.lvlText, def.bulletFont);
