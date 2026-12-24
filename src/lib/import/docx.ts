@@ -9,7 +9,7 @@ import en from '../i18n/locales/en';
 import { readDocxSect } from '../storage/docxSection';
 import { DOCX_CARRIED_ATTRS, DOCX_CARRIED_SETTINGS, DOCX_COMPAT_MODELLED, WORD_COMPAT_URI, carriedFontsXml, carriedSettingsXml, compatModeEntry, orderedCompat } from '../storage/docxCompat';
 import { DocxStyles, fixedLabel, parseRunProps, mergeRunProps, runFill, readNumPr, readSpacing, readTabStops, applyTabs, toggle as onOff, wordFmtChar, wVal, W, R, WP, A, B, WPS, WPG, MC, VML, O, W10, PKG_REL, IMPORT_NS, type RunProps, type ParaSpacing } from './docxStyles';
-import { cellBorderSide, cellMarginsCm, cellOwnMargins, cellVAlign, condAreasFor, condFill, docxBorderAttr, docxBorderLine, docxLookFlags, footAreas, hexColor, shadingFill, vMergeRows, type CellSide, type CondArea, type GridBox } from './docxTableAreas';
+import { cellBorderSide, cellMarginsCm, cellOwnMargins, marginAreas, styleRowFlag, cellVAlign, condAreasFor, condFill, docxBorderAttr, docxBorderLine, docxLookFlags, footAreas, hexColor, shadingFill, vMergeRows, type CellSide, type CondArea, type GridBox } from './docxTableAreas';
 import { ASIAN_SCRIPT_RE, COMPLEX_SCRIPT_RE, dominantScript } from '../utils/script';
 import { AUTO_COLOR } from '../utils/color';
 import { W14 } from '../utils/w14Effects';
@@ -85,7 +85,7 @@ import { cellPaddingAttr, DEFAULT_CELL_PADDING, type CellPadding } from '../edit
 import { fromWriterFormula } from '../utils/tableFormula';
 import { dropHeight, keepAlign, keepPageX, type AlignWord } from '../utils/frameAlign';
 import { ANCHOR_FLAGS, DrawingCollector, keyDrawings, withGrowingBody, type DrawingPart } from '../utils/docxDrawing';
-import { cellRawKeys, keyTableRaw, movedFrameRaw, readTableRaw, rowRawKeys, tableRawKeys, type TableRawEl } from '../utils/docxTableRaw';
+import { BY_STYLE, cellRawKeys, keyTableRaw, movedFrameRaw, readTableRaw, rowRawKeys, tableRawKeys, type TableRawEl } from '../utils/docxTableRaw';
 import { cellFormatFromCode, type CellFormat } from '../utils/cellFormat';
 import { foldSeqChapters, seqCategoryFromName, seqOwnName } from '../editor/extensions/caption';
 import { foldChapterNames, styleRefDisplay } from '../utils/chapterField';
@@ -5992,6 +5992,12 @@ function buildTable(tbl: Element, ctx: Ctx): Node | null {
     if (useWeights) attrs.colwidth = useWeights.slice(col, col + span);
     return { type: 'tableCell', attrs, content: [{ type: 'paragraph' }] };
   };
+  // A row's w:cantSplit or w:tblHeader: its own, else its table style's.
+  const rowFlag = (tr: Element, row: number, name: string): boolean => {
+    const own = fc(fc(tr, 'trPr'), name);
+    return own ? onOff(own) : styleRowFlag(name, conds.size ? condAreasFor(conds, flags, band, { row, rowEnd: row + 1, col: 0, colEnd: gridCols }, trs.length, gridCols) : [],
+      ctx.styles.tableRowProp(styleId, name));
+  };
   const tableShaded = !!fc(fc(tbl, 'tblPr'), 'shd') || trs.some((tr) => fc(fc(tr, 'tblPrEx'), 'shd'));
   for (let ri = 0; ri < trs.length; ri++) {
     const tr = trs[ri];
@@ -6025,7 +6031,7 @@ function buildTable(tbl: Element, ctx: Ctx): Node | null {
       const bg = ownShd ? shadingFill(ownShd) : condFill(areas, styleFill);
       // A bold region renders bold by default (CSS): only an explicitly normal run gets
       // fontWeight:normal. The header shade does too, but there every run not bold does.
-      const ownSides = cellOwnMargins(fc(tcPr, 'tcMar'), areas, styleTcMar);
+      const ownSides = cellOwnMargins(fc(tcPr, 'tcMar'), marginAreas(areas, box, areasAt), styleTcMar);
       const spanTwip = useWeights?.slice(col, col + colspan).reduce((a, b) => a + b, 0);
       const outerCellCm = ctx.cellWidthCm;
       const outerShade = ctx.shadeBold;
@@ -6111,11 +6117,12 @@ function buildTable(tbl: Element, ctx: Ctx): Node | null {
     const h = intAttr(trHeight, W, 'val');
     if (h && h > 0) row.attrs = { rowHeight: Math.round(twipToPx(h) * 100) / 100 };
     if (h && h > 0 && trHeight?.getAttributeNS(W, 'hRule') === 'exact') row.attrs = { ...row.attrs, fixedHeight: true };
-    const cs = fc(fc(tr, 'trPr'), 'cantSplit');
-    if (cs && onOff(cs)) row.attrs = { ...row.attrs, cantSplit: true };
+    const whole = rowFlag(tr, ri, 'cantSplit'), inherits = ['cantSplit', 'tblHeader'].filter((n) => !fc(fc(tr, 'trPr'), n) && (n === 'cantSplit' ? whole : rowFlag(tr, ri, n)));
+    if (whole) row.attrs = { ...row.attrs, cantSplit: true };
     const revMark = revMarkIn(fc(tr, 'trPr'), [['ins', 'insertion'], ['del', 'deletion']], ctx.moveNames);
     if (revMark) row.attrs = { ...row.attrs, revMark };
     const raw = [...readTableRaw('row', tr), ...readTableRaw('row', fc(tr, 'trPr'))];
+    if (inherits.length) raw.unshift({ n: BY_STYLE, a: { val: inherits.join(' ') } });
     if (raw.length) row.attrs = { ...row.attrs, docxRaw: raw };
     if (sdtRef(tr)) row.attrs = { ...row.attrs, docxSdt: sdtRef(tr) };
     rows.push(row);
@@ -6137,11 +6144,7 @@ function buildTable(tbl: Element, ctx: Ctx): Node | null {
   // w:tblHeader: Word repeats the leading run of rows carrying it at the top of every page
   // the table continues on; a flag on a later row does nothing.
   let headerRows = 0;
-  for (const tr of fcAll(tbl, 'tr')) {
-    const hdr = fc(fc(tr, 'trPr'), 'tblHeader');
-    if (!hdr || !onOff(hdr)) break;
-    headerRows++;
-  }
+  while (headerRows < trs.length && rowFlag(trs[headerRows], headerRows, 'tblHeader')) headerRows++;
   if (headerRows) attrs.repeatHeader = headerRowAttr(headerRows);
   // Every paragraph kept with the next keeps the table with the block after it, as
   // LibreOffice reads it (probed: such a table moves whole with its caption).
@@ -6167,6 +6170,7 @@ function buildTable(tbl: Element, ctx: Ctx): Node | null {
     : e.n === 'tblInd' || (e.n === 'jc' && placed) ? placed
     : e.n === 'jc' ? /^(left|start)$/.test(e.a!.val) && !!ctx.styles.tableJc(styleId)
     : (e.n === 'tblpPr' && ctx.framedTable !== tbl) || keptOfTable(e)));
+  if (attrs.align && !placed && !fc(fc(tbl, 'tblPr'), 'jc')) raw.unshift({ n: BY_STYLE, a: { val: 'jc' } });
   if (raw.length) attrs.docxRaw = keyTableRaw(raw, tableRawKeys({ type: 'table', attrs, content: rows }));
   return Object.keys(attrs).length ? { type: 'table', attrs, content: rows } : { type: 'table', content: rows };
 }
@@ -6227,7 +6231,7 @@ function tableMargins(tbl: Element, weights: number[] | null, ctx: Ctx, leftPadC
   const spec = float?.getAttributeNS(W, 'tblpXSpec');
   const at = spec || float?.getAttributeNS(W, 'horzAnchor') === 'page' ? 0 : intAttr(float, W, 'tblpX');
   const indent = float ? twipToCm(at ?? 0) : twipToCm(dxa(tblInd) ?? 0) - (ctx.compatMode < 15 && tblInd ? leftPadCm : 0);
-  const jcEl = fc(tblPr, 'jc');
+  const jcEl = fc(tblPr, 'jc') ?? ctx.styles.tableJc(fc(tblPr, 'tblStyle') && wVal(fc(tblPr, 'tblStyle')!));
   const jc = float ? (spec === 'outside' ? 'right' : spec || null) : jcEl ? wVal(jcEl) : null;
   const declared = dxa(fc(tblPr, 'tblW'));
   const pct = tblWidthFraction(fc(tblPr, 'tblW'));

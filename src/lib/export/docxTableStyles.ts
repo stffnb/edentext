@@ -5,13 +5,14 @@
 // style does not. A table whose cells would not read back the same keeps all it states.
 
 import {
-  cellBorderSide, cellMarginsCm, cellOwnMargins, cellVAlign, condAreasFor, condFill, docxBorderAttr, docxLookFlags, fc, footAreas, shadingFill, sideEl,
+  cellBorderSide, cellMarginsCm, cellOwnMargins, cellVAlign, condAreasFor, condFill, docxBorderAttr, docxLookFlags, fc, footAreas, marginAreas, shadingFill, sideEl, styleRowFlag,
   type CellSide, type CondArea, type GridBox,
 } from '../import/docxTableAreas';
 import { applyTabs, DocxStyles, mergeRunProps, parseRunProps, readSpacing, W, wVal, type ParaSpacing, type RunProps } from '../import/docxStyles';
 import { formatTabStops } from '../editor/extensions/tabStops';
 import { isThemeEntry } from '../utils/docxTheme';
 import { carriedTableStyle, statedProps, type CarriedTableStyle } from '../utils/docxTableStyles';
+import { BY_STYLE } from '../utils/docxTableRaw';
 import { ASIAN_SCRIPT_RE, COMPLEX_SCRIPT_RE } from '../utils/script';
 
 /** What a table's w:tblStyle says until this step runs: this, and the id its style had. */
@@ -31,6 +32,9 @@ export function carriedStyleIds(entries: readonly string[], own: Record<string, 
 
 const esc = (v: string) => v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
 const plainText = (v: string) => v.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
+
+// The importer's note of what a table or row took from its style, gone when this step is done.
+const INHERITED = new RegExp(`<w:${BY_STYLE} w:val="([^"]*)"/>`, 'g');
 
 // ---- the definitions ------------------------------------------------------------
 
@@ -422,7 +426,7 @@ class Linker {
     }
   }
 
-  private cell(part: Part, tcPr: Tag | undefined, styleId: string, tableEls: Element[], table: GridBox, areas: CondArea[], foot: CondArea[], box: GridBox, margins: number[], covered: boolean, edits: Edit[]): void {
+  private cell(part: Part, tcPr: Tag | undefined, styleId: string, tableEls: Element[], table: GridBox, areas: CondArea[], foot: CondArea[], pad: CondArea[], box: GridBox, margins: number[], covered: boolean, edits: Edit[]): void {
     const props = propsOf(textOf(part, tcPr));
     const own = (name: string) => props.find((p) => p.name === `w:${name}`)?.xml ?? '';
     const linked = (el: Element | null, from: Element | null) => !themeAttrs(attrXml(el)) || themeAttrs(attrXml(el)) === themeAttrs(attrXml(from));
@@ -450,7 +454,7 @@ class Linker {
     else if (cellVAlign(vAlign, [], null) !== stands) { if (!vAlign) place(props, 'vAlign', '<w:vAlign w:val="top"/>', TCPR_ORDER); }
     else if (vAlign && stands) props.splice(props.findIndex((p) => p.name === 'w:vAlign'), 1);
     const ownMar = this.el(part, own('tcMar')), styleMar = this.styles.tableCellProp(styleId, 'tcMar');
-    const givesMar = cellOwnMargins(null, areas, styleMar);
+    const givesMar = cellOwnMargins(null, pad, styleMar);
     if (!covered && givesMar.some((v) => v != null)) {
       const target = cellMarginsCm([ownMar]).map((v, i) => v ?? margins[i]), at = props.findIndex((p) => p.name === 'w:tcMar');
       if (target.some((v, i) => Math.abs(v - (givesMar[i] ?? margins[i])) > 0.005)) {
@@ -475,6 +479,7 @@ class Linker {
           part.edits.push(...edits);
         } catch (e) {
           if (!(e instanceof Unequal)) throw e;
+          if (/w:val="left"/.test(textOf(part, kid(tblPr!, 'w:jc')))) part.edits.push({ start: kid(tblPr!, 'w:jc')!.start, end: kid(tblPr!, 'w:jc')!.end, text: '' });
           for (const name of ['w:tblStyle', 'w:tblLook']) for (const k of tblPr!.kids.filter((x) => x.name === name)) part.edits.push({ start: k.start, end: k.end, text: '' });
         }
       }
@@ -503,7 +508,7 @@ class Linker {
     const cols = kid(t, 'w:tblGrid')?.kids.filter((k) => k.name === 'w:gridCol').length || Math.max(1, ...rows.map((r) => r.end + r.after));
     const direct = cellMarginsCm([fc(el, 'tblCellMar')]), given = cellMarginsCm([styles.tableCellMar(styleId)]);
     const margins = direct.map((v, i) => v ?? given[i] ?? 0);
-    const above = new Map<number, { box: GridBox; areas: CondArea[]; foot: CondArea[] }>();
+    const above = new Map<number, { box: GridBox; areas: CondArea[]; foot: CondArea[]; pad: CondArea[] }>();
     rows.forEach((r, row) => {
       for (const c of r.cells) {
         let at = c.merge === 'continue' ? above.get(c.col) : undefined;
@@ -513,20 +518,49 @@ class Linker {
           const box: GridBox = { row, col: c.col, rowEnd, colEnd: c.colEnd };
           const areasAt = (b: GridBox) => (conds.size ? condAreasFor(conds, flags, band, b, rows.length, cols) : []);
           const areas = areasAt(box);
-          at = { box, areas, foot: footAreas(areas, box, areasAt) };
+          at = { box, areas, foot: footAreas(areas, box, areasAt), pad: marginAreas(areas, box, areasAt) };
         }
         above.set(c.col, at);
-        this.cell(part, c.tcPr, styleId, tableEls, { row: 0, col: r.lead, rowEnd: rows.length, colEnd: r.end }, at.areas, at.foot, at.box, margins, c.merge === 'continue', edits);
+        this.cell(part, c.tcPr, styleId, tableEls, { row: 0, col: r.lead, rowEnd: rows.length, colEnd: r.end }, at.areas, at.foot, at.pad, at.box, margins, c.merge === 'continue', edits);
         if (c.merge !== 'continue') this.text(part, c.tc.kids.filter((k) => k.name !== 'w:tcPr'), this.view(styleId, at.areas), edits);
       }
     });
+    const rowAreas = trs.map((_, row) => (conds.size ? condAreasFor(conds, flags, band, { row, rowEnd: row + 1, col: 0, colEnd: cols }, trs.length, cols) : []));
+    this.rowFlags(part, trs, rowAreas, styleId, edits);
     this.tableProps(part, tblPr, el, styleId, edits);
+  }
+
+  // w:cantSplit and w:tblHeader where a row and its style differ. Past the rows that repeat
+  // a style's w:tblHeader does nothing.
+  private rowFlags(part: Part, trs: Tag[], areas: CondArea[][], styleId: string, edits: Edit[]): void {
+    let heads = true;
+    trs.forEach((tr, i) => {
+      const trPr = kid(tr, 'w:trPr'), old = textOf(part, trPr), props = (old ? propsOf(old) : []).filter((p) => p.name !== `w:${BY_STYLE}`);
+      const inherited = new RegExp(INHERITED.source).exec(old)?.[1] ?? '';
+      for (const name of ['cantSplit', 'tblHeader']) {
+        const at = props.findIndex((p) => p.name === `w:${name}`);
+        const gives = styleRowFlag(name, areas[i], this.styles.tableRowProp(styleId, name));
+        if (at >= 0 && gives && inherited.includes(name)) props.splice(at, 1);
+        else if (at < 0 && gives && (name === 'cantSplit' || heads)) props.unshift({ name: `w:${name}`, xml: `<w:${name} w:val="0"/>` });
+        if (name === 'tblHeader') heads &&= at >= 0;
+      }
+      const now = wrap('w:trPr', props), start = trPr?.start ?? kid(tr, 'w:tblPrEx')?.end ?? tr.open;
+      if (now !== old) edits.push({ start, end: trPr?.end ?? start, text: now });
+    });
   }
 
   private tableProps(part: Part, tblPr: Tag, el: Element, styleId: string, edits: Edit[]): void {
     for (const k of tblPr.kids) {
       if (k.name === 'w:tblStyle') edits.push({ start: k.start, end: k.end, text: textOf(part, k).replace(/w:val="[^"]*"/, () => `w:val="${esc(styleId)}"`) });
       if (k.name === 'w:tblBorders') edits.push({ start: k.start, end: k.end, text: '' });
+    }
+    const side = (jc: Element | null) => { const v = jc && wVal(jc); return !v || v === 'start' ? 'left' : v === 'end' ? 'right' : v; };
+    const jc = kid(tblPr, 'w:jc'), byStyle = this.styles.tableJc(styleId);
+    if (jc && side(fc(el, 'jc')) === side(byStyle) && (!byStyle || kid(tblPr, `w:${BY_STYLE}`))) {
+      edits.push({ start: jc.start, end: jc.end, text: '' });
+      // An indent counts for nothing beside such an alignment.
+      const ind = kid(tblPr, 'w:tblInd');
+      if (ind && side(byStyle) !== 'left') edits.push({ start: ind.start, end: ind.end, text: '' });
     }
     const own = fc(el, 'tblCellMar'), given = this.styles.tableCellMar(styleId), names = ['top', 'right', 'bottom', 'left'];
     const cm = cellMarginsCm([own]);
@@ -573,7 +607,7 @@ export function linkTableStyles(files: Record<string, Uint8Array>, entries: read
     linker.tables(part, tags);
     let out = '', at = 0;
     for (const e of part.edits.sort((a, b) => a.start - b.start || a.end - b.end)) { out += xml.slice(at, e.start) + e.text; at = e.end; }
-    files[path] = bytes(out + xml.slice(at));
+    files[path] = bytes((out + xml.slice(at)).replace(INHERITED, ''));
   }
   return true;
 }

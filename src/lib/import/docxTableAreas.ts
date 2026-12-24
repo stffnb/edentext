@@ -163,10 +163,10 @@ export function condFill(areas: CondArea[], fill?: string): string | undefined {
   return fill;
 }
 
-/** Where a cell's text stands by its w:vAlign: its own, else the last area's that has one,
- *  else its table style's. The editor's name, undefined for the top. */
+/** Where a cell's text stands by its w:vAlign: its own, else its table style's, which Word
+ *  puts before its areas', else the last area's. The editor's name, undefined for the top. */
 export function cellVAlign(own: Element | null, areas: CondArea[], style: Element | null): 'middle' | 'bottom' | undefined {
-  const el = [own, ...areas.map((a) => fc(fc(a.el, 'tcPr'), 'vAlign')).reverse(), style].find(Boolean);
+  const el = [own, style, ...areas.map((a) => fc(fc(a.el, 'tcPr'), 'vAlign')).reverse()].find(Boolean);
   const v = el ? wVal(el) : null;
   return v === 'center' ? 'middle' : v === 'bottom' ? 'bottom' : undefined;
 }
@@ -220,6 +220,22 @@ export function cellMarginsCm(els: (Element | null)[]): (number | null)[] {
     }
     return null;
   });
+}
+
+/** The areas a cell takes its margins from: Word gives a first column's to its whole rows. */
+export function marginAreas(areas: CondArea[], cell: GridBox, at: (cell: GridBox) => CondArea[]): CondArea[] {
+  const is = (a: CondArea, re: RegExp) => re.test(a.el.getAttributeNS(W, 'type') ?? '');
+  const first = cell.col > 0 && at({ ...cell, col: 0, colEnd: 1 }).find((a) => is(a, /^firstCol$/));
+  if (!first) return areas;
+  const over = areas.findIndex((a) => is(a, /Row$|Cell$/));
+  return over < 0 ? [...areas, first] : [...areas.slice(0, over), first, ...areas.slice(over)];
+}
+
+/** Whether a table style gives a row an on/off property (w:cantSplit, w:tblHeader): its last
+ *  area over whole rows that says so, else the style itself. */
+export function styleRowFlag(name: string, areas: CondArea[], style: Element | null): boolean {
+  const el = [...areas.filter((a) => /Row$|Horz$/.test(a.el.getAttributeNS(W, 'type') ?? '')).map((a) => fc(fc(a.el, 'trPr'), name)).reverse(), style].find(Boolean);
+  return !!el && !/^(?:0|false|off)$/.test(wVal(el) ?? '');
 }
 
 /** The margins a cell has over its table's (even those the table states itself), by side:

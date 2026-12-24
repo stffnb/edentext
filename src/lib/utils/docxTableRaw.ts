@@ -26,10 +26,15 @@ const JC: Spec = { a: { val: /^(left|start|center|right|end)$/ }, need: ['val'] 
 const THEMED = { [THEME_NOTE]: { a: { val: THEME_NOTE_VALUE }, need: ['val'] } };
 const sides = (names: string, spec: Spec) => ({ c: Object.fromEntries(names.split(' ').map((n) => [n, spec])) });
 
+/** Not an element: which of the node's own properties only its table style stated, so that the
+ *  save leaves them to it (export/docxTableStyles.ts) and keeps what the file said itself. */
+export const BY_STYLE = 'byStyle';
+const INHERITED: Spec = { a: { val: /^(jc|cantSplit|tblHeader|cantSplit tblHeader)$/ }, need: ['val'] };
 const BAND: Spec = { a: { val: /^\d{1,3}$/ }, need: ['val'] };
 // Every list in the schema's order.
 const SPECS: Record<TableRawPlace, Record<string, Spec>> = {
   table: {
+    [BY_STYLE]: INHERITED,
     ...THEMED,
     tblpPr: { a: { horzAnchor: /^(text|margin|page)$/, vertAnchor: /^(text|margin|page)$/, tblpXSpec: /^(left|center|right|inside|outside)$/, tblpX: NUMBER,
       tblpYSpec: /^(inline|top|center|bottom|inside|outside)$/, tblpY: NUMBER,
@@ -46,6 +51,7 @@ const SPECS: Record<TableRawPlace, Record<string, Spec>> = {
     shd: SHADING,
   },
   row: {
+    [BY_STYLE]: INHERITED,
     tblPrEx: { c: {
       ...THEMED,
       tblW: { a: { w: MEASURE, type: /^(dxa|pct)$/ }, need: ['w'] }, jc: JC, tblCellSpacing: WIDTH, tblInd: WIDTH,

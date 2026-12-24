@@ -196,6 +196,28 @@ export function applyTabs(base: TabStop[], tabs: Element): TabStop[] {
   return out.sort((a, b) => a.pos - b.pos);
 }
 
+const ALIAS: Record<string, string> = { start: 'left', end: 'right' };
+// A table style's area over its base's: lists merge by entry, what inherits by attribute by
+// attribute, anything else the derived one replaces.
+function mergeArea(base: Element, over: Element): Element {
+  const key = (el: Element) => (el.localName === 'tab' ? `tab ${el.getAttributeNS(W, 'pos')}` : ALIAS[el.localName] ?? el.localName);
+  const out = base.cloneNode(true) as Element;
+  for (const el of Array.from(over.children)) {
+    const was = Array.from(out.children).find((c) => c.namespaceURI === el.namespaceURI && key(c) === key(el));
+    if (!was) { out.appendChild(el.cloneNode(true)); continue; }
+    if (/^(?:[a-z]+Pr|tcBorders|tcMar|pBdr|tabs)$/.test(el.localName)) { was.replaceWith(mergeArea(was, el)); continue; }
+    const next = el.cloneNode(true) as Element;
+    if (/^(?:spacing|ind|rFonts)$/.test(el.localName) && !next.hasAttributeNS(W, 'val')) {
+      // left and start, ascii and asciiTheme, hanging and firstLine say the same thing.
+      const same = (n: string) => (ALIAS[n] ?? n).replace(/Theme$|theme$/, '').replace('hanging', 'firstLine');
+      const own = new Set(Array.from(next.attributes).map((a) => same(a.localName)));
+      for (const a of Array.from(was.attributes)) if (!own.has(same(a.localName))) next.setAttributeNS(a.namespaceURI, a.name, a.value);
+    }
+    was.replaceWith(next);
+  }
+  return out;
+}
+
 // A toggle property (w:b, w:i, …): present with no/true val = on; val false/0/off = off.
 export function toggle(el: Element): boolean {
   const v = wVal(el);
@@ -441,6 +463,7 @@ export class DocxStyles {
   private ownParaShd = new Map<string, Element>(); // style's own w:pPr/w:shd (colored field)
   private ownCond = new Map<string, Map<string, Element>>(); // table styleId → w:type → w:tblStylePr
   private ownTcPr = new Map<string, Element>(); // table style's own w:tcPr (whole table)
+  private ownTrPr = new Map<string, Element>(); // … and w:trPr
   private ownBandSize = new Map<string, { row: number; col: number }>(); // w:tblStyle*BandSize
   private defaultsWidow: boolean | null = null; // docDefaults w:pPrDefault/w:widowControl
   private numToAbstract = new Map<string, string>();
@@ -577,6 +600,8 @@ export class DocxStyles {
       if (tblBorders) this.ownTblBorders.set(id, tblBorders);
       const tcPr = firstChild(style, 'tcPr');
       if (tcPr) this.ownTcPr.set(id, tcPr);
+      const trPr = firstChild(style, 'trPr');
+      if (trPr) this.ownTrPr.set(id, trPr);
       const conds = Array.from(style.children).filter((c) => c.namespaceURI === W && c.localName === 'tblStylePr');
       if (conds.length) {
         const m = new Map<string, Element>();
@@ -1033,14 +1058,22 @@ export class DocxStyles {
     return (tcPr ? firstChild(tcPr, name) : null) ?? this.tableCellProp(this.basedOn.get(styleId) ?? null, name, seen);
   }
 
+  // The nearest property of a table style's own w:trPr along the chain.
+  tableRowProp(styleId: string | null | undefined, name: string, seen = new Set<string>()): Element | null {
+    if (!styleId || seen.has(styleId)) return null;
+    seen.add(styleId);
+    const trPr = this.ownTrPr.get(styleId);
+    return (trPr ? firstChild(trPr, name) : null) ?? this.tableRowProp(this.basedOn.get(styleId) ?? null, name, seen);
+  }
+
   // The table style's conditional areas (w:tblStylePr) along the w:basedOn chain: Word's
-  // "first row", "banded row 1", … each carrying the w:tcPr and w:rPr it paints. Leaf wins
-  // per area, so a derived style replaces the whole area rather than merging into it.
+  // "first row", "banded row 1", … each carrying the w:tcPr and w:rPr it paints. A derived
+  // style's area lies over its base's, property by property.
   tableConditional(styleId: string | null | undefined, seen = new Set<string>()): Map<string, Element> {
     if (!styleId || seen.has(styleId)) return new Map();
     seen.add(styleId);
     const base = this.tableConditional(this.basedOn.get(styleId) ?? null, seen);
-    for (const [type, el] of this.ownCond.get(styleId) ?? []) base.set(type, el);
+    for (const [type, el] of this.ownCond.get(styleId) ?? []) base.set(type, base.has(type) ? mergeArea(base.get(type)!, el) : el);
     return base;
   }
 

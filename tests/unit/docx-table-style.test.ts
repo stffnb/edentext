@@ -108,15 +108,16 @@ describe('the table style of an opened DOCX table', () => {
       .replace('4F81BD" w:themeFill="accent1"/>', (m) => m + mar('tcMar', 'top', 200) + at('center'));
     // The first cell states the top, the third the bottom itself.
     let n = 0;
-    const own = table(4, 3, 2400).replace(/<\/w:tcPr>/g, (m) => (++n === 1 ? at('top') : n === 3 ? mar('tcMar', 'left', 600) + at('bottom') : '') + m);
+    const own = table(4, 3, 2400).replace(/<\/w:tcPr>/g, (m) => (++n === 1 ? at('top') : n === 3 ? mar('tcMar', 'left', 600) + at('center') : '') + m);
     // Those come before what the second table states itself.
     const file = docxOf(`${own}<w:p/>${table(2, 2, 2400).replace('<w:tblLook', `${mar('tblCellMar', 'left', 0)}<w:tblLook`)}<w:p/><w:sectPr/>`, { styles });
     const read = (e: Editor) => { const out: unknown[] = []; e.state.doc.descendants((c) => { if (c.type.name === 'tableCell') out.push([c.attrs.verticalAlign ?? 'top', c.attrs.cellPadding?.join() ?? '']); }); return out; };
     let first: unknown[] = [], after: unknown[] = [], again: unknown[] = [];
     const saved = await openAndSave(file, 'docx', (e) => { first = read(e); });
-    expect(first).toEqual([['top', '0.35,0.19,0,0.53'], ['middle', '0.35,0.19,0,0.53'], ['bottom', '0.35,0.19,0,1.06'], ...Array(9).fill(['bottom', '0,0.19,0,0.53']),
-      ...Array(2).fill(['middle', '0.35,0.19,0,0.53']), ...Array(2).fill(['bottom', '0,0.19,0,0.53'])]);
-    expect(part(saved.files).match(/<w:vAlign[^>]*>/g)).toEqual([at('top'), at('bottom')]);
+    // The style's own vertical alignment comes before its area's.
+    expect(first).toEqual([['top', '0.35,0.19,0,0.53'], ['bottom', '0.35,0.19,0,0.53'], ['middle', '0.35,0.19,0,1.06'], ...Array(9).fill(['bottom', '0,0.19,0,0.53']),
+      ...Array(2).fill(['bottom', '0.35,0.19,0,0.53']), ...Array(2).fill(['bottom', '0,0.19,0,0.53'])]);
+    expect(part(saved.files).match(/<w:vAlign[^>]*>/g)).toEqual([at('top'), at('center')]);
     expect([count(part(saved.files), 'tcMar'), count(part(saved.files), 'tblCellMar')]).toEqual([1, 1]);
     const edited = await openAndSave(saved.bytes, 'docx', (e) => {
       expect(read(e)).toEqual(first);
@@ -143,12 +144,60 @@ describe('the table style of an opened DOCX table', () => {
     await openAndSave(saved.bytes, 'docx', (e) => { expect(read(e)).toEqual(first); });
   });
 
-  it('keeps a table at the left whose style centres it, until it is moved', async () => {
+  it('places a table by its style, until it says or is told otherwise', async () => {
     const styles = STYLES.replace('<w:tblStyleRowBandSize', '<w:jc w:val="center"/><w:tblStyleRowBandSize');
-    const file = (jc: string) => docxOf(`${table(2, 2, 2400).replace('<w:tblLook', `${jc}<w:tblLook`)}<w:p/><w:sectPr/>`, { styles: jc ? styles : STYLES });
-    const jcs = async (edit: (e: Editor) => void = () => {}) => (part((await openAndSave((await openAndSave(file('<w:jc w:val="left"/>'))).bytes, 'docx', edit)).files).match(/<w:jc [^>]*>/g) ?? []);
-    expect(await jcs()).toEqual(['<w:jc w:val="left"/>']);
-    expect(await jcs((e) => { caret(e, 0, 0); e.commands.updateAttributes('table', { align: 'center' }); })).toEqual(['<w:jc w:val="center"/>']);
+    const left = '<w:jc w:val="left"/>', right = '<w:jc w:val="right"/>';
+    const file = (jc: string) => docxOf(`${table(2, 2, 2400).replace('<w:tblLook', `${jc}<w:tblLook`)}<w:p/><w:sectPr/>`, { styles });
+    const read = async (bytes: Uint8Array, edit: (e: Editor) => void = () => {}) => {
+      let shows: unknown;
+      const saved = await openAndSave(bytes, 'docx', (e) => { shows = e.state.doc.firstChild!.attrs.align ?? 'left'; edit(e); }), body = part(saved.files);
+      return { bytes: saved.bytes, says: [shows, ...(body.match(/<w:(?:jc|tblInd w:type="dxa" w:w="[1-9]\d*")[^>]*>/g) ?? [])] };
+    };
+    const place = (attrs: object) => (e: Editor) => { caret(e, 0, 0); e.commands.updateAttributes('table', attrs); };
+    const styled = await read(file(''));
+    expect(styled.says).toEqual(['center']);
+    expect((await read(styled.bytes)).says).toEqual(['center']);
+    expect((await read((await read(file(left))).bytes)).says).toEqual(['left', left]);
+    expect((await read(file(left), place({ align: 'center', marginLeft: 3.7, marginRight: 3.7 }))).says).toEqual(['left', '<w:jc w:val="center"/>', expect.stringContaining('tblInd')]);
+    expect((await read(file('<w:jc w:val="center"/>'))).says[1]).toBe('<w:jc w:val="center"/>');
+    expect((await read(file(right))).says).toEqual(['right', right, expect.stringContaining('tblInd')]);
+    const moved = await read(file(''), place({ align: null, marginLeft: null, marginRight: 7.45 }));
+    expect(moved.says).toEqual(['center', left]);
+    expect((await read(moved.bytes)).says).toEqual(['left', left]);
+  });
+
+  it('repeats a header row and keeps rows whole by its style, saying only where one differs', async () => {
+    const styles = STYLES.replace('<w:tblPr/><w:tcPr><w:tcBorders>', '<w:tblPr/><w:trPr><w:tblHeader/></w:trPr><w:tcPr><w:tcBorders>')
+      .replace('</w:tblPr></w:style><w:style w:type="table" w:customStyle="1"', (m) => m.replace('</w:tblPr>', '</w:tblPr><w:trPr><w:cantSplit/></w:trPr>'));
+    let n = 0;
+    const file = (off: string) => docxOf(`${table(4, 3, 2400).replace(/<w:tr>/g, (m) => m + (++n === 1 ? off : ''))}<w:p/><w:sectPr/>`, { styles });
+    const read = async (bytes: Uint8Array, edit: (e: Editor) => void = () => {}) => {
+      let shows: unknown[] = [];
+      const saved = await openAndSave(bytes, 'docx', (e) => { const t = e.state.doc.firstChild!; shows = [t.attrs.repeatHeader ?? false, ...t.children.map((r) => r.attrs.cantSplit)]; edit(e); });
+      return { bytes: saved.bytes, shows, says: part(saved.files).match(/<w:(?:tblHeader|cantSplit)[^>]*>/g) ?? [] };
+    };
+    const both = await read(file(''));
+    expect([both.shows, both.says]).toEqual([[true, true, true, true, true], []]);
+    const edited = await read(both.bytes, (e) => { caret(e, 1, 0); e.commands.updateAttributes('table', { repeatHeader: null }); e.commands.setRowAttributes({ cantSplit: false }); });
+    expect(edited.says).toEqual(['<w:tblHeader w:val="0"/>', '<w:cantSplit w:val="0"/>']);
+    expect((await read(edited.bytes)).shows).toEqual([false, true, false, true, true]);
+    n = 0;
+    const own = await read(file('<w:trPr><w:cantSplit w:val="0"/><w:tblHeader w:val="0"/></w:trPr>'));
+    expect([own.shows, own.says.length]).toEqual([[false, false, true, true, true], 2]);
+    n = 0;
+    expect((await read(file('<w:trPr><w:cantSplit/><w:tblHeader/></w:trPr>'))).says).toEqual(['<w:cantSplit/>', '<w:tblHeader/>']);
+  });
+
+  it('lays an area over the one of the style it is based on, and gives rows their first column\'s margins', async () => {
+    const mar = (side: string, w: number) => `<w:tcMar><w:${side} w:w="${w}" w:type="dxa"/></w:tcMar>`;
+    const styles = STYLES.replace('</w:tblPr></w:style><w:style w:type="table" w:customStyle="1"', (m) => m.replace('</w:tblPr>', `</w:tblPr>${area('firstRow', '<w:i/><w:color w:val="00FF00"/>', mar('left', 600))}${area('firstCol', '', mar('left', 300))}${area('band1Horz', '<w:u w:val="single"/>', '')}`));
+    const first: unknown[] = [];
+    const saved = await openAndSave(docxOf(`${table(3, 2, 2400)}<w:p/><w:sectPr/>`, { styles }), 'docx', (e) => {
+      e.state.doc.descendants((c) => { if (c.type.name === 'tableCell') first.push([c.attrs.backgroundColor, c.attrs.cellPadding?.[3], c.firstChild!.firstChild?.marks.map((m) => m.attrs.color ?? m.type.name).sort().join()]); });
+    });
+    expect(first.slice(0, 4)).toEqual([['#4F81BD', 1.06, '#FFFFFF,bold,italic'], ['#4F81BD', 1.06, '#FFFFFF,bold,italic'], ['#DBE5F1', 0.53, '#1F497D,italic,underline'], ['#DBE5F1', 0.53, '#1F497D,underline']]);
+    const body = part(saved.files);
+    expect(['tcMar', 'shd', 'color', 'b', 'i', 'u'].map((t) => count(body, t))).toEqual([0, 0, 0, 0, 0, 0]);
   });
 
   it('is left out where a cell cannot be written to look the same, the cells saying it all', async () => {

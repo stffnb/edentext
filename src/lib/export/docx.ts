@@ -35,7 +35,7 @@ import { SHAPES, shapeAdjust, asStrokeDash, PRST_DASH, asFillGradient, asOpacity
 import { cellFormatCode, isCellFormat } from '../utils/cellFormat';
 import { rtlRunFlags } from '../utils/bidi';
 import { alignOf as alignWordOf, pageXOf, shareAbove, type AlignWord } from '../utils/frameAlign';
-import { cellRawKeys, currentTableRaw, movedFrameRaw, normalizeTableRaw, rowRawKeys, tableRawKeys, tableRawXml, type TableRawEl } from '../utils/docxTableRaw';
+import { BY_STYLE, cellRawKeys, currentTableRaw, movedFrameRaw, normalizeTableRaw, rowRawKeys, tableRawKeys, tableRawXml, type TableRawEl } from '../utils/docxTableRaw';
 import { isSymbolFont, markedPieces, symbolOf, type SymbolRef } from '../utils/symbolFonts';
 import { cjkDocFont, langSlot, tagOfOdf, type ExportLanguage } from '../storage/documentLanguage';
 import { DEFAULT_MARGINS, gutterEdge, gutterOf, type PageMargins } from '../storage/pageMargins';
@@ -5423,7 +5423,7 @@ function tableToDocx(node: TiptapNode, contentWidthCm: number, num: Numbering, f
   // In a cell or a box a floating table has no frame here: it keeps the place it was read with,
   // beside which the file's own w:tblInd and w:jc stand, not what the editor shows for the place.
   const tableRaw = currentTableRaw('table', node.attrs?.docxRaw, tableRawKeys(node, frame?.box.attrs))
-    .filter((e) => e.n !== 'tblpPr' || float || nested);
+    .filter((e) => (e.n !== 'tblpPr' || float || nested) && (e.n !== BY_STYLE || exportCarriedStyles.has(String(styleName))));
   const placed = !float && !rtl && tableRaw.some((e) => e.n === 'tblpPr');
 
   // Word mirrors a table by w:bidiVisual alone, LibreOffice also by the section and the
@@ -5473,6 +5473,8 @@ function tableToDocx(node: TiptapNode, contentWidthCm: number, num: Numbering, f
   const carriedId = styleName && exportCarriedStyles.get(styleName);
   if (carriedId) {
     const props = rootOf(rootOf(table)[0]);
+    // One narrower than the text stands where it does here; the last step drops what the style gives.
+    if (!placed && !float && (ml || mr) && !(props as any[]).some((p) => p?.rootKey === 'w:jc')) placeProperty(props, { n: 'jc', a: { val: 'left' } }, TBLPR_ORDER);
     placeProperty(props, { n: 'tblStyle', a: { val: escapeXml(TABLE_STYLE_LINK + carriedId) } }, TBLPR_ORDER);
     if (typeof node.attrs?.tableLook === 'string') placeProperty(props, { n: 'tblLook', a: lookAttrs(look) }, TBLPR_ORDER);
   }
@@ -5554,6 +5556,7 @@ function writeRowRaw(out: TableRow, row: TiptapNode, table: TiptapNode['attrs'])
     }
   }
   for (const e of currentTableRaw('row', row.attrs?.docxRaw, rowRawKeys(row, table))) {
+    if (e.n === BY_STYLE && !exportCarriedStyles.has(String(table?.tableStyle))) continue;
     if (e.n === 'tblPrEx') rootOf(out).unshift(rawElement(e));
     else placeProperty(props, e, TRPR_ORDER);
   }
