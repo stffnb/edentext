@@ -2554,6 +2554,7 @@ const nl: Messages = {
     saveDocument: 'Document opslaan',
     couldNotSave: 'Dit bestand kan niet worden opgeslagen.',
     chartsSavedAsPictures: 'Grafieken worden in deze indeling als afbeeldingen opgeslagen. Ze blijven alleen grafieken in de indeling waarin ze zijn binnengekomen.',
+    objectsSavedAsPictures: 'Sommige ingesloten objecten (bijv. spreadsheets) worden alleen als afbeelding opgeslagen, omdat deze indeling ze niet kan bevatten of omdat hun afbeelding is gewijzigd.',
     smartArtAsShapes: 'SmartArt-afbeeldingen worden in deze indeling als gewone vormen opgeslagen. Alleen in DOCX blijven ze SmartArt.',
     fileChangedElsewhere: (name: string) => `“${name}” is buiten EdenText gewijzigd sinds het voor het laatst is geopend of opgeslagen. Toch overschrijven? Anders wordt het document onder een nieuwe naam opgeslagen.`,
     scriptBlocked: 'Een deel van de app kan niet worden geladen, omdat een scriptblokker (uBlock Origin, NoScript, strikte privacymodus) het tegenhoudt. Sta deze site toe en probeer het opnieuw.',

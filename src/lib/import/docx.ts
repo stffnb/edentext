@@ -78,7 +78,7 @@ import { shownSymbol, symbolFieldText, symbolFontsToMarks, type SymbolRef } from
 import { emptyMarkRun, marksBeyond, markSizeOf, ownMarkRun } from '../utils/markRun';
 import { chartDataUrl, docxChartData } from './chart';
 import type { ChartData } from '../utils/chartData';
-import { contentTypeOf, readDocxObject, readDocxDiagram, resolvePart, smartArtSig, DOCX_DIAGRAM_URI, type EmbeddedObject } from '../utils/embeddedObject';
+import { contentTypeOf, cropKey, asEmbeddedObject, readDocxObject, readOlePart, readDocxDiagram, resolvePart, smartArtSig, DOCX_DIAGRAM_URI, type EmbeddedObject } from '../utils/embeddedObject';
 import { asTextWarp } from '../utils/textWarp';
 import { deobfuscateOdttf, type EmbeddedFont } from '../fonts/embeddedFonts';
 import { cellPaddingAttr, DEFAULT_CELL_PADDING, type CellPadding } from '../editor/extensions/tableCellPadding';
@@ -5554,9 +5554,40 @@ function vmlStylePx(style: string, key: string): number | null {
 
 // An embedded OLE object (w:object: a spreadsheet, a drawing, an old equation) comes in as
 // its preview picture — a drawing or a VML shape beside the o:OLEObject — or, without one,
-// as a placeholder of its size. The object itself is not kept, which the import reports.
+// as a placeholder of its size. The object rides its picture for the next DOCX save; the
+// import reports one it cannot keep.
 function convertObject(obj: Element, ctx: Ctx): Node | Node[] | null {
-  ctx.warnings.add(WARN.objectsAsPictures);
+  const node = objectPicture(obj, ctx);
+  if (!keepOle(obj, node, ctx)) ctx.warnings.add(WARN.objectsAsPictures);
+  return node;
+}
+
+function keepOle(obj: Element, node: Node | Node[] | null, ctx: Ctx): boolean {
+  const ole = nsChild(obj, O, 'OLEObject');
+  if (!ole || !node || Array.isArray(node) || node.type !== 'image') return false;
+  const rel = ctx.rels.get(ole.getAttributeNS(R, 'id') ?? '');
+  const linked = ole.getAttribute('Type') === 'Link';
+  if (!rel || rel.external !== linked) return false;
+  const part = linked ? null : readOlePart(ctx.files, resolvePart('word/', rel.target));
+  if (!linked && !part) return false;
+  const [w, h] = [intAttr(obj, W, 'dxaOrig'), intAttr(obj, W, 'dyaOrig')];
+  const progId = ole.getAttribute('ProgID');
+  const object = asEmbeddedObject({ format: 'docx', kind: 'ole', type: part?.type ?? '', parts: part ? [part] : [], ole: {
+    crop: cropKey(node.attrs?.crop),
+    ...(progId ? { progId } : {}),
+    ...(ole.getAttribute('DrawAspect') === 'Icon' ? { icon: true } : {}),
+    ...(w && h && w > 0 && h > 0 ? { orig: [w, h] } : {}),
+    ...(linked ? { link: { target: rel.target, always: ole.getAttribute('UpdateMode') === 'Always', codes: nsChild(ole, O, 'FieldCodes')?.textContent ?? '' } } : {}),
+  } });
+  if (!object) return false;
+  const shape = Array.from(obj.children).find((c) => c.namespaceURI === VML && c.localName !== 'shapetype');
+  const [alt, href] = [shape?.getAttribute('alt'), shape?.getAttribute('href')];
+  node.attrs = { ...node.attrs, ...(alt ? { alt } : {}), object };
+  if (href && !node.marks?.some((m) => m.type === 'link')) node.marks = [...(node.marks ?? []), { type: 'link', attrs: { href } }];
+  return true;
+}
+
+function objectPicture(obj: Element, ctx: Ctx): Node | Node[] | null {
   const drawing = nsChild(obj, W, 'drawing');
   const drawn = drawing ? convertDrawing(drawing, ctx) : null;
   if (drawn) return drawn;
@@ -5606,7 +5637,13 @@ function vmlLineOfShape(shape: Element, style: string): Element {
 // Anything else (v:arc, v:image, a formula-driven preset) is dropped with a warning.
 function convertPict(pict: Element, ctx: Ctx): Node | Node[] | null {
   // Older files picture an embedded object in a w:pict of its own.
-  if (nsChild(pict, O, 'OLEObject')) ctx.warnings.add(WARN.objectsAsPictures);
+  if (pict.localName === 'pict' && nsChild(pict, O, 'OLEObject')) {
+    const bare = pict.cloneNode(true) as Element;
+    nsChild(bare, O, 'OLEObject')!.remove();
+    const node = convertPict(bare, ctx);
+    if (!keepOle(pict, node, ctx)) ctx.warnings.add(WARN.objectsAsPictures);
+    return node;
+  }
   // Several drawings in one w:pict are each read as if alone.
   const parts = Array.from(pict.children).filter((c) => c.namespaceURI === VML && c.localName !== 'shapetype');
   if (parts.length > 1) return parts.flatMap((part) => {

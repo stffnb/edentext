@@ -2546,6 +2546,7 @@ const fr: Messages = {
     saveDocument: 'Enregistrer le document',
     couldNotSave: 'Impossible d’enregistrer ce fichier.',
     chartsSavedAsPictures: 'Dans ce format, les graphiques sont enregistrés comme images. Ils ne restent des graphiques que dans leur format d’origine.',
+    objectsSavedAsPictures: 'Certains objets incorporés (p. ex. feuilles de calcul) sont enregistrés uniquement comme images, car ce format ne peut pas les contenir ou leur image a été modifiée.',
     smartArtAsShapes: 'Dans ce format, les graphiques SmartArt sont enregistrés comme de simples formes. Ils ne restent des SmartArt qu’en DOCX.',
     fileChangedElsewhere: (name: string) => `« ${name} » a été modifié en dehors d’EdenText depuis sa dernière ouverture ou son dernier enregistrement. L’écraser quand même ? Sinon, le document sera enregistré sous un nouveau nom.`,
     scriptBlocked: 'Une partie de l’application n’a pas pu être chargée : un bloqueur de scripts (uBlock Origin, NoScript ou mode de confidentialité strict) la bloque. Autorisez ce site et réessayez.',

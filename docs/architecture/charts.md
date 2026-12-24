@@ -71,6 +71,11 @@ made has only `chart`; one imported has `object`, and `chart` too where its data
 - Frame size, wrap, place, rotation and alt text are the picture's and go out as for any
   picture; resizing the picture resizes the chart.
 
+Any other embedded object (a spreadsheet, an old equation, a linked file) rides its preview
+picture in the same attribute as `kind: 'ole'`. DOCX goes back as `w:object` with a VML shape
+(`export/docxOle.ts`), ODF as `draw:object`. A crop changed by the user, and in DOCX a border,
+shadow or level, drops it (`oleObjectFor`); macros, web links and data above 16 MB never come in.
+
 ## Probed
 
 - LibreOffice 26.2 opens both built forms as charts (headless PDF of each kind checked):

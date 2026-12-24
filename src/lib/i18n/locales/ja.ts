@@ -2539,6 +2539,7 @@ const ja: Messages = {
     saveDocument: '文書を保存',
     couldNotSave: 'このファイルを保存できませんでした。',
     chartsSavedAsPictures: 'この形式ではグラフは画像として保存されます。グラフのまま残るのは元の形式で保存した場合だけです。',
+    objectsSavedAsPictures: '一部の埋め込みオブジェクト (スプレッドシートなど) は画像としてのみ保存されます。この形式では保持できないか、画像が変更されたためです。',
     smartArtAsShapes: 'この形式では SmartArt グラフィックは通常の図形として保存されます。SmartArt のまま残るのは DOCX だけです。',
     fileChangedElsewhere: (name: string) => `「${name}」は、最後に開いた、または保存した後に EdenText 以外で変更されています。それでも上書きしますか? 上書きしない場合は、新しい名前で保存されます。`,
     scriptBlocked: 'アプリの一部を読み込めませんでした。スクリプト ブロッカー (uBlock Origin、NoScript、厳格なプライバシー モードなど) がブロックしています。このサイトを許可して、もう一度お試しください。',
