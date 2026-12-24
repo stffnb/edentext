@@ -222,13 +222,6 @@ function effOrderedKey(node: TiptapNode, style: ListStyleDef | null, depth0: num
   return effectiveListLevel(node.attrs ?? {}, node.type === 'orderedList', style, depth0 + 1).listStyleType;
 }
 
-// A sub-list's own `start` (a numbering continued across a split, a restart) — only a
-// private reference can carry that; the style's shared abstract starts each level at its own.
-function subtreeHasStart(node: TiptapNode): boolean {
-  if (typeof node.attrs?.start === 'number') return true;
-  return (node.content ?? []).some(subtreeHasStart);
-}
-
 // List geometry: 0.5in left step per level, 0.25in hanging for the marker (Word defaults).
 const LIST_LEFT_STEP_CM = 1.27;
 const LIST_HANGING_CM = 0.635;
@@ -682,6 +675,7 @@ class Numbering {
       entry = { reference, configIndex: this.config.length, instances: 0, lastEnd: 0 };
       this.config.push({ reference, levels });
       this.styleRefs.set(style.name, entry);
+      this.inStyle.set(reference, style.name);
     }
     // A start of its own other than the style's counts on from the list before, else
     // restarts the style's numbering there (Restart at 1 on a style starting at 3).
@@ -689,6 +683,22 @@ class Numbering {
     if (continues && (entry.instances === 0 || start !== entry.lastEnd + 1)) return { reference: this.restartOf(entry.reference, start), instance: 0 };
     entry.lastEnd = (continues ? start : style.levels[0]?.startAt ?? 1) + items - 1;
     return { reference: entry.reference, instance: continues ? entry.instances - 1 : entry.instances++ };
+  }
+
+  // The references numbering in a named style's shared abstract, and those among them that
+  // stand for a w:num starting levels of it elsewhere (w:startOverride).
+  private inStyle = new Map<string, string>();
+  readonly styleStarts = new Map<string, { style: string; starts: [level: number, start: number][] }>();
+
+  // A numbering in `style` some levels of which start elsewhere.
+  styleStartRef(style: ListStyleDef, starts: [level: number, start: number][]): string {
+    const from = this.styleRefs.get(style.name)?.reference ?? this.refForStyle(style, null, 0).reference;
+    const reference = this.newReference();
+    this.map.get(reference)!.push(...this.map.get(from)!.map((l) => ({ ...l, start: starts.find(([at]) => at === l.level)?.[1] ?? l.start })));
+    if (this.mlRefs.has(from)) this.mlRefs.add(reference);
+    this.inStyle.set(reference, style.name);
+    this.styleStarts.set(reference, { style: style.name, starts });
+    return reference;
   }
 
   // References standing for a w:num with a start of its own over another one's abstract.
@@ -701,6 +711,7 @@ class Numbering {
     this.digitLevels.set(reference, this.digitLevels.get(from) ?? []);
     for (const [l, docx] of Object.entries(this.carried.get(from) ?? {})) this.carry(reference, Number(l), docx);
     this.restarts.set(reference, from);
+    this.inStyle.set(reference, this.inStyle.get(from)!);
     return reference;
   }
 
@@ -760,6 +771,10 @@ class Numbering {
     return shown.length > 1 && this.digitLevels.get(reference)?.some((l) => shown.includes(l)) ? { isLegalNumberingStyle: true } : {};
   }
 
+  addStyle(style: ListStyleDef): void {
+    if (!this.styleRefs.has(style.name)) this.refForStyle(style, null, 0);
+  }
+
   // The document's own list styles no list uses, which a template keeps.
   addUnusedStyles(styles: Iterable<ListStyleDef>): void {
     for (const style of styles) if (!style.builtin && !this.styleRefs.has(style.name)) this.refForStyle(style, null, 0);
@@ -785,6 +800,7 @@ class Numbering {
     // Word restarts a sub-list at its level's start: one starting elsewhere needs its own.
     const start = typeof node.attrs?.start === 'number' ? node.attrs.start : eff.startAt ?? 1;
     restarts ||= eff.kind === 'number' && start !== (l.start ?? 1);
+    if (style && this.inStyle.get(reference) === style.name) return restarts && eff.kind === 'number' ? this.styleStartRef(style, [[depth, start]]) : reference;
     let format: string, text: string;
     if (eff.kind === 'number') {
       const attr = eff.listStyleType;
@@ -2566,7 +2582,11 @@ function txbxContentXml(blocks: TiptapNode[], parts: TxbxParts): string {
   let out = '';
   for (const b of blocks) {
     if (b.type === 'paragraph' || b.type === 'heading') out += txbxParagraphXml(b, parts);
-    else if (b.type === 'bulletList' || b.type === 'orderedList') for (const part of splitOpening(b)) out += txbxListXml(part, 0, parts, parts.num.newReference(), 0, ROOT_ORDERED_CYCLE, listStyleOf(b));
+    else if (b.type === 'bulletList' || b.type === 'orderedList') for (const part of splitOpening(b)) {
+      const style = listStyleOf(b);
+      const reference = style && !listStyleOverridden(b) ? parts.num.styleStartRef(style, openStarts(part, style)) : parts.num.newReference();
+      out += txbxListXml(part, 0, parts, reference, 0, ROOT_ORDERED_CYCLE, style);
+    }
     else if (b.type === 'boxTable') out += parts.tables.get(Number(b.attrs?.index)) ?? '';
   }
   // A table may not end the box, as it may not end a cell.
@@ -3064,9 +3084,14 @@ function applyTextBoxesDocx(bytes: Uint8Array, boxes: TextBoxDocx[]): Uint8Array
     const own = num.config.map(({ reference, levels }, i) =>
       `<w:abstractNum w:abstractNumId="${base + i}"><w:multiLevelType w:val="hybridMultilevel"/>` +
       `${levels.map((l) => txbxLevelXml(l, num.carried.get(reference)?.[l.level])).join('')}</w:abstractNum>`);
-    const abstracts = own.filter((_a, i) => !num.overrides.has(num.config[i].reference)).join('');
+    // A named style's abstract stands in the package already (`addStyle`).
+    const named = num.config.map(({ reference }) => { const at = num.styleStarts.get(reference); return at && styleAbstractId(numXml, at.style); });
+    const inBody = (reference: string) => reference.startsWith('num-style-');
+    const abstracts = own.filter((_a, i) => named[i] == null && !inBody(num.config[i].reference) && !num.overrides.has(num.config[i].reference)).join('');
     const concretes = num.config.map(({ reference }, i) => {
+      if (inBody(reference)) return '';
       const from = num.config.findIndex((c) => c.reference === num.overrides.get(reference));
+      if (named[i] != null) return `<w:num w:numId="${base + i}">${styleStartXml(named[i]!, num.styleStarts.get(reference)!, own[i])}</w:num>`;
       return `<w:num w:numId="${base + i}"><w:abstractNumId w:val="${base + (from < 0 ? i : from)}"/>${from < 0 ? '' : levelOverrides(own[i], own[from])}</w:num>`;
     }).join('');
     // w:abstractNum must precede every w:num, so both go where the first w:num is.
@@ -5049,7 +5074,7 @@ function applyCarriedLevelsDocx(bytes: Uint8Array, num: Numbering): Uint8Array {
 // Post-pack pass: a list restarting its named style's numbering keeps the w:startOverride
 // the library writes, over the style's abstract in place of the copy it was packed with.
 function applyListRestartsDocx(bytes: Uint8Array, num: Numbering): Uint8Array {
-  if (!num.restarts.size && !num.overrides.size) return bytes;
+  if (!num.restarts.size && !num.overrides.size && !num.styleStarts.size) return bytes;
   const files = unzipSync(bytes);
   if (!files['word/numbering.xml']) return bytes;
   let xml = strFromU8(files['word/numbering.xml']);
@@ -5061,6 +5086,12 @@ function applyListRestartsDocx(bytes: Uint8Array, num: Numbering): Uint8Array {
     if (!copy || !own) continue;
     xml = xml.replace(copy, '').replaceAll(`<w:abstractNumId w:val="${idOf(copy)}"/>`, `<w:abstractNumId w:val="${idOf(own)}"/>`);
   }
+  for (const [reference, at0] of num.styleStarts) {
+    const copy = at(reference), own = styleAbstractId(xml, at0.style);
+    if (!copy || own == null) continue;
+    xml = xml.replace(copy, '').replace(new RegExp(`(<w:num [^>]*>)\\s*<w:abstractNumId w:val="${idOf(copy)}"/>[\\s\\S]*?</w:num>`),
+      (_m, open: string) => `${open}${styleStartXml(own, at0, copy)}</w:num>`);
+  }
   for (const [reference, from] of num.overrides) {
     const copy = at(reference), own = at(from);
     if (!copy || !own) continue;
@@ -5070,6 +5101,19 @@ function applyListRestartsDocx(bytes: Uint8Array, num: Numbering): Uint8Array {
   files['word/numbering.xml'] = strToU8(xml);
   return zipSync(files);
 }
+
+// The abstract a named list style owns in the packed numbering.
+const styleAbstractId = (xml: string, style: string): string | undefined => (xml.match(/<w:abstractNum [\s\S]*?<\/w:abstractNum>/g) ?? [])
+  .find((a) => a.includes(`<w:styleLink w:val="${docxListStyleId(style)}"/>`))?.match(/w:abstractNumId="(\d+)"/)?.[1];
+// A level opening without a label is replaced whole: LibreOffice reads no start of it else.
+const styleStartXml = (abstract: string, { starts }: { starts: [level: number, start: number][] }, copy: string): string =>
+  `<w:abstractNumId w:val="${abstract}"/>${starts.map(([level, start], i) => `<w:lvlOverride w:ilvl="${level}"><w:startOverride w:val="${start}"/>`
+    + `${i < starts.length - 1 ? new RegExp(`<w:lvl w:ilvl="${level}"[\\s\\S]*?</w:lvl>`).exec(copy)?.[0] ?? '' : ''}</w:lvlOverride>`).join('')}`;
+// Where the levels a list opens with start, down through its first items without a label.
+const openStarts = (list: TiptapNode, style: ListStyleDef, depth = 0): [level: number, start: number][] => {
+  const inner = list.content?.[0]?.content?.[0], start = list.attrs?.start;
+  return [[depth, typeof start === 'number' ? start : style.levels[depth]?.startAt ?? 1], ...(inner && isLabelless(list.content![0]) ? openStarts(inner, style, depth + 1) : [])];
+};
 
 // The levels of an abstract that differ from the shared one's, as a w:num replaces them.
 function levelOverrides(copy: string, own: string): string {
@@ -5160,8 +5204,9 @@ function listEntryToDocx(node: TiptapNode, num: Numbering, out: (Paragraph | Tab
   }
   const continued = node.type === 'orderedList' && node.attrs?.continueNumbering === true
     && last && start === last.end + 1 ? last : null;
-  const shared = continued ? null : style && !listStyleOverridden(node) && !(node.content ?? []).some(subtreeHasStart)
-    ? num.refForStyle(style, start, items) : null;
+  const shared = continued ? null : style && !listStyleOverridden(node)
+    ? isLabelless(node.content?.[0]) ? { reference: num.styleStartRef(style, openStarts(node, style)), instance: 0 }
+      : num.refForStyle(style, start, items) : null;
   const target = continued ?? shared ?? { reference: num.newReference(), instance: 0 };
   listToParagraphs(node, 0, target.reference, 0, num, out, ROOT_ORDERED_CYCLE, style, target.instance);
   if (node.type === 'orderedList') {
@@ -6569,6 +6614,14 @@ export async function buildDocx(
     marker(`${TBT}S${i}${TBT}`), tableToDocx(node, widthCm, num, undefined, true), marker(`${TBT}E${i}${TBT}`)));
   const withZones: TiptapNode = { ...docJson, content: [...(docJson.content ?? []),
     ...hfSets.flatMap((set) => HF_ZONE_KEYS.flatMap((k) => (set[k]?.content ?? []) as TiptapNode[]))] };
+  // The styles the lists of a box use, whose text is written after the package.
+  const boxStyles = (n: unknown): void => {
+    if (!n || typeof n !== 'object') return;
+    const list = n as TiptapNode, style = /List$/.test(String(list.type)) && !listStyleOverridden(list) ? listStyleOf(list) : null;
+    if (style) num.addStyle(style);
+    Object.values(n).forEach(boxStyles);
+  };
+  docTextBoxes.forEach((box) => boxStyles(box));
   num.addUnusedStyles(Object.values(styles.list ?? {}));
   const docStyles = buildStyles(styles, language);
   const doc = new Document({

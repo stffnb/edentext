@@ -1080,12 +1080,18 @@ export class DocxStyles {
     return this.startOverrides.get(`${numId}:${ilvl}`) ?? null;
   }
 
+  // Whether a level a w:num replaces only starts elsewhere than its abstract's.
+  private sameButStart(own: LevelDef, abs: string, ilvl: number): boolean {
+    const look = (def?: LevelDef) => JSON.stringify({ ...def, start: null });
+    return look(own) === look(this.abstractLevels.get(abs)?.get(ilvl));
+  }
+
   level(numId: number, ilvl: number): LevelDef {
     const { abs, via } = this.resolveNum(numId);
     if (!abs) return {};
     for (const id of via) {
       const own = this.numLevels.get(String(id))?.get(ilvl);
-      if (own) return own;
+      if (own && !(this.startOverride(id, ilvl) != null && this.sameButStart(own, abs, ilvl))) return own;
     }
     return this.abstractLevels.get(abs)?.get(ilvl) ?? {};
   }
@@ -1134,12 +1140,13 @@ export class DocxStyles {
 
   // The named numbering style a numId's abstract belongs to (its own w:styleLink, or
   // the one it defers to via w:numStyleLink); null for a private numbering, as one with
-  // levels of its own is unless the style itself names it.
+  // levels of its own, other than by their start, is unless the style itself names it.
   numberingStyleOf(numId: number): string | null {
     const abs = this.numToAbstract.get(String(numId));
     if (!abs) return null;
     const styleId = this.abstractNumStyleLink.get(abs) ?? this.abstractStyleLink.get(abs);
-    if (styleId && this.numLevels.has(String(numId)) && this.styleNum.get(styleId)?.numId !== numId) return null;
+    const apart = [...this.numLevels.get(String(numId)) ?? []].some(([l, def]) => !this.sameButStart(def, this.resolveNum(numId).abs ?? '', l));
+    if (styleId && apart && this.styleNum.get(styleId)?.numId !== numId) return null;
     return styleId ? this.numStyleNames.get(styleId) ?? styleId : null;
   }
 }
