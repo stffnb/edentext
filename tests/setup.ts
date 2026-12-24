@@ -24,3 +24,12 @@ globalThis.alert = () => {};
 // tests keep running; tests/unit/features.test.ts checks the defaults.
 import { setHostFeatures } from '../src/lib/features';
 setHostFeatures('all');
+
+// An editor a test leaves open would run its timers (spelling, references) after the
+// file's DOM is gone, which fails the run: each file ends by closing the ones still open.
+import { Editor } from '@tiptap/core';
+import { afterAll } from 'vitest';
+const mounted = new Set<Editor>();
+const { mount } = Editor.prototype;
+Editor.prototype.mount = function (el) { mounted.add(this); mount.call(this, el); };
+afterAll(() => { for (const editor of mounted) if (!editor.isDestroyed) editor.destroy(); mounted.clear(); });
