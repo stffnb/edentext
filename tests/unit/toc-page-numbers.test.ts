@@ -56,3 +56,42 @@ describe('an index without page numbers', () => {
     expect(toc(importOdt(bytes)).attrs.pageNumbers).not.toBe(false);
   });
 });
+
+// Word knows the levels 1 to 9: a field with any other loses the whole contents on an update.
+describe('the field of an index in DOCX', () => {
+  const rows = [{ text: 'Chapter', level: 1, page: 1 }];
+  const index = (attrs: object) => ({ type: 'doc', content: [
+    { type: 'tableOfContents', attrs: { index: 'toc', title: '', entries: rows, ...attrs } },
+    { type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: 'Chapter' }] },
+  ] });
+  const save = async (content: any, compat: string[] = []) => {
+    const bytes = await buildDocx(content, MARGINS, 'portrait', ...Array(22).fill(undefined) as [], compat as never);
+    const files = unzipSync(bytes), body = strFromU8(files['word/document.xml']);
+    return { bytes, files, instr: /<w:instrText[^>]*>([^<]*)/.exec(body)![1].trim().replaceAll('&quot;', '"') };
+  };
+  const reopen = (bytes: Uint8Array) => toc(importDocx(bytes)).attrs;
+
+  it.each([
+    [{ maxLevel: 10 }, 'TOC \\h \\o "1-9"', { maxLevel: 10 }],
+    [{ maxLevel: 4 }, 'TOC \\h \\o "1-4"', { maxLevel: 4 }],
+    [{ maxLevel: 10, pageNumbers: false }, 'TOC \\h \\o "1-9" \\n 1-9', { maxLevel: 10, pageNumbers: false }],
+    [{ maxLevel: 10, pagelessLevels: [9, 10] }, 'TOC \\h \\o "1-9" \\n 9-9', { maxLevel: 10, pagelessLevels: [9, 10] }],
+    [{ maxLevel: 10, pagelessLevels: [10] }, 'TOC \\h \\o "1-9"', { maxLevel: 10 }],
+    [{ maxLevel: 3, sourceStyles: [{ style: 'Legend', level: 10 }] }, 'TOC \\h \\o "1-3" \\t "Legend,9"', { sourceStyles: [{ style: 'Legend', level: 9 }] }],
+  ])('writes the levels Word has for %j', async (attrs, instr, back) => {
+    const saved = await save(index(attrs));
+    expect(saved.instr).toBe(instr);
+    expect(reopen(saved.bytes)).toMatchObject(back);
+  });
+
+  it('reads a file with the level 10 as before and writes it right', async () => {
+    const old: any = importDocx(docx(' TOC \\h \\o "1-10" \\n 1-10 '));
+    expect(toc(old).attrs).toMatchObject({ maxLevel: 10, pageNumbers: false });
+    expect((await save(old.content)).instr).toBe('TOC \\h \\o "1-9" \\n 1-9');
+  });
+
+  it("separates styles as the file's lists do", async () => {
+    const attrs = { maxLevel: 3, sourceStyles: [{ style: 'Legend', level: 1 }, { style: 'Note', level: 2 }] };
+    expect((await save(index(attrs), ['listSeparator=;'])).instr).toBe('TOC \\h \\o "1-3" \\t "Legend;1;Note;2"');
+  });
+});

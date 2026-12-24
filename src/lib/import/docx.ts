@@ -833,7 +833,8 @@ function tocMaxLevel(instr: string): number {
   // \t "Style;level;Style;level" lists styles at levels of their own, past \o's range too.
   const t = /\\t\s+"([^"]*)"/.exec(instr)?.[1].split(/[;,]/).filter((_, i) => i % 2).map(Number) ?? [];
   const deepest = Math.max(n >= 1 ? n : 0, ...t.filter((l) => l >= 1));
-  return deepest >= 1 && (m || t.length) ? Math.min(MAX_HEADING_LEVEL, deepest) : MAX_HEADING_LEVEL;
+  // Word's range ends at 9, which is every level it has.
+  return deepest < 1 || n >= 9 ? MAX_HEADING_LEVEL : Math.min(MAX_HEADING_LEVEL, deepest);
 }
 
 // `\n` drops the page numbers: of every level, or of a contents' levels in its range
@@ -845,7 +846,7 @@ const tocPageNumbers = (instr: string): { pageNumbers?: false; pagelessLevels?: 
   const m = /\\n\s+"?\s*(\d+)\s*-\s*(\d+)/.exec(instr);
   const [from, to] = m ? [Number(m[1]), Number(m[2])] : [1, MAX_HEADING_LEVEL];
   if (!/^\s*TOC\b/i.test(instr) || /\\c\b/.test(instr) || (from <= 1 && to >= Math.min(9, tocMaxLevel(instr)))) return { pageNumbers: false };
-  const levels = Array.from({ length: Math.max(0, Math.min(to, MAX_HEADING_LEVEL) - from + 1) }, (_, i) => from + i);
+  const levels = Array.from({ length: Math.max(0, (to >= 9 ? MAX_HEADING_LEVEL : to) - from + 1) }, (_, i) => from + i);
   return levels.length ? { pagelessLevels: levels } : {};
 };
 
