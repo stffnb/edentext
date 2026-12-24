@@ -184,6 +184,7 @@ leaves both at B's doc alone (in the B's undo rows, B's undo takes its last step
 
 ## Limits
 
+- **Undo of an Enter, join or heading another typed in:** the undo restores the originals by item, also where the other has since undone, redone or deleted the copy. B types XY, A presses Enter before it: B's undo then A's brings XY back; A's undo then redo gives XYXY; with the Enter right before or inside XY, B's undo after A's leaves XY or its rest. A presses Enter, B types at the end of the first half: A's undo puts that text at the end of the paragraph. B's undone Enter behind A's puts its text behind the first half. Both clients show the same.
 - **A bookmark renamed on both sides** keeps both names, its references following one: it has no identity
   but its name, and two bookmarks over one range are real (a hidden `_Ref` beside the user's), so none merge.
 - **Overlapping merges** keep every text and settle on one rectangular table, but A's undo
