@@ -11,6 +11,12 @@ import { NodeSelection, TextSelection } from '@tiptap/pm/state';
 import { revisions } from '../../src/lib/editor/extensions/trackChanges';
 import { setRecordChanges } from '../../src/lib/storage/trackChanges.svelte';
 import { extensions } from '../../src/lib/editor/extensions';
+import { cutTables, wholeTable } from '../../src/lib/editor/extensions/tableParts';
+import { isHeaderStyled } from '../../src/lib/editor/extensions/tableHeaderRow';
+import { activeBorderPresets } from '../../src/lib/editor/extensions/tableCellBorders';
+import { currentCellName, guessFormula } from '../../src/lib/editor/extensions/tableFormula';
+import { alignCells, cellAttr, repeatsHeader, toggleRepeatHeader } from '../../src/lib/components/tableCells';
+import { builtinTableStyles } from '../../src/lib/styles/tableStyles';
 
 let editor: Editor;
 afterEach(() => { setRecordChanges(false); editor?.destroy(); });
@@ -365,5 +371,130 @@ describe('a table in parts, one per columns section', () => {
     caretAt('i');
     editor.view.pasteHTML(T(['1', '2', '3', '4', '5']), new Event('paste') as ClipboardEvent);
     expect(parts()).toEqual(['abc____/def____', 'gh12345', 'jkl____']);
+  });
+
+  // Every table command on the cut table against the same table in one piece.
+  const ROWS = ['dca', 'abc', 'zyx', 'fgh', 'mno', 'bpq'];
+  const load = (cutUp: boolean, rows = ROWS, record = false) => {
+    editor?.destroy();
+    open('<p>x</p>');
+    const cell = (t: string) => ({ type: 'tableCell', content: [{ type: 'paragraph', content: [{ type: 'text', text: t }] }] });
+    const table = (joinPrev: boolean, part: string[]) => ({ type: 'table', attrs: { joinPrev, marginLeft: 1, marginRight: 1 }, content: part.map((r) => ({ type: 'tableRow', content: [...r].map(cell) })) });
+    const section = (...content: object[]) => ({ type: 'columns', attrs: { count: 2 }, content });
+    const end = { type: 'paragraph', content: [{ type: 'text', text: 'E' }] };
+    const content = cutUp ? [section(table(false, rows.slice(0, 2))), section(table(true, rows.slice(2, 4))), section(table(true, rows.slice(4)), end)] : [section(table(false, rows), end)];
+    editor.chain().setMeta('addToHistory', false).setContent({ type: 'doc', content: [{ type: 'paragraph' }, ...content, { type: 'paragraph' }] }).run();
+    setRecordChanges(record);
+  };
+  /** The blocks of the body, the parts of a cut table as one. */
+  const blocks = () => {
+    const out: object[] = [], cuts = cutTables(editor.state.doc);
+    editor.state.doc.descendants((n, pos) => {
+      if (n.type.name === 'columns') return true;
+      const own = cuts.find((c) => c.some((p) => p.pos === pos));
+      if (!own) out.push(n.toJSON());
+      else if (own[0].pos === pos) out.push(wholeTable(own).toJSON());
+      return false;
+    });
+    return out;
+  };
+  const cellOf = (t: string) => { caretAt(t); return editor.state.selection.$from.before(-1); };
+  const pick = { 'the caret in a later part': () => caretAt('h'), 'the table selected': () => { caretAt('h'); editor.commands.selectTable(); } };
+  const pen = { widthPt: 3, color: '#FF0000', line: 'solid' } as const;
+  const STYLE = Object.entries(builtinTableStyles()).find(([, s]) => Object.keys(s.regions).length > 3)![0];
+  const styled = () => editor.chain().setMeta('addToHistory', false).setTableStyle(STYLE).run();
+  const ALL: Record<string, () => unknown> = {
+    'a column more': () => editor.commands.addColumnAfter(),
+    'a column less': () => editor.commands.deleteColumn(),
+    'a row more': () => editor.commands.addRowBefore(),
+    'a row less': () => editor.commands.deleteRow(),
+    'a moved row': () => editor.commands.moveRow('up'),
+    'a moved column': () => editor.commands.moveColumn('left'),
+    'a style': () => editor.commands.setTableStyle(STYLE),
+    'a style option': () => { styled(); return editor.commands.setTableLook('lastRow', true); },
+    'a styled row more': () => { styled(); return editor.commands.addRowAfter(); },
+    'the header row': () => editor.commands.toggleHeaderRowStyle(),
+    'the header column': () => editor.commands.toggleHeaderColumnStyle(),
+    'repeated rows': () => toggleRepeatHeader(editor.chain(), editor.state).run(),
+    'borders': () => editor.commands.setTableBorders('outer', pen),
+    'a cell colour': () => editor.commands.setCellAttribute('backgroundColor', '#ff0000'),
+    'cell alignment': () => alignCells(editor, 'middle', 'right'),
+    'table alignment': () => editor.commands.setTableAlign('right'),
+    'even columns': () => editor.commands.distributeColumns(),
+    'a sort': () => editor.commands.sortTable({ keys: [{ column: 0, type: 'text', descending: false }], headerRow: false }),
+    'text': () => editor.commands.tableToText('tab'),
+    'no table': () => editor.commands.deleteTable(),
+    'a split': () => editor.commands.splitTable(),
+  };
+  describe.each(Object.entries(pick))('with %s', (_where, select) => {
+    it.each(Object.entries(ALL))('%s as on the uncut table, in one undo step', (_name, run) => {
+      const got = [true, false].map((cutUp) => {
+        load(cutUp);
+        select();
+        // What the command before the last one did is no part of the step.
+        const before = blocks();
+        const ok = run();
+        const after = blocks();
+        // Every row or column selected has nowhere to move.
+        if (ok) expect(after).not.toEqual(before);
+        editor.commands.undo();
+        if (!_name.includes('style')) expect(blocks()).toEqual(before);
+        return { ok, after };
+      });
+      expect(got[0]).toEqual(got[1]);
+    });
+  });
+
+  it('shows header row, borders and values as the uncut table does', () => {
+    const read = (at: string) => { caretAt(at); return [isHeaderStyled(editor.state, 'row'), repeatsHeader(editor.state), activeBorderPresets(editor.state, pen), currentCellName(editor.state), guessFormula(editor.state)]; };
+    const got = [true, false].map((cutUp) => {
+      load(cutUp, ['123', '456', '789', 'fgh', 'mno', 'bpq']);
+      caretAt('h');
+      editor.commands.toggleHeaderRowStyle();
+      const header = [read('1'), read('7'), read('h')];
+      editor.commands.selectTable();
+      editor.commands.setTableBorders('outer', pen);
+      const whole = [activeBorderPresets(editor.state, pen), cellAttr(editor.state, 'backgroundColor')];
+      return [header, whole, read('7')];
+    });
+    expect(got[0]).toEqual(got[1]);
+  });
+
+  it('sums over all its parts', () => {
+    const sums = [true, false].map((cutUp) => {
+      load(cutUp, ['1a', '2b', '4c', '8d', '9e', 'xy']);
+      cellOf('x');
+      editor.commands.setCellFormula('SUM(ABOVE)');
+      return cutTables(editor.state.doc).at(-1)?.at(-1)?.node.lastChild!.firstChild!.textContent ?? editor.state.doc.child(1).firstChild!.lastChild!.firstChild!.textContent;
+    });
+    expect(sums).toEqual(['24', '24']);
+  });
+
+  it.each([false, true])('is replaced whole by what is inserted over it (recorded: %s)', async (record) => {
+    const got: object[][][] = [];
+    for (const cutUp of [true, false]) {
+      load(cutUp, ROWS, record);
+      pick['the table selected']();
+      const before = blocks();
+      editor.commands.insertContent('new');
+      await Promise.resolve();
+      setRecordChanges(false);
+      const shown = blocks();
+      if (record) expect(new Set(revisions(editor.state.doc).filter((r) => r.kind === 'deletion').flatMap((r) => [...r.text])).size).toBe(15);
+      editor.commands.undo();
+      expect(blocks()).toEqual(before);
+      editor.commands.redo();
+      if (record) editor.commands.acceptRevisions(true);
+      got.push([record ? [] : shown, blocks()]);
+    }
+    expect(got[0]).toEqual(got[1]);
+  });
+
+  it('shows every part as selected when the table is', () => {
+    load(true);
+    pick['the table selected']();
+    expect(editor.view.dom.querySelectorAll('.tableWrapper.ProseMirror-selectednode')).toHaveLength(3);
+    caretAt('h');
+    expect(editor.view.dom.querySelectorAll('.tableWrapper.ProseMirror-selectednode')).toHaveLength(0);
   });
 });
