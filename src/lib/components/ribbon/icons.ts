@@ -84,6 +84,11 @@ export const STROKED = {
   lineSpacing: ['M6.5 4h8M6.5 8h8M6.5 12h8', 'M3 4.5 3 11.5', 'M1.6 5.9 3 4.5l1.4 1.4', 'M1.6 10.1 3 11.5l1.4-1.4'],
   pilcrow: ['M9 2.5v11', 'M12 2.5v11', 'M9 2.5H6.75a2.75 2.75 0 0 0 0 5.5H9'],
   borders: ['M2.25 2.25h11.5v11.5H2.25z', 'M8 2.25v11.5M2.25 8h11.5'],
+  // Controls that draw a face of their own on the band, for where they are only named (commandIcons.ts).
+  insertTable: ['M2.25 3h11.5v10H2.25z', 'M2.25 6.3h11.5M2.25 9.65h11.5M6.1 3v10M9.9 3v10'],
+  shapes: ['M2.25 6.75h6.5v6.5h-6.5z', 'M7.6 4.75a3 3 0 1 1 3.4 4'],
+  dateTime: ['M2.5 3.5h11v10h-11z', 'M2.5 6.5h11M5.25 2v3M10.75 2v3'],
+  clipboardHistory: ['M3 3.25h10v10.5H3z', 'M6 2h4v2.5H6z', 'M5.5 7.75h5M5.5 10.5h5'],
   highlighter: ['M6.5 12.5 3.5 9.5 9.5 3.5 12.5 6.5z', 'M8 5 11 8'],
   shading: ['M4 8.5 8.5 4l4 4-4.5 4.5a1.4 1.4 0 0 1-2 0L4 10.5a1.4 1.4 0 0 1 0-2z', 'M6.5 2 8.5 4', 'M2.5 13.5h11'],
 
