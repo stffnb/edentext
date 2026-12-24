@@ -112,7 +112,17 @@ export const OPS_TABLE = [
     { cmd: 'setHiddenParagraph', args: [pick(r, ['n > 2', 'rest > 2', null])] }, { fn: 'variables', args: [int(r, 0, 5)] },
     { fn: 'mergePreview', args: [int(r, -1, 2)] }, { fn: 'cover', args: [pick(r, ['classic', 'sidebar', 'minimal', null])] },
   ])],
+  // Sorting: blocks from a random one on, or what the caret stands in (a list, a table's rows).
+  [4, (r) => ({ fn: 'sort', args: [r(), r() < 0.3 ? null : int(r, 1, 8), { descending: r() < 0.5, type: pick(r, ['auto', 'text', 'number']), header: r() < 0.2 }] })],
+  // The reader's own stores: a selection kept as AutoText and put in elsewhere, copies pasted
+  // from the clipboard's history, one or all of them.
+  [4, (r) => (r() < 0.4 ? { fn: 'autoTextSave', args: [r(), r()] } : { fn: 'autoTextInsert', args: [r(), r()] })],
+  [4, (r) => { const x = r(); return x < 0.4 ? { fn: 'clipCopy', args: [r(), r()] } : x < 0.75 ? { fn: 'clipPaste', args: [r(), r()] } : { fn: 'clipPasteAll', args: [r()] }; }],
 ];
+// How often each of those ran and how often it did something, as `name: did/ran`.
+const STORE_OPS = ['sort', 'autoTextSave', 'autoTextInsert', 'clipCopy', 'clipPaste', 'clipPasteAll'];
+const ran = Object.fromEntries(STORE_OPS.map((k) => [k, [0, 0]]));
+export const storeOpCounts = () => STORE_OPS.map((k) => `${k}: ${ran[k][0]}/${ran[k][1]}`).join(', ');
 // One op, drawn by weight; the monkey run and the collaboration soak both draw here.
 export const drawOp = (r, size) => {
   let x = r() * OPS_TABLE.reduce((n, [w]) => n + w, 0);
@@ -123,7 +133,13 @@ export const drawOp = (r, size) => {
 /** The ops that act on `page`'s body editor, and its saved file read back. */
 export function monkeyOn(page) {
   const ed = (fn, arg) => page.evaluate(fn, arg);
-  const runCmd = (op) => op.section ? sectionBreak(op.section) : op.ctrlClick != null ? ctrlClick(op.ctrlClick)
+  const runCmd = async (op) => {
+    const res = await runOp(op);
+    const n = ran[op.fn];
+    if (n) { n[1]++; if (res.ok) n[0]++; }
+    return res;
+  };
+  const runOp = (op) => op.section ? sectionBreak(op.section) : op.ctrlClick != null ? ctrlClick(op.ctrlClick)
     : op.rows ? rowClip(op.rows, op.cut) : ed(async ({ cmd, fn, args, preset }) => {
     const editor = document.querySelector('.tiptap-host .tiptap').editor;
     // What the app runs outside a command: helpers taking the editor or its state.
@@ -201,6 +217,67 @@ export function monkeyOn(page) {
         if (how === 'resolve') return c.resolveComments(ids, true).run();
         return c.removeComments(ids.slice(0, 2)).run();
       },
+      // Each of these answers whether it did something: a changed document, a stored item.
+      sort: async (ed, at, count, options) => {
+        const { sortScope } = await import('/src/lib/editor/extensions/paragraphSort.ts');
+        const blocks = textBlocks(ed), first = Math.floor(at * blocks.length);
+        for (let n = 0; n < blocks.length; n++) {
+          const i = (first + n) % blocks.length, from = blocks[i], to = blocks[Math.min(blocks.length - 1, i + (count ?? 0))];
+          ed.commands.setTextSelection(count ? { from: from.start, to: to.end } : from.start);
+          if (!sortScope(ed.state)) continue;
+          return changes(ed, () => ed.chain().focus().sortParagraphs(options).run());
+        }
+        return false;
+      },
+      autoTextSave: async (ed, a, b) => {
+        const { autoTextFromSelection } = await import('/src/lib/editor/autoTextContent.ts');
+        const lib = await import('/src/lib/storage/autoText.svelte.ts');
+        await lib.autoTextLoaded();
+        selectSpan(ed, a, b);
+        const got = await autoTextFromSelection(ed);
+        if (!got || got.missing) return false;
+        return await lib.addAutoText([{ name: `m${lib.autoTextEntries().length}`, shortcut: '', category: '', content: got.content }]) === 'stored';
+      },
+      autoTextInsert: async (ed, i, at) => {
+        const { insertAutoTextEntry } = await import('/src/lib/editor/autoTextContent.ts');
+        const { autoTextEntries } = await import('/src/lib/storage/autoText.svelte.ts');
+        if (!autoTextEntries().length) await FNS.autoTextSave(ed, at, i);
+        const list = [...autoTextEntries()].sort((x, y) => x.name.localeCompare(y.name, 'en', { numeric: true }));
+        if (!list.length) return false;
+        caretAt(ed, at);
+        return changes(ed, () => insertAutoTextEntry(ed, list[Math.floor(i * list.length)]));
+      },
+      clipCopy: async (ed, a, b) => {
+        const { clipboardHistory } = await import('/src/lib/storage/clips.svelte.ts');
+        const before = clipboardHistory()[0]?.id;
+        selectSpan(ed, a, b);
+        ed.view.dom.dispatchEvent(new ClipboardEvent('copy', { bubbles: true, cancelable: true, clipboardData: new DataTransfer() }));
+        return clipboardHistory()[0]?.id !== before;
+      },
+      clipPaste: (ed, i, at) => pasteFrom(ed, at, (items) => [items[Math.floor(i * items.length)]]),
+      clipPasteAll: (ed, at) => pasteFrom(ed, at, (items) => [...items].reverse()),
+    };
+    const textBlocks = (ed) => {
+      const out = [];
+      ed.state.doc.descendants((n, pos) => { if (n.isTextblock) out.push({ start: pos + 1, end: pos + 1 + n.content.size }); });
+      return out;
+    };
+    const caretAt = (ed, at) => { const all = textBlocks(ed), b = all[Math.floor(at * all.length)]; ed.commands.setTextSelection(b.start + Math.floor(((at * all.length) % 1) * (b.end - b.start + 1))); };
+    // From a place in one text block to one in it or the few after it.
+    const selectSpan = (ed, a, b) => {
+      caretAt(ed, a);
+      const all = textBlocks(ed), from = ed.state.selection.from, last = all[Math.min(all.length - 1, Math.floor(a * all.length) + Math.floor(b * 5))];
+      const to = last.start + Math.floor(((b * 5) % 1) * (last.end - last.start + 1));
+      ed.commands.setTextSelection({ from: Math.min(from, to), to: Math.max(from, to) });
+    };
+    const changes = async (ed, run) => { const before = ed.state.doc; await run(); return !ed.state.doc.eq(before); };
+    const pasteFrom = async (ed, at, choose) => {
+      const { pasteClips } = await import('/src/lib/editor/clipboardHistory.svelte.ts');
+      const { clipboardHistory } = await import('/src/lib/storage/clips.svelte.ts');
+      if (!clipboardHistory().length) await FNS.clipCopy(ed, at, 0.5);
+      if (!clipboardHistory().length) return false;
+      caretAt(ed, at);
+      return changes(ed, () => pasteClips(ed.view, choose(clipboardHistory())));
     };
     if (preset != null) args = [(await import('/src/lib/editor/extensions/textEffects.ts')).TEXT_EFFECT_PRESETS[preset]];
     // A caret only ever sits in a text block — the view puts it nowhere else — but
@@ -269,6 +346,13 @@ export function monkeyOn(page) {
     view.dom.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData }));
     return { ok: true };
   }, [a, b, c, cut]);
+  // An empty AutoText library and clipboard history, so that a seed replays.
+  const emptyStores = () => ed(async () => {
+    const lib = await import('/src/lib/storage/autoText.svelte.ts');
+    await lib.autoTextLoaded();
+    await lib.removeAutoText(lib.autoTextEntries().map((e) => e.id));
+    (await import('/src/lib/storage/clips.svelte.ts')).clearClips();
+  });
   // The schema's own check of the document after every op — a command may leave a node
   // with content its spec rejects, which nothing else reports.
   const docCheck = () => ed(() => {
@@ -538,5 +622,5 @@ export function monkeyOn(page) {
       held: JSON.stringify(held), read: JSON.stringify(res.content),
       hfHeld: JSON.stringify(heldSets.map((s) => zonesOf(s, true))), hfRead: JSON.stringify((res.hfSections ?? []).map((s) => zonesOf(s))) };
   }, { b64: Buffer.from(bytes).toString('base64'), ext });
-  return { runCmd, docCheck, saveAs, roundTrip };
+  return { runCmd, emptyStores, docCheck, saveAs, roundTrip };
 }

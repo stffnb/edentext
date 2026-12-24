@@ -11,7 +11,7 @@ import { unzipSync } from 'fflate';
 import { JSDOM } from 'jsdom';
 import { ROOT, MOD, checker, devServer, openApp } from '../browser.mjs';
 import { hasXmllint, validateOdt, validateDocx } from '../schemaValidate.ts';
-import { PNG, WORDS, NEW_KEYS, mulberry32, pick, int, drawOp, monkeyOn } from './ops.mjs';
+import { PNG, WORDS, NEW_KEYS, mulberry32, pick, int, drawOp, monkeyOn, storeOpCounts } from './ops.mjs';
 
 // The schema helper strips foreign markup with the browser's DOM parser.
 Object.assign(globalThis, (({ DOMParser, XMLSerializer }) => ({ DOMParser, XMLSerializer }))(new JSDOM('').window));
@@ -78,7 +78,8 @@ const drawRecorded = (r, size) => {
   return pick(r, [{ cmd: 'toggleBold' }, { cmd: 'toggleItalic' }, { cmd: 'setFontSize', args: ['18pt'] }, { cmd: 'setTextAlign', args: ['center'] },
     { cmd: 'toggleBulletList' }, { cmd: 'toggleOrderedList' }, { cmd: 'sinkListItem', args: ['listItem'] }, { cmd: 'liftListItem', args: ['listItem'] },
     { cmd: 'setParagraphStyle', args: ['Heading 2'] }, { cmd: 'insertNote', args: ['footnote'] }, { cmd: 'insertTextBox' }, { cmd: 'addRowAfter' }, { cmd: 'addColumnBefore' }, { cmd: 'deleteRow' }, { cmd: 'deleteColumn' }, { cmd: 'deleteTable' },
-    { cmd: 'insertTable', args: [{ rows: 2, cols: 2, withHeaderRow: false }] }, { cmd: 'moveChapter', args: [0, 1] }, { cmd: 'moveChapter', args: [0, -1] }]);
+    { cmd: 'insertTable', args: [{ rows: 2, cols: 2, withHeaderRow: false }] }, { cmd: 'moveChapter', args: [0, 1] }, { cmd: 'moveChapter', args: [0, -1] },
+    { fn: 'autoTextInsert', args: [r(), r()] }, { fn: 'clipPaste', args: [r(), r()] }, { fn: 'clipPasteAll', args: [r()] }]);
 };
 
 // The zone's own schema — one paragraph of runs, breaks, fields and inline images — so it
@@ -133,7 +134,7 @@ let lostBefore = false;
 page.on('console', (m) => { if (m.type() === 'error') consoleErrors.push(m.text()); });
 
 const ed = (fn, arg) => page.evaluate(fn, arg);
-const { runCmd, docCheck, saveAs, roundTrip } = monkeyOn(page);
+const { runCmd, emptyStores, docCheck, saveAs, roundTrip } = monkeyOn(page);
 // ProseMirror reads a caret the browser moved from the next selectionchange; a key sent
 // before that acts on the old caret, which no typist is fast enough to do.
 // A space separates keys pressed in turn (a dialog's key, then Escape).
@@ -243,6 +244,21 @@ const watchFlow = () => ed(async () => {
   };
 });
 const docKey = () => ed(() => window.__docKey());
+// A sort and a paste from the history are one undo step each, whatever was edited before.
+const ONE_STEP = new Set(['sort', 'clipPaste', 'clipPasteAll']);
+const flowKey = () => ed(() => ({ key: window.__docKey(), flow: window.__flowTx }));
+const oneStep = (before) => ed(async ({ key, flow }) => {
+  const { firstDiff } = await import('/tests/normalize.ts');
+  const diff = (a, b) => firstDiff({ type: 'doc', content: JSON.parse(a) }, { type: 'doc', content: JSON.parse(b) });
+  const { editor } = document.querySelector('.tiptap-host .tiptap'), after = window.__docKey();
+  if (after === key) return null; // only derived values changed
+  editor.commands.undo();
+  const undone = window.__docKey();
+  editor.commands.redo();
+  const redone = window.__docKey();
+  if (window.__flowTx !== flow) return null;
+  return undone !== key ? `one undo does not take it back: ${diff(key, undone)}` : redone !== after ? `redo does not bring it back: ${diff(after, redone)}` : null;
+}, before);
 const docSize = () => ed(() => document.querySelector('.tiptap-host .tiptap').editor.state.doc.content.size);
 
 const HF_LIVE = '.hf-active .tiptap';
@@ -368,6 +384,7 @@ try {
       await page.setInputFiles('input.file-input[accept*=".odt"]', join(ROOT, 'tests/corpus', doc));
       await page.waitForFunction((b) => JSON.stringify(document.querySelector('.tiptap-host .tiptap').editor.getJSON()) !== b, before, { timeout: 30_000 });
       await page.waitForTimeout(1500);
+      await emptyStores();
       const log = [];
       let broken = null;
 
@@ -399,8 +416,10 @@ try {
           else if (op.type) await page.keyboard.type(op.type);
           else await press(op.key);
         } else {
+          const before = ONE_STEP.has(op.fn) ? await flowKey() : null;
           const res = await runCmd(op);
-          if (res.threw) broken = `${op.cmd} threw: ${res.threw}`;
+          if (res.threw) broken = `${op.cmd ?? op.fn} threw: ${res.threw}`;
+          else if (before && res.ok) broken = await oneStep(before);
         }
         const invalid = await docCheck();
         if (invalid) broken = `schema-invalid document: ${invalid}`;
@@ -476,6 +495,7 @@ try {
     await page.setInputFiles('input.file-input[accept*=".odt"]', join(ROOT, 'tests/corpus', doc));
     await page.waitForFunction((b) => JSON.stringify(document.querySelector('.tiptap-host .tiptap').editor.getJSON()) !== b, before, { timeout: 30_000 });
     await page.waitForTimeout(1500);
+    await emptyStores();
     await watchFlow();
     const initial = await docKey();
     await ed(async () => (await import('/src/lib/storage/trackChanges.svelte.ts')).setRecordChanges(true));
@@ -539,6 +559,7 @@ try {
   check(false, `monkey run threw: ${err.stack ?? err}`);
 } finally {
   if (consoleErrors.length) console.log(`console errors (${consoleErrors.length}): ${[...new Set(consoleErrors)].slice(0, 5).join(' | ')}`);
+  console.log(`stores and sorting (did something/ran) — ${storeOpCounts()}`);
   const lost = consoleErrors.filter((m) => m.startsWith('Recording would lose'));
   check(!lost.length, lost.length ? `the recorder kept every edit — ${lost.length} passed unrecorded` : 'the recorder kept every edit');
   check(pageErrors.length === 0, pageErrors.length ? `no uncaught page errors — got: ${pageErrors.join(' | ')}` : 'no uncaught page errors');
