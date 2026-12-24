@@ -270,10 +270,11 @@ export function attachRepair(editor: Editor, ydoc: Y.Doc, binding: Binding, onPa
 
   const isEmptySection = (t: unknown) => t instanceof Y.XmlElement && t.nodeName === 'noteSection' && !t.length;
   // What the shared document is to hold for `doc`: a note section whose last note went stays
-  // there, empty and undrawn, as a note another client adds meanwhile goes into it.
+  // there, empty and undrawn, as a note another client adds meanwhile goes into it. One an undo
+  // left before the last block counts as well: the repair moves it, and a second would be an edit.
   const shared = (doc: PMNode): PMNode => {
-    const last = doc.lastChild, out = withMarks(doc);
-    const emptied = last?.type.name !== 'noteSection'
+    const out = withMarks(doc);
+    const emptied = !doc.content.content.some((n) => n.type.name === 'noteSection')
       && binding.type.toArray().some((t) => t instanceof Y.XmlElement && t.nodeName === 'noteSection');
     return emptied ? out.copy(out.content.addToEnd(schema.nodes.noteSection.create())) : out;
   };

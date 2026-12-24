@@ -395,6 +395,28 @@ describe('an undo in a shared doc', () => {
   }
 });
 
+// A's last paragraph comes back behind the note B put in meanwhile; the notes go last again as
+// a repair, not as an edit of A's, which would empty the redo stack.
+describe('an undo that brings a paragraph back behind the notes', () => {
+  it.each([0, 1])('can be redone (client %i)', async (who) => {
+    const cs = clients(2, { type: 'doc', content: [P('Alpha.'), P('Gamma.'), P('Epsilon.')] }), a = cs[who], b = cs[1 - who], rnd = () => 0.4;
+    const um = a.undo.undoManager, step = async (dir: 'undo' | 'redo') => { um[dir](); a.ed.view.dispatch(a.ed.state.tr.scrollIntoView()); await relay(cs, rnd); };
+    a.ed.view.dispatch(a.ed.state.tr.delete(posOf(a.ed, 'Epsilon') - 1, a.ed.state.doc.content.size));
+    await relay(cs, rnd);
+    b.ed.chain().setTextSelection(posOf(b.ed, 'Gamma', 2)).insertNote('footnote').run();
+    await relay(cs, rnd);
+    const before = JSON.stringify(a.ed.getJSON());
+    await step('undo');
+    expect(a.ed.state.doc.textContent).toContain('Epsilon.');
+    expect([um.undoStack.length, um.redoStack.length]).toEqual([0, 1]);
+    await step('redo');
+    for (const x of cs) {
+      expect(JSON.stringify(x.ed.getJSON())).toBe(before);
+      expect(x.ydoc.getXmlFragment('body').toArray().filter((t) => (t as Y.XmlElement).nodeName === 'noteSection')).toHaveLength(1);
+    }
+  });
+});
+
 // B types into the cell only its overlay pads, before the repairer's version comes: the
 // text shows at once and goes out with the repair, written by the repairer or, once that
 // one is gone, by B taking over; B's undo takes back its text and leaves the repair.
