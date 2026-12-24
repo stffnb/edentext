@@ -445,7 +445,11 @@ export function monkeyOn(page) {
       // formula to both files; a note holds its inline content without a paragraph.
       const kids = ['paragraph', 'heading', 'note'].includes(n.type) ? n.content ?? [] : [];
       const lone = kids.filter((c) => c.type === 'formula');
-      if (lone.length === 1 && kids.every((c) => c.type === 'formula' || c.type === 'hardBreak' || (c.type === 'text' && !c.text.trim()))) lone[0].attrs = { ...lone[0].attrs, display: true };
+      // One held inline keeps its small look there, which the ODT states.
+      if (lone.length === 1 && kids.every((c) => c.type === 'formula' || c.type === 'hardBreak' || (c.type === 'text' && !c.text.trim()))) {
+        const f = lone[0].attrs;
+        lone[0].attrs = { ...f, display: true, displayStyle: ext === 'odt' && !f.display ? f.displayStyle ?? false : f.displayStyle };
+      }
       // A box with no size of its own is saved at the size the exporter falls back to, and
       // Word's table grid always carries widths, so a merged cell reads back with them.
       if (n.type === 'textBox') n.attrs = { ...n.attrs, width: n.attrs?.width ?? 280, height: n.attrs?.height ?? 96 };
@@ -469,16 +473,13 @@ export function monkeyOn(page) {
       // a mark repeating that is what the importers drop.
       if (n.type === 'text' && n.marks) n.marks = n.marks.filter((m) =>
         !((m.type === 'bold' && text.bold) || (m.type === 'italic' && text.italic)));
-      // Where every run and field states its own size or font, the block's is only its strut
-      // (stripFontHoist): it must not fill in for a run's default one dropped below.
-      const drawn = n.type === 'paragraph' || n.type === 'heading' ? (n.content ?? []).filter((c) => !['hardBreak', 'image', 'textBox', 'formula', 'indexEntry'].includes(c.type)) : [];
-      for (const k of ['fontSize', 'fontFamily']) if (n.attrs?.[k] && drawn.length && drawn.every((c) => c.marks?.some((m) => m.type === 'textStyle' && m.attrs?.[k]))) delete n.attrs[k];
       // A run repeating what its own style says is direct formatting both importers
       // suppress — they cannot tell it from a style that failed to resolve. A field's run too.
+      // A text's is left unset, not absent: its block's own (unhoist) must not fill in for it.
       for (const m of n.marks ?? []) {
         if (m.type !== 'textStyle' || !m.attrs) continue;
-        if (m.attrs.fontFamily === (text.fontFamily ?? 'Liberation Serif')) delete m.attrs.fontFamily;
-        if (parseFloat(m.attrs.fontSize) === (text.fontSizePt ?? 12)) delete m.attrs.fontSize;
+        if (m.attrs.fontFamily === (text.fontFamily ?? 'Liberation Serif')) { if (n.type === 'text') m.attrs.fontFamily = null; else delete m.attrs.fontFamily; }
+        if (parseFloat(m.attrs.fontSize) === (text.fontSizePt ?? 12)) { if (n.type === 'text') m.attrs.fontSize = null; else delete m.attrs.fontSize; }
         // An automatic style colour draws black, and both importers take an explicit black for it.
         if (String(m.attrs.color).toUpperCase() === (!text.color || text.color === 'auto' ? '#000000' : text.color).toUpperCase()) delete m.attrs.color;
       }

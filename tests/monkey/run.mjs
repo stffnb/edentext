@@ -257,7 +257,17 @@ const oneStep = (before) => ed(async ({ key, flow }) => {
   editor.commands.redo();
   const redone = window.__docKey();
   if (window.__flowTx !== flow) return null;
-  return undone !== key ? `one undo does not take it back: ${diff(key, undone)}` : redone !== after ? `redo does not bring it back: ${diff(after, redone)}` : null;
+  // A table holding cells with a width beside one without is completed by the table library
+  // (fixTables) at its next change, an undo too: its widths are left out.
+  const repaired = (a, b) => {
+    const cells = (t) => (t.content ?? []).flatMap((row) => row.content ?? []);
+    if (a?.type === 'table' && b?.type === 'table' && new Set(cells(a).map((c) => c.attrs?.colwidth == null)).size > 1)
+      for (const c of [...cells(a), ...cells(b)]) c.attrs = { ...c.attrs, colwidth: null };
+    (a?.content ?? []).forEach((c, i) => repaired(c, b?.content?.[i]));
+  };
+  const [was, now] = [key, undone].map((k) => ({ content: JSON.parse(k) }));
+  repaired(was, now);
+  return JSON.stringify(now) !== JSON.stringify(was) ? `one undo does not take it back: ${diff(key, undone)}` : redone !== after ? `redo does not bring it back: ${diff(after, redone)}` : null;
 }, before);
 const docSize = () => ed(() => document.querySelector('.tiptap-host .tiptap').editor.state.doc.content.size);
 
