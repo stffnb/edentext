@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { strFromU8, unzipSync } from 'fflate';
 import { Editor } from '@tiptap/core';
+import { afterAll } from 'vitest';
 import { extensions } from '../src/lib/editor/extensions';
 import { importDocx } from '../src/lib/import/docx';
 import { importOdt } from '../src/lib/import/odt';
@@ -149,6 +150,8 @@ export function minimal(name: string, type: string, own: Values, depth = 0): { a
 
 // ---- open and save ----------------------------------------------------------
 let editor: Editor | null = null;
+// Its spell check runs on a timer, which may not outlive the file's DOM.
+afterAll(() => { editor?.destroy(); editor = null; });
 globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };
 export type Saved = { files: Record<string, Uint8Array>; warnings: string[] };
 
