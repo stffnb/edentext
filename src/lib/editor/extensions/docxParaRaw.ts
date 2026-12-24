@@ -5,7 +5,7 @@ import { normalizeColor } from '../../utils/color';
 import { mergeThemeNotes, THEME_NOTE, THEME_NOTE_VALUE, themeNoteBeyond } from '../../utils/docxTheme';
 
 /** One kept tab: its three values as digits, `t` for an ordinary one between them. */
-const PTAB_LIST = /^(?:t|[0-2][01][0-4])(?:\.(?:t|[0-2][01][0-4]))*$/;
+const PTAB_LIST = /^(?:t|b|[0-2][01][0-4]b?)(?:\.(?:t|b|[0-2][01][0-4]b?))*$/;
 /** A set of stops, in the form a kept property may hold. */
 const PTAB_STOPS = /^[^;:,=]*$/;
 

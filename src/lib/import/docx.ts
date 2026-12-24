@@ -2626,12 +2626,31 @@ function convertParagraph(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault:
 
 // The alignment tabs of a paragraph, unless some of its tabs have not become text.
 function alignmentTabsOf(el: Element, ppr: Element | null, ctx: Ctx, styleId: string | null, attrs: Record<string, unknown>, content: Node[]) {
-  const tabs = Array.from(el.getElementsByTagNameNS(W, '*')).filter((t) => /^p?tab$/.test(t.localName) && t.parentElement?.localName === 'r' && t.closest('p') === el);
-  if (tabs.length !== content.reduce((n, c) => n + (c.text?.split('\t').length ?? 1) - 1, 0)) return null;
+  const items: Element[] = [], begins: boolean[] = [];
+  let begun = false;
+  for (const t of el.getElementsByTagNameNS(W, '*')) {
+    if (t.parentElement?.localName !== 'r' || t.closest('p') !== el) continue;
+    const brk = t.localName === 'cr' || (t.localName === 'br' && /^(?:textWrapping)?$/.test(t.getAttributeNS(W, 'type') ?? ''));
+    if (brk || /^p?tab$/.test(t.localName)) { items.push(t); begins.push(!begun); }
+    if (brk) begun = false;
+    else if (t.localName === 't' ? t.textContent : !/^(?:rPr|lastRenderedPageBreak)$/.test(t.localName) && !(t.localName === 'ptab' && t.getAttributeNS(W, 'alignment') === 'left')) begun = true;
+  }
+  const isBreak = (t: Element) => t.localName === 'br' || t.localName === 'cr';
+  if (items.filter((t) => !isBreak(t)).length !== content.reduce((n, c) => n + (c.text?.split('\t').length ?? 1) - 1, 0)) return null;
   const ind = fc(ppr, 'ind');
   const side = (a: string, b: string, style: number | null | undefined) => twipToCm((ind ? intAttr(ind, W, a) ?? intAttr(ind, W, b) : null) ?? style ?? 0);
-  return alignmentTabs(tabs, attrs.tabStops, ctx.cellWidthCm ?? (ctx.zone ? ctx.contentWidthCm : columnWidthCm(ctx)),
-    side('left', 'start', ctx.styles.styleIndentTwip(styleId)), side('right', 'end', ctx.styles.styleRightTwip(styleId)));
+  const left = side('left', 'start', ctx.styles.styleIndentTwip(styleId));
+  const hanging = ind ? intAttr(ind, W, 'hanging') : null;
+  const first = hanging != null ? twipToCm(-hanging) : side('firstLine', 'firstLine', ctx.styles.styleFirstLineTwip(styleId));
+  const read = alignmentTabs(items, begins, attrs.tabStops, ctx.cellWidthCm ?? (ctx.zone ? ctx.contentWidthCm : columnWidthCm(ctx)),
+    left, side('right', 'end', ctx.styles.styleRightTwip(styleId)), left + first);
+  if (!read?.breaks.includes(true)) return read;
+  // The tabs that break the line become line breaks; the raw list turns them back.
+  const breaks = read.breaks.filter((_, i) => !isBreak(items[i]));
+  let i = 0;
+  content.splice(0, content.length, ...content.flatMap((c) => (!c.text?.includes('\t') ? [c] : c.text.split(/(\t)/).filter(Boolean)
+    .map((text) => (text === '\t' && breaks[i++] ? hardBreakNode(c.marks ?? []) : { ...c, text })))));
+  return read;
 }
 
 // The properties nobody draws (docxParaRaw.ts) a block carries: its own, over its style's where
