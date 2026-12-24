@@ -10,7 +10,7 @@ import { SHEET_CHANGED } from './listMarker';
 import { parseBorderAttr } from './tableCellBorders';
 import { normalizeTextScale } from './textEffects';
 import { inkClass, normalizeColor } from '../../utils/color';
-import { markLine, styleLine, type StyleLine, type TextProps } from '../../styles/styleSheet';
+import { markLine, styleLine, THICK_LINE, type StyleLine, type TextProps } from '../../styles/styleSheet';
 
 // A paragraph or character style's glyph width, raise, superscript, box, highlight,
 // underline and strikethrough (TextProps), drawn on its text by inline decorations rather
@@ -74,7 +74,7 @@ function boxOf(marks: readonly Mark[], chr: Layer, para: Layer, raise = true): B
 
 const lineCss = (l: StyleLine, kinds: string): string[] => [`text-decoration-line:${kinds}`,
   ...(l.style ? [`text-decoration-style:${l.style}`] : []), ...(l.color ? [`text-decoration-color:${l.color}`] : []),
-  ...(l.bold ? ['text-decoration-thickness:0.1em'] : [])];
+  ...(l.bold ? [`text-decoration-thickness:${THICK_LINE}`] : [])];
 const sameLine = (a: StyleLine, b: StyleLine) => a.style === b.style && a.color === b.color && !!a.bold === !!b.bold;
 
 const sameEdge = (a: Box | null, b: Box | null) => !!a && !!b && !!a.border && a.border === b.border && a.pad === b.pad;

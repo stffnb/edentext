@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
+import { THICK_LINE } from '../../styles/styleSheet';
 import Underline from '@tiptap/extension-underline';
 import Strike from '@tiptap/extension-strike';
 import { Extension, type ChainedCommands, type Command } from '@tiptap/core';
@@ -699,7 +700,7 @@ export const UnderlineStyled = Underline.extend({
           const w = (el as HTMLElement).style.textDecorationThickness;
           return el.hasAttribute('data-line-bold') || (!!w && w !== 'auto' && w !== 'from-font') ? true : null;
         },
-        renderHTML: attrs => (attrs.lineBold === true ? { 'data-line-bold': '', style: 'text-decoration-thickness: 0.1em' } : {}),
+        renderHTML: attrs => (attrs.lineBold === true ? { 'data-line-bold': '', style: `text-decoration-thickness: ${THICK_LINE}` } : {}),
       },
       lineWords: {
         default: null,

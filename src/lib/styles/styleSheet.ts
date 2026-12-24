@@ -132,6 +132,8 @@ export type TextProps = {
   langAsian?: string;
 };
 
+/** A thick underline's width: Word's 1.4pt under 11pt text, which Firefox cuts to whole pixels. */
+export const THICK_LINE = '0.14em';
 // A style's underline or strikethrough beyond a single line in the text's colour: its shape,
 // colour, a thick line and words only (the last three for underline; strike keeps its shape).
 export type StyleLine = { style?: Exclude<LineStyle, 'solid'>; color?: string; bold?: boolean; words?: boolean };
@@ -629,7 +631,7 @@ export function textDeclarations(t: TextProps, asBlock = false, lines = true): s
     const l = styleLine(t.underline) ?? styleLine(t.strike);
     if (l?.style) out.push(`text-decoration-style: ${l.style}`);
     if (l?.color) out.push(`text-decoration-color: ${l.color}`);
-    if (l?.bold) out.push('text-decoration-thickness: 0.1em');
+    if (l?.bold) out.push(`text-decoration-thickness: ${THICK_LINE}`);
   }
   const color = cssColor(t.color);
   // --font-color names it for what currentcolor cannot reach (a plain outline's ring).
