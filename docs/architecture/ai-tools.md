@@ -18,7 +18,7 @@ The assistant as a whole: `docs/architecture/ai.md`.
 - **`format`** uses `applyFormat`, the search-replace formatting, plus mark removal and the
   highlight; alignment, spacing, indent, line height, shading and a page break before are
   paragraph attributes set on the whole paragraphs, and `list` runs the list commands
-  (`deeper`/`shallower` nest). `css` takes any further CSS (see Coverage); `list-style-type`
+  (`deeper`/`shallower` nest); `sort` sorts them (`sortParagraphs`), after which their numbers are refused for the rest of the turn. `css` takes any further CSS (see Coverage); `list-style-type`
   and `start` there retype a list. `style` is a paragraph, character or list style; `link`
   and `bookmark` mark the text. Track changes cannot record formatting, so it applies
   directly and is undoable.

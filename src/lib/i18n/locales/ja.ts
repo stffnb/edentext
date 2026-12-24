@@ -1377,6 +1377,13 @@ const ja: Messages = {
     'Diamond Bullets': 'ひし形の行頭文字',
     Checklist: 'チェック マーク',
   } as Record<string, string>,
+  sort: {
+    title: '段落の並べ替え',
+    asc: '昇順',
+    desc: '降順',
+    needs: '並べ替えるには、間に表やセクション区切りのない複数の段落を選択してください',
+    header: '最初の段落を見出しにする',
+  },
   table: {
     editing: '表の編集',
     moveHandle: 'クリックで表を選択、ドラッグで移動します',

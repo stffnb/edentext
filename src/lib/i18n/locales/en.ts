@@ -1385,6 +1385,13 @@ const en = {
     'Diamond Bullets': 'Diamond Bullets',
     Checklist: 'Check Marks',
   } as Record<string, string>,
+  sort: {
+    title: 'Sort paragraphs',
+    asc: 'A to Z',
+    desc: 'Z to A',
+    needs: 'To sort, select several paragraphs with no table or section break between them',
+    header: 'First paragraph is a header',
+  },
   table: {
     editing: 'Table editing',
     moveHandle: 'Click to select the table, drag to move it',

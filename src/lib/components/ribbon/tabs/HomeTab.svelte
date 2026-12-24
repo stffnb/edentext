@@ -11,6 +11,7 @@
   import Icon from '../Icon.svelte';
   import FontFamilyBox from '../controls/FontFamilyBox.svelte';
   import FontSizeBox from '../controls/FontSizeBox.svelte';
+  import SortMenu from '../controls/SortMenu.svelte';
   import StyleGallery from '../controls/StyleGallery.svelte';
   import ColorPicker from '../../ColorPicker.svelte';
   import ParagraphBorderPicker from '../../ParagraphBorderPicker.svelte';
@@ -402,6 +403,7 @@
       </div>
       <span class="rb-mini-sep"></span>
       <RibbonButton cmd="formattingMarks" icon="pilcrow" title={`${t().toolbarExpanded.formattingMarks} (${shortcutHint('formattingMarks')})`} active={showFormattingMarks} onclick={() => (showFormattingMarks = !showFormattingMarks)} />
+      <SortMenu {editor} {tick} />
     </div>
     <div class="rb-row">
       {#each (['left', 'center', 'right', 'justify'] as const) as a}

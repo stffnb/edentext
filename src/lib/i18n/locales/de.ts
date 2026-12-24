@@ -1376,6 +1376,13 @@ const de: Messages = {
     'Diamond Bullets': 'Rauten-Aufzählung',
     Checklist: 'Häkchen',
   } as Record<string, string>,
+  sort: {
+    title: 'Absätze sortieren',
+    asc: 'A bis Z',
+    desc: 'Z bis A',
+    needs: 'Zum Sortieren mehrere Absätze ohne Tabelle oder Abschnittsumbruch dazwischen markieren',
+    header: 'Erster Absatz ist eine Überschrift',
+  },
   table: {
     editing: 'Tabelle bearbeiten',
     moveHandle: 'Klicken markiert die Tabelle, Ziehen verschiebt sie',

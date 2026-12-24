@@ -1374,6 +1374,13 @@ const pt: Messages = {
     'Diamond Bullets': 'Marcas em losango',
     Checklist: 'Marcas de verificação',
   } as Record<string, string>,
+  sort: {
+    title: 'Ordenar parágrafos',
+    asc: 'De A a Z',
+    desc: 'De Z a A',
+    needs: 'Para ordenar, selecione vários parágrafos sem tabelas nem quebras de secção entre eles',
+    header: 'O primeiro parágrafo é um cabeçalho',
+  },
   table: {
     editing: 'Edição de tabela',
     moveHandle: 'Clique para selecionar a tabela ou arraste-a para movê-la',

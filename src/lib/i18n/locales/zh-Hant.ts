@@ -1376,6 +1376,13 @@ const zhHant: Messages = {
     'Diamond Bullets': '菱形項目符號',
     Checklist: '核取記號',
   } as Record<string, string>,
+  sort: {
+    title: '段落排序',
+    asc: '遞增',
+    desc: '遞減',
+    needs: '若要排序，請選取多個段落，其間不可有表格或分節符號',
+    header: '第一段為標題',
+  },
   table: {
     editing: '表格編輯',
     moveHandle: '按一下選取表格，拖曳即可移動表格',

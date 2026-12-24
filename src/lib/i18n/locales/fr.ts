@@ -1384,6 +1384,13 @@ const fr: Messages = {
     'Diamond Bullets': 'Puces losange',
     Checklist: 'Coches',
   } as Record<string, string>,
+  sort: {
+    title: 'Trier les paragraphes',
+    asc: 'De A à Z',
+    desc: 'De Z à A',
+    needs: 'Pour trier, sélectionnez plusieurs paragraphes sans tableau ni saut de section entre eux',
+    header: 'Le premier paragraphe est un en-tête',
+  },
   table: {
     editing: 'Modification du tableau',
     moveHandle: 'Cliquez pour sélectionner le tableau, faites-le glisser pour le déplacer',

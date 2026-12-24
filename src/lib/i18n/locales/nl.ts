@@ -1385,6 +1385,13 @@ const nl: Messages = {
     'Diamond Bullets': 'Ruitjes als opsommingstekens',
     Checklist: 'Vinkjes',
   } as Record<string, string>,
+  sort: {
+    title: 'Alinea’s sorteren',
+    asc: 'Van A naar Z',
+    desc: 'Van Z naar A',
+    needs: 'Selecteer om te sorteren meerdere alinea’s zonder tabel of sectie-einde ertussen',
+    header: 'Eerste alinea is een koptekst',
+  },
   table: {
     editing: 'Tabel bewerken',
     moveHandle: 'Klik om de tabel te selecteren, sleep om hem te verplaatsen',

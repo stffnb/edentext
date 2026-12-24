@@ -1377,6 +1377,13 @@ const ko: Messages = {
     'Diamond Bullets': '다이아몬드 글머리 기호',
     Checklist: '체크 표시',
   } as Record<string, string>,
+  sort: {
+    title: '단락 정렬',
+    asc: '오름차순',
+    desc: '내림차순',
+    needs: '정렬하려면 사이에 표나 구역 나누기가 없는 여러 단락을 선택하세요',
+    header: '첫 단락을 머리글로 사용',
+  },
   table: {
     editing: '표 편집',
     moveHandle: '클릭하면 표가 선택되고, 끌면 표가 이동합니다',

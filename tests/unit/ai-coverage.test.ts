@@ -544,6 +544,7 @@ const RIBBON: Record<string, Entry> = {
   bulletList: same('bulletList'), orderedList: same('orderedList'), checklist: same('contentControl'), setNumberingValue: same('orderedList.start'),
   numberFormat: same('orderedList.numPrefix'),
   indentMore: check(fmt({ from: 3, list: 'deeper' }), (d) => !!first(first(d, 'listItem')!, 'bulletList'), LIST), indentLess: check([fmt({ from: 3, list: 'deeper' }), fmt({ from: 3, list: 'shallower' })], (d) => !first(first(d, 'listItem')!, 'bulletList'), LIST),
+  sortParagraphs: check(fmt({ from: 2, to: 3, sort: 'desc' }), (d) => first(d, 'listItem')!.textContent === 'two', LIST), ...Object.fromEntries(['sort-asc', 'sort-desc', 'sort-options'].map((k) => [k, same('sortParagraphs')])),
   formattingMarks: UI, lineSpacing: same('paragraph.lineHeight'), lineSpacingOptions: same('paragraph.lineHeight'),
   'align-left': same('paragraph.textAlign'), 'align-center': same('paragraph.textAlign'), 'align-right': same('paragraph.textAlign'), 'align-justify': same('paragraph.textAlign'),
   'textDir-ltr': same('paragraph.dir'), 'textDir-rtl': same('paragraph.dir'),

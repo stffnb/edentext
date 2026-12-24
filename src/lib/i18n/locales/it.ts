@@ -1373,6 +1373,13 @@ const it: Messages = {
     'Diamond Bullets': 'Punti elenco a rombo',
     Checklist: 'Segni di spunta',
   } as Record<string, string>,
+  sort: {
+    title: 'Ordina paragrafi',
+    asc: 'Dalla A alla Z',
+    desc: 'Dalla Z alla A',
+    needs: 'Per ordinare, selezionare più paragrafi senza tabelle o interruzioni di sezione in mezzo',
+    header: 'Il primo paragrafo è un\'intestazione',
+  },
   table: {
     editing: 'Modifica tabella',
     moveHandle: 'Fai clic per selezionare la tabella, trascinala per spostarla',

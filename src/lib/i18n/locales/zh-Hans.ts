@@ -1375,6 +1375,13 @@ const zhHans: Messages = {
     'Diamond Bullets': '菱形项目符号',
     Checklist: '对勾',
   } as Record<string, string>,
+  sort: {
+    title: '段落排序',
+    asc: '升序',
+    desc: '降序',
+    needs: '要排序，请选择多个段落，其间不能有表格或分节符',
+    header: '首段为标题',
+  },
   table: {
     editing: '表格编辑',
     moveHandle: '单击选中表格，拖动可移动表格',

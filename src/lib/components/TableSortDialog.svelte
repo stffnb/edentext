@@ -7,14 +7,17 @@
   import type { SortKey, SortType, TableSortOptions } from '../editor/extensions/tableSort';
   // LibreOffice's Table ▸ Sort / Word's Layout ▸ Sort: the three keys both offer, the
   // later ones off at column "none". The parent holds the cell selection it runs against.
+  // `paragraphs` asks for one key without a column, for a sort of paragraphs.
   let {
-    columns,
+    paragraphs = false,
+    columns = 1,
     column = 0,
     headerRow = false,
     onApply,
     onClose,
   }: {
-    columns: number;
+    paragraphs?: boolean;
+    columns?: number;
     /** The cursor's column, which is what the dialog offers first. */
     column?: number;
     headerRow?: boolean;
@@ -24,11 +27,7 @@
 
   // Seeded from the cell the dialog opened on; from there the fields are the user's.
   const seed = untrack(() => Math.min(Math.max(0, column), Math.max(0, columns - 1)));
-  let keys = $state<SortKey[]>([
-    { column: seed, descending: false, type: 'auto' },
-    { column: -1, descending: false, type: 'auto' },
-    { column: -1, descending: false, type: 'auto' },
-  ]);
+  let keys = $state<SortKey[]>(untrack(() => (paragraphs ? [seed] : [seed, -1, -1])).map((c) => ({ column: c, descending: false, type: 'auto' })));
   let header = $state(untrack(() => headerRow));
   let root = $state<HTMLElement | null>(null);
 
@@ -55,18 +54,20 @@
   bind:this={root}
   role="dialog"
   tabindex="-1"
-  aria-label={t().table.sortDialogLabel}
+  aria-label={paragraphs ? t().sort.title : t().table.sortDialogLabel}
   onkeydown={onKeydown}
 >
-  <div class="sort-keys">
+  <div class="sort-keys" class:paragraphs>
     {#each keys as key, i}
-      <span class="sort-label">{i === 0 ? t().table.sortBy : t().table.sortThenBy}</span>
-      <select bind:value={key.column} aria-label={i === 0 ? t().table.sortBy : t().table.sortThenBy}>
-        {#if i > 0}<option value={-1}>{t().table.sortNone}</option>{/if}
-        {#each Array.from({ length: columns }, (_, c) => c) as c}
-          <option value={c}>{colName(c)}</option>
-        {/each}
-      </select>
+      <span class="sort-label">{paragraphs ? t().table.sortType : i === 0 ? t().table.sortBy : t().table.sortThenBy}</span>
+      {#if !paragraphs}
+        <select bind:value={key.column} aria-label={i === 0 ? t().table.sortBy : t().table.sortThenBy}>
+          {#if i > 0}<option value={-1}>{t().table.sortNone}</option>{/if}
+          {#each Array.from({ length: columns }, (_, c) => c) as c}
+            <option value={c}>{colName(c)}</option>
+          {/each}
+        </select>
+      {/if}
       <select bind:value={key.type} aria-label={t().table.sortType} disabled={key.column < 0}>
         {#each types as ty}<option value={ty.v}>{ty.label}</option>{/each}
       </select>
@@ -78,7 +79,7 @@
   </div>
   <label class="sort-radio">
     <input type="checkbox" bind:checked={header} />
-    <span>{t().table.sortHeaderRow}</span>
+    <span>{paragraphs ? t().sort.header : t().table.sortHeaderRow}</span>
   </label>
   <div class="sort-actions">
     <span class="sort-spacer"></span>
@@ -107,6 +108,8 @@
     font-size: 0.75rem;
     color: var(--color-text);
   }
+
+  .sort-keys.paragraphs { grid-template-columns: auto 1fr 1fr; }
 
   select {
     min-width: 4.5rem;

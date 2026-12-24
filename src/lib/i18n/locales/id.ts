@@ -1372,6 +1372,13 @@ const id: Messages = {
     'Diamond Bullets': 'Poin Wajik',
     Checklist: 'Tanda Centang',
   },
+  sort: {
+    title: 'Urutkan paragraf',
+    asc: 'A ke Z',
+    desc: 'Z ke A',
+    needs: 'Untuk mengurutkan, pilih beberapa paragraf tanpa tabel atau hentian bagian di antaranya',
+    header: 'Paragraf pertama adalah header',
+  },
   table: {
     editing: 'Pengeditan tabel',
     moveHandle: 'Klik untuk memilih tabel, seret untuk memindahkannya',

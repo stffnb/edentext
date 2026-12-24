@@ -1390,6 +1390,13 @@ const pl: Messages = {
     'Diamond Bullets': 'Punktory rombowe',
     Checklist: 'Znaczniki wyboru',
   } as Record<string, string>,
+  sort: {
+    title: 'Sortuj akapity',
+    asc: 'Od A do Z',
+    desc: 'Od Z do A',
+    needs: 'Aby posortować, zaznacz kilka akapitów, między którymi nie ma tabeli ani podziału sekcji',
+    header: 'Pierwszy akapit jest nagłówkiem',
+  },
   table: {
     editing: 'Edytowanie tabeli',
     moveHandle: 'Kliknij, aby zaznaczyć tabelę, przeciągnij, aby ją przenieść',

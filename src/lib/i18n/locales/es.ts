@@ -1375,6 +1375,13 @@ const es: Messages = {
     'Diamond Bullets': 'Viñetas de rombo',
     Checklist: 'Marcas de verificación',
   } as Record<string, string>,
+  sort: {
+    title: 'Ordenar párrafos',
+    asc: 'De la A a la Z',
+    desc: 'De la Z a la A',
+    needs: 'Para ordenar, seleccione varios párrafos sin tablas ni saltos de sección entre ellos',
+    header: 'El primer párrafo es un encabezado',
+  },
   table: {
     editing: 'Edición de la tabla',
     moveHandle: 'Haga clic para seleccionar la tabla o arrástrela para moverla',

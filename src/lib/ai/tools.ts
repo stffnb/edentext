@@ -11,6 +11,7 @@ import { Fragment, Slice, type Mark, type Node as PMNode } from '@tiptap/pm/mode
 import { Mapping } from '@tiptap/pm/transform';
 import { NodeSelection, type Transaction } from '@tiptap/pm/state';
 import type { EditorView } from '@tiptap/pm/view';
+import { sortScope } from '../editor/extensions/paragraphSort';
 import { hasHeaderRow } from '../editor/extensions/tableSort';
 import { isPaginating } from '../editor/extensions/pageBreaks';
 import { CellSelection, TableMap } from '@tiptap/pm/tables';
@@ -161,7 +162,7 @@ export const TOOLS: ToolDef[] = [
   },
   {
     name: 'format',
-    description: 'Formats paragraphs from…to (to defaults to from), or only find in them. Booleans set or clear.',
+    description: 'Formats paragraphs from…to (default from), or only find in them. Booleans set or clear.',
     parameters: {
       type: 'object',
       properties: {
@@ -172,7 +173,7 @@ export const TOOLS: ToolDef[] = [
         italic: { type: 'boolean' },
         underline: { type: 'boolean' },
         font: str('Font family'),
-        size_pt: { type: 'number', description: 'Font size in points' },
+        size_pt: { type: 'number' },
         color: str('Font colour, #rrggbb'),
         highlight: str('Highlight colour, #rrggbb, or none'),
         style: str('Paragraph, character or list style name'),
@@ -180,6 +181,7 @@ export const TOOLS: ToolDef[] = [
         link: str('URL, or none'),
         bookmark: str('Names the text as a bookmark, for <a href="#name">'),
         list: { type: 'string', enum: ['bullet', 'number', 'none', 'deeper', 'shallower'] },
+        sort: { type: 'string', enum: ['asc', 'desc'] },
         css: str('Other formatting as CSS: border, break-before: page, page: x (new section), tab-stops: 16cm right dotted, initial-letter: 3, list-style-type, font-relief …; block CSS formats whole paragraphs'),
         clear: { type: 'boolean', description: 'Removes direct formatting first' },
       },
@@ -359,7 +361,7 @@ export type AiHost = {
 
 /** One turn's view of the document: numbers from its snapshot, positions mapped since. */
 /** `confirm` asks the user before a tool settles other people's changes; without it they stay. */
-export type TurnContext = { editor: Editor; blocks: Block[]; mapping: Mapping; author: string; commentIds?: string[]; changeIds?: string[]; host?: AiHost; allowed?: Set<string>; confirm?: (message: string) => boolean };
+export type TurnContext = { editor: Editor; blocks: Block[]; mapping: Mapping; author: string; commentIds?: string[]; changeIds?: string[]; host?: AiHost; sorted?: Set<number>; allowed?: Set<string>; confirm?: (message: string) => boolean };
 
 const pageFormat = (name: unknown) => (Object.keys(PAGE_FORMAT_CM) as PageFormat[]).find((f) => f.toLowerCase() === String(name).trim().toLowerCase().replace(/^iso\s*/, 'iso'));
 
@@ -466,10 +468,23 @@ function languageCode(asked: string): DocumentLanguage | null {
 function current(ctx: TurnContext, n: unknown): { node: PMNode; pos: number; text: string; map: number[] } {
   const b = ctx.blocks[Number(n) - 1];
   if (!b) throw new ToolError(`no paragraph ${String(n)}; the document has ${ctx.blocks.length}`);
+  if (ctx.sorted?.has(Number(n))) throw new ToolError(`paragraph ${String(n)} has moved in the sort; sort last`);
   const pos = ctx.mapping.map(b.from - 1, 1);
   const node = ctx.editor.state.doc.nodeAt(pos);
   if (!node?.isTextblock) throw new ToolError(`paragraph ${String(n)} no longer exists`);
   return { node, pos, ...blockText(node, pos) };
+}
+
+// A sort goes in directly, as a table's does. Its paragraphs lose their numbers with it.
+function sortTool(ctx: TurnContext, range: { from: number; to: number }, descending: boolean): void {
+  const { editor: ed } = ctx;
+  ed.commands.setTextSelection(range);
+  const scope = sortScope(ed.state);
+  if (scope?.kind !== 'blocks') throw new ToolError('these paragraphs cannot be sorted; give several neighbouring paragraphs, or items of one list');
+  const end = scope.units.reduce((at, u) => at + u.nodeSize, scope.start);
+  const moved = ctx.blocks.flatMap((b, i) => { const at = ctx.mapping.map(b.from - 1, 1); return at >= scope.start && at < end ? [i + 1] : []; });
+  ed.commands.sortParagraphs({ descending });
+  ctx.sorted = new Set([...(ctx.sorted ?? []), ...moved]);
 }
 
 function contentRange(p: { node: PMNode; pos: number }): [number, number] {
@@ -917,6 +932,7 @@ function run(ctx: TurnContext, call: ToolCall): ToolResult {
         ctx.editor.chain().setTextSelection(listRange()).updateAttributes('orderedList', { numPrefix: prefix ?? null, numSuffix: suffix ?? null }).run();
       }
       if (side) ctx.host!.setPage({ section: sectionAtPos(ctx.editor.state.doc, current(ctx, fromN).pos + 1) + 1, startsOn: /right|recto/.test(side) ? 'odd' : 'even' });
+      if (a.sort != null && a.sort !== '') sortTool(ctx, listRange(), /^desc/i.test(String(a.sort)));
       return { result: 'ok', summary: m.format(fromN, toN) };
     }
     case 'table':
