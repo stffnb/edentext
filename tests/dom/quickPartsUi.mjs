@@ -175,6 +175,10 @@ async function inTabs(context, url, check, MOD, shot) {
   await read(Buffer.from('{"format":"other"}'), 'other.json');
   check(await dialog.locator('.notice.warn', { hasText: 'other.json' }).waitFor().then(() => true, () => false) && (await stored()).length === 2, 'autotext: a foreign file is refused by name');
 
+  const large = { type: 'paragraph', content: [{ type: 'text', text: 'x'.repeat(10.1e6) }] };
+  await read(Buffer.from(JSON.stringify({ format: 'edentext-autotext', version: 1, entries: [{ name: 'Small', content: [para('s')] }, { name: 'Large', content: [large] }] })));
+  check(await dialog.locator('.notice.warn', { hasText: /at most 10 MB.*Nothing was added/ }).waitFor().then(() => true, () => false) && (await stored()).length === 2, 'autotext: an import over a limit names it and adds nothing');
+
   // A cell said to span a billion columns must not hang the editor.
   const cell = { type: 'tableCell', attrs: { colspan: 1e9, rowspan: 1e9 }, content: [para('Wide')] };
   await read(Buffer.from(JSON.stringify({ format: 'edentext-autotext', version: 1, entries: [{ name: 'Hostile', content: [{ type: 'table', content: [{ type: 'tableRow', content: [cell] }] }] }] })));

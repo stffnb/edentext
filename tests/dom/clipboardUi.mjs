@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
+import { answerUnsaved, collectErrors, until } from '../browser.mjs';
+
 // The clipboard pane through its own UI: two copies by key, the pane opened from Home ▸
 // Clipboard's launcher, the older item pasted by a click with its formatting, then deleted
 // and cleared. run.mjs calls it; a probe can call it alone (`shot` saves the pane).
@@ -105,4 +107,96 @@ export async function clipboardUi(page, check, MOD, shot) {
     `copy and paste in the editor keeps content, styles and formatting; the HTML part is resolved (${JSON.stringify(trip)})`);
   check(trip.foreign.bold && trip.foreign.red && /heading/.test(trip.foreign.blocks),
     `the copy's HTML without our attributes still carries bold, colour and the heading (${JSON.stringify(trip.foreign)})`);
+  await keptInTabs(page, check, MOD, shot);
+}
+
+// Keeping the history, in two tabs of a context of its own: nothing is stored before the
+// switch, a new tab and a reload list it in order, and deleting reaches the storage at once.
+async function keptInTabs(main, check, MOD, shot) {
+  const context = await main.context().browser().newContext({ viewport: { width: 1400, height: 1000 }, locale: 'en-US', serviceWorkers: 'block' });
+  const errors = [];
+  const openTab = async () => {
+    const tab = await context.newPage();
+    collectErrors(tab, errors);
+    tab.setDefaultTimeout(8000);
+    await answerUnsaved(tab);
+    await tab.goto(new URL('/', main.url()).href);
+    await tab.waitForSelector('.tiptap');
+    return tab;
+  };
+  const showPane = async (tab) => {
+    await tab.locator('.ribbon-tab', { hasText: 'Home' }).first().click();
+    await tab.locator('button[data-cmd="clipboardHistory"]').click();
+    await tab.locator('.clip-pane').waitFor();
+  };
+  const copy = async (tab, text) => {
+    await tab.evaluate((text) => {
+      const { editor } = document.querySelector('.tiptap');
+      editor.chain().setMeta('addToHistory', false).setContent({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] }).focus().selectAll().run();
+    }, text);
+    await tab.waitForFunction(() => document.activeElement?.classList.contains('ProseMirror'));
+    await tab.keyboard.press(`${MOD}+c`);
+  };
+  const listed = (tab) => tab.locator('.clip-pane .preview').allTextContents();
+  // The texts stored, newest first; null without a database (asked for without making one).
+  const stored = (tab) => tab.evaluate(async () => {
+    if (!(await indexedDB.databases()).some((d) => d.name === 'edentext-clipboard')) return null;
+    return new Promise((done, fail) => {
+      const open = indexedDB.open('edentext-clipboard');
+      open.onerror = () => fail(open.error);
+      open.onsuccess = () => {
+        const all = open.result.transaction('items').objectStore('items').getAll();
+        all.onsuccess = () => { open.result.close(); done(all.result.filter((c) => c.text).reverse().map((c) => c.text)); };
+      };
+    });
+  });
+  const eq = async (read, want, label) => {
+    let got;
+    await until(async () => JSON.stringify(got = await read()) === JSON.stringify(want), 4000);
+    check(JSON.stringify(got) === JSON.stringify(want), `${label} (${JSON.stringify(got)})`);
+  };
+  try {
+    const a = await openTab();
+    await copy(a, 'One');
+    await copy(a, 'Two');
+    await showPane(a);
+    const keep = (tab) => tab.locator('.clip-pane input[role="switch"]');
+    const note = (tab) => tab.locator('.clip-pane .note').textContent();
+    await eq(() => listed(a), ['Two', 'One'], 'clipboard kept: two copies listed');
+    check(await stored(a) === null && !await keep(a).isChecked() && /never saved/.test(await note(a)), 'clipboard kept: off at first, nothing stored, and the note says so');
+    await keep(a).focus();
+    await a.keyboard.press('Space');
+    await eq(() => stored(a), ['Two', 'One'], 'clipboard kept: switching on stores what is listed');
+    check(/not encrypted/.test(await note(a)), 'clipboard kept: the note tells of the storage');
+    if (shot) await a.locator('.clip-pane').screenshot({ path: shot.replace(/(\.\w+)$/, '-kept$1') });
+    const b = await openTab();
+    await showPane(b);
+    await eq(() => listed(b), ['Two', 'One'], 'clipboard kept: a new tab lists them in order');
+    await copy(b, 'Three');
+    await eq(() => listed(a), ['Three', 'Two', 'One'], 'clipboard kept: a copy in one tab reaches the other');
+    await a.locator('.clip-pane [data-clip="delete"]').nth(1).click();
+    await eq(() => listed(b), ['Three', 'One'], 'clipboard kept: a deleted item goes in both tabs');
+    await b.reload();
+    await b.waitForSelector('.tiptap');
+    if (!await b.locator('.clip-pane').count()) await showPane(b);
+    await eq(() => listed(b), ['Three', 'One'], 'clipboard kept: a reload brings back what is left, in order');
+    await b.locator('.clip-pane button.item').last().click();
+    await eq(() => b.evaluate(() => document.querySelector('.tiptap').editor.state.doc.textContent.includes('One')), true, 'clipboard kept: a stored item pastes');
+    // The same switch in Settings, off: gone from the storage, still listed in the tab.
+    await b.locator('.clip-pane .close').click();
+    await a.locator('.qa-btn[title="Settings"]').click();
+    const settings = a.locator('dialog[open]');
+    await settings.getByRole('button', { name: 'Storage' }).or(settings.getByRole('tab', { name: 'Storage' })).first().click();
+    const row = settings.locator('[data-setting="keepClips"] input');
+    check(await row.isChecked(), 'clipboard kept: Settings shows the switch on');
+    await row.click();
+    await eq(() => stored(a), [], 'clipboard kept: switching off deletes what is stored');
+    await a.keyboard.press('Escape');
+    check(!await keep(a).isChecked() && (await listed(a)).length === 2, 'clipboard kept: the tab goes on listing its items');
+    await copy(b, 'Four');
+    await showPane(b);
+    await eq(() => listed(b), ['Four', 'Three', 'One'], 'clipboard kept: the other tab goes on in memory');
+    check((await stored(b)).length === 0 && !await keep(b).isChecked(), 'clipboard kept: and stores nothing any more');
+    check(!errors.length, `clipboard kept: no page error (${errors.join(' | ')})`);
+  } finally { await context.close(); }
 }
