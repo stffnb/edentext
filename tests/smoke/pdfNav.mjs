@@ -95,8 +95,8 @@ export async function checkPdfNav({ page, check }) {
   const nav = pdfNavigation(all);
   const text = pdfPages(all).map((p) => p.text);
   check(nav.xrefOk && nav.pages === 3, `PDF navigation: an update the xref finds, ${nav.pages} pages`);
-  check(bookmarks(nav) === 'Intro Äpfel@1:1, Second level@2:2, Chapter Two@1:3, Deep three@2:3',
-    `PDF navigation: bookmarks follow the body's headings, nested by level, no cell heading, no note number or hidden text (${bookmarks(nav)})`);
+  check(bookmarks(nav) === 'Intro Äpfel@1:1, Cell heading@2:1, Second level@2:2, Chapter Two@1:3, Deep three@2:3',
+    `PDF navigation: bookmarks follow the body's headings, nested by level, a cell's among them, no note number or hidden text (${bookmarks(nav)})`);
   check(links(nav) === '1→1, 1→3, 1→https://example.org/%C3%A4?q=(1), 3→3',
     `PDF navigation: a note anchor and an internal link land on their pages, an external link keeps its URL (${links(nav)})`);
   check(nav.info.title === 'Navigation (Prüfung) 日本' && nav.info.author === 'Zoë Author' && nav.info.subject === 'Bookmarks and links' && nav.info.keywords === 'pdf, outline' && !!nav.lang,
@@ -108,7 +108,7 @@ export async function checkPdfNav({ page, check }) {
 
   const some = await exportPdf(page, '1, 3');
   const part = some && pdfNavigation(some);
-  check(part?.xrefOk && part.pages === 2 && bookmarks(part) === 'Intro Äpfel@1:1, Chapter Two@1:2, Deep three@2:2' && links(part) === '1→1, 1→2, 1→https://example.org/%C3%A4?q=(1), 2→2',
+  check(part?.xrefOk && part.pages === 2 && bookmarks(part) === 'Intro Äpfel@1:1, Cell heading@2:1, Chapter Two@1:2, Deep three@2:2' && links(part) === '1→1, 1→2, 1→https://example.org/%C3%A4?q=(1), 2→2',
     `PDF range 1, 3: two pages, bookmarks and links on the pages kept (${part && `${bookmarks(part)}; ${links(part)}`})`);
   const refused = [];
   for (const r of ['3-1', '9', '', '0', 'a']) if (await exportPdf(page, r)) refused.push(JSON.stringify(r));
