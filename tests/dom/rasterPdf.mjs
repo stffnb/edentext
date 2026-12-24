@@ -496,7 +496,8 @@ export async function checkTextBothSides({ page: tab, check, mod }) {
 }
 
 // The vector PDF's footnotes: each page the editor ends in the text, a list or a table ends in
-// a foot with its own notes, numbered, none on another, and fits the sheet.
+// a foot with its own notes, numbered, none on another, and fits the sheet; the table's header row
+// opens each part of it.
 export async function checkVectorNotes({ page: tab, check }) {
   await tab.evaluate(() => {
     const text = (s) => ({ type: 'text', text: s }), long = 'Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor. '.repeat(5);
@@ -505,7 +506,7 @@ export async function checkVectorNotes({ page: tab, check }) {
     const note = (i, s) => ({ type: 'note', attrs: { id: `v${i}`, kind: 'footnote' }, content: [text(s)] });
     document.querySelector('.tiptap').editor.commands.setContent({ type: 'doc', content: [
       ...some(0, 14), { type: 'bulletList', content: some(14, 28).map((p) => ({ type: 'listItem', content: [p] })) },
-      { type: 'table', content: some(28, 44).map((p) => ({ type: 'tableRow', content: [{ type: 'tableCell', content: [p] }] })) }, ...some(44, 48),
+      { type: 'table', attrs: { repeatHeader: true }, content: some(28, 44).map((p) => ({ type: 'tableRow', content: [{ type: 'tableCell', content: [p] }] })) }, ...some(44, 48),
       { type: 'noteSection', content: Array.from({ length: 48 }, (_, i) => i).filter((i) => i % 4 === 3).flatMap((i) => [note(i, `Note ${i}`), note(i, 'more')]) },
     ] });
   });
@@ -516,7 +517,7 @@ export async function checkVectorNotes({ page: tab, check }) {
     const root = new DOMParser().parseFromString(html, 'text/html').querySelector('.tiptap');
     const feet = [...root.querySelectorAll('.print-foot')];
     return {
-      feet: feet.length, flowing: root.querySelectorAll('.note-section .note').length,
+      feet: feet.length, heads: [...root.querySelectorAll('table')].every((t) => t.tHead?.rows.length === 1), flowing: root.querySelectorAll('.note-section .note').length,
       apart: new Set(feet.flatMap((f) => [...f.querySelectorAll('.note')].map((n) => `${n.id} ${n.style.top}`))).size,
       numbers: feet.flatMap((f) => [...f.querySelectorAll('.note-marker')].map((m) => m.textContent)).join(),
       strays: feet.flatMap((f, i) => [...f.querySelectorAll('.note')].filter((n) => {
@@ -525,7 +526,7 @@ export async function checkVectorNotes({ page: tab, check }) {
       })).length,
     };
   }, html);
-  check(got.feet === pages && !got.flowing && !got.strays && got.apart === 24 && got.numbers === '1,2,3,4,5,6,7,8,9,10,11,12',
+  check(got.feet === pages && got.heads && !got.flowing && !got.strays && got.apart === 24 && got.numbers === '1,2,3,4,5,6,7,8,9,10,11,12',
     `the vector PDF sets each footnote, numbered, at the foot of its page (${JSON.stringify({ pages, ...got })})`);
 
   // Far down a long document the foot still has the whole note's room.

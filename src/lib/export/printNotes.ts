@@ -91,7 +91,7 @@ function editorSpots(live: El, host: El): (Spot | null)[] {
         if (text) spot = { before: copy, text, hyphen: !!above[above.length - 1]?.parentElement?.closest('.pb-hyphen') };
       } else if (!pair.has(parent) && after) {
         const el = copyOf(after);
-        if (el) spot = { before: el };
+        if (el && !el.closest('thead')) spot = { before: el };
       }
     }
     spots.push(spot);
@@ -110,6 +110,8 @@ function stacked(el: El): boolean {
 function cutAbove(root: El, from: number, limit: number): Spot | null {
   const rows = root instanceof HTMLTableElement ? Array.from(root.rows) : null;
   const joined = new Set(rows?.flatMap((row, i) => Array.from(row.cells).flatMap((c) => Array.from({ length: c.rowSpan - 1 }, (_, n) => i + n + 1))));
+  // The rows a page repeats never stand alone at its foot.
+  if (rows) for (let n = (root as HTMLTableElement).tHead?.rows.length ?? 0; n > 0; n--) joined.add(n);
   const children = rows ?? (Array.from(root.children) as El[]);
   let i = children.findIndex((c) => c.getBoundingClientRect().bottom > limit);
   if (i < 0) return null;
@@ -149,8 +151,8 @@ function putFoot(foot: El, { before, text, hyphen }: Spot, forced: boolean): voi
     else if (end && justified) end.data = end.data.trimEnd();
     if (justified && whole.lastElementChild?.tagName !== 'BR') whole.style.textAlignLast = 'justify';
   } else {
-    const cols = whole.querySelector(':scope > colgroup'), body = before.parentElement!.cloneNode(false);
-    if (cols) rest.append(cols.cloneNode(true));
+    const body = before.parentElement!.cloneNode(false);
+    for (const part of Array.from(whole.querySelectorAll(':scope > :is(colgroup, thead)'))) rest.append(part.cloneNode(true));
     rest.append(body);
     for (let row: Element | null = before, below; row; row = below) {
       below = row.nextElementSibling;
@@ -260,10 +262,10 @@ export async function placeNotes(host: El, css: string, sheets: Sheet[], rtl: bo
     const end: Spot = { before: section };
     const stops: Spot[] = [...Array.from(forced, (el) => ({ before: el })), end].filter((s, i, all) => all.findIndex((o) => o.before === s.before) === i);
     const pages = spots.map((spot, i) => ({ spot, from: i ? (spots[i - 1] ? at(spots[i - 1]!).start : null) : paper.getBoundingClientRect().top }));
-    let begin = paper.getBoundingClientRect().top, sheet = 0, first = true;
+    let begin = paper.getBoundingClientRect().top, sheet = 0, first = true, repeated = 0;
     for (let guard = 0; (left.length || owed.length) && guard < 5000; guard++) {
       // A little short of the page, as the engine's own line heights come out a pixel or two apart.
-      const height: number = (first ? sheets[sheet].first : sheets[sheet].height) - 6, bottom = begin + height;
+      const height: number = (first ? sheets[sheet].first : sheets[sheet].height) - 6 - repeated, bottom = begin + height;
       const fits = (s: Spot | null): s is Spot => {
         if (!s) return false;
         const e = at(s).end;
@@ -289,6 +291,7 @@ export async function placeNotes(host: El, css: string, sheets: Sheet[], rtl: bo
           sheet = sheetOf.get(topChild(stop.before))!;
           first = !!sectionOpenerEl(stop.before);
         } else [begin, first] = [bottom, false];
+        repeated = 0;
         continue;
       }
       const notes = due(spot), room = notes.length ? bottom - at(spot).end : 0;
@@ -309,6 +312,7 @@ export async function placeNotes(host: El, css: string, sheets: Sheet[], rtl: bo
       left = left.slice(notes.length);
       if (spot.before === section) break;
       begin = at(spot).start;
+      repeated = spot.before.tagName === 'TR' ? spot.before.closest('table')!.tHead?.offsetHeight ?? 0 : 0;
       sheet = sheetOf.get(topChild(spot.before))!;
       first = forced.has(spot.before) && !!sectionOpenerEl(spot.before);
     }

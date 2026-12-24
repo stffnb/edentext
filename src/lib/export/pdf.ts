@@ -23,6 +23,7 @@ import { columnSetup, opensPage } from '../editor/extensions/columns';
 import { chainParts, effectiveOrderedDef, formatOrdinal, knownNumFormat } from '../utils/orderedListTypes';
 import { defaultBulletChar } from '../utils/bulletListTypes';
 import { styleSheet } from '../styles/sheet.svelte';
+import { headerRowCount } from '../utils/headerRows';
 import { countHeading, openedProperty, outlineLabel, showsLabel, TEXT_BOX } from '../styles/outlineNumbering';
 import { deriveFilename } from '../storage/documentName';
 import { featureFace } from '../fonts/fontFeatureSupport';
@@ -1178,6 +1179,7 @@ export function buildBodyHtml(json: Json, sheet: StyleSheet = styleSheet(), spot
     }
     table.insertBefore(cg, table.firstChild);
   });
+  host.querySelectorAll<HTMLTableElement>('table[data-repeat-header]').forEach(headRows);
   // A block of hidden text, or an empty one with a hidden mark, takes no line, as its
   // decoration does in the editor.
   host.querySelectorAll('p, h1, h2, h3, h4, h5, h6').forEach((el) => {
@@ -1199,6 +1201,16 @@ export function buildBodyHtml(json: Json, sheet: StyleSheet = styleSheet(), spot
   if (!spots) dropBoxSpots(host);
   printTargets(host);
   return host.innerHTML;
+}
+
+// The rows a table repeats, as the head the print engine repeats. A cell reaching out of
+// them would be cut there, so such a table keeps its rows as they are.
+function headRows(table: HTMLTableElement): void {
+  const rows = Array.from(table.rows), n = headerRowCount(table.dataset.repeatHeader, rows.length);
+  if (!n || n === rows.length || rows.slice(0, n).some((r, i) => Array.from(r.cells).some((c) => i + c.rowSpan > n))) return;
+  const head = document.createElement('thead');
+  rows[0].parentElement!.before(head);
+  head.append(...rows.slice(0, n));
 }
 
 // What node views and decorations draw on the page and generateHTML leaves out: each list's
@@ -1560,7 +1572,8 @@ function sectionPages(host: HTMLElement, o: PrintPdfOptions, strip: number, righ
 // The print page's text where it differs from the editor's.
 const TEXT_CSS = `/* generateHTML drops TipTap's .tableWrapper; mirror its (zero) margin. */
 .paper .tiptap table { margin: 0; }
-.paper .tiptap tr { break-inside: avoid; }
+.paper .tiptap :is(tr, thead) { break-inside: avoid; }
+.paper .tiptap thead { break-after: avoid; }
 .paper .tiptap [data-widow-control="false"] { orphans: 1; widows: 1; }
 .paper .tiptap [data-color] { color: var(--font-color, var(--color-page-text)) !important; }
 /* Manual page break (breakBefore) → native page break; never on the first block (no blank leading page).

@@ -119,6 +119,21 @@ describe('PDF navigation', () => {
     expect(targets('[data-cross-ref] a')).toEqual(['Ziel']);
   });
 
+  it('makes a table\'s repeated header rows the head every printed page repeats', () => {
+    const cell = (text: string, rowspan = 1) => ({ type: 'tableCell', attrs: { rowspan }, content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] });
+    const head = (repeatHeader: unknown, span = 1) => {
+      const host = document.createElement('div');
+      host.innerHTML = buildBodyHtml({ type: 'doc', content: [{ type: 'table', attrs: { repeatHeader }, content: [
+        { type: 'tableRow', content: [cell('a', span), cell('b')] },
+        ...['c', 'd'].map((t, i) => ({ type: 'tableRow', content: i + 1 < span ? [cell(t)] : [cell(t), cell(t)] })),
+      ] }] });
+      const table = host.querySelector('table')!;
+      expect(table.rows.length).toBe(3);
+      return table.tHead?.rows.length ?? 0;
+    };
+    expect([head(null), head(true), head(2), head(3), head(2, 2), head(true, 2)]).toEqual([0, 1, 2, 0, 2, 0]);
+  });
+
   // PDF/A-2b: what a validator looks for first, read back through the newest xref.
   it('makes the raster PDF PDF/A-2b: output intent, XMP, matching info, file ID', () => {
     const info = { title: 'Bericht & <Plan>', author: 'Grüße', subject: 'Zweck', keywords: 'a, b' };
