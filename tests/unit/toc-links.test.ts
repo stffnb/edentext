@@ -9,6 +9,10 @@ import { importOdt } from '../../src/lib/import/odt';
 import { buildDocx } from '../../src/lib/export/docx';
 import { buildOdt } from '../../src/lib/export/odt';
 import { builtinStyleSheet } from '../../src/lib/styles/styleSheet';
+import { getSchema } from '@tiptap/core';
+import { extensions } from '../../src/lib/editor/extensions';
+import { linkIndexRows } from '../../src/lib/export/indexLinks';
+import { indexSources, matchRows, rowTarget } from '../../src/lib/editor/extensions/tableOfContents';
 
 const MARGINS = { top: 2, bottom: 2, left: 2, right: 2 };
 const text = (t: string, bookmark?: string) => ({ type: 'text', text: t, ...(bookmark ? { marks: [{ type: 'bookmark', attrs: { name: bookmark } }] } : {}) });
@@ -53,5 +57,35 @@ describe.each(['docx', 'odt'] as const)('index links in %s', (format) => {
       expect(indexes.map((n: any) => (n.attrs.levelFormats ?? []).map((f: any) => f?.text ?? {}).filter((t: any) => t.color || t.underline))).toEqual([[], [], []]);
       ({ content, styles } = doc);
     }
+  });
+});
+
+describe('rows and headings reading alike', () => {
+  // The rows as "text level", the headings likewise, and which heading each row leads to.
+  it.each([
+    ['a numbered chapter, then a heading with its number typed', ['1. Scope', '1. Scope'], ['Scope', '1. Scope'], [0, 1]],
+    ['a numbered chapter, then an appendix without a number', ['1 Scope', 'Scope'], ['Scope', 'Scope'], [0, 1]],
+    ['the same in the other order', ['Scope', '1. Scope'], ['Scope', '1. Scope'], [0, 1]],
+    ['a chapter added since, which moved the numbers on', ['1 Scope', '2 Scope'], ['1 Intro', '2 Scope', '3 Scope'], [1, 2]],
+    ['two levels', ['Scope 2'], ['Scope 1', 'Scope 2'], [1]],
+    ['chapters that changed places', ['One', 'Two'], ['Two', 'One'], [1, 0]],
+    ['one retitled', ['Gone', 'Scope'], ['Scope'], [-1, 0]],
+  ])('%s', (_, rows, heads, at) => {
+    const read = (s: string) => { const m = /^(\D.*) (\d)$/.exec(s); return m ? { text: m[1], level: Number(m[2]) } : { text: s, level: 1 }; };
+    expect(matchRows(rows.map(read), heads.map(read))).toEqual(at);
+  });
+
+  it('follow the bookmark the file named before the words', () => {
+    const entries = [row('Scope', 1, { anchor: 'second' }), row('Scope'), row('Old name', 1, { anchor: 'aside' })];
+    const doc = getSchema(extensions as never).nodeFromJSON({ type: 'doc', content: [
+      heading(1, text('Scope')), heading(1, text('Scope', 'second')), { type: 'paragraph', content: [text('Elsewhere', 'aside')] }] });
+    const sources = indexSources(doc, { index: 'toc' }, undefined);
+    const led = entries.map((_, i) => { const pos = rowTarget(doc, entries, sources, i); return pos === undefined ? null : doc.childBefore(pos + 1).index; });
+    expect(led).toEqual([1, 0, 2]);
+  });
+
+  it('reach a caption listed without its label', () => {
+    const doc = { type: 'doc', content: [{ type: 'tableOfContents', attrs: { index: 'figures', fieldSwitches: '\\a', entries: [row('A view')] } }, caption] };
+    expect((linkIndexRows(doc as any, builtinStyleSheet()).content![0].attrs as any).entries[0].anchor).toBe('_Toc100000001');
   });
 });

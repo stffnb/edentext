@@ -179,6 +179,9 @@ const carriedSwitch = (attrs: Attrs, name: string): string | null => {
 /** Whether a list of captions leaves their label and number out (Word's `\\a`). */
 export const listsBareCaptions = (attrs: Attrs): boolean => carriedSwitch(attrs, 'a') != null;
 
+/** What such a list has of the words after the number, ": A view". */
+export const bareCaption = (text: string): string => text.replace(/^[\s.:–—-]+/, '');
+
 /** Whether an update cannot tell what the index lists: only entry fields, or a bookmark
  *  that is not there. Its rows then stay as the file had them. */
 export function keepsRows(attrs: Attrs, doc: PMNode): boolean {
@@ -193,10 +196,14 @@ export function keepsRows(attrs: Attrs, doc: PMNode): boolean {
 
 const inBookmark = (node: PMNode, name: string): boolean => node.marks.some((m) => m.type.name === 'bookmark' && m.attrs.name === name);
 
+/** The names of the bookmarks a block's own content carries. */
+const blockBookmarks = (node: PMNode): string[] =>
+  node.children.flatMap((c) => c.marks.filter((m) => m.type.name === 'bookmark').map((m) => String(m.attrs.name ?? '')));
+
 /** The headings and styled paragraphs a contents lists, or the captions a list of figures
  *  or tables does, in document order. */
-export function indexSources(doc: PMNode, attrs: Attrs, outline: StyleSheet['outline']): { text: string; level: number; pos: number }[] {
-  const out: { text: string; level: number; pos: number }[] = [];
+export function indexSources(doc: PMNode, attrs: Attrs, outline: StyleSheet['outline']): HeadingRef[] {
+  const out: HeadingRef[] = [];
   const kind = indexKindOf(attrs?.index), part = carriedSwitch(attrs, 'b');
   const listed = (node: PMNode): boolean => {
     let hit = !part;
@@ -212,8 +219,8 @@ export function indexSources(doc: PMNode, attrs: Attrs, outline: StyleSheet['out
       node.forEach((child, offset) => {
         if (child.type.name === 'sequenceField' && seqCategoryOf(child.attrs.category as string) === category) end = offset + child.nodeSize;
       });
-      const text = end < 0 || !listed(node) ? '' : bare ? blockText(node.cut(end)).replace(/^[\s.:–—-]+/, '') : blockText(node);
-      if (text) out.push({ text, level: 1, pos });
+      const text = end < 0 || !listed(node) ? '' : bare ? bareCaption(blockText(node.cut(end))) : blockText(node);
+      if (text) out.push({ text, level: 1, pos, names: blockBookmarks(node) });
       return false;
     });
     return out;
@@ -231,7 +238,7 @@ export function indexSources(doc: PMNode, attrs: Attrs, outline: StyleSheet['out
     const level = levelOf(node.type.name, node.attrs), text = level && listed(node) ? blockText(node) : '';
     if (!level || !text) return;
     const label = !heading || numberless?.includes(level) ? '' : numbers.get(pos)?.label ?? '';
-    out.push({ text: (tabbed && label.trim() ? `${label.trimEnd()}\t` : label) + text, level, pos });
+    out.push({ text: (tabbed && label.trim() ? `${label.trimEnd()}\t` : label) + text, level, pos, names: blockBookmarks(node) });
   });
   return out;
 }
@@ -627,28 +634,74 @@ function indexPlace(tr: Transaction, $from: ResolvedPos, type: NodeType): number
 const INDEX_UPDATE = 'pm-index-update';
 export type IndexUpdate = 'all' | 'pages';
 
-// Which fresh row each cached one is, in order and each used once: by its text, else with
-// its number label and spacing set aside (a file's "1.\tIntroduction", our "1 Introduction").
-// -1 where none reads the same — a heading since removed or retitled.
-export function matchRows(cached: { text: string }[], fresh: { text: string }[]): number[] {
+type Row = { text: string; level?: number; anchor?: string };
+type RowSource = { text: string; level?: number; names?: string[] };
+
+// Beyond this many rows times sources the pairing by order is left out.
+const ORDERED_MATCH_LIMIT = 4_000_000;
+
+// Which fresh row each cached one is, each used once: the one holding its bookmark, else by
+// its text, or that without number label and spacing (a file's "1.\tIntroduction", our
+// "1 Introduction"), as many in one order as possible. -1: a heading removed or retitled.
+export function matchRows(cached: Row[], fresh: RowSource[]): number[] {
   const bare = (t: string) => t.replace(/\s+/g, ' ').trim().replace(/^(?:\d+|[A-Z])(?:[.:](?:\d+|[A-Z]))*[.:)]?\s+/, '');
-  const used = new Set<number>();
-  const out = cached.map(() => -1);
-  for (const key of [(t: string) => t, bare]) {
-    cached.forEach((c, i) => {
-      if (out[i] >= 0) return;
-      const j = fresh.findIndex((f, k) => !used.has(k) && key(f.text) === key(c.text));
-      if (j >= 0) { out[i] = j; used.add(j); }
-    });
+  const used = new Set<number>(), out = cached.map(() => -1);
+  const take = (i: number, j: number) => { out[i] = j; used.add(j); };
+  cached.forEach((c, i) => {
+    const j = c.anchor ? fresh.findIndex((f, k) => !used.has(k) && !!f.names?.includes(c.anchor!)) : -1;
+    if (j >= 0) take(i, j);
+  });
+  const keyed = (r: Row | RowSource, at: number) => ({ at, text: r.text, bare: bare(r.text), level: r.level });
+  const rows = cached.map(keyed).filter((r) => out[r.at] < 0), sources = fresh.map(keyed).filter((f) => !used.has(f.at));
+  const score = (r: typeof rows[number], f: typeof rows[number]) =>
+    r.bare !== f.bare && r.text !== f.text ? 0 : (r.text === f.text ? 6 : 4) + (r.level === f.level ? 1 : 0);
+  while (rows.length && sources.length && score(rows[0], sources[0]) === 7) take(rows.shift()!.at, sources.shift()!.at);
+
+  const width = sources.length + 1;
+  if (rows.length && rows.length * width <= ORDERED_MATCH_LIMIT) {
+    // best[i, j]: the highest score the rows from i on reach with the sources from j on.
+    const best = new Int32Array((rows.length + 1) * width);
+    for (let i = rows.length - 1; i >= 0; i--) {
+      for (let j = sources.length - 1; j >= 0; j--) {
+        const pair = score(rows[i], sources[j]);
+        best[i * width + j] = Math.max(best[(i + 1) * width + j], best[i * width + j + 1], pair && pair + best[(i + 1) * width + j + 1]);
+      }
+    }
+    for (let i = 0, j = 0; i < rows.length && j < sources.length;) {
+      const pair = score(rows[i], sources[j]), here = best[i * width + j];
+      if (pair && pair + best[(i + 1) * width + j + 1] === here) take(rows[i++].at, sources[j++].at);
+      else if (best[i * width + j + 1] === here) j++;
+      else i++;
+    }
+  }
+  // What stands in another order than its row does.
+  for (const key of ['text', 'bare'] as const) {
+    for (const r of rows) {
+      const f = out[r.at] < 0 ? sources.find((s) => !used.has(s.at) && s[key] === r[key]) : undefined;
+      if (f) take(r.at, f.at);
+    }
   }
   return out;
+}
+
+/** Where a row leads: the block holding the bookmark its file named, else what reads the same. */
+export function rowTarget(doc: PMNode, entries: TocEntry[], sources: HeadingRef[], i: number): number | undefined {
+  const { anchor } = entries[i];
+  let at: number | undefined;
+  if (anchor) {
+    doc.descendants((node, pos) => {
+      if (at === undefined && node.isTextblock && blockBookmarks(node).includes(anchor)) at = pos;
+      return at === undefined;
+    });
+  }
+  return at ?? sources[matchRows(entries, sources)[i]]?.pos;
 }
 
 // `''` is a title the file deliberately doesn't have, so only a missing one defaults.
 export const tocTitle = (title: unknown, index: unknown): string =>
   typeof title === 'string' ? title : indexTitle(indexKindOf(index));
 
-type HeadingRef = { text: string; level: number; pos: number };
+type HeadingRef = { text: string; level: number; pos: number; names?: string[] };
 
 // Where a page boundary breaks the rows: in one column the row taking the gap as its top
 // margin; in columns the row each further block starts at, and the block before's height.
@@ -776,7 +829,7 @@ class TocView {
       // The saved rows stay as they are; each takes the page of the source it names.
       const fresh = entries;
       const found = heads!;
-      const at = matchRows(cached, fresh);
+      const at = matchRows(cached, found);
       entries = cached.map((e, i) => {
         const f = fresh[at[i]];
         if (!f) return e;
@@ -966,8 +1019,7 @@ class TocView {
       row.addEventListener('mousedown', ev => {
         ev.preventDefault();
         ev.stopPropagation();
-        const sources = heads ? null : this.sources();
-        const pos = heads ? heads[i]?.pos : sources![matchRows(entries, sources!)[i]]?.pos;
+        const pos = heads ? heads[i]?.pos : rowTarget(this.editor.state.doc, entries, this.sources(), i);
         if (pos != null) this.goTo(pos);
       });
     });

@@ -2,7 +2,7 @@
 
 import { indexSeqCategory, seqCategoryOf, sequenceFieldText } from '../editor/extensions/caption';
 import { runHidden } from '../editor/extensions/hiddenText';
-import { indexKindOf, matchRows, tocLevelOf, type TocEntry } from '../editor/extensions/tableOfContents';
+import { bareCaption, indexKindOf, listsBareCaptions, matchRows, tocLevelOf, type TocEntry } from '../editor/extensions/tableOfContents';
 import type { StyleSheet } from '../styles/styleSheet';
 
 type Mark = { type: string; attrs?: Record<string, any> };
@@ -11,7 +11,7 @@ type Node = { type: string; attrs?: Record<string, any>; content?: Node[]; marks
 // The bookmarks Word and LibreOffice set on what an index lists.
 const INDEX_BOOKMARK = /^(?:_Toc|__RefHeading)\w+$/;
 
-type Source = { node: Node; text: string; level: number };
+type Source = { node: Node; text: string; level: number; names: string[] };
 
 /**
  * A copy of the document whose contents, figure and table rows name the bookmark of the
@@ -32,7 +32,7 @@ export function linkIndexRows<N extends Node>(doc: N, sheet: StyleSheet): N {
   const taken = new Set<string>(), nameOf = new Map<Node, string>();
   let last = 100000000;
   for (const block of blocks) {
-    const names = (block.content ?? []).flatMap((c) => (c.marks ?? []).filter((m) => m.type === 'bookmark').map((m) => String(m.attrs?.name ?? '')));
+    const names = bookmarksOf(block);
     // A copied heading brought its bookmark along; the name stays the first one's.
     const own = names.find((n) => INDEX_BOOKMARK.test(n) && !taken.has(n));
     if (own) nameOf.set(block, own);
@@ -46,9 +46,8 @@ export function linkIndexRows<N extends Node>(doc: N, sheet: StyleSheet): N {
   const texts = new Map(blocks.map((b) => [b, textOf(b, sheet)]));
   for (const index of indexes) {
     const rows = index.attrs!.entries as TocEntry[];
-    const sources = sourcesOf(index, blocks, texts);
-    const at = matchRows(rows, sources);
-    matchLabelled(rows, sources, at, sheet);
+    const sources = sourcesOf(index, blocks, texts, sheet);
+    const at = rowTargets(rows, sources, sheet);
     entries.set(index, rows.map(({ anchor, ...row }, i) => {
       if (anchor && taken.has(anchor)) return { ...row, anchor };
       const target = sources[at[i]]?.node;
@@ -73,6 +72,16 @@ export function linkIndexRows<N extends Node>(doc: N, sheet: StyleSheet): N {
   return copy(doc) as N;
 }
 
+const bookmarksOf = (block: Node): string[] =>
+  (block.content ?? []).flatMap((c) => (c.marks ?? []).filter((m) => m.type === 'bookmark').map((m) => String(m.attrs?.name ?? '')));
+
+/** Which source each row leads to, -1 for none. */
+export function rowTargets(rows: TocEntry[], sources: { text: string; level: number; names?: string[] }[], sheet: StyleSheet): number[] {
+  const at = matchRows(rows, sources);
+  matchLabelled(rows, sources, at, sheet);
+  return at;
+}
+
 const rowsLink = (index: Node): boolean => {
   const kind = indexKindOf(index.attrs?.index);
   return (kind === 'toc' || kind === 'figures' || kind === 'tables') && index.attrs?.links !== false
@@ -80,23 +89,22 @@ const rowsLink = (index: Node): boolean => {
 };
 
 // What the index lists, as its node view collects it (tableOfContents.ts), without the numbers.
-function sourcesOf(index: Node, blocks: Node[], texts: Map<Node, string>): Source[] {
+function sourcesOf(index: Node, blocks: Node[], texts: Map<Node, string>, sheet: StyleSheet): Source[] {
   const a = index.attrs ?? {}, kind = indexKindOf(a.index);
   const listedAt = tocLevelOf(a);
   const category = kind === 'toc' ? null : indexSeqCategory(kind, a.seqCategory);
-  const levelOf = (n: Node): number | undefined => {
-    if (category) return n.content?.some((c) => c.type === 'sequenceField' && seqCategoryOf(c.attrs?.category) === category) ? 1 : undefined;
-    return listedAt(n.type, n.attrs);
-  };
+  const bare = listsBareCaptions(a);
   return blocks.flatMap((node) => {
-    const level = levelOf(node), text = texts.get(node)!;
-    return level && text ? [{ node, text, level }] : [];
+    const seq = category ? node.content?.findLastIndex((c) => c.type === 'sequenceField' && seqCategoryOf(c.attrs?.category) === category) ?? -1 : -1;
+    const level = category ? (seq < 0 ? undefined : 1) : listedAt(node.type, node.attrs);
+    const text = !level ? '' : category && bare ? bareCaption(textOf({ ...node, content: node.content!.slice(seq + 1) }, sheet)) : texts.get(node)!;
+    return level && text ? [{ node, text, level, names: bookmarksOf(node) }] : [];
   });
 }
 
 // A row whose chapter label has words of its own ("Chapter 1 Scope") ends in the heading's
 // text; it is the next free heading of its level between the rows already found.
-function matchLabelled(rows: TocEntry[], sources: Source[], at: number[], sheet: StyleSheet): void {
+function matchLabelled(rows: TocEntry[], sources: { text: string; level: number }[], at: number[], sheet: StyleSheet): void {
   const squash = (s: string) => s.replace(/\s+/g, ' ').trim();
   rows.forEach((row, i) => {
     const numbered = sheet.outline?.[row.level - 1];
