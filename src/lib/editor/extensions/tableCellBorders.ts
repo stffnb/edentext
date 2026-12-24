@@ -5,6 +5,7 @@ import type { CommandProps } from '@tiptap/core';
 import type { EditorState } from '@tiptap/pm/state';
 import { TableMap } from '@tiptap/pm/tables';
 import { selectedRect, isInTable, onCellsAll } from './tableSelection';
+import { wholeState } from './tableParts';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { DecorationSet } from '@tiptap/pm/view';
 import type { Node as PMNode } from '@tiptap/pm/model';
@@ -357,9 +358,10 @@ type EffectiveBorder = { widthPt: number; color: string; line: BorderLine } | 'n
 // exactly the pen border (width + color), so the default thin pen lights up a fresh table
 // and a thicker pen turns it off. 'none' = borderless region; null outside a table.
 export function activeBorderPresets(
-  state: EditorState,
+  current: EditorState,
   spec: Exclude<BorderSpec, null>,
 ): Record<BorderPreset | 'none', boolean> | null {
+  const state = wholeState(current);
   if (!isInTable(state)) return null;
   const rect = selectedRect(state);
 

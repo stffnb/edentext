@@ -8,6 +8,7 @@
   import { sortScope } from '../../../editor/extensions/paragraphSort';
   import { hasHeaderRow, type TableSortOptions } from '../../../editor/extensions/tableSort';
   import { selectedRect } from '../../../editor/extensions/tableSelection';
+  import { wholeState } from '../../../editor/extensions/tableParts';
   import { t } from '../../../i18n/i18n.svelte';
 
   // Sorts the selected paragraphs or the list; in a table its rows, as the Table tab does.
@@ -36,7 +37,7 @@
     {#if asking}
       <div class="sort-panel" use:anchored>
         {#if kind === 'table'}
-          {@const rect = selectedRect(editor.state)}
+          {@const rect = selectedRect(wholeState(editor.state))}
           <TableSortDialog columns={rect.map.width} column={rect.left} headerRow={hasHeaderRow(rect.table)} onApply={apply} onClose={closeMenu} />
         {:else}
           <TableSortDialog paragraphs onApply={apply} onClose={closeMenu} />

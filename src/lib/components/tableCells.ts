@@ -6,6 +6,7 @@ import type { EditorView } from '@tiptap/pm/view';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { CellSelection } from '@tiptap/pm/tables';
 import { cellsView, isInTable, selectedRect } from '../editor/extensions/tableSelection';
+import { onTableParts, wholeState } from '../editor/extensions/tableParts';
 import { DEFAULT_CELL_PADDING, parseCellPadding, type CellPadding } from '../editor/extensions/tableCellPadding';
 import type { TableAlign } from '../editor/extensions/tableDistribute';
 import type { CellTextFlow, CellVerticalAlign } from '../editor/extensions/tableCellAlign';
@@ -35,7 +36,7 @@ function eachCell(state: EditorState, f: (cell: PMNode, pos: number) => void): v
  *  outside a cell. */
 export function cellAttr(state: EditorState, name: string): string | null {
   const values = new Set<string | null>();
-  eachCell(state, (cell) => values.add((cell.attrs[name] as string) ?? null));
+  eachCell(wholeState(state), (cell) => values.add((cell.attrs[name] as string) ?? null));
   if (values.size === 0) return null;
   return values.size > 1 ? '' : ([...values][0] ?? null);
 }
@@ -56,7 +57,7 @@ export function repeatsHeader(state: EditorState): boolean {
  *  the first row); with them already repeating it is switched off. */
 export function toggleRepeatHeader(c: ChainedCommands, state: EditorState): ChainedCommands {
   if (!isInTable(state)) return c;
-  const rect = selectedRect(state);
+  const rect = selectedRect(wholeState(state));
   const now = headerRowCount(rect.table.attrs.repeatHeader, rect.map.height);
   const want = rect.top === 0 ? rect.bottom : 1;
   return c.setTableAttributes({ repeatHeader: now && (now === want || rect.top > 0) ? null : headerRowAttr(want) });
@@ -98,14 +99,14 @@ export function cellHAlign(view: EditorView): CellHAlign | null {
 /** Places the selected cells' content (or the cursor's cell's): the cell's vertical
  *  alignment and every paragraph's in it, as the table layout's alignment grid does. */
 export function alignCells(editor: Editor, v: CellVerticalAlign | null, h: CellHAlign): void {
-  editor.chain().focus().setCellAttribute('verticalAlign', v).command(({ tr, state }) => {
+  editor.chain().focus().setCellAttribute('verticalAlign', v).command(onTableParts(({ tr, state }) => {
     eachCell(state, (cell, pos) => cell.descendants((n, p) => {
       if (n.type.spec.tableRole === 'table') return false;
       if (n.isTextblock && 'textAlign' in n.attrs) tr.setNodeAttribute(tr.mapping.map(pos + 1 + p), 'textAlign', h);
       return !n.isTextblock;
     }));
     return true;
-  }).run();
+  })).run();
 }
 
 // Word's alignment grid: rows place the content in the cell's height, columns across its

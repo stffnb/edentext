@@ -15,6 +15,7 @@
   import { ignoreGrammar, type GrammarFix } from '../spell/grammar.svelte';
   import { spellController, personalDictionary } from '../spell/controller';
   import { cellsView, isInTable, selectedRect } from '../editor/extensions/tableSelection';
+  import { wholeState } from '../editor/extensions/tableParts';
   import { currentCellFormat, currentCellFormula, currentCellName, guessFormula } from '../editor/extensions/tableFormula';
   import type { CellFormat } from '../utils/cellFormat';
   import type { ChapterStart } from '../utils/chapterField';
@@ -1122,7 +1123,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
   let tableGrid = $derived.by(() => {
     const state = uiEditor?.state;
     if (uiTick < 0 || !state || !isInTable(state)) return NO_TABLE;
-    const rect = selectedRect(state);
+    const rect = selectedRect(wholeState(state));
     return {
       columns: rect.map.width,
       column: rect.left,

@@ -3,6 +3,7 @@
 <script lang="ts">
   import type { Editor, ChainedCommands } from '@tiptap/core';
   import { isInTable, selectedRect } from '../../../editor/extensions/tableSelection';
+  import { wholeState } from '../../../editor/extensions/tableParts';
   import { CELL_ALIGNS, TABLE_ALIGNS, TEXT_FLOWS, alignCells, TABLE_MOVES, TABLE_SELECTS, tableMoveState, cellAttr, cellHAlign, cellPadding, repeatsHeader, rowMayBreak, toggleRepeatHeader } from '../../tableCells';
   import { cellSideIndex } from '../../../editor/extensions/tableView';
   import { tableGeometry } from '../../../editor/extensions/tableDistribute';
@@ -57,7 +58,7 @@
   const NO_TABLE = { columns: 1, column: 0, headerRow: false, cell: null as string | null, formula: '=SUM(ABOVE)', format: null as CellFormat | null };
   const grid = $derived.by(() => {
     if (!inTable || !editor) return NO_TABLE;
-    const rect = selectedRect(editor.state);
+    const rect = selectedRect(wholeState(editor.state));
     return {
       columns: rect.map.width,
       column: rect.left,

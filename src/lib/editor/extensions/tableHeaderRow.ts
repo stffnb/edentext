@@ -5,6 +5,7 @@ import type { CommandProps } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { Plugin, type EditorState } from '@tiptap/pm/state';
 import { selectedRect, isInTable, onCellsAll } from './tableSelection';
+import { wholeState } from './tableParts';
 import { parseTableLook, type TableRegion } from '../../styles/tableStyles';
 
 // "Header row"/"header column" as a styling preset: the first row (or column) gets bold
@@ -66,7 +67,8 @@ export function isInHeaderCell(state: EditorState): boolean {
 
 // True when the area is on: the style's option for a styled table, else the header fill
 // on every cell of the first row / first column.
-export function isHeaderStyled(state: EditorState, axis: HeaderAxis): boolean {
+export function isHeaderStyled(current: EditorState, axis: HeaderAxis): boolean {
+  const state = wholeState(current);
   const styled = styledTable(state);
   if (styled) return parseTableLook(styled.attrs.tableLook)[LOOK_REGION[axis]];
   const info = headerCellPositions(state, axis);
