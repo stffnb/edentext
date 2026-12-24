@@ -83,8 +83,8 @@ function unitsOf(text: Y.XmlText, me: number, known: number, t: Y.Transaction, i
     // (a sort); an Enter right behind this run leaves it alone in its block on purpose.
     const gone = (c: Char & { live: boolean } | undefined) => !!c && !c.live;
     const beside = unseen && besideOf(text, all, i, j);
-    const left = !lost && textLive && (gone(before) && gone(after) || (beside && parted(all, i, j))
-      || (rewritten && !c.known && ((gone(before) && !after) || (!before && gone(after)))));
+    const left = !lost && textLive && !c.known && (gone(before) && gone(after) || (beside && parted(all, i, j))
+      || (rewritten && ((gone(before) && !after) || (!before && gone(after)))));
     if (lost || left) {
       let l = '';
       for (let k = i - 1; k >= 0 && l.length < CONTEXT && !all[k].own; k--) l = all[k].ch + l;
@@ -251,9 +251,12 @@ export function attachRescue(editor: Editor, ydoc: Y.Doc, binding: Binding, um: 
 
   let queue: Plan[] = [];
   let scheduled = false, destroyed = false;
+  // Where this client's own writes end: whoever knew one letter of a write knew all of it.
+  const ends: number[] = [];
   const after = (t: Y.Transaction) => {
+    const me = ydoc.clientID, end = t.afterState.get(me) ?? 0;
+    if (end > (t.beforeState.get(me) ?? 0)) ends.push(end);
     if (t.local || !binding.prosemirrorView) return;
-    const me = ydoc.clientID;
     const isNew = (it: Y.Item) => it.id.clock >= (t.beforeState.get(it.id.client) ?? 0);
     const texts = new Set<Y.XmlText>();
     for (const type of t.changed.keys()) if (type instanceof Y.XmlText) texts.add(type);
@@ -264,7 +267,8 @@ export function attachRescue(editor: Editor, ydoc: Y.Doc, binding: Binding, um: 
         if (s instanceof Y.Item && s.parent instanceof Y.XmlText) texts.add(s.parent);
       }
     }
-    const known = knownUpTo(t, me);
+    const sure = knownUpTo(t, me);
+    const known = (sure && ends[ends.findLastIndex((e) => e < sure) + 1]) || sure;
     const units = [...texts].flatMap((text) => unitsOf(text, me, known, t, isNew, foreign));
     if (!units.length) return;
     const sites = sitesOf(ydoc, t, me, isNew);

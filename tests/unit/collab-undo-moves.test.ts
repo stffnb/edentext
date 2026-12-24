@@ -29,11 +29,9 @@ async function relay() {
 }
 const shown = (ed: Editor) => { const out: string[] = []; ed.state.doc.forEach((n) => { if (n.isTextblock) out.push(n.textBetween(0, n.content.size, '', (l) => (l.type.name === 'image' ? '#' : '^'))); }); return out.join('¶'); };
 
-// `A¶d` splits behind d, `BXYd` types XY behind d, `B>XYa` before a, `A<a` joins a's paragraph to the one before,
-// `B-de` deletes, `A=g` makes g's paragraph a heading, `A#b` and `A^b` put a picture and a footnote behind b; `uA`, `rA` undo and redo; between brackets nothing is relayed.
-async function run(steps: string, ends = true) {
+function open(texts: string[]) {
   for (let i = 0; i < 2; i++) {
-    const ed = new Editor({ extensions, content: { type: 'doc', content: TEXT.map((text) => ({ type: 'paragraph', content: [{ type: 'text', text }] })) } });
+    const ed = new Editor({ extensions, content: { type: 'doc', content: texts.map((text) => ({ type: 'paragraph', content: [{ type: 'text', text }] })) } });
     const ydoc = new Y.Doc();
     ydoc.clientID = 100 + i;
     if (i) Y.applyUpdate(ydoc, Y.encodeStateAsUpdate(cs[0].ydoc), 'relay');
@@ -43,6 +41,12 @@ async function run(steps: string, ends = true) {
     ydoc.on('update', (u: Uint8Array, origin: unknown) => { if (origin !== 'relay') c.out.push(u); });
     cs.push(c);
   }
+}
+
+// `A¶d` splits behind d, `BXYd` types XY behind d, `B>XYa` before a, `A<a` joins a's paragraph to the one before,
+// `B-de` deletes, `A=g` makes g's paragraph a heading, `A#b` and `A^b` put a picture and a footnote behind b; `uA`, `rA` undo and redo; between brackets nothing is relayed.
+async function run(steps: string, ends = true) {
+  open(TEXT);
   const chars: { ch: string; by?: Step; gone: Step[] }[] = [...TEXT.join('¶')].map((ch) => ({ ch, gone: [] }));
   const live = (c: (typeof chars)[number]) => (!c.by || c.by.on) && !c.gone.some((s) => s.on);
   let held = false;
@@ -103,4 +107,19 @@ describe('undo and redo around a split or join another client worked in', () => 
   ]) it(steps, () => run(steps));
   // A paragraph's end may stay: the other took the emptied one away, or moved its text on.
   for (const steps of ['B-abcdefgh A<t uB rB uB', 'B<a A<t uB A=a rB uA rA']) it(steps, () => run(steps, false));
+});
+
+// A keeps the end of B's split copy where it is in the new document and drops its start.
+it("a new document's text stays where it was put, also around text the other's Enter copied", async () => {
+  const words = 'Lorem ipsum dolor sit amet, consectetur elit. ';
+  open(Array.from({ length: 12 }, (_, i) => `P${i} ${words.repeat(3)}`));
+  const [a, b] = cs;
+  let at = 0;
+  b.ed.state.doc.descendants((n, p) => { if (n.isText && n.text!.startsWith('P7 ')) at = p + 10; });
+  b.ed.chain().setTextSelection(at).splitBlock().run();
+  await relay();
+  const want = Array.from({ length: 16 }, (_, i) => `C${i} ${words.repeat(2)}`);
+  a.ed.commands.setContent({ type: 'doc', content: want.map((text) => ({ type: 'paragraph', content: [{ type: 'text', text }] })) });
+  await relay();
+  for (const c of cs) expect(shown(c.ed)).toBe(want.join('¶'));
 });

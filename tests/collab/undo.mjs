@@ -566,6 +566,13 @@ try {
     Array.from({ length: 50 }, (_, i) => ({ type: 'paragraph', content: [{ type: 'text', text: `C${i} ${l.repeat(2)}` }] })) }), lorem);
   await pause();
   await a.evaluate(() => window.__yjsUndo.undoManager.clear());
+  // Paragraph by paragraph: B's earlier Enter copied text that the new document keeps in part.
+  const whole = (page) => page.evaluate((l) => {
+    const out = [];
+    document.querySelector('.tiptap-host .tiptap').editor.state.doc.forEach((n) => { if (n.content.size) out.push(n.textContent); });
+    return out.length === 50 && out.every((t, i) => t === `C${i} ${l.repeat(2)}`);
+  }, lorem);
+  await verify(async () => [await whole(a), await whole(b)], (v) => v.every(Boolean), (v) => `a new document reads alike on both sides, each paragraph whole (${json(v)})`);
   const [plain] = await shapes();
   await a.evaluate(() => document.querySelector('.tiptap-host .tiptap').editor.chain().focus().setTextSelection(3).setColumns(2).run());
   await pause();
