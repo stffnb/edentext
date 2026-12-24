@@ -31,7 +31,7 @@ import { HEADER_SHADE } from '../editor/extensions/tableHeaderRow';
 import { asLevel, asPictureBorder, asPictureOpacity } from '../utils/pictureLook';
 import { colorModeOf, cropOf, fitInlineImage, framePx, stackRank, wrapGap, wrapGapAttr, type Crop, type WrapGap } from '../editor/extensions/image';
 import { odfChartData, odfChartDataUrl } from './chart';
-import { readOdtObject, type EmbeddedObject } from '../utils/embeddedObject';
+import { cropKey, readOdtObject, type EmbeddedObject } from '../utils/embeddedObject';
 import { formatTabStops, normalizeLeader } from '../editor/extensions/tabStops';
 import { normalizeDropCap } from '../editor/extensions/dropCap';
 import { isEmphasis, normalizeTextScale, type CapsMode, type Emphasis, type LineStyle, type Relief } from '../editor/extensions/textEffects';
@@ -760,8 +760,9 @@ function convertFrame(frame: Element, ctx: Ctx): Node | null {
   const objEl = frameObject(frame);
   const object = !!objEl;
   if (!hrefs.length && !object) return null;
-  // A chart the editor cannot draw keeps its parts for an ODT save, under its replacement.
-  const kept = chartObject(objEl, ctx);
+  // A chart the editor cannot draw, a spreadsheet or another document keeps its parts for an
+  // ODT save, under its replacement.
+  const kept = chartObject(objEl, ctx) ?? odfObject(objEl, ctx);
   if (object && !kept) ctx.warnings.add(WARN.objectsAsPictures);
   const href = hrefs.find(h => loadImageDataUrl(h, ctx)) ?? hrefs[0];
   let src = href ? loadImageDataUrl(href, ctx) : null;
@@ -789,6 +790,7 @@ function convertFrame(frame: Element, ctx: Ctx): Node | null {
   // The clip is measured against the frame's own picture, which a fallback only replaces.
   const crop = clipCrop(gp['fo:clip'], ctx.files[hrefs[0]], ctx.files[href]);
   if (crop) attrs.crop = crop;
+  if (kept?.ole) kept.ole.crop = cropKey(crop);
   const mode = colorModeOf(gp['draw:color-mode']);
   if (mode) attrs.colorMode = mode;
   pictureLook(gp, attrs);
@@ -1122,6 +1124,13 @@ function formulaFrameBox(frame: Element, ctx: Ctx): Record<string, number> {
   if (pos === 'bottom' && !area) return { ...box, drop: r(outer) };
   if (pos === 'top' && !area) return { ...box, drop: 0 };
   return {};
+}
+
+// The directory of any other object with a content of its own (a spreadsheet, a formula).
+function odfObject(obj: Element | undefined, ctx: Ctx): EmbeddedObject | null {
+  if (obj?.localName !== 'object') return null;
+  const dir = (obj.getAttributeNS(NS.xlink, 'href') ?? '').replace(/^\.\//, '').replace(/\/$/, '');
+  return dir ? readOdtObject(ctx.files, dir, 'ole') : null;
 }
 
 // The directory of a chart object, kept whole so an ODT save writes the chart back; null

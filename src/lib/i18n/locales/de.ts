@@ -2543,6 +2543,7 @@ const de: Messages = {
     saveDocument: 'Dokument speichern',
     couldNotSave: 'Diese Datei konnte nicht gespeichert werden.',
     chartsSavedAsPictures: 'In diesem Format werden Diagramme als Bilder gespeichert. Als Diagramm bleiben sie nur in dem Format erhalten, aus dem sie stammen.',
+    objectsSavedAsPictures: 'Einige eingebettete Objekte (z. B. Tabellenblätter) werden nur als Bild gespeichert, weil dieses Format sie nicht aufnehmen kann oder ihr Bild geändert wurde.',
     smartArtAsShapes: 'In diesem Format werden SmartArt-Grafiken als einfache Formen gespeichert. SmartArt bleiben sie nur in DOCX.',
     fileChangedElsewhere: (name: string) => `„${name}“ wurde seit dem letzten Öffnen oder Speichern außerhalb von EdenText geändert. Trotzdem überschreiben? Andernfalls wird das Dokument unter einem neuen Namen gespeichert.`,
     scriptBlocked: 'Ein Teil der App konnte nicht geladen werden, weil ein Skriptblocker (uBlock Origin, NoScript, strenger Schutzmodus) ihn blockiert. Bitte diese Seite zulassen und erneut versuchen.',

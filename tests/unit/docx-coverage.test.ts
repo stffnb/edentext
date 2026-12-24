@@ -244,8 +244,8 @@ const TABLE: Record<string, Row> = {
     meaningless: 'comment@id,date,initials',
   },
   extras: {
-    equivalent: 'range/moveFrom vml/rect vml/picture part/customXml',
-    visible: 'ole/object part/theme',
+    equivalent: 'range/moveFrom vml/rect vml/picture ole/object part/customXml',
+    visible: 'part/theme',
     silent: 'range/perm w15/collapsed part/glossary part/printerSettings part/appProperties',
     meaningless: 'part/webSettings w14/paraId part/people',
   },

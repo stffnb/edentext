@@ -1,15 +1,20 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
 // An object the editor shows as its picture but keeps whole for the format it came in (a
-// chart): its parts as the file held them, written back unchanged by that format's export.
+// chart, a spreadsheet, an old equation): its parts as the file held them, written back
+// unchanged by that format's export.
 // The other format gets the picture only (export/formatLosses.ts says so).
 import { bytesToBase64 } from '../import/imageFormats';
 import { fnv1a } from './hash';
+import { pictureLookOf } from './pictureLook';
 
 export type ObjectPart = { path: string; type: string; data: string };
 /** DOCX: `parts[0]` is the chart part, paths from the package root, `.rels` parts included.
  *  ODT: paths inside the object's directory, `type` the directory's own media type. */
-export type EmbeddedObject = { format: 'docx' | 'odt'; kind: 'chart'; type: string; parts: ObjectPart[] };
+export type EmbeddedObject = { format: 'docx' | 'odt'; kind: 'chart' | 'ole'; type: string; parts: ObjectPart[]; ole?: OleInfo };
+/** What an 'ole' object says of itself. `crop`: the picture's on import (`cropKey`); a DOCX
+ *  one has one part, or none and the file it is linked to. */
+export type OleInfo = { crop: string; progId?: string; icon?: boolean; orig?: [number, number]; link?: { target: string; always: boolean; codes: string } };
 
 type Files = Record<string, Uint8Array>;
 const RELS_TYPE = 'application/vnd.openxmlformats-package.relationships+xml';
@@ -24,9 +29,80 @@ const isPart = (p: ObjectPart) => p && typeof p.path === 'string' && typeof p.da
 /** The attribute as stored, or null for anything that is not one. */
 export function asEmbeddedObject(v: unknown): EmbeddedObject | null {
   const o = v as EmbeddedObject | null;
-  if (!o || typeof o !== 'object' || (o.format !== 'docx' && o.format !== 'odt') || o.kind !== 'chart') return null;
-  if (!Array.isArray(o.parts) || !o.parts.length) return null;
-  return o.parts.every(isPart) ? o : null;
+  if (!o || typeof o !== 'object' || (o.format !== 'docx' && o.format !== 'odt') || (o.kind !== 'chart' && o.kind !== 'ole')) return null;
+  if (!Array.isArray(o.parts) || !o.parts.every(isPart)) return null;
+  if (o.kind === 'ole') return isOle(o) ? o : null;
+  return o.parts.length ? o : null;
+}
+
+// The attribute also comes from the clipboard and a session, so its names are checked here
+// too, where every export reads it.
+const OLE_PART = /^word\/embeddings\/[\w-]{1,80}\.\w{1,8}$/;
+const PROG_ID = /^[\w.-]{1,80}$/;
+const MEDIA_TYPE = /^[\w.+-]+\/[\w.+-]+$/;
+/** Links to a file of the user's own disk or share only; one to the web is not kept. */
+const LINK_TARGET = /^file:\/\/[^\s"<>]{1,2000}$/i;
+const LINK_CODES = /^[\w\\ .-]{0,80}$/;
+const isOdfName = (p: string) => !!p && !/[\\\u0000-\u001f]/.test(p) && p.split('/').every((s) => s && s !== '.' && s !== '..');
+function isOle(o: EmbeddedObject): boolean {
+  const i = o.ole;
+  if (!i || typeof i !== 'object' || typeof i.crop !== 'string') return false;
+  if (o.format === 'odt') return MEDIA_TYPE.test(o.type) && o.parts.some((p) => p.path === 'content.xml') && o.parts.every((p) => isOdfName(p.path) && !ODF_MACROS.test(p.path));
+  if (i.progId != null && !PROG_ID.test(i.progId)) return false;
+  if (i.orig != null && !(Array.isArray(i.orig) && i.orig.length === 2 && i.orig.every((n) => Number.isInteger(n) && n > 0))) return false;
+  if (i.link) return !o.parts.length && LINK_TARGET.test(i.link.target) && LINK_CODES.test(i.link.codes);
+  return o.parts.length === 1 && OLE_PART.test(o.parts[0].path) && MEDIA_TYPE.test(o.parts[0].type);
+}
+
+/** An object's data beyond this is not kept: it lives in the document with every undo step. */
+export const MAX_OLE_BYTES = 16 * 1024 * 1024;
+const ODF_MACROS = /(^|\/)(Basic|Scripts)\//;
+const latin = (s: string) => Uint8Array.from(s, (c) => c.charCodeAt(0));
+function holds(bytes: Uint8Array, what: Uint8Array): boolean {
+  for (let i = bytes.indexOf(what[0]); i >= 0 && i + what.length <= bytes.length; i = bytes.indexOf(what[0], i + 1)) {
+    let k = 1;
+    while (k < what.length && bytes[i + k] === what[k]) k++;
+    if (k === what.length) return true;
+  }
+  return false;
+}
+// A package names its entries in plain text, a compound file its streams in UTF-16.
+const MACRO_NAMES = ['vbaProject', 'macrosheets/', 'Basic/', 'Scripts/', '_\0V\0B\0A\0_\0P\0R\0O\0J\0E\0C\0T\0'].map(latin);
+const isZip = (b: Uint8Array) => b[0] === 0x50 && b[1] === 0x4b;
+
+/** The part of a DOCX's o:OLEObject under a name of our own, or null for one not kept:
+ *  missing, too large or with macros. */
+export function readOlePart(files: Files, path: string): ObjectPart | null {
+  const bytes = files[path];
+  if (!bytes?.length || bytes.length > MAX_OLE_BYTES || MACRO_NAMES.some((n) => holds(bytes, n))) return null;
+  const types = files['[Content_Types].xml'] ? new TextDecoder().decode(files['[Content_Types].xml']) : '';
+  const type = contentTypeOf(types, path);
+  if (/macroEnabled/i.test(type)) return null;
+  const [, stem, ext] = /^(.*?)(?:\.(\w{1,8}))?$/s.exec(baseOf(path))!;
+  return { path: `word/embeddings/${stem.replace(/[^\w-]+/g, '_').slice(0, 80) || 'oleObject'}.${ext ?? 'bin'}`,
+    type: MEDIA_TYPE.test(type) ? type : 'application/vnd.openxmlformats-officedocument.oleObject', data: bytesToBase64(bytes) };
+}
+
+/** A picture's crop as one word, to tell whether it is still the imported one. */
+export function cropKey(crop: unknown): string {
+  const c = crop as Record<'l' | 't' | 'r' | 'b', number> | null | undefined;
+  return c && typeof c === 'object' ? [c.l, c.t, c.r, c.b].map((n) => Math.round((Number(n) || 0) * 1e4)).join(' ') : '';
+}
+
+/** The object a save in `format` writes behind a picture: a kept one of that format, unless
+ *  the user cropped its picture or, in DOCX, gave it a look VML has no word for. */
+export function oleObjectFor(attrs: Record<string, unknown> | undefined, format: 'docx' | 'odt'): EmbeddedObject | null {
+  const o = asEmbeddedObject(attrs?.object);
+  if (o?.kind !== 'ole' || o.format !== format || o.ole!.crop !== cropKey(attrs?.crop)) return null;
+  return format === 'docx' && pictureLookOf(attrs) ? null : o;
+}
+
+/** Writes a DOCX object's part (none for a link); the relationship it goes by. */
+export function writeOleObject(files: Files, obj: EmbeddedObject): { type: string; target: string; external: boolean } {
+  const rel = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/';
+  if (obj.ole?.link) return { type: `${rel}oleObject`, target: obj.ole.link.target, external: true };
+  const path = writeDocxObject(files, obj);
+  return { type: `${rel}${isZip(files[path]) ? 'package' : 'oleObject'}`, target: path.replace(/^word\//, ''), external: false };
 }
 
 function b64ToBytes(s: string): Uint8Array<ArrayBuffer> {
@@ -105,7 +181,7 @@ export function readDocxObject(files: Files, root: string): EmbeddedObject | nul
 }
 
 /** An ODF object's directory ("Object 1"), every file in it with its manifest type. */
-export function readOdtObject(files: Files, dir: string): EmbeddedObject | null {
+export function readOdtObject(files: Files, dir: string, kind: EmbeddedObject['kind'] = 'chart'): EmbeddedObject | null {
   const prefix = `${dir.replace(/^\.\//, '').replace(/\/$/, '')}/`;
   const manifest = files['META-INF/manifest.xml'] ? new TextDecoder().decode(files['META-INF/manifest.xml']) : '';
   const typeOf = (path: string) => {
@@ -117,7 +193,10 @@ export function readOdtObject(files: Files, dir: string): EmbeddedObject | null 
   const parts = Object.keys(files).filter((p) => p.startsWith(prefix) && p !== prefix && !p.endsWith('/'))
     .map((p) => ({ path: p.slice(prefix.length), type: typeOf(p), data: bytesToBase64(files[p]) }));
   if (!parts.some((p) => p.path === 'content.xml')) return null;
-  return { format: 'odt', kind: 'chart', type: typeOf(prefix) || 'application/vnd.oasis.opendocument.chart', parts };
+  const type = typeOf(prefix) || 'application/vnd.oasis.opendocument.chart';
+  if (kind === 'chart') return { format: 'odt', kind, type, parts };
+  if (parts.reduce((n, p) => n + p.data.length, 0) * 0.75 > MAX_OLE_BYTES) return null;
+  return asEmbeddedObject({ format: 'odt', kind, type, parts, ole: { crop: '' } });
 }
 
 // A free name for `path` in `files`: the same, else with a number before the extension.

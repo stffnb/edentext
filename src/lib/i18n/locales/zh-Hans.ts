@@ -2537,6 +2537,7 @@ const zhHans: Messages = {
     saveDocument: '保存文档',
     couldNotSave: '无法保存此文件。',
     chartsSavedAsPictures: '此格式会将图表保存为图片。只有以原始格式保存时，图表才会保留为图表。',
+    objectsSavedAsPictures: '部分嵌入对象（如电子表格）仅保存为图片，因为此格式无法容纳它们，或者其图片已被更改。',
     smartArtAsShapes: '此格式会将 SmartArt 图形保存为普通形状。只有 DOCX 会保留 SmartArt。',
     fileChangedElsewhere: (name: string) => `“${name}”自上次打开或保存后已在 EdenText 之外发生更改。仍要覆盖吗？否则文档将以新名称保存。`,
     scriptBlocked: '应用的一部分未能加载——脚本拦截器（uBlock Origin、NoScript、严格的隐私模式）拦截了它。请为本站点放行后重试。',

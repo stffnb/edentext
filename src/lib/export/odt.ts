@@ -90,7 +90,7 @@ import { AUTO_COLOR, normalizeColor } from '../utils/color';
 import { joinFontName, normalizeFeatures, splitFontName } from '../utils/fontFeatures';
 import { chartObjectFor } from '../utils/chartData';
 import { asTextWarp, fontworkScale, FONTWORK_MODIFIERS, FONTWORK_PATHS, TEXT_WARPS, type TextWarp } from '../utils/textWarp';
-import { asEmbeddedObject, writeOdtObject, type EmbeddedObject } from '../utils/embeddedObject';
+import { asEmbeddedObject, oleObjectFor, writeOdtObject, type EmbeddedObject } from '../utils/embeddedObject';
 import { CLEAR_PICTURE, FRAME_PLACEMENT } from '../utils/frameGroups';
 import { emptyMarkRun, type MarkJson } from '../utils/markRun';
 
@@ -719,7 +719,7 @@ function imageDescriptor(node: TiptapNode, index: number, namePrefix = 'image'):
     colorMode: colorModeOf(node.attrs?.colorMode),
     mirror: [node.attrs?.flipH ? 'horizontal' : '', node.attrs?.flipV ? 'vertical' : ''].filter(Boolean).join(' ') || null,
     look: pictureLookOdf(node.attrs ?? {}),
-    object: chartObjectFor(node.attrs, 'odt', asEmbeddedObject(node.attrs?.object)),
+    object: chartObjectFor(node.attrs, 'odt', asEmbeddedObject(node.attrs?.object)) ?? oleObjectFor(node.attrs, 'odt'),
   };
 }
 

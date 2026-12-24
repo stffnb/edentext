@@ -1,25 +1,32 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
 import type { StyleSheet, TextProps } from '../styles/styleSheet';
-import { asEmbeddedObject, keptSmartArt } from '../utils/embeddedObject';
+import { asEmbeddedObject, keptSmartArt, oleObjectFor } from '../utils/embeddedObject';
 import { asChartData } from '../utils/chartData';
 import { featuresBeyondDocx } from '../utils/fontFeatures';
 
 // What a save format cannot carry of a document, so the app can say so once. Each
 // feature is one rule: the formats that lose it and the run formatting or node that shows it.
-export type FormatLoss = 'textEffects' | 'charts' | 'smartArt' | 'fontFeatures' | 'hiddenParagraphs';
+export type FormatLoss = 'textEffects' | 'charts' | 'objects' | 'smartArt' | 'fontFeatures' | 'hiddenParagraphs';
 type Attrs = Record<string, unknown>;
 type Json = { type?: string; attrs?: Attrs; marks?: { type: string; attrs?: Attrs }[]; content?: Json[] };
 
 // A chart kept from one format (utils/embeddedObject.ts) goes to the other as its picture,
 // unless its table is known (utils/chartData.ts): then the other format gets a chart built from it.
-const keptChart = (format: 'docx' | 'odt') => (n: Json) => n.type === 'image' && asEmbeddedObject(n.attrs?.object)?.format === format && !asChartData(n.attrs?.chart);
+const keptChart = (format: 'docx' | 'odt') => (n: Json) => {
+  const o = n.type === 'image' ? asEmbeddedObject(n.attrs?.object) : null;
+  return o?.kind === 'chart' && o.format === format && !asChartData(n.attrs?.chart);
+};
+// An embedded object goes back into its own format only, behind an uncropped picture.
+const lostObject = (format: 'docx' | 'odt') => (n: Json) => n.type === 'image' && asEmbeddedObject(n.attrs?.object)?.kind === 'ole' && !oleObjectFor(n.attrs, format);
 
 const RULES: { key: FormatLoss; formats: string[]; text?: (a: Attrs | TextProps) => boolean; node?: (n: Json) => boolean }[] = [
   // ODF has a plain shadow at most (textEffects.ts effectsToOdf).
   { key: 'textEffects', formats: ['odt', 'ott'], text: (a) => !!(a.textOutline || a.textShadow || a.textGlow || a.textFxRaw) },
   { key: 'charts', formats: ['odt', 'ott'], node: keptChart('docx') },
   { key: 'charts', formats: ['docx', 'dotx'], node: keptChart('odt') },
+  { key: 'objects', formats: ['odt', 'ott'], node: lostObject('odt') },
+  { key: 'objects', formats: ['docx', 'dotx'], node: lostObject('docx') },
   // A SmartArt kept from DOCX goes to ODF as the group of shapes it shows.
   { key: 'smartArt', formats: ['odt', 'ott'], node: (n) => n.type === 'frameGroup' && !!keptSmartArt(n as never) },
   // w14 has ligatures, figures, stylistic sets and contextual alternates only.

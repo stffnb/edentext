@@ -2535,6 +2535,7 @@ const it: Messages = {
     saveDocument: 'Salva documento',
     couldNotSave: 'Impossibile salvare questo file.',
     chartsSavedAsPictures: 'In questo formato i grafici vengono salvati come immagini. Restano grafici solo nel formato da cui provengono.',
+    objectsSavedAsPictures: 'Alcuni oggetti incorporati (ad es. fogli di calcolo) vengono salvati solo come immagini, perché questo formato non può contenerli o perché la loro immagine è stata modificata.',
     smartArtAsShapes: 'In questo formato gli elementi grafici SmartArt vengono salvati come forme semplici. Restano SmartArt solo in DOCX.',
     fileChangedElsewhere: (name: string) => `“${name}” è stato modificato al di fuori di EdenText dall'ultima apertura o dall'ultimo salvataggio. Sovrascriverlo comunque? In caso contrario, il documento viene salvato con un nuovo nome.`,
     scriptBlocked: 'Non è stato possibile caricare una parte dell\'app: a impedirlo è un blocco degli script (uBlock Origin, NoScript, modalità privacy rigorosa). Consenti questo sito e riprova.',

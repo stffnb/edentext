@@ -28,7 +28,7 @@ import { strFromU8, strToU8 } from 'fflate';
 import { unzipSync, zipSync } from './zipParts';
 import { isSvgDataUrl, keptPictureFor, keptPictureMime, svgToPngDataUrl, SPACER_IMAGE } from '../import/imageFormats';
 import { TEXTBOX_PADDING_CM, bandStrokeCm, boxTextWidthCm, type TextVAlign } from '../editor/extensions/textBox';
-import { asLevel, asPictureBorder, asPictureOpacity } from '../utils/pictureLook';
+import { pictureLookOf, asLevel, asPictureBorder, asPictureOpacity } from '../utils/pictureLook';
 import { DrawingWriter, relateDrawingParts, type DrawingPart } from '../utils/docxDrawing';
 import { asWrapSide, sideGap, type WrapSide, colorModeOf, cropOf, wrapGap, wrapGapAttr, type ColorMode, type Crop, type WrapGap } from '../editor/extensions/image';
 import { SHAPES, shapeAdjust, asStrokeDash, PRST_DASH, asFillGradient, asOpacity, foldAngle, type FillGradient, asShapeShadow, type ShapeShadow, type StrokeDash, boxHeads, isShapeKind, isLineKind, holdsNoText, drawingMlPath, asShapePreset, asTextArea, type PathHeads, type ShapeKind, type DrawingMlPreset, type TextArea } from '../utils/shapes';
@@ -127,9 +127,10 @@ import { parseLatex } from '../math/latex';
 import { firstBlockJson, opensSectionJson } from '../utils/sectionOpener';
 import { ommlDocument, OMML_NS } from '../math/omml';
 import { deobfuscateOdttf, type EmbeddedFont } from '../fonts/embeddedFonts';
+import { applyOleObjects } from './docxOle';
 import { chartObjectFor } from '../utils/chartData';
 import { asTextWarp, type TextWarp } from '../utils/textWarp';
-import { asEmbeddedObject, keptSmartArt, writeDocxDiagram, writeDocxObject, DOCX_CHART_REL, DOCX_CHART_URI, DOCX_DIAGRAM_URI, type EmbeddedObject, type SmartArtObject } from '../utils/embeddedObject';
+import { asEmbeddedObject, keptSmartArt, oleObjectFor, writeDocxDiagram, writeDocxObject, DOCX_CHART_REL, DOCX_CHART_URI, DOCX_DIAGRAM_URI, type EmbeddedObject, type SmartArtObject } from '../utils/embeddedObject';
 import { emptyMarkRun, type MarkJson } from '../utils/markRun';
 
 // BCP-47 tag for rendering a fixed field's cached text; set at buildDocx start from
@@ -486,22 +487,16 @@ let docCharts: EmbeddedObject[] = [];
 // Wraps the index of a picture's kept metafile (`keptPictureFor`) in its name, which
 // applyKeptPicturesDocx turns into a media part of its own under the picture's blip.
 const KEPT = '\uE037';
+// Wraps the index of a kept embedded object in its picture's name, which applyObjectsDocx
+// (export/docxOle.ts) turns into a w:object of the object and that picture.
+const OLE = '\uE046';
+let docOle: EmbeddedObject[] = [];
 let docKept: { bytes: Uint8Array; mime: string; ext: string }[] = [];
 // Wraps the index of a picture's attributes in its name where it keeps DrawingML of its own
 // (utils/docxDrawing.ts), which the picture pass writes in; the media that names waits here.
 const RAW = '\uE039';
 let docRaw: Record<string, unknown>[] = [];
 let docRawParts = new Map<string, DrawingPart>();
-const PICTURE_LOOK_KEYS = ['border', 'opacity', 'brightness', 'contrast', 'shadow'] as const;
-function pictureLookOf(attrs: Record<string, unknown> | undefined): Record<string, unknown> | null {
-  const look: Record<string, unknown> = {};
-  const b = asPictureBorder(attrs?.border), sh = asShapeShadow(attrs?.shadow), o = asPictureOpacity(attrs?.opacity);
-  if (b) look.border = b;
-  if (sh) look.shadow = sh;
-  if (o != null) look.opacity = o;
-  for (const k of ['brightness', 'contrast'] as const) if (asLevel(attrs?.[k])) look[k] = asLevel(attrs?.[k]);
-  return PICTURE_LOOK_KEYS.some((k) => k in look) ? look : null;
-}
 // The look's a:blip children (a watermark's a:lum is its colour mode's) and pic:spPr tail.
 function pictureLookXml(look: Record<string, unknown> | null, mode: ColorMode | null): { blip: string; sp: string } {
   if (!look) return { blip: '', sp: '' };
@@ -1827,8 +1822,9 @@ function imageRun(node: TiptapNode): ImageRun | null {
   const kept = chart ? null : keptPictureFor(node.attrs, 'docx');
   // A kept chart goes out even where its picture cannot (an SVG no canvas drew): the
   // picture is only the frame the chart replaces; a kept metafile likewise.
+  const ole = oleObjectFor(node.attrs, 'docx');
   const src = kept ? SPACER_IMAGE
-    : typeof node.attrs?.src === 'string' && (!chart || decodeDataUri(node.attrs.src)) ? node.attrs.src : chart ? SPACER_IMAGE : null;
+    : typeof node.attrs?.src === 'string' && (!(chart || ole) || decodeDataUri(node.attrs.src)) ? node.attrs.src : chart || ole ? SPACER_IMAGE : null;
   if (typeof src !== 'string' || !src.startsWith('data:')) return null;
   const decoded = decodeDataUri(src);
   if (!decoded) return null;
@@ -1849,6 +1845,7 @@ function imageRun(node: TiptapNode): ImageRun | null {
     + (mode ? `${COLOR}${mode}${COLOR}` : '') + (look ? `${LOOK}${b64(JSON.stringify(look))}${LOOK}` : '')
     + (href ? `${HREF}${b64(href)}${HREF}` : '')
     + (chart ? `${CHART}${docCharts.push(chart) - 1}${CHART}` : '')
+    + (ole ? `${OLE}${docOle.push(ole) - 1}${OLE}` : '')
     + (kept ? `${KEPT}${docKept.push(kept) - 1}${KEPT}` : '')
     + (raw ? `${RAW}${docRaw.push(raw) - 1}${RAW}` : '');
   // Word has no page anchor: a frame on a page of its own is placed from that page's
@@ -2169,9 +2166,10 @@ function txbxImageXml(node: TiptapNode, parts: TxbxParts): string {
   const alt = escapeXml(typeof node.attrs?.alt === 'string' ? node.attrs.alt : '');
   const look = pictureLookXml(pictureLookOf(node.attrs), colorModeOf(node.attrs?.colorMode));
   const kept = DrawingWriter.of('image', node.attrs, docRawParts);
+  const ole = oleObjectFor(node.attrs, 'docx');
   const xml =
     `<w:drawing><wp:inline ${WP_NS} distT="0" distB="0" distL="0" distR="0">` +
-    `<wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${9000 + n}" name="Picture ${n}" descr="${alt}"/>` +
+    `<wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${9000 + n}" name="Picture ${n}${ole ? `${OLE}${docOle.push(ole) - 1}${OLE}` : ''}" descr="${alt}"/>` +
     `<a:graphic xmlns:a="${A_NS}"><a:graphicData uri="${PIC_NS}">` +
     `<pic:pic xmlns:pic="${PIC_NS}"><pic:nvPicPr><pic:cNvPr id="${9000 + n}" name="Picture ${n}"/><pic:cNvPicPr/></pic:nvPicPr>` +
     `<pic:blipFill><a:blip r:embed="${rid}" xmlns:r="${R_NS}">${BLIP_EFFECT[colorModeOf(node.attrs?.colorMode)!] ?? ''}${look.blip}</a:blip>${srcRectXml(cropOf(node.attrs?.crop))}<a:stretch><a:fillRect/></a:stretch></pic:blipFill>` +
@@ -2825,6 +2823,23 @@ function applyChartsDocx(bytes: Uint8Array, charts: EmbeddedObject[]): Uint8Arra
   const out: Record<string, [Uint8Array, { level: 6 }]> = {};
   for (const [path, data] of Object.entries(files)) out[path] = [data, { level: 6 }];
   return zipSync(out);
+}
+
+// Post-pack pass: a picture naming a kept embedded object becomes a w:object holding both.
+function applyObjectsDocx(bytes: Uint8Array): Uint8Array {
+  if (!docOle.length) return bytes;
+  const files = unzipSync(bytes);
+  for (const part of textParts(files)) {
+    const xml = strFromU8(files[part]);
+    if (!xml.includes(OLE)) continue;
+    const relsPath = relsOf(part);
+    const out = applyOleObjects(files, xml, openRels(files[relsPath] && strFromU8(files[relsPath])), docOle, OLE);
+    files[part] = strToU8(out.xml);
+    files[relsPath] = strToU8(out.rels);
+  }
+  const zipped: Record<string, [Uint8Array, { level: 6 }]> = {};
+  for (const [path, data] of Object.entries(files)) zipped[path] = [data, { level: 6 }];
+  return zipSync(zipped);
 }
 
 // Post-pack pass: a picture naming a kept metafile gets it as a media part of its own,
@@ -6241,6 +6256,7 @@ export async function buildDocx(
   docNoteBookmarks = new Map();
   docTextBoxes = [];
   docCharts = [];
+  docOle = [];
   docKept = [];
   docRaw = [];
   docRawParts = new Map();
@@ -6562,7 +6578,7 @@ export async function buildDocx(
       .map((st) => [docxStyleId(st.name), styleFlowXml(st, styles)])));
   const linked = applyListRestartsDocx(applyCarriedLevelsDocx(applyOutlineNumberingDocx(applyListStylesDocx(styled, num.styleLinks()), outlineIndex), num), num);
   const formulas = applyPictureBulletsDocx(applyFormulasDocx(applyTextBoxesDocx(linked, docTextBoxes), docFormulas));
-  const packed = applyRawPartsDocx(applyKeptPicturesDocx(applyChartsDocx(docPictureMarks ? applyPictureMarksDocx(formulas) : formulas, docCharts), docKept), docRawParts);
+  const packed = applyObjectsDocx(applyRawPartsDocx(applyKeptPicturesDocx(applyChartsDocx(docPictureMarks ? applyPictureMarksDocx(formulas) : formulas, docCharts), docKept), docRawParts));
   const cited = applyBibliographyDocx(applyContentControlsDocx(applyPlaceholdersDocx(applyRubyDocx(packed, docRubies), docPlaceholders), docControls), docSources, docCitationStyle(docJson), docCiteBrackets(docJson));
   // The note configuration goes out whether or not a note exists yet, as Word keeps its
   // own in settings.xml — a document numbering its first footnote from 3 must still say so.
