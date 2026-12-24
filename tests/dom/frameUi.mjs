@@ -222,6 +222,11 @@ export async function frameAndTableUi(page, check, MOD, units = ['in']) {
       if ((await at('typed'))[1] < low + 30) bad.push(`${align}: the box did not grow`);
       for (let i = 0; i < 8 && await ed("return ed.getText().includes('more');"); i++) await undoAll(1);
       const [top] = await at('undone');
+      // A height typed in the Size group keeps the top it is shown at.
+      await ed('ed.chain().setNodeSelection(1).setTextBoxAttrs({ height: 300 }).run();');
+      if ((await at('height set', top))[1] < low + 20) bad.push(`${align}: the height was not set`);
+      await undoAll(1);
+      await at('height undone');
       if (share === 1) continue;
       await ed('ed.commands.setNodeSelection(1)');
       await quiet(200);

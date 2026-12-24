@@ -17,7 +17,7 @@ import type { EditorView } from '@tiptap/pm/view';
 import { placeFrameSoon, placeInColumn, placeTogether, freeDragX } from './pageBreaks';
 import { frameAlignAttr, fromSheet, liftPx } from '../../utils/frameAlign';
 import { posAtPoint } from './overlay';
-import { HANDLES, MIN_SIZE_PX, asWrapSide, type WrapSide, inlineMargin, clamp, parsePx, frameMargins, parseWrapGap, wrapGapText, BOX_WRAP_GAP, type WrapGap, unstackFloat, pageContentHeightPx, sinkFrame, wrapGap, applyRunThrough, runInZone, setAcross, clearPagePlace, startFreeMove, startGroupMove, freeMoveTr, dragCopies, droppedFrameAttrs, takeFocus, pickFrame, frameOffsets, withKeptPictures, type WrapMode } from './image';
+import { HANDLES, MIN_SIZE_PX, liftCm, asWrapSide, type WrapSide, inlineMargin, clamp, parsePx, frameMargins, parseWrapGap, wrapGapText, BOX_WRAP_GAP, type WrapGap, unstackFloat, pageContentHeightPx, sinkFrame, wrapGap, applyRunThrough, runInZone, setAcross, clearPagePlace, startFreeMove, startGroupMove, freeMoveTr, dragCopies, droppedFrameAttrs, takeFocus, pickFrame, frameOffsets, withKeptPictures, type WrapMode } from './image';
 import { IDB_SRC, awaitImage, mapSrcs, shownSrc } from '../../storage/imageStore';
 import { FrameSelection, deferToGroup, shiftPickFrame } from '../frameSelection';
 import { pictureShadowCss } from '../../utils/pictureLook';
@@ -636,7 +636,7 @@ export const TextBox = Node.create({
       // Update attrs of the selected box or the box enclosing the cursor.
       setTextBoxAttrs:
         (attrs: Partial<TextBoxAttrs>) =>
-        ({ state, dispatch }) => {
+        ({ state, dispatch, view }) => {
           const found = findTextBox(state);
           if (!found) return false;
           if (dispatch) {
@@ -651,7 +651,10 @@ export const TextBox = Node.create({
               ? { wrapDist: BOX_WRAP_GAP } : {};
             // A fill picked is the whole fill: it replaces a gradient, a pattern and a picture.
             const solid = 'fillColor' in attrs && !('fillGradient' in attrs) ? { fillGradient: null, ...(was.docxDrawing ? { docxDrawing: withoutDrawingSlots(was.docxDrawing, 'fill') } : {}) } : {};
-            const tr = state.tr.setNodeMarkup(found.pos, undefined, { ...was, ...freed, ...gap, ...solid, ...attrs });
+            // Another height ends what an aligned box is moved up by (liftPx): it stays where it is shown.
+            const dom = attrs.height !== undefined && attrs.height !== was.height && typeof was.wrapOffsetY === 'number' ? view.nodeDOM(found.pos) : null;
+            const stay = dom instanceof HTMLElement && liftCm(dom) ? { wrapOffsetY: was.wrapOffsetY! - liftCm(dom) } : {};
+            const tr = state.tr.setNodeMarkup(found.pos, undefined, { ...was, ...freed, ...gap, ...solid, ...stay, ...attrs });
             // As in commit(): a selected frame stays selected, its toolbar with it. A line
             // holds no text, so the caret it had moves out onto the frame.
             if (state.selection instanceof NodeSelection || isLineKind(attrs.shapeKind ?? was.shapeKind)) tr.setSelection(NodeSelection.create(tr.doc, found.pos));
