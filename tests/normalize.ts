@@ -213,8 +213,10 @@ export function firstDiff(a: N, b: N, path = '$'): string | null {
 export function unhoist(node: any): any {
   const { fontSize, fontFamily } = node.attrs ?? {};
   if ((fontSize || fontFamily) && node.content) {
-    // Its page fields and other atoms too, which render in the block's font as well.
+    // Its page fields and other atoms too, which render in the block's font as well; a box or
+    // a picture shows no font of the line it stands in.
     for (const c of node.content) {
+      if (FONTLESS_INLINE.has(c.type)) continue;
       const ts = (c.marks ??= []).find((m: any) => m.type === 'textStyle')
         ?? (c.marks.push({ type: 'textStyle', attrs: {} }), c.marks[c.marks.length - 1]);
       ts.attrs = { ...(fontSize ? { fontSize } : {}), ...(fontFamily ? { fontFamily } : {}), ...ts.attrs };
