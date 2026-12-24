@@ -104,6 +104,17 @@ async function sortMenu(page, check) {
   await button.click();
   await page.locator('[data-cmd="sort-options"]').click();
   const columns = await dialog.locator('select').count();
+  // In a narrow window the dialog keeps its width and stays inside.
+  const size = page.viewportSize(), box = () => dialog.evaluate((el) => { const r = el.getBoundingClientRect(); return [r.left, r.right, r.width].map(Math.round); });
+  const wide = await box();
+  await page.keyboard.press('Escape');
+  await page.setViewportSize({ width: 900, height: size.height });
+  await pick('sort-options');
+  const narrow = await box();
+  check(narrow[0] >= 0 && narrow[1] <= 900 && narrow[2] === wide[2], `sort: the dialog stays whole in a narrow window (${narrow} for ${wide})`);
+  await page.keyboard.press('Escape');
+  await page.setViewportSize(size);
+  await pick('sort-options');
   await dialog.locator('.sort-apply').click();
   await undone(`the rows at a caret in a table, whose dialog asks for columns (${columns} fields)`, `Cherry|Names|10|9|${rest}`.replace('two one', 'one two'));
 }

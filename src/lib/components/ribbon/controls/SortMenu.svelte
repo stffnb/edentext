@@ -55,5 +55,5 @@
 
 <style>
   .rb-menu-wrap { position: relative; }
-  .sort-panel { position: absolute; z-index: 300; }
+  .sort-panel { position: absolute; z-index: 300; width: max-content; }
 </style>

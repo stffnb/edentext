@@ -127,7 +127,7 @@ A chevron at the strip's end drops the band, leaving the strip (`edentext-ribbon
 | `menu.svelte.ts` | The one open-menu id, `anchored`, `pinPanels`, `clickOutside` |
 | `selection.ts` | `saveRange` / `withRange` — a popover steals focus, so the range is replayed before the command |
 | `fontList.svelte.ts` | Recent, web-safe and detected fonts, shared by every font picker |
-| `controls/` | Font family box (Enter takes a name in no list as typed, as the island's does), font size box, style gallery |
+| `controls/` | Font family box (Enter takes a name in no list as typed, as the island's does), font size box, style gallery, the sort menu (`SortMenu.svelte`: paragraphs, a list, a table's rows) |
 | `.rb-captioned` (global.css) | Wraps a reused picker standing alone in a group: its trigger grows to the big button's 32px box and 28px glyph, so a group of pickers and a group of buttons are the same size |
 | `tabs/` | One file per tab |
 

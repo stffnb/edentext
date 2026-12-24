@@ -550,6 +550,7 @@
   .table-dialog {
     position: absolute;
     z-index: 300;
+    width: max-content;
   }
   .margin-menu { min-width: 210px; }
 
