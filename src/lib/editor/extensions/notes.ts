@@ -720,6 +720,18 @@ function syncStructure(state: EditorState, added: Range[]): Transaction | null {
       pasted.set(ref.pos, notesFromJson(state, String(body)));
     } else held.add(ref.id);
   }
+  // A deletion two clients undo brings anchor and note back twice: each anchor takes a note of
+  // its own. A block with a number starts one, or one that repeats the note so far (a number
+  // another client changed meanwhile does not come back).
+  const count = new Map<string, number>();
+  for (const ref of refs) count.set(ref.id, (count.get(ref.id) ?? 0) + 1);
+  const noteOf = (id: string): PMNode[] | undefined => {
+    const own = existing.get(id);
+    const cut = own && count.get(id)! > 1 ? own.findIndex((n, i) => i > 0 && (n.attrs.text || sameNote(own.slice(0, i), own.slice(i)))) : -1;
+    if (!own || cut < 0) return own;
+    existing.set(id, own.slice(cut));
+    return own.slice(0, cut);
+  };
   // Old id → fresh one, for the references that came in with the anchor.
   const renamed = new Map<string, string>();
   for (const ref of refs) {
@@ -727,7 +739,7 @@ function syncStructure(state: EditorState, added: Range[]): Transaction | null {
     // The same id twice means an anchor was copied: the copy earns its own note, a
     // clone of the one it was duplicated from.
     if (used.has(ref.id) || !ref.id || (brought && held.has(ref.id))) {
-      const source = brought ?? existing.get(ref.id);
+      const source = brought ?? noteOf(ref.id);
       const id = newNoteId();
       reIds.push({ pos: ref.pos, id });
       if (brought) renamed.set(ref.id, id);
@@ -735,7 +747,7 @@ function syncStructure(state: EditorState, added: Range[]): Transaction | null {
       used.add(id);
       continue;
     }
-    const own = existing.get(ref.id);
+    const own = noteOf(ref.id);
     if (own && (!brought || sameNote(own, brought))) wanted.push(...own);
     else for (const p of brought ?? [null]) wanted.push(noteType.create({ ...(p?.attrs ?? {}), id: ref.id, kind: ref.kind }, p?.content));
     used.add(ref.id);

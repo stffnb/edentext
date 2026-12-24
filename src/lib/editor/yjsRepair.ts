@@ -8,7 +8,7 @@ import * as Y from 'yjs';
 import { updateYFragment, ySyncPluginKey, type ProsemirrorBinding } from '@tiptap/y-tiptap';
 import { fromShared, withMarks } from './yjsMarks';
 import { setLayoutWriter } from './layoutWriter';
-import { collectNoteRefs, findNoteSection, noteParagraphs, type NoteRefInfo } from './extensions/notes';
+import { collectNoteRefs, noteParagraphs } from './extensions/notes';
 
 // What the plugins repair after a transaction the binding dispatched (another client's
 // update, an undo) is this client's overlay: drawn, never written, until one client, the
@@ -37,18 +37,35 @@ const fromBinding = (tr: Transaction) => !!(tr.getMeta(ySyncPluginKey) as { isCh
 function numberedAs(was: PMNode, doc: PMNode): PMNode {
   const old = collectNoteRefs(was), now = collectNoteRefs(doc);
   if (!old.length || (old.length === now.length && old.every((r, i) => r.id === now[i].id))) return doc;
-  const text = (d: PMNode, r: NoteRefInfo) => d.nodeAt(r.pos)?.attrs.text;
-  const anchors = new Map(old.map((r) => [r.id, text(was, r)]));
-  const notes = noteParagraphs(was);
-  const tr = new Transform(doc);
-  for (const r of now) if (anchors.has(r.id) && anchors.get(r.id) !== text(doc, r)) tr.setNodeAttribute(r.pos, 'text', anchors.get(r.id));
-  const section = findNoteSection(doc), seen = new Set<string>();
-  section?.node.forEach((note, offset) => {
-    const id = String(note.attrs.id ?? ''), first = notes.get(id)?.[0].attrs.text;
-    if (!seen.has(id) && first !== undefined && first !== note.attrs.text) tr.setNodeAttribute(section.pos + 1 + offset, 'text', first);
-    seen.add(id);
-  });
-  return tr.doc;
+  // A block that is as it was is the old node itself, which the binding knows without comparing.
+  const anchors = new Map<string, PMNode>(), parents = new Map<PMNode, PMNode>();
+  for (const r of old) {
+    const at = was.resolve(r.pos), ref = at.nodeAfter!;
+    anchors.set(r.id, ref);
+    parents.set(ref, at.parent);
+    for (let d = at.depth; d > 0; d--) parents.set(at.node(d), at.node(d - 1));
+  }
+  const notes = noteParagraphs(was), seen = new Set<string>();
+  const held = (n: PMNode): PMNode => {
+    const id = String(n.attrs.id ?? '');
+    let before: PMNode | undefined;
+    if (n.type.name === 'noteRef') before = anchors.get(id);
+    else if (n.type.name === 'note' && !seen.has(id)) { seen.add(id); before = notes.get(id)?.[0]; }
+    if (before && before.attrs.text !== n.attrs.text) {
+      const out = n.type.create({ ...n.attrs, text: before.attrs.text }, n.content, n.marks);
+      return out.eq(before) ? before : out;
+    }
+    if (n.isLeaf || n.type.name === 'note') return n;
+    let kids: PMNode[] | null = null, parent: PMNode | undefined;
+    n.forEach((c, _pos, i) => {
+      const k = held(c);
+      if (k !== c) { (kids ??= [...n.children])[i] = k; parent ??= parents.get(k); }
+    });
+    if (!kids) return n;
+    const out = n.copy(Fragment.from(kids as PMNode[]));
+    return parent?.eq(out) ? parent : out;
+  };
+  return held(doc);
 }
 
 // Steps that turn `a` into `b`, as narrow as the two allow: a changed attribute is an
@@ -245,17 +262,30 @@ export function attachRepair(editor: Editor, ydoc: Y.Doc, binding: Binding, onPa
   const project = projector.createDocumentContent.bind(binding);
   projector.createDocumentContent = () => {
     projecting = true;
-    try { return project(); } finally { projecting = false; }
+    try {
+      const content = project(), kids = content.content.filter((n) => n.type.name !== 'noteSection' || n.childCount);
+      return kids.length === content.childCount ? content : Fragment.from(kids);
+    } finally { projecting = false; }
+  };
+
+  const isEmptySection = (t: unknown) => t instanceof Y.XmlElement && t.nodeName === 'noteSection' && !t.length;
+  // What the shared document is to hold for `doc`: a note section whose last note went stays
+  // there, empty and undrawn, as a note another client adds meanwhile goes into it.
+  const shared = (doc: PMNode): PMNode => {
+    const last = doc.lastChild, out = withMarks(doc);
+    const emptied = last?.type.name !== 'noteSection'
+      && binding.type.toArray().some((t) => t instanceof Y.XmlElement && t.nodeName === 'noteSection');
+    return emptied ? out.copy(out.content.addToEnd(schema.nodes.noteSection.create())) : out;
   };
 
   // y-tiptap writes the whole document after a local transaction; the overlay stays out.
   const raw = binding._prosemirrorChanged;
-  // The document as of the last transaction.
+  // The shared document as of the last transaction, the overlay's numbers left out.
   let lastDoc = editor.state.doc;
   const write = (doc: PMNode) => {
     const held = numberedAs(lastDoc, doc);
-    if (held === doc) { raw.call(binding, withMarks(doc)); return; }
-    ydoc.transact(() => { for (const d of [held, doc]) raw.call(binding, withMarks(d)); }, ySyncPluginKey);
+    if (held === doc) { raw.call(binding, shared(doc)); return; }
+    ydoc.transact(() => { for (const d of [held, doc]) raw.call(binding, shared(d)); }, ySyncPluginKey);
   };
   binding._prosemirrorChanged = (doc) => write(overlayOf() ?? doc);
 
@@ -269,10 +299,10 @@ export function attachRepair(editor: Editor, ydoc: Y.Doc, binding: Binding, onPa
     binding.mux(() => {
       ydoc.transact((t) => {
         t.meta.set('addToHistory', false);
-        updateYFragment(ydoc, binding.type, withMarks(repaired), binding);
+        updateYFragment(ydoc, binding.type, shared(repaired), binding);
       }, REPAIR_ORIGIN);
       // Edits held until now go in as this client's own, undoable.
-      if (repaired !== doc) write(doc);
+      if (repaired !== doc) { lastDoc = repaired; write(doc); }
       editor.view.dispatch(editor.state.tr.setMeta(FLUSHED, true).setMeta('addToHistory', false));
     });
   };
@@ -296,7 +326,7 @@ export function attachRepair(editor: Editor, ydoc: Y.Doc, binding: Binding, onPa
   };
   // After the updates arriving together, so one write covers them all.
   const schedule = () => {
-    lastDoc = editor.state.doc;
+    lastDoc = overlayOf() ?? editor.state.doc;
     if (paused && !binding.invalidContentError) { paused = false; onPause(null); }
     if (!destroyed && !replaying && stateOf().held && stateOf().held!.doc !== editor.state.doc) {
       replaying = true;
@@ -320,7 +350,7 @@ export function attachRepair(editor: Editor, ydoc: Y.Doc, binding: Binding, onPa
       binding._forceRerender();
       if (binding.invalidContentError) return;
       const base = repairKey.getState(editor.state)?.base ?? editor.state.doc;
-      const drawn = binding.type.toArray().map((type) => binding.mapping.get(type));
+      const drawn = binding.type.toArray().filter((t) => !isEmptySection(t)).map((type) => binding.mapping.get(type));
       let fits = drawn.every((n) => n && !Array.isArray(n)) && base.content.eq(Fragment.from(drawn as PMNode[]));
       try { const t = new Transform(base); fillShort(t); t.doc.check(); } catch { fits = false; }
       if (!fits) {
