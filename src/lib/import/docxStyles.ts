@@ -602,12 +602,17 @@ export class DocxStyles {
   // The styles as a cell's paragraphs see them: every paragraph style's chain runs on into
   // the table style (its areas over it), which ranks under all of them and over docDefaults.
   inTableStyle(styleId: string | null | undefined, areas: Element[], sizeAndAlignYield: boolean): DocxStyles {
-    if (!styleId || !this.tableStyleNames.has(styleId)) return this.base;
+    return styleId && this.tableStyleNames.has(styleId) ? this.over(styleId, areas, sizeAndAlignYield) : this.base;
+  }
+  /** The styles as a shape's text sees them: the w:rPr in `area` ranks as a table style's does. */
+  inShapeStyle(area: Element): DocxStyles { return this.base.over(null, [area], false); }
+
+  private over(styleId: string | null, areas: Element[], sizeAndAlignYield: boolean): DocxStyles {
     const view: DocxStyles = Object.assign(Object.create(DocxStyles.prototype), this.base, { base: this.base, memoOwn: new Map() });
     for (const [key, value] of Object.entries(view)) {
       if (value instanceof Map && (/^own[A-Z]/.test(key) || key === 'basedOn' || key === 'next' || key === 'styleNum')) Object.assign(view, { [key]: new OverlayMap(value) });
     }
-    let layer = styleId;
+    let layer = styleId as string;
     areas.forEach((area, i) => {
       const id = `\0area${i}`;
       view.readStyles([area], id);

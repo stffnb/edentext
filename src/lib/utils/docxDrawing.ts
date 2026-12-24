@@ -62,6 +62,13 @@ const SLOTS: Record<string, Slot> = {
   ln: { root: /^a:ln$/, image: ['border'], textBox: ['strokeColor', 'strokeWidthPt', 'strokeDash', 'arrowHeads', 'shapeKind', 'flipH', 'flipV'] },
   effect: both(/^a:effect(Lst|Dag)$/, ['shadow']),
   three: both(/^a:(scene3d|sp3d)$/, []),
+  // The theme colours the plain attributes show, each with the colour it was read as.
+  fillClr: both(/^a:srgbClr$/, []),
+  lineClr: both(/^a:srgbClr$/, []),
+  castClr: both(/^a:srgbClr$/, []),
+  // The shape style's references (wps:style), and that the shown fill is the style's.
+  refs: { root: /^a:(ln|fill|effect|font)Ref$/, textBox: [] },
+  refFill: { root: /^a:fillRef$/, textBox: FILL },
   // The body's attributes and children, each attribute a slot of its own (`body@…`).
   bodyKids: { root: /^a:(scene3d|sp3d|flatTx)$/, textBox: [] },
   bodyWarp: { root: /^a:prstTxWarp$/, textBox: ['textWarp'] },
@@ -249,11 +256,12 @@ export class DrawingCollector {
       } else if (!x.namespaceURI) a[x.localName] = x.value;
     }
     let n = `${prefix}:${el.localName}`;
-    // The saved file has no theme of the opened one, so its colours go by value.
+    // A theme colour goes by value beside its slot, which the save links again (docxTheme.ts).
     if (n === 'a:schemeClr') {
       const hex = this.reader.scheme(a.val ?? '');
       if (!hex) return null;
       n = 'a:srgbClr';
+      a.themeLink = a.val;
       a.val = hex.replace('#', '');
     }
     const c: DrawingEl[] = [];
@@ -275,6 +283,19 @@ export class DrawingCollector {
     if (!x.length || x.some((e) => !e)) return false;
     this.s[slot] = { x: x as DrawingEl[] };
     return true;
+  }
+
+  /** Keeps which of `holders`' colours are the theme's, each by the colour it is `shown` as. */
+  keepLinks(slot: string, holders: (Element | null | undefined)[], shown: (holder: Element) => string | undefined): void {
+    const all = holders.filter((h) => !!h).map((h) => {
+      const el = Array.from(h!.children).find((c) => c.namespaceURI === A && c.localName === 'schemeClr');
+      return { hex: shown(h!)?.replace('#', ''), read: el ? this.read(el) : null };
+    });
+    const x = all.filter((e, i) => e.read && e.hex && !all.some((o, j) => o.hex === e.hex && (!o.read || j < i))).map(({ read, hex }): DrawingEl => {
+      const c = read!.c?.filter((k) => k.n !== 'a:alpha');
+      return { n: read!.n, a: { ...read!.a, shown: hex! }, ...(c?.length ? { c } : {}) };
+    });
+    if (x.length) this.s[slot] = { x };
   }
 
   /** Keeps attributes of an element, without its children. */
@@ -392,10 +413,41 @@ export class DrawingWriter {
   }
 
   geom(xml: string): string { return this.xml(this.els('geom'), xml); }
-  fill(xml: string): string { return this.xml(this.els('fill'), xml); }
-  line(xml: string): string { return this.xml(this.els('ln'), xml); }
+  fill(xml: string): string {
+    const own = this.els('fill');
+    if (own) return this.xml(own);
+    const linked = this.linked(xml, 'fillClr');
+    return this.els('refFill') ? linked.replace(/^<a:solidFill>/, `<a:solidFill themeRef="${this.refLinks()}">`) : linked;
+  }
+  line(xml: string): string { return this.xml(this.els('ln'), this.linked(xml, 'lineClr')); }
+  // The generated colours that still are what a theme colour was read as, as that theme colour.
+  private linked(xml: string, slot: string): string {
+    const links = this.els(slot) ?? [];
+    return links.length ? xml.replace(/<a:srgbClr val="(\w+)"(?:\/>|>((?:<a:alpha [^>]*\/>)?)<\/a:srgbClr>)/g, (all, hex: string, alpha = '') => {
+      const e = links.find((l) => l.a?.shown?.toUpperCase() === hex.toUpperCase());
+      if (!e) return all;
+      const { shown: _, ...a } = e.a!;
+      const c = [...(e.c ?? []), ...(alpha ? [{ n: 'a:alpha', a: { val: /val="(\d+)"/.exec(alpha)![1] } }] : [])];
+      return xmlOf({ n: e.n, a, ...(c.length ? { c } : {}) }, this.ids, ' a ');
+    }) : xml;
+  }
+  // The theme colours the style's references lean on: with others there, they say something else.
+  private refLinks(): string {
+    const of = (e: DrawingEl): string[] => [...(e.a?.themeLink ? [`${e.a.themeLink}.${e.a.val}`] : []), ...(e.c ?? []).flatMap(of)];
+    return [...new Set(this.els('refs')?.flatMap(of))].join('_');
+  }
+  /** The shape's wps:style; its text colour goes where `body` has text without a colour of its own. */
+  style(body: string): string {
+    const refs = this.els('refs');
+    if (!refs) return '';
+    const bare = body.split(/<w:r[ >]/).slice(1).some((r) => r.includes('<w:t') && !/<w:color /.test(r.slice(0, r.indexOf('<w:t'))));
+    const dark = (e: DrawingEl) => /^0{6}$/.test(e.c?.[0]?.a?.val ?? '') && !e.c?.[0]?.c;
+    const own = refs.map((e): DrawingEl => (e.n === 'a:fontRef' && bare && !dark(e) ? { n: e.n, a: e.a } : e));
+    return `<wps:style themeRef="${this.refLinks()}">${this.xml(own)}</wps:style>`;
+  }
   /** Effects and 3-D: an edited shadow takes the kept one's place beside the others. */
   effects(xml: string): string {
+    xml = this.linked(xml, 'castClr');
     const three = this.xml(this.els('three'));
     const now = this.els('effect');
     if (now) return this.xml(now) + three;

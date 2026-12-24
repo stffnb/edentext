@@ -279,6 +279,19 @@ export function linkTheme(xml: string, theme: DocxTheme | null): string {
   return out;
 }
 
+// A drawing's colour with its slot beside it (docxDrawing.ts), and what leans on a shape
+// style's references: the style goes in another theme, the fill it stands for in its own.
+const DRAWN = /<a:srgbClr((?: xmlns:\w+="[^"]*")*) val="(\w*)" themeLink="(\w*)"(\/>|>[\s\S]*?<\/a:srgbClr>)/g;
+const LEANING = /<(wps:style|a:solidFill) themeRef="([\w.]*)">([\s\S]*?)<\/\1>/g;
+function linkDrawings(xml: string, theme: DocxTheme | null): string {
+  const holds = (slot: string, base: string) => theme?.slot(slot) === base.toUpperCase();
+  return xml.replace(LEANING, (_m, tag: string, links: string, inner: string) => {
+    const whole = !!theme && links.split('_').every((l) => !l || holds(l.slice(0, l.indexOf('.')), l.slice(l.indexOf('.') + 1)));
+    return whole === (tag === 'wps:style') ? `<${tag}>${inner}</${tag}>` : '';
+  }).replace(DRAWN, (_m, ns: string, base: string, slot: string, rest: string) => (holds(slot, base)
+    ? `<a:schemeClr${ns} val="${slot}"${rest.replace('</a:srgbClr>', '</a:schemeClr>')}` : `<a:srgbClr${ns} val="${base}"${rest}`));
+}
+
 const PAGE_PARTS = /<w:background [^>]*\/>|<w:pgBorders[ >][\s\S]*?<\/w:pgBorders>/g;
 
 function linkEffect(xml: string, [, name, value, base, slot, more]: RegExpExecArray, theme: DocxTheme): string {
@@ -382,8 +395,10 @@ export function withTheme(files: Record<string, Uint8Array>, entries: readonly s
     if (!/^word\/[^/]+\.xml$/.test(path)) continue;
     let xml = text(data);
     const paged = own && page && path === 'word/document.xml';
-    if (!paged && !xml.includes(`<w:${THEME_NOTE} `)) continue;
+    const drawn = / theme(?:Link|Ref)="/.test(xml);
+    if (!paged && !drawn && !xml.includes(`<w:${THEME_NOTE} `)) continue;
     if (paged) xml = xml.replace(PAGE_PARTS, (part) => linkProps(part, page, own.theme));
+    if (drawn) xml = linkDrawings(xml, own?.theme ?? null);
     files[path] = bytes(linkTheme(xml, own?.theme ?? null));
     changed = true;
   }

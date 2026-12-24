@@ -4396,9 +4396,9 @@ function drawingPart(id: string, ctx: Ctx): DrawingPart | null {
 
 // What of a drawing's properties the attributes do not say (utils/docxDrawing.ts): `frame`
 // its wp:inline or wp:anchor, null in a group, whose member `names` holds the name instead.
-function keepDrawing(attrs: Record<string, unknown>, frame: Element | null, names: Element | null, own: { blipFill?: Element | null; spPr: Element | null; bodyPr?: Element | null }, ctx: Ctx): void {
+function keepDrawing(attrs: Record<string, unknown>, frame: Element | null, names: Element | null, own: { blipFill?: Element | null; spPr: Element | null; bodyPr?: Element | null; style?: Element | null }, ctx: Ctx): void {
   const keep = new DrawingCollector({ scheme: (n) => ctx.themeColors.get(n), part: (id) => drawingPart(id, ctx) });
-  const { blipFill, spPr, bodyPr } = own;
+  const { blipFill, spPr, bodyPr, style } = own;
   const name = names?.getAttribute('name') ?? '';
   // Not the names this export gives, nor one that only repeats the alt text.
   if (name && name !== attrs.alt && !/^(?:(?:TextBox|Group)\d+|(?:Picture|Chart|Shape) \d+)$/.test(name)) keep.name = name;
@@ -4488,6 +4488,13 @@ function keepDrawing(attrs: Record<string, unknown>, frame: Element | null, name
     keep.keep('bodyFit', [nsChild(bodyPr, A, 'normAutofit')]);
     keep.keep('bodyKids', [nsChild(bodyPr, A, 'scene3d'), nsChild(bodyPr, A, 'sp3d') ?? nsChild(bodyPr, A, 'flatTx')]);
   }
+  const refOf = (n: string) => { const el = nsChild(style ?? null, A, n); return Number(el?.getAttribute('idx')) > 0 ? el : null; };
+  const links = (slot: string, ...holders: (Element | null | undefined)[]) => keep.keepLinks(slot, holders, (h) => drawingColor(h, ctx));
+  if (!picture) links('fillClr', ...(fill ? [nsChild(fill.parentElement, A, 'solidFill'), ...Array.from(nsChild(nsChild(fill.parentElement, A, 'gradFill'), A, 'gsLst')?.children ?? [])] : [refOf('fillRef')]));
+  links('lineClr', nsChild(ln, A, 'solidFill') ?? refOf('lnRef'));
+  links('castClr', cast);
+  const refs = ['lnRef', 'fillRef', 'effectRef', 'fontRef'].map((n) => nsChild(style ?? null, A, n));
+  if (refs.every(Boolean) && keep.keep('refs', refs) && !fill && refOf('fillRef')) keep.keep('refFill', [refOf('fillRef')]);
   const raw = keep.value();
   if (raw) attrs.docxDrawing = raw;
 }
@@ -4745,7 +4752,7 @@ function themeColors(theme: Document | null): Map<string, string> {
   }
   for (const [alias, slot] of [['tx1', 'dk1'], ['bg1', 'lt1'], ['tx2', 'dk2'], ['bg2', 'lt2'],
     ['text1', 'dk1'], ['background1', 'lt1'], ['text2', 'dk2'], ['background2', 'lt2']] as const) {
-    const v = out.get(slot);
+    const v = hexColor(docTheme?.slot(alias)) ?? out.get(slot);
     if (v) out.set(alias, v);
   }
   return out;
@@ -4755,14 +4762,18 @@ function themeColors(theme: Document | null): Map<string, string> {
 // slot it names, shifted by the modifiers Word writes for "accent1, lighter 40%".
 // The same in w14's namespace, whose attributes are qualified (w14:val).
 function drawingColor(holder: Element | null, ctx: Pick<Ctx, 'themeColors'>, ns = A): string | undefined {
-  const srgb = nsChild(holder, ns, 'srgbClr');
-  const scheme = nsChild(holder, ns, 'schemeClr');
-  const el = srgb ?? scheme;
+  const el = colorOf(holder, ns);
   if (!el) return undefined;
-  const base = srgb ? hexColor(nsVal(srgb, ns))
-    : ctx.themeColors.get(nsVal(scheme!, ns) ?? '');
+  const val = nsVal(el, ns) ?? '';
+  const base = el.localName === 'srgbClr' ? hexColor(val) : el.localName === 'schemeClr' ? ctx.themeColors.get(val)
+    : el.localName === 'sysClr' ? hexColor(el.getAttribute('lastClr') ?? el.getAttributeNS(ns, 'lastClr') ?? (/Text$/.test(val) ? '000000' : 'FFFFFF'))
+    : hexColor(normalizeColor(val.replace(/^dk/, 'dark').replace(/^lt/, 'light').replace(/^med(?=[A-Z])/, 'medium').toLowerCase()));
   return base ? shiftColor(base, el, ns) : undefined;
 }
+const COLOR_ELS = ['srgbClr', 'schemeClr', 'sysClr', 'prstClr'];
+const colorOf = (holder: Element | null, ns = A) => Array.from(holder?.children ?? []).find((c) => c.namespaceURI === ns && COLOR_ELS.includes(c.localName));
+// The w:themeColor names of a:schemeClr's.
+const SCHEME_WORD: Record<string, string> = { tx1: 'text1', bg1: 'background1', tx2: 'text2', bg2: 'background2', dk1: 'dark1', lt1: 'light1', dk2: 'dark2', lt2: 'light2', hlink: 'hyperlink', folHlink: 'followedHyperlink' };
 const nsVal = (el: Element, ns: string) => el.getAttribute('val') ?? el.getAttributeNS(ns, 'val');
 
 // The <a:lumMod>/<a:lumOff>/<a:tint>/<a:shade> children, applied per channel (they are
@@ -5123,7 +5134,7 @@ function drawingShadow(el: Element | null, ctx: Pick<Ctx, 'themeColors'>): Shape
 
 // The <a:alpha> of a colour holder's colour (0…1), or null where it has none.
 function colorAlpha(holder: Element | null): number | null {
-  const v = intAttr(nsChild(nsChild(holder, A, 'srgbClr') ?? nsChild(holder, A, 'schemeClr'), A, 'alpha'), '', 'val');
+  const v = intAttr(nsChild(colorOf(holder) ?? null, A, 'alpha'), '', 'val');
   return v == null ? null : Math.min(1, Math.max(0, v / 100000));
 }
 
@@ -5319,8 +5330,8 @@ function convertWpsShape(wsp: Element, root: Element, isAnchor: boolean, ctx: Ct
   const altEl = box ? nsChild(wsp, WPS, 'cNvPr') : root.getElementsByTagNameNS(WP, 'docPr')[0];
   const alt = altEl?.getAttribute('descr') || altEl?.getAttribute('title');
   if (alt) attrs.alt = alt;
-  keepDrawing(attrs, box ? null : root, altEl ?? null, { spPr, bodyPr }, ctx);
-  const blocks = txbxContent ? boxBlocks(txbxContent, ctx, attrs) : [];
+  keepDrawing(attrs, box ? null : root, altEl ?? null, { spPr, bodyPr, style }, ctx);
+  const blocks = txbxContent ? boxBlocks(txbxContent, ctx, attrs, nsChild(style, A, 'fontRef')) : [];
   if (!box) dropFittedHeight(attrs, blocks);
   return { type: 'textBox', attrs, content: blocks.length ? blocks : [{ type: 'paragraph' }] };
 }
@@ -6132,14 +6143,19 @@ function tableMargins(tbl: Element, weights: number[] | null, ctx: Ctx, leftPadC
 
 // A text box's blocks: no cell around them any more, whatever the box sits in. A table
 // in the box is measured against the box's text width, as one in a cell is.
-function boxBlocks(content: Element, ctx: Ctx, attrs: Record<string, unknown>): Node[] {
+// `fontRef`: the shape style's text colour, which every style's own overrules.
+function boxBlocks(content: Element, ctx: Ctx, attrs: Record<string, unknown>, fontRef: Element | null = null): Node[] {
+  const color = drawingColor(fontRef, ctx), scheme = nsChild(fontRef, A, 'schemeClr');
+  const slot = scheme && !scheme.children.length ? SCHEME_WORD[scheme.getAttribute('val') ?? ''] ?? scheme.getAttribute('val') : null;
+  const styles = color && color !== '#000000' ? ctx.styles.inShapeStyle(parseXml(`<w:style xmlns:w="${W}"><w:rPr><w:color w:val="${color.slice(1)}"`
+    + `${slot ? ` w:themeColor="${slot}"` : ''}/></w:rPr></w:style>`).documentElement) : ctx.styles.base;
   const outerCell = ctx.cellWidthCm;
   ctx.cellWidthCm = boxTextWidthCm(attrs);
   // A box may not end in a table: the bare paragraph the export adds after one goes again.
   const kids = Array.from(content.children);
   const tail = kids.length > 1 && kids[kids.length - 1].localName === 'p' && !kids[kids.length - 1].children.length
     && kids[kids.length - 2].localName === 'tbl';
-  try { return inTableStyle(ctx, ctx.styles.base, () => unnestBoxes(convertBlocks(tail ? kids.slice(0, -1) : kids, ctx, 'cell'), ctx)); } finally { ctx.cellWidthCm = outerCell; }
+  try { return inTableStyle(ctx, styles, () => unnestBoxes(convertBlocks(tail ? kids.slice(0, -1) : kids, ctx, 'cell'), ctx)); } finally { ctx.cellWidthCm = outerCell; }
 }
 
 // ---- section: page geometry + headers/footers ------------------------------

@@ -2624,7 +2624,7 @@ function wspXml(box: TextBoxDocx, parts: TxbxParts, x = 0, y = 0): string {
     `<wps:cNvSpPr${text && plainBox ? ' txBox="1"' : ''}/>` +
     `<wps:spPr><a:xfrm${rot}${flip}><a:off x="${x}" y="${y}"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm>` +
     `${geom}${line ? '<a:noFill/>' : kept?.fill(fill) ?? fill}${kept?.line(ln) ?? ln}${effects}</wps:spPr>` +
-    body;
+    (kept?.style(body) ?? '') + body;
   const bodyPr =
     `<wps:bodyPr rot="0" vert="${box.textVertical === 'up' ? 'vert270' : box.textVertical ? 'vert' : 'horz'}" wrap="square"` +
     ` lIns="${inset}" tIns="${insetT}" rIns="${inset}" bIns="${insetB}" anchor="${box.textVAlign === 'middle' ? 'ctr' : box.textVAlign === 'bottom' ? 'b' : 't'}"${box.textWarp ? ' fromWordArt="1"' : ''}>` +

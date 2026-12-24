@@ -78,6 +78,47 @@ describe('the theme of an opened DOCX', () => {
     }
   });
 
+  it('links the colours of shapes and their style until one is edited or the theme is another', async () => {
+    const of = (mods = '') => `<a:schemeClr val="accent1">${mods}</a:schemeClr>`, light = '<a:lumMod val="60000"/><a:lumOff val="40000"/>';
+    const shape = (look: string, style = '') => '<w:p><w:r><w:drawing><wp:inline><wp:extent cx="952500" cy="952500"/><wp:docPr id="1" name="S"/><a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape">'
+      + `<wps:wsp><wps:cNvSpPr/><wps:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="952500" cy="952500"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom>${look}</wps:spPr>${style}`
+      + '<wps:txbx><w:txbxContent><w:p><w:r><w:t>text</w:t></w:r></w:p></w:txbxContent></wps:txbx><wps:bodyPr/></wps:wsp></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>';
+    const plain = shape(`<a:solidFill>${of(`${light}<a:alpha val="50000"/>`)}</a:solidFill><a:ln w="25400"><a:solidFill>${of()}</a:solidFill></a:ln>`
+      + `<a:effectLst><a:outerShdw blurRad="50800" dist="38100" dir="2700000" algn="tl" rotWithShape="0">${of()}</a:outerShdw></a:effectLst>`);
+    const graded = shape(`<a:gradFill><a:gsLst><a:gs pos="0">${of(light)}</a:gs><a:gs pos="100000"><a:srgbClr val="112233"/></a:gs></a:gsLst><a:lin ang="0"/></a:gradFill>`);
+    const styled = shape('', `<wps:style><a:lnRef idx="2">${of()}</a:lnRef><a:fillRef idx="3">${of()}</a:fillRef><a:effectRef idx="2">${of()}</a:effectRef><a:fontRef idx="minor">${of()}</a:fontRef></wps:style>`);
+    const bytes = docxOf(`${plain}${graded}${styled}<w:sectPr/>`, { files: { 'word/theme/theme1.xml': theme('336699') } });
+    const shapes = (body: string) => body.split('<wps:wsp ').slice(1);
+    const links = (body: string) => shapes(body).map((x) => [...x.matchAll(/<a:schemeClr /g)].length);
+    const read = () => importDocx(bytes) as N, box = (r: N, i: number) => r.content.content.flatMap((b: N) => (b.type === 'textBox' ? [b] : (b.content ?? []).filter((c: N) => c.type === 'textBox')))[i];
+
+    const out = await openAndSave(bytes);
+    const body = strFromU8(out.files['word/document.xml']);
+    expect(links(body)).toEqual([3, 1, 5]);
+    expect(body).toContain(`<a:schemeClr val="accent1">${light}<a:alpha val="50000"/></a:schemeClr>`);
+    // The style's own fill and text colour show, and the fill is left to it.
+    expect(shapes(body)[2]).not.toContain('<a:solidFill themeRef');
+    expect(shapes(body)[2]).toContain('<w:color w:val="336699" w:themeColor="accent1"/>');
+    if (hasXmllint) expect(validateDocx(out.files).join('\n')).toBe('');
+    expect(links(strFromU8((await openAndSave(out.bytes)).files['word/document.xml']))).toEqual([3, 1, 5]);
+
+    const edited = read();
+    Object.assign(box(edited, 0).attrs, { fillColor: '#C00000', strokeWidthPt: 5 });
+    box(edited, 1).attrs.fillGradient.angle = 45;
+    box(edited, 2).attrs.fillColor = '#C00000';
+    const now = (await save(edited)).body;
+    expect(links(now)).toEqual([2, 1, 5]);
+    expect(now.split('<a:solidFill><a:srgbClr val="C00000">')).toHaveLength(3);
+
+    for (const other of [[theme('AA0000')], []]) {
+      const pasted = Object.assign(read(), { docxCompat: other });
+      const there = (await save(pasted)).body;
+      expect(links(there)).toEqual([0, 0, 0]);
+      expect(there).not.toMatch(/wps:style| theme(Link|Ref)=/);
+      expect(shapes(there)[2]).toMatch(/<a:solidFill><a:srgbClr val="336699"/);
+    }
+  });
+
   it('merges notes by place, and reads the mapping of the document', () => {
     expect(mergeThemeNotes('color.val/1/2/a+u.color/1/2/a', 'color.val/3/4/b')).toBe('u.color/1/2/a+color.val/3/4/b');
     const own = themeOfEntries([theme('336699'), '<w:clrSchemeMapping w:t1="accent1"/>'])!;
