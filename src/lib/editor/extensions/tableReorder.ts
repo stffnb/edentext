@@ -91,7 +91,7 @@ function shifted(i: number, p: { lo: number; hi: number; nlo: number; nhi: numbe
 }
 
 // The selection after the move: each end in the same cell, now at its new grid slot.
-function remapSelection(tr: Transaction, before: EditorState, rect: Rect, slot: (r: number, c: number) => [number, number]) {
+export function remapSelection(tr: Transaction, before: EditorState, rect: Rect, slot: (r: number, c: number) => [number, number]) {
   const table = tr.doc.nodeAt(rect.tableStart - 1);
   if (!table) return;
   const map = TableMap.get(table);

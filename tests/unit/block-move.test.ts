@@ -316,6 +316,11 @@ describe('sorting paragraphs', () => {
     caretAt('2');
     editor.commands.sortParagraphs({ descending: true });
     expect(texts()).toEqual(['name', 'n', 'c', '2', 'y', 'z', '1', '']);
+    // The caret stays in its row, and what was typed just before stays when the sort is undone.
+    editor.commands.insertContent('5');
+    editor.commands.sortParagraphs();
+    editor.commands.undo();
+    expect(texts()).toEqual(['name', 'n', 'c', '52', 'y', 'z', '1', '']);
   });
 
   it('is off where something would not move whole', () => {

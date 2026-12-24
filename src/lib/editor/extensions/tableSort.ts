@@ -5,6 +5,8 @@ import type { CommandProps } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { selectedRect, isInTable, onCellsAll } from './tableSelection';
 import { cellGrid } from './tableFormula';
+import { remapSelection } from './tableReorder';
+import { closeGroup } from '../undo';
 import { headerRowCount } from '../../utils/headerRows';
 import { liveText } from './trackChanges';
 import { parseCellNumber, type NumberLocale } from '../../utils/tableFormula';
@@ -128,7 +130,11 @@ export const TableSort = Extension.create({
             const rows = sortedRows(rect.table, options, tableNumberLocale(), sortCollators(tableLanguage()));
             const table = rect.table.type.create(rect.table.attrs, rows, rect.table.marks);
             const from = rect.tableStart - 1;
-            dispatch(state.tr.replaceWith(from, from + rect.table.nodeSize, table));
+            const tr = state.tr.replaceWith(from, from + rect.table.nodeSize, table);
+            // The caret or the selected cells go along with their row.
+            remapSelection(tr, state, rect, (r, c) => [rows.indexOf(rect.table.child(r)), c]);
+            closeGroup(tr); // an undo step of its own, whatever was typed just before
+            dispatch(tr);
           }
           return true;
         },

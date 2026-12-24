@@ -401,6 +401,7 @@ export function monkeyOn(page) {
     // named style resolves to, and bold in a header cell.
     const { resolveStyle } = await import('/src/lib/styles/styleSheet.ts');
     const { dropCapChars, normalizeDropCap } = await import('/src/lib/editor/extensions/dropCap.ts');
+    const { variableText } = await import('/src/lib/editor/extensions/userFields.ts');
     const pageRtl = (await import('/src/lib/storage/writingMode.ts')).loadPageRtl();
     const sheet = editor.extensionManager.extensions.find((e) => e.name === 'paragraphStyle')?.options.sheet();
     const plainText = (n) => n.text ?? (n.content ?? []).map(plainText).join('');
@@ -463,6 +464,10 @@ export function monkeyOn(page) {
         // An automatic style colour draws black, and both importers take an explicit black for it.
         if (String(m.attrs.color).toUpperCase() === (!text.color || text.color === 'auto' ? '#000000' : text.color).toUpperCase()) delete m.attrs.color;
       }
+      // A chart in a text box goes out as its picture (docs/architecture/charts.md).
+      if (boxed && ext === 'docx' && n.attrs?.chart) n.attrs = { ...n.attrs, chart: null };
+      // A field keeps the value it was inserted with and draws the variable's own, as a save does.
+      if (n.type === 'variableField') n.attrs = { ...n.attrs, text: variableText(n.attrs) };
       // Word has no anchored drawing inside a text box, so a frame in one goes out inline.
       if (boxed && ext === 'docx' && (n.type === 'image' || n.type === 'textBox') && n.attrs) n.attrs = { ...n.attrs, wrap: null, inFront: null };
       // A block in a box or a cell carries no style name (import/CLAUDE.md), so its chain
@@ -578,8 +583,9 @@ export function monkeyOn(page) {
     const ownSize = (b) => (b.type === 'heading' ? null : b.attrs?.fontSize ?? `${resolveStyle(sheet, b.attrs?.styleName).text.fontSizePt ?? 12}pt`);
     const zoneOfAs = (d, held) => (hfIsEmpty(d) ? null
       : stripFontHoist(normalize(hoisted(ownMarks(held ? smallestStrut(structuredClone(d), ownSize) : structuredClone(d))))));
-    // The ODT export states a size all of a block's text shares on the block, as in the body.
-    const hoisted = (d) => (ext === 'odt' ? unhoist(d) : d);
+    // A size all of a block's text shares stands on the block (the ODT export, a zone edited
+    // here), and a run without one renders it: spelled out on the runs, as in the body.
+    const hoisted = unhoist;
     // Only the variants a set's flags put in play: the file carries them nowhere else.
     const zonesOf = (s, held = false) => {
       const zoneOf = (d) => zoneOfAs(d, held);
