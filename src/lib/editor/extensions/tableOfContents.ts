@@ -357,7 +357,7 @@ export function matchRows(cached: { text: string }[], fresh: { text: string }[])
 }
 
 // `''` is a title the file deliberately doesn't have, so only a missing one defaults.
-const tocTitle = (title: unknown, index: unknown): string =>
+export const tocTitle = (title: unknown, index: unknown): string =>
   typeof title === 'string' ? title : indexTitle(indexKindOf(index));
 
 type HeadingRef = { text: string; level: number; pos: number };

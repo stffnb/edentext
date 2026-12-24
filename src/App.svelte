@@ -1651,7 +1651,7 @@
       await painted();
       const textFormat = textFormatOf(unsupportedType(bytes, name.toLowerCase()));
       const { result } = textFormat
-        ? { result: { content: (await import('./lib/import/textFormats')).textFileContent(bytes, textFormat, editor.schema), props: { author: '' } } }
+        ? { result: { content: (await import('./lib/import/textFormats')).textFileContent(bytes, textFormat, editor.schema, styleSheet().outline), props: { author: '' } } }
         : await importBytes(bytes, name.toLowerCase());
       const { recordDifferences, recordZoneDifferences } = await import('./lib/editor/compare');
       const other = settledDoc(editor.schema.nodeFromJSON(repairContent(result.content, editor.schema).content), true);
@@ -2270,7 +2270,7 @@
     }
     const lower = name.toLowerCase();
     const textFormat = textFormatOf(unsupportedType(bytes, lower));
-    if (textFormat) return { content: (await import('./lib/import/textFormats')).textFileContent(bytes, textFormat, editor.schema) as unknown as TiptapNode, styles: null };
+    if (textFormat) return { content: (await import('./lib/import/textFormats')).textFileContent(bytes, textFormat, editor.schema, styleSheet().outline) as unknown as TiptapNode, styles: null };
     const { result } = await importBytes(bytes, lower);
     return { content: result.content as TiptapNode, styles: result.styles };
   }

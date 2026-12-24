@@ -8,11 +8,13 @@ import { sameColumnsAttrs } from '../editor/extensions/columns';
 import { isLabelless, listStarts } from '../editor/extensions/listStyle';
 import { Transform } from '@tiptap/pm/transform';
 import { headingNumbers } from '../editor/extensions/outline';
+import { tocTitle, type TocEntry } from '../editor/extensions/tableOfContents';
+import { MAX_OUTLINE_LEVELS, outlineLevelAt, type OutlineNumbering } from '../styles/outlineNumbering';
 import { DOMSerializer, Fragment, type Mark, type Node as PMNode } from '@tiptap/pm/model';
 import { defaultBulletChar } from '../utils/bulletListTypes';
 import { chainNumFormat, chainParts, childCycle, effectiveOrderedDefAt, formatOrdinal, listStart, NO_NUMBER, ROOT_ORDERED_CYCLE, type OrderedCycle } from '../utils/orderedListTypes';
 import { dropKeysIn } from '../storage/imageStore';
-import { DEFAULT_STYLE, styleDeclarations, type StyleSheet } from '../styles/styleSheet';
+import { DEFAULT_STYLE, styleDeclarations, textDeclarations, type StyleSheet } from '../styles/styleSheet';
 import { styleSheet } from '../styles/sheet.svelte';
 import { parseLatex } from '../math/latex';
 import { mathmlDocument } from '../math/mathml';
@@ -183,7 +185,30 @@ export function joinedColumns(doc: PMNode): PMNode {
 }
 
 /** The document as a text file: its lines, each ended, so a last empty paragraph stays. */
-export const textFile = (content: Fragment, sheet?: StyleSheet): string => `${plainText(numberedHeadings(content, sheet), sheet)}\n`;
+export const textFile = (content: Fragment, sheet?: StyleSheet): string => `${plainText(numberedHeadings(indexesWritten(content), sheet), sheet)}\n`;
+
+/** An index as the blocks it shows. These files have no pages, so its rows go without them. */
+function indexesWritten(content: Fragment): Fragment {
+  const out: PMNode[] = [];
+  content.forEach((node) => {
+    if (node.type.name !== 'tableOfContents') { out.push(node.isTextblock || node.isLeaf ? node : node.copy(indexesWritten(node.content))); return; }
+    const { nodes, marks } = node.type.schema;
+    const { titleStyle, levelStyles, entries } = node.attrs as { titleStyle?: string; levelStyles?: (string | null)[]; entries?: TocEntry[] };
+    const line = (words: string, attrs: Record<string, unknown>, bold = false) => out.push(nodes.paragraph.create(attrs, words.split('\n').flatMap((part, i) => [
+      ...(i ? [nodes.hardBreak.create()] : []), ...(part ? [node.type.schema.text(part, bold ? [marks.bold.create()] : [])] : [])])));
+    const shown = tocTitle(node.attrs.title, node.attrs.index);
+    if (shown) line(shown, { styleName: titleStyle ?? null }, !titleStyle);
+    for (const e of entries ?? []) {
+      const styleName = levelStyles?.[e.level - 1] ?? null;
+      line(e.see ? `${e.text}; ${e.see}` : e.text, { styleName, ...(styleName ? {} : { indent: 0.5 * Math.max(0, e.level - 1) }) });
+    }
+  });
+  return Fragment.from(out);
+}
+
+/** Each heading's chapter number as written before its text, by position. */
+const chapterNumbers = (doc: PMNode, sheet?: StyleSheet): [number, string][] => [...headingNumbers(doc, sheet?.outline)]
+  .map(([pos, { label, bullet }]): [number, string] => [pos, (bullet ?? label).trimEnd()]).filter(([, text]) => text);
 
 /** The blocks with each chapter number written before its heading's text. */
 function numberedHeadings(content: Fragment, sheet?: StyleSheet): Fragment {
@@ -191,11 +216,37 @@ function numberedHeadings(content: Fragment, sheet?: StyleSheet): Fragment {
   if (!type?.validContent(content)) return content;
   const doc = type.create(null, content);
   const tr = new Transform(doc);
-  for (const [pos, { label, bullet }] of [...headingNumbers(doc, sheet?.outline)].reverse()) {
-    const text = (bullet ?? label).trimEnd();
-    if (text) tr.insert(pos + 1, doc.type.schema.text(`${text} `));
-  }
+  for (const [pos, text] of chapterNumbers(doc, sheet).reverse()) tr.insert(pos + 1, doc.type.schema.text(`${text} `));
   return tr.doc.content;
+}
+
+/** The chapter numbers in serialized HTML, in the look of their level. Marked, so that a
+ *  document numbering its own headings leaves them out (`dropChapterNumbers`). */
+function htmlChapterNumbers(host: HTMLElement, doc: PMNode, sheet: StyleSheet | undefined): void {
+  const numbers = new Map(chapterNumbers(doc, sheet));
+  if (!numbers.size) return;
+  const els = host.querySelectorAll<HTMLElement>(Array.from({ length: MAX_OUTLINE_LEVELS }, (_, i) => `h${i + 1}`).join(', '));
+  let k = 0;
+  doc.descendants((node, pos) => {
+    if (node.type.name !== 'heading') return;
+    const el = els[k++], text = numbers.get(pos);
+    if (!el || !text) return;
+    const span = document.createElement('span');
+    span.setAttribute(CHAPTER_NUMBER, '');
+    const look = textDeclarations(sheet?.outline?.[Number(node.attrs.level) - 1]?.labelText ?? {});
+    if (look.length) span.setAttribute('style', look.join('; '));
+    span.textContent = `${text} `;
+    el.prepend(span);
+  });
+}
+
+const CHAPTER_NUMBER = 'data-chapter-number';
+/** Drop the written chapter numbers of the levels `outline` numbers itself. */
+export function dropChapterNumbers(root: ParentNode, outline: OutlineNumbering | null | undefined): boolean {
+  const own = Array.from(root.querySelectorAll(`[${CHAPTER_NUMBER}]`))
+    .filter((el) => outlineLevelAt(outline, Number(/^H(\d+)$/.exec(el.closest('h1, h2, h3, h4, h5, h6, h7, h8, h9, h10')?.tagName ?? '')?.[1])));
+  for (const el of own) el.remove();
+  return own.length > 0;
 }
 
 /** The plain text of blocks, as both word processors save it: a line per paragraph, a list
@@ -348,7 +399,7 @@ const noteKey = (id: unknown) => String(id ?? '').replace(/[^\p{L}\p{N}_-]/gu, '
 
 /** The document as Markdown (GitHub's dialect: pipe tables, `~~`, footnotes); pictures as data. */
 export function markdown(content: Fragment, sheet: StyleSheet | undefined = styleSheet()): string {
-  const out = mdBlocks(countedLists(content, sheet), '', false, sheet);
+  const out = mdBlocks(countedLists(numberedHeadings(indexesWritten(content), sheet), sheet), '', false, sheet);
   // Each note once, after the text: `[^id]: …`, its further paragraphs indented under it.
   const notes = new Map<string, string[]>();
   content.descendants((n) => {
@@ -649,9 +700,11 @@ function hoistBoxes(host: HTMLElement): void {
 
 /** The document's blocks as standalone HTML (every style resolved, the editor's own
  *  attributes and recorded deletions removed), in a detached `div`. */
-export function htmlBody(doc: PMNode, look: HtmlLook): HTMLElement {
+export function htmlBody(source: PMNode, look: HtmlLook): HTMLElement {
+  const doc = source.copy(indexesWritten(source.content));
   const host = document.createElement('div');
   host.appendChild(DOMSerializer.fromSchema(doc.type.schema).serializeFragment(doc.content, { document }));
+  htmlChapterNumbers(host, doc, look.sheet);
   // Struck recorded deletions are not the document's text; nor are the editor's own handles.
   for (const el of Array.from(host.querySelectorAll('del[data-deletion], [data-deletion], .ProseMirror-widget'))) el.remove();
   // A formula is its MathML, the source in its annotation and, for a reader without MathML, its alttext.
@@ -671,9 +724,9 @@ export function htmlBody(doc: PMNode, look: HtmlLook): HTMLElement {
   hoistBoxes(host);
   for (const el of Array.from(host.querySelectorAll('*'))) {
     for (const attr of Array.from(el.attributes)) {
-      // A note's kind stays, for a reader to tell an endnote (`import/textFormats.ts`).
+      // A note's kind stays, for a reader to tell an endnote (`import/textFormats.ts`), and a chapter number's mark.
       // `colwidth` is the editor's (the `colgroup` holds the widths), `alt` belongs to a picture alone.
-      if (/^(?:data-(?!note-kind$)|class$|contenteditable$|draggable$|colwidth$)/.test(attr.name) || (attr.name === 'alt' && el.tagName !== 'IMG')) el.removeAttribute(attr.name);
+      if (/^(?:data-(?!(?:note-kind|chapter-number)$)|class$|contenteditable$|draggable$|colwidth$)/.test(attr.name) || (attr.name === 'alt' && el.tagName !== 'IMG')) el.removeAttribute(attr.name);
     }
   }
   for (const table of Array.from(host.querySelectorAll<HTMLElement>('table'))) {
