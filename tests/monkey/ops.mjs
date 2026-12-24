@@ -635,7 +635,18 @@ export function monkeyOn(page) {
     // ODT reads text at its paragraph's own size without a mark (import/odt.ts runDefaults),
     // text the editor holds at its block's size marked (a caret typing with the mark): one
     // look, compared with the block's font spelled out on its runs (unhoist).
-    const flat = (n) => stripFontHoist(normalize(lookless(ownMarks(ext === 'docx' ? cellTail(stripBoxGrowth(flatLists(n))) : unhoist(n)))));
+    // A caption's counter by the name a save gives it: a field without one takes the first
+    // caption's name or label, which reads back spelled out where its own label differs.
+    const { stampSeqNames, seqCategoryOf, odfSeqName, docxSeqName } = await import('/src/lib/editor/extensions/caption.ts');
+    const counted = (doc) => {
+      const walk = (n, saved) => {
+        if (n.type === 'sequenceField') n.attrs = { ...n.attrs, name: (ext === 'docx' ? docxSeqName : odfSeqName)(seqCategoryOf(n.attrs.category), n.attrs.name || saved.attrs.seqName) };
+        n.content?.forEach((c, i) => walk(c, saved.content[i]));
+        return n;
+      };
+      return walk(structuredClone(doc), stampSeqNames(doc));
+    };
+    const flat = (n) => stripFontHoist(normalize(lookless(ownMarks(ext === 'docx' ? cellTail(stripBoxGrowth(flatLists(counted(n)))) : unhoist(counted(n))))));
     // The zones the app holds (its own storage is what it exports from) against the ones
     // the file gives back — a zone is no part of the document compared above.
     const { loadHfDoc, loadExtraHfSections, loadDifferentFirstPage, loadDifferentOddEven, hfIsEmpty, EMPTY_HF_SET } = hfStore;
