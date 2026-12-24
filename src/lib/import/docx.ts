@@ -2319,6 +2319,11 @@ function convertParagraph(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault:
     if (direct != null ? styled : !styled) attrs.indentRight = round2(twipToCm(direct ?? styleRight));
   }
   if (baked) Object.assign(attrs, unnamedStyleAttrs(ppr, ctx, styleId, level, attrs));
+  else if (kind === 'list') {
+    // The item's indents are its list's (listItemIndent).
+    const { indent: _, indentFirst: __, ...box } = unnamedStyleAttrs(ppr, ctx, styleId, level, attrs);
+    Object.assign(attrs, box);
+  }
   // Shading the block takes away from the style it renders by: its own named one, else the default.
   if (attrs.backgroundColor == null && styleId && (fc(ppr, 'shd') || (!styled && !shadingFill(ctx.styles.paragraphShading(styleId))))) {
     const under = styled ? ctx.styles.paragraphShading(styleId) : ctx.styles.base.paragraphShading(unnamedStyleOf(ctx, styleId, level));

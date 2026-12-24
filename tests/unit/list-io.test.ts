@@ -294,7 +294,7 @@ describe('list level indents', () => {
       + numItem('direct', `<w:pStyle w:val="SInd"/>${NUM(2)}`) + '<w:p/>' + numItem('base', '<w:pStyle w:val="SNumOnInd"/>'), {
       styles: `<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>
         <w:style w:type="paragraph" w:styleId="SNum"><w:name w:val="SNum"/><w:pPr><w:numPr><w:numId w:val="1"/></w:numPr>${ind}</w:pPr></w:style>
-        <w:style w:type="paragraph" w:styleId="SInd"><w:name w:val="SInd"/><w:pPr>${ind}</w:pPr></w:style>
+        <w:style w:type="paragraph" w:styleId="SInd"><w:name w:val="SInd"/><w:pPr><w:pBdr><w:left w:val="single" w:sz="8" w:space="4" w:color="FF0000"/></w:pBdr><w:shd w:val="clear" w:fill="FFFF00"/>${ind}</w:pPr></w:style>
         <w:style w:type="paragraph" w:styleId="SNumOnInd"><w:name w:val="SNumOnInd"/><w:basedOn w:val="SInd"/><w:pPr><w:numPr><w:numId w:val="1"/></w:numPr></w:pPr></w:style>`,
       numbering: numbering('<w:numFmt w:val="bullet"/><w:lvlText w:val="*"/><w:pPr><w:ind w:left="1440" w:hanging="360"/></w:pPr>', 2),
     }).content as N).content.filter((n: N) => n.type === 'bulletList');
@@ -305,6 +305,11 @@ describe('list level indents', () => {
       ["take the level's over a base style's indent", 2, 1.27],
     ])('%s', (_name, i, want) => {
       expect(lists[i].attrs?.indent).toBe(want);
+    });
+    it('keep the style’s shading and rule lines', () => {
+      const box = lists.map((l: N) => l.content[0].content[0].attrs ?? {}).map((a: N) => [a.backgroundColor, a.borderLeft, a.borderPadding]);
+      const own = ['#ffff00', '1pt solid #ff0000', 4];
+      expect(JSON.stringify(box).toLowerCase()).toBe(JSON.stringify([[], own, own].map((b) => [b[0], b[1], b[2]])).toLowerCase());
     });
   });
 });
