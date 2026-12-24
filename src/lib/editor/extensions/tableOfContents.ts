@@ -3,7 +3,7 @@
 import { Node, mergeAttributes } from '@tiptap/core';
 import { REBUILDING } from './trackChanges';
 import { styleSheet } from '../../styles/sheet.svelte';
-import { DEFAULT_STYLE, formatDeclarations, propsFromBlock, type ResolvedStyle } from '../../styles/styleSheet';
+import { DEFAULT_STYLE, formatDeclarations, propsFromBlock, resolveStyle, type ResolvedStyle, type StyleSheet } from '../../styles/styleSheet';
 import type { Editor } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { MAX_HEADING_LEVEL } from '../../styles/headings';
@@ -17,7 +17,7 @@ import { t } from '../../i18n/i18n.svelte';
 import { Selection, type Transaction } from '@tiptap/pm/state';
 import type { NodeType, ResolvedPos } from '@tiptap/pm/model';
 import { splitListAt } from './listStyle';
-import { normalizeLeader } from './tabStops';
+import { formatTabStops, nextStopCm, normalizeLeader, parseTabStops, type TabStop } from './tabStops';
 import { inNote } from './notes';
 import { columnWidthsAttr } from '../../utils/columnWidths';
 import type { EditorView } from '@tiptap/pm/view';
@@ -153,8 +153,43 @@ export function levelFormats(value: unknown): (ResolvedStyle | null)[] | null {
 /** How far in a level without a style of its own sits: LibreOffice's Contents 1…5. */
 export const levelIndentCm = (level: number): number => 0.5 * (Math.max(1, level) - 1);
 
-/** An imported row's own look: its named style (null = the default one) and what it adds. */
-export type RowLook = { style: string | null; format: ResolvedStyle };
+/** An imported row's own look: its named style (null = the default one) and what it adds.
+ *  `tabs`: for a row with a tab in its text, the stops of its own (null = its style's). */
+export type RowLook = { style: string | null; format: ResolvedStyle; tabs?: string | null };
+
+// The stops of a row's text, without the page number's: the ones a right edge does not name.
+const textStops = (value: unknown): TabStop[] => parseTabStops(value).filter((s) => s.align !== 'right');
+
+/** The text stops of a row whose paragraph has `own` (undefined = its style's) over a style's. */
+export function rowTabs(own: unknown, styles: unknown): string | null {
+  if (own == null) return null;
+  const mine = formatTabStops(textStops(own));
+  return mine === formatTabStops(textStops(styles)) ? null : mine ?? 'none';
+}
+
+/**
+ * Where a tab in the text of a level's rows leads, from the text margin: the rows' own stops
+ * (`own`), else their style's, else the hanging indent (`hang`), else (`fallback`) as far in
+ * as Word sets a heading's number, two em a level, or past the longest one.
+ */
+export function levelTextStops(attrs: Record<string, any>, level: number, entries: { text: string; level: number }[], sheet: StyleSheet = styleSheet()):
+{ stops: TabStop[]; own: string | null; style: string | null; hang: number | null; fallback: boolean; indent: number } {
+  const named = attrs.levelStyles?.[level - 1] as string | null | undefined;
+  const base = resolveStyle(sheet, named || DEFAULT_STYLE), format = levelFormats(attrs.levelFormats)?.[level - 1];
+  const own = format?.para.tabStops ?? null, style = formatTabStops(textStops(base.para.tabStops));
+  const indent = format?.para.indent ?? (named ? base.para.indent ?? 0 : levelIndentCm(level));
+  const hang = (format?.para.indentFirst ?? base.para.indentFirst ?? 0) < 0 ? indent : null;
+  const stops = textStops(own ?? style);
+  const fallback = !stops.length && hang == null;
+  if (fallback) {
+    const em = ((format?.text.fontSizePt ?? base.text.fontSizePt ?? 12) * 2.54) / 72;
+    const labels = entries.filter((e) => e.level === level && e.text.includes('\t')).map((e) => e.text.slice(0, e.text.indexOf('\t')));
+    // A digit is about half an em wide, a point half of that.
+    const width = Math.max(0, ...labels.map((l) => [...l].reduce((w, c) => w + (/[.,:;()il ]/.test(c) ? 0.28 : 0.56), 0)));
+    stops.push({ pos: Math.max(2 * level, Math.ceil(indent / em + width + 0.2)) * em, align: 'left' });
+  }
+  return { stops, own, style, hang, fallback, indent };
+}
 
 // The block attributes and text marks of an imported row as a style's own properties.
 export function rowFormatOf(node: { attrs?: Record<string, unknown> }, marks: { type: string; attrs?: Record<string, unknown> }[] = []): ResolvedStyle {
@@ -193,6 +228,11 @@ export function levelLooks(rows: { level: number; look: RowLook }[], styles: unk
       if (Math.abs(indent - levelIndentCm(level)) < 0.005) delete format.para.indent;
       else format.para.indent = indent;
     }
+    // A row without a tab in its text says nothing about where one leads.
+    const tabs = looks.flatMap((l) => (l.tabs === undefined ? [] : [l.tabs]));
+    const often = (v: string | null) => tabs.filter((t) => t === v).length;
+    const common = tabs.reduce((a, b) => (often(b) > often(a) ? b : a), tabs[0] ?? null);
+    if (common) format.para.tabStops = common;
     formats[level - 1] = format;
   }
   const own = levelFormats(Array.from(formats, (f) => f ?? null));
@@ -577,11 +617,14 @@ class TocView {
     const numbers = headingNumbers(doc, styleSheet().outline);
     const extra = new Map(tocSourceStyles(this.node()?.attrs?.sourceStyles).map((s) => [s.style, s.level]));
     const numberless = pagelessLevels(this.node()?.attrs?.numberlessLevels);
+    // Rows that set their number off by a tab keep doing so.
+    const tabbed = !!(this.node()?.attrs?.entries as TocEntry[] | null)?.some((e) => /^\S+\t/.test(e.text));
     doc.descendants((node, pos) => {
       if (node.type.name === 'heading') {
         const text = blockText(node);
         const level = Math.min(MAX_HEADING_LEVEL, (node.attrs.level as number) ?? 1);
-        if (text && level <= max) out.push({ text: (numberless?.includes(level) ? '' : numbers.get(pos)?.label ?? '') + text, level, pos });
+        const label = numberless?.includes(level) ? '' : numbers.get(pos)?.label ?? '';
+        if (text && level <= max) out.push({ text: (tabbed && label.trim() ? `${label.trimEnd()}\t` : label) + text, level, pos });
       } else if (node.type.name === 'paragraph' && extra.has(node.attrs.styleName)) {
         const text = blockText(node);
         if (text) out.push({ text, level: extra.get(node.attrs.styleName)!, pos });
@@ -823,6 +866,7 @@ class TocView {
   // As many leader dots as the gap holds. The row clips the rest on screen, but nothing
   // else does: 200 of them reach the PDF, the clipboard and every measurement as text.
   private fillLeaders(): void {
+    layOutRowTabs(this.dom);
     const leaders = Array.from(this.dom.querySelectorAll<HTMLElement>('.toc-leader')).filter(el => el.textContent);
     // One dot's advance, probed once per font: the levels have styles of their own, and
     // measuring level 1's dot for a smaller level 3 leaves its row short of the number.
@@ -917,6 +961,32 @@ export function tocAttrsOf(el: HTMLElement): Record<string, any> {
   return Object.fromEntries(Object.entries(specs).map(([k, s]) => [k, s.parseHTML(el) ?? null]));
 }
 
+// Gives each tab in the rows' texts the way to its stop, row by row: reads before writes.
+function layOutRowTabs(dom: HTMLElement): void {
+  const tabs = Array.from(dom.querySelectorAll<HTMLElement>('.toc-tab'));
+  if (!tabs.length) return;
+  for (const tab of tabs) tab.style.width = '0';
+  const rows = new Map<HTMLElement, HTMLElement[]>();
+  for (const tab of tabs) {
+    const row = tab.closest<HTMLElement>('.toc-entry')!;
+    rows.set(row, [...(rows.get(row) ?? []), tab]);
+  }
+  const pxPerCm = 96 / 2.54;
+  const interval = parseFloat(getComputedStyle(dom).getPropertyValue('--tab-interval')) || 1.25;
+  for (let i = 0; [...rows.values()].some((t) => i < t.length); i++) {
+    const widths = [...rows].flatMap(([row, own]): [HTMLElement, number][] => {
+      const tab = own[i], box = row.getBoundingClientRect();
+      if (!tab || !box.width) return [];
+      const at = tab.getBoundingClientRect(), scale = box.width / row.offsetWidth;
+      const cs = getComputedStyle(row), rtl = cs.direction === 'rtl';
+      // The row's indent is its margin, and its stops count from the text margin.
+      const x = ((rtl ? box.right - at.right : at.left - box.left) / scale + (parseFloat(rtl ? cs.marginRight : cs.marginLeft) || 0)) / pxPerCm;
+      return [[tab, nextStopCm(x, (row.dataset.stops ?? '').split(' ').filter(Boolean).map(Number), interval) - x]];
+    });
+    for (const [tab, cm] of widths) tab.style.width = `${Math.round(cm * 1000) / 1000}cm`;
+  }
+}
+
 /** Draws an index's rows into `dom`, on the page and on the print page alike. A leader
  *  comes out longer than its gap; the row clips it. */
 export function drawIndexRows(dom: HTMLElement, attrs: Record<string, any>, entries: TocEntry[], element?: (i: number) => HTMLElement): HTMLElement[] {
@@ -954,8 +1024,19 @@ export function drawIndexRows(dom: HTMLElement, attrs: Record<string, any>, entr
     text.className = 'toc-text';
     e.text.split('\n').forEach((part, li) => {
       if (li) text.appendChild(document.createElement('br'));
-      text.appendChild(document.createTextNode(part));
+      part.split('\t').forEach((piece, ti) => {
+        if (ti) {
+          const tab = text.appendChild(document.createElement('span'));
+          tab.className = 'toc-tab';
+          tab.textContent = '\t';
+        }
+        text.appendChild(document.createTextNode(piece));
+      });
     });
+    if (e.text.includes('\t')) {
+      const { stops, hang } = levelTextStops(attrs, e.level, entries);
+      row.dataset.stops = [...stops.map((s) => s.pos), ...(hang == null ? [] : [hang])].sort((a, b) => a - b).join(' ');
+    }
     // A term heading its subentries lists no page (`pages: []`), and leads to none.
     if (!noPage && (e.pages?.length !== 0 || e.see) && !pageless?.includes(e.level)) {
       const filler = row.appendChild(document.createElement('span'));

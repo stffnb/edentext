@@ -53,14 +53,14 @@ import { controlText, showsPlaceholder, isLegacyField, EMPTY_FORM_TEXT, type Con
 import { sanitizeBookmarkName, stampBookmarkEdges, bookmarkEdgesOf } from '../editor/extensions/bookmark';
 import { isCrossRefFormat, isCrossRefKind, type CrossRefFormat, type CrossRefKind } from '../editor/extensions/crossReference';
 import { cleanIndexEntry, indexPageText, pagePrint } from '../editor/extensions/indexEntry';
-import { indexKindOf, INDEX_TITLES, INDEX_COLUMN_GAP_CM, type IndexKind, leaderOfLevel, levelFormats, levelIndentCm, levelLeaders, pagelessLevels, tabOfLevel, tocSourceStyles } from '../editor/extensions/tableOfContents';
+import { indexKindOf, INDEX_TITLES, INDEX_COLUMN_GAP_CM, type IndexKind, leaderOfLevel, levelFormats, levelIndentCm, levelLeaders, levelTextStops, pagelessLevels, tabOfLevel, tocSourceStyles } from '../editor/extensions/tableOfContents';
 import { bibSources, citationText, DOCX_BIB_FIELD, DOCX_SOURCE_TYPE, type BibSource } from '../editor/extensions/bibliographyEntry';
 import { docxBibStyle, isCitationStyle, type CitationStyle, type CiteBrackets } from '../utils/citationStyle';
 import { HEADER_SHADE } from '../editor/extensions/tableHeaderRow';
 import { padOn, parseBorderAttr, type BorderLine, type BorderSide } from '../editor/extensions/tableCellBorders';
 import { parseCellPadding, DEFAULT_CELL_PADDING } from '../editor/extensions/tableCellPadding';
 import { cellTextFlow } from '../editor/extensions/tableCellAlign';
-import { parseTabStops, type TabAlign } from '../editor/extensions/tabStops';
+import { formatTabStops, parseTabStops, type TabAlign } from '../editor/extensions/tabStops';
 import { dropCapChars, normalizeDropCap, type DropCap } from '../editor/extensions/dropCap';
 import { FRAME_PR_KEYS, normalizeFramePr } from '../editor/extensions/paragraphFrame';
 import { moveRuledIndents } from '../styles/ruledIndents';
@@ -5659,12 +5659,18 @@ function indexFieldParagraphs(node: TiptapNode, kind: IndexKind, maxLevel: numbe
     return { style: style ?? undefined, ...lookOfRow({ para: { ...indent, ...para }, styleName: style ? levelStyles[level - 1] : null }) };
   };
   const runOf = (level: number) => runOfLook(formats?.[level - 1]?.text);
+  // The stops a tab in the text goes to, where the level's style does not say them.
+  const textTabs = (e: { text: string; level: number }) => {
+    if (!e.text.includes('\t')) return [];
+    const { stops, own: direct, style, fallback } = levelTextStops(a, e.level, entries, exportSheet);
+    return docxTabStops(fallback ? formatTabStops(stops) : direct, style) ?? [];
+  };
   return entries.map((e, i) => new Paragraph({
     ...(i === 0 ? brk : {}),
     ...propsOf(e.level),
     // Written even with no page number running to it: it is where the row's leader is
     // kept, and a stop no tab reaches changes nothing on the page.
-    tabStops: [{ type: TabStopType.RIGHT, position: cmToTwip(tabOfLevel(a, e.level) ?? rowWidthCm), ...(leaderOf(e.level) ? { leader: leaderOf(e.level) } : {}) }],
+    tabStops: [...textTabs(e), { type: TabStopType.RIGHT, position: cmToTwip(tabOfLevel(a, e.level) ?? rowWidthCm), ...(leaderOf(e.level) ? { leader: leaderOf(e.level) } : {}) }],
     children: [
       ...(i === 0 ? open : []),
       ...e.text.split('\n').flatMap((line, li) => line.split('\t').flatMap((part, ti) => [

@@ -65,7 +65,7 @@ import { presetOdfGeometry } from '../utils/shapePresets';
 import { CHAPTER_DISPLAYS, type ChapterDisplay } from '../utils/chapterField';
 import { SHAPES, asStrokeDash, dashBorder, ODF_DASH, asFillGradient, asOpacity, foldAngle, type FillGradient, asShapeShadow, type ShapeShadow, type StrokeDash, arrowHeadCm, boxHeads, isShapeKind, isLineKind, holdsNoText, odfEnhancedGeometry, odfEnhancedPath, asShapePreset, asTextArea, type PathHeads, type ShapeKind, type DrawingMlPreset, type TextArea } from '../utils/shapes';
 import { levelCentred, levelTabsCm } from '../utils/docxLevel';
-import { normalizeLeader, parseTabStops } from '../editor/extensions/tabStops';
+import { normalizeLeader, parseTabStops, type TabStop } from '../editor/extensions/tabStops';
 import { normalizeDropCap } from '../editor/extensions/dropCap';
 import { charStyleProps, listMarkerFormat, styleLevelMarker, type MarkerFormat } from '../editor/extensions/listMarker';
 import { cellListsBefore, chainLevels, chainNumFormat, chainOf, defaultOrderedTypeAt, EMPTY_LABEL, NO_NUMBER, ownChain, orderedTypeDef, effectiveOrderedDef, odfNumFormatAttrs, effectiveOrderedDefAt, childCycle, formatOrdinal, ROOT_ORDERED_CYCLE, type OrderedCycle } from '../utils/orderedListTypes';
@@ -74,7 +74,7 @@ import { controlText, showsPlaceholder, isLegacyField, EMPTY_FORM_TEXT, type Con
 import { isCrossRefFormat, isCrossRefKind, type CrossRefFormat, type CrossRefKind } from '../editor/extensions/crossReference';
 import { stampBookmarkEdges, bookmarkEdgesOf } from '../editor/extensions/bookmark';
 import { cleanIndexEntry, EDENTEXT_NS, indexPageText, pagePrint, type IndexEntryAttrs, type PagePrint } from '../editor/extensions/indexEntry';
-import { indexKindOf, INDEX_TITLES, INDEX_COLUMN_GAP_CM, type IndexKind, leaderOfLevel, levelFormats, levelIndentCm, levelLeaders, pagelessLevels, tabOfLevel, tocSourceStyles } from '../editor/extensions/tableOfContents';
+import { indexKindOf, INDEX_TITLES, INDEX_COLUMN_GAP_CM, type IndexKind, leaderOfLevel, levelFormats, levelIndentCm, levelLeaders, levelTextStops, pagelessLevels, tabOfLevel, tocSourceStyles } from '../editor/extensions/tableOfContents';
 import { citationText, isBibType } from '../editor/extensions/bibliographyEntry';
 import { isCitationStyle, rowTemplate, SQUARE_BRACKETS, type CitationStyle, type CiteBrackets } from '../utils/citationStyle';
 import { defaultBulletChar, symbolFontChar } from '../utils/bulletListTypes';
@@ -2328,14 +2328,15 @@ function paraStyleKey(style: ParaStyle): string {
 }
 
 // A minted paragraph override as one style element.
+function tabStopXml(s: TabStop): string {
+  const leader = normalizeLeader(s.leader);
+  return `<style:tab-stop style:position="${s.pos}cm" style:type="${s.align === 'decimal' ? 'char" style:char=".' : s.align}"`
+    + `${leader ? ` style:leader-style="${ODF_LEADER_STYLE[leader]}" style:leader-text="${leader}"` : ''}/>`;
+}
 // A tab stop set as <style:tab-stops>; 'none' is an empty one, which clears a parent's.
 function tabStopsXml(value: string | null | undefined): string {
   if (value === 'none') return '<style:tab-stops/>';
-  const stops = parseTabStops(value ?? undefined).map((s) => {
-    const leader = normalizeLeader(s.leader);
-    return `<style:tab-stop style:position="${s.pos}cm" style:type="${s.align === 'decimal' ? 'char" style:char=".' : s.align}"`
-      + `${leader ? ` style:leader-style="${ODF_LEADER_STYLE[leader]}" style:leader-text="${leader}"` : ''}/>`;
-  }).join('');
+  const stops = parseTabStops(value ?? undefined).map(tabStopXml).join('');
   return stops ? `<style:tab-stops>${stops}</style:tab-stops>` : '';
 }
 
@@ -7298,16 +7299,20 @@ function indexTabStyles(tocs: TocExport[], tabPosCm: number, sheet: StyleSheet):
   return tocs.flatMap((toc, i) => HEADING_LEVELS.map((level) => {
     const own = toc.levelStyles?.[level - 1], format = toc.levelFormats?.[level - 1], l = level - 1;
     const leader = leaderOfLevel(toc.leader, toc.levelLeaders, level);
-    if (!own && !format) return '';
+    const tabbed = toc.entries.some((e) => e.level === level && e.text.includes('\t'));
+    if (!own && !format && !tabbed) return '';
     // A level's direct formatting stands on its rows, over the level's style or the default one.
     const base = resolveStyle(sheet, own ?? DEFAULT_STYLE);
     const para = { ...(own ? {} : { indent: levelIndentCm(level) }), ...format?.para };
     const direct = format ? ownStyleAttrs({ para, text: format.text }, base.para, format.text.fontFamily ?? base.text.fontFamily, format.text.fontSizePt ?? base.text.fontSizePt) : { para: {}, text: {} };
     const attrs = (a: Record<string, string>) => Object.entries(a).map(([k, v]) => ` ${k}="${v}"`).join('');
     const indent = exportTabsFromMargin ? 0 : para.indent ?? base.para.indent ?? 0;
-    const pos = Math.max(0.5, Math.round(((toc.tabAt(level) ?? tabPosCm) - indent) * 1000) / 1000);
+    const at = (cm: number) => Math.round((cm - indent) * 1000) / 1000;
+    const pos = Math.max(0.5, at(toc.tabAt(level) ?? tabPosCm));
+    // The row's own stops replace its style's, so those of the text stand here as well.
+    const text = tabbed ? levelTextStops(toc, level, toc.entries, sheet).stops.map((s) => ({ ...s, pos: at(s.pos) })).filter((s) => s.pos > 0) : [];
     return `<style:style style:name="${indexTabStyleName(i, l + 1)}" style:family="paragraph" style:parent-style-name="${odfStyleName(own ?? DEFAULT_STYLE)}">`
-      + `<style:paragraph-properties${attrs(direct.para)}><style:tab-stops><style:tab-stop style:position="${pos}cm" style:type="right"`
+      + `<style:paragraph-properties${attrs(direct.para)}><style:tab-stops>${text.map(tabStopXml).join('')}<style:tab-stop style:position="${pos}cm" style:type="right"`
       + `${leader && ODF_LEADER_STYLE[leader] ? ` style:leader-style="${ODF_LEADER_STYLE[leader]}" style:leader-text="${escapeXml(leader)}"` : ''}/>`
       + `</style:tab-stops></style:paragraph-properties>${Object.keys(direct.text).length ? `<style:text-properties${attrs(direct.text)}/>` : ''}</style:style>`;
   })).join('');
@@ -7351,7 +7356,7 @@ function indexSourceStylesXml(styles: { style: string; level: number }[]): strin
     + '</text:index-source-styles>').join('');
 }
 
-function tocXml(toc: TocExport, index: number, bibTypes: string[]): string {
+function tocXml(toc: TocExport, index: number, bibTypes: string[], sheet: StyleSheet): string {
   const spec = ODF_INDEX[toc.kind];
   const title = toc.title ?? INDEX_TITLES[toc.kind];
   const name = `${spec.docName}${index + 1}`;
@@ -7368,12 +7373,22 @@ function tocXml(toc: TocExport, index: number, bibTypes: string[]): string {
   // Where some levels leave their chapter number out, the others name it, as
   // LibreOffice's default template does; otherwise the template stays as it was.
   const chapterOf = (level: number) => (toc.numberless.length && !toc.numberless.includes(level) ? '<text:index-entry-chapter text:display="number"/>' : '');
+  const tabbed = (level: number) => toc.entries.some((e) => e.level === level && e.text.includes('\t'));
+  // Rows with a number, a tab and the title: an update writes them so again. The stop counts
+  // from the level's indent.
+  const numbered = toc.kind === 'toc' && toc.entries.some((e) => /^\S+\t/.test(e.text));
+  const numberOf = (level: number) => {
+    if (!numbered || toc.numberless.includes(level)) return chapterOf(level);
+    const { stops, hang, indent } = levelTextStops(toc, level, toc.entries, sheet);
+    const pos = stops[0]?.pos ?? hang ?? 0;
+    return `<text:index-entry-chapter text:display="number"/><text:index-entry-tab-stop style:type="left" style:position="${Math.max(0, Math.round((pos - indent) * 1000) / 1000)}cm"/>`;
+  };
   // index-entry-link-start/-end are admitted in table-of-content templates only —
   // in the figure/table/alphabetical templates they are a schema violation.
   const links = toc.kind === 'toc' && toc.links;
   const entry = (levelAttr: string, style: string, level = 1) =>
     `<text:${spec.el}-entry-template${levelAttr} text:style-name="${style}">` +
-    `${links ? '<text:index-entry-link-start/>' : ''}${chapterOf(level)}<text:index-entry-text/>${pageOf(level)}` +
+    `${links ? '<text:index-entry-link-start/>' : ''}${numberOf(level)}<text:index-entry-text/>${pageOf(level)}` +
     `${links ? '<text:index-entry-link-end/>' : ''}` +
     `</text:${spec.el}-entry-template>`;
   // An alphabetical index is fed by its marks, nests by their keys, and merges the pages of
@@ -7415,7 +7430,7 @@ function tocXml(toc: TocExport, index: number, bibTypes: string[]): string {
         // A bibliography row is the source, nothing else: no tab, no page number. An
         // index switched to text alone says the same about its rows.
         const page = toc.kind === 'bibliography' || !toc.pageNumbers || (e.pages?.length === 0 && !e.see) || toc.pageless.includes(e.level) ? '' : `<text:tab/>${escapeXml(indexPageText(e))}`;
-        const rowStyle = toc.levelFormats?.[e.level - 1] || (page && toc.levelStyles?.[e.level - 1]) ? indexTabStyleName(index, e.level) : tocLevelStyle(toc, e.level);
+        const rowStyle = toc.levelFormats?.[e.level - 1] || (page && toc.levelStyles?.[e.level - 1]) || tabbed(e.level) ? indexTabStyleName(index, e.level) : tocLevelStyle(toc, e.level);
         return `<text:p text:style-name="${rowStyle}">${escapeXml(e.text).replace(/\n/g, '<text:line-break/>').replace(/\t/g, '<text:tab/>')}${page}</text:p>`;
       })
       .join('') +
@@ -7674,7 +7689,7 @@ function applyToc(odtBytes: Uint8Array, tocs: TocExport[], contentWidthCm: numbe
     (_m, lead: string, idx: string) => {
       const toc = tocs[Number(idx)];
       if (!toc) return '';
-      return withIndexLead(tocXml(toc, Number(idx), bibTypes), lead);
+      return withIndexLead(tocXml(toc, Number(idx), bibTypes, sheet), lead);
     },
   );
   // Defensive: strip any sentinels not consumed above.

@@ -9,7 +9,7 @@ import { importOdt } from '../../src/lib/import/odt';
 import { buildDocx } from '../../src/lib/export/docx';
 import { buildOdt } from '../../src/lib/export/odt';
 import { styleCss } from '../../src/lib/styles/styleSheet';
-import { drawIndexRows, tocAttrsOf } from '../../src/lib/editor/extensions/tableOfContents';
+import { drawIndexRows, levelTextStops, tocAttrsOf } from '../../src/lib/editor/extensions/tableOfContents';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const MARGINS = { top: 2, bottom: 2, left: 2, right: 2 };
@@ -75,6 +75,9 @@ describe('direct formatting on index rows', () => {
     expect(one.style.color).not.toBe('');
     expect(two.style.getPropertyValue('--space-before')).toBe('');
     expect(two.style.getPropertyValue('--ind')).toBe('0.5cm');
+    const [tabbed] = drawIndexRows(document.createElement('div'), { index: 'toc', levelFormats: [{ para: { tabStops: '1.5l' }, text: {} }] }, [{ text: '1\tOne', level: 1, page: 1 }]);
+    expect(tabbed.dataset.stops).toBe('1.5');
+    expect(tabbed.querySelector('.toc-tab')?.nextSibling?.textContent).toBe('One');
     const stops = drawIndexRows(document.createElement('div'), { index: 'toc', tabPosCm: 12, levelTabs: [null, 9, 0] },
       [1, 2, 3].map((level) => ({ text: 'Row', level, page: 1 })));
     expect(stops.map((r) => r.style.paddingInlineEnd)).toEqual(['max(0px, 100% - 453.543px)', 'max(0px, 100% - 340.157px)', '']);
@@ -100,4 +103,28 @@ it('a new index saves its title in the look of the first heading', async () => {
   const name = /<text:index-title\b[\s\S]*?<text:p text:style-name="([^"]+)"/.exec(odf)![1];
   const style = new RegExp(`<style:style style:name="${name}"[\\s\\S]*?</style:style>`).exec(odf)![0];
   for (const part of ['parent-style-name="Standard"', 'margin-top="12pt"', 'margin-bottom="6pt"', 'font-size="18pt"', 'font-weight="bold"', 'style:font-name="Arial"']) expect(style).toContain(part);
+});
+
+// A number, a tab and the title: the tab's stop stands on the rows or in their style.
+it.each(['rows', 'style', 'none'])('numbered rows keep the stop of their title (%s)', async (where) => {
+  const LEFT = '<w:tab w:val="left" w:pos="567"/>';
+  const files = unzipSync(file([[`<w:pStyle w:val="TOC1"/><w:tabs>${where === 'rows' ? LEFT : ''}<w:tab w:val="right" w:pos="9000"/></w:tabs>`, '', '1</w:t></w:r><w:r><w:tab/></w:r><w:r><w:t>One']]));
+  if (where === 'style') files['word/styles.xml'] = strToU8(strFromU8(files['word/styles.xml']).replace('<w:pPr><w:spacing w:after="100"/>', `<w:pPr><w:tabs>${LEFT}</w:tabs><w:spacing w:after="100"/>`));
+  const doc = importDocx(zipSync(files));
+  // Without any the title stands as far in as a new contents of Word's has it: two em.
+  const cm = where === 'none' ? (2 * (doc.styles!.paragraph['toc 1']?.text.fontSizePt ?? doc.styles!.paragraph.Standard?.text.fontSizePt ?? 12) * 2.54) / 72 : 1;
+  const stops = (d: typeof doc) => levelTextStops(toc(d), 1, toc(d).entries, d.styles!).stops.map((x) => x.pos);
+  const save = (d: typeof doc) => [d.content as any, MARGINS, undefined, undefined, undefined, undefined, d.styles, undefined, 'max'] as const;
+  expect(toc(doc).entries[0].text).toBe('1\tOne');
+  if (where !== 'none') expect(stops(doc)).toEqual([1]);
+  const word = await buildDocx(...save(doc)), odf = await buildOdt(...save(doc));
+  if (where !== 'style') expect(strFromU8(unzipSync(word)['word/document.xml'])).toMatch(/<w:tab w:val="left" w:pos="\d{3}"\/><w:tab w:val="right"/);
+  const xml = strFromU8(unzipSync(odf)['content.xml']);
+  expect(xml).toMatch(/<style:tab-stop style:position="[\d.]+cm" style:type="left"\/><style:tab-stop [^>]*style:type="right"/);
+  expect(xml).toMatch(/<text:index-entry-chapter text:display="number"\/><text:index-entry-tab-stop style:type="left" style:position="[\d.]+cm"\/><text:index-entry-text\/>/);
+  for (const back of [importDocx(word), importOdt(odf)] as any[]) {
+    expect(toc(back).entries).toEqual(toc(doc).entries);
+    if (where !== 'none') expect(stops(back)[0]).toBeCloseTo(cm, 1);
+    expect(toc(back).leader ?? null).toBe(toc(doc).leader ?? null);
+  }
 });

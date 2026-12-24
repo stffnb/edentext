@@ -633,9 +633,13 @@
   /* A flex item is otherwise no narrower than its longest word, so a word longer than
      the row (a URL in a bibliography) ran past the margin instead of breaking. */
   min-width: 0;
-  /* A tab after the number reaches the next grid stop from the row's indent, which is
-     the hanging indent of a level style that hangs its number. */
   white-space: pre-wrap;
+}
+/* A tab in the text is as wide as the way to its stop (tableOfContents.ts layOutRowTabs). */
+.paper .tiptap .toc-tab {
+  display: inline-block;
+  tab-size: 0;
+  text-indent: 0;
 }
 /* Leader dots filling the gap: the row grants the span the space that is left and
    clips the dots that do not fit, so the page number stays put. */

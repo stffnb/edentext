@@ -23,6 +23,10 @@ function wrapped(node: Text, from: number, to: number): El {
 
 export function placeTabs(host: El): void {
   const live = livePage();
+  // An index draws the same rows in both, tab for tab (tableOfContents.ts layOutRowTabs).
+  const rows = (root: El | null) => Array.from(root?.querySelectorAll<El>('.toc-tab') ?? []);
+  const drawn = rows(live), copies = rows(host);
+  if (drawn.length === copies.length) copies.forEach((tab, i) => { tab.style.width = drawn[i].style.width; });
   if (!live?.querySelector('.tab-set, br.ProseMirror-widget, [data-label-gap]')) return;
   for (const boxed of [false, true]) {
     const of = (root: El) => Array.from(root.querySelectorAll<El>(BLOCKS)).filter((b) => !!b.closest('.textbox-node, [data-textbox]') === boxed);

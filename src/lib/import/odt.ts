@@ -77,7 +77,7 @@ import { asPageFieldFormat } from '../utils/pageFieldFormat';
 import { newCommentId } from '../editor/extensions/comment';
 import { seqCategoryFromName, seqOwnName } from '../editor/extensions/caption';
 import { isCrossRefFormat } from '../editor/extensions/crossReference';
-import { levelLooks, ownLevelTabs, rowFormatOf, type IndexKind, type RowLook, type TocEntry } from '../editor/extensions/tableOfContents';
+import { levelLooks, ownLevelTabs, rowFormatOf, rowTabs, type IndexKind, type RowLook, type TocEntry } from '../editor/extensions/tableOfContents';
 import { cleanIndexEntry, EDENTEXT_NS, pagePrint, parseIndexPages } from '../editor/extensions/indexEntry';
 import { isBibType } from '../editor/extensions/bibliographyEntry';
 import { citationStyleFromTemplate } from '../utils/citationStyle';
@@ -2420,8 +2420,7 @@ function convertToc(el: Element, ctx: Ctx, indexKind: IndexKind): Node {
   // The fill between an entry and its page number. A template that declares the stop but
   // no leader-char means the gap really is empty (Word's TOC \p " " does the same); only
   // an index with no template at all falls back to dots.
-  const stop = source?.getElementsByTagNameNS(NS.style, 'index-entry-tab-stop')[0]
-    ?? source?.getElementsByTagNameNS(NS.text, 'index-entry-tab-stop')[0];
+  const stop = source ? pageStop(source) : undefined;
   const leader = source ? normalizeLeader(stop?.getAttributeNS(NS.style, 'leader-char')) : '.';
   // Where the page number ends: the entry template's own stop, else the right stop of
   // the paragraph style its entries use. Word and LibreOffice both put it short of the
@@ -2430,8 +2429,7 @@ function convertToc(el: Element, ctx: Ctx, indexKind: IndexKind): Node {
   // LibreOffice opens an alphabetical index with its separator template (the letter
   // rows), which names no page number; the first entry level says whether the rows do.
   const template = templates.find((t) => t.getAttributeNS(NS.text, 'outline-level') !== 'separator') ?? templates[0];
-  const stopOf = (tpl: Element | undefined, own = tpl?.getElementsByTagNameNS(NS.style, 'index-entry-tab-stop')[0]
-    ?? tpl?.getElementsByTagNameNS(NS.text, 'index-entry-tab-stop')[0]) => lengthToCm(own?.getAttributeNS(NS.style, 'position'))
+  const stopOf = (tpl: Element | undefined, own = tpl && pageStop(tpl)) => lengthToCm(own?.getAttributeNS(NS.style, 'position'))
     ?? [...ctx.resolver.tabStops(tpl?.getAttributeNS(NS.text, 'style-name') ?? null)].reverse().find((t) => t.align === 'right')?.pos ?? null;
   // A stop at the column's end is the attr's own default (null = the text width).
   // The entry styles are one set per document, so an index in a section of other
@@ -2499,7 +2497,7 @@ function convertToc(el: Element, ctx: Ctx, indexKind: IndexKind): Node {
     // A level's own leader, where its stop's differs from the first one's.
     const own: (string | null)[] = [];
     for (const t of listed) {
-      const st = t.getElementsByTagNameNS(NS.style, 'index-entry-tab-stop')[0] ?? t.getElementsByTagNameNS(NS.text, 'index-entry-tab-stop')[0];
+      const st = pageStop(t);
       const mine = st ? normalizeLeader(st.getAttributeNS(NS.style, 'leader-char')) : leader;
       if (mine !== leader) own[levelOf(t) - 1] = mine ?? '';
     }
@@ -2583,7 +2581,7 @@ function convertToc(el: Element, ctx: Ctx, indexKind: IndexKind): Node {
     const { nums, see } = indexKind === 'alphabetical' ? parseIndexPages(page)
       : { nums: page ? [pagePrint(page)] : [], see: '' };
     if (!text) continue;
-    if (!plain.has(style) && (indexKind !== 'alphabetical' || m)) looks.push({ level, look: rowLook(p, ctx) });
+    if (!plain.has(style) && (indexKind !== 'alphabetical' || m)) looks.push({ level, look: rowLook(p, ctx, text.includes('\t')) });
     // A letter row (its own separator style) is no entry; a term heading its subentries
     // has a level style and lists no page.
     if (indexKind === 'alphabetical' && pages && !nums.length) {
@@ -2601,7 +2599,7 @@ function convertToc(el: Element, ctx: Ctx, indexKind: IndexKind): Node {
 
 // A row's named style and direct formatting, read by the paragraph reader off a copy that
 // holds its first words alone, in the spans they stand in.
-function rowLook(p: Element, ctx: Ctx): RowLook {
+function rowLook(p: Element, ctx: Ctx, tabbed: boolean): RowLook {
   const walker = p.ownerDocument.createTreeWalker(p, 4 /* text */);
   let words = walker.nextNode();
   while (words && !words.nodeValue?.trim()) words = walker.nextNode();
@@ -2618,7 +2616,16 @@ function rowLook(p: Element, ctx: Ctx): RowLook {
   const named = ctx.resolver.namedAncestor(p.getAttributeNS(NS.text, 'style-name'));
   const display = named && (ctx.styleNames.get(named) ?? named);
   if (named && display !== DEFAULT_STYLE) ctx.usedStyles.add(named);
-  return { style: display === DEFAULT_STYLE ? null : display, format: rowFormatOf(para, para.content?.find((n) => n.type === 'text')?.marks) };
+  return {
+    style: display === DEFAULT_STYLE ? null : display, format: rowFormatOf(para, para.content?.find((n) => n.type === 'text')?.marks),
+    ...(tabbed ? { tabs: rowTabs(para.attrs?.tabStops, formatTabStops(ctx.resolver.tabStops(named))) } : {}),
+  };
+}
+
+// The stop an entry template's page number runs to; a left one sets its text off the number.
+function pageStop(el: Element): Element | undefined {
+  return [NS.style, NS.text].flatMap((ns) => Array.from(el.getElementsByTagNameNS(ns, 'index-entry-tab-stop')))
+    .find((s) => s.getAttributeNS(NS.style, 'type') !== 'left');
 }
 
 // A cached row: its text up to the last tab (earlier tabs read as spaces), the page

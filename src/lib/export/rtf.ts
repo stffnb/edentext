@@ -29,7 +29,7 @@ import { parseLatex } from '../math/latex';
 import { asFillGradient, asShapeShadow, asTextArea, boxHeads, foldAngle, SHAPES, holdsNoText, isLineKind, isShapeKind, parseSvgPath, type PathHeads, type ShapeKind } from '../utils/shapes';
 import { asTextWarp, FONTWORK_MODIFIERS, type TextWarp } from '../utils/textWarp';
 import { indexPageText } from '../editor/extensions/indexEntry';
-import { leaderOfLevel, levelLeaders, pagelessLevels, tabOfLevel, type TocEntry } from '../editor/extensions/tableOfContents';
+import { leaderOfLevel, levelLeaders, levelTextStops, pagelessLevels, tabOfLevel, type TocEntry } from '../editor/extensions/tableOfContents';
 import { TEXTBOX_PADDING_CM } from '../editor/extensions/textBox';
 import { wrapGap } from '../editor/extensions/image';
 import { shareAbove } from '../utils/frameAlign';
@@ -1051,8 +1051,9 @@ class RtfWriter {
         // The page column ends at the index's own stop, else at the text's edge.
         const edge = (level: number) => { const cm = tabOfLevel(node.attrs, level); return cm ? twips(cm) : cell ? this.cellWidth : this.textWidth; };
         const stop = (e: TocEntry) => `\\tqr${TAB_LEADERS[leaderOfLevel(toc.leader ?? null, levelLeaders(toc.levelLeaders), e.level) ?? ''] ?? ''}\\tx${edge(e.level)}`;
+        const textStops = (e: TocEntry) => (e.text.includes('\t') ? levelTextStops(node.attrs, e.level, toc.entries!, this.sheet).stops.map((s) => `\\tx${twips(s.pos)}`).join('') : '');
         if (toc.title) out.push(`\\pard\\plain\\s0${cell}\\b ${rtfText(toc.title)}`);
-        for (const e of toc.entries ?? []) out.push(`\\pard\\plain\\s0${cell}\\li${360 * Math.max(0, e.level - 1)}${pages(e) && stop(e)} ${rtfText(e.text)}${pages(e) && `\\tab ${rtfText(pages(e))}`}`);
+        for (const e of toc.entries ?? []) out.push(`\\pard\\plain\\s0${cell}\\li${360 * Math.max(0, e.level - 1)}${textStops(e)}${pages(e) && stop(e)} ${rtfText(e.text)}${pages(e) && `\\tab ${rtfText(pages(e))}`}`);
       } else if (node.isLeaf) {
         const text = leafShown(node);
         if (text) out.push(`\\pard\\plain\\s0${cell} ${rtfText(text)}`);

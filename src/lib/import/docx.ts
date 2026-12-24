@@ -90,7 +90,7 @@ import { cellFormatFromCode, type CellFormat } from '../utils/cellFormat';
 import { foldSeqChapters, seqCategoryFromName, seqOwnName } from '../editor/extensions/caption';
 import { foldChapterNames, styleRefDisplay } from '../utils/chapterField';
 import type { CrossRefFormat } from '../editor/extensions/crossReference';
-import { levelLooks, ownLevelTabs, rowFormatOf, type IndexKind, type RowLook, type TocEntry } from '../editor/extensions/tableOfContents';
+import { levelLooks, ownLevelTabs, rowFormatOf, rowTabs, type IndexKind, type RowLook, type TocEntry } from '../editor/extensions/tableOfContents';
 import { cleanIndexEntry, pagePrint, parseIndexPages } from '../editor/extensions/indexEntry';
 import { bibTypeFromDocx, DOCX_BIB_FIELD, type BibSource } from '../editor/extensions/bibliographyEntry';
 import { normalizePageDecor, ownWatermarkSize, readBorder, readMark, type BorderPaddings, type BorderSides, type MarkSet, type PageBorder, type PageDecor, type PageMark } from '../storage/pageDecor';
@@ -1001,19 +1001,19 @@ function cachedIndexEntry(p: Element, ctx: Ctx, kind: IndexKind, pages: boolean)
   if (kind === 'alphabetical' && pages && !nums.length) {
     if (!levelMatch && !see) return null;
     const head: TocEntry = { text: body, level: Math.min(MAX_HEADING_LEVEL, level), page: 1, pages: [], ...(see ? { see } : {}) };
-    rowLooks.set(head, rowLook(p, ctx));
+    rowLooks.set(head, rowLook(p, ctx, body.includes('\t')));
     return head;
   }
   const entry: TocEntry = { text: body, level: Math.min(MAX_HEADING_LEVEL, level), page: nums[0] ?? 1, ...(nums.length > 1 ? { pages: nums } : {}), ...(see ? { see } : {}) };
   if (indent != null) rowIndents.set(entry, indent);
-  rowLooks.set(entry, rowLook(p, ctx));
+  rowLooks.set(entry, rowLook(p, ctx, body.includes('\t')));
   return entry;
 }
 
 // A row's style and direct formatting, read by the paragraph reader off its w:pPr and its
 // first words' w:rPr. Word draws a row without the Hyperlink character style it writes there.
 const rowLooks = new WeakMap<TocEntry, RowLook>();
-function rowLook(p: Element, ctx: Ctx): RowLook {
+function rowLook(p: Element, ctx: Ctx, tabbed: boolean): RowLook {
   const bare = p.cloneNode(false) as Element;
   const ppr = fc(p, 'pPr');
   if (ppr) bare.append(ppr.cloneNode(true));
@@ -1028,7 +1028,10 @@ function rowLook(p: Element, ctx: Ctx): RowLook {
   const id = styleIdOf(ppr, ctx);
   const name = id === ctx.styles.defaultParagraphStyle() ? null : ctx.styleNames.get(id ?? '') ?? null;
   if (name && id) ctx.usedStyles.add(id);
-  return { style: name === DEFAULT_STYLE ? null : name, format: rowFormatOf(para, para.content?.find((n) => n.type === 'text')?.marks) };
+  return {
+    style: name === DEFAULT_STYLE ? null : name, format: rowFormatOf(para, para.content?.find((n) => n.type === 'text')?.marks),
+    ...(tabbed ? { tabs: rowTabs(para.attrs?.tabStops, formatTabStops(ctx.styles.paragraphTabs(id))) } : {}),
+  };
 }
 
 // Rows whose style names no level (a web export's own) take it from how far in they sit,
