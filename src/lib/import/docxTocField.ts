@@ -22,6 +22,10 @@ export function listedStyles(instr: string): { name: string; level: number }[] {
 // What EdenText wrote for a contents of every level before it wrote `\u`.
 const OWN_FULL_RANGE = /^\s*TOC\s+\\h\s+\\o\s+"1-9"/;
 
+/** Whether a file of this program has a contents from before it wrote `\u`, which lists
+ *  every heading by its outline level. */
+export const olderOwnContents = (instr: string): boolean => /^\s*TOC (?:\\h )?\\o "1-/.test(instr) && !/\\o "[^"]*" \\h/.test(instr);
+
 /** The heading levels listed, `to` 0 for none, and whether an outline level alone counts
  *  (`\u`) or only a heading style. The last level a field knows, 9, stands for every one. */
 export function headingRange(instr: string): { from: number; to: number; outline: boolean } {

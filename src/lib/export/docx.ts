@@ -5597,13 +5597,14 @@ function tocStyleSwitch(value: unknown): string {
   return styles.length ? ` \\t "${styles.flatMap((s) => [(s.name ?? wordStyleName(s.style)).replaceAll('"', '').replaceAll(sep, ''), Math.min(WORD_TOC_LEVELS, s.level)]).join(sep)}"` : '';
 }
 
-// The TOC field of a contents. Without `\u` the headings go by their style alone, and the
-// range stands first: older files of this program have neither (`tocSwitchAttrs`).
+// The TOC field of a contents. Without `\u` the headings go by their style alone: then the
+// range stands first and, without `\h`, after a second space. This program's older files
+// left `\u` out with neither, meaning every heading (`olderOwnContents`).
 function contentsField(a: Record<string, any>, noPages: boolean, pagelessRange: string): string {
   const { from, to, depth } = tocRange(a);
   const range = to ? `\\o "${tocLevelRange(Math.min(from, WORD_TOC_LEVELS), to)}"` : '', links = a.links === false ? '' : '\\h';
   const outline = a.outline !== false && to > 0;
-  return ['TOC', ...(outline ? [links, range] : [range, links])].filter(Boolean).join(' ') + tocStyleSwitch(a.sourceStyles)
+  return [outline || links || !range ? 'TOC' : 'TOC ', ...(outline ? [links, range] : [range, links])].filter(Boolean).join(' ') + tocStyleSwitch(a.sourceStyles)
     + (noPages ? ` \\n ${tocLevelRange(1, depth)}` : pagelessRange) + (outline ? ' \\u' : '');
 }
 

@@ -46,15 +46,15 @@ describe('the switches of a contents', () => {
     ['\\o "1-3" \\h', 'TOC \\o "1-3" \\h', 'H1 1, H2 2, H3 3'],
     // what EdenText wrote for every level before it wrote \u
     ['\\h \\o "1-9"', 'TOC \\h \\o "1-9" \\u', 'H1 1, H2 2, H3 3, H4 4, App 1, Direct 2'],
-    ['\\o "1-2" \\t "X,4"', 'TOC \\o "1-2" \\t "X,4"', 'H1 1, H2 2, Ex 4'],
-    ['\\o "2-3"', 'TOC \\o "2-3"', 'H2 2, H3 3'],
+    ['\\o "1-2" \\t "X,4"', 'TOC  \\o "1-2" \\t "X,4"', 'H1 1, H2 2, Ex 4'],
+    ['\\o "2-3"', 'TOC  \\o "2-3"', 'H2 2, H3 3'],
     ['\\t "X,1"', 'TOC \\t "X,1"', 'Ex 1'],
     ['\\t "Überschrift 1;2;Textkörper;1"', 'TOC \\t "Überschrift 1,2,Textkörper,1"', 'H1 2, Body 1'],
     ['\\u \\n 2-2', 'TOC \\o "1-9" \\n 2-2 \\u', 'H1 1, H2 2, H3 3, H4 4, App 1, Direct 2'],
-    ['\\o "1-3" \\b part', 'TOC \\o "1-3" \\b "part"', 'H2 2, H3 3', 'H1 1, H2 2, H3 3'],
-    ['\\o "1-3" \\b gone', 'TOC \\o "1-3" \\b "gone"', 'kept', 'H1 1, H2 2, H3 3'],
+    ['\\o "1-3" \\b part', 'TOC  \\o "1-3" \\b "part"', 'H2 2, H3 3', 'H1 1, H2 2, H3 3'],
+    ['\\o "1-3" \\b gone', 'TOC  \\o "1-3" \\b "gone"', 'kept', 'H1 1, H2 2, H3 3'],
     ['\\f a \\l "1-2"', 'TOC \\f "a" \\l "1-2"', 'kept'],
-    ['\\o "1-1" \\w \\x \\p "-" \\s chapter \\d ":"', 'TOC \\o "1-1" \\d ":" \\p "-" \\s "chapter" \\w \\x', 'H1 1'],
+    ['\\o "1-1" \\w \\x \\p "-" \\s chapter \\d ":"', 'TOC  \\o "1-1" \\d ":" \\p "-" \\s "chapter" \\w \\x', 'H1 1'],
     ['\\h \\c "Figure" \\s chapter', 'TOC \\h \\c "Figure" \\s "chapter"', 'Figure 1: View 1'],
     ['\\h \\a "Figure"', 'TOC \\h \\a "Figure"', 'View 1'],
   ])('%s', async (opened, saved, listed, odt = listed) => {
@@ -64,6 +64,14 @@ describe('the switches of a contents', () => {
     expect(lists(importDocx(bytes))).toBe(listed);
     expect(instrOf(await save(buildDocx, importDocx(bytes)))).toBe(saved);
     expect(lists(importOdt(await save(buildOdt, doc)))).toBe(odt);
+  });
+
+  it.each(['TOC \\h \\o "1-3"', 'TOC \\o "1-3"', 'TOC \\o "1-3" \\n 1-3'])('%s of an older file of this program lists every heading', async (instr) => {
+    const files = unzipSync(await save(buildDocx, importDocx(file('\\o "1-3" \\h \\u'))));
+    files['word/document.xml'] = strToU8(strFromU8(files['word/document.xml']).replace(/TOC [^<]*/, `${instr} `));
+    const doc = importDocx(zipSync(files));
+    expect(lists(doc)).toBe('H1 1, H2 2, H3 3, App 1, Direct 2');
+    expect(instrOf(await save(buildDocx, doc))).toContain('\\u');
   });
 
   it('go to ODT as the levels and styles of the index', async () => {

@@ -8,7 +8,7 @@ import { includeTextSource, withLink } from '../utils/linkedSections';
 import en from '../i18n/locales/en';
 import { readDocxSect } from '../storage/docxSection';
 import { DOCX_CARRIED_ATTRS, DOCX_CARRIED_SETTINGS, DOCX_COMPAT_MODELLED, WORD_COMPAT_URI, carriedFontsXml, carriedSettingsXml, compatModeEntry, orderedCompat } from '../storage/docxCompat';
-import { carriedSwitches, deepestLevel, headingRange, listedStyles } from './docxTocField';
+import { carriedSwitches, deepestLevel, headingRange, listedStyles, olderOwnContents } from './docxTocField';
 import { dropMadeUpTocStyles } from './docxTocStyles';
 import { DocxStyles, fixedLabel, parseRunProps, mergeRunProps, runFill, readNumPr, readSpacing, readTabStops, applyTabs, toggle as onOff, wordFmtChar, wVal, W, R, WP, A, B, WPS, WPG, MC, VML, O, W10, PKG_REL, IMPORT_NS, type RunProps, type ParaSpacing } from './docxStyles';
 import { cellBorderSide, cellMarginsCm, cellOwnMargins, marginAreas, styleRowFlag, cellVAlign, condAreasFor, condFill, docxBorderAttr, docxBorderLine, docxLookFlags, footAreas, hexColor, shadingFill, vMergeRows, type CellSide, type CondArea, type GridBox } from './docxTableAreas';
@@ -869,8 +869,7 @@ function tocSwitchAttrs(instr: string, ctx: Ctx): Record<string, unknown> {
   const { from, to, outline } = headingRange(instr);
   out.maxLevel = to;
   if (from > 1) out.minLevel = from;
-  // This program's older files left \u out, though they listed by the outline level.
-  if (!outline && !(ctx.styles.ownStarts && /^\s*TOC \\h \\o/.test(instr))) out.outline = false;
+  if (!outline && !(ctx.styles.ownStarts && olderOwnContents(instr))) out.outline = false;
   const styles = listedStyles(instr).map(({ name, level }) => {
     const style = listedStyleName(name, ctx);
     return { style, level, ...(style.toLowerCase() !== name.toLowerCase() ? { name } : {}) };
