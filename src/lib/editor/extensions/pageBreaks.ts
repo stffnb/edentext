@@ -2002,6 +2002,7 @@ export const PageBreaks = Extension.create({
           return { h: (end - boxTop(lines[0])) / scale, box: false };
         }
 
+        // `below`: the natural top of the split before, which this one has to lie under.
         function findLineSplit(
           el: HTMLElement,
           overflowDistance: number,
@@ -2009,6 +2010,7 @@ export const PageBreaks = Extension.create({
           minLines: number,
           tall = false,
           hang = 0,
+          below = -Infinity,
         ): { naturalLineTop: number; docPos: number; hyphen: boolean } | null {
           const lines = getLineRects(el);
           if (lines.length === 0) return null;
@@ -2053,8 +2055,10 @@ export const PageBreaks = Extension.create({
             return leafNaturalHeight;
           }
 
+          // The last line no split may start on: the split before, or the end of a wrapped atom.
+          let floor = below === -Infinity ? -1 : lines.findLastIndex((l) => toNatural(l.top) - lift <= below + 0.5);
           let k = -1;
-          for (let i = 0; i < lines.length; i++) {
+          for (let i = floor + 1; i < lines.length; i++) {
             // A line's leading may hang past the page end (Leaf.hang), an in-line atom
             // may not: it is drawn `lift` above its flow place, as the whole block is.
             const atomBottom = lines[i].atomBottom;
@@ -2066,7 +2070,7 @@ export const PageBreaks = Extension.create({
           }
           if (k <= 0) return null;
           // Widow: too few lines would carry over, so take one more down with them.
-          if (lines.length - k < minLines) k = lines.length - minLines;
+          if (lines.length - k < minLines && lines.length - minLines > floor) k = lines.length - minLines;
 
           let startPos: number;
           let endPos: number;
@@ -2120,7 +2124,13 @@ export const PageBreaks = Extension.create({
             const from = rects[0].top + 0.5;
             const at = lines.findLastIndex((l) => l.top <= from);
             if (at < 0 || at >= k) break;
-            k = at;
+            if (at > floor) k = at;
+            else {
+              // Split there already: an atom longer than a page runs on, the next line after it splits.
+              floor = lines.findLastIndex((l) => l.top < rects[rects.length - 1].bottom - 0.5);
+              k = floor + 1;
+              if (k >= lines.length) return null;
+            }
             lo = firstPosOn(lines[k].top);
           }
           // A block taller than the page splits anyway, where the atom left no line start.
@@ -3331,8 +3341,11 @@ export const PageBreaks = Extension.create({
                   // and splitting beats overflowing.
                   const minLines = guarded ? MIN_KEPT_LINES : 1;
                   const hang = leaf.hang ?? 0;
+                  // Every split lies below the one before, or a line taller than a page would be
+                  // moved on forever: it stays on the page it opens and runs over its end.
+                  let below = -Infinity;
                   while (boundaryNatural + hang < leaf.naturalHeight) {
-                    const split = findLineSplit(leaf.el, boundaryNatural, scale, minLines, leaf.naturalHeight > CONTENT_HEIGHT, hang);
+                    const split = findLineSplit(leaf.el, boundaryNatural, scale, minLines, leaf.naturalHeight > CONTENT_HEIGHT, hang, below);
                     // A page-tall block whose first line misses this page (a tall in-line box,
                     // or it starts below the page end) moves on whole and splits on from there.
                     if (split === null && breaks.length === 0 && !pageOpener && leaf.naturalHeight > CONTENT_HEIGHT) {
@@ -3348,8 +3361,15 @@ export const PageBreaks = Extension.create({
                     if (split === null) break;
                     if (!breaks.length) keepShared();
                     const target = pageContentStart(targetPage, topAt(targetPage), grid);
+                    const cut = span?.cuts.get(targetPage);
+                    const room = Math.min(CONTENT_HEIGHT, cut === undefined ? Infinity : cut - target);
                     const h = target + headerExtra(targetPage) - (effectiveTop + extraShift + split.naturalLineTop);
-                    if (h <= 0) break;
+                    if (h <= 0) {
+                      // The line before ran over onto this page or past it: on to this page's end.
+                      boundaryNatural = target + room - (effectiveTop + extraShift);
+                      targetPage++;
+                      continue;
+                    }
                     breaks.push({
                       height: h,
                       docPos: split.docPos,
@@ -3360,8 +3380,9 @@ export const PageBreaks = Extension.create({
                       naturalY: split.naturalLineTop,
                     });
                     extraShift += h;
-                    const cut = span?.cuts.get(targetPage);
-                    boundaryNatural = split.naturalLineTop + Math.min(CONTENT_HEIGHT, cut === undefined ? Infinity : cut - target) - headerExtra(targetPage);
+                    boundaryNatural = split.naturalLineTop + room - headerExtra(targetPage);
+                    // A page cut short by a spanning cell may pass the line on to the next one.
+                    if (cut === undefined) below = split.naturalLineTop;
                     targetPage++;
                   }
                   if (breaks.length === 0) {
