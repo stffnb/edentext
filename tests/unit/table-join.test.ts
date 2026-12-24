@@ -8,10 +8,12 @@ import { Editor } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { CellSelection, TableMap } from '@tiptap/pm/tables';
 import { NodeSelection, TextSelection } from '@tiptap/pm/state';
+import { revisions } from '../../src/lib/editor/extensions/trackChanges';
+import { setRecordChanges } from '../../src/lib/storage/trackChanges.svelte';
 import { extensions } from '../../src/lib/editor/extensions';
 
 let editor: Editor;
-afterEach(() => editor?.destroy());
+afterEach(() => { setRecordChanges(false); editor?.destroy(); });
 
 const open = (html: string) => (editor = new Editor({ element: document.createElement('div'), extensions, content: html }));
 const row = (...cells: string[]) => `<tr>${cells.map((c) => `<td><p>${c}</p></td>`).join('')}</tr>`;
@@ -251,5 +253,64 @@ describe('repeated header rows', () => {
     expect(tables()[0].attrs.repeatHeader).toBe(true);
     toggleRepeatHeader(editor.chain(), editor.state).run();
     expect(tables()[0].attrs.repeatHeader).toBeNull();
+  });
+});
+
+// A table columnsFlow cut at a page (joinPrev) is one table to the reader and in the file.
+describe('a table in parts, one per columns section', () => {
+  const cut = () => {
+    open('<p>x</p>');
+    const cell = (t: string) => ({ type: 'tableCell', content: [{ type: 'paragraph', content: [{ type: 'text', text: t }] }] });
+    const part = (joinPrev: boolean, ...rows: string[]) => ({ type: 'columns', attrs: { count: 2 }, content: [
+      { type: 'table', attrs: { joinPrev }, content: rows.map((r) => ({ type: 'tableRow', content: [...r].map(cell) })) }] });
+    editor.chain().setMeta('addToHistory', false).setContent({ type: 'doc', content: [part(false, 'abc', 'def'), part(true, 'ghi'), part(true, 'jkl'), { type: 'paragraph' }] }).run();
+  };
+  const parts = () => { const out: string[] = []; editor.state.doc.descendants((n) => { if (n.type.name !== 'table') return true; const rows: string[] = []; n.forEach((r) => rows.push(Array.from({ length: r.childCount }, (_, i) => r.child(i).textContent || '_').join(''))); out.push(rows.join('/')); return false; }); return out; };
+
+  it.each([
+    ['a column before', 'h', 'addColumnBefore', ['a_bc/d_ef', 'g_hi', 'j_kl']],
+    ['a column after', 'c', 'addColumnAfter', ['abc_/def_', 'ghi_', 'jkl_']],
+    ['a column less', 'k', 'deleteColumn', ['ac/df', 'gi', 'jl']],
+  ] as const)('gets %s in every part, and one undo takes it back', (_name, at, command, want) => {
+    cut();
+    const before = editor.getJSON();
+    caretAt(at);
+    expect(editor.commands[command]()).toBe(true);
+    expect(parts()).toEqual(want);
+    if (command.startsWith('add')) expect(editor.state.selection.$from.parent.textContent).toBe(at);
+    editor.commands.undo();
+    expect(editor.getJSON()).toEqual(before);
+  });
+
+  it.each(['addColumnAfter', 'deleteColumn'] as const)('takes %s back in every part when the recorded change is rejected', async (command) => {
+    cut();
+    const before = parts();
+    setRecordChanges(true);
+    caretAt('h');
+    editor.commands[command]();
+    await Promise.resolve();
+    setRecordChanges(false);
+    expect(new Set(revisions(editor.state.doc).map((r) => r.kind)).size).toBe(1);
+    editor.commands.rejectRevisions();
+    expect(parts()).toEqual(before);
+  });
+
+  it('deletes the columns a cell selection spans, and the table with all of them', () => {
+    cut();
+    const cell = (t: string) => { caretAt(t); return editor.state.selection.$from.before(-1); };
+    const pick = (a: string, b: string) => { const [from, to] = [cell(a), cell(b)]; editor.view.dispatch(editor.state.tr.setSelection(CellSelection.create(editor.state.doc, from, to))); };
+    pick('a', 'b');
+    editor.commands.deleteColumn();
+    expect(parts()).toEqual(['c/f', 'i', 'l']);
+    pick('i', 'i');
+    editor.commands.deleteColumn();
+    expect(parts()).toEqual([]);
+  });
+
+  it('is as wide everywhere once pasted cells widened one part', () => {
+    cut();
+    caretAt('i');
+    editor.view.pasteHTML(T(['1', '2', '3', '4', '5']), new Event('paste') as ClipboardEvent);
+    expect(parts()).toEqual(['abc____/def____', 'gh12345', 'jkl____']);
   });
 });

@@ -1,12 +1,23 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
-import type { Command, EditorState, Transaction } from '@tiptap/pm/state';
+import { EditorState, type Command, type Transaction } from '@tiptap/pm/state';
 import { CellSelection, TableMap } from '@tiptap/pm/tables';
 import { selectedRect, WHOLE_TABLE } from './tableSelection';
 import { HEADER_SHADE } from './tableHeaderRow';
 import { inheritedTableRaw } from '../../utils/docxTableRaw';
 
 type PmCommand = (state: EditorState, dispatch?: (tr: Transaction) => void) => boolean;
+
+// prosemirror-tables maps the table's cells through every step of the transaction, so an
+// insert after other steps of a chain runs on a transaction of its own and is replayed.
+const apart = (insert: PmCommand): PmCommand => (state, dispatch) => {
+  if (!dispatch) return insert(state);
+  const { tr } = state;
+  return insert(EditorState.create({ doc: tr.doc, selection: tr.selection }), (own) => {
+    for (const step of own.steps) tr.step(step);
+    dispatch(tr);
+  });
+};
 
 /**
  * A row or column insert whose new cells take the formatting of the row or column they
@@ -17,7 +28,7 @@ export function inheritingInsert(insert: PmCommand, axis: 'row' | 'column', side
   return (state, dispatch) => {
     if (!dispatch || !insert(state)) return insert(state);
     const rect = selectedRect(state);
-    return insert(state, (tr) => {
+    return apart(insert)(state, (tr) => {
       const at = side === 'after' ? (axis === 'row' ? rect.bottom : rect.right) : (axis === 'row' ? rect.top : rect.left);
       inherit(tr, rect.tableStart, axis, at, side === 'after' ? at - 1 : at + 1);
       dispatch(tr);

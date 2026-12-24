@@ -33,6 +33,7 @@ import { ListMarker } from './extensions/listMarker';
 import { ListStyle, sinkListItemWithin, splitListAt } from './extensions/listStyle';
 import { Table, TableHeader, TableCell, createTable } from '@tiptap/extension-table';
 import { tableRepair } from './extensions/tableRepair';
+import { onTableParts } from './extensions/tableParts';
 import { addColumnAfter, addColumnBefore, addRowAfter, addRowBefore } from '@tiptap/pm/tables';
 import { isInTable, KeepCellSelection, onCellsAll, selectedRect } from './extensions/tableSelection';
 import { ResizableTableRow } from './extensions/tableRow';
@@ -463,11 +464,11 @@ export const extensions = [
         ...onCellsAll({
           ...parent,
           mergeCells: merging('mergeCells'), splitCell: rebuilding('splitCell'), mergeOrSplit: merging('mergeOrSplit'),
-          deleteRow: orTable('deleteRow'), deleteColumn: orTable('deleteColumn'),
+          deleteRow: orTable('deleteRow'), deleteColumn: () => onTableParts(orTable('deleteColumn')(), 'columns'),
           addRowBefore: () => insertLines(addRowBefore, 'row', 'before'),
           addRowAfter: () => insertLines(addRowAfter, 'row', 'after'),
-          addColumnBefore: () => insertLines(addColumnBefore, 'column', 'before'),
-          addColumnAfter: () => insertLines(addColumnAfter, 'column', 'after'),
+          addColumnBefore: () => onTableParts(insertLines(addColumnBefore, 'column', 'before'), 'before'),
+          addColumnAfter: () => onTableParts(insertLines(addColumnAfter, 'column', 'after'), 'after'),
           // A side the reader sees: a right-to-left table's columns run mirrored.
           addColumnLeft: () => ({ state, view, commands }) => (selectionTableRtl(view, state.selection.from) ? commands.addColumnAfter() : commands.addColumnBefore()),
           addColumnRight: () => ({ state, view, commands }) => (selectionTableRtl(view, state.selection.from) ? commands.addColumnBefore() : commands.addColumnAfter()),

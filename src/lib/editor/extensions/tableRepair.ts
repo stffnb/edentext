@@ -4,6 +4,7 @@ import { Plugin, PluginKey, type EditorState, type Transaction } from '@tiptap/p
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { Mapping } from '@tiptap/pm/transform';
 import { TableMap, tableNodeTypes } from '@tiptap/pm/tables';
+import { levelTableParts } from './tableParts';
 
 // Rows two clients changed at once can differ in length; fixTables, run after this, only
 // adds cells, so a row longer than most first loses its empty cells past that width (never
@@ -86,5 +87,5 @@ function fillRows(trs: readonly Transaction[], old: EditorState, state: EditorSt
 /** Runs ahead of prosemirror-tables' fixTables, which then adds what is still missing. */
 export const tableRepair = () => new Plugin({
   key: new PluginKey('tableRepair'),
-  appendTransaction: (trs, old, state) => (trs.some((t) => t.docChanged) ? fillRows(trs, old, state) ?? trimRows(state) : null),
+  appendTransaction: (trs, old, state) => (trs.some((t) => t.docChanged) ? fillRows(trs, old, state) ?? trimRows(state) ?? levelTableParts(state) : null),
 });
