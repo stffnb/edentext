@@ -2,7 +2,7 @@
 
 <script lang="ts">
   import type { Editor } from '@tiptap/core';
-  import { indexTitle, levelLeaders, pagelessLevels, tocSourceStyles } from '../editor/extensions/tableOfContents';
+  import { indexTitle, levelLeaders, pagelessLevels, tocRange, tocSourceStyles } from '../editor/extensions/tableOfContents';
   import { styleSheet } from '../styles/sheet.svelte';
   import { MAX_HEADING_LEVEL } from '../styles/headings';
   import { setIndexAttrs } from './referenceState';
@@ -29,7 +29,10 @@
   let leader = $state<string>('.');
   // A contents' links and its additional styles, each feeding entries at its level.
   let links = $state(true);
-  let sourceStyles = $state<{ style: string; level: number }[]>([]);
+  let sourceStyles = $state<{ style: string; level: number; name?: string }[]>([]);
+  // With styles of its own a contents may list no heading level; the rows reach the deepest.
+  const leastLevel = $derived(sourceStyles.length ? 0 : 1);
+  const depth = $derived(tocRange({ maxLevel: Math.max(leastLevel, Math.round(maxLevel) || 0), sourceStyles }).depth);
   const paraStyles = $derived(Object.keys(styleSheet().paragraph).filter((n) => !/^Heading \d+$/.test(n)));
   // A list of captions picks its category: figures, tables, equations, a user's own.
   let seqCategory = $state('figure');
@@ -50,7 +53,7 @@
     const family = String(node.attrs.index ?? 'toc');
     kind = family;
     title = node.attrs.title ?? indexTitle(family as Parameters<typeof indexTitle>[0]);
-    maxLevel = Number(node.attrs.maxLevel) || 5;
+    maxLevel = Number(node.attrs.maxLevel ?? 5);
     pageNumbers = node.attrs.pageNumbers !== false;
     const pageless = pagelessLevels(node.attrs.pagelessLevels) ?? [];
     const numberless = pagelessLevels(node.attrs.numberlessLevels) ?? [];
@@ -70,11 +73,11 @@
     if (!editor || pos === null || editor.state.doc.nodeAt(pos)?.type.name !== 'tableOfContents') return;
     const attrs: Record<string, unknown> = { title: title.trim() };
     if (kind === 'toc') {
-      attrs.maxLevel = Math.min(10, Math.max(1, Math.round(maxLevel) || 1));
+      attrs.maxLevel = Math.min(10, Math.max(leastLevel, Math.round(maxLevel) || leastLevel));
       attrs.links = links;
       const styles = tocSourceStyles(sourceStyles);
       attrs.sourceStyles = styles.length ? styles : null;
-      const shown = levels.slice(0, attrs.maxLevel as number);
+      const shown = levels.slice(0, depth);
       const off = (key: 'page' | 'number') => shown.flatMap((l, i) => (l[key] ? [] : [i + 1]));
       attrs.pagelessLevels = pageNumbers && off('page').length ? off('page') : null;
       attrs.numberlessLevels = off('number').length ? off('number') : null;
@@ -115,14 +118,14 @@
     {#if kind === 'toc'}
       <label class="row">
         <span>{t().ribbon.tocMaxLevel}</span>
-        <input class="num" type="number" min="1" max="10" step="1" bind:value={maxLevel} />
+        <input class="num" type="number" min={leastLevel} max="10" step="1" bind:value={maxLevel} />
       </label>
       <label class="check"><input type="checkbox" bind:checked={links} />{t().indexDialog.links}</label>
       <div class="styles">
         <span class="muted">{t().indexDialog.moreStyles}</span>
         {#each sourceStyles as s, i (i)}
           <div class="style-row">
-            <select bind:value={s.style} aria-label={t().indexDialog.style}>
+            <select bind:value={s.style} onchange={() => { s.name = undefined; }} aria-label={t().indexDialog.style}>
               {#each paraStyles as name (name)}<option value={name}>{styleLabel(name)}</option>{/each}
               {#if !paraStyles.includes(s.style)}<option value={s.style}>{s.style}</option>{/if}
             </select>
@@ -149,7 +152,7 @@
             <span class="muted">{t().indexDialog.pageNumber}</span>
             <span class="muted">{t().indexDialog.leader}</span>
             <span class="muted">{t().indexDialog.chapterNumber}</span>
-            {#each levels.slice(0, Math.min(MAX_HEADING_LEVEL, Math.max(1, Math.round(maxLevel) || 1))) as l, i (i)}
+            {#each levels.slice(0, depth) as l, i (i)}
               <span>{i + 1}</span>
               <input type="checkbox" bind:checked={l.page} disabled={!pageNumbers} aria-label={`${t().indexDialog.pageNumber} ${i + 1}`} data-field="page-{i + 1}" />
               <select bind:value={l.leader} disabled={!pageNumbers || !l.page} aria-label={`${t().indexDialog.leader} ${i + 1}`} data-field="leader-{i + 1}">

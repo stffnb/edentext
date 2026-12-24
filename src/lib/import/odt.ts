@@ -2416,7 +2416,7 @@ function convertToc(el: Element, ctx: Ctx, indexKind: IndexKind): Node {
   const family = el.localName;
   const source = el.getElementsByTagNameNS(NS.text, `${family}-source`)[0];
   const depth = Number(source?.getAttributeNS(NS.text, 'outline-level'));
-  const maxLevel = depth >= 1 ? Math.min(MAX_HEADING_LEVEL, depth) : MAX_HEADING_LEVEL;
+  let maxLevel = depth >= 1 ? Math.min(MAX_HEADING_LEVEL, depth) : MAX_HEADING_LEVEL;
   // The fill between an entry and its page number. A template that declares the stop but
   // no leader-char means the gap really is empty (Word's TOC \p " " does the same); only
   // an index with no template at all falls back to dots.
@@ -2437,29 +2437,9 @@ function convertToc(el: Element, ctx: Ctx, indexKind: IndexKind): Node {
   const atEnd = (pos: number) => [ctx.contentWidthCm, ctx.docContentWidthCm].some((w) => Math.abs(pos - w) < 0.05);
   const first = stopOf(template, stop);
   const tabPosCm = first == null || atEnd(first) ? null : first;
-  // Each level's own paragraph style: the entry rows carry its name, so the document
-  // stylesheet gives them the file's indent, spacing and font instead of our defaults.
-  const levelStyles: (string | null)[] = [];
-  for (const tpl of templates) {
-    // A caption index has one level and declares no text:outline-level.
-    const level = Number(tpl.getAttributeNS(NS.text, 'outline-level')) || 1;
-    const named = ctx.resolver.namedAncestor(tpl.getAttributeNS(NS.text, 'style-name'));
-    if (!(level >= 1) || level > maxLevel || !named) continue;
-    const display = ctx.styleNames.get(named) ?? named;
-    // An entry template resolving to the default style names no style of its own.
-    if (display === DEFAULT_STYLE) continue;
-    ctx.usedStyles.add(named);
-    levelStyles[level - 1] = display;
-  }
-  // The attr defaults stay implicit, as everywhere else: '.' is the leader a fresh index
-  // has, and a null stop is the end of the column. `leader: null` is not the default — it
-  // is an index whose rows deliberately have no fill.
-  // A caption index lists the counter it names; only another than its family's is kept.
-  const seqName = source?.getAttributeNS(NS.text, 'caption-sequence-name');
-  const seqCat = seqName ? seqCategoryFromName(seqName) : null;
-  const seqOwn = seqCat && seqCat !== (indexKind === 'tables' ? 'table' : 'figure') && indexKind !== 'toc' ? { seqCategory: seqCat } : {};
   // A contents' additional styles, each group at its level, and whether entries link.
   const tocOwn: Record<string, unknown> = {};
+  let listed: { style: string; level: number }[] = [];
   if (indexKind === 'toc' && source) {
     if (source.getAttributeNS(NS.text, 'use-index-source-styles') === 'true') {
       const styles: { style: string; level: number }[] = [];
@@ -2473,11 +2453,43 @@ function convertToc(el: Element, ctx: Ctx, indexKind: IndexKind): Node {
           styles.push({ style: ctx.styleNames.get(named) ?? named, level });
         }
       }
-      if (styles.length) tocOwn.sourceStyles = styles;
+      listed = styles;
     }
+    // Without the outline, the heading styles named at their own level are its range.
+    if (source.getAttributeNS(NS.text, 'use-outline-level') === 'false') {
+      const own = listed.filter((s) => s.style === `Heading ${s.level}`).map((s) => s.level).sort((x, y) => x - y);
+      maxLevel = own.length && own.every((l, i) => l === own[0] + i) ? own[own.length - 1] : 0;
+      if (maxLevel) listed = listed.filter((s) => s.style !== `Heading ${s.level}`);
+      if (own[0] > 1 && maxLevel) tocOwn.minLevel = own[0];
+      tocOwn.outline = false;
+    }
+    if (listed.length) tocOwn.sourceStyles = listed;
     if (template && !template.getElementsByTagNameNS(NS.text, 'index-entry-link-start')[0]) tocOwn.links = false;
   }
-  const attrs: Record<string, unknown> = { entries: null, title, maxLevel, index: indexKind, ...flow, ...seqOwn, ...tocOwn,
+  const deepest = Math.max(maxLevel, ...listed.map((s) => s.level)) || MAX_HEADING_LEVEL;
+  // Each level's own paragraph style: the entry rows carry its name, so the document
+  // stylesheet gives them the file's indent, spacing and font instead of our defaults.
+  const levelStyles: (string | null)[] = [];
+  for (const tpl of templates) {
+    // A caption index has one level and declares no text:outline-level.
+    const level = Number(tpl.getAttributeNS(NS.text, 'outline-level')) || 1;
+    const named = ctx.resolver.namedAncestor(tpl.getAttributeNS(NS.text, 'style-name'));
+    if (!(level >= 1) || level > deepest || !named) continue;
+    const display = ctx.styleNames.get(named) ?? named;
+    // An entry template resolving to the default style names no style of its own.
+    if (display === DEFAULT_STYLE) continue;
+    ctx.usedStyles.add(named);
+    levelStyles[level - 1] = display;
+  }
+  // The attr defaults stay implicit, as everywhere else: '.' is the leader a fresh index
+  // has, and a null stop is the end of the column. `leader: null` is not the default — it
+  // is an index whose rows deliberately have no fill.
+  // A caption index lists the counter it names; only another than its family's is kept.
+  const seqName = source?.getAttributeNS(NS.text, 'caption-sequence-name');
+  const seqCat = seqName ? seqCategoryFromName(seqName) : null;
+  const seqOwn = seqCat && seqCat !== (indexKind === 'tables' ? 'table' : 'figure') && indexKind !== 'toc' ? { seqCategory: seqCat } : {};
+  const bareOwn = seqName && source?.getAttributeNS(NS.text, 'caption-sequence-format') === 'caption' ? { fieldSwitches: '\\a' } : {};
+  const attrs: Record<string, unknown> = { entries: null, title, maxLevel, index: indexKind, ...flow, ...seqOwn, ...bareOwn, ...tocOwn,
     ...(leader === '.' ? {} : { leader }), ...(tabPosCm != null ? { tabPosCm } : {}) };
   // A template that names no page number is an index of text alone (Word's TOC \n). A
   // bibliography row never has one, so its own template says nothing about this.
@@ -2488,7 +2500,7 @@ function convertToc(el: Element, ctx: Ctx, indexKind: IndexKind): Node {
   // A contents whose levels differ: the ones without a page number, if others have one.
   if (indexKind === 'toc') {
     const levelOf = (t: Element) => Number(t.getAttributeNS(NS.text, 'outline-level'));
-    const listed = templates.filter((t) => levelOf(t) >= 1 && levelOf(t) <= maxLevel);
+    const listed = templates.filter((t) => levelOf(t) >= 1 && levelOf(t) <= deepest);
     const without = listed.filter((t) => !t.getElementsByTagNameNS(NS.text, 'index-entry-page-number')[0]).map(levelOf);
     if (without.length && without.length < listed.length) {
       delete attrs.pageNumbers;

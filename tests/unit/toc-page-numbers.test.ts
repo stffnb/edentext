@@ -73,12 +73,12 @@ describe('the field of an index in DOCX', () => {
   const reopen = (bytes: Uint8Array) => toc(importDocx(bytes)).attrs;
 
   it.each([
-    [{ maxLevel: 10 }, 'TOC \\h \\o "1-9"', { maxLevel: 10 }],
-    [{ maxLevel: 4 }, 'TOC \\h \\o "1-4"', { maxLevel: 4 }],
-    [{ maxLevel: 10, pageNumbers: false }, 'TOC \\h \\o "1-9" \\n 1-9', { maxLevel: 10, pageNumbers: false }],
-    [{ maxLevel: 10, pagelessLevels: [9, 10] }, 'TOC \\h \\o "1-9" \\n 9-9', { maxLevel: 10, pagelessLevels: [9, 10] }],
-    [{ maxLevel: 10, pagelessLevels: [10] }, 'TOC \\h \\o "1-9"', { maxLevel: 10 }],
-    [{ maxLevel: 3, sourceStyles: [{ style: 'Legend', level: 10 }] }, 'TOC \\h \\o "1-3" \\t "Legend,9"', { sourceStyles: [{ style: 'Legend', level: 9 }] }],
+    [{ maxLevel: 10 }, 'TOC \\h \\o "1-9" \\u', { maxLevel: 10 }],
+    [{ maxLevel: 4 }, 'TOC \\h \\o "1-4" \\u', { maxLevel: 4 }],
+    [{ maxLevel: 10, pageNumbers: false }, 'TOC \\h \\o "1-9" \\n 1-9 \\u', { maxLevel: 10, pageNumbers: false }],
+    [{ maxLevel: 10, pagelessLevels: [9, 10] }, 'TOC \\h \\o "1-9" \\n 9-9 \\u', { maxLevel: 10, pagelessLevels: [9, 10] }],
+    [{ maxLevel: 10, pagelessLevels: [10] }, 'TOC \\h \\o "1-9" \\u', { maxLevel: 10 }],
+    [{ maxLevel: 3, sourceStyles: [{ style: 'Legend', level: 10 }] }, 'TOC \\h \\o "1-3" \\t "Legend,9" \\u', { sourceStyles: [{ style: 'Legend', level: 9 }] }],
   ])('writes the levels Word has for %j', async (attrs, instr, back) => {
     const saved = await save(index(attrs));
     expect(saved.instr).toBe(instr);
@@ -88,12 +88,12 @@ describe('the field of an index in DOCX', () => {
   it('reads a file with the level 10 as before and writes it right', async () => {
     const old: any = importDocx(docx(' TOC \\h \\o "1-10" \\n 1-10 '));
     expect(toc(old).attrs).toMatchObject({ maxLevel: 10, pageNumbers: false });
-    expect((await save(old.content)).instr).toBe('TOC \\h \\o "1-9" \\n 1-9');
+    expect((await save(old.content)).instr).toBe('TOC \\o "1-9" \\h \\n 1-9');
   });
 
   it("separates styles as the file's lists do", async () => {
     const attrs = { maxLevel: 3, sourceStyles: [{ style: 'Legend', level: 1 }, { style: 'Note', level: 2 }] };
-    expect((await save(index(attrs), ['listSeparator=;'])).instr).toBe('TOC \\h \\o "1-3" \\t "Legend;1;Note;2"');
+    expect((await save(index(attrs), ['listSeparator=;'])).instr).toBe('TOC \\h \\o "1-3" \\t "Legend;1;Note;2" \\u');
   });
 
   it('asks for an update on opening only without finished rows', async () => {

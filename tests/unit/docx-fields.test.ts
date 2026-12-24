@@ -74,14 +74,14 @@ describe('a TOC field', () => {
 
 // A TOC field's \t switch maps styles to levels of their own, which can lie past \o's range.
 describe('a TOC field mapping styles with \\t', () => {
-  it('lists down to the deepest level either switch names', () => {
+  it('keeps the levels of \\o apart from those of the styles', () => {
     const r = (x: string) => `<w:r>${x}</w:r>`;
     const docx = docxOf('<w:p>'
       + r('<w:fldChar w:fldCharType="begin"/>') + r('<w:instrText xml:space="preserve"> TOC \\o "3-3" \\h \\t "Heading 1;1;Heading 4;4" </w:instrText>')
       + r('<w:fldChar w:fldCharType="separate"/>') + r('<w:t>1</w:t>') + r('<w:tab/>') + r('<w:t>Intro</w:t>') + r('<w:tab/>') + r('<w:t>2</w:t>')
       + `</w:p><w:p>${r('<w:fldChar w:fldCharType="end"/>')}</w:p>`);
     const toc = (importDocx(docx).content as any).content.find((n: any) => n.type === 'tableOfContents');
-    expect(toc.attrs.maxLevel).toBe(4);
+    expect(toc.attrs).toMatchObject({ minLevel: 3, maxLevel: 3, sourceStyles: [{ style: 'Heading 1', level: 1 }, { style: 'Heading 4', level: 4 }] });
     expect(toc.attrs.entries[0].text).toBe('1\tIntro');
   });
 });

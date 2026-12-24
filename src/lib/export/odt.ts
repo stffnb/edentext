@@ -75,7 +75,7 @@ import { isCrossRefFormat, isCrossRefKind, type CrossRefFormat, type CrossRefKin
 import { stampBookmarkEdges, bookmarkEdgesOf } from '../editor/extensions/bookmark';
 import { cleanIndexEntry, EDENTEXT_NS, indexPageText, pagePrint, type IndexEntryAttrs, type PagePrint } from '../editor/extensions/indexEntry';
 import { linkIndexRows } from './indexLinks';
-import { indexKindOf, INDEX_TITLES, INDEX_COLUMN_GAP_CM, type IndexKind, leaderOfLevel, levelFormats, levelIndentCm, levelLeaders, levelTextStops, pagelessLevels, tabOfLevel, tocSourceStyles } from '../editor/extensions/tableOfContents';
+import { indexKindOf, INDEX_TITLES, INDEX_COLUMN_GAP_CM, type IndexKind, leaderOfLevel, levelFormats, levelIndentCm, levelLeaders, levelTextStops, listsBareCaptions, outlineOnly, pagelessLevels, tabOfLevel, tocRange, tocSourceStyles } from '../editor/extensions/tableOfContents';
 import { citationText, isBibType } from '../editor/extensions/bibliographyEntry';
 import { isCitationStyle, rowTemplate, SQUARE_BRACKETS, type CitationStyle, type CiteBrackets } from '../utils/citationStyle';
 import { defaultBulletChar, symbolFontChar } from '../utils/bulletListTypes';
@@ -2172,7 +2172,10 @@ function applyFlowSections(odtBytes: Uint8Array, flows: (FlowSection | null)[]):
 // One generated table of contents, collected by replaceTableOfContents and emitted by
 // applyToc. Entries are the cached heading→page rows (the node view keeps them current).
 type TocEntry = { text: string; level: number; page: PagePrint; pages?: PagePrint[]; see?: string; anchor?: string };
-type TocExport = { kind: IndexKind; entries: TocEntry[]; title: string | null; titleStyle: string | null; maxLevel: number; leader: string | null; tabAt: (level: number) => number | null; pageNumbers: boolean; pageless: number[]; levelLeaders: (string | null)[] | null; numberless: number[]; levelStyles: (string | null)[] | null; levelFormats: ReturnType<typeof levelFormats>; citationStyle: CitationStyle; citeBrackets: CiteBrackets | null; columns: ColumnsExport | null; seqCategory: string | null; seqName: string | null; sourceStyles: { style: string; level: number }[]; links: boolean };
+type TocExport = { kind: IndexKind; entries: TocEntry[]; title: string | null; titleStyle: string | null; maxLevel: number; depth: number; outline: boolean; bare: boolean; leader: string | null; tabAt: (level: number) => number | null; pageNumbers: boolean; pageless: number[]; levelLeaders: (string | null)[] | null; numberless: number[]; levelStyles: (string | null)[] | null; levelFormats: ReturnType<typeof levelFormats>; citationStyle: CitationStyle; citeBrackets: CiteBrackets | null; columns: ColumnsExport | null; seqCategory: string | null; seqName: string | null; sourceStyles: { style: string; level: number }[]; links: boolean };
+
+const hasOutlineOnly = (node: TiptapNode): boolean =>
+  (node.type === 'heading' && outlineOnly(node.attrs)) || !!node.content?.some(hasOutlineOnly);
 
 // Swap each top-level tableOfContents node for a marker paragraph carrying the TOC
 // sentinel and collect its cached entries. Top-level only (like replacePageBreaks): a
@@ -2198,12 +2201,21 @@ function replaceTableOfContents(doc: TiptapNode, tocs: TocExport[], textCm: (sec
           ...(e.anchor ? { anchor: e.anchor } : {}),
         }));
       const rawTitle = child.attrs?.title;
-      const depth = Number(child.attrs?.maxLevel);
+      const range = tocRange(child.attrs);
+      const styles = tocSourceStyles(child.attrs?.sourceStyles);
+      // Headings by their style alone, or not from the first level on: the styles say so, the
+      // outline level of an index taking every heading down to it.
+      const byStyle = range.to > 0 && (range.from > 1 || (child.attrs?.outline === false && hasOutlineOnly(doc)));
+      const headingStyles = byStyle ? HEADING_LEVELS.filter((l) => l >= range.from && l <= range.to)
+        .map((level) => ({ style: `Heading ${level}`, level })).filter((h) => !styles.some((s) => s.style === h.style)) : [];
       tocs.push({
         kind: indexKindOf(child.attrs?.index),
         entries,
         title: typeof rawTitle === 'string' ? rawTitle : null,
-        maxLevel: depth >= 1 ? Math.min(MAX_HEADING_LEVEL, depth) : MAX_HEADING_LEVEL,
+        maxLevel: range.to || range.depth,
+        depth: range.depth,
+        outline: range.to > 0 && !byStyle,
+        bare: listsBareCaptions(child.attrs),
         // A node carrying no leader has the attr's own default; `null` is an index that
         // deliberately has none (tableOfContents.ts).
         leader: normalizeLeader('leader' in (child.attrs ?? {}) ? child.attrs!.leader : '.'),
@@ -2219,7 +2231,7 @@ function replaceTableOfContents(doc: TiptapNode, tocs: TocExport[], textCm: (sec
         citeBrackets: child.attrs?.citeBrackets && typeof child.attrs.citeBrackets === 'object' ? child.attrs.citeBrackets as CiteBrackets : null,
         seqCategory: typeof child.attrs?.seqCategory === 'string' && child.attrs.seqCategory ? child.attrs.seqCategory : null,
         seqName: typeof child.attrs?.seqName === 'string' ? child.attrs.seqName : null,
-        sourceStyles: tocSourceStyles(child.attrs?.sourceStyles),
+        sourceStyles: [...headingStyles, ...styles],
         links: child.attrs?.links !== false,
         columns: Number(child.attrs?.columns) > 1
           ? withOwnWidths({ count: Math.min(3, Number(child.attrs!.columns)), gapCm: Number(child.attrs?.columnGapCm) || INDEX_COLUMN_GAP_CM, separator: false, widths: columnWidthsAttr(child.attrs?.columnWidths) }, textCm(section))
@@ -7405,8 +7417,8 @@ function tocXml(toc: TocExport, index: number, bibTypes: string[], sheet: StyleS
     : toc.kind === 'alphabetical'
     ? ' text:combine-entries="true" text:ignore-case="true"'
     : spec.seq
-      ? ` text:use-caption="true" text:caption-sequence-name="${escapeXml(odfSeqName(indexSeqCategory(toc.kind, toc.seqCategory), toc.seqName))}" text:caption-sequence-format="text"`
-      : ` text:outline-level="${toc.maxLevel}" text:use-index-marks="false" text:use-index-source-styles="${toc.sourceStyles.length ? 'true' : 'false'}"`;
+      ? ` text:use-caption="true" text:caption-sequence-name="${escapeXml(odfSeqName(indexSeqCategory(toc.kind, toc.seqCategory), toc.seqName))}" text:caption-sequence-format="${toc.bare ? 'caption' : 'text'}"`
+      : ` text:outline-level="${toc.maxLevel}"${toc.outline ? '' : ' text:use-outline-level="false"'} text:use-index-marks="false" text:use-index-source-styles="${toc.sourceStyles.length ? 'true' : 'false'}"`;
   const templates = toc.kind === 'bibliography'
     ? bibEntryTemplates(tocLevelStyle(toc, 1), bibTypes, toc.citationStyle)
     : spec.seq
@@ -7414,7 +7426,7 @@ function tocXml(toc: TocExport, index: number, bibTypes: string[], sheet: StyleS
     : toc.kind === 'alphabetical'
       // A term, its 2nd key and its 1st key: the three levels a mark can file under.
       ? [1, 2, 3].map(l => entry(` text:outline-level="${l}"`, tocLevelStyle(toc, l))).join('')
-      : HEADING_LEVELS.filter(l => l <= toc.maxLevel)
+      : HEADING_LEVELS.filter(l => l <= toc.depth)
           .map(l => entry(` text:outline-level="${l}"`, tocLevelStyle(toc, l), l))
           .join('');
   const source =

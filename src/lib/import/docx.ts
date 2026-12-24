@@ -8,6 +8,7 @@ import { includeTextSource, withLink } from '../utils/linkedSections';
 import en from '../i18n/locales/en';
 import { readDocxSect } from '../storage/docxSection';
 import { DOCX_CARRIED_ATTRS, DOCX_CARRIED_SETTINGS, DOCX_COMPAT_MODELLED, WORD_COMPAT_URI, carriedFontsXml, carriedSettingsXml, compatModeEntry, orderedCompat } from '../storage/docxCompat';
+import { carriedSwitches, deepestLevel, headingRange, listedStyles } from './docxTocField';
 import { dropMadeUpTocStyles } from './docxTocStyles';
 import { DocxStyles, fixedLabel, parseRunProps, mergeRunProps, runFill, readNumPr, readSpacing, readTabStops, applyTabs, toggle as onOff, wordFmtChar, wVal, W, R, WP, A, B, WPS, WPG, MC, VML, O, W10, PKG_REL, IMPORT_NS, type RunProps, type ParaSpacing } from './docxStyles';
 import { cellBorderSide, cellMarginsCm, cellOwnMargins, marginAreas, styleRowFlag, cellVAlign, condAreasFor, condFill, docxBorderAttr, docxBorderLine, docxLookFlags, footAreas, hexColor, shadingFill, vMergeRows, type CellSide, type CondArea, type GridBox } from './docxTableAreas';
@@ -826,18 +827,6 @@ function indexColumns(instr: string): { columns?: number } {
   return n > 1 ? { columns: Math.min(n, 3) } : {};
 }
 
-// The deepest heading level a TOC field lists: the end of its `\o "1-3"` range (Word's
-// own default is 1-9). Anything deeper only inflates the block on screen.
-function tocMaxLevel(instr: string): number {
-  const m = /\\o\s+"?\s*\d+\s*-\s*(\d+)/.exec(instr);
-  const n = m ? Number(m[1]) : NaN;
-  // \t "Style;level;Style;level" lists styles at levels of their own, past \o's range too.
-  const t = /\\t\s+"([^"]*)"/.exec(instr)?.[1].split(/[;,]/).filter((_, i) => i % 2).map(Number) ?? [];
-  const deepest = Math.max(n >= 1 ? n : 0, ...t.filter((l) => l >= 1));
-  // Word's range ends at 9, which is every level it has.
-  return deepest < 1 || n >= 9 ? MAX_HEADING_LEVEL : Math.min(MAX_HEADING_LEVEL, deepest);
-}
-
 // `\n` drops the page numbers: of every level, or of a contents' levels in its range
 // (`\n 1-1`), which the editor keeps as `pagelessLevels`. Only the off state is carried,
 // as on the ODF side, where it is the entry template's missing page number.
@@ -846,7 +835,7 @@ const tocPageNumbers = (instr: string): { pageNumbers?: false; pagelessLevels?: 
   // A range short of the contents' levels leaves the others their numbers.
   const m = /\\n\s+"?\s*(\d+)\s*-\s*(\d+)/.exec(instr);
   const [from, to] = m ? [Number(m[1]), Number(m[2])] : [1, MAX_HEADING_LEVEL];
-  if (!/^\s*TOC\b/i.test(instr) || /\\c\b/.test(instr) || (from <= 1 && to >= Math.min(9, tocMaxLevel(instr)))) return { pageNumbers: false };
+  if (!/^\s*TOC\b/i.test(instr) || /\\c\b/.test(instr) || (from <= 1 && to >= Math.min(9, deepestLevel(instr)))) return { pageNumbers: false };
   const levels = Array.from({ length: Math.max(0, (to >= 9 ? MAX_HEADING_LEVEL : to) - from + 1) }, (_, i) => from + i);
   return levels.length ? { pagelessLevels: levels } : {};
 };
@@ -863,27 +852,47 @@ function tocIndexKind(instr: string): IndexKind {
 }
 
 const tocCaptionLabel = (instr: string): string | null => {
-  const m = /\\c\s+"?([^"\\]+)/.exec(instr);
+  const m = /\\c\s+"?([^"\\]+)/.exec(instr) ?? /\\a\s+"?([^"\\]+)/.exec(instr);
   return m ? seqCategoryFromName(m[1]) : null;
 };
 
 // The index attrs the TOC field's switches carry beyond its family: the caption counter
-// of a list of anything but figures or tables.
 // of a list of anything but figures or tables, and a contents' additional styles (`\t`)
 // and whether its entries link (`\h`).
-function tocSwitchAttrs(instr: string): Record<string, unknown> {
+function tocSwitchAttrs(instr: string, ctx: Ctx): Record<string, unknown> {
   if (/\b(INDEX|BIBLIOGRAPHY)\b/.test(instr)) return {};
-  const cat = tocCaptionLabel(instr);
-  if (cat) return cat !== 'table' && cat !== 'figure' ? { seqCategory: cat } : {};
-  const out: Record<string, unknown> = {};
+  const cat = tocCaptionLabel(instr), carried = carriedSwitches(instr);
+  const own = carried ? { fieldSwitches: carried } : {};
+  if (cat) return { ...own, ...(cat !== 'table' && cat !== 'figure' ? { seqCategory: cat } : {}) };
+  const out: Record<string, unknown> = own;
   if (!/\\h\b/.test(instr)) out.links = false;
-  const t = /\\t\s+"([^"]*)"/.exec(instr)?.[1];
-  const parts = t ? t.split(/[,;]/).map((p) => p.trim()) : [];
-  const styles: { style: string; level: number }[] = [];
-  for (let i = 0; i + 1 < parts.length; i += 2) if (parts[i]) styles.push({ style: parts[i], level: Number(parts[i + 1]) || 1 });
+  const { from, to, outline } = headingRange(instr);
+  out.maxLevel = to;
+  if (from > 1) out.minLevel = from;
+  // This program's older files left \u out, though they listed by the outline level.
+  if (!outline && !(ctx.styles.ownStarts && /^\s*TOC \\h \\o/.test(instr))) out.outline = false;
+  const styles = listedStyles(instr).map(({ name, level }) => {
+    const style = listedStyleName(name, ctx);
+    return { style, level, ...(style.toLowerCase() !== name.toLowerCase() ? { name } : {}) };
+  });
   if (styles.length) out.sourceStyles = styles;
   return out;
 }
+
+// The registry's name for a style a field names. A localized program writes its own name
+// ("Überschrift 1"), which the file has at most in the style's id, cut to ASCII letters.
+function listedStyleName(name: string, ctx: Ctx): string {
+  const ascii = name.replace(/[^a-z0-9]/gi, '');
+  const id = ctx.styles.namedStyleId(name) ?? (ascii ? ctx.styles.namedStyleId(ascii) : null);
+  if (id) ctx.usedStyles.add(id);
+  const heading = id ? null : LOCAL_HEADING.exec(name);
+  return (id && ctx.styleNames.get(id)) ?? (heading ? `Heading ${heading[1]}` : LOCAL_STYLES.find(([, own]) => own.test(name))?.[0] ?? name);
+}
+// For a file saved here, whose style ids are the registry's again.
+const LOCAL_STYLES: [string, RegExp][] = [
+  ['Title', /^(?:titel|titre|título|titolo)$/i], ['Subtitle', /^(?:untertitel|sous-titre|subtítulo|sottotitolo)$/i], ['Body Text', /^(?:textkörper|corps de texte)$/i],
+];
+const LOCAL_HEADING = /^(?:heading|überschrift|titre|título|titolo|kop|rubrik|overskrift|otsikko|nagłówek|nadpis|címsor|başlık|заголовок|見出し|标题|標題|제목)\s*([1-9])$/i;
 
 // Whether the request to update the fields on opening is this program's: its older files
 // asked for every index, finished or not, marking the field by w:dirty as well.
@@ -1332,13 +1341,13 @@ function convertBlocks(children: Element[], ctx: Ctx, kind: BlockKind, boldByDef
         const index = tocIndexKind(instr);
         // A bibliography has no levels; every other index does, the alphabetical one's
         // being its own three, as the ODF side reads them off its entry templates.
-        const levels = index === 'bibliography' ? null : tocMaxLevel(instr);
+        const levels = index === 'bibliography' ? null : deepestLevel(instr);
         const levelStyles = levels == null ? null : tocLevelStyles(ctx, levels, index);
         const pageNumbers = tocPageNumbers(instr);
-        const node: Node = { type: 'tableOfContents', attrs: { entries: [], title: '', index, ...pageNumbers, ...tocSwitchAttrs(instr),
+        const node: Node = { type: 'tableOfContents', attrs: { entries: [], title: '', index, ...pageNumbers,
+          ...(levels == null ? {} : { maxLevel: levels }), ...tocSwitchAttrs(instr, ctx),
           ...tocRowTab(el, ctx),
           ...(index === 'alphabetical' ? indexColumns(instr) : {}),
-          ...(levels == null ? {} : { maxLevel: levels }),
           ...(levelStyles ? { levelStyles } : {}),
           ...(index === 'bibliography' ? { citationStyle: ctx.citationStyle } : {}),
           ...(sdtRef(el) ? { docxSdt: sdtRef(el) } : {}) } };
@@ -1489,7 +1498,7 @@ function convertBlocks(children: Element[], ctx: Ctx, kind: BlockKind, boldByDef
         if (kind === 'body') {
           const content = fc(el, 'sdtContent');
           const instr = content ? instrTextOf(content) : '';
-          const maxLevel = tocMaxLevel(instr);
+          const maxLevel = deepestLevel(instr);
           const sdtKind = tocIndexKind(instr);
           const levelStyles = tocLevelStyles(ctx, maxLevel, sdtKind);
           const heading = tocHeading(content);
@@ -1513,7 +1522,7 @@ function convertBlocks(children: Element[], ctx: Ctx, kind: BlockKind, boldByDef
             maxLevel,
             index: sdtKind,
             ...tocPageNumbers(instr),
-            ...tocSwitchAttrs(instr),
+            ...tocSwitchAttrs(instr, ctx),
             ...(levelStyles ? { levelStyles } : {}),
             ...(sdtRef(el) ? { docxSdt: sdtRef(el) } : {}),
           } });

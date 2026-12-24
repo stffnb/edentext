@@ -55,7 +55,7 @@ import { sanitizeBookmarkName, stampBookmarkEdges, bookmarkEdgesOf } from '../ed
 import { isCrossRefFormat, isCrossRefKind, type CrossRefFormat, type CrossRefKind } from '../editor/extensions/crossReference';
 import { cleanIndexEntry, indexPageText, pagePrint } from '../editor/extensions/indexEntry';
 import { linkIndexRows } from './indexLinks';
-import { indexKindOf, INDEX_TITLES, INDEX_COLUMN_GAP_CM, type IndexKind, leaderOfLevel, levelFormats, levelIndentCm, levelLeaders, levelTextStops, pagelessLevels, tabOfLevel, tocSourceStyles } from '../editor/extensions/tableOfContents';
+import { indexKindOf, INDEX_TITLES, INDEX_COLUMN_GAP_CM, type IndexKind, leaderOfLevel, levelFormats, levelIndentCm, levelLeaders, levelTextStops, listsBareCaptions, pagelessLevels, tabOfLevel, tocRange, tocSourceStyles } from '../editor/extensions/tableOfContents';
 import { bibSources, citationText, DOCX_BIB_FIELD, DOCX_SOURCE_TYPE, type BibSource } from '../editor/extensions/bibliographyEntry';
 import { docxBibStyle, isCitationStyle, type CitationStyle, type CiteBrackets } from '../utils/citationStyle';
 import { HEADER_SHADE } from '../editor/extensions/tableHeaderRow';
@@ -5592,7 +5592,17 @@ const tocLevelRange = (from: number, to: number): string => `${from}-${Math.min(
 // list separator of the file.
 function tocStyleSwitch(value: unknown): string {
   const styles = tocSourceStyles(value), sep = exportListSeparator;
-  return styles.length ? ` \\t "${styles.flatMap((s) => [s.style.replaceAll('"', '').replaceAll(sep, ''), Math.min(WORD_TOC_LEVELS, s.level)]).join(sep)}"` : '';
+  return styles.length ? ` \\t "${styles.flatMap((s) => [(s.name ?? wordStyleName(s.style)).replaceAll('"', '').replaceAll(sep, ''), Math.min(WORD_TOC_LEVELS, s.level)]).join(sep)}"` : '';
+}
+
+// The TOC field of a contents. Without `\u` the headings go by their style alone, and the
+// range stands first: older files of this program have neither (`tocSwitchAttrs`).
+function contentsField(a: Record<string, any>, noPages: boolean, pagelessRange: string): string {
+  const { from, to, depth } = tocRange(a);
+  const range = to ? `\\o "${tocLevelRange(Math.min(from, WORD_TOC_LEVELS), to)}"` : '', links = a.links === false ? '' : '\\h';
+  const outline = a.outline !== false && to > 0;
+  return ['TOC', ...(outline ? [links, range] : [range, links])].filter(Boolean).join(' ') + tocStyleSwitch(a.sourceStyles)
+    + (noPages ? ` \\n ${tocLevelRange(1, depth)}` : pagelessRange) + (outline ? ' \\u' : '');
 }
 
 // An index paragraph's direct formatting, through the block's own writer.
@@ -5616,12 +5626,14 @@ function runOfLook(text?: TextProps): Writable<IRunStylePropertiesOptions> {
 // An index (TOC/INDEX/BIBLIOGRAPHY) as a complex field whose result is the editor's
 // cached rows: Word shows them as saved, and a field update regenerates them. Asking for one
 // on opening is left to an index without rows: Word puts that question to the reader.
-function indexFieldParagraphs(node: TiptapNode, kind: IndexKind, maxLevel: number, contentWidthCm: number, breakBefore = false): Paragraph[] {
+function indexFieldParagraphs(node: TiptapNode, kind: IndexKind, contentWidthCm: number, breakBefore = false): Paragraph[] {
   const a = node.attrs ?? {};
   const noPages = a.pageNumbers === false;
   // Word's `\n` takes one range of levels: the page-less ones from first to last.
   const pageless = kind === 'toc' && !noPages ? pagelessLevels(a.pagelessLevels) : null;
   const pagelessRange = pageless && pageless[0] <= WORD_TOC_LEVELS ? ` \\n ${tocLevelRange(pageless[0], pageless[pageless.length - 1])}` : '';
+  const carried = typeof a.fieldSwitches === 'string' ? a.fieldSwitches : '';
+  const bare = listsBareCaptions(a), kept = carried.replace(/\\a(?: |$)/, '').trim();
   const instr =
     // `\n` is a TOC switch that INDEX has no counterpart for; Word ignores the unknown
     // one and regenerates its rows, and this side reads it back.
@@ -5629,10 +5641,10 @@ function indexFieldParagraphs(node: TiptapNode, kind: IndexKind, maxLevel: numbe
     : kind === 'bibliography' ? 'BIBLIOGRAPHY'
     // `\n` over the whole range: Word's switch takes levels, the editor's index is
     // all-or-nothing.
-    : kind === 'toc' ? `TOC ${a.links === false ? '' : '\\h '}\\o "${tocLevelRange(1, maxLevel)}"${tocStyleSwitch(a.sourceStyles)}${noPages ? ` \\n ${tocLevelRange(1, maxLevel)}` : pagelessRange}`
-    // `\c`, not `\a`: Word's own Insert Table of Figures keeps the label and number
-    // in the entry, which is what the editor's cached entries already read.
-    : `TOC \\h \\c "${docxSeqName(indexSeqCategory(kind, a.seqCategory), a.seqName)}"${noPages ? ' \\n' : ''}`;
+    : (kind === 'toc' ? contentsField(a, noPages, pagelessRange)
+    // `\c` as a word processor's own Insert Table of Figures, unless the file had `\a`,
+    // whose rows leave the label and number out.
+    : `TOC \\h \\${bare ? 'a' : 'c'} "${docxSeqName(indexSeqCategory(kind, a.seqCategory), a.seqName)}"${noPages ? ' \\n' : ''}`) + (kept ? ` ${kept}` : '');
   const raw = Array.isArray(a.entries) ? (a.entries as { text?: unknown; level?: unknown; page?: unknown; pages?: unknown; see?: unknown; anchor?: unknown }[]) : [];
   const entries = raw.map((e) => ({
     text: typeof e.text === 'string' ? e.text : '',
@@ -5724,7 +5736,7 @@ const mintsLevelStyles = (node: TiptapNode): boolean => indexKindOf(node.attrs?.
 // them disagree on stays with the rows, a style's being added to a row's own.
 function noteTocLevels(node: TiptapNode, contentWidthCm: number): void {
   if (!mintsLevelStyles(node)) return;
-  const a = node.attrs ?? {}, depth = Math.min(9, Number(a.maxLevel) || MAX_HEADING_LEVEL);
+  const a = node.attrs ?? {}, depth = Math.min(WORD_TOC_LEVELS, tocRange(a).depth);
   const base = 'leader' in a ? (typeof a.leader === 'string' ? a.leader : null) : '.';
   for (let level = 1; level <= depth; level++) {
     if (exportSheet.paragraph[`Contents ${level}`]) continue;
@@ -5861,8 +5873,6 @@ function blocksToDocx(content: TiptapNode[], num: Numbering, contentWidthCm: num
       const kind = indexKindOf(node.attrs?.index);
       const before = out.length;
       const tocTitle = indexTitleOf(node);
-      const depth = Number(node.attrs?.maxLevel);
-      const maxLevel = depth >= 1 ? Math.min(MAX_HEADING_LEVEL, depth) : MAX_HEADING_LEVEL;
       // The break rides whichever paragraph the index opens with — its title, else the
       // field's own first row, which is where Word keeps it.
       const brk = node.attrs?.breakBefore === 'page';
@@ -5874,7 +5884,7 @@ function blocksToDocx(content: TiptapNode[], num: Numbering, contentWidthCm: num
         const { para, text } = resolveStyle(exportSheet, 'Heading 1');
         out.push(new Paragraph({ ...lookOfRow({ para }), children: [new TextRun({ ...runOfLook(text), text: tocTitle })], ...(brk ? { pageBreakBefore: true } : {}) }));
       }
-      out.push(...indexFieldParagraphs(node, kind, maxLevel, contentWidthCm, brk && !tocTitle));
+      out.push(...indexFieldParagraphs(node, kind, contentWidthCm, brk && !tocTitle));
       if (node.attrs?.docxSdt) for (const p of out.slice(before)) rootOf(p).push(...runsFromXml(heldMarker(node.attrs.docxSdt)));
     }
   }

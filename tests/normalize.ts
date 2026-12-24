@@ -23,7 +23,7 @@ const ORDERED_DEFAULTS: Record<string, unknown> = {
   continueNumbering: false, // orderedList.ts
   wrapFromBody: false, wrapFromCarrier: false,
   // index attrs the DOCX TOC field has no switch for come back at their defaults
-  maxLevel: MAX_HEADING_LEVEL, leader: '.', citationStyle: 'key',
+  maxLevel: MAX_HEADING_LEVEL, minLevel: 1, outline: true, leader: '.', citationStyle: 'key',
 };
 
 // Schema defaults whose attr name other node types use with another default: the editor

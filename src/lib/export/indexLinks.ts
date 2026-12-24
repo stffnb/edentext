@@ -2,8 +2,7 @@
 
 import { indexSeqCategory, seqCategoryOf, sequenceFieldText } from '../editor/extensions/caption';
 import { runHidden } from '../editor/extensions/hiddenText';
-import { indexKindOf, matchRows, tocSourceStyles, type TocEntry } from '../editor/extensions/tableOfContents';
-import { MAX_HEADING_LEVEL } from '../styles/headings';
+import { indexKindOf, matchRows, tocLevelOf, type TocEntry } from '../editor/extensions/tableOfContents';
 import type { StyleSheet } from '../styles/styleSheet';
 
 type Mark = { type: string; attrs?: Record<string, any> };
@@ -83,13 +82,11 @@ const rowsLink = (index: Node): boolean => {
 // What the index lists, as its node view collects it (tableOfContents.ts), without the numbers.
 function sourcesOf(index: Node, blocks: Node[], texts: Map<Node, string>): Source[] {
   const a = index.attrs ?? {}, kind = indexKindOf(a.index);
-  const max = Math.min(MAX_HEADING_LEVEL, Number(a.maxLevel) || MAX_HEADING_LEVEL);
-  const extra = new Map(tocSourceStyles(a.sourceStyles).map((s) => [s.style, s.level]));
+  const listedAt = tocLevelOf(a);
   const category = kind === 'toc' ? null : indexSeqCategory(kind, a.seqCategory);
   const levelOf = (n: Node): number | undefined => {
     if (category) return n.content?.some((c) => c.type === 'sequenceField' && seqCategoryOf(c.attrs?.category) === category) ? 1 : undefined;
-    const level = Math.min(MAX_HEADING_LEVEL, Number(n.attrs?.level) || 1);
-    return n.type === 'paragraph' ? extra.get(n.attrs?.styleName) : level <= max ? level : undefined;
+    return listedAt(n.type, n.attrs);
   };
   return blocks.flatMap((node) => {
     const level = levelOf(node), text = texts.get(node)!;

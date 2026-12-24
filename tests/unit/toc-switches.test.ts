@@ -1,10 +1,78 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
-import { expect, it } from 'vitest';
-import { unzipSync, strFromU8 } from 'fflate';
+// What the switches of a DOCX contents list: the same on an update here, in the file saved
+// again and in an ODT, with the switches the editor does not have kept for the file.
+import { describe, it, expect } from 'vitest';
+import { zipSync, unzipSync, strToU8, strFromU8 } from 'fflate';
+import { getSchema } from '@tiptap/core';
+import { importDocx } from '../../src/lib/import/docx';
+import { importOdt } from '../../src/lib/import/odt';
+import { buildDocx } from '../../src/lib/export/docx';
 import { buildOdt } from '../../src/lib/export/odt';
+import { extensions } from '../../src/lib/editor/extensions';
+import { indexSources, keepsRows } from '../../src/lib/editor/extensions/tableOfContents';
 
-it('a list of captions in ODT names its rows whole, as the page has them', async () => {
-  const doc = { type: 'doc', content: [{ type: 'tableOfContents', attrs: { index: 'figures', title: '', entries: [] } }] };
-  expect(strFromU8(unzipSync(await buildOdt(doc as never))['content.xml'])).toContain('caption-sequence-format="text"');
+const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+const MARGINS = { top: 2, bottom: 2, left: 2, right: 2 };
+const schema = getSchema(extensions as never);
+
+const style = (id: string, name: string, level?: number) =>
+  `<w:style w:type="paragraph"${id === 'Normal' ? ' w:default="1"' : ''} w:styleId="${id}"><w:name w:val="${name}"/>${level ? `<w:pPr><w:outlineLvl w:val="${level - 1}"/></w:pPr>` : ''}</w:style>`;
+const STYLES = `<w:styles xmlns:w="${W}">${style('Normal', 'Normal')}${[1, 2, 3, 4].map((n) => style(`berschrift${n}`, `heading ${n}`, n)).join('')}`
+  + `${style('X', 'X')}${style('Textkrper', 'Body Text')}${style('Appendix', 'Appendix', 1)}</w:styles>`;
+const run = (t: string) => `<w:r><w:t xml:space="preserve">${t}</w:t></w:r>`;
+const p = (id: string, inner: string, ppr = '') => `<w:p><w:pPr>${id && `<w:pStyle w:val="${id}"/>`}${ppr}</w:pPr>${inner}</w:p>`;
+const char = (type: string) => `<w:r><w:fldChar w:fldCharType="${type}"/></w:r>`;
+const field = (instr: string, result: string) => `${char('begin')}<w:r><w:instrText xml:space="preserve"> ${instr} </w:instrText></w:r>${char('separate')}${run(result)}${char('end')}`;
+const file = (instr: string) => zipSync({
+  'word/styles.xml': strToU8(STYLES),
+  'word/document.xml': strToU8(`<w:document xmlns:w="${W}"><w:body>${p('', field(`TOC ${instr}`, 'One'))}${p('berschrift1', run('H1'))}`
+    + `<w:bookmarkStart w:id="1" w:name="part"/>${p('berschrift2', run('H2'))}${p('berschrift3', run('H3'))}<w:bookmarkEnd w:id="1"/>${p('berschrift4', run('H4'))}`
+    + `${p('X', run('Ex'))}${p('Textkrper', run('Body'))}${p('Appendix', run('App'))}${p('', run('Direct'), '<w:outlineLvl w:val="1"/>')}`
+    + `${p('', run('Figure ') + field('SEQ Figure \\* ARABIC', '1') + run(': View'))}</w:body></w:document>`),
+});
+
+const lists = (doc: any): string => {
+  const attrs = doc.content.content.find((n: any) => n.type === 'tableOfContents').attrs, node = schema.nodeFromJSON(doc.content);
+  return keepsRows(attrs, node) ? 'kept' : indexSources(node, attrs, undefined).map((s) => `${s.text} ${s.level}`).join(', ');
+};
+const save = (build: any, doc: any): Promise<Uint8Array> => build(doc.content, MARGINS, 'portrait', undefined, null, 'A4', doc.styles);
+const instrOf = (bytes: Uint8Array) => /<w:instrText[^>]*>([^<]*)/.exec(strFromU8(unzipSync(bytes)['word/document.xml']))![1].trim().replaceAll('&quot;', '"');
+
+describe('the switches of a contents', () => {
+  it.each([
+    // as opened, as saved, what an update lists; what it lists from an ODT, where that differs
+    ['\\o "1-3" \\h \\z \\u', 'TOC \\h \\o "1-3" \\u \\z', 'H1 1, H2 2, H3 3, App 1, Direct 2'],
+    ['\\o "1-3" \\h', 'TOC \\o "1-3" \\h', 'H1 1, H2 2, H3 3'],
+    ['\\o "1-2" \\t "X,4"', 'TOC \\o "1-2" \\t "X,4"', 'H1 1, H2 2, Ex 4'],
+    ['\\o "2-3"', 'TOC \\o "2-3"', 'H2 2, H3 3'],
+    ['\\t "X,1"', 'TOC \\t "X,1"', 'Ex 1'],
+    ['\\t "Überschrift 1;2;Textkörper;1"', 'TOC \\t "Überschrift 1,2,Textkörper,1"', 'H1 2, Body 1'],
+    ['\\u \\n 2-2', 'TOC \\o "1-9" \\n 2-2 \\u', 'H1 1, H2 2, H3 3, H4 4, App 1, Direct 2'],
+    ['\\o "1-3" \\b part', 'TOC \\o "1-3" \\b "part"', 'H2 2, H3 3', 'H1 1, H2 2, H3 3'],
+    ['\\o "1-3" \\b gone', 'TOC \\o "1-3" \\b "gone"', 'kept', 'H1 1, H2 2, H3 3'],
+    ['\\f a \\l "1-2"', 'TOC \\f "a" \\l "1-2"', 'kept'],
+    ['\\o "1-1" \\w \\x \\p "-" \\s chapter \\d ":"', 'TOC \\o "1-1" \\d ":" \\p "-" \\s "chapter" \\w \\x', 'H1 1'],
+    ['\\h \\c "Figure" \\s chapter', 'TOC \\h \\c "Figure" \\s "chapter"', 'Figure 1: View 1'],
+    ['\\h \\a "Figure"', 'TOC \\h \\a "Figure"', 'View 1'],
+  ])('%s', async (opened, saved, listed, odt = listed) => {
+    const doc = importDocx(file(opened)), bytes = await save(buildDocx, doc);
+    expect(instrOf(bytes)).toBe(saved);
+    expect(lists(doc)).toBe(listed);
+    expect(lists(importDocx(bytes))).toBe(listed);
+    expect(instrOf(await save(buildDocx, importDocx(bytes)))).toBe(saved);
+    expect(lists(importOdt(await save(buildOdt, doc)))).toBe(odt);
+  });
+
+  it('go to ODT as the levels and styles of the index', async () => {
+    const source = async (instr: string) => /<text:table-of-content-source([^>]*)>/.exec(strFromU8(unzipSync(await save(buildOdt, importDocx(file(instr))))['content.xml']))![1];
+    expect(await source('\\o "1-2" \\u \\t "X,4"')).toBe(' text:outline-level="2" text:use-index-marks="false" text:use-index-source-styles="true"');
+    expect(await source('\\t "X,4"')).toContain('text:use-outline-level="false"');
+  });
+
+  it('a list of captions in ODT names its rows whole, as the page has them', async () => {
+    const format = async (instr: string) => /caption-sequence-format="([^"]*)"/.exec(strFromU8(unzipSync(await save(buildOdt, importDocx(file(instr))))['content.xml']))![1];
+    expect(await format('\\c "Figure"')).toBe('text');
+    expect(await format('\\a "Figure"')).toBe('caption');
+  });
 });

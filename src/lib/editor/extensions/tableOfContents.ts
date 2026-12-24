@@ -133,11 +133,107 @@ export function ownLevelTabs(stops: (number | null | undefined)[], index: number
 }
 
 // The additional styles of a table of contents, cleaned: a name and a level 1…10 each.
-export function tocSourceStyles(value: unknown): { style: string; level: number }[] {
+// `name` is what the file's field calls the style, where that is not the style's name here.
+export function tocSourceStyles(value: unknown): { style: string; level: number; name?: string }[] {
   if (!Array.isArray(value)) return [];
   return value
-    .filter((s): s is { style: string; level: number } => !!s && typeof s.style === 'string' && !!s.style.trim())
-    .map((s) => ({ style: s.style, level: Math.min(MAX_HEADING_LEVEL, Math.max(1, Math.round(Number(s.level)) || 1)) }));
+    .filter((s): s is { style: string; level: number; name?: string } => !!s && typeof s.style === 'string' && !!s.style.trim())
+    .map((s) => ({ style: s.style, level: Math.min(MAX_HEADING_LEVEL, Math.max(1, Math.round(Number(s.level)) || 1)), ...(typeof s.name === 'string' && s.name ? { name: s.name } : {}) }));
+}
+
+type Attrs = Record<string, any> | null | undefined;
+
+/** The heading levels a contents lists, `to` 0 for none (only its additional styles), and
+ *  the deepest level a row of it can have. */
+export function tocRange(attrs: Attrs): { from: number; to: number; depth: number } {
+  const max = Number(attrs?.maxLevel ?? MAX_HEADING_LEVEL);
+  const to = max >= 0 ? Math.min(MAX_HEADING_LEVEL, Math.round(max)) : MAX_HEADING_LEVEL;
+  const min = Math.round(Number(attrs?.minLevel)) || 1;
+  return { from: min >= 1 && min <= to ? min : 1, to, depth: Math.max(to, ...tocSourceStyles(attrs?.sourceStyles).map((s) => s.level)) || 1 };
+}
+
+const HEADING_STYLE = /^Heading \d+$/;
+
+/** Whether a heading is one only by its outline level, in a style of another name. */
+export const outlineOnly = (attrs: Attrs): boolean => !!attrs?.styleName && !HEADING_STYLE.test(attrs.styleName);
+
+/** The level a contents lists a block at, undefined where it does not. A style it names
+ *  says the level, a heading's too. */
+export function tocLevelOf(attrs: Attrs): (type: string, block: Attrs) => number | undefined {
+  const { from, to } = tocRange(attrs);
+  const extra = new Map(tocSourceStyles(attrs?.sourceStyles).map((s) => [s.style, s.level]));
+  return (type, block) => {
+    const level = Math.min(MAX_HEADING_LEVEL, Number(block?.level) || 1), heading = type === 'heading';
+    const named = extra.get(block?.styleName || (heading ? `Heading ${level}` : DEFAULT_STYLE));
+    if (named || !heading) return named;
+    return level >= from && level <= to && (attrs?.outline !== false || !outlineOnly(block)) ? level : undefined;
+  };
+}
+
+/** The switches of a file's field the editor does not have, one with its argument. */
+const carriedSwitch = (attrs: Attrs, name: string): string | null => {
+  const m = new RegExp(`\\\\${name}(?: "([^"]*)")?(?= |$)`).exec(String(attrs?.fieldSwitches ?? ''));
+  return m && (m[1] ?? '');
+};
+
+/** Whether a list of captions leaves their label and number out (Word's `\\a`). */
+export const listsBareCaptions = (attrs: Attrs): boolean => carriedSwitch(attrs, 'a') != null;
+
+/** Whether an update cannot tell what the index lists: only entry fields, or a bookmark
+ *  that is not there. Its rows then stay as the file had them. */
+export function keepsRows(attrs: Attrs, doc: PMNode): boolean {
+  const part = carriedSwitch(attrs, 'b');
+  if (part) {
+    let found = false;
+    doc.descendants((node) => { found ||= inBookmark(node, part); return !found; });
+    if (!found) return true;
+  }
+  return indexKindOf(attrs?.index) === 'toc' && !tocRange(attrs).to && !tocSourceStyles(attrs?.sourceStyles).length;
+}
+
+const inBookmark = (node: PMNode, name: string): boolean => node.marks.some((m) => m.type.name === 'bookmark' && m.attrs.name === name);
+
+/** The headings and styled paragraphs a contents lists, or the captions a list of figures
+ *  or tables does, in document order. */
+export function indexSources(doc: PMNode, attrs: Attrs, outline: StyleSheet['outline']): { text: string; level: number; pos: number }[] {
+  const out: { text: string; level: number; pos: number }[] = [];
+  const kind = indexKindOf(attrs?.index), part = carriedSwitch(attrs, 'b');
+  const listed = (node: PMNode): boolean => {
+    let hit = !part;
+    if (part) node.descendants((child) => { hit ||= inBookmark(child, part); return !hit; });
+    return hit;
+  };
+  if (kind !== 'toc') {
+    const category = indexSeqCategory(kind, attrs?.seqCategory);
+    const bare = listsBareCaptions(attrs);
+    doc.descendants((node, pos) => {
+      if (!node.isTextblock) return true;
+      let end = -1;
+      node.forEach((child, offset) => {
+        if (child.type.name === 'sequenceField' && seqCategoryOf(child.attrs.category as string) === category) end = offset + child.nodeSize;
+      });
+      const text = end < 0 || !listed(node) ? '' : bare ? blockText(node.cut(end)).replace(/^[\s.:–—-]+/, '') : blockText(node);
+      if (text) out.push({ text, level: 1, pos });
+      return false;
+    });
+    return out;
+  }
+  // Chapter numbering is drawn by CSS counters on the page, which no text walk can
+  // read — a contents row carries the same label, counted the same way.
+  const numbers = headingNumbers(doc, outline);
+  const levelOf = tocLevelOf(attrs);
+  const numberless = pagelessLevels(attrs?.numberlessLevels);
+  // Rows that set their number off by a tab keep doing so.
+  const tabbed = !!(attrs?.entries as TocEntry[] | null)?.some((e) => /^\S+\t/.test(e.text));
+  doc.descendants((node, pos) => {
+    const heading = node.type.name === 'heading';
+    if (!heading && node.type.name !== 'paragraph') return;
+    const level = levelOf(node.type.name, node.attrs), text = level && listed(node) ? blockText(node) : '';
+    if (!level || !text) return;
+    const label = !heading || numberless?.includes(level) ? '' : numbers.get(pos)?.label ?? '';
+    out.push({ text: (tabbed && label.trim() ? `${label.trimEnd()}\t` : label) + text, level, pos });
+  });
+  return out;
 }
 
 // A level's direct formatting over its style, in the shape of a style's own properties;
@@ -261,8 +357,30 @@ export const TableOfContents = Node.create({
       // range): listing more than the file asks for inflates the block by pages.
       maxLevel: {
         default: MAX_HEADING_LEVEL,
-        parseHTML: el => Number((el as HTMLElement).getAttribute('data-toc-levels')) || MAX_HEADING_LEVEL,
+        parseHTML: el => {
+          const levels = (el as HTMLElement).getAttribute('data-toc-levels');
+          return levels === '0' ? 0 : Number(levels) || MAX_HEADING_LEVEL;
+        },
         renderHTML: attrs => ({ 'data-toc-levels': String(attrs.maxLevel ?? MAX_HEADING_LEVEL) }),
+      },
+      // The first heading level listed (Word's `\o "2-3"`).
+      minLevel: {
+        default: 1,
+        parseHTML: el => Number((el as HTMLElement).getAttribute('data-toc-from')) || 1,
+        renderHTML: attrs => (attrs.minLevel > 1 ? { 'data-toc-from': String(attrs.minLevel) } : {}),
+      },
+      // Whether a heading counts by its outline level in any style (Word's `\u`), or only in
+      // a heading style.
+      outline: {
+        default: true,
+        parseHTML: el => (el as HTMLElement).getAttribute('data-toc-outline') !== 'off',
+        renderHTML: attrs => (attrs.outline === false ? { 'data-toc-outline': 'off' } : {}),
+      },
+      // The switches of a DOCX field without a counterpart here, for the file.
+      fieldSwitches: {
+        default: null as string | null,
+        parseHTML: el => (el as HTMLElement).getAttribute('data-toc-switches'),
+        renderHTML: attrs => (attrs.fieldSwitches ? { 'data-toc-switches': String(attrs.fieldSwitches) } : {}),
       },
       // The character filling the gap to the page number; null = the file's index leaves
       // it empty. Round-trips to style:leader-char on the entry template.
@@ -598,41 +716,7 @@ class TocView {
       }
       return out;
     }
-    if (kind !== 'toc') {
-      const category = indexSeqCategory(kind, this.node()?.attrs?.seqCategory);
-      this.editor.state.doc.descendants((node, pos) => {
-        if (!node.isTextblock) return true;
-        let has = false;
-        node.forEach((child) => {
-          if (child.type.name === 'sequenceField' && seqCategoryOf(child.attrs.category as string) === category) has = true;
-        });
-        const text = has ? blockText(node) : '';
-        if (text) out.push({ text, level: 1, pos });
-        return false;
-      });
-      return out;
-    }
-    const max = Math.min(MAX_HEADING_LEVEL, Number(this.node()?.attrs?.maxLevel) || MAX_HEADING_LEVEL);
-    // Chapter numbering is drawn by CSS counters on the page, which no text walk can
-    // read — a contents row carries the same label, counted the same way.
-    const doc = this.editor.state.doc;
-    const numbers = headingNumbers(doc, styleSheet().outline);
-    const extra = new Map(tocSourceStyles(this.node()?.attrs?.sourceStyles).map((s) => [s.style, s.level]));
-    const numberless = pagelessLevels(this.node()?.attrs?.numberlessLevels);
-    // Rows that set their number off by a tab keep doing so.
-    const tabbed = !!(this.node()?.attrs?.entries as TocEntry[] | null)?.some((e) => /^\S+\t/.test(e.text));
-    doc.descendants((node, pos) => {
-      if (node.type.name === 'heading') {
-        const text = blockText(node);
-        const level = Math.min(MAX_HEADING_LEVEL, (node.attrs.level as number) ?? 1);
-        const label = numberless?.includes(level) ? '' : numbers.get(pos)?.label ?? '';
-        if (text && level <= max) out.push({ text: (tabbed && label.trim() ? `${label.trimEnd()}\t` : label) + text, level, pos });
-      } else if (node.type.name === 'paragraph' && extra.has(node.attrs.styleName)) {
-        const text = blockText(node);
-        if (text) out.push({ text, level: extra.get(node.attrs.styleName)!, pos });
-      }
-    });
-    return out;
+    return indexSources(this.editor.state.doc, this.node()?.attrs, styleSheet().outline);
   }
 
   private pageOf(pos: number, grid: PageGrid): number {
@@ -647,6 +731,7 @@ class TocView {
     const cached = this.node()?.attrs?.entries as TocEntry[] | null | undefined;
     let heads: (HeadingRef | undefined)[] | null = null;
     let entries: TocEntry[];
+    if (this.updating && Array.isArray(cached) && keepsRows(this.node()?.attrs, this.editor.state.doc)) this.updating = false;
     if (!this.updating && Array.isArray(cached)) {
       entries = cached;
     } else if (indexKindOf(this.node()?.attrs?.index) === 'alphabetical') {
