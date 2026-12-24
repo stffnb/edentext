@@ -6,6 +6,7 @@ import { Plugin, PluginKey } from '@tiptap/pm/state';
 import type { EditorState, Transaction } from '@tiptap/pm/state';
 import type { Node as PMNode, ResolvedPos } from '@tiptap/pm/model';
 import { TableMap } from '@tiptap/pm/tables';
+import { cutTables, realPos, wholeState, wholeTable } from './tableParts';
 import { selectedRect, isInTable, onCellsAll } from './tableSelection';
 import {
   evalFormula, parseCellNumber, formatCellNumber, refName,
@@ -114,14 +115,19 @@ type Edit = { pos: number; cell: PMNode; text: string };
 
 function formulaEdits(doc: PMNode, loc: NumberLocale, lang: string): Edit[] {
   const edits: Edit[] = [];
+  const cut = cutTables(doc);
   doc.descendants((node, pos) => {
     // This runs on every edit, so the walk stops at the blocks a table cannot be in —
     // otherwise it visits every run of the document per keystroke.
     if (node.isTextblock) return false;
     if (node.type.name !== 'table') return;
-    for (const [off, text] of evaluateTable(node, loc, t().table.formulaError, lang)) {
-      const cell = node.nodeAt(off);
-      if (cell && cell.textContent !== text) edits.push({ pos: pos + 1 + off, cell, text });
+    // A table cut at a page counts as the one table it is, at its first part.
+    const parts = cut.find((p) => p.some((part) => part.pos === pos));
+    if (parts && parts[0].pos !== pos) return false;
+    const table = parts ? wholeTable(parts) : node, real = parts ? realPos(parts) : (p: number) => p;
+    for (const [off, text] of evaluateTable(table, loc, t().table.formulaError, lang)) {
+      const cell = table.nodeAt(off);
+      if (cell && cell.textContent !== text) edits.push({ pos: real(pos + 1 + off), cell, text });
     }
     return false; // a table holds no table
   });
@@ -250,7 +256,8 @@ export const TableFormula = Extension.create({
 
 // What the Formula dialog offers: Word guesses the numbers above the cell, and the
 // ones to its left where there are none.
-export function guessFormula(state: EditorState): string {
+export function guessFormula(current: EditorState): string {
+  const state = wholeState(current);
   if (!isInTable(state)) return '=SUM(ABOVE)';
   const rect = selectedRect(state);
   const grid = cellGrid(rect.table);
@@ -266,14 +273,16 @@ export function guessFormula(state: EditorState): string {
 
 // The cell the cursor is in, named the way a formula refers to it (LibreOffice shows
 // this in its status bar).
-export function currentCellName(state: EditorState): string | null {
+export function currentCellName(current: EditorState): string | null {
+  const state = wholeState(current);
   if (!isInTable(state)) return null;
   const rect = selectedRect(state);
   return refName({ row: rect.top, col: rect.left });
 }
 
 // The formula of the cell the cursor is in, '' when it has none.
-export function currentCellFormula(state: EditorState): string {
+export function currentCellFormula(current: EditorState): string {
+  const state = wholeState(current);
   if (!isInTable(state)) return '';
   const rect = selectedRect(state);
   const node = cellGrid(rect.table).nodeAt({ row: rect.top, col: rect.left });
@@ -282,7 +291,8 @@ export function currentCellFormula(state: EditorState): string {
 }
 
 /** The number format the cell prints its result in, null for the general one. */
-export function currentCellFormat(state: EditorState): CellFormat | null {
+export function currentCellFormat(current: EditorState): CellFormat | null {
+  const state = wholeState(current);
   if (!isInTable(state)) return null;
   const rect = selectedRect(state);
   const node = cellGrid(rect.table).nodeAt({ row: rect.top, col: rect.left });

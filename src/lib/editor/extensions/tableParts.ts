@@ -41,6 +41,18 @@ export function wholeTable(parts: TablePart[]): PMNode {
   return parts[0].node.copy(parts.reduce((rows, p) => rows.append(p.node.content), Fragment.empty));
 }
 
+const joinedStates = new WeakMap<EditorState, EditorState>();
+
+/** The state to read the selection's table from: a cut one joined to the table it is. Its
+ *  positions are the joined document's. */
+export function wholeState(state: EditorState): EditorState {
+  const pos = tablePosOf(state.selection);
+  if (pos == null || !partsAt(state.doc, pos)) return state;
+  let whole = joinedStates.get(state);
+  if (!whole) joinedStates.set(state, whole = onWholeTable(state.tr, pos, (table) => table.state, false));
+  return whole;
+}
+
 // What lies between two parts: </table></columns><columns><table>.
 const SEAM = 4;
 const seamMap = (seams: number[]) => new StepMap(seams.flatMap((at) => [at, 0, SEAM]));
