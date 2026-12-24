@@ -1764,6 +1764,30 @@ try {
     });
     check(headRow.header === 1 && headRow.body === 1 && headRow.copies === 0,
       `a repeated header row goes down with the row after it (pages ${headRow.header + 1}/${headRow.body + 1}, ${headRow.copies} copies)`);
+    // One taller than a page, or leaving no room for the row below it, is not repeated: its
+    // copies would fill page after page and the rows never come. One that fits still is.
+    for (const [lines, copies] of [[70, 0], [40, 1]]) {
+      await storeDoc({ type: 'doc', content: [
+        { type: 'table', attrs: { repeatHeader: true }, content: [
+          { type: 'tableRow', content: [{ type: 'tableCell', content: Array.from({ length: lines }, (_, i) => block(words(`head ${i}`))) }] },
+          ...Array.from({ length: 15 }, (_, i) => ({ type: 'tableRow', content: [{ type: 'tableCell', content: [block(words(`body ${i}`))] }] })),
+        ] },
+      ] });
+      await page.reload({ waitUntil: 'load' });
+      await page.waitForSelector('.tiptap table', { timeout: 15_000 });
+      await settle(page, true);
+      const tall = await page.evaluate(() => {
+        const top = document.querySelector('.tiptap-host .tiptap').getBoundingClientRect().top;
+        const rows = Array.from(document.querySelectorAll('.tiptap .tableWrapper > table > tbody > tr:not([data-page-break-spacer])')).slice(1).map((r) => r.getBoundingClientRect());
+        const inText = (y) => { const at = (y - top) % (1123 + 20); return at > 70 && at < 1123 - 70; };
+        return {
+          pages: document.querySelectorAll('.page-sheet').length, shown: rows.filter((r) => inText(r.top + 1) && inText(r.bottom - 1)).length,
+          copies: document.querySelectorAll('.tiptap [data-page-break-spacer] table').length,
+        };
+      });
+      check(tall.pages === 2 && tall.shown === 15 && tall.copies === copies,
+        `a repeated header row of ${lines} lines leaves the rows below it on the page (${JSON.stringify(tall)})`);
+    }
     // An exact row keeps its height, borders included, whatever its cells hold, and an
     // overflowing cell shows its first line where a top-aligned one does (tableRow.ts).
     const exactCell = (valign, text) => ({ type: 'tableCell', attrs: { verticalAlign: valign, borderTop: '0.5pt solid #000000', borderBottom: '0.5pt solid #000000' },

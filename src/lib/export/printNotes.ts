@@ -134,7 +134,7 @@ function cutAbove(root: El, from: number, limit: number): Spot | null {
 
 // Ends a page: a paragraph or table goes on in a second one, as the page's parser ends a
 // paragraph where a block begins and a table's own borders would frame the notes.
-function putFoot(foot: El, { before, text, hyphen }: Spot, forced: boolean): void {
+function putFoot(foot: El, { before, text, hyphen }: Spot, forced: boolean, repeats: boolean): void {
   if (!text && before.tagName !== 'TR') {
     if (before.matches(BLOCK) && !forced) before.style.marginTop = before.style.paddingTop = '0';
     before.before(foot);
@@ -152,7 +152,7 @@ function putFoot(foot: El, { before, text, hyphen }: Spot, forced: boolean): voi
     if (justified && whole.lastElementChild?.tagName !== 'BR') whole.style.textAlignLast = 'justify';
   } else {
     const body = before.parentElement!.cloneNode(false);
-    for (const part of Array.from(whole.querySelectorAll(':scope > :is(colgroup, thead)'))) rest.append(part.cloneNode(true));
+    for (const part of Array.from(whole.querySelectorAll(repeats ? ':scope > :is(colgroup, thead)' : ':scope > colgroup'))) rest.append(part.cloneNode(true));
     rest.append(body);
     for (let row: Element | null = before, below; row; row = below) {
       below = row.nextElementSibling;
@@ -218,7 +218,7 @@ export async function placeNotes(host: El, css: string, sheets: Sheet[], rtl: bo
     sheetOf.set(el, index);
     area.append(el);
   }
-  const placed: { foot: El; spot: Spot; forced: boolean; carry?: number }[] = [];
+  const placed: { foot: El; spot: Spot; forced: boolean; carry?: number; repeats: boolean }[] = [];
   try {
     await Promise.all(Array.from(paper.querySelectorAll('img'), (img) => img.decode().catch(() => {})));
     section.style.height = '0';
@@ -308,17 +308,23 @@ export async function placeNotes(host: El, css: string, sheets: Sheet[], rtl: bo
         foot.prepend(copy.cloneNode(true));
       }
       if (notes.length) (foot.firstElementChild as El).dataset.notePageFirst = 'true';
-      placed.push({ foot, spot, forced: forced.has(spot.before), carry: spot.before === section ? undefined : carry(spot) });
+      const put = { foot, spot, forced: forced.has(spot.before), carry: spot.before === section ? undefined : carry(spot), repeats: true };
+      placed.push(put);
       left = left.slice(notes.length);
       if (spot.before === section) break;
       begin = at(spot).start;
       repeated = spot.before.tagName === 'TR' ? spot.before.closest('table')!.tHead?.offsetHeight ?? 0 : 0;
       sheet = sheetOf.get(topChild(spot.before))!;
+      // A head that leaves no room for the row below it is not repeated (pageBreaks.ts).
+      if (repeated) {
+        const row = spot.before, own = left.filter(({ copy }) => row.contains(anchors.get(copy.dataset.noteId) ?? null));
+        if (repeated + row.offsetHeight + roomOf(own) > sheets[sheet].height - 6) [repeated, put.repeats] = [0, false];
+      }
       first = forced.has(spot.before) && !!sectionOpenerEl(spot.before);
     }
     // From the end, so the places found in the text still stand.
-    for (const { foot, spot, forced: opens, carry } of placed.reverse()) {
-      putFoot(foot, spot, opens);
+    for (const { foot, spot, forced: opens, carry, repeats } of placed.reverse()) {
+      putFoot(foot, spot, opens, repeats);
       if (carry !== undefined) (foot.nextElementSibling as El).dataset.printSection = String(carry);
     }
     for (const { copy } of items) if (!left.some((n) => n.copy === copy)) copy.remove();

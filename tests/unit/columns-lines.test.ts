@@ -77,6 +77,8 @@ describe('rowsWithin', () => {
     expect(rowsWithin([30, 30, 30, 30, 30, 30, 30], 0, 100, 2)).toBe(6);
     // Starting 50 into the flow, one row fits the first column and three the second.
     expect(rowsWithin([30, 30, 30, 30, 30], 50, 100, 2)).toBe(4);
+    // Repeated header rows that leave no room for a row are not repeated in the next column.
+    expect(rowsWithin([30, 30, 30, 30, 30, 30], 0, 100, 2, 80)).toBe(6);
     // A row taller than a column still takes an empty one.
     expect(rowsWithin([150, 30], 0, 100, 2)).toBe(2);
     // One below other rows runs on from where it starts, as the engine breaks it; one that

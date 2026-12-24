@@ -227,7 +227,7 @@ function rowHeights(rows: HTMLTableRowElement[], scale: number): number[] {
 
 // How many rows fill `count` columns of `columnPx`, the first from flow offset `startPx`:
 // a row is never cut between two columns, so one that does not fit opens the next, `lead`
-// down (the plan's spacer row and repeated header rows, columnFill.ts).
+// down (the plan's spacer row and repeated header rows, columnFill.ts), if that leaves it room.
 export function rowsWithin(heights: number[], startPx: number, columnPx: number, count: number, lead = 0): number {
   let col = Math.floor(startPx / columnPx);
   let at = startPx - col * columnPx;
@@ -245,7 +245,7 @@ export function rowsWithin(heights: number[], startPx: number, columnPx: number,
       n++;
       continue;
     }
-    if (!empty && at + h > columnPx) { col++; at = lead; }
+    if (!empty && at + h > columnPx) { col++; at = lead + h > columnPx ? Math.min(lead, ROW_LEAD_PX) : lead; }
     if (col >= count) break;
     at += h;
     empty = false;
@@ -766,7 +766,7 @@ export const ColumnsFlow = Extension.create({
         function drawPlan(frag: Fragment, blocks: MeasuredBlock[], plan: ColumnPlan, height: number): Drawn | null {
           const spacers: Drawn['spacers'] = [];
           for (let c = 0; c < plan.cuts.length; c++) {
-            const { block, unit } = plan.cuts[c];
+            const { block, unit, bare } = plan.cuts[c];
             let start = frag.pos + 1;
             for (let j = 0; j < block; j++) start += frag.node.child(j).nodeSize;
             const child = frag.node.child(block);
@@ -775,7 +775,7 @@ export const ColumnsFlow = Extension.create({
               // Between two rows, a spacer row reaching just past the end of the box's column.
               let at = start + 1;
               for (let r = 0; r < rows[unit]; r++) at += child.child(r).nodeSize;
-              spacers.push({ pos: at, height: Math.round(height) - plan.heights[c] + ROW_LEAD_PX, columns: TableMap.get(child).width, table: start, header: blocks[block].headerRows });
+              spacers.push({ pos: at, height: Math.round(height) - plan.heights[c] + ROW_LEAD_PX, columns: TableMap.get(child).width, table: start, header: bare ? 0 : blocks[block].headerRows });
               continue;
             }
             let at: number | null = start;
@@ -814,8 +814,15 @@ export const ColumnsFlow = Extension.create({
           const table = (editorView.nodeDOM(tablePos) as HTMLElement | null)?.querySelector(':scope > table');
           return table ? headerRowsOf(table).slice(0, count).map(headerRowMarkup) : [];
         }
+        function headsFit(tablePos: number, count: number, partPos: number): boolean {
+          const [table, part] = [tablePos, partPos].map((p) => (editorView.nodeDOM(p) as HTMLElement | null)?.querySelector(':scope > table'));
+          if (!table || !part) return true;
+          const heights = rowHeights([...headerRowsOf(table).slice(0, count), ...tableRowEls(part).slice(0, 1)], getScale());
+          return heights.reduce((s, h) => s + h, ROW_LEAD_PX) <= readVerticalMargins(editorView.dom).contentHeight;
+        }
         // A table part a page cut off (joinPrev, opening its section) repeats the header rows
-        // of the table's first part, as both word processors repeat them on each new page.
+        // of the table's first part, as both word processors repeat them on each new page, unless
+        // they leave no room there for the part's first row.
         function continuationHeads(frags: Fragment[]): { pos: number; heads: string[] }[] {
           const out: { pos: number; heads: string[] }[] = [];
           let head: { pos: number; node: PMNode } | null = null;
@@ -827,7 +834,7 @@ export const ColumnsFlow = Extension.create({
               if (child.type.name !== 'table') { head = null; return; }
               if (!child.attrs.joinPrev || (offset === 0 && !adjacent)) { head = { pos: at, node: child }; return; }
               const count = head ? headerRowCount(head.node.attrs.repeatHeader, head.node.childCount) : 0;
-              if (head && count) out.push({ pos: at + 1, heads: headerCopies(head.pos, count) });
+              if (head && count && headsFit(head.pos, count, at)) out.push({ pos: at + 1, heads: headerCopies(head.pos, count) });
             });
           }
           return out;

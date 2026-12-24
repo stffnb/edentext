@@ -27,15 +27,17 @@ export type FillBlock = {
 };
 
 /** A column's start: before slice `unit` of block `block`. */
-export type ColumnCut = { block: number; unit: number };
+// `bare`: a table's header does not repeat there, as it would leave no room for the row.
+export type ColumnCut = { block: number; unit: number; bare?: boolean };
 export type ColumnPlan = { cuts: ColumnCut[]; heights: number[] };
 
 // A slice fits up to this much past the column end (sub-pixel rounding of the measure).
 const FIT_EPS_PX = 0.5;
 
 /** Sequential fill into `count` columns of `height`, with the text-flow rules both word
- *  processors apply at a column break; null when the blocks do not fit. */
-export function fillColumns(blocks: FillBlock[], height: number, count: number): ColumnPlan | null {
+ *  processors apply at a column break; null when the blocks do not fit. `full`: the height
+ *  the columns may take, which decides whether a table's header repeats. */
+export function fillColumns(blocks: FillBlock[], height: number, count: number, full = height): ColumnPlan | null {
   const pushed = new Set<number>();
   // A keep-with-next block left ending a column moves on with the block after it: the
   // fill starts over with that block opening a column, at most once per block.
@@ -46,11 +48,14 @@ export function fillColumns(blocks: FillBlock[], height: number, count: number):
     const whole: boolean[] = [];
     const opens: boolean[] = [];
     let used = 0;
+    let lead = 0;
     let retry = false;
     const close = () => { heights[heights.length - 1] = used; return heights.length < count; };
     const open = (block: number, unit: number) => {
-      cuts.push({ block, unit });
-      used = unit > 0 ? blocks[block].rowLead ?? 0 : 0;
+      const { rowLead = 0, units } = blocks[block];
+      const bare = unit > 0 && rowLead > ROW_LEAD_PX && rowLead + units[unit] > full;
+      cuts.push({ block, unit, ...(bare && { bare }) });
+      used = lead = unit === 0 ? 0 : bare ? ROW_LEAD_PX : rowLead;
       heights.push(used);
     };
     for (let b = 0; b < blocks.length && !retry; b++) {
@@ -76,7 +81,7 @@ export function fillColumns(blocks: FillBlock[], height: number, count: number):
           keep = Math.max(keep, u);
         }
         // At a column's top a rule that would leave it empty yields.
-        const top = used <= (u > 0 ? B.rowLead ?? 0 : 0);
+        const top = used <= (u > 0 ? lead : 0);
         if (keep === u && top) keep = k;
         if (keep === u && top) return null; // one slice taller than the column
         if (keep === u && u === 0 && b > 0 && blocks[b - 1].keepNext && whole[b - 1] && !opens[b - 1] && !pushed.has(b - 1)) {
@@ -109,10 +114,10 @@ export function balanceColumns(blocks: FillBlock[], count: number, maxHeight: nu
   let lo = Math.max(0, total / count - 1);
   for (let i = 0; i < 24 && hi - lo > 0.25; i++) {
     const mid = (lo + hi) / 2;
-    if (fillColumns(blocks, mid, count)) hi = mid;
+    if (fillColumns(blocks, mid, count, maxHeight)) hi = mid;
     else lo = mid;
   }
-  return fillColumns(blocks, hi, count);
+  return fillColumns(blocks, hi, count, maxHeight);
 }
 
 const TEXT_BLOCK = /^(P|H[1-9]|H10|UL|OL)$/;

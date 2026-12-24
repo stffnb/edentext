@@ -1220,7 +1220,7 @@ function headerCopy(h: { html: string; left: number; width: number }): HTMLEleme
 // selection's tint, a selected node, a resize handle) stays with the row itself.
 function headerRowCopy(row: HTMLElement): string {
   const copy = row.cloneNode(true) as HTMLElement;
-  for (const el of Array.from(copy.querySelectorAll('.column-resize-handle'))) el.remove();
+  for (const el of Array.from(copy.querySelectorAll('.column-resize-handle, [data-page-break-spacer]'))) el.remove();
   // A numbered heading counts once, in the row itself.
   for (const el of Array.from(copy.querySelectorAll<HTMLElement>('h1, h2, h3, h4, h5, h6, h7, h8, h9, h10'))) el.style.cssText += ';counter-increment:none;counter-set:none';
   for (const el of [copy, ...Array.from(copy.querySelectorAll<HTMLElement>('.selectedCell, .ProseMirror-selectednode'))]) {
@@ -1250,7 +1250,8 @@ type Leaf = {
   // Set when the leaf is a <tr> of a paginated table; each row is atomic so the
   // table breaks between rows across pages. `isFirstRow` pushes the whole table (block
   // spacer before the wrapper); later rows push via a spacer <tr> inside the table.
-  tableRow?: { columns: number; wrapperEl: HTMLElement; isFirstRow: boolean };
+  // `inHead`: one of the rows the table repeats, never drawn below their own copy.
+  tableRow?: { columns: number; wrapperEl: HTMLElement; isFirstRow: boolean; inHead?: boolean };
   // True for paragraph leaves from inside a too-tall cell whose content flows across
   // pages. Their breaks get a full-width close/open mask so the single continuous
   // table box looks closed at each page break (it can't break structurally).
@@ -1825,12 +1826,13 @@ export const PageBreaks = Extension.create({
           const head = Array.from(rows).filter((r) => r.tagName === 'TR' && !r.dataset?.pageBreakSpacer).slice(0, count);
           if (!head.length) return null;
           const colgroup = tableEl.querySelector('colgroup');
-          return {
-            html: `<table${tableEl.dir ? ` dir="${tableEl.dir}"` : ''} style="width:100%;table-layout:fixed;border-collapse:collapse">`
-              + (colgroup?.outerHTML ?? '')
-              + `<tbody>${head.map(headerRowCopy).join('')}</tbody></table>`,
-            height: head.reduce((sum, r) => sum + r.offsetHeight, 0),
-          };
+          const height = head.reduce((sum, r) => sum + r.offsetHeight, 0);
+          const html = `<table${tableEl.dir ? ` dir="${tableEl.dir}"` : ''} style="width:100%;table-layout:fixed;border-collapse:collapse">`
+            + (colgroup?.outerHTML ?? '')
+            + `<tbody>${head.map(headerRowCopy).join('')}</tbody></table>`;
+          // A cell spanning on into the body shows no more than the rows it repeats in hold.
+          const reaches = head.some((r, i) => Array.from(r.children).some((c) => i + (Number((c as HTMLElement).dataset.rowspan) || (c as HTMLTableCellElement).rowSpan || 1) > head.length));
+          return { html: reaches ? `<div style="height:${height}px;overflow:hidden">${html}</div>` : html, height };
         }
 
         // The element a leaf's spacer lands in (see leafSpacer): the leaf itself for a line
@@ -1861,7 +1863,7 @@ export const PageBreaks = Extension.create({
               row: {
                 columns,
                 ...splitLines(leaf.el),
-                header: repeatedHeader(leaf.tableRow.wrapperEl),
+                header: leaf.tableRow.inHead ? null : repeatedHeader(leaf.tableRow.wrapperEl),
                 reach: 'left' in reach ? reach : undefined,
               },
             };
@@ -2333,7 +2335,7 @@ export const PageBreaks = Extension.create({
               // A row may break across pages as its lines fall (LibreOffice and Word, unless
               // the row says no). One with a height of its own, in a span group, the repeated
               // header itself or in a cell's own table moves whole.
-              const repeats = headerRows ? wrapperEl : undefined;
+              const repeats = headerRows && realRow >= headerRows ? wrapperEl : undefined;
               const mayBreak = !inTableCell && !leader && tr.dataset.cantSplit !== 'true'
                 && !tr.style.height && realRow >= headerRows;
               const rowTop = naturalTopOf(tr);
@@ -2352,7 +2354,7 @@ export const PageBreaks = Extension.create({
                   naturalTop: seenRealRow ? rowTop : tableTop,
                   naturalHeight: (seenRealRow ? rowHeight : rowTop + rowHeight - tableTop) - inCells,
                   spaceAbove: seenRealRow ? 0 : spaceAbove,
-                  tableRow: { columns, wrapperEl, isFirstRow: !seenRealRow },
+                  tableRow: { columns, wrapperEl, isFirstRow: !seenRealRow, inHead: realRow < headerRows },
                   forceBreakBefore: freshPage && !seenRealRow,
                   refs: refsWithin(tr, spanCells),
                 };
@@ -2376,7 +2378,7 @@ export const PageBreaks = Extension.create({
                   kind: 'atomic',
                   naturalTop: rowTop,
                   naturalHeight: 0,
-                  tableRow: { columns, wrapperEl, isFirstRow: !seenRealRow },
+                  tableRow: { columns, wrapperEl, isFirstRow: !seenRealRow, inHead: realRow < headerRows },
                   forceBreakBefore: true,
                 });
               }
@@ -2852,6 +2854,44 @@ export const PageBreaks = Extension.create({
               return headers.get(w) ?? null;
             };
             const headersDrawn = new Map<HTMLElement, Set<number>>();
+            const roomOf = (pg: number) => grid.contentBottomOf(pg) - pageContentStart(pg, grid.reachOf(pg)[0], grid);
+            // Whether a table's header repeats on a page: not where it leaves no room for what
+            // opens the page below it, `need` px high. One answer per page, for all its cells.
+            const headerPages = new Map<HTMLElement, Map<number, boolean>>();
+            const headerOn = (w: HTMLElement, pg: number, need: () => number): number => {
+              const height = headerOf(w)?.height ?? 0;
+              if (!height) return 0;
+              const pages = headerPages.get(w) ?? new Map<number, boolean>();
+              headerPages.set(w, pages);
+              if (!pages.has(pg)) pages.set(pg, height + need() <= roomOf(pg) + LINE_FIT_SLACK_PX);
+              return pages.get(pg) ? height : 0;
+            };
+            const notesOf = (leaf: Leaf, down = Infinity): number => {
+              const sum = (leaf.refs ?? []).reduce((n, a) => n + (a.dy < down ? noteHeights.get(a.id) ?? 0 : 0), 0);
+              return sum && sum + sepSpace;
+            };
+            // What a leaf needs at least: one line of a block that splits, else all of it.
+            const leastOf = (c: Leaf) => (c.kind === 'atomic' ? c.naturalHeight
+              : firstLinesHeight(c.el, scale, 1, c.naturalHeight).h + (parseFloat(getComputedStyle(c.el).paddingTop) || 0));
+            const leastNoted = (c: Leaf) => { const h = leastOf(c); return h + notesOf(c, h); };
+            // The most any block of leaf `i`'s broken row (or spanning cell) needs below a header.
+            const cellNeed = (i: number, header: number, room: number): number => {
+              let [from, to] = [i, i];
+              const row = leaves[i].ofRow ?? (leaves[i].tableRow && leaves[i].el);
+              if (row) {
+                while (leaves[from - 1]?.ofRow === row) from--;
+                while (leaves[to + 1]?.ofRow === row) to++;
+              } else {
+                while (from > 0 && !leaves[from].spanStart) from--;
+                while (to < leaves.length - 1 && !leaves[to].spanEnd) to++;
+              }
+              let need = 0;
+              for (const c of leaves.slice(from, to + 1)) {
+                const whole = c.naturalHeight + notesOf(c);
+                if (whole > need) need = Math.max(need, header + whole <= room ? whole : leastNoted(c));
+              }
+              return need;
+            };
             // Where the flow (not a break the document asks for) opens a page.
             const pageStarts: number[] = [];
             const allStarts: { pos: number; page: number }[] = [];
@@ -3048,13 +3088,21 @@ export const PageBreaks = Extension.create({
                 const room = contentEnd - effectiveTop;
                 const flow = leaf.cells();
                 const within = (c: Leaf) => c.naturalTop - leaf.naturalTop;
-                const fits = flow.every((c) => !c.cellStart || within(c) + (c.kind === 'atomic'
-                  ? c.naturalHeight
-                  : firstLinesHeight(c.el, scale, 1, c.naturalHeight).h + (parseFloat(getComputedStyle(c.el).paddingTop) || 0)) <= room);
-                if (fits && flow.some((c) => within(c) + c.naturalHeight - (c.hang ?? 0) > room)) {
+                const least = Math.max(0, ...flow.map((c) => (c.cellStart ? within(c) + leastOf(c) : 0)));
+                if (least <= room && flow.some((c) => within(c) + c.naturalHeight - (c.hang ?? 0) > room)) {
                   leaves.splice(i, 1, ...flow);
                   i--;
                   continue;
+                }
+                // It goes to the next page, and breaks there if the header leaves room for a part of it.
+                const wrapper = leaf.tableRow?.wrapperEl;
+                if (wrapper && !leaf.tableRow?.isFirstRow && headerOf(wrapper) && effectiveTop > contentStart + 0.5) {
+                  const header = headerOn(wrapper, page + 1, () => Math.max(...flow.map((c) => (c.cellStart ? within(c) + leastNoted(c) : 0))));
+                  if (header && header + leaf.naturalHeight + notesOf(leaf) > roomOf(page + 1) + LINE_FIT_SLACK_PX) {
+                    leaves.splice(i, 1, { el: leaf.el, kind: 'atomic', naturalTop: leaf.naturalTop, naturalHeight: 0, tableRow: leaf.tableRow, forceBreakBefore: true }, ...flow);
+                    i--;
+                    continue;
+                  }
                 }
               }
 
@@ -3076,7 +3124,8 @@ export const PageBreaks = Extension.create({
               let noPushReason: string | null = null;
               // A break in a row under a repeated header starts the rest below the header's copy.
               const repeated = leaf.repeatWrapper ? headerOf(leaf.repeatWrapper) : null;
-              const headerExtra = repeated?.height ?? 0;
+              const headerExtra = (pg: number) => (repeated && leaf.repeatWrapper
+                ? headerOn(leaf.repeatWrapper, pg, () => cellNeed(i, repeated.height, roomOf(pg))) : 0);
               // A section whose top page margin is smaller than the document's starts above
               // where .tiptap's own padding puts it. Only where nothing was pushed down onto
               // this page ahead of it — a spacer can add space, so only a lift is missing.
@@ -3212,7 +3261,7 @@ export const PageBreaks = Extension.create({
                 const target = pageContentStart(page + 1, topAt(page + 1), grid);
                 const { docPos, row } = leafSpacer(leaf);
                 breaks.push({
-                  height: target + headerExtra + rowOpenLift(leaf) - effectiveTop,
+                  height: target + headerExtra(page + 1) + rowOpenLift(leaf) - effectiveTop,
                   docPos,
                   row,
                   bandOpenY: target,
@@ -3249,7 +3298,7 @@ export const PageBreaks = Extension.create({
                     const target = pageContentStart(page + 1, topAt(page + 1), grid);
                     const { docPos, row } = leafSpacer(leaf);
                     breaks.push({
-                      height: target + headerExtra + rowOpenLift(leaf) - effectiveTop,
+                      height: target + headerExtra(page + 1) + rowOpenLift(leaf) - effectiveTop,
                       docPos,
                       row,
                       bandOpenY: target,
@@ -3281,16 +3330,16 @@ export const PageBreaks = Extension.create({
                       const { docPos, row } = leafSpacer(leaf);
                       if (docPos === null) break;
                       const target = pageContentStart(targetPage, topAt(targetPage), grid);
-                      breaks.push({ height: target + headerExtra - effectiveTop, docPos, row, bandOpenY: target, reason: 'leaf-jump-to-next-page', naturalY: 0 });
-                      extraShift += target + headerExtra - effectiveTop;
-                      boundaryNatural = CONTENT_HEIGHT - headerExtra;
+                      breaks.push({ height: target + headerExtra(targetPage) - effectiveTop, docPos, row, bandOpenY: target, reason: 'leaf-jump-to-next-page', naturalY: 0 });
+                      extraShift += target + headerExtra(targetPage) - effectiveTop;
+                      boundaryNatural = CONTENT_HEIGHT - headerExtra(targetPage);
                       targetPage++;
                       continue;
                     }
                     if (split === null) break;
                     if (!breaks.length) keepShared();
                     const target = pageContentStart(targetPage, topAt(targetPage), grid);
-                    const h = target + headerExtra - (effectiveTop + extraShift + split.naturalLineTop);
+                    const h = target + headerExtra(targetPage) - (effectiveTop + extraShift + split.naturalLineTop);
                     if (h <= 0) break;
                     breaks.push({
                       height: h,
@@ -3303,7 +3352,7 @@ export const PageBreaks = Extension.create({
                     });
                     extraShift += h;
                     const cut = span?.cuts.get(targetPage);
-                    boundaryNatural = split.naturalLineTop + Math.min(CONTENT_HEIGHT, cut === undefined ? Infinity : cut - target) - headerExtra;
+                    boundaryNatural = split.naturalLineTop + Math.min(CONTENT_HEIGHT, cut === undefined ? Infinity : cut - target) - headerExtra(targetPage);
                     targetPage++;
                   }
                   if (breaks.length === 0) {
@@ -3312,7 +3361,7 @@ export const PageBreaks = Extension.create({
                     } else if (leaf.naturalHeight <= CONTENT_HEIGHT) {
                       const target = pageContentStart(page + 1, topAt(page + 1), grid);
                       breaks.push({
-                        height: target + headerExtra - effectiveTop,
+                        height: target + headerExtra(page + 1) - effectiveTop,
                         docPos: preLeafDocPos(leaf.el),
                         row: null,
                         bandOpenY: target,
@@ -3360,7 +3409,7 @@ export const PageBreaks = Extension.create({
                   const target = pageContentStart(page + 1, topAt(page + 1), grid);
                   const { docPos, row } = leafSpacer(leaf);
                   breaks.push({
-                    height: target + headerExtra - effectiveTop,
+                    height: target + headerExtra(page + 1) - effectiveTop,
                     docPos,
                     row,
                     bandOpenY: target,
@@ -3435,6 +3484,10 @@ export const PageBreaks = Extension.create({
               const applied: { at: number; height: number; docPos: number; split: boolean }[] = [];
               for (const br of breaks) {
                 if (br.docPos === null) continue;
+                if (br.row?.header && leaf.tableRow && br.bandOpenY !== null
+                  && !headerOn(leaf.tableRow.wrapperEl, grid.pageAt(br.bandOpenY), () => (leaf.naturalHeight ? leaf.naturalHeight + notesOf(leaf) : cellNeed(i + 1, 0, 0)))) {
+                  br.row.header = null;
+                }
                 if (NEXT_PAGE.has(br.reason)) pageStarts.push(br.docPos);
                 if ((NEXT_PAGE.has(br.reason) || br.reason === 'forced-page-break') && br.bandOpenY !== null) {
                   allStarts.push({ pos: br.docPos, page: grid.pageAt(br.bandOpenY) });
@@ -3478,7 +3531,7 @@ export const PageBreaks = Extension.create({
                 }
                 // The first spacer at a page boundary draws the header copy across the table.
                 let header: { html: string; left: number; width: number } | undefined;
-                if (repeated && leaf.repeatWrapper && br.bandOpenY !== null && NEXT_PAGE.has(br.reason)) {
+                if (repeated && leaf.repeatWrapper && br.bandOpenY !== null && NEXT_PAGE.has(br.reason) && headerExtra(grid.pageAt(br.bandOpenY))) {
                   const drawn = headersDrawn.get(leaf.repeatWrapper) ?? new Set<number>();
                   headersDrawn.set(leaf.repeatWrapper, drawn);
                   const key = Math.round(br.bandOpenY);

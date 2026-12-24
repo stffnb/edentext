@@ -41,6 +41,8 @@ column break the table crosses, not only at a page's; taken from its documented 
 not probed here). The plan reserves their height as part of the cut's `rowLead`, and
 `drawPlan`'s spacer row gets a copy of each header row after it (`data-col-header`, a widget
 out of the rows `tableRowEls` reads, no caret, no pointer), rebuilt when the header changes.
+Where the copy leaves no room for the next row the cut is `bare` and nothing is repeated
+(LibreOffice repeats it on, page after page).
 A part the flow cut off at a page (`joinPrev`, opening its section) repeats the first part's
 header rows the same way (`continuationHeads`, copies before its first row; its own
 `repeatHeader` is not drawn, `headerRowsOf` reads the copies). They go in a pass of their own
