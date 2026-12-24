@@ -8,6 +8,7 @@ import type { EditorView } from '@tiptap/pm/view';
 import { TableMap, cellAround, pointsAtCell } from '@tiptap/pm/tables';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { columnWeightsFromRow, columnPercents } from './tableView';
+import { onWholeTable } from './tableParts';
 import { PX_PER_CM } from '../../storage/pageMargins';
 import { inlineEdit } from '../changedRanges';
 
@@ -182,11 +183,12 @@ function commitColumnWidths(
   tableMargins?: { marginLeft: number; marginRight: number; align: null },
 ): void {
   const $cell = view.state.doc.resolve(activeHandle);
-  const table = $cell.node(-1);
-  const start = $cell.start(-1);
   const tr = view.state.tr;
-  setColumnWeights(tr, table, start, finalPercents);
-  if (tableMargins) tr.setNodeMarkup(start - 1, undefined, { ...table.attrs, ...tableMargins });
+  onWholeTable(tr, $cell.before(-1), ({ tr: whole, pos }) => {
+    const table = whole.doc.nodeAt(pos)!;
+    setColumnWeights(whole, table, pos + 1, finalPercents);
+    if (tableMargins) whole.setNodeMarkup(pos, undefined, { ...table.attrs, ...tableMargins });
+  });
   if (tr.docChanged) view.dispatch(tr);
 }
 

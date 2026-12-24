@@ -4,6 +4,7 @@ import { Plugin, PluginKey, type Transaction } from '@tiptap/pm/state';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import type { EditorView } from '@tiptap/pm/view';
 import { placeOver } from './overlay';
+import { onWholeTable } from './tableParts';
 import { selectedTable, tableOf } from './tableMove';
 import { PX_PER_CM } from '../../storage/pageMargins';
 import { t } from '../../i18n/i18n.svelte';
@@ -122,7 +123,8 @@ export function tableScalePlugin(): Plugin {
         outline.remove();
         if (handle.hasPointerCapture(e.pointerId)) handle.releasePointerCapture(e.pointerId);
         if (e.type === 'pointerup' && (Math.abs(fx - 1) > 0.001 || Math.abs(fy - 1) > 0.001)) {
-          const tr = scaleTable(view.state.tr, pos, widthCm, fx, fy, rtl);
+          const { tr } = view.state;
+          onWholeTable(tr, pos, (whole) => { scaleTable(whole.tr, whole.pos, widthCm, fx, fy, rtl); });
           if (tr.docChanged) view.dispatch(tr);
         }
         place();

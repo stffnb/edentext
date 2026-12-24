@@ -7,6 +7,7 @@ import { Plugin, PluginKey, type EditorState, type Transaction } from '@tiptap/p
 import type { EditorView } from '@tiptap/pm/view';
 import { TableMap } from '@tiptap/pm/tables';
 import { isInTable, selectedRect, onCellsAll } from './tableSelection';
+import { onWholeTable, tableElements } from './tableParts';
 import { PX_PER_CM } from '../../storage/pageMargins';
 import { columnPercents, columnWeightsFromRow } from './tableView';
 import { setColumnWeights } from './tableColumnResize';
@@ -44,22 +45,24 @@ type Fit = { percents: number[]; marginLeft: number; marginRight: number };
  *  never past the column. Read off the live view, then put back as it was. */
 export function measureAutofit(view: EditorView, pos: number, mode: TableAutofitMode): Fit | null {
   const table = view.state.doc.nodeAt(pos);
-  const wrapper = view.nodeDOM(pos);
-  const dom = wrapper instanceof HTMLElement ? wrapper.querySelector<HTMLElement>(':scope > table') : null;
-  if (!table || table.type.name !== 'table' || !(wrapper instanceof HTMLElement) || !dom) return null;
+  const parts = table?.type.name === 'table' ? tableElements(view, table, pos) : [];
+  if (!table || !parts.length) return null;
+  const [dom] = parts;
   const map = TableMap.get(table);
   const ml = Number(table.attrs.marginLeft) || 0, mr = Number(table.attrs.marginRight) || 0;
   const columnPx = (parseFloat(getComputedStyle(dom).width) || 0) + (ml + mr) * PX_PER_CM;
   if (!(columnPx > 0)) return null;
-  const cols = Array.from(dom.querySelectorAll<HTMLElement>(':scope > colgroup > col'));
-  const kept = [wrapper.style.marginLeft, wrapper.style.marginRight, dom.style.width, dom.style.tableLayout, ...cols.map((c) => c.style.width)];
+  const styled = parts.flatMap((el) => [el.parentElement!, el, ...el.querySelectorAll<HTMLElement>(':scope > colgroup > col')]);
+  const kept = styled.map((el) => el.getAttribute('style'));
   const indent = mode === 'window' ? 0 : Math.max(0, ml);
-  wrapper.style.marginLeft = `calc(var(--sec-inset-left, 0px) + ${indent}cm)`;
-  wrapper.style.marginRight = 'var(--sec-inset-right, 0px)';
-  dom.style.width = mode === 'window' ? '100%' : 'auto';
-  dom.style.tableLayout = 'auto';
-  dom.classList.add('autofit-measure');
-  cols.forEach((c) => { c.style.width = ''; });
+  for (const el of parts) {
+    el.parentElement!.style.marginLeft = `calc(var(--sec-inset-left, 0px) + ${indent}cm)`;
+    el.parentElement!.style.marginRight = 'var(--sec-inset-right, 0px)';
+    el.style.width = mode === 'window' ? '100%' : 'auto';
+    el.style.tableLayout = 'auto';
+    el.classList.add('autofit-measure');
+    el.querySelectorAll<HTMLElement>(':scope > colgroup > col').forEach((c) => { c.style.width = ''; });
+  }
   const scale = dom.getBoundingClientRect().width / (dom.offsetWidth || 1) || 1;
   const widths = new Array<number>(map.width).fill(0);
   for (const at of new Set(map.map)) {
@@ -70,10 +73,9 @@ export function measureAutofit(view: EditorView, pos: number, mode: TableAutofit
       widths[c] = Math.max(widths[c], el.getBoundingClientRect().width / scale + (cell.attrs.noWrap ? 3 : 0));
     }
   }
-  const tablePx = parseFloat(getComputedStyle(dom).width) || 0;
-  [wrapper.style.marginLeft, wrapper.style.marginRight, dom.style.width, dom.style.tableLayout] = kept;
-  dom.classList.remove('autofit-measure');
-  cols.forEach((c, i) => { c.style.width = kept[i + 4]; });
+  const tablePx = Math.max(...parts.map((el) => parseFloat(getComputedStyle(el).width) || 0));
+  for (const el of parts) el.classList.remove('autofit-measure');
+  styled.forEach((el, i) => { const style = kept[i]; style == null ? el.removeAttribute('style') : el.setAttribute('style', style); });
   if (!(tablePx > 0)) return null;
   // A column only spanned cells reach keeps its share of what the measured ones leave.
   const fallback = columnPercents(columnWeightsFromRow(table.firstChild));
@@ -200,8 +202,10 @@ export const TableAutofit = Extension.create({
             // Innermost first: a nested table's width is part of its cell's content.
             for (const pos of [...dirty].sort((a, b) => b - a)) {
               const mode = autofitOf(tr.doc.nodeAt(pos));
-              const fit = mode ? measureAutofit(view, pos, mode) : null;
-              if (fit) applyFit(tr, pos, fit);
+              if (mode) onWholeTable(tr, pos, (whole) => {
+                const fit = measureAutofit(whole.on(view), whole.pos, mode);
+                if (fit) applyFit(whole.tr, whole.pos, fit);
+              });
             }
             view.dispatch(tr);
           }, 400);

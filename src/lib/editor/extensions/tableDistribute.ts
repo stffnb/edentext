@@ -6,6 +6,7 @@ import type { EditorState, Transaction } from '@tiptap/pm/state';
 import type { EditorView } from '@tiptap/pm/view';
 import { CellSelection } from '@tiptap/pm/tables';
 import { isInTable, selectedRect, onCellsAll } from './tableSelection';
+import { tableElements } from './tableParts';
 import { PX_PER_CM } from '../../storage/pageMargins';
 import { columnPercents, columnWeightsFromRow } from './tableView';
 import { setColumnWeights } from './tableColumnResize';
@@ -69,14 +70,16 @@ export function placeSelected(tr: Transaction, state: EditorState, attrs: Record
 // `unwrapped` lays it out at max-content instead, each column as wide as its longest line.
 export function contentColumnWidths(view: EditorView, state: EditorState, unwrapped = false): number[] | null {
   const { table, tableStart, map } = selectedRect(state);
-  const wrapper = view.nodeDOM(tableStart - 1);
-  const dom = wrapper instanceof HTMLElement ? wrapper.querySelector<HTMLElement>(':scope > table') : null;
-  if (!dom) return null;
-  const cols = Array.from(dom.querySelectorAll<HTMLElement>(':scope > colgroup > col'));
-  const kept = [dom.style.width, dom.style.tableLayout, ...cols.map((c) => c.style.width)];
-  dom.style.width = unwrapped ? 'max-content' : '0';
-  dom.style.tableLayout = 'auto';
-  cols.forEach((c) => { c.style.width = ''; });
+  const parts = tableElements(view, table, tableStart - 1);
+  if (!parts.length) return null;
+  const [dom] = parts;
+  const styled = parts.flatMap((el) => [el, ...el.querySelectorAll<HTMLElement>(':scope > colgroup > col')]);
+  const kept = styled.map((el) => el.getAttribute('style'));
+  for (const el of styled) el.style.width = '';
+  for (const el of parts) {
+    el.style.width = unwrapped ? 'max-content' : '0';
+    el.style.tableLayout = 'auto';
+  }
   const widths = new Array<number>(map.width).fill(0);
   for (const pos of new Set(map.map)) {
     const cell = table.nodeAt(pos), el = view.nodeDOM(tableStart + pos);
@@ -85,8 +88,7 @@ export function contentColumnWidths(view: EditorView, state: EditorState, unwrap
       widths[c] = Math.max(widths[c], el.getBoundingClientRect().width / (dom.getBoundingClientRect().width / dom.offsetWidth || 1));
     }
   }
-  [dom.style.width, dom.style.tableLayout] = kept;
-  cols.forEach((c, i) => { c.style.width = kept[i + 2]; });
+  styled.forEach((el, i) => { const style = kept[i]; style == null ? el.removeAttribute('style') : el.setAttribute('style', style); });
   // A column only spanned cells reach keeps its share relative to the measured columns;
   // a pixel each keeps rounding off a wrap.
   const fallback = columnPercents(columnWeightsFromRow(table.firstChild));
