@@ -124,6 +124,58 @@ describe('notes put into a shared doc by both, then undone', () => {
       for (const c of cs) expect(c.ed.getJSON()).toEqual(start);
     });
   }
+
+  const dropNote = (id: string) => (ed: Editor) => {
+    ed.state.doc.descendants((n, pos) => { if (n.type.name === 'noteRef' && n.attrs.id === id) ed.commands.deleteRange({ from: pos, to: pos + 1 }); });
+  };
+  const addNote = (text: string) => (ed: Editor) => { ed.chain().setTextSelection(2).insertNote('footnote').run(); ed.commands.insertContent(text); };
+  const notesOf = (ed: Editor) => {
+    const out: string[] = [];
+    ed.state.doc.descendants((n) => { if (n.type.name === 'note') out.push(n.textContent); });
+    return out;
+  };
+
+  it('text typed in a note stays while another client deletes the one before it', async () => {
+    const cs = clients(2, noted('B'));
+    dropNote('x0')(cs[0].ed);
+    cs[1].ed.view.dispatch(cs[1].ed.state.tr.insertText('typed ', posOf(cs[1].ed, 'B note1')));
+    await relay(cs, () => 0.5);
+    for (const c of cs) expect(notesOf(c.ed)).toEqual(['typed B note1']);
+  });
+
+  // The two deletions leave the shared note section empty; the third client's note is on its way.
+  it('a note added while two others delete all the rest arrives with its text', async () => {
+    const cs = clients(3, noted('B'));
+    const [a, b, c] = cs;
+    addNote('Cleo')(c.ed);
+    const late = c.out.splice(0);
+    dropNote('x0')(a.ed);
+    dropNote('x1')(b.ed);
+    await relay(cs, () => 0.5);
+    expect([notesOf(a.ed), notesOf(b.ed)]).toEqual([[], []]);
+    expect(a.ed.state.doc.lastChild!.type.name).toBe('paragraph');
+    a.ed.view.dispatch(a.ed.state.tr.insertText('!', posOf(a.ed, 'B0')));
+    await relay(cs, () => 0.5);
+    // One who joins now is not stopped by the empty section, and gets the note as well.
+    const joiner = new Y.Doc(), ed = new Editor({ extensions });
+    Y.applyUpdate(joiner, Y.encodeStateAsUpdate(a.ydoc), 'relay');
+    cs.push({ ed, undo: attachYjsUndo(ed, joiner), ydoc: joiner, out: [] });
+    live.push(cs[3]);
+    cs[3].undo.setRepairer(() => false);
+    expect(ed.getJSON()).toEqual(a.ed.getJSON());
+    for (const x of [a, b, cs[3]]) for (const u of late) applyRemote(x.ydoc, u, 'relay');
+    await relay(cs, () => 0.5);
+    for (const x of cs) expect(notesOf(x.ed)).toEqual(['Cleo']);
+    dropNote(String(c.ed.state.doc.lastChild!.firstChild!.attrs.id))(c.ed);
+    await relay(cs, () => 0.5);
+    addNote('Anna')(b.ed);
+    await relay(cs, () => 0.5);
+    for (const x of cs) {
+      expect(notesOf(x.ed)).toEqual(['Anna']);
+      expect(x.ed.getJSON()).toEqual(a.ed.getJSON());
+      x.ed.state.doc.check();
+    }
+  });
 });
 
 describe('repairs after concurrent edits in a shared doc', () => {

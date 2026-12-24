@@ -102,7 +102,7 @@ plugins only. The document admits note sections anywhere (`extensions.ts`), so t
 notes added at once make two sections Yjs can hold and the projection keeps.
 **Emptied containers** (lists, tables, a text box) stay in the projection where the schema fills
 them (`fillOf`); the repair plugin, ordered first, appends the fill (`fillShort`): never a deletion,
-so a third client's item stays, unless all entries were selected and the container went whole.
+so a third client's item stays, unless all entries were selected and the container went whole. A note section emptied so stays in the shared document, undrawn (`shared` in `yjsRepair.ts`).
 
 `collab-repair.test.ts` relays three clients' conflicting edits (a column and a row, two
 first footnotes, typing) in random orders: one doc everywhere, the repairs in it once, and
