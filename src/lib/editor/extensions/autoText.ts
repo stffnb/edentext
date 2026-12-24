@@ -3,6 +3,7 @@
 import { Extension, type Editor } from '@tiptap/core';
 import { wordBefore } from '../../utils/wordCompletion';
 import { typedText } from './trackChanges';
+import { closeGroup } from '../undo';
 import { entryForShortcut, type AutoTextEntry } from '../../storage/autoText';
 import { autoTextEntries } from '../../storage/autoText.svelte';
 import { insertableAutoText } from '../autoTextContent';
@@ -41,7 +42,7 @@ export const AutoText = Extension.create({
       expandAutoText: () => ({ editor, chain }) => {
         const hit = shortcutAt(editor);
         if (!hit) return false;
-        return chain().focus().deleteRange({ from: hit.from, to: hit.to }).insertAutoText(hit.entry).run();
+        return chain().focus().command(({ tr }) => { closeGroup(tr); return true; }).deleteRange({ from: hit.from, to: hit.to }).insertAutoText(hit.entry).run();
       },
     };
   },

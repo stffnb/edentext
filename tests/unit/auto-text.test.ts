@@ -257,6 +257,15 @@ describe('what an entry holds', () => {
   }
   afterEach(() => { for (const e of open.splice(0)) e.destroy(); vi.unstubAllGlobals(); });
 
+  it('takes a shortcut\'s entry back on its own, not with what was typed before', () => {
+    const e = make([{ type: 'paragraph' }]);
+    e.commands.insertContent('Bye. mfg');
+    expect(e.commands.expandAutoText()).toBe(true);
+    expect(e.state.doc.textContent).toBe('Bye. Yours, Ada');
+    e.commands.undo();
+    expect(e.state.doc.textContent).toBe('Bye. mfg');
+  });
+
   const all = (e: Editor, type: string) => {
     const out: Json[] = [];
     e.state.doc.descendants((n) => { if (n.type.name === type) out.push(n); for (const m of n.marks) if (m.type.name === type) out.push(m); });
