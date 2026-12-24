@@ -19,13 +19,12 @@ import { RESCUED, attachRescue } from './yjsRescue';
 import { withMarks } from './yjsMarks';
 import './yjsRedo';
 import { applyRemote, encodeState } from './yjsKnown';
-import { Moves, SETTLED, addDeleted, alignLinks, joinStep, linkMoves, madeEmptied } from './yjsMoves';
+import { Moves, SETTLED, addDeleted, alignLinks, joinStep, linkMoves, linkRestored, madeEmptied } from './yjsMoves';
+import { Copies, carryAlong, notePop, originOf, placeRestored, planPop, type Copy, type Pop } from './yjsRestore';
 import { isSplitPane } from './extensions/pageBreaks';
 
 // Origin of the side stores' writes into the shared doc (a `StateStep` mirrored).
 const STATE_ORIGIN = Symbol('stateHistory');
-// Origin of the cuts that line an undo's links up with their copies (yjsMoves.ts).
-const ALIGN_ORIGIN = Symbol('alignLinks');
 
 // Whether a block holds another client's live text or inline object. y-tiptap's own filter
 // keeps every paragraph with content, so undoing an Enter left the new paragraph behind.
@@ -99,13 +98,6 @@ class Authors {
     }
     return !own && covered < it.length;
   };
-  // Yjs merges adjacent copies into one item, and an undo deletes a copy it follows to its
-  // end; split at the end of the copy the item starts in, so only that copy goes.
-  trim(it: Y.Item): void {
-    const r = this.ranges.get(it.id.client)?.[this.from(it.id.client, it.id.clock)];
-    const tr = this.ydoc._transaction;
-    if (r && tr && r.clock <= it.id.clock && it.id.clock + it.length > r.end) Y.getItemCleanStart(tr, Y.createID(it.id.client, r.end));
-  }
   // After an undo or redo: every item it restored, as its copy's range and whose text it is.
   restored(deletions: { clients: Map<number, { clock: number; len: number }[]> }): void {
     deletions.clients.forEach((dels, client) => {
@@ -115,7 +107,7 @@ class Authors {
         for (let i = Y.findIndexSS(structs, d.clock); i < structs.length && structs[i].id.clock < d.clock + d.len; i++) {
           const it = structs[i];
           if (!(it instanceof Y.Item) || !it.redone) continue;
-          this.add(it.redone, it.length, this.foreign(it));
+          this.copied(it, it.redone, it.length, true);
         }
       }
     });
@@ -123,10 +115,18 @@ class Authors {
   // Counts an own item as another client's text from now on.
   adopt(it: Y.Item): void { this.add(it.id, it.length, true); }
   // A rewrite's copy of an item is as much another's as the item was, or this client's.
-  copied = (from: Y.Item, to: Y.ID, length: number): void => {
-    const foreign = this.foreign(from);
-    if ((to.client === this.ydoc.clientID) === !foreign) return;
-    this.add(to, length, foreign);
+  // Part by part, as Yjs merges both authors' copies into one item.
+  copied = (from: Y.Item, to: Y.ID, length: number, always = false): void => {
+    const { client, clock } = from.id;
+    const rs = this.ranges.get(client) ?? [];
+    for (let k = 0, i = this.from(client, clock); k < length;) {
+      const r = rs[i], inside = !!r && r.clock <= clock + k;
+      const foreign = inside ? r.foreign : client !== this.ydoc.clientID;
+      const end = Math.min(length, r ? (inside ? r.end : r.clock) - clock : length);
+      if (inside) i++;
+      if (always || (to.client === this.ydoc.clientID) === foreign) this.add(Y.createID(to.client, to.clock + k), end - k, foreign);
+      k = end;
+    }
   };
   private add(id: Y.ID, length: number, foreign: boolean): void {
     const rs = this.ranges.get(id.client) ?? [];
@@ -297,6 +297,17 @@ export function attachYjsUndo(
   // The step being undone or redone, and the other's text it could not put back.
   let popping: StackItem | null = null;
   const moves = new Moves();
+  const copies = new Copies();
+  let pop: Pop | null = null;
+  // Text this pop leaves in place: another client's, or what others moved there.
+  const theirs = (it: Y.Item) => !!pop && (pop.stay.has(it) || (it.id.client !== ydoc.clientID && !Y.isDeleted(pop.going, it.id)) || (!takes(it) && authors.foreign(it)));
+  const takes = (it: Y.Item) => !!pop && (pop.back.has(it) || (!!pop.again && Y.isDeleted(pop.again, it.id)));
+  // Where the text the popped step wrote ends, from an item's start on.
+  const goingTo = (it: Y.Item) => {
+    const r = pop?.going.clients.get(it.id.client)?.find((d) => d.clock <= it.id.clock && it.id.clock < d.clock + d.len);
+    return r ? r.clock + r.len : Infinity;
+  };
+  let carried = false;
   let joined = new Set<Y.Item>();
   let lost: string[] | null = null;
   const um = new Y.UndoManager([frag, side], {
@@ -306,13 +317,31 @@ export function attachYjsUndo(
     deleteFilter: (item) => {
       if (!deletes(item)) return false;
       for (const p of madeEmptied(item, moves.made)) p.delete(ydoc._transaction!);
+      // So does a columns section the step reached only through a join.
+      for (let p = (item.parent as Y.AbstractType<any>)._item; p; p = (p.parent as Y.AbstractType<any>)._item) {
+        const type = (p.content as Y.ContentType).type;
+        if (joined.has(p) && !p.deleted && type instanceof Y.XmlElement && type.nodeName === 'columns' && !holdsForeign(type, (it) => it !== item, leaf)) p.delete(ydoc._transaction!);
+      }
       return true;
     },
   });
   // Whether an undo or redo deletes `item`: only this client's own text and what holds nothing else.
   function deletes(item: Y.Item): boolean {
+    if (pop && !carried) { carried = true; carryAlong(ydoc._transaction!, pop, authors.copied); }
+    if (pop?.stay.has(item)) return false;
+    // A copy goes once its original is back, else it stays as the only one there is.
+    const src = pop && originOf(ydoc._transaction!, pop, item);
+    if (src) {
+      if (src.redone) return true;
+      pop!.stay.add(item, true);
+      if (authors.foreign(src)) authors.adopt(item);
+      return false;
+    }
     if (!(item.content instanceof Y.ContentType)) {
-      authors.trim(item);
+      // Yjs merges what one client wrote side by side; only the step's own part goes.
+      const end = goingTo(item);
+      if (end < item.id.clock + item.length) Y.getItemCleanStart(ydoc._transaction!, Y.createID(item.id.client, end));
+      if (takes(item)) return true;
       if (authors.foreign(item)) return false;
       if (!(item.content instanceof Y.ContentString)) return true;
       // The step's copy of another's text it could not put back (the part after an inline
@@ -325,7 +354,7 @@ export function attachYjsUndo(
     }
     const type = item.content.type;
     if (joined.has(item)) return false;
-    if (holdsForeign(type, authors.foreign, leaf) || (type instanceof Y.XmlElement && keepsNote(type, frag, authors.foreign, leaf))) {
+    if (holdsForeign(type, theirs, leaf) || (type instanceof Y.XmlElement && keepsNote(type, frag, theirs, leaf))) {
       keptNow.push(item);
       return false;
     }
@@ -338,6 +367,8 @@ export function attachYjsUndo(
   // own joins the step last added (yjsMoves.ts); the rescue's, a settled square's and another
   // client's are linked.
   let current: StackItem | null = null;
+  // The step the transaction just over made or added to.
+  let fresh: StackItem | null = null;
   let rescuing = false;
   // Whether the body's last change, a rewrite aside, was this client's.
   let lastOwn = true;
@@ -349,26 +380,48 @@ export function attachYjsUndo(
     const step = s instanceof Y.Item ? kept.get(s) : undefined;
     if (step && (um.undoStack.includes(step) || um.redoStack.includes(step))) addDeleted(step, s as Y.Item);
   });
+  // Copies written again outside the steps that made them.
+  const movedOn = (runs: Copy[]) => { for (const step of [...um.undoStack, ...um.redoStack]) copies.add(step, runs, ydoc.store, true); };
+  // What this client's undos and redos wrote, whoever's text: only this client can move it on
+  // where another's change made meanwhile takes its block away.
+  const putBack = Y.createDeleteSet();
   const linkLayout = (t: Y.Transaction) => {
-    if (editor.isDestroyed || t.origin === ALIGN_ORIGIN) return;
+    if (editor.isDestroyed) return;
+    if (t.origin === um) {
+      const me = ydoc.clientID, clock = t.beforeState.get(me) ?? 0, len = (t.afterState.get(me) ?? 0) - clock;
+      const ranges = putBack.clients.get(me) ?? [];
+      if (len) putBack.clients.set(me, ranges);
+      if (len) ranges.push({ clock, len } as never);
+      if (popping) moves.restored(t, popping.deletions);
+    }
     const body = t.changedParentTypes.has(frag as unknown as Y.AbstractType<Y.YEvent<any>>);
     if (!t.local) {
       if (body) lastOwn = false;
       restoreDropped(t);
     } else if (t.origin === um || (!rescuing && t.meta.get('addToHistory') !== false)) {
       if (body) lastOwn = true;
+      if (fresh && pop) notePop(t, pop, popping!, fresh, copies);
+      else if (body && fresh) copies.add(fresh, linkMoves(t, frag, leaf, null, authors.copied), ydoc.store);
+      fresh = null;
       return;
     } else if (!rescuing && t.origin !== ySyncPluginKey && t.origin !== REPAIR_ORIGIN) return;
     // Another client's is linked by now (`linkRemote`). A rewrite after this client's own change
-    // joins its step; one after another's is linked.
+    // joins its step; one after another's or after an undo is linked, as steps before that one need it too.
     if (!t.local) return;
-    const own = !rescuing && lastOwn && current && (um.undoStack.at(-1) === current || um.redoStack.at(-1) === current);
-    if (own && linkMoves(t, frag, leaf, null, authors.copied)) joinStep(current!, t);
-    else if (!own) linkMoves(t, frag, leaf, moves, authors.copied);
+    const own = !rescuing && lastOwn && current && um.undoStack.at(-1) === current;
+    if (own) {
+      const runs = linkMoves(t, frag, leaf, null, authors.copied);
+      if (runs.length) {
+        joinStep(current!, t);
+        copies.add(current!, runs, ydoc.store);
+      }
+    } else if (!own) linkMoves(t, frag, leaf, moves, authors.copied);
   };
   // Before the redraw, so the caret and the last range follow text moved by an Enter or a join.
   const linkRemote = (t: Y.Transaction) => {
-    if (!t.local && !editor.isDestroyed) linkMoves(t, frag, leaf, moves, authors.copied);
+    if (t.local || editor.isDestroyed) return;
+    linkRestored(t, authors.copied);
+    linkMoves(t, frag, leaf, moves, authors.copied);
   };
   ydoc.on('beforeObserverCalls', linkRemote);
   ydoc.on('afterTransaction', linkLayout);
@@ -383,25 +436,36 @@ export function attachYjsUndo(
     um[run] = () => {
       // Its steps reach the editor as the session's own and pass Restrict Editing's filter.
       if (restrictionMode()) return null;
-      popping = (run === 'undo' ? um.undoStack : um.redoStack).at(-1) ?? null;
-      lost = null;
-      const step = popping;
-      if (step) ydoc.transact((t) => { joined = alignLinks(t, step.insertions, moves); }, ALIGN_ORIGIN);
+      const stack = run === 'undo' ? um.undoStack : um.redoStack;
       keptNow = [];
+      fresh = null;
+      // Planned as Yjs takes a step, inside its transaction, so the step it makes takes these
+      // restores along; one that changes nothing any more is passed over for the next.
+      stack.pop = () => {
+        const step = Array.prototype.pop.call(stack) as StackItem | undefined, t = ydoc._transaction!;
+        popping = step ?? null;
+        lost = null;
+        carried = false;
+        if (!step) return step;
+        joined = alignLinks(t, step.insertions, moves);
+        pop = planPop(t, step, copies);
+        placeRestored(t, step, pop);
+        return step;
+      };
       try {
         const out = f();
         if (out && current) for (const it of keptNow) kept.set(it, current);
         return out;
-      } finally { popping = null; lost = null; joined = new Set(); }
+      } finally { delete (stack as { pop?: unknown }).pop; popping = null; pop = null; lost = null; joined = new Set(); }
     };
   }
 
   // Labels ride the stack items; one moved to the other stack keeps its own.
   let label = 'Edit';
   let moving: string | null = null;
-  um.on('stack-item-updated', ({ stackItem }: { stackItem: StackItem }) => { current = stackItem; });
+  um.on('stack-item-updated', ({ stackItem }: { stackItem: StackItem }) => { current = fresh = stackItem; });
   um.on('stack-item-added', ({ stackItem }: { stackItem: Y.UndoManager['undoStack'][number] }) => {
-    current = stackItem;
+    current = fresh = stackItem;
     if (!stackItem.meta.has('label')) stackItem.meta.set('label', um.undoing || um.redoing ? (moving ?? 'Edit') : label);
     syncHistoryLog();
   });
@@ -542,7 +606,7 @@ export function attachYjsUndo(
   repair.setRepairer(repairs);
   editor.registerPlugin(repair.plugin, (p, ps) => [p, ...ps]);
   editor.registerPlugin(sync);
-  const detachRescue = attachRescue(editor, ydoc, binding, um, authors.foreign);
+  const detachRescue = attachRescue(editor, ydoc, binding, um, (it) => authors.foreign(it) && !Y.isDeleted(putBack, it.id), movedOn);
   editor.registerPlugin(editorViewOnly(yUndoPlugin({ undoManager: um })));
   editor.on('beforeTransaction', before);
   editor.on('transaction', mirror);

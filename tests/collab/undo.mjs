@@ -350,6 +350,8 @@ try {
     await pause(); await pause();
     await caretAfter(a, 'two');
     for (let i = 0; i < 4; i++) await a.keyboard.press('Shift+ArrowRight');
+    // The browser tells the editor of a moved selection a little later.
+    await until(async () => (await blocks(a)).head.endsWith(' six'));
     await caretAfter(b, 'One');
     await b.keyboard.press('Enter');
     await verify(() => blocks(a), (r) => r.text === 'One| two six end' && r.anchor === ' two' && r.head === ' two six', (r) => `a selection stays on its text over the other's Enter ahead (${json(r)})`);

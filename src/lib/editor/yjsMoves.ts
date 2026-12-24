@@ -2,6 +2,7 @@
 
 import * as Y from 'yjs';
 import { unseenBy } from './yjsKnown';
+import type { Copy } from './yjsRestore';
 
 // A rewrite outside the undo stack (the columns flow splitting a section or a paragraph at a
 // page, a repair) deletes text and writes it again as new items; Yjs's undo knows items, not
@@ -23,6 +24,13 @@ export class Moves {
   readonly absorbed = new WeakSet<Y.Item>();
   /** Elements a rewrite made that copy none (a part split off): they go once left empty. */
   readonly made = new WeakSet<Y.Item>();
+  /** An element made so and then deleted is one still where an undo puts it back. */
+  restored(tr: Y.Transaction, deletions: Step['deletions']): void {
+    Y.iterateDeletedStructs(tr, deletions, (s) => {
+      const to = s instanceof Y.Item && s.redone && this.made.has(s) && Y.getItem(tr.doc.store, s.redone);
+      if (to instanceof Y.Item) this.made.add(to);
+    });
+  }
 }
 
 /**
@@ -153,6 +161,32 @@ export function madeEmptied(item: Y.Item, made: WeakSet<Y.Item>): Y.Item[] {
   }
 }
 
+/**
+ * Links what another client's undo or redo put back to the deleted text it stands before (Yjs
+ * writes it there), as that client's own links stay with it. A single letter may be typed.
+ */
+export function linkRestored(tr: Y.Transaction, moved: Moved): void {
+  tr.afterState.forEach((clock, client) => {
+    const from = tr.beforeState.get(client) ?? 0;
+    if (clock === from || client === tr.doc.clientID) return;
+    const structs = tr.doc.store.clients.get(client)!;
+    const fresh = structs.slice(Y.findIndexSS(structs, from));
+    for (const s of fresh) {
+      if (!(s instanceof Y.Item) || s.deleted || s.length < 2 || !s.rightOrigin || !(s.content instanceof Y.ContentString)) continue;
+      const at = Y.getItem(tr.doc.store, s.rightOrigin) as Y.Item | Y.GC;
+      if (!(at instanceof Y.Item) || !at.deleted || at.redone || at.parent !== s.parent || !(at.content instanceof Y.ContentString)) continue;
+      const off = s.rightOrigin.clock - at.id.clock;
+      if (at.content.str.slice(off, off + s.length) !== s.content.str) continue;
+      const it = Y.getItemCleanStart(tr, s.rightOrigin);
+      if (it.length > s.length) Y.getItemCleanStart(tr, Y.createID(it.id.client, it.id.clock + s.length));
+      it.redone = s.id;
+      markKept(it);
+      markKept(s);
+      moved(it, s.id, s.length);
+    }
+  });
+}
+
 const markKept = (it: Y.Item) => { for (let x: Y.Item | null = it; x && !x.keep; x = (x.parent as Y.AbstractType<any>)._item) x.keep = true; };
 
 /**
@@ -160,9 +194,9 @@ const markKept = (it: Y.Item) => { for (let x: Y.Item | null = it; x && !x.keep;
  * where the text before and after it agrees from either end; elements at the element that
  * took them over. Text the author did not know has no copy and is passed over.
  */
-export function linkMoves(tr: Y.Transaction, frag: Y.XmlFragment, leaf: (name: string) => boolean, moves: Moves | null, moved: Moved): boolean {
+export function linkMoves(tr: Y.Transaction, frag: Y.XmlFragment, leaf: (name: string) => boolean, moves: Moves | null, moved: Moved): Copy[] {
   const top = touched(tr, frag);
-  if (!top) return false;
+  if (!top) return [];
   const inserted = (it: Y.Item) => it.id.clock >= (tr.beforeState.get(it.id.client) ?? 0);
   const goneNow = (it: Y.Item) => it.deleted && Y.isDeleted(tr.deleteSet, it.id);
   const before: Walked = { toks: [], els: [], fmts: [] };
@@ -205,8 +239,7 @@ export function linkMoves(tr: Y.Transaction, frag: Y.XmlFragment, leaf: (name: s
   }
 
   // Runs of characters: consecutive in one deleted item and in one client's new clocks.
-  type Run = { from: Y.ID; to: Y.ID; len: number };
-  const runs: Run[] = [];
+  const runs: Copy[] = [];
   for (let i = 0; i < b.length; i++) {
     const j = moveOf.get(i) ?? at(i);
     if (j < 0) continue;
@@ -219,8 +252,8 @@ export function linkMoves(tr: Y.Transaction, frag: Y.XmlFragment, leaf: (name: s
       && b[i - 1]?.item === x.item) r.len++;
     else runs.push({ from, to, len: 1 });
   }
-  // Without `moves` it only tells whether `tr` moved text.
-  if (!moves) return runs.length > 0;
+  // Without `moves` it only tells what text `tr` moved.
+  if (!moves) return runs;
   const pairs: [Y.Item, Y.Item][] = [];
   for (const r of runs) {
     const it = Y.getItemCleanStart(tr, r.from);
@@ -266,6 +299,7 @@ export function linkMoves(tr: Y.Transaction, frag: Y.XmlFragment, leaf: (name: s
   // A moved element's attributes, each to the new one under its key.
   for (const [from, to] of pairs) {
     if (!(from.content instanceof Y.ContentType) || !(to.content instanceof Y.ContentType) || !inserted(to)) continue;
+    if (moves.made.has(from)) moves.made.add(to);
     const next = to.content.type._map;
     from.content.type._map.forEach((entry, key) => {
       const copy = next.get(key);
@@ -285,5 +319,5 @@ export function linkMoves(tr: Y.Transaction, frag: Y.XmlFragment, leaf: (name: s
     f.item.redone = to.item.id;
     markKept(f.item);
   }
-  return runs.length > 0;
+  return runs;
 }

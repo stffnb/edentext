@@ -1,0 +1,106 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
+import { afterEach, describe, expect, it } from 'vitest';
+import { Editor } from '@tiptap/core';
+import * as Y from 'yjs';
+import { extensions } from '../../src/lib/editor/extensions';
+import { applyRemote, attachYjsUndo, type YjsUndo } from '../../src/lib/editor/undoYjs';
+
+// Two clients split, join and type in one paragraph, then undo and redo in turn. Expected is
+// plain text whose letters and paragraph ends each show or not by the step that put them there.
+globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} } as unknown as typeof ResizeObserver;
+
+type Step = { on: boolean };
+type Client = { ed: Editor; undo: YjsUndo; ydoc: Y.Doc; out: Uint8Array[]; done: Step[]; undone: Step[] };
+const cs: Client[] = [];
+afterEach(() => { for (const c of cs.splice(0)) { c.undo.detach(); c.ed.destroy(); } });
+const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNwaDgAAAKEAYEml6crAAAAAElFTkSuQmCC';
+const TEXT = ['mno.', 'abcdefgh', 'tuv.'];
+
+async function relay() {
+  for (let n = 0; n < 30; n++) {
+    await Promise.resolve(); await Promise.resolve();
+    const [a, b] = cs.map((c) => c.out.splice(0));
+    if (!a.length && !b.length) return;
+    for (const u of a) applyRemote(cs[1].ydoc, u, 'relay');
+    for (const u of b) applyRemote(cs[0].ydoc, u, 'relay');
+  }
+  throw new Error('the clients kept sending');
+}
+const shown = (ed: Editor) => { const out: string[] = []; ed.state.doc.forEach((n) => { if (n.isTextblock) out.push(n.textBetween(0, n.content.size, '', (l) => (l.type.name === 'image' ? '#' : '^'))); }); return out.join('¶'); };
+
+// `A¶d` splits behind d, `BXYd` types XY behind d, `B>XYa` before a, `A<a` joins a's paragraph to the one before,
+// `B-de` deletes, `A=g` makes g's paragraph a heading, `A#b` and `A^b` put a picture and a footnote behind b; `uA`, `rA` undo and redo; between brackets nothing is relayed.
+async function run(steps: string, ends = true) {
+  for (let i = 0; i < 2; i++) {
+    const ed = new Editor({ extensions, content: { type: 'doc', content: TEXT.map((text) => ({ type: 'paragraph', content: [{ type: 'text', text }] })) } });
+    const ydoc = new Y.Doc();
+    ydoc.clientID = 100 + i;
+    if (i) Y.applyUpdate(ydoc, Y.encodeStateAsUpdate(cs[0].ydoc), 'relay');
+    const undo = attachYjsUndo(ed, ydoc);
+    undo.setRepairer(() => i === 0);
+    const c: Client = { ed, undo, ydoc, out: [], done: [], undone: [] };
+    ydoc.on('update', (u: Uint8Array, origin: unknown) => { if (origin !== 'relay') c.out.push(u); });
+    cs.push(c);
+  }
+  const chars: { ch: string; by?: Step; gone: Step[] }[] = [...TEXT.join('¶')].map((ch) => ({ ch, gone: [] }));
+  const live = (c: (typeof chars)[number]) => (!c.by || c.by.on) && !c.gone.some((s) => s.on);
+  let held = false;
+  for (const tok of steps.split(' ')) {
+    if (tok === '(') { held = true; continue; }
+    if (tok === ')') held = false;
+    else if (/^[ur]/.test(tok)) {
+      const c = cs[tok[1] === 'A' ? 0 : 1], back = tok[0] === 'u';
+      const s = (back ? c.done : c.undone).pop()!;
+      s.on = !back;
+      (back ? c.undone : c.done).push(s);
+      c.undo.undoManager[back ? 'undo' : 'redo']();
+    } else {
+      const c = cs[tok[0] === 'A' ? 0 : 1], s: Step = { on: true };
+      const what = tok[1] === '-' ? tok.slice(2) : tok.at(-1)!, i = chars.findIndex((x) => x.ch === what[0]);
+      let pos = 0;
+      c.ed.state.doc.descendants((n, p) => { if (n.isText && n.text!.includes(what[0])) pos = p + n.text!.indexOf(what[0]) + 1; });
+      c.ed.commands.setTextSelection(pos);
+      c.undo.undoManager.lastChange = 0;
+      if (tok[1] === '-') {
+        for (const x of chars) if (what.includes(x.ch)) x.gone.push(s);
+        c.ed.view.dispatch(c.ed.state.tr.delete(pos - 1, pos - 1 + what.length));
+      } else if (tok[1] === '=') {
+        c.ed.commands.setHeading({ level: 1 });
+      } else if (tok[1] === '<') {
+        chars.slice(0, i).findLast((x) => x.ch === '¶' && live(x))!.gone.push(s);
+        c.ed.view.dispatch(c.ed.state.tr.join(pos - 2));
+      } else {
+        const ahead = tok[1] === '>', text = tok.slice(ahead ? 2 : 1, -1);
+        if (ahead) c.ed.commands.setTextSelection(pos - 1);
+        chars.splice(ahead ? i : i + 1, 0, ...[...text].map((ch) => ({ ch, by: s, gone: [] })));
+        if (text === '#') c.ed.commands.setImage({ src: PNG, width: 8, height: 6 } as never);
+        else if (text === '^') c.ed.commands.insertNote('footnote');
+        else if (text === '¶') c.ed.commands.splitBlock();
+        else for (const ch of text) { c.ed.view.dispatch(c.ed.state.tr.insertText(ch)); if (!held) await relay(); }
+      }
+      c.done.push(s);
+      c.undone = [];
+    }
+    if (held) continue;
+    await relay();
+    const want = chars.filter(live).map((x) => x.ch).join('');
+    const read = (text: string) => (ends ? text : text.replaceAll('¶', ''));
+    for (const c of cs) expect(read(shown(c.ed)), `${steps}, after ${tok}`).toBe(read(want));
+  }
+}
+
+describe('undo and redo around a split or join another client worked in', () => {
+  for (const steps of [
+    'BXYd A¶b uB uA rA rB', 'BXYd A¶b uA rA uB rB uA uB', '( BXYd A¶b ) uB uA rA rB',
+    'BXYd A¶X uA uB rB', 'A¶b BXYb uA uB', 'BXYd A¶d uA uB', 'A¶d BXYf uA rA uB uA',
+    'BXYd A<a uA rA uB uA', 'A<a BXYd uB uA rB rA', 'BXYh A<a uB rB uA rA',
+    'B-de A¶b uB uA rA rB', 'B-de A¶f uB rB', 'A¶d B-ef uB uA rA rB',
+    'B¶f A¶b uB uA rB rA', 'A¶d B¶b uA uB rB rA', 'B<a A¶d uB rB uA uB', 'BXYd A-dXYe uA rA',
+    'BXYd A#b uB uA rA rB', 'BXYd A#b uA rA uB uA', 'A#d BXYf uB uA rB rA', 'BXYd A^b uB uA rA rB', 'A^d BXYf uA rA uB uA', 'BXYd A#b B¶f uA uB',
+    'B-cde uB rB uB rB', 'A^d B-cd^e uB rB uB rB', 'B>XYa A¶Y uA rA', 'A¶d uA ( rA uA ) B-de uB',
+    'A-abcd B-mn uA A¶b B<c uB A<c rB', 'A-abcd uA A¶b A¶a uA B<c uB A<c rB',
+  ]) it(steps, () => run(steps));
+  // A paragraph's end may stay: the other took the emptied one away, or moved its text on.
+  for (const steps of ['B-abcdefgh A<t uB rB uB', 'B<a A<t uB A=a rB uA rA']) it(steps, () => run(steps, false));
+});

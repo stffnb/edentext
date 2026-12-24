@@ -1,0 +1,429 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
+import * as Y from 'yjs';
+
+// A split, a join or a heading deletes text and writes it again. Yjs takes such a step back by
+// its items alone: it restores what the step deleted, also where another client has since taken
+// the copy out or on elsewhere. Here a step knows its copies, and a pop moves back only what
+// still stands in them. docs/architecture/collab-conflicts.md, "Restored items".
+
+type Step = Y.UndoManager['undoStack'][number];
+/** A run of characters a step deleted, and the copy it wrote of them. */
+export type Copy = { from: Y.ID; to: Y.ID; len: number };
+// What stood beside a run's copy when it was written: `prev` the character before it (null at
+// the start of its text), `last` whether it ended its text. What others put there since goes
+// back with it.
+type Edge = { prev?: Y.ID | null; last?: boolean };
+// `cut`: the text the run was taken from ended there, so it goes back to that text's end.
+type Kept = Copy & Edge & { cut?: boolean };
+type Deletes = ReturnType<typeof Y.createDeleteSet>;
+type Piece = { src: Y.Item; to: Y.Item; end: Y.Item; cut?: boolean } & Edge;
+
+const at = (id: Y.ID, n: number) => Y.createID(id.client, id.clock + n);
+const itemAt = (tr: Y.Transaction, id: Y.ID): Y.Item | null => {
+  const it = Y.getItem(tr.doc.store, id) as Y.Item | Y.GC;
+  return it instanceof Y.Item ? Y.getItemCleanStart(tr, id) : null;
+};
+const boxOf = (it: Y.Item) => (it.parent as Y.AbstractType<any>)._item;
+
+// Where an item stands after every later move and restore; with `len`, both cut alike.
+function follow(tr: Y.Transaction, it: Y.Item): Y.Item {
+  let x = it;
+  for (let n = 0; x.redone && n < 1000; n++) {
+    const next = itemAt(tr, x.redone);
+    if (!next) break;
+    x = next;
+  }
+  return x;
+}
+
+/** What each step on the stacks moved, by the text it moved. */
+export class Copies {
+  private of = new WeakMap<Step, Kept[]>();
+  /** What the pop that made a step put back: popping it takes that out again, whoever's it is. */
+  readonly restored = new WeakMap<Step, Deletes>();
+
+  /** Adds what a write joined to `step` moved; a copy moved on by the same step counts once.
+   *  `known`: only the step's own copies, moved on by a layout rewrite after an undo. */
+  add(step: Step, moved: Copy[], store: Y.Doc['store'], known = false): void {
+    const runs: Kept[] = moved.map((r) => ({ ...r, prev: before(store, r.to), last: endsText(store, at(r.to, r.len - 1)), cut: endsText(store, at(r.from, r.len - 1)) }));
+    const out = this.of.get(step) ?? [];
+    for (const run of runs) {
+      for (let k = 0; k < run.len;) {
+        const id = at(run.from, k);
+        const i = out.findIndex((c) => c.to.client === id.client && c.to.clock <= id.clock && id.clock < c.to.clock + c.len);
+        const own = i < 0 && Y.isDeleted(step.insertions, id);
+        let len = 1;
+        const last = () => !!run.last && k + len === run.len;
+        const prev = k ? undefined : run.prev;
+        if (i >= 0) {
+          // The part of the earlier copy that moved on now ends at its new place.
+          const c = out[i], d = id.clock - c.to.clock;
+          len = Math.min(c.len - d, run.len - k);
+          if (known) {
+            const ds = Y.createDeleteSet();
+            ds.clients.set(run.to.client, [{ clock: run.to.clock + k, len } as never]);
+            step.insertions = Y.mergeDeleteSets([step.insertions, ds]);
+          }
+          out.splice(i, 1, ...[
+            { from: c.from, to: c.to, len: d, prev: c.prev, cut: c.cut }, { from: at(c.from, d), to: at(run.to, k), len, prev, last: last(), cut: c.cut },
+            { from: at(c.from, d + len), to: at(c.to, d + len), len: c.len - d - len, last: c.last, cut: c.cut }].filter((x) => x.len > 0));
+        } else {
+          while (k + len < run.len && Y.isDeleted(step.insertions, at(run.from, k + len)) === own
+            && !out.some((c) => c.to.client === id.client && c.to.clock === id.clock + len)) len++;
+          if (!own && !known) out.push({ from: id, to: at(run.to, k), len, prev, last: last(), cut: run.cut });
+        }
+        k += len;
+      }
+    }
+    this.of.set(step, out);
+  }
+
+  /** The step's copies as they stand now, cut so that each is one item. */
+  pieces(tr: Y.Transaction, step: Step): Piece[] {
+    const out: Piece[] = [];
+    for (const c of this.of.get(step) ?? []) {
+      for (let k = 0; k < c.len;) {
+        const src = itemAt(tr, at(c.from, k)), to = itemAt(tr, at(c.to, k));
+        if (!src || !to) { k++; continue; }
+        // The shortest item down the chain is the piece; all of it is cut to that.
+        let len = Math.min(src.length, to.length, c.len - k);
+        for (let x: Y.Item | null = to, n = 0; x?.redone && n < 1000; n++) { x = itemAt(tr, x.redone); if (x) len = Math.min(len, x.length); }
+        for (let x: Y.Item | null = src, n = 0; x && n < 1000; n++) { cut(tr, x, len); x = n ? (x.redone && itemAt(tr, x.redone)) : to; }
+        out.push({ src, to, end: follow(tr, to), prev: k ? undefined : c.prev, last: !!c.last && k + len === c.len, cut: c.cut });
+        k += len;
+      }
+    }
+    return out;
+  }
+}
+
+const cut = (tr: Y.Transaction, it: Y.Item, len: number) => { if (it.length > len) Y.getItemCleanStart(tr, at(it.id, len)); };
+
+// Whether a character is the last live one of its text.
+function endsText(store: Y.Doc['store'], id: Y.ID): boolean {
+  const it = Y.getItem(store, id) as Y.Item | Y.GC;
+  if (!(it instanceof Y.Item) || (it.lastId.clock !== id.clock && !it.deleted)) return false;
+  let r = it.right;
+  while (r && (r.deleted || !r.countable)) r = r.right;
+  return !r;
+}
+
+// The live character before one in its text, null at the start.
+function before(store: Y.Doc['store'], id: Y.ID): Y.ID | null | undefined {
+  const it = Y.getItem(store, id) as Y.Item | Y.GC;
+  if (!(it instanceof Y.Item) || !(it.parent instanceof Y.XmlText)) return undefined;
+  if (it.id.clock < id.clock) return at(id, -1);
+  let l = it.left;
+  while (l && (l.deleted || !l.countable)) l = l.left;
+  return l && l.lastId;
+}
+
+function drop(step: Step, it: Y.Item): void {
+  const rs = step.deletions.clients.get(it.id.client);
+  if (!rs) return;
+  const from = it.id.clock, to = from + it.length;
+  const out = rs.flatMap((r) => [[r.clock, Math.min(r.clock + r.len, from)], [Math.max(r.clock, to), r.clock + r.len]]
+    .filter(([a, b]) => a < b).map(([a, b]) => ({ clock: a, len: b - a })));
+  step.deletions.clients.set(it.id.client, out as never);
+}
+
+/** Items by their characters: one cut up after it was added counts with each of its parts. */
+class Spans<T = true> {
+  private of = new Map<number, { clock: number; end: number; val: T }[]>();
+  private sorted = true;
+  add(it: Y.Item, val: T): void {
+    const rs = this.of.get(it.id.client) ?? [];
+    this.sorted &&= !rs.length || rs.at(-1)!.clock < it.id.clock;
+    rs.push({ clock: it.id.clock, end: it.id.clock + it.length, val });
+    this.of.set(it.id.client, rs);
+  }
+  /** What the range holding an item was added with, and how far into it the item starts. */
+  find(it: Y.Item): { val: T; off: number } | null {
+    if (!this.sorted) this.of.forEach((rs) => rs.sort((a, b) => a.clock - b.clock));
+    this.sorted = true;
+    const rs = this.of.get(it.id.client) ?? [];
+    let lo = 0, hi = rs.length;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (rs[mid].end <= it.id.clock) lo = mid + 1; else hi = mid; }
+    const r = rs[lo];
+    return r && r.clock <= it.id.clock ? { val: r.val, off: it.id.clock - r.clock } : null;
+  }
+  has(it: Y.Item): boolean { return !!this.find(it); }
+  all(): T[] { return [...this.of.values()].flatMap((rs) => rs.map((r) => r.val)); }
+}
+
+/** A copy that goes back: `from` it `to` its original, `prev` as the item it ends now. */
+type Back = Copy & { end: Y.Item; src: Y.Item; prev?: Y.Item | null; last?: boolean };
+
+/** What a pop does with the text its step wrote and moved. */
+export type Pop = {
+  /** Copies that go back: deleted once their original is restored, whoever's text. */
+  back: Spans<Back>;
+  /** Copies another client has since moved on: they stay where they are. */
+  stay: Spans;
+  /** Everything the step wrote, where it stands now. */
+  going: Deletes;
+  /** What it wrote by putting back text this client had deleted. */
+  again: Deletes | null;
+  /** Text that came to stand among the copies and went back along with them. */
+  along: Copy[];
+  /** Originals that go back to the end of their text. */
+  cut: Set<Y.Item>;
+};
+
+const setOf = (items: Iterable<Y.Item>): Deletes => {
+  const ds = Y.createDeleteSet();
+  for (const it of items) ds.clients.set(it.id.client, [...(ds.clients.get(it.id.client) ?? []), { clock: it.id.clock, len: it.length } as never]);
+  return Y.mergeDeleteSets([ds]);
+};
+// What `ranges` became, each item down the chain cut to the part that comes from there: Yjs
+// merges copies side by side, and a pop takes a reached item whole.
+const written = (tr: Y.Transaction, ranges: Deletes): Deletes => {
+  const work: Y.Item[] = [], out = new Set<Y.Item>();
+  Y.iterateDeletedStructs(tr, ranges, (s) => { if (s instanceof Y.Item) work.push(s); });
+  for (let n = 0; work.length && n < 100_000; n++) {
+    const it = work.pop()!, to = it.redone && itemAt(tr, it.redone);
+    if (!to) { out.add(it); continue; }
+    if (to.length < it.length) work.push(Y.getItemCleanStart(tr, at(it.id, to.length)));
+    else cut(tr, to, it.length);
+    work.push(to);
+  }
+  return setOf(out);
+};
+
+/** Tells the step a pop made what it moved and put back. */
+export function notePop(tr: Y.Transaction, pop: Pop, popped: Step, made: Step, copies: Copies): void {
+  const store = tr.doc.store, moved: Copy[] = [];
+  // By range, as the items themselves are cut and merged by now.
+  for (const { from, to, len } of pop.back.all()) {
+    for (let k = 0; k < len;) {
+      const copy = Y.getItem(store, at(from, k)) as Y.Item | Y.GC, src = Y.getItem(store, at(to, k)) as Y.Item | Y.GC;
+      const off = to.clock + k - src.id.clock;
+      const n = Math.min(len - k, copy.id.clock + copy.length - from.clock - k, src.length - off);
+      if (copy.deleted && src instanceof Y.Item && src.redone) moved.push({ from: at(from, k), to: at(src.redone, off), len: n });
+      k += n;
+    }
+  }
+  copies.add(made, [...moved, ...pop.along], store);
+  const put: Y.Item[] = [];
+  Y.iterateDeletedStructs(tr, popped.deletions, (s) => { if (s instanceof Y.Item && s.redone) { const to = Y.getItem(tr.doc.store, s.redone); if (to instanceof Y.Item) put.push({ id: s.redone, length: s.length } as Y.Item); } });
+  copies.restored.set(made, setOf(put));
+}
+
+/** The original an item the step wrote goes back to, if it is a copy. */
+export function originOf(tr: Y.Transaction, pop: Pop, it: Y.Item): Y.Item | null {
+  const to = pop.back.find(it);
+  return to && itemAt(tr, at(to.val.to, to.off));
+}
+
+/**
+ * Before a pop: text whose copy another client has since deleted is not restored, and text it
+ * moved on (an Enter inside the copy) neither restored nor deleted.
+ */
+export function planPop(tr: Y.Transaction, step: Step, copies: Copies): Pop {
+  const again = copies.restored.get(step);
+  const pop: Pop = { back: new Spans(), stay: new Spans(), going: Y.createDeleteSet(), again: null, along: [], cut: new Set() };
+  // An element the pop restores takes its text back from where its first letter stands now; what
+  // another client has split off behind it stays split off.
+  const firstBox = new Map<Y.Item, Y.Item | null>();
+  // A copy another client took out leaves its place beside the next one.
+  let edge: Edge = {}, behind: Back | null = null, before: Y.ID | null = null;
+  for (const { src, to, end, prev, last, cut } of copies.pieces(tr, step)) {
+    // What went back along with a step's copies is linked to where it went: it returns itself.
+    const linked = !!src.redone && src.redone.client === to.id.client && src.redone.clock === to.id.clock;
+    if ((src.redone && !linked) || !src.deleted) { pop.stay.add(end, true); continue; }
+    if (prev !== undefined && !(prev && before && prev.client === before.client && prev.clock === before.clock)) { edge = { prev }; behind = null; }
+    before = to.lastId;
+    if (end.deleted) {
+      if (last && behind) behind.last = true;
+      if (!Y.isDeleted(step.deletions, end.id)) drop(step, src);
+      continue;
+    }
+    // Still in the element the step wrote it into, that one's own copies followed.
+    const here = boxOf(end), into = boxOf(to), out = boxOf(src);
+    const home = here === (out && follow(tr, out)) && into !== out;
+    const where = into && follow(tr, into);
+    let from = where;
+    if (out?.deleted && !out.redone && Y.isDeleted(step.deletions, out.id)) {
+      if (!firstBox.has(out)) firstBox.set(out, here);
+      from = firstBox.get(out)!;
+    }
+    if (!home && (here === from || here === where || flowed(here, where))) {
+      if (linked) src.redone = null;
+      behind = { from: end.id, to: src.id, len: end.length, end, src, prev: edge.prev ? endAt(tr, edge.prev) : edge.prev, last };
+      pop.back.add(end, behind);
+      if (cut) pop.cut.add(src);
+      edge = {};
+    }
+    else { drop(step, src); pop.stay.add(end, true); }
+  }
+  pop.going = written(tr, step.insertions);
+  if (again) pop.again = written(tr, again);
+  placeElements(tr, step, pop);
+  return pop;
+}
+
+// The columns flow alone parts text over two sections (a paragraph at a page's end): nobody's
+// edit, so the text still counts as standing where the step wrote it.
+function flowed(a: Y.Item | null, b: Y.Item | null): boolean {
+  const section = (it: Y.Item | null) => {
+    for (let x = it; x; x = boxOf(x)) if (x.content instanceof Y.ContentType && x.content.type instanceof Y.XmlElement && x.content.type.nodeName === 'columns') return x;
+    return null;
+  };
+  const x = section(a), y = section(b);
+  return !!x && !!y && x !== y;
+}
+
+// An element the pop restores goes beside the one its text stands in now, where another
+// client's Enter or join has since put elements between them.
+function placeElements(tr: Y.Transaction, step: Step, pop: Pop): void {
+  const seen = new Set<Y.Item>();
+  for (const { end, src, prev } of pop.back.all()) {
+    const p = boxOf(src) && boxOf(boxOf(src)!), q = boxOf(end) && boxOf(boxOf(end)!);
+    if (!p || seen.has(p)) continue;
+    seen.add(p);
+    if (prev === undefined || !p.deleted || p.redone || !Y.isDeleted(step.deletions, p.id) || !q || q.deleted || Y.isDeleted(pop.going, q.id)) continue;
+    const up = boxOf(p), over = up && follow(tr, up);
+    if (boxOf(q) !== over || (!over && p.parent !== q.parent)) continue;
+    insert(tr, p, q.parent as Y.AbstractType<any>, prev ? q : q.left);
+  }
+}
+
+/**
+ * Text another client put among the copies (its own undo, a join) goes back with them, as with
+ * any join: between two copies, or anywhere in an element the step made. Runs once the pop has
+ * restored the originals, before it deletes the copies.
+ */
+export function carryAlong(tr: Y.Transaction, pop: Pop, copied: (from: Y.Item, to: Y.ID, len: number) => void): void {
+  const boxes = new Set(pop.back.all().filter((b) => b.end.parent instanceof Y.XmlText).map((b) => b.end.parent as Y.XmlText));
+  // What the pop has just restored stands where it belongs.
+  const restored = (it: Y.Item) => it.id.client === tr.doc.clientID && it.id.clock >= (tr.beforeState.get(it.id.client) ?? 0);
+  for (const box of boxes) {
+    const goes = !!box._item && Y.isDeleted(pop.going, box._item.id);
+    let left: Y.Item | null = null, run: Y.Item[] = [], ended = false, first = false;
+    const move = (right: Y.Item | null) => {
+      const items = run;
+      run = [];
+      if (!items.some((it) => it.countable) || (goes ? !left && !right : left ? !right && !ended : !right || !first)) return;
+      const spot = left ? endAt(tr, left.lastId) : follow(tr, right!);
+      if (!spot || spot.deleted || !(spot.parent instanceof Y.XmlText)) return;
+      let before = left ? spot : spot.left;
+      for (const it of items) {
+        const copy = insert(tr, it, spot.parent, before);
+        pop.along.push({ from: it.id, to: copy.id, len: it.length });
+        copied(it, copy.id, it.length);
+        it.delete(tr);
+        before = copy;
+      }
+    };
+    for (let it = box._start; it; it = it.right) {
+      if (it.deleted || restored(it)) continue;
+      const src = originOf(tr, pop, it);
+      if (src) {
+        const to = src.redone && boxOf(follow(tr, src)) !== box._item ? src : null;
+        const { val, off } = pop.back.find(it)!, prev = off ? undefined : val.prev;
+        // Of the text before the first copy, what stands behind the character that was there.
+        first = prev !== undefined;
+        if (!left && !goes && prev) {
+          const cutAt = run.indexOf(prev);
+          first = cutAt >= 0;
+          run = run.slice(cutAt + 1);
+        }
+        move(to);
+        left = to;
+        ended = !!val.last && off + it.length === val.len;
+      } else if (!Y.isDeleted(pop.going, it.id) || pop.stay.has(it)) run.push(it);
+    }
+    move(null);
+  }
+}
+
+// A copy of an item put after `left`, linked as Yjs links what an undo restores.
+function insert(tr: Y.Transaction, from: Y.Item, parent: Y.AbstractType<any>, left: Y.Item | null): Y.Item {
+  const right = left ? left.right : parent._start;
+  const id = Y.createID(tr.doc.clientID, Y.getState(tr.doc.store, tr.doc.clientID));
+  const copy = new Y.Item(id, left, left && left.lastId, right, right && right.id, parent, null, from.content.copy());
+  from.redone = id;
+  copy.keep = true;
+  copy.integrate(tr, 0);
+  return copy;
+}
+
+/** Restores a step's text beside its neighbours where those have moved on since. */
+export function placeRestored(tr: Y.Transaction, step: Step, pop: Pop): void {
+  // Yjs cuts an item it is about to restore where a neighbour's link ends in it, and then
+  // restores the first part only: cut beforehand.
+  const texts = new Set<Y.XmlText>();
+  Y.iterateDeletedStructs(tr, step.deletions, (s) => { if (s instanceof Y.Item && s.parent instanceof Y.XmlText) texts.add(s.parent); });
+  for (const text of texts) for (let it = text._start; it; it = it.right) {
+    for (let x: Y.Item | null = it, n = 0; x?.redone && n < 1000; n++) { const to = itemAt(tr, x.redone); if (to) cut(tr, to, x.length); x = to; }
+  }
+  const todo: Y.Item[] = [];
+  const will = (it: Y.Item) => it.deleted && !it.redone && Y.isDeleted(step.deletions, it.id) && !Y.isDeleted(step.insertions, it.id);
+  Y.iterateDeletedStructs(tr, step.deletions, (s) => {
+    if (s instanceof Y.Item && s.parentSub === null && s.parent instanceof Y.XmlText && will(s)) todo.push(s);
+  });
+  // An element the pop is about to delete is no place to go to: what stands there goes back too.
+  const goes = (it: Y.Item) => Y.isDeleted(pop.going, boxOf(it)!.id);
+  const mine = new Set(todo), done = new Set<Y.Item>();
+  const visit = (s: Y.Item) => {
+    if (done.has(s)) return;
+    done.add(s);
+    for (let l = s.left; l; l = l.left) if (mine.has(l)) { visit(l); break; }
+    let box = boxOf(s);
+    if (box && box.deleted && will(box)) return;
+    while (box?.deleted && box.redone) box = itemAt(tr, box.redone);
+    const spot = beside(tr, s, will, goes);
+    if (spot?.after && pop.cut.has(s)) {
+      for (let r = spot.it.right; r; r = r.right) if (!r.deleted && r.countable) { spot.it = r; spot.moved = true; }
+    }
+    if (!spot && box?.deleted) revive(tr, box);
+    if (!spot || (!spot.moved && boxOf(spot.it) === box)) return;
+    insert(tr, s, spot.it.parent as Y.AbstractType<any>, spot.after ? spot.it : spot.it.left);
+  };
+  todo.forEach(visit);
+}
+
+// The text of a block another client removed once this one had emptied it gets that block back,
+// unless it belongs to something else that went (a table cell, a note).
+function revive(tr: Y.Transaction, text: Y.Item): void {
+  const block = boxOf(text), up = block && boxOf(block), over = up && follow(tr, up);
+  if (!block || over?.deleted || !(block.content instanceof Y.ContentType)) return;
+  if (over && /^(tableRow|table|noteSection)$/.test((over.content as Y.ContentType).type instanceof Y.XmlElement ? ((over.content as Y.ContentType).type as Y.XmlElement).nodeName : '')) return;
+  let to = follow(tr, block);
+  if (to.deleted) {
+    const attrs = (to.content as Y.ContentType).type._map;
+    const old = to, parent = over ? (over.content as Y.ContentType).type : block.parent as Y.AbstractType<any>;
+    to = insert(tr, old, parent, old.parent === parent ? old : lastOf(parent));
+    const el = (to.content as Y.ContentType).type as Y.XmlElement;
+    for (const [k, it] of attrs) if (it.content instanceof Y.ContentAny) el.setAttribute(k, it.content.arr.at(-1));
+  }
+  insert(tr, text, (to.content as Y.ContentType).type, null);
+}
+const lastOf = (type: Y.AbstractType<any>) => { let l = type._start; while (l?.right) l = l.right; return l; };
+
+// The nearest text beside a deleted item, where it stands now: before it, else after it.
+function beside(tr: Y.Transaction, s: Y.Item, will: (it: Y.Item) => boolean, goes: (it: Y.Item) => boolean): { it: Y.Item; after: boolean; moved: boolean } | null {
+  for (const after of [true, false]) {
+    for (let x = after ? s.left : s.right; x; x = after ? x.left : x.right) {
+      if (will(x)) { if (after) return null; continue; }
+      if (!x.countable && !x.redone) continue;
+      // What began a text still there begins it again, wherever the text after it went.
+      if (!after && !boxOf(s)?.deleted) return null;
+      const end = after ? endAt(tr, x.lastId) : follow(tr, x);
+      if (end && !end.deleted && end.parent instanceof Y.XmlText && !goes(end)) return { it: end, after, moved: !!x.redone };
+    }
+  }
+  return null;
+}
+
+// The item a character ends now, cut there.
+function endAt(tr: Y.Transaction, id: Y.ID): Y.Item | null {
+  for (let n = 0; n < 1000; n++) {
+    if (!(Y.getItem(tr.doc.store, id) instanceof Y.Item)) return null;
+    const it = Y.getItemCleanEnd(tr, tr.doc.store, id);
+    if (!it.redone) return it;
+    id = at(it.redone, id.clock - it.id.clock);
+  }
+  return null;
+}

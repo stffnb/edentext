@@ -7,6 +7,7 @@ import * as Y from 'yjs';
 import { relativePositionToAbsolutePosition } from '@tiptap/y-tiptap';
 import type { Binding } from './yjsRepair';
 import { knownUpTo, unseenBy } from './yjsKnown';
+import type { Copy } from './yjsRestore';
 
 // Text typed into a block another client rebuilt elsewhere (heading, join, move, merged
 // cell, split) follows it, as the rebuild copies only the text its author saw. Only the
@@ -69,8 +70,6 @@ function unitsOf(text: Y.XmlText, me: number, known: number, t: Y.Transaction, i
   for (let it = text._start; it && !rewritten; it = it.right) rewritten = isNew(it) && !it.deleted && it.content instanceof Y.ContentString;
   const others = all.filter((c) => c.theirs);
   const abandoned = textLive && others.length > 0 && others.every((c) => !c.live);
-  const owner = text.parent instanceof Y.XmlElement ? text.parent._item?.id.client : undefined;
-  const foreignBlock = owner !== undefined && owner !== me;
   const out: Unit[] = [];
   for (let i = 0; i < all.length;) {
     const c = all[i];
@@ -80,12 +79,12 @@ function unitsOf(text: Y.XmlText, me: number, known: number, t: Y.Transaction, i
     const before = all[i - 1], after = all[j];
     const lost = !c.live;
     // Left behind: both sides went and the run stayed, unknown to the update that moved them.
-    // At the text's edge one side will do where that update rewrote the text in place (a
-    // sort) or another's block lost all but this run (its undo kept the block for it).
+    // At the text's edge one side will do where that update rewrote the text in place
+    // (a sort); an Enter right behind this run leaves it alone in its block on purpose.
     const gone = (c: Char & { live: boolean } | undefined) => !!c && !c.live;
     const beside = unseen && besideOf(text, all, i, j);
     const left = !lost && textLive && (gone(before) && gone(after) || (beside && parted(all, i, j))
-      || (((rewritten && !c.known) || (abandoned && foreignBlock)) && ((gone(before) && !after) || (!before && gone(after)))));
+      || (rewritten && !c.known && ((gone(before) && !after) || (!before && gone(after)))));
     if (lost || left) {
       let l = '';
       for (let k = i - 1; k >= 0 && l.length < CONTEXT && !all[k].own; k--) l = all[k].ch + l;
@@ -238,9 +237,10 @@ const markName = (key: string) => key.replace(/--[a-zA-Z0-9+/=]{8}$/, '');
 
 type Plan = { unit: Unit; text: Y.XmlText; at: Y.RelativePosition; side?: 'after' | 'before'; caret: number | null; assoc: number; near?: Y.ID };
 
-// `foreign`: whose text a character is, an undo's restored copy counting as its author's.
+// `foreign`: whose text a character is, an undo's restored copy counting as its author's;
+// `moved` hears where the rescue wrote a run of characters again.
 export function attachRescue(editor: Editor, ydoc: Y.Doc, binding: Binding, um: Y.UndoManager,
-  foreign = (it: Y.Item) => it.id.client !== ydoc.clientID): () => void {
+  foreign = (it: Y.Item) => it.id.client !== ydoc.clientID, moved: (runs: Copy[]) => void = () => {}): () => void {
   const frag = binding.type;
   // A text's characters are one run in the document, so a place in it is its start plus the
   // index; y-tiptap's own reading of a character's position second-guesses a moved one.
@@ -326,6 +326,7 @@ export function attachRescue(editor: Editor, ydoc: Y.Doc, binding: Binding, um: 
       from = at;
     }
     let block = p.side && u.block!.name;
+    const runs: Copy[] = [];
     for (let i = 0; i < u.chars.length;) {
       let j = i;
       while (j < u.chars.length && steps[j] === steps[i]) j++;
@@ -352,20 +353,41 @@ export function attachRescue(editor: Editor, ydoc: Y.Doc, binding: Binding, um: 
       if (from >= 0) from = tr.mapping.map(from);
       if (editor.state.doc.textBetween(at, at + part.length) !== textOf(part)) return;
       if (steps[i]) joinStep(steps[i]!, me, c0, block ? null : p.text);
+      runs.push(...rewritten(part, me, c0));
       pos = at + part.length;
       block = undefined;
       i = j;
     }
-    if (u.lost) return;
+    if (u.lost) { moved(runs); return; }
     // The run left behind goes; a block an undo kept only for it goes too, in a transaction
     // of its own, which y-tiptap writes as that block's removal alone.
-    if (editor.state.doc.textBetween(from, from + u.chars.length) !== textOf(u.chars)) return;
+    if (editor.state.doc.textBetween(from, from + u.chars.length) !== textOf(u.chars)) { moved(runs); return; }
     const del = editor.state.tr.delete(from, from + u.chars.length);
     editor.view.dispatch(del.setMeta('addToHistory', false).setMeta(RESCUED, true));
+    // Right beside it y-tiptap cannot tell the two apart and may take the copy instead.
+    moved(runs.filter((r) => !Y.getItem(ydoc.store, r.to).deleted));
     if (!u.abandoned || editor.state.doc !== del.doc) return;
     const drop = editor.state.tr;
     dropEmpty(drop, from);
     if (drop.docChanged) editor.view.dispatch(drop.setMeta('addToHistory', false).setMeta(RESCUED, true));
+  };
+
+  // A part's characters and the ones written for them since `c0`, one by one.
+  const rewritten = (part: Char[], me: number, c0: number): Copy[] => {
+    const structs = ydoc.store.clients.get(me), now: number[] = [];
+    if (!structs || Y.getState(ydoc.store, me) === c0) return [];
+    for (let i = Y.findIndexSS(structs, c0); i < structs.length; i++) {
+      const s = structs[i];
+      if (s instanceof Y.Item && s.content instanceof Y.ContentString) for (let c = Math.max(s.id.clock, c0); c < s.id.clock + s.length; c++) now.push(c);
+    }
+    if (now.length !== part.length) return [];
+    const runs: Copy[] = [];
+    part.forEach((c, i) => {
+      const r = runs.at(-1), client = c.item.id.client;
+      if (r && r.from.client === client && r.from.clock + r.len === c.clock && r.to.clock + r.len === now[i]) r.len++;
+      else runs.push({ from: Y.createID(client, c.clock), to: Y.createID(me, now[i]), len: 1 });
+    });
+    return runs;
   };
 
   // What the rescue wrote since `c0` joins the step: the text it put into `text`, or the

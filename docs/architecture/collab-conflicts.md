@@ -133,6 +133,7 @@ join after a split's undo gave `…lazy dog.` on A and `…lazy og.d` on B, the 
 vectors and delete sets, with `gc` off too. `yjsRedo.ts` wraps `Item.integrate` in undo
 transactions: if `right` is not reachable from `left`, the item goes directly after `left`
 (the fallback proposed upstream, PR #795), which every replica decodes alike.
+**Undoing a move (`editor/yjsRestore.ts`).** An Enter, a join or a heading deletes text and writes it again, so its undo restored the originals even where the other client had since undone, redone or deleted the copy: that text came back, doubled or at the paragraph's end. Each step on the stacks knows its copies (`Copies`). A pop (`planPop`, inside its own transaction) moves back what still stands in them, whoever's text; does not restore what others took out; leaves what they moved on (their own Enter inside it); takes along what came to stand among the copies (`carryAlong`); and restores text and paragraphs beside where their neighbours stand now (`placeRestored`, `placeElements`). `linkRestored` recognises another's restored text by the deleted original it is written before, two letters or more. Typing goes directly behind the live letter before the caret, not past deleted text there (`yjsRedo.ts`); a rescue's or repair's write keeps Yjs's place, so what an undo restores there stays before it. Text split by the columns flow alone still goes back, and a part the flow split off goes once empty, also one an undo had brought back (`Moves.restored`); a block another removed once this client had emptied it is made anew for its text (`revive`). What the rescue writes again stays with its step, and it also moves text this client's own undo put back. `collab-undo-moves.test.ts` holds the sequences.
 
 ## Matrix
 
@@ -184,7 +185,7 @@ leaves both at B's doc alone (in the B's undo rows, B's undo takes its last step
 
 ## Limits
 
-- **Undo of an Enter, join or heading another typed in:** the undo restores the originals by item, also where the other has since undone, redone or deleted the copy. B types XY, A presses Enter before it: B's undo then A's brings XY back; A's undo then redo gives XYXY; with the Enter right before or inside XY, B's undo after A's leaves XY or its rest. A presses Enter, B types at the end of the first half: A's undo puts that text at the end of the paragraph. B's undone Enter behind A's puts its text behind the first half. Both clients show the same.
+- **Undo after a rewrite, what remains:** A deletes B's text and undoes it: B's undo no longer reaches that text, which stays. Steps under way at the same moment can still double text, leave some behind or, rarely, lose it (typing in a paragraph the other rewrites and then deletes from), equal on both sides: B deletes letters while A's Enter or join is under way (the letters stay, and B's undo adds them again), or both split one paragraph. B undoes typing that A had split off into a line of its own: A's emptied line goes too.
 - **A bookmark renamed on both sides** keeps both names, its references following one: it has no identity
   but its name, and two bookmarks over one range are real (a hidden `_Ref` beside the user's), so none merge.
 - **Overlapping merges** keep every text and settle on one rectangular table, but A's undo

@@ -10,6 +10,17 @@ const proto = Y.Item.prototype as Y.Item & { [PATCHED]?: true };
 if (!proto[PATCHED]) {
   const integrate = proto.integrate;
   proto.integrate = function (this: Y.Item, tr: Y.Transaction, offset: number) {
+    // Yjs lets typing pass the deleted text behind the caret; an undo that restores that text
+    // (another client's Enter there) would put it between the typing and what stands before it.
+    // A rescue's or repair's write keeps Yjs's place, beside what it stands for.
+    if (offset === 0 && tr.local && tr.meta.get('addToHistory') !== false && this.left?.deleted && this.parentSub === null && this.content instanceof Y.ContentString && !(tr.origin instanceof Y.UndoManager)) {
+      let l: Y.Item | null = this.left;
+      while (l?.deleted) l = l.left;
+      this.left = l;
+      this.origin = l && l.lastId;
+      this.right = l ? l.right : (this.parent as Y.AbstractType<any>)._start;
+      this.rightOrigin = this.right && this.right.id;
+    }
     const { left, right } = this;
     if (offset === 0 && left && right && left.right !== right && tr.origin instanceof Y.UndoManager) {
       let r = left.right;
