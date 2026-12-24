@@ -49,6 +49,15 @@ const seamMap = (seams: number[]) => new StepMap(seams.flatMap((at) => [at, 0, S
 const marksTable = (step: Step, pos: number) => (step instanceof AttrStep ? step.pos === pos
   : step instanceof ReplaceAroundStep && step.from === pos && step.gapFrom === pos + 1 && step.slice.size === 2);
 
+// Where the seams lie in the document with the parts joined.
+const seamsOf = (parts: TablePart[]) => parts.slice(1).map((p, i) => p.pos - 3 - i * SEAM);
+
+/** From a position in the whole table to the document's, by its parts. */
+export function realPos(parts: TablePart[]): (pos: number) => number {
+  const map = seamMap(seamsOf(parts));
+  return (pos) => map.map(pos);
+}
+
 export type JoinedTable = {
   /** A transaction on the document with the parts as one table. */
   tr: Transaction;
@@ -67,16 +76,16 @@ export function onWholeTable<T>(tr: Transaction, pos: number, edit: (table: Join
   const at = parts[0].pos;
   const join = EditorState.create({ doc: tr.doc, selection: tr.selection }).tr;
   for (const p of parts.slice(1).reverse()) join.join(p.pos - 1, 2);
-  let seams = parts.slice(1).map((p, i) => p.pos - 3 - i * SEAM);
+  let seams = seamsOf(parts);
   const node = tr.selection instanceof NodeSelection && parts.some((p) => p.pos === tr.selection.from) ? tr.selection.from : null;
   const state = EditorState.create({ doc: join.doc, selection: node == null ? join.selection : NodeSelection.create(join.doc, at) });
   const joined = state.tr;
   for (const [key, value] of metas(tr)) joined.setMeta(key, value);
-  const real = seamMap(seams);
+  const real = realPos(parts);
   const result = edit({ tr: joined, state, pos: at, on: (view) => Object.create(view, {
     state: { value: state },
-    nodeDOM: { value: (p: number) => view.nodeDOM(real.map(p)) },
-    domAtPos: { value: (p: number, side?: number) => view.domAtPos(real.map(p), side) },
+    nodeDOM: { value: (p: number) => view.nodeDOM(real(p)) },
+    domAtPos: { value: (p: number, side?: number) => view.domAtPos(real(p), side) },
   }) as EditorView });
   if (!apply || result === false) return result;
 
@@ -116,6 +125,17 @@ export function onWholeTable<T>(tr: Transaction, pos: number, edit: (table: Join
 
 const FIRST_PART_ONLY = new Set(['joinPrev', 'sectionBreak', 'breakBefore']);
 const metas = (tr: Transaction) => Object.entries((tr as unknown as { meta: Record<string, unknown> }).meta);
+
+/** The table elements the rows of the table at `pos` are drawn in: one for each part. */
+export function tableElements(view: EditorView, table: PMNode, pos: number): HTMLElement[] {
+  const out = new Set<HTMLElement>();
+  table.forEach((_row, offset) => {
+    const row = view.nodeDOM(pos + 1 + offset);
+    const el = row instanceof HTMLElement ? row.closest('table') : null;
+    if (el?.parentElement) out.add(el);
+  });
+  return [...out];
+}
 
 type Run = (props: CommandProps) => boolean;
 

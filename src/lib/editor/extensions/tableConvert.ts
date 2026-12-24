@@ -4,6 +4,7 @@ import { Extension } from '@tiptap/core';
 import { Fragment, type Node as PMNode, type Schema } from '@tiptap/pm/model';
 import { Selection, TextSelection } from '@tiptap/pm/state';
 import { isInTable, selectedRect } from './tableSelection';
+import { onTableParts } from './tableParts';
 import { REBUILDING } from './trackChanges';
 
 // Word's Convert Text to Table and Convert to Text (LibreOffice's Table ▸ Convert). A
@@ -104,7 +105,7 @@ export const TableConvert = Extension.create({
         tr.setSelection(Selection.near(tr.doc.resolve(range.start + 1)));
         return true;
       },
-      tableToText: (separator) => ({ state, tr }) => {
+      tableToText: (separator) => onTableParts(({ state, tr }) => {
         if (!isInTable(state)) return false;
         const rect = selectedRect(state);
         const pos = rect.tableStart - 1;
@@ -112,7 +113,7 @@ export const TableConvert = Extension.create({
         tr.replaceWith(pos, pos + rect.table.nodeSize, tableBlocks(state.schema, rect.table, separator));
         tr.setSelection(TextSelection.near(tr.doc.resolve(pos + 1)));
         return true;
-      },
+      }),
     };
   },
 });

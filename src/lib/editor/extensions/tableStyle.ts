@@ -9,6 +9,7 @@ import { TableMap } from '@tiptap/pm/tables';
 import { ySyncPluginKey } from '@tiptap/y-tiptap';
 import { STATE_RESTORED } from '../undo';
 import { isInTable, selectedRect, onCellsAll } from './tableSelection';
+import { cutTables, onWholeTable, realPos, wholeTable } from './tableParts';
 import {
   DEFAULT_TABLE_LOOK, TABLE_REGIONS, parseTableLook, regionText, resolveTableCell, styleLook,
   stylePaints, tableLookAttr,
@@ -122,22 +123,25 @@ function settleTable(tr: Transaction, tablePos: number, style: TableStyleDef): b
 }
 
 // Every table carrying a style name, with its position, nested ones included. Tables sit
-// at block level, so the walk stops at textblocks.
-// `split`: one part of a table columnsFlow cut at a page boundary (joinPrev). Its cells
-// keep the paint of the whole table, which re-banding one part would shift.
-function styledTables(doc: PMNode): { pos: number; node: PMNode; split: boolean }[] {
-  const out: { pos: number; node: PMNode; split: boolean }[] = [];
-  doc.descendants((node, pos, parent, index) => {
+// at block level, so the walk stops at textblocks. One cut in parts (tableParts.ts) is the
+// table they make up, `real` leading from a position in it to the document's.
+type StyledTable = { pos: number; node: PMNode; parts: PMNode[]; real: (pos: number) => number };
+
+function styledTables(doc: PMNode): StyledTable[] {
+  const out: StyledTable[] = [];
+  const cut = cutTables(doc);
+  doc.descendants((node, pos) => {
     if (node.type.name === 'table' && node.attrs.tableStyle) {
-      const next = parent && index + 1 < parent.childCount ? parent.child(index + 1) : null;
-      out.push({ pos, node, split: !!node.attrs.joinPrev || (next?.type === node.type && !!next.attrs.joinPrev) });
+      const parts = cut.find((t) => t.some((p) => p.pos === pos));
+      if (!parts) out.push({ pos, node, parts: [node], real: (p) => p });
+      else if (parts[0].pos === pos) out.push({ pos, node: wholeTable(parts), parts: parts.map((p) => p.node), real: realPos(parts) });
     }
     return node.isBlock && !node.isTextblock;
   });
   return out;
 }
 
-type StyledTable = ReturnType<typeof styledTables>[number];
+const unchanged = (a: StyledTable, b: StyledTable) => a.parts.length === b.parts.length && a.parts.every((p, i) => p === b.parts[i]);
 
 // The old table each cell's content was in: that content survives a structural edit, and
 // a table none of whose content was there before has arrived.
@@ -176,11 +180,11 @@ function sameGrid(old: PMNode, table: PMNode): boolean {
 // A value the edit itself changed has no past.
 function paintBefore(tables: StyledTable[], transactions: readonly Transaction[], styleOf: (table: PMNode) => TableStyleDef) {
   const byPos = new Map<number, CellPaint>(), byNode = new Map<PMNode, CellPaint>();
-  for (const { pos, node } of tables) {
+  for (const { pos, node, real } of tables) {
     for (const p of tablePaint(node, styleOf(node))) {
       byNode.set(p.cell, p);
       // Just inside the cell, which survives new cell attrs.
-      let at: number | null = pos + 1 + p.pos + 1;
+      let at: number | null = real(pos + 1 + p.pos) + 1;
       for (const tr of transactions) {
         const to = tr.mapping.mapResult(at, 1);
         if (to.deleted) { at = null; break; }
@@ -320,12 +324,13 @@ export const TableStyle = Extension.create<TableStyleOptions>({
       refreshTableStyles: () => ({ tr, dispatch }: CommandProps) => {
         let changed = false;
         const defs = Object.fromEntries(Object.entries(styles()).map(([name, def]) => [name, JSON.stringify(def)]));
-        for (const { pos, node, split } of styledTables(tr.doc)) {
+        for (const { pos, node } of styledTables(tr.doc)) {
           const name = node.attrs.tableStyle as string;
           const style = styles()[name], last = painted()[name];
           if (!style) continue;
-          if (last !== undefined && last !== defs[name]) changed = restyleTable(tr, pos, style, JSON.parse(last)) || changed;
-          else if (!split) changed = settleTable(tr, pos, style) || changed;
+          onWholeTable(tr, pos, (whole) => {
+            changed = (last !== undefined && last !== defs[name] ? restyleTable(whole.tr, whole.pos, style, JSON.parse(last)) : settleTable(whole.tr, whole.pos, style)) || changed;
+          });
         }
         if (dispatch) Object.assign(painted(), defs);
         if (changed && dispatch) dispatch(tr);
@@ -346,8 +351,7 @@ export const TableStyle = Extension.create<TableStyleOptions>({
           const next = styledTables(newState.doc);
           if (!next.length) return null;
           const prev = styledTables(oldState.doc);
-          const kept = new Set(prev.map(t => t.node));
-          const fresh = next.filter(t => !kept.has(t.node) && !t.split);
+          const fresh = next.filter(t => !prev.some(p => unchanged(p, t)));
           if (!fresh.length) return null;
           const origins = tableOrigins(prev);
           // An undo or another writer brings a table painted for its grid already.
@@ -356,20 +360,20 @@ export const TableStyle = Extension.create<TableStyleOptions>({
 
           const tr = newState.tr;
           let changed = false;
-          for (const { pos, node } of fresh) {
+          for (const { pos, node, real } of fresh) {
             const style = styles()[node.attrs.tableStyle as string];
             if (!style) continue;
             const block = cellBlocks(node).find(b => origins.has(b));
             const origin = block && origins.get(block);
             if (origin && sameGrid(origin.node, node)) continue;
-            // setNodeMarkup keeps node sizes, so the collected positions stay valid. Rejoined
-            // parts of a split table hold the whole one's paint.
-            if (!origin || origin.split) { changed = settleTable(tr, pos, style) || changed; continue; }
+            // setNodeMarkup keeps node sizes, so the collected positions stay valid.
+            if (!origin) { onWholeTable(tr, pos, (whole) => { changed = settleTable(whole.tr, whole.pos, style) || changed; }); continue; }
             const paint = tablePaint(node, style);
             if (brought && paint.every(({ cell, next }) => same(cell.attrs.region, next.region))) continue;
-            before ??= paintBefore(prev.filter(t => !t.split && !next.some(n => n.node === t.node)), transactions,
+            before ??= paintBefore(prev.filter(t => !next.some(n => unchanged(n, t))), transactions,
               table => styles()[table.attrs.tableStyle as string] ?? style);
-            changed = writePaint(tr, pos, keepOwn(paint, style, p => before!(pos + 1 + p.pos, p.cell))) || changed;
+            const own = keepOwn(paint, style, p => before!(real(pos + 1 + p.pos), p.cell));
+            onWholeTable(tr, pos, (whole) => { changed = writePaint(whole.tr, whole.pos, own) || changed; });
           }
           return changed ? tr : null;
         },

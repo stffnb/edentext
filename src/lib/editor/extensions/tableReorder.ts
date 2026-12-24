@@ -5,6 +5,7 @@ import { Fragment, type Node as PMNode } from '@tiptap/pm/model';
 import { NodeSelection, TextSelection, type EditorState, type Transaction } from '@tiptap/pm/state';
 import { CellSelection, TableMap, cellAround } from '@tiptap/pm/tables';
 import { isInTable, selectedRect } from './tableSelection';
+import { onTableParts } from './tableParts';
 import { REBUILDING } from './trackChanges';
 import { selectionTableRtl } from './tableView';
 import { closeGroup } from '../undo';
@@ -195,12 +196,12 @@ export const TableReorder = Extension.create({
 
   addCommands() {
     return {
-      moveRow: (dir) => ({ state, dispatch }) => moveTableRow(state, dir, dispatch),
+      moveRow: (dir) => onTableParts(({ state, dispatch }) => moveTableRow(state, dir, dispatch)),
       // A side the reader sees: a right-to-left table's columns run mirrored.
-      moveColumn: (side) => ({ state, view, dispatch }) => {
+      moveColumn: (side) => onTableParts(({ state, view, dispatch }) => {
         const rtl = !!view && isInTable(state) && selectionTableRtl(view, state.selection.from);
         return moveTableColumn(state, (side === 'left') !== rtl ? -1 : 1, dispatch);
-      },
+      }),
       selectCell: () => ({ state, tr, dispatch }) => {
         if (!isInTable(state)) return false;
         if (dispatch) {
