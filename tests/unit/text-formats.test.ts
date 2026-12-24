@@ -246,6 +246,27 @@ describe('the clipboard', () => {
     expect(fromHtml(localPastedHtml(html)).eq(doc)).toBe(true);
   });
 
+  it('keeps a run format under every span mark around the text', () => {
+    const formats = [
+      { docxRunRaw: [{ n: 'noProof' }] }, { color: '#4472C4', docxRunRaw: [{ n: 'lang', a: { bidi: 'ar-SA' } }] },
+      { lang: 'fr-FR' }, { hidden: true }, { caps: false }, { noUnderline: true }, { outline: true }, { kernFromPt: 14 }, { textScale: 150 },
+      { textBorder: '1pt solid #FF0000' }, { fitTextWidth: 50, fitTextId: 5 }, { textCombine: 'none', textCombineId: 3 },
+      { textRotation: 90, textRotationFit: false }, { textAnimation: 'lights' },
+    ];
+    const control = [{ k: 'k1', pr: '<w:tag w:val="t"/>', was: '1-abc' }];
+    const around: { type: string; attrs: Record<string, unknown> }[][] = [
+      [], [{ type: 'comment', attrs: { id: 'c1', text: 'note' } }], [{ type: 'bookmark', attrs: { name: 'b1' } }],
+      [{ type: 'insertion', attrs: { id: 'i1' } }], [{ type: 'deletion', attrs: { id: 'd1' } }], [{ type: 'docxSdt', attrs: { docxSdt: JSON.stringify(control) } }],
+    ];
+    around.push(around.flat());
+    const text = (attrs: object, marks: object[]) => ({ type: 'text', text: 'x', marks: [{ type: 'textStyle', attrs }, { type: 'underline', attrs: { lineColor: '#FF0000' } }, ...marks] });
+    for (const attrs of formats) for (const marks of around) {
+      const doc = PMNode.fromJSON(schema, { type: 'doc', content: [{ type: 'paragraph', content: [text(attrs, marks)] }] });
+      const back = fromHtml(localPastedHtml(copy(doc)));
+      expect(back.eq(doc), `${JSON.stringify(attrs)} under ${marks.map((m) => m.type)}: ${JSON.stringify(back.firstChild!.firstChild!.toJSON().marks)}`).toBe(true);
+    }
+  });
+
   it('carries list markers and table cells in its plain text', () => {
     const doc = fromHtml('<ol><li><p>a</p></li><li><p>b</p></li></ol><table><tr><td><p>x</p></td><td><p>y</p></td></tr></table>');
     expect(plainText(doc.content)).toBe('1.\ta\n2.\tb\nx\ty');
