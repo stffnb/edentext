@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
-// The user's own list of commands (quick access bar): what is read back from the browser's
+// The user's own lists of commands (quick access bar, Favorites tab): what is read back from the browser's
 // storage, and the steps the right-click menu and the customise dialog take on it.
 import { describe, expect, it } from 'vitest';
-import { MAX_COMMANDS, PINNABLE, movedCommand, withCommand, withoutCommand } from '../../src/lib/components/ribbon/commandLists';
+import { MAX_COMMANDS, MAX_GROUPS, MAX_GROUP_NAME, PINNABLE, allOf, movedCommand, movedGroup, movedGroupCommand, withCommand, withGroupCommand, withoutCommand, withoutGroupCommand } from '../../src/lib/components/ribbon/commandLists';
+import { parseFavorites } from '../../src/lib/storage/favorites.svelte';
 import { parseQuickAccess } from '../../src/lib/storage/quickAccess.svelte';
 
 const stored = (v: unknown) => parseQuickAccess(JSON.stringify(v));
@@ -44,7 +45,43 @@ describe('changing a list of commands', () => {
   it('offers no field and no command twice', () => {
     const ids = PINNABLE.map((c) => c.id);
     expect(new Set(ids).size).toBe(ids.length);
-    for (const field of ['fontFamily', 'fontSize', 'spaceBefore', 'crop-top', 'customizeQuickAccess']) expect(ids).not.toContain(field);
+    for (const field of ['fontFamily', 'fontSize', 'spaceBefore', 'crop-top', 'customizeQuickAccess', 'customizeFavorites']) expect(ids).not.toContain(field);
     for (const id of ['bold', 'sortParagraphs', 'sort-desc', 'newDocument', 'insertAbove']) expect(ids).toContain(id);
+  });
+});
+
+describe('the groups of the Favorites tab', () => {
+  const groups = [{ name: 'One', commands: ['a', 'gone', 'b'] }, { name: '', commands: [] }, { name: 'Two', commands: ['c'] }];
+  const show = (g: typeof groups) => g.map((x) => `${x.name}:${x.commands.join()}`).join(' ');
+
+  it('reads what is stored: each command once in all, names and numbers within their limits', () => {
+    for (const raw of [null, '', '{', '7', '{}', '[null,4,"x"]']) expect(parseFavorites(raw), String(raw)).toEqual([]);
+    expect(parseFavorites(JSON.stringify([{ name: ' One ', commands: ['a', 'b', 'a'] }, { commands: ['b', 'later'] }, { name: 3, commands: 'x' }])))
+      .toEqual([{ name: 'One', commands: ['a', 'b'] }, { name: '', commands: ['later'] }, { name: '', commands: [] }]);
+    const many = Array.from({ length: MAX_GROUPS + 3 }, (_, i) => ({ name: 'n'.repeat(99), commands: Array.from({ length: 9 }, (_, j) => `c${i}-${j}`) }));
+    const read = parseFavorites(JSON.stringify(many));
+    expect([read.length, read[0].name.length, allOf(read).length]).toEqual([MAX_GROUPS, MAX_GROUP_NAME, MAX_COMMANDS]);
+  });
+
+  it('adds into a group, making the first, never twice and never past the limit', () => {
+    expect(withGroupCommand([], 'x')).toEqual([{ name: '', commands: ['x'] }]);
+    expect(show(withGroupCommand(groups, 'x'))).toBe('One:a,gone,b : Two:c,x');
+    expect(show(withGroupCommand(groups, 'x', 0, 'a'))).toBe('One:a,x,gone,b : Two:c');
+    expect(withGroupCommand(groups, 'c', 0)).toEqual(groups);
+    const full = [{ name: '', commands: Array.from({ length: MAX_COMMANDS }, (_, i) => `c${i}`) }, { name: '', commands: [] }];
+    expect(withGroupCommand(full, 'x')).toEqual(full);
+    expect(show(withoutGroupCommand(groups, 'b'))).toBe('One:a,gone : Two:c');
+  });
+
+  it('moves a command through its group and over into the next, and a group as a whole', () => {
+    const shown = (id: string) => id !== 'gone';
+    expect(show(movedGroupCommand(groups, 'b', -1, shown))).toBe('One:b,a,gone : Two:c');
+    expect(show(movedGroupCommand(groups, 'b', 1, shown))).toBe('One:a,gone :b Two:c');
+    expect(show(movedGroupCommand(groups, 'c', -1, shown))).toBe('One:a,gone,b :c Two:');
+    expect(movedGroupCommand(groups, 'a', -1, shown)).toEqual(groups);
+    expect(movedGroupCommand(groups, 'c', 1, shown)).toEqual(groups);
+    expect(show(movedGroup(groups, 0, 1))).toBe(': One:a,gone,b Two:c');
+    expect(movedGroup(groups, 0, -1)).toEqual(groups);
+    expect(movedGroup(groups, 2, 1)).toEqual(groups);
   });
 });
