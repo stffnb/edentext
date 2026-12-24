@@ -319,6 +319,8 @@ describe('sorting paragraphs', () => {
     // The caret stays in its row, and what was typed just before stays when the sort is undone.
     editor.commands.insertContent('5');
     editor.commands.sortParagraphs();
+    // Sorting what is in order is no step of its own.
+    editor.commands.sortParagraphs();
     editor.commands.undo();
     expect(texts()).toEqual(['name', 'n', 'c', '52', 'y', 'z', '1', '']);
   });

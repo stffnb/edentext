@@ -128,6 +128,8 @@ export const TableSort = Extension.create({
           if (!canSortTable(rect.table)) return false;
           if (dispatch) {
             const rows = sortedRows(rect.table, options, tableNumberLocale(), sortCollators(tableLanguage()));
+            // Rows already in order are left alone: no step to undo, nothing unsaved.
+            if (rows.every((row, i) => row === rect.table.child(i))) return true;
             const table = rect.table.type.create(rect.table.attrs, rows, rect.table.marks);
             const from = rect.tableStart - 1;
             const tr = state.tr.replaceWith(from, from + rect.table.nodeSize, table);
