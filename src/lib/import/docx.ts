@@ -496,6 +496,7 @@ export function importDocx(bytes: Uint8Array, convertedImages: ConvertedImages =
   const numberingDoc = files['word/numbering.xml'] ? parseXml(strFromU8(files['word/numbering.xml'])) : null;
   const theme = themeColors(themeDoc);
   const styles = new DocxStyles(stylesDoc, numberingDoc, themeDoc, (holder) => drawingColor(holder, { themeColors: theme }, W14));
+  styles.ownStarts = ownFile(files);
   const warnings = new Set<string>();
 
   const styleNames = new Map<string, string>();
@@ -6533,8 +6534,12 @@ function furtherMarked(files: Record<string, Uint8Array>): boolean {
 // application, as the docx package writes it; Word, LibreOffice and others name theirs.
 // Only where the first section runs right to left: a later one's own direction is never its text's.
 function sectionDirOnly(files: Record<string, Uint8Array>, styles: DocxStyles): boolean {
+  return ownFile(files) && styles.paragraphBidi(null) == null;
+}
+
+function ownFile(files: Record<string, Uint8Array>): boolean {
   const app = files['docProps/app.xml'];
-  return !!app && styles.paragraphBidi(null) == null && !/<(?:\w+:)?Application\b/.test(strFromU8(app));
+  return !!app && !/<(?:\w+:)?Application\b/.test(strFromU8(app));
 }
 
 // A section break's w:type: 'continuous'/'nextColumn' flow within the page; anything

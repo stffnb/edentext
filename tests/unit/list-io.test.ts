@@ -715,6 +715,13 @@ describe('a DOCX numbering replacing levels of its list', () => {
     return out;
   };
 
+  // EdenText up to 0.18 wrote a sub-list's set start so; its docProps/app.xml names no application.
+  it.each([['EdenText', '', 4], ['Word', '<Application>Microsoft Office Word</Application>', null]])('starting elsewhere without an override, in a file of %s', (_n, app, want) => {
+    const r = imported(item(1) + item(1, 1), { numbering: abs(0, base) + num(1, over(1, lvl(1, 'lowerLetter', '%2.', 4))), files: { 'docProps/app.xml': `<Properties>${app}</Properties>` } });
+    const sub = (r.content as N).content[0].content[0].content[1];
+    expect([sub.type, sub.attrs?.start ?? null]).toEqual(['orderedList', want]);
+  });
+
   it.each<[string, string, string, string[], string?]>([
     // A replaced level's own start says nothing without a start override (measured in Word).
     ['in format and text, not its start', num(1, over(0, lvl(0, 'upperRoman', '(%1)', 5))), item(1), ['( upper-roman-paren']],
