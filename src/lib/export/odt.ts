@@ -51,7 +51,7 @@ import { withBidiControls } from '../utils/bidiEmbed';
 import { isSymbolFont, symbolMarksToFonts } from '../utils/symbolFonts';
 import { eastAsianToOdf, type EastAsianProps } from '../utils/eastAsianLayout';
 import { effectsToOdf, isEmphasis, normalizeTextScale, normalizeTextOutline, runKerns } from '../editor/extensions/textEffects';
-import { BORDER_SIDES, parseBorderAttr } from '../editor/extensions/tableCellBorders';
+import { BORDER_SIDES, borderPads, padOn, parseBorderAttr, type RuleSide } from '../editor/extensions/tableCellBorders';
 import { parseCellPadding, DEFAULT_CELL_PADDING, type CellPadding } from '../editor/extensions/tableCellPadding';
 import { cellTextFlow } from '../editor/extensions/tableCellAlign';
 import { TEXTBOX_PADDING_CM, bandStrokeCm, boxTextWidthCm, type TextVAlign } from '../editor/extensions/textBox';
@@ -2232,7 +2232,7 @@ type ParaStyle = {
   borderBottom: string | null;
   borderLeft: string | null;
   // pt between the text and its rules, on the ruled sides (fo:padding-*).
-  borderPadding: number | null;
+  borderPadding: number | string | null;
   borderJoin: false | null; // style:join-border="false" (paragraphBox.ts)
   // The block's own base direction (textDirection.ts); null inherits the page's.
   dir: 'ltr' | 'rtl' | null;
@@ -2359,7 +2359,7 @@ function paraStyleFromAttrs(attrs: TiptapNode['attrs'], withIndents = true): Par
     borderRight: border(attrs?.borderRight),
     borderBottom: border(attrs?.borderBottom),
     borderLeft: border(attrs?.borderLeft),
-    borderPadding: typeof attrs?.borderPadding === 'number' && attrs.borderPadding > 0 ? attrs.borderPadding : null,
+    borderPadding: borderPads(attrs?.borderPadding).some(Boolean) ? (attrs!.borderPadding as number | string) : null,
     borderJoin: attrs?.borderJoin === false ? false : null,
     dir: attrs?.dir === 'rtl' || attrs?.dir === 'ltr' ? attrs.dir : null,
     // An explicit 0 is kept: it overrides the named style's indent.
@@ -2416,7 +2416,7 @@ function paraStyleProps(style: ParaStyle): string[] {
   ] as const) {
     const v = style[attr];
     if (v) props.push(`fo:border-${side}="${v}"`);
-    if (v && style.borderPadding != null) props.push(`fo:padding-${side}="${style.borderPadding}pt"`);
+    if (v && style.borderPadding != null) props.push(`fo:padding-${side}="${padOn(style.borderPadding, attr)}pt"`);
   }
   if (style.borderJoin === false) props.push('style:join-border="false"');
   const wm = writingModeOf(style.dir);
@@ -3195,7 +3195,7 @@ function boxSpecToProps(spec: string): string {
   if (bg) props.push(`fo:background-color="${bg}"`);
   for (const [v, side] of [[bt, 'top'], [br, 'right'], [bb, 'bottom'], [bl, 'left']] as const) {
     if (v) props.push(`fo:border-${side}="${v}"`);
-    if (v && pad) props.push(`fo:padding-${side}="${pad}"`);
+    if (v && pad) props.push(`fo:padding-${side}="${padOn(pad.slice(0, -2), `border${side[0].toUpperCase()}${side.slice(1)}` as RuleSide)}pt"`);
   }
   if (join === 'j0') props.push('style:join-border="false"');
   // LibreOffice writes 0/0 for "off"; the default style carries the 2 of "on".
@@ -3281,7 +3281,7 @@ function ownStyleAttrs(style: { para: Record<string, unknown>; text: Record<stri
     if (!v || v === 'none') continue;
     para[`fo:border-${side}`] = String(v);
     // The gap to the rule, on the ruled sides only — fo:padding would ring the block.
-    if (p.borderPadding != null) para[`fo:padding-${side}`] = `${p.borderPadding}pt`;
+    if (p.borderPadding != null) para[`fo:padding-${side}`] = `${padOn(p.borderPadding, key)}pt`;
     if (style.para.borderJoin === false) para['style:join-border'] = 'false';
   }
   const contextual = (style.para as ParaProps).contextualSpacing;
@@ -7608,7 +7608,7 @@ export type HfExport = {
 };
 
 // The full document → .odt pipeline, DOM-free; returns the .odt bytes.
-export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAULT_MARGINS, orientation: Orientation = 'portrait', hf?: HfExport, language?: ExportLanguage | null, pageFormat: PageFormat = 'A4', styles: StyleSheet = builtinStyleSheet(), tabIntervalCm: number = DEFAULT_TAB_INTERVAL_CM, spacingModel: SpacingModel = 'add', rtl = false, notesSettings: NoteSettings = DEFAULT_NOTE_SETTINGS, props: DocProperties = EMPTY_DOC_PROPERTIES, hyphenate = false, pageNumbering: PageNumbering = DEFAULT_PAGE_NUMBERING, decor: PageDecor = EMPTY_PAGE_DECOR, lineNumbering: LineNumbering = DEFAULT_LINE_NUMBERING, recordChanges = false, foldMarks = false, spacingAtPageStart: SpacingAtPageStart = true, fonts: EmbeddedFont[] = [], lineGrid: LineGrid = DEFAULT_LINE_GRID, balanceSpaces = false, recordLock: RecordLock | null = null, justifyShrink = false, justifyBeforeBreak = true, _docxCompat: readonly string[] = [], _docxProtection: string | null = null, restriction: EditRestriction | null = null): Promise<Uint8Array> {
+export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAULT_MARGINS, orientation: Orientation = 'portrait', hf?: HfExport, language?: ExportLanguage | null, pageFormat: PageFormat = 'A4', styles: StyleSheet = builtinStyleSheet(), tabIntervalCm: number = DEFAULT_TAB_INTERVAL_CM, spacingModel: SpacingModel = 'add', rtl = false, notesSettings: NoteSettings = DEFAULT_NOTE_SETTINGS, props: DocProperties = EMPTY_DOC_PROPERTIES, hyphenate = false, pageNumbering: PageNumbering = DEFAULT_PAGE_NUMBERING, decor: PageDecor = EMPTY_PAGE_DECOR, lineNumbering: LineNumbering = DEFAULT_LINE_NUMBERING, recordChanges = false, foldMarks = false, spacingAtPageStart: SpacingAtPageStart = true, fonts: EmbeddedFont[] = [], lineGrid: LineGrid = DEFAULT_LINE_GRID, balanceSpaces = false, recordLock: RecordLock | null = null, justifyShrink = false, justifyBeforeBreak = true, _docxCompat: readonly string[] = [], _docxProtection: string | null = null, restriction: EditRestriction | null = null, rulesOutside = false): Promise<Uint8Array> {
   // Images become IMG sentinels before serialization; applyImages resolves them and writes
   // the Pictures/ + manifest entries. Text boxes and columns hoist after replacePageBreaks
   // (so PGB misses their blocks) and before the inline passes (which then cover them).
@@ -7932,7 +7932,7 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
   const withPages = applyPagesBorder(withSections, decor.border, margins.mirrored === true);
   const withWatermark = applyFoldMarksOdf(applyMarksOdf(hoistPageFramesOdf(withPages), looks, hf?.sections?.length ? hf.sections : [(hf ?? {}) as HfSet]), foldMarks);
   const withFonts = applyPictureBulletsOdf(applyEmbeddedFontsOdf(declareReferencedFonts(withWatermark, styles), fonts));
-  return zipFinal(applyLineAtLeast(collapseTableBorders(fillScriptSlots(declareLoext(applyOdfVersion(applyDocProperties(applyPageNumberStart(applySpacingModel(withFonts, spacingModel, spacingAtPageStart, balanceSpaces, recordLock, rowHeights.some((r) => r?.includes('row-height=')), justifyShrink, justifyBeforeBreak, restriction, !!margins.gutterTop && !margins.mirrored, !outlineIsEmpty(styles?.outline)), pageNumbering.start), props)))))));
+  return zipFinal(applyLineAtLeast(collapseTableBorders(fillScriptSlots(declareLoext(applyOdfVersion(applyDocProperties(applyPageNumberStart(applySpacingModel(withFonts, spacingModel, spacingAtPageStart, balanceSpaces, recordLock, rowHeights.some((r) => r?.includes('row-height=')), justifyShrink, justifyBeforeBreak, restriction, !!margins.gutterTop && !margins.mirrored, !outlineIsEmpty(styles?.outline), rulesOutside), pageNumbering.start), props)))))));
 }
 
 // A pass that writes a loext: attribute (a character indent) or a drawooo: one (a shape's
@@ -8055,7 +8055,7 @@ function restrictionItems(r: EditRestriction | null): string {
     + (r.word ? item('EdentextEditRestrictionWord', 'string', escapeXml(r.word)) : '');
 }
 
-function applySpacingModel(odtBytes: Uint8Array, model: SpacingModel, atPageStart: SpacingAtPageStart = true, balanceSpaces = false, lock: RecordLock | null = null, rowHeights = false, justifyShrink = false, justifyBeforeBreak = true, restriction: EditRestriction | null = null, gutterAtTop = false, chapters = false): Uint8Array {
+function applySpacingModel(odtBytes: Uint8Array, model: SpacingModel, atPageStart: SpacingAtPageStart = true, balanceSpaces = false, lock: RecordLock | null = null, rowHeights = false, justifyShrink = false, justifyBeforeBreak = true, restriction: EditRestriction | null = null, gutterAtTop = false, chapters = false, rulesOutside = false): Uint8Array {
   const files = unzipSync(odtBytes);
   // LibreOffice's own form of it, which also reaches tabs: only where a page break asks for it.
   const sectionsOnly = atPageStart === 'sections' && ['content.xml', 'styles.xml'].some((f) => files[f] && strFromU8(files[f]).includes('fo:break-before="page"'));
@@ -8071,6 +8071,8 @@ function applySpacingModel(odtBytes: Uint8Array, model: SpacingModel, atPageStar
     (balanceSpaces ? '<config:config-item config:name="BalanceSpacesAndIdeographicSpaces" config:type="boolean">true</config:config-item>' : '') +
     (justifyBeforeBreak ? '' : '<config:config-item config:name="DoNotJustifyLinesWithManualBreak" config:type="boolean">true</config:config-item>') +
     (justifyShrink ? '<config:config-item config:name="JustifyLinesWithShrinking" config:type="boolean">true</config:config-item>' : '') +
+    // A paragraph's side rules outside its indents, as LibreOffice reads a DOCX.
+    (rulesOutside ? '<config:config-item config:name="InvertBorderSpacing" config:type="boolean">true</config:config-item>' : '') +
     (rowHeights ? '<config:config-item config:name="MinRowHeightInclBorder" config:type="boolean">true</config:config-item>' : '') +
     // Absent, a chapter level no heading had yet shows 0 (5.0.1) instead of its start (probed).
     (chapters ? '<config:config-item config:name="UseOldNumbering" config:type="boolean">false</config:config-item>' : '') +

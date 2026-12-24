@@ -19,8 +19,9 @@ import { keptPictureFor, svgToPngDataUrl } from '../import/imageFormats';
 import { DEFAULT_DATE_FORMAT, DEFAULT_TIME_FORMAT, docxPicture, findFormat } from '../utils/dateTime';
 import { chainOf, chainParts } from '../utils/orderedListTypes';
 import { besideBox, countedLists, itemPlaces, joinedColumns, leafShown, innerListPlace, listLabel, listLevelLook, topListPlace, type ListLevelLook, type ListPlace } from './textExport';
-import { parseBorderAttr } from '../editor/extensions/tableCellBorders';
+import { padOn, parseBorderAttr } from '../editor/extensions/tableCellBorders';
 import { DEFAULT_CELL_PADDING, parseCellPadding } from '../editor/extensions/tableCellPadding';
+import { moveRuledIndents } from '../styles/ruledIndents';
 import { DEFAULT_STYLE, resolveStyle, type StyleSheet, type TextProps } from '../styles/styleSheet';
 import { parseLatex } from '../math/latex';
 import { asFillGradient, asShapeShadow, asTextArea, boxHeads, foldAngle, SHAPES, holdsNoText, isLineKind, isShapeKind, parseSvgPath, type PathHeads, type ShapeKind } from '../utils/shapes';
@@ -55,6 +56,8 @@ export interface RtfPage {
   rtl?: boolean;
   /** 'max': a paragraph's space above and the one below it overlap (`storage/spacingModel.ts`). */
   spacingModel?: 'add' | 'max';
+  /** Side rules stand outside the text's indent already (`storage/rulesOutside.ts`). */
+  rulesOutside?: boolean;
   /** How footnotes and endnotes count and where footnotes sit. */
   notes?: NoteSettings;
   /** Each formula's picture for a reader without RTF math (`mathPictures`, `formulaKey`). */
@@ -705,9 +708,9 @@ class RtfWriter {
     if (a.dir === 'rtl') out += '\\rtlpar';
     if (hexColor(a.backgroundColor)) out += `\\cbpat${this.color(hexColor(a.backgroundColor)!)}`;
     else if (a.backgroundColor === 'transparent') out += '\\cbpat0';
-    const pad = Math.round((points(a.borderPadding) ?? 0) * 20);
     for (const [side, word] of [['borderTop', 't'], ['borderLeft', 'l'], ['borderBottom', 'b'], ['borderRight', 'r']] as const) {
       const line = this.border(a[side]);
+      const pad = Math.round(padOn(a.borderPadding, side) * 20);
       if (line) out += `\\brdr${word}${line}${pad ? `\\brsp${pad}` : ''}`;
     }
     // The block's own font and size render its unmarked text: they open its runs.
@@ -1040,6 +1043,12 @@ class RtfWriter {
 
 /** The document as one RTF file, every recorded change taken as it stands in `doc`. */
 export function rtfDocument(doc: PMNode, page: RtfPage, meta: { title: string; author?: string; subject?: string; keywords?: string; description?: string }, sheet?: StyleSheet): string {
+  if (!page.rulesOutside && sheet) {
+    const [[json, hf], styles] = moveRuledIndents([doc.toJSON(), page.hf], sheet, page.rtl);
+    doc = doc.type.schema.nodeFromJSON(json);
+    page = { ...page, hf };
+    sheet = styles;
+  }
   doc = joinedColumns(doc);
   doc = doc.copy(countedLists(doc.content, sheet));
   const w = new RtfWriter(doc, sheet);

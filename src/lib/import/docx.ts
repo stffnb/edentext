@@ -99,7 +99,7 @@ import { clampColumnGap, MAX_COLUMN_COUNT } from '../editor/extensions/columns';
 import { cmToTwips, firstGapCm, storeColumnWidths } from '../utils/columnWidths';
 import { astToLatex } from '../math/latex';
 import { parseOmml, OMML_NS, type LimDefaults } from '../math/omml';
-import { borderValue, type BorderLine } from '../editor/extensions/tableCellBorders';
+import { borderValue, packPads, type BorderLine, type RuleSide } from '../editor/extensions/tableCellBorders';
 import { atLeastValue } from '../utils/lineSpacing';
 import { firstBlockJson } from '../utils/sectionOpener';
 
@@ -650,6 +650,7 @@ export function importDocx(bytes: Uint8Array, convertedImages: ConvertedImages =
     balanceSpaces: docSetting(files, 'balanceSingleByteDoubleByteWidth'),
     justifyShrink: ctx.compatMode >= 15,
     justifyBeforeBreak: !docSetting(files, 'doNotExpandShiftReturn'),
+    rulesOutside: true,
     // A page border holds its own w:bordersDoNotSurround*; without one they are only carried.
     docxCompat: [...docCompatSwitches(files, ctx.compatMode).filter((e) => !(ownLooks.some((l) => l.border) && e.startsWith('bordersDoNotSurround'))), ...docFontEntries(files), ...(ownTheme ? [ownTheme] : []), ...(pageTheme ? [pageTheme] : []),
       ...carriedTableStyles(stylesDoc?.documentElement, (name) => !!builtinTableStyles()[name])],
@@ -1984,7 +1985,7 @@ function stylePara(ctx: Ctx, id: string | null): ParaProps {
   // 'transparent' where one along the chain takes the shading away again.
   const shd = ctx.styles.paragraphShading(id);
   if (shd) out.backgroundColor = shadingFill(shd) ?? 'transparent';
-  let space: number | null = null;
+  const pads: Partial<Record<RuleSide, number>> = {};
   for (const [wSide, attr] of PARA_BORDER_SIDES) {
     for (const pBdr of ctx.styles.paragraphBorders(id)) {
       const side = fc(pBdr, wSide);
@@ -1992,17 +1993,17 @@ function stylePara(ctx: Ctx, id: string | null): ParaProps {
       const v = paraBorderAttr(side);
       if (v) {
         out[attr] = v;
-        // w:space is in whole points, per side; the widest gap is the paragraph's.
-        space = Math.max(space ?? 0, intAttr(side, W, 'space') ?? 0);
+        pads[attr] = intAttr(side, W, 'space') ?? 0;
       }
       break; // the nearest level that declares the side decides it
     }
   }
-  if (space) out.borderPadding = space;
+  const pad = packPads(pads);
+  if (pad) out.borderPadding = pad;
   // A style's w:between keeps each of its paragraphs a box of its own, as LibreOffice
   // draws it and writes it to ODF (join-border="false", probed); nil lets them merge.
   const between = ctx.styles.paragraphBorders(id).map((pBdr) => fc(pBdr, 'between')).find(Boolean);
-  if (space != null && between && paraBorderAttr(between)) out.borderJoin = false;
+  if (Object.keys(pads).length && between && paraBorderAttr(between)) out.borderJoin = false;
   return out;
 }
 
@@ -2891,7 +2892,7 @@ function readParaBox(ppr: Element | null): Record<string, string | number | bool
 
   const pBdr = fc(ppr, 'pBdr');
   if (pBdr) {
-    let space = 0;
+    const pads: Partial<Record<RuleSide, number>> = {};
     const group = betweenGroup(pBdr);
     for (const [wSide, attr] of PARA_BORDER_SIDES) {
       const side = group && wSide === 'top' && !group.first ? fc(pBdr, 'between')
@@ -2899,11 +2900,11 @@ function readParaBox(ppr: Element | null): Record<string, string | number | bool
       const v = paraBorderAttr(side);
       if (v) {
         out[attr] = v;
-        // w:space in whole points, per side; the widest is the paragraph's, as on styles.
-        space = Math.max(space, intAttr(side!, W, 'space') ?? 0);
+        pads[attr] = intAttr(side!, W, 'space') ?? 0;
       }
     }
-    if (space) out.borderPadding = space;
+    const pad = packPads(pads);
+    if (pad) out.borderPadding = pad;
     if (group) out.borderJoin = false;
   }
   return out;

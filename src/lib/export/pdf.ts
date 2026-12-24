@@ -1075,6 +1075,8 @@ export interface PrintPdfOptions {
   markupAttrs?: string;
   /** The document's spacing model (`storage/spacingModel`), which the page's CSS reads. */
   spacingModel?: SpacingModel;
+  /** Side rules stand outside the text's indent (`storage/rulesOutside`). */
+  rulesOutside?: boolean;
   pageDecor?: PageDecor;
   hfDistances?: HfDistances;
   /** Bookmarks from the headings; only the desktop app's engine can make them (default on). */
@@ -1656,6 +1658,7 @@ async function printHtml(opts: PrintPdfOptions): Promise<{ html: string; title: 
     printMarkup: opts.printMarkup,
     markupAttrs: opts.markupAttrs,
     spacingModel: opts.spacingModel,
+    rulesOutside: opts.rulesOutside,
   };
   const title = (o.fileName ?? deriveFilename(o.json)).replace(/\.(odt|pdf)$/i, '');
   // The layers are Svelte DOM and generateHTML knows nothing of them, so this path
@@ -1708,7 +1711,7 @@ async function printHtml(opts: PrintPdfOptions): Promise<{ html: string; title: 
   const html =
     `<!doctype html><html data-theme="light"${lang}${tabs}><head><meta charset="utf-8"><title>${esc(opts.info?.title?.trim() || title)}</title>` +
     `<style>${globalCss}\n${editorCss}\n${styleCss(styleSheet())}\n${css}</style></head>` +
-    `<body>${art?.body ?? ''}<div class="paper ${inkClass(o.pageDecor?.background)}"${o.markupAttrs ?? ''}${o.spacingModel ? ` data-spacing-model="${o.spacingModel}"` : ''}>${o.rtl ? '<div class="tiptap-host" dir="rtl">' : ''}<div class="tiptap" data-em-spans>${host.innerHTML}</div>${o.rtl ? '</div>' : ''}${list}</div></body></html>`;
+    `<body>${art?.body ?? ''}<div class="paper ${inkClass(o.pageDecor?.background)}"${o.markupAttrs ?? ''}${o.spacingModel ? ` data-spacing-model="${o.spacingModel}"` : ''}${o.rulesOutside ? ' data-rules-outside' : ''}>${o.rtl ? '<div class="tiptap-host" dir="rtl">' : ''}<div class="tiptap" data-em-spans>${host.innerHTML}</div>${o.rtl ? '</div>' : ''}${list}</div></body></html>`;
   return { html, title };
 }
 

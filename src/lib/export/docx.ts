@@ -57,12 +57,13 @@ import { indexKindOf, INDEX_TITLES, INDEX_COLUMN_GAP_CM, type IndexKind, leaderO
 import { bibSources, citationText, DOCX_BIB_FIELD, DOCX_SOURCE_TYPE, type BibSource } from '../editor/extensions/bibliographyEntry';
 import { docxBibStyle, isCitationStyle, type CitationStyle, type CiteBrackets } from '../utils/citationStyle';
 import { HEADER_SHADE } from '../editor/extensions/tableHeaderRow';
-import { parseBorderAttr, type BorderLine, type BorderSide } from '../editor/extensions/tableCellBorders';
+import { padOn, parseBorderAttr, type BorderLine, type BorderSide } from '../editor/extensions/tableCellBorders';
 import { parseCellPadding, DEFAULT_CELL_PADDING } from '../editor/extensions/tableCellPadding';
 import { cellTextFlow } from '../editor/extensions/tableCellAlign';
 import { parseTabStops, type TabAlign } from '../editor/extensions/tabStops';
 import { dropCapChars, normalizeDropCap, type DropCap } from '../editor/extensions/dropCap';
 import { FRAME_PR_KEYS, normalizeFramePr } from '../editor/extensions/paragraphFrame';
+import { moveRuledIndents } from '../styles/ruledIndents';
 import { placeStyleFlags } from '../styles/docxStyleFlags';
 import { liveRunRaw } from '../utils/docxRunRaw';
 import { withTheme } from '../utils/docxTheme';
@@ -4757,7 +4758,7 @@ function paraBordersOf(attrs: TiptapNode['attrs']) {
   for (const [attr, side] of [['borderTop', 'top'], ['borderLeft', 'left'], ['borderBottom', 'bottom'], ['borderRight', 'right']] as const) {
     const b = parseBorderAttr(attrs?.[attr] as string | null);
     // w:space is the gap to the rule in points; the editor draws none unless one is set.
-    if (b && b !== 'none') out[side] = { ...docxLine(b), color: hexColor(b.color) ?? '000000', space: Number(attrs?.borderPadding) || 0 };
+    if (b && b !== 'none') out[side] = { ...docxLine(b), color: hexColor(b.color) ?? '000000', space: Math.min(31, Math.round(padOn(attrs?.borderPadding, attr))) };
   }
   // An unmerged block's top rule is its w:between too: a like neighbour then still draws
   // it between the two instead of merging them into one box.
@@ -6143,7 +6144,10 @@ export async function buildDocx(
   docxCompat: readonly string[] = [],
   docxProtection: string | null = null,
   restriction: EditRestriction | null = null,
+  // false: the document keeps its side rules inside the indent, as ODF does.
+  rulesOutside = true,
 ): Promise<Uint8Array> {
+  if (!rulesOutside) [[docJson, hf], styles] = moveRuledIndents([docJson, hf], styles, rtl);
   docLangTag = localeTag(language ? language.language : 'en');
   // Before the walk: every picture the file can hold has to be a raster by then, and
   // rasterizing is async where the emitters that place them are not.

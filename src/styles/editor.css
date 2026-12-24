@@ -324,8 +324,13 @@
   --sec-inset-end: 0px;
   --ind: 0px;
   --indent-first: 0px;
+  --ind-r: 0px;
   --box-hang: 0px;
   --pad-left: 0px;
+  --pad-right: 0px;
+  --pad-top: 0px;
+  --rule-left: 0px;
+  --rule-right: 0px;
 }
 
 /* A rule's gap is set per side (--pad-left/-right); a right-to-left block starts at the
@@ -333,19 +338,29 @@
 .paper .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, .note) {
   --pad-start: var(--pad-left, 0px);
   --pad-end: var(--pad-right, 0px);
+  --rule-start: var(--rule-left, 0px);
+  --rule-end: var(--rule-right, 0px);
 }
 :is(.tiptap-host, .hf-zone)[dir='rtl'] .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, .note):not([dir='ltr']),
 .paper .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, .note)[dir='rtl'] {
   --pad-start: var(--pad-right, 0px);
   --pad-end: var(--pad-left, 0px);
+  --rule-start: var(--rule-right, 0px);
+  --rule-end: var(--rule-left, 0px);
+}
+/* DOCX and RTF keep a ruled paragraph's text at its indents and draw the side rules
+   outside, by their space; ODF puts the rule at the indent (storage/rulesOutside.ts). */
+.paper[data-rules-outside] .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, .note) {
+  --box-out: calc(var(--pad-start) + var(--rule-start));
+  --box-end: calc(-1 * (var(--pad-end) + var(--rule-end)));
 }
 /* LibreOffice draws a paragraph's rule and shading from where a hanging first line
    starts: the box moves back by the hang and takes it back as padding. The indent
    sources set --ind and --indent-first; a style that draws a box does this itself. */
 .paper .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, .note):is([data-bg], [data-pborder-top], [data-pborder-right], [data-pborder-bottom], [data-pborder-left]) {
-  --box-hang: min(0px, var(--indent-first, 0px));
-  margin-inline-start: calc(var(--sec-inset-start, 0px) + var(--ind, 0px) + var(--box-hang));
-  padding-inline: calc(var(--pad-start) - var(--box-hang)) var(--pad-end);
+  --box-hang: calc(min(0px, var(--indent-first, 0px)) - var(--box-out, 0px));
+  margin-inline: calc(var(--sec-inset-start, 0px) + var(--ind, 0px) + var(--box-hang)) calc(var(--sec-inset-end, 0px) + var(--ind-r, 0px) + var(--box-end, 0px));
+  padding-inline: calc(var(--pad-start) - var(--box-hang) - var(--box-out, 0px)) var(--pad-end);
 }
 
 /* No paragraph spacing by default, like LibreOffice's Default Paragraph Style and
@@ -684,7 +699,7 @@
    that one, a margin as any paragraph's; its mark hangs only where the first line does. */
 .paper .tiptap .note:is([data-indent], [data-indent-first]) {
   --note-hang: max(0px, -1 * var(--indent-first, 0px));
-  padding-inline-start: calc(var(--pad-start) - var(--box-hang));
+  padding-inline-start: calc(var(--pad-start) - var(--box-hang) - var(--box-out, 0px));
 }
 /* A footnote is lifted out of the flow to the foot of its anchor's page; pageBreaks.ts
    sets `top` in document px, that page's side margins as insets against the document's
@@ -709,7 +724,7 @@
   content: '';
   position: absolute;
   /* Across the text width, past the note's own indents. */
-  inset-inline: calc(-1 * (var(--ind, 0px) + var(--box-hang))) calc(-1 * var(--ind-r, 0px));
+  inset-inline: calc(-1 * (var(--ind, 0px) + var(--box-hang))) calc(-1 * (var(--ind-r, 0px) + var(--box-end, 0px)));
   text-indent: 0;
   top: calc(-1 * (var(--note-sep-weight) + var(--note-sep-below)));
   /* Drawn at least one device pixel: 0.5pt is 0.66px, which Chromium rounds away to
@@ -1393,7 +1408,7 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
   padding-top: var(--space-before);
 }
 .paper[data-spacing-model='max'] .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, .toc, .toc-title, .toc-entry, .note) {
-  padding-top: 0;
+  padding-top: var(--pad-top, 0px);
   margin-top: var(--space-before);
 }
 /* A band leading its block rises by the block's space above (pageBreaks.ts, liftBand), so

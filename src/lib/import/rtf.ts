@@ -15,7 +15,7 @@ import { bulletCharAttr, bulletCharFromDocx } from '../utils/bulletListTypes';
 import { isSymbolFont, shownSymbol, symbolFieldRef, symbolFontsToMarks } from '../utils/symbolFonts';
 import { chainFormatFrom, chainLevels, chainOf, chainOfFormat, chainTopAttrs, ownChain, childCycle, knownNumFormat, NO_NUMBER, numAffixAttrs, orderedTypeAttrAt, orderedTypeFromFormat, ROOT_ORDERED_CYCLE, type OrderedCycle } from '../utils/orderedListTypes';
 import { atLeastValue } from '../utils/lineSpacing';
-import { borderValue, type BorderLine } from '../editor/extensions/tableCellBorders';
+import { borderValue, packPads, type BorderLine } from '../editor/extensions/tableCellBorders';
 import { bytesToBase64, placeholderImage } from './imageFormats';
 import { wmfToSvg } from './wmf';
 import { emfToSvg } from './emf';
@@ -80,7 +80,7 @@ interface Chars {
   del: boolean;
 }
 type BorderSide = 'borderTop' | 'borderLeft' | 'borderBottom' | 'borderRight';
-interface Border { line: BorderLine | null; w: number; cf: number }
+interface Border { line: BorderLine | null; w: number; cf: number; sp?: number }
 const RTF_SIDE: Record<string, BorderSide> = { brdrt: 'borderTop', brdrl: 'borderLeft', brdrb: 'borderBottom', brdrr: 'borderRight' };
 const RTF_LINE: Record<string, BorderLine | null> = { brdrs: 'solid', brdrth: 'solid', brdrsh: 'solid', brdrhair: 'solid', brdrdb: 'double', brdrdot: 'dotted',
   brdrdash: 'dashed', brdrdashsm: 'dashed', brdrdashd: 'dashed', brdrdashdd: 'dashed', brdrnone: null, brdrnil: null };
@@ -102,7 +102,7 @@ interface Pn { level: number; bullet: boolean; fmt: string; start: number; befor
 interface Para {
   align: string | null; li: number; ri: number; fi: number; sb: number; sa: number; sl: number; slmult: boolean;
   pagebb: boolean; keepn: boolean; keep: boolean; rtl: boolean; cbpat: number; intbl: boolean;
-  bd: Partial<Record<BorderSide, Border>>; brsp: number;
+  bd: Partial<Record<BorderSide, Border>>;
   ls: number; ilvl: number; s: number; ol: number; tabs: TabStop[]; tabAlign: TabAlign; tabLeader: string | null; pn: Pn | null;
 }
 const RTF_UNDERLINE: Record<string, StyleLine> = {
@@ -114,7 +114,7 @@ const RTF_UNDERLINE: Record<string, StyleLine> = {
 const plainChars = (f: number): Chars => ({ b: false, i: false, ul: null, strike: 0, vert: null, f, fs: 24, cf: 0, hl: 0, ulc: 0, caps: null, v: false, up: 0, expnd: 0, outl: false, shad: false, relief: null, del: false });
 const plainPara = (): Para => ({
   align: null, li: 0, ri: 0, fi: 0, sb: 0, sa: 0, sl: 0, slmult: false, pagebb: false, keepn: false, keep: false, rtl: false,
-  cbpat: 0, intbl: false, bd: {}, brsp: 0, ls: 0, ilvl: 0, s: 0, ol: -1, tabs: [], tabAlign: 'left', tabLeader: null, pn: null,
+  cbpat: 0, intbl: false, bd: {}, ls: 0, ilvl: 0, s: 0, ol: -1, tabs: [], tabAlign: 'left', tabLeader: null, pn: null,
 });
 
 type Dest = 'body' | 'skip' | 'mark' | 'fonttbl' | 'stylesheet' | 'listtable' | 'leveltext' | 'listoverride'
@@ -427,7 +427,7 @@ class Reader {
         if (this.border) this.border.line = RTF_LINE[name]; return;
       case 'brdrw': if (this.border) this.border.w = n; return;
       case 'brdrcf': if (this.border) this.border.cf = n; return;
-      case 'brsp': if (this.border) p.brsp = n; return;
+      case 'brsp': if (this.border) this.border.sp = n; return;
       case 'intbl': p.intbl = true; return;
       case 'itap': p.intbl = n > 0; if (n > 1) this.warnings.add(en.importWarn.nestedTablesFlattened); return;
       case 's': p.s = n; if (g.dest === 'stylesheet') this.styleId = n; return;
@@ -1036,7 +1036,8 @@ class Reader {
       const v = b.line && b.w > 0 ? borderValue((b.w / 20) * (b.line === 'double' ? 3 : 1), this.colors[b.cf] ?? '#000000', b.line) : null;
       if (v && v !== base[side]) attrs[side] = v;
     }
-    if (Object.keys(p.bd).some((k) => attrs[k]) && p.brsp) attrs.borderPadding = pt(p.brsp);
+    const pad = packPads(Object.fromEntries(Object.entries(p.bd).filter(([side]) => attrs[side]).map(([side, b]) => [side, pt(b.sp ?? 0)])));
+    if (pad) attrs.borderPadding = pad;
     const tabs = formatTabStops(p.tabs);
     if (tabs) attrs.tabStops = tabs;
     const node: Json = { type: heading ? 'heading' : 'paragraph', ...(Object.keys(attrs).length ? { attrs } : {}), ...(inline.length ? { content: inline } : {}) };
@@ -1349,6 +1350,7 @@ export function importRtf(bytes: Uint8Array): OdtImportResult {
     balanceSpaces: false,
     justifyShrink: false,
     justifyBeforeBreak: true,
+    rulesOutside: true,
     foldMarks: false,
     hyphenate: false,
     recordChanges: false,

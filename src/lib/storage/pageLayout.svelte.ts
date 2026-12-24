@@ -19,6 +19,7 @@ import { loadPageRtl, savePageRtl } from './writingMode';
 import { loadHyphenation, saveHyphenation } from './hyphenation';
 import { loadBalanceSpaces, saveBalanceSpaces } from './balanceSpaces';
 import { loadJustifyShrink, saveJustifyShrink } from './justifyShrink';
+import { loadRulesOutside, saveRulesOutside } from './rulesOutside';
 import { loadJustifyBeforeBreak, saveJustifyBeforeBreak } from './justifyBeforeBreak';
 import { loadDocxCompat, saveDocxCompat } from './docxCompat';
 import { loadDocxProtection, saveDocxProtection } from './docxProtection';
@@ -67,6 +68,7 @@ const FIELDS = {
   hyphenate: field({ load: loadHyphenation, save: saveHyphenation, blank: () => false, opened: (f) => f.hyphenate }),
   balanceSpaces: field({ load: loadBalanceSpaces, save: saveBalanceSpaces, blank: () => false, opened: (f) => f.balanceSpaces }),
   justifyShrink: field({ load: loadJustifyShrink, save: saveJustifyShrink, blank: () => false, opened: (f) => f.justifyShrink }),
+  rulesOutside: field({ load: loadRulesOutside, save: saveRulesOutside, blank: () => false, opened: (f) => f.rulesOutside ?? false }),
   justifyBeforeBreak: field({ load: loadJustifyBeforeBreak, save: saveJustifyBeforeBreak, blank: () => true, opened: (f) => f.justifyBeforeBreak }),
   docxCompat: field<string[]>({ load: loadDocxCompat, save: saveDocxCompat, blank: () => [], opened: (f) => f.docxCompat ?? [] }),
   docxSection: field<string | null>({ load: loadDocxSection, save: saveDocxSection, blank: () => null, opened: (f) => f.hfSections?.[0]?.docxSect ?? null }),

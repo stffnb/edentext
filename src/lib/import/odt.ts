@@ -87,7 +87,7 @@ import { ownLook, type Look } from '../storage/sectionLook';
 import type { LineGrid } from '../storage/lineGrid';
 import type { EmbeddedFont } from '../fonts/embeddedFonts';
 import { cellPaddingAttr, DEFAULT_CELL_PADDING, parseCellPadding, type CellPadding } from '../editor/extensions/tableCellPadding';
-import { DEFAULT_BORDER_WIDTH_PT, borderLineOf, borderValue, parseBorderAttr } from '../editor/extensions/tableCellBorders';
+import { DEFAULT_BORDER_WIDTH_PT, borderLineOf, borderValue, packPads, parseBorderAttr, type RuleSide } from '../editor/extensions/tableCellBorders';
 import { fromWriterFormula } from '../utils/tableFormula';
 import { cellFormatFromSpec, type CellFormat, type FormatKind } from '../utils/cellFormat';
 import { TEXTBOX_PADDING_CM, bandStrokeCm, boxTextWidthCm } from '../editor/extensions/textBox';
@@ -132,6 +132,8 @@ export interface OdtImportResult {
   // A justified line ending in a manual break is justified too (settings.xml
   // DoNotJustifyLinesWithManualBreak, Word's w:doNotExpandShiftReturn, read the other way).
   justifyBeforeBreak: boolean;
+  // Side rules stand outside the text's indent (DOCX, RTF; storage/rulesOutside.ts).
+  rulesOutside?: boolean;
   // A DOCX's w:compat switches the editor does not model, for the next DOCX save.
   docxCompat?: string[];
   // A DOCX's w:documentProtection the editor does not enforce, its attributes, for the next DOCX save.
@@ -1728,6 +1730,7 @@ export function importOdt(bytes: Uint8Array, convertedImages: ConvertedImages = 
     spacingAtPageStart: odfSpacingAtPageStart(files) && (odfBreakDropsSpace(files) ? 'sections' : true),
     balanceSpaces: /BalanceSpacesAndIdeographicSpaces"[^>]*>true</.test(files['settings.xml'] ? strFromU8(files['settings.xml']) : ''),
     justifyShrink: /JustifyLinesWithShrinking"[^>]*>true</.test(files['settings.xml'] ? strFromU8(files['settings.xml']) : ''),
+    rulesOutside: /InvertBorderSpacing"[^>]*>true</.test(files['settings.xml'] ? strFromU8(files['settings.xml']) : ''),
     justifyBeforeBreak: !/DoNotJustifyLinesWithManualBreak"[^>]*>true</.test(files['settings.xml'] ? strFromU8(files['settings.xml']) : ''),
     header,
     footer,
@@ -2719,15 +2722,15 @@ function paraPropsFromOdf(props: PropMap, resolver: StyleResolver): ParaProps {
   if (lh) out.lineHeight = lh;
   const bg = props['fo:background-color'];
   if (bg) out.backgroundColor = normalizeColor(bg) ?? undefined;
-  let pad: number | null = null;
+  const pads: Partial<Record<RuleSide, number>> = {};
   for (const [key, side] of [['borderTop', 'top'], ['borderRight', 'right'], ['borderBottom', 'bottom'], ['borderLeft', 'left']] as const) {
     const v = props[`fo:border-${side}`] ?? props['fo:border'];
     if (!v || v === 'none') continue;
     out[key] = borderAttrFromOdf(v) ?? undefined;
-    const p = lengthToPt(props[`fo:padding-${side}`] ?? props['fo:padding']);
-    if (p) pad = Math.max(pad ?? 0, p);
+    pads[key] = snapPt(lengthToPt(props[`fo:padding-${side}`] ?? props['fo:padding']) ?? 0);
   }
-  if (pad) out.borderPadding = snapPt(pad);
+  const pad = packPads(pads);
+  if (pad) out.borderPadding = pad;
   if (props['style:join-border'] === 'false' && (out.borderTop || out.borderRight || out.borderBottom || out.borderLeft)) out.borderJoin = false;
   const ctxSp = props['style:contextual-spacing'];
   if (ctxSp === 'true' || ctxSp === 'false') out.contextualSpacing = ctxSp === 'true';
@@ -3594,24 +3597,24 @@ export function paraBoxAttrs(paraProps: PropMap): Record<string, string | number
     if (c) out.backgroundColor = c;
   }
   const all = paraProps['fo:border'];
-  const sides: [string, string][] = [
+  const sides: [RuleSide, string][] = [
     ['borderTop', 'fo:border-top'],
     ['borderRight', 'fo:border-right'],
     ['borderBottom', 'fo:border-bottom'],
     ['borderLeft', 'fo:border-left'],
   ];
-  let pad = 0;
+  const pads: Partial<Record<RuleSide, number>> = {};
   for (const [attr, key] of sides) {
     const raw = paraProps[key] ?? all;
     if (raw == null) continue;
     const v = borderAttrFromOdf(raw, false);
     if (v && v !== 'none') {
       out[attr] = v;
-      // The gap to the rule; the widest ruled side's is the paragraph's, as on styles.
-      pad = Math.max(pad, lengthToPt(paraProps[key.replace('border', 'padding')] ?? paraProps['fo:padding']) ?? 0);
+      pads[attr] = snapPt(lengthToPt(paraProps[key.replace('border', 'padding')] ?? paraProps['fo:padding']) ?? 0);
     }
   }
-  if (pad) out.borderPadding = snapPt(pad);
+  const pad = packPads(pads);
+  if (pad) out.borderPadding = pad;
   // Only a ruled block has rules to merge.
   if (sides.some(([attr]) => out[attr]) && paraProps['style:join-border'] === 'false') out.borderJoin = false;
   return out;

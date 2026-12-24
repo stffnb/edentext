@@ -197,7 +197,7 @@ export const Indent = Extension.create({
             renderHTML: (attributes: Record<string, unknown>) => {
               if (attributes.indentRightChars == null) return {};
               const n = Number(attributes.indentRightChars);
-              return { 'data-indent-right-chars': String(n), style: `margin-inline-end: calc(var(--sec-inset-end, 0px) + ${n} * var(--char-unit, 1em)); --ind-r: calc(${n} * var(--char-unit, 1em))` };
+              return { 'data-indent-right-chars': String(n), style: `margin-inline-end: calc(var(--sec-inset-end, 0px) + ${n} * var(--char-unit, 1em) + var(--box-end, 0px)); --ind-r: calc(${n} * var(--char-unit, 1em))` };
             },
           },
           // Right indent in cm (fo:margin-right / w:ind w:right), the mirror of `indent`.
@@ -209,7 +209,7 @@ export const Indent = Extension.create({
               const cm = Number(attributes.indentRight);
               return {
                 'data-indent-right': String(cm),
-                style: `margin-inline-end: calc(var(--sec-inset-end, 0px) + ${cm}cm); --ind-r: ${cm}cm`,
+                style: `margin-inline-end: calc(var(--sec-inset-end, 0px) + ${cm}cm + var(--box-end, 0px)); --ind-r: ${cm}cm`,
               };
             },
           },
