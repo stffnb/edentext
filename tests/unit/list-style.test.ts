@@ -238,6 +238,14 @@ describe('a list\'s own start beside its style\'s', () => {
       editor.commands.undo();
       editor.chain().setTextSelection(at).deleteRow().run();
       expect(starts(editor.getJSON())).toEqual([1, 2]);
+      editor.commands.undo();
+      // The part below a split keeps its numbers, and counts on from them.
+      editor.state.doc.descendants((n, pos) => { if (n.text === 'b') at = pos + 1; });
+      editor.chain().setTextSelection(at).splitTable().run();
+      expect(starts(editor.getJSON())).toEqual([1, 2, 3]);
+      editor.state.doc.descendants((n, pos) => { if (n.text === 'b') at = pos + 1; });
+      editor.chain().setTextSelection(at).splitListItem('listItem').run();
+      expect(starts(editor.getJSON())).toEqual([1, 2, 4]);
       editor.destroy();
     }
   });

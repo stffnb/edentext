@@ -6,6 +6,7 @@ import { NodeSelection, Selection, TextSelection, type EditorState, type Transac
 import { TableMap } from '@tiptap/pm/tables';
 import { isInTable, selectedRect } from './tableSelection';
 import { crossed } from './tableReorder';
+import { numberingLook } from '../../utils/orderedListTypes';
 import { REBUILDING } from './trackChanges';
 import { shortcutKeymap } from '../shortcutKeymap';
 import { joinNextItem } from './listJoin';
@@ -56,8 +57,25 @@ function splitTableAt(state: EditorState, tr: Transaction, pageBreak: boolean): 
   const upper = table.copy(table.content.cut(0, rowOffset(table, row)));
   const lower = lowerPart(table, table.content.cut(rowOffset(table, row)), pageBreak);
   tr.replaceWith(tablePos, tablePos + table.nodeSize, [upper, para, lower]);
+  keepNumbers(tr, tablePos + upper.nodeSize + para.nodeSize);
   tr.setSelection(TextSelection.create(tr.doc, tablePos + upper.nodeSize + 1));
   return true;
+}
+
+// Cells count on only within one table (listStarts): what counted on from above the split
+// keeps the number it stands at.
+function keepNumbers(tr: Transaction, tablePos: number): void {
+  const seen = new Set<string>();
+  tr.doc.nodeAt(tablePos)!.forEach((row, at) => row.forEach((cell, offset) => {
+    let first = true;
+    cell.forEach((list, inCell) => {
+      if (list.type.name !== 'orderedList') return;
+      const look = numberingLook(list.attrs);
+      if (first && list.attrs.continueNumbering && !seen.has(look)) tr.setNodeAttribute(tablePos + at + offset + inCell + 3, 'continueNumbering', null);
+      seen.add(look);
+      first = false;
+    });
+  }));
 }
 
 function rowOffset(table: PMNode, row: number): number {
