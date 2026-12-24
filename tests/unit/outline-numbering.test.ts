@@ -9,7 +9,7 @@ import { buildDocx } from '../../src/lib/export/docx';
 import { builtinStyleSheet, styleCss } from '../../src/lib/styles/styleSheet';
 import { chapterOutline, decimalOutline, romanOutline, outlineCss, outlineLabel, type OutlineNumbering } from '../../src/lib/styles/outlineNumbering';
 import { formatOrdinal } from '../../src/lib/utils/orderedListTypes';
-import { Editor } from '@tiptap/core';
+import { Editor, getSchema } from '@tiptap/core';
 import { extensions } from '../../src/lib/editor/extensions';
 import { headingNumbers, outline as outlineOf } from '../../src/lib/editor/extensions/outline';
 
@@ -164,6 +164,14 @@ describe('chapter numbering', () => {
     expect(strFromU8(unzipSync(odt)['settings.xml'])).toContain('"UseOldNumbering" config:type="boolean">false<');
   });
 
+  it('counts the headings in text boxes by themselves, through all boxes, as LibreOffice does', () => {
+    const h = (level: number) => ({ type: 'heading', attrs: { level }, content: [{ type: 'text', text: 'x' }] });
+    const box = (...content: object[]) => ({ type: 'paragraph', content: [{ type: 'textBox', attrs: { width: 200, height: 80 }, content }] });
+    const doc = getSchema(extensions).nodeFromJSON({ type: 'doc', content: [h(1), box(h(1), h(2)), h(1), box(h(2), h(1)), h(2), h(1)] });
+    expect([...headingNumbers(doc, decimalOutline()).values()].map((n) => n.label.trim())).toEqual(['1', '1', '1.1', '2', '1.2', '2', '2.1', '3']);
+    expect(outlineCss(decimalOutline())).toMatch(/\.frame-node h1[^{\n]*\{\n {2}counter-increment: edt-box-outline-1;/);
+  });
+
   it('draws the label with counters that reset down the levels', () => {
     const css = outlineCss(outline);
     expect(css).toContain('counter-increment: edt-outline-1');
@@ -199,6 +207,14 @@ describe('chapter numbering', () => {
     const odt = await buildOdt(headingDoc as never, margins, 'portrait', undefined, null, 'A4', sheet);
     expect(strFromU8(unzipSync(odt)['styles.xml'])).toContain('text:list-tab-stop-position="0.762cm"');
     expect(importOdt(odt).styles?.outline?.[0]).toMatchObject({ indentCm: 0.762, firstIndentCm: -0.762, tabCm: 0.762 });
+    // The look the level holds beside a character style, or without one (a DOCX level's).
+    for (const charStyle of [null, 'Emphasis']) {
+      const outline = [{ ...sheet.outline![0], charStyle, labelText: { fontSizePt: 20, color: '#FF0000' } }];
+      const read = importOdt(await buildOdt(headingDoc as never, margins, 'portrait', undefined, null, 'A4', { ...sheet, outline })).styles!;
+      expect(read.outline![0].labelText).toMatchObject({ fontSizePt: 20, color: '#FF0000' });
+      expect(read.outline![0].charStyle ?? null).toBe(charStyle);
+      expect(Object.keys(read.character).filter((n) => n.startsWith('LMK'))).toEqual([]);
+    }
 
     const docx = await buildDocx(headingDoc as never, margins, 'portrait', undefined, null, 'A4', sheet);
     const back = importDocx(docx).styles?.outline?.[0];

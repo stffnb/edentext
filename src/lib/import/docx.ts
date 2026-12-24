@@ -46,7 +46,7 @@ import { normalizeTextScale, type CapsMode, type Emphasis, type LineStyle, type 
 import type { TextAnimation, TextCombine } from '../utils/eastAsianLayout';
 import { inHeadingFamily, isOwnDocxStyle } from '../styles/productStyles';
 import { builtinTableStyles, parseTableLook, resolveTableCell, tableLookAttr } from '../styles/tableStyles';
-import { chainFormatFrom, chainOf, chainOfFormat, chainTopAttrs, ownChain, formatOrdinal, listStart, NO_NUMBER, numAffixAttrs, knownNumFormat, orderedTypeFromFormat, orderedTypeAttrAt, childCycle, ROOT_ORDERED_CYCLE, type OrderedCycle } from '../utils/orderedListTypes';
+import { chainFormatFrom, chainOf, chainOfFormat, chainTopAttrs, ownChain, formatOrdinal, listStart, NO_NUMBER, numberingLook, numAffixAttrs, knownNumFormat, orderedTypeFromFormat, orderedTypeAttrAt, childCycle, ROOT_ORDERED_CYCLE, type OrderedCycle } from '../utils/orderedListTypes';
 import { bulletCharAttr, bulletCharFromDocx } from '../utils/bulletListTypes';
 import { pictureBulletAttr, type PictureBullet } from '../utils/pictureBullet';
 import { DATE_FORMATS, TIME_FORMATS, docxPicture, findFormat, toDateValue } from '../utils/dateTime';
@@ -120,6 +120,8 @@ type BlockKind = 'body' | 'list' | 'cell' | 'zone';
 type RelInfo = { target: string; external: boolean };
 type Ctx = {
   styles: DocxStyles;
+  // The last list of each look in the cells of the table being read (cellListsBefore).
+  cellLists?: Map<string, { list: Node; numId: number }>;
   // A cell in the header-row shade, which renders its text bold though the file's runs
   // are not: a run that is not bold itself says so (fontWeight normal).
   shadeBold?: boolean;
@@ -1230,7 +1232,10 @@ function convertBlocks(children: Element[], ctx: Ctx, kind: BlockKind, boldByDef
       item.content!.push(top.list);
     } else {
       out.push(top.list);
-      if (top.list.type === 'orderedList') lastOrdered = { list: top.list, numId: top.numId, at: top.at };
+      if (top.list.type === 'orderedList') {
+        lastOrdered = { list: top.list, numId: top.numId, at: top.at };
+        ctx.cellLists?.set(numberingLook(top.list.attrs), lastOrdered);
+      }
     }
   };
   // Whether the open lists count on from the list before by themselves (listStarts).
@@ -1349,7 +1354,7 @@ function convertBlocks(children: Element[], ctx: Ctx, kind: BlockKind, boldByDef
           targetList.attrs = { ...(targetList.attrs ?? {}), start: number };
           // Word counts the numId on wherever it resumes: the editor's continuation does
           // the same while the list before it shares that count and ends right before.
-          const prev = lastOrdered as Ordered | null;
+          const prev = (lastOrdered ?? ctx.cellLists?.get(numberingLook(targetList.attrs))) as Ordered | null | undefined;
           if (stack.length === 1 && prev && ctx.styles.sameList(prev.numId, num.numId)
             && listStart(prev.list.attrs?.start, ctx.styles.level(prev.numId, 0).start ?? 1) + labelledItems(prev.list) === number) {
             targetList.attrs.continueNumbering = true;
@@ -5909,7 +5914,10 @@ function floatTableWidthCm(tbl: Element, contentCm: number): number | null {
 
 function convertTable(tbl: Element, ctx: Ctx): Node | null {
   // A nested table is no part of the outer one's style.
-  const table = inTableStyle(ctx, ctx.styles.base, () => buildTable(tbl, ctx));
+  const outer = ctx.cellLists;
+  ctx.cellLists = new Map();
+  let table: Node | null;
+  try { table = inTableStyle(ctx, ctx.styles.base, () => buildTable(tbl, ctx)); } finally { ctx.cellLists = outer; }
   if (table && sdtRef(tbl)) table.attrs = { ...table.attrs, docxSdt: sdtRef(tbl) };
   return table;
 }

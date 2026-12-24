@@ -308,7 +308,7 @@ export const Indent = Extension.create({
       indentListForward: () => ({ state, chain, commands }) => {
         const ctx = listContext(state);
         if (!ctx.inList) return false;
-        if (ctx.wholeList) return commands.indentListMore();
+        if (ctx.wholeList && !ctx.nested) return commands.indentListMore();
         const beforeDepth0 = innermostList(state.selection.$from)?.depth0 ?? -1;
         return chain()
           .sinkListItem('listItem')
@@ -318,9 +318,9 @@ export const Indent = Extension.create({
       indentListBackward: () => ({ state, commands }) => {
         const ctx = listContext(state);
         if (!ctx.inList) return false;
-        if (ctx.listIndent > 0) return commands.indentListLess();
+        // A sub-list's item moves up a level whatever its list's indent, as in LibreOffice.
         if (ctx.nested) return commands.liftListItem('listItem');
-        return false;
+        return ctx.listIndent > 0 && commands.indentListLess();
       },
       unsetIndent: () => ({ commands }) =>
         [...types, ...listTypes].map((type) => commands.resetAttributes(type, 'indent')).some((r) => r),

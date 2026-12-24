@@ -81,7 +81,7 @@ import { w14EffectsXml } from '../utils/w14Effects';
 import { parseFeatures } from '../utils/fontFeatures';
 import { firstLineCm, leftCm, rightCm } from '../editor/extensions/indent';
 import { charStyleProps, listMarkerFormat, styleLevelMarker, type MarkerFormat } from '../editor/extensions/listMarker';
-import { chainLevels, chainNumFormat, chainOf, ownChain, effectiveOrderedDefAt, NO_NUMBER, numAffixes, formatOrdinal, childCycle, orderedTypeDef, ROOT_ORDERED_CYCLE, type OrderedCycle, type OrderedListType } from '../utils/orderedListTypes';
+import { cellListsBefore, chainLevels, chainNumFormat, chainOf, ownChain, effectiveOrderedDefAt, NO_NUMBER, numAffixes, formatOrdinal, childCycle, orderedTypeDef, ROOT_ORDERED_CYCLE, type OrderedCycle, type OrderedListType } from '../utils/orderedListTypes';
 import { clampListLevels, DOCX_LIST_LEVELS, effectiveListLevel, levelInChain, listStyleMarginCm, listStyleOverridden, type ListStyle as ListStyleDef } from '../styles/listStyles';
 import { isBulletLabel, outlineIsEmpty, showsLabel, type OutlineNumbering } from '../styles/outlineNumbering';
 import { defaultBulletChar, symbolFontChar } from '../utils/bulletListTypes';
@@ -616,6 +616,9 @@ class Numbering {
   // The last ordered list written, which a continued one (orderedList.ts) shares its
   // numbering with, as Word counts one numId on across whatever stands between.
   lastOrdered: { reference: string; instance: number; end: number; counts: number[] } | null = null;
+  /** For a table's lists: the list in a cell before that each counts on from, and where each ended. */
+  readonly cellBefore = new Map<TiptapNode, TiptapNode>();
+  readonly cellEnds = new Map<TiptapNode, NonNullable<Numbering['lastOrdered']>>();
 
   private carry(reference: string, level: number, docx: unknown): void {
     if (!docx) return;
@@ -788,7 +791,7 @@ class Numbering {
       const def = effectiveOrderedDefAt(eff.chainTop ?? (attr === 'multilevel' ? 'decimal' : attr), cycle);
       format = this.formatOf(def, reference, eff.chainFormat);
       text = lvlTextOf(eff, def, depth);
-      if (this.mlRefs.has(reference) && (!node.attrs?.listStyleType || (depth && attr === 'multilevel'))) return reference; // chain member inherits
+      if (this.mlRefs.has(reference) && (!node.attrs?.listStyleType || (depth && attr === 'multilevel'))) return this.chainMember(reference, depth, l, node, cycle, style, aboveCm + eff.indent);
     } else {
       format = LevelFormat.BULLET;
       text = bulletCharOf(node, depth, style);
@@ -801,6 +804,33 @@ class Numbering {
     this.map.get(fork)!.push(...levels.filter((lv) => lv.level < depth));
     this.digitLevels.set(fork, (this.digitLevels.get(reference) ?? []).filter((l) => l <= depth));
     for (const [l, docx] of Object.entries(this.carried.get(reference) ?? {})) if (Number(l) < depth) this.carry(fork, Number(l), docx);
+    return fork;
+  }
+
+  // References standing for a w:num over another one's abstract, whose count it goes on
+  // with, some levels replaced (w:lvlOverride).
+  readonly overrides = new Map<string, string>();
+
+  // A chain's sub-list inherits its level, or replaces it where its label looks different.
+  private chainMember(reference: string, depth: number, level: ILevelsOptions, node: TiptapNode, cycle: OrderedCycle, style: ListStyleDef | null, indentCm: number): string {
+    // A start of its own counts too; a list counting on states where it stands, no start.
+    const starts = typeof node.attrs?.start === 'number' && !node.attrs.continueNumbering;
+    const look = (l: ILevelsOptions | undefined) => JSON.stringify([l?.format, l?.text, l?.alignment, l?.suffix, l?.style?.run, starts && l?.start]);
+    const own = this.levelOf(reference, depth, node, indentCm, cycle, style);
+    if (look(own) === look(level)) return reference;
+    const from = this.overrides.get(reference) ?? reference;
+    const same = [...this.overrides].find(([ref, of]) => {
+      const levels = this.map.get(ref)!;
+      return of === from && look(levels.find((l) => l.level === depth)) === look(own)
+        && levels.every((l) => l.level >= depth || this.map.get(reference)!.includes(l));
+    });
+    if (same) return same[0];
+    const fork = this.newReference();
+    this.map.get(fork)!.push(...this.map.get(reference)!.filter((l) => l.level < depth));
+    this.mlRefs.add(fork);
+    this.digitLevels.set(fork, this.digitLevels.get(reference) ?? []);
+    for (const [l, docx] of Object.entries(this.carried.get(reference) ?? {})) if (Number(l) < depth) this.carry(fork, Number(l), docx);
+    this.overrides.set(fork, from);
     return fork;
   }
 
@@ -835,6 +865,13 @@ class Numbering {
     const levels = this.map.get(reference)!;
     this.carry(reference, depth, node.attrs?.docxLevel ?? style?.levels[depth]?.docx);
     if (levels.some((l) => l.level === depth)) return;
+    // LibreOffice takes a replaced level only over one the shared abstract has.
+    const from = this.overrides.get(reference);
+    if (from) this.ensureLevel(from, depth, node, extraIndentCm, cycle, style);
+    levels.push(this.levelOf(reference, depth, node, extraIndentCm, cycle, style));
+  }
+
+  private levelOf(reference: string, depth: number, node: TiptapNode, extraIndentCm: number, cycle: OrderedCycle, style: ListStyleDef | null): ILevelsOptions {
     const eff = effectiveListLevel(node.attrs ?? {}, node.type === 'orderedList', style, depth + 1);
     const { alignment, indent, suffix } = levelGeometry(eff, depth, extraIndentCm);
     if (eff.kind === 'number') {
@@ -844,7 +881,7 @@ class Numbering {
       const def = effectiveOrderedDefAt(top ?? (attr === 'multilevel' ? 'decimal' : attr), cycle);
       const format = (chained && !top) || (attr === 'multilevel' && !top) ? chainNumFormat(eff.chainFormat) : def.numFormat;
       if (format && format !== '1' && !eff.chainFormat) this.digitLevels.set(reference, [...this.digitLevels.get(reference) ?? [], depth + 1]);
-      levels.push({
+      return {
         level: depth,
         ...this.legalOf(reference, eff.numChain, depth, chained),
         format: format ? ORDERED_FORMAT[format] ?? LevelFormat.DECIMAL : this.formatOf(def, reference, eff.chainFormat),
@@ -853,20 +890,19 @@ class Numbering {
         start: typeof node.attrs?.start === 'number' ? node.attrs.start : eff.startAt ?? 1,
         style: { paragraph: { indent }, run: textMarkerRun(markerRunProps(node, style, depth)) },
         ...(suffix ? { suffix } : {}),
-      });
-    } else {
-      // The Unicode char goes into w:lvlText literally, or as its private-use code
-      // under a symbol font the label is set in.
-      const { text, run } = symbolBullet(bulletCharOf(node, depth, style), markerRunProps(node, style, depth));
-      levels.push({
-        level: depth,
-        format: LevelFormat.BULLET,
-        text,
-        alignment,
-        style: { paragraph: { indent }, run },
-        ...(suffix ? { suffix } : {}),
-      });
+      };
     }
+    // The Unicode char goes into w:lvlText literally, or as its private-use code
+    // under a symbol font the label is set in.
+    const { text, run } = symbolBullet(bulletCharOf(node, depth, style), markerRunProps(node, style, depth));
+    return {
+      level: depth,
+      format: LevelFormat.BULLET,
+      text,
+      alignment,
+      style: { paragraph: { indent }, run },
+      ...(suffix ? { suffix } : {}),
+    };
   }
 }
 
@@ -3025,11 +3061,14 @@ function applyTextBoxesDocx(bytes: Uint8Array, boxes: TextBoxDocx[]): Uint8Array
     // Both id spaces are the package's, so one free number above its highest serves
     // as the abstract id and the concrete one alike.
     const base = Math.max(maxIdIn(numXml, /w:abstractNumId="(\d+)"/g), maxIdIn(numXml, /w:numId="(\d+)"/g)) + 1;
-    const abstracts = num.config.map(({ reference, levels }, i) =>
+    const own = num.config.map(({ reference, levels }, i) =>
       `<w:abstractNum w:abstractNumId="${base + i}"><w:multiLevelType w:val="hybridMultilevel"/>` +
-      `${levels.map((l) => txbxLevelXml(l, num.carried.get(reference)?.[l.level])).join('')}</w:abstractNum>`).join('');
-    const concretes = num.config.map((_n, i) =>
-      `<w:num w:numId="${base + i}"><w:abstractNumId w:val="${base + i}"/></w:num>`).join('');
+      `${levels.map((l) => txbxLevelXml(l, num.carried.get(reference)?.[l.level])).join('')}</w:abstractNum>`);
+    const abstracts = own.filter((_a, i) => !num.overrides.has(num.config[i].reference)).join('');
+    const concretes = num.config.map(({ reference }, i) => {
+      const from = num.config.findIndex((c) => c.reference === num.overrides.get(reference));
+      return `<w:num w:numId="${base + i}"><w:abstractNumId w:val="${base + (from < 0 ? i : from)}"/>${from < 0 ? '' : levelOverrides(own[i], own[from])}</w:num>`;
+    }).join('');
     // w:abstractNum must precede every w:num, so both go where the first w:num is.
     const at = numXml.indexOf('<w:num ');
     files[numPath] = strToU8(at < 0
@@ -5010,7 +5049,7 @@ function applyCarriedLevelsDocx(bytes: Uint8Array, num: Numbering): Uint8Array {
 // Post-pack pass: a list restarting its named style's numbering keeps the w:startOverride
 // the library writes, over the style's abstract in place of the copy it was packed with.
 function applyListRestartsDocx(bytes: Uint8Array, num: Numbering): Uint8Array {
-  if (!num.restarts.size) return bytes;
+  if (!num.restarts.size && !num.overrides.size) return bytes;
   const files = unzipSync(bytes);
   if (!files['word/numbering.xml']) return bytes;
   let xml = strFromU8(files['word/numbering.xml']);
@@ -5022,8 +5061,20 @@ function applyListRestartsDocx(bytes: Uint8Array, num: Numbering): Uint8Array {
     if (!copy || !own) continue;
     xml = xml.replace(copy, '').replaceAll(`<w:abstractNumId w:val="${idOf(copy)}"/>`, `<w:abstractNumId w:val="${idOf(own)}"/>`);
   }
+  for (const [reference, from] of num.overrides) {
+    const copy = at(reference), own = at(from);
+    if (!copy || !own) continue;
+    xml = xml.replace(copy, '').replace(new RegExp(`(<w:num [^>]*>)\\s*<w:abstractNumId w:val="${idOf(copy)}"/>[\\s\\S]*?</w:num>`),
+      (_m, open: string) => `${open}<w:abstractNumId w:val="${idOf(own)}"/>${levelOverrides(copy, own)}</w:num>`);
+  }
   files['word/numbering.xml'] = strToU8(xml);
   return zipSync(files);
+}
+
+// The levels of an abstract that differ from the shared one's, as a w:num replaces them.
+function levelOverrides(copy: string, own: string): string {
+  return (copy.match(/<w:lvl w:ilvl="\d"[\s\S]*?<\/w:lvl>/g) ?? []).filter((lvl) => !own.includes(lvl))
+    .map((lvl) => `<w:lvlOverride w:ilvl="${/\d/.exec(lvl)![0]}">${lvl}</w:lvlOverride>`).join('');
 }
 
 // ---- lists -----------------------------------------------------------------
@@ -5101,7 +5152,8 @@ function listEntryToDocx(node: TiptapNode, num: Numbering, out: (Paragraph | Tab
   const style = listStyleOf(node);
   const start = typeof node.attrs?.start === 'number' ? node.attrs.start : null;
   const items = labelledItems(node);
-  const last = num.lastOrdered;
+  const before = num.cellBefore.get(node);
+  const last = (before && num.cellEnds.get(before)) ?? num.lastOrdered;
   if (last && node.attrs?.continueNumbering === true && start === last.end + 1 && num.startsElsewhere(last.reference, node, style)) {
     for (const part of splitOpening(withStarts(node, last.counts))) listEntryToDocx(part, num, out);
     return;
@@ -5115,6 +5167,7 @@ function listEntryToDocx(node: TiptapNode, num: Numbering, out: (Paragraph | Tab
   if (node.type === 'orderedList') {
     num.lastOrdered = { reference: target.reference, instance: target.instance, end: (start ?? style?.levels[0]?.startAt ?? 1) + items - 1,
       counts: listCounts(node, style, continued ? continued.counts : []) };
+    num.cellEnds.set(node, num.lastOrdered);
   }
 }
 
@@ -5232,6 +5285,7 @@ function cellBlocksToDocx(content: TiptapNode[] = [], force: TextProps, num: Num
 function tableToDocx(node: TiptapNode, contentWidthCm: number, num: Numbering, frame?: { box: TiptapNode; outerCm: number }, nested = false): Table {
   const float = frame && tableFloatOptions(frame.box);
   const rtl = isRtl(node.attrs);
+  cellListsBefore(node, num.cellBefore);
   const rows = (node.content ?? []).filter((r) => r.type === 'tableRow');
   // LibreOffice's reject takes the whole table for a column some row has no cell of (probed).
   const mergedColumn = rows.some((row) => !row.attrs?.revMark && !row.content?.some((c) => c.attrs?.revMark));

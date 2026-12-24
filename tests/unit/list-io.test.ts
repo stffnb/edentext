@@ -943,3 +943,35 @@ describe('an item indented on its own', () => {
     expect(listStarts(doc, { list: {} } as N).fixes.map((f) => f.start)).toEqual([3]);
   });
 });
+
+// A level has one look in a DOCX numbering: a chain's sub-list looking different replaces
+// it in a w:num of its own over the same abstract, so the count goes on through all of them.
+describe('a chain whose sub-lists look different', () => {
+  const p = (text: string) => ({ type: 'paragraph', content: [{ type: 'text', text }] });
+  const li = (...content: N[]) => ({ type: 'listItem', content });
+  const ol = (attrs: N, ...content: N[]) => ({ type: 'orderedList', attrs, content });
+  const odd = { markerAlign: 'right', markerSuffix: 'space', numPrefix: '(', numSuffix: ')' };
+  const list = ol({ listStyleType: 'multilevel' }, li(p('a'), ol({}, li(p('b')))), li(p('c'), ol(odd, li(p('d'), ol({}, li(p('e')))))),
+    li(p('f'), ol({ start: 3 }, li(p('g')))), li(p('h'), ol(odd, li(p('i')))));
+  const seen = (d: N) => {
+    const doc = getSchema(extensions).nodeFromJSON(d.content), out: string[] = [];
+    doc.descendants((n, pos, parent) => {
+      if (n.type.name !== 'paragraph' || parent?.type.name !== 'listItem') return;
+      const { markerAlign, markerSuffix, numPrefix, numSuffix } = doc.resolve(pos).node(-1).attrs;
+      out.push([listNumberAt(doc, pos + 1, d.styles)!.shown, markerAlign, markerSuffix, numPrefix, numSuffix].filter((v) => v != null).join(' '));
+    });
+    return out;
+  };
+  const want = ['1', '1.1', '2', '2.1 right space ( )', '2.1.1', '3', '3.3', '4', '4.1 right space ( )'];
+  it.each([['in the text', [list, p('end')]], ['in a text box', [{ type: 'paragraph', content: [{ type: 'textBox', content: [list] }] }]]])('keeps each %s', async (_n, content) => {
+    let d: N = { content: { type: 'doc', content }, styles: builtinStyleSheet() };
+    for (let i = 0; i < 2; i++) {
+      const bytes = await buildDocx(d.content, undefined, 'portrait', undefined, null, 'A4', d.styles);
+      if (hasXmllint) expect(validateDocx(unzipSync(bytes))).toEqual([]);
+      const xml = strFromU8(unzipSync(bytes)['word/numbering.xml']);
+      expect(xml.match(/<w:lvlOverride [^>]*><w:lvl /g)).toHaveLength(2);
+      d = importDocx(bytes);
+      expect(seen(d)).toEqual(want);
+    }
+  });
+});
