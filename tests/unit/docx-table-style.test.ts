@@ -203,6 +203,10 @@ describe('the table style of an opened DOCX table', () => {
     const moved = await openAndSave(saved.bytes, 'docx', (e) => { shows = drawn(e); caret(e, 0, 0); e.commands.updateAttributes('paragraph', { indent: 1 }); });
     expect(shows).toEqual(['001', '101', '001', '111']);
     expect(boxes(part(moved.files))[0]).toBe('top4 bottom4 right4');
+    // one the user sets there stays drawn
+    const set = await openAndSave(saved.bytes, 'docx', (e) => { caret(e, 0, 0); e.commands.updateAttributes('paragraph', { borderLeft: '1pt solid #112233' }); });
+    await openAndSave(set.bytes, 'docx', (e) => { shows = drawn(e); });
+    expect(shows).toEqual(['101', '101', '001', '111']);
   });
 
   it('lays an area over the one of the style it is based on, and gives rows their first column\'s margins', async () => {

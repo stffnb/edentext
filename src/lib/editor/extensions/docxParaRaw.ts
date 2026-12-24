@@ -26,9 +26,9 @@ export const SHD_ATTRS = { val: /^(solid|(horz|vert|reverseDiag|diag|thinHorz|th
 // order. `fill` and the twips of `ind` are the editor's own: kept to tell an edited value.
 const SPEC: Record<string, { attrs: Record<string, RegExp>; usual?: string }> = {
   suppressLineNumbers: { attrs: ON_OFF, usual: '0' },
-  'pBdr/left': { attrs: LINE },
+  'pBdr/left': { attrs: { ...LINE, frame: /^0$/ } },
   'pBdr/between': { attrs: LINE },
-  'pBdr/right': { attrs: LINE },
+  'pBdr/right': { attrs: { ...LINE, frame: /^0$/ } },
   'pBdr/bar': { attrs: LINE },
   shd: { attrs: SHD_ATTRS },
   suppressAutoHyphens: { attrs: ON_OFF, usual: '0' },
@@ -115,9 +115,10 @@ export function readParaRaw(ppr: Element | null | undefined): string | null {
   return normalizeParaRaw(format(out));
 }
 
-/** A w:left or w:right rule that is not drawn, as a kept property; null for one it cannot keep. */
+/** A w:left or w:right rule that is not drawn, as a kept property; null for one it cannot keep.
+ *  Its default w:frame is written out: that tells it from a drawn rule when our file is read. */
 export const hiddenRule = (el: Element): string | null => normalizeParaRaw(`pBdr/${el.localName === 'start' ? 'left' : el.localName === 'end' ? 'right' : el.localName}:${
-  Object.keys(LINE).map((k) => [k, el.getAttributeNS(W_NS, k)]).filter(([, v]) => v).map(([k, v]) => `${k}=${v}`).join(',')}`);
+  [...Object.keys(LINE).map((k) => [k, el.getAttributeNS(W_NS, k)]), ['frame', '0']].filter(([, v]) => v).map(([k, v]) => `${k}=${v}`).join(',')}`);
 
 type Block = Record<string, unknown>;
 const cm = (v: unknown) => (typeof v === 'number' ? (v / 2.54) * 1440 : 0);
