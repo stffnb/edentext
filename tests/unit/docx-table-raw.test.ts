@@ -176,6 +176,10 @@ describe('table properties the editor does not draw', () => {
     const OWN: [string, string[]][] = [['', []], ['<w:jc w:val="center"/><w:tblInd w:w="300" w:type="dxa"/>', ['jc center', 'tblInd 300']]];
     for (const [where, [own, said]] of [cell, box].flatMap((w) => OWN.map((o) => [w, o] as const))) {
       open(docxOf(where(innerOf(own))));
+      // Word ignores the offset in a text box (measured), not in a cell.
+      let left: unknown;
+      editor.state.doc.descendants((n) => { if (n.type.name === 'table') left = n.attrs.marginLeft; });
+      expect(left ?? 0).toBe(where === box ? 0 : 1);
       const first = await save();
       if (hasXmllint) expect(validateDocx(unzipSync(first)).join('\n')).toBe('');
       open(first);

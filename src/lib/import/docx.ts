@@ -6253,7 +6253,10 @@ function tableMargins(tbl: Element, weights: number[] | null, ctx: Ctx, leftPadC
   // Only a declared w:tblInd (direct or the named table style's) is to the text (probed).
   const tblInd = fc(tblPr, 'tblInd') ?? ctx.styles.tableInd(fc(tblPr, 'tblStyle') && wVal(fc(tblPr, 'tblStyle')!));
   const spec = float?.getAttributeNS(W, 'tblpXSpec');
-  const at = spec || float?.getAttributeNS(W, 'horzAnchor') === 'page' ? 0 : intAttr(float, W, 'tblpX');
+  // Word ignores the offset of a table standing in a text box (measured).
+  let holder = float ? tbl.parentElement : null;
+  while (holder && /^sdt(?:Content)?$/.test(holder.localName)) holder = holder.parentElement;
+  const at = spec || holder?.localName === 'txbxContent' || float?.getAttributeNS(W, 'horzAnchor') === 'page' ? 0 : intAttr(float, W, 'tblpX');
   const indent = float ? twipToCm(at ?? 0) : twipToCm(dxa(tblInd) ?? 0) - (ctx.compatMode < 15 && tblInd ? leftPadCm : 0);
   const jcEl = fc(tblPr, 'jc');
   const jc = float ? (spec === 'outside' ? 'right' : spec || null) : jcEl ? wVal(jcEl) : null;
