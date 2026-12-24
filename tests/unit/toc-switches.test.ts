@@ -78,3 +78,24 @@ describe('the switches of a contents', () => {
     expect(await format('\\a "Figure"')).toBe('caption');
   });
 });
+
+describe('the direction of a contents', () => {
+  const part = (bytes: Uint8Array, name: string) => strFromU8(unzipSync(bytes)[name]);
+  const bidi = '<w:bidi/>';
+  const rows = (inRow: string, inStyle: string) => {
+    const files = unzipSync(file('\\o "1-3"'));
+    files['word/document.xml'] = strToU8(strFromU8(files['word/document.xml']).replace('<w:pPr>', `<w:pPr><w:pStyle w:val="TOC1"/>${inRow}`));
+    files['word/styles.xml'] = strToU8(strFromU8(files['word/styles.xml']).replace('</w:styles>', `${style('TOC1', 'toc 1').replace('</w:style>', `<w:pPr>${inStyle}</w:pPr></w:style>`)}</w:styles>`));
+    return importDocx(zipSync(files));
+  };
+  const contents = (doc: any) => doc.content.content.find((n: any) => n.type === 'tableOfContents').attrs;
+
+  it.each([['its rows', bidi, ''], ['their style', '', bidi], ['neither', '', '']])('said by %s outlives both formats', async (_, inRow, inStyle) => {
+    const doc = rows(inRow, inStyle), dir = inRow || inStyle ? 'rtl' : undefined;
+    const docx = await save(buildDocx, doc), odt = await save(buildOdt, doc);
+    expect([doc, importDocx(docx), importOdt(odt), importOdt(await save(buildOdt, importOdt(odt)))].map((d) => contents(d).dir ?? undefined)).toEqual([dir, dir, dir, dir]);
+    // An update elsewhere makes the rows from their style alone.
+    expect(/<w:style [^>]*w:styleId="TOC1".*?<\/w:style>/s.exec(part(docx, 'word/styles.xml'))![0].includes(bidi)).toBe(!!dir);
+    expect(/<style:style style:name="Contents_20_1".*?<\/style:style>/s.exec(part(odt, 'styles.xml'))![0].includes('rl-tb')).toBe(!!dir);
+  });
+});

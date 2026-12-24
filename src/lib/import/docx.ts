@@ -92,7 +92,7 @@ import { cellFormatFromCode, type CellFormat } from '../utils/cellFormat';
 import { foldSeqChapters, seqCategoryFromName, seqOwnName } from '../editor/extensions/caption';
 import { foldChapterNames, styleRefDisplay } from '../utils/chapterField';
 import type { CrossRefFormat } from '../editor/extensions/crossReference';
-import { levelLooks, ownLevelTabs, rowFormatOf, rowTabs, type IndexKind, type RowLook, type TocEntry } from '../editor/extensions/tableOfContents';
+import { levelLooks, ownLevelTabs, rowFormatOf, rowsDir, rowTabs, type IndexKind, type RowLook, type TocEntry } from '../editor/extensions/tableOfContents';
 import { cleanIndexEntry, pagePrint, parseIndexPages } from '../editor/extensions/indexEntry';
 import { bibTypeFromDocx, DOCX_BIB_FIELD, type BibSource } from '../editor/extensions/bibliographyEntry';
 import { normalizePageDecor, ownWatermarkSize, readBorder, readMark, type BorderPaddings, type BorderSides, type MarkSet, type PageBorder, type PageDecor, type PageMark } from '../storage/pageDecor';
@@ -1051,6 +1051,7 @@ function rowLook(p: Element, ctx: Ctx, tabbed: boolean): RowLook {
   if (name && id) ctx.usedStyles.add(id);
   return {
     style: name === DEFAULT_STYLE ? null : name, format: rowFormatOf(para, para.content?.find((n) => n.type === 'text')?.marks),
+    dir: para.attrs?.dir,
     ...(tabbed ? { tabs: rowTabs(para.attrs?.tabStops, formatTabStops(ctx.styles.paragraphTabs(id))) } : {}),
   };
 }
@@ -1083,7 +1084,7 @@ function rankRowLevels(node: Node): void {
     const tabs = ownLevelTabs(stops, (node.attrs.tabPosCm as number | undefined) ?? null);
     if (tabs) node.attrs.levelTabs = tabs;
     const rows = entries.flatMap((e) => { const look = rowLooks.get(e); return look ? [{ level: e.level, look }] : []; });
-    Object.assign(node.attrs, levelLooks(rows, node.attrs.levelStyles));
+    Object.assign(node.attrs, levelLooks(rows, node.attrs.levelStyles), rowsDir(rows.map((r) => r.look.dir)));
   }
   for (const c of node.content ?? []) rankRowLevels(c);
 }

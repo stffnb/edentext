@@ -75,7 +75,7 @@ import { isCrossRefFormat, isCrossRefKind, type CrossRefFormat, type CrossRefKin
 import { stampBookmarkEdges, bookmarkEdgesOf } from '../editor/extensions/bookmark';
 import { cleanIndexEntry, EDENTEXT_NS, indexPageText, pagePrint, type IndexEntryAttrs, type PagePrint } from '../editor/extensions/indexEntry';
 import { linkIndexRows } from './indexLinks';
-import { indexKindOf, INDEX_TITLES, INDEX_COLUMN_GAP_CM, type IndexKind, leaderOfLevel, levelFormats, levelIndentCm, levelLeaders, levelTextStops, listsBareCaptions, outlineOnly, pagelessLevels, tabOfLevel, tocRange, tocSourceStyles } from '../editor/extensions/tableOfContents';
+import { indexKindOf, indexStyleDirs, INDEX_TITLES, INDEX_COLUMN_GAP_CM, type IndexKind, leaderOfLevel, levelFormats, levelIndentCm, levelLeaders, levelTextStops, listsBareCaptions, outlineOnly, pagelessLevels, tabOfLevel, tocRange, tocSourceStyles } from '../editor/extensions/tableOfContents';
 import { citationText, isBibType } from '../editor/extensions/bibliographyEntry';
 import { isCitationStyle, rowTemplate, SQUARE_BRACKETS, type CitationStyle, type CiteBrackets } from '../utils/citationStyle';
 import { defaultBulletChar, symbolFontChar } from '../utils/bulletListTypes';
@@ -2172,7 +2172,7 @@ function applyFlowSections(odtBytes: Uint8Array, flows: (FlowSection | null)[]):
 // One generated table of contents, collected by replaceTableOfContents and emitted by
 // applyToc. Entries are the cached heading→page rows (the node view keeps them current).
 type TocEntry = { text: string; level: number; page: PagePrint; pages?: PagePrint[]; see?: string; anchor?: string };
-type TocExport = { kind: IndexKind; entries: TocEntry[]; title: string | null; titleStyle: string | null; maxLevel: number; depth: number; outline: boolean; bare: boolean; leader: string | null; tabAt: (level: number) => number | null; pageNumbers: boolean; pageless: number[]; levelLeaders: (string | null)[] | null; numberless: number[]; levelStyles: (string | null)[] | null; levelFormats: ReturnType<typeof levelFormats>; citationStyle: CitationStyle; citeBrackets: CiteBrackets | null; columns: ColumnsExport | null; seqCategory: string | null; seqName: string | null; sourceStyles: { style: string; level: number }[]; links: boolean };
+type TocExport = { kind: IndexKind; dir?: 'ltr' | 'rtl'; entries: TocEntry[]; title: string | null; titleStyle: string | null; maxLevel: number; depth: number; outline: boolean; bare: boolean; leader: string | null; tabAt: (level: number) => number | null; pageNumbers: boolean; pageless: number[]; levelLeaders: (string | null)[] | null; numberless: number[]; levelStyles: (string | null)[] | null; levelFormats: ReturnType<typeof levelFormats>; citationStyle: CitationStyle; citeBrackets: CiteBrackets | null; columns: ColumnsExport | null; seqCategory: string | null; seqName: string | null; sourceStyles: { style: string; level: number }[]; links: boolean };
 
 const hasOutlineOnly = (node: TiptapNode): boolean =>
   (node.type === 'heading' && outlineOnly(node.attrs)) || !!node.content?.some(hasOutlineOnly);
@@ -2210,6 +2210,7 @@ function replaceTableOfContents(doc: TiptapNode, tocs: TocExport[], textCm: (sec
         .map((level) => ({ style: `Heading ${level}`, level })).filter((h) => !styles.some((s) => s.style === h.style)) : [];
       tocs.push({
         kind: indexKindOf(child.attrs?.index),
+        dir: child.attrs?.dir as TocExport['dir'],
         entries,
         title: typeof rawTitle === 'string' ? rawTitle : null,
         maxLevel: range.to || range.depth,
@@ -3482,6 +3483,7 @@ function applyNamedStyles(styles: string, sheet: StyleSheet, usedTables: Set<str
   for (const style of Object.values(sheet.paragraph)) {
     const odfName = odfStyleName(style.name);
     const { para, text } = ownStyleAttrs(style, style.parent ? resolveStyle(sheet, style.parent, 'paragraph').para : {}, resolveStyle(sheet, style.name, 'paragraph').text.fontFamily, resolveStyle(sheet, style.name, 'paragraph').text.fontSizePt);
+    Object.assign(para, directionProps(exportIndexDirs.get(style.name), !!resolveStyle(sheet, style.name).para.textAlign));
     // A heading keeps with the next block in the editor unless it says otherwise itself
     // (pageBreaks.ts), whatever style a file gave it — LibreOffice has to be told.
     if (style.outlineLevel && style.outlineLevel <= 5 && resolveStyle(sheet, style.name).para.keepNext !== false) para['fo:keep-with-next'] = 'always';
@@ -5502,6 +5504,7 @@ let exportSpacingModel: SpacingModel = 'add';
 let exportTabsFromMargin = false;
 // The page's direction, which the paragraph default-style carries with its edge.
 let exportPageRtl = false;
+let exportIndexDirs = new Map<string, 'ltr' | 'rtl'>();
 // The document language as a tag, for the shape text that inherits none (replaceTextBoxes).
 let exportDocLangs: { lang: string | null; langAsian: string | null } = { lang: null, langAsian: null };
 
@@ -7308,17 +7311,22 @@ function contentsHeadingStyle(name: string, sheet: StyleSheet): string {
 // A row in the file's own level style takes the page number's tab from the index's
 // template only once LibreOffice updates the index: until then the row's own style
 // carries it (`indexTabStyles`), as LibreOffice writes its rows.
+const indexTitleStyleName = (index: number) => `IdxHead${index + 1}`;
 const indexTabStyleName = (index: number, level: number) => `IdxTab${index + 1}_20_${level}`;
 function indexTabStyles(tocs: TocExport[], tabPosCm: number, sheet: StyleSheet): string {
-  return tocs.flatMap((toc, i) => HEADING_LEVELS.map((level) => {
+  const props = (a: Record<string, string>) => `<style:paragraph-properties${Object.entries(a).map(([k, v]) => ` ${k}="${v}"`).join('')}/>`;
+  const titles = tocs.map((toc, i) => (toc.dir ? `<style:style style:name="${indexTitleStyleName(i)}" style:family="paragraph" style:parent-style-name="${tocTitleStyle(toc)}">`
+    + `${props(directionProps(toc.dir, !!resolveStyle(sheet, toc.titleStyle ?? 'Heading 1').para.textAlign))}</style:style>` : ''));
+  return titles.join('') + tocs.flatMap((toc, i) => HEADING_LEVELS.map((level) => {
     const own = toc.levelStyles?.[level - 1], format = toc.levelFormats?.[level - 1], l = level - 1;
     const leader = leaderOfLevel(toc.leader, toc.levelLeaders, level);
     const tabbed = toc.entries.some((e) => e.level === level && e.text.includes('\t'));
-    if (!own && !format && !tabbed) return '';
+    if (!own && !format && !tabbed && !toc.dir) return '';
     // A level's direct formatting stands on its rows, over the level's style or the default one.
     const base = resolveStyle(sheet, own ?? DEFAULT_STYLE);
     const para = { ...(own ? {} : { indent: levelIndentCm(level) }), ...format?.para };
     const direct = format ? ownStyleAttrs({ para, text: format.text }, base.para, format.text.fontFamily ?? base.text.fontFamily, format.text.fontSizePt ?? base.text.fontSizePt) : { para: {}, text: {} };
+    Object.assign(direct.para, directionProps(toc.dir, !!(para.textAlign ?? base.para.textAlign)));
     const attrs = (a: Record<string, string>) => Object.entries(a).map(([k, v]) => ` ${k}="${v}"`).join('');
     const indent = exportTabsFromMargin ? 0 : para.indent ?? base.para.indent ?? 0;
     const at = (cm: number) => Math.round((cm - indent) * 1000) / 1000;
@@ -7331,6 +7339,10 @@ function indexTabStyles(tocs: TocExport[], tabPosCm: number, sheet: StyleSheet):
       + `</style:tab-stops></style:paragraph-properties>${Object.keys(direct.text).length ? `<style:text-properties${attrs(direct.text)}/>` : ''}</style:style>`;
   })).join('');
 }
+
+// An own direction names its edge too where nothing else aligns the row, as a block's does.
+const directionProps = (dir: 'ltr' | 'rtl' | undefined, aligned: boolean): Record<string, string> =>
+  (dir ? { 'style:writing-mode': writingModeOf(dir)!, ...(aligned ? {} : { 'fo:text-align': dir === 'rtl' ? 'right' : 'left' }) } : {});
 
 // LibreOffice's character style for an index's links, without a look of its own.
 const INDEX_LINK = 'Index_20_Link';
@@ -7439,7 +7451,7 @@ function tocXml(toc: TocExport, index: number, bibTypes: string[], sheet: StyleS
     `<text:index-body>` +
     (title
       ? `<text:index-title text:name="${escapeXml(name)}_Head">` +
-        `<text:p text:style-name="${tocTitleStyle(toc)}">${escapeXml(title)}</text:p>` +
+        `<text:p text:style-name="${toc.dir ? indexTitleStyleName(index) : tocTitleStyle(toc)}">${escapeXml(title)}</text:p>` +
         `</text:index-title>`
       : '') +
     toc.entries
@@ -7447,7 +7459,7 @@ function tocXml(toc: TocExport, index: number, bibTypes: string[], sheet: StyleS
         // A bibliography row is the source, nothing else: no tab, no page number. An
         // index switched to text alone says the same about its rows.
         const page = toc.kind === 'bibliography' || !toc.pageNumbers || (e.pages?.length === 0 && !e.see) || toc.pageless.includes(e.level) ? '' : `<text:tab/>${escapeXml(indexPageText(e))}`;
-        const rowStyle = toc.levelFormats?.[e.level - 1] || (page && toc.levelStyles?.[e.level - 1]) || tabbed(e.level) ? indexTabStyleName(index, e.level) : tocLevelStyle(toc, e.level);
+        const rowStyle = toc.dir || toc.levelFormats?.[e.level - 1] || (page && toc.levelStyles?.[e.level - 1]) || tabbed(e.level) ? indexTabStyleName(index, e.level) : tocLevelStyle(toc, e.level);
         const row = `${escapeXml(e.text).replace(/\n/g, '<text:line-break/>').replace(/\t/g, '<text:tab/>')}${page}`;
         return `<text:p text:style-name="${rowStyle}">${e.anchor ? `<text:a xlink:type="simple" xlink:href="#${escapeXml(e.anchor)}" text:style-name="${INDEX_LINK}" text:visited-style-name="${INDEX_LINK}">${row}</text:a>` : row}</text:p>`;
       })
@@ -7772,6 +7784,7 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
   exportSheet = styles;
   cellListLinks = new Map();
   exportPageRtl = rtl;
+  exportIndexDirs = indexStyleDirs([docJson]);
   exportLefts = leftMargins(margins, hf?.sections);
   exportSpacingModel = spacingModel;
   exportTabsFromMargin = spacingModel === 'max' || stopsInIndent([docJson, hf], styles);

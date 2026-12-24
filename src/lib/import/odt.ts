@@ -77,7 +77,7 @@ import { asPageFieldFormat } from '../utils/pageFieldFormat';
 import { newCommentId } from '../editor/extensions/comment';
 import { seqCategoryFromName, seqOwnName } from '../editor/extensions/caption';
 import { isCrossRefFormat } from '../editor/extensions/crossReference';
-import { levelLooks, ownLevelTabs, rowFormatOf, rowTabs, type IndexKind, type RowLook, type TocEntry } from '../editor/extensions/tableOfContents';
+import { levelLooks, ownLevelTabs, rowFormatOf, rowsDir, rowTabs, type IndexKind, type RowLook, type TocEntry } from '../editor/extensions/tableOfContents';
 import { cleanIndexEntry, EDENTEXT_NS, pagePrint, parseIndexPages } from '../editor/extensions/indexEntry';
 import { isBibType } from '../editor/extensions/bibliographyEntry';
 import { citationStyleFromTemplate } from '../utils/citationStyle';
@@ -2563,7 +2563,7 @@ function convertToc(el: Element, ctx: Ctx, indexKind: IndexKind): Node {
   const entries: TocEntry[] = [];
   // A row in its template's own style adds nothing to it.
   const plain = new Set(templates.map((t) => t.getAttributeNS(NS.text, 'style-name')));
-  const looks: { level: number; look: RowLook }[] = [];
+  const looks: { level: number; look: RowLook }[] = [], dirs: unknown[] = [];
   const indexBody = el.getElementsByTagNameNS(NS.text, 'index-body')[0];
   // Rows whose styles name no level (a converted file's own) take it from how far in they
   // sit, as they are drawn: the least indented is level 1.
@@ -2593,6 +2593,7 @@ function convertToc(el: Element, ctx: Ctx, indexKind: IndexKind): Node {
     const { nums, see } = indexKind === 'alphabetical' ? parseIndexPages(page)
       : { nums: page ? [pagePrint(page)] : [], see: '' };
     if (!text) continue;
+    dirs.push(directionOf(ctx.resolver.paraProps(style), ctx));
     if (!plain.has(style) && (indexKind !== 'alphabetical' || m)) looks.push({ level, look: rowLook(p, ctx, text.includes('\t')) });
     // A letter row (its own separator style) is no entry; a term heading its subentries
     // has a level style and lists no page.
@@ -2608,8 +2609,15 @@ function convertToc(el: Element, ctx: Ctx, indexKind: IndexKind): Node {
   // A body with nothing in it was never generated, and LibreOffice fills it on load
   // (probed); one holding an empty paragraph stays empty there.
   attrs.entries = indexBody && !indexBody.children.length ? null : entries;
-  Object.assign(attrs, levelLooks(looks, attrs.levelStyles));
+  Object.assign(attrs, levelLooks(looks, attrs.levelStyles), rowsDir(dirs));
   return { type: 'tableOfContents', attrs };
+}
+
+// style:writing-mode — a block's own base direction. "page" inherits its section's, and
+// the mode the document already has is no formatting, so only a block that differs carries it.
+function directionOf(paraProps: Record<string, string>, ctx: Ctx): 'rtl' | 'ltr' | undefined {
+  const wm = paraProps['style:writing-mode'];
+  return wm === 'rl-tb' && !ctx.pageRtl ? 'rtl' : wm === 'lr-tb' && ctx.pageRtl ? 'ltr' : undefined;
 }
 
 // A row's named style and direct formatting, read by the paragraph reader off a copy that
@@ -3537,11 +3545,8 @@ function convertParaLike(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault =
   // "Don't hyphenate this paragraph" — only meaningful where the document hyphenates at
   // all; below that switch it is the default and no formatting.
   if (baseTextProps['fo:hyphenate'] === 'false' && resolver.documentHyphenation()) attrs.noHyphenation = true;
-  // style:writing-mode — the block's own base direction. "page" inherits its section's, and
-  // the mode the document already has is no formatting, so only a block that differs carries it.
-  const wm = paraProps['style:writing-mode'];
-  if (wm === 'rl-tb' && !ctx.pageRtl) attrs.dir = 'rtl';
-  else if (wm === 'lr-tb' && ctx.pageRtl) attrs.dir = 'ltr';
+  const dir = directionOf(paraProps, ctx);
+  if (dir) attrs.dir = dir;
   if (blockLang && blockLang !== defaults.lang) attrs.lang = blockLang;
   if (blockLangAsian && blockLangAsian !== defaults.langAsian) attrs.langAsian = blockLangAsian;
   if (ownFamily) attrs.fontFamily = markFont;

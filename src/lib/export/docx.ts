@@ -55,7 +55,7 @@ import { sanitizeBookmarkName, stampBookmarkEdges, bookmarkEdgesOf } from '../ed
 import { isCrossRefFormat, isCrossRefKind, type CrossRefFormat, type CrossRefKind } from '../editor/extensions/crossReference';
 import { cleanIndexEntry, indexPageText, pagePrint } from '../editor/extensions/indexEntry';
 import { linkIndexRows } from './indexLinks';
-import { indexKindOf, INDEX_TITLES, INDEX_COLUMN_GAP_CM, type IndexKind, leaderOfLevel, levelFormats, levelIndentCm, levelLeaders, levelTextStops, listsBareCaptions, pagelessLevels, tabOfLevel, tocRange, tocSourceStyles } from '../editor/extensions/tableOfContents';
+import { indexKindOf, indexStyleDirs, INDEX_TITLES, INDEX_COLUMN_GAP_CM, type IndexKind, leaderOfLevel, levelFormats, levelIndentCm, levelLeaders, levelTextStops, listsBareCaptions, pagelessLevels, tabOfLevel, tocRange, tocSourceStyles } from '../editor/extensions/tableOfContents';
 import { bibSources, citationText, DOCX_BIB_FIELD, DOCX_SOURCE_TYPE, type BibSource } from '../editor/extensions/bibliographyEntry';
 import { docxBibStyle, isCitationStyle, type CitationStyle, type CiteBrackets } from '../utils/citationStyle';
 import { HEADER_SHADE } from '../editor/extensions/tableHeaderRow';
@@ -163,6 +163,7 @@ let aroundTableRtl = false;
 let exportSectionRtl = false;
 // What the contents without level styles say of each level, for the toc styles made up for them.
 let exportTocLevels = new Map<number, TocLevelStyle>();
+let exportIndexDirs = new Map<string, 'ltr' | 'rtl'>();
 // What separates the items of a field's list: the file's w:listSeparator, else a comma.
 let exportListSeparator = ',';
 // An index goes out without finished rows, so the program opening the file is to fill it.
@@ -5608,8 +5609,8 @@ function contentsField(a: Record<string, any>, noPages: boolean, pagelessRange: 
 // An index paragraph's direct formatting, through the block's own writer.
 function lookOfRow({ para, styleName }: { para: Record<string, unknown>; styleName?: unknown }): IParagraphPropertiesOptions {
   const attrs = { ...(styleName ? { styleName } : {}), ...para };
-  const { alignment, spacing, indent, contextualSpacing, shading, border } = paragraphProps({ type: 'paragraph', attrs }, {});
-  return { spacing, indent, contextualSpacing, shading, border, ...(para.textAlign ? { alignment } : {}) };
+  const { alignment, spacing, indent, contextualSpacing, shading, border, bidirectional } = paragraphProps({ type: 'paragraph', attrs }, {});
+  return { spacing, indent, contextualSpacing, shading, border, bidirectional, ...(para.textAlign ? { alignment } : {}) };
 }
 
 function runOfLook(text?: TextProps): Writable<IRunStylePropertiesOptions> {
@@ -5692,7 +5693,7 @@ function indexFieldParagraphs(node: TiptapNode, kind: IndexKind, contentWidthCm:
   const propsOf = (level: number) => {
     const para = formats?.[level - 1]?.para ?? {}, style = own(level);
     const indent = !style && para.indent === undefined && level > 1 ? { indent: levelIndentCm(level) } : {};
-    return { style: style ?? undefined, ...lookOfRow({ para: { ...indent, ...para }, styleName: style ? levelStyles[level - 1] : null }) };
+    return { style: style ?? undefined, ...lookOfRow({ para: { ...indent, ...para, dir: a.dir }, styleName: style ? levelStyles[level - 1] : null }) };
   };
   const runOf = (level: number) => runOfLook(formats?.[level - 1]?.text);
   // The stops a tab in the text goes to, where the level's style does not say them.
@@ -5877,12 +5878,12 @@ function blocksToDocx(content: TiptapNode[], num: Numbering, contentWidthCm: num
       // field's own first row, which is where Word keeps it.
       const brk = node.attrs?.breakBefore === 'page';
       const titleStyle = typeof node.attrs?.titleStyle === 'string' && node.attrs.titleStyle;
-      if (tocTitle && titleStyle) out.push(new Paragraph({ style: docxStyleId(titleStyle), children: [new TextRun(tocTitle)], ...(brk ? { pageBreakBefore: true } : {}) }));
+      if (tocTitle && titleStyle) out.push(new Paragraph({ ...lookOfRow({ para: { dir: node.attrs?.dir }, styleName: titleStyle }), style: docxStyleId(titleStyle), children: [new TextRun(tocTitle)], ...(brk ? { pageBreakBefore: true } : {}) }));
       else if (tocTitle) {
         // The look of a chapter heading as direct formatting, as the page draws it: in the
         // heading's own style the index would list itself.
         const { para, text } = resolveStyle(exportSheet, 'Heading 1');
-        out.push(new Paragraph({ ...lookOfRow({ para }), children: [new TextRun({ ...runOfLook(text), text: tocTitle })], ...(brk ? { pageBreakBefore: true } : {}) }));
+        out.push(new Paragraph({ ...lookOfRow({ para: { ...para, dir: node.attrs?.dir } }), children: [new TextRun({ ...runOfLook(text), text: tocTitle })], ...(brk ? { pageBreakBefore: true } : {}) }));
       }
       out.push(...indexFieldParagraphs(node, kind, contentWidthCm, brk && !tocTitle));
       if (node.attrs?.docxSdt) for (const p of out.slice(before)) rootOf(p).push(...runsFromXml(heldMarker(node.attrs.docxSdt)));
@@ -6180,7 +6181,9 @@ function paragraphStyleOf(style: Style, sheet: StyleSheet): IParagraphStyleOptio
   const paragraph: Record<string, unknown> = {};
   const lineRule = fixedPt > 0 ? LineRuleType.EXACT : leastPt > 0 ? LineRuleType.AT_LEAST : LineRuleType.AUTO;
   if (Object.keys(spacing).length) paragraph.spacing = { ...spacing, ...(spacing.line ? { lineRule } : {}) };
-  if (p.textAlign) paragraph.alignment = alignOf({ textAlign: p.textAlign }, exportPageRtl);
+  const dir = exportIndexDirs.get(style.name);
+  if (dir) paragraph.bidirectional = dir === 'rtl';
+  if (p.textAlign) paragraph.alignment = alignOf({ textAlign: p.textAlign }, exportPageRtl && !dir);
   const first = typeof p.indentFirst === 'number' ? p.indentFirst : null;
   if (p.indent != null || first != null || p.indentRight != null) {
     paragraph.indent = {
@@ -6487,6 +6490,7 @@ export async function buildDocx(
   if (hf) hf = await rasterizeZoneImages(hf);
   exportSheet = styles;
   exportTocLevels = new Map();
+  exportIndexDirs = indexStyleDirs([docJson]);
   exportIndexUnfinished = false;
   exportListSeparator = docxCompat.includes('listSeparator=;') ? ';' : ',';
   exportPageRtl = rtl;

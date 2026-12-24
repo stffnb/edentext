@@ -253,7 +253,7 @@ export const levelIndentCm = (level: number): number => 0.5 * (Math.max(1, level
 
 /** An imported row's own look: its named style (null = the default one) and what it adds.
  *  `tabs`: for a row with a tab in its text, the stops of its own (null = its style's). */
-export type RowLook = { style: string | null; format: ResolvedStyle; tabs?: string | null };
+export type RowLook = { style: string | null; format: ResolvedStyle; tabs?: string | null; dir?: unknown };
 
 // The stops of a row's text, without the page number's: the ones a right edge does not name.
 const textStops = (value: unknown): TabStop[] => parseTabStops(value).filter((s) => s.align !== 'right');
@@ -296,6 +296,30 @@ export function rowFormatOf(node: { attrs?: Record<string, unknown> }, marks: { 
   for (const k of ['indent', 'indentFirst', 'indentRight'] as const) if (typeof a[k] === 'number') para[k] = a[k];
   if (typeof a.contextualSpacing === 'boolean') para.contextualSpacing = a.contextualSpacing;
   return { para, text };
+}
+
+/** The direction most rows of an index have, as its `dir`; none where that is the page's. */
+export function rowsDir(dirs: unknown[]): { dir?: 'ltr' | 'rtl' } {
+  const dir = (['rtl', 'ltr'] as const).find((d) => dirs.filter((x) => x === d).length * 2 > dirs.length);
+  return dir ? { dir } : {};
+}
+
+type JsonNode = { type: string; attrs?: Record<string, any>; content?: JsonNode[] };
+
+/** The level styles whose every use is the rows of indexes of one own direction: the style
+ *  says it in a file too, as an update elsewhere makes the rows from it alone. */
+export function indexStyleDirs(nodes: JsonNode[]): Map<string, 'ltr' | 'rtl'> {
+  const dirs = new Map<string, unknown>();
+  const use = (name: unknown, dir: unknown) => {
+    if (typeof name === 'string') dirs.set(name, dirs.has(name) && dirs.get(name) !== dir ? null : dir);
+  };
+  const walk = (node: JsonNode) => {
+    if (node.type !== 'tableOfContents') use(node.attrs?.styleName, null);
+    else if (Array.isArray(node.attrs?.levelStyles)) for (const name of node.attrs.levelStyles) use(name, node.attrs.dir ?? null);
+    node.content?.forEach(walk);
+  };
+  nodes.forEach(walk);
+  return new Map([...dirs].filter((d): d is [string, 'ltr' | 'rtl'] => d[1] === 'rtl' || d[1] === 'ltr'));
 }
 
 // The style and direct formatting most rows of each level share, as the index's attrs: a
@@ -1005,6 +1029,7 @@ class TocView {
     else delete this.dom.dataset.pageBreakBefore;
     if (node.attrs.sectionBreak === true) this.dom.dataset.sectionBreak = 'true';
     else delete this.dom.dataset.sectionBreak;
+    this.dom.dir = node.attrs.dir ?? '';
   }
 
   update(node: PMNode): boolean {
