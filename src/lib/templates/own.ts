@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
 import type { Editor } from '@tiptap/core';
+import { chapterLabels, copyPage } from '../components/pageCopy';
 import { askText } from '../components/PromptDialog.svelte';
 import { isProtected } from '../crypto/protect';
+import { renderPages } from '../export/pdf';
 import { t } from '../i18n/i18n.svelte';
 import { unzipWithinLimits } from '../import/importLimits';
 import { ownTemplates, renameOwnTemplate, saveOwnTemplate } from '../storage/ownTemplates.svelte';
 import {
   MAX_TEMPLATE_MB, MAX_TEMPLATES, MAX_TEMPLATES_MB, extensionOf, templateNamed, type OwnTemplate, type OwnTemplateDraft, type Refusal,
 } from '../storage/ownTemplates';
-import type { PageBox } from '../utils/pageStrip';
+import { alignStrip, type PageBox } from '../utils/pageStrip';
 
 // What asks and answers around the reader's own templates (`storage/ownTemplates.svelte.ts`).
 
@@ -105,8 +107,6 @@ const PICTURE_WAIT_MS = 10_000;
 /** The open document's first page as a small picture, by the raster PDF's own drawing; null
  *  where that fails: a template never fails for its picture. */
 export async function firstPagePicture(editor: Editor, pages: PageBox[], printMarkup: boolean): Promise<Blob | null> {
-  const [{ renderPages }, { chapterLabels, copyPage }, { alignStrip }] = await Promise.all([
-    import('../export/pdf'), import('../components/pageCopy'), import('../utils/pageStrip')]);
   // The first page alone: the drawing copies all it is given, however long the document.
   const copy = pages.length ? copyPage(editor, pages, 1, chapterLabels(editor)) : null;
   if (!copy) return null;
