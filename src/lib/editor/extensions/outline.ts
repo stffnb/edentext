@@ -6,7 +6,7 @@ import { Plugin, PluginKey, type Transaction } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { headingStyleName } from '../../styles/styleSheet';
 import { MAX_HEADING_LEVEL } from '../../styles/headings';
-import { countHeading, isBulletLabel, openedCounters, outlineIsEmpty, outlineLabel, type OutlineNumbering } from '../../styles/outlineNumbering';
+import { countHeading, isBulletLabel, openedCounters, openedProperty, outlineIsEmpty, outlineLabel, type OutlineNumbering } from '../../styles/outlineNumbering';
 import { formatOrdinal } from '../../utils/orderedListTypes';
 import { sequenceFieldText } from './caption';
 import { inlineEdit } from '../changedRanges';
@@ -64,10 +64,13 @@ export function inlineText(node: PMNode): string {
 }
 
 // A heading in a list item shows the list's label; one in a table cell counts as any other.
-export function inListItem(doc: PMNode, pos: number): boolean {
+export const inListItem = (doc: PMNode, pos: number): boolean => within(doc, pos, 'listItem');
+// The headings in text boxes are counted by themselves, through all boxes (outlineCss).
+const inTextBox = (doc: PMNode, pos: number): boolean => within(doc, pos, 'textBox');
+function within(doc: PMNode, pos: number, type: string): boolean {
   const $pos = doc.resolve(pos);
   for (let d = $pos.depth; d > 0; d--) {
-    if ($pos.node(d).type.name === 'listItem') return true;
+    if ($pos.node(d).type.name === type) return true;
   }
   return false;
 }
@@ -82,18 +85,19 @@ export function inListItem(doc: PMNode, pos: number): boolean {
  * picks from. A bullet is no number: it stands in `bullet`, for a copy of the page only.
  * `opened`: the counters of the levels it skips, for the page's rule.
  */
-export type HeadingNumber = { parts: string[]; label: string; bullet?: string; opened?: string };
+export type HeadingNumber = { parts: string[]; label: string; bullet?: string; opened?: string; boxed?: boolean };
 
 export function headingNumbers(doc: PMNode, numbering: OutlineNumbering | null | undefined): Map<number, HeadingNumber> {
   const out = new Map<number, HeadingNumber>();
   if (outlineIsEmpty(numbering)) return out;
   const levels = numbering!;
-  const counts: number[] = [];
+  const body: number[] = [], boxes: number[] = [];
   doc.descendants((node, pos) => {
     if (node.type.name !== 'heading') return true;
     if (inListItem(doc, pos)) return false;
     const level = Math.min(MAX_HEADING_LEVEL, Number(node.attrs.level) || 1);
-    const opened = openedCounters(levels, countHeading(levels, counts, level));
+    const boxed = inTextBox(doc, pos), counts = boxed ? boxes : body;
+    const opened = openedCounters(levels, countHeading(levels, counts, level), boxed);
     const parts: string[] = [];
     for (let l = 1; l <= level; l++) {
       const at = levels[l - 1];
@@ -101,7 +105,7 @@ export function headingNumbers(doc: PMNode, numbering: OutlineNumbering | null |
       parts.push(formatOrdinal(counts[l - 1] ?? at.start, at.format));
     }
     const label = outlineLabel(levels, level, counts, formatOrdinal);
-    out.set(pos, { parts, ...(isBulletLabel(levels[level - 1]) ? { label: '', bullet: label } : { label }), ...(opened ? { opened } : {}) });
+    out.set(pos, { parts, ...(isBulletLabel(levels[level - 1]) ? { label: '', bullet: label } : { label }), ...(opened ? { opened } : {}), ...(boxed ? { boxed } : {}) });
     return false;
   });
   return out;
@@ -226,8 +230,8 @@ declare module '@tiptap/core' {
 // CSS counters can't tell that a level was skipped: such a heading carries the levels it opens.
 function openedDecos(doc: PMNode, numbering: OutlineNumbering | null | undefined): DecorationSet {
   const decos: Decoration[] = [];
-  for (const [pos, { opened }] of headingNumbers(doc, numbering)) {
-    if (opened) decos.push(Decoration.node(pos, pos + doc.nodeAt(pos)!.nodeSize, { style: `--outline-opened: ${opened}` }));
+  for (const [pos, { opened, boxed }] of headingNumbers(doc, numbering)) {
+    if (opened) decos.push(Decoration.node(pos, pos + doc.nodeAt(pos)!.nodeSize, { style: `${openedProperty(!!boxed)}: ${opened}` }));
   }
   return DecorationSet.create(doc, decos);
 }
