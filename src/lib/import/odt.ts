@@ -3,7 +3,7 @@
 import { strFromU8 } from 'fflate';
 import { MAX_COLUMN_COUNT } from '../editor/extensions/columns';
 import { firstGapCm } from '../utils/columnWidths';
-import { keepAlign, keepPageX, odfWord } from '../utils/frameAlign';
+import { dropHeight, keepAlign, keepPageX, odfWord } from '../utils/frameAlign';
 import { headerRowAttr } from '../utils/headerRows';
 import { linkOfOdfHref, withLink } from '../utils/linkedSections';
 import { FLOW_SECTION_NAME, firstBlockJson } from '../utils/sectionOpener';
@@ -43,7 +43,7 @@ import { chainFormatFrom, chainLevels, chainOf, chainOfFormat, chainTopAttrs, ow
 import { bulletCharAttr, bulletCharFromOdf } from '../utils/bulletListTypes';
 import { pictureBulletAttr, type PictureBullet } from '../utils/pictureBullet';
 import { docxPicture, matchFormat, toDateValue, type Token } from '../utils/dateTime';
-import {
+import { holdsNoText,
   shapeFromOdfType, drawnAsKind, dashFromName, foldAngle, type FillGradient, type ShapeShadow, type StrokeDash, lineKindFor, pathHeadsFor, parseSvgPath, parseOdfPoints, fitPath, isOpenOutline, type ShapeKind,
 } from '../utils/shapes';
 import { resolveGeometry, type ResolvedGeometry } from '../utils/enhancedGeometry';
@@ -89,6 +89,7 @@ import type { LineGrid } from '../storage/lineGrid';
 import type { EmbeddedFont } from '../fonts/embeddedFonts';
 import { cellPaddingAttr, DEFAULT_CELL_PADDING, parseCellPadding, type CellPadding } from '../editor/extensions/tableCellPadding';
 import { DEFAULT_BORDER_WIDTH_PT, borderLineOf, borderValue, packPads, parseBorderAttr, type RuleSide } from '../editor/extensions/tableCellBorders';
+import { drawingOfContour, keyDrawings, withGrowingBody } from '../utils/docxDrawing';
 import { fromWriterFormula } from '../utils/tableFormula';
 import { cellFormatFromSpec, type CellFormat, type FormatKind } from '../utils/cellFormat';
 import { TEXTBOX_PADDING_CM, bandStrokeCm, boxTextWidthCm } from '../editor/extensions/textBox';
@@ -415,6 +416,10 @@ function holdsOnlyTable(frame: Element): boolean {
   return box?.children.length === 1 && box.children[0].namespaceURI === NS.table;
 }
 
+// The height a frame's place is counted with; a growing one may give its text box's least only.
+const frameHeightCm = (frame: Element): number | null => lengthToCm(frame.getAttributeNS(NS.svg, 'height'))
+  ?? lengthToCm(Array.from(frame.children).find((c) => c.localName === 'text-box')?.getAttributeNS(NS.fo, 'min-height') ?? null);
+
 // A box is a block of its own, so a figure frame's centring — which its as-char anchor
 // would otherwise give it — rides the box. Never at a side float (horizontal-pos is the
 // float's side there); the image band-pairing left/right mapping is not a box's either.
@@ -497,6 +502,9 @@ function applyFrameRotationAndWrap(el: Element, attrs: Record<string, unknown>, 
     const sides = wrapVal === 'parallel' ? 'both' : wrapVal === 'biggest' ? 'largest' : wrapVal === 'dynamic' ? 'dynamic' : null;
     if (sides && attrs.wrap !== 'topBottom') attrs.wrapSide = sides;
   }
+  if (gp['style:wrap-contour'] === 'true' && (attrs.wrap === 'left' || attrs.wrap === 'right')) {
+    attrs.docxDrawing = drawingOfContour(el, gp['style:wrap-contour-mode'] === 'full', attrs.wrap, attrs.wrapSide);
+  }
   // "background" sits behind the text, "foreground" in front (frameGraphicProps).
   if (attrs.wrap === 'through' && gp['style:run-through'] === 'foreground') attrs.inFront = true;
   const rank = stackRank(el, NS.draw, 'z-index');
@@ -560,7 +568,7 @@ function applyFrameRotationAndWrap(el: Element, attrs: Record<string, unknown>, 
   const vpos = gp['style:vertical-pos'];
   // Centred or set to the bottom of the page or its body: the top that puts it there.
   const room = heights && (fromPage ? heights.pageHeightCm : heights.textHeightCm)
-    - (lengthToCm(el.getAttributeNS(NS.svg, 'height')) ?? 0);
+    - (frameHeightCm(el) ?? 0);
   // A floating table's height is its text's: it keeps the word, and the editor its place by it.
   const word = (fromPage || fromBody) && !inCell && !heights?.zone && /^(left|right|topBottom)$/.test(String(attrs.wrap)) && holdsOnlyTable(el)
     ? odfWord('v', vpos === 'top' ? undefined : vpos, rel) : null;
@@ -1048,6 +1056,7 @@ function textBoxNode(frame: Element, textBoxEl: Element, ctx: Ctx): Node {
   const gp = ctx.resolver.frameGraphicProps(style);
   applyFrameRotationAndWrap(frame, attrs, gp, ctx.contentWidthCm, ctx.leftMarginCm, ctx);
   boxWrapAlign(gp, attrs, ctx);
+  if (attrs.height == null) dropHeight(attrs, framePx(cmToPx(frameHeightCm(frame) ?? 0)));
   boxPadding(gp, attrs);
   shapeStyleAttrs(gp, attrs, false, ctx.resolver);
   // A text frame without a fill under a common style still covers what lies behind it —
@@ -1275,6 +1284,9 @@ function convertShape(el: Element, ctx: Ctx): Node | null {
     if (warp) attrs.textWarp = warp;
     if (hCm != null) attrs.fixedHeight = true;
     fontworkRuns(content, gp);
+  }
+  if (gp['draw:auto-grow-height'] === 'true' && !attrs.fixedHeight && !holdsNoText(content)) {
+    attrs.docxDrawing = withGrowingBody(attrs.docxDrawing);
   }
   return { type: 'textBox', attrs, content };
 }
@@ -1764,6 +1776,7 @@ export function importOdt(bytes: Uint8Array, convertedImages: ConvertedImages = 
   const texts = [result.content, result.header, result.footer, result.headerFirst, result.footerFirst, result.headerEven, result.footerEven, result.hfSections];
   bidiControlsToAttrs(texts);
   symbolFontsToMarks(texts);
+  keyDrawings([...texts, result.notes]);
   return result;
 }
 

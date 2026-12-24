@@ -80,8 +80,8 @@ import { asTextWarp } from '../utils/textWarp';
 import { deobfuscateOdttf, type EmbeddedFont } from '../fonts/embeddedFonts';
 import { cellPaddingAttr, DEFAULT_CELL_PADDING, type CellPadding } from '../editor/extensions/tableCellPadding';
 import { fromWriterFormula } from '../utils/tableFormula';
-import { keepAlign, keepPageX, type AlignWord } from '../utils/frameAlign';
-import { ANCHOR_FLAGS, DrawingCollector, keyDrawings, type DrawingPart } from '../utils/docxDrawing';
+import { dropHeight, keepAlign, keepPageX, type AlignWord } from '../utils/frameAlign';
+import { ANCHOR_FLAGS, DrawingCollector, keyDrawings, withGrowingBody, type DrawingPart } from '../utils/docxDrawing';
 import { cellRawKeys, keyTableRaw, movedFrameRaw, readTableRaw, rowRawKeys, tableRawKeys, type TableRawEl } from '../utils/docxTableRaw';
 import { cellFormatFromCode, type CellFormat } from '../utils/cellFormat';
 import { foldSeqChapters, seqCategoryFromName, seqOwnName } from '../editor/extensions/caption';
@@ -4517,7 +4517,9 @@ function keepDrawing(attrs: Record<string, unknown>, frame: Element | null, name
     if (l !== r) keep.keepAttrs('body@rIns', 'a:bodyPr', { rIns: String(r) });
     const warp = nsChild(bodyPr, A, 'prstTxWarp');
     if (nsChild(warp, A, 'avLst')?.children.length) keep.keep('bodyWarp', [warp]);
-    keep.keep('bodyFit', [nsChild(bodyPr, A, 'normAutofit')]);
+    // A box that grows but keeps its extent as its least height (dropFittedHeight) says so again.
+    const least = !attrs.fixedHeight && (!frame || attrs.shapeKind || attrs.shapePath || attrs.rotation || attrs.textVertical || attrs.textWarp);
+    keep.keep('bodyFit', [nsChild(bodyPr, A, 'normAutofit') ?? (least ? nsChild(bodyPr, A, 'spAutoFit') : null)]);
     keep.keep('bodyKids', [nsChild(bodyPr, A, 'scene3d'), nsChild(bodyPr, A, 'sp3d') ?? nsChild(bodyPr, A, 'flatTx')]);
   }
   const refOf = (n: string) => { const el = nsChild(style ?? null, A, n); return Number(el?.getAttribute('idx')) > 0 ? el : null; };
@@ -5252,7 +5254,7 @@ function presetOf(prstGeom: Element, prst: string, xfrm: Element | null): Drawin
 // one and any other outline keep the extent as their least height.
 function dropFittedHeight(attrs: Record<string, unknown>, blocks: Node[]): void {
   if (attrs.fixedHeight || attrs.shapeKind || attrs.shapePath || attrs.rotation || attrs.textVertical || attrs.textWarp || holdsNoText(blocks)) return;
-  delete attrs.height;
+  dropHeight(attrs);
 }
 
 // A DrawingML <wps:wsp> (text box, preset shape or freeform) → a textBox node. A preset
@@ -5716,6 +5718,7 @@ function convertPict(pict: Element, ctx: Ctx): Node | Node[] | null {
 
   const blocks = txbxContent ? boxBlocks(txbxContent, ctx, attrs) : [];
   dropFittedHeight(attrs, blocks);
+  if (h && attrs.height && !attrs.fixedHeight && !holdsNoText(blocks)) attrs.docxDrawing = withGrowingBody(attrs.docxDrawing);
   return { type: 'textBox', attrs, content: blocks.length ? blocks : [{ type: 'paragraph' }] };
 }
 

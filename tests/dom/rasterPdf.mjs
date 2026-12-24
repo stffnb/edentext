@@ -346,7 +346,7 @@ async function checkVectorLooks({ page: tab, check }) {
 }
 
 // A frame out of the text line stands on the print page where the page shows it, measured
-// from its anchor paragraph: in the line, wrapped at either side, across, free, and a group's members.
+// from its anchor paragraph: in the line (a turned picture too), wrapped at either side, across, free, and a group's members.
 export async function checkVectorFrames({ page: tab, check }) {
   await tab.evaluate(() => {
     const ed = document.querySelector('.tiptap').editor;
@@ -358,7 +358,7 @@ export async function checkVectorFrames({ page: tab, check }) {
     const box = (attrs) => ({ type: 'textBox', attrs: { width: 90, height: 60, ...attrs }, content: [{ type: 'paragraph', content: [text('Box')] }] });
     ed.commands.setContent({ type: 'doc', content: [
       para([], long),
-      { type: 'paragraph', attrs: { textAlign: 'center' }, content: [text('In '), box({}), text(' the '), box({ shapeKind: 'ellipse' }), text(' line')] },
+      { type: 'paragraph', attrs: { textAlign: 'center' }, content: [text('In '), box({}), text(' the '), box({ shapeKind: 'ellipse' }), text(' line'), pic({ rotation: 60 })] },
       para([pic({ wrap: 'right', wrapFromPage: true, wrapOffsetY: 9 }), box({ wrap: 'left', wrapFromBody: true, wrapOffsetY: 9 })], `A ${long}`),
       para([box({ wrap: 'topBottom', wrapAlign: 'right', wrapOffsetY: 0.5 })], `B ${long}`),
       para([pic({ wrap: 'through', wrapFromPage: true, wrapOffset: 0.5, wrapOffsetY: 20 }), box({ wrap: 'through', wrapOffset: 3, wrapOffsetY: 1, rotation: 30 })], `C ${long}`),
@@ -395,8 +395,8 @@ export async function checkVectorFrames({ page: tab, check }) {
     delete window.__places; window.__printHtml = null;
     return { live, printed, cut };
   });
-  check(!got.cut && got.live.length === 9 && got.printed.length === 9 && got.live.every((f, i) => f.every((v, j) => Math.abs(v - got.printed[i][j]) <= 2)),
-    `the vector PDF places each wrapped, free and grouped frame and each box in the line as the page does (${JSON.stringify(got)})`);
+  check(!got.cut && got.live.length === 10 && got.printed.length === 10 && got.live.every((f, i) => f.every((v, j) => Math.abs(v - got.printed[i][j]) <= 2)),
+    `the vector PDF places each wrapped, free and grouped frame, box and turned picture in the line as the page does (${JSON.stringify(got)})`);
 }
 
 // Text on both sides of a frame (wrapBothSides.ts): both sides hold words, none lies under the

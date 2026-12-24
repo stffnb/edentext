@@ -51,11 +51,12 @@ function sniffImageMime(bytes: Uint8Array): string | null {
 // A picture's own size in cm, what ODF's fo:clip lengths are measured against: a bitmap's
 // pixels at the resolution it states (PNG pHYs, JPEG JFIF), 96dpi where it states none; a
 // metafile's frame (EMF rclFrame, 0.01mm; a placeable WMF's box); an SVG's width and height, CSS px at 96dpi.
-// LibreOffice takes the screen's resolution there (128dpi probed on macOS).
-export function imageSizeCm(b: Uint8Array): { w: number; h: number } | null {
+// LibreOffice takes the screen's resolution there (128dpi probed on macOS). `inPixels`: a
+// bitmap's pixels as they are.
+export function imageSizeCm(b: Uint8Array, inPixels = false): { w: number; h: number } | null {
   const u16 = (i: number) => (b[i] << 8) | b[i + 1];
   const u32 = (i: number) => ((b[i] << 24) >>> 0) + (b[i + 1] << 16) + (b[i + 2] << 8) + b[i + 3];
-  const cm = (w: number, h: number, dx = 96, dy = dx) => (w && h && dx > 0 && dy > 0 ? { w: (w / dx) * 2.54, h: (h / dy) * 2.54 } : null);
+  const cm = (w: number, h: number, dx = 96, dy = dx) => (inPixels && w && h ? { w, h } : w && h && dx > 0 && dy > 0 ? { w: (w / dx) * 2.54, h: (h / dy) * 2.54 } : null);
   const mime = sniffImageMime(b);
   if (mime === 'image/png' && b.length >= 24) {
     for (let i = 8; i + 8 <= b.length;) {
@@ -99,6 +100,12 @@ export function imageSizeCm(b: Uint8Array): { w: number; h: number } | null {
     return w > 0 && h > 0 ? { w, h } : null;
   }
   return null;
+}
+
+/** The size ODF's contour is drawn against, the picture's own: a bitmap's in pixels (probed). */
+export function contourSize(b: Uint8Array): { w: string; h: string } | null {
+  const size = imageSizeCm(b, true), unit = /png|jpeg|gif/.test(sniffImageMime(b) ?? '') ? 'px' : 'cm';
+  return size && { w: `${+size.w.toFixed(3)}${unit}`, h: `${+size.h.toFixed(3)}${unit}` };
 }
 
 const SVG_UNIT_CM: Record<string, number> = { px: 2.54 / 96, pt: 2.54 / 72, pc: 2.54 / 6, mm: 0.1, cm: 1, in: 2.54 };

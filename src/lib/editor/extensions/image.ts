@@ -495,7 +495,7 @@ export function freeMoveTr(state: EditorState, pos: number, attrs: Record<string
 // A drag on one of several selected free frames moves them all by the same distance
 // (only the one under the pointer follows it live); a click without a move picks it alone.
 export function startGroupMove(event: MouseEvent, view: EditorView, dom: HTMLElement, pos: number, attrs: Record<string, unknown>, preview: (by: { x: number; y: number } | null) => void): void {
-  const x0 = freeDragX(view, dom, attrs.wrapOffset), y0 = typeof attrs.wrapOffsetY === 'number' ? attrs.wrapOffsetY : 0;
+  const x0 = freeDragX(view, dom, attrs.wrapOffset), y0 = (typeof attrs.wrapOffsetY === 'number' ? attrs.wrapOffsetY : 0) - liftCm(dom);
   const others = selectedFrames(view.state).filter((p) => p !== pos).map((p) => view.nodeDOM(p)).filter((el): el is HTMLElement => el instanceof HTMLElement);
   startFreeMove(event, dom, { ...attrs, wrapOffset: x0, wrapOffsetY: y0 }, preview, (offsets) => {
     const frames = selectedFrames(view.state);
@@ -574,6 +574,9 @@ export function arrangeFrames(view: EditorView | null, how: FrameAlign | FrameSp
   return moveFrames(view, tr, free, arrangeMoves(boxes, how).map((m) => ({ dx: cm(m.dx), dy: cm(m.dy) })));
 }
 
+// How far (cm) an aligned text box that has grown stands above its own offset (TextBoxView).
+export const liftCm = (el: HTMLElement): number => Number(el.dataset.lift) || 0;
+
 // The offsets (cm) of the frame at `pos` that is not in the line, as it stands: its own,
 // or where it shows without them. `room` is how far right a float can go in its column.
 export function frameOffsets(view: EditorView, pos: number): { x: number; y: number; room: number; free: boolean } | null {
@@ -585,11 +588,11 @@ export function frameOffsets(view: EditorView, pos: number): { x: number; y: num
   const free = a.wrap === 'through' || typeof a.anchorPage === 'number';
   const w = typeof a.width === 'number' ? a.width : el.offsetWidth;
   const room = cm(Math.max(0, frameRoomPx(el) - w));
-  if (free) return { x: freeDragX(view, el, a.wrapOffset), y: typeof a.wrapOffsetY === 'number' ? a.wrapOffsetY : 0, room, free };
+  const set = typeof a.wrapOffsetY === 'number' ? a.wrapOffsetY - liftCm(el) : null;
+  if (free) return { x: freeDragX(view, el, a.wrapOffset), y: set ?? 0, room, free };
   const x = typeof a.wrapOffset === 'number' ? a.wrapOffset : a.wrap === 'right' ? room : a.wrap === 'topBottom' ? cm(cmToPx(room) / 2) : 0;
   const paged = countsFromPage(el, a);
   // Where its place on the page is out of reach (text above it, the sheet's end), the one it shows at.
-  const set = typeof a.wrapOffsetY === 'number' ? a.wrapOffsetY : null;
   const y = set != null && !paged ? set : shownFloatY(view, el, !paged ? 'paragraph' : a.wrapFromPage ? 'page' : 'margin');
   return { x, y: set != null && Math.abs(set - y) < 0.05 ? set : y, room, free };
 }
