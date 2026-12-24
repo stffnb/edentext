@@ -85,7 +85,7 @@ import { pictureBulletAttr, pictureBulletCharOf, pictureBulletFile, pictureBulle
 import { bakeCase, bakeZonesCase } from './bakeCase';
 import { mergeDocxSect, splitSect } from '../storage/docxSection';
 import { DOCX_COMPAT_MODELLED, WORD_COMPAT_URI, carriedAttrs, carriedFont, carriedFontXml, carriedSetting, carriedSettingXml, docxCompatMode, orderedCompat } from '../storage/docxCompat';
-import { carriedFormat, withCarriedLevel } from '../utils/docxLevel';
+import { carriedFormat, withCarriedLevel, withLevelTab } from '../utils/docxLevel';
 import { atLeastPt, exactPt } from '../utils/lineSpacing';
 import { normalizeColor, GENERATOR, mergeJoinedParagraphsJson, twinFontName, frameRank, labelledItems, statesStart, zoneParagraph, type HfExport } from './odt';
 import { MAX_HEADING_LEVEL } from '../styles/headings';
@@ -697,7 +697,7 @@ class Numbering {
         levels.push({ level: l, format: LevelFormat.NONE, text: '', start: 1 });
         continue;
       }
-      this.carry(reference, l, def.docx);
+      this.carry(reference, l, def.tabCm != null && def.tabCm !== (def.indentCm ?? 0) ? withLevelTab(def.docx, def.tabCm) : def.docx);
       const from = Math.max(1, l + 1 - Math.max(1, def.displayLevels) + 1);
       const own = def.displayLevels ? ownChain(def.numChain, l + 1) : null;
       const chain = [];

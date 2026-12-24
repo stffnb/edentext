@@ -1627,9 +1627,33 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
   inset-inline-end: calc(100% + var(--list-hang));
   white-space: nowrap;
 }
-/* A label followed by a space or nothing has no tab to run to: the text follows it. */
+/* A label followed by a space or nothing has no tab to run to: it stands in the line
+   and the text comes right behind it, left of the indent too. Every label's text ends in
+   a space, a quarter em, which `nothing` takes back. */
+.paper .tiptap :is(ol, ul)[data-marker-suffix] > li > :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10) {
+  --label-in-line: ;
+}
 .paper .tiptap :is(ol, ul)[data-marker-suffix] > li > :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10)::before {
+  --in-ink: initial;
+  --in-end: 0;
   min-width: 0;
+}
+.paper .tiptap :is(ol, ul)[data-marker-suffix="nothing"]:not([data-marker-align="right"]) > li > :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10)::before {
+  margin-inline-end: -0.25em;
+}
+.paper .tiptap :is(ol, ul)[data-marker-suffix="space"][data-marker-align="right"] > li > :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10)::before {
+  white-space: pre;
+}
+
+/* The tab behind a label running on past the indent (tabStops.ts measures it): a margin, so
+   the label's own width stays readable. Text left of its indent takes the label into the line. */
+.paper .tiptap li > [data-label-gap="in-line"][style] {
+  --label-in-line: ;
+}
+.paper .tiptap [data-label-gap][data-label-gap][style]::before {
+  --in-end: var(--label-gap);
+  min-width: 0;
+  margin-inline-end: var(--label-gap);
 }
 
 /* Ordered numbering, keyed by data-eff-list-style — the effective numbering

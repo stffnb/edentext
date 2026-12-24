@@ -170,6 +170,15 @@ describe('an ODT level without a number', () => {
   });
 });
 
+// An empty bullet level has neither sign nor tab: its text stands where the label would.
+it('an empty bullet level is followed by nothing, after both saves too', async () => {
+  const doc = imported(numItem('one', NUM()), { numbering: numbering('<w:start w:val="1"/><w:numFmt w:val="bullet"/><w:lvlText w:val=""/><w:lvlJc w:val="left"/>') }).content;
+  const suffix = (d: unknown) => (d as N).content![0].attrs?.markerSuffix;
+  expect(suffix(doc)).toBe('nothing');
+  expect(suffix(importDocx(await buildDocx(doc as never)).content)).toBe('nothing');
+  expect(suffix(importOdt(await buildOdt(doc as never)).content)).toBe('nothing');
+});
+
 // A number's own text around it ("(1)", "§ 1"): Word's lvlText, ODF's num-prefix/-suffix.
 describe('a numbering prefix and suffix', () => {
   const affixes = (doc: N) => {
@@ -285,7 +294,7 @@ describe('list level indents', () => {
       + numItem('direct', `<w:pStyle w:val="SInd"/>${NUM(2)}`) + '<w:p/>' + numItem('base', '<w:pStyle w:val="SNumOnInd"/>'), {
       styles: `<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>
         <w:style w:type="paragraph" w:styleId="SNum"><w:name w:val="SNum"/><w:pPr><w:numPr><w:numId w:val="1"/></w:numPr>${ind}</w:pPr></w:style>
-        <w:style w:type="paragraph" w:styleId="SInd"><w:name w:val="SInd"/><w:pPr>${ind}</w:pPr></w:style>
+        <w:style w:type="paragraph" w:styleId="SInd"><w:name w:val="SInd"/><w:pPr><w:pBdr><w:left w:val="single" w:sz="8" w:space="4" w:color="FF0000"/></w:pBdr><w:shd w:val="clear" w:fill="FFFF00"/>${ind}</w:pPr></w:style>
         <w:style w:type="paragraph" w:styleId="SNumOnInd"><w:name w:val="SNumOnInd"/><w:basedOn w:val="SInd"/><w:pPr><w:numPr><w:numId w:val="1"/></w:numPr></w:pPr></w:style>`,
       numbering: numbering('<w:numFmt w:val="bullet"/><w:lvlText w:val="*"/><w:pPr><w:ind w:left="1440" w:hanging="360"/></w:pPr>', 2),
     }).content as N).content.filter((n: N) => n.type === 'bulletList');
@@ -296,6 +305,11 @@ describe('list level indents', () => {
       ["take the level's over a base style's indent", 2, 1.27],
     ])('%s', (_name, i, want) => {
       expect(lists[i].attrs?.indent).toBe(want);
+    });
+    it('keep the style’s shading and rule lines', () => {
+      const box = lists.map((l: N) => l.content[0].content[0].attrs ?? {}).map((a: N) => [a.backgroundColor, a.borderLeft, a.borderPadding]);
+      const own = ['#ffff00', '1pt solid #ff0000', 4];
+      expect(JSON.stringify(box).toLowerCase()).toBe(JSON.stringify([[], own, own].map((b) => [b[0], b[1], b[2]])).toLowerCase());
     });
   });
 });
@@ -575,12 +589,13 @@ describe('a picture bullet', () => {
   });
 });
 
-// A number format the editor counts as 1, 2, 3, w:lvlRestart and Word 6's label spacing ride
+// A number format the editor counts as 1, 2, 3, w:lvlRestart, Word 6's label spacing and tab stops ride
 // along, whether the level is a list's own, a named style's, a text box's or the headings'.
 describe('what a DOCX numbering level says and no list shows', () => {
   const custom = '<mc:AlternateContent><mc:Choice Requires="w14"><w:numFmt w:val="custom" w:format="001, 002, 003, ..."/></mc:Choice><mc:Fallback><w:numFmt w:val="decimal"/></mc:Fallback></mc:AlternateContent>';
   const legacy = '<w:legacy w:legacy="1" w:legacySpace="120" w:legacyIndent="360"/>';
-  const lvl = (l: number, fmt: string, more = '', pStyle = '') => `<w:lvl w:ilvl="${l}"><w:start w:val="1"/>${fmt}${more}${pStyle}<w:lvlText w:val="%${l + 1}."/>${l ? legacy : ''}<w:lvlJc w:val="left"/></w:lvl>`;
+  const tabs = '<w:tabs><w:tab w:val="num" w:pos="600"/></w:tabs>';
+  const lvl = (l: number, fmt: string, more = '', pStyle = '') => `<w:lvl w:ilvl="${l}"><w:start w:val="1"/>${fmt}${more}${pStyle}<w:lvlText w:val="%${l + 1}."/>${l ? legacy : ''}<w:lvlJc w:val="left"/>${l ? `<w:pPr>${tabs}<w:ind w:left="1440" w:hanging="1200"/></w:pPr>` : ''}</w:lvl>`;
   const levels = (heading = false) => lvl(0, custom, '', heading ? '<w:pStyle w:val="Heading1"/>' : '')
     + lvl(1, '<w:numFmt w:val="decimalZero"/>', '<w:lvlRestart w:val="0"/>', heading ? '<w:pStyle w:val="Heading2"/>' : '');
   const nums = (inner: string) => `<w:abstractNum w:abstractNumId="1"><w:multiLevelType w:val="multilevel"/>${inner}</w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="1"/></w:num>`;
@@ -612,6 +627,7 @@ describe('what a DOCX numbering level says and no list shows', () => {
       expect(first).not.toMatch(/lvlRestart|legacy/);
       expect(second).toContain('<w:lvlRestart w:val="0"/>');
       expect(second).toContain(legacy);
+      expect(second).toContain(tabs);
       expect(second).toContain('<w:numFmt w:val="decimalZero"/>');
       r = importDocx(zipSync(files));
     }
@@ -629,6 +645,13 @@ describe('what a DOCX numbering level says and no list shows', () => {
     const [first, second] = written(await save(r, editor.getJSON()));
     expect(first).not.toContain('custom');
     expect(second).toContain('decimalZero');
+    // The stop its label runs to is no part of the type.
+    const subs: number[] = [];
+    editor.state.doc.descendants((n, pos) => { if (n.isTextblock && editor.state.doc.resolve(pos).depth > 2) subs.push(pos + 1); });
+    for (const at of subs) { editor.commands.setTextSelection(at); editor.commands.setOrderedListType('decimal'); }
+    const picked = written(await save(r, editor.getJSON()))[1];
+    expect(picked).toContain(tabs);
+    expect(picked).not.toContain('decimalZero');
     editor.destroy();
   });
 
