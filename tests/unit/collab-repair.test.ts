@@ -143,6 +143,39 @@ describe('notes put into a shared doc by both, then undone', () => {
     for (const c of cs) expect(notesOf(c.ed)).toEqual(['typed B note1']);
   });
 
+  const dropAll = (ed: Editor) => { dropNote('x1')(ed); dropNote('x0')(ed); };
+  for (const kind of ['footnote', 'endnote']) {
+    const start = JSON.parse(JSON.stringify(noted('B')).replaceAll('footnote', kind));
+    it(`${kind}s all deleted by one while another adds one: the new text stays, and undo brings the others back`, async () => {
+      const cs = clients(2, start);
+      const [a, b] = cs;
+      a.ed.chain().setTextSelection(2).insertNote(kind as 'footnote').run();
+      a.ed.commands.insertContent('Anna');
+      dropAll(b.ed);
+      await relay(cs, () => 0.5);
+      for (const c of cs) expect(notesOf(c.ed)).toEqual(['Anna']);
+      while (a.undo.undoManager.undoStack.length) a.undo.undoManager.undo();
+      await relay(cs, () => 0.5);
+      for (const c of cs) expect(notesOf(c.ed)).toEqual([]);
+      while (a.undo.undoManager.redoStack.length) a.undo.undoManager.redo();
+      await relay(cs, () => 0.5);
+      while (b.undo.undoManager.undoStack.length) b.undo.undoManager.undo();
+      await relay(cs, () => 0.5);
+      for (const c of cs) expect(notesOf(c.ed)).toEqual(['Anna', 'B note0', 'B note1']);
+      expect(a.ed.getJSON()).toEqual(b.ed.getJSON());
+    });
+
+    it(`${kind}s deleted by two who both undo it: each anchor has the text once`, async () => {
+      const cs = clients(3, start);
+      const [, b, c] = cs;
+      dropNote('x0')(b.ed);
+      dropNote('x0')(c.ed);
+      await relay(cs, () => 0.5);
+      for (const x of [b, c]) { x.undo.undoManager.undo(); await relay(cs, () => 0.5); }
+      for (const x of cs) expect(notesOf(x.ed)).toEqual(['B note0', 'B note0', 'B note1']);
+    });
+  }
+
   // The two deletions leave the shared note section empty; the third client's note is on its way.
   it('a note added while two others delete all the rest arrives with its text', async () => {
     const cs = clients(3, noted('B'));

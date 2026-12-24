@@ -346,8 +346,9 @@ for (const x of BOXES) {
     CASES_EMPTY.push({ name: `${x.name}: A and B delete all (${how})`, doc: x.doc, a: TAKE[how](x.E, 0, 4), b: TAKE[how](x.E, 0, 4) });
   }
   for (const how of ['nodes', 'select']) CASES_EMPTY.push({ name: `${x.name}: A and B delete half each (${how}), C adds one`, doc: x.doc, a: TAKE[how](x.E, 0, 2), b: TAKE[how](x.E, 2, 4), c: typesIn(x) });
-  // Selecting every entry deletes the container whole, C's entry with it (Accepted: delete vs typing).
-  CASES_EMPTY.push({ name: `${x.name}: A and B delete all (select), C adds one`, doc: x.doc, a: TAKE.select(x.E, 0, 4), b: TAKE.select(x.E, 0, 4), c: typesIn(x), whole: true });
+  // Selecting every entry deletes the container whole, C's entry with it (Accepted: delete vs
+  // typing); a note section stays.
+  CASES_EMPTY.push({ name: `${x.name}: A and B delete all (select), C adds one`, doc: x.doc, a: TAKE.select(x.E, 0, 4), b: TAKE.select(x.E, 0, 4), c: typesIn(x), whole: !x.note });
   if (x.lift) for (const c of [null, typesIn(x)]) {
     CASES_EMPTY.push({ name: `${x.name}: A deletes all, B makes the last a paragraph${c ? ', C adds one' : ''}`, doc: x.doc, a: TAKE.nodes(x.E, 0, 4), b: `h.select(h.ends(${x.E}[3])[1]); h.ed.commands.liftListItem("listItem")`, c });
   }
