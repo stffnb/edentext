@@ -669,7 +669,7 @@ function declarations(r: ResolvedStyle): string[] {
   }
   const boxed = !!background || Object.values(drawn).some(Boolean);
   // The rule and shading start where a hanging first line does (editor.css --box-hang).
-  if (boxed) out.push('--box-hang: calc(min(0px, var(--indent-first, 0px)) - var(--box-out, 0px))');
+  if (boxed) out.push('--box-hang: calc(min(0px, var(--indent-first, 0px)) - var(--box-out, 0px))', '--line-sink: 0');
   // Plus the section inset, which .tiptap's own padding can't draw (editor.css).
   if (p.indent != null || boxed) out.push('margin-inline-start: calc(var(--sec-inset-start, 0px) + var(--ind, 0px) + var(--box-hang, 0px))');
   if (p.indentRight != null || boxed) out.push('margin-inline-end: calc(var(--sec-inset-end, 0px) + var(--ind-r, 0px) + var(--box-end, 0px))');

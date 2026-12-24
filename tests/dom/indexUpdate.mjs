@@ -129,6 +129,8 @@ export async function indexUpdate(browser, port, check, pageErrors) {
     });
     const pages = ['Row3', 'Row4', 'Row5', 'After'].map((name) => placed[name]?.page).join();
     check(pages === '1,1,2,2', `a contents row that lacks only its leading stays on the page (${pages})`);
+    const below = [1, 2].map((i) => placed[`Plain${i}`].y - placed[`Least${i}`].y);
+    check(below.every((v) => Math.abs(v - 15.3) < 1.5), `a least line height adds its room above the text, in a contents and a paragraph (${below.map((v) => v.toFixed(1))} px to the next line)`);
     const html = await vectorHtml(page);
     const tucked = await page.evaluate((h) => [...new DOMParser().parseFromString(h, 'text/html').querySelectorAll('.toc-entry')].filter((r) => /contain:\s*size/.test(r.getAttribute('style'))).map((r) => r.textContent.slice(0, 4)), html);
     check(tucked.join() === 'Row4', `the vector PDF keeps that row on its page (${tucked})`);

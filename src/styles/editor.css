@@ -326,6 +326,7 @@
   --indent-first: 0px;
   --ind-r: 0px;
   --box-hang: 0px;
+  --line-sink: 1;
   --pad-left: 0px;
   --pad-right: 0px;
   --pad-top: 0px;
@@ -359,6 +360,7 @@
    sources set --ind and --indent-first; a style that draws a box does this itself. */
 .paper .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, .note):is([data-bg], [data-pborder-top], [data-pborder-right], [data-pborder-bottom], [data-pborder-left]) {
   --box-hang: calc(min(0px, var(--indent-first, 0px)) - var(--box-out, 0px));
+  --line-sink: 0;
   margin-inline: calc(var(--sec-inset-start, 0px) + var(--ind, 0px) + var(--box-hang)) calc(var(--sec-inset-end, 0px) + var(--ind-r, 0px) + var(--box-end, 0px));
   padding-inline: calc(var(--pad-start) - var(--box-hang) - var(--box-out, 0px)) var(--pad-end);
 }
@@ -1507,11 +1509,14 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
    LibreOffice); CSS splits it half above. Shifting the block up by that half draws its
    lines where LibreOffice does and leaves the flow — so pagination — untouched. A fixed spacing
    or a factor below single (--line-shrink) sets the baseline at 80% of the line instead, as
-   LibreOffice does (probed; Word not yet); the font's ascent (--font-asc) is where it sits at single spacing. */
+   LibreOffice does (probed; Word not yet); the font's ascent (--font-asc) is where it sits at single spacing.
+   What a least height adds stands above each line, in Word and LibreOffice alike: down by half of it,
+   except where the block's shading or rules (--line-sink: 0) would move along. */
 .paper .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, .toc-title, .toc-entry) {
   position: relative;
   top: calc((1 - var(--line-shrink)) * (1 - var(--line-factor)) * var(--natural-line) * 0.5em
-    + var(--line-shrink) * (var(--natural-line) * 0.5em + 0.3lh - var(--font-asc, 0.775em * var(--natural-line))));
+    + var(--line-shrink) * (var(--natural-line) * 0.5em + 0.3lh - var(--font-asc, 0.775em * var(--natural-line)))
+    + var(--line-sink, 1) * max(0pt, var(--line-min, 0pt) - var(--natural-lh)) * 0.5);
 }
 /* On the line grid a line is centred in its grid lines, and a factor below single is moot. */
 .paper[data-line-grid] .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, .toc-title, .toc-entry):not([data-snap-to-grid='false']):not(:is(.hf-zone, .textbox-node) *) {
