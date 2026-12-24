@@ -5,7 +5,7 @@
   import { freeName, type AutoTextEntry } from '../storage/autoText';
   import { addAutoText, autoTextEntries, removeAutoText } from '../storage/autoText.svelte';
   import { t } from '../i18n/i18n.svelte';
-  import { autoTextFromSelection } from '../editor/extensions/autoText';
+  import { autoTextFromSelection, insertAutoTextEntry } from '../editor/autoTextContent';
 
   // LibreOffice's Tools ▸ AutoText / Word's Quick Parts: the library, plus "new from
   // selection". Inserting one puts it where the caret is.
@@ -27,16 +27,16 @@
   });
 
   async function add() {
-    const content = autoTextFromSelection(editor);
-    if (!content || !name.trim()) return;
+    const capture = await autoTextFromSelection(editor);
+    if (!capture || capture.missing || !name.trim()) return;
     const taken = new Set(autoTextEntries().map((e) => e.name));
-    if (!await addAutoText([{ name: freeName(name.trim(), taken), shortcut: shortcut.trim(), category: '', content }])) return;
+    if (!await addAutoText([{ name: freeName(name.trim(), taken), shortcut: shortcut.trim(), category: '', content: capture.content }])) return;
     name = '';
     shortcut = '';
   }
 
   function insert(entry: AutoTextEntry) {
-    editor?.chain().focus().insertAutoText(entry).run();
+    insertAutoTextEntry(editor, entry);
     open = false;
   }
 </script>

@@ -2,9 +2,9 @@
 
 // LibreOffice's AutoText: a stored block of text, inserted by name or by typing its
 // shortcut and pressing F3. The entries belong to the app, not to a document.
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { fakeIndexedDb } from '../fakeIdb';
-import { Editor, getHTMLFromFragment } from '@tiptap/core';
+import { Editor, getHTMLFromFragment, getSchema } from '@tiptap/core';
 import Document from '@tiptap/extension-document';
 import Paragraph from '@tiptap/extension-paragraph';
 import Text from '@tiptap/extension-text';
@@ -18,8 +18,13 @@ import { TextBox } from '../../src/lib/editor/extensions/textBox';
 import { Table, TableHeader, TableCell } from '@tiptap/extension-table';
 import { ResizableTableRow } from '../../src/lib/editor/extensions/tableRow';
 import { AutoText } from '../../src/lib/editor/extensions/autoText';
-import { entryForShortcut } from '../../src/lib/storage/autoText';
+import { entryForShortcut, readEntry } from '../../src/lib/storage/autoText';
 import { addAutoText, autoTextEntries, removeAutoText } from '../../src/lib/storage/autoText.svelte';
+import { autoTextFile, readAutoTextFile } from '../../src/lib/storage/autoTextFile';
+import { IDB_SRC, putImages } from '../../src/lib/storage/imageStore';
+import { autoTextFromClip, autoTextFromNode, autoTextFromSelection, insertAutoTextEntry } from '../../src/lib/editor/autoTextContent';
+import { extensions, zoneExtensions } from '../../src/lib/editor/extensions';
+import { kitchenSinkDoc } from '../kitchenSink';
 
 const entry = { id: 'g', name: 'Greeting', shortcut: 'mfg', category: '', content: '<p>Yours, <strong>Ada</strong></p>' };
 
@@ -150,6 +155,29 @@ describe('the library in the browser', () => {
     expect(names(await tab())).toEqual(['Renamed', 'Two', 'Two (2)']);
   });
 
+  it('loses nothing where the storage is full', async () => {
+    const disk = { full: false };
+    const idb = fakeIndexedDb(disk);
+    vi.stubGlobal('indexedDB', { open: idb.open });
+    localStorage.clear();
+    const m = await tab();
+    const draft = { name: 'Kept', shortcut: '', category: '', content: '<p>x</p>' };
+    expect(await m.addAutoText([draft])).toBe(true);
+    disk.full = true;
+    const id = m.autoTextEntries()[0].id;
+    expect(await m.addAutoText([{ ...draft, name: 'New' }, { ...draft, name: 'Newer' }])).toBe(false);
+    expect(await m.updateAutoText([id], { name: 'Changed' })).toBe(false);
+    expect(names(m)).toEqual(['Kept']);
+    expect([...idb.data.values()]).toMatchObject([{ name: 'Kept' }]);
+    // A list that cannot move over stays where it is, and usable.
+    localStorage.setItem(KEY, JSON.stringify(old));
+    expect(names(await tab())).toEqual(['Kept', 'Old', 'Two']);
+    disk.full = false;
+    expect(names(await tab())).toEqual(['Kept', 'Old', 'Two']);
+    expect(localStorage.getItem(KEY)).toBeNull();
+    vi.unstubAllGlobals();
+  });
+
   it('keeps the entries usable without a database, and moves them once there is one', async () => {
     vi.stubGlobal('indexedDB', { open: () => { throw new Error('blocked'); } });
     localStorage.setItem(KEY, JSON.stringify(old));
@@ -163,5 +191,197 @@ describe('the library in the browser', () => {
     expect(next.autoTextLimited()).toBe(false);
     expect(localStorage.getItem(KEY)).toBeNull();
     vi.unstubAllGlobals();
+  });
+});
+
+describe('what an entry holds', () => {
+  type Json = Record<string, any>;
+  const text = (t: string, ...marks: Json[]): Json => ({ type: 'text', text: t, ...(marks.length ? { marks } : {}) });
+  const p = (...content: Json[]): Json => ({ type: 'paragraph', content });
+  const PNG = 'data:image/png;base64,iVBORw0KGgo=';
+  const dropDown = { type: 'contentControl', attrs: { kind: 'dropDown', alias: 'Size', items: [{ display: 'Small', value: 's' }, { display: 'Large', value: 'l' }], text: 'Small' } };
+  const note = (t: string): Json => ({ type: 'noteRef', attrs: { id: 'n1', body: JSON.stringify({ attrs: {}, content: [text(t)] }) } });
+  const comment = { type: 'comment', attrs: { id: 'c1', author: 'Ada', text: 'why' } };
+  const rich = [
+    p(text('Dear '), text('Ada', { type: 'bold' }, comment, { type: 'bookmark', attrs: { name: 'who' } }), note('NOTE'), dropDown),
+    { type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [p(text('cell'))] }] }] },
+    p({ type: 'image', attrs: { src: PNG, width: 40 } }, { type: 'crossRef', attrs: { name: 'who' } }, text('up', { type: 'link', attrs: { href: '#who' } })),
+  ];
+  const open: Editor[] = [];
+  function make(content: Json[], zone = false): Editor {
+    const e = new Editor({ element: document.body.appendChild(document.createElement('div')), extensions: zone ? zoneExtensions('', true) : extensions, content: { type: 'doc', content } });
+    open.push(e);
+    return e;
+  }
+  afterEach(() => { for (const e of open.splice(0)) e.destroy(); vi.unstubAllGlobals(); });
+
+  const all = (e: Editor, type: string) => {
+    const out: Json[] = [];
+    e.state.doc.descendants((n) => { if (n.type.name === type) out.push(n); for (const m of n.marks) if (m.type.name === type) out.push(m); });
+    return out;
+  };
+  // What of the rich content a document shows, `times` over.
+  function expectRich(e: Editor, times = 1) {
+    const each = (v: unknown) => Array(times).fill(v);
+    e.state.doc.check();
+    expect(all(e, 'bold')).toHaveLength(times);
+    expect(all(e, 'tableCell').map((n) => n.textContent)).toEqual(each('cell'));
+    expect(all(e, 'image').map((n) => n.attrs.src)).toEqual(each(PNG));
+    expect(all(e, 'note').map((n) => n.textContent)).toEqual(each('NOTE'));
+    expect(all(e, 'contentControl').map((n) => n.attrs)).toEqual(each(expect.objectContaining({ alias: 'Size', items: dropDown.attrs.items })));
+  }
+  const stored = (content: any) => readEntry(JSON.parse(JSON.stringify({ name: 'n', content })))!;
+  // The whole body, without its note section.
+  async function capture(e: Editor) {
+    const last = e.state.doc.lastChild!;
+    e.commands.setTextSelection({ from: 1, to: e.state.doc.content.size - (last.type.name === 'noteSection' ? last.nodeSize : 0) - 1 });
+    return (await autoTextFromSelection(e))!;
+  }
+
+  it('survives storing and inserting twice, each time with ids of its own', async () => {
+    const got = await capture(make(rich));
+    expect(got.missing).toBe(0);
+    const to = make([p()]);
+    for (let i = 0; i < 2; i++) {
+      to.commands.setTextSelection(1);
+      expect(insertAutoTextEntry(to, stored(got.content))).toBe(true);
+    }
+    expectRich(to, 2);
+    for (const [type, attr] of [['noteRef', 'id'], ['comment', 'id'], ['bookmark', 'name']]) {
+      expect(new Set(all(to, type).map((n) => n.attrs[attr])).size, type).toBe(2);
+    }
+    // A reference and a link follow the bookmark they came with.
+    const names = all(to, 'bookmark').map((m) => m.attrs.name);
+    expect(all(to, 'crossRef').map((n) => n.attrs.name)).toEqual(names);
+    expect(all(to, 'link').map((m) => m.attrs.href)).toEqual(names.map((n) => `#${n}`));
+  });
+
+  it('is no recorded deletion', async () => {
+    const e = make([p(text('keep '), text('gone', { type: 'deletion', attrs: { id: 'd' } }), text('new', { type: 'insertion', attrs: { id: 'i' } }))]);
+    const { content } = await capture(e);
+    expect(JSON.stringify(content)).toMatch(/keep new/);
+    expect(JSON.stringify(content)).not.toMatch(/gone|insertion/);
+  });
+
+  it('is what pasting a clipboard item gives, whatever the caret stands in', async () => {
+    const from = make(rich);
+    await capture(from);
+    const { dom, text: plain } = from.view.serializeForClipboard(from.state.selection.content());
+    const to = make([p(text('red', { type: 'textStyle', attrs: { fontFamily: 'Courier' } }))]);
+    to.commands.setTextSelection(3);
+    const got = (await autoTextFromClip(to, { html: dom.innerHTML, text: plain }))!;
+    expect(JSON.stringify(got.content)).not.toContain('Courier');
+    const target = make([p()]);
+    insertAutoTextEntry(target, stored(got.content));
+    expectRich(target);
+    expect((await autoTextFromClip(to, { html: '', text: 'one\ntwo' }))!.content.map((n) => n.content?.[0].text)).toEqual(['one', 'two']);
+  });
+
+  it('is a form control with the attributes its dialog shows, put into the line', async () => {
+    const e = make([p(text('a'), { ...dropDown, marks: [comment] })]);
+    const got = (await autoTextFromNode(e, e.state.doc.nodeAt(2)!, { alias: 'Width' }))!;
+    const to = make([p(text('abcd'))]);
+    to.commands.setTextSelection(3);
+    insertAutoTextEntry(to, stored(got.content));
+    expect(to.state.doc.childCount).toBe(1);
+    expect(to.state.doc.nodeAt(3)!.attrs).toMatchObject({ alias: 'Width', items: dropDown.attrs.items });
+    expect(all(to, 'comment')).toEqual([]);
+  });
+
+  it('holds the pictures of a shared session itself, those of a note too', async () => {
+    vi.stubGlobal('indexedDB', { open: fakeIndexedDb().open });
+    await putImages(new Map([['k1', PNG]]), false);
+    const inNote = { type: 'noteRef', attrs: { id: 'n', body: JSON.stringify({ attrs: {}, content: [{ type: 'image', attrs: { src: `${IDB_SRC}k1` } }] }) } };
+    const here = await capture(make([p({ type: 'image', attrs: { src: `${IDB_SRC}k1` } }, inNote)]));
+    expect(here.missing).toBe(0);
+    expect(JSON.stringify(here.content)).not.toContain(IDB_SRC);
+    expect(JSON.stringify(here.content).split(PNG)).toHaveLength(3);
+    expect((await capture(make([p({ type: 'image', attrs: { src: `${IDB_SRC}gone` } })]))).missing).toBe(1);
+  });
+
+  it('goes into a header without what a header cannot hold, and into a note as its text', () => {
+    const zone = make([p()], true);
+    expect(insertAutoTextEntry(zone, { content: rich })).toBe(true);
+    zone.state.doc.check();
+    expect(zone.state.doc.textContent).toContain('Dear Ada');
+    expect([all(zone, 'image').length, all(zone, 'tableCell').length, all(zone, 'contentControl').length]).toEqual([1, 1, 1]);
+    expect(insertAutoTextEntry(zone, { content: [note('only')] })).toBe(false);
+
+    const body = make([p(text('x'), note('ab'))]);
+    const inside = () => { let at = 0; body.state.doc.descendants((n, pos) => { if (n.type.name === 'note') at = pos + 2; }); return at; };
+    body.commands.setTextSelection(1);
+    insertAutoTextEntry(body, { content: [note('ab')] });
+    body.commands.setTextSelection(inside());
+    insertAutoTextEntry(body, { content: [p(text('1')), p(text('2'))] });
+    body.state.doc.check();
+    expect(all(body, 'note').map((n) => n.textContent)).toContain('a12b');
+  });
+
+  it('keeps what the schema knows of content from another version', () => {
+    const e = make([p()]);
+    insertAutoTextEntry(e, { content: [{ type: 'futureBox', content: [p(text('in', { type: 'futureMark' }, { type: 'bold' }))] }, { type: 'listItem', content: [p(text('item'))] }] });
+    e.state.doc.check();
+    expect(e.state.doc.textContent).toBe('initem');
+    expect(all(e, 'bold')).toHaveLength(1);
+    expect(insertAutoTextEntry(e, { content: [{ type: 'futureLeaf' }] })).toBe(false);
+  });
+
+  describe('in a file', () => {
+    const schema = getSchema(extensions);
+    const own = (name: string, content: any, shortcut = '') => ({ id: name, name, shortcut, category: 'Letters', content });
+
+    it('comes back whole, once, and beside another entry of its name', () => {
+      const list = [own('Rich', rich, 'r'), own('Html', '<p>Yours, <strong>Ada</strong></p>'), own('All', kitchenSinkDoc().content)];
+      const file = autoTextFile(list);
+      const got = readAutoTextFile(file, [], schema)!;
+      expect(got).toMatchObject({ skipped: 0, noShortcut: 0, unreadable: 0 });
+      expect(got.add.map((e) => [e.name, e.shortcut, e.category])).toEqual(list.map((e) => [e.name, e.shortcut, 'Letters']));
+      const to = make([p()]);
+      insertAutoTextEntry(to, got.add[0]);
+      expectRich(to);
+      expect(readAutoTextFile(file, list, schema)).toMatchObject({ add: [], skipped: 3 });
+
+      const other = [own('Rich', '<p>mine</p>'), own('Else', '<p>x</p>', 'R')];
+      const beside = readAutoTextFile(file, other, schema)!;
+      expect(beside.add.map((e) => e.name)).toEqual(['Rich (2)', 'Html', 'All']);
+      expect([beside.noShortcut, beside.add[0].shortcut]).toEqual([1, '']);
+      const after = [...other, ...beside.add.map((e, i) => ({ ...e, id: String(i) }))];
+      expect(readAutoTextFile(file, after, schema)).toMatchObject({ add: [], skipped: 3 });
+    });
+
+    it('is refused whole where it is broken, foreign or newer', () => {
+      const file = JSON.parse(autoTextFile([own('A', [p(text('a'))])]));
+      for (const bad of ['', '{', 'null', '[]', JSON.stringify({ ...file, format: 'x' }), JSON.stringify({ ...file, version: 2 }),
+        JSON.stringify({ ...file, entries: {} }), JSON.stringify({ ...file, entries: [...file.entries, { name: 'B' }] }),
+        JSON.stringify({ ...file, entries: [...file.entries, null] })]) {
+        expect(readAutoTextFile(bad, [], schema), bad).toBeNull();
+      }
+    });
+
+    it('brings nothing that runs, loads or breaks the editor', () => {
+      const evil = 'javascript:alert(1)', far = 'https://evil.example/x.png';
+      let deep: Json = p(text('deep'));
+      for (let i = 0; i < 500; i++) deep = { type: 'futureBox', content: [deep] };
+      const noteWith = (body: unknown): Json => ({ type: 'noteRef', attrs: { id: 'x', body } });
+      const file = autoTextFile([
+        own('Bad', [
+          p(text('link', { type: 'link', attrs: { href: evil } }), { type: 'image', attrs: { src: far } }, { type: 'image', attrs: { src: `${IDB_SRC}other` } }),
+          p(noteWith(JSON.stringify({ attrs: { indent: {} }, content: [text('n', { type: 'link', attrs: { href: evil } }), { type: 'image', attrs: { src: far } }] })), noteWith('{'), noteWith({ a: 1 })),
+          { type: 'paragraph', attrs: { textAlign: { x: 1 }, backgroundColor: `red;background:url(${far})`, tabStops: 'x', dropCap: 7 }, content: [text('styled', { type: 'textStyle', attrs: { fontFamily: `a;background:url(${far})`, color: {} } })] },
+          p({ type: 'contentControl', attrs: { kind: 'dropDown', items: [{ display: { x: 1 }, value: 2 }, null] } }),
+          { type: '__proto__' }, { type: 'text', text: 5 }, 7,
+        ] as any),
+        own('Deep', [deep]), own('Empty', [{ type: 'futureLeaf' }]),
+      ]);
+      const got = readAutoTextFile(file, [], schema)!;
+      expect(got.add.map((e) => e.name)).toEqual(['Bad']);
+      expect(got.unreadable).toBe(2);
+      expect(JSON.stringify(got.add)).not.toMatch(/javascript:|evil\.example|idb:/);
+      const e = make([p()]);
+      expect(insertAutoTextEntry(e, got.add[0])).toBe(true);
+      e.state.doc.check();
+      expect(e.state.doc.textContent).toContain('styled');
+      expect(e.view.dom.innerHTML).not.toMatch(/javascript:|evil\.example/);
+    });
   });
 });

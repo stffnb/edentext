@@ -8,7 +8,7 @@
   import RibbonSubmenu from '../RibbonSubmenu.svelte';
   import { addAutoText, autoTextEntries } from '../../../storage/autoText.svelte';
   import { autoTextPreview, freeName } from '../../../storage/autoText';
-  import { autoTextFromSelection } from '../../../editor/extensions/autoText';
+  import { autoTextFromSelection, insertAutoTextEntry } from '../../../editor/autoTextContent';
   import { askText } from '../../PromptDialog.svelte';
   import { openTableConvert } from '../../../editor/extensions/tableConvert';
   import TablePicker from '../../TablePicker.svelte';
@@ -96,10 +96,10 @@
   // name is asked for, since the prompt takes the focus; a name in use gets a number.
   async function saveSelection() {
     closeMenu();
-    const content = autoTextFromSelection(editor);
-    if (!content) return;
+    const taken = await autoTextFromSelection(editor);
+    if (!taken || taken.missing) return;
     const name = (await askText(t().autoText.name))?.trim();
-    if (name) await addAutoText([{ name: freeName(name, new Set(autoTextEntries().map((e) => e.name))), shortcut: '', category: '', content }]);
+    if (name) await addAutoText([{ name: freeName(name, new Set(autoTextEntries().map((e) => e.name))), shortcut: '', category: '', content: taken.content }]);
   }
 
   // The page text box in px, so an inserted image never starts wider or taller
@@ -310,7 +310,7 @@
       <div class="ribbon-menu" use:anchored role="menu">
         <RibbonSubmenu key="autoText" label={t().autoText.title}>
           {#each autoTextEntries() as entry (entry.id)}
-            <button role="menuitem" title={autoTextPreview(entry)} onclick={() => { closeMenu(); editor?.chain().focus().insertAutoText(entry).run(); }}>
+            <button role="menuitem" title={autoTextPreview(entry)} onclick={() => { closeMenu(); insertAutoTextEntry(editor, entry); }}>
               <span class="rb-entry">{entry.name}</span>{#if entry.shortcut}<span class="menu-key">{entry.shortcut}</span>{/if}
             </button>
           {:else}
