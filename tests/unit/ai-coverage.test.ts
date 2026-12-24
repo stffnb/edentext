@@ -306,6 +306,7 @@ const SCHEMA: Record<string, Entry> = {
   'tableOfContents.minLevel': IMPORT,
   'tableOfContents.outline': IMPORT,
   'tableOfContents.fieldSwitches': IMPORT,
+  'tableOfContents.dir': IMPORT,
   'tableOfContents.breakBefore': same('paragraph.breakBefore'),
   'tableOfContents.sectionBreak': same('paragraph.sectionBreak'),
   'tableOfContents.leader': IMPORT,
