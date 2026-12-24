@@ -68,6 +68,8 @@ const ref = (name) => `<span data-cross-ref="${name}" data-format="text" data-te
 export async function tallLines(browser, port, check, pageErrors) {
   for (const [name, tall, pages] of [
     ['a picture taller than the page', `<br><img src="${PNG}" width="300" height="1500"><br>`, 3],
+    // The height a tall picture is inserted at; its line is a few px higher.
+    ['a picture as tall as the text area', `${words(60)}<img src="${PNG}" width="437" height="971"> `, 3],
     ['a letter taller than the page', '<br><span style="font-size: 900pt">A</span><br>', 3],
     ['two references of over a page each', `${words(30)}${ref('a')}${ref('b')}`, 4],
   ]) {
