@@ -73,9 +73,10 @@ import { indexSeqCategory, odfSeqName, seqCategoryOf, sequenceFieldText, stampSe
 import { controlText, showsPlaceholder, isLegacyField, EMPTY_FORM_TEXT, type ContentControlAttrs } from '../editor/extensions/contentControl';
 import { isCrossRefFormat, isCrossRefKind, type CrossRefFormat, type CrossRefKind } from '../editor/extensions/crossReference';
 import { stampBookmarkEdges, bookmarkEdgesOf } from '../editor/extensions/bookmark';
+import { tocMarkOf } from '../editor/extensions/tocEntryField';
 import { cleanIndexEntry, EDENTEXT_NS, indexPageText, pagePrint, type IndexEntryAttrs, type PagePrint } from '../editor/extensions/indexEntry';
 import { linkIndexRows } from './indexLinks';
-import { indexKindOf, indexStyleDirs, INDEX_TITLES, INDEX_COLUMN_GAP_CM, type IndexKind, leaderOfLevel, levelFormats, levelIndentCm, levelLeaders, levelTextStops, listsBareCaptions, outlineOnly, pagelessLevels, tabOfLevel, tocRange, tocSourceStyles } from '../editor/extensions/tableOfContents';
+import { indexKindOf, indexStyleDirs, INDEX_TITLES, INDEX_COLUMN_GAP_CM, type IndexKind, leaderOfLevel, levelFormats, levelIndentCm, levelLeaders, levelTextStops, listsBareCaptions, tocMarkFilter, outlineOnly, pagelessLevels, tabOfLevel, tocRange, tocSourceStyles } from '../editor/extensions/tableOfContents';
 import { citationText, isBibType } from '../editor/extensions/bibliographyEntry';
 import { isCitationStyle, rowTemplate, SQUARE_BRACKETS, type CitationStyle, type CiteBrackets } from '../utils/citationStyle';
 import { defaultBulletChar, symbolFontChar } from '../utils/bulletListTypes';
@@ -872,7 +873,7 @@ function replacePlaceholderFields(node: TiptapNode, labels: string[], foreign: F
     }
     if (child.type === 'foreignField') {
       const text = String(child.attrs?.text ?? '');
-      const code = child.attrs?.format === 'odf' ? String(child.attrs?.code ?? '') : '';
+      const code = child.attrs?.format === 'odf' ? String(child.attrs?.code ?? '') : tocMarkOdf(child);
       if (code) {
         foreign.push({ code, decl: typeof child.attrs?.decl === 'string' ? child.attrs.decl : null });
         content.push({ type: 'text', text: `${FRF}${foreign.length - 1}${FRF}`, marks: child.marks });
@@ -882,6 +883,15 @@ function replacePlaceholderFields(node: TiptapNode, labels: string[], foreign: F
     content.push(replacePlaceholderFields(child, labels, foreign));
   }
   return { ...node, content };
+}
+
+// A contents entry marked in place. What ODF has no attribute for (an identifier, no page
+// number) stays in the field code, which other programs skip.
+function tocMarkOdf(node: TiptapNode): string {
+  const mark = tocMarkOf(node);
+  if (!mark) return '';
+  const own = mark.pageless || mark.type !== 'C' ? ` edentext:field="${escapeXml(String(node.attrs?.code ?? ''))}"` : '';
+  return `<text:toc-mark text:string-value="${escapeXml(mark.text)}" text:outline-level="${mark.level}"${own}/>`;
 }
 
 // The user variables of the document being exported, which its variable fields and
@@ -918,7 +928,7 @@ function applyForeignFields(odtBytes: Uint8Array, fields: ForeignFieldExport[]):
     const at = before ?? '<office:text>';
     content = content.replace(at, () => `${at}<text:${kind}-decls>${own}</text:${kind}-decls>`);
   });
-  files['content.xml'] = strToU8(content);
+  files['content.xml'] = strToU8(keepSpacesAcross(content, 'text:toc-mark'));
   return rezipOdt(files);
 }
 
@@ -2172,7 +2182,7 @@ function applyFlowSections(odtBytes: Uint8Array, flows: (FlowSection | null)[]):
 // One generated table of contents, collected by replaceTableOfContents and emitted by
 // applyToc. Entries are the cached heading→page rows (the node view keeps them current).
 type TocEntry = { text: string; level: number; page: PagePrint; pages?: PagePrint[]; see?: string; anchor?: string };
-type TocExport = { kind: IndexKind; dir?: 'ltr' | 'rtl'; entries: TocEntry[]; title: string | null; titleStyle: string | null; maxLevel: number; depth: number; outline: boolean; bare: boolean; leader: string | null; tabAt: (level: number) => number | null; pageNumbers: boolean; pageless: number[]; levelLeaders: (string | null)[] | null; numberless: number[]; levelStyles: (string | null)[] | null; levelFormats: ReturnType<typeof levelFormats>; citationStyle: CitationStyle; citeBrackets: CiteBrackets | null; columns: ColumnsExport | null; seqCategory: string | null; seqName: string | null; sourceStyles: { style: string; level: number }[]; links: boolean };
+type TocExport = { kind: IndexKind; dir?: 'ltr' | 'rtl'; entries: TocEntry[]; title: string | null; titleStyle: string | null; maxLevel: number; depth: number; outline: boolean; bare: boolean; marks: boolean; switches: string; leader: string | null; tabAt: (level: number) => number | null; pageNumbers: boolean; pageless: number[]; levelLeaders: (string | null)[] | null; numberless: number[]; levelStyles: (string | null)[] | null; levelFormats: ReturnType<typeof levelFormats>; citationStyle: CitationStyle; citeBrackets: CiteBrackets | null; columns: ColumnsExport | null; seqCategory: string | null; seqName: string | null; sourceStyles: { style: string; level: number }[]; links: boolean };
 
 const hasOutlineOnly = (node: TiptapNode): boolean =>
   (node.type === 'heading' && outlineOnly(node.attrs)) || !!node.content?.some(hasOutlineOnly);
@@ -2217,6 +2227,8 @@ function replaceTableOfContents(doc: TiptapNode, tocs: TocExport[], textCm: (sec
         depth: range.depth,
         outline: range.to > 0 && !byStyle,
         bare: listsBareCaptions(child.attrs),
+        marks: !!tocMarkFilter(child.attrs),
+        switches: String(child.attrs?.fieldSwitches ?? '').replace(/\\a(?: |$)/, '').trim(),
         // A node carrying no leader has the attr's own default; `null` is an index that
         // deliberately has none (tableOfContents.ts).
         leader: normalizeLeader('leader' in (child.attrs ?? {}) ? child.attrs!.leader : '.'),
@@ -7433,7 +7445,7 @@ function tocXml(toc: TocExport, index: number, bibTypes: string[], sheet: StyleS
     ? ' text:combine-entries="true" text:ignore-case="true"'
     : spec.seq
       ? ` text:use-caption="true" text:caption-sequence-name="${escapeXml(odfSeqName(indexSeqCategory(toc.kind, toc.seqCategory), toc.seqName))}" text:caption-sequence-format="${toc.bare ? 'caption' : 'text'}"`
-      : ` text:outline-level="${toc.maxLevel}"${toc.outline ? '' : ' text:use-outline-level="false"'} text:use-index-marks="false" text:use-index-source-styles="${toc.sourceStyles.length ? 'true' : 'false'}"`;
+      : ` text:outline-level="${toc.maxLevel}"${toc.outline ? '' : ' text:use-outline-level="false"'} text:use-index-marks="${toc.marks}" text:use-index-source-styles="${toc.sourceStyles.length ? 'true' : 'false'}"`;
   const templates = toc.kind === 'bibliography'
     ? bibEntryTemplates(tocLevelStyle(toc, 1), bibTypes, toc.citationStyle)
     : spec.seq
@@ -7445,7 +7457,8 @@ function tocXml(toc: TocExport, index: number, bibTypes: string[], sheet: StyleS
           .map(l => entry(` text:outline-level="${l}"`, tocLevelStyle(toc, l), l))
           .join('');
   const source =
-    `<text:${spec.el}-source${sourceAttrs}>` +
+    // What ODF cannot say (one bookmark's part, an identifier) rides along for this program.
+    `<text:${spec.el}-source${sourceAttrs}${toc.switches ? ` edentext:switches="${escapeXml(toc.switches)}"` : ''}>` +
     (title ? `<text:index-title-template text:style-name="${tocTitleStyle(toc)}">${escapeXml(title)}</text:index-title-template>` : '') +
     templates +
     (toc.kind === 'toc' ? indexSourceStylesXml(toc.sourceStyles) : '') +

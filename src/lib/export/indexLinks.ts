@@ -2,7 +2,8 @@
 
 import { indexSeqCategory, seqCategoryOf, sequenceFieldText } from '../editor/extensions/caption';
 import { runHidden } from '../editor/extensions/hiddenText';
-import { bareCaption, indexKindOf, listsBareCaptions, matchRows, tocLevelOf, type TocEntry } from '../editor/extensions/tableOfContents';
+import { bareCaption, indexKindOf, listsBareCaptions, matchRows, tocLevelOf, tocMarkFilter, type TocEntry } from '../editor/extensions/tableOfContents';
+import { tocMarkOf } from '../editor/extensions/tocEntryField';
 import type { StyleSheet } from '../styles/styleSheet';
 
 type Mark = { type: string; attrs?: Record<string, any> };
@@ -93,12 +94,14 @@ function sourcesOf(index: Node, blocks: Node[], texts: Map<Node, string>, sheet:
   const a = index.attrs ?? {}, kind = indexKindOf(a.index);
   const listedAt = tocLevelOf(a);
   const category = kind === 'toc' ? null : indexSeqCategory(kind, a.seqCategory);
-  const bare = listsBareCaptions(a);
+  const bare = listsBareCaptions(a), marked = kind === 'toc' ? tocMarkFilter(a) : null;
   return blocks.flatMap((node) => {
     const seq = category ? node.content?.findLastIndex((c) => c.type === 'sequenceField' && seqCategoryOf(c.attrs?.category) === category) ?? -1 : -1;
     const level = category ? (seq < 0 ? undefined : 1) : listedAt(node.type, node.attrs);
     const text = !level ? '' : category && bare ? bareCaption(textOf({ ...node, content: node.content!.slice(seq + 1) }, sheet)) : texts.get(node)!;
-    return level && text ? [{ node, text, level, names: bookmarksOf(node) }] : [];
+    // A marked entry's row leads to the paragraph it stands in.
+    const marks = marked ? (node.content ?? []).flatMap((c) => tocMarkOf(c) ?? []).filter(marked) : [];
+    return [...(level && text ? [{ node, text, level, names: bookmarksOf(node) }] : []), ...marks.map((m) => ({ node, text: m.text, level: m.level, names: [] }))];
   });
 }
 

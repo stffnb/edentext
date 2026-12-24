@@ -24,11 +24,12 @@ const run = (t: string) => `<w:r><w:t xml:space="preserve">${t}</w:t></w:r>`;
 const p = (id: string, inner: string, ppr = '') => `<w:p><w:pPr>${id && `<w:pStyle w:val="${id}"/>`}${ppr}</w:pPr>${inner}</w:p>`;
 const char = (type: string) => `<w:r><w:fldChar w:fldCharType="${type}"/></w:r>`;
 const field = (instr: string, result: string) => `${char('begin')}<w:r><w:instrText xml:space="preserve"> ${instr} </w:instrText></w:r>${char('separate')}${run(result)}${char('end')}`;
+const mark = (code: string) => `${char('begin')}<w:r><w:instrText xml:space="preserve"> ${code} </w:instrText></w:r>${char('end')}`;
 const file = (instr: string) => zipSync({
   'word/styles.xml': strToU8(STYLES),
   'word/document.xml': strToU8(`<w:document xmlns:w="${W}"><w:body>${p('', field(`TOC ${instr}`, 'One'))}${p('berschrift1', run('H1'))}`
     + `<w:bookmarkStart w:id="1" w:name="part"/>${p('berschrift2', run('H2'))}${p('berschrift3', run('H3'))}<w:bookmarkEnd w:id="1"/>${p('berschrift4', run('H4'))}`
-    + `${p('X', run('Ex'))}${p('Textkrper', run('Body'))}${p('Appendix', run('App'))}${p('', run('Direct'), '<w:outlineLvl w:val="1"/>')}`
+    + `${p('X', run('Ex'))}${p('', mark('TC "Plain \\"q\\"" \\l 2') + run('Text ') + mark('TC Deep \\f a \\l 3') + mark('TC "Near" \\f a \\l "1" \\n'))}${p('Textkrper', run('Body'))}${p('Appendix', run('App'))}${p('', run('Direct'), '<w:outlineLvl w:val="1"/>')}`
     + `${p('', run('Figure ') + field('SEQ Figure \\* ARABIC', '1') + run(': View'))}</w:body></w:document>`),
 });
 
@@ -51,9 +52,13 @@ describe('the switches of a contents', () => {
     ['\\t "X,1"', 'TOC \\t "X,1"', 'Ex 1'],
     ['\\t "Überschrift 1;2;Textkörper;1"', 'TOC \\t "Überschrift 1,2,Textkörper,1"', 'H1 2, Body 1'],
     ['\\u \\n 2-2', 'TOC \\o "1-9" \\n 2-2 \\u', 'H1 1, H2 2, H3 3, H4 4, App 1, Direct 2'],
-    ['\\o "1-3" \\b part', 'TOC  \\o "1-3" \\b "part"', 'H2 2, H3 3', 'H1 1, H2 2, H3 3'],
-    ['\\o "1-3" \\b gone', 'TOC  \\o "1-3" \\b "gone"', 'kept', 'H1 1, H2 2, H3 3'],
-    ['\\f a \\l "1-2"', 'TOC \\f "a" \\l "1-2"', 'kept'],
+    ['\\o "1-3" \\b part', 'TOC  \\o "1-3" \\b "part"', 'H2 2, H3 3'],
+    ['\\o "1-3" \\b gone', 'TOC  \\o "1-3" \\b "gone"', 'kept'],
+    ['\\f a \\l "1-2"', 'TOC \\f "a" \\l "1-2"', 'Near 1'],
+    ['\\f b', 'TOC \\f "b"', 'kept'],
+    ['\\o "1-1" \\h \\f', 'TOC \\o "1-1" \\h \\f', 'H1 1, Plain "q" 2'],
+    ['\\o "1-1" \\h \\f a', 'TOC \\o "1-1" \\h \\f "a"', 'H1 1, Deep 3, Near 1'],
+    ['\\h \\l "2-3"', 'TOC \\h \\l "2-3"', 'Plain "q" 2'],
     ['\\o "1-1" \\w \\x \\p "-" \\s chapter \\d ":"', 'TOC  \\o "1-1" \\d ":" \\p "-" \\s "chapter" \\w \\x', 'H1 1'],
     ['\\h \\c "Figure" \\s chapter', 'TOC \\h \\c "Figure" \\s "chapter"', 'Figure 1: View 1'],
     ['\\h \\a "Figure"', 'TOC \\h \\a "Figure"', 'View 1'],
@@ -105,5 +110,29 @@ describe('the direction of a contents', () => {
     // An update elsewhere makes the rows from their style alone.
     expect(/<w:style [^>]*w:styleId="TOC1".*?<\/w:style>/s.exec(part(docx, 'word/styles.xml'))![0].includes(bidi)).toBe(!!dir);
     expect(/<style:style style:name="Contents_20_1".*?<\/style:style>/s.exec(part(odt, 'styles.xml'))![0].includes('rl-tb')).toBe(!!dir);
+  });
+});
+
+describe('marked entries of an ODT', () => {
+  const opened = async (marks: string, source = 'use-index-marks="true"') => {
+    const files = unzipSync(await save(buildOdt, importDocx(file('\\o "1-1" \\h'))));
+    files['content.xml'] = strToU8(strFromU8(files['content.xml']).replace('use-index-marks="false"', source).replace(/(<text:p\b[^>]*>)Body/, `$1${marks}`));
+    return importOdt(zipSync(files));
+  };
+  const range = 'A <text:toc-mark-start text:id="m1" text:outline-level="2"/><text:span>wide<text:s/>word</text:span><text:toc-mark-end text:id="m1"/> here'
+    + ' <text:alphabetical-index-mark-start text:id="m2" text:key1="Key"/>term<text:alphabetical-index-mark-end text:id="m2"/>';
+
+  it('and of its keyword index keep the words they stand around', async () => {
+    const doc: any = await opened(range), again: any = importOdt(await save(buildOdt, doc));
+    for (const d of [doc, again, importDocx(await save(buildDocx, doc))]) {
+      expect(lists(d)).toBe('H1 1, Plain "q" 2, wide word 2');
+      const line = d.content.content.find((n: any) => n.content?.some((c: any) => c.text?.startsWith('A ')));
+      expect(line.content.map((c: any) => c.text ?? '').join('')).toBe('A wide word here term');
+      expect(line.content.find((c: any) => c.type === 'indexEntry').attrs).toMatchObject({ term: 'term', key1: 'Key' });
+    }
+  });
+
+  it('are left out where the contents says so', async () => {
+    expect(lists(await opened(range, 'use-index-marks="false"'))).toBe('H1 1');
   });
 });

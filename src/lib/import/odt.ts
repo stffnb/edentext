@@ -78,6 +78,8 @@ import { newCommentId } from '../editor/extensions/comment';
 import { seqCategoryFromName, seqOwnName } from '../editor/extensions/caption';
 import { isCrossRefFormat } from '../editor/extensions/crossReference';
 import { levelLooks, ownLevelTabs, rowFormatOf, rowsDir, rowTabs, type IndexKind, type RowLook, type TocEntry } from '../editor/extensions/tableOfContents';
+import { tocMarkCode, tocMarkOf } from '../editor/extensions/tocEntryField';
+import { carriedSwitches } from './docxTocField';
 import { cleanIndexEntry, EDENTEXT_NS, pagePrint, parseIndexPages } from '../editor/extensions/indexEntry';
 import { isBibType } from '../editor/extensions/bibliographyEntry';
 import { citationStyleFromTemplate } from '../utils/citationStyle';
@@ -2489,7 +2491,11 @@ function convertToc(el: Element, ctx: Ctx, indexKind: IndexKind): Node {
   const seqCat = seqName ? seqCategoryFromName(seqName) : null;
   const seqOwn = seqCat && seqCat !== (indexKind === 'tables' ? 'table' : 'figure') && indexKind !== 'toc' ? { seqCategory: seqCat } : {};
   const bareOwn = seqName && source?.getAttributeNS(NS.text, 'caption-sequence-format') === 'caption' ? { fieldSwitches: '\\a' } : {};
-  const attrs: Record<string, unknown> = { entries: null, title, maxLevel, index: indexKind, ...flow, ...seqOwn, ...bareOwn, ...tocOwn,
+  // The switches this program sent along; elsewhere, whether marked entries are listed.
+  const marks = indexKind === 'toc' && source?.getAttributeNS(NS.text, 'use-index-marks') !== 'false'
+    && ['toc-mark', 'toc-mark-start'].some((n) => el.ownerDocument.getElementsByTagNameNS(NS.text, n).length);
+  const switches = [bareOwn.fieldSwitches, carriedSwitches(source?.getAttributeNS(EDENTEXT_NS, 'switches') ?? '') || (marks && '\\f')].filter(Boolean).join(' ');
+  const attrs: Record<string, unknown> = { entries: null, title, maxLevel, index: indexKind, ...flow, ...seqOwn, ...(switches ? { fieldSwitches: switches } : {}), ...tocOwn,
     ...(leader === '.' ? {} : { leader }), ...(tabPosCm != null ? { tabPosCm } : {}) };
   // A template that names no page number is an index of text alone (Word's TOC \n). A
   // bibliography row never has one, so its own template says nothing about this.
@@ -4056,6 +4062,28 @@ function odfElementXml(e: Element): string {
   return ns ? xml.replace(/^(<[^\s/>]+)/, `$1${ns}`) : xml;
 }
 
+// The words an index mark files: its own, or for a pair of marks those between the two.
+function markedText(mark: Element): string {
+  const own = mark.getAttributeNS(NS.text, 'string-value');
+  if (own || !mark.localName.endsWith('-start')) return own ?? '';
+  const id = mark.getAttributeNS(NS.text, 'id'), end = mark.localName.replace(/start$/, 'end');
+  let block: Element | null = mark;
+  while (block && !['p', 'h'].includes(block.localName)) block = block.parentElement;
+  let text = '', open = false, closed = false;
+  const walk = (n: globalThis.Node): void => {
+    if (closed) return;
+    if (n === mark) { open = true; return; }
+    if (n.nodeType === 3) { if (open) text += n.nodeValue ?? ''; return; }
+    const e = n as Element;
+    if (e.localName === end && e.getAttributeNS(NS.text, 'id') === id) { closed = true; return; }
+    if (['note', 'annotation', 'deletion'].includes(e.localName)) return;
+    if (open && ['s', 'tab', 'line-break'].includes(e.localName)) text += ' ';
+    e.childNodes.forEach(walk);
+  };
+  if (block) walk(block);
+  return closed ? text.replace(/\s+/g, ' ') : '';
+}
+
 // An ODF field the editor has no model for → a foreignField keeping the element as it
 // came, its text the value the file cached. One holding markup other than spaces and tabs
 // is no plain field, and keeps showing its text instead; a `hidden` one shows nothing.
@@ -4597,7 +4625,7 @@ function convertInline(root: Element, ctx: Ctx, baseProps: PropMap, defaults: Bl
             // mark; a range one (-mark-start/-end) is kept at its start, the editor's
             // entry being a place too.
             if (e.localName === 'alphabetical-index-mark' || e.localName === 'alphabetical-index-mark-start') {
-              const term = e.getAttributeNS(NS.text, 'string-value') ?? '';
+              const term = markedText(e);
               if (term.trim()) {
                 out.push({ type: 'indexEntry', attrs: cleanIndexEntry({
                   term,
@@ -4609,6 +4637,14 @@ function convertInline(root: Element, ctx: Ctx, baseProps: PropMap, defaults: Bl
               continue;
             }
             if (e.localName === 'alphabetical-index-mark-end') continue;
+            if (e.localName === 'toc-mark' || e.localName === 'toc-mark-start') {
+              const text = markedText(e).trim(), own = tocMarkOf({ type: 'foreignField', attrs: { format: 'docx', code: e.getAttributeNS(EDENTEXT_NS, 'field') } });
+              const level = Math.min(MAX_HEADING_LEVEL, Number(e.getAttributeNS(NS.text, 'outline-level')) || 1);
+              const code = own?.text === text && own.level === level ? e.getAttributeNS(EDENTEXT_NS, 'field') : tocMarkCode(text, level);
+              if (text) out.push({ type: 'foreignField', attrs: { format: 'docx', code, text: '' } });
+              continue;
+            }
+            if (e.localName === 'toc-mark-end') continue;
             // A citation. Every field is an attribute of the mark, so the source record
             // travels with it; the element's text is what the citation showed.
             if (e.localName === 'bibliography-mark') {

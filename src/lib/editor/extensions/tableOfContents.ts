@@ -9,6 +9,7 @@ import type { Node as PMNode } from '@tiptap/pm/model';
 import { MAX_HEADING_LEVEL } from '../../styles/headings';
 import { indexSeqCategory, seqCategoryOf } from './caption';
 import { blockText, headingNumbers } from './outline';
+import { listsTocMark, tocMarkOf } from './tocEntryField';
 import { indexEntries, indexPageText, indexRows, type PagePrint } from './indexEntry';
 import { onPageLabels, sheetPrint } from './pageField';
 import { bibliographyEntries, bibliographyRows } from './bibliographyEntry';
@@ -33,7 +34,8 @@ export type TocEntry = {
   level: number;
   /** As the page prints it: "iv" in a section counting in roman numerals. */
   page: PagePrint;
-  /** Alphabetical index only: every page the term appears on, `page` being the first. */
+  /** Alphabetical index: every page the term appears on, `page` being the first. Empty for a
+   *  row that shows no page: a term heading its subentries, a marked entry saying so. */
   pages?: PagePrint[];
   /** Alphabetical index only: the cross-references printed after the pages ("See also …"). */
   see?: string;
@@ -182,8 +184,8 @@ export const listsBareCaptions = (attrs: Attrs): boolean => carriedSwitch(attrs,
 /** What such a list has of the words after the number, ": A view". */
 export const bareCaption = (text: string): string => text.replace(/^[\s.:–—-]+/, '');
 
-/** Whether an update cannot tell what the index lists: only entry fields, or a bookmark
- *  that is not there. Its rows then stay as the file had them. */
+/** Whether an update cannot tell what the index lists: only marked entries of which the
+ *  document has none, or a bookmark that is not there. Its rows then stay as the file had them. */
 export function keepsRows(attrs: Attrs, doc: PMNode): boolean {
   const part = carriedSwitch(attrs, 'b');
   if (part) {
@@ -191,8 +193,12 @@ export function keepsRows(attrs: Attrs, doc: PMNode): boolean {
     doc.descendants((node) => { found ||= inBookmark(node, part); return !found; });
     if (!found) return true;
   }
-  return indexKindOf(attrs?.index) === 'toc' && !tocRange(attrs).to && !tocSourceStyles(attrs?.sourceStyles).length;
+  if (indexKindOf(attrs?.index) !== 'toc' || tocRange(attrs).to || tocSourceStyles(attrs?.sourceStyles).length) return false;
+  return !indexSources(doc, attrs, undefined).length;
 }
+
+/** The marked entries (`tocEntryField.ts`) a contents lists, null where it lists none. */
+export const tocMarkFilter = (attrs: Attrs) => listsTocMark(carriedSwitch(attrs, 'f'), carriedSwitch(attrs, 'l'));
 
 const inBookmark = (node: PMNode, name: string): boolean => node.marks.some((m) => m.type.name === 'bookmark' && m.attrs.name === name);
 
@@ -232,8 +238,13 @@ export function indexSources(doc: PMNode, attrs: Attrs, outline: StyleSheet['out
   const numberless = pagelessLevels(attrs?.numberlessLevels);
   // Rows that set their number off by a tab keep doing so.
   const tabbed = !!(attrs?.entries as TocEntry[] | null)?.some((e) => /^\S+\t/.test(e.text));
-  doc.descendants((node, pos) => {
+  const marked = tocMarkFilter(attrs);
+  doc.descendants((node, pos, parent) => {
     const heading = node.type.name === 'heading';
+    const mark = marked && node.type.name === 'foreignField' ? tocMarkOf({ type: 'foreignField', attrs: node.attrs }) : null;
+    if (mark && marked!(mark) && (!part || (parent && listed(parent)))) {
+      out.push({ text: mark.text, level: mark.level, pos, ...(mark.pageless ? { pageless: true } : {}) });
+    }
     if (!heading && node.type.name !== 'paragraph') return;
     const level = levelOf(node.type.name, node.attrs), text = level && listed(node) ? blockText(node) : '';
     if (!level || !text) return;
@@ -701,7 +712,7 @@ export function rowTarget(doc: PMNode, entries: TocEntry[], sources: HeadingRef[
 export const tocTitle = (title: unknown, index: unknown): string =>
   typeof title === 'string' ? title : indexTitle(indexKindOf(index));
 
-type HeadingRef = { text: string; level: number; pos: number; names?: string[] };
+type HeadingRef = { text: string; level: number; pos: number; names?: string[]; pageless?: boolean };
 
 // Where a page boundary breaks the rows: in one column the row taking the gap as its top
 // margin; in columns the row each further block starts at, and the block before's height.
@@ -823,7 +834,7 @@ class TocView {
     } else {
       const sources = this.sources();
       heads = sources;
-      entries = sources.map(h => ({ text: h.text, level: h.level, page: sheetPrint(this.pageOf(h.pos, grid)) }));
+      entries = sources.map(h => ({ text: h.text, level: h.level, page: sheetPrint(this.pageOf(h.pos, grid)), ...(h.pageless ? { pages: [] } : {}) }));
     }
     if (this.updating === 'pages' && Array.isArray(cached)) {
       // The saved rows stay as they are; each takes the page of the source it names.
