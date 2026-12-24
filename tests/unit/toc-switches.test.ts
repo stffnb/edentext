@@ -10,6 +10,7 @@ import { importOdt } from '../../src/lib/import/odt';
 import { buildDocx } from '../../src/lib/export/docx';
 import { buildOdt } from '../../src/lib/export/odt';
 import { extensions } from '../../src/lib/editor/extensions';
+import { indexEntries } from '../../src/lib/editor/extensions/indexEntry';
 import { indexSources, keepsRows } from '../../src/lib/editor/extensions/tableOfContents';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
@@ -134,5 +135,37 @@ describe('marked entries of an ODT', () => {
 
   it('are left out where the contents says so', async () => {
     expect(lists(await opened(range, 'use-index-marks="false"'))).toBe('H1 1');
+  });
+});
+
+describe('the switches of a keyword index', () => {
+  const index = (instr: string, row: string) => {
+    const xe = [['Apple', ''], ['Bean', ' \\b \\r "pages"'], ['Zebra', ''], ['Author', ' \\f "a"']].map(([t, sw]) => mark(`XE "${t}"${sw}`));
+    return importDocx(zipSync({ 'word/styles.xml': strToU8(STYLES), 'word/document.xml': strToU8(`<w:document xmlns:w="${W}"><w:body>${p('', field(instr, row))}${p('', run('One ') + xe[0])}`
+      + `<w:bookmarkStart w:id="1" w:name="part"/>${p('', run('Two ') + xe[1] + xe[2])}<w:bookmarkEnd w:id="1"/>${p('', run('Three ') + xe[3])}</w:body></w:document>`) }));
+  };
+  const xes = (bytes: Uint8Array) => [...strFromU8(unzipSync(bytes)['word/document.xml']).matchAll(/<w:instrText[^>]*> (XE [^<]*?) </g)].map((m) => m[1].replaceAll('&quot;', '"'));
+  const terms = (doc: any): string => {
+    const attrs = doc.content.content.find((n: any) => n.type === 'tableOfContents').attrs;
+    return indexEntries(schema.nodeFromJSON(doc.content), attrs.fieldSwitches ?? null).map((e) => e.term).join(', ');
+  };
+
+  it.each([
+    // the field and its row as opened, the field as saved, what an update lists
+    ['INDEX \\c "2" \\e "\t"', 'Apple\t1', 'INDEX \\c "2" \\e "\t"', 'Apple, Bean, Zebra'],
+    ['INDEX', 'Apple, 1', 'INDEX \\c "1" \\e ", "', 'Apple, Bean, Zebra'],
+    ['INDEX \\e " - " \\h "A" \\z "1031"', 'Apple - 1', 'INDEX \\c "1" \\e " - " \\h "A" \\z "1031"', 'Apple, Bean, Zebra'],
+    ['INDEX \\e "\t" \\f a', 'Apple\t1', 'INDEX \\c "1" \\e "\t" \\f "a"', 'Author'],
+    ['INDEX \\e "\t" \\b part', 'Apple\t1', 'INDEX \\c "1" \\e "\t" \\b "part"', 'Bean, Zebra'],
+    ['INDEX \\e "\t" \\p a-m \\r', 'Apple\t1', 'INDEX \\c "1" \\e "\t" \\p "a-m" \\r', 'Apple, Bean'],
+  ])('%s', async (opened, row, saved, listed) => {
+    const doc: any = index(opened, row), bytes = await save(buildDocx, doc), odt = importOdt(await save(buildOdt, doc));
+    for (const d of [doc, importDocx(bytes), odt]) {
+      expect(terms(d)).toBe(listed);
+      expect((d as any).content.content[0].attrs.entries).toMatchObject([{ text: 'Apple', page: 1 }]);
+      const again = await save(buildDocx, d);
+      expect(instrOf(again)).toBe(saved);
+      expect(xes(again)).toEqual(['XE "Apple"', 'XE "Bean" \\b \\r "pages"', 'XE "Zebra"', 'XE "Author" \\f "a"']);
+    }
   });
 });

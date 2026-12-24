@@ -8,7 +8,7 @@ import { includeTextSource, withLink } from '../utils/linkedSections';
 import en from '../i18n/locales/en';
 import { readDocxSect } from '../storage/docxSection';
 import { DOCX_CARRIED_ATTRS, DOCX_CARRIED_SETTINGS, DOCX_COMPAT_MODELLED, WORD_COMPAT_URI, carriedFontsXml, carriedSettingsXml, compatModeEntry, orderedCompat } from '../storage/docxCompat';
-import { carriedSwitches, deepestLevel, headingRange, listedStyles, olderOwnContents } from './docxTocField';
+import { carriedSwitches, deepestLevel, headingRange, indexSeparator, indexSwitches, keptSwitches, listedStyles, olderOwnContents } from './docxTocField';
 import { dropMadeUpTocStyles } from './docxTocStyles';
 import { DocxStyles, fixedLabel, parseRunProps, mergeRunProps, runFill, readNumPr, readSpacing, readTabStops, applyTabs, toggle as onOff, wordFmtChar, wVal, W, R, WP, A, B, WPS, WPG, MC, VML, O, W10, PKG_REL, IMPORT_NS, type RunProps, type ParaSpacing } from './docxStyles';
 import { cellBorderSide, cellMarginsCm, cellOwnMargins, marginAreas, styleRowFlag, cellVAlign, condAreasFor, condFill, docxBorderAttr, docxBorderLine, docxLookFlags, footAreas, hexColor, shadingFill, vMergeRows, type CellSide, type CondArea, type GridBox } from './docxTableAreas';
@@ -818,7 +818,7 @@ function columnWidthCm(ctx: Ctx): number {
 // A TOC is a `TOC` field spanning several paragraphs, each entry a nested PAGEREF field,
 // so field depth is tracked (across one convertBlocks call) to match the TOC's own end.
 type TocFieldState = { fieldDepth: number; tocDepth: number; instr: string[] };
-type BodyField = { state: TocFieldState; into: { entries: TocEntry[]; kind: IndexKind; pages: boolean; node: Node } | null };
+type BodyField = { state: TocFieldState; into: { entries: TocEntry[]; kind: IndexKind; pages: boolean; separator: string; node: Node } | null };
 const newBodyField = (): BodyField => ({ state: { fieldDepth: 0, tocDepth: -1, instr: [] }, into: null });
 
 // INDEX's \c is its column count (a TOC's names a caption label instead).
@@ -860,7 +860,11 @@ const tocCaptionLabel = (instr: string): string | null => {
 // of a list of anything but figures or tables, and a contents' additional styles (`\t`)
 // and whether its entries link (`\h`).
 function tocSwitchAttrs(instr: string, ctx: Ctx): Record<string, unknown> {
-  if (/\b(INDEX|BIBLIOGRAPHY)\b/.test(instr)) return {};
+  if (/\bBIBLIOGRAPHY\b/.test(instr)) return {};
+  if (/\bINDEX\b/.test(instr)) {
+    const kept = indexSwitches(instr);
+    return kept ? { fieldSwitches: kept } : {};
+  }
   const cat = tocCaptionLabel(instr), carried = carriedSwitches(instr);
   const own = carried ? { fieldSwitches: carried } : {};
   if (cat) return { ...own, ...(cat !== 'table' && cat !== 'figure' ? { seqCategory: cat } : {}) };
@@ -990,7 +994,7 @@ function tocHeading(content: Element | null): Element | null {
 
 // One cached row of an index field: its text up to the last tab, the page number after
 // it, the level from its entry style. The index shows these as saved until updated.
-function cachedIndexEntry(p: Element, ctx: Ctx, kind: IndexKind, pages: boolean): TocEntry | null {
+function cachedIndexEntry(p: Element, ctx: Ctx, kind: IndexKind, pages: boolean, separator = ', '): TocEntry | null {
   let text = '';
   for (const r of Array.from(p.getElementsByTagNameNS(W, 'r'))) {
     for (const c of Array.from(r.children)) {
@@ -998,8 +1002,9 @@ function cachedIndexEntry(p: Element, ctx: Ctx, kind: IndexKind, pages: boolean)
       else if (c.namespaceURI === W && c.localName === 'tab') text += '\t';
     }
   }
-  // An INDEX field without \e puts ", " before the numbers instead of a tab.
-  const comma = pages && kind === 'alphabetical' && !text.includes('\t') ? /,\s*(?=(?:\d+|[ivxlcdm]+)(?:\s*[,;–-]\s*(?:\d+|[ivxlcdm]+))*\s*$)/.exec(text) : null;
+  // An INDEX field without \e puts ", " before the numbers instead of a tab, or what \e says.
+  const between = separator.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&') || '\\s';
+  const comma = pages && kind === 'alphabetical' && !text.includes('\t') ? new RegExp(`\\s*${between}\\s*(?=(?:\\d+|[ivxlcdm]+)(?:\\s*[,;–-]\\s*(?:\\d+|[ivxlcdm]+))*\\s*$)`).exec(text) : null;
   const cut = comma ? comma.index : pages ? text.lastIndexOf('\t') : -1;
   // A tab inside the text stays one: it sets the title at the level's hanging indent.
   const body = (cut < 0 ? text : text.slice(0, cut)).replace(/\t+/g, '\t').trim();
@@ -1324,7 +1329,7 @@ function convertBlocks(children: Element[], ctx: Ctx, kind: BlockKind, boldByDef
       if ((/\bINDEX\b/.test(simple) || /\bBIBLIOGRAPHY\b/.test(simple)) && kind === 'body') {
         flush();
         const index = /\bBIBLIOGRAPHY\b/.test(simple) ? 'bibliography' : 'alphabetical';
-        out.push({ type: 'tableOfContents', attrs: { entries: null, title: '', index,
+        out.push({ type: 'tableOfContents', attrs: { entries: null, title: '', index, ...tocSwitchAttrs(simple, ctx),
           ...(index === 'bibliography' ? { citationStyle: ctx.citationStyle } : {}) } });
         trackRanges(el, ctx);
         continue;
@@ -1351,14 +1356,14 @@ function convertBlocks(children: Element[], ctx: Ctx, kind: BlockKind, boldByDef
           ...(levelStyles ? { levelStyles } : {}),
           ...(index === 'bibliography' ? { citationStyle: ctx.citationStyle } : {}),
           ...(sdtRef(el) ? { docxSdt: sdtRef(el) } : {}) } };
-        field.into = { entries: node.attrs!.entries as TocEntry[], kind: index, pages: pageNumbers.pageNumbers !== false && index !== 'bibliography', node };
+        field.into = { entries: node.attrs!.entries as TocEntry[], kind: index, pages: pageNumbers.pageNumbers !== false && index !== 'bibliography', separator: indexSeparator(instr), node };
         out.push(node);
       }
       if (startedInToc || emit) {
         const into = kind === 'body' ? field.into : null;
         const row = closedAt >= 0 ? splitRunsAt(el, closedAt, true) : el;
         trackRanges(row, ctx);
-        const entry = into ? cachedIndexEntry(row, ctx, into.kind, into.pages) : null;
+        const entry = into ? cachedIndexEntry(row, ctx, into.kind, into.pages, into.separator) : null;
         if (entry) {
           into!.entries.push(entry);
           const stop = into!.kind === 'toc' ? rowStop(row, ctx) : undefined;
@@ -1510,7 +1515,7 @@ function convertBlocks(children: Element[], ctx: Ctx, kind: BlockKind, boldByDef
             heading.remove(); // its bookmarks and comments are read
           }
           const index = out.length;
-          const cached = rows.flatMap((p) => { const entry = cachedIndexEntry(p, ctx, sdtKind, pages && sdtKind !== 'bibliography'); return entry ? [{ p, entry }] : []; });
+          const cached = rows.flatMap((p) => { const entry = cachedIndexEntry(p, ctx, sdtKind, pages && sdtKind !== 'bibliography', indexSeparator(instr)); return entry ? [{ p, entry }] : []; });
           if (sdtKind === 'toc') for (const { p, entry } of cached) {
             const stop = rowStop(p, ctx);
             if (stop) rowStops.set(entry, { leader: stop.leader ?? null, pos: stopPos(stop, ctx) });
@@ -4156,7 +4161,7 @@ function indexEntryFromInstr(instr: string): Node | null {
   const [key1, key2, term] = parts.length === 1 ? ['', '', parts[0]] : parts.length === 2 ? [parts[0], '', parts[1]] : [parts[0], parts[1], parts.slice(2).join(':')];
   // `\t "text"` prints the text in place of the page number: a cross-reference.
   const see = /\\t\s+"((?:[^"\\]|\\.)*)"/i.exec(instr.slice(m[0].length));
-  const attrs = cleanIndexEntry({ term, key1, key2, seeAlso: see ? see[1].replace(/\\(.)/g, '$1') : '' });
+  const attrs = cleanIndexEntry({ term, key1, key2, seeAlso: see ? see[1].replace(/\\(.)/g, '$1') : '', switches: keptSwitches(instr.slice(m[0].length), 't') });
   return attrs.term ? { type: 'indexEntry', attrs } : null;
 }
 

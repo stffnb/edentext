@@ -791,7 +791,7 @@ class TocView {
     const out: HeadingRef[] = [];
     if (kind === 'alphabetical') {
       // One source per row, at the row's first mark; measure() reads their pages.
-      const marks = indexEntries(this.editor.state.doc);
+      const marks = indexEntries(this.editor.state.doc, this.node()?.attrs?.fieldSwitches ?? null);
       return indexRows(marks.map((m) => ({ ...m, page: 1 }))).map((r) => ({ text: r.text, level: r.level, pos: marks[r.first].pos }));
     }
     if (kind === 'bibliography') {
@@ -825,7 +825,7 @@ class TocView {
     } else if (indexKindOf(this.node()?.attrs?.index) === 'alphabetical') {
       // A term marked five times is one row with five page numbers, and the row jumps
       // to the first of them.
-      const marks = indexEntries(this.editor.state.doc).map(m => ({ ...m, page: this.pageOf(m.pos, grid) }));
+      const marks = indexEntries(this.editor.state.doc, this.node()?.attrs?.fieldSwitches ?? null).map(m => ({ ...m, page: this.pageOf(m.pos, grid) }));
       const rows = indexRows(marks);
       // Merged by sheet: two sheets printing the same number stay two pages.
       const printed = rows.map((r) => r.pages.map(sheetPrint));

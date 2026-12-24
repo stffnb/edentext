@@ -79,7 +79,7 @@ import { seqCategoryFromName, seqOwnName } from '../editor/extensions/caption';
 import { isCrossRefFormat } from '../editor/extensions/crossReference';
 import { levelLooks, ownLevelTabs, rowFormatOf, rowsDir, rowTabs, type IndexKind, type RowLook, type TocEntry } from '../editor/extensions/tableOfContents';
 import { tocMarkCode, tocMarkOf } from '../editor/extensions/tocEntryField';
-import { carriedSwitches } from './docxTocField';
+import { carriedSwitches, keptSwitches } from './docxTocField';
 import { cleanIndexEntry, EDENTEXT_NS, pagePrint, parseIndexPages } from '../editor/extensions/indexEntry';
 import { isBibType } from '../editor/extensions/bibliographyEntry';
 import { citationStyleFromTemplate } from '../utils/citationStyle';
@@ -2494,7 +2494,7 @@ function convertToc(el: Element, ctx: Ctx, indexKind: IndexKind): Node {
   // The switches this program sent along; elsewhere, whether marked entries are listed.
   const marks = indexKind === 'toc' && source?.getAttributeNS(NS.text, 'use-index-marks') !== 'false'
     && ['toc-mark', 'toc-mark-start'].some((n) => el.ownerDocument.getElementsByTagNameNS(NS.text, n).length);
-  const switches = [bareOwn.fieldSwitches, carriedSwitches(source?.getAttributeNS(EDENTEXT_NS, 'switches') ?? '') || (marks && '\\f')].filter(Boolean).join(' ');
+  const switches = [bareOwn.fieldSwitches, (indexKind === 'alphabetical' ? keptSwitches : carriedSwitches)(source?.getAttributeNS(EDENTEXT_NS, 'switches') ?? '', 'cn') || (marks && '\\f')].filter(Boolean).join(' ');
   const attrs: Record<string, unknown> = { entries: null, title, maxLevel, index: indexKind, ...flow, ...seqOwn, ...(switches ? { fieldSwitches: switches } : {}), ...tocOwn,
     ...(leader === '.' ? {} : { leader }), ...(tabPosCm != null ? { tabPosCm } : {}) };
   // A template that names no page number is an index of text alone (Word's TOC \n). A
@@ -4632,6 +4632,7 @@ function convertInline(root: Element, ctx: Ctx, baseProps: PropMap, defaults: Bl
                   key1: e.getAttributeNS(NS.text, 'key1') ?? '',
                   key2: e.getAttributeNS(NS.text, 'key2') ?? '',
                   seeAlso: e.getAttributeNS(EDENTEXT_NS, 'see-also') ?? '',
+                  switches: keptSwitches(e.getAttributeNS(EDENTEXT_NS, 'switches') ?? '', 't'),
                 }) });
               }
               continue;

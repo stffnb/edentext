@@ -1375,9 +1375,9 @@ function applyIndexEntries(odtBytes: Uint8Array, marks: IndexEntryExport[]): Uin
     // namespace, which LibreOffice ignores and our import reads back.
     return `<text:alphabetical-index-mark text:string-value="${escapeXml(m.term)}"`
       + (m.key1 ? ` text:key1="${escapeXml(m.key1)}"` : '') + (m.key2 ? ` text:key2="${escapeXml(m.key2)}"` : '')
-      + (m.seeAlso ? ` edentext:see-also="${escapeXml(m.seeAlso)}"` : '') + '/>';
+      + (m.switches ? ` edentext:switches="${escapeXml(m.switches)}"` : '') + (m.seeAlso ? ` edentext:see-also="${escapeXml(m.seeAlso)}"` : '') + '/>';
   });
-  if (marks.some((m) => m.seeAlso) && !content.includes(`xmlns:edentext=`)) {
+  if (marks.some((m) => m.seeAlso || m.switches) && !content.includes(`xmlns:edentext=`)) {
     content = content.replace('<office:document-content ', `<office:document-content xmlns:edentext="${EDENTEXT_NS}" `);
   }
   files['content.xml'] = strToU8(keepSpacesAcross(content, 'text:alphabetical-index-mark'));

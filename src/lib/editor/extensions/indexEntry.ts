@@ -16,7 +16,9 @@ export const OPEN_INDEX_ENTRY_EVENT = 'odf-index-entry';
 /** The namespace of what ODF has no attribute for (a mark's cross-reference). */
 export const EDENTEXT_NS = 'urn:edenoffice:names:edentext:1.0';
 
-export type IndexEntryAttrs ={ term: string; key1: string; key2: string; seeAlso: string };
+/** `switches`: what a DOCX entry's field says besides (its type `\\f`, a page range `\\r`, a
+ *  bold number `\\b`), kept for the file. */
+export type IndexEntryAttrs = { term: string; key1: string; key2: string; seeAlso: string; switches?: string };
 export type IndexEntry = IndexEntryAttrs & { pos: number };
 
 declare module '@tiptap/core' {
@@ -36,7 +38,8 @@ declare module '@tiptap/core' {
 export function cleanIndexEntry(a: Partial<IndexEntryAttrs>): IndexEntryAttrs {
   const key1 = String(a.key1 ?? '').trim();
   const key2 = String(a.key2 ?? '').trim();
-  return { term: String(a.term ?? '').trim(), key1: key1 || key2, key2: key1 ? key2 : '', seeAlso: String(a.seeAlso ?? '').trim() };
+  const switches = String(a.switches ?? '').trim();
+  return { term: String(a.term ?? '').trim(), key1: key1 || key2, key2: key1 ? key2 : '', seeAlso: String(a.seeAlso ?? '').trim(), ...(switches ? { switches } : {}) };
 }
 
 const sameEntry = (node: PMNode | null | undefined, a: IndexEntryAttrs) => node?.type.name === 'indexEntry'
@@ -100,6 +103,11 @@ export const IndexEntry = Node.create({
         parseHTML: el => (el as HTMLElement).getAttribute('data-index-see') ?? '',
         renderHTML: attrs => (attrs.seeAlso ? { 'data-index-see': String(attrs.seeAlso) } : {}),
       },
+      switches: {
+        default: null as string | null,
+        parseHTML: el => (el as HTMLElement).getAttribute('data-index-switches'),
+        renderHTML: attrs => (attrs.switches ? { 'data-index-switches': String(attrs.switches) } : {}),
+      },
     };
   },
 
@@ -132,8 +140,9 @@ export const IndexEntry = Node.create({
         return true;
       },
       updateIndexEntry: (pos, raw) => ({ tr, dispatch }) => {
-        if (tr.doc.nodeAt(pos)?.type !== this.type) return false;
-        const attrs = raw && cleanIndexEntry(raw);
+        const old = tr.doc.nodeAt(pos);
+        if (old?.type !== this.type) return false;
+        const attrs = raw && cleanIndexEntry({ switches: old.attrs.switches, ...raw });
         if (attrs && !attrs.term) return false;
         if (dispatch) {
           if (attrs) tr.setNodeMarkup(pos, undefined, attrs);
@@ -145,13 +154,32 @@ export const IndexEntry = Node.create({
   },
 });
 
-/** Every index entry in document order. */
-export function indexEntries(doc: PMNode): IndexEntry[] {
-  const out: IndexEntry[] = [];
-  doc.descendants((node, pos) => {
+// The type of an entry, and of an index, that names none.
+const DEFAULT_TYPE = 'I';
+const typeOf = (switches: unknown): string => (/\\f\s*"?\s*([^\s"\\]+)/i.exec(String(switches ?? ''))?.[1] ?? DEFAULT_TYPE).toUpperCase();
+
+/** What an index lists of the entries: those of its type (`\\f`), of a bookmark (`\\b`), of a
+ *  range of first letters (`\\p a-m`, `!` standing for what comes before the letters). */
+export function indexEntryFilter(switches: unknown): (entry: IndexEntryAttrs, parent: PMNode | null) => boolean {
+  const type = typeOf(switches), of = (name: string) => new RegExp(`\\\\${name} "([^"]*)"`).exec(String(switches ?? ''))?.[1];
+  const part = of('b'), [, from, to] = /^(.)\s*-+\s*(.)$/u.exec(of('p') ?? '') ?? [];
+  const order = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: 'base' });
+  return (entry, parent) => {
+    if (typeOf(entry.switches) !== type) return false;
+    if (part && !parent?.children.some((n) => n.marks.some((m) => m.type.name === 'bookmark' && m.attrs.name === part))) return false;
+    if (!from) return true;
+    const first = [...(entry.key1 || entry.key2 || entry.term)][0], letter = /\p{L}/u.test(first);
+    return letter ? (from === '!' || order(first, from) >= 0) && order(first, to) <= 0 : from === '!';
+  };
+}
+
+/** The index entries in document order, `switches` those of the index listing them. */
+export function indexEntries(doc: PMNode, switches?: string | null): IndexEntry[] {
+  const out: IndexEntry[] = [], listed = switches === undefined ? null : indexEntryFilter(switches);
+  doc.descendants((node, pos, parent) => {
     if (node.type.name !== 'indexEntry') return true;
     const a = cleanIndexEntry(node.attrs as Partial<IndexEntryAttrs>);
-    if (a.term) out.push({ pos, ...a });
+    if (a.term && (!listed || listed(a, parent))) out.push({ pos, ...a });
     return false;
   });
   return out;

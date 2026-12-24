@@ -1334,7 +1334,7 @@ function xeInstr(attrs: Record<string, unknown> | undefined): string | null {
   // Word nests by colons ("key1:key2:term"), a literal one escaped, and prints `\t`'s
   // text in place of the page number.
   const path = [a.key1, a.key2, a.term].filter(Boolean).map((v) => esc(v).replace(/:/g, '\\:')).join(':');
-  return `XE "${path}"${a.seeAlso ? ` \\t "${esc(a.seeAlso)}"` : ''}`;
+  return `XE "${path}"${a.seeAlso ? ` \\t "${esc(a.seeAlso)}"` : ''}${a.switches ? ` ${a.switches}` : ''}`;
 }
 
 // A marker field must be a complex field, as Word writes it: updating an INDEX over
@@ -5637,10 +5637,12 @@ function indexFieldParagraphs(node: TiptapNode, kind: IndexKind, contentWidthCm:
   const pagelessRange = pageless && pageless[0] <= WORD_TOC_LEVELS ? ` \\n ${tocLevelRange(pageless[0], pageless[pageless.length - 1])}` : '';
   const carried = typeof a.fieldSwitches === 'string' ? a.fieldSwitches : '';
   const bare = listsBareCaptions(a), kept = carried.replace(/\\a(?: |$)/, '').trim();
+  // What stands between a term and its pages: the file's own, else a tab.
+  const separator = (kind === 'alphabetical' && /\\e "([^"]*)"/.exec(carried)?.[1]) || '\t';
   const instr =
     // `\n` is a TOC switch that INDEX has no counterpart for; Word ignores the unknown
     // one and regenerates its rows, and this side reads it back.
-    kind === 'alphabetical' ? `INDEX \\c "${indexColumns(node)?.count ?? 1}" \\e "\t"${noPages ? ' \\n' : ''}`
+    kind === 'alphabetical' ? `INDEX \\c "${indexColumns(node)?.count ?? 1}"${separator === '\t' ? ' \\e "\t"' : ''}${noPages ? ' \\n' : ''}${carried ? ` ${carried}` : ''}`
     : kind === 'bibliography' ? 'BIBLIOGRAPHY'
     // `\n` over the whole range: Word's switch takes levels, the editor's index is
     // all-or-nothing.
@@ -5713,7 +5715,7 @@ function indexFieldParagraphs(node: TiptapNode, kind: IndexKind, contentWidthCm:
         ...(ti ? [new TextRun({ ...look, children: [new Tab()] })] : []),
         new TextRun({ ...look, text: part, ...(li && !ti ? { break: 1 } : {}) }),
       ])),
-      ...(paged ? [new TextRun({ ...look, children: [new Tab()] }), ...(e.anchor ? complexField(`PAGEREF ${e.anchor} \\h`, e.pages, look) : [new TextRun({ ...look, text: e.pages })])] : []),
+      ...(paged ? [new TextRun({ ...look, ...(separator === '\t' ? { children: [new Tab()] } : { text: separator }) }), ...(e.anchor ? complexField(`PAGEREF ${e.anchor} \\h`, e.pages, look) : [new TextRun({ ...look, text: e.pages })])] : []),
     ];
   };
   return entries.map((e, i) => new Paragraph({

@@ -41,6 +41,22 @@ export function deepestLevel(instr: string): number {
   return Math.max(headingRange(instr).to, ...listedStyles(instr).map((s) => s.level)) || MAX_HEADING_LEVEL;
 }
 
+/** The switches of an INDEX or XE field but `without`, each with its argument in quotes. */
+export function keptSwitches(instr: string, without: string): string {
+  return Array.from(instr.matchAll(/\\([a-z])(?:\s*("(?:[^"\\]|\\.)*"|[^\s\\"]+))?/gi), ([, name, arg]) => ({ name: name.toLowerCase(), arg }))
+    .filter(({ name }) => !without.includes(name)).map(({ name, arg }) => `\\${name}${arg ? ` ${arg.startsWith('"') ? arg : `"${arg}"`}` : ''}`).join(' ');
+}
+
+/** What an INDEX says but its columns and whether it has page numbers. Its numbers follow a
+ *  tab here; any other separator, a comma where it names none, is kept. */
+export function indexSwitches(instr: string): string | null {
+  const own = instr.replace(/^.*?\bINDEX\b/s, ''), sep = indexSeparator(instr);
+  return [sep === '\t' ? '' : `\\e "${sep}"`, keptSwitches(own, 'cen')].filter(Boolean).join(' ') || null;
+}
+
+/** What an INDEX puts between a term and its pages. */
+export const indexSeparator = (instr: string): string => /\\e\s*"([^"]*)"/.exec(instr)?.[1] ?? ', ';
+
 const CARRIED = ['a', 'b', 'd', 'f', 'l', 'p', 's', 'w', 'x', 'z'];
 
 /** The switches kept as they are. `\a`'s label is the index's own category. */
