@@ -2639,7 +2639,7 @@ function convertParagraph(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault:
   // Text with a mark of its own (`markRun`): a line holding only the mark (after a closing
   // break) is set by the mark in both word processors, so a smaller mark is the strut.
   const hasText = content.some((n) => n.type === 'text');
-  const markMarks = hasText || objectsOnly ? paragraphMarkRun(ppr, ctx, baseRun, runDefaults) : [];
+  const markMarks = content.length ? paragraphMarkRun(ppr, ctx, baseRun, runDefaults) : [];
   const markPt = parseFloat(markSizeOf(markMarks) ?? `${runDefaults.fontSizePt}`);
   const lowered = hasText && content[content.length - 1]?.type === 'hardBreak' && markPt < parseFloat(fs ?? `${defaults.fontSizePt}`) - 0.05;
   if (lowered) {
@@ -2661,8 +2661,8 @@ function convertParagraph(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault:
   if (lowered) { if (fs) attrs.fontSize = fs; else delete attrs.fontSize; }
   // A mark the file leaves to its style is the block's: only one formatted itself, or one
   // closing a break and so seen, is kept apart, or every resized paragraph gained one.
-  // Beside in-line objects alone too, whose line the mark does not size here (above).
-  if ((hasText && content[content.length - 1]?.type === 'hardBreak') || ((hasText || objectsOnly) && fc(ppr, 'rPr'))) {
+  // Beside a lone field or object too: it is what a new line there takes.
+  if ((hasText && content[content.length - 1]?.type === 'hardBreak') || (content.length && fc(ppr, 'rPr'))) {
     const markRun = ownMarkRun(markMarks, `${markPt}pt`, attrs, defaults.fontSizePt, [...content].reverse().find((n) => n.type === 'text')?.marks ?? []);
     if (markRun) attrs.markRun = markRun;
   } else if (!content.length && (fc(ppr, 'rPr') || ctx.styles !== ctx.styles.base)) {

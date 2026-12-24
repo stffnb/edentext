@@ -3508,11 +3508,11 @@ function convertParaLike(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault =
   const strut = smallestRunStrut(content, `${markSizePt ?? defaults.fontSizePt}pt`, `${defaults.fontSizePt}pt`);
   if (strut && Math.abs(parseFloat(strut) - defaults.fontSizePt) > 0.05) attrs.fontSize = strut;
   else if (strut) delete attrs.fontSize;
-  // The mark beside text (`markRun`): the paragraph's own text properties, under LibreOffice's
-  // marker style. A line holding only the mark (after a closing break) is set by it (probed).
+  // The mark beside content (`markRun`): the paragraph's own text properties, under LibreOffice's
+  // marker style; beside a lone field or picture it is what a new line there takes. A line holding only the mark (after a closing break) is set by it (probed).
   const hasText = content.some((n) => n.type === 'text');
-  const markerStyle = hasText && ctx.markerStyles ? el.getAttributeNS(NS.loext, 'marker-style-name') : null;
-  const markMarks = hasText ? marksFor(markerStyle ? layerTextProps(baseTextProps, resolver.spanTextProps(markerStyle)) : baseTextProps, resolver, runDefaults) : [];
+  const markerStyle = content.length && ctx.markerStyles ? el.getAttributeNS(NS.loext, 'marker-style-name') : null;
+  const markMarks = hasText || markerStyle ? marksFor(markerStyle ? layerTextProps(baseTextProps, resolver.spanTextProps(markerStyle)) : baseTextProps, resolver, runDefaults) : [];
   const markPt = parseFloat(markSizeOf(markMarks) ?? `${runDefaults.fontSizePt}`);
   const blockPt = parseFloat(String(attrs.fontSize ?? defaults.fontSizePt));
   const lowered = hasText && content[content.length - 1]?.type === 'hardBreak' && markPt < blockPt - 0.05;
@@ -3566,7 +3566,7 @@ function convertParaLike(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault =
   if (lowered) { if (Math.abs(markPt - defaults.fontSizePt) > 0.05) attrs.fontSize = formatPt(markPt); else delete attrs.fontSize; }
   // Without a marker style the mark is the paragraph's own text properties, kept apart only
   // where a closing break shows it: else every resized paragraph gains a marker style.
-  const ownMark = hasText && (!!markerStyle || content[content.length - 1]?.type === 'hardBreak');
+  const ownMark = !!markerStyle || (hasText && content[content.length - 1]?.type === 'hardBreak');
   const markRun = ownMark ? ownMarkRun(markMarks, `${markPt}pt`, attrs, defaults.fontSizePt, [...content].reverse().find((n) => n.type === 'text')?.marks ?? []) : null;
   if (markRun) attrs.markRun = markRun;
   // A paragraph without text keeps its automatic style's text properties beyond its named

@@ -95,6 +95,28 @@ describe('a paragraph mark of its own beside text', () => {
     expect(size(res.header?.content?.[0])).toBe('36pt');
   });
 
+  // A new line after the field is written in its paragraph's mark, before a save and after.
+  it.each(['DOCX', 'ODT'])('keeps the mark of a paragraph holding only a field or a control through %s', async (format) => {
+    const markRun = [{ type: 'textStyle', attrs: { color: '#C00000' } }, { type: 'italic' }, { type: 'underline' }];
+    const only = (atom: N) => ({ type: 'paragraph', attrs: { markRun }, content: [atom] });
+    const doc = { type: 'doc', content: [only({ type: 'docInfoField', attrs: { kind: 'title', text: 'T' } }), only({ type: 'pageNumber' }),
+      only({ type: 'contentControl', attrs: { kind: 'checkbox', checked: true } }),
+      { type: 'bulletList', content: [{ type: 'listItem', content: [only({ type: 'pageNumber' })] }] }, { type: 'paragraph', content: [{ type: 'pageNumber' }] }] };
+    const hf = { ...EMPTY_HF_SET, header: { type: 'doc', content: [only({ type: 'pageNumber' })] } };
+    const styles = builtinStyleSheet();
+    const res: N = format === 'DOCX' ? importDocx(await save(doc, styles, hf)) : importOdt(await buildOdt(doc as N, MARGINS, 'portrait', hf as N, null, 'A4', styles));
+    const kids = res.content.content, look = (b: N) => [ts(b.attrs?.markRun).color, ...(b.attrs?.markRun ?? []).map((m: N) => m.type)];
+    const want = ['#C00000', 'textStyle', 'italic', 'underline'];
+    for (const b of [...kids.slice(0, 3), kids[3].content[0].content[0], res.hfSections[0].header.content[0]]) expect(look(b)).toEqual(want);
+    expect(kids[4].attrs?.markRun ?? null).toBeNull();
+    const editor = new Editor({ extensions, content: { type: 'doc', content: [kids[0]] } });
+    editor.commands.setTextSelection(2);
+    editor.commands.splitBlock();
+    editor.view.dispatch(editor.state.tr.insertText('new'));
+    expect(editor.state.doc.child(1).firstChild!.marks.map((m) => m.type.name)).toEqual(['textStyle', 'italic', 'underline']);
+    editor.destroy();
+  });
+
   it('keeps the mark through ODT', async () => {
     const res = open(marked('<w:sz w:val="72"/><w:b/>', 20));
     const p = (res.content as N).content[0];
