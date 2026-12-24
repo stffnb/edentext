@@ -143,6 +143,9 @@
   import { appLanguageStored } from './lib/storage/appLanguage';
   import { spellingOn } from './lib/spell/spelling.svelte';
   import { hostTemplateBytes } from './lib/templates/host';
+  import { firstPagePicture, keepAsOwnTemplate } from './lib/templates/own';
+  import { ownTemplateOffer, ownTemplates, ownTemplatesLoaded } from './lib/storage/ownTemplates.svelte';
+  import { extensionOf, readTemplateBytes, type OwnTemplate } from './lib/storage/ownTemplates';
   import { aiConfig, aiAnswering, aiEnabled, AI_COMMENT_EVENT, OPEN_AI_CHAT_EVENT } from './lib/storage/ai.svelte';
   import { navigatorSettings, setNavigator } from './lib/storage/navigator.svelte';
   import { aiErrorText, isAbort } from './lib/ai/client';
@@ -953,7 +956,7 @@
   let islandCommands = $derived(searchableCommands([
     ...RIBBON_COMMANDS,
     ...styleCommands(visibleStyles(styleSheet(), showAllStyles()).map((s) => s.name)),
-  ], islandShown, { ai: aiEnabled(), volatile, embedded, dictation: dictationAvailable(), collab: collabOffered, templates: templateOffer() }).filter((c) => !RIBBON_ONLY.has(c.id)));
+  ], islandShown, { ai: aiEnabled(), volatile, embedded, dictation: dictationAvailable(), collab: collabOffered, templates: { ...templateOffer(), gallery: ownTemplateOffer().gallery }, ownTemplates: ownTemplateOffer().save }).filter((c) => !RIBBON_ONLY.has(c.id)));
 
   // Where the island keeps a command: its own place if it moved one, the ribbon's tab otherwise.
   function islandPlace(c: RibbonCommand): { category: Category | null; via?: string } {
@@ -1449,6 +1452,26 @@
     if (!(await applyImport(bytes, null, entry.fileName, undefined, asked, name))) return;
     if (embedded) notify('template', { template: entry.id, name });
     editor?.commands.focus();
+  }
+
+  // One of the reader's own templates, opened as an installation's is; it may ask for its password.
+  async function ownTemplateBytes(entry: OwnTemplate): Promise<Uint8Array | null> {
+    const bytes = await readTemplateBytes(entry.id).catch((err) => (console.error('[templates] Could not read', err), null));
+    if (!bytes) alert(t().templates.loadFailed);
+    return bytes;
+  }
+  async function applyOwnTemplate(entry: OwnTemplate, asked = false) {
+    if (!editor || (!asked && leaveFirst({ template: entry.id }))) return;
+    const bytes = await ownTemplateBytes(entry);
+    if (bytes && await applyImport(bytes, null, entry.fileName, undefined, asked, entry.name)) editor?.commands.focus();
+  }
+  async function downloadOwnTemplate(entry: OwnTemplate) {
+    const bytes = await ownTemplateBytes(entry);
+    try {
+      if (bytes) await saveDocument(bytes, entry.fileName, extensionOf(entry.fileName) as SaveKind);
+    } catch (err) {
+      if ((err as DOMException)?.name !== 'AbortError') reportLoadFailure(t().dialogs.couldNotSave, err);
+    }
   }
 
   // Replace the document with a parsed .odt; adopt its geometry/header/footer and
@@ -2260,6 +2283,32 @@
     }
   }
 
+  // File ▸ Save as My Template: the bytes a template save writes, in the document's own family,
+  // kept in the browser. The document, its name, file and saved state stay as they are.
+  async function handleSaveMyTemplate() {
+    if (!editor || !ownTemplateOffer().save) return;
+    exportMenuOpen = false;
+    const kind = documentFormat === 'docx' ? (vbaMacros ? 'dotm' : 'dotx') : 'ott';
+    let json = editor.getJSON() as TiptapNode;
+    try {
+      const name = await keepAsOwnTemplate(documentName || stripOdtExtension(suggestedFilename(json)), async () => {
+        if (!(await ensurePassword()) || !editor) return null;
+        json = await picturesHere(editor.getJSON() as TiptapNode);
+        const bytes = await protect(await fileBytes(kind, json), docPassword);
+        // A protected document's first page is not shown to whoever opens the gallery.
+        const preview = docPassword ? null : await withPrintLayout(() => firstPagePicture(editor!, pageBoxes, printMarkup())).catch(() => null);
+        return { ext: kind, bytes, preview };
+      });
+      if (name === null) return;
+      lossNotice = null;
+      noticeLosses(kind, json, await dropsMacros(kind));
+      lossNotice = [t().ownTemplates.saved(name), lossNotice].filter(Boolean).join(' ');
+    } catch (err) {
+      console.error('[templates] Failed to save template:', err);
+      reportLoadFailure(t().dialogs.couldNotSave, err);
+    }
+  }
+
   // Insert ▸ Text from File (utils/insertDocument.ts): another document's body and styles.
   type Inserted = { content: TiptapNode; styles: StyleSheet | null };
   async function documentOfFile(bytes: Uint8Array, name: string): Promise<Inserted | null> {
@@ -2747,7 +2796,10 @@
       const offer = templateOffer();
       const own = offer.items.find((e) => e.id === opening.template);
       const entry = [...TEMPLATES, ...SHELVED].find((e) => e.id === opening.template);
+      await ownTemplatesLoaded();
+      const mine = ownTemplates().find((e) => e.id === opening.template);
       if (own) await applyHostTemplate(own, true);
+      else if (mine) await applyOwnTemplate(mine, true);
       else if (entry && offer.builtIn) applyTemplate(entry, true);
       else startBlank();
     } else {
@@ -3192,6 +3244,7 @@
       onOpen={handleOpen}
       onSave={handleSave}
       onSaveAs={openSaveAs}
+      onSaveMyTemplate={handleSaveMyTemplate}
       onRename={nameCommitted}
       recentFiles={menuRecentFiles}
       onOpenRecent={(id) => { const f = recentFiles.find((r) => r.id === id); if (f) void handleOpenRecent(f); }}
@@ -3274,7 +3327,7 @@
           </svg>
         </button>
         {/if}
-        {#if templateOffer().gallery}
+        {#if ownTemplateOffer().gallery}
         <button class="file-action-btn" data-cmd="newFromTemplate" onclick={() => (templateGalleryOpen = true)} disabled={!editor} title={t().templates.title}>
           <!-- Page with folded corner + text lines: new from template -->
           <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
@@ -3322,6 +3375,11 @@
               <button class="theme-option" data-cmd="saveAs" onclick={openSaveAs} role="menuitem">
                 <span>{t().ribbon.saveAs}</span>
               </button>
+              {#if ownTemplateOffer().save}
+              <button class="theme-option" data-cmd="saveMyTemplate" onclick={handleSaveMyTemplate} disabled={!editor || pdfBusy} role="menuitem">
+                <span>{t().ownTemplates.saveAs}</span>
+              </button>
+              {/if}
               {/if}
               <button class="theme-option" data-cmd="export" onclick={openExport} disabled={!editor || pdfBusy} role="menuitem">
                 <span>{t().app.exportMenu}</span>
@@ -3761,7 +3819,8 @@
   </footer>
 
   <AboutDialog bind:open={aboutOpen} />
-  <TemplateGalleryDialog bind:open={templateGalleryOpen} onPick={applyTemplate} onPickHost={applyHostTemplate} />
+  <TemplateGalleryDialog bind:open={templateGalleryOpen} onPick={applyTemplate} onPickHost={applyHostTemplate}
+    onPickOwn={applyOwnTemplate} onDownloadOwn={downloadOwnTemplate} />
   <AutoCorrectDialog bind:open={autoCorrectOpen} />
   <DictationConsent />
   <AutoTextDialog bind:open={autoTextOpen} editor={activeEditor} bodyEditor={editor} />

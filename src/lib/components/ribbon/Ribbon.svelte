@@ -50,6 +50,7 @@
   import { aiEnabled } from '../../storage/ai.svelte';
   import { dictationAvailable } from '../../dictation/session.svelte';
   import { volatile } from '../../storage/docScope';
+  import { ownTemplateOffer } from '../../storage/ownTemplates.svelte';
   import { embedded } from '../../embed/mode';
   import { templateOffer } from '../../storage/hostConfig.svelte';
 
@@ -100,7 +101,7 @@
     onSelectTheme,
     pdfBusy = false,
     hasPassword = false,
-    onNew, onNewFromTemplate, onOpen, onSave, onSaveAs, onRename, onExport, onPrint, onPrintPreview, onAbout, onSettings, onDocProperties, onCollab, onBrowserDocuments, onVersionHistory, onProtect, onAutoCorrect, onAutoText, onInsertFile, onNewComment, onReviewSettings,
+    onNew, onNewFromTemplate, onOpen, onSave, onSaveAs, onSaveMyTemplate, onRename, onExport, onPrint, onPrintPreview, onAbout, onSettings, onDocProperties, onCollab, onBrowserDocuments, onVersionHistory, onProtect, onAutoCorrect, onAutoText, onInsertFile, onNewComment, onReviewSettings,
     navigatorOpen = false, onToggleNavigator,
     aiOpen = false, onToggleAi,
     recentFiles = [], onOpenRecent, onForgetRecent,
@@ -156,6 +157,7 @@
     onSave?: () => void;
     /** Opens the Save As dialog, which asks for the format (and the name without a save picker). */
     onSaveAs?: () => void;
+    onSaveMyTemplate?: () => void;
     onRename?: () => void;
     recentFiles?: { id: string; name: string }[];
     onOpenRecent?: (id: string) => void;
@@ -248,7 +250,7 @@
   let searchable = $derived(searchableCommands([
     ...RIBBON_COMMANDS,
     ...styleCommands(visibleStyles(styleSheet(), showAllStyles()).map((s) => s.name)),
-  ], shown, { ai: aiEnabled(), volatile, embedded, dictation: dictationAvailable(), collab: !!onCollab, templates: templateOffer() }));
+  ], shown, { ai: aiEnabled(), volatile, embedded, dictation: dictationAvailable(), collab: !!onCollab, templates: { ...templateOffer(), gallery: ownTemplateOffer().gallery }, ownTemplates: ownTemplateOffer().save }));
 
   // A control in a dialog the File menu opened (Export's formats) counts as the ribbon's.
   const act = (id: string) => actOnCommand(document.querySelector(`:is(.ribbon, dialog[open]) [data-cmd="${CSS.escape(id)}"]`));
@@ -322,7 +324,7 @@
           </button>
           {/if}
           <!-- The installation decides which templates there are, and an embedding host whether. -->
-          {#if templateOffer().gallery}
+          {#if ownTemplateOffer().gallery}
           <button data-cmd="newFromTemplate" onclick={() => run(onNewFromTemplate)} disabled={!editor}>
             <Icon name="foldMarks" size={16} />{t().templates.title}
           </button>
@@ -355,6 +357,11 @@
             <Icon name="save" size={16} />{t().ribbon.saveAs}
             <span class="menu-key">{shortcutHint('saveAs')}</span>
           </button>
+          {#if ownTemplateOffer().save}
+          <button data-cmd="saveMyTemplate" onclick={() => run(onSaveMyTemplate)} disabled={!editor || pdfBusy}>
+            <Icon name="foldMarks" size={16} />{t().ownTemplates.saveAs}
+          </button>
+          {/if}
           {/if}
           <hr />
           <button data-cmd="export" onclick={() => run(onExport)} disabled={!editor || pdfBusy}>

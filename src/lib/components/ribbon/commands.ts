@@ -39,6 +39,7 @@ export const RIBBON_COMMANDS: RibbonCommand[] = [
   c(null, 'versionHistory', (m) => m.browserDocs.versionsTitle),
   c(null, 'save', (m) => m.app.save),
   c(null, 'saveAs', (m) => m.ribbon.saveAs),
+  c(null, 'saveMyTemplate', (m) => m.ownTemplates.saveAs),
   c(null, 'export', (m) => m.app.exportMenu),
   // Export's formats: a hit opens the dialog with that format chosen.
   c(null, 'pdfOptions', (m) => m.app.pdfOptions, 'export'),
@@ -378,13 +379,14 @@ const HOST_FILE_COMMANDS = new Set(['newDocument', 'open', 'browserDocuments', '
  *  documents are kept, sessions only with a relay, the template gallery as the
  *  installation offers it (`templateOffer`), no file command the host has taken over and
  *  none of a hidden feature (`features.ts`). */
-export function searchableCommands(cmds: RibbonCommand[], shown: readonly Tab[], opts: { ai: boolean; volatile: boolean; embedded?: boolean; dictation?: boolean; collab?: boolean; templates: { gallery: boolean; save: boolean } }): RibbonCommand[] {
+export function searchableCommands(cmds: RibbonCommand[], shown: readonly Tab[], opts: { ai: boolean; volatile: boolean; embedded?: boolean; dictation?: boolean; collab?: boolean; templates: { gallery: boolean; save: boolean }; ownTemplates?: boolean }): RibbonCommand[] {
   return cmds.filter((c) => tabOf(c, shown) !== undefined
     && (opts.ai || !c.id.startsWith('ai'))
     && (opts.dictation || c.id !== 'dictate')
     && !(opts.volatile && c.id === 'browserDocuments')
     && (opts.collab || c.id !== 'collab')
     && (opts.templates.gallery || c.id !== 'newFromTemplate')
+    && (opts.ownTemplates || c.id !== 'saveMyTemplate')
     && !(opts.embedded && HOST_FILE_COMMANDS.has(c.id))
     && !commandHidden(c.id));
 }
