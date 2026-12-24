@@ -7405,7 +7405,7 @@ function tocXml(toc: TocExport, index: number, bibTypes: string[], sheet: StyleS
     : toc.kind === 'alphabetical'
     ? ' text:combine-entries="true" text:ignore-case="true"'
     : spec.seq
-      ? ` text:use-caption="true" text:caption-sequence-name="${escapeXml(odfSeqName(indexSeqCategory(toc.kind, toc.seqCategory), toc.seqName))}" text:caption-sequence-format="category-and-value"`
+      ? ` text:use-caption="true" text:caption-sequence-name="${escapeXml(odfSeqName(indexSeqCategory(toc.kind, toc.seqCategory), toc.seqName))}" text:caption-sequence-format="text"`
       : ` text:outline-level="${toc.maxLevel}" text:use-index-marks="false" text:use-index-source-styles="${toc.sourceStyles.length ? 'true' : 'false'}"`;
   const templates = toc.kind === 'bibliography'
     ? bibEntryTemplates(tocLevelStyle(toc, 1), bibTypes, toc.citationStyle)
