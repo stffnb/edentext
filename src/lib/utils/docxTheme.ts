@@ -33,9 +33,9 @@ export function themeNoteBeyond(note: string | null | undefined, other: string |
   return entriesOf(note).filter((e) => !same.has(e)).join('+') || undefined;
 }
 /** The links whose path the test accepts, under the path it gives. */
-export function pickThemeNote(note: string | null | undefined, to: (path: string) => string | null): string | undefined {
+export function pickThemeNote(note: string | null | undefined, to: (path: string, entry: string) => string | null): string | undefined {
   return entriesOf(note).flatMap((e) => {
-    const path = to(pathOf(e));
+    const path = to(pathOf(e), e);
     return path ? [path + e.slice(e.indexOf('/'))] : [];
   }).join('+') || undefined;
 }

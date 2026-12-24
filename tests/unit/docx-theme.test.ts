@@ -16,7 +16,7 @@ const theme = (accent: string) => '<a:theme xmlns:a="http://schemas.openxmlforma
 const file = docxOf('<w:p><w:r><w:rPr><w:color w:val="336699" w:themeColor="accent1"/></w:rPr><w:t>linked</w:t></w:r></w:p><w:sectPr/>', { files: { 'word/theme/theme1.xml': theme('336699') } });
 const save = async (r: N) => {
   const f = unzipSync(await (buildDocx as N)(r.content, r.margins ?? undefined, r.orientation, undefined, undefined, r.format ?? undefined,
-    ...Array(16).fill(undefined), r.recordLock, r.justifyShrink, r.justifyBeforeBreak, r.docxCompat ?? [], null, null));
+    r.styles, ...Array(15).fill(undefined), r.recordLock, r.justifyShrink, r.justifyBeforeBreak, r.docxCompat ?? [], null, null));
   return { body: strFromU8(f['word/document.xml']), theme: strFromU8(f['word/theme/theme1.xml']) };
 };
 const styleOf = (r: N) => r.content.content[0].content[0].marks.find((m: N) => m.type === 'textStyle').attrs;
@@ -38,6 +38,16 @@ describe('the theme of an opened DOCX', () => {
     expect((await save(pasted)).body).not.toContain('themeColor');
     pasted.docxCompat = [];
     expect((await save(pasted)).body).not.toContain('themeColor');
+  });
+
+  it('loses the link of an Asian font its style no longer has', async () => {
+    const asian = importDocx(docxOf('<w:p><w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:eastAsiaTheme="minorEastAsia"/></w:rPr><w:t>\u65e5\u672c</w:t></w:r></w:p><w:sectPr/>', {
+      styles: '<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:eastAsiaTheme="minorEastAsia"/></w:rPr></w:rPrDefault></w:docDefaults>',
+      files: { 'word/theme/theme1.xml': theme('336699').replaceAll('<a:ea typeface=""/>', '<a:ea typeface="MS Mincho"/>') },
+    })) as N;
+    expect((await save(asian)).body).toContain('w:eastAsiaTheme="minorEastAsia"');
+    asian.styles.paragraph.Standard.text.fontFamilyAsian = 'SimSun';
+    expect((await save(asian)).body).not.toContain('eastAsiaTheme');
   });
 
   it('keeps the links of the page, list labels and text effects, twice over', async () => {

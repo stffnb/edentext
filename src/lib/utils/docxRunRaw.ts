@@ -78,10 +78,13 @@ export function withThemeFonts(raw: W14El[] | undefined, full: W14El[] | undefin
   return fonts ? withNote(raw ?? [], mergeThemeNotes(noteOf(raw), fonts)) : raw;
 }
 
-/** The elements to write: a pattern only over the highlight the text still has, and a western
- *  tag in the complex-script slot, which such text shows as its language, only beside itself. */
-export function liveRunRaw(raw: unknown, highlight: unknown, lang: unknown): W14El[] {
+/** The elements to write: a pattern only over the highlight the text still has, a western tag in
+ *  the complex-script slot, which such text shows as its language, only beside itself, and the
+ *  link of the Asian font, which a run may leave to its style, only where the text still shows it. */
+export function liveRunRaw(raw: unknown, highlight: unknown, lang: unknown, asian: unknown): W14El[] {
   const shown = /^#(\w{6})$/.exec(normalizeColor(highlight) ?? '')?.[1].toUpperCase() ?? 'auto';
-  return (normalizeRunRaw(raw) ?? []).filter((e) => (e.n === 'shd' ? e.a?.fill === shown
+  const els = normalizeRunRaw(raw) ?? [], fits = `/${encodeURIComponent(typeof asian === 'string' ? asian : '')}/`;
+  const note = pickThemeNote(noteOf(els), (path, entry) => (path !== 'rFonts.eastAsia' || entry.includes('//') || entry.includes(fits) ? path : null));
+  return withNote(els, note).filter((e) => (e.n === 'shd' ? e.a?.fill === shown
     : e.n !== 'lang' || !lang || e.a!.bidi === lang || langSlot(e.a!.bidi) === 'complex'));
 }
