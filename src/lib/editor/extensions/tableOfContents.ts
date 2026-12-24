@@ -839,7 +839,7 @@ class TocView {
     if (this.updating === 'pages' && Array.isArray(cached)) {
       // The saved rows stay as they are; each takes the page of the source it names.
       const fresh = entries;
-      const found = heads!;
+      const found = heads as HeadingRef[];
       const at = matchRows(cached, found);
       entries = cached.map((e, i) => {
         const f = fresh[at[i]];

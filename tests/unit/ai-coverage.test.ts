@@ -268,6 +268,7 @@ const SCHEMA: Record<string, Entry> = {
   }),
   'indexEntry.key2': same('indexEntry.key1'),
   'indexEntry.seeAlso': same('indexEntry.key1'),
+  'indexEntry.switches': IMPORT,
   bibliographyEntry: check(insert('<p>As shown <cite author="Ada" title="Notes" year="1843">Ada1843</cite>.</p>'), attr('bibliographyEntry', 'identifier', 'Ada1843')),
   'bibliographyEntry.identifier': same('bibliographyEntry'),
   'bibliographyEntry.type': same('bibliographyEntry'),
