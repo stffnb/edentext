@@ -8,7 +8,7 @@ import { Editor } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import type { NodeSelection } from '@tiptap/pm/state';
 import { CellSelection, TableMap } from '@tiptap/pm/tables';
-import { extensions } from '../../src/lib/editor/extensions';
+import { extensions, zoneExtensions } from '../../src/lib/editor/extensions';
 import { setRecordChanges } from '../../src/lib/storage/trackChanges.svelte';
 import { revisions, settledDoc } from '../../src/lib/editor/extensions/trackChanges';
 import { setTableLanguage } from '../../src/lib/storage/tableOptions.svelte';
@@ -16,6 +16,7 @@ import { buildDocx } from '../../src/lib/export/docx';
 import { importDocx } from '../../src/lib/import/docx';
 import { buildOdt } from '../../src/lib/export/odt';
 import { importOdt } from '../../src/lib/import/odt';
+import { formatSdt } from '../../src/lib/utils/docxSdt';
 import { DEFAULT_MARGINS } from '../../src/lib/storage/pageMargins';
 
 let editor: Editor;
@@ -330,6 +331,48 @@ describe('sorting paragraphs', () => {
     expect(editor.can().sortParagraphs()).toBe(false);
   });
 
+  it('keeps a content control in one piece', () => {
+    const control = { docxSdt: formatSdt([{ k: '1', pr: '', was: '' }]) };
+    const controlled = (held: string[]) => {
+      open('');
+      editor.commands.setContent({ type: 'doc', content: ['x', 'c', 'b', 'a', 'y'].map((text) => ({ type: 'paragraph', attrs: held.includes(text) ? control : {}, content: [{ type: 'text', text }] })) });
+      selectText('c', 'a');
+      return editor.can().sortParagraphs();
+    };
+    for (const [held, can] of [['b', true], ['cba', true], ['xcbay', true], ['cb', false], ['xc', false], ['ay', false]] as const) expect(controlled([...held]), held).toBe(can);
+  });
+
+  it('sorts the paragraphs of one note, its own number staying in front', async () => {
+    const note = (text: string, label: string | null) => ({ type: 'note', attrs: { id: 'n', kind: 'footnote', label }, content: [{ type: 'text', text }] });
+    open('');
+    editor.commands.setContent({ type: 'doc', content: [
+      { type: 'paragraph', content: [{ type: 'text', text: 'x' }, { type: 'noteRef', attrs: { id: 'n', kind: 'footnote', label: '*' } }] },
+      { type: 'noteSection', content: [note('c', '*'), note('a', null), note('b', null)] },
+    ] });
+    selectText('c', 'b');
+    editor.commands.sortParagraphs();
+    const notes = (section: any) => section.content.map((n: any) => [n.content[0].text, n.attrs.label]);
+    const want = [['a', '*'], ['b', null], ['c', null]];
+    expect(notes(editor.getJSON().content!.at(-1))).toEqual(want);
+    expect(notes((await importDocx(await buildDocx(editor.getJSON(), DEFAULT_MARGINS))).content.content.at(-1))).toEqual(want);
+  });
+
+  it('sorts in a header and in a column section', () => {
+    open('');
+    editor.destroy();
+    editor = new Editor({ element: document.createElement('div'), extensions: zoneExtensions('', true), content: `${paras(['b', 'a'])}<ul><li><p>2</p></li><li><p>1</p></li></ul>` });
+    selectText('b', 'a');
+    editor.commands.sortParagraphs();
+    caretAt('2');
+    editor.commands.sortParagraphs();
+    expect(texts().slice(0, 4)).toEqual(['a', 'b', '1', '2']);
+    open('');
+    editor.commands.setContent({ type: 'doc', content: [{ type: 'columns', attrs: { count: 2 }, content: ['b', 'a'].map((text) => ({ type: 'paragraph', content: [{ type: 'text', text }] })) }] });
+    selectText('b', 'a');
+    editor.commands.sortParagraphs();
+    expect(texts().slice(0, 2)).toEqual(['a', 'b']);
+  });
+
   it('takes a note, a comment and a page break along', () => {
     open(paras(['b', 'a', 'end']));
     caretAt('b');
@@ -387,12 +430,12 @@ describe('sorting paragraphs', () => {
   it.each<[string, (doc: any) => Promise<any>]>([
     ['DOCX', async (doc) => importDocx(await buildDocx(doc, DEFAULT_MARGINS)).content],
     ['ODT', async (doc) => (await importOdt(await buildOdt(doc, DEFAULT_MARGINS))).content],
-  ])('saves a sorted list with its start value: %s', async (_name, trip) => {
-    open('<ol start="5"><li><p>c</p></li><li><p>a</p><ul><li><p>under</p></li></ul></li><li><p>b</p></li></ol><p>end</p>');
-    caretAt('c');
-    editor.commands.sortParagraphs();
+  ])('saves sorted lists with their start value and the numbering that goes on: %s', async (_name, trip) => {
+    open('<ol start="5"><li><p>c</p></li><li><p>a</p><ul><li><p>under</p></li></ul></li><li><p>b</p></li></ol><p>mid</p><ol data-continue-numbering="true"><li><p>z</p></li><li><p>y</p></li></ol><p>end</p>');
+    for (const at of ['c', 'z']) { caretAt(at); editor.commands.sortParagraphs(); }
     open(await trip(editor.getJSON()));
-    expect(items()).toEqual(['a', 'under', 'b', 'c']);
+    expect(items()).toEqual(['a', 'under', 'b', 'c', 'y', 'z']);
     expect(editor.state.doc.firstChild!.attrs.start).toBe(5);
+    expect(editor.state.doc.child(2).attrs.continueNumbering).toBe(true);
   });
 });

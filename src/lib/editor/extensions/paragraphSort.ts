@@ -85,10 +85,23 @@ function blocks(doc: PMNode, start: number, units: PMNode[]): Blocks | null {
     if (read(unit, at)) { const inner = at + 1; unit.descendants((node, pos) => read(node, inner + pos)); }
     at += unit.nodeSize;
   }
-  // A content control around some of the blocks would end up in pieces.
-  if (fixed || [...controls.values()].some((held) => held.size > 1 && held.size < units.length)) return null;
+  // A content control around some of the blocks, or one and a neighbour, would end up in pieces.
+  const cut = new Set([...controls].flatMap(([k, held]) => (held.size === units.length ? [] : [k])));
+  if (fixed || [...cut].some((k) => controls.get(k)!.size > 1) || (cut.size && heldOutside(doc, start, end, cut))) return null;
   const marks = texts.length ? looseMarks(doc, texts) : new Map();
   return marks && { kind: 'blocks', start, units, marks };
+}
+
+function heldOutside(doc: PMNode, start: number, end: number, keys: Set<string>): boolean {
+  let found = false;
+  doc.descendants((node, pos) => {
+    if (found || (pos >= start && pos < end)) return false;
+    // A control around the whole list or cell holds the blocks through their parent.
+    if (pos + node.nodeSize > start && pos < start) return true;
+    found = !!node.attrs.docxSdt && parseSdt(node.attrs.docxSdt).some((e) => keys.has(e.k));
+    return !node.isTextblock;
+  });
+  return found;
 }
 
 // A change on a paragraph mark joins that paragraph with the one after it when it is settled.
