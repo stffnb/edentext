@@ -43,7 +43,7 @@ import { chainFormatFrom, chainLevels, chainOf, chainOfFormat, chainTopAttrs, ow
 import { bulletCharAttr, bulletCharFromOdf } from '../utils/bulletListTypes';
 import { pictureBulletAttr, type PictureBullet } from '../utils/pictureBullet';
 import { docxPicture, matchFormat, toDateValue, type Token } from '../utils/dateTime';
-import {
+import { holdsNoText,
   shapeFromOdfType, drawnAsKind, dashFromName, foldAngle, type FillGradient, type ShapeShadow, type StrokeDash, lineKindFor, pathHeadsFor, parseSvgPath, parseOdfPoints, fitPath, isOpenOutline, type ShapeKind,
 } from '../utils/shapes';
 import { resolveGeometry, type ResolvedGeometry } from '../utils/enhancedGeometry';
@@ -88,7 +88,7 @@ import type { LineGrid } from '../storage/lineGrid';
 import type { EmbeddedFont } from '../fonts/embeddedFonts';
 import { cellPaddingAttr, DEFAULT_CELL_PADDING, parseCellPadding, type CellPadding } from '../editor/extensions/tableCellPadding';
 import { DEFAULT_BORDER_WIDTH_PT, borderLineOf, borderValue, parseBorderAttr } from '../editor/extensions/tableCellBorders';
-import { drawingOfContour, keyDrawings } from '../utils/docxDrawing';
+import { drawingOfContour, keyDrawings, withGrowingBody } from '../utils/docxDrawing';
 import { fromWriterFormula } from '../utils/tableFormula';
 import { cellFormatFromSpec, type CellFormat, type FormatKind } from '../utils/cellFormat';
 import { TEXTBOX_PADDING_CM, bandStrokeCm, boxTextWidthCm } from '../editor/extensions/textBox';
@@ -1279,6 +1279,9 @@ function convertShape(el: Element, ctx: Ctx): Node | null {
     if (warp) attrs.textWarp = warp;
     if (hCm != null) attrs.fixedHeight = true;
     fontworkRuns(content, gp);
+  }
+  if (gp['draw:auto-grow-height'] === 'true' && !attrs.fixedHeight && !holdsNoText(content)) {
+    attrs.docxDrawing = withGrowingBody(attrs.docxDrawing);
   }
   return { type: 'textBox', attrs, content };
 }

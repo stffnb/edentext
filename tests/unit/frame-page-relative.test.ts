@@ -9,6 +9,7 @@ import { importOdt } from '../../src/lib/import/odt';
 import { buildDocx } from '../../src/lib/export/docx';
 import { importDocx } from '../../src/lib/import/docx';
 import { keyDrawings } from '../../src/lib/utils/docxDrawing';
+import { docxOf } from '../docxFixture';
 import { hasXmllint, validateOdt } from '../schemaValidate';
 import { EMPTY_HF_SET } from '../../src/lib/storage/headerFooter';
 import { zipSync, unzipSync, strToU8, strFromU8 } from 'fflate';
@@ -145,6 +146,18 @@ it('saves a turned, vertical or shaped box that grows with its text as one', asy
   const first = find(read.content[0], 'textBox');
   first.attrs = { ...first.attrs, height: 300 };
   expect((await fits(read))![0]).toBe('noAutofit');
+  // Grown in the editor past the least height; a vertical one would grow in width.
+  const made = (more: N) => ({ type: 'doc', content: looks.slice(0, 3).map((a) => ({ type: 'paragraph', content: [box({ ...a, ...more })] })) });
+  expect(await fits(made({ shownHeight: 150 }))).toEqual(['spAutoFit', 'noAutofit', 'spAutoFit']);
+  expect(await fits(made({ shownHeight: 0 }))).toEqual(looks.slice(0, 3).map(() => 'noAutofit'));
+  // As LibreOffice writes a growing shape (a vertical box is a frame), and as VML does.
+  const odt = unzipSync(await buildOdt(made({})));
+  odt['content.xml'] = strToU8(strFromU8(odt['content.xml']).replaceAll('draw:auto-grow-height="false"', 'draw:auto-grow-height="true"'));
+  expect(await fits(importOdt(zipSync(odt)).content)).toEqual(['spAutoFit', 'noAutofit', 'spAutoFit']);
+  const vml = (fit: string) => docxOf(['v:rect style="width:150pt;height:60pt;rotation:30"', 'v:oval style="width:150pt;height:60pt"'].map((v) => `<w:p><w:r><w:pict><${v} xmlns:v="urn:schemas-microsoft-com:vml">`
+    + `<v:textbox${fit}><w:txbxContent><w:p><w:r><w:t>Text</w:t></w:r></w:p></w:txbxContent></v:textbox></${v.split(' ')[0]}></w:pict></w:r></w:p>`).join(''));
+  expect(await fits(importDocx(vml(' style="mso-fit-shape-to-text:t"')).content)).toEqual(['spAutoFit', 'spAutoFit']);
+  expect(await fits(importDocx(vml('')).content)).toEqual(['noAutofit', 'noAutofit']);
 });
 
 // LibreOffice lays a floating frame that only states fo:min-width at the width its anchor

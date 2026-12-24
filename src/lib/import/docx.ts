@@ -81,7 +81,7 @@ import { deobfuscateOdttf, type EmbeddedFont } from '../fonts/embeddedFonts';
 import { cellPaddingAttr, DEFAULT_CELL_PADDING, type CellPadding } from '../editor/extensions/tableCellPadding';
 import { fromWriterFormula } from '../utils/tableFormula';
 import { dropHeight, keepAlign, keepPageX, type AlignWord } from '../utils/frameAlign';
-import { ANCHOR_FLAGS, DrawingCollector, keyDrawings, type DrawingPart } from '../utils/docxDrawing';
+import { ANCHOR_FLAGS, DrawingCollector, keyDrawings, withGrowingBody, type DrawingPart } from '../utils/docxDrawing';
 import { cellRawKeys, keyTableRaw, movedFrameRaw, readTableRaw, rowRawKeys, tableRawKeys, type TableRawEl } from '../utils/docxTableRaw';
 import { cellFormatFromCode, type CellFormat } from '../utils/cellFormat';
 import { foldSeqChapters, seqCategoryFromName, seqOwnName } from '../editor/extensions/caption';
@@ -5686,6 +5686,7 @@ function convertPict(pict: Element, ctx: Ctx): Node | Node[] | null {
 
   const blocks = txbxContent ? boxBlocks(txbxContent, ctx, attrs) : [];
   dropFittedHeight(attrs, blocks);
+  if (h && attrs.height && !attrs.fixedHeight && !holdsNoText(blocks)) attrs.docxDrawing = withGrowingBody(attrs.docxDrawing);
   return { type: 'textBox', attrs, content: blocks.length ? blocks : [{ type: 'paragraph' }] };
 }
 

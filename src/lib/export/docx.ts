@@ -1970,8 +1970,10 @@ function textBoxDocxDescriptor(node: TiptapNode): TextBoxDocx {
   const widthPx = typeof a.width === 'number' && a.width > 0 ? a.width : 280;
   const own = typeof a.height === 'number' && a.height > 0 ? a.height : null;
   const plain = (a.shapeKind ?? 'textbox') === 'textbox';
-  const grows = plain && a.fixedHeight !== true && !a.shapePath && !a.textVertical && !a.rotation && !a.textWarp && !holdsNoText(node.content);
-  const shown = typeof a.shownHeight === 'number' ? a.shownHeight : grows ? growingBoxHeightPx(node, widthPx) : 0;
+  // A vertical box would grow in width, WordArt fits its shape. A turned or shaped box grows
+  // from the height it is shown at only; the estimate is a plain one's.
+  const grows = !line && a.fixedHeight !== true && !a.textVertical && !a.textWarp && !holdsNoText(node.content);
+  const shown = typeof a.shownHeight === 'number' ? a.shownHeight : grows && plain && !a.shapePath && !a.rotation ? growingBoxHeightPx(node, widthPx) : 0;
   return {
     widthPx,
     heightPx: shown > (own ?? 0) ? shown : own ?? (line ? 0 : plain && node.content?.length ? growingBoxHeightPx(node, widthPx) : 96),

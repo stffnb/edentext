@@ -324,6 +324,12 @@ export function keyDrawings(value: unknown): void {
   for (const [k, v] of Object.entries(value)) if (k !== 'attrs' && k !== 'marks') keyDrawings(v);
 }
 
+/** The slots with a:spAutoFit: a box that keeps its height as the least one still grows with its text. */
+export function withGrowingBody(v: unknown): DocxDrawing | null {
+  const raw = asDocxDrawing(v);
+  return asDocxDrawing({ ...raw, s: { ...raw?.s, bodyFit: { x: [{ n: 'a:spAutoFit' }] } } });
+}
+
 // ---- ODF contour -----------------------------------------------------------
 
 type Point = [number, number];
