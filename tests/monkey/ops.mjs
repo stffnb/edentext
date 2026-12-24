@@ -112,8 +112,9 @@ export const OPS_TABLE = [
     { cmd: 'setHiddenParagraph', args: [pick(r, ['n > 2', 'rest > 2', null])] }, { fn: 'variables', args: [int(r, 0, 5)] },
     { fn: 'mergePreview', args: [int(r, -1, 2)] }, { fn: 'cover', args: [pick(r, ['classic', 'sidebar', 'minimal', null])] },
   ])],
-  // Sorting: blocks from a random one on, or what the caret stands in (a list, a table's rows).
-  [4, (r) => ({ fn: 'sort', args: [r(), r() < 0.3 ? null : int(r, 1, 8), { descending: r() < 0.5, type: pick(r, ['auto', 'text', 'number']), header: r() < 0.2 }] })],
+  // Sorting blocks, a list or a table's rows: mostly somewhere it changes the order, else
+  // from any text block on, whatever stands there.
+  [4, (r) => ({ fn: 'sort', args: [r(), r(), r() < 0.3 ? null : int(r, 1, 8), { descending: r() < 0.5, type: pick(r, ['auto', 'text', 'number']), header: r() < 0.2 }, r() < 0.25] })],
   // The reader's own stores: a selection kept as AutoText and put in elsewhere, copies pasted
   // from the clipboard's history, one or all of them.
   [4, (r) => (r() < 0.4 ? { fn: 'autoTextSave', args: [r(), r()] } : { fn: 'autoTextInsert', args: [r(), r()] })],
@@ -218,16 +219,21 @@ export function monkeyOn(page) {
         return c.removeComments(ids.slice(0, 2)).run();
       },
       // Each of these answers whether it did something: a changed document, a stored item.
-      sort: async (ed, at, count, options) => {
-        const { sortScope } = await import('/src/lib/editor/extensions/paragraphSort.ts');
-        const blocks = textBlocks(ed), first = Math.floor(at * blocks.length);
-        for (let n = 0; n < blocks.length; n++) {
-          const i = (first + n) % blocks.length, from = blocks[i], to = blocks[Math.min(blocks.length - 1, i + (count ?? 0))];
-          ed.commands.setTextSelection(count ? { from: from.start, to: to.end } : from.start);
-          if (!sortScope(ed.state)) continue;
-          return changes(ed, () => ed.chain().focus().sortParagraphs(options).run());
+      sort: async (ed, kind, at, count, options, blind) => {
+        const sort = (opts) => changes(ed, () => ed.chain().focus().sortParagraphs(opts).run());
+        if (!blind) {
+          // Where nothing changes under the options drawn (no numbers, all in order), by others.
+          for (const opts of [options, { descending: options.descending }, { descending: !options.descending }]) {
+            const place = sortPlace(ed, kind, at, count, opts);
+            if (!place) continue;
+            ed.commands.setTextSelection(place);
+            return sort(opts);
+          }
+          return false;
         }
-        return false;
+        const blocks = textBlocks(ed), i = Math.floor(at * blocks.length), to = blocks[Math.min(blocks.length - 1, i + (count ?? 0))];
+        ed.commands.setTextSelection(count ? { from: blocks[i].start, to: to.end } : blocks[i].start);
+        return sort(options);
       },
       autoTextSave: async (ed, a, b) => {
         const { autoTextFromSelection } = await import('/src/lib/editor/autoTextContent.ts');
@@ -256,6 +262,40 @@ export function monkeyOn(page) {
       },
       clipPaste: (ed, i, at) => pasteFrom(ed, at, (items) => [items[Math.floor(i * items.length)]]),
       clipPasteAll: (ed, at) => pasteFrom(ed, at, (items) => [...items].reverse()),
+    };
+    // A selection whose sort changes the document: the caret in a list, nested ones too, or in a
+    // table's cell, or neighbours selected under one parent. Tried on a state beside the editor's.
+    const sortPlace = (ed, kind, at, count, options) => {
+      const { doc } = ed.state, kinds = { list: [], table: [], blocks: [] };
+      doc.descendants((n, pos) => {
+        if (n.isTextblock) return false;
+        if (/List$/.test(n.type.name)) kinds.list.push([n, pos]);
+        if (n.type.spec.tableRole === 'table') kinds.table.push([n, pos]);
+        else if (!n.type.spec.tableRole || /cell/.test(n.type.spec.tableRole)) kinds.blocks.push([n, pos]);
+        return true;
+      });
+      kinds.blocks.push([doc, -1]);
+      const textsIn = (from, to) => textBlocks(ed).filter((b) => b.start > from && b.end < to);
+      const Text = ed.state.selection.constructor.near(doc.resolve(textBlocks(ed)[0].start)).constructor;
+      const sorts = (from, to) => {
+        const state = ed.state.constructor.create({ doc, selection: Text.create(doc, from, to) }), { tr } = state;
+        ed.extensionManager.commands.sortParagraphs(options)(new ed.commandManager.constructor({ editor: ed, state }).buildProps(tr, true));
+        return !tr.doc.eq(doc) && { from, to };
+      };
+      const names = Object.keys(kinds), turn = (list, x) => { const i = Math.floor(x * list.length); return [...list.slice(i), ...list.slice(0, i)]; };
+      for (const name of turn(names, kind)) for (const [n, pos] of turn(kinds[name], at)) {
+        const texts = textsIn(pos, pos + n.nodeSize);
+        if (n.childCount < 2 || !texts.length) continue;
+        if (name !== 'blocks') { const caret = turn(texts, (at * 97) % 1)[0].start, hit = sorts(caret, caret); if (hit) return hit; continue; }
+        const starts = [];
+        n.forEach((child, offset) => starts.push([pos + 1 + offset, pos + 1 + offset + child.nodeSize]));
+        for (const first of turn(starts.slice(0, -1).map((_s, i) => i), (at * 97) % 1).slice(0, 30)) {
+          const last = Math.min(starts.length - 1, first + (count ?? 4)), held = textsIn(starts[first][0] - 1, starts[last][1] + 1);
+          const hit = held.length > 1 && sorts(held[0].start, held[held.length - 1].end);
+          if (hit) return hit;
+        }
+      }
+      return null;
     };
     const textBlocks = (ed) => {
       const out = [];
