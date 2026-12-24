@@ -49,7 +49,7 @@ the box prints as a block between whole paragraphs, which is how it printed as o
 writes each box as an inline `<span data-tbx>` carrying its blocks as JSON, and the `span[data-tbx]`
 parse rule's `getContent` reads them back — so a paste into another window keeps the box where it
 stood in the line, while a program that cannot read the attribute still gets the span's plain text.
-An **AutoText** entry stores the slice's nodes for the same reason (`storage/autoText.ts`). Pasted
+An **AutoText** entry stores the slice's nodes for the same reason (`editor/autoTextContent.ts`). Pasted
 foreign HTML goes the other way round: ProseMirror fits pasted blocks into the caret's line by
 wrapping each one that doesn't fit in the only inline node that holds blocks — a box — so
 `unwrapPastedBoxes` (`editor/paste.ts`, called from `transformPasted`, whose direct prop wins over
