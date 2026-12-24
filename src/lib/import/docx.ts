@@ -38,7 +38,7 @@ import { cropOf, fitInlineImage, framePx, stackRank, wrapGap, wrapGapAttr, type 
 import { TEXTBOX_PADDING_CM, boxTextWidthCm } from '../editor/extensions/textBox';
 import { letters, normalizeDropCap, type DropCap } from '../editor/extensions/dropCap';
 import { FRAME_PR_KEYS, normalizeFramePr } from '../editor/extensions/paragraphFrame';
-import { mergeParaRaw, paraRawBeyond, paraRawPayload, readParaRaw, withoutParaRaw, withoutUsualParaRaw } from '../editor/extensions/docxParaRaw';
+import { hiddenRule, mergeParaRaw, paraRawBeyond, paraRawPayload, readParaRaw, withoutParaRaw, withoutUsualParaRaw } from '../editor/extensions/docxParaRaw';
 import { formatTabStops } from '../editor/extensions/tabStops';
 import { firstLineCm, leftCm, rightCm } from '../editor/extensions/indent';
 import { noteIndentPair, noteMarkHangs, noteParaAttrs, ownNoteIndent } from '../utils/noteParagraph';
@@ -102,7 +102,7 @@ import { clampColumnGap, MAX_COLUMN_COUNT } from '../editor/extensions/columns';
 import { cmToTwips, firstGapCm, storeColumnWidths } from '../utils/columnWidths';
 import { astToLatex } from '../math/latex';
 import { parseOmml, OMML_NS, type LimDefaults } from '../math/omml';
-import { borderValue, packPads, type BorderLine, type RuleSide } from '../editor/extensions/tableCellBorders';
+import { borderPads, borderValue, packPads, parseBorderAttr, RULE_SIDES, type BorderLine, type RuleSide } from '../editor/extensions/tableCellBorders';
 import { atLeastValue } from '../utils/lineSpacing';
 import { firstBlockJson } from '../utils/sectionOpener';
 
@@ -2495,7 +2495,7 @@ function convertParagraph(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault:
     const frame = ctx.styles.paragraphFramePr(styleId);
     if (frame) attrs.framePr = frame;
   }
-  const raw = paragraphRawOf(ppr, ctx, kind, styled ? styleId : null, styleId, attrs);
+  const raw = mergeParaRaw(paragraphRawOf(ppr, ctx, kind, styled ? styleId : null, styleId, attrs), kind === 'cell' ? hideSideRules(el, ppr, ctx, styleId, rtl, attrs) : null);
   if (raw) attrs.docxParaRaw = raw;
   if (sdtRef(el)) attrs.docxSdt = sdtRef(el);
   const baseRun = ctx.styles.paragraphRun(styleId);
@@ -2623,6 +2623,32 @@ function alignmentTabsOf(el: Element, ppr: Element | null, ctx: Ctx, styleId: st
   const side = (a: string, b: string, style: number | null | undefined) => twipToCm((ind ? intAttr(ind, W, a) ?? intAttr(ind, W, b) : null) ?? style ?? 0);
   return alignmentTabs(tabs, attrs.tabStops, ctx.cellWidthCm ?? (ctx.zone ? ctx.contentWidthCm : columnWidthCm(ctx)),
     side('left', 'start', ctx.styles.styleIndentTwip(styleId)), side('right', 'end', ctx.styles.styleRightTwip(styleId)));
+}
+
+// Word draws a paragraph's side rule in a table cell only where the indent is wider than the
+// rule's gap: at the cell's own text edge it would stand in the cell margin. Takes such rules
+// off the block and returns them to keep.
+function hideSideRules(p: Element, ppr: Element | null, ctx: Ctx, styleId: string | null, rtl: boolean, attrs: Record<string, unknown>): string | null {
+  let host = p.parentElement;
+  while (host && !['tc', 'txbxContent', 'body'].includes(host.localName)) host = host.parentElement;
+  if (host?.localName !== 'tc') return null;
+  const ind = fc(ppr, 'ind'), pads = borderPads(attrs.borderPadding);
+  const start = twipToPt((ind ? intAttr(ind, W, 'left') ?? intAttr(ind, W, 'start') : null) ?? ctx.styles.styleIndentTwip(styleId) ?? 0);
+  const end = twipToPt((ind ? intAttr(ind, W, 'right') ?? intAttr(ind, W, 'end') : null) ?? ctx.styles.styleRightTwip(styleId) ?? 0);
+  let kept: string | null = null;
+  for (const [side, attr, inset] of [['left', 'borderLeft', rtl ? end : start], ['right', 'borderRight', rtl ? start : end]] as const) {
+    const gap = pads[RULE_SIDES.indexOf(attr)];
+    if (!parseBorderAttr(attrs[attr] as string) || attrs[attr] === 'none' || attrs[side === 'left' !== rtl ? 'indentChars' : 'indentRightChars'] != null || inset > gap) continue;
+    const el = [fc(ppr, 'pBdr'), ...ctx.styles.paragraphBorders(styleId)].map((b) => fc(b, side)).find(Boolean), rule = el && hiddenRule(el);
+    if (!rule) continue;
+    kept = mergeParaRaw(kept, rule);
+    delete attrs[attr];
+  }
+  if (kept) {
+    const left = packPads(Object.fromEntries(RULE_SIDES.filter((s) => attrs[s] && attrs[s] !== 'none').map((s) => [s, pads[RULE_SIDES.indexOf(s)]])));
+    if (left) attrs.borderPadding = left; else delete attrs.borderPadding;
+  }
+  return kept;
 }
 
 // The properties nobody draws (docxParaRaw.ts) a block carries: its own, over its style's where

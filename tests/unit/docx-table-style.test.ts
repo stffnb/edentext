@@ -188,6 +188,23 @@ describe('the table style of an opened DOCX table', () => {
     expect((await read(file('<w:trPr><w:cantSplit/><w:tblHeader/></w:trPr>'))).says).toEqual(['<w:cantSplit/>', '<w:tblHeader/>']);
   });
 
+  it('hides a paragraph\'s side rule at the edge of a cell, keeps it in the file, and shows an indented one', async () => {
+    const rules = (space: number) => `<w:pBdr>${sides('top left bottom right', `w:val="single" w:sz="12" w:space="${space}" w:color="C00000"`)}</w:pBdr>`;
+    const par = (space: number, ind = '') => `<w:p><w:pPr>${rules(space)}${ind}</w:pPr><w:r><w:t>x</w:t></w:r></w:p>`;
+    const indent = '<w:ind w:left="200" w:right="60"/>';
+    const file = docxOf(`<w:tbl><w:tblPr><w:tblW w:w="4000" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w="4000" w:type="dxa"/></w:tcPr>${par(4)}${par(4, indent)}${par(12, indent)}</w:tc></w:tr></w:tbl>${par(4)}<w:sectPr/>`, { styles: STYLES });
+    const drawn = (e: Editor) => { const out: string[] = []; e.state.doc.descendants((n) => { if (n.textContent === 'x' && n.isTextblock) out.push(['borderLeft', 'borderRight', 'borderTop'].map((k) => (n.attrs[k] ? 1 : 0)).join('')); }); return out; };
+    let shows: string[] = [];
+    const saved = await openAndSave(file, 'docx', (e) => { shows = drawn(e); });
+    expect(shows).toEqual(['001', '101', '001', '111']);
+    const boxes = (b: string) => b.match(/<w:pBdr>.*?<\/w:pBdr>/g)!.map((x) => [...x.matchAll(/<w:(\w+) [^>]*w:space="(\d+)"/g)].map((m) => m[1] + m[2]).join(' '));
+    expect(boxes(part(saved.files))).toEqual([4, 4, 12, 4].map((n) => ['top', 'left', 'bottom', 'right'].map((x) => x + n).join(' ')));
+    if (hasXmllint) expect(validateDocx(saved.files).join('\n')).toBe('');
+    const moved = await openAndSave(saved.bytes, 'docx', (e) => { shows = drawn(e); caret(e, 0, 0); e.commands.updateAttributes('paragraph', { indent: 1 }); });
+    expect(shows).toEqual(['001', '101', '001', '111']);
+    expect(boxes(part(moved.files))[0]).toBe('top4 bottom4 right4');
+  });
+
   it('lays an area over the one of the style it is based on, and gives rows their first column\'s margins', async () => {
     const mar = (side: string, w: number) => `<w:tcMar><w:${side} w:w="${w}" w:type="dxa"/></w:tcMar>`;
     const styles = STYLES.replace('</w:tblPr></w:style><w:style w:type="table" w:customStyle="1"', (m) => m.replace('</w:tblPr>', `</w:tblPr>${area('firstRow', '<w:i/><w:color w:val="00FF00"/>', mar('left', 600))}${area('firstCol', '', mar('left', 300))}${area('band1Horz', '<w:u w:val="single"/>', '')}`));

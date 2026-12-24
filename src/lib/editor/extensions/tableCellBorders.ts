@@ -120,7 +120,7 @@ export function cssBorder(value: string): string | null {
 }
 
 export type RuleSide = 'borderTop' | 'borderRight' | 'borderBottom' | 'borderLeft';
-const RULE_SIDES: readonly RuleSide[] = ['borderTop', 'borderRight', 'borderBottom', 'borderLeft'];
+export const RULE_SIDES: readonly RuleSide[] = ['borderTop', 'borderRight', 'borderBottom', 'borderLeft'];
 
 /** A block's gaps to its rules in pt, top, right, bottom, left: one figure for all, or the
  *  four as text (`'1 4 1 4'`) where they differ. */

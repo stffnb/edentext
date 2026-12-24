@@ -26,7 +26,9 @@ export const SHD_ATTRS = { val: /^(solid|(horz|vert|reverseDiag|diag|thinHorz|th
 // order. `fill` and the twips of `ind` are the editor's own: kept to tell an edited value.
 const SPEC: Record<string, { attrs: Record<string, RegExp>; usual?: string }> = {
   suppressLineNumbers: { attrs: ON_OFF, usual: '0' },
+  'pBdr/left': { attrs: LINE },
   'pBdr/between': { attrs: LINE },
+  'pBdr/right': { attrs: LINE },
   'pBdr/bar': { attrs: LINE },
   shd: { attrs: SHD_ATTRS },
   suppressAutoHyphens: { attrs: ON_OFF, usual: '0' },
@@ -49,6 +51,8 @@ const SPEC: Record<string, { attrs: Record<string, RegExp>; usual?: string }> = 
   // Which colours of the block's lines and shading come from the theme (docxTheme.ts).
   [THEME_NOTE]: { attrs: { val: THEME_NOTE_VALUE } },
 };
+// A side rule is a block's own attribute; only one Word hides in a cell is kept here (hiddenRule).
+const HIDDEN_RULES = ['pBdr/left', 'pBdr/right'];
 type Props = Record<string, Record<string, string>>;
 
 function parse(v: unknown): Props {
@@ -96,6 +100,7 @@ export function withoutUsualParaRaw(raw: string | null, above: string | null): s
 export function readParaRaw(ppr: Element | null | undefined): string | null {
   const out: Props = {};
   for (const [name, { attrs }] of Object.entries(SPEC)) {
+    if (HIDDEN_RULES.includes(name)) continue;
     const el = name.split('/').reduce<Element | null>((at, n) => (at && Array.from(at.children).find((c) => c.localName === n && c.namespaceURI === W_NS)) ?? null, ppr ?? null);
     if (!el) continue;
     const said: Record<string, string> = {};
@@ -110,6 +115,10 @@ export function readParaRaw(ppr: Element | null | undefined): string | null {
   return normalizeParaRaw(format(out));
 }
 
+/** A w:left or w:right rule that is not drawn, as a kept property; null for one it cannot keep. */
+export const hiddenRule = (el: Element): string | null => normalizeParaRaw(`pBdr/${el.localName === 'start' ? 'left' : el.localName === 'end' ? 'right' : el.localName}:${
+  Object.keys(LINE).map((k) => [k, el.getAttributeNS(W_NS, k)]).filter(([, v]) => v).map(([k, v]) => `${k}=${v}`).join(',')}`);
+
 type Block = Record<string, unknown>;
 const cm = (v: unknown) => (typeof v === 'number' ? (v / 2.54) * 1440 : 0);
 /** The properties as elements to write: without those whose own value the user changed since
@@ -121,6 +130,8 @@ function live(raw: unknown, own: Block, shown: Block): Props {
     const color = (o: Block) => /^#(\w{6})$/.exec(normalizeColor(o.backgroundColor) ?? '')?.[1] ?? 'auto';
     if (p.shd.fill === 'auto' || !p.shd.fill ? color(own) !== 'auto' : color(shown) !== p.shd.fill) delete p.shd;
   }
+  // Moved in from the cell's edge, a hidden rule would come out.
+  for (const [name, attr] of [['pBdr/left', 'indent'], ['pBdr/right', 'indentRight']]) if (p[name] && cm(shown[attr]) > 20 * Number(p[name].space ?? 0)) delete p[name];
   if (p.ind) {
     const { left, right, hanging, firstLine, ...chars } = p.ind;
     if (!stated(left, 'indent')) delete chars.leftChars;
