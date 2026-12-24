@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
 import './decorationLookup';
-import type { CommandProps } from '@tiptap/core';
+import type { CommandProps, Editor } from '@tiptap/core';
 import Document from '@tiptap/extension-document';
 import Paragraph from '@tiptap/extension-paragraph';
 import Text from '@tiptap/extension-text';
@@ -33,7 +33,6 @@ import { ListMarker } from './extensions/listMarker';
 import { ListStyle, sinkListItemWithin, splitListAt } from './extensions/listStyle';
 import { Table, TableHeader, TableCell, createTable } from '@tiptap/extension-table';
 import { tableRepair } from './extensions/tableRepair';
-import { onTableParts } from './extensions/tableParts';
 import { addColumnAfter, addColumnBefore, addRowAfter, addRowBefore } from '@tiptap/pm/tables';
 import { isInTable, KeepCellSelection, onCellsAll, selectedRect } from './extensions/tableSelection';
 import { ResizableTableRow } from './extensions/tableRow';
@@ -78,7 +77,7 @@ import { SearchReplace } from './extensions/searchReplace';
 import { TableView, selectionTableRtl, tableArrow } from './extensions/tableView';
 import { tableMovePlugin } from './extensions/tableMove';
 import { tableScalePlugin } from './extensions/tableScale';
-import { tableClipboardPlugin, cutPart } from './extensions/tableClipboard';
+import { tableClipboardPlugin, cutPart, inCutTable } from './extensions/tableClipboard';
 import { tableSelectZonePlugin } from './extensions/tableSelectZone';
 import { TableColumnResize } from './extensions/tableColumnResize';
 import { TableRowResize } from './extensions/tableRowResize';
@@ -427,12 +426,17 @@ export const extensions = [
       // Delete keeps emptying them (and takes the table when every cell is selected).
       const lines = () => {
         const part = cutPart(this.editor.state);
-        return part === 'row' ? this.editor.commands.deleteRow() : part === 'column' ? this.editor.commands.deleteColumn() : false;
+        return part === 'row' ? this.editor.commands.deleteRow() : part === 'column' ? this.editor.commands.deleteColumn() : part === 'table' && inCutTable(this.editor.state) && this.editor.commands.deleteTable();
       };
+      // All the cells of one part of a cut table are no whole table: Delete empties them.
+      const remove = (key: 'Delete' | 'Mod-Delete') => (props: { editor: Editor }) => (inCutTable(this.editor.state)
+        ? cutPart(this.editor.state) === 'table' && this.editor.commands.deleteTable() : !!parent[key]?.(props));
       return {
         ...parent,
         Backspace: (props) => lines() || !!parent.Backspace?.(props),
         'Mod-Backspace': (props) => lines() || !!parent['Mod-Backspace']?.(props),
+        Delete: remove('Delete'),
+        'Mod-Delete': remove('Mod-Delete'),
         'Mod-a': () => selectAllStep(this.editor),
         ArrowLeft: ({ editor }) => tableArrow(editor.view, 'left', false),
         ArrowRight: ({ editor }) => tableArrow(editor.view, 'right', false),
@@ -464,11 +468,11 @@ export const extensions = [
         ...onCellsAll({
           ...parent,
           mergeCells: merging('mergeCells'), splitCell: rebuilding('splitCell'), mergeOrSplit: merging('mergeOrSplit'),
-          deleteRow: orTable('deleteRow'), deleteColumn: () => onTableParts(orTable('deleteColumn')(), 'columns'),
+          deleteRow: orTable('deleteRow'), deleteColumn: orTable('deleteColumn'),
           addRowBefore: () => insertLines(addRowBefore, 'row', 'before'),
           addRowAfter: () => insertLines(addRowAfter, 'row', 'after'),
-          addColumnBefore: () => onTableParts(insertLines(addColumnBefore, 'column', 'before'), 'before'),
-          addColumnAfter: () => onTableParts(insertLines(addColumnAfter, 'column', 'after'), 'after'),
+          addColumnBefore: () => insertLines(addColumnBefore, 'column', 'before'),
+          addColumnAfter: () => insertLines(addColumnAfter, 'column', 'after'),
           // A side the reader sees: a right-to-left table's columns run mirrored.
           addColumnLeft: () => ({ state, view, commands }) => (selectionTableRtl(view, state.selection.from) ? commands.addColumnAfter() : commands.addColumnBefore()),
           addColumnRight: () => ({ state, view, commands }) => (selectionTableRtl(view, state.selection.from) ? commands.addColumnBefore() : commands.addColumnAfter()),

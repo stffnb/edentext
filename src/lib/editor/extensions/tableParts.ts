@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
-import type { CommandProps } from '@tiptap/core';
-import type { Node as PMNode } from '@tiptap/pm/model';
-import { TextSelection, type EditorState, type Transaction } from '@tiptap/pm/state';
+import { CommandManager, type CommandProps } from '@tiptap/core';
+import { Fragment, type Node as PMNode } from '@tiptap/pm/model';
+import { EditorState, NodeSelection, type Selection, type Transaction } from '@tiptap/pm/state';
 import { CellSelection, TableMap, tableNodeTypes } from '@tiptap/pm/tables';
-import { isInTable, selectedRect } from './tableSelection';
-import { sameColumnsAttrs } from './columns';
+import { AttrStep, ReplaceAroundStep, StepMap, Transform, type Step } from '@tiptap/pm/transform';
+import type { EditorView } from '@tiptap/pm/view';
+import { sameColumns } from '../../utils/columnWidths';
 
 // A table columnsFlow cut at a page is several tables, each in its own columns section and
-// all but the first marked joinPrev. One table to the reader: its columns change in all.
+// all but the first marked joinPrev. One table to the reader, and to every table command.
 
 export type TablePart = { pos: number; node: PMNode };
 
@@ -19,7 +20,7 @@ export function cutTables(doc: PMNode): TablePart[][] {
   doc.forEach((node, offset) => {
     if (node.type.name !== 'columns') { section = null; return; }
     const first = node.firstChild, last = section?.lastChild;
-    if (first?.type.name === 'table' && first.attrs.joinPrev && last?.type === first.type && sameColumnsAttrs(section!, node)) {
+    if (first?.type.name === 'table' && first.attrs.joinPrev && last?.type === first.type && sameColumns(section!.attrs, node.attrs)) {
       const open = out[out.length - 1];
       const before = offset - 1 - last.nodeSize;
       if (open?.[open.length - 1].pos === before) open.push({ pos: offset + 1, node: first });
@@ -32,55 +33,113 @@ export function cutTables(doc: PMNode): TablePart[][] {
 
 const width = (table: PMNode) => TableMap.get(table).width;
 
-type Axis = 'before' | 'after' | 'columns';
+/** The parts of the cut table that has one at `pos`; undefined for a table in one piece. */
+export const partsAt = (doc: PMNode, pos: number) => cutTables(doc).find((t) => t.some((p) => p.pos === pos));
 
-// The cells of `map` to stand on for a command at columns `left` to `right`: in a row where
-// none reaches over the edges the command acts on, or null.
-function cellsAt(map: TableMap, left: number, right: number, axis: Axis): [number, number] | null {
-  for (let r = 0; r < map.height; r++) {
-    const from = map.map[r * map.width + left], to = map.map[r * map.width + right - 1];
-    if ((axis === 'after' || map.findCell(from).left === left) && (axis === 'before' || map.findCell(to).right === right)) {
-      return [axis === 'after' ? to : from, axis === 'before' ? from : to];
-    }
-  }
-  return null;
+/** The cut table as the one table it is to the reader. */
+export function wholeTable(parts: TablePart[]): PMNode {
+  return parts[0].node.copy(parts.reduce((rows, p) => rows.append(p.node.content), Fragment.empty));
 }
+
+// What lies between two parts: </table></columns><columns><table>.
+const SEAM = 4;
+const seamMap = (seams: number[]) => new StepMap(seams.flatMap((at) => [at, 0, SEAM]));
+
+// A new markup of the table node itself, which each part takes on its own.
+const marksTable = (step: Step, pos: number) => (step instanceof AttrStep ? step.pos === pos
+  : step instanceof ReplaceAroundStep && step.from === pos && step.gapFrom === pos + 1 && step.slice.size === 2);
+
+export type JoinedTable = {
+  /** A transaction on the document with the parts as one table. */
+  tr: Transaction;
+  state: EditorState;
+  /** The position of that table. */
+  pos: number;
+  /** The view for a measurement: positions of the joined document give the parts' elements. */
+  on: (view: EditorView) => EditorView;
+};
+
+/** Runs `edit` on the table at `pos` as one table, however many parts it is in, and takes
+ *  its steps over into `tr`; the parts stay cut where they are. */
+export function onWholeTable<T>(tr: Transaction, pos: number, edit: (table: JoinedTable) => T, apply = true): T {
+  const parts = partsAt(tr.doc, pos);
+  if (!parts) return edit({ tr, state: EditorState.create({ doc: tr.doc, selection: tr.selection }), pos, on: (view) => view });
+  const at = parts[0].pos;
+  const join = EditorState.create({ doc: tr.doc, selection: tr.selection }).tr;
+  for (const p of parts.slice(1).reverse()) join.join(p.pos - 1, 2);
+  let seams = parts.slice(1).map((p, i) => p.pos - 3 - i * SEAM);
+  const node = tr.selection instanceof NodeSelection && parts.some((p) => p.pos === tr.selection.from) ? tr.selection.from : null;
+  const state = EditorState.create({ doc: join.doc, selection: node == null ? join.selection : NodeSelection.create(join.doc, at) });
+  const joined = state.tr;
+  for (const [key, value] of metas(tr)) joined.setMeta(key, value);
+  const real = seamMap(seams);
+  const result = edit({ tr: joined, state, pos: at, on: (view) => Object.create(view, {
+    state: { value: state },
+    nodeDOM: { value: (p: number) => view.nodeDOM(real.map(p)) },
+    domAtPos: { value: (p: number, side?: number) => view.domAtPos(real.map(p), side) },
+  }) as EditorView });
+  if (!apply || result === false) return result;
+
+  const first = tr.mapping.maps.length;
+  const moved = new Transform(tr.doc);
+  const fits = joined.steps.every((step) => {
+    if (marksTable(step, at)) return true;
+    const own = step.map(seamMap(seams));
+    try { if (!own || moved.maybeStep(own).failed) return false; } catch { return false; }
+    seams = seams.map((s) => step.getMap().mapResult(s, -1)).filter((s) => !s.deletedAcross).map((s) => s.pos);
+    return true;
+  });
+  if (fits) {
+    for (const step of moved.steps) tr.step(step);
+    const now = joined.doc.nodeAt(at), was = parts[0].node;
+    const changed = now?.type === was.type ? Object.entries(now.attrs).filter(([key, value]) => was.attrs[key] !== value) : [];
+    if (changed.length) for (const p of [at, ...seams.map((s, i) => s + i * SEAM + 3)]) {
+      const part = tr.doc.nodeAt(p)!;
+      const own = changed.filter(([key]) => p === at || !FIRST_PART_ONLY.has(key));
+      tr.setNodeMarkup(p, undefined, { ...part.attrs, ...Object.fromEntries(own) });
+    }
+  } else {
+    // An edit that leaves a part without a row makes one table of them; the flow cuts it again.
+    for (const step of [...join.steps, ...joined.steps]) tr.step(step);
+    seams = [];
+  }
+  for (const [key, value] of metas(joined)) tr.setMeta(key, value);
+  if (joined.scrolledIntoView) tr.scrollIntoView();
+  if (joined.storedMarksSet) tr.setStoredMarks(joined.storedMarks);
+  const { selection } = joined;
+  if (selection instanceof NodeSelection && selection.from === at && node != null) {
+    const kept = fits ? tr.mapping.slice(first).map(node, -1) : at;
+    tr.setSelection(NodeSelection.create(tr.doc, tr.doc.nodeAt(kept)?.type.name === 'table' ? kept : at));
+  } else if (joined.selectionSet || !fits) tr.setSelection(selection.map(tr.doc, seamMap(seams)));
+  return result;
+}
+
+const FIRST_PART_ONLY = new Set(['joinPrev', 'sectionBreak', 'breakBefore']);
+const metas = (tr: Transaction) => Object.entries((tr as unknown as { meta: Record<string, unknown> }).meta);
 
 type Run = (props: CommandProps) => boolean;
 
-const partsAt = (doc: PMNode, table: number) => cutTables(doc).find((t) => t.some((p) => p.pos === table));
-
-/** A column command run on every part of the table the selection is in. */
-export const onTableParts = (run: Run, axis: Axis): Run => (props) => {
-  const { state, tr, dispatch } = props;
-  if (!dispatch || !isInTable(state)) return run(props);
-  const { tableStart, left, right, map } = selectedRect(state);
-  const own = tableStart - 1;
-  const parts = partsAt(tr.doc, own);
-  if (!parts) return run(props);
-  const from = tr.mapping.maps.length;
-  const tableAt = (pos: number) => {
-    const at = tr.mapping.slice(from).map(pos), node = tr.doc.nodeAt(at);
-    return node?.type.name === 'table' ? { start: at + 1, map: TableMap.get(node) } : null;
-  };
-  if (!run(props)) return false;
-  const kept = tr.selection, keptFrom = tr.mapping.maps.length;
-  const inserts = axis === 'before' || axis === 'after';
-  const times = inserts ? (tableAt(own)?.map.width ?? 0) - map.width : 1;
-  for (const { pos } of parts.filter((p) => p.pos !== own)) {
-    for (let i = 0; i < times; i++) {
-      const part = tableAt(pos);
-      const cells = part && cellsAt(part.map, left, right, axis);
-      if (!cells) break;
-      const [a, b] = cells.map((c) => part.start + c);
-      tr.setSelection(inserts ? TextSelection.near(tr.doc.resolve(a + 1)) : CellSelection.create(tr.doc, a, b));
-      void state.tr; // a chained state reads its selection and document afresh here
-      if (!run(props)) break;
-    }
-  }
-  tr.setSelection(kept.map(tr.doc, tr.mapping.slice(keptFrom)));
-  return true;
+/** A table command run on the whole table the selection is in, not on one part of it. */
+export const onTableParts = (run: Run): Run => (props) => {
+  const { tr, editor, dispatch } = props;
+  const pos = tablePosOf(tr.selection);
+  if (pos == null || !partsAt(tr.doc, pos)) return run(props);
+  const done = onWholeTable(tr, pos, ({ tr: joined, state, on }) => {
+    const own = new CommandManager({ editor, state }).buildProps(joined, !!dispatch);
+    own.view = on(props.view);
+    return run(own);
+  }, !!dispatch);
+  void props.state.tr; // a chained state reads its selection and document afresh here
+  return done;
 };
+
+// The innermost table around the selection, or the one it holds as a node.
+function tablePosOf(sel: Selection): number | null {
+  if (sel instanceof NodeSelection && sel.node.type.name === 'table') return sel.from;
+  const $pos = sel instanceof CellSelection ? sel.$anchorCell : sel.$head;
+  for (let d = $pos.depth; d > 0; d--) if ($pos.node(d).type.name === 'table') return $pos.before(d);
+  return null;
+}
 
 /** Pasted cells widen one part: the rows of the others get as many empty ones at their end. */
 export function levelTableParts(state: EditorState): Transaction | null {

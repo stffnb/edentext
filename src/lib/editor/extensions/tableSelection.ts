@@ -4,6 +4,7 @@ import { NodeSelection, TextSelection, type EditorState, type Selection } from '
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { CellSelection, TableMap, isInTable as cellsInTable, selectedRect as cellsRect } from '@tiptap/pm/tables';
 import { Extension, commands as core, type CommandProps } from '@tiptap/core';
+import { onTableParts } from './tableParts';
 
 // A table selected whole (the move handle's node selection) is, for every table command and
 // toolbar state, all of its cells selected: prosemirror-tables reads a cell around the
@@ -35,9 +36,10 @@ type Command = (props: CommandProps) => boolean;
 /** Transaction meta set while `onCells` runs a command over a table selected whole. */
 export const WHOLE_TABLE = 'tableSelectedWhole';
 
-/** Runs a command over all cells of a table selected whole, then selects the table again. */
+/** Runs a command over all cells of a table selected whole, then selects the table again;
+ *  a table cut in parts is one table to it. */
 export function onCells(command: Command): Command {
-  return (props) => {
+  return onTableParts((props) => {
     const { tr } = props;
     const pos = selectedTableNode(tr.selection);
     if (pos == null) return command(props);
@@ -54,7 +56,7 @@ export function onCells(command: Command): Command {
     const same = !done || (sel instanceof CellSelection && sel.$anchorCell.before(sel.$anchorCell.depth - 1) === at);
     if (same && tr.doc.nodeAt(at)?.type.spec.tableRole === 'table') tr.setSelection(NodeSelection.create(tr.doc, at));
     return done;
-  };
+  });
 }
 
 /** `onCells` over every command of an extension's `addCommands` record. */

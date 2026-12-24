@@ -2,6 +2,7 @@
 
 import { NodeSelection, Plugin, PluginKey, Selection, type PluginView } from '@tiptap/pm/state';
 import { selectedTableNode } from './tableSelection';
+import { onWholeTable, partsAt } from './tableParts';
 import type { EditorView } from '@tiptap/pm/view';
 import { focusInPlace, placeOver } from './overlay';
 import { listCut, splitListAt } from './listStyle';
@@ -131,12 +132,13 @@ export function tableMovePlugin(): Plugin {
         const at = view.posAtCoords({ left: event.clientX, top: event.clientY });
         if (!at) return false;
         // A table put down inside itself stays where it is.
-        if (moved && node instanceof NodeSelection && node.node.type.name === 'table' && at.pos > node.from && at.pos < node.to) return true;
+        if (moved && node instanceof NodeSelection && node.node.type.name === 'table' && (partsAt(view.state.doc, node.from) ?? [{ pos: node.from, node: node.node }]).some((p) => at.pos > p.pos && at.pos < p.pos + p.node.nodeSize)) return true;
         // One put into a list cuts the list behind the item's text, as Insert Table does.
         const table = slice.openStart === 0 && slice.content.childCount === 1 ? slice.content.firstChild : null;
         if (table?.type.name !== 'table') return false;
         const tr = view.state.tr;
-        if (moved) node instanceof NodeSelection ? node.replace(tr) : tr.deleteSelection();
+        if (moved && node instanceof NodeSelection && partsAt(tr.doc, node.from)) onWholeTable(tr, node.from, ({ tr: whole, pos }) => { whole.delete(pos, pos + whole.doc.nodeAt(pos)!.nodeSize); });
+        else if (moved) node instanceof NodeSelection ? node.replace(tr) : tr.deleteSelection();
         const over = outOfListGap(view, at.pos);
         const beside = besideParagraph(view, over, event.clientY);
         const $at = tr.doc.resolve(tr.mapping.map(beside ?? over));

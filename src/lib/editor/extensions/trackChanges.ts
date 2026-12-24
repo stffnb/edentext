@@ -1273,11 +1273,12 @@ function ownOnly(tr: Transaction, author: string): boolean {
 
 // Each character, object and cell in a document. Blocks are no part of it: accepting a
 // mark follows the file's rule, which merges them differently from a plain edit. Nor is a
-// note: its body follows the anchor, through the notes' own repair.
+// note: its body follows the anchor, through the notes' own repair. Nor a section left empty.
 function tally(doc: PMNode): Map<string, number> {
   const out = new Map<string, number>(), add = (key: string) => out.set(key, (out.get(key) ?? 0) + 1);
   doc.descendants((node) => {
     if (node.type.name === 'noteSection' || node.type.name === 'note') return;
+    if (node.type.name === 'columns' && node.childCount === 1 && node.firstChild!.isTextblock && !node.firstChild!.content.size) return;
     if (node.isText) for (const char of node.text!) add(char);
     else if (/cell/.test(node.type.spec.tableRole ?? '')) add(`<cell ${node.attrs.colspan}x${node.attrs.rowspan}>`);
     else if (!node.isTextblock && !LIST_NODES.has(node.type.name) && node.type.spec.tableRole !== 'row') add(`<${node.type.name}>`);
@@ -1351,7 +1352,7 @@ function replayTracked(tr: Transaction, state: EditorState, author: string): Tra
       if (blank && step.slice.size) end = back.pos;
     }
     const start = end;
-    if (step.slice.size && !reopensOnly(step.slice)) end = insertTracked(marked, start, step.to > step.from && !ui ? typedOnly(step.slice, marked.doc.resolve(start)) : step.slice, fresh());
+    if (step.slice.size && !reopensOnly(step.slice) && !leavesEmpty(step, docs[i])) end = insertTracked(marked, start, step.to > step.from && !ui ? typedOnly(step.slice, marked.doc.resolve(start)) : step.slice, fresh());
     const steady = marked.steps.length, { from, to } = step, size = step.slice.size;
     at = (p, a) => {
       // The end of what lies before a struck range stays before it: a column left of a column.
@@ -1584,14 +1585,22 @@ function adjacentDeletion(doc: PMNode, from: number, to: number, author: string)
   return null;
 }
 
+// A delete of all a section or cell held, with the empty paragraph it cannot do without.
+function leavesEmpty(step: Step, doc: PMNode): boolean {
+  if (!(step instanceof ReplaceStep) || step.slice.size !== 2 || step.slice.openStart || !step.slice.content.firstChild?.isTextblock) return false;
+  const $from = doc.resolve(step.from), $to = doc.resolve(step.to);
+  return step.to > step.from && $from.depth > 0 && !$from.parent.inlineContent && $from.parentOffset === 0
+    && $to.depth === $from.depth && $to.parentOffset === $to.parent.content.size;
+}
+
 // A transaction that only removes content (backspace, delete, cut) — a replacement
 // inserts as well, and its insertion half must still run.
 function isPureDelete(tr: Transaction, state: EditorState): boolean {
   if (!tr.steps.length) return false;
   return tr.doc.content.size < state.doc.content.size
-    && tr.steps.every((step) => {
+    && tr.steps.every((step, i) => {
       // A merged cell a deleted column runs through only gets narrower.
-      if (retagged(step)) return true;
+      if (retagged(step) || leavesEmpty(step, tr.docs[i])) return true;
       let inserted = 0;
       step.getMap().forEach((_os, _oe, ns, ne) => { inserted += ne - ns; });
       return inserted === 0;

@@ -307,6 +307,59 @@ describe('a table in parts, one per columns section', () => {
     expect(parts()).toEqual([]);
   });
 
+  // Alone in its section, a table leaves the empty paragraph the section needs.
+  const alone = (cutUp: boolean) => {
+    if (cutUp) return cut();
+    open('<p>x</p>');
+    editor.chain().setMeta('addToHistory', false).setContent(`<p>x</p><div data-columns="2">${T(['a', 'b'], ['g', 'h'])}</div><p>y</p>`).run();
+    expect(editor.state.doc.child(1).childCount).toBe(1);
+  };
+
+  it.each([
+    ['the table', true, 'deleteTable'], ['all its columns', true, 'deleteColumn'],
+    ['an uncut one', false, 'deleteTable'], ['all columns of an uncut one', false, 'deleteColumn'],
+  ] as const)('deletes %s whole, in one undo step, and a recorded deletion can be rejected or accepted', async (_name, cutUp, command) => {
+    alone(cutUp);
+    const before = editor.state.doc.toJSON();
+    const run = () => {
+      if (command === 'deleteColumn') {
+        const cell = (t: string) => { caretAt(t); return editor.state.selection.$from.before(-1); };
+        const [from, to] = [cell('g'), cell(cutUp ? 'i' : 'h')];
+        editor.view.dispatch(editor.state.tr.setSelection(CellSelection.create(editor.state.doc, from, to)));
+      } else caretAt('h');
+      expect(editor.commands[command]()).toBe(true);
+    };
+    run();
+    expect(parts()).toEqual([]);
+    expect(editor.state.doc.childCount).toBe(cutUp ? 2 : 3);
+    editor.commands.undo();
+    expect(editor.state.doc.toJSON()).toEqual(before);
+    for (const answer of ['rejectRevisions', 'acceptRevisions'] as const) {
+      setRecordChanges(true);
+      run();
+      await Promise.resolve();
+      setRecordChanges(false);
+      expect(new Set(revisions(editor.state.doc).map((r) => r.kind))).toEqual(new Set(['deletion']));
+      editor.commands[answer](true);
+      if (answer === 'rejectRevisions') expect(editor.state.doc.toJSON()).toEqual(before);
+      else expect(parts()).toEqual([]);
+    }
+  });
+
+  it('goes whole by a key when selected as a node, and keeps its rows when one part\'s cells are', () => {
+    cut();
+    caretAt('h');
+    editor.commands.selectTable();
+    key('Delete');
+    expect(parts()).toEqual([]);
+    cut();
+    const cell = (t: string) => { caretAt(t); return editor.state.selection.$from.before(-1); };
+    const [from, to] = [cell('g'), cell('i')];
+    editor.view.dispatch(editor.state.tr.setSelection(CellSelection.create(editor.state.doc, from, to)));
+    key('Delete');
+    expect(parts()).toEqual(['abc/def', '___', 'jkl']);
+  });
+
   it('is as wide everywhere once pasted cells widened one part', () => {
     cut();
     caretAt('i');

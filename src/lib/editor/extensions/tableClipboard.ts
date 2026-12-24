@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
 import type { Editor } from '@tiptap/core';
-import { Fragment, type Slice } from '@tiptap/pm/model';
+import { Fragment, Slice } from '@tiptap/pm/model';
 import { NodeSelection, Plugin, PluginKey, type EditorState } from '@tiptap/pm/state';
 import type { EditorView } from '@tiptap/pm/view';
 import { CellSelection, TableMap, cellAround } from '@tiptap/pm/tables';
-import { selectedRect } from './tableSelection';
+import { selectedRect, selectedTableNode } from './tableSelection';
+import { partsAt, wholeTable } from './tableParts';
 import { crossed } from './tableReorder';
 
 // Whole rows and columns on the clipboard, as both word processors treat them: Cut takes
@@ -16,13 +17,22 @@ export const tableClipboardKey = new PluginKey('tableClipboard');
 
 type CutPart = 'row' | 'column' | 'table';
 
+/** Whether cells of a table cut in parts are selected, or a part of one as a node. */
+export function inCutTable(state: EditorState): boolean {
+  const { selection: sel } = state;
+  const pos = selectedTableNode(sel) ?? (sel instanceof CellSelection ? sel.$anchorCell.before(-1) : null);
+  return pos != null && !!partsAt(state.doc, pos);
+}
+
 /** What a Cut takes out whole: the selected rows, columns or table; null where only the
  *  cells empty (a cell range, or a merged cell crossing the selection's edge). */
 export function cutPart(state: EditorState): CutPart | null {
   const sel = state.selection;
+  if (selectedTableNode(sel) != null && inCutTable(state)) return 'table';
   if (!(sel instanceof CellSelection)) return null;
   const rows = sel.isRowSelection(), cols = sel.isColSelection();
-  if (rows && cols) return 'table';
+  // All the cells of one part of a cut table are only some of its rows.
+  if (rows && cols) return inCutTable(state) ? 'row' : 'table';
   if (!rows && !cols) return null;
   const rect = selectedRect(state);
   const axis = rows ? 'row' : 'column';
@@ -81,6 +91,11 @@ export function tableClipboardPlugin(editor: Editor): Plugin {
     key: tableClipboardKey,
     props: {
       handlePaste: (view, _event, slice) => paste(view, slice),
+      transformCopied: (slice, view) => {
+        const node = selectedTableNode(view.state.selection);
+        const parts = node == null ? undefined : partsAt(view.state.doc, node);
+        return parts ? new Slice(Fragment.from(wholeTable(parts)), 0, 0) : slice;
+      },
       handleDOMEvents: { cut: (view, event) => cut(editor, view, event) },
     },
   });

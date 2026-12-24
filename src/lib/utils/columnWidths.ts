@@ -69,3 +69,8 @@ export function columnWidthsFor(value: unknown, count: number, gapCm: number, te
   const widths = own.widths.map((w) => Math.round(w * scale));
   return Number.isFinite(scale) && widths.every((w) => w > 0) ? { widths, gaps } : null;
 }
+
+/** Whether two fragments' attributes make one section, for the editor and every export. */
+export function sameColumns(a: Record<string, unknown>, b: Record<string, unknown>): boolean {
+  return a.count === b.count && a.gapCm === b.gapCm && !!a.separator === !!b.separator && (a.widths ?? null) === (b.widths ?? null);
+}

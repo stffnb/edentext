@@ -9,7 +9,7 @@ import { emphasisReach } from './emphasisMarks';
 import { carryPos } from '../shownChange';
 import { drawnZoom } from '../../utils/zoom';
 import { sectionOpenerEl } from '../../utils/sectionOpener';
-import { columnWidthsAttr } from '../../utils/columnWidths';
+import { columnWidthsAttr, sameColumns } from '../../utils/columnWidths';
 
 // A multi-column (newspaper) section: content flows through balanced CSS columns.
 // The doc may hold it as adjacent equal-attr fragments (a "chain") so columnsFlow.ts
@@ -147,10 +147,7 @@ export function clampColumnGap(g: number): number {
   return Math.min(MAX_COLUMN_GAP_CM, Math.max(0, g));
 }
 
-/** Whether two fragments' attributes make one section, for the editor and every export. */
-export function sameColumns(a: Record<string, unknown>, b: Record<string, unknown>): boolean {
-  return a.count === b.count && a.gapCm === b.gapCm && !!a.separator === !!b.separator && (a.widths ?? null) === (b.widths ?? null);
-}
+export { sameColumns };
 
 export function sameColumnsAttrs(a: PMNode, b: PMNode): boolean {
   return sameColumns(a.attrs, b.attrs);
