@@ -388,11 +388,13 @@ function labelGap(node: PmNode, pos: number, el: HTMLElement, origin: Origin, sc
   const stops = [...own.filter((s) => s.align === 'left').map((s) => s.pos), ...label.level].sort((a, b) => a - b);
   // Where the text stands without a gap: at the indent, or at a heading level's own stop.
   const plain = label.heading && label.level.length ? label.level[0] : text;
-  if (plain > start + 0.01 && (right || width <= (plain - start) * PX_PER_CM + SAME_WIDTH_PX)
+  // The indent is a stop of its own, but in an ODF document the level's stop takes its place.
+  const indentStop = fromMargin || label.heading || !label.level.length;
+  if ((indentStop || label.level[0] < text) && plain > start + 0.01 && (right || width <= (plain - start) * PX_PER_CM + SAME_WIDTH_PX)
     && !stops.some((s) => s > start + 0.01 && s < plain - 0.01)) return null;
   const interval = (parseFloat(cs.tabSize) || PX_PER_CM * 1.25) / PX_PER_CM;
   const grid = fromMargin ? 0 : text;
-  const next = nextStopCm(end - grid, [...stops, text].sort((a, b) => a - b).map((s) => s - grid), interval) + grid;
+  const next = nextStopCm(end - grid, [...stops, ...(indentStop ? [text] : [])].sort((a, b) => a - b).map((s) => s - grid), interval) + grid;
   if (next > cmFrom(origin, origin.rtl ? rect.left : rect.right, scale)) return null;
   const inLine = right || next < text - 0.01;
   const float = !inLine && (floated || el.dataset.labelGap === 'in-line');

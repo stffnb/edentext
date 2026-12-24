@@ -202,6 +202,8 @@ type BlockKind = 'body' | 'list' | 'cell' | 'zone';
 // imageCache dedupes repeated hrefs into one data-URI.
 type Ctx = {
   resolver: StyleResolver;
+  // The list level a paragraph of it is read in: its style and where its text stands.
+  listText?: { style: string | null; cm: number | null };
   // A line holding only the paragraph mark takes its marker style (odfMarkerStyles).
   markerStyles?: boolean;
   // A cell in the header-row shade, which renders its text bold though the file's runs
@@ -1601,6 +1603,7 @@ export function importOdt(bytes: Uint8Array, convertedImages: ConvertedImages = 
   const stylesDoc = files['styles.xml'] ? parseXml(strFromU8(files['styles.xml'])) : null;
   const resolver = new StyleResolver(contentDoc, stylesDoc);
   resolver.gutterAtTop = /GutterAtTop"[^>]*>true</.test(files['settings.xml'] ? strFromU8(files['settings.xml']) : '');
+  resolver.tabsFromIndent = odfTabsFromIndent(files);
   const warnings = new Set<string>();
 
   const body = contentDoc.getElementsByTagNameNS(NS.office, 'text')[0];
@@ -2078,12 +2081,23 @@ function odfDocProperties(files: Record<string, Uint8Array>): DocProperties {
   };
 }
 
+function odfGenerator(files: Record<string, Uint8Array>): string {
+  if (!files['meta.xml']) return '';
+  try { return parseXml(strFromU8(files['meta.xml'])).getElementsByTagNameNS(NS.meta, 'generator')[0]?.textContent?.trim() ?? ''; } catch { return ''; }
+}
+
+// Whether tab stops count from the paragraph's indent: LibreOffice's default, also where the
+// setting is absent. This editor counts from the text margin and left the setting out of
+// files whose generator is its own.
+function odfTabsFromIndent(files: Record<string, Uint8Array>): boolean {
+  const set = /TabsRelativeToIndent"[^>]*>\s*(true|false)\s*</.exec(files['settings.xml'] ? strFromU8(files['settings.xml']) : '');
+  return set ? set[1] === 'true' : ![GENERATOR, 'odf-kit'].includes(odfGenerator(files));
+}
+
 // LibreOffice before 26.2 and OpenOffice have no logical alignment and write the physical
 // left and right as start and end; so did this editor, which now writes neither.
 function odfPhysicalEdges(files: Record<string, Uint8Array>): boolean {
-  if (!files['meta.xml']) return false;
-  let gen: string;
-  try { gen = parseXml(strFromU8(files['meta.xml'])).getElementsByTagNameNS(NS.meta, 'generator')[0]?.textContent?.trim() ?? ''; } catch { return false; }
+  const gen = odfGenerator(files);
   if (gen === GENERATOR || /^OpenOffice/.test(gen)) return true;
   const lo = /^LibreOffice(?:Dev)?\/(\d+)\.(\d+)/.exec(gen);
   return !!lo && (Number(lo[1]) < 26 || (Number(lo[1]) === 26 && Number(lo[2]) < 2));
@@ -3279,7 +3293,8 @@ function convertParaLike(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault =
   // Tab stops live in a child element of the paragraph properties, so they come from
   // the resolver's own walk rather than the flattened paraProps. A body block's named
   // style lends its own (paragraphStyle.ts): the block carries a set only where it differs.
-  const stops = formatTabStops(resolver.tabStops(styleName));
+  const stops = formatTabStops(resolver.tabStops(styleName, kind === 'list' && ctx.listText
+    ? lengthToCm(resolver.itemIndents(styleName, ctx.listText.style).left) ?? ctx.listText.cm : null));
   const namedStops = kind === 'body' && named ? formatTabStops(resolver.tabStops(named)) : null;
   if (stops && stops !== namedStops) attrs.tabStops = stops;
   else if (!stops && namedStops) attrs.tabStops = 'none';
@@ -4981,6 +4996,7 @@ function convertList(el: Element, ctx: Ctx, inheritedStyleName: string | null, d
     const place = itemPlace(item, levelDef, styleName, ctx) ?? places[places.length - 1] ?? { left: null, hang: null };
     for (const child of Array.from(item.children)) {
       if (child.namespaceURI === NS.text && (child.localName === 'p' || child.localName === 'h')) {
+        ctx.listText = { style: styleName, cm: listLevelMarginLeftCm(levelDef) };
         const parts = blocksOf(convertParaLike(child, ctx, 'list', false, keepHeadings || blocks.length > 0));
         for (const [i, part] of parts.entries()) {
           // LibreOffice wraps a mark between list items in text:list, each in its item.

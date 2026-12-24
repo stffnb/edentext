@@ -5393,6 +5393,8 @@ function linkHrefOf(marks: TiptapNode['marks'] = []): string | undefined {
 // without threading it through every cell/list helper (mirrors docLangTag in docx.ts).
 let exportSheet: StyleSheet = builtinStyleSheet();
 let exportSpacingModel: SpacingModel = 'add';
+// Whether the file says its tab stops count from the text margin, as the editor's do.
+let exportTabsFromMargin = false;
 // The page's direction, which the paragraph default-style carries with its edge.
 let exportPageRtl = false;
 // The document language as a tag, for the shape text that inherits none (replaceTextBoxes).
@@ -7188,8 +7190,8 @@ function indexTabStyles(tocs: TocExport[], tabPosCm: number, sheet: StyleSheet):
   return tocs.flatMap((toc, i) => (toc.levelStyles ?? []).map((own, l) => {
     const leader = leaderOfLevel(toc.leader, toc.levelLeaders, l + 1);
     if (!own) return '';
-    // Tab positions count from the paragraph's indent (LibreOffice's TabsRelativeToIndent).
-    const pos = Math.max(0.5, Math.round(((toc.tabPosCm ?? tabPosCm) - (resolveStyle(sheet, own).para.indent ?? 0)) * 1000) / 1000);
+    const indent = exportTabsFromMargin ? 0 : resolveStyle(sheet, own).para.indent ?? 0;
+    const pos = Math.max(0.5, Math.round(((toc.tabPosCm ?? tabPosCm) - indent) * 1000) / 1000);
     return `<style:style style:name="${indexTabStyleName(i, l + 1)}" style:family="paragraph" style:parent-style-name="${odfStyleName(own)}">`
       + `<style:paragraph-properties><style:tab-stops><style:tab-stop style:position="${pos}cm" style:type="right"`
       + `${leader && ODF_LEADER_STYLE[leader] ? ` style:leader-style="${ODF_LEADER_STYLE[leader]}" style:leader-text="${escapeXml(leader)}"` : ''}/>`
@@ -7618,6 +7620,7 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
   exportPageRtl = rtl;
   exportLefts = leftMargins(margins, hf?.sections);
   exportSpacingModel = spacingModel;
+  exportTabsFromMargin = spacingModel === 'max' || stopsInIndent([docJson, hf], styles);
   const usedLists = namedListsIn([docJson, hf]);
   const docLook: Look = { border: decor.border, marks: documentMarks(decor), lineNumbering, rtl };
   const looks = [docLook];
@@ -8057,6 +8060,22 @@ function restrictionItems(r: EditRestriction | null): string {
     + (r.word ? item('EdentextEditRestrictionWord', 'string', escapeXml(r.word)) : '');
 }
 
+// Whether an indented paragraph or a list item, wherever it stands, has tab stops. Without
+// one the setting only moves the default grid, which the page counts from the indent too,
+// so the file does not state it; a Word document's grid counts from the margin.
+function stopsInIndent(value: unknown, sheet: StyleSheet, inList = false): boolean {
+  if (Array.isArray(value)) return value.some((v) => stopsInIndent(v, sheet, inList));
+  if (!value || typeof value !== 'object') return false;
+  const node = value as TiptapNode;
+  if (node.type === 'paragraph' || node.type === 'heading') {
+    const attrs = node.attrs ?? {};
+    const style = resolveStyle(sheet, String(attrs.styleName ?? (node.type === 'heading' ? `Heading ${attrs.level ?? 1}` : DEFAULT_STYLE))).para;
+    if (parseTabStops(attrs.tabStops || style.tabStops).length
+      && (inList || Number(attrs.indent ?? style.indent) || Number(attrs.indentChars))) return true;
+  }
+  return Object.values(value).some((v) => typeof v === 'object' && stopsInIndent(v, sheet, inList || node.type === 'listItem'));
+}
+
 function applySpacingModel(odtBytes: Uint8Array, model: SpacingModel, atPageStart: SpacingAtPageStart = true, balanceSpaces = false, lock: RecordLock | null = null, rowHeights = false, justifyShrink = false, justifyBeforeBreak = true, restriction: EditRestriction | null = null, gutterAtTop = false, chapters = false): Uint8Array {
   const files = unzipSync(odtBytes);
   // LibreOffice's own form of it, which also reaches tabs: only where a page break asks for it.
@@ -8064,7 +8083,8 @@ function applySpacingModel(odtBytes: Uint8Array, model: SpacingModel, atPageStar
   const item =
     '<config:config-item-set config:name="ooo:configuration-settings">' +
     '<config:config-item config:name="AddExternalLeading" config:type="boolean">true</config:config-item>' +
-    (model === 'max' ? '<config:config-item config:name="AddParaTableSpacing" config:type="boolean">false</config:config-item>' : '') +
+    (model === 'max' ? '<config:config-item config:name="AddParaTableSpacing" config:type="boolean">false</config:config-item><config:config-item config:name="TabAtLeftIndentForParagraphsInList" config:type="boolean">true</config:config-item>' : '') +
+    (exportTabsFromMargin ? '<config:config-item config:name="TabsRelativeToIndent" config:type="boolean">false</config:config-item>' : '') +
     (sectionsOnly ? '<config:config-item config:name="TabOverSpacing" config:type="boolean">true</config:config-item>' : '') +
     (atPageStart ? '' : '<config:config-item config:name="AddParaTableSpacingAtStart" config:type="boolean">false</config:config-item>') +
     '<config:config-item config:name="ContinuousEndnotes" config:type="boolean">true</config:config-item>' +

@@ -271,6 +271,8 @@ export class StyleResolver {
 
   /** settings.xml GutterAtTop: the page's gutter is inside its top margin. */
   gutterAtTop = false;
+  // Tab stops count from the paragraph's indent (TabsRelativeToIndent), not the text margin.
+  tabsFromIndent = false;
 
   constructor(contentDoc: Document, stylesDoc: Document | null) {
     this.stylesDoc = stylesDoc;
@@ -781,7 +783,8 @@ export class StyleResolver {
   // Tab stops of a paragraph style, in cm from the left text margin (the origin Word
   // and ODF share). ODF replaces the list rather than merging it, so the nearest
   // declaration in the parent chain wins outright.
-  tabStops(styleName: string | null): TabStop[] {
+  tabStops(styleName: string | null, indentCm: number | null = null): TabStop[] {
+    const from = this.tabsFromIndent ? indentCm ?? lengthToCm(this.paraProps(styleName)['fo:margin-left']) ?? 0 : 0;
     const seen = new Set<string>();
     let cur = styleName;
     while (cur && !seen.has(cur)) {
@@ -800,7 +803,7 @@ export class StyleResolver {
           // the file names only the line kind (LibreOffice writes both).
           const leader = stop.getAttributeNS(NS.style, 'leader-text')
             ?? ODF_LEADER[stop.getAttributeNS(NS.style, 'leader-style') ?? ''] ?? null;
-          out.push({ pos, align, leader: normalizeLeader(leader) });
+          out.push({ pos: pos + from, align, leader: normalizeLeader(leader) });
         }
         return out;
       }
