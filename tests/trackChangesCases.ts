@@ -9,6 +9,7 @@ import { insertCoverPage, removeCoverPage } from '../src/lib/editor/coverPage';
 import { buildCover } from '../src/lib/templates/coverPages';
 import { applyChart } from '../src/lib/editor/chart';
 import { insertWordArt, WORDART_STYLES } from '../src/lib/editor/wordArt';
+import { joinNextItem } from '../src/lib/editor/extensions/listJoin';
 import { FrameSelection } from '../src/lib/editor/frameSelection';
 import { sampleChart } from '../src/lib/utils/chartData';
 
@@ -153,6 +154,7 @@ export const BLOCK_FORMAT_CASES: [string, string, Act[]][] = [
 ];
 
 const ITEMS = '<ul><li><p>one</p></li><li><p>two</p></li><li><p>three</p></li></ul><p>tail</p>';
+const JOINED = '<ul><li><p>one</p><ul><li><p>sub</p></li></ul></li><li><p>two</p><ul><li><p>under</p></li></ul></li></ul>';
 const LEVELS = '<ul><li><p>one</p><ul><li><p>sub</p></li></ul></li><li><p>two</p></li></ul>';
 
 /** Edits of what lists a block is in. */
@@ -251,6 +253,8 @@ export const CASES: [string, string, Act[]][] = [
   ['Enter in a list item', LIST, enter(5)],
   ['a selection across list items', LIST, del(5, 11)],
   ['a new paragraph in a cell made a list', TABLE, [inCell(6), (e) => e.commands.keyboardShortcut('Enter'), (e) => e.commands.insertContent('b'), (e) => e.commands.toggleBulletList()]],
+  ['Delete at the end of an item before its own sub-list', JOINED, [(e) => select(e, 6), (e) => joinNextItem(e.state, e.view.dispatch)]],
+  ['Delete at the end of a sub-item before an item with a sub-list', JOINED, [(e) => select(e, 13), (e) => joinNextItem(e.state, e.view.dispatch)]],
   ['Delete on an empty list item', LIST, [(e) => select(e, 6), (e) => e.commands.keyboardShortcut('Enter'), (e) => e.commands.keyboardShortcut('Delete')]],
   ['a whole list item', LIST, del(3, 10)],
   ['from a list into the text after it', LIST, del(10, 17)],

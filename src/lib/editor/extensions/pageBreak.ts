@@ -116,7 +116,7 @@ const carriesBreak = (node: PMNode | null | undefined): boolean =>
 // Backspace at the start of a block a break stands before, or Delete at the end of the
 // block before it, takes the break (a page break, a section break or both) and leaves
 // the two blocks apart: the break is what sits between them, so it goes first.
-function removeBreak(state: EditorState, dispatch: ((tr: Transaction) => void) | undefined, forward: boolean): boolean {
+export function removeBreak(state: EditorState, dispatch: ((tr: Transaction) => void) | undefined, forward: boolean): boolean {
   const { $from, empty } = state.selection;
   if (!empty || !$from.parent.isTextblock) return false;
   let pos: number, node: PMNode | null;
@@ -136,6 +136,7 @@ function removeBreak(state: EditorState, dispatch: ((tr: Transaction) => void) |
     if ($from.parentOffset !== $from.parent.content.size) return false;
     pos = $from.after();
     node = state.doc.resolve(pos).nodeAfter;
+    while (!node && LIST_PARTS.includes(state.doc.resolve(pos).parent.type.name)) node = state.doc.resolve(++pos).nodeAfter;
     // The page a break opens in a columns section is a fragment of its own (columnsFlow.ts).
     if (!node && $from.node(-1).type.name === 'columns') node = state.doc.resolve(++pos).nodeAfter;
     while (node && !carriesBreak(node) && [...LIST_PARTS, 'columns'].includes(node.type.name)) { node = node.firstChild; pos++; }

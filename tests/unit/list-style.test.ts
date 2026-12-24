@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
 import { describe, it, expect, afterEach } from 'vitest';
+import * as Y from 'yjs';
 import { Editor, getSchema } from '@tiptap/core';
 import Document from '@tiptap/extension-document';
 import Paragraph from '@tiptap/extension-paragraph';
@@ -10,6 +11,7 @@ import type { Node as PmNode } from '@tiptap/pm/model';
 import { OrderedList } from '../../src/lib/editor/extensions/orderedList';
 import { extensions as fullExtensions } from '../../src/lib/editor/extensions';
 import { listNumberAt, numberingAt, setNumberingValue } from '../../src/lib/editor/extensions/listStyle';
+import { attachYjsUndo } from '../../src/lib/editor/undoYjs';
 import { numberFormatAt, setNumberFormat } from '../../src/lib/editor/numberingValue';
 import { rtfDocument } from '../../src/lib/export/rtf';
 import { importRtf } from '../../src/lib/import/rtf';
@@ -523,5 +525,47 @@ describe('indenting a list item', () => {
     editor.state.doc.descendants((node) => { if (node.type.name === 'paragraph') attrs.push(node.attrs); });
     editor.destroy();
     expect(attrs.map((a) => [a.indent, a.indentRight])).toEqual([[null, -0.33], [null, -0.33]]);
+  });
+});
+
+describe('keys at a list item\'s edges', () => {
+  const p = (text: string, attrs?: object) => ({ type: 'paragraph', ...(attrs ? { attrs } : {}), content: text ? [{ type: 'text', text }] : [] });
+  const li = (...content: object[]) => ({ type: 'listItem', content });
+  const ol = (...content: object[]) => ({ type: 'orderedList', content });
+  const show = (n: PmNode): string => n.isTextblock ? n.textContent || '_'
+    : `${n.type.name === 'listItem' ? '' : n.type.name === 'doc' ? '' : 'L'}(${n.content.content.map(show).join(' ')})`;
+  // The document after `key` at the end of the text `at`, taken back by one undo in either history.
+  const press = (key: string, at: string, content: object[], yjs: boolean) => {
+    const editor = new Editor({ element: document.createElement('div'), extensions: fullExtensions, content: { type: 'doc', content } });
+    const undo = yjs ? attachYjsUndo(editor, new Y.Doc()) : null;
+    const before = editor.state.doc;
+    let pos = -1;
+    before.descendants((n, start) => { if (n.isTextblock && n.textContent === at) pos = start + 1 + n.content.size; });
+    editor.commands.setTextSelection(pos);
+    undo?.undoManager.stopCapturing();
+    const event = new KeyboardEvent('keydown', { key, shiftKey: key === 'Tab' });
+    editor.view.someProp('handleKeyDown', (f) => f(editor.view, event));
+    const out = show(editor.state.doc);
+    editor.commands.undo();
+    expect(show(editor.state.doc)).toBe(show(before));
+    undo?.detach();
+    editor.destroy();
+    return out;
+  };
+  it.each([
+    ['the next item', 'a', [ol(li(p('a')), li(p('b'), ol(li(p('c')))))], '(L((ab L((c)))))'],
+    ['its own sub-list', 'a', [ol(li(p('a'), ol(li(p('b')), li(p('c')))))], '(L((ab L((c)))))'],
+    ['a sub-list with one of its own', 'a', [ol(li(p('a'), ol(li(p('b'), ol(li(p('c')))), li(p('d')))))], '(L((ab L((L((c))) (d)))))'],
+    ['an item a level up', 'b', [ol(li(p('a'), ol(li(p('b')))), li(p('c'), ol(li(p('d')))))], '(L((a L((bc) (d)))))'],
+    ['the paragraph after the list', 'a', [ol(li(p('a'))), p('b')], '(L((ab)))'],
+    ['an empty item: it goes', '', [ol(li(p('')), li(p('b')))], '(L((b)))'],
+    ['an empty paragraph before the list: it goes', '', [p(''), ol(li(p('b')))], '(L((b)))'],
+    ['a page break: it goes first', 'a', [ol(li(p('a')), li(p('b', { breakBefore: 'page' })))], '(L((a) (b)))'],
+  ])('Delete before %s', (_name, at, content, out) => {
+    for (const yjs of [false, true]) expect(press('Delete', at, content, yjs)).toBe(out);
+  });
+  it('Shift+Tab lifts the first item of an indented sub-list', () => {
+    const doc = [ol(li(p('a'), { ...ol(li(p('b')), li(p('c'))), attrs: { indent: 1.25 } }))];
+    for (const yjs of [false, true]) expect(press('Tab', 'b', doc, yjs)).toBe('(L((a) (b L((c)))))');
   });
 });

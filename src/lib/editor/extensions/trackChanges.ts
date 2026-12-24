@@ -9,6 +9,7 @@ import { AddMarkStep, AttrStep, Mapping, type MapResult, RemoveMarkStep, Replace
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
 import { ySyncPluginKey } from '@tiptap/y-tiptap';
 import { authorColor, authorColors } from '../authorColors';
+import { JOINED_MARK, LIST_NODES, hasParagraphMark, joinText, nextParagraph } from './listJoin';
 import { markupView } from '../../storage/markup.svelte';
 
 // Recorded revisions, as both word processors keep them: an insertion is text marked as
@@ -571,29 +572,6 @@ function rejoinCut(tr: Transaction, pos: number): void {
   }
 }
 
-const LIST_NODES = new Set(['listItem', 'bulletList', 'orderedList']);
-const hasParagraphMark = (node: PMNode) => node.type.name === 'paragraph' || node.type.name === 'heading';
-
-// The start of the textblock a paragraph mark at `end` runs into, null where none can: the
-// last block of a cell, a frame or the document, or one a table follows.
-function nextParagraph(doc: PMNode, end: number): number | null {
-  const $end = doc.resolve(end);
-  for (let depth = $end.depth; depth > 0; depth--) {
-    const parent = $end.node(depth - 1), index = $end.index(depth - 1);
-    if (index + 1 < parent.childCount) {
-      let node = parent.child(index + 1), at = $end.after(depth);
-      while (!node.isTextblock) {
-        if (!LIST_NODES.has(node.type.name) || !node.childCount) return null;
-        node = node.firstChild!;
-        at++;
-      }
-      return hasParagraphMark(node) ? at + 1 : null;
-    }
-    if (!LIST_NODES.has(parent.type.name)) return null;
-  }
-  return null;
-}
-
 // Whether `second` is what an Enter in `first` opened: a page break or a box stays above the
 // cut, all else passes on, a style included. An Enter taken back leaves the block that was there.
 function splitFrom(first: PMNode, second: PMNode): boolean {
@@ -622,7 +600,7 @@ function removeParagraphMark(tr: Transaction, pos: number, undoing = false): voi
   }
   const taken = next === null ? null : tr.doc.resolve(next).parent.attrs.revMark;
   const before = tr.steps.length;
-  if (next !== null) tr.delete(end, next);
+  if (next !== null) joinText(tr, end, next);
   tr.setNodeAttribute(pos, 'revMark', tr.steps.length > before ? taken ?? null : null);
 }
 
@@ -947,7 +925,7 @@ export const TrackChanges = Extension.create<{ recording: () => boolean; author:
           // Taking back one's own pending text goes as it is (appendTransaction marks what
           // replaces it): a replay a microtask later would break an IME's running composition.
           if (ownOnly(tr, author)) return true;
-          const marked = pasteCells(tr, state, author) ?? clearCells(tr, state, author) ?? replayFittedDrop(tr, state, author) ?? replayTracked(tr, state, author)
+          const marked = markJoin(tr, state, author) ?? pasteCells(tr, state, author) ?? clearCells(tr, state, author) ?? replayFittedDrop(tr, state, author) ?? replayTracked(tr, state, author)
             ?? replaceSelection(tr, state, author) ?? markPureDelete(tr, state, author);
           // What passes and removes content only moves or rebuilds it (a sort, merged
           // cells): its output is no insertion either.
@@ -1535,6 +1513,16 @@ function onlyWalls(doc: PMNode, from: number, to: number, author: string): boole
   let inline = false;
   if (to > from) doc.nodesBetween(from, to, (n) => { inline ||= n.isInline; return !inline; });
   return to > from && !inline && !deleteRanges(doc, from, to, author).blocks.length;
+}
+
+// Delete at an item's end: the paragraph mark alone is struck, the lists stay until it is
+// accepted. The caret goes past it, so the next press takes the text behind.
+function markJoin(tr: Transaction, state: EditorState, author: string): Transaction | null {
+  const join = tr.getMeta(JOINED_MARK) as [number, number] | undefined;
+  if (!join) return null;
+  const marked = state.tr;
+  markDeleted(marked, join[0], join[1], adjacentDeletion(state.doc, join[0], join[1], author) ?? revisionAttrs(author));
+  return marked.setSelection(TextSelection.create(marked.doc, marked.mapping.map(join[1]))).scrollIntoView();
 }
 
 // A delete made of other steps (a join): its ranges struck through, in the document it
