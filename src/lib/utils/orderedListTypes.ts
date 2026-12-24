@@ -120,6 +120,10 @@ export const ORDERED_LIST_TYPES: OrderedTypeDef[] = [
   { key: 'arabic-abjad-paren', label: 'ا), ب), ج)', preview: 'ا)', numFormat: 'ا, ب, ج, ...', numSuffix: ')', script: 'arabic' },
 ];
 
+// An ODF level with an empty label holds a space of no width: LibreOffice drops the tab
+// behind a label with no character.
+export const EMPTY_LABEL = '\u200b';
+
 // A level that shows no number, only the list's own label text (`numPrefix`) or nothing.
 // Its items still count, for a chain below it. Files bring it; no menu offers it.
 export const NO_NUMBER = 'none';

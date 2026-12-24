@@ -20,6 +20,7 @@ import { DEFAULT_TAB_INTERVAL_CM } from '../storage/tabInterval';
 import { HF_DISTANCE_CM, HF_ZONE_KEYS, hfIsEmpty, leftMargins, zonesInPlay, type HfDoc, type HfFrame, type HfFrames, type HfSet, type HfZoneKey } from '../storage/headerFooter';
 import { DEFAULT_NOTE_SETTINGS, ODF_CHICAGO, NOTE_FONT_SIZE_PT, NOTE_INDENT_CM, type NoteKind, type NoteNumFormat, type NoteSettings } from '../storage/noteSettings';
 import { noteParaAttrs } from '../utils/noteParagraph';
+import { listStarts } from '../editor/extensions/listStyle';
 import { docInfoAsForeign } from '../editor/extensions/docInfoField';
 import { isUserField, undeclaredConditionVars, userFieldAsForeign, userFieldDecl, variableMap } from '../editor/extensions/userFields';
 import { mergeFieldAsForeign } from '../editor/extensions/mergeField';
@@ -67,7 +68,7 @@ import { levelCentred, levelTabsCm } from '../utils/docxLevel';
 import { normalizeLeader, parseTabStops } from '../editor/extensions/tabStops';
 import { normalizeDropCap } from '../editor/extensions/dropCap';
 import { charStyleProps, listMarkerFormat, styleLevelMarker, type MarkerFormat } from '../editor/extensions/listMarker';
-import { cellListsBefore, chainLevels, chainNumFormat, chainOf, defaultOrderedTypeAt, NO_NUMBER, ownChain, orderedTypeDef, effectiveOrderedDef, odfNumFormatAttrs, effectiveOrderedDefAt, childCycle, formatOrdinal, ROOT_ORDERED_CYCLE, type OrderedCycle } from '../utils/orderedListTypes';
+import { cellListsBefore, chainLevels, chainNumFormat, chainOf, defaultOrderedTypeAt, EMPTY_LABEL, NO_NUMBER, ownChain, orderedTypeDef, effectiveOrderedDef, odfNumFormatAttrs, effectiveOrderedDefAt, childCycle, formatOrdinal, ROOT_ORDERED_CYCLE, type OrderedCycle } from '../utils/orderedListTypes';
 import { indexSeqCategory, odfSeqName, seqCategoryOf, sequenceFieldText, stampSeqNames, type SeqCategory } from '../editor/extensions/caption';
 import { controlText, showsPlaceholder, isLegacyField, EMPTY_FORM_TEXT, type ContentControlAttrs } from '../editor/extensions/contentControl';
 import { isCrossRefFormat, isCrossRefKind, type CrossRefFormat, type CrossRefKind } from '../editor/extensions/crossReference';
@@ -3695,6 +3696,7 @@ const odfBullet = (char: string): string => escapeXml(char.replace(/\ufe0f/g, ''
 // LibreOffice reads from a list format without a number.
 const levelLabelAttrs = (f: OrderedFmt, chained: boolean): string => {
   const counts = !f.numFormat && chained;
+  if (!f.numFormat && !f.numPrefix && !f.numSuffix) f = { ...f, numSuffix: EMPTY_LABEL };
   return `${odfNumFormatAttrs(counts ? f.counts ?? '1' : f.numFormat)}${f.numPrefix ? ` style:num-prefix="${escapeXml(f.numPrefix)}"` : ''} style:num-suffix="${escapeXml(f.numSuffix)}"`
     + (counts ? ` loext:num-list-format="${escapeXml((f.numPrefix ?? '') + f.numSuffix)}"` : '');
 };
@@ -4042,6 +4044,28 @@ export function labelledItems(list: TiptapNode): number {
     return first?.type !== 'bulletList' && first?.type !== 'orderedList';
   }).length;
 }
+// A sub-list counting on over the level above it (a DOCX w:lvlRestart, which ODF lacks)
+// states the number it goes on from.
+function withKeptStarts(doc: TiptapNode, styles: StyleSheet | undefined): TiptapNode {
+  if (!JSON.stringify([doc, styles?.list]).includes('w:lvlRestart')) return doc;
+  // The walk's view of a JSON node, each two places wide.
+  type Shape = { type: { name: string }; attrs: Record<string, unknown>; nodeSize: number; isBlock: boolean; isTextblock: boolean; childCount: number; firstChild: Shape | null; forEach: (f: (child: Shape, offset: number, index: number) => void) => void };
+  const shape = (n: TiptapNode): Shape => {
+    const kids = (n.content ?? []).map(shape), name = n.type ?? '';
+    return { type: { name }, attrs: n.attrs ?? {}, nodeSize: kids.reduce((sum, k) => sum + k.nodeSize, 2), isBlock: name !== 'text', isTextblock: name === 'paragraph' || name === 'heading',
+      childCount: kids.length, firstChild: kids[0] ?? null, forEach: (f) => { let at = 0; kids.forEach((k, i) => { f(k, at, i); at += k.nodeSize; }); } };
+  };
+  const { kept } = listStarts(shape(doc) as unknown as Parameters<typeof listStarts>[0], styles ?? { paragraph: {}, character: {}, table: {}, list: {} });
+  let pos = 0;
+  const walk = (n: TiptapNode, top = false): TiptapNode => {
+    const start = top ? undefined : kept.get(pos);
+    if (!top) pos++;
+    const content = n.content?.map((c) => walk(c));
+    if (!top) pos++;
+    return { ...n, ...(content ? { content } : {}), ...(start != null ? { attrs: { ...n.attrs, start } } : {}) };
+  };
+  return kept.size ? walk(doc, true) : doc;
+}
 // A sub-list starting right after the one before it in its item counts on from it: the file
 // states the number, the editor keeps it in step (listStarts).
 export function countSubListsOn(node: TiptapNode): void {
@@ -4207,7 +4231,7 @@ function rewriteListLevels(body: string, levels: ListLevelProps[]): string {
   const bump = (cm: number) => (_m: string, attr: string, v: string) =>
     `${attr}="${(parseFloat(v) + cm).toFixed(3)}cm"`;
   // The defaults hang a label out by its depth, which suits their own margins only: over a
-  // moved level it would stand at the page margin, whatever the depth.
+  // moved level it would stand at the page margin, whatever the depth; an aligned one ends there.
   const moved = levels.some((l) => l?.indent);
   // The editor nests the levels, so a level's margin grows by every indent above it too.
   return body.replace(/<text:list-level-style-[a-z]+[\s\S]*?(?=<text:list-level-style-|$)/g, (lvl) => {
@@ -4222,7 +4246,7 @@ function rewriteListLevels(body: string, levels: ListLevelProps[]): string {
     let out = own?.align
       ? shifted.replace('<style:list-level-properties ', `<style:list-level-properties fo:text-align="${own.align}" `)
       : shifted;
-    const hang = own?.hanging ?? (moved ? 0.635 : null);
+    const hang = own?.hanging ?? (moved || own?.align ? 0.635 : null);
     if (hang != null) out = out.replace(/fo:text-indent="[^"]*"/, `fo:text-indent="${-hang}cm"`);
     if (own?.suffix) out = out.replace(/text:label-followed-by="[^"]*"/, `text:label-followed-by="${own.suffix}"`);
     if (own?.tab != null) out = out.replace(/text:list-tab-stop-position="[^"]*"/, `text:list-tab-stop-position="${own.tab}cm"`);
@@ -7714,7 +7738,7 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
   }
   // The document-wide setting ODF has is the first numbered section's.
   const shownLines = looks.find((l) => l.lineNumbering.on)?.lineNumbering ?? lineNumbering;
-  docJson = symbolMarksToFonts(docJson);
+  docJson = withKeptStarts(symbolMarksToFonts(docJson), styles);
   const mainLang = language ? tagOfOdf(language) : null;
   exportDocLangs = { lang: westLang(mainLang) ?? westLang(language?.other), langAsian: asianLang(mainLang) ?? asianLang(language?.other) };
   const images: ImageExport[] = [];

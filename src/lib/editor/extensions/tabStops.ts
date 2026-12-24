@@ -366,7 +366,7 @@ function labelGap(node: PmNode, pos: number, el: HTMLElement, origin: Origin, sc
   const width = parseFloat(before.width);
   if (before.content === 'none' || !(width >= 0)) return null;
   const align = label.heading ? drawnLabelAlign(outlineLevelAt(styleSheet().outline, node.attrs.level)) : null;
-  if (align === 'center') return null;
+  if (align === 'center' || (!label.heading && el.parentElement!.parentElement!.matches('[data-marker-align="center"]'))) return null;
   const right = label.heading ? align === 'right' : !!el.parentElement!.parentElement!.matches('[data-marker-align="right"]');
   const set = el.hasAttribute('data-label-gap');
   const own = blockStops(node);

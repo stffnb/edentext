@@ -299,8 +299,8 @@ function materializeListMarkers(root: HTMLElement): void {
     const glyph = picture ? '' : listMarkerGlyph(li, root);
     const target = li.querySelector<HTMLElement>(':scope > :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10)') ?? li;
     const before = getComputedStyle(target, '::before');
-    // The right-aligned label of a centred line: its box has no width (editor.css).
-    const width = before.display === 'inline-flex' ? ';width:0' : '';
+    // A centred label and the right-aligned one of a centred line: the box has no width (editor.css).
+    const width = before.display.endsWith('flex') ? ';width:0' : '';
     return [{ target, glyph, css: MARKER_BOX.map((p) => `${p}:${before.getPropertyValue(p)}`).join(';') + width }];
   });
   root.classList.add('pdf-list-markers');

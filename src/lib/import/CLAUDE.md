@@ -85,7 +85,7 @@ An ODF list with `text:continue-numbering="true"` continues the **latest top-lev
 its style**, `text:continue-list` the one with that `xml:id`, unless its first item has a
 `text:start-value`; both import as `start`, plus `continueNumbering` where counting on from
 the list before gives that start (`keepContinuation`; a list without a start of its own counts from its named style's, there, past a table cut out of it, `liftListTables`, and in DOCX). A later item's `text:start-value` splits the list there (LibreOffice restarts, probed), and so does an item with indents of its own, in both formats: a list has one geometry, the parts count on (`itemPlace`, `StyleResolver.itemIndents`); an automatic level's own `start-value` is the list's `start`. DOCX counts per abstractNum across
-numIds; a numId's `w:startOverride` restarts it. A level without `w:start` starts at 0 (LibreOffice draws "0.", probed); `start: 0` is a real start everywhere (`listStart`). A level's hang and indent step are kept unless exactly the default. Both exports write the link back. An item
+numIds; a numId's `w:startOverride` restarts it, while a replaced level's own `w:start` says nothing without one, as in Word. A level without `w:start` starts at 0 (LibreOffice draws "0.", probed); `start: 0` is a real start everywhere (`listStart`). A level's hang and indent step are kept unless exactly the default. Both exports write the link back. An item
 opening with a sub-list stays an item without a label, unless that sub-list restarts — our
 own export's form of an item's further sub-list, which goes back on the item before.
 

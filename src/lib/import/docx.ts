@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
-import { levelTabsCm, readFormat, unwrapNumFmt, withLevelTab } from '../utils/docxLevel';
+import { levelTabsCm, readFormat, restartLevel, unwrapNumFmt, withLevelTab } from '../utils/docxLevel';
 import { UNFORMATTED_MARKS, blockFormat, type RevMark } from '../editor/extensions/trackChanges';
 import { strFromU8 } from 'fflate';
 import { headerRowAttr } from '../utils/headerRows';
@@ -25,7 +25,7 @@ import { alignmentTabs } from '../utils/docxPtab';
 import { BREAK_CLEAR } from '../editor/extensions/hardBreak';
 import { addLinkDetails } from '../utils/linkDetails';
 import { docsWithin, formatSdt, formValue, plainForm, readSdtPr, sdtSigns, signOf } from '../utils/docxSdt';
-import { controlPartEntries } from '../utils/docxControlParts';
+import { boundDataShower, controlPartEntries } from '../utils/docxControlParts';
 import { ownControlAttrs } from '../editor/extensions/contentControl';
 import { isAllowedUri } from '@tiptap/extension-link';
 import { FOLD_MARK_NAME } from '../storage/foldMarks';
@@ -143,6 +143,7 @@ type Ctx = {
   convertedImages: ConvertedImages;
   listCounted: Map<string, number>; // counter → how many items it has numbered
   listCounters: Map<string, Map<number, number>>; // counter (abstract) → ilvl → last number used
+  listKept: Map<number, { key: string; at: number }>; // ilvl → the last list there counting on over the level above, and `listCounted` then
   listOverridden: Set<string>; // `numId:ilvl` whose w:startOverride has been applied
   // Heading level → the first w:numPr a heading of it states on itself, for chapter
   // numbering where the heading style carries none.
@@ -348,6 +349,7 @@ function markBidiRuns(wrapper: Element): void {
 let docSdts: (Element | null)[] = [];
 // Those of form controls, which stand alone: their key need not tell equal ones apart.
 let docForms = new Set<number>();
+let showBoundData: ReturnType<typeof boundDataShower> = () => {};
 const sdtRef = (el: Element): string => el.getAttributeNS(IMPORT_NS, 'sdt') ?? '';
 
 // A content control is unwrapped where it stands, in reading order, and named on what it
@@ -357,6 +359,7 @@ function unwrapControls(doc: Document): void {
     const parent = sdt.parentNode as Element | null;
     const content = fc(sdt, 'sdtContent');
     if (!parent) continue;
+    showBoundData(sdt);
     const inline = parent.localName === 'p' || !!content && Array.from(content.children).some((c) => ['r', 'hyperlink', 'ins', 'del', 'fldSimple', 'smartTag'].includes(c.localName));
     if (inline && (sdtIsPlaceholder(sdt) || sdtControl(sdt))) continue;
     const ref = `${sdtRef(sdt)} #${docSdts.push(fc(sdt, 'sdtPr')) - 1}`.trim();
@@ -483,6 +486,7 @@ export function importDocx(bytes: Uint8Array, convertedImages: ConvertedImages =
   docTheme = null;
   docSdts = [];
   docForms = new Set();
+  showBoundData = boundDataShower(files);
   const themeDoc = files['word/theme/theme1.xml'] ? parseXml(strFromU8(files['word/theme/theme1.xml'])) : null;
   const ownTheme = carriedTheme(themeDoc);
   const theming = themeOfEntries([...(ownTheme ? [ownTheme] : []), ...docCompatSwitches(files, 15)]);
@@ -495,6 +499,7 @@ export function importDocx(bytes: Uint8Array, convertedImages: ConvertedImages =
   const numberingDoc = files['word/numbering.xml'] ? parseXml(strFromU8(files['word/numbering.xml'])) : null;
   const theme = themeColors(themeDoc);
   const styles = new DocxStyles(stylesDoc, numberingDoc, themeDoc, (holder) => drawingColor(holder, { themeColors: theme }, W14));
+  styles.ownStarts = ownFile(files);
   const warnings = new Set<string>();
 
   const styleNames = new Map<string, string>();
@@ -519,7 +524,7 @@ export function importDocx(bytes: Uint8Array, convertedImages: ConvertedImages =
   const contentWidthCm = sectionContentWidthCm(sectPr);
   const leftMarginCm = twipToCm(sideMarginsTw(sectPr).left);
   const rightMarginCm = twipToCm(sideMarginsTw(sectPr).right);
-  const ctx: Ctx = { styles, styleNames, usedStyles: new Set(), charStyleNames, usedCharStyles: new Set(), warnings, files, rels: parseRels(files['word/_rels/document.xml.rels']), imageCache: new Map(), convertedImages, listCounters: new Map(), listCounted: new Map(), listOverridden: new Set(), headingNumPr: new Map(), bodyNumLevels: new Set(), usedListStyles: new Map(), contentWidthCm, leftMarginCm, rightMarginCm, mirrored: docHasMirrorMargins(files), ...sectionHeightsCm(sectPr), pageRtl: sectPrRtl(groups[0].sectPr ?? sectPr), sectionDir: sectionDirOnly(files, styles), furtherMarked: furtherMarked(files), mainLang: docLangs.main, hyphenate: docSetting(files, 'autoHyphenation'), mathJc: docMathJc(files), mathLims: docMathLims(files), tableStyleYields: !(compatSetting(files, 'overrideTableStyleFontSizeAndJustification') ?? wordCompatMode(files) >= 15), compatMode: wordCompatMode(files), accents: themeAccents(themeDoc), themeColors: theme, themeLineWidths: Array.from(themeDoc?.getElementsByTagNameNS(A, 'lnStyleLst')[0]?.children ?? [], (ln) => (Number(ln.getAttribute('w')) || 12700) / 12700), openBookmarks: new Map(), pointBookmarks: new Set(), openComments: new Map(), commentDefs: docxComments(files), moveNames: moveNames(body), bibSources: docxSources(files), citationStyle: docxCitationStyle(files), notes: [], noteParts: {
+  const ctx: Ctx = { styles, styleNames, usedStyles: new Set(), charStyleNames, usedCharStyles: new Set(), warnings, files, rels: parseRels(files['word/_rels/document.xml.rels']), imageCache: new Map(), convertedImages, listCounters: new Map(), listCounted: new Map(), listKept: new Map(), listOverridden: new Set(), headingNumPr: new Map(), bodyNumLevels: new Set(), usedListStyles: new Map(), contentWidthCm, leftMarginCm, rightMarginCm, mirrored: docHasMirrorMargins(files), ...sectionHeightsCm(sectPr), pageRtl: sectPrRtl(groups[0].sectPr ?? sectPr), sectionDir: sectionDirOnly(files, styles), furtherMarked: furtherMarked(files), mainLang: docLangs.main, hyphenate: docSetting(files, 'autoHyphenation'), mathJc: docMathJc(files), mathLims: docMathLims(files), tableStyleYields: !(compatSetting(files, 'overrideTableStyleFontSizeAndJustification') ?? wordCompatMode(files) >= 15), compatMode: wordCompatMode(files), accents: themeAccents(themeDoc), themeColors: theme, themeLineWidths: Array.from(themeDoc?.getElementsByTagNameNS(A, 'lnStyleLst')[0]?.children ?? [], (ln) => (Number(ln.getAttribute('w')) || 12700) / 12700), openBookmarks: new Map(), pointBookmarks: new Set(), openComments: new Map(), commentDefs: docxComments(files), moveNames: moveNames(body), bibSources: docxSources(files), citationStyle: docxCitationStyle(files), notes: [], noteParts: {
     footnote: noteParts(files, 'footnotes', 'footnote'),
     endnote: noteParts(files, 'endnotes', 'endnote'),
   }, noteBookmarks: new Map() };
@@ -1200,7 +1205,7 @@ function convertBlocks(children: Element[], ctx: Ctx, kind: BlockKind, boldByDef
   children = mergeDropCaps(children);
   const out: Node[] = [];
   // `textTwip`: where the level's item text starts, which a further paragraph of an item lines up with.
-  const stack: { ilvl: number; numId: number; list: Node; textTwip: number | null; hang: number | null; at: number }[] = [];
+  const stack: { ilvl: number; numId: number; list: Node; textTwip: number | null; hang: number | null; at: number; from: number }[] = [];
   // A page break ending one paragraph moves the next block to a new page (breakBefore).
   // Only SECTION_CARRIERS hold it; any other block kind clears it (break dropped).
   let breakPending = false;
@@ -1220,7 +1225,8 @@ function convertBlocks(children: Element[], ctx: Ctx, kind: BlockKind, boldByDef
 
   // The last ordered list `out` took, which a later one of the same numId continues.
   // `at` is how many items its counter had numbered by then, those of cells included.
-  type Ordered = { list: Node; numId: number; at: number };
+  // `from`: that count where it, or the list it counts on from, opened.
+  type Ordered = { list: Node; numId: number; at: number; from: number };
   let lastOrdered = null as Ordered | null;
   const closeTop = () => {
     const top = stack.pop()!;
@@ -1233,7 +1239,7 @@ function convertBlocks(children: Element[], ctx: Ctx, kind: BlockKind, boldByDef
     } else {
       out.push(top.list);
       if (top.list.type === 'orderedList') {
-        lastOrdered = { list: top.list, numId: top.numId, at: top.at };
+        lastOrdered = { list: top.list, numId: top.numId, at: top.at, from: top.from };
         ctx.cellLists?.set(numberingLook(top.list.attrs), lastOrdered);
       }
     }
@@ -1321,8 +1327,8 @@ function convertBlocks(children: Element[], ctx: Ctx, kind: BlockKind, boldByDef
         const textTwip = own.left ?? level.leftTwip ?? null, hang = own.hang ?? level.hangingTwip ?? null;
         const apart = (a: number | null, b: number | null) => a != null && b != null && Math.abs(a - b) > 11;
         if (top && top.ilvl === num.ilvl && !ctx.styles.numberingStyleOf(num.numId) && (apart(top.textTwip, textTwip) || apart(top.hang, hang))) closeTop();
-        const number = nextListNumber(ctx, num.numId, num.ilvl);
-        const key = ctx.styles.counterKey(num.numId), at = ctx.listCounted.get(key)!;
+        const key = ctx.styles.counterKey(num.numId), stood = ctx.listCounters.get(key)?.get(num.ilvl);
+        const number = nextListNumber(ctx, num.numId, num.ilvl), at = ctx.listCounted.get(key)!;
         // Only the item's own level takes its w:ind; the levels opened above it to reach
         // it have no item of their own to speak for them.
         while (stack.length === 0 || stack[stack.length - 1].ilvl < num.ilvl) {
@@ -1340,7 +1346,7 @@ function convertBlocks(children: Element[], ctx: Ctx, kind: BlockKind, boldByDef
             list.attrs = { ...(list.attrs ?? {}), start: count };
           }
           const def = ctx.styles.level(num.numId, ilvl);
-          stack.push({ ilvl, numId: num.numId, list, at, ...(ilvl === num.ilvl ? { textTwip, hang } : { textTwip: def.leftTwip ?? null, hang: def.hangingTwip ?? null }) });
+          stack.push({ ilvl, numId: num.numId, list, at, from: list.attrs?.continueNumbering ? prev!.from : at, ...(ilvl === num.ilvl ? { textTwip, hang } : { textTwip: def.leftTwip ?? null, hang: def.hangingTwip ?? null }) });
           if (ilvl === num.ilvl) break;
         }
         const targetList = stack[stack.length - 1].list;
@@ -1350,7 +1356,13 @@ function convertBlocks(children: Element[], ctx: Ctx, kind: BlockKind, boldByDef
         // A level opened under an item without a label counts on by itself (listStarts).
         const underLabelless = stack.length > 1 && stack[stack.length - 2].list.content!.length === 0 && countsOn();
         const levelStart = ctx.styles.level(num.numId, num.ilvl).start ?? 1;
-        if (targetList.type === 'orderedList' && targetList.content!.length === 0 && number !== levelStart && !underLabelless) {
+        // A level counting on over the one above does so by itself in one list (listStarts).
+        const keeps = targetList.content!.length === 0 && num.ilvl > 0 && restartLevel(level.carried, num.ilvl + 1) < num.ilvl;
+        const known = keeps ? ctx.listKept.get(num.ilvl) : null;
+        const byItself = !!known && known.key === key && known.at >= stack[0].from && number === (stood ?? NaN) + 1;
+        if (keeps || known) ctx.listKept.set(num.ilvl, { key, at });
+        if (byItself) delete targetList.attrs?.start;
+        if (targetList.type === 'orderedList' && targetList.content!.length === 0 && (number !== levelStart || (keeps && stood != null)) && !underLabelless && !byItself) {
           targetList.attrs = { ...(targetList.attrs ?? {}), start: number };
           // Word counts the numId on wherever it resumes: the editor's continuation does
           // the same while the list before it shares that count and ends right before.
@@ -1358,6 +1370,7 @@ function convertBlocks(children: Element[], ctx: Ctx, kind: BlockKind, boldByDef
           if (stack.length === 1 && prev && ctx.styles.sameList(prev.numId, num.numId)
             && listStart(prev.list.attrs?.start, ctx.styles.level(prev.numId, 0).start ?? 1) + labelledItems(prev.list) === number) {
             targetList.attrs.continueNumbering = true;
+            stack[0].from = prev.from;
           }
         }
         targetList.content!.push({ type: 'listItem', content: [para] });
@@ -1479,7 +1492,7 @@ function convertBlocks(children: Element[], ctx: Ctx, kind: BlockKind, boldByDef
 }
 
 // This item's number. A level counts on document-wide, across paragraphs that split its list
-// into separate nodes here, until a shallower level advances; a numId's w:startOverride
+// into separate nodes here, until a level that restarts it advances; a numId's w:startOverride
 // restarts the shared count where that numId first numbers the level.
 function nextListNumber(ctx: Ctx, numId: number, ilvl: number): number {
   const key = ctx.styles.counterKey(numId);
@@ -1496,7 +1509,7 @@ function nextListNumber(ctx: Ctx, numId: number, ilvl: number): number {
   for (let l = 0; l < ilvl; l++) count(l, 0);
   count(ilvl, 1);
   const n = per.get(ilvl)!;
-  for (const l of Array.from(per.keys())) if (l > ilvl) per.delete(l);
+  for (const l of Array.from(per.keys())) if (l > ilvl && ilvl < restartLevel(ctx.styles.level(numId, l).carried, l + 1)) per.delete(l);
   return n;
 }
 
@@ -1617,11 +1630,10 @@ function docxPictureBullets(ctx: Ctx): Map<string, PictureBullet> {
   return out;
 }
 
-// What follows a level's label but a tab; an empty bullet takes nothing at all (probed in
-// LibreOffice, where an unnumbered level keeps its tab).
-const levelSuffix = (def: { numFmt?: string; lvlText?: string; suffix?: string; picBulletId?: string | null }): 'space' | 'nothing' | null =>
-  def.numFmt === 'bullet' && def.lvlText === '' && def.picBulletId == null ? 'nothing'
-    : def.suffix === 'space' || def.suffix === 'nothing' ? def.suffix : null;
+// What follows a level's label but a tab. An empty label keeps its tab in Word, a bullet's too,
+// where LibreOffice drops it.
+const levelSuffix = (def: { suffix?: string }): 'space' | 'nothing' | null =>
+  def.suffix === 'space' || def.suffix === 'nothing' ? def.suffix : null;
 
 // `aboveTwip`: where the text of the list it opens in stands.
 function makeListNode(ctx: Ctx, numId: number, ilvl: number, own: ItemIndent = EMPTY_ITEM_INDENT, aboveTwip: number | null = null): Node {
@@ -2617,12 +2629,31 @@ function convertParagraph(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault:
 
 // The alignment tabs of a paragraph, unless some of its tabs have not become text.
 function alignmentTabsOf(el: Element, ppr: Element | null, ctx: Ctx, styleId: string | null, attrs: Record<string, unknown>, content: Node[]) {
-  const tabs = Array.from(el.getElementsByTagNameNS(W, '*')).filter((t) => /^p?tab$/.test(t.localName) && t.parentElement?.localName === 'r' && t.closest('p') === el);
-  if (tabs.length !== content.reduce((n, c) => n + (c.text?.split('\t').length ?? 1) - 1, 0)) return null;
+  const items: Element[] = [], begins: boolean[] = [];
+  let begun = false;
+  for (const t of el.getElementsByTagNameNS(W, '*')) {
+    if (t.parentElement?.localName !== 'r' || t.closest('p') !== el) continue;
+    const brk = t.localName === 'cr' || (t.localName === 'br' && /^(?:textWrapping)?$/.test(t.getAttributeNS(W, 'type') ?? ''));
+    if (brk || /^p?tab$/.test(t.localName)) { items.push(t); begins.push(!begun); }
+    if (brk) begun = false;
+    else if (t.localName === 't' ? t.textContent : !/^(?:rPr|lastRenderedPageBreak)$/.test(t.localName) && !(t.localName === 'ptab' && t.getAttributeNS(W, 'alignment') === 'left')) begun = true;
+  }
+  const isBreak = (t: Element) => t.localName === 'br' || t.localName === 'cr';
+  if (items.filter((t) => !isBreak(t)).length !== content.reduce((n, c) => n + (c.text?.split('\t').length ?? 1) - 1, 0)) return null;
   const ind = fc(ppr, 'ind');
   const side = (a: string, b: string, style: number | null | undefined) => twipToCm((ind ? intAttr(ind, W, a) ?? intAttr(ind, W, b) : null) ?? style ?? 0);
-  return alignmentTabs(tabs, attrs.tabStops, ctx.cellWidthCm ?? (ctx.zone ? ctx.contentWidthCm : columnWidthCm(ctx)),
-    side('left', 'start', ctx.styles.styleIndentTwip(styleId)), side('right', 'end', ctx.styles.styleRightTwip(styleId)));
+  const left = side('left', 'start', ctx.styles.styleIndentTwip(styleId));
+  const hanging = ind ? intAttr(ind, W, 'hanging') : null;
+  const first = hanging != null ? twipToCm(-hanging) : side('firstLine', 'firstLine', ctx.styles.styleFirstLineTwip(styleId));
+  const read = alignmentTabs(items, begins, attrs.tabStops, ctx.cellWidthCm ?? (ctx.zone ? ctx.contentWidthCm : columnWidthCm(ctx)),
+    left, side('right', 'end', ctx.styles.styleRightTwip(styleId)), left + first);
+  if (!read?.breaks.includes(true)) return read;
+  // The tabs that break the line become line breaks; the raw list turns them back.
+  const breaks = read.breaks.filter((_, i) => !isBreak(items[i]));
+  let i = 0;
+  content.splice(0, content.length, ...content.flatMap((c) => (!c.text?.includes('\t') ? [c] : c.text.split(/(\t)/).filter(Boolean)
+    .map((text) => (text === '\t' && breaks[i++] ? hardBreakNode(c.marks ?? []) : { ...c, text })))));
+  return read;
 }
 
 // Word draws a paragraph's side rule in a table cell only where the indent is wider than the
@@ -6253,7 +6284,10 @@ function tableMargins(tbl: Element, weights: number[] | null, ctx: Ctx, leftPadC
   // Only a declared w:tblInd (direct or the named table style's) is to the text (probed).
   const tblInd = fc(tblPr, 'tblInd') ?? ctx.styles.tableInd(fc(tblPr, 'tblStyle') && wVal(fc(tblPr, 'tblStyle')!));
   const spec = float?.getAttributeNS(W, 'tblpXSpec');
-  const at = spec || float?.getAttributeNS(W, 'horzAnchor') === 'page' ? 0 : intAttr(float, W, 'tblpX');
+  // Word ignores the offset of a table standing in a text box (measured).
+  let holder = float ? tbl.parentElement : null;
+  while (holder && /^sdt(?:Content)?$/.test(holder.localName)) holder = holder.parentElement;
+  const at = spec || holder?.localName === 'txbxContent' || float?.getAttributeNS(W, 'horzAnchor') === 'page' ? 0 : intAttr(float, W, 'tblpX');
   const indent = float ? twipToCm(at ?? 0) : twipToCm(dxa(tblInd) ?? 0) - (ctx.compatMode < 15 && tblInd ? leftPadCm : 0);
   const jcEl = fc(tblPr, 'jc') ?? ctx.styles.tableJc(fc(tblPr, 'tblStyle') && wVal(fc(tblPr, 'tblStyle')!));
   const jc = float ? (spec === 'outside' ? 'right' : spec || null) : jcEl ? wVal(jcEl) : null;
@@ -6553,8 +6587,12 @@ function furtherMarked(files: Record<string, Uint8Array>): boolean {
 // application, as the docx package writes it; Word, LibreOffice and others name theirs.
 // Only where the first section runs right to left: a later one's own direction is never its text's.
 function sectionDirOnly(files: Record<string, Uint8Array>, styles: DocxStyles): boolean {
+  return ownFile(files) && styles.paragraphBidi(null) == null;
+}
+
+function ownFile(files: Record<string, Uint8Array>): boolean {
   const app = files['docProps/app.xml'];
-  return !!app && styles.paragraphBidi(null) == null && !/<(?:\w+:)?Application\b/.test(strFromU8(app));
+  return !!app && !/<(?:\w+:)?Application\b/.test(strFromU8(app));
 }
 
 // A section break's w:type: 'continuous'/'nextColumn' flow within the page; anything
@@ -7160,7 +7198,7 @@ function convertHfPart(relId: string | null, ctx: Ctx, sect: Element | null): Hf
   const zoneCtx: Ctx = {
     ...ctx, zone: true, footer: root.localName === 'ftr', footerTop: root.localName === 'ftr' ? new Set() : undefined, rels: parseRels(ctx.files[path.replace(/^word\/(.*)$/, 'word/_rels/$1.rels')]),
     openBookmarks: new Map(), pointBookmarks: new Set(), openComments: new Map(), commentDefs: new Map(), moveNames: moveNames(root),
-    listCounters: new Map(), listCounted: new Map(), listOverridden: new Set(),
+    listCounters: new Map(), listCounted: new Map(), listKept: new Map(), listOverridden: new Set(),
     contentWidthCm: sectionContentWidthCm(sect), leftMarginCm: twipToCm(sideMarginsTw(sect).left), rightMarginCm: twipToCm(sideMarginsTw(sect).right),
     ...sectionHeightsCm(sect),
   };

@@ -79,6 +79,13 @@ export function levelTabsCm(carried: unknown): number[] {
 /** Whether a level's label is centred on its place. */
 export const levelCentred = (carried: unknown): boolean => typeof carried === 'string' && parseCarried(carried, { lvlJc: JC_RULE }).length > 0;
 
+/** The last level (1-based, 0 = none) whose next item restarts the level at `depth` (1-based):
+ *  w:lvlRestart, else the one above it. */
+export function restartLevel(carried: unknown, depth: number): number {
+  const [, own] = typeof carried === 'string' ? /<w:lvlRestart w:val="(\d)"/.exec(carried) ?? [] : [];
+  return own == null ? depth - 1 : Math.min(Number(own), depth - 1);
+}
+
 /** What a level still carries once the user picks another number format: its label's place. */
 export function levelTabsOf(carried: unknown): string | null {
   return carriedXml(parseCarried(carried, { lvlJc: JC_RULE, tabs: TABS_RULE })) || null;

@@ -14,9 +14,11 @@ import { charStyleProps, listMarkerFormat } from '../../src/lib/editor/extension
 import { builtinStyleSheet } from '../../src/lib/styles/styleSheet';
 import { Editor, getSchema } from '@tiptap/core';
 import { extensions } from '../../src/lib/editor/extensions';
-import { listNumberAt } from '../../src/lib/editor/extensions/listStyle';
+import { listNumberAt, listStyleAttrs } from '../../src/lib/editor/extensions/listStyle';
 import { rtfDocument } from '../../src/lib/export/rtf';
 import { headingNumbers } from '../../src/lib/editor/extensions/outline';
+import { outlineCss } from '../../src/lib/styles/outlineNumbering';
+import { plainText } from '../../src/lib/export/textExport';
 
 type N = any;
 
@@ -170,13 +172,23 @@ describe('an ODT level without a number', () => {
   });
 });
 
-// An empty bullet level has neither sign nor tab: its text stands where the label would.
-it('an empty bullet level is followed by nothing, after both saves too', async () => {
-  const doc = imported(numItem('one', NUM()), { numbering: numbering('<w:start w:val="1"/><w:numFmt w:val="bullet"/><w:lvlText w:val=""/><w:lvlJc w:val="left"/>') }).content;
-  const suffix = (d: unknown) => (d as N).content![0].attrs?.markerSuffix;
-  expect(suffix(doc)).toBe('nothing');
-  expect(suffix(importDocx(await buildDocx(doc as never)).content)).toBe('nothing');
-  expect(suffix(importOdt(await buildOdt(doc as never)).content)).toBe('nothing');
+// An empty bullet level keeps what follows its label, a tab unless it says otherwise.
+it.each([['', null], ['<w:suff w:val="nothing"/>', 'nothing']])('an empty bullet level keeps its tab, after both saves too (%s)', async (suff, want) => {
+  const doc = imported(numItem('one', NUM()), { numbering: numbering(`<w:start w:val="1"/><w:numFmt w:val="bullet"/>${suff}<w:lvlText w:val=""/><w:lvlJc w:val="left"/>`) }).content;
+  const suffix = (d: unknown) => (d as N).content![0].attrs?.markerSuffix ?? null;
+  expect(suffix(doc)).toBe(want);
+  expect(suffix(importDocx(await buildDocx(doc as never)).content)).toBe(want);
+  // LibreOffice drops the tab behind a label with no character; the one that fills it is not read.
+  const odt = await buildOdt(doc as never), back = importOdt(odt).content;
+  expect(strFromU8(unzipSync(odt)['content.xml'])).toMatch(/text:level="1"[^>]* style:num-suffix="\u200b"/);
+  expect([suffix(back), JSON.stringify(back).includes('\u200b')]).toEqual([want, false]);
+});
+
+// A nested label set to the right ends where the page draws it, not out by its depth.
+it('an aligned label of a sub-list keeps the default hang in ODT', async () => {
+  const list = (attrs: N, ...more: N[]) => ({ type: 'orderedList', attrs, content: [{ type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'x' }] }, ...more] }] });
+  const doc = { type: 'doc', content: [list({}, list({ markerAlign: 'right' }))] };
+  expect(strFromU8(unzipSync(await buildOdt(doc as never))['content.xml'])).toMatch(/text:level="2"[^>]*>\s*<[^>]*fo:text-align="end"[^>]*>\s*<[^>]*fo:text-indent="-0.635cm"/);
 });
 
 // A number's own text around it ("(1)", "§ 1"): Word's lvlText, ODF's num-prefix/-suffix.
@@ -657,6 +669,8 @@ describe('what a DOCX numbering level says and no list shows', () => {
   });
 
   it.each(['a list', 'a named list style'])('keeps a centred label of %s through ODT, until it is set right', async (name) => {
+    const first = importDocx(cases[name]) as N, page = getSchema(extensions).nodeFromJSON(first.content);
+    expect(listStyleAttrs(page, first.styles).map(({ attrs }) => attrs['data-marker-align'])).toContain('center');
     const r = importDocx(cases[name]) as N;
     for (let i = 0, from = r; i < 2; i++) {
       const odt = await (buildOdt as N)(from.content, ...Array(5).fill(undefined), from.styles);
@@ -701,10 +715,19 @@ describe('a DOCX numbering replacing levels of its list', () => {
     return out;
   };
 
+  // EdenText up to 0.18 wrote a sub-list's set start so; its docProps/app.xml names no application.
+  it.each([['EdenText', '', 4], ['Word', '<Application>Microsoft Office Word</Application>', null]])('starting elsewhere without an override, in a file of %s', (_n, app, want) => {
+    const r = imported(item(1) + item(1, 1), { numbering: abs(0, base) + num(1, over(1, lvl(1, 'lowerLetter', '%2.', 4))), files: { 'docProps/app.xml': `<Properties>${app}</Properties>` } });
+    const sub = (r.content as N).content[0].content[0].content[1];
+    expect([sub.type, sub.attrs?.start ?? null]).toEqual(['orderedList', want]);
+  });
+
   it.each<[string, string, string, string[], string?]>([
-    ['in format, text and start', num(1, over(0, lvl(0, 'upperRoman', '(%1)', 5))), item(1) + item(1, 1), ['( upper-roman-paren 5', 'lower-alpha']],
+    // A replaced level's own start says nothing without a start override (measured in Word).
+    ['in format and text, not its start', num(1, over(0, lvl(0, 'upperRoman', '(%1)', 5))), item(1), ['( upper-roman-paren']],
+    ['in format, text and start', num(1, over(0, lvl(0, 'upperRoman', '(%1)', 5), 5)), item(1) + item(1, 1), ['( upper-roman-paren 5', 'lower-alpha']],
     ['with a start override beside it', num(1, over(0, lvl(0, 'decimal', '%1)', 5), 3)), item(1), ['decimal-paren 3']],
-    ['on a sub-level, the others staying', num(1, over(1, lvl(1, 'decimal', '%2)', 4))), item(1) + item(1, 1), ['', 'decimal-paren 4']],
+    ['on a sub-level, the others staying', num(1, over(1, lvl(1, 'decimal', '%2)', 4), 4)), item(1) + item(1, 1), ['', 'decimal-paren 4']],
     ['with a bullet', num(1, over(0, lvl(0, 'bullet', '–'))), item(1), ['–']],
     // One count, each its own look, so neither continues the other's numbering.
     ['after a list that does not', num(1) + num(2, over(0, lvl(0, 'upperLetter', '%1)'))), item(1) + item(2) + item(1), ['', 'upper-alpha-paren 2', '3']],
@@ -726,7 +749,7 @@ describe('a DOCX numbering replacing levels of its list', () => {
 
   it('keeps a sub-list\'s start in a table cell', async () => {
     const cell = `<w:tbl><w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid><w:tr><w:tc>${item(1) + item(1, 1)}</w:tc></w:tr></w:tbl><w:p/>`;
-    let r = imported(cell, { numbering: abs(0, base) + num(1, over(1, lvl(1, 'decimal', '%2)', 4))) }) as N;
+    let r = imported(cell, { numbering: abs(0, base) + num(1, over(1, lvl(1, 'decimal', '%2)', 4), 4)) }) as N;
     for (let i = 0; i < 3; i++) {
       expect(labels(r)).toEqual(['', 'decimal-paren 4']);
       r = importOdt(await (buildOdt as N)(r.content, ...Array(5).fill(undefined), r.styles));
@@ -740,7 +763,7 @@ describe('a DOCX numbering replacing levels of its list', () => {
     const para = (id: string) => `<w:p><w:pPr><w:pStyle w:val="${id}"/></w:pPr><w:r><w:t>x</w:t></w:r></w:p>`;
     const r = imported(para('Item') + para('Heading1') + item(4), {
       numbering: linked + abs(2, base)
-        + num(1, over(1, lvl(1, 'decimal', '%2)', 7, pStyle('Item'))), 2) + num(2, over(0, lvl(0, 'upperRoman', 'Part %1', 3)), 2)
+        + num(1, over(1, lvl(1, 'decimal', '%2)', 7, pStyle('Item')), 7), 2) + num(2, over(0, lvl(0, 'upperRoman', 'Part %1', 3), 3), 2)
         + num(3, over(0, lvl(0, 'upperLetter', '%1.'))) + num(4, '', 1),
       styles: style('Item', 'Item', 1) + style('Heading1', 'heading 1', 2, '<w:outlineLvl w:val="0"/>') + listStyle(3),
     }) as N;
@@ -944,6 +967,49 @@ describe('an item indented on its own', () => {
   });
 });
 
+// w:lvlRestart: a level counting on over the one above it, "B." followed by "3.", in a list as
+// in the headings; what restarts only after the first level goes on over the second.
+describe('a DOCX level that counts on over the level above', () => {
+  const lvl = (l: number, restart: number | null, start = 1) => `<w:lvl w:ilvl="${l}"><w:start w:val="${start}"/><w:numFmt w:val="decimal"/>${restart == null ? '' : `<w:lvlRestart w:val="${restart}"/>`}<w:pStyle w:val="Heading${l + 1}"/><w:lvlText w:val="%${l + 1}."/><w:lvlJc w:val="left"/></w:lvl>`;
+  const numbering = (inner: string, heading = false) => `<w:abstractNum w:abstractNumId="0"><w:multiLevelType w:val="multilevel"/>${heading ? inner : inner.replace(/<w:pStyle[^>]*>/g, '')}</w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num>`;
+  const item = (l: number) => `<w:p><w:pPr><w:numPr><w:ilvl w:val="${l}"/><w:numId w:val="1"/></w:numPr></w:pPr><w:r><w:t>x</w:t></w:r></w:p>`;
+  const plain = '<w:p><w:r><w:t>between</w:t></w:r></w:p>';
+  const shown = (r: N) => {
+    const doc = getSchema(extensions).nodeFromJSON(r.content), out: string[] = [];
+    doc.descendants((n, pos, parent) => { if (n.isTextblock && parent?.type.name === 'listItem') out.push(listNumberAt(doc, pos + 1, r.styles)!.shown); });
+    return out;
+  };
+  it.each<[string, string, string, string[]]>([
+    ['over every level', lvl(0, null) + lvl(1, 0), [0, 1, 1, 0, 1].map(item).join(''), ['1', '1', '2', '2', '3']],
+    ['from a start of its own', lvl(0, null) + lvl(1, 0, 5), [0, 1, 1, 0, 1].map(item).join(''), ['1', '5', '6', '2', '7']],
+    ['past a plain paragraph', lvl(0, null) + lvl(1, 0), [0, 1].map(item).join('') + plain + [1, 0, 1].map(item).join(''), ['1', '1', '2', '2', '3']],
+    ['over the second level only', lvl(0, null) + lvl(1, null) + lvl(2, 1), [0, 1, 2, 1, 2, 0, 1, 2].map(item).join(''), ['1', '1', '1', '2', '2', '2', '1', '1']],
+  ])('%s', async (_n, levels, body, want) => {
+    let docx = imported(body, { numbering: numbering(levels) }) as N, odt = docx;
+    expect(shown(docx)).toEqual(want);
+    for (let i = 0; i < 2; i++) {
+      const bytes = await (buildDocx as N)(docx.content, ...Array(5).fill(undefined), docx.styles);
+      // One count in the file, so an item added in Word renumbers what follows.
+      expect(new Set(strFromU8(unzipSync(bytes)['word/document.xml']).match(/<w:numId w:val="\d+"/g)).size).toBe(1);
+      docx = importDocx(bytes);
+      odt = importOdt(await (buildOdt as N)(odt.content, ...Array(5).fill(undefined), odt.styles));
+      expect(shown(docx)).toEqual(want);
+      expect(shown(odt)).toEqual(want);
+    }
+    const doc = getSchema(extensions).nodeFromJSON(imported(body, { numbering: numbering(levels) }).content);
+    expect(plainText(doc.content, docx.styles).match(/\d+(?=\.\s)/g)).toEqual(want);
+  });
+
+  it('in the headings', () => {
+    const style = (l: number) => `<w:style w:type="paragraph" w:styleId="Heading${l}"><w:name w:val="heading ${l}"/><w:pPr><w:numPr><w:ilvl w:val="${l - 1}"/><w:numId w:val="1"/></w:numPr><w:outlineLvl w:val="${l - 1}"/></w:pPr></w:style>`;
+    const head = (l: number) => `<w:p><w:pPr><w:pStyle w:val="Heading${l}"/></w:pPr><w:r><w:t>x</w:t></w:r></w:p>`;
+    const r = imported([1, 2, 2, 1, 2].map(head).join(''), { numbering: numbering(lvl(0, null) + lvl(1, 0), true), styles: style(1) + style(2) }) as N;
+    const doc = getSchema(extensions).nodeFromJSON(r.content);
+    expect([...headingNumbers(doc, r.styles.outline).values()].map((n) => n.label.trim())).toEqual(['1.', '1.', '2.', '2.', '3.']);
+    expect(outlineCss(r.styles.outline)).not.toMatch(/counter-set: edt-outline-2 0/);
+  });
+});
+
 // A level has one look in a DOCX numbering: a chain's sub-list looking different replaces
 // it in a w:num of its own over the same abstract, so the count goes on through all of them.
 describe('a chain whose sub-lists look different', () => {
@@ -969,7 +1035,7 @@ describe('a chain whose sub-lists look different', () => {
       const bytes = await buildDocx(d.content, undefined, 'portrait', undefined, null, 'A4', d.styles);
       if (hasXmllint) expect(validateDocx(unzipSync(bytes))).toEqual([]);
       const xml = strFromU8(unzipSync(bytes)['word/numbering.xml']);
-      expect(xml.match(/<w:lvlOverride [^>]*><w:lvl /g)).toHaveLength(2);
+      expect(xml.match(/<w:lvlOverride [^>]*>(?:<w:startOverride [^>]*>)?<w:lvl /g)).toHaveLength(2);
       d = importDocx(bytes);
       expect(seen(d)).toEqual(want);
     }

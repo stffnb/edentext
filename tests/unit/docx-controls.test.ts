@@ -253,3 +253,28 @@ describe('DOCX content controls', () => {
     }
   });
 });
+
+// Word shows the data on opening (measured); an empty value or a missing part leaves the text.
+it('shows the data a plain-text control is bound to, and keeps both across two saves', async () => {
+  const with_ = (change: (files: Record<string, Uint8Array>) => void, from = FILE) => { const files = unzipSync(from); change(files); return zipSync(files); };
+  const data = (name: string, town: string) => strToU8(`<a:root xmlns:a="urn:a"><a:name>${name}</a:name><a:town>${town}</a:town></a:root>`);
+  const texts = (file: Uint8Array) => controls(file).filter((c) => /^[24]:/.test(c)).map((c) => c.split(':')[2]);
+  const cases: [Uint8Array, string[]][] = [
+    [FILE, ['Ada', 'Bonn']],
+    [with_((f) => { f['customXml/item1.xml'] = data('Grace', 'Kiel\nUlm'); }), ['Grace', 'Kiel|Ulm']],
+    [with_((f) => { f['customXml/item1.xml'] = data('', ' '); }), ['Ada', 'Bonn']],
+    [with_((f) => { delete f['customXml/item1.xml']; }), ['Ada', 'Bonn']],
+    [with_((f) => { f['customXml/item1.xml'] = data('Grace', 'Bonn'); f['word/document.xml'] = strToU8(strFromU8(f['word/document.xml']).replace(`${bind('name')}<w:text/>`, `<w:showingPlcHdr/>${bind('name')}<w:text/>`)); }), ['Grace', 'Bonn']],
+  ];
+  for (const [file, want] of cases) {
+    let out = file;
+    for (let i = 0; i < 2; i++) {
+      out = await save(open(out));
+      expect(texts(out)).toEqual(want);
+      expect(part(out, 'word/document.xml').match(/<w:dataBinding /g)).toHaveLength(2);
+      expect(part(out, 'word/document.xml')).not.toContain('showingPlcHdr');
+      const item = Object.keys(unzipSync(out)).find((n) => /^customXml\/item\d+\.xml$/.test(n));
+      expect(item ? part(out, item) : '').toBe(part(file, 'customXml/item1.xml'));
+    }
+  }
+});
