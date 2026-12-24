@@ -6,7 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeIndexedDb } from '../fakeIdb';
 
 const MB = 1024 * 1024;
-const draft = (name: string, bytes = new Uint8Array([1, 2, 3]), ext = 'ott') => ({ name, ext, bytes, preview: null });
+const PICTURE = { type: 'image/png', bytes: new Uint8Array([7]) };
+const draft = (name: string, bytes = new Uint8Array([1, 2, 3]), ext = 'ott') => ({ name, ext, bytes, preview: PICTURE });
 
 // The module read afresh over the same storage: another tab, or the next start.
 async function tab() {
@@ -36,7 +37,7 @@ describe('own templates', () => {
     expect(m.names()).toEqual(['Letter 2', 'Letter 10']);
     const [, letter] = m.ownTemplates();
     expect(first).toEqual({ ok: true, id: letter.id });
-    expect(letter).toMatchObject({ fileName: 'Letter 10.ott', size: 3, preview: null });
+    expect(letter).toMatchObject({ fileName: 'Letter 10.ott', size: 3, preview: PICTURE });
     expect(letter).not.toHaveProperty('bytes');
     // A name in use, whatever its case, is refused unless that very one is to be replaced.
     expect(await m.saveOwnTemplate(draft('LETTER 10', new Uint8Array([9])))).toEqual({ ok: false, why: 'name' });
@@ -46,7 +47,7 @@ describe('own templates', () => {
     expect([...(await m.readTemplateBytes(letter.id))!]).toEqual([9]);
     expect(await m.renameOwnTemplate(letter.id, 'letter 2')).toBe('name');
     expect(await m.renameOwnTemplate(letter.id, 'A/B')).toBeNull();
-    expect(m.ownTemplates()[0]).toMatchObject({ name: 'A/B', fileName: 'AB.dotm' });
+    expect(m.ownTemplates()[0]).toMatchObject({ name: 'A/B', fileName: 'AB.dotm', preview: PICTURE });
     expect(await m.deleteOwnTemplate(letter.id)).toBeNull();
     expect(m.names()).toEqual(['Letter 2']);
     expect(idb.data.size).toBe(2);

@@ -14,12 +14,14 @@ export const MAX_TEMPLATES_MB = 500;
 const MB = 1024 * 1024;
 export const NAME_MAX = 120;
 
+/** Bytes, not a Blob: WebKit's private windows store none in IndexedDB. */
+export type Picture = { type: string; bytes: Uint8Array };
 export type OwnTemplate = {
   id: string; name: string; fileName: string; created: number; changed: number; size: number;
   /** A picture of the first page; without one the gallery draws its sketch. */
-  preview: Blob | null;
+  preview: Picture | null;
 };
-export type OwnTemplateDraft = { name: string; ext: string; bytes: Uint8Array; preview: Blob | null };
+export type OwnTemplateDraft = { name: string; ext: string; bytes: Uint8Array; preview: Picture | null };
 /** Why nothing was stored. `name` = another template has it, and `replace` did not name that one. */
 export type Refusal = 'tooLarge' | 'tooMany' | 'total' | 'name' | 'gone' | 'full' | 'blocked';
 export type Stored = { ok: true; id: string } | { ok: false; why: Refusal };
@@ -40,7 +42,9 @@ function readMeta(raw: unknown): OwnTemplate | null {
   const r = raw as Partial<OwnTemplate> | null;
   if (!r || typeof r !== 'object' || typeof r.id !== 'string' || typeof r.name !== 'string' || typeof r.fileName !== 'string') return null;
   const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
-  return { id: r.id, name: r.name, fileName: r.fileName, created: num(r.created), changed: num(r.changed), size: num(r.size), preview: r.preview instanceof Blob ? r.preview : null };
+  const { type, bytes } = r.preview ?? {};
+  const preview = typeof type === 'string' && type.startsWith('image/') && bytes instanceof Uint8Array ? { type, bytes } : null;
+  return { id: r.id, name: r.name, fileName: r.fileName, created: num(r.created), changed: num(r.changed), size: num(r.size), preview };
 }
 
 const collator = new Intl.Collator(undefined, { numeric: true });

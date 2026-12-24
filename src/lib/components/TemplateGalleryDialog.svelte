@@ -36,7 +36,7 @@
   let pictures = $state.raw<Record<string, string>>({});
   $effect(() => {
     if (!open) return;
-    const urls = Object.fromEntries(ownTemplates().filter((e) => e.preview).map((e) => [e.id, URL.createObjectURL(e.preview!)]));
+    const urls = Object.fromEntries(ownTemplates().filter((e) => e.preview).map((e) => [e.id, URL.createObjectURL(new Blob([e.preview!.bytes as BlobPart], { type: e.preview!.type }))]));
     pictures = urls;
     return () => { pictures = {}; for (const url of Object.values(urls)) URL.revokeObjectURL(url); };
   });
@@ -317,8 +317,11 @@
   }
   /* Within the frame the ring would lie on its line. */
   .own .tpl:focus-visible { outline-offset: -2px; }
+  /* Chromium lets the ellipsis of a line aligned to its end stand out of the line a little. */
   .own .name {
     width: 100%;
+    padding-inline-end: 6px;
+    margin-inline-end: -6px;
     overflow: hidden;
     display: -webkit-box;
     -webkit-box-orient: vertical;

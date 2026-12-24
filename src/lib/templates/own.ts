@@ -10,6 +10,7 @@ import { unzipWithinLimits } from '../import/importLimits';
 import { ownTemplates, renameOwnTemplate, saveOwnTemplate } from '../storage/ownTemplates.svelte';
 import {
   MAX_TEMPLATE_MB, MAX_TEMPLATES, MAX_TEMPLATES_MB, extensionOf, templateNamed, type OwnTemplate, type OwnTemplateDraft, type Refusal,
+  type Picture,
 } from '../storage/ownTemplates';
 import { alignStrip, type PageBox } from '../utils/pageStrip';
 
@@ -97,12 +98,12 @@ function isDocument(bytes: Uint8Array): boolean {
 // The picture another word processor left of the first page, where it is one a browser draws.
 const FILE_PICTURE = /^(?:Thumbnails\/thumbnail\.png|docProps\/thumbnail\.(?:png|jpe?g))$/i;
 const PICTURE_MAX = 512 * 1024;
-export function pictureInFile(bytes: Uint8Array): Blob | null {
+export function pictureInFile(bytes: Uint8Array): Picture | null {
   if (isProtected(bytes)) return null;
   try {
     const [found] = Object.entries(unzipWithinLimits(bytes, (name) => FILE_PICTURE.test(name)));
     if (!found || !found[1].length || found[1].length > PICTURE_MAX) return null;
-    return new Blob([found[1].slice()], { type: /png$/i.test(found[0]) ? 'image/png' : 'image/jpeg' });
+    return { type: /png$/i.test(found[0]) ? 'image/png' : 'image/jpeg', bytes: found[1].slice() };
   } catch { return null; }
 }
 
@@ -110,7 +111,7 @@ const PICTURE_W = 252; // three times the gallery's 84 px
 const PICTURE_WAIT_MS = 10_000;
 /** The open document's first page as a small picture, by the raster PDF's own drawing; null
  *  where that fails: a template never fails for its picture. */
-export async function firstPagePicture(editor: Editor, pages: PageBox[], printMarkup: boolean): Promise<Blob | null> {
+export async function firstPagePicture(editor: Editor, pages: PageBox[], printMarkup: boolean): Promise<Picture | null> {
   // The first page alone: the drawing copies all it is given, however long the document.
   const copy = pages.length ? copyPage(editor, pages, 1, chapterLabels(editor)) : null;
   if (!copy) return null;
@@ -122,7 +123,11 @@ export async function firstPagePicture(editor: Editor, pages: PageBox[], printMa
   try {
     alignStrip(copy.el);
     const drawing = renderPages({ source: copy.el.querySelector<HTMLElement>('.tiptap')!, json: {} as never, pages: [pages[0]], printMarkup }, PICTURE_W / pages[0].width)
-      .then((r) => { r.cleanup(); return r.images[0] ?? null; });
+      .then(async (r) => {
+        r.cleanup();
+        const image = r.images[0];
+        return image ? { type: image.type, bytes: new Uint8Array(await image.arrayBuffer()) } : null;
+      });
     return await Promise.race([drawing, new Promise<null>((done) => setTimeout(done, PICTURE_WAIT_MS, null))]);
   } catch (err) {
     console.warn('[templates] No picture of the first page:', err);
