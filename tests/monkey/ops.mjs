@@ -388,15 +388,17 @@ export function monkeyOn(page) {
   // The file the app saved, read back by the app's importer against the editor's document
   // (its paragraphs joined across a column or page merged, as the export merges them).
   const roundTrip = (bytes, ext) => ed(async ({ b64, ext }) => {
-    const [{ importOdt }, { importDocx }, { mergeJoinedParagraphsJson }, { normalize, firstDiff, smallestStrut, stripFontHoist, unhoist, stripBoxGrowth, odtEffectFallback }, hfStore, { effectiveListLevel, defaultLevelBullet }, { withRenderedBoxHeights }] = await Promise.all([
+    const [{ importOdt }, { importDocx }, { mergeJoinedParagraphsJson }, { normalize, firstDiff, smallestStrut, stripFontHoist, unhoist, stripBoxGrowth, odtEffectFallback }, hfStore, { effectiveListLevel, defaultLevelBullet }, { withRenderedBoxHeights }, { withFloatOffsets }, { NOTE_HANG_CM, ownNoteIndent }, { inMarkOrder }] = await Promise.all([
       import('/src/lib/import/odt.ts'), import('/src/lib/import/docx.ts'), import('/src/lib/export/odt.ts'), import('/tests/normalize.ts'),
-      import('/src/lib/storage/headerFooter.ts'), import('/src/lib/styles/listStyles.ts'), import('/src/lib/editor/extensions/textBox.ts')]);
+      import('/src/lib/storage/headerFooter.ts'), import('/src/lib/styles/listStyles.ts'), import('/src/lib/editor/extensions/textBox.ts'),
+      import('/src/lib/editor/extensions/image.ts'), import('/src/lib/utils/noteParagraph.ts'), import('/src/lib/utils/markRun.ts')]);
     const bin = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
     const res = ext === 'odt' ? importOdt(bin) : importDocx(bin);
     const editor = document.querySelector('.tiptap-host .tiptap').editor;
     // A .docx carries each box as tall as it renders (stripBoxGrowth); an .odt keeps its
     // minimum, the rendered height being only a drawing hint for LibreOffice.
-    const json = ext === 'docx' ? withRenderedBoxHeights(editor.view) : editor.getJSON();
+    // Both carry a float standing below its paragraph's top with that distance, as a save does.
+    const json = withFloatOffsets(editor.view, ext === 'docx' ? withRenderedBoxHeights(editor.view) : editor.getJSON());
     // What the importer suppresses as the style's own: a block attribute equal to what its
     // named style resolves to, and bold in a header cell.
     const { resolveStyle } = await import('/src/lib/styles/styleSheet.ts');
@@ -411,6 +413,18 @@ export function monkeyOn(page) {
       (n.content ?? []).forEach(lookless);
       return n;
     };
+    // A note in a named style without an indent goes out in DOCX with the hang the editor
+    // draws it in (noteIndentOut, export/docx.ts); one placed at the margin with none.
+    const hungNotes = (n) => {
+      const para = n.type === 'note' && sheet?.paragraph[n.attrs?.styleName] ? resolveStyle(sheet, n.attrs.styleName, 'paragraph').para ?? {} : null;
+      if (para && !para.indent && !para.indentFirst) {
+        if (!ownNoteIndent(n.attrs)) n.attrs = { ...n.attrs, indent: NOTE_HANG_CM, indentFirst: -NOTE_HANG_CM };
+        else if (n.attrs.indent === 0 && n.attrs.indentFirst === 0) n.attrs = { ...n.attrs, indent: null, indentFirst: null };
+      }
+      (n.content ?? []).forEach(hungNotes);
+      return n;
+    };
+    const chartPictures = new Set();
     const styled = (n, header = false, framed = false, text = {}, nested = false, boxed = false) => {
       // getJSON hands out the nodes' and marks' own attrs, which blocks can share.
       if (n.attrs) n.attrs = { ...n.attrs };
@@ -455,6 +469,10 @@ export function monkeyOn(page) {
       // a mark repeating that is what the importers drop.
       if (n.type === 'text' && n.marks) n.marks = n.marks.filter((m) =>
         !((m.type === 'bold' && text.bold) || (m.type === 'italic' && text.italic)));
+      // Where every run and field states its own size or font, the block's is only its strut
+      // (stripFontHoist): it must not fill in for a run's default one dropped below.
+      const drawn = n.type === 'paragraph' || n.type === 'heading' ? (n.content ?? []).filter((c) => !['hardBreak', 'image', 'textBox', 'formula', 'indexEntry'].includes(c.type)) : [];
+      for (const k of ['fontSize', 'fontFamily']) if (n.attrs?.[k] && drawn.length && drawn.every((c) => c.marks?.some((m) => m.type === 'textStyle' && m.attrs?.[k]))) delete n.attrs[k];
       // A run repeating what its own style says is direct formatting both importers
       // suppress — they cannot tell it from a style that failed to resolve. A field's run too.
       for (const m of n.marks ?? []) {
@@ -464,8 +482,15 @@ export function monkeyOn(page) {
         // An automatic style colour draws black, and both importers take an explicit black for it.
         if (String(m.attrs.color).toUpperCase() === (!text.color || text.color === 'auto' ? '#000000' : text.color).toUpperCase()) delete m.attrs.color;
       }
-      // A chart in a text box goes out as its picture (docs/architecture/charts.md).
-      if (boxed && ext === 'docx' && n.attrs?.chart) n.attrs = { ...n.attrs, chart: null };
+      // A chart in a text box goes out as its picture (docs/architecture/charts.md): a PNG of
+      // the same size and description, taken for it on the read side.
+      if (boxed && ext === 'docx' && n.type === 'image') {
+        const key = JSON.stringify([n.attrs.width, n.attrs.height, n.attrs.alt || null]);
+        if (n.attrs.chart) { chartPictures.add(key); n.attrs = { ...n.attrs, chart: null, src: 'chart' }; }
+        else if (chartPictures.has(key) && n.attrs.src?.startsWith('data:image/png')) n.attrs.src = 'chart';
+      }
+      // The importers keep a frame's distance to a tenth of a millimetre.
+      if ((n.type === 'image' || n.type === 'textBox') && typeof n.attrs?.wrapOffsetY === 'number') n.attrs.wrapOffsetY = Math.round(n.attrs.wrapOffsetY * 100) / 100;
       // A field keeps the value it was inserted with and draws the variable's own, as a save does.
       if (n.type === 'variableField') n.attrs = { ...n.attrs, text: variableText(n.attrs) };
       // Word has no anchored drawing inside a text box, so a frame in one goes out inline.
@@ -525,7 +550,7 @@ export function monkeyOn(page) {
     const headingSize = (b) => (b.type !== 'heading' || !sheet ? null
       : b.attrs?.fontSize ?? `${resolveStyle(sheet, b.attrs?.styleName ?? `Heading ${b.attrs?.level ?? 1}`, 'paragraph').text?.fontSizePt ?? 12}pt`);
     const strutted = foldColumns(json.content ?? []).map((b) => (b.type === 'heading' ? smallestStrut(structuredClone(b), headingSize) : b));
-    const held = effListKinds(styled(drawnMarkers({ ...json, content: strutted })));
+    const held = effListKinds(styled(drawnMarkers(ext === 'docx' ? hungNotes({ ...json, content: strutted }) : { ...json, content: strutted })));
     // Word's list model is flat — an item's further blocks are unnumbered paragraphs at its
     // indent, and nesting is the numbering's — so the DOCX leg compares a list's content
     // flat, without its structure or the indent Word writes on a block it does not number.
@@ -581,8 +606,21 @@ export function monkeyOn(page) {
     // A held zone paragraph of several run sizes reads back as the importers read one
     // (smallestStrut): its unsized runs state the size they rendered at.
     const ownSize = (b) => (b.type === 'heading' ? null : b.attrs?.fontSize ?? `${resolveStyle(sheet, b.attrs?.styleName).text.fontSizePt ?? 12}pt`);
+    // Text all sized apart from the style gives the read block its size, beside which the
+    // paragraph mark's own (`markRun`), still the style's, is stated (ownMarkRun).
+    const markSized = (n) => {
+      const own = n.type === 'paragraph' && n.attrs?.markRun?.length && !n.attrs.fontSize ? ownSize(n) : null;
+      const size = (marks) => marks?.find((m) => m.type === 'textStyle')?.attrs?.fontSize;
+      const pts = own ? (n.content ?? []).filter((c) => c.type === 'text').map((c) => parseFloat(size(c.marks) ?? own)) : [];
+      if (pts.length && !size(n.attrs.markRun) && Math.abs(Math.min(...pts) - parseFloat(own)) > 0.05) {
+        const ts = n.attrs.markRun.find((m) => m.type === 'textStyle');
+        n.attrs = { ...n.attrs, markRun: inMarkOrder([...n.attrs.markRun.filter((m) => m !== ts), { type: 'textStyle', attrs: { ...ts?.attrs, fontSize: own } }]) };
+      }
+      (n.content ?? []).forEach(markSized);
+      return n;
+    };
     const zoneOfAs = (d, held) => (hfIsEmpty(d) ? null
-      : stripFontHoist(normalize(hoisted(ownMarks(held ? smallestStrut(structuredClone(d), ownSize) : structuredClone(d))))));
+      : stripFontHoist(normalize(hoisted(ownMarks(held ? smallestStrut(markSized(structuredClone(d)), ownSize) : structuredClone(d))))));
     // A size all of a block's text shares stands on the block (the ODT export, a zone edited
     // here), and a run without one renders it: spelled out on the runs, as in the body.
     const hoisted = unhoist;
