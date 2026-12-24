@@ -18,12 +18,12 @@ type Source = { node: Node; text: string; level: number; names: string[] };
  * A copy of the document whose contents, figure and table rows name the bookmark of the
  * heading or caption they read the same as, unless the one their file named is still
  * there. A target keeps the index bookmark it has, else gets one; a row without either
- * stays plain.
+ * stays plain. `all` links an index whose file asks for none too, as a click here does.
  */
-export function linkIndexRows<N extends Node>(doc: N, sheet: StyleSheet): N {
+export function linkIndexRows<N extends Node>(doc: N, sheet: StyleSheet, all = false): N {
   const indexes: Node[] = [], blocks: Node[] = [];
   const collect = (node: Node) => {
-    if (node.type === 'tableOfContents') { if (rowsLink(node)) indexes.push(node); return; }
+    if (node.type === 'tableOfContents') { if (rowsLink(node, all)) indexes.push(node); return; }
     if (node.type === 'heading' || node.type === 'paragraph') blocks.push(node);
     node.content?.forEach(collect);
   };
@@ -76,6 +76,18 @@ export function linkIndexRows<N extends Node>(doc: N, sheet: StyleSheet): N {
 const bookmarksOf = (block: Node): string[] =>
   (block.content ?? []).flatMap((c) => (c.marks ?? []).filter((m) => m.type === 'bookmark').map((m) => String(m.attrs?.name ?? '')));
 
+/** Which of a document's headings and paragraphs each row of an index leads to, -1 for none. */
+export function rowBlocks(index: Node, blocks: Node[], sheet: StyleSheet): number[] {
+  if (!rowsLink(index, true)) return [];
+  const rows = index.attrs!.entries as TocEntry[], names = blocks.map(bookmarksOf);
+  const sources = sourcesOf(index, blocks, new Map(blocks.map((b) => [b, textOf(b, sheet)])), sheet);
+  const at = rowTargets(rows, sources, sheet), order = new Map(blocks.map((b, i) => [b, i]));
+  return rows.map(({ anchor }, i) => {
+    const own = anchor ? names.findIndex((n) => n.includes(anchor)) : -1;
+    return own >= 0 ? own : order.get(sources[at[i]]?.node) ?? -1;
+  });
+}
+
 /** Which source each row leads to, -1 for none. */
 export function rowTargets(rows: TocEntry[], sources: { text: string; level: number; names?: string[] }[], sheet: StyleSheet): number[] {
   const at = matchRows(rows, sources);
@@ -83,9 +95,9 @@ export function rowTargets(rows: TocEntry[], sources: { text: string; level: num
   return at;
 }
 
-const rowsLink = (index: Node): boolean => {
+const rowsLink = (index: Node, all = false): boolean => {
   const kind = indexKindOf(index.attrs?.index);
-  return (kind === 'toc' || kind === 'figures' || kind === 'tables') && index.attrs?.links !== false
+  return (kind === 'toc' || kind === 'figures' || kind === 'tables') && (all || index.attrs?.links !== false)
     && Array.isArray(index.attrs?.entries) && index.attrs!.entries.every((e: unknown) => typeof (e as TocEntry)?.text === 'string');
 };
 

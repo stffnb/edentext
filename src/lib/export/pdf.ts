@@ -50,7 +50,8 @@ const DEFAULT_COMMENT_LABELS: CommentLabels = { heading: 'Comments', onPage: (n)
 import globalCss from '../../styles/global.css?inline';
 import editorCss from '../../styles/editor.css?inline';
 import { indexPageText } from '../editor/extensions/indexEntry';
-import { drawIndexRows, indexKindOf, tocAttrsOf, type TocEntry } from '../editor/extensions/tableOfContents';
+import { linkIndexRows, rowBlocks } from './indexLinks';
+import { drawIndexRows, tocAttrsOf, type TocEntry } from '../editor/extensions/tableOfContents';
 import { shownPageNumbers } from '../editor/extensions/pageField';
 import { sectionOpenerEl } from '../utils/sectionOpener';
 import { leadingBelow, readVerticalMargins } from '../editor/extensions/pageBreaks';
@@ -762,6 +763,7 @@ async function renderCommentPages(
 }
 
 const HEADINGS = Array.from({ length: 10 }, (_, i) => `h${i + 1}`).join(', ');
+const TEXT_BLOCKS = `p, ${HEADINGS}`;
 const squash = (t: string | null | undefined) => (t ?? '').replace(/\s+/g, ' ').trim();
 
 // A heading's words as the contents and the navigator take them (`blockText`): no note
@@ -779,9 +781,9 @@ function headingWords(h: HTMLElement, node?: PMNode | null): string {
   return squash(out);
 }
 
-// The document node behind each of the live editor's headings, for the copy's same ones.
-function liveHeadingNodes(source: HTMLElement | null, copy: HTMLElement[]): (PMNode | null)[] {
-  const live = Array.from(source?.querySelectorAll<HTMLElement>(HEADINGS) ?? []);
+// The document node behind each of the live editor's elements `sel` finds, for the copy's same ones.
+function liveNodes(source: HTMLElement | null, copy: HTMLElement[], sel = HEADINGS): (PMNode | null)[] {
+  const live = Array.from(source?.querySelectorAll<HTMLElement>(sel) ?? []);
   if (live.length !== copy.length) return copy.map(() => null);
   return live.map((el) => (el as HTMLElement & { pmViewDesc?: { node?: PMNode } }).pmViewDesc?.node ?? null);
 }
@@ -802,7 +804,7 @@ function collectNav(clone: HTMLElement, source: HTMLElement, boxes: PageBox[], o
   };
   const flow = clone.querySelector('.tiptap');
   const every = Array.from(flow?.querySelectorAll<HTMLElement>(HEADINGS) ?? []);
-  const nodes = liveHeadingNodes(source, every);
+  const nodes = liveNodes(source, every);
   const heads = every
     .map((h, i) => ({ h, text: headingWords(h, nodes[i]) }))
     .filter(({ h, text }) => !h.closest('[data-toc], [data-page-break-spacer]') && text)
@@ -849,18 +851,15 @@ function collectNav(clone: HTMLElement, source: HTMLElement, boxes: PageBox[], o
   for (const anchor of Array.from(clone.querySelectorAll<HTMLElement>('[data-note-ref]'))) {
     linkOver(anchor, toEl(byAttr('data-note-id', anchor.dataset.noteRef ?? '')));
   }
-  // A table of contents row leads to the heading it lists: the next one in order reading the same.
-  for (const toc of Array.from(clone.querySelectorAll<HTMLElement>('[data-toc]'))) {
-    if ((toc.dataset.tocIndex ?? 'toc') !== 'toc') continue;
-    let from = 0;
-    for (const row of Array.from(toc.querySelectorAll('.toc-entry'))) {
-      const text = squash(row.querySelector('.toc-text')?.textContent);
-      if (!text) continue;
-      const i = heads.findIndex((h, k) => k >= from && (h.text === text || h.title === text || text.endsWith(` ${h.text}`)));
-      if (i < 0) continue;
-      from = i + 1;
-      linkOver(row, toEl(heads[i].el));
-    }
+  // The row of a contents or a list of captions leads to what it lists.
+  const tocs = Array.from(flow?.querySelectorAll<HTMLElement>('[data-toc]') ?? []), indexes = liveNodes(source, tocs, '[data-toc]');
+  if (indexes.some(Boolean)) {
+    const lines = Array.from(flow!.querySelectorAll<HTMLElement>(TEXT_BLOCKS)), behind = liveNodes(source, lines, TEXT_BLOCKS);
+    const blocks = lines.flatMap((el, i) => (behind[i]?.isTextblock ? [{ el, json: behind[i]!.toJSON() }] : []));
+    tocs.forEach((toc, i) => {
+      const at = indexes[i] ? rowBlocks(indexes[i]!.toJSON(), blocks.map((b) => b.json), styleSheet()) : [];
+      toc.querySelectorAll('.toc-entry').forEach((row, k) => linkOver(row, toEl(blocks[at[k]]?.el)));
+    });
   }
   return { outline, links };
 }
@@ -1145,7 +1144,7 @@ export function buildBodyHtml(json: Json, sheet: StyleSheet = styleSheet(), spot
   // What the page's decorations draw on the text goes in first, by the document's positions.
   const known = [...extensions, PrintLook], schema = getSchema(known);
   const doc = PMNode.fromJSON(schema, json);
-  const shown = hoistTextBoxes(bakeStyleHidden(withoutGroups(withLooks(doc, pageLooks(doc)).toJSON())));
+  const shown = linkIndexRows(hoistTextBoxes(bakeStyleHidden(withoutGroups(withLooks(doc, pageLooks(doc)).toJSON()))), sheet, true);
   host.innerHTML = generateHTML(shown, known);
   settleAtoms(host);
   nodeViewLooks(host, PMNode.fromJSON(schema, shown), sheet);
@@ -1347,26 +1346,23 @@ function printTargets(host: HTMLElement): void {
     anchor.id = `note-ref-${anchor.dataset.noteRef}`;
     if (host.querySelector(`[id="note-${CSS.escape(anchor.dataset.noteRef ?? '')}"]`)) jump(anchor, `note-${anchor.dataset.noteRef}`);
   }
-  const heads = Array.from(host.querySelectorAll<HTMLElement>(HEADINGS))
-    .map((h) => ({ el: h, text: headingWords(h) }))
-    .filter(({ el, text }) => !el.closest('[data-toc]') && text)
-    .map((e, k) => { e.el.id ||= `heading-${k + 1}`; return e; });
+  let targets = 0;
   for (const toc of Array.from(host.querySelectorAll<HTMLElement>('div[data-toc]'))) {
-    const attrs = tocAttrsOf(toc), entries: TocEntry[] = attrs.entries ?? [], kind = indexKindOf(attrs.index);
+    const attrs = tocAttrsOf(toc), entries: TocEntry[] = attrs.entries ?? [];
     toc.classList.add('toc');
     const titleText = squash(toc.textContent);
     toc.replaceChildren();
     if (titleText) toc.appendChild(document.createElement('div')).className = 'toc-title';
     if (titleText) toc.firstElementChild!.textContent = titleText;
     if (titleText && toc.dataset.tocTitleStyle) (toc.firstElementChild as HTMLElement).dataset.style = toc.dataset.tocTitleStyle;
-    let from = 0;
     drawIndexRows(toc, attrs, entries, (k) => {
-      const want = squash(entries[k].text);
-      const i = kind === 'toc' ? heads.findIndex((h, n) => n >= from && (h.text === want || want.endsWith(` ${h.text}`))) : -1;
-      const row = document.createElement(i >= 0 ? 'a' : 'div');
-      if (i >= 0) {
-        from = i + 1;
-        row.setAttribute('href', `#${heads[i].el.id}`);
+      // Its bookmark is the file's or `linkIndexRows`' (buildBodyHtml).
+      const { anchor } = entries[k];
+      const target = anchor ? host.querySelector(`[data-bookmark="${CSS.escape(anchor)}"]`)?.closest<HTMLElement>(TEXT_BLOCKS) : null;
+      const row = document.createElement(target ? 'a' : 'div');
+      if (target) {
+        target.id ||= `target-${++targets}`;
+        row.setAttribute('href', `#${target.id}`);
         row.dataset.plain = ''; // the look is its level's, not a link's
       }
       return row;

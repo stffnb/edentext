@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
 // File ▸ Export as PDF… on a document with headings at three levels over three pages, an
-// external link, an internal one to a bookmark, a footnote, header and footer, RTL and CJK
+// external link, an internal one to a bookmark, a contents and a list of figures, a footnote, header and footer, RTL and CJK
 // text, a heading in a table cell, a heading with a note anchor and one with hidden text,
 // and document properties: the raster file's bookmarks, links, info and text, for all pages
 // and for a range, and the range field's refusals, also against pages added in web view.
@@ -14,6 +14,7 @@ const REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships
 const run = (t) => `<w:r><w:t xml:space="preserve">${t}</w:t></w:r>`;
 const p = (inner, ppr = '') => `<w:p>${ppr ? `<w:pPr>${ppr}</w:pPr>` : ''}${inner}</w:p>`;
 const h = (lvl, t) => p(run(t), `<w:pStyle w:val="Heading${lvl}"/>`);
+const fld = (instr, result) => `<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> ${instr} </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>${run(result)}<w:r><w:fldChar w:fldCharType="end"/></w:r>`;
 const brk = '<w:r><w:br w:type="page"/></w:r>';
 const hstyle = (n) => `<w:style w:type="paragraph" w:styleId="Heading${n}"><w:name w:val="heading ${n}"/><w:basedOn w:val="Normal"/><w:pPr><w:outlineLvl w:val="${n - 1}"/></w:pPr><w:rPr><w:b/><w:sz w:val="${36 - n * 4}"/></w:rPr></w:style>`;
 
@@ -21,6 +22,8 @@ function navDocx() {
   const body = [
     h(1, 'Intro Äpfel'),
     p(`${run('See ')}<w:hyperlink r:id="L1">${run('external site')}</w:hyperlink>${run(' and ')}<w:hyperlink w:anchor="target">${run('jump there')}</w:hyperlink>${run(' with a note')}<w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:footnoteReference w:id="1"/></w:r>`),
+    p(fld('TOC \\o "3-3"', 'Deep three')),
+    p(fld('TOC \\c "Figure"', 'Figure 1: A view')),
     p(run('مرحبا بالعالم'), '<w:bidi/>'),
     p(run('سلام ABC عليكم'), '<w:bidi/>'),
     p(run('日本語のテキスト')),
@@ -32,6 +35,7 @@ function navDocx() {
     h(1, 'Chapter Two'),
     p(`${run('Deep three')}<w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:footnoteReference w:id="2"/></w:r>`, '<w:pStyle w:val="Heading3"/>'),
     p(`<w:bookmarkStart w:id="0" w:name="target"/>${run('Target here')}<w:bookmarkEnd w:id="0"/>`),
+    p(run('Figure ') + fld('SEQ Figure \\* ARABIC', '1') + run(': A view')),
     '<w:sectPr><w:headerReference w:type="default" r:id="H1"/><w:footerReference w:type="default" r:id="F1"/><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134" w:header="567" w:footer="567" w:gutter="0"/></w:sectPr>',
   ].join('');
   const files = {
@@ -97,8 +101,8 @@ export async function checkPdfNav({ page, check }) {
   check(nav.xrefOk && nav.pages === 3, `PDF navigation: an update the xref finds, ${nav.pages} pages`);
   check(bookmarks(nav) === 'Intro Äpfel@1:1, Cell heading@2:1, Second level@2:2, Chapter Two@1:3, Deep three@2:3',
     `PDF navigation: bookmarks follow the body's headings, nested by level, a cell's among them, no note number or hidden text (${bookmarks(nav)})`);
-  check(links(nav) === '1→1, 1→3, 1→https://example.org/%C3%A4?q=(1), 3→3',
-    `PDF navigation: a note anchor and an internal link land on their pages, an external link keeps its URL (${links(nav)})`);
+  check(links(nav) === '1→1, 1→3, 1→3, 1→3, 1→https://example.org/%C3%A4?q=(1), 3→3',
+    `PDF navigation: a note anchor and an internal link land on their pages, a contents' and a figure list's row on what they list, an external link keeps its URL (${links(nav)})`);
   check(nav.info.title === 'Navigation (Prüfung) 日本' && nav.info.author === 'Zoë Author' && nav.info.subject === 'Bookmarks and links' && nav.info.keywords === 'pdf, outline' && !!nav.lang,
     `PDF navigation: title, author, subject, keywords and language from the properties (${JSON.stringify({ ...nav.info, lang: nav.lang })})`);
   // Right-to-left text goes out in display order, as readers expect, a left-to-right word in it too.
@@ -108,7 +112,7 @@ export async function checkPdfNav({ page, check }) {
 
   const some = await exportPdf(page, '1, 3');
   const part = some && pdfNavigation(some);
-  check(part?.xrefOk && part.pages === 2 && bookmarks(part) === 'Intro Äpfel@1:1, Cell heading@2:1, Chapter Two@1:2, Deep three@2:2' && links(part) === '1→1, 1→2, 1→https://example.org/%C3%A4?q=(1), 2→2',
+  check(part?.xrefOk && part.pages === 2 && bookmarks(part) === 'Intro Äpfel@1:1, Cell heading@2:1, Chapter Two@1:2, Deep three@2:2' && links(part) === '1→1, 1→2, 1→2, 1→2, 1→https://example.org/%C3%A4?q=(1), 2→2',
     `PDF range 1, 3: two pages, bookmarks and links on the pages kept (${part && `${bookmarks(part)}; ${links(part)}`})`);
   const refused = [];
   for (const r of ['3-1', '9', '', '0', 'a']) if (await exportPdf(page, r)) refused.push(JSON.stringify(r));
