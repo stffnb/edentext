@@ -1,0 +1,204 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
+// The quick access bar: every command on offer finds its control in whatever tab, runs from
+// another tab with its state shown, opens its menu or picker at the bar's button; right click,
+// the customise dialog and the settings rows fill it. run.mjs calls it; `node tests/dom/quickAccess.mjs` runs it alone.
+import { checker, openApp, previewServer, settle, until } from '../browser.mjs';
+
+const KEY = 'edentext-quick-access';
+const para = (text) => ({ type: 'paragraph', content: [{ type: 'text', text }] });
+const row = (...texts) => ({ type: 'tableRow', content: texts.map((x) => ({ type: 'tableCell', content: [para(x)] })) });
+const DOC = { type: 'doc', content: [para('Cherry'), para('Apple'), { type: 'table', content: [row('one', 'two'), row('three', 'four')] }, para('end')] };
+
+export async function quickAccess(page, check) {
+  await page.evaluate((doc) => {
+    localStorage.clear();
+    localStorage.setItem('edentext-doc', JSON.stringify(doc));
+    sessionStorage.setItem('dom-staged-doc', JSON.stringify(doc));
+  }, DOC);
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForSelector('.tiptap');
+  await settle(page, true);
+
+  // The list as another tab of the browser would write it: the bar follows without a reload.
+  const put = async (position, commands) => {
+    await page.evaluate(([k, v]) => {
+      localStorage.setItem(k, v);
+      window.dispatchEvent(new StorageEvent('storage', { key: k }));
+    }, [KEY, JSON.stringify({ position, commands })]);
+    await page.waitForTimeout(400);
+  };
+  const stored = () => page.evaluate((k) => JSON.parse(localStorage.getItem(k) ?? '{"position":"off","commands":[]}'), KEY);
+  const select = async (text, to = text) => {
+    await page.evaluate(([a, b]) => {
+      const { editor } = document.querySelector('.tiptap');
+      const at = (x) => { let p = 0; editor.state.doc.descendants((n, i) => { if (n.isText && n.text === x) p = i; }); return p; };
+      editor.chain().focus().setTextSelection({ from: at(a), to: at(b) + b.length }).run();
+    }, [text, to]);
+    await page.waitForTimeout(300);
+  };
+  const pin = (id) => page.locator(`[data-pin="${id}"]`);
+  const pins = () => page.evaluate(() => [...document.querySelectorAll('[data-pin]')].map((b) => b.dataset.pin));
+  const attr = (id, name) => pin(id).getAttribute(name);
+  const inText = () => page.evaluate(() => !!document.activeElement?.closest('.tiptap'));
+  const openTab = () => page.locator('.ribbon-tab.active').getAttribute('data-tab');
+  const customise = () => page.locator('dialog[open]:has([data-list="chosen"])');
+
+  check(!await page.locator('.quick-bar, .backstage').count(), 'quick access: off at first, and nothing of it is rendered');
+
+  // Right click on a command switches the bar on with it.
+  await page.locator('.ribbon-body [data-cmd="bold"]').click({ button: 'right' });
+  await page.getByText('Add to Quick Access Toolbar', { exact: true }).click();
+  check(JSON.stringify(await stored()) === '{"position":"above","commands":["bold"]}' && await pin('bold').count() === 1,
+    `quick access: a right click adds the command and shows the bar (${JSON.stringify(await stored())})`);
+
+  // Every offered command has its control: in the open tab, out of sight, or in the File menu.
+  await page.click('[data-quick-options]');
+  await page.getByText('Customize Quick Access Toolbar…', { exact: true }).click();
+  const offered = await customise().locator('[data-list="all"] [data-choice]').evaluateAll((els) => els.map((e) => e.dataset.choice));
+  const groupOf = await customise().locator('[data-list="all"] [data-choice]').evaluateAll((els) => Object.fromEntries(els.map((e) => [e.dataset.choice, e.closest('[role="group"]').getAttribute('aria-label')])));
+  const nameless = await customise().locator('[data-list="all"] .text').evaluateAll((els) => els.filter((e) => !e.textContent.trim()).length);
+  await page.keyboard.press('Escape');
+  await select('one');
+  const lost = [];
+  for (let i = 0; i < offered.length; i += 60) {
+    await put('above', offered.slice(i, i + 60));
+    lost.push(...await page.evaluate(() => [...document.querySelectorAll('[data-pin]')].filter((b) => b.title.endsWith('Not available at the cursor position')).map((b) => b.dataset.pin)));
+  }
+  // Only the tabs of an object that is not selected may be missing.
+  const there = await page.locator('.ribbon-tab-file, .ribbon-tab').evaluateAll((els) => els.map((e) => e.textContent.trim()));
+  const stray = lost.filter((id) => there.includes(groupOf[id]));
+  check(offered.length > 300 && !nameless, `quick access: ${offered.length} commands on offer, each with a name`);
+  check(!stray.length && lost.length > 0, `quick access: each finds its control in the shown tabs, the open one or not (missing: ${stray.join(' ') || 'none'}; ${lost.length} of hidden tabs)`);
+
+  for (const position of ['above', 'below']) {
+    const at = (text) => `quick access ${position}: ${text}`;
+    await put(position, ['bold', 'sortParagraphs', 'sort-asc', 'fontColor', 'shapes', 'symbol', 'margins', 'spellLanguage', 'docProperties', 'insertAbove']);
+    await select('Cherry');
+    const bar = await page.locator('.quick-bar').boundingBox();
+    const tabs = await page.locator('.ribbon-tabs').boundingBox();
+    check(position === 'above' ? bar.y + bar.height <= tabs.y + 1 : bar.y > tabs.y + 60, at('in its place'));
+
+    // A switch: acts on the text, shows it, and typing goes on.
+    await pin('bold').click();
+    await until(async () => await attr('bold', 'aria-pressed') === 'true', 3000);
+    check(await attr('bold', 'aria-pressed') === 'true' && await page.locator('.tiptap strong').count() === 1 && await inText(), at('Bold acts, shows pressed and leaves the focus in the text'));
+    await pin('bold').click();
+    await until(async () => await attr('bold', 'aria-pressed') === null, 3000);
+    check(await attr('bold', 'aria-pressed') === null, at('Bold off again'));
+
+    // Greyed with its reason, then free, as the selection allows.
+    check(await attr('sort-asc', 'aria-disabled') === 'true' && (await attr('insertAbove', 'title')).includes('Not available'), at('what the cursor does not allow is greyed and says why'));
+    await select('Cherry', 'Apple');
+    check(await attr('sort-asc', 'aria-disabled') === null, at('two paragraphs selected free the sort'));
+    await pin('sort-asc').click();
+    await page.waitForTimeout(200);
+    check((await page.locator('.tiptap').innerText()).startsWith('Apple') && await inText(), at('an entry of a menu runs without the menu'));
+    await page.evaluate(() => document.querySelector('.tiptap').editor.commands.undo());
+
+    // Menus and pickers, of the open tab and of closed ones: at the button, gone with a second press or Escape.
+    await select('Cherry', 'Apple');
+    const PANELS = { sortParagraphs: '.ribbon-menu', fontColor: '.color-dropdown', shapes: '.shape-menu', symbol: '.char-dropdown', margins: '.ribbon-menu', spellLanguage: '.menu-layer .cm-menu' };
+    for (const [id, css] of Object.entries(PANELS)) {
+      const panel = page.locator(`.ribbon :is(${css})`).filter({ visible: true }).first();
+      const open = async () => { await pin(id).click(); await panel.waitFor({ timeout: 3000 }).catch(() => {}); return panel.boundingBox({ timeout: 500 }).catch(() => null); };
+      const box = await open();
+      const btn = await pin(id).boundingBox();
+      check(!!box && Math.abs(box.x - btn.x) < 4 && box.y >= btn.y + btn.height - 1 && box.y < btn.y + btn.height + 12, at(`${id} opens at its button (${JSON.stringify(box)} at ${JSON.stringify(btn)})`));
+      await pin(id).click();
+      await page.waitForTimeout(200);
+      const second = await panel.count();
+      await open();
+      await page.keyboard.press('Escape');
+      await page.waitForTimeout(200);
+      check(!second && !await panel.count() && await inText(), at(`${id} closes with a second press and with Escape, back in the text`));
+    }
+
+    // From the File menu a dialog; from a table's own tab a command, the open tab staying.
+    await pin('docProperties').click();
+    const dialog = page.locator('dialog[open]');
+    await dialog.waitFor({ timeout: 5000 }).catch(() => {});
+    check(await dialog.count() === 1, at('a File command opens its dialog'));
+    await page.keyboard.press('Escape');
+    await select('one');
+    const tab = await openTab();
+    await pin('insertAbove').click();
+    await until(async () => await page.locator('.tiptap tr').count() === 3, 3000);
+    check(await page.locator('.tiptap tr').count() === 3 && await openTab() === tab && await inText(), at('a table command runs with its tab closed'));
+    await page.evaluate(() => document.querySelector('.tiptap').editor.commands.undo());
+  }
+
+  // By keyboard: one stop, arrows, Enter into the menu, Escape back to the button.
+  await pin('bold').focus();
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('End');
+  await page.keyboard.press('Home');
+  for (let i = 0; i < 6; i++) await page.keyboard.press('ArrowRight');
+  const walked = await page.evaluate(() => document.activeElement?.dataset?.pin);
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(300);
+  const inMenu = await page.evaluate(() => !!document.activeElement?.closest('.ribbon-menu'));
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(200);
+  check(walked === 'margins' && inMenu && await page.evaluate(() => document.activeElement?.dataset?.pin) === 'margins',
+    `quick access: arrows walk the bar, Enter goes into the menu, Escape back (${walked}, ${inMenu})`);
+
+  // The dialog: search, add, move, remove, Cancel keeps nothing, OK all of it.
+  await put('below', ['bold', 'italic']);
+  const openDialog = async () => { await page.click('[data-quick-options]'); await page.getByText('Customize Quick Access Toolbar…', { exact: true }).click(); await customise().waitFor(); };
+  const act = (name) => customise().locator(`[data-customize="${name}"]`).click();
+  const chosen = () => customise().locator('[data-list="chosen"] [data-choice]').evaluateAll((els) => els.map((e) => e.dataset.choice).join());
+  await openDialog();
+  await customise().locator('input[type="search"]').fill('footnote');
+  await customise().locator('[data-list="all"] [data-choice="footnote"]').click();
+  await act('add');
+  const added = await chosen();
+  await act('down');
+  const moved = await chosen();
+  await customise().locator('[data-list="chosen"] [data-choice="bold"]').click();
+  await act('remove');
+  const removed = await chosen();
+  check(added === 'bold,footnote,italic' && moved === 'bold,italic,footnote' && removed === 'italic,footnote', `quick access dialog: add, move, remove (${added} / ${moved} / ${removed})`);
+  await act('cancel');
+  check((await pins()).join() === 'bold,italic', 'quick access dialog: Cancel changes nothing');
+  await openDialog();
+  await act('clear');
+  await customise().locator('[data-list="all"] [data-choice="footnote"]').dblclick();
+  await act('ok');
+  await page.waitForTimeout(200);
+  check((await pins()).join() === 'footnote', `quick access dialog: Remove all, then a double click adds; OK keeps it (${await pins()})`);
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForSelector('.quick-bar');
+  check((await pins()).join() === 'footnote', 'quick access: the bar outlives a reload');
+
+  // Off from its own menu takes the bar and the hidden tabs away; the list stays.
+  await pin('footnote').click({ button: 'right' });
+  await page.getByText('Remove from Quick Access Toolbar', { exact: true }).click();
+  check(!(await pins()).length && await page.locator('.quick-bar .hint').count() === 1, 'quick access: a right click removes; the empty bar says how to fill it');
+  await page.click('[data-quick-options]');
+  await page.locator('.pin-menu').getByText('Off', { exact: true }).click();
+  await page.waitForTimeout(200);
+  check(!await page.locator('.quick-bar, .backstage').count(), 'quick access: switched off again');
+}
+
+if (import.meta.url === new URL(process.argv[1], 'file:').href) {
+  const port = +(process.env.DOM_PORT ?? 4185);
+  const { check, failures } = checker();
+  const server = await previewServer(port);
+  const { browser, page, pageErrors } = await openApp(port);
+  await page.addInitScript(() => {
+    const d = sessionStorage.getItem('dom-staged-doc');
+    if (d !== null) { localStorage.setItem('edentext-doc', d); sessionStorage.removeItem('dom-staged-doc'); }
+  });
+  try {
+    await page.goto(`http://localhost:${port}/`, { waitUntil: 'load' });
+    await quickAccess(page, check);
+    check(!pageErrors.length, `no page errors (${pageErrors.slice(0, 3).join(' | ')})`);
+  } catch (err) {
+    check(false, `quick access threw: ${err.message ?? err}`);
+  } finally {
+    await browser.close();
+    if (server) process.kill(-server.pid);
+  }
+  process.exit(failures.length ? 1 : 0);
+}
