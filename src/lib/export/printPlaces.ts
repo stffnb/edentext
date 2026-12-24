@@ -110,7 +110,7 @@ export function placeFrames(host: El, edge?: (page: number) => number): boolean 
     if ((box ?? el).style.display === 'none') return [];
     return box ? [box, ...inOrder(box)] : [el];
   });
-  const from = live?.querySelector(edge ? FRAME : `.textbox-node, .image-node:is([data-wrap], [data-anchor-page], .frame-group)`) ? liveFrames(live) : [];
+  const from = live?.querySelector(edge || host.querySelector('img[data-rotation]') ? FRAME : `.textbox-node, .image-node:is([data-wrap], [data-anchor-page], .frame-group)`) ? liveFrames(live) : [];
   const to = from.length ? inOrder(host) : [];
   if (!live || !from.length || from.length !== to.length
     || from.some((el, i) => el.classList.contains('textbox-node') !== to[i].matches('div'))) {
@@ -255,7 +255,8 @@ export function placeFrames(host: El, edge?: (page: number) => number): boolean 
       // One in the line, higher than a page's text, goes on across the pages as a block.
       dropSpot(spot, mark);
       return;
-    } else if (el.dataset.wrap || el.dataset.anchorPage || mark.matches('div')) {
+    } else if (el.dataset.wrap || el.dataset.anchorPage || mark.matches('div, [data-rotation]')) {
+      // A turned picture in the line takes the turned size too, which its own copy does not hold.
       const hole = document.createComment('');
       spot.replaceWith(hole);
       const w = wrapperOf(el, mark);
