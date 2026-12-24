@@ -42,6 +42,29 @@ describe('the theme of an opened DOCX', () => {
     expect((await save(pasted)).body).not.toContain('themeColor');
   });
 
+  it('shows the theme colour where the value beside the link says another, and keeps both', async () => {
+    const link = 'w:themeColor="accent1"', said = [`<w:color w:val="00B050" ${link}/>`, `<w:u w:val="single" w:color="00B050" ${link}/>`, '<w:shd w:val="clear" w:color="auto" w:fill="FFFF00" w:themeFill="accent1"/>'];
+    const line = `<w:left w:val="single" w:sz="8" w:space="0" w:color="AA00AA" ${link}/>`, style = '<w:shd w:val="clear" w:color="auto" w:fill="00FFFF" w:themeFill="accent1"/>';
+    const cell = (tcPr: string, text: string) => `<w:tc><w:tcPr><w:tcW w:w="4000" w:type="dxa"/>${tcPr}</w:tcPr><w:p><w:r><w:t>${text}</w:t></w:r></w:p></w:tc>`;
+    const own = docxOf(`<w:p><w:pPr><w:pBdr>${line}</w:pBdr></w:pPr><w:r><w:rPr>${said.join('')}</w:rPr><w:t>linked</w:t></w:r></w:p><w:tbl><w:tblPr><w:tblStyle w:val="Own"/><w:tblW w:w="8000" w:type="dxa"/></w:tblPr>`
+      + `<w:tblGrid><w:gridCol w:w="4000"/><w:gridCol w:w="4000"/></w:tblGrid><w:tr>${cell(`<w:tcBorders>${line}</w:tcBorders>${said[2]}`, 'a')}${cell('', 'b')}</w:tr></w:tbl><w:sectPr/>`, {
+      styles: '<w:style w:type="table" w:default="1" w:styleId="TN"><w:name w:val="Normal Table"/></w:style>'
+        + `<w:style w:type="table" w:customStyle="1" w:styleId="Own"><w:name w:val="Own Look"/><w:basedOn w:val="TN"/><w:tcPr>${style}</w:tcPr></w:style>`,
+      files: { 'word/theme/theme1.xml': theme('336699') } });
+    const edited = importDocx(own) as N, [para, table] = edited.content.content, cells = table.content[0].content;
+    expect([styleOf(edited).color, para.attrs.borderLeft, cells[0].attrs.borderLeft, ...cells.map((c: N) => c.attrs.backgroundColor)].join()).toBe('#336699,1pt solid #336699,1pt solid #336699,#336699,#336699');
+    expect(JSON.stringify(para.content[0].marks)).not.toMatch(/"#(?:00B050|FFFF00)"/i);
+    const once = await openAndSave(own), body = strFromU8(once.files['word/document.xml']);
+    const linked = (xml: string) => (xml.match(/<w:\w+ [^>]*w:theme[^>]*>/g) ?? []).map((t) => `${/^<w:\w+/.exec(t)![0].slice(3)} ${/ w:(?:fill|color|val)="([\dA-F]{6})"/.exec(t)![1]}`);
+    expect(linked(body)).toEqual(['left AA00AA', 'color 00B050', 'u 00B050', 'shd FFFF00', 'left AA00AA', 'shd FFFF00']);
+    expect(strFromU8(once.files['word/styles.xml'])).toContain(style);
+    expect(strFromU8((await openAndSave(once.bytes)).files['word/document.xml'])).toBe(body);
+    styleOf(edited).color = '#00B050';
+    const after = (await save(edited)).body;
+    expect(after).toContain('<w:color w:val="00B050"/>');
+    expect(linked(after)).toEqual(['left AA00AA', 'u 00B050', 'shd FFFF00', 'left AA00AA', 'shd FFFF00']);
+  });
+
   it('loses the link of an Asian font its style no longer has', async () => {
     const asian = importDocx(docxOf('<w:p><w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:eastAsiaTheme="minorEastAsia"/></w:rPr><w:t>\u65e5\u672c</w:t></w:r></w:p><w:sectPr/>', {
       styles: '<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:eastAsiaTheme="minorEastAsia"/></w:rPr></w:rPrDefault></w:docDefaults>',

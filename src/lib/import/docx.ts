@@ -14,7 +14,7 @@ import { ASIAN_SCRIPT_RE, COMPLEX_SCRIPT_RE, dominantScript } from '../utils/scr
 import { AUTO_COLOR } from '../utils/color';
 import { W14 } from '../utils/w14Effects';
 import { runRawBeyond, withThemeFonts } from '../utils/docxRunRaw';
-import { carriedTheme, linksColor, mergeThemeNotes, noteThemeLinks, pageThemeEntry, pickThemeNote, THEME_NOTE, themeLinkOf, themeNoteOf, themeOfEntries, type DocxTheme } from '../utils/docxTheme';
+import { asStated, carriedTheme, linksColor, mergeThemeNotes, noteThemeLinks, pageThemeEntry, pickThemeNote, THEME_NOTE, themeLinkOf, themeNoteOf, themeOfEntries, type DocxTheme } from '../utils/docxTheme';
 import { carriedTableStyles } from '../utils/docxTableStyles';
 import { lengthToPt, WATERMARK_NAME } from './styleResolver';
 import { normalizeColor, countSubListsOn, labelledItems } from '../export/odt';
@@ -667,7 +667,7 @@ export function importDocx(bytes: Uint8Array, convertedImages: ConvertedImages =
     rulesOutside: true,
     // A page border holds its own w:bordersDoNotSurround*; without one they are only carried.
     docxCompat: [...docCompatSwitches(files, ctx.compatMode).filter((e) => !(ownLooks.some((l) => l.border) && e.startsWith('bordersDoNotSurround'))), ...docFontEntries(files), ...(ownTheme ? [ownTheme] : []), ...(pageTheme ? [pageTheme] : []),
-      ...carriedTableStyles(stylesDoc?.documentElement, (name) => !!builtinTableStyles()[name])],
+      ...asStated(stylesDoc, () => carriedTableStyles(stylesDoc?.documentElement, (name) => !!builtinTableStyles()[name]))],
     docxProtection: protection,
     header: first.header,
     footer: first.footer,

@@ -13,9 +13,9 @@ const A = 'http://schemas.openxmlformats.org/drawingml/2006/main';
 export const THEME_NOTE = 'themeLink';
 export const THEME_NOTE_VALUE = /^[\w.%!'()*~\-/+]{1,1500}$/;
 
-// An entry is path/value/base/slot and up to two shifts for a colour ('shd.fill/8FAADC/4472C4/
-// accent1/t99'), rFonts.slot/font/name for a font; entries are joined by '+'.
-const COLOR = /^((?:\w+\.)?\w+\.(?:val|color|fill))\/([\dA-F]{6}|auto|)\/([\dA-F]{6})\/(\w{1,20})((?:\/[ts][\dA-F]{2}){0,2})$/;
+// An entry is path/value/base/slot, up to two shifts and a stated value the theme overrules for
+// a colour ('shd.fill/8FAADC/4472C4/accent1/t99/vFFFF00'), rFonts.slot/font/name for a font; entries are joined by '+'.
+const COLOR = /^((?:\w+\.)?\w+\.(?:val|color|fill))\/([\dA-F]{6}|auto|)\/([\dA-F]{6})\/(\w{1,20})((?:\/[ts][\dA-F]{2}){0,2})(?:\/v([\dA-F]{6}))?$/;
 const FONT = /^rFonts\.(ascii|hAnsi|eastAsia|cs)\/([^/+]*)\/((?:major|minor)(?:HAnsi|Ascii|EastAsia|Bidi))$/;
 // A w14 effect's colour: the shown one, the slot's, the slot and its modifiers but the opacity ('satMod175000').
 const EFFECT = /^fx\.(glow|shadow|textOutline)\/([\dA-F]{6})\/([\dA-F]{6})\/(\w{1,20})((?:\/[a-zA-Z]{3,6}-?\d{1,9}){0,6})$/;
@@ -118,6 +118,18 @@ const EDGE: Record<string, string> = { start: 'left', end: 'right' };
 const FONT_ATTR = { ascii: 'asciiTheme', hAnsi: 'hAnsiTheme', eastAsia: 'eastAsiaTheme', cs: 'cstheme' } as const;
 type FontSlot = keyof typeof FONT_ATTR;
 
+// Colours set to the theme's where the value beside the link said another (Word shows the
+// theme's), by their document: what goes back as it stood is read with them undone.
+type Overruled = { el: Element; attr: string; stated: string; shown: string };
+const overruled = new WeakMap<Document, Overruled[]>();
+export function asStated<T>(doc: Document | null, read: () => T): T {
+  const all = (doc && overruled.get(doc)) ?? [];
+  for (const o of all) o.el.setAttributeNS(W, `w:${o.attr}`, o.stated);
+  try { return read(); } finally { for (const o of all) o.el.setAttributeNS(W, `w:${o.attr}`, o.shown); }
+}
+// A writer's rounding of the same colour is up to two steps a channel off (probed: one).
+const isOther = (a: string, b: string) => [0, 2, 4].some((i) => Math.abs(parseInt(a.slice(i, i + 2), 16) - parseInt(b.slice(i, i + 2), 16)) > 2);
+
 /** One colour of an element as an entry; a value the element leaves out is filled in. */
 function colorEntry(el: Element, path: string, attr: string, theme: DocxTheme): string | null {
   const fill = attr === 'fill' ? 'themeFill' : 'theme';
@@ -130,12 +142,20 @@ function colorEntry(el: Element, path: string, attr: string, theme: DocxTheme): 
   };
   const shifts = shift('Tint', 't') + shift('Shade', 's');
   let value = (el.getAttributeNS(W, attr) ?? '').toUpperCase();
-  if (!/^[\dA-F]{6}$/.test(value)) {
-    const shown = attr !== 'color' || el.localName !== 'shd' || !/^(clear|nil)$/.test(el.getAttributeNS(W, 'val') ?? '');
+  const shown = attr !== 'color' || el.localName !== 'shd' || !/^(clear|nil)$/.test(el.getAttributeNS(W, 'val') ?? '');
+  let stated = '';
+  if (/^[\dA-F]{6}$/.test(value)) {
+    const own = shifted(base, shifts);
+    if (shown && isOther(value, own)) {
+      overruled.set(el.ownerDocument, [...(overruled.get(el.ownerDocument) ?? []), { el, attr, stated: el.getAttributeNS(W, attr)!, shown: own }]);
+      stated = `/v${value}`;
+      el.setAttributeNS(W, `w:${attr}`, value = own);
+    }
+  } else {
     if (shown) el.setAttributeNS(W, `w:${attr}`, value = shifted(base, shifts));
     else value = value === 'AUTO' ? 'auto' : '';
   }
-  return `${path}.${attr}/${value}/${base}/${slot}${shifts}`;
+  return `${path}.${attr}/${value}/${base}/${slot}${shifts}${stated}`;
 }
 
 function fontEntries(el: Element, theme: DocxTheme): string[] {
@@ -235,12 +255,12 @@ export const linksColor = (note: string | undefined, color: string): boolean => 
 const attrOf = (tag: string, name: string) => new RegExp(` w:${name}="([^"]*)"`).exec(tag)?.[1];
 const unescape = (v: string) => v.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
 
-function linkColor(tag: string, attr: string, value: string, base: string, slot: string, shifts: string, theme: DocxTheme): string {
+function linkColor(tag: string, attr: string, value: string, base: string, slot: string, shifts: string, stated: string | undefined, theme: DocxTheme): string {
   if (theme.slot(slot) !== base || (attrOf(tag, attr) ?? '').toUpperCase() !== value.toUpperCase()) return tag;
   const name = attr === 'fill' ? 'themeFill' : 'themeColor';
   if (attrOf(tag, name) != null) return tag;
   const more = [...shifts.matchAll(/([ts])([\dA-F]{2})/g)].map(([, kind, v]) => ` w:${attr === 'fill' ? 'themeFill' : 'theme'}${kind === 't' ? 'Tint' : 'Shade'}="${v}"`).join('');
-  return tag.replace('/>', ` w:${name}="${slot}"${more}/>`);
+  return (stated ? tag.replace(new RegExp(` w:${attr}="[^"]*"`), ` w:${attr}="${stated}"`) : tag).replace('/>', ` w:${name}="${slot}"${more}/>`);
 }
 
 function fontOf(encoded: string): string | null {
@@ -311,9 +331,9 @@ function linkProps(inner: string, note: string, theme: DocxTheme): string {
     if (effect) { out = linkEffect(out, effect, theme); continue; }
     const m = COLOR.exec(entry);
     if (!m) continue;
-    const [, path, value, base, slot, shifts] = m, names = path.split('.'), attr = names.pop()!;
+    const [, path, value, base, slot, shifts, stated] = m, names = path.split('.'), attr = names.pop()!;
     const el = names.pop()!, alias = el === 'left' ? '(?:left|start)' : el === 'right' ? '(?:right|end)' : el;
-    const link = (tag: string) => linkColor(tag, attr, value, base, slot, shifts, theme);
+    const link = (tag: string) => linkColor(tag, attr, value, base, slot, shifts, stated, theme);
     const tag = new RegExp(`<w:${alias} [^>]*/>`);
     if (names.length) out = out.replace(new RegExp(`<w:${names[0]}(?: [^>]*)?>[\\s\\S]*?</w:${names[0]}>`), (box) => box.replace(tag, link));
     else out = out.replace(tag, link);
