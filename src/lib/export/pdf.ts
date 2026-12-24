@@ -1347,6 +1347,7 @@ function printTargets(host: HTMLElement): void {
     toc.replaceChildren();
     if (titleText) toc.appendChild(document.createElement('div')).className = 'toc-title';
     if (titleText) toc.firstElementChild!.textContent = titleText;
+    if (titleText && toc.dataset.tocTitleStyle) (toc.firstElementChild as HTMLElement).dataset.style = toc.dataset.tocTitleStyle;
     let from = 0;
     for (const e of entries) {
       const want = squash(e.text);

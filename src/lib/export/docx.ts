@@ -5607,7 +5607,9 @@ function blocksToDocx(content: TiptapNode[], num: Numbering, contentWidthCm: num
       // The break rides whichever paragraph the index opens with — its title, else the
       // field's own first row, which is where Word keeps it.
       const brk = node.attrs?.breakBefore === 'page';
-      if (tocTitle) out.push(new Paragraph({ children: [new TextRun({ text: tocTitle, bold: true, size: 32 })], spacing: { after: cmToTwip(0.3) }, ...(brk ? { pageBreakBefore: true } : {}) }));
+      const titleStyle = typeof node.attrs?.titleStyle === 'string' && node.attrs.titleStyle;
+      if (tocTitle && titleStyle) out.push(new Paragraph({ style: docxStyleId(titleStyle), children: [new TextRun(tocTitle)], ...(brk ? { pageBreakBefore: true } : {}) }));
+      else if (tocTitle) out.push(new Paragraph({ children: [new TextRun({ text: tocTitle, bold: true, size: 32 })], spacing: { after: cmToTwip(0.3) }, ...(brk ? { pageBreakBefore: true } : {}) }));
       out.push(...indexFieldParagraphs(node, kind, maxLevel, contentWidthCm, brk && !tocTitle));
       if (node.attrs?.docxSdt) for (const p of out.slice(before)) rootOf(p).push(...runsFromXml(heldMarker(node.attrs.docxSdt)));
     }

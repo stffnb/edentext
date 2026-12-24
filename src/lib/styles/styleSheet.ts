@@ -770,7 +770,7 @@ export function styleCss(sheet: StyleSheet): string {
     if (!decls.length) continue;
     const selectors = [`.paper .tiptap ${attr}`];
     if (style.outlineLevel) selectors.push(`.paper .tiptap h${style.outlineLevel}:not([data-style])`);
-    if (style.outlineLevel === 1) selectors.push('.paper .tiptap .toc-title'); // the index heads its list like any chapter
+    if (style.outlineLevel === 1) selectors.push('.paper .tiptap .toc-title:where(:not([data-style]))'); // the index heads its list like any chapter
     // The generated index carries no style name, and a word processor bases its own
     // index styles on the default one — so it follows the document's body text. A
     // header/footer zone takes the style's text half alone (below), as its importers bake

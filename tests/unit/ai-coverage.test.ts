@@ -319,6 +319,7 @@ const SCHEMA: Record<string, Entry> = {
   'tableOfContents.levelLeaders': IMPORT,
   'tableOfContents.numberlessLevels': IMPORT,
   'tableOfContents.levelStyles': IMPORT,
+  'tableOfContents.titleStyle': IMPORT,
   'tableOfContents.citationStyle': same('bibliographyEntry'),
   'tableOfContents.citeBrackets': IMPORT,
   'tableOfContents.entries': na('built from the headings'),

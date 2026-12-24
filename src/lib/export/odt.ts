@@ -2139,7 +2139,7 @@ function applyFlowSections(odtBytes: Uint8Array, flows: (FlowSection | null)[]):
 // One generated table of contents, collected by replaceTableOfContents and emitted by
 // applyToc. Entries are the cached heading→page rows (the node view keeps them current).
 type TocEntry = { text: string; level: number; page: PagePrint; pages?: PagePrint[]; see?: string };
-type TocExport = { kind: IndexKind; entries: TocEntry[]; title: string | null; maxLevel: number; leader: string | null; tabPosCm: number | null; pageNumbers: boolean; pageless: number[]; levelLeaders: (string | null)[] | null; numberless: number[]; levelStyles: (string | null)[] | null; citationStyle: CitationStyle; citeBrackets: CiteBrackets | null; columns: ColumnsExport | null; seqCategory: string | null; seqName: string | null; sourceStyles: { style: string; level: number }[]; links: boolean };
+type TocExport = { kind: IndexKind; entries: TocEntry[]; title: string | null; titleStyle: string | null; maxLevel: number; leader: string | null; tabPosCm: number | null; pageNumbers: boolean; pageless: number[]; levelLeaders: (string | null)[] | null; numberless: number[]; levelStyles: (string | null)[] | null; citationStyle: CitationStyle; citeBrackets: CiteBrackets | null; columns: ColumnsExport | null; seqCategory: string | null; seqName: string | null; sourceStyles: { style: string; level: number }[]; links: boolean };
 
 // Swap each top-level tableOfContents node for a marker paragraph carrying the TOC
 // sentinel and collect its cached entries. Top-level only (like replacePageBreaks): a
@@ -2178,6 +2178,7 @@ function replaceTableOfContents(doc: TiptapNode, tocs: TocExport[], textCm: (sec
         pageless: indexKindOf(child.attrs?.index) === 'toc' ? pagelessLevels(child.attrs?.pagelessLevels) ?? [] : [],
         levelLeaders: indexKindOf(child.attrs?.index) === 'toc' ? levelLeaders(child.attrs?.levelLeaders) : null,
         numberless: indexKindOf(child.attrs?.index) === 'toc' ? pagelessLevels(child.attrs?.numberlessLevels) ?? [] : [],
+        titleStyle: typeof child.attrs?.titleStyle === 'string' && child.attrs.titleStyle ? child.attrs.titleStyle : null,
         levelStyles: Array.isArray(child.attrs?.levelStyles) ? (child.attrs!.levelStyles as (string | null)[]) : null,
         citationStyle: isCitationStyle(child.attrs?.citationStyle) ? child.attrs!.citationStyle : 'key',
         citeBrackets: child.attrs?.citeBrackets && typeof child.attrs.citeBrackets === 'object' ? child.attrs.citeBrackets as CiteBrackets : null,
@@ -7210,6 +7211,8 @@ function indexTabStyles(tocs: TocExport[], tabPosCm: number, sheet: StyleSheet):
   })).join('');
 }
 
+const tocTitleStyle = (toc: TocExport): string => (toc.titleStyle ? odfStyleName(toc.titleStyle) : ODF_INDEX[toc.kind].heading);
+
 function tocLevelStyle(toc: TocExport, level: number): string {
   const own = toc.levelStyles?.[level - 1];
   return own ? odfStyleName(own) : `${ODF_INDEX[toc.kind].entryStyle}${level}`;
@@ -7294,7 +7297,7 @@ function tocXml(toc: TocExport, index: number, bibTypes: string[]): string {
           .join('');
   const source =
     `<text:${spec.el}-source${sourceAttrs}>` +
-    (title ? `<text:index-title-template text:style-name="${spec.heading}">${escapeXml(title)}</text:index-title-template>` : '') +
+    (title ? `<text:index-title-template text:style-name="${tocTitleStyle(toc)}">${escapeXml(title)}</text:index-title-template>` : '') +
     templates +
     (toc.kind === 'toc' ? indexSourceStylesXml(toc.sourceStyles) : '') +
     `</text:${spec.el}-source>`;
@@ -7302,7 +7305,7 @@ function tocXml(toc: TocExport, index: number, bibTypes: string[]): string {
     `<text:index-body>` +
     (title
       ? `<text:index-title text:name="${escapeXml(name)}_Head">` +
-        `<text:p text:style-name="${spec.heading}">${escapeXml(title)}</text:p>` +
+        `<text:p text:style-name="${tocTitleStyle(toc)}">${escapeXml(title)}</text:p>` +
         `</text:index-title>`
       : '') +
     toc.entries
@@ -7579,12 +7582,12 @@ function applyToc(odtBytes: Uint8Array, tocs: TocExport[], contentWidthCm: numbe
   // One set of entry styles per index family actually present; a caption index has the
   // single level its ODF template declares, an alphabetical index three.
   // A level style the document itself defines under a minted name stays the document's.
-  const named = new Set(tocs.flatMap(t => t.levelStyles ?? []).filter((n): n is string => !!n && !!sheet.paragraph[n]).map(odfStyleName));
+  const named = new Set(tocs.flatMap(t => [t.titleStyle, ...t.levelStyles ?? []]).filter((n): n is string => !!n && !!sheet.paragraph[n]).map(odfStyleName));
   const styles = [...new Set(tocs.map(t => t.kind))]
     .map((kind) => {
       const spec = ODF_INDEX[kind];
       const levels = kind === 'toc' ? HEADING_LEVELS : kind === 'alphabetical' ? [1, 2, 3] : [1];
-      return contentsHeadingStyle(spec.heading)
+      return (named.has(spec.heading) ? '' : contentsHeadingStyle(spec.heading))
         + levels.filter(l => !named.has(`${spec.entryStyle}${l}`)).map(l => contentsEntryStyle(`${spec.entryStyle}${l}`, l, tabPosCm)).join('');
     })
     .join('')

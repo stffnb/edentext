@@ -2338,6 +2338,10 @@ function convertToc(el: Element, ctx: Ctx, indexKind: IndexKind): Node {
   // No <text:index-title> means the index really has none — its heading is an ordinary
   // paragraph above it, and adding ours would double it.
   const title = el.getElementsByTagNameNS(NS.text, 'index-title')[0]?.textContent?.trim() ?? '';
+  // Its named style, unless that is only the default one (this export's own title look).
+  const titlePara = el.getElementsByTagNameNS(NS.text, 'index-title')[0]?.getElementsByTagNameNS(NS.text, 'p')[0];
+  const titleNamed = title ? ctx.resolver.namedAncestor(titlePara?.getAttributeNS(NS.text, 'style-name') ?? null) : null;
+  const titleStyle = titleNamed && (ctx.styleNames.get(titleNamed) ?? titleNamed);
   const family = el.localName;
   const source = el.getElementsByTagNameNS(NS.text, `${family}-source`)[0];
   const depth = Number(source?.getAttributeNS(NS.text, 'outline-level'));
@@ -2433,6 +2437,10 @@ function convertToc(el: Element, ctx: Ctx, indexKind: IndexKind): Node {
     if (numbered.length && numbered.length < listed.length) {
       attrs.numberlessLevels = listed.filter((t) => !numbered.includes(t)).map(levelOf).sort((a, b) => a - b);
     }
+  }
+  if (titleNamed && titleStyle !== DEFAULT_STYLE) {
+    ctx.usedStyles.add(titleNamed);
+    attrs.titleStyle = titleStyle;
   }
   if (levelStyles.some(Boolean)) attrs.levelStyles = Array.from(levelStyles, (s) => s ?? null);
   // The index's own section style may lay its rows out in columns.

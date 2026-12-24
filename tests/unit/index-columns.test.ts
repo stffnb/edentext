@@ -3,7 +3,7 @@
 // An alphabetical index in columns: Word opens the INDEX field in the paragraph that ends
 // the section before and caches its rows in a multi-column section of their own.
 import { describe, it, expect } from 'vitest';
-import { zipSync, strToU8 } from 'fflate';
+import { strFromU8, unzipSync, zipSync, strToU8 } from 'fflate';
 import { importDocx } from '../../src/lib/import/docx';
 import { importOdt } from '../../src/lib/import/odt';
 import { buildDocx } from '../../src/lib/export/docx';
@@ -80,5 +80,30 @@ describe('an index in columns', () => {
       const [, ...sizes] = indexOf(back).attrs.columnWidths.split(' ').map(Number);
       [3000, 720, 5628].forEach((w, i) => expect(Math.abs(sizes[i] - w)).toBeLessThanOrEqual(5));
     }
+  });
+});
+
+describe('the title of an ODT index', () => {
+  const save = (r: any) => (buildOdt as any)(r.content, ...Array(5).fill(undefined), r.styles);
+  const toc = { type: 'doc', content: [{ type: 'tableOfContents', attrs: { title: 'Contents', entries: [] } }, { type: 'paragraph' }] };
+
+  it('keeps the paragraph style its file gives it, in both formats', async () => {
+    const files = unzipSync(await save({ content: toc }));
+    expect(indexOf(importOdt(zipSync(files))).attrs.titleStyle).toBeUndefined();
+    const own = '<style:style style:name="Contents_20_Heading" style:display-name="Contents Heading" style:family="paragraph" style:parent-style-name="Standard"><style:text-properties fo:font-size="20pt" fo:color="#225588"/></style:style>';
+    files['content.xml'] = strToU8(strFromU8(files['content.xml']).replace(/<style:style style:name="Contents_20_Heading"[\s\S]*?<\/style:style>/, ''));
+    files['styles.xml'] = strToU8(strFromU8(files['styles.xml']).replace('</office:styles>', `${own}</office:styles>`));
+    let r: any = importOdt(zipSync(files));
+    for (let i = 0; i < 2; i++) {
+      expect(indexOf(r).attrs).toMatchObject({ title: 'Contents', titleStyle: 'Contents Heading' });
+      expect(r.styles.paragraph['Contents Heading'].text).toMatchObject({ color: '#225588' });
+      const saved = unzipSync(await save(r));
+      expect(strFromU8(saved['content.xml'])).toMatch(/<text:index-title [^>]*><text:p text:style-name="Contents_20_Heading">/);
+      expect(strFromU8(saved['content.xml'])).not.toContain('style:name="Contents_20_Heading"');
+      r = importOdt(zipSync(saved));
+    }
+    const docx = unzipSync(await (buildDocx as any)(r.content, ...Array(5).fill(undefined), r.styles));
+    const id = /w:styleId="([^"]*)"[^>]*><w:name w:val="Contents Heading"/.exec(strFromU8(docx['word/styles.xml']))![1];
+    expect(strFromU8(docx['word/document.xml'])).toMatch(new RegExp(`<w:pStyle w:val="${id}"/>(?:(?!</w:p>).)*Contents<`));
   });
 });
