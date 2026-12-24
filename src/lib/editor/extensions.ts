@@ -57,7 +57,7 @@ import { BlockFontSize } from './extensions/blockFontSize';
 import { ParagraphStyle } from './extensions/paragraphStyle';
 import { CharacterStyle } from './extensions/characterStyle';
 import { SymbolMark } from './extensions/symbol';
-import { PageBreak, ZoneSplit } from './extensions/pageBreak';
+import { BlockProps, PageBreak, ZoneSplit } from './extensions/pageBreak';
 import { TextDirection } from './extensions/textDirection';
 import { Language } from './extensions/language';
 import { Indent } from './extensions/indent';
@@ -358,6 +358,7 @@ export const extensions = [
   CharacterStyle,
   // A character of a symbol font (DOCX w:sym), kept beside its Unicode text.
   SymbolMark,
+  BlockProps,
   PageBreak,
   // Per-block base direction, overriding the page's (storage/writingMode.ts).
   TextDirection,

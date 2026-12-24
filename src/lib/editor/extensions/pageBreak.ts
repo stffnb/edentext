@@ -223,21 +223,15 @@ const textAttr = (name: string, data: string) => ({
   renderHTML: (attributes: Record<string, unknown>) => (attributes[name] ? { [data]: String(attributes[name]) } : {}),
 });
 
-export const PageBreak = Extension.create({
-  name: 'pageBreak',
-
-  addOptions() {
-    return {
-      types: ['paragraph', 'heading'] as string[],
-    };
-  },
-
+// What a paragraph or table says beside its breaks. A header or footer has these too:
+// it draws few of them, but editing it must not take them out of the file.
+export const BlockProps = Extension.create({
+  name: 'blockProps',
   addGlobalAttributes() {
     return [
       {
-        types: this.options.types,
+        types: ['paragraph', 'heading'],
         attributes: {
-          breakBefore,
           ...keeps,
           // LibreOffice's Text Flow ▸ Hyphenation off for this paragraph, Word's
           // w:suppressAutoHyphens. Only "off" travels: Word cannot turn hyphenation
@@ -249,23 +243,12 @@ export const PageBreak = Extension.create({
             renderHTML: (attributes: Record<string, unknown>) =>
               attributes.noHyphenation === true ? { 'data-no-hyphenation': 'true' } : {},
           },
-          // First block of a new section (w:sectPr, ODF style:master-page-name): what
-          // gives it its own header/footer. Ordinal, so editing can't desync an index.
-          sectionBreak,
         },
       },
       { types: ['note'], attributes: keeps },
       {
-        // An index is a block atom, so a section can open with one exactly as it can
-        // with a table; ODF keeps both on the index's own first body paragraph.
-        types: ['tableOfContents'],
-        attributes: { breakBefore, sectionBreak },
-      },
-      {
         types: ['table'],
         attributes: {
-          breakBefore,
-          sectionBreak,
           // ODF style:may-break-between-rows="false": no page break falls between two
           // of the table's rows, so one too tall for the space left moves whole. A
           // table taller than a page still breaks — the rule is then unsatisfiable.
@@ -302,6 +285,43 @@ export const PageBreak = Extension.create({
               return n ? { 'data-repeat-header': n === 1 ? 'true' : String(n) } : {};
             },
           },
+        },
+      },
+    ];
+  },
+});
+
+export const PageBreak = Extension.create({
+  name: 'pageBreak',
+
+  addOptions() {
+    return {
+      types: ['paragraph', 'heading'] as string[],
+    };
+  },
+
+  addGlobalAttributes() {
+    return [
+      {
+        types: this.options.types,
+        attributes: {
+          breakBefore,
+          // First block of a new section (w:sectPr, ODF style:master-page-name): what
+          // gives it its own header/footer. Ordinal, so editing can't desync an index.
+          sectionBreak,
+        },
+      },
+      {
+        // An index is a block atom, so a section can open with one exactly as it can
+        // with a table; ODF keeps both on the index's own first body paragraph.
+        types: ['tableOfContents'],
+        attributes: { breakBefore, sectionBreak },
+      },
+      {
+        types: ['table'],
+        attributes: {
+          breakBefore,
+          sectionBreak,
         },
       },
     ];

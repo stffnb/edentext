@@ -29,6 +29,15 @@ describe('the zone schema', () => {
     expect(zone.marks.comment).toBeUndefined();
     expect(Object.keys(body.nodes).filter((n) => !zone.nodes[n]).sort()).toEqual(['columns', 'note', 'noteRef', 'noteSection', 'tableOfContents']);
   });
+  // Whatever else a block says has to outlive an edit of the zone, drawn there or not.
+  it('leaves out no property of a block but the page flow', () => {
+    const zone = getSchema(zoneExtensions()), body = getSchema(extensions);
+    const flow = ['breakBefore', 'sectionBreak', 'joinPrev'];
+    for (const [name, type] of Object.entries(zone.nodes)) {
+      const all = Object.keys(body.nodes[name]?.spec.attrs ?? {});
+      expect(all.filter((a) => !(a in (type.spec.attrs ?? {})) && !flow.includes(a)), name).toEqual([]);
+    }
+  });
   it('checks and corrects only the zone being edited', () => {
     const names = (live: boolean) => zoneExtensions('', live).map((e) => e.name);
     for (const n of ['spellCheck', 'grammarCheck', 'autoCorrect', 'searchReplace']) expect(names(true), n).toContain(n);
