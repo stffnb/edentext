@@ -71,6 +71,30 @@ export function domCellAround(target: HTMLElement | null): HTMLElement | null {
   return el;
 }
 
+// A press on a border drags it only past this many px; short of it, it is a click.
+export const DRAG_SLOP = 3;
+
+// The caret in the cell a click on its border landed in: the press was taken from the
+// browser. Read inside the cell's nearest block, as the border and, in WebKit, the cell's
+// margin may answer for a neighbour.
+export function caretAtClick(view: EditorView, event: MouseEvent): void {
+  if (event.shiftKey) return;
+  const { clientX: x, clientY: y } = event;
+  const away = (r: DOMRect) => Math.max(r.top - y, y - r.bottom, 0);
+  const block = [...(domCellAround(event.target as HTMLElement | null)?.children ?? [])]
+    .filter((el) => !el.matches('.column-resize-handle, .row-resize-handle, [data-page-break-spacer]'))
+    .map((el) => el.getBoundingClientRect())
+    .reduce<DOMRect | null>((best, r) => (best && away(best) <= away(r) ? best : r), null);
+  const inside = (v: number, from: number, to: number) => {
+    const inset = Math.min(2, (to - from) / 2);
+    return Math.max(from + inset, Math.min(to - inset, v));
+  };
+  const at = view.posAtCoords(block
+    ? { left: inside(x, block.left, block.right), top: inside(y, block.top, block.bottom) }
+    : { left: x, top: y });
+  if (at) view.dispatch(view.state.tr.setSelection(TextSelection.near(view.state.doc.resolve(at.pos))));
+}
+
 // Resolve the border near the pointer: the cell that owns it plus which border it is.
 // For "right" that's the cell left of the border, for "left" the cell right of it —
 // unless the border is the table's own outer edge (first/last column). cell -1 = none.
@@ -225,6 +249,7 @@ function startEdgeDrag(view: EditorView, event: MouseEvent, cellPos: number, sid
       finish();
       return;
     }
+    if (!moved && Math.abs(e.clientX - startX) < DRAG_SLOP) return;
     const dx = (e.clientX - startX) / zoom;
     if (rtl) {
       const m = edgeResize(startPercents, tableWidth, mr0, ml0, side, -dx);
@@ -250,6 +275,7 @@ function startEdgeDrag(view: EditorView, event: MouseEvent, cellPos: number, sid
         });
       }
       view.dispatch(view.state.tr.setMeta(tableColumnResizeKey, { setDragging: false } as ResizeAction));
+      if (!moved) caretAtClick(view, event);
     }
   }
 
@@ -307,6 +333,7 @@ function handleMouseDown(view: EditorView, event: MouseEvent): boolean {
       finish();
       return;
     }
+    if (!moved && Math.abs(e.clientX - startX) < DRAG_SLOP) return;
     let newLeft = startPercents[leftCol] + sign * ((e.clientX - startX) / contentWidth) * 100;
     newLeft = Math.max(minPct, Math.min(pairSum - minPct, newLeft));
     const newRight = pairSum - newLeft;
@@ -330,6 +357,7 @@ function handleMouseDown(view: EditorView, event: MouseEvent): boolean {
         commitColumnWidths(view, activeHandle, finalPercents);
       }
       view.dispatch(view.state.tr.setMeta(tableColumnResizeKey, { setDragging: false } as ResizeAction));
+      if (!moved) caretAtClick(view, event);
     }
   }
 

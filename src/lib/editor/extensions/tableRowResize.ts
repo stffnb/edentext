@@ -7,7 +7,7 @@ import type { EditorState } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { EditorView } from '@tiptap/pm/view';
 import { cellAround } from '@tiptap/pm/tables';
-import { domCellAround, tableColumnResizeKey } from './tableColumnResize';
+import { DRAG_SLOP, caretAtClick, domCellAround, tableColumnResizeKey } from './tableColumnResize';
 
 // Row-height drag: changes the row above the grid line, min-height
 // semantics (stored as `rowHeight` in tableRow.ts). Live preview is a meta-only
@@ -81,7 +81,8 @@ function handleMouseMove(view: EditorView, event: MouseEvent): void {
 }
 
 function handleMouseDown(view: EditorView, event: MouseEvent): boolean {
-  if (!view.editable) return false;
+  // A second press at once is a double click on the text there: the browser's.
+  if (!view.editable || event.detail > 1) return false;
   const state = tableRowResizeKey.getState(view.state);
   if (!state || state.activeRow === -1 || state.dragging) return false;
 
@@ -128,6 +129,7 @@ function handleMouseDown(view: EditorView, event: MouseEvent): boolean {
       finish();
       return;
     }
+    if (!moved && Math.abs(e.clientY - startY) < DRAG_SLOP) return;
     pendingHeight = Math.max(MIN_ROW_PX, Math.round(startHeight + (e.clientY - startY) / zoom));
     lastHeight = pendingHeight;
     moved = true;
@@ -151,6 +153,7 @@ function handleMouseDown(view: EditorView, event: MouseEvent): boolean {
       view.dispatch(
         view.state.tr.setMeta(tableRowResizeKey, { setDragging: false, setPreview: null } as RowResizeAction),
       );
+      caretAtClick(view, event);
     }
   }
 
