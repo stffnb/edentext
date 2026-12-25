@@ -219,12 +219,15 @@ export function insertableAutoText(content: AutoTextContent, tr: Transaction, st
   return fitted?.length ? withOwnIds(fitted, tr.doc) : null;
 }
 
-/** Inserts an entry at the caret of any editor, a header's too, which lacks the AutoText
- *  commands. False where nothing was inserted. */
+/** Inserts an entry at the caret of any editor, a header's too. False where nothing was
+ *  inserted: a contents table in a note or a header, a text box in a text box. */
 export function insertAutoTextEntry(editor: Editor | null | undefined, entry: { content: AutoTextContent }): boolean {
   if (!editor?.isEditable) return false;
-  return editor.chain().focus().command(({ tr, state, commands }) => {
+  const before = editor.state.doc;
+  const done = editor.chain().focus().command(({ tr, state, commands }) => {
     const content = insertableAutoText(entry.content, tr, state);
     return !!content && commands.insertContent(content);
   }).run();
+  // A guard may still have refused it (textBox.ts).
+  return done && editor.state.doc !== before;
 }

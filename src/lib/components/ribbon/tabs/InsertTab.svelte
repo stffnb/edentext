@@ -323,7 +323,7 @@
                 <div class="rb-menu-label rb-menu-own">{group.category || t().autoText.noCategory}</div>
               {/if}
               {#each group.entries as entry (entry.id)}
-                <button role="menuitem" title={autoTextPreview(entry)} onclick={() => { closeMenu(); insertAutoTextEntry(editor, entry); }}>
+                <button role="menuitem" title={autoTextPreview(entry)} onclick={() => { closeMenu(); if (!insertAutoTextEntry(editor, entry)) alert(t().autoText.cannotInsert); }}>
                   <span class="rb-entry" dir="auto">{entry.name}</span>{#if entry.shortcut}<bdi class="menu-key">{entry.shortcut}</bdi>{/if}
                 </button>
               {/each}

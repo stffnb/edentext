@@ -369,6 +369,34 @@ describe('what an entry holds', () => {
     expect((await capture(make([p({ type: 'image', attrs: { src: `${IDB_SRC}gone` } })]))).missing).toBe(1);
   });
 
+  it('is refused with a word where it cannot stand, the typed shortcut left', async () => {
+    const said = vi.fn();
+    vi.stubGlobal('alert', said);
+    const f3 = (e: Editor) => e.view.someProp('handleKeyDown', (f) => f(e.view, new KeyboardEvent('keydown', { key: 'F3' })));
+    const box: Json = { type: 'textBox', attrs: { width: 100, height: 50 }, content: [p(text('in'))] };
+    await addAutoText([{ ...entry, name: 'T', shortcut: 'toc', content: [{ type: 'tableOfContents' }] }, { ...entry, name: 'B', shortcut: 'box', content: [p(box)] }]);
+    for (const [content, at, zone] of [
+      [[p(text('toc'))], 'toc', true],
+      [[p({ type: 'noteRef', attrs: { id: 'n1' } }), { type: 'noteSection', content: [{ type: 'note', attrs: { id: 'n1' }, content: [text('toc')] }] }], 'toc', false],
+      [[p({ ...box, content: [p(text('box'))] })], 'box', false],
+    ] as [Json[], string, boolean][]) {
+      const e = make(content, zone);
+      e.state.doc.descendants((n, pos) => { if (n.text === at) e.commands.setTextSelection(pos + at.length); });
+      const before = e.state.doc;
+      expect(f3(e)).toBe(true);
+      expect(e.state.doc.eq(before), at).toBe(true);
+      const listed = autoTextEntries().find((x) => x.shortcut === at)!;
+      expect(insertAutoTextEntry(e, listed)).toBe(false);
+    }
+    expect(said).toHaveBeenCalledTimes(3);
+    // A header expands what it can hold, as the text does.
+    const zone = make([p(text('mfg'))], true);
+    zone.commands.setTextSelection(4);
+    expect(f3(zone)).toBe(true);
+    expect(zone.state.doc.textContent).toBe('Yours, Ada');
+    expect(said).toHaveBeenCalledTimes(3);
+  });
+
   it('goes into a header without what a header cannot hold, and into a note as its text', () => {
     const zone = make([p()], true);
     expect(insertAutoTextEntry(zone, { content: rich })).toBe(true);

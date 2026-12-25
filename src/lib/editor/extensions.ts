@@ -612,7 +612,7 @@ const BODY_ONLY = new Set([
   'undoRedo', 'stateHistory',
 ]);
 // Typing aids the zone being edited does have: a stored zone is only drawn, never typed in.
-const LIVE_ZONE = new Set(['autoCorrect', 'spellCheck', 'grammarCheck', 'clipboardHistory']);
+const LIVE_ZONE = new Set(['autoText', 'autoCorrect', 'spellCheck', 'grammarCheck', 'clipboardHistory']);
 
 // A header or footer is a text area like the body, with the page fields on top.
 // Only a zone being edited records: the others show a stored zone, never an edit of it,
