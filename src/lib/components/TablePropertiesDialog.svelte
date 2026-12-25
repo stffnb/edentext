@@ -337,13 +337,13 @@
   .row > span { flex: 1; white-space: nowrap; color: var(--color-text-muted); }
   .row em { width: 2em; font-style: normal; color: var(--color-text-muted); }
 
-  @media (max-width: 600px) {
+  @media (max-width: 880px) {
     .grid { grid-template-columns: 1fr; }
     .row > span { white-space: normal; }
   }
 
   .row input, .row select {
-    width: 96px;
+    width: 150px;
     height: 26px;
     border: 1px solid var(--color-border);
     border-radius: var(--radius);
@@ -352,7 +352,7 @@
     padding: 0 6px;
     font: inherit;
   }
-  .row select { width: calc(96px + 2em + 8px); }
+  .row select { width: calc(150px + 2em + 8px); }
   .row input { text-align: right; }
   .row.wide { grid-column: 1 / -1; }
   .row.wide input { flex: 3; text-align: start; }

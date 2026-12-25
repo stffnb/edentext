@@ -277,13 +277,13 @@
   .row > span { flex: 1; white-space: nowrap; color: var(--color-text-muted); }
   .row em { width: 2em; font-style: normal; color: var(--color-text-muted); }
 
-  @media (max-width: 600px) {
+  @media (max-width: 780px) {
     .grid { grid-template-columns: 1fr; }
     .row > span { white-space: normal; }
   }
 
   .row input, .row select {
-    width: 72px;
+    width: 120px;
     height: 26px;
     border: 1px solid var(--color-border);
     border-radius: var(--radius);
@@ -292,8 +292,8 @@
     padding: 0 6px;
     font: inherit;
   }
-  .row select { width: calc(72px + 2em + 8px); }
-  .row select.font { width: 180px; }
+  .row select { width: calc(120px + 2em + 8px); }
+  .row select.font { width: 200px; }
   .row input { text-align: right; }
   /* The spin buttons stay in view, as in the other dialogs' number fields. */
   .row input::-webkit-inner-spin-button { opacity: 1; }
