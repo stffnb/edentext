@@ -109,6 +109,30 @@ export const LIST_FIT_CASES: [string, string, Act[]][] = [
   ['a sub-list lifted by Delete after one\'s own text', NESTED_DEEP, [(e) => select(e, 8), (e) => e.commands.insertContent(' xx'), liftSubList(12, 36)]],
 ];
 
+// A paste as the clipboard brings it.
+const paste = (html: string): Act => (e) => e.view.pasteHTML(html, new Event('paste') as ClipboardEvent);
+const key = (name: string): Act => (e) => e.commands.keyboardShortcut(name);
+const TWO = '<p>PP</p><p>QQ</p>';
+const TWO_ITEMS = '<ul><li><p>LL</p></li><li><p>MM</p></li></ul>';
+const SUBS = '<ul><li><p>one</p><ul><li><p>aa</p></li><li><p>bb</p></li></ul></li><li><p>two</p></li></ul><p>tail</p>';
+const CENTERED = '<h1>Head</h1><p style="text-align: center">body</p><p>tail</p>';
+const NUMBERED = '<ol><li><p>one</p></li><li><p>two</p></li></ol><p>mid</p><ol start="3"><li><p>three</p></li></ol><p>tail</p>';
+
+/** Edits that hand a block's format or lists to another one: rejecting has to find them. */
+export const HANDED_CASES: [string, string, Act[]][] = [
+  ['paragraphs pasted at a heading\'s start', CENTERED, [(e) => select(e, 1), paste(TWO)]],
+  ['the same into its text, after one\'s own word there', CENTERED, [(e) => select(e, 1), (e) => e.commands.insertContent('xy'), (e) => select(e, 2), paste(TWO)]],
+  ['paragraphs pasted over text up to a heading', '<p>aaaa</p><p>bbbb</p><h1>Head</h1><p>tail</p>', [(e) => select(e, 2, 13), paste(TWO)]],
+  ['a list pasted at the start of a paragraph just centred', THREE, [(e) => select(e, 7), (e) => e.commands.setTextAlign('center'), paste(TWO_ITEMS)]],
+  ['a list pasted, joined to one paragraph again', CENTERED, [(e) => select(e, 7), paste(TWO_ITEMS), (e) => select(e, 14), (e) => e.commands.joinBackward()]],
+  ['a list pasted into an empty paragraph made an item', BLANK, [(e) => select(e, 7), (e) => e.commands.toggleBulletList(), paste(TWO_ITEMS)]],
+  ['a list pasted at a struck word whose paragraph an Enter ended', THREE, [(e) => select(e, 7, 9), key('Enter'), (e) => select(e, 7), paste(TWO_ITEMS)]],
+  ['the first of two sub-items out of its list', SUBS, [(e) => select(e, 10), (e) => e.commands.toggleBulletList()]],
+  ['Enter twice in a numbered list', NUMBERED, [(e) => select(e, 6), key('Enter'), key('Enter')]],
+  ['paragraphs pasted into an item two numbered lists joined over', NUMBERED, [(e) => select(e, 17), (e) => e.commands.toggleOrderedList(), (e) => e.commands.setTextSelection(e.state.selection.$from.start()), paste(TWO)]],
+  ['a sub-item\'s parent out of its list, then all in one', SUBS, [(e) => select(e, 4), (e) => e.commands.toggleBulletList(), (e) => select(e, 2, e.state.doc.content.size - 2), (e) => e.commands.toggleBulletList()]],
+];
+
 /** Blocks taking the place of what was there: its removal is a change of its own. */
 export const REPLACE_CASES: [string, string, Act[]][] = [
   ['a picture put over a picture', '<p>aa<img src="a.png">bb</p>', [(e) => e.commands.setNodeSelection(3), (e) => e.commands.insertContent({ type: 'image', attrs: { src: 'b.png' } })]],

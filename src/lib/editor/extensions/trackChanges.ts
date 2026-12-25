@@ -68,7 +68,9 @@ export type RevMark = { insertion?: RevisionAttrs; deletion?: RevisionAttrs };
 export type ListLevel = { type: string; attrs: Record<string, unknown> };
 /** A block's own format: its type, every attr that shows and the lists around it; `list`
  *  is absent where a file does not say. */
-export type BlockFormat = { type: string; attrs: Record<string, unknown>; list?: ListLevel[] };
+// `edge` says what the first block of a list records for the whole of it: that an edit joined
+// the list to the one before it, or cut it off that one.
+export type BlockFormat = { type: string; attrs: Record<string, unknown>; list?: ListLevel[]; edge?: 'joined' | 'cut' };
 export type RevFormat = RevisionAttrs & { old: BlockFormat | null };
 
 // One compare records hundreds within a millisecond, so the count keeps them apart.
@@ -189,6 +191,13 @@ function listChain(doc: PMNode, pos: number): ListLevel[] {
     if (LISTS.has(type.name)) out.push({ type: type.name, attrs });
   }
   return out;
+}
+// Whether `pos` lies in an item without a paragraph of its own, as an edit that lifts the
+// item above it leaves it: the lists are the same, the place is not.
+function inBareItem(doc: PMNode, pos: number): boolean {
+  const $pos = doc.resolve(pos);
+  for (let d = $pos.depth; d > 0; d--) if ($pos.node(d).type.name === 'listItem' && !$pos.node(d).firstChild!.isTextblock) return true;
+  return false;
 }
 const sameLists = (a: ListLevel[] | undefined, b: ListLevel[]) => !a || JSON.stringify(a) === JSON.stringify(b);
 export const sameBlockFormat = (a: BlockFormat, b: BlockFormat) => a.type === b.type
@@ -536,7 +545,14 @@ function settleBlockFormat(tr: Transaction, { pos: at, deleted }: MapResult, acc
   if (accept || !old) { tr.setNodeAttribute(at, 'revFormat', null); return; }
   const kept = Object.fromEntries([...UNFORMATTED_ATTRS].map((k) => [k, node.attrs[k]]));
   tr.setNodeMarkup(at, tr.doc.type.schema.nodes[old.type], { ...old.attrs, ...kept, revFormat: null });
-  if (!sameLists(old.list, listChain(tr.doc, at))) restoreLists(tr, at, old.list!);
+  if (old.edge === 'cut') {
+    for (let d = tr.doc.resolve(at).depth; d > 0; d--) {
+      const $at = tr.doc.resolve(at), before = $at.before(d);
+      if (LISTS.has($at.node(d).type.name) && $at.pos === $at.start(d) + 1 && tr.doc.resolve(before).nodeBefore?.type === $at.node(d).type) { tr.join(before); return; }
+    }
+    return;
+  }
+  if (!sameLists(old.list, listChain(tr.doc, at)) || (old.list?.length && inBareItem(tr.doc, at))) restoreLists(tr, at, old.list!);
 }
 
 // Takes the block at `pos` out of its lists and back into `levels`, inside the lists beside it.
@@ -908,6 +924,7 @@ export const TrackChanges = Extension.create<{ recording: () => boolean; author:
             markInsertedParagraphs(tr, from, to, attrs);
           }
           markInsertedLines(tr, ranges, fresh);
+          recordTails(tr, transactions, fresh);
           recordFormats(tr, transactions, fresh);
           // In the history with the edit it marks, so undo and redo take both together.
           return tr.steps.length ? tr.setMeta(RECORDING, true) : null;
@@ -1011,7 +1028,13 @@ function recordFormats(tr: Transaction, transactions: readonly Transaction[], at
         doc.nodesBetween(step.from, step.to, (node, pos) => {
           // By its content: a paste into a paragraph's start puts text and walls before it.
           const $in = hasParagraphMark(node) ? tr.doc.resolve(final(pos + 1, 1)) : null;
-          if ($in) recordBlockFormat(tr, $in.parent.isTextblock ? $in.before() : final(pos, 1), doc, pos, attrs, settled);
+          if ($in) {
+            const at = $in.parent.isTextblock ? $in.before() : final(pos, 1), now = tr.doc.nodeAt(at);
+            // A paste into the block's start rebuilds it, without the record of its mark.
+            if (node.attrs.revMark && now && hasParagraphMark(now) && !now.attrs.revMark) tr.setNodeAttribute(at, 'revMark', node.attrs.revMark);
+            recordBlockFormat(tr, at, doc, pos, attrs, settled);
+            recordCut(tr, at, attrs);
+          }
           return !node.isTextblock;
         });
         return;
@@ -1022,7 +1045,7 @@ function recordFormats(tr: Transaction, transactions: readonly Transaction[], at
       if (joined != null) {
         let first = -1;
         doc.nodeAt(joined)!.descendants((node, pos) => { if (first < 0 && hasParagraphMark(node)) first = joined + 1 + pos; return first < 0; });
-        if (first >= 0) recordBlockFormat(tr, final(first, 1), doc, first, attrs, settled, true);
+        if (first >= 0) recordBlockFormat(tr, final(first, 1), doc, first, attrs, settled, 'joined');
         return;
       }
       if (!(step instanceof AddMarkStep || step instanceof RemoveMarkStep) || UNFORMATTED_MARKS.has(step.mark.type.name)) return;
@@ -1051,6 +1074,20 @@ function recordFormats(tr: Transaction, transactions: readonly Transaction[], at
     }
     return false;
   });
+}
+
+// The author's own new item leaving a numbered list cuts it in two, and going away again it
+// would leave them: the first block of the second part records that it was one list.
+function recordCut(tr: Transaction, at: number, attrs: RevisionAttrs): void {
+  const block = tr.doc.nodeAt(at);
+  if (!block?.isTextblock || block.content.size) return;
+  // Behind the item's text the Enter's mark is that text's, the new block has the one it had.
+  const own = [block, blockBefore(tr.doc.resolve(at + 1))].some((n) => (n?.attrs.revMark as RevMark | null | undefined)?.insertion?.author === attrs.author);
+  const a = tr.doc.resolve(at).nodeBefore, b = tr.doc.resolve(at + block.nodeSize).nodeAfter;
+  if (!own) return;
+  if (a?.type.name !== 'orderedList' || b?.type !== a.type || !Object.keys(a.attrs).every((k) => a.attrs[k] === b.attrs[k])) return;
+  const first = blockStartingAt(tr.doc, at + block.nodeSize);
+  if (first != null) recordBlockFormat(tr, first, tr.doc, first, attrs, undefined, 'cut');
 }
 
 // The blocks an edit that only moves content took out and put back, [before, after] in
@@ -1097,18 +1134,21 @@ function bornIn(t: Transaction, step: number, pos: number): boolean {
 }
 
 // The first record stands, and a block back at it has no change left.
-// `settled` holds the blocks found back at their record: a later step of the same edit
-// starts from a halfway state, which is no format to go back to.
-function recordBlockFormat(tr: Transaction, at: number, doc: PMNode, pos: number, attrs: RevisionAttrs, settled?: Set<number>, joined = false): void {
+// `settled` holds the blocks an edit leaves at their record or as they were: a later step of
+// the same edit starts from a halfway state, which is no format to go back to.
+function recordBlockFormat(tr: Transaction, at: number, doc: PMNode, pos: number, attrs: RevisionAttrs, settled?: Set<number>, edge?: 'joined' | 'cut'): void {
   const now = tr.doc.nodeAt(at), before = doc.nodeAt(pos)!;
   if (!now || !hasParagraphMark(now) || settled?.has(at)) return;
   // The author's own new empty block has no format to go back to.
   if (!now.content.size && (now.attrs.revMark as RevMark | null)?.insertion?.author === attrs.author) return;
-  const rec = now.attrs.revFormat as RevFormat | null;
-  const old = rec ? rec.old : { ...blockFormat(before.type.name, before.attrs), list: listChain(doc, pos) };
-  const same = !joined && !!old && sameBlockFormat(blockFormat(now.type.name, now.attrs), old) && sameLists(old.list, listChain(tr.doc, at));
-  if (rec && same) { tr.setNodeAttribute(at, 'revFormat', null); settled?.add(at); }
-  else if (!rec && !same) tr.setNodeAttribute(at, 'revFormat', { ...attrs, old });
+  // A paste into the block's start rebuilds it, without its record.
+  const held = now.attrs.revFormat as RevFormat | null, rec = held ?? (before.attrs.revFormat as RevFormat | null);
+  const old = rec ? rec.old : { ...blockFormat(before.type.name, before.attrs), list: listChain(doc, pos), ...(edge ? { edge } : {}) };
+  const bare = inBareItem(tr.doc, at), moved = rec ? bare : bare !== inBareItem(doc, pos);
+  const same = !edge && !!old && !old.edge && !moved && sameBlockFormat(blockFormat(now.type.name, now.attrs), old) && sameLists(old.list, listChain(tr.doc, at));
+  if (held && same) tr.setNodeAttribute(at, 'revFormat', null);
+  if (same) settled?.add(at);
+  else if (!held) tr.setNodeAttribute(at, 'revFormat', rec ?? { ...attrs, old });
 }
 
 // No edit of the user's: a command regrouping what is there, or a repair outside the history.
@@ -1717,8 +1757,10 @@ function removeOwnMark(tr: Transaction, pos: number, attrs: RevisionAttrs): void
   let inserted = block.content.size > 0;
   block.forEach((node) => { inserted &&= node.marks.some((m) => m.type.name === 'insertion'); });
   removeParagraphMark(tr, pos, true);
-  if (!inserted || next === null || splitFrom(block, doc.nodeAt(next - 1)!)) return;
-  tr.setNodeAttribute(pos, 'revFormat', doc.nodeAt(next - 1)!.attrs.revFormat);
+  if (!inserted || next === null) return;
+  const second = doc.nodeAt(next - 1)!;
+  if (splitFrom(block, second) && !second.attrs.revFormat && sameLists(listChain(doc, pos), listChain(doc, next - 1))) return;
+  tr.setNodeAttribute(pos, 'revFormat', second.attrs.revFormat);
   recordBlockFormat(tr, pos, doc, next - 1, attrs);
 }
 
@@ -1798,25 +1840,60 @@ function insertTracked(tr: Transaction, at: number, slice: Slice, attrs: Revisio
   }
   markInsertedLines(tr, ranges, attrs);
   const end = tr.mapping.slice(before).map(at, 1);
-  // The fitted replace hands what follows to the slice's last block, or to its list: a
-  // change of that block's.
-  const was = blockStartingAt(doc, at), now = blockStartingAt(tr.doc, end);
-  if (was != null && now != null && hasParagraphMark(tr.doc.nodeAt(now)!) && hasParagraphMark(doc.nodeAt(was)!)) {
-    tr.setNodeAttribute(now, 'revFormat', doc.nodeAt(was)!.attrs.revFormat);
-    recordBlockFormat(tr, now, doc, was, attrs);
-    // The blocks after it in its lists go along into the slice's lists: changes of theirs too.
-    const $was = doc.resolve(was);
-    let depth = 1;
-    while (depth <= $was.depth && !LISTS.has($was.node(depth).type.name)) depth++;
-    if (depth <= $was.depth) {
-      const map = tr.mapping.slice(before);
-      doc.nodesBetween(was + doc.nodeAt(was)!.nodeSize, $was.after(depth), (node, pos) => {
-        if (node.isTextblock) recordBlockFormat(tr, map.map(pos, 1), doc, pos, attrs);
-        return !node.isTextblock;
-      });
-    }
-  }
+  recordTail(tr, doc, at, end, (pos) => tr.mapping.slice(before).map(pos, 1), attrs);
   return end;
+}
+
+// Whether a slice brings a textblock, not only the walls of lists a wrapping splits.
+function holdsBlock(slice: Slice): boolean {
+  let found = false;
+  slice.content.descendants((n) => { found ||= n.isTextblock; return !found; });
+  return found;
+}
+
+// The same for the blocks the user's edits put in without taking anything out.
+function recordTails(tr: Transaction, transactions: readonly Transaction[], attrs: RevisionAttrs): void {
+  transactions.forEach((t, ti) => {
+    if (t.getMeta('appendedTransaction') || t.getMeta(MOVED) || rebuilds(t)) return;
+    t.steps.forEach((step, i) => {
+      if (!(step instanceof ReplaceStep) || step.to > step.from || !holdsBlock(step.slice)) return;
+      const was = blockStartingAt(t.docs[i], behindInserted(t.docs[i], step.from));
+      // An Enter in an empty block, or a paste over it, leaves the first block, with its format.
+      const block = was == null ? null : t.docs[i].nodeAt(was)!;
+      if (!block || !(block.content.size || block.attrs.revFormat || !step.slice.content.firstChild!.isTextblock)) return;
+      const onward = [t.mapping.slice(i), ...transactions.slice(ti + 1).map((u) => u.mapping), tr.mapping];
+      const map = (pos: number) => onward.reduce((p, m) => m.map(p, 1), pos);
+      recordTail(tr, t.docs[i], step.from, map(step.from), map, attrs);
+    });
+  });
+}
+
+// Blocks put in at `at`, a block's start, hand what follows them (`end` in `tr`) to their last
+// block or its list, and the first takes the mark: rejecting needs the format the block had.
+function recordTail(tr: Transaction, doc: PMNode, at: number, end: number, map: (pos: number) => number, attrs: RevisionAttrs): void {
+  const was = blockStartingAt(doc, behindInserted(doc, at)), $end = tr.doc.resolve(end);
+  const now = $end.parent.isTextblock ? $end.before() : blockStartingAt(tr.doc, end);
+  if (was == null || now == null || !hasParagraphMark(tr.doc.nodeAt(now)!) || !hasParagraphMark(doc.nodeAt(was)!)) return;
+  tr.setNodeAttribute(now, 'revFormat', doc.nodeAt(was)!.attrs.revFormat);
+  recordBlockFormat(tr, now, doc, was, attrs);
+  // The blocks after it in its lists go along into the slice's lists: changes of theirs too.
+  const $was = doc.resolve(was);
+  let depth = 1;
+  while (depth <= $was.depth && !LISTS.has($was.node(depth).type.name)) depth++;
+  if (depth > $was.depth) return;
+  doc.nodesBetween(was + doc.nodeAt(was)!.nodeSize, $was.after(depth), (node, pos) => {
+    if (node.isTextblock) recordBlockFormat(tr, map(pos), doc, pos, attrs);
+    return !node.isTextblock;
+  });
+}
+
+// The start of the block `pos` lies in where only inserted text comes before it, else `pos`.
+function behindInserted(doc: PMNode, pos: number): number {
+  const $pos = doc.resolve(pos);
+  if (!$pos.parent.isTextblock) return pos;
+  let own = true;
+  doc.nodesBetween($pos.start(), pos, (node) => { if (node.isInline) own &&= node.marks.some((m) => m.type.name === 'insertion'); return !node.isInline; });
+  return own ? $pos.start() : pos;
 }
 
 // The textblock whose content `pos` opens, past the lists around it.

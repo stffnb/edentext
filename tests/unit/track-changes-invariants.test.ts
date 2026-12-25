@@ -7,7 +7,7 @@ import { Editor } from '@tiptap/core';
 import { Fragment, Slice } from '@tiptap/pm/model';
 import { deleteCellSelection } from '@tiptap/pm/tables';
 import { zoneExtensions } from '../../src/lib/editor/extensions';
-import { BLOCK_FORMAT_CASES, CASES, LIST_FIT_CASES, FORMAT_CASES, LIST_CASES, MOVE_CASES, REBUILD_CASES, REPLACE_CASES, TABLE_CASES, THREE, cells, del, edit, enter, open, select } from '../trackChangesCases';
+import { BLOCK_FORMAT_CASES, CASES, LIST_FIT_CASES, HANDED_CASES, FORMAT_CASES, LIST_CASES, MOVE_CASES, REBUILD_CASES, REPLACE_CASES, TABLE_CASES, THREE, cells, del, edit, enter, open, select } from '../trackChangesCases';
 import { closeEditors } from '../openEditors';
 import { revisions, settledDoc, shownRange } from '../../src/lib/editor/extensions/trackChanges';
 import { commentDraft, comments } from '../../src/lib/editor/extensions/comment';
@@ -408,7 +408,7 @@ describe('recording keeps its promise', () => {
     expect(revisions(e.state.doc)).toEqual([]);
   });
 
-  it.each(LIST_FIT_CASES)('%s', async (_name, html, steps) => {
+  it.each([...LIST_FIT_CASES, ...HANDED_CASES])('%s', async (_name, html, steps) => {
     setRecordChanges(true);
     const e = open(html);
     await edit(e, steps);
