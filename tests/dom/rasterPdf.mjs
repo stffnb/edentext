@@ -8,6 +8,7 @@
 import { zipSync, strToU8 } from 'fflate';
 import { readFile } from 'node:fs/promises';
 import { settle } from '../browser.mjs';
+import { pdfPages } from '../smoke/pdfPages.mjs';
 
 const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office"';
 const REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
@@ -601,6 +602,81 @@ export async function checkVectorNotes({ page: tab, check }) {
   }, print);
   check(fit.sheets > 3 && fit.tall.length === fit.sheets && Math.max(...fit.tall) <= 0 && !fit.moved && fit.words > 5 && Math.abs(fit.words - fit.printed) <= fit.sheets,
     `under hyphenation the vector PDF parts words and ends its pages as the page does, each fitting its sheet (${JSON.stringify(fit)})`);
+  await tab.evaluate(() => localStorage.clear());
+  await tab.reload({ waitUntil: 'load' });
+  await tab.waitForSelector('.tiptap');
+}
+
+// Each page of the vector PDF ends where the editor's does, though the leading of its last line hangs
+// past the text area: where the print page ends its pages itself, where the engine does, and where
+// the next, tighter line would fit in that leading's place. Only Chromium prints to a file here;
+// the others show that a page ended by the print page is no taller than its sheet.
+export async function checkVectorFill({ page: tab, check }) {
+  const zone = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Head' }] }] };
+  const own = { header: zone, footer: null, headerFirst: null, footerFirst: null, differentFirstPage: true };
+  let n = 0;
+  const words = (count) => Array.from({ length: count }, () => `k${++n}k${'aeimlowt'.slice(0, (n * 7) % 9)}`).join(' ');
+  const paras = (count, attrs, tight) => Array.from({ length: count }, (_, i) => ({ type: 'paragraph', attrs: tight?.(i) ? { ...attrs, lineHeight: 1 } : attrs, content: [{ type: 'text', text: words(20 + (i * 17) % 60) }] }));
+  const chapter = (i) => [{ type: 'paragraph', attrs: { spaceBefore: 60 + i * 2.7, sectionBreak: true, breakBefore: 'page', lineHeight: 1.6 }, content: [{ type: 'text', text: words(3) }] }, ...paras(12, { lineHeight: 1.6 })];
+  const docs = {
+    'chapters with a first page of their own, spaces overlapping': { 'edentext-spacing-model': 'max', 'edentext-hf-sections': Array(7).fill(own), body: [...paras(4, { lineHeight: 1.6 }), ...[0, 1, 2, 3, 4, 5, 6].flatMap(chapter)] },
+    'chapters, spaces adding up': { 'edentext-hf-sections': Array(7).fill(own), body: [...paras(4, { lineHeight: 1.6 }), ...[0, 1, 2, 3, 4, 5, 6].flatMap(chapter)] },
+    'one spacing throughout': { body: paras(70, { lineHeight: 1.9 }) },
+    'pages ending in a formatted run or before a space below': { body: paras(80, { lineHeight: 2.5, spaceAfter: 9 }, (i) => i % 5 > 1).map((p, i) => (i % 3 ? { ...p, content: [{ ...p.content[0], marks: [{ type: 'italic' }] }] } : p)) },
+    'wide and single lines mixed': { body: paras(90, { lineHeight: 2.5 }, (i) => i % 5 > 1) },
+  };
+  for (const [name, { body, ...store }] of Object.entries(docs)) {
+    await tab.evaluate((store) => {
+      localStorage.clear();
+      for (const [k, v] of Object.entries(store)) localStorage.setItem(k, typeof v === 'string' ? v : JSON.stringify(v));
+    }, { ...store, 'edentext-doc': { type: 'doc', content: body } });
+    await tab.reload({ waitUntil: 'load' });
+    await tab.waitForSelector('.tiptap');
+    await settle(tab, true);
+    // The first word of each page.
+    const live = await tab.evaluate(() => {
+      const range = document.createRange(), sheets = [...document.querySelectorAll('.page-sheet')].map((s) => s.getBoundingClientRect());
+      const first = [];
+      for (const p of document.querySelectorAll('.tiptap-host .tiptap > p')) for (let t, w = document.createTreeWalker(p, NodeFilter.SHOW_TEXT); (t = w.nextNode());) {
+        for (const m of t.data.matchAll(/k(\d+)k/g)) {
+          range.setStart(t, m.index); range.setEnd(t, m.index + m[0].length);
+          const { top } = range.getBoundingClientRect();
+          first[sheets.findIndex((s) => top < s.bottom)] ??= +m[1];
+        }
+      }
+      return first;
+    });
+    const html = await vectorHtml(tab);
+    const fit = await tab.evaluate(async (html) => {
+      const frame = document.body.appendChild(document.createElement('iframe')), doc = frame.contentDocument;
+      frame.style.width = '1200px';
+      doc.open(); doc.write(html); doc.close();
+      await doc.fonts.ready;
+      const paper = doc.querySelector('.paper');
+      paper.style.setProperty('width', `${document.querySelector('.tiptap-host .tiptap > p').getBoundingClientRect().width}px`, 'important');
+      const [, top, , bottom] = html.match(/@page [^{]*\{ margin: ([\d.]+)cm ([\d.]+)cm ([\d.]+)cm/).map(Number);
+      const area = (29.7 - top - bottom) / 2.54 * 96, starts = [], out = [];
+      let from = paper.getBoundingClientRect().top;
+      for (const f of doc.querySelectorAll('.print-foot-breaks')) {
+        const { bottom: end } = f.getBoundingClientRect(), next = f.nextElementSibling, margin = parseFloat(frame.contentWindow.getComputedStyle(next).marginTop);
+        out.push(end - from - area);
+        starts.push(+next.textContent.match(/k(\d+)k/)[1]);
+        from = next.getBoundingClientRect().top - margin - (parseFloat(frame.contentWindow.getComputedStyle(next).top) || 0);
+      }
+      frame.remove();
+      return { over: Math.round(Math.max(0, ...out)), starts };
+    }, html);
+    const other = fit.starts.filter((k) => !live.includes(k));
+    check(live.length > 4 && !other.length && fit.over <= 0, `the print page ends its pages where the page does, each fitting its sheet: ${name} (${JSON.stringify({ live, other, over: fit.over })})`);
+    if (tab.context().browser().browserType().name() !== 'chromium') continue;
+    const sheet = await tab.context().browser().newPage({ locale: 'en-US', serviceWorkers: 'block' });
+    await sheet.route('**/print-page', (r) => r.fulfill({ contentType: 'text/html; charset=utf-8', body: html }));
+    await sheet.goto(new URL('/print-page', tab.url()).href, { waitUntil: 'load' });
+    await sheet.evaluate(() => document.fonts.ready);
+    const pdf = pdfPages(await sheet.pdf({ preferCSSPageSize: true })).map((p) => +(p.text.match(/k(\d+)k/)?.[1] ?? 0));
+    await sheet.close();
+    check(pdf.join() === live.join(), `the vector PDF's pages start with the page's: ${name} (${JSON.stringify({ live, pdf })})`);
+  }
   await tab.evaluate(() => localStorage.clear());
   await tab.reload({ waitUntil: 'load' });
   await tab.waitForSelector('.tiptap');
