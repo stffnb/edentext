@@ -633,7 +633,7 @@ export const ColumnsFlow = Extension.create({
             n = linesWithin(rects, count * (available - SAFETY_PX) - startPx, (lineAdvance(rects) || DEFAULT_LINE_PX * scale) / scale, scale);
           } else n = !cut ? lines.length : cut.block === blockIndex ? cut.unit : 0;
           n = Math.min(n, atLine);
-          const { tr, doc } = editorView.state;
+          const { tr } = editorView.state;
           if (n >= lines.length && blockIndex < children.length - 1) {
             // Whole on the page: what follows opens the next.
             const boundary = start + frag.node.child(blockIndex).nodeSize;
@@ -646,10 +646,7 @@ export const ColumnsFlow = Extension.create({
           while (n > 0 && stay?.[n]) n--;
           if (n <= 0 && force) n = 1;
           if (n <= 0 || !lines[n]) return false;
-          const { block, at } = lines[n];
-          const from = editorView.posAtDOM(block, 0);
-          let pos: number | null = from;
-          if (at > 0) pos = lineStartOf(lines.map((l) => (l.block === block ? l.line : null)), n, from, from + doc.resolve(from).parent.content.size);
+          const pos = listLineStart(lines, n);
           if (pos === null) return false;
           const cutAt = cutList(tr, pos);
           if (!cutAt) return false;
@@ -941,6 +938,13 @@ export const ColumnsFlow = Extension.create({
           const line = lines[u];
           return line ? lineStartPos(line, from, to) : null;
         }
+        // The text position a list's line `n` starts at.
+        function listLineStart(lines: ReturnType<typeof listLines>, n: number): number | null {
+          const { block, at } = lines[n];
+          const from = editorView.posAtDOM(block, 0);
+          if (at === 0) return from;
+          return lineStartOf(lines.map((l) => (l.block === block ? l.line : null)), n, from, from + editorView.state.doc.resolve(from).parent.content.size);
+        }
         function drawPlan(frag: Fragment, blocks: MeasuredBlock[], plan: ColumnPlan, height: number): Drawn | null {
           const spacers: Drawn['spacers'] = [];
           for (let c = 0; c < plan.cuts.length; c++) {
@@ -957,7 +961,14 @@ export const ColumnsFlow = Extension.create({
               continue;
             }
             let at: number | null = start;
-            if (unit > 0) at = lineStartOf(blocks[block].lines, unit, start + 1, start + child.nodeSize - 1);
+            const el = unit > 0 && isList(child) ? editorView.nodeDOM(start) : null;
+            if (el instanceof HTMLElement) {
+              const lines = listLines(el);
+              at = lines[unit] ? listLineStart(lines, unit) : null;
+              // Above the item or paragraph that starts there: its label moves on with it.
+              const $at = at === null ? null : editorView.state.doc.resolve(at);
+              for (let d = $at?.depth ?? 0; $at && d > 2 && at === $at.start(d); d--) at = $at.before(d);
+            } else if (unit > 0) at = lineStartOf(blocks[block].lines, unit, start + 1, start + child.nodeSize - 1);
             if (at === null) return null;
             spacers.push({ pos: at, height: Math.max(0, Math.floor(height - plan.heights[c] - SPACER_GAP_PX)) });
           }

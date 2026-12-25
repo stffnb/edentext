@@ -523,6 +523,12 @@ const listedPages = () => {
       if (r.bottom > box.bottom + 2 || r.right > box.right + 2 || !sheets.some((s) => r.top >= s.top && r.bottom <= s.bottom)) wrong.push(`"${el.textContent.slice(0, 12)}" outside its columns`);
     }
   }
+  for (const spacer of root.querySelectorAll('.columns-node li > p > [data-col-spacer]')) {
+    const before = document.createRange();
+    before.setStart(spacer.parentElement, 0);
+    before.setEndBefore(spacer);
+    if (!before.toString()) wrong.push('a label left in the column before its text');
+  }
   let count = 4, rests = 0;
   const { doc } = root.editor.state;
   for (const list of root.querySelectorAll('.columns-node > ol')) {
@@ -536,6 +542,11 @@ const listedPages = () => {
     if (list.start - 1 + items.filter((li) => li.dataset.itemRest === undefined).length !== count - (doc.textContent.startsWith('before') ? 0 : 4)) wrong.push(`a list part counting from ${list.start}`);
   }
   return { sheets: sheets.length, sections: root.querySelectorAll('.columns-node').length, rests, wrong };
+};
+// To the px WebKit rounds a line's place by.
+const samePlaces = (a, b) => {
+  const [x, y] = [a, b].map((places) => places.split(/[ |]/).map(Number));
+  return x.length === y.length && x.every((v, i) => Math.abs(v - y[i]) <= 1);
 };
 export async function checkColumnLists({ page: tab, check }) {
   const places = () => tab.evaluate(notedPages);
@@ -563,7 +574,7 @@ export async function checkColumnLists({ page: tab, check }) {
     await tab.evaluate(() => document.querySelector('.tiptap').editor.commands.undo());
     await settle(tab, true, 60_000, 2200);
     const undone = await places();
-    check(typed[0] !== typed[1] && entered.wrong.length === 0 && undone.wrong.length === 0 && undone.places === opened.places, `columns: list, ${name}: Enter at the cut and undo leave the pages as opened (${undone.sheets} pages, ${[...entered.wrong, ...undone.wrong].slice(0, 3).join('; ')})`);
+    check(typed[0] !== typed[1] && entered.wrong.length === 0 && undone.wrong.length === 0 && samePlaces(undone.places, opened.places), `columns: list, ${name}: Enter at the cut and undo leave the pages as opened (${undone.sheets} pages, ${[...entered.wrong, ...undone.wrong].slice(0, 3).join('; ')})`);
     const single = await tab.evaluate(() => {
       const { editor } = document.querySelector('.tiptap');
       editor.commands.focus(5);
