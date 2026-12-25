@@ -3,7 +3,7 @@
 // Ctrl+wheel / touchpad two-finger zoom feeds wheelZoomFactor. The deltas differ wildly
 // per device and browser, so the conversion has to stay bounded and correctly signed.
 import { describe, it, expect } from 'vitest';
-import { clampZoom, wheelZoomFactor, MIN_ZOOM, MAX_ZOOM, fitPagesZoom } from '../../src/lib/utils/zoom';
+import { clampZoom, wheelZoomFactor, MIN_ZOOM, MAX_ZOOM, fitPagesZoom, drawnZoom } from '../../src/lib/utils/zoom';
 
 describe('wheelZoomFactor', () => {
   it('zooms in on a negative delta, out on a positive one', () => {
@@ -67,4 +67,17 @@ describe('fitPagesZoom', () => {
     expect(fitPagesZoom({ width: 40, height: 40 }, A4, 4)).toBe(MIN_ZOOM);
     expect(fitPagesZoom({ width: 40000, height: 40000 }, A4, 1)).toBe(MAX_ZOOM);
   });
+});
+
+it('the drawn zoom is the percent set, whatever the painted height rounds to', () => {
+  const at = (painted: number) => {
+    const el = document.createElement('div');
+    el.style.height = '724000px';
+    el.getBoundingClientRect = () => ({ height: painted }) as DOMRect;
+    document.body.append(el);
+    const zoom = drawnZoom(el);
+    el.remove();
+    return zoom;
+  };
+  expect([at(723999.94), at(724000.38), at(796400.06), at(728000)]).toEqual([1, 1, 1.1, 728000 / 724000]);
 });

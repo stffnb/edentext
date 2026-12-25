@@ -50,7 +50,12 @@ export function drawnZoom(el: Element): number {
     laid += (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0)
       + (parseFloat(cs.borderTopWidth) || 0) + (parseFloat(cs.borderBottomWidth) || 0);
   }
-  if (laid > 0) return painted / laid;
+  if (laid > 0) {
+    // Whole percents, as the zoom is set: a painted height is a 32-bit float, and its last digit
+    // moves a block hundreds of pages down by enough to fit its page or not by turns.
+    const zoom = painted / laid, set = Math.round(zoom * 100) / 100;
+    return Math.abs(zoom - set) < 1e-4 ? set : zoom;
+  }
   const whole = (el as HTMLElement).offsetHeight;
   return whole ? painted / whole : 1;
 }
