@@ -95,11 +95,11 @@ const idOf = (el: Y.XmlElement): string => String((el._map.get('id')?.content as
 function movedWhole(before: Walked, after: Walked, went: (it: Y.Item) => boolean, came: (it: Y.Item) => boolean): [El, El][] {
   const outer = (w: Walked, is: (it: Y.Item) => boolean) => w.els.filter((e) => {
     const up = (e.item.parent as Y.AbstractType<any>)._item;
-    return e.end > e.start && is(e.item) && !(up && is(up)) && (e.item.content as Y.ContentType).type instanceof Y.XmlElement;
+    return (e.end > e.start || e.name === 'tableRow') && is(e.item) && !(up && is(up)) && (e.item.content as Y.ContentType).type instanceof Y.XmlElement;
   });
   const gone = outer(before, went);
   if (!gone.length) return [];
-  const look = (w: Walked, e: El) => JSON.stringify([w.toks.slice(e.start, e.end).map((t) => t.key), within(w, e).map((x) => [x.name, x.start - e.start, x.end - e.start])]);
+  const look = (w: Walked, e: El) => JSON.stringify([w.toks.slice(e.start, e.end).map((t) => t.key), parts(w, e).map((x) => [x.name, x.start - e.start, x.end - e.start])]);
   const equal = new Map<string, El[]>();
   for (const e of outer(after, came)) { const k = look(after, e); equal.set(k, [...(equal.get(k) ?? []), e]); }
   return gone.flatMap((e): [El, El][] => {
@@ -114,6 +114,8 @@ function within(w: Walked, e: El): El[] {
   while (from > 0 && holds(e.item, w.els[from - 1].item)) from--;
   return w.els.slice(from, to + 1);
 }
+// The same without the texts left empty: a new copy has none.
+const parts = (w: Walked, e: El): El[] => within(w, e).filter((x) => x.name !== '#text' || x.end > x.start);
 const holds = (box: Y.Item, it: Y.Item): boolean => { for (let x: Y.Item | null = it; x; x = (x.parent as Y.AbstractType<any>)._item) if (x === box) return true; return false; };
 // `w` without some of its elements.
 function without(w: Walked, els: El[]): Walked {
@@ -252,7 +254,7 @@ export function linkRestored(tr: Y.Transaction, mine: WeakSet<Y.Item>, moved: Mo
         for (let x: Y.Item | null = at; x && (x.deleted || fresh(x)); x = x.right) {
           const pairs = x.deleted && !x.redone && !mine.has(x) && restoredAs(tr, x, s);
           if (!pairs) continue;
-          for (const [it, to] of pairs) link(it, to);
+          for (const [it, to] of pairs) if (!it.redone) link(it, to);
           break;
         }
         continue;
@@ -273,6 +275,14 @@ function restoredAs(tr: Y.Transaction, el: Y.Item, to: Y.Item): [Y.Item, Y.Item]
   const text = (it: Y.Item) => (it.content instanceof Y.ContentString ? it.content.str : null);
   type Pair = { it: Y.Item; to: Y.Item; at: number; len: number };
   const pairs: Pair[] = [];
+  // A block changed (to a heading) before it came back: its parts already lead to the copies that go.
+  const gone = (it: Y.Item): boolean => {
+    let x: Y.Item | Y.GC = it;
+    for (let n = 0; x instanceof Y.Item && x.redone && n < 1000; n++) x = Y.getItem(tr.doc.store, x.redone) as Y.Item | Y.GC;
+    return x instanceof Y.Item && Y.isDeleted(tr.deleteSet, x.id);
+  };
+  // Whether an element inside came back empty that had been emptied before the whole one went.
+  let bare = false;
   const match = (a: Y.Item, b: Y.Item): boolean => {
     const x = a.content, y = b.content;
     if (!(x instanceof Y.ContentType) || !(y instanceof Y.ContentType)) return false;
@@ -286,7 +296,7 @@ function restoredAs(tr: Y.Transaction, el: Y.Item, to: Y.Item): [Y.Item, Y.Item]
       const str = text(n);
       for (let at = 0; at < n.length;) {
         for (; it; it = it.right) {
-          if (!it.deleted || it.redone) continue;
+          if (!it.deleted || (it.redone && !gone(it))) continue;
           const old = text(it);
           if (old !== null && str !== null) {
             const len = Math.min(old.length, str.length - at);
@@ -310,8 +320,10 @@ function restoredAs(tr: Y.Transaction, el: Y.Item, to: Y.Item): [Y.Item, Y.Item]
         }
       }
     }
-    // An element back without any text or with other attributes is another one.
-    let alike = into._length > 0 || !from._start;
+    // An element back with other attributes is another one, as is one back without any text.
+    const empty = !into._length && !!from._start;
+    bare ||= empty;
+    let alike = !empty || a !== el;
     into._map.forEach((n, key) => {
       const old = from._map.get(key);
       if (n.deleted) return;
@@ -321,7 +333,7 @@ function restoredAs(tr: Y.Transaction, el: Y.Item, to: Y.Item): [Y.Item, Y.Item]
     if (!alike) pairs.length = mark;
     return alike;
   };
-  if (!match(el, to)) return null;
+  if (!match(el, to) || (bare && !pairs.some((p) => text(p.it) !== null))) return null;
   const cut = (it: Y.Item, at: number, len: number) => {
     const x = Y.getItemCleanStart(tr, Y.createID(it.id.client, it.id.clock + at));
     if (x.length > len) Y.getItemCleanStart(tr, Y.createID(x.id.client, x.id.clock + len));
@@ -438,8 +450,8 @@ export function linkMoves(tr: Y.Transaction, frag: Y.XmlFragment, leaf: (name: s
   // Without `moves` it only tells what `tr` moved.
   if (!moves) {
     return [...runs, ...whole.flatMap(([e, f]) => {
-      const to = within(is, f);
-      return within(was, e).flatMap(({ item, name }, k) => (leaf(name) ? [] : [{ from: item.id, to: to[k].item.id, len: 1 }]));
+      const to = parts(is, f);
+      return parts(was, e).flatMap(({ item, name }, k) => (leaf(name) ? [] : [{ from: item.id, to: to[k].item.id, len: 1 }]));
     })];
   }
   const pairs: [Y.Item, Y.Item][] = [];
@@ -455,8 +467,8 @@ export function linkMoves(tr: Y.Transaction, frag: Y.XmlFragment, leaf: (name: s
     if (it.content instanceof Y.ContentType) pairs.push([it, Y.getItem(tr.doc.store, r.to) as Y.Item]);
   }
   for (const [e, f] of whole) {
-    const to = within(is, f);
-    within(was, e).forEach(({ item }, k) => {
+    const to = parts(is, f);
+    parts(was, e).forEach(({ item }, k) => {
       if (item.redone) return;
       item.redone = to[k].item.id;
       markKept(item);
