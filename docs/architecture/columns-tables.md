@@ -49,6 +49,12 @@ header rows the same way (`continuationHeads`, copies before its first row; its 
 before the plan, which measures them as the first slice's lead: put in with the plan, the
 grown fragment read as a spilled one and was left to the engine.
 
+To the reader the parts are one table, and `tableParts.ts` makes them one to the commands:
+`onCells` and `onTableParts` run a command on the parts joined (`onWholeTable`) and take its
+steps over with the parts left cut. A table command goes through one of them; a toolbar
+reads through `wholeState`. The table's own attributes are the first part's, which
+`levelTableParts` gives the others after every edit and undo.
+
 ## Firefox: rows of their own
 
 Firefox never fragments a table in a multi-column box (`tablesWholeInColumns`, a probe:
