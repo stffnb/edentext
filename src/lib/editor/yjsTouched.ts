@@ -73,6 +73,12 @@ export function reached(tr: Y.Transaction, step: Step, foreign: (it: Y.Item) => 
     }
   };
   Y.iterateDeletedStructs(tr, step.insertions, look);
-  if (!hit) Y.iterateDeletedStructs(tr, step.deletions, look);
+  // What stood in an element that is gone for good finds no way back: its copy has to stay.
+  const homeless = (s: Y.Item | Y.GC) => {
+    let box: Y.Item | Y.GC | null = s instanceof Y.Item && !s.redone ? (s.parent as Y.AbstractType<any>)._item : null;
+    for (let n = 0; box instanceof Y.Item && box.redone && n < 1000; n++) box = next(box);
+    hit ||= !!box?.deleted && !Y.isDeleted(step.deletions, box.id);
+  };
+  if (!hit) Y.iterateDeletedStructs(tr, step.deletions, (s) => { look(s); homeless(s); });
   return hit;
 }
