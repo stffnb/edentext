@@ -6,7 +6,9 @@
 // until a second page and Backspace takes it away again. A line taller than a page, or a
 // reference wrapping over more than one, stays on the page it opens; the text goes on below it.
 // Blocks longer than a page fill their own section's text area on every page, also below a
-// break of their own or with text beside a frame, and leave the notes their room. A tall picture goes in at a size that fits.
+// break of their own or with text beside a frame, and leave the notes their room. What follows a
+// frame longer than a page stands right below it; a word broken over a page end keeps its hyphen.
+// A tall picture goes in at a size that fits.
 // run.mjs calls it; alone: `DOM_PORT=n node tests/dom/pageFill.mjs`.
 import { pathToFileURL } from 'node:url';
 import { checker, collectErrors, openApp, previewServer, settle } from '../browser.mjs';
@@ -186,6 +188,114 @@ export async function longBlocks(browser, port, check, pageErrors) {
   }
 }
 
+// Opens a document in a page of its own, `keys` in its storage.
+async function opened(browser, port, pageErrors, name, content, keys = {}) {
+  const context = await browser.newContext({ viewport: { width: 1400, height: 1000 }, locale: 'en-US', serviceWorkers: 'block' });
+  const page = await context.newPage();
+  collectErrors(page, pageErrors, `${name}: `);
+  await page.addInitScript((k) => { for (const [key, v] of Object.entries(k)) localStorage.setItem(key, v); },
+    { 'edentext-doc': JSON.stringify({ type: 'doc', content }), 'edentext-page-margins': '{"top":2,"bottom":2,"left":2,"right":2}', ...keys });
+  await page.goto(`http://localhost:${port}/`, { waitUntil: 'load' });
+  await settle(page, true, 60_000, 1000);
+  return { page, close: () => context.close() };
+}
+
+// What follows a frame taller than a page stands right below it, or opens the next page where
+// the frame ends too far down for it.
+export async function belowFrames(browser, port, check, pageErrors) {
+  const box = (height) => ({ type: 'textBox', attrs: { width: 640, height, wrap: 'topBottom', align: 'left' }, content: plain(20) });
+  const frame = (height) => p([box(height)]);
+  const heading = { type: 'heading', attrs: { level: 2 }, content: [t('after')] };
+  for (const [name, content, below = 2] of [
+    ['a heading', [...plain(4), frame(1500), heading, ...plain(3)]],
+    ['a paragraph', [...plain(4), frame(1500), p(`after ${words(60)}`), ...plain(3)]],
+    ['an empty paragraph and a heading', [...plain(4), frame(1500), p([]), heading, ...plain(3)]],
+    ["the text of the frame's own paragraph", [...plain(4), p([box(1500), t(`after ${words(500)}`)]), p('end')], 3],
+    ['a heading with no room left', [...plain(4), frame(2030), heading, ...plain(3)], 0],
+  ]) {
+    const { page, close } = await opened(browser, port, pageErrors, name, content);
+    try {
+      const got = await page.evaluate(() => {
+        const sheets = [...document.querySelectorAll('.page-sheet')].map((s) => s.getBoundingClientRect());
+        const root = document.querySelector('.tiptap-host .tiptap');
+        const range = document.createRange();
+        range.selectNodeContents([...root.querySelectorAll('p, h2')].filter((b) => !b.closest('.textbox-node') && b.textContent.includes('after')).at(-1));
+        const end = root.querySelector('.textbox-node').getBoundingClientRect().bottom, line = [...range.getClientRects()].find((r) => r.width > 1 && r.bottom > end);
+        const sheet = sheets.findIndex((s) => line.top >= s.top && line.bottom <= s.bottom);
+        return { pages: sheets.length, sheet: sheet + 1, gap: Math.round(line.top - end), top: Math.round(line.top - sheets[sheet]?.top) };
+      });
+      check(below ? got.pages === below && got.sheet === 2 && got.gap > -4 && got.gap < 50 : got.pages === 3 && got.sheet === 3 && Math.abs(got.top - 78) < 12,
+        `${name} below a frame longer than a page ${below ? 'follows it directly' : 'opens the next page'} (${JSON.stringify(got)})`);
+    } finally {
+      await close();
+    }
+  }
+}
+
+// A word hyphenated over a page end keeps its hyphen, right behind its first letters: on the
+// page and in the vector PDF. Beside pictures the layout settles there at once.
+export async function hyphenAtPageEnd(browser, port, check, pageErrors) {
+  const long = 'internationalization characteristically misunderstandings telecommunications interchangeability responsibilities '.repeat(150);
+  const keys = { 'edentext-hyphenation': 'true', 'edentext-doc-language': 'en-US' };
+  for (const [name, content] of [
+    ['a paragraph with a first-line indent', [p(long, { indentFirst: 1 })]],
+    ['a paragraph with a hanging indent', [p(long, { indent: 2, indentFirst: -1 })]],
+    ['a justified paragraph with a first-line indent', [p(long, { indentFirst: 1, textAlign: 'justify' })]],
+    ['a paragraph beside a frame at the page end', [...plain(40), p([side(170), t(long)], { indentFirst: 1 }), p('end')]],
+    ['a frame taken along by its line', [...plain(38), p([t(long.slice(0, 700)), side(150), t(long)], { indentFirst: 1 }), p('end')]],
+  ]) {
+    const { page, close } = await opened(browser, port, pageErrors, name, content, keys);
+    try {
+      const got = await page.evaluate(() => {
+        const root = document.querySelector('.tiptap-host .tiptap');
+        const probe = document.createElement('p');
+        probe.style.cssText = 'position:absolute;width:60px;hyphens:auto';
+        probe.textContent = 'internationalization';
+        root.parentElement.append(probe);
+        const drawn = probe.scrollWidth <= 70;
+        probe.remove();
+        const range = document.createRange();
+        const hyphens = [...root.querySelectorAll('.pb-hyphen')].map((h) => {
+          const walk = document.createTreeWalker(h.closest('p'), NodeFilter.SHOW_TEXT);
+          let last = null;
+          while (walk.nextNode()) if (h.compareDocumentPosition(walk.currentNode) & Node.DOCUMENT_POSITION_PRECEDING) last = walk.currentNode;
+          range.setStart(last, last.length - 1);
+          range.setEnd(last, last.length);
+          const letter = range.getBoundingClientRect(), box = h.getBoundingClientRect();
+          const size = parseFloat(getComputedStyle(h).fontSize);
+          // The dash is all the box holds: a wider one draws it apart from its word.
+          return [box.left - letter.right, box.width / size, parseFloat(getComputedStyle(h).textIndent) || 0].map((v) => +v.toFixed(2));
+        });
+        return { drawn, hyphens };
+      });
+      check(got.drawn ? got.hyphens.length > 0 && got.hyphens.every(([gap, width, indent]) => Math.abs(gap) < 1 && width < 0.5 && !indent) : !got.hyphens.length,
+        `${name} draws the hyphen of a word over the page end at the word (${JSON.stringify(got)})`);
+      if (/taken along/.test(name)) {
+        const html = await vectorHtml(page);
+        check(/\p{L}-<span style="[^"]*break-before: page/u.test(html) === got.drawn, `${name} keeps the hyphen on the vector PDF's page too`);
+      }
+    } finally {
+      await close();
+    }
+  }
+  const text = 'The internationalization of characteristically misunderstood telecommunications, interchangeability and the responsibilities of a manufacturer whose representatives overemphasize accountability in environmental sustainability reproduce extraordinary recommendations. ';
+  const beside = (width, height) => ({ type: 'image', attrs: { src: PNG, width, height, wrap: 'left', align: 'left' } });
+  const { page, close } = await opened(browser, port, pageErrors, 'layout passes', [p('')], keys);
+  try {
+    const passes = await page.evaluate(async (doc) => {
+      const editor = document.querySelector('.tiptap-host .tiptap').editor;
+      let n = 0;
+      editor.on('transaction', ({ transaction }) => { if (Object.keys(transaction.meta).some((k) => k.startsWith('pageBreaks'))) n++; });
+      editor.commands.setContent(doc);
+      await new Promise((r) => setTimeout(r, 4000));
+      return n;
+    }, { type: 'doc', content: [...plain(37), p([beside(233, 150), t(text.repeat(2)), beside(253, 120), t(text.repeat(5))]), p([beside(233, 90), t(text.repeat(14))]), p('end')] });
+    check(passes > 0 && passes <= 2, `hyphenated paragraphs beside pictures settle in two layout passes over a page end (${passes})`);
+  } finally {
+    await close();
+  }
+}
+
 // A portrait screenshot goes in no taller than a page can hold with its line, nor wider than
 // the text, on the caret's own paper: by Insert > Picture, pasted and dropped.
 export async function insertedPictures(browser, port, check, pageErrors) {
@@ -251,6 +361,8 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     await pageFill(browser, port, check, pageErrors);
     await tallLines(browser, port, check, pageErrors);
     await longBlocks(browser, port, check, pageErrors);
+    await belowFrames(browser, port, check, pageErrors);
+    await hyphenAtPageEnd(browser, port, check, pageErrors);
     await insertedPictures(browser, port, check, pageErrors);
     check(pageErrors.length === 0, `no uncaught page error${pageErrors.length ? `: ${pageErrors.slice(0, 3).join(' | ')}` : ''}`);
   } finally {
