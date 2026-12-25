@@ -4523,7 +4523,7 @@ try {
     await blockSelectUi(page, check).catch((err) => check(false, `block selection threw: ${err.message ?? err}`));
     // Clipboard pane: two copies, the older pasted back with its formatting (clipboardUi.mjs).
     await clipboardUi(page, check, MOD).catch((err) => check(false, `clipboard pane threw: ${err.message ?? err}`));
-    // Insert ▸ Quick Parts: the AutoText library in two tabs of its own, a field from Field (quickPartsUi.mjs).
+    // Insert ▸ Quick Parts: the AutoText library in two tabs of its own, a field from Document Property (quickPartsUi.mjs).
     await quickPartsUi(page, check, MOD).catch((err) => check(false, `quick parts threw: ${err.message ?? err}`));
 
     // File ▸ Save as my template and the gallery's own section, in a context of its own (ownTemplatesUi.mjs).

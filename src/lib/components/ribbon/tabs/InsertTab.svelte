@@ -325,7 +325,6 @@
         </RibbonSubmenu>
         <hr />
         <RibbonSubmenu key="docProperty" label={t().fields.docProperty}>{@render propertyItems()}<hr />{@render docPropertiesItem()}</RibbonSubmenu>
-        <RibbonSubmenu key="field" label={t().fields.menu}>{@render fieldItems()}</RibbonSubmenu>
       </div>
     {/if}
   </div>

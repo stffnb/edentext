@@ -127,12 +127,12 @@ async function inTabs(context, url, check, MOD, shot) {
   const text = await ed('return ed.state.doc.textContent');
   check(text.endsWith('EndKind regards'), `quick parts: the entry inserts at the caret (${text})`);
 
-  // Field ▸ the Field menu's own rows: a document property field at the caret.
+  // Document Property ▸ the Field menu's own rows: a document property field at the caret.
   await button.click();
-  await sub('Field').hover();
-  await panel('Field').locator('button', { hasText: 'File name' }).click();
+  await sub('Document Property').hover();
+  await panel('Document Property').locator('button', { hasText: 'File name' }).click();
   await quiet(300);
-  eq(await ed('const k = []; ed.state.doc.descendants((n) => { if (n.type.name === "docInfoField") k.push(n.attrs.kind); }); return k;'), ['fileName'], 'quick parts: Field inserts a field');
+  eq(await ed('const k = []; ed.state.doc.descendants((n) => { if (n.type.name === "docInfoField") k.push(n.attrs.kind); }); return k;'), ['fileName'], 'quick parts: Document Property inserts a field');
   check(await menu.count() === 0, 'quick parts: the menu closes after a pick');
 
   // The manager: found by its words, renamed, given a shortcut and another category; the
