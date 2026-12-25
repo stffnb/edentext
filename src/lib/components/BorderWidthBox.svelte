@@ -26,10 +26,15 @@
   const label = (w: string) => (w === '' ? '' : w === 'none' ? t().styles.noBorder : unit === '%' ? `${formatDecimal(Number(w))}%` : t().borders.pt(formatDecimal(Number(w))));
   const tip = $derived(title ?? t().borders.lineWidth);
 
-  // A committed width shows until `value` moves: a caller may pass it back a frame later.
+  // A committed width shows until `value` moves: a caller may pass it back a frame later. One
+  // that never does, as a dialog closed on it, has not taken it.
   let pending = $state<{ w: string; from: string } | null>(null);
   const shown = $derived(pending && pending.from === value ? pending.w : value);
-  $effect(() => { if (pending && pending.from !== value) pending = null; });
+  $effect(() => {
+    if (!pending) return;
+    const gone = setTimeout(() => (pending = null), pending.from === value ? 200 : 0);
+    return () => clearTimeout(gone);
+  });
 
   $effect(() => {
     if (!focused && !open) text = label(shown);

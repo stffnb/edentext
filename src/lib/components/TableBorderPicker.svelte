@@ -3,6 +3,8 @@
 <script lang="ts">
   import { popover } from './ribbon/menu.svelte';
   import type { Editor } from '@tiptap/core';
+  import type { EditorState } from '@tiptap/pm/state';
+  import type { DraftStep } from '../editor/draft';
   import { BORDER_LINES, activeBorderPresets, cellDiagonals, parseBorderAttr, type BorderLine, type BorderPreset, type Diagonal } from '../editor/extensions/tableCellBorders';
   import { selectionTableRtl } from '../editor/extensions/tableView';
   import { t } from '../i18n/i18n.svelte';
@@ -10,7 +12,10 @@
   import BorderWidthBox from './BorderWidthBox.svelte';
 
   // `inline` draws the panel alone, without its trigger: the table properties dialog's tab.
-  let { editor, tick, inline = false }: { editor: Editor | null; tick: number; inline?: boolean } = $props();
+  // `draft` stands in for the editor there: the state to show, and what takes a change.
+  let { editor, tick, inline = false, draft }: {
+    editor: Editor | null; tick: number; inline?: boolean; draft?: { state: EditorState; rtl: boolean; put: (step: DraftStep) => void };
+  } = $props();
 
   let open = $state(false);
   // Pen settings: presets apply with the currently chosen line, width and color.
@@ -42,33 +47,36 @@
 
   // Button states, re-read per transaction (tick) and pen change: a preset
   // is active when its boundaries all render the pen border; 'none' when borderless.
-  const active = $derived(
-    tick >= 0 && editor ? activeBorderPresets(editor.state, { widthPt, color, line }) : null,
-  );
+  const st = $derived(draft?.state ?? (tick >= 0 && editor ? editor.state : null));
+  const active = $derived(st ? activeBorderPresets(st, { widthPt, color, line }) : null);
   // The buttons name the side the reader sees; a cell's left faces the column before it,
   // which a right-to-left table draws on the right.
-  const mirrored = $derived(tick >= 0 && !!editor && selectionTableRtl(editor.view));
+  const mirrored = $derived(draft ? draft.rtl : tick >= 0 && !!editor && selectionTableRtl(editor.view));
   const sideOf = (id: BorderPreset): BorderPreset =>
     mirrored && id === 'left' ? 'right' : mirrored && id === 'right' ? 'left' : id;
 
   // Clicking an inactive preset applies the pen; clicking an active one toggles those
   // borders off. The panel stays open so the states visibly update.
+  function run(step: DraftStep) {
+    if (draft) draft.put(step);
+    else if (editor) step(editor.chain().focus()).run();
+  }
   function apply(id: BorderPreset | 'none') {
-    if (!editor) return;
-    if (id === 'none') editor.chain().focus().setTableBorders('all', null).run();
-    else if (active?.[sideOf(id)]) editor.chain().focus().setTableBorders(sideOf(id), null).run();
-    else editor.chain().focus().setTableBorders(sideOf(id), { widthPt, color, line }).run();
+    const side = id === 'none' ? 'all' : sideOf(id);
+    const pen = id === 'none' || active?.[side] ? null : { widthPt, color, line };
+    run((c) => c.setTableBorders(side, pen));
   }
 
   // The diagonals (the dialog's tab only): lit when the selection's first cell has the
   // pen's line, a click on a lit one takes it off, else draws the pen across every cell.
-  const diagonals = $derived(tick >= 0 && editor ? cellDiagonals(editor.state) : null);
+  const diagonals = $derived(st ? cellDiagonals(st) : null);
   const diagonalLit = (d: Diagonal) => {
     const b = parseBorderAttr(diagonals?.[d]);
     return !!b && b !== 'none' && Math.abs(b.widthPt - widthPt) < 0.01 && b.color === color.toUpperCase() && b.line === line;
   };
   function toggleDiagonal(d: Diagonal) {
-    editor?.chain().focus().setCellDiagonal(d, diagonalLit(d) ? null : { widthPt, color, line }).run();
+    const pen = diagonalLit(d) ? null : { widthPt, color, line };
+    run((c) => c.setCellDiagonal(d, pen));
   }
 </script>
 

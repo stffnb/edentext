@@ -7,7 +7,7 @@ import type { Node as PMNode } from '@tiptap/pm/model';
 import { CellSelection } from '@tiptap/pm/tables';
 import { cellsView, isInTable, selectedRect } from '../editor/extensions/tableSelection';
 import { onTableParts, wholeState } from '../editor/extensions/tableParts';
-import { DEFAULT_CELL_PADDING, parseCellPadding, type CellPadding } from '../editor/extensions/tableCellPadding';
+import { DEFAULT_CELL_PADDING, cellPaddingAttr, parseCellPadding, type CellPadding } from '../editor/extensions/tableCellPadding';
 import type { TableAlign } from '../editor/extensions/tableDistribute';
 import type { CellTextFlow, CellVerticalAlign } from '../editor/extensions/tableCellAlign';
 import type { IconName } from './ribbon/icons';
@@ -41,12 +41,57 @@ export function cellAttr(state: EditorState, name: string): string | null {
   return values.size > 1 ? '' : ([...values][0] ?? null);
 }
 
-/** The cell's margins in cm, [top, right, bottom, left]; a cell that never set them
- *  shows the format default. Null outside a table. */
-export function cellPadding(state: EditorState): CellPadding | null {
-  if (!isInTable(state)) return null;
-  return parseCellPadding(cellAttr(state, 'cellPadding')) ?? DEFAULT_CELL_PADDING;
+const agreed = <T>(values: T[]): T | undefined => (values.every((v) => v === values[0]) ? values[0] : undefined);
+
+/** What `read` finds in every selected cell, undefined where they differ. */
+export function shownInCells<T>(state: EditorState, read: (cell: PMNode) => T): T | undefined {
+  const values: T[] = [];
+  eachCell(wholeState(state), (cell) => values.push(read(cell)));
+  return agreed(values);
 }
+
+/** The same over the selected rows. */
+export function shownInRows<T>(state: EditorState, read: (row: PMNode) => T): T | undefined {
+  const whole = wholeState(state);
+  if (!isInTable(whole)) return undefined;
+  const { table, top, bottom } = selectedRect(whole);
+  return agreed(Array.from({ length: bottom - top }, (_, i) => read(table.child(top + i))));
+}
+
+// A cell that never set its margins has its table's, else the format default.
+const tablePadding = (state: EditorState): CellPadding => parseCellPadding(selectedRect(state).table.attrs.cellPadding) ?? DEFAULT_CELL_PADDING;
+
+/** The selected cells' margins in cm, [top, right, bottom, left], each undefined where the
+ *  cells differ. Null outside a table. */
+export function cellPadding(state: EditorState): (number | undefined)[] | null {
+  if (!isInTable(state)) return null;
+  const base = tablePadding(state);
+  return base.map((_, i) => shownInCells(state, (cell) => (parseCellPadding(cell.attrs.cellPadding) ?? base)[i]));
+}
+
+/** Sets one margin of the selected cells; each keeps its other three. */
+export const setCellMargin = (side: number, cm: number) => onTableParts(({ tr, state }) => {
+  if (!isInTable(state)) return false;
+  const base = tablePadding(state);
+  eachCell(state, (cell, pos) => {
+    const own = parseCellPadding(cell.attrs.cellPadding) ?? base;
+    tr.setNodeAttribute(pos, 'cellPadding', cellPaddingAttr(own.map((v, i) => (i === side ? cm : v)), base));
+  });
+  return true;
+});
+
+/** Changes each selected row's height from what it has: px (null: as the content needs) and
+ *  whether that is exact. */
+export const changeRowHeights = (change: (px: number | null, exact: boolean) => { px: number | null; exact: boolean }) => onTableParts(({ tr, state }) => {
+  if (!isInTable(state)) return false;
+  const { table, tableStart, top, bottom } = selectedRect(state);
+  table.forEach((row, offset, i) => {
+    if (i < top || i >= bottom) return;
+    const { px, exact } = change(Number(row.attrs.rowHeight) || null, row.attrs.fixedHeight === true);
+    tr.setNodeMarkup(tableStart + offset, undefined, { ...row.attrs, rowHeight: px, fixedHeight: px != null && exact });
+  });
+  return true;
+});
 
 /** The structural header: the leading rows repeated on every page the table continues on. */
 export function repeatsHeader(state: EditorState): boolean {

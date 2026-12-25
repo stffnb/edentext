@@ -259,7 +259,7 @@ export async function frameAndTableUi(page, check, MOD, units = ['in']) {
       await page.getByRole('menuitem', { name: /Table properties/i }).click({ timeout: 3000 });
       await dialog.locator(`[data-tab="${tab}"]`).click();
     };
-    const close = async () => { await dialog.getByRole('button', { name: /Close/ }).click(); await quiet(150); };
+    const close = async () => { await dialog.getByRole('button', { name: 'OK', exact: true }).click(); await quiet(150); };
     const pane = () => dialog.locator('.panes > :not(.off)');
     const bad = [];
     let steps = 0, tried = 0;
@@ -280,7 +280,7 @@ export async function frameAndTableUi(page, check, MOD, units = ['in']) {
         else {
           want = String(Math.round(((parseFloat(info.value) || 0.5) + (unit === 'in' ? 0.2 : 0.5)) * 100) / 100);
           await f.fill(want);
-          await f.press('Enter');
+          await f.press('Tab');
         }
         await quiet();
         await close();

@@ -3,7 +3,7 @@
 import { Extension } from '@tiptap/core';
 import type { CommandProps } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
-import { TextSelection, type EditorState } from '@tiptap/pm/state';
+import { Selection, type EditorState } from '@tiptap/pm/state';
 import type { EditorView } from '@tiptap/pm/view';
 import { isInTable, selectedRect } from './tableSelection';
 import { tableGeometry } from './tableDistribute';
@@ -41,6 +41,12 @@ function bodyTablePos(state: EditorState): number | null {
   return state.doc.resolve(pos).parent.type.name === 'doc' ? pos : null;
 }
 
+// The caret or the cells selected go along with the table, moved `by` positions.
+function moveSelection(state: EditorState, tr: CommandProps['tr'], by: number): void {
+  const json = state.selection.toJSON() as { anchor: number; head?: number };
+  tr.setSelection(Selection.fromJSON(tr.doc, { ...json, anchor: json.anchor + by, ...(json.head == null ? {} : { head: json.head + by }) }));
+}
+
 function wrapAround(state: EditorState, tr: CommandProps['tr'], view: EditorView | undefined, pos: number): void {
   const table = state.doc.nodeAt(pos)!;
   const { schema } = state;
@@ -67,7 +73,7 @@ function wrapAround(state: EditorState, tr: CommandProps['tr'], view: EditorView
   else tr.insert(after, schema.nodes.paragraph.create(null, box));
   tr.delete(pos, after);
   // The anchor now starts where the table did, the frame first in it.
-  tr.setSelection(TextSelection.near(tr.doc.resolve(pos + 3)));
+  moveSelection(state, tr, 2);
 }
 
 function unwrap(state: EditorState, tr: CommandProps['tr'], view: EditorView | undefined, frame: { pos: number; node: PMNode }): void {
@@ -93,7 +99,7 @@ function unwrap(state: EditorState, tr: CommandProps['tr'], view: EditorView | u
     tr.delete(frame.pos, frame.pos + frame.node.nodeSize);
     tr.insert(paraPos, out);
   }
-  tr.setSelection(TextSelection.near(tr.doc.resolve(paraPos + 4)));
+  moveSelection(state, tr, paraPos - frame.pos - 1);
 }
 
 export const TableFloat = Extension.create({

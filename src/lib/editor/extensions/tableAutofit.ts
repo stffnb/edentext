@@ -11,7 +11,7 @@ import { onWholeTable, tableElements } from './tableParts';
 import { PX_PER_CM } from '../../storage/pageMargins';
 import { columnPercents, columnWeightsFromRow } from './tableView';
 import { setColumnWeights } from './tableColumnResize';
-import { placeTable, type TableAlign } from './tableDistribute';
+import { drawnAt, placeTable, sideMargins, type TableAlign } from './tableDistribute';
 import { changedRanges } from '../changedRanges';
 
 // Word's AutoFit menu as a lasting table property (`w:tblLayout`): a table set to fit its
@@ -42,15 +42,16 @@ type Fit = { percents: number[]; marginLeft: number; marginRight: number };
 
 /** The browser's automatic table layout of the table at `pos` (its node position): every
  *  column as its content asks, the table as wide as that (content) or its column (window),
- *  never past the column. Read off the live view, then put back as it was. */
-export function measureAutofit(view: EditorView, pos: number, mode: TableAutofitMode): Fit | null {
-  const table = view.state.doc.nodeAt(pos);
+ *  never past the column. Read off the live view, then put back as it was. `want` is the
+ *  table as it is to be, where a chain has placed it anew. */
+export function measureAutofit(view: EditorView, pos: number, mode: TableAutofitMode, want?: PMNode): Fit | null {
+  const table = want ?? view.state.doc.nodeAt(pos);
   const parts = table?.type.name === 'table' ? tableElements(view, table, pos) : [];
   if (!table || !parts.length) return null;
   const [dom] = parts;
   const map = TableMap.get(table);
-  const ml = Number(table.attrs.marginLeft) || 0, mr = Number(table.attrs.marginRight) || 0;
-  const columnPx = (parseFloat(getComputedStyle(dom).width) || 0) + (ml + mr) * PX_PER_CM;
+  const ml = Number(table.attrs.marginLeft) || 0;
+  const columnPx = (parseFloat(getComputedStyle(dom).width) || 0) + sideMargins(drawnAt(view, pos)?.node ?? table) * PX_PER_CM;
   if (!(columnPx > 0)) return null;
   const styled = parts.flatMap((el) => [el.parentElement!, el, ...el.querySelectorAll<HTMLElement>(':scope > colgroup > col')]);
   const kept = styled.map((el) => el.getAttribute('style'));
@@ -112,7 +113,7 @@ function setMode(mode: TableAutofitMode) {
   return ({ state, tr, dispatch, view }: CommandProps) => {
     if (!isInTable(state)) return false;
     const pos = selectedRect(state).tableStart - 1;
-    const fit = view ? measureAutofit(view, pos, mode) : null;
+    const fit = view ? measureAutofit(view, pos, mode, selectedRect(state).table) : null;
     if (dispatch) {
       const attrs = { autofit: mode, ...(mode === 'window' ? { align: null } : {}) };
       if (!fit || !applyFit(tr, pos, fit, attrs)) tr.setNodeMarkup(pos, undefined, { ...tr.doc.nodeAt(pos)!.attrs, ...attrs });

@@ -1,305 +1,316 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md -->
 
 <script lang="ts">
-  import { untrack } from 'svelte';
-  import type { Editor, ChainedCommands } from '@tiptap/core';
+  import type { Editor } from '@tiptap/core';
+  import type { EditorState } from '@tiptap/pm/state';
   import { t } from '../i18n/i18n.svelte';
   import { formatLength, parseLength, unitSymbol } from '../i18n/lengthUnit.svelte';
+  import DraftDialog from './DraftDialog.svelte';
+  import { addStep, applyDraft, draftView, type DraftStep, type KeyedSteps } from '../editor/draft';
+  import { commitTick, commitTyped, pickedIn, tickOf } from '../utils/fieldCommit';
   import { isInTable, selectedRect } from '../editor/extensions/tableSelection';
   import { tableGeometry, type TableAlign } from '../editor/extensions/tableDistribute';
   import { autofitOf } from '../editor/extensions/tableAutofit';
   import { floatingFrameOf } from '../editor/extensions/tableFloat';
-  import { floatFrom, frameOffsets, wrapGap } from '../editor/extensions/image';
+  import { floatFrom, frameOffsets, shownFloatY, wrapGap, type WrapGap } from '../editor/extensions/image';
+  import type { TextBoxAttrs } from '../editor/extensions/textBox';
   import { frameFrom, type FrameFrom } from './frameCommands';
   import { shareAbove } from '../utils/frameAlign';
   import { PX_PER_CM } from '../storage/pageMargins';
-  import { columnWidthOf, rowHeightOf, type TablePropertiesTab } from '../editor/extensions/tableProperties';
-  import { cellSideIndex } from '../editor/extensions/tableView';
-  import type { CellPadding } from '../editor/extensions/tableCellPadding';
-  import { TEXT_FLOWS, cellAttr, cellPadding, repeatsHeader, rowMayBreak } from './tableCells';
-  import { currentCellFormat } from '../editor/extensions/tableFormula';
-  import { CELL_FORMATS, type CellFormat } from '../utils/cellFormat';
+  import { columnWidthsOf, type TablePropertiesTab } from '../editor/extensions/tableProperties';
+  import { selectionTableRtl } from '../editor/extensions/tableView';
+  import { BORDER_SIDES, DEFAULT_BORDER_COLOR, DEFAULT_BORDER_WIDTH_PT, borderAttrValue } from '../editor/extensions/tableCellBorders';
+  import { TEXT_FLOWS, cellPadding, changeRowHeights, repeatsHeader, setCellMargin, shownInCells, shownInRows } from './tableCells';
+  import { CELL_FORMATS, isCellFormat, type CellFormat } from '../utils/cellFormat';
   import ColorPicker from './ColorPicker.svelte';
   import TableBorderPicker from './TableBorderPicker.svelte';
 
   // Word's Table Properties / LibreOffice's Table Properties: what the table, its selected
-  // rows, columns and cells carry, in one place and applied live. Every field writes through the same command its ribbon control runs.
+  // rows, columns and cells carry, in one place, collected in a draft over its tabs and
+  // written on OK or Apply. Every field writes through the command its ribbon control runs.
   let { open = $bindable(false), tab = $bindable<TablePropertiesTab>('table'), editor, tick }: {
     open?: boolean; tab?: TablePropertiesTab; editor: Editor | null; tick: number;
   } = $props();
 
-  let dialogEl = $state<HTMLDialogElement | null>(null);
-
-  $effect(() => {
-    const el = dialogEl;
-    if (!el) return;
-    if (open && !el.open) { untrack(() => refresh++); el.showModal(); }
-    else if (!open && el.open) el.close();
-  });
-
   const TABS: TablePropertiesTab[] = ['table', 'row', 'column', 'cell', 'borders'];
   const tabLabel = (k: TablePropertiesTab) => t().tableProps[`${k}Tab`];
 
-  let st = $derived(tick >= 0 && editor && isInTable(editor.state) ? editor.state : null);
+  // The editor the fields read, none while the dialog is closed or outside a table.
+  let live = $derived(open && editor && tick >= 0 && !editor.isDestroyed && isInTable(editor.state) ? editor : null);
   // Nothing to show once the selection leaves the table (an undo, a collaborator's edit).
-  $effect(() => { if (open && editor && !st) open = false; });
+  $effect(() => { if (open && editor && !live) open = false; });
 
-  let table = $derived(st ? selectedRect(st).table : null);
-  let geometry = $derived(st ? tableGeometry(st, editor!.view) : null);
+  let steps = $state.raw<KeyedSteps<DraftStep>>([]);
+  // A table the page still shows in the text goes into its frame last: what is measured on the
+  // page finds it where it stands, and the frame's own fields come after the frame.
+  function ordered(list: KeyedSteps<DraftStep>): DraftStep[] {
+    const late = (key: string) => (floats ? 0 : key === 'wrap' ? 1 : key.startsWith('frame') ? 2 : 0);
+    return [...list].sort((a, b) => late(a.key) - late(b.key)).map((s) => s.step);
+  }
+  let floats = $derived(live && tick >= 0 ? floatingFrameOf(live.state) : null);
+  const stateWith = (list: KeyedSteps<DraftStep>) => draftView(live!, ordered(list)).state;
+  // The table as the draft would leave it: every value below reads it.
+  let st = $derived(live && tick >= 0 ? stateWith(steps) : null);
+  let changed = $derived(!!live && !!st && !st.doc.eq(live.state.doc));
+
+  // Drafts a field's step, or drops it where `shows` reads what it does without it.
+  function put(key: string, step: DraftStep, shows: (state: EditorState) => unknown, more = false) {
+    if (live) steps = addStep(steps, key, step, (list) => shows(stateWith(list)), more);
+  }
+  function apply(focus: boolean) {
+    if (live) applyDraft(live, ordered(steps), focus);
+  }
+
+  const num = (v: number | null | undefined) => formatLength(v);
+  const geometryIn = (state: EditorState) => tableGeometry(state, live!.view);
+  const tableIn = (state: EditorState) => selectedRect(state).table;
+
+  let table = $derived(st ? tableIn(st) : null);
+  let geometry = $derived(st ? geometryIn(st) : null);
   let fills = $derived(!geometry || geometry.column - geometry.width < 0.05);
-  let row = $derived(st ? rowHeightOf(st) : null);
-  let rule = $derived(!row?.cm ? 'auto' : row.exact ? 'exact' : 'atLeast');
-  let colWidth = $derived(st ? columnWidthOf(st, editor!.view) : null);
-  let vAlign = $derived(st ? cellAttr(st, 'verticalAlign') ?? 'top' : 'top');
-  let flow = $derived(st ? cellAttr(st, 'textFlow') : null);
-  let shade = $derived(st ? cellAttr(st, 'backgroundColor') : null);
-  let padding = $derived(st ? cellPadding(st) : null);
   let frame = $derived(st ? floatingFrameOf(st) : null);
   let gap = $derived(frame ? wrapGap(frame.node.attrs.wrapDist) : null);
-  let canFloat = $derived(!!editor && tick >= 0 && editor.can().setTableWrap(true));
-  let numFormat = $derived(st ? currentCellFormat(st) ?? 'general' : 'general');
+  let canFloat = $derived(!!live && tick >= 0 && (!!floats || live.can().setTableWrap(true)));
 
-  // The fields are drawn again on opening and after a value the table refused (clamped to what
-  // it holds already), so none keeps showing a typed value that was not applied.
-  let refresh = $state(0);
-  function run(cmd: (c: ChainedCommands) => ChainedCommands) {
-    if (!editor) return;
-    const before = editor.state.doc;
-    cmd(editor.chain().focus()).run();
-    if (editor.state.doc === before) refresh++;
-  }
-  const num = (v: number | null | undefined) => formatLength(v);
-  // A typed length in cm, or null for an empty or unreadable field.
-  const cmOf = (e: Event) => {
-    const v = parseLength((e.currentTarget as HTMLInputElement).value);
-    return Number.isFinite(v) ? v : null;
+  // Over the selected rows, columns and cells: undefined, and so blank, where they differ.
+  const cmIn = (state: EditorState) => shownInRows(state, (row) => (Number(row.attrs.rowHeight) || 0) / PX_PER_CM);
+  const ruleIn = (state: EditorState) => shownInRows(state, (row) => (!Number(row.attrs.rowHeight) ? 'auto' : row.attrs.fixedHeight === true ? 'exact' : 'atLeast'));
+  const breaksIn = (state: EditorState) => shownInRows(state, (row) => row.attrs.cantSplit !== true);
+  let rowCm = $derived(st ? cmIn(st) : undefined);
+  let rule = $derived(st ? ruleIn(st) : 'auto');
+  let mayBreak = $derived(st ? breaksIn(st) : false);
+  const colWidthIn = (state: EditorState) => {
+    const all = columnWidthsOf(state, live!.view);
+    return all.length ? (Math.max(...all) - Math.min(...all) < 0.02 ? all[0] : undefined) : null;
   };
-  // Left and right as the reader sees them; a right-to-left table's cells run mirrored.
-  const sideIndex = (i: number) => (editor ? cellSideIndex(editor.view, i) : i);
+  let colWidth = $derived(st ? colWidthIn(st) : null);
+  const attrIn = (name: string, none: string | null) => (state: EditorState) => shownInCells(state, (cell) => (cell.attrs[name] as string | null) ?? none);
+  const vAlignIn = attrIn('verticalAlign', 'top'), flowIn = attrIn('textFlow', 'none'), shadeIn = attrIn('backgroundColor', null);
+  const formatIn = (state: EditorState) => shownInCells(state, (cell) => (isCellFormat(cell.attrs.cellFormat) ? cell.attrs.cellFormat : 'general'));
+  let vAlign = $derived(st ? vAlignIn(st) ?? '' : 'top');
+  let flow = $derived(st ? flowIn(st) ?? '' : 'none');
+  let shade = $derived(st ? shadeIn(st) : null);
+  let numFormat = $derived(st ? formatIn(st) ?? '' : 'general');
+  let padding = $derived(st ? cellPadding(st) : null);
+
+  // Left and right as the reader sees them; a right-to-left table's cells run mirrored. A
+  // direction still in the draft is not on the page yet.
+  let rtl = $derived.by(() => {
+    if (!live || !table) return false;
+    if (table.attrs.dir) return table.attrs.dir === 'rtl';
+    const shown = live.view.nodeDOM(selectedRect(live.state).tableStart - 1);
+    return tableIn(live.state).attrs.dir && shown instanceof HTMLElement && shown.parentElement
+      ? getComputedStyle(shown.parentElement).direction === 'rtl' : selectionTableRtl(live.view);
+  });
+  const sideIndex = (i: number) => (i % 2 === 1 && rtl ? 4 - i : i);
+
+  // A table attribute, null being its default.
+  const setAttr = (name: string, v: unknown) => put(name, (c) => c.setTableAttributes({ [name]: v }), (s) => tableIn(s).attrs[name] ?? null);
+  const setWidth = (cm: number) => put('width', (c) => c.command(({ state, commands }) => (floatingFrameOf(state)
+    ? commands.setTextBoxAttrs({ width: Math.round(cm * PX_PER_CM * 100) / 100 }) : commands.setTableWidth(cm))),
+  (s) => [num(geometryIn(s)?.width), autofitOf(tableIn(s))]);
+  const setAutofit = (v: string) => put('autofit', (c) => (v === 'content' ? c.autofitContent() : v === 'window' ? c.autofitWindow() : c.fixedColumnWidth()), (s) => autofitOf(tableIn(s)));
+  const setRule = (next: string) => put('rule', (c) => c.command(changeRowHeights((px) => ({ px: next === 'auto' ? null : px ?? Math.round(50 * PX_PER_CM) / 100, exact: next === 'exact' }))),
+    (s) => [ruleIn(s), num(cmIn(s))]);
+  const setHeight = (cm: number) => put('height', (c) => c.command(changeRowHeights((_px, exact) => ({ px: Math.round(cm * PX_PER_CM * 100) / 100, exact }))),
+    (s) => [ruleIn(s), num(cmIn(s))]);
+  const setCell = (name: string, v: string | null, shows: (state: EditorState) => unknown) => put(name, (c) => c.setCellAttribute(name, v), shows);
+  const setMargin = (side: number, cm: number) => put(`margin${side}`, (c) => c.command(setCellMargin(side, cm)), (s) => num(cellPadding(s)?.[side]));
+
+  // Every cell's lines as drawn: a side of its own that is the default's is no other line.
+  const plain = borderAttrValue({ widthPt: DEFAULT_BORDER_WIDTH_PT, color: DEFAULT_BORDER_COLOR, line: 'solid' });
+  const linesIn = (state: EditorState) => {
+    const out: unknown[] = [];
+    tableIn(state).forEach((row) => row.forEach((cell) => out.push([...BORDER_SIDES.map((side) => cell.attrs[side] ?? plain), cell.attrs.diagonalDown ?? null, cell.attrs.diagonalUp ?? null])));
+    return out;
+  };
+
+  // The frame of a floating table; its fields do nothing where the table has none.
+  const setFrame = (key: string, change: (attrs: Record<string, unknown>) => Partial<TextBoxAttrs>, shows: (f: NonNullable<typeof frame>) => unknown) =>
+    put(`frame:${key}`, (c) => c.command(({ state, commands }) => {
+      const f = floatingFrameOf(state);
+      return !!f && commands.setTextBoxAttrs(change(f.node.attrs));
+    }), (s) => { const f = floatingFrameOf(s); return f && shows(f); });
+  const setGap = (key: string, sides: (keyof WrapGap)[], v: number) =>
+    setFrame(key, (a) => ({ wrapDist: { ...wrapGap(a.wrapDist), ...Object.fromEntries(sides.map((s) => [s, v])) } }), (f) => sides.map((s) => num(wrapGap(f.node.attrs.wrapDist)[s])));
+  function setWrap(around: boolean) {
+    if (around === !!floats) steps = steps.filter((s) => s.key !== 'wrap');
+    else put('wrap', (c) => c.setTableWrap(around), (s) => !!floatingFrameOf(s));
+  }
+  const placeIn = (a: Record<string, unknown>) => (a.wrapOffset != null ? 'offset' : a.wrap === 'right' ? 'right' : 'left');
+  const setPlace = (attrs: Partial<TextBoxAttrs>) => setFrame('x', () => attrs, (f) => [placeIn(f.node.attrs), num(f.node.attrs.wrapOffset)]);
 
   // A table centred on the page or at its bottom has no distance of its own but where it shows.
   const topOf = (f: NonNullable<typeof frame>): number =>
-    f.node.attrs.wrapOffsetY ?? ((shareAbove(f.node.attrs) != null && editor && frameOffsets(editor.view, f.pos)?.y) || 0);
+    f.node.attrs.wrapOffsetY ?? ((floats && shareAbove(f.node.attrs) != null && frameOffsets(live!.view, floats.pos)?.y) || 0);
+  const setTop = (cm: number) => setFrame('y', (a) => ({ wrapOffsetY: cm || (a.wrapFromPage || a.wrapFromBody ? 0 : null) }), (f) => num(topOf(f)));
 
-  // A new reference keeps the table where it stands, as the Position menu does.
+  // Where the table shows on the page now, measured from there.
+  function shownTop(from: FrameFrom): number | null {
+    if (floats) return (floatFrom(live!.view, floats.pos, from)?.wrapOffsetY as number | undefined) ?? null;
+    const el = live!.view.nodeDOM(selectedRect(live!.state).tableStart - 1);
+    return from === 'paragraph' ? 0 : el instanceof HTMLElement ? shownFloatY(live!.view, el, from) : null;
+  }
+  // A new reference keeps the table where it stands, a distance still in the draft included.
   function measureFrom(from: FrameFrom) {
-    if (!editor || !frame) return;
-    const attrs = floatFrom(editor.view, frame.pos, from) ?? { wrapFromPage: from === 'page', wrapFromBody: from === 'margin' };
-    run((c) => c.setTextBoxAttrs(attrs));
+    if (!frame) return;
+    const moved = steps.some((s) => s.key === 'frame:y');
+    if (!moved && from === (floats ? frameFrom(floats.node.attrs) : 'paragraph')) { steps = steps.filter((s) => s.key !== 'frame:from'); return; }
+    const was = shownTop(frameFrom(frame.node.attrs)), now = shownTop(from);
+    const top = was == null || now == null ? {} : { wrapOffsetY: Math.round((now + (moved ? topOf(frame) - was : 0)) * 1000) / 1000 };
+    setFrame('from', () => ({ wrapFromPage: from === 'page', wrapFromBody: from === 'margin', ...top }), (f) => [frameFrom(f.node.attrs), num(topOf(f))]);
   }
-  function setRule(next: string) {
-    if (next === 'auto') run((c) => c.setRowHeight(null));
-    else run((c) => c.setRowHeight(row?.cm ?? 0.5, next === 'exact'));
-  }
-  function setPadding(i: number, cm: number | null) {
-    if (!padding || cm == null) return;
-    const p = [...padding] as CellPadding;
-    p[sideIndex(i)] = Math.max(0, cm);
-    run((c) => c.setCellAttribute('cellPadding', p));
-  }
+
+  const above = (min: number) => (raw: string) => { const v = parseLength(raw); return v >= min ? v : NaN; };
+  const LEAST = 0.001;
 </script>
 
-{#snippet shadeIcon()}<span class="shade-glyph"></span>{/snippet}
+{#snippet length(label: string, cm: number | null | undefined, min: number, set: (cm: number) => void, newline = false, disabled = false, title: string | undefined = undefined)}
+  <label class="row" class:newline {title}><span>{label}</span>
+    <input type="text" inputmode="decimal" {disabled} value={num(cm)} onchange={(e) => commitTyped(e.currentTarget, num(cm), above(min), num, set)} /><em>{unitSymbol()}</em>
+  </label>
+{/snippet}
 
-<dialog class="live" bind:this={dialogEl} onclose={() => !dialogEl?.open && (open = false)} onclick={(e) => e.target === dialogEl && (open = false)} aria-label={t().tableProps.title}>
-  <div class="body">
-    <h2>{t().tableProps.title}</h2>
+{#snippet words(label: string, name: 'altTitle' | 'altText')}
+  <label class="row wide"><span>{label}</span>
+    <input type="text" value={table?.attrs[name] ?? ''} dir="auto"
+      onchange={(e) => { const v = e.currentTarget.value.trim(); e.currentTarget.value = table?.attrs[name] ?? ''; setAttr(name, v || null); }} />
+  </label>
+{/snippet}
 
-    <div class="tabs" role="tablist">
-      {#each TABS as k}
-        <button role="tab" data-tab={k} class:active={tab === k} aria-selected={tab === k} onclick={() => (tab = k)}>{tabLabel(k)}</button>
-      {/each}
-    </div>
+{#snippet tickBox(label: string, on: boolean | undefined, set: (on: boolean) => void, title: string | undefined = undefined)}
+  <label class="check" {title}><input type="checkbox" {...tickOf(on)} onchange={(e) => commitTick(e.currentTarget, on, set)} /><span>{label}</span></label>
+{/snippet}
 
-    <div class="panes">
-      {#key refresh}
-      <div class="grid" class:off={tab !== 'table'}>
-        <label class="row"><span>{t().tableProps.width}</span>
-          <input type="text" inputmode="decimal" disabled={!geometry?.width} value={num(geometry?.width)}
-            onchange={(e) => { const v = cmOf(e); if (v != null && v > 0) run((c) => frame ? c.setTextBoxAttrs({ width: Math.round(v * PX_PER_CM * 100) / 100 }) : c.setTableWidth(v)); }} /><em>{unitSymbol()}</em>
-        </label>
-        <label class="row"><span>{t().tableProps.alignment}</span>
-          <select value={geometry?.align ?? 'left'} disabled={fills} title={fills ? t().tableProps.fillsWidth : undefined}
-            onchange={(e) => { const a = e.currentTarget.value as TableAlign; run((c) => c.setTableAlign(a)); }}>
+<DraftDialog bind:open title={t().tableProps.title} {changed} onapply={apply} onreset={() => (steps = [])}>
+  <div class="tabs" role="tablist">
+    {#each TABS as k}
+      <button role="tab" data-tab={k} class:active={tab === k} aria-selected={tab === k} onclick={() => (tab = k)}>{tabLabel(k)}</button>
+    {/each}
+  </div>
+
+  <div class="panes">
+    <div class="grid" class:off={tab !== 'table'}>
+      {@render length(t().tableProps.width, geometry?.width || null, LEAST, setWidth, false, !geometry?.width)}
+      <label class="row"><span>{t().tableProps.alignment}</span>
+        <select value={geometry?.align ?? 'left'} disabled={fills} title={fills ? t().tableProps.fillsWidth : undefined}
+          onchange={(e) => { const a = pickedIn(e, geometry?.align ?? 'left') as TableAlign; put('align', (c) => c.setTableAlign(a), (s) => geometryIn(s)?.align); }}>
+          <option value="left">{t().tableProps.left}</option>
+          <option value="center">{t().tableProps.center}</option>
+          <option value="right">{t().tableProps.right}</option>
+        </select>
+      </label>
+      {@render length(t().tableProps.indent, geometry?.indent, -Infinity, (cm) => put('indent', (c) => c.setTableIndent(cm), (s) => { const g = geometryIn(s); return [num(g?.indent), g?.align]; }), true, !geometry?.width)}
+      <label class="row"><span>{t().paragraphDialog.textDirection}</span>
+        <select value={table?.attrs.dir ?? ''} onchange={(e) => setAttr('dir', pickedIn(e, table?.attrs.dir ?? '') || null)}>
+          <option value="">{t().paragraphDialog.dirPage}</option>
+          <option value="ltr">{t().paragraphDialog.dirLtr}</option>
+          <option value="rtl">{t().paragraphDialog.dirRtl}</option>
+        </select>
+      </label>
+      <label class="row newline"><span>{t().tableProps.columnLayout}</span>
+        <select value={autofitOf(table) ?? 'fixed'} onchange={(e) => setAutofit(pickedIn(e, autofitOf(table) ?? 'fixed'))}>
+          <option value="fixed">{t().ribbon.fixedColumnWidth}</option>
+          <option value="content">{t().ribbon.autofitContent}</option>
+          <option value="window">{t().ribbon.autofitWindow}</option>
+        </select>
+      </label>
+      {@render length(t().tableProps.spaceAbove, Number(table?.attrs.marginTop) || 0, 0, (cm) => setAttr('marginTop', cm || null), false, false, t().tableProps.odtOnly)}
+      {@render length(t().tableProps.spaceBelow, Number(table?.attrs.marginBottom) || 0, 0, (cm) => setAttr('marginBottom', cm || null), true, false, t().tableProps.odtOnly)}
+      <div class="checks">
+        {@render tickBox(t().tableProps.allowSplit, table?.attrs.keepRows !== true, (on) => setAttr('keepRows', on ? null : true), t().tableProps.odtOnly)}
+        {@render tickBox(t().tableProps.keepNext, table?.attrs.keepNext === true, (on) => setAttr('keepNext', on || null))}
+      </div>
+      <div class="sub newline">{t().ribbon.altText}</div>
+      {@render words(t().tableProps.altTitle, 'altTitle')}
+      {@render words(t().tableProps.altDescription, 'altText')}
+      <div class="sub newline">{t().tableProps.wrapping}</div>
+      <label class="row newline"><span>{t().tableProps.wrapping}</span>
+        <select value={frame ? 'around' : 'none'} disabled={!canFloat} title={canFloat ? undefined : t().tableProps.wrapBodyOnly}
+          onchange={(e) => setWrap(pickedIn(e, frame ? 'around' : 'none') === 'around')}>
+          <option value="none">{t().tableProps.wrapNone}</option>
+          <option value="around">{t().tableProps.wrapAround}</option>
+        </select>
+      </label>
+      {#if frame}
+        {@const place = placeIn(frame.node.attrs)}
+        <label class="row"><span>{t().tableProps.horizontal}</span>
+          <select value={place}
+            onchange={(e) => { const v = pickedIn(e, place); setPlace(v === 'offset' ? { wrapOffset: 0, wrap: 'left' } : { wrapOffset: null, wrap: v as 'left' | 'right' }); }}>
             <option value="left">{t().tableProps.left}</option>
-            <option value="center">{t().tableProps.center}</option>
             <option value="right">{t().tableProps.right}</option>
+            <option value="offset">{t().tableProps.fromMargin}</option>
           </select>
         </label>
-        <label class="row newline"><span>{t().tableProps.indent}</span>
-          <input type="text" inputmode="decimal" disabled={!geometry?.width} value={num(geometry?.indent)}
-            onchange={(e) => { const v = cmOf(e); if (v != null) run((c) => c.setTableIndent(v)); }} /><em>{unitSymbol()}</em>
-        </label>
-        <label class="row"><span>{t().paragraphDialog.textDirection}</span>
-          <select value={table?.attrs.dir ?? ''} onchange={(e) => { const d = e.currentTarget.value || null; run((c) => c.setTableAttributes({ dir: d })); }}>
-            <option value="">{t().paragraphDialog.dirPage}</option>
-            <option value="ltr">{t().paragraphDialog.dirLtr}</option>
-            <option value="rtl">{t().paragraphDialog.dirRtl}</option>
+        {@render length(t().tableProps.fromMargin, frame.node.attrs.wrapOffset ?? 0, -Infinity, (cm) => setPlace({ wrapOffset: cm, wrap: 'left' }), true)}
+        {@render length(t().tableProps.vertical, topOf(frame), -Infinity, setTop)}
+        <label class="row newline"><span>{t().tableProps.measuredFrom}</span>
+          <select value={frameFrom(frame.node.attrs)} onchange={(e) => measureFrom(pickedIn(e, frameFrom(frame!.node.attrs)) as FrameFrom)}>
+            <option value="paragraph">{t().tableProps.fromParagraph}</option>
+            <option value="margin">{t().image.fromMargin}</option>
+            <option value="page">{t().tableProps.fromPage}</option>
           </select>
         </label>
-        <label class="row newline"><span>{t().tableProps.columnLayout}</span>
-          <select value={autofitOf(table) ?? 'fixed'} onchange={(e) => { const v = e.currentTarget.value; run((c) => v === 'content' ? c.autofitContent() : v === 'window' ? c.autofitWindow() : c.fixedColumnWidth()); }}>
-            <option value="fixed">{t().ribbon.fixedColumnWidth}</option>
-            <option value="content">{t().ribbon.autofitContent}</option>
-            <option value="window">{t().ribbon.autofitWindow}</option>
-          </select>
-        </label>
-        <label class="row" title={t().tableProps.odtOnly}><span>{t().tableProps.spaceAbove}</span>
-          <input type="text" inputmode="decimal" value={num(Number(table?.attrs.marginTop) || 0)}
-            onchange={(e) => { const v = cmOf(e); if (v != null) run((c) => c.setTableAttributes({ marginTop: v > 0 ? v : null })); }} /><em>{unitSymbol()}</em>
-        </label>
-        <label class="row newline" title={t().tableProps.odtOnly}><span>{t().tableProps.spaceBelow}</span>
-          <input type="text" inputmode="decimal" value={num(Number(table?.attrs.marginBottom) || 0)}
-            onchange={(e) => { const v = cmOf(e); if (v != null) run((c) => c.setTableAttributes({ marginBottom: v > 0 ? v : null })); }} /><em>{unitSymbol()}</em>
-        </label>
-        <div class="checks">
-          <label class="check" title={t().tableProps.odtOnly}><input type="checkbox" checked={table?.attrs.keepRows !== true}
-            onchange={(e) => { const on = e.currentTarget.checked; run((c) => c.setTableAttributes({ keepRows: on ? null : true })); }} /><span>{t().tableProps.allowSplit}</span></label>
-          <label class="check"><input type="checkbox" checked={table?.attrs.keepNext === true}
-            onchange={(e) => { const on = e.currentTarget.checked; run((c) => c.setTableAttributes({ keepNext: on || null })); }} /><span>{t().tableProps.keepNext}</span></label>
-        </div>
-        <div class="sub newline">{t().ribbon.altText}</div>
-        <label class="row wide"><span>{t().tableProps.altTitle}</span>
-          <input type="text" value={table?.attrs.altTitle ?? ''} dir="auto"
-            onchange={(e) => { const v = e.currentTarget.value.trim(); run((c) => c.setTableAttributes({ altTitle: v || null })); }} />
-        </label>
-        <label class="row wide"><span>{t().tableProps.altDescription}</span>
-          <input type="text" value={table?.attrs.altText ?? ''} dir="auto"
-            onchange={(e) => { const v = e.currentTarget.value.trim(); run((c) => c.setTableAttributes({ altText: v || null })); }} />
-        </label>
-        <div class="sub newline">{t().tableProps.wrapping}</div>
-        <label class="row newline"><span>{t().tableProps.wrapping}</span>
-          <select value={frame ? 'around' : 'none'} disabled={!frame && !canFloat} title={!frame && !canFloat ? t().tableProps.wrapBodyOnly : undefined}
-            onchange={(e) => { const on = e.currentTarget.value === 'around'; run((c) => c.setTableWrap(on)); }}>
-            <option value="none">{t().tableProps.wrapNone}</option>
-            <option value="around">{t().tableProps.wrapAround}</option>
-          </select>
-        </label>
-        {#if frame}
-          <label class="row"><span>{t().tableProps.horizontal}</span>
-            <select value={frame.node.attrs.wrapOffset != null ? 'offset' : frame.node.attrs.wrap === 'right' ? 'right' : 'left'}
-              onchange={(e) => { const v = e.currentTarget.value; run((c) => c.setTextBoxAttrs(v === 'offset' ? { wrapOffset: 0, wrap: 'left' } : { wrapOffset: null, wrap: v as 'left' | 'right' })); }}>
-              <option value="left">{t().tableProps.left}</option>
-              <option value="right">{t().tableProps.right}</option>
-              <option value="offset">{t().tableProps.fromMargin}</option>
-            </select>
-          </label>
-          <label class="row newline"><span>{t().tableProps.fromMargin}</span>
-            <input type="text" inputmode="decimal" value={num(frame.node.attrs.wrapOffset ?? 0)}
-              onchange={(e) => { const v = cmOf(e); if (v != null) run((c) => c.setTextBoxAttrs({ wrapOffset: v, wrap: 'left' })); }} /><em>{unitSymbol()}</em>
-          </label>
-          <label class="row"><span>{t().tableProps.vertical}</span>
-            <input type="text" inputmode="decimal" value={num(topOf(frame))}
-              onchange={(e) => { const v = cmOf(e); if (v != null) run((c) => c.setTextBoxAttrs({ wrapOffsetY: v || (frame.node.attrs.wrapFromPage || frame.node.attrs.wrapFromBody ? 0 : null) })); }} /><em>{unitSymbol()}</em>
-          </label>
-          <label class="row newline"><span>{t().tableProps.measuredFrom}</span>
-            <select value={frameFrom(frame.node.attrs)}
-              onchange={(e) => measureFrom(e.currentTarget.value as FrameFrom)}>
-              <option value="paragraph">{t().tableProps.fromParagraph}</option>
-              <option value="margin">{t().image.fromMargin}</option>
-              <option value="page">{t().tableProps.fromPage}</option>
-            </select>
-          </label>
-          <label class="row"><span>{t().tableProps.distanceSides}</span>
-            <input type="text" inputmode="decimal" value={num(gap?.left ?? 0)}
-              onchange={(e) => { const v = cmOf(e); if (v != null && gap) run((c) => c.setTextBoxAttrs({ wrapDist: { ...gap, left: Math.max(0, v), right: Math.max(0, v) } })); }} /><em>{unitSymbol()}</em>
-          </label>
-          <label class="row newline"><span>{t().tableProps.distanceAbove}</span>
-            <input type="text" inputmode="decimal" value={num(gap?.top ?? 0)}
-              onchange={(e) => { const v = cmOf(e); if (v != null && gap) run((c) => c.setTextBoxAttrs({ wrapDist: { ...gap, top: Math.max(0, v), bottom: Math.max(0, v) } })); }} /><em>{unitSymbol()}</em>
-          </label>
-        {/if}
-      </div>
+        {@render length(t().tableProps.distanceSides, gap?.left ?? 0, 0, (cm) => setGap('sides', ['left', 'right'], cm))}
+        {@render length(t().tableProps.distanceAbove, gap?.top ?? 0, 0, (cm) => setGap('above', ['top', 'bottom'], cm), true)}
+      {/if}
+    </div>
 
-      <div class="grid" class:off={tab !== 'row'}>
-        <label class="row"><span>{t().tableProps.heightRule}</span>
-          <select value={rule} onchange={(e) => setRule(e.currentTarget.value)}>
-            <option value="auto">{t().tableProps.auto}</option>
-            <option value="atLeast">{t().tableProps.atLeast}</option>
-            <option value="exact">{t().tableProps.exactly}</option>
-          </select>
-        </label>
-        <label class="row"><span>{t().tableProps.rowHeight}</span>
-          <input type="text" inputmode="decimal" disabled={rule === 'auto'} value={num(row?.cm)}
-            onchange={(e) => { const v = cmOf(e); if (v != null && v > 0) run((c) => c.setRowHeight(v, rule === 'exact')); }} /><em>{unitSymbol()}</em>
-        </label>
-        <div class="checks">
-          <label class="check"><input type="checkbox" checked={!!st && rowMayBreak(st)}
-            onchange={(e) => { const on = e.currentTarget.checked; run((c) => c.setRowAttributes({ cantSplit: !on })); }} /><span>{t().tableProps.rowMayBreak}</span></label>
-          <label class="check"><input type="checkbox" checked={!!st && repeatsHeader(st)}
-            onchange={(e) => { const on = e.currentTarget.checked; run((c) => c.setTableAttributes({ repeatHeader: on || null })); }} /><span>{t().tableProps.repeatHeader}</span></label>
-        </div>
-      </div>
-
-      <div class="grid" class:off={tab !== 'column'}>
-        <label class="row"><span>{t().tableProps.columnWidth}</span>
-          <input type="text" inputmode="decimal" disabled={colWidth == null} value={num(colWidth)}
-            onchange={(e) => { const v = cmOf(e); if (v != null && v > 0) run((c) => c.setColumnWidth(v)); }} /><em>{unitSymbol()}</em>
-        </label>
-      </div>
-
-      <div class="grid" class:off={tab !== 'cell'}>
-        <label class="row"><span>{t().tableProps.verticalAlign}</span>
-          <select value={vAlign} onchange={(e) => { const v = e.currentTarget.value; run((c) => c.setCellAttribute('verticalAlign', v === 'top' ? null : v)); }}>
-            {#if vAlign === ''}<option value="">—</option>{/if}
-            <option value="top">{t().tableProps.top}</option>
-            <option value="middle">{t().tableProps.middle}</option>
-            <option value="bottom">{t().tableProps.bottom}</option>
-          </select>
-        </label>
-        <label class="row"><span>{t().table.textFlow}</span>
-          <select value={flow ?? 'none'} onchange={(e) => { const v = e.currentTarget.value; run((c) => c.setCellAttribute('textFlow', v === 'none' ? null : v)); }}>
-            {#if flow === ''}<option value="">—</option>{/if}
-            {#each TEXT_FLOWS as f (f.icon)}<option value={f.key ?? 'none'}>{f.label()}</option>{/each}
-          </select>
-        </label>
-        <label class="row newline" title={t().tableProps.odtOnly}><span>{t().table.numberFormat}</span>
-          <select value={numFormat} onchange={(e) => { const v = e.currentTarget.value as CellFormat; run((c) => c.setCellNumberFormat(v)); }}>
-            {#each CELL_FORMATS as f}<option value={f}>{t().table.numberFormats[f]}</option>{/each}
-          </select>
-        </label>
-        <div class="sub newline">{t().tableProps.cellMargins}</div>
-        {#each (['top', 'bottom', 'left', 'right'] as const) as edge}
-          {@const i = ['top', 'right', 'bottom', 'left'].indexOf(edge)}
-          <label class="row" class:newline={edge === 'top' || edge === 'left'}><span>{t().toolbarExpanded.margins[edge]}</span>
-            <input type="text" inputmode="decimal" disabled={!padding} value={padding ? num(padding[sideIndex(i)]) : ''}
-              onchange={(e) => setPadding(i, cmOf(e))} /><em>{unitSymbol()}</em>
-          </label>
-        {/each}
-        <div class="row newline"><span>{t().tableProps.shading}</span>
-          <ColorPicker editor={null} currentColor={shade || null} defaultColor={shade || '#D9D9D9'} title={t().table.cellShading} chevronTitle={t().table.chooseCellColor}
-            clearLabel={t().table.noFill} onApply={(c) => run((ch) => ch.setCellAttribute('backgroundColor', c))}
-            onClear={() => run((ch) => ch.setCellAttribute('backgroundColor', null))} icon={shadeIcon} />
-        </div>
-      </div>
-      {/key}
-
-      <div class="borders" class:off={tab !== 'borders'}>
-        <TableBorderPicker {editor} {tick} inline />
+    <div class="grid" class:off={tab !== 'row'}>
+      <label class="row"><span>{t().tableProps.heightRule}</span>
+        <select value={rule ?? ''} onchange={(e) => setRule(pickedIn(e, rule ?? ''))}>
+          <option value="auto">{t().tableProps.auto}</option>
+          <option value="atLeast">{t().tableProps.atLeast}</option>
+          <option value="exact">{t().tableProps.exactly}</option>
+        </select>
+      </label>
+      {@render length(t().tableProps.rowHeight, rowCm || null, LEAST, setHeight, false, rule === 'auto')}
+      <div class="checks">
+        {@render tickBox(t().tableProps.rowMayBreak, mayBreak, (on) => put('cantSplit', (c) => c.setRowAttributes({ cantSplit: !on }), breaksIn))}
+        {@render tickBox(t().tableProps.repeatHeader, !!st && repeatsHeader(st), (on) => put('repeatHeader', (c) => c.setTableAttributes({ repeatHeader: on || null }), repeatsHeader))}
       </div>
     </div>
 
-    <div class="actions">
-      <span class="spacer"></span>
-      <button class="primary" onclick={() => (open = false)}>{t().common.close}</button>
+    <div class="grid" class:off={tab !== 'column'}>
+      {@render length(t().tableProps.columnWidth, colWidth, LEAST, (cm) => put('colWidth', (c) => c.setColumnWidth(cm), (s) => num(colWidthIn(s))), false, colWidth === null)}
+    </div>
+
+    <div class="grid" class:off={tab !== 'cell'}>
+      <label class="row"><span>{t().tableProps.verticalAlign}</span>
+        <select value={vAlign} onchange={(e) => { const v = pickedIn(e, vAlign); setCell('verticalAlign', v === 'top' ? null : v, vAlignIn); }}>
+          <option value="top">{t().tableProps.top}</option>
+          <option value="middle">{t().tableProps.middle}</option>
+          <option value="bottom">{t().tableProps.bottom}</option>
+        </select>
+      </label>
+      <label class="row"><span>{t().table.textFlow}</span>
+        <select value={flow} onchange={(e) => { const v = pickedIn(e, flow); setCell('textFlow', v === 'none' ? null : v, flowIn); }}>
+          {#each TEXT_FLOWS as f (f.icon)}<option value={f.key ?? 'none'}>{f.label()}</option>{/each}
+        </select>
+      </label>
+      <label class="row newline" title={t().tableProps.odtOnly}><span>{t().table.numberFormat}</span>
+        <select value={numFormat} onchange={(e) => { const v = pickedIn(e, numFormat) as CellFormat; put('cellFormat', (c) => c.setCellNumberFormat(v), formatIn); }}>
+          {#each CELL_FORMATS as f}<option value={f}>{t().table.numberFormats[f]}</option>{/each}
+        </select>
+      </label>
+      <div class="sub newline">{t().tableProps.cellMargins}</div>
+      {#each (['top', 'bottom', 'left', 'right'] as const) as edge}
+        {@const i = sideIndex(['top', 'right', 'bottom', 'left'].indexOf(edge))}
+        {@render length(t().toolbarExpanded.margins[edge], padding?.[i], 0, (cm) => setMargin(i, cm), edge === 'top' || edge === 'left', !padding)}
+      {/each}
+      <div class="row newline"><span>{t().tableProps.shading}</span>
+        <ColorPicker editor={null} fill currentColor={shade === undefined ? '' : shade} defaultColor="#D9D9D9" title={t().table.cellShading} chevronTitle={t().table.chooseCellColor}
+          clearLabel={t().table.noFill} onApply={(c) => setCell('backgroundColor', c, shadeIn)} onClear={() => setCell('backgroundColor', null, shadeIn)} />
+      </div>
+    </div>
+
+    <div class="borders" class:off={tab !== 'borders'}>
+      <TableBorderPicker {editor} {tick} inline draft={st ? { state: st, rtl, put: (step) => put('borders', step, linesIn, true) } : undefined} />
     </div>
   </div>
-</dialog>
+</DraftDialog>
 
 <style>
-  .body {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    width: max-content;
-    min-width: 560px;
-    padding: 18px 20px 16px;
-    font-family: var(--font-sans);
-    font-size: 0.85rem;
-  }
-
-  h2 { font-size: 1rem; }
-
   .tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--color-border); }
   .tabs button {
     border: none;
@@ -349,28 +360,4 @@
 
   .checks { display: flex; flex-direction: column; gap: 6px; grid-column: 1 / -1; margin-top: 4px; }
   .check { display: flex; align-items: center; gap: 8px; cursor: pointer; }
-
-  .shade-glyph {
-    width: 16px;
-    height: 16px;
-    border: 1px solid currentColor;
-    border-radius: 2px;
-    background: repeating-linear-gradient(45deg, currentColor 0 1px, transparent 1px 3px);
-  }
-
-  .actions { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
-  .spacer { flex: 1; }
-
-  .actions button {
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius);
-    background: var(--color-surface);
-    color: var(--color-text);
-    padding: 5px 14px;
-    font: inherit;
-    cursor: pointer;
-  }
-  .actions button:hover { background: var(--color-btn-hover); }
-  .actions .primary { background: var(--color-primary); border-color: var(--color-primary); color: #fff; }
-  .actions .primary:hover { background: color-mix(in srgb, var(--color-primary) 85%, #000); color: #fff; }
 </style>

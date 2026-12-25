@@ -4,7 +4,7 @@
   import type { Editor, ChainedCommands } from '@tiptap/core';
   import { isInTable, selectedRect } from '../../../editor/extensions/tableSelection';
   import { wholeState } from '../../../editor/extensions/tableParts';
-  import { CELL_ALIGNS, TABLE_ALIGNS, TEXT_FLOWS, alignCells, TABLE_MOVES, TABLE_SELECTS, tableMoveState, cellAttr, cellHAlign, cellPadding, repeatsHeader, rowMayBreak, toggleRepeatHeader } from '../../tableCells';
+  import { CELL_ALIGNS, TABLE_ALIGNS, TEXT_FLOWS, alignCells, TABLE_MOVES, TABLE_SELECTS, tableMoveState, cellAttr, cellHAlign, cellPadding, setCellMargin, repeatsHeader, rowMayBreak, toggleRepeatHeader } from '../../tableCells';
   import { cellSideIndex } from '../../../editor/extensions/tableView';
   import { tableGeometry } from '../../../editor/extensions/tableDistribute';
   import { autofitOf } from '../../../editor/extensions/tableAutofit';
@@ -25,7 +25,6 @@
   import { activeTableLook, activeTableStyle, styleRegions } from '../../../editor/extensions/tableStyle';
   import { styleSheet } from '../../../styles/sheet.svelte';
   import type { TableRegion } from '../../../styles/tableStyles';
-  import type { CellPadding } from '../../../editor/extensions/tableCellPadding';
     import { currentCellFormat, currentCellFormula, currentCellName, guessFormula } from '../../../editor/extensions/tableFormula';
   import type { CellFormat } from '../../../utils/cellFormat';
   import { numberRecognition, setNumberRecognition } from '../../../storage/tableOptions.svelte';
@@ -91,10 +90,7 @@
   const sideIndex = (i: number) => (editor ? cellSideIndex(editor.view, i) : i);
 
   function setPaddingEdge(i: number, cm: number) {
-    if (!editor || !padding) return;
-    const next = [...padding] as CellPadding;
-    next[i] = cm;
-    editor.chain().focus().setCellAttribute('cellPadding', next).run();
+    editor?.chain().focus().command(setCellMargin(i, cm)).run();
   }
 
   // Word folds the three deletions into one big button's menu, so the four inserts

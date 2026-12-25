@@ -42,14 +42,16 @@ export function rowHeightOf(state: EditorState): { cm: number | null; exact: boo
   return { cm: px ? round2(px / PX_PER_CM) : null, exact: !!px && row.attrs.fixedHeight === true };
 }
 
-/** The first selected column's width in cm, from the laid-out table; null without one. */
-export function columnWidthOf(state: EditorState, view?: EditorView): number | null {
+/** The selected columns' widths in cm, from the laid-out table; none without one. */
+export function columnWidthsOf(state: EditorState, view?: EditorView): number[] {
   const g = tableGeometry(state, view);
-  if (!g?.width) return null;
+  if (!g?.width) return [];
   const rect = selectedRect(state);
   const percents = columnPercents(columnWeightsFromRow(rect.table.firstChild));
-  return round2(((percents[rect.left] ?? 0) / 100) * g.width);
+  return Array.from({ length: rect.right - rect.left }, (_, i) => round2(((percents[rect.left + i] ?? 0) / 100) * g.width));
 }
+/** The first selected column's. */
+export const columnWidthOf = (state: EditorState, view?: EditorView): number | null => columnWidthsOf(state, view)[0] ?? null;
 
 export const TableProperties = Extension.create({
   name: 'tableProperties',

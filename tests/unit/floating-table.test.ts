@@ -100,8 +100,12 @@ describe('text wrap around a table', () => {
     const { extensions } = await import('../../src/lib/editor/extensions');
     const editor = new Editor({ element: document.createElement('div'), extensions,
       content: '<table><tr><td><p>a</p></td><td><p>b</p></td></tr></table><p>after</p>' });
-    editor.commands.setTextSelection(4);
+    // In the second cell, where the caret stays through both.
+    const caretIn = () => editor.state.selection.$from.parent.textContent;
+    editor.commands.setTextSelection(9);
+    expect(caretIn()).toBe('b');
     expect(editor.commands.setTableWrap(true)).toBe(true);
+    expect(caretIn()).toBe('b');
     const wrapped = editor.getJSON() as N;
     expect(wrapped.content[0].type).toBe('paragraph');
     const box = find(wrapped, 'textBox');
@@ -114,6 +118,7 @@ describe('text wrap around a table', () => {
     expect(xml).toMatch(/<w:tblpPr/);
     expect(find(importDocx(await buildDocx(wrapped)).content as N, 'textBox')?.content?.[0]?.type).toBe('table');
     expect(editor.commands.setTableWrap(false)).toBe(true);
+    expect(caretIn()).toBe('b');
     const back = editor.getJSON() as N;
     expect(back.content.map((n: N) => n.type)).toEqual(['table', 'paragraph']);
     expect(find(back, 'textBox')).toBe(null);

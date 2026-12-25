@@ -25,7 +25,7 @@ style's.
 
 The Character dialog's Font features tab (`CharacterDialog.svelte`) shows each feature as
 the selection's runs show it, a style's set included (`shownFeatures`, `shownFormat.ts`),
-indeterminate where they differ. A change goes through `setShownFeatures`: every run starts
+indeterminate where they differ. A change waits in the dialog's draft and goes through `setShownFeatures`: every run starts
 from the set it shows and keeps its other tags, a set equal to its styles' drops the run's
 own, and clearing a tag only a style sets writes it off. Reset drops the runs' own sets.
 

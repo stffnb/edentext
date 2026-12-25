@@ -27,11 +27,14 @@ export function cellPaddingAttr(
   return p.every((v, i) => v === base[i]) ? null : p;
 }
 
+/** The margins an attribute states, or null where it states none; stating the default is
+ *  not that: a cell with it keeps it in a table that has others. */
 export function parseCellPadding(value: unknown): CellPadding | null {
-  if (Array.isArray(value) && value.length === 4) return cellPaddingAttr(value as number[]);
+  const said = (sides: number[]): CellPadding => cellPaddingAttr(sides) ?? DEFAULT_CELL_PADDING;
+  if (Array.isArray(value) && value.length === 4) return said(value as number[]);
   if (typeof value !== 'string') return null;
   const nums = value.trim().split(/\s+/).map((s) => parseFloat(s));
-  return nums.length === 4 && nums.every((n) => Number.isFinite(n)) ? cellPaddingAttr(nums) : null;
+  return nums.length === 4 && nums.every((n) => Number.isFinite(n)) ? said(nums) : null;
 }
 
 // One custom property per side; editor.css reads them with the default as their

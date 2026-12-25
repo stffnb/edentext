@@ -160,6 +160,32 @@ try {
   await undo(b);
   await verify(bothParas, (v) => v.every((x) => x === wasPara), (v) => `one undo takes the whole dialog back (${json(v)})`);
 
+  // The same for the Character and the Table Properties dialog, on a text and a table B put in.
+  const docs = async () => (await Promise.all([a, b].map((p) => p.evaluate(() => JSON.stringify(document.querySelector('.tiptap-host .tiptap').editor.getJSON().content)))));
+  await b.evaluate(() => { const ed = document.querySelector('.tiptap-host .tiptap').editor; ed.chain().focus().insertContent('Words').insertTable({ rows: 2, cols: 2 }).run(); });
+  await pause();
+  const put = (await docs())[1];
+  const cases = [
+    ['Character', 'odf-open-character-dialog', () => b.evaluate(() => { const ed = document.querySelector('.tiptap-host .tiptap').editor; let r; ed.state.doc.descendants((n, p) => { if (n.isText && n.text === 'Words') r = p; }); ed.commands.setTextSelection({ from: r, to: r + 5 }); }),
+      async (d) => { await d.locator('.checks').first().locator('[type=checkbox]').first().click(); await d.getByRole('tab').nth(1).click(); await d.locator('.grid').nth(1).locator('input[type=number]').nth(1).fill('3'); }, /"bold"/, /"letterSpacing":/],
+    ['Table Properties', 'odf-open-table-properties', () => b.locator('.tiptap-host .tiptap table td, .tiptap-host .tiptap table th').first().click(),
+      async (d) => { await d.locator('.grid').first().locator('input[type=text]').first().fill('9'); await d.locator('[data-tab="row"]').click(); await d.locator('.grid').nth(1).locator('[type=checkbox]').first().click(); }, /"marginRight":[1-9]/, /"cantSplit":true/],
+  ];
+  for (const [name, event, select, change, one, two] of cases) {
+    await select();
+    await b.waitForTimeout(100);
+    await b.evaluate((e) => window.dispatchEvent(new Event(e)), event);
+    const d = b.locator(`dialog[aria-label="${name}"]`);
+    await change(d);
+    await d.getByRole('button', { name: 'OK', exact: true }).click();
+    await pause();
+    await verify(docs, (v) => v.every((x) => one.test(x) && two.test(x)), () => `the ${name} dialog's OK reaches both`);
+    await undo(b);
+    await verify(docs, (v) => v.every((x) => x === put), () => `one undo takes the whole ${name} dialog back`);
+  }
+  await undo(b);
+  await pause();
+
   // A and B change different styles before either hears of the other's.
   await putStyle(a, 'Heading 1', { fontSizePt: 30 }, {});
   await putStyle(b, 'Quotations', {}, { spaceAfter: 20 });

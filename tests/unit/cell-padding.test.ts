@@ -9,7 +9,7 @@ import { buildOdt } from '../../src/lib/export/odt';
 import { importOdt } from '../../src/lib/import/odt';
 import { buildDocx } from '../../src/lib/export/docx';
 import { importDocx } from '../../src/lib/import/docx';
-import { cellPaddingAttr } from '../../src/lib/editor/extensions/tableCellPadding';
+import { cellPaddingAttr, cellPaddingStyle, parseCellPadding } from '../../src/lib/editor/extensions/tableCellPadding';
 
 type N = any;
 
@@ -54,6 +54,12 @@ describe('table cell padding', () => {
     expect(cellPaddingAttr([0.3, 0.3, 0.3, 0.3], [0.3, 0.3, 0.3, 0.3])).toBeNull();
     // An undeclared side falls back to the table's, not the editor default.
     expect(cellPaddingAttr([0.1, null, null, null], [0.3, 0.3, 0.3, 0.3])).toEqual([0.1, 0.3, 0.3, 0.3]);
+  });
+
+  it('draws a cell’s own margins where they are the default and its table’s are not', () => {
+    expect(parseCellPadding([0, 0.19, 0, 0.19])).toEqual([0, 0.19, 0, 0.19]);
+    expect(cellPaddingStyle([0, 0.19, 0, 0.19])).toBe('--cell-pad-t:0cm;--cell-pad-r:0.19cm;--cell-pad-b:0cm;--cell-pad-l:0.19cm');
+    expect(parseCellPadding(null)).toBeNull();
   });
 
   it('round-trips one cell’s own margins against the table’s', async () => {

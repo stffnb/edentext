@@ -4,6 +4,7 @@ import { Extension } from '@tiptap/core';
 import type { CommandProps } from '@tiptap/core';
 import type { EditorState, Transaction } from '@tiptap/pm/state';
 import type { EditorView } from '@tiptap/pm/view';
+import type { Node as PMNode } from '@tiptap/pm/model';
 import { CellSelection } from '@tiptap/pm/tables';
 import { isInTable, selectedRect, onCellsAll } from './tableSelection';
 import { tableElements } from './tableParts';
@@ -45,17 +46,36 @@ export function placeTable(free: number, align: TableAlign, ml: number): { margi
   return { marginLeft: round3(left), marginRight: round3(free - left) };
 }
 
+/** The element drawn for the node at `pos`, that node and the element's width in cm. A
+ *  draft or a chained command reads a state the page does not show yet. */
+export function drawnAt(view: EditorView | undefined, pos: number): { node?: PMNode; cm: number } | null {
+  const el = view?.nodeDOM(pos);
+  if (!(el instanceof HTMLElement)) return null;
+  // The computed width is unscaled by the zoom and, unlike offsetWidth, not rounded to a px.
+  return { node: (el as HTMLElement & { pmViewDesc?: { node?: PMNode } }).pmViewDesc?.node, cm: (parseFloat(getComputedStyle(el).width) || 0) / PX_PER_CM };
+}
+export const sideMargins = (table: PMNode) => (Number(table.attrs.marginLeft) || 0) + (Number(table.attrs.marginRight) || 0);
+
+// The column (cm) the table at `pos` stands in, from what the page shows there: the table
+// itself, or the paragraph it has yet to be put into a frame from or taken out in front of.
+function columnAt(state: EditorState, view: EditorView | undefined, pos: number): number {
+  const drawn = drawnAt(view, pos), $pos = state.doc.resolve(pos);
+  if (!drawn?.cm) return 0;
+  const box = $pos.parent.type.name === 'textBox' ? (Number($pos.parent.attrs.width) || 0) / PX_PER_CM : 0;
+  if (drawn.node?.type.name !== 'table') return box || drawn.cm;
+  const shown = box ? view!.state.doc.resolve(pos).parent : null;
+  const wider = shown?.type.name === 'textBox' ? box - (Number(shown.attrs.width) || 0) / PX_PER_CM : 0;
+  return drawn.cm + sideMargins(drawn.node) + wider;
+}
+
 /** The selected table's width, indent (cm) and alignment; the width of the column it sits
  *  in is the rendered table plus its margins, so the width needs a laid-out view. */
 export function tableGeometry(state: EditorState, view?: EditorView): { width: number; indent: number; column: number; align: TableAlign } | null {
   if (!isInTable(state)) return null;
   const { table, tableStart } = selectedRect(state);
-  const ml = Number(table.attrs.marginLeft) || 0, mr = Number(table.attrs.marginRight) || 0;
-  const el = view?.nodeDOM(tableStart - 1);
-  // The computed width is unscaled by the zoom and, unlike offsetWidth, not rounded to a px.
-  const width = el instanceof HTMLElement ? (parseFloat(getComputedStyle(el).width) || 0) / PX_PER_CM : 0;
+  const margins = sideMargins(table), drawn = columnAt(state, view, tableStart - 1);
   const align = (table.attrs.align as TableAlign | null) ?? 'left';
-  return { width: round3(width), indent: ml, column: width + ml + mr, align };
+  return { width: drawn ? round3(drawn - margins) : 0, indent: Number(table.attrs.marginLeft) || 0, column: drawn || margins, align };
 }
 
 // One transaction placing the selected table: new margins, alignment and column weights.
