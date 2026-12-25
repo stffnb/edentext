@@ -46,13 +46,13 @@
     "dictionary-ru": "^3.0.0",
     "dictionary-uk": "^4.0.0",
     "jsdom": "^31.3.0",
-    "playwright-core": "^1.66.0",
-    "svelte": "^5.61.0",
-    "svelte-check": "^4.8.0",
+    "playwright-core": "^1.66.1",
+    "svelte": "^5.61.1",
+    "svelte-check": "^4.8.1",
     "typescript": "^6.0.3",
-    "vite": "^8.4.3",
+    "vite": "^8.4.4",
     "vitest": "^5.1.2",
-    "ws": "^8.23.2"
+    "ws": "^8.23.4"
   },
   "dependencies": {
     "@noble/ciphers": "^2.5.0",
