@@ -238,6 +238,24 @@ export async function objectsUi(page, check, MOD) {
     }, async () => (await cells()) === 1);
   }
 
+  // Zoomed out, where a row is lower than the eraser's reach, it still takes the one line.
+  const zoom = (z) => page.evaluate((z) => {
+    const range = document.querySelector('.statusbar input[type=range]');
+    range.value = z;
+    for (const type of ['input', 'change']) range.dispatchEvent(new Event(type, { bubbles: true }));
+  }, z);
+  await load({ type: 'doc', content: [{ type: 'table', content: ['a', 'b', 'c'].map((t) => ({ type: 'tableRow', content: [{ type: 'tableCell', content: [para(t)] }] })) }, para('After')] });
+  await zoom('30');
+  await quiet(400);
+  cell = await cellBox();
+  await oneStep('Eraser on a line of one-line rows at 30 %', async () => {
+    await pointer('tableEraser');
+    await page.mouse.click(cell.x + cell.width / 2, Math.round(cell.y + cell.height) - 1);
+    await quiet(300);
+    await page.keyboard.press('Escape');
+  }, async () => (await page.locator('.tiptap td').allInnerTexts()).map((t) => t.replace(/\s/g, '')).join() === 'ab,c');
+  await zoom('100');
+
   // With the flags off the entry points are gone, and a document holding the objects
   // still opens and saves them as they are.
   await page.evaluate(() => localStorage.setItem('edentext-features', ''));

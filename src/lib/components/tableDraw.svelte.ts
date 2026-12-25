@@ -18,6 +18,8 @@ const PX_PER_CM = 96 / 2.54;
 const MIN_DRAG_PX = 8;
 // How near a cell's edge a click must land for the eraser to take that line.
 const EDGE_PX = 6;
+// How far past that line the cell on its other side is looked up: less than a row zoomed out.
+const OVER_PX = 2;
 
 let mode = $state<TableDrawMode | null>(null);
 let stop: (() => void) | null = null;
@@ -172,7 +174,7 @@ function erase(editor: Editor, el: HTMLElement, x: number, y: number): void {
   ].sort((a, c) => a.d - c.d);
   const edge = edges[0];
   if (edge.d > EDGE_PX) return;
-  const other = cellAt(editor, x + edge.dx * (edge.d + EDGE_PX), y + edge.dy * (edge.d + EDGE_PX));
+  const other = cellAt(editor, x + edge.dx * (edge.d + OVER_PX), y + edge.dy * (edge.d + OVER_PX));
   if (!other || other === el || other.closest('table') !== el.closest('table')) return;
   const a = cellPos(editor, el), c = cellPos(editor, other);
   if (a == null || c == null) return;
