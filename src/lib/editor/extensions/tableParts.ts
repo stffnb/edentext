@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
-import { CommandManager, commands as core, type AnyExtension, type CommandProps } from '@tiptap/core';
+import { CommandManager, Extension, commands as core, type AnyExtension, type CommandProps, type RawCommands } from '@tiptap/core';
 import { Fragment, type Node as PMNode } from '@tiptap/pm/model';
 import { EditorState, NodeSelection, type Selection, type Transaction } from '@tiptap/pm/state';
 import { CellSelection, TableMap, tableNodeTypes } from '@tiptap/pm/tables';
@@ -190,8 +190,12 @@ const overParts = (commands: Makers): Makers => Object.fromEntries(Object.entrie
     return (props: CommandProps) => (props.tr.selection instanceof NodeSelection && partsAt(props.tr.doc, props.tr.selection.from) ? whole : run)(props);
   }]));
 
-/** TipTap's own formatting commands over every part of a selected table. */
-export const formatsOverParts = () => overParts(core as unknown as Makers);
+/** TipTap's own formatting commands over every part of a selected table. First in the list,
+ *  so that an extension replacing one of them still does. */
+export const CoreFormats = Extension.create({
+  name: 'coreFormats',
+  addCommands: () => overParts(core as unknown as Makers) as Partial<RawCommands>,
+});
 
 /** Has an extension's formatting commands reach every part of a selected table. In place:
  *  an `extend` would call what the extension adds through its parent a second time. */

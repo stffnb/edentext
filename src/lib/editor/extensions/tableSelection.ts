@@ -4,7 +4,7 @@ import { NodeSelection, TextSelection, type EditorState, type Selection } from '
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { CellSelection, TableMap, isInTable as cellsInTable, selectedRect as cellsRect } from '@tiptap/pm/tables';
 import { Extension, commands as core, type CommandProps } from '@tiptap/core';
-import { formatsOverParts, onTableParts } from './tableParts';
+import { onTableParts } from './tableParts';
 
 // A table selected whole (the move handle's node selection) is, for every table command and
 // toolbar state, all of its cells selected: prosemirror-tables reads a cell around the
@@ -72,7 +72,6 @@ export const KeepCellSelection = Extension.create({
   name: 'keepCellSelection',
   addCommands() {
     return {
-      ...formatsOverParts(),
       setTextSelection: (position) => (props) => {
         const sel = props.tr.selection;
         const range = typeof position === 'number' ? { from: position, to: position } : position;

@@ -34,7 +34,7 @@ import { ListStyle, sinkListItemWithin, splitListAt } from './extensions/listSty
 import { Table, TableHeader, TableCell, createTable } from '@tiptap/extension-table';
 import { tableRepair } from './extensions/tableRepair';
 import { addColumnAfter, addColumnBefore, addRowAfter, addRowBefore } from '@tiptap/pm/tables';
-import { withFormatsOverParts } from './extensions/tableParts';
+import { CoreFormats, withFormatsOverParts } from './extensions/tableParts';
 import { isInTable, KeepCellSelection, onCellsAll, selectedRect } from './extensions/tableSelection';
 import { ResizableTableRow } from './extensions/tableRow';
 import { insertLines } from './extensions/tableInsert';
@@ -202,6 +202,7 @@ const CELL_CONTENT = '(paragraph | heading | bulletList | orderedList | table)+'
 const LIST_ITEM_CONTENT = '(paragraph | heading | bulletList | orderedList) (paragraph | heading | bulletList | orderedList)*';
 
 export const extensions = [
+  CoreFormats,
   // Only the document admits columns (a text box is inline); note sections stand anywhere, as
   // two made at once merge at the end (notes.ts). Blocks come first: TipTap's clearNodes
   // converts a block into the match's first type (`contentMatchAt(i).defaultType`).
