@@ -551,7 +551,7 @@ function pagePlace(view: EditorView, el: HTMLElement, grid?: PageGrid): (() => v
 // table cell's, a text box's), and without an x from the block's own text edge.
 export function placeInColumn(view: EditorView, el: HTMLElement): void {
   if (together) together.push([view, el]);
-  else columnPlace(view, el)?.();
+  else columnPlace(view, el, unpushedTops([[view, el]]))?.();
 }
 
 // Inside `run` a frame placed in its column only queues, and all of them are placed as
@@ -569,16 +569,20 @@ export function placeTogether(run: () => void): void {
   }
 }
 
-// Where a frame stands without its margin, which past a column's foot moves it into the next.
-function unpushedTop(view: EditorView, el: HTMLElement): number {
-  const was = el.style.marginTop;
-  el.style.marginTop = '0px';
-  const top = topInEditor(view, el);
-  el.style.marginTop = was;
-  return top;
+// Where the frames in columns stand without their margins, which past a column's foot move
+// them into the next. All at once: they are out of the flow, and a write between two reads
+// lays the document out again.
+const inColumns = (el: HTMLElement) => !!el.parentElement?.closest('p, h1, h2, h3, h4, h5, h6, .note')?.closest('[style*="column-count"]');
+function unpushedTops(frames: [EditorView, HTMLElement][]): Map<HTMLElement, number> {
+  const held = frames.filter(([, el]) => el.isConnected && el.dataset.columnY != null && inColumns(el));
+  const was = held.map(([, el]) => el.style.marginTop);
+  for (const [, el] of held) el.style.marginTop = '0px';
+  const tops = new Map(held.map(([view, el]) => [el, topInEditor(view, el)]));
+  held.forEach(([, el], i) => { el.style.marginTop = was[i]; });
+  return tops;
 }
 
-function columnPlace(view: EditorView, el: HTMLElement): (() => void) | void {
+function columnPlace(view: EditorView, el: HTMLElement, unpushed: Map<HTMLElement, number>): (() => void) | void {
   // A note is a textblock of its own, so a picture in one is anchored to it.
   const blockOf = (e: HTMLElement) => e.parentElement?.closest<HTMLElement>('p, h1, h2, h3, h4, h5, h6, .note');
   const block = blockOf(el);
@@ -592,9 +596,9 @@ function columnPlace(view: EditorView, el: HTMLElement): (() => void) | void {
   const edge = carrier ? leftInEditor(view, carrier) : side || el.dataset.columnX != null ? frameColumn(view, el) : leftInEditor(view, block) + (parseFloat(cs.paddingLeft) || 0);
   const shift = layoutUnits(edge - mirrorShift(el) + x - left);
   // A block over several columns spans them with its box, so there the frame keeps its anchor's y.
-  const columns = !!block.closest('[style*="column-count"]');
+  const columns = unpushed.has(el);
   if (columns && block.getClientRects().length > 1) return () => shiftX(el, shift);
-  const top = columns ? unpushedTop(view, el) : topInEditor(view, el) - (parseFloat(el.style.marginTop) || 0);
+  const top = columns ? unpushed.get(el)! : topInEditor(view, el) - (parseFloat(el.style.marginTop) || 0);
   // The block's flow top, its space above included (bandRise; a line spacing's paint shift
   // comes off); on a later page of the block, the top of the part the anchor stands in.
   let from = topInEditor(view, block) - bandRise(block) - (cs.position === 'relative' ? parseFloat(cs.top) || 0 : 0);
@@ -955,8 +959,9 @@ function placeFrames(frames: [EditorView, HTMLElement][], grid?: PageGrid): void
     grid ?? grids.get(view) ?? grids.set(view, readVerticalMargins(view.dom as HTMLElement).grid).get(view)!;
   const inner = ([, el]: [EditorView, HTMLElement]) => !!el.parentElement?.closest(PLACED);
   for (const group of [frames.filter((f) => !inner(f)), frames.filter(inner)]) {
+    const unpushed = unpushedTops(group);
     const writes = group.map(([view, el]) => (!el.isConnected ? undefined
-      : el.dataset.pageY != null ? pagePlace(view, el, gridOf(view)) : columnPlace(view, el)));
+      : el.dataset.pageY != null ? pagePlace(view, el, gridOf(view)) : columnPlace(view, el, unpushed)));
     for (const write of writes) write?.();
   }
 }
@@ -1889,7 +1894,17 @@ export const PageBreaks = Extension.create({
         // Walks text nodes and inline images inside `el`, skipping any that live inside
         // a spacer widget, and returns one rect per visual line (in viewport coords), with
         // `atom` when an in-line atom gives the line its top and its lowest atom's bottom.
-        function getLineRects(el: HTMLElement): { top: number; bottom: number; atom: boolean; atomBottom?: number }[] {
+        type LineRect = { top: number; bottom: number; atom: boolean; atomBottom?: number };
+        // The lines read while the leaves are placed, when nothing moves: a block over many
+        // pages asks for its own at every page end.
+        let placedLines: Map<HTMLElement, LineRect[]> | null = null;
+        function getLineRects(el: HTMLElement): LineRect[] {
+          const lines = placedLines?.get(el) ?? readLineRects(el);
+          placedLines?.set(el, lines);
+          return lines;
+        }
+
+        function readLineRects(el: HTMLElement): LineRect[] {
           const allRects: DOMRect[] = [];
           // An as-character image is a line box of its own: without it a paragraph of
           // images has no lines at all and can only paginate whole.
@@ -2722,6 +2737,7 @@ export const PageBreaks = Extension.create({
 
         function layoutPass(show: () => void) {
           rafId = null;
+          placedLines = null;
           if (isUpdating || !editorView.dom.isConnected) return;
           const draft = isDraft(editorView);
           if (isPageless(editorView) && !draft) return suspendLayout();
@@ -3745,7 +3761,9 @@ export const PageBreaks = Extension.create({
           // claims the sum.
           const noteHeights = new Map<string, number>();
           for (const n of footnotes) noteHeights.set(n.id, (noteHeights.get(n.id) ?? 0) + n.height);
+          placedLines = new Map();
           const placed = placeLeaves(noteHeights, sepSpace);
+          placedLines = null;
           const reserved = reservationFor(placed.anchorPages, placed.grid);
           noteReserves.set(editorView, reserved);
           const {
