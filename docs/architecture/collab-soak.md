@@ -29,27 +29,25 @@ word a client typed that it ends in; it is lost where it occurs nowhere after th
 copies are no loss; both documents go to `soak-<seed>-<round>-lost.json`). A cycle that
 leaves more of another's letters is one finding, `copied`, with its document diff.
 
-A finding that matches an accepted conflict (`collab-conflicts.md`) is printed as `known` and
-the run goes on; anything else fails it. A finding that leaves the clients apart restarts the
-session from the starter's document, so one finding does not hide the next. Known are: text
-typed into what another deleted (a selection typed over, Backspace or Delete, a row, column or
-table), and undo after such a deletion or after a block another client rebuilt (the copy is
-its maker's, so the typist's undo no longer reaches what it holds). Ops that rebuild a block
-as a copy are the style, list, Enter, insertion and table structure ones, a sort, an AutoText
-entry put in and a paste from the clipboard's history (`REBUILD_OP`); they excuse an undo
-finding and a `copied` one, never a lost word. An undo after the columns
-flow rewrote text follows it to the flow's copies (`collab.md`, Moves) and is no conflict. Any throw is new;
-the binding's redraw after a caret it could not restore (`collab: caret not restorable`) is
-counted and printed, not failed.
+A finding that matches an accepted conflict (`collab-conflicts.md`) is printed as `known` and the run goes on;
+anything else fails it. A finding that leaves the clients apart restarts the session from the starter's document, so
+one finding does not hide the next. Known are: text typed into what another deleted (a selection typed over, Backspace
+or Delete, a row, column or table), and undo after such a deletion or after a block another client rebuilt (the copy
+is its maker's, so the typist's undo no longer reaches what it holds; `REBUILD_OP` names the ops, sorting, AutoText
+and clipboard pastes among them, and excuses no lost word). An undo after the columns flow rewrote text follows it to
+the flow's copies (`collab.md`, Moves) and is no conflict. Any throw is new; the binding's redraw after a caret it
+could not restore (`collab: caret not restorable`) is counted and printed, not failed.
 
-By default the run leaves out the deleting ops and the columns flow, so only new findings
-show and `test:collab` stays green on them; block styles, lists, Enter, notes, pictures,
-formulas, text boxes, breaks, table structure, sorting, AutoText and the clipboard's history
-are drawn. `SOAK_SKIP=none` draws every op and classifies. Further: `SOAK_SEED`, `SOAK_CLIENTS` (4), `SOAK_READERS` (0; by the read link, compared at every calm moment), `SOAK_ROUNDS` (4), `SOAK_OPS` (8 per client and
-round), `SOAK_DOC`, and for the long run `SOAK_RUNS` seeds within `SOAK_MINUTES`. A seed
-fixes every client's ops and the disruptions, not their timing, so a failing seed shows the
-same ops but may not fail again. Diverged documents and the ops of the round go to the OS
-temp dir (`soak-<seed>-<round>-*.json`); a page count apart writes the doc, the starter's stores and each client's spacers and top-level blocks as drawn (offset, height, HTML), so a stale layout tells itself from a block one client draws taller. Every dump also holds each client's selection and the browser's own (anchor and focus as element path and offset, `selOf`).
+By default the run leaves out the deleting ops and the columns flow, so only new findings show and `test:collab` stays
+green on them; block styles, lists, Enter, notes, pictures, formulas, text boxes, breaks, table structure, sorting,
+AutoText and the clipboard's history are drawn. `SOAK_SKIP=none` draws every op and classifies. Further: `SOAK_SEED`,
+`SOAK_CLIENTS` (4), `SOAK_READERS` (0; by the read link, compared at every calm moment), `SOAK_ROUNDS` (4), `SOAK_OPS`
+(8 per client and round), `SOAK_DOC`, and for the long run `SOAK_RUNS` seeds within `SOAK_MINUTES`. A seed fixes every
+client's ops and the disruptions, not their timing, so a failing seed shows the same ops but may not fail again.
+Diverged documents and the ops of the round go to the OS temp dir (`soak-<seed>-<round>-*.json`); a page count apart
+writes the doc, the starter's stores and each client's spacers and top-level blocks as drawn (offset, height, HTML),
+so a stale layout tells itself from a block one client draws taller. Every dump also holds each client's selection and
+the browser's own (anchor and focus as element path and offset, `selOf`).
 
 ### Findings (2026-11-10, Chromium)
 
