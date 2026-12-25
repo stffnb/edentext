@@ -12,6 +12,7 @@
   import { clampPaneWidth, paneLayout, setPaneLayout, REVIEW_PANE_WIDTH, type PaneLayout, dockSide } from '../storage/panes.svelte';
   import { collabView } from '../collab/appSession.svelte';
   import { MAX_CHAT, chatLines, sendChat, type ChatLine, type SendResult } from '../collab/chat.svelte';
+  import { focusInPlace } from '../editor/extensions/overlay';
 
   // The session chat (`collab/chat.svelte.ts`), docked as the reviewing panes are. Text stays
   // text: only http(s) addresses become links. A reader may write here though its document
@@ -87,7 +88,7 @@
   function onKey(e: KeyboardEvent) {
     if (e.key === 'Escape') {
       e.preventDefault();
-      editor?.commands.focus();
+      if (editor) focusInPlace(editor.view);
     } else if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) {
       e.preventDefault();
       send();

@@ -177,7 +177,7 @@
   import { localizeImportMessage } from './lib/i18n/importMessages';
   import type { TextFormat } from './lib/import/textFormats';
   import { unsupportedType, unsupportedError, textFormatOf, type RefusedType, openAccept, isDocumentFile, isPictureFile } from './lib/import/fileType';
-  import { focusInPlace } from './lib/editor/extensions/overlay';
+  import { focusInPlace, keepScroll } from './lib/editor/extensions/overlay';
   import { unavailableFonts } from './lib/utils/fontDetect';
   import { registerEmbeddedFonts, clearEmbeddedFonts, embeddedFonts, fontSum, type EmbeddedFont } from './lib/fonts/embeddedFonts';
   import { lackedFontKeys } from './lib/collab/fonts';
@@ -671,11 +671,26 @@
       const view = (activeEditor as Editor | null)?.view;
       if (view && !view.isDestroyed) focusInPlace(view);
     });
-    const onClose = () => back(false);
+    // The focus a closing dialog gives back itself: WebKit scrolls to the caret after it.
+    // A caret or text changed since then is the command's, and so is its scroll.
+    let returned: { state: unknown; putBack: () => void } | null = null;
+    const textView = () => (activeEditor as Editor | null)?.view;
+    const onFocusIn = (e: FocusEvent) => {
+      const view = textView();
+      returned = view && e.target === view.dom && (e.relatedTarget as Element | null)?.closest?.('dialog')
+        ? { state: view.state, putBack: keepScroll(view.dom) } : null;
+    };
+    const onClose = () => {
+      if (returned && returned.state === textView()?.state) returned.putBack();
+      returned = null;
+      back(false);
+    };
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') back(true); };
+    document.addEventListener('focusin', onFocusIn);
     document.addEventListener('close', onClose, true);
     window.addEventListener('keydown', onKey);
     return () => {
+      document.removeEventListener('focusin', onFocusIn);
       document.removeEventListener('close', onClose, true);
       window.removeEventListener('keydown', onKey);
     };
@@ -964,7 +979,7 @@
     return { category: tab ? categoryOf(tab) : null, via: islandVia(c) };
   }
 
-  const focusActiveEditor = () => (activeEditor as Editor | null)?.commands.focus();
+  const focusActiveEditor = () => { const view = (activeEditor as Editor | null)?.view; if (view) focusInPlace(view); };
 
   const findCommand = (id: string) => document.querySelector(`main [data-cmd="${CSS.escape(id)}"]`);
 

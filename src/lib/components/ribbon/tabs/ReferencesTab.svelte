@@ -19,6 +19,7 @@
   import { CITATION_STYLES, type CitationStyle } from '../../../utils/citationStyle';
   import { editField } from '../../../editor/extensions/fieldEdit';
   import { findBibliography, findToc, hasIndex as hasAnyIndex, markIndexEntry, setIndexAttrs } from '../../referenceState';
+  import { focusInPlace } from '../../../editor/extensions/overlay';
 
   let { editor, tick, hfActive = null, onNoteOptions, onHeadingNumbering }: {
     editor: Editor | null;
@@ -131,7 +132,7 @@
     label={t().ribbon.updateFields}
     title={`${t().ribbon.updateFieldsTitle} (${shortcutHint('updateFields')})`}
     disabled={!editor}
-    onclick={() => editor?.chain().focus().updateFields().run()}
+    onclick={() => { if (editor) { editor.commands.updateFields(); focusInPlace(editor.view); } }}
   />
   <RibbonButton
     variant="big"

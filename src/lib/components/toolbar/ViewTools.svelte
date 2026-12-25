@@ -14,6 +14,7 @@
   import { shortcutHint } from '../../editor/shortcuts';
   import { collabView } from '../../collab/appSession.svelte';
   import { chatOpen, chatUnread, setChatOpen } from '../../collab/chat.svelte';
+  import { focusInPlace } from '../../editor/extensions/overlay';
 
   // The View category, as the ribbon's View tab.
   let {
@@ -89,7 +90,7 @@
   </IslandMenu>
   <IslandButton icon="pilcrow" title={`${t().toolbarExpanded.formattingMarks} (${shortcutHint('formattingMarks')})`} active={showFormattingMarks} onclick={() => (showFormattingMarks = !showFormattingMarks)} />
   <IslandButton icon="shading" cmd="fieldShadings" title={t().view.fieldShadingsTitle} active={showFieldShading} onclick={() => (showFieldShading = !showFieldShading)} />
-  <IslandButton icon="updateFields" cmd="fieldCodes" title={`${t().view.fieldCodesTitle} (${shortcutHint('fieldCodes')})`} disabled={!editor} active={tick >= 0 && !!editor && fieldCodesShown(editor.state)} onclick={() => editor?.chain().focus().toggleFieldCodes().run()} />
+  <IslandButton icon="updateFields" cmd="fieldCodes" title={`${t().view.fieldCodesTitle} (${shortcutHint('fieldCodes')})`} disabled={!editor} active={tick >= 0 && !!editor && fieldCodesShown(editor.state)} onclick={() => { if (editor) { editor.commands.toggleFieldCodes(); focusInPlace(editor.view); } }} />
 </div>
 
 <div class="toolbar-separator"></div>

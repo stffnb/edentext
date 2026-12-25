@@ -302,12 +302,12 @@
       <label class="im-field" title={colState.inColumns ? withUnit(t().toolbarExpanded.columnGap) : t().toolbarExpanded.columnGapNeedsColumns}>
         <span>{withUnit(t().toolbarExpanded.columnGap)}</span>
         <input type="text" inputmode="decimal" value={fmtCm(colState.gapCm)} disabled={!colState.inColumns}
-          onchange={(e) => applyLength((v) => editor?.chain().focus().setColumnGap(v).run(), e.currentTarget.value)} />
+          onchange={(e) => applyLength((v) => { if (editor?.commands.setColumnGap(v)) focusInPlace(editor.view); }, e.currentTarget.value)} />
       </label>
     </div>
     <label class="im-row" title={colState.inColumns ? undefined : t().toolbarExpanded.columnGapNeedsColumns}>
       <input type="checkbox" data-cmd="columnSeparator" checked={colState.separator} disabled={!colState.inColumns}
-        onchange={(e) => editor?.chain().focus().setColumnSeparator(e.currentTarget.checked).run()} />
+        onchange={(e) => { if (editor?.commands.setColumnSeparator(e.currentTarget.checked)) focusInPlace(editor.view); }} />
       {t().toolbarExpanded.columnSeparator}
     </label>
   </IslandMenu>

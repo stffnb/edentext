@@ -8,6 +8,7 @@
   import { canListAllFonts, ensureDetection, fontFromLabel, fontLabel, fontMatches, isAsianFont, listAllFonts, noteFontUse, otherFonts, recentFonts, WEB_SAFE_FONTS } from '../fontList.svelte';
   import { saveRange, type SavedRange } from '../selection';
   import { t } from '../../../i18n/i18n.svelte';
+  import { focusInPlace } from '../../../editor/extensions/overlay';
 
   let { editor, tick }: { editor: Editor | null; tick: number } = $props();
 
@@ -63,7 +64,7 @@
     } else if (e.key === 'Escape') {
       closeMenu();
       value = fontLabel(current);
-      editor?.commands.focus();
+      if (editor) focusInPlace(editor.view);
     }
   }
 </script>

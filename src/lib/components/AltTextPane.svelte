@@ -16,6 +16,7 @@
   import PaneOptions, { layoutItems } from './PaneOptions.svelte';
   import { t } from '../i18n/i18n.svelte';
   import { clampPaneWidth, paneLayout, setPaneLayout, REVIEW_PANE_WIDTH, type PaneLayout, dockSide } from '../storage/panes.svelte';
+  import { focusInPlace } from '../editor/extensions/overlay';
 
   // The alternative text of the selected picture, text box or shape, beside the page so the
   // frame stays in sight. It follows the selection and writes without an OK: on blur, on a
@@ -157,7 +158,7 @@
     if (e.key !== 'Escape') return;
     e.preventDefault();
     flush();
-    target?.ed.view.focus();
+    if (target) focusInPlace(target.ed.view);
   }
 
   function close() {

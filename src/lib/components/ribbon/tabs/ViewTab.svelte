@@ -13,6 +13,7 @@
   import { shortcutHint } from '../../../editor/shortcuts';
   import { collabView } from '../../../collab/appSession.svelte';
   import { chatOpen, chatUnread, setChatOpen } from '../../../collab/chat.svelte';
+  import { focusInPlace } from '../../../editor/extensions/overlay';
 
   let {
     showRuler = $bindable(true),
@@ -98,7 +99,7 @@
     <RibbonButton variant="small" icon="ruler" cmd="ruler" label={t().ruler.show} active={showRuler} onclick={() => (showRuler = !showRuler)} />
     <RibbonButton variant="small" icon="pilcrow" label={t().toolbarExpanded.formattingMarks} title={`${t().toolbarExpanded.formattingMarks} (${shortcutHint('formattingMarks')})`} active={showFormattingMarks} onclick={() => (showFormattingMarks = !showFormattingMarks)} />
     <RibbonButton variant="small" icon="shading" cmd="fieldShadings" label={t().view.fieldShadings} title={t().view.fieldShadingsTitle} active={showFieldShading} onclick={() => (showFieldShading = !showFieldShading)} />
-    <RibbonButton variant="small" icon="updateFields" cmd="fieldCodes" label={t().view.fieldCodes} title={`${t().view.fieldCodesTitle} (${shortcutHint('fieldCodes')})`} disabled={!editor} active={tick >= 0 && !!editor && fieldCodesShown(editor.state)} onclick={() => editor?.chain().focus().toggleFieldCodes().run()} />
+    <RibbonButton variant="small" icon="updateFields" cmd="fieldCodes" label={t().view.fieldCodes} title={`${t().view.fieldCodesTitle} (${shortcutHint('fieldCodes')})`} disabled={!editor} active={tick >= 0 && !!editor && fieldCodesShown(editor.state)} onclick={() => { if (editor) { editor.commands.toggleFieldCodes(); focusInPlace(editor.view); } }} />
   </div>
   <RibbonButton variant="big" icon="splitView" cmd="splitView" label={t().view.split} title={`${t().view.splitTitle} (${shortcutHint('splitView')})`} active={splitView} onclick={toggleSplit} />
   <div class="rb-menu-wrap" use:clickOutside={'pageColumns'}>

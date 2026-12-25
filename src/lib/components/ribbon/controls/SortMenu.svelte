@@ -10,6 +10,7 @@
   import { selectedRect } from '../../../editor/extensions/tableSelection';
   import { wholeState } from '../../../editor/extensions/tableParts';
   import { t } from '../../../i18n/i18n.svelte';
+  import { focusInPlace } from '../../../editor/extensions/overlay';
 
   // Sorts the selected paragraphs or the list; in a table its rows, as the Table tab does.
   let { editor, tick }: { editor: Editor | null; tick: number } = $props();
@@ -25,7 +26,7 @@
 
   function cancel() {
     closeMenu();
-    editor?.commands.focus();
+    if (editor) focusInPlace(editor.view);
   }
 
   function apply(options: TableSortOptions) {

@@ -2,7 +2,7 @@
 
 <script lang="ts">
   import ReadGate from './ReadGate.svelte';
-  import { caretBeside, coordsAt, posAtPoint, scrollMarginBelowBar } from '../editor/extensions/overlay';
+  import { caretBeside, coordsAt, posAtPoint, scrollMarginBelowBar, focusInPlace } from '../editor/extensions/overlay';
   import { holdScrollAnchor } from '../editor/extensions/scrollAnchor';
   import { onMount, onDestroy, untrack, flushSync } from 'svelte';
   import { Editor } from '@tiptap/core';
@@ -532,7 +532,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
         const block = box && paper ? pageStartBlock(paper, box.top, box.top + box.height) : null;
         if (block) view.dispatch(view.state.tr.setSelection(Selection.near(view.state.doc.resolve(view.posAtDOM(block, 0)))).setMeta('addToHistory', false));
       }
-      view.focus();
+      focusInPlace(view);
     });
   });
   let rulerPage = $derived(hfActive ? hfEditingPage : Math.max(1, Math.min(numPages, caretPage)));
@@ -975,7 +975,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
     spellWalk = false;
     if (!range) {
       alert(t().keys.noSpellingErrors);
-      view.focus();
+      focusInPlace(view);
       return false;
     }
     view.focus();
@@ -1008,6 +1008,11 @@ import type { PageVAlign } from '../storage/pageVAlign';
   let menuZone: Editor | null = null;
   const spellEditor = () => (spellWalk ? editor : menuZone ?? editor);
 
+  function focusSpelled() {
+    const ed = spellEditor();
+    if (ed) focusInPlace(ed.view);
+  }
+
   function applyGrammarFix(index: number) {
     const ed = spellEditor();
     const fix = grammarTarget?.fixes[index];
@@ -1018,7 +1023,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
 
   function ignoreGrammarFinding() {
     if (grammarTarget) ignoreGrammar(grammarTarget.message, grammarTarget.text);
-    spellEditor()?.view.focus();
+    focusSpelled();
   }
 
   // Replace the misspelled range, preserving the word's marks (font/bold/etc.).
@@ -1034,12 +1039,12 @@ import type { PageVAlign } from '../storage/pageVAlign';
 
   function addSpellWord() {
     if (spellTarget) spellController.addWord(spellTarget.word);
-    spellEditor()?.view.focus();
+    focusSpelled();
   }
 
   function ignoreSpellWord() {
     if (spellTarget) spellController.ignoreWord(spellTarget.word);
-    spellEditor()?.view.focus();
+    focusSpelled();
   }
 
   // --- Link hover hint (Word/LibreOffice style) ---

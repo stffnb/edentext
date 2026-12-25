@@ -62,6 +62,7 @@
   import { ownTemplateOffer } from '../../storage/ownTemplates.svelte';
   import { embedded } from '../../embed/mode';
   import { templateOffer } from '../../storage/hostConfig.svelte';
+  import { focusInPlace } from '../../editor/extensions/overlay';
 
   let {
     editor,
@@ -443,13 +444,7 @@
     if (!(e.target as Element).closest('.ribbon-menu') || (e as PointerEvent).pointerType === 'touch') return;
     setTimeout(() => {
       const at = document.activeElement;
-      if (openMenu() === null && (!at || at === document.body) && !document.querySelector('dialog[open]')) {
-        // WebKit scrolls to the caret with the focus, away from the text being read.
-        const sc = editor?.view.dom.closest('.editor');
-        const top = sc?.scrollTop;
-        editor?.view.focus();
-        if (sc && top !== undefined) sc.scrollTop = top;
-      }
+      if (openMenu() === null && (!at || at === document.body) && !document.querySelector('dialog[open]') && editor) focusInPlace(editor.view);
     });
   }
   const THEME_ICON = { light: 'themeLight', dark: 'themeDark', allBlack: 'themeAllBlack', auto: 'themeAuto' } as const;
@@ -513,7 +508,7 @@
 
     <span class="ribbon-tabs-spacer"></span>
 
-    <CommandSearch commands={searchable} onRun={runCommand} onCancel={() => editor?.commands.focus()} />
+    <CommandSearch commands={searchable} onRun={runCommand} onCancel={() => { if (editor) focusInPlace(editor.view); }} />
 
     <div class="doc-name" dir="ltr">
       <span class="doc-name-sizer" aria-hidden="true" bind:clientWidth={docNameSizerWidth}>{documentName || namePlaceholder}</span>

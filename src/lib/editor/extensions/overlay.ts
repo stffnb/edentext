@@ -171,11 +171,19 @@ export function scrollPosIntoView(view: EditorView, pos: number): void {
 // Focuses the view and keeps every scroller around it where it was: WebKit scrolls to the
 // selection ProseMirror writes into a redrawn DOM, even a caret far outside the view.
 export function focusInPlace(view: EditorView): void {
-  const kept: [Element, number, number][] = [];
-  for (let el = view.dom.parentElement; el; el = el.parentElement) kept.push([el, el.scrollTop, el.scrollLeft]);
+  const putBack = keepScroll(view.dom);
   view.focus();
-  for (const [el, top, left] of kept) {
-    if (el.scrollTop !== top) el.scrollTop = top;
-    if (el.scrollLeft !== left) el.scrollLeft = left;
-  }
+  putBack();
+}
+
+/** The scroll of every scroller around `dom`; the function returned puts it back. */
+export function keepScroll(dom: Element): () => void {
+  const kept: [Element, number, number][] = [];
+  for (let el = dom.parentElement; el; el = el.parentElement) kept.push([el, el.scrollTop, el.scrollLeft]);
+  return () => {
+    for (const [el, top, left] of kept) {
+      if (el.scrollTop !== top) el.scrollTop = top;
+      if (el.scrollLeft !== left) el.scrollLeft = left;
+    }
+  };
 }

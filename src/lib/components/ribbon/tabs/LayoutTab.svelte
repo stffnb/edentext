@@ -387,7 +387,7 @@
               inputmode="decimal"
               value={fmtCm(colState.gapCm)}
               disabled={!colState.inColumns}
-              onchange={(e) => applyLength((v) => editor?.chain().focus().setColumnGap(v).run(), (e.currentTarget as HTMLInputElement).value)}
+              onchange={(e) => applyLength((v) => { if (editor?.commands.setColumnGap(v)) focusInPlace(editor.view); }, (e.currentTarget as HTMLInputElement).value)}
             />
           </label>
         </div>
@@ -397,7 +397,7 @@
             data-cmd="columnSeparator"
             checked={colState.separator}
             disabled={!colState.inColumns}
-            onchange={(e) => editor?.chain().focus().setColumnSeparator(e.currentTarget.checked).run()}
+            onchange={(e) => { if (editor?.commands.setColumnSeparator(e.currentTarget.checked)) focusInPlace(editor.view); }}
           />
           {t().toolbarExpanded.columnSeparator}
         </label>

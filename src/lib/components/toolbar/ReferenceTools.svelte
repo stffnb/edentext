@@ -20,6 +20,7 @@
   import { shortcutHint } from '../../editor/shortcuts';
   import { mailMerge, setMergeSource, setMergePreview, goToRecord } from '../../storage/mailMerge.svelte';
   import { askMergeField, mergeToNewDocument, pickMergeSource } from '../mailMerge';
+  import { focusInPlace } from '../../editor/extensions/overlay';
 
   // The References category, as the ribbon's References tab.
   let { editor, tick, hfActive = null, onNoteOptions, onHeadingNumbering }: {
@@ -64,7 +65,7 @@
     <button data-cmd="indexOptions" onclick={() => { closeMenu(); if (toc) editField(toc.pos, 'tableOfContents'); }}>{t().indexDialog.more}</button>
   </IslandMenu>
   <IslandButton icon="update" cmd="tocUpdate" title={anyIndex ? t().ribbon.tocUpdateTitle : t().ribbon.tocUpdateNeedsIndex} disabled={!anyIndex} onclick={() => (updateOpen = true)} />
-  <IslandButton icon="updateFields" cmd="updateFields" title={`${t().ribbon.updateFieldsTitle} (${shortcutHint('updateFields')})`} disabled={!editor} onclick={() => editor?.chain().focus().updateFields().run()} />
+  <IslandButton icon="updateFields" cmd="updateFields" title={`${t().ribbon.updateFieldsTitle} (${shortcutHint('updateFields')})`} disabled={!editor} onclick={() => { if (editor) { editor.commands.updateFields(); focusInPlace(editor.view); } }} />
   <IslandButton icon="headingNumbering" cmd="headingNumbering" title={t().ribbon.headingNumbering} disabled={!onHeadingNumbering} onclick={() => onHeadingNumbering?.()} />
 </div>
 

@@ -8,6 +8,7 @@
   import { coversWholeBlock, parseSize, sizeLabel, sizeMenu } from '../../../utils/fontSize';
   import { saveRange, type SavedRange } from '../selection';
   import { locale, t } from '../../../i18n/i18n.svelte';
+  import { focusInPlace } from '../../../editor/extensions/overlay';
 
   let { editor, tick }: { editor: Editor | null; tick: number } = $props();
 
@@ -54,7 +55,7 @@
       editor?.commands.focus();
     } else if (e.key === 'Escape') {
       closeMenu();
-      editor?.commands.focus();
+      if (editor) focusInPlace(editor.view);
     }
   }
 </script>

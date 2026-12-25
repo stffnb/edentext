@@ -13,7 +13,7 @@ import { recordChanges, recordLock, setRecordChanges, whenUnlocked } from '../st
 import { setUserName, userName } from '../storage/userName.svelte';
 import { t } from '../i18n/i18n.svelte';
 import { askText } from './PromptDialog.svelte';
-import { coordsAt } from '../editor/extensions/overlay';
+import { coordsAt, focusInPlace } from '../editor/extensions/overlay';
 
 // What the review views may show, in one place: bars, balloons, leader line and both
 // panes ask here instead of each carrying its own reading of the markup settings.
@@ -118,7 +118,7 @@ export function settleAll(editor: Editor, accept: boolean): void {
   flushPending();
   const chain = (bodyEditor() ?? editor).chain().command(({ tr }) => { settleZones(tr, accept); return true; });
   (accept ? chain.acceptRevisions(true) : chain.rejectRevisions(true)).run();
-  editor.commands.focus();
+  focusInPlace(editor.view);
 }
 
 /** Accepts or rejects these changes, wherever each is, in one undo step. */

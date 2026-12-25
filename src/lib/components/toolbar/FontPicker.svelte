@@ -9,6 +9,7 @@
   import { uniformFont } from '../../utils/selectionFormat';
   import { detectInstalledFonts, queryLocalFontsIfAllowed, supportsLocalFontAccess } from '../../utils/fontDetect';
   import { t } from '../../i18n/i18n.svelte';
+  import { focusInPlace } from '../../editor/extensions/overlay';
 
   // The island's font name field: type to narrow the list, Enter applies the typed name.
   let { editor, tick }: { editor: Editor | null; tick: number } = $props();
@@ -126,7 +127,7 @@
       closeMenu();
       inputFocused = false;
       (e.target as HTMLInputElement).blur();
-      editor?.commands.focus();
+      if (editor) focusInPlace(editor.view);
     }
   }
 
