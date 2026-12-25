@@ -424,16 +424,14 @@
   let documentLanguageTag: string | null = $state(loadDocumentLanguageTag());
   // Worked out only while the word count panel is open: it reads every paragraph.
   let readRows = $derived.by(() => (tick >= 0 && editor && wordCountOpen ? readabilityRows(editor.state.doc, documentLanguage) : []));
-  function setDocumentLanguage(code: DocumentLanguage) {
+  // The document's language as the language menu, the settings and the assistant set it. What
+  // paragraphs and runs name, in headers and footers too, goes with it, as LibreOffice's
+  // "For all text" does, in one undo step.
+  function setLanguageOfAllText(code: DocumentLanguage) {
+    flushPending();
     ({ main: documentLanguage, other: documentLanguageOther } = pickDocumentLanguage(documentLanguage, documentLanguageOther, code));
     // The file's own tag stays where it is what was picked: nothing changed then.
     if (tagForLanguage(code) !== documentLanguageTag) documentLanguageTag = null;
-  }
-  // The language menu's choice for the whole document. What paragraphs and runs name, in
-  // headers and footers too, goes with it, as LibreOffice's "For all text" does, in one undo step.
-  function setLanguageOfAllText(code: DocumentLanguage) {
-    flushPending();
-    setDocumentLanguage(code);
     editor?.chain()
       .command(({ tr }) => { for (const step of takeStateSteps()) tr.step(step); clearZoneLanguages(tr); return true; })
       .selectAll().setBlockLanguage(null).setRunLanguage(null).setTextSelection(editor.state.selection.from).run();
@@ -637,7 +635,7 @@
       if (decor?.border !== undefined) extraHfSections = dropOwn(extraHfSections, 'border');
       if (properties) { docProps = { ...docProps, ...properties }; saveDocProperties(docProps); }
     },
-    setLanguage: (code) => setDocumentLanguage(code),
+    setLanguage: setLanguageOfAllText,
   };
 
   let templateGalleryOpen = $state(false);
@@ -3875,7 +3873,7 @@
     onClearRecent={() => { forgetRecentFiles(); recentFiles = []; }}
     onAutoCorrect={() => (autoCorrectOpen = true)}
     {documentLanguage}
-    onLanguage={setDocumentLanguage}
+    onLanguage={setLanguageOfAllText}
   />
   <ResumeCard show={!focusMode && !volatile && tick >= 0 && !!editor && !isDocNonEmpty()} onShowAll={() => (browserDocsOpen = true)} />
   <PromptDialog />

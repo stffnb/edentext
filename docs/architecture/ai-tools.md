@@ -82,7 +82,8 @@ The assistant as a whole: `docs/architecture/ai.md`.
   an empty document is asked for them.
 - **`set_language`** takes a name ("English (UK)", "German") or tag; for paragraphs
   `from`/`to` it runs `setBlockLanguage` with any valid tag, for the document only a
-  `LANGUAGES` entry (`pickDocumentLanguage` in the host).
+  `LANGUAGES` entry, which clears the languages paragraphs and runs name, as the language
+  menu does (`setLanguageOfAllText` in the host).
 - **`replace_text`** lets a form blank (a run of dots or underscores, an ellipsis) in `find`
   match any such run: a model miscounts long ones.
 - **Paragraph numbers** come from the turn's snapshot. Every transaction during the turn

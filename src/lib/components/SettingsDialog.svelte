@@ -45,6 +45,7 @@
   import { SETTINGS, shortcutEntries, type Section, type SettingEntry } from './settingsIndex';
   import { tick } from 'svelte';
   import type { ShortcutId } from '../editor/shortcuts';
+  import ReadGate from './ReadGate.svelte';
   import Toggle from './Toggle.svelte';
   import CustomColorPanel from './CustomColorPanel.svelte';
   import { LANGUAGES, NO_LANGUAGE, type DocumentLanguage } from '../storage/documentLanguage';
@@ -424,11 +425,10 @@
           </div>
           <div class="row" data-setting="spellLanguage">
             <div class="info"><div class="name">{t().spellPicker.label}</div><div class="desc">{t().settings.spellLanguageHint}</div></div>
-            <!-- Sets only the document's default; paragraphs and runs with their own language keep it. -->
-            <select value={documentLanguage} onchange={(e) => onLanguage(e.currentTarget.value)}>
+            <ReadGate><select value={documentLanguage} onchange={(e) => onLanguage(e.currentTarget.value)}>
               {#each LANGUAGES as l (l.code)}<option value={l.code}>{l.noDict ? `${l.label} ${t().spellPicker.noDictionary}` : l.label}</option>{/each}
               <option value={NO_LANGUAGE}>{t().spellPicker.noSpellCheck}</option>
-            </select>
+            </select></ReadGate>
           </div>
           <div class="row" data-setting="autoLanguage">
             <div class="info"><div class="name">{t().spellPicker.autoDetect}</div><div class="desc">{t().spellPicker.autoDetectHint}</div></div>

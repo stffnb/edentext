@@ -3,6 +3,7 @@
 // The spelling language menu: its list sets the whole document's language and clears what
 // paragraphs and runs name, one undo step for both; its submenu sets the paragraph or the
 // selection. In a header the list reaches the body and the zones, the submenu the zone alone.
+// The settings' document language and the assistant's set_language without a range do as the list.
 // run.mjs calls it; alone: `DOM_PORT=n node tests/dom/languageMenu.mjs`, SHOTS=dir for pictures.
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -54,9 +55,18 @@ export async function languageMenu(browser, port, check, pageErrors) {
   const forDocument = async (name, where) => { await open(where); await entry(menu.locator(':scope'), name).first().click(); await landed(); };
   const forPlace = async (name) => { await open(); await openSub(); await entry(sub, name).click(); await landed(); };
   const key = async (k) => { await page.keyboard.press(k); await page.waitForTimeout(200); };
+  // The assistant's provider: calls set_language with `call`, then answers.
+  let call = {}, asked = 0;
+  await page.route('http://mock.test/**', (route) => {
+    const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'POST' };
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
+    const done = JSON.parse(route.request().postData() ?? '{}').messages?.at(-1)?.role === 'tool';
+    const delta = done ? { content: 'All set.' } : { tool_calls: [{ index: 0, id: 'c1', function: { name: 'set_language', arguments: JSON.stringify(call) } }] };
+    return route.fulfill({ status: 200, headers: { ...headers, 'content-type': 'text/event-stream' }, body: `data: ${JSON.stringify({ choices: [{ delta }] })}\n\ndata: [DONE]\n\n` });
+  });
   try {
     await page.goto(`http://localhost:${port}/`, { waitUntil: 'load' });
-    await page.evaluate(() => { localStorage.clear(); localStorage.setItem('edentext-doc-language', 'en'); localStorage.setItem('edentext-doc-language-tag', 'en-US'); });
+    await page.evaluate(() => { localStorage.clear(); localStorage.setItem('edentext-doc-language', 'en'); localStorage.setItem('edentext-doc-language-tag', 'en-US'); localStorage.setItem('edentext-ai', JSON.stringify({ enabled: true, provider: 'openai', endpoint: 'http://mock.test/v1', model: 'm' })); });
     await page.reload({ waitUntil: 'load' });
     await page.waitForSelector(BODY, { timeout: 15_000 });
 
@@ -155,7 +165,58 @@ export async function languageMenu(browser, port, check, pageErrors) {
       await key(`${MOD}+z`);
       same(`the header's paragraph undone (${where})`, `${await zone.locator('p').first().getAttribute('lang')} ${await zone.textContent()}`, 'null Head');
     }
-    check(off.length === 0, `the spelling language menu sets all text, its submenu the paragraph or selection, one undo step each${off.length ? ` (${off.length}): ${off.slice(0, 8).join(' | ')}` : ''}`);
+
+    // The settings and the assistant take the list's way, a closed header's own language too.
+    await open();
+    await openSub();
+    await entry(sub, 'Italiano').click();
+    await landed();
+    await page.evaluate((sel) => document.querySelector(sel).editor.commands.focus(10), BODY);
+    await page.keyboard.press('Escape');
+    await zone.waitFor({ state: 'detached', timeout: 5000 }).catch(() => off.push('the header stays open'));
+    const header = () => page.evaluate(() => /"lang":"([^"]+)"/.exec(localStorage.getItem('edentext-header') ?? '')?.[1] ?? '-');
+    const all = async () => `${await language()} ${await own()} ${await header()}`;
+    const setting = page.locator('dialog[open] [data-setting="spellLanguage"] select');
+    const settings = async () => {
+      await page.click('.qa-btn[title="Settings"]');
+      await page.locator('dialog[open] .nav-item', { hasText: 'Editing' }).click();
+      await setting.waitFor({ timeout: 5000 });
+    };
+    const ask = async (args) => {
+      call = args;
+      await page.evaluate(() => window.dispatchEvent(new CustomEvent('edentext-ai-chat', { detail: { prefill: 'Set the language', send: true } })));
+      await page.waitForFunction((n) => [...document.querySelectorAll('.ai-pane')].some((p) => p.textContent.split('All set.').length > n), ++asked, { timeout: 10_000 });
+      await landed();
+    };
+    const undo = async () => {
+      await page.evaluate((sel) => document.querySelector(sel).editor.commands.focus(), BODY);
+      await key(`${MOD}+z`);
+      await landed();
+    };
+    await landed();
+    same('before the settings', await all(), `en/- ${OWN} it-IT`);
+    await settings();
+    await setting.selectOption('de');
+    await landed();
+    same('set in the settings', await all(), 'de/- -,-,-| -');
+    await page.keyboard.press('Escape');
+    await undo();
+    same('undone from the settings', await all(), `en/- ${OWN} it-IT`);
+    await ask({ language: 'French' });
+    same('set by the assistant', await all(), 'fr/- -,-,-| -');
+    await undo();
+    same("the assistant's undone", await all(), `en/- ${OWN} it-IT`);
+    await ask({ language: 'de-DE', from: 1 });
+    same("the assistant's paragraph", await all(), 'en/- de-DE,fr-FR,-|es-ES it-IT');
+    await undo();
+
+    // Restrict Editing greys the settings' language as it does the menu.
+    await page.evaluate(() => localStorage.setItem('edentext-edit-restriction', JSON.stringify({ mode: 'readOnly' })));
+    await page.reload({ waitUntil: 'load' });
+    await page.waitForSelector(BODY, { timeout: 15_000 });
+    await settings();
+    same('restricted', `${await setting.isDisabled()} ${await picker().isDisabled()}`, 'true true');
+    check(off.length === 0, `the spelling language menu sets all text, its submenu the paragraph or selection, one undo step each, the settings and the assistant as the list${off.length ? ` (${off.length}): ${off.slice(0, 8).join(' | ')}` : ''}`);
   } finally {
     await page.close();
   }

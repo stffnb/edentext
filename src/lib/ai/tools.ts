@@ -297,7 +297,7 @@ export const TOOLS: ToolDef[] = [
   },
   {
     name: 'set_language',
-    description: 'Sets the language of the document, or of paragraphs from…to.',
+    description: 'Sets the language of all text, or of paragraphs from…to.',
     parameters: { type: 'object', properties: { language: str('A language name or tag, as English (UK) or en-GB'), from: num('First paragraph, for only some'), to: num('Last paragraph') }, required: ['language'] },
   },
   {
@@ -355,7 +355,7 @@ export type AiHost = {
   /** `section` counts from 1, the document's own zones. */
   setZone: (zone: HfZone, variant: HfVariant, doc: HfDoc, section?: number) => void;
   setPage: (page: PageSetup) => void;
-  /** The document's language, a code from LANGUAGES. */
+  /** The language of the whole document, a code from LANGUAGES; paragraphs and runs lose their own. */
   setLanguage?: (code: DocumentLanguage) => void;
 };
 
