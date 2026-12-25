@@ -9,6 +9,7 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import { onDestroy } from 'svelte';
+  import { zoomOf } from '../../storage/uiScale.svelte';
 
   // A ribbon menu row opening its items beside the menu: on hover, on click (never closing what
   // the hover opened) or the arrow towards the end side, Enter and Space; the other arrow or Escape
@@ -29,13 +30,19 @@
   }
   onDestroy(() => { clearTimeout(leaving); if (openKey === key) openKey = null; });
 
-  // Opens on the other side where the window has no room on the end side.
+  // Opens on the other side where the window has no room on the end side, and under its row,
+  // moved into the window, where neither side has.
+  let shift = $state<number | null>(null);
   $effect(() => {
     if (!open || !panel) return;
     flip = false;
+    shift = null;
     requestAnimationFrame(() => {
-      const r = panel?.getBoundingClientRect();
-      if (r) flip = r.right > window.innerWidth - 4 || r.left < 4;
+      const r = panel?.getBoundingClientRect(), row = trigger?.getBoundingClientRect();
+      if (!r || !row || (r.right <= window.innerWidth - 4 && r.left >= 4)) return;
+      const gap = 4 * zoomOf(panel), beside = r.left < row.left ? row.right + gap : row.left - gap - r.width;
+      flip = beside >= 4 && beside + r.width <= window.innerWidth - 4;
+      if (!flip) shift = (Math.max(8, Math.min(row.left, window.innerWidth - r.width - 8)) - row.left) / zoomOf(panel);
     });
   });
 
@@ -72,7 +79,8 @@
     onclick={() => (openKey = key)} onkeydown={triggerKey}>
     {label}<span class="rb-sub-arrow icon-flip" aria-hidden="true">›</span>
   </button>
-  <div bind:this={panel} class="ribbon-menu rb-submenu" class:flip role="menu" tabindex="-1" aria-label={label} hidden={!open} onkeydown={panelKey}>
+  <div bind:this={panel} class="ribbon-menu rb-submenu" class:flip role="menu" tabindex="-1" aria-label={label}
+    style={shift === null ? undefined : `inset-inline: auto; top: 100%; left: ${shift}px; right: auto`} hidden={!open} onkeydown={panelKey}>
     {@render children()}
   </div>
 </div>

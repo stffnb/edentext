@@ -105,6 +105,23 @@ async function inTabs(context, url, check, MOD, shot) {
   check(await panel('AutoText').locator('.rb-menu-own').innerText() === 'Letters', 'quick parts: the menu groups by category');
   check((await panel('AutoText').locator('button', { hasText: 'Closing' }).getAttribute('title')) === 'Kind regards', 'quick parts: an entry previews its text');
   if (shot) await page.screenshot({ path: shot, clip: await menuClip(page, menu, panel('AutoText')) });
+  // On a phone's width neither side of the menu has room: still in the window, the row in sight.
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  const size = page.viewportSize();
+  await page.setViewportSize({ width: 420, height: 800 });
+  await button.scrollIntoViewIfNeeded();
+  await button.click();
+  await sub('AutoText').click();
+  await quiet(200);
+  const [sheet, rowBox] = [await panel('AutoText').boundingBox(), await sub('AutoText').boundingBox()];
+  check(sheet.x >= 0 && sheet.x + sheet.width <= 420 && sheet.y >= rowBox.y + rowBox.height - 1, `quick parts: the submenu stays in a narrow window (${JSON.stringify(sheet)})`);
+  await page.setViewportSize(size);
+  await page.keyboard.press('Escape');
+  await button.click();
+  await sub('AutoText').focus();
+  await page.keyboard.press('ArrowRight');
+  await quiet(100);
   await page.keyboard.press('Enter');
   await quiet(300);
   const text = await ed('return ed.state.doc.textContent');
