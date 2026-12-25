@@ -83,7 +83,8 @@ export function groupLines(rects: LineRect[]): LineRect[] {
 
 // The rendered lines of `el`, in viewport coordinates.
 // A text box's or formula's own text is no line of the block, so a split never lands in it.
-export function lineRects(el: Element): LineRect[] {
+// `before`: only the lines up to that element inside it.
+export function lineRects(el: Element, before?: Element): LineRect[] {
   const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, {
     acceptNode: (n) => {
       const box = n.parentElement?.closest('.textbox-node, .formula');
@@ -96,6 +97,7 @@ export function lineRects(el: Element): LineRect[] {
   let textNode: globalThis.Node | null;
   while ((textNode = walker.nextNode())) {
     if (!textNode.textContent) continue;
+    if (before && !(before.compareDocumentPosition(textNode) & globalThis.Node.DOCUMENT_POSITION_PRECEDING)) break;
     const range = document.createRange();
     range.selectNodeContents(textNode);
     const up = emphasisReach(textNode, memo) * zoom;
@@ -119,24 +121,44 @@ export function lineAdvance(lines: { top: number }[]): number {
   return gaps.length ? gaps[gaps.length >> 1] : 0;
 }
 
+// The as-character frames of a paragraph, which no column holds a part of: each one's
+// height and the text lines before it.
+export function columnFrames(el: Element): { height: number; lines: number }[] {
+  if (!/^(P|H[1-6])$/.test(el.tagName)) return [];
+  return Array.from(el.querySelectorAll<HTMLElement>('.image-node, .textbox-node'))
+    .filter((f) => !f.style.float && !f.parentElement?.closest('.textbox-node') && !/absolute|fixed/.test(getComputedStyle(f).position))
+    .map((f) => {
+      const before = lineRects(el, f);
+      const last = before.at(-1);
+      const box = f.getBoundingClientRect();
+      const beside = !!last && last.top + last.height / 2 > box.top && last.top + last.height / 2 < box.bottom + last.height;
+      return { height: f.offsetHeight, lines: before.length - (beside ? 1 : 0) };
+    });
+}
+// The tallest of them on the lines a page keeps together at the paragraph's start.
+export function headFramePx(el: Element): number {
+  return Math.max(0, ...columnFrames(el).filter((f) => f.lines < MIN_TAIL_LINES).map((f) => f.height));
+}
+
 // What of a section's first block must fit the room left on a page for the section to
-// start there: two lines of a paragraph or the first row of a table the flow can cut,
-// else its share of the columns. pageBreaks.ts and columnsFlow.ts must agree on it.
+// start there: two lines of a paragraph, a picture in them whole, or the first row of a
+// table the flow can cut, else its share of the columns. pageBreaks.ts and columnsFlow.ts must agree on it.
 export function headFitPx(el: Element, count: number, scale: number): number {
   let whole = 0;
   for (const r of Array.from(el.getClientRects())) whole += r.height;
   whole = whole / scale / count;
+  const frame = headFramePx(el);
   if (el.tagName === 'P') {
     const lines = lineRects(el);
     if (lines.length > MIN_TAIL_LINES) {
-      return Math.min(whole, MIN_TAIL_LINES * ((lineAdvance(lines) || DEFAULT_LINE_PX * scale) / scale));
+      return Math.max(frame, Math.min(whole, MIN_TAIL_LINES * ((lineAdvance(lines) || DEFAULT_LINE_PX * scale) / scale)));
     }
   }
   const rows = el.querySelectorAll<HTMLTableRowElement>(':scope > table > tbody > tr');
   if (rows.length > 1 && Array.from(rows[0].cells).every((c) => c.rowSpan <= 1)) {
     return Math.min(whole, rows[0].getBoundingClientRect().height / scale);
   }
-  return whole;
+  return Math.max(frame, whole);
 }
 
 export function clampColumnCount(n: number): number {

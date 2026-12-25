@@ -315,3 +315,63 @@ export async function checkColumnPageBreak({ page: tab, check }) {
   check(same(removed, plain) && same(undone, broken) && same(await places(), broken),
     `removing the breaks, undo and a fresh open give the same places (${JSON.stringify([same(removed, plain), same(undone, broken), undone.c10, undone.c70])})`);
 }
+
+// No column holds a part of a picture: one the rest of the page is too low for goes on to the
+// next page with its line, at the start of its paragraph, below others or after some lines; and
+// a line whose footnote takes the room it needs stays on the next page with it, while the pages
+// after a letter typed and undone, or a font landing late, are the ones of a fresh open.
+export async function checkColumnPictures({ page: tab, check }) {
+  const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEklEQVR4nGNgYGD4z8DAwMAAAAwAAX+7vSkAAAAASUVORK5CYII=';
+  const words = (n, w = 'word') => ({ type: 'text', text: `${w} `.repeat(n) });
+  const p = (...content) => ({ type: 'paragraph', content });
+  const picture = (height) => ({ type: 'image', attrs: { src: PNG, width: 200, height } });
+  const lines = (n) => Array.from({ length: n }, (_, i) => p({ type: 'text', text: `line ${i}` }));
+  const columns = (count, ...content) => ({ type: 'columns', attrs: { count }, content });
+  const ref = (id) => ({ type: 'noteRef', attrs: { id, kind: 'footnote' } });
+  const note = (id, n) => ({ type: 'note', attrs: { id, kind: 'footnote' }, content: [words(n, 'note')] });
+  const DOCS = {
+    'a picture opening the section': [...lines(35), columns(2, p(picture(400), words(150))), p(words(1, 'after'))],
+    'a picture alone': [...lines(35), columns(2, p(picture(400)), p(words(60))), p(words(1, 'after'))],
+    'a picture below a line': [...lines(35), columns(2, p(words(1)), p(picture(400), words(150))), p(words(1, 'after'))],
+    'a picture after some lines': [...lines(35), columns(2, p(words(40), picture(400), words(100))), p(words(1, 'after'))],
+    'a footnote at the end': [columns(2, p(words(700)), p(words(100), ref('a'))), p(words(1, 'after')), { type: 'noteSection', content: [note('a', 60)] }],
+    'footnotes taller than the room': [columns(3, p(ref('a')), p(picture(700), words(90), ref('b'))), p(words(1, 'after')),
+      { type: 'noteSection', content: [note('a', 800), note('b', 350)] }],
+  };
+  const load = async (content) => {
+    await tab.evaluate((content) => document.querySelector('.tiptap').editor.commands.setContent({ type: 'doc', content }), content);
+    await settle(tab, true);
+  };
+  // Sheets, pictures and lines by place, and what is cut off: a picture past its page's text or on a note.
+  const read = () => tab.evaluate(() => {
+    const sheets = [...document.querySelectorAll('.page-sheet')].map((s) => s.getBoundingClientRect());
+    const host = document.querySelector('.tiptap-host .tiptap');
+    const foot = parseFloat(getComputedStyle(host).getPropertyValue('--user-margin-bottom')) || 0;
+    const notes = [...host.querySelectorAll('.note')].map((n) => n.getBoundingClientRect());
+    const cut = [], at = [];
+    for (const el of host.querySelectorAll('.columns-node .image-node img, .columns-node p')) {
+      for (const r of el.getClientRects()) {
+        const n = sheets.findIndex((s) => r.top >= s.top - 1 && r.top < s.bottom);
+        at.push([el.tagName, n + 1, Math.round(r.left - sheets[0].left), Math.round(r.top - sheets[n]?.top), Math.round(r.height)].join(' '));
+        const inNote = notes.some((o) => r.bottom > o.top + 2 && r.top < o.bottom - 2);
+        if (n < 0 || r.bottom > sheets[n].bottom - Math.max(foot, 60) || inNote) cut.push(at.at(-1));
+      }
+      if (el.tagName === 'IMG' && el.getClientRects().length !== 1) cut.push('sliced');
+    }
+    return { sheets: sheets.length, cut, at: at.join('|') };
+  });
+  for (const [name, content] of Object.entries(DOCS)) {
+    await load(content);
+    const opened = await read();
+    check(opened.cut.length === 0 && opened.sheets > 1, `columns: ${name} is on a page whole (${opened.sheets} pages, cut ${opened.cut.slice(0, 3).join(', ') || 'none'})`);
+    await tab.evaluate(() => document.querySelector('.tiptap').editor.commands.insertContentAt(1, 'x'));
+    await settle(tab, true);
+    await tab.evaluate(() => document.querySelector('.tiptap').editor.commands.undo());
+    await settle(tab, true);
+    const undone = await read();
+    check(undone.at === opened.at, `columns: ${name}, a letter typed and undone leaves the pages as opened (${undone.sheets} pages, ${undone.cut.slice(0, 2).join(', ')})`);
+    await tab.evaluate(() => { document.fonts.dispatchEvent(new Event('loadingdone')); });
+    await settle(tab, true);
+    check((await read()).at === opened.at, `columns: ${name}, a font landing leaves the pages as opened`);
+  }
+}

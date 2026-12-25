@@ -8,10 +8,10 @@ import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { TableMap } from '@tiptap/pm/tables';
 import {
-  readVerticalMargins, bandAt, noteReservesOf, FORCE_PAGE_RECALC, LAYOUT_ANSWER, isSplitPane, isPageless, isDraft, draftFragmentTop, blockDeco, isBlockDeco, repairDecos, decoMapping,
+  readVerticalMargins, bandAt, noteReservesOf, FORCE_PAGE_RECALC, LAYOUT_ANSWER, LAYOUT_RESTART, isSplitPane, isPageless, isDraft, draftFragmentTop, blockDeco, isBlockDeco, repairDecos, decoMapping,
 } from './pageBreaks';
 import {
-  sameColumnsAttrs, columnsChain, COLUMNS_FIT_MARGIN_PX, MIN_TAIL_LINES, DEFAULT_LINE_PX, headFitPx, lineRects, lineAdvance, opensPage,
+  sameColumnsAttrs, columnsChain, COLUMNS_FIT_MARGIN_PX, MIN_TAIL_LINES, DEFAULT_LINE_PX, headFitPx, headFramePx, columnFrames, lineRects, lineAdvance, opensPage,
   type LineRect,
 } from './columns';
 import { tabStopsKey } from './tabStops';
@@ -313,6 +313,11 @@ export const ColumnsFlow = Extension.create({
     // the very boundary the join removed — measured: four boundaries flip-flopping for
     // as long as the budget lasts. The join that undoes a split(pos) sits at pos + 1.
     const splitAt = new Set<number>();
+    // Cuts inside a block, by the boundary their join would remove, and how often this budget
+    // made them. Joined and cut twice, the room came from the cut itself (a note gone to the
+    // next page with its line), so the cut stands; once is a join on room found since.
+    const cutsInside = new Map<number, number>();
+    const cutInside = (pos: number) => cutsInside.set(pos + 2, (cutsInside.get(pos + 2) ?? 0) + 1);
     let decorations = DecorationSet.empty;
     // Edits of the document (not the flow's own ops): the pause after one cuts afresh once.
     let edits = 0;
@@ -430,12 +435,23 @@ export const ColumnsFlow = Extension.create({
           return hits.length ? Math.min(...hits) : null;
         }
 
+        // The first frame in a fragment's paragraphs taller than its columns that a page without
+        // notes (`pagePx`) holds. One opening a page has nothing above it to leave behind there.
+        function tallFrameIn(children: Element[], roomPx: number, pagePx: number, atPageTop: boolean): { block: number; lines: number } | null {
+          for (let block = 0; block < children.length; block++) {
+            const f = columnFrames(children[block]).find((f) => f.height > roomPx && f.height <= pagePx
+              && (!atPageTop || block > 0 || f.lines >= MIN_TAIL_LINES));
+            if (f) return { block, lines: f.lines };
+          }
+          return null;
+        }
+
         // Split the paragraph at `blockIndex` at the line consuming `budgetPx` (a
         // mid-paragraph page break); the second part is marked joinPrev so joins/export
         // restore the original. `force` takes at least one line for an over-tall paragraph.
         function splitParagraphInBlock(
           frag: Fragment, children: Element[], blockIndex: number, budgetPx: number,
-          scale: number, force: boolean,
+          scale: number, force: boolean, atLine = Infinity,
         ): boolean {
           const block = frag.node.child(blockIndex);
           if (block.type.name !== 'paragraph') return false;
@@ -444,7 +460,7 @@ export const ColumnsFlow = Extension.create({
           const lines = lineRects(blockEl);
           if (lines.length < 2) return false;
           const advance = (lineAdvance(lines) || DEFAULT_LINE_PX * scale) / scale;
-          let budgetLines = linesWithin(lines, budgetPx, advance, scale);
+          let budgetLines = Math.min(atLine, linesWithin(lines, budgetPx, advance, scale));
           if (budgetLines < MIN_TAIL_LINES) {
             if (!force) return false;
             budgetLines = 1;
@@ -463,6 +479,7 @@ export const ColumnsFlow = Extension.create({
             { type: block.type, attrs: continued(block) },
           ];
           if (!canSplit(editorView.state.doc, pos, 2, typesAfter)) return false;
+          cutInside(pos);
           dispatchFlow(editorView.state.tr.split(pos, 2, typesAfter));
           return true;
         }
@@ -502,6 +519,7 @@ export const ColumnsFlow = Extension.create({
           } catch {
             return false;
           }
+          cutInside(pos);
           dispatchFlow(tr);
           return true;
         }
@@ -526,7 +544,7 @@ export const ColumnsFlow = Extension.create({
           if (headBlock.type.name === 'table') {
             const first = tableRows(nextFirst, headBlock)?.[0];
             const row = first ? rowHeight(first) / scale + rowsTopPx([first], scale) : blockHeightPx(nextFirst, scale) / count;
-            return { headIsJoinPrev, need: Math.max(row, MIN_BLOCK_PX) };
+            return { headIsJoinPrev, need: Math.max(row, MIN_BLOCK_PX), frame: 0 };
           }
           const headLines = headBlock.type.name === 'paragraph' ? lineRects(nextFirst) : [];
           const headAdvance = (lineAdvance(headLines) || DEFAULT_LINE_PX * scale) / scale;
@@ -535,7 +553,7 @@ export const ColumnsFlow = Extension.create({
             : headLines.length >= 2
               ? Math.max(MIN_TAIL_LINES * headAdvance, MIN_BLOCK_PX)
               : Math.max(blockHeightPx(nextFirst, scale) / count, MIN_BLOCK_PX);
-          return { headIsJoinPrev, need };
+          return { headIsJoinPrev, need, frame: headFramePx(nextFirst) };
         }
 
         // Whether a cut stands where the document opened afresh would not cut: a continuation's
@@ -568,6 +586,7 @@ export const ColumnsFlow = Extension.create({
             const used = (spans.end[spans.end.length - 1] ?? 0) / count;
             const head = frags[i + 1].node.child(0);
             if (head.type.name === 'table' || isColumnBreak(nextFirst)) continue;
+            if (headFramePx(nextFirst) > available) continue;
             const lines = head.type.name === 'paragraph' ? lineRects(nextFirst) : [];
             const advance = (lineAdvance(lines) || DEFAULT_LINE_PX * scale) / scale;
             let share: number;
@@ -663,7 +682,9 @@ export const ColumnsFlow = Extension.create({
             const overflows = lastRows
               ? rowsWithin(rowHeights(lastRows, scale), spans.start[last] + rowsTopPx(lastRows, scale), available, count, rowLeadPx(lastRows, scale)) < lastRows.length
               : usedPerColumn > available - SAFETY_PX;
-            if (overflows) {
+            // A picture no column here holds goes on to the next page, where one does.
+            const tall = tallFrameIn(children, available, bandAt(vm, band.start).height, available + pad >= band.height - 1);
+            if (overflows || tall) {
               // Overflow. Same first-block fit test (incl. margin) as pageBreaks'
               // push decision — the two must agree, or split/push/join cycle.
               const first = Math.max(headFitPx(children[0], count, scale), MIN_BLOCK_PX);
@@ -684,9 +705,15 @@ export const ColumnsFlow = Extension.create({
                 if (spans.end[j] / count > available - SAFETY_PX) break;
                 k = j + 1;
               }
+              if (tall && tall.block <= k) {
+                k = tall.block;
+                if (splitParagraphInBlock(frags[i], children, k, Infinity, scale, false, tall.lines)) {
+                  done(false);
+                  continue;
+                }
               // Leftover room after k whole blocks: fill it with the boundary
               // block's first lines or rows rather than leaving it empty.
-              if (k < node.childCount && splitBlock(frags[i], children, k, spans.start[k], available, count, scale, false)) {
+              } else if (k < node.childCount && splitBlock(frags[i], children, k, spans.start[k], available, count, scale, false)) {
                 done(false);
                 continue;
               }
@@ -709,8 +736,9 @@ export const ColumnsFlow = Extension.create({
               const nextFirst = nextEl?.firstElementChild;
               if (!nextFirst || opensPage(nextFirst)) continue;
               const joinPos = pos + node.nodeSize;
-              if (splitAt.has(joinPos)) continue; // this budget split here; see splitAt
-              const { headIsJoinPrev, need } = headNeed(node, next, nextFirst, count, scale);
+              if (splitAt.has(joinPos) || (cutsInside.get(joinPos) ?? 0) > 1) continue; // this budget split here; see splitAt
+              const { headIsJoinPrev, need, frame } = headNeed(node, next, nextFirst, count, scale);
+              if (frame > available) continue;
               // A head that breaks the column needs a column still free on this page.
               const used = isColumnBreak(nextFirst)
                 ? nextColumnTop(usedPerColumn * count, available - SAFETY_PX) / count
@@ -1129,7 +1157,7 @@ export const ColumnsFlow = Extension.create({
           if (!tr.docChanged) return false;
           // The joined fragment would inherit a page slot's height and clip its own lines.
           decorations = DecorationSet.empty;
-          dispatchFlow(tr);
+          dispatchFlow(tr.setMeta(LAYOUT_RESTART, true));
           return true;
         }
 
@@ -1173,6 +1201,7 @@ export const ColumnsFlow = Extension.create({
             startOver = false;
             passes = 0;
             splitAt.clear();
+            cutsInside.clear();
             if (rejoinChains()) return;
           }
           // Every frame after an update, budget or not: an edit or a new plan may have moved a row.
@@ -1211,6 +1240,7 @@ export const ColumnsFlow = Extension.create({
               // can stay split until the next external change; map them through the
               // transactions if a fragment is ever left visibly short.
               splitAt.clear();
+              cutsInside.clear();
             }
             if (edits !== recutFor) {
               recutFor = edits;

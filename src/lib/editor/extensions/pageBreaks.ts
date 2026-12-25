@@ -6,7 +6,7 @@ import { Mapping, ReplaceStep, StepMap } from '@tiptap/pm/transform';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
 import { ySyncPluginKey } from '@tiptap/y-tiptap';
-import { COLUMNS_FIT_MARGIN_PX, headFitPx, opensPage, startsSection } from './columns';
+import { COLUMNS_FIT_MARGIN_PX, headFitPx, headFramePx, opensPage, startsSection } from './columns';
 import { isLeftPage, printedPageNumber, sectionAtTop } from '../../storage/pageNumbering';
 import { PX_PER_CM } from '../../storage/pageMargins';
 import { RESYNC_NOTES, setNoteAnchorPages } from './notes';
@@ -1084,6 +1084,9 @@ export const FORCE_PAGE_RECALC = 'forcePageBreakRecalc';
 // Marks a recalc that answers a pass (a field round, the tab stops): it re-measures, but
 // keeps the layouts the passes since the last outside change have seen (seenLayouts).
 export const LAYOUT_ANSWER = 'pageLayoutAnswer';
+// Marks a write that lays the document out from the start (the columns joined whole): the
+// layouts seen before it belong to other cuts, and one coming back after it closes no cycle.
+export const LAYOUT_RESTART = 'pageLayoutRestart';
 
 // A field that reads the settled layout — an index's page numbers, a cross-reference's.
 // It measures, and what it returns writes: its own DOM, and its cached result on the
@@ -1480,6 +1483,10 @@ export const PageBreaks = Extension.create({
               seenLayouts = new Map();
               cycleKept = null;
             }
+          }
+          if (tr.getMeta(LAYOUT_RESTART)) {
+            seenLayouts = new Map();
+            cycleKept = null;
           }
           const force = !!tr.getMeta(FORCE_PAGE_RECALC);
           const answered = force && !!tr.getMeta(LAYOUT_ANSWER);
@@ -2654,7 +2661,8 @@ export const PageBreaks = Extension.create({
                   el: child,
                   kind: 'atomic',
                   naturalTop: naturalTopOf(child),
-                  naturalHeight: boxHeight(child),
+                  // The flow may hold the box to the page's end already: a picture reaches past it.
+                  naturalHeight: Math.max(boxHeight(child), first ? headFramePx(first) : 0),
                   inTableCell,
                   // A section's first block breaking the page breaks it before the section.
                   forceBreakBefore: breaks,
