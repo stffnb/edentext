@@ -1433,6 +1433,8 @@ export const PageBreaks = Extension.create({
     // such frames each pass may settle just one page more: one that does costs no budget.
     let lastPlaced: string[] = [];
     let settledPlacements = 0;
+    // The pass could not read how text wraps below a break it moves: the next one does.
+    let wrapsUnread = false;
     // Hard bound on the passes since the reader last did something (a key, a click, a drop)
     // or the document was edited: no recalc can lift it, so a feedback loop no guard knows
     // stops, the layout it reached stands and the busy state clears.
@@ -1900,6 +1902,7 @@ export const PageBreaks = Extension.create({
         // The lines read while the leaves are placed, when nothing moves: a block over many
         // pages asks for its own at every page end.
         let placedLines: Map<HTMLElement, LineRect[]> | null = null;
+        let passFloats: HTMLElement[] | null = null;
         function getLineRects(el: HTMLElement): LineRect[] {
           const lines = placedLines?.get(el) ?? readLineRects(el);
           placedLines?.set(el, lines);
@@ -2019,8 +2022,8 @@ export const PageBreaks = Extension.create({
         // Whether a break at `pos`, before `line`, wraps the lines below anew: a float before it
         // reaches down beside the line, or one after it began above, on the line before.
         function rewraps(pos: number, line: LineRect): boolean {
-          return Array.from(editorView.dom.querySelectorAll<HTMLElement>('.image-node, .textbox-node')).some((f) => {
-            if (!f.style.float) return false;
+          passFloats ??= Array.from(editorView.dom.querySelectorAll<HTMLElement>('.image-node, .textbox-node')).filter((f) => f.style.float);
+          return passFloats.some((f) => {
             const r = f.getBoundingClientRect();
             if ((docPosBeforeElement(f) ?? Infinity) >= pos) return r.top < line.top - 1 && r.bottom > line.top;
             // The line's box begins above its glyphs.
@@ -2801,6 +2804,7 @@ export const PageBreaks = Extension.create({
         function layoutPass(show: () => void) {
           rafId = null;
           placedLines = null;
+          passFloats = null;
           if (isUpdating || !editorView.dom.isConnected) return;
           const draft = isDraft(editorView);
           if (isPageless(editorView) && !draft) return suspendLayout();
@@ -2815,6 +2819,7 @@ export const PageBreaks = Extension.create({
           }
           if (passesSinceInput >= MAX_PASSES_PER_INPUT) return;
           passesSinceInput++;
+          wrapsUnread = false;
           isUpdating = true;
           editBlock = null;
           remoteSince = null;
@@ -3343,7 +3348,7 @@ export const PageBreaks = Extension.create({
               const splitLines = (pg: number, end: number, opens: boolean) => {
                 // Only a push onto a page: a lift or an alignment is in `effectiveTop` already.
                 const pushed = breaks.find((b) => b.bandOpenY !== null);
-                let shift = pushed?.height ?? 0;
+                let shift = Math.round(pushed?.height ?? 0);
                 // A cell has no widow-orphan rule: its row breaks at any line (probed in LibreOffice).
                 const guarded = leaf.naturalHeight <= textHeight(sectionIndex) && !leaf.inTableCell
                   && leaf.el.getAttribute('data-widow-control') !== 'false';
@@ -3362,7 +3367,7 @@ export const PageBreaks = Extension.create({
                 const reflow = (docPos: number) => {
                   const sp = Array.from(leaf.el.querySelectorAll<HTMLElement>('[data-page-break-spacer]'))
                     .find((s) => s.style.display === 'none' && !s.closest('.textbox-node') && docPosBeforeElement(s) === docPos);
-                  if (!sp || !leaf.remeasure) return;
+                  if (!sp || !leaf.remeasure) { wrapsUnread = true; return; }
                   const was = leaf.remeasure().textHeight;
                   sp.style.display = '';
                   shown.push(sp);
@@ -3412,7 +3417,8 @@ export const PageBreaks = Extension.create({
                       reason: 'line-split',
                       naturalY: split.naturalLineTop,
                     });
-                    shift += h;
+                    // As drawn (whole px), or a long block drifts by the fractions page by page.
+                    shift += Math.round(h);
                     // A page cut short by a spanning cell may pass the line on to the next one.
                     if (!span?.cuts.has(pg)) below = split.naturalLineTop;
                     if (split.rewraps) reflow(split.docPos);
@@ -4167,7 +4173,7 @@ export const PageBreaks = Extension.create({
           const placedNow = placements.map((p) => `${p.docPos}:${p.height}`);
           const differs = placedNow.findIndex((p, i) => p !== lastPlaced[i]);
           const settled = differs < 0 ? placedNow.length : differs;
-          const headway = !draft && settled > settledPlacements && !!pageFloats.get(dom)?.size;
+          const headway = !draft && settled > settledPlacements && (wrapsUnread || !!pageFloats.get(dom)?.size);
           settledPlacements = Math.max(settledPlacements, settled);
           lastPlaced = placedNow;
 
