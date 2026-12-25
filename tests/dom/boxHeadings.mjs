@@ -92,6 +92,7 @@ export async function boxHeadings(page, check) {
     localStorage.clear();
     localStorage.setItem('edentext-styles', JSON.stringify({ paragraph: {}, outline }));
     localStorage.setItem('edentext-doc', JSON.stringify(doc));
+    sessionStorage.setItem('dom-staged-doc', JSON.stringify(doc));
     localStorage.setItem('edentext-header', JSON.stringify(header));
   }, [DOC, HEADER, LEVELS]);
   await page.reload({ waitUntil: 'load' });

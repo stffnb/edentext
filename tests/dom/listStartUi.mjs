@@ -15,6 +15,7 @@ export async function listStartUi(page, check) {
     localStorage.clear();
     localStorage.setItem('edentext-styles', JSON.stringify({ paragraph: {}, list: { From3: { name: 'From3', levels: [{ kind: 'number', numType: 'decimal', startAt: 3 }] } } }));
     localStorage.setItem('edentext-doc', JSON.stringify(doc));
+    sessionStorage.setItem('dom-staged-doc', JSON.stringify(doc));
   }, [{ type: 'doc', content: [list({}, 'inherits'), para('between'), list({ start: 1 }, 'own')] }]);
   await page.reload({ waitUntil: 'load' });
   await page.waitForSelector('.tiptap');
