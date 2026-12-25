@@ -241,7 +241,7 @@
 <style>
   .card {
     position: relative;
-    width: 440px;
+    width: 920px;
     max-width: calc(90vw / var(--zoomed, 1));
     max-height: calc(90vh / var(--zoomed, 1));
     box-sizing: border-box;
