@@ -387,6 +387,53 @@ describe('undoing a sort of paragraphs with notes and formulas in them', () => {
   });
 });
 
+// Both change the blocks themselves; once both have undone all, each block is back as it was.
+describe('undoing block changes of both to the start', () => {
+  const p = (text: string) => ({ type: 'paragraph', content: text ? [{ type: 'text', text }] : [] });
+  const row = (...cells: string[]) => ({ type: 'tableRow', content: cells.map((c) => ({ type: 'tableCell', content: [p(c)] })) });
+  const START = { type: 'doc', content: [...['delta alpha bravo.', 'echo foxtrot.', 'apple', 'cargo hotel.', 'bingo juliet'].map(p),
+    { type: 'table', content: [row('mango kilo', 'lima'), row('oscar', 'nova'), row('papa', '')] }, p('end.')] };
+  const lines = (ed: Editor) => { const out: string[] = []; ed.state.doc.descendants((n) => { if (n.isTextblock) out.push(n.type.name[0] + n.textContent); }); return out.join('/'); };
+  const run = async (step: string) => {
+    const { ed, undo } = cs[+step[0]], [what, word] = step.slice(1).split('>');
+    let at = -1;
+    ed.state.doc.descendants((n, pos) => { if (at < 0 && n.text?.includes(word)) at = pos + n.text.indexOf(word); });
+    undo.undoManager.lastChange = 0;
+    ed.commands.setTextSelection(at);
+    if (what === 'cut') ed.view.dispatch(ed.state.tr.delete(at, at + word.length));
+    else if (what === 'enter') ed.commands.splitBlock();
+    else if (what === 'formula') ed.commands.insertContent({ type: 'formula', attrs: { latex: 'y' } });
+    else if (what === 'heading') ed.commands.setHeading({ level: 1 });
+    else if (what === 'list') ed.commands.toggleBulletList();
+    else if (what === 'delrow') ed.commands.deleteRow();
+    else if (what === 'up') { const $p = ed.state.doc.resolve(at), up = $p.before(1), n = $p.parent; ed.view.dispatch(ed.state.tr.delete(up, up + n.nodeSize).insert(up - ed.state.doc.resolve(up).nodeBefore!.nodeSize, n)); }
+    else if (what[0] === 'r') ed.commands.sortTable({ keys: [{ column: 0, descending: what === 'r-', type: 'auto' }], headerRow: false });
+    else { ed.commands.setTextSelection({ from: 1, to: ed.state.doc.child(0).nodeSize + ed.state.doc.child(1).nodeSize + ed.state.doc.child(2).nodeSize + ed.state.doc.child(3).nodeSize + 2 }); ed.commands.sortParagraphs({ descending: what === 's-', type: 'auto' }); }
+    await relay();
+  };
+  it.each([
+    // Undone by the first, then the other; each once lost, doubled or misplaced a word.
+    ['01', '1cut>lima 0r->papa'], ['10', '1cut>lima 0r->papa'], ['01', '1cut>papa 0r>nova'],
+    ['01', '1cut>lima 0delrow>kilo'], ['10', '0r->lima 1cut>oscar'], ['10', '1r->lima 0heading>mango'], ['10', '1r->lima 0heading>oscar'], ['01', '0list>oscar 1r->lima'],
+    ['10', '0enter>delta 0up>echo 1heading>delta'], ['10', '0s>delta 0s->delta 1heading>bravo'],
+    ['10', '1list>delta 1list>echo'], ['01', '0s>delta 1list>alpha'], ['01', '0heading>cargo 1s>delta'], ['01', '0heading>delta 1s->delta'], ['10', '1heading>cargo 0s>delta'], ['01', '1up>echo 0heading>alpha'],
+  ])('%s after %s', async (who, steps) => {
+    open(TEXT, START);
+    await relay();
+    const was = lines(cs[0].ed);
+    for (const s of steps.split(' ')) await run(s);
+    for (const i of who) for (let n = 0; cs[+i].undo.undoManager.undoStack.length && n < 20; n++) { cs[+i].undo.undoManager.undo(); await relay(); }
+    expect(cs.map((c) => lines(c.ed))).toEqual([was, was]);
+  });
+  it('a word whose paragraph both have written again stays', async () => {
+    open(TEXT, START);
+    await relay();
+    for (const s of '1formula>juliet 0heading>juliet 1enter>juliet 1up>juliet'.split(' ')) await run(s);
+    for (const i of [0, 1]) for (let n = 0; cs[i].undo.undoManager.undoStack.length && n < 20; n++) { cs[i].undo.undoManager.undo(); await relay(); }
+    for (const c of cs) expect(lines(c.ed).match(/juliet|bingo/g)?.sort()).toEqual(['bingo', 'juliet']);
+  });
+});
+
 // One changes the block, the other edits in it: the undo leaves the other's edit as if it had
 // been made alone, and the redo brings back both.
 describe('undoing a block change the other edited in', () => {
