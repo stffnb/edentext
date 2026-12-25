@@ -81,6 +81,30 @@ export function keepShortBlocks(host: El): void {
   }
 }
 
+/** Breaks a paragraph where the editor takes a floated frame on to the next page with its line:
+ *  the engine would move the frame alone and run the text on above it. */
+export function breakBeforeFrames(host: El): void {
+  const live = livePage();
+  if (!live?.querySelector('p > [data-page-break-spacer]')) return;
+  for (const [block, copy] of pairBlocks(live, host)) {
+    const spacers = copy ? Array.from(block.querySelectorAll<El>(':scope > [data-page-break-spacer]')) : [];
+    if (!spacers.length || block.closest('td, th')) continue;
+    const nodes = textNodes(block), text = textOf(nodes);
+    const frames = Array.from(block.querySelectorAll<El>('.image-node, .textbox-node')).filter((f) => f.style.float && f.dataset.pageFloat == null);
+    for (const spacer of spacers) {
+      const end = spacer.getBoundingClientRect().bottom, line = 24 * drawnZoom(block);
+      if (!frames.some((f) => Math.abs(f.getBoundingClientRect().top - end) < line && spacer.compareDocumentPosition(f) & Node.DOCUMENT_POSITION_FOLLOWING)) continue;
+      const before = textOf(nodes.filter((n) => n.compareDocumentPosition(spacer) & Node.DOCUMENT_POSITION_FOLLOWING)).length;
+      const last = before ? spotIn(copy!, text, before - 1) : null;
+      if (!last) continue;
+      const stop = document.createElement('span');
+      stop.style.cssText = 'display: block; break-before: page';
+      const rest = last.at + 1 < last.node.length ? last.node.splitText(last.at + 1) : last.node.nextSibling;
+      last.node.parentNode!.insertBefore(stop, rest);
+    }
+  }
+}
+
 /** Where character `at` of a paragraph's text stands in its copy, whose text may be shorter. */
 export function spotIn(copy: El, text: string, at: number): { node: Text; at: number } | null {
   const into = textNodes(copy), whole = textOf(into);
