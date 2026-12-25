@@ -6,7 +6,7 @@ import type { EditorState, Transaction } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { EditorView } from '@tiptap/pm/view';
 import { TableMap, cellAround, pointsAtCell } from '@tiptap/pm/tables';
-import type { Node as PMNode } from '@tiptap/pm/model';
+import type { Node as PMNode, ResolvedPos } from '@tiptap/pm/model';
 import { columnWeightsFromRow, columnPercents } from './tableView';
 import { onWholeTable } from './tableParts';
 import { PX_PER_CM } from '../../storage/pageMargins';
@@ -16,7 +16,6 @@ import { inlineEdit } from '../changedRanges';
 // (table width fixed); an outer edge moves the table's `marginLeft`/`marginRight` (cm)
 // and the adjacent column. Live drag pokes the DOM; release writes the attrs.
 
-const HANDLE_WIDTH = 5; // px from a column border that activates the handle
 const CELL_MIN_PX = 30; // smallest a column may be dragged to
 // Resolution of the stored integer weights (percent × this). Only ratios matter.
 const WEIGHT_SCALE = 100;
@@ -71,6 +70,16 @@ export function domCellAround(target: HTMLElement | null): HTMLElement | null {
   return el;
 }
 
+// How near a cell's border (screen px) the pointer takes hold of it: at most a quarter of
+// the cell, so that its middle half always takes a click, however far the page is zoomed out.
+export const grabZone = (cellSize: number): number => Math.min(5, cellSize / 4);
+
+// The cell a cell element draws; null for the copies a page break puts into a table.
+export function cellOfDOM(view: EditorView, cell: HTMLElement): ResolvedPos | null {
+  if (cell.closest('[data-page-break-spacer]')) return null;
+  try { return cellAround(view.state.doc.resolve(view.posAtDOM(cell, 0))); } catch { return null; }
+}
+
 // A press on a border drags it only past this many px; short of it, it is a click.
 export const DRAG_SLOP = 3;
 
@@ -95,15 +104,12 @@ export function caretAtClick(view: EditorView, event: MouseEvent): void {
   if (at) view.dispatch(view.state.tr.setSelection(TextSelection.near(view.state.doc.resolve(at.pos))));
 }
 
-// Resolve the border near the pointer: the cell that owns it plus which border it is.
-// For "right" that's the cell left of the border, for "left" the cell right of it —
-// unless the border is the table's own outer edge (first/last column). cell -1 = none.
-function borderAt(view: EditorView, event: MouseEvent, side: 'left' | 'right', rtl: boolean): { cell: number; edge: EdgeSide } {
+// The border at a cell's grid side: the cell that owns it plus which border it is. For
+// "right" that's the cell itself, for "left" the cell before it, unless the border is
+// the table's own outer edge (first/last column). cell -1 = none.
+function borderAt(view: EditorView, cell: HTMLElement, side: 'left' | 'right'): { cell: number; edge: EdgeSide } {
   const none = { cell: -1, edge: 'inner' as EdgeSide };
-  const offset = (side === 'right') !== rtl ? -HANDLE_WIDTH : HANDLE_WIDTH;
-  const found = view.posAtCoords({ left: event.clientX + offset, top: event.clientY });
-  if (!found) return none;
-  const $cell = cellAround(view.state.doc.resolve(found.pos));
+  const $cell = cellOfDOM(view, cell);
   if (!$cell) return none;
   const map = TableMap.get($cell.node(-1));
   const start = $cell.start(-1);
@@ -144,9 +150,10 @@ function handleMouseMove(view: EditorView, event: MouseEvent): void {
   let edge: EdgeSide = 'inner';
   if (target) {
     const { left, right } = target.getBoundingClientRect();
+    const zone = grabZone(right - left);
     const rtl = runsRtl(target);
-    if (event.clientX - left <= HANDLE_WIDTH) ({ cell, edge } = borderAt(view, event, rtl ? 'right' : 'left', rtl));
-    else if (right - event.clientX <= HANDLE_WIDTH) ({ cell, edge } = borderAt(view, event, rtl ? 'left' : 'right', rtl));
+    if (event.clientX - left <= zone) ({ cell, edge } = borderAt(view, target, rtl ? 'right' : 'left'));
+    else if (right - event.clientX <= zone) ({ cell, edge } = borderAt(view, target, rtl ? 'left' : 'right'));
   }
 
   if (cell !== state.activeHandle || edge !== state.edge) {

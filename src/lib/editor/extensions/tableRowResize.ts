@@ -6,14 +6,13 @@ import type { Transaction } from '@tiptap/pm/state';
 import type { EditorState } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { EditorView } from '@tiptap/pm/view';
-import { cellAround } from '@tiptap/pm/tables';
-import { DRAG_SLOP, caretAtClick, domCellAround, tableColumnResizeKey } from './tableColumnResize';
+import { TableMap } from '@tiptap/pm/tables';
+import { DRAG_SLOP, caretAtClick, cellOfDOM, domCellAround, grabZone, tableColumnResizeKey } from './tableColumnResize';
 
 // Row-height drag: changes the row above the grid line, min-height
 // semantics (stored as `rowHeight` in tableRow.ts). Live preview is a meta-only
 // Decoration.node (no history); yields to column resize at a corner.
 
-const HANDLE_WIDTH = 5; // px from a row border that activates the handle
 const MIN_ROW_PX = 16; // smallest a row may be dragged to (content still protects it)
 
 interface RowResizeState {
@@ -32,15 +31,22 @@ export const tableRowResizeKey = new PluginKey<RowResizeState>('tableRowResize')
 
 // ─── Geometry helpers ────────────────────────────────────────────────────────
 
-// Position directly before the row whose lower border is near the pointer. We
-// probe just ABOVE the pointer so a border between row i and i+1 resolves to row i
-// (the row that gets resized). Returns -1 above the table's first row.
-function edgeRowPos(view: EditorView, event: MouseEvent): number {
-  const found = view.posAtCoords({ left: event.clientX, top: event.clientY - HANDLE_WIDTH });
-  if (!found) return -1;
-  const $cell = cellAround(view.state.doc.resolve(found.pos));
+// Position directly before the row whose lower border is a cell's top or bottom one: the
+// row above it, or the last row the cell spans. -1 at the table's top, and where a page
+// break parts the cell from the row above.
+function edgeRowPos(view: EditorView, cell: HTMLElement, side: 'top' | 'bottom'): number {
+  const $cell = cellOfDOM(view, cell);
   if (!$cell) return -1;
-  return $cell.before(); // position before the row node
+  const table = $cell.node(-1);
+  const start = $cell.start(-1);
+  const rect = TableMap.get(table).findCell($cell.pos - start);
+  const row = (side === 'top' ? rect.top : rect.bottom) - 1;
+  if (row < 0) return -1;
+  let pos = start;
+  for (let i = 0; i < row; i++) pos += table.child(i).nodeSize;
+  if (side === 'bottom') return pos;
+  const above = rowDOM(view, pos)?.getBoundingClientRect();
+  return above && cell.getBoundingClientRect().top - above.bottom < 2 ? pos : -1;
 }
 
 // The <tr> element for the row at `rowPos` (a before-row position).
@@ -70,9 +76,9 @@ function handleMouseMove(view: EditorView, event: MouseEvent): void {
   let row = -1;
   if (target) {
     const { top, bottom } = target.getBoundingClientRect();
-    if (bottom - event.clientY <= HANDLE_WIDTH || event.clientY - top <= HANDLE_WIDTH) {
-      row = edgeRowPos(view, event);
-    }
+    const zone = grabZone(bottom - top);
+    if (bottom - event.clientY <= zone) row = edgeRowPos(view, target, 'bottom');
+    else if (event.clientY - top <= zone) row = edgeRowPos(view, target, 'top');
   }
 
   if (row !== state.activeRow) {
