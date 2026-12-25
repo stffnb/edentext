@@ -98,10 +98,12 @@ removable. `--plan` prints the choice; `LAYOUT_LOCAL=all` runs the whole
 folder (before a release, after a change to pagination or an importer), `LAYOUT_LOCAL=0` none.
 The **monkey run** replays `MONKEY_OPS` random keys and commands per seed
 (`MONKEY_SEED`, `MONKEY_RUNS`, `MONKEY_DOC`; the whole run fails past `MONKEY_DEADLINE_MIN`, 45) on a corpus document — typing, formatting,
-lists, tables, notes, frames and columns — and checks after each:
+lists, tables, notes, frames, columns, sorting, AutoText entries saved and put in, copies
+pasted from the clipboard's history one by one or all together — and checks after each:
 no uncaught error, a document its own schema accepts; at the end undo back to the opened
 file and redo forward, then Save As both formats, xmllint each against the schemas and read
-it back through the app's importer. A failing seed prints its last ops and keeps the file
+it back through the app's importer. `MONKEY_STORES` (1) multiplies the weight of the sorting,
+AutoText and clipboard ops; each seed starts with both stores empty. A failing seed prints its last ops and keeps the file
 and both documents under the OS temp dir. Found so far: a note inserted in a text box or a
 text box in a note breaks the ODT's XML, and a table in a cell is dropped on save — both
 commands now refuse there; a page break inside a columns section was

@@ -34,15 +34,18 @@ the run goes on; anything else fails it. A finding that leaves the clients apart
 session from the starter's document, so one finding does not hide the next. Known are: text
 typed into what another deleted (a selection typed over, Backspace or Delete, a row, column or
 table), and undo after such a deletion or after a block another client rebuilt (the copy is
-its maker's, so the typist's undo no longer reaches what it holds). An undo after the columns
+its maker's, so the typist's undo no longer reaches what it holds). Ops that rebuild a block
+as a copy are the style, list, Enter, insertion and table structure ones, a sort, an AutoText
+entry put in and a paste from the clipboard's history (`REBUILD_OP`); they excuse an undo
+finding and a `copied` one, never a lost word. An undo after the columns
 flow rewrote text follows it to the flow's copies (`collab.md`, Moves) and is no conflict. Any throw is new;
 the binding's redraw after a caret it could not restore (`collab: caret not restorable`) is
 counted and printed, not failed.
 
 By default the run leaves out the deleting ops and the columns flow, so only new findings
 show and `test:collab` stays green on them; block styles, lists, Enter, notes, pictures,
-formulas, text boxes, breaks and table structure are drawn. `SOAK_SKIP=none` draws every op
-and classifies. Further: `SOAK_SEED`, `SOAK_CLIENTS` (4), `SOAK_READERS` (0; by the read link, compared at every calm moment), `SOAK_ROUNDS` (4), `SOAK_OPS` (8 per client and
+formulas, text boxes, breaks, table structure, sorting, AutoText and the clipboard's history
+are drawn. `SOAK_SKIP=none` draws every op and classifies. Further: `SOAK_SEED`, `SOAK_CLIENTS` (4), `SOAK_READERS` (0; by the read link, compared at every calm moment), `SOAK_ROUNDS` (4), `SOAK_OPS` (8 per client and
 round), `SOAK_DOC`, and for the long run `SOAK_RUNS` seeds within `SOAK_MINUTES`. A seed
 fixes every client's ops and the disruptions, not their timing, so a failing seed shows the
 same ops but may not fail again. Diverged documents and the ops of the round go to the OS
