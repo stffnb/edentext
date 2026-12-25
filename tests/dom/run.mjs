@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { createServer } from 'node:http';
 import { chromium } from 'playwright-core';
 import { zipSync, unzipSync, strToU8, strFromU8 } from 'fflate';
-import { ROOT, MOD, checker, collectErrors, previewServer, openApp, settle, answerUnsaved } from '../browser.mjs';
+import { ROOT, MOD, checker, collectErrors, devServer, previewServer, openApp, settle, answerUnsaved } from '../browser.mjs';
 import { lowContrast as lowContrastIn, sweepChrome } from './chrome.mjs';
 import { checkViews, checkDraftBreaks, checkFloatingBars, checkZoomedTable } from './views.mjs';
 import { frameAndTableUi } from './frameUi.mjs';
@@ -4573,12 +4573,15 @@ try {
     await paragraphFrames(browser, PORT, check, pageErrors).catch((err) => check(false, `paragraph frames threw: ${err.message ?? err}`));
     // A line holding only a paragraph mark of its own size is that size (paragraphMark.mjs).
     await paragraphMark(browser, PORT, check, pageErrors).catch((err) => check(false, `paragraph mark threw: ${err.message ?? err}`));
-    // The paragraph fields show the values in force and change nothing unasked (paragraphFields.mjs).
-    await paragraphFields(browser, PORT, check, pageErrors).catch((err) => check(false, `paragraph fields threw: ${err.message ?? err}`));
     // The spelling language menu: all text, its submenu the paragraph or selection, undo, headers (languageMenu.mjs).
     await languageMenu(browser, PORT, check, pageErrors).catch((err) => check(false, `language menu threw: ${err.message ?? err}`));
+    // Both reach the app's own modules, which only a dev server hands out.
+    const modules = await devServer(PORT + 1);
+    // The paragraph fields show the values in force and change nothing unasked (paragraphFields.mjs).
+    await paragraphFields(browser, PORT + 1, check, pageErrors).catch((err) => check(false, `paragraph fields threw: ${err.message ?? err}`));
     // The dialogs whose changes wait for OK or Apply (draftDialogs.mjs).
-    await draftDialogs(browser, PORT, check, pageErrors).catch((err) => check(false, `draft dialogs threw: ${err.message ?? err}`));
+    await draftDialogs(browser, PORT + 1, check, pageErrors).catch((err) => check(false, `draft dialogs threw: ${err.message ?? err}`));
+    if (modules) process.kill(-modules.pid);
     // Contents and index rows carry the printed page number, in RTF and the vector PDF too (printedPages.mjs).
     await printedPages(browser, PORT, check, pageErrors).catch((err) => check(false, `printed pages threw: ${err.message ?? err}`));
     // An updated contents keeps the tab behind its chapter numbers and its links (indexUpdate.mjs).
