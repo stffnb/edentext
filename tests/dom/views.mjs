@@ -396,3 +396,111 @@ export async function checkFloatingBars({ page, check }) {
   await setView('print');
   check(!bad.length, `a click in any row of a long table puts the caret and the typing there, clear of the floating bar, in print, web and draft view (${presses} clicks; ${bad.length} wrong: ${bad.slice(0, 6).join('; ') || 'none'})`);
 }
+
+// Zoomed out, the middle half of a one-line row and of a narrow column takes the click, with
+// no resize pointer over it, in print, web and draft view, and the lines still drag: a row's,
+// a merged cell's (its last row grows), a nested table's own first row's top does not.
+export async function checkZoomedTable({ page, check }) {
+  const p = (t) => ({ type: 'paragraph', ...(t ? { content: [{ type: 'text', text: t }] } : {}) });
+  const cell = (w, content, attrs = {}) => ({ type: 'tableCell', attrs: { colwidth: [w], ...attrs }, content });
+  const rows = Array.from({ length: 12 }, (_, r) => ({ type: 'tableRow', content: [
+    cell(300, [p('')]),
+    // Rows 8 and 9 share their second cell; row 11 holds a table.
+    ...(r === 9 ? [] : [cell(4700, r === 11 ? [{ type: 'table', content: [0, 1].map((i) => ({ type: 'tableRow', content: [cell(1, [p(`n${i}`)])] })) }] : [p(`b${r}`)], r === 8 ? { rowspan: 2 } : {})]),
+    cell(4700, [p(`c${r}`)]),
+  ] }));
+  const doc = { type: 'doc', content: [p('Intro'), { type: 'table', content: rows }, p('After')] };
+  const load = async () => {
+    await page.mouse.move(5, 5);
+    await page.evaluate((d) => {
+      document.querySelector('.tiptap').editor.chain().setContent(d).setTextSelection(3).run();
+      document.querySelector('.editor').scrollTop = 0;
+    }, doc);
+    await page.waitForTimeout(200);
+  };
+  const zoom = (z) => page.evaluate((z) => {
+    const range = document.querySelector('.statusbar input[type=range]');
+    range.value = z;
+    for (const type of ['input', 'change']) range.dispatchEvent(new Event(type, { bubbles: true }));
+  }, String(z));
+  const box = (at, nested = false) => page.evaluate(([row, col, nested]) => {
+    const own = (t) => [...t.querySelectorAll(':scope > tbody > tr')];
+    const tr = own(document.querySelector('.tiptap table'))[row];
+    const r = (nested ? own(tr.querySelector('table'))[0].children[0] : tr.children[col]).getBoundingClientRect();
+    return { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+  }, [...at, nested]);
+  // The pointer the editor shows, and the row and column of the caret a click there leaves.
+  // Each stands over 10 px from the last, or the third would be a triple click.
+  const press = async (x, y) => {
+    await page.evaluate(() => document.querySelector('.tiptap').editor.commands.setTextSelection(3));
+    await page.mouse.move(x, y);
+    const drags = await page.evaluate(() => /resize-cursor/.test(document.querySelector('.tiptap').className) || /table-select/.test(document.documentElement.className));
+    await page.mouse.down();
+    await page.mouse.up();
+    await page.waitForTimeout(30);
+    return `${await page.evaluate(() => {
+      const { $head, $anchorCell } = document.querySelector('.tiptap').editor.state.selection;
+      return !$anchorCell && $head.depth > 2 ? `${$head.index(1)}/${$head.index(2)}` : 'outside';
+    })}${drags ? ' with a drag pointer' : ''}`;
+  };
+  const drag = async (x, y, dx, dy) => {
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    for (const k of [0.5, 1]) await page.mouse.move(x + dx * k, y + dy * k);
+    await page.mouse.up();
+    await page.waitForTimeout(80);
+    return page.evaluate(() => {
+      const grown = [];
+      document.querySelector('.tiptap').editor.state.doc.descendants((n, _pos, parent, i) => { if (n.type.name === 'tableRow' && n.attrs.rowHeight) grown.push(parent.childCount > 2 ? i : `nested ${i}`); });
+      return `rows ${grown.join()}`;
+    });
+  };
+  // The whole px of a span's middle half: the pointer's coordinates are whole ones.
+  const middle = (from, to) => Array.from({ length: Math.ceil(to - from) + 1 }, (_, i) => Math.floor(from) + i)
+    .filter((v) => v - from > (to - from) / 4 && to - v > (to - from) / 4);
+  // Chromium finds the cell at a fraction of a px and reports the whole one, above the table.
+  const topPx = (top) => (page.context().browser().browserType().name() === 'chromium' ? top + 0.3 : Math.ceil(top));
+  const bad = [];
+  let clicks = 0;
+  const same = (what, got, want) => { if (got !== want) bad.push(`${what}: ${got}, not ${want}`); };
+  for (const mode of ['print', 'web', 'draft']) for (const z of [50, 30]) {
+    await page.click('#ribbon-tab-view');
+    await page.click(`[data-cmd="view-${mode}"]`);
+    await zoom(z);
+    await page.waitForTimeout(400);
+    await load();
+    const at = `${mode} ${z} %`;
+    for (const row of [0, 5]) {
+      const b = await box([row, 1]);
+      for (const y of middle(b.top, b.bottom)) { clicks++; same(`${at} row ${row} at ${(y - b.top).toFixed(1)} of ${(b.bottom - b.top).toFixed(1)}`, await press(Math.round(b.left + 60) + 15 * (clicks % 2), y), `${row}/1`); }
+    }
+    const first = await box([0, 1]);
+    clicks++;
+    same(`${at} top px of the first row`, await press(Math.round(first.left + 45), topPx(first.top)), '0/1');
+    const narrow = await box([5, 0]);
+    const mid = (b) => Math.round((b.top + b.bottom) / 2);
+    const other = await box([2, 0]);
+    for (const x of middle(narrow.left, narrow.right)) {
+      clicks++;
+      const [row, b] = clicks % 2 ? [5, narrow] : [2, other];
+      same(`${at} column at ${(x - b.left).toFixed(1)} of ${(b.right - b.left).toFixed(1)}`, await press(x, mid(b)), `${row}/0`);
+    }
+    const line = await box([5, 1]);
+    same(`${at} drag of row 5's line`, await drag(Math.round(line.left + 60), Math.round(line.bottom), 0, 15), 'rows 5');
+    await load();
+    const merged = await box([8, 1]);
+    same(`${at} drag of the merged cell's line`, await drag(Math.round(merged.left + 60), Math.round(merged.bottom), 0, 15), 'rows 9');
+    await load();
+    const nested = await box([11, 1], true);
+    same(`${at} drag of the nested table's top`, await drag(Math.round(nested.left + 20), Math.ceil(nested.top), 0, 15), 'rows ');
+    await load();
+    await drag(Math.round(narrow.right), mid(narrow), 25, 0);
+    const wider = await box([5, 0]);
+    if (!(wider.right - wider.left > narrow.right - narrow.left + 15)) bad.push(`${at} drag of the column's line: ${narrow.right - narrow.left} to ${wider.right - wider.left}`);
+  }
+  await zoom(100);
+  await page.click('#ribbon-tab-view');
+  await page.click('[data-cmd="view-print"]');
+  await page.waitForTimeout(400);
+  check(!bad.length, `zoomed out, the middle half of a one-line row and a narrow column takes the click and their lines still drag, in print, web and draft view (${clicks} clicks; ${bad.length} wrong: ${bad.slice(0, 6).join('; ') || 'none'})`);
+}
