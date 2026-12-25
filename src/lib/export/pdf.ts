@@ -1698,6 +1698,12 @@ async function printHtml(opts: PrintPdfOptions): Promise<{ html: string; title: 
   const numbered = placeLineNumbers(host);
   const sections = [null, ...(o.sections ?? [])].map((_, i) => zoneSection(o, i));
   const drawn = await drawZones(sections, (root) => { materializeListMarkers(root); materializeOutlineLabels(root); });
+  // The editor hyphenates by the language its host names, which the page's own need not match.
+  const text = livePage()?.parentElement, hyphens = text?.style.hyphens === 'auto' ? ` lang="${esc(text.lang).replace(/"/g, '&quot;')}" style="hyphens: auto"` : '';
+  const tags = {
+    paper: `<div class="paper ${inkClass(o.pageDecor?.background)}"${o.markupAttrs ?? ''}${o.spacingModel ? ` data-spacing-model="${o.spacingModel}"` : ''}${o.rulesOutside ? ' data-rules-outside' : ''}>`,
+    host: `<div class="tiptap-host"${o.rtl ? ' dir="rtl"' : ''}${hyphens}>`,
+  };
   const ends = sectionEndPages(), carried = carriedSections(host, o, ends), noted = !!host.querySelector('.note') || !!carried.length;
   if (noted) {
     numberNotes(host);
@@ -1705,7 +1711,7 @@ async function printHtml(opts: PrintPdfOptions): Promise<{ html: string; title: 
     await placeNotes(host, css, sections.map(({ size: d, margins, zones }, i) => {
       const height = (first: boolean) => { const m = clearOf(margins, drawn, i, first); return cmToPx(d.h - m.top - m.bottom); };
       return { width: cmToPx(d.w - margins.left - margins.right), height: height(false), first: height(zones.differentFirstPage) };
-    }), o.rtl === true, carried);
+    }), tags, carried);
   }
   // The editor's emphasis marks and their line growth, not the engine's (emphasisMarks.ts).
   wrapEmphasis(host);
@@ -1730,7 +1736,7 @@ async function printHtml(opts: PrintPdfOptions): Promise<{ html: string; title: 
   const html =
     `<!doctype html><html data-theme="light"${lang}${tabs}><head><meta charset="utf-8"><title>${esc(opts.info?.title?.trim() || title)}</title>` +
     `<style>${globalCss}\n${editorCss}\n${styleCss(styleSheet())}\n${css}</style></head>` +
-    `<body>${art?.body ?? ''}<div class="paper ${inkClass(o.pageDecor?.background)}"${o.markupAttrs ?? ''}${o.spacingModel ? ` data-spacing-model="${o.spacingModel}"` : ''}${o.rulesOutside ? ' data-rules-outside' : ''}>${o.rtl ? '<div class="tiptap-host" dir="rtl">' : ''}<div class="tiptap" data-em-spans>${host.innerHTML}</div>${o.rtl ? '</div>' : ''}${list}</div></body></html>`;
+    `<body>${art?.body ?? ''}${tags.paper}${tags.host}<div class="tiptap" data-em-spans>${host.innerHTML}</div></div>${list}</div></body></html>`;
   return { html, title };
 }
 

@@ -24,6 +24,8 @@ const cut2 = (v: number) => Math.floor(v * 100 + 0.05) / 100;
 const BLOCK = 'p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10';
 // What a note takes from the page, whatever list it stands in.
 const INHERITED = ['font-family', 'font-size', 'font-weight', 'font-style', 'text-align', 'letter-spacing', 'word-spacing', 'text-transform', 'direction'];
+// Two letters of a script that hyphenates: a line broken between them ends in a hyphen.
+const CASED = /^[\p{Lu}\p{Ll}]{2}$/u;
 const SEPARATOR = ['above', 'weight', 'below', 'color', 'rel-width', 'align'].map((p) => `--note-sep-${p}`);
 
 /** Writes each note's number before it, which the editor draws. */
@@ -124,7 +126,11 @@ function cutAbove(root: El, from: number, limit: number): Spot | null {
     const lines = textLines(el), at = lines.findIndex((l) => l.bottom > limit), n = Math.min(at, lines.length - 2);
     if (n >= 2 && lines[n].top > from + 1) {
       const nodes = textNodes(el), middle = (lines[n].top + lines[n].bottom) / 2;
-      for (const c of characters(nodes)) if (c.rect.bottom > middle) return { before: el, text: spotIn(el, textOf(nodes), c.at)! };
+      for (const c of characters(nodes)) {
+        if (c.rect.bottom <= middle) continue;
+        const text = textOf(nodes), parted = getComputedStyle(el).hyphens === 'auto' && CASED.test(text.slice(c.at - 1, c.at + 1));
+        return { before: el, text: spotIn(el, text, c.at)!, hyphen: parted };
+      }
     }
   }
   // A heading, or what its paragraph keeps to the next, moves on with it.
@@ -166,11 +172,17 @@ function putFoot(foot: El, { before, text, hyphen }: Spot, forced: boolean, repe
   whole.after(foot, rest);
 }
 
-/** Sets each footnote at the foot of the page its anchor prints on. `css` is the print page's,
- *  `sheets` the text area of each section's pages (`first`: its first one's height). `carried`
- *  are openers of sections whose next page is of another kind: `data-print-section` marks where
- *  that page begins. */
-export async function placeNotes(host: El, css: string, sheets: Sheet[], rtl: boolean, carried: El[] = []): Promise<void> {
+// The element an opening tag makes.
+const boxOf = (tag: string): El => {
+  const box = document.createElement('div');
+  box.innerHTML = tag;
+  return box.firstElementChild as El;
+};
+
+/** Sets each footnote at the foot of the page its anchor prints on. `css` and `tags` (paper, text
+ *  host) are the print page's, `sheets` each section's text area (`first`: its first page's height).
+ *  `carried` open sections whose next page is of another kind, begun at `data-print-section`. */
+export async function placeNotes(host: El, css: string, sheets: Sheet[], tags: { paper: string; host: string }, carried: El[] = []): Promise<void> {
   const live = livePage();
   if (!live) return;
   let section = host.querySelector<El>('.note-section')!;
@@ -192,9 +204,7 @@ export async function placeNotes(host: El, css: string, sheets: Sheet[], rtl: bo
   // The page in one length, out of sight, each section at its own width.
   const stage = document.body.appendChild(document.createElement('div'));
   stage.style.cssText = 'position:absolute;left:0;top:0;width:0;height:0;overflow:hidden;visibility:hidden';
-  const paper = document.createElement('div');
-  paper.className = 'paper';
-  for (const { name, value } of Array.from(livePage()!.closest('.paper')!.attributes)) if (name === 'data-spacing-model') paper.setAttribute(name, value);
+  const paper = boxOf(tags.paper);
   const style = document.createElement('style');
   style.textContent = css;
   stage.attachShadow({ mode: 'open' }).append(style, paper);
@@ -210,9 +220,7 @@ export async function placeNotes(host: El, css: string, sheets: Sheet[], rtl: bo
       area.className = 'tiptap';
       area.dataset.emSpans = '';
       area.style.cssText = `width:${sheets[index].width}px;display:flow-root`;
-      const outer = paper.appendChild(document.createElement('div'));
-      outer.className = 'tiptap-host';
-      if (rtl) outer.dir = 'rtl';
+      const outer = paper.appendChild(boxOf(tags.host));
       outer.append(area);
     }
     sheetOf.set(el, index);

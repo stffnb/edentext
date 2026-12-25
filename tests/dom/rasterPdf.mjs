@@ -545,6 +545,65 @@ export async function checkVectorNotes({ page: tab, check }) {
     return note && parseFloat(note.parentElement.style.height) - parseFloat(note.style.top);
   }, far);
   check(tall > 0 && room >= tall - 1, `a footnote on page 30 has its full room in the vector PDF (${room} of ${tall} px)`);
+
+  // Under hyphenation the print page breaks its lines as the page does, and no page is taller than its sheet.
+  await tab.evaluate(() => {
+    localStorage.clear();
+    localStorage.setItem('edentext-hyphenation', 'true');
+    localStorage.setItem('edentext-doc-language', 'en');
+    const text = (s) => ({ type: 'text', text: s });
+    const long = 'Typographical considerations notwithstanding, internationalization responsibilities characteristically necessitate comprehensive documentation. ';
+    localStorage.setItem('edentext-doc', JSON.stringify({ type: 'doc', content: [
+      ...Array.from({ length: 40 }, (_, i) => ({ type: 'paragraph', attrs: { textAlign: i % 2 ? 'justify' : 'left' }, content: [
+        text('Word '.repeat(i % 7) + Array.from({ length: 3 + (i % 3) }, (_, n) => `${i}.${n} ${long}`).join('')), ...(i % 3 ? [] : [{ type: 'noteRef', attrs: { id: `h${i}`, kind: 'footnote' } }])] })),
+      { type: 'noteSection', content: Array.from({ length: 14 }, (_, i) => ({ type: 'note', attrs: { id: `h${i * 3}`, kind: 'footnote' }, content: [text(long.repeat(1 + (i % 3)))] })) },
+    ] }));
+  });
+  await tab.reload({ waitUntil: 'load' });
+  await tab.waitForSelector('.tiptap');
+  await settle(tab, true);
+  const print = await vectorHtml(tab), fit = await tab.evaluate(async (html) => {
+    const live = document.querySelector('.tiptap-host .tiptap'), width = live.querySelector('p').getBoundingClientRect().width;
+    const frame = document.body.appendChild(document.createElement('iframe')), doc = frame.contentDocument;
+    frame.style.width = '1200px';
+    doc.open(); doc.write(html); doc.close();
+    await doc.fonts.ready;
+    const paper = doc.querySelector('.paper'), sheet = 29.7 / 2.54 * 96 - 4 / 2.54 * 96;
+    paper.style.setProperty('width', `${width}px`, 'important');
+    // How many words a line's end parts.
+    const parted = (root) => {
+      const range = root.ownerDocument.createRange();
+      let count = 0, last = null;
+      for (const p of root.querySelectorAll(':scope > p')) for (const n of p.childNodes) for (let i = 0; n.nodeType === 3 && i < n.length; i++) {
+        range.setStart(n, i); range.setEnd(n, i + 1);
+        const r = [...range.getClientRects()].pop();
+        if (!r) continue;
+        if (last && r.top > last.top + 5 && /\w/.test(last.c) && /\w/.test(n.data[i])) count++;
+        last = { top: r.top, c: n.data[i] };
+      }
+      return count;
+    };
+    // The first letters of each page after the first.
+    const starts = (root, ends) => [...root.querySelectorAll(ends)].filter((e) => !e.closest('.note-section')).map((e) => {
+      const range = root.ownerDocument.createRange();
+      range.setStartAfter(e); range.setEndAfter(root.lastChild);
+      return range.toString().slice(0, 150);
+    });
+    let from = paper.getBoundingClientRect().top;
+    const tall = [...doc.querySelectorAll('.print-foot')].map((f) => { const { bottom } = f.getBoundingClientRect(), h = bottom - from; from = bottom; return Math.round(h - sheet); });
+    const text = doc.querySelector('.tiptap'), printed = starts(text, '.print-foot-breaks');
+    const out = {
+      sheets: document.querySelectorAll('.page-sheet').length, tall, words: parted(live), printed: parted(text),
+      moved: starts(live, '[data-page-break-spacer]').filter((s, i) => s !== printed[i]).length,
+    };
+    frame.remove();
+    return out;
+  }, print);
+  check(fit.sheets > 3 && fit.tall.length === fit.sheets && Math.max(...fit.tall) <= 0 && !fit.moved && fit.words > 5 && Math.abs(fit.words - fit.printed) <= fit.sheets,
+    `under hyphenation the vector PDF parts words and ends its pages as the page does, each fitting its sheet (${JSON.stringify(fit)})`);
+  await tab.evaluate(() => localStorage.clear());
+  await tab.reload({ waitUntil: 'load' });
+  await tab.waitForSelector('.tiptap');
 }
 
 // The print page's pictures back in the rules that draw them, and the one a page rule draws.
