@@ -52,7 +52,8 @@ grown fragment read as a spilled one and was left to the engine.
 To the reader the parts are one table, and `tableParts.ts` makes them one to the commands:
 `onCells` and `onTableParts` run a command on the parts joined (`onWholeTable`) and take its
 steps over with the parts left cut. A table command goes through one of them; a toolbar
-reads through `wholeState`. The table's own attributes are the first part's, which
+reads through `wholeState`. Character and paragraph formatting of a table selected whole goes
+the same way for the commands named in `FORMATS`. The table's own attributes are the first part's, which
 `levelTableParts` gives the others after every edit and undo.
 
 ## Firefox: rows of their own
