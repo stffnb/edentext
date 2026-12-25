@@ -417,6 +417,11 @@ export function placeRestored(tr: Y.Transaction, step: Step, pop: Pop): void {
   // An element the pop is about to delete is no place to go to: what stands there goes back too.
   const goes = (it: Y.Item) => Y.isDeleted(pop.going, boxOf(it)!.id);
   const mine = new Set(todo), done = new Set<Y.Item>();
+  // A neighbour whose copy comes back too is put back first, else the two would change places.
+  const bring = (s: Y.Item): Y.Item => {
+    visit(s);
+    return s.redone ? follow(tr, s) : insert(tr, s, s.parent as Y.AbstractType<any>, s.left);
+  };
   const visit = (s: Y.Item) => {
     if (done.has(s)) return;
     done.add(s);
@@ -424,7 +429,7 @@ export function placeRestored(tr: Y.Transaction, step: Step, pop: Pop): void {
     let box = boxOf(s);
     if (box && box.deleted && will(box)) return;
     while (box?.deleted && box.redone) box = itemAt(tr, box.redone);
-    const spot = beside(tr, s, will, goes);
+    const spot = beside(tr, s, will, goes, bring);
     if (spot?.after && pop.cut.has(s)) {
       for (let r = spot.it.right; r; r = r.right) if (!r.deleted && r.countable) { spot.it = r; spot.moved = true; }
     }
@@ -454,14 +459,15 @@ function revive(tr: Y.Transaction, text: Y.Item): void {
 const lastOf = (type: Y.AbstractType<any>) => { let l = type._start; while (l?.right) l = l.right; return l; };
 
 // The nearest text beside a deleted item, where it stands now: before it, else after it.
-function beside(tr: Y.Transaction, s: Y.Item, will: (it: Y.Item) => boolean, goes: (it: Y.Item) => boolean): { it: Y.Item; after: boolean; moved: boolean } | null {
+function beside(tr: Y.Transaction, s: Y.Item, will: (it: Y.Item) => boolean, goes: (it: Y.Item) => boolean, bring: (it: Y.Item) => Y.Item): { it: Y.Item; after: boolean; moved: boolean } | null {
   for (const after of [true, false]) {
     for (let x = after ? s.left : s.right; x; x = after ? x.left : x.right) {
       if (will(x)) { if (after) return null; continue; }
       if (!x.countable && !x.redone) continue;
       // What began a text still there begins it again, wherever the text after it went.
       if (!after && !boxOf(s)?.deleted) return null;
-      const end = after ? endAt(tr, x.lastId) : follow(tr, x);
+      let end = after ? endAt(tr, x.lastId) : follow(tr, x);
+      if (end && will(end) && end.parent instanceof Y.XmlText && !boxOf(end)?.deleted) end = bring(end);
       if (end && !end.deleted && end.parent instanceof Y.XmlText && !goes(end)) return { it: end, after, moved: !!x.redone };
     }
   }
