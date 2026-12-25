@@ -37,7 +37,7 @@ import { indexUpdate } from './indexUpdate.mjs';
 import { printedPages } from './printedPages.mjs';
 import { emptyMark } from './emptyMark.mjs';
 import { pageFill, tallLines } from './pageFill.mjs';
-import { tableBreak } from './tableBreak.mjs';
+import { cutTable, tableBreak } from './tableBreak.mjs';
 import { layoutConsistency } from './layoutConsistency.mjs';
 
 const PORT = +(process.env.DOM_PORT ?? 4185);
@@ -4567,6 +4567,7 @@ try {
     await tallLines(browser, PORT, check, pageErrors).catch((err) => check(false, `tall lines threw: ${err.message ?? err}`));
     // Rows added or deleted above a table's page break leave no row in a margin (tableBreak.mjs).
     await tableBreak(browser, PORT, check, pageErrors).catch((err) => check(false, `table break threw: ${err.message ?? err}`));
+    await cutTable(browser, PORT, check, pageErrors).catch((err) => check(false, `cut table threw: ${err.message ?? err}`));
   }
 
   if (inPart(5)) {
