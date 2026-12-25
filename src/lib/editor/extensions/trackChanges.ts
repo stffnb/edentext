@@ -470,7 +470,7 @@ function apply(tr: Transaction, list: Revision[], accept: boolean): void {
     const { pos: at, deleted } = moved().mapResult(pos, 1);
     const rev = tr.doc.nodeAt(at)?.attrs.revMark as RevMark | null | undefined;
     if (deleted || !rev?.[kind]) continue;
-    if (kind === drop && !(accept && holdsNew(doc.nodeAt(pos)!))) removeParagraphMark(tr, at, !accept);
+    if (kind === drop && !(accept && holdsNew(doc, pos))) removeParagraphMark(tr, at, !accept);
     else {
       const { [kind]: _gone, ...rest } = rev;
       tr.setNodeAttribute(at, 'revMark', Object.keys(rest).length ? rest : null);
@@ -494,10 +494,24 @@ function apply(tr: Transaction, list: Revision[], accept: boolean): void {
   tr.setMeta(RECORDING, true);
 }
 
-// A struck row someone typed into stays for what is new in it.
-function holdsNew(node: PMNode): boolean {
+// A struck row or column someone typed into stays for what is new in it.
+function holdsNew(doc: PMNode, pos: number): boolean {
+  const node = doc.nodeAt(pos)!, line = tableLine(node);
+  if (!line) return false;
+  let cells = [node];
+  if (line === 'column') {
+    const $pos = doc.resolve(pos), table = $pos.node(-1), start = $pos.start(-1), map = TableMap.get(table);
+    const at = (row: number, col: number) => table.nodeAt(map.map[row * map.width + col])!, rows = [...Array(map.height).keys()];
+    // A merged cell goes only with the last of its columns.
+    const struck = (col: number) => rows.some((row) => at(row, col).attrs.colspan === 1 && !!(at(row, col).attrs.revMark as RevMark | null)?.deletion);
+    const col = map.colCount(pos - start);
+    cells = rows.filter((row) => {
+      const { left, right } = map.findCell(map.map[row * map.width + col]);
+      return right - left === 1 || [...Array(right - left).keys()].every((i) => struck(left + i));
+    }).map((row) => at(row, col));
+  }
   let fresh = false;
-  if (tableLine(node) === 'row') node.descendants((n) => { fresh ||= n.marks.some((m) => m.type.name === 'insertion') && !n.marks.some((m) => m.type.name === 'deletion'); });
+  for (const cell of cells) cell.descendants((n) => { fresh ||= n.marks.some((m) => m.type.name === 'insertion') && !n.marks.some((m) => m.type.name === 'deletion'); });
   return fresh;
 }
 
@@ -927,12 +941,13 @@ export const TrackChanges = Extension.create<{ recording: () => boolean; author:
           // replaces it): a replay a microtask later would break an IME's running composition.
           if (ownOnly(tr, author)) return true;
           const marked = markJoin(tr, state, author) ?? pasteCells(tr, state, author) ?? clearCells(tr, state, author) ?? replayFittedDrop(tr, state, author) ?? replaceCutTable(tr, state, author) ?? replayTracked(tr, state, author)
-            ?? replaceSelection(tr, state, author) ?? markPureDelete(tr, state, author);
+            ?? replaceSelection(tr, state, author) ?? markPureDelete(tr, state, author) ?? (tr.getMeta('uiEvent') === 'paste' ? strikeSelection(tr, state, author) : null);
           // What passes and removes content only moves or rebuilds it (a sort, merged
-          // cells): its output is no insertion either.
-          if (!marked) { if (removes(tr)) tr.setMeta(MOVED, true); return true; }
-          if (!keepsEdit(tr, marked)) { console.error('Recording would lose this edit: it passes unrecorded.'); return true; }
-          queueMicrotask(() => this.editor.view.dispatch(marked.setMeta(RECORDING, true)));
+          // cells): its output is no insertion either. A paste may reopen the block it goes into.
+          if (!marked) { if (removes(tr) && tr.getMeta('uiEvent') !== 'paste') tr.setMeta(MOVED, true); return true; }
+          const safe = keepsEdit(tr, marked, state) ? marked : strikeSelection(tr, state, author);
+          if (!safe) { console.error('Recording would lose this edit: it passes unrecorded.'); return true; }
+          queueMicrotask(() => this.editor.view.dispatch(safe.setMeta(RECORDING, true)));
           return false;
         },
       }),
@@ -994,7 +1009,9 @@ function recordFormats(tr: Transaction, transactions: readonly Transaction[], at
       // What moves in or out of a list, or under another list type.
       if (step instanceof ReplaceAroundStep) {
         doc.nodesBetween(step.from, step.to, (node, pos) => {
-          if (hasParagraphMark(node)) recordBlockFormat(tr, final(pos, 1), doc, pos, attrs, settled);
+          // By its content: a paste into a paragraph's start puts text and walls before it.
+          const $in = hasParagraphMark(node) ? tr.doc.resolve(final(pos + 1, 1)) : null;
+          if ($in) recordBlockFormat(tr, $in.parent.isTextblock ? $in.before() : final(pos, 1), doc, pos, attrs, settled);
           return !node.isTextblock;
         });
         return;
@@ -1275,13 +1292,13 @@ function ownOnly(tr: Transaction, author: string): boolean {
 // Each character, object and cell in a document. Blocks are no part of it: accepting a
 // mark follows the file's rule, which merges them differently from a plain edit. Nor is a
 // note: its body follows the anchor, through the notes' own repair. Nor a section left empty.
-function tally(doc: PMNode): Map<string, number> {
+function tally(doc: PMNode, spans: boolean): Map<string, number> {
   const out = new Map<string, number>(), add = (key: string) => out.set(key, (out.get(key) ?? 0) + 1);
   doc.descendants((node) => {
     if (node.type.name === 'noteSection' || node.type.name === 'note') return;
     if (node.type.name === 'columns' && node.childCount === 1 && node.firstChild!.isTextblock && !node.firstChild!.content.size) return;
     if (node.isText) for (const char of node.text!) add(char);
-    else if (/cell/.test(node.type.spec.tableRole ?? '')) add(`<cell ${node.attrs.colspan}x${node.attrs.rowspan}>`);
+    else if (/cell/.test(node.type.spec.tableRole ?? '')) add(spans ? `<cell ${node.attrs.colspan}x${node.attrs.rowspan}>` : '<cell>');
     else if (!node.isTextblock && !LIST_NODES.has(node.type.name) && node.type.spec.tableRole !== 'row') add(`<${node.type.name}>`);
   });
   return out;
@@ -1289,14 +1306,17 @@ function tally(doc: PMNode): Map<string, number> {
 
 // Whether accepting `marked` keeps all the edit leaves: losing the record of an edit is
 // better than losing the edit. Text replaced within a block needs no such walk.
-function keepsEdit(tr: Transaction, marked: Transaction): boolean {
+function keepsEdit(tr: Transaction, marked: Transaction, state: EditorState): boolean {
   const simple = tr.steps.every((s, i) => !(s instanceof ReplaceStep) || (inlineOnly(tr.docs[i], s.from, s.to) && (!s.slice.size || !!s.slice.content.firstChild!.isInline)));
   // The other parts of a replaced table stand untouched in the edit and struck in the replay.
   if (simple || marked.getMeta(WHOLE_CUT_TABLE)) return true;
-  const edited = tally(settledDoc(tr.doc, true)), kept = tally(settledDoc(marked.doc, true));
+  // Deleted rows take the record of a struck column in them along, so what a pure delete
+  // leaves may hold cells, and wider ones, that settling its replay takes out.
+  const deletes = isPureDelete(tr, state);
+  const edited = tally(settledDoc(tr.doc, true), !deletes), kept = tally(settledDoc(marked.doc, true), !deletes);
   // A replay that changes nothing may only stand for what is gone anyway: a struck mark again.
-  if (!marked.docChanged && [...kept].some(([key, count]) => edited.get(key) !== count)) return false;
-  return [...edited].every(([key, count]) => (kept.get(key) ?? 0) >= count);
+  if (!marked.docChanged && [...kept].some(([key, count]) => (deletes ? (edited.get(key) ?? 0) < count : edited.get(key) !== count))) return false;
+  return deletes && !marked.docChanged || [...edited].every(([key, count]) => (deletes && key === '<cell>') || (kept.get(key) ?? 0) >= count);
 }
 
 // A user edit that removes text — a delete, typing or pasting over a selection, Enter over
@@ -1439,6 +1459,8 @@ function pasteCells(tr: Transaction, state: EditorState, author: string): Transa
       for (const [at, gone] of cells.reverse()) {
         const end = at + marked.doc.nodeAt(at)!.nodeSize - 1;
         marked.removeMark(at + 1, end, deletion).removeMark(at + 1, end, insertion).addMark(at + 1, end, insertion.create(attrs));
+        // The cell still stands in an inserted or struck column.
+        if (gone?.attrs.revMark) marked.setNodeAttribute(at, 'revMark', gone.attrs.revMark);
         let inline = false;
         gone?.descendants((n) => { inline ||= n.isInline; return !inline; });
         if (!gone || !inline) continue;
@@ -1456,8 +1478,27 @@ function pasteCells(tr: Transaction, state: EditorState, author: string): Transa
     marked.mapping.maps.slice(before).forEach((m, k) => next.appendMap(m, k ? undefined : 0));
     toMarked = next;
   }
+  markGrownLines(marked, state.doc, tr.docs, tr.steps, attrs);
   marked.setSelection(TextSelection.near(marked.doc.resolve(toMarked.map(tr.selection.to, -1)), -1));
   return marked;
+}
+
+// Cells pasted past a table's edge grow it on the right and at the bottom: the rows and
+// columns it gained are the paste's too.
+function markGrownLines(marked: Transaction, before: PMNode, docs: PMNode[], steps: Step[], attrs: RevisionAttrs): void {
+  const $at = docs[0].resolve((steps[0] as ReplaceStep).from);
+  let depth = $at.depth;
+  while (depth > 0 && $at.node(depth).type.spec.tableRole !== 'table') depth--;
+  if (!depth) return;
+  const at = $at.before(depth), table = marked.doc.nodeAt(at);
+  if (table?.type.spec.tableRole !== 'table') return;
+  const old = TableMap.get(before.nodeAt(at)!), map = TableMap.get(table);
+  const insertion = { insertion: attrs };
+  for (const cell of new Set(map.map)) {
+    const { left, top } = map.findCell(cell);
+    if (left >= old.width && top < old.height) marked.setNodeAttribute(at + 1 + cell, 'revMark', insertion);
+  }
+  table.forEach((_row, offset, i) => { if (i >= old.height) marked.setNodeAttribute(at + 1 + offset, 'revMark', insertion); });
 }
 
 // Delete over a cell selection empties each cell: its text and objects are struck through
@@ -1510,6 +1551,19 @@ function replaceCutTable(tr: Transaction, state: EditorState, author: string): T
   const last = parts[parts.length - 1], at = marked.mapping.map(last.pos + last.node.nodeSize);
   const end = insertTracked(marked, at, slice, revisionAttrs(author));
   return marked.setMeta(WHOLE_CUT_TABLE, true).setSelection(TextSelection.near(marked.doc.resolve(end), -1)).scrollIntoView();
+}
+
+// The way out for an edit over a selection no replay follows, one reaching over struck lines
+// into a table say: all that is selected is struck, and what the edit left there comes after it.
+// Null for an edit that changes text elsewhere too.
+function strikeSelection(tr: Transaction, state: EditorState, author: string): Transaction | null {
+  const { selection: sel, doc } = state;
+  if (sel.empty || sel instanceof CellSelection || !tr.mapping.mapResult(sel.from, 1).deletedAfter) return null;
+  const from = tr.mapping.map(sel.from, -1), to = tr.mapping.map(sel.to, 1), end = tr.doc.content.size;
+  if (tr.doc.textBetween(0, from) !== doc.textBetween(0, sel.from) || tr.doc.textBetween(to, end) !== doc.textBetween(sel.to, doc.content.size)) return null;
+  const marked = state.tr;
+  trackedReplace(marked, sel.from, sel.to, tr.doc.textBetween(from, to, '', ' ') ? editedContent(tr.doc, from, to) : null, author);
+  return marked.setSelection(TextSelection.near(marked.doc.resolve(marked.mapping.map(sel.to, 1)), -1)).scrollIntoView();
 }
 
 // What an edit left in [from,to): the inline content alone where it sits in one block —
