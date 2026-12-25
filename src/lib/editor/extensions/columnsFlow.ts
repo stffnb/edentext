@@ -558,7 +558,7 @@ export const ColumnsFlow = Extension.create({
           if (prefixLines < MIN_TAIL_LINES && !force) return false;
           let blockStart = frag.pos + 1;
           for (let j = 0; j < blockIndex; j++) blockStart += frag.node.child(j).nodeSize;
-          const pos = lineStartPos(lines[prefixLines], blockStart + 1, blockStart + block.nodeSize - 1);
+          const pos = lineStartOf(lines, prefixLines, blockStart + 1, blockStart + block.nodeSize - 1);
           if (pos === null) return false;
           const typesAfter = [
             { type: frag.node.type, attrs: frag.node.attrs },
