@@ -300,6 +300,12 @@ export function attachRescue(editor: Editor, ydoc: Y.Doc, binding: Binding, um: 
     if (queue.length && !scheduled) { scheduled = true; setTimeout(flush, 50); }
   };
 
+  // Whether a run stands at `at`; the document may end before it does, which `textBetween` throws at.
+  const shows = (at: number, chars: Char[]) => {
+    const { doc } = editor.state;
+    return at + chars.length <= doc.content.size && doc.textBetween(at, at + chars.length) === textOf(chars);
+  };
+
   const apply = (p: Plan) => {
     const u = p.unit, schema = editor.state.schema;
     // A later update may have moved the place before the rescue came to it.
@@ -326,7 +332,7 @@ export function attachRescue(editor: Editor, ydoc: Y.Doc, binding: Binding, um: 
     let from = -1;
     if (!u.lost) {
       const at = absolute(u.text, liveIndex(u.text, u.chars[0]));
-      if (at === null || editor.state.doc.textBetween(at, at + u.chars.length) !== textOf(u.chars)) return;
+      if (at === null || !shows(at, u.chars)) return;
       from = at;
     }
     let block = p.side && u.block!.name;
@@ -355,7 +361,7 @@ export function attachRescue(editor: Editor, ydoc: Y.Doc, binding: Binding, um: 
       const me = ydoc.clientID, c0 = Y.getState(ydoc.store, me);
       editor.view.dispatch(tr.setMeta('addToHistory', false).setMeta(RESCUED, true));
       if (from >= 0) from = tr.mapping.map(from);
-      if (editor.state.doc.textBetween(at, at + part.length) !== textOf(part)) return;
+      if (!shows(at, part)) return;
       if (steps[i]) joinStep(steps[i]!, me, c0, block ? null : p.text);
       runs.push(...rewritten(part, me, c0));
       pos = at + part.length;
@@ -365,7 +371,7 @@ export function attachRescue(editor: Editor, ydoc: Y.Doc, binding: Binding, um: 
     if (u.lost) { moved(runs); return; }
     // The run left behind goes; a block an undo kept only for it goes too, in a transaction
     // of its own, which y-tiptap writes as that block's removal alone.
-    if (editor.state.doc.textBetween(from, from + u.chars.length) !== textOf(u.chars)) { moved(runs); return; }
+    if (!shows(from, u.chars)) { moved(runs); return; }
     const del = editor.state.tr.delete(from, from + u.chars.length);
     editor.view.dispatch(del.setMeta('addToHistory', false).setMeta(RESCUED, true));
     // Right beside it y-tiptap cannot tell the two apart and may take the copy instead.
