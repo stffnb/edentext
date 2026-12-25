@@ -517,6 +517,7 @@ export function linkMoves(tr: Y.Transaction, frag: Y.XmlFragment, leaf: (name: s
     if (!to || !goneNow(f.item) || f.item.redone) continue;
     f.item.redone = to.item.id;
     markKept(f.item);
+    moved(f.item, to.item.id, 1);
   }
   return runs;
 }

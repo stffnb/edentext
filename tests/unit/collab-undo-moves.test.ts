@@ -5,6 +5,7 @@ import { Editor } from '@tiptap/core';
 import * as Y from 'yjs';
 import { extensions } from '../../src/lib/editor/extensions';
 import { applyRemote, attachYjsUndo, type YjsUndo } from '../../src/lib/editor/undoYjs';
+import { setRecordChanges } from '../../src/lib/storage/trackChanges.svelte';
 
 // Two clients split, join and type in one paragraph, then undo and redo in turn. Expected is
 // plain text whose letters and paragraph ends each show or not by the step that put them there.
@@ -361,14 +362,17 @@ describe('undoing a block change the other edited in', () => {
   const THEIRS = {
     letters: on('bravo', 'bravo', (c) => c.insertContent('new')), footnote: on(' charlie', ' charlie', (c, ed) => { c.insertNote('footnote'); ed.commands.insertContent('text'); }),
     picture: on('bravo', 'bravo', (c) => c.insertContent({ type: 'image', attrs: { src: PNG, width: 30 } })), Enter: on('charlie', 'charlie', (c) => c.splitBlock()),
+    comment: on('bravo', ' charlie', (c) => c.addComment({ author: 'B', text: 'remark' })), bookmark: on('bravo', ' charlie', (c) => c.setBookmark('mark')),
+    'recorded deletion': (ed: Editor) => { setRecordChanges(true); try { ed.view.dispatch(ed.state.tr.delete(at(ed, 'bravo'), at(ed, 'charlie'))); } finally { setRecordChanges(false); } },
+    alignment: on('bravo', 'bravo', (c) => c.setTextAlign('center')),
   };
   // A paragraph cut in two while it was a heading leaves its second half one.
-  const shown = (ed: Editor, bare: boolean) => JSON.stringify(ed.getJSON(), (k, v) => (k === 'id' || (bare && k === 'attrs') ? undefined : v)).replaceAll(bare ? 'heading' : '\0', 'paragraph');
-  for (const [mine, change] of Object.entries(MINE)) for (const [theirs, edit] of Object.entries(THEIRS)) it(`${mine}, ${theirs}`, async () => {
-    if (mine === 'list' && theirs === 'Enter') return;
-    const bare = theirs === 'Enter';
+  const shown = (ed: Editor, bare: boolean) => JSON.stringify(ed.getJSON(), (k, v) => (v === null || /^(id|date|createdAt)$/.test(k) || (bare && k === 'attrs') ? undefined : v)).replaceAll(bare ? 'heading' : '\0', 'paragraph');
+  for (const [mine, change] of Object.entries(MINE)) for (const [theirs, edit] of Object.entries(THEIRS)) if (theirs !== (mine === 'list' ? 'Enter' : 'alignment') || mine === 'heading') it(`${mine}, ${theirs}`, async () => {
+        const bare = theirs === 'Enter';
     open(TEXT, START);
     edit(cs[0].ed);
+    await relay();
     const alone = shown(cs[0].ed, bare);
     for (const c of cs.splice(0)) { c.undo.detach(); c.ed.destroy(); }
     open(TEXT, START);

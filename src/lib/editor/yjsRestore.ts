@@ -442,16 +442,24 @@ export function carryAlong(tr: Y.Transaction, pop: Pop, copied: Copied): void {
     const goes = !!box._item && Y.isDeleted(pop.going, box._item.id);
     let left: Y.Item | null = null, run: Y.Item[] = [], ended = false, first = false;
     const move = (right: Y.Item | null) => {
-      const items = run;
+      let items = run;
       run = [];
-      if (!items.some((it) => it.countable) || (goes ? !left && !right : left ? !right && !ended : !right || !first)) return;
+      if (!left && !right) return;
+      // The bounds of a mark (a comment, a recorded deletion) go with the copy beside them.
+      if (!goes && (left ? !right && !ended : !first)) {
+        const text = left ? items.findIndex((it) => it.countable) : items.findLastIndex((it) => it.countable);
+        if (text >= 0) items = left ? items.slice(0, text) : items.slice(text + 1);
+      }
+      if (!items.length) return;
       const spot = left ? endAt(tr, left.lastId) : follow(tr, right!);
       if (!spot || spot.deleted || !(spot.parent instanceof Y.XmlText)) return;
       let before = left ? spot : spot.left;
       for (const it of items) {
         const copy = insert(tr, it, spot.parent, before);
-        pop.along.push({ from: it.id, to: copy.id, len: it.length });
-        copied(it, copy.id, it.length);
+        if (it.countable) {
+          pop.along.push({ from: it.id, to: copy.id, len: it.length });
+          copied(it, copy.id, it.length);
+        }
         it.delete(tr);
         before = copy;
       }
@@ -505,6 +513,22 @@ function transplant(tr: Y.Transaction, pop: Pop, it: Y.Item, parent: Y.AbstractT
   return copy;
 }
 
+/** Gives a block that came back the attributes others have set or cleared on the one it became. */
+export function keepAttributes(tr: Y.Transaction, pop: Pop): void {
+  const seen = new Set<Y.Item>();
+  for (const { src, end } of pop.back.all()) {
+    const was = blockOf(src), now = blockOf(end), to = was?.redone && follow(tr, was);
+    if (!was || !now || !to || to.deleted || to === now || seen.has(was) || !isBlock(now) || !isBlock(to) || !Y.isDeleted(pop.going, now.id)) continue;
+    seen.add(was);
+    const el = (to.content as Y.ContentType).type as Y.XmlElement;
+    ((now.content as Y.ContentType).type as Y.XmlElement)._map.forEach((attr, key) => {
+      if (key === 'level') return;
+      if (attr.deleted) el.removeAttribute(key);
+      else if (!Y.isDeleted(pop.going, attr.id)) el.setAttribute(key, (attr.content as Y.ContentAny).arr.at(-1));
+    });
+  }
+}
+
 /** Moves what another's element parted from the text that went back into that text's block. */
 export function moveParted(tr: Y.Transaction, pop: Pop, copied: Copied): void {
   for (const { from, src, after } of pop.parted.values()) {
@@ -529,7 +553,8 @@ function insert(tr: Y.Transaction, from: Y.Item, parent: Y.AbstractType<any>, le
   const right = left ? left.right : parent._start;
   const id = Y.createID(tr.doc.clientID, Y.getState(tr.doc.store, tr.doc.clientID));
   const copy = new Y.Item(id, left, left && left.lastId, right, right && right.id, parent, null, from.content.copy());
-  from.redone = id;
+  // A mark's bound is no copy a step knows: a redo restores the bound itself.
+  if (!(from.content instanceof Y.ContentFormat)) from.redone = id;
   copy.keep = true;
   copy.integrate(tr, 0);
   return copy;
@@ -537,10 +562,11 @@ function insert(tr: Y.Transaction, from: Y.Item, parent: Y.AbstractType<any>, le
 
 /** Restores a step's text beside its neighbours where those have moved on since. */
 export function placeRestored(tr: Y.Transaction, step: Step, pop: Pop): void {
-  const todo: Y.Item[] = [];
+  const todo: Y.Item[] = [], bounds: Y.Item[] = [], placed = new Set<Y.Item>();
+  const put = (s: Y.Item, parent: Y.AbstractType<any>, left: Y.Item | null) => { placed.add(s); return insert(tr, s, parent, left); };
   const will = (it: Y.Item) => it.deleted && !it.redone && Y.isDeleted(step.deletions, it.id) && !Y.isDeleted(step.insertions, it.id);
   Y.iterateDeletedStructs(tr, step.deletions, (s) => {
-    if (s instanceof Y.Item && s.parentSub === null && s.parent instanceof Y.XmlText && will(s)) todo.push(s);
+    if (s instanceof Y.Item && s.parentSub === null && s.parent instanceof Y.XmlText && will(s)) (s.content instanceof Y.ContentFormat ? bounds : todo).push(s);
   });
   // An element the pop is about to delete is no place to go to: what stands there goes back too.
   const goes = (it: Y.Item) => Y.isDeleted(pop.going, boxOf(it)!.id);
@@ -548,7 +574,7 @@ export function placeRestored(tr: Y.Transaction, step: Step, pop: Pop): void {
   // A neighbour whose copy comes back too is put back first, else the two would change places.
   const bring = (s: Y.Item): Y.Item => {
     visit(s);
-    return s.redone ? follow(tr, s) : insert(tr, s, s.parent as Y.AbstractType<any>, s.left);
+    return s.redone ? follow(tr, s) : put(s, s.parent as Y.AbstractType<any>, s.left);
   };
   const visit = (s: Y.Item) => {
     if (done.has(s)) return;
@@ -563,9 +589,22 @@ export function placeRestored(tr: Y.Transaction, step: Step, pop: Pop): void {
     }
     if (!spot && box?.deleted) revive(tr, box);
     if (!spot || (!spot.moved && boxOf(spot.it) === box)) return;
-    insert(tr, s, spot.it.parent as Y.AbstractType<any>, spot.after ? spot.it : spot.it.left);
+    put(s, spot.it.parent as Y.AbstractType<any>, spot.after ? spot.it : spot.it.left);
   };
   todo.forEach(visit);
+  // A mark's bound beside text placed here goes there too: Yjs would put it where that stood.
+  const bound = (f: Y.Item) => {
+    if (done.has(f)) return;
+    done.add(f);
+    const next = (side: 'left' | 'right') => { let x = f[side]; while (x?.deleted && !placed.has(x) && !will(x)) x = x[side]; return x; };
+    const l = next('left');
+    if (l && will(l) && l.content instanceof Y.ContentFormat) bound(l);
+    const r = l && placed.has(l) ? null : next('right'), beside = l && placed.has(l) ? l : r && placed.has(r) ? r : null;
+    if (!beside) return;
+    const spot = follow(tr, beside);
+    f.redone = put(f, spot.parent as Y.AbstractType<any>, beside === l ? spot : spot.left).id;
+  };
+  bounds.forEach(bound);
 }
 
 // The text of a block another client removed once this one had emptied it gets that block back,
