@@ -13,7 +13,7 @@
   import PageDecorDialog from '../PageDecorDialog.svelte';
   import { closeMenu } from '../ribbon/menu.svelte';
   import { MARGIN_PRESETS, SECTION_STARTS, MAX_COLUMN_COUNT, columnState, insertSectionBreak, sectionAt, sectionBreakHere, sectionStartLabel, sectionStartOf, sectionValue, setSectionStart, shownSet, withSection, withSectionProps, pinForFirst, type SectionStart } from '../sectionSetup';
-  import { uniformBlockAttr } from '../../utils/selectionFormat';
+  import { shownIndent, shownPara } from '../../utils/selectionFormat';
   import { PAGE_FORMAT_CM, formatDimsCm, isNamedFormat, pageDimsCm, sizeSetup, type NamedPageFormat, type PageFormat } from '../../storage/pageFormat';
   import { DEFAULT_MARGINS, gutterEdge, gutterOf, gutterPatch, marginAxisLabel, marginPatch, shownMargin, withMirrored, type PageMargins } from '../../storage/pageMargins';
   import type { Orientation } from '../../storage/pageOrientation';
@@ -22,8 +22,7 @@
   import { EMPTY_PAGE_DECOR, type PageDecor } from '../../storage/pageDecor';
   import { DEFAULT_LINE_NUMBERING, type LineNumbering } from '../../storage/lineNumbering';
   import { formatOrdinal } from '../../utils/orderedListTypes';
-  import { leftCm, rightCm } from '../../editor/extensions/indent';
-  import { blockFontSize } from '../../utils/fontSize';
+  import { commitTyped } from '../../utils/fieldCommit';
   import { layout, switchLines } from '../../storage/pageLayout.svelte';
   import { dropOwn } from '../../storage/sectionLook';
   import { PAGE_VALIGNS, type PageVAlign } from '../../storage/pageVAlign';
@@ -161,28 +160,23 @@
   let canBreak = $derived(tick >= 0 && !!editor?.can().insertPageBreak());
   let canSection = $derived(tick >= 0 && !!editor && !!sectionBreakHere(editor.state));
 
-  // An indent counted in characters shows here in cm, at the cursor block's size.
-  let indentLeft = $derived.by(() => {
-    if (tick < 0 || !editor) return 0;
-    if (!uniformBlockAttr<number>(editor.state, 'indentChars', 0)) return uniformBlockAttr<number>(editor.state, 'indent', 0);
-    const block = editor.state.selection.$from.parent;
-    return leftCm(block.attrs, parseFloat(blockFontSize(block)));
-  });
-  let indentRight = $derived.by(() => {
-    if (tick < 0 || !editor) return 0;
-    if (!uniformBlockAttr<number>(editor.state, 'indentRightChars', 0)) return uniformBlockAttr<number>(editor.state, 'indentRight', 0);
-    const block = editor.state.selection.$from.parent;
-    return rightCm(block.attrs, parseFloat(blockFontSize(block)));
-  });
-  let spaceBefore = $derived(tick >= 0 && editor ? uniformBlockAttr<number>(editor.state, 'spaceBefore', 0) : 0);
-  let spaceAfter = $derived(tick >= 0 && editor ? uniformBlockAttr<number>(editor.state, 'spaceAfter', 0) : 0);
+  // The values in force, a style's included, blank where the paragraphs differ. An indent
+  // counted in characters shows in cm, at each block's size.
+  let indentLeft = $derived(tick >= 0 && editor ? shownIndent(editor.view, 'indent') : 0);
+  let indentRight = $derived(tick >= 0 && editor ? shownIndent(editor.view, 'indentRight') : 0);
+  let spaceBefore = $derived(tick >= 0 && editor ? shownPara(editor.view, 'spaceBefore', 0) : 0);
+  let spaceAfter = $derived(tick >= 0 && editor ? shownPara(editor.view, 'spaceAfter', 0) : 0);
 
-  const num = (v: number | '') => (v === '' ? '' : formatDecimal(v));
+  const num = (v: number | undefined) => (v === undefined ? '' : formatDecimal(v));
 
   function applyLength(fn: (cm: number) => void, raw: string) {
     const v = parseLength(raw);
     if (!isNaN(v)) fn(v);
   }
+  const typedPt = (e: Event & { currentTarget: HTMLInputElement }, shown: number | undefined, fn: (v: number) => void) =>
+    commitTyped(e.currentTarget, num(shown), parseDecimal, formatDecimal, fn);
+  const typedLength = (e: Event & { currentTarget: HTMLInputElement }, shown: number | undefined, fn: (cm: number) => void) =>
+    commitTyped(e.currentTarget, formatLength(shown), parseLength, formatLength, fn);
   function apply(fn: (v: number) => void, raw: string) {
     const v = parseDecimal(raw);
     if (!isNaN(v)) fn(v);
@@ -406,22 +400,22 @@
       <label class="im-field" data-cmd="indentLeft" title={`${t().ribbon.indentLeft} (${unitSymbol()})`}>
         <span>{t().ribbon.indentLeft}</span>
         <input type="text" inputmode="decimal" value={formatLength(indentLeft)}
-          onchange={(e) => applyLength((v) => editor?.chain().focus().setIndent(v).run(), e.currentTarget.value)} />
+          onchange={(e) => typedLength(e, indentLeft, (v) => editor?.chain().focus().setIndent(v).run())} />
       </label>
       <label class="im-field" data-cmd="spaceBefore">
         <span>{t().ribbon.spaceBefore}</span>
         <input type="text" inputmode="decimal" value={num(spaceBefore)}
-          onchange={(e) => apply((v) => editor?.chain().focus().setSpaceBefore(v).run(), e.currentTarget.value)} />
+          onchange={(e) => typedPt(e, spaceBefore, (v) => editor?.chain().focus().setSpaceBefore(v).run())} />
       </label>
       <label class="im-field" data-cmd="indentRight" title={`${t().ribbon.indentRight} (${unitSymbol()})`}>
         <span>{t().ribbon.indentRight}</span>
         <input type="text" inputmode="decimal" value={formatLength(indentRight)}
-          onchange={(e) => applyLength((v) => editor?.chain().focus().setIndentRight(v).run(), e.currentTarget.value)} />
+          onchange={(e) => typedLength(e, indentRight, (v) => editor?.chain().focus().setIndentRight(v).run())} />
       </label>
       <label class="im-field" data-cmd="spaceAfter">
         <span>{t().ribbon.spaceAfter}</span>
         <input type="text" inputmode="decimal" value={num(spaceAfter)}
-          onchange={(e) => apply((v) => editor?.chain().focus().setSpaceAfter(v).run(), e.currentTarget.value)} />
+          onchange={(e) => typedPt(e, spaceAfter, (v) => editor?.chain().focus().setSpaceAfter(v).run())} />
       </label>
     </div>
     <hr />

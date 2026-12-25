@@ -6,9 +6,10 @@ import { describe, it, expect } from 'vitest';
 import { Editor } from '@tiptap/core';
 import { extensions } from '../../src/lib/editor/extensions';
 import {
-  DEFAULT_EDITOR_FONT, uniformFont, uniformFontSize, uniformBlockAttr, uniformLanguage, hasAsianLanguage,
+  DEFAULT_EDITOR_FONT, uniformFont, uniformFontSize, uniformLanguage, shownIndent, shownPara, hasAsianLanguage,
 } from '../../src/lib/utils/selectionFormat';
 import { shownEffect, shownEffects, shownRun, shownUnderline } from '../../src/lib/editor/shownFormat';
+import type { EditorView } from '@tiptap/pm/view';
 import { shownColor } from '../../src/lib/editor/styleToggle';
 
 type N = any;
@@ -105,22 +106,36 @@ describe('shownColor', () => {
   });
 });
 
-describe('uniformBlockAttr', () => {
-  it('agrees across blocks and blanks when they differ', () => {
-    const same = makeEditor(doc(para({ lineHeight: '1.5' }, run('a')), para({ lineHeight: '1.5' }, run('b'))));
-    same.commands.selectAll();
-    expect(uniformBlockAttr(same.state, 'lineHeight', '1')).toBe('1.5');
-
-    const differ = makeEditor(doc(para({ lineHeight: '1.5' }, run('a')), para({ lineHeight: '2' }, run('b'))));
-    differ.commands.selectAll();
-    expect(uniformBlockAttr(differ.state, 'lineHeight', '1')).toBe('');
-    same.destroy(); differ.destroy();
+// The paragraph fields: the value a block is drawn with, its style's where it has none of
+// its own (Caption lends 6pt above and below, Quotations 1cm at the left), undefined where the selected blocks differ.
+describe('shown paragraph properties', () => {
+  const item = (...content: N[]): N => ({ type: 'listItem', content });
+  const inList = (...paras: N[]): N => doc({ type: 'bulletList', content: paras.map((p) => item(p)) });
+  const cap = (attrs: N = {}): N => para({ styleName: 'Caption', ...attrs }, run('a'));
+  const cases: [string, N, (v: EditorView) => unknown, unknown][] = [
+    ['a style\'s space', inList(cap(), cap()), (v) => shownPara(v, 'spaceBefore', 0), 6],
+    ['the same space, own and lent', inList(cap(), cap({ spaceBefore: 6 })), (v) => shownPara(v, 'spaceBefore', 0), 6],
+    ['a lent space beside an own 0', inList(cap(), cap({ spaceBefore: 0 })), (v) => shownPara(v, 'spaceBefore', 0), undefined],
+    ['two own spaces', inList(para({ spaceAfter: 12 }, run('a')), para({}, run('b'))), (v) => shownPara(v, 'spaceAfter', 0), undefined],
+    ['no value anywhere', doc(para({}, run('a'))), (v) => shownPara(v, 'lineHeight', '1'), '1'],
+    ['two line spacings', doc(para({ lineHeight: '1.5' }, run('a')), para({ lineHeight: '2' }, run('b'))), (v) => shownPara(v, 'lineHeight', '1'), undefined],
+    ['a style\'s indent', doc(para({ styleName: 'Quotations' }, run('a'))), (v) => shownIndent(v, 'indent'), 1],
+    ['characters at two sizes, in cm', doc(para({ indentChars: 2, fontSize: '12pt' }, run('a')), para({ indentChars: 2, fontSize: '24pt' }, run('b'))), (v) => shownIndent(v, 'indent'), undefined],
+    ['characters at two sizes, counted', doc(para({ indentChars: 2, fontSize: '12pt' }, run('a')), para({ indentChars: 2, fontSize: '24pt' }, run('b'))), (v) => shownIndent(v, 'indent', 'chars'), 2],
+  ];
+  it.each(cases)('%s', (_name, content, read, want) => {
+    const editor = makeEditor(content);
+    editor.commands.selectAll();
+    expect(read(editor.view)).toBe(want);
+    editor.destroy();
   });
 
-  it('reports the fallback for a block that never sets the attribute', () => {
-    const editor = makeEditor(doc(para({}, run('a'))));
+  it('an indent of 0 takes a style\'s away, and is no value of its own elsewhere', () => {
+    const editor = makeEditor(doc(para({ styleName: 'Quotations' }, run('a')), para({ indent: 3 }, run('b'))));
     editor.commands.selectAll();
-    expect(uniformBlockAttr(editor.state, 'lineHeight', '1')).toBe('1');
+    editor.commands.setIndent(0);
+    expect(shownIndent(editor.view, 'indent')).toBe(0);
+    expect(editor.getJSON().content!.map((n) => n.attrs!.indent)).toEqual([0, null]);
     editor.destroy();
   });
 });

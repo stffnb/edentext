@@ -4,6 +4,8 @@ import { Extension, type CommandProps } from '@tiptap/core';
 import type { Node as PMNode, ResolvedPos } from '@tiptap/pm/model';
 import { NodeSelection, Plugin, type EditorState, type Transaction } from '@tiptap/pm/state';
 import { shortcutKeymap } from '../shortcutKeymap';
+import { selectedBlocks } from '../selectedBlocks';
+import { blockStyleOf } from './paragraphStyle';
 import { blockFontSize } from '../../utils/fontSize';
 
 // Indent before the text in cm (the right side of a right-to-left block, as in both
@@ -248,31 +250,31 @@ export const Indent = Extension.create({
     const types = this.options.types as string[];
     const listTypes = this.options.listTypes as string[];
 
-    // Rewrite one indent attr on every paragraph/heading in the selection; 0 clears it.
-    // `next` gets the block's own value, so a relative step keeps each block's offset in
-    // a mixed selection. List-item paragraphs take only a right indent (lists indent by nesting).
-    // `clear` names an attr the written one excludes, dropped from every block written;
-    // a step from a character indent starts from its size in cm.
+    // Rewrite one indent on every paragraph/heading in the selection, its cm and character
+    // form excluding each other. `next` gets the cm the block is drawn with, so a step keeps each
+    // block's offset. List-item paragraphs take only a right indent (lists indent by nesting).
     type IndentAttr = 'indent' | 'indentChars' | 'indentRight' | 'indentRightChars' | 'indentFirst' | 'indentFirstChars';
-    const write = (attr: IndentAttr, next: (current: number) => number, clear?: IndentAttr) =>
+    const write = (attr: IndentAttr, next: (current: number) => number) =>
       ({ state, tr, dispatch }: CommandProps) => {
-        const { from, to } = state.selection;
         let changed = false;
-        state.doc.nodesBetween(from, to, (node: PMNode, pos: number, parent: PMNode | null) => {
-          if (!types.includes(node.type.name)) return;
-          if (parent?.type.name === 'listItem' && attr !== 'indentRight' && attr !== 'indentRightChars') return;
-          const current = attr === 'indent' ? leftCm(node.attrs, parseFloat(blockFontSize(node)))
-            : typeof node.attrs[attr] === 'number' ? node.attrs[attr] : 0;
-          const value = next(current) || null;
-          if (value === (node.attrs[attr] ?? null) && (!clear || node.attrs[clear] == null)) return;
-          tr.setNodeMarkup(pos, undefined, { ...node.attrs, [attr]: value, ...(clear ? { [clear]: null } : {}) });
+        for (const { node, pos } of selectedBlocks(state)) {
+          if (!types.includes(node.type.name)) continue;
+          if (state.doc.resolve(pos).parent.type.name === 'listItem' && attr !== 'indentRight' && attr !== 'indentRightChars') continue;
+          const cm = attr.replace('Chars', '') as 'indent' | 'indentRight' | 'indentFirst';
+          const lent = blockStyleOf(node).para[cm] ?? 0;
+          const own = node.attrs[cm] ?? node.attrs[`${cm}Chars`];
+          const value = next(own == null ? lent : cmOrChars(node.attrs[cm], node.attrs[`${cm}Chars`], parseFloat(blockFontSize(node))));
+          // 0 is stored, in cm, only where it takes the style's indent away.
+          const attrs = { [cm]: null, [`${cm}Chars`]: null, ...(value ? { [attr]: value } : { [cm]: lent ? 0 : null }) };
+          if (Object.entries(attrs).every(([k, v]) => (node.attrs[k] ?? null) === v)) continue;
+          tr.setNodeMarkup(pos, undefined, { ...node.attrs, ...attrs });
           changed = true;
-        });
+        }
         if (changed && dispatch) dispatch(tr);
         return changed;
       };
 
-    const step = (delta: number) => write('indent', (current) => clampIndent(current + delta), 'indentChars');
+    const step = (delta: number) => write('indent', (current) => clampIndent(current + delta));
 
     // Step the innermost list ancestor's indent (shifts the whole list as a block).
     const stepList = (delta: number) => ({ state, tr, dispatch }: CommandProps) => {
@@ -297,12 +299,12 @@ export const Indent = Extension.create({
       indentMore: () => step(INDENT_STEP_CM),
       indentLess: () => step(-INDENT_STEP_CM),
       // Absolute, as the ruler drags them; the buttons above step relatively.
-      setIndent: (cm: number) => write('indent', () => clampIndent(cm), 'indentChars'),
-      setIndentChars: (n: number) => write('indentChars', () => clampFirstChars(Math.max(0, n)), 'indent'),
-      setIndentRight: (cm: number) => write('indentRight', () => clampIndent(cm), 'indentRightChars'),
-      setIndentRightChars: (n: number) => write('indentRightChars', () => clampFirstChars(Math.max(0, n)), 'indentRight'),
-      setIndentFirst: (cm: number) => write('indentFirst', () => clampFirst(cm), 'indentFirstChars'),
-      setIndentFirstChars: (n: number) => write('indentFirstChars', () => clampFirstChars(n), 'indentFirst'),
+      setIndent: (cm: number) => write('indent', () => clampIndent(cm)),
+      setIndentChars: (n: number) => write('indentChars', () => clampFirstChars(Math.max(0, n))),
+      setIndentRight: (cm: number) => write('indentRight', () => clampIndent(cm)),
+      setIndentRightChars: (n: number) => write('indentRightChars', () => clampFirstChars(Math.max(0, n))),
+      setIndentFirst: (cm: number) => write('indentFirst', () => clampFirst(cm)),
+      setIndentFirstChars: (n: number) => write('indentFirstChars', () => clampFirstChars(n)),
       indentListMore: () => stepList(INDENT_STEP_CM),
       indentListLess: () => stepList(-INDENT_STEP_CM),
       indentListForward: () => ({ state, chain, commands }) => {

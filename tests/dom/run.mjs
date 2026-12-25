@@ -34,6 +34,7 @@ import { bandScroll } from './bandScroll.mjs';
 import { readGate } from './readGate.mjs';
 import { paragraphFrames } from './paragraphFrames.mjs';
 import { paragraphMark } from './paragraphMark.mjs';
+import { paragraphFields } from './paragraphFields.mjs';
 import { indexUpdate } from './indexUpdate.mjs';
 import { printedPages } from './printedPages.mjs';
 import { emptyMark } from './emptyMark.mjs';
@@ -4564,6 +4565,8 @@ try {
     await paragraphFrames(browser, PORT, check, pageErrors).catch((err) => check(false, `paragraph frames threw: ${err.message ?? err}`));
     // A line holding only a paragraph mark of its own size is that size (paragraphMark.mjs).
     await paragraphMark(browser, PORT, check, pageErrors).catch((err) => check(false, `paragraph mark threw: ${err.message ?? err}`));
+    // The paragraph fields show the values in force and change nothing unasked (paragraphFields.mjs).
+    await paragraphFields(browser, PORT, check, pageErrors).catch((err) => check(false, `paragraph fields threw: ${err.message ?? err}`));
     // Contents and index rows carry the printed page number, in RTF and the vector PDF too (printedPages.mjs).
     await printedPages(browser, PORT, check, pageErrors).catch((err) => check(false, `printed pages threw: ${err.message ?? err}`));
     // An updated contents keeps the tab behind its chapter numbers and its links (indexUpdate.mjs).

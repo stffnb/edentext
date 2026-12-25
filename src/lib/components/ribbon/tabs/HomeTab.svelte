@@ -17,7 +17,7 @@
   import ParagraphBorderPicker from '../../ParagraphBorderPicker.svelte';
   import { anchored, clickOutside, isMenuOpen, toggleMenu, closeMenu } from '../menu.svelte';
   import { formatDecimal } from '../../../i18n/number';
-  import { uniformBlockAttr, hasAsianLanguage, shownAlign, shownDir, shownFill } from '../../../utils/selectionFormat';
+  import { hasAsianLanguage, shownAlign, shownDir, shownFill, shownPara } from '../../../utils/selectionFormat';
   import { stepFontSize } from '../../../editor/extensions/shortcuts';
 
   import { clipboardCommand, readClipboard } from '../../../editor/contextMenuItems';
@@ -95,8 +95,8 @@
   // What the text shows, its styles included.
   let fontColor = $derived(tick >= 0 && editor ? shownColor(editor.state, 'color') : null);
   let highlight = $derived(tick >= 0 && editor ? shownColor(editor.state, 'highlight') : null);
-  let paraShade = $derived(tick >= 0 && editor ? shownFill(uniformBlockAttr<string | null>(editor.state, 'backgroundColor', null)) : null);
-  let lineHeight = $derived(tick >= 0 && editor ? uniformBlockAttr(editor.state, 'lineHeight', '1') : '1');
+  let paraShade = $derived(tick >= 0 && editor ? shownFill(shownPara(editor.view, 'backgroundColor', null)) : null);
+  let lineHeight = $derived(tick >= 0 && editor ? shownPara(editor.view, 'lineHeight', '1') : '1');
 
   function paste(plainOnly: boolean) {
     closeMenu();
