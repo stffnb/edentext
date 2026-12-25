@@ -150,7 +150,7 @@
       <ul>
         <li>Local storage: your settings and the document you are working on (saved automatically), and, if you set up the AI assistant, its address and API key.</li>
         <li>Session storage: the state of the current tab.</li>
-        <li>IndexedDB: recent documents, macros and fonts embedded in documents.</li>
+        <li>IndexedDB: recent documents, AutoText entries, your own templates, macros, fonts embedded in documents and, if you switch it on, the clipboard history that stays after closing.</li>
         <li>The service worker’s cache: the editor’s own files, so it also works offline.</li>
       </ul>
       <p>
@@ -168,8 +168,7 @@
         (AES-256-GCM) before it is sent, and the key is in the part of the link after #, which
         a browser never sends to a server. The relay therefore cannot read the document, the
         names, comments or chat messages. It does see IP addresses, times, a room id derived
-        from the key, how many people share a session and the size and timing of messages. It
-        keeps all of this in memory only while the session runs and writes none of it down.
+        from the key, how many people share a session and the size and timing of messages.
         We run the relay ourselves on a server in Germany rented from netcup. Legal basis: Art. 6(1)(b) GDPR, as the relay is needed to
         provide the session you asked for.
       </p>
@@ -234,8 +233,8 @@
 
       <h3>How long data is kept</h3>
       <p>
-        The relay keeps nothing once a session ends. Data in your browser stays until you
-        delete it. E-mails are kept as described above. GitHub and GoatCounter
+        Once a session ends, the relay keeps no IP addresses, room ids or session content.
+        Data in your browser stays until you delete it. E-mails are kept as described above. GitHub and GoatCounter
         decide how long they keep their own server logs; their privacy statements say so.
       </p>
 
