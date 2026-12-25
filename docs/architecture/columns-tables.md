@@ -111,3 +111,13 @@ two one-line rows with eight lines; no row outside its section's box, a header c
 column top of a repeating table and its parts on later pages and none elsewhere, the last
 spanned row grown (in columns and on the page), and in Firefox each shared edge as wide as its border; then Enter and a letter
 in a cell of the paging table, and the same again.
+
+## A list cut at a page end
+
+A list longer than its page is cut like a paragraph or table, before the line the page's columns
+have no room for (`splitListInBlock`, the fill of `columnFill.ts` over a list's lines): between two
+items, two paragraphs of one, or in one. Each level the cut goes through opens its part with
+`joinPrev` (`bulletList`/`orderedList` > `listItem` > `paragraph`), and `joinParts.ts` joins them again
+for the flow, the files, text export and undo's text comparison. `listStarts` counts a part on from the part before; the rest of an
+item (`data-item-rest`) counts nothing and shows no label. `listParts.ts` joins the parts an edit
+reaches before a list command, a sort, or Enter, Backspace or Delete at the cut; the flow cuts again.
