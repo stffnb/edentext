@@ -88,7 +88,7 @@ function editorSpots(live: El, host: El): (Spot | null)[] {
       if (copy) {
         const nodes = textNodes(parent), above = nodes.filter((n) => spacer.compareDocumentPosition(n) & Node.DOCUMENT_POSITION_PRECEDING);
         const text = spotIn(copy, textOf(nodes), textOf(above).length);
-        if (text) spot = { before: copy, text, hyphen: !!above[above.length - 1]?.parentElement?.closest('.pb-hyphen') };
+        if (text) spot = { before: copy, text, hyphen: !!spacer.previousElementSibling?.matches('.pb-hyphen') };
       } else if (!pair.has(parent) && after) {
         const el = copyOf(after);
         if (el && !el.closest('thead')) spot = { before: el };

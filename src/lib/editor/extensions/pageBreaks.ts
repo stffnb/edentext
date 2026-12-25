@@ -874,7 +874,12 @@ export function hideLineSpacers(root: HTMLElement): () => void {
     if (block && root.contains(block)) hidden.push(sp);
   }
   for (const sp of hidden) sp.style.display = 'none';
-  return () => { for (const sp of hidden) sp.style.display = ''; };
+  const hyphens = Array.from(root.querySelectorAll('.pb-hyphen'));
+  for (const h of hyphens) h.classList.add('pb-hyphen-soft');
+  return () => {
+    for (const sp of hidden) sp.style.display = '';
+    for (const h of hyphens) h.classList.remove('pb-hyphen-soft');
+  };
 }
 
 // A band's offset counts from its block's top, the space above included. As padding that
@@ -1365,6 +1370,21 @@ export const blockDeco = (from: number, to: number, attrs: Record<string, string
   Decoration.node(from, to, attrs, { block: attrs });
 
 export const isBlockDeco = (spec: { block?: Record<string, string> }): boolean => spec.block !== undefined;
+
+/** The start of the line at height `y`, near `pos`: Chromium reports a line's first letter on
+ *  the line above when an automatic hyphen ends that one, as its first box is the hyphen's. */
+export function trueLineStart(view: EditorView, pos: number, y: number): number {
+  const range = view.dom.ownerDocument.createRange();
+  for (;;) {
+    const { node, offset } = view.domAtPos(pos, -1);
+    if (!(node instanceof Text) || offset === 0 || !/\p{L}/u.test(node.data[offset - 1])) return pos;
+    range.setStart(node, offset - 1);
+    range.setEnd(node, offset);
+    const rects = range.getClientRects();
+    if (!rects.length || rects[rects.length - 1].bottom <= y) return pos;
+    pos--;
+  }
+}
 
 /** A widget in front of a block that survives its neighbours being replaced. */
 export const spacerDeco = (pos: number, toDOM: () => HTMLElement, key: string): Decoration =>
@@ -1995,8 +2015,10 @@ export const PageBreaks = Extension.create({
           const advance = gaps.length ? gaps[gaps.length >> 1] : 0;
           // Group rects into lines by top proximity, not overlap: decorative fonts (e.g.
           // Trattatello) make ink boxes taller than the advance, so an overlap test would
-          // chain paragraphs into one phantom line. Tolerance is a fraction of the advance.
-          const tol = advance > 0 ? advance * 0.6 : 3;
+          // chain paragraphs into one phantom line. Tolerance is a fraction of the advance, and
+          // of the tallest text: a gap a float leaves between two lines is no line advance.
+          const tallest = allRects.reduce((h, r) => (atomRects.has(r) ? h : Math.max(h, r.height)), 0) || Infinity;
+          const tol = advance > 0 ? Math.min(advance, tallest) * 0.6 : 3;
           const lines: LineRect[] = [];
           let lineTop = -Infinity;
           // How far down the current line still reaches: an image's own box (text beside
@@ -2251,16 +2273,7 @@ export const PageBreaks = Extension.create({
           // The carried line's box top lands on the page start; LibreOffice puts the lift
           // below the line instead — without it the rest of the block rides that high.
           const naturalLineTop = toNatural(lines[k].top) - lift;
-          // Chromium reports the first letters after an automatic hyphen on the line above,
-          // which lands the split inside the word ("pract|ice"). A hit test at the line's
-          // edges finds its true start; the earlier edge wins, a right-to-left line's first.
-          // Between the line's own edges, or a float beside it would answer.
-          const y = (lines[k].top + lines[k].bottom) / 2;
-          const hit = Math.min(
-            editorView.posAtCoords({ left: lines[k].left + 1, top: y })?.pos ?? Infinity,
-            editorView.posAtCoords({ left: lines[k].right - 1, top: y })?.pos ?? Infinity,
-          );
-          if (hit > startPos && hit < lo && !/\s/.test(editorView.state.doc.textBetween(hit, lo, ' ', ' '))) lo = hit;
+          lo = trueLineStart(editorView, lo, (lines[k].top + lines[k].bottom) / 2);
           // A float before the line's first letter that began higher up stays with the lines beside it.
           while (isFloatAt(lo)) {
             const f = editorView.nodeDOM(lo) as HTMLElement;
@@ -4022,7 +4035,11 @@ export const PageBreaks = Extension.create({
             }
             for (const c of columnDirs) decoArray.push(blockDeco(c.from, c.to, { 'data-col-dir': c.dir }));
             for (const t of sectionTops) decoArray.push(blockDeco(t.from, t.to, { style: `padding-top:${t.px}px` }));
-            for (const p of placements) if (p.hyphen) decoArray.push(Decoration.inline(p.docPos - 1, p.docPos, { class: 'pb-hyphen' }, { inline: 'pb-hyphen' }));
+            for (const p of placements) if (p.hyphen) decoArray.push(Decoration.widget(p.docPos, () => {
+              const el = document.createElement('span');
+              el.className = 'pb-hyphen';
+              return el;
+            }, { side: -2, key: 'pb-hyphen' }));
             for (const s of sideShifts) {
               const attrs = { class: 'pb-shift', style: `--pb-shift:${s.dx}px` };
               decoArray.push(s.inline ? Decoration.inline(s.from, s.to, attrs, { inclusiveEnd: !!s.end, inline: `${attrs.style}${s.end ? '|end' : ''}` }) : blockDeco(s.from, s.to, attrs));

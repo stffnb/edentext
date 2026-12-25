@@ -266,9 +266,22 @@
 }
 
 /* A page break inside an automatically hyphenated word ends the line by force, which
-   drops the hyphen the break drew (pageBreaks.ts). */
+   drops the hyphen the break drew (pageBreaks.ts). Out of flow: a line filled to its edge
+   would have no room for it, and the word's first half would go to a line of its own. */
+.paper .tiptap .pb-hyphen {
+  position: absolute;
+  user-select: none;
+}
 .paper .tiptap .pb-hyphen::after {
   content: '-';
+}
+/* While a pass measures the lines without their breaks (hideLineSpacers): Chromium hyphenates
+   no word a node stands in, so the word's own break stands in for it. */
+.paper .tiptap .pb-hyphen.pb-hyphen-soft {
+  position: static;
+}
+.paper .tiptap .pb-hyphen.pb-hyphen-soft::after {
+  content: '\00AD';
 }
 
 /* Table page-break spacer: a borderless, empty <tr>/<td> that bridges the page
