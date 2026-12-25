@@ -260,6 +260,13 @@ export function attachRepair(editor: Editor, ydoc: Y.Doc, binding: Binding, onPa
     }
   };
   const projector = binding as unknown as { createDocumentContent: () => Fragment };
+  // y-tiptap merges texts side by side into the one before each, first to last: of three, the
+  // last would go into one already taken out, and be lost. From the end, every letter arrives.
+  let merges: Y.XmlText[] = [];
+  Object.defineProperty(binding, 'pendingTextMerges', { configurable: true, get: () => merges, set: (list: Y.XmlText[]) => {
+    merges = list;
+    merges.forEach = (fn) => { for (let i = list.length - 1; i >= 0; i--) fn(list[i], i, list); };
+  } });
   const project = projector.createDocumentContent.bind(binding);
   projector.createDocumentContent = () => {
     projecting = true;
