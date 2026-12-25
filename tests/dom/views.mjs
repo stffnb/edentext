@@ -310,3 +310,86 @@ export async function checkDraftBreaks({ page, check, docs = ['tests/corpus/21-s
   await setView('print');
   check(!short.length, `a short text's sheet reaches the window's foot in web, draft and outline view (${short.join('; ') || 'all'})`);
 }
+
+// In print, web and draft view a click anywhere in a table's row puts the caret there and what
+// is typed lands there: on a border the pointer could drag, too, and the floating bar, even
+// moved down from a table's top out of view, leaves the caret's row (in a text box, its line) free.
+export async function checkFloatingBars({ page, check }) {
+  const setView = async (mode) => {
+    await page.click('#ribbon-tab-view');
+    await page.click(`[data-cmd="view-${mode}"]`);
+    await page.waitForFunction((m) => (document.querySelector('.paper')?.dataset.view ?? 'print') === m, mode, { timeout: 5000 });
+    await page.waitForTimeout(500);
+  };
+  const p = (t) => ({ type: 'paragraph', content: [{ type: 'text', text: t }] });
+  const rows = Array.from({ length: 70 }, (_, i) => ({ type: 'tableRow', content: ['a', 'b'].map((c) => ({ type: 'tableCell', content: [p(`${c}${i}`)] })) }));
+  const load = (...content) => page.evaluate((d) => document.querySelector('.tiptap').editor.commands.setContent(d), { type: 'doc', content });
+  // Scrolls so that the element's top stands `off` px above the first line the pane shows.
+  const scrollTo = (sel, index, off) => page.evaluate(([sel, index, off]) => {
+    document.querySelector('.tiptap').editor.commands.setTextSelection(2);
+    const sc = document.querySelector('.editor');
+    const el = [...document.querySelectorAll(sel)].filter((e) => !e.closest('[data-page-break-spacer]'))[index];
+    const top = Math.max(sc.getBoundingClientRect().top, sc.querySelector('.ruler')?.getBoundingClientRect().bottom ?? 0);
+    sc.scrollTop += el.getBoundingClientRect().top - top + off;
+  }, [sel, index, off]);
+  // What a click at (x, y) and a letter do: the cell or box meant, and the bar over it.
+  const press = async (x, y, bar) => {
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x, y + 1);
+    await page.mouse.up();
+    await page.waitForTimeout(150);
+    await page.keyboard.type('#');
+    await page.waitForTimeout(50);
+    return page.evaluate((bar) => {
+      const { view, state } = document.querySelector('.tiptap').editor;
+      const { $head } = state.selection;
+      const c = view.coordsAtPos($head.pos);
+      const td = view.domAtPos($head.pos).node.parentElement?.closest('td');
+      const r = td?.getBoundingClientRect() ?? c;
+      const b = document.querySelector(bar)?.getBoundingClientRect();
+      return { text: $head.parent.textContent, heights: view.dom.querySelectorAll('tr[data-row-height], tr[style*="height"]').length,
+        covered: !!b && b.top < r.bottom - 1 && b.bottom > r.top + 1 };
+    }, bar);
+  };
+  const bad = [];
+  let presses = 0;
+  for (const mode of ['print', 'web', 'draft']) {
+    await setView('print');
+    await load(p('Intro'), { type: 'table', content: rows }, p('After'));
+    await page.waitForFunction(() => +(/of (\d+)/.exec(document.querySelector('.statusbar')?.textContent ?? '')?.[1] ?? 0) > 1, null, { timeout: 15_000 }).catch(() => {});
+    await setView(mode);
+    // Into the first rows the pane shows with the table's top a little above it, and into rows after page 1.
+    const spots = [[0, 40, 5], [0, 300, 17], ...[50, 57, 60].map((r) => [r, -300, r])];
+    for (const [anchor, off, row] of spots) {
+      for (const [dx, at] of [[60, 0.12], [60, 0.88], [3, 0.5]]) {
+        await scrollTo('.tiptap tr', anchor, off);
+        await page.waitForTimeout(80);
+        const spot = await page.evaluate(([row, dx, at]) => {
+          const td = [...document.querySelectorAll('.tiptap td')].find((c) => c.textContent.replaceAll('#', '') === `b${row}`);
+          const r = td.getBoundingClientRect();
+          return [r.left + dx, r.top + r.height * at];
+        }, [row, dx, at]);
+        const got = await press(...spot, '.table-toolbar');
+        presses++;
+        if (!/#/.test(got.text) || got.text.replaceAll('#', '') !== `b${row}` || got.covered || got.heights) bad.push(`${mode} row ${row} at ${dx}/${at}: ${JSON.stringify(got)}`);
+      }
+    }
+    // A text box taller than its bar's reach, its top out of view: the caret's line stays free.
+    await load(p('Intro'), { type: 'paragraph', content: [{ type: 'textBox', attrs: { width: 300, height: 700 }, content: Array.from({ length: 30 }, (_, i) => p(`Line ${i}`)) }] }, ...Array.from({ length: 60 }, () => p('After')));
+    await page.waitForTimeout(300);
+    await scrollTo('.tiptap .textbox-node', 0, 200);
+    await page.waitForTimeout(80);
+    const spot = await page.evaluate(() => {
+      const sc = document.querySelector('.editor');
+      const top = Math.max(sc.getBoundingClientRect().top, sc.querySelector('.ruler')?.getBoundingClientRect().bottom ?? 0);
+      const r = [...document.querySelectorAll('.textbox-node p')].map((e) => e.getBoundingClientRect()).find((r) => r.top > top + 2);
+      return [r.left + 20, r.top + r.height / 2];
+    });
+    const box = await press(...spot, '.tb-toolbar');
+    presses++;
+    if (!/^Line/.test(box.text.replace('#', '')) || !box.text.includes('#') || box.covered) bad.push(`${mode} box: ${JSON.stringify(box)}`);
+  }
+  await setView('print');
+  check(!bad.length, `a click in any row of a long table puts the caret and the typing there, clear of the floating bar, in print, web and draft view (${presses} clicks; ${bad.length} wrong: ${bad.slice(0, 6).join('; ') || 'none'})`);
+}

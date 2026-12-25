@@ -12,7 +12,7 @@ import { chromium } from 'playwright-core';
 import { zipSync, unzipSync, strToU8, strFromU8 } from 'fflate';
 import { ROOT, MOD, checker, collectErrors, previewServer, openApp, settle, answerUnsaved } from '../browser.mjs';
 import { lowContrast as lowContrastIn, sweepChrome } from './chrome.mjs';
-import { checkViews, checkDraftBreaks } from './views.mjs';
+import { checkViews, checkDraftBreaks, checkFloatingBars } from './views.mjs';
 import { frameAndTableUi } from './frameUi.mjs';
 import { objectsUi, blockSelectUi } from './objectsUi.mjs';
 import { clipboardUi } from './clipboardUi.mjs';
@@ -4518,6 +4518,8 @@ try {
     await checkDraftBreaks({ page, check });
     // Scrollbars that take room bring no second one along, on pages of its own (classicScrollbar.mjs).
     await classicScrollbar(PORT, check, pageErrors).catch((err) => check(false, `classic scrollbar threw: ${err.message ?? err}`));
+    // The floating bars leave the caret's row free, and a click in any row lands there.
+    await checkFloatingBars({ page, check });
 
     // Pointer and dialog work on pictures and tables (frameUi.mjs); last, as it switches the unit and reloads.
     await page.bringToFront();
