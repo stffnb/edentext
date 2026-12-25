@@ -241,9 +241,12 @@
   let stripScroll = $state<RibbonScroll>();
   // The open tab stays in the strip's view, however it was opened: a click on one half under
   // a chevron, the arrows, the search, a contextual tab opening itself or one coming or going.
+  // By name: the list is made anew on every transaction, and a press on a tab scrolled into
+  // view, which takes the focus from the text, must not scroll it away again.
+  let shownIds = $derived(shown.join());
   $effect(() => {
     const id = tab;
-    void shown;
+    void shownIds;
     void collapsed;
     void settled().then(() => stripScroll?.reveal(document.getElementById(`ribbon-tab-${id}`)));
   });
@@ -447,7 +450,7 @@
     onMenu={(from) => { const r = from.getBoundingClientRect(); openPinMenu(r.left, r.bottom + 2, from); }} />
 {/snippet}
 
-<!-- svelte-ignore a11y_no_static_element_interactions -->
+<!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
 <div class="ribbon" bind:this={root} onclick={onRibbonClick} oncontextmenu={onRibbonMenu}>
   {#if bar === 'above'}{@render quickBar('above')}{/if}
   <div class="ribbon-strip" class:strip-only={collapsed}>

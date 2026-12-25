@@ -48,6 +48,17 @@ export async function favorites(page, check) {
   check(!await page.locator('.backstage').count(), 'favorites: while the tab is closed no other tab is rendered');
   await tab.click();
   check(await shown() === 'My Commands:bold', `favorites: the first group has a name (${await shown()})`);
+  // In a narrow window the last tabs are scrolled to: the press takes the focus from the text,
+  // and the strip must stand still under it.
+  const size = page.viewportSize();
+  await page.setViewportSize({ width: 420, height: 800 });
+  for (const id of ['view', 'favorites']) {
+    await page.locator('.ribbon-tab[data-tab="home"]').click();
+    await selectAll();
+    await page.locator(`.ribbon-tab[data-tab="${id}"]`).click();
+    check(await openTab() === id, `favorites: in a narrow window a click opens the tab ${id} scrolled into view (${await openTab()})`);
+  }
+  await page.setViewportSize(size);
   await pin('bold').click({ button: 'right' });
   check(await menu('Customize Favorites…').count() === 1 && !await menu('Customize Quick Access Toolbar…').count(), 'favorites: a right click in the tab offers its own dialog');
   await menu('Remove from Favorites').click();
