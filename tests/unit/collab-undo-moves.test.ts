@@ -29,9 +29,9 @@ async function relay() {
 }
 const shown = (ed: Editor) => { const out: string[] = []; ed.state.doc.forEach((n) => { if (n.isTextblock) out.push(n.textBetween(0, n.content.size, '', (l) => (l.type.name === 'image' ? '#' : '^'))); }); return out.join('¶'); };
 
-function open(texts: string[]) {
+function open(texts: string[], content: object = { type: 'doc', content: texts.map((text) => ({ type: 'paragraph', content: [{ type: 'text', text }] })) }) {
   for (let i = 0; i < 2; i++) {
-    const ed = new Editor({ extensions, content: { type: 'doc', content: texts.map((text) => ({ type: 'paragraph', content: [{ type: 'text', text }] })) } });
+    const ed = new Editor({ extensions, content });
     const ydoc = new Y.Doc();
     ydoc.clientID = 100 + i;
     if (i) Y.applyUpdate(ydoc, Y.encodeStateAsUpdate(cs[0].ydoc), 'relay');
@@ -308,5 +308,41 @@ describe('undo beside another client\'s note or picture', () => {
     await all('mno ei pq. | ei xxyy');
     cs[1].undo.undoManager.undo(); await all('mno ei pq. | ei yy');
     cs[1].undo.undoManager.redo(); await all('mno ei pq. | ei xxyy');
+  });
+});
+
+// Rows sorted, a paragraph dragged: each goes and comes as a whole, so the undo finds what the
+// other did in it. Rows as `text^note`, joined by `/`, a paragraph that moved before the table.
+describe('undoing a sort or a drag the other edited in', () => {
+  const p = (text: string) => ({ type: 'paragraph', content: text.split(/(\^\w)/).filter(Boolean).map((t) => (t[0] === '^' ? { type: 'noteRef', attrs: { id: t[1], kind: 'endnote' } } : { type: 'text', text: t })) });
+  const START = { type: 'doc', content: [p('one'), p('two'),
+    { type: 'table', content: ['delta^x', 'cargo^y'].map((t) => ({ type: 'tableRow', content: [{ type: 'tableCell', content: [p(t)] }] })) }, p('end'),
+    { type: 'noteSection', content: ['x', 'y'].map((id) => ({ type: 'note', attrs: { id, kind: 'endnote' }, content: [{ type: 'text', text: `at ${id}` }] })) }] };
+  const all = (ed: Editor) => { const out: string[] = [], notes: string[] = []; ed.state.doc.descendants((n) => {
+    if (n.type.name === 'note') notes.push(n.textContent); else if (n.isTextblock) out.push(n.textBetween(0, n.content.size, '', (l) => `^${l.attrs.id}`));
+  }); return `${out.join('/')} | ${notes.join()}`; };
+  const at = (ed: Editor, text: string) => { let pos = -1; ed.state.doc.descendants((n, q) => { if (pos < 0 && n.text?.includes(text)) pos = q + n.text.indexOf(text); }); return pos; };
+  const act = async (i: number, f: (ed: Editor) => void) => { cs[i].undo.undoManager.lastChange = 0; f(cs[i].ed); await relay(); };
+  const sort = (ed: Editor) => { ed.commands.setTextSelection(at(ed, 'delta')); ed.commands.sortTable({ keys: [{ column: 0, descending: false, type: 'auto' }], headerRow: false }); };
+  const drag = (ed: Editor) => { const first = ed.state.doc.firstChild!; ed.view.dispatch(ed.state.tr.delete(0, first.nodeSize).insert(first.nodeSize, first)); };
+  const restyle = (ed: Editor) => { const [a, b] = [0, 1].map((i) => ed.state.doc.child(i)); ed.view.dispatch(ed.state.tr.replaceWith(0, a.nodeSize + b.nodeSize, [b, a].map((n) => n.type.create({ ...n.attrs, textAlign: 'right' }, n.content)))); };
+  const type = (text: string) => (ed: Editor) => { ed.commands.setTextSelection(at(ed, text)); ed.commands.insertContent('Z'); };
+  const clear = (text: string) => (ed: Editor) => { const $p = ed.state.doc.resolve(at(ed, text)); ed.view.dispatch(ed.state.tr.delete($p.start(), $p.end())); };
+  const drop = (ed: Editor) => { ed.commands.setTextSelection(at(ed, 'cargo')); ed.commands.deleteRow(); };
+  for (const [name, move, other, after, undone] of [
+    ['typing in a sorted row', sort, type('delta'), 'one/two/cargo^y/Zdelta^x/end | at y,at x', 'one/two/Zdelta^x/cargo^y/end | at x,at y'],
+    ['a sorted cell emptied with its note', sort, clear('delta'), 'one/two/cargo^y//end | at y', 'one/two//cargo^y/end | at y'],
+    ['a sorted row deleted', sort, drop, 'one/two/delta^x/end | at x', 'one/two/delta^x/end | at x'],
+    ['typing in a paragraph moved with other attributes', restyle, type('one'), 'two/Zone/delta^x/cargo^y/end | at x,at y', 'Zone/two/delta^x/cargo^y/end | at x,at y'],
+    ['typing in a dragged paragraph', drag, type('one'), 'two/Zone/delta^x/cargo^y/end | at x,at y', 'Zone/two/delta^x/cargo^y/end | at x,at y'],
+  ] as const) it(name, async () => {
+    open(TEXT, START);
+    await relay();
+    await act(0, move); await act(1, other);
+    for (const [run, want] of [['', after], ['undo', undone], ['redo', after]] as const) {
+      if (run) cs[0].undo.undoManager[run]();
+      await relay();
+      expect(cs.map((c) => all(c.ed))).toEqual([want, want]);
+    }
   });
 });

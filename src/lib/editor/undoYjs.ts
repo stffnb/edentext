@@ -310,7 +310,7 @@ export function attachYjsUndo(
   // The step being undone or redone, and the other's text it could not put back.
   let popping: StackItem | null = null;
   const moves = new Moves();
-  const copies = new Copies();
+  const copies = new Copies(leaf);
   let pop: Pop | null = null;
   // Text this pop leaves in place: another client's, or any the step did not write (others moved it there).
   const theirs = (it: Y.Item) => (!pop ? authors.foreign(it) : pop.stay.has(it) || (!takes(it) && (!Y.isDeleted(pop.going, it.id) || authors.foreign(it))));

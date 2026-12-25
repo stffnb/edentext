@@ -8,7 +8,7 @@ import * as Y from 'yjs';
 // still stands in them. docs/architecture/collab-conflicts.md, "Restored items".
 
 type Step = Y.UndoManager['undoStack'][number];
-/** A run of characters a step deleted, and the copy it wrote of them. */
+/** A run of characters a step deleted, or an element, and the copy it wrote of it. */
 export type Copy = { from: Y.ID; to: Y.ID; len: number };
 // What stood beside a run's copy when it was written: `prev` the character before it (null at
 // the start of its text), `last` whether it ended its text. What others put there since goes
@@ -17,7 +17,8 @@ type Edge = { prev?: Y.ID | null; last?: boolean };
 // `cut`: the text the run was taken from ended there, so it goes back to that text's end.
 type Kept = Copy & Edge & { cut?: boolean };
 type Deletes = ReturnType<typeof Y.createDeleteSet>;
-type Piece = { src: Y.Item; to: Y.Item; end: Y.Item; cut?: boolean } & Edge;
+// `box`: an element that holds others; a leaf counts as a character.
+type Piece = { src: Y.Item; to: Y.Item; end: Y.Item; cut?: boolean; box?: boolean } & Edge;
 
 const at = (id: Y.ID, n: number) => Y.createID(id.client, id.clock + n);
 const itemAt = (tr: Y.Transaction, id: Y.ID): Y.Item | null => {
@@ -40,6 +41,7 @@ function follow(tr: Y.Transaction, it: Y.Item): Y.Item {
 /** What each step on the stacks moved, by the text it moved. */
 export class Copies {
   private of = new WeakMap<Step, Kept[]>();
+  constructor(private leaf: (name: string) => boolean) {}
   /** What the pop that made a step put back: popping it takes that out again, whoever's it is. */
   readonly restored = new WeakMap<Step, Deletes>();
 
@@ -110,11 +112,15 @@ export class Copies {
         let len = Math.min(src.length, to.length, c.len - k);
         for (let x: Y.Item | null = to, n = 0; x?.redone && n < 1000; n++) { x = itemAt(tr, x.redone); if (x) len = Math.min(len, x.length); }
         for (let x: Y.Item | null = src, n = 0; x && n < 1000; n++) { cut(tr, x, len); x = n ? (x.redone && itemAt(tr, x.redone)) : to; }
-        out.push({ src, to, end: follow(tr, to), prev: k ? undefined : c.prev, last: !!c.last && k + len === c.len, cut: c.cut });
+        out.push({ src, to, end: follow(tr, to), prev: k ? undefined : c.prev, last: !!c.last && k + len === c.len, cut: c.cut, box: this.isBox(src) });
         k += len;
       }
     }
     return out;
+  }
+
+  private isBox({ content }: Y.Item): boolean {
+    return content instanceof Y.ContentType && !(content.type instanceof Y.XmlElement && this.leaf(content.type.nodeName));
   }
 }
 
@@ -207,6 +213,8 @@ export type Pop = {
   along: Copy[];
   /** Originals that go back to the end of their text. */
   cut: Spans;
+  /** Whole elements that go back, each with its original. */
+  whole: Copy[];
 };
 
 const setOf = (items: Iterable<Y.Item>): Deletes => {
@@ -233,7 +241,7 @@ const written = (tr: Y.Transaction, ranges: Deletes): Deletes => {
 export function movedBack(store: Y.Doc['store'], pop: Pop): Copy[] {
   const moved: Copy[] = [];
   // By range, as the items themselves are cut and merged by now.
-  for (const { from, to, len } of pop.back.all()) {
+  for (const { from, to, len } of [...pop.back.all(), ...pop.whole]) {
     for (let k = 0; k < len;) {
       const copy = Y.getItem(store, at(from, k)) as Y.Item | Y.GC, src = Y.getItem(store, at(to, k)) as Y.Item | Y.GC;
       const off = to.clock + k - src.id.clock;
@@ -269,7 +277,7 @@ export function originOf(tr: Y.Transaction, pop: Pop, it: Y.Item): Y.Item | null
  */
 export function planPop(tr: Y.Transaction, step: Step, copies: Copies, keeps: (it: Y.Item) => boolean): Pop {
   const again = copies.restored.get(step);
-  const pop: Pop = { back: new Spans(), stay: new Spans(), going: Y.createDeleteSet(), again: null, along: [], cut: new Spans() };
+  const pop: Pop = { back: new Spans(), stay: new Spans(), going: Y.createDeleteSet(), again: null, along: [], cut: new Spans(), whole: [] };
   // An element the pop restores takes its text back from where its first letter stands now; what
   // another client has split off behind it stays split off.
   const firstBox = new Map<Y.Item, Y.Item | null>();
@@ -286,7 +294,13 @@ export function planPop(tr: Y.Transaction, step: Step, copies: Copies, keeps: (i
     }
     return false;
   };
-  for (const { src, to, end, prev, last, cut } of pieces) {
+  for (const { src, to, end, prev, last, cut, box } of pieces) {
+    if (box) {
+      // One another client took out stays out, with all that stood in it.
+      if (!end.deleted) pop.whole.push({ from: end.id, to: src.id, len: 1 });
+      else if (!Y.isDeleted(step.deletions, end.id)) drop(step, src);
+      continue;
+    }
     // What went back along with a step's copies is linked to where it went: it returns itself.
     const linked = !!src.redone && src.redone.client === to.id.client && src.redone.clock === to.id.clock;
     if ((src.redone && !linked) || !src.deleted) { pop.stay.add(end, true); continue; }

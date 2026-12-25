@@ -60,6 +60,39 @@ function gapsOf<A, B>(ys: A[], ps: B[], same: (y: A, p: B) => boolean): Gap[] {
   return out;
 }
 
+// Which of `ps` each of `ys` is by now (-1: none), and those of `ys` that moved past the others
+// (a sorted row, a dragged block): all but the longest run still in order.
+function movedPast(ys: Y.AbstractType<any>[], ps: (PMNode | Text)[], mapping: Mapping): { at: number[]; moved: Set<number> } {
+  // One node may stand in several places.
+  const to = new Map<PMNode | Text, number[]>();
+  ps.forEach((p, i) => { const is = to.get(p); if (is) is.push(i); else to.set(p, [i]); });
+  const nodes = ys.map((y) => { const n = mapping.get(y); return !n || Array.isArray(n) ? null : n; });
+  const at = nodes.map((n) => (n ? (to.get(n) ?? to.get(withMarks(n)))?.shift() ?? -1 : -1));
+  // One moved with another attribute (its number in a list) is known by its text, if no other has it.
+  if (at.includes(-1)) {
+    const used = new Set(at), look = (n: PMNode) => `${n.type.name} ${n.textContent}`;
+    const alone = (list: (PMNode | null)[]) => {
+      const out = new Map<string, number>();
+      list.forEach((n, i) => { if (n?.textContent) out.set(look(n), out.has(look(n)) ? -1 : i); });
+      return out;
+    };
+    const now = alone(ps.map((p, i) => (used.has(i) || Array.isArray(p) ? null : p)));
+    alone(nodes.map((n, y) => (at[y] < 0 ? n : null))).forEach((y, k) => { if (y >= 0) at[y] = now.get(k) ?? -1; });
+  }
+  // `ends` holds the child each length of run ends with, `prev` the one before it there.
+  const ends: number[] = [], prev = new Map<number, number>(), moved = new Set<number>();
+  at.forEach((i, y) => {
+    if (i < 0) return;
+    moved.add(y);
+    let k = 0, hi = ends.length;
+    while (k < hi) { const mid = (k + hi) >> 1; if (at[ends[mid]] < i) k = mid + 1; else hi = mid; }
+    if (k) prev.set(y, ends[k - 1]);
+    ends[k] = y;
+  });
+  for (let y = ends.at(-1); y !== undefined; y = prev.get(y)) moved.delete(y);
+  return { at, moved };
+}
+
 /**
  * Before y-tiptap writes `node`: children that only came or only went are put in or taken out at
  * their place. It would write one of two leaves side by side (pictures, note anchors) over the
@@ -78,6 +111,24 @@ export function alignChildren(ydoc: Y.Doc, el: Y.XmlFragment, node: PMNode, meta
   let left = 0, right = 0;
   while (left < least && same(ys[left], ps[left])) left++;
   while (left + right < least && same(ys[ys.length - 1 - right], ps[ps.length - 1 - right])) right++;
+  // One that moved goes and comes whole: written over what stood there, it would hold another's
+  // letters and anchors, and an undo of either author would reach the wrong ones.
+  const middle = ys.slice(left, ys.length - right), { at, moved } = middle.length < 2 || node.inlineContent ? { at: [], moved: new Set<number>() } : movedPast(middle, ps.slice(left, ps.length - right), mapping);
+  if (moved.size) {
+    for (const i of [...moved].reverse()) { forget(mapping, middle[i]); el.delete(left + i, 1); }
+    const now = at.filter((_, i) => !moved.has(i));
+    for (const p of [...moved].map((i) => at[i]).sort((a, b) => a - b)) {
+      // Behind the nearest one before it, past as many unknown ones as stand between the two.
+      let i = now.findLastIndex((q) => q >= 0 && q < p);
+      for (let gap = p - (i < 0 ? 0 : now[i] + 1); gap > 0 && now[i + 1] === -1; gap--) i++;
+      now.splice(i + 1, 0, p);
+      const node = ps[left + p] as PMNode, shell = shellOf(node) as Y.XmlElement;
+      el.insert(left + i + 1, [shell]);
+      updateYFragment(ydoc, shell, node, meta as never);
+    }
+    alignChildren(ydoc, el, node, meta);
+    return true;
+  }
   const old = ys.length - left - right, now = ps.length - left - right;
   const gaps = keyed(node) ? gapsOf(ys.slice(left, left + old), ps.slice(left, left + now), (y, p) => same(y, p) || sameNote(y, p)) : [{ y: 0, p: 0, old, now }];
   // y-tiptap pairs what is left by its place, so every gap has to come out even.

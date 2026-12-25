@@ -87,6 +87,48 @@ export function alignLinks(tr: Y.Transaction, ranges: Y.UndoManager["undoStack"]
 /** What a move tells the caller: an item now continues in `to` (`length` long from there). */
 export type Moved = (from: Y.Item, to: Y.ID, length: number) => void;
 
+// The id of an element, a note anchor's say, also of a deleted one.
+const idOf = (el: Y.XmlElement): string => String((el._map.get('id')?.content as Y.ContentAny | undefined)?.arr?.at(-1) ?? '');
+
+// Whole elements that went and came again elsewhere in the same parent (a sorted row, a dragged
+// block), each with its equal: read from end to end, their text would pair with a neighbour's.
+function movedWhole(before: Walked, after: Walked, went: (it: Y.Item) => boolean, came: (it: Y.Item) => boolean): [El, El][] {
+  const outer = (w: Walked, is: (it: Y.Item) => boolean) => w.els.filter((e) => {
+    const up = (e.item.parent as Y.AbstractType<any>)._item;
+    return e.end > e.start && is(e.item) && !(up && is(up)) && (e.item.content as Y.ContentType).type instanceof Y.XmlElement;
+  });
+  const gone = outer(before, went);
+  if (!gone.length) return [];
+  const look = (w: Walked, e: El) => JSON.stringify([w.toks.slice(e.start, e.end).map((t) => t.key), within(w, e).map((x) => [x.name, x.start - e.start, x.end - e.start])]);
+  const equal = new Map<string, El[]>();
+  for (const e of outer(after, came)) { const k = look(after, e); equal.set(k, [...(equal.get(k) ?? []), e]); }
+  return gone.flatMap((e): [El, El][] => {
+    const all = equal.get(look(before, e)) ?? [], i = all.findIndex((f) => f.item.parent === e.item.parent);
+    return i < 0 ? [] : [[e, all.splice(i, 1)[0]]];
+  });
+}
+// An element and all in it, as `walk` lists them: the inner ones right before it.
+function within(w: Walked, e: El): El[] {
+  const to = w.els.indexOf(e);
+  let from = to;
+  while (from > 0 && holds(e.item, w.els[from - 1].item)) from--;
+  return w.els.slice(from, to + 1);
+}
+const holds = (box: Y.Item, it: Y.Item): boolean => { for (let x: Y.Item | null = it; x; x = (x.parent as Y.AbstractType<any>)._item) if (x === box) return true; return false; };
+// `w` without some of its elements.
+function without(w: Walked, els: El[]): Walked {
+  if (!els.length) return w;
+  const out = new Set(els.flatMap((e) => within(w, e))), boxes = new Set(els.map((e) => e.item));
+  const skip = new Set(els.flatMap((e) => w.toks.slice(e.start, e.end)));
+  const at = [0];
+  for (const t of w.toks) at.push(at.at(-1)! + (skip.has(t) ? 0 : 1));
+  const inside = (it: Y.Item) => { for (let x: Y.Item | null = it; x; x = (x.parent as Y.AbstractType<any>)._item) if (boxes.has(x)) return true; return false; };
+  return {
+    toks: w.toks.filter((t) => !skip.has(t)), els: w.els.filter((e) => !out.has(e)).map((e) => ({ ...e, start: at[e.start], end: at[e.end] })),
+    fmts: w.fmts.filter((f) => !inside(f.item)).map((f) => ({ ...f, at: at[f.at] })),
+  };
+}
+
 function walk(type: Y.AbstractType<any>, live: (it: Y.Item) => boolean, leaf: (name: string) => boolean, out: Walked, top?: Set<Y.Item>, known?: (it: Y.Item, off: number) => boolean): void {
   for (let it = type._start; it; it = it.right) {
     if ((top && !top.has(it)) || !live(it)) continue;
@@ -99,7 +141,7 @@ function walk(type: Y.AbstractType<any>, live: (it: Y.Item) => boolean, leaf: (n
       const t = c.type;
       const name = t instanceof Y.XmlElement ? t.nodeName : '#text';
       const start = out.toks.length;
-      if (t instanceof Y.XmlElement && leaf(name)) out.toks.push({ item: it, off: 0, key: `<${name}>` });
+      if (t instanceof Y.XmlElement && leaf(name)) out.toks.push({ item: it, off: 0, key: `<${name} ${idOf(t)}>` });
       walk(t, live, leaf, out, undefined, known);
       out.els.push({ item: it, start, end: out.toks.length, name });
     }
@@ -339,12 +381,14 @@ export function linkMoves(tr: Y.Transaction, frag: Y.XmlFragment, leaf: (name: s
   if (!top) return [];
   const inserted = (it: Y.Item) => it.id.clock >= (tr.beforeState.get(it.id.client) ?? 0);
   const goneNow = (it: Y.Item) => it.deleted && Y.isDeleted(tr.deleteSet, it.id);
-  const before: Walked = { toks: [], els: [], fmts: [] };
-  const after: Walked = { toks: [], els: [], fmts: [] };
+  const was: Walked = { toks: [], els: [], fmts: [] };
+  const is: Walked = { toks: [], els: [], fmts: [] };
   const unseen = unseenBy(tr);
-  walk(frag, (it) => !inserted(it) && (!it.deleted || goneNow(it)), leaf, before, top,
+  walk(frag, (it) => !inserted(it) && (!it.deleted || goneNow(it)), leaf, was, top,
     unseen ? (it, off) => !it.deleted || !unseen(it.id.client, it.id.clock + off) : undefined);
-  walk(frag, (it) => !it.deleted, leaf, after, top);
+  walk(frag, (it) => !it.deleted, leaf, is, top);
+  const whole = movedWhole(was, is, goneNow, inserted);
+  const before = without(was, whole.map(([e]) => e)), after = without(is, whole.map(([, e]) => e));
   const b = before.toks, a = after.toks;
   // Text that stayed pairs with itself alone, text that went with a new copy.
   const agree = (x: Tok, y: Tok) => (x.item === y.item ? x.off === y.off : x.key === y.key && goneNow(x.item) && inserted(y.item));
@@ -371,29 +415,33 @@ export function linkMoves(tr: Y.Transaction, frag: Y.XmlFragment, leaf: (name: s
     let p = 0, q = 0;
     while (p < went.length && p < came.length && b[went[p]].key === a[came[p]].key) p++;
     while (q < went.length - p && q < came.length - p && b[went.at(-1 - q)!].key === a[came.at(-1 - q)!].key) q++;
-    const whole = p + q === went.length;
+    const all = p + q === went.length;
     const pair = (i: number, j: number) => { if (inserted(a[j].item) && across(boxOf(b[i]), boxOf(a[j]))) moveOf.set(i, j); };
-    if (whole || p >= MOVED) for (let n = 0; n < p; n++) pair(went[n], came[n]);
-    if (whole || q >= MOVED) for (let n = 1; n <= q; n++) pair(went.at(-n)!, came.at(-n)!);
+    if (all || p >= MOVED) for (let n = 0; n < p; n++) pair(went[n], came[n]);
+    if (all || q >= MOVED) for (let n = 1; n <= q; n++) pair(went.at(-n)!, came.at(-n)!);
     if (moveOf.size) break;
   }
 
   // Runs of characters: consecutive in one deleted item and in one client's new clocks.
   const runs: Copy[] = [];
-  for (let i = 0; i < b.length; i++) {
-    const j = moveOf.get(i) ?? at(i);
-    if (j < 0) continue;
-    const x = b[i], y = a[j];
+  const same: [Tok, Tok][] = whole.flatMap(([e, f]) => was.toks.slice(e.start, e.end).map((t, k): [Tok, Tok] => [t, is.toks[f.start + k]]));
+  b.forEach((x, i) => { const j = moveOf.get(i) ?? at(i); if (j >= 0) same.push([x, a[j]]); });
+  for (const [i, [x, y]] of same.entries()) {
     if (!goneNow(x.item) || !inserted(y.item) || y.item === x.item) continue;
     const from = Y.createID(x.item.id.client, x.item.id.clock + x.off);
     const to = Y.createID(y.item.id.client, y.item.id.clock + y.off);
     const r = runs.at(-1);
     if (r && r.from.client === from.client && r.from.clock + r.len === from.clock && r.to.client === to.client && r.to.clock + r.len === to.clock
-      && b[i - 1]?.item === x.item) r.len++;
+      && same[i - 1]?.[0].item === x.item) r.len++;
     else runs.push({ from, to, len: 1 });
   }
-  // Without `moves` it only tells what text `tr` moved.
-  if (!moves) return runs;
+  // Without `moves` it only tells what `tr` moved.
+  if (!moves) {
+    return [...runs, ...whole.flatMap(([e, f]) => {
+      const to = within(is, f);
+      return within(was, e).flatMap(({ item, name }, k) => (leaf(name) ? [] : [{ from: item.id, to: to[k].item.id, len: 1 }]));
+    })];
+  }
   const pairs: [Y.Item, Y.Item][] = [];
   for (const r of runs) {
     const it = Y.getItemCleanStart(tr, r.from);
@@ -405,6 +453,17 @@ export function linkMoves(tr: Y.Transaction, frag: Y.XmlFragment, leaf: (name: s
     markKept(Y.getItem(tr.doc.store, r.to) as Y.Item);
     moved(it, r.to, r.len);
     if (it.content instanceof Y.ContentType) pairs.push([it, Y.getItem(tr.doc.store, r.to) as Y.Item]);
+  }
+  for (const [e, f] of whole) {
+    const to = within(is, f);
+    within(was, e).forEach(({ item }, k) => {
+      if (item.redone) return;
+      item.redone = to[k].item.id;
+      markKept(item);
+      markKept(to[k].item);
+      moved(item, to[k].item.id, 1);
+      pairs.push([item, to[k].item]);
+    });
   }
   const taken = new Set<Y.Item>(pairs.map(([, to]) => to));
 
