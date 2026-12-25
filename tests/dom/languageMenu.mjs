@@ -179,7 +179,7 @@ export async function languageMenu(browser, port, check, pageErrors) {
     const setting = page.locator('dialog[open] [data-setting="spellLanguage"] select');
     const settings = async () => {
       await page.click('.qa-btn[title="Settings"]');
-      await page.locator('dialog[open] .nav-item', { hasText: 'Editing' }).click();
+      await page.locator('dialog[open] .nav-item', { hasText: 'Review' }).click();
       await setting.waitFor({ timeout: 5000 });
     };
     const ask = async (args) => {

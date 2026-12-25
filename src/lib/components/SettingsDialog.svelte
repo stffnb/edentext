@@ -418,52 +418,6 @@
             <div class="info"><div class="name">{t().wordCompletion.clear}</div><div class="desc">{t().wordCompletion.collected(wc.words.length)}</div></div>
             <button class="btn" disabled={!wc.words.length} onclick={() => setWordCompletion({ ...wc, words: [] })}>{t().browserDocs.delete}</button>
           </div>
-          {@const spellingOff = spellingHostOff()}
-          <div class="row" data-setting="spelling">
-            <div class="info"><div class="name">{t().settings.spelling}</div><div class="desc">{spellingOff ? t().settings.spellingHostOff : t().settings.spellingHint}</div></div>
-            <Toggle label={t().settings.spelling} checked={!spellingOff && spellingChosen()} disabled={spellingOff} onchange={setSpellingOn} />
-          </div>
-          <div class="row" data-setting="spellLanguage">
-            <div class="info"><div class="name">{t().spellPicker.label}</div><div class="desc">{t().settings.spellLanguageHint}</div></div>
-            <ReadGate><select value={documentLanguage} onchange={(e) => onLanguage(e.currentTarget.value)}>
-              {#each LANGUAGES as l (l.code)}<option value={l.code}>{l.noDict ? `${l.label} ${t().spellPicker.noDictionary}` : l.label}</option>{/each}
-              <option value={NO_LANGUAGE}>{t().spellPicker.noSpellCheck}</option>
-            </select></ReadGate>
-          </div>
-          <div class="row" data-setting="autoLanguage">
-            <div class="info"><div class="name">{t().spellPicker.autoDetect}</div><div class="desc">{t().spellPicker.autoDetectHint}</div></div>
-            <Toggle label={t().spellPicker.autoDetect} checked={autoLanguage()} onchange={setAutoLanguage} />
-          </div>
-          {@const grammarHost = hostGrammar()}
-          {@const grammarRemote = grammarServer()}
-          <div class="row" data-setting="grammar">
-            <div class="info"><div class="name">{t().settings.grammar}</div><div class="desc">{t().grammar.hint}{grammarRemote ? '' : ` ${t().grammar.unavailable}`}</div></div>
-            <Toggle label={t().settings.grammar} checked={grammarEnabled()} onchange={setGrammarEnabled} />
-          </div>
-          <!-- A LanguageTool server for the other languages: the installation's, else one the user enters. -->
-          {#if featureOn('languageTool')}
-          {#if grammarHost.server && (grammarHost.locked || !grammarServerSettings().server)}
-            <div class="row sub" data-status>
-              <div class="info"><div class="name">{t().grammar.server}</div><div class="desc">{t().grammar.fromHost(grammarHost.server, !!grammarHost.locked)}</div></div>
-            </div>
-          {/if}
-          {#if !grammarHost.locked}
-            <div class="row sub" data-setting="grammarServer">
-              <div class="info"><div class="name">{t().grammar.server}</div><div class="desc">{t().grammar.serverHint}</div></div>
-              <input class="field" type="url" spellcheck="false" value={grammarServerSettings().server} placeholder="http://localhost:8081" aria-label={t().grammar.server}
-                onchange={(e) => setGrammarServer({ server: e.currentTarget.value })} />
-            </div>
-          {/if}
-          {#if grammarRemote}
-            <div class="row sub" data-setting="grammarServerAll">
-              <div class="info"><div class="name">{t().grammar.serverAll}</div><div class="desc">{t().grammar.serverAllHint}</div></div>
-              <Toggle label={t().grammar.serverAll} checked={grammarServerSettings().all} onchange={(on) => setGrammarServer({ all: on })} />
-            </div>
-            <div class="row sub" data-status>
-              <div class="info"><div class="desc" role="note">{t().grammar.serverNotice(grammarServerHost())}</div></div>
-            </div>
-          {/if}
-          {/if}
           {#if !dictationHostOff()}
           {@const service = dictationService()}
           {@const offered = dictationServices()}
@@ -568,6 +522,52 @@
           </div>
 
         {:else if section === 'review'}
+          {@const spellingOff = spellingHostOff()}
+          <div class="row" data-setting="spelling">
+            <div class="info"><div class="name">{t().settings.spelling}</div><div class="desc">{spellingOff ? t().settings.spellingHostOff : t().settings.spellingHint}</div></div>
+            <Toggle label={t().settings.spelling} checked={!spellingOff && spellingChosen()} disabled={spellingOff} onchange={setSpellingOn} />
+          </div>
+          <div class="row" data-setting="spellLanguage">
+            <div class="info"><div class="name">{t().spellPicker.label}</div><div class="desc">{t().settings.spellLanguageHint}</div></div>
+            <ReadGate><select value={documentLanguage} onchange={(e) => onLanguage(e.currentTarget.value)}>
+              {#each LANGUAGES as l (l.code)}<option value={l.code}>{l.noDict ? `${l.label} ${t().spellPicker.noDictionary}` : l.label}</option>{/each}
+              <option value={NO_LANGUAGE}>{t().spellPicker.noSpellCheck}</option>
+            </select></ReadGate>
+          </div>
+          <div class="row" data-setting="autoLanguage">
+            <div class="info"><div class="name">{t().spellPicker.autoDetect}</div><div class="desc">{t().spellPicker.autoDetectHint}</div></div>
+            <Toggle label={t().spellPicker.autoDetect} checked={autoLanguage()} onchange={setAutoLanguage} />
+          </div>
+          {@const grammarHost = hostGrammar()}
+          {@const grammarRemote = grammarServer()}
+          <div class="row" data-setting="grammar">
+            <div class="info"><div class="name">{t().settings.grammar}</div><div class="desc">{t().grammar.hint}{grammarRemote ? '' : ` ${t().grammar.unavailable}`}</div></div>
+            <Toggle label={t().settings.grammar} checked={grammarEnabled()} onchange={setGrammarEnabled} />
+          </div>
+          <!-- A LanguageTool server for the other languages: the installation's, else one the user enters. -->
+          {#if featureOn('languageTool')}
+          {#if grammarHost.server && (grammarHost.locked || !grammarServerSettings().server)}
+            <div class="row sub" data-status>
+              <div class="info"><div class="name">{t().grammar.server}</div><div class="desc">{t().grammar.fromHost(grammarHost.server, !!grammarHost.locked)}</div></div>
+            </div>
+          {/if}
+          {#if !grammarHost.locked}
+            <div class="row sub" data-setting="grammarServer">
+              <div class="info"><div class="name">{t().grammar.server}</div><div class="desc">{t().grammar.serverHint}</div></div>
+              <input class="field" type="url" spellcheck="false" value={grammarServerSettings().server} placeholder="http://localhost:8081" aria-label={t().grammar.server}
+                onchange={(e) => setGrammarServer({ server: e.currentTarget.value })} />
+            </div>
+          {/if}
+          {#if grammarRemote}
+            <div class="row sub" data-setting="grammarServerAll">
+              <div class="info"><div class="name">{t().grammar.serverAll}</div><div class="desc">{t().grammar.serverAllHint}</div></div>
+              <Toggle label={t().grammar.serverAll} checked={grammarServerSettings().all} onchange={(on) => setGrammarServer({ all: on })} />
+            </div>
+            <div class="row sub" data-status>
+              <div class="info"><div class="desc" role="note">{t().grammar.serverNotice(grammarServerHost())}</div></div>
+            </div>
+          {/if}
+          {/if}
           <div class="row" data-setting="userName">
             <div class="info"><div class="name">{t().settings.userName}</div><div class="desc">{t().settings.userNameHint}</div></div>
             <input class="field" type="text" autocomplete="name" spellcheck="false" aria-label={t().settings.userName} bind:value={nameField} oninput={() => setUserName(nameField)}

@@ -22,7 +22,7 @@ Never a default one. It comes from, in this order:
 1. the installation: `grammar: { server, locked }` in `edentext.config.json` or the embed
    option (`storage/hostConfig.svelte.ts`; a relative address is the page's own server,
    only `http(s)`). `locked` keeps it over the user's own;
-2. the user's own address in Settings ▸ Editing (`edentext-grammar-server`,
+2. the user's own address in Settings ▸ Review (`edentext-grammar-server`,
    `{server, all}`, absent at the defaults; in embed mode for the page only).
 
 Settings names the host the text goes to in one line under the field, and the status bar

@@ -37,7 +37,7 @@ section and field is optional; the file EdenText ships is empty and presets noth
   them their text goes there. Users may enter their own server (not while `locked`).
 - **Spelling:** `"spelling": { "enabled": false }` switches the spell check off for every
   user: no red waves, no suggestions in the context menu, no dictionary downloaded, and
-  Settings ▸ Editing shows the switch greyed out with a note. The browser's own check stays
+  Settings ▸ Review shows the switch greyed out with a note. The browser's own check stays
   off in the document as always. The document's language and its hyphenation are unaffected.
 - **`defaults`** are starting values for the users' own settings, used only where a user has
   not chosen yet; once they pick something in the editor, their choice is stored and wins,

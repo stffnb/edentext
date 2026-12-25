@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
-// Whether the spell check runs at all, app-wide: the user's switch in Settings ▸ Editing,
+// Whether the spell check runs at all, app-wide: the user's switch in Settings ▸ Review,
 // else the installation's default (`hostDefaults`), else on. An installation's
 // `spelling: { enabled: false }` turns it off above the user, and no dictionary is fetched.
 import { hostDefaults, hostSpelling } from '../storage/hostConfig.svelte';
