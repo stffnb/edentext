@@ -21,7 +21,7 @@ import './yjsRedo';
 import { applyRemote, encodeState } from './yjsKnown';
 import { Moves, SETTLED, addDeleted, alignBeside, alignLinks, joinStep, keepSteps, linkMoves, linkRestored, madeEmptied } from './yjsMoves';
 import { made, reached, repaired, touch } from './yjsTouched';
-import { Copies, carryAlong, dropLost, movedBack, notePop, originOf, placeRestored, planPop, type Copy, type Pop } from './yjsRestore';
+import { Copies, carryAlong, dropLost, isBack, movedBack, notePop, originOf, placeRestored, planPop, type Copy, type Pop } from './yjsRestore';
 import { isSplitPane } from './extensions/pageBreaks';
 
 // Origin of the side stores' writes into the shared doc (a `StateStep` mirrored).
@@ -305,8 +305,8 @@ export function attachYjsUndo(
   const moves = new Moves();
   const copies = new Copies();
   let pop: Pop | null = null;
-  // Text this pop leaves in place: another client's, or what others moved there.
-  const theirs = (it: Y.Item) => (!pop ? authors.foreign(it) : pop.stay.has(it) || (it.id.client !== ydoc.clientID && !Y.isDeleted(pop.going, it.id)) || (!takes(it) && authors.foreign(it)));
+  // Text this pop leaves in place: another client's, or any the step did not write (others moved it there).
+  const theirs = (it: Y.Item) => (!pop ? authors.foreign(it) : pop.stay.has(it) || (!takes(it) && (!Y.isDeleted(pop.going, it.id) || authors.foreign(it))));
   const takes = (it: Y.Item) => !!pop && (pop.back.has(it) || (!!pop.again && Y.isDeleted(pop.again, it.id)));
   // Where the text the popped step wrote ends, from an item's start on; `none` for an item it did not write.
   const goingTo = (it: Y.Item, none = Infinity) => {
@@ -340,7 +340,7 @@ export function attachYjsUndo(
     // A copy goes once its original is back, else it stays as the only one there is.
     const src = pop && originOf(ydoc._transaction!, pop, item);
     if (src) {
-      if (src.redone) return true;
+      if (isBack(ydoc._transaction!, src)) return true;
       pop!.stay.add(item, true);
       if (authors.foreign(src)) authors.adopt(item);
       return false;

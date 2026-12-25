@@ -253,6 +253,9 @@ export function notePop(tr: Y.Transaction, moved: Copy[], popped: Step, made: St
   copies.restored.set(made, setOf(put));
 }
 
+/** Whether what an item came back as still stands: Yjs also restores into what is deleted. */
+export const isBack = (tr: Y.Transaction, src: Y.Item): boolean => !!src.redone && !follow(tr, src).deleted;
+
 /** The original an item the step wrote goes back to, if it is a copy. */
 export function originOf(tr: Y.Transaction, pop: Pop, it: Y.Item): Y.Item | null {
   const to = pop.back.find(it);
@@ -317,6 +320,8 @@ function flowed(a: Y.Item | null, b: Y.Item | null): boolean {
   return !!x && !!y && x !== y;
 }
 
+const isBlock = (it: Y.Item) => it.content instanceof Y.ContentType && it.content.type instanceof Y.XmlElement && /^(paragraph|heading)$/.test(it.content.type.nodeName);
+
 // An element the pop restores goes beside the one its text stands in now, where another
 // client's Enter or join has since put elements between them.
 function placeElements(tr: Y.Transaction, step: Step, pop: Pop): void {
@@ -327,12 +332,14 @@ function placeElements(tr: Y.Transaction, step: Step, pop: Pop): void {
     seen.add(p);
     if (prev === undefined || !p.deleted || p.redone || !Y.isDeleted(step.deletions, p.id) || !q || q.deleted || Y.isDeleted(pop.going, q.id)) continue;
     const up = boxOf(p), over = up && follow(tr, up);
-    if (boxOf(q) !== over || (!over && p.parent !== q.parent)) continue;
+    // Where what held it is gone for good, it goes where its text went, or that would go too.
+    const homeless = !!over?.deleted && !Y.isDeleted(step.deletions, over.id) && isBlock(p) && isBlock(q);
+    if (!homeless && (boxOf(q) !== over || (!over && p.parent !== q.parent))) continue;
     // With nothing live between the two, Yjs puts it back where it stood.
     let x = q.right, y = q.left;
     while (x?.deleted && x !== p) x = x.right;
     while (y?.deleted && y !== p) y = y.left;
-    if (x === p || y === p) continue;
+    if (!homeless && (x === p || y === p)) continue;
     // Without a letter before it: on the side it stood on.
     let after = !!prev;
     for (x = q.right; x && !after; x = x.right) after = x === p;
