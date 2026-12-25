@@ -147,6 +147,7 @@ async function inTabs(context, url, check, MOD, shot) {
   await fill(para('New wording'));
   await select(1, 12);
   await command('autoTextManage');
+  await dialog.locator('.row').first().waitFor(); // the entries are read from the database
   await dialog.locator('.search').fill('REGARDS closing');
   eq(await dialog.locator('.row .row-text').allInnerTexts(), ['Closing'], 'autotext: the search takes every word, in name or text');
   await field('name').fill('Regards');
