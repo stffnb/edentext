@@ -348,6 +348,45 @@ describe('undoing a sort or a drag the other edited in', () => {
   });
 });
 
+// Paragraphs with notes (`^a`) and formulas (`#`) between their letters: an undo puts back every
+// part or none. `s` sorts, `Z>word` types before it, `¶` splits, `#` puts in a formula, `m` moves
+// a paragraph up, `u` undoes; the person is the number before.
+describe('undoing a sort of paragraphs with notes and formulas in them', () => {
+  const p = (text: string) => ({ type: 'paragraph', content: text.split(/(\^\w|#)/).filter(Boolean).map((t) => (t === '#' ? { type: 'formula', attrs: { latex: 'x' } } : t[0] === '^' ? { type: 'noteRef', attrs: { id: t[1], kind: 'endnote' } } : { type: 'text', text: t })) });
+  const LINES = ['delta golf^a bravo^b charlie.', '#echo foxtrot^c hotel.', 'alpha lima.', 'cargo india#^d kilo.', 'bingo.'];
+  const START = { type: 'doc', content: [...LINES.map(p), { type: 'noteSection', content: [...'abcd'].map((id) => ({ type: 'note', attrs: { id, kind: 'endnote' }, content: [{ type: 'text', text: 'body' }] })) }] };
+  const lines = (ed: Editor) => { const out: string[] = []; ed.state.doc.forEach((n) => { if (n.isTextblock) out.push(n.textBetween(0, n.content.size, '', (l) => (l.type.name === 'formula' ? '#' : `^${l.attrs.id}`))); }); return out.join('/'); };
+  const run = async (step: string) => {
+    const { ed, undo } = cs[+step[0]], [what, word = ''] = step.slice(1).split('>');
+    let at = 1;
+    ed.state.doc.descendants((n, pos) => { if (word && n.text?.includes(word)) at = pos + n.text.indexOf(word); });
+    undo.undoManager.lastChange = 0;
+    ed.commands.setTextSelection(at);
+    if (what === 'u') undo.undoManager.undo();
+    else if (what === '¶') ed.commands.splitBlock();
+    else if (what === '#') ed.commands.insertContent({ type: 'formula', attrs: { latex: 'y' } });
+    else if (what === 'm') { const $p = ed.state.doc.resolve(at), up = $p.before(1), n = $p.parent; ed.view.dispatch(ed.state.tr.delete(up, up + n.nodeSize).insert(up - ed.state.doc.resolve(up).nodeBefore!.nodeSize, n)); }
+    else if (what[0] === 's') { ed.commands.setTextSelection({ from: 1, to: ed.state.doc.content.size - ed.state.doc.lastChild!.nodeSize - 1 }); ed.commands.sortParagraphs({ descending: what === 's-', type: 'auto' }); }
+    else ed.commands.insertContent(what);
+    await relay();
+  };
+  it.each([
+    ['the other types in one that stayed', '0s 1Z>alpha 0u', LINES.with(2, 'Zalpha lima.').join('/')],
+    ['the other types in a sorted one', '0s 1Z>bravo 0u', LINES.with(0, 'delta golf^a Zbravo^b charlie.').join('/')],
+    ['sorted twice', '0s 1Z>bravo 0s- 0u 0u', LINES.with(0, 'delta golf^a Zbravo^b charlie.').join('/')],
+    ['sorted by both', '0s 1s- 1#>charlie 0Z>kilo 1u 1u 0u 0u', LINES.join('/')],
+    ['the other splits a sorted one', '0s 1¶>foxtrot 1Z>foxtrot 0u', LINES.with(1, '#echo /Zfoxtrot^c hotel.').join('/')],
+    ['and undoes that', '0s 1¶>foxtrot 1Z>foxtrot 0u 1u 1u', LINES.join('/')],
+    ['a formula parted the text before', '0#>golf 0#>olf 1s 0u 0u 1u', LINES.join('/')],
+    ['a part another split off twice', '1s 0¶>hotel 0m>echo 0s 1¶>foxtrot 0u 0u 0u 1u 1u', LINES.join('/')],
+  ])('%s', async (_name, steps, want) => {
+    open(TEXT, START);
+    await relay();
+    for (const s of steps.split(' ')) await run(s);
+    expect(cs.map((c) => lines(c.ed))).toEqual([want, want]);
+  });
+});
+
 // One changes the block, the other edits in it: the undo leaves the other's edit as if it had
 // been made alone, and the redo brings back both.
 describe('undoing a block change the other edited in', () => {

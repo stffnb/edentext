@@ -21,7 +21,7 @@ import './yjsRedo';
 import { applyRemote, encodeState } from './yjsKnown';
 import { Moves, SETTLED, addDeleted, alignBeside, alignLinks, joinStep, keepOwn, keepSteps, linkMoves, linkRestored, madeEmptied } from './yjsMoves';
 import { made, reached, repaired, touch } from './yjsTouched';
-import { Copies, carryAlong, dropLost, isBack, keepAttributes, moveParted, movedBack, notePop, originOf, placeRestored, planPop, type Copy, type Pop } from './yjsRestore';
+import { Copies, carryAlong, dropLost, isBack, keepAttributes, moveParted, moveSplit, movedBack, notePop, originOf, placeRestored, planPop, type Copy, type Pop } from './yjsRestore';
 import { isSplitPane } from './extensions/pageBreaks';
 
 // Origin of the side stores' writes into the shared doc (a `StateStep` mirrored).
@@ -348,6 +348,7 @@ export function attachYjsUndo(
       carried = true;
       carryAlong(t, pop, authors.copied);
       moveParted(t, pop, authors.copied);
+      moveSplit(t, pop, authors.copied);
       keepAttributes(t, pop);
     }
     if (pop?.stay.has(item)) return false;

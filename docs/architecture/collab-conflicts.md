@@ -92,7 +92,7 @@ page from one's own pagination) stay local instead of answering each other.
   end; the filter first splits at the copy's end, so undoing a tab typed just before the
   other's text, both restored by an undone rebuild, takes the tab alone.
 - The last anchor of a note that holds another client's text survives its author's undo, as the notes repair would drop the note,
-  and that text, without it. An element that stays keeps the attributes it was made with, and its place in the text (`planPop`). `yjsAlign.ts` puts notes, anchors and pictures in at their place, as y-tiptap would write one over its neighbour. A block or row that moved past others (sort, drag) goes and comes whole there; `linkMoves` pairs it with its equal, so an undo finds the other's typing in it, and does not bring back a row the other deleted.
+  and that text, without it. An element that stays keeps the attributes it was made with, and its place in the text (`planPop`). `yjsAlign.ts` puts notes, anchors and pictures in at their place, as y-tiptap would write one over its neighbour. A block or row that moved past others (sort, drag) goes and comes whole there; `linkMoves` pairs it with its equal, so an undo finds the other's typing in it, and does not bring back a row the other deleted. A paragraph goes back with all its parts, letters, notes and formulas alike; what the other split off behind it (Enter) follows as its own paragraph (`moveSplit`). Text whose block the other took out stays where it is.
 
 A table row longer than most loses empty cells past that width (`tableRepair.ts`) before
 prosemirror-tables' `fixTables` pads the short ones, so a column undone after another's row

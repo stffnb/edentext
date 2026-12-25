@@ -175,3 +175,49 @@ it.each([['alone', true], ['with another client', false]])('undo and redo keep e
   for (let seed = 11; seed <= 40; seed++) wrong.push(await noted(seed, alone));
   expect(wrong.filter(Boolean)).toEqual([]);
 }, 30_000);
+
+// Paragraphs with notes and formulas between their letters, sorted by both: after one undid all
+// of it, then the other too, every word and note is there once.
+const PARTS = ['delta alphan1 bravon2 charlie.', '#echo foxtrotn3 gulf.', 'apple', 'cargo hotel#n4 india.', 'bingo juliet'];
+const SORTED = { type: 'doc', content: [
+  ...PARTS.map((s) => ({ type: 'paragraph', content: s.split(/(n\d|#)/).filter(Boolean).map((t) => (t === '#' ? { type: 'formula', attrs: { latex: 'x' } } : /^n\d$/.test(t) ? { type: 'noteRef', attrs: { id: t, kind: 'endnote' } } : { type: 'text', text: t })) })),
+  { type: 'noteSection', content: NOTES.map(([id]) => ({ type: 'note', attrs: { id, kind: 'endnote' }, content: [{ type: 'text', text: 'body' }] })) }] };
+async function sorted(seed: number): Promise<string> {
+  const cs = open(SORTED), random = randoms(seed * 7919 + 13), log: string[] = [], pick = <T>(of: T[]) => of[Math.floor(random() * of.length)];
+  const words = PARTS.join(' ').match(/[a-m][a-z]+(?=n\d|[ .#]|$)/g)!, ops = ['type', 'type', 'sort', 'sort', 'sort', 'formula', 'split', 'join', 'note', 'undo', 'undo', 'redo'];
+  const body = (ed: Editor) => { let s = ''; ed.state.doc.forEach((n) => { if (n.isTextblock) s += `${n.textBetween(0, n.content.size, '', (l) => (l.type.name === 'noteRef' && /^n\d$/.test(l.attrs.id) ? `{${l.attrs.id}}` : ''))}\n`; }); return s; };
+  await relay(cs);
+  for (let k = 0; k < 9; k++) {
+    const i = random() < 0.5 ? 0 : 1, { ed, undo } = cs[i], op = pick(ops), word = pick(words), down = random() < 0.5;
+    let at = -1;
+    ed.state.doc.descendants((n, pos) => { if (at < 0 && n.text?.includes(word)) at = pos + n.text.indexOf(word); });
+    log.push(`${op}${i}:${word}`);
+    undo.undoManager.lastChange = 0;
+    if (at >= 0) ed.commands.setTextSelection(at);
+    if (op === 'undo' || op === 'redo') undo.undoManager[op]();
+    else if (at < 0) continue;
+    else if (op === 'type') ed.commands.insertContent(String.fromCharCode((i ? 0x4e00 : 0x5e00) + k));
+    else if (op === 'formula') ed.commands.insertContent({ type: 'formula', attrs: { latex: 'y' } });
+    else if (op === 'split') ed.commands.splitBlock();
+    else if (op === 'join') ed.commands.joinBackward();
+    else if (op === 'note') { ed.commands.setTextSelection(at + word.length); ed.commands.insertNote('endnote'); }
+    else { ed.commands.setTextSelection({ from: 1, to: ed.state.doc.content.size - ed.state.doc.lastChild!.nodeSize - 1 }); ed.commands.sortParagraphs({ descending: down, type: 'auto' }); }
+    await relay(cs);
+  }
+  const who = seed % 2, before = body(cs[who].ed).match(OWN[1 - who]) ?? [];
+  let wrong = '';
+  for (const i of [who, 1 - who]) {
+    for (let n = 0; cs[i].undo.undoManager.undoStack.length && n < 99; n++) { cs[i].undo.undoManager.undo(); await relay(cs); }
+    const now = body(cs[i].ed);
+    for (const w of [...words, '{n1}', '{n2}', '{n3}', '{n4}']) if (now.split(w).length !== 2 && now.replace(/[^\x00-\x7f]/g, '').split(w).length !== 2) wrong ||= `${w} ${now.split(w).length - 1} times`;
+    if (i === who && before.some((l) => !now.includes(l))) wrong ||= "took the other's letter";
+  }
+  if (body(cs[0].ed) !== body(cs[1].ed)) wrong ||= 'apart';
+  for (const c of cs) { c.undo.detach(); c.ed.destroy(); }
+  return wrong && `${seed}: ${wrong} (${log.join(' ')})`;
+}
+it('undoing sorts of paragraphs with notes and formulas loses and doubles nothing', async () => {
+  const wrong: string[] = [];
+  for (let seed = 1; seed <= 40; seed++) wrong.push(await sorted(seed));
+  expect(wrong.filter(Boolean)).toEqual([]);
+}, 30_000);
