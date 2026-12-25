@@ -3367,6 +3367,8 @@ export const PageBreaks = Extension.create({
               } else if (effectiveBottom - (leaf.hang ?? 0) > contentEnd + (leaf.kind === 'splittable' ? LINE_FIT_SLACK_PX : 0)) {
                 // Nothing above it on this page: moving it on would leave the page empty, so
                 // it stays and overflows, as in LibreOffice — e.g. below a page-tall footer.
+                // The space above that the box holds and a page top takes off.
+                const topSpace = !leaf.inTableCell && !keeps && (!marginModel || leaf.lifted) ? leaf.spaceAbove ?? 0 : 0;
                 const pageOpener = effectiveTop - (parseFloat(getComputedStyle(leaf.el).marginTop) || 0) <= contentStart + 0.5;
                 if (leaf.kind === 'atomic') {
                   const cf = leaf.columnsFragment;
@@ -3385,7 +3387,7 @@ export const PageBreaks = Extension.create({
                     noPushReason = 'index-breaks-rows';
                   } else if (pageOpener && !cf) {
                     noPushReason = 'page-opener-no-push';
-                  } else if (leaf.naturalHeight <= textHeight(sectionIndex) || cf || leaf.indexHead !== undefined) {
+                  } else if (leaf.naturalHeight - (leaf.hang ?? 0) - topSpace <= textHeight(sectionIndex) + LINE_FIT_SLACK_PX || cf || leaf.indexHead !== undefined) {
                     // A columns fragment may be pushed even when taller than a page:
                     // the flow splits it again once it sits at the next page top.
                     const target = pageContentStart(page + 1, topAt(page + 1), grid);

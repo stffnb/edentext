@@ -5,6 +5,7 @@ import type { EditorView } from '@tiptap/pm/view';
 import { NodeSelection } from '@tiptap/pm/state';
 import { copiedWithoutSquares, fetchPictureBlob } from '../editor/paste';
 import { readPicture } from '../utils/pictureData';
+import { fitPicture } from './pictureFit';
 import { askText } from './PromptDialog.svelte';
 import { t } from '../i18n/i18n.svelte';
 
@@ -12,7 +13,7 @@ import { t } from '../i18n/i18n.svelte';
  * Insert ▸ Picture from web address: fetched once, as a pasted web picture is, and kept as
  * data; a site that withholds its pictures from other pages (CORS) gets a message.
  */
-export async function insertPictureFromUrl(editor: Editor | null, fit: (w: number, h: number) => { width: number; height: number }): Promise<void> {
+export async function insertPictureFromUrl(editor: Editor | null): Promise<void> {
   if (!editor) return;
   const m = t().image;
   const raw = (await askText(m.urlPrompt, '', 'https://…'))?.trim();
@@ -23,7 +24,7 @@ export async function insertPictureFromUrl(editor: Editor | null, fit: (w: numbe
   const pic = blob && await readPicture(blob);
   if (!pic) { alert(m.urlFailed); return; }
   const name = decodeURIComponent(url!.pathname.split('/').pop() ?? '') || url!.hostname;
-  editor.chain().focus().setImage({ src: pic.src, alt: name, ...fit(pic.width, pic.height) }).run();
+  editor.chain().focus().setImage({ src: pic.src, alt: name, ...fitPicture(editor, pic.width, pic.height) }).run();
 }
 
 // A picture leaves the document as a file of its own (Save Picture As…) and, copied alone,

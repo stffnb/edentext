@@ -6,7 +6,7 @@
 // until a second page and Backspace takes it away again. A line taller than a page, or a
 // reference wrapping over more than one, stays on the page it opens; the text goes on below it.
 // Blocks longer than a page fill their own section's text area on every page, also below a
-// break of their own, and leave the notes their room.
+// break of their own, and leave the notes their room. A tall picture goes in at a size that fits.
 // run.mjs calls it; alone: `DOM_PORT=n node tests/dom/pageFill.mjs`.
 import { pathToFileURL } from 'node:url';
 import { checker, collectErrors, openApp, previewServer, settle } from '../browser.mjs';
@@ -175,6 +175,62 @@ export async function longBlocks(browser, port, check, pageErrors) {
   }
 }
 
+// A portrait screenshot goes in no taller than a page can hold with its line, nor wider than
+// the text, on the caret's own paper: by Insert > Picture, pasted and dropped.
+export async function insertedPictures(browser, port, check, pageErrors) {
+  const text = words(400);
+  for (const [name, content, block, max, store] of [
+    ['on A4', [p('first'), p(text)], 1, [643, 971], {}],
+    ['on A5', [p('first'), p(text)], 1, [408, 643], { 'edentext-page-format': 'A5' }],
+    ['in a landscape section', [p('first'), p(text, opens)], 1, [971, 643], { 'edentext-hf-sections': '[{"orientation":"landscape"}]' }],
+    ['in a heading', [p('first'), { type: 'heading', attrs: { level: 1 }, content: [] }], 1, [643, 971], {}],
+  ]) {
+    for (const way of name === 'on A4' ? ['insert', 'paste', 'drop'] : ['paste']) {
+      const context = await browser.newContext({ viewport: { width: 1400, height: 1000 }, locale: 'en-US', serviceWorkers: 'block' });
+      const page = await context.newPage();
+      collectErrors(page, pageErrors, `picture ${name}: `);
+      await page.addInitScript((kept) => { for (const [k, v] of Object.entries(kept)) localStorage.setItem(k, v); },
+        { 'edentext-doc': JSON.stringify({ type: 'doc', content }), 'edentext-page-margins': '{"top":2,"bottom":2,"left":2,"right":2}', ...store });
+      try {
+        await page.goto(`http://localhost:${port}/`, { waitUntil: 'load' });
+        await settle(page, true, 60_000, 800);
+        const url = await page.evaluate(async ([way, block]) => {
+          const canvas = Object.assign(document.createElement('canvas'), { width: 1080, height: 2400 });
+          canvas.getContext('2d').fillRect(0, 0, 1080, 2400);
+          const { editor } = document.querySelector('.tiptap-host .tiptap');
+          let at = 0;
+          editor.state.doc.forEach((node, pos, i) => { if (i === block) at = pos + 1 + Math.min(300, node.content.size); });
+          editor.chain().focus().setTextSelection(at).run();
+          if (way === 'insert') return canvas.toDataURL();
+          const data = new DataTransfer();
+          data.items.add(new File([await new Promise((r) => canvas.toBlob(r))], 'shot.png', { type: 'image/png' }));
+          const { left, top } = editor.view.coordsAtPos(at);
+          editor.view.dom.dispatchEvent(way === 'paste' ? new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })
+            : new DragEvent('drop', { dataTransfer: data, clientX: left + 1, clientY: top + 5, bubbles: true, cancelable: true }));
+          return '';
+        }, [way, block]);
+        if (url) {
+          await page.locator('[role=tab]').filter({ hasText: /^Insert$/ }).first().click();
+          await page.locator('input[type=file][accept*="image"]').first()
+            .setInputFiles({ name: 'shot.png', mimeType: 'image/png', buffer: Buffer.from(url.split(',')[1], 'base64') });
+        }
+        const picture = '.tiptap-host .tiptap .image-node img';
+        await page.waitForSelector(picture, { timeout: 15_000 });
+        await settle(page, true, 60_000, 800);
+        const got = await page.evaluate((picture) => {
+          const r = document.querySelector(picture).getBoundingClientRect();
+          const sheet = [...document.querySelectorAll('.page-sheet')].map((s) => s.getBoundingClientRect()).find((s) => r.top >= s.top && r.top < s.bottom);
+          return { width: Math.round(r.width), height: Math.round(r.height), below: Math.round((sheet?.bottom ?? 0) - 75 - r.bottom) };
+        }, picture);
+        check(got.width <= max[0] && got.height < max[1] && got.height > max[1] - 25 && got.below >= 0,
+          `a tall picture by ${way} ${name} fits a page with its line (${JSON.stringify(got)})`);
+      } finally {
+        await context.close();
+      }
+    }
+  }
+}
+
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const { check, failures } = checker();
   const port = +(process.env.DOM_PORT ?? 4185);
@@ -184,6 +240,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     await pageFill(browser, port, check, pageErrors);
     await tallLines(browser, port, check, pageErrors);
     await longBlocks(browser, port, check, pageErrors);
+    await insertedPictures(browser, port, check, pageErrors);
     check(pageErrors.length === 0, `no uncaught page error${pageErrors.length ? `: ${pageErrors.slice(0, 3).join(' | ')}` : ''}`);
   } finally {
     await browser.close();

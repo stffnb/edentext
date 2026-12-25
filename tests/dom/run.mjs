@@ -36,7 +36,7 @@ import { paragraphMark } from './paragraphMark.mjs';
 import { indexUpdate } from './indexUpdate.mjs';
 import { printedPages } from './printedPages.mjs';
 import { emptyMark } from './emptyMark.mjs';
-import { pageFill, tallLines, longBlocks } from './pageFill.mjs';
+import { pageFill, tallLines, longBlocks, insertedPictures } from './pageFill.mjs';
 import { cutTable, tableBreak } from './tableBreak.mjs';
 import { layoutConsistency } from './layoutConsistency.mjs';
 
@@ -4566,6 +4566,7 @@ try {
     await pageFill(browser, PORT, check, pageErrors).catch((err) => check(false, `page fill threw: ${err.message ?? err}`));
     await tallLines(browser, PORT, check, pageErrors).catch((err) => check(false, `tall lines threw: ${err.message ?? err}`));
     await longBlocks(browser, PORT, check, pageErrors).catch((err) => check(false, `long blocks threw: ${err.message ?? err}`));
+    await insertedPictures(browser, PORT, check, pageErrors).catch((err) => check(false, `inserted pictures threw: ${err.message ?? err}`));
     // Rows added or deleted above a table's page break leave no row in a margin (tableBreak.mjs).
     await tableBreak(browser, PORT, check, pageErrors).catch((err) => check(false, `table break threw: ${err.message ?? err}`));
     await cutTable(browser, PORT, check, pageErrors).catch((err) => check(false, `cut table threw: ${err.message ?? err}`));

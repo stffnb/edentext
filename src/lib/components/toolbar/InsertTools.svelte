@@ -26,7 +26,7 @@
   import { openUserFieldDialog } from '../../editor/extensions/userFields';
   import { CONTROL_KINDS, insertFormControl, openControlProperties, selectedControl } from '../../editor/extensions/contentControl';
   import { pageDimsCm, type PageFormat } from '../../storage/pageFormat';
-  import { cmToPx, type PageMargins } from '../../storage/pageMargins';
+  import { type PageMargins } from '../../storage/pageMargins';
   import type { Orientation } from '../../storage/pageOrientation';
   import { clampHfDistance, DEFAULT_HF_DISTANCES, type HfDistances, type HfZone } from '../../storage/headerFooter';
   import { lengthAttrs, readLength, withUnit } from '../../i18n/lengthUnit.svelte';
@@ -37,6 +37,7 @@
   import { PAGE_NUMBER_ALIGNS, insertPageField, pageNumberPreset, type PageNumberAlign } from './pageNumber';
   import { readPicture } from '../../utils/pictureData';
   import { insertPictureFromUrl } from '../pictureFile';
+  import { fitPicture } from '../pictureFit';
   import CoverPageGallery from './CoverPageGallery.svelte';
 
   // The Insert category, as the ribbon's Insert tab.
@@ -72,16 +73,6 @@
   let canBlank = $derived(tick >= 0 && !!editor?.can().insertBlankPage());
   let hasRefs = $derived(tick >= 0 && !!editor && hasRefTargets(editor.state.doc));
 
-  // The page text box in px, so an inserted image never starts wider or taller than
-  // one page (the same content-width math the export does).
-  function contentBoxPx(): { maxW: number; maxH: number } {
-    const { w, h } = pageDimsCm(pageFormat, pageOrientation);
-    return {
-      maxW: Math.round(cmToPx(w - pageMargins.left - pageMargins.right)),
-      maxH: Math.round(cmToPx(h - pageMargins.top - pageMargins.bottom)),
-    };
-  }
-
   let imageInput = $state<HTMLInputElement | null>(null);
 
   function onImageFile(e: Event) {
@@ -90,15 +81,8 @@
     input.value = ''; // so the same file can be picked again
     if (!file || !editor) return; // editor = activeEditor (body or the active zone)
     void readPicture(file).then((pic) => {
-      if (pic) editor!.chain().focus().setImage({ src: pic.src, alt: file.name, ...fitToPage(pic.width, pic.height) }).run();
+      if (pic) editor!.chain().focus().setImage({ src: pic.src, alt: file.name, ...fitPicture(editor!, pic.width, pic.height) }).run();
     });
-  }
-
-  function fitToPage(w: number, h: number): { width: number; height: number } {
-    const { maxW, maxH } = contentBoxPx();
-    if (w > maxW) { h = (h * maxW) / w; w = maxW; }
-    if (h > maxH) { w = (w * maxH) / h; h = maxH; }
-    return { width: Math.round(w), height: Math.round(h) };
   }
 
   // The dialogs live in EventDialogs.svelte, which hears Ctrl+K and the context menu too.
@@ -134,7 +118,7 @@
   <IslandMenu id="picture" icon="image" cmd="picture" caretCmd="pictureMenu" title={t().toolbarExpanded.insertImage} caretTitle={t().image.insertFrom}
     disabled={!editor} onclick={() => imageInput?.click()}>
     <button data-cmd="pictureFromFile" onclick={() => { closeMenu(); imageInput?.click(); }}>{t().image.fromFile}</button>
-    <button data-cmd="pictureFromUrl" onclick={() => { closeMenu(); insertPictureFromUrl(editor, fitToPage); }}>{t().image.fromWeb}</button>
+    <button data-cmd="pictureFromUrl" onclick={() => { closeMenu(); insertPictureFromUrl(editor); }}>{t().image.fromWeb}</button>
   </IslandMenu>
   <IslandButton icon="textBox" cmd="textBox" title={t().toolbarExpanded.insertTextBox} disabled={!editor || !canBox} onclick={() => editor?.chain().focus().insertTextBox().run()} />
   {#if featureOn('charts')}

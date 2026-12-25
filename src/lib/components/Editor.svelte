@@ -26,6 +26,7 @@
   import ImageToolbar from './ImageToolbar.svelte';
   import { openFrameProperties } from './frameCommands';
   import { copyPictureBitmap } from './pictureFile';
+  import { fitPicture } from './pictureFit';
   import { readPicture } from '../utils/pictureData';
   import { inkClass } from '../utils/color';
   import TextBoxToolbar from './TextBoxToolbar.svelte';
@@ -1673,14 +1674,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
   }
 
   // --- Image insertion (drag-drop / paste); the toolbar button lives in
-  // ToolbarExpanded.svelte. Shared sizing mirrors the export content-width math. ---
-  function imageContentBoxPx(): { maxW: number; maxH: number } {
-    const land = orientation === 'landscape';
-    const wCm = (land ? 29.7 : 21) - pageMargins.left - pageMargins.right;
-    const hCm = (land ? 21 : 29.7) - pageMargins.top - pageMargins.bottom;
-    return { maxW: Math.round(cmToPx(wCm)), maxH: Math.round(cmToPx(hCm)) };
-  }
-
+  // InsertTools.svelte / InsertTab.svelte. All of them size it by pictureFit.ts. ---
   function imageFilesFrom(dt: DataTransfer | null): File[] {
     if (!dt) return [];
     const out: File[] = [];
@@ -1696,19 +1690,17 @@ import type { PageVAlign } from '../storage/pageVAlign';
     return out;
   }
 
-  // The picture's own size, held within the page's text area; null where the browser
-  // cannot decode it.
-  function fittedSize(src: string): Promise<{ width: number; height: number } | null> {
+  // The size a picture goes in at (at `pos`, else the caret); null where the browser cannot
+  // decode it.
+  async function fittedSize(src: string, pos?: number): Promise<{ width: number; height: number } | null> {
+    const own = await pictureSize(src);
+    return own && editor ? fitPicture(editor, own.width, own.height, pos) : own;
+  }
+
+  function pictureSize(src: string): Promise<{ width: number; height: number } | null> {
     return new Promise((resolve) => {
       const probe = document.createElement('img');
-      probe.onload = () => {
-        let w = probe.naturalWidth || 1;
-        let h = probe.naturalHeight || 1;
-        const { maxW, maxH } = imageContentBoxPx();
-        if (w > maxW) { h = (h * maxW) / w; w = maxW; }
-        if (h > maxH) { w = (w * maxH) / h; h = maxH; }
-        resolve({ width: Math.round(w), height: Math.round(h) });
-      };
+      probe.onload = () => resolve({ width: probe.naturalWidth || 1, height: probe.naturalHeight || 1 });
       probe.onerror = () => resolve(null);
       probe.src = src;
     });
@@ -1718,7 +1710,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
     const ed = editor;
     if (!ed) return;
     void readPicture(file).then(async (pic) => {
-      const size = pic && await fittedSize(pic.src);
+      const size = pic && await fittedSize(pic.src, pos ?? undefined);
       if (!pic || !size) return;
       const attrs = { src: pic.src, alt: file.name, ...size };
       if (pos == null) ed.chain().focus().setImage(attrs).run();
@@ -1856,7 +1848,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
           },
         },
         // The direct prop wins over every plugin's, so the fitting fixes run here.
-        transformPastedHTML: (html) => localPastedHtml(html, { view: () => editor?.view ?? null, fit: fittedSize }),
+        transformPastedHTML: (html) => localPastedHtml(html, { view: () => editor?.view ?? null, fit: (src) => fittedSize(src) }),
         transformPasted: (raw, view) => fitPastedSlice(raw, view.state),
         transformCopied: (slice) => copiedWithoutSquares(slice),
         // Other applications get real lists and tables with resolved fonts and colours, and
