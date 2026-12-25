@@ -144,6 +144,22 @@ try {
   await undo(b);
   await verify(both, ([va, vb]) => recorded > 0 && va.marks === 0 && vb.marks === 0 && va.text === '' && vb.text === '', (v) => `an undo while recording leaves no change (${recorded} marked before, ${json(v)})`);
 
+  // The paragraph dialog's OK over two tabs, B still recording: one undo takes it all back.
+  const para = (page) => page.evaluate(() => { const n = document.querySelector('.tiptap-host .tiptap').editor.state.doc.firstChild; return [n.type.name, n.attrs.spaceBefore, n.attrs.keepLines].join(' '); });
+  const wasPara = await para(b);
+  await b.evaluate(() => window.dispatchEvent(new Event('odf-open-paragraph-dialog')));
+  const dialog = b.locator('dialog[aria-label="Paragraph"]');
+  await dialog.locator('select').nth(2).selectOption('2');
+  await dialog.locator('.grid').first().locator('input[type="text"]').nth(3).fill('7');
+  await dialog.getByRole('tab').nth(1).click();
+  await dialog.locator('.flow [type=checkbox]').nth(2).click();
+  await dialog.getByRole('button', { name: 'OK', exact: true }).click();
+  await pause();
+  const bothParas = async () => [await para(a), await para(b)];
+  await verify(bothParas, (v) => v.every((x) => x === 'heading 7 true'), (v) => `the paragraph dialog's OK reaches both (${json(v)})`);
+  await undo(b);
+  await verify(bothParas, (v) => v.every((x) => x === wasPara), (v) => `one undo takes the whole dialog back (${json(v)})`);
+
   // A and B change different styles before either hears of the other's.
   await putStyle(a, 'Heading 1', { fontSizePt: 30 }, {});
   await putStyle(b, 'Quotations', {}, { spaceAfter: 20 });

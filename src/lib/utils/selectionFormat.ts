@@ -99,16 +99,19 @@ export function uniformFontSize(state: EditorState): string {
   return sizes.size > 1 ? '' : [...sizes][0] ?? DEFAULT_FONT_SIZE;
 }
 
+/** What the readers below need of an editor: its view, or a dialog's draft of it (editor/draft.ts). */
+export type ShownView = Pick<EditorView, 'dom' | 'nodeDOM'> & { state: Pick<EditorState, 'doc' | 'selection'> };
+
 /** What a block's style lends its paragraph format. A header or footer zone draws its unnamed
  *  paragraphs without the default style's half of it (styleSheet.ts). */
-function lentPara(view: EditorView, node: PMNode): ParaProps {
+function lentPara(view: ShownView, node: PMNode): ParaProps {
   if (!node.attrs.styleName && (node.type.name === 'note' || (node.type.name === 'paragraph' && view.dom.closest('.hf-zone')))) return {};
   return resolveStyle(styleSheet(), blockStyleName(node)).para;
 }
 
 /** The value every selected block is drawn with, undefined where they differ. `read` gets the
  *  block and what its style lends it; `none` answers for a selection without text. */
-export function shownBlocks<T>(view: EditorView, read: (node: PMNode, lent: ParaProps) => T, none: T): T | undefined {
+export function shownBlocks<T>(view: ShownView, read: (node: PMNode, lent: ParaProps) => T, none: T): T | undefined {
   const lent = new Map<string, ParaProps>();
   const values = new Set<T>();
   for (const { node } of selectedBlocks(view.state)) {
@@ -121,12 +124,12 @@ export function shownBlocks<T>(view: EditorView, read: (node: PMNode, lent: Para
 }
 
 /** A paragraph property the selection shows: the block's own, else its style's, else `none`. */
-export const shownPara = <K extends keyof ParaProps, T>(view: EditorView, key: K, none: T): NonNullable<ParaProps[K]> | T | undefined =>
+export const shownPara = <K extends keyof ParaProps, T>(view: ShownView, key: K, none: T): NonNullable<ParaProps[K]> | T | undefined =>
   shownBlocks<NonNullable<ParaProps[K]> | T>(view, (node, lent) => (node.attrs[key] ?? lent[key] ?? none) as NonNullable<ParaProps[K]> | T, none);
 
 export type IndentKey = 'indent' | 'indentRight' | 'indentFirst';
 /** An indent the selection shows, in cm or in characters of each block's size. */
-export function shownIndent(view: EditorView, key: IndentKey, unit: 'cm' | 'chars' = 'cm'): number | undefined {
+export function shownIndent(view: ShownView, key: IndentKey, unit: 'cm' | 'chars' = 'cm'): number | undefined {
   return shownBlocks(view, (node, lent) => {
     const cmPerChar = parseFloat(blockFontSize(node)) / 72 * 2.54;
     const chars = node.attrs[`${key}Chars`] as number | null | undefined;
@@ -141,7 +144,7 @@ export const shownFill = (fill: string | null | undefined): string | null => (fi
 // The edge each selected paragraph is drawn at: its own alignment, else its style's, else
 // the side its direction starts at (read off the rendered block, which knows the page's,
 // a table's and its own direction). '' where the paragraphs differ.
-export function shownAlign(view: EditorView): string {
+export function shownAlign(view: ShownView): string {
   const sel = view.state.selection;
   // A table selected whole shows its own alignment, which the buttons then set; one filling
   // its column shows its cells' text, which they set there.
@@ -159,7 +162,9 @@ export function shownAlign(view: EditorView): string {
       const el = view.nodeDOM(pos);
       const cs = el instanceof Element ? getComputedStyle(el) : null;
       const ta = own ? 'start' : (cs?.textAlign ?? 'start').replace(/^-webkit-|^auto$/, (m) => (m === 'auto' ? 'start' : ''));
-      v = ta === 'start' || ta === 'end' ? ((ta === 'end') !== (cs?.direction === 'rtl') ? 'right' : 'left') : ta;
+      // The block's own direction off the node: a draft's is not rendered yet.
+      const dir = node.attrs.dir ?? (el?.parentElement ? getComputedStyle(el.parentElement).direction : cs?.direction);
+      v = ta === 'start' || ta === 'end' ? ((ta === 'end') !== (dir === 'rtl') ? 'right' : 'left') : ta;
     }
     if (value === undefined) value = v;
     else if (value !== v) mixed = true;

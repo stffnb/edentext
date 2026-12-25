@@ -2,10 +2,11 @@
 
 // The Paragraph dialog's fields and the ribbon's show the value the page draws, a style's
 // included, and stay blank (a checkbox half set) where the selected blocks differ. Clicking
-// in and leaving changes nothing; a typed value, 0 too, reaches every block.
+// in and leaving changes nothing; a typed value, 0 too, reaches every block. The dialog's
+// changes wait for OK or Apply, one undo step over all its tabs; Cancel drops them.
 // run.mjs calls it; alone: `DOM_PORT=n node tests/dom/paragraphFields.mjs`, SHOTS=dir for pictures.
 import { pathToFileURL } from 'node:url';
-import { checker, collectErrors, devServer, openApp } from '../browser.mjs';
+import { MOD, checker, collectErrors, devServer, openApp } from '../browser.mjs';
 
 const p = (text, attrs = {}) => ({ type: 'paragraph', attrs, content: [{ type: 'text', text }] });
 const list = (...items) => [{ type: 'bulletList', content: items.map((i) => ({ type: 'listItem', content: [i] })) }];
@@ -52,6 +53,8 @@ export async function paragraphFields(browser, port, check, pageErrors) {
   };
   const open = async () => { await page.evaluate(() => window.dispatchEvent(new Event('odf-open-paragraph-dialog'))); await dialog.waitFor({ state: 'visible' }); };
   const close = async () => { await page.keyboard.press('Escape'); await dialog.waitFor({ state: 'hidden' }); await page.waitForTimeout(50); };
+  const button = (name) => dialog.getByRole('button', { name, exact: true });
+  const apply = async () => { if (await button('Apply').isEnabled()) await button('Apply').click(); await page.waitForTimeout(50); };
   const steps = () => page.evaluate(() => window.__docs - 1);
   const attrs = (...names) => page.evaluate((names) => {
     const out = [];
@@ -86,19 +89,24 @@ export async function paragraphFields(browser, port, check, pageErrors) {
         await page.screenshot({ path: `${process.env.SHOTS}/${name.replace(/\W+/g, '-')}-${colorScheme}.png` });
       }
       // In and out again by Enter and by Tab, blank or filled.
-      for (const key of Object.keys(NUMBER[where])) for (const leave of ['Enter', 'Tab']) {
+      for (const key of Object.keys(NUMBER[where])) for (const leave of where === 'dialog' ? ['Tab'] : ['Enter', 'Tab']) {
         await box(where, key).click();
         await page.keyboard.press(leave);
       }
+      if (where === 'dialog') {
+        if (await button('Apply').isEnabled()) moved.push(`${name}: Apply is on`);
+        await box(where, 'before').click();
+        await page.keyboard.press('Enter'); // OK
+        await dialog.waitFor({ state: 'hidden' });
+      }
       await page.waitForTimeout(50);
       if (await steps()) moved.push(`${where}, ${name}: ${await attrs('spaceBefore', 'spaceAfter', 'indent', 'indentRight', 'indentFirst')}`);
-      if (where === 'dialog') await close();
     }
     check(wrong.length === 0, `the paragraph fields show what the page draws, blank where the selection differs${wrong.length ? ` (${wrong.length}): ${wrong.slice(0, 8).join(' | ')}` : ''}`);
     check(moved.length === 0, `clicking into a paragraph field and leaving it changes nothing${moved.length ? `: ${moved.slice(0, 4).join(' | ')}` : ''}`);
 
     const typed = [];
-    const type = async (where, key, text) => { await box(where, key).click({ clickCount: 3 }); await page.keyboard.type(text); await page.keyboard.press('Enter'); await page.waitForTimeout(80); };
+    const type = async (where, key, text) => { await box(where, key).click({ clickCount: 3 }); await page.keyboard.type(text); await page.keyboard.press(where === 'dialog' ? 'Tab' : 'Enter'); if (where === 'dialog') await apply(); await page.waitForTimeout(80); };
     const expect = async (what, got, want) => { if (got !== want) typed.push(`${what}: ${got}, not ${want}`); };
     for (const where of ['dialog', 'ribbon']) {
       await load(list(lent('a'), lent('b', { spaceBefore: 12 })), 'a', 'b');
@@ -120,9 +128,108 @@ export async function paragraphFields(browser, port, check, pageErrors) {
     await load(SHOWN.find(([n]) => n === 'every flag mixed')[1], 'a', 'b');
     await open();
     await dialog.locator('.grid').first().locator('[type=checkbox]').click();
+    await apply();
     await expect('a half-set box', `${await attrs('contextualSpacing')}, ${(await read('dialog')).same}`, 'true true, true');
     await close();
     check(typed.length === 0, `a typed paragraph value reaches every selected block, a refused one leaves the field as it was${typed.length ? `: ${typed.join(' | ')}` : ''}`);
+
+    // The draft: what is typed, picked and ticked waits for OK or Apply.
+    const off = [];
+    const same = (what, got, want) => { if (got !== want) off.push(`${what}: ${got}, not ${want}`); };
+    const tab = (name) => dialog.getByRole('tab', { name, exact: true }).click();
+    const fill = async (key, text) => { await box('dialog', key).click({ clickCount: 3 }); await page.keyboard.type(text); };
+    const undo = async () => { await page.keyboard.press(`${MOD}+z`); await page.waitForTimeout(80); };
+    const gone = async () => { await dialog.waitFor({ state: 'hidden' }); await page.waitForTimeout(80); };
+    const spaced = () => list(p('a', { spaceAfter: 9 }), p('b', { spaceBefore: 12, spaceAfter: 18 }), p('c'));
+    const SPACES = ['spaceBefore', 'spaceAfter'];
+
+    for (const [how, leave] of [['OK', () => button('OK').click()], ['Enter', () => page.keyboard.press('Enter')]]) {
+      await load(spaced(), 'a', 'c');
+      await open();
+      await fill('before', '7');
+      same(`${how}, before it`, await steps(), 0);
+      await leave();
+      await gone();
+      same(`a value typed, then ${how}`, `${await attrs(...SPACES)}, ${await steps()} step`, '7/9 7/18 7/-, 1 step');
+    }
+    for (const [how, leave] of [['Escape', () => page.keyboard.press('Escape')], ['Cancel', () => button('Cancel').click()], ['a click beside', () => page.mouse.click(5, 500)]]) {
+      await load(spaced(), 'a', 'c');
+      await open();
+      await fill('after', '3');
+      await page.keyboard.press('Tab');
+      await fill('before', '7');
+      await leave();
+      await gone();
+      await open();
+      same(`${how} after a change`, `${await steps()} steps, before "${await box('dialog', 'before').inputValue()}", Apply ${await button('Apply').isEnabled()}`, '0 steps, before "", Apply false');
+      await close();
+    }
+
+    // Every tab at once, with and without change recording: one step, and a second Apply is another.
+    const TRACK = '/src/lib/storage/trackChanges.svelte.ts';
+    for (const recording of [false, true]) {
+      await load([p('a'), p('b')], 'a', 'b');
+      await page.evaluate(async ([url, on]) => (await import(url)).setRecordChanges(on), [TRACK, recording]);
+      const what = recording ? 'recording, ' : '';
+      const NAMES = ['level', 'indentRight', 'keepNext', 'dropCap', ...SPACES];
+      const now = async () => (await attrs(...NAMES)).replaceAll('[object Object]', 'cap');
+      const before = await now();
+      await open();
+      await dialog.locator('select').nth(2).selectOption('2');
+      same(`${what}keep with next beside a drafted level`, (await read('dialog')).next, false);
+      await fill('right', '1');
+      await tab('Line and page breaks');
+      await dialog.locator('.flow [type=checkbox]').nth(1).click();
+      await tab('Drop caps');
+      await dialog.locator('.caps [type=checkbox]').first().click();
+      same(`${what}three tabs drafted`, `${await now()}, ${await steps()} steps`, `${before}, 0 steps`);
+      await button('Apply').click();
+      await page.waitForTimeout(80);
+      const once = await now();
+      same(`${what}three tabs applied`, `${once}, open ${await dialog.isVisible()}, Apply ${await button('Apply').isEnabled()}`, '2/1/-/cap/-/- 2/1/-/cap/-/-, open true, Apply false');
+      await tab('Indents and spacing');
+      await fill('before', '5');
+      await button('OK').click();
+      await gone();
+      same(`${what}a second time`, await now(), '2/1/-/cap/5/- 2/1/-/cap/5/-');
+      await undo();
+      same(`${what}one undo`, await now(), once);
+      await undo();
+      same(`${what}two undos`, await now(), before);
+    }
+    await page.evaluate(async (url) => (await import(url)).setRecordChanges(false), TRACK);
+
+    // Back to what it was is no change; Enter submits from a typed field alone, never mid-composition.
+    await load([p('a', { indent: 1.27 }), p('b', { indent: 1.27 }), p('x')], 'a', 'b');
+    await open();
+    const unit = dialog.locator('select.unit').first();
+    await unit.selectOption('chars');
+    same('characters', `${await box('dialog', 'left').inputValue()}, Apply ${await button('Apply').isEnabled()}`, '3, Apply true');
+    await unit.selectOption('cm');
+    const rule = dialog.locator('.grid').first().locator('[type=checkbox]');
+    await rule.click();
+    await rule.click();
+    same('changed and changed back', `${await box('dialog', 'left').inputValue()}, Apply ${await button('Apply').isEnabled()}`, '1.27, Apply false');
+    await rule.press('Enter');
+    await box('dialog', 'before').evaluate((e) => e.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true, cancelable: true })));
+    await page.waitForTimeout(80);
+    same('Enter on a checkbox and in a composition leaves it open', await dialog.isVisible(), true);
+    // The text and the selection move on beneath the dialog: OK writes where the selection is.
+    await fill('before', '4');
+    await page.keyboard.press('Tab');
+    await page.evaluate(() => {
+      const ed = document.querySelector('.tiptap-host .tiptap').editor;
+      ed.commands.insertContentAt(0, { type: 'paragraph', content: [{ type: 'text', text: 'new' }] });
+      let at; ed.state.doc.descendants((n, pos) => { if (n.isTextblock && n.textContent === 'x') at = pos + 1; });
+      ed.commands.setTextSelection(at);
+    });
+    await page.waitForTimeout(80);
+    same('fields after the selection moved', `${await box('dialog', 'left').inputValue()}, ${await box('dialog', 'before').inputValue()}`, '0, 4');
+    await button('Tabs…').click();
+    await gone();
+    same('the Tabs button', `${await attrs('spaceBefore')}, tabs open ${await page.locator('dialog[open]').count()}`, '- - - 4, tabs open 1');
+    await page.keyboard.press('Escape');
+    check(off.length === 0, `the paragraph dialog writes on OK and Apply alone, in one undo step${off.length ? ` (${off.length}): ${off.slice(0, 8).join(' | ')}` : ''}`);
   } finally {
     await page.close();
   }

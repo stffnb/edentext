@@ -4,9 +4,10 @@
   import { formatDecimal, parseDecimal } from '../i18n/number';
   import { formatLength, lengthAttrs, parseLength, readLength, unitSymbol } from '../i18n/lengthUnit.svelte';
   import type { Editor } from '@tiptap/core';
-  import { shownAlign, shownBlocks, shownIndent, shownPara } from '../utils/selectionFormat';
+  import { shownAlign, shownBlocks, shownIndent, shownPara, type ShownView } from '../utils/selectionFormat';
   import { commitTick, commitTyped } from '../utils/fieldCommit';
   import { selectedBlocks } from '../editor/selectedBlocks';
+  import { applyDraft, draftView, type DraftStep } from '../editor/draft';
   import { styleLabel, t } from '../i18n/i18n.svelte';
   import { blockFontSize } from '../utils/fontSize';
   import { atLeastPt, atLeastValue, exactPt } from '../utils/lineSpacing';
@@ -22,7 +23,8 @@
 
   type Pane = 'indents' | 'breaks' | 'dropCaps';
 
-  // Word's Paragraph dialog. Indents and spacing duplicate the ribbon's fields on
+  // Word's Paragraph dialog: changes collect in a draft over all three tabs, which OK and
+  // Apply write in one undo step and Cancel drops. Indents and spacing duplicate the ribbon's fields on
   // purpose; the second tab is the only place the text-flow attrs can be set, the third
   // LibreOffice's drop caps.
   let { open = $bindable(false), pane = $bindable<Pane>('indents'), editor, tick, onTabs }: {
@@ -34,10 +36,7 @@
   } = $props();
 
   let dialogEl = $state<HTMLDialogElement | null>(null);
-
-  $effect(() => {
-    if (open) { unitPicked = {}; multiplePicked = false; }
-  });
+  let okEl = $state<HTMLButtonElement | null>(null);
 
   $effect(() => {
     const el = dialogEl;
@@ -47,57 +46,127 @@
   });
 
   // The editor the fields read, none while the dialog is closed.
-  let live = $derived(open ? editor : null);
+  let live = $derived(open && editor && !editor.isDestroyed ? editor : null);
+
+  // One step per changed field, by the field's key; every other field follows the document.
+  let steps = $state.raw<Record<string, DraftStep>>({});
+  // The outline level first: it swaps the node the others' steps then write to.
+  const inOrder = (s: Record<string, DraftStep>) => Object.entries(s).sort(([a], [b]) => +(b === 'level') - +(a === 'level')).map(([, step]) => step);
+  let draft = $derived(live && tick >= 0 ? draftView(live, inOrder(steps)) : null);
+  let seen = $derived(read(draft));
+  // A typed value counts as a change before its field commits it.
+  let typing = $state(false);
+  let changed = $derived(typing || (!!live && !!draft && !draft.state.doc.eq(live.state.doc)));
+
+  $effect(() => {
+    if (open) reset();
+  });
+  function reset() {
+    steps = {};
+    unitPicked = {};
+    unitBack = {};
+    multiplePicked = false;
+    typing = false;
+  }
+
+  // Drafts a field's step, or drops it where `keys` then show what they show without it.
+  function put(key: string, step: DraftStep | undefined, keys: (keyof Shown)[] = [key as keyof Shown]) {
+    if (!live) return;
+    const { [key]: _, ...rest } = steps;
+    steps = rest;
+    if (!step) return;
+    const without = seen;
+    steps = { ...rest, [key]: step };
+    if (keys.every((k) => seen[k] === without[k])) steps = rest;
+  }
+
+  // The field being typed in commits on leaving it, which a click on a button does not do everywhere.
+  function commitField() {
+    const el = document.activeElement;
+    if (el instanceof HTMLInputElement && dialogEl?.contains(el)) el.blur();
+  }
+  function apply(focus = false) {
+    commitField();
+    typing = false;
+    if (live && changed) applyDraft(live, inOrder(steps), focus);
+    reset();
+  }
+  function ok() {
+    apply(true);
+    open = false;
+  }
+  // Enter in a field is OK, unless it ends an input method's composition.
+  function onKeydown(e: KeyboardEvent) {
+    if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229 || !isTyped(e.target)) return;
+    e.preventDefault();
+    ok();
+  }
+  const isTyped = (el: EventTarget | null) => el instanceof HTMLInputElement && el.type !== 'checkbox';
+  // Only a press that began beside the dialog closes it, not a text selection dragged out.
+  let pressed: EventTarget | null = null;
 
   const ALIGNS = ['left', 'center', 'right', 'justify'] as const;
 
-  // The edge the paragraph is drawn at, an unset one's included; a selection mixing two
-  // alignments reads '' and leaves the box blank.
-  let align = $derived(live && tick >= 0 ? shownAlign(live.view) : 'left');
   const num = (v: number | undefined) => (v === undefined ? '' : formatDecimal(v));
   // What the selected blocks show, undefined where they differ: a field is blank then, a
   // checkbox half set, and a select gets MIXED, which none of its options has.
   const MIXED = 'mixed';
-  function shown<T>(read: (node: PMNode, lent: ParaProps) => T, none: T): T | undefined {
-    return live && tick >= 0 ? shownBlocks(live.view, read, none) : none;
+  type Shown = ReturnType<typeof read>;
+  function read(view: ShownView | null) {
+    const shown = <T,>(get: (node: PMNode, lent: ParaProps) => T, none: T): T | undefined => (view ? shownBlocks(view, get, none) : none);
+    const flag = (f: Flag) => shown((n, lent) => f.on(n, lent), f.none ?? false);
+    const capField = <K extends keyof DropCap>(key: K) => shown((n) => (capOf(n) ?? DROP_CAP_DEFAULT)[key], DROP_CAP_DEFAULT[key]);
+    const unit = (field: Field): Unit => (shown((n) => n.attrs[`${KEYS[field]}Chars`] != null, false) ? 'chars' : 'cm');
+    const indent = (field: Field) => (view ? shownIndent(view, KEYS[field], unitPicked[field] ?? unit(field)) : 0);
+    return {
+      // The edge the paragraph is drawn at, an unset one's included; '' leaves the box blank.
+      align: view ? shownAlign(view) : 'left',
+      // '' is the page's own direction (LibreOffice's "Use superordinate object settings").
+      dir: shown((n) => (n.attrs.dir as string | null) ?? '', '') ?? MIXED,
+      // A heading's level, '' for body text.
+      level: shown((n) => (n.type.name === 'heading' ? String(n.attrs.level ?? 1) : ''), '') ?? MIXED,
+      left: indent('left'), right: indent('right'), first: indent('first'),
+      leftUnit: unit('left'), rightUnit: unit('right'), firstUnit: unit('first'),
+      spaceBefore: view ? shownPara(view, 'spaceBefore', 0) : 0,
+      spaceAfter: view ? shownPara(view, 'spaceAfter', 0) : 0,
+      line: view ? shownPara(view, 'lineHeight', '1') : '1',
+      contextualSpacing: flag(FLAGS.contextualSpacing), widowControl: flag(FLAGS.widowControl), keepNext: flag(FLAGS.keepNext),
+      keepLines: flag(FLAGS.keepLines), hyphenate: flag(FLAGS.hyphenate), pageBreakBefore: flag(FLAGS.pageBreakBefore),
+      // The drop caps of the selection; a field edits its one value in every block.
+      cap: shown((n) => !!capOf(n), false),
+      capWord: shown((n) => (capOf(n) ?? DROP_CAP_DEFAULT).length === 0, false),
+      capLines: capField('lines'), capLength: capField('length'), capDistance: capField('distance'), capStyle: capField('style'),
+    };
   }
-  // '' is the page's own direction (LibreOffice's "Use superordinate object settings").
-  let dir = $derived(shown((n) => (n.attrs.dir as string | null) ?? '', '') ?? MIXED);
+
   // The indent fields count characters when the block does, or once picked.
   let unitPicked = $state<Partial<Record<Field, Unit>>>({});
   const KEYS = { left: 'indent', right: 'indentRight', first: 'indentFirst' } as const;
-  const unitOf = (field: Field): Unit => unitPicked[field] ?? (shown((n) => n.attrs[`${KEYS[field]}Chars`] != null, false) ? 'chars' : 'cm');
-  let units = $derived({ left: unitOf('left'), right: unitOf('right'), first: unitOf('first') } as Record<Field, Unit>);
-  const indentOf = (field: Field) => (live && tick >= 0 ? shownIndent(live.view, KEYS[field], units[field]) : 0);
-  let values = $derived({ left: indentOf('left'), right: indentOf('right'), first: indentOf('first') } as Record<Field, number | undefined>);
-  let spaceBefore = $derived(live && tick >= 0 ? shownPara(live.view, 'spaceBefore', 0) : 0);
-  let spaceAfter = $derived(live && tick >= 0 ? shownPara(live.view, 'spaceAfter', 0) : 0);
-  let lineHeight = $derived(live && tick >= 0 ? shownPara(live.view, 'lineHeight', '1') : '1');
+  let units = $derived({ left: unitPicked.left ?? seen.leftUnit, right: unitPicked.right ?? seen.rightUnit, first: unitPicked.first ?? seen.firstUnit } as Record<Field, Unit>);
+
   // A fixed spacing is a height in pt ('28pt'), a least one 'min:28pt', the rest factors:
   // a preset, or any multiple typed in.
   const LINE_FACTORS = ['1', '1.15', '1.5', '2', '2.5', '3'];
   let multiplePicked = $state(false);
-  let lineKind = $derived(lineHeight === undefined ? MIXED : exactPt(lineHeight) != null ? 'fixed' : atLeastPt(lineHeight) != null ? 'atLeast'
-    : multiplePicked || !LINE_FACTORS.includes(String(lineHeight)) ? 'multiple' : String(lineHeight));
-  let linePt = $derived(exactPt(lineHeight) ?? atLeastPt(lineHeight) ?? 12);
+  let lineKind = $derived(seen.line === undefined ? MIXED : exactPt(seen.line) != null ? 'fixed' : atLeastPt(seen.line) != null ? 'atLeast'
+    : multiplePicked || !LINE_FACTORS.includes(String(seen.line)) ? 'multiple' : String(seen.line));
+  let linePt = $derived(exactPt(seen.line) ?? atLeastPt(seen.line) ?? 12);
+  const putLine = (value: string) => put('line', (c) => c.setLineHeight(value));
 
   function pickLineKind(v: string) {
-    multiplePicked = v === 'multiple';
-    const factor = Number(lineHeight);
+    const factor = Number(seen.line);
     const value = v === 'fixed' ? `${linePt}pt` : v === 'atLeast' ? atLeastValue(linePt)
-      : v === 'multiple' ? (Number.isFinite(factor) && factor > 0 ? String(lineHeight) : '1') : v;
-    editor?.chain().focus().setLineHeight(value).run();
+      : v === 'multiple' ? (Number.isFinite(factor) && factor > 0 ? String(seen.line) : '1') : v;
+    multiplePicked = v === 'multiple';
+    putLine(value);
   }
 
-  let lineAmount = $derived(lineKind === 'multiple' ? num(Number(lineHeight) || 1) : num(linePt));
+  let lineAmount = $derived(lineKind === 'multiple' ? num(Number(seen.line) || 1) : num(linePt));
   function setLineAmount(v: number) {
     if (!(v > 0)) return;
-    const value = lineKind === 'fixed' ? `${v}pt` : lineKind === 'atLeast' ? atLeastValue(v) : String(Math.min(v, 10));
-    editor?.chain().focus().setLineHeight(value).run();
+    putLine(lineKind === 'fixed' ? `${v}pt` : lineKind === 'atLeast' ? atLeastValue(v) : String(Math.min(v, 10)));
   }
 
-  // A heading's level, '' for body text.
-  let outlineLevel = $derived(shown((n) => (n.type.name === 'heading' ? String(n.attrs.level ?? 1) : ''), '') ?? MIXED);
   const LEVELS = Array.from({ length: MAX_HEADING_LEVEL }, (_, i) => i + 1);
 
   // Each checkbox: what a block shows, its style's setting included, and the attr that sets
@@ -116,31 +185,35 @@
     // The block's own break, else its style's unless the block says 'none'.
     pageBreakBefore: { attr: 'breakBefore', on: (n) => breaksBefore(n), store: (v, _n, lent) => (v === (lent.pageBreakBefore === true) ? null : v ? 'page' : 'none') },
   } satisfies Record<string, Flag>;
-  const flagOn = (f: Flag) => shown((n, lent) => f.on(n, lent), f.none ?? false);
-  const setFlag = (f: Flag, v: boolean) => setBlocks((n, lent) => (f.on(n, lent) === v ? null : { [f.attr]: f.store(v, n, lent) }));
-  const FLOW = [['widowControl', FLAGS.widowControl], ['keepNext', FLAGS.keepNext], ['keepLines', FLAGS.keepLines], ['hyphenate', FLAGS.hyphenate], ['pageBreakBefore', FLAGS.pageBreakBefore]] as const;
+  const setFlag = (name: keyof typeof FLAGS, v: boolean) => {
+    const f: Flag = FLAGS[name];
+    put(name, blocks((n, lent) => (f.on(n, lent) === v ? null : { [f.attr]: f.store(v, n, lent) })));
+  };
+  const FLOW = ['widowControl', 'keepNext', 'keepLines', 'hyphenate', 'pageBreakBefore'] as const;
 
-  // The drop caps of the selection; a field edits its one value in every block.
   const capOf = (n: PMNode) => normalizeDropCap(n.attrs.dropCap);
-  let dropCap = $derived(shown((n) => !!capOf(n), false));
-  const capField = <K extends keyof DropCap>(key: K) => shown((n) => (capOf(n) ?? DROP_CAP_DEFAULT)[key], DROP_CAP_DEFAULT[key]);
-  let cap = $derived({ lines: capField('lines'), length: capField('length'), distance: capField('distance'), style: capField('style') });
-  let capWord = $derived(shown((n) => (capOf(n) ?? DROP_CAP_DEFAULT).length === 0, false));
+  // The drop cap fields share one attr, so their changes gather in one step.
+  let capChange: Partial<DropCap> | null = null;
   function setDropCap(change: Partial<DropCap> | null) {
-    setBlocks((n) => ({ dropCap: change && normalizeDropCap({ ...(capOf(n) ?? DROP_CAP_DEFAULT), ...change }) }));
+    const all = change && { ...(steps.dropCap ? capChange : null), ...change };
+    capChange = all;
+    put('dropCap', blocks((n) => ({ dropCap: all && normalizeDropCap({ ...(capOf(n) ?? DROP_CAP_DEFAULT), ...all }) })),
+      ['cap', 'capLines', 'capLength', 'capDistance', 'capStyle']);
   }
+  let capLength = $derived(seen.capLength === undefined ? '' : String(seen.capLength || 1));
+  const distanceText = (cm: number | undefined) => String(lengthAttrs(cm).value);
+  const atLeast = (min: number, v: number) => (v >= min ? v : NaN);
 
   // Every paragraph and heading in the selection takes what `attrs` answers for it (null: nothing).
-  function setBlocks(attrs: (node: PMNode, lent: ParaProps) => Record<string, unknown> | null) {
-    editor?.chain().focus().command(({ state, tr }) => {
+  const blocks = (attrs: (node: PMNode, lent: ParaProps) => Record<string, unknown> | null): DraftStep => (c) =>
+    c.command(({ state, tr }) => {
       for (const { node, pos } of selectedBlocks(state)) {
         const set = /^(paragraph|heading)$/.test(node.type.name) ? attrs(node, blockStyleOf(node).para) : null;
         if (set) tr.setNodeMarkup(pos, undefined, { ...node.attrs, ...set });
       }
       return true;
-    }).run();
-  }
-  const setAttr = (attr: string, value: unknown) => setBlocks(() => ({ [attr]: value }));
+    });
+  const setAttr = (attr: 'dir' | 'spaceBefore' | 'spaceAfter', value: unknown) => put(attr, blocks(() => ({ [attr]: value })));
 
   // Through the commands, so a field's two units replace each other.
   // A length field reads its unit suffix or the chosen unit; a character count is a plain number.
@@ -148,23 +221,32 @@
     const unit = units[field], chars = unit === 'chars';
     commitTyped(input, indentText(field), chars ? parseDecimal : parseLength, chars ? num : formatLength, (v) => applyIndent(field, v, unit));
   }
-  const indentText = (field: Field) => (units[field] === 'chars' ? num(values[field]) : formatLength(values[field]));
+  const indentText = (field: Field) => (units[field] === 'chars' ? num(seen[field]) : formatLength(seen[field]));
   function applyIndent(field: Field, v: number, unit: Unit) {
-    if (isNaN(v) || !editor) return;
-    const c = editor.chain().focus();
-    if (field === 'left') (unit === 'chars' ? c.setIndentChars(v) : c.setIndent(v)).run();
-    else if (field === 'right') (unit === 'chars' ? c.setIndentRightChars(v) : c.setIndentRight(v)).run();
-    else (unit === 'chars' ? c.setIndentFirstChars(v) : c.setIndentFirst(v)).run();
+    if (isNaN(v)) return;
+    unitBack = { ...unitBack, [field]: undefined };
+    const chars = unit === 'chars';
+    put(field, (c) => (field === 'left' ? (chars ? c.setIndentChars(v) : c.setIndent(v))
+      : field === 'right' ? (chars ? c.setIndentRightChars(v) : c.setIndentRight(v))
+        : (chars ? c.setIndentFirstChars(v) : c.setIndentFirst(v))), [field, `${field}Unit`]);
   }
 
-  // Switching the unit converts the value at the block's size, as the ruler would show it.
+  // Switching the unit converts the value at the block's size, as the ruler would show it;
+  // switching back brings the value from before, not a twice rounded one.
+  let unitBack: Partial<Record<Field, { step?: DraftStep }>> = {};
   function switchUnit(field: Field, unit: Unit) {
-    const current = values[field];
+    const current = seen[field], back = unitBack[field], step = steps[field];
     unitPicked = { ...unitPicked, [field]: unit };
-    if (!editor || !current) return;
-    const cmPerChar = parseFloat(blockFontSize(editor.state.selection.$from.parent)) / 72 * 2.54;
+    if (back) {
+      unitBack = { ...unitBack, [field]: undefined };
+      put(field, back.step, [field, `${field}Unit`]);
+      return;
+    }
+    if (!live || !current) return;
+    const cmPerChar = parseFloat(blockFontSize(live.state.selection.$from.parent)) / 72 * 2.54;
     const next = unit === 'chars' ? current / cmPerChar : current * cmPerChar;
     applyIndent(field, Math.round(next * 1000) / 1000, unit);
+    unitBack = { ...unitBack, [field]: { step } };
   }
 
   const tickOf = (v: boolean | undefined) => ({ checked: v === true, indeterminate: v === undefined });
@@ -177,7 +259,9 @@
   </select>
 {/snippet}
 
-<dialog class="live" bind:this={dialogEl} onclose={() => !dialogEl?.open && (open = false)} onclick={(e) => e.target === dialogEl && (open = false)} aria-label={t().paragraphDialog.title}>
+<dialog class="live" bind:this={dialogEl} onclose={() => !dialogEl?.open && (open = false)} onkeydown={onKeydown}
+  onpointerdown={(e) => (pressed = e.target)} onclick={(e) => e.target === dialogEl && pressed === dialogEl && (open = false)}
+  oninput={(e) => (typing = isTyped(e.target))} onchange={() => (typing = false)} onfocusout={() => (typing = false)} aria-label={t().paragraphDialog.title}>
   <div class="body">
     <h2>{t().paragraphDialog.title}</h2>
 
@@ -191,14 +275,14 @@
       <div class="grid" class:off={pane !== 'indents'}>
         <label class="row">
           <span>{t().align.section}</span>
-          <select value={align} onchange={(e) => editor?.chain().focus().setTextAlign((e.currentTarget as HTMLSelectElement).value as never).run()}>
+          <select value={seen.align} onchange={(e) => { const v = e.currentTarget.value; put('align', (c) => c.setTextAlign(v as never)); }}>
             {#each ALIGNS as a}<option value={a}>{t().align[a]}</option>{/each}
           </select>
         </label>
 
         <label class="row">
           <span>{t().paragraphDialog.textDirection}</span>
-          <select value={dir} onchange={(e) => setAttr('dir', (e.currentTarget as HTMLSelectElement).value || null)}>
+          <select value={seen.dir} onchange={(e) => setAttr('dir', (e.currentTarget as HTMLSelectElement).value || null)}>
             <option value="">{t().paragraphDialog.dirPage}</option>
             <option value="ltr">{t().paragraphDialog.dirLtr}</option>
             <option value="rtl">{t().paragraphDialog.dirRtl}</option>
@@ -207,7 +291,7 @@
 
         <label class="row">
           <span>{t().paragraphDialog.outlineLevel}</span>
-          <select value={outlineLevel} onchange={(e) => { const v = (e.currentTarget as HTMLSelectElement).value; editor?.chain().focus().setOutlineLevel(v ? Number(v) : null).run(); }}>
+          <select value={seen.level} onchange={(e) => { const v = e.currentTarget.value; put('level', (c) => c.setOutlineLevel(v ? Number(v) : null)); }}>
             <option value="">{t().paragraphDialog.outlineBody}</option>
             {#each LEVELS as l}<option value={String(l)}>{t().navigator.levelN(l)}</option>{/each}
           </select>
@@ -217,11 +301,11 @@
         <label class="row"><span>{t().ribbon.indentRight}</span>{@render indentField('right')}</label>
         <label class="row"><span>{t().ruler.firstLineIndent}</span>{@render indentField('first')}</label>
 
-        <label class="row newline"><span>{t().ribbon.spaceBefore}</span><input type="text" inputmode="decimal" value={num(spaceBefore)} onchange={(e) => commitTyped(e.currentTarget, num(spaceBefore), parseDecimal, num, (v) => setAttr('spaceBefore', v))} /><em>pt</em></label>
-        <label class="row"><span>{t().ribbon.spaceAfter}</span><input type="text" inputmode="decimal" value={num(spaceAfter)} onchange={(e) => commitTyped(e.currentTarget, num(spaceAfter), parseDecimal, num, (v) => setAttr('spaceAfter', v))} /><em>pt</em></label>
+        <label class="row newline"><span>{t().ribbon.spaceBefore}</span><input type="text" inputmode="decimal" value={num(seen.spaceBefore)} onchange={(e) => commitTyped(e.currentTarget, num(seen.spaceBefore), parseDecimal, num, (v) => setAttr('spaceBefore', v))} /><em>pt</em></label>
+        <label class="row"><span>{t().ribbon.spaceAfter}</span><input type="text" inputmode="decimal" value={num(seen.spaceAfter)} onchange={(e) => commitTyped(e.currentTarget, num(seen.spaceAfter), parseDecimal, num, (v) => setAttr('spaceAfter', v))} /><em>pt</em></label>
 
         <label class="check wide">
-          <input type="checkbox" {...tickOf(flagOn(FLAGS.contextualSpacing))} onchange={(e) => commitTick(e.currentTarget, flagOn(FLAGS.contextualSpacing), (v) => setFlag(FLAGS.contextualSpacing, v))} />
+          <input type="checkbox" {...tickOf(seen.contextualSpacing)} onchange={(e) => commitTick(e.currentTarget, seen.contextualSpacing, (v) => setFlag('contextualSpacing', v))} />
           <span>{t().paragraphDialog.contextualSpacing}</span>
         </label>
 
@@ -241,9 +325,9 @@
         {/if}
       </div>
       <div class="flow" class:off={pane !== 'breaks'}>
-        {#each FLOW as [name, f]}
+        {#each FLOW as name}
           <label class="check">
-            <input type="checkbox" {...tickOf(flagOn(f))} onchange={(e) => commitTick(e.currentTarget, flagOn(f), (v) => setFlag(f, v))} />
+            <input type="checkbox" {...tickOf(seen[name])} onchange={(e) => commitTick(e.currentTarget, seen[name], (v) => setFlag(name, v))} />
             <span>{t().paragraphDialog[name]}</span>
           </label>
         {/each}
@@ -251,24 +335,24 @@
       </div>
       <div class="grid caps" class:off={pane !== 'dropCaps'}>
         <label class="check wide">
-          <input type="checkbox" {...tickOf(dropCap)} onchange={(e) => commitTick(e.currentTarget, dropCap, (v) => setDropCap(v ? {} : null))} />
+          <input type="checkbox" {...tickOf(seen.cap)} onchange={(e) => commitTick(e.currentTarget, seen.cap, (v) => setDropCap(v ? {} : null))} />
           <span>{t().paragraphDialog.dropCapShow}</span>
         </label>
         <label class="check wide">
-          <input type="checkbox" disabled={!dropCap} {...tickOf(capWord)} onchange={(e) => commitTick(e.currentTarget, capWord, (v) => setDropCap({ length: v ? 0 : 1 }))} />
+          <input type="checkbox" disabled={!seen.cap} {...tickOf(seen.capWord)} onchange={(e) => commitTick(e.currentTarget, seen.capWord, (v) => setDropCap({ length: v ? 0 : 1 }))} />
           <span>{t().paragraphDialog.dropCapWholeWord}</span>
         </label>
         <label class="row newline"><span>{t().paragraphDialog.dropCapChars}</span>
-          <input type="number" min="1" max="99" step="1" disabled={!dropCap || capWord !== false} value={cap.length === undefined ? '' : cap.length || 1}
-            onchange={(e) => { const v = Number((e.currentTarget as HTMLInputElement).value); if (v >= 1) setDropCap({ length: v }); }} /><em></em></label>
+          <input type="number" min="1" max="99" step="1" disabled={!seen.cap || seen.capWord !== false} value={capLength}
+            onchange={(e) => commitTyped(e.currentTarget, capLength, (raw) => atLeast(1, Number(raw)), String, (v) => setDropCap({ length: v }))} /><em></em></label>
         <label class="row"><span>{t().paragraphDialog.dropCapLines}</span>
-          <input type="number" min="2" max={MAX_DROP_LINES} step="1" disabled={!dropCap} value={cap.lines ?? ''}
-            onchange={(e) => { const v = Number((e.currentTarget as HTMLInputElement).value); if (v >= 2) setDropCap({ lines: v }); }} /><em></em></label>
+          <input type="number" min="2" max={MAX_DROP_LINES} step="1" disabled={!seen.cap} value={seen.capLines ?? ''}
+            onchange={(e) => commitTyped(e.currentTarget, String(seen.capLines ?? ''), (raw) => atLeast(2, Number(raw)), String, (v) => setDropCap({ lines: v }))} /><em></em></label>
         <label class="row newline"><span>{t().paragraphDialog.dropCapDistance}</span>
-          <input type="number" {...lengthAttrs(cap.distance, 0, 10)} disabled={!dropCap}
-            onchange={(e) => { const v = readLength(e.currentTarget); if (v >= 0) setDropCap({ distance: v }); }} /><em>{unitSymbol()}</em></label>
+          <input type="number" {...lengthAttrs(seen.capDistance, 0, 10)} disabled={!seen.cap}
+            onchange={(e) => commitTyped(e.currentTarget, distanceText(seen.capDistance), () => atLeast(0, readLength(e.currentTarget)), distanceText, (v) => setDropCap({ distance: v }))} /><em>{unitSymbol()}</em></label>
         <label class="row"><span>{t().findReplace.characterStyle}</span>
-          <select disabled={!dropCap} value={cap.style === undefined ? MIXED : cap.style ?? ''} onchange={(e) => setDropCap({ style: (e.currentTarget as HTMLSelectElement).value || null })}>
+          <select disabled={!seen.cap} value={seen.capStyle === undefined ? MIXED : seen.capStyle ?? ''} onchange={(e) => setDropCap({ style: e.currentTarget.value || null })}>
             <option value="">{t().ribbon.dropCap.none}</option>
             {#each Object.keys(styleSheet().character) as name}<option value={name}>{styleLabel(name)}</option>{/each}
           </select>
@@ -277,9 +361,11 @@
     </div>
 
     <div class="actions">
-      <button class="secondary" onclick={() => { open = false; onTabs?.(); }}>{t().paragraphDialog.tabsButton}</button>
+      <button class="secondary" onclick={() => { ok(); onTabs?.(); }}>{t().paragraphDialog.tabsButton}</button>
       <span class="spacer"></span>
-      <button class="primary" onclick={() => (open = false)}>{t().common.close}</button>
+      <button onclick={() => (open = false)}>{t().common.cancel}</button>
+      <button disabled={!changed} onclick={() => { apply(); okEl?.focus(); }}>{t().common.apply}</button>
+      <button class="primary" bind:this={okEl} onclick={ok}>{t().common.ok}</button>
     </div>
   </div>
 </dialog>
@@ -377,7 +463,8 @@
     cursor: pointer;
   }
 
-  .actions button:hover { background: var(--color-btn-hover); }
+  .actions button:disabled { opacity: 0.5; cursor: default; }
+  .actions button:not(:disabled):hover { background: var(--color-btn-hover); }
 
   .actions .primary {
     background: var(--color-primary);
@@ -385,5 +472,5 @@
     color: #fff;
   }
   /* Outranks the generic button hover, which would leave white text on a light fill. */
-  .actions .primary:hover { background: color-mix(in srgb, var(--color-primary) 85%, #000); color: #fff; }
+  .actions .primary:not(:disabled):hover { background: color-mix(in srgb, var(--color-primary) 85%, #000); color: #fff; }
 </style>

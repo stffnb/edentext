@@ -23,8 +23,7 @@
   import TableBorderPicker from './TableBorderPicker.svelte';
 
   // Word's Table Properties / LibreOffice's Table Properties: what the table, its selected
-  // rows, columns and cells carry, in one place and applied live, as the paragraph dialog
-  // is. Every field writes through the same command its ribbon control runs.
+  // rows, columns and cells carry, in one place and applied live. Every field writes through the same command its ribbon control runs.
   let { open = $bindable(false), tab = $bindable<TablePropertiesTab>('table'), editor, tick }: {
     open?: boolean; tab?: TablePropertiesTab; editor: Editor | null; tick: number;
   } = $props();
