@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
-import { openDb, idbRequest } from './idb';
+import { openDb, idbRequest, idbWrite } from './idb';
 import { docKey } from './docScope';
 import { embedded } from '../embed/mode';
 
@@ -57,16 +57,30 @@ function keys(db: IDBDatabase): Promise<IDBValidKey[]> {
   return idbRequest<IDBValidKey[]>(db, STORE, 'readonly', (s) => s.getAllKeys());
 }
 
-/** Take one, at most every EVERY_MS, and thin the older ones (`versionsToKeep`). */
-export async function keepSnapshot(json: object, weigh: () => number = () => 0): Promise<void> {
+/**
+ * Take one, at most every EVERY_MS unless `now` asks for it, and thin the older ones
+ * (`versionsToKeep`). Both are one transaction: a version the storage has no room for costs
+ * none of the others, but the oldest beyond MIN_KEEP, one by one until it fits. False when it did not.
+ */
+export async function keepSnapshot(json: object, weigh: () => number = () => 0, now = false): Promise<boolean> {
   const at = Date.now();
-  if (at - lastAt < EVERY_MS) return;
+  if (!now && at - lastAt < EVERY_MS) return false;
   lastAt = at;
-  await withDb(async (db) => {
-    await idbRequest(db, STORE, 'readwrite', (s) => s.put(json, at));
+  return !!await withDb(async (db) => {
     const all = (await keys(db)).map(Number);
-    const keep = new Set(versionsToKeep(all, versionLimit(weigh())));
-    for (const old of all) if (!keep.has(old)) await idbRequest(db, STORE, 'readwrite', (s) => s.delete(old));
+    let keep = versionsToKeep([...all, at], versionLimit(weigh()));
+    for (;;) {
+      try {
+        await idbWrite(db, STORE, (s) => {
+          for (const old of all) if (!keep.includes(old)) s.delete(old);
+          s.put(json, at);
+        });
+        return true;
+      } catch (err) {
+        if (keep.length <= MIN_KEEP) throw err;
+        keep = keep.slice(0, -1);
+      }
+    }
   });
 }
 

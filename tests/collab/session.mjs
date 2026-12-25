@@ -293,6 +293,16 @@ try {
   check(same(va, vb), `the joiner gets the document, its pages and zones (${brief(va)} | ${brief(vb)})`);
   const hfPictures = (page) => page.evaluate(() => [...document.querySelectorAll('.hf-layer .hf-zone img')].filter((i) => i.naturalWidth === 200).length);
   await until(async () => await hfPictures(b) > 0 && await hfPictures(b) === await hfPictures(a), 15_000);
+  // An earlier version replaces no text that is everyone's; a joiner keeps none.
+  await a.click('.ribbon-tab-file');
+  await a.click('.ribbon-menu [data-cmd="versionHistory"]');
+  const restoreButton = a.locator('dialog[open] [data-cmd="versionRestore"]').first();
+  await restoreButton.waitFor();
+  check(await restoreButton.isDisabled() && /shared session/.test(await restoreButton.getAttribute('title')), 'the starter restores no version while sharing');
+  await a.keyboard.press('Escape');
+  await b.click('.ribbon-tab-file');
+  check(await b.locator('.ribbon-menu').count() > 0 && !await b.locator('.ribbon-menu [data-cmd="versionHistory"]').count(), 'the joiner is offered no versions');
+  await b.keyboard.press('Escape');
   check(await hfPictures(b) > 0 && await hfPictures(b) === await hfPictures(a), `a header's picture from before the session reaches the joiner (${await hfPictures(a)} | ${await hfPictures(b)})`);
   const stored = await b.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('edentext-doc')));
   check(!stored.length, `the joiner stores no copy (${stored.join(',')})`);

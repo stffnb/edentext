@@ -86,14 +86,22 @@ async function write(): Promise<void> {
   store(stashed ? slim : json);
   // Every few minutes one version is kept whole, pictures included — the store the
   // localStorage copy is swept against holds only what the open document still uses.
-  void keepSnapshot(json, () => {
-    let weight = JSON.stringify(slim).length;
-    for (const data of blobs.values()) weight += data.length;
-    return weight;
-  });
+  void keepSnapshot(json, () => weightOf(slim, blobs));
   // Pending until stored, so a flush during the round trip still has it; a newer
   // document handed in meanwhile stays pending for the write queued behind.
   if (pending === take) pending = null;
+}
+
+function weightOf(slim: object, blobs: Map<string, string>): number {
+  let weight = JSON.stringify(slim).length;
+  for (const data of blobs.values()) weight += data.length;
+  return weight;
+}
+
+/** The document as it stands as a version, for one about to take its place; false when it did not fit. */
+export function keepVersionNow(doc: PMNode): Promise<boolean> {
+  const { json } = withHeldImages(docWithoutDefaults(doc)), { json: slim, blobs } = stashImages(json);
+  return keepSnapshot(json, () => weightOf(slim, blobs), true);
 }
 
 // The tab is going away: no time for the IndexedDB round trip, so the JSON goes out

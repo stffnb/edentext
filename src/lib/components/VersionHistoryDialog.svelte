@@ -3,6 +3,7 @@
 <script lang="ts">
   import type { Editor } from '@tiptap/core';
   import { listSnapshots, readSnapshot } from '../storage/snapshots';
+  import { keepVersionNow } from '../storage/autosave';
   import { openDocument } from '../storage/docScope';
   import { keepVersionCopy } from '../collab/leave';
   import { REBUILDING } from '../editor/extensions/trackChanges';
@@ -58,10 +59,14 @@
     else openDocument(id);
   }
 
-  // One step the history takes back, and no recorded change: the version brings its own.
+  // One step the history takes back, and no recorded change: the version brings its own. The
+  // text it replaces becomes a version too, as the history ends with the tab.
   async function restore(at: number) {
     if (!editor || !confirm(t().browserDocs.versionConfirmRestore(formatMoment(at)))) return;
+    busy = true;
     const doc = await readSnapshot(at);
+    if (doc) await keepVersionNow(editor.state.doc);
+    busy = false;
     if (!doc) return alert(t().browserDocs.versionFailed);
     open = false;
     editor.chain().command(({ tr }) => { tr.setMeta(REBUILDING, true); return true; }).setContent(doc).focus('start').run();

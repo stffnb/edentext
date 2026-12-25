@@ -40,4 +40,28 @@ describe('the autosave keeps a few earlier versions', () => {
     expect(gaps.every((g) => g >= 60 * 60_000)).toBe(true);
     expect(kept[6] - kept[11]).toBeGreaterThanOrEqual(5 * 60 * 60_000);
   });
+
+  it('loses no version to a full storage but the oldest beyond three, and takes one at once when asked', async () => {
+    vi.resetModules();
+    let room = Infinity;
+    const idb = fakeIndexedDb({ get full() { return idb.data.size > room; } });
+    vi.stubGlobal('indexedDB', { open: idb.open });
+    const { keepSnapshot, listSnapshots } = await import('../../src/lib/storage/snapshots');
+    const now = vi.spyOn(Date, 'now');
+    const at = (min: number) => 1_800_000_000_000 + min * 60_000;
+    for (const m of [0, 6, 12, 18, 24]) {
+      now.mockReturnValue(at(m));
+      expect(await keepSnapshot({ v: m })).toBe(true);
+    }
+    room = 4;
+    now.mockReturnValue(at(25));
+    expect(await keepSnapshot({ v: 25 })).toBe(false); // a minute on
+    expect(await keepSnapshot({ v: 25 }, undefined, true)).toBe(true);
+    expect(await listSnapshots()).toEqual([25, 24, 18, 12].map(at));
+    // No room at all: what is there stays, also where the document's weight would thin it.
+    room = 0;
+    now.mockReturnValue(at(31));
+    expect(await keepSnapshot({ v: 31 }, () => 40 * 1024 * 1024)).toBe(false);
+    expect(await listSnapshots()).toEqual([25, 24, 18, 12].map(at));
+  });
 });
