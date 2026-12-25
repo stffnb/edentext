@@ -589,7 +589,7 @@
   </div>
 </RibbonGroup>
 
-<PageDecorDialog bind:open={decorOpen} bind:decor={pageDecor} bind:sections={extraHfSections} />
+<PageDecorDialog bind:open={decorOpen} {editor} bind:decor={pageDecor} bind:sections={extraHfSections} />
 
 <div class="ribbon-sep"></div>
 

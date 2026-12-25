@@ -32,14 +32,29 @@ const DIALOGS = {
     field: (d) => ['Table', d.locator('.grid').first().locator('input[type=text]').first(), '9'],
     other: (d) => ['Row', d.locator('.grid').nth(1).locator('[type=checkbox]').first()],
   },
+  // One panel without tabs; its values stand beside the text.
+  'Page decoration': {
+    event: null,
+    decor: { background: null, border: { widthPt: 0.5, color: '#000000', paddingCm: 0.05 }, watermark: null },
+    doc: [p('aa'), p('last')],
+    select: ['aa'],
+    field: (d) => [null, d.locator('fieldset').nth(1).locator('input[type=number]').first(), '3'],
+    other: (d) => [null, d.locator('[type=checkbox]').first()],
+  },
 };
 
 export async function draftDialogs(browser, port, check, pageErrors) {
-  const page = await browser.newPage({ viewport: { width: 1400, height: 1000 }, locale: 'en-US', serviceWorkers: 'block' });
+  let page = await browser.newPage({ viewport: { width: 1400, height: 1000 }, locale: 'en-US', serviceWorkers: 'block' });
   collectErrors(page, pageErrors, 'draft dialogs: ');
   let dialog;
   const quiet = (ms = 80) => page.waitForTimeout(ms);
-  const load = async (content, text, length = 0) => {
+  const LAYOUT = '/src/lib/storage/pageLayout.svelte.ts', STATES = '/src/lib/editor/extensions/stateHistory.ts';
+  const load = async (content, text, length = 0, decor = null) => {
+    if (decor) {
+      await page.evaluate(async ([url, pageDecor]) => (await import(url)).setLayout({ pageDecor }), [LAYOUT, decor]);
+      await quiet(50);
+      await page.evaluate(async (url) => (await import(url)).flushPending(), STATES);
+    }
     await page.evaluate(([content, text, length]) => {
       const ed = document.querySelector('.tiptap-host .tiptap').editor;
       ed.commands.setContent({ type: 'doc', content });
@@ -52,15 +67,21 @@ export async function draftDialogs(browser, port, check, pageErrors) {
   };
   const open = async (name, event) => {
     dialog = page.locator(`dialog[aria-label="${name}"]`);
-    await page.evaluate((e) => window.dispatchEvent(new Event(e)), event);
+    if (event) await page.evaluate((e) => window.dispatchEvent(new Event(e)), event);
+    else {
+      await page.locator('[role=tab][data-tab="layout"]').click();
+      await page.locator('[data-cmd="pageDecor"]').first().click();
+    }
     await dialog.waitFor({ state: 'visible' });
   };
   const button = (name) => dialog.getByRole('button', { name, exact: true });
   const press = async (name) => { await button(name).click(); await quiet(); };
-  const tab = (name) => dialog.getByRole('tab', { name, exact: true }).click();
+  const tab = (name) => name && dialog.getByRole('tab', { name, exact: true }).click();
   const gone = async () => { await dialog.waitFor({ state: 'hidden' }); await quiet(); };
   const steps = () => page.evaluate(() => window.__docs - 1);
-  const json = () => page.evaluate(() => JSON.stringify(document.querySelector('.tiptap-host .tiptap').editor.getJSON()));
+  // The text and the page setup beside it, the later sections' part included.
+  const layout = () => page.evaluate(async (url) => { const v = (await import(url)).stateValues().get('layout'); return { decor: v.pageDecor, sections: v.sections }; }, STATES);
+  const json = async () => JSON.stringify([await page.evaluate(() => document.querySelector('.tiptap-host .tiptap').editor.getJSON()), await layout()]);
   const fill = async (field, text) => { await field.click({ clickCount: 3 }); await page.keyboard.type(text); };
   const undo = async () => { await page.keyboard.press(`${MOD}+z`); await quiet(); };
   let off = [];
@@ -74,7 +95,7 @@ export async function draftDialogs(browser, port, check, pageErrors) {
     await page.waitForFunction(() => document.querySelector('.tiptap-host .tiptap')?.editor, null, { timeout: 60_000 });
 
     for (const [name, d] of Object.entries(DIALOGS)) {
-      const start = async () => { await load(d.doc, ...d.select); await open(name, d.event); };
+      const start = async () => { await load(d.doc, d.select[0], d.select[1], d.decor); await open(name, d.event); };
       const type = async () => { const [pane, field, text] = d.field(dialog); await tab(pane); await fill(field, text); return field; };
       const second = async () => { const [pane, box] = d.other(dialog); await tab(pane); await box.click(); };
       let done;
@@ -160,6 +181,7 @@ export async function draftDialogs(browser, port, check, pageErrors) {
 
     await character();
     await tableProperties();
+    await pageDecor();
   } finally {
     await page.close();
   }
@@ -403,6 +425,143 @@ export async function draftDialogs(browser, port, check, pageErrors) {
     await gone();
     same('a table deleted beneath it', await attrs('table', 'marginRight'), '');
     report('the Table Properties dialog goes by its draft and leaves what the rows, columns and cells differ in');
+  }
+
+  async function pageDecor() {
+    const NAME = 'Page decoration', EMPTY = { background: null, border: null, watermark: null };
+    const start = async (decor) => { await load([p('aa')], 'aa', 0, decor); await open(NAME, null); };
+    const group = (i) => dialog.locator('fieldset').nth(i);
+    const box = (i) => group(i).locator('[type=checkbox]');
+    const num = (i, n) => group(i).locator('input[type=number]').nth(n);
+    const words = () => group(2).locator('input[type=text]').first();
+    const text = async (value) => { await words().fill(value); await quiet(40); };
+    const put = async (field, value) => { await fill(field, value); await page.keyboard.press('Tab'); await quiet(40); };
+    const decor = async (key) => JSON.stringify((await layout()).decor[key] ?? null);
+    const enabled = () => button('Apply').isEnabled();
+    const ok = async () => { await press('OK'); await gone(); };
+
+    // A border switched on and set, then off again, is no change; its fields fall back.
+    await start(EMPTY);
+    same('a width without a border', await num(1, 0).isDisabled(), true);
+    await box(1).click();
+    await put(num(1, 0), '3');
+    await put(num(1, 0), '99');
+    same('a width out of range', await num(1, 0).inputValue(), '3');
+    await group(1).locator('select').first().selectOption('page');
+    same('a distance from the edge', await num(1, 1).inputValue(), '0.85');
+    await put(num(1, 1), '3');
+    same('one out of range', await num(1, 1).inputValue(), '0.85');
+    await group(1).locator('select').nth(1).selectOption('first');
+    same('nothing on the page yet', `${await decor('border')}, ${await steps()} steps`, 'null, 0 steps');
+    await box(1).click();
+    same('switched off again', await enabled(), false);
+    await box(1).click();
+    await put(num(1, 0), '2');
+    await ok();
+    same('a border', await decor('border'), '{"widthPt":2,"color":"#000000","paddingCm":0.05}');
+    await undo();
+    same('undone', await decor('border'), 'null');
+
+    // The watermark as typed, its look and the background in one step.
+    await start(EMPTY);
+    await text('DRAFT');
+    await put(num(2, 0), '30');
+    await put(num(2, 1), '200');
+    same('a transparency out of range', await num(2, 1).inputValue(), '50');
+    await box(0).click();
+    await words().click();
+    await page.keyboard.press('Enter');
+    await gone();
+    same('text and background', `${await steps()} step, ${await decor('background')}, ${await decor('watermark')}`,
+      '1 step, "#FFFFCC", {"text":"DRAFT","font":"Liberation Sans","color":"#c0c0c0","angle":30,"transparency":50}');
+    await open(NAME, null);
+    await text('');
+    await text('DRAFT');
+    same('the same words again', await enabled(), false);
+    await text('');
+    same('no words', await enabled(), true);
+    await press('Cancel');
+    await gone();
+    await undo();
+    same('one undo for all', JSON.stringify((await layout()).decor), JSON.stringify(EMPTY));
+
+    // A picture is the draft's until OK; one dropped leaves nothing behind.
+    const PNG = { name: 'a.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64') };
+    const picture = async () => { await group(3).locator('input[type=file]').setInputFiles(PNG); await group(3).getByText('Remove').and(page.locator(':enabled')).waitFor(); };
+    await start({ ...EMPTY, watermark: { text: 'OLD', font: 'Liberation Sans', color: '#ff0000', angle: 45, transparency: 50 } });
+    const old = await json();
+    await picture();
+    same('a picture in place of the words', `${await words().inputValue()}, ${await enabled()}`, ', true');
+    await press('Cancel');
+    await gone();
+    same('a picture dropped', `${await json() === old}, ${await steps()} steps, stored ${await page.evaluate(() => JSON.stringify(localStorage).includes('iVBORw0KGgo'))}`, 'true, 0 steps, stored false');
+    await open(NAME, null);
+    same('and gone from the dialog', await words().inputValue(), 'OLD');
+    await picture();
+    await group(3).locator('button').click();
+    same('a picture taken back', `${await words().inputValue()}, ${await enabled()}`, 'OLD, false');
+    await picture();
+    await group(3).locator('select').selectOption('200');
+    await press('Apply');
+    const applied = (await layout()).decor;
+    same('a picture applied', `${applied.watermark}, ${applied.picture?.scale}, ${applied.picture?.washout}, ${await enabled()}`, 'null, 200, true, false');
+    await group(3).locator('button').click();
+    same('its removal waits', !!(await layout()).decor.picture, true);
+    await ok();
+    same('removed', JSON.stringify((await layout()).decor), JSON.stringify(EMPTY));
+    await undo();
+    await undo();
+    same('two undos', await json(), old);
+    // One still being read as the dialog closes comes too late.
+    await open(NAME, null);
+    await group(3).locator('input[type=file]').evaluate((e, data) => {
+      const files = new DataTransfer();
+      files.items.add(new File([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], 'a.png', { type: 'image/png' }));
+      e.files = files.files;
+      e.dispatchEvent(new Event('change', { bubbles: true }));
+      e.closest('dialog').close();
+    }, PNG.buffer.toString('base64'));
+    await gone();
+    await open(NAME, null);
+    await quiet(200);
+    same('read too late', `${await words().inputValue()}, ${await enabled()}`, 'OLD, false');
+    await press('Remove all');
+    same('cleared in the draft', `${await words().inputValue()}, ${await decor('watermark') !== 'null'}`, ', true');
+    await ok();
+    same('cleared', JSON.stringify((await layout()).decor), JSON.stringify(EMPTY));
+
+    // A later section's own border goes with a changed one, and stays with another field.
+    const own = { widthPt: 1, color: '#00ff00', paddingCm: 0.05 }, mark = (text) => ({ watermark: { text, font: 'Liberation Sans', color: '#c0c0c0', angle: 45, transparency: 50 } });
+    await page.close();
+    page = await browser.newPage({ viewport: { width: 1400, height: 1000 }, locale: 'en-US', serviceWorkers: 'block' });
+    collectErrors(page, pageErrors, 'draft dialogs, sections: ');
+    await page.addInitScript((kept) => { for (const [k, v] of Object.entries(kept)) localStorage.setItem(k, JSON.stringify(v)); }, {
+      'edentext-doc': { type: 'doc', content: [p('aa'), { ...p('bb'), attrs: { breakBefore: 'page', sectionBreak: true } }] },
+      'edentext-page-decor': { ...EMPTY, border: { widthPt: 0.5, color: '#000000', paddingCm: 0.05 }, ...mark('ONE') },
+      'edentext-hf-sections': [{ border: own, marks: { default: mark('TWO') } }],
+    });
+    await page.goto(`http://localhost:${port}/`, { waitUntil: 'load' });
+    await page.waitForFunction(() => document.querySelector('.tiptap-host .tiptap')?.editor, null, { timeout: 60_000 });
+    await quiet(300);
+    const second = async () => { const [set] = (await layout()).sections; return `${set.border?.widthPt ?? '-'} ${set.marks?.default?.watermark?.text ?? '-'}`; };
+    const was = await second();
+    same('the section as loaded', was, '1 TWO');
+    await open(NAME, null);
+    await put(num(1, 0), '3');
+    await put(num(1, 0), '0.5');
+    same('a width and back beside another border', await enabled(), false);
+    await text('NEW');
+    await press('Apply');
+    same('new words on the pages of the old', `${await second()}, ${JSON.parse(await decor('watermark')).text}`, '1 TWO, NEW');
+    await put(num(1, 0), '3');
+    await press('Apply');
+    same('a new width everywhere', `${await second()}, ${JSON.parse(await decor('border')).widthPt}`, '- TWO, 3');
+    await press('Remove all');
+    await ok();
+    same('all removed', `${await second()}, ${JSON.stringify((await layout()).decor)}`, `- -, ${JSON.stringify(EMPTY)}`);
+    for (let i = 0; i < 3; i++) await undo();
+    same('three undos', `${await second()}, ${JSON.parse(await decor('border')).widthPt}, ${JSON.parse(await decor('watermark')).text}`, '1 TWO, 0.5, ONE');
+    report('the Page decor dialog drafts border, watermark, picture and background and writes them in one step');
   }
 }
 

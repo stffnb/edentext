@@ -152,6 +152,16 @@ export function takeStateSteps(): StateStep[] {
   return out;
 }
 
+/** Puts what a control just wrote to the watched stores on the stack at once, as one undo
+ *  step; `flushPending` before writing keeps earlier changes out of it. */
+export function landStates(): void {
+  const steps = takeStateSteps(), body = watches.get(steps[0]?.id)?.body();
+  if (!body || body.isDestroyed) return;
+  const tr = body.state.tr;
+  for (const step of steps) tr.step(step);
+  body.view.dispatch(tr);
+}
+
 // The body's undo keys, ahead of UndoRedo's: pending changes land before the step back.
 // Typing lands them first too, and a store set in the same task as a text change (a
 // renamed style and its retagged paragraphs) joins that change's step.

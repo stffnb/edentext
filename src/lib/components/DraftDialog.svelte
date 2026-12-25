@@ -76,10 +76,11 @@
     {@render children()}
     <div class="actions">
       {@render extra?.(ok)}
-      <span class="spacer"></span>
-      <button onclick={() => (open = false)}>{t().common.cancel}</button>
-      <button disabled={!changed && !typing} onclick={() => { apply(); okEl?.focus(); }}>{t().common.apply}</button>
-      <button class="primary" bind:this={okEl} onclick={ok}>{t().common.ok}</button>
+      <div class="closing">
+        <button onclick={() => (open = false)}>{t().common.cancel}</button>
+        <button disabled={!changed && !typing} onclick={() => { apply(); okEl?.focus(); }}>{t().common.apply}</button>
+        <button class="primary" bind:this={okEl} onclick={ok}>{t().common.ok}</button>
+      </div>
     </div>
   </div>
 </dialog>
@@ -96,8 +97,9 @@
 
   h2 { font-size: 1rem; }
 
-  .actions { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
-  .spacer { flex: 1; }
+  /* The three stay together where a button before them leaves too little room. */
+  .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 4px; }
+  .closing { display: flex; gap: 8px; margin-inline-start: auto; }
 
   .actions :global(button) {
     border: 1px solid var(--color-border);
@@ -106,6 +108,7 @@
     color: var(--color-text);
     padding: 5px 14px;
     font: inherit;
+    white-space: nowrap;
     cursor: pointer;
   }
 

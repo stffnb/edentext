@@ -183,6 +183,19 @@ try {
     await undo(b);
     await verify(docs, (v) => v.every((x) => x === put), () => `one undo takes the whole ${name} dialog back`);
   }
+  // Page decoration stands beside the text: colour, border and watermark in one OK.
+  const decors = () => Promise.all([a, b].map((p) => p.evaluate(async (url) => JSON.stringify((await import(url)).layoutValues().pageDecor), '/src/lib/storage/pageLayout.svelte.ts')));
+  const plainDecor = await decors();
+  await b.click('[data-tab="layout"]');
+  await b.click('[data-cmd="pageDecor"]');
+  const decor = b.locator('dialog[aria-label="Page decoration"]');
+  for (const i of [0, 1]) await decor.locator('[type=checkbox]').nth(i).click();
+  await decor.locator('input[type=text]').first().fill('DRAFT');
+  await decor.getByRole('button', { name: 'OK', exact: true }).click();
+  await pause();
+  await verify(decors, (v) => v.every((x) => /"background":"#FFFFCC","border":\{.*"DRAFT"/.test(x)), (v) => `the page decoration dialog's OK reaches both (${json(v)})`);
+  await undo(b);
+  await verify(decors, (v) => v.every((x, i) => x === plainDecor[i]), (v) => `one undo takes the whole page decoration back (${json(v)})`);
   await undo(b);
   await pause();
 
