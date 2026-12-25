@@ -530,7 +530,8 @@ export function attachYjsUndo(
     if (!tr.docChanged || !tracked(tr)) return;
     // y-tiptap shares an edit with what it appends in one go, under the last one's flag: a
     // recount after it (a caption's number, a table formula) must not take it off the history.
-    ySyncPluginKey.getState(nextState).addToHistory = true;
+    const sync = ySyncPluginKey.getState(nextState);
+    if (sync) sync.addToHistory = true;
     label = describeTransaction(tr);
     const c = tr.getMeta('composition') ?? null;
     if (c !== null && c === composition) um.lastChange = Date.now();
