@@ -1,7 +1,7 @@
 # Shared sessions under load
 
-What random editing by several clients at once finds, and how typing feels while others
-type. Session design: `collab.md`; concurrent edits to one place: `collab-conflicts.md`.
+What random editing by several clients at once finds, and how typing feels while others type. Session design:
+`collab.md`; concurrent edits to one place: `collab-conflicts.md`.
 
 ## Soak run
 
@@ -18,16 +18,15 @@ run can count whose text is where. Between rounds one of these happens, drawn fr
   and it keeps editing meanwhile;
 - a client reloads and joins again, or leaves and a new one joins.
 
-After each round, once all are live and nobody has sent an update for a second: every client
-holds the same document, the same map `state` and the same page count; the session then
-stays silent for 3 s; every document passes `doc.check()` and every table is rectangular;
-no page threw. At the end the starter's `.odt` reads back (the monkey run's comparison), and
-each client in turn undoes all its steps and redoes them: no word of another's letters goes,
-its own are gone, and redo gives the document back. A word is its stem: from the letter back
-to a space or any client's letter, as the text after it is someone else's, cut to the longest
-word a client typed that it ends in; it is lost where it occurs nowhere after the undos (fewer
-copies are no loss; both documents go to `soak-<seed>-<round>-lost.json`). A cycle that
-leaves more of another's letters is one finding, `copied`, with its document diff.
+After each round, once all are live and nobody has sent an update for a second: every client holds the same document,
+the same map `state` and the same page count; the session then stays silent for 3 s; every document passes
+`doc.check()` and every table is rectangular; no page threw. At the end the starter's `.odt` reads back (the monkey
+run's comparison), and each client in turn undoes all its steps and redoes them: no word of another's letters goes,
+its own are gone, and redo gives the document back. A word is its stem: from the letter back to a space or any
+client's letter, as the text after it is someone else's, cut to the longest word a client typed that it ends in; it is
+lost where it occurs nowhere after the undos (fewer copies are no loss; both documents go to
+`soak-<seed>-<round>-lost.json`). A cycle that leaves more of another's letters is one finding, `copied`, with its
+document diff.
 
 A finding that matches an accepted conflict (`collab-conflicts.md`) is printed as `known` and the run goes on;
 anything else fails it. A finding that leaves the clients apart restarts the session from the starter's document, so
@@ -51,8 +50,8 @@ the browser's own (anchor and focus as element path and offset, `selOf`).
 
 ### Findings (2026-11-10, Chromium)
 
-About 140 rounds with four clients: two 13-minute runs (seeds 11–17 with every op, 21–28 without
-the known ones), a 10-minute one (31–36, the harness fixed below) and short ones. New, beyond the matrix:
+About 140 rounds with four clients: two 13-minute runs (seeds 11–17 with every op, 21–28 without the known ones), a
+10-minute one (31–36, the harness fixed below) and short ones. New, beyond the matrix:
 
 - **Pagination after others' edits (fixed).** Every arriving batch ran a full pagination pass
   at once; see the numbers below. Now it waits like a typed edit, at most 1 s (`pagination.md`).
@@ -98,15 +97,13 @@ the known ones), a 10-minute one (31–36, the harness fixed below) and short on
   `Liberation Serif` against `Times New Roman` (the monkey run lists that one as open) and
   `rgb(192, 0, 0)` for `#C00000`, a colour taken from the DOM somewhere in a session.
 
-After the fixes (2026-11-10, Chromium, seed 1, rebuilding ops drawn): four rounds, 128 ops,
-every round one document, quiet, valid, no throw and no redraw; four undo findings, all
-after a block another client copied. The starter's `.odt` read back a link mark (autolink
-on typed text) without its `target`, a read-back gap of its own.
+After the fixes (2026-11-10, Chromium, seed 1, rebuilding ops drawn): four rounds, 128 ops, every round one document,
+quiet, valid, no throw and no redraw; four undo findings, all after a block another client copied. The starter's
+`.odt` read back a link mark (autolink on typed text) without its `target`, a read-back gap of its own.
 
-Found and fixed in the harness: cutting the line also closed the dev server's socket, whose
-client then reloaded the page (a joiner's editor and undo history gone mid-round). Known
-conflicts showed as expected: undo after a rebuilt block, text lost in a
-joined or rebuilt block, and the table repair.
+Found and fixed in the harness: cutting the line also closed the dev server's socket, whose client then reloaded the
+page (a joiner's editor and undo history gone mid-round). Known conflicts showed as expected: undo after a rebuilt
+block, text lost in a joined or rebuilt block, and the table repair.
 
 ## How typing feels
 
@@ -121,14 +118,13 @@ next frame shows it. Then A writes a line above B's caret. `FLUENCY_MINUTES` ins
 four clients type for that long and prints the tabs' heap after a collection and the size of
 the Yjs document every minute.
 
-All clients run as tabs of one browser on one machine (M1, 8 cores, 8 GB), so with four and
-six the others' work competes with A's for the processor: those rows are worse than one
-person per machine would see, on the long document by a lot.
+All clients run as tabs of one browser on one machine (M1, 8 cores, 8 GB), so with four and six the others' work
+competes with A's for the processor: those rows are worse than one person per machine would see, on the long document
+by a lot.
 
-Measured 2026-11-10, Chromium 156, dev server. Keystroke: the synchronous dispatch of one
-of A's keys, median / p95 in ms. Remote: applying one arriving batch in A's tab. Shown: from
-the key at A to the frame that shows it at B, median (p95). Gap: the longest stretch without
-a frame in A's tab, ms.
+Measured 2026-11-10, Chromium 156, dev server. Keystroke: the synchronous dispatch of one of A's keys, median / p95 in
+ms. Remote: applying one arriving batch in A's tab. Shown: from the key at A to the frame that shows it at B, median
+(p95). Gap: the longest stretch without a frame in A's tab, ms.
 
 | Document | Clients | Keystroke | Remote | Shown | Gap |
 |---|---|---|---|---|---|
