@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
 import type { Editor } from '@tiptap/core';
-import type { Plugin, Transaction } from '@tiptap/pm/state';
+import type { EditorState, Plugin, Transaction } from '@tiptap/pm/state';
 import type { ContentMatch, Schema } from '@tiptap/pm/model';
 import { history, isHistoryTransaction } from '@tiptap/pm/history';
 import * as Y from 'yjs';
@@ -525,9 +525,12 @@ export function attachYjsUndo(
     });
   };
   const tracked = (tr: Transaction) => !tr.getMeta(ySyncPluginKey) && !tr.getMeta(STATE_RESTORED) && tr.getMeta('addToHistory') !== false;
-  const before = ({ transaction: tr }: { transaction: Transaction }) => {
+  const before = ({ transaction: tr, nextState }: { transaction: Transaction; nextState: EditorState }) => {
     rescuing = !!tr.getMeta(RESCUED) || !!tr.getMeta(SETTLED);
     if (!tr.docChanged || !tracked(tr)) return;
+    // y-tiptap shares an edit with what it appends in one go, under the last one's flag: a
+    // recount after it (a caption's number, a table formula) must not take it off the history.
+    ySyncPluginKey.getState(nextState).addToHistory = true;
     label = describeTransaction(tr);
     const c = tr.getMeta('composition') ?? null;
     if (c !== null && c === composition) um.lastChange = Date.now();

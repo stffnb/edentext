@@ -228,3 +228,39 @@ describe('an undo whose paragraph, or the one beside it, was copied, deleted and
     expect(JSON.stringify(ed.getJSON())).toBe(before);
   });
 });
+
+// A recount appended to an edit goes off the history on its own, not the edit with it.
+describe('an edit that makes the editor recount something', () => {
+  const caption = (c: Client, text: string, at: number) => {
+    c.ed.commands.setTextSelection(at);
+    c.undo.undoManager.lastChange = 0;
+    c.ed.commands.insertCaption({ category: 'figure', label: 'Figure', separator: ': ', text, above: false });
+  };
+  const numbers = (ed: Editor) => { const out: string[] = []; ed.state.doc.descendants((n, _p, parent) => { if (n.type.name === 'sequenceField') out.push(`${n.attrs.number}${parent!.textContent.slice(-1)}`); }); return out.join(' '); };
+  const all = async (want: string) => { await relay(); expect(cs.map((c) => numbers(c.ed))).toEqual([want, want]); };
+  it('is undone and redone: a caption before the other\'s and before an own one', async () => {
+    open(TEXT);
+    await relay();
+    caption(cs[1], 'x', 16); await all('1x');
+    caption(cs[0], 'y', 8); await all('1y 2x');
+    caption(cs[0], 'z', 1); await all('1z 2y 3x');
+    const um = cs[0].undo.undoManager;
+    um.undo(); await all('1y 2x');
+    um.undo(); await all('1x');
+    expect(um.undoStack).toHaveLength(0);
+    um.redo(); await all('1y 2x');
+    um.redo(); await all('1z 2y 3x');
+  });
+  it('is undone and redone: a number typed into a cell a formula adds up', async () => {
+    open(TEXT);
+    const row = (text: string, formula: string | null = null) => ({ type: 'tableRow', content: [{ type: 'tableCell', attrs: { formula }, content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] }] });
+    cs[0].ed.commands.insertContentAt(0, { type: 'table', content: [row('1'), row('2'), row('3', '=SUM(A1:A2)')] });
+    cs[0].undo.undoManager.clear();
+    const both = async (want: string) => { await relay(); expect(cs.map((c) => c.ed.state.doc.firstChild!.textContent)).toEqual([want, want]); };
+    await both('123');
+    cs[0].ed.view.dispatch(cs[0].ed.state.tr.insertText('4', 5));
+    await both('14216');
+    cs[0].undo.undoManager.undo(); await both('123');
+    cs[0].undo.undoManager.redo(); await both('14216');
+  });
+});
