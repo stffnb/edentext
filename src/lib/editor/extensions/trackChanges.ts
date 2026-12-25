@@ -69,8 +69,8 @@ export type ListLevel = { type: string; attrs: Record<string, unknown> };
 /** A block's own format: its type, every attr that shows and the lists around it; `list`
  *  is absent where a file does not say. */
 // `edge` says what the first block of a list records for the whole of it: that an edit joined
-// the list to the one before it, or cut it off that one.
-export type BlockFormat = { type: string; attrs: Record<string, unknown>; list?: ListLevel[]; edge?: 'joined' | 'cut' };
+// the list to the one before it, or cut it off that one. `below` is a block new ones came above.
+export type BlockFormat = { type: string; attrs: Record<string, unknown>; list?: ListLevel[]; edge?: 'joined' | 'cut' | 'below' };
 export type RevFormat = RevisionAttrs & { old: BlockFormat | null };
 
 // One compare records hundreds within a millisecond, so the count keeps them apart.
@@ -610,6 +610,15 @@ function splitFrom(first: PMNode, second: PMNode): boolean {
     k === 'revMark' || k === 'revFormat' || (second.attrs[k] == null && k !== 'styleName') || second.attrs[k] === first.attrs[k]);
 }
 
+// Whether the mark of the block at `pos` taken back leaves that block, with the text behind it.
+// An Enter opens the block right below, with nothing around it to tear. A record on that
+// block has to stay with it, as rejecting it brings the format back.
+function keepsFirst(doc: PMNode, pos: number): boolean {
+  const block = doc.nodeAt(pos)!, end = pos + block.nodeSize - 1, next = nextParagraph(doc, end);
+  const nextBlock = next === end + 2 ? doc.resolve(next).parent : null;
+  return !!nextBlock && !nextBlock.attrs.revFormat && (!nextBlock.content.size || splitFrom(block, nextBlock));
+}
+
 // A paragraph mark gone for good, as LibreOffice does it (probed): a block left empty goes
 // and the next stays as it is; else the next one's text joins it, under the first block's
 // format and the second's mark. Where nothing follows, the block just loses its mark.
@@ -621,10 +630,7 @@ function removeParagraphMark(tr: Transaction, pos: number, undoing = false): voi
   // Past the lists that hold only it: a list item alone in a cell can go with its list.
   let depth = $pos.depth;
   while (depth > 0 && LIST_NODES.has($pos.node(depth).type.name) && $pos.node(depth).childCount === 1) depth--;
-  // An Enter opens the block right below, with nothing around it to tear. A record on that
-  // block has to stay with it, as rejecting it brings the format back.
-  const nextBlock = next === end + 2 ? tr.doc.resolve(next).parent : null;
-  const halves = undoing && !!nextBlock && !nextBlock.attrs.revFormat && (!nextBlock.content.size || splitFrom(block, nextBlock));
+  const halves = undoing && keepsFirst(tr.doc, pos);
   if (!block.content.size && !halves && (next !== null || $pos.node(depth).childCount > 1)) {
     tr.deleteRange(pos, pos + block.nodeSize);
     return;
@@ -1136,11 +1142,12 @@ function bornIn(t: Transaction, step: number, pos: number): boolean {
 // The first record stands, and a block back at it has no change left.
 // `settled` holds the blocks an edit leaves at their record or as they were: a later step of
 // the same edit starts from a halfway state, which is no format to go back to.
-function recordBlockFormat(tr: Transaction, at: number, doc: PMNode, pos: number, attrs: RevisionAttrs, settled?: Set<number>, edge?: 'joined' | 'cut'): void {
+function recordBlockFormat(tr: Transaction, at: number, doc: PMNode, pos: number, attrs: RevisionAttrs, settled?: Set<number>, edge?: BlockFormat['edge']): void {
   const now = tr.doc.nodeAt(at), before = doc.nodeAt(pos)!;
   if (!now || !hasParagraphMark(now) || settled?.has(at)) return;
-  // The author's own new empty block has no format to go back to.
-  if (!now.content.size && (now.attrs.revMark as RevMark | null)?.insertion?.author === attrs.author) return;
+  // The author's own new empty block has no format to go back to, unless rejecting keeps it
+  // for the one behind.
+  if (!now.content.size && (now.attrs.revMark as RevMark | null)?.insertion?.author === attrs.author && !keepsFirst(tr.doc, at)) return;
   // A paste into the block's start rebuilds it, without its record.
   const held = now.attrs.revFormat as RevFormat | null, rec = held ?? (before.attrs.revFormat as RevFormat | null);
   const old = rec ? rec.old : { ...blockFormat(before.type.name, before.attrs), list: listChain(doc, pos), ...(edge ? { edge } : {}) };
@@ -1796,7 +1803,9 @@ function markInsertedParagraphs(tr: Transaction, from: number, to: number, attrs
   // Enter at a block's start: the block is the second half, and its format change with it.
   const head = tr.doc.nodeAt(blocks[0].pos)!;
   if (split && !head.content.size && head.attrs.revFormat) {
-    tr.setNodeAttribute(tr.doc.resolve(after).before(), 'revFormat', head.attrs.revFormat).setNodeAttribute(blocks[0].pos, 'revFormat', null);
+    const pos = tr.doc.resolve(after).before(), { type, attrs: now } = tr.doc.nodeAt(pos)!, { old } = head.attrs.revFormat as RevFormat;
+    // A page break stays above the cut, and its record with it.
+    if (!old || !sameBlockFormat(blockFormat(type.name, now), old)) tr.setNodeAttribute(pos, 'revFormat', head.attrs.revFormat).setNodeAttribute(blocks[0].pos, 'revFormat', null);
   }
 }
 
@@ -1844,6 +1853,20 @@ function insertTracked(tr: Transaction, at: number, slice: Slice, attrs: Revisio
   return end;
 }
 
+// Whether rejecting would keep a new block above the one at `pos` in its stead, as the half
+// an Enter opened, and under another format than `old`.
+function staysAbove(doc: PMNode, pos: number, old: PMNode): boolean {
+  const below = doc.nodeAt(pos)!, was = blockFormat(old.type.name, old.attrs);
+  if (below.attrs.revFormat) return false;
+  for (let at = pos, node = doc.resolve(at).nodeBefore; node?.isTextblock; node = doc.resolve(at).nodeBefore) {
+    if (!(node.attrs.revMark as RevMark | null)?.insertion || (node.content.size && behindInserted(doc, at - 1) === at - 1)) return false;
+    if (old.content.size && !splitFrom(node, below)) return false;
+    if (!sameBlockFormat(blockFormat(node.type.name, node.attrs), was)) return true;
+    at -= node.nodeSize;
+  }
+  return false;
+}
+
 // Whether a slice brings a textblock, not only the walls of lists a wrapping splits.
 function holdsBlock(slice: Slice): boolean {
   let found = false;
@@ -1858,9 +1881,9 @@ function recordTails(tr: Transaction, transactions: readonly Transaction[], attr
     t.steps.forEach((step, i) => {
       if (!(step instanceof ReplaceStep) || step.to > step.from || !holdsBlock(step.slice)) return;
       const was = blockStartingAt(t.docs[i], behindInserted(t.docs[i], step.from));
-      // An Enter in an empty block, or a paste over it, leaves the first block, with its format.
       const block = was == null ? null : t.docs[i].nodeAt(was)!;
-      if (!block || !(block.content.size || block.attrs.revFormat || !step.slice.content.firstChild!.isTextblock)) return;
+      // An Enter in an empty block leaves the first one, with its format.
+      if (!block || (!block.content.size && !block.attrs.revFormat && step.slice.size === 2 && step.slice.openStart)) return;
       const onward = [t.mapping.slice(i), ...transactions.slice(ti + 1).map((u) => u.mapping), tr.mapping];
       const map = (pos: number) => onward.reduce((p, m) => m.map(p, 1), pos);
       recordTail(tr, t.docs[i], step.from, map(step.from), map, attrs);
@@ -1876,6 +1899,7 @@ function recordTail(tr: Transaction, doc: PMNode, at: number, end: number, map: 
   if (was == null || now == null || !hasParagraphMark(tr.doc.nodeAt(now)!) || !hasParagraphMark(doc.nodeAt(was)!)) return;
   tr.setNodeAttribute(now, 'revFormat', doc.nodeAt(was)!.attrs.revFormat);
   recordBlockFormat(tr, now, doc, was, attrs);
+  if (staysAbove(tr.doc, now, doc.nodeAt(was)!)) recordBlockFormat(tr, now, doc, was, attrs, undefined, 'below');
   // The blocks after it in its lists go along into the slice's lists: changes of theirs too.
   const $was = doc.resolve(was);
   let depth = 1;
