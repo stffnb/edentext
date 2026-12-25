@@ -283,6 +283,34 @@ export async function checkScrollAnchor({ page: tab, check, mod }) {
     held(`switching back from ${label}`, shown, await marker(22, null));
   }
 
+  // The keys back in the text with the caret left alone: a dialog open for more than a second
+  // (WebKit scrolled to the caret as it closed), Escape in the ribbon's boxes, a field update.
+  const escape = () => tab.keyboard.press('Escape');
+  await tab.click('[data-tab="home"]');
+  const ways = [
+    // Opened with the focus still in the text, as a shortcut does: the browser returns it.
+    ['a dialog closed', async () => {
+      await tab.evaluate(() => document.querySelector('.statusbar [data-cmd="goToPage"]').click());
+      await tab.waitForSelector('dialog[open]');
+      await quiet();
+      await escape();
+    }],
+    ['Escape in the command search', async () => {
+      await tab.click('.cmd-search input');
+      await tab.keyboard.type('caption');
+      await escape();
+    }],
+    ['Escape in the font box', async () => { await tab.click('.rb-combo-input >> nth=0'); await escape(); }],
+    ['updating the fields', async () => { await tab.click('[data-tab="references"]'); await tab.click('.ribbon-body [data-cmd="updateFields"]'); }],
+  ];
+  for (const [label, act] of ways) {
+    const was = await setUp();
+    await act();
+    await quiet();
+    held(label, was, await marker(22, null));
+    check(await tab.evaluate(() => document.querySelector('.tiptap-host .tiptap').editor.view.hasFocus()), `${label} gives the keys back to the text`);
+  }
+
   // A zoom step keeps the window's top in the page, the marker scaled below it.
   const was = await setUp();
   await view('zoomIn');
