@@ -1,16 +1,21 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
 import { join } from 'node:path';
-import { MOD, ROOT, answerUnsaved, collectErrors, until } from '../browser.mjs';
+import { MOD, ROOT, answerUnsaved, collectErrors, devServer, until } from '../browser.mjs';
 
 // File ▸ Version history, in a browser context of its own: a version restored is one undo step
 // that gives back the very document, recorded changes, notes, table, picture and comment
 // included, and leaves the header alone; the text it replaces becomes a version itself; "open
 // as new" leaves this document alone; protection locks it; a heavy picture drops no text.
-// run.mjs calls it; a probe can call it alone.
-export async function versionHistoryUi(main, check) {
+// run.mjs calls it; a probe can call it alone. On a dev server of its own at `port`, whose page
+// can import the modules of src/.
+export async function versionHistoryUi(main, check, port) {
+  const server = await devServer(port);
   const context = await main.context().browser().newContext({ viewport: { width: 1400, height: 1000 }, locale: 'en-US', serviceWorkers: 'block' });
-  try { await inContext(context, new URL('/', main.url()).href, check); } finally { await context.close(); }
+  try { await inContext(context, `http://localhost:${port}/`, check); } finally {
+    await context.close();
+    if (server) process.kill(-server.pid);
+  }
 }
 
 async function inContext(context, url, check) {
