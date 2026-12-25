@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
+import { keepOuterLines } from './tableEdges';
 import { Extension } from '@tiptap/core';
 import type { CommandProps } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
@@ -139,6 +140,7 @@ export const TableSort = Extension.create({
             const table = rect.table.type.create(rect.table.attrs, rows, rect.table.marks);
             const from = rect.tableStart - 1;
             const tr = state.tr.replaceWith(from, from + rect.table.nodeSize, table);
+            keepOuterLines(tr, rect.table, from, 'row');
             // The caret or the selected cells go along with their row.
             remapSelection(tr, state, rect, (r, c) => [rows.indexOf(rect.table.child(r)), c]);
             closeGroup(tr); // an undo step of its own, whatever was typed just before

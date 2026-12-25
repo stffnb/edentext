@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
+import { keepOuterLines } from './tableEdges';
 import { Extension, type CommandProps, type Editor } from '@tiptap/core';
 import { Fragment, type Node as PMNode } from '@tiptap/pm/model';
 import { NodeSelection, TextSelection, type EditorState, type Transaction } from '@tiptap/pm/state';
@@ -137,6 +138,7 @@ export function moveTableRow(state: EditorState, dir: -1 | 1, dispatch?: (tr: Tr
   const rows = state.doc.slice(from, to).content;
   const tr = state.tr.delete(from, to);
   tr.insert(dir < 0 ? rowPos(plan.nlo) : rowPos(plan.nhi) - (to - from), rows);
+  keepOuterLines(tr, rect.table, rect.tableStart - 1, 'row');
   remapSelection(tr, state, rect, (r, c) => [shifted(r, plan), c]);
   closeGroup(tr);
   dispatch(tr.setMeta(REBUILDING, true).scrollIntoView());
@@ -167,6 +169,7 @@ export function moveTableColumn(state: EditorState, dir: -1 | 1, dispatch?: (tr:
     if (sorted.every((c, i) => c === cells[i])) continue;
     tr.replaceWith(rowStarts[r] + 1, rowStarts[r] + row.nodeSize - 1, Fragment.from(sorted.map((c) => c.cell)));
   }
+  keepOuterLines(tr, table, tableStart - 1, 'column');
   remapSelection(tr, state, rect, (r, c) => [r, shifted(c, plan)]);
   closeGroup(tr);
   dispatch(tr.setMeta(REBUILDING, true).scrollIntoView());

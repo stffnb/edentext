@@ -529,6 +529,37 @@ describe('spacing that belongs to a place', () => {
     expect(once(() => editor.commands.splitListItem('listItem'))).toEqual([' 12/-', 'c -/-', 'a -/-', 'b -/-', ' -/12']);
   });
 
+  it('stays with a page break before the first item', () => {
+    load(p('top'), ul(item(p('c', { breakBefore: 'page' })), item(p('b')), item(p('a'))));
+    const breaks = () => { const out: string[] = []; editor.state.doc.descendants((n) => { if (n.attrs.breakBefore) out.push(n.textContent); }); return out; };
+    caretAt('c');
+    editor.commands.sortParagraphs();
+    expect([items(), breaks()]).toEqual([['a', 'b', 'c'], ['a']]);
+    editor.commands.moveBlock(-1);
+    expect([items(), breaks()]).toEqual([['a', 'c', 'b'], ['a']]);
+  });
+
+  it('is a table\'s outer line too, for rows and columns', () => {
+    const side = (name: string, thick: boolean) => `data-border-${name}="${thick ? '3pt solid #FF0000' : '0.5pt solid #0000FF'}"`;
+    const cell = (text: string, r: number, c: number) => `<td ${[side('top', !r), side('bottom', r === 2), side('left', !c), side('right', c === 2)].join(' ')}><p>${text}</p></td>`;
+    open(`<table>${[2, 1, 0].map((n, r) => row(...[2, 1, 0].map((m, c) => cell(`${n}${m}`, r, c)))).join('')}</table><p>z</p>`);
+    const lines = () => table().children.map((r) => r.children.map((c) => ['Top', 'Bottom', 'Left', 'Right'].filter((s) => String(c.attrs[`border${s}`]).startsWith('3')).map((s) => s[0]).join('')).join(' ')).join(' / ');
+    const framed = lines();
+    expect(framed).toBe('TL T TR / L  R / BL B BR');
+    const before = editor.getJSON();
+    caretAt('22');
+    for (const [run, first] of [
+      [() => editor.commands.sortTable({ keys: [{ column: 0, descending: false, type: 'auto' }], headerRow: false }), '020100'],
+      [() => editor.commands.moveRow(1), '121110'], [() => editor.commands.moveColumn('right'), '212220'],
+    ] as const) {
+      run();
+      expect([grid()[0], lines()]).toEqual([first, framed]);
+      editor.commands.undo();
+      expect(editor.getJSON()).toEqual(before);
+      caretAt('22');
+    }
+  });
+
   it('is dropped live between the items of a list, across levels and lists standing together', () => {
     const tight = (name: string) => p(name, { spaceBefore: 6, spaceAfter: 6, contextualSpacing: true });
     load(p('top'), ul(item(tight('b'), ul(item(tight('b1')))), item(tight('a'))), { type: 'orderedList', content: [item(tight('n'))] });
@@ -552,18 +583,18 @@ describe('spacing that belongs to a place', () => {
 
 describe('sorting in random documents', () => {
   // Each paragraph with all it holds, whatever its place; numbers, the change on a paragraph's
-  // mark and the space at the ends of what is sorted may belong to another place after a sort.
+  // mark and the space or page break at the ends of what is sorted may belong to another place after a sort.
   const held = (doc: PMNode) => {
     const out: string[] = [];
     const plain = (json: any): any => (json.type === 'noteRef' ? { type: 'noteRef', id: json.attrs.id }
-      : { ...json, attrs: { ...json.attrs, revMark: null, spaceBefore: null, spaceAfter: null }, content: json.content?.map(plain) });
+      : { ...json, attrs: { ...json.attrs, revMark: null, spaceBefore: null, spaceAfter: null, breakBefore: null }, content: json.content?.map(plain) });
     doc.descendants((n) => {
       if (n.isTextblock) out.push(JSON.stringify(n.type.name === 'note' ? { id: n.attrs.id, content: n.content } : plain(n.toJSON())));
       return !n.isTextblock;
     });
     return out.sort();
   };
-  // The space each text states; a sort may only trade it at the two ends.
+  // The space or break each text states; a sort may only trade it at the two ends.
   const spacing = (doc: PMNode, side: string) => {
     const out: string[] = [];
     doc.descendants((n) => { if (n.isTextblock) out.push(`${n.textContent}|${n.attrs[side] ?? ''}`); return !n.isTextblock; });
@@ -594,7 +625,7 @@ describe('sorting in random documents', () => {
         if (after.eq(before)) continue;
         sorted[kind] = (sorted[kind] ?? 0) + 1;
         expect(held(after), where).toEqual(held(before));
-        for (const side of ['spaceBefore', 'spaceAfter']) {
+        for (const side of ['spaceBefore', 'spaceAfter', 'breakBefore']) {
           const was = spacing(before, side), is = spacing(after, side);
           expect(values(is), `${side}: ${where}`).toEqual(values(was));
           expect(is.filter((x, i) => x !== was[i]).length, `${side}: ${where}`).toBeLessThanOrEqual(2);
