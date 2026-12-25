@@ -131,6 +131,8 @@ export const HANDED_CASES: [string, string, Act[]][] = [
   ['a centred paragraph put before one', THREE, [(e) => e.view.dispatch(e.state.tr.insert(6, e.schema.nodes.paragraph.create({ textAlign: 'center' }, e.schema.text('new'))))]],
   ['a page break on the empty paragraph an Enter opened above', THREE, [(e) => select(e, 7), key('Enter'), (e) => select(e, 7), (e) => e.commands.insertPageBreak()]],
   ['a page break on an empty paragraph, then Enter', BLANK, [(e) => select(e, 7), (e) => e.commands.insertPageBreak(), key('Enter')]],
+  ['a list pasted behind one\'s own word at a paragraph\'s start', THREE, [(e) => select(e, 7), (e) => e.commands.insertContent('xy'), paste(TWO_ITEMS)]],
+  ['blocks pasted above a heading an Enter follows', CENTERED, [(e) => select(e, 1), key('Enter'), (e) => select(e, 3), paste('<h2>HH</h2><p style="text-align: center">CC</p>')]],
   ['the first of two sub-items out of its list', SUBS, [(e) => select(e, 10), (e) => e.commands.toggleBulletList()]],
   ['Enter twice in a numbered list', NUMBERED, [(e) => select(e, 6), key('Enter'), key('Enter')]],
   ['paragraphs pasted into an item two numbered lists joined over', NUMBERED, [(e) => select(e, 17), (e) => e.commands.toggleOrderedList(), (e) => e.commands.setTextSelection(e.state.selection.$from.start()), paste(TWO)]],

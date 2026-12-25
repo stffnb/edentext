@@ -932,6 +932,7 @@ export const TrackChanges = Extension.create<{ recording: () => boolean; author:
           markInsertedLines(tr, ranges, fresh);
           recordTails(tr, transactions, fresh);
           recordFormats(tr, transactions, fresh);
+          guardTails(tr, transactions, fresh);
           // In the history with the edit it marks, so undo and redo take both together.
           return tr.steps.length ? tr.setMeta(RECORDING, true) : null;
         },
@@ -970,6 +971,7 @@ export const TrackChanges = Extension.create<{ recording: () => boolean; author:
           if (!marked) { if (removes(tr) && tr.getMeta('uiEvent') !== 'paste') tr.setMeta(MOVED, true); return true; }
           const safe = keepsEdit(tr, marked, state) ? marked : strikeSelection(tr, state, author);
           if (!safe) { console.error('Recording would lose this edit: it passes unrecorded.'); return true; }
+          guardTails(safe, [safe], revisionAttrs(author));
           queueMicrotask(() => this.editor.view.dispatch(safe.setMeta(RECORDING, true)));
           return false;
         },
@@ -992,13 +994,17 @@ export function copiedSlice(slice: Slice, original: boolean): Slice {
       for (const key of ['revMark', 'revFormat']) if (key in attrs) attrs[key] = null;
       const content = clean(node.content, drop);
       if (drop && !content.size && (node.attrs.revMark as RevMark | null)?.[gone as 'insertion'] && hasParagraphMark(node)) return;
-      out.push(node.isText ? node.mark(marks) : node.type.create(attrs, content, marks));
+      // An item all of whose text is gone goes with it; a cell keeps an empty paragraph.
+      if (!content.size && node.content.size && LIST_NODES.has(node.type.name)) return;
+      out.push(node.isText ? node.mark(marks) : (!node.isTextblock && node.type.createAndFill(attrs, content, marks)) || node.type.create(attrs, content, marks));
     });
     return Fragment.fromArray(out);
   };
   let live = false;
   slice.content.descendants((node) => { live ||= node.isInline && !node.marks.some((m) => m.type.name === gone); });
-  return new Slice(clean(slice.content, live), slice.openStart, slice.openEnd);
+  // What went may have been what an open side reached into.
+  const content = clean(slice.content, live), open = Slice.maxOpen(content);
+  return new Slice(content, Math.min(slice.openStart, open.openStart), Math.min(slice.openEnd, open.openEnd));
 }
 
 /** A range's text as a copy of it reads: what a dialog or a request takes from a selection. */
@@ -1375,7 +1381,7 @@ function replayTracked(tr: Transaction, state: EditorState, author: string): Tra
   if (tr.steps.some((s) => !(s instanceof ReplaceStep || s instanceof AddMarkStep || s instanceof RemoveMarkStep))) return null;
   const docs = tr.steps.flatMap((s, i) => (s instanceof ReplaceStep ? [tr.docs[i]] : []));
   const swapped = steps.map((s, i) => restyled(s, docs[i]));
-  if (!steps.some((s, i) => !swapped[i] && s.to > s.from)) return null;
+  if (!steps.some((s, i) => !swapped[i] && s.to > s.from && !putAbove(s, docs[i]))) return null;
   const sel = state.selection, ui = tr.getMeta('uiEvent');
   // What a move takes out and puts in carry one id, each half's change its own.
   const moveId = ui === 'drop' || tr.getMeta(MOVING) ? newRevisionId() : null;
@@ -1441,6 +1447,12 @@ function replayTracked(tr: Transaction, state: EditorState, author: string): Tra
   return marked;
 }
 
+// Whether a step puts blocks at a block's start by swapping its opening token: it takes
+// nothing out, and a replay behind that token would leave an empty block above them.
+function putAbove(step: ReplaceStep, doc: PMNode): boolean {
+  return step.to - step.from === 1 && !!step.slice.openEnd && !step.slice.openStart && !!doc.resolve(step.from).nodeAfter?.isTextblock;
+}
+
 // A drop across lists is fitted by steps around what stays, which no replay can follow: the
 // selection is struck, and goes in where the last step puts it, as one move.
 function replayFittedDrop(tr: Transaction, state: EditorState, author: string): Transaction | null {
@@ -1448,7 +1460,7 @@ function replayFittedDrop(tr: Transaction, state: EditorState, author: string): 
   if (tr.getMeta('uiEvent') !== 'drop' || sel.empty || !tr.steps.some((s) => s instanceof ReplaceAroundStep)) return null;
   const last = tr.steps[tr.steps.length - 1] as ReplaceStep | ReplaceAroundStep, moveId = newRevisionId();
   const target = tr.steps.slice(0, -1).reduceRight((pos, step) => step.getMap().invert().map(pos, 1), last.from);
-  const marked = state.tr, slice = state.doc.slice(sel.from, sel.to);
+  const marked = state.tr, slice = copiedSlice(state.doc.slice(sel.from, sel.to), false);
   markDeleted(marked, sel.from, sel.to, { ...revisionAttrs(author), moveId });
   const end = insertTracked(marked, marked.mapping.map(target), slice, { ...revisionAttrs(author), moveId });
   return marked.setSelection(TextSelection.near(marked.doc.resolve(end), -1));
@@ -1853,13 +1865,40 @@ function insertTracked(tr: Transaction, at: number, slice: Slice, attrs: Revisio
   return end;
 }
 
+// Whether the textblock at `pos` came in whole, its mark included.
+function allNew(doc: PMNode, pos: number): boolean {
+  const node = doc.nodeAt(pos)!, end = pos + node.nodeSize - 1;
+  return !!(node.attrs.revMark as RevMark | null)?.insertion && (!node.content.size || behindInserted(doc, end) < end);
+}
+
+// An edit of new blocks may change what they would hand to the first old one below them when
+// rejected: that one records that its format stays.
+function guardTails(tr: Transaction, transactions: readonly Transaction[], attrs: RevisionAttrs): void {
+  const spots = new Set<number>(), own = tr.steps.length;
+  transactions.forEach((t, ti) => {
+    if (t.getMeta(MOVED) || rebuilds(t)) return;
+    t.steps.forEach((step, i) => {
+      const onward = [t.mapping.slice(i + 1), ...transactions.slice(ti + 1).map((u) => u.mapping), ...(t === tr ? [] : [tr.mapping.slice(0, own)])];
+      const add = (pos: number) => spots.add(onward.reduce((p, m) => m.map(p, 1), pos));
+      if (step instanceof AttrStep && !UNFORMATTED_ATTRS.has(step.attr)) add(step.pos);
+      step.getMap().forEach((_os, _oe, _ns, ne) => add(ne));
+    });
+  });
+  for (const spot of spots) {
+    const $at = tr.doc.resolve(spot);
+    let at = $at.parent.isTextblock ? $at.before() : spot, node = tr.doc.nodeAt(at);
+    while (node && hasParagraphMark(node) && allNew(tr.doc, at)) { at += node.nodeSize; node = at < tr.doc.content.size ? tr.doc.nodeAt(at) : null; }
+    if (node?.content.size && hasParagraphMark(node) && staysAbove(tr.doc, at, node)) recordBlockFormat(tr, at, tr.doc, at, attrs, undefined, 'below');
+  }
+}
+
 // Whether rejecting would keep a new block above the one at `pos` in its stead, as the half
 // an Enter opened, and under another format than `old`.
 function staysAbove(doc: PMNode, pos: number, old: PMNode): boolean {
   const below = doc.nodeAt(pos)!, was = blockFormat(old.type.name, old.attrs);
   if (below.attrs.revFormat) return false;
   for (let at = pos, node = doc.resolve(at).nodeBefore; node?.isTextblock; node = doc.resolve(at).nodeBefore) {
-    if (!(node.attrs.revMark as RevMark | null)?.insertion || (node.content.size && behindInserted(doc, at - 1) === at - 1)) return false;
+    if (!allNew(doc, at - node.nodeSize)) return false;
     if (old.content.size && !splitFrom(node, below)) return false;
     if (!sameBlockFormat(blockFormat(node.type.name, node.attrs), was)) return true;
     at -= node.nodeSize;
@@ -1879,14 +1918,21 @@ function recordTails(tr: Transaction, transactions: readonly Transaction[], attr
   transactions.forEach((t, ti) => {
     if (t.getMeta('appendedTransaction') || t.getMeta(MOVED) || rebuilds(t)) return;
     t.steps.forEach((step, i) => {
-      if (!(step instanceof ReplaceStep) || step.to > step.from || !holdsBlock(step.slice)) return;
+      // A list pasted into text goes around what follows it there.
+      const around = step instanceof ReplaceAroundStep && t.docs[i].resolve(step.from).parent.isTextblock;
+      if (!around && !(step instanceof ReplaceStep && (step.to === step.from || putAbove(step, t.docs[i])))) return;
+      if (!holdsBlock(step.slice)) return;
       const was = blockStartingAt(t.docs[i], behindInserted(t.docs[i], step.from));
       const block = was == null ? null : t.docs[i].nodeAt(was)!;
-      // An Enter in an empty block leaves the first one, with its format.
-      if (!block || (!block.content.size && !block.attrs.revFormat && step.slice.size === 2 && step.slice.openStart)) return;
+      // An Enter at a block's end leaves the first one, with its format.
+      const enter = !!step.slice.openStart && step.slice.size === 2 * step.slice.openStart && t.docs[i].resolve(step.from).nodeAfter === null;
+      if (!block || (enter && !block.attrs.revFormat)) return;
       const onward = [t.mapping.slice(i), ...transactions.slice(ti + 1).map((u) => u.mapping), tr.mapping];
       const map = (pos: number) => onward.reduce((p, m) => m.map(p, 1), pos);
-      recordTail(tr, t.docs[i], step.from, map(step.from), map, attrs);
+      // The slice's last block took the place of the block's own opening, and of its mark.
+      const tail = step.to > step.from && !around ? tr.doc.resolve(map(step.to)) : null;
+      if (tail?.parent.isTextblock) tr.setNodeAttribute(tail.before(), 'revMark', block.attrs.revMark);
+      recordTail(tr, t.docs[i], step.from, map(around ? step.gapFrom : step.to), map, attrs);
     });
   });
 }
@@ -1897,6 +1943,8 @@ function recordTail(tr: Transaction, doc: PMNode, at: number, end: number, map: 
   const was = blockStartingAt(doc, behindInserted(doc, at)), $end = tr.doc.resolve(end);
   const now = $end.parent.isTextblock ? $end.before() : blockStartingAt(tr.doc, end);
   if (was == null || now == null || !hasParagraphMark(tr.doc.nodeAt(now)!) || !hasParagraphMark(doc.nodeAt(was)!)) return;
+  // A block that is new as a whole goes when rejected.
+  if (allNew(doc, was)) return;
   tr.setNodeAttribute(now, 'revFormat', doc.nodeAt(was)!.attrs.revFormat);
   recordBlockFormat(tr, now, doc, was, attrs);
   if (staysAbove(tr.doc, now, doc.nodeAt(was)!)) recordBlockFormat(tr, now, doc, was, attrs, undefined, 'below');
