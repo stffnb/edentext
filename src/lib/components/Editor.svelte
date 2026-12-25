@@ -1137,6 +1137,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
   $effect(() => {
     if (!tableUi.visible && tableDialog) tableDialog = null;
   });
+  const cancelTableDialog = () => { tableDialog = null; uiEditor?.commands.focus(); };
   // A dialog hangs above the table like the toolbar, so a table near the top of the
   // scroller puts it outside the scroll area, where the overflow clips it. The
   // container's padding is what the toolbar island overlays, so clear that too.
@@ -2561,7 +2562,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
             uiEditor?.chain().focus().splitCellInto(cols, rows).run();
             tableDialog = null;
           }}
-          onClose={() => (tableDialog = null)}
+          onClose={cancelTableDialog}
         />
       {:else if tableDialog === 'sort'}
         <TableSortDialog
@@ -2572,7 +2573,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
             uiEditor?.chain().focus().sortTable(options).run();
             tableDialog = null;
           }}
-          onClose={() => (tableDialog = null)}
+          onClose={cancelTableDialog}
         />
       {:else}
         <TableFormulaDialog
@@ -2583,7 +2584,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
             uiEditor?.chain().focus().setCellFormula(formula, format).run();
             tableDialog = null;
           }}
-          onClose={() => (tableDialog = null)}
+          onClose={cancelTableDialog}
         />
       {/if}
     </div>

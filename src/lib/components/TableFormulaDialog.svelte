@@ -44,7 +44,8 @@
   }
 
   function onKeydown(e: KeyboardEvent) {
-    if (e.key === 'Enter') { e.preventDefault(); apply(); }
+    // On a button Enter is its own click: Cancel cancels.
+    if (e.key === 'Enter' && !(e.target instanceof HTMLButtonElement)) { e.preventDefault(); apply(); }
     else if (e.key === 'Escape') { e.preventDefault(); onClose(); }
   }
 </script>

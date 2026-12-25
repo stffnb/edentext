@@ -23,6 +23,11 @@
     editor?.chain().focus().sortParagraphs({ descending }).run();
   }
 
+  function cancel() {
+    closeMenu();
+    editor?.commands.focus();
+  }
+
   function apply(options: TableSortOptions) {
     closeMenu();
     const [{ type, descending }] = options.keys;
@@ -38,9 +43,9 @@
       <div class="sort-panel" use:anchored>
         {#if kind === 'table'}
           {@const rect = selectedRect(wholeState(editor.state))}
-          <TableSortDialog columns={rect.map.width} column={rect.left} headerRow={hasHeaderRow(rect.table)} onApply={apply} onClose={closeMenu} />
+          <TableSortDialog columns={rect.map.width} column={rect.left} headerRow={hasHeaderRow(rect.table)} onApply={apply} onClose={cancel} />
         {:else}
-          <TableSortDialog paragraphs onApply={apply} onClose={closeMenu} />
+          <TableSortDialog paragraphs onApply={apply} onClose={cancel} />
         {/if}
       </div>
     {:else}

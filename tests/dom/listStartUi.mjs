@@ -97,6 +97,12 @@ async function sortMenu(page, check) {
   await pick('sort-options');
   await page.keyboard.press('Escape');
   check(!(await dialog.count()) && await lines() === `Cherry|Names|10|9|${rest}`, 'sort: Escape closes the dialog and changes nothing');
+  await select('Cherry', '9');
+  await pick('sort-options');
+  await dialog.locator('.sort-cancel').press('Enter');
+  await page.waitForTimeout(200);
+  check(!(await dialog.count()) && await lines() === `Cherry|Names|10|9|${rest}` && await page.evaluate(() => !!document.activeElement?.closest('.tiptap')),
+    'sort: Enter on Cancel changes nothing, the text has the keys back');
   await select('pear');
   await pick('sort-asc');
   await undone('a list at the caret', `Cherry|Names|10|9|${rest}`.replace('pear fig', 'fig pear'));
