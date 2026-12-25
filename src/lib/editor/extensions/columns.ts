@@ -7,6 +7,8 @@ import type { EditorState, Transaction } from '@tiptap/pm/state';
 import { REBUILDING } from './trackChanges';
 import { emphasisReach } from './emphasisMarks';
 import { carryPos } from '../shownChange';
+import { mergeJoinedBlocks, mergeParts, seamDepth } from '../joinParts';
+import { LIST_NODES } from './listJoin';
 import { drawnZoom } from '../../utils/zoom';
 import { sectionOpenerEl } from '../../utils/sectionOpener';
 import { columnWidthsAttr, sameColumns } from '../../utils/columnWidths';
@@ -140,6 +142,18 @@ export function headFramePx(el: Element): number {
   return Math.max(0, ...columnFrames(el).filter((f) => f.lines < MIN_TAIL_LINES).map((f) => f.height));
 }
 
+export const isListEl = (el: Element | null | undefined): boolean => !!el && /^[UO]L$/.test(el.tagName);
+// The paragraph a list opens with, any other block itself.
+export function firstText(el: Element): Element {
+  let at: Element = el;
+  while (/^([UO]L|LI)$/.test(at.tagName)) {
+    const next = Array.from(at.children).find((c) => /^(P|H\d+|LI|[UO]L)$/.test(c.tagName));
+    if (!next) return el;
+    at = next;
+  }
+  return at;
+}
+
 // What of a section's first block must fit the room left on a page for the section to
 // start there: two lines of a paragraph, a picture in them whole, or the first row of a
 // table the flow can cut, else its share of the columns. pageBreaks.ts and columnsFlow.ts must agree on it.
@@ -153,6 +167,11 @@ export function headFitPx(el: Element, count: number, scale: number): number {
     if (lines.length > MIN_TAIL_LINES) {
       return Math.max(frame, Math.min(whole, MIN_TAIL_LINES * ((lineAdvance(lines) || DEFAULT_LINE_PX * scale) / scale)));
     }
+  }
+  // A list is cut after its first item, or in it.
+  if (isListEl(el)) {
+    const first = firstText(el);
+    if (first !== el) return headFitPx(first, count, scale);
   }
   const rows = el.querySelectorAll<HTMLTableRowElement>(':scope > table > tbody > tr');
   if (rows.length > 1 && Array.from(rows[0].cells).every((c) => c.rowSpan <= 1)) {
@@ -253,37 +272,28 @@ function childArray(n: PMNode): PMNode[] {
   return out;
 }
 
-// Re-merge paragraphs and tables split by columnsFlow at a page boundary (the second
-// part carries joinPrev). Used wherever fragment content leaves the chain context:
-// unwrap, absorb-into-a-new-section; export does the same on the JSON level.
-export function mergeJoinedBlocks(blocks: PMNode[]): PMNode[] {
-  const out: PMNode[] = [];
-  for (const b of blocks) {
-    const prev = out[out.length - 1];
-    if (b.attrs.joinPrev && (b.type.name === 'paragraph' || b.type.name === 'table') && prev?.type === b.type) {
-      out[out.length - 1] = prev.type.create(prev.attrs, prev.content.append(b.content));
-    } else {
-      out.push(b);
-    }
-  }
-  return out;
-}
-
 // The parts marked joinPrev that no file can join to the block before them: that block is
-// of another type, in another section (other columns) or in none, or there is none.
+// of another type, in another section (other columns) or in none, or there is none. Inside
+// a list only what opens a part, down to the text the cut went through, goes on from before.
 function strandedJoins(doc: PMNode): number[] {
   const out: number[] = [];
+  const check = (node: PMNode, pos: number, before: PMNode | null | undefined) => {
+    const joined = !!node.attrs.joinPrev && before?.type === node.type;
+    if (node.attrs.joinPrev && !joined) out.push(pos);
+    if (!LIST_NODES.has(node.type.name)) return;
+    node.forEach((child, off, i) => check(child, pos + 1 + off, joined && i === 0 ? before!.lastChild : null));
+  };
   let last: PMNode | null = null;
   let section: PMNode | null = null;
   doc.forEach((node, offset) => {
     if (node.type.name !== 'columns') {
-      if (node.attrs.joinPrev) out.push(offset);
+      if (node.attrs.joinPrev) check(node, offset, null);
       last = section = null;
       return;
     }
     let before = section && sameColumnsAttrs(section, node) ? last : null;
     node.forEach((child, off) => {
-      if (child.attrs.joinPrev && before?.type !== child.type) out.push(offset + 1 + off);
+      check(child, offset + 1 + off, before);
       before = child;
     });
     last = before;
@@ -337,9 +347,9 @@ function applyToSelection(state: EditorState, tr: Transaction, attrs: ColumnsAtt
   const add = (node: PMNode, pos: number, own: ColumnsAttrs | null) => {
     const sel = pos < selTo && pos + node.nodeSize > selFrom;
     const prev = items[items.length - 1];
-    // A paragraph or table columnsFlow cut at a page boundary is one block again.
-    if (own && prev?.attrs && node.attrs.joinPrev && prev.node.type === node.type) {
-      prev.node = mergeJoinedBlocks([prev.node, node])[0];
+    // A block columnsFlow cut at a page boundary is one block again.
+    if (own && prev?.attrs && seamDepth(prev.node, node)) {
+      prev.node = mergeParts(prev.node, node);
       prev.sel ||= sel;
     } else {
       items.push({ node, attrs: own, sel });
@@ -408,10 +418,10 @@ export const Columns = Node.create({
   addGlobalAttributes() {
     return [
       {
-        types: ['paragraph', 'table'],
+        types: ['paragraph', 'table', 'bulletList', 'orderedList', 'listItem'],
         attributes: {
-          // Layout-internal: marks the second part of a paragraph or table that columnsFlow
-          // split at a page boundary. Never rendered/parsed; export and unwrap
+          // Layout-internal: marks the second part of a paragraph, table or list that columnsFlow
+          // split at a page boundary (joinParts.ts). Never rendered/parsed; export and unwrap
           // merge it back into its predecessor.
           joinPrev: {
             default: false,

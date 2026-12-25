@@ -5,6 +5,7 @@
 // exported file does.
 
 import { sameColumnsAttrs } from '../editor/extensions/columns';
+import { mergeJoinedBlocks } from '../editor/joinParts';
 import { isLabelless, listStarts } from '../editor/extensions/listStyle';
 import { Transform } from '@tiptap/pm/transform';
 import { headingNumbers } from '../editor/extensions/outline';
@@ -162,7 +163,7 @@ function blocksText(content: Fragment, depth: number, lead = '', sheet?: StyleSh
 
 /**
  * The document with each columns section whole again: the page's fragments of one section
- * (`columnsFlow.ts`) one node, a paragraph or table split between them (`joinPrev`) one block.
+ * (`columnsFlow.ts`) one node, a block split between them (`joinPrev`) one block.
  */
 export function joinedColumns(doc: PMNode): PMNode {
   const out: PMNode[] = [];
@@ -174,12 +175,8 @@ export function joinedColumns(doc: PMNode): PMNode {
     }
     const kids: PMNode[] = [];
     prev.forEach((k) => kids.push(k));
-    n.forEach((b) => {
-      const last = kids[kids.length - 1];
-      if (b.attrs.joinPrev && last?.type === b.type) kids[kids.length - 1] = last.copy(last.content.append(b.content));
-      else kids.push(b);
-    });
-    out[out.length - 1] = prev.copy(Fragment.from(kids));
+    n.forEach((b) => kids.push(b));
+    out[out.length - 1] = prev.copy(Fragment.from(mergeJoinedBlocks(kids)));
   });
   return doc.copy(Fragment.from(out));
 }

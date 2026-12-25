@@ -89,6 +89,8 @@ const SCHEMA: Record<string, Entry> = {
   'paragraph.revMark': same('mark:insertion'),
   'paragraph.revFormat': check(fmt({ align: 'center' }), (doc) => !!doc.firstChild?.attrs.revFormat),
   'table.joinPrev': IMPORT,
+  'bulletList.joinPrev': IMPORT,
+  'listItem.joinPrev': IMPORT,
   // A linked section's source: set by Insert ▸ Text from File or read from a file, never written by the model.
   'paragraph.linkSource': IMPORT,
   'bulletList.linkSource': same('paragraph.linkSource'),

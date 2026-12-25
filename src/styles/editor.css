@@ -1563,8 +1563,9 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
 .paper .tiptap :is(ol, ul):has(> li:first-child > :first-child[dir='ltr']) {
   direction: ltr;
 }
-/* An item opening with a sub-list has no line of its own to label, and counts nothing. */
-.paper .tiptap li:has(> :is(ul, ol):first-child) {
+/* An item opening with a sub-list has no line of its own to label, and counts nothing; nor
+   does the rest of an item cut at a page end in columns (columnsFlow.ts). */
+.paper .tiptap li:is([data-item-rest], :has(> :is(ul, ol):first-child)) {
   counter-increment: list-item 0;
 }
 .paper .tiptap li { --label-ink: var(--color-page-text); }
@@ -2001,6 +2002,9 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
    it; the blocks after it, or after a list opening the item, continue it unnumbered.
    The position is counted within the item, so a block inserted elsewhere restyles nothing. */
 .paper .tiptap li > :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10):not(:nth-child(1 of :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, :is(ul, ol):first-child)))::before {
+  content: none !important;
+}
+.paper .tiptap li[data-item-rest] > :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10)::before {
   content: none !important;
 }
 

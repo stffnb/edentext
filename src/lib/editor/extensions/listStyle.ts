@@ -14,6 +14,7 @@ import type { StyleSheet } from '../../styles/styleSheet';
 import { CSS_STYLE } from '../../styles/outlineNumbering';
 import { levelCentred, restartLevel } from '../../utils/docxLevel';
 import { SHEET_CHANGED, touchesList } from './listMarker';
+import { sameColumns } from '../../utils/columnWidths';
 
 // A label text as a CSS string value.
 export const cssString = (v: string): string => `"${v.replace(/[\\"]/g, '\\$&').replace(/\n/g, ' ')}"`;
@@ -121,6 +122,7 @@ export function listStyleAttrs(doc: ProseMirrorNode, sheet: StyleSheet): { pos: 
       nextCycle = childCycle(listCycle, eff.listStyleType as OrderedListType | null, eff.kind === 'number');
       nextInList = true;
     } else if (name === 'listItem') {
+      if (node.attrs.joinPrev) decos.push({ pos, node, attrs: { 'data-item-rest': '' }, css: [] });
       nextCycle = cycle;
       nextMultilevel = multilevel;
       nextInList = inList;
@@ -163,7 +165,7 @@ export function listNumberAt(
     for (let i = 0; i < $pos.index(d); i++) if (!isLabelless(node.child(i))) index++;
     chain.push({ list: node, index, pos: $pos.before(d) });
     // Under an item without a label, or in a list that opens with one (listStarts).
-    if (isLabelless(node.child(0)) || (d > 1 && $pos.index(d - 1) === 0 && isLabelless($pos.node(d - 1)))) derived = true;
+    if (node.attrs.joinPrev || isLabelless(node.child(0)) || (d > 1 && $pos.index(d - 1) === 0 && isLabelless($pos.node(d - 1)))) derived = true;
   }
   if (!chain.length) return null;
   // Or on a level counting on over the level above (w:lvlRestart).
@@ -319,7 +321,7 @@ function joinChainLook(tr: Transaction): Transaction {
 }
 
 /** An item of sub-lists only — ODF's item without a paragraph: no label, no count. */
-export const isLabelless = (item: ProseMirrorNode) => !!item.firstChild && isListNode(item.firstChild);
+export const isLabelless = (item: ProseMirrorNode) => !!item.attrs.joinPrev || (!!item.firstChild && isListNode(item.firstChild));
 
 /**
  * Where the ordered lists that count on start. A list continued by its attr takes the last
@@ -339,6 +341,8 @@ export function listStarts(doc: ProseMirrorNode | Fragment, sheet: StyleSheet): 
   // The last number of each such level by depth, in one list and those counting on from it.
   let running = new Map<number, { last: number; restart: number }>();
   const implicit = new Map<number, number>();
+  // The numbers of the item at hand's last ordered sub-list by depth, for its rest past a page.
+  const itemTails = new Map<number, number[]>();
   // A list's last number, then those of its open deeper levels after its last item.
   const visitList = (list: ProseMirrorNode, pos: number, from: number[] | null, how: 'attr' | 'implicit' | null, depth: number, style: ListStyleDef | null): number[] => {
     const ordered = list.type.name === 'orderedList';
@@ -366,19 +370,20 @@ export function listStarts(doc: ProseMirrorNode | Fragment, sheet: StyleSheet): 
     let itemPos = pos + 1;
     list.forEach((item, _p, at) => {
       const labelled = !isLabelless(item);
+      if (!item.attrs.joinPrev) itemTails.delete(depth);
       if (labelled) {
         count++;
         carry = [];
         for (const [d, level] of running) if (d > depth && depth <= level.restart) running.delete(d);
       }
       let childPos = itemPos + 1;
-      let before: number[] = [];
+      let before = item.attrs.joinPrev ? itemTails.get(depth) ?? [] : [];
       item.forEach((child, _o, index) => {
         if (isListNode(child)) {
           const under = !labelled && index === 0 && !(opens && !at);
           const continued = !under && child.type.name === 'orderedList' && !!child.attrs.continueNumbering;
           carry = visitList(child, childPos, under ? carry : continued ? before : null, continued ? 'attr' : 'implicit', depth + 1, style);
-          if (child.type.name === 'orderedList') before = carry;
+          if (child.type.name === 'orderedList') itemTails.set(depth, before = carry);
         }
         childPos += child.nodeSize;
       });
@@ -397,25 +402,39 @@ export function listStarts(doc: ProseMirrorNode | Fragment, sheet: StyleSheet): 
     table.forEach((row, at) => row.forEach((cell, offset) => { cells = own; visit(cell, base + at + 1 + offset + 1, true); }));
     cells = nested ? outer : own;
   };
-  const visit = (parent: ProseMirrorNode | Fragment, base: number, inCell = false) => {
-    let prev: number[] | null = null;
+  // The last list's numbers, which its part past a page (joinPrev) goes on from.
+  let cut: number[] = [];
+  const visit = (parent: ProseMirrorNode | Fragment, base: number, inCell = false, from: number[] | null = null): number[] | null => {
+    let prev = from;
+    let section: { node: ProseMirrorNode; tails: number[] | null } | null = null;
     parent.forEach((child, offset) => {
       const pos = base + offset;
-      if (isListNode(child)) {
+      const before = section;
+      section = null;
+      if (isListNode(child) && child.attrs.joinPrev) {
+        cut = visitList(child, pos, cut, 'implicit', 1, sheet.list[child.attrs.listStyleName as string] ?? null);
+        if (child.type.name === 'orderedList') prev = cut;
+      } else if (isListNode(child)) {
         const continued = child.type.name === 'orderedList' && !!child.attrs.continueNumbering;
         const look = numberingLook(child.attrs);
         if (!continued) running = new Map();
         const tails = visitList(child, pos, continued ? prev ?? (inCell ? cells.get(look) : null) ?? [] : null, continued ? 'attr' : null, 1, sheet.list[child.attrs.listStyleName as string] ?? null);
+        cut = tails;
         if (child.type.name === 'orderedList') {
           prev = tails;
           if (inCell) cells.set(look, tails);
         }
       } else if (child.type.name === 'table') {
         visitTable(child, pos + 1, inCell);
+      } else if (child.type.name === 'columns') {
+        // A section cut at a page end is one parent to its lists.
+        const same = before && sameColumns(before.node.attrs, child.attrs);
+        section = { node: child, tails: visit(child, pos + 1, inCell, same ? before.tails : null) };
       } else if (child.isBlock && !child.isTextblock) {
         visit(child, pos + 1);
       }
     });
+    return prev;
   };
   visit(doc, 0);
   return { fixes, implicit, kept };
@@ -434,6 +453,12 @@ export function outerOrderedListAt(state: EditorState): { pos: number; node: Pro
     const parent = $from.node(d - 1);
     let canContinue = false;
     for (let i = 0; i < $from.index(d - 1); i++) if (parent.child(i).type.name === 'orderedList') canContinue = true;
+    // In columns also one in the section's part on a page before.
+    if (parent.type.name === 'columns') for (let i = $from.index(0) - 1; i >= 0 && !canContinue; i--) {
+      const part = state.doc.child(i);
+      if (part.type !== parent.type || !sameColumns(part.attrs, parent.attrs)) break;
+      part.forEach((n) => { canContinue ||= n.type.name === 'orderedList'; });
+    }
     return { pos: $from.before(d), node, canContinue };
   }
   return null;
@@ -446,6 +471,9 @@ export function numberingAt(state: EditorState, sheet: StyleSheet = EMPTY_SHEET)
   const $at = state.doc.resolve(at.pos + 1);
   const index = state.selection.$from.index($at.depth);
   const start = listStart(at.node.attrs.start, effectiveListLevel(at.node.attrs, true, sheet.list[at.node.attrs.listStyleName as string] ?? null, 1).startAt);
+  // The part of a list cut at a page end counts on from the part before.
+  const part = at.node.attrs.joinPrev ? listStarts(state.doc, sheet).implicit.get(at.pos) : undefined;
+  if (part != null) return { listPos: at.pos, list: at.node, index, value: part + index - (isLabelless(at.node.child(0)) ? 1 : 0) };
   return { listPos: at.pos, list: at.node, index, value: start + index };
 }
 

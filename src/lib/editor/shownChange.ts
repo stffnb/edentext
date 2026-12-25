@@ -2,6 +2,7 @@
 
 import { Mark, type Node as PMNode } from '@tiptap/pm/model';
 import type { Selection } from '@tiptap/pm/state';
+import { mergeParts, seamDepth } from './joinParts';
 
 // Whether an undo or redo changed what the reader sees as text, and so shows it: the text,
 // its formatting, a block's own attrs or the caret. Columns and section starts are the
@@ -10,17 +11,19 @@ import type { Selection } from '@tiptap/pm/state';
 // A block's attrs that place it on the pages rather than shape its text.
 const LAYOUT_ATTRS = new Set(['breakBefore', 'sectionBreak', 'joinPrev']);
 
-type Block = { node: PMNode; pos: number; parts: { pos: number; node: PMNode }[] };
+type Block = { node: PMNode; pos: number; parts: { pos: number; node: PMNode; seam?: number }[] };
 
 // The body's blocks with every columns section unwrapped and the parts the flow cut off a
-// block (`joinPrev`) joined back to it, each with where its parts start.
+// block (`joinPrev`) joined back to it, each with where its parts start and the tokens (`seam`)
+// a cut through a list's items added besides the block's own two.
 function blocks(doc: PMNode): Block[] {
   const out: Block[] = [];
   const add = (node: PMNode, pos: number) => {
     const prev = out[out.length - 1];
-    if (node.attrs.joinPrev && prev?.node.type === node.type) {
-      prev.node = prev.node.type.create(prev.node.attrs, prev.node.content.append(node.content), prev.node.marks);
-      prev.parts.push({ pos, node });
+    const depth = prev ? seamDepth(prev.node, node) : 0;
+    if (depth) {
+      prev.node = mergeParts(prev.node, node);
+      prev.parts.push({ pos, node, seam: 2 * (depth - 1) });
     } else out.push({ node, pos, parts: [{ pos, node }] });
   };
   doc.forEach((child, off) => {
@@ -57,6 +60,7 @@ function placeOf(list: Block[], pos: number): [number, number] {
   if (!b) return [-1, pos];
   let before = 0;
   for (const p of b.parts) {
+    before -= p.seam ?? 0;
     if (pos <= p.pos + p.node.nodeSize || p === b.parts[b.parts.length - 1]) return [lo, before + pos - p.pos];
     before += p.node.content.size;
   }
@@ -68,6 +72,7 @@ function posAt(list: Block[], [i, off]: [number, number]): number {
   if (!b || i < 0) return off;
   let before = 0;
   for (const p of b.parts) {
+    before -= p.seam ?? 0;
     if (off - before <= p.node.nodeSize || p === b.parts[b.parts.length - 1]) return p.pos + off - before;
     before += p.node.content.size;
   }

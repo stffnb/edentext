@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
-import { lineRects, type LineRect } from './columns';
+import { isListEl, lineRects, type LineRect } from './columns';
 import { headerRowCount } from '../../utils/headerRows';
+import { drawnZoom } from '../../utils/zoom';
 
 // Where a columns section's columns break, decided here instead of by the engine: only
 // Chromium applies CSS orphans/widows in a multi-column box, and no engine balances with
@@ -17,6 +18,8 @@ export type FillBlock = {
   marginTop: number;
   // Widow/orphan control: two lines at least on either side of a break.
   widow: boolean;
+  // Slices no break may fall before: a list's lines its items' own paragraphs keep together.
+  stay?: boolean[];
   keepLines: boolean;
   keepNext: boolean;
   // A column break opens a column before it.
@@ -80,6 +83,7 @@ export function fillColumns(blocks: FillBlock[], height: number, count: number, 
           if (u === 0 && keep === 1) keep = 0;
           keep = Math.max(keep, u);
         }
+        while (keep > u && B.stay?.[keep]) keep--;
         // At a column's top a rule that would leave it empty yields.
         const top = used <= (u > 0 ? lead : 0);
         if (keep === u && top) keep = k;
@@ -227,12 +231,41 @@ function rowUnits(el: HTMLElement, table: HTMLElement, scale: number): RowSlices
   return { units: units.map((u) => u / scale), rows, header: repeated.length, headerPx };
 }
 
+/** A list's lines in flow order, each with its paragraph and its number in it. An empty
+ *  paragraph has one too, where its text would stand. */
+export function listLines(el: Element): { line: LineRect; block: HTMLElement; at: number; count: number }[] {
+  return Array.from(el.querySelectorAll<HTMLElement>('li > :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10)')).flatMap((block) => {
+    let lines = lineRects(block);
+    const box = block.getClientRects()[0];
+    if (!lines.length && box?.height) {
+      const cs = getComputedStyle(block);
+      const height = Math.min(box.height, parseFloat(cs.fontSize) * 1.15 * drawnZoom(block));
+      const lead = Math.max(0, (parseFloat(cs.lineHeight) * drawnZoom(block) || height) - height) / 2;
+      const top = box.top + (parseFloat(cs.paddingTop) || 0) * drawnZoom(block) + lead;
+      lines = [{ left: box.left, right: box.right, top, height }];
+    }
+    return lines.map((line, at) => ({ line, block, at, count: lines.length }));
+  });
+}
+
+// The lines no break may fall before: an item's second and last under widow control, all of
+// a kept paragraph, and the first after one kept with the next.
+function listStays(el: Element): boolean[] {
+  let kept = false;
+  return listLines(el).map(({ block, at, count }) => {
+    const { widowControl, keepLines, keepNext } = block.dataset;
+    const stay = at === 0 ? kept : keepLines === 'true' || (widowControl !== 'false' && (at === 1 || at === count - 1));
+    kept = /^H/.test(block.tagName) ? keepNext !== 'false' : keepNext === 'true';
+    return stay;
+  });
+}
+
 // A block's slices from its rendered lines. Each line's box starts its half leading above
 // the glyphs (`lineRects` already lifts a line with emphasis marks); a line that ends a
 // column fragment has no next top, so it takes the block's line advance plus its own lift.
 function textSlices(el: HTMLElement, scale: number, spacers: HTMLElement[]): { units: number[]; lines: LineRect[] } | null {
   const frags = Array.from(el.getClientRects()).filter((r) => r.height > 0);
-  const lines = lineRects(el);
+  const lines = isListEl(el) ? listLines(el).map((l) => l.line) : lineRects(el);
   if (!frags.length || !lines.length) return null;
   const fragOf = lines.map((l) => {
     const cx = (l.left + l.right) / 2;
@@ -293,7 +326,7 @@ export function measureColumnBlocks(children: HTMLElement[], scale: number): Mea
     const sliced = TEXT_BLOCK.test(el.tagName) && !el.querySelector('img, .textbox-node, .formula, table')
       ? textSlices(el, scale, spacers) : null;
     if (sliced) {
-      out.push({ ...base, units: sliced.units, lines: sliced.lines });
+      out.push({ ...base, units: sliced.units, lines: sliced.lines, ...(isListEl(el) && { stay: listStays(el) }) });
       continue;
     }
     const byRows = rowSlices(el, scale);

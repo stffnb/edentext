@@ -5,6 +5,7 @@ import type { EditorState, Transaction } from '@tiptap/pm/state';
 import type { Node as PmNode } from '@tiptap/pm/model';
 import { askText } from '../components/PromptDialog.svelte';
 import { t } from '../i18n/i18n.svelte';
+import { listPartsJoined } from './extensions/listParts';
 import { listStyleNameAt, numberingAt, setNumberingValue } from './extensions/listStyle';
 import { effectiveListLevel } from '../styles/listStyles';
 import type { StyleSheet } from '../styles/styleSheet';
@@ -21,6 +22,8 @@ export async function askNumberingValue(editor: Editor): Promise<void> {
   if (!at) return;
   const raw = await askText(t().contextMenu.numberingValueLabel, String(at.value));
   if (raw == null || !/^\s*\d+\s*$/.test(raw)) return;
+  const whole = listPartsJoined(editor.state);
+  if (whole) editor.view.dispatch(whole);
   const tr = setNumberingValue(editor.state, Number(raw));
   if (tr) editor.view.dispatch(tr.scrollIntoView());
   editor.commands.focus();
@@ -92,6 +95,8 @@ export async function askNumberFormat(editor: Editor): Promise<void> {
   if (current == null) return;
   const raw = await askText(t().contextMenu.numberFormatLabel, current);
   if (raw == null) return;
+  const whole = listPartsJoined(editor.state);
+  if (whole) editor.view.dispatch(whole);
   const tr = setNumberFormat(editor.state, raw, sheet);
   if (tr) editor.view.dispatch(tr);
   editor.commands.focus();

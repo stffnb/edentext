@@ -93,7 +93,7 @@ import { mergeDocxSect, splitSect } from '../storage/docxSection';
 import { DOCX_COMPAT_MODELLED, WORD_COMPAT_URI, carriedAttrs, carriedFont, carriedFontXml, carriedSetting, carriedSettingXml, docxCompatMode, orderedCompat } from '../storage/docxCompat';
 import { carriedFormat, restartLevel, withCarriedLevel, withLevelTab } from '../utils/docxLevel';
 import { atLeastPt, exactPt } from '../utils/lineSpacing';
-import { normalizeColor, GENERATOR, mergeJoinedParagraphsJson, twinFontName, frameRank, labelledItems, statesStart, zoneParagraph, type HfExport } from './odt';
+import { normalizeColor, GENERATOR, joinCutSections, mergeJoinedParagraphsJson, twinFontName, frameRank, labelledItems, statesStart, zoneParagraph, type HfExport } from './odt';
 import { MAX_HEADING_LEVEL } from '../styles/headings';
 import { isWordStyle } from '../styles/productStyles';
 import { docInfoAsForeign } from '../editor/extensions/docInfoField';
@@ -6484,6 +6484,7 @@ export async function buildDocx(
   // false: the document keeps its side rules inside the indent, as ODF does.
   rulesOutside = true,
 ): Promise<Uint8Array> {
+  docJson = joinCutSections(docJson);
   if (!rulesOutside) [[docJson, hf], styles] = moveRuledIndents([docJson, hf], styles, rtl);
   docLangTag = localeTag(language ? language.language : 'en');
   // Before the walk: every picture the file can hold has to be a raster by then, and

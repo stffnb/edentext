@@ -35,6 +35,7 @@ import { Table, TableHeader, TableCell, createTable } from '@tiptap/extension-ta
 import { tableRepair } from './extensions/tableRepair';
 import { addColumnAfter, addColumnBefore, addRowAfter, addRowBefore } from '@tiptap/pm/tables';
 import { CoreFormats, withFormatsOverParts } from './extensions/tableParts';
+import { ListParts, withListParts } from './extensions/listParts';
 import { isInTable, KeepCellSelection, onCellsAll, selectedRect } from './extensions/tableSelection';
 import { ResizableTableRow } from './extensions/tableRow';
 import { insertLines } from './extensions/tableInsert';
@@ -203,6 +204,7 @@ const LIST_ITEM_CONTENT = '(paragraph | heading | bulletList | orderedList) (par
 
 export const extensions = [
   CoreFormats,
+  ListParts,
   // Only the document admits columns (a text box is inline); note sections stand anywhere, as
   // two made at once merge at the end (notes.ts). Blocks come first: TipTap's clearNodes
   // converts a block into the match's first type (`contentMatchAt(i).defaultType`).
@@ -601,7 +603,7 @@ export const extensions = [
   SearchReplace.configure({ sheet: styleSheet }),
   // Word/LibreOffice key bindings that aren't TipTap defaults.
   Shortcuts,
-].map(withFormatsOverParts);
+].map(withFormatsOverParts).map(withListParts);
 
 // What a header or footer has no use for: the page flow, notes, generated indexes,
 // comments, and the typing aids that watch the body.

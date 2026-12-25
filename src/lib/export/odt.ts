@@ -2057,20 +2057,36 @@ function columnsDescriptor(node: TiptapNode): ColumnsExport {
   return { count, gapCm: Math.round(clamped * 1000) / 1000, separator: a.separator === true, widths: columnWidthsAttr(a.widths) };
 }
 
-// Re-merge paragraphs and tables split by columnsFlow at a page boundary (the second
-// part carries the layout-internal joinPrev attr) — the file must hold ONE of each.
+// Re-merge the blocks columnsFlow split at a page boundary (the second part carries the
+// layout-internal joinPrev attr, a list's at each level cut) — the file must hold ONE of each.
 // Also used by the DOCX exporter.
 export function mergeJoinedParagraphsJson(blocks: TiptapNode[]): TiptapNode[] {
   const out: TiptapNode[] = [];
   for (const b of blocks) {
     const prev = out[out.length - 1];
-    if (b.attrs?.joinPrev && (b.type === 'paragraph' || b.type === 'table') && prev?.type === b.type) {
-      out[out.length - 1] = { ...prev, content: [...(prev.content ?? []), ...(b.content ?? [])] };
+    if (b.attrs?.joinPrev && prev?.type === b.type) {
+      const [kids, rest] = [prev.content ?? [], b.content ?? []];
+      const seam = rest[0]?.attrs?.joinPrev ? mergeJoinedParagraphsJson([...kids.slice(-1), rest[0]]) : null;
+      out[out.length - 1] = { ...prev, content: seam ? [...kids.slice(0, -1), ...seam, ...rest.slice(1)] : [...kids, ...rest] };
     } else {
       out.push(b);
     }
   }
   return out;
+}
+
+// The document with each section cut through a block at a page end whole again, before any
+// step reads its lists and numbers. Also used by the DOCX exporter.
+export function joinCutSections(doc: TiptapNode): TiptapNode {
+  const out: TiptapNode[] = [];
+  for (const b of doc.content ?? []) {
+    const prev = out[out.length - 1], next = b.content?.[0];
+    if (b.type === 'columns' && prev?.type === 'columns' && next?.attrs?.joinPrev && prev.content?.at(-1)?.type === next.type
+      && sameColumns(columnsDescriptor(prev), columnsDescriptor(b))) {
+      out[out.length - 1] = { ...prev, content: mergeJoinedParagraphsJson([...prev.content!, ...b.content!]) };
+    } else out.push(b);
+  }
+  return out.length === (doc.content?.length ?? 0) ? doc : { ...doc, content: out };
 }
 
 // Swap each top-level columns section for marker paragraphs (same mechanism as
@@ -7801,6 +7817,7 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
   // Images become IMG sentinels before serialization; applyImages resolves them and writes
   // the Pictures/ + manifest entries. Text boxes and columns hoist after replacePageBreaks
   // (so PGB misses their blocks) and before the inline passes (which then cover them).
+  docJson = joinCutSections(docJson);
   exportSheet = styles;
   cellListLinks = new Map();
   exportPageRtl = rtl;

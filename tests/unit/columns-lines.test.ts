@@ -4,7 +4,10 @@ import { describe, expect, it } from 'vitest';
 import { Editor } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { extensions } from '../../src/lib/editor/extensions';
-import { linesWithin, rowsWithin } from '../../src/lib/editor/extensions/columnsFlow';
+import { FLOW_TX, linesWithin, rowsWithin } from '../../src/lib/editor/extensions/columnsFlow';
+import { listNumberAt } from '../../src/lib/editor/extensions/listStyle';
+import { cutList } from '../../src/lib/editor/joinParts';
+import { joinedColumns } from '../../src/lib/export/textExport';
 import { groupLines, type LineRect } from '../../src/lib/editor/extensions/columns';
 import { roundTrips } from '../docxFixture';
 import { changesText } from '../../src/lib/editor/shownChange';
@@ -179,5 +182,92 @@ describe('a table cut by the columns flow', () => {
     editor.destroy();
     expect(tables(doc)).toEqual(held);
     for (const back of await roundTrips(doc)) expect(tables(back)).toEqual(read);
+  });
+});
+
+// A list the columns flow cut at a page, between two items, two paragraphs of one or in one,
+// is the list it was: to the numbers, to the files and to every edit across the cut.
+describe('a list cut by the columns flow', () => {
+  const p = (text: string) => ({ type: 'paragraph', content: [{ type: 'text', text }] });
+  const li = (...content: any[]) => ({ type: 'listItem', content });
+  const ol = (attrs: any, ...content: any[]) => ({ type: 'orderedList', attrs, content });
+  const ul = (...content: any[]) => ({ type: 'bulletList', content });
+  const emptySheet = { paragraph: {}, character: {}, table: {}, list: {} };
+  const section = { type: 'doc', content: [
+    { type: 'columns', attrs: { count: 2, gapCm: 0.5 }, content: [
+      ol({ start: 4 }, li(p('alpha'), p('alpha two')), li(p('beta'), ol({}, li(p('beta one'), ul(li(p('dot a')), li(p('dot b')))), li(p('beta two')))), li(p('gamma'))),
+      p('between'),
+      ol({ start: 7, continueNumbering: true }, li(p('delta')), li(p('epsilon'))),
+      ul(li(p('dash one')), li(p('dash two'))),
+    ] },
+    p('tail'),
+  ] };
+  const open = (content: any = section) => new Editor({ element: document.createElement('div'), extensions, content });
+  const textAt = (doc: PMNode, text: string, off = 0) => {
+    let at = -1;
+    doc.descendants((n, pos) => { if (at < 0 && n.isText && n.text!.startsWith(text)) at = pos + off; });
+    return at;
+  };
+  const cut = (e: Editor, text: string, off: number) => {
+    const tr = e.state.tr;
+    expect(cutList(tr, textAt(tr.doc, text, off))).not.toBeNull();
+    e.view.dispatch(tr.setMeta('addToHistory', false).setMeta(FLOW_TX, true));
+  };
+  const numbers = (doc: PMNode) => {
+    const out: string[] = [];
+    doc.descendants((n, pos, parent) => {
+      if (n.isTextblock && !n.attrs.joinPrev && parent?.type.name === 'listItem') out.push(`${n.textContent[0]}${listNumberAt(doc, pos + 1, emptySheet)?.shown ?? '-'}`);
+    });
+    return out;
+  };
+  const cuts: [string, number][] = [['alpha two', 0], ['alpha', 2], ['beta', 0], ['beta', 3], ['beta one', 0], ['dot a', 0], ['dot b', 0], ['dot b', 2], ['beta two', 0], ['gamma', 0], ['gamma', 3], ['epsilon', 0], ['epsilon', 4], ['dash two', 0]];
+
+  it.each(cuts)('at "%s" + %i: one list in the numbers and the files', async (text, off) => {
+    const editor = open();
+    const was = editor.state, whole = was.doc, shown = numbers(whole), read = await roundTrips(editor.getJSON());
+    cut(editor, text, off);
+    const { doc } = editor.state;
+    expect(doc.childCount).toBe(3);
+    if (off === 0) expect(numbers(doc)).toEqual(shown);
+    expect(joinedColumns(doc).toJSON()).toEqual(whole.toJSON());
+    expect(changesText(was, editor.state)).toBe(false);
+    expect(await roundTrips(editor.getJSON())).toEqual(read);
+    editor.commands.setTextSelection(4);
+    editor.commands.setColumns(1);
+    expect(JSON.stringify(editor.getJSON())).not.toContain('"joinPrev":true');
+    editor.destroy();
+  });
+
+  const key = (name: string, shiftKey = false) => (e: Editor) => {
+    const event = new KeyboardEvent('keydown', { key: name, shiftKey });
+    e.view.someProp('handleKeyDown', (f) => f(e.view, event));
+  };
+  it.each<[string, string, number, (e: Editor) => void]>([
+    ['Enter in it', 'gamma', 0, key('Enter')],
+    ['Backspace at its start', 'gamma', 0, key('Backspace')],
+    ['Delete before it', 'beta two', -1, (e) => { e.commands.setTextSelection(textAt(e.state.doc, 'dot b', 5)); key('Delete')(e); }],
+    ['Tab', 'gamma', 0, key('Tab')],
+    ['Shift+Tab', 'beta two', 0, key('Tab', true)],
+    ['bullets off', 'dash two', 0, (e) => { e.commands.toggleBulletList(); }],
+    ['numbers for bullets', 'dash two', 0, (e) => { e.commands.toggleOrderedList(); }],
+    ['a sort', 'epsilon', 0, (e) => { e.commands.sortParagraphs({ descending: true }); }],
+    ['a deletion across it', 'gamma', 0, (e) => { e.commands.setTextSelection({ from: textAt(e.state.doc, 'beta two', 2), to: textAt(e.state.doc, 'gamma', 2) }); e.commands.deleteSelection(); }],
+  ])('%s acts as in one list, and undo takes it back', (_, text, off, edit) => {
+    const run = (cutFirst: boolean) => {
+      const editor = open();
+      if (cutFirst) cut(editor, text, Math.max(0, off));
+      const before = joinedColumns(editor.state.doc).toJSON();
+      editor.commands.setTextSelection(textAt(editor.state.doc, text));
+      edit(editor);
+      const after = joinedColumns(editor.state.doc).toJSON();
+      expect(after, `cut: ${cutFirst}`).not.toEqual(before);
+      editor.commands.undo();
+      expect(joinedColumns(editor.state.doc).toJSON()).toEqual(before);
+      editor.commands.redo();
+      expect(joinedColumns(editor.state.doc).toJSON()).toEqual(after);
+      editor.destroy();
+      return after;
+    };
+    expect(run(true)).toEqual(run(false));
   });
 });

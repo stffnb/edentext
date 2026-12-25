@@ -34,6 +34,7 @@ import { OPEN_THESAURUS_EVENT } from '../spell/thesaurus';
 import { OPEN_CHARACTER_DIALOG_EVENT } from './extensions/textEffects';
 import { OPEN_PARAGRAPH_DIALOG_EVENT } from './extensions/paragraphStyle';
 import { outerOrderedListAt } from './extensions/listStyle';
+import { joinListParts, wholeListState } from './extensions/listParts';
 import { askNumberingValue, askNumberFormat } from './numberingValue';
 import { changesAt } from './extensions/trackChanges';
 import { findNoteSection, noteAt } from './extensions/notes';
@@ -179,11 +180,16 @@ export function buildContextMenu(editor: Editor, opts: { spell?: SpellSection; g
   );
 
   // An ordered list counts on from the one before it, or restarts at 1.
-  const list = outerOrderedListAt(editor.state);
+  const list = outerOrderedListAt(wholeListState(editor.state));
   if (list) {
-    const { pos, node, canContinue } = list;
+    const { node, canContinue } = list;
     const setNumbering = (continueNumbering: boolean) => () => editor.chain().focus()
-      .command(({ tr }) => { tr.setNodeMarkup(pos, undefined, { ...node.attrs, continueNumbering, start: 1 }); return true; }).run();
+      .command(({ tr }) => {
+        joinListParts(tr);
+        const at = outerOrderedListAt(wholeListState(editor.state));
+        if (at) tr.setNodeMarkup(at.pos, undefined, { ...at.node.attrs, continueNumbering, start: 1 });
+        return !!at;
+      }).run();
     entries.push(
       { kind: 'item', label: m.continueNumbering, disabled: !canContinue || !!node.attrs.continueNumbering, run: setNumbering(true) },
       { kind: 'item', label: m.restartNumbering, disabled: !node.attrs.continueNumbering && (node.attrs.start === 1 || (node.attrs.start == null && !node.attrs.listStyleName)), run: setNumbering(false) },

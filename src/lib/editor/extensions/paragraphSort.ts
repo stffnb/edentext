@@ -8,6 +8,7 @@ import { isInTable, selectedRect } from './tableSelection';
 import { canSortTable, compareValues, hasHeaderRow, sortCollators, sortValue, type SortType } from './tableSort';
 import { REBUILDING, type RevMark } from './trackChanges';
 import { hasParagraphMark, nextParagraph } from './listJoin';
+import { wholeListState } from './listParts';
 import { closeGroup } from '../undo';
 import { parseSdt } from '../../utils/docxSdt';
 import { tableLanguage, tableNumberLocale } from '../../storage/tableOptions.svelte';
@@ -38,7 +39,8 @@ const isList = (n: PMNode) => n.type.name === 'bulletList' || n.type.name === 'o
 const isCell = (n: PMNode) => n.type.spec.tableRole === 'cell' || n.type.spec.tableRole === 'header_cell';
 
 /** What a sort would reorder at the selection, null where it cannot. */
-export function sortScope(state: EditorState): SortScope | null {
+export function sortScope(cut: EditorState): SortScope | null {
+  const state = wholeListState(cut);
   const sel = state.selection, { $from, $to } = sel;
   const table = (): SortScope | null => (isInTable(state) && canSortTable(selectedRect(state).table) ? { kind: 'table' } : null);
   if (sel instanceof CellSelection || (sel instanceof NodeSelection && sel.node.type.spec.tableRole === 'table')) return table();

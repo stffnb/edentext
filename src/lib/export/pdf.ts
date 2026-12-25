@@ -230,9 +230,10 @@ function collectRuns(root: HTMLElement): Run[] {
   return runs;
 }
 
-// An item opening with a sub-list has no label and counts nothing (listStyle.ts), nor
+// An item opening with a sub-list has no label and counts nothing (listStyle.ts), nor does
+// the rest of one cut at a page end in columns, nor
 // does a hidden one in a Word layout (editor.css, pm-hidden-item).
-const labelless = (li: Element) => /^(UL|OL)$/.test(li.firstElementChild?.tagName ?? '')
+const labelless = (li: Element) => li.hasAttribute('data-item-rest') || /^(UL|OL)$/.test(li.firstElementChild?.tagName ?? '')
   || (li.classList.contains('pm-hidden-item') && !!li.closest('[data-spacing-model="max"]'));
 
 // 1-based ordinal of a li within its list (start attr respected); an item without a
