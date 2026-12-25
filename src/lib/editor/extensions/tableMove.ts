@@ -7,6 +7,7 @@ import { isUndoRedo } from '../undo';
 import { selectedTableNode } from './tableSelection';
 import { onWholeTable, partsAt } from './tableParts';
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
+import { FLOW_TX } from './columnsFlow';
 import { focusInPlace, placeOver } from './overlay';
 import { listCut, splitListAt } from './listStyle';
 import { t } from '../../i18n/i18n.svelte';
@@ -101,6 +102,14 @@ function intoFirstCell(view: EditorView): void {
 
 const dragCopies = (e: MouseEvent) => (/Mac|iP(hone|ad)/.test(navigator.platform) ? e.altKey : e.ctrlKey);
 
+// A table selected whole stays so when the pages cut it anew: its first part keeps its start.
+function stillSelected(trs: readonly Transaction[], old: EditorState, state: EditorState): Transaction | null {
+  const at = selectedTableNode(old.selection);
+  if (at == null || selectedTableNode(state.selection) != null || !trs.some((t) => t.docChanged) || !trs.every((t) => t.getMeta(FLOW_TX))) return null;
+  const pos = new Mapping(trs.flatMap((t) => t.mapping.maps)).map(partsAt(old.doc, at)?.[0].pos ?? at);
+  return state.doc.nodeAt(pos)?.type.name === 'table' ? state.tr.setSelection(NodeSelection.create(state.doc, pos)).setMeta('addToHistory', false) : null;
+}
+
 // Content put in place of a selected table replaces every part of it, not only the one the
 // selection holds; a section left without a block goes with its part.
 function replacedParts(trs: readonly Transaction[], old: EditorState, state: EditorState): Transaction | null {
@@ -125,7 +134,7 @@ function replacedParts(trs: readonly Transaction[], old: EditorState, state: Edi
 export function tableMovePlugin(): Plugin {
   return new Plugin({
     key: tableMoveKey,
-    appendTransaction: (trs, old, state) => replacedParts(trs, old, state),
+    appendTransaction: (trs, old, state) => stillSelected(trs, old, state) ?? replacedParts(trs, old, state),
     props: {
       // Every part of a table selected whole shows as selected, not only the one it holds.
       decorations(state) {

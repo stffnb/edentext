@@ -36,6 +36,12 @@ const width = (table: PMNode) => TableMap.get(table).width;
 /** The parts of the cut table that has one at `pos`; undefined for a table in one piece. */
 export const partsAt = (doc: PMNode, pos: number) => cutTables(doc).find((t) => t.some((p) => p.pos === pos));
 
+// The parts of a table in a columns section, where it may be cut before an edit is undone.
+function cuttable(doc: PMNode, pos: number): TablePart[] | undefined {
+  const node = doc.nodeAt(pos);
+  return partsAt(doc, pos) ?? (node?.type.name === 'table' && doc.resolve(pos).parent.type.name === 'columns' ? [{ pos, node }] : undefined);
+}
+
 /** The cut table as the one table it is to the reader. */
 export function wholeTable(parts: TablePart[]): PMNode {
   return parts[0].node.copy(parts.reduce((rows, p) => rows.append(p.node.content), Fragment.empty));
@@ -83,7 +89,7 @@ export type JoinedTable = {
 /** Runs `edit` on the table at `pos` as one table, however many parts it is in, and takes
  *  its steps over into `tr`; the parts stay cut where they are. */
 export function onWholeTable<T>(tr: Transaction, pos: number, edit: (table: JoinedTable) => T, apply = true): T {
-  const parts = partsAt(tr.doc, pos);
+  const parts = cuttable(tr.doc, pos);
   if (!parts) return edit({ tr, state: EditorState.create({ doc: tr.doc, selection: tr.selection }), pos, on: (view) => view });
   const at = parts[0].pos;
   const join = EditorState.create({ doc: tr.doc, selection: tr.selection }).tr;
@@ -115,9 +121,8 @@ export function onWholeTable<T>(tr: Transaction, pos: number, edit: (table: Join
     const now = joined.doc.nodeAt(at), was = parts[0].node;
     const changed = now?.type === was.type ? Object.entries(now.attrs).filter(([key, value]) => was.attrs[key] !== value) : [];
     if (changed.length) for (const p of [at, ...seams.map((s, i) => s + i * SEAM + 3)]) {
-      const part = tr.doc.nodeAt(p)!;
-      const own = changed.filter(([key]) => p === at || !FIRST_PART_ONLY.has(key));
-      tr.setNodeMarkup(p, undefined, { ...part.attrs, ...Object.fromEntries(own) });
+      // By attribute: a step around the whole part is lost to undo once the flow moves its end.
+      for (const [key, value] of changed) if (p === at || !FIRST_PART_ONLY.has(key)) tr.setNodeAttribute(p, key, value);
     }
   } else {
     // An edit that leaves a part without a row makes one table of them; the flow cuts it again.
@@ -155,7 +160,7 @@ type Run = (props: CommandProps) => boolean;
 export const onTableParts = (run: Run): Run => (props) => {
   const { tr, editor, dispatch } = props;
   const pos = tablePosOf(tr.selection);
-  if (pos == null || !partsAt(tr.doc, pos)) return run(props);
+  if (pos == null || !cuttable(tr.doc, pos)) return run(props);
   const done = onWholeTable(tr, pos, ({ tr: joined, state, on }) => {
     const own = new CommandManager({ editor, state }).buildProps(joined, !!dispatch);
     own.view = on(props.view);
@@ -173,10 +178,14 @@ function tablePosOf(sel: Selection): number | null {
   return null;
 }
 
-/** Pasted cells widen one part: the rows of the others get as many empty ones at their end. */
+/** What an edit or its undo left uneven between the parts: the table's own attributes are
+ *  the first part's, and rows beside pasted wider ones get empty cells at their end. */
 export function levelTableParts(state: EditorState): Transaction | null {
-  const adds: [number, number][] = [];
+  const adds: [number, number][] = [], tr = state.tr;
   for (const parts of cutTables(state.doc)) {
+    for (const { pos, node } of parts.slice(1)) for (const [key, value] of Object.entries(parts[0].node.attrs)) {
+      if (!FIRST_PART_ONLY.has(key) && JSON.stringify(value) !== JSON.stringify(node.attrs[key])) tr.setNodeAttribute(pos, key, value);
+    }
     const most = Math.max(...parts.map((p) => width(p.node)));
     for (const { pos, node } of parts) {
       const map = TableMap.get(node), short = most - map.width;
@@ -184,8 +193,8 @@ export function levelTableParts(state: EditorState): Transaction | null {
       node.forEach((row, off) => adds.push([pos + 1 + off + row.nodeSize - 1, short]));
     }
   }
-  if (!adds.length) return null;
-  const tr = state.tr, cell = tableNodeTypes(state.schema).cell;
+  if (!adds.length) return tr.docChanged ? tr : null;
+  const cell = tableNodeTypes(state.schema).cell;
   for (const [at, n] of adds.reverse()) tr.insert(at, Array.from({ length: n }, () => cell.createAndFill()!));
   return tr;
 }

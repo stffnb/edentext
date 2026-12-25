@@ -26,7 +26,7 @@ import { balanceColumns, fillColumns, measureColumnBlocks, rowHeight, rowsTearIn
 // manual page break, pull a fragment with room back) via layout-only transactions that never enter undo history.
 
 const flowKey = new PluginKey<number>('columnsFlow');
-const FLOW_TX = 'columnsFlowTx';
+export const FLOW_TX = 'columnsFlowTx';
 
 // Split underfill guard: the balanced-height estimate (sum of block heights / count)
 // ignores line quantization, so leave a little headroom.

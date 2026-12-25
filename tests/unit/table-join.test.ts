@@ -497,4 +497,20 @@ describe('a table in parts, one per columns section', () => {
     caretAt('h');
     expect(editor.view.dom.querySelectorAll('.tableWrapper.ProseMirror-selectednode')).toHaveLength(0);
   });
+
+  it('stays selected, and gives its attributes back to undo, when the pages cut it anew', () => {
+    load(false);
+    pick['the table selected']();
+    editor.commands.setTableAttributes({ altTitle: 'x' });
+    const table = editor.state.doc.child(1).firstChild!, at = 4 + table.child(0).nodeSize;
+    const cutHere = (depth: number) => editor.state.tr.split(at, depth, [{ type: editor.schema.nodes.columns, attrs: editor.state.doc.child(1).attrs }, { type: table.type, attrs: { ...table.attrs, joinPrev: true } }]);
+    editor.view.dispatch(cutHere(2).setMeta('addToHistory', false).setMeta('columnsFlowTx', true));
+    const titles = () => cutTables(editor.state.doc)[0].map((p) => p.node.attrs.altTitle);
+    expect(titles()).toEqual(['x', 'x']);
+    expect((editor.state.selection as NodeSelection).node?.type.name).toBe('table');
+    editor.commands.undo();
+    expect(titles()).toEqual([null, null]);
+    editor.commands.redo();
+    expect(titles()).toEqual(['x', 'x']);
+  });
 });
