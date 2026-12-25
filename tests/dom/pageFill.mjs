@@ -205,7 +205,7 @@ export async function insertedPictures(browser, port, check, pageErrors) {
           const data = new DataTransfer();
           data.items.add(new File([await new Promise((r) => canvas.toBlob(r))], 'shot.png', { type: 'image/png' }));
           const { left, top } = editor.view.coordsAtPos(at);
-          editor.view.dom.dispatchEvent(way === 'paste' ? new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })
+          editor.view.dom.dispatchEvent(way === 'paste' ? Object.defineProperty(new ClipboardEvent('paste', { bubbles: true, cancelable: true }), 'clipboardData', { value: data })
             : new DragEvent('drop', { dataTransfer: data, clientX: left + 1, clientY: top + 5, bubbles: true, cancelable: true }));
           return '';
         }, [way, block]);
