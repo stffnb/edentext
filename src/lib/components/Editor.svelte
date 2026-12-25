@@ -20,6 +20,8 @@
   import type { CellFormat } from '../utils/cellFormat';
   import type { ChapterStart } from '../utils/chapterField';
   import TableToolbar from './TableToolbar.svelte';
+  import type { Span } from './toolbar/island';
+  import { domCellAround } from '../editor/extensions/tableColumnResize';
   import TableSplitDialog from './TableSplitDialog.svelte';
   import TableSortDialog from './TableSortDialog.svelte';
   import TableFormulaDialog from './TableFormulaDialog.svelte';
@@ -1138,7 +1140,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
 
   // --- Floating table-editing toolbar ---
   // Shown when the selection is inside a table; positioned just above that table.
-  let tableUi = $state<{ visible: boolean; top: number; left: number; bottom: number; below?: boolean }>({ visible: false, top: 0, left: 0, bottom: 0 });
+  let tableUi = $state<{ visible: boolean; top: number; left: number; bottom: number; below?: boolean; clear?: Span[] }>({ visible: false, top: 0, left: 0, bottom: 0 });
   let tableUiRaf = 0;
   // The popover the table toolbar has open, in its place. One at a time.
   let tableDialog = $state<'split' | 'sort' | 'formula' | null>(null);
@@ -1225,6 +1227,21 @@ import type { PageVAlign } from '../storage/pageVAlign';
     return true;
   }
 
+  // The caret's cell (its row's height, a merged cell's whole) and line, in the pane's
+  // content: what a toolbar moved into view must not cover.
+  function caretSpans(view: EditorView, container: HTMLElement): Span[] {
+    const origin = container.getBoundingClientRect().top - container.scrollTop;
+    const span = (r: { top: number; bottom: number }) => ({ top: Math.round(r.top - origin), bottom: Math.round(r.bottom - origin) });
+    const out: Span[] = [];
+    try {
+      const at = view.state.selection.head;
+      const cell = domCellAround(view.domAtPos(at).node as HTMLElement);
+      if (cell && view.dom.contains(cell)) out.push(span(cell.getBoundingClientRect()));
+      out.push(span(coordsAt(view, at)));
+    } catch { /* no layout yet: nothing to keep free */ }
+    return out;
+  }
+
   function recomputeTableUi() {
     const ed = uiEditor;
     const container = paneScroller();
@@ -1265,8 +1282,9 @@ import type { PageVAlign } from '../storage/pageVAlign';
     // When a table spans page breaks, keep the toolbar on the cursor's page rather
     // than the table's first page. If the cursor's page differs from the table's start
     // page, re-anchor to that page's content-top so the toolbar floats in its margin.
+    // Web and draft view have no pages to anchor to.
     const tiptap = view.dom as HTMLElement;
-    if (tiptap) {
+    if (tiptap && !pageless) {
       try {
         const z = appliedZoom / 100;
         const tiptapRect = tiptap.getBoundingClientRect();
@@ -1284,7 +1302,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
       } catch { /* fall back to the table-top anchor */ }
     }
 
-    tableUi = { visible: true, top, left, bottom: tRect.bottom - cRect.top + container.scrollTop, below };
+    tableUi = { visible: true, top, left, bottom: tRect.bottom - cRect.top + container.scrollTop, below, clear: caretSpans(view, container) };
   }
 
   // A frame toolbar anchors above the rotate grip (it protrudes above the frame) so it
@@ -1330,7 +1348,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
   // Shown when a text box is node-selected or the cursor is inside one; positioned
   // just above it. Hidden while the image toolbar shows (an image inside a box).
   let textBoxUi = $state<{
-    visible: boolean; top: number; left: number;
+    visible: boolean; top: number; left: number; clear?: Span[];
     wrap: WrapMode; inFront: boolean; wrapAlign: string | null; shapeKind: ShapeKind; fillColor: string | null;
     strokeColor: string | null; strokeWidthPt: number; textVertical: boolean | 'up'; textVAlign: TextVAlign; wrapDist: unknown;
   }>({ visible: false, top: 0, left: 0, wrap: 'inline', inFront: false, wrapAlign: null, shapeKind: 'textbox', fillColor: '#FFFFFF', strokeColor: '#000000', strokeWidthPt: 1, textVertical: false, textVAlign: 'top', wrapDist: null });
@@ -1352,6 +1370,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
       visible: true,
       top: toolbarAnchorTop(dom, r) - cRect.top + container!.scrollTop,
       left: r.left - cRect.left - container!.clientLeft + container!.scrollLeft,
+      clear: ed!.state.selection instanceof NodeSelection ? undefined : caretSpans(view!, container!).slice(-1),
       wrap: (a.wrap as WrapMode) || 'inline',
       inFront: a.inFront === true,
       wrapAlign: (a.wrapAlign as string | null) ?? null,
@@ -2561,6 +2580,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
       top={tableUi.top}
       left={tableUi.left}
       below={tableUi.below}
+      clear={tableUi.clear}
       onDialog={(which) => (tableDialog = which)}
     />
   {/if}
@@ -2607,6 +2627,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
       editor={uiEditor}
       top={textBoxUi.top}
       left={textBoxUi.left}
+      clear={textBoxUi.clear}
       wrap={textBoxUi.wrap}
       inFront={textBoxUi.inFront}
       wrapAlign={textBoxUi.wrapAlign}

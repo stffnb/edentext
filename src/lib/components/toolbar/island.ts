@@ -86,8 +86,8 @@ export function categoryOf(tab: Tab): Category | null {
 
 // A frame's toolbar sits above the frame, so one at the top of the pane would hide under
 // its sticky ruler or out of the pane, under the ribbon: it moves down to the first line
-// the pane shows (over the frame's top), probing what lies at its left edge.
-function belowChrome(node: HTMLElement, r: DOMRect): number {
+// the pane shows (over the frame's top), probing what lies at its left edge; null, too far.
+function belowChrome(node: HTMLElement, r: { top: number; left: number; right: number; height: number }): number | null {
   const pane = node.closest('.editor');
   if (!pane || typeof document.elementsFromPoint !== 'function') return 0;
   const x = Math.max(r.left, 0) + 4;
@@ -97,28 +97,68 @@ function belowChrome(node: HTMLElement, r: DOMRect): number {
   };
   let y = r.top;
   while (y < r.top + 400 && y < window.innerHeight && hidden(y)) y += 2;
+  if (y >= r.top + 400) return null;
   // Nor over the sticky ruler, which it would cover.
   const ruler = pane.querySelector('.ruler')?.getBoundingClientRect();
   if (ruler && ruler.height && y < ruler.bottom && y + r.height > ruler.top && x >= ruler.left && x <= ruler.right) y = ruler.bottom + 2;
   return y - r.top;
 }
 
+/** A height range in the pane's scrolled content, px. */
+export type Span = { top: number; bottom: number };
+/** Where a toolbar is put, and what it stays off there: the first of `clear` it can. */
+export type Placing = { left: number; top: number; clear?: Span[] };
+
+// Down (or up) from `down` to a place that leaves the caret's cell free, or else its line.
+function offCaret(node: HTMLElement, r: DOMRect, down: number, clear: Span[]): number {
+  const pane = node.closest('.editor');
+  if (!pane) return down;
+  const box = pane.getBoundingClientRect();
+  const origin = box.top - pane.scrollTop;
+  for (const span of clear) {
+    const [top, bottom] = [origin + span.top, origin + span.bottom];
+    if (r.top + down >= bottom || r.bottom + down <= top) return down;
+    if (bottom + 6 + r.height <= box.bottom) return bottom + 6 - r.top;
+    const above = top - 6 - r.height;
+    if (belowChrome(node, { top: above, left: r.left, right: r.right, height: r.height }) === 0) return above - r.top;
+  }
+  return down;
+}
+
 // The island clips its overflow sideways, so a panel near the window's edge would be cut
 // off: it slides back inside, keeping 8px to the edge. A changed parameter places it again.
-export function keepInView(node: HTMLElement, _at?: unknown) {
+export function keepInView(node: HTMLElement, at?: Placing) {
+  const pane = node.closest('.editor');
+  // The scroll offset a toolbar moved under the chrome was placed at; null, in its own place.
+  let pushedAt: number | null = null;
   function place() {
     node.style.translate = '';
     const r = node.getBoundingClientRect();
     const over = r.right - (window.innerWidth - 8);
     const shift = over > 0 ? -Math.min(over, Math.max(0, r.left - 8)) : Math.max(0, 8 - r.left);
-    const down = belowChrome(node, r);
+    const chrome = belowChrome(node, r) ?? 0;
+    pushedAt = chrome && pane ? pane.scrollTop : null;
+    const down = at?.clear ? offCaret(node, r, chrome, at.clear) : chrome;
     if (shift || down) node.style.translate = `${shift / zoomOf(node)}px ${down / zoomOf(node)}px`;
   }
   // Once more a frame after a resize: the page's own layout settles after the event.
   const resized = () => { place(); requestAnimationFrame(place); };
+  // Scrolled back up, a toolbar that had moved down returns towards its own place.
+  const scrolled = () => { if (pushedAt !== null && pane!.scrollTop < pushedAt) place(); };
   place();
   window.addEventListener('resize', resized);
-  return { update: place, destroy() { window.removeEventListener('resize', resized); } };
+  pane?.addEventListener('scroll', scrolled, { passive: true });
+  return {
+    update(next?: Placing) {
+      if (JSON.stringify(next) === JSON.stringify(at)) return;
+      at = next;
+      place();
+    },
+    destroy() {
+      window.removeEventListener('resize', resized);
+      pane?.removeEventListener('scroll', scrolled);
+    },
+  };
 }
 
 // A floating toolbar keeps the editor's selection by refusing a press its focus, but a field

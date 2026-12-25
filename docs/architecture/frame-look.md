@@ -125,4 +125,8 @@ selected (`keepPicked`). Up from a box's first line and down from its last go on
 text it is anchored in, as does an arrow on a box in the line selected whole; one out of
 the line moves by the arrows instead (`nudgeFrame`). A frame's floating toolbar sits above
 it, moved down over its top where the ribbon or the sticky ruler would cover it
-(`belowChrome`, `toolbar/island.ts`).
+(`belowChrome`, `toolbar/island.ts`), and back as the pane scrolls up. Moved down, the
+table's bar leaves the caret's cell free and a text box's the caret's line (`offCaret`): it
+goes under it, or above it where there is no room under. On a later page the table's bar
+sits in that page's top margin; web and draft view have no pages, so there it stays at the
+table's own top or foot.

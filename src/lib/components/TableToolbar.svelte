@@ -15,13 +15,14 @@
   import TableStylePicker from './TableStylePicker.svelte';
   import { t } from '../i18n/i18n.svelte';
   import { openTableConvert } from '../editor/extensions/tableConvert';
-  import { keepEditorFocus, keepInView } from './toolbar/island';
+  import { keepEditorFocus, keepInView, type Span } from './toolbar/island';
 
   let {
     editor,
     top,
     left,
     below = false,
+    clear,
     tick,
     onDialog,
   }: {
@@ -30,6 +31,8 @@
     left: number;
     /** Hangs under `top` instead of above it. */
     below?: boolean;
+    /** The caret's cell and line, which the bar leaves free. */
+    clear?: Span[];
     tick: number;
     onDialog: (which: 'split' | 'sort' | 'formula') => void;
   } = $props();
@@ -108,7 +111,7 @@
 <div
   class="table-toolbar ui-zoom"
   class:below
-  use:keepInView={[left, top]}
+  use:keepInView={{ left, top, clear }}
   style="top: calc({top}px / var(--zoomed, 1)); left: calc({left}px / var(--zoomed, 1));"
   role="toolbar"
   tabindex="-1"

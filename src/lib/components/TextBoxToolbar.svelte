@@ -12,7 +12,7 @@
   import BorderWidthBox from './BorderWidthBox.svelte';
   import { t } from '../i18n/i18n.svelte';
   import { featureOn } from '../features';
-  import { keepEditorFocus, keepInView } from './toolbar/island';
+  import { keepEditorFocus, keepInView, type Span } from './toolbar/island';
   import { findTextBox } from '../editor/extensions/textBox';
   import { DRAWN_WARPS, isDrawnWarp, warpBoxAttrs, type TextWarp } from '../utils/textWarp';
 
@@ -20,6 +20,7 @@
     editor,
     top,
     left,
+    clear,
     wrap,
     inFront,
     wrapAlign,
@@ -35,6 +36,8 @@
     editor: Editor | null;
     top: number;
     left: number;
+    /** The caret's line in the box, which the bar leaves free. */
+    clear?: Span[];
     wrap: WrapMode;
     inFront: boolean;
     wrapAlign: string | null;
@@ -88,7 +91,7 @@
 
 <div
   class="tb-toolbar ui-zoom"
-  use:keepInView={[left, top]}
+  use:keepInView={{ left, top, clear }}
   style="top: calc({top}px / var(--zoomed, 1)); left: calc({left}px / var(--zoomed, 1));"
   role="toolbar"
   tabindex="-1"
