@@ -1042,9 +1042,7 @@ export async function layoutConsistency(browser, port, check, pageErrors) {
         // Hyphenated by another language's patterns.
         ['the document language', async () => {
           await tab.click('.statusbar .lang-picker');
-          const layer = tab.locator('.statusbar .menu-layer');
-          await layer.locator('.cm-subwrap > button').click();
-          await layer.locator('.cm-sub').getByRole('menuitem', { name: /Deutsch|German/ }).first().click();
+          await tab.locator('.statusbar .menu-layer').getByRole('menuitemcheckbox', { name: /Deutsch|German/ }).first().click();
         }],
         ['draft view and back', () => ribbon('view', 'view-draft').then(() => ribbon('view', 'view-print'))],
         ['web view and back', () => ribbon('view', 'view-web').then(() => ribbon('view', 'view-print'))],

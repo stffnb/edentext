@@ -4,6 +4,7 @@ import type { Editor } from '@tiptap/core';
 import { getSchema } from '@tiptap/core';
 import { Node as PMNode, type Schema } from '@tiptap/pm/model';
 import type { Transaction } from '@tiptap/pm/state';
+import { Transform } from '@tiptap/pm/transform';
 import type { HfDoc } from '../storage/headerFooter';
 import { shareAuthors } from './authorColors';
 import { zoneExtensions } from './extensions';
@@ -94,6 +95,24 @@ export function commentZones(tr: Transaction, id: string, comment: string): void
     if (node && revisions(node).some((r) => r.id === id)) tr.step(new StateStep(zone.id, zone.doc, commentedDoc(node, id, comment).toJSON()));
   }
   tr.setMeta(RECORDING, true).setMeta(ZONE_SETTLED, true);
+}
+
+/** Clears what the zones' paragraphs and runs name as their language, within a body transaction. */
+export function clearZoneLanguages(tr: Transaction): void {
+  for (const { id, doc, node, linked } of zoneNodes()) {
+    if (linked) continue;
+    const none = { lang: null, langAsian: null };
+    const ztr = new Transform(node);
+    node.descendants((n, pos) => {
+      if (n.attrs.lang || n.attrs.langAsian) ztr.setNodeMarkup(pos, undefined, { ...n.attrs, ...none });
+      const style = n.marks.find((m) => m.type.name === 'textStyle' && (m.attrs.lang || m.attrs.langAsian));
+      if (!style) return;
+      const rest = { ...style.attrs, ...none };
+      ztr.removeMark(pos, pos + n.nodeSize, style);
+      if (Object.values(rest).some((v) => v != null)) ztr.addMark(pos, pos + n.nodeSize, style.type.create(rest));
+    });
+    if (ztr.docChanged) tr.step(new StateStep(id, doc, ztr.doc.toJSON())).setMeta(ZONE_SETTLED, true);
+  }
 }
 
 export const liveZone = () => host?.live() ?? null;

@@ -35,6 +35,7 @@ import { readGate } from './readGate.mjs';
 import { paragraphFrames } from './paragraphFrames.mjs';
 import { paragraphMark } from './paragraphMark.mjs';
 import { paragraphFields } from './paragraphFields.mjs';
+import { languageMenu } from './languageMenu.mjs';
 import { indexUpdate } from './indexUpdate.mjs';
 import { printedPages } from './printedPages.mjs';
 import { emptyMark } from './emptyMark.mjs';
@@ -65,7 +66,7 @@ const settled = async (want) => {
   }, want, { timeout: 30_000 }).catch(() => {});
   return pageCount();
 };
-// The status bar's spell-check language: 'sel' is the text at the cursor, 'doc' all text.
+// The status bar's spell-check language: 'sel' is the paragraph or selection (its submenu), 'doc' all text.
 // A document for the next load. The reload's pagehide writes an edit still waiting for the
 // autosave over it, so it is staged in sessionStorage too and put back before the app reads.
 await page.addInitScript(() => {
@@ -79,9 +80,9 @@ const storeDoc = (d) => page.evaluate((d) => {
 const pickSpellLanguage = async (scope, label) => {
   await page.click('.statusbar .lang-picker');
   const layer = page.locator('.statusbar .menu-layer');
-  if (scope === 'sel') return layer.getByRole('menuitemcheckbox', { name: label, exact: true }).click();
-  await layer.locator('.cm-subwrap > button').click();
-  await layer.locator('.cm-sub').getByRole('menuitem', { name: label, exact: true }).click();
+  if (scope === 'sel') await layer.locator('.cm-subwrap > button').click();
+  const list = scope === 'sel' ? layer.locator('.cm-sub') : layer;
+  await list.getByRole('menuitemcheckbox', { name: label, exact: true }).click();
 };
 
 try {
@@ -4567,6 +4568,8 @@ try {
     await paragraphMark(browser, PORT, check, pageErrors).catch((err) => check(false, `paragraph mark threw: ${err.message ?? err}`));
     // The paragraph fields show the values in force and change nothing unasked (paragraphFields.mjs).
     await paragraphFields(browser, PORT, check, pageErrors).catch((err) => check(false, `paragraph fields threw: ${err.message ?? err}`));
+    // The spelling language menu: all text, its submenu the paragraph or selection, undo, headers (languageMenu.mjs).
+    await languageMenu(browser, PORT, check, pageErrors).catch((err) => check(false, `language menu threw: ${err.message ?? err}`));
     // Contents and index rows carry the printed page number, in RTF and the vector PDF too (printedPages.mjs).
     await printedPages(browser, PORT, check, pageErrors).catch((err) => check(false, `printed pages threw: ${err.message ?? err}`));
     // An updated contents keeps the tab behind its chapter numbers and its links (indexUpdate.mjs).

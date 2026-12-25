@@ -20,24 +20,21 @@
   }: {
     value: DocumentLanguage;
     other?: string | null;
+    /** Sets the whole document's language, clearing what paragraphs and runs name. */
     onChange: (code: DocumentLanguage) => void;
     editor?: Editor | null;
     tick?: number;
   } = $props();
 
-  // The header/footer editor has no Language extension — there the box only sets the
-  // document's language.
-  let canSet = $derived(!!editor && typeof editor.commands.setBlockLanguage === 'function');
-
   // The language in force at the cursor: the run's own, else its paragraph's, else the
   // document's, each the asian one on East Asian text. '' where the selection spans two
   // — the box then shows nothing, as the font and size boxes do.
   let atCursor = $derived.by(() => {
-    if (tick < 0 || !editor || !canSet) return tagForLanguage(value);
+    if (tick < 0 || !editor) return tagForLanguage(value);
     const tag = uniformLanguage(editor.state, documentLangs(value, other));
     return tag === '' ? '' : tag ?? tagForLanguage(value);
   });
-  let selected = $derived(atCursor === '' ? '' : `sel:${codeForTag(atCursor ?? '') ?? atCursor}`);
+  let selected = $derived(atCursor ? codeForTag(atCursor) ?? atCursor : '');
 
   // A language without a bundled dictionary still names the document's language; the
   // suffix says that checking stays off, as the grammar switch says for its engine.
@@ -45,22 +42,17 @@
     return l.noDict ? `${l.label} ${t().spellPicker.noDictionary}` : l.label;
   }
 
-  function apply(raw: string) {
-    const [scope, code] = raw.split(':');
-    if (scope === 'doc') {
-      onChange(code);
-      // The document's language is the one everything without an opinion follows, so the
-      // overrides go with it — LibreOffice's "For all text" clears them too. The caret stays
-      // where it was, so the view does too: a caret left above would pull it back up.
-      if (!canSet) return;
-      editor!.chain().selectAll().setBlockLanguage(null).setRunLanguage(null).setTextSelection(editor!.state.selection.from).run();
-      focusInPlace(editor!.view);
-      return;
-    }
+  // The caret stays where it was, so the view does too: a caret left above would pull it
+  // back up.
+  function applyToDocument(code: DocumentLanguage) {
+    onChange(code);
+    if (editor) focusInPlace(editor.view);
+  }
+
+  // LibreOffice splits the same way: a selection takes a run, a bare cursor the paragraph.
+  // The tag's script picks the slot (language.ts).
+  function applyHere(code: DocumentLanguage) {
     const tag = tagForLanguage(code) ?? code;
-    if (!canSet) return;
-    // LibreOffice splits the same way: a selection takes a run, a bare cursor the paragraph.
-    // The tag's script picks the slot (language.ts).
     if (editor!.state.selection.empty) editor!.chain().focus().setBlockLanguage(tag).run();
     else editor!.chain().focus().setRunLanguage(tag).run();
   }
@@ -68,7 +60,7 @@
   // The language the cursor's paragraph is checked in when detection, not the file, says
   // so: the paragraph names none and the cursor's run follows it.
   let detected = $derived.by(() => {
-    if (tick < 0 || !editor || !canSet || !autoLanguage()) return undefined;
+    if (tick < 0 || !editor || !autoLanguage()) return undefined;
     const { $from: from, $to: to } = editor.state.selection;
     if (from.parent !== to.parent || from.parent.attrs.lang || atCursor !== tagForLanguage(value)) return undefined;
     const code = detectLanguage(from.parent);
@@ -80,7 +72,7 @@
   let shown = $derived.by(() => {
     if (detected) return `${label(detected)} ${t().spellPicker.detected}`;
     if (atCursor === '') return t().spellPicker.mixed;
-    const def = LANGUAGES.find((l) => `sel:${l.code}` === selected);
+    const def = LANGUAGES.find((l) => l.code === selected);
     if (def) return label(def);
     return atCursor || t().spellPicker.noSpellCheck;
   });
@@ -94,12 +86,18 @@
         { kind: 'item', label: p.applyDetected(det.label), run: () => editor!.chain().focus().setBlockLanguage(tagForLanguage(det.code) ?? det.code).run() },
         { kind: 'sep' },
       ] satisfies MenuEntry[] : []),
-      { kind: 'item', label: p.noSpellCheck, checked: value === NO_LANGUAGE && !atCursor, run: () => apply(`doc:${NO_LANGUAGE}`) },
+      { kind: 'item', label: p.noSpellCheck, checked: value === NO_LANGUAGE, run: () => applyToDocument(NO_LANGUAGE) },
       { kind: 'sep' },
-      { kind: 'item', label: editor?.state.selection.empty === false ? p.forSelection : p.forParagraph, disabled: true, run: () => {} },
-      ...LANGUAGES.map((l): MenuEntry => ({ kind: 'item', label: label(l), checked: `sel:${l.code}` === selected, run: () => apply(`sel:${l.code}`) })),
-      { kind: 'sep' },
-      { kind: 'sub', label: p.forAllText, items: LANGUAGES.map((l): MenuEntry => ({ kind: 'item', label: label(l), run: () => apply(`doc:${l.code}`) })) },
+      { kind: 'item', label: p.forAllText, disabled: true, run: () => {} },
+      ...LANGUAGES.map((l): MenuEntry => ({ kind: 'item', label: label(l), checked: l.code === value, run: () => applyToDocument(l.code) })),
+      ...(editor ? [
+        { kind: 'sep' },
+        {
+          kind: 'sub',
+          label: editor.state.selection.empty ? p.forParagraph : p.forSelection,
+          items: LANGUAGES.map((l): MenuEntry => ({ kind: 'item', label: label(l), checked: l.code === selected, run: () => applyHere(l.code) })),
+        },
+      ] satisfies MenuEntry[] : []),
       { kind: 'sep' },
       { kind: 'item', label: p.autoDetect, checked: autoLanguage(), run: () => setAutoLanguage(!autoLanguage()) },
     ];

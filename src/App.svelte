@@ -25,6 +25,7 @@
   import { ISLAND_PLACE, RIBBON_ONLY, categoryOf, isCategory, islandVia, type Category } from './lib/components/toolbar/island';
   import FindReplaceBar from './lib/components/FindReplaceBar.svelte';
   import { stepSearch } from './lib/editor/zoneSearch';
+  import { clearZoneLanguages } from './lib/editor/zoneReview';
   import type { TiptapNode } from 'odf-kit';
   import { exportPdf, printPdf, printRaster } from './lib/export/pdf';
   import { supportsFsAccess, saveDocument, openOdt, allowWrite, protect, mimeOf } from './lib/export/saveFile';
@@ -425,7 +426,17 @@
   let readRows = $derived.by(() => (tick >= 0 && editor && wordCountOpen ? readabilityRows(editor.state.doc, documentLanguage) : []));
   function setDocumentLanguage(code: DocumentLanguage) {
     ({ main: documentLanguage, other: documentLanguageOther } = pickDocumentLanguage(documentLanguage, documentLanguageOther, code));
-    documentLanguageTag = null;
+    // The file's own tag stays where it is what was picked: nothing changed then.
+    if (tagForLanguage(code) !== documentLanguageTag) documentLanguageTag = null;
+  }
+  // The language menu's choice for the whole document. What paragraphs and runs name, in
+  // headers and footers too, goes with it, as LibreOffice's "For all text" does, in one undo step.
+  function setLanguageOfAllText(code: DocumentLanguage) {
+    flushPending();
+    setDocumentLanguage(code);
+    editor?.chain()
+      .command(({ tr }) => { for (const step of takeStateSteps()) tr.step(step); clearZoneLanguages(tr); return true; })
+      .selectAll().setBlockLanguage(null).setRunLanguage(null).setTextSelection(editor.state.selection.from).run();
   }
 
   // The document name (without .odt). Source of truth for the save filename;
@@ -3231,7 +3242,7 @@
       bind:focusDim
       {documentLanguage}
       {documentLanguageOther}
-      onLanguage={setDocumentLanguage}
+      onLanguage={setLanguageOfAllText}
       {zoom}
       onZoom={setZoom}
       {zoomFit}
@@ -3587,7 +3598,7 @@
           asianDocument={isAsianTag(tagForLanguage(documentLanguage) ?? '') || isAsianTag(locale())}
           {documentLanguage}
           {documentLanguageOther}
-          onLanguage={setDocumentLanguage}
+          onLanguage={setLanguageOfAllText}
           {zoom}
           onZoom={setZoom}
           {navigatorOpen}
@@ -3769,8 +3780,7 @@
       </div>
     </div>
     <div class="sb-center">
-      <!-- The body editor, not activeEditor: a header/footer zone has no paragraph language. -->
-      <ReadGate><LanguagePicker value={documentLanguage} other={documentLanguageOther} onChange={setDocumentLanguage} {editor} {tick} /></ReadGate>
+      <ReadGate><LanguagePicker value={documentLanguage} other={documentLanguageOther} onChange={setLanguageOfAllText} editor={activeEditor} tick={activeTick} /></ReadGate>
       <GrammarToggle value={documentLanguage} other={documentLanguageOther} {editor} {tick} />
     </div>
     <div class="sb-right">
