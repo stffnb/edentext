@@ -25,7 +25,7 @@ run's comparison), and each client in turn undoes all its steps and redoes them:
 its own are gone, and redo gives the document back. A word is its stem: from the letter back to a space or any
 client's letter, as the text after it is someone else's, cut to the longest word a client typed that it ends in; it is
 lost where it occurs nowhere after the undos (fewer copies are no loss; both documents go to
-`soak-<seed>-<round>-lost.json`). A cycle that leaves more of another's letters is one finding, `copied`, with its
+`soak-<seed>-<round>-lost.json`). Text the undoer pasted is its own copy and may go, also where another has since deleted the original (seed 11, 2026-12-25). A cycle that leaves more of another's letters is one finding, `copied`, with its
 document diff.
 
 A finding that matches an accepted conflict (`collab-conflicts.md`) is printed as `known` and the run goes on;

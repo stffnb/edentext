@@ -279,6 +279,32 @@ async function calm(cs, ops) {
   return states[0];
 }
 
+// Ops that put in text copied before: it is the paster's, others' letters in it or not.
+const PASTES = new Set(['clipPaste', 'clipPasteAll', 'autoTextInsert']);
+const clockOf = (c) => c.page.evaluate(() => {
+  const d = window.__collab?.session?.awareness?.doc, last = d?.store.clients.get(d.clientID)?.at(-1);
+  return d ? { client: d.clientID, clock: last ? last.id.clock + last.length : 0 } : null;
+});
+// The live text a client's undos must leave: all but what it pasted itself.
+const unpasted = (c) => c.page.evaluate((pasted) => {
+  const out = [];
+  const walk = (type) => {
+    let s = '';
+    for (let it = type._start; it; it = it.right) {
+      if (it.deleted) continue;
+      const child = it.content.type;
+      // Text beside an inline picture or note is one run of its block, as `blocks` has it.
+      if (child) { const t = walk(child); if (child.nodeName && child._start) out.push(t); else s += t; }
+      else if (it.content.str !== undefined) {
+        for (let i = 0; i < it.length; i++) if (!pasted.some((p) => p.client === it.id.client && it.id.clock + i >= p.from && it.id.clock + i < p.to)) s += it.content.str[i];
+      }
+    }
+    return s;
+  };
+  walk(window.__collab.session.awareness.doc.getXmlFragment('body'));
+  return out.join('\n').toLowerCase();
+}, c.pasted);
+
 // One client's ops for a round, the way the monkey run does them.
 async function play(c, r, n, ops) {
   const m = monkeyOn(c.page);
@@ -296,7 +322,10 @@ async function play(c, r, n, ops) {
         if (op.type) await c.page.keyboard.type(op.type, { delay: 15 });
         else for (const k of op.key.split(' ')) await c.page.keyboard.press(k);
       } else {
+        const from = PASTES.has(op.fn) ? await clockOf(c) : null;
         const res = await m.runCmd(op);
+        const to = from && await clockOf(c);
+        if (to?.client === from?.client && to) c.pasted.push({ client: to.client, from: from.clock, to: to.clock });
         if (SKIP && SELECTS.has(op.fn)) await c.page.evaluate(() => { const { commands, state } = document.querySelector('.tiptap-host .tiptap').editor; commands.setTextSelection(state.selection.to); });
         if (res.threw) report('threw', `${c.name}: ${op.cmd ?? op.fn} ${res.threw.slice(0, 300)}`, { ops: c.log });
       }
@@ -379,7 +408,7 @@ try {
     const doc = DOCS[(seed - 1) % DOCS.length];
     const cs = [Object.assign(anna, { log: [], history: true })];
     for (let i = 1; i < CLIENTS; i++) cs.push(await client(['Ben', 'Cleo', 'Dan', 'Ella', 'Finn', 'Gus', 'Hal'][i - 1]));
-    cs.forEach((c, i) => { c.index = i; });
+    cs.forEach((c, i) => { c.index = i; c.pasted = []; });
     let link = await start(cs[0], doc);
     for (const c of cs.slice(1)) await joinAt(c, link);
     await joinReaders(cs[0]);
@@ -415,7 +444,7 @@ try {
     for (const c of cs) {
       const before = await calm(cs, c.log);
       if (before === 'reset') break;
-      const d0 = await docJson(cs[0]);
+      const d0 = await docJson(cs[0]), others = await unpasted(c);
       const n = await c.page.evaluate(() => {
         const ed = document.querySelector('.tiptap-host .tiptap').editor;
         let n = 0;
@@ -428,9 +457,10 @@ try {
       // Lost: fewer of another's letters and a word's stem nowhere; fewer copies are not,
       // nor the undoer's text gone beside a word (stems end at the letter, a space or a letter,
       // and a stem that ends in a word its client typed is cut to that word: typed into another's).
+      // A copy the undoer pasted goes with its undo, also where the original is deleted by now.
       const typed = cs.flatMap((x) => x.log).flatMap((o) => (o.type ? [o.type.toLowerCase().split(/\s+/).pop()] : []));
       const own = (w) => typed.filter((t) => t.length > 1 && w.endsWith(t)).reduce((a, t) => (t.length > a.length ? t : a), '') || w;
-      const gone = before.words.flatMap((ws, i) => (i === c.index || undone.letters[i] >= before.letters[i] ? [] : ws.filter((w) => !undone.blocks.includes(own(w)))));
+      const gone = before.words.flatMap((ws, i) => (i === c.index || undone.letters[i] >= before.letters[i] ? [] : ws.filter((w) => others.includes(w) && !undone.blocks.includes(own(w)))));
       if (gone.length) await writeFile(join(tmpdir(), `soak-${seed}-${roundNo}-lost.json`), JSON.stringify({ name: c.name, gone, before: JSON.parse(d0), undone: JSON.parse(await docJson(cs[0])), ops: cs.map((x) => ({ name: x.name, log: x.log })) }));
       if (gone.length) report('lost', `${c.name}'s ${n} undos took others' text: ${gone.slice(0, 4).join(' ')}, letters ${before.letters} → ${undone.letters}`, { ops: cs.flatMap((x) => x.log) });
       if (c.history && undone.letters[c.index] > c.base) report('undo', `${c.name}'s ${n} undos leave ${undone.letters[c.index] - c.base} of its letters`, { ops: cs.flatMap((x) => x.log) });
