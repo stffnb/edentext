@@ -352,9 +352,15 @@ export const PageBreak = Extension.create({
       // block it cuts in two across both halves. A break is the break itself, not
       // formatting a successor inherits, so the block below the cut gives it up again.
       splitBlock: (options) => (props) => {
-        const carried = !!breakKind(props.state.selection.$from.parent.attrs?.breakBefore);
+        const { $from } = props.state.selection, start = props.tr.steps.length;
+        const carried = !!breakKind($from.parent.attrs?.breakBefore), atStart = !$from.parentOffset && !!$from.parent.content.size;
         const split = splitOverSelection(options, props);
-        if (carried && split) props.commands.unsetPageBreakBefore();
+        if (!carried || !split || !props.dispatch) return split;
+        // Not by a command: its state still holds the document before the split, which ends
+        // ahead of the caret when the last block is empty. At the text's start it keeps the break.
+        const at = atStart ? props.tr.mapping.slice(start).map($from.before(), -1) : props.tr.selection.$from.before();
+        const block = props.tr.doc.nodeAt(at);
+        if (block?.attrs.breakBefore) props.tr.setNodeMarkup(at, undefined, { ...block.attrs, breakBefore: null });
         return split;
       },
       splitListItem: (typeOrName, attrs) => (props) => splitItemCarryingMark(typeOrName, attrs, props),

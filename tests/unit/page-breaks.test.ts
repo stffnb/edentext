@@ -88,6 +88,15 @@ describe('page break before is not inherited on split', () => {
     editor.destroy();
   });
 
+  it('opens a second empty paragraph on a page just started at the document\'s end', () => {
+    const editor = makeEditor();
+    editor.commands.focus('end');
+    editor.commands.insertPageBreak();
+    editor.commands.splitBlock();
+    expect(breaks(editor)).toEqual([null, 'page', 'page', null]);
+    editor.destroy();
+  });
+
   it('leaves the second half of a split page-break block without one', () => {
     const editor = makeEditor();
     editor.commands.setTextSelection(11); // between "page" and " two"
