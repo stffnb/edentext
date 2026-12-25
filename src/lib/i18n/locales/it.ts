@@ -2660,6 +2660,8 @@ const it: Messages = {
       'Il documento è troppo grande per lo spazio di archiviazione del browser, quindi non viene più salvato automaticamente. Il testo è ancora aperto: salvalo come file per non perdere il lavoro.',
     autosaveQuotaOthers:
       'Lo spazio di archiviazione del browser è pieno, quindi il documento non viene più salvato automaticamente. Elimina i documenti più vecchi in File ▸ Documenti recenti, oppure salvalo in locale per non perdere il lavoro.',
+    autosaveBlocked:
+      'Il browser non consente a questa pagina di memorizzare dati, quindi il documento non viene salvato automaticamente. Salvalo come file per non perdere il lavoro.',
     openSnapshot: (when: string) =>
       `Impossibile caricare il documento. Aprire invece la versione conservata dall'editor il ${when}?`,
     documentNotLoaded:

@@ -13,7 +13,6 @@ import type { PageBorder, ZoneEdges } from './pageDecor';
 import { readOwnLook, type OwnLook } from './sectionLook';
 import { docKey, docStore, volatile } from './docScope';
 import { storePictured, dropPictured } from './imageStore';
-import { warnStorageFull } from './autosave';
 import { readStoredLists, storedListJson } from '../utils/orderedListTypes';
 
 export type HfZone = 'header' | 'footer';
@@ -183,13 +182,9 @@ export function loadExtraHfSections(): HfSet[] {
   }
 }
 
-// Pictures go to the image store as the body's do (`storePictured`). A full storage loses
-// the zones as it loses the body, under the same warning; a throw here would abort the rest
-// of the effects that adopt an opened document.
+// Pictures go to the image store as the body's do (`storePictured`).
 function store(key: string, value: unknown): void {
-  storePictured(key, storedListJson(value), (json) => {
-    try { docStore.setItem(key, JSON.stringify(json)); } catch (err) { warnStorageFull(key, err); }
-  }, volatile);
+  storePictured(key, storedListJson(value), (json) => docStore.setItem(key, JSON.stringify(json)), volatile);
 }
 
 export function saveExtraHfSections(sections: HfSet[]): void {

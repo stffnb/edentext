@@ -2,7 +2,6 @@
 
 import { docKey, docStore, volatile } from './docScope';
 import { storePictured, dropPictured } from './imageStore';
-import { warnStorageFull } from './autosave';
 import { cmToPx, type PageMargins } from './pageMargins';
 import { BORDER_LINES, type BorderLine } from '../editor/extensions/tableCellBorders';
 
@@ -278,7 +277,5 @@ export function loadPageDecor(): PageDecor {
 export function savePageDecor(decor: PageDecor): void {
   if (isEmptyPageDecor(decor)) { dropPictured(KEY); docStore.removeItem(KEY); }
   // A picture watermark goes to the image store as the body's pictures do (imageStore.ts).
-  else storePictured(KEY, decor, (json) => {
-    try { docStore.setItem(KEY, JSON.stringify(json)); } catch (err) { warnStorageFull(KEY, err); }
-  }, volatile);
+  else storePictured(KEY, decor, (json) => docStore.setItem(KEY, JSON.stringify(json)), volatile);
 }

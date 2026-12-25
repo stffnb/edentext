@@ -124,8 +124,8 @@ describe('deleteDocument', () => {
     const keys = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i));
     expect(keys.sort()).toEqual(['edentext-doc@d3', 'edentext-keep-documents', 'edentext-live@d3']);
     expect(scope.docStore.getItem('edentext-doc-name@d9')).toBe('kept in memory');
-    expect(scope.docStore.length).toBe(1);
-    expect(scope.docStore.key(0)).toBe('edentext-doc-name@d9');
+    expect(scope.docDisk.length).toBe(1);
+    expect(scope.docDisk.key(0)).toBe('edentext-doc-name@d9');
   });
 
   it('collects no words and keeps no user dictionary when nothing is to be stored', async () => {

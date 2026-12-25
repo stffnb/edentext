@@ -118,7 +118,7 @@
   import BrowserDocumentsDialog from './lib/components/BrowserDocumentsDialog.svelte';
   import VersionHistoryDialog from './lib/components/VersionHistoryDialog.svelte';
   import ResumeCard from './lib/components/ResumeCard.svelte';
-  import { volatile, listDocuments, storedDocument, type BrowserDocument } from './lib/storage/docScope';
+  import { volatile, documentReplaced, listDocuments, storedDocument, type BrowserDocument } from './lib/storage/docScope';
   import PasswordDialog from './lib/components/PasswordDialog.svelte';
   import PromptDialog from './lib/components/PromptDialog.svelte';
   import { askComposer } from './lib/components/CommentComposer.svelte';
@@ -1283,6 +1283,7 @@
   // A new document opens at its start: the old caret and scroll offset would drop the
   // reader deep into a document that has not paginated yet.
   function loadContent(content: Content): void {
+    documentReplaced();
     editor?.chain().setMeta(RECORDING, true).setMeta(RESTRICTION_BYPASS, true).cancelCommentDraft().setContent(wrapLooseTextBoxes(content))
       .command(({ tr }) => { tr.setSelection(Selection.atStart(tr.doc)); return true; }).run();
     dropOrphanPictures(editor?.view ?? null);

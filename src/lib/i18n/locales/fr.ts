@@ -2671,6 +2671,8 @@ const fr: Messages = {
       'Le document est trop volumineux pour le stockage du navigateur et n’est plus enregistré automatiquement. Votre texte reste ouvert : enregistrez-le dans un fichier pour conserver votre travail.',
     autosaveQuotaOthers:
       'Le stockage du navigateur est plein : le document n’est plus enregistré automatiquement. Supprimez d’anciens documents dans Fichier ▸ Documents récents, ou enregistrez-le dans un fichier pour conserver votre travail.',
+    autosaveBlocked:
+      'Le navigateur n’autorise pas cette page à stocker des données : le document n’est pas enregistré automatiquement. Enregistrez-le dans un fichier pour conserver votre travail.',
     openSnapshot: (when) =>
       `Le document n’a pas pu être chargé. Ouvrir à la place la version conservée par l’éditeur (${when}) ?`,
     documentNotLoaded:

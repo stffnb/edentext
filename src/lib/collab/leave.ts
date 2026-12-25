@@ -2,7 +2,7 @@
 
 import type { Editor } from '@tiptap/core';
 import { withoutDefaults } from '../storage/autosave';
-import { docStore, documentEntries, freshSlot, keepAsNewDocument, volatile } from '../storage/docScope';
+import { docDisk, documentEntries, freshSlot, keepAsNewDocument, volatile } from '../storage/docScope';
 import { idbRequest, idbWrite, openDb } from '../storage/idb';
 import { keepEmbeddedFonts } from '../storage/embeddedFontStore';
 import { putImages, stashImages, withHeldImages } from '../storage/imageStore';
@@ -59,7 +59,7 @@ async function keepCopy(editor: Editor, open: boolean): Promise<boolean> {
 async function keepDoc(doc: object, open: boolean, own: Record<string, string | null> = {}): Promise<string | null> {
   const values: [string, string][] = [['edentext-doc', JSON.stringify(doc)]];
   // A session's stores hold this document alone; the browser's hold every document's.
-  const stored = volatile ? Array.from({ length: docStore.length }, (_, i): [string, string] => [docStore.key(i)!, docStore.getItem(docStore.key(i)!)!]) : documentEntries();
+  const stored = volatile ? Array.from({ length: docDisk.length }, (_, i): [string, string] => [docDisk.key(i)!, docDisk.getItem(docDisk.key(i)!)!]) : documentEntries();
   for (const [name, value] of stored) if (!SKIP.has(name) && !(name in own)) values.push([name, value]);
   for (const [name, value] of Object.entries(own)) if (value !== null) values.push([name, value]);
   const blobs = new Map<string, string>();

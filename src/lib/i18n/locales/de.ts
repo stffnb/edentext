@@ -2668,6 +2668,8 @@ const de: Messages = {
       'Das Dokument ist zu groß für den Speicher des Browsers und wird nicht mehr automatisch gespeichert. Der Text ist weiterhin geöffnet: Bitte als Datei speichern, damit nichts verloren geht.',
     autosaveQuotaOthers:
       'Der Speicher des Browsers ist voll, das Dokument wird nicht mehr automatisch gespeichert. Ältere Dokumente unter Datei ▸ Zuletzt verwendete Dokumente löschen oder das Dokument als Datei speichern, damit nichts verloren geht.',
+    autosaveBlocked:
+      'Der Browser erlaubt dieser Seite nicht, etwas zu speichern. Das Dokument wird deshalb nicht automatisch gesichert: Bitte als Datei speichern, damit nichts verloren geht.',
     openSnapshot: (when: string) =>
       `Das Dokument konnte nicht geladen werden. Stattdessen die vom Editor gesicherte Fassung von ${when} öffnen?`,
     documentNotLoaded:

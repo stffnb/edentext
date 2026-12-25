@@ -2662,6 +2662,8 @@ const pt: Messages = {
       'O documento é demasiado grande para o armazenamento do navegador e já não é guardado automaticamente. O seu texto continua aberto: guarde-o como ficheiro para preservar o seu trabalho.',
     autosaveQuotaOthers:
       'O armazenamento do navegador está cheio, por isso o documento já não é guardado automaticamente. Elimine documentos antigos em Ficheiro ▸ Documentos recentes, ou guarde-o localmente para preservar o seu trabalho.',
+    autosaveBlocked:
+      'O navegador não permite que esta página armazene dados, por isso o documento não é guardado automaticamente. Guarde-o como ficheiro para preservar o seu trabalho.',
     openSnapshot: (when) =>
       `O documento não pôde ser carregado. Abrir, em vez dele, a versão que o editor guardou em ${when}?`,
     documentNotLoaded:

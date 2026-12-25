@@ -2663,6 +2663,8 @@ const es: Messages = {
       'El documento es demasiado grande para el almacenamiento del navegador y ya no se guarda automáticamente. Su texto sigue abierto: guárdelo como archivo para conservar su trabajo.',
     autosaveQuotaOthers:
       'El almacenamiento del navegador está lleno, así que el documento ya no se guarda automáticamente. Elimine documentos anteriores en Archivo ▸ Documentos recientes, o guárdelo localmente para conservar su trabajo.',
+    autosaveBlocked:
+      'El navegador no permite que esta página almacene datos, así que el documento no se guarda automáticamente. Guárdelo como archivo para conservar su trabajo.',
     openSnapshot: (when) =>
       `El documento no se ha podido cargar. ¿Abrir en su lugar la versión que el editor guardó a las ${when}?`,
     documentNotLoaded:

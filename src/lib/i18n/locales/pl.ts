@@ -2683,6 +2683,8 @@ const pl: Messages = {
       'Dokument jest zbyt duży dla pamięci przeglądarki, więc nie jest już zapisywany automatycznie. Tekst nadal jest otwarty: zapisz go jako plik, aby nie stracić pracy.',
     autosaveQuotaOthers:
       'Pamięć przeglądarki jest pełna, więc dokument nie jest już zapisywany automatycznie. Usuń starsze dokumenty w menu Plik ▸ Ostatnie dokumenty lub zapisz dokument lokalnie, aby nie stracić pracy.',
+    autosaveBlocked:
+      'Przeglądarka nie pozwala tej stronie niczego przechowywać, więc dokument nie jest zapisywany automatycznie. Zapisz go jako plik, aby nie stracić pracy.',
     openSnapshot: (when) =>
       `Nie można wczytać dokumentu. Czy chcesz zamiast tego otworzyć wersję zachowaną przez edytor (${when})?`,
     documentNotLoaded:

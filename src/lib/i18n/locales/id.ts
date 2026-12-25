@@ -2659,6 +2659,8 @@ const id: Messages = {
       'Dokumen terlalu besar untuk penyimpanan browser, sehingga tidak lagi disimpan secara otomatis. Teks Anda masih terbuka: simpan sebagai file agar pekerjaan Anda tidak hilang.',
     autosaveQuotaOthers:
       'Penyimpanan browser penuh, sehingga dokumen tidak lagi disimpan secara otomatis. Hapus dokumen lama di File ▸ Dokumen terbaru, atau simpan dokumen ini sebagai file agar pekerjaan Anda tidak hilang.',
+    autosaveBlocked:
+      'Browser tidak mengizinkan halaman ini menyimpan apa pun, sehingga dokumen tidak disimpan secara otomatis. Simpan sebagai file agar pekerjaan Anda tidak hilang.',
     openSnapshot: (when) =>
       `Dokumen tidak dapat dimuat. Buka versi yang disimpan editor pada ${when} sebagai gantinya?`,
     documentNotLoaded:

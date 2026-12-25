@@ -2,7 +2,7 @@
 
 import { sweepImages } from './imageStore';
 import { collabKey, embedded } from '../embed/mode';
-import { prefs, storageBlocked } from './prefs';
+import { prefs, storageBlocked, type Prefs } from './prefs';
 
 // Which document this tab edits. Every document-scoped key hangs off the id, so two
 // tabs never write over each other; the first document keeps the empty id, and with it
@@ -64,7 +64,8 @@ function resolve(): string {
     // its document back, and nothing but this tab knows which one that was.
     const mine = sessionStorage.getItem(TAB_KEY);
     const id = mine ?? pickSlot(markers(), Date.now());
-    if (mine === null) sessionStorage.setItem(TAB_KEY, id);
+    // Refused, the id still holds for this page: the empty one may be another tab's.
+    try { if (mine === null) sessionStorage.setItem(TAB_KEY, id); } catch { /* full */ }
     // Claimed here rather than from main.ts: the storage modules read their keys while
     // the import graph is walked, long before the first statement of main.ts runs.
     mark(id, Date.now());
@@ -108,8 +109,57 @@ function memoryStorage(): Storage {
   };
 }
 
-/** Where this tab's document keys live: localStorage, or the page's memory when `volatile`. */
-export const docStore: Storage = volatile ? memoryStorage() : localStorage;
+/**
+ * Where this tab's document keys live: localStorage, or the page's memory when `volatile`.
+ * A write throws where the storage is full; for a key whose loss its caller deals with.
+ */
+export const docDisk: Storage = volatile ? memoryStorage() : localStorage;
+
+// What of this document the storage refused; the page goes on with these values.
+const unkept = new Map<string, string>();
+let refused: (key: string, err: unknown) => void = () => {};
+/** Who tells the user that a part of the document was not stored (`autosave.ts`). */
+export function onRefused(tell: typeof refused): void { refused = tell; }
+
+// Another document has taken this one's place and its text is not stored yet: what it
+// cannot store must not leave the replaced document's value behind for the next start.
+let replacing = false;
+export function documentReplaced(on = true): void { replacing = on; }
+
+/** Stores one of the document's keys; throws where it did not fit. */
+export function storeDocKey(key: string, value: string): void {
+  try {
+    docDisk.setItem(key, value);
+  } catch (err) {
+    if (replacing) docDisk.removeItem(key);
+    throw err;
+  }
+  unkept.delete(key);
+}
+
+/** The document's keys for everything but its text: a write never throws, a refused one is tried again. */
+export const docStore: Omit<Prefs, 'store'> = {
+  getItem: (key) => unkept.get(key) ?? docDisk.getItem(key),
+  setItem(key, value) {
+    try {
+      storeDocKey(key, value);
+    } catch (err) {
+      unkept.set(key, value);
+      refused(key, err);
+    }
+  },
+  removeItem(key) {
+    unkept.delete(key);
+    docDisk.removeItem(key);
+  },
+};
+
+/** Tries again what did not fit, as room may have been made since. */
+export function retryUnkept(): void {
+  for (const [key, value] of unkept) {
+    try { storeDocKey(key, value); } catch (err) { refused(key, err); }
+  }
+}
 
 export const docId = resolve();
 

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
 import type { Editor } from '@tiptap/core';
-import { docKey, docStore } from './docScope';
+import { docKey, docDisk } from './docScope';
 import { setMergeRecord } from '../editor/extensions/mergeField';
 import type { MergeSource } from '../utils/mailMerge';
 
@@ -13,7 +13,7 @@ const KEY = docKey('edentext-mail-merge');
 
 function load(): MergeSource | null {
   try {
-    const s = JSON.parse(docStore.getItem(KEY) ?? 'null');
+    const s = JSON.parse(docDisk.getItem(KEY) ?? 'null');
     return s && Array.isArray(s.fields) && Array.isArray(s.records) ? s : null;
   } catch {
     return null;
@@ -39,10 +39,10 @@ export function setMergeSource(next: MergeSource | null, editor?: Editor | null)
   index = 0;
   if (!next) preview = false;
   try {
-    if (next) docStore.setItem(KEY, JSON.stringify(next));
-    else docStore.removeItem(KEY);
+    if (next) docDisk.setItem(KEY, JSON.stringify(next));
+    else docDisk.removeItem(KEY);
   } catch {
-    docStore.removeItem(KEY);
+    docDisk.removeItem(KEY);
   }
   show(editor);
 }

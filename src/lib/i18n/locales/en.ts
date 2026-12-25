@@ -2679,6 +2679,8 @@ const en = {
       "The document is too large for the browser's storage, so it is no longer saved automatically. Your text is still open: save it as a file to keep your work.",
     autosaveQuotaOthers:
       'The browser\'s storage is full, so the document is no longer saved automatically. Delete older documents under File ▸ Recent documents, or save it locally to keep your work.',
+    autosaveBlocked:
+      'The browser does not let this page store anything, so the document is not saved automatically. Save it as a file to keep your work.',
     openSnapshot: (when: string) =>
       `The document could not be loaded. Open the version the editor kept at ${when} instead?`,
     documentNotLoaded:
