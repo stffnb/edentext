@@ -249,8 +249,10 @@ export async function draftDialogs(browser, port, check, pageErrors) {
     for (const [how, leave, want] of [
       ['OK', ['OK'], 'aa bold'], ['Apply, then Cancel', ['Apply', 'Cancel'], 'aa bold'], ['Apply, then OK', ['Apply', 'OK'], 'aa bold'], ['Cancel', ['Cancel'], 'aa'],
     ]) {
-      await start([p('aa')], 'aa', 0);
+      await load([p('aa')], 'aa');
       await page.evaluate(() => document.querySelector('.tiptap-host .tiptap').editor.commands.setTextSelection(3));
+      await open('Character', DIALOGS.Character.event);
+      await tab('Font');
       await checks(0).click();
       await sel(0, 2).selectOption('uppercase');
       same(`${how}: Apply at a caret`, await button('Apply').isEnabled(), true);
@@ -260,10 +262,20 @@ export async function draftDialogs(browser, port, check, pageErrors) {
       }
       await gone();
       same(`${how}: no document step`, await steps(), 0);
-      if (how.endsWith('Cancel')) await page.evaluate(() => document.querySelector('.tiptap-host .tiptap').focus());
       await page.keyboard.type('xy');
       await quiet();
       same(`${how}: typed`, await runs('caps'), want === 'aa' ? 'aaxy/-' : 'aa/- xy/bold/uppercase');
+    }
+    // Another person's edit moves the selection beneath the dialog; typing goes on there.
+    for (const [length, want] of [[0, 'RRxyaa/-'], [2, 'RRxy/-']]) {
+      await start([p('aa')], 'aa', length);
+      await page.evaluate(() => { const { view } = document.querySelector('.tiptap-host .tiptap').editor; view.dispatch(view.state.tr.insertText('RR', 1).setMeta('addToHistory', false)); });
+      await quiet();
+      await press('Cancel');
+      await gone();
+      await page.keyboard.type('xy');
+      await quiet();
+      same(`typed after an edit beneath, ${length} selected`, await runs('caps'), want);
     }
     // Another font in text of two scripts, which shows none before and after.
     await start([p(t('ab漢字', { fontFamilyAsian: 'SimSun' }))], 'ab漢字', 4);

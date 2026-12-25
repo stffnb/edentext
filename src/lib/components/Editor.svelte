@@ -2389,9 +2389,16 @@ import type { PageVAlign } from '../storage/pageVAlign';
     resetHistoryLog();
     document.fonts?.removeEventListener('loadingdone', repaginateOnFontLoad);
   });
+
+  // A closing dialog gives the text its focus back with the browser's old selection; one that
+  // moved beneath the dialog (another person's edit) is drawn again before the next key.
+  function redrawSelection(e: Event) {
+    const el = document.activeElement;
+    if (e.target instanceof HTMLDialogElement && el instanceof HTMLElement && el.matches('.tiptap')) (el as HTMLElement & { editor?: Editor }).editor?.view.focus();
+  }
 </script>
 
-<svelte:window ondragstart={() => (dragging = true)} ondragend={() => (dragging = false)} ondropcapture={() => (dragging = false)} onpointerdown={() => (dragging = false)} />
+<svelte:window onclosecapture={redrawSelection} ondragstart={() => (dragging = true)} ondragend={() => (dragging = false)} ondropcapture={() => (dragging = false)} onpointerdown={() => (dragging = false)} />
 
 <div class="editor-panes" class:grid={multiPage} bind:this={panesEl}>
   {#if multiPage}
