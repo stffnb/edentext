@@ -326,6 +326,36 @@ describe('undo beside another client\'s note or picture', () => {
   });
 });
 
+// A deletes text, B what held it; both undo, in either order.
+describe('undoing a deletion in what the other deleted since', () => {
+  const p = (...content: object[]) => ({ type: 'paragraph', content }), text = (t: string, ...marks: string[]) => ({ type: 'text', text: t, marks: marks.map((type) => ({ type })) });
+  const cell = (...content: object[]) => ({ type: 'tableCell', content }), row = (...content: object[]) => ({ type: 'tableRow', content });
+  const item = (...content: object[]) => ({ type: 'listItem', content: [p(...content)] });
+  const WORD = [text('de'), text('fg', 'bold'), text('hi')], END = p(text('end'));
+  const table = (...cells: object[]) => ({ type: 'table', content: [row(cell(p(text('a'))), cell(p(text('b')))), row(...cells)] });
+  for (const [name, block, box] of [
+    ['a row', table(cell(p(text('c'))), cell(p(...WORD))), 'tableRow'], ['a row with nothing else in it', table(cell(p()), cell(p(...WORD))), 'tableRow'],
+    ['a table', table(cell(p(text('c'))), cell(p(...WORD))), 'table'], ['a list', { type: 'bulletList', content: [item(text('x')), item(...WORD), item(text('y'))] }, 'bulletList'],
+    ['a list item', { type: 'bulletList', content: [item(text('x')), item(...WORD), item(text('y'))] }, 'listItem'],
+  ] as const) for (const part of ['defghi', 'efgh']) for (const first of [0, 1]) it(`${name}, ${part}, ${'AB'[first]} undoes first`, async () => {
+    open([], { type: 'doc', content: [p(text('start')), block, END] });
+    const [a, b] = cs, start = a.ed.getJSON();
+    let at = 0;
+    a.ed.state.doc.descendants((n, pos) => { if (n.isTextblock && n.textContent === 'defghi') at = pos + 1 + 'defghi'.indexOf(part); });
+    a.ed.view.dispatch(a.ed.state.tr.delete(at, at + part.length)); await relay();
+    const cut = b.ed.getJSON(), $at = b.ed.state.doc.resolve(at);
+    let d = $at.depth;
+    while ($at.node(d).type.name !== box) d--;
+    b.ed.view.dispatch(b.ed.state.tr.delete($at.before(d), $at.after(d))); await relay();
+    cs[first].undo.undoManager.undo(); await relay();
+    cs[1 - first].undo.undoManager.undo(); await relay();
+    expect(cs.map((c) => c.ed.getJSON())).toEqual([start, start]);
+    a.undo.undoManager.redo(); await relay();
+    expect([start, cut]).toContainEqual(b.ed.getJSON());
+    expect(a.ed.getJSON()).toEqual(b.ed.getJSON());
+  });
+});
+
 // Rows sorted, a paragraph dragged: each goes and comes as a whole, so the undo finds what the
 // other did in it. Rows as `text^note`, joined by `/`, a paragraph that moved before the table.
 describe('undoing a sort or a drag the other edited in', () => {

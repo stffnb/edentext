@@ -185,6 +185,7 @@ function touched(tr: Y.Transaction, frag: Y.XmlFragment): Set<Y.Item> | null {
 }
 
 type Step = Y.UndoManager['undoStack'][number];
+type Deletes = Step['deletions'];
 
 /** Meta of a write outside the history that settles for good (an orphan picture square): no
  *  undo of this client's may take it back, so its moves are linked, never joined. */
@@ -232,8 +233,9 @@ export function madeEmptied(item: Y.Item, made: WeakSet<Y.Item>): Y.Item[] {
  * before (Yjs writes it there), as that client's own links stay with it. A single letter may
  * be typed, so it counts only within an element that came back. An element this client's own undo
  * deleted (`mine`) no other's puts back: what stands before it is another copy, a repair's.
+ * `earlier`: what this client's steps deleted, all but those that deleted the given element.
  */
-export function linkRestored(tr: Y.Transaction, mine: WeakSet<Y.Item>, moved: Moved): void {
+export function linkRestored(tr: Y.Transaction, mine: WeakSet<Y.Item>, moved: Moved, earlier: (el: Y.Item) => Deletes): void {
   const fresh = (it: Y.Item) => it.id.clock >= (tr.beforeState.get(it.id.client) ?? 0);
   const link = (it: Y.Item, to: Y.Item) => {
     it.redone = to.id;
@@ -252,7 +254,7 @@ export function linkRestored(tr: Y.Transaction, mine: WeakSet<Y.Item>, moved: Mo
       if (s.content instanceof Y.ContentType) {
         // Several put back side by side all stand before the first of them.
         for (let x: Y.Item | null = at; x && (x.deleted || fresh(x)); x = x.right) {
-          const pairs = x.deleted && !x.redone && !mine.has(x) && restoredAs(tr, x, s);
+          const pairs = x.deleted && !x.redone && !mine.has(x) && restoredAs(tr, x, s, earlier(x));
           if (!pairs) continue;
           for (const [it, to] of pairs) if (!it.redone) link(it, to);
           break;
@@ -269,11 +271,24 @@ export function linkRestored(tr: Y.Transaction, mine: WeakSet<Y.Item>, moved: Mo
   });
 }
 
+// Cuts the letters in an element where the ranges of `ds` begin and end.
+function cutWithin(tr: Y.Transaction, el: Y.Item, ds: Deletes): void {
+  for (let it = el.content instanceof Y.ContentType ? el.content.type._start : null; it; it = it.right) {
+    cutWithin(tr, it, ds);
+    const { client, clock } = it.id, end = clock + it.length;
+    const cut = ds.clients.get(client)?.flatMap((r) => [r.clock, r.clock + r.len]).find((c) => c > clock && c < end);
+    if (cut !== undefined) Y.getItemCleanStart(tr, Y.createID(client, cut));
+  }
+}
+
 // What each item of a deleted element came back as in `to`, both cut alike; null where `to`
-// holds anything the element did not. Text deleted before the element went stays unpaired.
-function restoredAs(tr: Y.Transaction, el: Y.Item, to: Y.Item): [Y.Item, Y.Item][] | null {
+// holds anything the element did not. Text deleted before the element went stays unpaired;
+// `before` names what of it is known.
+function restoredAs(tr: Y.Transaction, el: Y.Item, to: Y.Item, before: Deletes): [Y.Item, Y.Item][] | null {
   const text = (it: Y.Item) => (it.content instanceof Y.ContentString ? it.content.str : null);
   type Pair = { it: Y.Item; to: Y.Item; at: number; len: number };
+  const out = (it: Y.Item) => Y.isDeleted(before, it.id);
+  if (before.clients.size) cutWithin(tr, el, before);
   const pairs: Pair[] = [];
   // A block changed (to a heading) before it came back: its parts already lead to the copies that go.
   const gone = (it: Y.Item): boolean => {
@@ -296,7 +311,7 @@ function restoredAs(tr: Y.Transaction, el: Y.Item, to: Y.Item): [Y.Item, Y.Item]
       const str = text(n);
       for (let at = 0; at < n.length;) {
         for (; it; it = it.right) {
-          if (!it.deleted || (it.redone && !gone(it))) continue;
+          if (!it.deleted || (it.redone && !gone(it)) || out(it)) continue;
           const old = text(it);
           if (old !== null && str !== null) {
             const len = Math.min(old.length, str.length - at);
@@ -320,8 +335,11 @@ function restoredAs(tr: Y.Transaction, el: Y.Item, to: Y.Item): [Y.Item, Y.Item]
         }
       }
     }
-    // An element back with other attributes is another one, as is one back without any text.
-    const empty = !into._length && !!from._start;
+    // An element back with other attributes is another one, as is one back without any text;
+    // an empty text whose letters all went before is that text (no new element brings one).
+    let left = from._start;
+    while (left && from instanceof Y.XmlText && out(left)) left = left.right;
+    const empty = !into._length && !!left;
     bare ||= empty;
     let alike = !empty || a !== el;
     into._map.forEach((n, key) => {

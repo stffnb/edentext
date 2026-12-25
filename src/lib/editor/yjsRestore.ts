@@ -721,6 +721,56 @@ export function placeRestored(tr: Y.Transaction, step: Step, pop: Pop): void {
   bounds.forEach(bound);
 }
 
+/** What a popped step deleted from an element another client has since taken out: it has no
+ *  place to go back to until that one comes back. What has a copy left lives on in that one. */
+export function homeless(tr: Y.Transaction, deletions: Deletes, pop: Pop | null): Deletes {
+  const out: Y.Item[] = [], copied = Y.createDeleteSet();
+  for (const { to, len } of [...(pop?.back.all() ?? []), ...(pop?.whole ?? [])]) copied.clients.set(to.client, [...(copied.clients.get(to.client) ?? []), { clock: to.clock, len } as never]);
+  const kept = Y.mergeDeleteSets([copied]);
+  Y.iterateDeletedStructs(tr, deletions, (s) => {
+    if (!(s instanceof Y.Item) || !s.deleted || s.redone || Y.isDeleted(kept, s.id) || s.parentSub !== null || !(s.countable || s.content instanceof Y.ContentFormat)) return;
+    let box = boxOf(s);
+    while (box && !box.redone && Y.isDeleted(deletions, box.id)) box = boxOf(box);
+    if (box && follow(tr, box).deleted) out.push(s);
+  });
+  return setOf(out);
+}
+
+/** Puts homeless items into the elements that have come back meanwhile; returns the ones left. */
+export function bringHome(tr: Y.Transaction, waiting: Deletes, copied: Copied): Deletes {
+  const items: { s: Y.Item; depth: number }[] = [];
+  Y.iterateDeletedStructs(tr, waiting, (s) => {
+    if (!(s instanceof Y.Item) || s.redone) return;
+    let depth = 0;
+    for (let b = boxOf(s); b; b = boxOf(b)) depth++;
+    items.push({ s, depth });
+  });
+  // An element goes in before what stood in it.
+  items.sort((a, b) => a.depth - b.depth);
+  const placed = new Map<Y.Item, Y.Item>();
+  return setOf(items.map(({ s }) => s).filter((s) => {
+    const home = follow(tr, boxOf(s)!);
+    if (home.deleted) return true;
+    const parent = (home.content as Y.ContentType).type;
+    let left: Y.Item | null = null;
+    for (let x = s.left; x && !left; x = x.left) {
+      const to = placed.get(x) ?? (x.countable ? endAt(tr, x.lastId) : null);
+      if (to && !to.deleted && to.parent === parent) left = to;
+    }
+    const copy = insert(tr, s, parent, left);
+    placed.set(s, copy);
+    copied(s, copy.id, s.length);
+    if (s.content instanceof Y.ContentType) giveAttributes(s, copy);
+    return false;
+  }));
+}
+
+// Gives an element's copy the attributes the element had when it went.
+function giveAttributes(from: Y.Item, to: Y.Item): void {
+  const el = (to.content as Y.ContentType).type;
+  if (el instanceof Y.XmlElement) for (const [k, it] of (from.content as Y.ContentType).type._map) if (it.content instanceof Y.ContentAny) el.setAttribute(k, it.content.arr.at(-1));
+}
+
 // The text of a block another client removed once this one had emptied it gets that block back,
 // unless it belongs to something else that went (a table cell, a note).
 function revive(tr: Y.Transaction, text: Y.Item): void {
@@ -729,11 +779,9 @@ function revive(tr: Y.Transaction, text: Y.Item): void {
   if (over && /^(tableRow|table|noteSection)$/.test((over.content as Y.ContentType).type instanceof Y.XmlElement ? ((over.content as Y.ContentType).type as Y.XmlElement).nodeName : '')) return;
   let to = follow(tr, block);
   if (to.deleted) {
-    const attrs = (to.content as Y.ContentType).type._map;
     const old = to, parent = over ? (over.content as Y.ContentType).type : block.parent as Y.AbstractType<any>;
     to = insert(tr, old, parent, old.parent === parent ? old : lastOf(parent));
-    const el = (to.content as Y.ContentType).type as Y.XmlElement;
-    for (const [k, it] of attrs) if (it.content instanceof Y.ContentAny) el.setAttribute(k, it.content.arr.at(-1));
+    giveAttributes(old, to);
   }
   insert(tr, text, (to.content as Y.ContentType).type, null);
 }

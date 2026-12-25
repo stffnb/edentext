@@ -21,11 +21,13 @@ import './yjsRedo';
 import { applyRemote, encodeState } from './yjsKnown';
 import { Moves, SETTLED, addDeleted, alignBeside, alignLinks, joinStep, keepOwn, keepSteps, linkMoves, linkRestored, madeEmptied } from './yjsMoves';
 import { made, reached, repaired, touch } from './yjsTouched';
-import { Copies, carryAlong, dropLost, isBack, keepAttributes, moveFilled, moveParted, moveSplit, moveTurned, movedBack, notePop, originOf, placeRestored, planPop, type Copy, type Pop } from './yjsRestore';
+import { Copies, bringHome, carryAlong, dropLost, homeless, isBack, keepAttributes, moveFilled, moveParted, moveSplit, moveTurned, movedBack, notePop, originOf, placeRestored, planPop, type Copy, type Pop } from './yjsRestore';
 import { isSplitPane } from './extensions/pageBreaks';
 
 // Origin of the side stores' writes into the shared doc (a `StateStep` mirrored).
 const STATE_ORIGIN = Symbol('stateHistory');
+// Origin of text an undo had no place for, put into the element that came back.
+const RETURN_ORIGIN = Symbol('returned');
 
 // Whether a block holds another client's live text or inline object. y-tiptap's own filter
 // keeps every paragraph with content, so undoing an Enter left the new paragraph behind.
@@ -409,6 +411,27 @@ export function attachYjsUndo(
     const step = s instanceof Y.Item ? kept.get(s) : undefined;
     if (step && (um.undoStack.includes(step) || um.redoStack.includes(step))) addDeleted(step, s as Y.Item);
   });
+  // What undos and redos could not put back as another client had taken its element out, by
+  // the step each made: it goes in once that element comes back.
+  let waiting: { items: StackItem['deletions']; step: StackItem | null }[] = [];
+  let returning = false;
+  const bringBack = () => {
+    returning = false;
+    if (editor.isDestroyed) return;
+    ydoc.transact((t) => {
+      waiting = waiting.filter((w) => {
+        const from = Y.getState(ydoc.store, ydoc.clientID);
+        w.items = bringHome(t, w.items, authors.copied);
+        const len = Y.getState(ydoc.store, ydoc.clientID) - from;
+        if (len && w.step) {
+          const ds = Y.createDeleteSet();
+          ds.clients.set(ydoc.clientID, [{ clock: from, len } as never]);
+          w.step.insertions = Y.mergeDeleteSets([w.step.insertions, ds]);
+        }
+        return w.items.clients.size > 0;
+      });
+    }, RETURN_ORIGIN);
+  };
   // Copies written again outside the steps that made them.
   const movedOn = (runs: Copy[]) => { for (const step of [...um.undoStack, ...um.redoStack]) copies.add(step, runs, ydoc.store, true); };
   // What this client's undos and redos wrote, whoever's text: only this client can move it on
@@ -433,6 +456,7 @@ export function attachYjsUndo(
       if (body) lastOwn = false;
       if (body) touch(t);
       restoreDropped(t);
+      if (body && waiting.length && !returning) { returning = true; queueMicrotask(bringBack); }
     } else if (t.origin === um || (!rescuing && t.meta.get('addToHistory') !== false)) {
       if (body) lastOwn = true;
       if (pop) touch(t);
@@ -462,7 +486,7 @@ export function attachYjsUndo(
     linkRestored(t, takenBack, (it, to, len) => {
       back.clients.set(to.client, [...(back.clients.get(to.client) ?? []), { clock: to.clock, len } as never]);
       authors.copied(it, to, len);
-    });
+    }, (el) => Y.mergeDeleteSets([...waiting.map((w) => w.items), ...[...um.undoStack, ...um.redoStack].map((s) => s.deletions)].filter((ds) => !Y.isDeleted(ds, el.id))));
     if (back.clients.size) theyPutBack = Y.mergeDeleteSets([theyPutBack, back]);
     keepOwn(t);
     linkMoves(t, frag, leaf, moves, authors.copied);
@@ -483,6 +507,7 @@ export function attachYjsUndo(
       const stack = run === 'undo' ? um.undoStack : um.redoStack;
       keptNow = [];
       fresh = null;
+      const noPlace: StackItem['deletions'][] = [];
       // Planned as Yjs takes a step, inside its transaction, so the step it makes takes these
       // restores along; one that changes nothing any more is passed over for the next.
       stack.pop = () => {
@@ -491,17 +516,22 @@ export function attachYjsUndo(
         lost = null;
         carried = false;
         if (!step) return step;
+        // A step popped again takes along what waited for it.
+        waiting = waiting.filter((w) => w.step !== step);
         joined = alignLinks(t, step.insertions, moves);
         // One nobody else's change reached goes Yjs's way.
         pop = reached(t, step, authors.foreign) ? planPop(t, step, copies, (it) => keeps(it, authors.foreign)) : null;
         alignBeside(t, step.deletions);
         if (pop) placeRestored(t, step, pop);
         took = dropLost(t, step);
+        noPlace.push(homeless(t, took, pop));
         return step;
       };
       try {
         const out = f();
         if (out && current) for (const it of keptNow) kept.set(it, current);
+        const items = Y.mergeDeleteSets(noPlace);
+        if (items.clients.size) waiting.push({ items, step: out ? current : null });
         return out;
       } finally { delete (stack as { pop?: unknown }).pop; popping = null; pop = null; lost = null; took = null; joined = new Set(); }
     };
