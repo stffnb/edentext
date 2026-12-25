@@ -3240,6 +3240,7 @@
       bind:focusDim
       {documentLanguage}
       {documentLanguageOther}
+      {documentLanguageTag}
       onLanguage={setLanguageOfAllText}
       {zoom}
       onZoom={setZoom}

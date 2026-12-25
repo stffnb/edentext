@@ -167,7 +167,8 @@ export async function languageMenu(browser, port, check, pageErrors) {
     await dirs('an Arabic document', 'shown -');
     await key(`${MOD}+z`);
     await dirs('undone', 'hidden -');
-    check(dirOff.length === 0, `Home's Text Direction button shows only where something runs right to left, and the search works it either way${dirOff.length ? `: ${dirOff.join(' | ')}` : ''}`);
+    await load([{ type: 'paragraph', content: [{ type: 'textBox', attrs: { width: 200, height: 60 }, content: [{ type: 'paragraph', attrs: { dir: 'rtl' } }] }] }], 1);
+    await dirs('a paragraph in a text box', 'shown -');
 
     // In a header, from both pickers: the submenu takes the zone's paragraph, the list all of it.
     await load(MIXED, 3);
@@ -241,10 +242,18 @@ export async function languageMenu(browser, port, check, pageErrors) {
     same("the assistant's paragraph", await all(), 'en/- de-DE,fr-FR,-|es-ES it-IT');
     await undo();
 
-    // Restrict Editing greys the settings' language as it does the menu.
+    // Restrict Editing greys the settings' language as it does the menu. The opened file is in
+    // Hebrew, which is not on offer: Text Direction shows all the same.
+    await page.evaluate(() => {
+      localStorage.setItem('edentext-doc-language', 'none');
+      localStorage.setItem('edentext-doc-language-tag', 'he-IL');
+    });
     await page.evaluate(() => localStorage.setItem('edentext-edit-restriction', JSON.stringify({ mode: 'readOnly' })));
     await page.reload({ waitUntil: 'load' });
     await page.waitForSelector(BODY, { timeout: 15_000 });
+    await page.click('.ribbon-tab:text-is("Home")');
+    await dirs('a Hebrew file', 'shown -');
+    check(dirOff.length === 0, `Home's Text Direction button shows only where something runs right to left, and the search works it either way${dirOff.length ? `: ${dirOff.join(' | ')}` : ''}`);
     await settings();
     same('restricted', `${await setting.isDisabled()} ${await picker().isDisabled()}`, 'true true');
     check(off.length === 0, `the spelling language menu sets all text, its submenu the paragraph or selection, one undo step each, the settings and the assistant as the list${off.length ? ` (${off.length}): ${off.slice(0, 8).join(' | ')}` : ''}`);

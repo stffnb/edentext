@@ -19,12 +19,12 @@ declare module '@tiptap/core' {
 
 const rtlIn = new WeakMap<PMNode, boolean>();
 
-/** Whether a block in `node` runs right to left. Kept per node, so an edit reads only the
- *  blocks it changed. */
+/** Whether a block in `node` runs right to left, one in a text box too. Kept per node, so an
+ *  edit reads only the blocks it changed. */
 export function hasRtlBlock(node: PMNode): boolean {
   let found = rtlIn.get(node);
   if (found === undefined) {
-    found = node.attrs.dir === 'rtl' || (!node.isTextblock && node.children.some(hasRtlBlock));
+    found = node.attrs.dir === 'rtl' || node.children.some((n) => !n.isText && hasRtlBlock(n));
     rtlIn.set(node, found);
   }
   return found;

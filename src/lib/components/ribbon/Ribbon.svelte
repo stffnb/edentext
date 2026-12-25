@@ -80,6 +80,7 @@
     focusDim = $bindable(false),
     documentLanguage,
     documentLanguageOther,
+    documentLanguageTag = null,
     onLanguage,
     zoom = 100,
     onZoom,
@@ -131,6 +132,8 @@
     focusDim?: boolean;
     documentLanguage: DocumentLanguage;
     documentLanguageOther: string | null;
+    /** The opened file's own tag, also of a language not on offer (Hebrew). */
+    documentLanguageTag?: string | null;
     onLanguage: (code: DocumentLanguage) => void;
     zoom?: number;
     onZoom?: (value: number) => void;
@@ -701,7 +704,7 @@
 
 {#snippet tabBody(id: Tab, now: number)}
     {#if id === 'home'}
-      <HomeTab {editor} tick={now} asianDocument={isAsianTag(tagForLanguage(documentLanguage) ?? '') || isAsianTag(locale())} rtlDocument={pageRtl || extraHfSections.some((s) => s.rtl) || isRtlTag(tagForLanguage(documentLanguage) ?? '')} scripts={numberingScripts(documentLanguage, documentLanguageOther, locale())} bind:showFormattingMarks {onManageStyles} {onFind} onParagraphDialog={openParagraph} />
+      <HomeTab {editor} tick={now} asianDocument={isAsianTag(tagForLanguage(documentLanguage) ?? '') || isAsianTag(locale())} rtlDocument={pageRtl || extraHfSections.some((s) => s.rtl) || isRtlTag(documentLanguageTag ?? tagForLanguage(documentLanguage) ?? '')} scripts={numberingScripts(documentLanguage, documentLanguageOther, locale())} bind:showFormattingMarks {onManageStyles} {onFind} onParagraphDialog={openParagraph} />
     {:else if id === 'insert'}
       <InsertTab {editor} tick={now} {hfActive} {pageMargins} {pageOrientation} {pageFormat} bind:hfDistances bind:differentFirstPage bind:differentOddEven {onEditZone} {onManageTableStyles} {onAutoText} {onInsertFile} />
     {:else if id === 'layout'}
