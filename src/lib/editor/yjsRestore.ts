@@ -148,8 +148,12 @@ function drop(step: Step, it: Y.Item): void {
   step.deletions.clients.set(it.id.client, out as never);
 }
 
-/** Takes out of a step what stood in an element whose last copy was collected: Yjs would look for a place in it. */
-export function dropLost(tr: Y.Transaction, step: Step): void {
+/**
+ * Takes out of a step what stood in an element whose last copy was collected: Yjs would look
+ * for a place in it. Returns all the step deleted, for what must know what did not come back.
+ */
+export function dropLost(tr: Y.Transaction, step: Step): Deletes {
+  const all = step.deletions;
   const lost: Y.Item[] = [];
   Y.iterateDeletedStructs(tr, step.deletions, (s) => {
     let box: Y.Item | Y.GC | null = s instanceof Y.Item && !s.redone ? boxOf(s) : null;
@@ -157,7 +161,9 @@ export function dropLost(tr: Y.Transaction, step: Step): void {
     for (let n = 0; box instanceof Y.Item && box.redone && n < 1000; n++) box = Y.getItem(tr.doc.store, box.redone) as Y.Item | Y.GC;
     if (!(box instanceof Y.Item && box.content instanceof Y.ContentType)) lost.push(s as Y.Item);
   });
+  if (lost.length) step.deletions = Y.mergeDeleteSets([all]);
   for (const s of lost) drop(step, s);
+  return all;
 }
 
 /** Items by their characters: one cut up after it was added counts with each of its parts. */

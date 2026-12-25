@@ -150,9 +150,9 @@ type StackItem = Y.UndoManager['undoStack'][number];
 // Another client's text an undo or redo deleted but could not put back: Yjs restores an item
 // only into its parent or the parent's restored copy, and which copy another client's undo
 // made is known to that client alone. Runs of it in document order.
-function unrestored(ydoc: Y.Doc, step: StackItem, foreign: (it: Y.Item) => boolean): string[] {
+function unrestored(ydoc: Y.Doc, deletions: StackItem['deletions'], foreign: (it: Y.Item) => boolean): string[] {
   const lost = new Set<Y.Item>();
-  step.deletions.clients.forEach((dels, client) => {
+  deletions.clients.forEach((dels, client) => {
     const structs = ydoc.store.clients.get(client);
     if (!structs) return;
     for (const d of dels) {
@@ -316,6 +316,8 @@ export function attachYjsUndo(
   let carried = false;
   let joined = new Set<Y.Item>();
   let lost: string[] | null = null;
+  // All the step being popped deleted, also what it can no longer put back.
+  let took: StackItem['deletions'] | null = null;
   const um = new Y.UndoManager([frag, side], {
     trackedOrigins: new Set([ySyncPluginKey, STATE_ORIGIN]),
     captureTransaction: (t) => t.meta.get('addToHistory') !== false,
@@ -353,7 +355,7 @@ export function attachYjsUndo(
       // The step's copy of another's text it could not put back (the part after an inline
       // node or Enter it put in) stays, as the other's from now on.
       const str = item.content.str;
-      lost ??= popping ? unrestored(ydoc, popping, authors.foreign) : [];
+      lost ??= took ? unrestored(ydoc, took, authors.foreign) : [];
       if (!lost.some((run) => run.includes(str))) return true;
       authors.adopt(item);
       return false;
@@ -462,14 +464,14 @@ export function attachYjsUndo(
         pop = reached(t, step, authors.foreign) ? planPop(t, step, copies) : null;
         alignBeside(t, step.deletions);
         if (pop) placeRestored(t, step, pop);
-        dropLost(t, step);
+        took = dropLost(t, step);
         return step;
       };
       try {
         const out = f();
         if (out && current) for (const it of keptNow) kept.set(it, current);
         return out;
-      } finally { delete (stack as { pop?: unknown }).pop; popping = null; pop = null; lost = null; joined = new Set(); }
+      } finally { delete (stack as { pop?: unknown }).pop; popping = null; pop = null; lost = null; took = null; joined = new Set(); }
     };
   }
 

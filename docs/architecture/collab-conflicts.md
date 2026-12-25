@@ -133,20 +133,7 @@ join after a split's undo gave `…lazy dog.` on A and `…lazy og.d` on B, the 
 vectors and delete sets, with `gc` off too. `yjsRedo.ts` wraps `Item.integrate` in undo
 transactions: if `right` is not reachable from `left`, the item goes directly after `left`
 (the fallback proposed upstream, PR #795), which every replica decodes alike.
-
-**A copy cut up since.** Yjs goes on behind the item a neighbour's copy starts with, so once
-an edit had cut that copy up, a restored letter came back in the middle of it. `alignBeside`
-(`yjsMoves.ts`) first cuts the texts a step restores in, and their copies, to equal parts.
-
-**A copy that was collected.** The same traces end at a `GC` struct once a copy went with its
-paragraph or list and nothing kept it; Yjs reads that as an item and throws in the middle of
-the undo, which loses the step. Nothing keeps a copy of text no step holds, and clearing the
-redo stack lets go of all a cleared step's items stood in, also what an undo step still needs.
-`keepSteps` (`yjsMoves.ts`) keeps the latter again; `yjsRedo.ts` gives `GC` the fields the
-neighbour traces read, so they pass on to the next neighbour; `dropLost` (`yjsRestore.ts`)
-takes out of a popped step what stood in a collected paragraph: it stays deleted, as another
-client left it, and the rest of the step goes back.
-
+**Copies cut up or collected.** Yjs goes on behind the item a neighbour's copy starts with, so once an edit had cut that copy up, a restored letter came back in the middle of it: `alignBeside` (`yjsMoves.ts`) first cuts the texts a step restores in, and their copies, to equal parts. The trail of copies can also end at a `GC` struct, where Yjs threw in the middle of the undo and the step was lost: nothing keeps a copy of text no step holds, and clearing the redo stack lets go of all a cleared step's items stood in. `keepSteps` keeps what the steps left still need; `yjsRedo.ts` gives `GC` the fields the neighbour traces read, so they pass on; `dropLost` (`yjsRestore.ts`) takes out of a popped step what stood in a collected paragraph, and the rest goes back.
 **Undoing a move (`editor/yjsRestore.ts`).** An Enter, a join or a heading deletes text and writes it again, so its undo restored the originals even where the other client had since undone, redone or deleted the copy: that text came back, doubled or at the paragraph's end. Each step on the stacks knows its copies (`Copies`). Only a step another's change reached is repaired so (`reached`, `yjsTouched.ts`): it wrote or deleted another's text, or a remote change, or a repair after one, has since touched a block it worked in; every other step goes back by Yjs alone. A pop (`planPop`, inside its own transaction) moves back what still stands in them, whoever's text; does not restore what others took out; leaves what they moved on (their own Enter inside it); takes along what came to stand among the copies (`carryAlong`); and restores text and paragraphs beside where their neighbours stand now (`placeRestored`, `placeElements`). `linkRestored` recognises another's restored text by the deleted original it is written before, two letters or more. Typing goes directly behind the live letter before the caret, not past deleted text there (`yjsRedo.ts`); a rescue's or repair's write keeps Yjs's place, so what an undo restores there stays before it. Text split by the columns flow alone still goes back, and a part the flow split off goes once empty, also one an undo had brought back (`Moves.restored`); a block another removed once this client had emptied it is made anew for its text (`revive`). What the rescue writes again stays with its step, and it also moves text this client's own undo put back. Known loss: B undoes the Enter that made a paragraph while A, at the same moment, redoes typing in it; the redone text can go with the paragraph. `collab-undo-moves.test.ts` holds the sequences.
 
 ## Matrix
