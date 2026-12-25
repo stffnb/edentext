@@ -548,6 +548,22 @@ describe('spacing that belongs to a place', () => {
     expect(once(() => editor.commands.liftListItem('listItem'))).toEqual(['a 12/-', 'c -/-', 'd -/12']);
   });
 
+  it('goes along with an item changing its level, and never to the next list', () => {
+    const sub = () => load(ul(item(p('a'), ul(item(p('x')), item(p('y', { spaceAfter: 12 }))))));
+    sub();
+    caretAt('y');
+    expect(once(() => editor.commands.liftListItem('listItem'))).toEqual(['a -/-', 'x -/-', 'y -/12']);
+    sub();
+    caretAt('y');
+    editor.commands.setTextSelection(editor.state.selection.$from.end());
+    editor.commands.splitListItem('listItem');
+    expect(once(() => editor.commands.splitListItem('listItem'))).toEqual(['a -/-', 'x -/-', 'y -/-', ' -/12']);
+    load(web('a', 'b', 'c'), ul(item(p('m')), item(p('n'))));
+    const size = editor.state.doc.child(0).nodeSize;
+    editor.commands.setTextSelection({ from: 3, to: size - 3 });
+    expect(once(() => editor.view.dispatch(editor.state.tr.delete(0, size)))).toEqual(['m -/-', 'n -/-']);
+  });
+
   it('stays with a page break before the first item', () => {
     load(p('top'), ul(item(p('c', { breakBefore: 'page' })), item(p('b')), item(p('a'))));
     const breaks = () => { const out: string[] = []; editor.state.doc.descendants((n) => { if (n.attrs.breakBefore) out.push(n.textContent); }); return out; };

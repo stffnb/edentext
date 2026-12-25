@@ -312,14 +312,27 @@ function flowPlugin(types: Set<string>, sheet: () => StyleSheet): Plugin<Decorat
   });
 }
 
+// How many items the outermost list around the list at `pos` holds, whatever their level.
+function itemsAround(doc: PMNode, pos: number): number {
+  const $pos = doc.resolve(pos);
+  let d = $pos.depth, count = 0;
+  while (d && /^listItem$|List$/.test($pos.node(d).type.name)) d--;
+  (d < $pos.depth ? $pos.node(d + 1) : $pos.nodeAfter)?.descendants((n) => { if (n.type.name === 'listItem') count++; return !n.isTextblock; });
+  return count;
+}
+
 // A list that lost its first or last item keeps the space it had there. One split in two, or
-// losing items elsewhere, has both ends as they were.
-function keepShortened(tr: Transaction, was: PMNode, pos: number): void {
-  const now = pos <= tr.doc.content.size ? tr.doc.nodeAt(pos) : null;
+// losing items elsewhere, has both ends as they were; an item changing its level alone takes
+// its space along.
+function keepShortened(tr: Transaction, trs: readonly Transaction[], old: PMNode, was: PMNode, start: number): void {
+  const at = trs.reduce((p, t) => ({ pos: t.mapping.map(p.pos, 1), gone: p.gone || t.mapping.mapResult(p.pos, 1).deletedAfter }), { pos: start, gone: false });
+  const { pos } = at, now = pos <= tr.doc.content.size ? tr.doc.nodeAt(pos) : null;
   if (now?.type !== was.type || now.childCount >= was.childCount || recordChanges()) return;
   if (now.firstChild === was.firstChild && now.lastChild === was.lastChild) return;
+  if (at.gone && !now.children.some((n) => was.children.includes(n))) return; // the next list
   const $pos = tr.doc.resolve(pos);
   if ($pos.parent.children.slice($pos.index() + 1).some((n) => n.lastChild === was.lastChild)) return;
+  if (itemsAround(old, start) === itemsAround(tr.doc, pos)) return;
   keepEdgeSpacing(tr, was.children, pos + 1, now.childCount);
 }
 
@@ -329,7 +342,7 @@ function leftLists(trs: readonly Transaction[], old: EditorState, state: EditorS
   if (!trs.some((t) => t.docChanged) || trs.some((t) => isUndoRedo(t) || t.getMeta('y-sync$'))) return null;
   const tr = state.tr;
   old.doc.nodesBetween(old.selection.from, old.selection.to, (node, pos, parent) => {
-    if (/List$/.test(node.type.name)) keepShortened(tr, node, trs.reduce((p, t) => t.mapping.map(p, 1), pos));
+    if (/List$/.test(node.type.name)) keepShortened(tr, trs, old.doc, node, pos);
     if (!node.isTextblock) return true;
     if (parent?.type.name !== 'listItem' || node.attrs.contextualSpacing !== true) return false;
     const at = trs.reduce((p, t) => t.mapping.map(p, 1), pos), $at = state.doc.resolve(at), now = $at.nodeAfter;
