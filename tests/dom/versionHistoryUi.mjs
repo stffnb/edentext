@@ -118,3 +118,60 @@ async function inContext(context, url, check) {
   check(await page.evaluate(() => localStorage.getItem('edentext-doc')) === stored, 'and the document it came from is untouched');
   check(!textBefore.includes('undefined') && !errors.length, `version history: no page errors${errors.length ? ` — ${errors.slice(0, 3).join(' | ')}` : ''}`);
 }
+
+// The editor where the browser keeps nothing: a full storage, one that fills up under a stored
+// document, a blocked one. It starts with what is stored, every step works for the page, one
+// notice says so, and the next start never shows the document that was replaced.
+export async function fullStorageUi(main, check) {
+  const url = new URL('/', main.url()).href;
+  const stored = JSON.stringify({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Stored text' }] }] });
+  for (const mode of ['full', 'filling', 'blocked']) {
+    const context = await main.context().browser().newContext({ viewport: { width: 1400, height: 1000 }, locale: 'en-US', serviceWorkers: 'block', acceptDownloads: true });
+    try {
+      const errors = [], said = [], page = await context.newPage();
+      collectErrors(page, errors);
+      page.on('dialog', (d) => { if (d.type() === 'alert') said.push(d.message()); d.accept().catch(() => {}); });
+      page.setDefaultTimeout(10_000);
+      await answerUnsaved(page);
+      await page.route('**/seed.html', (r) => r.fulfill({ contentType: 'text/html', body: 'seed' }));
+      await page.goto(`${url}seed.html`);
+      await page.evaluate((d) => localStorage.setItem('edentext-doc', d), stored);
+      await page.addInitScript((m) => {
+        window.showSaveFilePicker = undefined;
+        const refuse = (name) => () => { throw new DOMException(m, name); };
+        window.fillUp = () => { Storage.prototype.setItem = refuse('QuotaExceededError'); };
+        if (m === 'full') window.fillUp();
+        if (m !== 'blocked') return;
+        for (const store of ['localStorage', 'sessionStorage']) Object.defineProperty(window, store, { configurable: true, get: refuse('SecurityError') });
+        IDBFactory.prototype.open = refuse('SecurityError');
+      }, mode);
+      const text = () => page.evaluate(() => document.querySelector('.tiptap').editor.state.doc.textContent);
+      const wide = () => page.evaluate(() => { const r = document.querySelector('.paper').getBoundingClientRect(); return r.width > r.height; });
+      await page.goto(url);
+      await page.waitForSelector('.tiptap');
+      check(await text() === (mode === 'blocked' ? '' : 'Stored text') && !said.length, `${mode} storage: the editor starts with what it can read`);
+      if (mode === 'filling') await page.evaluate(() => window.fillUp());
+
+      await page.click('.tiptap');
+      await page.keyboard.type('Typed ');
+      check(await until(() => said.length > 0, 5000) && said.length === 1, `${mode} storage: a notice says that the document is not kept`);
+      await page.click('[data-tab="layout"]');
+      await page.locator('.ribbon-body [data-cmd="orientation"]').first().click();
+      await page.locator('[data-cmd="orientation-landscape"]:visible').first().click();
+      check(await until(wide, 3000), `${mode} storage: the page turns`);
+      await page.click('.ribbon-tab-file');
+      await page.click('.ribbon-menu [data-cmd="saveAs"]');
+      await page.click('dialog[open] [data-format="odt"]');
+      const [file] = await Promise.all([page.waitForEvent('download'), page.click('dialog[open] [data-save]')]);
+      check(/\.odt$/.test(file.suggestedFilename()), `${mode} storage: the document can be saved as a file`);
+      await page.setInputFiles('input.file-input[accept*=".odt"]', join(ROOT, 'tests/corpus/16-hf-variants.odt'));
+      check(await until(async () => !/Typed/.test(await text()), 10_000), `${mode} storage: a file opens`);
+      await page.waitForTimeout(1500);
+      check(said.filter((s) => /storage|store anything/.test(s)).length === 1 && !errors.length,
+        `${mode} storage: one notice in all, no page errors${errors.length ? ` — ${errors.slice(0, 2).join(' | ')}` : ''}`);
+      await page.reload();
+      await page.waitForSelector('.tiptap');
+      check(await text() === '', `${mode} storage: the replaced document does not come back`);
+    } finally { await context.close(); }
+  }
+}

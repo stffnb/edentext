@@ -17,7 +17,7 @@ import { frameAndTableUi } from './frameUi.mjs';
 import { objectsUi, blockSelectUi } from './objectsUi.mjs';
 import { clipboardUi } from './clipboardUi.mjs';
 import { ownTemplatesUi } from './ownTemplatesUi.mjs';
-import { versionHistoryUi } from './versionHistoryUi.mjs';
+import { fullStorageUi, versionHistoryUi } from './versionHistoryUi.mjs';
 import { quickPartsUi } from './quickPartsUi.mjs';
 import { sweepValues } from './values.mjs';
 import { checkLineEnds, checkRasterPdf, checkRtfFormulaPicture, checkTextBothSides, checkVectorBreaks, checkVectorDecor, checkVectorFrames, checkVectorIndex, checkVectorNotes, checkVectorNumbers, checkVectorPage, checkVectorWidth, checkVectorZones } from './rasterPdf.mjs';
@@ -4530,6 +4530,8 @@ try {
     await ownTemplatesUi(page, check).catch((err) => check(false, `own templates threw: ${err.message ?? err}`));
     // File ▸ Version history: restore as one undo step, open as new, the locks (versionHistoryUi.mjs).
     await versionHistoryUi(page, check, PORT + 1).catch((err) => check(false, `version history threw: ${err.message ?? err}`));
+    // A full, a filling and a blocked browser storage (versionHistoryUi.mjs).
+    await fullStorageUi(page, check).catch((err) => check(false, `full storage threw: ${err.message ?? err}`));
     // The Character dialog's Font features tab on the bundled fonts (fontFeaturesUi.mjs).
     await fontFeaturesUi(page, check, storeDoc).catch((err) => check(false, `font features threw: ${err.message ?? err}`));
     // A list style starting at 3, a list restarted at 1 on it (listStartUi.mjs); last, as it clears the storage.
