@@ -454,19 +454,122 @@ describe('sorting paragraphs', () => {
 // jsdom has no ResizeObserver; the text box's view only fits its frame with one.
 globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} } as unknown as typeof ResizeObserver;
 
+describe('spacing that belongs to a place', () => {
+  type Attrs = Record<string, unknown>;
+  const p = (text: string, attrs: Attrs = {}) => ({ type: 'paragraph', attrs, content: text ? [{ type: 'text', text }] : [] });
+  const item = (...content: object[]) => ({ type: 'listItem', content });
+  const ul = (...content: object[]) => ({ type: 'bulletList', content });
+  const load = (...content: object[]) => { open(''); editor.commands.setContent({ type: 'doc', content: [...content, p('end')] }); };
+  // Every text with the space stated above and below it.
+  const spaces = () => { const out: string[] = []; editor.state.doc.descendants((n) => { if (n.isTextblock) out.push(`${n.textContent} ${n.attrs.spaceBefore ?? '-'}/${n.attrs.spaceAfter ?? '-'}`); }); return out.slice(0, -1); };
+  // What is drawn above and below each text: the live rule's drops count as 0.
+  const drawn = () => { const out: string[] = []; for (const el of Array.from(editor.view.dom.querySelectorAll<HTMLElement>('p'))) out.push(`${el.classList.contains('pm-ctx-before') ? '^' : ''}${el.textContent}${el.classList.contains('pm-ctx-after') ? '_' : ''}`); return out; };
+  const web = (...names: string[]) => ul(...names.map((n, i) => item(p(n, { ...(i ? {} : { spaceBefore: 12 }), ...(i < names.length - 1 ? {} : { spaceAfter: 12 }) }))));
+  // One undo gives back the very document.
+  const once = (run: () => void) => {
+    const before = editor.getJSON();
+    run();
+    const after = spaces();
+    editor.commands.undo();
+    expect(editor.getJSON()).toEqual(before);
+    editor.commands.redo();
+    return after;
+  };
+
+  it('stays at the ends of a sorted list, and a second sort changes nothing', () => {
+    load(web('c', 'b', 'a'));
+    caretAt('c');
+    expect(once(() => editor.commands.sortParagraphs())).toEqual(['a 12/-', 'b -/-', 'c -/12']);
+    const sorted = editor.state.doc;
+    editor.commands.sortParagraphs();
+    expect(editor.state.doc.eq(sorted)).toBe(true);
+    editor.commands.sortParagraphs({ descending: true });
+    expect(spaces()).toEqual(['c 12/-', 'b -/-', 'a -/12']);
+    expect(editor.state.selection.$from.parent.textContent).toBe('c');
+  });
+
+  it('stays below a sub-list that comes last, under a header and in selected paragraphs', () => {
+    load(ul(item(p('b'), ul(item(p('b1')))), item(p('c')), item(p('a', { spaceAfter: 9 }))));
+    caretAt('c');
+    editor.commands.sortParagraphs({ descending: true });
+    expect(spaces()).toEqual(['c -/-', 'b -/-', 'b1 -/-', 'a -/9']);
+    load(ul(item(p('b'), ul(item(p('b1')))), item(p('a', { spaceAfter: 9 }))));
+    caretAt('b');
+    editor.commands.sortParagraphs();
+    expect(spaces()).toEqual(['a -/-', 'b -/-', 'b1 -/9']);
+    load(p('Head', { spaceAfter: 20 }), p('c'), p('b'), p('a', { spaceAfter: 9 }));
+    editor.commands.setTextSelection({ from: 1, to: editor.state.doc.content.size - 6 });
+    editor.commands.sortParagraphs({ header: true });
+    expect(spaces()).toEqual(['Head -/20', 'a -/-', 'b -/-', 'c -/9']);
+  });
+
+  it('goes along where one item was formatted by itself', () => {
+    load(ul(item(p('c', { spaceAfter: 4 })), item(p('b')), item(p('a', { spaceAfter: 9 }))));
+    caretAt('c');
+    editor.commands.sortParagraphs();
+    expect(spaces()).toEqual(['a -/9', 'b -/-', 'c -/4']);
+    // Of two items, only wider space outside them is the list's own.
+    load(ul(item(p('b', { spaceAfter: 9 })), item(p('a'))));
+    caretAt('a');
+    editor.commands.sortParagraphs();
+    expect(spaces()).toEqual(['a -/-', 'b -/9']);
+  });
+
+  it('stays when an item is moved or added at either end', () => {
+    load(web('a', 'b', 'c'));
+    caretAt('c');
+    expect(once(() => editor.commands.moveBlock(-1))).toEqual(['a 12/-', 'c -/-', 'b -/12']);
+    caretAt('a');
+    expect(once(() => editor.commands.moveBlock(1))).toEqual(['c 12/-', 'a -/-', 'b -/12']);
+    editor.commands.setTextSelection(editor.state.selection.$from.end());
+    caretAt('b');
+    editor.commands.setTextSelection(editor.state.selection.$from.end());
+    expect(once(() => editor.commands.splitListItem('listItem'))).toEqual(['c 12/-', 'a -/-', 'b -/-', ' -/12']);
+    caretAt('c');
+    expect(once(() => editor.commands.splitListItem('listItem'))).toEqual([' 12/-', 'c -/-', 'a -/-', 'b -/-', ' -/12']);
+  });
+
+  it('is dropped live between the items of a list, across levels and lists standing together', () => {
+    const tight = (name: string) => p(name, { spaceBefore: 6, spaceAfter: 6, contextualSpacing: true });
+    load(p('top'), ul(item(tight('b'), ul(item(tight('b1')))), item(tight('a'))), { type: 'orderedList', content: [item(tight('n'))] });
+    expect(drawn()).toEqual(['top', 'b_', '^b1_', '^a_', '^n', 'end']);
+    caretAt('b');
+    editor.commands.sortParagraphs();
+    expect(drawn()).toEqual(['top', 'a_', '^b_', '^b1_', '^n', 'end']);
+    caretAt('n');
+    editor.commands.setTextSelection(editor.state.selection.$from.end());
+    const listed = editor.getJSON();
+    editor.commands.splitListItem('listItem');
+    expect(drawn()).toEqual(['top', 'a_', '^b_', '^b1_', '^n_', '^', 'end']);
+    // Out of the list it is plain text again.
+    editor.commands.liftListItem('listItem');
+    expect(drawn()).toEqual(['top', 'a_', '^b_', '^b1_', '^n', '', 'end']);
+    expect(editor.state.selection.$from.parent.attrs.contextualSpacing).toBeNull();
+    editor.commands.undo();
+    expect(editor.getJSON()).toEqual(listed);
+  });
+});
+
 describe('sorting in random documents', () => {
-  // Each paragraph with all it holds, whatever its place; numbers and the change on a paragraph's
-  // mark may belong to another place after a sort.
+  // Each paragraph with all it holds, whatever its place; numbers, the change on a paragraph's
+  // mark and the space at the ends of what is sorted may belong to another place after a sort.
   const held = (doc: PMNode) => {
     const out: string[] = [];
     const plain = (json: any): any => (json.type === 'noteRef' ? { type: 'noteRef', id: json.attrs.id }
-      : { ...json, attrs: { ...json.attrs, revMark: null }, content: json.content?.map(plain) });
+      : { ...json, attrs: { ...json.attrs, revMark: null, spaceBefore: null, spaceAfter: null }, content: json.content?.map(plain) });
     doc.descendants((n) => {
       if (n.isTextblock) out.push(JSON.stringify(n.type.name === 'note' ? { id: n.attrs.id, content: n.content } : plain(n.toJSON())));
       return !n.isTextblock;
     });
     return out.sort();
   };
+  // The space each text states; a sort may only trade it at the two ends.
+  const spacing = (doc: PMNode, side: string) => {
+    const out: string[] = [];
+    doc.descendants((n) => { if (n.isTextblock) out.push(`${n.textContent}|${n.attrs[side] ?? ''}`); return !n.isTextblock; });
+    return out.sort();
+  };
+  const values = (list: string[]) => list.map((x) => x.slice(x.lastIndexOf('|'))).sort();
 
   it('keeps every block, changes nothing the second time and goes back in one undo', () => {
     const sorted: Record<string, number> = {};
@@ -491,6 +594,11 @@ describe('sorting in random documents', () => {
         if (after.eq(before)) continue;
         sorted[kind] = (sorted[kind] ?? 0) + 1;
         expect(held(after), where).toEqual(held(before));
+        for (const side of ['spaceBefore', 'spaceAfter']) {
+          const was = spacing(before, side), is = spacing(after, side);
+          expect(values(is), `${side}: ${where}`).toEqual(values(was));
+          expect(is.filter((x, i) => x !== was[i]).length, `${side}: ${where}`).toBeLessThanOrEqual(2);
+        }
         editor.commands.sortParagraphs(options);
         expect(editor.state.doc.eq(after), `sorted twice: ${where}`).toBe(true);
         editor.commands.undo();

@@ -26,6 +26,7 @@ import { HEADING_STYLE_OVERRIDES, MAX_HEADING_LEVEL } from '../styles/headings';
 import { isAllowedUri } from '@tiptap/extension-link';
 import { builtinStyleSheet, DEFAULT_STYLE, HEADING_PARENT, lineMarkAttrs, lineValue, screenFontName, styleLine, type ParaProps, type Style, type StyleLine, type StyleSheet, type TextProps } from '../styles/styleSheet';
 import { chainLook, bulletLabel, DEFAULT_OUTLINE_LEVEL, MAX_OUTLINE_LEVELS, showsLabel, type OutlineLevel, type OutlineNumbering } from '../styles/outlineNumbering';
+import { FILE_SPACING, settleListSpacing, type FileSpacing } from '../editor/listSpacing';
 import { clampListLevels, LIST_LEVEL_STEP_CM, MAX_LIST_LEVELS, type ListLevelStyle, type ListStyle } from '../styles/listStyles';
 import { HEADER_SHADE } from '../editor/extensions/tableHeaderRow';
 import { asLevel, asPictureBorder, asPictureOpacity } from '../utils/pictureLook';
@@ -2371,7 +2372,7 @@ function convertBlocks(elements: Element[], ctx: Ctx, kind: BlockKind, boldByDef
       next.attrs = { ...next.attrs, breakBefore: after };
     }
   }
-  return sinkParts(out);
+  return settleListSpacing(sinkParts(out));
 }
 
 // A <text:table-of-content> → a tableOfContents node. Its entries (text + level + page)
@@ -3448,6 +3449,12 @@ function convertParaLike(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault =
   // between body siblings; beside a list item, and anywhere else, where the block carries no
   // style name, the rule resolves into its spacing.
   const ctxOwn = paraProps['style:contextual-spacing'] === 'true';
+  if (kind === 'list') {
+    const base = resolver.paraProps(yardstick)['style:contextual-spacing'] === 'true';
+    if (ctxOwn !== base) attrs.contextualSpacing = ctxOwn;
+    (attrs as { [FILE_SPACING]?: FileSpacing })[FILE_SPACING] = { base, stated: { spaceBefore: attrs.spaceBefore, spaceAfter: attrs.spaceAfter },
+      usual: { spaceBefore: defaults.marginTopPt, spaceAfter: defaults.marginBottomPt } };
+  }
   if (kind === 'body') {
     if (ctxOwn !== (named ? resolver.paraProps(named)['style:contextual-spacing'] === 'true' : false)) attrs.contextualSpacing = ctxOwn;
     if (ctxOwn) applyContextualSpacing(el, styleName, attrs, resolver, true);
@@ -3752,8 +3759,8 @@ function blockAttrs(paraProps: PropMap, textProps: PropMap, defaults: BlockDefau
 }
 
 // style:contextual-spacing drops a paragraph's own spacing towards a neighbour of the
-// same style — LibreOffice's List styles carry it. The editor has no such mode, so the
-// suppressed side becomes an explicit 0, as the docx path does for w:contextualSpacing.
+// same style — LibreOffice's List styles carry it. The suppressed side becomes an explicit 0,
+// which settleListSpacing turns into the live setting in a list, as on the docx path.
 function applyContextualSpacing(el: Element, styleName: string | null, attrs: Record<string, unknown>, resolver: StyleResolver, listedOnly = false): void {
   // Same style is the same named style: automatic styles differ by their direct formatting.
   const own = resolver.namedAncestor(styleName);

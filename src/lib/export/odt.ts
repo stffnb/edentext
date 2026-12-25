@@ -41,6 +41,7 @@ import { isProductStyle } from '../styles/productStyles';
 import {
   TABLE_REGIONS, parseTableLook, regionText, type TableLook, type TableRegion,
 } from '../styles/tableStyles';
+import { fileListSpacing, jsonStyleName, type ListJson } from '../editor/listSpacing';
 import { clampListLevels, effectiveListLevel, levelInChain, listStyleMarginCm, listStyleOverridden, MAX_LIST_LEVELS, type ListStyle } from '../styles/listStyles';
 import { labelAlignOf, outlineIsEmpty, showsLabel, type OutlineLevel, type OutlineNumbering } from '../styles/outlineNumbering';
 
@@ -2340,6 +2341,8 @@ type ParaStyle = {
   langAsian: string | null;
   // Off the page's line grid (style:snap-to-layout-grid="false").
   noSnap: boolean;
+  // No space between paragraphs of its style; a cell's own paragraph states none.
+  contextual: boolean | null;
   noWidow: boolean;
   keepLines: boolean;
   // The block's tab stops, in the attr's form; they are a child of the paragraph properties.
@@ -2363,7 +2366,7 @@ function noParaProps(s: ParaStyle): boolean {
     && s.background === null && s.borderTop === null && s.borderRight === null
     && s.borderBottom === null && s.borderLeft === null && s.dir === null
     && s.indent === null && s.indentFirst === null && s.indentFirstChars === null && s.indentChars === null && s.indentRightChars === null && s.indentRight === null && !s.breakBefore && s.keepNext === null && s.font === null
-    && s.lang === null && s.langAsian === null && !s.noSnap && !s.noWidow && !s.keepLines && s.tabStops === null && s.dropCap === null;
+    && s.lang === null && s.langAsian === null && !s.noSnap && s.contextual === null && !s.noWidow && !s.keepLines && s.tabStops === null && s.dropCap === null;
 }
 
 // What a minted style is deduped on — every emitted property, the language included.
@@ -2460,6 +2463,7 @@ function paraStyleFromAttrs(attrs: TiptapNode['attrs'], withIndents = true): Par
     lang: typeof attrs?.lang === 'string' && attrs.lang ? attrs.lang : null,
     langAsian: typeof attrs?.langAsian === 'string' && attrs.langAsian ? attrs.langAsian : null,
     noSnap: attrs?.snapToGrid === false,
+    contextual: !withIndents && typeof attrs?.contextualSpacing === 'boolean' ? attrs.contextualSpacing : null,
     noWidow: attrs?.widowControl === false,
     keepLines: attrs?.keepLines === true,
     tabStops: typeof attrs?.tabStops === 'string' && attrs.tabStops ? attrs.tabStops : null,
@@ -2505,6 +2509,7 @@ function paraStyleProps(style: ParaStyle): string[] {
   if (style.borderJoin === false) props.push('style:join-border="false"');
   const wm = writingModeOf(style.dir);
   if (wm) props.push(`style:writing-mode="${wm}"`);
+  if (style.contextual !== null) props.push(`style:contextual-spacing="${style.contextual}"`);
   if (style.noSnap) props.push('style:snap-to-layout-grid="false"');
   if (style.noWidow) props.push('fo:orphans="0"', 'fo:widows="0"');
   if (style.keepLines) props.push('fo:keep-together="always"');
@@ -5990,6 +5995,10 @@ export function zoneParagraph(node: TiptapNode, sheet: StyleSheet): TiptapNode {
   return Object.keys(fill).length ? { ...node, attrs: { ...a, ...fill } } : node;
 }
 
+// The named style a paragraph gets in the file: an item's is its list's, bulleted or numbered.
+const odfStyleOf = (node: ListJson, list: string | null) =>
+  list && jsonStyleName(node) === DEFAULT_STYLE ? list : jsonStyleName(node);
+
 function cellParaStyle(attrs: TiptapNode['attrs']): ParaStyle {
   const style = paraStyleFromAttrs(attrs);
   if (attrs?.styleName) return { ...style, named: String(attrs.styleName) };
@@ -7892,7 +7901,7 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
   });
   const linkedJson = replaceLinkedSections(linkIndexRows(docJson, styles), linkHrefs);
   const flowedJson = replaceFlowSections(linkedJson, flows);
-  const withZones: TiptapNode = stampMarkRuns(splitNestedLists(statedChains(clampListLevels({ ...flowedJson, content: [...bodyTables(flowedJson.content ?? [], looks), ...zoneBlocks] }, MAX_LIST_LEVELS))));
+  const withZones: TiptapNode = stampMarkRuns(splitNestedLists(statedChains(fileListSpacing(clampListLevels({ ...flowedJson, content: [...bodyTables(flowedJson.content ?? [], looks), ...zoneBlocks] }, MAX_LIST_LEVELS), styles, odfStyleOf))));
   const sentinels = replaceRuby(replaceBibEntries(replaceIndexEntries(replaceRevisions(replaceSequenceFields(replaceComments(replaceBookmarks(replaceFormulas(replaceContentControls(replacePlaceholderFields(replaceDateTimeFields(replaceImages(replaceTabs(replaceHardBreaks(replaceSectionBreaks(replaceNotes(replaceColumns(replaceTextBoxes(replaceNestedTables(replacePageBreaks(replaceTableOfContents(replacePageFields(startRelativeFrames(replaceGroups(stampBookmarkEdges(stampSeqNames(withZones), BOOKMARK_EDGE_ATOMS)), contentWidthCm), hf?.pageCount ?? 1), tocs, sectionTextCm)), contentWidthCm), textBoxes), columns, sectionTextCm), notes)))), images), dateFields), placeholderLabels, foreignFields), controls), formulas), crossRefs), commentList), seqFields, seqAnchors), revisionList), indexMarks), bibMarks), rubies);
   const unmerged = markTextEffects(bakeListCharStyles(sentinels, styles), DEFAULT_FONT_SIZE_PT, styles);
   const raw = markOdfLinks(mergeListItemBlocks(unmerged));

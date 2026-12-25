@@ -6,6 +6,8 @@ import { NodeSelection, TextSelection, type EditorState, type Transaction } from
 import { CellSelection } from '@tiptap/pm/tables';
 import { MOVING } from './trackChanges';
 import { closeGroup } from '../undo';
+import { keepEdgeSpacing } from '../edgeSpacing';
+import { recordChanges } from '../../storage/trackChanges.svelte';
 import { moveTableRow } from './tableReorder';
 import { headingStyleName } from '../../styles/styleSheet';
 
@@ -63,6 +65,8 @@ export function moveBlocks(state: EditorState, dir: -1 | 1, dispatch?: (tr: Tran
   const shift = dir < 0 ? -neighbour.nodeSize : neighbour.nodeSize;
   const tr = state.tr.delete(start, end);
   tr.insert(dir < 0 ? start - neighbour.nodeSize : start + neighbour.nodeSize, content);
+  // Recorded, both places stand in the text until the move is settled.
+  if (isList(parent) && !recordChanges()) keepEdgeSpacing(tr, parent.children, range.$from.start(range.depth));
   tr.setSelection(block ? NodeSelection.create(tr.doc, sel.from + shift) : TextSelection.create(tr.doc, sel.anchor + shift, sel.head + shift));
   // Each press its own undo step, however quickly they follow.
   closeGroup(tr);

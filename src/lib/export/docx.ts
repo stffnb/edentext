@@ -84,6 +84,7 @@ import { parseFeatures } from '../utils/fontFeatures';
 import { firstLineCm, leftCm, rightCm } from '../editor/extensions/indent';
 import { charStyleProps, listMarkerFormat, styleLevelMarker, type MarkerFormat } from '../editor/extensions/listMarker';
 import { cellListsBefore, chainLevels, chainNumFormat, chainOf, ownChain, effectiveOrderedDefAt, NO_NUMBER, numAffixes, formatOrdinal, childCycle, orderedTypeDef, ROOT_ORDERED_CYCLE, type OrderedCycle, type OrderedListType } from '../utils/orderedListTypes';
+import { fileListSpacing, jsonStyleName } from '../editor/listSpacing';
 import { clampListLevels, DOCX_LIST_LEVELS, effectiveListLevel, levelInChain, listStyleMarginCm, listStyleOverridden, type ListStyle as ListStyleDef } from '../styles/listStyles';
 import { isBulletLabel, outlineIsEmpty, showsLabel, type OutlineNumbering } from '../styles/outlineNumbering';
 import { defaultBulletChar, symbolFontChar } from '../utils/bulletListTypes';
@@ -6501,7 +6502,7 @@ export async function buildDocx(
   exportPageRtl = rtl;
   exportTblIndToText = docxCompatMode(docxCompat) < 15;
   exportCarriedStyles = carriedStyleIds(docxCompat, styles.table);
-  docJson = stampCombineIds(bakeCase(throughAtIndent(stampBookmarkEdges(seqRefBookmarks(stampSeqNames(pageFramesIntoText(alignDisplayFormulas(clampListLevels(linkIndexRows(docJson, styles), DOCX_LIST_LEVELS)), hf?.pageCount, hf?.blockPages)))))));
+  docJson = stampCombineIds(bakeCase(throughAtIndent(stampBookmarkEdges(seqRefBookmarks(stampSeqNames(pageFramesIntoText(alignDisplayFormulas(fileListSpacing(clampListLevels(linkIndexRows(docJson, styles), DOCX_LIST_LEVELS), styles, jsonStyleName)), hf?.pageCount, hf?.blockPages)))))));
   if (hf) hf = bakeZonesCase(hf);
   exportChapterStyles = chapterStyles(docJson);
   exportSpacingModel = spacingModel;
@@ -6670,7 +6671,7 @@ export async function buildDocx(
   // A zone's blocks at its section's text width; a header has no index to hold.
   const blocks = (content: TiptapNode[], i: number) => {
     exportSectionRtl = sectionRtl(i);
-    const out = blocksToDocx(content.map((b) => zoneParagraph(b, exportSheet)), num, sectionWidthCm(i), true) as (Paragraph | Table)[];
+    const out = blocksToDocx(fileListSpacing({ type: 'doc', content }, exportSheet, jsonStyleName).content.map((b) => zoneParagraph(b, exportSheet)), num, sectionWidthCm(i), true) as (Paragraph | Table)[];
     exportSectionRtl = false;
     return out;
   };

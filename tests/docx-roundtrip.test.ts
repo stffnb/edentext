@@ -2255,8 +2255,8 @@ describe('DOCX import: automatic paragraph spacing', () => {
   it('is 14pt, none above the first paragraph and none between list items', () => {
     expect(of('First').spaceBefore ?? 0).toBe(0);
     expect([of('Body').spaceBefore, of('Body').spaceAfter]).toEqual([14, 14]);
-    expect([of('One').spaceBefore, of('One').spaceAfter ?? 0]).toEqual([14, 0]);
-    expect([of('Two').spaceBefore ?? 0, of('Two').spaceAfter]).toEqual([0, 14]);
+    // Dropped live between the items, so it stays right when they change places.
+    for (const item of ['One', 'Two']) expect(of(item)).toMatchObject({ spaceBefore: 14, spaceAfter: 14, contextualSpacing: true });
   });
 });
 

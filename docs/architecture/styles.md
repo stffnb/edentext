@@ -36,10 +36,13 @@ own `w:numPr`, as LibreOffice writes it. Not in a cell, list item or note (they 
 `paragraphStyle.ts` decorates siblings of one rendered style (`blockStyleName`): `pm-ctx-before`
 on a block whose setting is on and whose predecessor matches, `pm-ctx-after` likewise below;
 `editor.css` zeroes `--space-before`/`--space-after` and the margin there, so pagination measures
-it. Same style means the same named style (ODF automatic styles are looked through). **Limit:** a
-list item's or cell's paragraph carries no style name, so both importers resolve the rule into
-its spacing there, as before, and it is not written back. A body block beside a list item of
-its style gets that side as an explicit 0 too, since the decoration sees no style on the item.
+it. Same style means the same named style (ODF automatic styles are looked through). In lists it
+runs from item to item, across levels and lists standing together (`walkList`), so sorting or Enter
+needs no repair. An item carries no style name, so `editor/listSpacing.ts` translates: an importer's
+item keeps spacing and setting where that draws what the file does, else explicit zeros; an export
+states a drop its styles would miss as 0 and takes an end item off the rule beside body text of its
+file style. RTF, HTML and EPUB get the zeros (`withDroppedSpace`). A cell's or text beside a list
+still resolves on import. Spacing stated only at a list's ends stays there (`edgeSpacing.ts`).
 
 **Text flow and right indent of a style**: `ParaProps.keepNext`, `keepLines`, `widowControl`
 (ODF `fo:keep-with-next`, `fo:keep-together`, `fo:widows`/`fo:orphans` 0 or 2; DOCX `w:keepNext`,

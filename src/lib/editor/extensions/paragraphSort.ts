@@ -10,6 +10,7 @@ import { REBUILDING, type RevMark } from './trackChanges';
 import { hasParagraphMark, nextParagraph } from './listJoin';
 import { wholeListState } from './listParts';
 import { closeGroup } from '../undo';
+import { keepEdgeSpacing } from '../edgeSpacing';
 import { parseSdt } from '../../utils/docxSdt';
 import { tableLanguage, tableNumberLocale } from '../../storage/tableOptions.svelte';
 
@@ -187,6 +188,8 @@ function sortBlocks(tr: Transaction, scope: Blocks, options: ParagraphSortOption
   tr.replace(at, at + size(now.slice(from, to)), new Slice(Fragment.from(placed.slice(from, to)), 0, 0));
   if (held >= 0) tr.setSelection(TextSelection.create(tr.doc, anchor - size(now.slice(0, held)) + size(placed.slice(0, placed.indexOf(now[held])))));
   else tr.setSelection(TextSelection.between(tr.doc.resolve(start + 1), tr.doc.resolve(start + size(placed) - 1)));
+  const head = options.header ? 1 : 0;
+  keepEdgeSpacing(tr, now.slice(head), start + size(now.slice(0, head)));
   closeGroup(tr);
   tr.setMeta(REBUILDING, true).scrollIntoView();
 }

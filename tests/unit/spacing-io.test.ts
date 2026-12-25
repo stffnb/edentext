@@ -8,6 +8,7 @@ import { buildOdt } from '../../src/lib/export/odt';
 import { DEFAULT_MARGINS } from '../../src/lib/storage/pageMargins';
 import { importOdt } from '../../src/lib/import/odt';
 import { buildDocx } from '../../src/lib/export/docx';
+import { rtfDocument } from '../../src/lib/export/rtf';
 import { importDocx } from '../../src/lib/import/docx';
 import { builtinStyleSheet } from '../../src/lib/styles/styleSheet';
 import { putStyle } from '../../src/lib/styles/sheet.svelte';
@@ -133,6 +134,48 @@ describe('contextual spacing', () => {
     const odtItem = (odt.content as N).content[0].content[0].content[0];
     expect([odtBody.attrs.spaceBefore ?? 0, odtBody.attrs.spaceAfter]).toEqual([0, 0]);
     expect(odtItem.attrs.spaceAfter).toBe(0);
+  });
+
+  const NUMBERING = '<w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0"><w:numFmt w:val="bullet"/><w:lvlText w:val="•"/></w:lvl><w:lvl w:ilvl="1"><w:numFmt w:val="decimal"/><w:lvlText w:val="%2."/></w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num>';
+  const listed = (rows: [text: string, style: string, level?: number][]) => blocksOf(rows.map(([t, s, l = 0]) =>
+    `<w:p><w:pPr><w:pStyle w:val="${s}"/>${s === 'Normal' ? '' : `<w:numPr><w:ilvl w:val="${l}"/><w:numId w:val="1"/></w:numPr>`}</w:pPr><w:r><w:t>${t}</w:t></w:r></w:p>`).join(''), {
+    styles: '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>'
+      + '<w:style w:type="paragraph" w:styleId="LP"><w:name w:val="List Paragraph"/><w:basedOn w:val="Normal"/><w:pPr><w:spacing w:before="80" w:after="200"/><w:contextualSpacing/></w:pPr></w:style>'
+      + '<w:style w:type="paragraph" w:styleId="Other"><w:name w:val="Other"/><w:basedOn w:val="Normal"/><w:pPr><w:spacing w:before="120"/></w:pPr></w:style>',
+    numbering: NUMBERING,
+  });
+  // Every paragraph of a list: its text, the setting and the space above and below.
+  const itemsOf = (blocks: N[]) => { const out: N[] = [];
+    const walk = (n: N, within: boolean) => { if (within && n.type === 'paragraph') out.push([n.content[0].text, n.attrs?.contextualSpacing ?? null, n.attrs?.spaceBefore ?? 0, n.attrs?.spaceAfter ?? 0]); n.content?.forEach((c: N) => walk(c, within || /List$/.test(n.type))); };
+    blocks.forEach((b) => walk(b, false)); return out; };
+
+  it('keeps an item\'s own spacing with the setting, through both formats, beside body text of the default style', async () => {
+    const blocks = listed([['above', 'Normal'], ['a', 'LP'], ['a1', 'LP', 1], ['b', 'LP'], ['below', 'Normal']]);
+    const all = ['a', 'a1', 'b'].map((t) => [t, true, 4, 10]);
+    expect(itemsOf(blocks)).toEqual(all);
+    const own = { type: 'doc', content: blocks }, plain = builtinStyleSheet();
+    // The file's items are in the body's style, which must not close the gaps to it.
+    const docx = await buildDocx(own, margins, 'portrait', undefined, null, 'A4', plain);
+    const ends = strFromU8(unzipSync(docx)['word/document.xml']).match(/<w:p>.*?<\/w:p>/g)!.map((x) => x.includes('<w:contextualSpacing/>'));
+    expect(ends).toEqual([false, false, true, false, false]);
+    expect(itemsOf((importDocx(docx).content as N).content)).toEqual(all);
+    // A bullet and a number have different styles there: the space between them is stated as 0.
+    const odt = itemsOf((importOdt(await buildOdt(own, margins, 'portrait', undefined, null, 'A4', plain)).content as N).content);
+    expect(odt).toEqual([['a', true, 4, 0], ['a1', true, 0, 0], ['b', true, 0, 10]]);
+  });
+
+  it('resolves the setting where the neighbour in the list has another style', () => {
+    expect(itemsOf(listed([['a', 'LP'], ['b', 'LP'], ['c', 'Other'], ['d', 'LP']]))).toEqual([['a', true, 4, 10], ['b', null, 0, 10], ['c', null, 6, 0], ['d', null, 4, 10]]);
+  });
+
+  it('states the dropped space as none where a format has no such setting', () => {
+    const e = open([]);
+    e.commands.setContent({ type: 'doc', content: [para('x', { contextualSpacing: true, spaceAfter: 8 }), para('y', { contextualSpacing: true, spaceAfter: 8 }),
+      { type: 'bulletList', content: ['a', 'b'].map((t) => ({ type: 'listItem', content: [para(t, { contextualSpacing: true, spaceAfter: 10 })] })) }] });
+    const rtf = rtfDocument(e.state.doc, { widthCm: 21, heightCm: 29.7, margins }, { title: '' }, builtinStyleSheet());
+    expect(rtf.match(/\\sa(0|160|200)\b/g)).toEqual(expect.arrayContaining(['\\sa160', '\\sa200']));
+    expect(rtf.match(/\\sa160\b/g)).toHaveLength(1);
+    expect(rtf.match(/\\sa200\b/g)).toHaveLength(1);
   });
 
   it('drops the space between like neighbours only', () => {

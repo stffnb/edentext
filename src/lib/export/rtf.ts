@@ -24,6 +24,7 @@ import { besideBox, countedLists, itemPlaces, joinedColumns, leafShown, innerLis
 import { padOn, parseBorderAttr } from '../editor/extensions/tableCellBorders';
 import { DEFAULT_CELL_PADDING, parseCellPadding } from '../editor/extensions/tableCellPadding';
 import { moveRuledIndents } from '../styles/ruledIndents';
+import { withDroppedSpace } from '../editor/extensions/paragraphStyle';
 import { DEFAULT_STYLE, resolveStyle, type ResolvedStyle, type StyleSheet, type TextProps } from '../styles/styleSheet';
 import { parseLatex } from '../math/latex';
 import { asFillGradient, asShapeShadow, asTextArea, boxHeads, foldAngle, SHAPES, holdsNoText, isLineKind, isShapeKind, parseSvgPath, type PathHeads, type ShapeKind } from '../utils/shapes';
@@ -1152,6 +1153,7 @@ export function rtfDocument(doc: PMNode, page: RtfPage, meta: { title: string; a
     const json = doc.toJSON(), linked = linkIndexRows(json, sheet);
     if (linked !== json) doc = doc.type.schema.nodeFromJSON(linked);
   }
+  if (sheet) doc = withDroppedSpace(doc, sheet);
   doc = joinedColumns(doc);
   doc = doc.copy(countedLists(doc.content, sheet));
   const w = new RtfWriter(doc, sheet);

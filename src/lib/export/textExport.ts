@@ -15,6 +15,7 @@ import { DOMSerializer, Fragment, type Mark, type Node as PMNode } from '@tiptap
 import { defaultBulletChar } from '../utils/bulletListTypes';
 import { chainNumFormat, chainParts, childCycle, effectiveOrderedDefAt, formatOrdinal, listStart, NO_NUMBER, ROOT_ORDERED_CYCLE, type OrderedCycle } from '../utils/orderedListTypes';
 import { dropKeysIn } from '../storage/imageStore';
+import { withDroppedSpace } from '../editor/extensions/paragraphStyle';
 import { DEFAULT_STYLE, styleDeclarations, textDeclarations, type StyleSheet, resolveStyle } from '../styles/styleSheet';
 import { styleSheet } from '../styles/sheet.svelte';
 import { parseLatex } from '../math/latex';
@@ -699,7 +700,8 @@ function hoistBoxes(host: HTMLElement): void {
 /** The document's blocks as standalone HTML (every style resolved, the editor's own
  *  attributes and recorded deletions removed), in a detached `div`. */
 export function htmlBody(source: PMNode, look: HtmlLook): HTMLElement {
-  const doc = source.copy(indexesWritten(source.content, look.sheet));
+  const spaced = look.sheet ? withDroppedSpace(source, look.sheet) : source;
+  const doc = spaced.copy(indexesWritten(spaced.content, look.sheet));
   const host = document.createElement('div');
   host.appendChild(DOMSerializer.fromSchema(doc.type.schema).serializeFragment(doc.content, { document }));
   htmlChapterNumbers(host, doc, look.sheet);

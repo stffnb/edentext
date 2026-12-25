@@ -28,6 +28,7 @@ import { BREAK_CLEAR } from '../editor/extensions/hardBreak';
 import { addLinkDetails } from '../utils/linkDetails';
 import { docsWithin, formatSdt, formValue, plainForm, readSdtPr, sdtSigns, signOf } from '../utils/docxSdt';
 import { boundDataShower, controlPartEntries } from '../utils/docxControlParts';
+import { FILE_SPACING, settleListSpacing, type FileSpacing } from '../editor/listSpacing';
 import { ownControlAttrs } from '../editor/extensions/contentControl';
 import { isAllowedUri } from '@tiptap/extension-link';
 import { FOLD_MARK_NAME } from '../storage/foldMarks';
@@ -1562,7 +1563,7 @@ function convertBlocks(children: Element[], ctx: Ctx, kind: BlockKind, boldByDef
     }
     else out.splice(at, 0, { type: 'paragraph', content: [box] });
   }
-  return out;
+  return settleListSpacing(out);
 }
 
 // This item's number. A level counts on document-wide, across paragraphs that split its list
@@ -2465,14 +2466,19 @@ function convertParagraph(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault:
   const attrs = blockAttrs(ppr, kind, level, directJc || baked || kind === 'list' || mathJc || physJc !== physStyleJc ? physJc : null,
     baked || kind === 'list' ? ctx.styles.paragraphSpacing(styleId) : {},
     rtl, kind === 'zone' ? null : physStyleJc);
-  applyContextualSpacing(el, ppr, ctx, styleId, attrs, kind);
-  applyAutoSpacing(el, ppr, ctx, styleId, attrs);
+  const stated = { spaceBefore: attrs.spaceBefore, spaceAfter: attrs.spaceAfter };
+  const dropsSpace = applyContextualSpacing(el, ppr, ctx, styleId, attrs, kind);
+  const auto = applyAutoSpacing(el, ppr, ctx, styleId, attrs);
   // A list item carries no style name either and renders the default style's spacing (a
   // heading item its heading style's), so its own style's spacing rides where they differ.
   if (kind === 'list') {
     const base = level != null && styleId && ctx.styleNames.get(styleId) === `Heading ${level}` ? styleId : ctx.styles.base.defaultParagraphStyle();
     const def = blockAttrs(null, kind, level, null, ctx.styles.base.paragraphSpacing(base));
     for (const key of ['spaceBefore', 'spaceAfter', 'lineHeight']) if (attrs[key] === (def[key] ?? (level || key === 'lineHeight' ? undefined : 0))) delete attrs[key];
+    for (const key of ['spaceBefore', 'spaceAfter'] as const) if (stated[key] === (def[key] ?? (level ? undefined : 0))) delete stated[key];
+    const own = ctx.styles.paragraphContextualSpacing(base);
+    if ((dropsSpace || auto) !== own) attrs.contextualSpacing = !own;
+    (attrs as { [FILE_SPACING]?: FileSpacing })[FILE_SPACING] = { stated, base: own, usual: { spaceBefore: Number(def.spaceBefore ?? 0), spaceAfter: Number(def.spaceAfter ?? 0) } };
   }
   const hiddenMark = paragraphMarkHidden(ppr, ctx);
   if (hiddenMark != null) attrs.hiddenMark = hiddenMark;
@@ -2807,8 +2813,9 @@ function tableKeepsNext(rows: Node[]): boolean {
 
 // w:contextualSpacing drops a paragraph's own spacing towards a neighbour of the same
 // style — Word's List Paragraph carries it, which is why list points sit line-tight. The
-// editor has no such mode, so the suppressed side becomes an explicit 0.
-function applyContextualSpacing(el: Element, ppr: Element | null, ctx: Ctx, styleId: string | null, attrs: Record<string, unknown>, kind: BlockKind): void {
+// suppressed side becomes an explicit 0, which settleListSpacing turns into the live setting
+// in a list. True where the rule is on.
+function applyContextualSpacing(el: Element, ppr: Element | null, ctx: Ctx, styleId: string | null, attrs: Record<string, unknown>, kind: BlockKind): boolean {
   const direct = fc(ppr, 'contextualSpacing');
   const styled = ctx.styles.paragraphContextualSpacing(styleId);
   const on = direct ? onOff(direct) : styled;
@@ -2821,28 +2828,31 @@ function applyContextualSpacing(el: Element, ppr: Element | null, ctx: Ctx, styl
     const listed = (sib: Element | null) => sameStyle(sib) && !!paragraphNum(sib!, ctx);
     if (on && listed(el.previousElementSibling)) attrs.spaceBefore = 0;
     if (on && listed(el.nextElementSibling)) attrs.spaceAfter = 0;
-    return;
+    return on;
   }
-  if (!on) return;
+  if (!on) return false;
   // A cell's paragraph states it itself where no neighbour is a list item or of another
   // style: the names are gone there, and the editor would take the two for one style.
   const plain = (sib: Element | null) => sib?.localName !== 'p' || (sameStyle(sib) && !paragraphNum(sib, ctx));
-  if (kind === 'cell' && direct && plain(el.previousElementSibling) && plain(el.nextElementSibling)) { attrs.contextualSpacing = true; return; }
+  if (kind === 'cell' && direct && plain(el.previousElementSibling) && plain(el.nextElementSibling)) { attrs.contextualSpacing = true; return true; }
   if (sameStyle(el.previousElementSibling)) attrs.spaceBefore = 0;
   if (sameStyle(el.nextElementSibling)) attrs.spaceAfter = 0;
+  return true;
 }
 
 // Automatic spacing is left out above the document's first paragraph and between two
-// numbered ones (LibreOffice, probed: list items sit line-tight, 14pt above the first).
-function applyAutoSpacing(el: Element, ppr: Element | null, ctx: Ctx, styleId: string | null, attrs: Record<string, unknown>): void {
+// numbered ones (LibreOffice, probed: list items sit line-tight, 14pt above the first). True
+// for a numbered one, which so follows the same rule.
+function applyAutoSpacing(el: Element, ppr: Element | null, ctx: Ctx, styleId: string | null, attrs: Record<string, unknown>): boolean {
   const sp = fc(ppr, 'spacing'), own: ParaSpacing = sp ? readSpacing(sp) : {}, style = ctx.styles.paragraphSpacing(styleId);
   const before = own.beforeAuto ?? style.beforeAuto, after = own.afterAuto ?? style.afterAuto;
-  if (!before && !after) return;
+  if (!before && !after) return false;
   if (before && el.parentElement?.localName === 'body' && !el.previousElementSibling) attrs.spaceBefore = 0;
   const numbered = (p: Element | null) => !!p && p.namespaceURI === W && p.localName === 'p' && (paragraphNum(p, ctx)?.numId ?? 0) !== 0;
-  if (!numbered(el)) return;
+  if (!numbered(el)) return false;
   if (before && numbered(el.previousElementSibling)) attrs.spaceBefore = 0;
   if (after && numbered(el.nextElementSibling)) attrs.spaceAfter = 0;
+  return true;
 }
 
 // Runs and fields without their own `key` render the block's; give them the style's `value`,

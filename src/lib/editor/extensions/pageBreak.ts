@@ -10,6 +10,8 @@ import { canOpenSection } from '../../utils/sectionOpener';
 import { isInTable } from './tableSelection';
 import { headerRowAttr, headerRowCount } from '../../utils/headerRows';
 import { blockStyleOf, breaksBefore } from './paragraphStyle';
+import { keepEdgeSpacing } from '../edgeSpacing';
+import { recordChanges } from '../../storage/trackChanges.svelte';
 import { emptyMarkRun, markRunAsBlock, type MarkJson } from '../../utils/markRun';
 
 const RANGED = [ReplaceStep, ReplaceAroundStep, AddMarkStep, RemoveMarkStep];
@@ -85,8 +87,13 @@ function splitItemCarryingMark(typeOrName: Parameters<typeof core.splitListItem>
   const sel = props.tr.selection;
   const atEnd = sel.$to.parentOffset === sel.$to.parent.content.size && !(sel instanceof NodeSelection);
   const mark = markSplit(props.tr);
+  const { $from } = sel, list = $from.depth > 2 ? $from.node(-2) : null, start = list && $from.start(-2);
   const split = core.splitListItem(typeOrName, attrs)(props);
-  if (split && props.dispatch) mark?.(atEnd);
+  if (split && props.dispatch) {
+    mark?.(atEnd);
+    const now = list && props.tr.doc.resolve(start!).parent;
+    if (now?.type === list?.type && now?.childCount === list!.childCount + 1 && !recordChanges()) keepEdgeSpacing(props.tr, list!.children, start!, now!.childCount);
+  }
   return split;
 }
 
