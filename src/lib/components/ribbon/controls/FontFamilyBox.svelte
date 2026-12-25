@@ -81,7 +81,7 @@
       onblur={() => (focused = false)}
       onkeydown={onKeydown}
     />
-    <button class="rb-combo-caret" onclick={() => (open ? closeMenu() : openBox())} aria-haspopup="menu" aria-expanded={open}>
+    <button class="rb-combo-caret" title={t().toolbarExpanded.fontName} onclick={() => (open ? closeMenu() : openBox())} aria-haspopup="menu" aria-expanded={open}>
       <Icon name="chevronDown" size={10} />
     </button>
   </div>
