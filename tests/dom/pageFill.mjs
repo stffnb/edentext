@@ -6,10 +6,11 @@
 // until a second page and Backspace takes it away again. A line taller than a page, or a
 // reference wrapping over more than one, stays on the page it opens; the text goes on below it.
 // Blocks longer than a page fill their own section's text area on every page, also below a
-// break of their own, and leave the notes their room. A tall picture goes in at a size that fits.
+// break of their own or with text beside a frame, and leave the notes their room. A tall picture goes in at a size that fits.
 // run.mjs calls it; alone: `DOM_PORT=n node tests/dom/pageFill.mjs`.
 import { pathToFileURL } from 'node:url';
 import { checker, collectErrors, openApp, previewServer, settle } from '../browser.mjs';
+import { vectorHtml } from './rasterPdf.mjs';
 
 const ed = 'document.querySelector(".tiptap-host .tiptap").editor';
 const lines = (n) => Array.from({ length: n }, (_, i) => `<p>line${i}</p>`).join('');
@@ -115,6 +116,8 @@ const row = (cell) => ({ type: 'table', content: [{ type: 'tableRow', content: [
   .map((content) => ({ type: 'tableCell', content })) }] });
 const opens = { breakBefore: 'page', sectionBreak: true };
 const anchor = (id) => ({ type: 'noteRef', attrs: { id, kind: 'footnote' } });
+const side = (width) => ({ type: 'image', attrs: { src: PNG, width, height: 150, wrap: 'left', align: 'left' } });
+const plain = (n) => Array.from({ length: n }, (_, i) => p(`line${i}`));
 const picture = { type: 'image', attrs: { src: PNG, width: 300, height: 1500 } };
 
 export async function longBlocks(browser, port, check, pageErrors) {
@@ -132,6 +135,11 @@ export async function longBlocks(browser, port, check, pageErrors) {
     ['a paragraph with notes on its later pages', [p([t(words(1000)), anchor('a'), t(words(500)), anchor('b'), t(words(1100))]),
       { type: 'noteSection', content: ['a', 'b'].map((id) => ({ type: 'note', attrs: { id, kind: 'footnote' }, content: [t(words(60))] })) }], 4],
     ['a paragraph starting with a picture taller than the page', [p('first'), p([picture, t(` ${words(900)}`)]), p('end')], 4],
+    ['a heading of several pages', [p('first'), { type: 'heading', attrs: { level: 6 }, content: [t(long)] }], 4],
+    ['a paragraph whose text wraps a frame', [p('first'), p([side(150), t(long)])], 4],
+    // The page ends beside the frame: the lines carried over run at full width.
+    ['a paragraph whose page ends beside a frame', [...plain(44), p([side(170), t(words(144))]), ...plain(60), p('end')], 3],
+    ['a frame over the page end, taken along by its line', [...plain(30), p([side(150), t(words(330)), side(150), t(long)])], 4],
   ]) {
     const context = await browser.newContext({ viewport: { width: 1400, height: 1000 }, locale: 'en-US', serviceWorkers: 'block' });
     const page = await context.newPage();
@@ -166,9 +174,12 @@ export async function longBlocks(browser, port, check, pageErrors) {
         }
         return { pages: sheets.length, first, outside, free: free.slice(1, -1).map(Math.round) };
       }, edge);
-      const filled = /notes|picture/.test(name) || got.free.every((f) => f < 45);
+      const filled = /notes|picture|over the page end/.test(name) || got.free.every((f) => f < 45);
       const apart = !content[1].attrs?.breakBefore || got.first === 1;
       check(apart && got.pages === pages && got.outside === 0 && filled, `${name} fills its pages' text area and nothing else (${JSON.stringify(got)})`);
+      if (/over the page end/.test(name)) {
+        check(/<span style="[^"]*break-before: page[^>]*><\/span>[^<]*(<[^>]*>)*<img/.test(await vectorHtml(page)), `${name}, on the vector PDF's page too`);
+      }
     } finally {
       await context.close();
     }

@@ -2016,11 +2016,14 @@ export const PageBreaks = Extension.create({
           const dom = editorView.nodeDOM(pos);
           return dom instanceof HTMLElement && !!dom.style.float;
         };
-        // Whether a float standing before `pos` may narrow `line`, whose box begins above its glyphs.
-        function besideFloat(pos: number, line: LineRect): boolean {
+        // Whether a break at `pos`, before `line`, wraps the lines below anew: a float before it
+        // reaches down beside the line, or one after it began above, on the line before.
+        function rewraps(pos: number, line: LineRect): boolean {
           return Array.from(editorView.dom.querySelectorAll<HTMLElement>('.image-node, .textbox-node')).some((f) => {
-            if (!f.style.float || (docPosBeforeElement(f) ?? Infinity) >= pos) return false;
+            if (!f.style.float) return false;
             const r = f.getBoundingClientRect();
+            if ((docPosBeforeElement(f) ?? Infinity) >= pos) return r.top < line.top - 1 && r.bottom > line.top;
+            // The line's box begins above its glyphs.
             return r.top < line.top && r.bottom + (parseFloat(f.style.marginBottom) || parseFloat(getComputedStyle(f).marginBottom) || 0) * getScaleFactor()
               > 2 * line.top - line.bottom;
           });
@@ -2066,7 +2069,7 @@ export const PageBreaks = Extension.create({
           hang = 0,
           below = -Infinity,
           opens = false,
-        ): { naturalLineTop: number; docPos: number; hyphen: boolean; beside: boolean } | null {
+        ): { naturalLineTop: number; docPos: number; hyphen: boolean; rewraps: boolean } | null {
           const lines = getLineRects(el);
           if (lines.length === 0) return null;
           const elRect = el.getBoundingClientRect();
@@ -2235,7 +2238,7 @@ export const PageBreaks = Extension.create({
           // The spacer ends the line by force, so the hyphen the automatic break drew
           // has to be drawn again (`pb-hyphen`, editor.css).
           const hyphen = cs.hyphens === 'auto' && /^\p{L}{2}$/u.test(editorView.state.doc.textBetween(lo - 1, lo + 1));
-          return { naturalLineTop, docPos: lo, hyphen, beside: besideFloat(lo, lines[k]) };
+          return { naturalLineTop, docPos: lo, hyphen, rewraps: rewraps(lo, lines[k]) };
         }
 
         // The larger-of spacing model draws the space above as a margin (editor.css): it lies
@@ -2661,14 +2664,14 @@ export const PageBreaks = Extension.create({
                 });
                 continue;
               }
-              const splittableTag = SPLITTABLE_TAGS.has(tag);
               const floats = Array.from(child.querySelectorAll<HTMLElement>('.image-node, .textbox-node'))
                 .filter((f) => !!f.style.float);
-              // Keep lines together (w:keepLines, fo:keep-together): the block moves
-              // whole. One taller than a page still splits — as it does in Word.
-              const keepLines = child.dataset?.keepLines === 'true' && child.offsetHeight <= contentHeight;
-              const isAtomic = ATOMIC_TAGS.has(tag) || (splittableTag && keepLines);
-              const isSplittable = splittableTag && !keepLines;
+              // A heading, and a block that keeps its lines together (w:keepLines,
+              // fo:keep-together), moves whole. One taller than a page still splits, as in Word.
+              const isText = ATOMIC_TAGS.has(tag) || SPLITTABLE_TAGS.has(tag);
+              const whole = (ATOMIC_TAGS.has(tag) || child.dataset?.keepLines === 'true') && child.offsetHeight <= contentHeight;
+              const isAtomic = isText && whole;
+              const isSplittable = isText && !whole;
               if (isAtomic || isSplittable) {
                 let intraSpacerHeight = 0;
                 for (const sp of Array.from(
@@ -3352,7 +3355,7 @@ export const PageBreaks = Extension.create({
                 // Every split lies below the one before, or a line taller than a page would be
                 // moved on forever: it stays on the page it opens and runs over its end.
                 let below = -Infinity;
-                // Lines carried off from beside a float run on at full width: read with the last
+                // Lines carried off from beside a float, or along with one, wrap anew: read with the last
                 // pass's break back in place, and the difference taken off the flow below.
                 let height = leaf.naturalHeight;
                 const shown: HTMLElement[] = [];
@@ -3412,7 +3415,7 @@ export const PageBreaks = Extension.create({
                     shift += h;
                     // A page cut short by a spanning cell may pass the line on to the next one.
                     if (!span?.cuts.has(pg)) below = split.naturalLineTop;
-                    if (split.beside) reflow(split.docPos);
+                    if (split.rewraps) reflow(split.docPos);
                   }
                   end = endOn(pg, h > 0 ? split.naturalLineTop : below, shift);
                 }
