@@ -443,7 +443,13 @@
     if (!(e.target as Element).closest('.ribbon-menu') || (e as PointerEvent).pointerType === 'touch') return;
     setTimeout(() => {
       const at = document.activeElement;
-      if (openMenu() === null && (!at || at === document.body) && !document.querySelector('dialog[open]')) editor?.view.focus();
+      if (openMenu() === null && (!at || at === document.body) && !document.querySelector('dialog[open]')) {
+        // WebKit scrolls to the caret with the focus, away from the text being read.
+        const sc = editor?.view.dom.closest('.editor');
+        const top = sc?.scrollTop;
+        editor?.view.focus();
+        if (sc && top !== undefined) sc.scrollTop = top;
+      }
     });
   }
   const THEME_ICON = { light: 'themeLight', dark: 'themeDark', allBlack: 'themeAllBlack', auto: 'themeAuto' } as const;
