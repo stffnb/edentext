@@ -778,8 +778,8 @@
   }
 
   /* The tabs the quick access bar's commands live on, while they are not open: laid out but
-     neither seen, clicked nor focused. What a command opens there shows itself. */
-  .backstage { position: fixed; top: 0; inset-inline-start: 0; width: 100%; height: 0; overflow: hidden; visibility: hidden; }
+     neither seen, clicked nor focused. What a command opens there shows itself, above the page. */
+  .backstage { position: fixed; z-index: 300; top: 0; inset-inline-start: 0; width: 100%; height: 0; overflow: hidden; visibility: hidden; }
   .backstage :global(:is(dialog, [popover])) { visibility: visible; }
   .pin-menu { position: fixed; inset: 0; z-index: 300; pointer-events: none; }
   .pin-menu :global(.cm-menu) { pointer-events: auto; }
