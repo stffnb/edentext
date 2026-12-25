@@ -310,6 +310,20 @@ describe('undo beside another client\'s note or picture', () => {
     cs[1].undo.undoManager.undo(); await all('mno ei pq. | ei yy');
     cs[1].undo.undoManager.redo(); await all('mno ei pq. | ei xxyy');
   });
+  // The note came in with blocks of its own: undoing them takes the anchor along, and the note after it.
+  const ref = { type: 'noteRef', attrs: { id: 'n1', kind: 'endnote' } }, own = { type: 'paragraph', content: [{ type: 'text', text: 'own' }, ref] };
+  for (const [name, block] of [['a list', { type: 'bulletList', content: [{ type: 'listItem', content: [own] }] }],
+    ['a table', { type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [own] }] }] }]] as const) it(`leaves a note the other wrote in that came with ${name}`, async () => {
+    open(['mno.', 'tuv.']);
+    const [a, b] = cs, at = 5;
+    a.ed.view.dispatch(a.ed.state.tr.insert(a.ed.state.doc.content.size, a.ed.schema.nodeFromJSON({ type: 'noteSection', content: [{ type: 'note', attrs: { id: 'n1', kind: 'endnote' }, content: [{ type: 'text', text: 'xx' }] }] }))
+      .insert(at, a.ed.schema.nodeFromJSON(block)));
+    await all('mno. own ei tuv. | ei xx');
+    b.ed.view.dispatch(b.ed.state.tr.insertText('yy', b.ed.state.doc.content.size - 2));
+    await all('mno. own ei tuv. | ei xxyy');
+    a.undo.undoManager.undo(); await all('mno. ei tuv. | ei yy');
+    a.undo.undoManager.redo(); await all('mno. own ei tuv. | ei xxyy');
+  });
 });
 
 // Rows sorted, a paragraph dragged: each goes and comes as a whole, so the undo finds what the

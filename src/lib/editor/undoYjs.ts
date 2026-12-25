@@ -29,13 +29,14 @@ const STATE_ORIGIN = Symbol('stateHistory');
 
 // Whether a block holds another client's live text or inline object. y-tiptap's own filter
 // keeps every paragraph with content, so undoing an Enter left the new paragraph behind.
-// Another client's empty element (a repair's cell padding a row) holds nothing of theirs.
-function holdsForeign(type: { _start: Y.Item | null }, foreign: (it: Y.Item) => boolean, leaf: (name: string) => boolean): boolean {
+// Another client's empty element (a repair's cell padding a row) holds nothing of theirs;
+// what `keeps` names (the last anchor of a note they wrote in) counts as theirs.
+function holdsForeign(type: { _start: Y.Item | null }, foreign: (it: Y.Item) => boolean, leaf: (name: string) => boolean, keeps?: (it: Y.Item) => boolean): boolean {
   for (let it = type._start; it; it = it.right) {
     if (it.deleted) continue;
     if (it.content instanceof Y.ContentType) {
       const child = it.content.type;
-      if (holdsForeign(child, foreign, leaf)) return true;
+      if (holdsForeign(child, foreign, leaf, keeps) || keeps?.(it)) return true;
       if (foreign(it) && child instanceof Y.XmlElement && leaf(child.nodeName)) return true;
     } else if (it.content instanceof Y.ContentString && foreign(it)) return true;
   }
@@ -382,7 +383,7 @@ export function attachYjsUndo(
     }
     const type = item.content.type;
     if (joined.has(item)) return false;
-    if (holdsForeign(type, theirs, leaf) || keeps(item, theirs)) {
+    if (holdsForeign(type, theirs, leaf, (it) => keeps(it, theirs)) || keeps(item, theirs)) {
       keptNow.push(item);
       return false;
     }
