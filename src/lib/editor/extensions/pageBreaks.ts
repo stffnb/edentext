@@ -2057,13 +2057,17 @@ export const PageBreaks = Extension.create({
         // How far down in its box a block's text begins that finds no room beside a float of a
         // block before it (px): the leaf starts there, where a break before the block stands too.
         let leadBelow = new WeakMap<HTMLElement, number>();
+        // The floats that count for it, measured once per collection: a document holds thousands
+        // of blocks and hundreds of floats.
+        let leadFloats: { el: HTMLElement; top: number; bottom: number }[] | null = null;
         function floatLead(el: HTMLElement, scale: number): number {
           const box = el.getBoundingClientRect();
           let bottom = box.top;
-          for (const f of readFloats()) {
-            if (f.dataset.pageFloat != null || !(f.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING)) continue;
-            const r = f.getBoundingClientRect();
-            if (r.top <= box.top + 1 && r.bottom > bottom && !f.parentElement?.closest('.textbox-node, td, th, .columns-node')) bottom = r.bottom;
+          leadFloats ??= readFloats()
+            .filter((f) => f.dataset.pageFloat == null && !f.parentElement?.closest('.textbox-node, td, th, .columns-node'))
+            .map((f) => { const r = f.getBoundingClientRect(); return { el: f, top: r.top, bottom: r.bottom }; });
+          for (const f of leadFloats) {
+            if (f.top <= box.top + 1 && f.bottom > bottom && f.el.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) bottom = f.bottom;
           }
           if (bottom <= box.top + 1) return 0;
           const first = getLineRects(el)[0];
@@ -2323,6 +2327,7 @@ export const PageBreaks = Extension.create({
           const dom = editorView.dom;
           const marginModel = spaceAboveIsMargin();
           const leaves: Leaf[] = [];
+          leadFloats = null;
           // cumulativeSpacerHeight accumulates spacer offsetHeights (unscaled
           // layout px), matching the offsetHeight-based naturalHeight.
           let cumulativeSpacerHeight = 0;
