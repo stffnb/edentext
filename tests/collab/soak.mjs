@@ -285,9 +285,34 @@ const clockOf = (c) => c.page.evaluate(() => {
   const d = window.__collab?.session?.awareness?.doc, last = d?.store.clients.get(d.clientID)?.at(-1);
   return d ? { client: d.clientID, clock: last ? last.id.clock + last.length : 0 } : null;
 });
-// The live text a client's undos must leave: all but what it pasted itself.
+// The live text a client's undos must leave: all but what it pasted itself, also where a later
+// step of its own wrote a pasted text again (a list made of it): the new letters then count as pasted.
 const unpasted = (c) => c.page.evaluate((pasted) => {
-  const out = [];
+  const out = [], { doc } = window.__collab.session.awareness;
+  const has = (ds, id) => (ds.clients.get(id.client) ?? []).some((r) => id.clock >= r.clock && id.clock < r.clock + r.len);
+  // The letters of a range by the text they stand in, in document order.
+  const texts = (ds) => {
+    const found = [];
+    const walk = (type) => {
+      const run = [];
+      for (let it = type._start; it; it = it.right) {
+        if (it.content.type) walk(it.content.type);
+        else if (it.content.str !== undefined) for (let i = 0; i < it.length; i++) { const id = { client: it.id.client, clock: it.id.clock + i }; if (has(ds, id)) run.push({ ...id, ch: it.content.str[i] }); }
+      }
+      if (run.length) found.push({ str: run.map((x) => x.ch).join(''), run });
+    };
+    walk(doc.getXmlFragment('body'));
+    return found;
+  };
+  const isPasted = (x) => pasted.some((p) => p.client === x.client && x.clock >= p.from && x.clock < p.to);
+  for (const step of document.querySelector('.tiptap-host .tiptap').editor.state['y-undo$'].undoManager.undoStack) {
+    const went = texts(step.deletions), came = went.some((t) => t.run.some(isPasted)) ? texts(step.insertions) : [];
+    for (const t of went) {
+      // Only the same whole text, and as often as it went, is the one written again.
+      const olds = went.filter((x) => x.str === t.str), news = came.filter((x) => x.str === t.str);
+      if (olds.length === news.length) t.run.forEach((x, i) => { const to = news[olds.indexOf(t)].run[i]; if (isPasted(x) && !isPasted(to)) pasted.push({ client: to.client, from: to.clock, to: to.clock + 1 }); });
+    }
+  }
   const walk = (type) => {
     let s = '';
     for (let it = type._start; it; it = it.right) {
@@ -301,7 +326,7 @@ const unpasted = (c) => c.page.evaluate((pasted) => {
     }
     return s;
   };
-  walk(window.__collab.session.awareness.doc.getXmlFragment('body'));
+  walk(doc.getXmlFragment('body'));
   return out.join('\n').toLowerCase();
 }, c.pasted);
 
