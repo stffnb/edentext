@@ -140,9 +140,10 @@ with endnotes one page earlier than LibreOffice and than we do — measured by r
 **The note area ends where its page's body ends**: above that page's own footer reach,
 which a later section or a first page may set apart from the document's. Every leaf
 reports its anchors, a table row's and a column section's included.
-A column section's flow (`columnsFlow.ts`) fills its page down to the notes too
-(`bandAt` with `noteReservesOf`); a continuation still below a page top sizes for the
-page it lands on, or it splits short by the notes of the page it leaves.
+A column section's flow (`columnsFlow.ts`) fills its page down to the notes too, counted from
+the marks in its own text (`noteRoom`): the notes the last pass found on the page follow the
+cut that the flow is about to make, and the two waited for each other, text over the notes.
+A line whose note no longer fits ends the fragment above it.
 
 **The separator is drawn a pixel wider than it measures.** 0.5pt is 0.66px, which Chromium
 rounds away to nothing, so `editor.css` paints it at `max(1px, …)`. The reservation still

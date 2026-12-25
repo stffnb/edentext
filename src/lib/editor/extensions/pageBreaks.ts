@@ -139,10 +139,41 @@ export function isPaginating(view: EditorView): boolean {
   return paginating.get(view)?.() ?? false;
 }
 
-// The height each page's footnotes take from its body, by page number (last pass).
-const noteReserves = new WeakMap<EditorView, Map<number, number>>();
-export function noteReservesOf(view: EditorView): Map<number, number> | undefined {
-  return noteReserves.get(view);
+// The page the last pass put each footnote's anchor on.
+const noteAnchorPages = new WeakMap<EditorView, Map<string, number>>();
+export function anchorPagesOf(view: EditorView): Map<string, number> | undefined {
+  return noteAnchorPages.get(view);
+}
+
+// One footnote waiting for a place at the foot of its anchor's page.
+// `lead` is the space above it below another note, part of `height`; `before` its own, which
+// stands alone at the head of a page's notes.
+export type FootnoteBox = { id: string; el: HTMLElement; height: number; before: number; after: number; lead: number };
+// Every footnote, in anchor order, at the height it renders at. They are out of the flow at a
+// fixed width, so the height stands whatever page they land on. `sepSpace`: the separator's own
+// band; its three lengths are registered (@property in editor.css), so they read back in px.
+export function measureFootnotes(dom: HTMLElement): { footnotes: FootnoteBox[]; heights: Map<string, number>; sepSpace: number } {
+  const footnotes: FootnoteBox[] = Array
+    .from(dom.querySelectorAll<HTMLElement>('.note[data-note-kind="footnote"]'))
+    .filter((el) => getComputedStyle(el).position === 'absolute')
+    .map((el) => {
+      const cs = getComputedStyle(el);
+      return { id: el.dataset.noteId ?? '', el, height: el.offsetHeight, before: parseFloat(cs.marginTop) || 0, after: parseFloat(cs.marginBottom) || 0, lead: 0 };
+    });
+  // Out of the flow the margins of two notes do not collapse: the space between two
+  // is taken into the lower one's height, where the note above ends.
+  footnotes.forEach((n, i) => {
+    const above = footnotes[i - 1]?.after ?? 0;
+    n.lead = Math.max(above, n.before);
+    n.height += n.lead;
+  });
+  // A note of several paragraphs is one box per paragraph under one id; the anchor claims the sum.
+  const heights = new Map<string, number>();
+  for (const n of footnotes) heights.set(n.id, (heights.get(n.id) ?? 0) + n.height);
+  const cs = getComputedStyle(dom);
+  const sepSpace = (['--note-sep-above', '--note-sep-weight', '--note-sep-below'] as const)
+    .reduce((sum, name) => sum + (parseFloat(cs.getPropertyValue(name)) || 0), 0);
+  return { footnotes, heights, sepSpace };
 }
 
 const layingOut = new WeakMap<EditorView, () => boolean>();
@@ -222,13 +253,10 @@ export function readVerticalMargins(dom: HTMLElement): VMargins {
 // The content band of the page a document-px y falls on: where its body text may begin,
 // where it must end, and what is left between the two. Everything that places itself
 // against a page reads it here, so no consumer assumes a uniform page.
-export function bandAt(
-  vm: VMargins, y: number, notes?: Map<number, number>,
-): { start: number; end: number; height: number } {
+export function bandAt(vm: VMargins, y: number): { start: number; end: number; height: number } {
   const page = vm.grid.pageAt(y);
   const start = vm.grid.contentTopOf(page);
-  // A page's footnotes end its body above them (`notes`: noteReservesOf).
-  const end = vm.grid.contentBottomOf(page) - (notes?.get(page) ?? 0);
+  const end = vm.grid.contentBottomOf(page);
   return { start, end, height: end - start };
 }
 
@@ -1331,11 +1359,6 @@ type Leaf = {
 };
 
 type NoteAnchor = { id: string; dy: number };
-
-// One footnote waiting for a place at the foot of its anchor's page.
-// `lead` is the space above it below another note, part of `height`; `before` its own, which
-// stands alone at the head of a page's notes.
-type FootnoteBox = { id: string; el: HTMLElement; height: number; before: number; after: number; lead: number };
 
 /** A node decoration that survives its node being replaced (see repairDecos). */
 export const blockDeco = (from: number, to: number, attrs: Record<string, string>): Decoration =>
@@ -3823,27 +3846,7 @@ export const PageBreaks = Extension.create({
             };
           }
 
-          // Every footnote, in anchor order, at the height it renders at. They are out
-          // of the flow at a fixed width, so the height stands whatever page they land on
-          // and the fixed point below only has to settle *which* page that is.
-          const footnotes: FootnoteBox[] = Array
-            .from(dom.querySelectorAll<HTMLElement>('.note[data-note-kind="footnote"]'))
-            .filter((el) => getComputedStyle(el).position === 'absolute')
-            .map((el) => {
-              const cs = getComputedStyle(el);
-              return { id: el.dataset.noteId ?? '', el, height: el.offsetHeight, before: parseFloat(cs.marginTop) || 0, after: parseFloat(cs.marginBottom) || 0, lead: 0 };
-            });
-          // Out of the flow the margins of two notes do not collapse: the space between two
-          // is taken into the lower one's height, where the note above ends.
-          footnotes.forEach((n, i) => {
-            const above = footnotes[i - 1]?.after ?? 0;
-            n.lead = Math.max(above, n.before);
-            n.height += n.lead;
-          });
-          // The separator's own band. The three lengths are registered (@property in
-          // editor.css), so these read back in px rather than as "0.1cm".
-          const sepSpace = (['--note-sep-above', '--note-sep-weight', '--note-sep-below'] as const)
-            .reduce((sum, name) => sum + (parseFloat(csRoot.getPropertyValue(name)) || 0), 0);
+          const { footnotes, heights: noteHeights, sepSpace } = measureFootnotes(dom);
 
           // The room each page's own notes take out of its content area.
           function reservationFor(anchorPages: Map<string, number>, grid: PageGrid): Map<number, number> {
@@ -3861,15 +3864,11 @@ export const PageBreaks = Extension.create({
             return out;
           }
 
-          // A note of several paragraphs is one box per paragraph under one id; the anchor
-          // claims the sum.
-          const noteHeights = new Map<string, number>();
-          for (const n of footnotes) noteHeights.set(n.id, (noteHeights.get(n.id) ?? 0) + n.height);
           placedLines = new Map();
           const placed = placeLeaves(noteHeights, sepSpace);
           placedLines = null;
           const reserved = reservationFor(placed.anchorPages, placed.grid);
-          noteReserves.set(editorView, reserved);
+          noteAnchorPages.set(editorView, placed.anchorPages);
           const {
             maxEffectiveBottom, sectionStartPages, sharedStarts, blankPages, placements, collapsedTrailing, pageStarts, allStarts, fragmentTops,
             pageTopBlocks, topCells, sectionInsets, sectionTops, sideShifts, vShifts, tableBands, leavesDebug, placementsDebug,

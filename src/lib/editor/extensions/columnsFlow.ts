@@ -8,7 +8,7 @@ import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { TableMap } from '@tiptap/pm/tables';
 import {
-  readVerticalMargins, bandAt, noteReservesOf, FORCE_PAGE_RECALC, LAYOUT_ANSWER, LAYOUT_RESTART, isSplitPane, isPageless, isDraft, draftFragmentTop, blockDeco, isBlockDeco, repairDecos, decoMapping,
+  readVerticalMargins, bandAt, anchorPagesOf, measureFootnotes, FORCE_PAGE_RECALC, LAYOUT_ANSWER, LAYOUT_RESTART, isSplitPane, isPageless, isDraft, draftFragmentTop, blockDeco, isBlockDeco, repairDecos, decoMapping,
 } from './pageBreaks';
 import {
   sameColumnsAttrs, columnsChain, COLUMNS_FIT_MARGIN_PX, MIN_TAIL_LINES, DEFAULT_LINE_PX, headFitPx, headFramePx, columnFrames, lineRects, lineAdvance, opensPage,
@@ -188,10 +188,20 @@ function flowSpans(children: Element[], scale: number, columnPx = 0): { start: n
 }
 
 // The band a chained continuation fills: it opens a page, so one still lying below a
-// page's top (pageBreaks has yet to move it) lands on the next page, notes and all.
-function landingBand(vm: ReturnType<typeof readVerticalMargins>, top: number, view: EditorView) {
-  const band = bandAt(vm, top, noteReservesOf(view));
-  return top <= band.start + 1 ? band : bandAt(vm, vm.grid.topOf(vm.grid.pageAt(top) + 1), noteReservesOf(view));
+// page's top (pageBreaks has yet to move it) lands on the next page.
+function landingBand(vm: ReturnType<typeof readVerticalMargins>, top: number) {
+  const band = bandAt(vm, top);
+  return top <= band.start + 1 ? band : bandAt(vm, vm.grid.topOf(vm.grid.pageAt(top) + 1));
+}
+
+const FOOTNOTE_REF = '.note-ref[data-note-kind="footnote"]';
+// Where each of a paragraph's lines ends below its top, measured top to top as linesWithin does.
+function lineEnds(lines: LineRect[], advance: number, scale: number): number[] {
+  let used = 0;
+  return lines.map((l, n) => {
+    const gap = n + 1 < lines.length ? (lines[n + 1].top - l.top) / scale : advance;
+    return (used += gap > 2 && gap < advance * 3 ? gap : advance);
+  });
 }
 
 // Total content height of a fragment's blocks as poured into one column flow.
@@ -435,6 +445,82 @@ export const ColumnsFlow = Extension.create({
           return hits.length ? Math.min(...hits) : null;
         }
 
+        // The footnotes' heights, read once per run: no cut of the section changes them.
+        let measured: ReturnType<typeof measureFootnotes> | null = null;
+        const footnotesNow = () => (measured ??= measureFootnotes(editorView.dom as HTMLElement));
+        // The room `roomPx` leaves a fragment above its page's footnotes: those of the text above it
+        // and its own, as far as mark and note both fit; the first that does not is the `cut` above
+        // its line. Never the notes the last pass found on the page: those follow the cut.
+        type NoteRoom = { available: number; noted: boolean; cut: { block: number; px: number; row: number } | null };
+        function noteRoom(el: HTMLElement, children: HTMLElement[], start: number[], end: number[], roomPx: number, page: number, atPageTop: boolean, count: number, scale: number): NoteRoom {
+          const all = Array.from(editorView.dom.querySelectorAll<HTMLElement>(FOOTNOTE_REF));
+          if (!all.length) return { available: roomPx, noted: false, cut: null };
+          const { heights, sepSpace } = footnotesNow();
+          const heightOf = (ref: HTMLElement) => heights.get(ref.dataset.noteRef ?? '') ?? 0;
+          let taken = 0;
+          if (!atPageTop) {
+            const pages = anchorPagesOf(editorView);
+            for (const ref of all) {
+              if (!(el.compareDocumentPosition(ref) & globalThis.Node.DOCUMENT_POSITION_PRECEDING)) break;
+              if (pages?.get(ref.dataset.noteRef ?? '') === page) taken += heightOf(ref);
+            }
+          }
+          const roomWith = (notes: number) => roomPx - (notes ? notes + sepSpace : 0);
+          let available = roomWith(taken);
+          for (let block = 0; block < children.length; block++) {
+            const child = children[block];
+            const refs = Array.from(child.querySelectorAll<HTMLElement>(FOOTNOTE_REF));
+            if (!refs.length) continue;
+            const lines = child.tagName === 'P' ? lineRects(child) : [];
+            const ends = lineEnds(lines, (lineAdvance(lines) || DEFAULT_LINE_PX * scale) / scale, scale);
+            const rows = child.querySelector(':scope > table') ? tableRowEls(child.querySelector<HTMLTableElement>(':scope > table')!) : [];
+            for (const ref of refs) {
+              const h = heightOf(ref);
+              if (!h) continue;
+              const r = ref.getBoundingClientRect();
+              const y = (r.top + r.bottom) / 2;
+              const line = lines.findIndex((l) => y >= l.top - 2 && y <= l.top + l.height + 2 && r.left >= l.left - 2 && r.left <= l.right + 2);
+              const row = rows.findIndex((tr) => tr.contains(ref));
+              const rowEnd = row < 0 ? 0 : rowsTopPx(rows, scale) + rowHeights(rows.slice(0, row + 1), scale).reduce((a, b) => a + b, 0);
+              const splits = line >= MIN_TAIL_LINES && lines.length > MIN_TAIL_LINES;
+              const bottom = line >= 0 ? start[block] + ends[splits ? line : Math.min(MIN_TAIL_LINES, lines.length) - 1] : row >= 0 ? start[block] + rowEnd : end[block];
+              const next = roomWith(taken + h);
+              if (bottom / count <= next - SAFETY_PX) {
+                taken += h;
+                available = next;
+                continue;
+              }
+              // Nothing before it to leave on a page it opens: anchor and note run over there.
+              if (atPageTop && block === 0 && !splits && row <= 0) {
+                taken += h;
+                available = Math.max(next, bottom / count + SAFETY_PX + 1);
+                continue;
+              }
+              const px = splits ? start[block] + ends[line - 1] + 1 : row > 0 ? end[block] : start[block];
+              return { available, noted: taken > 0, cut: { block, px, row: row > 0 ? row : 0 } };
+            }
+          }
+          return { available, noted: taken > 0, cut: null };
+        }
+        // What the notes of a block's first `n` lines (a table's first row, all of any other) take
+        // off a page, the separator's band with them where the page has no notes yet.
+        function headNotesPx(el: Element, n: number, noted: boolean): number {
+          const refs = Array.from(el.querySelectorAll<HTMLElement>(FOOTNOTE_REF));
+          if (!refs.length) return 0;
+          const { heights, sepSpace } = footnotesNow();
+          const lines = el.tagName === 'P' ? lineRects(el).slice(0, n) : [];
+          const row = el.querySelector(':scope > table') ? tableRowEls(el.querySelector<HTMLTableElement>(':scope > table')!)[0] : null;
+          let sum = 0;
+          for (const ref of refs) {
+            const r = ref.getBoundingClientRect();
+            const y = (r.top + r.bottom) / 2;
+            const at = row ? row.contains(ref) : !lines.length
+              || lines.some((l) => y >= l.top - 2 && y <= l.top + l.height + 2 && r.left >= l.left - 2 && r.left <= l.right + 2);
+            if (at) sum += heights.get(ref.dataset.noteRef ?? '') ?? 0;
+          }
+          return sum && sum + (noted ? 0 : sepSpace);
+        }
+
         // The first frame in a fragment's paragraphs taller than its columns that a page without
         // notes (`pagePx`) holds. One opening a page has nothing above it to leave behind there.
         function tallFrameIn(children: Element[], roomPx: number, pagePx: number, atPageTop: boolean): { block: number; lines: number } | null {
@@ -489,14 +575,14 @@ export const ColumnsFlow = Extension.create({
         // like a paragraph's. `force` keeps at least one row for a table taller than the page.
         function splitTableInBlock(
           frag: Fragment, children: Element[], blockIndex: number, startPx: number,
-          columnPx: number, count: number, scale: number, force: boolean,
+          columnPx: number, count: number, scale: number, force: boolean, atRow = Infinity,
         ): boolean {
           const block = frag.node.child(blockIndex);
           const rows = children[blockIndex] && tableRows(children[blockIndex], block);
           if (!rows || rows.length < 2) return false;
           const fit = rowsWithin(rowHeights(rows, scale), startPx + rowsTopPx(rows, scale), columnPx, count, rowLeadPx(rows, scale));
           const map = TableMap.get(block);
-          let r = Math.min(fit, rows.length - 1);
+          let r = Math.min(fit, rows.length - 1, atRow);
           while (r > 0 && !rowBoundaryFree(map, r)) r--;
           if (r === 0 && force) {
             r = 1;
@@ -528,11 +614,11 @@ export const ColumnsFlow = Extension.create({
         // page's columns of `available` px run out.
         function splitBlock(
           frag: Fragment, children: Element[], blockIndex: number, startPx: number,
-          available: number, count: number, scale: number, force: boolean,
+          available: number, count: number, scale: number, force: boolean, cut: NoteRoom['cut'] = null,
         ): boolean {
           return frag.node.child(blockIndex).type.name === 'table'
-            ? splitTableInBlock(frag, children, blockIndex, startPx, available, count, scale, force)
-            : splitParagraphInBlock(frag, children, blockIndex, count * (available - SAFETY_PX) - startPx, scale, force);
+            ? splitTableInBlock(frag, children, blockIndex, startPx, available, count, scale, force, cut ? cut.row : Infinity)
+            : splitParagraphInBlock(frag, children, blockIndex, Math.min(count * (available - SAFETY_PX), cut ? cut.px : Infinity) - startPx, scale, force);
         }
 
         // What a continuation's head needs of the room left to be pulled back: a joinPrev
@@ -556,6 +642,18 @@ export const ColumnsFlow = Extension.create({
           return { headIsJoinPrev, need, frame: headFramePx(nextFirst) };
         }
 
+        // A fragment's room for text (less the space above a page break keeps on the section,
+        // `pad`), its blocks' places in the flow, and the cut its footnotes ask for.
+        function roomOf(el: HTMLElement, children: HTMLElement[], top: number, continued: boolean, count: number, vm: ReturnType<typeof readVerticalMargins>, scale: number) {
+          const band = continued ? landingBand(vm, top) : bandAt(vm, top);
+          const pad = parseFloat(getComputedStyle(el).paddingTop) || 0;
+          const room = (continued ? band.height : band.end - top) - pad;
+          const atPageTop = room + pad >= band.height - 1;
+          const { start, end } = flowSpans(children, scale, room - SAFETY_PX);
+          const { available, noted, cut } = noteRoom(el, children, start, end, room, vm.grid.pageAt(band.start), atPageTop, count, scale);
+          return { available, noted, cut, pad, atPageTop, band, spans: available === room ? { start, end } : flowSpans(children, scale, available - SAFETY_PX) };
+        }
+
         // Whether a cut stands where the document opened afresh would not cut: a continuation's
         // head that a fresh cut keeps on the page before (the overflow split's own units: the
         // collapsed margin and the block over the columns, a joinPrev head one more line, a
@@ -564,6 +662,7 @@ export const ColumnsFlow = Extension.create({
         // apart in a joined and a cut fragment (a block broken at a column end fills that
         // column to its foot) and joining on the fresh cut's own rule joined and split again.
         function staleCut(): boolean {
+          measured = null;
           const frags = fragments();
           const vm = readVerticalMargins(editorView.dom);
           const scale = getScale();
@@ -579,10 +678,9 @@ export const ColumnsFlow = Extension.create({
             const children = sectionBlocks(el);
             if (children.length !== node.childCount) continue;
             const continued = i > 0 && hasNextInChain(frags, i - 1);
-            const band = continued ? landingBand(vm, top, editorView) : bandAt(vm, top, noteReservesOf(editorView));
-            const available = (continued ? band.height : band.end - top) - (parseFloat(getComputedStyle(el).paddingTop) || 0);
             const count = Math.max(1, node.attrs.count as number);
-            const spans = flowSpans(children, scale, available - SAFETY_PX);
+            const { available, noted, spans, cut } = roomOf(el, children, top, continued, count, vm, scale);
+            if (cut) continue;
             const used = (spans.end[spans.end.length - 1] ?? 0) / count;
             const head = frags[i + 1].node.child(0);
             if (head.type.name === 'table' || isColumnBreak(nextFirst)) continue;
@@ -590,13 +688,14 @@ export const ColumnsFlow = Extension.create({
             const lines = head.type.name === 'paragraph' ? lineRects(nextFirst) : [];
             const advance = (lineAdvance(lines) || DEFAULT_LINE_PX * scale) / scale;
             let share: number;
-            if (isJoinedPair(node.child(node.childCount - 1), head)) share = advance / count;
+            const joined = isJoinedPair(node.child(node.childCount - 1), head);
+            if (joined) share = advance / count;
             else {
               const last = children[children.length - 1];
               const gap = Math.max(parseFloat(getComputedStyle(last).marginBottom) || 0, parseFloat(getComputedStyle(nextFirst).marginTop) || 0);
               share = (gap + (lines.length > MIN_TAIL_LINES ? MIN_TAIL_LINES * advance : blockHeightPx(nextFirst, scale))) / count;
             }
-            if (used + share <= available - SAFETY_PX) return true;
+            if (used + share <= available - SAFETY_PX - headNotesPx(nextFirst, joined ? 1 : MIN_TAIL_LINES, noted)) return true;
           }
           return false;
         }
@@ -644,14 +743,12 @@ export const ColumnsFlow = Extension.create({
 
             // Its page's own content band (pageBreaks.ts): the section's header and
             // footer reach as far as they do, and its paper may be a different height.
-            const band = continued ? landingBand(vm, topWithin(el), editorView) : bandAt(vm, topWithin(el), noteReservesOf(editorView));
-            let available = band.height;
+            const top = topWithin(el);
             if (!continued) {
-              const top = topWithin(el);
               // Mid-move (pageBreaks hasn't repositioned it yet) — measure next pass. offsetTop
               // is whole px, the band's start is not.
-              if (top < band.start - 1 || top >= band.end) continue;
-              available = band.end - top;
+              const { start, end } = bandAt(vm, top);
+              if (top < start - 1 || top >= end) continue;
             }
             const count = Math.max(1, node.attrs.count as number);
             const children = sectionBlocks(el);
@@ -665,12 +762,9 @@ export const ColumnsFlow = Extension.create({
               done(true);
               continue;
             }
-            // Less the space above a page break keeps on the section (pageBreaks.ts).
-            const pad = parseFloat(getComputedStyle(el).paddingTop) || 0;
-            available -= pad;
+            const { available, noted, cut, atPageTop, band, spans } = roomOf(el, children, top, continued, count, vm, scale);
             // The rendered box height is our own decoration, so overflow and room
             // are judged from the content itself (per-column share of the flow).
-            const spans = flowSpans(children, scale, available - SAFETY_PX);
             const usedPerColumn = (spans.end[spans.end.length - 1] ?? 0) / count;
 
             // The estimate averages the flow over the columns, but each column ends on
@@ -683,8 +777,8 @@ export const ColumnsFlow = Extension.create({
               ? rowsWithin(rowHeights(lastRows, scale), spans.start[last] + rowsTopPx(lastRows, scale), available, count, rowLeadPx(lastRows, scale)) < lastRows.length
               : usedPerColumn > available - SAFETY_PX;
             // A picture no column here holds goes on to the next page, where one does.
-            const tall = tallFrameIn(children, available, bandAt(vm, band.start).height, available + pad >= band.height - 1);
-            if (overflows || tall) {
+            const tall = tallFrameIn(children, available, band.height, atPageTop);
+            if (overflows || tall || cut) {
               // Overflow. Same first-block fit test (incl. margin) as pageBreaks'
               // push decision — the two must agree, or split/push/join cycle.
               const first = Math.max(headFitPx(children[0], count, scale), MIN_BLOCK_PX);
@@ -693,7 +787,7 @@ export const ColumnsFlow = Extension.create({
                 // fragment; at a page top pushing can't help — split the paragraph
                 // or table at a line or row boundary instead.
                 if (
-                  available + pad >= band.height - 1 &&
+                  atPageTop &&
                   splitBlock(frags[i], children, 0, 0, available, count, scale, true)
                 ) {
                   done(false);
@@ -702,7 +796,7 @@ export const ColumnsFlow = Extension.create({
               }
               let k = 0;
               for (let j = 0; j < children.length - 1; j++) {
-                if (spans.end[j] / count > available - SAFETY_PX) break;
+                if (spans.end[j] / count > available - SAFETY_PX || cut?.block === j) break;
                 k = j + 1;
               }
               if (tall && tall.block <= k) {
@@ -713,7 +807,7 @@ export const ColumnsFlow = Extension.create({
                 }
               // Leftover room after k whole blocks: fill it with the boundary
               // block's first lines or rows rather than leaving it empty.
-              } else if (k < node.childCount && splitBlock(frags[i], children, k, spans.start[k], available, count, scale, false)) {
+              } else if (k < node.childCount && splitBlock(frags[i], children, k, spans.start[k], available, count, scale, false, cut?.block === k ? cut : null)) {
                 done(false);
                 continue;
               }
@@ -743,7 +837,7 @@ export const ColumnsFlow = Extension.create({
               const used = isColumnBreak(nextFirst)
                 ? nextColumnTop(usedPerColumn * count, available - SAFETY_PX) / count
                 : usedPerColumn;
-              if (used + need <= available - HYSTERESIS_PX && canJoin(editorView.state.doc, joinPos)) {
+              if (used + need <= available - HYSTERESIS_PX - headNotesPx(nextFirst, headIsJoinPrev ? 1 : MIN_TAIL_LINES, noted) && canJoin(editorView.state.doc, joinPos)) {
                 // Depth 2 rejoins the split paragraph in the same step.
                 const tr = editorView.state.tr;
                 try {
@@ -992,16 +1086,15 @@ export const ColumnsFlow = Extension.create({
             if (Number.isNaN(topWithin(el))) return;
             // A chained continuation spans a full page wherever it renders right now.
             const continued = i > 0 && hasNextInChain(frags, i - 1);
-            const band = continued ? landingBand(vm, topWithin(el), editorView) : bandAt(vm, topWithin(el), noteReservesOf(editorView));
-            let available = band.height;
+            const top = topWithin(el);
             if (!continued) {
-              const top = topWithin(el);
-              if (top < band.start - 1 || top >= band.end) continue;
-              available = band.end - top;
+              const { start, end } = bandAt(vm, top);
+              if (top < start - 1 || top >= end) continue;
             }
             const children = sectionBlocks(el);
             // The box is border-box: the space above a page break keeps on it is no room.
-            const pad = parseFloat(getComputedStyle(el).paddingTop) || 0;
+            const { pad, available: room } = roomOf(el, children, top, continued, Math.max(1, node.attrs.count as number), vm, scale);
+            const available = Math.max(0, room + pad);
             const hasTable = children.some((c) => c.querySelector(':scope > table'));
 
             let height: number;
@@ -1102,9 +1195,9 @@ export const ColumnsFlow = Extension.create({
             if (!el || !el.classList.contains('columns-node')) continue;
             const top = topWithin(el);
             const page = vm.grid.pageAt(top);
-            const available = bandAt(vm, top, noteReservesOf(editorView)).end - top - (parseFloat(getComputedStyle(el).paddingTop) || 0);
             const count = Math.max(1, node.attrs.count as number);
             const children = sectionBlocks(el);
+            const { available } = roomOf(el, children, top, i > 0 && hasNextInChain(frags, i - 1), count, vm, scale);
             const contentPx = contentHeightPx(children, scale);
             const usedPerColumn = contentPx / count;
             const hasNext = hasNextInChain(frags, i);
@@ -1194,6 +1287,7 @@ export const ColumnsFlow = Extension.create({
 
         function run() {
           rafId = null;
+          measured = null;
           // Without pages a section is not cut into page fragments; the cuts it has stay.
           // Draft view's page pass still runs, and the cuts are its page starts.
           if (isPageless(editorView) && !isDraft(editorView)) return;

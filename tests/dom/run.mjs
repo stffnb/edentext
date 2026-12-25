@@ -21,7 +21,7 @@ import { versionHistoryUi } from './versionHistoryUi.mjs';
 import { quickPartsUi } from './quickPartsUi.mjs';
 import { sweepValues } from './values.mjs';
 import { checkLineEnds, checkRasterPdf, checkRtfFormulaPicture, checkTextBothSides, checkVectorBreaks, checkVectorDecor, checkVectorFrames, checkVectorIndex, checkVectorNotes, checkVectorNumbers, checkVectorPage, checkVectorWidth, checkVectorZones } from './rasterPdf.mjs';
-import { checkColumnFill, checkColumnPageBreak, checkColumnPictures, checkColumnTables, checkSpanAcrossPages } from './columnFill.mjs';
+import { checkColumnFill, checkColumnNotes, checkColumnPageBreak, checkColumnPictures, checkColumnTables, checkSpanAcrossPages } from './columnFill.mjs';
 import { checkCaretReveal, checkScrollAnchor } from './caretReveal.mjs';
 import { fontFeaturesUi } from './fontFeaturesUi.mjs';
 import { boxHeadings } from './boxHeadings.mjs';
@@ -4481,6 +4481,7 @@ try {
     await checkColumnFill({ page, check });
     await checkColumnPageBreak({ page, check });
     await checkColumnPictures({ page, check });
+    await checkColumnNotes({ page, check });
     await page.goto(`http://localhost:${PORT}/`, { waitUntil: 'load' });
     await page.evaluate(() => localStorage.clear());
     await page.reload({ waitUntil: 'load' });

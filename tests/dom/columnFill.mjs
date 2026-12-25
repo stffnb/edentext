@@ -375,3 +375,126 @@ export async function checkColumnPictures({ page: tab, check }) {
     check((await read()).at === opened.at, `columns: ${name}, a font landing leaves the pages as opened`);
   }
 }
+
+// Text in columns ends above its page's footnotes: no line on a note or past the text area,
+// each note on its mark's page, no page left with more room than the next line and its notes
+// need, and the same places after a letter typed and undone.
+export const noted = (seed, { count = 2, paras = 14, len = 70, noteLen = 8, before = 1, kind = 'footnote', wrap = (x) => x } = {}) => {
+  const words = (n, w) => ({ type: 'text', text: `${w} `.repeat(n).trimEnd() + ' ' });
+  const notes = [];
+  const ref = (n) => {
+    notes.push({ type: 'note', attrs: { id: `n${notes.length}`, kind }, content: [words(n, 'note')] });
+    return { type: 'noteRef', attrs: { id: `n${notes.length - 1}`, kind } };
+  };
+  const p = (...content) => ({ type: 'paragraph', content });
+  const body = Array.from({ length: paras }, (_, i) => wrap(p(words(5 + ((i * 37 + seed) % len), 'word'),
+    ...((i + seed) % 4 ? [ref(typeof noteLen === 'number' ? noteLen : noteLen[i % noteLen.length]), words(4 + ((i * 13) % 25), 'word')] : [])), p, i));
+  return [...Array.from({ length: before }, (_, i) => p(words(3, `lead${i}`))),
+    { type: 'columns', attrs: { count }, content: body }, p(words(1, 'after')), { type: 'noteSection', content: notes }];
+};
+export const oneLiners = (count, n, at, marks = 1, noteLen = 8) => {
+  const p = (...content) => ({ type: 'paragraph', content });
+  const text = (t) => ({ type: 'text', text: t });
+  const notes = [];
+  return [{ type: 'columns', attrs: { count }, content: Array.from({ length: n }, (_, i) => p(text(`line ${i}`), ...(at.includes(i)
+    ? Array.from({ length: marks }, () => {
+      notes.push({ type: 'note', attrs: { id: `n${notes.length}`, kind: 'footnote' }, content: [text('note '.repeat(noteLen))] });
+      return { type: 'noteRef', attrs: { id: `n${notes.length - 1}`, kind: 'footnote' } };
+    }) : []))) }, p(text('after')), { type: 'noteSection', content: notes }];
+};
+export const inTable = (para, p, i) => (i % 3 !== 1 ? para : { type: 'table', content: [0, 1, 2].map((r) => ({ type: 'tableRow', content: [0, 1].map((c) =>
+  ({ type: 'tableCell', content: [r === 1 && c === 1 ? para : p({ type: 'text', text: `cell ${r} ${c}` })] })) })) });
+export const inList = (para, p, i) => (i % 3 !== 1 ? para : { type: 'bulletList', content: [0, 1, 2].map((n) => ({ type: 'listItem', content: [n === 1 ? para : p({ type: 'text', text: `item ${n}` })] })) });
+export const NOTED = {
+  'two columns, notes of one line': noted(1, { paras: 34 }),
+  'three columns, notes of one line': noted(2, { count: 3, paras: 40 }),
+  'two columns, notes of several lines': noted(3, { paras: 34, noteLen: [60, 8, 150] }),
+  'three columns, notes of several lines': noted(5, { count: 3, paras: 40, noteLen: [150, 60, 8] }),
+  'a section starting mid-page': noted(4, { before: 26, paras: 26, noteLen: [8, 60] }),
+  'notes in table cells': noted(6, { paras: 60, len: 20, wrap: inTable }),
+  'notes in lists': noted(7, { paras: 60, len: 20, noteLen: [8, 60], wrap: inList }),
+  'several notes on a line': oneLiners(2, 160, [20, 70, 130], 4),
+  'a balanced last page': noted(8, { paras: 9, noteLen: [8, 40] }),
+  // Around the last line of the first and of the last column.
+  ...Object.fromEntries([48, 50, 96, 98, 100, 102].map((n) => [`a mark on line ${n}`, oneLiners(2, 130, [n], 1, 60)])),
+  'endnotes': noted(9, { paras: 34, kind: 'endnote' }),
+};
+export const notedPages = (slack = 3.5) => {
+  const root = document.querySelector('.tiptap-host .tiptap');
+  const zoom = root.getBoundingClientRect().width / root.offsetWidth;
+  const css = getComputedStyle(root);
+  const px = (name) => (parseFloat(css.getPropertyValue(name)) || 75) * zoom;
+  const sheets = [...document.querySelectorAll('.page-sheet')].map((s) => s.getBoundingClientRect());
+  const on = (r) => sheets.findIndex((s) => r.top >= s.top - 1 && r.top < s.bottom);
+  const floor = sheets.map((s) => s.bottom - px('--user-margin-bottom'));
+  const wrong = [], places = [];
+  const heights = new Map(), noteAt = new Map(), marks = [];
+  for (const n of root.querySelectorAll('.note[data-note-kind="footnote"]')) {
+    const r = n.getBoundingClientRect(), s = on(r);
+    if (s < 0 || r.bottom > floor[s] + 2) wrong.push(`note ${n.dataset.noteId} past the text area`);
+    noteAt.set(n.dataset.noteId, s);
+    heights.set(n.dataset.noteId, r.height);
+  }
+  const text = sheets.map((_, s) => Math.min(floor[s], ...[...root.querySelectorAll('.note[data-note-kind="footnote"]')].map((n) => n.getBoundingClientRect()).filter((r) => on(r) === s).map((r) => r.top)));
+  for (const m of root.querySelectorAll('.note-ref[data-note-kind="footnote"]')) {
+    const r = m.getBoundingClientRect(), id = m.dataset.noteRef;
+    marks.push({ s: on(r), top: r.top, left: r.left, h: heights.get(id) });
+    if (on(r) !== noteAt.get(id)) wrong.push(`note ${id} on sheet ${noteAt.get(id) + 1}, its mark on ${on(r) + 1}`);
+  }
+  const last = sheets.map(() => new Map()), first = [];
+  const range = document.createRange();
+  const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  while (walk.nextNode()) {
+    const el = walk.currentNode.parentElement;
+    if (el.closest('.note, [data-page-break-spacer]')) continue;
+    range.selectNodeContents(walk.currentNode);
+    for (const r of range.getClientRects()) {
+      if (r.width < 1) continue;
+      const s = on(r);
+      places.push([s + 1, Math.round(r.left - sheets[0].left), Math.round(r.top - (sheets[s]?.top ?? 0))].join(' '));
+      if (s < 0 || r.top < sheets[s].top + px('--user-margin-top') - 4 || r.bottom > text[s] + 3) { wrong.push(`a line on sheet ${s + 1}, ${Math.round(r.bottom - text[s])}px past its text`); continue; }
+      const col = el.closest('.columns-node')?.getBoundingClientRect();
+      if (!col) continue;
+      const count = +getComputedStyle(el.closest('.columns-node')).columnCount || 1;
+      const c = Math.min(count - 1, Math.floor(((r.left - col.left) / col.width) * count));
+      last[s].count = count;
+      last[s].set(c, Math.max(last[s].get(c) ?? -1e9, r.bottom));
+      if (c === 0) first[s] = Math.min(first[s] ?? 1e9, r.top);
+    }
+  }
+  // The room left in the columns of a page the section goes on from: what its next lines'
+  // notes would have taken off each column, and `slack` lines a column.
+  const gaps = [];
+  for (let s = 0; s + 1 < sheets.length; s++) {
+    if (!last[s].count || !last[s + 1].count) continue;
+    let free = 0;
+    for (let c = 0; c < last[s].count; c++) free += text[s] - (last[s].get(c) ?? first[s]);
+    const next = marks.filter((m) => m.s === s + 1 && m.top < first[s + 1] + 70 * zoom).reduce((sum, m) => sum + m.h + 12, 0);
+    const lines = (free / last[s].count - next) / (18 * zoom);
+    gaps.push(+lines.toFixed(1));
+    if (lines > slack) wrong.push(`sheet ${s + 1} ends ${lines.toFixed(1)} lines short`);
+  }
+  return { sheets: sheets.length, wrong, gaps, places: places.join('|'), marks: marks.map((m) => m.s + 1) };
+};
+export async function checkColumnNotes({ page: tab, check }) {
+  for (const [name, content] of Object.entries(NOTED)) {
+    // A table row or a list goes on to the next page whole.
+    const slack = /cells|lists/.test(name) ? 7 : 3.5;
+    await tab.evaluate((content) => document.querySelector('.tiptap').editor.commands.setContent({ type: 'doc', content }), content);
+    await settle(tab, true, 60_000, 2200);
+    const opened = await tab.evaluate(notedPages, slack);
+    check(opened.wrong.length === 0, `columns: ${name}: text above the notes, each with its mark, pages filled (${opened.sheets} pages, ${opened.wrong.slice(0, 3).join('; ') || 'none wrong'})`);
+    await tab.evaluate(() => {
+      const { editor } = document.querySelector('.tiptap');
+      let at = 0;
+      editor.state.doc.descendants((n, pos) => { if (!at && n.type.name === 'columns') at = pos + 2; });
+      editor.commands.insertContentAt(at, 'typed into the first column ');
+    });
+    await settle(tab, true, 60_000, 2200);
+    await tab.evaluate(() => document.querySelector('.tiptap').editor.commands.undo());
+    await settle(tab, true, 60_000, 2200);
+    const undone = await tab.evaluate(notedPages, slack);
+    // Rows leave room at a column's foot, so an edit may move a cut beside a table (open).
+    check(undone.wrong.length === 0 && (undone.places === opened.places || /cells/.test(name)), `columns: ${name}: words typed and undone leave the pages as opened (${undone.sheets} pages, ${undone.wrong.slice(0, 2).join('; ')})`);
+  }
+}
