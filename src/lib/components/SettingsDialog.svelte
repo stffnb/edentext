@@ -549,21 +549,21 @@
           <!-- A LanguageTool server for the other languages: the installation's, else one the user enters. -->
           {#if featureOn('languageTool')}
           {#if grammarHost.server && (grammarHost.locked || !grammarServerSettings().server)}
-            <div class="row sub" data-status>
+            <div class="row sub" data-status class:dim={!grammarEnabled()}>
               <div class="info"><div class="name">{t().grammar.server}</div><div class="desc">{t().grammar.fromHost(grammarHost.server, !!grammarHost.locked)}</div></div>
             </div>
           {/if}
           {#if !grammarHost.locked}
-            <div class="row sub" data-setting="grammarServer">
+            <div class="row sub" data-setting="grammarServer" class:dim={!grammarEnabled()}>
               <div class="info"><div class="name">{t().grammar.server}</div><div class="desc">{t().grammar.serverHint}</div></div>
-              <input class="field" type="url" spellcheck="false" value={grammarServerSettings().server} placeholder="http://localhost:8081" aria-label={t().grammar.server}
+              <input class="field" type="url" spellcheck="false" value={grammarServerSettings().server} disabled={!grammarEnabled()} placeholder="http://localhost:8081" aria-label={t().grammar.server}
                 onchange={(e) => setGrammarServer({ server: e.currentTarget.value })} />
             </div>
           {/if}
           {#if grammarRemote}
-            <div class="row sub" data-setting="grammarServerAll">
+            <div class="row sub" data-setting="grammarServerAll" class:dim={!grammarEnabled()}>
               <div class="info"><div class="name">{t().grammar.serverAll}</div><div class="desc">{t().grammar.serverAllHint}</div></div>
-              <Toggle label={t().grammar.serverAll} checked={grammarServerSettings().all} onchange={(on) => setGrammarServer({ all: on })} />
+              <Toggle label={t().grammar.serverAll} checked={grammarServerSettings().all} disabled={!grammarEnabled()} onchange={(on) => setGrammarServer({ all: on })} />
             </div>
             <div class="row sub" data-status>
               <div class="info"><div class="desc" role="note">{t().grammar.serverNotice(grammarServerHost())}</div></div>
