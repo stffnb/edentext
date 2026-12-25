@@ -89,7 +89,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
   import { DEFAULT_HF_DISTANCES, HF_ZONE_KEYS, NO_HF_FRAMES, hfIsEmpty, hfUsesChapterField, zoneEdges, type HfSetFrames, type HfDoc, type HfZone, type HfDistances, type HfSet, type HfZoneKey, type PageZones } from '../storage/headerFooter';
   import { pageStartBlock, type PageBox } from '../utils/pageStrip';
   import { sectionAtPos } from '../utils/sectionOpener';
-  import { FORCE_PAGE_RECALC, PAGE_GAP, pageBreakKey, pageOfElement, readVerticalMargins, topInEditor, type TableBreakBand } from '../editor/extensions/pageBreaks';
+  import { FORCE_PAGE_RECALC, LAYOUT_ANSWER, PAGE_GAP, pageBreakKey, pageOfElement, readVerticalMargins, topInEditor, type TableBreakBand } from '../editor/extensions/pageBreaks';
   import { SHEET_CHANGED } from '../editor/extensions/listMarker';
   import { HIDDEN_SHOWN } from '../editor/extensions/hiddenText';
   import { goToTarget } from '../editor/extensions/bookmark';
@@ -648,7 +648,6 @@ import type { PageVAlign } from '../storage/pageVAlign';
     void (effTopRest + effTopFirst + effBottomRest + effBottomFirst);
     void sectionReach;
     void sectionReaches;
-    void pageReach;
     void sectionInset;
     void sectionVAligns;
     void sectionRtl;
@@ -659,6 +658,24 @@ import type { PageVAlign } from '../storage/pageVAlign';
       ed.view.dispatch(
         ed.state.tr.setMeta('addToHistory', false).setMeta(FORCE_PAGE_RECALC, true),
       );
+    });
+  });
+
+  // A page's own zone height (its chapter's name wraps) follows the layout, so the pass it calls
+  // for answers the last one: forced, two layouts implying each other would never be told a cycle.
+  let reachRecalcRaf = 0;
+  let reachZones: unknown[] = [];
+  $effect(() => {
+    void pageReach;
+    const ed = editor;
+    if (!ed) return;
+    const zones = untrack(() => [headerDoc, headerFirstDoc, headerEvenDoc, footerDoc, footerFirstDoc, footerEvenDoc, extraHfSections]);
+    const answer = zones.every((z, i) => z === reachZones[i]);
+    reachZones = zones;
+    cancelAnimationFrame(reachRecalcRaf);
+    reachRecalcRaf = requestAnimationFrame(() => {
+      const tr = ed.state.tr.setMeta('addToHistory', false).setMeta(FORCE_PAGE_RECALC, true);
+      ed.view.dispatch(answer ? tr.setMeta(LAYOUT_ANSWER, true) : tr);
     });
   });
 
