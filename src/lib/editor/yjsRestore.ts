@@ -120,6 +120,11 @@ export class Copies {
     return out;
   }
 
+  /** Whether a step wrote any of an item as a copy. */
+  wrote(step: Step, { id, length }: Y.Item): boolean {
+    return !!this.of.get(step)?.some((c) => c.to.client === id.client && c.to.clock < id.clock + length && id.clock < c.to.clock + c.len);
+  }
+
   private isBox({ content }: Y.Item): boolean {
     return content instanceof Y.ContentType && !(content.type instanceof Y.XmlElement && this.leaf(content.type.nodeName));
   }
@@ -146,13 +151,14 @@ function before(store: Y.Doc['store'], id: Y.ID): Y.ID | null | undefined {
   return l && l.lastId;
 }
 
-function drop(step: Step, it: Y.Item): void {
-  const rs = step.deletions.clients.get(it.id.client);
+function drop({ deletions }: { deletions: Deletes }, it: Y.Item): void {
+  const rs = deletions.clients.get(it.id.client);
   if (!rs) return;
   const from = it.id.clock, to = from + it.length;
   const out = rs.flatMap((r) => [[r.clock, Math.min(r.clock + r.len, from)], [Math.max(r.clock, to), r.clock + r.len]]
     .filter(([a, b]) => a < b).map(([a, b]) => ({ clock: a, len: b - a })));
-  step.deletions.clients.set(it.id.client, out as never);
+  if (out.length) deletions.clients.set(it.id.client, out as never);
+  else deletions.clients.delete(it.id.client);
 }
 
 /**
@@ -721,36 +727,67 @@ export function placeRestored(tr: Y.Transaction, step: Step, pop: Pop): void {
   bounds.forEach(bound);
 }
 
-/** What a popped step deleted from an element another client has since taken out: it has no
- *  place to go back to until that one comes back. What has a copy left lives on in that one. */
-export function homeless(tr: Y.Transaction, deletions: Deletes, pop: Pop | null): Deletes {
-  const out: Y.Item[] = [], copied = Y.createDeleteSet();
+/** What waits for an element to come back: `back` goes into it again, and what the
+ *  step wrote in its place, `out`, leaves. */
+export type Homeless = { back: Deletes; out: Deletes };
+
+/**
+ * What a popped step deleted from an element another client has since taken out: it has no
+ * place to go back to until that one comes back. What has a copy left lives on in that one.
+ * A note whose anchor waits is held back with it, as it would go again without one.
+ */
+export function homeless(tr: Y.Transaction, step: Step, deletions: Deletes, pop: Pop | null, copies: Copies): Homeless | null {
+  const back: Y.Item[] = [], out: Y.Item[] = [], copied = Y.createDeleteSet();
   for (const { to, len } of [...(pop?.back.all() ?? []), ...(pop?.whole ?? [])]) copied.clients.set(to.client, [...(copied.clients.get(to.client) ?? []), { clock: to.clock, len } as never]);
   const kept = Y.mergeDeleteSets([copied]);
-  Y.iterateDeletedStructs(tr, deletions, (s) => {
-    if (!(s instanceof Y.Item) || !s.deleted || s.redone || Y.isDeleted(kept, s.id) || s.parentSub !== null || !(s.countable || s.content instanceof Y.ContentFormat)) return;
+  // Whether what held an item, elements of the step itself aside, is gone.
+  const homeGone = (s: Y.Item, own: Deletes) => {
     let box = boxOf(s);
-    while (box && !box.redone && Y.isDeleted(deletions, box.id)) box = boxOf(box);
-    if (box && follow(tr, box).deleted) out.push(s);
+    while (box && !box.redone && Y.isDeleted(own, box.id)) box = boxOf(box);
+    return !!box && follow(tr, box).deleted;
+  };
+  const waits = (s: Y.Item | Y.GC, own: Deletes): s is Y.Item => s instanceof Y.Item && s.deleted && !s.redone && s.parentSub === null
+    && (s.countable || s.content instanceof Y.ContentFormat) && homeGone(s, own);
+  Y.iterateDeletedStructs(tr, deletions, (s) => { if (waits(s, deletions) && !Y.isDeleted(kept, s.id)) back.push(s); });
+  if (!back.some((s) => s.countable)) return null;
+  // Text the step moved here from elsewhere stays: it may be all that is left of it.
+  Y.iterateDeletedStructs(tr, step.insertions, (s) => {
+    if (waits(s, step.insertions) && !nested(s) && !copies.wrote(step, s)) out.push(s);
   });
-  return setOf(out);
+  const ids = new Set(back.map((s) => idOf(s, 'noteRef')).filter(Boolean)), notes: Y.Item[] = [];
+  Y.iterateDeletedStructs(tr, deletions, (s) => {
+    if (ids.size && s instanceof Y.Item && s.parentSub === null) for (let x: Y.Item | null = s; x; x = boxOf(x)) if (ids.has(idOf(x, 'note'))) notes.push(s);
+  });
+  // Yjs would put one whose element had come back and gone again into that dead copy.
+  step.deletions = Y.mergeDeleteSets([step.deletions]);
+  for (const s of [...back, ...notes]) drop(step, s);
+  return { back: setOf([...back, ...notes]), out: setOf(out) };
 }
+const nested = (it: Y.Item) => it.content instanceof Y.ContentType && !!it.content.type._start;
+/** What waits and the popped step typed goes back no more; a copy of other text still does. */
+export function forget(tr: Y.Transaction, { back }: Homeless, step: Step, copies: Copies): void {
+  Y.iterateDeletedStructs(tr, step.insertions, (s) => { if (s instanceof Y.Item && Y.isDeleted(back, s.id) && !copies.wrote(step, s)) drop({ deletions: back }, s); });
+}
+/** The id of a note or anchor item, null for any other. */
+export const idOf = (it: Y.Item, name: 'note' | 'noteRef'): string | null => (it.content instanceof Y.ContentType && it.content.type instanceof Y.XmlElement && it.content.type.nodeName === name
+  ? String((it.content.type._map.get('id')?.content as Y.ContentAny | undefined)?.arr?.at(-1) ?? '') || null : null);
 
-/** Puts homeless items into the elements that have come back meanwhile; returns the ones left. */
-export function bringHome(tr: Y.Transaction, waiting: Deletes, copied: Copied): Deletes {
+/** Puts homeless items into the elements that have come back meanwhile, a note once `anchored`,
+ *  and takes out what the step wrote there; returns what is left. */
+export function bringHome(tr: Y.Transaction, { back, out }: Homeless, copied: Copied, anchored: (id: string) => boolean): Homeless {
   const items: { s: Y.Item; depth: number }[] = [];
-  Y.iterateDeletedStructs(tr, waiting, (s) => {
+  Y.iterateDeletedStructs(tr, back, (s) => {
     if (!(s instanceof Y.Item) || s.redone) return;
     let depth = 0;
     for (let b = boxOf(s); b; b = boxOf(b)) depth++;
     items.push({ s, depth });
   });
-  // An element goes in before what stood in it.
-  items.sort((a, b) => a.depth - b.depth);
+  // An element goes in before what stood in it, an anchor before its note.
+  items.sort((a, b) => +!!idOf(a.s, 'note') - +!!idOf(b.s, 'note') || a.depth - b.depth);
   const placed = new Map<Y.Item, Y.Item>();
-  return setOf(items.map(({ s }) => s).filter((s) => {
-    const home = follow(tr, boxOf(s)!);
-    if (home.deleted) return true;
+  const place = (s: Y.Item): boolean => {
+    const home = follow(tr, boxOf(s)!), note = idOf(s, 'note');
+    if (home.deleted || (note && !anchored(note))) return false;
     const parent = (home.content as Y.ContentType).type;
     let left: Y.Item | null = null;
     for (let x = s.left; x && !left; x = x.left) {
@@ -761,8 +798,18 @@ export function bringHome(tr: Y.Transaction, waiting: Deletes, copied: Copied): 
     placed.set(s, copy);
     copied(s, copy.id, s.length);
     if (s.content instanceof Y.ContentType) giveAttributes(s, copy);
-    return false;
-  }));
+    return true;
+  };
+  let left = items.map(({ s }) => s).filter((s) => !place(s));
+  // What stands in a note was passed over before the note itself went in.
+  if (placed.size) left = left.filter((s) => !place(s));
+  const homes = new Set([...placed.values()].map(blockOf)), stays: Y.Item[] = [];
+  Y.iterateDeletedStructs(tr, written(tr, out), (s) => {
+    if (!(s instanceof Y.Item)) return;
+    if (s.deleted) stays.push(s);
+    else if (blockOf(s) && homes.has(blockOf(s))) s.delete(tr);
+  });
+  return { back: setOf(left), out: setOf(stays) };
 }
 
 // Gives an element's copy the attributes the element had when it went.

@@ -354,6 +354,45 @@ describe('undoing a deletion in what the other deleted since', () => {
     expect([start, cut]).toContainEqual(b.ed.getJSON());
     expect(a.ed.getJSON()).toEqual(b.ed.getJSON());
   });
+  const drop = (c: Client, word: string, name: string) => {
+    let $at = c.ed.state.doc.resolve(0);
+    c.ed.state.doc.descendants((n, pos) => { if (n.isText && n.text!.includes(word)) $at = c.ed.state.doc.resolve(pos); });
+    let d = $at.depth;
+    while ($at.node(d).type.name !== name) d--;
+    c.ed.view.dispatch(c.ed.state.tr.delete($at.before(d), $at.after(d)));
+  };
+  // Such a cut writes the rest of the cell again: what comes back must not stand beside it.
+  it('a cut over a note and a formula comes back once, the note with its text', async () => {
+    const word = p(text('de'), { type: 'noteRef', attrs: { id: 'n1', kind: 'endnote' } }, text('f'), { type: 'formula', attrs: { latex: 'x' } }, text('gh'));
+    open([], { type: 'doc', content: [table(cell(p(text('c'))), cell(word)), END, { type: 'noteSection', content: [{ type: 'note', attrs: { id: 'n1', kind: 'endnote' }, content: [text('body')] }] }] });
+    const [a, b] = cs, start = a.ed.getJSON();
+    let at = 0;
+    a.ed.state.doc.descendants((n, pos) => { if (n.isText && n.text === 'de') at = pos + 1; });
+    a.ed.view.dispatch(a.ed.state.tr.delete(at, at + 5)); await relay();
+    drop(b, 'c', 'tableRow'); await relay();
+    a.undo.undoManager.undo(); await relay();
+    b.undo.undoManager.undo(); await relay();
+    expect(cs.map((c) => c.ed.getJSON())).toEqual([start, start]);
+  });
+  it('text made a list item stays when the table around it went and came back', async () => {
+    open([], { type: 'doc', content: [table(cell(p(text('c'))), cell(p(...WORD))), END] });
+    const [a, b] = cs;
+    let at = 0;
+    a.ed.state.doc.descendants((n, pos) => { if (n.isText && n.text === 'de') at = pos; });
+    a.ed.commands.setTextSelection(at); a.ed.commands.toggleBulletList(); await relay();
+    drop(b, 'c', 'table'); await relay();
+    a.undo.undoManager.undo(); await relay();
+    b.undo.undoManager.undo(); await relay();
+    for (const c of cs) expect(c.ed.getText().match(/defghi/g)).toHaveLength(1);
+  });
+  it('a row comes back with a table that had come back and gone once more', async () => {
+    open([], { type: 'doc', content: [p(text('start')), table(cell(p(text('c'))), cell(p(...WORD))), END] });
+    const [a, b] = cs, start = a.ed.getJSON();
+    drop(a, 'c', 'tableRow'); await relay();
+    drop(b, 'b', 'table'); await relay();
+    for (const c of [b, null, a, b]) { if (c) c.undo.undoManager.undo(); else b.undo.undoManager.redo(); await relay(); }
+    expect(cs.map((c) => c.ed.getJSON())).toEqual([start, start]);
+  });
 });
 
 // Rows sorted, a paragraph dragged: each goes and comes as a whole, so the undo finds what the

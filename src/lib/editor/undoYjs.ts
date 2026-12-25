@@ -21,7 +21,7 @@ import './yjsRedo';
 import { applyRemote, encodeState } from './yjsKnown';
 import { Moves, SETTLED, addDeleted, alignBeside, alignLinks, joinStep, keepOwn, keepSteps, linkMoves, linkRestored, madeEmptied } from './yjsMoves';
 import { made, reached, repaired, touch } from './yjsTouched';
-import { Copies, bringHome, carryAlong, dropLost, homeless, isBack, keepAttributes, moveFilled, moveParted, moveSplit, moveTurned, movedBack, notePop, originOf, placeRestored, planPop, type Copy, type Pop } from './yjsRestore';
+import { Copies, bringHome, carryAlong, dropLost, forget, homeless, isBack, keepAttributes, moveFilled, moveParted, moveSplit, moveTurned, movedBack, notePop, originOf, placeRestored, planPop, type Copy, type Homeless, type Pop } from './yjsRestore';
 import { isSplitPane } from './extensions/pageBreaks';
 
 // Origin of the side stores' writes into the shared doc (a `StateStep` mirrored).
@@ -176,7 +176,7 @@ function unrestored(ydoc: Y.Doc, deletions: StackItem['deletions'], foreign: (it
 }
 
 // Whether another live anchor in `el` than `ref` has this note's id.
-function anchored(el: Y.XmlFragment, id: string, ref: Y.XmlElement): boolean {
+function anchored(el: Y.XmlFragment, id: string, ref: Y.XmlElement | null): boolean {
   return el.toArray().some((c) => c instanceof Y.XmlElement && c !== ref
     && (c.nodeName === 'noteRef' ? String(c.getAttribute('id') ?? '') === id : anchored(c, id, ref)));
 }
@@ -413,7 +413,7 @@ export function attachYjsUndo(
   });
   // What undos and redos could not put back as another client had taken its element out, by
   // the step each made: it goes in once that element comes back.
-  let waiting: { items: StackItem['deletions']; step: StackItem | null }[] = [];
+  let waiting: { items: Homeless; step: StackItem | null }[] = [];
   let returning = false;
   const bringBack = () => {
     returning = false;
@@ -421,14 +421,16 @@ export function attachYjsUndo(
     ydoc.transact((t) => {
       waiting = waiting.filter((w) => {
         const from = Y.getState(ydoc.store, ydoc.clientID);
-        w.items = bringHome(t, w.items, authors.copied);
-        const len = Y.getState(ydoc.store, ydoc.clientID) - from;
-        if (len && w.step) {
-          const ds = Y.createDeleteSet();
-          ds.clients.set(ydoc.clientID, [{ clock: from, len } as never]);
+        const gone = Y.mergeDeleteSets([t.deleteSet]);
+        w.items = bringHome(t, w.items, authors.copied, (id) => anchored(frag, id, null));
+        // The step takes it along: popped again, it goes as it came.
+        if (w.step) {
+          const len = Y.getState(ydoc.store, ydoc.clientID) - from, ds = Y.createDeleteSet();
+          if (len) ds.clients.set(ydoc.clientID, [{ clock: from, len } as never]);
           w.step.insertions = Y.mergeDeleteSets([w.step.insertions, ds]);
+          Y.iterateDeletedStructs(t, t.deleteSet, (s) => { if (s instanceof Y.Item && !Y.isDeleted(gone, s.id)) addDeleted(w.step!, s); });
         }
-        return w.items.clients.size > 0;
+        return w.items.back.clients.size > 0;
       });
     }, RETURN_ORIGIN);
   };
@@ -486,7 +488,7 @@ export function attachYjsUndo(
     linkRestored(t, takenBack, (it, to, len) => {
       back.clients.set(to.client, [...(back.clients.get(to.client) ?? []), { clock: to.clock, len } as never]);
       authors.copied(it, to, len);
-    }, (el) => Y.mergeDeleteSets([...waiting.map((w) => w.items), ...[...um.undoStack, ...um.redoStack].map((s) => s.deletions)].filter((ds) => !Y.isDeleted(ds, el.id))));
+    }, (el) => Y.mergeDeleteSets([...waiting.map((w) => w.items.back), ...[...um.undoStack, ...um.redoStack].map((s) => s.deletions)].filter((ds) => !Y.isDeleted(ds, el.id))));
     if (back.clients.size) theyPutBack = Y.mergeDeleteSets([theyPutBack, back]);
     keepOwn(t);
     linkMoves(t, frag, leaf, moves, authors.copied);
@@ -507,7 +509,7 @@ export function attachYjsUndo(
       const stack = run === 'undo' ? um.undoStack : um.redoStack;
       keptNow = [];
       fresh = null;
-      const noPlace: StackItem['deletions'][] = [];
+      const noPlace: Homeless[] = [];
       // Planned as Yjs takes a step, inside its transaction, so the step it makes takes these
       // restores along; one that changes nothing any more is passed over for the next.
       stack.pop = () => {
@@ -518,20 +520,21 @@ export function attachYjsUndo(
         if (!step) return step;
         // A step popped again takes along what waited for it.
         waiting = waiting.filter((w) => w.step !== step);
+        for (const w of [...noPlace, ...waiting.map((x) => x.items)]) forget(t, w, step, copies);
         joined = alignLinks(t, step.insertions, moves);
         // One nobody else's change reached goes Yjs's way.
         pop = reached(t, step, authors.foreign) ? planPop(t, step, copies, (it) => keeps(it, authors.foreign)) : null;
         alignBeside(t, step.deletions);
         if (pop) placeRestored(t, step, pop);
         took = dropLost(t, step);
-        noPlace.push(homeless(t, took, pop));
+        const wait = homeless(t, step, took, pop, copies);
+        if (wait) noPlace.push(wait);
         return step;
       };
       try {
         const out = f();
         if (out && current) for (const it of keptNow) kept.set(it, current);
-        const items = Y.mergeDeleteSets(noPlace);
-        if (items.clients.size) waiting.push({ items, step: out ? current : null });
+        for (const items of noPlace) waiting.push({ items, step: out ? current : null });
         return out;
       } finally { delete (stack as { pop?: unknown }).pop; popping = null; pop = null; lost = null; took = null; joined = new Set(); }
     };
