@@ -478,8 +478,8 @@ export const notedPages = (slack = 3.5) => {
 };
 export async function checkColumnNotes({ page: tab, check }) {
   for (const [name, content] of Object.entries(NOTED)) {
-    // A table row or a list goes on to the next page whole.
-    const slack = /cells|lists/.test(name) ? 7 : 3.5;
+    // A table row goes on to the next page whole.
+    const slack = /cells/.test(name) ? 7 : 3.5;
     await tab.evaluate((content) => document.querySelector('.tiptap').editor.commands.setContent({ type: 'doc', content }), content);
     await settle(tab, true, 60_000, 2200);
     const opened = await tab.evaluate(notedPages, slack);
@@ -496,5 +496,80 @@ export async function checkColumnNotes({ page: tab, check }) {
     const undone = await tab.evaluate(notedPages, slack);
     // Rows leave room at a column's foot, so an edit may move a cut beside a table (open).
     check(undone.wrong.length === 0 && (undone.places === opened.places || /cells/.test(name)), `columns: ${name}: words typed and undone leave the pages as opened (${undone.sheets} pages, ${undone.wrong.slice(0, 2).join('; ')})`);
+  }
+}
+
+// Lists longer than their page: cut there between items, between an item's paragraphs or in
+// one, every line in its page's columns, an item cut inside labelled once and counted once.
+const listItem = (...content) => ({ type: 'listItem', content });
+const listP = (words) => ({ type: 'paragraph', ...(words && { content: [{ type: 'text', text: words }] }) });
+const itemWords = (i, n) => `${i}: ${'lorem ipsum dolor sit amet '.repeat(n)}`.trim();
+const inColumns = (count, ...content) => [{ type: 'columns', attrs: { count }, content }, listP('after')];
+export const LISTED = {
+  '150 bullets': inColumns(2, { type: 'bulletList', content: Array.from({ length: 150 }, (_, i) => listItem(listP(`item ${i}`))) }),
+  'numbers from 5, long items': inColumns(2, listP('before'), { type: 'orderedList', attrs: { start: 5 }, content: Array.from({ length: 70 }, (_, i) => listItem(listP(itemWords(i, (i * 7) % 11)))) }, listP(itemWords(0, 6))),
+  'nested, items of several paragraphs': inColumns(3, { type: 'orderedList', content: Array.from({ length: 40 }, (_, i) => listItem(listP(itemWords(i, i % 5)), listP(itemWords(i, 4)),
+    ...(i % 2 ? [{ type: 'bulletList', content: [0, 1, 2, 3].map((k) => listItem(listP(itemWords(k, k)))) }] : []))) }),
+  'items without text': inColumns(2, { type: 'bulletList', content: Array.from({ length: 130 }, () => listItem(listP(''))) }),
+  'one item longer than a page': inColumns(2, { type: 'orderedList', content: [listItem(listP(itemWords(0, 400))), listItem(listP('second'))] }),
+};
+const listedPages = () => {
+  const root = document.querySelector('.tiptap-host .tiptap');
+  const sheets = [...document.querySelectorAll('.page-sheet')].map((s) => s.getBoundingClientRect());
+  const wrong = [];
+  for (const el of root.querySelectorAll('.columns-node li > p')) {
+    for (const r of el.getClientRects()) {
+      const box = el.closest('.columns-node').getBoundingClientRect();
+      if (r.bottom > box.bottom + 2 || r.right > box.right + 2 || !sheets.some((s) => r.top >= s.top && r.bottom <= s.bottom)) wrong.push(`"${el.textContent.slice(0, 12)}" outside its columns`);
+    }
+  }
+  let count = 4, rests = 0;
+  const { doc } = root.editor.state;
+  for (const list of root.querySelectorAll('.columns-node > ol')) {
+    const items = [...list.children].filter((li) => li.tagName === 'LI');
+    for (const li of items) {
+      if (li.dataset.itemRest === undefined) { count++; continue; }
+      rests++;
+      const p = li.querySelector(':scope > p');
+      if (p && getComputedStyle(p, '::before').content !== 'none') wrong.push('an item labelled twice');
+    }
+    if (list.start - 1 + items.filter((li) => li.dataset.itemRest === undefined).length !== count - (doc.textContent.startsWith('before') ? 0 : 4)) wrong.push(`a list part counting from ${list.start}`);
+  }
+  return { sheets: sheets.length, sections: root.querySelectorAll('.columns-node').length, rests, wrong };
+};
+export async function checkColumnLists({ page: tab, check }) {
+  const places = () => tab.evaluate(notedPages);
+  for (const [name, content] of Object.entries(LISTED)) {
+    const whole = await tab.evaluate((content) => {
+      const { editor } = document.querySelector('.tiptap');
+      editor.commands.setContent({ type: 'doc', content });
+      return editor.state.doc.textContent;
+    }, content);
+    await settle(tab, true, 60_000, 2200);
+    const listed = await tab.evaluate(listedPages), opened = await places();
+    const wrong = [...listed.wrong, ...opened.wrong];
+    check(wrong.length === 0 && listed.sections > 1 && listed.sections >= listed.sheets - 1, `columns: list, ${name}: cut at each page end (${listed.sheets} pages, ${listed.sections} parts, ${listed.rests} items cut, gaps ${opened.gaps}, ${wrong.slice(0, 3).join('; ') || 'none wrong'})`);
+    // Enter before the item that opens the second page, taken back.
+    const typed = await tab.evaluate(() => {
+      const { editor } = document.querySelector('.tiptap');
+      const { doc } = editor.state;
+      const before = JSON.stringify(doc.toJSON()).length;
+      editor.commands.focus(doc.child(0).nodeSize - 3);
+      editor.view.someProp('handleKeyDown', (f) => f(editor.view, new KeyboardEvent('keydown', { key: 'Enter' })));
+      return [before, JSON.stringify(editor.state.doc.toJSON()).length];
+    });
+    await settle(tab, true, 60_000, 2200);
+    const entered = await tab.evaluate(listedPages);
+    await tab.evaluate(() => document.querySelector('.tiptap').editor.commands.undo());
+    await settle(tab, true, 60_000, 2200);
+    const undone = await places();
+    check(typed[0] !== typed[1] && entered.wrong.length === 0 && undone.wrong.length === 0 && undone.places === opened.places, `columns: list, ${name}: Enter at the cut and undo leave the pages as opened (${undone.sheets} pages, ${[...entered.wrong, ...undone.wrong].slice(0, 3).join('; ')})`);
+    const single = await tab.evaluate(() => {
+      const { editor } = document.querySelector('.tiptap');
+      editor.commands.focus(5);
+      editor.commands.setColumns(1);
+      return { json: JSON.stringify(editor.getJSON()), lists: editor.state.doc.content.content.filter((n) => /List$/.test(n.type.name)).length, text: editor.state.doc.textContent };
+    });
+    check(!single.json.includes('"joinPrev":true') && single.lists === 1 && single.text === whole, `columns: list, ${name}: one column again is one list (${single.lists})`);
   }
 }

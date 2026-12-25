@@ -3,6 +3,7 @@
 import { CommandManager, Extension, type AnyExtension, type CommandProps } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { EditorState, Plugin, PluginKey, Selection, type Transaction } from '@tiptap/pm/state';
+import { ReplaceAroundStep, ReplaceStep, type Step } from '@tiptap/pm/transform';
 import { sameColumns } from '../../utils/columnWidths';
 import { seamDepth } from '../joinParts';
 import { FLOW_TX } from './columnsFlow';
@@ -74,6 +75,15 @@ const REACH: Record<string, Reach> = {
 type Run = (props: CommandProps) => boolean;
 type Makers = Record<string, (...args: never[]) => Run>;
 
+// A step around content as one replacing it: undo loses the first once the flow cuts at its edge.
+function movable(step: Step, doc: PMNode): Step {
+  const after = step instanceof ReplaceAroundStep ? step.apply(doc).doc : null;
+  if (!after) return step;
+  const { from, to } = step as ReplaceAroundStep, map = step.getMap();
+  const plain = new ReplaceStep(from, to, after.slice(map.map(from, -1), map.map(to, 1)));
+  return plain.apply(doc).doc?.eq(after) ? plain : step;
+}
+
 // On a transaction of its own: a lift reads the step maps before its own as its own.
 const onWholeList = (run: Run, reach: Reach): Run => (props) => {
   const { tr, dispatch, editor } = props;
@@ -86,7 +96,8 @@ const onWholeList = (run: Run, reach: Reach): Run => (props) => {
   const own = new CommandManager({ editor, state: whole }).buildProps(edit, true);
   own.view = props.view;
   if (!run(own)) return false;
-  for (const step of [...join.steps, ...edit.steps]) tr.step(step);
+  for (const step of join.steps) tr.step(step);
+  for (const step of edit.steps) tr.step(movable(step, tr.doc));
   tr.setSelection(Selection.fromJSON(tr.doc, edit.selection.toJSON()));
   if (edit.storedMarksSet) tr.setStoredMarks(edit.storedMarks);
   for (const [key, value] of Object.entries((edit as unknown as { meta: Record<string, unknown> }).meta)) tr.setMeta(key, value);
@@ -112,6 +123,7 @@ export const ListParts = Extension.create({
   name: 'listParts',
   priority: 1100,
   addProseMirrorPlugins() {
+    const { editor } = this;
     return [new Plugin({
       key: new PluginKey('listParts'),
       props: {
@@ -122,6 +134,9 @@ export const ListParts = Extension.create({
           const edits = event.key === 'Enter'
             || (event.key === 'Backspace' && (!empty || parentOffset === 0))
             || (event.key === 'Delete' && (!empty || parentOffset === parent.content.size));
+          // An empty item ends the list at itself.
+          if (event.key === 'Enter' && empty && $from.depth === 4 && !parent.content.size && $from.node(3).childCount === 1
+            && reached(view.state.doc, $from.pos, $from.pos, 'near').length) return editor.commands.liftListItem('listItem');
           const tr = edits ? listPartsJoined(view.state, 'near') : null;
           if (tr) view.dispatch(tr);
           return false;
