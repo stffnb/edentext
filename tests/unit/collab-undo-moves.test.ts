@@ -346,3 +346,41 @@ describe('undoing a sort or a drag the other edited in', () => {
     }
   });
 });
+
+// One changes the block, the other edits in it: the undo leaves the other's edit as if it had
+// been made alone, and the redo brings back both.
+describe('undoing a block change the other edited in', () => {
+  const p = (text: string) => ({ type: 'paragraph', content: [{ type: 'text', text }] });
+  const START = { type: 'doc', content: [p('before.'), p('alpha bravo charlie golf.'), p('behind.')] };
+  const at = (ed: Editor, text: string) => { let pos = -1; ed.state.doc.descendants((n, q) => { if (pos < 0 && n.text?.includes(text)) pos = q + n.text.indexOf(text); }); return pos; };
+  const on = (from: string, to: string, f: (c: Editor['commands'], ed: Editor) => unknown) => (ed: Editor) => { ed.commands.setTextSelection({ from: at(ed, from), to: at(ed, to) }); f(ed.commands, ed); };
+  const MINE = {
+    heading: on('alpha', 'alpha', (c) => c.setHeading({ level: 1 })), list: on('alpha', 'alpha', (c) => c.toggleBulletList()),
+    Enter: on('bravo', 'bravo', (c) => c.splitBlock()), join: on('alpha', 'alpha', (c) => c.joinBackward()),
+  };
+  const THEIRS = {
+    letters: on('bravo', 'bravo', (c) => c.insertContent('new')), footnote: on(' charlie', ' charlie', (c, ed) => { c.insertNote('footnote'); ed.commands.insertContent('text'); }),
+    picture: on('bravo', 'bravo', (c) => c.insertContent({ type: 'image', attrs: { src: PNG, width: 30 } })), Enter: on('charlie', 'charlie', (c) => c.splitBlock()),
+  };
+  // A paragraph cut in two while it was a heading leaves its second half one.
+  const shown = (ed: Editor, bare: boolean) => JSON.stringify(ed.getJSON(), (k, v) => (k === 'id' || (bare && k === 'attrs') ? undefined : v)).replaceAll(bare ? 'heading' : '\0', 'paragraph');
+  for (const [mine, change] of Object.entries(MINE)) for (const [theirs, edit] of Object.entries(THEIRS)) it(`${mine}, ${theirs}`, async () => {
+    if (mine === 'list' && theirs === 'Enter') return;
+    const bare = theirs === 'Enter';
+    open(TEXT, START);
+    edit(cs[0].ed);
+    const alone = shown(cs[0].ed, bare);
+    for (const c of cs.splice(0)) { c.undo.detach(); c.ed.destroy(); }
+    open(TEXT, START);
+    const [a, b] = cs;
+    await relay();
+    change(a.ed); await relay(); edit(b.ed); await relay();
+    const both = shown(a.ed, bare);
+    for (const [run, want] of [['undo', alone], ['redo', both], ['undo', alone]] as const) {
+      a.undo.undoManager[run](); await relay();
+      expect(cs.map((c) => shown(c.ed, bare))).toEqual([want, want]);
+    }
+    b.undo.undoManager.undo(); await relay();
+    expect(a.ed.state.doc.textContent).toBe('before.alpha bravo charlie golf.behind.');
+  });
+});

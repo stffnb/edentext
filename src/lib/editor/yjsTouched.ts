@@ -24,6 +24,9 @@ export function touch(tr: Y.Transaction): void {
   const mark = (s: Y.Item | Y.GC) => {
     const block = s instanceof Y.Item && s.parent ? blockOf(s) : null;
     if (block) last.set(block, at);
+    // An element put in or taken out reaches the block it stands in as well.
+    const box = block === s && (s as Y.Item).parentSub === null ? (block!.parent as Y.AbstractType<any>)._item : null;
+    if (box) last.set(box, at);
   };
   tr.afterState.forEach((clock, client) => {
     const from = tr.beforeState.get(client) ?? 0;
@@ -37,8 +40,16 @@ export function touch(tr: Y.Transaction): void {
 /** Whether another client's change ever reached the block an item stands in. */
 export const touched = (it: Y.Item): boolean => { const b = blockOf(it); return !!b && last.has(b); };
 
+const known = new WeakMap<Step, Map<number, number>>();
+
 /** Notes when a step was first made; one a repaired pop made is repaired in turn. */
-export const made = (step: Step, repair: boolean): void => { if (!since.has(step)) since.set(step, repair ? -1 : now); };
+export const made = (step: Step, repair: boolean, tr: Y.Transaction): void => {
+  if (since.has(step)) return;
+  since.set(step, repair ? -1 : now);
+  known.set(step, tr.afterState);
+};
+/** Whether an item came after a step was first made. */
+export const after = (step: Step, it: Y.Item): boolean => it.id.clock >= (known.get(step)?.get(it.id.client) ?? 0);
 export const repaired = (step: Step): boolean => since.get(step) === -1;
 
 /**

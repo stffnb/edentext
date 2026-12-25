@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
 import * as Y from 'yjs';
+import { after as cameAfter } from './yjsTouched';
 
 // A split, a join or a heading deletes text and writes it again. Yjs takes such a step back by
 // its items alone: it restores what the step deleted, also where another client has since taken
@@ -215,7 +216,13 @@ export type Pop = {
   cut: Spans;
   /** Whole elements that go back, each with its original. */
   whole: Copy[];
+  /** By block the step wrote text into: where another's element parted that text. */
+  parted: Map<Y.Item, Part>;
 };
+
+// `from`: the first element another client put into the block; it and all behind it go back as
+// they are, to the block of `src`: behind what `after` goes back to, or where `src` stood.
+type Part = { from: Y.Item; src: Y.Item; after: Y.Item | null };
 
 const setOf = (items: Iterable<Y.Item>): Deletes => {
   const ds = Y.createDeleteSet();
@@ -277,32 +284,59 @@ export function originOf(tr: Y.Transaction, pop: Pop, it: Y.Item): Y.Item | null
  */
 export function planPop(tr: Y.Transaction, step: Step, copies: Copies, keeps: (it: Y.Item) => boolean): Pop {
   const again = copies.restored.get(step);
-  const pop: Pop = { back: new Spans(), stay: new Spans(), going: Y.createDeleteSet(), again: null, along: [], cut: new Spans(), whole: [] };
+  const pop: Pop = { back: new Spans(), stay: new Spans(), going: Y.createDeleteSet(), again: null, along: [], cut: new Spans(), whole: [], parted: new Map() };
   // An element the pop restores takes its text back from where its first letter stands now; what
   // another client has split off behind it stays split off.
   const firstBox = new Map<Y.Item, Y.Item | null>();
   // A copy another client took out leaves its place beside the next one.
   let edge: Edge = {}, behind: Back | null = null, before: Y.ID | null = null;
   const pieces = copies.pieces(tr, step), ends = new Set(pieces.map((p) => p.end));
+  const kept = (l: Y.Item) => !l.deleted && l.content instanceof Y.ContentType && l.content.type instanceof Y.XmlElement
+    && (!Y.isDeleted(step.insertions, l.id) || (!ends.has(l) && keeps(l)));
   // Whether an element that stays stands between a copy and the text it was parted from.
   const behindKept = (src: Y.Item, end: Y.Item): boolean => {
     const from = boxOf(src), first = from && follow(tr, from);
-    let kept = false;
+    let found = false;
     for (let l = boxOf(end)?.left; l; l = l.left) {
-      if (l === first) return kept;
-      if (!l.deleted && l.content instanceof Y.ContentType && l.content.type instanceof Y.XmlElement) kept ||= !Y.isDeleted(step.insertions, l.id) || (!ends.has(l) && keeps(l));
+      if (l === first) return found;
+      found ||= kept(l);
     }
     return false;
   };
+  // The first element another put into the block a copy stands in since the step wrote there.
+  const firstIn = new Map<Y.Item, Y.Item | null>();
+  const part = (src: Y.Item, to: Y.Item, end: Y.Item): Part | null => {
+    const child = end.parent instanceof Y.XmlText ? boxOf(end) : end, block = child && boxOf(child), home = blockOf(src);
+    if (!block || !home || !isBlock(block) || !isBlock(home) || block === follow(tr, home)) return null;
+    if (!firstIn.has(block)) {
+      let x: Y.Item | null = (block.content as Y.ContentType).type._start;
+      if (!Y.isDeleted(step.insertions, block.id)) {
+        const at = to.parent instanceof Y.XmlText ? boxOf(to) : to;
+        x = at && boxOf(at) === block ? at.right : null;
+      }
+      while (x && !(kept(x) && cameAfter(step, x))) x = x.right;
+      firstIn.set(block, x);
+    }
+    const from = firstIn.get(block)!;
+    if (!from) return null;
+    let p = pop.parted.get(block);
+    if (!p) pop.parted.set(block, p = { from, src, after: null });
+    for (let l: Y.Item | null = child; l; l = l.left) if (l === from) return p;
+    p.after = src;
+    return null;
+  };
   for (const { src, to, end, prev, last, cut, box } of pieces) {
+    // What went back along with a step's copies is linked to where it went: it returns itself.
+    const linked = !!src.redone && src.redone.client === to.id.client && src.redone.clock === to.id.clock;
     if (box) {
       // One another client took out stays out, with all that stood in it.
-      if (!end.deleted) pop.whole.push({ from: end.id, to: src.id, len: 1 });
+      if (!end.deleted) {
+        if (linked) unlink(src);
+        pop.whole.push({ from: end.id, to: src.id, len: 1 });
+      }
       else if (!Y.isDeleted(step.deletions, end.id)) drop(step, src);
       continue;
     }
-    // What went back along with a step's copies is linked to where it went: it returns itself.
-    const linked = !!src.redone && src.redone.client === to.id.client && src.redone.clock === to.id.clock;
     if ((src.redone && !linked) || !src.deleted) { pop.stay.add(end, true); continue; }
     if (prev !== undefined && !(prev && before && prev.client === before.client && prev.clock === before.clock)) { edge = { prev }; behind = null; }
     before = to.lastId;
@@ -320,8 +354,9 @@ export function planPop(tr: Y.Transaction, step: Step, copies: Copies, keeps: (i
       if (!firstBox.has(out)) firstBox.set(out, here);
       from = firstBox.get(out)!;
     }
-    if (!home && !behindKept(src, end) && (here === from || here === where || flowed(here, where))) {
-      if (linked) src.redone = null;
+    const behindTheirs = !home && !!part(src, to, end);
+    if (!home && !behindTheirs && !behindKept(src, end) && (here === from || here === where || flowed(here, where))) {
+      if (linked) unlink(src);
       behind = { from: end.id, to: src.id, len: end.length, end, src, prev: edge.prev ? endAt(tr, edge.prev)?.lastId ?? null : edge.prev, last };
       pop.back.add(end, behind);
       if (cut) pop.cut.add(src, true);
@@ -346,29 +381,50 @@ function flowed(a: Y.Item | null, b: Y.Item | null): boolean {
   return !!x && !!y && x !== y;
 }
 
+const blockOf = (it: Y.Item) => (it.parent instanceof Y.XmlText ? boxOf(it) && boxOf(boxOf(it)!) : boxOf(it));
 const isBlock = (it: Y.Item) => it.content instanceof Y.ContentType && it.content.type instanceof Y.XmlElement && /^(paragraph|heading)$/.test(it.content.type.nodeName);
 
 // An element the pop restores goes beside the one its text stands in now, where another
 // client's Enter or join has since put elements between them.
 function placeElements(tr: Y.Transaction, step: Step, pop: Pop): void {
-  const seen = new Set<Y.Item>();
+  const seen = new Set<Y.Item>(), behind = new Map<Y.Item, Y.Item>();
+  const adjacent = (p: Y.Item, q: Y.Item, over = (it: Y.Item) => it.deleted) => {
+    let x = q.right, y = q.left;
+    while (x && x !== p && over(x)) x = x.right;
+    while (y && y !== p && over(y)) y = y.left;
+    return x === p || y === p;
+  };
+  const stays = (it: Y.Item): boolean => {
+    if (it.deleted) return false;
+    if (!(it.content instanceof Y.ContentType)) return it.countable && (pop.stay.has(it) || !Y.isDeleted(pop.going, it.id));
+    for (let x = it.content.type._start; x; x = x.right) if (stays(x)) return true;
+    return false;
+  };
   for (const { end, src, prev } of pop.back.all()) {
     const p = boxOf(src) && boxOf(boxOf(src)!), q = boxOf(end) && boxOf(boxOf(end)!);
     if (!p || seen.has(p)) continue;
     seen.add(p);
-    if (prev === undefined || !p.deleted || p.redone || !Y.isDeleted(step.deletions, p.id) || !q || q.deleted || Y.isDeleted(pop.going, q.id)) continue;
+    if (prev === undefined || !p.deleted || p.redone || !Y.isDeleted(step.deletions, p.id) || !q || q.deleted) continue;
     const up = boxOf(p), over = up && follow(tr, up);
+    if (Y.isDeleted(pop.going, q.id)) {
+      // Its text's block goes: beside what else stays there of a list the step made, in order.
+      let top: Y.Item | null = q, late = false;
+      for (; top && boxOf(top) !== over; top = boxOf(top)) for (let l = top.left; l && !late; l = l.left) late = stays(l);
+      if (!top || over?.deleted || (!over && top.parent !== p.parent) || (adjacent(p, top) && !(top !== q && stays(top)))) continue;
+      // Past what stood there before, the step itself moved it.
+      if (!adjacent(p, top, (it) => it.deleted || cameAfter(step, it))) continue;
+      const left: Y.Item | null = late ? behind.get(top) ?? top : top.left, copy = insert(tr, p, top.parent as Y.AbstractType<any>, left);
+      if (late) behind.set(top, copy);
+      continue;
+    }
     // Where what held it is gone for good, it goes where its text went, or that would go too.
     const homeless = !!over?.deleted && !Y.isDeleted(step.deletions, over.id) && isBlock(p) && isBlock(q);
     if (!homeless && (boxOf(q) !== over || (!over && p.parent !== q.parent))) continue;
     // With nothing live between the two, Yjs puts it back where it stood.
-    let x = q.right, y = q.left;
-    while (x?.deleted && x !== p) x = x.right;
-    while (y?.deleted && y !== p) y = y.left;
-    if (!homeless && (x === p || y === p)) continue;
+    if (!homeless && adjacent(p, q)) continue;
     // Without a letter before it: on the side it stood on.
     let after = !!prev;
-    for (x = q.right; x && !after; x = x.right) after = x === p;
+    for (let x = q.right; x && !after; x = x.right) after = x === p;
     insert(tr, p, q.parent as Y.AbstractType<any>, after ? q : q.left);
   }
 }
@@ -378,7 +434,7 @@ function placeElements(tr: Y.Transaction, step: Step, pop: Pop): void {
  * any join: between two copies, or anywhere in an element the step made. Runs once the pop has
  * restored the originals, before it deletes the copies.
  */
-export function carryAlong(tr: Y.Transaction, pop: Pop, copied: (from: Y.Item, to: Y.ID, len: number) => void): void {
+export function carryAlong(tr: Y.Transaction, pop: Pop, copied: Copied): void {
   const boxes = new Set(pop.back.all().filter((b) => b.end.parent instanceof Y.XmlText).map((b) => b.end.parent as Y.XmlText));
   // What the pop has just restored stands where it belongs.
   const restored = (it: Y.Item) => it.id.client === tr.doc.clientID && it.id.clock >= (tr.beforeState.get(it.id.client) ?? 0);
@@ -419,6 +475,52 @@ export function carryAlong(tr: Y.Transaction, pop: Pop, copied: (from: Y.Item, t
       } else if (!Y.isDeleted(pop.going, it.id) || pop.stay.has(it)) run.push(it);
     }
     move(null);
+  }
+}
+
+const unlink = (it: Y.Item): void => {
+  it.redone = null;
+  if (it.content instanceof Y.ContentType) it.content.type._map.forEach((attr) => { attr.redone = null; });
+};
+
+type Copied = (from: Y.Item, to: Y.ID, len: number) => void;
+
+// Moves an item with all that lives in it behind `left`; what links to it follows.
+function transplant(tr: Y.Transaction, pop: Pop, it: Y.Item, parent: Y.AbstractType<any>, left: Y.Item | null, copied: Copied): Y.Item {
+  const copy = insert(tr, it, parent, left);
+  if (it.countable) {
+    pop.along.push({ from: it.id, to: copy.id, len: it.length });
+    copied(it, copy.id, it.length);
+  }
+  if (it.content instanceof Y.ContentType) {
+    const from = it.content.type, into = (copy.content as Y.ContentType).type;
+    from._map.forEach((attr, key) => {
+      if (attr.deleted || !(into instanceof Y.XmlElement)) return;
+      into.setAttribute(key, (attr.content as Y.ContentAny).arr.at(-1));
+      attr.redone = into._map.get(key)!.id;
+    });
+    let last: Y.Item | null = null;
+    for (let x = from._start; x; x = x.right) if (!x.deleted) last = transplant(tr, pop, x, into, last, copied);
+  }
+  return copy;
+}
+
+/** Moves what another's element parted from the text that went back into that text's block. */
+export function moveParted(tr: Y.Transaction, pop: Pop, copied: Copied): void {
+  for (const { from, src, after } of pop.parted.values()) {
+    const home = blockOf(src), to = home && follow(tr, home);
+    if (!to || to.deleted) continue;
+    const into = (to.content as Y.ContentType).type;
+    const child = (it: Y.Item) => { const x = follow(tr, it), c = x.parent instanceof Y.XmlText ? boxOf(x)! : x; return !x.deleted && boxOf(c) === to ? c : null; };
+    let left = after && child(after);
+    // Without text before it that went back: behind what stood before the original.
+    for (let x = src.left; x && !left; x = x.left) if (x.countable) left = child(x);
+    for (let x = src.parent instanceof Y.XmlText ? boxOf(src)!.left : null; x && !left; x = x.left) left = child(x);
+    for (let x: Y.Item | null = from; x; x = x.right) {
+      if (x.deleted) continue;
+      left = transplant(tr, pop, x, into, left, copied);
+      x.delete(tr);
+    }
   }
 }
 

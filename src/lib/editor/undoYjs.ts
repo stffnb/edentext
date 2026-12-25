@@ -21,7 +21,7 @@ import './yjsRedo';
 import { applyRemote, encodeState } from './yjsKnown';
 import { Moves, SETTLED, addDeleted, alignBeside, alignLinks, joinStep, keepOwn, keepSteps, linkMoves, linkRestored, madeEmptied } from './yjsMoves';
 import { made, reached, repaired, touch } from './yjsTouched';
-import { Copies, carryAlong, dropLost, isBack, movedBack, notePop, originOf, placeRestored, planPop, type Copy, type Pop } from './yjsRestore';
+import { Copies, carryAlong, dropLost, isBack, moveParted, movedBack, notePop, originOf, placeRestored, planPop, type Copy, type Pop } from './yjsRestore';
 import { isSplitPane } from './extensions/pageBreaks';
 
 // Origin of the side stores' writes into the shared doc (a `StateStep` mirrored).
@@ -343,7 +343,7 @@ export function attachYjsUndo(
   const keeps = (it: Y.Item, foreign: (it: Y.Item) => boolean) => it.content instanceof Y.ContentType && it.content.type instanceof Y.XmlElement && keepsNote(it.content.type, frag, foreign, leaf);
   // Whether an undo or redo deletes `item`: only this client's own text and what holds nothing else.
   function deletes(item: Y.Item): boolean {
-    if (pop && !carried) { carried = true; carryAlong(ydoc._transaction!, pop, authors.copied); }
+    if (pop && !carried) { carried = true; carryAlong(ydoc._transaction!, pop, authors.copied); moveParted(ydoc._transaction!, pop, authors.copied); }
     if (pop?.stay.has(item)) return false;
     // A copy goes once its original is back, else it stays as the only one there is.
     const src = pop && originOf(ydoc._transaction!, pop, item);
@@ -428,7 +428,7 @@ export function attachYjsUndo(
       if (pop) touch(t);
       if (fresh && popping) notePop(t, pop ? [...movedBack(t.doc.store, pop), ...pop.along] : copies.returned(t.doc.store, popping), popping, fresh, copies);
       else if (body && fresh) copies.add(fresh, linkMoves(t, frag, leaf, null, authors.copied), ydoc.store);
-      if (fresh) made(fresh, !!pop);
+      if (fresh) made(fresh, !!pop, t);
       fresh = null;
       return;
     } else if (!rescuing && t.origin !== ySyncPluginKey && t.origin !== REPAIR_ORIGIN) return;
