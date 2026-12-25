@@ -60,13 +60,16 @@ export function reached(tr: Y.Transaction, step: Step, foreign: (it: Y.Item) => 
   const from = since.get(step) ?? -1;
   if (from < 0) return true;
   let hit = false;
+  const next = (x: Y.Item) => (x.redone ? Y.getItem(tr.doc.store, x.redone) as Y.Item | Y.GC : null);
   const look = (s: Y.Item | Y.GC) => {
     // Every copy since, too; what is collected can no longer tell.
     for (let x: Y.Item | Y.GC | null = s, n = 0; x && !hit && n < 1000; n++) {
       if (!(x instanceof Y.Item)) { hit = true; return; }
       const block = blockOf(x);
-      hit = !!block && (foreign(x) || (last.get(block) ?? 0) > from);
-      x = x.redone ? Y.getItem(tr.doc.store, x.redone) as Y.Item | Y.GC : null;
+      hit = !!block && foreign(x);
+      // What went before its block was written again is put back into the block's copy.
+      for (let b: Y.Item | Y.GC | null = block, k = 0; b instanceof Y.Item && !hit && k < 1000; k++, b = next(b)) hit = (last.get(b) ?? 0) > from;
+      x = next(x);
     }
   };
   Y.iterateDeletedStructs(tr, step.insertions, look);
