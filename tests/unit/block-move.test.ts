@@ -3,6 +3,7 @@
 // Moving and sorting paragraphs, list items, table rows and columns (Alt+Shift+arrows, the table
 // ribbon), shifting heading levels and selecting a table's parts: each one undo step,
 // a merged cell never cut, and a recorded move reverted whole by rejecting it.
+import { closeGroup } from '../../src/lib/editor/undo';
 import { describe, it, expect, afterEach } from 'vitest';
 import { Editor } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
@@ -468,7 +469,10 @@ describe('spacing that belongs to a place', () => {
   // One undo gives back the very document.
   const once = (run: () => void) => {
     const before = editor.getJSON();
+    const { dispatch } = editor.view;
+    editor.view.dispatch = (tr) => { closeGroup(tr); dispatch.call(editor.view, tr); };
     run();
+    editor.view.dispatch = dispatch;
     const after = spaces();
     editor.commands.undo();
     expect(editor.getJSON()).toEqual(before);
@@ -527,6 +531,21 @@ describe('spacing that belongs to a place', () => {
     expect(once(() => editor.commands.splitListItem('listItem'))).toEqual(['c 12/-', 'a -/-', 'b -/-', ' -/12']);
     caretAt('c');
     expect(once(() => editor.commands.splitListItem('listItem'))).toEqual([' 12/-', 'c -/-', 'a -/-', 'b -/-', ' -/12']);
+  });
+
+  it('stays when the first or last item goes', () => {
+    const cut = (text: string) => { let at = 0, size = 0; editor.state.doc.descendants((n, pos) => { if (n.type.name === 'listItem' && n.textContent === text) { at = pos; size = n.nodeSize; } }); caretAt(text); editor.view.dispatch(editor.state.tr.delete(at, at + size)); };
+    load(web('a', 'b', 'c', 'd'));
+    expect(once(() => cut('d'))).toEqual(['a 12/-', 'b -/-', 'c -/12']);
+    expect(once(() => cut('a'))).toEqual(['b 12/-', 'c -/12']);
+    load(web('a', 'b', ''));
+    editor.commands.setTextSelection(editor.state.doc.content.size - 8);
+    expect(editor.state.selection.$from.parent.textContent).toBe('');
+    expect(once(() => editor.commands.liftListItem('listItem'))).toEqual(['a 12/-', 'b -/12', ' -/12']);
+    load(web('a', 'b', 'c', 'd'));
+    expect(once(() => cut('b'))).toEqual(['a 12/-', 'c -/-', 'd -/12']);
+    caretAt('c');
+    expect(once(() => editor.commands.liftListItem('listItem'))).toEqual(['a 12/-', 'c -/-', 'd -/12']);
   });
 
   it('stays with a page break before the first item', () => {

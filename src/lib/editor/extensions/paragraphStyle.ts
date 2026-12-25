@@ -14,6 +14,8 @@ import { UNFORMATTED_MARKS } from './trackChanges';
 import { blockDecorations, type BlockDeco } from '../blockDecorations';
 import { setEmptyMark } from '../emptyMark';
 import { isUndoRedo } from '../undo';
+import { keepEdgeSpacing } from '../edgeSpacing';
+import { recordChanges } from '../../storage/trackChanges.svelte';
 
 // The named paragraph style a block uses (LibreOffice's style:style / Word's w:pStyle).
 // Rendered as data-style so the generated document stylesheet (styleCss) can target it;
@@ -310,12 +312,24 @@ function flowPlugin(types: Set<string>, sheet: () => StyleSheet): Plugin<Decorat
   });
 }
 
+// A list that lost its first or last item keeps the space it had there. One split in two, or
+// losing items elsewhere, has both ends as they were.
+function keepShortened(tr: Transaction, was: PMNode, pos: number): void {
+  const now = pos <= tr.doc.content.size ? tr.doc.nodeAt(pos) : null;
+  if (now?.type !== was.type || now.childCount >= was.childCount || recordChanges()) return;
+  if (now.firstChild === was.firstChild && now.lastChild === was.lastChild) return;
+  const $pos = tr.doc.resolve(pos);
+  if ($pos.parent.children.slice($pos.index() + 1).some((n) => n.lastChild === was.lastChild)) return;
+  keepEdgeSpacing(tr, was.children, pos + 1, now.childCount);
+}
+
 // An item taken out of its list is plain text: the list's rule would close the gaps between
 // it and the text it joins.
 function leftLists(trs: readonly Transaction[], old: EditorState, state: EditorState): Transaction | null {
   if (!trs.some((t) => t.docChanged) || trs.some((t) => isUndoRedo(t) || t.getMeta('y-sync$'))) return null;
   const tr = state.tr;
   old.doc.nodesBetween(old.selection.from, old.selection.to, (node, pos, parent) => {
+    if (/List$/.test(node.type.name)) keepShortened(tr, node, trs.reduce((p, t) => t.mapping.map(p, 1), pos));
     if (!node.isTextblock) return true;
     if (parent?.type.name !== 'listItem' || node.attrs.contextualSpacing !== true) return false;
     const at = trs.reduce((p, t) => t.mapping.map(p, 1), pos), $at = state.doc.resolve(at), now = $at.nodeAfter;
