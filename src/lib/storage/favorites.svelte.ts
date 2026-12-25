@@ -29,7 +29,7 @@ export function changeFavorites(change: (now: CommandGroup[]) => CommandGroup[])
   // A sole group that was never named and holds nothing is as good as none.
   current = groups.some((g) => g.name || g.commands.length) ? groups : [];
   try {
-    if (current.length) prefs.setItem(KEY, JSON.stringify(current));
+    if (current.length) prefs.store(KEY, JSON.stringify(current));
     else prefs.removeItem(KEY);
     unstored = false;
   } catch { unstored = true; /* storage refused: it lasts as long as the tab */ }

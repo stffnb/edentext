@@ -68,7 +68,7 @@ function listedRaw(): string | null {
 
 /** Throws where localStorage is full or blocked. */
 export function writeListed(list: AutoTextEntry[]): void {
-  if (list.length) prefs.setItem(AUTOTEXT_KEY, JSON.stringify(storedListJson(list)));
+  if (list.length) prefs.store(AUTOTEXT_KEY, JSON.stringify(storedListJson(list)));
   else prefs.removeItem(AUTOTEXT_KEY);
 }
 

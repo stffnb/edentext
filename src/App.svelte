@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md -->
 
 <script lang="ts">
-  import { keepPref, prefs } from './lib/storage/prefs';
+  import { prefs } from './lib/storage/prefs';
   import ReadGate from './lib/components/ReadGate.svelte';
   import { onMount, tick as domUpdated, untrack } from 'svelte';
   import { cubicOut } from 'svelte/easing';
@@ -931,7 +931,7 @@
   function setZoom(value: number, keepFit = false) {
     if (!keepFit) setZoomFit('none');
     zoom = clampZoom(value);
-    keepPref('edentext-zoom', String(zoom));
+    prefs.setItem('edentext-zoom', String(zoom));
   }
   // Page width and whole page follow the window until another zoom is chosen.
   // A first start in a window narrower than the page fits its width rather than cutting it.
@@ -939,7 +939,7 @@
     ?? (typeof presetZoom === 'string' ? presetZoom : presetZoom === undefined && prefs.getItem('edentext-zoom') === null && innerWidth < 860 ? 'pageWidth' : 'none'));
   function setZoomFit(fit: ZoomFit) {
     zoomFit = fit;
-    keepPref('edentext-zoom-fit', fit);
+    prefs.setItem('edentext-zoom-fit', fit);
   }
   let zoomMenuOpen = $state(false);
 

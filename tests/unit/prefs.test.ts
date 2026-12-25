@@ -43,18 +43,31 @@ describe('preference namespaces', () => {
   });
 });
 
+describe('a full storage', () => {
+  it('keeps a refused setting for the page, unless another tab stores a later one', async () => {
+    const { prefs } = await load('');
+    prefs.setItem('edentext-zoom', '100');
+    const full = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new DOMException('full', 'QuotaExceededError'); });
+    try { prefs.setItem('edentext-zoom', '80'); } finally { full.mockRestore(); }
+    expect([prefs.getItem('edentext-zoom'), localStorage.getItem('edentext-zoom')]).toEqual(['80', '100']);
+    localStorage.setItem('edentext-zoom', '120');
+    expect(prefs.getItem('edentext-zoom')).toBe('120');
+  });
+});
+
 // Cookies blocked, a sandboxed frame or a third-party one: the browser throws at the mere look at it.
 describe('a browser that blocks its storage', () => {
-  it('starts, keeps the document in memory and lets a view setting pass', async () => {
+  it('starts, keeps the document in memory and a setting as long as the page', async () => {
     const own = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')!;
     const denied = () => { throw new DOMException('denied', 'SecurityError'); };
     for (const name of ['localStorage', 'sessionStorage']) vi.stubGlobal(name, null);
     Object.defineProperty(globalThis, 'localStorage', { configurable: true, get: denied });
     try {
-      const { prefs, keepPref } = await load('');
+      const { prefs } = await load('');
       expect(prefs.getItem('edentext-zoom')).toBeNull();
-      expect(() => keepPref('edentext-zoom', '80')).not.toThrow();
-      expect(() => prefs.setItem('edentext-zoom', '80')).toThrow();
+      prefs.setItem('edentext-zoom', '80');
+      expect(prefs.getItem('edentext-zoom')).toBe('80');
+      expect(() => prefs.store('edentext-zoom', '80')).toThrow();
       const scope = await import('../../src/lib/storage/docScope');
       expect(scope.volatile).toBe(true);
       await scope.pruneOldDocuments();

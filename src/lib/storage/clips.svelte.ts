@@ -143,7 +143,7 @@ export function setKeepClips(on: boolean): void {
     if (!keep) return;
     try {
       await markKeeping();
-      prefs.setItem(KEEP_KEY, '1');
+      prefs.store(KEEP_KEY, '1');
     } catch (err) {
       keep = false;
       throw err;
@@ -155,7 +155,7 @@ export function setKeepClips(on: boolean): void {
 
 function stop(): void {
   // Left standing until the items are deleted, so the next start finishes what fails now.
-  try { prefs.setItem(KEEP_KEY, 'clear'); } catch { /* the items go all the same */ }
+  prefs.setItem(KEEP_KEY, 'clear');
   tell('off');
   void inTurn('delete', async () => {
     await dropClips(true);

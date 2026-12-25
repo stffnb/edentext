@@ -17,25 +17,35 @@ export const storageBlocked = (() => {
   try { return globalThis.localStorage === null; } catch { return true; }
 })();
 
-type Prefs = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+/** `setItem` never throws: refused, the value lasts as long as the page. `store` throws. */
+export type Prefs = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> & { store: Storage['setItem'] };
 
 // Late-bound, so a test's stubbed storage counts; without one, nothing is read or kept.
-// A write's error (quota, blocked storage) passes through; a blocked store reads as empty.
-function over(store: () => Storage | undefined): Prefs {
+function over(storage: () => Storage | undefined): Prefs {
+  // What the storage refused, with what it holds instead: another tab's later value wins.
+  const unkept = new Map<string, { value: string; behind: string | null }>();
+  const read = (key: string) => {
+    try { return storageBlocked ? null : storage()?.getItem(prefKey(key)) ?? null; } catch { return null; }
+  };
+  const store = (key: string, value: string) => { storage()?.setItem(prefKey(key), value); unkept.delete(key); };
   return {
-    getItem: (key) => (storageBlocked ? null : store()?.getItem(prefKey(key)) ?? null),
-    setItem: (key, value) => store()?.setItem(prefKey(key), value),
-    removeItem: (key) => store()?.removeItem(prefKey(key)),
+    getItem(key) {
+      const held = unkept.get(key), stored = read(key);
+      return held && held.behind === stored ? held.value : stored;
+    },
+    setItem(key, value) {
+      try { store(key, value); } catch { unkept.set(key, { value, behind: read(key) }); }
+    },
+    removeItem(key) {
+      unkept.delete(key);
+      try { storage()?.removeItem(prefKey(key)); } catch { /* blocked: nothing is stored */ }
+    },
+    store,
   };
 }
 
 /** The app's preferences: localStorage, in this mode's namespace. */
 export const prefs: Prefs = over(() => globalThis.localStorage);
-
-/** Keeps a preference where that is possible; else it lasts as long as the page. */
-export function keepPref(key: string, value: string): void {
-  try { prefs.setItem(key, value); } catch { /* full or blocked */ }
-}
 
 /** Per-tab state that is not a document's: sessionStorage, in this mode's namespace. */
 export const tabPrefs: Prefs = over(() => globalThis.sessionStorage);

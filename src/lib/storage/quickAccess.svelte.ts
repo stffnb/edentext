@@ -36,7 +36,7 @@ export function changeQuickAccess(change: (now: QuickAccess) => Partial<QuickAcc
   current = { ...now, ...change(now) };
   try {
     if (current.position === 'off' && !current.commands.length) prefs.removeItem(KEY);
-    else prefs.setItem(KEY, JSON.stringify(current));
+    else prefs.store(KEY, JSON.stringify(current));
     unstored = false;
   } catch { unstored = true; /* storage refused: it lasts as long as the tab */ }
 }

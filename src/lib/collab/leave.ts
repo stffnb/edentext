@@ -105,7 +105,7 @@ export async function putOpening(opening: Opening): Promise<void> {
       return idbRequest(db, STORE, 'readwrite', (s) => s.put({ file: { ...opening.file, handle: null } }, id));
     });
   } finally { db.close(); }
-  tabPrefs.setItem(TAB, id);
+  tabPrefs.store(TAB, id);
 }
 
 export async function takeOpening(): Promise<Opening | null> {
