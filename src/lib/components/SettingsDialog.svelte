@@ -527,16 +527,18 @@
             <div class="info"><div class="name">{t().settings.spelling}</div><div class="desc">{spellingOff ? t().settings.spellingHostOff : t().settings.spellingHint}</div></div>
             <Toggle label={t().settings.spelling} checked={!spellingOff && spellingChosen()} disabled={spellingOff} onchange={setSpellingOn} />
           </div>
-          <div class="row" data-setting="spellLanguage">
+          <!-- The grammar check goes by the language too. -->
+          {@const checksOff = (spellingOff || !spellingChosen()) && !grammarEnabled()}
+          <div class="row sub" data-setting="spellLanguage" class:dim={checksOff}>
             <div class="info"><div class="name">{t().spellPicker.label}</div><div class="desc">{t().settings.spellLanguageHint}</div></div>
-            <ReadGate><select value={documentLanguage} onchange={(e) => onLanguage(e.currentTarget.value)}>
+            <ReadGate><select value={documentLanguage} disabled={checksOff} onchange={(e) => onLanguage(e.currentTarget.value)}>
               {#each LANGUAGES as l (l.code)}<option value={l.code}>{l.noDict ? `${l.label} ${t().spellPicker.noDictionary}` : l.label}</option>{/each}
               <option value={NO_LANGUAGE}>{t().spellPicker.noSpellCheck}</option>
             </select></ReadGate>
           </div>
-          <div class="row" data-setting="autoLanguage">
+          <div class="row sub" data-setting="autoLanguage" class:dim={checksOff}>
             <div class="info"><div class="name">{t().spellPicker.autoDetect}</div><div class="desc">{t().spellPicker.autoDetectHint}</div></div>
-            <Toggle label={t().spellPicker.autoDetect} checked={autoLanguage()} onchange={setAutoLanguage} />
+            <Toggle label={t().spellPicker.autoDetect} checked={autoLanguage()} disabled={checksOff} onchange={setAutoLanguage} />
           </div>
           {@const grammarHost = hostGrammar()}
           {@const grammarRemote = grammarServer()}
