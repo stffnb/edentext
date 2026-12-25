@@ -3,7 +3,7 @@
 import type { Editor } from '@tiptap/core';
 import { withoutDefaults } from '../storage/autosave';
 import { docStore, documentEntries, freshSlot, keepAsNewDocument, volatile } from '../storage/docScope';
-import { idbRequest, openDb } from '../storage/idb';
+import { idbRequest, idbWrite, openDb } from '../storage/idb';
 import { keepEmbeddedFonts } from '../storage/embeddedFontStore';
 import { putImages, stashImages, withHeldImages } from '../storage/imageStore';
 import { tabPrefs } from '../storage/prefs';
@@ -99,10 +99,10 @@ export async function putOpening(opening: Opening): Promise<void> {
   const id = Date.now().toString(36) + Math.random().toString(36).slice(2);
   const db = await openDb(DB, STORE);
   try {
-    await idbRequest(db, STORE, 'readwrite', (s) => s.put(opening, id)).catch(() => {
+    await idbWrite(db, STORE, (s) => s.put(opening, id)).catch(() => {
       // A handle that cannot be cloned (the desktop app's path handle) goes without: Save asks where.
       if (!('file' in opening)) throw new Error('opening not stored');
-      return idbRequest(db, STORE, 'readwrite', (s) => s.put({ file: { ...opening.file, handle: null } }, id));
+      return idbWrite(db, STORE, (s) => s.put({ file: { ...opening.file, handle: null } }, id));
     });
   } finally { db.close(); }
   tabPrefs.store(TAB, id);

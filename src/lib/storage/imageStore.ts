@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
-import { openDb, idbRequest } from './idb';
+import { openDb, idbRequest, idbWrite } from './idb';
 import { fnv1a } from '../utils/hash';
 import type { EditorState, Transaction } from '@tiptap/pm/state';
 
@@ -154,7 +154,7 @@ export async function putImages(blobs: Map<string, string>, sweep = true): Promi
     const db = await openDb(DB_NAME, STORE);
     const known = await idbRequest<IDBValidKey[]>(db, STORE, 'readonly', (s) => s.getAllKeys());
     for (const [key, src] of blobs) {
-      if (!known.includes(key)) await idbRequest(db, STORE, 'readwrite', (s) => s.put(src, key));
+      if (!known.includes(key)) await idbWrite(db, STORE, (s) => s.put(src, key));
       confirmed.add(key);
       if (!sweep) pinned.add(key);
     }

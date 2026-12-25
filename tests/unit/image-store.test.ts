@@ -70,6 +70,13 @@ describe('stashImages', () => {
     fetchImagesWith(null);
   });
 
+  // A full storage shows only as the write commits: the picture then stays in the document.
+  it('confirms no picture whose write was not committed', async () => {
+    vi.stubGlobal('indexedDB', { open: fakeIndexedDb({ full: true }).open });
+    expect(await putImages(new Map([['refused', big('Q')]]), false)).toBe(false);
+    expect(isStored('refused')).toBe(false);
+  });
+
   // A chart's large parts (its workbook) and a picture bullet's or watermark's pictures go the
   // way of a picture's: into the store, by key in a session, back for whatever leaves.
   const chart = () => ({ format: 'docx', kind: 'chart', type: 'bar', parts: [
