@@ -58,7 +58,8 @@ export function measureAutofit(view: EditorView, pos: number, mode: TableAutofit
   for (const el of parts) {
     el.parentElement!.style.marginLeft = `calc(var(--sec-inset-left, 0px) + ${indent}cm)`;
     el.parentElement!.style.marginRight = 'var(--sec-inset-right, 0px)';
-    el.style.width = mode === 'window' ? '100%' : 'auto';
+    // Not auto: Firefox lays a table in columns out as a block, which auto makes full width.
+    el.style.width = mode === 'window' ? '100%' : 'fit-content';
     el.style.tableLayout = 'auto';
     el.classList.add('autofit-measure');
     el.querySelectorAll<HTMLElement>(':scope > colgroup > col').forEach((c) => { c.style.width = ''; });
