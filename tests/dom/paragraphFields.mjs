@@ -73,6 +73,8 @@ export async function paragraphFields(browser, port, check, pageErrors) {
     return Object.fromEntries(keys.map((k, i) => [k, values[i]]));
   }, [where, KEYS, NUMBER.ribbon]);
   try {
+    // Recording changes asks for a name first.
+    await page.addInitScript(() => localStorage.setItem('edentext-user-name', 'Ann'));
     await page.goto(`http://localhost:${port}/`, { waitUntil: 'load' });
     await page.waitForFunction(() => document.querySelector('.tiptap-host .tiptap')?.editor, null, { timeout: 60_000 });
     await page.locator('[role=tab]', { hasText: /^Layout$/ }).first().click();
@@ -166,10 +168,17 @@ export async function paragraphFields(browser, port, check, pageErrors) {
     }
 
     // Every tab at once, with and without change recording: one step, and a second Apply is another.
-    const TRACK = '/src/lib/storage/trackChanges.svelte.ts';
+    // By its button: the preview the suite runs on serves no module of src/.
+    const record = async (on) => {
+      await page.locator('[role=tab]', { hasText: /^Review$/ }).first().click();
+      await page.locator('button[data-cmd="trackChanges"], [data-cmd="trackChanges"] button').first().click();
+      await page.waitForTimeout(80);
+      same('change recording', await page.locator('[data-cmd="trackChanges"].active, [data-cmd="trackChanges"][aria-pressed="true"]').count() > 0, on);
+      await page.locator('[role=tab]', { hasText: /^Layout$/ }).first().click();
+    };
     for (const recording of [false, true]) {
       await load([p('a'), p('b')], 'a', 'b');
-      await page.evaluate(async ([url, on]) => (await import(url)).setRecordChanges(on), [TRACK, recording]);
+      if (recording) await record(true);
       const what = recording ? 'recording, ' : '';
       const NAMES = ['level', 'indentRight', 'keepNext', 'dropCap', ...SPACES];
       const now = async () => (await attrs(...NAMES)).replaceAll('[object Object]', 'cap');
@@ -197,7 +206,7 @@ export async function paragraphFields(browser, port, check, pageErrors) {
       await undo();
       same(`${what}two undos`, await now(), before);
     }
-    await page.evaluate(async (url) => (await import(url)).setRecordChanges(false), TRACK);
+    await record(false);
 
     // An option no block takes does not stay standing.
     await load([{ type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [p('a')] }] }] }], 'a');
