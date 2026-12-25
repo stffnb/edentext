@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
 import { Extension } from '@tiptap/core';
-import { Plugin } from '@tiptap/pm/state';
+import { Plugin, Selection } from '@tiptap/pm/state';
 import type { Node as PmNode } from '@tiptap/pm/model';
 import type { Mapping, StepMap } from '@tiptap/pm/transform';
 import type { EditorView } from '@tiptap/pm/view';
@@ -46,12 +46,22 @@ function record(t: Tracker): void {
   for (let y = top + 2; y < box.bottom; y += 16) {
     const hit = view.posAtCoords({ left: x, top: y });
     if (!hit) continue;
-    const at = coordsAt(view, hit.pos, 1);
+    const text = inText(view, hit.pos);
+    const at = coordsAt(view, text, 1);
     if (at.top < top - 2) continue;
-    const pos = lineStart(view, hit.pos, at.top);
+    const pos = lineStart(view, text, at.top);
     t.anchor = { pos, top: coordsAt(view, pos, 1).top - box.top, doc: view.state.doc, scale: scaleOf(view) };
     return;
   }
+}
+
+// A hit beside a cell's or list item's text (WebKit's on a column's border) moves into that
+// text: a handle drawn at the cell's end would shift the coordinates there by a row.
+function inText(view: EditorView, pos: number): number {
+  const $pos = view.state.doc.resolve(pos);
+  if (!$pos.depth || $pos.parent.inlineContent) return pos;
+  const near = Selection.near($pos, $pos.nodeBefore ? -1 : 1).$head;
+  return near.parent.inlineContent ? near.pos : pos;
 }
 
 // The first position on the line `pos` is drawn on: a rewrap moves a line's middle to
