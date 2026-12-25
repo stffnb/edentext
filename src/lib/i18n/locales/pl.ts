@@ -298,7 +298,7 @@ const pl: Messages = {
     menu: 'Pole',
     hint: 'Wstaw tytuł, autora lub nazwę pliku; pole zmienia się razem z nimi',
     fileName: 'Nazwa pliku',
-    docProperties: "Właściwości dokumentu…",
+    docProperties: "Edytuj właściwości dokumentu…",
     empty: { title: "Dokument nie ma jeszcze tytułu", author: "Dokument nie ma jeszcze autora", subject: "Dokument nie ma jeszcze tematu", keywords: "Dokument nie ma jeszcze słów kluczowych", description: "Dokument nie ma jeszcze komentarzy" },
     fillIn: "Uzupełnij teraz",
   },

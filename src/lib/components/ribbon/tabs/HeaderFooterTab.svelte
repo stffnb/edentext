@@ -4,6 +4,7 @@
   import SetupScopeChoice from '../../SetupScopeChoice.svelte';
   import type { Editor } from '@tiptap/core';
   import RibbonGroup from '../RibbonGroup.svelte';
+  import Icon from '../Icon.svelte';
   import RibbonButton from '../RibbonButton.svelte';
   import DateTimePicker from '../../DateTimePicker.svelte';
   import { anchored, captionClicks, clickOutside, closeMenu, isMenuOpen, toggleMenu } from '../menu.svelte';
@@ -73,7 +74,7 @@
         <button role="menuitem" onclick={() => { closeMenu(); openUserFieldDialog('conditional'); }}>{t().userFields.conditional}</button>
         {/if}
         <hr />
-        <button role="menuitem" onclick={() => { closeMenu(); openDocProperties(); }}>{t().fields.docProperties}</button>
+        <button role="menuitem" onclick={() => { closeMenu(); openDocProperties(); }}><Icon name="pencil" size={16} />{t().fields.docProperties}</button>
       </div>
     {/if}
   </div>

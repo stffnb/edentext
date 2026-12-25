@@ -286,7 +286,7 @@ const pt: Messages = {
     menu: 'Campo',
     hint: 'Inserir o título, o autor ou o nome do ficheiro; o campo acompanha as alterações',
     fileName: 'Nome do ficheiro',
-    docProperties: "Propriedades do documento…",
+    docProperties: "Editar propriedades do documento…",
     empty: { title: "O documento ainda não tem título", author: "O documento ainda não tem autor", subject: "O documento ainda não tem assunto", keywords: "O documento ainda não tem palavras-chave", description: "O documento ainda não tem comentários" },
     fillIn: "Adicionar agora",
   },

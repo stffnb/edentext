@@ -286,7 +286,7 @@ const de: Messages = {
     menu: 'Feld',
     hint: 'Titel, Autor oder Dateinamen einfügen; das Feld ändert sich mit ihnen',
     fileName: 'Dateiname',
-    docProperties: "Dokumenteigenschaften…",
+    docProperties: "Dokumenteigenschaften bearbeiten…",
     empty: { title: "Das Dokument hat noch keinen Titel", author: "Das Dokument hat noch keinen Autor", subject: "Das Dokument hat noch kein Thema", keywords: "Das Dokument hat noch keine Stichwörter", description: "Das Dokument hat noch keine Kommentare" },
     fillIn: "Jetzt eintragen",
   },

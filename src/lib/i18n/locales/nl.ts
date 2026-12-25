@@ -288,7 +288,7 @@ const nl: Messages = {
     menu: 'Veld',
     hint: 'De titel, auteur of bestandsnaam invoegen; wordt bijgewerkt als die verandert',
     fileName: 'Bestandsnaam',
-    docProperties: "Documenteigenschappen…",
+    docProperties: "Documenteigenschappen bewerken…",
     empty: { title: "Het document heeft nog geen titel", author: "Het document heeft nog geen auteur", subject: "Het document heeft nog geen onderwerp", keywords: "Het document heeft nog geen trefwoorden", description: "Het document heeft nog geen opmerkingen" },
     fillIn: "Nu toevoegen",
   },

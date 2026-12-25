@@ -4,6 +4,7 @@
   import SetupScopeChoice from '../../SetupScopeChoice.svelte';
   import type { Editor } from '@tiptap/core';
   import RibbonGroup from '../RibbonGroup.svelte';
+  import Icon from '../Icon.svelte';
   import RibbonButton from '../RibbonButton.svelte';
   import RibbonSubmenu from '../RibbonSubmenu.svelte';
   import { autoTextEntries } from '../../../storage/autoText.svelte';
@@ -419,7 +420,7 @@
   {/each}
 {/snippet}
 {#snippet docPropertiesItem()}
-  <button role="menuitem" data-cmd="fieldDocProperties" onclick={() => { closeMenu(); openDocProperties(); }}>{t().fields.docProperties}</button>
+  <button role="menuitem" data-cmd="fieldDocProperties" onclick={() => { closeMenu(); openDocProperties(); }}><Icon name="pencil" size={16} />{t().fields.docProperties}</button>
 {/snippet}
 {#snippet fieldItems()}
   {@render propertyItems()}

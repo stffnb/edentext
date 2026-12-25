@@ -287,7 +287,7 @@ const zhHans: Messages = {
     menu: '域',
     hint: '插入标题、作者或文件名；它们变化时域也随之更新',
     fileName: '文件名',
-    docProperties: "文档属性…",
+    docProperties: "编辑文档属性…",
     empty: { title: "文档还没有标题", author: "文档还没有作者", subject: "文档还没有主题", keywords: "文档还没有关键词", description: "文档还没有备注" },
     fillIn: "立即填写",
   },

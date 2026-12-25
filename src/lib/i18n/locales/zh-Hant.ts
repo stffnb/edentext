@@ -288,7 +288,7 @@ const zhHant: Messages = {
     menu: '欄位',
     hint: '插入標題、作者或檔案名稱；它們變更時欄位也會跟著更新',
     fileName: '檔案名稱',
-    docProperties: "文件屬性…",
+    docProperties: "編輯文件屬性…",
     empty: { title: "文件還沒有標題", author: "文件還沒有作者", subject: "文件還沒有主旨", keywords: "文件還沒有關鍵字", description: "文件還沒有註解" },
     fillIn: "立即填寫",
   },
