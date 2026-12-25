@@ -199,6 +199,14 @@ export async function paragraphFields(browser, port, check, pageErrors) {
     }
     await page.evaluate(async (url) => (await import(url)).setRecordChanges(false), TRACK);
 
+    // An option no block takes does not stay standing.
+    await load([{ type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [p('a')] }] }] }], 'a');
+    await open();
+    await dialog.locator('select').nth(2).selectOption('2');
+    await page.waitForTimeout(50);
+    same('a level in a cell', `"${(await read('dialog')).level}", Apply ${await button('Apply').isEnabled()}`, '"", Apply false');
+    await close();
+
     // Back to what it was is no change; Enter submits from a typed field alone, never mid-composition.
     await load([p('a', { indent: 1.27 }), p('b', { indent: 1.27 }), p('x')], 'a', 'b');
     await open();

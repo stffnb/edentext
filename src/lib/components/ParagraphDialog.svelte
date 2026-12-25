@@ -80,6 +80,13 @@
     if (keys.every((k) => seen[k] === without[k])) steps = rest;
   }
 
+  // A picked option; the box goes back to what was shown, so one no block takes never stays standing.
+  function picked(e: Event & { currentTarget: HTMLSelectElement }, shown: string): string {
+    const v = e.currentTarget.value;
+    e.currentTarget.value = shown;
+    return v;
+  }
+
   // The field being typed in commits on leaving it, which a click on a button does not do everywhere.
   function commitField() {
     const el = document.activeElement;
@@ -275,14 +282,14 @@
       <div class="grid" class:off={pane !== 'indents'}>
         <label class="row">
           <span>{t().align.section}</span>
-          <select value={seen.align} onchange={(e) => { const v = e.currentTarget.value; put('align', (c) => c.setTextAlign(v as never)); }}>
+          <select value={seen.align} onchange={(e) => { const v = picked(e, seen.align ?? ''); put('align', (c) => c.setTextAlign(v as never)); }}>
             {#each ALIGNS as a}<option value={a}>{t().align[a]}</option>{/each}
           </select>
         </label>
 
         <label class="row">
           <span>{t().paragraphDialog.textDirection}</span>
-          <select value={seen.dir} onchange={(e) => setAttr('dir', (e.currentTarget as HTMLSelectElement).value || null)}>
+          <select value={seen.dir} onchange={(e) => setAttr('dir', picked(e, seen.dir) || null)}>
             <option value="">{t().paragraphDialog.dirPage}</option>
             <option value="ltr">{t().paragraphDialog.dirLtr}</option>
             <option value="rtl">{t().paragraphDialog.dirRtl}</option>
@@ -291,7 +298,7 @@
 
         <label class="row">
           <span>{t().paragraphDialog.outlineLevel}</span>
-          <select value={seen.level} onchange={(e) => { const v = e.currentTarget.value; put('level', (c) => c.setOutlineLevel(v ? Number(v) : null)); }}>
+          <select value={seen.level} onchange={(e) => { const v = picked(e, seen.level); put('level', (c) => c.setOutlineLevel(v ? Number(v) : null)); }}>
             <option value="">{t().paragraphDialog.outlineBody}</option>
             {#each LEVELS as l}<option value={String(l)}>{t().navigator.levelN(l)}</option>{/each}
           </select>
@@ -311,7 +318,7 @@
 
         <label class="row newline">
           <span>{t().toolbarExpanded.lineSpacing}</span>
-          <select value={lineKind} onchange={(e) => pickLineKind((e.currentTarget as HTMLSelectElement).value)}>
+          <select value={lineKind} onchange={(e) => pickLineKind(picked(e, lineKind))}>
             {#each LINE_FACTORS as h}<option value={h}>{h === '1' ? t().toolbarExpanded.lineSingle : h === '2' ? t().toolbarExpanded.lineDouble : num(Number(h))}</option>{/each}
             <option value="multiple">{t().toolbarExpanded.lineMultiple}</option>
             <option value="atLeast">{t().toolbarExpanded.lineAtLeast}</option>
@@ -352,7 +359,7 @@
           <input type="number" {...lengthAttrs(seen.capDistance, 0, 10)} disabled={!seen.cap}
             onchange={(e) => commitTyped(e.currentTarget, distanceText(seen.capDistance), () => atLeast(0, readLength(e.currentTarget)), distanceText, (v) => setDropCap({ distance: v }))} /><em>{unitSymbol()}</em></label>
         <label class="row"><span>{t().findReplace.characterStyle}</span>
-          <select disabled={!seen.cap} value={seen.capStyle === undefined ? MIXED : seen.capStyle ?? ''} onchange={(e) => setDropCap({ style: e.currentTarget.value || null })}>
+          <select disabled={!seen.cap} value={seen.capStyle === undefined ? MIXED : seen.capStyle ?? ''} onchange={(e) => setDropCap({ style: picked(e, seen.capStyle === undefined ? MIXED : seen.capStyle ?? '') || null })}>
             <option value="">{t().ribbon.dropCap.none}</option>
             {#each Object.keys(styleSheet().character) as name}<option value={name}>{styleLabel(name)}</option>{/each}
           </select>
