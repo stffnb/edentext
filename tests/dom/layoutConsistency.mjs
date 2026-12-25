@@ -801,7 +801,9 @@ export async function layoutConsistency(browser, port, check, pageErrors) {
         return page.evaluate(() => { const h = window.__printHtml; delete window.__edentextPrintSink; return h; });
       };
       const [va, vb] = [await vector(tab), await vector(fresh)];
-      check(va === vb, `after the same edits the vector PDF's page is the one the document opened afresh makes (${va.length} and ${vb.length} chars)`);
+      // WebKit's computed lengths differ in the fifth decimal of a pixel.
+      const rounded = (html) => html.replace(/\d+\.\d+(?=px)/g, (n) => (+n).toFixed(3));
+      check(rounded(va) === rounded(vb), `after the same edits the vector PDF's page is the one the document opened afresh makes (${va.length} and ${vb.length} chars)`);
     }
     // A page's header is its first section's; one opening below takes over on the next page.
     if (want('midPageZones')) {
