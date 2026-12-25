@@ -38,6 +38,9 @@ type Site = { s: string; fresh: boolean[] };
 
 const textOf = (chars: Char[]) => chars.map((c) => c.ch).join('');
 
+// Whether an update has text of this client: it knew its own copies of anyone's text.
+const wrote = (t: Y.Transaction, client: number) => (t.afterState.get(client) ?? 0) > (t.beforeState.get(client) ?? 0);
+
 // The runs of this client's text that the update took away (their block deleted) or left
 // behind (everything around them gone), with the text around them before the update.
 function unitsOf(text: Y.XmlText, me: number, known: number, t: Y.Transaction, isNew: (it: Y.Item) => boolean, foreign: (it: Y.Item) => boolean): Unit[] {
@@ -62,7 +65,7 @@ function unitsOf(text: Y.XmlText, me: number, known: number, t: Y.Transaction, i
       const clock = it.id.clock + i;
       const gone = it.deleted && unseen && !unseen(it.id.client, clock);
       if (theirs && it.deleted && unseen && !gone) continue;
-      all.push({ ch: str[i], clock, item: it, attrs, own: !theirs && !gone, live: !it.deleted, known: !it.deleted && it.id.client === me && clock < known, theirs });
+      all.push({ ch: str[i], clock, item: it, attrs, own: !theirs && !gone, live: !it.deleted, known: !it.deleted && (it.id.client === me ? clock < known : wrote(t, it.id.client)), theirs });
     }
   }
   const textLive = !text._item?.deleted;
