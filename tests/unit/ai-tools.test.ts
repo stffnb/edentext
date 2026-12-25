@@ -15,6 +15,8 @@ import { comments } from '../../src/lib/editor/extensions/comment';
 import { answerComment, mentionsAi, runTool, runTurn, type AiHost, type PageSetup, type TurnContext } from '../../src/lib/ai/tools';
 import type { ToolCall } from '../../src/lib/ai/client';
 import { TurnChanges } from '../../src/lib/ai/turnChanges';
+import { setRecordChanges } from '../../src/lib/storage/trackChanges.svelte';
+import { RECORDING } from '../../src/lib/editor/extensions/trackChanges';
 
 const AI = 'AI';
 
@@ -601,6 +603,28 @@ describe('a reply\'s direct changes', () => {
     expect(changes.count('r1')).toBe(0);
     changes.destroy();
     editor.destroy();
+  });
+
+  // While the user records, the recording's own marks go back with the edit they belong to.
+  it('leaves no format change behind when undone while recording', () => {
+    const editor = makeEditor('<p><strong>Bold</strong> text</p>');
+    const before = JSON.stringify(editor.getJSON());
+    setRecordChanges(true);
+    try {
+      const changes = new TurnChanges(editor);
+      changes.begin('r1');
+      expect(runTool(turn(editor), call('format', { from: 1, clear: true })).result).toBe('ok');
+      changes.end();
+      expect(JSON.stringify(editor.getJSON())).toContain('formatChange');
+      const tr = editor.state.tr;
+      changes.undo('r1', tr);
+      editor.view.dispatch(tr.setMeta(RECORDING, true));
+      expect(JSON.stringify(editor.getJSON())).toBe(before);
+      changes.destroy();
+    } finally {
+      setRecordChanges(false);
+      editor.destroy();
+    }
   });
 
   // Two replies, settled in either order and either way: each takes back its own only.

@@ -581,7 +581,7 @@ export function attachYjsUndo(
       return i % 2 || from === null || to === null || from > to ? [] : [from, to];
     });
   };
-  const tracked = (tr: Transaction) => !tr.getMeta(ySyncPluginKey) && !tr.getMeta(STATE_RESTORED) && tr.getMeta('addToHistory') !== false;
+  const tracked = (tr: Transaction) => !tr.getMeta(ySyncPluginKey) && tr.getMeta(STATE_RESTORED) !== true && tr.getMeta('addToHistory') !== false;
   const before = ({ transaction: tr, nextState }: { transaction: Transaction; nextState: EditorState }) => {
     rescuing = !!tr.getMeta(RESCUED) || !!tr.getMeta(SETTLED);
     if (!tr.docChanged || !tracked(tr)) return;
@@ -609,7 +609,7 @@ export function attachYjsUndo(
   // and its paragraphs).
   const mirror = ({ transaction, appendedTransactions }: { transaction: Transaction; appendedTransactions: Transaction[] }) => {
     const trs = [transaction, ...appendedTransactions];
-    if (trs.some((t) => t.getMeta(STATE_RESTORED) || t.getMeta(ySyncPluginKey))) return;
+    if (trs.some((t) => t.getMeta(STATE_RESTORED) === true || t.getMeta(ySyncPluginKey))) return;
     const steps = trs.flatMap((t) => t.steps.filter((s): s is StateStep => s instanceof StateStep));
     if (!steps.length) return;
     const alone = !trs.some((t) => t.docChanged);
@@ -624,6 +624,8 @@ export function attachYjsUndo(
       }
     }, STATE_ORIGIN);
     if (alone) { stop(); prev = []; }
+    // A reply's Undo wrote whole stores back; what others changed in them since stays.
+    if (trs.some((t) => t.getMeta(STATE_RESTORED))) apply(steps.map((s) => s.id));
   };
 
   // What an undo or another author put back in the map reaches the stores as a body

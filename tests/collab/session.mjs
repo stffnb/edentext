@@ -427,6 +427,26 @@ try {
   check(same(va, vb) && va.text.includes('Slow') && va.width < 1000 && aiRequests === 2,
     `the assistant's tool calls reach the joiner (${brief(va)} | ${brief(vb)}; ${aiRequests} requests to the mock)`);
   check(aa === 'AI' && ab === 'AI', `the joiner keeps the assistant's recorded changes and records none of its own (${aa} | ${ab})`);
+  // The reply's Undo reaches both, past what B set in the same store since; it undoes as one.
+  const hyphens = (page, set) => page.evaluate(async (v) => {
+    const { layout } = await import('/src/lib/storage/pageLayout.svelte.ts');
+    if (v !== undefined) layout.hyphenate = v;
+    return layout.hyphenate;
+  }, set);
+  await hyphens(b, true);
+  await until(() => hyphens(a));
+  await a.locator('.ai-pane button.act', { hasText: 'Undo' }).last().click();
+  await settle(a);
+  [va, vb] = await converge([a, b], (v) => v.width > 1000 && !v.text.includes('Slow'));
+  const hyphened = [await hyphens(a), await hyphens(b)];
+  check(same(va, vb) && va.width > 1000 && !va.text.includes('Slow') && hyphened.every(Boolean), `the reply's Undo takes its changes back on both and keeps B's page setting (${brief(va)} | ${brief(vb)}, ${hyphened})`);
+  await caret(a, 'end');
+  await a.keyboard.press(`${MOD}+z`);
+  await settle(a);
+  [va, vb] = await converge([a, b], (v) => v.width < 1000 && v.text.includes('Slow'));
+  check(same(va, vb) && va.width < 1000 && va.text.includes('Slow'), `and undoes on both (${brief(va)} | ${brief(vb)})`);
+  await hyphens(b, false);
+  await until(async () => !await hyphens(a));
   await caret(a, 'end');
   await a.keyboard.press(`${MOD}+z`);
   await settle(a);

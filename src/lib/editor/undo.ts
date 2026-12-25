@@ -23,7 +23,8 @@ export type UndoBackend = {
 // prosemirror-state's bit for a transaction that scrolls to its selection.
 const UPDATED_SCROLL = 4;
 
-/** Meta of a body transaction carrying the side stores an undo put back (`StateStep`s). */
+/** Meta of a body transaction carrying the side stores an undo put back (`StateStep`s); `'edit'`
+ *  where that is an edit of the user's own (a reply's Undo), which a shared session passes on. */
 export const STATE_RESTORED = 'stateRestored';
 
 export const pmUndo: UndoBackend = {

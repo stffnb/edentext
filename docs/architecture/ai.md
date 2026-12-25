@@ -132,7 +132,7 @@ The tools, how each edit lands, and the coverage matrix with its prompt budget:
   cut to the question's `historyAt`; a command keeps the selection it was first sent with.
 - **Keep / Undo** under a reply settle in one step its tracked changes (`revs`, run formatting too) and what it changed directly
   (`ai/turnChanges.ts`, recorded between `runTurn`'s `onTools` calls: table structure, cleared formatting, comments, frames, and the page setup, style and language steps the stores land) as inverted steps beside a log of every step
-  since; Undo maps each past later edits, as a selective undo, skipping one they made impossible. Held while the pane is open; zones stay.
+  since; Undo maps each past later edits, as a selective undo, skipping one they made impossible, and with a change made while the user records the marks the recording put on it. Held while the pane is open; zones stay.
 
 ## Attached files
 

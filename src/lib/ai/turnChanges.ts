@@ -12,7 +12,8 @@ import { StateStep } from '../editor/extensions/stateHistory';
 import { RECORDING } from '../editor/extensions/trackChanges';
 import { STATE_RESTORED } from '../editor/undo';
 
-type Change = { at: number; inverse: Step };
+// `record`: a step of the recording's own, which goes back with the edit it marks.
+type Change = { at: number; inverse: Step; record?: boolean };
 
 export class TurnChanges {
   // Every step map since the oldest change still held; indices count from `base`.
@@ -36,7 +37,7 @@ export class TurnChanges {
   end(): void { this.open = null; this.trim(); }
 
   /** How many direct changes reply `id` holds. */
-  count(id: string): number { return this.held.get(id)?.length ?? 0; }
+  count(id: string): number { return this.held.get(id)?.filter((c) => !c.record).length ?? 0; }
 
   /** Keeps what reply `id` did: nothing is left to take back. */
   keep(id: string): void { this.held.delete(id); this.trim(); }
@@ -45,7 +46,7 @@ export class TurnChanges {
    * Takes reply `id`'s changes back in `tr` (which may hold other steps already, as a
    * rejection of its revisions), newest first, each mapped past what came after it. A
    * change the later edits made impossible is skipped. Store changes are put back as an
-   * undo puts them (STATE_RESTORED).
+   * undo puts them, as an edit of the user's own (STATE_RESTORED).
    */
   undo(id: string, tr: Transaction): void {
     const changes = this.held.get(id);
@@ -57,7 +58,7 @@ export class TurnChanges {
     for (let k = changes.length - 1; k >= 0; k--) {
       const { at, inverse } = changes[k];
       const rel = at - first;
-      if (inverse instanceof StateStep) { tr.step(inverse); tr.setMeta(STATE_RESTORED, true); continue; }
+      if (inverse instanceof StateStep) { tr.step(inverse); tr.setMeta(STATE_RESTORED, 'edit'); continue; }
       const mapped = inverse.map(map.slice(rel + 1));
       if (!mapped || tr.maybeStep(mapped).failed) continue;
       map.appendMap(mapped.getMap(), rel);
@@ -69,12 +70,13 @@ export class TurnChanges {
     for (const tr of [root, ...appended]) {
       // A revision is settled by its own Keep/Undo; a plugin's repair follows its edit.
       const direct = this.open != null && !tr.getMeta(RECORDING) && !tr.getMeta('appendedTransaction');
+      const record = tr !== root && !root.getMeta(RECORDING) && !!tr.getMeta(RECORDING);
       tr.steps.forEach((step, i) => {
         const at = this.base + this.log.maps.length;
         this.log.appendMap(step.getMap());
-        if (!this.open || !(direct || step instanceof StateStep)) return;
+        if (!this.open || !(direct || record || step instanceof StateStep)) return;
         const list = this.held.get(this.open) ?? [];
-        list.push({ at, inverse: step.invert(tr.docs[i]) });
+        list.push({ at, inverse: step.invert(tr.docs[i]), record });
         this.held.set(this.open, list);
       });
     }
