@@ -200,6 +200,21 @@ describe('the library in the browser', () => {
     vi.unstubAllGlobals();
   });
 
+  it('does without a database that never answers', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('indexedDB', { open: () => ({}) });
+    localStorage.setItem(KEY, JSON.stringify(old));
+    vi.resetModules();
+    const m = await import('../../src/lib/storage/autoText.svelte');
+    const added = m.addAutoText([{ name: 'New', shortcut: '', category: '', content: '<p>x</p>' }]);
+    await vi.advanceTimersByTimeAsync(60_000);
+    vi.useRealTimers();
+    expect(await added).toBe('stored');
+    expect(names(m)).toEqual(['New', 'Old', 'Two']);
+    localStorage.clear();
+    vi.unstubAllGlobals();
+  });
+
   it('takes no more than its limits, and leaves what is over one usable', async () => {
     vi.resetModules();
     const { AUTOTEXT_LIMITS: limits } = await import('../../src/lib/storage/autoTextLimits');

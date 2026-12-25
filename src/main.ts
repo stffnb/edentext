@@ -9,6 +9,7 @@ import { applyIconColors } from './lib/storage/iconColors.svelte';
 import { loadCatalog, locale, setLocale } from './lib/i18n/i18n.svelte';
 import { reflectLocale } from './lib/i18n/config';
 import { startTabPresence, pruneOldDocuments } from './lib/storage/docScope';
+import { storageBlocked } from './lib/storage/prefs';
 import { dragDialogs } from './lib/utils/dragWindow';
 import { collabKey, embedded } from './lib/embed/mode';
 import { hostDefaults, loadHostConfig } from './lib/storage/hostConfig.svelte';
@@ -54,7 +55,7 @@ window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () 
 
 // Offline support (public/sw.js). Not in dev, where a worker would serve the cached
 // build over the one being edited. The host application decides on an embedded one's.
-if (import.meta.env.PROD && !embedded && 'serviceWorker' in navigator) {
+if (import.meta.env.PROD && !embedded && !storageBlocked && 'serviceWorker' in navigator) {
     window.addEventListener('load', () => {
         navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch(() => {});
     });

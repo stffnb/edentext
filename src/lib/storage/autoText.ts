@@ -8,7 +8,7 @@
 import type { JSONContent } from '@tiptap/core';
 import { fnv1a } from '../utils/hash';
 import { readStoredLists, storedListJson } from '../utils/orderedListTypes';
-import { idbRequest, idbWrite, openDb } from './idb';
+import { DB_WAIT, idbRequest, idbWrite, openDb } from './idb';
 import { prefs, prefKey } from './prefs';
 
 export type AutoTextContent = JSONContent[] | string;
@@ -81,7 +81,7 @@ export function freeName(name: string, taken: { has(name: string): boolean }): s
 }
 
 async function withDb<T>(run: (db: IDBDatabase) => Promise<T>): Promise<T> {
-  const db = await openDb(DB_NAME, STORE);
+  const db = await openDb(DB_NAME, STORE, DB_WAIT);
   try { return await run(db); } finally { db.close(); }
 }
 const all = async (db: IDBDatabase): Promise<AutoTextEntry[]> =>

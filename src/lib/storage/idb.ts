@@ -4,14 +4,24 @@
 // opened per operation and closed again. No versioning beyond the first schema — a
 // store that ever needs a second one gets its own database name instead.
 
-export function openDb(name: string, store: string): Promise<IDBDatabase> {
+/** `wait`: rejects after so many ms without an answer, for a store the user waits on; a
+ *  browser may leave an open hanging, as long as a deletion elsewhere is pending for one. */
+export function openDb(name: string, store: string, wait = 0): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const req = indexedDB.open(name, 1);
     req.onupgradeneeded = () => req.result.createObjectStore(store);
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
+    let late = false;
+    const timer = wait ? setTimeout(() => { late = true; reject(new Error(`No answer from ${name}`)); }, wait) : undefined;
+    req.onsuccess = () => {
+      clearTimeout(timer);
+      if (late) req.result.close();
+      else resolve(req.result);
+    };
+    req.onerror = () => { clearTimeout(timer); reject(req.error); };
   });
 }
+/** How long the user's own libraries wait for their database. */
+export const DB_WAIT = 5000;
 
 export function idbRequest<T>(
   db: IDBDatabase, store: string, mode: IDBTransactionMode, run: (s: IDBObjectStore) => IDBRequest,

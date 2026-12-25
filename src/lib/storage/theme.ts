@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
-import { prefs } from './prefs';
+import { keepPref, prefs } from './prefs';
 import { hostDefaults } from './hostConfig.svelte';
 import { hostStart } from '../embed/mode';
 
@@ -53,7 +53,7 @@ export function loadTheme(): ThemeMode {
 export const themeStored = (): boolean => prefs.getItem(THEME_KEY) !== null;
 
 export function saveTheme(mode: ThemeMode): void {
-    prefs.setItem(THEME_KEY, mode);
+    keepPref(THEME_KEY, mode);
 }
 
 export function loadToolbarExpanded(): boolean {
@@ -61,7 +61,7 @@ export function loadToolbarExpanded(): boolean {
 }
 
 export function saveToolbarExpanded(expanded: boolean): void {
-    prefs.setItem(TOOLBAR_KEY, String(expanded));
+    keepPref(TOOLBAR_KEY, String(expanded));
 }
 
 // The island's Tools category; the caller checks it is one it knows.
@@ -70,7 +70,7 @@ export function loadToolbarCategory(): string | null {
 }
 
 export function saveToolbarCategory(category: string): void {
-    prefs.setItem(TOOLBAR_CATEGORY_KEY, category);
+    keepPref(TOOLBAR_CATEGORY_KEY, category);
 }
 
 export function loadChromeMode(): ChromeMode {
@@ -81,7 +81,7 @@ export function loadChromeMode(): ChromeMode {
 }
 
 export function saveChromeMode(mode: ChromeMode): void {
-    prefs.setItem(CHROME_KEY, mode);
+    keepPref(CHROME_KEY, mode);
 }
 
 export function loadRibbonCollapsed(): boolean {
@@ -89,7 +89,7 @@ export function loadRibbonCollapsed(): boolean {
 }
 
 export function saveRibbonCollapsed(collapsed: boolean): void {
-    prefs.setItem(RIBBON_COLLAPSED_KEY, String(collapsed));
+    keepPref(RIBBON_COLLAPSED_KEY, String(collapsed));
 }
 
 // The command search's ids, most recent first.
@@ -103,7 +103,7 @@ export function loadRecentCommands(): string[] {
 }
 
 export function saveRecentCommands(ids: string[]): void {
-    prefs.setItem(RECENT_COMMANDS_KEY, JSON.stringify(ids));
+    keepPref(RECENT_COMMANDS_KEY, JSON.stringify(ids));
 }
 
 export function loadFormattingMarks(): boolean {
@@ -111,7 +111,7 @@ export function loadFormattingMarks(): boolean {
 }
 
 export function saveFormattingMarks(enabled: boolean): void {
-    prefs.setItem(FORMATTING_MARKS_KEY, String(enabled));
+    keepPref(FORMATTING_MARKS_KEY, String(enabled));
 }
 
 // LibreOffice draws its field shadings by default, and so does this.
@@ -120,7 +120,7 @@ export function loadFieldShading(): boolean {
 }
 
 export function saveFieldShading(enabled: boolean): void {
-    prefs.setItem(FIELD_SHADING_KEY, String(enabled));
+    keepPref(FIELD_SHADING_KEY, String(enabled));
 }
 
 // The sheet number beside each page's bottom right corner; on unless switched off.
@@ -129,7 +129,7 @@ export function loadPageLabels(): boolean {
 }
 
 export function savePageLabels(enabled: boolean): void {
-    prefs.setItem(PAGE_LABELS_KEY, String(enabled));
+    keepPref(PAGE_LABELS_KEY, String(enabled));
 }
 
 /** Whether the user has shown or hidden the ruler themselves. */
@@ -142,7 +142,7 @@ export function loadRuler(): boolean {
 }
 
 export function saveRuler(enabled: boolean): void {
-    prefs.setItem(RULER_KEY, String(enabled));
+    keepPref(RULER_KEY, String(enabled));
 }
 
 // The split is off unless it was switched on; the divider's position is not kept,
@@ -152,7 +152,7 @@ export function loadSplitView(): boolean {
 }
 
 export function saveSplitView(enabled: boolean): void {
-    prefs.setItem(SPLIT_KEY, String(enabled));
+    keepPref(SPLIT_KEY, String(enabled));
 }
 
 export function loadViewMode(): ViewMode {
@@ -161,7 +161,7 @@ export function loadViewMode(): ViewMode {
 }
 
 export function saveViewMode(mode: ViewMode): void {
-  prefs.setItem(VIEW_MODE_KEY, mode);
+  keepPref(VIEW_MODE_KEY, mode);
 }
 
 // Focus mode dims every paragraph but the caret's; the mode itself is never kept.
@@ -170,7 +170,7 @@ export function loadFocusDim(): boolean {
 }
 
 export function saveFocusDim(enabled: boolean): void {
-  prefs.setItem(FOCUS_DIM_KEY, String(enabled));
+  keepPref(FOCUS_DIM_KEY, String(enabled));
 }
 
 export function loadPageColumns(): number {
@@ -179,7 +179,7 @@ export function loadPageColumns(): number {
 }
 
 export function savePageColumns(columns: number): void {
-    prefs.setItem(PAGE_COLUMNS_KEY, String(columns));
+    keepPref(PAGE_COLUMNS_KEY, String(columns));
 }
 
 function resolveMode(mode: ThemeMode): 'light' | 'dark' | 'allBlack' {
@@ -230,7 +230,7 @@ export function loadAccent(): Accent {
 
 export function saveAccent(accent: Accent): void {
   if (accent === 'slate') prefs.removeItem(ACCENT_KEY);
-  else prefs.setItem(ACCENT_KEY, accent);
+  else keepPref(ACCENT_KEY, accent);
 }
 
 // A custom accent goes on <html> inline, where it outranks every theme's own slate.

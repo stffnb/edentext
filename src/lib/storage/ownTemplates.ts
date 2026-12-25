@@ -5,7 +5,7 @@
 // the fields the gallery lists, `b:<id>` the file, which is read only when it is used.
 
 import { sanitizeNameForFile } from './documentName';
-import { idbRequest, idbWrite, openDb } from './idb';
+import { DB_WAIT, idbRequest, idbWrite, openDb } from './idb';
 import { prefKey } from './prefs';
 
 export const MAX_TEMPLATE_MB = 50;
@@ -53,7 +53,7 @@ const listOf = (raw: unknown[]): OwnTemplate[] =>
 const everyMeta = (s: IDBObjectStore) => s.getAll(IDBKeyRange.bound('m:', 'm:\uffff'));
 
 async function withDb<T>(run: (db: IDBDatabase) => Promise<T>): Promise<T> {
-  const db = await openDb(OWN_TEMPLATES_DB, STORE);
+  const db = await openDb(OWN_TEMPLATES_DB, STORE, DB_WAIT);
   try { return await run(db); } finally { db.close(); }
 }
 

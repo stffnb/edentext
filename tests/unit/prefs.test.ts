@@ -43,6 +43,30 @@ describe('preference namespaces', () => {
   });
 });
 
+// Cookies blocked, a sandboxed frame or a third-party one: the browser throws at the mere look at it.
+describe('a browser that blocks its storage', () => {
+  it('starts, keeps the document in memory and lets a view setting pass', async () => {
+    const own = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')!;
+    const denied = () => { throw new DOMException('denied', 'SecurityError'); };
+    for (const name of ['localStorage', 'sessionStorage']) vi.stubGlobal(name, null);
+    Object.defineProperty(globalThis, 'localStorage', { configurable: true, get: denied });
+    try {
+      const { prefs, keepPref } = await load('');
+      expect(prefs.getItem('edentext-zoom')).toBeNull();
+      expect(() => keepPref('edentext-zoom', '80')).not.toThrow();
+      expect(() => prefs.setItem('edentext-zoom', '80')).toThrow();
+      const scope = await import('../../src/lib/storage/docScope');
+      expect(scope.volatile).toBe(true);
+      await scope.pruneOldDocuments();
+      expect(await scope.listDocuments()).toEqual([]);
+      expect(scope.keepAsNewDocument([['edentext-doc', '{}']])).toBeNull();
+    } finally {
+      Object.defineProperty(globalThis, 'localStorage', own);
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
 // Only these touch localStorage/sessionStorage themselves; everything else goes through prefs.ts.
 const ALLOWED = new Set([
   // The wrapper itself.

@@ -5,6 +5,7 @@
 </script>
 
 <script lang="ts">
+  import { storageBlocked } from '../storage/prefs';
   import { loadRetention, saveRetention, volatile, type Retention } from '../storage/docScope';
   import { embedded } from '../embed/mode';
   import { wordCompletion, setWordCompletion } from '../storage/wordCompletion.svelte';
@@ -698,7 +699,7 @@
               {/each}
             </div>
             <div class="desc">{t().settings.protectedHint}</div>
-            {#if (retention === 'none') !== volatile}<div class="notice">{t().settings.restartNeeded}</div>{/if}
+            {#if !storageBlocked && (retention === 'none') !== volatile}<div class="notice">{t().settings.restartNeeded}</div>{/if}
           </div>
           <div class="row" data-setting="keepClips" class:dim={!clipsKeepable}>
             <div class="info">

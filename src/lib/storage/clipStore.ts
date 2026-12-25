@@ -4,7 +4,7 @@
 // while keeping is on and goes with the items, so a tab that has not heard of the switch
 // going off yet finds it missing in the same transaction and writes nothing.
 
-import { idbWrite, openDb } from './idb';
+import { DB_WAIT, idbWrite, openDb } from './idb';
 import { prefKey } from './prefs';
 
 export type StoredClip = { id: string; html: string; text: string };
@@ -25,7 +25,7 @@ export const clipTime = (id: string): number => parseInt(id, 10);
 const sizeIn = (id: string): number => +id.split('-')[1];
 
 async function write(run: (s: IDBObjectStore) => void): Promise<void> {
-  const db = await openDb(DB_NAME, STORE);
+  const db = await openDb(DB_NAME, STORE, DB_WAIT);
   try { await idbWrite(db, STORE, run); } finally { db.close(); }
 }
 

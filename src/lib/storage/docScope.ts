@@ -2,7 +2,7 @@
 
 import { sweepImages } from './imageStore';
 import { collabKey, embedded } from '../embed/mode';
-import { prefs } from './prefs';
+import { prefs, storageBlocked } from './prefs';
 
 // Which document this tab edits. Every document-scoped key hangs off the id, so two
 // tabs never write over each other; the first document keeps the empty id, and with it
@@ -27,7 +27,7 @@ const MAX_DOCS = 10;
 // Embedded, the full editor's documents on the same origin are none of this frame's: it lists none.
 function markers(): Record<string, number> {
   const out: Record<string, number> = {};
-  if (embedded) return out;
+  if (embedded || storageBlocked) return out;
   for (let i = 0; i < localStorage.length; i++) {
     const key = localStorage.key(i);
     if (!key?.startsWith(LIVE)) continue;
@@ -92,8 +92,9 @@ export function saveRetention(r: Retention): void {
 
 // Read once: the open document already sits in localStorage, so `'none'` takes effect
 // at the next start, when the prune drops this tab's own copy too. Embedded, the host
-// application holds the document, so none is kept here either; nor in a joined session.
-export const volatile = embedded || !!collabKey || (() => { try { return loadRetention() === 'none'; } catch { return false; } })();
+// application holds the document, so none is kept here either; nor in a joined session, nor
+// where the browser blocks its storage.
+export const volatile = embedded || !!collabKey || storageBlocked || loadRetention() === 'none';
 
 function memoryStorage(): Storage {
   const map = new Map<string, string>();
@@ -150,7 +151,8 @@ function dropDocument(id: string): void {
 async function heldBy(): Promise<(id: string, at: number) => boolean> {
   const now = Date.now();
   if (typeof navigator === 'undefined' || !navigator.locks) return (_, at) => at > 0 && now - at <= STALE_MS;
-  const { held = [] } = await navigator.locks.query();
+  // Refused where the storage is blocked, and then no document is listed.
+  const { held = [] } = await navigator.locks.query().catch((): LockManagerSnapshot => ({}));
   const ids = new Set(held.map((l) => l.name?.startsWith(LOCK) && l.name.slice(LOCK.length)));
   return (id) => ids.has(id);
 }
@@ -168,6 +170,7 @@ export function pruneOldDocuments(): Promise<void> {
 }
 
 async function prune(): Promise<void> {
+  if (storageBlocked) return;
   const isHeld = await heldBy();
   let docs = Object.entries(markers()).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]));
   const drop = (id: string) => { dropDocument(id); localStorage.removeItem(LIVE + id); };
@@ -280,6 +283,7 @@ export function documentEntries(): [string, string][] {
  * Open replaced. Null when it did not fit.
  */
 export function keepAsNewDocument(values: Iterable<[string, string]>, open = true): string | null {
+  if (storageBlocked) return null;
   // A closed copy never takes the first document's empty id, which this tab may hold.
   const id = pickSlot(open ? markers() : { ...markers(), [docId]: 1 }, Date.now());
   const written: string[] = [];
