@@ -474,6 +474,16 @@ describe('a list item holding more than one block', () => {
       expect(spacing(back), 'no block gains spacing of its own').toBe(0);
     }
   });
+  // Where a list stands must not change its items: a box in an item's paragraph, a cell.
+  it.each([
+    ['a text box in a list item', (b: N[]) => [list([{ type: 'paragraph', content: [{ type: 'textBox', attrs: { width: 280, height: 96, shapeKind: 'textbox' }, content: b }] }])]],
+    ['a table cell', (b: N[]) => [{ type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: b }] }] }, p('end')]],
+  ] as [string, (b: N[]) => N[]][])('keeps items opening with a sub-list, and a sub-list\'s start, in %s', async (_name, wrap) => {
+    const num = (start: number | null, ...items: N[][]) => ({ type: 'orderedList', attrs: { start }, content: items.map((content) => ({ type: 'listItem', content })) });
+    const starts = (n: N): string => (n.type === 'orderedList' && (n.attrs?.start ?? 1) !== 1 ? `#${n.attrs.start}` : '') + n.type + (n.content ? `(${n.content.map(starts).join(',')})` : '');
+    const src = doc(wrap([list([list([p('n')])]), num(null, [p('a'), num(5, [p('five')])]), p('between'), num(null, [p('a')], [num(1, [p('n')], [p('m')])])]));
+    expect(starts(importOdt(await buildOdt(src)).content)).toBe(starts(src));
+  });
   // DOCX keeps them on the paragraph; ODF writes a list item's blocks through styles of their own.
   it('keeps each block\'s page break and keep with next through ODF', async () => {
     const h = { type: 'heading', attrs: { level: 1, breakBefore: 'page', keepNext: false }, content: [{ type: 'text', text: 'Chapter' }] };

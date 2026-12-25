@@ -519,7 +519,8 @@ function splitNestedLists(node: TiptapNode): TiptapNode {
       // A sub-list counting on in its item states its start too, which the editor keeps in step.
       const start = b.type === 'orderedList' && statesStart(node, item, b) && typeof b.attrs?.start === 'number' ? b.attrs.start : null;
       if (start != null) cur.push({ type: 'paragraph', content: [{ type: 'text', text: `${NLI}#${start}` }] });
-      cur.push(isList(b) ? splitNestedLists(b) : b);
+      // A text box in the item's paragraph holds lists too.
+      cur.push(splitNestedLists(b));
     }
     items.push({ ...item, content: cur });
   }
@@ -4064,7 +4065,7 @@ const opensLabelless = (item: TiptapNode): boolean => {
 /** Whether the sub-list `child` states its own start: not where it opens an item without a
  *  label, which counts its level on, unless that item opens a list with nothing before it. */
 export const statesStart = (list: TiptapNode, item: TiptapNode, child: TiptapNode): boolean =>
-  child !== item.content?.[0] || (item === list.content?.[0] && list.attrs?.continueNumbering !== true);
+  child !== item.content?.[item.content[0]?.content?.[0]?.text === NLI + NLI ? 1 : 0] || (item === list.content?.[0] && list.attrs?.continueNumbering !== true);
 export function labelledItems(list: TiptapNode): number {
   const fresh = list.attrs?.continueNumbering !== true;
   return (list.content ?? []).filter((i, at) => {
@@ -6008,7 +6009,10 @@ function buildCellContent(cell: TiptapNode, c: CellBuilder, force: TextProps = {
       if (item.type !== 'listItem') continue;
       const parts: CellListItem['parts'] = [];
       for (const child of item.content ?? []) {
-        if (child.type === 'bulletList' || child.type === 'orderedList') parts.push(walkList(child, style, depth + 1, levels, stated));
+        if (child.type === 'bulletList' || child.type === 'orderedList') {
+          const sub = walkList(child, style, depth + 1, levels, stated);
+          parts.push(statesStart(listNode, item, child) ? sub : { ...sub, start: null });
+        }
         else if (child.type === 'paragraph' || child.type === 'heading') {
           emitSegment(child.content, child.attrs); // one segment per paragraph, in DFS order
           parts.push({ kind: 'paragraph', style: { ...paraStyleFromAttrs(child.attrs, false), ...namedStyle(child) },
