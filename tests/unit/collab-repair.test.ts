@@ -165,14 +165,14 @@ describe('notes put into a shared doc by both, then undone', () => {
       expect(a.ed.getJSON()).toEqual(b.ed.getJSON());
     });
 
-    it(`${kind}s deleted by two who both undo it: each anchor has the text once`, async () => {
+    it(`${kind}s deleted by two who both undo it: anchor and text are back once`, async () => {
       const cs = clients(3, start);
       const [, b, c] = cs;
       dropNote('x0')(b.ed);
       dropNote('x0')(c.ed);
       await relay(cs, () => 0.5);
       for (const x of [b, c]) { x.undo.undoManager.undo(); await relay(cs, () => 0.5); }
-      for (const x of cs) expect(notesOf(x.ed)).toEqual(['B note0', 'B note0', 'B note1']);
+      for (const x of cs) expect([notesOf(x.ed), JSON.stringify(x.ed.getJSON()).split('"noteRef"').length - 1]).toEqual([['B note0', 'B note1'], 2]);
     });
   }
 

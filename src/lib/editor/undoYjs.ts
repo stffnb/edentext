@@ -19,7 +19,7 @@ import { RESCUED, attachRescue } from './yjsRescue';
 import { withMarks } from './yjsMarks';
 import './yjsRedo';
 import { applyRemote, encodeState } from './yjsKnown';
-import { Moves, SETTLED, addDeleted, alignBeside, alignLinks, joinStep, keepSteps, linkMoves, linkRestored, madeEmptied } from './yjsMoves';
+import { Moves, SETTLED, addDeleted, alignBeside, alignLinks, joinStep, keepOwn, keepSteps, linkMoves, linkRestored, madeEmptied } from './yjsMoves';
 import { made, reached, repaired, touch } from './yjsTouched';
 import { Copies, carryAlong, dropLost, isBack, movedBack, notePop, originOf, placeRestored, planPop, type Copy, type Pop } from './yjsRestore';
 import { isSplitPane } from './extensions/pageBreaks';
@@ -393,6 +393,8 @@ export function attachYjsUndo(
   // What this client's undos and redos wrote, whoever's text: only this client can move it on
   // where another's change made meanwhile takes its block away.
   const putBack = Y.createDeleteSet();
+  // What theirs wrote, for the same reason: that client moves it on, also this one's text.
+  let theyPutBack = Y.createDeleteSet();
   const linkLayout = (t: Y.Transaction) => {
     if (editor.isDestroyed) return;
     if (t.origin === um) {
@@ -432,7 +434,13 @@ export function attachYjsUndo(
   // Before the redraw, so the caret and the last range follow text moved by an Enter or a join.
   const linkRemote = (t: Y.Transaction) => {
     if (t.local || editor.isDestroyed) return;
-    linkRestored(t, authors.copied);
+    const back = Y.createDeleteSet();
+    linkRestored(t, (it, to, len) => {
+      back.clients.set(to.client, [...(back.clients.get(to.client) ?? []), { clock: to.clock, len } as never]);
+      authors.copied(it, to, len);
+    });
+    if (back.clients.size) theyPutBack = Y.mergeDeleteSets([theyPutBack, back]);
+    keepOwn(t);
     linkMoves(t, frag, leaf, moves, authors.copied);
   };
   ydoc.on('beforeObserverCalls', linkRemote);
@@ -624,7 +632,7 @@ export function attachYjsUndo(
   repair.setRepairer(repairs);
   editor.registerPlugin(repair.plugin, (p, ps) => [p, ...ps]);
   editor.registerPlugin(sync);
-  const detachRescue = attachRescue(editor, ydoc, binding, um, (it) => authors.foreign(it) && !Y.isDeleted(putBack, it.id), movedOn);
+  const detachRescue = attachRescue(editor, ydoc, binding, um, (it) => (authors.foreign(it) || Y.isDeleted(theyPutBack, it.id)) && !Y.isDeleted(putBack, it.id), movedOn);
   editor.registerPlugin(editorViewOnly(yUndoPlugin({ undoManager: um })));
   editor.on('beforeTransaction', before);
   editor.on('transaction', mirror);

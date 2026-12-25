@@ -184,29 +184,125 @@ export function madeEmptied(item: Y.Item, made: WeakSet<Y.Item>): Y.Item[] {
 }
 
 /**
- * Links what another client's undo or redo put back to the deleted text it stands before (Yjs
- * writes it there), as that client's own links stay with it. A single letter may be typed.
+ * Links what another client's undo or redo put back to the deleted text or element it stands
+ * before (Yjs writes it there), as that client's own links stay with it. A single letter may
+ * be typed, so it counts only within an element that came back.
  */
 export function linkRestored(tr: Y.Transaction, moved: Moved): void {
+  const fresh = (it: Y.Item) => it.id.clock >= (tr.beforeState.get(it.id.client) ?? 0);
+  const link = (it: Y.Item, to: Y.Item) => {
+    it.redone = to.id;
+    markKept(it);
+    markKept(to);
+    if (it.parentSub === null && it.countable) moved(it, to.id, it.length);
+  };
   tr.afterState.forEach((clock, client) => {
     const from = tr.beforeState.get(client) ?? 0;
     if (clock === from || client === tr.doc.clientID) return;
     const structs = tr.doc.store.clients.get(client)!;
-    const fresh = structs.slice(Y.findIndexSS(structs, from));
-    for (const s of fresh) {
-      if (!(s instanceof Y.Item) || s.deleted || s.length < 2 || !s.rightOrigin || !(s.content instanceof Y.ContentString)) continue;
+    for (const s of structs.slice(Y.findIndexSS(structs, from))) {
+      if (!(s instanceof Y.Item) || s.deleted || !s.rightOrigin || s.parentSub !== null) continue;
       const at = Y.getItem(tr.doc.store, s.rightOrigin) as Y.Item | Y.GC;
-      if (!(at instanceof Y.Item) || !at.deleted || at.redone || at.parent !== s.parent || !(at.content instanceof Y.ContentString)) continue;
+      if (!(at instanceof Y.Item) || at.parent !== s.parent) continue;
+      if (s.content instanceof Y.ContentType) {
+        // Several put back side by side all stand before the first of them.
+        for (let x: Y.Item | null = at; x && (x.deleted || fresh(x)); x = x.right) {
+          const pairs = x.deleted && !x.redone && restoredAs(tr, x, s);
+          if (!pairs) continue;
+          for (const [it, to] of pairs) link(it, to);
+          break;
+        }
+        continue;
+      }
+      if (s.length < 2 || !(s.content instanceof Y.ContentString) || !at.deleted || at.redone || !(at.content instanceof Y.ContentString)) continue;
       const off = s.rightOrigin.clock - at.id.clock;
       if (at.content.str.slice(off, off + s.length) !== s.content.str) continue;
       const it = Y.getItemCleanStart(tr, s.rightOrigin);
       if (it.length > s.length) Y.getItemCleanStart(tr, Y.createID(it.id.client, it.id.clock + s.length));
-      it.redone = s.id;
-      markKept(it);
-      markKept(s);
-      moved(it, s.id, s.length);
+      link(it, s);
     }
   });
+}
+
+// What each item of a deleted element came back as in `to`, both cut alike; null where `to`
+// holds anything the element did not. Text deleted before the element went stays unpaired.
+function restoredAs(tr: Y.Transaction, el: Y.Item, to: Y.Item): [Y.Item, Y.Item][] | null {
+  const text = (it: Y.Item) => (it.content instanceof Y.ContentString ? it.content.str : null);
+  type Pair = { it: Y.Item; to: Y.Item; at: number; len: number };
+  const pairs: Pair[] = [];
+  const match = (a: Y.Item, b: Y.Item): boolean => {
+    const x = a.content, y = b.content;
+    if (!(x instanceof Y.ContentType) || !(y instanceof Y.ContentType)) return false;
+    const from = x.type, into = y.type;
+    if ((from instanceof Y.XmlElement ? from.nodeName : '') !== (into instanceof Y.XmlElement ? into.nodeName : '')) return false;
+    const mark = pairs.length;
+    pairs.push({ it: a, to: b, at: 0, len: 1 });
+    let it = from._start;
+    for (let n = into._start; n; n = n.right) {
+      if (n.deleted) continue;
+      const str = text(n);
+      for (let at = 0; at < n.length;) {
+        for (; it; it = it.right) {
+          if (!it.deleted || it.redone) continue;
+          const old = text(it);
+          if (old !== null && str !== null) {
+            const len = Math.min(old.length, str.length - at);
+            if (old.slice(0, len) !== str.slice(at, at + len) || (len < old.length && n.right && !n.right.deleted && n.right.countable && text(n.right) !== null)) continue;
+            pairs.push({ it, to: n, at, len });
+            at += len;
+          } else if (n.content instanceof Y.ContentType) {
+            if (!match(it, n)) continue;
+            at = 1;
+          } else if (it.content.constructor === n.content.constructor && old === null && JSON.stringify(it.content) === JSON.stringify(n.content)) {
+            pairs.push({ it, to: n, at, len: n.length });
+            at = n.length;
+          } else continue;
+          it = it.right;
+          break;
+        }
+        if (!it && at < n.length) {
+          if (!n.countable) break;
+          pairs.length = mark;
+          return false;
+        }
+      }
+    }
+    // An element back without any text or with other attributes is another one.
+    let alike = into._length > 0 || !from._start;
+    into._map.forEach((n, key) => {
+      const old = from._map.get(key);
+      if (n.deleted) return;
+      if (!old || JSON.stringify(old.content) !== JSON.stringify(n.content)) alike = false;
+      else if (old.deleted && !old.redone) pairs.push({ it: old, to: n, at: 0, len: 1 });
+    });
+    if (!alike) pairs.length = mark;
+    return alike;
+  };
+  if (!match(el, to)) return null;
+  const cut = (it: Y.Item, at: number, len: number) => {
+    const x = Y.getItemCleanStart(tr, Y.createID(it.id.client, it.id.clock + at));
+    if (x.length > len) Y.getItemCleanStart(tr, Y.createID(x.id.client, x.id.clock + len));
+    return x;
+  };
+  const ids = pairs.map((p) => ({ a: p.it.id, b: Y.createID(p.to.id.client, p.to.id.clock + p.at), len: p.len }));
+  return ids.map(({ a, b, len }) => [cut(Y.getItem(tr.doc.store, a) as Y.Item, 0, len), cut(Y.getItemCleanStart(tr, b), 0, len)]);
+}
+
+/** Keeps a block another client deleted with text of this client's in it, or a copy of it
+ *  (`linkRestored`): once collected, nothing tells what that client's undo puts back. */
+export function keepOwn(tr: Y.Transaction): void {
+  const me = tr.doc.clientID, blocks = new Set<Y.Item>();
+  Y.iterateDeletedStructs(tr, tr.deleteSet, (s) => {
+    if (!(s instanceof Y.Item) || (s.id.client !== me && !s.keep)) return;
+    for (let x: Y.Item | null = s; x?.deleted; x = (x.parent as Y.AbstractType<any>)._item) if (x.content instanceof Y.ContentType) blocks.add(x);
+  });
+  const keep = (it: Y.Item) => {
+    it.keep = true;
+    if (!(it.content instanceof Y.ContentType)) return;
+    for (let x = it.content.type._start; x; x = x.right) if (Y.isDeleted(tr.deleteSet, x.id)) keep(x);
+    it.content.type._map.forEach(keep);
+  };
+  for (const b of blocks) { markKept(b); keep(b); }
 }
 
 const markKept = (it: Y.Item) => { for (let x: Y.Item | null = it; x && !x.keep; x = (x.parent as Y.AbstractType<any>)._item) x.keep = true; };

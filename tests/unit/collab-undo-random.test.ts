@@ -93,6 +93,7 @@ async function history(seed: number, held: boolean): Promise<string> {
   const wrong = [
     theirs(before).some((l) => !after.includes(l)) && "took the other's text",
     base(after) < base(before) && "took the document's text",
+    !held && new Set(theirs(after)).size < theirs(after).length && "doubled the other's text",
     !held && [...text()].sort().join() !== [...before].sort().join() && 'redo gives other text',
     shown(cs[0]) !== shown(cs[1]) && 'apart',
   ].filter(Boolean).join(', ');
@@ -102,7 +103,7 @@ async function history(seed: number, held: boolean): Promise<string> {
 
 // Seeds that once failed, and a few more.
 it.each([
-  ['one after the other', false, [56, 77, 86, 371, 674]],
+  ['one after the other', false, [13, 30, 56, 77, 86, 173, 195, 196, 265, 299, 371, 399, 412, 441, 471, 473, 608, 645, 674]],
   ['with edits that cross', true, [56, 86, 145, 328, 371, 1, 2, 3, 4, 5]],
 ] as [string, boolean, number[]][])("undoing everything takes nobody else's text: %s", async (_name, held, seeds) => {
   const wrong: string[] = [];
