@@ -35,20 +35,24 @@
   import { listLevelMarker, type ListStyle } from '../../../styles/listStyles';
   import { formatActive, shownColor, type FormatKind } from '../../../editor/styleToggle';
   import { shownEffect, shownLineShapes, shownRun, shownUnderline } from '../../../editor/shownFormat';
+  import { hasRtlBlock } from '../../../editor/extensions/textDirection';
+  import { bodyEditor } from '../../../editor/zoneReview';
   import { styleSheet } from '../../../styles/sheet.svelte';
   import { OPEN_CHARACTER_DIALOG_EVENT, type LineStyle } from '../../../editor/extensions/textEffects';
   import { CASE_CHANGES, applyCase, type CaseChange } from '../../../editor/changeCase';
   import TextEffectsMenu from '../../toolbar/TextEffectsMenu.svelte';
   import TextEffectsIcon from '../../toolbar/TextEffectsIcon.svelte';
   import type { StyleFamily } from '../../../styles/styleSheet';
-  import { styleLabel, t } from '../../../i18n/i18n.svelte';
+  import { styleLabel, t, uiRtl } from '../../../i18n/i18n.svelte';
   import { withShortcut } from '../../../i18n/shortcut';
   import { shortcutHint, type ShortcutId } from '../../../editor/shortcuts';
 
-  let { editor, tick, showFormattingMarks = $bindable(false), onManageStyles, onFind, onParagraphDialog, asianDocument = false, scripts = { cjk: false, cyrillic: false } }: {
+  let { editor, tick, showFormattingMarks = $bindable(false), onManageStyles, onFind, onParagraphDialog, asianDocument = false, rtlDocument = false, scripts = { cjk: false, cyrillic: false } }: {
     editor: Editor | null;
     tick: number;
     asianDocument?: boolean;
+    /** The document's language or one of its pages runs right to left. */
+    rtlDocument?: boolean;
     scripts?: { cjk: boolean; cyrillic: boolean };
     showFormattingMarks?: boolean;
     onManageStyles?: (family: StyleFamily) => void;
@@ -89,6 +93,10 @@
     align: Object.fromEntries((['left', 'center', 'right', 'justify'] as const).map((a) => [a, editor.can().setTextAlign(a)])),
   } : null);
   let dir = $derived(tick >= 0 && editor ? shownDir(editor.view) : '');
+  // Text Direction shows where something runs right to left; elsewhere it stays in the DOM
+  // for the command search and pinned buttons. An open menu keeps it until it closes.
+  let offersDir = $derived(uiRtl() || rtlDocument || isMenuOpen('textDir')
+    || (tick >= 0 && [editor, bodyEditor()].some((e) => !!e && hasRtlBlock(e.state.doc))));
   let isChecklist = $derived(tick >= 0 && !!editor && checklistActive(editor.state));
   let canChecklist = $derived(tick >= 0 && !!editor && editor.can().toggleChecklist());
 
@@ -386,8 +394,8 @@
       <span class="rb-mini-sep"></span>
       <RibbonButton cmd="indentLess" icon="indentLess" title={t().toolbarExpanded.decreaseIndent} disabled={!can?.less} onclick={() => changeIndent(-1)} />
       <RibbonButton cmd="indentMore" icon="indentMore" title={t().toolbarExpanded.increaseIndent} disabled={!can?.more} onclick={() => changeIndent(1)} />
-      <span class="rb-mini-sep"></span>
-      <div class="rb-menu-wrap" use:clickOutside={'textDir'}>
+      {#if offersDir}<span class="rb-mini-sep"></span>{/if}
+      <div class="rb-menu-wrap" class:away={!offersDir} use:clickOutside={'textDir'}>
         <RibbonButton cmd="textDir" icon={dir === 'rtl' ? 'paraRtl' : 'paraLtr'} title={t().paragraphDialog.textDirection} caret active={isMenuOpen('textDir')} onclick={() => toggleMenu('textDir')} />
         {#if isMenuOpen('textDir')}
           <div class="ribbon-menu" use:anchored role="menu">
@@ -501,6 +509,7 @@
   }
 
   .rb-menu-wrap { position: relative; }
+  .away { display: none; }
 
   .glyph {
     display: inline-flex;

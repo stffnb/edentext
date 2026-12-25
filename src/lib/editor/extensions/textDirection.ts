@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
 import { Extension } from '@tiptap/core';
+import type { Node as PMNode } from '@tiptap/pm/model';
 
 // A block's own base direction (ODF style:writing-mode, Word w:bidi), overriding the
 // page's (storage/writingMode.ts) — what a quoted Hebrew or Arabic paragraph in a
@@ -14,6 +15,19 @@ declare module '@tiptap/core' {
       setTextDirection: (dir: 'ltr' | 'rtl' | null) => ReturnType;
     };
   }
+}
+
+const rtlIn = new WeakMap<PMNode, boolean>();
+
+/** Whether a block in `node` runs right to left. Kept per node, so an edit reads only the
+ *  blocks it changed. */
+export function hasRtlBlock(node: PMNode): boolean {
+  let found = rtlIn.get(node);
+  if (found === undefined) {
+    found = node.attrs.dir === 'rtl' || (!node.isTextblock && node.children.some(hasRtlBlock));
+    rtlIn.set(node, found);
+  }
+  return found;
 }
 
 export const TextDirection = Extension.create({

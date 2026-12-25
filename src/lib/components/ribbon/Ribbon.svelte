@@ -52,7 +52,7 @@
   import type { PageFormat } from '../../storage/pageFormat';
   import type { StrokeDash } from '../../utils/shapes';
   import { DEFAULT_HF_DISTANCES, type HfDistances, type HfSet, type HfZone } from '../../storage/headerFooter';
-  import { isAsianTag, numberingScripts, tagForLanguage, type DocumentLanguage } from '../../storage/documentLanguage';
+  import { isAsianTag, isRtlTag, numberingScripts, tagForLanguage, type DocumentLanguage } from '../../storage/documentLanguage';
   import { DEFAULT_PAGE_NUMBERING, type PageNumbering } from '../../storage/pageNumbering';
   import { EMPTY_PAGE_DECOR, type PageDecor } from '../../storage/pageDecor';
   import { DEFAULT_LINE_NUMBERING, type LineNumbering } from '../../storage/lineNumbering';
@@ -701,7 +701,7 @@
 
 {#snippet tabBody(id: Tab, now: number)}
     {#if id === 'home'}
-      <HomeTab {editor} tick={now} asianDocument={isAsianTag(tagForLanguage(documentLanguage) ?? '') || isAsianTag(locale())} scripts={numberingScripts(documentLanguage, documentLanguageOther, locale())} bind:showFormattingMarks {onManageStyles} {onFind} onParagraphDialog={openParagraph} />
+      <HomeTab {editor} tick={now} asianDocument={isAsianTag(tagForLanguage(documentLanguage) ?? '') || isAsianTag(locale())} rtlDocument={pageRtl || extraHfSections.some((s) => s.rtl) || isRtlTag(tagForLanguage(documentLanguage) ?? '')} scripts={numberingScripts(documentLanguage, documentLanguageOther, locale())} bind:showFormattingMarks {onManageStyles} {onFind} onParagraphDialog={openParagraph} />
     {:else if id === 'insert'}
       <InsertTab {editor} tick={now} {hfActive} {pageMargins} {pageOrientation} {pageFormat} bind:hfDistances bind:differentFirstPage bind:differentOddEven {onEditZone} {onManageTableStyles} {onAutoText} {onInsertFile} />
     {:else if id === 'layout'}

@@ -138,6 +138,37 @@ export async function languageMenu(browser, port, check, pageErrors) {
     await forPlace('Deutsch');
     same('for the selection', `${await language()} ${await own()} ${await selection()}`, 'en/- -,-|de-DE 2-4');
 
+    // Home's Text Direction button: out of sight in a left-to-right document, where the search
+    // still sets it; there once a paragraph or the document's language runs right to left.
+    const dirOff = [];
+    const dirs = async (what, want) => {
+      const got = await page.evaluate((sel) => {
+        const button = document.querySelector('.ribbon [data-cmd="textDir"]');
+        return `${button.getClientRects().length ? 'shown' : 'hidden'} ${document.querySelector(sel).editor.state.doc.firstChild.attrs.dir ?? '-'}`;
+      }, BODY);
+      if (got !== want) dirOff.push(`${what}: ${got}, not ${want}`);
+    };
+    const search = async (id, words) => {
+      await page.fill('.cmd-search input', words);
+      await page.click(`#cmd-search-${id}`);
+      await page.waitForTimeout(300);
+    };
+    await page.click('.ribbon-tab:text-is("Home")');
+    await load(PLAIN, 3);
+    await dirs('left to right', 'hidden -');
+    await search('textDir-rtl', 'Text direction');
+    await dirs('set from the search', 'shown rtl');
+    await page.click('.ribbon [data-cmd="textDir"]');
+    await page.click('.ribbon [data-cmd="textDir-ltr"]');
+    await page.waitForTimeout(200);
+    await dirs('set back in its menu', 'hidden ltr');
+    await load(PLAIN, 3);
+    await forDocument('العربية');
+    await dirs('an Arabic document', 'shown -');
+    await key(`${MOD}+z`);
+    await dirs('undone', 'hidden -');
+    check(dirOff.length === 0, `Home's Text Direction button shows only where something runs right to left, and the search works it either way${dirOff.length ? `: ${dirOff.join(' | ')}` : ''}`);
+
     // In a header, from both pickers: the submenu takes the zone's paragraph, the list all of it.
     await load(MIXED, 3);
     await page.click('.ribbon-tab:text-is("Insert")');
