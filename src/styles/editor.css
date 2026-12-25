@@ -265,11 +265,12 @@
   overflow: visible;
 }
 
-/* A page break inside an automatically hyphenated word ends the line by force, which
-   drops the hyphen the break drew (pageBreaks.ts). Out of flow: a line filled to its edge
-   would have no room for it, and the word's first half would go to a line of its own. */
+/* A page break inside an automatically hyphenated word ends the line by force, which drops the
+   hyphen the break drew (pageBreaks.ts). Out of flow, or a full line would have no room for it;
+   a box of its own, it would take the paragraph's first-line indent, too. */
 .paper .tiptap .pb-hyphen {
   position: absolute;
+  text-indent: 0;
   user-select: none;
 }
 .paper .tiptap .pb-hyphen::after {

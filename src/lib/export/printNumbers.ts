@@ -91,6 +91,7 @@ export function breakBeforeFrames(host: El): void {
     if (!spacers.length || block.closest('td, th')) continue;
     const nodes = textNodes(block), text = textOf(nodes);
     const frames = Array.from(block.querySelectorAll<El>('.image-node, .textbox-node')).filter((f) => f.style.float && f.dataset.pageFloat == null);
+    const broken: El[] = [];
     for (const spacer of spacers) {
       const end = spacer.getBoundingClientRect().bottom, line = 24 * drawnZoom(block);
       if (!frames.some((f) => Math.abs(f.getBoundingClientRect().top - end) < line && spacer.compareDocumentPosition(f) & Node.DOCUMENT_POSITION_FOLLOWING)) continue;
@@ -101,7 +102,10 @@ export function breakBeforeFrames(host: El): void {
       stop.style.cssText = 'display: block; break-before: page';
       const rest = last.at + 1 < last.node.length ? last.node.splitText(last.at + 1) : last.node.nextSibling;
       last.node.parentNode!.insertBefore(stop, rest);
+      // A word broken there has its hyphen from the editor: the forced break draws none.
+      if (spacer.previousElementSibling?.matches('.pb-hyphen')) broken.push(stop);
     }
+    for (const stop of broken) stop.before('-');
   }
 }
 
