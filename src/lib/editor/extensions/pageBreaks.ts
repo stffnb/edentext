@@ -2006,6 +2006,7 @@ export const PageBreaks = Extension.create({
         }
 
         // `below`: the natural top of the split before, which this one has to lie under.
+        // `opens`: the block opens a page, so its first line stays there, however tall.
         function findLineSplit(
           el: HTMLElement,
           overflowDistance: number,
@@ -2014,6 +2015,7 @@ export const PageBreaks = Extension.create({
           tall = false,
           hang = 0,
           below = -Infinity,
+          opens = false,
         ): { naturalLineTop: number; docPos: number; hyphen: boolean } | null {
           const lines = getLineRects(el);
           if (lines.length === 0) return null;
@@ -2059,7 +2061,7 @@ export const PageBreaks = Extension.create({
           }
 
           // The last line no split may start on: the split before, or the end of a wrapped atom.
-          let floor = below === -Infinity ? -1 : lines.findLastIndex((l) => toNatural(l.top) - lift <= below + 0.5);
+          let floor = below === -Infinity ? (opens ? 0 : -1) : lines.findLastIndex((l) => toNatural(l.top) - lift <= below + 0.5);
           let k = -1;
           for (let i = floor + 1; i < lines.length; i++) {
             // A line's leading may hang past the page end (Leaf.hang), an in-line atom
@@ -2165,7 +2167,9 @@ export const PageBreaks = Extension.create({
         const spaceAboveIsMargin = () =>
           editorView.dom.closest('.paper')?.getAttribute('data-spacing-model') === 'max';
 
-        function collectLeaves(contentHeight: number, scaleFactor: number): Leaf[] {
+        function collectLeaves(textHeight: (section: number) => number, scaleFactor: number): Leaf[] {
+          let section = 0;
+          let contentHeight = textHeight(0);
           const dom = editorView.dom;
           const marginModel = spaceAboveIsMargin();
           const leaves: Leaf[] = [];
@@ -2300,6 +2304,9 @@ export const PageBreaks = Extension.create({
             // rows — in a Word document only (probed: LibreOffice's TableRowKeep; ODF splits it).
             const freshPage = keepNext && !inTableCell
               && dom.closest('.paper')?.getAttribute('data-spacing-model') === 'max';
+            // The break before the table, or its section's start, is the whole row's, not its first cell's.
+            const broken = !inTableCell && !!tableEl?.dataset.pageBreakBefore;
+            const opens = broken || (!inTableCell && tableEl?.dataset.sectionBreak === 'true');
             const colgroup = tableEl?.querySelector('colgroup');
             const columns = colgroup?.children.length || realRows[0].children.length || 1;
             const leaderIdx = rowSpanGroups(realRows.map((r) => ({
@@ -2391,7 +2398,7 @@ export const PageBreaks = Extension.create({
                 }
                 leaves.push(rowLeaf);
                 if (leader === tr) openGroup = rowLeaf;
-              } else if (tr.dataset.cantSplit === 'true' || (freshPage && !seenRealRow)) {
+              } else if (tr.dataset.cantSplit === 'true' || ((freshPage || opens) && !seenRealRow)) {
                 // A row that may not break starts on a fresh page before it breaks there
                 // anyway (LibreOffice): a zero-height leaf forcing the row's own spacer.
                 leaves.splice(start, 0, {
@@ -2400,7 +2407,7 @@ export const PageBreaks = Extension.create({
                   naturalTop: rowTop,
                   naturalHeight: 0,
                   tableRow: { columns, wrapperEl, isFirstRow: !seenRealRow, inHead: realRow < headerRows },
-                  forceBreakBefore: true,
+                  forceBreakBefore: tr.dataset.cantSplit === 'true' || freshPage || broken,
                 });
               }
               seenRealRow = true;
@@ -2494,6 +2501,9 @@ export const PageBreaks = Extension.create({
                 continue;
               }
               const tag = child.tagName;
+              if (container === dom && (sectionOpenerEl(child) || child.querySelector(':scope > table[data-section-break="true"]'))) {
+                contentHeight = textHeight(++section);
+              }
               // TipTap renders tables inside a <div class="tableWrapper"> node
               // view (see extensions.ts Table config), so the top-level child is
               // the wrapper DIV, not the TABLE. Break the table into per-row leaves.
@@ -2736,7 +2746,6 @@ export const PageBreaks = Extension.create({
           void dom.offsetHeight; // force reflow
 
           const vm = readVerticalMargins(dom);
-          const CONTENT_HEIGHT = vm.contentHeight;
 
           const csRoot = getComputedStyle(dom);
           // Page 1's own header/footer (different first page) may reach further than the
@@ -2807,7 +2816,9 @@ export const PageBreaks = Extension.create({
           const sided = inset.some((g) => g.some(Boolean)) || mirrors.some((g) => g.some(Boolean));
 
           const scale = getScaleFactor();
-          const collected = collectLeaves(CONTENT_HEIGHT, scale);
+          // The height of a section's text area on its pages after the first.
+          const textHeight = (section: number) => paperAt(section) - reachAt(section)[1] - reachAt(section)[3];
+          const collected = collectLeaves(textHeight, scale);
           // A section on other paper than the one before begins a page, however it was
           // inserted: no page holds two sizes, and both word processors break there.
           const paperW = csRoot.getPropertyValue('--pb-section-page-w').split(',').map(Number);
@@ -3005,7 +3016,7 @@ export const PageBreaks = Extension.create({
                 const top = c.naturalTop + cumulativeShift;
                 if (top + c.naturalHeight - (c.hang ?? 0) <= end) foot = top + c.naturalHeight;
                 else {
-                  const split = top < end && c.kind !== 'atomic' ? findLineSplit(c.el, end - top, scale, 1, c.naturalHeight > CONTENT_HEIGHT, c.hang ?? 0) : null;
+                  const split = top < end && c.kind !== 'atomic' ? findLineSplit(c.el, end - top, scale, 1, c.naturalHeight > textHeight(sectionIndex), c.hang ?? 0) : null;
                   if (split) foot = top + split.naturalLineTop;
                   break;
                 }
@@ -3087,21 +3098,27 @@ export const PageBreaks = Extension.create({
               const contentStart = pageTop + topAt(page);
               // The page's notes end its body: those claimed by the leaves above, plus this
               // leaf's own while anchor and note both fit. The first anchor that does not
-              // ends the page at its line, so anchor and note move on together.
-              let contentEnd = grid.contentBottomOf(page);
-              let taken = claimed.get(page) ?? 0;
-              if (taken) contentEnd -= Math.min(taken + sepSpace, CONTENT_HEIGHT - 1);
-              if (span?.cuts.has(page)) contentEnd = Math.min(contentEnd, span.cuts.get(page)!);
-              for (const anchor of leaf.refs ?? []) {
-                const h = noteHeights.get(anchor.id);
-                if (h === undefined) continue;
-                const cost = h + (taken ? 0 : sepSpace);
-                const anchorTop = effectiveTop + anchor.dy;
-                if (anchorTop > contentEnd) break;
-                if (anchorTop > contentEnd - cost) { contentEnd = Math.max(anchorTop, contentStart + 1); break; }
-                contentEnd = Math.max(contentEnd - cost, contentStart + 1);
-                taken += h;
-              }
+              // ends the page at its line, so anchor and note move on together. The leaf's
+              // part on the page begins `from` below its top, moved down by `shift`.
+              const endOn = (pg: number, from: number, shift: number): number => {
+                const start = pageContentStart(pg, topAt(pg), grid);
+                let end = grid.contentBottomOf(pg);
+                let taken = claimed.get(pg) ?? 0;
+                if (taken) end -= Math.min(taken + sepSpace, roomOf(pg) - 1);
+                if (span?.cuts.has(pg)) end = Math.min(end, span.cuts.get(pg)!);
+                for (const anchor of leaf.refs ?? []) {
+                  const h = noteHeights.get(anchor.id);
+                  if (h === undefined || anchor.dy < from) continue;
+                  const cost = h + (taken ? 0 : sepSpace);
+                  const anchorTop = effectiveTop + shift + anchor.dy;
+                  if (anchorTop > end) break;
+                  if (anchorTop > end - cost) return Math.max(anchorTop, start + 1);
+                  end = Math.max(end - cost, start + 1);
+                  taken += h;
+                }
+                return end;
+              };
+              const contentEnd = endOn(page, -Infinity, 0);
 
               // A row that may break and does not fit: its cells take its place where a first line
               // of every cell fits the page and a block is left to cross it (as LibreOffice breaks).
@@ -3176,7 +3193,7 @@ export const PageBreaks = Extension.create({
                   const top = c.naturalTop + rowBaseline;
                   if (top + c.naturalHeight - (c.hang ?? 0) <= contentEnd) partEnd = Math.max(partEnd, top + c.naturalHeight);
                   else if (top < contentEnd && c.kind !== 'atomic') {
-                    const split = findLineSplit(c.el, contentEnd - top, scale, 1, c.naturalHeight > CONTENT_HEIGHT, c.hang ?? 0);
+                    const split = findLineSplit(c.el, contentEnd - top, scale, 1, c.naturalHeight > textHeight(sectionIndex), c.hang ?? 0);
                     if (split) partEnd = Math.max(partEnd, top + split.naturalLineTop);
                   }
                 }
@@ -3242,9 +3259,65 @@ export const PageBreaks = Extension.create({
                 continue;
               }
 
+              // Breaks a splittable leaf at every page end it crosses, from page `pg` on, whose
+              // text ends at `end`. `opens`: nothing stands above it there.
+              const splitLines = (pg: number, end: number, opens: boolean) => {
+                // Only a push onto a page: a lift or an alignment is in `effectiveTop` already.
+                const pushed = breaks.find((b) => b.bandOpenY !== null);
+                let shift = pushed?.height ?? 0;
+                // A cell has no widow-orphan rule: its row breaks at any line (probed in LibreOffice).
+                const guarded = leaf.naturalHeight <= textHeight(sectionIndex) && !leaf.inTableCell
+                  && leaf.el.getAttribute('data-widow-control') !== 'false';
+                // Taller than a page slot: the widow-orphan rule is unsatisfiable there,
+                // and splitting beats overflowing.
+                const minLines = guarded ? MIN_KEPT_LINES : 1;
+                const tall = leaf.naturalHeight > textHeight(sectionIndex);
+                const hang = leaf.hang ?? 0;
+                // Every split lies below the one before, or a line taller than a page would be
+                // moved on forever: it stays on the page it opens and runs over its end.
+                let below = -Infinity;
+                for (;;) {
+                  // Boundaries are in the leaf's spacer-free natural coords, so successive
+                  // splits stay correct.
+                  const boundary = end - effectiveTop - shift;
+                  if (boundary + hang + LINE_FIT_SLACK_PX >= leaf.naturalHeight) return;
+                  let split = findLineSplit(leaf.el, boundary, scale, minLines, tall, hang, below, opens);
+                  if (!split && opens && minLines > 1) split = findLineSplit(leaf.el, boundary, scale, 1, tall, hang, below, opens);
+                  const next = pg + 1;
+                  const target = pageContentStart(next, topAt(next), grid);
+                  if (!split) {
+                    if (opens || pushed || below !== -Infinity) return;
+                    // The first lines miss this page: the leaf moves on whole and splits from there.
+                    const { docPos, row } = leafSpacer(leaf);
+                    if (docPos === null) return;
+                    const h = target + headerExtra(next) - effectiveTop;
+                    breaks.push({ height: h, docPos, row, bandOpenY: target, reason: 'split-fallback-push-whole-leaf', naturalY: 0 });
+                    return;
+                  }
+                  if (!breaks.length) keepShared();
+                  const h = target + headerExtra(next) - (effectiveTop + shift + split.naturalLineTop);
+                  pg = next;
+                  // The line before ran over onto this page or past it: on to this page's end.
+                  if (h > 0) {
+                    breaks.push({
+                      height: h,
+                      docPos: split.docPos,
+                      hyphen: split.hyphen,
+                      row: null,
+                      bandOpenY: target,
+                      reason: 'line-split',
+                      naturalY: split.naturalLineTop,
+                    });
+                    shift += h;
+                    // A page cut short by a spanning cell may pass the line on to the next one.
+                    if (!span?.cuts.has(pg)) below = split.naturalLineTop;
+                  }
+                  end = endOn(pg, h > 0 ? split.naturalLineTop : below, shift);
+                }
+              };
+
               // A manual page break forces the block to the next page's top (never the first
               // leaf, so no leading blank page); once settled at a page top the guard stops.
-              // A forced block that then overflows is split by the normal logic next pass.
               // A section held back for its own side skips the sheets between: its first
               // page is settled above, so the spacer reaches straight for that one.
               const skipTo = leaf.sectionStart && sectionFirstPage > page ? sectionFirstPage : 0;
@@ -3277,9 +3350,7 @@ export const PageBreaks = Extension.create({
                   reason: 'pre-leaf-push-to-content-start',
                   naturalY: 0,
                 });
-              } else if (effectiveTop >= contentEnd && (leaf.kind === 'atomic' || leaf.naturalHeight <= CONTENT_HEIGHT)) {
-                // A page-tall splittable block goes to the line split below, which moves it on
-                // and splits it there.
+              } else if (effectiveTop >= contentEnd) {
                 const target = pageContentStart(page + 1, topAt(page + 1), grid);
                 const { docPos, row } = leafSpacer(leaf);
                 breaks.push({
@@ -3314,7 +3385,7 @@ export const PageBreaks = Extension.create({
                     noPushReason = 'index-breaks-rows';
                   } else if (pageOpener && !cf) {
                     noPushReason = 'page-opener-no-push';
-                  } else if (leaf.naturalHeight <= CONTENT_HEIGHT || cf || leaf.indexHead !== undefined) {
+                  } else if (leaf.naturalHeight <= textHeight(sectionIndex) || cf || leaf.indexHead !== undefined) {
                     // A columns fragment may be pushed even when taller than a page:
                     // the flow splits it again once it sits at the next page top.
                     const target = pageContentStart(page + 1, topAt(page + 1), grid);
@@ -3331,81 +3402,15 @@ export const PageBreaks = Extension.create({
                     noPushReason = 'atomic-too-tall-no-push';
                   }
                 } else {
-                  // A splittable leaf taller than one page crosses several boundaries:
-                  // keep splitting until the rest fits. Boundaries are in the leaf's
-                  // spacer-free natural coords, so successive splits stay correct.
-                  let boundaryNatural = contentEnd - effectiveTop;
-                  let targetPage = page + 1;
-                  let extraShift = 0;
-                  // A cell has no widow-orphan rule: its row breaks at any line (probed in LibreOffice).
-                  const guarded = leaf.naturalHeight <= CONTENT_HEIGHT && !leaf.inTableCell
-                    && leaf.el.getAttribute('data-widow-control') !== 'false';
-                  // Taller than a page slot: the widow-orphan rule is unsatisfiable there,
-                  // and splitting beats overflowing.
-                  const minLines = guarded ? MIN_KEPT_LINES : 1;
-                  const hang = leaf.hang ?? 0;
-                  // Every split lies below the one before, or a line taller than a page would be
-                  // moved on forever: it stays on the page it opens and runs over its end.
-                  let below = -Infinity;
-                  while (boundaryNatural + hang < leaf.naturalHeight) {
-                    const split = findLineSplit(leaf.el, boundaryNatural, scale, minLines, leaf.naturalHeight > CONTENT_HEIGHT, hang, below);
-                    // A page-tall block whose first line misses this page (a tall in-line box,
-                    // or it starts below the page end) moves on whole and splits on from there.
-                    if (split === null && breaks.length === 0 && !pageOpener && leaf.naturalHeight > CONTENT_HEIGHT) {
-                      const { docPos, row } = leafSpacer(leaf);
-                      if (docPos === null) break;
-                      const target = pageContentStart(targetPage, topAt(targetPage), grid);
-                      breaks.push({ height: target + headerExtra(targetPage) - effectiveTop, docPos, row, bandOpenY: target, reason: 'leaf-jump-to-next-page', naturalY: 0 });
-                      extraShift += target + headerExtra(targetPage) - effectiveTop;
-                      boundaryNatural = CONTENT_HEIGHT - headerExtra(targetPage);
-                      targetPage++;
-                      continue;
-                    }
-                    if (split === null) break;
-                    if (!breaks.length) keepShared();
-                    const target = pageContentStart(targetPage, topAt(targetPage), grid);
-                    const cut = span?.cuts.get(targetPage);
-                    const room = Math.min(CONTENT_HEIGHT, cut === undefined ? Infinity : cut - target);
-                    const h = target + headerExtra(targetPage) - (effectiveTop + extraShift + split.naturalLineTop);
-                    if (h <= 0) {
-                      // The line before ran over onto this page or past it: on to this page's end.
-                      boundaryNatural = target + room - (effectiveTop + extraShift);
-                      targetPage++;
-                      continue;
-                    }
-                    breaks.push({
-                      height: h,
-                      docPos: split.docPos,
-                      hyphen: split.hyphen,
-                      row: null,
-                      bandOpenY: target,
-                      reason: 'line-split',
-                      naturalY: split.naturalLineTop,
-                    });
-                    extraShift += h;
-                    boundaryNatural = split.naturalLineTop + room - headerExtra(targetPage);
-                    // A page cut short by a spanning cell may pass the line on to the next one.
-                    if (cut === undefined) below = split.naturalLineTop;
-                    targetPage++;
-                  }
-                  if (breaks.length === 0) {
-                    if (pageOpener) {
-                      noPushReason = 'page-opener-no-push';
-                    } else if (leaf.naturalHeight <= CONTENT_HEIGHT) {
-                      const target = pageContentStart(page + 1, topAt(page + 1), grid);
-                      breaks.push({
-                        height: target + headerExtra(page + 1) - effectiveTop,
-                        docPos: preLeafDocPos(leaf.el),
-                        row: null,
-                        bandOpenY: target,
-                        reason: 'split-fallback-push-whole-leaf',
-                        naturalY: 0,
-                      });
-                    } else {
-                      noPushReason = 'splittable-too-tall-no-push';
-                    }
-                  }
+                  splitLines(page, contentEnd, pageOpener);
+                  if (breaks.length === 0) noPushReason = pageOpener ? 'page-opener-no-push' : 'splittable-too-tall-no-push';
                 }
+              }
+              // A block moved on whole breaks on the page it opens, where that is too short for it.
+              const moved = breaks.at(-1);
+              if (leaf.kind === 'splittable' && moved && moved.bandOpenY !== null && moved.reason !== 'line-split' && moved.docPos !== null) {
+                const pg = grid.pageAt(moved.bandOpenY);
+                splitLines(pg, endOn(pg, -Infinity, moved.height), true);
               }
 
               // Keep with next: a heading that fits but whose successor's first line does
@@ -3426,7 +3431,7 @@ export const PageBreaks = Extension.create({
                   if (next.indexHead !== undefined) return run(j) + next.indexHead;
                   // A block that cannot split needs the box the fit test holds against the page
                   // end, not its glyphs' extent, or it is pushed from under a block kept with it.
-                  if (next.kind === 'atomic') return run(j) + Math.min(next.naturalHeight, CONTENT_HEIGHT);
+                  if (next.kind === 'atomic') return run(j) + Math.min(next.naturalHeight, textHeight(sectionIndex));
                   const pad = parseFloat(getComputedStyle(next.el).paddingTop) || 0;
                   const first = firstLinesHeight(next.el, scale, wantLines, next.naturalHeight - (next.hang ?? 0) - pad);
                   // The last kept line's leading may hang past the page end, as in findLineSplit.
@@ -3719,7 +3724,8 @@ export const PageBreaks = Extension.create({
             .reduce((sum, name) => sum + (parseFloat(csRoot.getPropertyValue(name)) || 0), 0);
 
           // The room each page's own notes take out of its content area.
-          function reservationFor(anchorPages: Map<string, number>): Map<number, number> {
+          function reservationFor(anchorPages: Map<string, number>, grid: PageGrid): Map<number, number> {
+            const placedRoom = (page: number) => grid.contentBottomOf(page) - grid.contentTopOf(page);
             const out = new Map<number, number>();
             for (const note of footnotes) {
               const page = anchorPages.get(note.id);
@@ -3729,7 +3735,7 @@ export const PageBreaks = Extension.create({
             // A note is never split across pages — a page whose notes outgrow
             // its content area keeps one line of body text and overflows. Splitting the
             // note, as LibreOffice does, is the upgrade path.
-            for (const [page, sum] of out) out.set(page, Math.min(sum + sepSpace, CONTENT_HEIGHT - 1));
+            for (const [page, sum] of out) out.set(page, Math.min(sum + sepSpace, placedRoom(page) - 1));
             return out;
           }
 
@@ -3738,7 +3744,7 @@ export const PageBreaks = Extension.create({
           const noteHeights = new Map<string, number>();
           for (const n of footnotes) noteHeights.set(n.id, (noteHeights.get(n.id) ?? 0) + n.height);
           const placed = placeLeaves(noteHeights, sepSpace);
-          const reserved = reservationFor(placed.anchorPages);
+          const reserved = reservationFor(placed.anchorPages, placed.grid);
           noteReserves.set(editorView, reserved);
           const {
             maxEffectiveBottom, sectionStartPages, sharedStarts, blankPages, placements, collapsedTrailing, pageStarts, allStarts, fragmentTops,
@@ -4000,7 +4006,7 @@ export const PageBreaks = Extension.create({
               PAGE_GAP,
               PAGE_MARGIN_TOP: vm.top,
               PAGE_MARGIN_BOTTOM: vm.bottom,
-              CONTENT_HEIGHT,
+              CONTENT_HEIGHT: vm.contentHeight,
               CYCLE: vm.cycle,
             },
             numPages,

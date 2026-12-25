@@ -5,6 +5,8 @@
 // and a line at the page end fitted or not by the page count); from an empty document, Enter
 // until a second page and Backspace takes it away again. A line taller than a page, or a
 // reference wrapping over more than one, stays on the page it opens; the text goes on below it.
+// Blocks longer than a page fill their own section's text area on every page, also below a
+// break of their own, and leave the notes their room.
 // run.mjs calls it; alone: `DOM_PORT=n node tests/dom/pageFill.mjs`.
 import { pathToFileURL } from 'node:url';
 import { checker, collectErrors, openApp, previewServer, settle } from '../browser.mjs';
@@ -107,6 +109,72 @@ export async function tallLines(browser, port, check, pageErrors) {
   }
 }
 
+const t = (text) => ({ type: 'text', text });
+const p = (content, attrs = {}) => ({ type: 'paragraph', attrs, content: typeof content === 'string' ? [t(content)] : content });
+const row = (cell) => ({ type: 'table', content: [{ type: 'tableRow', content: [cell, [p('b')]]
+  .map((content) => ({ type: 'tableCell', content })) }] });
+const opens = { breakBefore: 'page', sectionBreak: true };
+const anchor = (id) => ({ type: 'noteRef', attrs: { id, kind: 'footnote' } });
+const picture = { type: 'image', attrs: { src: PNG, width: 300, height: 1500 } };
+
+export async function longBlocks(browser, port, check, pageErrors) {
+  const land = [{ orientation: 'landscape' }];
+  const narrow = [{ margins: { top: 0.7, bottom: 0.7, left: 2, right: 2 } }];
+  const long = words(2600);
+  // Pages, and the px a section's text keeps from its sheets' top and bottom (2 cm unless said).
+  for (const [name, content, pages, sections, edge = 75] of [
+    ['a paragraph below a page break of its own', [p('first'), p(long, { breakBefore: 'page' })], 4],
+    ['a paragraph opening a landscape section', [p('first'), p(long, opens)], 4, land],
+    ['a later paragraph of a landscape section', [p('first'), p('x', opens), p(long)], 4, land],
+    ['a paragraph in a section of narrow margins', [p('first'), p('x', opens), p(long)], 4, narrow, 26],
+    ['a table row in a section of narrow margins', [p('first'), p('x', opens), row([p(words(1300))])], 4, narrow, 26],
+    ['a table row below a page break of its own', [p('first'), { ...row(Array.from({ length: 60 }, (_, i) => p(`c${i}`))), attrs: { breakBefore: 'page' } }], 3],
+    ['a paragraph with notes on its later pages', [p([t(words(1000)), anchor('a'), t(words(500)), anchor('b'), t(words(1100))]),
+      { type: 'noteSection', content: ['a', 'b'].map((id) => ({ type: 'note', attrs: { id, kind: 'footnote' }, content: [t(words(60))] })) }], 4],
+    ['a paragraph starting with a picture taller than the page', [p('first'), p([picture, t(` ${words(900)}`)]), p('end')], 4],
+  ]) {
+    const context = await browser.newContext({ viewport: { width: 1400, height: 1000 }, locale: 'en-US', serviceWorkers: 'block' });
+    const page = await context.newPage();
+    collectErrors(page, pageErrors, `${name}: `);
+    await page.addInitScript(([d, s]) => {
+      localStorage.setItem('edentext-doc', d);
+      localStorage.setItem('edentext-page-margins', '{"top":2,"bottom":2,"left":2,"right":2}');
+      if (s) localStorage.setItem('edentext-hf-sections', s);
+    }, [JSON.stringify({ type: 'doc', content }), sections && JSON.stringify(sections)]);
+    try {
+      await page.goto(`http://localhost:${port}/`, { waitUntil: 'load' });
+      await settle(page, true, 60_000, 1000);
+      const got = await page.evaluate((edge) => {
+        const sheets = [...document.querySelectorAll('.page-sheet')].map((s) => s.getBoundingClientRect());
+        const root = document.querySelector('.tiptap-host .tiptap');
+        const noteTop = [...root.querySelectorAll('.note')].map((n) => n.getBoundingClientRect().top);
+        const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+        const range = document.createRange();
+        // The free height below each sheet's last line, down to the text area's end.
+        const free = sheets.map((s) => s.height);
+        let outside = 0, first = 0;
+        while (walk.nextNode()) {
+          if (walk.currentNode.parentElement.closest('.note, [data-page-break-spacer]')) continue;
+          range.selectNodeContents(walk.currentNode);
+          for (const r of range.getClientRects()) {
+            if (r.width < 1) continue;
+            const i = sheets.findIndex((s) => r.top >= s.top + (sheets.indexOf(s) ? edge : 0) - 3 && r.bottom <= s.bottom - (sheets.indexOf(s) ? edge : 0) + 3);
+            if (i < 0 || noteTop.some((n) => n < sheets[i].bottom && n > sheets[i].top && r.bottom > n + 2)) outside++;
+            else if (!i) first++;
+            if (i >= 0) free[i] = Math.min(free[i], sheets[i].bottom - edge - r.bottom);
+          }
+        }
+        return { pages: sheets.length, first, outside, free: free.slice(1, -1).map(Math.round) };
+      }, edge);
+      const filled = /notes|picture/.test(name) || got.free.every((f) => f < 45);
+      const apart = !content[1].attrs?.breakBefore || got.first === 1;
+      check(apart && got.pages === pages && got.outside === 0 && filled, `${name} fills its pages' text area and nothing else (${JSON.stringify(got)})`);
+    } finally {
+      await context.close();
+    }
+  }
+}
+
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const { check, failures } = checker();
   const port = +(process.env.DOM_PORT ?? 4185);
@@ -115,6 +183,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
     await pageFill(browser, port, check, pageErrors);
     await tallLines(browser, port, check, pageErrors);
+    await longBlocks(browser, port, check, pageErrors);
     check(pageErrors.length === 0, `no uncaught page error${pageErrors.length ? `: ${pageErrors.slice(0, 3).join(' | ')}` : ''}`);
   } finally {
     await browser.close();
