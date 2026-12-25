@@ -4,6 +4,7 @@ import { Plugin, PluginKey } from '@tiptap/pm/state';
 import type { EditorView } from '@tiptap/pm/view';
 import type { ResolvedPos } from '@tiptap/pm/model';
 import { CellSelection, cellAround } from '@tiptap/pm/tables';
+import { cellOfDOM } from './tableColumnResize';
 
 // The thin strips outside a table where both word processors' pointer turns into an
 // arrow at the table: beside a row's start border a click selects the row, above the top
@@ -13,33 +14,34 @@ import { CellSelection, cellAround } from '@tiptap/pm/tables';
 export const tableSelectZoneKey = new PluginKey('tableSelectZone');
 
 const ROW_ZONE = 10; // px beside the row's start border
-const COL_ZONE = 6; // px above the top border: a paragraph above the table lies there too
+const COL_ZONE = 6; // px above the top border, fewer zoomed out: a paragraph above the table lies there too
 
 type Zone = { axis: 'row' | 'column'; $cell: ResolvedPos; rtl: boolean; box: DOMRect };
 
-// The cell a strip at (x, y) points at, if the point lies in one of this view's tables' strips.
-function zoneAt(view: EditorView, x: number, y: number): Zone | null {
+// The cell a strip under the pointer points at, if it lies in one of this view's tables' strips.
+// A press on a table is never in its own strip: the coordinates are whole px, borders are not.
+function zoneAt(view: EditorView, e: MouseEvent): Zone | null {
+  const x = e.clientX, y = e.clientY;
+  const over = (e.target as Element | null)?.closest?.('table');
   const probe = (px: number, py: number) => {
     const cell = view.root.elementFromPoint?.(px, py)?.closest('td, th') as HTMLElement | null;
     const table = cell?.closest('table');
-    return cell && table && view.dom.contains(table) ? { cell, box: table.getBoundingClientRect(), rtl: getComputedStyle(table).direction === 'rtl' } : null;
-  };
-  const resolve = (cell: HTMLElement) => {
-    try { return cellAround(view.state.doc.resolve(view.posAtDOM(cell, 0))); } catch { return null; }
+    return cell && table && table !== over && view.dom.contains(table) ? { cell, box: table.getBoundingClientRect(), rtl: getComputedStyle(table).direction === 'rtl' } : null;
   };
   for (const dir of [1, -1]) {
     const hit = probe(x + dir * ROW_ZONE, y);
     if (!hit || (dir < 0) !== hit.rtl) continue;
     const gap = dir > 0 ? hit.box.left - x : x - hit.box.right;
     if (gap > 0 && gap <= ROW_ZONE) {
-      const $cell = resolve(hit.cell);
+      const $cell = cellOfDOM(view, hit.cell);
       if ($cell) return { axis: 'row', $cell, rtl: hit.rtl, box: hit.box };
     }
   }
-  const hit = probe(x, y + COL_ZONE);
+  const zone = COL_ZONE * Math.min(1, view.dom.getBoundingClientRect().width / view.dom.offsetWidth || 1);
+  const hit = probe(x, y + zone);
   const gap = hit ? hit.box.top - y : 0;
-  if (hit && gap > 0 && gap <= COL_ZONE) {
-    const $cell = resolve(hit.cell);
+  if (hit && gap > 0 && gap <= zone) {
+    const $cell = cellOfDOM(view, hit.cell);
     if ($cell) return { axis: 'column', $cell, rtl: hit.rtl, box: hit.box };
   }
   return null;
@@ -77,13 +79,13 @@ export function tableSelectZonePlugin(): Plugin {
           if ($head) select(view, drag.$cell, $head, drag.axis);
           return;
         }
-        const zone = e.buttons || !view.editable || onHandle(e) ? null : zoneAt(view, e.clientX, e.clientY);
+        const zone = e.buttons || !view.editable || onHandle(e) ? null : zoneAt(view, e);
         show(zone ? (zone.axis === 'column' ? 'table-select-column' : zone.rtl ? 'table-select-row-rtl' : 'table-select-row') : null);
       };
       const onDown = (e: MouseEvent) => {
         // Alt/Option+drag is the block selection (blockSelect.ts), wherever it starts.
         if (e.button !== 0 || e.altKey || !view.editable || onHandle(e)) return;
-        const zone = zoneAt(view, e.clientX, e.clientY);
+        const zone = zoneAt(view, e);
         if (!zone) return;
         e.preventDefault();
         e.stopPropagation();
