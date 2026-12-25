@@ -360,16 +360,19 @@ export async function checkFloatingBars({ page, check }) {
     await page.waitForFunction(() => +(/of (\d+)/.exec(document.querySelector('.statusbar')?.textContent ?? '')?.[1] ?? 0) > 1, null, { timeout: 15_000 }).catch(() => {});
     await setView(mode);
     // Into the first rows the pane shows with the table's top a little above it, and into rows after page 1.
-    const spots = [[0, 40, 5], [0, 300, 17], ...[50, 57, 60].map((r) => [r, -300, r])];
-    for (const [anchor, off, row] of spots) {
+    const spots = [[0, 40], [0, 300], ...[50, 57, 60].map((r) => [r, -300, r])];
+    for (const [anchor, off, wanted] of spots) {
       for (const [dx, at] of [[60, 0.12], [60, 0.88], [3, 0.5]]) {
         await scrollTo('.tiptap tr', anchor, off);
         await page.waitForTimeout(80);
-        const spot = await page.evaluate(([row, dx, at]) => {
-          const td = [...document.querySelectorAll('.tiptap td')].find((c) => c.textContent.replaceAll('#', '') === `b${row}`);
+        const [row, ...spot] = await page.evaluate(([row, dx, at]) => {
+          const sc = document.querySelector('.editor');
+          const top = Math.max(sc.getBoundingClientRect().top, sc.querySelector('.ruler')?.getBoundingClientRect().bottom ?? 0);
+          const name = (c) => c.textContent.replaceAll('#', '');
+          const td = [...document.querySelectorAll('.tiptap td')].find((c) => (row ? name(c) === `b${row}` : name(c)[0] === 'b' && c.getBoundingClientRect().top > top + 1));
           const r = td.getBoundingClientRect();
-          return [r.left + dx, r.top + r.height * at];
-        }, [row, dx, at]);
+          return [+name(td).slice(1), r.left + dx, r.top + r.height * at];
+        }, [wanted, dx, at]);
         const got = await press(...spot, '.table-toolbar');
         presses++;
         if (!/#/.test(got.text) || got.text.replaceAll('#', '') !== `b${row}` || got.covered || got.heights) bad.push(`${mode} row ${row} at ${dx}/${at}: ${JSON.stringify(got)}`);
