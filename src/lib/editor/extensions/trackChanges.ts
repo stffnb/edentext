@@ -876,7 +876,7 @@ export const TrackChanges = Extension.create<{ recording: () => boolean; author:
                   el.style.color = color;
                   el.style.setProperty('--rev-color', color);
                   return el;
-                }, { side: -1, ignoreSelection: true, key: `${r.kind}${pos}${color}` }))),
+                }, { side: -1, key: `${r.kind}${pos}${color}` }))),
               ];
             })));
             cache = { doc: state.doc, plain, palette, filter, set };

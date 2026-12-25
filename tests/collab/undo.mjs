@@ -174,6 +174,8 @@ try {
   for (const [name, event, select, change, one, two] of cases) {
     await select();
     await b.waitForTimeout(100);
+    // The clicked cell is empty and recorded: its mark must not swallow the caret.
+    if (name === 'Table Properties') check(await b.evaluate(() => document.querySelector('.tiptap-host .tiptap').editor.isActive('table')), 'a click into an empty recorded cell puts the caret there');
     await b.evaluate((e) => window.dispatchEvent(new Event(e)), event);
     const d = b.locator(`dialog[aria-label="${name}"]`);
     await change(d);
