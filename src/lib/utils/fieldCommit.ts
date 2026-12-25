@@ -10,6 +10,22 @@ export function commitTyped(input: HTMLInputElement, shown: string, parse: (raw:
   if (!isNaN(v) && format(v) !== shown) apply(v);
 }
 
+/** A picked option; the box goes back to what was shown, so one refused never stays standing. */
+export function pickedIn(e: Event & { currentTarget: HTMLSelectElement }, shown: string): string {
+  const v = e.currentTarget.value;
+  e.currentTarget.value = shown;
+  return v;
+}
+
+/** A typed number within min and max, NaN for anything else. */
+export const between = (min: number, max: number) => (raw: string): number => {
+  const v = parseFloat(raw);
+  return v >= min && v <= max ? v : NaN;
+};
+
+/** What a checkbox shows: undefined is half set. */
+export const tickOf = (v: boolean | undefined) => ({ checked: v === true, indeterminate: v === undefined });
+
 /** Applies a clicked checkbox; `shown` is undefined for a mixed selection, which a click ticks. */
 export function commitTick(input: HTMLInputElement, shown: boolean | undefined, apply: (v: boolean) => void): void {
   const v = shown === undefined || input.checked;

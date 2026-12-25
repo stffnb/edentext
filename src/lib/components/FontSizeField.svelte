@@ -45,7 +45,7 @@
 
   function onKeydown(e: KeyboardEvent) {
     const input = e.currentTarget as HTMLInputElement;
-    if (e.key === 'Enter') {
+    if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) {
       e.preventDefault();
       commit(parse(text));
       input.blur();

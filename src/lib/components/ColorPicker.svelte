@@ -17,6 +17,7 @@
     clearLabel,
     open = $bindable(false),
     disabled = false,
+    fill = false,
     onApply,
     onClear,
     onOpen,
@@ -32,6 +33,8 @@
     clearLabel?: string;
     open?: boolean;
     disabled?: boolean;
+    // Without a colour there is nothing to show: the field's swatch stays empty then.
+    fill?: boolean;
     onApply: (color: string, range: { from: number; to: number }) => void;
     onClear: (range: { from: number; to: number }) => void;
     onOpen?: () => void;
@@ -315,7 +318,7 @@
          value, so its swatch reads that value and every click opens the palette. -->
     <button class="color-main" class:swatch={!icon} onclick={icon ? quickApplyColor : openPicker} {title} {disabled}>
       {#if icon}{@render icon()}{/if}
-      <span class="color-bar" style="background: {icon ? lastColor : (currentColor || defaultColor)}"></span>
+      <span class="color-bar" style="background: {icon ? lastColor : currentColor || (currentColor === '' || fill ? 'transparent' : defaultColor)}"></span>
     </button>
     <button class="color-chevron" onclick={openPicker} tabindex="-1" title={chevronTitle} {disabled}>
       <svg width="8" height="8" viewBox="0 0 8 8" fill="none" aria-hidden="true">

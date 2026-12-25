@@ -7,6 +7,7 @@ import { caretMarks, pieces, runsOf, setMarks, styleLayers, tsOf } from './style
 import { markEmptyPieces } from './emptyMark';
 import { lineMarkAttrs, markLine, styleLine, type StyleLine, type TextProps } from '../styles/styleSheet';
 import { hasTextEffect, runKerns, type LineStyle, type TextEffectAttrs } from './extensions/textEffects';
+import { sizeOf } from '../utils/selectionFormat';
 import { changedFeatures, formatFeatures, normalizeFeatures, parseFeatures } from '../utils/fontFeatures';
 
 // The Character dialog's and the ribbon menus' run properties, shown as the text shows them
@@ -68,6 +69,16 @@ export function shownRun(state: EditorState, prop: RunProp): unknown {
   return agreed(across(state, undefined, (marks, $pos) => runShows(prop, marks, $pos)));
 }
 
+type RunValues = Partial<Record<RunProp, unknown>>;
+/** A run as `setShown` and `shownOf` read it: its properties as drawn, and its size in pt. */
+export type ShownRun = { get: (prop: RunProp) => unknown; sizePt: number };
+const runOf = (marks: readonly Mark[], $pos: ResolvedPos): ShownRun =>
+  ({ get: (prop) => runShows(prop, marks, $pos), sizePt: parseFloat(sizeOf(marks, $pos)) });
+
+/** What `read` finds in every run of the selection, undefined where the runs differ. */
+export const shownOf = <T>(state: EditorState, read: (run: ShownRun) => T): T | undefined =>
+  agreed(across(state, undefined, (marks, $pos) => read(runOf(marks, $pos))));
+
 /** Every run property at once, each undefined where the runs differ. */
 export function shownRunAll(state: EditorState): Partial<Record<RunProp, unknown>> {
   return Object.fromEntries((Object.keys(PROPS) as RunProp[]).map((p) => [p, shownRun(state, p)]));
@@ -113,10 +124,12 @@ function eachRun(tr: Transaction, mark: string | undefined, next: (marks: readon
 }
 
 /** Sets run properties as the text should show them: the run keeps a value only where its
- *  styles draw another one, the `none` of PROPS (or null) switching off what they draw. */
-export const setShown = (attrs: Partial<Record<RunProp, unknown>>) => ({ tr, dispatch }: CommandProps): boolean => {
+ *  styles draw another one, the `none` of PROPS (or null) switching off what they draw.
+ *  A function answers for each run from what that one shows. */
+export const setShown = (attrs: RunValues | ((run: ShownRun) => RunValues)) => ({ tr, dispatch }: CommandProps): boolean => {
   if (!dispatch) return true;
-  return eachRun(tr, undefined, (marks, $pos) => withTs(tr, marks, Object.fromEntries(Object.entries(attrs).map(([k, v]) => {
+  const of = (marks: readonly Mark[], $pos: ResolvedPos) => (typeof attrs === 'function' ? attrs(runOf(marks, $pos)) : attrs);
+  return eachRun(tr, undefined, (marks, $pos) => withTs(tr, marks, Object.fromEntries(Object.entries(of(marks, $pos)).map(([k, v]) => {
     const prop = k as RunProp, want = norm(prop, v);
     return [prop, same(want, drawn(prop, marks, $pos)) ? null : want];
   }))));
@@ -200,12 +213,14 @@ type LineChange = { lineStyle?: LineStyle | null; lineColor?: string | null; lin
 
 /** Changes the underline each run shows, starting from that line (its own mark's, else its
  *  style's), so a style's colour and kinds stay unless changed; null takes the line off,
- *  with the run's off where a style draws one. A line equal to the style's drops the mark. */
-export const setShownUnderline = (change: LineChange | null) => ({ tr, dispatch }: CommandProps): boolean => {
+ *  with the run's off where a style draws one. A line equal to the style's drops the mark.
+ *  `linedOnly` leaves runs without a line as they are. */
+export const setShownUnderline = (change: LineChange | null, linedOnly = false) => ({ tr, dispatch }: CommandProps): boolean => {
   if (!dispatch) return true;
   const type = tr.doc.type.schema.marks.underline as MarkType | undefined;
   if (!type) return false;
   return eachRun(tr, 'underline', (marks, $pos) => {
+    if (linedOnly && !underlineOf(marks, $pos)) return marks;
     const style = styleUnderline(marks, $pos);
     let out = type.removeFromSet(marks);
     if (!change) return withTs(tr, out, { noUnderline: style ? true : null });

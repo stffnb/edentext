@@ -37,6 +37,7 @@ import { paragraphFrames } from './paragraphFrames.mjs';
 import { paragraphMark } from './paragraphMark.mjs';
 import { paragraphFields } from './paragraphFields.mjs';
 import { languageMenu } from './languageMenu.mjs';
+import { draftDialogs } from './draftDialogs.mjs';
 import { indexUpdate } from './indexUpdate.mjs';
 import { printedPages } from './printedPages.mjs';
 import { emptyMark } from './emptyMark.mjs';
@@ -2684,9 +2685,8 @@ try {
     const dialogShown = await dlg.evaluate((d) => ({ case: d.querySelectorAll('select')[2]?.value,
       checks: [...d.querySelectorAll('input[type=checkbox]')].slice(0, 6).map((i) => [i.nextElementSibling?.textContent, i.checked]) }));
     await dlg.locator('select').nth(2).selectOption('');
+    await dlg.getByRole('button', { name: 'OK', exact: true }).click();
     const caseOff = await shownState();
-    await page.keyboard.press('Escape');
-    await page.focus('.tiptap-host .tiptap');
     await page.keyboard.press(`${MOD}+z`);
     const caseBack = await shownState();
     check(dialogShown.case === 'smallCaps' && dialogShown.checks.some(([t, on]) => t === 'Thick' && on === false)
@@ -4577,6 +4577,8 @@ try {
     await paragraphFields(browser, PORT, check, pageErrors).catch((err) => check(false, `paragraph fields threw: ${err.message ?? err}`));
     // The spelling language menu: all text, its submenu the paragraph or selection, undo, headers (languageMenu.mjs).
     await languageMenu(browser, PORT, check, pageErrors).catch((err) => check(false, `language menu threw: ${err.message ?? err}`));
+    // The dialogs whose changes wait for OK or Apply (draftDialogs.mjs).
+    await draftDialogs(browser, PORT, check, pageErrors).catch((err) => check(false, `draft dialogs threw: ${err.message ?? err}`));
     // Contents and index rows carry the printed page number, in RTF and the vector PDF too (printedPages.mjs).
     await printedPages(browser, PORT, check, pageErrors).catch((err) => check(false, `printed pages threw: ${err.message ?? err}`));
     // An updated contents keeps the tab behind its chapter numbers and its links (indexUpdate.mjs).

@@ -145,6 +145,20 @@ export function formatActive(state: EditorState, kind: FormatKind): boolean {
   return all.length > 0 && all.every((p) => shows(spec, kind, p.marks, p.$pos));
 }
 
+/** Whether the selection shows the format, undefined where only some of it does. */
+export function shownFormat(state: EditorState | Transaction, kind: FormatKind): boolean | undefined {
+  const spec = SPECS[kind];
+  if (state.selection.empty) return shows(spec, kind, caretMarks(state), state.selection.$from);
+  const seen = new Set(runsOf(state, spec).map((p) => shows(spec, kind, p.marks, p.$pos)));
+  return seen.size > 1 ? undefined : [...seen][0] ?? false;
+}
+
+/** Switches a format on or off over the whole selection, whatever it shows. */
+export function setFormat(state: EditorState, tr: Transaction, kind: FormatKind, on: boolean): boolean {
+  if (shownFormat(tr, kind) === undefined) toggleIn(state, tr, kind, () => {});
+  return shownFormat(tr, kind) === on || toggleIn(state, tr, kind, () => {});
+}
+
 // Each run of a range selection by its marks, the empty blocks' paragraph marks among them.
 export function runsOf(state: EditorState | Transaction, spec: { mark?: string }): { marks: readonly Mark[]; $pos: ResolvedPos }[] {
   return [...pieces(state, spec).map((p) => ({ marks: p.node.marks, $pos: p.$pos })),

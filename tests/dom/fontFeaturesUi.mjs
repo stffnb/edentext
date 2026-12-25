@@ -82,6 +82,7 @@ export async function fontFeaturesUi(page, check, storeDoc) {
   const clicked = await headAt(4);
   check(steps.join() === '4,5,6,5' && clicked === 4, `the arrow keys step through "ffi" letter by letter and a click lands inside it (${steps}, click ${clicked})`);
 
+  const press = (name) => dialog.getByRole('button', { name, exact: true }).click();
   const openTab = async () => {
     await page.keyboard.press(`${MOD}+d`);
     await dialog.getByRole('tab').nth(2).click();
@@ -105,11 +106,12 @@ export async function fontFeaturesUi(page, check, storeDoc) {
   const preview = await dialog.locator('.preview').evaluate((el) => getComputedStyle(el).fontFeatureSettings);
 
   await dialog.locator('[data-feature="frac"]').check();
+  check(/"frac"/.test(await dialog.locator('.preview').evaluate((el) => getComputedStyle(el).fontFeatureSettings)) && !/"frac"/.test(preview) && !(await marks(page))[0],
+    'the preview draws a feature the run has yet to get');
+  await press('Apply');
   check((await marks(page))[0] === 'frac', `a checked feature lands on the run (${(await marks(page))[0]})`);
   const drawn = await page.evaluate(() => getComputedStyle(document.querySelector('.tiptap-host .tiptap > p > span')).fontFeatureSettings);
   check(/"frac"/.test(drawn), `the page draws it (${drawn})`);
-  check(/"frac"/.test(await dialog.locator('.preview').evaluate((el) => getComputedStyle(el).fontFeatureSettings)) && !/"frac"/.test(preview),
-    'the preview follows the run');
 
   // Liberation Serif has only discretionary ligatures among them.
   await select(page, 1);
@@ -122,6 +124,7 @@ export async function fontFeaturesUi(page, check, storeDoc) {
   await page.waitForSelector('dialog[open] [data-feature="frac"]', { timeout: 10_000 }).catch(() => {});
   check(await dialog.locator('[data-feature="frac"]').evaluate((el) => el.indeterminate), 'runs that differ show the box indeterminate');
   await dialog.locator('[data-feature="numForm"]').selectOption('onum');
+  await press('Apply');
   check(JSON.stringify((await marks(page)).slice(0, 2)) === '["onum&frac","onum"]', `each run keeps its own (${(await marks(page)).slice(0, 2)})`);
 
   // Tabular figures change the digits' widths, and the pages follow.
@@ -132,11 +135,11 @@ export async function fontFeaturesUi(page, check, storeDoc) {
   const wide = await firstWidth(page);
   await page.waitForSelector('dialog[open] [data-feature="numSpacing"]', { timeout: 10_000 });
   await dialog.locator('[data-feature="numSpacing"]').selectOption('pnum');
+  await press('OK');
   await settle(page);
   const narrow = await firstWidth(page);
   check(Math.abs(wide - narrow) > 1, `proportional figures change the width (${wide.toFixed(1)} → ${narrow.toFixed(1)})`);
   const pagesLive = await pages(page);
-  await page.keyboard.press('Escape');
 
   await page.keyboard.press(`${MOD}+z`);
   await settle(page);
@@ -155,8 +158,8 @@ export async function fontFeaturesUi(page, check, storeDoc) {
   await page.keyboard.press(`${MOD}+d`);
   await dialog.getByRole('tab').nth(2).click();
   await dialog.locator('.reset button').click();
+  await press('OK');
   check(!(await marks(page)).some(Boolean), 'Reset clears the features');
-  await page.keyboard.press('Escape');
 
   // The raster PDF draws with the canvas, which has no feature property: old-style figures
   // must still come out unlike the plain line above them, two plain lines alike.

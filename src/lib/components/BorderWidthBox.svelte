@@ -22,12 +22,14 @@
   let box = $state<HTMLElement>();
   let pos = $state({ top: 0, left: 0, width: 0 });
 
-  const label = (w: string) => (w === 'none' ? t().styles.noBorder : unit === '%' ? `${formatDecimal(Number(w))}%` : t().borders.pt(formatDecimal(Number(w))));
+  // '' is a mixed selection's: a blank field, which left blank changes nothing.
+  const label = (w: string) => (w === '' ? '' : w === 'none' ? t().styles.noBorder : unit === '%' ? `${formatDecimal(Number(w))}%` : t().borders.pt(formatDecimal(Number(w))));
   const tip = $derived(title ?? t().borders.lineWidth);
 
   // A committed width shows until `value` moves: a caller may pass it back a frame later.
   let pending = $state<{ w: string; from: string } | null>(null);
   const shown = $derived(pending && pending.from === value ? pending.w : value);
+  $effect(() => { if (pending && pending.from !== value) pending = null; });
 
   $effect(() => {
     if (!focused && !open) text = label(shown);
@@ -36,6 +38,7 @@
   // An empty field or 0 is no line where there is one; anything unreadable keeps the width.
   function parse(input: string): string {
     const s = input.trim();
+    if (s === label(shown)) return shown;
     const pt = s === '' ? 0 : parseDecimal(s);
     if (!Number.isFinite(pt)) return shown;
     if (pt <= 0 && (s === '' || min > 0)) return none ? 'none' : shown;
@@ -63,7 +66,7 @@
 
   function onKeydown(e: KeyboardEvent) {
     const input = e.currentTarget as HTMLInputElement;
-    if (e.key === 'Enter') {
+    if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) {
       e.preventDefault();
       commit(parse(text));
       input.select();

@@ -4,8 +4,9 @@
   import { formatDecimal, parseDecimal } from '../i18n/number';
   import { formatLength, lengthAttrs, parseLength, readLength, unitSymbol } from '../i18n/lengthUnit.svelte';
   import type { Editor } from '@tiptap/core';
+  import DraftDialog from './DraftDialog.svelte';
   import { shownAlign, shownBlocks, shownIndent, shownPara, type ShownView } from '../utils/selectionFormat';
-  import { commitTick, commitTyped } from '../utils/fieldCommit';
+  import { commitTick, commitTyped, pickedIn, tickOf } from '../utils/fieldCommit';
   import { selectedBlocks } from '../editor/selectedBlocks';
   import { applyDraft, draftView, type DraftStep } from '../editor/draft';
   import { styleLabel, t } from '../i18n/i18n.svelte';
@@ -35,16 +36,6 @@
     onTabs?: () => void;
   } = $props();
 
-  let dialogEl = $state<HTMLDialogElement | null>(null);
-  let okEl = $state<HTMLButtonElement | null>(null);
-
-  $effect(() => {
-    const el = dialogEl;
-    if (!el) return;
-    if (open && !el.open) el.showModal();
-    else if (!open && el.open) el.close();
-  });
-
   // The editor the fields read, none while the dialog is closed.
   let live = $derived(open && editor && !editor.isDestroyed ? editor : null);
 
@@ -54,19 +45,13 @@
   const inOrder = (s: Record<string, DraftStep>) => Object.entries(s).sort(([a], [b]) => +(b === 'level') - +(a === 'level')).map(([, step]) => step);
   let draft = $derived(live && tick >= 0 ? draftView(live, inOrder(steps)) : null);
   let seen = $derived(read(draft));
-  // A typed value counts as a change before its field commits it.
-  let typing = $state(false);
-  let changed = $derived(typing || (!!live && !!draft && !draft.state.doc.eq(live.state.doc)));
+  let changed = $derived(!!live && !!draft && !draft.state.doc.eq(live.state.doc));
 
-  $effect(() => {
-    if (open) reset();
-  });
   function reset() {
     steps = {};
     unitPicked = {};
     unitBack = {};
     multiplePicked = false;
-    typing = false;
   }
 
   // Drafts a field's step, or drops it where `keys` then show what they show without it.
@@ -79,38 +64,6 @@
     steps = { ...rest, [key]: step };
     if (keys.every((k) => seen[k] === without[k])) steps = rest;
   }
-
-  // A picked option; the box goes back to what was shown, so one no block takes never stays standing.
-  function picked(e: Event & { currentTarget: HTMLSelectElement }, shown: string): string {
-    const v = e.currentTarget.value;
-    e.currentTarget.value = shown;
-    return v;
-  }
-
-  // The field being typed in commits on leaving it, which a click on a button does not do everywhere.
-  function commitField() {
-    const el = document.activeElement;
-    if (el instanceof HTMLInputElement && dialogEl?.contains(el)) el.blur();
-  }
-  function apply(focus = false) {
-    commitField();
-    typing = false;
-    if (live && changed) applyDraft(live, inOrder(steps), focus);
-    reset();
-  }
-  function ok() {
-    apply(true);
-    open = false;
-  }
-  // Enter in a field is OK, unless it ends an input method's composition.
-  function onKeydown(e: KeyboardEvent) {
-    if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229 || !isTyped(e.target)) return;
-    e.preventDefault();
-    ok();
-  }
-  const isTyped = (el: EventTarget | null) => el instanceof HTMLInputElement && el.type !== 'checkbox';
-  // Only a press that began beside the dialog closes it, not a text selection dragged out.
-  let pressed: EventTarget | null = null;
 
   const ALIGNS = ['left', 'center', 'right', 'justify'] as const;
 
@@ -255,8 +208,6 @@
     applyIndent(field, Math.round(next * 1000) / 1000, unit);
     unitBack = { ...unitBack, [field]: { step } };
   }
-
-  const tickOf = (v: boolean | undefined) => ({ checked: v === true, indeterminate: v === undefined });
 </script>
 
 {#snippet indentField(field: Field)}
@@ -266,132 +217,108 @@
   </select>
 {/snippet}
 
-<dialog class="live" bind:this={dialogEl} onclose={() => !dialogEl?.open && (open = false)} onkeydown={onKeydown}
-  onpointerdown={(e) => (pressed = e.target)} onclick={(e) => e.target === dialogEl && pressed === dialogEl && (open = false)}
-  oninput={(e) => (typing = isTyped(e.target))} onchange={() => (typing = false)} onfocusout={() => (typing = false)} aria-label={t().paragraphDialog.title}>
-  <div class="body">
-    <h2>{t().paragraphDialog.title}</h2>
+<DraftDialog bind:open title={t().paragraphDialog.title} {changed} onapply={(focus) => live && applyDraft(live, inOrder(steps), focus)} onreset={reset}>
+  <div class="tabs" role="tablist">
+    <button role="tab" class:active={pane === 'indents'} aria-selected={pane === 'indents'} onclick={() => (pane = 'indents')}>{t().paragraphDialog.indentsTab}</button>
+    <button role="tab" class:active={pane === 'breaks'} aria-selected={pane === 'breaks'} onclick={() => (pane = 'breaks')}>{t().paragraphDialog.breaksTab}</button>
+    <button role="tab" class:active={pane === 'dropCaps'} aria-selected={pane === 'dropCaps'} onclick={() => (pane = 'dropCaps')}>{t().paragraphDialog.dropCapsTab}</button>
+  </div>
 
-    <div class="tabs" role="tablist">
-      <button role="tab" class:active={pane === 'indents'} aria-selected={pane === 'indents'} onclick={() => (pane = 'indents')}>{t().paragraphDialog.indentsTab}</button>
-      <button role="tab" class:active={pane === 'breaks'} aria-selected={pane === 'breaks'} onclick={() => (pane = 'breaks')}>{t().paragraphDialog.breaksTab}</button>
-      <button role="tab" class:active={pane === 'dropCaps'} aria-selected={pane === 'dropCaps'} onclick={() => (pane = 'dropCaps')}>{t().paragraphDialog.dropCapsTab}</button>
+  <div class="panes">
+    <div class="grid" class:off={pane !== 'indents'}>
+      <label class="row">
+        <span>{t().align.section}</span>
+        <select value={seen.align} onchange={(e) => { const v = pickedIn(e, seen.align ?? ''); put('align', (c) => c.setTextAlign(v as never)); }}>
+          {#each ALIGNS as a}<option value={a}>{t().align[a]}</option>{/each}
+        </select>
+      </label>
+
+      <label class="row">
+        <span>{t().paragraphDialog.textDirection}</span>
+        <select value={seen.dir} onchange={(e) => setAttr('dir', pickedIn(e, seen.dir) || null)}>
+          <option value="">{t().paragraphDialog.dirPage}</option>
+          <option value="ltr">{t().paragraphDialog.dirLtr}</option>
+          <option value="rtl">{t().paragraphDialog.dirRtl}</option>
+        </select>
+      </label>
+
+      <label class="row">
+        <span>{t().paragraphDialog.outlineLevel}</span>
+        <select value={seen.level} onchange={(e) => { const v = pickedIn(e, seen.level); put('level', (c) => c.setOutlineLevel(v ? Number(v) : null)); }}>
+          <option value="">{t().paragraphDialog.outlineBody}</option>
+          {#each LEVELS as l}<option value={String(l)}>{t().navigator.levelN(l)}</option>{/each}
+        </select>
+      </label>
+
+      <label class="row newline"><span>{t().ribbon.indentLeft}</span>{@render indentField('left')}</label>
+      <label class="row"><span>{t().ribbon.indentRight}</span>{@render indentField('right')}</label>
+      <label class="row"><span>{t().ruler.firstLineIndent}</span>{@render indentField('first')}</label>
+
+      <label class="row newline"><span>{t().ribbon.spaceBefore}</span><input type="text" inputmode="decimal" value={num(seen.spaceBefore)} onchange={(e) => commitTyped(e.currentTarget, num(seen.spaceBefore), parseDecimal, num, (v) => setAttr('spaceBefore', v))} /><em>pt</em></label>
+      <label class="row"><span>{t().ribbon.spaceAfter}</span><input type="text" inputmode="decimal" value={num(seen.spaceAfter)} onchange={(e) => commitTyped(e.currentTarget, num(seen.spaceAfter), parseDecimal, num, (v) => setAttr('spaceAfter', v))} /><em>pt</em></label>
+
+      <label class="check wide">
+        <input type="checkbox" {...tickOf(seen.contextualSpacing)} onchange={(e) => commitTick(e.currentTarget, seen.contextualSpacing, (v) => setFlag('contextualSpacing', v))} />
+        <span>{t().paragraphDialog.contextualSpacing}</span>
+      </label>
+
+      <label class="row newline">
+        <span>{t().toolbarExpanded.lineSpacing}</span>
+        <select value={lineKind} onchange={(e) => pickLineKind(pickedIn(e, lineKind))}>
+          {#each LINE_FACTORS as h}<option value={h}>{h === '1' ? t().toolbarExpanded.lineSingle : h === '2' ? t().toolbarExpanded.lineDouble : num(Number(h))}</option>{/each}
+          <option value="multiple">{t().toolbarExpanded.lineMultiple}</option>
+          <option value="atLeast">{t().toolbarExpanded.lineAtLeast}</option>
+          <option value="fixed">{t().toolbarExpanded.lineFixed}</option>
+        </select>
+      </label>
+      {#if lineKind === 'fixed' || lineKind === 'atLeast'}
+        <label class="row"><span>{t().toolbarExpanded.lineAmount}</span><input type="text" inputmode="decimal" value={lineAmount} onchange={(e) => commitTyped(e.currentTarget, lineAmount, parseDecimal, num, setLineAmount)} /><em>pt</em></label>
+      {:else if lineKind === 'multiple'}
+        <label class="row"><span>{t().toolbarExpanded.lineAmount}</span><input type="text" inputmode="decimal" value={lineAmount} onchange={(e) => commitTyped(e.currentTarget, lineAmount, parseDecimal, num, setLineAmount)} /><em>×</em></label>
+      {/if}
     </div>
-
-    <div class="panes">
-      <div class="grid" class:off={pane !== 'indents'}>
-        <label class="row">
-          <span>{t().align.section}</span>
-          <select value={seen.align} onchange={(e) => { const v = picked(e, seen.align ?? ''); put('align', (c) => c.setTextAlign(v as never)); }}>
-            {#each ALIGNS as a}<option value={a}>{t().align[a]}</option>{/each}
-          </select>
+    <div class="flow" class:off={pane !== 'breaks'}>
+      {#each FLOW as name}
+        <label class="check">
+          <input type="checkbox" {...tickOf(seen[name])} onchange={(e) => commitTick(e.currentTarget, seen[name], (v) => setFlag(name, v))} />
+          <span>{t().paragraphDialog[name]}</span>
         </label>
-
-        <label class="row">
-          <span>{t().paragraphDialog.textDirection}</span>
-          <select value={seen.dir} onchange={(e) => setAttr('dir', picked(e, seen.dir) || null)}>
-            <option value="">{t().paragraphDialog.dirPage}</option>
-            <option value="ltr">{t().paragraphDialog.dirLtr}</option>
-            <option value="rtl">{t().paragraphDialog.dirRtl}</option>
-          </select>
-        </label>
-
-        <label class="row">
-          <span>{t().paragraphDialog.outlineLevel}</span>
-          <select value={seen.level} onchange={(e) => { const v = picked(e, seen.level); put('level', (c) => c.setOutlineLevel(v ? Number(v) : null)); }}>
-            <option value="">{t().paragraphDialog.outlineBody}</option>
-            {#each LEVELS as l}<option value={String(l)}>{t().navigator.levelN(l)}</option>{/each}
-          </select>
-        </label>
-
-        <label class="row newline"><span>{t().ribbon.indentLeft}</span>{@render indentField('left')}</label>
-        <label class="row"><span>{t().ribbon.indentRight}</span>{@render indentField('right')}</label>
-        <label class="row"><span>{t().ruler.firstLineIndent}</span>{@render indentField('first')}</label>
-
-        <label class="row newline"><span>{t().ribbon.spaceBefore}</span><input type="text" inputmode="decimal" value={num(seen.spaceBefore)} onchange={(e) => commitTyped(e.currentTarget, num(seen.spaceBefore), parseDecimal, num, (v) => setAttr('spaceBefore', v))} /><em>pt</em></label>
-        <label class="row"><span>{t().ribbon.spaceAfter}</span><input type="text" inputmode="decimal" value={num(seen.spaceAfter)} onchange={(e) => commitTyped(e.currentTarget, num(seen.spaceAfter), parseDecimal, num, (v) => setAttr('spaceAfter', v))} /><em>pt</em></label>
-
-        <label class="check wide">
-          <input type="checkbox" {...tickOf(seen.contextualSpacing)} onchange={(e) => commitTick(e.currentTarget, seen.contextualSpacing, (v) => setFlag('contextualSpacing', v))} />
-          <span>{t().paragraphDialog.contextualSpacing}</span>
-        </label>
-
-        <label class="row newline">
-          <span>{t().toolbarExpanded.lineSpacing}</span>
-          <select value={lineKind} onchange={(e) => pickLineKind(picked(e, lineKind))}>
-            {#each LINE_FACTORS as h}<option value={h}>{h === '1' ? t().toolbarExpanded.lineSingle : h === '2' ? t().toolbarExpanded.lineDouble : num(Number(h))}</option>{/each}
-            <option value="multiple">{t().toolbarExpanded.lineMultiple}</option>
-            <option value="atLeast">{t().toolbarExpanded.lineAtLeast}</option>
-            <option value="fixed">{t().toolbarExpanded.lineFixed}</option>
-          </select>
-        </label>
-        {#if lineKind === 'fixed' || lineKind === 'atLeast'}
-          <label class="row"><span>{t().toolbarExpanded.lineAmount}</span><input type="text" inputmode="decimal" value={lineAmount} onchange={(e) => commitTyped(e.currentTarget, lineAmount, parseDecimal, num, setLineAmount)} /><em>pt</em></label>
-        {:else if lineKind === 'multiple'}
-          <label class="row"><span>{t().toolbarExpanded.lineAmount}</span><input type="text" inputmode="decimal" value={lineAmount} onchange={(e) => commitTyped(e.currentTarget, lineAmount, parseDecimal, num, setLineAmount)} /><em>×</em></label>
-        {/if}
-      </div>
-      <div class="flow" class:off={pane !== 'breaks'}>
-        {#each FLOW as name}
-          <label class="check">
-            <input type="checkbox" {...tickOf(seen[name])} onchange={(e) => commitTick(e.currentTarget, seen[name], (v) => setFlag(name, v))} />
-            <span>{t().paragraphDialog[name]}</span>
-          </label>
-        {/each}
-        <p class="hint">{t().paragraphDialog.flowHint}</p>
-      </div>
-      <div class="grid caps" class:off={pane !== 'dropCaps'}>
-        <label class="check wide">
-          <input type="checkbox" {...tickOf(seen.cap)} onchange={(e) => commitTick(e.currentTarget, seen.cap, (v) => setDropCap(v ? {} : null))} />
-          <span>{t().paragraphDialog.dropCapShow}</span>
-        </label>
-        <label class="check wide">
-          <input type="checkbox" disabled={!seen.cap} {...tickOf(seen.capWord)} onchange={(e) => commitTick(e.currentTarget, seen.capWord, (v) => setDropCap({ length: v ? 0 : 1 }))} />
-          <span>{t().paragraphDialog.dropCapWholeWord}</span>
-        </label>
-        <label class="row newline"><span>{t().paragraphDialog.dropCapChars}</span>
-          <input type="number" min="1" max="99" step="1" disabled={!seen.cap || seen.capWord !== false} value={capLength}
-            onchange={(e) => commitTyped(e.currentTarget, capLength, (raw) => atLeast(1, Number(raw)), String, (v) => setDropCap({ length: v }))} /><em></em></label>
-        <label class="row"><span>{t().paragraphDialog.dropCapLines}</span>
-          <input type="number" min="2" max={MAX_DROP_LINES} step="1" disabled={!seen.cap} value={seen.capLines ?? ''}
-            onchange={(e) => commitTyped(e.currentTarget, String(seen.capLines ?? ''), (raw) => atLeast(2, Number(raw)), String, (v) => setDropCap({ lines: v }))} /><em></em></label>
-        <label class="row newline"><span>{t().paragraphDialog.dropCapDistance}</span>
-          <input type="number" {...lengthAttrs(seen.capDistance, 0, 10)} disabled={!seen.cap}
-            onchange={(e) => commitTyped(e.currentTarget, distanceText(seen.capDistance), () => atLeast(0, readLength(e.currentTarget)), distanceText, (v) => setDropCap({ distance: v }))} /><em>{unitSymbol()}</em></label>
-        <label class="row"><span>{t().findReplace.characterStyle}</span>
-          <select disabled={!seen.cap} value={seen.capStyle === undefined ? MIXED : seen.capStyle ?? ''} onchange={(e) => setDropCap({ style: picked(e, seen.capStyle === undefined ? MIXED : seen.capStyle ?? '') || null })}>
-            <option value="">{t().ribbon.dropCap.none}</option>
-            {#each Object.keys(styleSheet().character) as name}<option value={name}>{styleLabel(name)}</option>{/each}
-          </select>
-        </label>
-      </div>
+      {/each}
+      <p class="hint">{t().paragraphDialog.flowHint}</p>
     </div>
-
-    <div class="actions">
-      <button class="secondary" onclick={() => { ok(); onTabs?.(); }}>{t().paragraphDialog.tabsButton}</button>
-      <span class="spacer"></span>
-      <button onclick={() => (open = false)}>{t().common.cancel}</button>
-      <button disabled={!changed} onclick={() => { apply(); okEl?.focus(); }}>{t().common.apply}</button>
-      <button class="primary" bind:this={okEl} onclick={ok}>{t().common.ok}</button>
+    <div class="grid caps" class:off={pane !== 'dropCaps'}>
+      <label class="check wide">
+        <input type="checkbox" {...tickOf(seen.cap)} onchange={(e) => commitTick(e.currentTarget, seen.cap, (v) => setDropCap(v ? {} : null))} />
+        <span>{t().paragraphDialog.dropCapShow}</span>
+      </label>
+      <label class="check wide">
+        <input type="checkbox" disabled={!seen.cap} {...tickOf(seen.capWord)} onchange={(e) => commitTick(e.currentTarget, seen.capWord, (v) => setDropCap({ length: v ? 0 : 1 }))} />
+        <span>{t().paragraphDialog.dropCapWholeWord}</span>
+      </label>
+      <label class="row newline"><span>{t().paragraphDialog.dropCapChars}</span>
+        <input type="number" min="1" max="99" step="1" disabled={!seen.cap || seen.capWord !== false} value={capLength}
+          onchange={(e) => commitTyped(e.currentTarget, capLength, (raw) => atLeast(1, Number(raw)), String, (v) => setDropCap({ length: v }))} /><em></em></label>
+      <label class="row"><span>{t().paragraphDialog.dropCapLines}</span>
+        <input type="number" min="2" max={MAX_DROP_LINES} step="1" disabled={!seen.cap} value={seen.capLines ?? ''}
+          onchange={(e) => commitTyped(e.currentTarget, String(seen.capLines ?? ''), (raw) => atLeast(2, Number(raw)), String, (v) => setDropCap({ lines: v }))} /><em></em></label>
+      <label class="row newline"><span>{t().paragraphDialog.dropCapDistance}</span>
+        <input type="number" {...lengthAttrs(seen.capDistance, 0, 10)} disabled={!seen.cap}
+          onchange={(e) => commitTyped(e.currentTarget, distanceText(seen.capDistance), () => atLeast(0, readLength(e.currentTarget)), distanceText, (v) => setDropCap({ distance: v }))} /><em>{unitSymbol()}</em></label>
+      <label class="row"><span>{t().findReplace.characterStyle}</span>
+        <select disabled={!seen.cap} value={seen.capStyle === undefined ? MIXED : seen.capStyle ?? ''} onchange={(e) => setDropCap({ style: pickedIn(e, seen.capStyle === undefined ? MIXED : seen.capStyle ?? '') || null })}>
+          <option value="">{t().ribbon.dropCap.none}</option>
+          {#each Object.keys(styleSheet().character) as name}<option value={name}>{styleLabel(name)}</option>{/each}
+        </select>
+      </label>
     </div>
   </div>
-</dialog>
+
+  {#snippet extra(ok)}
+    <button onclick={() => { ok(); onTabs?.(); }}>{t().paragraphDialog.tabsButton}</button>
+  {/snippet}
+</DraftDialog>
 
 <style>
-  .body {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    /* Grows with the longest localized label instead of scrolling. */
-    width: max-content;
-    min-width: 560px;
-    padding: 18px 20px 16px;
-    font-family: var(--font-sans);
-    font-size: 0.85rem;
-  }
-
-  h2 { font-size: 1rem; }
-
   .tabs {
     display: flex;
     gap: 2px;
@@ -456,28 +383,4 @@
 
   /* Wraps at the dialog width rather than widening it. */
   .hint { width: 0; min-width: 100%; color: var(--color-text-muted); font-size: 0.78rem; }
-
-  .actions { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
-  .spacer { flex: 1; }
-
-  .actions button {
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius);
-    background: var(--color-surface);
-    color: var(--color-text);
-    padding: 5px 14px;
-    font: inherit;
-    cursor: pointer;
-  }
-
-  .actions button:disabled { opacity: 0.5; cursor: default; }
-  .actions button:not(:disabled):hover { background: var(--color-btn-hover); }
-
-  .actions .primary {
-    background: var(--color-primary);
-    border-color: var(--color-primary);
-    color: #fff;
-  }
-  /* Outranks the generic button hover, which would leave white text on a light fill. */
-  .actions .primary:not(:disabled):hover { background: color-mix(in srgb, var(--color-primary) 85%, #000); color: #fff; }
 </style>

@@ -19,6 +19,9 @@ type Recipe =
 const key = new PluginKey<Recipe | null>('repeat');
 const META = 'repeatAction';
 
+/** Lets F4 read a transaction of several commands back whole, not repeat one of them alone. */
+export const repeatWhole = (tr: Transaction): Transaction => tr.setMeta(META, undefined);
+
 function delta(before: Attrs, after: Attrs): Attrs {
   const out: Attrs = {};
   for (const k of new Set([...Object.keys(before), ...Object.keys(after)])) {

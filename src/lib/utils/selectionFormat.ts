@@ -77,7 +77,7 @@ export function uniformFont(state: EditorState): string {
 
 // The size the text shows: the run's, its character style's, its block's own, else its
 // paragraph style's or table region's.
-function sizeOf(marks: readonly Mark[], $pos: ResolvedPos): string {
+export function sizeOf(marks: readonly Mark[], $pos: ResolvedPos): string {
   const { run, char, block, pick } = runSource(marks, $pos);
   const own = run?.fontSize;
   if (typeof own === 'string' && own) return own;
