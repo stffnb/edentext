@@ -31,6 +31,7 @@ import { quickAccess } from './quickAccess.mjs';
 import { favorites } from './favorites.mjs';
 import { floatingContrast } from './floatingContrast.mjs';
 import { bandScroll } from './bandScroll.mjs';
+import { classicScrollbar } from './classicScrollbar.mjs';
 import { readGate } from './readGate.mjs';
 import { paragraphFrames } from './paragraphFrames.mjs';
 import { paragraphMark } from './paragraphMark.mjs';
@@ -4515,6 +4516,8 @@ try {
     await checkViews({ page, check });
     // Draft view's dotted page starts stand where print layout breaks, and pageless sheets fill the window.
     await checkDraftBreaks({ page, check });
+    // Scrollbars that take room bring no second one along, on pages of its own (classicScrollbar.mjs).
+    await classicScrollbar(PORT, check, pageErrors).catch((err) => check(false, `classic scrollbar threw: ${err.message ?? err}`));
 
     // Pointer and dialog work on pictures and tables (frameUi.mjs); last, as it switches the unit and reloads.
     await page.bringToFront();

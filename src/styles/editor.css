@@ -12,6 +12,9 @@
      by App.svelte); extra bottom padding clears the fixed status bar. */
   padding: calc(var(--toolbar-overlay-h, 0px) + 1.25rem) 1rem 3rem;
   overflow: auto;
+  /* The vertical scrollbar's room is kept while there is none, so the page stays put as it
+     comes and goes, and a zoom fitted to the width does not switch it on and off. */
+  scrollbar-gutter: stable;
   /* Pinch over the document is Editor.svelte's zoom, not the browser's. */
   touch-action: pan-x pan-y;
   /* A flex item's automatic minimum is its content: without this a canvas wider than

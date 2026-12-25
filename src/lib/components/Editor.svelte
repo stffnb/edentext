@@ -94,6 +94,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
   import { HIDDEN_SHOWN } from '../editor/extensions/hiddenText';
   import { goToTarget } from '../editor/extensions/bookmark';
   import { recordTransaction, resetHistoryLog } from '../utils/historyLog.svelte';
+  import { clientBox } from './clientBox';
   import { clampZoom, fitPagesZoom, wheelZoomFactor, type ZoomFit } from '../utils/zoom';
   import { styleCss, naturalLinePt, fauxBold } from '../styles/styleSheet';
   import { styleSheet } from '../styles/sheet.svelte';
@@ -1444,27 +1445,9 @@ import type { PageVAlign } from '../storage/pageVAlign';
     void hRuler;
     untrack(() => { for (const view of [editor?.view, ...paneViews]) holdScrollAnchor(view); });
   });
-  // Each pane scroller's width: the page labels may reach as far right as it does.
+  // Each pane scroller's client size.
   let paneWidths = $state<number[]>([]);
   let paneHeights = $state<number[]>([]);
-  // Each pane scroller's left and right padding, read once `.with-vruler` has applied:
-  // that makes them unlike, so the scaler's centring margin is not half the spare width.
-  let panePads = $state<[number, number][]>([]);
-  $effect(() => {
-    void vRuler;
-    void uiRtl();
-    void paneWidths.length;
-    panePads = scrollers.map((s) => {
-      const cs = s ? getComputedStyle(s) : null;
-      return [parseFloat(cs?.paddingLeft ?? '') || 0, parseFloat(cs?.paddingRight ?? '') || 0];
-    });
-  });
-  // From the scaler's left edge to the scroller's inner right edge: the label layer's room.
-  function labelLayerWidth(i: number): number {
-    const [left, right] = panePads[i] ?? [0, 0];
-    const room = (paneWidths[i] ?? 0) - left - right;
-    return Math.floor(scaledCanvasWidth + right + Math.max(0, (room - scaledCanvasWidth) / 2));
-  }
   // Without pages each pane's sheet reaches at least the scroller's bottom padding, so a
   // short text sits on a full white sheet (document px, under the zoom).
   let pagelessFill = $state<number[]>([]);
@@ -2318,7 +2301,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
     const pad = (side: string) => parseFloat(getComputedStyle(pane).getPropertyValue(`padding-${side}`)) || 0;
     fittedColumns = n;
     onZoom(fitPagesZoom(
-      { width: box.clientWidth - pad('left') - pad('right'), height: box.clientHeight - pad('top') },
+      { width: pane.clientWidth - pad('left') - pad('right'), height: box.clientHeight - pad('top') },
       { width: pageStride, cycle: firstCycle },
       n,
     ));
@@ -2339,7 +2322,8 @@ import type { PageVAlign } from '../storage/pageVAlign';
     const pad = (side: string) => parseFloat(getComputedStyle(pane).getPropertyValue(`padding-${side}`)) || 0;
     // The vertical ruler's room is in the padding (`.with-vruler`).
     const width = (pane.clientWidth - pad('left') - pad('right')) / paperWidth;
-    const height = (pane.clientHeight - pad('top') - pad('bottom') / 2) / (firstCycle - PAGE_GAP);
+    // offsetHeight: a sideways scrollbar of the zoom before goes with the fit.
+    const height = (pane.offsetHeight - pad('top') - pad('bottom') / 2) / (firstCycle - PAGE_GAP);
     untrack(() => onFitZoom(clampZoom(Math.floor((zoomFit === 'pageWidth' ? width : Math.min(width, height)) * 100))));
   });
 
@@ -2397,7 +2381,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
     <div
       class="editor"
       bind:this={scrollers[0]}
-      bind:clientHeight={gridViewHeight}
+      use:clientBox={(_, h) => (gridViewHeight = h)}
       use:paneEvents={0}
       onwheel={(e) => onWheel(e, 0)}
       onscroll={() => stalePanes.size && flushPanes()}
@@ -2454,8 +2438,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
   class:with-vruler={vRuler}
   style:flex={splitView && i === 0 ? `0 0 ${splitRatio}%` : '1'}
   bind:this={scrollers[i]}
-  bind:clientWidth={paneWidths[i]}
-  bind:clientHeight={paneHeights[i]}
+  use:clientBox={(w, h) => { paneWidths[i] = w; paneHeights[i] = h; }}
   use:paneEvents={i}
   onwheel={(e) => onWheel(e, i)}
   oncontextmenu={(e) => openContextMenu(e, i)}
@@ -2469,6 +2452,9 @@ import type { PageVAlign } from '../storage/pageVAlign';
   {#if hRuler}
     <Ruler editor={hfActive ? hfEditor : editor} tick={hfActive ? hfTick : tick} zoom={appliedZoom} width={scaledWidth} page={rulerGeometry} gutter={scaledCanvasWidth - scaledWidth} {pageRtl} editable={!reading() && tick >= 0 && !!editor?.isEditable} onMargin={setRulerMargin} />
   {/if}
+  {#if showPageLabels && scaledWidth && !pageless}
+    <PageLabelLayer {pageBoxes} zoom={appliedZoom} width={scaledCanvasWidth} height={scaledHeight} />
+  {/if}
   <!-- Reserves the scaled scroll footprint; the transform on .paper reserves none.
        Before the first measure (size 0) it's left unsized so .paper isn't clipped. -->
   <div class="paper-scaler" style={scaledWidth ? `width: ${scaledCanvasWidth}px; height: ${scaledHeight}px;` : ''}>
@@ -2479,9 +2465,6 @@ import type { PageVAlign } from '../storage/pageVAlign';
       <PageShadowLayer {pageBoxes} zoom={appliedZoom} />
     {/if}
     {@render paper(i, 0, 0)}
-    {#if showPageLabels && scaledWidth && !pageless}
-      <PageLabelLayer {pageBoxes} zoom={appliedZoom} width={labelLayerWidth(i)} />
-    {/if}
     {#if hasReviewMarkup}
       <ReviewMarginLayer {editor} {tick} pageBoxes={pageless ? [flatBox] : pageBoxes} paperWidth={pageless ? flatBox.width : paperWidth} zoom={appliedZoom} author={commentAuthor} activePane={i === activePane} />
     {/if}
