@@ -3,7 +3,7 @@
 // The user's own lists of commands (quick access bar, Favorites tab): what is read back from the browser's
 // storage, and the steps the right-click menu and the customise dialog take on it.
 import { describe, expect, it } from 'vitest';
-import { MAX_COMMANDS, MAX_GROUPS, MAX_GROUP_NAME, PINNABLE, allOf, movedCommand, movedGroup, movedGroupCommand, withCommand, withGroupCommand, withoutCommand, withoutGroupCommand } from '../../src/lib/components/ribbon/commandLists';
+import { MAX_COMMANDS, MAX_GROUPS, MAX_GROUP_NAME, PINNABLE, allOf, mergedGroups, mergedIds, movedCommand, movedGroup, movedGroupCommand, withCommand, withGroupCommand, withoutCommand, withoutGroupCommand } from '../../src/lib/components/ribbon/commandLists';
 import { parseFavorites } from '../../src/lib/storage/favorites.svelte';
 import { parseQuickAccess } from '../../src/lib/storage/quickAccess.svelte';
 
@@ -83,5 +83,28 @@ describe('the groups of the Favorites tab', () => {
     expect(show(movedGroup(groups, 0, 1))).toBe(': One:a,gone,b Two:c');
     expect(movedGroup(groups, 0, -1)).toEqual(groups);
     expect(movedGroup(groups, 2, 1)).toEqual(groups);
+  });
+});
+
+describe('a list two tabs changed', () => {
+  const g = (text: string) => text.split(' ').filter(Boolean).map((x) => ({ name: x.split(':')[0], commands: x.split(':')[1].split(',').filter(Boolean) }));
+  const show = (groups: { name: string; commands: string[] }[]) => groups.map((x) => `${x.name}:${x.commands}`).join(' ');
+
+  it('has what either added, not what either took out, in the order either gave it', () => {
+    const base = ['a', 'b', 'c'];
+    for (const [mine, theirs, both] of [
+      ['a,b,c', 'c,x,b', 'c,x,b'], ['a,x,b,c', 'a,b,c,y', 'a,x,b,c,y'], ['b,c', 'a,c', 'c'], ['c,b,a', 'a,b,y', 'b,y,a'], ['c,b,a', 'b,a,c', 'c,b,a'], ['x,a,b,c', 'x,b', 'x,b'],
+    ]) expect(mergedIds(base, mine.split(','), theirs.split(',')).join(), `${mine} + ${theirs}`).toBe(both);
+  });
+
+  it('keeps groups and names of both', () => {
+    for (const [base, mine, theirs, both] of [
+      ['', ':a', ':b', ':a,b'],
+      [':a', ':b', 'Named:a', 'Named:b'],
+      ['One:a,b Two:c', 'One:a,b,x Two:c', 'One:a Two:c,y', 'One:a,x Two:c,y'],
+      ['One:a,b Two:c', 'First:a,b Two:c', 'One:a Two:c,b Three:d', 'First:a Two:c,b Three:d'],
+      ['One:a Two:c', 'Two:c One:a', 'One:a,b', 'One:a,b'],
+      ['One:a', 'One:a Mine:', 'One:a,y :d', 'One:a,y Mine: :d'],
+    ]) expect(show(mergedGroups(g(base), g(mine), g(theirs))), `${mine} + ${theirs}`).toBe(both);
   });
 });

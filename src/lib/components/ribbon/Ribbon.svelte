@@ -30,8 +30,8 @@
   import ContextMenu from '../ContextMenu.svelte';
   import { commandStates } from './commandStates.svelte';
   import { BAR_POSITIONS, MAX_COMMANDS, allOf, canPin, isFull, withCommand, withGroupCommand, withoutCommand, withoutGroupCommand, type BarPosition } from './commandLists';
-  import { quickAccess, setQuickAccess } from '../../storage/quickAccess.svelte';
-  import { favorites, setFavorites } from '../../storage/favorites.svelte';
+  import { quickAccess, changeQuickAccess } from '../../storage/quickAccess.svelte';
+  import { favorites, changeFavorites } from '../../storage/favorites.svelte';
   import type { MenuEntry } from '../../editor/contextMenuItems';
   import type { ZoomFit } from '../../utils/zoom';
   import { clickOutside, isMenuOpen, openMenu, pinPanels, toggleMenu, closeMenu, showMenu, lendAnchor } from './menu.svelte';
@@ -351,23 +351,27 @@
 
   let pinMenu = $state.raw<{ x: number; y: number; items: MenuEntry[]; from: HTMLElement } | null>(null);
   const sep = { kind: 'sep' } as const;
-  const setPosition = (position: BarPosition) => setQuickAccess({ position });
+  const setPosition = (position: BarPosition) => changeQuickAccess(() => ({ position }));
   function barItem(id: string): MenuEntry {
     const m = t().quickAccess;
     const { commands, position } = quickAccess();
-    if (position !== 'off' && commands.includes(id)) return { kind: 'item', label: m.remove, run: () => setQuickAccess({ commands: withoutCommand(commands, id) }) };
+    if (position !== 'off' && commands.includes(id)) return { kind: 'item', label: m.remove, run: () => changeQuickAccess((now) => ({ commands: withoutCommand(now.commands, id) })) };
     const full = isFull(commands) && !commands.includes(id);
     return { kind: 'item', label: m.add, disabled: full, title: full ? m.full(MAX_COMMANDS) : undefined,
-      run: () => setQuickAccess({ commands: withCommand(commands, id), position: position === 'off' ? 'above' : position }) };
+      run: () => changeQuickAccess((now) => ({ commands: withCommand(now.commands, id), position: now.position === 'off' ? 'above' : now.position })) };
   }
   // With several groups the entry asks which one.
   function favoriteItem(id: string): MenuEntry {
     const m = t().favorites;
     const groups = favorites();
-    if (allOf(groups).includes(id)) return { kind: 'item', label: m.remove, run: () => setFavorites(withoutGroupCommand(groups, id)) };
+    if (allOf(groups).includes(id)) return { kind: 'item', label: m.remove, run: () => changeFavorites((now) => withoutGroupCommand(now, id)) };
     const disabled = isFull(allOf(groups));
     const title = disabled ? m.full(MAX_COMMANDS) : undefined;
-    const add = (at?: number) => () => setFavorites(withGroupCommand(groups, id, at));
+    // Another tab may have changed the groups since the menu opened: the one chosen is found by its name.
+    const add = (at?: number) => () => changeFavorites((now) => {
+      const there = at === undefined ? undefined : now[at]?.name === groups[at].name ? at : now.findIndex((g) => g.name === groups[at].name);
+      return withGroupCommand(now, id, there === -1 ? undefined : there);
+    });
     return groups.length < 2 ? { kind: 'item', label: m.add, disabled, title, run: add() }
       : { kind: 'sub', label: m.add, disabled, title, items: groups.map((g, at) => ({ kind: 'item', label: g.name || m.group, run: add(at) })) };
   }

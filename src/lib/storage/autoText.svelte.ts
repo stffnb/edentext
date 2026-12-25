@@ -59,7 +59,8 @@ function show(ids: string[], entries: AutoTextEntry[]): void {
 }
 function writeList(ids: string[], entries: AutoTextEntry[]): void {
   const gone = new Set(ids);
-  const next = [...current.filter((e) => listed.has(e.id) && !gone.has(e.id)), ...entries];
+  // As it stands now: another tab without a database writes the same list.
+  const next = [...(readListed() ?? current.filter((e) => listed.has(e.id))).filter((e) => !gone.has(e.id)), ...entries];
   writeListed(next);
   listed = new Set(next.map((e) => e.id));
 }

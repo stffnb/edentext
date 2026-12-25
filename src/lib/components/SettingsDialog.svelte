@@ -47,7 +47,7 @@
   import Toggle from './Toggle.svelte';
   import CustomColorPanel from './CustomColorPanel.svelte';
   import { LANGUAGES, NO_LANGUAGE, type DocumentLanguage } from '../storage/documentLanguage';
-  import { quickAccess, setQuickAccess } from '../storage/quickAccess.svelte';
+  import { quickAccess, changeQuickAccess } from '../storage/quickAccess.svelte';
   import { BAR_POSITIONS, type BarPosition } from './ribbon/commandLists';
   import { OPEN_CUSTOMIZE_EVENT } from './ribbon/commands';
   import { hostAi, hostDictation, hostGrammar } from '../storage/hostConfig.svelte';
@@ -366,7 +366,7 @@
             <div class="row" data-setting="quickAccess">
               <div class="info"><div class="name">{t().quickAccess.title}</div><div class="desc">{t().quickAccess.hint}</div></div>
               <select value={quickAccess().position} aria-label={t().quickAccess.title}
-                onchange={(e) => setQuickAccess({ position: e.currentTarget.value as BarPosition })}>
+                onchange={(e) => { const position = e.currentTarget.value as BarPosition; changeQuickAccess(() => ({ position })); }}>
                 {#each BAR_POSITIONS as p (p)}<option value={p}>{t().quickAccess[p]}</option>{/each}
               </select>
             </div>

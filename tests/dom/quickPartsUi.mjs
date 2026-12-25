@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
 import { readFileSync } from 'node:fs';
-import { answerUnsaved, collectErrors } from '../browser.mjs';
+import { answerUnsaved, collectErrors, until } from '../browser.mjs';
 
 // The AutoText library through its own UI, in two tabs of a browser context of its own: saved
 // from a selection, a copied item and a form control, found, changed, inserted, written to a
@@ -160,6 +160,23 @@ async function inTabs(context, url, check, MOD, shot) {
   await dialog.locator('.cat', { hasText: 'Mail' }).waitFor();
   eq(await stored(), ['Ending|end|Mail', 'Regards||Letters'], 'autotext: name, shortcut and category change');
   check(await other.locator('dialog[open] .row', { hasText: 'Ending' }).waitFor().then(() => true, () => false), 'autotext: the other tab shows the change without a reload');
+
+  // Both tabs change the same entry, each another field of it.
+  await row('Ending').click();
+  await field('name').fill('Final');
+  await other.bringToFront();
+  await other.locator('dialog[open] .row', { hasText: 'Ending' }).click();
+  await other.locator('dialog[open] [data-field="shortcut"]').fill('fin');
+  await other.keyboard.press('Enter');
+  await until(async () => String(await stored()).includes('|fin|'));
+  await page.bringToFront();
+  await field('name').press('Enter');
+  await until(async () => String(await stored()).includes('Final'));
+  eq(await stored(), ['Final|fin|Mail', 'Regards||Letters'], 'autotext: a change of the other tab to the same entry stays');
+  await field('name').fill('Ending');
+  await field('shortcut').fill('end');
+  await field('shortcut').press('Enter');
+  await until(async () => String(await stored()).includes('Ending|end|'));
 
   // Replaced by the selection, on a second click.
   await row('Ending').click();

@@ -20,17 +20,23 @@ export function parseQuickAccess(raw: string | null): QuickAccess {
 const read = () => parseQuickAccess(prefs.getItem(KEY));
 let current = $state.raw(read());
 
-// Another tab's change shows here too, and is not written over by the next one made here.
+// Another tab's change shows here too.
 if (typeof window !== 'undefined') {
   window.addEventListener('storage', (e) => { if (e.key === prefKey(KEY) || e.key === null) current = read(); });
 }
 
 export const quickAccess = (): QuickAccess => current;
 
-export function setQuickAccess(change: Partial<QuickAccess>): void {
-  current = { ...current, ...change };
+// Whether the last change here could not be stored: then this tab's list is the only one.
+let unstored = false;
+
+/** Changes what `change` names of the bar as it is stored now, another tab's last change included. */
+export function changeQuickAccess(change: (now: QuickAccess) => Partial<QuickAccess>): void {
+  const now = unstored ? current : read();
+  current = { ...now, ...change(now) };
   try {
     if (current.position === 'off' && !current.commands.length) prefs.removeItem(KEY);
     else prefs.setItem(KEY, JSON.stringify(current));
-  } catch { /* storage refused: it lasts as long as the tab */ }
+    unstored = false;
+  } catch { unstored = true; /* storage refused: it lasts as long as the tab */ }
 }

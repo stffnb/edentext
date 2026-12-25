@@ -187,10 +187,14 @@ describe('the library in the browser', () => {
     const m = await tab();
     expect(m.autoTextLimited()).toBe(true);
     expect(await m.addAutoText([{ name: 'New', shortcut: '', category: 'C', content: '<p>x</p>' }])).toBe('stored');
-    expect(names(await tab())).toEqual(['New', 'Old', 'Two']);
+    const other = await tab();
+    expect(names(other)).toEqual(['New', 'Old', 'Two']);
+    // Two tabs at the same moment.
+    await m.addAutoText([{ name: 'Here', shortcut: '', category: '', content: '<p>x</p>' }]);
+    await other.addAutoText([{ name: 'There', shortcut: '', category: '', content: '<p>x</p>' }]);
     vi.stubGlobal('indexedDB', { open: fakeIndexedDb().open });
     const next = await tab();
-    expect(names(next)).toEqual(['New', 'Old', 'Two']);
+    expect(names(next)).toEqual(['Here', 'New', 'Old', 'There', 'Two']);
     expect(next.autoTextLimited()).toBe(false);
     expect(localStorage.getItem(KEY)).toBeNull();
     vi.unstubAllGlobals();

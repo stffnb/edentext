@@ -107,3 +107,62 @@ export function movedGroup(groups: readonly CommandGroup[], at: number, step: 1 
   if (next[at] && next[at + step]) next.splice(at + step, 0, ...next.splice(at, 1));
   return next;
 }
+
+/**
+ * `mine` and `theirs`, both changed from `base`, as one list: what either added is in, what
+ * either took out is gone. Where both put it in order, `mine` counts.
+ */
+export function mergedIds(base: readonly string[], mine: readonly string[], theirs: readonly string[]): string[] {
+  const inOrder = base.filter((id) => mine.includes(id)).join('\n') === mine.filter((id) => base.includes(id)).join('\n');
+  const [over, from] = inOrder ? [theirs, mine] : [mine, theirs];
+  const out = over.filter((id) => from.includes(id) || !base.includes(id));
+  from.forEach((id, i) => {
+    if (base.includes(id) || out.includes(id)) return;
+    const after = from.slice(0, i).findLast((x) => out.includes(x));
+    let at = after === undefined ? 0 : out.indexOf(after) + 1;
+    // A group's key (`mergedGroups`) goes behind the commands of the group before it.
+    if (id.startsWith('\n')) while (at < out.length && !out[at].startsWith('\n')) at++;
+    out.splice(at, 0, id);
+  });
+  return out;
+}
+
+// Each group's key: the `base` group it is, by name, else by a command of it, else by its
+// place; a new one's is its name.
+function groupKeys(base: readonly CommandGroup[], groups: readonly CommandGroup[]): string[] {
+  const keys: string[] = groups.map(() => '');
+  const free = new Set(base.keys());
+  const match = (same: (b: CommandGroup, g: CommandGroup, at: boolean) => boolean) => groups.forEach((g, i) => {
+    const b = keys[i] ? undefined : [...free].find((n) => same(base[n], g, n === i));
+    if (b === undefined) return;
+    free.delete(b);
+    keys[i] = `\n${b}`;
+  });
+  match((b, g, at) => at && b.name === g.name);
+  match((b, g) => b.name === g.name);
+  match((b, g) => b.commands.some((id) => g.commands.includes(id)));
+  match((b, g, at) => at && !b.commands.length && !g.commands.length);
+  return keys.map((k, i) => k || `\nnew${groups.slice(0, i).filter((g, n) => !keys[n] && g.name === groups[i].name).length}${groups[i].name}`);
+}
+
+/** The same for groups: a command moved, a group added, renamed, moved or deleted on either side. */
+export function mergedGroups(base: readonly CommandGroup[], mine: readonly CommandGroup[], theirs: readonly CommandGroup[]): CommandGroup[] {
+  const names = new Map<string, string>();
+  // One list of the groups' keys, each with its commands behind it.
+  const flat = (groups: readonly CommandGroup[]) => {
+    const keys = groupKeys(base, groups);
+    return groups.flatMap((g, i) => {
+      const was = base[+keys[i].slice(1)];
+      if (!names.has(keys[i]) || (was && was.name !== g.name)) names.set(keys[i], g.name);
+      return [keys[i], ...g.commands];
+    });
+  };
+  const [b, t, m] = [base, theirs, mine].map(flat);
+  const out: CommandGroup[] = [];
+  for (const id of mergedIds(b, m, t)) {
+    if (id.startsWith('\n')) out.push({ name: names.get(id) ?? '', commands: [] });
+    else if (out.length) out[out.length - 1].commands.push(id);
+    else out.push({ name: '', commands: [id] });
+  }
+  return cleanGroups(out);
+}

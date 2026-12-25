@@ -20,11 +20,17 @@ if (typeof window !== 'undefined') {
 
 export const favorites = (): CommandGroup[] => current;
 
-export function setFavorites(groups: CommandGroup[]): void {
+// Whether the last change here could not be stored: then this tab's groups are the only ones.
+let unstored = false;
+
+/** Changes the groups as they are stored now, another tab's last change included. */
+export function changeFavorites(change: (now: CommandGroup[]) => CommandGroup[]): void {
+  const groups = change(unstored ? current : read());
   // A sole group that was never named and holds nothing is as good as none.
   current = groups.some((g) => g.name || g.commands.length) ? groups : [];
   try {
     if (current.length) prefs.setItem(KEY, JSON.stringify(current));
     else prefs.removeItem(KEY);
-  } catch { /* storage refused: it lasts as long as the tab */ }
+    unstored = false;
+  } catch { unstored = true; /* storage refused: it lasts as long as the tab */ }
 }

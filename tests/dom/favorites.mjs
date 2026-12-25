@@ -149,6 +149,27 @@ export async function favorites(page, check) {
   await dialog.locator('[data-customize="ok"]').click();
   await page.waitForTimeout(200);
   check(await stored() === 'One:bold,later,italic', `favorites dialog: OK keeps it, an unknown command with it (${await stored()})`);
+  // Another tab adds a command while the dialog is open, and again while the menu is.
+  const fromTab = async (...commands) => { await put(KEY, [{ name: 'One', commands }]); await put('edentext-quick-access', { position: 'above', commands }); };
+  await fromTab('bold', 'italic');
+  await open();
+  await fromTab('bold', 'italic', 'link');
+  await dialog.locator('[data-customize="ok"]').click();
+  await page.waitForTimeout(200);
+  const kept = await stored();
+  await open();
+  await dialog.locator('[data-list="all"] [data-choice="footnote"]').dblclick();
+  await fromTab('italic', 'link');
+  await dialog.locator('[data-customize="ok"]').click();
+  await page.waitForTimeout(200);
+  const both = await stored();
+  await pin('italic').click({ button: 'right' });
+  await put(KEY, [{ name: 'One', commands: ['italic', 'strike'] }]);
+  await menu('Remove from Favorites').click();
+  await page.waitForTimeout(200);
+  const bars = await page.evaluate(() => JSON.parse(localStorage.getItem('edentext-quick-access')).commands.join());
+  check(kept === 'One:bold,italic,link' && both === 'One:italic,link,footnote' && await stored() === 'One:strike' && bars === 'italic,link',
+    `favorites: nothing another tab changed meanwhile is written over (${kept} / ${both} / ${await stored()} / ${bars})`);
 
   await page.reload({ waitUntil: 'load' });
   await tab.waitFor();

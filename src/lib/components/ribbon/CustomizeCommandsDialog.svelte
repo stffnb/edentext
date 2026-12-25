@@ -4,9 +4,9 @@
   import { tick, untrack } from 'svelte';
   import CommandListEditor from './CommandListEditor.svelte';
   import type { CustomTarget, RibbonCommand } from './commands';
-  import { BAR_POSITIONS, type BarPosition, type CommandGroup } from './commandLists';
-  import { favorites, setFavorites } from '../../storage/favorites.svelte';
-  import { quickAccess, setQuickAccess } from '../../storage/quickAccess.svelte';
+  import { BAR_POSITIONS, mergedGroups, mergedIds, type BarPosition, type CommandGroup } from './commandLists';
+  import { favorites, changeFavorites } from '../../storage/favorites.svelte';
+  import { quickAccess, changeQuickAccess, type QuickAccess } from '../../storage/quickAccess.svelte';
   import { t } from '../../i18n/i18n.svelte';
 
   // Fills the quick access bar and the Favorites tab, `target` naming the one in view while
@@ -21,14 +21,17 @@
   let commands = $state.raw<string[]>([]);
   let position = $state<BarPosition>('off');
   let groups = $state.raw<CommandGroup[]>([]);
+  // Both as they were when the dialog opened.
+  let bar: QuickAccess = { commands: [], position: 'off' };
+  let tab: CommandGroup[] = [];
 
   $effect(() => {
     const el = dialogEl;
     if (!el) return;
     if (open && !el.open) {
       untrack(() => {
-        ({ commands, position } = quickAccess());
-        groups = favorites();
+        ({ commands, position } = bar = quickAccess());
+        groups = tab = favorites();
       });
       el.showModal();
       el.querySelector<HTMLElement>('input[type="search"]')?.focus();
@@ -51,10 +54,11 @@
   }
 
   function save() {
-    // Only what was changed here is written: another tab may have set the other list meanwhile.
-    const bar = quickAccess();
-    if (commands !== bar.commands || position !== bar.position) setQuickAccess({ commands, position });
-    if (groups !== favorites()) setFavorites(groups.map((g) => ({ ...g, name: g.name.trim() })));
+    // What was changed here goes over what is stored by now: another tab may have set either list meanwhile.
+    if (commands !== bar.commands || position !== bar.position) {
+      changeQuickAccess((now) => ({ commands: mergedIds(bar.commands, commands, now.commands), ...(position !== bar.position && { position }) }));
+    }
+    if (groups !== tab) changeFavorites((now) => mergedGroups(tab, groups.map((g) => ({ ...g, name: g.name.trim() })), now));
     close();
   }
 </script>

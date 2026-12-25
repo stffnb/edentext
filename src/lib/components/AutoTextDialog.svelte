@@ -91,7 +91,9 @@
     const id = current.id;
     const others = autoTextEntries().filter((e) => e.id !== id);
     const next = { name: form.name.trim(), shortcut: form.shortcut.trim(), category: categoryNamed(others, form.category) };
-    if (!await stored(updateAutoText([id], next))) return false;
+    // Only what was changed here: another tab may have changed the rest meanwhile.
+    const patch = Object.fromEntries(Object.entries(next).filter(([key, value]) => value !== base[key as keyof typeof base]));
+    if (!await stored(updateAutoText([id], patch))) return false;
     load(id);
     reveal(id);
     return true;
