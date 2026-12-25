@@ -394,9 +394,11 @@ function placeElements(tr: Y.Transaction, step: Step, pop: Pop): void {
     while (y && y !== p && over(y)) y = y.left;
     return x === p || y === p;
   };
+  // Text another typed among copies goes back with them (`carryAlong`), so it does not stay.
+  const along = new Set(pop.back.all().map((b) => b.end.parent));
   const stays = (it: Y.Item): boolean => {
     if (it.deleted) return false;
-    if (!(it.content instanceof Y.ContentType)) return it.countable && (pop.stay.has(it) || !Y.isDeleted(pop.going, it.id));
+    if (!(it.content instanceof Y.ContentType)) return it.countable && (pop.stay.has(it) || (!along.has(it.parent as Y.AbstractType<any>) && !Y.isDeleted(pop.going, it.id)));
     for (let x = it.content.type._start; x; x = x.right) if (stays(x)) return true;
     return false;
   };
@@ -410,7 +412,8 @@ function placeElements(tr: Y.Transaction, step: Step, pop: Pop): void {
       // Its text's block goes: beside what else stays there of a list the step made, in order.
       let top: Y.Item | null = q, late = false;
       for (; top && boxOf(top) !== over; top = boxOf(top)) for (let l = top.left; l && !late; l = l.left) late = stays(l);
-      if (!top || over?.deleted || (!over && top.parent !== p.parent) || (adjacent(p, top) && !(top !== q && stays(top)))) continue;
+      // A columns section holds whole blocks, which Yjs puts back in their order.
+      if (!top || top.content instanceof Y.ContentType && (top.content.type as Y.XmlElement).nodeName === 'columns' || over?.deleted || (!over && top.parent !== p.parent) || (adjacent(p, top) && !(top !== q && stays(top)))) continue;
       // Past what stood there before, the step itself moved it.
       if (!adjacent(p, top, (it) => it.deleted || cameAfter(step, it))) continue;
       const left: Y.Item | null = late ? behind.get(top) ?? top : top.left, copy = insert(tr, p, top.parent as Y.AbstractType<any>, left);
