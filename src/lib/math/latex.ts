@@ -561,7 +561,9 @@ const FENCE_CMD: Record<string, string> = {
   '{': '\\{', '}': '\\}', '‖': '\\|', '⟨': '\\langle', '⟩': '\\rangle',
   '⌊': '\\lfloor', '⌋': '\\rfloor', '⌈': '\\lceil', '⌉': '\\rceil', '⟦': '\\llbracket', '⟧': '\\rrbracket', '': '.',
 };
-const SPACE_CMD: Record<string, string> = { '0.167': '\\,', '0.222': '\\:', '0.278': '\\;', '-0.167': '\\!', '1': '\\quad', '2': '\\qquad' };
+// A named gap ends in a letter: the space keeps it apart from a letter after it.
+const SPACE_CMD: Record<string, string> = { '0.167': '\\,', '0.222': '\\:', '0.278': '\\;', '-0.167': '\\!' };
+const spaceCmd = (em: number): string => SPACE_CMD[String(em)] ?? (em > 1.5 ? '\\qquad ' : em > 0.5 ? '\\quad ' : '\\,');
 
 // A styled letter is written as \0style\0letter\0 first, so a run of one style can be
 // joined into one \mathbb{…} once the whole source is out.
@@ -638,7 +640,7 @@ function toLatex(n: MathNode): string {
       const body = n.rows.map(r => r.map(toLatex).join(' & ')).join(' \\\\ ');
       return `\\begin{${env}}${body}\\end{${env}}`;
     }
-    case 'space': return SPACE_CMD[String(n.em)] ?? '\\,';
+    case 'space': return spaceCmd(n.em);
   }
 }
 

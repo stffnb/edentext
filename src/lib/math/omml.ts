@@ -98,13 +98,16 @@ export function astToOmml(n: MathNode): string {
     }
     // A size switch has no OMML: Word sizes a run in points, the paragraph's font.
     case 'size': return astToOmml(n.x);
-    // OMML has no measured space; a run of blanks is the closest Word equivalent.
-    case 'space': return `<m:r><m:t xml:space="preserve">${n.em >= 1 ? '  ' : ' '}</m:t></m:r>`;
+    // OMML has no measured space; a run of blanks is drawn by every reader (LibreOffice drops an em space).
+    case 'space': return n.em > 0 ? `<m:r><m:t xml:space="preserve">${' '.repeat(n.em > 1.5 ? 4 : n.em > 0.5 ? 2 : 1)}</m:t></m:r>` : '';
     // A colour is each run's (w:rPr after m:rPr); a run already coloured inside keeps its own.
     case 'color': return astToOmml(n.x).replace(/<m:r>(<m:rPr>(?:(?!<\/m:rPr>).)*<\/m:rPr>)?(?!<w:rPr>)/g,
       (_m, pr: string | undefined) => `<m:r>${pr ?? ''}<w:rPr><w:color w:val="${colorHex(n.color)}"/></w:rPr>`);
   }
 }
+
+// The Unicode spaces a file's formula may hold as gaps.
+const SPACE_EM: Record<string, number> = { '\u2003': 1, '\u2009': 0.167, '\u2006': 0.167, '\u205f': 0.222, '\u2005': 0.278, '\u2004': 0.278 };
 
 // One `<m:oMath>` element, namespace declared inline so the output never depends on
 // what the docx library put on the document root.
@@ -145,6 +148,8 @@ function runNode(el: Element): MathNode {
   const wpr = Array.from(el.children).find((c) => c.namespaceURI === W_NS && c.localName === 'rPr');
   const wcolor = Array.from(wpr?.children ?? []).find((c) => c.namespaceURI === W_NS && c.localName === 'color');
   const color = normColor(wcolor?.getAttributeNS(W_NS, 'val'));
+  // A run of blanks alone is a gap; beside other characters a blank says nothing (tokenize).
+  if (/^ +$/.test(text)) return { k: 'space', em: text.length > 3 ? 2 : text.length > 1 ? 1 : 0.167 };
   // A run that is a function name alone is one whatever its style (LibreOffice drops m:func).
   if ((upright && Array.from(text).length > 1) || FUNCS.includes(text)) return colored(color, { k: 'txt', s: text, kind: 'f' });
   // A run holds a whole expression ("2*L-1"), so split it into per-class tokens —
@@ -153,13 +158,21 @@ function runNode(el: Element): MathNode {
 }
 
 // Split a run's text into maximal same-class tokens (letters, digits, operators).
-// Whitespace is dropped: math layout ignores it (explicit gaps are \, and \quad), and
+// A blank among them is dropped: math layout ignores it (a gap is a space of SPACE_EM), and
 // keeping it would make the LaTeX stop round-tripping through its own parser.
 function tokenize(text: string): MathNode[] {
   const out: MathNode[] = [];
   let buf = '';
   let kind = classify(Array.from(text)[0]);
   for (const c of text) {
+    if (c in SPACE_EM) {
+      if (buf) out.push(txt(buf, kind));
+      buf = '';
+      const last = out[out.length - 1];
+      if (c === '\u2003' && last?.k === 'space' && last.em === 1) last.em = 2;
+      else out.push({ k: 'space', em: SPACE_EM[c] });
+      continue;
+    }
     if (/\s/.test(c)) continue;
     // The minus and asterisk signs typed as - and * come back as those characters.
     const ch = c === '\u2212' ? '-' : c === '\u2217' ? '*' : c;

@@ -31,7 +31,7 @@ const CONSTRUCTS = [
   '\\overset{b}{a}', '\\underset{i}{\\overset{n}{x+y}}', '\\underset{0}{\\frac{a}{b}}', '\\Gamma +\\varGamma ', '\\boldsymbol{a}',
   '\\begin{matrix}a=1 \\\\ \\frac{b}{c}\\end{matrix}',
   '\\overbrace{a+b}^{n}', '\\underbrace{x}_{i}', '\\overbrace{ab}', '\\phantom{a}+b', '\\sout{acb}', '\\cancel{x}',
-  '\\bcancel{x}', '\\xcancel{x}',
+  '\\bcancel{x}', '\\xcancel{x}', '\\min _{i<j}(x_{i}),\\quad C^{*}(0)=0', 'a\\qquad b', 'a\\,b',
 ];
 
 describe('LaTeX parse ↔ serialize', () => {
@@ -54,7 +54,7 @@ describe('LaTeX parse ↔ serialize', () => {
       '\\sin \\left(x\\right)',
       '\\begin{pmatrix}a & b \\\\ c & d\\end{pmatrix}',
       ...CONSTRUCTS,
-      'b{\\tiny a}', '{\\Large qv}+1', 'b{\\mathsize{16pt} a}', '{\\mathsize{10.5pt} x}', '\\mathit{pdf}(x)',
+      'b{\\tiny a}', '{\\Large qv}+1', 'b{\\mathsize{16pt} a}', '{\\mathsize{10.5pt} x}', '\\mathit{pdf}(x)', 'a\\!b\\:c\\;d',
     ]) {
       expect(roundTrip(src), src).toBe(src);
       // A second pass must not drift either.
@@ -306,6 +306,11 @@ describe('OMML', () => {
     expect(astToOmml(parseLatex('\\sum_{i}^{n} x'))).toContain('<m:limLoc m:val="undOvr"/>');
     // A function name has to be marked upright or Word renders "sin" italic.
     expect(astToOmml(parseLatex('\\sin x'))).toContain('<m:sty m:val="p"/>');
+  });
+
+  it('reads the Unicode spaces of a formula as gaps', () => {
+    const el = parseXml(`<m:oMath xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"><m:r><m:t>a,\u2003b\u2003\u2003c\u2005d = e</m:t></m:r></m:oMath>`);
+    expect(astToLatex(parseOmml(el).ast)).toBe('a,\\quad b\\qquad c\\;d=e');
   });
 
   it('round-trips our own output', () => {

@@ -638,7 +638,7 @@ describe.skipIf(!SOFFICE)('LibreOffice round-trip (needs soffice on PATH)', () =
     // csub/csup on the last token only, drops a phantom (OMML has no size switch);
     // it also writes text letter by letter, only the signs marked as text, and neither
     // where an operator's limits stand (m:limLoc) nor a run's colour.
-    const loLossy: Record<string, string> = { '\\bar{x}': '\\overline{x}', '\\bigcup_{i=1}^{n} A_{i}': 'i=1nA_{i}', 'x\\text{a^b c}y': 'xa\\^bcy',
+    const loLossy: Record<string, string> = { '\\bar{x}': '\\overline{x}', '\\bigcup_{i=1}^{n} A_{i}': 'i=1nA_{i}', 'x\\text{a^b c}y': 'xa\\^b\\,cy',
       '\\int\\limits_{0}^{1} x': '\\int_{0}^{1} x', '\\sum\\nolimits_{i} x': '\\sum_{i} x', '\\textcolor{red}{a+b}': 'a+b', 'a\\textcolor[HTML]{1E90FF}{x}': 'ax',
       '\\underset{i}{\\overset{n}{x+y}}': 'x+\\underset{i}{\\overset{n}{y}}', '\\phantom{a}+b': '+b', 'b{\\tiny a}': 'ba', 'b{\\mathsize{16pt} a}': 'ba', '{\\Large x}': 'x', '\\mathit{pdf}(x)': 'pdf(x)',
       // `divides` as a plain bar.
