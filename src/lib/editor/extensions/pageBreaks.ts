@@ -2054,12 +2054,38 @@ export const PageBreaks = Extension.create({
           return parseFloat(cs.marginTop) > 0.5 || (lines && !el.closest('td, th')) ? parseFloat(cs.getPropertyValue('--space-before')) || 0 : 0;
         }
 
+        // How far down in its box a block's text begins that finds no room beside a float of a
+        // block before it (px): the leaf starts there, where a break before the block stands too.
+        let leadBelow = new WeakMap<HTMLElement, number>();
+        function floatLead(el: HTMLElement, scale: number): number {
+          const box = el.getBoundingClientRect();
+          let bottom = box.top;
+          for (const f of readFloats()) {
+            if (f.dataset.pageFloat != null || !(f.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING)) continue;
+            const r = f.getBoundingClientRect();
+            if (r.top <= box.top + 1 && r.bottom > bottom && !f.parentElement?.closest('.textbox-node, td, th, .columns-node')) bottom = r.bottom;
+          }
+          if (bottom <= box.top + 1) return 0;
+          const first = getLineRects(el)[0];
+          if (first ? (first.top + first.bottom) / 2 <= bottom : box.bottom <= bottom + 1) return 0;
+          return Math.max(0, (bottom - box.top) / scale - (parseFloat(getComputedStyle(el).paddingTop) || 0));
+        }
+        const readFloats = () => (passFloats ??= Array.from(editorView.dom.querySelectorAll<HTMLElement>('.image-node, .textbox-node')).filter((f) => f.style.float));
+
         // The floated frames of a block that go to a page with their anchor's line: one placed
         // on the page stays there, one taller than `room` fits no page and holds no line back.
         function movingFloats(el: HTMLElement, room: number): { el: HTMLElement; rect: DOMRect }[] {
           return Array.from(el.querySelectorAll<HTMLElement>('.image-node, .textbox-node'))
             .filter((f) => f.style.float && f.dataset.pageFloat == null && f.offsetHeight <= room && !insideBox(f, el))
             .map((f) => ({ el: f, rect: f.getBoundingClientRect() }));
+        }
+        // Whether a block's text begins past `boundary` (px into the leaf), below a frame of its
+        // own that no page can hold: the pages the frame fills have no line to break at.
+        function startsBelowFrame(el: HTMLElement, boundary: number, scale: number, room: number): boolean {
+          const first = getLineRects(el)[0];
+          if (!first || (first.top - el.getBoundingClientRect().top) / scale - (leadBelow.get(el) ?? 0) <= boundary) return false;
+          return readFloats().some((f) => el.contains(f) && !insideBox(f, el) && f.dataset.pageFloat == null && f.offsetHeight > room
+            && f.getBoundingClientRect().bottom <= (first.top + first.bottom) / 2);
         }
         const insideBox = (f: HTMLElement, el: HTMLElement) => {
           const box = f.parentElement?.closest('.textbox-node');
@@ -2074,8 +2100,7 @@ export const PageBreaks = Extension.create({
         // Whether a break at `pos`, before `line`, wraps the lines below anew: a float before it
         // reaches down beside the line, or one after it began above, on the line before.
         function rewraps(pos: number, line: LineRect): boolean {
-          passFloats ??= Array.from(editorView.dom.querySelectorAll<HTMLElement>('.image-node, .textbox-node')).filter((f) => f.style.float);
-          return passFloats.some((f) => {
+          return readFloats().some((f) => {
             const r = f.getBoundingClientRect();
             if ((docPosBeforeElement(f) ?? Infinity) >= pos) return r.top < line.top - 1 && r.bottom > line.top;
             // The line's box begins above its glyphs.
@@ -2128,7 +2153,7 @@ export const PageBreaks = Extension.create({
           const lines = getLineRects(el);
           if (lines.length === 0) return null;
           const elRect = el.getBoundingClientRect();
-          const above = boxSpace(el, true);
+          const above = boxSpace(el, true) - (leadBelow.get(el) ?? 0);
 
           // Pre-existing spacers inside this leaf distort the viewport y of lines below
           // them. Build a map: viewport y → natural offset within the leaf (unscaled, no
@@ -2356,7 +2381,7 @@ export const PageBreaks = Extension.create({
               .filter((ref) => !skip?.size || ![...skip].some((cell) => cell.contains(ref)));
             if (!refs.length) return [];
             const spacers = Array.from(el.querySelectorAll<HTMLElement>('[data-page-break-spacer]'));
-            const base = topWithin(el) - boxSpace(el, true);
+            const base = topWithin(el) - boxSpace(el, true) + (leadBelow.get(el) ?? 0);
             return refs.map((ref) => {
               let above = 0;
               for (const sp of spacers) {
@@ -2716,7 +2741,9 @@ export const PageBreaks = Extension.create({
               // A heading, and a block that keeps its lines together (w:keepLines,
               // fo:keep-together), moves whole. One taller than a page still splits, as in Word.
               const isText = ATOMIC_TAGS.has(tag) || SPLITTABLE_TAGS.has(tag);
-              const whole = (ATOMIC_TAGS.has(tag) || child.dataset?.keepLines === 'true') && child.offsetHeight <= contentHeight;
+              const lead = isText && !inTableCell ? floatLead(child, scaleFactor) : 0;
+              if (lead) leadBelow.set(child, lead);
+              const whole = (ATOMIC_TAGS.has(tag) || child.dataset?.keepLines === 'true') && child.offsetHeight - lead <= contentHeight;
               const isAtomic = isText && whole;
               const isSplittable = isText && !whole;
               if (isAtomic || isSplittable) {
@@ -2769,8 +2796,8 @@ export const PageBreaks = Extension.create({
                 leaves.push({
                   el: child,
                   kind: isAtomic ? 'atomic' : 'splittable',
-                  naturalTop: naturalTopOf(child, cs) + droppedAbove - rise - boxAbove,
-                  naturalHeight: Math.max(boxHeight(child), floatBottom) - intraSpacerHeight + rise + boxAbove + (padded ? dropped : 0),
+                  naturalTop: naturalTopOf(child, cs) + lead + droppedAbove - rise - boxAbove,
+                  naturalHeight: Math.max(boxHeight(child), floatBottom) - lead - intraSpacerHeight + rise + boxAbove + (padded ? dropped : 0),
                   spaceAfter: inTableCell ? 0 : parseFloat(cs.marginBottom) || 0,
                   spaceAbove,
                   lifted: !!band,
@@ -2788,7 +2815,7 @@ export const PageBreaks = Extension.create({
                   refs: refsWithin(child),
                   remeasure: () => {
                     const spacers = Array.from(child.querySelectorAll<HTMLElement>('[data-page-break-spacer]'));
-                    return { textHeight: boxHeight(child) - spacers.reduce((sum, sp) => sum + boxHeight(sp), 0), refs: refsWithin(child) };
+                    return { textHeight: boxHeight(child) - lead - spacers.reduce((sum, sp) => sum + boxHeight(sp), 0), refs: refsWithin(child) };
                   },
                 });
                 cumulativeSpacerHeight += intraSpacerHeight;
@@ -2849,6 +2876,7 @@ export const PageBreaks = Extension.create({
           rafId = null;
           placedLines = null;
           passFloats = null;
+          leadBelow = new WeakMap();
           if (isUpdating || !editorView.dom.isConnected) return;
           const draft = isDraft(editorView);
           if (isPageless(editorView) && !draft) return suspendLayout();
@@ -3435,6 +3463,12 @@ export const PageBreaks = Extension.create({
                   if (!split && opens && minLines > 1) split = findLineSplit(leaf.el, boundary, scale, 1, textHeight(sectionIndex), tall, hang, below, opens);
                   const next = pg + 1;
                   const target = pageContentStart(next, topAt(next), grid);
+                  if (!split && startsBelowFrame(leaf.el, boundary, scale, textHeight(sectionIndex))) {
+                    pg = next;
+                    end = endOn(pg, -Infinity, shift);
+                    opens = true;
+                    continue;
+                  }
                   if (!split) {
                     if (opens || pushed || below !== -Infinity) break;
                     // Only a float no page can hold runs over: it moves nothing.
