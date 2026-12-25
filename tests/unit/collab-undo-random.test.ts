@@ -16,10 +16,10 @@ const START = ['alpha bravo charlie.', 'dolta enough foxtrot.', 'gulf hotel indi
 const OPS = ['word', 'type', 'bold', 'heading', 'align', 'list', 'split', 'join', 'block', 'undo', 'undo', 'undo', 'redo'];
 const OWN = [/[\u5e00-\u5fff]/g, /[\u4e00-\u4fff]/g];
 
-function open(): Client[] {
+function open(content: object = { type: 'doc', content: START.map((text) => ({ type: 'paragraph', content: [{ type: 'text', text }] })) }): Client[] {
   const cs: Client[] = [];
   for (let i = 0; i < 2; i++) {
-    const ed = new Editor({ extensions, content: { type: 'doc', content: START.map((text) => ({ type: 'paragraph', content: [{ type: 'text', text }] })) } });
+    const ed = new Editor({ extensions, content });
     const ydoc = new Y.Doc();
     ydoc.clientID = 100 + i;
     if (i) Y.applyUpdate(ydoc, Y.encodeStateAsUpdate(cs[0].ydoc), 'relay');
@@ -64,18 +64,19 @@ function edit({ ed, undo }: Client, op: string, word: string, letters: string, r
   }
 }
 
+const randoms = (x: number) => () => {
+  x = (x + 0x6d2b79f5) | 0;
+  let t = Math.imul(x ^ (x >>> 15), 1 | x);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+};
+
 async function history(seed: number, held: boolean): Promise<string> {
   const cs = open();
   const shown = (c: Client) => JSON.stringify(c.ed.getJSON());
   await relay(cs);
   for (let k = 0; k < 70; k++) {
-    let x = (seed * 1000003 + k * 7919) | 0;
-    const random = () => {
-      x = (x + 0x6d2b79f5) | 0;
-      let t = Math.imul(x ^ (x >>> 15), 1 | x);
-      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
+    const random = randoms((seed * 1000003 + k * 7919) | 0);
     const who = random() < 0.5 ? 0 : 1, op = OPS[Math.floor(random() * 13)], word = WORDS[Math.floor(random() * 9)];
     const late = random() < 0.15 && held;
     cs[who].undo.undoManager.lastChange = 0;
@@ -108,5 +109,69 @@ it.each([
 ] as [string, boolean, number[]][])("undoing everything takes nobody else's text: %s", async (_name, held, seeds) => {
   const wrong: string[] = [];
   for (const seed of seeds) wrong.push(await history(seed, held));
+  expect(wrong.filter(Boolean)).toEqual([]);
+}, 30_000);
+
+// Notes in a table and a list: no edit here deletes one, so after every undo and redo each is
+// there once, with its text and kind, its anchor behind its word.
+const NOTES = [['n1', 'bravo'], ['n2', 'hotel'], ['n3', 'golf'], ['n4', 'juliet']];
+const NOTED = (() => {
+  const p = (text: string) => ({ type: 'paragraph', content: text.split(/(n\d)/).filter(Boolean).map((t) => (/^n\d$/.test(t) ? { type: 'noteRef', attrs: { id: t, kind: 'endnote' } } : { type: 'text', text: t })) });
+  const row = (...cells: string[]) => ({ type: 'tableRow', content: cells.map((c) => ({ type: 'tableCell', content: [p(c)] })) });
+  return { type: 'doc', content: [
+    p('alpha bravon1 charlie.'), { type: 'table', content: [row('delta', 'hoteln2'), row('cargo', 'golfn3x'), row('bingo', 'india')] },
+    { type: 'bulletList', content: [{ type: 'listItem', content: [p('julietn4 kilo')] }, { type: 'listItem', content: [p('lima')] }] }, p('enough foxtrot.'),
+    { type: 'noteSection', content: NOTES.map(([id]) => ({ type: 'note', attrs: { id, kind: 'endnote' }, content: [{ type: 'text', text: `at ${id}` }] })) }] };
+})();
+function broken(ed: Editor): string {
+  const seen: Record<string, string> = {}, ascii = (s: string) => s.replace(/[^\x20-\x7e]/g, '');
+  ed.state.doc.descendants((n, pos) => {
+    if (n.type.name === 'note') seen[n.attrs.id] = `${seen[n.attrs.id]} ${n.attrs.kind} ${ascii(n.textContent)}`;
+    if (n.type.name !== 'noteRef') return;
+    const $p = ed.state.doc.resolve(pos);
+    seen[n.attrs.id] = `${seen[n.attrs.id] ?? ''}${n.attrs.kind} ${ascii($p.parent.textBetween(0, $p.parentOffset)).split(' ').at(-1)}`;
+  });
+  return NOTES.filter(([id, word]) => ![word, ''].some((w) => seen[id] === `endnote ${w} endnote at ${id}`)).map(([id]) => `${id}: ${seen[id]}`).join();
+}
+async function noted(seed: number, alone: boolean): Promise<string> {
+  const cs = open(NOTED), random = randoms(seed * 7919 + 13), log: string[] = [];
+  await relay(cs);
+  const start = JSON.stringify(cs[0].ed.getJSON());
+  let wrong = '';
+  const step = async (i: number, op: string, word = '', letter = '', right = false) => {
+    const { ed, undo } = cs[i], um = undo.undoManager;
+    log.push(`${op}${i}:${word}`);
+    um.lastChange = 0;
+    if (op === 'undo' || op === 'redo') um[op]();
+    else {
+      let from = -1, row = -1;
+      ed.state.doc.descendants((n, pos) => { if (n.type.name === 'tableRow' && from < 0) row = pos; if (from < 0 && n.text?.includes(word)) from = pos + n.text.indexOf(word); });
+      ed.commands.setTextSelection(from);
+      const $row = ed.isActive('table') ? ed.state.doc.resolve(row) : null;
+      if (op === 'type') ed.commands.insertContent(letter);
+      else if (op === 'sort') ed.commands.sortTable({ keys: [{ column: right ? 1 : 0, descending: right, type: 'auto' }], headerRow: false });
+      else if (op === 'move') { if ($row?.nodeBefore) ed.view.dispatch(ed.state.tr.delete(row, row + $row.nodeAfter!.nodeSize).insert(row - $row.nodeBefore.nodeSize, $row.nodeAfter!)); }
+      else if (op === 'part') ed.commands.splitTable();
+      else if (op === 'row') ed.commands.addRowAfter();
+      else if (op === 'list') ed.commands.toggleBulletList();
+      else if (op === 'split') ed.commands.splitBlock();
+      else { ed.commands.setTextSelection(from + word.length); ed.commands.insertNote('endnote'); ed.commands.insertContent(letter); }
+    }
+    await relay(cs);
+    wrong ||= cs.map((c) => broken(c.ed)).find(Boolean) ?? (JSON.stringify(cs[0].ed.getJSON()) === JSON.stringify(cs[1].ed.getJSON()) ? '' : 'apart');
+  };
+  const ops = ['type', 'type', 'sort', 'sort', 'move', 'part', 'row', 'list', 'split', 'note', 'undo', 'undo', 'redo'], words = ['delta', 'hotel', 'cargo', 'golf', 'bingo', 'enough', 'at n2', 'at n3'];
+  for (let k = 0; k < 10 && !wrong; k++) await step(alone || random() < 0.5 ? 0 : 1, ops[Math.floor(random() * 13)], words[Math.floor(random() * 8)], String.fromCharCode(0x4e00 + k), random() < 0.5);
+  const i = alone ? 0 : seed % 2, um = cs[i].undo.undoManager, steps = um.undoStack.length, end = JSON.stringify(cs[0].ed.getJSON());
+  while (!wrong && um.undoStack.length) await step(i, 'undo');
+  if (alone && JSON.stringify(cs[0].ed.getJSON()) !== start) wrong ||= 'not the start';
+  for (let n = 0; n < steps && !wrong; n++) await step(i, 'redo');
+  if (alone && JSON.stringify(cs[0].ed.getJSON()) !== end) wrong ||= 'not the end';
+  for (const c of cs) { c.undo.detach(); c.ed.destroy(); }
+  return wrong && `${seed}: ${wrong} (${log.join(' ')})`;
+}
+it.each([['alone', true], ['with another client', false]])('undo and redo keep every note, its kind and its place: %s', async (_name, alone) => {
+  const wrong: string[] = [];
+  for (let seed = 11; seed <= 40; seed++) wrong.push(await noted(seed, alone));
   expect(wrong.filter(Boolean)).toEqual([]);
 }, 30_000);

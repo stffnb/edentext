@@ -264,9 +264,10 @@ export function originOf(tr: Y.Transaction, pop: Pop, it: Y.Item): Y.Item | null
 
 /**
  * Before a pop: text whose copy another client has since deleted is not restored, and text it
- * moved on (an Enter inside the copy) neither restored nor deleted.
+ * moved on (an Enter inside the copy) neither restored nor deleted. An element that stays
+ * (another's, or a note anchor `keeps` holds) keeps the text the step parted off behind it.
  */
-export function planPop(tr: Y.Transaction, step: Step, copies: Copies): Pop {
+export function planPop(tr: Y.Transaction, step: Step, copies: Copies, keeps: (it: Y.Item) => boolean): Pop {
   const again = copies.restored.get(step);
   const pop: Pop = { back: new Spans(), stay: new Spans(), going: Y.createDeleteSet(), again: null, along: [], cut: new Spans() };
   // An element the pop restores takes its text back from where its first letter stands now; what
@@ -274,7 +275,18 @@ export function planPop(tr: Y.Transaction, step: Step, copies: Copies): Pop {
   const firstBox = new Map<Y.Item, Y.Item | null>();
   // A copy another client took out leaves its place beside the next one.
   let edge: Edge = {}, behind: Back | null = null, before: Y.ID | null = null;
-  for (const { src, to, end, prev, last, cut } of copies.pieces(tr, step)) {
+  const pieces = copies.pieces(tr, step), ends = new Set(pieces.map((p) => p.end));
+  // Whether an element that stays stands between a copy and the text it was parted from.
+  const behindKept = (src: Y.Item, end: Y.Item): boolean => {
+    const from = boxOf(src), first = from && follow(tr, from);
+    let kept = false;
+    for (let l = boxOf(end)?.left; l; l = l.left) {
+      if (l === first) return kept;
+      if (!l.deleted && l.content instanceof Y.ContentType && l.content.type instanceof Y.XmlElement) kept ||= !Y.isDeleted(step.insertions, l.id) || (!ends.has(l) && keeps(l));
+    }
+    return false;
+  };
+  for (const { src, to, end, prev, last, cut } of pieces) {
     // What went back along with a step's copies is linked to where it went: it returns itself.
     const linked = !!src.redone && src.redone.client === to.id.client && src.redone.clock === to.id.clock;
     if ((src.redone && !linked) || !src.deleted) { pop.stay.add(end, true); continue; }
@@ -294,7 +306,7 @@ export function planPop(tr: Y.Transaction, step: Step, copies: Copies): Pop {
       if (!firstBox.has(out)) firstBox.set(out, here);
       from = firstBox.get(out)!;
     }
-    if (!home && (here === from || here === where || flowed(here, where))) {
+    if (!home && !behindKept(src, end) && (here === from || here === where || flowed(here, where))) {
       if (linked) src.redone = null;
       behind = { from: end.id, to: src.id, len: end.length, end, src, prev: edge.prev ? endAt(tr, edge.prev)?.lastId ?? null : edge.prev, last };
       pop.back.add(end, behind);

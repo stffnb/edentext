@@ -186,9 +186,10 @@ export function madeEmptied(item: Y.Item, made: WeakSet<Y.Item>): Y.Item[] {
 /**
  * Links what another client's undo or redo put back to the deleted text or element it stands
  * before (Yjs writes it there), as that client's own links stay with it. A single letter may
- * be typed, so it counts only within an element that came back.
+ * be typed, so it counts only within an element that came back. An element this client's own undo
+ * deleted (`mine`) no other's puts back: what stands before it is another copy, a repair's.
  */
-export function linkRestored(tr: Y.Transaction, moved: Moved): void {
+export function linkRestored(tr: Y.Transaction, mine: WeakSet<Y.Item>, moved: Moved): void {
   const fresh = (it: Y.Item) => it.id.clock >= (tr.beforeState.get(it.id.client) ?? 0);
   const link = (it: Y.Item, to: Y.Item) => {
     it.redone = to.id;
@@ -207,7 +208,7 @@ export function linkRestored(tr: Y.Transaction, moved: Moved): void {
       if (s.content instanceof Y.ContentType) {
         // Several put back side by side all stand before the first of them.
         for (let x: Y.Item | null = at; x && (x.deleted || fresh(x)); x = x.right) {
-          const pairs = x.deleted && !x.redone && restoredAs(tr, x, s);
+          const pairs = x.deleted && !x.redone && !mine.has(x) && restoredAs(tr, x, s);
           if (!pairs) continue;
           for (const [it, to] of pairs) link(it, to);
           break;

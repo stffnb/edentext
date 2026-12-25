@@ -91,8 +91,8 @@ page from one's own pagination) stay local instead of answering each other.
   Yjs merges adjacent copies into one item and, following a copy, deletes to the item's
   end; the filter first splits at the copy's end, so undoing a tab typed just before the
   other's text, both restored by an undone rebuild, takes the tab alone.
-- A footnote anchor whose note holds another client's text survives its author's undo, as
-  the notes repair would drop the note, and that text, without it.
+- The last anchor of a note that holds another client's text survives its author's undo, as the notes repair would drop the note,
+  and that text, without it. An element that stays keeps the attributes it was made with, and its place in the text (`planPop`). `yjsAlign.ts` puts notes, anchors and pictures in at their place, as y-tiptap would write one over its neighbour.
 
 A table row longer than most loses empty cells past that width (`tableRepair.ts`) before
 prosemirror-tables' `fixTables` pads the short ones, so a column undone after another's row

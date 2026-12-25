@@ -172,11 +172,18 @@ function unrestored(ydoc: Y.Doc, deletions: StackItem['deletions'], foreign: (it
   return runs;
 }
 
-// A footnote anchor whose note holds another client's text stays with it: the notes repair
+// Whether another live anchor in `el` than `ref` has this note's id.
+function anchored(el: Y.XmlFragment, id: string, ref: Y.XmlElement): boolean {
+  return el.toArray().some((c) => c instanceof Y.XmlElement && c !== ref
+    && (c.nodeName === 'noteRef' ? String(c.getAttribute('id') ?? '') === id : anchored(c, id, ref)));
+}
+
+// The last anchor of a note that holds another client's text stays with it: the notes repair
 // drops a note without its anchor, and the other's text in it.
 function keepsNote(type: Y.XmlElement, frag: Y.XmlFragment, foreign: (it: Y.Item) => boolean, leaf: (name: string) => boolean): boolean {
   if (type.nodeName !== 'noteRef') return false;
   const id = String(type.getAttribute('id') ?? '');
+  if (anchored(frag, id, type)) return false;
   for (const section of frag.toArray()) {
     if (!(section instanceof Y.XmlElement) || section.nodeName !== 'noteSection') continue;
     for (const note of section.toArray()) {
@@ -333,6 +340,7 @@ export function attachYjsUndo(
       return true;
     },
   });
+  const keeps = (it: Y.Item, foreign: (it: Y.Item) => boolean) => it.content instanceof Y.ContentType && it.content.type instanceof Y.XmlElement && keepsNote(it.content.type, frag, foreign, leaf);
   // Whether an undo or redo deletes `item`: only this client's own text and what holds nothing else.
   function deletes(item: Y.Item): boolean {
     if (pop && !carried) { carried = true; carryAlong(ydoc._transaction!, pop, authors.copied); }
@@ -345,6 +353,9 @@ export function attachYjsUndo(
       if (authors.foreign(src)) authors.adopt(item);
       return false;
     }
+    // The attributes an element was made with go with it, or stay as it does.
+    const holder = item.parentSub !== null && (item.parent as Y.AbstractType<any>)._item;
+    if (holder && goingTo(holder, 0)) return false;
     if (!(item.content instanceof Y.ContentType)) {
       // Yjs merges what one client wrote side by side; only the step's own part goes.
       const end = pop ? goingTo(item) : Math.max(authors.end(item), goingTo(item, 0));
@@ -362,7 +373,7 @@ export function attachYjsUndo(
     }
     const type = item.content.type;
     if (joined.has(item)) return false;
-    if (holdsForeign(type, theirs, leaf) || (type instanceof Y.XmlElement && keepsNote(type, frag, theirs, leaf))) {
+    if (holdsForeign(type, theirs, leaf) || keeps(item, theirs)) {
       keptNow.push(item);
       return false;
     }
@@ -395,8 +406,11 @@ export function attachYjsUndo(
   const putBack = Y.createDeleteSet();
   // What theirs wrote, for the same reason: that client moves it on, also this one's text.
   let theyPutBack = Y.createDeleteSet();
+  // The elements this client's undos and redos deleted.
+  const takenBack = new WeakSet<Y.Item>();
   const linkLayout = (t: Y.Transaction) => {
     if (editor.isDestroyed) return;
+    if (t.origin === um) Y.iterateDeletedStructs(t, t.deleteSet, (s) => { if (s instanceof Y.Item && s.content instanceof Y.ContentType) takenBack.add(s); });
     if (t.origin === um) {
       const me = ydoc.clientID, clock = t.beforeState.get(me) ?? 0, len = (t.afterState.get(me) ?? 0) - clock;
       const ranges = putBack.clients.get(me) ?? [];
@@ -435,7 +449,7 @@ export function attachYjsUndo(
   const linkRemote = (t: Y.Transaction) => {
     if (t.local || editor.isDestroyed) return;
     const back = Y.createDeleteSet();
-    linkRestored(t, (it, to, len) => {
+    linkRestored(t, takenBack, (it, to, len) => {
       back.clients.set(to.client, [...(back.clients.get(to.client) ?? []), { clock: to.clock, len } as never]);
       authors.copied(it, to, len);
     });
@@ -469,7 +483,7 @@ export function attachYjsUndo(
         if (!step) return step;
         joined = alignLinks(t, step.insertions, moves);
         // One nobody else's change reached goes Yjs's way.
-        pop = reached(t, step, authors.foreign) ? planPop(t, step, copies) : null;
+        pop = reached(t, step, authors.foreign) ? planPop(t, step, copies, (it) => keeps(it, authors.foreign)) : null;
         alignBeside(t, step.deletions);
         if (pop) placeRestored(t, step, pop);
         took = dropLost(t, step);

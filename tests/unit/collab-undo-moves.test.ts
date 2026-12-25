@@ -264,3 +264,49 @@ describe('an edit that makes the editor recount something', () => {
     cs[0].undo.undoManager.redo(); await both('14216');
   });
 });
+
+// Two leaves side by side are two elements, whoever put them there; a note keeps its anchor's
+// kind and place as long as another's text is in it. `|` ends the body, notes as anchor:text.
+describe('undo beside another client\'s note or picture', () => {
+  const inline = (ed: Editor) => {
+    const out: string[] = [];
+    ed.state.doc.descendants((n) => {
+      if (n.type.name === 'noteSection') out.push('|');
+      else if (n.isText) out.push(n.text!);
+      else if (n.type.name === 'noteRef' || n.type.name === 'note') out.push(n.attrs.kind[0] + n.attrs.text);
+      else if (n.type.name === 'image') out.push(`#${n.attrs.width}`);
+    });
+    return out.join(' ');
+  };
+  const put = async (i: number, what: 'note' | 'picture', text: string, at = 4) => {
+    const { ed, undo } = cs[i];
+    undo.undoManager.lastChange = 0;
+    ed.commands.setTextSelection(at);
+    if (what === 'note') { ed.commands.insertNote('endnote'); ed.commands.insertContent(text); }
+    else ed.commands.insertContent({ type: 'image', attrs: { src: PNG, width: +text } });
+    await relay();
+  };
+  const all = async (want: string) => { await relay(); expect(cs.map((c) => inline(c.ed))).toEqual([want, want]); };
+  for (const [what, x, y, both, first, second] of [
+    ['note', 'xx', 'yy', 'mno ei eii . | ei yy eii xx', 'mno ei . | ei xx', 'mno ei . | ei yy'],
+    ['picture', '11', '22', 'mno #22 #11 .', 'mno #11 .', 'mno #22 .'],
+  ] as const) it(`takes back one's own ${what}, before or behind the other's`, async () => {
+    open(['mno.']);
+    await put(1, what, x);
+    await put(0, what, y);
+    await all(both);
+    cs[1].undo.undoManager.undo(); await all(second);
+    cs[1].undo.undoManager.redo(); await all(both);
+    cs[0].undo.undoManager.undo(); await all(first);
+    cs[0].undo.undoManager.redo(); await all(both);
+  });
+  it('leaves an own note the other wrote in as it is, without one\'s own text', async () => {
+    open(['mnopq.']);
+    await put(1, 'note', 'xx');
+    const { ed } = cs[0];
+    ed.view.dispatch(ed.state.tr.insertText('yy', ed.state.doc.content.size - 2));
+    await all('mno ei pq. | ei xxyy');
+    cs[1].undo.undoManager.undo(); await all('mno ei pq. | ei yy');
+    cs[1].undo.undoManager.redo(); await all('mno ei pq. | ei xxyy');
+  });
+});

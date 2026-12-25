@@ -6,6 +6,7 @@ import { AttrStep, ReplaceStep, Transform, type Step } from '@tiptap/pm/transfor
 import { Fragment, Mark, Slice, type Node as PMNode, type NodeType } from '@tiptap/pm/model';
 import * as Y from 'yjs';
 import { updateYFragment, ySyncPluginKey, type ProsemirrorBinding } from '@tiptap/y-tiptap';
+import { alignChildren } from './yjsAlign';
 import { fromShared, withMarks } from './yjsMarks';
 import { setLayoutWriter } from './layoutWriter';
 import { collectNoteRefs, noteParagraphs } from './extensions/notes';
@@ -284,9 +285,15 @@ export function attachRepair(editor: Editor, ydoc: Y.Doc, binding: Binding, onPa
   // The shared document as of the last transaction, the overlay's numbers left out.
   let lastDoc = editor.state.doc;
   const write = (doc: PMNode) => {
+    if (binding.invalidContentError) return;
     const held = numberedAs(lastDoc, doc);
-    if (held === doc) { raw.call(binding, shared(doc)); return; }
-    ydoc.transact(() => { for (const d of [held, doc]) raw.call(binding, shared(d)); }, ySyncPluginKey);
+    ydoc.transact(() => {
+      for (const d of held === doc ? [doc] : [held, doc]) {
+        const out = shared(d);
+        alignChildren(ydoc, binding.type, out, binding);
+        raw.call(binding, out);
+      }
+    }, ySyncPluginKey);
   };
   binding._prosemirrorChanged = (doc) => write(overlayOf() ?? doc);
 
@@ -300,7 +307,9 @@ export function attachRepair(editor: Editor, ydoc: Y.Doc, binding: Binding, onPa
     binding.mux(() => {
       ydoc.transact((t) => {
         t.meta.set('addToHistory', false);
-        updateYFragment(ydoc, binding.type, shared(repaired), binding);
+        const out = shared(repaired);
+        alignChildren(ydoc, binding.type, out, binding);
+        updateYFragment(ydoc, binding.type, out, binding);
       }, REPAIR_ORIGIN);
       // Edits held until now go in as this client's own, undoable.
       if (repaired !== doc) { lastDoc = repaired; write(doc); }
