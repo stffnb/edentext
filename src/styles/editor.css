@@ -260,6 +260,11 @@
   clear: both;
 }
 
+/* Inside a paragraph it stands beside a float: a box of its own context would drop below. */
+.paper .tiptap :is(p, h1, h2, h3, h4, h5, h6) div[data-page-break-spacer] {
+  overflow: visible;
+}
+
 /* A page break inside an automatically hyphenated word ends the line by force, which
    drops the hyphen the break drew (pageBreaks.ts). */
 .paper .tiptap .pb-hyphen::after {

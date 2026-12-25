@@ -1323,6 +1323,8 @@ type Leaf = {
   // top: the note goes to the page its anchor lands on, and a leaf split across a
   // boundary carries the anchors below the split onto the next page with it.
   refs?: NoteAnchor[];
+  // The block's text height without its breaks, and its anchors, as they are drawn now.
+  remeasure?: () => { textHeight: number; refs: NoteAnchor[] };
 };
 
 type NoteAnchor = { id: string; dy: number };
@@ -1894,7 +1896,7 @@ export const PageBreaks = Extension.create({
         // Walks text nodes and inline images inside `el`, skipping any that live inside
         // a spacer widget, and returns one rect per visual line (in viewport coords), with
         // `atom` when an in-line atom gives the line its top and its lowest atom's bottom.
-        type LineRect = { top: number; bottom: number; atom: boolean; atomBottom?: number };
+        type LineRect = { top: number; bottom: number; left: number; right: number; atom: boolean; atomBottom?: number };
         // The lines read while the leaves are placed, when nothing moves: a block over many
         // pages asks for its own at every page end.
         let placedLines: Map<HTMLElement, LineRect[]> | null = null;
@@ -1962,7 +1964,7 @@ export const PageBreaks = Extension.create({
           // Trattatello) make ink boxes taller than the advance, so an overlap test would
           // chain paragraphs into one phantom line. Tolerance is a fraction of the advance.
           const tol = advance > 0 ? advance * 0.6 : 3;
-          const lines: { top: number; bottom: number; atom: boolean; atomBottom?: number }[] = [];
+          const lines: LineRect[] = [];
           let lineTop = -Infinity;
           // How far down the current line still reaches: an image's own box (text beside
           // it starts well below the image top), otherwise the tolerance alone.
@@ -1970,13 +1972,15 @@ export const PageBreaks = Extension.create({
           for (const r of allRects) {
             const isAtom = atomRects.has(r);
             if (r.top - lineTop > tol && r.top >= lineEnd) {
-              lines.push({ top: r.top - (reach.get(r) ?? 0), bottom: r.bottom, atom: isAtom, atomBottom: isAtom ? r.bottom : undefined });
+              lines.push({ top: r.top - (reach.get(r) ?? 0), bottom: r.bottom, left: r.left, right: r.right, atom: isAtom, atomBottom: isAtom ? r.bottom : undefined });
               lineTop = r.top;
               lineEnd = isAtom ? r.bottom - 1 : r.top + tol;
             } else {
               const last = lines[lines.length - 1];
               last.top = Math.min(last.top, r.top - (reach.get(r) ?? 0));
               last.bottom = Math.max(last.bottom, r.bottom);
+              last.left = Math.min(last.left, r.left);
+              last.right = Math.max(last.right, r.right);
               if (isAtom) {
                 lineEnd = Math.max(lineEnd, r.bottom - 1);
                 last.atomBottom = Math.max(last.atomBottom ?? -Infinity, r.bottom);
@@ -1995,10 +1999,37 @@ export const PageBreaks = Extension.create({
           return parseFloat(cs.marginTop) > 0.5 || (lines && !el.closest('td, th')) ? parseFloat(cs.getPropertyValue('--space-before')) || 0 : 0;
         }
 
+        // The floated frames of a block that go to a page with their anchor's line: one placed
+        // on the page stays there, one taller than `room` fits no page and holds no line back.
+        function movingFloats(el: HTMLElement, room: number): { el: HTMLElement; rect: DOMRect }[] {
+          return Array.from(el.querySelectorAll<HTMLElement>('.image-node, .textbox-node'))
+            .filter((f) => f.style.float && f.dataset.pageFloat == null && f.offsetHeight <= room && !insideBox(f, el))
+            .map((f) => ({ el: f, rect: f.getBoundingClientRect() }));
+        }
+        const insideBox = (f: HTMLElement, el: HTMLElement) => {
+          const box = f.parentElement?.closest('.textbox-node');
+          return !!box && el.contains(box);
+        };
+        const isFloatAt = (pos: number): boolean => {
+          const node = editorView.state.doc.nodeAt(pos);
+          if (!node || node.isText || !node.isInline) return false;
+          const dom = editorView.nodeDOM(pos);
+          return dom instanceof HTMLElement && !!dom.style.float;
+        };
+        // Whether a float standing before `pos` may narrow `line`, whose box begins above its glyphs.
+        function besideFloat(pos: number, line: LineRect): boolean {
+          return Array.from(editorView.dom.querySelectorAll<HTMLElement>('.image-node, .textbox-node')).some((f) => {
+            if (!f.style.float || (docPosBeforeElement(f) ?? Infinity) >= pos) return false;
+            const r = f.getBoundingClientRect();
+            return r.top < line.top && r.bottom + (parseFloat(f.style.marginBottom) || parseFloat(getComputedStyle(f).marginBottom) || 0) * getScaleFactor()
+              > 2 * line.top - line.bottom;
+          });
+        }
+
         // What a keep-with-next block has to fit below itself, in unscaled doc px: as many
         // lines of the successor as widow-orphan control would keep together anyway, from
         // its first line; `box` when that is the whole block, from its box top (an empty one).
-        function firstLinesHeight(el: HTMLElement, scale: number, want: number, whole: number): { h: number; box: boolean } {
+        function firstLinesHeight(el: HTMLElement, scale: number, want: number, whole: number, room: number): { h: number; box: boolean } {
           const lines = getLineRects(el);
           if (!lines.length) return { h: el.offsetHeight, box: true };
           // A block with fewer lines than orphan and widow control demand together has
@@ -2017,21 +2048,25 @@ export const PageBreaks = Extension.create({
             const r = sp.getBoundingClientRect();
             if (r.top >= lines[0].top && r.top < next.top) end -= r.height;
           }
+          // A float beside those lines has to fit with them (findLineSplit).
+          for (const { rect } of movingFloats(el, room)) if (rect.top < next.top - 1) end = Math.max(end, rect.bottom);
           return { h: (end - boxTop(lines[0])) / scale, box: false };
         }
 
         // `below`: the natural top of the split before, which this one has to lie under.
         // `opens`: the block opens a page, so its first line stays there, however tall.
+        // `room`: a page's text height. A float over the page end takes its anchor's line along.
         function findLineSplit(
           el: HTMLElement,
           overflowDistance: number,
           scale: number,
           minLines: number,
+          room: number,
           tall = false,
           hang = 0,
           below = -Infinity,
           opens = false,
-        ): { naturalLineTop: number; docPos: number; hyphen: boolean } | null {
+        ): { naturalLineTop: number; docPos: number; hyphen: boolean; beside: boolean } | null {
           const lines = getLineRects(el);
           if (lines.length === 0) return null;
           const elRect = el.getBoundingClientRect();
@@ -2075,6 +2110,28 @@ export const PageBreaks = Extension.create({
             return leafNaturalHeight;
           }
 
+          let startPos: number;
+          let endPos: number;
+          let blockDepth: number;
+          try {
+            startPos = editorView.posAtDOM(el, 0);
+            const $start = editorView.state.doc.resolve(startPos);
+            endPos = startPos + $start.parent.content.size;
+            blockDepth = $start.depth;
+          } catch {
+            return null;
+          }
+
+          // The viewport top of the line `pos` stands on. A float is on no line: the text after
+          // it (before it at the block's end) says where its anchor is.
+          const topOf = (pos: number): number => {
+            let at = pos;
+            while (at < endPos && isFloatAt(at)) at += editorView.state.doc.nodeAt(at)!.nodeSize;
+            if (at < endPos || at === pos) return coordsAt(editorView, at).top;
+            for (at = pos; at > startPos && isFloatAt(at - (editorView.state.doc.resolve(at).nodeBefore?.nodeSize ?? 0));) at -= editorView.state.doc.resolve(at).nodeBefore!.nodeSize;
+            return coordsAt(editorView, at, -1).top;
+          };
+
           // The last line no split may start on: the split before, or the end of a wrapped atom.
           let floor = below === -Infinity ? (opens ? 0 : -1) : lines.findLastIndex((l) => toNatural(l.top) - lift <= below + 0.5);
           let k = -1;
@@ -2088,21 +2145,17 @@ export const PageBreaks = Extension.create({
               break;
             }
           }
+          for (const f of movingFloats(el, room)) {
+            if (toNatural(f.rect.bottom) - lift <= overflowDistance + LINE_FIT_SLACK_PX) continue;
+            const pos = docPosBeforeElement(f.el);
+            if (pos === null) continue;
+            const top = topOf(pos);
+            const at = lines.findLastIndex((l) => l.top <= top + 1);
+            if (at > floor && (k < 0 || at < k)) k = at;
+          }
           if (k <= 0) return null;
           // Widow: too few lines would carry over, so take one more down with them.
           if (lines.length - k < minLines && lines.length - minLines > floor) k = lines.length - minLines;
-
-          let startPos: number;
-          let endPos: number;
-          let blockDepth: number;
-          try {
-            startPos = editorView.posAtDOM(el, 0);
-            const $start = editorView.state.doc.resolve(startPos);
-            endPos = startPos + $start.parent.content.size;
-            blockDepth = $start.depth;
-          } catch {
-            return null;
-          }
 
           // The first position on line k. Binary search runs in viewport space
           // (coordsAtPos returns scaled viewport coords just like getClientRects).
@@ -2115,10 +2168,10 @@ export const PageBreaks = Extension.create({
               // lines are no lines of the block, and probing them skipped the line's start.
               const $mid = editorView.state.doc.resolve(mid);
               const probe = $mid.depth > blockDepth && $mid.node(blockDepth + 1).isInline ? $mid.before(blockDepth + 1) : mid;
-              const box = probe !== mid ? editorView.nodeDOM(probe) : null;
+              const box = probe !== mid && !isFloatAt(probe) ? editorView.nodeDOM(probe) : null;
               let midTop: number;
               try {
-                midTop = box instanceof HTMLElement ? box.getBoundingClientRect().top : coordsAt(editorView, probe).top;
+                midTop = box instanceof HTMLElement ? box.getBoundingClientRect().top : topOf(probe);
               } catch {
                 lo = mid + 1;
                 continue;
@@ -2165,16 +2218,24 @@ export const PageBreaks = Extension.create({
           // Chromium reports the first letters after an automatic hyphen on the line above,
           // which lands the split inside the word ("pract|ice"). A hit test at the line's
           // edges finds its true start; the earlier edge wins, a right-to-left line's first.
+          // Between the line's own edges, or a float beside it would answer.
           const y = (lines[k].top + lines[k].bottom) / 2;
           const hit = Math.min(
-            editorView.posAtCoords({ left: elRect.left + 1, top: y })?.pos ?? Infinity,
-            editorView.posAtCoords({ left: elRect.right - 1, top: y })?.pos ?? Infinity,
+            editorView.posAtCoords({ left: lines[k].left + 1, top: y })?.pos ?? Infinity,
+            editorView.posAtCoords({ left: lines[k].right - 1, top: y })?.pos ?? Infinity,
           );
           if (hit > startPos && hit < lo && !/\s/.test(editorView.state.doc.textBetween(hit, lo, ' ', ' '))) lo = hit;
+          // A float before the line's first letter that began higher up stays with the lines beside it.
+          while (isFloatAt(lo)) {
+            const f = editorView.nodeDOM(lo) as HTMLElement;
+            const r = f.getBoundingClientRect();
+            if (f.dataset.pageFloat == null && (r.top >= lines[k].top - 1 || toNatural(r.bottom) - lift > overflowDistance + LINE_FIT_SLACK_PX)) break;
+            lo += editorView.state.doc.nodeAt(lo)!.nodeSize;
+          }
           // The spacer ends the line by force, so the hyphen the automatic break drew
           // has to be drawn again (`pb-hyphen`, editor.css).
           const hyphen = cs.hyphens === 'auto' && /^\p{L}{2}$/u.test(editorView.state.doc.textBetween(lo - 1, lo + 1));
-          return { naturalLineTop, docPos: lo, hyphen };
+          return { naturalLineTop, docPos: lo, hyphen, beside: besideFloat(lo, lines[k]) };
         }
 
         // The larger-of spacing model draws the space above as a margin (editor.css): it lies
@@ -2600,19 +2661,14 @@ export const PageBreaks = Extension.create({
                 });
                 continue;
               }
-              // A paragraph holding a floated frame — a picture or a text box —
-              // paginates atomically: a line-split spacer beside the float is dropped by
-              // ProseMirror. An as-character frame is an ordinary line box, so its
-              // paragraph breaks between lines like any other.
               const splittableTag = SPLITTABLE_TAGS.has(tag);
               const floats = Array.from(child.querySelectorAll<HTMLElement>('.image-node, .textbox-node'))
                 .filter((f) => !!f.style.float);
-              const hasImage = splittableTag && floats.length > 0;
               // Keep lines together (w:keepLines, fo:keep-together): the block moves
               // whole. One taller than a page still splits — as it does in Word.
               const keepLines = child.dataset?.keepLines === 'true' && child.offsetHeight <= contentHeight;
-              const isAtomic = ATOMIC_TAGS.has(tag) || hasImage || (splittableTag && keepLines);
-              const isSplittable = splittableTag && !hasImage && !keepLines;
+              const isAtomic = ATOMIC_TAGS.has(tag) || (splittableTag && keepLines);
+              const isSplittable = splittableTag && !keepLines;
               if (isAtomic || isSplittable) {
                 let intraSpacerHeight = 0;
                 for (const sp of Array.from(
@@ -2680,6 +2736,10 @@ export const PageBreaks = Extension.create({
                     || (/^H[1-5]$/.test(child.tagName) && child.dataset?.keepNext !== 'false')),
                   sectionStart: !inTableCell && child.dataset?.sectionBreak === 'true',
                   refs: refsWithin(child),
+                  remeasure: () => {
+                    const spacers = Array.from(child.querySelectorAll<HTMLElement>('[data-page-break-spacer]'));
+                    return { textHeight: boxHeight(child) - spacers.reduce((sum, sp) => sum + boxHeight(sp), 0), refs: refsWithin(child) };
+                  },
                 });
                 cumulativeSpacerHeight += intraSpacerHeight;
                 cumulativeDropped += padded ? dropped : droppedAbove;
@@ -2921,7 +2981,7 @@ export const PageBreaks = Extension.create({
             };
             // What a leaf needs at least: one line of a block that splits, else all of it.
             const leastOf = (c: Leaf) => (c.kind === 'atomic' ? c.naturalHeight
-              : firstLinesHeight(c.el, scale, 1, c.naturalHeight).h + (parseFloat(getComputedStyle(c.el).paddingTop) || 0));
+              : firstLinesHeight(c.el, scale, 1, c.naturalHeight, textHeight(sectionIndex)).h + (parseFloat(getComputedStyle(c.el).paddingTop) || 0));
             const leastNoted = (c: Leaf) => { const h = leastOf(c); return h + notesOf(c, h); };
             // The most any block of leaf `i`'s broken row (or spanning cell) needs below a header.
             const cellNeed = (i: number, header: number, room: number): number => {
@@ -3032,7 +3092,7 @@ export const PageBreaks = Extension.create({
                 const top = c.naturalTop + cumulativeShift;
                 if (top + c.naturalHeight - (c.hang ?? 0) <= end) foot = top + c.naturalHeight;
                 else {
-                  const split = top < end && c.kind !== 'atomic' ? findLineSplit(c.el, end - top, scale, 1, c.naturalHeight > textHeight(sectionIndex), c.hang ?? 0) : null;
+                  const split = top < end && c.kind !== 'atomic' ? findLineSplit(c.el, end - top, scale, 1, textHeight(sectionIndex), c.naturalHeight > textHeight(sectionIndex), c.hang ?? 0) : null;
                   if (split) foot = top + split.naturalLineTop;
                   break;
                 }
@@ -3209,7 +3269,7 @@ export const PageBreaks = Extension.create({
                   const top = c.naturalTop + rowBaseline;
                   if (top + c.naturalHeight - (c.hang ?? 0) <= contentEnd) partEnd = Math.max(partEnd, top + c.naturalHeight);
                   else if (top < contentEnd && c.kind !== 'atomic') {
-                    const split = findLineSplit(c.el, contentEnd - top, scale, 1, c.naturalHeight > textHeight(sectionIndex), c.hang ?? 0);
+                    const split = findLineSplit(c.el, contentEnd - top, scale, 1, textHeight(sectionIndex), c.naturalHeight > textHeight(sectionIndex), c.hang ?? 0);
                     if (split) partEnd = Math.max(partEnd, top + split.naturalLineTop);
                   }
                 }
@@ -3292,23 +3352,48 @@ export const PageBreaks = Extension.create({
                 // Every split lies below the one before, or a line taller than a page would be
                 // moved on forever: it stays on the page it opens and runs over its end.
                 let below = -Infinity;
+                // Lines carried off from beside a float run on at full width: read with the last
+                // pass's break back in place, and the difference taken off the flow below.
+                let height = leaf.naturalHeight;
+                const shown: HTMLElement[] = [];
+                const reflow = (docPos: number) => {
+                  const sp = Array.from(leaf.el.querySelectorAll<HTMLElement>('[data-page-break-spacer]'))
+                    .find((s) => s.style.display === 'none' && !s.closest('.textbox-node') && docPosBeforeElement(s) === docPos);
+                  if (!sp || !leaf.remeasure) return;
+                  const was = leaf.remeasure().textHeight;
+                  sp.style.display = '';
+                  shown.push(sp);
+                  placedLines?.delete(leaf.el);
+                  const now = leaf.remeasure();
+                  height += now.textHeight - was;
+                  droppedShift += was - now.textHeight;
+                  leaf.refs = now.refs;
+                };
+                const done = () => {
+                  if (!shown.length) return;
+                  for (const sp of shown) sp.style.display = 'none';
+                  placedLines?.delete(leaf.el);
+                };
                 for (;;) {
                   // Boundaries are in the leaf's spacer-free natural coords, so successive
                   // splits stay correct.
                   const boundary = end - effectiveTop - shift;
-                  if (boundary + hang + LINE_FIT_SLACK_PX >= leaf.naturalHeight) return;
-                  let split = findLineSplit(leaf.el, boundary, scale, minLines, tall, hang, below, opens);
-                  if (!split && opens && minLines > 1) split = findLineSplit(leaf.el, boundary, scale, 1, tall, hang, below, opens);
+                  if (boundary + hang + LINE_FIT_SLACK_PX >= height) break;
+                  let split = findLineSplit(leaf.el, boundary, scale, minLines, textHeight(sectionIndex), tall, hang, below, opens);
+                  if (!split && opens && minLines > 1) split = findLineSplit(leaf.el, boundary, scale, 1, textHeight(sectionIndex), tall, hang, below, opens);
                   const next = pg + 1;
                   const target = pageContentStart(next, topAt(next), grid);
                   if (!split) {
-                    if (opens || pushed || below !== -Infinity) return;
+                    if (opens || pushed || below !== -Infinity) break;
+                    // Only a float no page can hold runs over: it moves nothing.
+                    if (leaf.remeasure && leaf.remeasure().textHeight <= boundary + hang + LINE_FIT_SLACK_PX
+                      && !movingFloats(leaf.el, textHeight(sectionIndex)).length) break;
                     // The first lines miss this page: the leaf moves on whole and splits from there.
                     const { docPos, row } = leafSpacer(leaf);
-                    if (docPos === null) return;
+                    if (docPos === null) break;
                     const h = target + headerExtra(next) - effectiveTop;
                     breaks.push({ height: h, docPos, row, bandOpenY: target, reason: 'split-fallback-push-whole-leaf', naturalY: 0 });
-                    return;
+                    break;
                   }
                   if (!breaks.length) keepShared();
                   const h = target + headerExtra(next) - (effectiveTop + shift + split.naturalLineTop);
@@ -3327,9 +3412,11 @@ export const PageBreaks = Extension.create({
                     shift += h;
                     // A page cut short by a spanning cell may pass the line on to the next one.
                     if (!span?.cuts.has(pg)) below = split.naturalLineTop;
+                    if (split.beside) reflow(split.docPos);
                   }
                   end = endOn(pg, h > 0 ? split.naturalLineTop : below, shift);
                 }
+                done();
               };
 
               // A manual page break forces the block to the next page's top (never the first
@@ -3451,7 +3538,7 @@ export const PageBreaks = Extension.create({
                   // end, not its glyphs' extent, or it is pushed from under a block kept with it.
                   if (next.kind === 'atomic') return run(j) + Math.min(next.naturalHeight, textHeight(sectionIndex));
                   const pad = parseFloat(getComputedStyle(next.el).paddingTop) || 0;
-                  const first = firstLinesHeight(next.el, scale, wantLines, next.naturalHeight - (next.hang ?? 0) - pad);
+                  const first = firstLinesHeight(next.el, scale, wantLines, next.naturalHeight - (next.hang ?? 0) - pad, textHeight(sectionIndex));
                   // The last kept line's leading may hang past the page end, as in findLineSplit.
                   return (first.box ? run(j) : Math.max(0, run(j)) - (next.hang ?? 0)) + first.h + pad;
                 };
