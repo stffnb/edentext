@@ -442,10 +442,13 @@ function connect(editor: Editor, keys: SessionKeys, host: SessionHost, ydoc: Y.D
     for (const id of removed) pasters.delete(id);
     if (gone.length && binding && repairer?.()) { applyInbox(); dropOrphanPictures(editor.view, gone); }
     if (origin === 'local') {
-      const state = awareness.getLocalState(), rest = JSON.stringify(state && { ...state, cursor: undefined });
+      const state = awareness.getLocalState(), rest = JSON.stringify(state && { ...state, cursor: undefined, lastSelection: undefined });
       caretDue = true;
-      if (rest === told) batch();
-      else { told = rest; ship(); }
+      // Only the own caret moved or left: nothing `changed` tells. A pane closing takes it away
+      // while Svelte draws, where the app may not set state.
+      if (rest === told) return batch();
+      told = rest;
+      ship();
     }
     if (added.length || removed.length) pictures.recheck();
     if (binding && repairer && removed.length) binding.setRepairer(repairer);

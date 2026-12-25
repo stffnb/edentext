@@ -2325,6 +2325,19 @@ import type { PageVAlign } from '../storage/pageVAlign';
   let splitRatio = $state(50);
   let panesEl: HTMLDivElement;
 
+  // A pane about to go gives up the focus first: removed with it, its blur would dispatch
+  // while Svelte draws, where no state may be set.
+  let shownPanes = { grid: false, count: 1 };
+  $effect.pre(() => {
+    const was = shownPanes;
+    shownPanes = { grid: multiPage, count: paneCount };
+    untrack(() => {
+      const focused = document.activeElement;
+      if ((was.grid !== multiPage || (paneCount < was.count && activePane >= paneCount))
+        && focused instanceof HTMLElement && panesEl?.contains(focused)) focused.blur();
+    });
+  });
+
   function onSplitDrag(e: PointerEvent) {
     const handle = e.currentTarget as HTMLElement;
     const rect = panesEl.getBoundingClientRect();

@@ -87,7 +87,7 @@ export function collectErrors(page, errors, label = '') {
     if (leaving && /due to access control checks/.test(text)) console.log(`  (${label}cancelled by navigation: ${text.slice(0, 100)})`);
     else {
       errors.push(label + text);
-      console.log(`  (${label}page error: ${err.stack?.split('\n').slice(0, 6).join(' ← ') || text})`);
+      console.log(`  (${label}page error: ${err.stack?.split('\n').filter((l) => !l.includes('/node_modules/')).slice(0, 8).join(' ← ') || text})`);
     }
   });
 }
