@@ -423,10 +423,16 @@ describe('a table in parts, one per columns section', () => {
     'even columns': () => editor.commands.distributeColumns(),
     'a sort': () => editor.commands.sortTable({ keys: [{ column: 0, type: 'text', descending: false }], headerRow: false }),
     'text': () => editor.commands.tableToText('tab'),
+    'bold text': () => editor.commands.toggleBold(),
+    'a font size': () => editor.commands.setFontSize('20pt'),
+    'a paragraph format': () => editor.commands.setParagraphStyle('Title'),
+    'line spacing': () => editor.commands.setLineHeight('2'),
+    'an indent': () => editor.commands.indentMore(),
+    'a heading': () => editor.commands.toggleHeading({ level: 1 }),
     'no table': () => editor.commands.deleteTable(),
     'a split': () => editor.commands.splitTable(),
   };
-  describe.each(Object.entries(pick))('with %s', (_where, select) => {
+  describe.each(Object.entries(pick))('with %s', (where, select) => {
     it.each(Object.entries(ALL))('%s as on the uncut table, in one undo step', (_name, run) => {
       const got = [true, false].map((cutUp) => {
         load(cutUp);
@@ -435,8 +441,8 @@ describe('a table in parts, one per columns section', () => {
         const before = blocks();
         const ok = run();
         const after = blocks();
-        // Every row or column selected has nowhere to move.
-        if (ok) expect(after).not.toEqual(before);
+        // All rows selected have nowhere to move, and a caret keeps bold or a size for the next letter.
+        if (ok && !(where.includes('caret') && /bold|size/.test(_name))) expect(after).not.toEqual(before);
         editor.commands.undo();
         if (!_name.includes('style')) expect(blocks()).toEqual(before);
         return { ok, after };

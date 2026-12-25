@@ -191,6 +191,7 @@ export async function cutTable(browser, port, check, pageErrors) {
     'an indent': [() => command('setTableIndent', 1), (s, b) => all(s) && s.attrs.marginLeft !== b.attrs.marginLeft],
     'even rows': [async () => { await whole(); await command('distributeRows'); }, (s) => all(s) && s.heights.length === 1 && s.heights[0] != null],
     'a cell colour': [async () => { await whole(); await command('setCellAttribute', 'backgroundColor', '#ffcc00'); }, (s) => all(s) && `${s.fills}` === '#ffcc00'],
+    'a font size': [async () => { await whole(); await command('setFontSize', '7pt'); }, (s) => all(s) && (s.doc.match(/"fontSize":"7pt"/g) ?? []).length >= ROWS * 3],
     'Delete Table': [() => command('deleteTable'), (s) => s.parts === 0],
     'Cut': [async () => { await whole(); await pressed('x'); }, (s) => s.parts === 0],
     'a paste of it': [async () => { await caret('Last'); await pressed('v'); }, (s, b) => (s.order.match(/T\d+/g) ?? []).length === (b.order.match(/T\d+/g) ?? []).length + 1 && (s.order.match(/T\d+/g) ?? []).every((t) => t === `T${ROWS}`)],

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
-import { CommandManager, type CommandProps } from '@tiptap/core';
+import { CommandManager, commands as core, type AnyExtension, type CommandProps } from '@tiptap/core';
 import { Fragment, type Node as PMNode } from '@tiptap/pm/model';
 import { EditorState, NodeSelection, type Selection, type Transaction } from '@tiptap/pm/state';
 import { CellSelection, TableMap, tableNodeTypes } from '@tiptap/pm/tables';
@@ -169,6 +169,41 @@ export const onTableParts = (run: Run): Run => (props) => {
   void props.state.tr; // a chained state reads its selection and document afresh here
   return done;
 };
+
+// The commands that format what is selected, for a cut table selected whole in every part.
+const FORMATS = new Set(`setMark unsetMark toggleMark unsetAllMarks setNode toggleNode clearNodes updateAttributes resetAttributes
+  setParagraph setHeading toggleHeading setParagraphStyle setCharacterStyle unsetCharacterStyle setLineHeight unsetLineHeight
+  setSpaceBefore setSpaceAfter setIndent unsetIndent setIndentChars setIndentFirst setIndentFirstChars setIndentRight setIndentRightChars
+  indentMore indentLess setTabStops setParagraphBackground setParagraphBorders setPageBreakBefore unsetPageBreakBefore togglePageBreakBefore
+  setOutlineLevel shiftOutlineLevel setTextDirection unsetTextDirection setDropCap setHiddenParagraph setHiddenText toggleHiddenText
+  setBold toggleBold unsetBold setItalic toggleItalic unsetItalic setUnderline toggleUnderline unsetUnderline setStrike toggleStrike unsetStrike
+  setSubscript toggleSubscript unsetSubscript setSuperscript toggleSuperscript unsetSuperscript setHighlight toggleHighlight unsetHighlight
+  setColor unsetColor setFontFamily unsetFontFamily setFontFamilyAsian unsetFontFamilyAsian setFontSize unsetFontSize setBlockFontSize
+  setFontWeight unsetFontWeight setLink toggleLink unsetLink setRunLanguage setBlockLanguage toggleTextStyle removeEmptyTextStyle
+  setTextEffect setTextOutline setTextShadow setTextGlow applyTextEffectPreset unsetTextEffects
+  clearCharacterFormatting clearParagraphFormatting clearDirectFormatting`.split(/\s+/));
+
+type Makers = Record<string, (...args: never[]) => Run>;
+const overParts = (commands: Makers): Makers => Object.fromEntries(Object.entries(commands).filter(([name]) => FORMATS.has(name)).map(([name, make]) => [name,
+  (...args: never[]) => {
+    const run = make(...args), whole = onTableParts(run);
+    return (props: CommandProps) => (props.tr.selection instanceof NodeSelection && partsAt(props.tr.doc, props.tr.selection.from) ? whole : run)(props);
+  }]));
+
+/** TipTap's own formatting commands over every part of a selected table. */
+export const formatsOverParts = () => overParts(core as unknown as Makers);
+
+/** Has an extension's formatting commands reach every part of a selected table. In place:
+ *  an `extend` would call what the extension adds through its parent a second time. */
+export function withFormatsOverParts<T extends AnyExtension>(extension: T): T {
+  const config = extension.config as { addCommands?: (this: unknown) => Makers };
+  const make = config.addCommands;
+  if (make) config.addCommands = function () {
+    const own = make.call(this);
+    return { ...own, ...overParts(own) };
+  };
+  return extension;
+}
 
 // The innermost table around the selection, or the one it holds as a node.
 function tablePosOf(sel: Selection): number | null {

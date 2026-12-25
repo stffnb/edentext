@@ -34,6 +34,7 @@ import { ListStyle, sinkListItemWithin, splitListAt } from './extensions/listSty
 import { Table, TableHeader, TableCell, createTable } from '@tiptap/extension-table';
 import { tableRepair } from './extensions/tableRepair';
 import { addColumnAfter, addColumnBefore, addRowAfter, addRowBefore } from '@tiptap/pm/tables';
+import { withFormatsOverParts } from './extensions/tableParts';
 import { isInTable, KeepCellSelection, onCellsAll, selectedRect } from './extensions/tableSelection';
 import { ResizableTableRow } from './extensions/tableRow';
 import { insertLines } from './extensions/tableInsert';
@@ -599,7 +600,7 @@ export const extensions = [
   SearchReplace.configure({ sheet: styleSheet }),
   // Word/LibreOffice key bindings that aren't TipTap defaults.
   Shortcuts,
-];
+].map(withFormatsOverParts);
 
 // What a header or footer has no use for: the page flow, notes, generated indexes,
 // comments, and the typing aids that watch the body.
