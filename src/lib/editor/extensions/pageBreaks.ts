@@ -139,6 +139,19 @@ export function isPaginating(view: EditorView): boolean {
   return paginating.get(view)?.() ?? false;
 }
 
+const frameResized = new Set<EditorView>();
+// A frame that grew after a pass had measured it (its observer reports later than the pass
+// runs) needs another. A pass still due reads it as it is by then.
+export function repaginateResized(view: EditorView): void {
+  if (!paginating.has(view) || frameResized.has(view)) return;
+  frameResized.add(view);
+  requestAnimationFrame(() => {
+    frameResized.delete(view);
+    if (view.isDestroyed || isPaginating(view)) return;
+    view.dispatch(view.state.tr.setMeta('addToHistory', false).setMeta(FORCE_PAGE_RECALC, true).setMeta(LAYOUT_ANSWER, true));
+  });
+}
+
 // The page the last pass put each footnote's anchor on.
 const noteAnchorPages = new WeakMap<EditorView, Map<string, number>>();
 export function anchorPagesOf(view: EditorView): Map<string, number> | undefined {
