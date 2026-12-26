@@ -614,6 +614,11 @@ function exactLeft(view: EditorView, el: HTMLElement): number {
   return subPixel(leftInEditor(view, el), (el.getBoundingClientRect().left - box.left - dom.clientLeft) / scale);
 }
 // Whole layout units (1/64 px), so a pass measuring the same place writes the same value.
+// A footnote anchored in a later cell of a row that breaks, and the page it landed on.
+interface RowNote { id: string; row: HTMLElement; cell: number; page: number }
+
+// Where a leaf's text ends, spacers taken out.
+const footOf = (leaf: Leaf): number => leaf.naturalTop + leaf.naturalHeight;
 const layoutUnits = (px: number) => Math.round(px * 64) / 64;
 function staticLeft(view: EditorView, el: HTMLElement): number {
   return exactLeft(view, el) - (rtlAnchor(el) ? -(parseFloat(el.style.marginRight) || 0) : parseFloat(el.style.marginLeft) || 0);
@@ -2685,7 +2690,8 @@ export const PageBreaks = Extension.create({
             const cells = (Array.from(tr.children) as HTMLElement[])
               .filter(c => (c.tagName === 'TD' || c.tagName === 'TH') && !spanCells?.has(c));
             const baseline = cumulativeSpacerHeight;
-            let maxDelta = 0;
+            // The row grows by what its lowest cell does, not by the most any one was moved.
+            let [foot, drawnFoot] = [-Infinity, -Infinity];
             let rowStartSet = false;
             let rowLastLeafIdx = -1;
             for (const cell of cells) {
@@ -2709,10 +2715,13 @@ export const PageBreaks = Extension.create({
               // An alignment spacer keeps its cell inside the row's first part: no row growth.
               const leadEl = cell.querySelector<HTMLElement>(':scope > [data-cell-lead]');
               const lead = leadEl ? boxHeight(leadEl) : 0;
-              maxDelta = Math.max(maxDelta, cumulativeSpacerHeight - baseline - lead);
+              if (leaves.length > startIdx) {
+                const end = footOf(leaves[leaves.length - 1]);
+                foot = Math.max(foot, end);
+                drawnFoot = Math.max(drawnFoot, end + cumulativeSpacerHeight - baseline - lead);
+              }
             }
-            // The row's height grows by the tallest cell's spacer total.
-            cumulativeSpacerHeight = baseline + maxDelta;
+            cumulativeSpacerHeight = baseline + (rowStartSet ? Math.max(0, drawnFoot - foot) : 0);
             if (rowLastLeafIdx >= 0) leaves[rowLastLeafIdx].rowEnd = true;
           }
 
@@ -3071,17 +3080,27 @@ export const PageBreaks = Extension.create({
           // One placement of every leaf against a given per-page note reservation. It
           // owns all its accumulators, so the note fixed-point below can simply run it
           // again on a reservation that changed.
-          function placeLeaves(noteHeights: Map<string, number>, sepSpace: number) {
+          function placeLeaves(noteHeights: Map<string, number>, sepSpace: number, beside: RowNote[] = []) {
             // Its own copy: a broken row's cells take that row's place in it.
             const leaves = collected.slice();
             // Note heights each page's anchors have claimed so far, in flow order.
             const claimed = new Map<number, number>();
+            // The notes anchored past a broken row's first cell, and what `beside` — those of the
+            // run before — take on a page from the cells laid out ahead of theirs.
+            const rowNotes: RowNote[] = [];
+            let rowCell = 0;
+            const besideOn = (row: HTMLElement | undefined, pg: number) => (row
+              ? beside.reduce((sum, n) => sum + (n.row === row && n.cell > rowCell && n.page === pg ? noteHeights.get(n.id) ?? 0 : 0), 0) : 0);
             let cumulativeShift = 0;
             // Per-cell flow bracketing for a too-tall row (see Leaf flow markers): each
             // cell restarts from the shift inherited at the row top; the row then
             // advances the main shift by the tallest cell's added shift.
             let rowBaseline = 0;
-            let maxCellDelta = 0;
+            let [rowFoot, rowDrawnFoot] = [-Infinity, -Infinity];
+            const endCell = (last: Leaf) => {
+              rowFoot = Math.max(rowFoot, footOf(last));
+              rowDrawnFoot = Math.max(rowDrawnFoot, footOf(last) + cumulativeShift - alignLead - rowBaseline);
+            };
             // A cell's alignment spacer (`cellAlign`) keeps it inside the row's first part,
             // so it never grows the row.
             let alignLead = 0;
@@ -3269,12 +3288,11 @@ export const PageBreaks = Extension.create({
               // Enter a cell flow: capture the previous cell's added shift, then restart
               // this cell from the row baseline so its measured tops align.
               if (leaf.cellStart) {
+                rowCell = leaf.rowStart ? 0 : rowCell + 1;
                 if (leaf.rowStart) {
                   rowBaseline = cumulativeShift;
-                  maxCellDelta = 0;
-                } else {
-                  maxCellDelta = Math.max(maxCellDelta, cumulativeShift - alignLead - rowBaseline);
-                }
+                  [rowFoot, rowDrawnFoot] = [-Infinity, -Infinity];
+                } else endCell(leaves[i - 1]);
                 cumulativeShift = rowBaseline;
                 alignLead = 0;
               }
@@ -3342,7 +3360,7 @@ export const PageBreaks = Extension.create({
               const endOn = (pg: number, from: number, shift: number): number => {
                 const start = pageContentStart(pg, topAt(pg), grid);
                 let end = grid.contentBottomOf(pg);
-                let taken = claimed.get(pg) ?? 0;
+                let taken = (claimed.get(pg) ?? 0) + besideOn(leaf.ofRow, pg);
                 if (taken) end -= Math.min(taken + sepSpace, roomOf(pg) - 1);
                 if (span?.cuts.has(pg)) end = Math.min(end, span.cuts.get(pg)!);
                 for (const anchor of leaf.refs ?? []) {
@@ -3876,6 +3894,7 @@ export const PageBreaks = Extension.create({
                 for (const br of applied) if (br.at <= dy + 0.5) shift += br.height;
                 const landed = grid.pageAt(leaf.naturalTop + dy + shift);
                 anchorPages.set(anchor.id, landed);
+                if (leaf.ofRow && rowCell) rowNotes.push({ id: anchor.id, row: leaf.ofRow, cell: rowCell, page: landed });
                 const h = noteHeights.get(anchor.id);
                 if (h !== undefined) claimed.set(landed, (claimed.get(landed) ?? 0) + h);
               }
@@ -3930,8 +3949,8 @@ export const PageBreaks = Extension.create({
               // Leave a cell flow: the row's added shift is its tallest cell's; the main
               // flow continues below the row from there.
               if (leaf.rowEnd) {
-                maxCellDelta = Math.max(maxCellDelta, cumulativeShift - alignLead - rowBaseline);
-                cumulativeShift = rowBaseline + maxCellDelta;
+                endCell(leaf);
+                cumulativeShift = rowBaseline + Math.max(0, rowDrawnFoot - rowFoot);
                 alignLead = 0;
               }
               if (leaf.spanEnd && span) {
@@ -3970,7 +3989,7 @@ export const PageBreaks = Extension.create({
             }
             return {
               anchorPages, maxEffectiveBottom, sectionStartPages, sharedStarts, blankPages, placements, collapsedTrailing, pageStarts, allStarts, fragmentTops,
-              pageTopBlocks, topCells, sectionInsets, sectionTops, sideShifts, vShifts, tableBands, leavesDebug, placementsDebug, grid, noteInset,
+              pageTopBlocks, topCells, sectionInsets, sectionTops, sideShifts, vShifts, tableBands, leavesDebug, placementsDebug, grid, noteInset, rowNotes,
             };
           }
 
@@ -3993,7 +4012,17 @@ export const PageBreaks = Extension.create({
           }
 
           placedLines = new Map();
-          const placed = placeLeaves(noteHeights, sepSpace);
+          let placed = placeLeaves(noteHeights, sepSpace);
+          // A note anchored in a row's later cell takes room from the cells before it as well: placed
+          // again until the notes stay, each keeping the pages it was seen on from the third run.
+          let beside: RowNote[] = [];
+          const noteKey = (notes: RowNote[]) => notes.map((n) => `${n.id}@${n.page}`).sort().join();
+          for (let run = 1; run < 6 && noteKey(placed.rowNotes) !== noteKey(beside); run++) {
+            const seen = run < 3 ? [] : beside.filter((b) => !placed.rowNotes.some((n) => n.id === b.id && n.page === b.page));
+            if (run >= 3 && beside.length === seen.length + placed.rowNotes.length) break;
+            beside = [...placed.rowNotes, ...seen];
+            placed = placeLeaves(noteHeights, sepSpace, beside);
+          }
           placedLines = null;
           const reserved = reservationFor(placed.anchorPages, placed.grid);
           noteAnchorPages.set(editorView, placed.anchorPages);

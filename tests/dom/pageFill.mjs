@@ -276,6 +276,58 @@ export async function tallRowInColumns(browser, port, check, pageErrors) {
   }
 }
 
+// Rows taller than a page whose cells break at different heights: every line on a sheet, in its
+// text area and above the page's notes, also those anchored in a later cell; edited, the same.
+export async function tallRows(browser, port, check, pageErrors) {
+  const filled = (from, count, attrs) => p(Array.from({ length: count }, (_, i) => `w${from + i}${'kaeimlowt'.slice(0, (i * 7) % 10)}`).join(' '), attrs);
+  const table = (rows) => ({ type: 'table', content: rows.map((cells) => ({ type: 'tableRow', content: cells.map((content) => ({ type: 'tableCell', content })) })) });
+  const wide = { lineHeight: 1.6 }, spaced = { spaceBefore: 5, spaceAfter: 8 };
+  const uneven = [[3, 2], [4, 3], [5, 4], [3, 5], [4, 2], [5, 3], [3, 4], [4, 5], [5, 2], [3, 3], [4, 4], [5, 5]];
+  const cell = (r, c, n, id, attrs = wide, step = 53) => Array.from({ length: n }, (_, i) => {
+    const block = filled(r * 1000 + c * 500 + i * 80, 30 + ((r * 37 + c * step + i * 41) % 70), attrs);
+    return id && i === 1 ? { ...block, content: [...block.content, anchor(id)] } : block;
+  });
+  const note = (id) => ({ type: 'note', attrs: { id, kind: 'footnote' }, content: [t('a footnote of several lines '.repeat(12))] });
+  for (const [name, content] of [
+    ['uneven cells', [p('start'), table(uneven.map(([a, b], r) => [cell(r, 0, a + 1), cell(r, 1, b + 1)])), p('end')]],
+    ['uneven cells of spaced paragraphs', [p('start'), table(uneven.map(([a, b], r) => [cell(r, 0, a + 2, '', spaced, 17), cell(r, 1, b + 2, '', spaced, 17)])), p('end')]],
+    ['notes in the second cell', [p('start'), table(uneven.map(([a, b], r) => [cell(r, 0, a + 2), cell(r, 1, b, `n${r}`)])), p('end'),
+      { type: 'noteSection', content: uneven.map((_, r) => note(`n${r}`)) }]],
+  ]) {
+    const { page, close } = await opened(browser, port, pageErrors, name, content);
+    const read = () => page.evaluate(() => {
+      const root = document.querySelector('.tiptap-host .tiptap');
+      const sheets = [...document.querySelectorAll('.page-sheet')].map((s) => s.getBoundingClientRect());
+      const notes = [...root.querySelectorAll('.note')].map((n) => n.getBoundingClientRect());
+      const range = document.createRange();
+      let [lost, covered] = [0, 0];
+      const texts = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      while (texts.nextNode()) {
+        if (texts.currentNode.parentElement.closest('.note, [data-page-break-spacer]')) continue;
+        range.selectNodeContents(texts.currentNode);
+        for (const r of range.getClientRects()) {
+          const on = sheets.find((s) => r.top >= s.top + 70 && r.bottom <= s.bottom - 70);
+          if (!on) lost++;
+          else if (notes.some((n) => n.top >= on.top && n.bottom <= on.bottom && r.bottom > n.top + 2)) covered++;
+        }
+      }
+      return { pages: sheets.length, lost, covered };
+    });
+    try {
+      const first = await read();
+      check(first.lost === 0 && first.covered === 0, `rows taller than a page, ${name}: every line is in the text area (${JSON.stringify(first)})`);
+      await page.locator('.tiptap-host .tiptap td p').nth(1).click();
+      await page.keyboard.type('x');
+      await page.keyboard.press('ControlOrMeta+z');
+      await settle(page, true, 60_000, 1000);
+      const undone = await read();
+      check(JSON.stringify(undone) === JSON.stringify(first), `${name}: typing and undoing leaves the same pages (${JSON.stringify(undone)})`);
+    } finally {
+      await close();
+    }
+  }
+}
+
 export async function hyphenAtPageEnd(browser, port, check, pageErrors) {
   const long = 'internationalization characteristically misunderstandings telecommunications interchangeability responsibilities '.repeat(150);
   const keys = { 'edentext-hyphenation': 'true', 'edentext-doc-language': 'en-US' };
