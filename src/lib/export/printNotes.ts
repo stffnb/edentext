@@ -51,10 +51,12 @@ function measuredNotes(live: El, copies: El[]): { items: Item[]; line: number } 
   let line = 0;
   for (let i = notes.length - 1; i >= 0; i--) {
     if (getComputedStyle(notes[i]).position !== 'absolute') continue;
-    const top = (notes[i].getBoundingClientRect().top - base.top) / k, page = grid.pageAt(top);
+    // Its copy is moved within its lines (editor.css --line-shift) as it is.
+    const shift = px(getComputedStyle(notes[i]).translate.split(' ')[1]);
+    const top = (notes[i].getBoundingClientRect().top - base.top) / k - shift, page = grid.pageAt(top);
     items.unshift({ height: (below.get(page) ?? grid.contentBottomOf(page)) - top, copy: copies[i], page });
     below.set(page, top);
-    if (notes[i].dataset.notePageFirst) line = -parseFloat(getComputedStyle(notes[i], '::after').top) || 0;
+    if (notes[i].dataset.notePageFirst) line = -px(getComputedStyle(notes[i], '::after').top) - shift;
   }
   return { items, line };
 }

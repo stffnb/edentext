@@ -744,6 +744,7 @@
   z-index: 22;
   left: calc(var(--page-margin-left) + var(--note-inset-left, 0px));
   right: calc(var(--page-margin-right) + var(--note-inset-right, 0px));
+  translate: 0 var(--line-shift);
 }
 /* Collected at the end of the document instead (noteSettings.ts): the footnotes rejoin
    the flow and open their own page, where the endnote list also starts. */
@@ -760,7 +761,7 @@
   /* Across the text width, past the note's own indents. */
   inset-inline: calc(-1 * (var(--ind, 0px) + var(--box-hang))) calc(-1 * (var(--ind-r, 0px) + var(--box-end, 0px)));
   text-indent: 0;
-  top: calc(-1 * (var(--note-sep-weight) + var(--note-sep-below)));
+  top: calc(-1 * (var(--note-sep-weight) + var(--note-sep-below) + var(--line-shift, 0px)));
   /* Drawn at least one device pixel: 0.5pt is 0.66px, which Chromium rounds away to
      nothing. The reservation above still uses the true weight, as a hairline border
      does — the line is a pixel wider than it measures, not the space it sits in. */
@@ -1562,9 +1563,10 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
    LibreOffice does (probed; Word not yet); the font's ascent (--font-asc) is where it sits at single spacing.
    What a least height adds stands above each line, in Word and LibreOffice alike: down by half of it,
    except where the block's shading or rules (--line-sink: 0) would move along. */
-.paper .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, .toc-title, .toc-entry) {
+.paper .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, .toc-title, .toc-entry, .note) {
   position: relative;
-  top: calc((1 - var(--line-shrink)) * (1 - var(--line-factor)) * var(--natural-line) * 0.5em
+  top: var(--line-shift);
+  --line-shift: calc((1 - var(--line-shrink)) * (1 - var(--line-factor)) * var(--natural-line) * 0.5em
     + var(--line-shrink) * (var(--natural-line) * 0.5em + 0.3lh - var(--font-asc, 0.775em * var(--natural-line)))
     + var(--line-sink, 1) * max(0pt, var(--line-min, 0pt) - var(--natural-lh)) * 0.5);
 }

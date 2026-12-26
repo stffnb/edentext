@@ -194,3 +194,6 @@ The numbering settings ride `<w:footnotePr>`/`<w:endnotePr>` in `word/settings.x
 post-pack pass beside `applyMirrorMarginsDocx`, as the package exposes neither. Word's
 `eachSect` is ODF's `chapter`; the separator is not Word's to describe (it draws a fixed
 one), so it keeps the editor's.
+
+A note's lines stand in their line spacing as a paragraph's do (`--line-shift`, `editor.css`): a
+footnote, placed by `top`, is moved by `translate`, which `printNotes.ts` takes off what it measures.

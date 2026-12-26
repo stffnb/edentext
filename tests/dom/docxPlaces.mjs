@@ -108,6 +108,14 @@ export const CASES = {
       item(`T${i + 1}.55 x`, '', `<w:tabs><w:tab w:val="${v}" w:pos="3402"/></w:tabs>`, '<w:ind w:left="0" w:firstLine="0"/>')).join('') },
     at: { 'T1.55': [1, 79, 24.7], 'T2.55': [1, 73, 29.2], 'T3.55': [1, 80.7, 33.7], 'T4.55': [1, 85.1, 38.2] },
   },
+  'a line spacing of its own in a footnote': {
+    docx: {
+      footnotes: ['w:line="480" w:lineRule="atLeast"', 'w:line="240"', 'w:line="480"', 'w:line="240"', 'w:line="480" w:lineRule="exact"', 'w:line="240"']
+        .map((s, i) => note(i + 1, `FN${i + 1}`, `<w:spacing ${s}/>`)).join(''),
+      body: p(run('Text') + [1, 2, 3, 4, 5, 6].map(ref).join('')),
+    },
+    at: { FN1: [1, 28, 236.7], FN2: [1, 28, 241.2], FN3: [1, 28, 245.7], FN4: [1, 28, 254.6], FN5: [1, 28, 262.4], FN6: [1, 28, 267.5] },
+  },
 };
 
 // Each word asked for: its page from 1 and its corner in mm; and where a block's second line begins.
