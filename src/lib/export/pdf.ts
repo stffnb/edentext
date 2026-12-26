@@ -66,6 +66,7 @@ import { paragraphHidden } from '../editor/extensions/userFields';
 import { listStyleAttrs } from '../editor/extensions/listStyle';
 import { renderFormula } from '../editor/extensions/formula';
 import { placeWraps, WRAP_CSS } from './printWrap';
+import { placeHoles } from './printHoles';
 import { fitInCell, keepHiddenText, sheetGroups, sheetLayout, type PerSheet } from './printLayout';
 
 const PAGE_GAP = 20; // must match pageBreaks.ts / editor.css --page-gap
@@ -1803,6 +1804,7 @@ async function printHtml(opts: PrintPdfOptions): Promise<{ html: string; title: 
   const placed = placeFrames(host, printEdges(o));
   if (placed) placeWraps(host);
   if (placed) tuckBlankLines(host);
+  placeHoles(host);
   dressPictures(host);
   host.querySelectorAll('img').forEach((img) => duotoneDefs(img.style.filter, host));
   const numbered = placeLineNumbers(host);
