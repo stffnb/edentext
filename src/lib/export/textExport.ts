@@ -8,15 +8,16 @@ import { sameColumnsAttrs } from '../editor/extensions/columns';
 import { mergeJoinedBlocks } from '../editor/joinParts';
 import { isLabelless, listStarts } from '../editor/extensions/listStyle';
 import { Transform } from '@tiptap/pm/transform';
+import { linkIndexRows } from './indexLinks';
 import { headingNumbers } from '../editor/extensions/outline';
-import { tocTitle, type TocEntry } from '../editor/extensions/tableOfContents';
+import { levelFormats, tocTitle, type TocEntry } from '../editor/extensions/tableOfContents';
 import { MAX_OUTLINE_LEVELS, outlineLevelAt, type OutlineNumbering } from '../styles/outlineNumbering';
-import { DOMSerializer, Fragment, type Mark, type Node as PMNode } from '@tiptap/pm/model';
+import { DOMSerializer, Fragment, type Mark, type Node as PMNode, type Schema } from '@tiptap/pm/model';
 import { defaultBulletChar } from '../utils/bulletListTypes';
 import { chainNumFormat, chainParts, childCycle, effectiveOrderedDefAt, formatOrdinal, listStart, NO_NUMBER, ROOT_ORDERED_CYCLE, type OrderedCycle } from '../utils/orderedListTypes';
 import { dropKeysIn } from '../storage/imageStore';
 import { withDroppedSpace } from '../editor/extensions/paragraphStyle';
-import { DEFAULT_STYLE, styleDeclarations, textDeclarations, type StyleSheet, resolveStyle } from '../styles/styleSheet';
+import { DEFAULT_STYLE, styleDeclarations, textDeclarations, type StyleSheet, type TextProps, resolveStyle } from '../styles/styleSheet';
 import { styleSheet } from '../styles/sheet.svelte';
 import { parseLatex } from '../math/latex';
 import { mathmlDocument } from '../math/mathml';
@@ -185,21 +186,42 @@ export function joinedColumns(doc: PMNode): PMNode {
 /** The document as a text file: its lines, each ended, so a last empty paragraph stays. */
 export const textFile = (content: Fragment, sheet?: StyleSheet): string => `${plainText(numberedHeadings(indexesWritten(content, sheet), sheet), sheet)}\n`;
 
-/** An index as the blocks it shows. These files have no pages, so its rows go without them. */
+/** The blocks with each index row naming the bookmark of what it lists, as DOCX and ODT have it. */
+function rowsAnchored(content: Fragment, sheet?: StyleSheet): Fragment {
+  const type = content.firstChild?.type.schema.topNodeType;
+  if (!sheet || !type?.validContent(content)) return content;
+  const json = type.create(null, content).toJSON(), linked = linkIndexRows(json, sheet);
+  return linked === json ? content : type.schema.nodeFromJSON(linked).content;
+}
+
+/** What a level's rows wear over their style, as the marks of their text. */
+function rowMarks({ marks }: Schema, t: TextProps): Mark[] {
+  const lines = (['bold', 'italic', 'underline', 'strike'] as const).filter((k) => t[k]).map((k) => marks[k].create());
+  const run = {
+    ...(t.fontFamily ? { fontFamily: t.fontFamily } : {}), ...(t.fontSizePt ? { fontSize: `${t.fontSizePt}pt` } : {}),
+    ...(t.color ? { color: t.color } : {}), ...(t.caps ? { caps: t.caps } : {}),
+    ...(t.bold === false ? { fontWeight: 'normal' } : {}), ...(t.italic === false ? { fontStyle: 'normal' } : {}),
+  };
+  return Object.keys(run).length ? [...lines, marks.textStyle.create(run)] : lines;
+}
+
+/** An index as the blocks it shows. These files have no pages, so its rows go without them;
+ *  a row with an anchor (`rowsAnchored`) is a link to it. */
 function indexesWritten(content: Fragment, sheet?: StyleSheet): Fragment {
   const out: PMNode[] = [];
   content.forEach((node) => {
     if (node.type.name !== 'tableOfContents') { out.push(node.isTextblock || node.isLeaf ? node : node.copy(indexesWritten(node.content, sheet))); return; }
     const { nodes, marks } = node.type.schema;
     const { titleStyle, levelStyles, entries } = node.attrs as { titleStyle?: string; levelStyles?: (string | null)[]; entries?: TocEntry[] };
-    const line = (words: string, attrs: Record<string, unknown>, bold = false) => out.push(nodes.paragraph.create(attrs, words.split('\n').flatMap((part, i) => [
-      ...(i ? [nodes.hardBreak.create()] : []), ...(part ? [node.type.schema.text(part, bold ? [marks.bold.create()] : [])] : [])])));
-    const shown = tocTitle(node.attrs.title, node.attrs.index);
+    const line = (words: string, attrs: Record<string, unknown>, worn: Mark[] = []) => out.push(nodes.paragraph.create(attrs, words.split('\n').flatMap((part, i) => [
+      ...(i ? [nodes.hardBreak.create()] : []), ...(part ? [node.type.schema.text(part, worn)] : [])])));
+    const shown = tocTitle(node.attrs.title, node.attrs.index), formats = levelFormats(node.attrs.levelFormats);
     // Without a style of its own the title looks like a chapter heading, as on the page.
-    if (shown) line(shown, { styleName: titleStyle ?? null }, !titleStyle && (!sheet?.paragraph['Heading 1'] || !!resolveStyle(sheet, 'Heading 1').text.bold));
+    if (shown) line(shown, { styleName: titleStyle ?? null }, !titleStyle && (!sheet?.paragraph['Heading 1'] || resolveStyle(sheet, 'Heading 1').text.bold) ? [marks.bold.create()] : []);
     for (const e of entries ?? []) {
-      const styleName = levelStyles?.[e.level - 1] ?? null;
-      line(e.see ? `${e.text}; ${e.see}` : e.text, { styleName, ...(styleName ? {} : { indent: 0.5 * Math.max(0, e.level - 1) }) });
+      const styleName = levelStyles?.[e.level - 1] ?? null, own = formats?.[e.level - 1];
+      line(e.see ? `${e.text}; ${e.see}` : e.text, { styleName, ...(styleName ? {} : { indent: 0.5 * Math.max(0, e.level - 1) }), ...own?.para, tabStops: null },
+        [...(own ? rowMarks(node.type.schema, own.text) : []), ...(e.anchor && node.attrs.links !== false ? [marks.link.create({ href: `#${e.anchor}`, plain: true })] : [])]);
     }
   });
   return Fragment.from(out);
@@ -396,9 +418,28 @@ function mdBlocks(content: Fragment, indent: string, inCell = false, sheet?: Sty
 // A note's label in GitHub's footnote syntax: no space, bracket or caret.
 const noteKey = (id: unknown) => String(id ?? '').replace(/[^\p{L}\p{N}_-]/gu, '_') || 'note';
 
+/** Links to a heading's bookmark led to the address GitHub's dialect gives the heading: its words
+ *  in lower case with hyphens, a repeated one counted. An index row leading elsewhere is text. */
+function headingLinks(content: Fragment): Fragment {
+  const used = new Map<string, number>(), at = new Map<string, string>();
+  content.descendants((node) => {
+    if (node.type.name !== 'heading') return;
+    const base = node.textBetween(0, node.content.size, '', leafShown).trim().toLowerCase().replace(/[^\p{L}\p{M}\p{N}\p{Pc} -]/gu, '').replace(/ /g, '-');
+    const n = used.get(base) ?? 0;
+    used.set(base, n + 1);
+    node.descendants((c) => { for (const m of c.marks) if (m.type.name === 'bookmark') at.set(`#${m.attrs.name}`, `#${base}${n ? `-${n}` : ''}`); });
+    return false;
+  });
+  const led = (nodes: Fragment): Fragment => Fragment.from(nodes.content.map((node) => node.isInline
+    ? node.mark(node.marks.flatMap((m) => (m.type.name !== 'link' ? [m] : at.has(m.attrs.href) ? [m.type.create({ ...m.attrs, href: at.get(m.attrs.href) })]
+      : m.attrs.plain && /^#(?:_Toc|__RefHeading)/.test(m.attrs.href) ? [] : [m])))
+    : node.isLeaf ? node : node.copy(led(node.content))));
+  return led(content);
+}
+
 /** The document as Markdown (GitHub's dialect: pipe tables, `~~`, footnotes); pictures as data. */
 export function markdown(content: Fragment, sheet: StyleSheet | undefined = styleSheet()): string {
-  const out = mdBlocks(countedLists(numberedHeadings(indexesWritten(content, sheet), sheet), sheet), '', false, sheet);
+  const out = mdBlocks(headingLinks(countedLists(numberedHeadings(indexesWritten(rowsAnchored(content, sheet), sheet), sheet), sheet)), '', false, sheet);
   // Each note once, after the text: `[^id]: …`, its further paragraphs indented under it.
   const notes = new Map<string, string[]>();
   content.descendants((n) => {
@@ -701,7 +742,7 @@ function hoistBoxes(host: HTMLElement): void {
  *  attributes and recorded deletions removed), in a detached `div`. */
 export function htmlBody(source: PMNode, look: HtmlLook): HTMLElement {
   const spaced = look.sheet ? withDroppedSpace(source, look.sheet) : source;
-  const doc = spaced.copy(indexesWritten(spaced.content, look.sheet));
+  const doc = spaced.copy(indexesWritten(rowsAnchored(spaced.content, look.sheet), look.sheet));
   const host = document.createElement('div');
   host.appendChild(DOMSerializer.fromSchema(doc.type.schema).serializeFragment(doc.content, { document }));
   htmlChapterNumbers(host, doc, look.sheet);
