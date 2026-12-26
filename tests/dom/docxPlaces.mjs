@@ -12,7 +12,7 @@ const REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships
 const TYPE = 'application/vnd.openxmlformats-officedocument.wordprocessingml.';
 const run = (t, rpr = '') => `<w:r>${rpr && `<w:rPr>${rpr}</w:rPr>`}<w:t xml:space="preserve">${t}</w:t></w:r>`;
 const p = (inner, ppr = '') => `<w:p>${ppr && `<w:pPr>${ppr}</w:pPr>`}${inner}</w:p>`;
-const item = (t, ppr = '') => p(run(t), `${ppr}<w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr>`);
+const item = (t, ppr = '', after = '', ind = '') => p(run(t), `${ppr}<w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr>${after}${ind}`);
 // Margins of 25 mm on A4, 1418 twips all round.
 const sect = (inner = '') => `<w:sectPr>${inner}<w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1418" w:right="1418" w:bottom="1418" w:left="1418" w:header="709" w:footer="709" w:gutter="0"/>`;
 const section = (type, cols = '') => p('', `${sect(`<w:type w:val="${type}"/>`)}${cols}</w:sectPr>`);
@@ -87,6 +87,11 @@ export const CASES = {
   'a header row leaving no room for a next row that may not break starts a page': {
     docx: { body: p(run('Before')) + headTable('HEAD', '<w:cantSplit/>') + p(run('After')) + p('', '<w:pageBreakBefore/>') + headTable('LOOSE', '') },
     at: { Before: [1, 25, 24.7], HEAD: [2, 27, 24.8], 'HEAD-row': [3, 27, 24.8], LOOSE: [4, 27, 29.3] },
+  },
+  'a centred, right or decimal stop after a list number': {
+    docx: { numbering: NUMBERS, body: ['center', 'right', 'decimal', 'left'].map((v, i) =>
+      item(`T${i + 1}.55 x`, '', `<w:tabs><w:tab w:val="${v}" w:pos="3402"/></w:tabs>`, '<w:ind w:left="0" w:firstLine="0"/>')).join('') },
+    at: { 'T1.55': [1, 79, 24.7], 'T2.55': [1, 73, 29.2], 'T3.55': [1, 80.7, 33.7], 'T4.55': [1, 85.1, 38.2] },
   },
 };
 

@@ -359,7 +359,7 @@ function labelStops(node: PmNode, el: HTMLElement): { level: number[]; heading: 
 // indent where the label hangs out of it, else the default grid. The label's box is as wide
 // as its indent leaves room (editor.css), so only a label outgrowing that, or a stop on
 // the way, needs a gap of its own.
-function labelGap(node: PmNode, pos: number, el: HTMLElement, origin: Origin, scale: number, fromMargin: boolean): LabelGap | null {
+function labelGap(view: EditorView, node: PmNode, pos: number, el: HTMLElement, origin: Origin, scale: number, fromMargin: boolean): LabelGap | null {
   const label = labelStops(node, el);
   if (!label) return null;
   const before = getComputedStyle(el, '::before');
@@ -388,7 +388,7 @@ function labelGap(node: PmNode, pos: number, el: HTMLElement, origin: Origin, sc
   const start = text + startPx / PX_PER_CM;
   const boxEnd = right ? start : start + width / PX_PER_CM;
   const end = right || !label.space ? boxEnd : Math.max(start, boxEnd - spacePx(before) / PX_PER_CM);
-  const stops = [...own.filter((s) => s.align === 'left').map((s) => s.pos), ...label.level].sort((a, b) => a - b);
+  const stops = [...own.map((s) => s.pos), ...label.level].sort((a, b) => a - b);
   // Where the text stands without a gap: at the indent, or at a heading level's own stop.
   const plain = label.heading && label.level.length ? label.level[0] : text;
   // The indent is a stop of its own, but in an ODF document the level's stop takes its place.
@@ -401,8 +401,21 @@ function labelGap(node: PmNode, pos: number, el: HTMLElement, origin: Origin, sc
   if (next > cmFrom(origin, origin.rtl ? rect.left : rect.right, scale)) return null;
   const inLine = right || next < text - 0.01;
   const float = !inLine && !aligned && (floated || el.dataset.labelGap === 'in-line');
-  const gap = (next - boxEnd) * PX_PER_CM - (float ? indentPx : 0);
+  const stop = own.find((s) => s.align !== 'left' && Math.abs(s.pos - next) < 0.01);
+  const back = stop ? Math.min(alignedBack(view, node, pos, stop, pos + 1, tabPositions(node, pos)[0] ?? pos + node.nodeSize - 1, origin, scale), (next - end) * PX_PER_CM) : 0;
+  const gap = (next - boxEnd) * PX_PER_CM - back - (float ? indentPx : 0);
   return { pos, end: pos + node.nodeSize, gap: Math.round(gap * 100) / 100, inLine };
+}
+
+// How far (px) the text from `from` to `end` reaches back over the stop it is centred on,
+// ends at or has its decimal separator at.
+function alignedBack(view: EditorView, node: PmNode, pos: number, stop: TabStop, from: number, end: number, origin: Origin, scale: number): number {
+  const alignEnd = stop.align === 'decimal' ? decimalPos(node, pos, from, end) ?? end : end;
+  // A number reads left to right in either direction, so what lies before its
+  // separator in the text need not lie before it on a right-to-left line.
+  const back = origin.rtl && stop.align === 'decimal' && alignEnd < end ? rtlSeparatorInset(view, from, alignEnd, end) / scale
+    : alignEnd > from ? rangeWidth(view, from, alignEnd) / scale : 0;
+  return stop.align === 'center' ? back / 2 : back;
 }
 
 // The list's hanging indent in px, read off the label's own box.
@@ -461,7 +474,7 @@ function measure(view: EditorView, last: LabelPass | null): TabLayout & { pass: 
       if (old?.node === node) gap = old.gap && { ...old.gap, pos, end: pos + node.nodeSize };
       else {
         const el = view.nodeDOM(pos);
-        if (el instanceof HTMLElement) gap = labelGap(node, pos, el, sectionOrigin(dom, el, mixed && isRtl(el) ? rtl : ltr, scale), scale, overMargin);
+        if (el instanceof HTMLElement) gap = labelGap(view, node, pos, el, sectionOrigin(dom, el, mixed && isRtl(el) ? rtl : ltr, scale), scale, overMargin);
       }
       pass.read.push({ node, gap });
       if (gap) labels.push(gap);
@@ -505,17 +518,7 @@ function measure(view: EditorView, last: LabelPass | null): TabLayout & { pass: 
 
       const segEnd = t + 1 < tabs.length ? tabs[t + 1] : blockEnd;
       const segCm = segEnd > tabPos + 1 ? rangeWidth(view, tabPos + 1, segEnd) / scale / PX_PER_CM : 0;
-      if (stop.align !== 'left') {
-        const alignEnd = stop.align === 'decimal'
-          ? decimalPos(node, pos, tabPos + 1, segEnd) ?? segEnd
-          : segEnd;
-        let back = alignEnd > tabPos + 1 ? rangeWidth(view, tabPos + 1, alignEnd) / scale : 0;
-        // A number reads left to right in either direction, so what lies before its
-        // separator in the text need not lie before it on a right-to-left line.
-        if (origin.rtl && stop.align === 'decimal' && alignEnd < segEnd) back = rtlSeparatorInset(view, tabPos + 1, alignEnd, segEnd) / scale;
-        if (stop.align === 'center') back /= 2;
-        width -= back;
-      }
+      if (stop.align !== 'left') width -= alignedBack(view, node, pos, stop, tabPos + 1, segEnd, origin, scale);
       // The segment sits behind a start stop, astride a centred one and ahead of the rest.
       pen = stop.align === 'left' ? stop.pos + segCm : stop.align === 'center' ? stop.pos + segCm / 2 : stop.pos;
       // Only an aligned segment ends at its stop; a start stop's may wrap on.
