@@ -37,7 +37,7 @@ import { addPdfNavigation, type PdfInfo, type PdfLink, type PdfOutlineItem, type
 import type { PageDecor } from '../storage/pageDecor';
 import { documentMarks, hasMark, markOf, type MarkKind } from '../storage/pageMarks';
 import { NUMBERS_CSS, breakBeforeFrames, keepShortBlocks, placeLineNumbers, takeBreakSpaces, takeNeighbourLooks } from './printNumbers';
-import { NOTES_CSS, numberNotes, pageEnds, placeNotes } from './printNotes';
+import { NOTES_CSS, numberNotes, pageEnds, partRows, placeNotes } from './printNotes';
 import { DECOR_CSS, decorBox, type PageLook } from './printDecor';
 import { placeTabs } from './printTabs';
 import { inkClass } from '../utils/color';
@@ -1555,7 +1555,9 @@ function sectionPages(host: HTMLElement, o: PrintPdfOptions, strip: number, righ
 // The print page's text where it differs from the editor's.
 const TEXT_CSS = `/* generateHTML drops TipTap's .tableWrapper; mirror its (zero) margin. */
 .paper .tiptap table { margin: 0; }
-.paper .tiptap :is(tr, thead) { break-inside: avoid; }
+.paper .tiptap :is(tr:not(.print-parts), thead) { break-inside: avoid; }
+/* A row breaks at any line. */
+.paper .tiptap .print-parts > :is(td, th) { orphans: 1; widows: 1; }
 .paper .tiptap thead { break-after: avoid; }
 .paper .tiptap [data-widow-control="false"] { orphans: 1; widows: 1; }
 .paper .tiptap [data-color] { color: var(--font-color, var(--color-page-text)) !important; }
@@ -1707,6 +1709,7 @@ async function printHtml(opts: PrintPdfOptions): Promise<{ html: string; title: 
     paper: `<div class="paper ${inkClass(o.pageDecor?.background)}"${o.markupAttrs ?? ''}${o.spacingModel ? ` data-spacing-model="${o.spacingModel}"` : ''}${o.rulesOutside ? ' data-rules-outside' : ''}>`,
     host: `<div class="tiptap-host"${o.rtl ? ' dir="rtl"' : ''}${hyphens}>`,
   };
+  partRows(host);
   const ends = sectionEndPages(), fill = pageEnds(), carried = carriedSections(host, o, ends);
   const noted = !!host.querySelector('.note') || !!carried.length || fill.held > 0;
   if (noted) {

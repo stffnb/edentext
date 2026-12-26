@@ -109,10 +109,26 @@ export function breakBeforeFrames(host: El): void {
   }
 }
 
+// The place of `text`'s character `at` in `whole`, which has a note's number more or a hidden run less; -1 where they part.
+function alongside(text: string, whole: string, at: number): number {
+  const like = 12;
+  let i = 0, j = 0;
+  while (i < at || (i === at && text[i] !== whole[j])) {
+    if (text[i] === whole[j]) { i++; j++; continue; }
+    let d = 1;
+    for (; d <= Math.max(text.length - i, whole.length - j); d++) {
+      if (whole.startsWith(text.slice(i, i + like), j + d)) { j += d; break; }
+      if (text.startsWith(whole.slice(j, j + like), i + d)) { i += d; break; }
+    }
+    if (d > Math.max(text.length - i, whole.length - j) && text[i] !== whole[j]) return -1;
+  }
+  return j;
+}
+
 /** Where character `at` of a paragraph's text stands in its copy, whose text may be shorter. */
 export function spotIn(copy: El, text: string, at: number): { node: Text; at: number } | null {
   const into = textNodes(copy), whole = textOf(into);
-  let spot = at < 0 ? -1 : whole === text ? at : whole.indexOf(text.slice(at, at + 20));
+  let spot = at < 0 ? -1 : whole === text ? at : alongside(text, whole, at);
   if (spot < 0) return null;
   for (const node of into) {
     if (spot < node.length) return { node, at: spot };

@@ -682,6 +682,68 @@ export async function checkVectorFill({ page: tab, check }) {
   await tab.waitForSelector('.tiptap');
 }
 
+// Every word stands on the page of the vector PDF it has in the editor, with rows that end several pages: at any
+// line, below their repeated header, a forbidding one on a page of its own, and the notes at the foot of their page.
+export async function checkVectorRows({ page: tab, check }) {
+  let n = 0;
+  const words = (count) => Array.from({ length: count }, () => `k${++n}k${'aeimlowt'.slice(0, (n * 7) % 9)}`).join(' ');
+  const text = (count) => ({ type: 'text', text: words(count) });
+  const para = (count, attrs = {}, note) => ({ type: 'paragraph', attrs, content: [text(count), ...(note ? [{ type: 'noteRef', attrs: { id: note, kind: 'footnote' } }, { type: 'text', text: ` ${words(3)}` }] : [])] });
+  const row = (cells, attrs = {}, type = 'tableCell') => ({ type: 'tableRow', attrs, content: cells.map((c) => (c.content ? c : { type, content: c })) });
+  const tall = (count, attrs) => Array.from({ length: count }, (_, i) => row([Array.from({ length: 3 + (i % 3) }, (_, j) => para(30 + ((i * 7 + j * 13) % 50), attrs)), Array.from({ length: 2 + (i % 4) }, (_, j) => para(20 + ((i * 11 + j * 17) % 60), attrs))]));
+  const head = () => row([[para(3)], [para(3)]], {}, 'tableHeader');
+  const listed = (count) => Array.from({ length: count }, (_, i) => row([[{ type: 'orderedList', content: Array.from({ length: 6 }, (_, j) => ({ type: 'listItem', content: [para(35, { textAlign: 'justify' }, j === 3 ? `r${i}` : null)] })) }], [para(60)]]));
+  const spanning = () => Array.from({ length: 3 }, () => [row([{ type: 'tableCell', attrs: { rowspan: 2 }, content: [para(150)] }, [para(90), para(50)]]), row([[para(120)]])]).flat();
+  const docs = {
+    'at any line': () => [para(30), { type: 'table', content: tall(10) }],
+    'with wide line spacing': () => [para(30), { type: 'table', content: tall(8, { lineHeight: 1.8 }) }],
+    'below a repeated header, some forbidding it': () => [para(30), { type: 'table', attrs: { repeatHeader: true }, content: [head(), ...tall(8).map((r, i) => (i % 2 ? { ...r, attrs: { cantSplit: true } } : r))] }],
+    'beside a cell spanning rows': () => [para(30), { type: 'table', content: spanning() }],
+    'with lists and footnotes': () => [para(30), { type: 'table', attrs: { repeatHeader: true }, content: [head(), ...listed(5)] },
+      { type: 'noteSection', content: Array.from({ length: 5 }, (_, i) => ({ type: 'note', attrs: { id: `r${i}`, kind: 'footnote' }, content: [text(25)] })) }],
+    'none, on one page opening with a space above': () => [{ type: 'heading', attrs: { level: 1, spaceBefore: 24 }, content: [text(3)] }, para(30)],
+  };
+  for (const [name, make] of Object.entries(docs)) {
+    n = 0;
+    const doc = { type: 'doc', content: make() };
+    await tab.evaluate((doc) => { localStorage.clear(); localStorage.setItem('edentext-doc', JSON.stringify(doc)); }, doc);
+    await tab.reload({ waitUntil: 'load' });
+    await tab.waitForSelector('.tiptap');
+    await settle(tab, true);
+    const live = await tab.evaluate(() => {
+      const range = document.createRange(), sheets = [...document.querySelectorAll('.page-sheet')].map((s) => s.getBoundingClientRect()), page = {}, root = document.querySelector('.tiptap-host .tiptap');
+      for (let t, w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); (t = w.nextNode());) {
+        if (!t.parentElement.closest('.ProseMirror-widget')) for (const m of t.data.matchAll(/k(\d+)k/g)) {
+          range.setStart(t, m.index); range.setEnd(t, m.index + m[0].length);
+          const { bottom } = range.getBoundingClientRect();
+          page[m[1]] = 1 + sheets.findIndex((s) => bottom < s.bottom);
+        }
+      }
+      const rows = [...new Set([...root.querySelectorAll(':is(td, th) [data-page-break-spacer]')].map((s) => [...s.closest('tr').querySelectorAll('p')].find((p) => !p.closest('.ProseMirror-widget')).textContent.match(/k\d+k/)[0]))];
+      return { page, rows, pages: sheets.length };
+    });
+    const html = await vectorHtml(tab), printed = await tab.evaluate((html) => {
+      const root = new DOMParser().parseFromString(html, 'text/html').querySelector('.tiptap');
+      return { parts: [...root.querySelectorAll('tr.print-parts')].map((r) => r.textContent.match(/k\d+k/)?.[0]), feet: [...root.querySelectorAll('.print-foot')].filter((f) => f.querySelector('.note')).length, list: Math.max(0, ...[...root.querySelectorAll('ol')].map((l) => l.start)) };
+    }, html);
+    const whole = live.rows.filter((r) => !printed.parts.includes(r)), noted = name.includes('footnotes');
+    check((live.pages > 2) === (live.rows.length > 0) && !whole.length && (!noted || (printed.feet === 5 && printed.list > 1)), `the print page parts the rows the page parts: ${name} (${JSON.stringify({ rows: live.rows, whole, ...printed })})`);
+    if (tab.context().browser().browserType().name() !== 'chromium') continue;
+    const sheet = await tab.context().browser().newPage({ locale: 'en-US', serviceWorkers: 'block' });
+    await sheet.route('**/print-page', (r) => r.fulfill({ contentType: 'text/html; charset=utf-8', body: html }));
+    await sheet.goto(new URL('/print-page', tab.url()).href, { waitUntil: 'load' });
+    await sheet.evaluate(() => document.fonts.ready);
+    const pdf = pdfPages(await sheet.pdf({ preferCSSPageSize: true })), at = {};
+    await sheet.close();
+    pdf.forEach((p, i) => { for (const m of p.text.matchAll(/k(\d+)k/g)) (at[m[1]] ??= []).push(i + 1); });
+    const off = Array.from({ length: n }, (_, i) => i + 1).filter((k) => !at[k]?.includes(live.page[k]));
+    check(pdf.length === live.pages && !off.length, `the vector PDF parts rows where the page does: ${name} (${JSON.stringify({ live: live.pages, pdf: pdf.length, off: off.length, first: off.slice(0, 3).map((k) => [k, live.page[k], at[k]]) })})`);
+  }
+  await tab.evaluate(() => localStorage.clear());
+  await tab.reload({ waitUntil: 'load' });
+  await tab.waitForSelector('.tiptap');
+}
+
 // The print page's pictures back in the rules that draw them, and the one a page rule draws.
 const withArt = (html) => {
   const art = new Map([...html.matchAll(/(--page-art-\d+): (url\("[^"]*"\));/g)].map((m) => [m[1], m[2]]));
