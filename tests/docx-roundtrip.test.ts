@@ -228,6 +228,17 @@ describe('DOCX export → import round trip', () => {
     expect(stylesXml).toContain('w:styleId="BoxListBlue"');
   });
 
+  it('an ODF file\'s own "Normal" and "Quote" stay styles beside Standard and Quotations', async () => {
+    const sheet = builtinStyleSheet();
+    sheet.paragraph.Normal = { name: 'Normal', parent: null, next: null, para: { spaceAfter: 12 }, text: { fontSizePt: 15 } };
+    sheet.paragraph.Quote = { name: 'Quote', parent: 'Normal', next: 'Normal', para: { textAlign: 'center' }, text: {} };
+    const p = (styleName: string) => ({ type: 'paragraph', attrs: { styleName }, content: [{ type: 'text', text: styleName }] });
+    const res: any = importDocx(await buildDocx({ type: 'doc', content: [p('Normal'), p('Quote')] } as any, undefined, undefined, undefined, undefined, undefined, sheet));
+    const looks = res.content.content.map((b: any) => resolveStyle(res.styles, b.attrs?.styleName));
+    expect(looks.map((l: any) => [l.para.spaceAfter, l.para.textAlign, l.text.fontSizePt])).toEqual([[12, undefined, 15], [12, 'center', 15]]);
+    expect(resolveStyle(res.styles, null).text.fontSizePt).toBe(resolveStyle(sheet, null).text.fontSizePt);
+  });
+
   it('round-trips the table style options as w:tblLook', async () => {
     const cell = (t: string): N => ({
       type: 'tableCell', attrs: { colspan: 1, rowspan: 1, colwidth: null }, content: [para(t)],

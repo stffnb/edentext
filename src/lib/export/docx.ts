@@ -6285,7 +6285,14 @@ const wordIndexName = (name: string): string => name.replace(/^Contents (?=[1-9]
 // LibreOffice maps a DOCX style by its name: "Normal" is its Standard, "toc 1" its Contents 1.
 // Word's names beyond the indexes' buy nothing: "Strong" comes back as a paragraph style,
 // "Quote" as a new one (probed).
-const wordStyleName = (name: string): string => (name === DEFAULT_STYLE ? 'Normal' : name);
+// A style an ODF file calls "Normal" beside its Standard takes a number, or the two are one there.
+const wordStyleName = (name: string): string => {
+  if (name === DEFAULT_STYLE) return 'Normal';
+  if (!/^normal$/i.test(name)) return name;
+  let i = 1;
+  while (exportSheet.paragraph[`${name} ${i}`] || exportSheet.character?.[`${name} ${i}`]) i++;
+  return `${name} ${i}`;
+};
 
 // Word needs a referenced table style to exist. ODF/our model hold the banding, and the
 // look is baked into the cells, so a name-only definition is enough (no w:tblStylePr).

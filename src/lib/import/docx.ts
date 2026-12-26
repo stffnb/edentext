@@ -509,7 +509,9 @@ export function importDocx(bytes: Uint8Array, convertedImages: ConvertedImages =
 
   const styleNames = new Map<string, string>();
   const defaultStyleId = styles.defaultParagraphStyle();
-  for (const [id, def] of styles.namedParagraphStyles()) styleNames.set(id, registryName(id, def.name, id === defaultStyleId));
+  const paragraphStyles = [...styles.namedParagraphStyles()];
+  const twoQuotes = paragraphStyles.some(([id]) => /^Quotations?$/i.test(id));
+  for (const [id, def] of paragraphStyles) styleNames.set(id, twoQuotes && /^Quote$/i.test(id) ? def.name || id : registryName(id, def.name, id === defaultStyleId));
   const charStyleNames = styles.namedCharacterStyles();
   const body = docDoc.getElementsByTagNameNS(W, 'body')[0];
   if (!body) throw new Error(en.importError.docxNoBody);
