@@ -989,11 +989,11 @@ export const TrackChanges = Extension.create<{ recording: () => boolean; author:
                 // A widget factory: a split view draws the decoration twice.
                 ...r.marks.map((pos) => (tableLine(state.doc.nodeAt(pos)!) ? Decoration.node(pos, pos + state.doc.nodeAt(pos)!.nodeSize, { class: `pm-line-${r.kind}`, style: `--rev-color: ${color}` }) : Decoration.widget(pos + state.doc.nodeAt(pos)!.nodeSize - 1, () => {
                   const el = document.createElement('span');
-                  el.className = `pm-para-mark ${cls}`;
+                  el.className = `pm-para-mark ${cls}${state.doc.nodeAt(pos)!.lastChild?.isText ? ' after-text' : ''}`;
                   el.style.color = color;
                   el.style.setProperty('--rev-color', color);
                   return el;
-                }, { side: -1, key: `${r.kind}${pos}${color}` }))),
+                }, { side: -1, key: `${r.kind}${pos}${color}${!!state.doc.nodeAt(pos)!.lastChild?.isText}` }))),
               ];
             })));
             cache = { doc: state.doc, plain, palette, filter, set };

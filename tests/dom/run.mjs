@@ -3445,6 +3445,16 @@ try {
     await page.evaluate(() => document.querySelector('.paper').setAttribute('data-hide-deletions', ''));
     const left = await page.evaluate(() => Array.from(document.querySelectorAll('.tiptap-host .tiptap p, .tiptap-host .tiptap li')).filter((el) => el.offsetParent).map((el) => el.textContent));
     check(left.length === 1 && left[0] === 'stays', `the blocks a hidden deletion empties go, list items too (${left.length} left)`);
+    await page.evaluate(() => document.querySelector('.paper').removeAttribute('data-hide-deletions'));
+    const lines = await page.evaluate(async () => {
+      const editor = document.querySelector('.tiptap-host .tiptap').editor;
+      const rev = { id: 'r1', author: 'A', date: '2026-01-01T00:00:00Z' };
+      const block = (text, on) => ({ type: 'paragraph', content: text ? [{ type: 'text', text, marks: on ? [{ type: 'deletion', attrs: rev }] : [] }] : [], attrs: on ? { revMark: { deletion: rev } } : {} });
+      editor.commands.setContent({ type: 'doc', content: [true, false].flatMap((on) => [block('gone' + ' '.repeat(300), on), block('', on)]) });
+      await new Promise((r) => setTimeout(r, 1500));
+      return Array.from(document.querySelectorAll('.tiptap-host .tiptap p')).map((p) => Math.round(p.getBoundingClientRect().height));
+    });
+    check(lines[0] === lines[2] && lines[1] === lines[3] && lines[1] > 0, `a recorded paragraph mark takes no line behind spaces filling one, and holds an empty paragraph's (${lines})`);
     await page.evaluate(() => { const p = document.querySelector('.paper'); p.removeAttribute('data-hide-deletions'); document.querySelector('.tiptap-host .tiptap').editor.commands.setContent('<p>aa</p><p>bbbb</p><p>cc</p>'); });
 
     // A header's and a footer's changes are the document's: listed, jumped to, settled at once.

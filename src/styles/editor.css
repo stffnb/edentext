@@ -3072,6 +3072,11 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
 /* A recorded paragraph mark; it takes no width, or it could wrap the line it ends. */
 .tiptap .pm-para-mark { display: inline-block; width: 0; text-decoration: none; }
 .tiptap .pm-para-mark::after { content: '¶'; }
+/* Behind text it is out of flow, with the empty image ProseMirror puts after it: past the
+   spaces hanging at a full line's end either would take a line of its own. In columns
+   both stay in flow, as the paragraph's own ¶ does. */
+.tiptap .pm-para-mark.after-text:not(.columns-node *),
+.tiptap .pm-para-mark.after-text:not(.columns-node *) + img.ProseMirror-separator { position: absolute; }
 .tiptap .pm-para-mark.pm-rev-del::after { text-decoration: line-through; }
 .tiptap .pm-para-mark.pm-rev-ins::after { text-decoration: underline; }
 
