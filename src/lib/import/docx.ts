@@ -1835,6 +1835,10 @@ function lvlSuffix(lvlText: string | undefined): string {
   return trail.charAt(0) === ')' ? ')' : '.';
 }
 
+// Whether a paragraph mark is formatted itself: a tracked or hidden one says nothing of its look.
+const markHasLook = (ppr: Element | null): boolean =>
+  Array.from(fc(ppr, 'rPr')?.children ?? []).some((c) => !(c.namespaceURI === W && /^(?:ins|del|moveFrom|moveTo|vanish|specVanish)$/.test(c.localName)));
+
 function tableAsksForPage(tbl: Element): boolean {
   const pb = fc(fc(fc(fc(fc(tbl, 'tr'), 'tc'), 'p'), 'pPr'), 'pageBreakBefore');
   return !!pb && onOff(pb);
@@ -2712,7 +2716,7 @@ function convertParagraph(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault:
   // A mark the file leaves to its style is the block's: only one formatted itself, or one
   // closing a break and so seen, is kept apart, or every resized paragraph gained one.
   // Beside a lone field or object too: it is what a new line there takes.
-  if ((hasText && content[content.length - 1]?.type === 'hardBreak') || (content.length && fc(ppr, 'rPr'))) {
+  if ((hasText && content[content.length - 1]?.type === 'hardBreak') || (content.length && markHasLook(ppr))) {
     const markRun = ownMarkRun(markMarks, `${markPt}pt`, attrs, defaults.fontSizePt, [...content].reverse().find((n) => n.type === 'text')?.marks ?? []);
     if (markRun) attrs.markRun = markRun;
   } else if (!content.length && (fc(ppr, 'rPr') || ctx.styles !== ctx.styles.base)) {

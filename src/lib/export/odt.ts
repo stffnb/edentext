@@ -3244,11 +3244,9 @@ function applyMarkerStyles(odtBytes: Uint8Array): Uint8Array {
       if (textless) {
         if (span!.style) ownParagraphProps(p!, span!.style);
         edits.push({ at: span!.at, to: after, text: '' });
-        stack.pop();
         continue;
       }
       edits.push(alone ? { at: span!.at, to: m.index + m[0].length + close.length, text: '' } : { at: m.index, to: m.index + m[0].length, text: '' });
-      if (alone) stack.pop();
       const tag = p ? content.slice(p.at, p.end) : '';
       if (p && span?.style && !tag.includes('loext:marker-style-name=')) {
         const at = p.end - (tag.endsWith('/>') ? 2 : 1);

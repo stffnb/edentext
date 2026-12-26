@@ -546,3 +546,16 @@ describe('the paragraph mark of a block without text', () => {
     editor.destroy();
   });
 });
+
+it('keeps a line\'s mark beside a box holding a formatted empty line', async () => {
+  const box = { type: 'textBox', attrs: { width: 280, height: 96 }, content: [{ type: 'paragraph', attrs: { markRun: [{ type: 'superscript' }] } }] };
+  const doc = { type: 'doc', content: [{ type: 'paragraph', attrs: { markRun: [{ type: 'subscript' }] }, content: [box, { type: 'text', text: 'X' }] }] };
+  for (const back of [importOdt(await buildOdt(doc)), importDocx(await buildDocx(doc))]) {
+    const p = (back.content as N).content[0];
+    expect([p, p.content[0].content[0]].map((b) => b.attrs?.markRun)).toEqual([[{ type: 'subscript' }], [{ type: 'superscript' }]]);
+  }
+});
+
+it.each(['<w:vanish/>', '<w:ins w:id="1" w:author="A" w:date="2026-01-01T00:00:00Z"/>'])('reads no look from a mark that is only %s', (mark) => {
+  expect((open(marked(mark, 28, '')).content as N).content[0].attrs.markRun ?? null).toBeNull();
+});
