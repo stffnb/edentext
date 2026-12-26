@@ -183,7 +183,7 @@ notes themselves — each class counts from 1, because each has its own part. Im
 `w:type`**: those are Word's separator and continuation-separator notes, referenced from
 nowhere. Word opens a note with its own marker run and a tab; the leading tab of a hanging mark is stripped,
 since the editor draws the marker and the indent from the note's own style. An empty
-paragraph closing a DOCX note is dropped, one between two paragraphs kept.
+paragraph stays one wherever it stands in the note, as in Word and LibreOffice.
 
 Limitation: a comment inside a note is written as Word writes it (the range and the
 `w:commentReference` run in the note's part). Word and the editor read it; LibreOffice refuses

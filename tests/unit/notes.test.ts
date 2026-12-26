@@ -528,8 +528,11 @@ describe('a note of several paragraphs', () => {
 
     for (const [fmt, build, read] of [['ODT', buildOdt, importOdt], ['DOCX', buildDocx, importDocx]] as const) {
       it(`${fmt}: a ${kind} keeps its paragraphs, its comment and its recorded change`, async () => {
-        const back = read(await build(twoParagraphs(kind))).content as any;
-        expect(shape(back).map((n) => ({ kind: n.kind, paragraphs: n.paragraphs }))).toEqual(want.map((n) => ({ kind: n.kind, paragraphs: n.paragraphs })));
+        const held = twoParagraphs(kind);
+        // An empty paragraph closing the note is a line of it, too.
+        held.content[2].content.push({ type: 'note', attrs: { id: 'b', kind, text: '' } });
+        const back = read(await build(held)).content as any;
+        expect(shape(back).map((n) => ({ kind: n.kind, paragraphs: n.paragraphs }))).toEqual([{ kind, paragraphs: want[0].paragraphs }, { kind, paragraphs: ['Single', ''] }]);
         expect(marksOf(back)).toEqual(expect.arrayContaining(['comment:marked', 'insertion:added']));
         // And once more: what was read is what is written.
         const again = read(await build(back)).content as any;

@@ -444,7 +444,7 @@ export function monkeyOn(page) {
     // What the importer suppresses as the style's own: a block attribute equal to what its
     // named style resolves to, and bold in a header cell.
     const { resolveStyle } = await import('/src/lib/styles/styleSheet.ts');
-    const { dropCapChars, normalizeDropCap } = await import('/src/lib/editor/extensions/dropCap.ts');
+    const { dropCapChars, letters, normalizeDropCap } = await import('/src/lib/editor/extensions/dropCap.ts');
     const { variableText, conditionalResult } = await import('/src/lib/editor/extensions/userFields.ts');
     const pageRtl = (await import('/src/lib/storage/writingMode.ts')).loadPageRtl();
     const sheet = editor.extensionManager.extensions.find((e) => e.name === 'paragraphStyle')?.options.sheet();
@@ -504,6 +504,8 @@ export function monkeyOn(page) {
         let lead = '';
         for (const c of n.content ?? []) { if (c.type !== 'text') break; lead += c.text; }
         if (!dropCapChars(lead, normalizeDropCap(n.attrs.dropCap) ?? {})) delete n.attrs.dropCap;
+        // Fewer letters than the cap asks for are all it draws, and all the file can say.
+        else if (n.attrs.dropCap.length > letters(lead).length) n.attrs.dropCap = { ...n.attrs.dropCap, length: letters(lead).length };
       }
       // Both formats spell a header row as the one that repeats, so it reads back repeating
       // with plain cells.
@@ -517,11 +519,15 @@ export function monkeyOn(page) {
         !((m.type === 'bold' && text.bold) || (m.type === 'italic' && text.italic)));
       // A run repeating what its own style says is direct formatting both importers
       // suppress — they cannot tell it from a style that failed to resolve. A field's run too.
-      // A text's is left unset, not absent: its block's own (unhoist) must not fill in for it.
+      // It is left unset, not absent: its block's own (unhoist) must not fill in for it.
       for (const m of n.marks ?? []) {
         if (m.type !== 'textStyle' || !m.attrs) continue;
-        if (m.attrs.fontFamily === (text.fontFamily ?? 'Liberation Serif')) { if (n.type === 'text') m.attrs.fontFamily = null; else delete m.attrs.fontFamily; }
-        if (parseFloat(m.attrs.fontSize) === (text.fontSizePt ?? 12)) { if (n.type === 'text') m.attrs.fontSize = null; else delete m.attrs.fontSize; }
+        // The bundled default font goes into both files as its metric twin (directFontName, odt.ts).
+        if (m.attrs.fontFamily === 'Times New Roman') m.attrs.fontFamily = 'Liberation Serif';
+        if (m.attrs.fontFamily === (text.fontFamily ?? 'Liberation Serif')) m.attrs.fontFamily = null;
+        if (parseFloat(m.attrs.fontSize) === (text.fontSizePt ?? 12)) m.attrs.fontSize = null;
+        // A shadow or glow seen through entirely is none, which is how the DOCX import takes one.
+        for (const k of ['textShadow', 'textGlow']) if (m.attrs[k]?.alpha === 0) m.attrs[k] = text[k] ? false : null;
         // An automatic style colour draws black, and both importers take an explicit black for it.
         if (String(m.attrs.color).toUpperCase() === (!text.color || text.color === 'auto' ? '#000000' : text.color).toUpperCase()) delete m.attrs.color;
       }

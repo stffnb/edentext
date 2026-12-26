@@ -3347,8 +3347,6 @@ function noteRefNode(wid: string | null, kind: NoteKind, ctx: Ctx, baseRun: RunP
   const paragraphs = Array.from(note.children)
     .filter((para) => para.namespaceURI === W && para.localName === 'p')
     .map((para) => ({ content: convertInline(para, noteCtx, baseRun, defaults), styleName: styleOf(para), attrs: { ...noteParagraphAttrs(para, noteCtx), ...(sdtRef(para) ? { docxSdt: sdtRef(para) } : {}) } as Record<string, unknown> }));
-  // An empty paragraph closing the note is no text of it; one between two paragraphs is.
-  while (paragraphs.length > 1 && !paragraphs[paragraphs.length - 1].content.length) paragraphs.pop();
   if (!paragraphs.length) paragraphs.push({ content: [], styleName: null, attrs: {} });
   const content = paragraphs[0].content;
   // Word opens the note with its own marker run and a tab; the editor draws both from
