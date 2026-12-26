@@ -1428,9 +1428,11 @@ function pageMargin(m: PageMargins, strip: number, right: number, swap = false):
 // What a page's text area lends the last line's leading (`pageEnds`), from its bottom margin.
 const lendBottom = (m: PageMargins, over: number): PageMargins => ({ ...m, bottom: Math.max(0, m.bottom - over / cmToPx(1)) });
 
-// The margins of pages whose zones reach further than they do, as in the editor: one
-// for the odd and the even ones.
+// The margins of pages whose zones reach further than they do, as in the editor: one for
+// the odd and the even ones. The editor's own band also clears a frame's gap (Editor.svelte).
 function clearOf(m: PageMargins, zones: Map<string, DrawnZone>, section: number, first = false): PageMargins {
+  const band = getComputedStyle(document.documentElement).getPropertyValue('--pb-section-reach').split(',')[section]?.split('|').map(Number);
+  if (band?.length === 4 && band.every(Number.isFinite)) return { ...m, top: band[first ? 0 : 1] / PX_PER_CM, bottom: band[first ? 2 : 3] / PX_PER_CM };
   const reach = (edge: 'header' | 'footer') => Math.max(...(first ? ['First'] : ['', 'Even']).map((k) => zones.get(`${section}:${edge}${k}`)?.reach ?? 0));
   return { ...m, top: Math.max(m.top, reach('header')), bottom: Math.max(m.bottom, reach('footer')) };
 }
@@ -1470,6 +1472,8 @@ function markColumnBreaks(host: HTMLElement): void {
 
 const breaksPage = (head: HTMLElement, el: HTMLElement) => head.dataset.pageBreakBefore === 'page' || el.dataset.pageBreakBefore === 'page';
 
+const sheetOf = (o: PrintPdfOptions, section: number): string => Object.values(zoneSection(o, section).size).join();
+
 // The paper and margins of a section's pages, as a key.
 const paperOf = (o: PrintPdfOptions, section: number): string => {
   const { size, margins } = zoneSection(o, section);
@@ -1487,7 +1491,7 @@ function ownFirstPage(o: PrintPdfOptions, section: number): boolean {
 const onOnePage = (ends: number[], blank: Set<number>, n: number) => ends[n] - ends[n - 1] - (blank.has(ends[n - 1] + 1) ? 1 : 0) === 1;
 
 // The openers of the sections whose next page is of another kind than the one they open on:
-// begun mid-page with other zones or border, or with a first page of their own.
+// begun mid-page with other margins, zones or border, or with a first page of their own.
 function carriedSections(host: HTMLElement, o: PrintPdfOptions, ends: number[]): HTMLElement[] {
   const sets = o.sections ?? [], blank = blankPages();
   const zones = (s: HfSet | null) => JSON.stringify(s
@@ -1498,14 +1502,14 @@ function carriedSections(host: HTMLElement, o: PrintPdfOptions, ends: number[]):
     const head = sectionOpenerEl(el);
     if (!head || index >= sets.length) return false;
     index++;
-    if (breaksPage(head, el) || paperOf(o, index) !== paperOf(o, index - 1)) return !onOnePage(ends, blank, index) && ownFirstPage(o, index);
-    return zones(sets[index - 1]) !== zones(sets[index - 2] ?? null);
+    if (breaksPage(head, el) || sheetOf(o, index) !== sheetOf(o, index - 1)) return !onOnePage(ends, blank, index) && ownFirstPage(o, index);
+    return paperOf(o, index) !== paperOf(o, index - 1) || zones(sets[index - 1]) !== zones(sets[index - 2] ?? null);
   });
 }
 
 // A later section prints on named pages of its own (paper, margins, zones), set on its
-// top-level blocks; one opening mid-page takes them from the next page on unless its paper
-// differs, as a new name breaks the page. `:first` matches no section's first page but the
+// top-level blocks; one opening mid-page takes them from the next page on, its blocks
+// inset to its own side margins until then, unless its sheet differs: a new name breaks the page. `:first` matches no section's first page but the
 // document's, so a first page unlike the others has a name of its own.
 function sectionPages(host: HTMLElement, o: PrintPdfOptions, strip: number, right: number, zones: Map<string, DrawnZone>, ends: number[], over: number): string {
   const sets = o.sections ?? [];
@@ -1527,7 +1531,7 @@ function sectionPages(host: HTMLElement, o: PrintPdfOptions, strip: number, righ
     const head = sectionOpenerEl(el);
     if (head && index < sets.length) {
       index++;
-      if (breaksPage(head, el) || paperOf(o, index) !== paperOf(o, paper)) {
+      if (breaksPage(head, el) || sheetOf(o, index) !== sheetOf(o, paper)) {
         if (blank.has(ends[index - 1] + 1)) {
           const { size } = zoneSection(o, index - 1), empty = document.createElement('div');
           empty.dataset.printPage = `blank${index}`;
@@ -1547,6 +1551,14 @@ function sectionPages(host: HTMLElement, o: PrintPdfOptions, strip: number, righ
       for (let e: Element | null = at.dataset.printSection ? at : at.nextElementSibling; e; e = e.nextElementSibling) (e as HTMLElement).dataset.printPage = name;
     }
     if (name && (!from || from === el)) el.dataset.printPage = name;
+    if (index !== paper && !el.matches('.print-foot')) {
+      const sides = (n: number): number[] => {
+        const { left, right: far, mirrored } = zoneSection(o, n).margins;
+        return mirrored && ends[paper] % 2 === 0 ? [far, left] : [left, far];
+      };
+      const page = sides(paper);
+      sides(index).forEach((own, i) => { if (own !== page[i]) el.style.setProperty(`--sec-inset-${i ? 'right' : 'left'}`, `${own - page[i]}cm`); });
+    }
     const way = index > 0 ? sets[index - 1].rtl : null;
     if (way != null && way !== o.rtl && el.classList.contains('columns-node')) el.dataset.colDir = way ? 'rtl' : 'ltr';
   }
@@ -1561,6 +1573,8 @@ const TEXT_CSS = `/* generateHTML drops TipTap's .tableWrapper; mirror its (zero
 .paper .tiptap .print-parts > :is(td, th) { orphans: 1; widows: 1; }
 .paper .tiptap thead { break-after: avoid; }
 .paper .tiptap [data-widow-control="false"] { orphans: 1; widows: 1; }
+/* Lines kept together; the counts keep Chromium from missing the place before a run of blocks kept with the next. */
+.paper .tiptap :is(h1, h2, h3, h4, h5, h6, [data-keep-lines="true"]):not(td *, th *, .columns-node *, [data-textbox] *) { break-inside: avoid; orphans: 99; widows: 99; }
 .paper .tiptap [data-color] { color: var(--font-color, var(--color-page-text)) !important; }
 /* Manual page break (breakBefore) → native page break; never on the first block (no blank leading page).
    As on the page, a list item takes one too, and in a columns section the fragment it opens;
@@ -1729,7 +1743,7 @@ async function printHtml(opts: PrintPdfOptions): Promise<{ html: string; title: 
     const css = `${globalCss}\n${editorCss}\n${styleCss(styleSheet())}\n${TEXT_CSS}.paper .tiptap { padding: 0 !important; min-height: 0 !important; background: none !important; box-shadow: none !important; color: var(--color-page-text) !important; }${placed ? PLACES_CSS + WRAP_CSS : ''}${numbered ? NUMBERS_CSS : ''}${NOTES_CSS}`;
     await placeNotes(host, css, sections.map(({ size: d, margins, zones }, i) => {
       const height = (first: boolean) => { const m = clearOf(margins, drawn, i, first); return cmToPx(d.h - m.top - m.bottom); };
-      return { width: cmToPx(d.w - margins.left - margins.right), height: height(false), first: height(zones.differentFirstPage) };
+      return { size: `${d.w} ${d.h}`, width: cmToPx(d.w - margins.left - margins.right), height: height(false), first: height(zones.differentFirstPage) };
     }), tags, fill, carried);
   }
   // The editor's emphasis marks and their line growth, not the engine's (emphasisMarks.ts).

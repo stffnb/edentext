@@ -13,7 +13,7 @@ import { characters, pairBlocks, pairTexts, spotIn, textNodes, textOf } from './
 
 type El = HTMLElement;
 /** The text area of a section's pages, in px. */
-export type Sheet = { width: number; height: number; first: number };
+export type Sheet = { size: string; width: number; height: number; first: number };
 // Where a page can end: before an element, or before a character of a paragraph.
 type Spot = { before: El; text?: { node: Text; at: number }; hyphen?: boolean };
 // A page's end in a row: the place in each of its cells, none in one whose text ends before.
@@ -330,7 +330,8 @@ function partText(whole: El, rest: El, hyphen?: boolean): void {
 // paragraph where a block begins and a table's own borders would frame the notes.
 function putFoot(foot: El, { before, text, hyphen }: Spot, forced: boolean, repeats: boolean): void {
   if (!text && before.tagName !== 'TR') {
-    if (before.matches(BLOCK) && !forced) before.style.marginTop = before.style.paddingTop = '0';
+    if (!forced) before.style.marginTop = '0';
+    if (!forced && before.matches(BLOCK)) before.style.paddingTop = '0';
     // No space below the last block, which could push an empty foot over the page's end.
     if (!foot.childElementCount) for (let el = before.previousElementSibling as El | null; el; el = el.matches('ul, ol, li') ? el.lastElementChild as El | null : null) el.style.marginBottom = '0';
     before.before(foot);
@@ -396,10 +397,12 @@ export async function placeNotes(host: El, css: string, sheets: Sheet[], tags: {
   const children = Array.from(host.children) as El[], sheetOf = new Map<Element, number>(), forced = new Set<El>();
   let index = 0, area: El | null = null;
   for (const el of children) {
-    const opens = !!sectionOpenerEl(el) && index < sheets.length - 1, last = sheets[index];
+    const head = sectionOpenerEl(el), opens = !!head && index < sheets.length - 1, last = sheets[index];
     if (opens) index++;
     const other = sheets[index].width !== last.width || sheets[index].height !== last.height;
-    if (el !== children[0] && (other || el.matches('[data-page-break-before], [data-opens-page]'))) forced.add(el);
+    // A section of the same sheet goes on with the page it opens on, whatever its margins.
+    const breaks = sheets[index].size !== last.size || (other && !!head?.matches('[data-page-break-before="page"]'));
+    if (el !== children[0] && (breaks || el.matches('[data-page-break-before], [data-opens-page]'))) forced.add(el);
     if (!area || other) {
       area = document.createElement('div');
       area.className = 'tiptap';
