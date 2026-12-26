@@ -145,6 +145,45 @@ export async function checkRasterPdf({ page: tab, check }) {
     `the raster PDF draws each formula, its fraction bar and root line (${JSON.stringify(got.formulas)})`);
 }
 
+// A frame or formula selected while exporting prints as one that is not: no outline, no handles.
+export async function checkRasterSelection({ page: tab, check }) {
+  const p = (...content) => ({ type: 'paragraph', content }), t = (text) => ({ type: 'text', text });
+  const src = `data:image/svg+xml;base64,${btoa('<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100"><rect width="200" height="100" fill="#8cf"/></svg>')}`;
+  const pages = await tab.evaluate(async (doc) => {
+    const { editor } = document.querySelector('.tiptap-host .tiptap');
+    editor.commands.setContent(doc);
+    const at = {};
+    editor.state.doc.descendants((n, pos) => { at[n.type.name] ??= pos; });
+    window.__select = (name) => editor.chain().focus()[name === 'image' || name === 'formula' ? 'setNodeSelection' : 'setTextSelection'](name === 'textBox' ? at.textBox + 3 : at[name] ?? 1).run();
+    return Object.keys(at);
+  }, { type: 'doc', content: [p(t('one')), p({ type: 'textBox', attrs: { width: 300, height: 80, wrap: 'topBottom' }, content: [p(t('in the box'))] }),
+    p({ type: 'image', attrs: { src, width: 200, height: 100 } }), p(t('f '), { type: 'formula', attrs: { latex: 'x^2' } })] });
+  await settle(tab, true);
+  const drawn = {};
+  for (const name of ['none', 'textBox', 'image', 'formula']) {
+    await tab.evaluate((n) => { window.__pdfBytes = null; window.__edentextPdfSink = (buf) => { window.__pdfBytes = new Uint8Array(buf); }; window.__select(n); }, name);
+    await tab.waitForTimeout(300);
+    await tab.click('.ribbon-tab-file');
+    await tab.click('[data-cmd="export"]'); await tab.click('dialog[open] [data-format="pdf"]'); await tab.click('dialog[open] [data-export]');
+    await tab.check('dialog[open] input[name="pdf-kind"][value="raster"]');
+    await tab.click('dialog[open] [data-pdf-export-go]');
+    await tab.waitForFunction(() => window.__pdfBytes, null, { timeout: 60_000 });
+    // How many pixels of the first page's JPEG are another colour than with nothing selected.
+    drawn[name] = await tab.evaluate(async () => {
+      const text = Array.from(window.__pdfBytes, (b) => String.fromCharCode(b)).join(''), at = text.indexOf('stream', text.indexOf('/DCTDecode')) + 6;
+      const img = await createImageBitmap(new Blob([window.__pdfBytes.slice(at + (text[at] === '\r' ? 2 : 1), text.indexOf('endstream', at))], { type: 'image/jpeg' }));
+      const ctx = new OffscreenCanvas(img.width, img.height).getContext('2d');
+      ctx.drawImage(img, 0, 0);
+      const { data } = ctx.getImageData(0, 0, img.width, img.height), plain = window.__plain ??= data;
+      let n = 0;
+      for (let i = 0; i < data.length; i += 4) if ([0, 1, 2].some((c) => Math.abs(data[i + c] - plain[i + c]) > 40)) n++;
+      return n;
+    });
+  }
+  await tab.evaluate(() => { delete window.__edentextPdfSink; delete window.__pdfBytes; delete window.__select; delete window.__plain; });
+  check(pages.includes('formula') && Object.values(drawn).every((n) => n === 0), `the raster PDF shows no selection (pixels changed: ${JSON.stringify(drawn)})`);
+}
+
 // The vector PDF's print page, as the export dialog hands it to the engine.
 export async function vectorHtml(tab) {
   await tab.evaluate(() => { window.__printHtml = null; window.__edentextPrintSink = (h) => { window.__printHtml = h; }; });
