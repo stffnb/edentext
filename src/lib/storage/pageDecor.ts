@@ -122,6 +122,30 @@ export function pictureMarkSize(p: PictureMark, areaW: number, areaH: number): {
   return { w: p.widthPt * k, h: p.heightPt * k };
 }
 
+/** A picture watermark as its dialog states it, read from the size a file draws it at: Word
+ *  keeps that size alone and tells the scale by the picture's own size (`own`, pt). Drawn as
+ *  no choice gives it, it counts as 100 %. */
+export function pictureMarkScale(drawn: Area, own: Area | null, textAreas: Area[]): Pick<PictureMark, 'widthPt' | 'heightPt' | 'scale'> {
+  const near = (a: Area) => Math.abs(a.w - drawn.w) < 0.3 && Math.abs(a.h - drawn.h) < 0.3;
+  // A camera's picture may be stored on its side.
+  for (const size of own ? [own, { w: own.h, h: own.w }] : []) {
+    const { w: widthPt, h: heightPt } = boundedSize(size.w, size.h);
+    for (const scale of [100, ...PICTURE_MARK_SCALES]) {
+      const p = { src: '', washout: false, widthPt, heightPt, scale };
+      if (scale ? near(pictureMarkSize(p, 0, 0)) : textAreas.some((a) => near(pictureMarkSize(p, a.w, a.h)))) return { widthPt, heightPt, scale };
+    }
+  }
+  return { widthPt: drawn.w, heightPt: drawn.h, scale: 100 };
+}
+type Area = { w: number; h: number };
+
+// Within 5000pt and to 0.1pt, its shape kept: a size read back through ODF's cm comes
+// within a hundredth of a point.
+function boundedSize(w: number, h: number): Area {
+  const k = Math.min(1, 5000 / Math.max(w, h)), side = (v: number) => Math.max(1, Math.round(v * k * 10) / 10);
+  return { w: side(w), h: side(h) };
+}
+
 // The watermark's aspect ratio, measured off LibreOffice's own shape.
 const WATERMARK_RATIO = 4.487;
 
@@ -220,9 +244,9 @@ function readPicture(raw: unknown): PictureMark | null {
   if (!p || typeof p !== 'object' || typeof p.src !== 'string' || !/^(data:image\/|idb:)/.test(p.src)) return null;
   const w = Number(p.widthPt), h = Number(p.heightPt);
   if (!(w > 0) || !(h > 0)) return null;
+  const size = boundedSize(w, h);
   return {
-    // To 0.1pt: a size read back through ODF's cm comes within a hundredth of a point.
-    src: p.src, widthPt: Math.round(clamp(w, 1, 5000) * 10) / 10, heightPt: Math.round(clamp(h, 1, 5000) * 10) / 10,
+    src: p.src, widthPt: size.w, heightPt: size.h,
     scale: Math.round(clamp(Number(p.scale) || 0, 0, 500)), washout: p.washout === true,
     ...(typeof p.original === 'string' && /^(?:data:[^;,]+;base64,|idb:)/.test(p.original) ? { original: p.original } : {}),
   };

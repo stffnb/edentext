@@ -84,7 +84,7 @@ import { carriedSwitches, keptSwitches } from './docxTocField';
 import { cleanIndexEntry, EDENTEXT_NS, pagePrint, parseIndexPages } from '../editor/extensions/indexEntry';
 import { isBibType } from '../editor/extensions/bibliographyEntry';
 import { citationStyleFromTemplate } from '../utils/citationStyle';
-import { readMark, type MarkSet, type PageDecor, type PageMark } from '../storage/pageDecor';
+import { pictureMarkScale, readMark, type MarkSet, type PageDecor, type PageMark } from '../storage/pageDecor';
 import { readMarks, withDocumentMarks } from '../storage/pageMarks';
 import { FOLD_MARK_NAME } from '../storage/foldMarks';
 import { DEFAULT_LINE_NUMBERING, normalizeLineNumbering, type LineNumbering } from '../storage/lineNumbering';
@@ -322,7 +322,7 @@ type Ctx = {
 // the browser can't display (the caller distinguishes the two for its warning).
 // Word's picture watermark as LibreOffice keeps it: a picture frame named
 // WordPictureWatermark in a master page's header (the DOCX export's form, and LibreOffice's
-// conversion of Word's). Read at 100 % of its frame; the `watermark` colour mode is a washout.
+// conversion of Word's). The `watermark` colour mode is a washout.
 const PICTURE_MARK_NAME = 'WordPictureWatermark';
 function pictureMarkFrame(e: Element): boolean {
   return e.localName === 'frame' && !!e.getAttributeNS(NS.draw, 'name')?.startsWith(PICTURE_MARK_NAME);
@@ -347,7 +347,9 @@ function pictureMark(zone: Element, resolver: StyleResolver, ctx: Ctx): PageMark
     const src = (href && loadImageDataUrl(href, ctx)) || (original && placeholderImage('Image', widthPt / 0.75, heightPt / 0.75));
     if (!src) continue;
     const mode = resolver.graphicProps(frame.getAttributeNS(NS.draw, 'style-name'))['draw:color-mode'];
-    return readMark({ picture: { src, original, scale: 100, washout: mode === 'watermark', widthPt, heightPt } });
+    const cm = href && ctx.files[href] ? imageSizeCm(ctx.files[href]) : null;
+    const size = pictureMarkScale({ w: widthPt, h: heightPt }, cm && { w: (cm.w * 72) / 2.54, h: (cm.h * 72) / 2.54 }, resolver.textAreasPt());
+    return readMark({ picture: { src, original, washout: mode === 'watermark', ...size } });
   }
   return null;
 }

@@ -1248,11 +1248,12 @@ export class StyleResolver {
     });
   }
 
-  // The width between the margins of each page layout the file has.
-  private textWidthsPt(): number[] {
+  /** The area between the margins of each page layout the file has. */
+  textAreasPt(): { w: number; h: number }[] {
     return Array.from(this.stylesDoc?.getElementsByTagNameNS(NS.style, 'page-layout-properties') ?? [], (p) => {
       const pt = (k: string) => lengthToPt(p.getAttributeNS(NS.fo, k)) ?? 0;
-      return pt('page-width') - (pt('margin-left') || pt('margin')) - (pt('margin-right') || pt('margin'));
+      const between = (size: string, a: string, b: string) => pt(size) - (pt(a) || pt('margin')) - (pt(b) || pt('margin'));
+      return { w: between('page-width', 'margin-left', 'margin-right'), h: between('page-height', 'margin-top', 'margin-bottom') };
     });
   }
 
@@ -1274,7 +1275,7 @@ export class StyleResolver {
       color: String(gfx['draw:fill-color'] ?? DEFAULT_WATERMARK.color),
       angle: rot ? Math.round((parseFloat(rot[1]) * 180) / Math.PI) : 0,
       transparency: Number.isFinite(opacity) ? Math.round(100 - opacity) : 0,
-      ...ownWatermarkSize(...(['width', 'height'].map((k) => lengthToPt(shape.getAttributeNS(NS.svg, k)) ?? 0) as [number, number]), this.textWidthsPt()),
+      ...ownWatermarkSize(...(['width', 'height'].map((k) => lengthToPt(shape.getAttributeNS(NS.svg, k)) ?? 0) as [number, number]), this.textAreasPt().map((a) => a.w)),
     };
   }
 

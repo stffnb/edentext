@@ -96,7 +96,7 @@ import type { CrossRefFormat } from '../editor/extensions/crossReference';
 import { levelLooks, ownLevelTabs, rowFormatOf, rowsDir, rowTabs, type IndexKind, type RowLook, type TocEntry } from '../editor/extensions/tableOfContents';
 import { cleanIndexEntry, pagePrint, parseIndexPages } from '../editor/extensions/indexEntry';
 import { bibTypeFromDocx, DOCX_BIB_FIELD, type BibSource } from '../editor/extensions/bibliographyEntry';
-import { normalizePageDecor, ownWatermarkSize, readBorder, readMark, type BorderPaddings, type BorderSides, type MarkSet, type PageBorder, type PageDecor, type PageMark } from '../storage/pageDecor';
+import { normalizePageDecor, ownWatermarkSize, pictureMarkScale, readBorder, readMark, type BorderPaddings, type BorderSides, type MarkSet, type PageBorder, type PageDecor, type PageMark } from '../storage/pageDecor';
 import { readMarks, withDocumentMarks } from '../storage/pageMarks';
 import { ownLook, type Look, type OwnLook } from '../storage/sectionLook';
 import { DEFAULT_LINE_NUMBERING, normalizeLineNumbering, type LineNumbering } from '../storage/lineNumbering';
@@ -6537,14 +6537,14 @@ function laterLook(look: Look, doc: Look): OwnLook {
 }
 
 // Word's picture watermark: the VML picture it names WordPictureWatermark<n> in a header
-// part, read at 100 % of the size it was drawn at (the shape's style).
+// part, drawn at the size of the shape's style.
 const PICTURE_MARK_NAME = 'WordPictureWatermark';
 const VML_UNIT_PT: Record<string, number> = { pt: 1, in: 72, cm: 72 / 2.54, mm: 72 / 25.4, px: 0.75 };
 function vmlStylePt(style: string, key: string): number {
   const m = new RegExp(`(?:^|;)\\s*${key}:\\s*([\\d.]+)(pt|in|cm|mm|px)?`).exec(style);
   return m ? parseFloat(m[1]) * (VML_UNIT_PT[m[2] ?? 'pt'] ?? 1) : 0;
 }
-function docxPictureMark(files: Record<string, Uint8Array>, path: string, converted: ConvertedImages): unknown {
+function docxPictureMark(files: Record<string, Uint8Array>, path: string, converted: ConvertedImages, textAreas: { w: number; h: number }[]): unknown {
   const xml = strFromU8(files[path]);
   const i = xml.indexOf(`id="${PICTURE_MARK_NAME}`);
   if (i < 0) return null;
@@ -6561,7 +6561,9 @@ function docxPictureMark(files: Record<string, Uint8Array>, path: string, conver
   const src = (media && (converted.get(media) ?? (files[media] && imageDataUrl(files[media], media))))
     || (original && placeholderImage('Image', pt('width') / 0.75, pt('height') / 0.75));
   if (!src) return null;
-  return { src, original, widthPt: pt('width'), heightPt: pt('height'), scale: 100, washout: /\bgain="/.test(shape) && /\bblacklevel="/.test(shape) };
+  const cm = media && files[media] ? imageSizeCm(files[media]) : null;
+  const size = pictureMarkScale({ w: pt('width'), h: pt('height') }, cm && { w: (cm.w * 72) / 2.54, h: (cm.h * 72) / 2.54 }, textAreas);
+  return { src, original, ...size, washout: /\bgain="/.test(shape) && /\bblacklevel="/.test(shape) };
 }
 
 // The export's named fold-mark lines, in whichever header part carries them.
@@ -6578,10 +6580,11 @@ function sectionMarks(sectPrs: (Element | null)[], ctx: Ctx, files: Record<strin
   const markAt = (kind: string): PageMark | null => {
     const path = parts[kind];
     if (!path || !files[path]) return null;
-    if (!read.has(path)) read.set(path, readMark({ watermark: docxWatermark(files, path, widths), picture: docxPictureMark(files, path, converted) }));
+    if (!read.has(path)) read.set(path, readMark({ watermark: docxWatermark(files, path, widths), picture: docxPictureMark(files, path, converted, widths.map((w, i) => ({ w, h: heights[i] }))) }));
     return read.get(path)!;
   };
   const widths = sectPrs.map((sect) => (sectionContentWidthCm(sect) * 72) / 2.54);
+  const heights = sectPrs.map((sect) => (sectionHeightsCm(sect).textHeightCm * 72) / 2.54);
   return sectPrs.map((sect) => {
     for (const ref of sect ? fcAll(sect, 'headerReference') : []) {
       const target = ctx.rels.get(ref.getAttributeNS(R, 'id') ?? '')?.target;

@@ -10,6 +10,7 @@
   import { lengthAttrs, readLength, withUnit } from '../i18n/lengthUnit.svelte';
   import type { HfSet } from '../storage/headerFooter';
   import { dropOwn } from '../storage/sectionLook';
+  import { imageSizeCm } from '../import/imageFormats';
   import { changeMark, shownMark } from '../storage/pageMarks';
   import { addStep, type KeyedSteps } from '../editor/draft';
   import { flushPending, landStates } from '../editor/extensions/stateHistory';
@@ -118,7 +119,7 @@
   let reading = 0;
   $effect(() => { if (!open) reading++; });
 
-  // Read at its own size (96 dpi, as the browser draws it), Auto scale and washed out:
+  // Read at its own size (the resolution it states, else 96 dpi), Auto scale and washed out:
   // Word's defaults for a new picture watermark.
   function pickPicture(e: Event) {
     const input = e.currentTarget as HTMLInputElement;
@@ -130,9 +131,12 @@
     reader.onload = () => {
       const src = String(reader.result);
       const img = new Image();
-      img.onload = () => {
+      img.onload = async () => {
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        const own = imageSizeCm(bytes), px = imageSizeCm(bytes, true);
+        const pt = own && px ? ((own.w / px.w) * 72) / 2.54 : 0.75;
         if (mine !== reading || !img.naturalWidth || !img.naturalHeight) return;
-        const picture = { src, widthPt: img.naturalWidth * 0.75, heightPt: img.naturalHeight * 0.75, scale: 0, washout: true };
+        const picture = { src, widthPt: img.naturalWidth * pt, heightPt: img.naturalHeight * pt, scale: 0, washout: true };
         put('picture', marked(() => ({ picture })));
       };
       img.src = src;

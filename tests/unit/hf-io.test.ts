@@ -418,6 +418,27 @@ describe.each([
   });
 });
 
+// Both formats hold only the size a picture watermark is drawn at; its scale comes from the
+// picture's own size, at the resolution it states.
+it.each([
+  ['ODT', buildOdt, importOdt], ['DOCX', buildDocx, importDocx],
+] as const)('a picture watermark keeps its scale through %s', async (_name, build, read) => {
+  const u32 = (v: number) => [v >>> 24, (v >> 16) & 255, (v >> 8) & 255, v & 255];
+  const chunk = (type: string, data: number[]) => [...u32(data.length), ...Array.from(type, (c) => c.charCodeAt(0)), ...data, 0, 0, 0, 0];
+  const png = (w: number, h: number, perMetre: number) => `data:image/png;base64,${btoa(String.fromCharCode(0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10,
+    ...chunk('IHDR', [...u32(w), ...u32(h), 8, 2, 0, 0, 0]), ...(perMetre ? chunk('pHYs', [...u32(perMetre), ...u32(perMetre), 1]) : []), ...chunk('IDAT', []), ...chunk('IEND', [])))}`;
+  const wide = { src: png(160, 80, 0), widthPt: 120, heightPt: 60 }, tall = { src: png(300, 1200, 11811), widthPt: 72, heightPt: 288 };
+  const cases = [...[0, 50, 100, 150, 200, 500].flatMap((scale) => [{ ...wide, scale }, { ...tall, scale }]),
+    { ...wide, widthPt: 90, heightPt: 30, scale: 100 }]; // no choice of the picture's own size
+  for (const head of [null, zone(p(t('Head')))]) for (const pic of cases) {
+    const picture = { ...pic, washout: true };
+    const bytes = await build(zone(p(t('Body'))), MARGINS, 'portrait', hfOf({ header: head }), undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined,
+      { ...EMPTY_PAGE_DECOR, picture });
+    const { src: _, ...want } = picture;
+    expect((await read(bytes)).decor.picture).toMatchObject(want);
+  }
+});
+
 // Word sets the letters larger under `trim`, which its own watermarks do not name.
 it('a DOCX watermark is trimmed only where the file says so', async () => {
   for (const trim of [undefined, true] as const) {
