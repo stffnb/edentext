@@ -520,3 +520,27 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   }
   if (failures.length) { console.log(`\n${failures.length} failed`); process.exit(1); }
 }
+
+// The paper stays unpainted until the editor is in it: Chromium pays for one first painted
+// empty with a slower frame on every key of a long document.
+export async function emptyPaper(browser, port, check, pageErrors) {
+  const context = await browser.newContext({ viewport: { width: 1400, height: 1000 }, locale: 'en-US', serviceWorkers: 'block' });
+  const page = await context.newPage();
+  collectErrors(page, pageErrors, 'empty paper: ');
+  await page.addInitScript(() => {
+    new MutationObserver((_, seen) => {
+      const paper = document.querySelector('.paper');
+      if (!paper) return;
+      seen.disconnect();
+      window.__paper = [paper.querySelector('.tiptap') ? 'with editor' : 'empty', getComputedStyle(paper).visibility];
+    }).observe(document, { childList: true, subtree: true });
+  });
+  try {
+    await page.goto(`http://localhost:${port}/`, { waitUntil: 'load' });
+    await settle(page, true, 60_000, 800);
+    const seen = await page.evaluate(() => [...window.__paper, getComputedStyle(document.querySelector('.paper')).visibility]);
+    check(seen.join() === 'empty,hidden,visible', `the paper shows only once the editor is in it (${seen})`);
+  } finally {
+    await context.close();
+  }
+}
