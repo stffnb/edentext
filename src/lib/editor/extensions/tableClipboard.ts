@@ -6,7 +6,7 @@ import { NodeSelection, Plugin, PluginKey, type EditorState } from '@tiptap/pm/s
 import type { EditorView } from '@tiptap/pm/view';
 import { CellSelection, TableMap, cellAround } from '@tiptap/pm/tables';
 import { selectedRect, selectedTableNode } from './tableSelection';
-import { partsAt, wholeTable } from './tableParts';
+import { partsAt, wholeColumns, wholeState, wholeTable } from './tableParts';
 import { crossed } from './tableReorder';
 
 // Whole rows and columns on the clipboard, as both word processors treat them: Cut takes
@@ -32,7 +32,7 @@ export function cutPart(state: EditorState): CutPart | null {
   if (!(sel instanceof CellSelection)) return null;
   const rows = sel.isRowSelection(), cols = sel.isColSelection();
   // All the cells of one part of a cut table are only some of its rows.
-  if (rows && cols) return inCutTable(state) ? 'row' : 'table';
+  if (rows && cols) return inCutTable(state) && !wholeColumns(state) ? 'row' : 'table';
   if (!rows && !cols) return null;
   const rect = selectedRect(state);
   const axis = rows ? 'row' : 'column';
@@ -92,6 +92,7 @@ export function tableClipboardPlugin(editor: Editor): Plugin {
     props: {
       handlePaste: (view, _event, slice) => paste(view, slice),
       transformCopied: (slice, view) => {
+        if (wholeColumns(view.state)) return wholeState(view.state).selection.content();
         const node = selectedTableNode(view.state.selection);
         const parts = node == null ? undefined : partsAt(view.state.doc, node);
         return parts ? new Slice(Fragment.from(wholeTable(parts)), 0, 0) : slice;

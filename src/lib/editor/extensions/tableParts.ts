@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
 import { CommandManager, Extension, commands as core, type AnyExtension, type CommandProps, type RawCommands } from '@tiptap/core';
-import { Fragment, type Node as PMNode } from '@tiptap/pm/model';
-import { EditorState, NodeSelection, type Selection, type Transaction } from '@tiptap/pm/state';
+import { Fragment, type Node as PMNode, type ResolvedPos } from '@tiptap/pm/model';
+import { EditorState, NodeSelection, Plugin, PluginKey, TextSelection, type Selection, type Transaction } from '@tiptap/pm/state';
 import { CellSelection, TableMap, tableNodeTypes } from '@tiptap/pm/tables';
 import { AttrStep, ReplaceAroundStep, StepMap, Transform, type Step } from '@tiptap/pm/transform';
-import type { EditorView } from '@tiptap/pm/view';
+import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
 import { sameColumns } from '../../utils/columnWidths';
 
 // A table columnsFlow cut at a page is several tables, each in its own columns section and
@@ -47,6 +47,62 @@ export function wholeTable(parts: TablePart[]): PMNode {
   return parts[0].node.copy(parts.reduce((rows, p) => rows.append(p.node.content), Fragment.empty));
 }
 
+// Whether the columns selected are so from the table's top to its end. A cell selection stays
+// within one part, so it stands for the cells of the others too.
+const wholeColumnsKey = new PluginKey<boolean>('wholeColumns');
+
+/** Selects the columns from `$anchor`'s cell to `$head`'s, in every part of a cut table. */
+export const selectColumns = (tr: Transaction, $anchor: ResolvedPos, $head = $anchor) =>
+  tr.setSelection(CellSelection.colSelection($anchor, $head)).setMeta(wholeColumnsKey, true);
+
+export const wholeColumns = (state: EditorState) => state.selection instanceof CellSelection && !!wholeColumnsKey.getState(state);
+
+// The same in a command, `state` the one its transaction began with.
+function wholeColumnsIn(tr: Transaction, state: EditorState): boolean {
+  const own = tr.getMeta(wholeColumnsKey) as boolean | undefined;
+  return tr.selection instanceof CellSelection && (own ?? (!!wholeColumnsKey.getState(state) && (!tr.selectionSet || tr.selection.eq(state.selection))));
+}
+
+// Cells selected across the row a table is cut at stay selected in the anchor's part; their
+// selection would map to a text range over every column.
+function keepCells(trs: readonly Transaction[], old: EditorState, state: EditorState): Transaction | null {
+  const was = old.selection;
+  if (!(was instanceof CellSelection) || !(state.selection instanceof TextSelection)) return null;
+  const at = trs.reduce((pos, tr) => tr.mapping.map(pos), was.$anchorCell.pos), $anchor = state.doc.resolve(at);
+  if ($anchor.nodeAfter?.type !== was.$anchorCell.nodeAfter?.type || $anchor.parent.type.spec.tableRole !== 'row') return null;
+  if (wholeColumnsKey.getState(old)) return selectColumns(state.tr, $anchor, cellBeside($anchor, was));
+  return state.tr.setSelection(new CellSelection($anchor, cellBeside($anchor, was)));
+}
+// The cell of the anchor's table at the head's end and in its column.
+function cellBeside($anchor: ResolvedPos, was: CellSelection): ResolvedPos {
+  const head = TableMap.get(was.$headCell.node(-1)).findCell(was.$headCell.pos - was.$headCell.start(-1));
+  const map = TableMap.get($anchor.node(-1)), row = was.$headCell.pos < was.$anchorCell.pos ? 0 : map.height - 1;
+  return $anchor.doc.resolve($anchor.start(-1) + map.map[row * map.width + Math.min(head.left, map.width - 1)]);
+}
+
+export const wholeColumnsPlugin = () => new Plugin<boolean>({
+  key: wholeColumnsKey,
+  state: {
+    init: () => false,
+    apply(tr, was, old, state) {
+      if (!(state.selection instanceof CellSelection)) return false;
+      return (tr.getMeta(wholeColumnsKey) as boolean | undefined) ?? (was && (!tr.selectionSet || state.selection.eq(old.selection.map(tr.doc, tr.mapping))));
+    },
+  },
+  appendTransaction: (trs, old, state) => (trs.some((tr) => tr.docChanged) && !trs.some((tr) => tr.selectionSet) ? keepCells(trs, old, state) : null),
+  props: {
+    decorations(state) {
+      const parts = wholeColumns(state) && partsAt(state.doc, tablePosOf(state.selection)!);
+      if (!parts) return null;
+      const real = realPos(parts), cells: Decoration[] = [];
+      (wholeState(state).selection as CellSelection).forEachCell((cell, pos) => {
+        cells.push(Decoration.node(real(pos), real(pos) + cell.nodeSize, { class: 'selectedCell' }));
+      });
+      return DecorationSet.create(state.doc, cells);
+    },
+  },
+});
+
 const joinedStates = new WeakMap<EditorState, EditorState>();
 
 /** The state to read the selection's table from: a cut one joined to the table it is. Its
@@ -55,7 +111,7 @@ export function wholeState(state: EditorState): EditorState {
   const pos = tablePosOf(state.selection);
   if (pos == null || !partsAt(state.doc, pos)) return state;
   let whole = joinedStates.get(state);
-  if (!whole) joinedStates.set(state, whole = onWholeTable(state.tr, pos, (table) => table.state, false));
+  if (!whole) joinedStates.set(state, whole = onWholeTable(state.tr, pos, (table) => table.state, false, wholeColumns(state)));
   return whole;
 }
 
@@ -88,7 +144,7 @@ export type JoinedTable = {
 
 /** Runs `edit` on the table at `pos` as one table, however many parts it is in, and takes
  *  its steps over into `tr`; the parts stay cut where they are. */
-export function onWholeTable<T>(tr: Transaction, pos: number, edit: (table: JoinedTable) => T, apply = true): T {
+export function onWholeTable<T>(tr: Transaction, pos: number, edit: (table: JoinedTable) => T, apply = true, columns = false): T {
   const parts = cuttable(tr.doc, pos);
   if (!parts) return edit({ tr, state: EditorState.create({ doc: tr.doc, selection: tr.selection }), pos, on: (view) => view });
   const at = parts[0].pos;
@@ -96,7 +152,8 @@ export function onWholeTable<T>(tr: Transaction, pos: number, edit: (table: Join
   for (const p of parts.slice(1).reverse()) join.join(p.pos - 1, 2);
   let seams = seamsOf(parts);
   const node = tr.selection instanceof NodeSelection && parts.some((p) => p.pos === tr.selection.from) ? tr.selection.from : null;
-  const state = EditorState.create({ doc: join.doc, selection: node == null ? join.selection : NodeSelection.create(join.doc, at) });
+  const cells = columns && join.selection instanceof CellSelection ? CellSelection.colSelection(join.selection.$anchorCell, join.selection.$headCell) : null;
+  const state = EditorState.create({ doc: join.doc, selection: node == null ? cells ?? join.selection : NodeSelection.create(join.doc, at) });
   const joined = state.tr;
   for (const [key, value] of metas(tr)) joined.setMeta(key, value);
   const real = realPos(parts);
@@ -136,6 +193,10 @@ export function onWholeTable<T>(tr: Transaction, pos: number, edit: (table: Join
   if (selection instanceof NodeSelection && selection.from === at && node != null) {
     const kept = fits ? tr.mapping.slice(first).map(node, -1) : at;
     tr.setSelection(NodeSelection.create(tr.doc, tr.doc.nodeAt(kept)?.type.name === 'table' ? kept : at));
+  } else if (cells && selection instanceof CellSelection) {
+    // The columns stay selected from the part they were.
+    if (!fits) tr.setSelection(selection);
+    tr.setMeta(wholeColumnsKey, true);
   } else if (joined.selectionSet || !fits) tr.setSelection(selection.map(tr.doc, seamMap(seams)));
   return result;
 }
@@ -165,12 +226,12 @@ export const onTableParts = (run: Run): Run => (props) => {
     const own = new CommandManager({ editor, state }).buildProps(joined, !!dispatch);
     own.view = on(props.view);
     return run(own);
-  }, !!dispatch);
+  }, !!dispatch, wholeColumnsIn(tr, editor.state));
   void props.state.tr; // a chained state reads its selection and document afresh here
   return done;
 };
 
-// The commands that format what is selected, for a cut table selected whole in every part.
+// The commands that format what is selected, for a cut table or columns of it selected whole in every part.
 const FORMATS = new Set(`setMark unsetMark toggleMark unsetAllMarks setNode toggleNode clearNodes updateAttributes resetAttributes
   setParagraph setHeading toggleHeading setParagraphStyle setCharacterStyle unsetCharacterStyle setLineHeight unsetLineHeight
   setSpaceBefore setSpaceAfter setIndent unsetIndent setIndentChars setIndentFirst setIndentFirstChars setIndentRight setIndentRightChars
@@ -187,7 +248,11 @@ type Makers = Record<string, (...args: never[]) => Run>;
 const overParts = (commands: Makers): Makers => Object.fromEntries(Object.entries(commands).filter(([name]) => FORMATS.has(name)).map(([name, make]) => [name,
   (...args: never[]) => {
     const run = make(...args), whole = onTableParts(run);
-    return (props: CommandProps) => (props.tr.selection instanceof NodeSelection && partsAt(props.tr.doc, props.tr.selection.from) ? whole : run)(props);
+    return (props: CommandProps) => {
+      const { tr } = props, { selection } = tr;
+      const all = selection instanceof NodeSelection || wholeColumnsIn(tr, props.editor.state) ? tablePosOf(selection) : null;
+      return (all != null && partsAt(tr.doc, all) ? whole : run)(props);
+    };
   }]));
 
 /** TipTap's own formatting commands over every part of a selected table. First in the list,

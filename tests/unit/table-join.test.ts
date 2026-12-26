@@ -399,7 +399,8 @@ describe('a table in parts, one per columns section', () => {
     return out;
   };
   const cellOf = (t: string) => { caretAt(t); return editor.state.selection.$from.before(-1); };
-  const pick = { 'the caret in a later part': () => caretAt('h'), 'the table selected': () => { caretAt('h'); editor.commands.selectTable(); } };
+  const pick = { 'the caret in a later part': () => caretAt('h'), 'the table selected': () => { caretAt('h'); editor.commands.selectTable(); },
+    'a column selected': () => { caretAt('h'); editor.commands.selectColumn(); } };
   const pen = { widthPt: 3, color: '#FF0000', line: 'solid' } as const;
   const STYLE = Object.entries(builtinTableStyles()).find(([, s]) => Object.keys(s.regions).length > 3)![0];
   const styled = () => editor.chain().setMeta('addToHistory', false).setTableStyle(STYLE).run();
@@ -496,6 +497,21 @@ describe('a table in parts, one per columns section', () => {
     expect(got[0]).toEqual(got[1]);
   });
 
+  it.each(['copy', 'cut', 'Delete', 'Backspace'])('%s takes a selected column of every part', (how) => {
+    const got = [true, false].map((cutUp) => {
+      load(cutUp);
+      pick['a column selected']();
+      const data = new Map<string, string>();
+      if (how === 'copy' || how === 'cut') {
+        const event = Object.assign(new Event(how, { bubbles: true, cancelable: true }), { clipboardData: { clearData: () => data.clear(), setData: (k: string, v: string) => data.set(k, v), getData: () => '' } });
+        editor.view.dom.dispatchEvent(event);
+        expect(new DOMParser().parseFromString(data.get('text/html') ?? '', 'text/html').body.textContent).toBe('acxhoq');
+      } else editor.view.dom.dispatchEvent(new KeyboardEvent('keydown', { key: how, bubbles: true, cancelable: true }));
+      return blocks();
+    });
+    expect(got[0]).toEqual(got[1]);
+  });
+
   it('shows every part as selected when the table is', () => {
     load(true);
     pick['the table selected']();
@@ -504,13 +520,49 @@ describe('a table in parts, one per columns section', () => {
     expect(editor.view.dom.querySelectorAll('.tableWrapper.ProseMirror-selectednode')).toHaveLength(0);
   });
 
+  it('shows a selected column in every part, for one command after the other, until another selection', () => {
+    load(true);
+    pick['a column selected']();
+    const shown = () => [...editor.view.dom.querySelectorAll('.selectedCell')].map((el) => el.textContent).join('');
+    expect(shown()).toBe('acxhoq');
+    editor.commands.toggleBold();
+    editor.chain().focus().setCellAttribute('backgroundColor', '#ff0000').run();
+    editor.commands.addColumnBefore();
+    expect(shown()).toBe('acxhoq');
+    expect(JSON.stringify(blocks()).match(/"bold"/g)).toHaveLength(6);
+    expect(JSON.stringify(blocks()).match(/"backgroundColor":"#ff0000"/g)!.length).toBeGreaterThanOrEqual(6);
+    const { $anchorCell } = editor.state.selection as CellSelection;
+    editor.view.dispatch(editor.state.tr.setSelection(CellSelection.create(editor.state.doc, $anchorCell.pos)));
+    expect(shown()).toHaveLength(1);
+  });
+
+  // As the flow does it: the table in the section after the opening paragraph, cut behind `rows` rows.
+  const cutAfterRow = (rows: number) => {
+    const table = editor.state.doc.child(1).firstChild!;
+    let at = 4;
+    for (let i = 0; i < rows; i++) at += table.child(i).nodeSize;
+    return editor.state.tr.split(at, 2, [{ type: editor.schema.nodes.columns, attrs: editor.state.doc.child(1).attrs }, { type: table.type, attrs: { ...table.attrs, joinPrev: true } }]);
+  };
+  it.each([
+    ['a column', () => { caretAt('h'); editor.commands.selectColumn(); }, 'acxhoq'],
+    ['cells', () => { caretAt('h'); editor.view.dispatch(editor.state.tr.setSelection(CellSelection.create(editor.state.doc, cellOf('b'), cellOf('h')))); }, 'bc'],
+  ] as const)('%s stay selected as cells when the pages cut the table between them', (_name, select, want) => {
+    load(false);
+    select();
+    editor.view.dispatch(cutAfterRow(2).setMeta('addToHistory', false).setMeta('columnsFlowTx', true));
+    expect(cutTables(editor.state.doc)[0]).toHaveLength(2);
+    expect(editor.state.selection).toBeInstanceOf(CellSelection);
+    editor.commands.toggleBold();
+    let bold = '';
+    editor.state.doc.descendants((n) => { if (n.marks.some((m) => m.type.name === 'bold')) bold += n.text; });
+    expect(bold).toBe(want);
+  });
+
   it('stays selected, and gives its attributes back to undo, when the pages cut it anew', () => {
     load(false);
     pick['the table selected']();
     editor.commands.setTableAttributes({ altTitle: 'x' });
-    const table = editor.state.doc.child(1).firstChild!, at = 4 + table.child(0).nodeSize;
-    const cutHere = (depth: number) => editor.state.tr.split(at, depth, [{ type: editor.schema.nodes.columns, attrs: editor.state.doc.child(1).attrs }, { type: table.type, attrs: { ...table.attrs, joinPrev: true } }]);
-    editor.view.dispatch(cutHere(2).setMeta('addToHistory', false).setMeta('columnsFlowTx', true));
+    editor.view.dispatch(cutAfterRow(1).setMeta('addToHistory', false).setMeta('columnsFlowTx', true));
     const titles = () => cutTables(editor.state.doc)[0].map((p) => p.node.attrs.altTitle);
     expect(titles()).toEqual(['x', 'x']);
     expect((editor.state.selection as NodeSelection).node?.type.name).toBe('table');

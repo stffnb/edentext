@@ -177,6 +177,8 @@ export async function cutTable(browser, port, check, pageErrors) {
   const all = (s) => s.parts > 1 && s.rows === ROWS && s.evenAttrs && s.drawn.length <= 2 && Math.max(...s.drawn) - Math.min(...s.drawn) <= 1;
   const pressed = async (key) => { await page.keyboard.press(`${MOD}+${key}`); await page.waitForTimeout(200); };
   const whole = async () => { await caret(MID); await command('selectTable'); };
+  let dragged = [], columnLit = 0;
+  const column = async () => { await caret(MID); await command('selectColumn'); };
   const steps = {
     'a column more': [() => command('addColumnAfter'), (s) => all(s) && `${s.cells}` === '4'],
     'the alignment': [() => command('setTableAlign', 'right'), (s, b) => all(s) && s.attrs.marginLeft > b.attrs.marginLeft],
@@ -184,14 +186,20 @@ export async function cutTable(browser, port, check, pageErrors) {
     'a dragged column edge': [async () => {
       const box = await cellBox(MID), x = box.x + box.width, y = box.y + box.height / 2;
       await page.mouse.move(x - 12, y); await page.mouse.move(x - 1, y, { steps: 4 });
-      await page.mouse.down(); await page.mouse.move(x + 20, y, { steps: 5 }); await page.mouse.up();
-    }, (s, b) => all(s) && s.widths.length === 1 && s.widths[0] !== b.widths[0]],
+      await page.mouse.down(); await page.mouse.move(x + 20, y, { steps: 5 });
+      dragged = await page.evaluate(() => [...document.querySelectorAll('.tiptap-host .tiptap .tableWrapper > table')].map((t) => Math.round(t.querySelector('tr > *').getBoundingClientRect().width)));
+      await page.mouse.up();
+    }, (s, b) => all(s) && dragged.length > 1 && Math.max(...dragged) - Math.min(...dragged) <= 1 && s.widths.length === 1 && s.widths[0] !== b.widths[0]],
     'autofit to the content': [() => command('autofitContent'), (s, b) => all(s) && s.widths.length === 1 && s.drawn[0] < b.drawn[0]],
     'a table width': [() => command('setTableWidth', 4), (s, b) => all(s) && s.drawn[0] < b.drawn[0]],
     'an indent': [() => command('setTableIndent', 1), (s, b) => all(s) && s.attrs.marginLeft !== b.attrs.marginLeft],
     'even rows': [async () => { await whole(); await command('distributeRows'); }, (s) => all(s) && s.heights.length === 1 && s.heights[0] != null],
     'a cell colour': [async () => { await whole(); await command('setCellAttribute', 'backgroundColor', '#ffcc00'); }, (s) => all(s) && `${s.fills}` === '#ffcc00'],
     'a font size': [async () => { await whole(); await command('setFontSize', '7pt'); }, (s) => all(s) && (s.doc.match(/"fontSize":"7pt"/g) ?? []).length >= ROWS * 3],
+    'a column in bold, then in red': [async () => {
+      await column(); await command('toggleBold'); await page.waitForTimeout(900); await command('setColor', '#ff0000'); await page.waitForTimeout(900);
+      columnLit = await page.evaluate(() => document.querySelectorAll('.tiptap-host .tiptap .selectedCell').length);
+    }, (s) => all(s) && columnLit === ROWS && (s.doc.match(/"#FF0000"/g) ?? []).length === ROWS, 2],
     'Delete Table': [() => command('deleteTable'), (s) => s.parts === 0],
     'Cut': [async () => { await whole(); await pressed('x'); }, (s) => s.parts === 0],
     'a paste of it': [async () => { await caret('Last'); await pressed('v'); }, (s, b) => (s.order.match(/T\d+/g) ?? []).length === (b.order.match(/T\d+/g) ?? []).length + 1 && (s.order.match(/T\d+/g) ?? []).every((t) => t === `T${ROWS}`)],
@@ -217,7 +225,7 @@ export async function cutTable(browser, port, check, pageErrors) {
     await whole();
     const { lit } = await read();
     check(lit === start.parts, `a table selected whole shows every part as selected (${lit} of ${start.parts})`);
-    for (const [name, [run, holds]] of Object.entries(steps)) {
+    for (const [name, [run, holds, undos = 1]] of Object.entries(steps)) {
       if (process.env.DOM_ONLY && !name.includes(process.env.DOM_ONLY)) continue;
       const before = await read();
       await caret(MID);
@@ -226,10 +234,10 @@ export async function cutTable(browser, port, check, pageErrors) {
       const now = await read();
       const { doc: _d, ...shown } = now;
       check(now.doc !== before.doc && holds(now, before), `${name} reaches every part of a table cut by pages (${JSON.stringify(shown).replace(/"attrs.*?},/, '').slice(0, 400)})`);
-      await command('undo');
+      for (let i = 0; i < undos; i++) await command('undo');
       await calm();
       const back = await read();
-      check(back.doc === before.doc, `one undo takes ${name} back after the pages cut the table anew (${back.order}; ${back.parts} parts)`);
+      check(back.doc === before.doc, `${undos > 1 ? undos : 'one'} undo takes ${name} back after the pages cut the table anew (${back.order}; ${back.parts} parts)`);
       if (back.doc !== before.doc) { await page.evaluate((doc) => document.querySelector('.tiptap-host .tiptap').editor.commands.setContent(doc), cutDoc()); await calm(); }
     }
   } finally {

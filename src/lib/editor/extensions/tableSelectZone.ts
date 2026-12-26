@@ -5,6 +5,7 @@ import type { EditorView } from '@tiptap/pm/view';
 import type { ResolvedPos } from '@tiptap/pm/model';
 import { CellSelection, cellAround } from '@tiptap/pm/tables';
 import { cellOfDOM } from './tableColumnResize';
+import { selectColumns, wholeColumns } from './tableParts';
 
 // The thin strips outside a table where both word processors' pointer turns into an
 // arrow at the table: beside a row's start border a click selects the row, above the top
@@ -51,8 +52,10 @@ const onHandle = (e: MouseEvent) => !!(e.target as Element | null)?.closest?.('.
 
 function select(view: EditorView, anchor: ResolvedPos, head: ResolvedPos, axis: Zone['axis']) {
   if (anchor.node(-1) !== head.node(-1)) return;
-  const sel = axis === 'row' ? CellSelection.rowSelection(anchor, head) : CellSelection.colSelection(anchor, head);
-  if (!view.state.selection.eq(sel)) view.dispatch(view.state.tr.setSelection(sel));
+  const { tr, selection } = view.state;
+  if (axis === 'row') tr.setSelection(CellSelection.rowSelection(anchor, head));
+  else selectColumns(tr, anchor, head);
+  if (!selection.eq(tr.selection) || (axis === 'column') !== wholeColumns(view.state)) view.dispatch(tr);
 }
 
 export function tableSelectZonePlugin(): Plugin {

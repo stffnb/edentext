@@ -8,7 +8,7 @@ import type { EditorView } from '@tiptap/pm/view';
 import { TableMap, cellAround, pointsAtCell } from '@tiptap/pm/tables';
 import type { Node as PMNode, ResolvedPos } from '@tiptap/pm/model';
 import { columnWeightsFromRow, columnPercents } from './tableView';
-import { onWholeTable } from './tableParts';
+import { onWholeTable, partsAt } from './tableParts';
 import { PX_PER_CM } from '../../storage/pageMargins';
 import { inlineEdit } from '../changedRanges';
 
@@ -138,6 +138,23 @@ function tableDOM(view: EditorView, tableStart: number): HTMLTableElement | null
   return (dom as HTMLTableElement) ?? null;
 }
 
+// What a drag moves before it is released: the elements of the table around the cell, one per
+// part of a cut one, their columns by `<col>` and by variable (tableView.ts, editor.css).
+function drawnTables(view: EditorView, $cell: ResolvedPos): HTMLTableElement[] {
+  const pos = $cell.before(-1);
+  return (partsAt(view.state.doc, pos) ?? [{ pos }]).map((p) => tableDOM(view, p.pos + 1)).filter((t) => t != null);
+}
+function drawColumns(tables: HTMLTableElement[], percents: number[]): void {
+  for (const table of tables) {
+    // Queried anew: the node view replaces its <col>s when it rebuilds.
+    const cols = table.querySelectorAll<HTMLElement>(':scope > colgroup > col');
+    percents.forEach((p, i) => {
+      if (cols[i]) cols[i].style.width = `${p}%`;
+      table.style.setProperty(`--col-${i + 1}`, `${p}%`);
+    });
+  }
+}
+
 // ─── Event handlers ────────────────────────────────────────────────────────
 
 function handleMouseMove(view: EditorView, event: MouseEvent): void {
@@ -232,9 +249,8 @@ function startEdgeDrag(view: EditorView, event: MouseEvent, cellPos: number, sid
   if (startPercents.length !== TableMap.get(table).width) return false;
 
   const dom = tableDOM(view, tableStart);
-  const wrapper = dom?.parentElement;
-  const colgroup = dom?.querySelector(':scope > colgroup') as HTMLElement | null;
-  if (!dom || !wrapper || !colgroup) return false;
+  if (!dom?.querySelector(':scope > colgroup')) return false;
+  const tables = drawnTables(view, $cell);
   const tableWidth = dom.offsetWidth; // unscaled document px
   if (!tableWidth) return false;
   // offsetWidth is unscaled, getBoundingClientRect is scaled by the .paper zoom:
@@ -262,10 +278,11 @@ function startEdgeDrag(view: EditorView, event: MouseEvent, cellPos: number, sid
       const m = edgeResize(startPercents, tableWidth, mr0, ml0, side, -dx);
       last = { marginLeftPx: m.marginRightPx, marginRightPx: m.marginLeftPx, percents: m.percents };
     } else last = edgeResize(startPercents, tableWidth, ml0, mr0, side, dx);
-    wrapper!.style.marginLeft = `${last.marginLeftPx}px`;
-    wrapper!.style.marginRight = `${last.marginRightPx}px`;
-    const cols = colgroup!.children as HTMLCollectionOf<HTMLElement>;
-    last.percents.forEach((p, i) => { if (cols[i]) cols[i].style.width = `${p}%`; });
+    for (const { parentElement: wrapper } of tables) {
+      wrapper!.style.marginLeft = `${last.marginLeftPx}px`;
+      wrapper!.style.marginRight = `${last.marginRightPx}px`;
+    }
+    drawColumns(tables, last.percents);
     moved = true;
   }
 
@@ -314,12 +331,8 @@ function handleMouseDown(view: EditorView, event: MouseEvent): boolean {
   if (startPercents.length !== map.width) return false;
 
   const dom = tableDOM(view, tableStart);
-  if (!dom) return false;
-  // The node view keeps a stable <colgroup> element but replaces its <col>
-  // children whenever it rebuilds (e.g. on the setDragging transaction below), so
-  // query the children live inside move() rather than caching them here.
-  const colgroup = dom.querySelector(':scope > colgroup') as HTMLElement | null;
-  if (!colgroup) return false;
+  if (!dom?.querySelector(':scope > colgroup')) return false;
+  const tables = drawnTables(view, $cell);
   const contentWidth = dom.getBoundingClientRect().width;
   if (!contentWidth) return false;
 
@@ -344,9 +357,7 @@ function handleMouseDown(view: EditorView, event: MouseEvent): boolean {
     let newLeft = startPercents[leftCol] + sign * ((e.clientX - startX) / contentWidth) * 100;
     newLeft = Math.max(minPct, Math.min(pairSum - minPct, newLeft));
     const newRight = pairSum - newLeft;
-    const cols = colgroup!.children as HTMLCollectionOf<HTMLElement>;
-    if (cols[leftCol]) cols[leftCol].style.width = `${newLeft}%`;
-    if (cols[rightCol]) cols[rightCol].style.width = `${newRight}%`;
+    drawColumns(tables, startPercents.map((p, i) => (i === leftCol ? newLeft : i === rightCol ? newRight : p)));
     lastLeft = newLeft;
     lastRight = newRight;
     moved = true;

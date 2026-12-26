@@ -33,8 +33,8 @@ import { ListMarker } from './extensions/listMarker';
 import { ListStyle, sinkListItemWithin, splitListAt } from './extensions/listStyle';
 import { Table, TableHeader, TableCell, createTable } from '@tiptap/extension-table';
 import { tableRepair } from './extensions/tableRepair';
-import { addColumnAfter, addColumnBefore, addRowAfter, addRowBefore } from '@tiptap/pm/tables';
-import { CoreFormats, withFormatsOverParts } from './extensions/tableParts';
+import { addColumnAfter, addColumnBefore, addRowAfter, addRowBefore, deleteCellSelection } from '@tiptap/pm/tables';
+import { CoreFormats, onTableParts, wholeColumns, wholeColumnsPlugin, withFormatsOverParts } from './extensions/tableParts';
 import { ListParts, withListParts } from './extensions/listParts';
 import { isInTable, KeepCellSelection, onCellsAll, selectedRect } from './extensions/tableSelection';
 import { ResizableTableRow } from './extensions/tableRow';
@@ -423,7 +423,7 @@ export const extensions = [
   // processors: neither format keeps one in a list item, and the second part counts on.
   Table.extend({
     addProseMirrorPlugins() {
-      return [tableRepair(), tableClipboardPlugin(this.editor), ...(this.parent?.() ?? []), new Plugin({ props: { handleDrop: (_view, _event, slice) => cutsCells(slice) } }), tableMovePlugin(), tableScalePlugin(), tableSelectZonePlugin()];
+      return [tableRepair(), wholeColumnsPlugin(), tableClipboardPlugin(this.editor), ...(this.parent?.() ?? []), new Plugin({ props: { handleDrop: (_view, _event, slice) => cutsCells(slice) } }), tableMovePlugin(), tableScalePlugin(), tableSelectZonePlugin()];
     },
     addKeyboardShortcuts() {
       const parent = this.parent?.() ?? {};
@@ -435,7 +435,8 @@ export const extensions = [
       };
       // All the cells of one part of a cut table are no whole table: Delete empties them.
       const remove = (key: 'Delete' | 'Mod-Delete') => (props: { editor: Editor }) => (inCutTable(this.editor.state)
-        ? cutPart(this.editor.state) === 'table' && this.editor.commands.deleteTable() : !!parent[key]?.(props));
+        ? cutPart(this.editor.state) === 'table' ? this.editor.commands.deleteTable()
+          : wholeColumns(this.editor.state) && this.editor.commands.command(onTableParts(({ state, dispatch }) => deleteCellSelection(state, dispatch))) : !!parent[key]?.(props));
       return {
         ...parent,
         Backspace: (props) => lines() || !!parent.Backspace?.(props),
