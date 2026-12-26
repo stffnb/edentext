@@ -1657,6 +1657,15 @@ function printEdges(o: PrintPdfOptions): ((page: number) => number) | undefined 
   };
 }
 
+// What the editor's paper sets for all its text: the line grid, halved spaces, the East Asian font.
+function paperLooks(quote: (s: string) => string): string {
+  const paper = livePage()?.closest<HTMLElement>('.paper');
+  if (!paper) return '';
+  const vars = ['--grid-pitch', '--font-asian', '--bold-weight', '--bold-stroke'].map((p) => [p, paper.style.getPropertyValue(p)]).filter(([, v]) => v);
+  return ['data-line-grid', 'data-balance-spaces'].filter((a) => paper.hasAttribute(a)).map((a) => ` ${a}`).join('')
+    + (vars.length ? ` style="${quote(vars.map((v) => v.join(': ')).join('; '))}"` : '');
+}
+
 // The print page as one HTML string, for the browser's print dialog or Electron's printToPDF.
 async function printHtml(opts: PrintPdfOptions): Promise<{ html: string; title: string }> {
   const o: PrintPdfOptions = {
@@ -1705,11 +1714,12 @@ async function printHtml(opts: PrintPdfOptions): Promise<{ html: string; title: 
   const numbered = placeLineNumbers(host);
   const sections = [null, ...(o.sections ?? [])].map((_, i) => zoneSection(o, i));
   const drawn = await drawZones(sections, (root) => { materializeListMarkers(root); materializeOutlineLabels(root); });
-  // The editor hyphenates by the language its host names, which the page's own need not match.
-  const text = livePage()?.parentElement, hyphens = text?.style.hyphens === 'auto' ? ` lang="${esc(text.lang).replace(/"/g, '&quot;')}" style="hyphens: auto"` : '';
+  // The editor hyphenates and picks its Han font by the language its host names, which the page's own need not match.
+  const quote = (s: string) => esc(s).replace(/"/g, '&quot;'), text = livePage()?.parentElement;
+  const spoken = `${text?.lang ? ` lang="${quote(text.lang)}"` : ''}${text?.style.hyphens === 'auto' ? ' style="hyphens: auto"' : ''}`;
   const tags = {
-    paper: `<div class="paper ${inkClass(o.pageDecor?.background)}"${o.markupAttrs ?? ''}${o.spacingModel ? ` data-spacing-model="${o.spacingModel}"` : ''}${o.rulesOutside ? ' data-rules-outside' : ''}>`,
-    host: `<div class="tiptap-host"${o.rtl ? ' dir="rtl"' : ''}${hyphens}>`,
+    paper: `<div class="paper ${inkClass(o.pageDecor?.background)}"${o.markupAttrs ?? ''}${o.spacingModel ? ` data-spacing-model="${o.spacingModel}"` : ''}${o.rulesOutside ? ' data-rules-outside' : ''}${paperLooks(quote)}>`,
+    host: `<div class="tiptap-host"${o.rtl ? ' dir="rtl"' : ''}${spoken}>`,
   };
   partRows(host);
   const ends = sectionEndPages(), fill = pageEnds(), carried = carriedSections(host, o, ends);

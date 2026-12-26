@@ -618,12 +618,16 @@ export async function checkVectorFill({ page: tab, check }) {
   const words = (count) => Array.from({ length: count }, () => `k${++n}k${'aeimlowt'.slice(0, (n * 7) % 9)}`).join(' ');
   const paras = (count, attrs, tight) => Array.from({ length: count }, (_, i) => ({ type: 'paragraph', attrs: tight?.(i) ? { ...attrs, lineHeight: 1 } : attrs, content: [{ type: 'text', text: words(20 + (i * 17) % 60) }] }));
   const chapter = (i) => [{ type: 'paragraph', attrs: { spaceBefore: 60 + i * 2.7, sectionBreak: true, breakBefore: 'page', lineHeight: 1.6 }, content: [{ type: 'text', text: words(3) }] }, ...paras(12, { lineHeight: 1.6 })];
+  const asian = (count, marks) => paras(count, {}).map((p) => ({ ...p, content: [{ type: 'text', text: p.content[0].text.replace(/k (?=k)/g, 'k 永和九年 '), ...(marks && { marks }) }] }));
   const docs = {
     'chapters with a first page of their own, spaces overlapping': { 'edentext-spacing-model': 'max', 'edentext-hf-sections': Array(7).fill(own), body: [...paras(4, { lineHeight: 1.6 }), ...[0, 1, 2, 3, 4, 5, 6].flatMap(chapter)] },
     'chapters, spaces adding up': { 'edentext-hf-sections': Array(7).fill(own), body: [...paras(4, { lineHeight: 1.6 }), ...[0, 1, 2, 3, 4, 5, 6].flatMap(chapter)] },
     'one spacing throughout': { body: paras(70, { lineHeight: 1.9 }) },
     'pages ending in a formatted run or before a space below': { body: paras(80, { lineHeight: 2.5, spaceAfter: 9 }, (i) => i % 5 > 1).map((p, i) => (i % 3 ? { ...p, content: [{ ...p.content[0], marks: [{ type: 'italic' }] }] } : p)) },
     'wide and single lines mixed': { body: paras(90, { lineHeight: 2.5 }, (i) => i % 5 > 1) },
+    'on a line grid': { 'edentext-line-grid': { on: true, pitchPt: 18 }, body: asian(60) },
+    'every space at half its width': { 'edentext-balance-spaces': 'true', body: asian(60) },
+    'in the East Asian font of its language': { 'edentext-doc-language': 'zh-CN', body: asian(60, [{ type: 'bold' }]) },
   };
   for (const [name, { body, ...store }] of Object.entries(docs)) {
     await tab.evaluate((store) => {
