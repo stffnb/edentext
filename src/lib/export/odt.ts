@@ -1078,14 +1078,15 @@ const isListMarker = (n: TiptapNode) => !!n.content?.[0]?.text?.startsWith(NLI);
 // region from this block's end to the next one's start. A deletion joins the two blocks, as
 // the body shows a struck mark: under the first one's format, or the next one's when
 // nothing of the first stays (probed); REV_BREAK stands where the mark was.
-// LibreOffice reads a row's or column's change from the text in it, so a line without any
-// gets a tracked U+200D, as it writes itself (probed).
+// LibreOffice reads a row's or column's change from the recorded text in it, so a line without
+// any gets a tracked U+200D, as it writes itself (probed).
 function plantLineChanges(node: TiptapNode): void {
-  const hasText = (n: TiptapNode): boolean => n.type === 'text' || !!n.content?.some(hasText);
+  const hasText = (n: TiptapNode): boolean => (n.type === 'text' && !!n.marks?.some((m) => m.type === 'insertion' || m.type === 'deletion')) || !!n.content?.some(hasText);
   for (const child of node.content ?? []) {
     const rev = child.attrs?.revMark as Record<string, Record<string, string>> | null | undefined;
     if (rev && !hasText(child) && (child.type === 'tableRow' || child.type === 'tableCell' || child.type === 'tableHeader')) {
-      let block = child;
+      // Not in a recorded column's cell, which reads the text there as its own.
+      let block = child.content?.find((c) => child.type === 'tableRow' && !c.attrs?.revMark) ?? child;
       while (block.type !== 'paragraph' && block.type !== 'heading' && block.content?.length) block = block.content[0];
       const marks = (['insertion', 'deletion'] as const).filter((k) => rev[k]).map((type) => ({ type, attrs: rev[type] }));
       if (block !== child) block.content = [{ type: 'text', text: REV_LINE, marks }, ...(block.content ?? [])];

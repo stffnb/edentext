@@ -48,6 +48,12 @@ it('random formats of tables, rows and cells through a DOCX', async () => {
   }
 }, 30000);
 
+// An empty new row beside formatting of its text, or crossed by a new column, stays recorded.
+it.each<[string, ...Op[]]>([
+  ['a new row then bold', ['insRow', 0.62, 0.99], ['bold', 0.98, 0.58]],
+  ['a new row and a new column', ['insRow', 0.08, 0.25], ['insCol', 0.83, 0.77]],
+])('through an ODT: %s', async (_name, ...ops) => expect(await checkFile('table', ops, odt)).toEqual({ reject: null, accept: null }));
+
 it('one change after the other rejects as all at once, in any order', async () => {
   const e = open(STARTS.blanks);
   setRecordChanges(true);
