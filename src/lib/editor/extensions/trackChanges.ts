@@ -13,6 +13,7 @@ import { ySyncPluginKey } from '@tiptap/y-tiptap';
 import { authorColor, authorColors } from '../authorColors';
 import { JOINED_MARK, LIST_NODES, hasParagraphMark, joinText, nextParagraph } from './listJoin';
 import { markupView } from '../../storage/markup.svelte';
+import { floats } from './listMarker';
 
 // Recorded revisions, as both word processors keep them: an insertion is text marked as
 // added, a deletion is text still in the document but marked as removed — nothing is
@@ -863,6 +864,13 @@ function removeTableLine(tr: Transaction, pos: number, line: 'row' | 'column', u
   resetOuterLines(tr, table, tableStart - 1, line);
 }
 
+// Whether a block's last line has something of its own at its end, a text or an inline object
+// rather than a line break or a frame the text runs round.
+function endsInLine(block: PMNode): boolean {
+  const last = block.lastChild;
+  return !!last && last.type.name !== 'hardBreak' && !floats(last.type.name, last.attrs);
+}
+
 export const TrackChanges = Extension.create<{ recording: () => boolean; author: () => string; plain: () => boolean; locked: () => boolean; shown: (r: Revision) => boolean; filterKey: () => string }>({
   name: 'trackChanges',
 
@@ -989,11 +997,11 @@ export const TrackChanges = Extension.create<{ recording: () => boolean; author:
                 // A widget factory: a split view draws the decoration twice.
                 ...r.marks.map((pos) => (tableLine(state.doc.nodeAt(pos)!) ? Decoration.node(pos, pos + state.doc.nodeAt(pos)!.nodeSize, { class: `pm-line-${r.kind}`, style: `--rev-color: ${color}` }) : Decoration.widget(pos + state.doc.nodeAt(pos)!.nodeSize - 1, () => {
                   const el = document.createElement('span');
-                  el.className = `pm-para-mark ${cls}${state.doc.nodeAt(pos)!.lastChild?.isText ? ' after-text' : ''}`;
+                  el.className = `pm-para-mark ${cls}${endsInLine(state.doc.nodeAt(pos)!) ? ' line-held' : ''}`;
                   el.style.color = color;
                   el.style.setProperty('--rev-color', color);
                   return el;
-                }, { side: -1, key: `${r.kind}${pos}${color}${!!state.doc.nodeAt(pos)!.lastChild?.isText}` }))),
+                }, { side: -1, key: `${r.kind}${pos}${color}${endsInLine(state.doc.nodeAt(pos)!)}` }))),
               ];
             })));
             cache = { doc: state.doc, plain, palette, filter, set };

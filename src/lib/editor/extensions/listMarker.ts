@@ -137,7 +137,7 @@ export function styleLevelMarker(list: { type?: string | { name: string }; attrs
 }
 
 // A frame anchored at the paragraph floats outside its text, so it is no portion.
-const floats = (type: string, attrs: Record<string, unknown> | null | undefined): boolean =>
+export const floats = (type: string, attrs: Record<string, unknown> | null | undefined): boolean =>
   (type === 'image' || type === 'textBox' || type === 'frameGroup') && (attrs?.wrap ?? 'inline') !== 'inline';
 
 // An item without content has only its paragraph mark to give the label its format, which
