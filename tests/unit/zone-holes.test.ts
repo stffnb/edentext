@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 import { describe, expect, it } from 'vitest';
 import { holesFor, readZoneHoles, writeZoneHoles, type ZoneHole } from '../../src/lib/editor/extensions/zoneHoles';
 import { HF_ZONE_KEYS, type HfZoneKey } from '../../src/lib/storage/headerFooter';
