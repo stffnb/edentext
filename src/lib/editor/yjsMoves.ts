@@ -117,6 +117,12 @@ function within(w: Walked, e: El): El[] {
 // The same without the texts left empty: a new copy has none.
 const parts = (w: Walked, e: El): El[] => within(w, e).filter((x) => x.name !== '#text' || x.end > x.start);
 const holds = (box: Y.Item, it: Y.Item): boolean => { for (let x: Y.Item | null = it; x; x = (x.parent as Y.AbstractType<any>)._item) if (x === box) return true; return false; };
+const nameOf = ({ content: c }: Y.Item): string => (c instanceof Y.ContentType && c.type instanceof Y.XmlElement ? c.type.nodeName : '');
+function childrenOf(box: Y.Item, live: (it: Y.Item) => boolean): Y.Item[] {
+  const out: Y.Item[] = [];
+  for (let it = (box.content as Y.ContentType).type._start; it; it = it.right) if (live(it) && it.content instanceof Y.ContentType) out.push(it);
+  return out;
+}
 // `w` without some of its elements.
 function without(w: Walked, els: El[]): Walked {
   if (!els.length) return w;
@@ -521,6 +527,22 @@ export function linkMoves(tr: Y.Transaction, frag: Y.XmlFragment, leaf: (name: s
     markKept(target);
     moved(e.item, target.id, 1);
     pairs.push([e.item, target]);
+  }
+
+  // A cell without text left to tell it by (emptied by another client): to the one at its
+  // place in the row its row went to.
+  for (const [row, to] of [...pairs]) {
+    if (!inserted(to) || nameOf(row) !== 'tableRow') continue;
+    const cells = childrenOf(row, goneNow), next = childrenOf(to, (it) => !it.deleted);
+    if (cells.length === next.length) cells.forEach((it, k) => {
+      if (it.redone || taken.has(next[k]) || nameOf(it) !== nameOf(next[k])) return;
+      taken.add(next[k]);
+      it.redone = next[k].id;
+      markKept(it);
+      markKept(next[k]);
+      moved(it, next[k].id, 1);
+      pairs.push([it, next[k]]);
+    });
   }
 
   for (const f of fresh) if (!taken.has(f.item)) moves.made.add(f.item);

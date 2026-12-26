@@ -291,8 +291,12 @@ export function originOf(tr: Y.Transaction, pop: Pop, it: Y.Item): Y.Item | null
  * Before a pop: text whose copy another client has since deleted is not restored, and text it
  * moved on (an Enter inside the copy) neither restored nor deleted. An element that stays
  * (another's, or a note anchor `keeps` holds) keeps the text the step parted off behind it.
+ * A copy among `waiting` was put back by a later step's undo, but had no place: its original
+ * comes back for it.
  */
-export function planPop(tr: Y.Transaction, step: Step, copies: Copies, keeps: (it: Y.Item) => boolean): Pop {
+export function planPop(tr: Y.Transaction, step: Step, copies: Copies, keeps: (it: Y.Item) => boolean, waiting: Homeless[]): Pop {
+  // Cuts the items where what waits begins and ends.
+  for (const { back } of waiting) Y.iterateDeletedStructs(tr, back, () => {});
   const again = copies.restored.get(step);
   const pop: Pop = { back: new Spans(), stay: new Spans(), going: Y.createDeleteSet(), again: null, along: [], cut: new Spans(), whole: [], parted: new Map(), split: new Map(), turned: new Map() };
   // An element the pop restores takes its text back from where its first letter stands now; what
@@ -337,6 +341,10 @@ export function planPop(tr: Y.Transaction, step: Step, copies: Copies, keeps: (i
   };
   // Elements that stay out, as another client took them out: no place for text to go back to.
   const out = new Map<Y.Item, Y.Item>();
+  const waits = (it: Y.Item) => waiting.filter((w) => Y.isDeleted(w.back, it.id));
+  // What held a text that waits comes back with it.
+  const holding = new Set<Y.Item>();
+  for (const p of pieces) if (!p.box && p.end.deleted && waits(p.end).length) for (let x = boxOf(p.src); x; x = boxOf(x)) holding.add(x);
   for (const { src, to, end, prev, last, cut, box } of [...pieces.filter((p) => p.box), ...pieces.filter((p) => !p.box)]) {
     // What went back along with a step's copies is linked to where it went: it returns itself.
     const linked = !!src.redone && src.redone.client === to.id.client && src.redone.clock === to.id.clock;
@@ -346,7 +354,7 @@ export function planPop(tr: Y.Transaction, step: Step, copies: Copies, keeps: (i
         if (linked) unlink(src);
         pop.whole.push({ from: end.id, to: src.id, len: 1 });
       }
-      else if (!Y.isDeleted(step.deletions, end.id)) { drop(step, src); out.set(src, to); }
+      else if (!holding.has(src) && !Y.isDeleted(step.deletions, end.id)) { drop(step, src); out.set(src, to); }
       continue;
     }
     if ((src.redone && !linked) || !src.deleted) { pop.stay.add(end, true); continue; }
@@ -354,7 +362,10 @@ export function planPop(tr: Y.Transaction, step: Step, copies: Copies, keeps: (i
     before = to.lastId;
     if (end.deleted) {
       if (last && behind) behind.last = true;
-      if (!Y.isDeleted(step.deletions, end.id)) drop(step, src);
+      const held = waits(end);
+      for (const w of held) release(w, end);
+      if (held.length && linked) unlink(src);
+      if (!held.length && !Y.isDeleted(step.deletions, end.id)) drop(step, src);
       continue;
     }
     // Still in the element the step wrote it into, that one's own copies followed.
@@ -762,6 +773,14 @@ export function homeless(tr: Y.Transaction, step: Step, deletions: Deletes, pop:
   step.deletions = Y.mergeDeleteSets([step.deletions]);
   for (const s of [...back, ...notes]) drop(step, s);
   return { back: setOf([...back, ...notes]), out: setOf(out) };
+}
+// Takes an item out of what waits, and what held nothing else of it.
+function release({ back }: Homeless, it: Y.Item): void {
+  drop({ deletions: back }, it);
+  const box = boxOf(it);
+  if (!box || !Y.isDeleted(back, box.id)) return;
+  for (let x = (box.content as Y.ContentType).type._start; x; x = x.right) if (x.countable && Y.isDeleted(back, x.id)) return;
+  release({ back, out: back }, box);
 }
 const nested = (it: Y.Item) => it.content instanceof Y.ContentType && !!it.content.type._start;
 /** What waits and the popped step typed goes back no more; a copy of other text still does. */
