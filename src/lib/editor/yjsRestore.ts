@@ -238,7 +238,7 @@ export type Pop = {
   split: Map<Y.Item, Y.Item>;
   /** Blocks the step moved that another has since turned into one of another kind, by the original. */
   turned: Map<Y.Item, Y.Item>;
-  /** Originals in those, which stay out, with the copies that stand for them. */
+  /** Originals that stay out (in those, or put back by another), with the copies that stand for them. */
   stood: Copy[];
   /** Marks another set or cleared on copies since, for the originals. */
   marks: Mark[];
@@ -360,9 +360,21 @@ export function planPop(tr: Y.Transaction, step: Step, copies: Copies, keeps: (i
   // What held a text that waits comes back with it.
   const holding = new Set<Y.Item>();
   for (const p of pieces) if (!p.box && p.end.deleted && waits(p.end).length) for (let x = boxOf(p.src); x; x = boxOf(x)) holding.add(x);
+  // Elements this step moved that another's undo has put back where they stood before both.
+  const settled = new Set<Y.Item>();
+  const isSettled = (it: Y.Item) => { for (let x: Y.Item | null = it; x; x = boxOf(x)) if (settled.has(x)) return true; return false; };
+  for (const p of pieces) if (p.box && putBack(tr, p)) settled.add(p.src);
   for (const { src, to, end, prev, last, cut, had, alike, box } of [...pieces.filter((p) => p.box), ...pieces.filter((p) => !p.box)]) {
     // What went back along with a step's copies is linked to where it went: it returns itself.
     const linked = !!src.redone && src.redone.client === to.id.client && src.redone.clock === to.id.clock;
+    if (settled.size && isSettled(src)) {
+      drop(step, src);
+      if (!end.deleted) {
+        pop.stay.add(end, true);
+        pop.stood.push({ from: src.id, to: end.id, len: end.length });
+      }
+      continue;
+    }
     if (box) {
       // One another client took out stays out, with all that stood in it.
       if (!end.deleted) {
@@ -439,6 +451,21 @@ function flowed(a: Y.Item | null, b: Y.Item | null): boolean {
 const childOf = (it: Y.Item) => (it.parent instanceof Y.XmlText ? boxOf(it) : it);
 const blockOf = (it: Y.Item) => { const c = childOf(it); return c && boxOf(c); };
 const isBlock = (it: Y.Item) => it.content instanceof Y.ContentType && it.content.type instanceof Y.XmlElement && /^(paragraph|heading)$/.test(it.content.type.nodeName);
+
+// Whether an element a step only moved stands again before what it was before that move: only
+// another's undo of an earlier move writes it there.
+function putBack(tr: Y.Transaction, { src, to, end }: Piece): boolean {
+  if (end === to || end.deleted || !nameOf(src) || nameOf(src) !== nameOf(end) || end.parent !== src.parent || attributes(src) !== attributes(to)) return false;
+  for (let a = end.right; a?.deleted; a = a.right) {
+    let x: Y.Item | null = a;
+    for (let n = 0; x && x !== src && n < 1000; n++) x = x.redone && itemAt(tr, x.redone);
+    if (x === src && a !== src) return true;
+  }
+  return false;
+}
+const nameOf = ({ content: c }: Y.Item): string => (c instanceof Y.ContentType && c.type instanceof Y.XmlElement ? c.type.nodeName : '');
+// The attributes an element had last, also of a deleted one.
+const attributes = ({ content }: Y.Item): string => JSON.stringify([...(content as Y.ContentType).type._map].map(([k, it]) => [k, (it.content as Y.ContentAny).arr?.at(-1)]).sort());
 
 const isCell = (it: Y.Item) => it.content instanceof Y.ContentType && it.content.type instanceof Y.XmlElement && /^table(Cell|Header)$/.test(it.content.type.nodeName);
 
