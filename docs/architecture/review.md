@@ -10,7 +10,7 @@ Only a mark with a next paragraph can be recorded (`nextParagraph`): a cell, a f
 
 Removing a mark follows LibreOffice (probed, accept and reject alike):
 
-- a block left empty goes, and the next stays unchanged; an Enter rejected leaves the first half when both are empty or the second is what the Enter opened, as a page break stays above the cut (`splitFrom`);
+- a block left empty goes, and the next stays unchanged; an Enter rejected leaves the first half when both are empty or the second is what the Enter opened, as only a page break, box or drop cap stays above the cut (`splitFrom`);
 - otherwise the next block's text joins it, under the first block's format and the second's mark.
 
 Deleted `Heading first` + `body second` across the mark gives one heading; with the whole heading deleted, the body keeps its own format. The author's own pending mark goes at once; a joined block of only inserted text takes over the second block's format record, since rejecting leaves that block.
@@ -101,7 +101,7 @@ A merge whose two sides keep text stays two lines on the page: `display: inline`
 
 **Paragraph mark in a list item:** ODF has no form for a struck mark that joins a paragraph of a list item holding several: the merged paragraph would part into two items on reading, so the mark goes unsaved and the blocks stay as they are.
 
-**Paragraph format:** DOCX `w:pPrChange`. The paragraph mark's run and the flags the package cannot write are outside it, so the importer takes those from the current block. Of list changes only a paragraph made a list has a form (no `w:numPr` in the old properties); any other is saved as done, unrecorded. ODF has no form LibreOffice reads back: the new format is saved, the record is not.
+**Paragraph format:** DOCX `w:pPrChange`. The paragraph mark's run and the flags the package cannot write are outside it, so the importer takes those from the current block. The lists a block was in are its old `w:numPr` (`Numbering.oldItem`): the number of the list just written, or of the one its neighbours left, so rejecting counts through it in a word processor too; the import reads the levels back as `old.list`, absent where the numbering is the same (`listLevels`). A guard goes out, as a change of nothing, only over a block rejecting leaves empty. What the old style leaves the runs to say, as bold in text now a heading, stays on them (`RUN_BASES`). A list cut in two by the item taken out stays two numberings, so a word processor counts the second part afresh after rejecting; ours joins them. ODF has no form LibreOffice reads back: the new format is saved, the record is not.
 
 **ODF insertion:** the region runs from a `text:change-start` at the end of one paragraph to the `text:change-end` at the start of the next.
 

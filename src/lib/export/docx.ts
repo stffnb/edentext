@@ -15,7 +15,7 @@ import {
 import { clampColumnCount, sameColumns } from '../editor/extensions/columns';
 import { columnWidthsAttr, columnWidthsFor } from '../utils/columnWidths';
 import type { IParagraphPropertiesOptions, IRunOptions } from 'docx';
-import { blockFormat, sameBlockFormat, type RevFormat } from '../editor/extensions/trackChanges';
+import { blockFormat, sameBlockFormat, sameLevel, type ListLevel, type RevFormat } from '../editor/extensions/trackChanges';
 import { headerRowCount } from '../utils/headerRows';
 import { linkedRuns, includeTextInstr } from '../utils/linkedSections';
 import type { TiptapNode } from 'odf-kit';
@@ -334,8 +334,8 @@ type RubyDocx = { base: string; text: string };
 let docRubies: RubyDocx[] = [];
 let docPlaceholders: string[] = [];
 let docControls: ContentControlAttrs[] = [];
-// Every list instance a header or footer uses (zoneLists): the package writes
-// numbering.xml before its header parts, so their instances are registered ahead.
+// Every list instance a header or footer uses (zoneLists) or a recorded format change names:
+// the package writes numbering.xml before those are seen, so they are registered ahead.
 let docZoneLists: { reference: string; instance: number }[] | null = null;
 
 // The sources cited, one per tag in document order — Word keeps them in a custom-XML
@@ -606,6 +606,8 @@ function levelGeometry(eff: ReturnType<typeof effectiveListLevel>, depth: number
 // ---- numbering registry ----------------------------------------------------
 // docx needs every numbering definition up front, so the body is built first: one
 // reference per top-level list, each nesting level's format filled in when first met.
+type ListTarget = { reference: string; instance: number };
+type KeyedList = ListTarget & { key: string };
 class Numbering {
   readonly config: { reference: string; levels: ILevelsOptions[] }[] = [];
   private map = new Map<string, ILevelsOptions[]>();
@@ -834,6 +836,39 @@ class Numbering {
     this.digitLevels.set(fork, (this.digitLevels.get(reference) ?? []).filter((l) => l <= depth));
     for (const [l, docx] of Object.entries(this.carried.get(reference) ?? {})) if (Number(l) < depth) this.carry(fork, Number(l), docx);
     return fork;
+  }
+
+  // The list just written, and the one the blocks before this one were in before a recorded
+  // change: an old numbering is that one's, so rejecting in a word processor counts right.
+  private live: KeyedList | null = null;
+  private former: KeyedList | null = null;
+  leaveLists(): void { this.live = this.former = null; }
+  private static keyOf = ({ type, attrs }: { type: string; attrs?: Record<string, unknown> }) => {
+    const { continueNumbering, start, ...rest } = attrs ?? {};
+    return JSON.stringify([type, Object.entries({ ...rest, start: continueNumbering ? null : start }).filter(([, v]) => v != null && v !== false).sort()]);
+  };
+  enterList(list: TiptapNode, target: ListTarget): void { this.live = { key: Numbering.keyOf(list), ...target }; this.former = null; }
+  formerOf(list: TiptapNode): ListTarget | null { return this.former?.key === Numbering.keyOf(list) ? this.former : null; }
+
+  /** The numbering of a block that was in `was`, now in `lists`; `apart` in a list of its own beside. */
+  oldItem(was: ListLevel[], lists: OpenLevel[], apart: boolean): Pick<ParaOpts, 'numbering' | 'itemIndent'> {
+    const style = listStyleOf(was[0]), key = Numbering.keyOf(was[0]), top = this.live?.key === key && !apart ? this.live : this.formerOf(was[0]);
+    let { reference, instance } = top ?? (style && !listStyleOverridden(was[0]) ? this.refForStyle(style, null, 0) : { reference: this.newReference(), instance: 0 });
+    if (!top) this.former = { key, reference, instance };
+    let cycle = ROOT_ORDERED_CYCLE, indentCm = 0, open = true, itemIndent: ParaOpts['itemIndent'];
+    was.slice(0, 9).forEach((level, d) => {
+      open &&= !apart && !!lists[d] && sameLevel(level, lists[d]);
+      const next = open ? lists[d].reference : d ? this.forkFor(reference, d, level, cycle, style, false, indentCm) : reference;
+      if (next !== reference) instance = 0;
+      reference = next;
+      const eff = effectiveListLevel(level.attrs, level.type === 'orderedList', style, d + 1);
+      indentCm += eff.indent;
+      this.ensureLevel(reference, d, level, indentCm, cycle, style);
+      itemIndent = this.itemIndent(reference, d, level, indentCm, style);
+      cycle = childCycle(cycle, eff.listStyleType, eff.kind === 'number');
+    });
+    docZoneLists?.push({ reference, instance });
+    return { numbering: { reference, level: Math.min(was.length, 9) - 1, instance }, itemIndent };
   }
 
   // References standing for a w:num over another one's abstract, whose count it goes on
@@ -2383,17 +2418,19 @@ function boxPictureRow(content: TiptapNode[]): TiptapNode[] {
   return [{ type: 'nestedBox', attrs: { box } }];
 }
 
-function txbxParagraphXml(node: TiptapNode, parts: TxbxParts, indentTwip = 0, numPr = ''): string {
+const txbxNumPr = (num: Numbering, reference: string, level: number) =>
+  `<w:numPr><w:ilvl w:val="${level}"/><w:numId w:val="${TXBX_NUM}${num.config.findIndex((c) => c.reference === reference)}${TXBX_NUM}"/></w:numPr>`;
+function txbxParagraphXml(node: TiptapNode, parts: TxbxParts, indentTwip = 0, numPr = '', lists: OpenLevel[] = []): string {
   node = heldAlignmentTabs(node, paraRawTabs(node.attrs?.docxParaRaw));
   const attrs = node.attrs ?? {};
-  // A list change has a form only where the paragraph was made a list, as in the body.
-  const format = attrs.revFormat as RevFormat | null | undefined;
-  const madeList = format?.old?.list?.length === 0 && !!numPr;
-  const noForm = !!format?.old?.list && !madeList && sameBlockFormat(blockFormat(node.type, attrs), format.old);
+  const format = attrs.revFormat as RevFormat | null | undefined, { was, sameList, unwritten } = formerLists(node, lists);
+  if (!was?.length && !numPr && !lists.length) parts.num.leaveLists();
   const pPr = [txbxBlockPPr(node, indentTwip, numPr)];
-  if (format && !noForm) {
+  if (format && !unwritten) {
+    const item = !sameList && was!.length ? parts.num.oldItem(was!, lists, format.old!.edge === 'joined').numbering! : null;
+    const oldNum = item ? txbxNumPr(parts.num, item.reference, item.level) : '';
     // CT_PPrBase: the earlier properties have no paragraph mark of their own.
-    const old = txbxBlockPPr({ ...node, ...format.old }, indentTwip, madeList ? '' : numPr).replace(/<w:rPr>.*<\/w:rPr>$/, '');
+    const old = txbxBlockPPr({ ...node, ...format.old }, sameList ? indentTwip : 0, sameList ? numPr : oldNum).replace(/<w:rPr>.*<\/w:rPr>$/, '');
     pPr.push(`<w:pPrChange ${txbxRevAttrs(format)}><w:pPr>${old}</w:pPr></w:pPrChange>`);
   }
   const runProps = (marks: TiptapNode['marks'], rtl = false) => txbxRunPropsXml(marks, [attrs.lang, attrs.langAsian], attrs, rtl);
@@ -2565,14 +2602,13 @@ function txbxLevelXml(level: ILevelsOptions, docx: unknown): string {
 // the body's does (listToParagraphs), only written straight to XML.
 function txbxListXml(
   node: TiptapNode, depth: number, parts: TxbxParts, reference: string, aboveCm = 0,
-  cycle: OrderedCycle = ROOT_ORDERED_CYCLE, style: ListStyleDef | null = null,
+  cycle: OrderedCycle = ROOT_ORDERED_CYCLE, style: ListStyleDef | null = null, above: OpenLevel[] = [],
 ): string {
   const eff = effectiveListLevel(node.attrs ?? {}, node.type === 'orderedList', style, depth + 1);
   const indentCm = aboveCm + eff.indent;
   parts.num.ensureLevel(reference, depth, node, indentCm, cycle, style);
   const cChild = childCycle(cycle, eff.listStyleType, eff.kind === 'number');
-  const index = parts.num.config.findIndex((c) => c.reference === reference);
-  const numPr = `<w:numPr><w:ilvl w:val="${depth}"/><w:numId w:val="${TXBX_NUM}${index}${TXBX_NUM}"/></w:numPr>`;
+  const open = [...above, { type: node.type, attrs: node.attrs ?? {}, reference }], numPr = txbxNumPr(parts.num, reference, depth);
   const own = parts.num.itemIndent(reference, depth, node, indentCm, style)
     && { indent: (depth + 1) * LIST_LEFT_STEP_CM + indentCm, indentFirst: -(eff.hanging ?? LIST_HANGING_CM) };
   let out = '';
@@ -2583,11 +2619,11 @@ function txbxListXml(
       if (child.type === 'bulletList' || child.type === 'orderedList') {
         const sub = child.attrs?.start != null && !statesStart(node, item, child) ? { ...child, attrs: { ...child.attrs, start: null } } : child;
         const ref = parts.num.forkFor(reference, depth + 1, sub, cChild, style, lists++ > 0 && child.type === 'orderedList', indentCm);
-        out += txbxListXml(sub, depth + 1, parts, ref, indentCm, cChild, style);
+        out += txbxListXml(sub, depth + 1, parts, ref, indentCm, cChild, style, open);
       } else if (child.type === 'paragraph' || child.type === 'heading') {
         // A further paragraph stands at the item's text, unnumbered, as in the body.
-        out += numbered ? txbxParagraphXml(child, parts, cmToTwip((depth + 1) * LIST_LEFT_STEP_CM + indentCm), FURTHER_NUMPR)
-          : txbxParagraphXml(own ? { ...child, attrs: { ...child.attrs, ...own } } : child, parts, 0, numPr);
+        out += numbered ? txbxParagraphXml(child, parts, cmToTwip((depth + 1) * LIST_LEFT_STEP_CM + indentCm), FURTHER_NUMPR, open)
+          : txbxParagraphXml(own ? { ...child, attrs: { ...child.attrs, ...own } } : child, parts, 0, numPr, open);
         numbered = true;
       }
     }
@@ -2601,7 +2637,9 @@ function txbxContentXml(blocks: TiptapNode[], parts: TxbxParts): string {
     if (b.type === 'paragraph' || b.type === 'heading') out += txbxParagraphXml(b, parts);
     else if (b.type === 'bulletList' || b.type === 'orderedList') for (const part of splitOpening(b)) {
       const style = listStyleOf(b);
-      const reference = style && !listStyleOverridden(b) ? parts.num.styleStartRef(style, openStarts(part, style)) : parts.num.newReference();
+      const former = typeof part.attrs?.start === 'number' ? null : parts.num.formerOf(part);
+      const reference = former?.reference ?? (style && !listStyleOverridden(b) ? parts.num.styleStartRef(style, openStarts(part, style)) : parts.num.newReference());
+      parts.num.enterList(part, { reference, instance: 0 });
       out += txbxListXml(part, 0, parts, reference, 0, ROOT_ORDERED_CYCLE, style);
     }
     else if (b.type === 'boxTable') out += parts.tables.get(Number(b.attrs?.index)) ?? '';
@@ -4867,7 +4905,10 @@ function spacingOf(attrs: TiptapNode['attrs']): ISpacingProperties | undefined {
 }
 
 
-type ParaOpts = { numbering?: { reference: string; level: number; instance?: number }; indentLeftTwip?: number; itemIndent?: IIndentAttributesProperties; force?: TextProps; inCell?: boolean; further?: boolean };
+type ParaOpts = { numbering?: { reference: string; level: number; instance?: number }; indentLeftTwip?: number; itemIndent?: IIndentAttributesProperties; force?: TextProps; inCell?: boolean; further?: boolean;
+  // For a recorded format change: the numberings, and the lists the block stands in.
+  num?: Numbering; lists?: OpenLevel[] };
+type OpenLevel = ListLevel & { reference: string };
 
 // Paragraph background ("colored field") → w:shd; per-side borders ("rule line") → w:pBdr.
 function paraShadingOf(attrs: TiptapNode['attrs']) {
@@ -4962,14 +5003,23 @@ function paragraphProps(node: TiptapNode, opts: ParaOpts): IParagraphPropertiesO
   };
 }
 
+// The lists a recorded format change takes the block out of (`lists`: those it is in), which
+// go out as its old numbering, and whether the change says nothing to write.
+function formerLists(node: TiptapNode, lists: OpenLevel[]): { was?: ListLevel[]; sameList: boolean; unwritten: boolean } {
+  const old = (node.attrs?.revFormat as RevFormat | null | undefined)?.old, was = old?.list;
+  const sameList = !was || (old!.edge !== 'joined' && was.length === lists.length && was.every((l, d) => sameLevel(l, lists[d])));
+  // A block left empty by rejecting says that it keeps its format under new ones above it.
+  const guard = old?.edge === 'below' && !node.content?.some((c) => !c.marks?.some((m) => m.type === 'insertion'));
+  return { was, sameList, unwritten: !!was && !guard && sameList && sameBlockFormat(blockFormat(node.type, node.attrs ?? {}), old!) };
+}
+
 function paragraphToDocx(node: TiptapNode, opts: ParaOpts = {}): Paragraph {
   node = heldAlignmentTabs(node, paraRawTabs(node.attrs?.docxParaRaw));
   const attrs = node.attrs ?? {};
   const indChars = [indentCharsPayload(opts.numbering ? { indentRightChars: attrs.indentRightChars } : attrs), indentCharsOff(node)].filter(Boolean).join(' ');
-  // Of a list change only a paragraph made a list has a form here: no old numbering.
-  const format = attrs.revFormat as RevFormat | null | undefined;
-  const madeList = format?.old?.list?.length === 0 && !!opts.numbering;
-  const noForm = !!format?.old?.list && !madeList && sameBlockFormat(blockFormat(node.type, attrs), format.old);
+  const format = attrs.revFormat as RevFormat | null | undefined, { was, sameList, unwritten: noForm } = formerLists(node, opts.lists ?? []);
+  const oldOpts = sameList ? opts : { ...opts, numbering: undefined, itemIndent: undefined, indentLeftTwip: undefined, ...(was!.length && opts.num ? opts.num.oldItem(was!, opts.lists ?? [], format!.old!.edge === 'joined') : {}) };
+  if (!was?.length && !opts.numbering && !opts.further) opts.num?.leaveLists();
   // Paragraph-mark run props carry the block's own font (see import/docx.ts).
   const markSize = typeof attrs.fontSize === 'string' ? fontSizeToHalfPoints(attrs.fontSize) : undefined;
   const markFont = fontPair(attrs.fontFamily, attrs.fontFamilyAsian, (f) => f);
@@ -4994,7 +5044,7 @@ function paragraphToDocx(node: TiptapNode, opts: ParaOpts = {}): Paragraph {
   runBlockText = outerText;
   return new Paragraph({
     ...paragraphProps(node, opts),
-    ...(format && !noForm ? { revision: { ...paragraphProps({ ...node, ...format.old }, madeList ? { ...opts, numbering: undefined } : opts), id: docRevisionId(format.id), author: format.author, date: format.date } } : {}),
+    ...(format && !noForm ? { revision: { ...paragraphProps({ ...node, ...format.old }, oldOpts), id: docRevisionId(format.id), author: format.author, date: format.date } } : {}),
     // The paragraph mark's own run properties; the language there formats the mark alone.
     // A mark of its own (`markRun`) is formatted as a run, falling back to the block's font.
     run: markRunOf(attrs, node)
@@ -5149,8 +5199,9 @@ function levelOverrides(copy: string, own: string): string {
 function listToParagraphs(
   node: TiptapNode, depth: number, reference: string, extraIndentCm: number,
   num: Numbering, out: (Paragraph | Table | TableOfContents)[], cycle: OrderedCycle = ROOT_ORDERED_CYCLE,
-  style: ListStyleDef | null = null, instance = 0,
+  style: ListStyleDef | null = null, instance = 0, above: OpenLevel[] = [],
 ): void {
+  const open = [...above, { type: node.type, attrs: node.attrs ?? {}, reference }];
   const eff = effectiveListLevel(node.attrs ?? {}, node.type === 'orderedList', style, depth + 1);
   const indentCm = extraIndentCm + eff.indent;
   num.ensureLevel(reference, depth, node, indentCm, cycle, style);
@@ -5165,14 +5216,14 @@ function listToParagraphs(
         // An item's opening sub-list mostly counts its level on (listStarts), whatever its start says.
         const sub = child.attrs?.start != null && !statesStart(node, item, child) ? { ...child, attrs: { ...child.attrs, start: null } } : child;
         const ref = num.forkFor(reference, depth + 1, sub, cChild, style, lists++ > 0 && child.type === 'orderedList', indentCm);
-        listToParagraphs(sub, depth + 1, ref, indentCm, num, out, cChild, style, ref === reference ? instance : 0);
+        listToParagraphs(sub, depth + 1, ref, indentCm, num, out, cChild, style, ref === reference ? instance : 0, open);
       } else if (child.type === 'paragraph' || child.type === 'heading') {
         if (!numberedFirst) {
           docZoneLists?.push({ reference, instance });
-          out.push(...paragraphsToDocx(child, { numbering: { reference, level: depth, instance }, itemIndent }));
+          out.push(...paragraphsToDocx(child, { numbering: { reference, level: depth, instance }, itemIndent, num, lists: open }));
           numberedFirst = true;
         } else {
-          out.push(...paragraphsToDocx(child, { indentLeftTwip: levelLeftTwip, further: true }));
+          out.push(...paragraphsToDocx(child, { indentLeftTwip: levelLeftTwip, further: true, num, lists: open }));
         }
       }
     }
@@ -5231,7 +5282,9 @@ function listEntryToDocx(node: TiptapNode, num: Numbering, out: (Paragraph | Tab
   const shared = continued ? null : style && !listStyleOverridden(node)
     ? isLabelless(node.content?.[0]) ? { reference: num.styleStartRef(style, openStarts(node, style)), instance: 0 }
       : num.refForStyle(style, start, items) : null;
-  const target = continued ?? shared ?? { reference: num.newReference(), instance: 0 };
+  const former = continued || typeof start === 'number' ? null : num.formerOf(node);
+  const target = continued ?? former ?? shared ?? { reference: num.newReference(), instance: 0 };
+  num.enterList(node, target);
   listToParagraphs(node, 0, target.reference, 0, num, out, ROOT_ORDERED_CYCLE, style, target.instance);
   if (node.type === 'orderedList') {
     num.lastOrdered = { reference: target.reference, instance: target.instance, end: (start ?? style?.levels[0]?.startAt ?? 1) + items - 1,
@@ -5341,7 +5394,7 @@ function cellBlocksToDocx(content: TiptapNode[] = [], force: TextProps, num: Num
     } else if (child.type === 'table') {
       out.push(tableToDocx(child, contentWidthCm, num, undefined, true));
     } else if (child.type === 'paragraph' || child.type === 'heading') {
-      out.push(...paragraphsToDocx(emitFloatingTables(child, contentWidthCm, num, out), { force, inCell: true }));
+      out.push(...paragraphsToDocx(emitFloatingTables(child, contentWidthCm, num, out), { force, inCell: true, num }));
     }
   }
   // A cell ends with a paragraph, or Word reports the file damaged. Word and LibreOffice
@@ -5865,7 +5918,7 @@ function blocksToDocx(content: TiptapNode[], num: Numbering, contentWidthCm: num
     if (node.type === 'paragraph' || node.type === 'heading') {
       // A frame holding nothing but a table is Word's floating table: a table of its own
       // ahead of the paragraph anchoring it, placed by w:tblpPr, not a shape in its run.
-      out.push(...paragraphsToDocx(emitFloatingTables(node, contentWidthCm, num, out, inZone)));
+      out.push(...paragraphsToDocx(emitFloatingTables(node, contentWidthCm, num, out, inZone), { num }));
     } else if (node.type === 'bulletList' || node.type === 'orderedList') {
       for (const part of splitOpening(node)) listEntryToDocx(part, num, out);
     } else if (node.type === 'table') {

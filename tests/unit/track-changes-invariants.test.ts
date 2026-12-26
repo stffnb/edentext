@@ -216,11 +216,12 @@ describe('recording keeps its promise', () => {
     expect(rejected.getJSON()).toEqual(open(html).getJSON());
     const [[, docx]] = FORMATS;
     const reread = open(await docx(recorded));
-    expect(revisions(reread.state.doc).length > 0).toBe(/made a list/.test(_name));
-    if (/made a list/.test(_name)) {
-      reread.commands.rejectRevisions(true);
-      expect(reread.getJSON(), 'DOCX, rejected').toEqual(open(await docx(open(html).getJSON())).getJSON());
-    }
+    expect(revisions(reread.state.doc).length).toBeGreaterThan(0);
+    reread.commands.rejectRevisions(true);
+    expect(reread.getJSON(), 'DOCX, rejected').toEqual(open(await docx(open(html).getJSON())).getJSON());
+    const taken = open(await docx(recorded));
+    taken.commands.acceptRevisions(true);
+    expect(taken.getJSON(), 'DOCX, accepted').toEqual(open(await docx(plain.getJSON())).getJSON());
     e.commands.acceptRevisions(true);
     expect(e.getJSON()).toEqual(plain.getJSON());
   });

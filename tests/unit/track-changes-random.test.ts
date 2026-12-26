@@ -5,13 +5,15 @@
 // record count as well.
 import { it, expect, afterEach } from 'vitest';
 import { edit, open } from '../trackChangesCases';
-import { check, checkFile, js, oneByOne, randomEdits, run, STARTS, type Op } from '../trackChangesRandom';
+import { check, checkFile, checkSaved, js, oneByOne, randomEdits, run, STARTS, type Op } from '../trackChangesRandom';
 import { closeEditors } from '../openEditors';
 import { revisions, settledDoc } from '../../src/lib/editor/extensions/trackChanges';
 import { buildDocx } from '../../src/lib/export/docx';
 import { importDocx } from '../../src/lib/import/docx';
 import { DEFAULT_MARGINS } from '../../src/lib/storage/pageMargins';
 import { setRecordChanges } from '../../src/lib/storage/trackChanges.svelte';
+import { hasXmllint, validateDocx } from '../schemaValidate';
+import { strFromU8, unzipSync } from 'fflate';
 import { mulberry32 } from '../fuzzDoc';
 
 afterEach(() => { setRecordChanges(false); closeEditors(); });
@@ -50,8 +52,38 @@ const IN_DOCX: [string, string, ...Op[]][] = [
   ['a centred paragraph above another', 'paras', ['insC', 0.41, 0.64]],
   ['a centred paragraph above an item', 'nested', ['insC', 0.41, 0.64]],
   ['centred paragraphs pasted above another', 'runs', ['pasteC2', 0.8, 0.38], ['del', 0.49, 0.75]],
+  ['a centred paragraph above an empty one', 'blanks', ['insC', 0.58, 0.08]],
+  ['an item taken out of its list', 'num', ['ol', 0.35, 0.88]],
+  ['the first item taken out of its list', 'list', ['ul', 0.4, 0.5]],
+  ['an indented item', 'list', ['in', 0.74, 0.26]],
+  ['an item moved out a level', 'nested', ['out', 0.45, 0.5]],
+  ['a list of another type', 'nested', ['ol', 0.3, 0.95]],
+  ['two lists joined by a change of type', 'num', ['ol', 0.54, 0.88]],
+  ['a heading pasted above a paragraph now in a list', 'paras', ['ul', 0.43, 0.99], ['pasteC', 0.49, 0.14]],
+  ['bold text in a paragraph now a heading', 'runs', ['h1', 0.8, 0.79]],
 ];
 it.each(IN_DOCX)('through DOCX: %s', async (_name, start, ...ops) => expect(await checkFile(start, ops, docx)).toEqual({ reject: null, accept: null }));
+
+const ITEMS = '<ol><li><p>one</p></li><li><p>two</p></li><li><p>three</p></li></ol>';
+it.each([
+  ['a cell', `<table><tbody><tr><td>${ITEMS}</td></tr></tbody></table><p>t</p>`],
+  ['a text box', `<p>a</p><div data-textbox style="width: 200px; min-height: 90px">${ITEMS}</div><p>t</p>`],
+])('through DOCX: an item taken out of its list in %s', async (_name, html) => {
+  const e = open(html);
+  let at = 0;
+  e.state.doc.descendants((n, pos) => { if (n.isTextblock && n.textContent === 'two') at = pos + 1; });
+  setRecordChanges(true);
+  await edit(e, [(x) => x.commands.setTextSelection(at), (x) => x.commands.toggleOrderedList()]);
+  setRecordChanges(false);
+  expect(revisions(e.state.doc)).toHaveLength(1);
+  const files = unzipSync(await buildDocx(e.getJSON() as never, DEFAULT_MARGINS));
+  if (hasXmllint) expect(validateDocx(files)).toEqual([]);
+  // The old numbering is the list's own.
+  const ids = [...strFromU8(files['word/document.xml']).split('<mc:Fallback>')[0].matchAll(/<w:numId w:val="(\d+)"/g)].map((m) => m[1]);
+  expect(ids).toHaveLength(3);
+  expect(ids[1]).toBe(ids[0]);
+  expect(await checkSaved(e, docx)).toEqual({ reject: null, accept: null });
+});
 
 it.each([17, 21])('rejecting gives the document back, accepting the edits, seed %i', async (seed) => {
   const bad: string[] = [];

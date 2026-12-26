@@ -198,9 +198,8 @@ export function randomEdits(seed: number): [string, Op[]][] {
 }
 
 type ToFile = (doc: any) => Promise<any>;
-/** Pending changes through a file: settled after reopening against the same document settled
- *  before saving, null where they agree. */
-export async function checkFile(start: string, ops: Op[], file: ToFile): Promise<{ reject: string | null; accept: string | null }> {
+type Settled = { reject: string | null; accept: string | null };
+export async function checkFile(start: string, ops: Op[], file: ToFile): Promise<Settled> {
   const [base, noted] = start.split('+');
   setRecordChanges(false);
   const e = open(STARTS[base]);
@@ -208,13 +207,23 @@ export async function checkFile(start: string, ops: Op[], file: ToFile): Promise
   setRecordChanges(true);
   for (const o of ops) { let done: unknown; await edit(e, [(x) => { done = run(x, o, true); }]); await done; }
   setRecordChanges(false);
+  const out = await checkSaved(e, file);
+  closeEditors();
+  return out;
+}
+
+/** Pending changes through a file: settled after reopening against the same document settled
+ *  before saving, null where they agree. */
+export async function checkSaved(e: Editor, file: ToFile): Promise<Settled> {
   const doc = e.state.doc, through = async (d: any) => e.schema.nodeFromJSON(await file(d.toJSON()));
   const saved = await through(doc);
   const side = async (accept: boolean) => {
-    const want = js(await through(settledDoc(doc, accept))), got = js(settledDoc(saved, accept)), diff = firstDiff(want, got);
+    const want = js(await through(settledDoc(doc, accept)));
+    let got = js(settledDoc(saved, accept));
+    // Formatting the block's style gives anyway is stated until the next save.
+    if (firstDiff(want, got)) got = js(await through(settledDoc(saved, accept)));
+    const diff = firstDiff(want, got);
     return diff && `${JSON.stringify(blockTexts(want)) === JSON.stringify(blockTexts(got)) ? '' : 'TEXT '}${diff} | want ${brief(want)} got ${brief(got)}`;
   };
-  const out = { reject: await side(false), accept: await side(true) };
-  closeEditors();
-  return out;
+  return { reject: await side(false), accept: await side(true) };
 }

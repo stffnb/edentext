@@ -200,7 +200,10 @@ function inBareItem(doc: PMNode, pos: number): boolean {
   for (let d = $pos.depth; d > 0; d--) if ($pos.node(d).type.name === 'listItem' && !$pos.node(d).firstChild!.isTextblock) return true;
   return false;
 }
-const sameLists = (a: ListLevel[] | undefined, b: ListLevel[]) => !a || JSON.stringify(a) === JSON.stringify(b);
+// A file states only the attrs that are set.
+const set = (v: unknown) => (v == null || v === false ? '' : JSON.stringify(v));
+export const sameLevel = (a: ListLevel, b: ListLevel) => a.type === b.type && Object.keys({ ...a.attrs, ...b.attrs }).every((k) => set(a.attrs[k]) === set(b.attrs[k]));
+const sameLists = (a: ListLevel[] | undefined, b: ListLevel[]) => !a || (a.length === b.length && a.every((l, i) => sameLevel(l, b[i])));
 export const sameBlockFormat = (a: BlockFormat, b: BlockFormat) => a.type === b.type
   && Object.keys({ ...a.attrs, ...b.attrs }).every((k) => JSON.stringify(a.attrs[k]) === JSON.stringify(b.attrs[k]));
 
@@ -265,7 +268,7 @@ function addsReview(step: Step): boolean {
 // Whether a block's record only guards its format against new blocks above it: no change to list.
 function guardsOnly(doc: PMNode, pos: number): boolean {
   const node = doc.nodeAt(pos)!, old = (node.attrs.revFormat as RevFormat | null | undefined)?.old;
-  return old?.edge === 'below' && sameBlockFormat(blockFormat(node.type.name, node.attrs), old) && sameLists(old.list, listChain(doc, pos));
+  return !!old && (old.edge ?? 'below') === 'below' && sameBlockFormat(blockFormat(node.type.name, node.attrs), old) && sameLists(old.list, listChain(doc, pos));
 }
 
 function collectRevisions(doc: PMNode): Revision[] {
@@ -509,7 +512,7 @@ function apply(tr: Transaction, list: Revision[], accept: boolean): void {
   for (const pos of formats.sort((a, b) => a - b)) settleBlockFormat(tr, moved().mapResult(pos, 1), accept);
   tr.doc.descendants((node, pos) => {
     if (node.isTextblock && node.attrs.revFormat && guardsOnly(tr.doc, pos) && !staysAbove(tr.doc, pos, node, true)) tr.setNodeAttribute(pos, 'revFormat', null);
-    return !node.isTextblock;
+    return true;
   });
   tr.setMeta(RECORDING, true);
 }
@@ -1093,6 +1096,8 @@ function recordFormats(tr: Transaction, transactions: readonly Transaction[], at
       // What moves in or out of a list, or under another list type.
       if (step instanceof ReplaceAroundStep) {
         doc.nodesBetween(step.from, step.to, (node, pos) => {
+          // In a text box: the paragraph holding the box is not touched.
+          if (node.isTextblock && pos < step.from && pos + node.nodeSize > step.to) return true;
           // By its content: a paste into a paragraph's start puts text and walls before it.
           const $in = hasParagraphMark(node) ? tr.doc.resolve(final(pos + 1, 1)) : null;
           if ($in) {
