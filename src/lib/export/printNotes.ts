@@ -443,7 +443,8 @@ export async function placeNotes(host: El, css: string, sheets: Sheet[], tags: {
     // A section of the same sheet goes on with the page it opens on, whatever its margins.
     const breaks = sheets[index].size !== last.size || (other && !!head?.matches('[data-page-break-before="page"]'));
     if (el !== children[0] && (breaks || el.matches(BREAKS))) forced.add(el);
-    if (!area || other) {
+    // Sections of one width stay in one box: spaces collapse across their border as on the page.
+    if (!area || sheets[index].width !== last.width) {
       area = document.createElement('div');
       area.className = 'tiptap';
       area.dataset.emSpans = '';
