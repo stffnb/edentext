@@ -777,6 +777,16 @@ export const TextBox = Node.create({
           });
           return !carriesBox || !nestsBox(tr.doc);
         },
+        // A box cut at its page's end (data-frame-cut) scrolls along with the caret; left, it
+        // shows its beginning again, as it prints.
+        view: () => ({
+          update(view, prev) {
+            const { selection } = view.state;
+            if (boxDepthAt(prev.selection.$head) < 0 || prev.selection.eq(selection)) return;
+            const at = boxDepthAt(selection.$head) < 0 ? null : view.domAtPos(selection.head).node;
+            for (const el of view.dom.querySelectorAll('[data-frame-cut] .textbox-content')) if (!at || !el.contains(at)) el.scrollTop = 0;
+          },
+        }),
         props: {
           clipboardSerializer,
           // A frame selected whole stays on a stray keystroke, as in both word processors;

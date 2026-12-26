@@ -36,12 +36,12 @@ import { addTextLayer, type TextRun } from './pdfTextLayer';
 import { addPdfNavigation, type PdfInfo, type PdfLink, type PdfOutlineItem, type PdfSpot } from './pdfNav';
 import type { PageDecor } from '../storage/pageDecor';
 import { documentMarks, hasMark, markOf, type MarkKind } from '../storage/pageMarks';
-import { NUMBERS_CSS, breakBeforeFrames, keepShortBlocks, placeLineNumbers, takeBreakSpaces, takeNeighbourLooks } from './printNumbers';
+import { NUMBERS_CSS, breakBeforeFrames, keepShortBlocks, placeLineNumbers, takeBreakSpaces, takeFlowFlags, takeNeighbourLooks } from './printNumbers';
 import { NOTES_CSS, numberNotes, pageEnds, partRows, placeNotes } from './printNotes';
 import { DECOR_CSS, decorBox, type PageLook } from './printDecor';
 import { placeTabs } from './printTabs';
 import { inkClass } from '../utils/color';
-import { inkFills, pageLooks, PrintLook, settleAtoms, takeExactRows, withLooks } from './printLooks';
+import { inkFills, pageLooks, PrintLook, settleAtoms, takeExactRows, takeLoneRows, withLooks } from './printLooks';
 import { drawZones, fieldBoxes, loadArt, numberStyle, zoneSvg, type DrawnZone, type ZoneSection } from './printZones';
 import { blankPages, BOX_SPOT, dropBoxSpots, livePage, placeFrames, PLACES_CSS, sectionEndPages, takePageFields } from './printPlaces';
 import { BAR_STRIP_CM, commentListHtml, esc, markReviewBlocks, printedComments, reviewPrintCss, type CommentLabels, type PrintedComment } from './reviewPrint';
@@ -155,6 +155,8 @@ function buildClone(paper: HTMLElement, pageW: number, markup: boolean, hidden =
 [data-pdf-export] .paper .tiptap { background:none !important; }
 [data-pdf-export] .column-resize-handle, [data-pdf-export] .row-resize-handle { display:none !important; }
 [data-pdf-export] .selectedCell::after { display:none !important; }
+[data-pdf-export] :is(.image-resize-handle, .image-rotate-handle) { display:none !important; }
+[data-pdf-export] :is(.image-crop, .textbox-rotor) { outline:none !important; }
 /* No selection highlight in the output — and its color-mix background computes to a
    color() value html2canvas cannot parse, which aborted the whole capture. */
 [data-pdf-export] .ProseMirror-selectednode { background:none !important; outline:none !important; box-shadow:none !important; }
@@ -1607,6 +1609,8 @@ const TEXT_CSS = `/* generateHTML drops TipTap's .tableWrapper; mirror its (zero
    the one before it fills its columns in turn, as only a section's end balances them. */
 .paper .tiptap > [data-page-break-before], .paper .tiptap li > [data-page-break-before]:not(td *, th *, .columns-node *, [data-textbox] *),
 .paper .tiptap > [data-opens-page] { break-before: page; }
+/* The engine cuts its columns itself, at each page. */
+.paper .tiptap .columns-node { max-height: none !important; }
 .paper .tiptap > .columns-node:has(+ [data-goes-on]) { column-fill: auto; }
 .paper .tiptap > :is([data-page-break-before], .columns-node):first-child { break-before: auto; }
 /* A heading, and any block set to, keeps with the next one. */
@@ -1747,8 +1751,10 @@ async function printHtml(opts: PrintPdfOptions): Promise<{ html: string; title: 
   drawnShapes(host);
   tuckLastRows(host);
   takeExactRows(host);
+  takeLoneRows(host);
   takePageFields(host);
   takeNeighbourLooks(host);
+  takeFlowFlags(host);
   keepShortBlocks(host);
   breakBeforeFrames(host);
   placeTabs(host);

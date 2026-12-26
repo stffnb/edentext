@@ -49,7 +49,7 @@ export async function emptyMark(browser, port, check, pageErrors) {
   const typeInto = async (box, value) => { await box.click(); await box.fill(value); await box.press('Enter'); await page.waitForTimeout(200); };
   try {
     await page.goto(`http://localhost:${port}/`, { waitUntil: 'load' });
-    await page.waitForFunction(`!!${ed}`, null, { timeout: 60_000 });
+    await page.waitForFunction(() => !!document.querySelector('.tiptap-host .tiptap')?.editor, null, { timeout: 60_000 });
     await page.evaluate(`${ed}.commands.setContent(${JSON.stringify(DOC)})`);
     await settle(page, true);
 

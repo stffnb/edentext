@@ -119,6 +119,18 @@ export function inkFills(host: HTMLElement): void {
   }
 }
 
+/** The table row no page's columns hold runs on in one, as the page shows it (columnsFlow.ts). */
+export function takeLoneRows(host: HTMLElement): void {
+  const live = Array.from(livePage()?.querySelectorAll<HTMLElement>(':scope > .columns-node') ?? []), copies = host.querySelectorAll<HTMLElement>(':scope > .columns-node');
+  if (live.length !== copies.length) return;
+  live.forEach((el, i) => {
+    if (el.dataset.colLone === undefined) return;
+    copies[i].dataset.colLone = '';
+    copies[i].style.columnCount = 'auto';
+    copies[i].style.width = el.style.width;
+  });
+}
+
 /** What an exact row's cells hold beyond its height, measured in the live view (tableRow.ts). */
 export function takeExactRows(host: HTMLElement): void {
   const cells = (root: HTMLElement | null) => Array.from(root?.querySelectorAll<HTMLElement>('tr[data-fixed-height]:not([data-page-break-spacer], [data-col-spacer], [data-col-header]) > :is(td, th)') ?? []);

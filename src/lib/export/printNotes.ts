@@ -475,6 +475,8 @@ export async function placeNotes(host: El, css: string, sheets: Sheet[], tags: {
     const layPages = () => spots.map((spot, i) => ({ spot, from: i ? (spots[i - 1] ? at(spots[i - 1]!).start : null) : paper.getBoundingClientRect().top }));
     let pages = layPages();
     const heldTo = () => Math.max(...spots.slice(0, held).map((spot) => (spot ? at(spot).start : -Infinity)));
+    // Measured again only where a row was parted: each place makes a Range, and the DOM updates them all.
+    let reach = heldTo();
     // Parts the row a page's room ends in, above the notes it then has.
     const inRow = (limit: number): Spot | null => {
       for (let to = limit, tries = 0; tries < 12; tries++) {
@@ -489,13 +491,13 @@ export async function placeNotes(host: El, css: string, sheets: Sheet[], tags: {
         const room = limit - roomOf([...above, ...inside]);
         if (room < to - 0.5) { to = room; continue; }
         const spot = partRow(cut);
-        pages = layPages();
+        [pages, reach] = [layPages(), heldTo()];
         return spot;
       }
       return null;
     };
     let begin = paper.getBoundingClientRect().top, sheet = 0, first = true, repeated = 0, lead = 0;
-    for (let guard = 0; (left.length || owed.length || begin < heldTo() - 1) && guard < 5000; guard++) {
+    for (let guard = 0; (left.length || owed.length || begin < reach - 1) && guard < 5000; guard++) {
       // A little short of the page, as the engine's own line heights come out a pixel or two apart.
       const height: number = (first ? sheets[sheet].first : sheets[sheet].height) - repeated - lead, bottom = begin + height - 6;
       // A page that begins where the editor's does may be as full as the editor's, half a px of measuring aside.

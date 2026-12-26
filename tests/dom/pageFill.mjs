@@ -236,6 +236,21 @@ export async function belowFrames(browser, port, check, pageErrors) {
       });
       check(got.pages === page_ && got.sheet === page_ && got.frame > 0 && got.cut && (!top || Math.abs(got.top - 78) < 12),
         `${name} ${top ? 'opens the next page' : 'keeps it on the page'}, no frame past its sheet (${JSON.stringify(got)})`);
+      if (content.some((b) => b.content?.[0] === tall)) {
+        // The box scrolls along with the caret; left, it shows its beginning again, as it prints.
+        const scrolled = () => page.evaluate(() => Math.round(document.querySelector('.tiptap-host .textbox-content').scrollTop));
+        const caret = (inside) => page.evaluate((inside) => {
+          const { editor } = document.querySelector('.tiptap-host .tiptap');
+          let end = 1;
+          if (inside) editor.state.doc.descendants((n, pos) => { if (n.type.name === 'textBox') end = pos + n.nodeSize - 2; });
+          editor.chain().focus().setTextSelection(end).scrollIntoView().run();
+        }, inside);
+        await caret(true);
+        await page.keyboard.type('x');
+        const below = await scrolled();
+        await caret(false);
+        check(below > 100 && await scrolled() === 0, `a cut box follows the caret and shows its beginning once left (${below} px, then ${await scrolled()})`);
+      }
     } finally {
       await close();
     }
