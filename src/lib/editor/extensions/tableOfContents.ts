@@ -921,10 +921,12 @@ class TocView {
   private columnBreaks(vm: VMargins, rows: HTMLElement[]): Break[] {
     const count = this.columnCount();
     const first = this.joinColumns(rows);
+    // Unrounded, or a full column holds a row less than counted and the rest opens one past the margin.
+    const scale = first.getBoundingClientRect().width / first.offsetWidth || 1;
     // Margins of stacked rows collapse to the larger of the two.
     const heights = rows.map(r => {
       const cs = getComputedStyle(r);
-      return r.offsetHeight + Math.max(parseFloat(cs.marginTop) || 0, parseFloat(cs.marginBottom) || 0);
+      return r.getBoundingClientRect().height / scale + Math.max(parseFloat(cs.marginTop) || 0, parseFloat(cs.marginBottom) || 0);
     });
     const grid = vm.grid;
     let top = topInEditor(this.view, first);

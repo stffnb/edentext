@@ -136,6 +136,25 @@ export const CASES = {
         `DOCX places: the leader runs from the last word of a wrapped entry to its number (${JSON.stringify(got)})`);
     },
   },
+  'an index in two columns longer than its page': {
+    docx: { body: p(run('Head')) },
+    at: { Head: [1, 25, 24.7] },
+    then: async (page, check) => {
+      const got = await page.evaluate(async () => {
+        const entries = [...Array(150)].map((_, i) => ({ text: `Term ${i}`, level: 1, page: i + 1 }));
+        document.querySelector('.tiptap').editor.commands.setContent({ type: 'doc', content: [
+          { type: 'tableOfContents', attrs: { title: '', index: 'alphabetical', columns: 2, entries } }, { type: 'paragraph' }] });
+        await new Promise((r) => setTimeout(r, 1500));
+        return [...document.querySelectorAll('.toc-cols')].map((b) => {
+          const x = [...b.querySelectorAll('.toc-entry')].map((e) => Math.round(e.getBoundingClientRect().left)), at = [...new Set(x)];
+          return at.map((v) => x.filter((w) => w === v).length);
+        });
+      });
+      const [full, rest] = got;
+      check(got.length === 2 && full.length === 2 && full[0] === full[1] && rest.length === 2 && rest[0] - rest[1] < 2,
+        `DOCX places: the index fills two columns a page and balances the last (${JSON.stringify(got)})`);
+    },
+  },
 };
 
 // Each word asked for: its page from 1 and its corner in mm; and where a block's second line begins.
