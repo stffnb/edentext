@@ -456,12 +456,11 @@ export function monkeyOn(page) {
       return n;
     };
     // A note in a named style without an indent goes out in DOCX with the hang the editor
-    // draws it in (noteIndentOut, export/docx.ts); one placed at the margin with none.
+    // draws it in (noteIndentOut, export/docx.ts).
     const hungNotes = (n) => {
       const para = n.type === 'note' && sheet?.paragraph[n.attrs?.styleName] ? resolveStyle(sheet, n.attrs.styleName, 'paragraph').para ?? {} : null;
       if (para && !para.indent && !para.indentFirst) {
         if (!ownNoteIndent(n.attrs)) n.attrs = { ...n.attrs, indent: NOTE_HANG_CM, indentFirst: -NOTE_HANG_CM };
-        else if (n.attrs.indent === 0 && n.attrs.indentFirst === 0) n.attrs = { ...n.attrs, indent: null, indentFirst: null };
       }
       (n.content ?? []).forEach(hungNotes);
       return n;
@@ -479,7 +478,8 @@ export function monkeyOn(page) {
       const style = n.attrs?.styleName ?? (n.type === 'heading' ? `Heading ${n.attrs?.level ?? 1}` : null);
       if (style && sheet) {
         const own = resolveStyle(sheet, style, 'paragraph');
-        for (const [k, v] of Object.entries(n.attrs)) if (k !== 'styleName' && own.para?.[k] === v) delete n.attrs[k];
+        for (const [k, v] of Object.entries(n.attrs)) if (k !== 'styleName' && (own.para?.[k] === v
+          || (v === false && (k === 'keepNext' || k === 'keepLines') && !own.para?.[k]))) delete n.attrs[k];
         text = own.text ?? {};
         // A block in a list or a cell loses the name to its effect (import/CLAUDE.md), which
         // both files compare without, by the block's text.
@@ -573,7 +573,9 @@ export function monkeyOn(page) {
     // A list's type is only what its marker draws: where the document's own list style
     // governs the depth, that level's kind decides it (listStyles.ts) and neither file
     // carries a node type beside it. Both sides compare the drawn kind.
-    const effListKinds = (n, style = null, depth = 0) => {
+    // A number its depth draws by itself reads back unnamed.
+    const { childCycle, defaultOrderedTypeAt, ROOT_ORDERED_CYCLE } = await import('/src/lib/utils/orderedListTypes.ts');
+    const effListKinds = (n, style = null, depth = 0, cycle = ROOT_ORDERED_CYCLE) => {
       const list = n.type === 'bulletList' || n.type === 'orderedList';
       const own = list && depth === 0 ? sheet?.list?.[n.attrs?.listStyleName] ?? null : style;
       if (list) {
@@ -590,7 +592,10 @@ export function monkeyOn(page) {
         n.attrs = { ...(n.attrs ?? {}), ...count, listStyleName: null, indent: eff.indent || null, hanging: eff.hanging,
           bulletChar: eff.kind === 'bullet' ? eff.bulletChar ?? defaultLevelBullet(depth + 1) : null };
       }
-      for (const c of n.content ?? []) effListKinds(c, own, depth + (list ? 1 : 0));
+      const type = n.attrs?.listStyleType, ordered = n.type === 'orderedList';
+      if (ordered && !own && type === defaultOrderedTypeAt(cycle)) n.attrs.listStyleType = null;
+      const below = list ? childCycle(cycle, type, ordered) : n.type === 'listItem' ? cycle : ROOT_ORDERED_CYCLE;
+      for (const c of n.content ?? []) effListKinds(c, own, depth + (list ? 1 : 0), below);
       return n;
     };
     // A label as drawn: first portion over the block's paragraph style (listMarker.ts).

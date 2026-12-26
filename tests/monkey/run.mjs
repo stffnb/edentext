@@ -233,6 +233,19 @@ const watchFlow = () => ed(async () => {
     for (const c of n.content ?? []) strip(c);
     return n;
   };
+  // A table holding cells with a width beside one without is completed by the table library
+  // (fixTables) at its next change, an undo or redo too: its widths are left out.
+  const repaired = (a, b) => {
+    const cells = (t) => (t.content ?? []).flatMap((row) => row.content ?? []);
+    if (a?.type === 'table' && b?.type === 'table' && new Set(cells(a).map((c) => c.attrs?.colwidth == null)).size > 1)
+      for (const c of [...cells(a), ...cells(b)]) c.attrs = { ...c.attrs, colwidth: null };
+    (a?.content ?? []).forEach((c, i) => repaired(c, b?.content?.[i]));
+  };
+  window.__differs = (a, b) => {
+    const [was, now] = [a, b].map((k) => ({ content: JSON.parse(k) }));
+    repaired(was, now);
+    return JSON.stringify(now) !== JSON.stringify(was);
+  };
   window.__docKey = () => JSON.stringify(
     mergeJoinedParagraphsJson(strip(document.querySelector('.tiptap-host .tiptap').editor.getJSON()).content ?? []));
   const view = document.querySelector('.tiptap-host .tiptap').editor.view;
@@ -259,19 +272,7 @@ const oneStep = (before) => ed(async ({ key, flow }) => {
   editor.commands.redo();
   const redone = window.__docKey();
   if (window.__flowTx !== flow) return null;
-  // A table holding cells with a width beside one without is completed by the table library
-  // (fixTables) at its next change, an undo or redo too: its widths are left out.
-  const repaired = (a, b) => {
-    const cells = (t) => (t.content ?? []).flatMap((row) => row.content ?? []);
-    if (a?.type === 'table' && b?.type === 'table' && new Set(cells(a).map((c) => c.attrs?.colwidth == null)).size > 1)
-      for (const c of [...cells(a), ...cells(b)]) c.attrs = { ...c.attrs, colwidth: null };
-    (a?.content ?? []).forEach((c, i) => repaired(c, b?.content?.[i]));
-  };
-  const differs = (a, b) => {
-    const [was, now] = [a, b].map((k) => ({ content: JSON.parse(k) }));
-    repaired(was, now);
-    return JSON.stringify(now) !== JSON.stringify(was);
-  };
+  const differs = window.__differs;
   return differs(key, undone) ? `one undo does not take it back: ${diff(key, undone)}` : differs(after, redone) ? `redo does not bring it back: ${diff(after, redone)}` : null;
 }, before);
 const docSize = () => ed(() => document.querySelector('.tiptap-host .tiptap').editor.state.doc.content.size);
@@ -462,7 +463,7 @@ try {
       }, undone);
       const flowed = await ed(() => window.__flowTx ?? 0);
       const history = broken ?? (flowed ? null : typeof undone === 'string' ? undone : undone < 0 ? 'undo does not reach the opened document'
-        : redone !== final ? `redo does not restore the edited document: ${await ed(async ([a, b]) => (await import('/tests/normalize.ts')).firstDiff({ type: 'doc', content: JSON.parse(a) }, { type: 'doc', content: JSON.parse(b) }), [final, redone])}` : null);
+        : await ed(([a, b]) => window.__differs(a, b), [final, redone]) ? `redo does not restore the edited document: ${await ed(async ([a, b]) => (await import('/tests/normalize.ts')).firstDiff({ type: 'doc', content: JSON.parse(a) }, { type: 'doc', content: JSON.parse(b) }), [final, redone])}` : null);
       const label = `seed ${seed} on ${doc}: ${log.length} ops, `
         + (flowed ? `the columns flow rewrote the document ${flowed}× — history not checked` : `${undone} undo steps`);
       check(!history, history ? `${label} — ${history}` : label);
