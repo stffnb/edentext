@@ -23,6 +23,7 @@ type Item = { copy: El; height: number; page: number };
 const SPACER = 'data-page-break-spacer';
 // Measured places differ in the last digits from one layout of a page to the next; never above the room.
 const cut2 = (v: number) => Math.floor(v * 100 + 0.05) / 100;
+const BREAKS = '[data-page-break-before], [data-opens-page]';
 const BLOCK = 'p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10';
 // What a note takes from the page, whatever list it stands in.
 const INHERITED = ['font-family', 'font-size', 'font-weight', 'font-style', 'text-align', 'letter-spacing', 'word-spacing', 'text-transform', 'direction'];
@@ -365,8 +366,8 @@ function partText(whole: El, rest: El, hyphen?: boolean): void {
 // paragraph where a block begins and a table's own borders would frame the notes.
 function putFoot(foot: El, { before, text, hyphen }: Spot, forced: boolean, repeats: boolean): void {
   if (!text && before.tagName !== 'TR') {
-    // No space above the first block, in a list the one of its first paragraph.
-    if (!forced) for (let el: El | null = before; el; el = el.matches('ul, ol, li') ? el.firstElementChild as El | null : null) {
+    // No space above the first block, in a list the one of its first paragraph; a manual break keeps its own.
+    if (!forced) for (let el: El | null = before; el && !el.matches(BREAKS); el = el.matches('ul, ol, li') ? el.firstElementChild as El | null : null) {
       el.style.marginTop = '0';
       if (el.matches(BLOCK)) el.style.paddingTop = '0';
     }
@@ -441,7 +442,7 @@ export async function placeNotes(host: El, css: string, sheets: Sheet[], tags: {
     const other = sheets[index].width !== last.width || sheets[index].height !== last.height;
     // A section of the same sheet goes on with the page it opens on, whatever its margins.
     const breaks = sheets[index].size !== last.size || (other && !!head?.matches('[data-page-break-before="page"]'));
-    if (el !== children[0] && (breaks || el.matches('[data-page-break-before], [data-opens-page]'))) forced.add(el);
+    if (el !== children[0] && (breaks || el.matches(BREAKS))) forced.add(el);
     if (!area || other) {
       area = document.createElement('div');
       area.className = 'tiptap';
@@ -500,7 +501,7 @@ export async function placeNotes(host: El, css: string, sheets: Sheet[], tags: {
       while (first?.matches('ul, ol, li')) first = first.firstElementChild as El | null;
       if (!first?.matches(BLOCK)) return 0;
       const cs = getComputedStyle(first);
-      return forced.has(before) ? px(cs.marginTop) : -px(cs.paddingTop);
+      return forced.has(before) || first.matches(BREAKS) ? px(cs.marginTop) : -px(cs.paddingTop);
     };
     const anchors = new Map(Array.from(paper.querySelectorAll<El>('[data-note-ref]'), (a) => [a.dataset.noteRef, a]));
     let left = items, owed = carried;
