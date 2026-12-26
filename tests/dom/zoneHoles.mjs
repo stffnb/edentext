@@ -59,7 +59,7 @@ function docx(content, zones, mirror = false) {
 }
 
 // The body's lines per page as [left, top, right, bottom] in cm, those lying on a frame of the
-// page's zones, and the floats set.
+// page's zones, where the frames start, and the floats set.
 const read = () => {
   const sheets = [...document.querySelectorAll('.page-sheet')].map((s) => s.getBoundingClientRect());
   const k = sheets[0].width / 21, body = document.querySelector('.tiptap-host .tiptap'), range = document.createRange();
@@ -80,7 +80,8 @@ const read = () => {
       if (frames.some((f) => r.left < f.right - 1 && r.right > f.left + 1 && r.top < f.bottom - 3 && r.bottom > f.top + 3)) over.push(text.data.slice(0, 12));
     }
   }
-  return { lines, over, floats: body.querySelectorAll('[data-page-hole]').length };
+  const at = frames.map((f) => (f.top - sheets[0].top) / k);
+  return { lines, over, at, floats: body.querySelectorAll('[data-page-hole]').length };
 };
 const near = (a, b, by = 0.15) => Math.abs(a - b) < by;
 
@@ -88,6 +89,7 @@ const CASES = [
   ['a box at the left of the header', body(3), [['header', 'default', box([2, 2, 6, 3])]], (r) => r.lines[0].slice(0, 5).every((l) => near(l[0], 8.32)) && near(r.lines[0][5][0], 2)],
   ['a box at the right', body(3), [['header', 'default', box([14, 2, 5, 3])]], (r) => r.lines[0].slice(0, 5).every((l) => l[2] < 13.75) && r.lines[0].some((l) => l[2] > 17)],
   ['a paragraph frame', body(3), [['header', 'default', para('F', frame) + para('')]], (r) => r.lines[0].slice(0, 5).every((l) => near(l[0], 8.25)) && near(r.lines[0][5][0], 2)],
+  ['a paragraph frame with no text beside it', body(3), [['header', 'default', para('F', frame.replace('around', 'notBeside')) + para('')]], (r) => near(r.at[0], 2) && r.lines[0][0][1] > 4.95 && near(r.lines[0][0][0], 2)],
   ['text above and below only', body(3), [['header', 'default', box([2, 2, 6, 3], 'TopAndBottom')]], (r) => near(r.lines[0][0][1], 5)],
   ['no room beside the box', body(3), [['header', 'default', box([2, 2, 15.5, 3])]], (r) => near(r.lines[0][0][1], 5)],
   ['a box in the middle of the page', body(8), [['header', 'default', box([2, 6, 6, 2], 'TopAndBottom')]], (r) => r.lines[0].some((l) => near(l[1], 8)) && !r.lines[0].some((l) => l[1] > 5.9 && l[1] < 7.9)],
