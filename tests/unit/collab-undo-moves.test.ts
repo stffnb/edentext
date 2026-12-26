@@ -143,7 +143,6 @@ it('undoing a deletion over two paragraphs gives each its own indent back', asyn
 
 // One client alone, in its own text or the other's; the other types in a paragraph the first
 // never enters and takes that back. Undoing everything gives the start, redoing it the end.
-// About one other seed in five hundred fails, in the order a redo gives letters: these are ones that hold.
 async function alone(seed: number, who: number) {
   const random = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
   open([...TEXT, 'fence.']);
@@ -182,9 +181,9 @@ async function alone(seed: number, who: number) {
 it('one client alone undoes everything to the start and redoes it to the end', async () => {
   const wrong: string[] = [];
   // After the range: the other took the text of a deletion over two paragraphs for its own, left
-  // behind; then letters restored beside each other changed places.
-  for (const seed of [...Array.from({ length: 28 }, (_, i) => i + 23), 5, 75, 78, 133, 220, 64, 65, 408, 752]) for (const who of [0, 1]) {
-    const how = await alone(seed * 7919, who);
+  // behind; then letters restored beside each other changed places, or beside deleted ones.
+  for (const seed of [...Array.from({ length: 28 }, (_, i) => i + 23), 5, 75, 78, 133, 220, 64, 65, 408, 752, 18, 579, 866, 1132, 1499, 1702, 1708].map((n) => n * 7919).concat(169)) for (const who of [0, 1]) {
+    const how = await alone(seed, who);
     if (how) wrong.push(`${seed}/${who} ${how}`);
     for (const c of cs.splice(0)) { c.undo.detach(); c.ed.destroy(); }
   }
@@ -488,7 +487,11 @@ describe('undoing block changes of both to the start', () => {
     else if (what === 'formula') ed.commands.insertContent({ type: 'formula', attrs: { latex: 'y' } });
     else if (what === 'heading') ed.commands.setHeading({ level: 1 });
     else if (what === 'list') ed.commands.toggleBulletList();
+    else if (what === 'type') ed.view.dispatch(ed.state.tr.insertText('typed ', at));
     else if (what === 'delrow') ed.commands.deleteRow();
+    else if (what === 'deltable') ed.commands.deleteTable();
+    else if (what === 'del') { const $p = ed.state.doc.resolve(at); ed.view.dispatch(ed.state.tr.delete($p.before(1), $p.after(1))); }
+    else if (what === 'join') ed.view.dispatch(ed.state.tr.join(ed.state.doc.resolve(at).before(1)));
     else if (what === 'up') { const $p = ed.state.doc.resolve(at), up = $p.before(1), n = $p.parent; ed.view.dispatch(ed.state.tr.delete(up, up + n.nodeSize).insert(up - ed.state.doc.resolve(up).nodeBefore!.nodeSize, n)); }
     else if (what[0] === 'r') ed.commands.sortTable({ keys: [{ column: 0, descending: what === 'r-', type: 'auto' }], headerRow: false });
     else { ed.commands.setTextSelection({ from: 1, to: ed.state.doc.child(0).nodeSize + ed.state.doc.child(1).nodeSize + ed.state.doc.child(2).nodeSize + ed.state.doc.child(3).nodeSize + 2 }); ed.commands.sortParagraphs({ descending: what === 's-', type: 'auto' }); }
@@ -500,6 +503,13 @@ describe('undoing block changes of both to the start', () => {
     ['01', '1cut>lima 0delrow>kilo'], ['10', '0r->lima 1cut>oscar'], ['10', '1r->lima 0heading>mango'], ['10', '1r->lima 0heading>oscar'], ['01', '0list>oscar 1r->lima'],
     ['10', '0enter>delta 0up>echo 1heading>delta'], ['10', '0s>delta 0s->delta 1heading>bravo'],
     ['10', '1list>delta 1list>echo'], ['01', '0s>delta 1list>alpha'], ['01', '0heading>cargo 1s>delta'], ['01', '0heading>delta 1s->delta'], ['10', '1heading>cargo 0s>delta'], ['01', '1up>echo 0heading>alpha'],
+    ['01', '0s>delta 1up>bravo'], ['01', '0s>delta 1up>delta'], ['01', '0s>delta 1up>echo'], ['01', '0s->delta 1up>cargo'],
+    ['10', '1s>delta 0up>bravo'], ['10', '1s>delta 0up>delta'], ['10', '1s>delta 0up>echo'], ['10', '1s->delta 0up>cargo'],
+    ['01', '1s->delta 0heading>echo'], ['01', '1up>cargo 0heading>cargo'], ['01', '1up>echo 0heading>echo'],
+    ['01', '0heading>alpha 1list>echo'], ['01', '0heading>delta 1list>echo'], ['01', '0heading>alpha 1heading>echo'],
+    ['01', '0del>delta 1heading>echo'], ['01', '0del>delta 1list>echo'], ['01', '0del>alpha 1heading>echo'], ['01', '0del>alpha 1list>echo'], ['10', '1s->delta 0list>echo'],
+    ['01', '0join>apple 1list>hotel'], ['01', '0join>echo 1list>apple'], ['01', '0join>apple 1heading>hotel'],
+    ['01', '0delrow>papa 1cut>mango 1deltable>nova'], ['10', '1s->delta 0enter>apple'], ['10', '1up>bingo 0enter>cargo'], ['01', '1s->delta 0enter>apple'], ['01', '1up>bingo 0enter>cargo'],
   ])('%s after %s', async (who, steps) => {
     open(TEXT, START);
     await relay();
@@ -507,6 +517,20 @@ describe('undoing block changes of both to the start', () => {
     for (const s of steps.split(' ')) await run(s);
     for (const i of who) for (let n = 0; cs[+i].undo.undoManager.undoStack.length && n < 20; n++) { cs[+i].undo.undoManager.undo(); await relay(); }
     expect(cs.map((c) => lines(c.ed))).toEqual([was, was]);
+  });
+  it.each(['echo', 'lima', 'delta'])('typing the other deleted and brought back goes with its author\'s undo: before %s', async (word) => {
+    open(TEXT, START);
+    await relay();
+    const was = lines(cs[0].ed);
+    await run(`1type>${word}`);
+    const typed = lines(cs[0].ed);
+    await run('0cut>typed ');
+    cs[0].undo.undoManager.undo(); await relay();
+    expect(cs.map((c) => lines(c.ed))).toEqual([typed, typed]);
+    cs[1].undo.undoManager.undo(); await relay();
+    expect(cs.map((c) => lines(c.ed))).toEqual([was, was]);
+    cs[1].undo.undoManager.redo(); await relay();
+    expect(cs.map((c) => lines(c.ed))).toEqual([typed, typed]);
   });
   it('a word whose paragraph both have written again stays', async () => {
     open(TEXT, START);
@@ -596,5 +620,80 @@ describe('several changes, all undone by one and then by the other, end at the s
     }
     for (const c of [cs[first], cs[1 - first]]) while (c.undo.undoManager.undoStack.length) { c.undo.undoManager.undo(); await relay(); }
     expect(cs.map((c) => text(c.ed))).toEqual([start, start]);
+  });
+});
+
+// One formats a word, the other parts it: every letter that stands apart loses the mark with the rest.
+describe('undoing a mark on text the other parted', () => {
+  const text = (t: string, ...marks: object[]) => ({ type: 'text', text: t, marks });
+  const BOLD = { type: 'bold' };
+  // `[` and `]` stand around the letters that carry a mark.
+  const lines = (ed: Editor) => { const out: string[] = []; ed.state.doc.forEach((n) => {
+    if (!n.isTextblock) return;
+    let s = '';
+    n.forEach((c) => { s += c.isText ? (c.marks.length ? `[${c.text}]` : c.text) : '#'; });
+    out.push(s.replaceAll('][', ''));
+  }); return out.join('/'); };
+  const PARTS: Record<string, (ed: Editor) => unknown> = {
+    'a note': (ed) => ed.commands.insertNote('endnote'), 'a picture': (ed) => ed.commands.setImage({ src: PNG, width: 8, height: 6 } as never),
+    Enter: (ed) => ed.commands.splitBlock(), 'a formula': (ed) => ed.commands.insertContent({ type: 'formula', attrs: { latex: 'x' } }),
+  };
+  const MARKS: [string, object[], (ed: Editor) => void, string, string][] = [
+    ['bold', [text('abcdefgh')], (ed) => { ed.commands.setTextSelection({ from: 3, to: 8 }); ed.commands.toggleBold(); }, 'abcdefgh', 'ab[cdefg]h'],
+    ['a colour', [text('abcdefgh')], (ed) => { ed.commands.setTextSelection({ from: 3, to: 8 }); ed.commands.setColor('#ff0000'); }, 'abcdefgh', 'ab[cdefg]h'],
+    ['a comment', [text('abcdefgh')], (ed) => { ed.view.dispatch(ed.state.tr.addMark(3, 8, ed.schema.marks.comment.create({ id: 'k', text: 'hm' }))); }, 'abcdefgh', 'ab[cdefg]h'],
+    ['bold taken off', [text('ab'), text('cdefg', BOLD), text('h')], (ed) => { ed.commands.setTextSelection({ from: 3, to: 8 }); ed.commands.unsetBold(); }, 'ab[cdefg]h', 'abcdefgh'],
+    ['bold beside bold', [text('ab'), text('cde', BOLD), text('fgh')], (ed) => { ed.commands.setTextSelection({ from: 6, to: 8 }); ed.commands.setBold(); }, 'ab[cde]fgh', 'ab[cdefg]h'],
+  ];
+  const at = (s: string, i: number, part: string) => { let n = 0; for (let k = 0; k < s.length; k++) if (/\w/.test(s[k]) && n++ === i) return `${s.slice(0, k)}${part}${s.slice(k)}`; return s; };
+  const cut = (s: string, sep: string) => { const t = at(s, 4, '|'), [l, r] = t.split('|'); return l.lastIndexOf('[') > l.lastIndexOf(']') ? `${l}]${sep}[${r}` : l + sep + r; };
+  for (const [mark, content, format, plain, marked] of MARKS) for (const [part, insert] of Object.entries(PARTS)) for (const first of [0, 1]) it(`${mark}, parted by ${part}, ${'AB'[first]} undoes first`, async () => {
+    open([], { type: 'doc', content: [{ type: 'paragraph', content }, { type: 'paragraph', content: [text('end')] }] });
+    const [a, b] = cs, sep = part === 'Enter' ? '/' : '#';
+    const want = async (s: string) => { await relay(); expect(cs.map((c) => lines(c.ed).replace('/end', ''))).toEqual([s, s]); };
+    format(a.ed); await want(marked);
+    b.ed.commands.setTextSelection(5); insert(b.ed); await want(cut(marked, sep));
+    if (first) { b.undo.undoManager.undo(); await want(marked); b.undo.undoManager.redo(); await want(cut(marked, sep)); }
+    for (let n = 0; n < 2; n++) {
+      a.undo.undoManager.undo(); await want(cut(plain, sep));
+      a.undo.undoManager.redo(); await want(cut(marked, sep));
+    }
+    a.undo.undoManager.undo(); await want(cut(plain, sep));
+    b.undo.undoManager.undo(); await want(plain);
+  });
+  it.each([
+    ['the other joins a bold paragraph on', (ed: Editor) => ed.view.dispatch(ed.state.tr.join(10)), 'abcdefgh[end]', '[abcdefghend]', 'abcdefgh/[end]'],
+    ['the other types at its start', (ed: Editor) => { ed.commands.setTextSelection(1); ed.commands.insertContent('X'); }, 'Xabcdefgh/[end]', '[Xabcdefgh]/[end]', 'abcdefgh/[end]'],
+    ['the other makes more bold', (ed: Editor) => { ed.commands.setTextSelection({ from: 1, to: 14 }); ed.commands.setBold(); }, 'abcdefgh/[end]', '[abcdefgh]/[end]', 'abcdefgh/[end]'],
+    ['the other deletes it and undoes that', (ed: Editor, um: Y.UndoManager) => { ed.view.dispatch(ed.state.tr.delete(1, 9)); um.undo(); }, 'abcdefgh/[end]', '[abcdefgh]/[end]', 'abcdefgh/[end]'],
+  ] as const)('%s', async (_name, change, undone, redone, all) => {
+    open([], { type: 'doc', content: [{ type: 'paragraph', content: [text('abcdefgh')] }, { type: 'paragraph', content: [text('end', BOLD)] }] });
+    const [a, b] = cs;
+    a.ed.commands.setTextSelection({ from: 1, to: 9 }); a.ed.commands.toggleBold(); await relay();
+    change(b.ed, b.undo.undoManager); await relay();
+    for (const [c, what, want] of [[a, 'undo', undone], [a, 'redo', redone], [a, 'undo', undone], [b, 'undo', all]] as const) {
+      c.undo.undoManager[what](); await relay();
+      expect(cs.map((x) => lines(x.ed))).toEqual([want, want]);
+    }
+  });
+  it('an Enter undone gives the part behind a mark no more of it', async () => {
+    open([], { type: 'doc', content: [{ type: 'paragraph', content: [text('abcdefgh')] }] });
+    const [a, b] = cs;
+    a.ed.commands.setTextSelection({ from: 1, to: 6 }); a.ed.commands.toggleBold(); await relay();
+    b.ed.commands.setTextSelection(3); b.ed.commands.splitBlock(); await relay();
+    b.undo.undoManager.undo(); await relay();
+    for (const c of cs) expect(lines(c.ed)).toBe('[abcde]fgh');
+  });
+  it('typing behind the cut follows, a mark of the other stays', async () => {
+    open([], { type: 'doc', content: [{ type: 'paragraph', content: [text('abcdefgh')] }] });
+    const [a, b] = cs;
+    a.ed.commands.setTextSelection({ from: 1, to: 9 }); a.ed.commands.toggleBold(); await relay();
+    b.ed.commands.setTextSelection(5); b.ed.commands.splitBlock(); await relay();
+    b.undo.undoManager.lastChange = 0;
+    b.ed.commands.setTextSelection(9); b.ed.commands.insertContent('X'); await relay();
+    b.undo.undoManager.lastChange = 0;
+    b.ed.commands.setTextSelection({ from: 7, to: 8 }); b.ed.commands.toggleItalic(); await relay();
+    a.undo.undoManager.undo(); await relay();
+    for (const c of cs) expect(lines(c.ed)).toBe('abcd/[e]fXgh');
   });
 });

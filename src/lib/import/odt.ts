@@ -82,7 +82,7 @@ import { levelLooks, ownLevelTabs, rowFormatOf, rowsDir, rowTabs, type IndexKind
 import { tocMarkCode, tocMarkOf } from '../editor/extensions/tocEntryField';
 import { carriedSwitches, keptSwitches } from './docxTocField';
 import { cleanIndexEntry, EDENTEXT_NS, pagePrint, parseIndexPages } from '../editor/extensions/indexEntry';
-import type { RevFormat } from '../editor/extensions/trackChanges';
+import { UNFORMATTED_MARKS, type RevFormat } from '../editor/extensions/trackChanges';
 import { isBibType } from '../editor/extensions/bibliographyEntry';
 import { citationStyleFromTemplate } from '../utils/citationStyle';
 import { pictureMarkScale, readMark, type MarkSet, type PageDecor, type PageMark } from '../storage/pageDecor';
@@ -3656,7 +3656,8 @@ function ownFormat(json: string | null): Partial<RevFormat> | null {
 }
 const ownMarks = (json: string | null): Record<string, unknown>[] | null => {
   const v = ownJson(json);
-  return Array.isArray(v) && v.every((m) => typed(m)) ? v : null;
+  // A link is no format: one here would pass by the check of its address.
+  return Array.isArray(v) && v.every((m) => typed(m) && !UNFORMATTED_MARKS.has(m.type)) ? v : null;
 };
 
 // A paragraph mark struck through: the registry holds a block per side, the body one
