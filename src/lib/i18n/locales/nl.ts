@@ -1180,6 +1180,7 @@ const nl: Messages = {
   },
   textBox: {
     toolbar: 'Opties voor tekstvak',
+    textHidden: 'De tekst past niet in dit tekstvak. Wat onder de rand valt, wordt niet weergegeven en niet afgedrukt.',
     wrapInline: 'In tekstregel',
     wrapLeft: 'Tekstterugloop, tekstvak links',
     wrapRight: 'Tekstterugloop, tekstvak rechts',

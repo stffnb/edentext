@@ -1169,6 +1169,7 @@ const pt: Messages = {
   },
   textBox: {
     toolbar: 'Opções da caixa de texto',
+    textHidden: 'O texto não cabe nesta caixa. O que fica abaixo da borda não é exibido nem impresso.',
     wrapInline: 'Em linha com o texto',
     wrapLeft: 'Moldar texto — caixa à esquerda',
     wrapRight: 'Moldar texto — caixa à direita',

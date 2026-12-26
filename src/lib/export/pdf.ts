@@ -155,7 +155,7 @@ function buildClone(paper: HTMLElement, pageW: number, markup: boolean, hidden =
 [data-pdf-export] .paper .tiptap { background:none !important; }
 [data-pdf-export] .column-resize-handle, [data-pdf-export] .row-resize-handle { display:none !important; }
 [data-pdf-export] .selectedCell::after { display:none !important; }
-[data-pdf-export] :is(.image-resize-handle, .image-rotate-handle) { display:none !important; }
+[data-pdf-export] :is(.image-resize-handle, .image-rotate-handle, .textbox-hidden-mark) { display:none !important; }
 [data-pdf-export] :is(.image-crop, .textbox-rotor) { outline:none !important; }
 /* No selection highlight in the output — and its color-mix background computes to a
    color() value html2canvas cannot parse, which aborted the whole capture. */
@@ -1619,7 +1619,7 @@ const TEXT_CSS = `/* generateHTML drops TipTap's .tableWrapper; mirror its (zero
 /* The line under or through a recorded change, which its decoration draws in the editor. */
 .paper:not([data-plain-markup]) .tiptap .pm-insertion { text-decoration: underline; }
 .paper:not([data-plain-markup]) .tiptap .pm-deletion { text-decoration: line-through; }
-.column-resize-handle, .row-resize-handle, .is-editor-empty::before { display: none !important; }
+.column-resize-handle, .row-resize-handle, .textbox-hidden-mark, .is-editor-empty::before { display: none !important; }
 /* The transparent ¶ is out of flow (in flow only in a columns section), yet a PDF keeps it as text. */
 .paper .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10):not(.columns-node *)::after { content: none !important; }
 `;

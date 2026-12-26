@@ -1171,6 +1171,7 @@ const zhHant: Messages = {
   },
   textBox: {
     toolbar: '文字方塊選項',
+    textHidden: '文字超出了此文字方塊。下邊緣以下的內容不會顯示，也不會列印。',
     wrapInline: '與文字排列',
     wrapLeft: '文繞圖——方塊靠左',
     wrapRight: '文繞圖——方塊靠右',

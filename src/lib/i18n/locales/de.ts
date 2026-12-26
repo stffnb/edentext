@@ -1171,6 +1171,7 @@ const de: Messages = {
   },
   textBox: {
     toolbar: 'Textfeld-Optionen',
+    textHidden: 'Der Text passt nicht in dieses Textfeld. Was unter dem Rand liegt, wird nicht angezeigt und nicht gedruckt.',
     wrapInline: 'Mit Text in Zeile',
     wrapLeft: 'Textumbruch – Feld links',
     wrapRight: 'Textumbruch – Feld rechts',

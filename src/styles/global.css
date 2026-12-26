@@ -1093,6 +1093,8 @@ input[type='radio'] { accent-color: var(--w-accent-fill); }
      the app's own slate would differ from a run the file colours #000000. */
   --color-page-text: #000000;
   --color-page-border: #e2e8f0;
+  /* A warning on the sheet, which is white in the dark theme too. */
+  --color-page-danger: #c42b1c;
   /* What a sheet casts on the desk (PageShadowLayer). */
   --page-shadow: 0 1px 2px rgb(30 50 70 / 12%), 0 3px 14px rgb(30 50 70 / 12%);
   --scrollbar-thumb: #cbd5e1;
@@ -1129,6 +1131,7 @@ input[type='radio'] { accent-color: var(--w-accent-fill); }
   --color-page-bg: #161b22;
   --color-page-plain: #161b22;
   --color-page-text: #e6edf3;
+  --color-page-danger: #ff8a80;
   --color-page-border: #30363d;
   --page-shadow: 0 2px 14px rgb(0 0 0 / 55%);
   --scrollbar-thumb: var(--color-primary);

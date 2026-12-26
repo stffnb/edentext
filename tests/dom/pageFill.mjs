@@ -257,6 +257,44 @@ export async function belowFrames(browser, port, check, pageErrors) {
   }
 }
 
+// Text a box clips, at its fixed height or where its page ends, is marked at the edge on the
+// screen and not in print; empty lines past the edge are no text; a header's box ends with its sheet.
+export async function hiddenBoxText(browser, port, check, pageErrors) {
+  const box = (content, attrs = {}) => p([{ type: 'textBox', attrs: { width: 300, height: 60, wrap: 'inline', ...attrs }, content }]);
+  const fixed = { fixedHeight: true };
+  const { page, close } = await opened(browser, port, pageErrors, 'hidden box text', [
+    box(plain(80)), box(plain(20), fixed), box([...plain(2), ...Array.from({ length: 9 }, () => p())], fixed), box(plain(20)), ...plain(4),
+  ], { 'edentext-header': JSON.stringify({ type: 'doc', content: [box(plain(80), { wrap: 'through' })] }) });
+  try {
+    const marks = (zone) => page.evaluate((zone) => {
+      const sheets = [...document.querySelectorAll('.page-sheet')].map((s) => s.getBoundingClientRect());
+      return [...document.querySelectorAll(zone ? '.hf-layer .hf-header .textbox-node' : '.tiptap-host .textbox-node')].map((b) => {
+        const m = b.querySelector('.textbox-hidden-mark'), r = b.getBoundingClientRect();
+        const on = sheets.some((s) => r.top >= s.top - 1 && r.bottom <= s.bottom + 1);
+        return `${m && getComputedStyle(m).display !== 'none' && m.getAttribute('aria-label') ? 'marked' : 'plain'}${on ? '' : ' past its sheet'}`;
+      });
+    }, zone);
+    const body = await marks(false), header = await marks(true);
+    check(body.join() === 'marked,marked,plain,plain', `text clipped by a cut or a fixed box is marked, empty lines are not (${body})`);
+    check(header.length > 1 && header.every((m) => m === 'marked'), `a header's box ends with every sheet and is marked (${header})`);
+    await page.evaluate(() => {
+      const { editor } = document.querySelector('.tiptap-host .tiptap');
+      let at = 0, n = 0;
+      editor.state.doc.descendants((node, pos) => { if (node.type.name === 'textBox' && ++n === 2) at = pos; });
+      editor.view.dispatch(editor.state.tr.setNodeAttribute(at, 'fixedHeight', false));
+    });
+    await settle(page, true, 30_000, 800);
+    const grown = await marks(false);
+    check(grown[1] === 'plain', `a box that grows to its text loses the mark (${grown})`);
+    check(!/textbox-hidden-mark"/.test(await vectorHtml(page)), 'the vector PDF has no mark');
+    await page.emulateMedia({ media: 'print' });
+    const printed = await marks(false);
+    check(printed[0].startsWith('plain'), `no mark in print (${printed})`);
+  } finally {
+    await close();
+  }
+}
+
 // A table row no page's columns hold together runs on in one column: every line on a sheet, in
 // its text area, and the rows after it back in the columns; typed in and undone, the same.
 export async function tallRowInColumns(browser, port, check, pageErrors) {
@@ -471,6 +509,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     await tallLines(browser, port, check, pageErrors);
     await longBlocks(browser, port, check, pageErrors);
     await belowFrames(browser, port, check, pageErrors);
+    await hiddenBoxText(browser, port, check, pageErrors);
     await tallRowInColumns(browser, port, check, pageErrors);
     await hyphenAtPageEnd(browser, port, check, pageErrors);
     await insertedPictures(browser, port, check, pageErrors);
@@ -480,4 +519,28 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     if (server) process.kill(-server.pid);
   }
   if (failures.length) { console.log(`\n${failures.length} failed`); process.exit(1); }
+}
+
+// The paper stays unpainted until the editor is in it: Chromium pays for one first painted
+// empty with a slower frame on every key of a long document.
+export async function emptyPaper(browser, port, check, pageErrors) {
+  const context = await browser.newContext({ viewport: { width: 1400, height: 1000 }, locale: 'en-US', serviceWorkers: 'block' });
+  const page = await context.newPage();
+  collectErrors(page, pageErrors, 'empty paper: ');
+  await page.addInitScript(() => {
+    new MutationObserver((_, seen) => {
+      const paper = document.querySelector('.paper');
+      if (!paper) return;
+      seen.disconnect();
+      window.__paper = [paper.querySelector('.tiptap') ? 'with editor' : 'empty', getComputedStyle(paper).visibility];
+    }).observe(document, { childList: true, subtree: true });
+  });
+  try {
+    await page.goto(`http://localhost:${port}/`, { waitUntil: 'load' });
+    await settle(page, true, 60_000, 800);
+    const seen = await page.evaluate(() => [...window.__paper, getComputedStyle(document.querySelector('.paper')).visibility]);
+    check(seen.join() === 'empty,hidden,visible', `the paper shows only once the editor is in it (${seen})`);
+  } finally {
+    await context.close();
+  }
 }

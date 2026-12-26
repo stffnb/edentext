@@ -11,6 +11,7 @@ import { isLeftPage, printedPageNumber, sectionAtTop } from '../../storage/pageN
 import { PX_PER_CM } from '../../storage/pageMargins';
 import { RESYNC_NOTES, setNoteAnchorPages } from './notes';
 import { coordsAt } from './overlay';
+import { markHiddenText } from './boxOverflow';
 import { revealCaretAfterLayout } from '../revealCaret';
 import { emphasisReach } from './emphasisMarks';
 import { parseBorderAttr } from './tableCellBorders';
@@ -2965,6 +2966,7 @@ export const PageBreaks = Extension.create({
         function suspendLayout() {
           editorView.dom.style.minHeight = '';
           cutTallFrames(editorView, readVerticalMargins(editorView.dom), false);
+          markHiddenText([...editorView.dom.querySelectorAll<HTMLElement>('.textbox-node')]);
           lastAnnounced = '';
           lastPlacementsKey = '';
           seenLayouts = new Map();
@@ -3005,6 +3007,7 @@ export const PageBreaks = Extension.create({
 
           const vm = readVerticalMargins(dom);
           cutTallFrames(editorView, vm, !draft);
+          markHiddenText([...dom.querySelectorAll<HTMLElement>('.textbox-node')]);
 
           const csRoot = getComputedStyle(dom);
           // Page 1's own header/footer (different first page) may reach further than the

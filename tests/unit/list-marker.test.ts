@@ -158,6 +158,18 @@ describe('list marker formatting', () => {
       expect(style).toContain('style:parent-style-name="Strong_20_Emphasis"');
     });
 
+    // A field is no text portion, and a page break before the item is no part of it.
+    it('gives a list no format of its own that opens with a field, and keeps one behind a page break', async () => {
+      const slanted = [{ type: 'italic' }];
+      const list = (attrs: object, ...inline: unknown[]) => ({ type: 'bulletList', content: [{ type: 'listItem', content: [{ type: 'paragraph', attrs, content: inline }] }] });
+      const field = { type: 'doc', content: [list({}, { type: 'variableField', attrs: { name: 'firm', text: '' }, marks: slanted }, text('a', slanted))] };
+      const broken = { type: 'doc', content: [{ type: 'paragraph' }, list({ breakBefore: 'page' }, text('b', slanted))] };
+      const levels = async (d: unknown) => strFromU8(unzipSync(await buildOdt(d as never))['content.xml']).match(/text:level="1" text:style-name="MK\d+"/g)?.length ?? 0;
+      expect([await levels(field), await levels(broken)]).toEqual([0, 1]);
+      const back = await importOdt(await buildOdt(field as never));
+      expect((back.content as { content: { attrs?: { markerFormat?: unknown } }[] }).content[0].attrs?.markerFormat ?? null).toBeNull();
+    });
+
     // The style has to land in styles.xml: LibreOffice ignores the level's reference
     // when it resolves to an automatic style (probed).
     it('points the ODF level definition at a named character style', () => {

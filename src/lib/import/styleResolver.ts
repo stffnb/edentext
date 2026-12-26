@@ -479,6 +479,8 @@ export class StyleResolver {
       result.text = layerTextProps(result.text, entry.text);
       resolvePercentSize(result.text, inherited);
       result.para = entry === def ? { ...entry.para } : layerParaProps(result.para, entry.para, poolDefaults);
+      // A frame's own fo:border replaces the sides it inherits.
+      if (family === 'graphic' && entry.misc['fo:border']) for (const side of ['top', 'bottom', 'left', 'right']) delete result.misc[`fo:border-${side}`];
       Object.assign(result.misc, entry.misc);
     }
     this.mergedCache.set(cacheKey, result);

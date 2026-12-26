@@ -15,6 +15,7 @@ import type { EditorState } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { EditorView } from '@tiptap/pm/view';
 import { placeFrameSoon, placeInColumn, placeTogether, freeDragX, repaginateResized } from './pageBreaks';
+import { markHiddenText } from './boxOverflow';
 import { frameAlignAttr, fromSheet, liftPx } from '../../utils/frameAlign';
 import { posAtPoint } from './overlay';
 import { HANDLES, MIN_SIZE_PX, liftCm, asWrapSide, type WrapSide, inlineMargin, clamp, parsePx, frameMargins, parseWrapGap, wrapGapText, BOX_WRAP_GAP, type WrapGap, unstackFloat, pageContentHeightPx, sinkFrame, wrapGap, applyRunThrough, runInZone, setAcross, clearPagePlace, startFreeMove, startGroupMove, freeMoveTr, dragCopies, droppedFrameAttrs, takeFocus, pickFrame, frameOffsets, withKeptPictures, type WrapMode } from './image';
@@ -782,6 +783,7 @@ export const TextBox = Node.create({
         view: () => ({
           update(view, prev) {
             const { selection } = view.state;
+            if (view.state.doc !== prev.doc && view.dom.closest('.hf-zone')) markHiddenText([...view.dom.querySelectorAll<HTMLElement>('.textbox-node')]);
             if (boxDepthAt(prev.selection.$head) < 0 || prev.selection.eq(selection)) return;
             const at = boxDepthAt(selection.$head) < 0 ? null : view.domAtPos(selection.head).node;
             for (const el of view.dom.querySelectorAll('[data-frame-cut] .textbox-content')) if (!at || !el.contains(at)) el.scrollTop = 0;
@@ -886,6 +888,8 @@ function observeFit(rotor: HTMLElement, view: TextBoxView): void {
   fitObserver ??= new ResizeObserver((entries) => {
     const jobs = entries.map((e) => [fitted.get(e.target), rotorSize(e.target as HTMLElement)] as const);
     placeTogether(() => { for (const [view, size] of jobs) view?.refit(size); });
+    // The body's boxes are looked at with each layout pass, a header's as they are sized.
+    markHiddenText(entries.map((e) => e.target.parentElement!).filter((box) => box?.closest('.hf-zone')));
   });
   fitObserver.observe(rotor);
 }

@@ -40,7 +40,7 @@ is not document content either: there is nothing to edit, delete or serialize.
 document stylesheet gives it that file's font, size and colour; `editor.css` supplies
 LibreOffice's 10pt only for a note that names none. The style's **indent** replaces the stock
 hang too: `styleCss` gives `.note` a rule of its own for a style that names one, the mark as wide
-as its hang. A style naming none keeps the stock hang, unless the importer states a 0. The **DOCX** export writes that style as the note
+as its hang. A style naming none keeps the stock hang, unless the importer states a 0; both exports state that hang on the note (`drawnNoteHang`), as a reader would set it at the margin. The **DOCX** export writes that style as the note
 paragraph's `w:pStyle` and defines it; only a note naming none falls to the stock
 `FootnoteText`/`EndnoteText`, whose 10pt the importer suppresses again. A DOCX note
 paragraph naming no `w:pStyle` is in the default paragraph style, as anywhere else (probed:

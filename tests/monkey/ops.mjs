@@ -455,12 +455,13 @@ export function monkeyOn(page) {
       (n.content ?? []).forEach(lookless);
       return n;
     };
-    // A note in a named style without an indent goes out in DOCX with the hang the editor
-    // draws it in (noteIndentOut, export/docx.ts).
+    // A note in a named style without an indent goes out with the hang the editor draws it
+    // in (drawnNoteHang); one placed at the margin goes out in DOCX with none.
     const hungNotes = (n) => {
       const para = n.type === 'note' && sheet?.paragraph[n.attrs?.styleName] ? resolveStyle(sheet, n.attrs.styleName, 'paragraph').para ?? {} : null;
       if (para && !para.indent && !para.indentFirst) {
         if (!ownNoteIndent(n.attrs)) n.attrs = { ...n.attrs, indent: NOTE_HANG_CM, indentFirst: -NOTE_HANG_CM };
+        else if (ext === 'docx' && n.attrs.indent === 0 && n.attrs.indentFirst === 0) n.attrs = { ...n.attrs, indent: null, indentFirst: null };
       }
       (n.content ?? []).forEach(hungNotes);
       return n;
@@ -554,7 +555,9 @@ export function monkeyOn(page) {
         else if (chartPictures.has(key) && n.attrs.src?.startsWith('data:image/png')) n.attrs.src = 'chart';
       }
       // The importers keep a frame's distance to a tenth of a millimetre.
-      if ((n.type === 'image' || n.type === 'textBox') && typeof n.attrs?.wrapOffsetY === 'number') n.attrs.wrapOffsetY = Math.round(n.attrs.wrapOffsetY * 100) / 100;
+      if (n.type === 'image' || n.type === 'textBox') for (const k of ['wrapOffset', 'wrapOffsetY']) if (typeof n.attrs?.[k] === 'number') n.attrs[k] = Math.round(n.attrs[k] * 100) / 100;
+      // Read back, a side float leads its paragraph, where an offset of 0 and none are one place.
+      if ((n.type === 'image' || n.type === 'textBox') && /^(left|right)$/.test(n.attrs?.wrap ?? '') && n.attrs.wrapOffsetY === 0 && !n.attrs.wrapFromPage && !n.attrs.wrapFromBody) delete n.attrs.wrapOffsetY;
       // Word has no anchored drawing inside a text box, so a frame in one goes out inline.
       if (boxed && ext === 'docx' && (n.type === 'image' || n.type === 'textBox') && n.attrs) n.attrs = { ...n.attrs, wrap: null, inFront: null };
       // A block in a box or a cell carries no style name (import/CLAUDE.md), so its chain
@@ -586,8 +589,8 @@ export function monkeyOn(page) {
     // A list's type is only what its marker draws: where the document's own list style
     // governs the depth, that level's kind decides it (listStyles.ts) and neither file
     // carries a node type beside it. Both sides compare the drawn kind.
-    // A number its depth draws by itself reads back unnamed.
-    const { childCycle, defaultOrderedTypeAt, ROOT_ORDERED_CYCLE } = await import('/src/lib/utils/orderedListTypes.ts');
+    // A numbering that is its depth's default is read back unset; the two draw the same.
+    const { childCycle, orderedTypeAttrAt, ROOT_ORDERED_CYCLE } = await import('/src/lib/utils/orderedListTypes.ts');
     const effListKinds = (n, style = null, depth = 0, cycle = ROOT_ORDERED_CYCLE) => {
       const list = n.type === 'bulletList' || n.type === 'orderedList';
       const own = list && depth === 0 ? sheet?.list?.[n.attrs?.listStyleName] ?? null : style;
@@ -605,11 +608,10 @@ export function monkeyOn(page) {
         n.attrs = { ...(n.attrs ?? {}), ...count, listStyleName: null, indent: eff.indent || null, hanging: eff.hanging,
           bulletChar: eff.kind === 'bullet' ? eff.bulletChar ?? defaultLevelBullet(depth + 1) : null };
       }
-      const ordered = n.type === 'orderedList';
-      const type = ordered ? effectiveListLevel(n.attrs ?? {}, true, own, depth + 1).listStyleType : null;
-      if (ordered) n.attrs.listStyleType = type === defaultOrderedTypeAt(cycle) ? null : type;
-      const below = list ? childCycle(cycle, type, ordered) : n.type === 'listItem' ? cycle : ROOT_ORDERED_CYCLE;
-      for (const c of n.content ?? []) effListKinds(c, own, depth + (list ? 1 : 0), below);
+      const key = n.attrs?.listStyleType;
+      const inner = list ? childCycle(cycle, key, n.type === 'orderedList') : n.type === 'listItem' ? cycle : ROOT_ORDERED_CYCLE;
+      if (n.type === 'orderedList' && key) n.attrs.listStyleType = orderedTypeAttrAt(key, cycle);
+      for (const c of n.content ?? []) effListKinds(c, own, depth + (list ? 1 : 0), inner);
       return n;
     };
     // A label as drawn: first portion over the block's paragraph style (listMarker.ts).
@@ -631,7 +633,7 @@ export function monkeyOn(page) {
       : b.attrs?.fontSize ?? `${resolveStyle(sheet, b.attrs?.styleName ?? `Heading ${b.attrs?.level ?? 1}`, 'paragraph').text?.fontSizePt ?? 12}pt`);
     const strutted = foldColumns(json.content ?? []).map((b) => (b.type === 'heading' ? smallestStrut(structuredClone(b), headingSize) : b));
     const drawn = drawnFields({ ...json, content: strutted });
-    const held = effListKinds(styled(drawnMarkers(ext === 'docx' ? hungNotes(drawn) : drawn)));
+    const held = effListKinds(styled(drawnMarkers(hungNotes(drawn))));
     // Word's list model is flat — an item's further blocks are unnumbered paragraphs at its
     // indent, and nesting is the numbering's — so the DOCX leg compares a list's content
     // flat, without its structure or the indent Word writes on a block it does not number.

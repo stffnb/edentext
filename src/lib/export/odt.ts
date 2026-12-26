@@ -19,7 +19,7 @@ import { pageDimsCm, type PageFormat } from '../storage/pageFormat';
 import { DEFAULT_TAB_INTERVAL_CM } from '../storage/tabInterval';
 import { HF_DISTANCE_CM, HF_ZONE_KEYS, hfIsEmpty, leftMargins, zonesInPlay, type HfDoc, type HfFrame, type HfFrames, type HfSet, type HfZoneKey } from '../storage/headerFooter';
 import { DEFAULT_NOTE_SETTINGS, ODF_CHICAGO, NOTE_FONT_SIZE_PT, NOTE_INDENT_CM, type NoteKind, type NoteNumFormat, type NoteSettings } from '../storage/noteSettings';
-import { noteParaAttrs } from '../utils/noteParagraph';
+import { drawnNoteHang, noteParaAttrs } from '../utils/noteParagraph';
 import { listStarts } from '../editor/extensions/listStyle';
 import { docInfoAsForeign } from '../editor/extensions/docInfoField';
 import { isUserField, undeclaredConditionVars, userFieldAsForeign, userFieldDecl, variableMap } from '../editor/extensions/userFields';
@@ -2059,17 +2059,19 @@ function replaceNotes(doc: TiptapNode, notes: NoteExport[]): TiptapNode {
       const a = note.attrs ?? {};
       const id = String(a.id ?? '');
       const styleName = typeof a.styleName === 'string' && a.styleName ? a.styleName : null;
+      const para = styleName && exportSheet.paragraph[styleName] ? resolveStyle(exportSheet, styleName).para : null;
+      const own = { ...noteParaAttrs(a), ...drawnNoteHang(a, para) };
       const known = bodies.get(id);
       if (known) {
         known.paragraphs.push(note.content ?? []);
         known.styleNames.push(styleName);
-        known.own.push(noteParaAttrs(a));
+        known.own.push(own);
       } else {
         bodies.set(id, {
           paragraphs: [note.content ?? []],
           label: typeof a.label === 'string' && a.label ? a.label : null,
           styleNames: [styleName],
-          own: [noteParaAttrs(a)],
+          own: [own],
         });
       }
     }

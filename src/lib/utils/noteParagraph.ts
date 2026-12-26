@@ -16,6 +16,10 @@ export const NOTE_HANG_CM = 0.6;
 /** Whether the note states its own left and first-line indent, which come as a pair. */
 export const ownNoteIndent = (a: Attrs | undefined): boolean => a?.indent != null || a?.indentFirst != null;
 
+/** The hang a note is drawn with where neither it nor its style (`para`) names an indent; a file states it. */
+export const drawnNoteHang = (a: Attrs | undefined, para: { indent?: unknown; indentFirst?: unknown } | null | undefined): Attrs =>
+  para && !para.indent && !para.indentFirst && !ownNoteIndent(a) ? { indent: NOTE_HANG_CM, indentFirst: -NOTE_HANG_CM } : {};
+
 /** Whether the note's mark hangs in its indent: the editor then draws the gap after it, else the text's own tab does. */
 export const noteMarkHangs = (a: Attrs | undefined): boolean => !ownNoteIndent(a) || Number(a?.indentFirst ?? 0) < 0;
 
