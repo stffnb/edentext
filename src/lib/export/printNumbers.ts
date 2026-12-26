@@ -119,38 +119,6 @@ export function keepShortBlocks(host: El): void {
   }
 }
 
-/** Breaks a paragraph where the editor takes a floated frame on to the next page with its line:
- *  the engine would move the frame alone and run the text on above it. */
-export function breakBeforeFrames(host: El): void {
-  const live = livePage();
-  if (!live?.querySelector('[data-page-break-spacer]')) return;
-  for (const [block, copy] of pairBlocks(live, host)) {
-    if (!copy || block.closest('td, th, .columns-node')) continue;
-    const spacers = Array.from(block.querySelectorAll<El>(':scope > [data-page-break-spacer]')), opens = block.previousElementSibling?.matches('[data-page-break-spacer]');
-    if (!spacers.length && !opens) continue;
-    const nodes = textNodes(block), text = textOf(nodes);
-    const frames = Array.from(block.querySelectorAll<El>('.image-node, .textbox-node')).filter((f) => f.style.float && f.dataset.pageFloat == null);
-    // The whole paragraph, where its first lines have the frame.
-    const near = (parseFloat(getComputedStyle(block).lineHeight) || 24) * 1.5 * drawnZoom(block), top = block.getBoundingClientRect().top;
-    if (opens && frames.some((f) => f.getBoundingClientRect().top - top < near)) copy.style.breakBefore = 'page';
-    const broken: El[] = [];
-    for (const spacer of spacers) {
-      const end = spacer.getBoundingClientRect().bottom, line = 24 * drawnZoom(block);
-      if (!frames.some((f) => Math.abs(f.getBoundingClientRect().top - end) < line && spacer.compareDocumentPosition(f) & Node.DOCUMENT_POSITION_FOLLOWING)) continue;
-      const before = textOf(nodes.filter((n) => n.compareDocumentPosition(spacer) & Node.DOCUMENT_POSITION_FOLLOWING)).length;
-      const last = before ? spotIn(copy!, text, before - 1) : null;
-      if (!last) continue;
-      const stop = document.createElement('span');
-      stop.style.cssText = 'display: block; break-before: page';
-      const rest = last.at + 1 < last.node.length ? last.node.splitText(last.at + 1) : last.node.nextSibling;
-      last.node.parentNode!.insertBefore(stop, rest);
-      // A word broken there has its hyphen from the editor: the forced break draws none.
-      if (spacer.previousElementSibling?.matches('.pb-hyphen')) broken.push(stop);
-    }
-    for (const stop of broken) stop.before('-');
-  }
-}
-
 // The place of `text`'s character `at` in `whole`, which has a note's number more or a hidden run less; -1 where they part.
 function alongside(text: string, whole: string, at: number): number {
   const like = 12;

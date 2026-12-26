@@ -13,6 +13,7 @@
 import { pathToFileURL } from 'node:url';
 import { checker, collectErrors, openApp, previewServer, settle } from '../browser.mjs';
 import { vectorHtml } from './rasterPdf.mjs';
+import { pdfPages } from '../smoke/pdfPages.mjs';
 
 const ed = 'document.querySelector(".tiptap-host .tiptap")?.editor';
 const lines = (n) => Array.from({ length: n }, (_, i) => `<p>line${i}</p>`).join('');
@@ -180,7 +181,15 @@ export async function longBlocks(browser, port, check, pageErrors) {
       const apart = !content[1].attrs?.breakBefore || got.first === 1;
       check(apart && got.pages === pages && got.outside === 0 && filled, `${name} fills its pages' text area and nothing else (${JSON.stringify(got)})`);
       if (/over the page end/.test(name)) {
-        check(/<span style="[^"]*break-before: page[^>]*><\/span>[^<]*(<[^>]*>)*<img/.test(await vectorHtml(page)), `${name}, on the vector PDF's page too`);
+        // The page ends once, right above the frame's line, and prints as many pages.
+        const html = await vectorHtml(page), from = html.search(/<p[^>]*print-rest/);
+        check(/print-foot-breaks[^>]*><\/div>$/.test(html.slice(0, from)) && /^<p[^>]*>[^<]{0,90}<span class="print-frame"/.test(html.slice(from)) && !/break-before: page[^<]*><\/span>/.test(html),
+          `${name}, on the vector PDF's page too`);
+        if (browser.browserType().name() === 'chromium') {
+          await page.setContent(html, { waitUntil: 'load' });
+          const printed = pdfPages(await page.pdf({ preferCSSPageSize: true })).length;
+          check(printed === pages, `${name}, in as many printed pages (${printed})`);
+        }
       }
     } finally {
       await context.close();
@@ -474,7 +483,7 @@ export async function hyphenAtPageEnd(browser, port, check, pageErrors) {
         `${name} draws the hyphen of a word over the page end at the word (${JSON.stringify(got)})`);
       if (/taken along/.test(name)) {
         const html = await vectorHtml(page);
-        check(/\p{L}-<span style="[^"]*break-before: page/u.test(html) === got.drawn, `${name} keeps the hyphen on the vector PDF's page too`);
+        check(/\p{L}-<\/p><div class="print-foot/u.test(html) === got.drawn && !/--<\/p>|-<span style="[^"]*break-before/.test(html), `${name} keeps the hyphen on the vector PDF's page too`);
       }
     } finally {
       await close();
