@@ -501,6 +501,8 @@ export function monkeyOn(page) {
       // Word's table grid always carries widths, so a merged cell reads back with them.
       if (n.type === 'textBox') n.attrs = { ...n.attrs, width: n.attrs?.width ?? 280, height: n.attrs?.height ?? 96 };
       if (n.attrs?.colwidth) delete n.attrs.colwidth;
+      // Right is where a right-to-left block starts anyway, unless its style says otherwise.
+      if (n.attrs?.dir === 'rtl' && n.attrs.textAlign === 'right' && !(style && sheet && resolveStyle(sheet, style, 'paragraph').para?.textAlign)) delete n.attrs.textAlign;
       // A block running the page's own way inherits it, which is what both files say.
       if (n.attrs?.dir && n.attrs.dir === (pageRtl ? 'rtl' : 'ltr')) n.attrs.dir = null;
       // Word's drop cap is a paragraph of the letters themselves: one over no leading text
