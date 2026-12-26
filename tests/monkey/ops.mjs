@@ -455,13 +455,13 @@ export function monkeyOn(page) {
       (n.content ?? []).forEach(lookless);
       return n;
     };
-    // A note in a named style without an indent goes out in DOCX with the hang the editor
-    // draws it in (noteIndentOut, export/docx.ts); one placed at the margin with none.
+    // A note in a named style without an indent goes out with the hang the editor draws it
+    // in (drawnNoteHang); one placed at the margin goes out in DOCX with none.
     const hungNotes = (n) => {
       const para = n.type === 'note' && sheet?.paragraph[n.attrs?.styleName] ? resolveStyle(sheet, n.attrs.styleName, 'paragraph').para ?? {} : null;
       if (para && !para.indent && !para.indentFirst) {
         if (!ownNoteIndent(n.attrs)) n.attrs = { ...n.attrs, indent: NOTE_HANG_CM, indentFirst: -NOTE_HANG_CM };
-        else if (n.attrs.indent === 0 && n.attrs.indentFirst === 0) n.attrs = { ...n.attrs, indent: null, indentFirst: null };
+        else if (ext === 'docx' && n.attrs.indent === 0 && n.attrs.indentFirst === 0) n.attrs = { ...n.attrs, indent: null, indentFirst: null };
       }
       (n.content ?? []).forEach(hungNotes);
       return n;
@@ -600,7 +600,7 @@ export function monkeyOn(page) {
       : b.attrs?.fontSize ?? `${resolveStyle(sheet, b.attrs?.styleName ?? `Heading ${b.attrs?.level ?? 1}`, 'paragraph').text?.fontSizePt ?? 12}pt`);
     const strutted = foldColumns(json.content ?? []).map((b) => (b.type === 'heading' ? smallestStrut(structuredClone(b), headingSize) : b));
     const drawn = drawnFields({ ...json, content: strutted });
-    const held = effListKinds(styled(drawnMarkers(ext === 'docx' ? hungNotes(drawn) : drawn)));
+    const held = effListKinds(styled(drawnMarkers(hungNotes(drawn))));
     // Word's list model is flat — an item's further blocks are unnumbered paragraphs at its
     // indent, and nesting is the numbering's — so the DOCX leg compares a list's content
     // flat, without its structure or the indent Word writes on a block it does not number.

@@ -658,3 +658,16 @@ describe('the indent of a DOCX note', () => {
     }
   });
 });
+
+it('a note in a style without an indent keeps the hang it is drawn with, in either format', async () => {
+  const note = (id: string, styleName: string) => ({ type: 'note', attrs: { id, kind: 'footnote', text: '1', styleName }, content: [{ type: 'text', text: 'Note' }] });
+  const doc = { type: 'doc', content: [
+    { type: 'paragraph', content: ['a', 'b'].map((id) => ({ type: 'noteRef', attrs: { id, kind: 'footnote', text: '1' } })) },
+    { type: 'noteSection', content: [note('a', 'Standard'), note('b', 'Quotations')] },
+  ] } as never;
+  const args = [undefined, 'portrait', undefined, null, 'A4', builtinStyleSheet()] as const;
+  const own = (content: any) => content.content.at(-1).content.map((n: any) => noteParaAttrs(n.attrs));
+  // Quotations names an indent of its own, which stands.
+  for (const back of [importOdt(await buildOdt(doc, ...args)), importDocx(await buildDocx(doc, ...args))])
+    expect(own(back.content)).toEqual([{ indent: 0.6, indentFirst: -0.6 }, {}]);
+});

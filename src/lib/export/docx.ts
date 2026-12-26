@@ -48,7 +48,7 @@ import { DEFAULT_TAB_INTERVAL_CM } from '../storage/tabInterval';
 import type { SpacingAtPageStart, SpacingModel } from '../storage/spacingModel';
 import { HF_DISTANCE_CM, HF_ZONE_KEYS, hfIsEmpty, leftMargins, sameDoc, type HfDoc, type HfSet } from '../storage/headerFooter';
 import { DEFAULT_NOTE_SETTINGS, type NoteKind, type NoteNumFormat, type NoteSettings } from '../storage/noteSettings';
-import { noteMarkHangs, noteParaAttrs, ownNoteIndent, NOTE_HANG_CM } from '../utils/noteParagraph';
+import { drawnNoteHang, noteMarkHangs, noteParaAttrs, ownNoteIndent } from '../utils/noteParagraph';
 import { docxSeqName, indexSeqCategory, seqCategoryOf, stampSeqNames } from '../editor/extensions/caption';
 import { controlText, showsPlaceholder, isLegacyField, EMPTY_FORM_TEXT, type ContentControlAttrs } from '../editor/extensions/contentControl';
 import { sanitizeBookmarkName, stampBookmarkEdges, bookmarkEdgesOf } from '../editor/extensions/bookmark';
@@ -6109,7 +6109,7 @@ function noteStyleName(node: TiptapNode): string | null {
 function noteIndentOut(note: TiptapNode, own: Record<string, unknown>): Record<string, unknown> {
   const name = noteStyleName(note), para = name && exportSheet.paragraph[name] ? resolveStyle(exportSheet, name).para : null;
   if (!para || para.indent || para.indentFirst) return {};
-  if (!ownNoteIndent(own)) return { indent: NOTE_HANG_CM, indentFirst: -NOTE_HANG_CM };
+  if (!ownNoteIndent(own)) return drawnNoteHang(own, para);
   return own.indent === 0 && own.indentFirst === 0 ? { indent: null, indentFirst: null } : {};
 }
 
