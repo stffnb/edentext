@@ -96,7 +96,7 @@ export function flowRange(paper: HTMLElement, top: number, bottom: number): { bl
 export function pageStartBlock(paper: HTMLElement, top: number, bottom: number): HTMLElement | null {
   const { blocks } = flowRange(paper, top, bottom);
   const base = flowOf(paper).offsetTop;
-  const real = blocks.filter((el) => !el.hasAttribute('data-page-break-spacer'));
+  const real = blocks.filter((el) => !el.matches('[data-page-break-spacer], [data-page-hole]'));
   return real.find((el) => base + el.offsetTop >= top) ?? real[0] ?? null;
 }
 

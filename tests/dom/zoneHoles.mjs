@@ -1,0 +1,153 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
+// The page's text keeps clear of the frames anchored in its header or footer
+// (editor/extensions/zoneHoles.ts). run.mjs calls it; alone: `DOM_PORT=n node tests/dom/zoneHoles.mjs`.
+import { pathToFileURL } from 'node:url';
+import { zipSync, strToU8 } from 'fflate';
+import { checker, collectErrors, devServer, openApp, settle } from '../browser.mjs';
+import { vectorHtml } from './rasterPdf.mjs';
+
+const NS = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"'
+  + ' xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"'
+  + ' xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"';
+const REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+const XML = '<?xml version="1.0" encoding="UTF-8"?>';
+const cm = (v) => Math.round(v * 360000);
+const para = (t, pr = '') => `<w:p>${pr && `<w:pPr>${pr}</w:pPr>`}<w:r><w:t xml:space="preserve">${t}</w:t></w:r></w:p>`;
+const body = (n) => Array.from({ length: n }, (_, i) => para(`P${i + 1} ${'alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu '.repeat(5)}`)).join('');
+const table = (n) => `<w:tbl><w:tblPr><w:tblW w:w="9638" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="4819"/><w:gridCol w:w="4819"/></w:tblGrid>${Array.from({ length: n }, (_, i) =>
+  `<w:tr>${['a', 'b'].map((c) => `<w:tc><w:tcPr><w:tcW w:w="4819" w:type="dxa"/></w:tcPr>${para(`T${i}${c} cell`)}</w:tc>`).join('')}</w:tr>`).join('')}</w:tbl>`;
+// A text box placed from the page, all in cm; `wrap` its wrap element's name and side.
+const box = ([x, y, w, h], wrap = 'Square" wrapText="bothSides', behind = 0) => {
+  const [name, ...rest] = wrap.split('"');
+  return `<w:p><w:r><mc:AlternateContent><mc:Choice Requires="wps"><w:drawing><wp:anchor distT="0" distB="0" distL="114300" distR="114300" simplePos="0" relativeHeight="1" behindDoc="${behind}" locked="0" layoutInCell="1" allowOverlap="1">`
+    + `<wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="page"><wp:posOffset>${cm(x)}</wp:posOffset></wp:positionH><wp:positionV relativeFrom="page"><wp:posOffset>${cm(y)}</wp:posOffset></wp:positionV>`
+    + `<wp:extent cx="${cm(w)}" cy="${cm(h)}"/><wp:wrap${name}${rest.length ? `${rest.join('"')}"` : ''}/><wp:docPr id="1" name="Box"/><wp:cNvGraphicFramePr/><a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape">`
+    + `<wps:wsp><wps:cNvSpPr txBox="1"/><wps:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cm(w)}" cy="${cm(h)}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></wps:spPr>`
+    + `<wps:txbx><w:txbxContent>${para('BOX')}</w:txbxContent></wps:txbx><wps:bodyPr/></wps:wsp></a:graphicData></a:graphic></wp:anchor></w:drawing></mc:Choice></mc:AlternateContent></w:r></w:p>`;
+};
+const frame = '<w:framePr w:w="3402" w:h="1701" w:hRule="exact" w:hSpace="142" w:wrap="around" w:vAnchor="page" w:hAnchor="page" w:x="1134" w:y="1134"/>';
+
+// A4, 3 cm above and below the text, 2 cm beside it; `zones` as [kind, type, xml].
+function docx(content, zones) {
+  const part = (i) => `${zones[i][0]}${i}.xml`;
+  const files = {
+    '[Content_Types].xml': `${XML}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>`
+      + '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>'
+      + `${zones.map(([kind], i) => `<Override PartName="/word/${part(i)}" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.${kind}+xml"/>`).join('')}</Types>`,
+    '_rels/.rels': `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${REL}/officeDocument" Target="word/document.xml"/></Relationships>`,
+    'word/_rels/document.xml.rels': `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${zones.map(([kind], i) => `<Relationship Id="z${i}" Type="${REL}/${kind}" Target="${part(i)}"/>`).join('')}</Relationships>`,
+    'word/document.xml': `${XML}<w:document ${NS}><w:body>${content}<w:sectPr>${zones.map(([kind, type], i) => `<w:${kind}Reference w:type="${type}" r:id="z${i}"/>`).join('')}`
+      + '<w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1701" w:right="1134" w:bottom="1701" w:left="1134" w:header="567" w:footer="567" w:gutter="0"/>'
+      + `${zones.some(([, type]) => type === 'first') ? '<w:titlePg/>' : ''}</w:sectPr></w:body></w:document>`,
+  };
+  zones.forEach(([kind, , xml], i) => { files[`word/${part(i)}`] = `${XML}<w:${kind === 'header' ? 'hdr' : 'ftr'} ${NS}>${xml}</w:${kind === 'header' ? 'hdr' : 'ftr'}>`; });
+  return Buffer.from(zipSync(Object.fromEntries(Object.entries(files).map(([k, v]) => [k, strToU8(v)]))));
+}
+
+// The body's lines per page as [left, top, right, bottom] in cm, those lying on a frame of the
+// page's zones, and the floats set.
+const read = () => {
+  const sheets = [...document.querySelectorAll('.page-sheet')].map((s) => s.getBoundingClientRect());
+  const k = sheets[0].width / 21, body = document.querySelector('.tiptap-host .tiptap'), range = document.createRange();
+  const lines = sheets.map(() => []), over = [];
+  const frames = [...document.querySelectorAll('.hf-layer .hf-zone :is(.textbox-node, p[data-frame-pr])')].map((f) => f.getBoundingClientRect());
+  const walk = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
+  while (walk.nextNode()) {
+    const text = walk.currentNode, end = text.data.trimEnd().length;
+    if (!end) continue;
+    range.setStart(text, 0);
+    range.setEnd(text, end);
+    for (const r of range.getClientRects()) {
+      const p = sheets.findIndex((s) => r.top < s.bottom && r.bottom > s.top);
+      if (p < 0 || r.width < 3) continue;
+      const line = [r.left - sheets[p].left, r.top - sheets[p].top, r.right - sheets[p].left, r.bottom - sheets[p].top].map((v) => v / k), last = lines[p].at(-1);
+      if (last && Math.abs(last[1] - line[1]) < 0.1 && line[0] - last[2] < 0.1) last[2] = Math.max(last[2], line[2]);
+      else lines[p].push(line);
+      if (frames.some((f) => r.left < f.right - 1 && r.right > f.left + 1 && r.top < f.bottom - 3 && r.bottom > f.top + 3)) over.push(text.data.slice(0, 12));
+    }
+  }
+  return { lines, over, floats: body.querySelectorAll('[data-page-hole]').length };
+};
+const near = (a, b, by = 0.15) => Math.abs(a - b) < by;
+
+const CASES = [
+  ['a box at the left of the header', body(3), [['header', 'default', box([2, 2, 6, 3])]], (r) => r.lines[0].slice(0, 5).every((l) => near(l[0], 8.32)) && near(r.lines[0][5][0], 2)],
+  ['a box at the right', body(3), [['header', 'default', box([14, 2, 5, 3])]], (r) => r.lines[0].slice(0, 5).every((l) => l[2] < 13.75) && r.lines[0].some((l) => l[2] > 17)],
+  ['a paragraph frame', body(3), [['header', 'default', para('F', frame) + para('')]], (r) => r.lines[0].slice(0, 5).every((l) => near(l[0], 8.25)) && near(r.lines[0][5][0], 2)],
+  ['text above and below only', body(3), [['header', 'default', box([2, 2, 6, 3], 'TopAndBottom')]], (r) => near(r.lines[0][0][1], 5)],
+  ['no room beside the box', body(3), [['header', 'default', box([2, 2, 15.5, 3])]], (r) => near(r.lines[0][0][1], 5)],
+  ['a box in the middle of the page', body(8), [['header', 'default', box([2, 6, 6, 2], 'TopAndBottom')]], (r) => r.lines[0].some((l) => near(l[1], 8)) && !r.lines[0].some((l) => l[1] > 5.9 && l[1] < 7.9)],
+  ['a footer box', body(20), [['footer', 'default', box([2, 22, 6, 5])]], (r) => r.lines.length === 2 && near(r.lines[0].at(-1)[0], 8.32) && r.lines[0].at(-1)[1] > 25 && r.lines[0].at(-1)[3] < 26.8],
+  ['a footer box, text above only', body(20), [['footer', 'default', box([2, 24, 6, 3], 'TopAndBottom')]], (r) => r.lines[0].at(-1)[3] < 24.1 && r.lines[0].at(-1)[1] > 22.5],
+  ['the first page only', body(20), [['header', 'first', box([2, 2, 6, 3])], ['header', 'default', para('')]], (r) => near(r.lines[0][0][0], 8.32) && near(r.lines[1][0][0], 2)],
+  ['a table over the end of the page', body(12) + table(40), [['header', 'default', box([2, 2, 6, 3])]], (r) => r.lines.length === 2 && r.lines[1][0][1] > 4.95 && r.lines[1].length > 8],
+  ['a table that would run into the box', body(1) + table(8) + body(1), [['header', 'default', box([2, 6, 6, 3])]], (r) => r.lines.length === 1 && !r.lines[0].some((l) => l[1] > 5.5 && l[1] < 8.9)],
+  ['twenty pages with the box on each', body(330), [['header', 'default', box([14, 2, 5, 8])]], (r) => r.lines.length > 15 && r.lines.slice(0, -1).every((p) => p.filter((l) => l[1] < 9.4).every((l) => l[2] < 13.75) && p.at(-1)[1] > 25)],
+];
+// Text runs through these, and nothing is set for them.
+const NONE = [
+  ['in front of the text', box([2, 2, 6, 3], 'None')], ['behind the text', box([2, 2, 6, 3], 'None', 1)], ['above the text', box([2, 1, 6, 1.5])],
+];
+
+export async function zoneHoles(browser, port, check, pageErrors) {
+  let page = null;
+  // A fresh page each, or the app brings the last document back.
+  const open = async (content, zones) => {
+    await page?.context().close();
+    page = await (await browser.newContext({ viewport: { width: 1200, height: 1300 }, locale: 'en-US', serviceWorkers: 'block' })).newPage();
+    collectErrors(page, pageErrors, 'header holes: ');
+    await page.goto(`http://localhost:${port}/`, { waitUntil: 'load' });
+    await page.waitForFunction(() => document.querySelector('.tiptap-host .tiptap')?.editor, null, { timeout: 60_000 });
+    await page.setInputFiles('input.file-input[accept*=".odt"]', { name: 'x.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: docx(content, zones) });
+    await page.waitForFunction(() => /^(P1|T0)/.test(document.querySelector('.tiptap-host .tiptap').textContent), null, { timeout: 30_000 });
+    await settle(page, true);
+  };
+  try {
+    for (const [name, content, zones, ok] of CASES) {
+      await open(content, zones);
+      const r = await page.evaluate(read);
+      check(ok(r) && !r.over.length, `${name}: the text keeps clear (${r.lines.length} pages, over ${JSON.stringify(r.over.slice(0, 3))}, ${JSON.stringify(r.lines[0].slice(0, 6).map((l) => l.map((v) => +v.toFixed(2))))})`);
+    }
+    for (const [name, xml] of NONE) {
+      await open(body(3), [['header', 'default', xml]]);
+      const r = await page.evaluate(read);
+      check(near(r.lines[0][0][0], 2) && near(r.lines[0][0][1], 3) && !r.floats, `${name}: the text stays as it is (${r.floats} floats)`);
+    }
+    // Typed text moves the lines beside the box; the floats stay with the page, and undo brings all back.
+    await open(body(20), [['header', 'default', box([2, 2, 6, 3])]]);
+    const before = await page.evaluate(read);
+    await page.evaluate(() => { const { editor } = document.querySelector('.tiptap-host .tiptap'); editor.commands.insertContentAt(1, 'new words '.repeat(60)); });
+    await settle(page, true);
+    const typed = await page.evaluate(read);
+    check(!typed.over.length && typed.lines.every((p) => p.slice(0, 5).every((l) => near(l[0], 8.32))), `after an edit every page's text keeps clear (over ${typed.over.length})`);
+    await page.evaluate(() => document.querySelector('.tiptap-host .tiptap').editor.commands.undo());
+    await settle(page, true);
+    const undone = await page.evaluate(read);
+    check(JSON.stringify(undone.lines.map((p) => p.length)) === JSON.stringify(before.lines.map((p) => p.length)), 'undone, the lines stand as before');
+    // A block replaced under the floats, as a change of its type does, keeps them.
+    await page.evaluate(() => document.querySelector('.tiptap-host .tiptap').editor.chain().setTextSelection(3).setNode('heading', { level: 2 }).run());
+    await settle(page, true);
+    const heading = await page.evaluate(read);
+    check(!heading.over.length && near(heading.lines[0][0][0], 8.32), `a first paragraph made a heading keeps clear (${heading.lines[0][0][0].toFixed(2)} cm)`);
+    await page.evaluate(() => document.querySelector('.tiptap-host .tiptap').editor.commands.undo());
+    await settle(page, true);
+    const html = await vectorHtml(page);
+    check((html.match(/data-page-hole/g) ?? []).length >= before.lines.length, 'the vector PDF\'s print page holds the same floats');
+  } finally {
+    await page?.context().close();
+  }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const port = Number(process.env.DOM_PORT ?? 4941), { check, failures } = checker(), pageErrors = [];
+  const server = await devServer(port), { browser } = await openApp(port);
+  try {
+    await zoneHoles(browser, port, check, pageErrors);
+    check(pageErrors.length === 0, `no uncaught page error${pageErrors.length ? `: ${pageErrors.slice(0, 3).join(' | ')}` : ''}`);
+  } finally {
+    await browser.close();
+    if (server) process.kill(-server.pid);
+  }
+  process.exit(failures.length ? 1 : 0);
+}

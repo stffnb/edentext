@@ -8,6 +8,7 @@ import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
 import { ySyncPluginKey } from '@tiptap/y-tiptap';
 import { COLUMNS_FIT_MARGIN_PX, headFitPx, headFramePx, opensPage, startsSection } from './columns';
 import { isLeftPage, printedPageNumber, sectionAtTop } from '../../storage/pageNumbering';
+import { holeElement, holeKey, holesFor, readZoneHoles, type HoleFloat, type ZoneHole } from './zoneHoles';
 import { PX_PER_CM } from '../../storage/pageMargins';
 import { RESYNC_NOTES, setNoteAnchorPages } from './notes';
 import { coordsAt } from './overlay';
@@ -1457,6 +1458,12 @@ type Leaf = {
 
 type NoteAnchor = { id: string; dy: number };
 
+/** A leaf's part on one page, where it was placed: `docPos` null for the one it begins with,
+ *  `space` what stands above its first line, `blocked` where no float can go before it. */
+type HolePart = { leaf: Leaf; blocked: boolean; docPos: number | null; top: number; bottom: number; space: number; after: number };
+/** Less room than this above a hole (px) takes no table rows. */
+const MIN_ROWS_PX = 48;
+
 /** A node decoration that survives its node being replaced (see repairDecos). */
 export const blockDeco = (from: number, to: number, attrs: Record<string, string>): Decoration =>
   Decoration.node(from, to, attrs, { block: attrs });
@@ -1919,7 +1926,7 @@ export const PageBreaks = Extension.create({
 
         function previousNonSpacerSibling(el: HTMLElement): HTMLElement | null {
           let prev = el.previousElementSibling as HTMLElement | null;
-          while (prev && prev.dataset?.pageBreakSpacer) {
+          while (prev && (prev.dataset?.pageBreakSpacer || prev.dataset?.pageHole !== undefined)) {
             prev = prev.previousElementSibling as HTMLElement | null;
           }
           return prev;
@@ -2755,6 +2762,7 @@ export const PageBreaks = Extension.create({
               // are position:absolute — not flow content, and measuring one yields garbage
               // geometry. Out of flow, so skip without touching cumulativeSpacerHeight.
               if (
+                child.dataset?.pageHole !== undefined ||
                 child.classList.contains('column-resize-handle') ||
                 child.classList.contains('row-resize-handle')
               ) {
@@ -3086,6 +3094,20 @@ export const PageBreaks = Extension.create({
           // Only then does any block need its position: docPosBeforeElement is a pass's dearest call.
           const sided = inset.some((g) => g.some(Boolean)) || mirrors.some((g) => g.some(Boolean));
 
+          // The frames of the headers and footers the text keeps clear of; null for none.
+          const zoneHoles = readZoneHoles(csRoot.getPropertyValue('--pb-zone-holes'));
+          const holesOn = (pg: number, grid: PageGrid, starts: number[], shared: number[], reach = grid.reachOf(pg)): ZoneHole[] => {
+            if (!zoneHoles) return [];
+            const at = sectionAtTop(pg, starts.slice(1), shared);
+            const even = isLeftPage(printedPageNumber(pg, at, numStarts, (i) => starts[i] ?? 1));
+            const top = grid.topOf(pg), [from, to] = [top + reach[0], grid.bottomOf(pg) - reach[1]];
+            const first = pg === starts[at], ins = insetAt(at), mir = even ? mirrorAt(at)[first ? 0 : 1] : 0;
+            const left = (first ? ins[0] : ins[2]) + mir;
+            return holesFor(zoneHoles[Math.min(at, zoneHoles.length - 1)], first, even)
+              .map((h) => ({ ...h, at: h.at + left - (h.sheet ? mir : 0), top: Math.max(from, top + h.top), bottom: Math.min(to, top + h.bottom) }))
+              .filter((h) => h.bottom - h.top > 1).sort((a, b) => a.top - b.top);
+          };
+
           const scale = getScaleFactor();
           const collected = collectLeaves(textHeight, scale);
           // A section on other paper than the one before begins a page, however it was
@@ -3151,6 +3173,46 @@ export const PageBreaks = Extension.create({
             // never measures its own last answer.
             const grid = new PageGrid(paperAt(0), 0, reachAt(0));
             for (const [pg, own] of ownReach) grid.setReach(pg, own);
+            // The text's parts per page, for the holes; and the pages' reach with them: a hole
+            // across the whole text at a page's top or foot shortens the page, and table rows,
+            // which no float moves aside, start below a hole and end above one.
+            const holeParts: HolePart[] = [];
+            const belowHoles: { docPos: number; height: number }[] = [];
+            const plainReach = new Map<number, [number, number]>();
+            const holesAt = (pg: number) => {
+              const plain = plainReach.get(pg) ?? grid.reachOf(pg);
+              return { plain, holes: holesOn(pg, grid, sectionFirstPages, sharedStarts, plain) };
+            };
+            const holeReach = (leaf: Leaf, page: number, top: number) => {
+              const row = !!leaf.tableRow || !!leaf.inTableCell;
+              for (let pg = page; pg <= page + 2; pg++) {
+                const { plain, holes } = holesAt(pg);
+                if (!holes.length && !plainReach.has(pg)) continue;
+                plainReach.set(pg, plain);
+                const high = grid.bottomOf(pg);
+                let [from, to] = [grid.topOf(pg) + plain[0], high - plain[1]];
+                for (const h of holes) if (h.side === 'none' && h.top <= from + 1) from = Math.max(from, h.bottom);
+                for (const h of [...holes].reverse()) if (h.side === 'none' && h.bottom >= to - 1) to = Math.min(to, h.top);
+                if (row) {
+                  for (const h of holes) {
+                    if (h.bottom <= (pg === page ? top : from) + 1 || h.top >= to - 1) continue;
+                    // A table's first row is moved down by the float itself.
+                    if (pg > page && to - h.bottom > h.top - from) { if (!leaf.tableRow?.isFirstRow) from = h.bottom; } else { to = h.top; break; }
+                  }
+                }
+                // What stands on the page already keeps the start it was placed at.
+                if (pg === page && top > grid.topOf(pg) + plain[0] + 1) from = grid.contentTopOf(pg);
+                if (to - from > MIN_ROWS_PX || pg === page) grid.setReach(pg, [from - grid.topOf(pg), high - to]);
+              }
+            };
+            // A table that would run into a hole of its page starts below it, whole.
+            const belowHole = (i: number, top: number): number => {
+              const { wrapperEl } = leaves[i].tableRow!, page = grid.pageAt(top);
+              let last = i;
+              while (leaves[last + 1] && wrapperEl.contains(leaves[last + 1].el)) last++;
+              const foot = top + footOf(leaves[last]) - leaves[i].naturalTop, end = grid.bottomOf(page) - holesAt(page).plain[1];
+              return holesAt(page).holes.reduce((y, h) => (h.top > y + 1 && h.top < foot + y - top - 1 && end - h.bottom >= leaves[i].naturalHeight ? h.bottom : y), top);
+            };
             const placements: {
               docPos: number;
               height: number;
@@ -3323,8 +3385,18 @@ export const PageBreaks = Extension.create({
                 cumulativeShift = rowsAt.get(leaf.spanStart.rows[0])?.shift ?? cumulativeShift;
               }
               let effectiveTop = leaf.naturalTop + cumulativeShift;
+              if (zoneHoles && leaf.tableRow?.isFirstRow && !leaf.inTableCell && !leaf.forceBreakBefore) {
+                const height = belowHole(i, effectiveTop) - effectiveTop, { docPos } = leafSpacer(leaf);
+                if (height > 0.5 && docPos !== null) {
+                  placements.push({ docPos, height, row: null });
+                  belowHoles.push({ docPos, height });
+                  cumulativeShift += height;
+                  effectiveTop += height;
+                }
+              }
               let effectiveBottom = effectiveTop + leaf.naturalHeight;
               const page = grid.pageAt(effectiveTop);
+              if (zoneHoles) holeReach(leaf, page, effectiveTop);
               // The space a manual break keeps is a margin in the larger-of spacing model,
               // outside the box the leaf is measured by, less the space below the block
               // before it, which LibreOffice still collapses with it (probed: 24 − 6pt → 18).
@@ -3956,6 +4028,19 @@ export const PageBreaks = Extension.create({
                 } else keepShared();
               }
               if (sided) placeSides(leaf, shiftAtLeafTop, applied);
+              if (zoneHoles) {
+                const splits = applied.filter((a) => a.split);
+                let shift = cumulativeShift - splits.reduce((sum, a) => sum + a.height, 0);
+                const blocked = !!leaf.inTableCell || (!!leaf.tableRow && !leaf.tableRow.isFirstRow) || !!leaf.ofRow;
+                const space = droppedShift > 0 || leaf.lifted ? 0 : leaf.spaceAbove ?? 0;
+                [0, ...splits.map((a) => a.at)].forEach((from, k) => {
+                  if (k) shift += splits[k - 1].height;
+                  holeParts.push({
+                    leaf, blocked, docPos: k ? splits[k - 1].docPos : null, top: leaf.naturalTop + from + shift, space: k ? 0 : space,
+                    bottom: leaf.naturalTop + (splits[k]?.at ?? leaf.naturalHeight) + shift, after: splits[k] ? 0 : leaf.spaceAfter ?? 0,
+                  });
+                });
+              }
               cumulativeShift -= droppedShift;
               const rowEl = leaf.tableRow ? leaf.el : leaf.ofRow;
               if (rowEl) {
@@ -4023,7 +4108,7 @@ export const PageBreaks = Extension.create({
             }
             return {
               anchorPages, maxEffectiveBottom, sectionStartPages, sharedStarts, blankPages, placements, collapsedTrailing, pageStarts, allStarts, fragmentTops,
-              pageTopBlocks, topCells, sectionInsets, sectionTops, sideShifts, vShifts, tableBands, leavesDebug, placementsDebug, grid, noteInset, rowNotes,
+              pageTopBlocks, topCells, sectionInsets, sectionTops, sideShifts, vShifts, tableBands, leavesDebug, placementsDebug, grid, noteInset, rowNotes, holeParts, belowHoles, plainReach, sectionFirstPages,
             };
           }
 
@@ -4088,6 +4173,58 @@ export const PageBreaks = Extension.create({
             notePages.add(page);
           }
 
+          // Each hole as floats at the text part it begins beside, cut where the page's text ends.
+          const holeFloats: HoleFloat[] = [];
+          const setHoles = () => {
+            const pages = new Map<number, HolePart[]>(), { grid } = placed;
+            for (const b of placed.belowHoles) holeFloats.push({ print: true, ...b, side: 'none', width: 0, gap: 0 });
+            for (const p of placed.holeParts) {
+              const pg = grid.pageAt(p.top + 0.5);
+              const list = pages.get(pg);
+              if (list) list.push(p); else pages.set(pg, [p]);
+            }
+            const lastPage = Math.max(...pages.keys());
+            const origin = contentEdges(dom);
+            for (const [pg, parts] of pages) {
+              const plain = placed.plainReach.get(pg), [low, high] = [grid.contentTopOf(pg), grid.contentBottomOf(pg)];
+              for (const h of plain ? holesOn(pg, grid, placed.sectionFirstPages, placed.sharedStarts, plain) : []) {
+                if (h.side !== 'none' || (h.bottom > low + 1 && h.top < high - 1)) continue;
+                const p = h.top < low ? parts[0] : parts.findLast((q) => q.top < high);
+                const docPos = p && !p.blocked ? p.docPos ?? leafSpacer(p.leaf).docPos : null;
+                if (p && docPos !== null) holeFloats.push({ print: true, docPos, side: 'none', width: 0, gap: h.top < low ? 0 : h.top - p.top, height: h.bottom - h.top });
+              }
+              const foot = pg < lastPage ? Math.max(...parts.map((p) => p.bottom + p.after)) : Infinity;
+              for (const h of holesOn(pg, grid, placed.sectionFirstPages, placed.sharedStarts)) {
+                let bottom = Math.min(h.bottom, foot);
+                // A line's space above stands clear of the hole with it, as Word sets it.
+                for (const q of parts) {
+                  if (q.blocked || !q.space) continue;
+                  const [from, text] = marginModel ? [q.top - q.space, q.top] : [q.top, q.top + q.space];
+                  if (bottom > from + 0.5 && bottom <= text) bottom = text + 1;
+                }
+                const at = parts.findIndex((p) => !p.blocked && p.bottom > h.top + 0.5
+                  && !((p.leaf.tableRow || p.leaf.columnsFragment) && p.top < h.top - 1));
+                const p = parts[at];
+                if (!p || p.top >= bottom - 0.5) continue;
+                const top = Math.max(h.top, p.top);
+                if (bottom - top < 1) continue;
+                const split = p.docPos !== null;
+                const docPos = p.docPos ?? leafSpacer(p.leaf).docPos;
+                if (docPos === null) continue;
+                const [left, right] = contentEdges(split ? p.leaf.el : spacerHost(p.leaf.tableRow ? { ...p.leaf, el: p.leaf.tableRow.wrapperEl } : p.leaf, false, false));
+                const width = h.side === 'none' ? 0 : h.side === 'right' ? h.at - (left - origin[0]) : right - origin[0] - h.at;
+                if (h.side !== 'none' && width < 1) continue;
+                const margin = marginModel && !split ? Math.max(0, p.space - (parts[at - 1]?.after ?? 0)) : 0;
+                holeFloats.push({ docPos, side: h.side, width, gap: top - p.top + margin, height: bottom - top });
+              }
+            }
+          };
+          const contentEdges = (el: HTMLElement): [number, number] => {
+            const r = el.getBoundingClientRect(), cs = getComputedStyle(el), px = (v: string) => parseFloat(v) || 0;
+            return [r.left / scale + px(cs.paddingLeft) + px(cs.borderLeftWidth), r.right / scale - px(cs.paddingRight) - px(cs.borderRightWidth)];
+          };
+          if (zoneHoles && !draft) setHoles();
+
           // Skip the decoration rebuild + dispatch when placements are identical to the
           // previous pass. Most keystrokes don't change pagination, and re-dispatching
           // recreates the spacer DOM nodes (no `key` on the widgets) for no gain.
@@ -4106,6 +4243,7 @@ export const PageBreaks = Extension.create({
             columnDirs.map((c) => `|d${c.from}:${c.dir}`).join('') +
             sideShifts.map((s) => `|s${s.from}-${s.to}:${s.dx}`).join('') +
             vShifts.map((v) => `|v${v.from}:${v.dy}`).join('') +
+            holeFloats.map((f) => `|f${f.docPos}:${holeKey(f)}`).join('') +
             // The notes ride the same guard: a frozen layout would leave every footnote
             // at the position, and on the page, it used to belong to.
             notePlacements.map((n) => `|n${n.from}:${Math.round(n.top)}:${n.left}:${n.right}`).join('');
@@ -4203,6 +4341,7 @@ export const PageBreaks = Extension.create({
                 return spacerEl;
               }, `${spacerKey(p)}|${dx}${p.header ? `|${p.header.left}:${p.header.width}:${p.header.html}` : ''}`);
             });
+            for (const f of holeFloats) decoArray.push(Decoration.widget(f.docPos, () => holeElement(f), { side: -0.5, key: holeKey(f) }));
             if (collapsedTrailing) {
               decoArray.push(blockDeco(collapsedTrailing.from, collapsedTrailing.to, {
                 style: 'height:0;min-height:0;margin:0;overflow:hidden',
@@ -4374,10 +4513,13 @@ export const PageBreaks = Extension.create({
             editorView.dispatch(editorView.state.tr.setMeta(RESYNC_NOTES, true).setMeta('addToHistory', false));
           }
 
-          const placedNow = placements.map((p) => `${p.docPos}:${p.height}`);
+          const placedNow = [...placements, ...holeFloats].sort((a, b) => a.docPos - b.docPos)
+            .map((p) => ('gap' in p ? `${p.docPos}:${holeKey(p)}` : `${p.docPos}:${p.height}`));
           const differs = placedNow.findIndex((p, i) => p !== lastPlaced[i]);
           const settled = differs < 0 ? placedNow.length : differs;
-          const headway = !draft && settled > settledPlacements && (wrapsUnread || !!pageFloats.get(dom)?.size);
+          const headway = !draft && settled > settledPlacements && (wrapsUnread || holeFloats.length > 0 || !!pageFloats.get(dom)?.size);
+          // Each page narrowed beside a hole settles the next one: the pass bound counts from there.
+          if (headway && holeFloats.length) passesSinceInput--;
           settledPlacements = Math.max(settledPlacements, settled);
           lastPlaced = placedNow;
 

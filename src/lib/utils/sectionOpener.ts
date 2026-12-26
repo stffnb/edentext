@@ -106,7 +106,7 @@ export function sectionAtPos(doc: PMNode, at: number): number {
 
 /** The element that opens a section with rendered top-level block `el`, or null. */
 export function sectionOpenerEl(el: Element): HTMLElement | null {
-  const first = (e: Element) => Array.from(e.children).find((c) => !c.hasAttribute('data-page-break-spacer')) ?? null;
+  const first = (e: Element) => Array.from(e.children).find((c) => !c.matches('[data-page-break-spacer], [data-page-hole]')) ?? null;
   for (let n: Element | null = el; n; n = first(n)) {
     if (n instanceof HTMLElement && n.dataset.sectionBreak === 'true') return n;
     if (!/^(UL|OL|LI)$/.test(n.tagName) && !n.classList.contains('columns-node')) return null;

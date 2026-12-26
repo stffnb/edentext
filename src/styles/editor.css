@@ -263,6 +263,12 @@
   clear: both;
 }
 
+/* The floats that keep the text clear of a header's or footer's frame (zoneHoles.ts): between
+   blocks in a box of no height, inside a block in its line. */
+.paper .tiptap [data-page-hole] { pointer-events: none; user-select: none; }
+.paper .tiptap :not(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10) > [data-page-hole],
+.paper .tiptap > [data-page-hole] { display: block; height: 0; }
+
 /* Inside a paragraph it stands beside a float: a box of its own context would drop below. */
 .paper .tiptap :is(p, h1, h2, h3, h4, h5, h6) div[data-page-break-spacer] {
   overflow: visible;

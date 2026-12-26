@@ -66,10 +66,7 @@ frame below a chapter heading landed 16mm down its page.
 squeeze one more word on where CSS `text-align: justify` only stretches them, so a justified
 paragraph may break one word earlier here (`tests/render-parity/README.md`).
 
-**Per-section page margins.** Word's `w:pgMar` and ODF's page layout belong to the section,
-not the document, so each section's `HfSet` carries its own `margins` (and `marginsFirst`
-where an ODF master hands over to another with `style:next-style-name` — that layout governs
-the section's first page, the successor's the rest). `Editor.svelte` publishes them as
+**Per-section page margins.** Word's `w:pgMar` and ODF's page layout belong to the section, not the document, so each section's `HfSet` carries its own `margins` (and `marginsFirst` where an ODF master hands over to another with `style:next-style-name` — that layout governs the section's first page, the successor's the rest). `Editor.svelte` publishes them as
 `--pb-section-reach` (already the per-page content area) and `--pb-section-inset`
 ("leftFirst|rightFirst|leftRest|rightRest" px against the document's own side margins).
 Vertically a spacer can only push down, so a section whose top margin is *smaller* than the
@@ -82,6 +79,8 @@ everything that writes a block margin (`editor.css`, `indent.ts`, `styleSheet.ts
 `tableView.ts`) and cleared on descendants so a nested indent can't count it twice. The page
 a block lands on is read *after* its own spacer, so a forced break onto the section's second
 page takes the "rest" pair. The rulers measure the caret's page (the edited zone's in a header or footer), its own sheet and margins, wherever the view has scrolled to, so they change only when the caret changes page; pages are read against `pageBoxes`, since they differ in height. The vertical ruler measures the same page: cm from its text area's top (an open zone's top while one is edited), the zones as bands; its page box comes from `pageBoxes`, so a scroll redraws nothing. Not carried: a frame's `COLUMN_WIDTH_CSS` stays document-wide.
+
+**Frames of the header and footer in the text's area** (`zoneHoles.ts`, Word and LibreOffice). `HeaderFooterLayer` measures each zone's text boxes, pictures and paragraph frames that text wraps round; `Editor.svelte` publishes them as `--pb-zone-holes`, empty where there are none, and then the pass does nothing for them. Per page it sets a widget `[data-page-hole]` of two floats, an empty one down to the hole and the hole itself, in the text the hole begins beside; its height ends with the page's text. Text runs on one side, the wider one, and not at all beside a hole that leaves under an inch (Word's limit). A hole over the whole width at a page's top or foot shortens the page (`setReach`) instead, table rows start below a hole and end above it, and a section in columns starts below all. The vector PDF takes the floats over (`printHoles.ts`), with the ones only it needs (`print`).
 
 **A node decoration does not survive its node being replaced** — a block's type or attrs changing is exactly that step — so the pass marks them (`blockDeco`) and re-cuts the spans `onRemove` reports lost (`repairDecos`). Without it the inset, a page-top margin, a note offset or a column fragment's height was gone until the next pass: a heading in a narrow section sat 164px left, as if the page had turned landscape. A block whose own bounds lie inside a deleted range was **replaced**, not restyled, and is not re-cut: opening a file replaces the whole document, and a column fragment's `height:934px` spread over the blocks now in its old range made the flow split a section into a fragment per page. A **spacer widget** sits on the boundary between two blocks, so replacing either one deletes its position too; `repairDecos` re-seats it (`spacerDeco`) wherever the mapping still puts it before a block. The next pass cannot restore a lost spacer on its own, since it finds the same placements and skips the dispatch: switching the document's language rewrote every block and left a document with only its first page break.
 

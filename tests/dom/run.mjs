@@ -36,6 +36,7 @@ import { readGate } from './readGate.mjs';
 import { docxPlaces } from './docxPlaces.mjs';
 import { framesInARow, paragraphFrames } from './paragraphFrames.mjs';
 import { paragraphMark } from './paragraphMark.mjs';
+import { zoneHoles } from './zoneHoles.mjs';
 import { paragraphFields } from './paragraphFields.mjs';
 import { languageMenu } from './languageMenu.mjs';
 import { draftDialogs } from './draftDialogs.mjs';
@@ -4591,6 +4592,8 @@ try {
     await paragraphFrames(browser, PORT, check, pageErrors).catch((err) => check(false, `paragraph frames threw: ${err.message ?? err}`));
     // Frames that follow each other in a header stand side by side, one height each, and end with the sheet.
     await framesInARow(browser, PORT, check, pageErrors).catch((err) => check(false, `frames in a row threw: ${err.message ?? err}`));
+    // The page's text keeps clear of the frames of its header and footer (zoneHoles.mjs).
+    await zoneHoles(browser, PORT, check, pageErrors).catch((err) => check(false, `header holes threw: ${err.message ?? err}`));
     // A line holding only a paragraph mark of its own size is that size (paragraphMark.mjs).
     await paragraphMark(browser, PORT, check, pageErrors).catch((err) => check(false, `paragraph mark threw: ${err.message ?? err}`));
     // The spelling language menu: all text, its submenu the paragraph or selection, undo, headers (languageMenu.mjs).
