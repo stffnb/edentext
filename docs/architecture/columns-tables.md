@@ -58,6 +58,10 @@ header rows the same way (`continuationHeads`, copies before its first row; its 
 before the plan, which measures them as the first slice's lead: put in with the plan, the
 grown fragment read as a spilled one and was left to the engine.
 
+Without columns, a header that a page cannot hold with its next row, that row being one that may
+not break, or that is itself higher than a page, starts the table on a fresh page in a DOCX
+document, as Word does; an ODT document starts it where it stands.
+
 To the reader the parts are one table, and `tableParts.ts` makes them one to the commands:
 `onCells` and `onTableParts` run a command on the parts joined (`onWholeTable`) and take its
 steps over with the parts left cut. A table command goes through one of them; a toolbar

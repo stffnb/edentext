@@ -35,6 +35,10 @@ export const docx = ({ body, styles = '', numbering = '', footnotes = '' }) => {
   return Buffer.from(zipSync(Object.fromEntries(Object.entries(files).map(([k, v]) => [k, strToU8(v)]))));
 };
 
+// A repeated header row 212 mm high over a row of 49 mm; the page holds 247 mm.
+const headTable = (t, rule) => '<w:tbl><w:tblPr><w:tblW w:w="5000" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="5000"/></w:tblGrid>'
+  + [[t, 12000, '<w:tblHeader/>'], [`${t}-row`, 2800, rule]].map(([w, h, pr]) => `<w:tr><w:trPr>${pr}<w:trHeight w:val="${h}"${pr ? ' w:hRule="exact"' : ''}/></w:trPr>`
+    + `<w:tc><w:tcPr><w:tcW w:w="5000" w:type="dxa"/></w:tcPr>${p(run(w))}</w:tc></w:tr>`).join('') + '</w:tbl>';
 const NUMBERS = '<w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%1."/><w:lvlJc w:val="left"/>'
   + '<w:pPr><w:ind w:left="357" w:hanging="357"/></w:pPr></w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num>';
 const note = (id, t, ppr = '') => `<w:footnote w:id="${id}">${p(`<w:r><w:footnoteRef/></w:r>${run(` ${t}`)}`, ppr)}</w:footnote>`;
@@ -79,6 +83,10 @@ export const CASES = {
   'a line with a boxed run takes the rule and its gap above and below': {
     docx: { body: p(run('ONE')) + p(run('BOXED', '<w:bdr w:val="single" w:sz="12" w:space="2" w:color="C55A11"/>') + run(' text')) + p(run('NEXT')) },
     at: { ONE: [1, 25, 24.7], BOXED: [1, 26.2, 30.5], NEXT: [1, 25, 36.1] },
+  },
+  'a header row leaving no room for a next row that may not break starts a page': {
+    docx: { body: p(run('Before')) + headTable('HEAD', '<w:cantSplit/>') + p(run('After')) + p('', '<w:pageBreakBefore/>') + headTable('LOOSE', '') },
+    at: { Before: [1, 25, 24.7], HEAD: [2, 27, 24.8], 'HEAD-row': [3, 27, 24.8], LOOSE: [4, 27, 29.3] },
   },
 };
 

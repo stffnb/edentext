@@ -2538,10 +2538,7 @@ export const PageBreaks = Extension.create({
               });
               return;
             }
-            // A kept table taller than a page starts on a fresh one and then breaks between
-            // rows — in a Word document only (probed: LibreOffice's TableRowKeep; ODF splits it).
-            const freshPage = keepNext && !inTableCell
-              && dom.closest('.paper')?.getAttribute('data-spacing-model') === 'max';
+            const wordRows = !inTableCell && dom.closest('.paper')?.getAttribute('data-spacing-model') === 'max';
             // The break before the table, or its section's start, is the whole row's, not its first cell's.
             const broken = !inTableCell && !!tableEl?.dataset.pageBreakBefore;
             const opens = broken || (!inTableCell && tableEl?.dataset.sectionBreak === 'true');
@@ -2553,6 +2550,13 @@ export const PageBreaks = Extension.create({
               top: naturalTopOf(r),
               height: r.offsetHeight,
             })), contentHeight, headerRowCount(tableEl?.dataset.repeatHeader));
+            // A kept table taller than a page starts on a fresh one and then breaks between rows, in a
+            // Word document only (LibreOffice's TableRowKeep; ODF splits it); so does, in Word, a
+            // header too tall for a page, alone or with a next row that may not break.
+            const heads = wordRows ? headerRowCount(tableEl?.dataset.repeatHeader) : 0, below = realRows[heads];
+            const tallHead = heads > 0 && (realRows.slice(0, heads).some((r) => r.offsetHeight > contentHeight)
+              || (below?.dataset.cantSplit === 'true' && leaderIdx[heads] !== 0));
+            const freshPage = wordRows && (keepNext || tallHead);
             const groupLeader = new Map<HTMLElement, HTMLElement>();
             leaderIdx.forEach((li, i) => {
               if (li === i) return;
