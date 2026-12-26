@@ -996,7 +996,8 @@ export async function printRaster(opts: PdfOptions & { sheets?: PrintSheets; pri
   const css = `
 @page { size: ${sizes[0]}; margin: 0; }
 ${sizes.map((size, i) => `@page sheet${i} { size: ${size}; margin: 0; }`).join('\n')}
-html, body { margin: 0; padding: 0; background: #fff; }
+/* As high as its text: a page's height and the first block's space above would take a second sheet. */
+html, body { height: auto; margin: 0; padding: 0; background: #fff; }
 .pg { display: block; position: relative; overflow: hidden; break-after: page; page-break-after: always; }
 .pg:last-child { break-after: auto; page-break-after: auto; }
 div.pg img { position: absolute; display: block; }
@@ -1603,7 +1604,8 @@ ${drawn.size ? numberStyle() : ''}
 @page { size: ${size}; }
 ${pageRules(o, drawn, 0, '', false, ends[0] ?? 1, strip, right, over)}
 ${m.mirrored ? '.paper { overflow: visible !important; }\n' : ''}${sectionPages(host, o, strip, right, drawn, ends, over)}
-html, body { margin: 0; padding: 0; background: #fff; }
+/* As high as its text: a page's height and the first block's space above would take a second sheet. */
+html, body { height: auto; margin: 0; padding: 0; background: #fff; }
 .paper { width: auto !important; padding-left: ${strip}cm !important;${padded ? ` padding-right: ${right}cm !important;` : ''} transform: none !important; box-shadow: none !important; background: #fff !important; }
 .paper .tiptap { padding: 0 !important; min-height: 0 !important; background: none !important; box-shadow: none !important; color: var(--color-page-text) !important; }
 ${review ? reviewPrintCss() : ''}${placed ? PLACES_CSS + WRAP_CSS : ''}${numbered ? NUMBERS_CSS : ''}${noted ? NOTES_CSS : ''}${look || drawn.size ? DECOR_CSS : ''}
