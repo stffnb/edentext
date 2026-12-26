@@ -4,6 +4,7 @@
 // replacement by the editor, so what follows on the joined line keeps its data.
 import { describe, it, expect } from 'vitest';
 import { Editor } from '@tiptap/core';
+import { CellSelection } from '@tiptap/pm/tables';
 import { extensions } from '../../src/lib/editor/extensions';
 import { applyChart } from '../../src/lib/editor/chart';
 import { sampleChart } from '../../src/lib/utils/chartData';
@@ -40,6 +41,18 @@ describe('text without a key press', () => {
     const e = await open();
     e.commands.setTextSelection({ from: 2, to: 4 });
     expect(type(e, 'ä')).toBe(false);
+    e.destroy();
+  });
+
+  it('leaves a selection of cells to the browser, which types into one of them', async () => {
+    const cell = (t: string) => `<td><p>${t}</p></td>`;
+    const e = new Editor({ element: document.body.appendChild(document.createElement('div')), extensions, content: `<table><tr>${cell('a')}${cell('b')}</tr></table><p>end</p>` });
+    const cells: number[] = [];
+    e.state.doc.descendants((n, pos) => { if (n.type.name === 'tableCell') cells.push(pos); });
+    e.view.dispatch(e.state.tr.setSelection(CellSelection.create(e.state.doc, cells[0], cells[1])));
+    const before = e.getJSON();
+    expect(type(e, 'ä')).toBe(false);
+    expect(e.getJSON()).toEqual(before);
     e.destroy();
   });
 });
