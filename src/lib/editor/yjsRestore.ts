@@ -555,6 +555,9 @@ function placeElements(tr: Y.Transaction, step: Step, pop: Pop): void {
     if (!homeless && (boxOf(q) !== over || (!over && p.parent !== q.parent))) continue;
     // With nothing live between the two, Yjs puts it back where it stood.
     if (!homeless && adjacent(p, q)) continue;
+    // Moved by the step itself, its text only parted off since (Enter before it): the same.
+    const into = blockOf(wrote);
+    if (!homeless && into && into.parent === q.parent && adjacent(q, into) && !inPlace(tr, step, p, wrote)) continue;
     // Without a letter before it: on the side it stood on.
     let after = !!prev;
     for (let x = q.right; x && !after; x = x.right) after = x === p;
@@ -797,7 +800,10 @@ export function placeRestored(tr: Y.Transaction, step: Step, pop: Pop): void {
     if (spot?.after && pop.cut.has(s)) {
       for (let r = spot.it.right; r; r = r.right) if (!r.deleted && r.countable) { spot.it = r; spot.moved = true; }
     }
-    if (!spot && box?.deleted) revive(tr, box);
+    if (!spot && box?.deleted) {
+      const b = pop.back.all().find((x) => x.src === s);
+      revive(tr, box, b ? blockOf(b.end) : null);
+    }
     if (!spot || (!spot.moved && boxOf(spot.it) === box)) return;
     // Beside a neighbour still, with nothing live between, Yjs puts it back where it stood, in
     // order with what is deleted there.
@@ -920,15 +926,17 @@ function giveAttributes(from: Y.Item, to: Y.Item): void {
 }
 
 // The text of a block another client removed once this one had emptied it gets that block back,
-// unless it belongs to something else that went (a table cell, a note).
-function revive(tr: Y.Transaction, text: Y.Item): void {
+// unless it belongs to something else that went (a table cell, a note). It goes where the block
+// its letters stand in now has moved to, `now`.
+function revive(tr: Y.Transaction, text: Y.Item, now: Y.Item | null): void {
   const block = boxOf(text), up = block && boxOf(block), over = up && follow(tr, up);
   if (!block || over?.deleted || !(block.content instanceof Y.ContentType)) return;
   if (over && /^(tableRow|table|noteSection)$/.test((over.content as Y.ContentType).type instanceof Y.XmlElement ? ((over.content as Y.ContentType).type as Y.XmlElement).nodeName : '')) return;
   let to = follow(tr, block);
   if (to.deleted) {
     const old = to, parent = over ? (over.content as Y.ContentType).type : block.parent as Y.AbstractType<any>;
-    to = insert(tr, old, parent, old.parent === parent ? old : lastOf(parent));
+    const there = now && !now.deleted && now.parent === parent && isBlock(now) && !adjacent(now, old);
+    to = insert(tr, old, parent, there ? now.left : old.parent === parent ? old : lastOf(parent));
     giveAttributes(old, to);
   }
   const parent = (to.content as Y.ContentType).type;
