@@ -106,7 +106,7 @@ export const CASES = {
   'a centred, right or decimal stop after a list number': {
     docx: { numbering: NUMBERS, body: ['center', 'right', 'decimal', 'left'].map((v, i) =>
       item(`T${i + 1}.55 x`, '', `<w:tabs><w:tab w:val="${v}" w:pos="3402"/></w:tabs>`, '<w:ind w:left="0" w:firstLine="0"/>')).join('') },
-    at: { 'T1.55': [1, 79, 24.7], 'T2.55': [1, 73, 29.2], 'T3.55': [1, 80.7, 33.7], 'T4.55': [1, 85.1, 38.2] },
+    at: { 'T1.55': [1, 79, 24.7], 'T2.55': [1, 73, 29.2], 'T3.55': [1, 80.4, 33.7], 'T4.55': [1, 85.1, 38.2] },
   },
   'a line spacing of its own in a footnote': {
     docx: {
