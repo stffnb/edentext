@@ -47,7 +47,9 @@ and Picture style (outline colour through `ColorPicker`, width, dash, a shadow t
 has (`drawnLook`): a picture's outline, soft edge and glow by one wrapper round the `<img>`
 (`dressPicture`, `pictureOutline.ts`; `dressPictures` puts the same into the vector PDF,
 `bakePicture` bakes it for the raster one), a shape's picture fill as background or SVG
-pattern, its soft edge as an SVG filter, its glow as further shadows. An edit that drops the
+pattern, its soft edge as an SVG filter, its glow as further shadows; a drawn shape's both are LibreOffice's
+`loext:glow-*` and `loext:softedge-radius` in an ODT (`drawingOfEffects` reads them back), a picture
+fill a named `<draw:fill-image>`, stretched or tiled (`odfFillImage`, `drawingOfPicture`). An edit that drops the
 slot drops the drawing, undo brings both back; `resetPicture` drops them. A frame the file
 hides (`docPr hidden`) takes no place on the page. The wrap stays rectangular.
 A duotone is an SVG filter from the first colour to the second by the sRGB luminance

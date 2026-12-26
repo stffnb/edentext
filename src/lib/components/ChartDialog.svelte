@@ -13,7 +13,7 @@
   // (rows) by series (columns), with a live preview. `pos` is the chart being edited.
   let { open = $bindable(false), editor, pos }: { open?: boolean; editor: Editor | null; pos: number | null } = $props();
 
-  type Row = { category: string; values: string[] };
+  type Row = { category: string; values: string[]; colors: (string | null)[] };
   type Col = { name: string; color: string };
 
   let dialogEl = $state<HTMLDialogElement | null>(null);
@@ -42,7 +42,7 @@
     title = d.title;
     legend = d.legend;
     cols = d.series.map((s) => ({ name: s.name, color: s.color }));
-    rows = d.categories.map((category, i) => ({ category, values: d.series.map((s) => (s.values[i] == null ? '' : String(s.values[i]))) }));
+    rows = d.categories.map((category, i) => ({ category, values: d.series.map((s) => (s.values[i] == null ? '' : String(s.values[i]))), colors: d.series.map((s) => s.points?.[i] ?? null) }));
   });
 
   // Either mark reads as decimal (chartNumber); anything not a number is a gap.
@@ -52,20 +52,21 @@
   let data = $derived<ChartData>({
     kind, stacked: stacked && kind !== 'pie', title: title.trim(), legend,
     categories: rows.map((r) => r.category),
-    series: cols.map((c, i) => ({ name: c.name, color: c.color, values: rows.map((r) => num(r.values[i] ?? '')) })),
+    series: cols.map((c, i) => ({ name: c.name, color: c.color, values: rows.map((r) => num(r.values[i] ?? '')),
+      ...(rows.some((r) => r.colors[i]) ? { points: rows.map((r) => r.colors[i] ?? null) } : {}) })),
   });
   let preview = $derived(open && cols.length ? chartDataSvgUrl(data, 360, 210) : '');
 
   function addRow() {
-    rows.push({ category: `${t().chart.category} ${rows.length + 1}`, values: cols.map(() => '') });
+    rows.push({ category: `${t().chart.category} ${rows.length + 1}`, values: cols.map(() => ''), colors: cols.map(() => null) });
   }
   function addCol() {
     cols.push({ name: `${t().chart.series} ${cols.length + 1}`, color: DEFAULT_ACCENTS[cols.length % DEFAULT_ACCENTS.length] });
-    for (const r of rows) r.values.push('');
+    for (const r of rows) { r.values.push(''); r.colors.push(null); }
   }
   function removeCol(i: number) {
     cols.splice(i, 1);
-    for (const r of rows) r.values.splice(i, 1);
+    for (const r of rows) { r.values.splice(i, 1); r.colors.splice(i, 1); }
   }
 
   function apply() {
@@ -116,7 +117,7 @@
                 <div class="head">
                   <input bind:value={c.name} aria-label={`${t().chart.series} ${i + 1}`} />
                   <ColorPicker editor={null} currentColor={c.color} defaultColor={c.color} title={t().chart.color} chevronTitle={t().chart.color}
-                    onApply={(color) => (c.color = color)} onClear={() => {}} />
+                    onApply={(color) => { c.color = color; if (kind !== 'pie') for (const r of rows) r.colors[i] = null; }} onClear={() => {}} />
                   <button class="x" title={t().chart.removeSeries} aria-label={t().chart.removeSeries} disabled={cols.length < 2} onclick={() => removeCol(i)}>×</button>
                 </div>
               </th>

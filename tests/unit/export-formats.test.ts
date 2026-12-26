@@ -255,6 +255,48 @@ describe('what a document holds at the formats\' edges', () => {
     expect(back.textContent).toContain('1. no list');
   });
 
+  it('RTF keeps what a style is switched off for, text width, and a table\'s place, lines and row heights', () => {
+    const sheet = builtinStyleSheet();
+    sheet.paragraph.Loud = { name: 'Loud', parent: null, next: null, para: { keepLines: true, keepNext: true }, text: { bold: true, italic: true, underline: true, strike: true } };
+    const off = { fontWeight: 'normal', fontStyle: 'normal', noUnderline: true, noStrike: true, textScale: 80 };
+    const cell = (attrs: N) => ({ type: 'tableCell', attrs: { colwidth: [150], ...attrs }, content: [{ type: 'paragraph', content: [t('c')] }] });
+    const doc = schema.nodeFromJSON({ type: 'doc', content: [
+      { type: 'paragraph', attrs: { styleName: 'Loud', keepLines: false, keepNext: false, widowControl: false, noHyphenation: true }, content: [{ type: 'text', text: 'quiet', marks: [{ type: 'textStyle', attrs: off }] }] },
+      { type: 'table', attrs: { marginLeft: 3, marginRight: 4 }, content: [
+        { type: 'tableRow', attrs: { rowHeight: 80, fixedHeight: true, cantSplit: true }, content: [cell({ borderTop: 'none', borderLeft: '2pt solid #FF0000' }), cell({ textFlow: 'btLr', cellPadding: [0.5, 0.4, 0.3, 0.2] })] }] },
+      { type: 'paragraph' },
+    ] });
+    const out = rtfDocument(doc, page, { title: 'T' }, sheet);
+    expect(out).not.toMatch(/\\keepn?(?![a-z])[^\n]*quiet/);
+    expect(out).toMatch(/\\ulnone\\strike0[^\n]*quiet/);
+    const [p, table] = importRtf(utf8(out)).content.content as N[];
+    expect(p.attrs).toMatchObject({ widowControl: false, noHyphenation: true });
+    expect(p.content[0].marks.filter((m: N) => m.type !== 'textStyle')).toEqual([]);
+    expect(p.content[0].marks.find((m: N) => m.type === 'textStyle').attrs.textScale).toBe(80);
+    expect(table.attrs).toEqual({ marginLeft: 3, marginRight: 4 });
+    expect(table.content[0].attrs).toEqual({ rowHeight: 80, fixedHeight: true, cantSplit: true });
+    const [first, second] = table.content[0].content.map((c: N) => c.attrs);
+    expect([first.borderTop, first.borderLeft, first.borderRight, second.borderTop]).toEqual(['none', '2pt solid #FF0000', undefined, undefined]);
+    expect(first.colwidth).toEqual(second.colwidth);
+    expect(second.textFlow).toBe('btLr');
+    const web = htmlDocument(doc, { ...look, sheet }, meta).match(/<td[^>]*>/g)!;
+    expect(web[0]).toMatch(/padding: 0(cm|px)? 0\.19\d*cm/);
+    expect(web[1]).toContain('padding: 0.5cm 0.4cm 0.3cm 0.2cm');
+  });
+
+  it('RTF carries all that a paragraph or character style draws on its text', () => {
+    const sheet = builtinStyleSheet(), base = { parent: null, next: null, para: {} };
+    sheet.paragraph.Wide = { ...base, name: 'Wide', text: { letterSpacingPt: 2, textScale: 80, outline: true, underline: { style: 'double' } } };
+    sheet.character = { ...sheet.character, Mark: { ...base, name: 'Mark', text: { highlight: '#FFFF00', vertAlign: 'superscript', relief: 'embossed', shadow: true } } };
+    const doc = schema.nodeFromJSON({ type: 'doc', content: [
+      { type: 'paragraph', attrs: { styleName: 'Wide' }, content: [t('wide')] },
+      { type: 'paragraph', content: [{ type: 'text', text: 'mark', marks: [{ type: 'charStyle', attrs: { name: 'Mark' } }] }] }] });
+    const [wide, mark] = (importRtf(utf8(rtfDocument(doc, page, { title: 'T' }, sheet))).content.content as N[])
+      .map((p) => Object.fromEntries(p.content[0].marks.map((m: N) => [m.type, m.attrs ?? true])));
+    expect(wide).toMatchObject({ underline: { lineStyle: 'double' }, textStyle: { letterSpacing: 2, textScale: 80, outline: true } });
+    expect(mark).toMatchObject({ highlight: { color: '#FFFF00' }, superscript: true, textStyle: { relief: 'embossed', shadow: true } });
+  });
+
   it('reads back what it writes: an RTF\'s last paragraph, an HTML right-to-left indent, Markdown\'s inline HTML', () => {
     const rtf = (body: string) => importRtf(utf8(`{\\rtf1\\ansi{\\fonttbl{\\f0 Times;}}${body}}`)).content.content.map((b: N) => b.attrs);
     // The last paragraph has no \\par: Word writes none, nor does the export.

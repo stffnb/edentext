@@ -3,6 +3,7 @@
 // What a DOCX picture or shape has that no attribute of its node holds, kept as one
 // `docxDrawing` attribute: DrawingML by slot, the media it names, and the little of it that
 // can be drawn (`d`). A slot goes back where the attributes in its key still say what they did.
+import type { ShapeShadow } from './shapes';
 import { asPictureOpacity } from './pictureLook';
 import { fnv1a } from './hash';
 import { keyOf, IDB_SRC, mapSrcs, shownSrc } from '../storage/imageStore';
@@ -390,6 +391,38 @@ export function drawingOfContour(el: Element, full: boolean, wrap: unknown, wrap
   const wrapText = wrapSide === 'largest' ? 'largest' : wrapSide ? 'bothSides' : wrap === 'right' ? 'left' : 'right';
   return asDocxDrawing({ s: { wrap: { x: [{ n: full ? 'wp:wrapThrough' : 'wp:wrapTight', a: { wrapText },
     c: [{ n: 'wp:wrapPolygon', a: { edited: '0' }, c: [dot('wp:start', first), ...more.map((p) => dot('wp:lineTo', p))] }] }] } } });
+}
+
+/** A shape's glow and soft edge (px) as the DOCX effects, the shadow it also casts among them. */
+export function drawingOfEffects(glow: Glow | null, soft: number, shadow: ShapeShadow | null): DocxDrawing | null {
+  if (!glow && !soft) return null;
+  const emu = (v: number) => String(Math.round(v * 9525));
+  const color = (c: string, opacity: number): DrawingEl => ({ n: 'a:srgbClr', a: { val: c.slice(1).toUpperCase() },
+    ...(opacity < 1 ? { c: [{ n: 'a:alpha', a: { val: String(Math.round(opacity * 100000)) } }] } : {}) });
+  const c: DrawingEl[] = [
+    ...(glow ? [{ n: 'a:glow', a: { rad: emu(glow.r) }, c: [color(glow.color, glow.opacity)] }] : []),
+    ...(shadow ? [{ n: 'a:outerShdw', a: { blurRad: emu(shadow.blur), dist: emu(Math.hypot(shadow.x, shadow.y)),
+      dir: String(Math.round(((Math.atan2(shadow.y, shadow.x) * 180) / Math.PI + 360) % 360 * 60000)), algn: 'ctr', rotWithShape: '0' }, c: [color(shadow.color, shadow.opacity)] }] : []),
+    ...(soft ? [{ n: 'a:softEdge', a: { rad: emu(soft) } }] : []),
+  ];
+  return asDocxDrawing({ s: { effect: { x: [{ n: 'a:effectLst', c }] } }, d: { ...(glow ? { glow } : {}), ...(soft ? { soft } : {}) } });
+}
+
+/** A shape's picture fill as DOCX has it: the whole picture stretched over it, or tiles of it. */
+export function drawingOfPicture(url: string, tile: { px: [number, number]; scale: [number, number] } | null): DocxDrawing | null {
+  const m = /^data:(image\/([a-z]+)(?:\+xml)?);base64,(.+)$/s.exec(url);
+  if (!m) return null;
+  const how: DrawingEl = tile ? { n: 'a:tile', a: { tx: '0', ty: '0', sx: String(Math.round(tile.scale[0] * 100000)), sy: String(Math.round(tile.scale[1] * 100000)), flip: 'none', algn: 'tl' } }
+    : { n: 'a:stretch', c: [{ n: 'a:fillRect' }] };
+  return asDocxDrawing({ s: { fill: { x: [{ n: 'a:blipFill', c: [{ n: 'a:blip', a: { 'r:embed': '0' } }, how] }] } },
+    parts: [{ path: `word/media/fill.${m[2]}`, type: m[1], data: m[3], rel: `${REL}/image` }],
+    ...(tile ? { d: { tile: tile.px.map((v) => Math.round(v * 100) / 100) } } : {}) });
+}
+
+/** The slots of both; only one may bring media. */
+export function mergeDrawings(a: unknown, b: DocxDrawing): DocxDrawing | null {
+  const raw = asDocxDrawing(a);
+  return asDocxDrawing({ ...raw, ...b, s: { ...raw?.s, ...b.s }, d: { ...raw?.d, ...b.d } });
 }
 
 /** The outline text follows round a frame, for ODF: `points` in a box of 21600 each way. */

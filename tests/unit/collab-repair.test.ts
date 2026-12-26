@@ -709,7 +709,7 @@ describe('header and footer pictures in a shared doc', () => {
       const media = files.map((f) => Object.keys(unzipSync(f)).filter((n) => /media\/|Pictures\//.test(n)).sort());
       expect(media[0]).toEqual(media[2]);
       expect(media[1]).toEqual(media[3]);
-      expect(media.slice(0, 2).map((m) => m.length)).toEqual([3, 2]);
+      expect(media.slice(0, 2).map((m) => m.length)).toEqual([3, 3]);
     } finally {
       shareZoneValues(() => []);
       for (const c of [a, b]) { c.undo.detach(); c.ed.destroy(); }

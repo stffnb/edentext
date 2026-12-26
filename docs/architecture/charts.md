@@ -4,7 +4,8 @@ A chart is an `image` node: the picture is what the page shows, prints and copie
 attributes make it a chart. `object` (`utils/embeddedObject.ts`) holds the parts of a chart
 imported from a file, kept as they came so a save in that format writes them back. `chart`
 (`utils/chartData.ts`) holds the chart's table: kind (column, bar, line, area, pie), stacked,
-title, legend, categories and series (name, colour, values, `null` a gap). A chart the editor
+title, legend, categories and series (name, colour, values, `null` a gap; `points` the colour of a slice or bar
+that has its own, kept through the dialog with its row). A chart the editor
 made has only `chart`; one imported has `object`, and `chart` too where its data can be read.
 
 ## Insert and edit
@@ -85,7 +86,7 @@ shadow or level, drops it (`oleObjectFor`); macros, web links and data above 16 
 ## Limits
 
 - The table has no axis titles, axis bounds, data labels, markers, 3-D or per-point
-  colours (a pie's slices take the accent cycle). An imported chart that had them keeps
+  colours (a pie's slices without a colour of their own take the accent cycle). An imported chart that had them keeps
   them while unedited in its own format; an edit, or a save to the other format, builds the
   chart from the table and drops them.
 - Resizing a chart scales its picture; it is redrawn at the new size only on the next edit

@@ -254,6 +254,19 @@ describe('chapter numbers and indexes', () => {
     expect(html).toContain('</span>Gamma</h1>');
   });
 
+  it('lead from the index to its headings in HTML and Markdown, a repeated heading too', () => {
+    const page = document.createElement('div');
+    page.innerHTML = html.replace(/^[\s\S]*<body[^>]*>/, '');
+    const targets = [...page.querySelectorAll<HTMLAnchorElement>('a[href^="#"]')].map((a) => [a.textContent, page.querySelector(`[id="${a.getAttribute('href')!.slice(1)}"]`)?.closest('h1,h2')?.textContent]);
+    expect(targets).toEqual([['1 Alpha', '1 Alpha'], ['1.1 Beta', '1.1 Beta']]);
+    expect(markdown(doc.content, sheet)).toContain('[1 Alpha](#1-alpha)');
+    const twice = schema.nodeFromJSON({ type: 'doc', content: [{ type: 'tableOfContents', attrs: { entries: [{ text: 'Alpha', level: 1, page: 1 }, { text: 'Alpha', level: 1, page: 2 }], levelFormats: [{ para: {}, text: { italic: true } }] } }, heading(1, 'Alpha'), heading(1, 'Alpha')] });
+    const md = markdown(twice.content, builtinStyleSheet());
+    expect(md).toContain('(#alpha)');
+    expect(md).toContain('(#alpha-1)');
+    expect(md).toContain('*Alpha*');
+  });
+
   it('keep the look of the index and lead to what its rows list in RTF', () => {
     const file = (bold: boolean) => {
       const styles: any = { ...sheet, paragraph: { ...sheet.paragraph, 'Heading 1': { name: 'Heading 1', parent: null, para: {}, text: { fontSizePt: 20, ...(bold ? { bold } : {}) } },

@@ -1211,8 +1211,11 @@ export class StyleResolver {
   }
 
   // A named fill gradient — a <draw:gradient> in styles.xml's office:styles.
-  gradient(name: string): Element | null {
-    return Array.from(this.stylesDoc?.getElementsByTagNameNS(NS.draw, 'gradient') ?? [])
+  gradient(name: string): Element | null { return this.drawDef('gradient', name); }
+  // A picture fill's <draw:fill-image>, defined beside them.
+  fillImage(name: string): Element | null { return this.drawDef('fill-image', name); }
+  private drawDef(kind: string, name: string): Element | null {
+    return Array.from(this.stylesDoc?.getElementsByTagNameNS(NS.draw, kind) ?? [])
       .find((g) => g.getAttributeNS(NS.draw, 'name') === name) ?? null;
   }
 

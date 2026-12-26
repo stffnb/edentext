@@ -58,7 +58,7 @@ import { parseCellPadding, DEFAULT_CELL_PADDING, type CellPadding } from '../edi
 import { cellTextFlow } from '../editor/extensions/tableCellAlign';
 import { TEXTBOX_PADDING_CM, bandStrokeCm, boxTextWidthCm, type TextVAlign } from '../editor/extensions/textBox';
 import { asLevel, asPictureBorder, asPictureOpacity } from '../utils/pictureLook';
-import { contourOf } from '../utils/docxDrawing';
+import { contourOf, drawnLook, type DrawnLook, type PictureFill } from '../utils/docxDrawing';
 import { asWrapSide, sideGap, type WrapSide, colorModeOf, cropOf, wrapGap, wrapGapAttr, type ColorMode, type Crop, type WrapGap } from '../editor/extensions/image';
 import { contourSize, imageSizeCm, keptPictureFor } from '../import/imageFormats';
 import { numberLocale, parseCellNumber, toWriterFormula, type CellRef, type NumberLocale } from '../utils/tableFormula';
@@ -1618,6 +1618,10 @@ type TextBoxExport = {
   strokeDash: StrokeDash | null;
   gradient: FillGradient | null;
   shadow: ShapeShadow | null;
+  /** A picture for a fill, instead of the colour. */
+  picture: PictureFill | null;
+  glow: DrawnLook['glow'];
+  soft: DrawnLook['soft'];
   fillOpacity: number | null;
   // WordArt: the warp, and the first run's colour and outline, which fontwork draws
   // as the shape's own fill and line.
@@ -1643,7 +1647,7 @@ function textBoxDescriptor(node: TiptapNode): TextBoxExport {
   const line = isShapeKind(a.shapeKind) && isLineKind(a.shapeKind);
   // LibreOffice turns no text frame, so a rotated box goes out as a rectangle shape
   // where its text allows (probed: the frame's draw:transform is ignored).
-  const textWarp = asTextWarp(a.textWarp);
+  const textWarp = asTextWarp(a.textWarp), look = drawnLook('textBox', a);
   // Nor is a box of fixed height without text one: LibreOffice sets a text frame no lower
   // than 0.4mm and adds its padding, so a 0.08mm rule would be a bar (probed); a rectangle
   // shape keeps the height it is given.
@@ -1693,6 +1697,9 @@ function textBoxDescriptor(node: TiptapNode): TextBoxExport {
     strokeDash: asStrokeDash(a.strokeDash),
     gradient: asFillGradient(a.fillGradient),
     shadow: asShapeShadow(a.shadow),
+    picture: look.fill && odfFillImage(look.fill) ? look.fill : null,
+    glow: look.glow,
+    soft: look.soft,
     fillOpacity: asOpacity(a.fillOpacity),
     textWarp,
     warpLook: textWarp ? warpLook(node) : null,
@@ -2343,6 +2350,7 @@ type ParaStyle = {
   noSnap: boolean;
   // No space between paragraphs of its style; a cell's own paragraph states none.
   contextual: boolean | null;
+  noHyphen: boolean;
   widow: boolean | null;
   keepLines: boolean | null;
   // The block's tab stops, in the attr's form; they are a child of the paragraph properties.
@@ -2366,12 +2374,12 @@ function noParaProps(s: ParaStyle): boolean {
     && s.background === null && s.borderTop === null && s.borderRight === null
     && s.borderBottom === null && s.borderLeft === null && s.dir === null
     && s.indent === null && s.indentFirst === null && s.indentFirstChars === null && s.indentChars === null && s.indentRightChars === null && s.indentRight === null && !s.breakBefore && s.keepNext === null && s.font === null
-    && s.lang === null && s.langAsian === null && !s.noSnap && s.contextual === null && s.widow === null && s.keepLines === null && s.tabStops === null && s.dropCap === null;
+    && s.lang === null && s.langAsian === null && !s.noSnap && !s.noHyphen && s.contextual === null && s.widow === null && s.keepLines === null && s.tabStops === null && s.dropCap === null;
 }
 
 // What a minted style is deduped on — every emitted property, the language included.
 function paraStyleKey(style: ParaStyle): string {
-  return `${paraStyleProps(style).join('|')}|${style.lang ?? ''}|${style.langAsian ?? ''}|${style.tabStops ?? ''}|${style.font ?? ''}|${style.dropCap ?? ''}`;
+  return `${paraStyleProps(style).join('|')}|${style.lang ?? ''}|${style.langAsian ?? ''}|${style.tabStops ?? ''}|${style.font ?? ''}|${style.dropCap ?? ''}|${style.noHyphen}`;
 }
 
 // A minted paragraph override as one style element.
@@ -2401,7 +2409,9 @@ function paraStyleDef(name: string, parent: string, style: ParaStyle): string {
   const para = paraStyleProps(style).join(' ');
   const langs = Object.entries(langPairAttrs(style)).map(([k, v]) => `${k}="${v}"`).join(' ');
   const font = style.font ? fontSizeProps(escapeXml(style.font)) : '';
-  const text = langs || font ? `<style:text-properties ${[langs, font].filter(Boolean).join(' ')}/>` : '';
+  // LibreOffice reads fo:hyphenate among the text properties alone.
+  const own = [langs, font, style.noHyphen ? 'fo:hyphenate="false"' : ''].filter(Boolean).join(' ');
+  const text = own ? `<style:text-properties ${own}/>` : '';
   const stops = tabStopsXml(style.tabStops);
   const props = stops ? `<style:paragraph-properties ${para}>${stops}</style:paragraph-properties>`
     : para ? `<style:paragraph-properties ${para}/>` : '';
@@ -2470,7 +2480,8 @@ function paraStyleFromAttrs(attrs: TiptapNode['attrs'], withIndents = true): Par
     lang: typeof attrs?.lang === 'string' && attrs.lang ? attrs.lang : null,
     langAsian: typeof attrs?.langAsian === 'string' && attrs.langAsian ? attrs.langAsian : null,
     noSnap: attrs?.snapToGrid === false,
-    contextual: !withIndents && typeof attrs?.contextualSpacing === 'boolean' ? attrs.contextualSpacing : null,
+    contextual: typeof attrs?.contextualSpacing === 'boolean' ? attrs.contextualSpacing : null,
+    noHyphen: attrs?.noHyphenation === true,
     widow: typeof attrs?.widowControl === 'boolean' ? attrs.widowControl : null,
     keepLines: typeof attrs?.keepLines === 'boolean' ? attrs.keepLines : null,
     tabStops: typeof attrs?.tabStops === 'string' && attrs.tabStops ? attrs.tabStops : null,
@@ -7026,14 +7037,17 @@ function boxGraphicStyle(box: TextBoxExport, index: number): string {
   const warp = box.warpLook;
   const fill = (warp
     ? `draw:fill="solid" draw:fill-color="${warp.color}"`
+    : box.picture
+    ? `draw:fill="bitmap" draw:fill-image-name="${odfFillImage(box.picture)!.name}" ${box.picture.tile
+      ? `style:repeat="repeat" draw:fill-image-width="${r3((box.picture.tile[0] * 2.54) / 96)}cm" draw:fill-image-height="${r3((box.picture.tile[1] * 2.54) / 96)}cm"` : 'style:repeat="stretch"'}`
     : gradient
     ? `draw:fill="gradient" draw:fill-gradient-name="${gradient.name}"`
     : box.fill
     ? `draw:fill="solid" draw:fill-color="${normalizeColor(box.fill) ?? '#FFFFFF'}"`
     : 'draw:fill="none"')
-    + (isFrame && !gradient ? ` fo:background-color="${box.fill ? normalizeColor(box.fill) ?? '#FFFFFF' : 'transparent'}"` : '')
+    + (isFrame && !gradient && !box.picture ? ` fo:background-color="${box.fill ? normalizeColor(box.fill) ?? '#FFFFFF' : 'transparent'}"` : '')
     // Without it LibreOffice paints the frame's surroundings into a frame without a fill.
-    + (isFrame && !box.fill ? ' draw:opacity="0%"' : box.fill && box.fillOpacity != null ? ` draw:opacity="${Math.round(box.fillOpacity * 100)}%"` : '');
+    + (isFrame && !box.fill && !box.picture ? ' draw:opacity="0%"' : box.fill && box.fillOpacity != null ? ` draw:opacity="${Math.round(box.fillOpacity * 100)}%"` : '');
   const stroke = warp
     ? (warp.outline ? `draw:stroke="solid" svg:stroke-color="${warp.outline.color}" svg:stroke-width="${r3(warp.outline.widthPt)}pt"` : 'draw:stroke="none"')
     : isFrame
@@ -7050,6 +7064,9 @@ function boxGraphicStyle(box: TextBoxExport, index: number): string {
   const shadow = !sh ? '' : isFrame ? ` style:shadow="${normalizeColor(sh.color)} ${cm(sh.x)} ${cm(sh.y)}"`
     : ` draw:shadow="visible" draw:shadow-offset-x="${cm(sh.x)}" draw:shadow-offset-y="${cm(sh.y)}" draw:shadow-color="${normalizeColor(sh.color)}"`
       + ` draw:shadow-opacity="${Math.round(sh.opacity * 100)}%"${sh.blur ? ` loext:shadow-blur="${cm(sh.blur)}"` : ''}`;
+  // Glow and soft edge are LibreOffice's own attributes, of a drawn shape only.
+  const glow = isFrame ? '' : (box.glow ? ` loext:glow-radius="${cm(box.glow.r)}" loext:glow-color="${box.glow.color}" loext:glow-transparency="${Math.round((1 - box.glow.opacity) * 100)}%"` : '')
+    + (box.soft ? ` loext:softedge-radius="${cm(box.soft)}"` : '');
   // An as-char frame has no horizontal position of its own: the paragraph it sits in
   // places it, which is where its alignment lives too. It does need the baseline pair
   // spelled out — the `Frame` parent hangs a frame that names none below the line,
@@ -7087,7 +7104,7 @@ function boxGraphicStyle(box: TextBoxExport, index: number): string {
   // Each side on its own: LibreOffice ignores a box's fo:padding shorthand here (probed).
   return (
     `<style:style style:name="TbxFr${index + 1}" style:family="graphic"${parent}>` +
-    `<style:graphic-properties ${fill} ${stroke}${shadow}${arrows}` +
+    `<style:graphic-properties ${fill} ${stroke}${shadow}${glow}${arrows}` +
     ` fo:padding-top="${box.paddingTopCm ?? box.paddingCm}cm" fo:padding-bottom="${box.paddingBottomCm ?? box.paddingCm}cm"` +
     ` fo:padding-left="${box.paddingCm}cm" fo:padding-right="${box.paddingCm}cm"` +
     `${grow} draw:textarea-vertical-align="${box.textVAlign}"${vertMode}${wrap}/>${vertical}` +
@@ -7230,7 +7247,14 @@ function applyTextBoxes(odtBytes: Uint8Array, boxes: TextBoxExport[]): Uint8Arra
     ...[...new Set(boxes.filter((b) => !b.isFrame && b.stroke && b.strokeDash).map((b) => b.strokeDash!))]
       .map((d) => [ODF_DASH[d].name, `<draw:stroke-dash draw:name="${ODF_DASH[d].name}" draw:style="rect" ${ODF_DASH[d].def}/>`]),
     ...boxes.filter((b) => b.fill && b.gradient).map((b) => { const g = odfGradientDef(b.gradient!); return [g.name, g.def]; }),
+    ...boxes.filter((b) => b.picture).map((b) => { const f = odfFillImage(b.picture!)!; return [f.name, f.def]; }),
   ];
+  const pictures = new Map(boxes.filter((b) => b.picture).map((b) => { const f = odfFillImage(b.picture!)!; return [f.path, f]; }));
+  for (const f of pictures.values()) files[f.path] = f.bytes;
+  if (pictures.size) {
+    files['META-INF/manifest.xml'] = strToU8(strFromU8(files['META-INF/manifest.xml']).replace('</manifest:manifest>',
+      `${[...pictures.values()].map((f) => `<manifest:file-entry manifest:full-path="${f.path}" manifest:media-type="${f.type}"/>`).join('')}</manifest:manifest>`));
+  }
   const stylesBytes = files['styles.xml'];
   if (stylesBytes && defs.length) {
     let styles = ensureDrawNamespaces(strFromU8(stylesBytes));
@@ -8460,6 +8484,17 @@ function splitFirstPageMaster(styles: string, framesFirst: HfFrames | null, gap 
       return Number.isFinite(minH) ? `<style:${kind}-style>${hfBandProps(kind, minH, framesFirst[kind] ?? null, gap)}</style:${kind}-style>` : m;
     });
   return styles.replace(layoutXml, () => layoutXml + firstLayout).replace(master, () => first + rest);
+}
+
+// A picture fill as ODF's named <draw:fill-image>, its file named by its content.
+function odfFillImage(f: PictureFill): { name: string; path: string; type: string; bytes: Uint8Array; def: string } | null {
+  const m = /^data:(image\/([a-z]+)(?:\+xml)?)(;base64)?,(.*)$/s.exec(f.url);
+  if (!m) return null;
+  const bytes = m[3] ? base64ToBytes(m[4]) : strToU8(decodeURIComponent(m[4]));
+  let h = 5381;
+  for (const b of bytes) h = ((h * 33) ^ b) >>> 0;
+  const name = `Bitmap_${h.toString(36)}`, path = `Pictures/${name}.${m[2]}`;
+  return { name, path, type: m[1], bytes, def: `<draw:fill-image draw:name="${name}" xlink:href="${path}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>` };
 }
 
 // A linear fill as ODF's two-colour <draw:gradient>, named by its content: first and last
