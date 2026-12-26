@@ -2670,6 +2670,11 @@ const de: Messages = {
       'Der Speicher des Browsers ist voll, das Dokument wird nicht mehr automatisch gespeichert. Ältere Dokumente unter Datei ▸ Zuletzt verwendete Dokumente löschen oder das Dokument als Datei speichern, damit nichts verloren geht.',
     autosaveBlocked:
       'Der Browser erlaubt dieser Seite nicht, etwas zu speichern. Das Dokument wird deshalb nicht automatisch gesichert: Bitte als Datei speichern, damit nichts verloren geht.',
+    openNewerText: (when: string, listed: boolean) =>
+      `Der Speicher des Browsers war voll, deshalb ist hier ein älterer Text gespeichert. Den neueren von ${when} öffnen?\n\n${listed ? '„Abbrechen“ öffnet den älteren; der neuere bleibt unter Datei ▸ Versionsverlauf erhalten.' : '„Abbrechen“ öffnet den älteren; der neuere wird dann nicht noch einmal angeboten.'}`,
+    olderDocumentShown:
+      'Bei der letzten Bearbeitung dieses Dokuments war der Speicher des Browsers voll. Die letzten Änderungen fehlen möglicherweise.',
+    entryNotKept: 'Der Speicher des Browsers ist voll. Der Eintrag bleibt nur erhalten, bis diese Seite geschlossen wird.',
     openSnapshot: (when: string) =>
       `Das Dokument konnte nicht geladen werden. Stattdessen die vom Editor gesicherte Fassung von ${when} öffnen?`,
     documentNotLoaded:

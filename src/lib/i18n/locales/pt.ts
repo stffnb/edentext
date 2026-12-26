@@ -2664,6 +2664,11 @@ const pt: Messages = {
       'O armazenamento do navegador está cheio, por isso o documento já não é guardado automaticamente. Elimine documentos antigos em Ficheiro ▸ Documentos recentes, ou guarde-o localmente para preservar o seu trabalho.',
     autosaveBlocked:
       'O navegador não permite que esta página armazene dados, por isso o documento não é guardado automaticamente. Guarde-o como ficheiro para preservar o seu trabalho.',
+    openNewerText: (when: string, listed: boolean) =>
+      `O armazenamento do navegador estava cheio, por isso está guardado aqui um texto mais antigo. Abrir o mais recente (${when})?\n\n${listed ? '«Cancelar» abre o mais antigo; o mais recente continua disponível em Ficheiro ▸ Histórico de versões.' : '«Cancelar» abre o mais antigo; o mais recente não voltará a ser proposto.'}`,
+    olderDocumentShown:
+      'O armazenamento do navegador estava cheio da última vez que trabalhou neste documento. As alterações mais recentes podem estar em falta.',
+    entryNotKept: 'O armazenamento do navegador está cheio. A sua entrada só se mantém até fechar esta página.',
     openSnapshot: (when) =>
       `O documento não pôde ser carregado. Abrir, em vez dele, a versão que o editor guardou em ${when}?`,
     documentNotLoaded:

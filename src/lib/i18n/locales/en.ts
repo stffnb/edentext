@@ -2681,6 +2681,11 @@ const en = {
       'The browser\'s storage is full, so the document is no longer saved automatically. Delete older documents under File ▸ Recent documents, or save it locally to keep your work.',
     autosaveBlocked:
       'The browser does not let this page store anything, so the document is not saved automatically. Save it as a file to keep your work.',
+    openNewerText: (when: string, listed: boolean) =>
+      `The browser's storage was full, so an older text is stored here. Open the newer one from ${when}?\n\n${listed ? 'Cancel opens the older one; the newer one stays under File ▸ Version history.' : 'Cancel opens the older one, and the newer one is not offered again.'}`,
+    olderDocumentShown:
+      'The browser\'s storage was full when you last worked on this document. Your latest changes may be missing.',
+    entryNotKept: 'The browser\'s storage is full. Your entry lasts only until this page is closed.',
     openSnapshot: (when: string) =>
       `The document could not be loaded. Open the version the editor kept at ${when} instead?`,
     documentNotLoaded:

@@ -2,7 +2,7 @@
 
 import { sweepImages } from './imageStore';
 import { collabKey, embedded } from '../embed/mode';
-import { prefs, storageBlocked, type Prefs } from './prefs';
+import { prefs, storageBlocked, tabPrefs, type Prefs } from './prefs';
 
 // Which document this tab edits. Every document-scoped key hangs off the id, so two
 // tabs never write over each other; the first document keeps the empty id, and with it
@@ -115,8 +115,16 @@ function memoryStorage(): Storage {
  */
 export const docDisk: Storage = volatile ? memoryStorage() : localStorage;
 
-// What of this document the storage refused; the page goes on with these values.
+// What of this document the storage refused; the page goes on with these values, and the
+// tab's own storage carries them over a reload (`UNKEPT_KEY`, read back below).
 const unkept = new Map<string, string>();
+const UNKEPT_KEY = 'edentext-unkept';
+function carryUnkept(): void {
+  if (unkept.size) tabPrefs.setItem(docKey(UNKEPT_KEY), JSON.stringify([...unkept]));
+  else tabPrefs.removeItem(docKey(UNKEPT_KEY));
+}
+/** Whether a part of the document besides its text is not stored. */
+export const partsUnkept = (): boolean => unkept.size > 0;
 let refused: (key: string, err: unknown) => void = () => {};
 /** Who tells the user that a part of the document was not stored (`autosave.ts`). */
 export function onRefused(tell: typeof refused): void { refused = tell; }
@@ -134,22 +142,23 @@ export function storeDocKey(key: string, value: string): void {
     if (replacing) docDisk.removeItem(key);
     throw err;
   }
-  unkept.delete(key);
+  if (unkept.delete(key)) carryUnkept();
 }
 
 /** The document's keys for everything but its text: a write never throws, a refused one is tried again. */
-export const docStore: Omit<Prefs, 'store'> = {
+export const docStore: Omit<Prefs, 'store' | 'keep'> = {
   getItem: (key) => unkept.get(key) ?? docDisk.getItem(key),
   setItem(key, value) {
     try {
       storeDocKey(key, value);
     } catch (err) {
       unkept.set(key, value);
+      carryUnkept();
       refused(key, err);
     }
   },
   removeItem(key) {
-    unkept.delete(key);
+    if (unkept.delete(key)) carryUnkept();
     docDisk.removeItem(key);
   },
 };
@@ -172,6 +181,10 @@ export function docKey(name: string): string {
   scopedNames.add(name);
   return docId === '' ? name : `${name}@${docId}`;
 }
+
+try {
+  for (const [key, value] of volatile ? [] : JSON.parse(tabPrefs.getItem(docKey(UNKEPT_KEY)) ?? '[]')) unkept.set(key, value);
+} catch { /* nothing carried over */ }
 
 /** Keep this tab's marker fresh, and sign it off when the tab goes away; `mark` writes none when `volatile`. */
 export function startTabPresence(): void {
@@ -277,8 +290,12 @@ function storedDoc(id: string): Json | null {
 const ZONE_KEYS = ['header', 'header-first', 'header-even', 'footer', 'footer-first', 'footer-even', 'hf-sections']
   .map((z) => `edentext-${z}`);
 
+/** Set while the stored document is behind what the user wrote (`autosave.ts`). */
+export const BEHIND = 'edentext-doc-behind';
+
 // Nothing in the body but the lone empty paragraph a new document is, and no zone.
 function isEmpty(id: string): boolean {
+  if (localStorage.getItem(keyOf(id, BEHIND))) return false;
   const c = storedDoc(id)?.content ?? [];
   const bodyEmpty = c.length === 0 || (c.length === 1 && c[0].type === 'paragraph' && !c[0].content?.length);
   return bodyEmpty && ZONE_KEYS.every((k) => localStorage.getItem(keyOf(id, k)) === null);

@@ -2662,6 +2662,11 @@ const it: Messages = {
       'Lo spazio di archiviazione del browser è pieno, quindi il documento non viene più salvato automaticamente. Elimina i documenti più vecchi in File ▸ Documenti recenti, oppure salvalo in locale per non perdere il lavoro.',
     autosaveBlocked:
       'Il browser non consente a questa pagina di memorizzare dati, quindi il documento non viene salvato automaticamente. Salvalo come file per non perdere il lavoro.',
+    openNewerText: (when: string, listed: boolean) =>
+      `Lo spazio di archiviazione del browser era pieno, quindi qui è salvato un testo meno recente. Aprire quello più recente (${when})?\n\n${listed ? '«Annulla» apre quello meno recente; il più recente resta in File ▸ Cronologia versioni.' : '«Annulla» apre quello meno recente; il più recente non verrà più proposto.'}`,
+    olderDocumentShown:
+      'Lo spazio di archiviazione del browser era pieno l’ultima volta che hai lavorato a questo documento. Le ultime modifiche potrebbero mancare.',
+    entryNotKept: 'Lo spazio di archiviazione del browser è pieno. La voce resta disponibile solo fino alla chiusura di questa pagina.',
     openSnapshot: (when: string) =>
       `Impossibile caricare il documento. Aprire invece la versione conservata dall'editor il ${when}?`,
     documentNotLoaded:

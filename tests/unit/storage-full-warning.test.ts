@@ -3,6 +3,7 @@
 // A full storage warns once, the same for the body and the header or footer, and points
 // at the other documents where there are any to delete.
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
+import { fakeIndexedDb } from '../fakeIdb';
 
 describe('a full storage', () => {
   it('warns once, naming the other documents when the browser keeps some', async () => {
@@ -34,8 +35,13 @@ describe('a storage that refuses every write', () => {
     vi.resetModules();
     return { save: await import('../../src/lib/storage/autosave'), scope: await import('../../src/lib/storage/docScope') };
   };
-  const fill = () => {
-    const spy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new DOMException('full', 'QuotaExceededError'); });
+  // `tab`: the tab's own storage, which has a quota of its own, still takes a write.
+  const fill = (tab = false) => {
+    const local = localStorage, set = Storage.prototype.setItem;
+    const spy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, k, v) {
+      if (!tab || this === local) throw new DOMException('full', 'QuotaExceededError');
+      set.call(this, k, v);
+    });
     room = () => spy.mockRestore();
   };
   beforeEach(() => {
@@ -98,5 +104,78 @@ describe('a storage that refuses every write', () => {
     expect(await save.loadDocument()).toBeNull();
     expect(localStorage.getItem('edentext-doc')).toBeNull();
     expect(localStorage.getItem('edentext-doc-broken')).toBe(big);
+  });
+
+  // The next start of the same tab: `on` answers the question.
+  const restart = async (on: boolean) => {
+    vi.stubGlobal('confirm', vi.fn(() => on));
+    const next = await load();
+    const doc = await next.save.loadDocument();
+    next.save.markDocumentLoaded();
+    return doc;
+  };
+
+  it.each([true, false])('offers the text it had no room for at the next start (%s), and never loses the other', async (on) => {
+    vi.stubGlobal('indexedDB', { open: fakeIndexedDb().open });
+    localStorage.setItem('edentext-doc', JSON.stringify(doc('older')));
+    const { save } = await load();
+    fill();
+    save.saveDocument(() => doc('newer'));
+    save.flushDocument();
+    const { readUnstored, listSnapshots } = await import('../../src/lib/storage/snapshots');
+    expect((await readUnstored())?.doc).toEqual(doc('newer'));
+    expect(await restart(on)).toEqual(doc(on ? 'newer' : 'older'));
+    expect(confirm).toHaveBeenCalledTimes(1);
+    // Taken up without room it is offered again; declined it is a version.
+    expect(await restart(false)).toEqual(doc('older'));
+    expect(confirm).toHaveBeenCalledTimes(on ? 1 : 0);
+    expect(await listSnapshots()).toHaveLength(1);
+  });
+
+  it('asks nothing once the text was stored after all', async () => {
+    vi.stubGlobal('indexedDB', { open: fakeIndexedDb().open });
+    const { save } = await load();
+    fill();
+    save.saveDocument(() => doc('refused'));
+    save.flushDocument();
+    room();
+    save.saveDocument(() => doc('stored'));
+    save.flushDocument();
+    expect(await restart(false)).toEqual(doc('stored'));
+    expect(confirm).not.toHaveBeenCalled();
+    expect(alert).toHaveBeenCalledTimes(1);
+  });
+
+  it('says that changes may be missing where no newer text could be kept', async () => {
+    vi.stubGlobal('requestAnimationFrame', (fn: () => void) => fn());
+    localStorage.setItem('edentext-doc', JSON.stringify(doc('older')));
+    const { save } = await load();
+    fill(true);
+    save.saveDocument(() => doc('newer'));
+    save.flushDocument();
+    expect(await restart(false)).toEqual(doc('older'));
+    expect(alert).toHaveBeenCalledTimes(2);
+    await restart(false);
+    expect(alert).toHaveBeenCalledTimes(2);
+  });
+
+  it('carries a refused part of the document over a reload', async () => {
+    localStorage.setItem('edentext-page-orientation', 'portrait');
+    const { scope } = await load();
+    fill(true);
+    scope.docStore.setItem('edentext-page-orientation', 'landscape');
+    expect((await load()).scope.docStore.getItem('edentext-page-orientation')).toBe('landscape');
+  });
+
+  it('tells the user once about words and entries of theirs, never about a switch', async () => {
+    await load();
+    const { prefs } = await import('../../src/lib/storage/prefs');
+    const { saveAutoCorrectEntries } = await import('../../src/lib/storage/autoCorrect');
+    fill();
+    prefs.setItem('edentext-ruler', 'true');
+    expect(alert).not.toHaveBeenCalled();
+    saveAutoCorrectEntries([{ from: 'a', to: 'b' }]);
+    saveAutoCorrectEntries([{ from: 'c', to: 'd' }]);
+    expect(alert).toHaveBeenCalledTimes(1);
   });
 });

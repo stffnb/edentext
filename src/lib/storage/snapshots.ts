@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
-import { openDb, idbRequest, idbWrite } from './idb';
+import { DB_WAIT, openDb, idbRequest, idbWrite } from './idb';
 import { docKey } from './docScope';
 import { embedded } from '../embed/mode';
 
@@ -41,10 +41,10 @@ export function versionsToKeep(times: number[], limit: number): number[] {
 let lastAt = 0;
 
 // Embedded, the empty id would name the full editor's first document: no versions here.
-async function withDb<T>(run: (db: IDBDatabase) => Promise<T>): Promise<T | null> {
+async function withDb<T>(run: (db: IDBDatabase) => Promise<T>, wait = 0): Promise<T | null> {
   if (embedded || typeof indexedDB === 'undefined') return null;
   try {
-    const db = await openDb(DB_NAME, STORE);
+    const db = await openDb(DB_NAME, STORE, wait);
     const out = await run(db);
     db.close();
     return out;
@@ -53,9 +53,31 @@ async function withDb<T>(run: (db: IDBDatabase) => Promise<T>): Promise<T | null
   }
 }
 
-function keys(db: IDBDatabase): Promise<IDBValidKey[]> {
-  return idbRequest<IDBValidKey[]>(db, STORE, 'readonly', (s) => s.getAllKeys());
+async function keys(db: IDBDatabase): Promise<number[]> {
+  return (await idbRequest<IDBValidKey[]>(db, STORE, 'readonly', (s) => s.getAllKeys())).filter((k) => typeof k === 'number');
 }
+
+// Beside the versions, the text localStorage had no room for: one record, always the newest.
+const UNSTORED = 'unstored';
+export interface Unstored { at: number; doc: object }
+// One after the other, so a late write never brings back a record already dropped.
+let queue: Promise<unknown> = Promise.resolve();
+const queued = <T>(run: (db: IDBDatabase) => Promise<T>): Promise<T | null> => {
+  const next = queue.then(() => withDb(run, DB_WAIT));
+  queue = next;
+  return next;
+};
+
+/** Keeps the text the browser's storage refused, in place of the one kept before. */
+export const keepUnstored = (doc: object): Promise<unknown> =>
+  queued((db) => idbWrite(db, STORE, (s) => s.put({ at: Date.now(), doc }, UNSTORED)));
+export const readUnstored = (): Promise<Unstored | null> =>
+  queued((db) => idbRequest<Unstored | undefined>(db, STORE, 'readonly', (s) => s.get(UNSTORED))).then((r) => r ?? null);
+/** Drops that text, or with `keep` puts it among the versions. */
+export const dropUnstored = (keep?: Unstored | null): Promise<unknown> => queued((db) => idbWrite(db, STORE, (s) => {
+  if (keep) s.put(keep.doc, keep.at);
+  s.delete(UNSTORED);
+}));
 
 /**
  * Take one, at most every EVERY_MS unless `now` asks for it, and thin the older ones
@@ -67,7 +89,7 @@ export async function keepSnapshot(json: object, weigh: () => number = () => 0, 
   if (!now && at - lastAt < EVERY_MS) return false;
   lastAt = at;
   return !!await withDb(async (db) => {
-    const all = (await keys(db)).map(Number);
+    const all = await keys(db);
     let keep = versionsToKeep([...all, at], versionLimit(weigh()));
     for (;;) {
       try {
@@ -86,7 +108,7 @@ export async function keepSnapshot(json: object, weigh: () => number = () => 0, 
 
 /** When each kept version was taken, newest first. */
 export async function listSnapshots(): Promise<number[]> {
-  return (await withDb(async (db) => (await keys(db)).map(Number).sort((a, b) => b - a))) ?? [];
+  return (await withDb(async (db) => (await keys(db)).sort((a, b) => b - a))) ?? [];
 }
 
 export async function readSnapshot(at: number): Promise<object | null> {

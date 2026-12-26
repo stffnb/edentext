@@ -28,7 +28,7 @@ export function loadSourceLibrary(): BibSource[] {
 }
 
 export function saveSourceLibrary(list: BibSource[]): void {
-  if (list.length) prefs.setItem(KEY, JSON.stringify(list));
+  if (list.length) prefs.keep(KEY, JSON.stringify(list));
   else prefs.removeItem(KEY);
 }
 

@@ -2681,6 +2681,11 @@ const nl: Messages = {
       'De opslag van de browser is vol en het document wordt daarom niet meer automatisch opgeslagen. Verwijder oudere documenten via Bestand ▸ Recente documenten of sla het lokaal op om uw werk te bewaren.',
     autosaveBlocked:
       'De browser staat niet toe dat deze pagina iets opslaat. Het document wordt daarom niet automatisch opgeslagen. Sla het op als bestand om uw werk te bewaren.',
+    openNewerText: (when: string, listed: boolean) =>
+      `De opslag van de browser was vol, daarom is hier een oudere tekst opgeslagen. De nieuwere (${when}) openen?\n\n${listed ? 'Met Annuleren opent u de oudere; de nieuwere blijft beschikbaar via Bestand ▸ Versiegeschiedenis.' : 'Met Annuleren opent u de oudere; de nieuwere wordt daarna niet meer aangeboden.'}`,
+    olderDocumentShown:
+      'De opslag van de browser was vol toen u het laatst aan dit document werkte. Uw laatste wijzigingen ontbreken mogelijk.',
+    entryNotKept: 'De opslag van de browser is vol. Uw invoer blijft alleen bewaard tot deze pagina wordt gesloten.',
     openSnapshot: (when: string) =>
       `Het document kan niet worden geladen. In plaats daarvan de versie openen die de editor om ${when} heeft bewaard?`,
     documentNotLoaded:

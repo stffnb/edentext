@@ -15,8 +15,8 @@ import { tabPrefs } from '../storage/prefs';
 /** Set right before a reload the reader chose, so the unload warning stays out of it. */
 export const unload = { quiet: false };
 
-// Not a document's own: a broken or half-loaded copy, and the file a joiner never had.
-const SKIP = new Set(['edentext-doc', 'edentext-doc-loading', 'edentext-doc-broken', 'edentext-doc-file']);
+// Not a document's own: a broken or half-loaded copy, what the storage refused, and the file a joiner never had.
+const SKIP = new Set(['edentext-doc', 'edentext-doc-loading', 'edentext-doc-broken', 'edentext-doc-behind', 'edentext-doc-file']);
 // The values whose pictures come back from the image store when the copy opens (`restoreImages`).
 const PICTURED = new Set(['edentext-doc', 'edentext-header', 'edentext-header-first', 'edentext-header-even', 'edentext-footer',
   'edentext-footer-first', 'edentext-footer-even', 'edentext-hf-sections', 'edentext-page-decor']);

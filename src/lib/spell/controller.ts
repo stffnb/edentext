@@ -131,7 +131,7 @@ class SpellController {
   addWord(word: string): void {
     if (!personalDictionary || !word || this.personal.has(word)) return;
     this.personal.add(word);
-    prefs.setItem(PERSONAL_KEY, JSON.stringify([...this.personal]));
+    prefs.keep(PERSONAL_KEY, JSON.stringify([...this.personal]));
     for (const c of this.checkers.values()) c?.add(word);
     this.notify();
   }

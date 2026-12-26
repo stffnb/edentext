@@ -121,7 +121,7 @@ async function inContext(context, url, check) {
 
 // The editor where the browser keeps nothing: a full storage, one that fills up under a stored
 // document, a blocked one. It starts with what is stored, every step works for the page, one
-// notice says so, and the next start never shows the document that was replaced.
+// notice says so, and the next start shows the newest text, never the document that was replaced.
 export async function fullStorageUi(main, check) {
   const url = new URL('/', main.url()).href;
   const stored = JSON.stringify({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Stored text' }] }] });
@@ -171,7 +171,64 @@ export async function fullStorageUi(main, check) {
         `${mode} storage: one notice in all, no page errors${errors.length ? ` — ${errors.slice(0, 2).join(' | ')}` : ''}`);
       await page.reload();
       await page.waitForSelector('.tiptap');
-      check(await text() === '', `${mode} storage: the replaced document does not come back`);
+      const now = await text();
+      check(mode === 'blocked' ? now === '' : now !== '' && !/Typed|Stored/.test(now), `${mode} storage: the next start shows the opened file, not the document it replaced`);
     } finally { await context.close(); }
   }
+  await fullToTheByte(main, check, url, stored);
+}
+
+// localStorage filled up for real under a stored document: what was typed since is offered at
+// the next start, in the same tab and in a new one, and taken up; declined, the older text shows.
+async function fullToTheByte(main, check, url, stored) {
+  const context = await main.context().browser().newContext({ viewport: { width: 1400, height: 1000 }, locale: 'en-US', serviceWorkers: 'block' });
+  try {
+    const errors = [], asked = [];
+    let yes = false;
+    const start = async (page) => {
+      collectErrors(page, errors);
+      page.on('dialog', (d) => { if (d.type() === 'confirm') asked.push(d.message()); (d.type() === 'confirm' && !yes ? d.dismiss() : d.accept()).catch(() => {}); });
+      page.setDefaultTimeout(10_000);
+      await answerUnsaved(page);
+    };
+    const text = async (page) => { await page.waitForSelector('.tiptap'); return page.evaluate(() => document.querySelector('.tiptap').editor.state.doc.textContent); };
+    let page = await context.newPage();
+    await start(page);
+    await page.route('**/seed.html', (r) => r.fulfill({ contentType: 'text/html', body: 'seed' }));
+    await page.goto(`${url}seed.html`);
+    await page.evaluate((d) => localStorage.setItem('edentext-doc', d), stored);
+    await page.goto(url);
+    await text(page);
+    const type = async (words) => {
+      await page.evaluate(() => {
+        let filler = localStorage.getItem('filler') ?? '';
+        for (let n = 1 << 23; n >= 1; n >>= 1) for (;;) {
+          try { localStorage.setItem('filler', filler + 'x'.repeat(n)); filler += 'x'.repeat(n); } catch { break; }
+        }
+      });
+      await page.click('.tiptap');
+      await page.evaluate(() => document.querySelector('.tiptap').editor.commands.focus('end'));
+      await page.keyboard.type(words);
+      await page.waitForTimeout(2500);
+    };
+    await type(' and more words');
+    await page.reload();
+    check(await text(page) === 'Stored text' && asked.length === 1 && /older text/.test(asked[0]), `real quota: the next start asks, and declined shows the stored text (${JSON.stringify(asked)})`);
+    await type(' and other words');
+    yes = true;
+    await page.reload();
+    const taken = await text(page);
+    check(taken === 'Stored text and other words' && asked.length === 2, `real quota: taken up, the newer text shows (${taken}, asked ${asked.length})`);
+    await page.close();
+    page = await context.newPage();
+    await start(page);
+    await page.route('**/seed.html', (r) => r.fulfill({ contentType: 'text/html', body: 'seed' }));
+    await page.goto(`${url}seed.html`);
+    await page.evaluate(() => { localStorage.removeItem('filler'); sessionStorage.setItem('edentext-tab-doc', ''); });
+    await page.goto(url);
+    check(await text(page) === 'Stored text and other words' && asked.length === 3, 'real quota: a new tab on the document is offered it too');
+    await page.waitForTimeout(500);
+    await page.reload();
+    check(await text(page) === 'Stored text and other words' && asked.length === 3 && !errors.length, `real quota: with room again it is stored and nothing more is asked${errors.length ? ` — ${errors.slice(0, 2).join(' | ')}` : ''}`);
+  } finally { await context.close(); }
 }

@@ -17,8 +17,13 @@ export const storageBlocked = (() => {
   try { return globalThis.localStorage === null; } catch { return true; }
 })();
 
-/** `setItem` never throws: refused, the value lasts as long as the page. `store` throws. */
-export type Prefs = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> & { store: Storage['setItem'] };
+/** `setItem` never throws: refused, the value lasts as long as the page. `store` throws;
+ *  `keep`, for what the user typed in, is `setItem` with a word to them (`onNotKept`). */
+export type Prefs = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> & { store: Storage['setItem']; keep: Storage['setItem'] };
+
+let notKept: () => void = () => {};
+/** Who tells the user that an entry of theirs was not stored (`autosave.ts`). */
+export function onNotKept(tell: () => void): void { notKept = tell; }
 
 // Late-bound, so a test's stubbed storage counts; without one, nothing is read or kept.
 function over(storage: () => Storage | undefined): Prefs {
@@ -28,14 +33,16 @@ function over(storage: () => Storage | undefined): Prefs {
     try { return storageBlocked ? null : storage()?.getItem(prefKey(key)) ?? null; } catch { return null; }
   };
   const store = (key: string, value: string) => { storage()?.setItem(prefKey(key), value); unkept.delete(key); };
+  const setItem = (key: string, value: string): boolean => {
+    try { store(key, value); return true; } catch { unkept.set(key, { value, behind: read(key) }); return false; }
+  };
   return {
     getItem(key) {
       const held = unkept.get(key), stored = read(key);
       return held && held.behind === stored ? held.value : stored;
     },
-    setItem(key, value) {
-      try { store(key, value); } catch { unkept.set(key, { value, behind: read(key) }); }
-    },
+    setItem: (key, value) => void setItem(key, value),
+    keep(key, value) { if (!setItem(key, value) && !storageBlocked) notKept(); },
     removeItem(key) {
       unkept.delete(key);
       try { storage()?.removeItem(prefKey(key)); } catch { /* blocked: nothing is stored */ }

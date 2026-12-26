@@ -3,10 +3,11 @@
 import { t } from '../i18n/i18n.svelte';
 import { formatMoment } from './dateFormat.svelte';
 import { stashImages, putImages, restoreImages, isStored, withHeldImages } from './imageStore';
-import { keepSnapshot, listSnapshots, readSnapshot } from './snapshots';
-import { docDisk, docKey, documentReplaced, onRefused, otherDocumentsStored, retryUnkept, storeDocKey, volatile } from './docScope';
-import { storageBlocked, tabPrefs } from './prefs';
+import { dropUnstored, keepSnapshot, keepUnstored, listSnapshots, readSnapshot, readUnstored } from './snapshots';
+import { BEHIND, docDisk, docKey, documentReplaced, onRefused, otherDocumentsStored, partsUnkept, retryUnkept, storeDocKey, volatile } from './docScope';
+import { onNotKept, storageBlocked, tabPrefs } from './prefs';
 import { collabKey, embedded } from '../embed/mode';
+import { featureOn } from '../features';
 import type { Node as PMNode, Schema } from '@tiptap/pm/model';
 import { readStoredLists } from '../utils/orderedListTypes';
 
@@ -90,6 +91,7 @@ async function write(): Promise<void> {
   const { json: slim, blobs } = stashImages(json);
   const stashed = await putImages(blobs);
   const stored = store(stashed ? slim : json);
+  if (!stored) await keepUnstored(json);
   // Every few minutes one version is kept whole, pictures included — the store the
   // localStorage copy is swept against holds only what the open document still uses.
   void keepSnapshot(json, () => weightOf(slim, blobs));
@@ -126,16 +128,44 @@ export function flushDocument(leaving = false): void {
   // A picture the store has not confirmed may never land before the tab dies (one just
   // imported), so it stays inline — unless that overflows the quota.
   if (store(stashImages(json, isStored).json, false) || store(slim, !leaving)) documentReplaced(false);
+  else void keepUnstored(json);
+}
+
+// Whether the stored document is behind the user's: 'text', or 'parts' for anything else of
+// it; '' once it caught up, until the text kept meanwhile is gone. Null in every other case.
+const BEHIND_KEY = docKey(BEHIND);
+const behind = {
+  get: () => docDisk.getItem(BEHIND_KEY) ?? tabPrefs.getItem(BEHIND_KEY),
+  set(value: string) {
+    if (this.get() === value) return;
+    tabPrefs.removeItem(BEHIND_KEY);
+    try { docDisk.setItem(BEHIND_KEY, value); } catch { docDisk.removeItem(BEHIND_KEY); tabPrefs.setItem(BEHIND_KEY, value); }
+  },
+  clear() { docDisk.removeItem(BEHIND_KEY); tabPrefs.removeItem(BEHIND_KEY); },
+};
+
+// Whether a text the storage refused may be kept, which the mark had no room to say.
+let keptAside = false;
+
+function caughtUp(): void {
+  if (behind.get() === null && !keptAside) return;
+  if (partsUnkept()) return behind.set('parts');
+  keptAside = false;
+  behind.set('');
+  void dropUnstored().then(() => { if (behind.get() === '') behind.clear(); });
 }
 
 function store(json: object, warn = true): boolean {
   try {
     storeDocKey(STORAGE_KEY, JSON.stringify(json));
   } catch (err) {
+    behind.set('text');
+    keptAside = true;
     if (warn) warnStorageFull(STORAGE_KEY, err);
     return false;
   }
   retryUnkept();
+  caughtUp();
   return true;
 }
 
@@ -156,7 +186,15 @@ function warnNotKept(text: string): void {
 }
 
 // What the start itself writes is no change of the user's: only one made since is worth a word.
-onRefused((key, err) => { if (navigator.userActivation?.hasBeenActive !== false) warnStorageFull(key, err); });
+onRefused((key, err) => {
+  if (navigator.userActivation?.hasBeenActive === false) return;
+  if (behind.get() !== 'text') behind.set('parts');
+  warnStorageFull(key, err);
+});
+
+// The user's own words and entries, once per page; a refused switch or view goes unsaid.
+let entryTold = false;
+onNotKept(() => { if (!entryTold) { entryTold = true; alert(t().dialogs.entryNotKept); } });
 
 if (typeof document !== 'undefined') {
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushDocument(); });
@@ -199,6 +237,34 @@ function park(raw: string): void {
   } catch { /* nothing can be written */ }
 }
 
+// The text a full storage left behind is offered in place of the older one that is stored;
+// declined, it is a version like any other. Where none could be kept, the user is told.
+async function newerText(stored: boolean): Promise<object | null> {
+  const was = behind.get();
+  // Read without the mark too: a storage full to the last byte has no room for it.
+  const kept = was === '' ? null : await readUnstored();
+  if (!kept) {
+    if (was === null) return null;
+    void dropUnstored();
+    behind.clear();
+    // Parts a reload carried over (`docScope.ts`) are none the user misses.
+    if (was === 'text' || (was && !partsUnkept())) requestAnimationFrame(() => alert(t().dialogs.olderDocumentShown));
+    return null;
+  }
+  if (stored && !confirm(t().dialogs.openNewerText(formatMoment(kept.at), featureOn('versionHistory')))) {
+    await dropUnstored(kept);
+    behind.clear();
+    return null;
+  }
+  boot.set();
+  keptAside = true;
+  const doc = readStoredLists(kept.doc);
+  // Still no room: it stays kept and is offered again at the next start.
+  const { json: slim, blobs } = stashImages(doc);
+  store(await putImages(blobs) ? slim : doc, false);
+  return doc;
+}
+
 // `onLost`: the stored document was given up or unreadable, so the app starts empty and
 // must drop that document's page setup, headers and styles along with it.
 export async function loadDocument(onLost?: () => void): Promise<object | null> {
@@ -210,6 +276,8 @@ export async function loadDocument(onLost?: () => void): Promise<object | null> 
     // and the versions the autosave kept aside are offered in its place.
     if (!raw || !confirm(t().dialogs.documentNotLoaded)) {
       if (raw) park(raw);
+      await dropUnstored(await readUnstored());
+      behind.clear();
       const rescued = await offerSnapshot();
       if (!rescued) {
         onLost?.();
@@ -221,6 +289,8 @@ export async function loadDocument(onLost?: () => void): Promise<object | null> 
       return rescued;
     }
   }
+  const newer = volatile ? null : await newerText(!!raw);
+  if (newer) return newer;
   if (!raw) return null;
   let doc: object;
   try {

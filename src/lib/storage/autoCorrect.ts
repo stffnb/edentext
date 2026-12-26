@@ -96,7 +96,7 @@ export function loadAutoCorrectEntries(): AutoCorrectEntry[] {
 }
 
 export function saveAutoCorrectEntries(entries: AutoCorrectEntry[]): void {
-  prefs.setItem(ENTRIES_KEY, JSON.stringify(entries));
+  prefs.keep(ENTRIES_KEY, JSON.stringify(entries));
 }
 
 const LISTS_KEY = 'edentext-autocorrect-lists';
@@ -118,5 +118,5 @@ export function loadAutoCorrectLists(): AutoCorrectLists {
 }
 
 export function saveAutoCorrectLists(lists: AutoCorrectLists): void {
-  prefs.setItem(LISTS_KEY, JSON.stringify(lists));
+  prefs.keep(LISTS_KEY, JSON.stringify(lists));
 }

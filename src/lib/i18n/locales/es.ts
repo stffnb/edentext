@@ -2665,6 +2665,11 @@ const es: Messages = {
       'El almacenamiento del navegador está lleno, así que el documento ya no se guarda automáticamente. Elimine documentos anteriores en Archivo ▸ Documentos recientes, o guárdelo localmente para conservar su trabajo.',
     autosaveBlocked:
       'El navegador no permite que esta página almacene datos, así que el documento no se guarda automáticamente. Guárdelo como archivo para conservar su trabajo.',
+    openNewerText: (when: string, listed: boolean) =>
+      `El almacenamiento del navegador estaba lleno, por lo que aquí hay guardado un texto anterior. ¿Abrir el más reciente (${when})?\n\n${listed ? '«Cancelar» abre el anterior; el más reciente se conserva en Archivo ▸ Historial de versiones.' : '«Cancelar» abre el anterior; el más reciente no se volverá a ofrecer.'}`,
+    olderDocumentShown:
+      'El almacenamiento del navegador estaba lleno la última vez que trabajó en este documento. Es posible que falten los últimos cambios.',
+    entryNotKept: 'El almacenamiento del navegador está lleno. Su entrada solo se conservará hasta que cierre esta página.',
     openSnapshot: (when) =>
       `El documento no se ha podido cargar. ¿Abrir en su lugar la versión que el editor guardó a las ${when}?`,
     documentNotLoaded:

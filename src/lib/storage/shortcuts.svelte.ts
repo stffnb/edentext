@@ -29,7 +29,7 @@ export function setShortcutOverrides(next: Record<string, string>): void {
   overrides = { ...next };
   version++;
   try {
-    if (Object.keys(next).length) prefs.setItem(KEY, JSON.stringify(next));
+    if (Object.keys(next).length) prefs.keep(KEY, JSON.stringify(next));
     else prefs.removeItem(KEY);
   } catch { /* full or blocked: the keys hold for this page */ }
 }

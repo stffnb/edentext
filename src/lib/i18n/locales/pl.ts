@@ -2685,6 +2685,11 @@ const pl: Messages = {
       'Pamięć przeglądarki jest pełna, więc dokument nie jest już zapisywany automatycznie. Usuń starsze dokumenty w menu Plik ▸ Ostatnie dokumenty lub zapisz dokument lokalnie, aby nie stracić pracy.',
     autosaveBlocked:
       'Przeglądarka nie pozwala tej stronie niczego przechowywać, więc dokument nie jest zapisywany automatycznie. Zapisz go jako plik, aby nie stracić pracy.',
+    openNewerText: (when: string, listed: boolean) =>
+      `Pamięć przeglądarki była pełna, dlatego zapisany jest tu starszy tekst. Otworzyć nowszy (${when})?\n\n${listed ? '„Anuluj” otwiera starszy; nowszy pozostanie w menu Plik ▸ Historia wersji.' : '„Anuluj” otwiera starszy; nowszy nie zostanie już zaproponowany.'}`,
+    olderDocumentShown:
+      'Podczas ostatniej pracy nad tym dokumentem pamięć przeglądarki była pełna. Może brakować ostatnich zmian.',
+    entryNotKept: 'Pamięć przeglądarki jest pełna. Wpis zostanie zachowany tylko do zamknięcia tej strony.',
     openSnapshot: (when) =>
       `Nie można wczytać dokumentu. Czy chcesz zamiast tego otworzyć wersję zachowaną przez edytor (${when})?`,
     documentNotLoaded:

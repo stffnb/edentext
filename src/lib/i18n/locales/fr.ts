@@ -2673,6 +2673,11 @@ const fr: Messages = {
       'Le stockage du navigateur est plein : le document n’est plus enregistré automatiquement. Supprimez d’anciens documents dans Fichier ▸ Documents récents, ou enregistrez-le dans un fichier pour conserver votre travail.',
     autosaveBlocked:
       'Le navigateur n’autorise pas cette page à stocker des données : le document n’est pas enregistré automatiquement. Enregistrez-le dans un fichier pour conserver votre travail.',
+    openNewerText: (when: string, listed: boolean) =>
+      `Le stockage du navigateur était plein : le texte enregistré ici est plus ancien. Ouvrir le texte plus récent (${when}) ?\n\n${listed ? '« Annuler » ouvre l’ancien ; le plus récent reste disponible dans Fichier ▸ Historique des versions.' : '« Annuler » ouvre l’ancien ; le plus récent ne sera plus proposé.'}`,
+    olderDocumentShown:
+      'Le stockage du navigateur était plein lors de votre dernière session sur ce document. Vos dernières modifications peuvent manquer.',
+    entryNotKept: 'Le stockage du navigateur est plein. Votre saisie ne sera conservée que jusqu’à la fermeture de cette page.',
     openSnapshot: (when) =>
       `Le document n’a pas pu être chargé. Ouvrir à la place la version conservée par l’éditeur (${when}) ?`,
     documentNotLoaded:

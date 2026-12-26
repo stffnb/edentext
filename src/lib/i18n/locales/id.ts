@@ -2661,6 +2661,11 @@ const id: Messages = {
       'Penyimpanan browser penuh, sehingga dokumen tidak lagi disimpan secara otomatis. Hapus dokumen lama di File ▸ Dokumen terbaru, atau simpan dokumen ini sebagai file agar pekerjaan Anda tidak hilang.',
     autosaveBlocked:
       'Browser tidak mengizinkan halaman ini menyimpan apa pun, sehingga dokumen tidak disimpan secara otomatis. Simpan sebagai file agar pekerjaan Anda tidak hilang.',
+    openNewerText: (when: string, listed: boolean) =>
+      `Penyimpanan browser penuh, sehingga yang tersimpan di sini adalah teks yang lebih lama. Buka teks yang lebih baru (${when})?\n\n${listed ? 'Batal membuka teks yang lama; teks yang lebih baru tetap ada di File ▸ Riwayat versi.' : 'Batal membuka teks yang lama; teks yang lebih baru tidak akan ditawarkan lagi.'}`,
+    olderDocumentShown:
+      'Penyimpanan browser penuh saat Anda terakhir mengerjakan dokumen ini. Perubahan terakhir Anda mungkin tidak ada.',
+    entryNotKept: 'Penyimpanan browser penuh. Entri Anda hanya bertahan sampai halaman ini ditutup.',
     openSnapshot: (when) =>
       `Dokumen tidak dapat dimuat. Buka versi yang disimpan editor pada ${when} sebagai gantinya?`,
     documentNotLoaded:
