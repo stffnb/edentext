@@ -2,7 +2,7 @@
 
 // Where a DOCX puts its text, measured against Word's own PDF of the same constructs: each case
 // is a small file, its words are found on the page in mm from the sheet's corner.
-// run.mjs calls it; alone: `DOM_PORT=n node tests/dom/docxPlaces.mjs [regex]`.
+// run.mjs calls it; alone: `DOM_PORT=n node tests/dom/docxPlaces.mjs [part of a name]`.
 import { pathToFileURL } from 'node:url';
 import { zipSync, strToU8 } from 'fflate';
 import { checker, collectErrors, openApp, previewServer, settle } from '../browser.mjs';
@@ -181,7 +181,7 @@ export async function docxPlaces(browser, port, check, pageErrors, only = null) 
   const page = await browser.newPage({ viewport: { width: 1280, height: 1000 } });
   collectErrors(page, pageErrors);
   for (const [name, c] of Object.entries(CASES)) {
-    if (only && !only.test(name)) continue;
+    if (only && !name.includes(only)) continue;
     await page.goto(`http://localhost:${port}/`, { waitUntil: 'load' });
     await page.evaluate(() => localStorage.clear());
     await page.reload({ waitUntil: 'load' });
@@ -208,7 +208,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const server = await previewServer(port);
   const { browser, pageErrors } = await openApp(port);
   try {
-    await docxPlaces(browser, port, check, pageErrors, process.argv[2] ? new RegExp(process.argv[2]) : null);
+    await docxPlaces(browser, port, check, pageErrors, process.argv[2]);
     check(pageErrors.length === 0, `no uncaught page error${pageErrors.length ? `: ${pageErrors.slice(0, 3).join(' | ')}` : ''}`);
   } finally {
     await browser.close();

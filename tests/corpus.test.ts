@@ -97,7 +97,7 @@ describe.skipIf(!files.length)('the authored corpus', () => {
       const again = f.endsWith('.odt')
         ? importOdt(await buildOdt(doc, read.margins ?? undefined, 'portrait', hf, undefined, undefined, read.styles))
         : importDocx(await buildDocx(doc, read.margins ?? undefined, 'portrait', hf, undefined, undefined, read.styles));
-      const seen = (d: N) => look(d).map((l) => l.replace(/"\w+":null,?/g, '').replace(LOOSE[f] ?? /$^/, '').replace(/,}/g, '}').replace(/textStyle\{\},?/, ''));
+      const seen = (d: N) => look(d).map((l) => l.replace(/"\w+":null,?/g, '')).map((l) => (LOOSE[f] ? l.replace(LOOSE[f], '') : l)).map((l) => l.replace(/,}/g, '}').replace(/textStyle\{\},?/, ''));
       expect(seen(filled(again.content))).toEqual(seen(doc));
     });
 
