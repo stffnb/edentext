@@ -36,7 +36,7 @@ import { addTextLayer, type TextRun } from './pdfTextLayer';
 import { addPdfNavigation, type PdfInfo, type PdfLink, type PdfOutlineItem, type PdfSpot } from './pdfNav';
 import type { PageDecor } from '../storage/pageDecor';
 import { documentMarks, hasMark, markOf, type MarkKind } from '../storage/pageMarks';
-import { NUMBERS_CSS, breakBeforeFrames, keepShortBlocks, placeLineNumbers, takeBreakSpaces, takeFlowFlags, takeNeighbourLooks } from './printNumbers';
+import { NUMBERS_CSS, alignPictures, breakBeforeFrames, keepShortBlocks, placeLineNumbers, takeBreakSpaces, takeFlowFlags, takeNeighbourLooks } from './printNumbers';
 import { NOTES_CSS, numberNotes, pageEnds, partRows, placeNotes } from './printNotes';
 import { DECOR_CSS, decorBox, type PageLook } from './printDecor';
 import { placeTabs } from './printTabs';
@@ -1787,6 +1787,7 @@ async function printHtml(opts: PrintPdfOptions): Promise<{ html: string; title: 
   keepShortBlocks(host);
   breakBeforeFrames(host);
   placeTabs(host);
+  alignPictures(host);
   const placed = placeFrames(host, printEdges(o));
   if (placed) placeWraps(host);
   dressPictures(host);

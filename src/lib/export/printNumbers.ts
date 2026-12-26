@@ -68,6 +68,22 @@ export function takeNeighbourLooks(host: El): void {
   }
 }
 
+/** How a picture stands in its line on the page: alone there, no descent hangs below it. */
+export function alignPictures(host: El): void {
+  const live = livePage();
+  if (!live?.querySelector('.image-node') || !host.querySelector('img')) return;
+  for (const [block, copy] of pairAll(live, host)) {
+    const shown = Array.from(block.querySelectorAll<El>('.image-node:not(.frame-group)')).filter((f) => !f.closest('.textbox-node, .ProseMirror-widget'));
+    if (!shown.length || !copy) continue;
+    const copies = Array.from(copy.querySelectorAll<El>('img')).filter((f) => !f.closest('[data-textbox]'));
+    if (copies.length !== shown.length) continue;
+    shown.forEach((f, i) => {
+      const { display, verticalAlign, marginTop, marginBottom } = getComputedStyle(f);
+      if (display === 'inline-block') Object.assign(copies[i].style, { verticalAlign, marginTop, marginBottom });
+    });
+  }
+}
+
 /** The space above a block a manual page break moves, which the page's rules may drop or
  *  shorten there and a columns section takes on itself (pageBreaks.ts). */
 export function takeBreakSpaces(host: El): void {
