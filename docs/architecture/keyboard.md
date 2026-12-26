@@ -16,6 +16,8 @@ what sits around it.
   editor at its old selection (`focusInPlace`). It is read in the capture phase, so an open
   menu (`openMenu()`, a trigger with `aria-haspopup` and `aria-expanded="true"`) closes
   first and only the next Escape leaves.
+- **A click that takes its own button away** (the X of a pane, the find bar or a window) and
+  leaves nothing focused does the same; a tap does not, it would raise the on-screen keyboard.
 - The ribbon's tab strip is a `tablist` with a roving `tabindex` (`Ribbon.svelte`,
   `tabKeys`): left/right (mirrored right to left) open the neighbouring tab, Home/End the
   ends, Tab or Down enters the first enabled control of the open tab (`#ribbon-panel`,

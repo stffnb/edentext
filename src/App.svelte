@@ -669,7 +669,7 @@
   onMount(() => bindDictation(() => activeEditor, () => tagForLanguage(documentLanguage)));
   // A dialog closed without placing the caret (Escape, Cancel) hands the keys back to the
   // text, not to the button that opened it; a field that opened it keeps them. So does an
-  // Escape that closed a menu or a box and left nothing focused.
+  // Escape or a click that closed a menu, a pane or a box and left nothing focused.
   onMount(() => {
     const back = (onlyUnfocused: boolean) => setTimeout(() => {
       if (document.querySelector('dialog[open]')) return;
@@ -695,10 +695,17 @@
       back(false);
     };
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') back(true); };
+    // A tap leaves the on-screen keyboard down.
+    const onClick = (e: MouseEvent) => {
+      const el = e.target as Element;
+      if ((e as PointerEvent).pointerType !== 'touch') setTimeout(() => { if (!el.getClientRects().length) back(true); });
+    };
     document.addEventListener('focusin', onFocusIn);
     document.addEventListener('close', onClose, true);
     window.addEventListener('keydown', onKey);
+    window.addEventListener('click', onClick, true);
     return () => {
+      window.removeEventListener('click', onClick, true);
       document.removeEventListener('focusin', onFocusIn);
       document.removeEventListener('close', onClose, true);
       window.removeEventListener('keydown', onKey);

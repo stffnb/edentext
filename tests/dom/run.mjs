@@ -4187,6 +4187,18 @@ try {
           await fp.keyboard.press('Escape');
         },
       };
+      // The X of a bar, a window and a pane goes with what it closes.
+      const windows = {
+        'find bar X': [() => fp.keyboard.press(`${MOD}+f`), '.fb-close'],
+        'link X': [() => fp.keyboard.press(`${MOD}+k`), '.lk-x'],
+        'bookmark X': [() => fp.evaluate(() => window.dispatchEvent(new CustomEvent('odf-open-bookmark-dialog'))), '.bm-x'],
+        'cross-reference X': [() => fp.evaluate(() => window.dispatchEvent(new CustomEvent('odf-open-cross-ref-dialog'))), '.xr-x'],
+        'navigator X': [() => fp.keyboard.press('F5'), '.navigator-pane button[aria-label="Close"]'],
+      };
+      for (const [how, [show, x]] of Object.entries(windows)) leaves[how] = async () => {
+        await show();
+        await fp.locator(x).filter({ visible: true }).first().click({ timeout: 5000 });
+      };
       for (const [how, leave] of Object.entries(leaves)) {
         await setCaret();
         await leave();
