@@ -3553,8 +3553,12 @@ function convertParaLike(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault =
   if (isHeading && paraProps['fo:keep-with-next'] !== 'always' && resolver.namedAncestor(styleName)) attrs.keepNext = false;
   const lent = named && (kind === 'body' || levelStyled) ? resolver.paraProps(named) : null;
   if (paraProps['fo:keep-together'] === 'always' && lent?.['fo:keep-together'] !== 'always') attrs.keepLines = true;
+  if (paraProps['fo:keep-together'] !== 'always' && lent?.['fo:keep-together'] === 'always') attrs.keepLines = false;
   const lines = (v: string | undefined) => Number(v ?? 0) > 0;
-  if (attrs.widowControl === false && namedProps && !(lines(namedProps['fo:widows']) && lines(namedProps['fo:orphans']))) delete attrs.widowControl;
+  if (namedProps && !(lines(namedProps['fo:widows']) && lines(namedProps['fo:orphans']))) {
+    if (attrs.widowControl === false) delete attrs.widowControl;
+    else attrs.widowControl = true;
+  }
   // "Don't hyphenate this paragraph" — only meaningful where the document hyphenates at
   // all; below that switch it is the default and no formatting.
   if (baseTextProps['fo:hyphenate'] === 'false' && resolver.documentHyphenation()) attrs.noHyphenation = true;

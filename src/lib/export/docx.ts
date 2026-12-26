@@ -2351,10 +2351,10 @@ function txbxBlockPPr(node: TiptapNode, indentTwip: number, numPr: string): stri
   }
   // CT_PPr puts both right after the style; an explicit off overrides a heading's keep.
   if (typeof attrs.keepNext === 'boolean') pPr.push(attrs.keepNext ? '<w:keepNext/>' : '<w:keepNext w:val="0"/>');
-  if (attrs.keepLines === true) pPr.push('<w:keepLines/>');
+  if (typeof attrs.keepLines === 'boolean') pPr.push(attrs.keepLines ? '<w:keepLines/>' : '<w:keepLines w:val="0"/>');
   const frame = framePrPayload(attrs.framePr);
   if (frame) pPr.push(framePrXml(frame));
-  if (attrs.widowControl === false) pPr.push('<w:widowControl w:val="0"/>');
+  if (typeof attrs.widowControl === 'boolean') pPr.push(attrs.widowControl ? '<w:widowControl/>' : '<w:widowControl w:val="0"/>');
   pPr.push(numPr, txbxPPrXml({ ...attrs, hiddenMark: hiddenMarkOf(node) ?? null, markRun: markRunOf(attrs, node) }, indentTwip, blockPt(node)));
   return placeParaRaw(pPr.join(''), blockRawPayload(attrs));
 }
@@ -4948,9 +4948,9 @@ function paragraphProps(node: TiptapNode, opts: ParaOpts): IParagraphPropertiesO
     // Level 10 has none (9 is body text): its Heading10 style names it.
     outlineLevel: node.type === 'heading' ? (((attrs.level as number) ?? 1) <= 9 ? ((attrs.level as number) ?? 1) - 1 : undefined)
       : node.type === 'paragraph' && exportSheet.paragraph[styleOf(node)]?.outlineLevel ? 9 : undefined,
-    widowControl: attrs.widowControl === false ? false : undefined,
+    widowControl: typeof attrs.widowControl === 'boolean' ? attrs.widowControl : undefined,
     keepNext: typeof attrs.keepNext === 'boolean' ? attrs.keepNext : undefined,
-    keepLines: attrs.keepLines === true || undefined,
+    keepLines: typeof attrs.keepLines === 'boolean' ? attrs.keepLines : undefined,
     contextualSpacing: typeof attrs.contextualSpacing === 'boolean' ? attrs.contextualSpacing : undefined,
     // w:bidi — the block's own base direction (textDirection.ts).
     bidirectional: attrs.dir === 'rtl' ? true : attrs.dir === 'ltr' ? false : undefined,

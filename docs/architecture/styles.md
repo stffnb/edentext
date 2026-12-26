@@ -49,11 +49,10 @@ still resolves on import. Spacing stated only at a list's ends stays there (`edg
 `w:keepLines`, `w:widowControl`, an off one and widow control spliced post-pack, `styleFlowXml`)
 and `indentRight` (`fo:margin-right`, `w:ind w:right`, drawn by `styleCss`). Pagination reads the
 block's data attrs only, so `paragraphStyle.ts` lends the style's flow to each block without its
-own as the same `data-keep-next`/`data-keep-lines`/`data-widow-control` (node decorations cached
+own (the attrs' `null`; `true` and `false` both overrule the style) as the same `data-keep-next`/`data-keep-lines`/`data-widow-control` (node decorations cached
 per top-level block, rebuilt on a sheet change). A heading keeps with the next block unless its
 style says `false`; both importers write that `false` for a heading style the file leaves without
-it. A heading style's keep-together is read like any other's. **Limits:** a block cannot turn keep-together or widow control back on over its style (the
-attrs hold only one state).
+it. A heading style's keep-together is read like any other's.
 
 **Lent properties.** Beyond CSS the same plugin lends a style's page break before
 (`pageBreakBefore`, ODF `fo:break-before`, DOCX `w:pageBreakBefore`) as `data-page-break-before`,

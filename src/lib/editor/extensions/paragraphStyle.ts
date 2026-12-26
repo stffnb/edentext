@@ -276,8 +276,8 @@ function flowPlugin(types: Set<string>, sheet: () => StyleSheet): Plugin<Decorat
         const a = node.attrs;
         const attrs: Record<string, string> = {};
         if (f['data-keep-next'] && a.keepNext == null) attrs['data-keep-next'] = f['data-keep-next'];
-        if (f['data-keep-lines'] && a.keepLines !== true) attrs['data-keep-lines'] = 'true';
-        if (f['data-widow-control'] && a.widowControl !== false) attrs['data-widow-control'] = 'false';
+        if (f['data-keep-lines'] && a.keepLines == null) attrs['data-keep-lines'] = 'true';
+        if (f['data-widow-control'] && a.widowControl == null) attrs['data-widow-control'] = 'false';
         if (f['data-page-break-before'] && a.breakBefore == null && !a.joinPrev) attrs['data-page-break-before'] = 'page';
         if (f['data-tab-stops'] && !a.tabStops) attrs['data-tab-stops'] = f['data-tab-stops'];
         if (f.lang && !a.lang && !a.langAsian) attrs.lang = f.lang;

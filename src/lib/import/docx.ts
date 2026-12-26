@@ -2549,7 +2549,9 @@ function convertParagraph(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault:
   }
   const directWc = fc(ppr, 'widowControl');
   const styleWc = ctx.styles.paragraphWidowControl(styleId);
-  if (!(directWc ? onOff(directWc) : styleWc) && (!styled || styleWc)) attrs.widowControl = false;
+  const wc = directWc ? onOff(directWc) : styleWc;
+  if (!wc && (!styled || styleWc)) attrs.widowControl = false;
+  if (wc && styled && !styleWc) attrs.widowControl = true;
   const directKn = fc(ppr, 'keepNext');
   const styleKn = ctx.styles.paragraphKeepNext(styleId);
   const kn = directKn ? onOff(directKn) : styleKn;
@@ -2561,6 +2563,7 @@ function convertParagraph(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault:
   const directKl = fc(ppr, 'keepLines');
   const styleKl = ctx.styles.paragraphKeepLines(styleId);
   if (directKl ? onOff(directKl) && !(styled && styleKl) : styleKl && !styled && !level) attrs.keepLines = true;
+  if (directKl && !onOff(directKl) && styled && styleKl) attrs.keepLines = false;
   // A direct w:pageBreakBefore is read in blockAttrs. A body block's style lends its own
   // (paragraphStyle.ts), so the block says only a difference: 'none' for a direct off.
   // A list item carries no style name, so the style's rides it.

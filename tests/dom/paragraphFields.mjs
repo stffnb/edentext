@@ -6,7 +6,7 @@
 // changes wait for OK or Apply, one undo step over all its tabs; Cancel drops them.
 // run.mjs calls it; alone: `DOM_PORT=n node tests/dom/paragraphFields.mjs`, SHOTS=dir for pictures.
 import { pathToFileURL } from 'node:url';
-import { MOD, checker, collectErrors, devServer, openApp } from '../browser.mjs';
+import { MOD, checker, collectErrors, devServer, openApp, settle } from '../browser.mjs';
 
 const p = (text, attrs = {}) => ({ type: 'paragraph', attrs, content: [{ type: 'text', text }] });
 const list = (...items) => [{ type: 'bulletList', content: items.map((i) => ({ type: 'listItem', content: [i] })) }];
@@ -74,7 +74,11 @@ export async function paragraphFields(browser, port, check, pageErrors) {
   }, [where, KEYS, NUMBER.ribbon]);
   try {
     // Recording changes asks for a name first.
-    await page.addInitScript(() => localStorage.setItem('edentext-user-name', 'Ann'));
+    await page.addInitScript(() => {
+      localStorage.setItem('edentext-user-name', 'Ann');
+      const style = (name, para) => ({ name, parent: 'Standard', next: null, para, text: {} });
+      localStorage.setItem('edentext-styles', JSON.stringify({ paragraph: { Kept: style('Kept', { keepLines: true }), Loose: style('Loose', { widowControl: false }) } }));
+    });
     await page.goto(`http://localhost:${port}/`, { waitUntil: 'load' });
     await page.waitForFunction(() => document.querySelector('.tiptap-host .tiptap')?.editor, null, { timeout: 60_000 });
     await page.locator('[role=tab]', { hasText: /^Layout$/ }).first().click();
@@ -164,6 +168,36 @@ export async function paragraphFields(browser, port, check, pageErrors) {
       await gone();
       await open();
       same(`${how} after a change`, `${await steps()} steps, before "${await box('dialog', 'before').inputValue()}", Apply ${await button('Apply').isEnabled()}`, '0 steps, before "", Apply false');
+      await close();
+    }
+
+    // A style's keep together and its widow control switched off, each overruled by the block:
+    // the boxes show it, the page breaks by it, and the style's own value again stores nothing.
+    const row = (text, attrs) => p(text, { lineHeight: '20pt', spaceBefore: 0, spaceAfter: 0, ...attrs });
+    const rows = (n) => Array.from({ length: n }, () => row('x'));
+    const long = (styleName) => ({ ...row('', { styleName }), content: ['l0', 'l1', 'l2', 'l3', 'l4', 'l5'].flatMap((text, i) => [...(i ? [{ type: 'hardBreak' }] : []), { type: 'text', text }]) });
+    const tops = async (pick) => {
+      await settle(page, true, 30_000, 600);
+      return page.evaluate((last) => {
+        const ps = [...document.querySelectorAll('.tiptap-host .tiptap > p')];
+        const walk = document.createTreeWalker(document.querySelector('.tiptap-host .tiptap'), NodeFilter.SHOW_TEXT), out = [];
+        for (let n; (n = walk.nextNode());) if (last ? ps.at(-1).contains(n) : n.data === 'x') { const r = document.createRange(); r.selectNodeContents(n); out.push(r.getBoundingClientRect().top); }
+        return out;
+      }, pick);
+    };
+    const firstGap = (ys) => { const i = ys.findIndex((y, k) => k && y - ys[k - 1] > 60); return i < 0 ? 0 : i; };
+    await load(rows(60), 'x');
+    const full = firstGap(await tops(false));
+    for (const [style, tick, key, left, split, attr] of [['Kept', 2, 'lines', 4, [0, 4], 'keepLines'], ['Loose', 0, 'widow', 1, [1, 0], 'widowControl']]) {
+      await load([...rows(full - left), long(style)], 'l0l1l2l3l4l5');
+      const shown = (await tops(true), await open(), (await read('dialog'))[key]), was = firstGap(await tops(true));
+      const flip = async () => { await tab('Line and page breaks'); await dialog.locator('.flow [type=checkbox]').nth(tick).click(); await apply(); };
+      const own = async () => (await attrs(attr)).split(' ').at(-1);
+      await flip();
+      const now = `${(await read('dialog'))[key]} ${await own()} ${firstGap(await tops(true))}`;
+      await flip();
+      same(`${style} overruled`, `${shown} ${was}, ${now}, ${(await read('dialog'))[key]} ${await own()} ${firstGap(await tops(true))}`,
+        `${key === 'lines'} ${split[0]}, ${key !== 'lines'} ${key !== 'lines'} ${split[1]}, ${key === 'lines'} - ${split[0]}`);
       await close();
     }
 

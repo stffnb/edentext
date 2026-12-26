@@ -137,9 +137,11 @@
   const FLAGS = {
     contextualSpacing: { attr: 'contextualSpacing', on: (n, lent) => (n.attrs.contextualSpacing ?? lent.contextualSpacing) === true,
       store: (v, _n, lent) => (v === (lent.contextualSpacing === true) ? null : v) },
-    widowControl: { attr: 'widowControl', on: (n, lent) => n.attrs.widowControl !== false && lent.widowControl !== false, store: (v) => (v ? null : false), none: true },
+    widowControl: { attr: 'widowControl', on: (n, lent) => (n.attrs.widowControl ?? lent.widowControl) !== false,
+      store: (v, _n, lent) => (v === (lent.widowControl !== false) ? null : v), none: true },
     keepNext: { attr: 'keepNext', on: (n, lent) => n.attrs.keepNext ?? lentKeep(n, lent), store: (v, n, lent) => (v === lentKeep(n, lent) ? null : v) },
-    keepLines: { attr: 'keepLines', on: (n, lent) => n.attrs.keepLines === true || lent.keepLines === true, store: (v) => v || null },
+    keepLines: { attr: 'keepLines', on: (n, lent) => (n.attrs.keepLines ?? lent.keepLines) === true,
+      store: (v, _n, lent) => (v === (lent.keepLines === true) ? null : v) },
     // LibreOffice's Hyphenation checkbox: on unless this paragraph opted out.
     hyphenate: { attr: 'noHyphenation', on: (n) => n.attrs.noHyphenation !== true, store: (v) => (v ? null : true), none: true },
     // The block's own break, else its style's unless the block says 'none'.

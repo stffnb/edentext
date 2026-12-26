@@ -387,9 +387,9 @@ function hasCustomAttrs(attrs: TiptapNode['attrs']): boolean {
   if (typeof attrs.indentRight === 'number') return true;
   if (typeof attrs.tabStops === 'string' && attrs.tabStops) return true;
   if (typeof attrs.backgroundColor === 'string' && attrs.backgroundColor) return true;
-  if (attrs.widowControl === false) return true;
+  if (typeof attrs.widowControl === 'boolean') return true;
   if (typeof attrs.keepNext === 'boolean') return true;
-  if (attrs.keepLines === true) return true;
+  if (typeof attrs.keepLines === 'boolean') return true;
   if (typeof attrs.contextualSpacing === 'boolean') return true;
   if (attrs.dropCap) return true;
   if (attrs.noHyphenation === true) return true;
@@ -2343,8 +2343,8 @@ type ParaStyle = {
   noSnap: boolean;
   // No space between paragraphs of its style; a cell's own paragraph states none.
   contextual: boolean | null;
-  noWidow: boolean;
-  keepLines: boolean;
+  widow: boolean | null;
+  keepLines: boolean | null;
   // The block's tab stops, in the attr's form; they are a child of the paragraph properties.
   tabStops: string | null;
   // Its drop cap in the box spec's form (dropCapSpec), another child element.
@@ -2366,7 +2366,7 @@ function noParaProps(s: ParaStyle): boolean {
     && s.background === null && s.borderTop === null && s.borderRight === null
     && s.borderBottom === null && s.borderLeft === null && s.dir === null
     && s.indent === null && s.indentFirst === null && s.indentFirstChars === null && s.indentChars === null && s.indentRightChars === null && s.indentRight === null && !s.breakBefore && s.keepNext === null && s.font === null
-    && s.lang === null && s.langAsian === null && !s.noSnap && s.contextual === null && !s.noWidow && !s.keepLines && s.tabStops === null && s.dropCap === null;
+    && s.lang === null && s.langAsian === null && !s.noSnap && s.contextual === null && s.widow === null && s.keepLines === null && s.tabStops === null && s.dropCap === null;
 }
 
 // What a minted style is deduped on — every emitted property, the language included.
@@ -2464,8 +2464,8 @@ function paraStyleFromAttrs(attrs: TiptapNode['attrs'], withIndents = true): Par
     langAsian: typeof attrs?.langAsian === 'string' && attrs.langAsian ? attrs.langAsian : null,
     noSnap: attrs?.snapToGrid === false,
     contextual: !withIndents && typeof attrs?.contextualSpacing === 'boolean' ? attrs.contextualSpacing : null,
-    noWidow: attrs?.widowControl === false,
-    keepLines: attrs?.keepLines === true,
+    widow: typeof attrs?.widowControl === 'boolean' ? attrs.widowControl : null,
+    keepLines: typeof attrs?.keepLines === 'boolean' ? attrs.keepLines : null,
     tabStops: typeof attrs?.tabStops === 'string' && attrs.tabStops ? attrs.tabStops : null,
     dropCap: dropCapSpec(attrs?.dropCap) || null,
   };
@@ -2511,8 +2511,8 @@ function paraStyleProps(style: ParaStyle): string[] {
   if (wm) props.push(`style:writing-mode="${wm}"`);
   if (style.contextual !== null) props.push(`style:contextual-spacing="${style.contextual}"`);
   if (style.noSnap) props.push('style:snap-to-layout-grid="false"');
-  if (style.noWidow) props.push('fo:orphans="0"', 'fo:widows="0"');
-  if (style.keepLines) props.push('fo:keep-together="always"');
+  if (style.widow !== null) props.push(...(style.widow ? ['fo:orphans="2"', 'fo:widows="2"'] : ['fo:orphans="0"', 'fo:widows="0"']));
+  if (style.keepLines !== null) props.push(`fo:keep-together="${style.keepLines ? 'always' : 'auto'}"`);
   return props;
 }
 
@@ -3233,9 +3233,9 @@ function applyEmptyLineFontSizes(odtBytes: Uint8Array): Uint8Array {
 // '' when it needs none.
 function paraBoxSpec(attrs: TiptapNode['attrs']): string {
   const s = paraStyleFromAttrs(attrs);
-  const noWidow = attrs?.widowControl === false;
+  const widow = s.widow === null ? '' : s.widow ? 'w1' : 'w0';
   const keepNext = typeof attrs?.keepNext === 'boolean';
-  const keepLines = attrs?.keepLines === true;
+  const keepLines = s.keepLines === null ? '' : s.keepLines ? 'g1' : 'g0';
   const noHyphen = attrs?.noHyphenation === true;
   const noSnap = attrs?.snapToGrid === false;
   const chars = s.indentFirstChars ?? '';
@@ -3249,10 +3249,10 @@ function paraBoxSpec(attrs: TiptapNode['attrs']): string {
   const langAsian = s.langAsian ?? '';
   const contextual = typeof attrs?.contextualSpacing === 'boolean' ? (attrs.contextualSpacing ? 'c1' : 'c0') : '';
   const dropCap = dropCapSpec(attrs?.dropCap);
-  if (!s.background && !s.borderTop && !s.borderRight && !s.borderBottom && !s.borderLeft && !noWidow && !right && !keepNext && !keepLines && !wm && !noHyphen && !lang && !langAsian && !noSnap && !chars && !leftChars && !contextual && !dropCap) return '';
+  if (!s.background && !s.borderTop && !s.borderRight && !s.borderBottom && !s.borderLeft && !widow && !right && !keepNext && !keepLines && !wm && !noHyphen && !lang && !langAsian && !noSnap && !chars && !leftChars && !contextual && !dropCap) return '';
   return [s.background, s.borderTop, s.borderRight, s.borderBottom, s.borderLeft]
     .map((v) => v ?? '')
-    .concat(noWidow ? 'w0' : '', right, keepNext ? (attrs?.keepNext ? 'k1' : 'k0') : '', keepLines ? 'g1' : '', wm ?? '', noHyphen ? 'h0' : '', lang, langAsian, noSnap ? 's0' : '', chars ? `${chars}ic` : '', leftChars ? `${leftChars}ic` : '', s.borderPadding != null ? `${s.borderPadding}pt` : '', s.borderJoin === false ? 'j0' : '', contextual, dropCap).join('|');
+    .concat(widow, right, keepNext ? (attrs?.keepNext ? 'k1' : 'k0') : '', keepLines, wm ?? '', noHyphen ? 'h0' : '', lang, langAsian, noSnap ? 's0' : '', chars ? `${chars}ic` : '', leftChars ? `${leftChars}ic` : '', s.borderPadding != null ? `${s.borderPadding}pt` : '', s.borderJoin === false ? 'j0' : '', contextual, dropCap).join('|');
 }
 
 // A drop cap's slot of the box spec: lines, length (0 the first word), distance in cm and
@@ -3289,10 +3289,11 @@ function boxSpecToProps(spec: string): string {
   if (join === 'j0') props.push('style:join-border="false"');
   // LibreOffice writes 0/0 for "off"; the default style carries the 2 of "on".
   if (widow === 'w0') props.push('fo:orphans="0"', 'fo:widows="0"');
+  if (widow === 'w1') props.push('fo:orphans="2"', 'fo:widows="2"');
   if (marginRight) props.push(`${marginRight.endsWith('ic') ? 'loext' : 'fo'}:margin-right="${marginRight}"`);
   if (keepNext === 'k1') props.push('fo:keep-with-next="always"');
   if (keepNext === 'k0') props.push('fo:keep-with-next="auto"');
-  if (keepLines === 'g1') props.push('fo:keep-together="always"');
+  if (keepLines) props.push(`fo:keep-together="${keepLines === 'g1' ? 'always' : 'auto'}"`);
   if (writingMode) props.push(`style:writing-mode="${writingMode}"`);
   if (snap === 's0') props.push('style:snap-to-layout-grid="false"');
   if (firstChars) props.push(`loext:text-indent="${firstChars}"`);

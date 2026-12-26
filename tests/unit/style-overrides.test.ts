@@ -29,6 +29,8 @@ const PARA: [ParaProps, Record<string, unknown>][] = [
   [{ backgroundColor: '#ffff00' }, { backgroundColor: 'transparent' }],
   [{ contextualSpacing: true }, { contextualSpacing: false }],
   [{ keepNext: true }, { keepNext: false }],
+  [{ keepLines: true }, { keepLines: false }],
+  [{ widowControl: false }, { widowControl: true }],
   [{ pageBreakBefore: true }, { breakBefore: 'none' }],
   [{ tabStops: '3c;8r.' }, { tabStops: 'none' }],
 ];
@@ -53,6 +55,7 @@ const TEXT: [TextProps, N][] = [
   [{ textBorder: LINE }, ts({ textBorder: 'none' })],
   [{ highlight: '#ffff00' }, { type: 'highlight', attrs: { color: 'transparent' } }],
   [{ hidden: true }, ts({ hidden: false })],
+  [{ emphasis: 'dot above' }, ts({ emphasis: false })],
   [{ textRotation: 90 }, ts({ textRotation: 0 })],
   [{ fontSizePt: 20 }, ts({ fontSize: '12pt' })],
   [{ fontFamily: 'Arial' }, ts({ fontFamily: 'Georgia' })],

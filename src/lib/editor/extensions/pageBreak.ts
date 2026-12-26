@@ -196,33 +196,20 @@ function insertBreak({ state, chain }: CommandProps, kind: 'page' | 'column'): b
     .scrollIntoView().run();
 }
 
+// Three states: null is what the block's style gives (paragraphStyle.ts).
+const flowFlag = (name: string, data: string) => ({
+  default: null,
+  parseHTML: (element: HTMLElement) =>
+    ({ true: true, false: false } as Record<string, boolean>)[element.getAttribute(data) ?? ''] ?? null,
+  renderHTML: (attributes: Record<string, unknown>) =>
+    typeof attributes[name] === 'boolean' ? { [data]: String(attributes[name]) } : {},
+});
+
 // Widow control and the keeps, which a note's paragraph carries too.
 const keeps = {
-  widowControl: {
-    default: null,
-    parseHTML: (element: HTMLElement) =>
-      element.getAttribute('data-widow-control') === 'false' ? false : null,
-    renderHTML: (attributes: Record<string, unknown>) => {
-      if (attributes.widowControl !== false) return {};
-      return { 'data-widow-control': 'false' };
-    },
-  },
-  keepNext: {
-    default: null,
-    parseHTML: (element: HTMLElement) =>
-      ({ true: true, false: false } as Record<string, boolean>)[element.getAttribute('data-keep-next') ?? ''] ?? null,
-    renderHTML: (attributes: Record<string, unknown>) =>
-      typeof attributes.keepNext === 'boolean' ? { 'data-keep-next': String(attributes.keepNext) } : {},
-  },
-  keepLines: {
-    default: null,
-    parseHTML: (element: HTMLElement) =>
-      element.getAttribute('data-keep-lines') === 'true' ? true : null,
-    renderHTML: (attributes: Record<string, unknown>) => {
-      if (attributes.keepLines !== true) return {};
-      return { 'data-keep-lines': 'true' };
-    },
-  },
+  widowControl: flowFlag('widowControl', 'data-widow-control'),
+  keepNext: flowFlag('keepNext', 'data-keep-next'),
+  keepLines: flowFlag('keepLines', 'data-keep-lines'),
 };
 
 const textAttr = (name: string, data: string) => ({
