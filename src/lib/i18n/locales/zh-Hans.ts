@@ -1170,6 +1170,7 @@ const zhHans: Messages = {
   },
   textBox: {
     toolbar: '文本框选项',
+    textHidden: '文本超出了此文本框。下边缘以下的内容不会显示，也不会打印。',
     wrapInline: '嵌入型',
     wrapLeft: '文字环绕——文本框居左',
     wrapRight: '文字环绕——文本框居右',

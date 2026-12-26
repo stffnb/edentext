@@ -1172,6 +1172,7 @@ const ja: Messages = {
   },
   textBox: {
     toolbar: 'テキスト ボックスのオプション',
+    textHidden: 'テキストがこのボックスに収まりません。下端からはみ出した部分は表示も印刷もされません。',
     wrapInline: '行内',
     wrapLeft: '折り返し (ボックスを左に)',
     wrapRight: '折り返し (ボックスを右に)',

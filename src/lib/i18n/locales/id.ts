@@ -1168,6 +1168,7 @@ const id: Messages = {
   },
   textBox: {
     toolbar: 'Opsi kotak teks',
+    textHidden: 'Teks tidak muat di kotak ini. Bagian di bawah tepinya tidak ditampilkan dan tidak dicetak.',
     wrapInline: 'Sejajar dengan teks',
     wrapLeft: 'Bungkus teks — kotak di kiri',
     wrapRight: 'Bungkus teks — kotak di kanan',

@@ -42,7 +42,7 @@ import { draftDialogs } from './draftDialogs.mjs';
 import { indexUpdate } from './indexUpdate.mjs';
 import { printedPages } from './printedPages.mjs';
 import { emptyMark } from './emptyMark.mjs';
-import { pageFill, tallLines, longBlocks, belowFrames, tallRowInColumns, tallRows, hyphenAtPageEnd, insertedPictures } from './pageFill.mjs';
+import { pageFill, tallLines, longBlocks, belowFrames, hiddenBoxText, tallRowInColumns, tallRows, hyphenAtPageEnd, insertedPictures } from './pageFill.mjs';
 import { cutTable, tableBreak } from './tableBreak.mjs';
 import { layoutConsistency } from './layoutConsistency.mjs';
 
@@ -4611,6 +4611,7 @@ try {
     await tallLines(browser, PORT, check, pageErrors).catch((err) => check(false, `tall lines threw: ${err.message ?? err}`));
     await longBlocks(browser, PORT, check, pageErrors).catch((err) => check(false, `long blocks threw: ${err.message ?? err}`));
     await belowFrames(browser, PORT, check, pageErrors).catch((err) => check(false, `below frames threw: ${err.message ?? err}`));
+    await hiddenBoxText(browser, PORT, check, pageErrors).catch((err) => check(false, `hidden box text threw: ${err.message ?? err}`));
     await tallRowInColumns(browser, PORT, check, pageErrors).catch((err) => check(false, `tall row in columns threw: ${err.message ?? err}`));
     await tallRows(browser, PORT, check, pageErrors).catch((err) => check(false, `tall rows threw: ${err.message ?? err}`));
     await hyphenAtPageEnd(browser, PORT, check, pageErrors).catch((err) => check(false, `hyphen at the page end threw: ${err.message ?? err}`));

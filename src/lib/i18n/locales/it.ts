@@ -1169,6 +1169,7 @@ const it: Messages = {
   },
   textBox: {
     toolbar: 'Opzioni casella di testo',
+    textHidden: 'Il testo non entra in questa casella. Ciò che supera il bordo inferiore non viene né mostrato né stampato.',
     wrapInline: 'In linea con il testo',
     wrapLeft: 'Testo attorno, casella a sinistra',
     wrapRight: 'Testo attorno, casella a destra',

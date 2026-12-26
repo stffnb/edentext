@@ -1136,6 +1136,21 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
   max-height: 100%;
   overflow: hidden !important;
 }
+/* Text clipped at a box's edge leaves a mark there, on the screen only (boxOverflow.ts). */
+.paper .tiptap .textbox-hidden-mark {
+  position: absolute;
+  inset-inline-end: 4px;
+  bottom: 0;
+  width: 14px;
+  height: 9px;
+  background: var(--color-page-danger);
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+  cursor: help;
+  pointer-events: auto;
+}
+@media print {
+  .paper .tiptap .textbox-hidden-mark { display: none !important; }
+}
 /* A line is hit along its stroke, widened by a transparent path of its own. */
 .paper .tiptap .textbox-is-line .textbox-line path {
   pointer-events: stroke;

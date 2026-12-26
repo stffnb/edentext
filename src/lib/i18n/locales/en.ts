@@ -1180,6 +1180,7 @@ const en = {
   },
   textBox: {
     toolbar: 'Text box options',
+    textHidden: 'The text does not fit in this box. What is below its edge is not shown and not printed.',
     wrapInline: 'In line with text',
     wrapLeft: 'Wrap text — box left',
     wrapRight: 'Wrap text — box right',

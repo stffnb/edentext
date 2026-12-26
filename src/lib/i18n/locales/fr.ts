@@ -1179,6 +1179,7 @@ const fr: Messages = {
   },
   textBox: {
     toolbar: 'Options de la zone de texte',
+    textHidden: 'Le texte ne tient pas dans cette zone. Ce qui dépasse du bord inférieur n’est ni affiché ni imprimé.',
     wrapInline: 'Alignée sur le texte',
     wrapLeft: 'Habillage du texte — zone à gauche',
     wrapRight: 'Habillage du texte — zone à droite',

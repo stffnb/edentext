@@ -1170,6 +1170,7 @@ const es: Messages = {
   },
   textBox: {
     toolbar: 'Opciones del cuadro de texto',
+    textHidden: 'El texto no cabe en este cuadro. Lo que queda por debajo del borde no se muestra ni se imprime.',
     wrapInline: 'En línea con el texto',
     wrapLeft: 'Ajustar texto: cuadro a la izquierda',
     wrapRight: 'Ajustar texto: cuadro a la derecha',

@@ -1173,6 +1173,7 @@ const ko: Messages = {
   },
   textBox: {
     toolbar: '텍스트 상자 옵션',
+    textHidden: '텍스트가 이 상자에 다 들어가지 않습니다. 아래쪽 가장자리를 넘는 부분은 표시되거나 인쇄되지 않습니다.',
     wrapInline: '텍스트 줄 안',
     wrapLeft: '텍스트 줄 바꿈(상자 왼쪽)',
     wrapRight: '텍스트 줄 바꿈(상자 오른쪽)',

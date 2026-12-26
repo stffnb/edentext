@@ -1185,6 +1185,7 @@ const pl: Messages = {
   },
   textBox: {
     toolbar: 'Opcje pola tekstowego',
+    textHidden: 'Tekst nie mieści się w tym polu. To, co znajduje się poniżej krawędzi, nie jest wyświetlane ani drukowane.',
     wrapInline: 'Równo z tekstem',
     wrapLeft: 'Zawijaj tekst – pole z lewej',
     wrapRight: 'Zawijaj tekst – pole z prawej',

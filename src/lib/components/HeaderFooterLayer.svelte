@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md -->
 
 <script lang="ts">
+  import { markHiddenText } from '../editor/extensions/boxOverflow';
   import { tick, untrack } from 'svelte';
   import { Editor, type Content } from '@tiptap/core';
   import { layOutZoneTabs, zoneDefaultStops } from '../editor/extensions/tabStops';
@@ -752,6 +753,8 @@
       if (changed) {
         node.replaceChildren(...(src ? [src.cloneNode(true)] : []));
         made = [src, version];
+        // Cut at the sheet the copy stands on, once it has its place there.
+        if (node.querySelector('.textbox-node')) requestAnimationFrame(() => markHiddenText([...node.querySelectorAll<HTMLElement>('.textbox-node')]));
       }
       if (laidIn !== fonts) { laidIn = fonts; changed = true; }
       for (const el of Array.from(node.querySelectorAll('[data-page-field]'))) {
