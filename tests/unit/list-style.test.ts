@@ -662,3 +662,11 @@ describe('keys at a list item\'s edges', () => {
     expect(stages).toEqual([deeper]);
   });
 });
+
+it('Enter over text from one item into another opens a new item', () => {
+  const editor = new Editor({ extensions: fullExtensions, content: '<ul><li><p>abcd</p></li><li><p>efgh</p></li><li><p>ijkl</p></li></ul>' });
+  editor.commands.setTextSelection({ from: 5, to: 21 });
+  editor.commands.keyboardShortcut('Enter');
+  expect(editor.state.doc.toString()).toBe('doc(bulletList(listItem(paragraph("ab")), listItem(paragraph("kl"))))');
+  editor.destroy();
+});

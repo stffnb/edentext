@@ -200,7 +200,10 @@ function inBareItem(doc: PMNode, pos: number): boolean {
   for (let d = $pos.depth; d > 0; d--) if ($pos.node(d).type.name === 'listItem' && !$pos.node(d).firstChild!.isTextblock) return true;
   return false;
 }
-const sameLists = (a: ListLevel[] | undefined, b: ListLevel[]) => !a || JSON.stringify(a) === JSON.stringify(b);
+// A file states only the attrs that are set.
+const set = (v: unknown) => (v == null || v === false ? '' : JSON.stringify(v));
+export const sameLevel = (a: ListLevel, b: ListLevel) => a.type === b.type && Object.keys({ ...a.attrs, ...b.attrs }).every((k) => set(a.attrs[k]) === set(b.attrs[k]));
+const sameLists = (a: ListLevel[] | undefined, b: ListLevel[]) => !a || (a.length === b.length && a.every((l, i) => sameLevel(l, b[i])));
 export const sameBlockFormat = (a: BlockFormat, b: BlockFormat) => a.type === b.type
   && Object.keys({ ...a.attrs, ...b.attrs }).every((k) => JSON.stringify(a.attrs[k]) === JSON.stringify(b.attrs[k]));
 
@@ -265,7 +268,7 @@ function addsReview(step: Step): boolean {
 // Whether a block's record only guards its format against new blocks above it: no change to list.
 function guardsOnly(doc: PMNode, pos: number): boolean {
   const node = doc.nodeAt(pos)!, old = (node.attrs.revFormat as RevFormat | null | undefined)?.old;
-  return old?.edge === 'below' && sameBlockFormat(blockFormat(node.type.name, node.attrs), old) && sameLists(old.list, listChain(doc, pos));
+  return !!old && (old.edge ?? 'below') === 'below' && sameBlockFormat(blockFormat(node.type.name, node.attrs), old) && sameLists(old.list, listChain(doc, pos));
 }
 
 function collectRevisions(doc: PMNode): Revision[] {
@@ -509,7 +512,7 @@ function apply(tr: Transaction, list: Revision[], accept: boolean): void {
   for (const pos of formats.sort((a, b) => a - b)) settleBlockFormat(tr, moved().mapResult(pos, 1), accept);
   tr.doc.descendants((node, pos) => {
     if (node.isTextblock && node.attrs.revFormat && guardsOnly(tr.doc, pos) && !staysAbove(tr.doc, pos, node, true)) tr.setNodeAttribute(pos, 'revFormat', null);
-    return !node.isTextblock;
+    return true;
   });
   tr.setMeta(RECORDING, true);
 }
@@ -544,7 +547,7 @@ function restoreFormat(tr: Transaction, from: number, to: number): void {
     const a = Math.max(pos, from), b = Math.min(pos + node.nodeSize, to);
     const change = node.marks.find((m) => m.type.name === 'formatChange');
     for (const mark of formatOf(node.marks)) tr.removeMark(a, b, mark);
-    for (const old of (change?.attrs.old ?? []) as Record<string, unknown>[]) tr.addMark(a, b, schema.markFromJSON(old));
+    for (const old of (change?.attrs.old ?? []) as Record<string, unknown>[]) if (schema.marks[String(old.type)]) tr.addMark(a, b, schema.markFromJSON(old));
     return false;
   });
 }
@@ -634,10 +637,11 @@ function settleParagraphMark(tr: Transaction, pos: number, drop: MarkedKind): vo
 }
 
 // Whether `second` is what an Enter in `first` opened: a page break or a box stays above the
-// cut, all else passes on, a style included. An Enter taken back leaves the block that was there.
+// cut, all else passes on. An Enter taken back leaves the block that was there.
+const ABOVE_CUT = /^(breakBefore|sectionBreak|joinPrev|backgroundColor|border.*|dropCap|hiddenMark|markRun)$/;
 function splitFrom(first: PMNode, second: PMNode): boolean {
   return first.type === second.type && Object.keys(first.attrs).every((k) =>
-    k === 'revMark' || k === 'revFormat' || (second.attrs[k] == null && k !== 'styleName') || second.attrs[k] === first.attrs[k]);
+    k === 'revMark' || k === 'revFormat' || (second.attrs[k] == null && ABOVE_CUT.test(k)) || second.attrs[k] === first.attrs[k]);
 }
 
 // Whether the mark of the block at `pos` taken back leaves that block, with the text behind it.
@@ -1092,6 +1096,8 @@ function recordFormats(tr: Transaction, transactions: readonly Transaction[], at
       // What moves in or out of a list, or under another list type.
       if (step instanceof ReplaceAroundStep) {
         doc.nodesBetween(step.from, step.to, (node, pos) => {
+          // In a text box: the paragraph holding the box is not touched.
+          if (node.isTextblock && pos < step.from && pos + node.nodeSize > step.to) return true;
           // By its content: a paste into a paragraph's start puts text and walls before it.
           const $in = hasParagraphMark(node) ? tr.doc.resolve(final(pos + 1, 1)) : null;
           if ($in) {

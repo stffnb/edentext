@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
 import { levelTabsCm, readFormat, restartLevel, unwrapNumFmt, withLevelTab } from '../utils/docxLevel';
-import { UNFORMATTED_MARKS, blockFormat, type RevMark } from '../editor/extensions/trackChanges';
+import { UNFORMATTED_MARKS, blockFormat, type ListLevel, type RevMark } from '../editor/extensions/trackChanges';
 import { strFromU8 } from 'fflate';
 import { headerRowAttr } from '../utils/headerRows';
 import { includeTextSource, withLink } from '../utils/linkedSections';
@@ -1388,7 +1388,7 @@ function convertBlocks(children: Element[], ctx: Ctx, kind: BlockKind, boldByDef
       const continued = num ? -1 : continuedLevel(src, stack, ctx.furtherMarked);
       if (num) {
         breakPending = false; // a break before a list item can't be modeled; drop it
-        const para = splitParaAtPageBreaks(convertParagraph(src, ctx, 'list', boldByDefault), 'list').blocks[0];
+        const para = splitParaAtPageBreaks(convertParagraph(src, ctx, 'list', boldByDefault, kind), 'list').blocks[0];
         while (stack.length && stack[stack.length - 1].ilvl > num.ilvl) closeTop();
         let top = stack[stack.length - 1];
         if (top && top.ilvl === num.ilvl && top.numId !== num.numId) { closeTop(); top = stack[stack.length - 1]; }
@@ -1449,7 +1449,7 @@ function convertBlocks(children: Element[], ctx: Ctx, kind: BlockKind, boldByDef
         // An item's further paragraph: unnumbered, indented to an open level's text.
         while (stack.length > continued + 1) closeTop();
         const items = stack[stack.length - 1].list.content!;
-        items[items.length - 1].content!.push(...splitParaAtPageBreaks(convertParagraph(src, ctx, 'list', boldByDefault), 'list').blocks);
+        items[items.length - 1].content!.push(...splitParaAtPageBreaks(convertParagraph(src, ctx, 'list', boldByDefault, kind), 'list').blocks);
       } else {
         flush();
         const { blocks, trailingBreak, trailingColumn } = splitParaAtPageBreaks(convertParagraph(src, ctx, kind, boldByDefault), kind);
@@ -1799,6 +1799,14 @@ function makeListNode(ctx: Ctx, numId: number, ilvl: number, own: ItemIndent = E
   return node;
 }
 
+// The lists a paragraph numbered `num` lies in, outermost first.
+function listLevels(el: Element, num: { numId: number; ilvl: number }, ctx: Ctx): ListLevel[] {
+  return Array.from({ length: num.ilvl + 1 }, (_, l) => {
+    const { type, attrs = {} } = makeListNode(ctx, num.numId, l, l === num.ilvl ? listItemIndent(el, ctx) : EMPTY_ITEM_INDENT);
+    return { type, attrs };
+  });
+}
+
 // The levels a level's label shows, as `numChain` has them; null for one without a number.
 const lvlChain = (def: { lvlText?: string }, ilvl: number): string | null => ownChain(chainOfFormat(def.lvlText, true), ilvl + 1);
 // What the labels of the numbering show of a level where not digits (chainFormatFrom).
@@ -1887,6 +1895,8 @@ type BlockDefaults = {
   boldByDefault: boolean;
   // A heading under a style the editor cannot name there: its runs state weight and slant.
   statesLook?: boolean;
+  // What the runs were measured against before a recorded change of the block's format.
+  former?: RunBase;
   shadeBold?: boolean;
   box: RunBox; // the width, raise, superscript, box and highlight its styles give the runs
   fonts: Set<string>;
@@ -1917,6 +1927,9 @@ type BlockDefaults = {
   langComplex: string | null;
   base: RunProps; // what all of this was read from
 };
+
+type RunBase = { baseRun: RunProps; defaults: BlockDefaults };
+const RUN_BASES = new WeakMap<Element, RunBase>();
 
 const FONT_TWINS: Record<string, string[]> = {
   'times new roman': ['liberation serif'],
@@ -2440,7 +2453,8 @@ function listStyleFromDocx(name: string, ctx: Ctx, numId: number, builtin?: bool
   return style;
 }
 
-function convertParagraph(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault: boolean): Node {
+// `around`: what a list item's list stands in.
+function convertParagraph(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault: boolean, around: BlockKind = kind): Node {
   const ppr = fc(el, 'pPr');
   const pStyle = fc(ppr, 'pStyle');
   const level = headingLevelOf(ppr, ctx);
@@ -2488,14 +2502,21 @@ function convertParagraph(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault:
   const revMark = paragraphMarkRevisions(ppr, ctx);
   if (revMark) attrs.revMark = revMark;
   const change = fc(ppr, 'pPrChange');
+  let former: RunBase | undefined;
   if (change) {
     const before = el.ownerDocument.createElementNS(W, 'p'), old = fc(change, 'pPr');
     if (old) before.appendChild(old.cloneNode(true));
-    const was = convertParagraph(before, ctx, kind, boldByDefault);
+    const now = kind === 'list' ? paragraphNum(el, ctx) : null, num = paragraphNum(before, ctx);
+    // An item's further paragraph has only its indent to say that it was one before.
+    const left = (pPr: Element | null) => { const ind = fc(pPr, 'ind'); return ind && (intAttr(ind, W, 'left') ?? intAttr(ind, W, 'start')); };
+    const further = kind === 'list' && !now && !num && left(old) === left(ppr);
+    const sameList = further || (now?.numId === num?.numId && now?.ilvl === num?.ilvl && !(kind === 'list' && !now));
+    const was = convertParagraph(before, ctx, num || further ? 'list' : around, boldByDefault);
+    former = RUN_BASES.get(before);
     // What the paragraph mark's run and the flag runs state is not in the old w:pPr.
     const unsaid = Object.fromEntries(['fontSize', 'fontFamily', 'fontFamilyAsian', 'lang', 'langAsian', 'noHyphenation', 'snapToGrid', 'hiddenMark'].map((k) => [k, attrs[k]]));
     attrs.revFormat = { id: change.getAttributeNS(W, 'id') ?? '', author: change.getAttributeNS(W, 'author') ?? '', date: change.getAttributeNS(W, 'date') ?? '',
-      old: { ...blockFormat(was.type, { ...was.attrs, ...unsaid }), ...(fc(ppr, 'numPr') && !fc(old, 'numPr') ? { list: [] } : {}) } };
+      old: { ...blockFormat(was.type, { ...was.attrs, ...unsaid }), ...(sameList ? {} : { list: num ? listLevels(before, num, ctx) : [] }) } };
   }
   // A direct left indent of 0 still overrides the style's own one.
   const ind = kind !== 'list' && !baked ? fc(ppr, 'ind') : null;
@@ -2639,7 +2660,8 @@ function convertParagraph(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault:
     lang: blockLang,
     langAsian: blockLangAsian,
   };
-  const content = convertInline(el, ctx, baseRun, runDefaults);
+  RUN_BASES.set(el, { baseRun, defaults: runDefaults });
+  const content = convertInline(el, ctx, baseRun, former ? { ...runDefaults, former } : runDefaults);
   const aligned = el.getElementsByTagNameNS(W, 'ptab').length ? alignmentTabsOf(el, ppr, ctx, styleId, attrs, content) : null;
   if (aligned) Object.assign(attrs, aligned.tabStops && { tabStops: aligned.tabStops }, { docxParaRaw: mergeParaRaw(attrs.docxParaRaw as string | null, aligned.raw) });
 
@@ -3437,7 +3459,7 @@ function runMarksOf(r: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockDefa
   // The block's language survives the character style's yardstick — only a style that
   // names one of its own replaces it.
   const runDefaults = charName
-    ? { ...blockDefaults(themed(mergeRunProps(defaults.base, styleRun), ctx), null, defaults.boldByDefault), ...(styleRun.sizeHalfPt == null ? { fontSizePt: defaults.fontSizePt } : {}), shadeBold: defaults.shadeBold, statesLook: defaults.statesLook, ...(defaults.statesLook && !styleRun.font && !styleRun.fontTheme ? { fonts: defaults.fonts } : {}), lang: styleRun.lang ?? defaults.lang, langAsian: styleRun.langEastAsia ?? defaults.langAsian, langComplex: styleRun.langBidi ?? defaults.langComplex, eastAsian: layerEastAsian(defaults.eastAsian, styleRun), box: runBoxOf(styleRun, defaults.box) }
+    ? { ...blockDefaults(themed(mergeRunProps(defaults.base, styleRun), ctx), null, defaults.boldByDefault), former: defaults.former, ...(styleRun.sizeHalfPt == null ? { fontSizePt: defaults.fontSizePt } : {}), shadeBold: defaults.shadeBold, statesLook: defaults.statesLook, ...(defaults.statesLook && !styleRun.font && !styleRun.fontTheme ? { fonts: defaults.fonts } : {}), lang: styleRun.lang ?? defaults.lang, langAsian: styleRun.langEastAsia ?? defaults.langAsian, langComplex: styleRun.langBidi ?? defaults.langComplex, eastAsian: layerEastAsian(defaults.eastAsian, styleRun), box: runBoxOf(styleRun, defaults.box) }
     : defaults;
   const props = mergeRunProps(mergeRunProps(baseRun, styleRun), own);
   // A run names its language or has its style's; the paragraph mark's, which the block
@@ -3486,6 +3508,12 @@ function runMarksOf(r: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockDefa
       date: change.getAttributeNS(W, 'date') ?? '',
       old: runMarksOf(before, ctx, baseRun, defaults).filter((m) => !UNFORMATTED_MARKS.has(m.type)),
     } });
+  }
+  // What only the block's former style leaves to say, as bold in text now a heading.
+  if (defaults.former) for (const m of runMarksOf(r, ctx, defaults.former.baseRun, defaults.former.defaults, linkHref)) {
+    const own = marks.find((x) => x.type === m.type);
+    if (!own) marks.push(m);
+    else if (m.type === 'textStyle') own.attrs = { ...m.attrs, ...own.attrs };
   }
   return marks;
 }

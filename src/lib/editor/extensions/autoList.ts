@@ -2,6 +2,7 @@
 
 import { Extension, InputRule, markInputRule, type Editor } from '@tiptap/core';
 import type { MarkType, Node as PMNode } from '@tiptap/pm/model';
+import { TextSelection } from '@tiptap/pm/state';
 import { findWrapping } from '@tiptap/pm/transform';
 import { autoCorrect } from '../../storage/autoCorrect.svelte';
 import { recordChanges } from '../../storage/trackChanges.svelte';
@@ -70,11 +71,23 @@ function allInserted(doc: PMNode, from: number, to: number): boolean {
   return all;
 }
 
+// Enter over text reaching from one item into another opens a new item, as after deleting
+// it: the lists' own split refuses such a selection, and a paragraph's would stay in the item.
+function enterOverItems(editor: Editor): boolean {
+  const { selection } = editor.state, { $from, $to, from, to } = selection;
+  const inItem = (at: typeof $from) => at.depth > 1 && at.node(-1).type.name === 'listItem';
+  if (!(selection instanceof TextSelection) || $from.sameParent($to) || !inItem($from) || !inItem($to)) return false;
+  return editor.chain().command(({ tr }) => {
+    tr.delete(from, to).setSelection(TextSelection.near(tr.doc.resolve(from)));
+    return true;
+  }).splitListItem('listItem').run();
+}
+
 export const AutoList = Extension.create({
   name: 'autoList',
-  // Ahead of the lists' and the columns' own Enter; it acts only outside a list.
+  // Ahead of the lists' and the columns' own Enter.
   priority: 200,
   addKeyboardShortcuts() {
-    return { Enter: ({ editor }) => autoListOnEnter(editor) };
+    return { Enter: ({ editor }) => autoListOnEnter(editor) || enterOverItems(editor) };
   },
 });

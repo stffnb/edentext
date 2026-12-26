@@ -936,7 +936,7 @@ function applyForeignFields(odtBytes: Uint8Array, fields: ForeignFieldExport[]):
 
 // One recorded revision. Runs of the same change share an id, so the registry holds one
 // entry per id and a deletion's text is the concatenation of its runs.
-type RevisionExport = { kind: 'insertion' | 'deletion' | 'formatChange'; id: string; author: string; date: string; text: string; nodes: TiptapNode[];
+type RevisionExport = { kind: 'insertion' | 'deletion' | 'formatChange' | 'blockFormat'; id: string; author: string; date: string; text: string; nodes: TiptapNode[];
   /** Shared by a move's two halves. */
   moveId?: string;
   comment?: string;
@@ -946,6 +946,8 @@ type RevisionExport = { kind: 'insertion' | 'deletion' | 'formatChange'; id: str
   level?: number;
   /** The two blocks a struck paragraph mark joined, which the region spans. */
   shapes?: RevisionShape[];
+  /** The former format, which ODF has no place for: EdenText's own attribute. */
+  own?: string;
 };
 /** A block without its content, and the lists it stood in, outermost first. */
 type RevisionShape = Pick<TiptapNode, 'type' | 'attrs'> & { lists: Pick<TiptapNode, 'type' | 'attrs'>[] };
@@ -959,7 +961,7 @@ type RevisionShape = Pick<TiptapNode, 'type' | 'attrs'> & { lists: Pick<TiptapNo
 // deletion's text all comes back at its marker — so each run of a change that other text or
 // a block boundary separates goes out as a region of its own.
 function replaceRevisions(root: TiptapNode, out: Map<string, RevisionExport>, part = new Map<string, string>()): TiptapNode {
-  if (!root.content?.length) return root;
+  if (!root.content?.length) return root.attrs?.revFormat ? { ...root, content: formerFormat(root, out) } : root;
   const node = root.type === 'doc' ? carryParagraphMarks(root, out) : root;
   const content: TiptapNode[] = [];
   let prev: string | null = null;
@@ -1009,13 +1011,15 @@ function replaceRevisions(root: TiptapNode, out: Map<string, RevisionExport>, pa
     content.push(...formatRegion({ ...child, ...(rest?.length ? { marks: rest } : { marks: undefined }) }, out));
     content.push({ type: 'text', text: `${TCI}${id}${TCI}` });
   }
+  content.push(...formerFormat(node, out));
   if (node.type === 'doc') {
-    for (const entry of out.values()) {
+    for (const entry of [...out.values()]) {
       if (entry.kind !== 'deletion') continue;
       // A block per side of a struck paragraph mark, each in that side's own format; the
       // pass below keeps its opening tag.
       for (const [i, { lists, ...shape }] of (entry.shapes ?? []).entries()) {
-        const side = { ...shape, content: [{ type: 'text', text: `${TCD}#${entry.id}#${i}${TCD}` }, ...(i ? [] : entry.nodes)] };
+        const block = { ...shape, content: [{ type: 'text', text: `${TCD}#${entry.id}#${i}${TCD}` }, ...(i ? [] : entry.nodes), ...formerFormat(shape, out)] };
+        const side = lists.length ? block : withBreakSentinel(block);
         content.push(lists.reduceRight<TiptapNode>((inner, list) => ({ ...list,
           content: [{ type: 'listItem', content: inner === side ? [side] : [listMarker(NLI + NLI), inner] }] }), side));
       }
@@ -1026,13 +1030,22 @@ function replaceRevisions(root: TiptapNode, out: Map<string, RevisionExport>, pa
   return { ...node, content };
 }
 
-// A format change is a region of its own around each run, inside an insertion. A file holds
-// no old values for it (probed), and a deleted run's goes unsaved.
+// A paragraph's recorded format change: a sentinel at its end, which applyRevisions turns
+// into an attribute of ours on its tag.
+function formerFormat(node: Pick<TiptapNode, 'attrs'>, out: Map<string, RevisionExport>): TiptapNode[] {
+  if (!node.attrs?.revFormat) return [];
+  const id = `¶${out.size}`;
+  out.set(id, { kind: 'blockFormat', id, author: '', date: '', text: '', nodes: [], own: JSON.stringify(node.attrs.revFormat) });
+  return [{ type: 'text', text: `${TCI}${id}${TCI}` }];
+}
+
+// A format change is a region of its own around each run, inside an insertion. The old
+// values are an attribute of ours, as ODF holds none; a deleted run's goes unsaved.
 function formatRegion(run: TiptapNode, out: Map<string, RevisionExport>): TiptapNode[] {
   const change = run.type === 'text' ? run.marks?.find((m) => m.type === 'formatChange') : undefined;
   if (!change) return [run];
   const id = `${change.attrs?.id}~${out.size}`, marks = run.marks!.filter((m) => m !== change);
-  out.set(id, revisionEntry('formatChange', id, change.attrs ?? {}, run));
+  out.set(id, { ...revisionEntry('formatChange', id, change.attrs ?? {}, run), ...(change.attrs?.old ? { own: JSON.stringify(change.attrs.old) } : {}) });
   const edge = { type: 'text', text: `${TCI}${id}${TCI}` };
   return [edge, { ...run, marks: marks.length ? marks : undefined }, edge];
 }
@@ -1111,9 +1124,9 @@ function carryParagraphMarks(doc: TiptapNode, out: Map<string, RevisionExport>):
   const listsOf = (path: Place[]) => path.filter(({ parent }) => /List$/.test(parent.type));
   const shapeOf = ({ type, attrs }: TiptapNode, path: Place[]): RevisionShape => {
     const { revMark: _gone, ...rest } = attrs ?? {};
-    return { type, attrs: rest, lists: listsOf(path).map(({ parent }) => {
-      const { start: _start, continueNumbering: _on, ...list } = parent.attrs ?? {};
-      return { type: parent.type, attrs: list };
+    return { type, attrs: rest, lists: listsOf(path).map(({ parent, index }) => {
+      const { start, continueNumbering: _on, ...list } = parent.attrs ?? {};
+      return { type: parent.type, attrs: index || start == null ? list : { ...list, start } };
     }) };
   };
   // What else the item of a block joined to the one before it holds: its sub-lists stay, in
@@ -1196,28 +1209,29 @@ function applyRevisions(odtBytes: Uint8Array, list: Map<string, RevisionExport>,
 
   let content = strFromU8(contentBytes);
   // ODF ids are per document; the editor's are opaque strings.
-  const odfId = new Map([...list.keys()].map((id, i) => [id, `ct${i + 1}`]));
+  const changes = [...list.values()].filter((r) => r.kind !== 'blockFormat'), former = [...list.values()].filter((r) => r.kind === 'blockFormat');
+  const odfId = new Map(changes.map((r, i) => [r.id, `ct${i + 1}`]));
   // Cut the hoisted deletion paragraphs (before the point-marker pass, whose regex would
   // eat their markers) and keep their serialized runs for the registry. A block's own
   // sentinels (an empty line's font size, its named style, its box) come before the marker;
   // they go along at the front, where their later passes look for them.
   // Its lists go with it, for the level: LibreOffice reads that from the registry (probed).
   const hoisted = new Map<string, string>(), opening = new Map<string, [string, string]>(), around = new Map<string, string[]>();
-  const own = [FSZ, STY, PBX].map((c) => `${c}[^${c}]*${c}`).join('|');
+  const own = [FSZ, STY, PBX].map((c) => `${c}[^${c}]*${c}`).join('|') + `|${PGB}`;
   content = content.replace(
     new RegExp(`((?:<text:list(?:-item)?\\b[^>]*>\\s*)*)<text:([ph])\\b([^>]*)>\\s*((?:${own})*)${TCD}#([^${TCD}]*)${TCD}([\\s\\S]*?)</text:\\2>((?:\\s*</text:list(?:-item)?>)*)`, 'g'),
     (_m, lists: string, tag: string, attrs: string, lead: string, id: string, inner: string, close: string) => {
       hoisted.set(id, lead + inner);
-      around.set(id, [lists.replace(/ (?!text:style-name=)[\w:-]+="[^"]*"/g, ''), close]);
+      around.set(id, [lists.replace(/ (?!text:st(?:yle-name|art-value)=)[\w:-]+="[^"]*"/g, ''), close]);
       opening.set(id, [tag, attrs]);
       return '';
     },
   );
   let open = new Map<string, boolean>();
   content = content
-    .replace(new RegExp(`${TCI}([^${TCI}]*)${TCI}`, 'g'), (_m, id: string) => {
+    .replace(new RegExp(`${TCI}([^${TCI}]*)${TCI}`, 'g'), (m, id: string) => {
       const ct = odfId.get(id);
-      if (!ct) return '';
+      if (!ct) return list.has(id) ? m : '';
       const isEnd = open.get(id) === true;
       open.set(id, !isEnd);
       return isEnd
@@ -1231,8 +1245,8 @@ function applyRevisions(odtBytes: Uint8Array, list: Map<string, RevisionExport>,
   content = keepSpacesAcross(content, 'text:change(?:-start|-end)?');
 
   // A move's two halves name one number, from 2 on: LibreOffice keeps 1 for a half without a pair (probed).
-  const moves = new Map([...new Set([...list.values()].flatMap((r) => r.moveId ?? []))].map((id, i) => [id, i + 2]));
-  const regions = [...list.values()].map((r) => {
+  const moves = new Map([...new Set(changes.flatMap((r) => r.moveId ?? []))].map((id, i) => [id, i + 2]));
+  const regions = changes.map((r) => {
     const ct = odfId.get(r.id)!;
     const info = (c: { author: string; date: string; moveId?: string; comment?: string }) => `<office:change-info><dc:creator>${escapeXml(c.author)}</dc:creator>`
       + (c.moveId ? `<loext:move-id>${moves.get(c.moveId)}</loext:move-id>` : '') + `<dc:date>${escapeXml(c.date.replace(/\.\d+Z?$/, ''))}</dc:date>`
@@ -1253,17 +1267,35 @@ function applyRevisions(odtBytes: Uint8Array, list: Map<string, RevisionExport>,
     const body = r.kind === 'deletion'
       ? `<text:deletion>${info(r)}${block}</text:deletion>`
         + (r.under ? `<text:insertion>${info(r.under)}</text:insertion>` : '')
-      : r.kind === 'formatChange' ? `<text:format-change>${info(r)}</text:format-change>`
+      : r.kind === 'formatChange' ? `<text:format-change${r.own ? ` edentext:old="${escapeXml(r.own)}"` : ''}>${info(r)}</text:format-change>`
       : `<text:insertion>${info(r)}</text:insertion>`;
     return `<text:changed-region xml:id="${ct}" text:id="${ct}">${body}</text:changed-region>`;
   }).join('');
   // A function, so a `$` in the deleted text or an author's name is no replacement pattern.
   content = content.replace(/<office:text\b[^>]*>/,
     (tag) => `${tag}<text:tracked-changes text:track-changes="${recording}">${regions}</text:tracked-changes>`);
+  if (former.length) content = ownAttributes(content, list);
   content = ensureDcNamespace(content);
 
   files['content.xml'] = strToU8(content);
   return rezipOdt(files);
+}
+
+// The sentinels of formerFormat become an attribute of the paragraph around them (one in a
+// text box stands inside another).
+function ownAttributes(content: string, list: Map<string, RevisionExport>): string {
+  const open: number[] = [], out: string[] = [];
+  let from = 0;
+  for (const m of content.matchAll(new RegExp(`<text:[ph]\\b[^>]*>|</text:[ph]>|${TCI}([^${TCI}]*)${TCI}`, 'g'))) {
+    out.push(content.slice(from, m.index));
+    from = m.index + m[0].length;
+    if (m[1] == null) {
+      if (m[0][1] === '/') open.pop();
+      else if (!m[0].endsWith('/>')) open.push(out.length);
+      out.push(m[0]);
+    } else if (open.length) out[open[open.length - 1]] = out[open[open.length - 1]].replace(/>$/, ` edentext:format-change="${escapeXml(list.get(m[1])?.own ?? '')}">`);
+  }
+  return out.join('') + content.slice(from);
 }
 
 // The change registry names its author with dc:creator; odf-kit declares no dc: prefix
