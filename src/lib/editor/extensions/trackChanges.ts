@@ -1051,6 +1051,7 @@ export const TrackChanges = Extension.create<{ recording: () => boolean; author:
           recordTails(tr, transactions, fresh);
           recordFormats(tr, transactions, fresh);
           guardTails(tr, transactions, fresh);
+          recordLinks(tr, transactions, fresh);
           // In the history with the edit it marks, so undo and redo take both together.
           return tr.steps.length ? tr.setMeta(RECORDING, true) : null;
         },
@@ -1151,6 +1152,61 @@ export function shownRange(doc: PMNode, from: number, to: number, block = '\n', 
 
 // What a mark step reaches: text and inline atoms.
 const isMarkable = (node: PMNode) => node.isInline && node.isAtom;
+
+// Neither format records a link as formatting, so text whose link an edit sets, changes or
+// takes off is struck with the old one, and stands behind it as new text with the other. Text
+// struck already keeps the link it had.
+function recordLinks(tr: Transaction, transactions: readonly Transaction[], attrs: RevisionAttrs): void {
+  const { link, bookmark, insertion, deletion, formatChange } = tr.doc.type.schema.marks;
+  const onLink = (s: Step): s is AddMarkStep | RemoveMarkStep => (s instanceof AddMarkStep || s instanceof RemoveMarkStep) && s.mark.type === link;
+  const was = new Map<number, readonly PMMark[]>();
+  transactions.forEach((t, ti) => {
+    // A renamed bookmark takes the links to it along.
+    if (t.getMeta('appendedTransaction') || rebuilds(t) || t.steps.some((s) => (s instanceof AddMarkStep || s instanceof RemoveMarkStep) && s.mark.type === bookmark)) return;
+    t.steps.forEach((step, i) => {
+      if (!onLink(step)) return;
+      const onward = [t.mapping.slice(i), ...transactions.slice(ti + 1).map((u) => u.mapping), tr.mapping];
+      t.docs[i].nodesBetween(step.from, step.to, (node, pos) => {
+        if (!node.isText) return true;
+        for (let p = Math.max(pos, step.from); p < Math.min(pos + node.nodeSize, step.to); p++) {
+          const at = onward.reduce((q, m) => m.map(q, 1), p);
+          if (!was.has(at)) was.set(at, node.marks);
+        }
+        return false;
+      });
+    });
+  });
+  if (!was.size) return;
+  const runs: { from: number; to: number; old: PMNode[] }[] = [], linkOf = (marks: readonly PMMark[]) => marks.filter((m) => m.type === link);
+  const at = [...was.keys()].sort((a, b) => a - b);
+  tr.doc.nodesBetween(at[0], at[at.length - 1] + 1, (node, pos) => {
+    if (!node.isText) return true;
+    if (node.marks.some((m) => m.type === deletion)) {
+      for (let k = 0; k < node.nodeSize; k++) if (was.has(pos + k)) {
+        tr.removeMark(pos + k, pos + k + 1, link);
+        for (const old of linkOf(was.get(pos + k)!)) tr.addMark(pos + k, pos + k + 1, old);
+      }
+      return false;
+    }
+    if (node.marks.some((m) => (m.type === insertion && m.attrs.author === attrs.author))) return false;
+    for (let k = 0; k < node.nodeSize; k++) {
+      const marks = was.get(pos + k), last = runs[runs.length - 1];
+      if (!marks || PMMark.sameSet(linkOf(marks), linkOf(node.marks))) continue;
+      const piece = tr.doc.type.schema.text(node.text![k], deletion.create(attrs).addToSet(marks)), end = last?.old[last.old.length - 1];
+      if (last?.to !== pos + k) runs.push({ from: pos + k, to: pos + k + 1, old: [piece] });
+      else {
+        last.to++;
+        if (PMMark.sameSet(end!.marks, piece.marks)) last.old[last.old.length - 1] = tr.doc.type.schema.text(end!.text! + piece.text!, end!.marks);
+        else last.old.push(piece);
+      }
+    }
+    return false;
+  });
+  for (const { from, to, old } of runs.reverse()) {
+    tr.removeMark(from, to, formatChange).removeMark(from, to, insertion).addMark(from, to, insertion.create(attrs));
+    tr.insert(from, old);
+  }
+}
 
 // Every run a formatting step touched keeps the format it had before the edit: the first
 // record stands, text the author just inserted is new anyway, and text back at its old

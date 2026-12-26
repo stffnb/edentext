@@ -5,7 +5,7 @@
 // record count as well.
 import { it, expect, afterEach } from 'vitest';
 import { edit, open } from '../trackChangesCases';
-import { check, checkFile, checkSaved, js, oneByOne, randomEdits, run, STARTS, tableEdits, type Op } from '../trackChangesRandom';
+import { check, checkFile, checkSaved, js, oneByOne, randomEdits, run, STARTS, tableEdits, linkEdits, type Op } from '../trackChangesRandom';
 import { closeEditors } from '../openEditors';
 import { revisions, settledDoc } from '../../src/lib/editor/extensions/trackChanges';
 import { buildDocx } from '../../src/lib/export/docx';
@@ -40,6 +40,11 @@ it.each(KEPT)('%s', async (_name, start, ...ops) => expect(await check(start, op
 it('random formats of tables, rows and cells', async () => {
   for (const [start, ops] of tableEdits(1)) expect(await check(start, ops), JSON.stringify([start, ...ops])).toBeNull();
 });
+
+// Text typed at the start of a linked block takes the link or not by what stands struck there, so accepting is not compared.
+it('random links reject to the document', async () => {
+  for (const [start, ops] of linkEdits(1)) expect((await check(start, ops)) ?? '', JSON.stringify([start, ...ops])).toMatch(/^(?:accept: .*)?$/);
+}, 30000);
 
 // A DOCX keeps no record of the cells a paste split off, and neither file one of a column through a merged cell.
 it.each<[string, (doc: any) => Promise<any>, RegExp]>([

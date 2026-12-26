@@ -251,7 +251,15 @@ const replaceAll = (term: string, by: string, useRegex = false): Act[] => [
 ];
 const REPLACED = '<p>foo one foo</p><ul><li><p>two foo</p></li></ul><table><tbody><tr><td><p>foo</p></td></tr></tbody></table><p>foo</p>';
 
+const LINKED = '<p>one <a href="https://a.example/">two <strong>three</strong></a> four</p><p>five</p>';
+const linkOn = (from: number, to: number, href: string): Act[] => [(e) => select(e, from, to), (e) => e.commands.setLink({ href })];
+
 export const CASES: [string, string, Act[]][] = [
+  ['a link on plain text', LINKED, linkOn(1, 4, 'https://b.example/')],
+  ['another address on a link', LINKED, linkOn(5, 14, 'https://b.example/')],
+  ['a link over text and a link in it', LINKED, linkOn(3, 17, 'https://b.example/')],
+  ['a link taken off', LINKED, [(e) => select(e, 7), (e) => e.chain().extendMarkRange('link').unsetLink().run()]],
+  ['a link taken off, then set again', LINKED, [(e) => select(e, 5, 14), (e) => e.commands.unsetLink(), ...linkOn(5, 14, 'https://b.example/').slice(1)]],
   ['pictures alone in cells cleared', grid([IMG, IMG], ['c', 'd']), [cells(0, 1), (e) => deleteCellSelection(e.state, e.view.dispatch)]],
   ['a cell of one picture cleared', grid([IMG, 'b'], ['', 'd']), [cells(0, 0), (e) => e.commands.deleteSelection()]],
   ['Replace All in paragraphs, a list and a cell', REPLACED, replaceAll('foo', 'bar')],
@@ -315,6 +323,7 @@ const bothFrames: Act = (e) => {
 
 /** Commands that regroup what is there: unrecorded, and no change left behind. */
 export const REBUILD_CASES: [string, string, Act[]][] = [
+  ['a bookmark renamed with a link to it', '<p>a<a href="#one">link</a></p><p><span data-bookmark="one">text</span></p>', [(e) => e.commands.renameBookmark('one', 'two')]],
   ['columns over the document', THREE, [(e) => select(e, 2), (e) => e.commands.setColumns(2)]],
   ['columns over a selection', THREE, [(e) => select(e, 2, 9), (e) => e.commands.setColumns(2)]],
   ['columns taken off', '<div data-columns="2" data-column-gap="0.5"><p>aa</p><p>bb</p></div><p>t</p>', [(e) => select(e, 3), (e) => e.commands.setColumns(1)]],

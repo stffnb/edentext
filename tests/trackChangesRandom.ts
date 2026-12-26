@@ -107,6 +107,7 @@ export function run(e: Editor, [name, a, b]: Op, rec: boolean) {
     case 'h1': sel(pick(a)); return e.commands.setParagraphStyle(b < 0.3 ? 'Standard' : 'Heading 1');
     case 'style': range(); return b < 0.5 ? e.commands.setParagraph() : e.commands.clearDirectFormatting();
     case 'center': range(); return e.commands.setTextAlign('center');
+    case 'link': if (!range()) return false; return b < 0.4 ? e.commands.unsetLink() : e.commands.setLink({ href: b < 0.7 ? 'https://a.example/' : 'https://b.example/' });
     case 'bold': if (!range()) return false; return e.commands.toggleBold();
     case 'color': if (!range()) return false; return e.commands.setMark('textStyle', { color: '#ff0000' });
     case 'ul': sel(pick(a)); return e.commands.toggleBulletList();
@@ -221,6 +222,13 @@ export function randomEdits(seed: number): [string, Op[]][] {
 }
 
 /** Sequences of formatting a table, changing its lines and pasting over its cells. */
+export function linkEdits(seed: number, count = 40): [string, Op[]][] {
+  // A picture takes a link unrecorded.
+  const r = mulberry32(seed), starts = Object.keys(STARTS).filter((k) => k !== 'pics'), ops = 'link,link,link,type,del,selDel,paste,enter,bold,color'.split(',');
+  return Array.from({ length: count }, () => [starts[Math.floor(r() * starts.length)],
+    Array.from({ length: 1 + Math.floor(r() * 5) }, (): Op => [ops[Math.floor(r() * ops.length)], +r().toFixed(2), +r().toFixed(2)])]);
+}
+
 export function tableEdits(seed: number, count = 40): [string, Op[]][] {
   const r = mulberry32(seed), names = Object.keys(TABLES);
   return Array.from({ length: count }, (_, k) => [names[k % names.length],
