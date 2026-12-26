@@ -533,7 +533,7 @@ export function monkeyOn(page) {
         else if (chartPictures.has(key) && n.attrs.src?.startsWith('data:image/png')) n.attrs.src = 'chart';
       }
       // The importers keep a frame's distance to a tenth of a millimetre.
-      if ((n.type === 'image' || n.type === 'textBox') && typeof n.attrs?.wrapOffsetY === 'number') n.attrs.wrapOffsetY = Math.round(n.attrs.wrapOffsetY * 100) / 100;
+      if (n.type === 'image' || n.type === 'textBox') for (const k of ['wrapOffset', 'wrapOffsetY']) if (typeof n.attrs?.[k] === 'number') n.attrs[k] = Math.round(n.attrs[k] * 100) / 100;
       // Read back, a side float leads its paragraph, where an offset of 0 and none are one place.
       if ((n.type === 'image' || n.type === 'textBox') && /^(left|right)$/.test(n.attrs?.wrap ?? '') && n.attrs.wrapOffsetY === 0 && !n.attrs.wrapFromPage && !n.attrs.wrapFromBody) delete n.attrs.wrapOffsetY;
       // Word has no anchored drawing inside a text box, so a frame in one goes out inline.
