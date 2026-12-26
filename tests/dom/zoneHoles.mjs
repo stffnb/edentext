@@ -40,7 +40,7 @@ function docx(content, zones, mirror = false) {
     '_rels/.rels': `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${REL}/officeDocument" Target="word/document.xml"/></Relationships>`,
     'word/_rels/document.xml.rels': `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${zones.map(([kind], i) => `<Relationship Id="z${i}" Type="${REL}/${kind}" Target="${part(i)}"/>`).join('')}</Relationships>`,
     'word/document.xml': `${XML}<w:document ${NS}><w:body>${content}<w:sectPr>${zones.map(([kind, type], i) => `<w:${kind}Reference w:type="${type}" r:id="z${i}"/>`).join('')}`
-      + '<w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1701" w:right="${mirror ? 2268 : 1134}" w:bottom="1701" w:left="1134" w:header="567" w:footer="567" w:gutter="0"/>'
+      + `<w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1701" w:right="${mirror ? 2268 : 1134}" w:bottom="1701" w:left="1134" w:header="567" w:footer="567" w:gutter="0"/>`
       + `${zones.some(([, type]) => type === 'first') ? '<w:titlePg/>' : ''}</w:sectPr></w:body></w:document>`,
   };
   if (mirror) {
@@ -167,6 +167,18 @@ export async function zoneHoles(browser, port, check, pageErrors) {
       await open(content, zones, mirror);
       const live = await page.evaluate(read), paper = await vectorHtml(page);
       check(!live.over.length, `${name}: the page keeps clear (over ${JSON.stringify(live.over.slice(0, 3))})`);
+      // The box counts from the sheet, so a left page's margin does not move it.
+      if (mirror) {
+        const at = await page.evaluate((html) => [...html.matchAll(/--page-art-\d+: url\("data:image\/svg\+xml,([^"]*)"/g)].map((m) => {
+          const art = document.body.appendChild(document.importNode(new DOMParser().parseFromString(decodeURIComponent(m[1]), 'image/svg+xml').documentElement, true));
+          const text = document.evaluate('.//text()[contains(., "BOX") and not(ancestor::*[local-name() = "style"])]', art, null, 9).singleNodeValue, range = document.createRange();
+          if (text) range.selectNodeContents(text);
+          const x = text ? (range.getBoundingClientRect().left - art.getBoundingClientRect().left) / 96 * 2.54 : NaN;
+          art.remove();
+          return x;
+        }), paper);
+        check(at.length > 1 && at.every((x) => near(x, at[0], 0.05) && x > 2 && x < 3), `${name}: the box is printed at its place on both sides (${at.map((x) => x.toFixed(2))})`);
+      }
       // Only Chromium prints to a file.
       if (browser.browserType().name() !== 'chromium') continue;
       const sheet = await browser.newPage();

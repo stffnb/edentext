@@ -1483,7 +1483,7 @@ function pageRules(o: PrintPdfOptions, zones: Map<string, DrawnZone>, section: n
   const look = sectionLook(o, section), { zones: z } = zoneSection(o, section), m = look.margins;
   const fields = [...zones.values()].some((d) => d.boxes.length), decor = zones.size > 0 || !!pageLook(o, section);
   const rule = (at: string, kind: '' | 'First' | 'Even', opens: boolean, swap = false) => {
-    const header = zones.get(`${section}:header${kind}`), footer = zones.get(`${section}:footer${kind}`);
+    const [header, footer] = ['header', 'footer'].map((z) => zones.get(`${section}:${z}${kind}`)).map((d) => (swap && d?.turned) || d);
     const l = swap ? m.right : m.left, r = fitRight(look.size, l, strip, right, width).margin;
     const own = { ...lendBottom(clearOf(m, zones, section, kind === 'First'), over), left: l, right: r };
     const engine = { top: cmToPx(own.top), right: cmToPx(r - right), bottom: cmToPx(own.bottom), left: cmToPx(l - Math.min(strip, l)) };
