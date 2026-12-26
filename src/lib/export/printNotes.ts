@@ -511,7 +511,7 @@ export async function placeNotes(host: El, css: string, sheets: Sheet[], tags: {
         return { end, bottom: end, start };
       }
       const head = withHoles(before), above = head.previousElementSibling;
-      const start = Math.min(box.top - shift, head.getBoundingClientRect().top), cs = above && getComputedStyle(above);
+      const start = head === before ? box.top - shift : Math.min(box.top - shift, head.getBoundingClientRect().top), cs = above && getComputedStyle(above);
       const bottom = cs ? above.getBoundingClientRect().bottom - drawnShift(cs) : start;
       return { end: cs ? Math.min(start, bottom + px(cs.marginBottom)) : start, bottom: Math.min(start, bottom), start };
     };
