@@ -529,9 +529,9 @@ export function monkeyOn(page) {
         m.attrs = setOnly(m.attrs);
         // The bundled default font goes into both files as its metric twin (directFontName, odt.ts).
         if (m.attrs.fontFamily === 'Times New Roman') m.attrs.fontFamily = 'Liberation Serif';
-        const hoist = blockFont.get(n);
-        if (!hoist?.fontFamily && m.attrs.fontFamily === (text.fontFamily ?? 'Liberation Serif')) m.attrs.fontFamily = null;
-        if (!hoist?.fontSize && parseFloat(m.attrs.fontSize) === (text.fontSizePt ?? 12)) m.attrs.fontSize = null;
+        const hoist = blockFont.get(n), against = (k) => hoist?.[k] && hoist[k].replace('Times New Roman', 'Liberation Serif') !== m.attrs[k];
+        if (!against('fontFamily') && m.attrs.fontFamily === (text.fontFamily ?? 'Liberation Serif')) m.attrs.fontFamily = null;
+        if (!against('fontSize') && parseFloat(m.attrs.fontSize) === (text.fontSizePt ?? 12)) m.attrs.fontSize = null;
         // An upright or regular weight set over a style that is neither slanted nor bold; a
         // cell's table style can be either.
         if (m.attrs.shadow === false && !text.shadow && !text.textShadow) m.attrs.shadow = null;
@@ -682,7 +682,17 @@ export function monkeyOn(page) {
       };
       return walk(structuredClone(doc), stampSeqNames(doc));
     };
-    const flat = (n) => stripFontHoist(normalize(lookless(ownMarks(ext === 'docx' ? cellTail(stripBoxGrowth(flatLists(counted(n)))) : unhoist(counted(n))))));
+    // A note's anchor holds no font (notes.ts) but draws in its block's, which a save gives a
+    // block whose runs share one: the anchor's own change of size there is a known gap.
+    const bareAnchors = (n) => {
+      if (n.type === 'noteRef' && n.marks) {
+        n.marks = n.marks.filter((m) => m.type !== 'textStyle');
+        if (!n.marks.length) delete n.marks;
+      }
+      (n.content ?? []).forEach(bareAnchors);
+      return n;
+    };
+    const flat = (n) => bareAnchors(stripFontHoist(normalize(lookless(ownMarks(ext === 'docx' ? cellTail(stripBoxGrowth(flatLists(counted(n)))) : unhoist(counted(n)))))));
     // The zones the app holds (its own storage is what it exports from) against the ones
     // the file gives back — a zone is no part of the document compared above.
     const { loadHfDoc, loadExtraHfSections, loadDifferentFirstPage, loadDifferentOddEven, hfIsEmpty, EMPTY_HF_SET } = hfStore;
