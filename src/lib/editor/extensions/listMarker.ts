@@ -144,7 +144,9 @@ const floats = (type: string, attrs: Record<string, unknown> | null | undefined)
 const emptyMarks = (attrs: Record<string, unknown> | null | undefined): MarkLike[] | null =>
   emptyMarkRun(attrs?.markRun as MarkJson[] | null);
 
-function portionMarkerFormat(list: JsonNode, charProps?: CharStyleProps, sheet?: StyleSheet): MarkerFormat | null {
+// `portionFormat` is an exporter's note of it, from before it put sentinels into the text.
+export function portionMarkerFormat(list: JsonNode, charProps?: CharStyleProps, sheet?: StyleSheet): MarkerFormat | null {
+  if (list.attrs?.portionFormat !== undefined) return list.attrs.portionFormat as MarkerFormat | null;
   let common: MarkerFormat | null = null;
   for (const item of list.content ?? []) {
     if (item.type !== 'listItem') continue;
