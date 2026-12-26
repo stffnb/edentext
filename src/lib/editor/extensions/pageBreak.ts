@@ -172,10 +172,7 @@ function insertBreak({ state, chain }: CommandProps, kind: 'page' | 'column'): b
   const { $from, empty } = state.selection;
   if ($from.depth < 1 || !types.includes($from.parent.type.name)) return false;
   for (let d = 1; d < $from.depth; d++) if (![...LIST_PARTS, 'columns'].includes($from.node(d).type.name)) return false;
-  // Between two blocks of a columns section its page goes on in the next fragment, but a
-  // list there is one block to the flow (columnsFlow.ts), so a page break can't part it.
   const inColumns = $from.node(1).type.name === 'columns';
-  if (kind === 'page' && inColumns && $from.depth > 2) return false;
   const atBlockStart = empty && $from.parentOffset === 0;
   // Pressed again where the break already stands, a body block gets an empty page before
   // it, as each Ctrl+Enter in a word processor is a break of its own.

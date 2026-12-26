@@ -1460,9 +1460,35 @@ function pageRules(o: PrintPdfOptions, zones: Map<string, DrawnZone>, section: n
   ].join('\n');
 }
 
+// Parts a columns section before the first later list item that breaks the page, as
+// columnsFlow.ts does; the part after it, null where no item breaks one.
+function partAtItem(section: HTMLElement): HTMLElement | null {
+  const range = document.createRange();
+  const at = Array.from(section.querySelectorAll<HTMLElement>('li > [data-page-break-before="page"]')).find((el) => {
+    range.setStart(section, 0);
+    range.setEndBefore(el);
+    return !el.closest('td, th') && !!range.toString();
+  });
+  if (!at) return null;
+  let from: HTMLElement = at, rest: HTMLElement | null = null;
+  while (from !== section) {
+    const parent: HTMLElement = from.parentElement!, part = parent.cloneNode() as HTMLElement;
+    if (parent.tagName === 'OL') part.setAttribute('start', String(liOrdinal(from) + (rest?.hasAttribute('data-item-rest') ? 1 : 0)));
+    const after = Array.from(parent.childNodes);
+    part.append(...(rest ? [rest] : []), ...after.slice(after.indexOf(from) + (rest ? 1 : 0)));
+    // An item goes on without its label, unless the cut is before its first block.
+    if (parent.tagName === 'LI' && parent.firstChild) part.setAttribute('data-item-rest', '');
+    if (rest && !from.childNodes.length) from.remove();
+    [from, rest] = [parent, part];
+  }
+  section.after(rest!);
+  return rest;
+}
+
 // Marks each columns fragment a manual page break opens (columnsFlow.ts), `goesOn` where it
 // goes on with the section before it.
 function markColumnBreaks(host: HTMLElement): void {
+  for (let el of host.querySelectorAll<HTMLElement>(':scope > .columns-node')) for (let rest = partAtItem(el); rest; rest = partAtItem(el)) el = rest;
   for (const el of Array.from(host.querySelectorAll<HTMLElement>(':scope > .columns-node'))) {
     if (!opensPage(el.firstElementChild)) continue;
     el.dataset.opensPage = '';

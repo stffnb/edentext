@@ -161,6 +161,14 @@ function spillsOut(el: HTMLElement, children: HTMLElement[]): boolean {
   return rects.some((r) => r.bottom > box.bottom + 1 || r.left > box.right - 1 || r.right < box.left + 1);
 }
 
+// The first block after a list's opening one that breaks the page: the cut goes before it.
+function breakInList(el: HTMLElement): HTMLElement | null {
+  if (!isListEl(el)) return null;
+  const opener = opensPage(el);
+  const all = Array.from(el.querySelectorAll<HTMLElement>('li > [data-page-break-before="page"]')).filter((b) => !b.closest('td, th'));
+  return all[opener ? 1 : 0] ?? null;
+}
+
 const isColumnBreak = (el: Element | null | undefined): boolean =>
   (el as HTMLElement | null)?.dataset?.pageBreakBefore === 'column';
 const nextColumnTop = (flowPx: number, columnPx: number): number =>
@@ -826,8 +834,16 @@ export const ColumnsFlow = Extension.create({
             const children = sectionBlocks(el);
             if (children.length !== node.childCount) continue;
             // A manual page break ends the fragment; pageBreaks.ts moves on what it opens.
-            const broken = children.findIndex((c, j) => j > 0 && opensPage(c));
-            if (broken > 0) {
+            const broken = children.findIndex((c, j) => (j > 0 && opensPage(c)) || breakInList(c));
+            const item = broken < 0 || (broken > 0 && opensPage(children[broken])) ? null : breakInList(children[broken]);
+            if (item) {
+              const { tr } = editorView.state;
+              if (cutList(tr, editorView.posAtDOM(item, 0))) {
+                dispatchFlow(tr);
+                done(true);
+                continue;
+              }
+            } else if (broken > 0) {
               let at = pos + 1;
               for (let j = 0; j < broken; j++) at += node.child(j).nodeSize;
               dispatchFlow(editorView.state.tr.split(at, 1, [{ type: node.type, attrs: node.attrs }]));

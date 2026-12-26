@@ -33,6 +33,7 @@ import { floatingContrast } from './floatingContrast.mjs';
 import { bandScroll } from './bandScroll.mjs';
 import { classicScrollbar } from './classicScrollbar.mjs';
 import { readGate } from './readGate.mjs';
+import { docxPlaces } from './docxPlaces.mjs';
 import { paragraphFrames } from './paragraphFrames.mjs';
 import { paragraphMark } from './paragraphMark.mjs';
 import { paragraphFields } from './paragraphFields.mjs';
@@ -4571,6 +4572,8 @@ try {
     await bandScroll(browser, PORT, check, pageErrors).catch((err) => check(false, `band scroll threw: ${err.message ?? err}`));
     // Under Restrict Editing every closed ribbon gate's control is disabled, grey and inert, pickers too (readGate.mjs).
     await readGate(browser, PORT, check, pageErrors).catch((err) => check(false, `read gate threw: ${err.message ?? err}`));
+    // Lists, notes and breaks of a DOCX stand where Word puts them (docxPlaces.mjs).
+    await docxPlaces(browser, PORT, check, pageErrors).catch((err) => check(false, `DOCX places threw: ${err.message ?? err}`));
     // A header's paragraph frame stands where the file places it, the address beside it and the body under the address (paragraphFrames.mjs).
     await paragraphFrames(browser, PORT, check, pageErrors).catch((err) => check(false, `paragraph frames threw: ${err.message ?? err}`));
     // A line holding only a paragraph mark of its own size is that size (paragraphMark.mjs).

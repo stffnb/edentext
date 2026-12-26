@@ -1,0 +1,139 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
+// Where a DOCX puts its text, measured against Word's own PDF of the same constructs: each case
+// is a small file, its words are found on the page in mm from the sheet's corner.
+// run.mjs calls it; alone: `DOM_PORT=n node tests/dom/docxPlaces.mjs [regex]`.
+import { pathToFileURL } from 'node:url';
+import { zipSync, strToU8 } from 'fflate';
+import { checker, collectErrors, openApp, previewServer, settle } from '../browser.mjs';
+
+const NS = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"';
+const REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+const TYPE = 'application/vnd.openxmlformats-officedocument.wordprocessingml.';
+const run = (t, rpr = '') => `<w:r>${rpr && `<w:rPr>${rpr}</w:rPr>`}<w:t xml:space="preserve">${t}</w:t></w:r>`;
+const p = (inner, ppr = '') => `<w:p>${ppr && `<w:pPr>${ppr}</w:pPr>`}${inner}</w:p>`;
+const item = (t, ppr = '') => p(run(t), `${ppr}<w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr>`);
+// Margins of 25 mm on A4, 1418 twips all round.
+const sect = (inner = '') => `<w:sectPr>${inner}<w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1418" w:right="1418" w:bottom="1418" w:left="1418" w:header="709" w:footer="709" w:gutter="0"/>`;
+const section = (type, cols = '') => p('', `${sect(`<w:type w:val="${type}"/>`)}${cols}</w:sectPr>`);
+
+export const docx = ({ body, styles = '', numbering = '', footnotes = '' }) => {
+  const parts = { document: `<w:body>${body}${sect('<w:type w:val="continuous"/>')}</w:sectPr></w:body>`, numbering, footnotes,
+    styles: '<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Liberation Serif" w:hAnsi="Liberation Serif"/><w:sz w:val="22"/></w:rPr></w:rPrDefault></w:docDefaults>'
+      + `<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>${styles}`,
+    settings: '<w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat>' };
+  const names = Object.keys(parts).filter((k) => parts[k]);
+  const head = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+  const files = {
+    '[Content_Types].xml': `${head}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>${
+      names.map((n) => `<Override PartName="/word/${n}.xml" ContentType="${TYPE}${n === 'document' ? 'document.main' : n}+xml"/>`).join('')}</Types>`,
+    '_rels/.rels': `${head}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="r1" Type="${REL}/officeDocument" Target="word/document.xml"/></Relationships>`,
+    'word/_rels/document.xml.rels': `${head}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${
+      names.slice(1).map((n, i) => `<Relationship Id="r${i + 1}" Type="${REL}/${n}" Target="${n}.xml"/>`).join('')}</Relationships>`,
+  };
+  for (const n of names) files[`word/${n}.xml`] = `${head}<w:${n} ${NS}>${parts[n]}</w:${n}>`;
+  return Buffer.from(zipSync(Object.fromEntries(Object.entries(files).map(([k, v]) => [k, strToU8(v)]))));
+};
+
+const NUMBERS = '<w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%1."/><w:lvlJc w:val="left"/>'
+  + '<w:pPr><w:ind w:left="357" w:hanging="357"/></w:pPr></w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num>';
+const note = (id, t, ppr = '') => `<w:footnote w:id="${id}">${p(`<w:r><w:footnoteRef/></w:r>${run(` ${t}`)}`, ppr)}</w:footnote>`;
+const ref = (id) => `<w:r><w:footnoteReference w:id="${id}"/></w:r>`;
+
+// `at`: word → [page, x, y], null where it is not held.
+export const CASES = {
+  'a page break before a later list item in columns': {
+    docx: { numbering: NUMBERS, body: p(run('Head')) + section('continuous') + ['N1', 'N2', 'N3'].map((t) => item(t)).join('') + item('N4', '<w:pageBreakBefore/>')
+      + ['N5', 'N6', 'N7'].map((t) => item(t)).join('') + section('continuous', '<w:cols w:num="2" w:space="708"/>') + p(run('After')) },
+    // Taken out, the list and its section are one again; set again by its key, they part again.
+    then: async (page, check) => {
+      const state = () => page.evaluate(() => {
+        const lists = [...document.querySelectorAll('.tiptap ol')], items = lists.flatMap((l) => [...l.children]).filter((li) => li.textContent);
+        return [lists.length, items.length, document.querySelectorAll('.page-sheet').length].join();
+      });
+      const press = async (key) => {
+        await page.evaluate(() => {
+          const { editor } = document.querySelector('.tiptap');
+          let at = 0;
+          editor.state.doc.descendants((n, pos) => { if (n.isText && n.text === 'N4') at = pos; });
+          editor.chain().focus().setTextSelection(at).run();
+        });
+        await page.keyboard.press(key);
+        await settle(page, true);
+      };
+      const parted = await state();
+      await press('Backspace');
+      const one = await state();
+      await press('ControlOrMeta+Enter');
+      check(`${parted} ${one} ${await state()}` === '2,7,2 1,7,1 2,7,2', `DOCX places: the break in the columns' list goes with Backspace and comes with Ctrl+Enter (lists, items, pages: ${parted} ${one} ${await state()})`);
+    },
+    at: { N3: [1, 31.3, null], N4: [2, 31.3, 25.0], N5: [2, 31.3, null], N6: [2, 117.6, 25.0], After: [2, 25, null] },
+  },
+  'footnotes at the indent of their style and their own, the text right after the number': {
+    docx: { styles: '<w:style w:type="paragraph" w:styleId="Hung"><w:name w:val="Hung"/><w:pPr><w:ind w:left="567" w:hanging="283"/></w:pPr><w:rPr><w:sz w:val="18"/></w:rPr></w:style>',
+      footnotes: note(1, `STYLE ${'goes on and on '.repeat(9)}`, '<w:pStyle w:val="Hung"/>') + note(2, `OWN ${'goes on and on '.repeat(9)}`, '<w:pStyle w:val="Hung"/><w:ind w:left="1134" w:hanging="283"/>'),
+      body: p(run('One') + ref(1)) + p(run('Two') + ref(2)) },
+    at: { STYLE: [1, 32.4, null], OWN: [1, 42.4, null] },
+    lines: { STYLE: 35, OWN: 45 },
+  },
+};
+
+// Each word asked for: its page from 1 and its corner in mm; and where a block's second line begins.
+const places = ([words, starts]) => {
+  const sheets = [...document.querySelectorAll('.page-sheet')].map((s) => s.getBoundingClientRect()), mm = 210 / sheets[0].width;
+  const of = (r) => { const i = sheets.findIndex((s) => r.top >= s.top - 1 && r.top < s.bottom); return i < 0 ? null : [i + 1, (r.left - sheets[i].left) * mm, (r.top - sheets[i].top) * mm]; };
+  const at = {}, second = {};
+  const walk = document.createTreeWalker(document.querySelector('.tiptap-host .tiptap'), NodeFilter.SHOW_TEXT);
+  let open = null; // the word whose block's second line is still to come, and the first one's top
+  for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+    for (const m of n.data.matchAll(/\S+/g)) {
+      const r = document.createRange(); r.setStart(n, m.index); r.setEnd(n, m.index + m[0].length);
+      const box = r.getClientRects()[0];
+      if (!box) continue;
+      if (open && box.top > open.top + 5) { second[open.word] = of(box)?.[1]; open = null; }
+      if (starts.includes(m[0])) open = { word: m[0], top: box.top };
+      if (words.includes(m[0])) at[m[0]] ??= of(box);
+    }
+  }
+  return { at, second };
+};
+
+export async function docxPlaces(browser, port, check, pageErrors, only = null) {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 1000 } });
+  collectErrors(page, pageErrors);
+  for (const [name, c] of Object.entries(CASES)) {
+    if (only && !only.test(name)) continue;
+    await page.goto(`http://localhost:${port}/`, { waitUntil: 'load' });
+    await page.evaluate(() => localStorage.clear());
+    await page.reload({ waitUntil: 'load' });
+    await page.waitForSelector('.tiptap');
+    await page.setInputFiles('input.file-input[accept*=".odt"]', { name: 'places.docx', mimeType: 'application/octet-stream', buffer: docx(c.docx) });
+    await page.waitForFunction((w) => document.querySelector('.tiptap')?.textContent.includes(w), Object.keys(c.at)[0]);
+    await settle(page, true);
+    const got = await page.evaluate(places, [Object.keys(c.at), Object.keys(c.lines ?? {})]);
+    const off = [];
+    for (const [w, [pg, x, y]] of Object.entries(c.at)) {
+      const g = got.at[w];
+      if (!g || g[0] !== pg || (x !== null && Math.abs(g[1] - x) > 0.6) || (y !== null && Math.abs(g[2] - y) > 0.6)) off.push(`${w} ${g?.map((v) => +v.toFixed(1))} for ${[pg, x, y]}`);
+    }
+    for (const [w, x] of Object.entries(c.lines ?? {})) if (!(Math.abs(got.second[w] - x) <= 0.6)) off.push(`second line of ${w} at ${got.second[w]?.toFixed(1)} for ${x}`);
+    check(!off.length, `DOCX places: ${name}${off.length ? ` (${off.join('; ')})` : ''}`);
+    await c.then?.(page, check);
+  }
+  await page.close();
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const { check, failures } = checker();
+  const port = +(process.env.DOM_PORT ?? 4185);
+  const server = await previewServer(port);
+  const { browser, pageErrors } = await openApp(port);
+  try {
+    await docxPlaces(browser, port, check, pageErrors, process.argv[2] ? new RegExp(process.argv[2]) : null);
+    check(pageErrors.length === 0, `no uncaught page error${pageErrors.length ? `: ${pageErrors.slice(0, 3).join(' | ')}` : ''}`);
+  } finally {
+    await browser.close();
+    if (server) process.kill(-server.pid);
+  }
+  process.exit(failures.length ? 1 : 0);
+}
