@@ -10,6 +10,7 @@ import { shortcutKeymap } from '../shortcutKeymap';
 import { RECORDING } from './trackChanges';
 import { formatOrdinal } from '../../utils/orderedListTypes';
 import { opensSection } from '../../utils/sectionOpener';
+import { styleSheet } from '../../styles/sheet.svelte';
 import { DEFAULT_NOTE_SETTINGS, chicagoMark, type NoteKind, type NoteSettings } from '../../storage/noteSettings';
 
 // Footnotes and endnotes. The anchor (`noteRef`) rides the text; the note text itself is
@@ -21,6 +22,11 @@ import { DEFAULT_NOTE_SETTINGS, chicagoMark, type NoteKind, type NoteSettings } 
 export type { NoteKind };
 
 const readKind = (v: unknown): NoteKind => (v === 'endnote' ? 'endnote' : 'footnote');
+
+// The document's own definition of the note text style, under Word's name or ODF's; null
+// where it has none and the stock look stands.
+const documentNoteStyle = (kind: NoteKind): string | null =>
+  (kind === 'endnote' ? ['endnote text', 'Endnote'] : ['footnote text', 'Footnote']).find((name) => styleSheet().paragraph[name]) ?? null;
 
 let idCounter = 0;
 export function newNoteId(): string {
@@ -382,7 +388,7 @@ export const Notes = Extension.create<NotesOptions>({
           // Where the new note belongs: after every note whose anchor precedes this one.
           const section = findNoteSection(tr.doc);
           const before = collectNoteRefs(tr.doc).findIndex((r) => r.id === id);
-          const note = noteType.create({ id, kind, text: '' });
+          const note = noteType.create({ id, kind, text: '', styleName: documentNoteStyle(kind) });
           if (!section) {
             tr.insert(tr.doc.content.size, sectionType.create(null, note));
           } else {

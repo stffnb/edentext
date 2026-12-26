@@ -41,8 +41,8 @@ document stylesheet gives it that file's font, size and colour; `editor.css` sup
 LibreOffice's 10pt only for a note that names none. The style's **indent** replaces the stock
 hang too: `styleCss` gives `.note` a rule of its own for a style that names one, the mark as wide
 as its hang. A style naming none keeps the stock hang, unless the importer states a 0; both exports state that hang on the note (`drawnNoteHang`), as a reader would set it at the margin. The **DOCX** export writes that style as the note
-paragraph's `w:pStyle` and defines it; only a note naming none falls to the stock
-`FootnoteText`/`EndnoteText`, whose 10pt the importer suppresses again. A DOCX note
+paragraph's `w:pStyle` and defines it under Word's id (`NOTE_STYLE_IDS`), the library's style of
+that name dropped (`dropDoubledStyles`); a new note takes it too (`documentNoteStyle`). Only without one is it the stock `FootnoteText`/`EndnoteText`, whose 10pt the importer suppresses again. A DOCX note
 paragraph naming no `w:pStyle` is in the default paragraph style, as anywhere else (probed:
 LibreOffice sets it at Normal's 12pt).
 
