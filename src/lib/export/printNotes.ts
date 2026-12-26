@@ -541,7 +541,9 @@ export async function placeNotes(host: El, css: string, sheets: Sheet[], tags: {
       let top = room;
       for (const { copy, height: tall } of [...notes].reverse()) {
         top -= tall;
-        copy.style.cssText += `;margin:0;top:${cut2(top)}px;left:${cut2(inset)}px;width:${sheets[sheet].width}px`;
+        // A note's own indents and its style's are its margins at the sides.
+        const own = getComputedStyle(copy), sides = px(own.marginLeft) + px(own.marginRight);
+        copy.style.cssText += `;margin-block:0;top:${cut2(top)}px;left:${cut2(inset)}px;width:${sheets[sheet].width - sides}px`;
         foot.prepend(copy.cloneNode(true));
       }
       if (notes.length) (foot.firstElementChild as El).dataset.notePageFirst = 'true';

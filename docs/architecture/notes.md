@@ -38,17 +38,15 @@ is not document content either: there is nothing to edit, delete or serialize.
 
 **A note carries the file's own paragraph style** as `styleName` → `data-style`, so the
 document stylesheet gives it that file's font, size and colour; `editor.css` supplies
-LibreOffice's 10pt only for a note that names none. Its **indent** is the exception: a
-note style declares a hanging pair (`fo:margin-left` with a negative `fo:text-indent`) and
-`ParaProps` has no first-line half, so applying the margin alone would move every note
-right by the indent. The hanging pair therefore stays the editor's — see
-`tests/render-parity/FINDINGS.md`. The **DOCX** export writes that style as the note
+LibreOffice's 10pt only for a note that names none. The style's **indent** replaces the stock
+hang too: `styleCss` gives `.note` a rule of its own for a style that names one, the mark as wide
+as its hang. A style naming none keeps the stock hang, unless the importer states a 0. The **DOCX** export writes that style as the note
 paragraph's `w:pStyle` and defines it; only a note naming none falls to the stock
 `FootnoteText`/`EndnoteText`, whose 10pt the importer suppresses again. A DOCX note
 paragraph naming no `w:pStyle` is in the default paragraph style, as anywhere else (probed:
 LibreOffice sets it at Normal's 12pt).
 
-**A note paragraph's own format** (`NOTE_PARA_ATTRS`) is read, drawn and written as a body paragraph's; its indent is always a pair, so a 0 overrides the stock hang. Where the mark does not hang, the tab after it stays in the text; `markerTab: false` records that a DOCX had none. The space between two notes follows the document's spacing model: the larger one for a DOCX (LibreOffice adds them, in notes only), the sum for an ODT.
+**A note paragraph's own format** (`NOTE_PARA_ATTRS`) is read, drawn and written as a body paragraph's; its indent is always a pair, so a 0 overrides the stock hang. Where the mark does not hang, the tab after it stays in the text; `markerTab: false` records that a DOCX had none, and the text then follows the mark at once. The space between two notes follows the document's spacing model: the larger one for a DOCX (LibreOffice adds them, in notes only), the sum for an ODT.
 
 **The sync plugin** (`appendTransaction`) keeps one note section, last, one note per anchor,
 in anchor order, and renumbers each class. Its passes run one after another — structure

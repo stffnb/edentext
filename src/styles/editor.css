@@ -716,9 +716,12 @@
   min-width: var(--note-hang);
   text-indent: 0;
 }
-/* A note style declares its indent as a hanging pair (fo:margin-left with a negative
-   fo:text-indent), which the note's padding and marker already draw. The hanging pair
-   stays LibreOffice's; the font, size and colour are the file's. */
+/* A file whose number has no tab after it: the text follows the number at once. */
+.paper .tiptap .note[data-marker-tab='false'] > .note-marker {
+  min-width: 0;
+}
+/* A style that names no indent keeps the stock hang; one that does brings a rule of its
+   own (styles/styleSheet.ts). */
 .paper .tiptap .note[data-style] {
   margin-left: 0;
   margin-right: 0;

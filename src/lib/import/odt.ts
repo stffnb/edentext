@@ -4297,15 +4297,15 @@ function noteDefaults(para: Element, ctx: Ctx, kind: NoteKind, anchor: BlockDefa
 function noteParagraphAttrs(para: Element, ctx: Ctx): Record<string, unknown> {
   const raw = para.getAttributeNS(NS.text, 'style-name');
   const named = ctx.resolver.namedAncestor(raw, 'paragraph');
-  if (!raw || raw === named) return {};
-  const bare = para.ownerDocument.createElementNS(NS.text, 'text:p');
-  bare.setAttributeNS(NS.text, 'text:style-name', raw);
-  const read = convertParaLike(bare, { ...ctx, usedStyles: new Set(), usedCharStyles: new Set(), masterPages: [], masterPageStarts: [], sectionOpeners: [], sectionFlows: [], flow: NO_FLOW, openFlow: NO_FLOW, openInsertions: new Map() }, 'body').attrs;
-  const { indent: _left, indentFirst: _first, ...attrs } = noteParaAttrs(read);
   const pair = (style: string | null) => {
     const props = ctx.resolver.paraProps(style);
     return { left: lengthToCm(props['fo:margin-left'] ?? null) ?? 0, first: lengthToCm(props['fo:text-indent'] ?? null) ?? 0 };
   };
+  if (!raw || raw === named) return raw ? noteIndentPair(pair(raw), pair(raw)) : {};
+  const bare = para.ownerDocument.createElementNS(NS.text, 'text:p');
+  bare.setAttributeNS(NS.text, 'text:style-name', raw);
+  const read = convertParaLike(bare, { ...ctx, usedStyles: new Set(), usedCharStyles: new Set(), masterPages: [], masterPageStarts: [], sectionOpeners: [], sectionFlows: [], flow: NO_FLOW, openFlow: NO_FLOW, openInsertions: new Map() }, 'body').attrs;
+  const { indent: _left, indentFirst: _first, ...attrs } = noteParaAttrs(read);
   return { ...attrs, ...noteIndentPair(pair(raw), pair(named)) };
 }
 

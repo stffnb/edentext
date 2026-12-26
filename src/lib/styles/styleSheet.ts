@@ -782,6 +782,10 @@ export function styleCss(sheet: StyleSheet): string {
     // the rest in; :where keeps the selector's weight what it was.
     if (style.name === DEFAULT_STYLE) selectors.push('.paper .tiptap p:not([data-style]):where(:not(.hf-zone *))', '.paper .tiptap .toc');
     rules.push(`${selectors.join(',\n')} {\n  ${decls.join(';\n  ')};\n}`);
+    // A note stands at its style's indent in place of the editor's own hang (editor.css .note).
+    if (resolved.para.indent || resolved.para.indentFirst) {
+      rules.push(`.paper .tiptap .note${attr} {\n  --note-hang: max(0px, -1 * var(--indent-first, 0px));\n  text-indent: var(--indent-first, 0px);\n  margin-inline-start: calc(var(--ind, 0px) + var(--box-hang, 0px));\n  padding-inline-start: calc(var(--pad-start) - var(--box-hang) - var(--box-out, 0px));\n}`);
+    }
     rules.push(...inkRules(resolved, selectors));
     const auto = autoLineDeclarations(resolved);
     if (auto.length) rules.push(`${selectors.map((s) => s.replace('.paper', DARK_PAPER)).join(',\n')} {\n  ${auto.join(';\n  ')};\n}`);
