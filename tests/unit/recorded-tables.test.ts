@@ -15,6 +15,12 @@ const grid = (...rows: string[][]) => `<p>top</p><table><tbody>${rows.map((row) 
 const PLAIN = grid(['a', 'b', 'c'], ['d', 'e', 'f'], ['g', 'h', 'i']);
 const TITLE = grid(['abc'], ['d', 'e', 'f']);
 const LOW = grid(['a', 'b', 'c'], ['d', 'e', 'f'], ['gh', 'i']);
+// Thick around, thin inside.
+let nth = 0;
+const FRAMED = PLAIN.replace(/<td>/g, () => {
+  const r = Math.floor(nth / 3), c = nth++ % 3;
+  return `<td ${Object.entries({ top: !r, bottom: r === 2, left: !c, right: c === 2 }).map(([side, outer]) => `data-border-${side}="${outer ? '3pt' : '0.5pt'} solid #000000"`).join(' ')}>`;
+});
 
 type Act = (e: Editor) => unknown;
 const over = (from: number, to: number, act: Act): Act => (e) => { cells(from, to)(e); return act(e); };
@@ -61,6 +67,7 @@ describe('recorded edits of a table', () => {
     ['cells pasted over a new column', grid(['a', 'b'], ['d', 'e']), [at('a', (e) => e.commands.addColumnAfter()), at('a', paste(CELLS))], 'topPQbRSezum'],
     ['a list item pasted at the start of a cell', PLAIN, [at('e', paste('<ul><li><p>new</p></li></ul>'))], 'topabcdnewefghizum'],
     ['a table pasted over a selection out of the table', LOW, [at('i', paste(`${CELLS}<p>new</p>`), 'um')], 'topabcdefghPQRSnewum'],
+    ['rows and columns at the edges of a framed table', FRAMED, [at('i', (e) => e.commands.addRowAfter()), at('i', (e) => e.commands.addColumnAfter()), at('a', deleteRow), at('d', deleteColumn)], 'topefhizum'],
   ])('%s', async (_name, html, steps, accepted) => {
     const run = await record(html, steps);
     expect(run.errors).toEqual([]);

@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
 import { EditorState, type Command, type Transaction } from '@tiptap/pm/state';
-import { CellSelection, TableMap } from '@tiptap/pm/tables';
+import { CellSelection, TableMap, type Rect } from '@tiptap/pm/tables';
 import { selectedRect, WHOLE_TABLE } from './tableSelection';
+import { resetOuterLines } from './tableEdges';
 import { HEADER_SHADE } from './tableHeaderRow';
 import { inheritedTableRaw } from '../../utils/docxTableRaw';
 
@@ -27,10 +28,20 @@ const apart = (insert: PmCommand): PmCommand => (state, dispatch) => {
 export function inheritingInsert(insert: PmCommand, axis: 'row' | 'column', side: 'before' | 'after'): Command {
   return (state, dispatch) => {
     if (!dispatch || !insert(state)) return insert(state);
+    // A chained state shows the inserts made so far only once its `tr` was read.
+    void state.tr;
     const rect = selectedRect(state);
     return apart(insert)(state, (tr) => {
       const at = side === 'after' ? (axis === 'row' ? rect.bottom : rect.right) : (axis === 'row' ? rect.top : rect.left);
       inherit(tr, rect.tableStart, axis, at, side === 'after' ? at - 1 : at + 1);
+      // The new cells may copy an outer line that is inside the table for them, and what was
+      // outermost no longer is where they were put outside it.
+      const first = (r: Rect) => (axis === 'row' ? r.top : r.left), last = (r: Rect) => (axis === 'row' ? r.bottom : r.right);
+      const size = axis === 'row' ? rect.map.height : rect.map.width;
+      const isNew = (r: Rect) => first(r) === at && last(r) === at + 1;
+      resetOuterLines(tr, rect.table, rect.tableStart - 1, axis, (r, end) => isNew(r)
+        || (end ? at === size && last(r) === at : at === 0 && first(r) === 1));
+      resetOuterLines(tr, rect.table, rect.tableStart - 1, axis === 'row' ? 'column' : 'row', isNew);
       dispatch(tr);
     });
   };

@@ -6,6 +6,7 @@
 
 import type { Node as PMNode } from '@tiptap/pm/model';
 import type { Transaction } from '@tiptap/pm/state';
+import { TableMap, type Rect } from '@tiptap/pm/tables';
 import { headerRowCount } from '../../utils/headerRows';
 import { parseBorderAttr } from './tableCellBorders';
 
@@ -38,5 +39,53 @@ export function keepOuterLines(tr: Transaction, was: PMNode, pos: number, axis: 
       const value = (axis === 'row' ? r - head : c) === outer ? edge : inner;
       if (cell.attrs[side] !== value) tr.setNodeAttribute(start + rowAt + 1 + cellAt, side, value);
     }));
+  });
+}
+
+// Each cell once, with the place it covers and the first and last row (column) of that.
+function spans(table: PMNode, axis: Axis): { cell: PMNode; pos: number; at: Rect; ends: [number, number] }[] {
+  const map = TableMap.get(table);
+  return [...new Set(map.map)].map((pos) => {
+    const r = map.findCell(pos);
+    return { cell: table.nodeAt(pos)!, pos, at: r, ends: axis === 'row' ? [r.top, r.bottom - 1] : [r.left, r.right - 1] };
+  });
+}
+
+// The outer line of each side of `axis` and the line inside the table; null where they are no
+// different, or where the outer one is on this side alone (a total's double line stays on it).
+function linesOf(table: PMNode, axis: Axis): ({ edge: unknown; inner: unknown } | null)[] {
+  const size = { row: table.childCount, column: TableMap.get(table).width };
+  const outerOf = (a: Axis, end: number): unknown => {
+    const at = spans(table, a).filter((c) => c.ends[end] === (end ? size[a] - 1 : 0));
+    return at.every((c) => c.cell.attrs[SIDES[a][end]] === at[0].cell.attrs[SIDES[a][end]]) ? at[0].cell.attrs[SIDES[a][end]] : undefined;
+  };
+  const other = axis === 'row' ? 'column' : 'row';
+  const across = [outerOf(other, 0), outerOf(other, 1)];
+  const head = axis === 'row' ? Math.max(table.firstChild?.firstChild?.type.name === 'tableHeader' ? 1 : 0, headerRowCount(table.attrs.repeatHeader, table.childCount)) : 0;
+  const innerOf = (a: Axis, end: number, from: number) => spans(table, a)
+    .filter((c) => c.ends[end] >= from && c.ends[end] !== (end ? size[a] - 1 : 0)).map((c) => c.cell.attrs[SIDES[a][end]] as unknown);
+  return [0, 1].map((end) => {
+    const edge = outerOf(axis, end);
+    if (edge === undefined || (outerOf(axis, 1 - end) !== edge && across.some((v) => v !== edge))) return null;
+    const lines = [innerOf(axis, end, head), innerOf(axis, end, 0), innerOf(other, 0, 0)].find((l) => l.length) ?? [];
+    const inner = lines.find((v) => lines.filter((x) => x === v).length > lines.length / 2);
+    return inner === undefined || inner === edge ? null : { edge, inner };
+  });
+}
+
+/** Rows (columns) came into the table at `pos` or left it since `was`: the outer lines of `was`
+ *  go to the outermost cells, and a cell `inside` names, by its place and the side (0 the start),
+ *  gets the inner line instead of an outer one it has within the table. */
+export function resetOuterLines(tr: Transaction, was: PMNode, pos: number, axis: Axis, inside: (at: Rect, end: number) => boolean = () => false): void {
+  const table = tr.doc.nodeAt(pos);
+  if (was.attrs.tableStyle || table?.type !== was.type) return;
+  const size = axis === 'row' ? table.childCount : TableMap.get(table).width;
+  linesOf(was, axis).forEach((line, end) => {
+    const side = SIDES[axis][end];
+    if (line) for (const { cell, pos: cellPos, at, ends } of spans(table, axis)) {
+      const value = ends[end] === (end ? size - 1 : 0) ? line.edge
+        : cell.attrs[side] === line.edge && inside(at, end) ? line.inner : cell.attrs[side];
+      if (value !== cell.attrs[side]) tr.setNodeAttribute(pos + 1 + cellPos, side, value);
+    }
   });
 }

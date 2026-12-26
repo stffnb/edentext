@@ -60,6 +60,10 @@ both word processors do (`insertLines`): each insert lands beside the same band,
 them copy its formatting (`inheritingInsert`). A bare caret inserts one, and so does a table
 selected whole by its move handle: that selects the table as an object, not every line of it.
 
+Lines set on the cells keep standing around the table (`resetOuterLines`, `tableEdges.ts`):
+inserting, deleting, merging, splitting and joining give the outermost cells the outer line
+and those now inside the inner one. A line on one side alone is no outer line and stays put.
+
 ## Convert text to table and table to text
 
 `textToTable(separator, columns)` and `tableToText(separator)`, separator tab, semicolon,

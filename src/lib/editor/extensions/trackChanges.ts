@@ -4,6 +4,7 @@ import { Extension, Mark, mergeAttributes } from '@tiptap/core';
 import { Fragment, Mark as PMMark, NodeRange, Slice, type Node as PMNode, type ResolvedPos } from '@tiptap/pm/model';
 import { isUndoRedo } from '../undo';
 import { EditorState, NodeSelection, Plugin, PluginKey, type Selection, TextSelection, type Transaction } from '@tiptap/pm/state';
+import { resetOuterLines } from './tableEdges';
 import { partsAt } from './tableParts';
 import { CellSelection, TableMap, removeColumn, removeRow } from '@tiptap/pm/tables';
 import { AddMarkStep, AttrStep, Mapping, type MapResult, RemoveMarkStep, ReplaceAroundStep, ReplaceStep, liftTarget, type Step, type StepMap } from '@tiptap/pm/transform';
@@ -744,6 +745,7 @@ function removeTableLine(tr: Transaction, pos: number, line: 'row' | 'column', u
   const rect = { map, table, tableStart, left: 0, top: 0, right: 0, bottom: 0 };
   if (line === 'row') removeRow(tr, rect, $pos.index(depth));
   else removeColumn(tr, rect, map.colCount(pos - tableStart));
+  resetOuterLines(tr, table, tableStart - 1, line);
 }
 
 export const TrackChanges = Extension.create<{ recording: () => boolean; author: () => string; plain: () => boolean; locked: () => boolean; shown: (r: Revision) => boolean; filterKey: () => string }>({

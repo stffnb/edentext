@@ -5,6 +5,7 @@ import { Fragment, type Node as PMNode, type ResolvedPos } from '@tiptap/pm/mode
 import { NodeSelection, Selection, TextSelection, type EditorState, type Transaction } from '@tiptap/pm/state';
 import { TableMap } from '@tiptap/pm/tables';
 import { isInTable, selectedRect, selectedTableNode } from './tableSelection';
+import { resetOuterLines } from './tableEdges';
 import { partsAt } from './tableParts';
 import { crossed } from './tableReorder';
 import { numberingLook } from '../../utils/orderedListTypes';
@@ -60,6 +61,8 @@ function splitTableAt(state: EditorState, tr: Transaction, pageBreak: boolean): 
   const upper = table.copy(table.content.cut(0, rowOffset(table, row)));
   const lower = lowerPart(table, table.content.cut(rowOffset(table, row)), pageBreak);
   tr.replaceWith(tablePos, tablePos + table.nodeSize, [upper, para, lower]);
+  resetOuterLines(tr, table, tablePos, 'row');
+  resetOuterLines(tr, table, tablePos + upper.nodeSize + para.nodeSize, 'row');
   keepNumbers(tr, tablePos + upper.nodeSize + para.nodeSize);
   tr.setSelection(TextSelection.create(tr.doc, tablePos + upper.nodeSize + 1));
   return true;
@@ -105,6 +108,7 @@ function joinAround(state: EditorState, tr: Transaction, $para: ResolvedPos, for
   const joined = before!.type.create(before!.attrs, before!.content.append(Fragment.fromArray(rows)), before!.marks);
   tr.setMeta(REBUILDING, true);
   tr.replaceWith(start, $para.pos + $para.nodeAfter!.nodeSize + after!.nodeSize, joined);
+  resetOuterLines(tr, before!, start, 'row', (at, end) => (end ? at.bottom : at.top) === before!.childCount);
   const seam = start + 1 + before!.content.size;
   const sel = Selection.findFrom(tr.doc.resolve(seam), forward ? 1 : -1, true);
   if (sel) tr.setSelection(sel);

@@ -39,6 +39,7 @@ import { ListParts, withListParts } from './extensions/listParts';
 import { isInTable, KeepCellSelection, onCellsAll, selectedRect } from './extensions/tableSelection';
 import { ResizableTableRow } from './extensions/tableRow';
 import { insertLines } from './extensions/tableInsert';
+import { resetOuterLines } from './extensions/tableEdges';
 import History from '@tiptap/extension-history';
 import { undoBackend } from './undo';
 import { StateHistory } from './extensions/stateHistory';
@@ -456,15 +457,23 @@ export const extensions = [
         return (parent[command] as () => (p: CommandProps) => boolean)()(props);
       };
       const merging = (command: 'mergeCells' | 'mergeOrSplit') => () => (props: CommandProps) => {
+        const rect = isInTable(props.state) ? selectedRect(props.state) : null;
         if (!rebuilding(command)()(props)) return false;
-        if (props.dispatch) dropEmptyRows(props.tr);
+        if (props.dispatch) {
+          dropEmptyRows(props.tr);
+          // The merged cell has its first cell's lines: where it reaches the edge, the table's.
+          if (rect) for (const axis of ['row', 'column'] as const) resetOuterLines(props.tr, rect.table, rect.tableStart - 1, axis);
+        }
         return true;
       };
       // Deleting every row or column of a table deletes the table, as in both word processors.
       const orTable = (command: 'deleteRow' | 'deleteColumn') => () => (props: CommandProps) => {
-        if (parent[command]!()(props)) return true;
-        if (!isInTable(props.state)) return false;
-        const rect = selectedRect(props.state);
+        const rect = isInTable(props.state) ? selectedRect(props.state) : null;
+        if (parent[command]!()(props)) {
+          if (rect && props.dispatch) resetOuterLines(props.tr, rect.table, rect.tableStart - 1, command === 'deleteRow' ? 'row' : 'column');
+          return true;
+        }
+        if (!rect) return false;
         const whole = command === 'deleteRow' ? rect.top === 0 && rect.bottom === rect.map.height : rect.left === 0 && rect.right === rect.map.width;
         return whole && parent.deleteTable!()(props);
       };
