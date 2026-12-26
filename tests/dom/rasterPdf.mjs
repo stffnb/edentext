@@ -700,7 +700,13 @@ export async function checkVectorRows({ page: tab, check }) {
   const spanning = () => Array.from({ length: 3 }, () => [row([{ type: 'tableCell', attrs: { rowspan: 2 }, content: [para(150)] }, [para(90), para(50)]]), row([[para(120)]])]).flat();
   const kept = { keepNext: true, keepLines: true }, paras = (count) => Array.from({ length: count }, (_, i) => para(30 + ((i * 17) % 60)));
   const dot = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+  const framed = (type, attrs, more = 0) => ({ type: 'paragraph', content: [{ type, attrs, ...(type === 'textBox' && { content: [para(20)] }) }, ...(more ? [text(more)] : [])] });
   const docs = {
+    'a row taller than its columns': () => [para(30), { type: 'columns', attrs: { count: 2 }, content: [para(40), { type: 'table', content: [row([Array.from({ length: 24 }, () => para(25)), [para(10)]]), row([[para(9)], [para(9)]])] }, para(90)] }, para(40)],
+    'none, frames longer than the page': () => [para(30), framed('textBox', { width: 400, height: 1400, wrap: 'topBottom' }), para(90), framed('image', { src: dot, width: 400, height: 1400 }), para(60), framed('image', { src: dot, width: 200, height: 1400, wrap: 'left' }, 90), ...paras(6)],
+    'none, a frame going on to the next page with its paragraph': () => [...paras(9), framed('textBox', { width: 300, height: 600, wrap: 'left' }, 70), ...paras(12), framed('image', { src: dot, width: 300, height: 600, wrap: 'topBottom' }, 40), ...paras(4)],
+    'none, kept with the next by a style': { 'edentext-styles': { paragraph: { Lead: { name: 'Lead', parent: 'Standard', next: 'Standard', builtin: false, para: { keepNext: true }, text: {} }, Whole: { name: 'Whole', parent: 'Standard', next: 'Standard', builtin: false, para: { keepLines: true }, text: {} } } },
+      make: () => Array.from({ length: 30 }, (_, i) => [para(5 + (i % 4) * 14), para(4, { styleName: 'Lead' }), para(75, i % 2 ? { styleName: 'Whole' } : {})]).flat() },
     'at any line': () => [para(30), { type: 'table', content: tall(10) }],
     'with wide line spacing': () => [para(30), { type: 'table', content: tall(8, { lineHeight: 1.8 }) }],
     'below a repeated header, some forbidding it': () => [para(30), { type: 'table', attrs: { repeatHeader: true }, content: [head(), ...tall(8).map((r, i) => (i % 2 ? { ...r, attrs: { cantSplit: true } } : r))] }],

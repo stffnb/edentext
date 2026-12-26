@@ -110,7 +110,7 @@ export function placeFrames(host: El, edge?: (page: number) => number): boolean 
     if ((box ?? el).style.display === 'none') return [];
     return box ? [box, ...inOrder(box)] : [el];
   });
-  const from = live?.querySelector(edge || host.querySelector('img[data-rotation]') ? FRAME : `.textbox-node, .image-node:is([data-wrap], [data-anchor-page], .frame-group)`) ? liveFrames(live) : [];
+  const from = live?.querySelector(edge || host.querySelector('img[data-rotation]') ? FRAME : `.textbox-node, .image-node:is([data-wrap], [data-anchor-page], .frame-group, [data-frame-cut])`) ? liveFrames(live) : [];
   const to = from.length ? inOrder(host) : [];
   if (!live || !from.length || from.length !== to.length
     || from.some((el, i) => el.classList.contains('textbox-node') !== to[i].matches('div'))) {
@@ -162,12 +162,15 @@ export function placeFrames(host: El, edge?: (page: number) => number): boolean 
   const wrapperOf = (el: El, inner: El | null): El => {
     const out = document.createElement(inner?.matches('img') ? 'span' : 'object');
     const cs = getComputedStyle(el), s = out.style;
-    const move = inMembers(el) || cs.display === 'inline-block' ? 0 : inText(el);
+    // One cut off at its page's text area (cutTallFrames) ends with it below its paragraph's first line too.
+    const whole = el.dataset.frameCut === undefined, y = topOf(el);
+    const high = whole ? el.offsetHeight : Math.min(el.offsetHeight, grid.contentBottomOf(grid.pageAt(y + 1)) - y);
+    const move = !whole || inMembers(el) || cs.display === 'inline-block' ? 0 : inText(el);
     out.className = 'print-frame';
     // Its lines are the page's (printWrap.ts), as long as it stands at their height.
     if (el.hasAttribute('data-wrap-both') && !move) out.setAttribute('data-wrap-both', '');
     s.width = el.style.width;
-    s.height = px(el.offsetHeight);
+    s.height = px(high);
     s.zIndex = el.style.zIndex;
     // A box's wrapper is a block, whose place out of the flow is the line's start, not the text's end.
     if (cs.position === 'absolute') { s.position = 'absolute'; if (el.matches('div')) s.display = 'block'; }
@@ -185,6 +188,12 @@ export function placeFrames(host: El, edge?: (page: number) => number): boolean 
       inner.style.left = el.querySelector<El>(':scope > :is(.image-rotor, .textbox-rotor)')?.style.left || '50%';
       inner.style.transform = turn ? `translate(-50%, -50%) ${turn}` : 'translateX(-50%)';
       out.appendChild(inner);
+    }
+    if (!whole) {
+      s.overflow = 'clip';
+      s.breakInside = 'avoid';
+      if (inner?.style.top === '50%') inner.style.top = el.style.getPropertyValue('--frame-mid');
+      if (inner?.matches('div')) { inner.style.height = px(high); inner.style.minHeight = '0'; inner.style.overflow = 'hidden'; }
     }
     return out;
   };
@@ -255,7 +264,7 @@ export function placeFrames(host: El, edge?: (page: number) => number): boolean 
       // One in the line, higher than a page's text, goes on across the pages as a block.
       dropSpot(spot, mark);
       return;
-    } else if (el.dataset.wrap || el.dataset.anchorPage || mark.matches('div, [data-rotation]')) {
+    } else if (el.dataset.wrap || el.dataset.anchorPage || el.dataset.frameCut !== undefined || mark.matches('div, [data-rotation]')) {
       // A turned picture in the line takes the turned size too, which its own copy does not hold.
       const hole = document.createComment('');
       spot.replaceWith(hole);

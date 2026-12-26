@@ -36,13 +36,30 @@ export const pairBlocks = (live: El, host: El): Map<El, El | undefined> => pairT
 
 const BLOCKS = 'p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10';
 const JOINS = ['data-pjoin-prev', 'data-pjoin-next'], SPACES = ['pm-ctx-before', 'pm-ctx-after', 'pm-box-space'];
+const FLOW = ['data-keep-next', 'data-keep-lines', 'data-widow-control'];
+// The editor's paragraphs with their copies, those in tables too where both have as many.
+function pairAll(live: El, host: El): Iterable<readonly [El, El | undefined]> {
+  const of = (root: El) => Array.from(root.querySelectorAll<El>(BLOCKS)).filter((b) => !b.closest('.textbox-node, [data-textbox]'));
+  const blocks = of(live), copies = of(host);
+  return blocks.length === copies.length ? blocks.map((b, i) => [b, copies[i]] as const) : pairBlocks(live, host);
+}
+
+/** What a paragraph's style says of the page's end, as the editor decorates it: kept with the
+ *  next, its lines kept together, no widow control. */
+export function takeFlowFlags(host: El): void {
+  const live = livePage();
+  if (!live?.querySelector(FLOW.map((a) => `[${a}]`).join())) return;
+  for (const [block, copy] of pairAll(live, host)) {
+    for (const a of FLOW) if (copy && block.hasAttribute(a)) copy.setAttribute(a, block.getAttribute(a)!);
+  }
+}
+
 /** What a paragraph's neighbours change of it, as the editor decorates it: borders of like ones
  *  drawn as one box, no space between two of a style. */
 export function takeNeighbourLooks(host: El): void {
-  const live = livePage(), of = (root: El) => Array.from(root.querySelectorAll<El>(BLOCKS)).filter((b) => !b.closest('.textbox-node, [data-textbox]'));
+  const live = livePage();
   if (!live?.querySelector([...JOINS.map((a) => `[${a}]`), ...SPACES.map((c) => `.${c}`)].join())) return;
-  const blocks = of(live), copies = of(host);
-  for (const [block, copy] of blocks.length === copies.length ? blocks.map((b, i) => [b, copies[i]] as const) : pairBlocks(live, host)) {
+  for (const [block, copy] of pairAll(live, host)) {
     if (!copy) continue;
     for (const a of JOINS) if (block.hasAttribute(a)) copy.setAttribute(a, '');
     for (const c of SPACES) if (block.classList.contains(c)) copy.classList.add(c);
@@ -85,12 +102,16 @@ export function keepShortBlocks(host: El): void {
  *  the engine would move the frame alone and run the text on above it. */
 export function breakBeforeFrames(host: El): void {
   const live = livePage();
-  if (!live?.querySelector('p > [data-page-break-spacer]')) return;
+  if (!live?.querySelector('[data-page-break-spacer]')) return;
   for (const [block, copy] of pairBlocks(live, host)) {
-    const spacers = copy ? Array.from(block.querySelectorAll<El>(':scope > [data-page-break-spacer]')) : [];
-    if (!spacers.length || block.closest('td, th')) continue;
+    if (!copy || block.closest('td, th, .columns-node')) continue;
+    const spacers = Array.from(block.querySelectorAll<El>(':scope > [data-page-break-spacer]')), opens = block.previousElementSibling?.matches('[data-page-break-spacer]');
+    if (!spacers.length && !opens) continue;
     const nodes = textNodes(block), text = textOf(nodes);
     const frames = Array.from(block.querySelectorAll<El>('.image-node, .textbox-node')).filter((f) => f.style.float && f.dataset.pageFloat == null);
+    // The whole paragraph, where its first lines have the frame.
+    const near = (parseFloat(getComputedStyle(block).lineHeight) || 24) * 1.5 * drawnZoom(block), top = block.getBoundingClientRect().top;
+    if (opens && frames.some((f) => f.getBoundingClientRect().top - top < near)) copy.style.breakBefore = 'page';
     const broken: El[] = [];
     for (const spacer of spacers) {
       const end = spacer.getBoundingClientRect().bottom, line = 24 * drawnZoom(block);
