@@ -5592,7 +5592,9 @@ function formerTable(node: TiptapNode): TiptapNode {
 
 const cellRecords = new WeakMap<TableCell, RevFormat>();
 // w:tblPrChange, w:trPrChange and w:tcPrChange where the former table writes other properties,
-// which holds what a change of the table alone gives its rows and cells.
+// which holds what a change of the table alone gives its rows and cells. Word takes a table back
+// as one set of table, row and cell properties: where only some rows have a record, their columns
+// come back narrow, so one record puts one on every row and cell, those that say the same too.
 function writeTableChanges(table: Table, node: TiptapNode, former: () => Table): void {
   const rows = (node.content ?? []).filter((r) => r.type === 'tableRow'), of = (n?: TiptapNode) => n?.attrs?.revFormat as RevFormat | null | undefined;
   const inRow = rows.map((row) => of(row) ?? row.content?.map(of).find(Boolean));
@@ -5600,22 +5602,24 @@ function writeTableChanges(table: Table, node: TiptapNode, former: () => Table):
   if (!any) return;
   const before = former();
   const props = (el: unknown, name: string) => rootOf(el).find((p) => p?.rootKey === `w:${name}`);
-  const change = (now: unknown, was: unknown, name: string, order: string[], rev: RevFormat) => {
-    const own = props(now, name), known = (el: any) => (el ? rootOf(el) : []).filter((p) => order.includes(String(p?.rootKey).slice(2)) && !/^w:(?:ins|del|cellIns|cellDel)$/.test(p.rootKey));
-    const old = known(props(was, name));
-    if (!own || JSON.stringify(old) === JSON.stringify(known(own))) return;
-    const record = (ImportedXmlComponent.fromXmlString(`<w:${name}Change ${txbxRevAttrs(rev)}><w:${name}/></w:${name}Change>`) as any).root[0];
-    rootOf(record).find((c) => c?.rootKey === `w:${name}`).root.push(...old);
-    rootOf(own).push(record);
+  const said = (list: any[]) => JSON.stringify(list).replaceAll(TABLE_STYLE_LINK, '');
+  const known = (el: any, order: string[]) => (el ? rootOf(el) : []).filter((p) => order.includes(String(p?.rootKey).slice(2)) && !/^w:(?:ins|del|cellIns|cellDel)$/.test(p.rootKey));
+  type Pair = [now: any, old: any[], name: string, rev: RevFormat];
+  const pair = (now: unknown, was: unknown, name: string, order: string[], rev: RevFormat): Pair => [props(now, name), known(props(was, name), order), name, rev];
+  const differs = ([own, old, name]: Pair) => !!own && said(old) !== said(known(own, { tblPr: TBLPR_ORDER, trPr: TRPR_ORDER, tcPr: TCPR_ORDER }[name]!));
+  const record = ([own, old, name, rev]: Pair) => {
+    if (!own) return;
+    const change = (ImportedXmlComponent.fromXmlString(`<w:${name}Change ${txbxRevAttrs(rev)}><w:${name}/></w:${name}Change>`) as any).root[0];
+    rootOf(change).find((c) => c?.rootKey === `w:${name}`).root.push(...old);
+    rootOf(own).push(change);
   };
-  change(table, before, 'tblPr', TBLPR_ORDER, any);
   const lines = (t: Table) => rootOf(t).filter((r) => r instanceof TableRow), cells = (r: TableRow) => rootOf(r).filter((c) => c instanceof TableCell);
-  const was = lines(before);
+  const was = lines(before), pairs = [pair(table, before, 'tblPr', TBLPR_ORDER, any)];
   lines(table).forEach((row, r) => {
-    change(row, was[r], 'trPr', TRPR_ORDER, inRow[r] ?? any);
     const old = cells(was[r]);
-    cells(row).forEach((cell, c) => change(cell, old[c], 'tcPr', TCPR_ORDER, cellRecords.get(cell) ?? inRow[r] ?? any));
+    pairs.push(pair(row, was[r], 'trPr', TRPR_ORDER, inRow[r] ?? any), ...cells(row).map((cell, c) => pair(cell, old[c], 'tcPr', TCPR_ORDER, cellRecords.get(cell) ?? inRow[r] ?? any)));
   });
+  if (pairs.some(differs)) pairs.forEach(record);
 }
 
 // Word's Table Style Options as w:tblLook, its bit mask beside the flags older readers lack.

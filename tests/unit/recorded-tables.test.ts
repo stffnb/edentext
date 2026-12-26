@@ -222,8 +222,37 @@ describe('the former format of a table in a DOCX', () => {
     const files = unzipSync(await buildDocx(e.getJSON() as never, DEFAULT_MARGINS));
     if (hasXmllint) expect(validateDocx(files)).toEqual([]);
     const xml = strFromU8(files['word/document.xml']);
-    expect(['tblPrChange', 'trPrChange', 'tcPrChange'].map((tag) => xml.split(`<w:${tag} `).length - 1)).toEqual([1, 1, 3]);
+    expect(['tblPrChange', 'trPrChange', 'tcPrChange'].map((tag) => xml.split(`<w:${tag} `).length - 1)).toEqual([1, 3, 9]);
     expect(await checkSaved(e, async (doc) => importDocx(await buildDocx(doc as never, DEFAULT_MARGINS)).content)).toEqual({ reject: null, accept: null });
+  });
+
+  // Word brings a table with records on some rows only back with narrow columns.
+  it.each<[string, string, Act[], number[]]>([
+    ['a row', PLAIN, [at('d', (e) => e.commands.updateAttributes('tableRow', { rowHeight: 80 }))], [1, 1, 1]],
+    ['a cell', PLAIN, [at('e', (e) => e.commands.setCellAttribute('verticalAlign', 'middle'))], [1, 1, 1]],
+    ['a row under a merged cell', TITLE, [at('d', (e) => e.commands.updateAttributes('tableRow', { rowHeight: 80 }))], [1, 1]],
+    ['the table', PLAIN, [at('d', (e) => e.commands.updateAttributes('table', { align: 'center', marginLeft: 3, marginRight: 3 }))], [1, 1, 1]],
+    ['a row beside a new and a struck one', PLAIN, [at('d', (e) => e.commands.addRowAfter()), at('g', deleteRow), at('a', (e) => e.commands.updateAttributes('tableRow', { rowHeight: 80 }))], [1, 1, 1, 1]],
+    ['a row beside a new column', PLAIN, [at('b', (e) => e.commands.addColumnAfter()), at('d', (e) => e.commands.updateAttributes('tableRow', { rowHeight: 80 }))], [1, 1, 1]],
+    ['a new row alone', PLAIN, [at('d', (e) => e.commands.addRowAfter())], [0, 0, 0, 0]],
+    ['the table, with a new row', PLAIN, [at('d', (e) => e.commands.addRowAfter()), at('d', (e) => e.commands.updateAttributes('table', { align: 'center', marginLeft: 3, marginRight: 3 }))], [1, 1, 1, 1]],
+  ])('is on every row and cell: %s', async (_name, html, steps, rows) => {
+    const e = open(html);
+    setRecordChanges(true);
+    await edit(e, steps);
+    setRecordChanges(false);
+    const files = unzipSync(await buildDocx(e.getJSON() as never, DEFAULT_MARGINS)), xml = strFromU8(files['word/document.xml']);
+    if (hasXmllint) expect(validateDocx(files)).toEqual([]);
+    const [head, ...lines] = xml.split(/<w:tr[ >]/), count = (text: string, tag: string) => text.split(`<w:${tag}`).length - 1;
+    expect(count(head, 'tblPrChange ')).toBe(rows[0]);
+    expect(lines.map((row) => count(row, 'trPrChange '))).toEqual(rows);
+    for (const [r, row] of lines.entries()) {
+      const former = [...row.matchAll(/<w:tcPrChange .*?<\/w:tcPrChange>/g)].map((m) => m[0]);
+      expect(former.length).toBe(rows[r] ? count(row, 'tc>') - count(row, '/w:tc>') : 0);
+      for (const cell of former) expect(cell).toMatch(/<w:tcW [^>]*w:w="\d+"/);
+    }
+    const again = open(importDocx(zipSync(files)).content as never), changed = (x: Editor) => parts(x).map(([type]) => type);
+    expect(changed(again)).toEqual(changed(e));
   });
 
   it('is what rows and cells had under a style of the file', async () => {
