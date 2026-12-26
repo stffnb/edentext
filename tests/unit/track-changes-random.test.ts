@@ -64,12 +64,17 @@ const IN_FILES: [string, string, ...Op[]][] = [
   ['a heading pasted above a paragraph now in a list', 'paras', ['ul', 0.43, 0.99], ['pasteC', 0.49, 0.14]],
   ['a page break of a struck paragraph', 'breaks', ['selDel', 0.97, 0.61]],
   ['a list with a number of its own below a struck mark', 'num', ['delEnd', 0.58, 0.35]],
+  ['bold text in a paragraph now a heading', 'runs', ['h1', 0.8, 0.79]],
+  ['bold text struck in a paragraph now a heading', 'runs', ['h1', 0.49, 0.45], ['selDel', 0.83, 0.11]],
+  ['bold taken off text struck later', 'paras', ['color', 0.74, 0.75], ['selDel', 0.28, 0.43], ['back', 0.96, 0.43]],
+  ['two paragraphs pasted over the start of a list', 'list', ['selPaste', 0.03, 0.58]],
+  ['two paragraphs pasted over the end of an item up to another list', 'num', ['enter', 0.83, 0.26], ['selPaste', 0.28, 0.62]],
+  ['a paragraph now in a list of another type than the one below it', 'list', ['delEnd', 0.03, 0.38], ['ol', 0.14, 0.97]],
 ];
 const odt = async (doc: any) => importOdt(await buildOdt(doc, DEFAULT_MARGINS)).content;
 it.each(IN_FILES)('through files: %s', async (_name, start, ...ops) => {
   for (const file of [docx, odt]) expect(await checkFile(start, ops, file)).toEqual({ reject: null, accept: null });
 });
-it('through DOCX: bold text in a paragraph now a heading', async () => expect(await checkFile('runs', [['h1', 0.8, 0.79]], docx)).toEqual({ reject: null, accept: null }));
 
 // The former format in an ODT is JSON of our own: nothing in it reaches a style but a value.
 it.each([
@@ -87,14 +92,16 @@ it.each([
   expect(p.attrs.textAlign).toBe('center');
 });
 
-it('an ODT whose former character format is a link', async () => {
+it.each([[], [{ type: 'deletion', attrs: { id: 'b', author: 'A', date: '' } }]])('an ODT whose former character format is a link', async (...struck: object[]) => {
   const mark = { type: 'formatChange', attrs: { id: 'a', author: 'A', date: '', old: [{ type: 'italic' }] } };
-  const files = unzipSync(await buildOdt({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'x', marks: [{ type: 'bold' }, mark] }] }] } as never, DEFAULT_MARGINS));
+  const files = unzipSync(await buildOdt({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'x', marks: [{ type: 'bold' }, mark, ...struck] }, { type: 'text', text: 'y' }] }] } as never, DEFAULT_MARGINS));
   const content = strFromU8(files['content.xml']), link = JSON.stringify([{ type: 'link', attrs: { href: 'javascript:1' } }]).replace(/"/g, '&quot;');
   const old = (xml: string) => (importOdt(zipSync({ ...files, 'content.xml': strToU8(xml) })).content as any)
     .content[0].content[0].marks.find((m: any) => m.type === 'formatChange').attrs.old;
   expect(old(content)).toEqual([{ type: 'italic' }]);
-  expect(old(content.replace(/(edentext:old=")[^"]*/, (_m, a) => a + link))).toBeNull();
+  const own = struck.length ? /(old&quot;:)\[.*?\](?=})/ : /(edentext:old=")[^"]*/;
+  expect(own.test(content)).toBe(true);
+  expect(old(content.replace(own, (_m, a) => a + link))).toBeNull();
 });
 
 const ITEMS = '<ol><li><p>one</p></li><li><p>two</p></li><li><p>three</p></li></ol>';

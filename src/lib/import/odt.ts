@@ -113,6 +113,12 @@ type Node = {
   parts?: Node[];
   /** The list levels such a block stood below the outermost before it, with those lists, or above the first. */
   shift?: number;
+  /** Such a block goes on in the item of the one before. */
+  further?: boolean;
+  /** The first item of the list it goes back into is the rest of its own. */
+  rest?: boolean;
+  /** No block: where the list before ends and another starts. */
+  listEnd?: boolean;
   lists?: Node[];
   type: string;
   attrs?: Record<string, unknown>;
@@ -309,6 +315,8 @@ type Ctx = {
   openInsertions: Map<string, Record<string, unknown>>;
   // Likewise the format changes, whose regions state no old values.
   openFormats: Map<string, Record<string, unknown>>;
+  // Of a block with a former format: the run's properties over the former style, and what that gives.
+  former?: { props: PropMap; defaults: BlockDefaults } | null;
   // Footnotes/endnotes in anchor order: the file stores each note's text at its anchor,
   // the editor keeps them in one section at the document end (notes.ts).
   // One entry per note; each paragraph of it becomes a `note` block of that id.
@@ -2227,19 +2235,20 @@ const isListNode = (n: Node | undefined): n is Node => n?.type === 'bulletList' 
 // A block that stood in a list below the blocks before it goes back there: into the list
 // that follows, whose first item without a line of its own is the rest of its item.
 function sinkParts(blocks: Node[]): Node[] {
-  const into = (list: Node, block: Node, lists: Node[]) => {
+  const into = (list: Node, block: Node[], lists: Node[], rest = false) => {
     const first = list.content![0], opens = isListNode(first?.content?.[0]);
     if (lists.length > 1) {
       if (!opens) list.content!.unshift({ type: 'listItem', content: [{ ...lists[1], content: [] }] });
-      into(list.content![0].content![0], block, lists.slice(1));
-    } else if (opens) first.content!.unshift(block);
-    else list.content!.unshift({ type: 'listItem', content: [block] });
+      into(list.content![0].content![0], block, lists.slice(1), rest);
+    } else if (opens || (rest && first)) first.content!.unshift(...block);
+    else list.content!.unshift({ type: 'listItem', content: block });
   };
   for (let i = blocks.length - 1; i >= 0; i--) {
-    const { shift, lists, ...block } = blocks[i];
+    const { shift, lists, rest, ...block } = blocks[i], item: Node[] = [block];
     if (!shift || shift < 0 || !lists) continue;
+    while (blocks[i + 1]?.further) item.push(...blocks.splice(i + 1, 1));
     if (blocks[i + 1]?.type !== lists[0].type) blocks.splice(i + 1, 0, { ...lists[0], content: [] });
-    into(blocks[i + 1], block, lists);
+    into(blocks[i + 1], item, lists, rest);
     blocks.splice(i, 1);
   }
   return blocks;
@@ -2265,8 +2274,8 @@ function raiseParts(lists: Node[]): Node[] {
   return lists.flatMap((list) => {
     const cut = risingPart(list);
     if (!cut) return [list];
-    const { shift: _left, ...block } = cut.block;
-    return [...(cut.before.content!.length ? [cut.before] : []), block, ...raiseParts(cut.rest)];
+    const { shift: _left, listEnd, ...block } = cut.block;
+    return [...(cut.before.content!.length ? [cut.before] : []), ...(listEnd ? [] : [block]), ...raiseParts(cut.rest)];
   });
 }
 
@@ -3536,7 +3545,10 @@ function convertParaLike(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault =
     langAsian: blockLangAsian,
     langComplex: blockLangComplex,
   };
+  const former = ownFormat(el.getAttributeNS(EDENTEXT_NS, 'format-change')), around = ctx.former;
+  ctx.former = former?.old ? formerBase(former.old, ctx) : null;
   const content = convertInline(el, ctx, baseTextProps, runDefaults);
+  ctx.former = around;
 
   // The block's size is the line-height floor of every line: the paragraph's own (as the
   // docx paragraph mark), but runs of several sizes give it their smallest, or a line of
@@ -3621,7 +3633,6 @@ function convertParaLike(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault =
 
   const node: Node = { type: isHeading ? 'heading' : 'paragraph' };
   if (isHeading) attrs.level = level;
-  const former = ownFormat(el.getAttributeNS(EDENTEXT_NS, 'format-change'));
   if (former) attrs.revFormat = former;
   // Only top-level blocks carry a style: list items and cells reference the producer's
   // own plumbing styles (List_20_Bullet, Table_20_Contents), which are not user styles.
@@ -3654,11 +3665,25 @@ function ownFormat(json: string | null): Partial<RevFormat> | null {
   if (!v || !typed(old, ['paragraph', 'heading']) || (old.list && !(Array.isArray(old.list) && old.list.every((l) => typed(l, ['bulletList', 'orderedList']))))) return null;
   return { ...v, id: String(v.id ?? ''), author: String(v.author ?? ''), date: String(v.date ?? '') };
 }
+// The style a block had, as its runs are measured against it.
+function formerBase(old: { type: string; attrs?: Record<string, unknown> }, ctx: Ctx): NonNullable<Ctx['former']> {
+  const level = old.type === 'heading' ? Math.min(MAX_HEADING_LEVEL, Math.max(1, Number(old.attrs?.level) || 1)) : null;
+  const display = typeof old.attrs?.styleName === 'string' ? old.attrs.styleName : level ? `Heading ${level}` : DEFAULT_STYLE;
+  const named = [...ctx.styleNames].find(([, shown]) => shown === display)?.[0] ?? display.replace(/ /g, '_20_');
+  return { props: ctx.resolver.paraTextProps(named), defaults: blockDefaults(ctx.resolver, named, level, false) };
+}
 const ownMarks = (json: string | null): Record<string, unknown>[] | null => {
   const v = ownJson(json);
   // A link is no format: one here would pass by the check of its address.
   return Array.isArray(v) && v.every((m) => typed(m) && !UNFORMATTED_MARKS.has(m.type)) ? v : null;
 };
+
+// The format change of a struck run, on a span around it.
+function ownRunFormat(json: string | null): Record<string, unknown> | null {
+  const v = json ? ownJson(json) as Record<string, unknown> | null : null;
+  if (!v || typeof v !== 'object') return null;
+  return { id: String(v.id ?? ''), author: String(v.author ?? ''), date: String(v.date ?? ''), old: ownMarks(JSON.stringify(v.old ?? null)) };
+}
 
 // A paragraph mark struck through: the registry holds a block per side, the body one
 // paragraph with REV_BREAK where the mark was. It parts again, each side in its own
@@ -3715,20 +3740,33 @@ function withParagraphMarks(node: Node, ctx: Ctx, kind: BlockKind): Node {
   type Break = { rev: unknown; after: unknown; before: unknown };
   let run: Node[] = [], last = null as Break | null, depth = 0, top = 0;
   const depthOf = (el: unknown) => listsAround(el as Element).length;
+  // Our own word on which lists and items the block shares with the one before (export/odt.ts).
+  const placed = ({ before, after }: Break) => {
+    const said = (after as Element).getAttributeNS(EDENTEXT_NS, 'within'), within = said ? Number(said) : NaN;
+    const above = depthOf(before), below = depthOf(after), base = above - depth;
+    depth += below - above;
+    further = below > 0 && below <= above && within === 2 * below;
+    const kept = within / 2;
+    if (!Number.isInteger(kept) || kept >= Math.min(above, below) || kept >= base || kept < 0) return;
+    parts.push({ type: 'paragraph', listEnd: true, shift: kept - base });
+    top = Math.min(top, kept - base);
+  };
+  let further = false;
   const close = (el: unknown, rev?: unknown) => {
     const { type, attrs } = el ? shape(el) : node;
     // Below the outermost block so far it goes back into that one's sub-lists.
     const shift = depth > top ? depth - top : depth;
     top = Math.min(top, depth);
     const lists = shift > 0 ? listsAround(el as Element).slice(-shift).map((list, i, all) => listShell(list, ctx, depthOf(el) - all.length + i + 1)) : null;
-    parts.push({ type, ...(shift ? { shift } : {}), ...(lists ? { lists } : {}), ...(attrs || rev ? { attrs: { ...attrs, ...(rev ? { revMark: rev } : {}) } } : {}), ...(run.length ? { content: run } : {}) });
+    const rest = !!lists && (el as Element).getAttributeNS(EDENTEXT_NS, 'rest') === 'true';
+    parts.push({ type, ...(shift ? { shift } : {}), ...(rest ? { rest } : {}), ...(further ? { further } : {}), ...(lists ? { lists } : {}), ...(attrs || rev ? { attrs: { ...attrs, ...(rev ? { revMark: rev } : {}) } } : {}), ...(run.length ? { content: run } : {}) });
     run = [];
   };
   for (const n of node.content ?? []) {
     if (n.type !== REV_BREAK) { run.push(n); continue; }
     last = n.attrs as Break;
     close(last.before, last.rev);
-    depth += depthOf(last.after) - depthOf(last.before);
+    placed(last);
   }
   if (!last) {
     if (open) node.attrs = { ...node.attrs, revMark: { insertion: open } };
@@ -4371,6 +4409,13 @@ function convertInline(root: Element, ctx: Ctx, baseProps: PropMap, defaults: Bl
     if (!clean) return;
     const marks = marksFor(scriptProps(clean, props), ctx.resolver,
       scriptDefaults(clean, charStyle ? charDefaults(ctx, defaults, charStyle) : defaults));
+    // What only the block's former style leaves to say, as bold in text now a heading.
+    if (ctx.former) for (const m of marksFor(scriptProps(clean, ctx.former.props), ctx.resolver,
+      scriptDefaults(clean, charStyle ? charDefaults(ctx, ctx.former.defaults, charStyle) : ctx.former.defaults))) {
+      const own = marks.find((x) => x.type === m.type);
+      if (!own) marks.push(m);
+      else if (m.type === 'textStyle') own.attrs = { ...m.attrs, ...own.attrs };
+    }
     if (charStyle) {
       const display = ctx.charStyleNames.get(charStyle) ?? charStyle;
       ctx.usedCharStyles.add(charStyle);
@@ -4466,9 +4511,14 @@ function convertInline(root: Element, ctx: Ctx, baseProps: PropMap, defaults: Bl
         switch (e.localName) {
           case 'span': {
             const spanStyle = e.getAttributeNS(NS.text, 'style-name');
-            const outer = charStyle;
+            const outer = charStyle, formats = ctx.openFormats, struck = ownRunFormat(e.getAttributeNS(EDENTEXT_NS, 'format-change'));
             charStyle = ctx.resolver.namedAncestor(spanStyle, 'text') ?? outer;
+            if (struck) ctx.openFormats = new Map([['', struck]]);
+            const former = ctx.former;
+            if (former) ctx.former = { ...former, props: layerTextProps(former.props, ctx.resolver.spanTextProps(spanStyle)) };
             walk(e, layerTextProps(props, ctx.resolver.spanTextProps(spanStyle)), linkHref);
+            ctx.openFormats = formats;
+            ctx.former = former;
             charStyle = outer;
             continue;
           }
@@ -5299,10 +5349,12 @@ function convertList(el: Element, ctx: Ctx, inheritedStyleName: string | null, d
       if (child.namespaceURI === NS.text && (child.localName === 'p' || child.localName === 'h')) {
         ctx.listText = { style: styleName, cm: listLevelMarginLeftCm(levelDef) };
         const parts = blocksOf(convertParaLike(child, ctx, 'list', false, keepHeadings || blocks.length > 0));
+        const sunk = blocks.some((b) => b.shift! > 0);
         for (const [i, part] of parts.entries()) {
           // LibreOffice wraps a mark between list items in text:list, each in its item.
-          if (i && !(part.shift! > 0)) { items.push({ type: 'listItem', content: blocks.splice(0) }); places.push(place); }
-          blocks.push(part);
+          if (i && !(part.further && !part.shift) && !(part.shift! > 0)) { items.push({ type: 'listItem', content: blocks.splice(0) }); places.push(place); }
+          // What an item holds behind a block going back into a list went on in that one's item.
+          blocks.push(sunk && !part.shift ? { ...part, further: true } : part);
         }
       } else if (child.namespaceURI === NS.text && child.localName === 'list') {
         const lists = convertList(child, ctx, styleName, depth + 1, inChain, childBaseCycle, keepHeadings, place.left);
@@ -5310,9 +5362,13 @@ function convertList(el: Element, ctx: Ctx, inheritedStyleName: string | null, d
           const cut = risingPart(list);
           if (!cut || cut.before.content!.length) blocks.push(cut ? cut.before : list);
           if (!cut) continue;
-          items.push({ type: 'listItem', content: blocks.splice(0) });
-          places.push(place);
-          blocks.push(cut.block);
+          const { further, ...block } = cut.block;
+          if (!further && !block.listEnd) {
+            items.push({ type: 'listItem', content: blocks.splice(0) });
+            places.push(place);
+          }
+          if (!block.listEnd) blocks.push(block);
+          else if (block.shift) blocks.splice(0, blocks.length, block, ...blocks);
           lists.unshift(...cut.rest);
         }
       } else if (child.namespaceURI === NS.table && child.localName === 'table') {
