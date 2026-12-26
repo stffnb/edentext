@@ -25,6 +25,8 @@ const OPS = +(process.env.MONKEY_OPS ?? 60);
 const HF_OPS = +(process.env.MONKEY_HF_OPS ?? 8);
 const DOCS = process.env.MONKEY_DOC ? [process.env.MONKEY_DOC] : ['02-blocks.odt', '16-hf-variants.odt', '04-table.odt', '08-lists.odt', '12-notes.odt', '15-chapters.odt'];
 const { check, failures } = checker();
+// MONKEY_PASS=edit or =record runs one of the two passes alone, on the same seeds.
+const PASS = process.env.MONKEY_PASS;
 // A hard limit on the whole run, so a hang ends as a failure instead of never.
 const DEADLINE_MIN = +(process.env.MONKEY_DEADLINE_MIN ?? 45);
 setTimeout(() => { console.log(`✗ the run passed its ${DEADLINE_MIN} min limit`); process.exit(2); }, DEADLINE_MIN * 60_000).unref();
@@ -385,7 +387,7 @@ try {
   await page.waitForSelector('.tiptap-host .tiptap', { timeout: 30_000 });
 
   const retried = new Set();
-  for (let run = 0; run < RUNS; run++) {
+  for (let run = 0; run < RUNS && PASS !== 'record'; run++) {
     try {
       const seed = SEED + run;
       const doc = DOCS[run % DOCS.length];
@@ -499,7 +501,7 @@ try {
     }
   }
 
-  for (let run = 0; run < RUNS; run++) {
+  for (let run = 0; run < RUNS && PASS !== 'edit'; run++) {
     const seed = SEED + 100 + run, doc = ['02-blocks.odt', '08-lists.odt', '04-table.odt', '15-chapters.odt', '16-hf-variants.odt'][run % 5], r = mulberry32(seed);
     const before = await docJson();
     await page.setInputFiles('input.file-input[accept*=".odt"]', join(ROOT, 'tests/corpus', doc));

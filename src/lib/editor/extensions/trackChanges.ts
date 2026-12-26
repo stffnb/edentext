@@ -1392,10 +1392,11 @@ function restyled(step: Step, doc: PMNode): boolean {
   return !!pair && pair[0].content.eq(pair[1].content) && PMMark.sameSet(pair[0].marks, pair[1].marks) && pair[0].attrs.src === pair[1].attrs.src;
 }
 
-// Whether a transaction takes anything out of the document, restyled nodes aside.
+// Whether a transaction takes anything out of the document, restyled nodes and blocks put
+// above another aside.
 function removes(tr: Transaction): boolean {
   let gone = false;
-  tr.steps.forEach((s, i) => { if (!restyled(s, tr.docs[i]) && !retagged(s)) s.getMap().forEach((os, oe) => { if (oe > os) gone = true; }); });
+  tr.steps.forEach((s, i) => { if (!restyled(s, tr.docs[i]) && !retagged(s) && !(s instanceof ReplaceStep && putAbove(s, tr.docs[i]))) s.getMap().forEach((os, oe) => { if (oe > os) gone = true; }); });
   return gone;
 }
 
