@@ -228,6 +228,8 @@ export type Pop = {
   split: Map<Y.Item, Y.Item>;
   /** Blocks the step moved that another has since turned into one of another kind, by the original. */
   turned: Map<Y.Item, Y.Item>;
+  /** Originals in those, which stay out, with the copies that stand for them. */
+  stood: Copy[];
 };
 
 // `from`: the first element another client put into the block; it and all behind it go back as
@@ -291,10 +293,14 @@ export function originOf(tr: Y.Transaction, pop: Pop, it: Y.Item): Y.Item | null
  * Before a pop: text whose copy another client has since deleted is not restored, and text it
  * moved on (an Enter inside the copy) neither restored nor deleted. An element that stays
  * (another's, or a note anchor `keeps` holds) keeps the text the step parted off behind it.
+ * A copy among `waiting` was put back by a later step's undo, but had no place: its original
+ * comes back for it.
  */
-export function planPop(tr: Y.Transaction, step: Step, copies: Copies, keeps: (it: Y.Item) => boolean): Pop {
+export function planPop(tr: Y.Transaction, step: Step, copies: Copies, keeps: (it: Y.Item) => boolean, waiting: Homeless[]): Pop {
+  // Cuts the items where what waits begins and ends.
+  for (const { back } of waiting) Y.iterateDeletedStructs(tr, back, () => {});
   const again = copies.restored.get(step);
-  const pop: Pop = { back: new Spans(), stay: new Spans(), going: Y.createDeleteSet(), again: null, along: [], cut: new Spans(), whole: [], parted: new Map(), split: new Map(), turned: new Map() };
+  const pop: Pop = { back: new Spans(), stay: new Spans(), going: Y.createDeleteSet(), again: null, along: [], cut: new Spans(), whole: [], parted: new Map(), split: new Map(), turned: new Map(), stood: [] };
   // An element the pop restores takes its text back from where its first letter stands now; what
   // another client has split off behind it stays split off.
   const firstBox = new Map<Y.Item, Y.Item | null>();
@@ -337,6 +343,10 @@ export function planPop(tr: Y.Transaction, step: Step, copies: Copies, keeps: (i
   };
   // Elements that stay out, as another client took them out: no place for text to go back to.
   const out = new Map<Y.Item, Y.Item>();
+  const waits = (it: Y.Item) => waiting.filter((w) => Y.isDeleted(w.back, it.id));
+  // What held a text that waits comes back with it.
+  const holding = new Set<Y.Item>();
+  for (const p of pieces) if (!p.box && p.end.deleted && waits(p.end).length) for (let x = boxOf(p.src); x; x = boxOf(x)) holding.add(x);
   for (const { src, to, end, prev, last, cut, box } of [...pieces.filter((p) => p.box), ...pieces.filter((p) => !p.box)]) {
     // What went back along with a step's copies is linked to where it went: it returns itself.
     const linked = !!src.redone && src.redone.client === to.id.client && src.redone.clock === to.id.clock;
@@ -346,7 +356,7 @@ export function planPop(tr: Y.Transaction, step: Step, copies: Copies, keeps: (i
         if (linked) unlink(src);
         pop.whole.push({ from: end.id, to: src.id, len: 1 });
       }
-      else if (!Y.isDeleted(step.deletions, end.id)) { drop(step, src); out.set(src, to); }
+      else if (!holding.has(src) && !Y.isDeleted(step.deletions, end.id)) { drop(step, src); out.set(src, to); }
       continue;
     }
     if ((src.redone && !linked) || !src.deleted) { pop.stay.add(end, true); continue; }
@@ -354,7 +364,10 @@ export function planPop(tr: Y.Transaction, step: Step, copies: Copies, keeps: (i
     before = to.lastId;
     if (end.deleted) {
       if (last && behind) behind.last = true;
-      if (!Y.isDeleted(step.deletions, end.id)) drop(step, src);
+      const held = waits(end);
+      for (const w of held) release(w, end);
+      if (held.length && linked) unlink(src);
+      if (!held.length && !Y.isDeleted(step.deletions, end.id)) drop(step, src);
       continue;
     }
     // Still in the element the step wrote it into, that one's own copies followed.
@@ -383,6 +396,7 @@ export function planPop(tr: Y.Transaction, step: Step, copies: Copies, keeps: (i
     else {
       drop(step, src);
       pop.stay.add(end, true);
+      if (now) pop.stood.push({ from: src.id, to: end.id, len: end.length });
       // Right behind the copy or another part of it: one dragged off stays there.
       let l = whole ? here!.left : null;
       while (l?.deleted) l = l.left;
@@ -649,8 +663,17 @@ export function moveFilled(tr: Y.Transaction, pop: Pop, copied: Copied): void {
 export function moveTurned(tr: Y.Transaction, pop: Pop, copied: Copied): void {
   for (const [src, now] of pop.turned) {
     if (now.deleted || adjacent(src, now)) continue;
-    transplant(tr, pop, now, src.parent as Y.AbstractType<any>, src, copied);
+    const to = transplant(tr, pop, now, src.parent as Y.AbstractType<any>, src, copied);
+    src.redone ??= to.id;
     now.delete(tr);
+  }
+  // An earlier step finds the text it wrote by these links.
+  for (const { from, to } of pop.stood) {
+    const src = itemAt(tr, from), at = itemAt(tr, to), end = at && follow(tr, at);
+    if (!src?.deleted || src.redone || !end || end.deleted || end.length !== src.length) continue;
+    src.redone = end.id;
+    const text = boxOf(src), into = boxOf(end);
+    if (text?.deleted && into && src.parent instanceof Y.XmlText && end.parent instanceof Y.XmlText) text.redone ??= into.id;
   }
 }
 
@@ -763,6 +786,14 @@ export function homeless(tr: Y.Transaction, step: Step, deletions: Deletes, pop:
   for (const s of [...back, ...notes]) drop(step, s);
   return { back: setOf([...back, ...notes]), out: setOf(out) };
 }
+// Takes an item out of what waits, and what held nothing else of it.
+function release({ back }: Homeless, it: Y.Item): void {
+  drop({ deletions: back }, it);
+  const box = boxOf(it);
+  if (!box || !Y.isDeleted(back, box.id)) return;
+  for (let x = (box.content as Y.ContentType).type._start; x; x = x.right) if (x.countable && Y.isDeleted(back, x.id)) return;
+  release({ back, out: back }, box);
+}
 const nested = (it: Y.Item) => it.content instanceof Y.ContentType && !!it.content.type._start;
 /** What waits and the popped step typed goes back no more; a copy of other text still does. */
 export function forget(tr: Y.Transaction, { back }: Homeless, step: Step, copies: Copies): void {
@@ -830,7 +861,10 @@ function revive(tr: Y.Transaction, text: Y.Item): void {
     to = insert(tr, old, parent, old.parent === parent ? old : lastOf(parent));
     giveAttributes(old, to);
   }
-  insert(tr, text, (to.content as Y.ContentType).type, null);
+  const parent = (to.content as Y.ContentType).type;
+  let left = text.left;
+  while (left && follow(tr, left).parent !== parent) left = left.left;
+  insert(tr, text, parent, left && follow(tr, left));
 }
 const lastOf = (type: Y.AbstractType<any>) => { let l = type._start; while (l?.right) l = l.right; return l; };
 

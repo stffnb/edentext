@@ -520,10 +520,11 @@ export function attachYjsUndo(
         if (!step) return step;
         // A step popped again takes along what waited for it.
         waiting = waiting.filter((w) => w.step !== step);
-        for (const w of [...noPlace, ...waiting.map((x) => x.items)]) forget(t, w, step, copies);
+        const waits = [...noPlace, ...waiting.map((x) => x.items)];
+        for (const w of waits) forget(t, w, step, copies);
         joined = alignLinks(t, step.insertions, moves);
         // One nobody else's change reached goes Yjs's way.
-        pop = reached(t, step, authors.foreign) ? planPop(t, step, copies, (it) => keeps(it, authors.foreign)) : null;
+        pop = reached(t, step, authors.foreign) ? planPop(t, step, copies, (it) => keeps(it, authors.foreign), waits) : null;
         alignBeside(t, step.deletions);
         if (pop) placeRestored(t, step, pop);
         took = dropLost(t, step);

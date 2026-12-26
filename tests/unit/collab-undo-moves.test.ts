@@ -557,3 +557,44 @@ describe('undoing a block change the other edited in', () => {
     expect(a.ed.state.doc.textContent).toBe('before.alpha bravo charlie golf.behind.');
   });
 });
+
+// `heading0:bravo`: client 0 makes the paragraph with bravo a heading; one undoes all it did, then the other.
+describe('several changes, all undone by one and then by the other, end at the start', () => {
+  const formula = { type: 'formula', attrs: { latex: 'x' } }, note = (id: string) => ({ type: 'noteRef', attrs: { id, kind: 'endnote' } });
+  const p = (...parts: (string | object)[]) => ({ type: 'paragraph', content: parts.filter(Boolean).map((t) => (typeof t === 'string' ? { type: 'text', text: t } : t)) });
+  const row = (...cells: object[]) => ({ type: 'tableRow', content: cells.map((c) => ({ type: 'tableCell', content: [c] })) });
+  const START = { type: 'doc', content: [
+    p('delta alpha', note('n1'), ' bravo charlie.'), p('echo ', formula, 'foxtrot gulf.'), p('apple'), p('cargo hotel.'), p('bingo juliet'),
+    { type: 'table', content: [row(p('mango kilo', note('n2')), p('lima')), row(p('oscar'), p('nova')), row(p('papa'), p(''))] }, p('end.'),
+    { type: 'noteSection', content: ['n1', 'n2'].map((id) => ({ type: 'note', attrs: { id, kind: 'endnote' }, content: [{ type: 'text', text: 'body' }] })) }] };
+  const at = (ed: Editor, word: string) => { let pos = -1; ed.state.doc.descendants((n, q) => { if (pos < 0 && n.text?.includes(word)) pos = q + n.text.indexOf(word); }); return pos; };
+  const DO: Record<string, (ed: Editor, word: string, to: string) => unknown> = {
+    heading: (ed) => ed.commands.setHeading({ level: 1 }), list: (ed) => ed.commands.toggleBulletList(),
+    split: (ed) => ed.commands.splitBlock(), join: (ed) => ed.commands.joinBackward(),
+    formula: (ed) => ed.commands.insertContent(formula), image: (ed) => ed.commands.insertContent({ type: 'image', attrs: { src: PNG, width: 33 } }),
+    note: (ed, word) => { ed.commands.setTextSelection(at(ed, word) + word.length); ed.commands.insertNote('endnote'); },
+    cut: (ed, word) => ed.view.dispatch(ed.state.tr.delete(at(ed, word), at(ed, word) + word.length)),
+    rows: (ed) => ed.commands.sortTable({ keys: [{ column: 1, descending: true, type: 'auto' }], headerRow: false }),
+    up: (ed, word, to) => { ed.commands.setTextSelection({ from: at(ed, word), to: at(ed, to) }); ed.commands.sortParagraphs({ descending: false, type: 'auto' }); },
+    down: (ed, word, to) => { ed.commands.setTextSelection({ from: at(ed, word), to: at(ed, to) }); ed.commands.sortParagraphs({ descending: true, type: 'auto' }); },
+  };
+  it.each([
+    [0, 'heading0:bravo note0:charlie image1:charlie cut1:charlie'],
+    [0, 'list1:lima rows0:lima join1:lima cut1:lima'],
+    [0, 'rows0:lima list1:lima cut1:lima'],
+    [1, 'down0:delta-juliet up0:delta-juliet heading1:bravo formula0:charlie'],
+  ])('%i first: %s', async (first, script) => {
+    open([], START);
+    await relay();
+    const text = (ed: Editor) => ed.state.doc.textContent, start = text(cs[0].ed);
+    for (const step of script.split(' ')) {
+      const [, op, who, word, to] = /^(\w+)(\d):(\w+)(?:-(\w+))?$/.exec(step)!, { ed, undo } = cs[+who];
+      undo.undoManager.lastChange = 0;
+      ed.commands.setTextSelection(at(ed, word));
+      DO[op](ed, word, to);
+      await relay();
+    }
+    for (const c of [cs[first], cs[1 - first]]) while (c.undo.undoManager.undoStack.length) { c.undo.undoManager.undo(); await relay(); }
+    expect(cs.map((c) => text(c.ed))).toEqual([start, start]);
+  });
+});
