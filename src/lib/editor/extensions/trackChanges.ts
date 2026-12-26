@@ -1046,6 +1046,7 @@ export const TrackChanges = Extension.create<{ recording: () => boolean; author:
             tr.removeMark(from, to, deletion).removeMark(from, to, insertion).removeMark(from, to, formatChange);
             markRange(tr, from, to, insertion.create(attrs));
             markInsertedParagraphs(tr, from, to, attrs);
+            if (!transactions.some((t) => t.getMeta('uiEvent') || t.getMeta('paste'))) takeLiveLink(tr, from, to);
           }
           markInsertedLines(tr, ranges, fresh);
           recordTails(tr, transactions, fresh);
@@ -1206,6 +1207,27 @@ function recordLinks(tr: Transaction, transactions: readonly Transaction[], attr
     tr.removeMark(from, to, formatChange).removeMark(from, to, insertion).addMark(from, to, insertion.create(attrs));
     tr.insert(from, old);
   }
+}
+
+// Text typed beside text struck with the link an edit changed takes that link from it, where
+// with the edit accepted it would take the one of the text before it, or else of the new text.
+function takeLiveLink(tr: Transaction, from: number, to: number): void {
+  const { link, insertion, deletion } = tr.doc.type.schema.marks, $from = tr.doc.resolve(from);
+  if (to > $from.end() || !$from.parent.isTextblock) return;
+  const linksOf = (node?: PMNode) => (node?.marks ?? []).filter((m) => m.type === link);
+  const struck = (node: PMNode) => node.marks.find((m) => m.type === deletion)?.attrs.id as string | undefined;
+  const before: PMNode[] = [], after: PMNode[] = [];
+  $from.parent.forEach((node, offset) => {
+    const at = $from.start() + offset;
+    if (at + node.nodeSize <= from) before.unshift(node);
+    else if (at >= to) after.push(node);
+  });
+  const behind = after.findIndex((n) => !struck(n)), ahead = before.findIndex((n) => !struck(n));
+  const old = [...(ahead < 0 ? before : before.slice(0, ahead)), ...(behind < 0 ? after : after.slice(0, behind))], own = linksOf(tr.doc.nodeAt(from)!);
+  const fresh = after[behind], id = fresh?.marks.find((m) => m.type === insertion)?.attrs.id;
+  if (!id || !old.some((n) => struck(n) === id && PMMark.sameSet(linksOf(n), own))) return;
+  tr.removeMark(from, to, link);
+  for (const mark of linksOf(before[ahead] ?? fresh)) tr.addMark(from, to, mark);
 }
 
 // Every run a formatting step touched keeps the format it had before the edit: the first

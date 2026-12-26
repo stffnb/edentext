@@ -41,10 +41,25 @@ it('random formats of tables, rows and cells', async () => {
   for (const [start, ops] of tableEdits(1)) expect(await check(start, ops), JSON.stringify([start, ...ops])).toBeNull();
 });
 
-// Text typed at the start of a linked block takes the link or not by what stands struck there, so accepting is not compared.
-it('random links reject to the document', async () => {
-  for (const [start, ops] of linkEdits(1)) expect((await check(start, ops)) ?? '', JSON.stringify([start, ...ops])).toMatch(/^(?:accept: .*)?$/);
+it('random links', async () => {
+  for (const [start, ops] of linkEdits(1)) expect(await check(start, ops), JSON.stringify([start, ...ops])).toBeNull();
 }, 30000);
+
+// Beside the text struck with the old link, typing takes the one the text has now.
+it.each([
+  ['taken off', (e: any) => e.commands.unsetLink(), []],
+  ['changed', (e: any) => e.commands.setLink({ href: 'https://b.example/' }), ['https://b.example/']],
+])('typing at the start of text whose link was %s', async (_name, act, want) => {
+  for (const front of [true, false]) {
+    const e = open('<p><a href="https://a.example/">abcd</a></p><p>end</p>');
+    setRecordChanges(true);
+    await edit(e, [(x) => x.commands.setTextSelection({ from: 1, to: 5 }), act, (x) => { if (front) x.commands.setTextSelection(1); else x.commands.setTextSelection(x.state.selection.from); }, (x) => x.view.dispatch(x.state.tr.insertText('X'))]);
+    setRecordChanges(false);
+    const links: string[] = [];
+    settledDoc(e.state.doc, true).descendants((n: any) => { for (const m of n.marks) links.push(m.attrs.href); });
+    expect(links).toEqual(want);
+  }
+});
 
 // A DOCX keeps no record of the cells a paste split off, and neither file one of a column through a merged cell.
 it.each<[string, (doc: any) => Promise<any>, RegExp]>([
