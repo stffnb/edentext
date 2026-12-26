@@ -520,6 +520,14 @@ export class DocxStyles {
     this.readStyles(Array.from(doc.getElementsByTagNameNS(W, 'style')));
     // A file flagging no default style means the one Word names "Normal".
     if (!this.defaultParaStyle && this.ownRun.has('Normal')) this.defaultParaStyle = 'Normal';
+    // docDefaults hold for a paragraph of no style too: an empty default style carries them.
+    if (!this.defaultParaStyle && defs) {
+      const normal = doc.createElementNS(W, 'w:style'), name = doc.createElementNS(W, 'w:name');
+      for (const [k, v] of [['type', 'paragraph'], ['default', '1'], ['styleId', 'Normal']]) normal.setAttributeNS(W, `w:${k}`, v);
+      name.setAttributeNS(W, 'w:val', 'Normal');
+      normal.append(name);
+      this.readStyles([normal]);
+    }
   }
 
   // The w:style elements, or a table style's w:tblStylePr as a style of its own named `areaId`.
