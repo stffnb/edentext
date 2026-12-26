@@ -130,6 +130,9 @@ export type TableBreakBand = {
   gap: number;
 };
 
+// Below this no frame reaches past any page's text area worth the name (cutTallFrames).
+const MIN_CUT_PX = 150;
+
 const debugAccessors = new WeakMap<EditorView, () => PageBreakDebugSnapshot | null>();
 const paginating = new WeakMap<EditorView, () => boolean>();
 
@@ -137,6 +140,19 @@ const paginating = new WeakMap<EditorView, () => boolean>();
 // a false, or it pays for the redraw of the pass behind it.
 export function isPaginating(view: EditorView): boolean {
   return paginating.get(view)?.() ?? false;
+}
+
+const frameResized = new Set<EditorView>();
+// A frame that grew after a pass had measured it (its observer reports later than the pass
+// runs) needs another. A pass still due reads it as it is by then.
+export function repaginateResized(view: EditorView): void {
+  if (!paginating.has(view) || frameResized.has(view)) return;
+  frameResized.add(view);
+  requestAnimationFrame(() => {
+    frameResized.delete(view);
+    if (view.isDestroyed || isPaginating(view)) return;
+    view.dispatch(view.state.tr.setMeta('addToHistory', false).setMeta(FORCE_PAGE_RECALC, true).setMeta(LAYOUT_ANSWER, true));
+  });
 }
 
 // The page the last pass put each footnote's anchor on.
@@ -248,6 +264,64 @@ export function readVerticalMargins(dom: HTMLElement): VMargins {
     cycle: pageHeight + PAGE_GAP,
     grid: gridFromRuns(cs.getPropertyValue('--pb-page-runs'), pageHeight, base, cs.getPropertyValue('--pb-page-reach')),
   };
+}
+
+// The height of each section's paper and of its text area on the pages after its first, off
+// the lists Editor.svelte publishes; a section past a list takes its last.
+export function sectionHeights(cs: CSSStyleDeclaration, vm: VMargins): { paper: (i: number) => number; text: (i: number) => number } {
+  const papers = cs.getPropertyValue('--pb-section-page').split(',').map(Number);
+  const reach = cs.getPropertyValue('--pb-section-reach').split(',').map((g) => g.split('|').map(Number)).filter((g) => g.length === 4 && g.every(Number.isFinite));
+  const paper = (i: number) => {
+    const h = papers[Math.min(i, papers.length - 1)];
+    return Number.isFinite(h) && h > 0 ? h : vm.pageHeight;
+  };
+  return { paper, text: (i) => { const r = reach[Math.min(i, reach.length - 1)]; return paper(i) - (r?.[1] ?? vm.top) - (r?.[3] ?? vm.bottom); } };
+}
+
+// Cuts every frame taller than its section's text area off there, as both word processors do:
+// no page holds more of it, and it would run through the gap onto the next one's text. A box
+// over the text has the whole sheet.
+export function cutTallFrames(view: EditorView, vm: VMargins, paged = true): void {
+  const dom = view.dom as HTMLElement;
+  let heights: ReturnType<typeof sectionHeights> | null = null;
+  let block: Element | null = null, section = 0;
+  const px = (v: string) => parseFloat(v) || 0;
+  for (const f of dom.querySelectorAll<HTMLElement>('.image-node, .textbox-node')) {
+    const cut = f.dataset.frameCut !== undefined;
+    // No section's page is shorter than this: most frames need no look at theirs.
+    if (!cut && px(f.style.height) < MIN_CUT_PX) continue;
+    if (f.parentElement!.closest('.image-node, .textbox-node')) continue;
+    const box = f.classList.contains('textbox-node'), free = f.dataset.wrap === 'through';
+    if (free && !box) continue;
+    const cs = getComputedStyle(f), cell = f.closest('td, th');
+    heights ??= sectionHeights(getComputedStyle(dom), vm);
+    while (!block?.contains(f)) {
+      block = block ? block.nextElementSibling : dom.firstElementChild;
+      if (!block) return;
+      if (sectionOpenerEl(block) || block.querySelector(':scope > table[data-section-break="true"]')) section++;
+    }
+    let cap = paged ? heights[free ? 'paper' : 'text'](section) : Infinity;
+    if (cell) { const c = getComputedStyle(cell); cap -= px(c.paddingTop) + px(c.paddingBottom) + px(c.borderTopWidth) + px(c.borderBottomWidth); }
+    // Beside text on its line, what that hangs below the frame's foot; else its own distances.
+    if (!f.dataset.wrap && !f.classList.contains('image-line')) cap -= 0.3 * px(cs.fontSize);
+    else if (!free) cap -= Math.max(0, px(cs.marginTop)) + Math.max(0, px(cs.marginBottom));
+    cap = Math.floor(cap);
+    const rotor = f.querySelector<HTMLElement>(':scope > .textbox-rotor'), text = f.querySelector<HTMLElement>('.textbox-content');
+    if (cut && paged) f.style.setProperty('--frame-cap', `${cap}px`);
+    const tall = !paged ? false : box ? px(rotor!.style.minHeight || rotor!.style.height) > cap || (cut ? text!.scrollHeight > text!.clientHeight + 1 : px(f.style.height) > cap)
+      : px(f.style.height) > cap;
+    if (tall === cut) continue;
+    if (tall) {
+      f.dataset.frameCut = '';
+      f.style.setProperty('--frame-cap', `${cap}px`);
+      f.style.setProperty('--frame-mid', `${px(f.style.height) / 2}px`);
+      if (box) f.style.height = `${cap}px`;
+    } else {
+      delete f.dataset.frameCut;
+      f.style.removeProperty('--frame-cap');
+      if (box) f.style.height = `${rotor!.offsetHeight}px`;
+    }
+  }
 }
 
 // The content band of the page a document-px y falls on: where its body text may begin,
@@ -540,6 +614,11 @@ function exactLeft(view: EditorView, el: HTMLElement): number {
   return subPixel(leftInEditor(view, el), (el.getBoundingClientRect().left - box.left - dom.clientLeft) / scale);
 }
 // Whole layout units (1/64 px), so a pass measuring the same place writes the same value.
+// A footnote anchored in a later cell of a row that breaks, and the page it landed on.
+interface RowNote { id: string; row: HTMLElement; cell: number; page: number }
+
+// Where a leaf's text ends, spacers taken out.
+const footOf = (leaf: Leaf): number => leaf.naturalTop + leaf.naturalHeight;
 const layoutUnits = (px: number) => Math.round(px * 64) / 64;
 function staticLeft(view: EditorView, el: HTMLElement): number {
   return exactLeft(view, el) - (rtlAnchor(el) ? -(parseFloat(el.style.marginRight) || 0) : parseFloat(el.style.marginLeft) || 0);
@@ -579,7 +658,7 @@ function pagePlace(view: EditorView, el: HTMLElement, grid?: PageGrid): (() => v
 // table cell's, a text box's), and without an x from the block's own text edge.
 export function placeInColumn(view: EditorView, el: HTMLElement): void {
   if (together) together.push([view, el]);
-  else columnPlace(view, el, unpushedTops([[view, el]]))?.();
+  else columnPlace(view, el, unpushedTops([[view, el]]), () => readVerticalMargins(view.dom as HTMLElement).grid)?.();
 }
 
 // Inside `run` a frame placed in its column only queues, and all of them are placed as
@@ -610,7 +689,7 @@ function unpushedTops(frames: [EditorView, HTMLElement][]): Map<HTMLElement, num
   return tops;
 }
 
-function columnPlace(view: EditorView, el: HTMLElement, unpushed: Map<HTMLElement, number>): (() => void) | void {
+function columnPlace(view: EditorView, el: HTMLElement, unpushed: Map<HTMLElement, number>, gridOf: () => PageGrid): (() => void) | void {
   // A note is a textblock of its own, so a picture in one is anchored to it.
   const blockOf = (e: HTMLElement) => e.parentElement?.closest<HTMLElement>('p, h1, h2, h3, h4, h5, h6, .note');
   const block = blockOf(el);
@@ -636,7 +715,14 @@ function columnPlace(view: EditorView, el: HTMLElement, unpushed: Map<HTMLElemen
   }
   // Past the last line of a column its place is already the next one's top.
   if (columns && top < from - 1) return () => shiftX(el, shift);
-  const marginTop = `${Math.round(from + Number(el.dataset.columnY) - top)}px`;
+  let y = from + Number(el.dataset.columnY);
+  // A box of text that would run off its anchor's sheet moves up to end with it, as in both
+  // word processors; a shape without text may bleed off by design.
+  if (el.classList.contains('textbox-node') && el.textContent && !isPageless(view) && !(view.dom as HTMLElement).closest('.hf-zone')) {
+    const grid = gridOf(), page = grid.pageAt(from);
+    if (y < grid.bottomOf(page)) y = Math.max(Math.min(y, grid.topOf(page)), Math.min(y, grid.bottomOf(page) - el.offsetHeight));
+  }
+  const marginTop = `${Math.round(y - top)}px`;
   return () => {
     shiftX(el, shift);
     el.style.marginTop = marginTop;
@@ -994,7 +1080,7 @@ function placeFrames(frames: [EditorView, HTMLElement][], grid?: PageGrid): void
   for (const group of [frames.filter((f) => !inner(f)), frames.filter(inner)]) {
     const unpushed = unpushedTops(group);
     const writes = group.map(([view, el]) => (!el.isConnected ? undefined
-      : el.dataset.pageY != null ? pagePlace(view, el, gridOf(view)) : columnPlace(view, el, unpushed)));
+      : el.dataset.pageY != null ? pagePlace(view, el, gridOf(view)) : columnPlace(view, el, unpushed, () => gridOf(view))));
     for (const write of writes) write?.();
   }
 }
@@ -1286,8 +1372,8 @@ function decoSignature(decos: readonly Decoration[]): string {
 }
 
 // Everything a spacer's DOM is built from: the widget keeps its DOM while this stays the same.
-function spacerKey(p:{ height: number; row?: RowSpacer | null; lead?: boolean }): string {
-  if (!p.row) return `s${p.height}${p.lead ? 'l' : ''}`;
+function spacerKey(p:{ height: number; row?: RowSpacer | null; lead?: boolean; under?: boolean }): string {
+  if (!p.row) return `s${p.height}${p.lead ? 'l' : ''}${p.under ? 'u' : ''}`;
   return `r${p.height}|${p.row.columns}|${p.row.close}|${p.row.open}|${p.row.reach?.left}:${p.row.reach?.right}|${p.row.header?.html ?? ''}`;
 }
 
@@ -2083,14 +2169,10 @@ export const PageBreaks = Extension.create({
             .filter((f) => f.style.float && f.dataset.pageFloat == null && f.offsetHeight <= room && !insideBox(f, el))
             .map((f) => ({ el: f, rect: f.getBoundingClientRect() }));
         }
-        // Whether a block's text begins past `boundary` (px into the leaf), below a frame of its
-        // own that no page can hold: the pages the frame fills have no line to break at.
-        function startsBelowFrame(el: HTMLElement, boundary: number, scale: number, room: number): boolean {
-          const first = getLineRects(el)[0];
-          if (!first || (first.top - el.getBoundingClientRect().top) / scale - (leadBelow.get(el) ?? 0) <= boundary) return false;
-          return readFloats().some((f) => el.contains(f) && !insideBox(f, el) && f.dataset.pageFloat == null && f.offsetHeight > room
-            && f.getBoundingClientRect().bottom <= (first.top + first.bottom) / 2);
-        }
+        // Whether a frame of the block's own stands whole above its first line: that line can
+        // open the next page, where the frame fills the one it opens.
+        const underFrame = (el: HTMLElement, first: LineRect) => readFloats().some((f) => el.contains(f) && !insideBox(f, el)
+          && f.dataset.pageFloat == null && f.offsetHeight > 0 && f.getBoundingClientRect().bottom <= (first.top + first.bottom) / 2);
         const insideBox = (f: HTMLElement, el: HTMLElement) => {
           const box = f.parentElement?.closest('.textbox-node');
           return !!box && el.contains(box);
@@ -2153,7 +2235,7 @@ export const PageBreaks = Extension.create({
           hang = 0,
           below = -Infinity,
           opens = false,
-        ): { naturalLineTop: number; docPos: number; hyphen: boolean; rewraps: boolean } | null {
+        ): { naturalLineTop: number; docPos: number; hyphen: boolean; rewraps: boolean; under: boolean } | null {
           const lines = getLineRects(el);
           if (lines.length === 0) return null;
           const elRect = el.getBoundingClientRect();
@@ -2220,7 +2302,8 @@ export const PageBreaks = Extension.create({
           };
 
           // The last line no split may start on: the split before, or the end of a wrapped atom.
-          let floor = below === -Infinity ? (opens ? 0 : -1) : lines.findLastIndex((l) => toNatural(l.top) - lift <= below + 0.5);
+          const under = opens && below === -Infinity && underFrame(el, lines[0]);
+          let floor = below === -Infinity ? (opens && !under ? 0 : -1) : lines.findLastIndex((l) => toNatural(l.top) - lift <= below + 0.5);
           let k = -1;
           for (let i = floor + 1; i < lines.length; i++) {
             // A line's leading may hang past the page end (Leaf.hang), an in-line atom
@@ -2240,7 +2323,7 @@ export const PageBreaks = Extension.create({
             const at = lines.findLastIndex((l) => l.top <= top + 1);
             if (at > floor && (k < 0 || at < k)) k = at;
           }
-          if (k <= 0) return null;
+          if (k < 0 || (k === 0 && !under)) return null;
           // Widow: too few lines would carry over, so take one more down with them.
           if (lines.length - k < minLines && lines.length - minLines > floor) k = lines.length - minLines;
 
@@ -2297,7 +2380,7 @@ export const PageBreaks = Extension.create({
           if (k < minLines && tall && k0 >= minLines) [k, lo] = [k0, lo0];
           // Orphan: too few lines would stay behind — the caller pushes the whole
           // block to the next page instead, which is what Word/LibreOffice do.
-          if (k < minLines) return null;
+          if (k < minLines && !(k === 0 && under)) return null;
 
           // The carried line's box top lands on the page start; LibreOffice puts the lift
           // below the line instead — without it the rest of the block rides that high.
@@ -2313,7 +2396,7 @@ export const PageBreaks = Extension.create({
           // The spacer ends the line by force, so the hyphen the automatic break drew
           // has to be drawn again (`pb-hyphen`, editor.css).
           const hyphen = cs.hyphens === 'auto' && /^\p{L}{2}$/u.test(editorView.state.doc.textBetween(lo - 1, lo + 1));
-          return { naturalLineTop, docPos: lo, hyphen, rewraps: rewraps(lo, lines[k]) };
+          return { naturalLineTop, docPos: lo, hyphen, rewraps: rewraps(lo, lines[k]), under: k === 0 };
         }
 
         // The larger-of spacing model draws the space above as a margin (editor.css): it lies
@@ -2607,7 +2690,8 @@ export const PageBreaks = Extension.create({
             const cells = (Array.from(tr.children) as HTMLElement[])
               .filter(c => (c.tagName === 'TD' || c.tagName === 'TH') && !spanCells?.has(c));
             const baseline = cumulativeSpacerHeight;
-            let maxDelta = 0;
+            // The row grows by what its lowest cell does, not by the most any one was moved.
+            let [foot, drawnFoot] = [-Infinity, -Infinity];
             let rowStartSet = false;
             let rowLastLeafIdx = -1;
             for (const cell of cells) {
@@ -2631,10 +2715,13 @@ export const PageBreaks = Extension.create({
               // An alignment spacer keeps its cell inside the row's first part: no row growth.
               const leadEl = cell.querySelector<HTMLElement>(':scope > [data-cell-lead]');
               const lead = leadEl ? boxHeight(leadEl) : 0;
-              maxDelta = Math.max(maxDelta, cumulativeSpacerHeight - baseline - lead);
+              if (leaves.length > startIdx) {
+                const end = footOf(leaves[leaves.length - 1]);
+                foot = Math.max(foot, end);
+                drawnFoot = Math.max(drawnFoot, end + cumulativeSpacerHeight - baseline - lead);
+              }
             }
-            // The row's height grows by the tallest cell's spacer total.
-            cumulativeSpacerHeight = baseline + maxDelta;
+            cumulativeSpacerHeight = baseline + (rowStartSet ? Math.max(0, drawnFoot - foot) : 0);
             if (rowLastLeafIdx >= 0) leaves[rowLastLeafIdx].rowEnd = true;
           }
 
@@ -2713,6 +2800,11 @@ export const PageBreaks = Extension.create({
                   forceBreakBefore: !inTableCell && !!child.dataset?.pageBreakBefore,
                   sectionStart: !inTableCell && child.dataset?.sectionBreak === 'true',
                 });
+                continue;
+              }
+              // A columns fragment of one row no page's columns hold runs on in one (columnsFlow.ts).
+              if (child.dataset?.colLone !== undefined) {
+                walk(child, inTableCell);
                 continue;
               }
               // A multi-column section fragment: also atomic for spacer purposes (a
@@ -2868,6 +2960,7 @@ export const PageBreaks = Extension.create({
         // brings the pages back measures from scratch and announces what it finds.
         function suspendLayout() {
           editorView.dom.style.minHeight = '';
+          cutTallFrames(editorView, readVerticalMargins(editorView.dom), false);
           lastAnnounced = '';
           lastPlacementsKey = '';
           seenLayouts = new Map();
@@ -2907,6 +3000,7 @@ export const PageBreaks = Extension.create({
           void dom.offsetHeight; // force reflow
 
           const vm = readVerticalMargins(dom);
+          cutTallFrames(editorView, vm, !draft);
 
           const csRoot = getComputedStyle(dom);
           // Page 1's own header/footer (different first page) may reach further than the
@@ -2932,13 +3026,7 @@ export const PageBreaks = Extension.create({
             .map((g) => g.split('|').map(Number))
             .filter((g) => g.length === 4 && g.every(Number.isFinite));
           const insetAt = (i: number) => inset[Math.min(i, inset.length - 1)] ?? [0, 0, 0, 0];
-          // Its own paper's height (px), where the section has one — a landscape page
-          // amid portrait ones is shorter, and every page below it moves up.
-          const paper = csRoot.getPropertyValue('--pb-section-page').split(',').map(Number);
-          const paperAt = (i: number) => {
-            const h = paper[Math.min(i, paper.length - 1)];
-            return Number.isFinite(h) && h > 0 ? h : vm.pageHeight;
-          };
+          const { paper: paperAt, text: textHeight } = sectionHeights(csRoot, vm);
           // Mirrored margins: the padding draws the odd page's pair, so an even page's
           // blocks move right by the difference. Per section — a cover between mirrored
           // ones has margins of its own and mirrors nothing.
@@ -2977,8 +3065,6 @@ export const PageBreaks = Extension.create({
           const sided = inset.some((g) => g.some(Boolean)) || mirrors.some((g) => g.some(Boolean));
 
           const scale = getScaleFactor();
-          // The height of a section's text area on its pages after the first.
-          const textHeight = (section: number) => paperAt(section) - reachAt(section)[1] - reachAt(section)[3];
           const collected = collectLeaves(textHeight, scale);
           // A section on other paper than the one before begins a page, however it was
           // inserted: no page holds two sizes, and both word processors break there.
@@ -2994,17 +3080,27 @@ export const PageBreaks = Extension.create({
           // One placement of every leaf against a given per-page note reservation. It
           // owns all its accumulators, so the note fixed-point below can simply run it
           // again on a reservation that changed.
-          function placeLeaves(noteHeights: Map<string, number>, sepSpace: number) {
+          function placeLeaves(noteHeights: Map<string, number>, sepSpace: number, beside: RowNote[] = []) {
             // Its own copy: a broken row's cells take that row's place in it.
             const leaves = collected.slice();
             // Note heights each page's anchors have claimed so far, in flow order.
             const claimed = new Map<number, number>();
+            // The notes anchored past a broken row's first cell, and what `beside` — those of the
+            // run before — take on a page from the cells laid out ahead of theirs.
+            const rowNotes: RowNote[] = [];
+            let rowCell = 0;
+            const besideOn = (row: HTMLElement | undefined, pg: number) => (row
+              ? beside.reduce((sum, n) => sum + (n.row === row && n.cell > rowCell && n.page === pg ? noteHeights.get(n.id) ?? 0 : 0), 0) : 0);
             let cumulativeShift = 0;
             // Per-cell flow bracketing for a too-tall row (see Leaf flow markers): each
             // cell restarts from the shift inherited at the row top; the row then
             // advances the main shift by the tallest cell's added shift.
             let rowBaseline = 0;
-            let maxCellDelta = 0;
+            let [rowFoot, rowDrawnFoot] = [-Infinity, -Infinity];
+            const endCell = (last: Leaf) => {
+              rowFoot = Math.max(rowFoot, footOf(last));
+              rowDrawnFoot = Math.max(rowDrawnFoot, footOf(last) + cumulativeShift - alignLead - rowBaseline);
+            };
             // A cell's alignment spacer (`cellAlign`) keeps it inside the row's first part,
             // so it never grows the row.
             let alignLead = 0;
@@ -3038,6 +3134,7 @@ export const PageBreaks = Extension.create({
               height: number;
               row: RowSpacer | null;
               hyphen?: boolean;
+              under?: boolean;
               lead?: boolean;
               header?: { html: string; left: number; width: number };
             }[] = [];
@@ -3191,12 +3288,11 @@ export const PageBreaks = Extension.create({
               // Enter a cell flow: capture the previous cell's added shift, then restart
               // this cell from the row baseline so its measured tops align.
               if (leaf.cellStart) {
+                rowCell = leaf.rowStart ? 0 : rowCell + 1;
                 if (leaf.rowStart) {
                   rowBaseline = cumulativeShift;
-                  maxCellDelta = 0;
-                } else {
-                  maxCellDelta = Math.max(maxCellDelta, cumulativeShift - alignLead - rowBaseline);
-                }
+                  [rowFoot, rowDrawnFoot] = [-Infinity, -Infinity];
+                } else endCell(leaves[i - 1]);
                 cumulativeShift = rowBaseline;
                 alignLead = 0;
               }
@@ -3264,7 +3360,7 @@ export const PageBreaks = Extension.create({
               const endOn = (pg: number, from: number, shift: number): number => {
                 const start = pageContentStart(pg, topAt(pg), grid);
                 let end = grid.contentBottomOf(pg);
-                let taken = claimed.get(pg) ?? 0;
+                let taken = (claimed.get(pg) ?? 0) + besideOn(leaf.ofRow, pg);
                 if (taken) end -= Math.min(taken + sepSpace, roomOf(pg) - 1);
                 if (span?.cuts.has(pg)) end = Math.min(end, span.cuts.get(pg)!);
                 for (const anchor of leaf.refs ?? []) {
@@ -3312,6 +3408,7 @@ export const PageBreaks = Extension.create({
                 height: number;
                 docPos: number | null;
                 hyphen?: boolean;
+                under?: boolean;
                 row: RowSpacer | null;
                 bandOpenY: number | null;
                 reason: string;
@@ -3468,12 +3565,6 @@ export const PageBreaks = Extension.create({
                   if (!split && opens && minLines > 1) split = findLineSplit(leaf.el, boundary, scale, 1, textHeight(sectionIndex), tall, hang, below, opens);
                   const next = pg + 1;
                   const target = pageContentStart(next, topAt(next), grid);
-                  if (!split && startsBelowFrame(leaf.el, boundary, scale, textHeight(sectionIndex))) {
-                    pg = next;
-                    end = endOn(pg, -Infinity, shift);
-                    opens = true;
-                    continue;
-                  }
                   if (!split) {
                     if (opens || pushed || below !== -Infinity) break;
                     // Only a float no page can hold runs over: it moves nothing.
@@ -3495,6 +3586,7 @@ export const PageBreaks = Extension.create({
                       height: h,
                       docPos: split.docPos,
                       hyphen: split.hyphen,
+                      under: split.under,
                       row: null,
                       bandOpenY: target,
                       reason: 'line-split',
@@ -3779,7 +3871,7 @@ export const PageBreaks = Extension.create({
                     header = { html: repeated.html, left: Math.round((t.left - hb.left) / scale - inset), width: Math.round(t.width / scale) };
                   }
                 }
-                placements.push({ docPos: br.docPos, height: h, row: br.row, hyphen: br.hyphen, lead: br.reason === 'cell-align', header });
+                placements.push({ docPos: br.docPos, height: h, row: br.row, hyphen: br.hyphen, under: br.under, lead: br.reason === 'cell-align', header });
                 placementsDebug.push({
                   leafIndex: i,
                   docPos: br.docPos,
@@ -3802,6 +3894,7 @@ export const PageBreaks = Extension.create({
                 for (const br of applied) if (br.at <= dy + 0.5) shift += br.height;
                 const landed = grid.pageAt(leaf.naturalTop + dy + shift);
                 anchorPages.set(anchor.id, landed);
+                if (leaf.ofRow && rowCell) rowNotes.push({ id: anchor.id, row: leaf.ofRow, cell: rowCell, page: landed });
                 const h = noteHeights.get(anchor.id);
                 if (h !== undefined) claimed.set(landed, (claimed.get(landed) ?? 0) + h);
               }
@@ -3818,7 +3911,9 @@ export const PageBreaks = Extension.create({
 
               // Read after this leaf's own spacer, so the page is the one it really lands on.
               const landedPage = grid.pageAt(leaf.naturalTop + cumulativeShift - applied.reduce((sum, a) => sum + (a.split ? a.height : 0), 0));
+              const lone = leaf.columnsFragment ? null : leaf.el.closest<HTMLElement>('[data-col-lone]');
               if (leaf.columnsFragment) fragmentTops.set(leaf.el, leaf.naturalTop + cumulativeShift);
+              else if (lone && !fragmentTops.has(lone)) fragmentTops.set(lone, leaf.naturalTop + cumulativeShift);
               if (leaf.sectionStart) {
                 sectionStartPages.push(landedPage);
                 if (landedPage > sectionFirstPage) {
@@ -3854,8 +3949,8 @@ export const PageBreaks = Extension.create({
               // Leave a cell flow: the row's added shift is its tallest cell's; the main
               // flow continues below the row from there.
               if (leaf.rowEnd) {
-                maxCellDelta = Math.max(maxCellDelta, cumulativeShift - alignLead - rowBaseline);
-                cumulativeShift = rowBaseline + maxCellDelta;
+                endCell(leaf);
+                cumulativeShift = rowBaseline + Math.max(0, rowDrawnFoot - rowFoot);
                 alignLead = 0;
               }
               if (leaf.spanEnd && span) {
@@ -3894,7 +3989,7 @@ export const PageBreaks = Extension.create({
             }
             return {
               anchorPages, maxEffectiveBottom, sectionStartPages, sharedStarts, blankPages, placements, collapsedTrailing, pageStarts, allStarts, fragmentTops,
-              pageTopBlocks, topCells, sectionInsets, sectionTops, sideShifts, vShifts, tableBands, leavesDebug, placementsDebug, grid, noteInset,
+              pageTopBlocks, topCells, sectionInsets, sectionTops, sideShifts, vShifts, tableBands, leavesDebug, placementsDebug, grid, noteInset, rowNotes,
             };
           }
 
@@ -3917,7 +4012,17 @@ export const PageBreaks = Extension.create({
           }
 
           placedLines = new Map();
-          const placed = placeLeaves(noteHeights, sepSpace);
+          let placed = placeLeaves(noteHeights, sepSpace);
+          // A note anchored in a row's later cell takes room from the cells before it as well: placed
+          // again until the notes stay, each keeping the pages it was seen on from the third run.
+          let beside: RowNote[] = [];
+          const noteKey = (notes: RowNote[]) => notes.map((n) => `${n.id}@${n.page}`).sort().join();
+          for (let run = 1; run < 6 && noteKey(placed.rowNotes) !== noteKey(beside); run++) {
+            const seen = run < 3 ? [] : beside.filter((b) => !placed.rowNotes.some((n) => n.id === b.id && n.page === b.page));
+            if (run >= 3 && beside.length === seen.length + placed.rowNotes.length) break;
+            beside = [...placed.rowNotes, ...seen];
+            placed = placeLeaves(noteHeights, sepSpace, beside);
+          }
           placedLines = null;
           const reserved = reservationFor(placed.anchorPages, placed.grid);
           noteAnchorPages.set(editorView, placed.anchorPages);
@@ -4046,6 +4151,8 @@ export const PageBreaks = Extension.create({
                 const spacerEl = document.createElement('div');
                 spacerEl.dataset.pageBreakSpacer = 'true';
                 if (p.lead) spacerEl.dataset.cellLead = 'true';
+                // Below the frame it follows, or the frame would hide it.
+                if (p.under) spacerEl.style.clear = 'both';
                 // A negative one pulls the block above the padding — the only way up, since
                 // a box's height can't be.
                 spacerEl.style.height = `${Math.max(0, p.height)}px`;

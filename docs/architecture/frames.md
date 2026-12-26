@@ -59,7 +59,7 @@ whole: a box inside a box never enters the document.
 
 ## What a frame costs a big document
 
-Every frame is refitted by **one** `ResizeObserver` for the whole document, and a round's reads run before its writes: a per-view observer is delivered in a callback of its own, so the wrapper written for one frame makes the browser lay the document out again before the next one's `offsetWidth` is read — 1.4 s of forced layout on a document holding 450 frames, and the ProseMirror DOM observer flushes (each reading the selection, each another layout) once per callback on top. The size is read from the rotor, not taken from the observation: `offsetWidth` snaps to the pixel grid the frame sits on, and the fractional border box moves blocks below it by a pixel. Both node views also leave the DOM alone when `update()` brings the same `attrs` object — everything they write is drawn from the attrs, and text typed inside a box keeps them, so there is nothing to redraw.
+Every frame is refitted by **one** `ResizeObserver` for the whole document, and a round's reads run before its writes: a per-view observer is delivered in a callback of its own, so the wrapper written for one frame makes the browser lay the document out again before the next one's `offsetWidth` is read — 1.4 s of forced layout on a document holding 450 frames, and the ProseMirror DOM observer flushes (each reading the selection, each another layout) once per callback on top. The size is read from the rotor, not taken from the observation: `offsetWidth` snaps to the pixel grid the frame sits on, and the fractional border box moves blocks below it by a pixel. Both node views also leave the DOM alone when `update()` brings the same `attrs` object — everything they write is drawn from the attrs, and text typed inside a box keeps them, so there is nothing to redraw. A refit that changes the height of a frame in the flow asks for one more page pass (`repaginateResized`): the observer reports after the frame's passes, and a shape grows in steps as its text area narrows, so the last pass had measured a lower one.
 
 ## Clicking a float
 
@@ -88,6 +88,7 @@ Arrange group's stacking steps (`restackFrame`: Bring Forward / Send Backward an
 them from 0. Imports rank `draw:z-index` / `relativeHeight` among frames anchored nearby (`stackRank`); exports
 write the rank as it is, so it reads back as itself — LibreOffice renumbers every object on save.
 DOCX gives each frame its own `relativeHeight` (rank, then document order); LibreOffice 24.2 flips ties.
+A box of text over the text that would run off the end of its anchor's sheet moves up to end with it, at most to the sheet's top (`columnPlace`, probed); a shape without text and a picture may bleed off.
 
 ## Shapes (`utils/shapes.ts`)
 

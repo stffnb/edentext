@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
+import { setLayoutWriter } from '../../src/lib/editor/layoutWriter';
 import { describe, expect, it } from 'vitest';
 import { Editor } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
@@ -236,6 +237,74 @@ describe('a list cut by the columns flow', () => {
     editor.commands.setColumns(1);
     expect(JSON.stringify(editor.getJSON())).not.toContain('"joinPrev":true');
     editor.destroy();
+  });
+
+  // Paragraphs whose section a page end parted: between two of them, or in one.
+  const box = { type: 'contentControl', attrs: { kind: 'checkbox' } };
+  it.each<[string, string, number, string, number]>([
+    ['Backspace', 'second', 0, 'Backspace', 0],
+    ['Delete before', 'second', 0, 'Delete', -1],
+    ['Enter at the rest', 'second', 3, 'Enter', 0],
+    ['Enter in the rest', 'second', 3, 'Enter', 1],
+    ['Enter in a checklist item\'s rest', ' task', 3, 'Enter', 0],
+  ])('%s at a page end acts as in one section', (_, text, off, name, move) => {
+    const act = (parted: boolean) => {
+      const editor = open({ type: 'doc', content: [{ type: 'columns', attrs: { count: 2, gapCm: 0.5 }, content: [
+        p('first'), p('second'), ul(li({ type: 'paragraph', content: [box, { type: 'text', text: ' task one' }] })) ] }, p('tail')] });
+      const at = textAt(editor.state.doc, text, off);
+      if (parted && text === ' task') cut(editor, text, off);
+      else if (parted) {
+        const attrs = editor.state.doc.child(0).attrs, { columns, paragraph } = editor.schema.nodes;
+        editor.view.dispatch(editor.state.tr.split(off ? at : at - 1, off ? 2 : 1, off
+          ? [{ type: columns, attrs }, { type: paragraph, attrs: { joinPrev: true } }] : [{ type: columns, attrs }]).setMeta('addToHistory', false).setMeta(FLOW_TX, true));
+      }
+      const { doc } = editor.state;
+      const seam = off ? textAt(doc, text === ' task' ? 'sk one' : 'ond') : textAt(doc, 'second');
+      const caret = move < 0 ? textAt(doc, 'first', 5) : (parted ? seam : at) + move;
+      editor.commands.setTextSelection(caret);
+      editor.view.someProp('handleKeyDown', (f) => f(editor.view, new KeyboardEvent('keydown', { key: name })));
+      const after = joinedColumns(editor.state.doc).toJSON();
+      editor.destroy();
+      return after;
+    };
+    expect(act(true)).toEqual(act(false));
+  });
+
+  // Two people at the cut: a join would write the list past it anew, twice in the shared text.
+  it.each([['Enter', 0, 'one task| two'], ['Backspace', 0, 'one tas two'], ['Enter', 2, 'one task t|wo']] as const)(
+    '%s at a list\'s cut in a session leaves the items past it alone (%i)', (name, move, text) => {
+      const editor = open({ type: 'doc', content: [{ type: 'columns', attrs: { count: 2, gapCm: 0.5 }, content: [ul(li(p('one task two')), li(p('three')))] }, p('tail')] });
+      cut(editor, 'one task two', 8);
+      setLayoutWriter(editor.view, () => false);
+      editor.commands.setTextSelection(textAt(editor.state.doc, ' two') + move);
+      const parts: number[] = [];
+      editor.on('transaction', ({ transaction: t }) => parts.push(t.doc.childCount));
+      const event = new KeyboardEvent('keydown', { key: name });
+      if (!editor.view.someProp('handleKeyDown', (f) => f(editor.view, event)) && name === 'Backspace') {
+        const { from } = editor.state.selection;
+        editor.view.dispatch(editor.state.tr.delete(from - 1, from));
+      }
+      const items: string[] = [];
+      joinedColumns(editor.state.doc).descendants((n) => { if (n.type.name === 'listItem') items.push(n.textContent); });
+      expect(items.slice(0, -1).join('|')).toBe(text);
+      expect([...new Set(parts)]).toEqual([3]);
+      setLayoutWriter(editor.view, null);
+      editor.destroy();
+    });
+
+  it.each(cuts)('copied over the cut at "%s" + %i: as from the list in one', (text, off) => {
+    const copied = (parted: boolean, from: string) => {
+      const editor = open();
+      if (parted) cut(editor, text, off);
+      const { doc } = editor.state;
+      editor.commands.setTextSelection({ from: textAt(doc, from, 1), to: textAt(doc, 'tail') - 5 });
+      const { dom } = editor.view.serializeForClipboard(editor.state.selection.content());
+      editor.destroy();
+      return dom.innerHTML;
+    };
+    expect(copied(true, 'al')).toEqual(copied(false, 'al'));
+    if (off) return;
+    expect(copied(true, text)).toEqual(copied(false, text));
   });
 
   const key = (name: string, shiftKey = false) => (e: Editor) => {

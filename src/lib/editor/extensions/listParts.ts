@@ -7,6 +7,7 @@ import { ReplaceAroundStep, ReplaceStep, type Step } from '@tiptap/pm/transform'
 import { sameColumns } from '../../utils/columnWidths';
 import { seamDepth } from '../joinParts';
 import { FLOW_TX } from './columnsFlow';
+import { inSession } from '../layoutWriter';
 
 // A list columnsFlow cut at a page end is one list to the reader. An edit of its items first
 // joins the parts it reaches, and the flow cuts the list again where the page ends then.
@@ -57,6 +58,25 @@ export function joinListParts(tr: Transaction, reach: Reach = 'all'): boolean {
 export function listPartsJoined(state: EditorState, reach: Reach = 'all'): Transaction | null {
   const tr = state.tr;
   return joinListParts(tr, reach) ? tr.setMeta('addToHistory', false).setMeta(FLOW_TX, true) : null;
+}
+
+// Whether the caret is the first position of its columns section, or the last.
+function atPageEnd({ selection: { empty, $from } }: EditorState, dir: -1 | 1): boolean {
+  if (!empty || $from.depth < 2 || $from.node(1).type.name !== 'columns') return false;
+  if ($from.parentOffset !== (dir < 0 ? 0 : $from.parent.content.size)) return false;
+  for (let d = 1; d < $from.depth; d++) if ($from.index(d) !== (dir < 0 ? 0 : $from.node(d).childCount - 1)) return false;
+  return true;
+}
+
+/** The same for the page end the caret stands at in a columns section, before (`dir` 1) or after
+ *  it (-1): Backspace and Delete would join only its halves, which the flow cuts again. */
+function sectionsJoined(state: EditorState, dir: -1 | 1): Transaction | null {
+  if (!atPageEnd(state, dir)) return null;
+  const { $from } = state.selection;
+  const pos = dir < 0 ? $from.before(1) : $from.after(1);
+  const { nodeBefore: prev, nodeAfter: next } = state.doc.resolve(pos);
+  if (prev?.type.name !== 'columns' || next?.type !== prev.type || !sameColumns(prev.attrs, next.attrs)) return null;
+  return state.tr.join(pos, 1 + seamDepth(prev.lastChild, next.firstChild)).setMeta('addToHistory', false).setMeta(FLOW_TX, true);
 }
 
 /** The state with the selection's list whole, to read what a command would find. */
@@ -113,15 +133,19 @@ export function withListParts<T extends AnyExtension>(extension: T): T {
   const make = config.addCommands;
   if (make) config.addCommands = function () {
     return Object.fromEntries(Object.entries(make.call(this)).map(([name, of]) => [name,
-      REACH[name] ? (...args: never[]) => onWholeList(of(...args), REACH[name]) : of]));
+      REACH[name] ? (...args: never[]) => {
+        const run = of(...args), whole = onWholeList(run, REACH[name]);
+        return (props: CommandProps) => (name === 'splitListItem' && inSession(props.view) ? run : whole)(props);
+      } : of]));
   };
   return extension;
 }
 
-/** The keys that join, split or remove items at a cut meet one list. */
+/** The keys that join, split or remove items or paragraphs at a cut meet the uncut text. */
 export const ListParts = Extension.create({
   name: 'listParts',
-  priority: 1100,
+  // Ahead of every key that reads the list or paragraph at the caret (checklist.ts).
+  priority: 1110,
   addProseMirrorPlugins() {
     const { editor } = this;
     return [new Plugin({
@@ -137,7 +161,19 @@ export const ListParts = Extension.create({
           // An empty item ends the list at itself.
           if (event.key === 'Enter' && empty && $from.depth === 4 && !parent.content.size && $from.node(3).childCount === 1
             && reached(view.state.doc, $from.pos, $from.pos, 'near').length) return editor.commands.liftListItem('listItem');
-          const tr = edits ? listPartsJoined(view.state, 'near') : null;
+          // In a session the join would write every item past the cut anew, twice where another
+          // edits there. A key at the start of a rest acts at the end of the part before instead.
+          if (inSession(view) && empty && edits) {
+            const dir = event.key === 'Delete' ? 1 : -1;
+            const over = atPageEnd(view.state, dir) ? Selection.near(view.state.doc.resolve(dir < 0 ? $from.before(1) : $from.after(1)), dir) : null;
+            if (over && (dir < 0 ? parent : over.$from.parent).attrs.joinPrev) {
+              view.dispatch(view.state.tr.setSelection(over));
+              return false;
+            }
+            if (event.key === 'Enter') return false;
+          }
+          const tr = (edits ? listPartsJoined(view.state, 'near') : null)
+            ?? (event.key === 'Backspace' || event.key === 'Delete' ? sectionsJoined(view.state, event.key === 'Delete' ? 1 : -1) : null);
           if (tr) view.dispatch(tr);
           return false;
         },

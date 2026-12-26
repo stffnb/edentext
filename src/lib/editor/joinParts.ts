@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
-import type { Node as PMNode } from '@tiptap/pm/model';
+import { Fragment, Slice, type Node as PMNode } from '@tiptap/pm/model';
 import type { Transaction } from '@tiptap/pm/state';
+import { sameColumns } from '../utils/columnWidths';
 
 // The blocks columnsFlow.ts cuts at a page end: every part but the first carries `joinPrev`.
 // A list is cut level by level: its part opens with the marked rest of an item, and that with
@@ -29,6 +30,24 @@ export function mergeJoinedBlocks(blocks: PMNode[]): PMNode[] {
     else out.push(b);
   }
   return out;
+}
+
+/** A copy with the sections the flow cut at page ends, and the blocks in them, whole again;
+ *  one that starts in a cut block's rest is no part of a block elsewhere. */
+export function wholeCopy(slice: Slice): Slice {
+  const out: PMNode[] = [];
+  slice.content.forEach((node) => {
+    const prev = out[out.length - 1];
+    if (node.type.name === 'columns' && prev?.type === node.type && sameColumns(prev.attrs, node.attrs)) out[out.length - 1] = mergeParts(prev, node);
+    else out.push(node);
+  });
+  const own = (node: PMNode): PMNode => {
+    const first = node.firstChild, content = first && !node.isTextblock ? node.content.replaceChild(0, own(first)) : node.content;
+    if (!node.attrs.joinPrev) return content.eq(node.content) ? node : node.copy(content);
+    return node.type.create({ ...node.attrs, joinPrev: false }, content, node.marks);
+  };
+  if (out[0]) out[0] = own(out[0]);
+  return new Slice(Fragment.from(out), slice.openStart, slice.openEnd);
 }
 
 /** The attrs of the part a block goes on with past a page: a break or section start stays with

@@ -422,6 +422,27 @@ export const ColumnsFlow = Extension.create({
             sameColumnsAttrs(frags[i].node, next.node);
         }
 
+        // A row taller than all the columns of a page, in a fragment of its own, runs on in one
+        // column, which pageBreaks.ts cuts between lines page by page like a table in the body.
+        const isLone = (el: Element | null) => el instanceof HTMLElement && el.dataset.colLone !== undefined;
+        function loneRow(el: HTMLElement, node: PMNode, children: HTMLElement[], pagePx: number, scale: number): boolean {
+          const table = node.childCount === 1 && node.child(0).type.name === 'table' ? node.child(0) : null;
+          const rows = table && children[0] ? tableRows(children[0], table) : null;
+          if (!table || !rows) return false;
+          const map = TableMap.get(table);
+          for (let r = 1; r < rows.length; r++) if (rowBoundaryFree(map, r)) return false;
+          let px = rowHeights(rows, scale).reduce((a, b) => a + b, 0);
+          // As the page pass stretched it already, less the tenth a row at the limit may swing by.
+          if (isLone(el)) {
+            for (const tr of rows) px -= Math.max(0, ...Array.from(tr.cells, (c) => Array.from(c.querySelectorAll<HTMLElement>('[data-page-break-spacer]')).reduce((a, s) => a + s.offsetHeight, 0)));
+            px *= 1.1;
+          }
+          return px > Math.max(1, node.attrs.count as number) * pagePx;
+        }
+        // Whether a fragment goes on from a full page, and so opens the next.
+        const goesOn = (frags: Fragment[], i: number) =>
+          i > 0 && hasNextInChain(frags, i - 1) && !isLone(editorView.nodeDOM(frags[i - 1].pos) as Element | null);
+
         // True when nothing but empty paragraphs follows the fragment's chain (debug dump).
         function openAtDocEnd(frag: Fragment): boolean {
           let after = frag.pos + frag.node.nodeSize;
@@ -719,12 +740,12 @@ export const ColumnsFlow = Extension.create({
             const el = editorView.nodeDOM(pos) as HTMLElement | null;
             const nextEl = editorView.nodeDOM(frags[i + 1].pos) as HTMLElement | null;
             const nextFirst = nextEl?.firstElementChild;
-            if (!el || !nextFirst || opensPage(nextFirst) || !el.classList.contains('columns-node')) continue;
+            if (!el || !nextFirst || opensPage(nextFirst) || !el.classList.contains('columns-node') || isLone(el) || isLone(nextEl)) continue;
             const top = topWithin(el);
             if (Number.isNaN(top)) continue;
             const children = sectionBlocks(el);
             if (children.length !== node.childCount) continue;
-            const continued = i > 0 && hasNextInChain(frags, i - 1);
+            const continued = goesOn(frags, i);
             const count = Math.max(1, node.attrs.count as number);
             const { available, noted, spans, cut } = roomOf(el, children, top, continued, count, vm, scale);
             if (cut) continue;
@@ -771,7 +792,7 @@ export const ColumnsFlow = Extension.create({
             // After an op, only its own fragment and chained continuations are judged: a
             // continuation lands at a page top (a full page of room wherever it renders now),
             // anything else still sits where the layout before the op had left it.
-            const continued = i > 0 && hasNextInChain(frags, i - 1);
+            const continued = goesOn(frags, i);
             if (ops && !continued && i !== fixedAt) break;
             const { pos, node } = frags[i];
 
@@ -790,7 +811,7 @@ export const ColumnsFlow = Extension.create({
             }
 
             const el = editorView.nodeDOM(pos) as HTMLElement | null;
-            if (!el || !el.classList.contains('columns-node') || Number.isNaN(topWithin(el))) continue;
+            if (!el || !el.classList.contains('columns-node') || Number.isNaN(topWithin(el)) || isLone(el)) continue;
 
             // Its page's own content band (pageBreaks.ts): the section's header and
             // footer reach as far as they do, and its paper may be a different height.
@@ -1127,7 +1148,7 @@ export const ColumnsFlow = Extension.create({
           const frags = fragments();
           const vm = readVerticalMargins(editorView.dom);
           const scale = getScale();
-          const items: { from: number; to: number; height: number; plan: boolean; free: boolean }[] = [];
+          const items: { from: number; to: number; height: number; plan: boolean; free: boolean; lone?: string }[] = [];
           const widgets: Drawn['spacers'] = [];
           // A continuation's header copies go in first, so its plan is measured with them;
           // its plan and spill memory are of the rows without them.
@@ -1152,15 +1173,21 @@ export const ColumnsFlow = Extension.create({
             // Draft view waits for the page pass to place a new fragment, keeping the heights.
             if (Number.isNaN(topWithin(el))) return;
             // A chained continuation spans a full page wherever it renders right now.
-            const continued = i > 0 && hasNextInChain(frags, i - 1);
+            const continued = goesOn(frags, i);
             const top = topWithin(el);
             if (!continued) {
               const { start, end } = bandAt(vm, top);
               if (top < start - 1 || top >= end) continue;
             }
             const children = sectionBlocks(el);
+            const count = Math.max(1, node.attrs.count as number);
+            if (loneRow(el, node, children, (continued ? landingBand(vm, top) : bandAt(vm, top)).height, scale)) {
+              const gaps = `${count - 1} * ${getComputedStyle(el).columnGap}`;
+              items.push({ from: pos, to: pos + node.nodeSize, height: NaN, plan: false, free: false, lone: `column-count:auto;width:calc((100% - ${gaps}) / ${count})` });
+              continue;
+            }
             // The box is border-box: the space above a page break keeps on it is no room.
-            const { pad, available: room } = roomOf(el, children, top, continued, Math.max(1, node.attrs.count as number), vm, scale);
+            const { pad, available: room } = roomOf(el, children, top, continued, count, vm, scale);
             const available = Math.max(0, room + pad);
             const hasTable = children.some((c) => c.querySelector(':scope > table'));
 
@@ -1205,7 +1232,7 @@ export const ColumnsFlow = Extension.create({
           const heads = widgets.map((w) => (w.header && w.table !== undefined ? headerCopies(w.table, w.header) : []));
           const cells = tablesWholeInColumns() ? items.flatMap((d) => mergedCellPlaces(d.from, scale)) : [];
           const key = keyOf(
-            [...items.map((d) => `${d.from}:${d.to}:${style(d.height)}:${d.plan}:${d.free}`), ...cells.map((c) => `${c.from}:${c.style}`)],
+            [...items.map((d) => `${d.from}:${d.to}:${d.lone ?? style(d.height)}:${d.plan}:${d.free}`), ...cells.map((c) => `${c.from}:${c.style}`)],
             [...widgets.map((w, i) => `${w.pos}:${w.height}:${w.columns ?? 0}:${heads[i].join('')}`), ...leads.map((l) => `lead:${l.pos}:${l.heads.join('')}`)],
           );
           const found = decorations.find();
@@ -1222,7 +1249,7 @@ export const ColumnsFlow = Extension.create({
           if (key === live) return;
           decorations = items.length || leads.length
             ? DecorationSet.create(editorView.state.doc, [
-              ...items.map((d) => blockDeco(d.from, d.to, { style: style(d.height), ...(d.plan && { 'data-col-plan': '' }), ...(d.free && { 'data-col-free-rows': '' }) })),
+              ...items.map((d) => blockDeco(d.from, d.to, { style: d.lone ?? style(d.height), ...(d.lone && { 'data-col-lone': '' }), ...(d.plan && { 'data-col-plan': '' }), ...(d.free && { 'data-col-free-rows': '' }) })),
               ...cells.map((c) => Decoration.node(c.from, c.to, { style: c.style, ...(c.afterSpan && { 'data-col-after-span': '' }), ...(c.spans && { 'data-col-span-rows': '' }) }, { colCell: c.style })),
               ...widgets.flatMap((w, i) => [
                 Decoration.widget(w.pos, () => columnSpacer(w.height, w.columns), {
@@ -1264,7 +1291,7 @@ export const ColumnsFlow = Extension.create({
             const page = vm.grid.pageAt(top);
             const count = Math.max(1, node.attrs.count as number);
             const children = sectionBlocks(el);
-            const { available } = roomOf(el, children, top, i > 0 && hasNextInChain(frags, i - 1), count, vm, scale);
+            const { available } = roomOf(el, children, top, goesOn(frags, i), count, vm, scale);
             const contentPx = contentHeightPx(children, scale);
             const usedPerColumn = contentPx / count;
             const hasNext = hasNextInChain(frags, i);

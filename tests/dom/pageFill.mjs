@@ -6,15 +6,15 @@
 // until a second page and Backspace takes it away again. A line taller than a page, or a
 // reference wrapping over more than one, stays on the page it opens; the text goes on below it.
 // Blocks longer than a page fill their own section's text area on every page, also below a
-// break of their own or with text beside a frame, and leave the notes their room. What follows a
-// frame longer than a page stands right below it; a word broken over a page end keeps its hyphen.
+// break of their own or with text beside a frame, and leave the notes their room. A frame
+// longer than a page is cut at its end and what follows opens the next; a word broken over a page end keeps its hyphen.
 // A tall picture goes in at a size that fits.
 // run.mjs calls it; alone: `DOM_PORT=n node tests/dom/pageFill.mjs`.
 import { pathToFileURL } from 'node:url';
 import { checker, collectErrors, openApp, previewServer, settle } from '../browser.mjs';
 import { vectorHtml } from './rasterPdf.mjs';
 
-const ed = 'document.querySelector(".tiptap-host .tiptap").editor';
+const ed = 'document.querySelector(".tiptap-host .tiptap")?.editor';
 const lines = (n) => Array.from({ length: n }, (_, i) => `<p>line${i}</p>`).join('');
 
 export async function pageFill(browser, port, check, pageErrors) {
@@ -200,18 +200,25 @@ async function opened(browser, port, pageErrors, name, content, keys = {}) {
   return { page, close: () => context.close() };
 }
 
-// What follows a frame taller than a page stands right below it, or opens the next page where
-// the frame ends too far down for it.
+// A frame taller than a page is cut at the end of its text area and what follows opens the next
+// page; a box over the text that would run off its sheet moves up.
 export async function belowFrames(browser, port, check, pageErrors) {
   const box = (height) => ({ type: 'textBox', attrs: { width: 640, height, wrap: 'topBottom', align: 'left' }, content: plain(20) });
   const frame = (height) => p([box(height)]);
   const heading = { type: 'heading', attrs: { level: 2 }, content: [t('after')] };
-  for (const [name, content, below = 2] of [
-    ['a heading', [...plain(4), frame(1500), heading, ...plain(3)]],
-    ['a paragraph', [...plain(4), frame(1500), p(`after ${words(60)}`), ...plain(3)]],
-    ['an empty paragraph and a heading', [...plain(4), frame(1500), p([]), heading, ...plain(3)]],
-    ["the text of the frame's own paragraph", [...plain(4), p([box(1500), t(`after ${words(500)}`)]), p('end')], 3],
-    ['a heading with no room left', [...plain(4), frame(2030), heading, ...plain(3)], 0],
+  const diamond = { type: 'textBox', attrs: { width: 144, height: 96, wrap: 'inline', shapeKind: 'diamond', paddingCm: 0.15 }, content: plain(26) };
+  const over = { type: 'textBox', attrs: { width: 300, height: 60, wrap: 'through' }, content: plain(30) };
+  const tall = { type: 'textBox', attrs: { width: 400, height: 60, wrap: 'inline' }, content: plain(80) };
+  // `page`: the sheet what follows the frame stands on, at its top where `top`.
+  for (const [name, content, page_, top = true] of [
+    ['a heading below a frame longer than a page', [...plain(4), frame(1500), heading, ...plain(3)], 3],
+    ['a paragraph below a frame longer than a page', [...plain(4), frame(1500), p(`after ${words(60)}`), ...plain(3)], 3],
+    ["the text of the long frame's own paragraph", [...plain(4), p([box(1500), t(`after ${words(500)}`)]), p('end')], 3],
+    ['a paragraph below a box whose text is longer than a page', [...plain(4), p([tall]), p('after')], 3],
+    ['a paragraph below a picture longer than a page', [...plain(4), p([{ type: 'image', attrs: { src: PNG, width: 300, height: 1500 } }]), p('after')], 3],
+    // It grows in steps, each as its text area shrinks: the last one counts.
+    ['a paragraph below a shape grown by its text', [...plain(4), p([diamond]), p('after')], 3],
+    ['the anchor of a box over the text that would run off the sheet', [...plain(40), p([over, t('after')])], 1, false],
   ]) {
     const { page, close } = await opened(browser, port, pageErrors, name, content);
     try {
@@ -220,20 +227,107 @@ export async function belowFrames(browser, port, check, pageErrors) {
         const root = document.querySelector('.tiptap-host .tiptap');
         const range = document.createRange();
         range.selectNodeContents([...root.querySelectorAll('p, h2')].filter((b) => !b.closest('.textbox-node') && b.textContent.includes('after')).at(-1));
-        const end = root.querySelector('.textbox-node').getBoundingClientRect().bottom, line = [...range.getClientRects()].find((r) => r.width > 1 && r.bottom > end);
-        const sheet = sheets.findIndex((s) => line.top >= s.top && line.bottom <= s.bottom);
-        return { pages: sheets.length, sheet: sheet + 1, gap: Math.round(line.top - end), top: Math.round(line.top - sheets[sheet]?.top) };
+        const f = root.querySelector('.textbox-node, .image-node'), box = f.getBoundingClientRect();
+        const line = [...range.getClientRects()].find((r) => r.width > 1 && r.height < 60 && !(r.top >= box.top - 1 && r.bottom <= box.bottom + 1 && f.dataset.wrap !== 'through'));
+        const on = (r) => sheets.findIndex((s) => r.top >= s.top - 1 && r.bottom <= s.bottom + 1) + 1;
+        const cut = f.matches('.image-node') || getComputedStyle(f.querySelector('.textbox-content')).overflowY !== 'visible'
+          || f.querySelector('.textbox-content').scrollHeight <= box.height + 1;
+        return { pages: sheets.length, sheet: on(line), top: Math.round(line.top - sheets[on(line) - 1]?.top), frame: on(box), cut };
       });
-      check(below ? got.pages === below && got.sheet === 2 && got.gap > -4 && got.gap < 50 : got.pages === 3 && got.sheet === 3 && Math.abs(got.top - 78) < 12,
-        `${name} below a frame longer than a page ${below ? 'follows it directly' : 'opens the next page'} (${JSON.stringify(got)})`);
+      check(got.pages === page_ && got.sheet === page_ && got.frame > 0 && got.cut && (!top || Math.abs(got.top - 78) < 12),
+        `${name} ${top ? 'opens the next page' : 'keeps it on the page'}, no frame past its sheet (${JSON.stringify(got)})`);
     } finally {
       await close();
     }
   }
 }
 
-// A word hyphenated over a page end keeps its hyphen, right behind its first letters: on the
-// page and in the vector PDF. Beside pictures the layout settles there at once.
+// A table row no page's columns hold together runs on in one column: every line on a sheet, in
+// its text area, and the rows after it back in the columns; typed in and undone, the same.
+export async function tallRowInColumns(browser, port, check, pageErrors) {
+  const lines = (n, k) => Array.from({ length: n }, (_, i) => p(`${k}${i}`));
+  const row = (...cells) => ({ type: 'tableRow', content: cells.map((content) => ({ type: 'tableCell', content })) });
+  const content = [{ type: 'columns', attrs: { count: 3 }, content: [...plain(5),
+    { type: 'table', content: [row(lines(200, 'tall'), lines(1, 'side')), row(lines(3, 'low'), lines(1, 'side'))] }] }, p('after')];
+  const { page, close } = await opened(browser, port, pageErrors, 'row taller than its columns', content);
+  const read = () => page.evaluate(() => {
+    const sheets = [...document.querySelectorAll('.page-sheet')].map((s) => s.getBoundingClientRect());
+    const range = document.createRange();
+    let lost = 0;
+    for (const b of document.querySelectorAll('.tiptap-host .tiptap p')) {
+      range.selectNodeContents(b);
+      const r = range.getClientRects()[0];
+      const box = b.closest('.columns-node')?.getBoundingClientRect() ?? r;
+      if (!sheets.some((s) => r.top >= s.top + 70 && r.bottom <= s.bottom - 70 && r.right <= s.right) || r.bottom > box.bottom + 2 || r.right > box.right + 2) lost++;
+    }
+    return { pages: sheets.length, lost };
+  });
+  try {
+    const first = await read();
+    check(first.lost === 0 && first.pages === 5, `a row taller than a page's columns shows every line in the text area (${JSON.stringify(first)})`);
+    await page.locator('.tiptap-host .tiptap p', { hasText: /^tall120$/ }).click();
+    await page.keyboard.type('x');
+    await page.keyboard.press('ControlOrMeta+z');
+    await settle(page, true, 60_000, 1000);
+    const undone = await read();
+    check(JSON.stringify(undone) === JSON.stringify(first), `typing in it and undoing leaves the same pages (${JSON.stringify(undone)})`);
+  } finally {
+    await close();
+  }
+}
+
+// Rows taller than a page whose cells break at different heights: every line on a sheet, in its
+// text area and above the page's notes, also those anchored in a later cell; edited, the same.
+export async function tallRows(browser, port, check, pageErrors) {
+  const filled = (from, count, attrs) => p(Array.from({ length: count }, (_, i) => `w${from + i}${'kaeimlowt'.slice(0, (i * 7) % 10)}`).join(' '), attrs);
+  const table = (rows) => ({ type: 'table', content: rows.map((cells) => ({ type: 'tableRow', content: cells.map((content) => ({ type: 'tableCell', content })) })) });
+  const wide = { lineHeight: 1.6 }, spaced = { spaceBefore: 5, spaceAfter: 8 };
+  const uneven = [[3, 2], [4, 3], [5, 4], [3, 5], [4, 2], [5, 3], [3, 4], [4, 5], [5, 2], [3, 3], [4, 4], [5, 5]];
+  const cell = (r, c, n, id, attrs = wide, step = 53) => Array.from({ length: n }, (_, i) => {
+    const block = filled(r * 1000 + c * 500 + i * 80, 30 + ((r * 37 + c * step + i * 41) % 70), attrs);
+    return id && i === 1 ? { ...block, content: [...block.content, anchor(id)] } : block;
+  });
+  const note = (id) => ({ type: 'note', attrs: { id, kind: 'footnote' }, content: [t('a footnote of several lines '.repeat(12))] });
+  for (const [name, content] of [
+    ['uneven cells', [p('start'), table(uneven.map(([a, b], r) => [cell(r, 0, a + 1), cell(r, 1, b + 1)])), p('end')]],
+    ['uneven cells of spaced paragraphs', [p('start'), table(uneven.map(([a, b], r) => [cell(r, 0, a + 2, '', spaced, 17), cell(r, 1, b + 2, '', spaced, 17)])), p('end')]],
+    ['notes in the second cell', [p('start'), table(uneven.map(([a, b], r) => [cell(r, 0, a + 2), cell(r, 1, b, `n${r}`)])), p('end'),
+      { type: 'noteSection', content: uneven.map((_, r) => note(`n${r}`)) }]],
+  ]) {
+    const { page, close } = await opened(browser, port, pageErrors, name, content);
+    const read = () => page.evaluate(() => {
+      const root = document.querySelector('.tiptap-host .tiptap');
+      const sheets = [...document.querySelectorAll('.page-sheet')].map((s) => s.getBoundingClientRect());
+      const notes = [...root.querySelectorAll('.note')].map((n) => n.getBoundingClientRect());
+      const range = document.createRange();
+      let [lost, covered] = [0, 0];
+      const texts = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      while (texts.nextNode()) {
+        if (texts.currentNode.parentElement.closest('.note, [data-page-break-spacer]')) continue;
+        range.selectNodeContents(texts.currentNode);
+        for (const r of range.getClientRects()) {
+          const on = sheets.find((s) => r.top >= s.top + 70 && r.bottom <= s.bottom - 70);
+          if (!on) lost++;
+          else if (notes.some((n) => n.top >= on.top && n.bottom <= on.bottom && r.bottom > n.top + 2)) covered++;
+        }
+      }
+      return { pages: sheets.length, lost, covered };
+    });
+    try {
+      const first = await read();
+      check(first.lost === 0 && first.covered === 0, `rows taller than a page, ${name}: every line is in the text area (${JSON.stringify(first)})`);
+      await page.locator('.tiptap-host .tiptap td p').nth(1).click();
+      await page.keyboard.type('x');
+      await page.keyboard.press('ControlOrMeta+z');
+      await settle(page, true, 60_000, 1000);
+      const undone = await read();
+      check(JSON.stringify(undone) === JSON.stringify(first), `${name}: typing and undoing leaves the same pages (${JSON.stringify(undone)})`);
+    } finally {
+      await close();
+    }
+  }
+}
+
 export async function hyphenAtPageEnd(browser, port, check, pageErrors) {
   const long = 'internationalization characteristically misunderstandings telecommunications interchangeability responsibilities '.repeat(150);
   const keys = { 'edentext-hyphenation': 'true', 'edentext-doc-language': 'en-US' };
@@ -362,6 +456,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     await tallLines(browser, port, check, pageErrors);
     await longBlocks(browser, port, check, pageErrors);
     await belowFrames(browser, port, check, pageErrors);
+    await tallRowInColumns(browser, port, check, pageErrors);
     await hyphenAtPageEnd(browser, port, check, pageErrors);
     await insertedPictures(browser, port, check, pageErrors);
     check(pageErrors.length === 0, `no uncaught page error${pageErrors.length ? `: ${pageErrors.slice(0, 3).join(' | ')}` : ''}`);

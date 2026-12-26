@@ -33,6 +33,15 @@ the fragment went to the engine and a row was pushed past its last column. A row
 a column runs on from where it starts there, as the engine breaks it; one that would run past
 the last column goes to the next page (WebKit cut it off once a fragment started lower).
 
+A row taller than all the columns of a page cannot be shown in columns: a cut between pages
+needs a break in every cell, which the document model has no part for. The flow leaves it
+alone in its fragment (`loneRow`; rows a cell spans count as one), and that fragment runs on
+in a single column of the section's width (`data-col-lone`). `pageBreaks.ts` walks it like a
+table in the body, so its lines break page by page and none is clipped; the columns beside it
+stay empty, and the rows after it go on in columns below. Before the first cut a section's
+box is capped at twice the paper's height: Chromium took minutes to balance rows of many
+pages.
+
 ## Repeated header rows
 
 LibreOffice repeats a table's header rows at the top of every column the table goes on in,
@@ -121,3 +130,9 @@ items, two paragraphs of one, or in one. Each level the cut goes through opens i
 for the flow, the files, text export and undo's text comparison. `listStarts` counts a part on from the part before; the rest of an
 item (`data-item-rest`) counts nothing and shows no label. `listParts.ts` joins the parts an edit
 reaches before a list command, a sort, or Enter, Backspace or Delete at the cut; the flow cuts again.
+Backspace and Delete where a page end parts paragraphs join the sections first in the same way
+(`sectionsJoined`), and an Enter in a paragraph's rest leaves the block below it unmarked.
+In a shared session nothing is joined, as it would write the rest of the section anew under the other
+person's edits: Enter splits a part, and a key at a rest's start acts at the end of the part before.
+A copy or drag takes the parts of paragraphs, lists and tables, and of the section, as one
+(`wholeCopy`), or a paragraph copied over a page end arrived in two.

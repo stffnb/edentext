@@ -14,7 +14,7 @@ import { NodeSelection, Selection, TextSelection, Plugin } from '@tiptap/pm/stat
 import type { EditorState } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { EditorView } from '@tiptap/pm/view';
-import { placeFrameSoon, placeInColumn, placeTogether, freeDragX } from './pageBreaks';
+import { placeFrameSoon, placeInColumn, placeTogether, freeDragX, repaginateResized } from './pageBreaks';
 import { frameAlignAttr, fromSheet, liftPx } from '../../utils/frameAlign';
 import { posAtPoint } from './overlay';
 import { HANDLES, MIN_SIZE_PX, liftCm, asWrapSide, type WrapSide, inlineMargin, clamp, parsePx, frameMargins, parseWrapGap, wrapGapText, BOX_WRAP_GAP, type WrapGap, unstackFloat, pageContentHeightPx, sinkFrame, wrapGap, applyRunThrough, runInZone, setAcross, clearPagePlace, startFreeMove, startGroupMove, freeMoveTr, dragCopies, droppedFrameAttrs, takeFocus, pickFrame, frameOffsets, withKeptPictures, type WrapMode } from './image';
@@ -1792,7 +1792,9 @@ class TextBoxView {
     if (size.w && size.h) this.rotor.style.borderRadius = shapeRadius(this.attrs().shapeKind, size.w, size.h);
     this.resolvePreset(size);
     this.applyShapeInset(size);
+    const height = this.dom.style.height;
     this.fitWrapper(size);
+    if (this.dom.style.height !== height && this.attrs().wrap !== 'through') repaginateResized(this.view);
     // A right float's margin is computed from the wrapper width just set.
     this.applyWrap();
   }
