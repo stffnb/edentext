@@ -78,17 +78,31 @@ export function pdfPages(bytes) {
     const stream = [...contents.matchAll(/(\d+) 0 R/g)].map(([, cid]) => data(objs.get(+cid))).join('\n');
     let font = null;
     let text = '';
-    for (const [tok, name] of stream.matchAll(/\/([^\s/<>[\]()]+)\s+[-\d.]+\s+Tf|\((?:\\.|[^\\)])*\)|<[0-9A-Fa-f\s]*>|\bT\*|\bET\b/g)) {
-      if (name) font = fonts.get(name);
-      else if (tok[0] === '(') text += literal(tok);
+    // Where each string is drawn, in points from the page's top left (`runs`): q, Q, cm, Tm and Td.
+    const runs = [], stack = [];
+    let ctm = [1, 0, 0, 1, 0, 0], tm = ctm;
+    const times = ([a, b, c, d, e, f], [g, h, i, j, k, l]) => [a * g + b * i, a * h + b * j, c * g + d * i, c * h + d * j, e * g + f * i + k, e * h + f * j + l];
+    const put = (t) => { const [, , , , x, y] = times(tm, ctm); runs.push({ text: t, x: x - box[0], y: box[3] - y }); return t; };
+    for (const [tok, name] of stream.matchAll(/\/([^\s/<>[\]()]+)\s+[-\d.]+\s+Tf|\((?:\\.|[^\\)])*\)|<[0-9A-Fa-f\s]*>|\bT\*|\bET\b|\bBT\b|(?<![\w/.])[qQ](?![\w.])|(?:-?[\d.]+\s+){6}(?:cm|Tm)\b|(?:-?[\d.]+\s+){2}Td\b/g)) {
+      const nums = /(cm|Tm|Td)$/.test(tok) && tok[0] !== '(' && tok.split(/\s+/).slice(0, -1).map(Number);
+      if (nums) {
+        if (tok.endsWith('cm')) ctm = times(nums, ctm);
+        else tm = tok.endsWith('Tm') ? nums : times([1, 0, 0, 1, ...nums], tm);
+      } else if (tok === 'q') stack.push(ctm);
+      else if (tok === 'Q') ctm = stack.pop() ?? ctm;
+      else if (tok === 'BT') tm = [1, 0, 0, 1, 0, 0];
+      else if (name) font = fonts.get(name);
+      else if (tok[0] === '(') text += put(literal(tok));
       else if (tok[0] === '<') {
         const map = font ? cmapOf(font) : new Map();
         const h = tok.slice(1, -1).replace(/\s/g, '').toUpperCase();
         const w = map.width ?? 4;
-        for (let i = 0; i < h.length; i += w) text += map.get(h.slice(i, i + w)) ?? '';
+        let t = '';
+        for (let i = 0; i < h.length; i += w) t += map.get(h.slice(i, i + w)) ?? '';
+        text += put(t);
       } else text += ' ';
     }
-    pages.push({ w: box[2] - box[0], h: box[3] - box[1], text: text.replace(/\s+/g, ' ') });
+    pages.push({ w: box[2] - box[0], h: box[3] - box[1], text: text.replace(/\s+/g, ' '), runs });
   };
   const catalog = [...objs.values()].find((o) => /\/Type\s*\/Catalog\b/.test(o.dict));
   walk(ref(catalog.dict, 'Pages'));

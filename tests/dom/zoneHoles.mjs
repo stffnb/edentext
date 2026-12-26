@@ -5,6 +5,7 @@
 import { pathToFileURL } from 'node:url';
 import { zipSync, strToU8 } from 'fflate';
 import { checker, collectErrors, devServer, openApp, settle } from '../browser.mjs';
+import { pdfPages } from '../smoke/pdfPages.mjs';
 import { vectorHtml } from './rasterPdf.mjs';
 
 const NS = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"'
@@ -29,7 +30,7 @@ const box = ([x, y, w, h], wrap = 'Square" wrapText="bothSides', behind = 0) => 
 const frame = '<w:framePr w:w="3402" w:h="1701" w:hRule="exact" w:hSpace="142" w:wrap="around" w:vAnchor="page" w:hAnchor="page" w:x="1134" w:y="1134"/>';
 
 // A4, 3 cm above and below the text, 2 cm beside it; `zones` as [kind, type, xml].
-function docx(content, zones) {
+function docx(content, zones, mirror = false) {
   const part = (i) => `${zones[i][0]}${i}.xml`;
   const files = {
     '[Content_Types].xml': `${XML}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>`
@@ -38,9 +39,14 @@ function docx(content, zones) {
     '_rels/.rels': `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${REL}/officeDocument" Target="word/document.xml"/></Relationships>`,
     'word/_rels/document.xml.rels': `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${zones.map(([kind], i) => `<Relationship Id="z${i}" Type="${REL}/${kind}" Target="${part(i)}"/>`).join('')}</Relationships>`,
     'word/document.xml': `${XML}<w:document ${NS}><w:body>${content}<w:sectPr>${zones.map(([kind, type], i) => `<w:${kind}Reference w:type="${type}" r:id="z${i}"/>`).join('')}`
-      + '<w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1701" w:right="1134" w:bottom="1701" w:left="1134" w:header="567" w:footer="567" w:gutter="0"/>'
+      + '<w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1701" w:right="${mirror ? 2268 : 1134}" w:bottom="1701" w:left="1134" w:header="567" w:footer="567" w:gutter="0"/>'
       + `${zones.some(([, type]) => type === 'first') ? '<w:titlePg/>' : ''}</w:sectPr></w:body></w:document>`,
   };
+  if (mirror) {
+    files['[Content_Types].xml'] = files['[Content_Types].xml'].replace('</Types>', '<Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/></Types>');
+    files['word/_rels/document.xml.rels'] = files['word/_rels/document.xml.rels'].replace('</Relationships>', `<Relationship Id="s" Type="${REL}/settings" Target="settings.xml"/></Relationships>`);
+    files['word/settings.xml'] = `${XML}<w:settings ${NS}><w:mirrorMargins/></w:settings>`;
+  }
   zones.forEach(([kind, , xml], i) => { files[`word/${part(i)}`] = `${XML}<w:${kind === 'header' ? 'hdr' : 'ftr'} ${NS}>${xml}</w:${kind === 'header' ? 'hdr' : 'ftr'}>`; });
   return Buffer.from(zipSync(Object.fromEntries(Object.entries(files).map(([k, v]) => [k, strToU8(v)]))));
 }
@@ -90,16 +96,27 @@ const NONE = [
   ['in front of the text', box([2, 2, 6, 3], 'None')], ['behind the text', box([2, 2, 6, 3], 'None', 1)], ['above the text', box([2, 1, 6, 1.5])],
 ];
 
+const left = ['header', 'default', box([2, 2, 6, 3])];
+const PRINTED = [
+  ['a box on each page', body(60), [left]],
+  ['a box over the text, on each page', body(60), [['header', 'default', box([2, 2, 6, 3], 'TopAndBottom')]]],
+  ['a table over three pages', body(3) + table(100), [left, ['footer', 'default', box([2, 24, 6, 3])]]],
+  ['a footer box over the text', body(60), [left, ['footer', 'default', box([4, 24, 12, 3], 'TopAndBottom')]]],
+  ['page breaks before paragraphs', body(2) + para('Q1 alpha beta', '<w:pageBreakBefore/>') + body(2) + para('Q2 alpha beta', '<w:pageBreakBefore/>'), [left]],
+  ['two boxes', body(40), [['header', 'default', box([2, 2, 5, 3]) + box([14, 2, 5, 6])]]],
+  ['mirrored margins', body(75), [left], true],
+];
+
 export async function zoneHoles(browser, port, check, pageErrors) {
   let page = null;
   // A fresh page each, or the app brings the last document back.
-  const open = async (content, zones) => {
+  const open = async (content, zones, mirror) => {
     await page?.context().close();
     page = await (await browser.newContext({ viewport: { width: 1200, height: 1300 }, locale: 'en-US', serviceWorkers: 'block' })).newPage();
     collectErrors(page, pageErrors, 'header holes: ');
     await page.goto(`http://localhost:${port}/`, { waitUntil: 'load' });
     await page.waitForFunction(() => document.querySelector('.tiptap-host .tiptap')?.editor, null, { timeout: 60_000 });
-    await page.setInputFiles('input.file-input[accept*=".odt"]', { name: 'x.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: docx(content, zones) });
+    await page.setInputFiles('input.file-input[accept*=".odt"]', { name: 'x.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: docx(content, zones, mirror) });
     await page.waitForFunction(() => /^(P1|T0)/.test(document.querySelector('.tiptap-host .tiptap').textContent), null, { timeout: 30_000 });
     await settle(page, true);
   };
@@ -134,6 +151,22 @@ export async function zoneHoles(browser, port, check, pageErrors) {
     await settle(page, true);
     const html = await vectorHtml(page);
     check((html.match(/data-page-hole/g) ?? []).length >= before.lines.length, 'the vector PDF\'s print page holds the same floats');
+    // Each line of the vector PDF stands where the page has it, and no page is added.
+    for (const [name, content, zones, mirror] of PRINTED) {
+      await open(content, zones, mirror);
+      const live = await page.evaluate(read), paper = await vectorHtml(page);
+      check(!live.over.length, `${name}: the page keeps clear (over ${JSON.stringify(live.over.slice(0, 3))})`);
+      // Only Chromium prints to a file.
+      if (browser.browserType().name() !== 'chromium') continue;
+      const sheet = await browser.newPage();
+      await sheet.setContent(paper, { waitUntil: 'load' });
+      const pages = pdfPages(await sheet.pdf({ preferCSSPageSize: true }));
+      await sheet.close();
+      const cm = (pt) => pt / 72 * 2.54;
+      const off = live.lines.flatMap((lines, p) => lines.filter(([left, top, , bottom]) => !pages[p]?.runs.some((r) => r.text.trim() && near(cm(r.x), left, 0.1) && cm(r.y) > top && cm(r.y) < bottom + 0.05))
+        .map((l) => `${p + 1}:${l.slice(0, 2).map((v) => v.toFixed(1))}`));
+      check(pages.length === live.lines.length && !off.length, `${name}: the vector PDF sets each line there too (${pages.length} of ${live.lines.length} pages, off ${off.length}: ${off.slice(0, 4).join(' ')})`);
+    }
   } finally {
     await page?.context().close();
   }

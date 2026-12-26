@@ -364,7 +364,25 @@ function partText(whole: El, rest: El, hyphen?: boolean): void {
 
 // Ends a page: a paragraph or table goes on in a second one, as the page's parser ends a
 // paragraph where a block begins and a table's own borders would frame the notes.
-function putFoot(foot: El, { before, text, hyphen }: Spot, forced: boolean, repeats: boolean): void {
+// Where a block begins with the floats that keep it clear of a header's frames (printHoles.ts).
+const withHoles = (el: El): El => {
+  while (el.previousElementSibling?.matches('[data-page-hole]')) el = el.previousElementSibling as El;
+  return el;
+};
+
+// How far below its page's text area a table goes on under a header's frame, which no float clears for rows.
+function rowGaps(live: El): number[] {
+  const { grid } = readVerticalMargins(live), base = live.getBoundingClientRect().top, k = drawnZoom(live);
+  const holes = document.documentElement.style.getPropertyValue('--pb-zone-holes') !== '';
+  return pageSpacers(live).map(({ spacer }) => {
+    if (!holes || !spacer.closest('tr')) return 0;
+    const top = (spacer.getBoundingClientRect().bottom - base) / k;
+    return top - grid.contentTopOf(grid.pageAt(top + 1));
+  });
+}
+
+// `gap`: the room kept above the rows of a table that goes on.
+function putFoot(foot: El, { before, text, hyphen }: Spot, forced: boolean, repeats: boolean, gap: number): void {
   if (!text && before.tagName !== 'TR') {
     // No space above the first block, in a list the one of its first paragraph; a manual break keeps its own.
     if (!forced) for (let el: El | null = before; el && !el.matches(BREAKS); el = el.matches('ul, ol, li') ? el.firstElementChild as El | null : null) {
@@ -372,8 +390,8 @@ function putFoot(foot: El, { before, text, hyphen }: Spot, forced: boolean, repe
       if (el.matches(BLOCK)) el.style.paddingTop = '0';
     }
     // No space below the last block, which could push an empty foot over the page's end.
-    if (!foot.childElementCount) for (let el = before.previousElementSibling as El | null; el; el = el.matches('ul, ol, li') ? el.lastElementChild as El | null : null) el.style.marginBottom = '0';
-    before.before(foot);
+    if (!foot.childElementCount) for (let el = withHoles(before).previousElementSibling as El | null; el; el = el.matches('ul, ol, li') ? el.lastElementChild as El | null : null) el.style.marginBottom = '0';
+    withHoles(before).before(foot);
     return;
   }
   const whole = text ? before : before.closest('table')!, rest = whole.cloneNode(false) as El;
@@ -394,6 +412,7 @@ function putFoot(foot: El, { before, text, hyphen }: Spot, forced: boolean, repe
   }
   if (text) partText(whole, rest, hyphen);
   else partBox(whole, rest);
+  if (gap) rest.style.setProperty('margin-top', `${cut2(gap)}px`, 'important');
   whole.after(foot, rest);
 }
 
@@ -423,7 +442,7 @@ export async function placeNotes(host: El, css: string, sheets: Sheet[], tags: {
     return;
   }
   const { grid } = readVerticalMargins(live), ends = pageSpacers(live).map((s) => s.page);
-  const found = editorSpots(live, host), needed = carried.length ? Infinity : Math.max(held, ...items.map((i) => i.page));
+  const gaps = rowGaps(live), found = editorSpots(live, host), needed = carried.length ? Infinity : Math.max(held, ...items.map((i) => i.page));
   const looks = getComputedStyle(live);
   const look = [...INHERITED, ...SEPARATOR].map((p) => [p, looks.getPropertyValue(p)]).filter(([, v]) => v).map((p) => p.join(':')).concat('color:var(--color-page-text)').join(';');
 
@@ -455,7 +474,7 @@ export async function placeNotes(host: El, css: string, sheets: Sheet[], tags: {
     sheetOf.set(el, index);
     area.append(el);
   }
-  const placed: { foot: El; spot: Spot; forced: boolean; carry?: number; repeats: boolean }[] = [];
+  const placed: { foot: El; spot: Spot; forced: boolean; carry?: number; repeats: boolean; gap: number }[] = [];
   try {
     await Promise.all(Array.from(paper.querySelectorAll('img'), (img) => img.decode().catch(() => {})));
     section.style.height = '0';
@@ -465,7 +484,7 @@ export async function placeNotes(host: El, css: string, sheets: Sheet[], tags: {
     for (let i = Math.min(found.length, needed) - 1; i >= 0; i--) { const s = found[i]; if (s && 'row' in s) spots[i] = partRow(s); }
     // In one length, a frame hanging below its page would push the next one's text aside.
     const opening = [...forced, ...spots.flatMap((s) => (s && !s.text && s.before.tagName !== 'TR' ? [s.before] : []))];
-    for (const el of opening) el.classList.add('print-opens');
+    for (const el of opening) withHoles(el).classList.add('print-opens');
     const topChild = (el: Element): El => (sheetOf.has(el) ? (el as El) : topChild(el.parentElement!));
     // Where the page before a spot ends, with the space below its last block (`end`) and without, and the one after it begins.
     const at = ({ before, text }: Spot): { end: number; bottom: number; start: number } => {
@@ -491,8 +510,8 @@ export async function placeNotes(host: El, css: string, sheets: Sheet[], tags: {
         const end = last?.height && last.top + line < start ? last.top + line : start;
         return { end, bottom: end, start };
       }
-      const above = before.previousElementSibling;
-      const start = box.top - shift, cs = above && getComputedStyle(above);
+      const head = withHoles(before), above = head.previousElementSibling;
+      const start = Math.min(box.top - shift, head.getBoundingClientRect().top), cs = above && getComputedStyle(above);
       const bottom = cs ? above.getBoundingClientRect().bottom - drawnShift(cs) : start;
       return { end: cs ? Math.min(start, bottom + px(cs.marginBottom)) : start, bottom: Math.min(start, bottom), start };
     };
@@ -612,7 +631,7 @@ export async function placeNotes(host: El, css: string, sheets: Sheet[], tags: {
       const notes = due(spot), least = notes.length ? bottom - roomOf(notes) : begin + height + over, between = !spot.text && spot.before !== section;
       const under = at(spot).end;
       // The space below such a frame falls away at the page's end.
-      if (between && at(spot).start > least) for (const frame of Array.from(spot.before.previousElementSibling?.querySelectorAll<El>('.print-frame, img') ?? [])) {
+      if (between && at(spot).start > least) for (const frame of Array.from(withHoles(spot.before).previousElementSibling?.querySelectorAll<El>('.print-frame, img') ?? [])) {
         if (getComputedStyle(frame).float !== 'none' && frame.getBoundingClientRect().bottom > under) frame.style.marginBottom = '0';
       }
       const below = at(spot).start, clears = between && below > under + 0.5 && below <= least;
@@ -632,7 +651,7 @@ export async function placeNotes(host: El, css: string, sheets: Sheet[], tags: {
         foot.prepend(copy.cloneNode(true));
       }
       if (notes.length) (foot.firstElementChild as El).dataset.notePageFirst = 'true';
-      const put = { foot, spot, forced: forced.has(spot.before), carry: spot.before === section ? undefined : carry(spot), repeats: true };
+      const put = { foot, spot, forced: forced.has(spot.before), carry: spot.before === section ? undefined : carry(spot), repeats: true, gap: 0 };
       placed.push(put);
       left = left.filter((n) => !notes.includes(n));
       if (spot.before === section) break;
@@ -646,12 +665,16 @@ export async function placeNotes(host: El, css: string, sheets: Sheet[], tags: {
         const row = spot.before, own = left.filter(({ copy }) => row.contains(anchors.get(copy.dataset.noteId) ?? null));
         if (repeated + row.offsetHeight + roomOf(own) > sheets[sheet].height - 6) [repeated, put.repeats] = [0, false];
       }
+      if (spot.before.tagName === 'TR') {
+        const gap = (gaps[spots.indexOf(spot)] ?? 0) - repeated;
+        if (gap > 2) { put.gap = gap; lead += gap; }
+      }
       first = forced.has(spot.before) && !!sectionOpenerEl(spot.before);
     }
-    for (const el of opening) el.classList.remove('print-opens');
+    for (const el of opening) withHoles(el).classList.remove('print-opens');
     // From the end, so the places found in the text still stand.
-    for (const { foot, spot, forced: opens, carry, repeats } of placed.reverse()) {
-      putFoot(foot, spot, opens, repeats);
+    for (const { foot, spot, forced: opens, carry, repeats, gap } of placed.reverse()) {
+      putFoot(foot, spot, opens, repeats, gap);
       if (carry !== undefined) (foot.nextElementSibling as El).dataset.printSection = String(carry);
     }
     for (const { copy } of items) if (!left.some((n) => n.copy === copy)) copy.remove();
