@@ -238,6 +238,21 @@ describe('a list cut by the columns flow', () => {
     editor.destroy();
   });
 
+  it.each(cuts)('copied over the cut at "%s" + %i: as from the list in one', (text, off) => {
+    const copied = (parted: boolean, from: string) => {
+      const editor = open();
+      if (parted) cut(editor, text, off);
+      const { doc } = editor.state;
+      editor.commands.setTextSelection({ from: textAt(doc, from, 1), to: textAt(doc, 'tail') - 5 });
+      const { dom } = editor.view.serializeForClipboard(editor.state.selection.content());
+      editor.destroy();
+      return dom.innerHTML;
+    };
+    expect(copied(true, 'al')).toEqual(copied(false, 'al'));
+    if (off) return;
+    expect(copied(true, text)).toEqual(copied(false, text));
+  });
+
   const key = (name: string, shiftKey = false) => (e: Editor) => {
     const event = new KeyboardEvent('keydown', { key: name, shiftKey });
     e.view.someProp('handleKeyDown', (f) => f(e.view, event));

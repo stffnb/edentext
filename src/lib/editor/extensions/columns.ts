@@ -7,7 +7,7 @@ import type { EditorState, Transaction } from '@tiptap/pm/state';
 import { REBUILDING } from './trackChanges';
 import { emphasisReach } from './emphasisMarks';
 import { carryPos } from '../shownChange';
-import { mergeJoinedBlocks, mergeParts, seamDepth } from '../joinParts';
+import { mergeJoinedBlocks, mergeParts, seamDepth, wholeCopy } from '../joinParts';
 import { LIST_NODES } from './listJoin';
 import { drawnZoom } from '../../utils/zoom';
 import { sectionOpenerEl } from '../../utils/sectionOpener';
@@ -485,6 +485,7 @@ export const Columns = Node.create({
   addProseMirrorPlugins() {
     return [new Plugin({
       key: new PluginKey('strandedJoins'),
+      props: { transformCopied: wholeCopy },
       appendTransaction(trs, _old, state) {
         if (!trs.some((tr) => tr.docChanged)) return null;
         const stranded = strandedJoins(state.doc);

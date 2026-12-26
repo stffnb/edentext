@@ -130,3 +130,5 @@ items, two paragraphs of one, or in one. Each level the cut goes through opens i
 for the flow, the files, text export and undo's text comparison. `listStarts` counts a part on from the part before; the rest of an
 item (`data-item-rest`) counts nothing and shows no label. `listParts.ts` joins the parts an edit
 reaches before a list command, a sort, or Enter, Backspace or Delete at the cut; the flow cuts again.
+A copy or drag takes the parts of paragraphs, lists and tables, and of the section, as one
+(`wholeCopy`), or a paragraph copied over a page end arrived in two.
