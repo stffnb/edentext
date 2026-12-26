@@ -69,20 +69,14 @@ export function zoneDefaultStops(widthCm: number): string | null {
 
 export type BlockRuler = { stops: TabStop[]; indent: number; indentRight: number; indentFirst: number };
 
-// The stops of the block holding the cursor, plus the block's own indents (cm) —
+// The stops of the block holding the cursor, plus the indents (cm) it is drawn with —
 // everything the ruler needs to draw and edit one paragraph.
 export function activeTabStops(state: EditorState): BlockRuler | null {
   const $from = state.selection.$from;
   for (let d = $from.depth; d >= 0; d--) {
     const node = $from.node(d);
     if (!node.isTextblock) continue;
-    const pt = parseFloat(blockFontSize(node));
-    return {
-      stops: blockStops(node),
-      indent: leftCm(node.attrs, pt),
-      indentRight: rightCm(node.attrs, pt),
-      indentFirst: firstLineCm(node.attrs, pt),
-    };
+    return { stops: blockStops(node), ...blockIndents(node) };
   }
   return null;
 }
@@ -116,10 +110,17 @@ export function blockStops(node: PmNode): TabStop[] {
   return parseTabStops(node.attrs.tabStops || blockStyleOf(node).para.tabStops);
 }
 
+// The block's own indents, else its style's.
+function blockIndents(node: PmNode): Omit<BlockRuler, 'stops'> {
+  const { indent, indentRight, indentFirst } = blockStyleOf(node).para, a = node.attrs, pt = parseFloat(blockFontSize(node));
+  const all = { ...a, indent: a.indent ?? indent, indentRight: a.indentRight ?? indentRight, indentFirst: a.indentFirst ?? indentFirst };
+  return { indent: leftCm(all, pt), indentRight: rightCm(all, pt), indentFirst: firstLineCm(all, pt) };
+}
+
 function stopsOf(node: PmNode): TabStop[] {
   const stops = blockStops(node);
-  if (node.attrs.indentFirst < 0 || node.attrs.indentFirstChars < 0) {
-    const indent = leftCm(node.attrs, parseFloat(blockFontSize(node)));
+  const { indent, indentFirst } = blockIndents(node);
+  if (indentFirst < 0) {
     stops.push({ pos: indent, align: 'left' });
     stops.sort((a, b) => a.pos - b.pos);
   }

@@ -9,9 +9,12 @@ import { buildDocx } from '../../src/lib/export/docx';
 import { importOdt } from '../../src/lib/import/odt';
 import { importDocx } from '../../src/lib/import/docx';
 import {
-  parseTabStops, formatTabStops, nextStopCm, sameLayout,
+  activeTabStops, parseTabStops, formatTabStops, nextStopCm, sameLayout,
 } from '../../src/lib/editor/extensions/tabStops';
 import { Decoration } from '@tiptap/pm/view';
+import { Editor } from '@tiptap/core';
+import { extensions } from '../../src/lib/editor/extensions';
+import { setStyleSheet, styleSheet } from '../../src/lib/styles/sheet.svelte';
 
 type N = any;
 
@@ -133,4 +136,17 @@ describe('sameLayout', () => {
     expect(sameLayout({ widths: [{ pos: 10, width: 72.14, leader: null }, { pos: 40, width: 30, leader: '-' }], breaks: [55], labels: [] }, live)).toBe(false);
     expect(sameLayout({ widths: [{ pos: 10, width: 72.14, leader: null }, { pos: 40, width: 30, leader: '.' }], breaks: [55, 60], labels: [] }, live)).toBe(false);
   });
+});
+
+it('the ruler has the indents a style lends, each until the block sets its own', () => {
+  const sheet = styleSheet(), editor = new Editor({ element: document.createElement('div'), extensions });
+  setStyleSheet({ ...sheet, paragraph: { ...sheet.paragraph, Hang: { name: 'Hang', text: {}, para: { indent: 3, indentFirst: -2, indentRight: 1 } } } } as never);
+  const at = (attrs: N) => {
+    editor.commands.setContent({ type: 'doc', content: [P('1.\ttext', { styleName: 'Hang', ...attrs })] });
+    return activeTabStops(editor.state);
+  };
+  expect(at({})).toMatchObject({ indent: 3, indentFirst: -2, indentRight: 1 });
+  expect(at({ indent: 0, indentFirst: 0.5 })).toMatchObject({ indent: 0, indentFirst: 0.5, indentRight: 1 });
+  editor.destroy();
+  setStyleSheet(sheet);
 });
