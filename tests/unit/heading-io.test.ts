@@ -143,10 +143,13 @@ describe('heading bold', () => {
     expect(marks(importDocx(docx(HEADING_BASED)))).toContain('bold');
   });
 
-  it('takes no bold from the built-in for a style without a parent (DOCX)', () => {
+  it('takes no bold and no spacing from the built-in for a style without a parent', async () => {
     const res: N = importDocx(docx(HEADING_ROOT));
     expect(marks(res)).toContain('bold');
     expect(resolveStyle(res.styles, 'Heading 1').text.bold).toBe(false);
+    const odt = odtOf(`<style:style style:name="Heading_20_1" style:display-name="Heading 1" style:family="paragraph"/>`,
+      '<office:body><office:text><text:h text:style-name="Heading_20_1" text:outline-level="1">Title</text:h></office:text></office:body>');
+    for (const r of [res, importOdt(odt)] as N[]) expect(resolveStyle(r.styles, 'Heading 1').para).toMatchObject({ spaceBefore: 0, spaceAfter: 0 });
   });
 
   // Where the block carries no style name the level's style draws it: what a reader sees

@@ -3144,8 +3144,12 @@ function collectStyleSheet(resolver: StyleResolver, ctx: Ctx): StyleSheet {
     if (name === 'Heading') delete style.para.keepNext;
     // A heading style without the keep says so: a heading keeps by default.
     if (level && style.para.keepNext === undefined && resolver.paraProps(odfName)['fo:keep-with-next'] !== 'always') style.para.keepNext = false;
-    // One without a parent in the file is not bold for the editor's Heading above it.
-    if (!def.parent && style.parent === HEADING_PARENT) style.text.bold ??= false;
+    // One without a parent in the file has neither the bold nor the spacing of the editor's Heading above it.
+    if (!def.parent && style.parent === HEADING_PARENT) {
+      style.text.bold ??= false;
+      style.para.spaceBefore ??= 0;
+      style.para.spaceAfter ??= 0;
+    }
     if (name === DEFAULT_STYLE) {
       dropDefaultAsianFont(style.text, resolver.documentLanguage().main);
     }

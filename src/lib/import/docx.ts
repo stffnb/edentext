@@ -2348,8 +2348,12 @@ function collectStyleSheet(ctx: Ctx): StyleSheet {
     if (style.text.color === AUTO_COLOR && !above.color) delete style.text.color;
     if (!parentId && style.para.tabStops === 'none') delete style.para.tabStops;
     if (style.para.backgroundColor === 'transparent' && !shadingFill(ctx.styles.paragraphShading(parentId))) delete style.para.backgroundColor;
-    // One without a parent in the file is not bold for the editor's Heading above it.
-    if (!parentId && style.parent === HEADING_PARENT) style.text.bold ??= false;
+    // One without a parent in the file has neither the bold nor the spacing of the editor's Heading above it.
+    if (!parentId && style.parent === HEADING_PARENT) {
+      style.text.bold ??= false;
+      style.para.spaceBefore ??= 0;
+      style.para.spaceAfter ??= 0;
+    }
     // A paragraph frame (w:framePr) is the style's own, as the file states it; its children
     // inherit it through the parent chain.
     const frame = ctx.styles.paragraphOwnFramePr(id);
