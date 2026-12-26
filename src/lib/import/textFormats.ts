@@ -6,7 +6,7 @@
 
 import { DOMParser as PMDOMParser, Fragment, Slice, type Schema } from '@tiptap/pm/model';
 import { localPastedHtml, plainPastedSpaces, unwrapPastedBoxes } from '../editor/paste';
-import { dropChapterNumbers } from '../export/textExport';
+import { dropChapterNumbers, dropLettersBack } from '../export/textExport';
 import type { OutlineNumbering } from '../styles/outlineNumbering';
 
 export type TextFormat = 'text' | 'markdown' | 'html';
@@ -252,7 +252,7 @@ export function textFileContent(bytes: Uint8Array, format: TextFormat, schema: S
   }
   const html = localPastedHtml(format === 'markdown' ? markdownToHtml(text) : text);
   const body = new DOMParser().parseFromString(html, 'text/html').body;
-  if (format === 'html') { linkedNotes(body); dropChapterNumbers(body, outline); }
+  if (format === 'html') { linkedNotes(body); dropChapterNumbers(body, outline); dropLettersBack(body); }
   const parsed = PMDOMParser.fromSchema(schema).parse(body);
   const fitted = plainPastedSpaces(unwrapPastedBoxes(new Slice(parsed.content, 0, 0))).content;
   return schema.nodes.doc.create(null, fitted.childCount ? fitted : Fragment.from(schema.nodes.paragraph.create())).toJSON();

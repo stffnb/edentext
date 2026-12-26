@@ -595,3 +595,22 @@ describe('RTF of what stands beside the plain text', () => {
     expect(over.slice(over.indexOf('\\sectd'))).toMatch(/\\qc.*\\ql/);
   });
 });
+
+describe('HTML of drop caps and tabs', () => {
+  it('floats a drop cap\'s letters over its lines and steps a tab to the first stop', () => {
+    const cap = { lines: 3, length: 1, distance: 0.2, style: null };
+    const d = schema.nodeFromJSON({ type: 'doc', content: [
+      { type: 'paragraph', attrs: { dropCap: cap }, content: [{ type: 'text', text: 'Drop', marks: [{ type: 'bold' }] }, { type: 'text', text: 'ped' }] },
+      { type: 'paragraph', attrs: { tabStops: '4c' }, content: [{ type: 'text', text: 'a\tb' }] }] });
+    const file = htmlDocument(d, look, meta);
+    const [first, second] = Array.from(new DOMParser().parseFromString(file, 'text/html').querySelectorAll('p'));
+    const letters = first.firstElementChild as HTMLElement;
+    expect([letters.textContent, letters.style.cssFloat, first.textContent]).toEqual(['D', 'left', 'Dropped']);
+    expect(parseFloat(letters.style.fontSize)).toBeGreaterThan(40);
+    expect(second.getAttribute('style')).toMatch(/white-space: pre-wrap; tab-size: 4cm/);
+    const back = schema.nodeFromJSON(textFileContent(utf8(file), 'html', schema));
+    expect(back.child(0).attrs.dropCap).toEqual(cap);
+    expect(back.child(0).toJSON().content.map((n: N) => [n.text, (n.marks ?? []).some((m: N) => /fontSize":"[^"]*[^2]pt/.test(JSON.stringify(m.attrs ?? {})))])).toEqual([['Drop', false], ['ped', false]]);
+    expect(back.child(1).textContent).toBe('a\tb');
+  });
+});

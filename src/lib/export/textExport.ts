@@ -4,6 +4,7 @@
 // clipboard's text and HTML parts share these, so a copy pasted elsewhere reads as the
 // exported file does.
 
+import { dropCapChars, dropCapSize, normalizeDropCap, type DropCap } from '../editor/extensions/dropCap';
 import { sameColumnsAttrs } from '../editor/extensions/columns';
 import { mergeJoinedBlocks } from '../editor/joinParts';
 import { isLabelless, listStarts } from '../editor/extensions/listStyle';
@@ -107,9 +108,9 @@ const deleted = (n: PMNode) => n.marks.some((m) => m.type.name === 'deletion');
 /** The text a field or other leaf shows: its schema text, else the extension's `renderText`
  *  (TipTap keeps that as the spec's `toText`). */
 export function leafShown(n: PMNode): string {
-  const spec = n.type.spec as { leafText?: (n: PMNode) => string; toText?: (p: { node: PMNode; pos: number; parent: PMNode | null; index: number }) => string };
   // A reading above its text follows it in brackets, as such text is written on one line.
   if (n.type.name === 'ruby') return `${n.attrs.base ?? ''}${n.attrs.text ? `(${n.attrs.text})` : ''}`;
+  const spec = n.type.spec as { leafText?: (n: PMNode) => string; toText?: (p: { node: PMNode; pos: number; parent: PMNode | null; index: number }) => string };
   return spec.leafText?.(n) ?? spec.toText?.({ node: n, pos: 0, parent: null, index: 0 }) ?? n.textContent;
 }
 
@@ -741,6 +742,49 @@ function hoistBoxes(host: HTMLElement): void {
   }
 }
 
+// A drop cap's letters float over its lines, sized as in both word processors' files. The
+// block keeps the cap's data and the letters their mark, so a reader here takes it back.
+const DROP_LETTERS = 'data-drop-letters';
+function dropCaps(host: HTMLElement): void {
+  for (const block of Array.from(host.querySelectorAll<HTMLElement>('[data-drop-cap]'))) {
+    let cap: DropCap | null = null;
+    try { cap = normalizeDropCap(JSON.parse(block.getAttribute('data-drop-cap')!)); } catch { /* none */ }
+    const walk = document.createTreeWalker(block, 4);
+    const texts: Text[] = [];
+    while (walk.nextNode()) texts.push(walk.currentNode as Text);
+    let left = cap ? dropCapChars(texts.map((n) => n.data).join(''), cap) : 0;
+    if (!cap || !left) { block.removeAttribute('data-drop-cap'); continue; }
+    const range = document.createRange();
+    range.setStart(block, 0);
+    for (const n of texts) {
+      if (left <= n.length) { range.setEnd(n, left); break; }
+      left -= n.length;
+    }
+    const size = parseFloat(pt(block.style.fontSize)) || 12;
+    const { capPt, line } = dropCapSize(cap, size, block.style.lineHeight);
+    const letters = document.createElement('span');
+    letters.setAttribute(DROP_LETTERS, '');
+    letters.style.cssText = `float: left; font-size: ${capPt}pt; line-height: ${+(cap.lines * line).toFixed(1)}pt; margin-right: ${cap.distance}cm`;
+    letters.append(range.extractContents());
+    block.prepend(letters);
+  }
+}
+
+/** Written drop caps back as the block's text, for the block's own data to size. */
+export function dropLettersBack(root: ParentNode): void {
+  for (const el of Array.from(root.querySelectorAll(`[${DROP_LETTERS}]`))) el.replaceWith(...Array.from(el.childNodes));
+}
+
+// HTML has no tab stops, only one step for all tabs: the block's first stop, else the page's.
+function tabs(host: HTMLElement, interval: string | null): void {
+  for (const el of Array.from(host.querySelectorAll<HTMLElement>(BLOCK_SELECTOR))) {
+    if (!el.textContent?.includes('\t')) continue;
+    const first = parseFloat(el.getAttribute('data-tab-stops') ?? '');
+    el.style.whiteSpace = 'pre-wrap';
+    el.style.setProperty('tab-size', first > 0 ? `${first}cm` : interval || '1.25cm');
+  }
+}
+
 /** The document's blocks as standalone HTML (every style resolved, the editor's own
  *  attributes and recorded deletions removed), in a detached `div`. */
 export function htmlBody(source: PMNode, look: HtmlLook): HTMLElement {
@@ -769,13 +813,15 @@ export function htmlBody(source: PMNode, look: HtmlLook): HTMLElement {
   }
   selfContained(host, look, false);
   listLooks(host, countedLists(doc.content, look.sheet), look.sheet);
+  dropCaps(host);
+  tabs(host, look.vars('--tab-interval'));
   anchors(host);
   hoistBoxes(host);
   for (const el of Array.from(host.querySelectorAll('*'))) {
     for (const attr of Array.from(el.attributes)) {
       // A note's kind stays, for a reader to tell an endnote (`import/textFormats.ts`), and a chapter number's mark.
       // `colwidth` is the editor's (the `colgroup` holds the widths), `alt` belongs to a picture alone.
-      if (/^(?:data-(?!(?:note-kind|chapter-number)$)|class$|contenteditable$|draggable$|colwidth$)/.test(attr.name) || (attr.name === 'alt' && el.tagName !== 'IMG')) el.removeAttribute(attr.name);
+      if (/^(?:data-(?!(?:note-kind|chapter-number|drop-cap|drop-letters)$)|class$|contenteditable$|draggable$|colwidth$)/.test(attr.name) || (attr.name === 'alt' && el.tagName !== 'IMG')) el.removeAttribute(attr.name);
     }
   }
   for (const table of Array.from(host.querySelectorAll<HTMLElement>('table'))) {
