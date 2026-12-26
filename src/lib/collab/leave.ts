@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
 import type { Editor } from '@tiptap/core';
-import { withoutDefaults } from '../storage/autosave';
+import { PICTURED, withoutDefaults } from '../storage/autosave';
 import { docDisk, documentEntries, freshSlot, keepAsNewDocument, volatile } from '../storage/docScope';
 import { idbRequest, idbWrite, openDb } from '../storage/idb';
 import { keepEmbeddedFonts } from '../storage/embeddedFontStore';
 import { putImages, stashImages, withHeldImages } from '../storage/imageStore';
 import { tabPrefs } from '../storage/prefs';
+import type { Parts } from '../storage/snapshots';
 
 // Leaving a joined session (docs/architecture/collab.md, Storage). A joiner holds the
 // document in memory only, so it either keeps it as a new document of this browser or
@@ -17,9 +18,6 @@ export const unload = { quiet: false };
 
 // Not a document's own: a broken or half-loaded copy, what the storage refused, and the file a joiner never had.
 const SKIP = new Set(['edentext-doc', 'edentext-doc-loading', 'edentext-doc-broken', 'edentext-doc-behind', 'edentext-doc-file']);
-// The values whose pictures come back from the image store when the copy opens (`restoreImages`).
-const PICTURED = new Set(['edentext-doc', 'edentext-header', 'edentext-header-first', 'edentext-header-even', 'edentext-footer',
-  'edentext-footer-first', 'edentext-footer-even', 'edentext-hf-sections', 'edentext-page-decor']);
 
 /** Stores the open document, its stores, pictures (held ones too) and fonts as a new document for this tab. */
 export function keepSessionCopy(editor: Editor): Promise<boolean> {
@@ -37,10 +35,11 @@ export function keepReplacedCopy(editor: Editor): Promise<boolean> {
 
 /**
  * An earlier version of this document (`storage/snapshots.ts`) as a closed document of
- * this browser, under this one's page setup, styles and zones; its id, or null when it did not fit.
+ * this browser, under its own page setup, styles and zones where it has them, else this one's;
+ * its id, or null when it did not fit.
  */
-export function keepVersionCopy(doc: object): Promise<string | null> {
-  return keepDoc(doc, false).catch(() => null);
+export function keepVersionCopy({ parts, ...doc }: { parts?: Parts }): Promise<string | null> {
+  return keepDoc(doc, false, Object.fromEntries(parts ?? [])).catch(() => null);
 }
 
 /**

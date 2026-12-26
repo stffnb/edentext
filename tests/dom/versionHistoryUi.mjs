@@ -215,6 +215,12 @@ async function fullToTheByte(main, check, url, stored) {
     await page.reload();
     check(await text(page) === 'Stored text' && asked.length === 1 && /older text/.test(asked[0]), `real quota: the next start asks, and declined shows the stored text (${JSON.stringify(asked)})`);
     await type(' and other words');
+    // A header written after the text was set aside belongs to it all the same.
+    await page.locator('.hf-zone.hf-header').first().dispatchEvent('dblclick');
+    await page.waitForSelector('.hf-active .tiptap');
+    await page.keyboard.type('Head');
+    await page.locator('.hf-bar-done').click();
+    await page.waitForTimeout(1500);
     yes = true;
     await page.reload();
     const taken = await text(page);
@@ -226,7 +232,9 @@ async function fullToTheByte(main, check, url, stored) {
     await page.goto(`${url}seed.html`);
     await page.evaluate(() => { localStorage.removeItem('filler'); sessionStorage.setItem('edentext-tab-doc', ''); });
     await page.goto(url);
-    check(await text(page) === 'Stored text and other words' && asked.length === 3, 'real quota: a new tab on the document is offered it too');
+    // Its header needs one more load of the page.
+    const head = await page.waitForFunction(() => [...document.querySelectorAll('.hf-zone.hf-header')].some((z) => z.textContent.includes('Head')), null, { timeout: 8000 }).then(() => true, () => false);
+    check(await text(page) === 'Stored text and other words' && asked.length === 3 && head, `real quota: a new tab on the document is offered it too, with its header (${head}, asked ${asked.length})`);
     await page.waitForTimeout(500);
     await page.reload();
     check(await text(page) === 'Stored text and other words' && asked.length === 3 && !errors.length, `real quota: with room again it is stored and nothing more is asked${errors.length ? ` — ${errors.slice(0, 2).join(' | ')}` : ''}`);

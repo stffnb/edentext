@@ -5003,13 +5003,25 @@ function paragraphProps(node: TiptapNode, opts: ParaOpts): IParagraphPropertiesO
   };
 }
 
+const BELOW_BREAK = '__belowBreak';
+// Marks the blocks right below a recorded new one that opens a page or column.
+function markBelowBreaks(node: TiptapNode): TiptapNode {
+  if (!node.content?.some((c) => c.content)) return node;
+  return { ...node, content: node.content.map((child, i) => {
+    const above = node.content![i - 1]?.attrs;
+    return above?.breakBefore && (above.revMark as { insertion?: unknown } | null)?.insertion && child.attrs?.revFormat
+      ? { ...child, attrs: { ...child.attrs, [BELOW_BREAK]: true } } : markBelowBreaks(child);
+  }) };
+}
+
 // The lists a recorded format change takes the block out of (`lists`: those it is in), which
 // go out as its old numbering, and whether the change says nothing to write.
 function formerLists(node: TiptapNode, lists: OpenLevel[]): { was?: ListLevel[]; sameList: boolean; unwritten: boolean } {
   const old = (node.attrs?.revFormat as RevFormat | null | undefined)?.old, was = old?.list;
   const sameList = !was || (old!.edge !== 'joined' && was.length === lists.length && was.every((l, d) => sameLevel(l, lists[d])));
-  // A block left empty by rejecting says that it keeps its format under new ones above it.
-  const guard = old?.edge === 'below' && !node.content?.some((c) => !c.marks?.some((m) => m.type === 'insertion'));
+  // A block left empty by rejecting says that it keeps its format under new ones above it,
+  // as does one below a new page break, which a reader would take for its own.
+  const guard = old?.edge === 'below' && (node.attrs![BELOW_BREAK] === true || !node.content?.some((c) => !c.marks?.some((m) => m.type === 'insertion')));
   return { was, sameList, unwritten: !!was && !guard && sameList && sameBlockFormat(blockFormat(node.type, node.attrs ?? {}), old!) };
 }
 
@@ -6547,7 +6559,7 @@ export async function buildDocx(
   // false: the document keeps its side rules inside the indent, as ODF does.
   rulesOutside = true,
 ): Promise<Uint8Array> {
-  docJson = joinCutSections(docJson);
+  docJson = markBelowBreaks(joinCutSections(docJson));
   if (!rulesOutside) [[docJson, hf], styles] = moveRuledIndents([docJson, hf], styles, rtl);
   docLangTag = localeTag(language ? language.language : 'en');
   // Before the walk: every picture the file can hold has to be a raster by then, and

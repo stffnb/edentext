@@ -121,6 +121,10 @@ function referenced(): Set<string> {
 // Keys a header or footer put this session: its JSON names them only once the write
 // lands, so a sweep in between would take them. The next session's sweep can.
 const pinned = new Set<string>();
+/** Keeps the pictures a value names that localStorage has no room for, where the sweep looks for names. */
+export function pinNamed(raw: string): void {
+  for (const [, key] of raw.matchAll(/idb:([a-z0-9]+)/g)) pinned.add(key);
+}
 
 // Per storage key, the latest write of `storePictured`: an older one's late rewrite is dropped.
 const latestWrite = new Map<string, object>();

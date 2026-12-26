@@ -66,7 +66,7 @@ export async function languageMenu(browser, port, check, pageErrors) {
   });
   try {
     await page.goto(`http://localhost:${port}/`, { waitUntil: 'load' });
-    await page.evaluate(() => { localStorage.clear(); localStorage.setItem('edentext-doc-language', 'en'); localStorage.setItem('edentext-doc-language-tag', 'en-US'); localStorage.setItem('edentext-ai', JSON.stringify({ enabled: true, provider: 'openai', endpoint: 'http://mock.test/v1', model: 'm' })); });
+    await page.evaluate(() => { localStorage.clear(); localStorage.setItem('edentext-user-name', 'Tester'); localStorage.setItem('edentext-doc-language', 'en'); localStorage.setItem('edentext-doc-language-tag', 'en-US'); localStorage.setItem('edentext-ai', JSON.stringify({ enabled: true, provider: 'openai', endpoint: 'http://mock.test/v1', model: 'm' })); });
     await page.reload({ waitUntil: 'load' });
     await page.waitForSelector(BODY, { timeout: 15_000 });
 
@@ -107,6 +107,19 @@ export async function languageMenu(browser, port, check, pageErrors) {
     same('the same language over others', await own(), '-,-,-|');
     await key(`${MOD}+z`);
     same('those undone', `${await language()} ${await own()}`, `en/- ${OWN}`);
+
+    // While changes are recorded it is none of them; a paragraph's own language is one.
+    const recorded = () => page.evaluate((sel) => (JSON.stringify(document.querySelector(sel).editor.getJSON()).match(/"type":"formatChange"|"revFormat":\{/g) ?? []).length, BODY);
+    await load(MIXED, 10);
+    await key(`${MOD}+Shift+c`);
+    await forDocument('Deutsch');
+    same('for all text, recording', `${await language()} ${await own()} ${await recorded()} changes`, 'de/- -,-,-| 0 changes');
+    await key(`${MOD}+z`);
+    same('undone, recording', `${await language()} ${await own()}`, `en/- ${OWN}`);
+    await forPlace('Deutsch');
+    same('for the paragraph, recording', `${await own()} ${await recorded()} changes`, '-,de-DE,-|es-ES 1 changes');
+    await key(`${MOD}+z`);
+    await key(`${MOD}+Shift+c`);
 
     // Without overrides the language alone is the step; typing before it stays.
     await load(PLAIN, 6);

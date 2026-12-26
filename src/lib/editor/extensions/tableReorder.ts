@@ -6,7 +6,7 @@ import { Fragment, type Node as PMNode } from '@tiptap/pm/model';
 import { NodeSelection, TextSelection, type EditorState, type Transaction } from '@tiptap/pm/state';
 import { CellSelection, TableMap, cellAround } from '@tiptap/pm/tables';
 import { isInTable, selectedRect } from './tableSelection';
-import { onTableParts } from './tableParts';
+import { onTableParts, selectColumns } from './tableParts';
 import { REBUILDING } from './trackChanges';
 import { selectionTableRtl } from './tableView';
 import { closeGroup } from '../undo';
@@ -217,7 +217,16 @@ export const TableReorder = Extension.create({
         return true;
       },
       selectRow: selecting((r) => [r.top, 0, r.bottom, r.map.width]),
-      selectColumn: selecting((r) => [0, r.left, r.map.height, r.right]),
+      // Of a table cut in parts in every part.
+      selectColumn: () => ({ state, tr, dispatch }) => {
+        if (!isInTable(state)) return false;
+        if (dispatch) {
+          const { map, tableStart, left, right } = selectedRect(state);
+          const at = (c: number) => tr.doc.resolve(tableStart + map.map[c]);
+          selectColumns(tr, at(left), at(right - 1));
+        }
+        return true;
+      },
       // The table as a node, as its move handle selects it: every table command reads it as all its cells.
       selectTable: () => ({ state, tr, dispatch }) => {
         if (!isInTable(state)) return false;

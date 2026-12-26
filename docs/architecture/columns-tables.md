@@ -68,6 +68,10 @@ steps over with the parts left cut. A table command goes through one of them; a 
 reads through `wholeState`. Character and paragraph formatting of a table selected whole goes
 the same way for the commands named in `FORMATS`. The table's own attributes are the first part's, which
 `levelTableParts` gives the others after every edit and undo.
+A cell selection lies in one part. Columns selected as such (Select Column, the strip above
+the table) carry a mark in `wholeColumnsPlugin`: commands, Copy and Cut take them in every
+part, and every part shows them. Where the flow cuts a table between selected cells, they
+stay selected in the part of the anchor (`keepCells`). A drag over cells ends at its part.
 
 ## Firefox: rows of their own
 

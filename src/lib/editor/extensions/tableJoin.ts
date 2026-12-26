@@ -6,7 +6,7 @@ import { NodeSelection, Selection, TextSelection, type EditorState, type Transac
 import { TableMap } from '@tiptap/pm/tables';
 import { isInTable, selectedRect, selectedTableNode } from './tableSelection';
 import { resetOuterLines } from './tableEdges';
-import { partsAt } from './tableParts';
+import { partsAt, wholeColumns } from './tableParts';
 import { crossed } from './tableReorder';
 import { numberingLook } from '../../utils/orderedListTypes';
 import { REBUILDING } from './trackChanges';
@@ -40,8 +40,8 @@ function lowerPart(table: PMNode, rows: Fragment, pageBreak: boolean): PMNode {
 function splitTableAt(state: EditorState, tr: Transaction, pageBreak: boolean): boolean {
   if (!isInTable(state)) return false;
   const rect = selectedRect(state);
-  // Selected whole, a table cut at a page splits before its first part.
-  const node = selectedTableNode(state.selection);
+  // Selected whole or by columns, a table cut at a page splits before its first part.
+  const node = wholeColumns(state) ? rect.tableStart - 1 : selectedTableNode(state.selection);
   const tablePos = (node != null && partsAt(state.doc, node)?.[0].pos) || rect.tableStart - 1;
   const { table } = rect;
   const $table = state.doc.resolve(tablePos);

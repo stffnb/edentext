@@ -2,9 +2,9 @@
 
 import { t } from '../i18n/i18n.svelte';
 import { formatMoment } from './dateFormat.svelte';
-import { stashImages, putImages, restoreImages, isStored, withHeldImages } from './imageStore';
-import { dropUnstored, keepSnapshot, keepUnstored, listSnapshots, readSnapshot, readUnstored } from './snapshots';
-import { BEHIND, docDisk, docKey, documentReplaced, onRefused, otherDocumentsStored, partsUnkept, retryUnkept, storeDocKey, volatile } from './docScope';
+import { IDB_SRC, stashImages, putImages, restoreImages, isStored, withHeldImages } from './imageStore';
+import { dropUnstored, keepSnapshot, keepUnstored, listSnapshots, readSnapshot, readUnstored, type Parts, type Unstored } from './snapshots';
+import { BEHIND, docDisk, docKey, docStore, documentReplaced, onPartsChanged, onRefused, otherDocumentsStored, partsUnkept, retryUnkept, storeDocKey, takeParts, unkeptParts, volatile } from './docScope';
 import { onNotKept, storageBlocked, tabPrefs } from './prefs';
 import { collabKey, embedded } from '../embed/mode';
 import { featureOn } from '../features';
@@ -77,13 +77,46 @@ export function saveDocument(json: () => object): void {
     return;
   }
   pending = json;
+  writeSoon();
+}
+
+function writeSoon(): void {
   if (timeout) clearTimeout(timeout);
   timeout = setTimeout(() => { chain = chain.then(write); }, DEBOUNCE_MS);
 }
 
+/** The document's keys whose value may name pictures of the image store. */
+export const PICTURED = new Set(['edentext-doc', 'edentext-header', 'edentext-header-first', 'edentext-header-even', 'edentext-footer',
+  'edentext-footer-first', 'edentext-footer-even', 'edentext-hf-sections', 'edentext-page-decor']);
+
+// A part with its pictures inline, as the image store keeps none for a copy outside localStorage.
+async function wholePart(name: string, raw: string): Promise<string> {
+  if (!PICTURED.has(name) || !raw.includes(IDB_SRC)) return raw;
+  try {
+    const box = { value: JSON.parse(raw) };
+    await restoreImages(box);
+    return JSON.stringify(box.value);
+  } catch { return raw; }
+}
+const wholeParts = <T extends string | null>(parts: [string, T][]) => Promise.all(parts.map(
+  async ([name, raw]): Promise<[string, T]> => [name, raw === null ? raw : await wholePart(name, raw) as T]));
+
+// The refused parts, in the record a start in another tab reads; `doc` is the refused text,
+// null once it is stored. Written at once, then again where a part's pictures had to be read.
+async function setAside(doc?: object | null): Promise<void> {
+  partsDirty = false;
+  const parts = unkeptParts();
+  const text = doc === undefined ? {} : doc ? { doc } : { doc, versioned: false };
+  await keepUnstored({ at: Date.now(), parts, ...text });
+  const whole = await wholeParts(parts);
+  if (whole.some(([, raw], i) => raw !== parts[i][1])) await keepUnstored({ parts: whole });
+}
+let partsDirty = false;
+onPartsChanged(() => { if (!volatile) { partsDirty = true; writeSoon(); } });
+
 async function write(): Promise<void> {
   const take = pending;
-  if (!take) return;
+  if (!take) return partsDirty ? settleParts() : undefined;
   // A session's keys go back to their pictures, which no other tab could look up.
   const json = withHeldImages(take()).json;
   // Pictures go to IndexedDB and the JSON keeps a key; where that fails they stay
@@ -91,7 +124,7 @@ async function write(): Promise<void> {
   const { json: slim, blobs } = stashImages(json);
   const stashed = await putImages(blobs);
   const stored = store(stashed ? slim : json);
-  if (!stored) await keepUnstored(json);
+  if (!stored) await setAside(json);
   // Every few minutes one version is kept whole, pictures included — the store the
   // localStorage copy is swept against holds only what the open document still uses.
   void keepSnapshot(json, () => weightOf(slim, blobs));
@@ -121,14 +154,17 @@ export function keepVersionNow(doc: PMNode): Promise<boolean> {
 // Leaving, no notice would show, so none is spent on it.
 export function flushDocument(leaving = false): void {
   retryUnkept();
-  if (!pending) return;
+  if (!pending) {
+    if (partsDirty) settleParts();
+    return;
+  }
   const json = withHeldImages(pending()).json;
   const { json: slim, blobs } = stashImages(json);
   void putImages(blobs);
   // A picture the store has not confirmed may never land before the tab dies (one just
   // imported), so it stays inline — unless that overflows the quota.
   if (store(stashImages(json, isStored).json, false) || store(slim, !leaving)) documentReplaced(false);
-  else void keepUnstored(json);
+  else void setAside(json);
 }
 
 // Whether the stored document is behind the user's: 'text', or 'parts' for anything else of
@@ -149,10 +185,20 @@ let keptAside = false;
 
 function caughtUp(): void {
   if (behind.get() === null && !keptAside) return;
-  if (partsUnkept()) return behind.set('parts');
+  if (partsUnkept()) {
+    behind.set('parts');
+    return void setAside(null);
+  }
   keptAside = false;
   behind.set('');
   void dropUnstored().then(() => { if (behind.get() === '') behind.clear(); });
+}
+
+// Parts were refused or stored with no newer text to write.
+function settleParts(): void {
+  partsDirty = false;
+  if (behind.get() === 'text') void setAside();
+  else caughtUp();
 }
 
 function store(json: object, warn = true): boolean {
@@ -237,12 +283,38 @@ function park(raw: string): void {
   } catch { /* nothing can be written */ }
 }
 
-// The text a full storage left behind is offered in place of the older one that is stored;
+// The record this tab has taken up or declined, over the reload that brings its parts.
+const TAKEN_KEY = docKey('edentext-unstored-taken');
+
+// The stores read their parts while the app loads, so other ones show only after a reload.
+// Resolves only where the tab cannot carry them over one.
+async function reloadWith(parts: [string, string][], at: number): Promise<void> {
+  try {
+    tabPrefs.store(TAKEN_KEY, String(at));
+    if (!takeParts(parts)) return;
+  } catch { return; }
+  location.reload();
+  await new Promise(() => {});
+}
+
+// The text stored so far as a version, with the parts the newer document replaces.
+async function keepStored(raw: string, kept: Unstored): Promise<void> {
+  try {
+    const doc = JSON.parse(raw) as object;
+    await restoreImages(doc);
+    const parts: Parts = await wholeParts(kept.parts.map(([name]): [string, string | null] => [name, docDisk.getItem(docKey(name))]));
+    if (await keepSnapshot({ ...doc, parts }, () => raw.length, true)) await keepUnstored({ versioned: true });
+  } catch { /* unreadable: nothing to come back to */ }
+}
+
+// What a full storage left behind is offered in place of the older document that is stored;
 // declined, it is a version like any other. Where none could be kept, the user is told.
-async function newerText(stored: boolean): Promise<object | null> {
+async function newerText(raw: string | null): Promise<object | null> {
   const was = behind.get();
   // Read without the mark too: a storage full to the last byte has no room for it.
   const kept = was === '' ? null : await readUnstored();
+  const answered = tabPrefs.getItem(TAKEN_KEY) === String(kept?.at);
+  tabPrefs.removeItem(TAKEN_KEY);
   if (!kept) {
     if (was === null) return null;
     void dropUnstored();
@@ -251,13 +323,30 @@ async function newerText(stored: boolean): Promise<object | null> {
     if (was === 'text' || (was && !partsUnkept())) requestAnimationFrame(() => alert(t().dialogs.olderDocumentShown));
     return null;
   }
-  if (stored && !confirm(t().dialogs.openNewerText(formatMoment(kept.at), featureOn('versionHistory')))) {
+  if (!answered && kept.doc && raw && !confirm(t().dialogs.openNewerText(formatMoment(kept.at), featureOn('versionHistory')))) {
     await dropUnstored(kept);
     behind.clear();
+    if (partsUnkept()) await reloadWith([], kept.at);
     return null;
   }
-  boot.set();
+  if (!answered) {
+    if (kept.doc && raw && !kept.versioned) await keepStored(raw, kept);
+    const shown = await wholeParts(kept.parts.map(([name]): [string, string | null] => [name, docStore.getItem(docKey(name))]));
+    if (shown.some(([, value], i) => value !== kept.parts[i][1])) {
+      const blobs = new Map<string, string>();
+      const slim = kept.parts.map(([name, value]): [string, string] => {
+        if (!PICTURED.has(name)) return [name, value];
+        const { json, blobs: found } = stashImages(JSON.parse(value));
+        for (const [key, src] of found) blobs.set(key, src);
+        return [name, JSON.stringify(json)];
+      });
+      await reloadWith(await putImages(blobs, false) ? slim : kept.parts, kept.at);
+      requestAnimationFrame(() => alert(t().dialogs.olderDocumentShown));
+    }
+  }
   keptAside = true;
+  if (!kept.doc) return null;
+  boot.set();
   const doc = readStoredLists(kept.doc);
   // Still no room: it stays kept and is offered again at the next start.
   const { json: slim, blobs } = stashImages(doc);
@@ -289,7 +378,7 @@ export async function loadDocument(onLost?: () => void): Promise<object | null> 
       return rescued;
     }
   }
-  const newer = volatile ? null : await newerText(!!raw);
+  const newer = volatile ? null : await newerText(raw);
   if (newer) return newer;
   if (!raw) return null;
   let doc: object;

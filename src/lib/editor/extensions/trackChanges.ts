@@ -88,6 +88,8 @@ export const RECORDING = new PluginKey<boolean>('trackChangesRecording');
 const MOVED = 'trackChangesMoved';
 /** Set on a command that regroups what is there (columns, a split cell): nothing to record. */
 export const REBUILDING = 'trackChangesRebuilding';
+/** Set on a command that is no recorded change, its formats neither. */
+export const UNRECORDED = 'trackChangesUnrecorded';
 /** Set on an edit that takes content from one place to another, as a drop does. */
 export const MOVING = 'trackChangesMoving';
 /** Set on an edit whose every step is the user's, however it joins or splits blocks (Replace All). */
@@ -947,7 +949,7 @@ export const TrackChanges = Extension.create<{ recording: () => boolean; author:
           if (!transactions.some((t) => t.docChanged)) return null;
           // Our own accept/reject and the mark pass below must not recurse, and undo/redo
           // restore a recorded state: the history carries the marks along.
-          if (transactions.some((t) => t.getMeta(RECORDING) || fromHistory(t))) return null;
+          if (transactions.some((t) => t.getMeta(RECORDING) || t.getMeta(UNRECORDED) || fromHistory(t))) return null;
           const tr = newState.tr;
           keepRecords(tr, transactions);
           recordMerged(tr, oldState.selection);
@@ -976,7 +978,7 @@ export const TrackChanges = Extension.create<{ recording: () => boolean; author:
         // marked as the author's own insertion is simply removed, which is what both
         // word processors do.
         filterTransaction: (tr, state) => {
-          if (!options.recording() || tr.getMeta(RECORDING) || !tr.docChanged || fromHistory(tr) || rebuilds(tr)) return true;
+          if (!options.recording() || tr.getMeta(RECORDING) || tr.getMeta(UNRECORDED) || !tr.docChanged || fromHistory(tr) || rebuilds(tr)) return true;
           // A plugin's repair after an edit (the notes' own section, say) is no edit of
           // the user's; replayed, the repair would run again on the replay, without end.
           // It is filtered against the state the edit made, not the view's.

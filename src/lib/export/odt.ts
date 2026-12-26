@@ -936,7 +936,7 @@ function applyForeignFields(odtBytes: Uint8Array, fields: ForeignFieldExport[]):
 
 // One recorded revision. Runs of the same change share an id, so the registry holds one
 // entry per id and a deletion's text is the concatenation of its runs.
-type RevisionExport = { kind: 'insertion' | 'deletion' | 'formatChange' | 'blockFormat'; id: string; author: string; date: string; text: string; nodes: TiptapNode[];
+type RevisionExport = { kind: 'insertion' | 'deletion' | 'formatChange' | 'blockFormat' | 'struckFormat'; id: string; author: string; date: string; text: string; nodes: TiptapNode[];
   /** Shared by a move's two halves. */
   moveId?: string;
   comment?: string;
@@ -950,7 +950,11 @@ type RevisionExport = { kind: 'insertion' | 'deletion' | 'formatChange' | 'block
   own?: string;
 };
 /** A block without its content, and the lists it stood in, outermost first. */
-type RevisionShape = Pick<TiptapNode, 'type' | 'attrs'> & { lists: Pick<TiptapNode, 'type' | 'attrs'>[] };
+type RevisionShape = Pick<TiptapNode, 'type' | 'attrs'> & { lists: Pick<TiptapNode, 'type' | 'attrs'>[];
+  /** How many lists and items around it hold the block before the mark too, where a reader would guess wrong. */
+  within?: number;
+  /** What else its item held opens the list that follows, as an item of its own. */
+  rest?: boolean };
 
 // Bracket every insertion run with TCI sentinels and cut every deletion run out, leaving
 // a TCD sentinel where it was — ODF keeps a deletion's text in the registry, not inline.
@@ -1000,7 +1004,12 @@ function replaceRevisions(root: TiptapNode, out: Map<string, RevisionExport>, pa
     // would otherwise split the paragraph's runs around it.
     const rest = child.marks?.filter((m) => m.type !== 'insertion' && m.type !== 'deletion');
     if (kind === 'deletion') {
-      entry.nodes.push({ ...child, marks: rest?.some((m) => m.type !== 'formatChange') ? rest.filter((m) => m.type !== 'formatChange') : undefined });
+      const format = rest?.find((m) => m.type === 'formatChange'), run = { ...child, marks: rest?.some((m) => m !== format) ? rest.filter((m) => m !== format) : undefined };
+      if (format) {
+        const fid = `±${out.size}`, edge = { type: 'text', text: `${TCI}${fid}${TCI}` };
+        out.set(fid, { kind: 'struckFormat', id: fid, author: '', date: '', text: '', nodes: [], own: JSON.stringify(format.attrs ?? {}) });
+        entry.nodes.push(edge, run, edge);
+      } else entry.nodes.push(run);
       // One point marker per region: its registry entry holds the region's runs.
       if (!known) content.push({ type: 'text', text: `${TCD}${id}${TCD}` });
       continue;
@@ -1017,7 +1026,7 @@ function replaceRevisions(root: TiptapNode, out: Map<string, RevisionExport>, pa
       if (entry.kind !== 'deletion') continue;
       // A block per side of a struck paragraph mark, each in that side's own format; the
       // pass below keeps its opening tag.
-      for (const [i, { lists, ...shape }] of (entry.shapes ?? []).entries()) {
+      for (const [i, { lists, within: _within, rest: _rest, ...shape }] of (entry.shapes ?? []).entries()) {
         const block = { ...shape, content: [{ type: 'text', text: `${TCD}#${entry.id}#${i}${TCD}` }, ...(i ? [] : entry.nodes), ...formerFormat(shape, out)] };
         const side = lists.length ? block : withBreakSentinel(block);
         content.push(lists.reduceRight<TiptapNode>((inner, list) => ({ ...list,
@@ -1040,7 +1049,8 @@ function formerFormat(node: Pick<TiptapNode, 'attrs'>, out: Map<string, Revision
 }
 
 // A format change is a region of its own around each run, inside an insertion. The old
-// values are an attribute of ours, as ODF holds none; a deleted run's goes unsaved.
+// values are an attribute of ours, as ODF holds none; a deleted run's change is one on a
+// span around it in the registry (`struckFormat`).
 function formatRegion(run: TiptapNode, out: Map<string, RevisionExport>): TiptapNode[] {
   const change = run.type === 'text' ? run.marks?.find((m) => m.type === 'formatChange') : undefined;
   if (!change) return [run];
@@ -1129,14 +1139,26 @@ function carryParagraphMarks(doc: TiptapNode, out: Map<string, RevisionExport>):
       return { type: parent.type, attrs: index || start == null ? list : { ...list, start } };
     }) };
   };
+  // The lists and items both blocks stand in; an item whose rest went on in another counts as that one.
+  const goesOnIn = new Map<TiptapNode, TiptapNode>();
+  const same = (n: TiptapNode): TiptapNode => (goesOnIn.has(n) ? same(goesOnIn.get(n)!) : n);
+  const sharedBy = (a: Place[], b: Place[]) => {
+    let n = 1;
+    while (a[n] && b[n] && same(a[n].parent) === same(b[n].parent)) n++;
+    return n - 1;
+  };
   // What else the item of a block joined to the one before it holds: its sub-lists stay, in
   // an item without a line of its own, and paragraphs go on in the item before at that level.
-  const leaveRest = (after: Place[], here: Place[]) => {
+  const leaveRest = (after: Place[], here: Place[], shape: RevisionShape) => {
     const { parent: owner, index } = after[after.length - 1], depth = listsOf(after).length;
     const behind = listsOf(here).length >= depth ? here[here.indexOf(listsOf(here)[depth - 1]) + 1].parent : null;
     const rest = owner.content!.slice(index + 1), at = rest.findIndex((n) => /List$/.test(n.type) || isListMarker(n));
-    if (behind) behind.content!.push(...rest.splice(0, at < 0 ? rest.length : at));
+    if (behind) {
+      behind.content!.push(...rest.splice(0, at < 0 ? rest.length : at));
+      for (const [i, { parent }] of after.entries()) if (here[i] && same(here[i].parent) !== same(parent)) goesOnIn.set(same(parent), here[i].parent);
+    }
     if (!rest.length) return remove([...after.slice(0, -1)]);
+    if (!behind && at !== 0) shape.rest = true;
     owner.content = [...(at < 0 || (at > 0 && !behind) ? [] : [listMarker(behind ? NLI : NLI + NLI)]), ...rest];
   };
   const stays = (n: TiptapNode) => n.type !== REV_BREAK && !n.marks?.some((m) => m.type === 'deletion');
@@ -1161,12 +1183,14 @@ function carryParagraphMarks(doc: TiptapNode, out: Map<string, RevisionExport>):
         }
         const owner = after[after.length - 1].parent;
         // Each mark parts the blocks on its two sides, whatever the merged block looks like.
-        const shapes = [shapeOf(side, sidePath), shapeOf(following, after)];
+        const shapes = [shapeOf(side, sidePath), shapeOf(following, after)], [above, below] = shapes.map((s) => s.lists.length);
+        const within = sharedBy(sidePath, after), usual = below > above ? 2 * above : Math.max(0, 2 * below - 1);
+        if (within !== usual) shapes[1].within = within;
         side = following;
         sidePath = after;
         const merged = [...(child.content ?? []), { type: REV_BREAK, attrs: { rev: rev.deletion, ...(rev.insertion ? { under: rev.insertion } : {}), shapes } }, ...(following.content ?? [])];
         const look = child.content?.some(stays) ? child : following;
-        if (owner.type === 'listItem' && owner.content!.length > 1) leaveRest(after, here);
+        if (owner.type === 'listItem' && owner.content!.length > 1) leaveRest(after, here, shapes[1]);
         else remove(after);
         child.type = look.type;
         child.attrs = { ...look.attrs, revMark: following.attrs?.revMark ?? null };
@@ -1209,7 +1233,7 @@ function applyRevisions(odtBytes: Uint8Array, list: Map<string, RevisionExport>,
 
   let content = strFromU8(contentBytes);
   // ODF ids are per document; the editor's are opaque strings.
-  const changes = [...list.values()].filter((r) => r.kind !== 'blockFormat'), former = [...list.values()].filter((r) => r.kind === 'blockFormat');
+  const changes = [...list.values()].filter((r) => r.kind !== 'blockFormat' && r.kind !== 'struckFormat'), former = [...list.values()].filter((r) => r.kind === 'blockFormat');
   const odfId = new Map(changes.map((r, i) => [r.id, `ct${i + 1}`]));
   // Cut the hoisted deletion paragraphs (before the point-marker pass, whose regex would
   // eat their markers) and keep their serialized runs for the registry. A block's own
@@ -1221,7 +1245,7 @@ function applyRevisions(odtBytes: Uint8Array, list: Map<string, RevisionExport>,
   content = content.replace(
     new RegExp(`((?:<text:list(?:-item)?\\b[^>]*>\\s*)*)<text:([ph])\\b([^>]*)>\\s*((?:${own})*)${TCD}#([^${TCD}]*)${TCD}([\\s\\S]*?)</text:\\2>((?:\\s*</text:list(?:-item)?>)*)`, 'g'),
     (_m, lists: string, tag: string, attrs: string, lead: string, id: string, inner: string, close: string) => {
-      hoisted.set(id, lead + inner);
+      hoisted.set(id, lead + struckFormats(inner, list));
       around.set(id, [lists.replace(/ (?!text:st(?:yle-name|art-value)=)[\w:-]+="[^"]*"/g, ''), close]);
       opening.set(id, [tag, attrs]);
       return '';
@@ -1254,7 +1278,7 @@ function applyRevisions(odtBytes: Uint8Array, list: Map<string, RevisionExport>,
     const runs = registrySpaces(hoisted.get(r.id) ?? escapeXml(r.text));
     // The deleted text goes back as the block it was cut from, as LibreOffice writes it (probed).
     const side = (i: number) => {
-      const [tag, attrs] = opening.get(`${r.id}#${i}`) ?? ['p', ''], block = `<text:${tag}${attrs}>${registrySpaces(hoisted.get(`${r.id}#${i}`) ?? '')}</text:${tag}>`;
+      const [tag, attrs] = opening.get(`${r.id}#${i}`) ?? ['p', ''], block = `<text:${tag}${attrs}${r.shapes![i].within != null ? ` edentext:within="${r.shapes![i].within}"` : ''}${r.shapes![i].rest ? ' edentext:rest="true"' : ''}>${registrySpaces(hoisted.get(`${r.id}#${i}`) ?? '')}</text:${tag}>`;
       const [lists, close] = around.get(`${r.id}#${i}`) ?? ['', ''];
       return lists + block + close;
     };
@@ -1279,6 +1303,18 @@ function applyRevisions(odtBytes: Uint8Array, list: Map<string, RevisionExport>,
 
   files['content.xml'] = strToU8(content);
   return rezipOdt(files);
+}
+
+// A struck run between the sentinels of its format change goes into a span of ours.
+function struckFormats(xml: string, list: Map<string, RevisionExport>): string {
+  const open = new Set<string>();
+  return xml.replace(new RegExp(`${TCI}([^${TCI}]*)${TCI}`, 'g'), (m, id: string) => {
+    const r = list.get(id);
+    if (r?.kind !== 'struckFormat') return m;
+    if (open.has(id)) return '</text:span>';
+    open.add(id);
+    return `<text:span edentext:format-change="${escapeXml(r.own!)}">`;
+  });
 }
 
 // The sentinels of formerFormat become an attribute of the paragraph around them (one in a

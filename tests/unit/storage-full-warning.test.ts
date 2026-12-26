@@ -35,11 +35,11 @@ describe('a storage that refuses every write', () => {
     vi.resetModules();
     return { save: await import('../../src/lib/storage/autosave'), scope: await import('../../src/lib/storage/docScope') };
   };
-  // `tab`: the tab's own storage, which has a quota of its own, still takes a write.
-  const fill = (tab = false) => {
+  // `tab`: the tab's own storage, which has a quota of its own, still takes a write; `only`: the keys refused.
+  const fill = (tab = false, only = '') => {
     const local = localStorage, set = Storage.prototype.setItem;
     const spy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, k, v) {
-      if (!tab || this === local) throw new DOMException('full', 'QuotaExceededError');
+      if ((!tab || this === local) && k.startsWith(only)) throw new DOMException('full', 'QuotaExceededError');
       set.call(this, k, v);
     });
     room = () => spy.mockRestore();
@@ -110,8 +110,13 @@ describe('a storage that refuses every write', () => {
   const restart = async (on: boolean) => {
     vi.stubGlobal('confirm', vi.fn(() => on));
     const next = await load();
-    const doc = await next.save.loadDocument();
-    next.save.markDocumentLoaded();
+    // Other parts of the document show after one reload of the tab.
+    let again: () => void;
+    const reloaded = new Promise<'reload'>((ok) => { again = () => ok('reload'); });
+    vi.stubGlobal('location', { ...location, reload: () => again() });
+    let doc = await Promise.race([next.save.loadDocument(), reloaded]);
+    if (doc === 'reload') doc = await (await load()).save.loadDocument();
+    (await import('../../src/lib/storage/autosave')).markDocumentLoaded();
     return doc;
   };
 
@@ -129,7 +134,67 @@ describe('a storage that refuses every write', () => {
     // Taken up without room it is offered again; declined it is a version.
     expect(await restart(false)).toEqual(doc('older'));
     expect(confirm).toHaveBeenCalledTimes(on ? 1 : 0);
-    expect(await listSnapshots()).toHaveLength(1);
+    expect(await listSnapshots()).toHaveLength(on ? 2 : 1);
+  });
+
+  // The header as it is read in the next start of a new tab, and the versions with theirs.
+  const HEADER = 'edentext-header';
+  const inNewTab = async (on: boolean) => {
+    // The closing tab's writes to IndexedDB land first.
+    await (await import('../../src/lib/storage/snapshots')).readUnstored();
+    sessionStorage.clear();
+    sessionStorage.setItem('edentext-tab-doc', '');
+    const text = await restart(on);
+    const { docStore } = await import('../../src/lib/storage/docScope');
+    const { listSnapshots, readSnapshot } = await import('../../src/lib/storage/snapshots');
+    const versions = await Promise.all((await listSnapshots()).map(async (at) => {
+      const { parts, ...doc } = await readSnapshot(at) as { parts?: [string, string][] };
+      return { doc, header: Object.fromEntries(parts ?? [])[HEADER] };
+    }));
+    return { text, header: docStore.getItem(HEADER), versions };
+  };
+
+  it.each([true, false])('offers a new tab the whole document (%s), and keeps the other one whole as a version', async (on) => {
+    vi.stubGlobal('indexedDB', { open: fakeIndexedDb().open });
+    localStorage.setItem('edentext-doc', JSON.stringify(doc('older')));
+    localStorage.setItem(HEADER, '"older"');
+    const { save, scope } = await load();
+    fill(true);
+    save.saveDocument(() => doc('newer'));
+    save.flushDocument();
+    // Changed after the text was set aside, it still belongs to it.
+    scope.docStore.setItem(HEADER, '"newer"');
+    save.flushDocument();
+    const older = { doc: doc('older'), header: '"older"' }, newer = { doc: doc('newer'), header: '"newer"' };
+    const [shown, other] = on ? [newer, older] : [older, newer];
+    for (const _ of on ? [1, 2] : [1]) {
+      const got = await inNewTab(on);
+      expect([got.text, got.header]).toEqual([shown.doc, shown.header]);
+      expect(confirm).toHaveBeenCalledTimes(1);
+      expect(got.versions).toEqual([other]);
+    }
+    room();
+    if (on) await restart(true);
+    const got = await inNewTab(on);
+    expect([got.text, got.header]).toEqual([shown.doc, shown.header]);
+    expect(confirm).not.toHaveBeenCalled();
+  });
+
+  it('gives a new tab the header that did not fit under a text that did, and no older one', async () => {
+    vi.stubGlobal('indexedDB', { open: fakeIndexedDb().open });
+    const { save, scope } = await load();
+    save.saveDocument(() => doc('text'));
+    save.flushDocument();
+    fill(true, HEADER);
+    scope.docStore.setItem(HEADER, '"newer"');
+    save.flushDocument();
+    expect(await inNewTab(false)).toEqual({ text: doc('text'), header: '"newer"', versions: [] });
+    room();
+    const { docStore } = await import('../../src/lib/storage/docScope');
+    docStore.setItem(HEADER, '"newest"');
+    (await import('../../src/lib/storage/autosave')).flushDocument();
+    expect((await inNewTab(false)).header).toBe('"newest"');
+    expect(confirm).not.toHaveBeenCalled();
   });
 
   it('asks nothing once the text was stored after all', async () => {

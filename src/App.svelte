@@ -38,7 +38,7 @@
   import en from './lib/i18n/locales/en';
   import { PASTE_NOTICE_EVENT, dropOrphanPictures, holdsPictureSquare, withoutPictureSquares } from './lib/editor/paste';
   import { blockPages, getPageBreakDebug, isLayingOut, isPaginating } from './lib/editor/extensions/pageBreaks';
-  import { RECORDING, settledDoc } from './lib/editor/extensions/trackChanges';
+  import { RECORDING, UNRECORDED, settledDoc } from './lib/editor/extensions/trackChanges';
   import { getColumnsFlowDebug } from './lib/editor/extensions/columnsFlow';
   import { getTextBoxDebug, withRenderedBoxHeights } from './lib/editor/extensions/textBox';
   import { withFloatOffsets } from './lib/editor/extensions/image';
@@ -426,7 +426,8 @@
   let readRows = $derived.by(() => (tick >= 0 && editor && wordCountOpen ? readabilityRows(editor.state.doc, documentLanguage) : []));
   // The document's language as the language menu, the settings and the assistant set it. What
   // paragraphs and runs name, in headers and footers too, goes with it, as LibreOffice's
-  // "For all text" does, in one undo step.
+  // "For all text" does, in one undo step. Never recorded: no change record holds the
+  // document's own language, and rejecting would bring back only what paragraphs named.
   function setLanguageOfAllText(code: DocumentLanguage) {
     flushPending();
     ({ main: documentLanguage, other: documentLanguageOther } = pickDocumentLanguage(documentLanguage, documentLanguageOther, code));
@@ -434,7 +435,7 @@
     if (tagForLanguage(code) !== documentLanguageTag) documentLanguageTag = null;
     editor?.chain()
       .command(({ tr }) => { for (const step of takeStateSteps()) tr.step(step); clearZoneLanguages(tr); return true; })
-      .selectAll().setBlockLanguage(null).setRunLanguage(null).setTextSelection(editor.state.selection.from).run();
+      .selectAll().setBlockLanguage(null).setRunLanguage(null).setMeta(UNRECORDED, true).setTextSelection(editor.state.selection.from).run();
   }
 
   // The document name (without .odt). Source of truth for the save filename;
@@ -669,7 +670,7 @@
   onMount(() => bindDictation(() => activeEditor, () => tagForLanguage(documentLanguage)));
   // A dialog closed without placing the caret (Escape, Cancel) hands the keys back to the
   // text, not to the button that opened it; a field that opened it keeps them. So does an
-  // Escape that closed a menu or a box and left nothing focused.
+  // Escape or a click that closed a menu, a pane or a box and left nothing focused.
   onMount(() => {
     const back = (onlyUnfocused: boolean) => setTimeout(() => {
       if (document.querySelector('dialog[open]')) return;
@@ -695,10 +696,17 @@
       back(false);
     };
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') back(true); };
+    // A tap leaves the on-screen keyboard down.
+    const onClick = (e: MouseEvent) => {
+      const el = e.target as Element;
+      if ((e as PointerEvent).pointerType !== 'touch') setTimeout(() => { if (!el.getClientRects().length) back(true); });
+    };
     document.addEventListener('focusin', onFocusIn);
     document.addEventListener('close', onClose, true);
     window.addEventListener('keydown', onKey);
+    window.addEventListener('click', onClick, true);
     return () => {
+      window.removeEventListener('click', onClick, true);
       document.removeEventListener('focusin', onFocusIn);
       document.removeEventListener('close', onClose, true);
       window.removeEventListener('keydown', onKey);
