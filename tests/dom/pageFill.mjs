@@ -209,8 +209,8 @@ export async function belowFrames(browser, port, check, pageErrors) {
   const diamond = { type: 'textBox', attrs: { width: 144, height: 96, wrap: 'inline', shapeKind: 'diamond', paddingCm: 0.15 }, content: plain(26) };
   const over = { type: 'textBox', attrs: { width: 300, height: 60, wrap: 'through' }, content: plain(30) };
   const tall = { type: 'textBox', attrs: { width: 400, height: 60, wrap: 'inline' }, content: plain(80) };
-  // `page`: the sheet what follows the frame stands on, at its top where `top`.
-  for (const [name, content, page_, top = true] of [
+  // `page`: the sheet what follows the frame stands on, its line at `top` px of it.
+  for (const [name, content, page_, top = 78, keys] of [
     ['a heading below a frame longer than a page', [...plain(4), frame(1500), heading, ...plain(3)], 3],
     ['a paragraph below a frame longer than a page', [...plain(4), frame(1500), p(`after ${words(60)}`), ...plain(3)], 3],
     ["the text of the long frame's own paragraph", [...plain(4), p([box(1500), t(`after ${words(500)}`)]), p('end')], 3],
@@ -219,8 +219,11 @@ export async function belowFrames(browser, port, check, pageErrors) {
     // It grows in steps, each as its text area shrinks: the last one counts.
     ['a paragraph below a shape grown by its text', [...plain(4), p([diamond]), p('after')], 3],
     ['the anchor of a box over the text that would run off the sheet', [...plain(40), p([over, t('after')])], 1, false],
+    // The first page has no header, so its text area is longer than the other pages'.
+    ["a heading below a frame as tall as the section's first page", [frame(950), heading, ...plain(3)], 2, 157, {
+      'edentext-hf-different-first': 'true', 'edentext-header': JSON.stringify({ type: 'doc', content: plain(6) }) }],
   ]) {
-    const { page, close } = await opened(browser, port, pageErrors, name, content);
+    const { page, close } = await opened(browser, port, pageErrors, name, content, keys);
     try {
       const got = await page.evaluate(() => {
         const sheets = [...document.querySelectorAll('.page-sheet')].map((s) => s.getBoundingClientRect());
@@ -234,7 +237,7 @@ export async function belowFrames(browser, port, check, pageErrors) {
           || f.querySelector('.textbox-content').scrollHeight <= box.height + 1;
         return { pages: sheets.length, sheet: on(line), top: Math.round(line.top - sheets[on(line) - 1]?.top), frame: on(box), cut };
       });
-      check(got.pages === page_ && got.sheet === page_ && got.frame > 0 && got.cut && (!top || Math.abs(got.top - 78) < 12),
+      check(got.pages === page_ && got.sheet === page_ && got.frame > 0 && got.cut && (!top || Math.abs(got.top - top) < 12),
         `${name} ${top ? 'opens the next page' : 'keeps it on the page'}, no frame past its sheet (${JSON.stringify(got)})`);
       if (content.some((b) => b.content?.[0] === tall)) {
         // The box scrolls along with the caret; left, it shows its beginning again, as it prints.

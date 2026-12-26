@@ -267,16 +267,16 @@ export function readVerticalMargins(dom: HTMLElement): VMargins {
   };
 }
 
-// The height of each section's paper and of its text area on the pages after its first, off
-// the lists Editor.svelte publishes; a section past a list takes its last.
-export function sectionHeights(cs: CSSStyleDeclaration, vm: VMargins): { paper: (i: number) => number; text: (i: number) => number } {
+// The height of each section's paper and of its text area on its first page and those after it,
+// off the lists Editor.svelte publishes; a section past a list takes its last.
+export function sectionHeights(cs: CSSStyleDeclaration, vm: VMargins): { paper: (i: number) => number; text: (i: number, first?: boolean) => number } {
   const papers = cs.getPropertyValue('--pb-section-page').split(',').map(Number);
   const reach = cs.getPropertyValue('--pb-section-reach').split(',').map((g) => g.split('|').map(Number)).filter((g) => g.length === 4 && g.every(Number.isFinite));
   const paper = (i: number) => {
     const h = papers[Math.min(i, papers.length - 1)];
     return Number.isFinite(h) && h > 0 ? h : vm.pageHeight;
   };
-  return { paper, text: (i) => { const r = reach[Math.min(i, reach.length - 1)]; return paper(i) - (r?.[1] ?? vm.top) - (r?.[3] ?? vm.bottom); } };
+  return { paper, text: (i, first = false) => { const r = reach[Math.min(i, reach.length - 1)], at = first ? 0 : 1; return paper(i) - (r?.[at] ?? vm.top) - (r?.[at + 2] ?? vm.bottom); } };
 }
 
 // Cuts every frame taller than its section's text area off there, as both word processors do:
@@ -285,7 +285,7 @@ export function sectionHeights(cs: CSSStyleDeclaration, vm: VMargins): { paper: 
 export function cutTallFrames(view: EditorView, vm: VMargins, paged = true): void {
   const dom = view.dom as HTMLElement;
   let heights: ReturnType<typeof sectionHeights> | null = null;
-  let block: Element | null = null, section = 0;
+  let block: Element | null = null, section = 0, opens = false;
   const px = (v: string) => parseFloat(v) || 0;
   for (const f of dom.querySelectorAll<HTMLElement>('.image-node, .textbox-node')) {
     const cut = f.dataset.frameCut !== undefined;
@@ -299,9 +299,12 @@ export function cutTallFrames(view: EditorView, vm: VMargins, paged = true): voi
     while (!block?.contains(f)) {
       block = block ? block.nextElementSibling : dom.firstElementChild;
       if (!block) return;
-      if (sectionOpenerEl(block) || block.querySelector(':scope > table[data-section-break="true"]')) section++;
+      // The block a section opens with stands on its first page, whose zones may leave more or less.
+      opens = !!(sectionOpenerEl(block) || block.querySelector(':scope > table[data-section-break="true"]'));
+      if (opens) section++;
+      else opens = block === view.nodeDOM(0);
     }
-    let cap = paged ? heights[free ? 'paper' : 'text'](section) : Infinity;
+    let cap = paged ? (free ? heights.paper(section) : heights.text(section, opens)) : Infinity;
     if (cell) { const c = getComputedStyle(cell); cap -= px(c.paddingTop) + px(c.paddingBottom) + px(c.borderTopWidth) + px(c.borderBottomWidth); }
     // Beside text on its line, what that hangs below the frame's foot; else its own distances.
     if (!f.dataset.wrap && !f.classList.contains('image-line')) cap -= 0.3 * px(cs.fontSize);
