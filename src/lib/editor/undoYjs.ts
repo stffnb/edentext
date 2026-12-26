@@ -20,6 +20,7 @@ import { withMarks } from './yjsMarks';
 import './yjsRedo';
 import { applyRemote, encodeState } from './yjsKnown';
 import { Moves, SETTLED, addDeleted, alignBeside, alignLinks, joinStep, keepOwn, keepSteps, linkMoves, linkRestored, madeEmptied } from './yjsMoves';
+import { carryFormats, keepFormats, noteFormats, turnFormats, unchanged } from './yjsFormats';
 import { made, reached, repaired, touch } from './yjsTouched';
 import { Copies, bringHome, carryAlong, dropLost, forget, homeless, isBack, keepAttributes, moveFilled, moveParted, moveSplit, moveTurned, movedBack, notePop, originOf, placeRestored, planPop, type Copy, type Homeless, type Pop } from './yjsRestore';
 import { isSplitPane } from './extensions/pageBreaks';
@@ -435,7 +436,7 @@ export function attachYjsUndo(
     }, RETURN_ORIGIN);
   };
   // Copies written again outside the steps that made them.
-  const movedOn = (runs: Copy[]) => { for (const step of [...um.undoStack, ...um.redoStack]) copies.add(step, runs, ydoc.store, true); };
+  const movedOn = (runs: Copy[]) => { for (const step of [...um.undoStack, ...um.redoStack]) copies.add(step, runs, ydoc.store); };
   // What this client's undos and redos wrote, whoever's text: only this client can move it on
   // where another's change made meanwhile takes its block away.
   const putBack = Y.createDeleteSet();
@@ -463,7 +464,9 @@ export function attachYjsUndo(
       if (body) lastOwn = true;
       if (pop) touch(t);
       if (fresh && popping) notePop(t, pop ? [...movedBack(t.doc.store, pop), ...pop.along] : copies.returned(t.doc.store, popping), popping, fresh, copies);
-      else if (body && fresh) copies.add(fresh, linkMoves(t, frag, leaf, null, authors.copied), ydoc.store);
+      else if (body && fresh) copies.add(fresh, linkMoves(t, frag, leaf, null, authors.copied), ydoc.store, t);
+      if (fresh && popping) turnFormats(popping, fresh);
+      else if (fresh) noteFormats(t, fresh);
       if (fresh) made(fresh, !!pop, t);
       fresh = null;
       return;
@@ -477,7 +480,7 @@ export function attachYjsUndo(
       const runs = linkMoves(t, frag, leaf, null, authors.copied);
       if (runs.length) {
         joinStep(current!, t);
-        copies.add(current!, runs, ydoc.store);
+        copies.add(current!, runs, ydoc.store, t);
       }
     } else if (!own) linkMoves(t, frag, leaf, moves, authors.copied);
   };
@@ -525,6 +528,7 @@ export function attachYjsUndo(
         joined = alignLinks(t, step.insertions, moves);
         // One nobody else's change reached goes Yjs's way.
         pop = reached(t, step, authors.foreign) ? planPop(t, step, copies, (it) => keeps(it, authors.foreign), waits) : null;
+        pop?.marks.push(...unchanged(t, step));
         alignBeside(t, step.deletions);
         if (pop) placeRestored(t, step, pop);
         took = dropLost(t, step);
@@ -540,6 +544,20 @@ export function attachYjsUndo(
       } finally { delete (stack as { pop?: unknown }).pop; popping = null; pop = null; lost = null; took = null; joined = new Set(); }
     };
   }
+
+  // Yjs names the step it took back, null where it changed nothing, once it has put back and
+  // deleted all: the marks on text another client moved follow in the same transaction.
+  let taken: StackItem | null = null;
+  Object.defineProperty(um, 'currStackItem', {
+    configurable: true, get: () => taken,
+    set: (step: StackItem | null) => {
+      taken = step;
+      const t = ydoc._transaction;
+      if (!t || !popping || !pop) return;
+      const kept = keepFormats(t, pop.marks), carried = carryFormats(t, popping);
+      if (kept || carried) taken = popping;
+    },
+  });
 
   // Labels ride the stack items; one moved to the other stack keeps its own.
   let label = 'Edit';

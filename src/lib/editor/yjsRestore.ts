@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
 import * as Y from 'yjs';
+import { changed, formatsOf, type Formats, type Mark } from './yjsFormats';
 import { after as cameAfter } from './yjsTouched';
 
 // A split, a join or a heading deletes text and writes it again. Yjs takes such a step back by
@@ -15,11 +16,14 @@ export type Copy = { from: Y.ID; to: Y.ID; len: number };
 // the start of its text), `last` whether it ended its text. What others put there since goes
 // back with it.
 type Edge = { prev?: Y.ID | null; last?: boolean };
+// `had`: the marks on the copy when it was written; what others set there since goes back too.
+// `alike`: the step moved the text without a change to them.
+type Marked = { had?: Formats; alike?: boolean };
 // `cut`: the text the run was taken from ended there, so it goes back to that text's end.
-type Kept = Copy & Edge & { cut?: boolean };
+type Kept = Copy & Edge & Marked & { cut?: boolean };
 type Deletes = ReturnType<typeof Y.createDeleteSet>;
 // `box`: an element that holds others; a leaf counts as a character.
-type Piece = { src: Y.Item; to: Y.Item; end: Y.Item; cut?: boolean; box?: boolean } & Edge;
+type Piece = { src: Y.Item; to: Y.Item; end: Y.Item; cut?: boolean; box?: boolean } & Edge & Marked;
 
 const at = (id: Y.ID, n: number) => Y.createID(id.client, id.clock + n);
 const itemAt = (tr: Y.Transaction, id: Y.ID): Y.Item | null => {
@@ -47,9 +51,15 @@ export class Copies {
   readonly restored = new WeakMap<Step, Deletes>();
 
   /** Adds what a write joined to `step` moved; a copy moved on by the same step counts once.
-   *  `known`: only the step's own copies, moved on by a layout rewrite after an undo. */
-  add(step: Step, moved: Copy[], store: Y.Doc['store'], known = false): void {
-    const runs: Kept[] = moved.map((r) => ({ ...r, prev: before(store, r.to), last: endsText(store, at(r.to, r.len - 1)), cut: endsText(store, at(r.from, r.len - 1)) }));
+   *  Without `tr`: only the step's own copies, moved on by a layout rewrite after an undo. */
+  add(step: Step, moved: Copy[], store: Y.Doc['store'], tr?: Y.Transaction): void {
+    const formats = formatsOf(), old = formatsOf(tr);
+    const marksOf = (r: Copy): Marked => {
+      if (!tr) return {};
+      const had = formats(Y.getItem(store, r.to)), was = old(Y.getItem(store, r.from));
+      return { had, alike: !!had && !!was && !Object.keys(changed(had, was)).length };
+    };
+    const runs: Kept[] = moved.map((r) => ({ ...r, ...marksOf(r), prev: before(store, r.to), last: endsText(store, at(r.to, r.len - 1)), cut: endsText(store, at(r.from, r.len - 1)) }));
     const out = this.of.get(step) ?? [];
     for (const run of runs) {
       for (let k = 0; k < run.len;) {
@@ -63,18 +73,18 @@ export class Copies {
           // The part of the earlier copy that moved on now ends at its new place.
           const c = out[i], d = id.clock - c.to.clock;
           len = Math.min(c.len - d, run.len - k);
-          if (known) {
+          if (!tr) {
             const ds = Y.createDeleteSet();
             ds.clients.set(run.to.client, [{ clock: run.to.clock + k, len } as never]);
             step.insertions = Y.mergeDeleteSets([step.insertions, ds]);
           }
           out.splice(i, 1, ...[
-            { from: c.from, to: c.to, len: d, prev: c.prev, cut: c.cut }, { from: at(c.from, d), to: at(run.to, k), len, prev, last: last(), cut: c.cut },
-            { from: at(c.from, d + len), to: at(c.to, d + len), len: c.len - d - len, last: c.last, cut: c.cut }].filter((x) => x.len > 0));
+            { from: c.from, to: c.to, len: d, prev: c.prev, cut: c.cut, had: c.had, alike: c.alike }, { from: at(c.from, d), to: at(run.to, k), len, prev, last: last(), cut: c.cut, had: tr ? run.had : c.had, alike: c.alike && (!tr || run.alike) },
+            { from: at(c.from, d + len), to: at(c.to, d + len), len: c.len - d - len, last: c.last, cut: c.cut, had: c.had, alike: c.alike }].filter((x) => x.len > 0));
         } else {
           while (k + len < run.len && Y.isDeleted(step.insertions, at(run.from, k + len)) === own
             && !out.some((c) => c.to.client === id.client && c.to.clock === id.clock + len)) len++;
-          if (!own && !known) out.push({ from: id, to: at(run.to, k), len, prev, last: last(), cut: run.cut });
+          if (!own && tr) out.push({ from: id, to: at(run.to, k), len, prev, last: last(), cut: run.cut, had: run.had, alike: run.alike });
         }
         k += len;
       }
@@ -113,7 +123,7 @@ export class Copies {
         let len = Math.min(src.length, to.length, c.len - k);
         for (let x: Y.Item | null = to, n = 0; x?.redone && n < 1000; n++) { x = itemAt(tr, x.redone); if (x) len = Math.min(len, x.length); }
         for (let x: Y.Item | null = src, n = 0; x && n < 1000; n++) { cut(tr, x, len); x = n ? (x.redone && itemAt(tr, x.redone)) : to; }
-        out.push({ src, to, end: follow(tr, to), prev: k ? undefined : c.prev, last: !!c.last && k + len === c.len, cut: c.cut, box: this.isBox(src) });
+        out.push({ src, to, end: follow(tr, to), prev: k ? undefined : c.prev, last: !!c.last && k + len === c.len, cut: c.cut, had: c.had, alike: c.alike, box: this.isBox(src) });
         k += len;
       }
     }
@@ -230,6 +240,8 @@ export type Pop = {
   turned: Map<Y.Item, Y.Item>;
   /** Originals in those, which stay out, with the copies that stand for them. */
   stood: Copy[];
+  /** Marks another set or cleared on copies since, for the originals. */
+  marks: Mark[];
 };
 
 // `from`: the first element another client put into the block; it and all behind it go back as
@@ -274,7 +286,7 @@ export function movedBack(store: Y.Doc['store'], pop: Pop): Copy[] {
 
 /** Tells the step a pop made what it moved and put back. */
 export function notePop(tr: Y.Transaction, moved: Copy[], popped: Step, made: Step, copies: Copies): void {
-  copies.add(made, moved, tr.doc.store);
+  copies.add(made, moved, tr.doc.store, tr);
   const put: Y.Item[] = [];
   Y.iterateDeletedStructs(tr, popped.deletions, (s) => { if (s instanceof Y.Item && s.redone) { const to = Y.getItem(tr.doc.store, s.redone); if (to instanceof Y.Item) put.push({ id: s.redone, length: s.length } as Y.Item); } });
   copies.restored.set(made, setOf(put));
@@ -300,7 +312,8 @@ export function planPop(tr: Y.Transaction, step: Step, copies: Copies, keeps: (i
   // Cuts the items where what waits begins and ends.
   for (const { back } of waiting) Y.iterateDeletedStructs(tr, back, () => {});
   const again = copies.restored.get(step);
-  const pop: Pop = { back: new Spans(), stay: new Spans(), going: Y.createDeleteSet(), again: null, along: [], cut: new Spans(), whole: [], parted: new Map(), split: new Map(), turned: new Map(), stood: [] };
+  const pop: Pop = { back: new Spans(), stay: new Spans(), going: Y.createDeleteSet(), again: null, along: [], cut: new Spans(), whole: [], parted: new Map(), split: new Map(), turned: new Map(), stood: [], marks: [] };
+  const formats = formatsOf();
   // An element the pop restores takes its text back from where its first letter stands now; what
   // another client has split off behind it stays split off.
   const firstBox = new Map<Y.Item, Y.Item | null>();
@@ -347,7 +360,7 @@ export function planPop(tr: Y.Transaction, step: Step, copies: Copies, keeps: (i
   // What held a text that waits comes back with it.
   const holding = new Set<Y.Item>();
   for (const p of pieces) if (!p.box && p.end.deleted && waits(p.end).length) for (let x = boxOf(p.src); x; x = boxOf(x)) holding.add(x);
-  for (const { src, to, end, prev, last, cut, box } of [...pieces.filter((p) => p.box), ...pieces.filter((p) => !p.box)]) {
+  for (const { src, to, end, prev, last, cut, had, alike, box } of [...pieces.filter((p) => p.box), ...pieces.filter((p) => !p.box)]) {
     // What went back along with a step's copies is linked to where it went: it returns itself.
     const linked = !!src.redone && src.redone.client === to.id.client && src.redone.clock === to.id.clock;
     if (box) {
@@ -390,6 +403,8 @@ export function planPop(tr: Y.Transaction, step: Step, copies: Copies, keeps: (i
       if (linked) unlink(src);
       behind = { from: end.id, to: src.id, len: end.length, end, src, wrote: to, prev: edge.prev ? endAt(tr, edge.prev)?.lastId ?? null : edge.prev, last };
       pop.back.add(end, behind);
+      const now = had && formats(end);
+      if (now) pop.marks.push({ id: src.id, len: end.length, marks: alike ? now : changed(had, now), all: alike });
       if (cut) pop.cut.add(src, true);
       edge = {};
     }

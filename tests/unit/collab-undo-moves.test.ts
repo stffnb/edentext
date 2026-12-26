@@ -598,3 +598,78 @@ describe('several changes, all undone by one and then by the other, end at the s
     expect(cs.map((c) => text(c.ed))).toEqual([start, start]);
   });
 });
+
+// One formats a word, the other parts it: every letter that stands apart loses the mark with the rest.
+describe('undoing a mark on text the other parted', () => {
+  const text = (t: string, ...marks: object[]) => ({ type: 'text', text: t, marks });
+  const BOLD = { type: 'bold' };
+  // `[` and `]` stand around the letters that carry a mark.
+  const lines = (ed: Editor) => { const out: string[] = []; ed.state.doc.forEach((n) => {
+    if (!n.isTextblock) return;
+    let s = '';
+    n.forEach((c) => { s += c.isText ? (c.marks.length ? `[${c.text}]` : c.text) : '#'; });
+    out.push(s.replaceAll('][', ''));
+  }); return out.join('/'); };
+  const PARTS: Record<string, (ed: Editor) => unknown> = {
+    'a note': (ed) => ed.commands.insertNote('endnote'), 'a picture': (ed) => ed.commands.setImage({ src: PNG, width: 8, height: 6 } as never),
+    Enter: (ed) => ed.commands.splitBlock(), 'a formula': (ed) => ed.commands.insertContent({ type: 'formula', attrs: { latex: 'x' } }),
+  };
+  const MARKS: [string, object[], (ed: Editor) => void, string, string][] = [
+    ['bold', [text('abcdefgh')], (ed) => { ed.commands.setTextSelection({ from: 3, to: 8 }); ed.commands.toggleBold(); }, 'abcdefgh', 'ab[cdefg]h'],
+    ['a colour', [text('abcdefgh')], (ed) => { ed.commands.setTextSelection({ from: 3, to: 8 }); ed.commands.setColor('#ff0000'); }, 'abcdefgh', 'ab[cdefg]h'],
+    ['a comment', [text('abcdefgh')], (ed) => { ed.view.dispatch(ed.state.tr.addMark(3, 8, ed.schema.marks.comment.create({ id: 'k', text: 'hm' }))); }, 'abcdefgh', 'ab[cdefg]h'],
+    ['bold taken off', [text('ab'), text('cdefg', BOLD), text('h')], (ed) => { ed.commands.setTextSelection({ from: 3, to: 8 }); ed.commands.unsetBold(); }, 'ab[cdefg]h', 'abcdefgh'],
+    ['bold beside bold', [text('ab'), text('cde', BOLD), text('fgh')], (ed) => { ed.commands.setTextSelection({ from: 6, to: 8 }); ed.commands.setBold(); }, 'ab[cde]fgh', 'ab[cdefg]h'],
+  ];
+  const at = (s: string, i: number, part: string) => { let n = 0; for (let k = 0; k < s.length; k++) if (/\w/.test(s[k]) && n++ === i) return `${s.slice(0, k)}${part}${s.slice(k)}`; return s; };
+  const cut = (s: string, sep: string) => { const t = at(s, 4, '|'), [l, r] = t.split('|'); return l.lastIndexOf('[') > l.lastIndexOf(']') ? `${l}]${sep}[${r}` : l + sep + r; };
+  for (const [mark, content, format, plain, marked] of MARKS) for (const [part, insert] of Object.entries(PARTS)) for (const first of [0, 1]) it(`${mark}, parted by ${part}, ${'AB'[first]} undoes first`, async () => {
+    open([], { type: 'doc', content: [{ type: 'paragraph', content }, { type: 'paragraph', content: [text('end')] }] });
+    const [a, b] = cs, sep = part === 'Enter' ? '/' : '#';
+    const want = async (s: string) => { await relay(); expect(cs.map((c) => lines(c.ed).replace('/end', ''))).toEqual([s, s]); };
+    format(a.ed); await want(marked);
+    b.ed.commands.setTextSelection(5); insert(b.ed); await want(cut(marked, sep));
+    if (first) { b.undo.undoManager.undo(); await want(marked); b.undo.undoManager.redo(); await want(cut(marked, sep)); }
+    for (let n = 0; n < 2; n++) {
+      a.undo.undoManager.undo(); await want(cut(plain, sep));
+      a.undo.undoManager.redo(); await want(cut(marked, sep));
+    }
+    a.undo.undoManager.undo(); await want(cut(plain, sep));
+    b.undo.undoManager.undo(); await want(plain);
+  });
+  it.each([
+    ['the other joins a bold paragraph on', (ed: Editor) => ed.view.dispatch(ed.state.tr.join(10)), 'abcdefgh[end]', '[abcdefghend]', 'abcdefgh/[end]'],
+    ['the other types at its start', (ed: Editor) => { ed.commands.setTextSelection(1); ed.commands.insertContent('X'); }, 'Xabcdefgh/[end]', '[Xabcdefgh]/[end]', 'abcdefgh/[end]'],
+    ['the other makes more bold', (ed: Editor) => { ed.commands.setTextSelection({ from: 1, to: 14 }); ed.commands.setBold(); }, 'abcdefgh/[end]', '[abcdefgh]/[end]', 'abcdefgh/[end]'],
+    ['the other deletes it and undoes that', (ed: Editor, um: Y.UndoManager) => { ed.view.dispatch(ed.state.tr.delete(1, 9)); um.undo(); }, 'abcdefgh/[end]', '[abcdefgh]/[end]', 'abcdefgh/[end]'],
+  ] as const)('%s', async (_name, change, undone, redone, all) => {
+    open([], { type: 'doc', content: [{ type: 'paragraph', content: [text('abcdefgh')] }, { type: 'paragraph', content: [text('end', BOLD)] }] });
+    const [a, b] = cs;
+    a.ed.commands.setTextSelection({ from: 1, to: 9 }); a.ed.commands.toggleBold(); await relay();
+    change(b.ed, b.undo.undoManager); await relay();
+    for (const [c, what, want] of [[a, 'undo', undone], [a, 'redo', redone], [a, 'undo', undone], [b, 'undo', all]] as const) {
+      c.undo.undoManager[what](); await relay();
+      expect(cs.map((x) => lines(x.ed))).toEqual([want, want]);
+    }
+  });
+  it('an Enter undone gives the part behind a mark no more of it', async () => {
+    open([], { type: 'doc', content: [{ type: 'paragraph', content: [text('abcdefgh')] }] });
+    const [a, b] = cs;
+    a.ed.commands.setTextSelection({ from: 1, to: 6 }); a.ed.commands.toggleBold(); await relay();
+    b.ed.commands.setTextSelection(3); b.ed.commands.splitBlock(); await relay();
+    b.undo.undoManager.undo(); await relay();
+    for (const c of cs) expect(lines(c.ed)).toBe('[abcde]fgh');
+  });
+  it('typing behind the cut follows, a mark of the other stays', async () => {
+    open([], { type: 'doc', content: [{ type: 'paragraph', content: [text('abcdefgh')] }] });
+    const [a, b] = cs;
+    a.ed.commands.setTextSelection({ from: 1, to: 9 }); a.ed.commands.toggleBold(); await relay();
+    b.ed.commands.setTextSelection(5); b.ed.commands.splitBlock(); await relay();
+    b.undo.undoManager.lastChange = 0;
+    b.ed.commands.setTextSelection(9); b.ed.commands.insertContent('X'); await relay();
+    b.undo.undoManager.lastChange = 0;
+    b.ed.commands.setTextSelection({ from: 7, to: 8 }); b.ed.commands.toggleItalic(); await relay();
+    a.undo.undoManager.undo(); await relay();
+    for (const c of cs) expect(lines(c.ed)).toBe('abcd/[e]fXgh');
+  });
+});
