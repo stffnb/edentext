@@ -2292,12 +2292,12 @@ function txbxPPrXml(attrs: TiptapNode['attrs'], indentTwip: number, pt: number):
   }
   const ind: string[] = [];
   const left = leftCm(attrs, pt);
-  if (left > 0) ind.push(` w:left="${cmToTwip(left)}"`);
+  if (left > 0 || attrs?.indent === 0) ind.push(` w:left="${cmToTwip(left)}"`);
   else if (indentTwip) ind.push(` w:left="${indentTwip}"`);
   const right = rightCm(attrs, pt);
-  if (right > 0) ind.push(` w:right="${cmToTwip(right)}"`);
+  if (right > 0 || attrs?.indentRight === 0) ind.push(` w:right="${cmToTwip(right)}"`);
   const first = firstLineCm(attrs, pt);
-  if (first) ind.push(first < 0 ? ` w:hanging="${cmToTwip(-first)}"` : ` w:firstLine="${cmToTwip(first)}"`);
+  if (first || attrs?.indentFirst === 0) ind.push(first < 0 ? ` w:hanging="${cmToTwip(-first)}"` : ` w:firstLine="${cmToTwip(first)}"`);
   const chars = indentCharsPayload(attrs);
   if (chars) ind.push(...chars.split(' ').map((kv) => ` w:${kv.replace('=', '="')}"`));
   if (ind.length) out.push(`<w:ind${ind.join('')}/>`);
@@ -4921,10 +4921,10 @@ function paragraphProps(node: TiptapNode, opts: ParaOpts): IParagraphPropertiesO
   const indent: Writable<IIndentAttributesProperties> = {};
   const pt = blockPt(node);
   const right = rightCm(attrs, pt);
-  if (right !== 0) indent.right = cmToTwip(right);
+  // An explicit 0 is kept: it overrides the named style's indent.
+  if (right !== 0 || attrs.indentRight === 0) indent.right = cmToTwip(right);
   if (!opts.numbering) {
     const left = leftCm(attrs, pt);
-    // An explicit 0 is kept: it overrides the named style's indent.
     if (left !== 0 || attrs.indent === 0) indent.left = cmToTwip(left);
     else if (opts.indentLeftTwip) indent.left = opts.indentLeftTwip;
     // Word splits the first-line indent into two exclusive attributes by sign.

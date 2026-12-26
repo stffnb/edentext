@@ -380,11 +380,11 @@ function hasCustomAttrs(attrs: TiptapNode['attrs']): boolean {
   if (typeof attrs.fontFamilyAsian === 'string' && attrs.fontFamilyAsian) return true;
   if (typeof attrs.hiddenMark === 'boolean') return true; // FSZ, as the mark's font
   if (typeof attrs.indent === 'number') return true;
-  if (typeof attrs.indentFirst === 'number' && attrs.indentFirst !== 0) return true;
+  if (typeof attrs.indentFirst === 'number') return true;
   if (typeof attrs.indentFirstChars === 'number' && attrs.indentFirstChars !== 0) return true;
   if (typeof attrs.indentChars === 'number' && attrs.indentChars !== 0) return true;
   if (typeof attrs.indentRightChars === 'number' && attrs.indentRightChars !== 0) return true;
-  if (typeof attrs.indentRight === 'number' && attrs.indentRight !== 0) return true;
+  if (typeof attrs.indentRight === 'number') return true;
   if (typeof attrs.tabStops === 'string' && attrs.tabStops) return true;
   if (typeof attrs.backgroundColor === 'string' && attrs.backgroundColor) return true;
   if (attrs.widowControl === false) return true;
@@ -2419,8 +2419,9 @@ export function writingModeOf(dir: 'ltr' | 'rtl' | null | undefined): string | n
 // block carries is written too: its style may justify (importers set it only then).
 function paraStyleFromAttrs(attrs: TiptapNode['attrs'], withIndents = true): ParaStyle {
   const ta = attrs?.textAlign as AlignValue | undefined;
-  const right = (v: unknown) => (typeof v === 'number' && v !== 0 ? v : null);
-  const cm = (v: unknown) => (withIndents ? right(v) : null);
+  // An explicit 0 in cm is kept: it overrides the named style's indent.
+  const cm = (v: unknown) => (typeof v === 'number' ? v : null);
+  const chars = (v: unknown) => cm(v) || null;
   const sb = attrs?.spaceBefore;
   const sa = attrs?.spaceAfter;
   const lh = attrs?.lineHeight;
@@ -2449,14 +2450,13 @@ function paraStyleFromAttrs(attrs: TiptapNode['attrs'], withIndents = true): Par
     borderPadding: borderPads(attrs?.borderPadding).some(Boolean) ? (attrs!.borderPadding as number | string) : null,
     borderJoin: attrs?.borderJoin === false ? false : null,
     dir: attrs?.dir === 'rtl' || attrs?.dir === 'ltr' ? attrs.dir : null,
-    // An explicit 0 is kept: it overrides the named style's indent.
-    indent: withIndents && attrs?.indent === 0 ? 0 : cm(attrs?.indent),
-    indentFirst: cm(attrs?.indentFirst),
-    indentFirstChars: cm(attrs?.indentFirstChars),
-    indentChars: cm(attrs?.indentChars),
+    indent: withIndents ? cm(attrs?.indent) : null,
+    indentFirst: withIndents ? cm(attrs?.indentFirst) : null,
+    indentFirstChars: withIndents ? chars(attrs?.indentFirstChars) : null,
+    indentChars: withIndents ? chars(attrs?.indentChars) : null,
     // A list's numbering holds the left side only; the right one stays the block's.
-    indentRightChars: right(attrs?.indentRightChars),
-    indentRight: right(attrs?.indentRight),
+    indentRightChars: chars(attrs?.indentRightChars),
+    indentRight: cm(attrs?.indentRight),
     breakBefore: false,
     keepNext: typeof attrs?.keepNext === 'boolean' ? attrs.keepNext : null,
     font: markFontPayload(attrs) || null,
@@ -3243,7 +3243,7 @@ function paraBoxSpec(attrs: TiptapNode['attrs']): string {
   // odf-kit has a paragraph option for the left indent but none for the right one.
   // A count of characters goes in the same slot, in `ic`.
   const right = s.indentRightChars ? `${s.indentRightChars}ic`
-    : typeof attrs?.indentRight === 'number' && attrs.indentRight !== 0 ? `${attrs.indentRight}cm` : '';
+    : s.indentRight != null ? `${s.indentRight}cm` : '';
   const wm = writingModeOf(s.dir);
   const lang = s.lang ?? '';
   const langAsian = s.langAsian ?? '';

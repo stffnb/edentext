@@ -3729,7 +3729,7 @@ function blockAttrs(paraProps: PropMap, textProps: PropMap, defaults: BlockDefau
     const chars = ic(paraProps['loext:text-indent']);
     const ti = lengthToCm(paraProps['fo:text-indent']);
     if (chars) attrs.indentFirstChars = chars;
-    else if (ti != null && Math.abs(ti) > 0.02 && Math.abs(ti - defaults.indentFirstCm) > 0.02) attrs.indentFirst = Math.round(ti * 100) / 100;
+    else if (ti != null && Math.abs(ti - defaults.indentFirstCm) > 0.02) attrs.indentFirst = Math.round(ti * 100) / 100;
   }
   const mr = lengthToCm(paraProps['fo:margin-right']);
   const rightChars = ic(paraProps['loext:margin-right']);

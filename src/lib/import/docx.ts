@@ -2500,6 +2500,9 @@ function convertParagraph(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault:
   if (directLeft != null && attrs.indent == null && (ctx.styles.styleIndentTwip(styleId) ?? 0) > 0) {
     attrs.indent = round2(twipToCm(directLeft));
   }
+  // So does a first line at the margin, whichever of its two attributes says it.
+  if (ind && attrs.indentFirst == null && attrs.indentFirstChars == null && ctx.styles.styleFirstLineTwip(styleId)
+    && (intAttr(ind, W, 'hanging') ?? intAttr(ind, W, 'firstLine')) != null) attrs.indentFirst = 0;
   // The editor has no rule node, so Word's horizontal line becomes its paragraph's own
   // bottom rule — a real w:pBdr keeps precedence, only one line can be drawn.
   const hr = hrBorderAttr(el);

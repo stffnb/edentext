@@ -140,11 +140,11 @@ export const firstLineCm = (attrs: Record<string, unknown> | undefined, fontPt: 
 
 // Signed: a first-line indent may be negative (a hanging indent), and on a list the
 // value is the offset from the level's 1.27cm base, so a file whose list sits closer
-// to the margin than that imports a negative one.
+// to the margin than that imports a negative one. A 0 takes the style's indent away.
 function parseIndent(value: string | null): number | null {
   if (value == null || value === '') return null;
   const n = parseFloat(value);
-  return Number.isFinite(n) && n !== 0 ? n : null;
+  return Number.isFinite(n) ? n : null;
 }
 
 export const Indent = Extension.create({
