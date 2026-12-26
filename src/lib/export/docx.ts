@@ -5918,8 +5918,14 @@ function breakInFirstCell(table: TiptapNode): TiptapNode {
   const [row, ...rows] = table.content ?? [];
   const [cell, ...cells] = row?.content ?? [];
   const [para, ...rest] = cell?.content ?? [];
-  if (table.attrs?.breakBefore !== 'page' || (para?.type !== 'paragraph' && para?.type !== 'heading')) return table;
-  const first = { ...para, attrs: { ...para.attrs, breakBefore: 'page' } };
+  if (table.attrs?.breakBefore !== 'page' || !para) return table;
+  const broken = (b: TiptapNode): TiptapNode => {
+    const at = { ...b, attrs: { ...b.attrs, breakBefore: 'page' } };
+    const [item, ...items] = b.content ?? [], [lead, ...more] = item?.content ?? [];
+    return b.type === 'table' ? breakInFirstCell(at)
+      : (b.type === 'bulletList' || b.type === 'orderedList') && lead ? { ...b, content: [{ ...item, content: [broken(lead), ...more] }, ...items] } : at;
+  };
+  const first = broken(para);
   return { ...table, content: [{ ...row, content: [{ ...cell, content: [first, ...rest] }, ...cells] }, ...rows] };
 }
 

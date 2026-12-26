@@ -462,3 +462,18 @@ describe('column break', () => {
     editor.destroy();
   });
 });
+
+describe('a table on a new page', () => {
+  const p: N = { type: 'paragraph', content: [{ type: 'text', text: 'x' }] };
+  const table = (block: N, attrs?: N): N => ({ type: 'table', attrs, content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [block] }] }] });
+  const list = (block: N): N => ({ type: 'bulletList', content: [{ type: 'listItem', content: [block] }] });
+  it.each([['a paragraph', p], ['a list', list(p)], ['a list in a list', list(list(p))], ['a table', table(p)], ['a list in a table', table(list(p))]])(
+    'stays there when its first cell opens with %s', async (_name, first) => {
+      const held = { type: 'doc', content: [p, table(first, { breakBefore: 'page' }), p] };
+      for (const back of [importOdt(await buildOdt(held)), importDocx(await buildDocx(held))]) {
+        const blocks = (back.content as N).content as N[];
+        expect(blocks.map((b) => [b.type, b.attrs?.breakBefore ?? null])).toEqual([['paragraph', null], ['table', 'page'], ['paragraph', null]]);
+        expect(JSON.stringify(blocks[1].content)).not.toContain('"breakBefore":"page"');
+      }
+    });
+});

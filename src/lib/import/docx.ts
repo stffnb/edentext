@@ -1484,6 +1484,8 @@ function convertBlocks(children: Element[], ctx: Ctx, kind: BlockKind, boldByDef
         if (kind === 'body') ctx.contentWidthCm = columnWidthCm(ctx);
         let t: Node | null;
         try { t = convertTable(el, ctx); } finally { ctx.contentWidthCm = outerCm; }
+        // The break is the table's, not also of the list item that asked for it.
+        for (let b: Node | undefined = tableAsksForPage(el) ? t?.content?.[0] : undefined; b; b = b.content?.[0]) if (b.attrs?.breakBefore === 'page') delete b.attrs.breakBefore;
         if (t && pageBreak) applyBreakBefore(t);
         if (t) out.push(t);
       } else if (ctx.cellWidthCm != null) {
@@ -1840,7 +1842,9 @@ const markHasLook = (ppr: Element | null): boolean =>
   Array.from(fc(ppr, 'rPr')?.children ?? []).some((c) => !(c.namespaceURI === W && /^(?:ins|del|moveFrom|moveTo|vanish|specVanish)$/.test(c.localName)));
 
 function tableAsksForPage(tbl: Element): boolean {
-  const pb = fc(fc(fc(fc(fc(tbl, 'tr'), 'tc'), 'p'), 'pPr'), 'pageBreakBefore');
+  const first = Array.from(fc(fc(tbl, 'tr'), 'tc')?.children ?? []).find((e) => e.namespaceURI === W && (e.localName === 'p' || e.localName === 'tbl'));
+  if (first?.localName === 'tbl') return tableAsksForPage(first);
+  const pb = fc(fc(first ?? null, 'pPr'), 'pageBreakBefore');
   return !!pb && onOff(pb);
 }
 
