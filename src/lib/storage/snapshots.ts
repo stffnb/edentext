@@ -7,7 +7,7 @@ import { embedded } from '../embed/mode';
 // Earlier versions of the autosaved document, in IndexedDB. The browser copy is one
 // document deep: a bad edit, a failed load or a swept picture would otherwise take it
 // with no way back. A snapshot holds the document's text — margins, styles and the
-// header/footer belong to the open document and are left where they are.
+// header/footer belong to the open document — but for one a full storage set aside (`parts`).
 const DB_NAME = docKey('edentext-snapshots');
 const STORE = 'snapshots';
 // Each version holds the pictures inline, unlike the localStorage copy, so the store pays
@@ -57,9 +57,13 @@ async function keys(db: IDBDatabase): Promise<number[]> {
   return (await idbRequest<IDBValidKey[]>(db, STORE, 'readonly', (s) => s.getAllKeys())).filter((k) => typeof k === 'number');
 }
 
-// Beside the versions, the text localStorage had no room for: one record, always the newest.
+/** Values of the document's other keys by name, pictures inline; null: the document had none. */
+export type Parts = [name: string, value: string | null][];
+
+// Beside the versions, what localStorage had no room for: one record, always the newest.
+// `doc` is null while the text itself is stored; `versioned` once the stored one is a version.
 const UNSTORED = 'unstored';
-export interface Unstored { at: number; doc: object }
+export interface Unstored { at: number; doc: object | null; parts: [string, string][]; versioned?: boolean }
 // One after the other, so a late write never brings back a record already dropped.
 let queue: Promise<unknown> = Promise.resolve();
 const queued = <T>(run: (db: IDBDatabase) => Promise<T>): Promise<T | null> => {
@@ -68,14 +72,17 @@ const queued = <T>(run: (db: IDBDatabase) => Promise<T>): Promise<T | null> => {
   return next;
 };
 
-/** Keeps the text the browser's storage refused, in place of the one kept before. */
-export const keepUnstored = (doc: object): Promise<unknown> =>
-  queued((db) => idbWrite(db, STORE, (s) => s.put({ at: Date.now(), doc }, UNSTORED)));
-export const readUnstored = (): Promise<Unstored | null> =>
-  queued((db) => idbRequest<Unstored | undefined>(db, STORE, 'readonly', (s) => s.get(UNSTORED))).then((r) => r ?? null);
+const unstored = (db: IDBDatabase) => idbRequest<Unstored | undefined>(db, STORE, 'readonly', (s) => s.get(UNSTORED));
+
+/** Keeps what the browser's storage refused, over what was kept before; what `next` leaves out stays. */
+export const keepUnstored = (next: Partial<Unstored>): Promise<unknown> => queued(async (db) => {
+  const record = { at: Date.now(), doc: null, parts: [], ...await unstored(db), ...next };
+  await idbWrite(db, STORE, (s) => s.put(record, UNSTORED));
+});
+export const readUnstored = (): Promise<Unstored | null> => queued(unstored).then((r) => (r ? { ...r, parts: r.parts ?? [] } : null));
 /** Drops that text, or with `keep` puts it among the versions. */
 export const dropUnstored = (keep?: Unstored | null): Promise<unknown> => queued((db) => idbWrite(db, STORE, (s) => {
-  if (keep) s.put(keep.doc, keep.at);
+  if (keep?.doc) s.put({ ...keep.doc, parts: keep.parts }, keep.at);
   s.delete(UNSTORED);
 }));
 

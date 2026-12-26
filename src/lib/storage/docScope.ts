@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
-import { sweepImages } from './imageStore';
+import { pinNamed, sweepImages } from './imageStore';
 import { collabKey, embedded } from '../embed/mode';
-import { prefs, storageBlocked, tabPrefs, type Prefs } from './prefs';
+import { prefKey, prefs, storageBlocked, tabPrefs, type Prefs } from './prefs';
 
 // Which document this tab edits. Every document-scoped key hangs off the id, so two
 // tabs never write over each other; the first document keeps the empty id, and with it
@@ -119,12 +119,27 @@ export const docDisk: Storage = volatile ? memoryStorage() : localStorage;
 // tab's own storage carries them over a reload (`UNKEPT_KEY`, read back below).
 const unkept = new Map<string, string>();
 const UNKEPT_KEY = 'edentext-unkept';
+let partsChanged: () => void = () => {};
+/** Who keeps the refused parts for a start in another tab (`autosave.ts`), told of each change to them. */
+export function onPartsChanged(tell: () => void): void { partsChanged = tell; }
 function carryUnkept(): void {
+  partsChanged();
   if (unkept.size) tabPrefs.setItem(docKey(UNKEPT_KEY), JSON.stringify([...unkept]));
   else tabPrefs.removeItem(docKey(UNKEPT_KEY));
 }
 /** Whether a part of the document besides its text is not stored. */
 export const partsUnkept = (): boolean => unkept.size > 0;
+/** Those parts by name, as `docKey` has resolved them. */
+export const unkeptParts = (): [string, string][] => [...unkept].map(([key, value]) => [nameOf(key), value]);
+/** Takes these parts for the document's (none: only what is stored counts), for the reload that shows them; false when the tab cannot carry them over it. */
+export function takeParts(parts: [string, string][]): boolean {
+  unkept.clear();
+  for (const [name, value] of parts) { unkept.set(docKey(name), value); pinNamed(value); }
+  carryUnkept();
+  try {
+    return !parts.length || sessionStorage.getItem(prefKey(docKey(UNKEPT_KEY))) === JSON.stringify([...unkept]);
+  } catch { return false; }
+}
 let refused: (key: string, err: unknown) => void = () => {};
 /** Who tells the user that a part of the document was not stored (`autosave.ts`). */
 export function onRefused(tell: typeof refused): void { refused = tell; }
@@ -153,6 +168,7 @@ export const docStore: Omit<Prefs, 'store' | 'keep'> = {
       storeDocKey(key, value);
     } catch (err) {
       unkept.set(key, value);
+      pinNamed(value);
       carryUnkept();
       refused(key, err);
     }
@@ -181,9 +197,10 @@ export function docKey(name: string): string {
   scopedNames.add(name);
   return docId === '' ? name : `${name}@${docId}`;
 }
+const nameOf = (key: string): string => (docId === '' ? key : key.slice(0, -docId.length - 1));
 
 try {
-  for (const [key, value] of volatile ? [] : JSON.parse(tabPrefs.getItem(docKey(UNKEPT_KEY)) ?? '[]')) unkept.set(key, value);
+  for (const [key, value] of volatile ? [] : JSON.parse(tabPrefs.getItem(docKey(UNKEPT_KEY)) ?? '[]')) { unkept.set(key, value); pinNamed(value); }
 } catch { /* nothing carried over */ }
 
 /** Keep this tab's marker fresh, and sign it off when the tab goes away; `mark` writes none when `volatile`. */
