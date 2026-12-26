@@ -25,7 +25,7 @@ import { padOn, parseBorderAttr } from '../editor/extensions/tableCellBorders';
 import { DEFAULT_CELL_PADDING, parseCellPadding } from '../editor/extensions/tableCellPadding';
 import { moveRuledIndents } from '../styles/ruledIndents';
 import { withDroppedSpace } from '../editor/extensions/paragraphStyle';
-import { DEFAULT_STYLE, resolveStyle, type ResolvedStyle, type StyleSheet, type TextProps } from '../styles/styleSheet';
+import { DEFAULT_STYLE, lineMarkAttrs, resolveStyle, styleLine, type ResolvedStyle, type StyleSheet, type TextProps } from '../styles/styleSheet';
 import { parseLatex } from '../math/latex';
 import { asFillGradient, asShapeShadow, asTextArea, boxHeads, foldAngle, SHAPES, holdsNoText, isLineKind, isShapeKind, parseSvgPath, type PathHeads, type ShapeKind } from '../utils/shapes';
 import { asTextWarp, FONTWORK_MODIFIERS, type TextWarp } from '../utils/textWarp';
@@ -312,12 +312,22 @@ class RtfWriter {
     if (t.fontSizePt) out += `${fs(t.fontSizePt)}`;
     if (t.bold != null) out += t.bold ? '\\rtlch\\ab\\ltrch\\b' : '\\rtlch\\ab0\\ltrch\\b0';
     if (t.italic != null) out += t.italic ? '\\rtlch\\ai\\ltrch\\i' : '\\rtlch\\ai0\\ltrch\\i0';
-    if (t.underline != null) out += t.underline ? '\\ul' : '\\ulnone';
+    if (t.underline != null) out += t.underline ? rtfUnderline(lineMarkAttrs(styleLine(t.underline) ?? {}, 'underline') ?? {}) : '\\ulnone';
     if (t.strike != null) out += t.strike ? '\\strike' : '\\strike0';
     if (hexColor(t.color)) out += `\\cf${this.color(hexColor(t.color)!)}`;
     if (t.caps === 'uppercase') out += '\\caps';
     else if (t.caps === 'smallCaps') out += '\\scaps';
     if (t.hidden != null) out += t.hidden ? '\\v' : '\\v0';
+    if (t.highlight) out += `\\chcbpat${hexColor(t.highlight) ? this.color(hexColor(t.highlight)!) : 0}`;
+    if (t.vertAlign === 'superscript') out += '\\super';
+    else if (t.vertAlign === 'subscript') out += '\\sub';
+    if (t.textPosition) out += t.textPosition > 0 ? `\\up${Math.round(t.textPosition * 2)}` : `\\dn${Math.round(-t.textPosition * 2)}`;
+    if (t.letterSpacingPt) out += `\\expndtw${Math.round(t.letterSpacingPt * 20)}`;
+    if (t.textScale) out += `\\charscalex${Math.round(t.textScale)}`;
+    if (t.outline) out += '\\outl';
+    if (t.shadow) out += '\\shad';
+    if (t.relief === 'embossed') out += '\\embo';
+    else if (t.relief === 'engraved') out += '\\impr';
     return out;
   }
 

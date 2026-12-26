@@ -130,7 +130,7 @@ which a paste or insertion into a document numbering that level drops), an index
   stylesheet with `Normal` (the default style), `heading 1`–`9` (outline levels; the document's
   heading styles, else the editor's heading font and sizes) and every other named paragraph style
   in use (`\s10` on), each paragraph repeating its style's formatting as RTF readers expect,
-  a character style's on its runs,
+  a character style's on its runs (`textProps`),
   paragraph alignment, indents, spacing, line spacing, tab stops, rules and their padding, page breaks, widow control and hyphenation switched off (`\widowctrl` stands for the file), a block's font and size;
   runs with bold, italic (with `\ab`/`\ai` under `\rtlch`, which right-to-left text reads), underline kinds, strike, sub/superscript, highlight (`\chcbpat`),
   font, size (`\afs` under `\rtlch` too), colour, caps, spacing, hidden, raised, outline, shadow, relief; links (`HYPERLINK`, `\l` to a bookmark),

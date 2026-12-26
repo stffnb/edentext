@@ -284,6 +284,19 @@ describe('what a document holds at the formats\' edges', () => {
     expect(web[1]).toContain('padding: 0.5cm 0.4cm 0.3cm 0.2cm');
   });
 
+  it('RTF carries all that a paragraph or character style draws on its text', () => {
+    const sheet = builtinStyleSheet(), base = { parent: null, next: null, para: {} };
+    sheet.paragraph.Wide = { ...base, name: 'Wide', text: { letterSpacingPt: 2, textScale: 80, outline: true, underline: { style: 'double' } } };
+    sheet.character = { ...sheet.character, Mark: { ...base, name: 'Mark', text: { highlight: '#FFFF00', vertAlign: 'superscript', relief: 'embossed', shadow: true } } };
+    const doc = schema.nodeFromJSON({ type: 'doc', content: [
+      { type: 'paragraph', attrs: { styleName: 'Wide' }, content: [t('wide')] },
+      { type: 'paragraph', content: [{ type: 'text', text: 'mark', marks: [{ type: 'charStyle', attrs: { name: 'Mark' } }] }] }] });
+    const [wide, mark] = (importRtf(utf8(rtfDocument(doc, page, { title: 'T' }, sheet))).content.content as N[])
+      .map((p) => Object.fromEntries(p.content[0].marks.map((m: N) => [m.type, m.attrs ?? true])));
+    expect(wide).toMatchObject({ underline: { lineStyle: 'double' }, textStyle: { letterSpacing: 2, textScale: 80, outline: true } });
+    expect(mark).toMatchObject({ highlight: { color: '#FFFF00' }, superscript: true, textStyle: { relief: 'embossed', shadow: true } });
+  });
+
   it('reads back what it writes: an RTF\'s last paragraph, an HTML right-to-left indent, Markdown\'s inline HTML', () => {
     const rtf = (body: string) => importRtf(utf8(`{\\rtf1\\ansi{\\fonttbl{\\f0 Times;}}${body}}`)).content.content.map((b: N) => b.attrs);
     // The last paragraph has no \\par: Word writes none, nor does the export.
