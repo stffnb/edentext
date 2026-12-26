@@ -168,8 +168,7 @@ An open outline is **stroked only**, whatever fill its style declares, as both p
   measured on LibreOffice's cube). LibreOffice reads the shading only from
   `drawooo:enhanced-path`, so ODF writes that beside the plain `draw:` path.
 - A **text area** (`shapeTextArea`, the 0…100 box) comes from ODF's `draw:text-areas`
-  or DrawingML's `a:rect` and goes back out as both; the node view pads the text into
-  it as into a built-in polygon's `textArea`.
+  or DrawingML's `a:rect` and goes back out as both; the node view pads the text into it as into a built-in polygon's `textArea`.
 - A **DrawingML preset** writes no path, only its name and adjust values. The ones the
   editor has no kind for (callouts, smiley, moon, connectors, …) are drawn from
   `utils/shapePresets.json`, LibreOffice's own table of all 187 in the same formula
