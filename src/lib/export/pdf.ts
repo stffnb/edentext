@@ -37,7 +37,7 @@ import { addPdfNavigation, type PdfInfo, type PdfLink, type PdfOutlineItem, type
 import type { PageDecor } from '../storage/pageDecor';
 import { documentMarks, hasMark, markOf, type MarkKind } from '../storage/pageMarks';
 import { NUMBERS_CSS, alignPictures, breakBeforeFrames, keepShortBlocks, placeLineNumbers, takeBreakSpaces, takeFlowFlags, takeNeighbourLooks } from './printNumbers';
-import { NOTES_CSS, numberNotes, pageEnds, partRows, placeNotes } from './printNotes';
+import { NOTES_CSS, numberNotes, pageEnds, partRows, placeNotes, tuckBlankLines } from './printNotes';
 import { DECOR_CSS, decorBox, type PageLook } from './printDecor';
 import { placeTabs } from './printTabs';
 import { inkClass } from '../utils/color';
@@ -1464,6 +1464,18 @@ function clearOf(m: PageMargins, zones: Map<string, DrawnZone>, section: number,
   return { ...m, top: Math.max(m.top, reach('header')), bottom: Math.max(m.bottom, reach('footer')) };
 }
 
+// The room a section's pages gain where one's own footer, a field's text in one line there, stands lower than
+// the section's, or its last line hangs past its area.
+function spareRoom(ends: number[], sections: number, hangs: Map<number, number>): number[] {
+  const live = livePage(), band = getComputedStyle(document.documentElement).getPropertyValue('--pb-section-reach').split(',');
+  const grid = live && readVerticalMargins(live).grid;
+  return Array.from({ length: sections }, (_, i) => {
+    const bottom = Number(band[i]?.split('|')[3]), from = (ends[i - 1] ?? 0) + 1, count = Math.max(0, (ends[i] ?? 0) - from + 1);
+    if (!grid || !Number.isFinite(bottom)) return 0;
+    return Math.max(0, ...Array.from({ length: count }, (_, k) => (k ? bottom - grid.reachOf(from + k)[1] : 0) + (hangs.get(from + k) ?? 0)));
+  });
+}
+
 // The rules of a section's pages: margins, decoration and zones. `first` where the page
 // named is the section's first one, `end` the last page it has in the editor.
 function pageRules(o: PrintPdfOptions, zones: Map<string, DrawnZone>, section: number, name: string, first: boolean, end: number, strip: number, right: number, over: number, width: number): string {
@@ -1565,7 +1577,7 @@ function carriedSections(host: HTMLElement, o: PrintPdfOptions, ends: number[]):
 // top-level blocks; one opening mid-page takes them from the next page on, its blocks
 // inset to its own side margins until then, unless its sheet differs: a new name breaks the page. `:first` matches no section's first page but the
 // document's, so a first page unlike the others has a name of its own.
-function sectionPages(host: HTMLElement, o: PrintPdfOptions, strip: number, right: number, zones: Map<string, DrawnZone>, ends: number[], over: number, widths: number[]): string {
+function sectionPages(host: HTMLElement, o: PrintPdfOptions, strip: number, right: number, zones: Map<string, DrawnZone>, ends: number[], over: number[], widths: number[]): string {
   const sets = o.sections ?? [];
   if (!sets.length) return '';
   const rules: string[] = [], spareOf = (n: number) => { const { size, margins } = zoneSection(o, n); return fitRight(size, margins.left, strip, right, widths[n]).spare; };
@@ -1575,7 +1587,7 @@ function sectionPages(host: HTMLElement, o: PrintPdfOptions, strip: number, righ
   const open = (n: number, first: boolean, more = false) => {
     const { size, margins } = zoneSection(o, n);
     name = `section${n}${more ? 'first' : ''}`;
-    rules.push(`@page ${name} { size: ${size.w}cm ${size.h}cm; }`, pageRules(o, zones, n, name, first, ends[n], strip, right, over, widths[n]));
+    rules.push(`@page ${name} { size: ${size.w}cm ${size.h}cm; }`, pageRules(o, zones, n, name, first, ends[n], strip, right, over[n], widths[n]));
     // The sheet's own clip would hold the text to the first page's width.
     if (paperOf(o, n) !== paperOf(o, 0) || margins.mirrored) rules.push('.paper { overflow: visible !important; }');
     rules.push(`[data-print-page="${name}"] { page: ${name}; }`, `.paper .tiptap > [data-print-page="${name}"] { --sec-inset-right: ${spareOf(n)}px; }`);
@@ -1656,7 +1668,7 @@ const TEXT_CSS = `/* generateHTML drops TipTap's .tableWrapper; mirror its (zero
 const leastMargin = (o: PrintPdfOptions, side: 'left' | 'right') =>
   Math.min(...[o.margins, ...(o.sections ?? []).map((s) => s.margins ?? o.margins)].map((m) => (m.mirrored ? Math.min(m.left, m.right) : m[side])));
 
-function printCss(o: PrintPdfOptions, review: boolean, host: HTMLElement, placed: boolean, padded: boolean, numbered: boolean, noted: boolean, drawn: Map<string, DrawnZone>, ends: number[], over: number, widths: number[]): string {
+function printCss(o: PrintPdfOptions, review: boolean, host: HTMLElement, placed: boolean, padded: boolean, numbered: boolean, noted: boolean, drawn: Map<string, DrawnZone>, ends: number[], over: number[], widths: number[]): string {
   const m = o.margins;
   // Explicit cm size (orientation baked into w/h) works for any format, unlike a CSS
   // size keyword such as A4/letter.
@@ -1674,7 +1686,7 @@ function printCss(o: PrintPdfOptions, review: boolean, host: HTMLElement, placed
   return `${fonts}
 ${drawn.size ? numberStyle() : ''}
 @page { size: ${size}; }
-${pageRules(o, drawn, 0, '', false, ends[0] ?? 1, strip, right, over, widths[0])}
+${pageRules(o, drawn, 0, '', false, ends[0] ?? 1, strip, right, over[0], widths[0])}
 ${m.mirrored ? '.paper { overflow: visible !important; }\n' : ''}${sectionPages(host, o, strip, right, drawn, ends, over, widths)}
 /* As high as its text: a page's height and the first block's space above would take a second sheet. */
 html, body { height: auto; margin: 0; padding: 0; background: #fff; }
@@ -1790,6 +1802,7 @@ async function printHtml(opts: PrintPdfOptions): Promise<{ html: string; title: 
   alignPictures(host);
   const placed = placeFrames(host, printEdges(o));
   if (placed) placeWraps(host);
+  if (placed) tuckBlankLines(host);
   dressPictures(host);
   host.querySelectorAll('img').forEach((img) => duotoneDefs(img.style.filter, host));
   const numbered = placeLineNumbers(host);
@@ -1805,13 +1818,14 @@ async function printHtml(opts: PrintPdfOptions): Promise<{ html: string; title: 
   partRows(host);
   const widths = textWidths(o);
   const ends = sectionEndPages(), fill = pageEnds(), carried = carriedSections(host, o, ends);
+  const spare = spareRoom(ends, sections.length, fill.hangs);
   const noted = !!host.querySelector('.note') || !!carried.length || fill.held > 0;
   if (noted) {
     numberNotes(host);
     const css = `${globalCss}\n${editorCss}\n${styleCss(styleSheet())}\n${TEXT_CSS}.paper .tiptap { padding: 0 !important; min-height: 0 !important; background: none !important; box-shadow: none !important; color: var(--color-page-text) !important; }${placed ? PLACES_CSS + WRAP_CSS : ''}${numbered ? NUMBERS_CSS : ''}${NOTES_CSS}`;
     await placeNotes(host, css, sections.map(({ size: d, margins, zones }, i) => {
-      const height = (first: boolean) => { const m = clearOf(margins, drawn, i, first); return cmToPx(d.h - m.top - m.bottom); };
-      return { size: `${d.w} ${d.h}`, width: widths[i], height: height(false), first: height(zones.differentFirstPage) };
+      const height = (first: boolean) => { const m = clearOf(margins, drawn, i, first); return cmToPx(d.h - m.top - m.bottom) + spare[i]; };
+      return { size: `${d.w} ${d.h}`, width: widths[i], height: height(false), first: height(zones.differentFirstPage), spare: spare[i] };
     }), tags, fill, carried);
   }
   // The editor's emphasis marks and their line growth, not the engine's (emphasisMarks.ts).
@@ -1826,7 +1840,7 @@ async function printHtml(opts: PrintPdfOptions): Promise<{ html: string; title: 
   const review = markup && markReviewBlocks(host);
   const list = comments.length ? commentListHtml(comments, o.commentLabels ?? DEFAULT_COMMENT_LABELS) : '';
   // Before the body is read: the section pages tag its blocks.
-  const plain = printCss(o, review, host, placed, placed || numbered || hangsOut(), numbered, noted, drawn, ends, fill.over, widths);
+  const plain = printCss(o, review, host, placed, placed || numbered || hangsOut(), numbered, noted, drawn, ends, spare.map((v) => fill.over + v), widths);
   const art = drawn.size ? loadArt(plain, drawn) : null, css = art?.css ?? plain;
 
   // The print engine writes the page title as the PDF's and tags the text in the page's language.
