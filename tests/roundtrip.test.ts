@@ -2201,6 +2201,15 @@ describe('Leg 16: comments (office:annotation / w:comment)', () => {
     check('neighbours stay uncommented', runs.filter((r: N) => r.marks?.some((x: N) => x.type === 'comment')).length === 1);
   });
 
+  it('two comments opening at the same place keep their order', async () => {
+    const [one, two] = ['c1', 'c2'].map((id) => ({ type: 'comment', attrs: { ...attrs, id, text: id } }));
+    const doc: N = { type: 'doc', content: [P(null, T('a '), T('both', one, two), T(' one', one), T(' b')), P(null, T('both', one, two), T(' two', two))] };
+    for (const back of [importOdt(await buildOdt(doc, margins, 'portrait')), importDocx(await buildDocx(doc, margins, 'portrait'))]) {
+      const runs = (back.content as N).content.flatMap((p: N) => p.content.map((r: N) => [r.text, ...(r.marks ?? []).map((m: N) => m.attrs.text)]));
+      check('order kept', JSON.stringify(runs) === JSON.stringify([['a '], ['both', 'c1', 'c2'], [' one', 'c1'], [' b'], ['both', 'c1', 'c2'], [' two', 'c2']]), runs);
+    }
+  });
+
   const threadAttrs = { ...attrs, id: 'c9', replies: [
     { author: 'B. Zweit', date: '2026-08-15T08:00:00.000Z', text: 'Ist geprüft.' },
   ] };

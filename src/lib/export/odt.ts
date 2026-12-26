@@ -1596,7 +1596,8 @@ function replaceComments(node: TiptapNode, out: CommentExport[]): TiptapNode {
     }
   }
   keepOnly([]);
-  for (const s of starts) content[s.at] = { ...content[s.at], text: `${CMS}${s.index}${CMS}${content[s.at].text ?? ''}` };
+  // Each start goes before the ones already there: last first keeps the comments' own order.
+  for (const s of starts.reverse()) content[s.at] = { ...content[s.at], text: `${CMS}${s.index}${CMS}${content[s.at].text ?? ''}` };
   for (const e of ends) content[e.at] = { ...content[e.at], text: `${content[e.at].text ?? ''}${CME}${e.index}${CME}` };
   return { ...node, content };
 }
