@@ -7,7 +7,7 @@ import { describe, it, expect } from 'vitest';
 import { writeFileSync, readFileSync, mkdirSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { execSync } from 'node:child_process';
+import { execFileSync, execSync } from 'node:child_process';
 import { unzipSync, strFromU8 } from 'fflate';
 import { buildOdt } from '../src/lib/export/odt';
 import { importOdt } from '../src/lib/import/odt';
@@ -1155,6 +1155,22 @@ describe.skipIf(!SOFFICE)('LibreOffice round-trip (needs soffice on PATH)', () =
       xml.match(/<text:tracked-changes[^>]*>/g));
     check('LO: and the importer reads it', importOdt(resaved).recordChanges === true);
   });
+  it('opens our RTF whole behind a shape holding a note, with its run formats, ruby and frames', { timeout: 120000 }, () => {
+    const X = (text: string, attrs: N) => T(text, { type: 'textStyle', attrs });
+    const box = (attrs: N, ...content: N[]): N => ({ type: 'textBox', attrs: { width: 200, height: 80, wrap: 'left', ...attrs }, content });
+    const ref = (id: string): N => ({ type: 'noteRef', attrs: { id, kind: 'footnote', text: id } });
+    const doc: N = { type: 'doc', content: [
+      P(null, box({}, P(null, T('inbox '), ref('1'))), T('beside')), P(null, box({ shapeKind: 'ellipse' }, P(null, T('oval '), ref('2'))), T('beside')),
+      P(null, { type: 'ruby', attrs: { base: '漢字', text: 'かんじ' } }, X('marks', { emphasis: 'dot above' }), X('lines', { textCombine: 'round' }), X('langue', { lang: 'fr-FR' }), X('boxed', { textBorder: '1pt solid #FF0000' })),
+      P({ dropCap: { lines: 3, length: 1, distance: 0, style: null } }, T('Dropped')), P(null, T('ENDE')),
+      { type: 'noteSection', content: ['1', '2'].map((id) => ({ type: 'note', attrs: { id, kind: 'footnote' }, content: [T(`note ${id}`)] })) }] };
+    const margins = { top: 2, bottom: 2, left: 2, right: 2 };
+    writeFileSync(`${RT}/beside.rtf`, rtfDocument(getSchema(extensions).nodeFromJSON(doc), { widthCm: 21, heightCm: 29.7, margins }, { title: 'T' }));
+    execFileSync('soffice', ['--headless', '--convert-to', 'fodt', '--outdir', RT, `${RT}/beside.rtf`], { stdio: 'ignore' });
+    const xml = readFileSync(`${RT}/beside.fodt`, 'utf8');
+    for (const s of ['inbox', 'oval', 'note 1', 'note 2', '>漢字<', 'かんじ', 'ropped', 'ENDE', 'style:text-emphasize="dot above"', 'style:text-combine="lines"', 'fo:language="fr"', 'loext:border="0.99pt solid #ff0000"']) expect(xml, s).toContain(s);
+  });
+
   it('opens our RTF with its text, formatting, lists, table, picture and notes', { timeout: 240000 }, async () => {
     const schema = getSchema(extensions);
     const cellP = (text: string, type = 'tableCell', attrs: N = {}): N => ({ type, attrs, content: [P(null, T(text))] });

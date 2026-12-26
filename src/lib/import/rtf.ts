@@ -23,12 +23,19 @@ import { groupEnd } from '../editor/wordPaste';
 import { pageFormatOf } from '../storage/pageFormat';
 import { headerRowAttr } from '../utils/headerRows';
 import { EMPTY_PAGE_DECOR } from '../storage/pageDecor';
-import { DEFAULT_LINE_NUMBERING } from '../storage/lineNumbering';
+import { DEFAULT_LINE_NUMBERING, type LineNumbering } from '../storage/lineNumbering';
 import { DEFAULT_LINE_GRID } from '../storage/lineGrid';
 import { DEFAULT_PAGE_NUMBERING } from '../storage/pageNumbering';
 import { pageFieldFormatOf } from '../utils/pageFieldFormat';
 import { DEFAULT_TAB_INTERVAL_CM } from '../storage/tabInterval';
 import { mathFromRtf } from '../math/rtfMath';
+import { cellPaddingAttr, type CellPadding } from '../editor/extensions/tableCellPadding';
+import { letters, normalizeDropCap } from '../editor/extensions/dropCap';
+import { normalizeFramePr, type FramePr } from '../editor/extensions/paragraphFrame';
+import { emphasisFromWord } from '../editor/extensions/textEffects';
+import { TEXT_ANIMATIONS, type TextCombine } from '../utils/eastAsianLayout';
+import { tagOfLcid } from '../utils/lcid';
+import { codeForTag, NO_LANGUAGE } from '../storage/documentLanguage';
 import { DEFAULT_NOTE_SETTINGS, type NoteFormat } from '../storage/noteSettings';
 
 // A `\\ftnn…`/`\\aftnn…` word's tail as a note format.
@@ -78,6 +85,9 @@ interface Chars {
   outl: boolean; shad: boolean; relief: 'embossed' | 'engraved' | null;
   // Text a recorded change deleted: left out, as accepting the changes would.
   del: boolean;
+  // Languages by number (0 the document's), the East Asian font (-1 none named), kerning in
+  // half-points (null unsaid), emphasis mark, East Asian layout, animation, box, fitted width.
+  lang: number; langfe: number; fa: number; kern: number | null; em: string | null; twoin: number; vert90: number; anim: number; box: Border | null; fit: number;
 }
 type BorderSide = 'borderTop' | 'borderLeft' | 'borderBottom' | 'borderRight';
 interface Border { line: BorderLine | null; w: number; cf: number; sp?: number }
@@ -104,6 +114,7 @@ interface Para {
   pagebb: boolean; keepn: boolean; keep: boolean; widow: boolean | null; hyph: boolean; rtl: boolean; cbpat: number; intbl: boolean;
   bd: Partial<Record<BorderSide, Border>>;
   ls: number; ilvl: number; s: number; ol: number; tabs: TabStop[]; tabAlign: TabAlign; tabLeader: string | null; pn: Pn | null;
+  frame: FramePr | null; context: boolean; offGrid: boolean;
 }
 const RTF_UNDERLINE: Record<string, StyleLine> = {
   ul: {}, ulw: { words: true }, ulth: { bold: true }, ulthd: { style: 'dotted', bold: true }, uldb: { style: 'double' },
@@ -111,10 +122,11 @@ const RTF_UNDERLINE: Record<string, StyleLine> = {
   ulldash: { style: 'dashed' }, ulthdash: { style: 'dashed', bold: true }, ulthldash: { style: 'dashed', bold: true },
   ulwave: { style: 'wavy' }, ulhwave: { style: 'wavy', bold: true }, ululdbwave: { style: 'double' },
 };
-const plainChars = (f: number): Chars => ({ b: false, i: false, ul: null, strike: 0, vert: null, f, fs: 24, cf: 0, hl: 0, ulc: 0, caps: null, v: false, up: 0, expnd: 0, scale: 100, outl: false, shad: false, relief: null, del: false });
+const plainChars = (f: number): Chars => ({ b: false, i: false, ul: null, strike: 0, vert: null, f, fs: 24, cf: 0, hl: 0, ulc: 0, caps: null, v: false, up: 0, expnd: 0, scale: 100, outl: false, shad: false, relief: null, del: false,
+  lang: 0, langfe: 0, fa: -1, kern: null, em: null, twoin: -1, vert90: -1, anim: 0, box: null, fit: 0 });
 const plainPara = (): Para => ({
   align: null, li: 0, ri: 0, fi: 0, sb: 0, sa: 0, sl: 0, slmult: false, pagebb: false, keepn: false, keep: false, widow: null, hyph: true, rtl: false,
-  cbpat: 0, intbl: false, bd: {}, ls: 0, ilvl: 0, s: 0, ol: -1, tabs: [], tabAlign: 'left', tabLeader: null, pn: null,
+  cbpat: 0, intbl: false, bd: {}, ls: 0, ilvl: 0, s: 0, ol: -1, tabs: [], tabAlign: 'left', tabLeader: null, pn: null, frame: null, context: false, offGrid: false,
 });
 
 type Dest = 'body' | 'skip' | 'mark' | 'fonttbl' | 'stylesheet' | 'listtable' | 'leveltext' | 'listoverride'
@@ -137,11 +149,26 @@ interface ListRef {
   fixed?: string | null; legal?: boolean; atLevel?: (level: number) => ListRef | undefined;
 }
 type Entry = { node: Json; list?: ListRef; inCell?: boolean } | { table: Json };
-interface CellDef { right: number; vmerge: 'first' | 'cont' | null; hmerge: 'first' | 'cont' | null; bg: number; valign: string | null; flow: string | null; bd: Partial<Record<BorderSide, Border>> }
+interface CellDef { right: number; vmerge: 'first' | 'cont' | null; hmerge: 'first' | 'cont' | null; bg: number; valign: string | null; flow: string | null; bd: Partial<Record<BorderSide, Border>>; pad: Record<string, number>; down: Border | null; up: Border | null; noWrap: boolean; fit: boolean }
 /** What `\\trowd` opens: the row's own words beside its cells'. */
-interface RowProps { header: boolean; left: number; height: number; keep: boolean; bd: Record<string, Border> }
-const plainCell = (): Omit<CellDef, 'right'> => ({ vmerge: null, hmerge: null, bg: 0, valign: null, flow: null, bd: {} });
-const plainRow = (): RowProps => ({ header: false, left: 0, height: 0, keep: false, bd: {} });
+interface RowProps { header: boolean; left: number; height: number; keep: boolean; bd: Record<string, Border>; pad: Record<string, number>; rtl: boolean; align: string | null }
+const plainCell = (): Omit<CellDef, 'right'> => ({ vmerge: null, hmerge: null, bg: 0, valign: null, flow: null, bd: {}, pad: {}, down: null, up: null, noWrap: false, fit: false });
+const plainRow = (): RowProps => ({ header: false, left: 0, height: 0, keep: false, bd: {}, pad: {}, rtl: false, align: null });
+
+// A row's or a cell's padding in cm, top, right, bottom, left, for the sides stated in twips.
+const padSides = (pad: Record<string, number>, names: string): (number | null)[] =>
+  [...names].map((side) => (pad[`f${side}`] === 3 ? (pad[side] ?? 0) / TWIPS_PER_CM : null));
+
+// The words that place a paragraph frame, each as the attribute it sets.
+const FRAME_WORDS: Record<string, FramePr> = {
+  pvpg: { vAnchor: 'page' }, pvmrg: { vAnchor: 'margin' }, pvpara: { vAnchor: 'text' }, phpg: { hAnchor: 'page' }, phmrg: { hAnchor: 'margin' }, phcol: { hAnchor: 'text' },
+  posxl: { xAlign: 'left' }, posxc: { xAlign: 'center' }, posxr: { xAlign: 'right' }, posxi: { xAlign: 'inside' }, posxo: { xAlign: 'outside' },
+  posyt: { yAlign: 'top' }, posyc: { yAlign: 'center' }, posyb: { yAlign: 'bottom' }, posyin: { yAlign: 'inside' }, posyout: { yAlign: 'outside' },
+  wraparound: { wrap: 'around' }, wraptight: { wrap: 'tight' }, wrapthrough: { wrap: 'through' }, overlay: { wrap: 'none' }, nowrap: { wrap: 'notBeside' },
+};
+const FRAME_NUMBERS: Record<string, keyof FramePr> = { posx: 'x', posnegx: 'x', posy: 'y', posnegy: 'y', absw: 'w', dfrmtxtx: 'hSpace', dfrmtxty: 'vSpace', dropcapli: 'lines' };
+const EMPHASIS_WORDS: Record<string, string> = { accdot: 'dot', acccomma: 'comma', acccircle: 'circle', accunderdot: 'underDot' };
+const COMBINE: TextCombine[] = ['none', 'round', 'square', 'angle', 'curly'];
 
 const NFC_FORMAT: Record<number, string> = { 0: '1', 1: 'I', 2: 'i', 3: 'A', 4: 'a', 22: '1' };
 
@@ -156,6 +183,8 @@ class Sink {
   started = false;
   // A note's text, which is measured against the notes' 10pt.
   note = false;
+  // A drop cap's letters, for the paragraph after them.
+  cap: { lines: number; distance: number; inline: Json[] } | null = null;
 }
 
 class Reader {
@@ -190,6 +219,15 @@ class Reader {
   noteWords = { footnote: { ...DEFAULT_NOTE_SETTINGS.footnote }, endnote: { ...DEFAULT_NOTE_SETTINGS.endnote } };
   noteAround: Record<'footnote' | 'endnote', { prefix?: string; suffix?: string }> = { footnote: {}, endnote: {} };
   facing = false;
+  // The document's own language numbers, line numbers, hyphenation, tab interval and direction.
+  deflang = 0;
+  deflangfe = 0;
+  lines: LineNumbering = { ...DEFAULT_LINE_NUMBERING, interval: 0 };
+  hyphenate = false;
+  tabCm: number | null = null;
+  rtl = false;
+  // What `\\af` names: the East Asian font after `\\dbch`, else another script's.
+  private script = '';
   props: DocProperties = { ...EMPTY_DOC_PROPERTIES };
   warnings = new Set<string>();
   sheet: StyleSheet = builtinStyleSheet();
@@ -236,7 +274,8 @@ class Reader {
     closing.close?.();
     // Text after the last \par is a paragraph of its own, in the properties the document
     // ends with (Word and this export write no \par after the last paragraph).
-    if (!this.stack.length && this.body.inline.length) this.endParaIn(this.body, closing.para);
+    if (!this.stack.length) this.loneCap(this.body);
+    if (!this.stack.length && this.body.inline.length) this.endParaIn(this.body, { ...closing.para, frame: null });
     this.g = outer;
   }
 
@@ -370,6 +409,8 @@ class Reader {
       else if (name === 'fcharset') this.fontCharset = n;
       return;
     }
+    if (FRAME_WORDS[name]) { p.frame = { ...p.frame, ...FRAME_WORDS[name] }; return; }
+    if (FRAME_NUMBERS[name]) { p.frame = { ...p.frame, [FRAME_NUMBERS[name]]: String(n) }; return; }
     switch (name) {
       // document
       case 'ansicpg': this.ansiCp = cpLabel(n); return;
@@ -379,6 +420,17 @@ class Reader {
         this.page[name] = n; return;
       case 'pgwsxn': case 'pghsxn': case 'marglsxn': case 'margrsxn': case 'margtsxn': case 'margbsxn':
         if (!this.body.started) this.page[name.replace(/sxn$/, '').replace(/^pgw$/, 'paperw').replace(/^pgh$/, 'paperh')] = n;
+        return;
+      case 'deflang': this.deflang = n; return;
+      case 'deflangfe': this.deflangfe = n; return;
+      case 'hyphauto': this.hyphenate = on; return;
+      case 'deftab': if (n > 0) this.tabCm = cm(n); return;
+      case 'rtldoc': this.rtl = true; return;
+      case 'linemod': if (!this.sections) this.lines.interval = n; return;
+      case 'linex': if (!this.sections) this.lines.distanceCm = n ? cm(n) : null; return;
+      case 'linestarts': if (!this.sections && n > 1) this.lines.start = n; return;
+      case 'lineppage': case 'linerestart': case 'linecont':
+        if (!this.sections) this.lines.restart = name === 'lineppage' ? 'page' : name === 'linerestart' ? 'section' : 'continuous';
         return;
       case 'landscape': this.landscape = true; return;
       case 'lndscpsxn': if (!this.body.started) this.landscape = true; return;
@@ -403,7 +455,7 @@ class Reader {
       case 'page': this.pageBreak(); return;
       case 'line': this.inline({ type: 'hardBreak' }); return;
       case 'tab': this.addText('\t'); return;
-      case 'ql': p.align = null; return;
+      case 'ql': p.align = 'left'; return;
       case 'qc': p.align = 'center'; return;
       case 'qr': p.align = 'right'; return;
       case 'qj': case 'qd': p.align = 'justify'; return;
@@ -414,6 +466,10 @@ class Reader {
       case 'sa': p.sa = n; return;
       case 'sl': p.sl = n; return;
       case 'slmult': p.slmult = on; return;
+      case 'contextualspace': p.context = on; return;
+      case 'nosnaplinegrid': p.offGrid = true; return;
+      case 'dropcapt': p.frame = { ...p.frame, dropCap: n === 2 ? 'margin' : 'drop' }; return;
+      case 'absh': if (n) p.frame = { ...p.frame, h: String(Math.abs(n)), hRule: n < 0 ? 'exact' : 'atLeast' }; return;
       case 'pagebb': p.pagebb = on; return;
       case 'keepn': p.keepn = on; return;
       case 'keep': p.keep = on; return;
@@ -470,6 +526,18 @@ class Reader {
       case 'nosupersub': c.vert = null; return;
       case 'up': c.up = n / 2; return;
       case 'dn': c.up = -n / 2; return;
+      case 'loch': case 'hich': case 'dbch': case 'ltrch': case 'rtlch': this.script = name; return;
+      case 'af': if (this.script === 'dbch') c.fa = n; return;
+      case 'lang': c.lang = n; return;
+      case 'langfe': c.langfe = n; return;
+      case 'kerning': c.kern = n; return;
+      case 'accnone': c.em = null; return;
+      case 'accdot': case 'acccomma': case 'acccircle': case 'accunderdot': c.em = on ? EMPHASIS_WORDS[name] : null; return;
+      case 'twoinone': c.twoin = n; return;
+      case 'horzvert': c.vert90 = n; return;
+      case 'animtext': c.anim = n; return;
+      case 'fittext': c.fit = n; return;
+      case 'chbrdr': this.border = c.box = { line: null, w: 0, cf: 0 }; return;
       case 'f': c.f = n; return;
       case 'fs': c.fs = n || 24; return;
       case 'cf': c.cf = n; return;
@@ -504,6 +572,17 @@ class Reader {
       case 'trhdr': this.row.header = true; return;
       case 'trleft': this.row.left = n; return;
       case 'trrh': this.row.height = n; return;
+      case 'rtlrow': this.row.rtl = true; return;
+      case 'trqc': this.row.align = 'center'; return;
+      case 'trqr': this.row.align = 'right'; return;
+      case 'trpaddl': case 'trpaddr': case 'trpaddt': case 'trpaddb': case 'trpaddfl': case 'trpaddfr': case 'trpaddft': case 'trpaddfb':
+        this.row.pad[name.slice(6)] = n; return;
+      case 'clpadl': case 'clpadr': case 'clpadt': case 'clpadb': case 'clpadfl': case 'clpadfr': case 'clpadft': case 'clpadfb':
+        this.cellDef.pad[name.slice(5)] = n; return;
+      case 'cldgll': this.border = this.cellDef.down = { line: null, w: 0, cf: 0 }; return;
+      case 'cldglu': this.border = this.cellDef.up = { line: null, w: 0, cf: 0 }; return;
+      case 'clNoWrap': this.cellDef.noWrap = true; return;
+      case 'clFitText': this.cellDef.fit = true; return;
       case 'trkeep': this.row.keep = true; return;
       case 'trbrdrt': case 'trbrdrl': case 'trbrdrb': case 'trbrdrr': case 'trbrdrh': case 'trbrdrv':
         this.border = this.row.bd[name.slice(-1)] = { line: null, w: 0, cf: 0 }; return;
@@ -821,7 +900,15 @@ class Reader {
     g.close = () => this.finishSink(sink);
   }
 
+  // Letters no paragraph follows are a paragraph themselves.
+  private loneCap(sink: Sink): void {
+    if (!sink.cap) return;
+    sink.inline = [...sink.cap.inline, ...sink.inline];
+    sink.cap = null;
+  }
+
   private finishSink(sink: Sink): void {
+    this.loneCap(sink);
     if (sink.inline.length) this.endParaIn(sink, this.g.para);
     this.closeTable(sink);
   }
@@ -838,6 +925,12 @@ class Reader {
       const anchor = /\\l\s+"([^"]*)"/.exec(instr)?.[1];
       const href = (target.replace(/^"|"$/g, '') || '') + (anchor ? `#${anchor}` : '');
       if (href) g.link = href;
+    } else if (/^EQ\s.*\\o\\ad\(\\s\\up/i.test(instr)) {
+      // Text with its reading over it: `EQ … \\o\\ad(\\s\\up N(reading),text)`.
+      const ruby = /\\s\\up\s*\d+\s*\((.*?)\)\s*[,;](.*)\)\s*$/s.exec(instr);
+      if (!ruby?.[2].trim()) return;
+      this.inline({ type: 'ruby', attrs: { base: ruby[2].trim(), text: ruby[1].trim() } });
+      this.skip();
     } else if (kind === 'SYMBOL') {
       const ref = symbolFieldRef(instr);
       if (!ref) return;
@@ -972,12 +1065,33 @@ class Reader {
       if (c.up) ts.textPosition = c.up;
       if (c.scale !== 100) ts.textScale = c.scale;
       if (c.expnd) ts.letterSpacing = Math.round(c.expnd * 100) / 100;
+      const asian = this.fonts.get(c.fa)?.name;
+      if (asian && !sameFont(asian, base.fontFamilyAsian ?? this.fonts.get(this.normal().fa)?.name)) ts.fontFamilyAsian = asian;
+      const west = c.lang && c.lang !== this.docLang() ? tagOfLcid(c.lang) : null, east = c.langfe && c.langfe !== this.docLangAsian() ? tagOfLcid(c.langfe) : null;
+      if (west) ts.lang = west;
+      if (east && east !== NO_LANGUAGE) ts.langAsian = east;
+      if (c.kern != null && (c.kern > 0 && c.fs >= c.kern) !== !!base.kerning) ts.kerning = !base.kerning;
+      const emphasis = emphasisFromWord(c.em);
+      if (emphasis) ts.emphasis = emphasis;
+      if (COMBINE[c.twoin]) ts.textCombine = COMBINE[c.twoin];
+      if (c.vert90 >= 0) Object.assign(ts, { textRotation: 90, textRotationFit: c.vert90 > 0 });
+      if (c.anim > 0 && c.anim < TEXT_ANIMATIONS.length) ts.textAnimation = TEXT_ANIMATIONS[c.anim - 1];
+      if (c.fit > 0) ts.fitTextWidth = c.fit / 20;
+      if (c.box?.line) {
+        ts.textBorder = borderValue(((c.box.w || 10) / 20) * (c.box.line === 'double' ? 3 : 1), this.colors[c.box.cf] ?? '#000000', c.box.line);
+        if (c.box.sp) ts.textBorderPadding = pt(c.box.sp);
+      }
       if (Object.keys(ts).length) out.push({ type: 'textStyle', attrs: ts });
     }
     if (link) out.push({ type: 'link', attrs: { href: link } });
     for (const name of this.openBookmarks) out.push({ type: 'bookmark', attrs: { name } });
     return out;
   }
+
+  // The default style's characters, and the languages it (else the document) states.
+  private normal = (): Chars => this.styles.get(0)?.chars ?? plainChars(this.deff);
+  docLang = (): number => this.normal().lang || this.deflang;
+  docLangAsian = (): number => this.normal().langfe || this.deflangfe;
 
   // The style a paragraph maps to: a heading level, one of the sheet's names, or none.
   private styleOf(p: Para): { level: number; name: string | null } {
@@ -1033,6 +1147,21 @@ class Reader {
     const inline = sink.inline;
     sink.inline = [];
     sink.started = true;
+    // A drop cap's letters stand in a framed paragraph before the one they belong to.
+    const text = inline.map((x) => x.text ?? '').join('');
+    if (p.frame?.dropCap && Number(p.frame.lines) > 1 && text.trim() && inline.every((x) => x.type === 'text')) {
+      for (const x of inline) x.marks = x.marks?.flatMap((m) => {
+        if (m.type !== 'textStyle') return [m];
+        const { fontSize: _s, textPosition: _p, ...attrs } = m.attrs ?? {};
+        return Object.keys(attrs).length ? [{ ...m, attrs }] : [];
+      });
+      sink.cap = { lines: Number(p.frame.lines), distance: cm(Number(p.frame.hSpace) || 0), inline };
+      sink.breakNext ||= p.pagebb;
+      return;
+    }
+    const cap = sink.cap;
+    sink.cap = null;
+    if (cap) inline.unshift(...cap.inline);
     const { level, name } = this.styleOf(p);
     const inCell = p.intbl;
     // A numbered heading stays a heading: its list is the document's chapter numbering.
@@ -1045,7 +1174,9 @@ class Reader {
     const attrs: Record<string, unknown> = {};
     if (heading) attrs.level = level;
     if (name && !inCell && !list) attrs.styleName = name;
-    if ((p.align ?? 'left') !== (base.textAlign ?? 'left')) attrs.textAlign = p.align ?? 'left';
+    // The sides are absolute; the one the text starts at is no formatting.
+    const start = p.rtl ? 'right' : 'left';
+    if ((p.align ?? start) !== (base.textAlign ?? start)) attrs.textAlign = p.align ?? start;
     if (!numbered) {
       if (cm(p.li) !== (base.indent ?? 0)) attrs.indent = cm(p.li);
       if (cm(p.fi) !== (base.indentFirst ?? 0)) attrs.indentFirst = cm(p.fi);
@@ -1067,7 +1198,13 @@ class Reader {
     if (p.keep) attrs.keepLines = true;
     if (p.widow === false) attrs.widowControl = false;
     if (!p.hyph) attrs.noHyphenation = true;
-    if (p.rtl) attrs.dir = 'rtl';
+    if (p.rtl !== this.rtl) attrs.dir = p.rtl ? 'rtl' : 'ltr';
+    if (p.context) attrs.contextualSpacing = true;
+    if (p.offGrid) attrs.snapToGrid = false;
+    const dropCap = cap && normalizeDropCap({ lines: cap.lines, distance: cap.distance, length: letters(cap.inline.map((x) => x.text).join('')).length });
+    if (dropCap) attrs.dropCap = dropCap;
+    const frame = normalizeFramePr(p.frame);
+    if (frame && !dropCap) attrs.framePr = frame;
     const bg = p.cbpat ? this.colors[p.cbpat] : null;
     if (bg) attrs.backgroundColor = bg;
     // A double line's width is each line's, a third of the whole the editor counts.
@@ -1194,6 +1331,7 @@ class Reader {
       const v = line(b);
       if (v) attrs[side] = v; else delete attrs[side];
     };
+    const tablePad: CellPadding | null = cellPaddingAttr(padSides(rows[0].row.pad, 'trbl'));
     const below = new Map<number, Json>();
     const out: Json[] = [];
     // Leading rows marked \trhdr repeat on every page, their cells header cells.
@@ -1229,6 +1367,12 @@ class Reader {
         if (bg) attrs.backgroundColor = bg;
         if (def?.valign) attrs.verticalAlign = def.valign;
         if (def?.flow) attrs.textFlow = def.flow;
+        for (const [key, b] of [['diagonalDown', def?.down], ['diagonalUp', def?.up]] as const) if (b?.line) attrs[key] = line(b) ?? borderValue(0.5, '#000000');
+        if (def?.noWrap) attrs.noWrap = true;
+        if (def?.fit) attrs.fitText = true;
+        // Top and left stand in each other's word, as word processors write and read them.
+        const inset = def && cellPaddingAttr(padSides(def.pad, 'lrbt'), tablePad ?? undefined);
+        if (inset) attrs.cellPadding = inset;
         const { bd } = r.row, own = def?.bd ?? {};
         setLine(attrs, 'borderTop', own.borderTop ?? bd[ri ? 'h' : 't']);
         setLine(attrs, 'borderBottom', own.borderBottom ?? bd[ri === rows.length - 1 ? 'b' : 'h']);
@@ -1244,7 +1388,8 @@ class Reader {
       if (cells.length) out.push({ type: 'tableRow', ...(Object.keys(attrs).length ? { attrs } : {}), content: cells });
     }
     const repeat = headerRowAttr(headerRows);
-    const attrs = { ...(repeat ? { repeatHeader: repeat } : {}), ...(sink === this.body ? this.tableMargins(left, grid[grid.length - 1]) : {}) };
+    const { rtl, align } = rows[0].row;
+    const attrs = { ...(repeat ? { repeatHeader: repeat } : {}), ...(tablePad ? { cellPadding: tablePad } : {}), ...(rtl !== this.rtl ? { dir: rtl ? 'rtl' : 'ltr' } : {}), ...(align ? { align } : {}), ...(sink === this.body ? this.tableMargins(left, grid[grid.length - 1]) : {}) };
     if (out.length) sink.entries.push({ table: { type: 'table', ...(Object.keys(attrs).length ? { attrs } : {}), content: out } });
   }
 }
@@ -1402,6 +1547,7 @@ export function importRtf(bytes: Uint8Array): OdtImportResult {
   const zones = { header, footer, headerFirst, footerFirst, differentFirstPage: r.titlePage, headerEven, footerEven, differentOddEven: r.facing };
   symbolFontsToMarks([blocks, zones]);
   const pg = r.page;
+  const named = tagOfLcid(r.docLang()), lang = named === NO_LANGUAGE ? null : named;
   const paper = pg.paperw > 0 && pg.paperh > 0;
   // RTF's own defaults for a margin the file leaves out: 1 inch, 1.25 inch at the sides.
   const margins = ['margt', 'margb', 'margl', 'margr'].some((k) => k in pg)
@@ -1412,27 +1558,29 @@ export function importRtf(bytes: Uint8Array): OdtImportResult {
     margins,
     orientation: paper ? (r.landscape || pg.paperw > pg.paperh ? 'landscape' : 'portrait') : r.landscape ? 'landscape' : null,
     format: paper ? pageFormatOf(cm(pg.paperw), cm(pg.paperh)) : null,
-    rtl: false,
+    rtl: r.rtl,
     decor: EMPTY_PAGE_DECOR,
-    lineNumbering: DEFAULT_LINE_NUMBERING,
+    lineNumbering: r.lines.interval > 0 ? { ...r.lines, on: true } : DEFAULT_LINE_NUMBERING,
     lineGrid: DEFAULT_LINE_GRID,
     balanceSpaces: false,
     justifyShrink: false,
     justifyBeforeBreak: true,
     rulesOutside: true,
     foldMarks: false,
-    hyphenate: false,
+    hyphenate: r.hyphenate,
     recordChanges: false,
     recordLock: null,
     pageNumbering: DEFAULT_PAGE_NUMBERING,
-    tabIntervalCm: DEFAULT_TAB_INTERVAL_CM,
+    tabIntervalCm: r.tabCm ?? DEFAULT_TAB_INTERVAL_CM,
     spacingModel: 'max',
     spacingAtPageStart: true,
     ...zones,
     hfSections: [{ ...EMPTY_HF_SET, ...zones }],
     headerDistanceCm: header || headerFirst || headerEven ? cm(pg.headery ?? 720) : null,
     footerDistanceCm: footer || footerFirst || footerEven ? cm(pg.footery ?? 720) : null,
-    language: null,
+    language: lang ? codeForTag(lang) ?? NO_LANGUAGE : null,
+    languageTag: lang,
+    languageOther: tagOfLcid(r.docLangAsian()),
     fonts: [],
     styles: r.sheet,
     notes: { ...DEFAULT_NOTE_SETTINGS, footnote: { ...r.noteWords.footnote, prefix: r.noteAround.footnote.prefix ?? '', suffix: r.noteAround.footnote.suffix ?? '' },

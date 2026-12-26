@@ -2502,6 +2502,7 @@
         const formulas = await mathPictures([body, hf]);
         bytes = new TextEncoder().encode(rtfDocument(editor.schema.nodeFromJSON(body), {
           widthCm: dims.w, heightCm: dims.h, margins: layout.pageMargins, hf: hf as ReturnType<typeof hfOpts>, pageNumbering: layout.pageNumbering, rtl: layout.pageRtl, spacingModel: layout.spacingModel, rulesOutside: layout.rulesOutside, notes: $state.snapshot(noteSettings()), mathPictures: formulas,
+          lang: meta.lang, langAsian: lang?.other, lineNumbering: $state.snapshot(layout.lineNumbering), hyphenate: layout.hyphenate, tabIntervalCm: layout.tabIntervalCm,
         }, { title, author: docProps.author, subject: docProps.subject, keywords: docProps.keywords, description: docProps.description }, $state.snapshot(styleSheet())));
       } else if (kind === 'epub') {
         const [{ epubPackage }, { pageLook }] = await Promise.all([import('./lib/export/epub'), import('./lib/export/textExport')]);

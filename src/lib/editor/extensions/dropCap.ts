@@ -48,6 +48,19 @@ export function dropCapChars(text: string, cap: DropCap): number {
   return m ? m[0].length : 0;
 }
 
+/** The letters' size and place as both word processors' files state it, in pt: `line` is one line
+ *  of a block set at `pt` with that line height. */
+export function dropCapSize(cap: DropCap, pt: number, lineHeight: unknown): { capPt: number; position: number; line: number } {
+  const exact = typeof lineHeight === 'string' && /pt$/.test(lineHeight) ? parseFloat(lineHeight) : NaN;
+  const factor = Number(lineHeight);
+  // The letters' cap height reaches from the first line's cap top to the last line's baseline.
+  const line = Number.isFinite(exact) ? exact : pt * 1.15 * (Number.isFinite(factor) && factor > 0 ? factor : 1);
+  const capPt = Math.round(((cap.lines - 1) * line + 0.66 * pt) / 0.66 * 2) / 2;
+  // In a line of exact height the baseline sits a descent above its foot; the text's
+  // last line has its own about 0.8 of a line down.
+  return { capPt, position: Math.round((0.2 * line - 0.216 * capPt) * 2) / 2, line };
+}
+
 // The text the cap stands over, from the block's leading text nodes.
 function leadingText(block: PMNode): string {
   let text = '';

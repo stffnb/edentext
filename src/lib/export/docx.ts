@@ -63,7 +63,7 @@ import { padOn, parseBorderAttr, type BorderLine, type BorderSide } from '../edi
 import { parseCellPadding, DEFAULT_CELL_PADDING } from '../editor/extensions/tableCellPadding';
 import { cellTextFlow } from '../editor/extensions/tableCellAlign';
 import { formatTabStops, parseTabStops, type TabAlign } from '../editor/extensions/tabStops';
-import { dropCapChars, normalizeDropCap, type DropCap } from '../editor/extensions/dropCap';
+import { dropCapChars, dropCapSize, normalizeDropCap, type DropCap } from '../editor/extensions/dropCap';
 import { FRAME_PR_KEYS, normalizeFramePr } from '../editor/extensions/paragraphFrame';
 import { moveRuledIndents } from '../styles/ruledIndents';
 import { placeStyleFlags } from '../styles/docxStyleFlags';
@@ -5111,16 +5111,7 @@ function paragraphsToDocx(node: TiptapNode, opts: ParaOpts = {}): Paragraph[] {
     left = 0;
   }
   const pt = blockPt(node);
-  const lh = node.attrs?.lineHeight;
-  const exact = typeof lh === 'string' && /pt$/.test(lh) ? parseFloat(lh) : NaN;
-  const factor = Number(lh);
-  // One line of the block in pt; the letters' cap height reaches from the first line's
-  // cap top to the last line's baseline, and the baseline drops to that line's.
-  const line = Number.isFinite(exact) ? exact : pt * 1.15 * (Number.isFinite(factor) && factor > 0 ? factor : 1);
-  const capPt = Math.round(((cap.lines - 1) * line + 0.66 * pt) / 0.66 * 2) / 2;
-  // In a line of exact height the baseline sits a descent above its foot; the text's
-  // last line has its own about 0.8 of a line down.
-  const position = Math.round((0.2 * line - 0.216 * capPt) * 2) / 2;
+  const { capPt, position, line } = dropCapSize(cap, pt, node.attrs?.lineHeight);
   const sizing = { fontSize: `${capPt}pt`, textPosition: position };
   const sized = head.map((c) => {
     const marks = (c.marks ?? []).map((m) => (m.type === 'textStyle' ? { ...m, attrs: { ...m.attrs, ...sizing } } : m));

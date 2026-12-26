@@ -29,7 +29,7 @@ const look: HtmlLook = { vars: () => null, body: { fontFamily: 'Liberation Serif
 const meta = { title: 'T', lang: 'en', rtl: false };
 const page = { widthCm: 21, heightCm: 29.7, margins: { top: 2, bottom: 2, left: 2, right: 2 } };
 const utf8 = (s: string) => new TextEncoder().encode(s);
-const allText = (n: N): string => `${n.text ?? ''} ${n.type === 'formula' ? n.attrs?.latex ?? '' : ''} ${(n.content ?? []).map(allText).join(' ')}`;
+const allText = (n: N): string => `${n.text ?? ''} ${n.type === 'formula' ? n.attrs?.latex ?? '' : n.type === 'ruby' ? `${n.attrs?.base} ${n.attrs?.text}` : ''} ${(n.content ?? []).map(allText).join(' ')}`;
 // Text nodes apart, so `<h1>A</h1><p>B</p>` reads as two words.
 const textOf = (root: Node) => {
   const walk = root.ownerDocument!.createTreeWalker(root, 4);
@@ -503,5 +503,95 @@ describe('a document as its page shows it', () => {
       const steps = [1, 2, 3].map((d) => listStyleMarginCm(style, d) - (d > 1 ? listStyleMarginCm(style, d - 1) : 0));
       expect(lists.map((l) => parseFloat(l.style.paddingInlineStart || /padding-inline-start:\s*([\d.]+)cm/.exec(l.getAttribute('style') ?? '')![1]))).toEqual(steps.map((c) => +c.toFixed(3)));
     }
+  });
+});
+
+describe('RTF of what stands beside the plain text', () => {
+  const t = (text: string, attrs?: N, ...marks: N[]): N => ({ type: 'text', text, ...(attrs || marks.length ? { marks: [...(attrs ? [{ type: 'textStyle', attrs }] : []), ...marks] } : {}) });
+  const p = (attrs: N, ...content: N[]): N => ({ type: 'paragraph', attrs, content });
+  const doc = (...content: N[]) => schema.nodeFromJSON({ type: 'doc', content });
+  const write = (d: PMNode, more: N = {}) => rtfDocument(d, { ...page, ...more }, { title: 'T' }, builtinStyleSheet());
+  const read = (rtf: string) => importRtf(utf8(rtf));
+  const said = (n: N): N => Object.fromEntries(Object.entries(n?.attrs ?? {}).filter(([, v]) => v != null));
+  const comment = (id: string): N => ({ type: 'comment', attrs: { id, author: 'Ann', date: '2026-01-03T10:00:00', text: `remark ${id}` } });
+  const group = (rtf: string, word: string) => { const at = rtf.indexOf(word); let d = 1, i = at; for (; d && i < rtf.length; i++) d += rtf[i] === '{' ? 1 : rtf[i] === '}' ? -1 : 0; return rtf.slice(at, i); };
+
+  it('sets a shape\'s notes beside it, each once, and its comments where a reader finds them', () => {
+    const box = (attrs: N, ...content: N[]): N => ({ type: 'textBox', attrs: { width: 200, height: 80, wrap: 'left', ...attrs }, content });
+    const ref = (id: string): N => ({ type: 'noteRef', attrs: { id, kind: 'footnote', text: id } });
+    const rtf = write(doc(
+      p({}, t('A '), box({}, p({}, t('one '), ref('1'), t('noted', undefined, comment('c1')))), t(' b')),
+      p({}, box({ textWarp: 'textWave1' }, p({}, t('art', undefined, comment('c2')), ref('2')))),
+      p({}, t('out', undefined, comment('c3')), box({}, p({}, t('in', undefined, comment('c3'))))),
+      { type: 'noteSection', content: ['1', '2'].map((id) => ({ type: 'note', attrs: { id, kind: 'footnote' }, content: [t(`note ${id}`)] })) }));
+    for (const w of ['shptxt', 'shprslt']) for (let i = rtf.indexOf(`{\\${w}`); i >= 0; i = rtf.indexOf(`{\\${w}`, i + 1)) expect(group(rtf.slice(i + 1), w)).not.toContain('\\footnote');
+    for (const id of ['1', '2']) expect(rtf.split(`note ${id}}`).length, `note ${id}`).toBe(2);
+    for (const id of ['c1', 'c2', 'c3']) expect(rtf.split(`remark ${id}`).length, id).toBe(2);
+    expect(rtf.match(/atndate (-?\d+)/)![1]).toBe(String((((2026 - 1900) << 20) + (1 << 16) + (3 << 11) + (10 << 6) + 6 * 2 ** 29) | 0));
+    expect(read(rtf).content.content!.at(-1)!.content).toHaveLength(2);
+  });
+
+  it('keeps a reading over its text', () => {
+    const d = doc(p({}, t('x '), { type: 'ruby', attrs: { base: '漢字', text: 'かんじ' } }));
+    expect(plainText(d.content)).toBe('x 漢字(かんじ)');
+    expect(markdown(d.content)).toContain('漢字(かんじ)');
+    expect(read(write(d)).content.content![0].content![1]).toMatchObject({ type: 'ruby', attrs: { base: '漢字', text: 'かんじ' } });
+  });
+
+  it('writes and reads language, kerning, marks, box, East Asian font and layout of a run', () => {
+    const runs: N[] = [{ lang: 'fr-FR' }, { langAsian: 'ja-JP', fontFamilyAsian: 'Noto Sans JP' }, { kerning: true }, { emphasis: 'dot above' }, { emphasis: 'circle above' },
+      { textCombine: 'round' }, { textRotation: 90, textRotationFit: true }, { textAnimation: 'shimmer' }, { textBorder: '1pt dashed #FF0000', textBorderPadding: 2 }, { fitTextWidth: 60 }];
+    const res = read(write(doc(p({}, ...runs.map((a, i) => t(`run${i}`, a)))), { lang: 'de-DE', langAsian: 'zh-CN' }));
+    expect(res.content.content![0].content!.map((n: N) => n.marks?.find((m: N) => m.type === 'textStyle')?.attrs)).toEqual(runs);
+    expect([res.language, res.languageTag, res.languageOther]).toEqual(['de', 'de-DE', 'zh-CN']);
+  });
+
+  it('writes and reads a drop cap, a paragraph frame and a paragraph off the grid', () => {
+    const cap = { lines: 3, length: 2, distance: 0.2, style: null };
+    const res = read(write(doc(
+      p({ dropCap: cap }, t('Dro', undefined, { type: 'bold' }), t('pped text', undefined, comment('c'))),
+      p({ framePr: { w: '2000', h: '600', hRule: 'exact', hSpace: '141', wrap: 'around', vAnchor: 'page', hAnchor: 'margin', xAlign: 'center', y: '-200' } }, t('framed')),
+      p({ contextualSpacing: true, snapToGrid: false }, t('last')))));
+    const [a, b, c] = res.content.content!;
+    expect(res.content.content).toHaveLength(3);
+    expect([said(a).dropCap, (a.content as N[]).map((n) => n.text).join('')]).toEqual([cap, 'Dropped text']);
+    expect((a.content as N[])[0].marks).toEqual([{ type: 'bold' }]);
+    expect(said(b).framePr).toEqual({ w: '2000', h: '600', hRule: 'exact', hSpace: '141', wrap: 'around', vAnchor: 'page', hAnchor: 'margin', xAlign: 'center', y: '-200' });
+    expect(said(c)).toMatchObject({ contextualSpacing: true, snapToGrid: false });
+  });
+
+  it('writes and reads a table\'s direction and side, and a cell\'s own padding, diagonals and wrap', () => {
+    const cell = (attrs: N, text: string): N => ({ type: 'tableCell', attrs: { colwidth: [100], ...attrs }, content: [p({}, t(text))] });
+    const table = (attrs: N): N => ({ type: 'table', attrs, content: [{ type: 'tableRow', content: [
+      cell({ cellPadding: [0.1, 0.2, 0.3, 0.4], diagonalDown: '1pt solid #FF0000', noWrap: true }, 'a'), cell({ diagonalUp: '0.5pt solid #000000', borderRight: 'none' }, 'b')] }] });
+    const rtf = write(doc(table({ dir: 'rtl', align: 'center', cellPadding: [0.05, 0.3, 0.05, 0.3] }), p({}, t('x'))));
+    const got = read(rtf).content.content![0] as N;
+    expect(said(got)).toMatchObject({ dir: 'rtl', align: 'center' });
+    const near = (v: N, want: number[]) => want.forEach((w, i) => expect(v[i]).toBeCloseTo(w, 1));
+    near(got.attrs.cellPadding, [0.05, 0.3, 0.05, 0.3]);
+    const [a, b] = got.content[0].content;
+    near(a.attrs.cellPadding, [0.1, 0.2, 0.3, 0.4]);
+    expect(a.attrs).toMatchObject({ diagonalDown: '1pt solid #FF0000', noWrap: true });
+    expect(a.attrs.borderRight).toBeUndefined();
+    expect(b.attrs).toMatchObject({ diagonalUp: '0.5pt solid #000000', borderRight: 'none' });
+    expect(b.attrs.cellPadding).toBeUndefined();
+  });
+
+  it('writes and reads line numbers, hyphenation, the tab interval and a page running right to left', () => {
+    const lineNumbering = { on: true, interval: 2, distanceCm: 0.5, restart: 'page' as const, countEmpty: true };
+    const res = read(write(doc(p({}, t('x'))), { lineNumbering, hyphenate: true, tabIntervalCm: 2, rtl: true }));
+    expect(res).toMatchObject({ lineNumbering, hyphenate: true, tabIntervalCm: 2, rtl: true });
+  });
+
+  it('states each paragraph\'s side and direction, as RTF counts sides from the left', () => {
+    const paras: N[] = [{}, { dir: 'rtl' }, { dir: 'rtl', textAlign: 'left' }, { dir: 'ltr' }, { dir: 'ltr', textAlign: 'right' }, { textAlign: 'center' }];
+    const d = doc(...paras.map((a, i) => p(a, t(`p${i}`))));
+    const kept = (rtl: boolean) => read(write(d, { rtl })).content.content!.map(said);
+    expect(kept(false)).toEqual([{}, { dir: 'rtl' }, { dir: 'rtl', textAlign: 'left' }, {}, { textAlign: 'right' }, { textAlign: 'center' }]);
+    expect(kept(true)).toEqual([{}, {}, { textAlign: 'left' }, { dir: 'ltr' }, { dir: 'ltr', textAlign: 'right' }, { textAlign: 'center' }]);
+    const sheet = builtinStyleSheet();
+    sheet.paragraph['Heading 1'].para.textAlign = 'center';
+    const over = rtfDocument(doc({ type: 'heading', attrs: { level: 1, textAlign: 'left' }, content: [t('h')] }), page, { title: 'T' }, sheet);
+    expect(over.slice(over.indexOf('\\sectd'))).toMatch(/\\qc.*\\ql/);
   });
 });

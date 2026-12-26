@@ -108,6 +108,8 @@ const deleted = (n: PMNode) => n.marks.some((m) => m.type.name === 'deletion');
  *  (TipTap keeps that as the spec's `toText`). */
 export function leafShown(n: PMNode): string {
   const spec = n.type.spec as { leafText?: (n: PMNode) => string; toText?: (p: { node: PMNode; pos: number; parent: PMNode | null; index: number }) => string };
+  // A reading above its text follows it in brackets, as such text is written on one line.
+  if (n.type.name === 'ruby') return `${n.attrs.base ?? ''}${n.attrs.text ? `(${n.attrs.text})` : ''}`;
   return spec.leafText?.(n) ?? spec.toText?.({ node: n, pos: 0, parent: null, index: 0 }) ?? n.textContent;
 }
 

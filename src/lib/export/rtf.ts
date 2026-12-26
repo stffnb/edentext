@@ -38,6 +38,12 @@ import { shareAbove } from '../utils/frameAlign';
 import { opensSection, sectionOpenerIn } from '../utils/sectionOpener';
 import { rtfMath } from '../math/rtfMath';
 import { formulaFonts, type FormulaFonts } from '../math/formulaFonts';
+import { dropCapChars, dropCapSize, normalizeDropCap } from '../editor/extensions/dropCap';
+import { normalizeFramePr, type FramePr } from '../editor/extensions/paragraphFrame';
+import { emphasisToWord, isEmphasis } from '../editor/extensions/textEffects';
+import { isTextAnimation, TEXT_ANIMATIONS, textCombineOf, textRotationOf, type TextCombine } from '../utils/eastAsianLayout';
+import { lcidOf } from '../utils/lcid';
+import type { LineNumbering } from '../storage/lineNumbering';
 import { DEFAULT_NOTE_SETTINGS, type NoteFormat, type NoteRestart, type NoteSettings } from '../storage/noteSettings';
 
 // The underline mark's control word: words only, a thick shape, else the shape.
@@ -49,7 +55,53 @@ function rtfUnderline(a: Record<string, unknown>): string {
   return (a.lineBold === true ? RTF_THICK[shape] : undefined) || RTF_SHAPE[shape] || '\\ul';
 }
 
+// Emphasis marks as the format names them, and two lines in one by its brackets.
+const RTF_EMPHASIS: Record<string, string> = { dot: '\\accdot', comma: '\\acccomma', circle: '\\acccircle', underDot: '\\accunderdot' };
+const TWO_IN_ONE: TextCombine[] = ['none', 'round', 'square', 'angle', 'curly'];
+
+/** A run's or a style's words both state alike: `kerning`, marks, East Asian layout, animation, languages. */
+function sharedRunProps(t: Record<string, unknown>): string {
+  let out = '';
+  // The size kerning starts at, in half-points; the smallest where a file names none.
+  if (typeof t.kerning === 'boolean') out += `\\kerning${t.kerning ? Math.max(1, Math.round((Number(t.kernFromPt) || 0) * 2)) : 0}`;
+  if (isEmphasis(t.emphasis)) out += RTF_EMPHASIS[emphasisToWord(t.emphasis)] ?? '\\accdot';
+  else if (t.emphasis === false) out += '\\accnone';
+  const combine = textCombineOf(t.textCombine);
+  if (combine) out += `\\twoinone${TWO_IN_ONE.indexOf(combine)}`;
+  if (textRotationOf(t.textRotation)) out += `\\horzvert${t.textRotationFit ? 1 : 0}`;
+  if (isTextAnimation(t.textAnimation)) out += `\\animtext${(TEXT_ANIMATIONS.indexOf(t.textAnimation) + 1) % TEXT_ANIMATIONS.length}`;
+  return out + languages(t);
+}
+
+/** The western and the East Asian language; one without a number in RTF is left out. */
+function languages(t: Record<string, unknown>): string {
+  const west = lcidOf(t.lang), asian = lcidOf(t.langAsian);
+  return (west ? `\\lang${west}` : '') + (asian ? `\\langfe${asian}` : '');
+}
+
+/** A paragraph frame's place and size (`\\pvpg`, `\\posx`, `\\absw`…); its text flows round it. */
+function frameWords(f: FramePr): string {
+  const n = (v: string | undefined) => (v != null && Number.isFinite(Number(v)) ? Math.round(Number(v)) : null);
+  const at = (axis: 'x' | 'y', v: number | null) => (v == null ? '' : v < 0 ? `\\posneg${axis}${v}` : `\\pos${axis}${v}`);
+  const side = (axis: 'x' | 'y', v: string | undefined) => ({ left: 'l', center: 'c', right: 'r', top: 't', bottom: 'b', inside: axis === 'x' ? 'i' : 'in', outside: axis === 'x' ? 'o' : 'out' } as Record<string, string>)[v ?? ''];
+  const h = n(f.h), w = n(f.w), hGap = n(f.hSpace), vGap = n(f.vSpace);
+  const x = side('x', f.xAlign), y = side('y', f.yAlign);
+  return (({ page: '\\pvpg', margin: '\\pvmrg' } as Record<string, string>)[f.vAnchor ?? ''] ?? '\\pvpara')
+    + (({ page: '\\phpg', margin: '\\phmrg' } as Record<string, string>)[f.hAnchor ?? ''] ?? '\\phcol')
+    + (x ? `\\posx${x}` : at('x', n(f.x))) + (y ? `\\posy${y}` : at('y', n(f.y)))
+    + (w ? `\\absw${w}` : '') + (h ? `\\absh${f.hRule === 'exact' ? -h : h}` : '')
+    + (hGap ? `\\dfrmtxtx${hGap}` : '') + (vGap ? `\\dfrmtxty${vGap}` : '')
+    + (({ around: '\\wraparound', tight: '\\wraptight', through: '\\wrapthrough', none: '\\overlay', notBeside: '\\nowrap' } as Record<string, string>)[f.wrap ?? ''] ?? '')
+    + (f.dropCap === 'drop' || f.dropCap === 'margin' ? `\\dropcapli${n(f.lines) ?? 1}\\dropcapt${f.dropCap === 'margin' ? 2 : 1}` : '');
+}
+
 export interface RtfPage {
+  /** The document's language and its East Asian one, as tags. */
+  lang?: string | null;
+  langAsian?: string | null;
+  lineNumbering?: LineNumbering;
+  hyphenate?: boolean;
+  tabIntervalCm?: number;
   /** Paper in cm, as laid out (landscape already swapped). */
   widthCm: number;
   heightCm: number;
@@ -104,7 +156,8 @@ function atnDate(iso: string): string {
   const d = new Date(iso);
   if (!iso || isNaN(d.getTime())) return '';
   const v = d.getMinutes() + (d.getHours() << 6) + (d.getDate() << 11) + ((d.getMonth() + 1) << 16) + ((d.getFullYear() - 1900) << 20) + d.getDay() * 2 ** 29;
-  return `{\\*\\atndate ${v}}`;
+  // A signed 32-bit number: the weekday's bits make the later days of a week negative.
+  return `{\\*\\atndate ${v | 0}}`;
 }
 
 /** Parts as one body: a paragraph closed by `\par`, a table by its `\row`, a section by `\sect`. */
@@ -255,15 +308,24 @@ class RtfWriter {
       this.notes.set(id, [...(this.notes.get(id) ?? []), n]);
       return false;
     });
-    doc.descendants((n) => {
-      const c = n.marks.find((m) => m.type.name === 'comment' && m.attrs.id);
-      if (c) this.commentEnds.set(String(c.attrs.id), n);
+    // A range stands in one text: in the body if any of it does, else in the box it opens in.
+    const homes = new Map<string, PMNode | null>();
+    const comments = (n: PMNode) => n.marks.filter((m) => m.type.name === 'comment' && m.attrs.id).map((m) => String(m.attrs.id));
+    const walk = (parent: PMNode, box: PMNode | null, visit: (n: PMNode, box: PMNode | null, ids: string[]) => void) => parent.forEach((n) => {
+      visit(n, box, comments(n));
+      walk(n, box ?? (n.type.name === 'textBox' ? n : null), visit);
     });
+    walk(doc, null, (_n, box, ids) => { for (const id of ids) if (!homes.has(id) || !box) homes.set(id, box); });
+    walk(doc, null, (n, box, ids) => { for (const id of ids) if (homes.get(id) === box) { this.commentEnds.set(id, n); this.commentParts.add(n); } });
   }
 
   // Each comment's last node, where its range closes and its annotation follows; its number.
   private commentEnds = new Map<string, PMNode>();
   private commentNo = new Map<string, number>();
+  // The nodes a comment's range counts; those of it in a box beside the text do not.
+  private commentParts = new Set<PMNode>();
+  // The note anchors and comments of the shape being written, which go beside it (`shape`).
+  private beside = new Map<string, string>();
 
   /** A comment's annotation (`\atnid`…`\annotation`), its replies as annotations after it. */
   private annotation(no: number, a: Record<string, unknown>): string {
@@ -309,6 +371,7 @@ class RtfWriter {
   textProps(t: TextProps): string {
     let out = '';
     if (t.fontFamily) out += `\\f${this.font(t.fontFamily)}`;
+    out += this.asianFont(t.fontFamilyAsian) + sharedRunProps(t as Record<string, unknown>) + this.runBorder(t.textBorder, t.textBorderPadding);
     if (t.fontSizePt) out += `${fs(t.fontSizePt)}`;
     if (t.bold != null) out += t.bold ? '\\rtlch\\ab\\ltrch\\b' : '\\rtlch\\ab0\\ltrch\\b0';
     if (t.italic != null) out += t.italic ? '\\rtlch\\ai\\ltrch\\i' : '\\rtlch\\ai0\\ltrch\\i0';
@@ -329,6 +392,17 @@ class RtfWriter {
     if (t.relief === 'embossed') out += '\\embo';
     else if (t.relief === 'engraved') out += '\\impr';
     return out;
+  }
+
+  /** The font of Chinese, Japanese and Korean text (`\\dbch`), back to the others' run after it. */
+  private asianFont(v: unknown): string {
+    return typeof v === 'string' && v ? `\\dbch\\af${this.font(v)}\\loch` : '';
+  }
+
+  private runBorder(v: unknown, padding: unknown): string {
+    if (v === 'none') return '\\chbrdr\\brdrnone';
+    const line = this.border(v), pad = Math.round((Number(padding) || 0) * 20);
+    return line ? `\\chbrdr${line}${pad ? `\\brsp${pad}` : ''}` : '';
   }
 
   runProps(marks: readonly Mark[]): string {
@@ -352,6 +426,8 @@ class RtfWriter {
         }
         case 'textStyle': {
           if (typeof a.fontFamily === 'string' && a.fontFamily) out += `\\f${this.font(a.fontFamily)}`;
+          out += this.asianFont(a.fontFamilyAsian) + sharedRunProps(a) + this.runBorder(a.textBorder, a.textBorderPadding);
+          if (Number(a.fitTextWidth) > 0) out += `\\fittext${Math.round(Number(a.fitTextWidth) * 20)}`;
           const size = points(a.fontSize);
           if (size) out += `${fs(size)}`;
           if (a.fontWeight === 'bold' || Number(a.fontWeight) >= 600) out += '\\rtlch\\ab\\ltrch\\b';
@@ -455,6 +531,7 @@ class RtfWriter {
   private band = 0;
   // Inside a shape's text, where a further shape goes as its text (`\\shptxt` holds none).
   private inShape = false;
+  private asResult = false;
 
   /**
    * A text box, shape or WordArt as a drawing shape (`\\shp`): its kind, outline, fill, line,
@@ -462,13 +539,23 @@ class RtfWriter {
    * reader without drawings.
    */
   shape(n: PMNode): string {
+    if (this.inShape) return this.shapeParts(n);
+    this.beside = new Map();
+    const out = this.shapeParts(n);
+    return out + [...this.beside.values()].join('');
+  }
+
+  private shapeParts(n: PMNode): string {
     let a = n.attrs;
     const fallback = () => {
-      const was = this.inShape;
+      const was = this.inShape, result = this.asResult;
+      // In a shape's own text a box is its words, comments and all; else they stand as the result.
+      this.asResult = result || !was;
       this.inShape = true;
       const lines: string[] = [];
       n.descendants((b) => { if (b.isTextblock) { lines.push(this.inline(b)); return false; } return true; });
       this.inShape = was;
+      this.asResult = result;
       return lines.join('\\line ');
     };
     if (this.inShape) return fallback();
@@ -592,6 +679,15 @@ class RtfWriter {
   }
 
   note(ref: PMNode): string {
+    if (this.inShape) {
+      // LibreOffice drops the document from a note in a shape on (probed), and Word allows none:
+      // the shape shows the number, the note's anchor stands beside it.
+      const was = this.inShape, id = `note ${ref.attrs.id}`;
+      this.inShape = false;
+      if (!this.beside.has(id)) this.beside.set(id, this.note(ref));
+      this.inShape = was;
+      return `{\\super ${rtfText(leafShown(ref) || String(ref.attrs.text ?? ''))}}`;
+    }
     const endnote = ref.attrs.kind === 'endnote';
     const blocks = this.notes.get(String(ref.attrs.id ?? '')) ?? [];
     const label = String(blocks[0]?.attrs.label ?? '');
@@ -648,6 +744,13 @@ class RtfWriter {
         return out;
       }
       case 'textBox': return this.shape(n);
+      case 'ruby': {
+        // Text with its reading over it is the EQ field word processors write. Its result stays
+        // empty, as theirs: LibreOffice shows a result beside the ruby (probed).
+        const base = rtfText(String(n.attrs.base ?? '')), over = rtfText(String(n.attrs.text ?? ''));
+        const size = Math.round((points(n.marks.find((m) => m.type.name === 'textStyle')?.attrs.fontSize) ?? 12));
+        return `{\\field{\\*\\fldinst{ EQ \\\\* jc2 \\\\* hps${size} \\\\o\\\\ad(\\\\s\\\\up ${Math.max(1, size - 1)}(${over}),${base})}}{\\fldrslt }}`;
+      }
     }
     return rtfText(n.isLeaf ? leafShown(n) : n.textContent);
   }
@@ -688,8 +791,16 @@ class RtfWriter {
       let run = bookmarks(n.marks.filter((m) => m.type.name === 'bookmark').map((m) => String(m.attrs.name ?? '')).filter(Boolean))
         + (props ? `{${props} ${body}}` : body);
       // A comment's range opens at its first node and closes, with the annotation, after its last.
-      for (const c of n.marks.filter((m) => m.type.name === 'comment' && m.attrs.id && this.commentEnds.has(String(m.attrs.id)))) {
+      for (const c of this.commentParts.has(n) ? n.marks.filter((m) => m.type.name === 'comment' && this.commentEnds.has(String(m.attrs.id))) : []) {
         const id = String(c.attrs.id);
+        // A shape's words as its result repeat its text: a comment it has not shown goes beside it.
+        if (this.asResult) {
+          if (this.commentEnds.get(id) === n && !this.commentNo.has(id)) {
+            this.commentNo.set(id, this.commentNo.size);
+            this.beside.set(`comment ${id}`, this.annotation(this.commentNo.get(id)!, c.attrs));
+          }
+          continue;
+        }
         if (!this.commentNo.has(id)) {
           this.commentNo.set(id, this.commentNo.size);
           run = `{\\*\\atrfstart ${this.commentNo.get(id)}}${run}`;
@@ -707,12 +818,13 @@ class RtfWriter {
   // ---- paragraphs ----------------------------------------------------------
 
   paraProps(n: PMNode): string {
-    return this.blockProps(n.attrs);
+    const frame = this.inShape ? null : normalizeFramePr(n.attrs.framePr);
+    return this.blockProps(n.attrs) + (frame ? frameWords(frame) : '');
   }
 
   blockProps(a: Record<string, unknown>): string {
     let out = '';
-    const align = ({ center: '\\qc', right: '\\qr', end: '\\qr', justify: '\\qj' } as Record<string, string>)[a.textAlign as string];
+    const align = ({ left: '\\ql', start: '\\ql', center: '\\qc', right: '\\qr', end: '\\qr', justify: '\\qj' } as Record<string, string>)[a.textAlign as string];
     if (align) out += align;
     if (typeof a.indent === 'number' && a.indent) out += `\\li${twips(a.indent)}`;
     if (typeof a.indentRight === 'number' && a.indentRight) out += `\\ri${twips(a.indentRight)}`;
@@ -738,6 +850,8 @@ class RtfWriter {
     if (a.keepLines) out += '\\keep';
     if (typeof a.widowControl === 'boolean') out += a.widowControl ? '\\widctlpar' : '\\nowidctlpar';
     if (typeof a.noHyphenation === 'boolean') out += a.noHyphenation ? '\\hyphpar0' : '\\hyphpar';
+    if (a.contextualSpacing === true) out += '\\contextualspace';
+    if (a.snapToGrid === false) out += '\\nosnaplinegrid';
     if (a.dir === 'rtl') out += '\\rtlpar';
     if (hexColor(a.backgroundColor)) out += `\\cbpat${this.color(hexColor(a.backgroundColor)!)}`;
     else if (a.backgroundColor === 'transparent') out += '\\cbpat0';
@@ -748,6 +862,7 @@ class RtfWriter {
     }
     // The block's own font and size render its unmarked text: they open its runs.
     if (typeof a.fontFamily === 'string' && a.fontFamily) out += `\\f${this.font(a.fontFamily)}`;
+    out += this.asianFont(a.fontFamilyAsian) + languages(a);
     const size = points(a.fontSize);
     if (size) out += `${fs(size)}`;
     return out;
@@ -781,7 +896,46 @@ class RtfWriter {
     return `\\keepn\\sb240\\sa120\\f1${fs(parseFloat(h.fontSize))}\\rtlch\\ab\\ltrch\\b${h.italic ? '\\rtlch\\ai\\ltrch\\i' : ''}`;
   }
 
+  /** A drop cap as word processors write one: its letters a framed paragraph before the rest. */
+  private dropCap(n: PMNode, lead: string, extra: string): string | null {
+    const cap = normalizeDropCap(n.attrs.dropCap);
+    let text = '';
+    for (let i = 0; i < n.childCount && n.child(i).isText; i++) text += n.child(i).text;
+    const size = cap ? dropCapChars(text, cap) : 0;
+    if (!cap || !size) return null;
+    const style = this.sheet && resolveStyle(this.sheet, n.attrs.styleName ?? (n.type.name === 'heading' ? this.headingStyle(n.attrs.level) : null));
+    const { capPt, position, line } = dropCapSize(cap, points(n.attrs.fontSize) ?? style?.text.fontSizePt ?? 12, n.attrs.lineHeight ?? style?.para.lineHeight);
+    const { textStyle, charStyle } = n.type.schema.marks;
+    const letters: PMNode[] = [];
+    n.content.cut(0, size).forEach((c) => {
+      const own = textStyle.create({ ...c.marks.find((m) => m.type === textStyle)?.attrs, fontSize: `${capPt}pt`, textPosition: position });
+      const marks = own.addToSet(c.marks);
+      letters.push(c.mark(cap.style && !charStyle.isInSet(marks) ? charStyle.create({ name: cap.style }).addToSet(marks) : marks));
+    });
+    const rest = n.type.create({ ...n.attrs, dropCap: null, breakBefore: null }, n.content.cut(size));
+    this.moveComments(n, letters, rest);
+    const label = this.chapters?.labels.get(n);
+    if (label != null) this.chapters!.labels.set(rest, label);
+    const { level, styleName, fontFamily, fontFamilyAsian, lang, langAsian, dir, breakBefore } = n.attrs;
+    const first = n.type.create({ ...(level ? { level } : {}), styleName, fontFamily, fontFamilyAsian, lang, langAsian, dir, breakBefore, spaceBefore: 0, spaceAfter: 0,
+      lineHeight: `${Math.round(cap.lines * line * 10) / 10}pt`, framePr: { dropCap: 'drop', lines: String(cap.lines), wrap: 'around', ...(cap.distance ? { hSpace: String(twips(cap.distance)) } : {}) } }, letters);
+    return `${this.paragraph(first, '', extra.replace(/\\(ls|ilvl|li|fi)-?\d+/g, ''))}\\par\n${this.paragraph(rest, lead, extra)}`;
+  }
+
+  // A comment's range over a paragraph cut in two ends in the piece holding its last text.
+  private moveComments(from: PMNode, letters: PMNode[], rest: PMNode): void {
+    const parts = [...letters, ...rest.children];
+    for (const [id, end] of this.commentEnds) {
+      if (!from.children.includes(end)) continue;
+      const own = parts.filter((p) => p.marks.some((m) => m.type.name === 'comment' && String(m.attrs.id) === id));
+      if (own.length) this.commentEnds.set(id, own[own.length - 1]);
+    }
+    for (const p of parts) if (p.marks.some((m) => m.type.name === 'comment')) this.commentParts.add(p);
+  }
+
   paragraph(n: PMNode, lead = '', extra = ''): string {
+    const capped = n.attrs.dropCap && !this.inShape ? this.dropCap(n, lead, extra) : null;
+    if (capped != null) return capped;
     let style = this.sheet ? `\\s0${this.styleProps(DEFAULT_STYLE)}` : '\\s0';
     const named = typeof n.attrs.styleName === 'string' && this.sheet?.paragraph[n.attrs.styleName] ? n.attrs.styleName : null;
     if (n.type.name === 'heading') {
@@ -801,14 +955,24 @@ class RtfWriter {
     // These two words know no "off": a paragraph without them is not kept.
     if (n.attrs.keepNext === false) style = style.replace(/\\keepn(?![a-z])/g, '');
     if (n.attrs.keepLines === false) style = style.replace(/\\keep(?![a-z])/g, '');
-    const props = `${style}${extra}${this.cellSpacing(n, extra)}${this.paraProps(n)}`;
+    const props = `${style}${extra}${this.cellSpacing(n, extra)}${this.paraProps(n)}${this.direction(n, named)}`;
     const text = this.inline(n);
     const before = this.band ? `\\sb${Number([...props.matchAll(/\\sb(\d+)/g)].pop()?.[1] ?? 0) + this.band}` : '';
     return `\\pard\\plain${props}${before} ${lead}${text}`;
   }
 
+  // The page runs right to left, as do the tables and paragraphs that say nothing else.
+  rtl = false;
   spacingModel: 'add' | 'max' = 'add';
   noteSettings: NoteSettings = DEFAULT_NOTE_SETTINGS;
+
+  // Right to left, a paragraph's side is absolute: from its start is `\\qr`, said last to win.
+  private direction(n: PMNode, named: string | null): string {
+    const para = this.sheet && resolveStyle(this.sheet, named ?? (n.type.name === 'heading' ? this.headingStyle(n.attrs.level) : null)).para;
+    if ((n.attrs.dir ?? (this.rtl ? 'rtl' : null)) !== 'rtl') return '';
+    const align = n.attrs.textAlign ?? para?.textAlign ?? 'start';
+    return `\\rtlpar${align === 'start' ? '\\qr' : align === 'end' ? '\\ql' : ''}`;
+  }
 
   // Neither word processor passes the default style's spacing into a cell, as the ODT and
   // DOCX exports write it (`cellParaStyle`); the paragraph's own spacing follows and wins.
@@ -998,12 +1162,13 @@ class RtfWriter {
     // A cell spanning rows opens in its first (\clvmgf) and continues in the rows below (\clvmrg).
     const carry: { rows: number; span: number }[] = [];
     let out = '';
+    const place = `${table.attrs.dir === 'rtl' || (this.rtl && table.attrs.dir !== 'ltr') ? '\\rtlrow' : ''}${{ center: '\\trqc', right: '\\trqr' }[String(table.attrs.align)] ?? ''}`;
     const header = headerRowCount(table.attrs.repeatHeader, table.childCount);
     const inCell = depth > 1 ? `\\intbl\\itap${depth}` : '\\intbl';
     const cellEnd = depth > 1 ? '\\nestcell' : '\\cell';
     table.forEach((row, _o, r) => {
       const high = Math.round((Number(row.attrs.rowHeight) || 0) * 15);
-      let defs = `\\trowd${pad}\\trleft${left}${high ? `\\trrh${row.attrs.fixedHeight ? -high : high}` : ''}${row.attrs.cantSplit ? '\\trkeep' : ''}${r < header ? "\\trhdr" : ""}`;
+      let defs = `\\trowd${place}${pad}\\trleft${left}${high ? `\\trrh${row.attrs.fixedHeight ? -high : high}` : ''}${row.attrs.cantSplit ? '\\trkeep' : ''}${r < header ? "\\trhdr" : ""}`;
       let cells = '';
       const cellsIn: PMNode[] = [];
       row.forEach((c) => cellsIn.push(c));
@@ -1030,16 +1195,26 @@ class RtfWriter {
           const v = cell.attrs[['borderTop', 'borderLeft', 'borderBottom', 'borderRight'][i]];
           return `\\clbrdr${w}${v == null ? border : this.border(v) || '\\brdrnone'}`;
         }).join('');
+        // Ahead of the sides: LibreOffice, which reads no diagonal, gives its line to the side named last (probed).
+        for (const [side, word] of [['diagonalDown', 'gll'], ['diagonalUp', 'glu']] as const) {
+          const line = this.border(cell.attrs[side]);
+          if (line) own = `\\cld${word}${line}${own}`;
+        }
         const bg = hexColor(cell.attrs.backgroundColor);
         if (bg) own += `\\clcbpat${this.color(bg)}`;
         const va = ({ middle: '\\clvertalc', bottom: '\\clvertalb' } as Record<string, string>)[cell.attrs.verticalAlign as string];
         if (va) own += va;
         const flow = ({ btLr: '\\cltxbtlr', tbRl: '\\cltxtbrl' } as Record<string, string>)[cell.attrs.textFlow as string];
         if (flow) own += flow;
+        if (cell.attrs.noWrap) own += '\\clNoWrap';
+        if (cell.attrs.fitText) own += '\\clFitText';
+        const inset = parseCellPadding(cell.attrs.cellPadding)?.map(twips);
+        // Top and left stand in each other's word, as word processors write and read them.
+        if (inset) own += `\\clpadt${inset[3]}\\clpadft3\\clpadl${inset[0]}\\clpadfl3\\clpadb${inset[2]}\\clpadfb3\\clpadr${inset[1]}\\clpadfr3`;
         defs += `${own}\\cellx${edges[Math.min(edges.length, col + span) - 1]}`;
         const from = col ? edges[col - 1] : left;
         const outer = this.cellWidth;
-        this.cellWidth = Math.max(0, edges[Math.min(edges.length, col + span) - 1] - from - pl - pr);
+        this.cellWidth = Math.max(0, edges[Math.min(edges.length, col + span) - 1] - from - (inset?.[3] ?? pl) - (inset?.[1] ?? pr));
         const paras = this.blocks(cell.content, cell.type.name === 'tableHeader' ? `${inCell}\\b` : inCell);
         this.cellWidth = outer;
         cells += this.cellBody(paras, inCell, `${cellEnd}\n`);
@@ -1071,7 +1246,7 @@ class RtfWriter {
       if (own && !this.styles.has(own)) this.styles.set(own, 10 + this.styles.size);
       return `\\s${own ? this.styles.get(own) : 0}${looks(resolveStyle(this.sheet, own ?? DEFAULT_STYLE))}`;
     };
-    const dir = a.dir === 'rtl' ? '\\rtlpar' : '', formats = levelFormats(a.levelFormats);
+    const dir = a.dir === 'rtl' || (this.rtl && a.dir !== 'ltr') ? '\\rtlpar\\qr' : '', formats = levelFormats(a.levelFormats);
     const title = tocTitle(a.title, a.index), named = a.titleStyle && this.sheet?.paragraph[a.titleStyle];
     const lines = title ? [`${named ? styled(a.titleStyle) : `\\s0${this.headingProps(1, 'Heading 1')}`}${cell}${dir} ${rtfText(title)}`] : [];
     for (const e of entries) {
@@ -1145,6 +1320,8 @@ class RtfWriter {
       const own = columnWidthsFor(cols.attrs.widths, n, gap, twipsToCm(this.textWidth));
       own?.widths.forEach((width, c) => { colWords += `\\colno${c + 1}\\colw${width}${own.gaps[c] == null ? '' : `\\colsr${own.gaps[c]}`}`; });
     }
+    const count = page.lineNumbering;
+    if (count?.on) colWords += `\\linemod${count.interval}${count.distanceCm == null ? '' : `\\linex${twips(count.distanceCm)}`}\\linestarts${count.start ?? 1}${{ continuous: '\\linecont', page: '\\lineppage', section: '\\linerestart' }[count.restart]}`;
     if (mode === 'continue') { this.textWidth = narrow; return `${out}\\sbknone${colWords}`; }
     let props = colWords;
     const opens = set.startsOn === 'odd' ? '\\sbkodd' : set.startsOn === 'even' ? '\\sbkeven' : null;
@@ -1183,6 +1360,7 @@ export function rtfDocument(doc: PMNode, page: RtfPage, meta: { title: string; a
   doc = doc.copy(countedLists(doc.content, sheet));
   const w = new RtfWriter(doc, sheet);
   w.numberChapters(doc);
+  w.rtl = page.rtl === true;
   w.spacingModel = page.spacingModel ?? 'add';
   w.noteSettings = page.notes ?? DEFAULT_NOTE_SETTINGS;
   w.mathPictures = page.mathPictures;
@@ -1209,7 +1387,7 @@ export function rtfDocument(doc: PMNode, page: RtfPage, meta: { title: string; a
   });
   const facing = [page.hf, ...(page.hf?.sections ?? [])].some((s) => s?.differentOddEven);
   const m = page.margins;
-  return `{\\rtf1\\ansi\\ansicpg1252\\deff0\\uc1\\deflang1024\\widowctrl
+  return `{\\rtf1\\ansi\\ansicpg1252\\deff0\\uc1\\deflang${lcidOf(page.lang) ?? 1024}${lcidOf(page.langAsian) ? `\\deflangfe${lcidOf(page.langAsian)}` : ''}\\widowctrl${page.hyphenate ? '\\hyphauto' : ''}${page.tabIntervalCm ? `\\deftab${twips(page.tabIntervalCm)}` : ''}
 ${w.fontTable()}
 ${w.colorTable()}
 ${w.stylesheet()}
