@@ -202,8 +202,8 @@ describe('shading a paragraph, run or cell takes away from its style', () => {
     expect([editor.state.doc.firstChild!, editor.state.doc.lastChild!].map((n) => n.attrs.backgroundColor)).toEqual(['transparent', null]);
     expect((editor.view.dom.firstElementChild as HTMLElement).style.backgroundColor).toBe('transparent');
     const rtf = rtfDocument(editor.state.doc, { widthCm: 21, heightCm: 29.7, margins: DEFAULT_MARGINS } as any, { title: 'T' }, styles);
-    const line = (text: string) => rtf.split('\\par').find((l) => l.includes(` ${text}`))!.match(/\\(ch)?cbpat\d+/g);
-    expect([line('off'), line('run')]).toEqual([['\\cbpat0'], ['\\chcbpat0']]);
+    const line = (text: string) => rtf.split('\\par').find((l) => l.includes(` ${text}`))!.match(/\\(ch)?cbpat\d+/g)!.at(-1); // the later word wins
+    expect([line('off'), line('run')]).toEqual(['\\cbpat0', '\\chcbpat0']);
     editor.destroy();
   });
 });
