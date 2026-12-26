@@ -106,6 +106,26 @@ try {
   await b.waitForTimeout(1000);
   check(!(await marks(a)).includes('Plain') && (await text(a)).includes('Plain.'), `typing is plain again (${await marks(a)})`);
 
+  // A cell's shading recorded by one is rejected by another, and an undo there brings it back.
+  const fills = (page) => page.evaluate((q) => { const out = []; document.querySelector(q).editor.state.doc.descendants((n) => { if (n.type.name === 'tableCell') out.push(`${n.attrs.backgroundColor ?? 'none'}${n.attrs.revFormat ? `:${n.attrs.revFormat.author}` : ''}`); }); return out.join(' '); }, ED);
+  const seen = async (want) => { let now; await until(async () => { now = await Promise.all([a, b, d].map(fills)); return now.every((f) => f === want); }, 8000).catch(() => {}); return [now.every((f) => f === want), now.join(' | ')]; };
+  const run = (page, fn) => page.evaluate(([q, f]) => (0, eval)(f)(document.querySelector(q).editor), [ED, fn.toString()]);
+  await run(a, (ed) => ed.commands.insertContentAt(ed.state.doc.content.size, '<table><tbody><tr><td><p>x</p></td><td><p>y</p></td></tr></tbody></table><p></p>'));
+  await seen('none none');
+  await set(a, (m) => m.setRecordChanges(true));
+  await all([a, b, d], 'on/open');
+  await run(a, (ed) => { let at = 0; ed.state.doc.descendants((n, p) => { if (n.isText && n.text === 'x') at = p; }); ed.chain().setTextSelection(at).setCellAttribute('backgroundColor', '#ff0000').run(); });
+  [ok, got] = await seen('#ff0000:Anna none');
+  check(ok, `a cell's shading is recorded for everyone (${got})`);
+  await run(b, (ed) => { let at = 0; ed.state.doc.descendants((n, p) => { if (n.isText && n.text === 'x') at = p; }); ed.chain().setTextSelection(at).rejectRevisions(false).run(); });
+  [ok, got] = await seen('none none');
+  check(ok, `the joiner's reject takes it off for everyone (${got})`);
+  await run(b, (ed) => ed.commands.undo());
+  [ok, got] = await seen('#ff0000:Anna none');
+  check(ok, `its undo brings the shading and the record back (${got})`);
+  await set(a, (m) => m.setRecordChanges(false));
+  await all([a, b, d], 'off/open');
+
   // Restrict Editing is the document's too: every writer enforces it, undo and a late joiner included.
   const ER = '/src/lib/storage/editRestriction.svelte.ts';
   const mode = (page) => page.evaluate(async (u) => (await import(u)).restrictionMode() ?? 'none', ER);
