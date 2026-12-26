@@ -216,6 +216,27 @@ describe('DOCX document variables and IF fields', () => {
     expect(all.map((n) => (n.marks ?? []).map((m: N) => m.attrs?.color ?? m.type).sort())).toEqual([[], ['#C00000', 'bold'], []]);
   });
 
+  it('keep their formatting without a value, in text, a note and a box', async () => {
+    const marks = [{ type: 'bold' }, { type: 'textStyle', attrs: { color: '#C00000' } }];
+    const fields = () => [
+      { type: 'variableField', attrs: { name: 'client', text: '' }, marks },
+      { type: 'conditionalText', attrs: { condition: 'client == "x"', then: 'yes', else: '', text: '' }, marks },
+      { type: 'text', text: 'after' },
+    ];
+    const doc = { type: 'doc', content: [
+      { type: 'paragraph', content: [...fields(), { type: 'noteRef', attrs: { id: 'n', kind: 'footnote', text: '1' } }] },
+      { type: 'paragraph', content: [{ type: 'textBox', attrs: { width: 280, height: 96 }, content: [{ type: 'paragraph', content: fields() }] }] },
+      { type: 'noteSection', content: [{ type: 'note', attrs: { id: 'n', kind: 'footnote', text: '1' }, content: fields() }] },
+    ] };
+    const props = { ...EMPTY_DOC_PROPERTIES, variables: [{ name: 'client', value: '' }] };
+    const looks = (d: N) => inline(d).filter((n) => /Field|conditional/.test(n.type))
+      .map((n) => [n.type, n.attrs.then ?? '', n.marks?.map((m: N) => m.attrs?.color ?? m.type)]);
+    const { viaOdt, viaDocx } = await roundTrip(doc, props);
+    const kept = ['bold', '#C00000'], three = [['variableField', '', kept], ['conditionalText', 'yes', kept]];
+    for (const back of [viaOdt, viaDocx]) expect(looks(back.content)).toEqual([...three, ...three, ...three]);
+    if (hasXmllint) expect(validateDocx(unzipSync(await buildDocx(doc, ...exportArgs(props)))).join('\n\n')).toBe('');
+  });
+
   it.skipIf(!hasXmllint)('writes schema-valid parts in both formats', async () => {
     const res = importOdt(odtOf(ODT_BODY));
     expect(validateOdt(unzipSync(await buildOdt(res.content as N, ...exportArgs(res.props)))).join('\n\n')).toBe('');

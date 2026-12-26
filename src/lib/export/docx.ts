@@ -1286,12 +1286,12 @@ function styledField(instruction: string, cachedValue: string, marks: TiptapNode
   return complexField(instruction, cachedValue, props);
 }
 
-function complexField(instruction: string, cachedValue: string, props: Writable<IRunStylePropertiesOptions>): TextRun[] {
+function complexField(instruction: string, cachedValue: string, props: Writable<IRunStylePropertiesOptions>, marker = false): TextRun[] {
   const instr = (ImportedXmlComponent.fromXmlString(`<w:instrText xml:space="preserve"> ${escapeXml(instruction)} </w:instrText>`) as any).root[0];
   return [
     new TextRun({ ...props, children: [fieldChar('begin')] }),
     new TextRun({ ...props, children: [instr] }),
-    new TextRun({ ...props, children: [fieldChar('separate')] }),
+    ...(marker ? [] : [new TextRun({ ...props, children: [fieldChar('separate')] })]),
     ...(cachedValue ? [new TextRun({ text: cachedValue, ...props })] : []),
     new TextRun({ ...props, children: [fieldChar('end')] }),
   ];
@@ -1375,10 +1375,10 @@ function xeInstr(attrs: Record<string, unknown> | undefined): string | null {
 
 // A marker field must be a complex field, as Word writes it: updating an INDEX over
 // a result-less fldSimple XE makes Word splice the document apart at the field.
-function markerFieldXml(instr: string): string {
-  return '<w:r><w:fldChar w:fldCharType="begin"/></w:r>'
-    + `<w:r><w:instrText xml:space="preserve"> ${escapeXml(instr)} </w:instrText></w:r>`
-    + '<w:r><w:fldChar w:fldCharType="end"/></w:r>';
+function markerFieldXml(instr: string, rPr = ''): string {
+  return `<w:r>${rPr}<w:fldChar w:fldCharType="begin"/></w:r>`
+    + `<w:r>${rPr}<w:instrText xml:space="preserve"> ${escapeXml(instr)} </w:instrText></w:r>`
+    + `<w:r>${rPr}<w:fldChar w:fldCharType="end"/></w:r>`;
 }
 
 function runsFromXml(xml: string): Inline[] {
@@ -1596,7 +1596,7 @@ function inlineToRuns(content: TiptapNode[] = [], force: TextProps = {}, rtl = e
       // an ODF one is its result's text. One without a result is a marker, as it came.
       const text = String(node.attrs?.text ?? '');
       const code = node.attrs?.format === 'docx' ? String(node.attrs?.code ?? '') : '';
-      if (code && !text) out.push(...markerFieldRuns(code));
+      if (code && !text && !code.includes(NEST_OPEN)) out.push(...complexField(code, '', runPropsFromMarks(node.marks, force), true));
       else if (code) out.push(...styledField(lockInstr(code, node.attrs?.locked), text, node.marks, force));
       else if (text || controlMark(node)) out.push(new TextRun({ text, ...runPropsFromMarks(node.marks, force) }));
     } else if (node.type === 'ruby') {
@@ -2499,7 +2499,7 @@ function txbxParagraphXml(node: TiptapNode, parts: TxbxParts, indentTwip = 0, nu
       const text = String(child.attrs?.text ?? '');
       const code = child.attrs?.format === 'docx' ? String(child.attrs?.code ?? '') : '';
       const run = `<w:r>${runProps(child.marks)}<w:t xml:space="preserve">${escapeXml(text)}</w:t></w:r>`;
-      runs += code && !text ? markerFieldXml(code) : code ? styledFieldXml(lockInstr(code, child.attrs?.locked), text, runProps(child.marks)) : run;
+      runs += code && !text && !code.includes(NEST_OPEN) ? markerFieldXml(code, runProps(child.marks)) : code ? styledFieldXml(lockInstr(code, child.attrs?.locked), text, runProps(child.marks)) : run;
     } else if (child.type === 'crossRef') {
       runs += styledFieldXml(lockInstr(crossRefInstr(child.attrs), child.attrs?.locked), String(child.attrs?.text ?? ''), runProps(child.marks));
     } else if (child.type === 'indexEntry') {
@@ -4171,7 +4171,7 @@ function applyDocVarsDocx(bytes: Uint8Array, props: DocProperties, doc: TiptapNo
 function applyNestedFieldsDocx(bytes: Uint8Array): Uint8Array {
   const files = unzipSync(bytes);
   let changed = false;
-  const fld = (type: string) => `<w:r><w:fldChar w:fldCharType="${type}"/></w:r>`;
+  const fld = (type: string, rPr = '') => `<w:r>${rPr}<w:fldChar w:fldCharType="${type}"/></w:r>`;
   const instrRuns = (instr: string): string => {
     let out = '', i = 0, plain = '';
     const flush = () => { if (plain) out += `<w:r><w:instrText xml:space="preserve">${plain}</w:instrText></w:r>`; plain = ''; };
@@ -4197,7 +4197,12 @@ function applyNestedFieldsDocx(bytes: Uint8Array): Uint8Array {
     if (!xml.includes(NEST_OPEN)) continue;
     changed = true;
     files[part] = strToU8(xml.replace(/<w:fldSimple w:instr="([^"]*)"[^>]*>([\s\S]*?)<\/w:fldSimple>/g, (m, instr: string, result: string) =>
-      instr.includes(NEST_OPEN) ? fld('begin') + instrRuns(` ${instr} `) + fld('separate') + result + fld('end') : m));
+{
+      if (!instr.includes(NEST_OPEN)) return m;
+      // The result's look on the field's own runs too: an empty result has none to say it.
+      const rPr = /^<w:r(?: [^>]*)?>(<w:rPr>[\s\S]*?<\/w:rPr>)/.exec(result)?.[1] ?? '';
+      return fld('begin', rPr) + instrRuns(` ${instr} `) + fld('separate', rPr) + result + fld('end', rPr);
+    }));
   }
   return changed ? zipSync(files) : bytes;
 }
