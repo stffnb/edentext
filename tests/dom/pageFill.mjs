@@ -242,6 +242,40 @@ export async function belowFrames(browser, port, check, pageErrors) {
   }
 }
 
+// A table row no page's columns hold together runs on in one column: every line on a sheet, in
+// its text area, and the rows after it back in the columns; typed in and undone, the same.
+export async function tallRowInColumns(browser, port, check, pageErrors) {
+  const lines = (n, k) => Array.from({ length: n }, (_, i) => p(`${k}${i}`));
+  const row = (...cells) => ({ type: 'tableRow', content: cells.map((content) => ({ type: 'tableCell', content })) });
+  const content = [{ type: 'columns', attrs: { count: 3 }, content: [...plain(5),
+    { type: 'table', content: [row(lines(200, 'tall'), lines(1, 'side')), row(lines(3, 'low'), lines(1, 'side'))] }] }, p('after')];
+  const { page, close } = await opened(browser, port, pageErrors, 'row taller than its columns', content);
+  const read = () => page.evaluate(() => {
+    const sheets = [...document.querySelectorAll('.page-sheet')].map((s) => s.getBoundingClientRect());
+    const range = document.createRange();
+    let lost = 0;
+    for (const b of document.querySelectorAll('.tiptap-host .tiptap p')) {
+      range.selectNodeContents(b);
+      const r = range.getClientRects()[0];
+      const box = b.closest('.columns-node')?.getBoundingClientRect() ?? r;
+      if (!sheets.some((s) => r.top >= s.top + 70 && r.bottom <= s.bottom - 70 && r.right <= s.right) || r.bottom > box.bottom + 2 || r.right > box.right + 2) lost++;
+    }
+    return { pages: sheets.length, lost };
+  });
+  try {
+    const first = await read();
+    check(first.lost === 0 && first.pages === 5, `a row taller than a page's columns shows every line in the text area (${JSON.stringify(first)})`);
+    await page.locator('.tiptap-host .tiptap p', { hasText: /^tall120$/ }).click();
+    await page.keyboard.type('x');
+    await page.keyboard.press('ControlOrMeta+z');
+    await settle(page, true, 60_000, 1000);
+    const undone = await read();
+    check(JSON.stringify(undone) === JSON.stringify(first), `typing in it and undoing leaves the same pages (${JSON.stringify(undone)})`);
+  } finally {
+    await close();
+  }
+}
+
 export async function hyphenAtPageEnd(browser, port, check, pageErrors) {
   const long = 'internationalization characteristically misunderstandings telecommunications interchangeability responsibilities '.repeat(150);
   const keys = { 'edentext-hyphenation': 'true', 'edentext-doc-language': 'en-US' };
@@ -370,6 +404,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     await tallLines(browser, port, check, pageErrors);
     await longBlocks(browser, port, check, pageErrors);
     await belowFrames(browser, port, check, pageErrors);
+    await tallRowInColumns(browser, port, check, pageErrors);
     await hyphenAtPageEnd(browser, port, check, pageErrors);
     await insertedPictures(browser, port, check, pageErrors);
     check(pageErrors.length === 0, `no uncaught page error${pageErrors.length ? `: ${pageErrors.slice(0, 3).join(' | ')}` : ''}`);

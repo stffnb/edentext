@@ -33,6 +33,15 @@ the fragment went to the engine and a row was pushed past its last column. A row
 a column runs on from where it starts there, as the engine breaks it; one that would run past
 the last column goes to the next page (WebKit cut it off once a fragment started lower).
 
+A row taller than all the columns of a page cannot be shown in columns: a cut between pages
+needs a break in every cell, which the document model has no part for. The flow leaves it
+alone in its fragment (`loneRow`; rows a cell spans count as one), and that fragment runs on
+in a single column of the section's width (`data-col-lone`). `pageBreaks.ts` walks it like a
+table in the body, so its lines break page by page and none is clipped; the columns beside it
+stay empty, and the rows after it go on in columns below. Before the first cut a section's
+box is capped at twice the paper's height: Chromium took minutes to balance rows of many
+pages.
+
 ## Repeated header rows
 
 LibreOffice repeats a table's header rows at the top of every column the table goes on in,

@@ -2793,6 +2793,11 @@ export const PageBreaks = Extension.create({
                 });
                 continue;
               }
+              // A columns fragment of one row no page's columns hold runs on in one (columnsFlow.ts).
+              if (child.dataset?.colLone !== undefined) {
+                walk(child, inTableCell);
+                continue;
+              }
               // A multi-column section fragment: also atomic for spacer purposes (a
               // spacer inside a multicol container rebalances around it), but the
               // placement logic defers overflow to columnsFlow.ts via columnsFragment.
@@ -3887,7 +3892,9 @@ export const PageBreaks = Extension.create({
 
               // Read after this leaf's own spacer, so the page is the one it really lands on.
               const landedPage = grid.pageAt(leaf.naturalTop + cumulativeShift - applied.reduce((sum, a) => sum + (a.split ? a.height : 0), 0));
+              const lone = leaf.columnsFragment ? null : leaf.el.closest<HTMLElement>('[data-col-lone]');
               if (leaf.columnsFragment) fragmentTops.set(leaf.el, leaf.naturalTop + cumulativeShift);
+              else if (lone && !fragmentTops.has(lone)) fragmentTops.set(lone, leaf.naturalTop + cumulativeShift);
               if (leaf.sectionStart) {
                 sectionStartPages.push(landedPage);
                 if (landedPage > sectionFirstPage) {

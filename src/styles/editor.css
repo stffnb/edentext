@@ -1232,6 +1232,11 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
 }
 /* Columns of a section running the other way than the document (pageBreaks.ts) fill from
    that side; the text in them keeps the document's direction or its own. */
+/* Balancing rows taller than any page takes the engine minutes: before the flow has cut
+   such a section, its columns stop at what no paper here exceeds. */
+.paper:not([data-pageless]) .tiptap .columns-node:not([data-col-lone]) {
+  max-height: calc(2 * var(--page-height));
+}
 .paper .tiptap .columns-node[data-col-dir='rtl'] { direction: rtl; }
 .paper .tiptap .columns-node[data-col-dir='ltr'] { direction: ltr; }
 :where(.columns-node[data-col-dir] > :not([dir])) { direction: var(--page-dir, ltr); }
