@@ -2360,6 +2360,22 @@ export function trackedFormat(tr: Transaction, author: string): Transaction {
   return tr.setMeta(RECORDING, true);
 }
 
+/** Gives the table, row or cell at `at` what `like` has where they differ, `author`'s record of it
+ *  naming the one it had; with `keep` it stays as it is, over `like` as the record. */
+export function trackedTableFormat(tr: Transaction, at: number, like: PMNode, author: string, keep: boolean): void {
+  const node = tr.doc.nodeAt(at)!;
+  const want = tableDifference({ type: like.type.name, attrs: like.attrs }, { type: node.type.name, attrs: node.attrs }, defaultsOf(node));
+  if (!want) return;
+  if (!keep) {
+    const defaults = defaultsOf(node), attrs = Object.fromEntries(Object.entries(want.attrs).map(([k, v]) => [k, v ?? defaults[k]]));
+    tr.setNodeMarkup(at, tr.doc.type.schema.nodes[want.type], { ...node.attrs, ...attrs });
+  }
+  recordTableFormat(tr, at, keep ? like : node, revisionAttrs(author));
+}
+/** Whether two tables, rows or cells in one place differ in format. */
+export const tableRestyled = (a: PMNode, b: PMNode): boolean =>
+  !!partOf(a) && !!tableDifference({ type: a.type.name, attrs: a.attrs }, { type: b.type.name, attrs: b.attrs }, defaultsOf(a));
+
 // The parts of [from,to) a delete strikes through, the author's own pending insertions it
 // removes outright (text already struck through is in neither), and the blocks whose
 // paragraph mark lies inside, with the rows and cells it covers whole.

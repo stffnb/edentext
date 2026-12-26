@@ -148,11 +148,49 @@ describe('comparing two documents', () => {
 });
 
 // A document and the same with a few edits: words, a block in or out, a run made bold or not.
+// Tables, rows and cells: what a change can record, with the empty cell and the header one.
+const looks = (doc: any) => {
+  const out: any[] = [];
+  doc.descendants((n: any) => { if (n.type.spec.tableRole) out.push([n.type.name, Object.fromEntries(Object.entries(n.attrs).filter(([k, v]) => v != null && v !== false && k !== 'revFormat'))]); });
+  return out;
+};
+describe('comparing the format of tables', () => {
+  const cell = (text: string, attrs: any = {}, type = 'tableCell') => ({ type, attrs, content: [{ type: 'paragraph', content: text ? [{ type: 'text', text }] : [] }] });
+  const table = (attrs: any, ...rows: any[]) => ({ type: 'doc', content: [{ type: 'table', attrs, content: rows.map(([a, ...cells]) => ({ type: 'tableRow', attrs: a, content: cells })) }, { type: 'paragraph', content: [{ type: 'text', text: 'x' }] }] });
+  const plain = table({}, [{}, cell('a'), cell('')], [{}, cell('b'), cell('c')]);
+  const PAIRS: [string, any, any, boolean][] = [
+    ['a table', plain, table({ align: 'center', cellPadding: [0.1, 0.2, 0.1, 0.2] }, [{}, cell('a'), cell('')], [{}, cell('b'), cell('c')]), true],
+    ['a row', plain, table({}, [{ rowHeight: 2 }, cell('a'), cell('')], [{}, cell('b'), cell('c')]), true],
+    ['cells, one empty, one of changed text', plain, table({}, [{}, cell('a'), cell('', { backgroundColor: '#FF0000' })], [{}, cell('b'), cell('new', { verticalAlign: 'middle' })]), true],
+    ['a header row', plain, table({}, [{}, cell('a', {}, 'tableHeader'), cell('', {}, 'tableHeader')], [{}, cell('b'), cell('c')]), true],
+    ['column widths alone, which are no format', plain, table({}, [{}, cell('a', { colwidth: [90] }), cell('', { colwidth: [50] })], [{}, cell('b', { colwidth: [90] }), cell('c', { colwidth: [50] })]), false],
+  ];
+  it.each(PAIRS.flatMap(([n, a, b, k]) => [[n, a, b, k], [`${n}, back`, b, a, k]] as [string, any, any, boolean][]))('%s', (_n, a, b, changes) => {
+    for (const theirs of [true, false]) {
+      const run = (accept: boolean) => {
+        const e = open(a), before = looks(e.state.doc), { tr } = e.state, other = open(b);
+        expect(recordDifferences(tr, e.schema.nodeFromJSON(other.getJSON()), 'Ann', theirs)).toBe(changes);
+        e.view.dispatch(tr);
+        expect(revisions(e.state.doc).filter((r) => r.part).length > 0).toBe(changes);
+        if (accept) e.commands.acceptRevisions(true); else e.commands.rejectRevisions(true);
+        if (changes) expect(looks(e.state.doc)).toEqual(accept === theirs ? looks(other.state.doc) : before);
+        expect(paragraphs(e)).toEqual(paragraphs(accept === theirs ? other : open(a)));
+      };
+      run(true);
+      run(false);
+    }
+  });
+});
+
 const WORDS = ['alpha', 'beta', 'gamma'];
 function edited(r: Rng, doc: any): any {
   const d = structuredClone(doc), texts: any[] = [];
   const walk = (n: any) => { if (n.type === 'text') texts.push(n); (n.content ?? []).forEach(walk); };
   walk(d);
+  const parts: any[] = [];
+  const tables = (n: any) => { if (/^table(?:Cell|Row)$/.test(n.type)) parts.push(n); (n.content ?? []).forEach(tables); };
+  tables(d);
+  for (const n of parts) if (r() < 0.2) n.attrs = { ...n.attrs, ...(n.type === 'tableRow' ? { rowHeight: 3 } : { backgroundColor: '#ABCDEF' }) };
   for (let k = int(r, 1, 3); k > 0; k--) {
     const roll = r(), body = d.content.filter((b: any) => b.type !== 'noteSection');
     // A block holding a note anchor stays: its note would be left without one.
@@ -173,7 +211,8 @@ function recorded(doc: any): any {
   const d = structuredClone(doc);
   const walk = (n: any) => {
     if (n.attrs?.formula) n.content = [];
-    if (n.attrs && 'revMark' in n.attrs) delete n.attrs;
+    if (/^table/.test(n.type) && n.attrs) n.attrs = Object.fromEntries(['backgroundColor', 'verticalAlign', 'rowHeight', 'align', 'cellPadding'].filter((k) => n.attrs[k] != null).map((k) => [k, n.attrs[k]]));
+    else if (n.attrs && 'revMark' in n.attrs) delete n.attrs;
     if (['bulletList', 'orderedList', 'columns'].includes(n.type)) delete n.attrs;
     if (n.marks) n.marks = n.marks.filter((m: any) => !['link', 'bookmark', 'comment'].includes(m.type));
     if (n.marks?.length === 0) delete n.marks;
@@ -187,7 +226,7 @@ function recorded(doc: any): any {
 }
 
 describe('comparing generated documents', () => {
-  it.each(Array.from({ length: 16 }, (_, i) => i + 1))('seed %i: accepting leads to the other, rejecting back', (seed) => {
+  it.each(Array.from({ length: 40 }, (_, i) => i + 1))('seed %i: accepting leads to the other, rejecting back', (seed) => {
     const r = mulberry32(seed);
     const settled = (json: any) => {
       json.content = json.content.filter((b: any) => b.type !== 'tableOfContents');

@@ -4,7 +4,7 @@ import { Fragment, Mark, Slice, type Node as PMNode } from '@tiptap/pm/model';
 import { EditorState, type Transaction } from '@tiptap/pm/state';
 import type { HfDoc } from '../storage/headerFooter';
 import { StateStep } from './extensions/stateHistory';
-import { blockFormat, claimRevisions, RECORDING, sameBlockFormat, settledDoc, trackedFormat, trackedReplace, UNFORMATTED_ATTRS, UNFORMATTED_MARKS } from './extensions/trackChanges';
+import { blockFormat, claimRevisions, RECORDING, sameBlockFormat, settledDoc, tableRestyled, trackedFormat, trackedReplace, trackedTableFormat, UNFORMATTED_ATTRS, UNFORMATTED_MARKS } from './extensions/trackChanges';
 import { ZONE_SETTLED, zoneNodeOf, zoneNodes } from './zoneReview';
 
 // Compare and merge: what separates this document from another, as recorded changes in this
@@ -12,7 +12,7 @@ import { ZONE_SETTLED, zoneNodeOf, zoneNodes } from './zoneReview';
 // the end, so each still holds the positions of the document as it was.
 
 type Hunk = { from: number; to: number; slice: Slice | null };
-/** Two textblocks paired, which may differ in format: `pos` is this one's; `edited` when their text differs too. */
+/** Two textblocks, or two tables, rows or cells paired, which may differ in format: `pos` is this one's; `edited` when their text differs too. */
 type Pair = { pos: number; here: PMNode; there: PMNode; edited?: boolean };
 type Token = { key: string; from: number; to: number; node?: PMNode };
 
@@ -30,11 +30,14 @@ function shownText(node: PMNode): string {
   return text;
 }
 
+// A header cell is a cell: which of them it is, is its format.
+const kind = (node: PMNode) => (node.type.name === 'tableHeader' ? 'tableCell' : node.type.name);
+
 // What makes two blocks the same one: their kind and text. Format is left out, so a block
 // differing only in that stays as it is here; a block with no text of its own is its JSON.
 function blockKey(node: PMNode): string {
   if (node.isTextblock) return `${node.type.name}:${String(node.attrs.level ?? '')}:${shownText(node)}:${tokens(node, 0).map((t) => (t.key.startsWith('\0') ? t.key : '')).join('')}`;
-  return node.textContent ? `${node.type.name}:${shownText(node)}` : JSON.stringify(node.toJSON());
+  return node.textContent ? `${kind(node)}:${shownText(node)}` : JSON.stringify(node.toJSON());
 }
 
 // An atom's attrs its own plugin recounts after every edit: a caption's number, a citation's
@@ -106,10 +109,11 @@ function shape(node: PMNode, own: string): string {
   if (node.isTextblock) return `${node.type.name}:${String(node.attrs.level ?? '')}`;
   if (node.type.name === 'table') return `table:${node.childCount}:${node.firstChild?.childCount}`;
   if (node.type.name === 'tableRow') return `tableRow:${node.childCount}`;
-  return CONTAINERS.has(node.type.name) ? node.type.name : `\0${own}`;
+  return CONTAINERS.has(node.type.name) ? kind(node) : `\0${own}`;
 }
 
 function diffChildren(parent: PMNode, start: number, other: PMNode, out: Hunk[], same: Pair[]): void {
+  if (tableRestyled(parent, other)) same.push({ pos: start - 1, here: parent, there: other });
   const here: { node: PMNode; pos: number }[] = [], there: PMNode[] = [];
   parent.forEach((node, offset) => { here.push({ node, pos: start + offset }); });
   other.forEach((node) => { if (node.type.name !== 'noteSection') there.push(node); });
@@ -200,8 +204,9 @@ function restyle(tr: Transaction, pos: number, like: PMNode, skip?: string): voi
   }
 }
 
-// Whether two textblocks of one text differ in format.
+// Whether a pair differs in format; tables, rows and cells are paired only where they do.
 function restyled({ here, there }: Pair): boolean {
+  if (!here.isTextblock) return true;
   const a = shownRuns(here, 0), b = shownRuns(there, 0);
   return (BLOCKS.has(here.type.name) && !sameBlockFormat(blockFormat(here.type.name, here.attrs), blockFormat(there.type.name, there.attrs)))
     || a.some((run, k) => !sameMarks(run.marks, b[k]?.marks ?? []));
@@ -215,6 +220,7 @@ function recordFormatDifferences(tr: Transaction, pairs: Pair[], author: string,
   // One change per block, as a hunk of text is one: each is accepted or rejected on its own.
   for (const p of pairs) {
     const at = tr.mapping.map(p.pos);
+    if (!p.here.isTextblock) { trackedTableFormat(tr, at, p.there, author, !theirs); continue; }
     const [file, mine] = p.edited ? ['deletion', 'insertion'] : [undefined, undefined];
     const before = EditorState.create({ doc: tr.doc }).tr;
     if (!theirs) restyle(before, at, p.there, file);
