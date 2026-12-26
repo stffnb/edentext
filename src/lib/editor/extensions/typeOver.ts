@@ -20,7 +20,7 @@ export const TypeOver = Extension.create({
             beforeinput(view, event) {
               const { selection: sel } = view.state, text = event.data;
               if (event.inputType !== 'insertText' || !text || view.composing || !view.editable) return false;
-              if (sel instanceof TextSelection && sel.$from.sameParent(sel.$to)) return false;
+              if (!(sel instanceof TextSelection) || sel.$from.sameParent(sel.$to)) return false;
               event.preventDefault();
               const plain = () => view.state.tr.insertText(text).scrollIntoView();
               if (!view.someProp('handleTextInput', (f) => f(view, sel.from, sel.to, text, plain))) view.dispatch(plain());
