@@ -469,6 +469,7 @@ export function monkeyOn(page) {
     // The editor spells an unset attribute as null, which a file leaves absent: the block's
     // own font fills it in (unhoist).
     const setOnly = (attrs) => Object.fromEntries(Object.entries(attrs).filter(([, v]) => v != null));
+    const blockFont = new WeakMap();
     const styled = (n, header = false, framed = false, text = {}, nested = false, boxed = false) => {
       // getJSON hands out the nodes' and marks' own attrs, which blocks can share.
       if (n.attrs) n.attrs = { ...n.attrs };
@@ -528,10 +529,12 @@ export function monkeyOn(page) {
         m.attrs = setOnly(m.attrs);
         // The bundled default font goes into both files as its metric twin (directFontName, odt.ts).
         if (m.attrs.fontFamily === 'Times New Roman') m.attrs.fontFamily = 'Liberation Serif';
-        if (m.attrs.fontFamily === (text.fontFamily ?? 'Liberation Serif')) m.attrs.fontFamily = null;
-        if (parseFloat(m.attrs.fontSize) === (text.fontSizePt ?? 12)) m.attrs.fontSize = null;
+        const hoist = blockFont.get(n);
+        if (!hoist?.fontFamily && m.attrs.fontFamily === (text.fontFamily ?? 'Liberation Serif')) m.attrs.fontFamily = null;
+        if (!hoist?.fontSize && parseFloat(m.attrs.fontSize) === (text.fontSizePt ?? 12)) m.attrs.fontSize = null;
         // An upright or regular weight set over a style that is neither slanted nor bold; a
         // cell's table style can be either.
+        if (m.attrs.shadow === false && !text.shadow && !text.textShadow) m.attrs.shadow = null;
         if (!framed && m.attrs.fontWeight === 'normal' && !text.bold) m.attrs.fontWeight = null;
         if (!framed && m.attrs.fontStyle === 'normal' && !text.italic) m.attrs.fontStyle = null;
         // A shadow or glow seen through entirely is none, which is how the DOCX import takes one.
@@ -553,6 +556,12 @@ export function monkeyOn(page) {
       // A block in a box or a cell carries no style name (import/CLAUDE.md), so its chain
       // is baked in and a heading there reads back bold instead of styled.
       if (framed && n.type === 'heading') for (const c of n.content ?? []) if (c.marks) c.marks = c.marks.filter((m) => m.type !== 'bold');
+      // Where the style is regular, the look read back says so on each run.
+      if (framed && n.type === 'heading') for (const c of n.content ?? []) for (const m of c.marks ?? []) if (m.type === 'textStyle') m.attrs = { ...m.attrs,
+        ...(m.attrs?.fontWeight === 'normal' && !text.bold ? { fontWeight: null } : {}), ...(m.attrs?.fontStyle === 'normal' && !text.italic ? { fontStyle: null } : {}) };
+      if (n.type === 'image' && n.attrs?.src?.startsWith('data:image/svg+xml;charset=utf-8,')) n.attrs.src = `data:image/svg+xml;base64,${btoa(unescape(n.attrs.src.split(',', 2)[1]))}`;
+      // An atom holding the style's font against its block's says so (stripFontHoist).
+      for (const c of n.content ?? []) if (c.type !== 'text') blockFont.set(c, n.attrs);
       const inFrame = framed || n.type === 'textBox' || n.type === 'tableCell';
       for (const c of n.content ?? []) styled(c, header || headerCell, inFrame, text, nested || inFrame || n.type === 'listItem', boxed || n.type === 'textBox');
       return n;
@@ -592,8 +601,9 @@ export function monkeyOn(page) {
         n.attrs = { ...(n.attrs ?? {}), ...count, listStyleName: null, indent: eff.indent || null, hanging: eff.hanging,
           bulletChar: eff.kind === 'bullet' ? eff.bulletChar ?? defaultLevelBullet(depth + 1) : null };
       }
-      const type = n.attrs?.listStyleType, ordered = n.type === 'orderedList';
-      if (ordered && !own && type === defaultOrderedTypeAt(cycle)) n.attrs.listStyleType = null;
+      const ordered = n.type === 'orderedList';
+      const type = ordered ? effectiveListLevel(n.attrs ?? {}, true, own, depth + 1).listStyleType : null;
+      if (ordered) n.attrs.listStyleType = type === defaultOrderedTypeAt(cycle) ? null : type;
       const below = list ? childCycle(cycle, type, ordered) : n.type === 'listItem' ? cycle : ROOT_ORDERED_CYCLE;
       for (const c of n.content ?? []) effListKinds(c, own, depth + (list ? 1 : 0), below);
       return n;
