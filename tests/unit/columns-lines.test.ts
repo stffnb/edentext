@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
+import { setLayoutWriter } from '../../src/lib/editor/layoutWriter';
 import { describe, expect, it } from 'vitest';
 import { Editor } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
@@ -268,6 +269,28 @@ describe('a list cut by the columns flow', () => {
     };
     expect(act(true)).toEqual(act(false));
   });
+
+  // Two people at the cut: a join would write the list past it anew, twice in the shared text.
+  it.each([['Enter', 0, 'one task| two'], ['Backspace', 0, 'one tas two'], ['Enter', 2, 'one task t|wo']] as const)(
+    '%s at a list\'s cut in a session leaves the items past it alone (%i)', (name, move, text) => {
+      const editor = open({ type: 'doc', content: [{ type: 'columns', attrs: { count: 2, gapCm: 0.5 }, content: [ul(li(p('one task two')), li(p('three')))] }, p('tail')] });
+      cut(editor, 'one task two', 8);
+      setLayoutWriter(editor.view, () => false);
+      editor.commands.setTextSelection(textAt(editor.state.doc, ' two') + move);
+      const parts: number[] = [];
+      editor.on('transaction', ({ transaction: t }) => parts.push(t.doc.childCount));
+      const event = new KeyboardEvent('keydown', { key: name });
+      if (!editor.view.someProp('handleKeyDown', (f) => f(editor.view, event)) && name === 'Backspace') {
+        const { from } = editor.state.selection;
+        editor.view.dispatch(editor.state.tr.delete(from - 1, from));
+      }
+      const items: string[] = [];
+      joinedColumns(editor.state.doc).descendants((n) => { if (n.type.name === 'listItem') items.push(n.textContent); });
+      expect(items.slice(0, -1).join('|')).toBe(text);
+      expect([...new Set(parts)]).toEqual([3]);
+      setLayoutWriter(editor.view, null);
+      editor.destroy();
+    });
 
   it.each(cuts)('copied over the cut at "%s" + %i: as from the list in one', (text, off) => {
     const copied = (parted: boolean, from: string) => {
