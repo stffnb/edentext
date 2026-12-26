@@ -262,6 +262,12 @@ function addsReview(step: Step): boolean {
   return !(step instanceof RemoveMarkStep);
 }
 
+// Whether a block's record only guards its format against new blocks above it: no change to list.
+function guardsOnly(doc: PMNode, pos: number): boolean {
+  const node = doc.nodeAt(pos)!, old = (node.attrs.revFormat as RevFormat | null | undefined)?.old;
+  return old?.edge === 'below' && sameBlockFormat(blockFormat(node.type.name, node.attrs), old) && sameLists(old.list, listChain(doc, pos));
+}
+
 function collectRevisions(doc: PMNode): Revision[] {
   const out: Revision[] = [];
   const last: Record<RevisionKind, Revision | null> = { insertion: null, deletion: null, formatChange: null };
@@ -305,7 +311,7 @@ function collectRevisions(doc: PMNode): Revision[] {
     for (const r of bridging) r.to = pos + 1;
     bridging = [];
     const format = node.attrs.revFormat as RevFormat | null | undefined;
-    if (format) {
+    if (format && !(guardsOnly(doc, pos) && staysAbove(doc, pos, node, true))) {
       const { id, author, date, comment } = format;
       out.push({ kind: 'formatChange', id, author, date, ...(comment ? { comment } : {}), from: pos + 1, to: pos + node.nodeSize - 1, text: node.textContent, spans: [], marks: [pos], changed: [] });
     }
@@ -480,7 +486,7 @@ function apply(tr: Transaction, list: Revision[], accept: boolean): void {
     const { pos: at, deleted } = moved().mapResult(pos, 1);
     const rev = tr.doc.nodeAt(at)?.attrs.revMark as RevMark | null | undefined;
     if (deleted || !rev?.[kind]) continue;
-    if (kind === drop && !(accept && holdsNew(doc, pos))) removeParagraphMark(tr, at, !accept);
+    if (kind === drop && !(accept && holdsNew(doc, pos))) settleParagraphMark(tr, at, drop);
     else {
       const { [kind]: _gone, ...rest } = rev;
       tr.setNodeAttribute(at, 'revMark', Object.keys(rest).length ? rest : null);
@@ -501,6 +507,10 @@ function apply(tr: Transaction, list: Revision[], accept: boolean): void {
   // From the start: a block going back into a list joins the lists before it.
   const formats = list.flatMap((r) => (r.kind === 'formatChange' ? r.marks : []));
   for (const pos of formats.sort((a, b) => a - b)) settleBlockFormat(tr, moved().mapResult(pos, 1), accept);
+  tr.doc.descendants((node, pos) => {
+    if (node.isTextblock && node.attrs.revFormat && guardsOnly(tr.doc, pos) && !staysAbove(tr.doc, pos, node, true)) tr.setNodeAttribute(pos, 'revFormat', null);
+    return !node.isTextblock;
+  });
   tr.setMeta(RECORDING, true);
 }
 
@@ -541,9 +551,14 @@ function restoreFormat(tr: Transaction, from: number, to: number): void {
 
 function settleBlockFormat(tr: Transaction, { pos: at, deleted }: MapResult, accept: boolean): void {
   const node = tr.doc.nodeAt(at);
-  const old = (node?.attrs.revFormat as RevFormat | null | undefined)?.old;
-  if (deleted || !node?.attrs.revFormat) return;
-  if (accept || !old) { tr.setNodeAttribute(at, 'revFormat', null); return; }
+  const rev = node?.attrs.revFormat as RevFormat | null | undefined, old = rev?.old;
+  if (deleted || !node || !rev) return;
+  // New blocks still above it go on needing the format it has now.
+  const guard = () => {
+    const now = tr.doc.nodeAt(at)!;
+    if (staysAbove(tr.doc, at, now)) recordBlockFormat(tr, at, tr.doc, at, { id: rev.id, author: rev.author, date: rev.date }, undefined, 'below');
+  };
+  if (accept || !old) { tr.setNodeAttribute(at, 'revFormat', null); guard(); return; }
   const kept = Object.fromEntries([...UNFORMATTED_ATTRS].map((k) => [k, node.attrs[k]]));
   tr.setNodeMarkup(at, tr.doc.type.schema.nodes[old.type], { ...old.attrs, ...kept, revFormat: null });
   if (old.edge === 'cut') {
@@ -554,6 +569,7 @@ function settleBlockFormat(tr: Transaction, { pos: at, deleted }: MapResult, acc
     return;
   }
   if (!sameLists(old.list, listChain(tr.doc, at)) || (old.list?.length && inBareItem(tr.doc, at))) restoreLists(tr, at, old.list!);
+  else guard();
 }
 
 // Takes the block at `pos` out of its lists and back into `levels`, inside the lists beside it.
@@ -602,6 +618,19 @@ function rejoinCut(tr: Transaction, pos: number): void {
       || (LISTS.has(a.type.name) && !b.firstChild!.firstChild!.isTextblock);
     if (opensWithList || cutList(tr.doc, at)) rejoinList(tr, at);
   }
+}
+
+// Takes a mark out for the review. A block whose text all goes by changes still pending goes
+// with its format, as it would once they are settled: the next one's stands for both.
+function settleParagraphMark(tr: Transaction, pos: number, drop: MarkedKind): void {
+  const doc = tr.doc, block = doc.nodeAt(pos)!, undoing = drop === 'insertion';
+  const next = hasParagraphMark(block) ? nextParagraph(doc, pos + block.nodeSize - 1) : null;
+  let pending = next !== null && block.content.size > 0 && !(undoing && keepsFirst(doc, pos));
+  if (pending) block.forEach((node) => { pending &&= node.marks.some((m) => m.type.name === drop); });
+  removeParagraphMark(tr, pos, undoing);
+  if (!pending) return;
+  const { type, attrs } = doc.resolve(next!).parent;
+  if (sameLists(listChain(doc, pos), listChain(doc, next! - 1))) tr.setNodeMarkup(pos, type, attrs);
 }
 
 // Whether `second` is what an Enter in `first` opened: a page break or a box stays above the
@@ -1966,9 +1995,9 @@ function guardTails(tr: Transaction, transactions: readonly Transaction[], attrs
 
 // Whether rejecting would keep a new block above the one at `pos` in its stead, as the half
 // an Enter opened, and under another format than `old`.
-function staysAbove(doc: PMNode, pos: number, old: PMNode): boolean {
+function staysAbove(doc: PMNode, pos: number, old: PMNode, recorded = false): boolean {
   const below = doc.nodeAt(pos)!, was = blockFormat(old.type.name, old.attrs);
-  if (below.attrs.revFormat) return false;
+  if (below.attrs.revFormat && !recorded) return false;
   for (let at = pos, node = doc.resolve(at).nodeBefore; node?.isTextblock; node = doc.resolve(at).nodeBefore) {
     if (!allNew(doc, at - node.nodeSize)) return false;
     // One of another kind goes, and the block above it meets the old one.

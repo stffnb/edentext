@@ -8,7 +8,7 @@ import type { Editor } from '@tiptap/core';
 import { NodeSelection, Selection, TextSelection, type Transaction } from '@tiptap/pm/state';
 import { edit, open } from '../trackChangesCases';
 import { closeEditors } from '../openEditors';
-import { copiedSlice, settledDoc } from '../../src/lib/editor/extensions/trackChanges';
+import { copiedSlice, revisions, settledDoc } from '../../src/lib/editor/extensions/trackChanges';
 import { setRecordChanges } from '../../src/lib/storage/trackChanges.svelte';
 import { mulberry32 } from '../fuzzDoc';
 import { firstDiff } from '../normalize';
@@ -153,6 +153,11 @@ function byFileRule(doc: any, op: string, want: any, got: any): boolean {
   // A toggle reads the block behind a struck mark by its own style.
   return (whole || op === 'bold') && JSON.stringify(blockTexts(want)) === JSON.stringify(blockTexts(got));
 }
+// Every change settled by itself, in any order.
+function oneByOne(doc: any, accept: boolean, r: () => number) {
+  for (let left = 200, list = revisions(doc); list.length && left; left--, list = revisions(doc)) doc = settledDoc(doc, accept, list[Math.floor(r() * list.length)].id);
+  return doc;
+}
 async function check(start: string, ops: Op[]): Promise<string | null> {
   const lost = vi.spyOn(console, 'error').mockImplementation(() => {});
   const [base, noted] = start.split('+');
@@ -178,6 +183,10 @@ async function check(start: string, ops: Op[]): Promise<string | null> {
       if (acc && byFileRule(rec.state.doc, o[0], want, got)) break;
       if (acc) { res = `accept: ${acc} | want ${brief(want)} got ${brief(got)}`; break; }
     }
+    for (const accept of [true, false]) if (!res) {
+      const all = blockTexts(js(settledDoc(rec!.state.doc, accept))), one = blockTexts(js(oneByOne(rec!.state.doc, accept, mulberry32(ops.length))));
+      if (JSON.stringify(all) !== JSON.stringify(one)) res = `${accept ? 'accept' : 'reject'} one by one: ${JSON.stringify(one)} for ${JSON.stringify(all)}`;
+    }
   } catch (err) { res = `threw ${String((err as Error).stack).replace(/\(?file:\S*\/(node_modules|track-random)\//g, '').slice(0, 300)}`; }
   setRecordChanges(false); lost.mockRestore(); closeEditors();
   return res;
@@ -198,6 +207,17 @@ const KEPT: [string, string, ...Op[]][] = [
   ['centring blocks from one behind a struck mark', 'blanks', ['selPaste', 0.1, 0.88], ['center', 0.33, 0.58]],
 ];
 it.each(KEPT)('%s', async (_name, start, ...ops) => expect(await check(start, ops)).toBeNull());
+
+it('one change after the other rejects as all at once, in any order', async () => {
+  const e = open(STARTS.blanks);
+  setRecordChanges(true);
+  await edit(e, [(x) => run(x, ['insC', 0.16, 0.08], true), (x) => run(x, ['paste', 0.04, 0.33], true)]);
+  setRecordChanges(false);
+  // The record that guards the old block against the new one above it is no change to list.
+  expect([...new Set(revisions(e.state.doc).map((r) => r.kind))]).toEqual(['insertion']);
+  await edit(e, [(x) => { x.commands.setTextSelection(6); return x.commands.setTextAlign('right'); }]);
+  for (let seed = 1; seed < 5; seed++) expect(js(oneByOne(e.state.doc, false, mulberry32(seed)))).toEqual(js(settledDoc(e.state.doc, false)));
+});
 
 it.each([17, 21])('rejecting gives the document back, accepting the edits, seed %i', async (seed) => {
   const r = mulberry32(seed), names = [...Object.keys(STARTS), ...NOTED.map((n) => n + '+note')], bad: string[] = [];
