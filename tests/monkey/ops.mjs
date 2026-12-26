@@ -561,7 +561,9 @@ export function monkeyOn(page) {
     // A list's type is only what its marker draws: where the document's own list style
     // governs the depth, that level's kind decides it (listStyles.ts) and neither file
     // carries a node type beside it. Both sides compare the drawn kind.
-    const effListKinds = (n, style = null, depth = 0) => {
+    // A numbering that is its depth's default is read back unset; the two draw the same.
+    const { childCycle, orderedTypeAttrAt, ROOT_ORDERED_CYCLE } = await import('/src/lib/utils/orderedListTypes.ts');
+    const effListKinds = (n, style = null, depth = 0, cycle = ROOT_ORDERED_CYCLE) => {
       const list = n.type === 'bulletList' || n.type === 'orderedList';
       const own = list && depth === 0 ? sheet?.list?.[n.attrs?.listStyleName] ?? null : style;
       if (list) {
@@ -578,7 +580,10 @@ export function monkeyOn(page) {
         n.attrs = { ...(n.attrs ?? {}), ...count, listStyleName: null, indent: eff.indent || null, hanging: eff.hanging,
           bulletChar: eff.kind === 'bullet' ? eff.bulletChar ?? defaultLevelBullet(depth + 1) : null };
       }
-      for (const c of n.content ?? []) effListKinds(c, own, depth + (list ? 1 : 0));
+      const key = n.attrs?.listStyleType;
+      const inner = list ? childCycle(cycle, key, n.type === 'orderedList') : n.type === 'listItem' ? cycle : ROOT_ORDERED_CYCLE;
+      if (n.type === 'orderedList' && key) n.attrs.listStyleType = orderedTypeAttrAt(key, cycle);
+      for (const c of n.content ?? []) effListKinds(c, own, depth + (list ? 1 : 0), inner);
       return n;
     };
     // A label as drawn: first portion over the block's paragraph style (listMarker.ts).
