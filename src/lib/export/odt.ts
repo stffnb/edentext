@@ -58,7 +58,7 @@ import { parseCellPadding, DEFAULT_CELL_PADDING, type CellPadding } from '../edi
 import { cellTextFlow } from '../editor/extensions/tableCellAlign';
 import { TEXTBOX_PADDING_CM, bandStrokeCm, boxTextWidthCm, type TextVAlign } from '../editor/extensions/textBox';
 import { asLevel, asPictureBorder, asPictureOpacity } from '../utils/pictureLook';
-import { contourOf } from '../utils/docxDrawing';
+import { contourOf, drawnLook, type DrawnLook } from '../utils/docxDrawing';
 import { asWrapSide, sideGap, type WrapSide, colorModeOf, cropOf, wrapGap, wrapGapAttr, type ColorMode, type Crop, type WrapGap } from '../editor/extensions/image';
 import { contourSize, imageSizeCm, keptPictureFor } from '../import/imageFormats';
 import { numberLocale, parseCellNumber, toWriterFormula, type CellRef, type NumberLocale } from '../utils/tableFormula';
@@ -1618,6 +1618,8 @@ type TextBoxExport = {
   strokeDash: StrokeDash | null;
   gradient: FillGradient | null;
   shadow: ShapeShadow | null;
+  glow: DrawnLook['glow'];
+  soft: DrawnLook['soft'];
   fillOpacity: number | null;
   // WordArt: the warp, and the first run's colour and outline, which fontwork draws
   // as the shape's own fill and line.
@@ -1643,7 +1645,7 @@ function textBoxDescriptor(node: TiptapNode): TextBoxExport {
   const line = isShapeKind(a.shapeKind) && isLineKind(a.shapeKind);
   // LibreOffice turns no text frame, so a rotated box goes out as a rectangle shape
   // where its text allows (probed: the frame's draw:transform is ignored).
-  const textWarp = asTextWarp(a.textWarp);
+  const textWarp = asTextWarp(a.textWarp), look = drawnLook('textBox', a);
   // Nor is a box of fixed height without text one: LibreOffice sets a text frame no lower
   // than 0.4mm and adds its padding, so a 0.08mm rule would be a bar (probed); a rectangle
   // shape keeps the height it is given.
@@ -1693,6 +1695,8 @@ function textBoxDescriptor(node: TiptapNode): TextBoxExport {
     strokeDash: asStrokeDash(a.strokeDash),
     gradient: asFillGradient(a.fillGradient),
     shadow: asShapeShadow(a.shadow),
+    glow: look.glow,
+    soft: look.soft,
     fillOpacity: asOpacity(a.fillOpacity),
     textWarp,
     warpLook: textWarp ? warpLook(node) : null,
@@ -7054,6 +7058,9 @@ function boxGraphicStyle(box: TextBoxExport, index: number): string {
   const shadow = !sh ? '' : isFrame ? ` style:shadow="${normalizeColor(sh.color)} ${cm(sh.x)} ${cm(sh.y)}"`
     : ` draw:shadow="visible" draw:shadow-offset-x="${cm(sh.x)}" draw:shadow-offset-y="${cm(sh.y)}" draw:shadow-color="${normalizeColor(sh.color)}"`
       + ` draw:shadow-opacity="${Math.round(sh.opacity * 100)}%"${sh.blur ? ` loext:shadow-blur="${cm(sh.blur)}"` : ''}`;
+  // Glow and soft edge are LibreOffice's own attributes, of a drawn shape only.
+  const glow = isFrame ? '' : (box.glow ? ` loext:glow-radius="${cm(box.glow.r)}" loext:glow-color="${box.glow.color}" loext:glow-transparency="${Math.round((1 - box.glow.opacity) * 100)}%"` : '')
+    + (box.soft ? ` loext:softedge-radius="${cm(box.soft)}"` : '');
   // An as-char frame has no horizontal position of its own: the paragraph it sits in
   // places it, which is where its alignment lives too. It does need the baseline pair
   // spelled out — the `Frame` parent hangs a frame that names none below the line,
@@ -7091,7 +7098,7 @@ function boxGraphicStyle(box: TextBoxExport, index: number): string {
   // Each side on its own: LibreOffice ignores a box's fo:padding shorthand here (probed).
   return (
     `<style:style style:name="TbxFr${index + 1}" style:family="graphic"${parent}>` +
-    `<style:graphic-properties ${fill} ${stroke}${shadow}${arrows}` +
+    `<style:graphic-properties ${fill} ${stroke}${shadow}${glow}${arrows}` +
     ` fo:padding-top="${box.paddingTopCm ?? box.paddingCm}cm" fo:padding-bottom="${box.paddingBottomCm ?? box.paddingCm}cm"` +
     ` fo:padding-left="${box.paddingCm}cm" fo:padding-right="${box.paddingCm}cm"` +
     `${grow} draw:textarea-vertical-align="${box.textVAlign}"${vertMode}${wrap}/>${vertical}` +

@@ -93,7 +93,7 @@ import type { LineGrid } from '../storage/lineGrid';
 import type { EmbeddedFont } from '../fonts/embeddedFonts';
 import { cellPaddingAttr, DEFAULT_CELL_PADDING, parseCellPadding, type CellPadding } from '../editor/extensions/tableCellPadding';
 import { DEFAULT_BORDER_WIDTH_PT, borderLineOf, borderValue, packPads, parseBorderAttr, RULE_SIDES, type RuleSide } from '../editor/extensions/tableCellBorders';
-import { drawingOfContour, keyDrawings, withGrowingBody } from '../utils/docxDrawing';
+import { drawingOfContour, drawingOfEffects, keyDrawings, mergeDrawings, withGrowingBody } from '../utils/docxDrawing';
 import { fromWriterFormula } from '../utils/tableFormula';
 import { cellFormatFromSpec, type CellFormat, type FormatKind } from '../utils/cellFormat';
 import { TEXTBOX_PADDING_CM, bandStrokeCm, boxTextWidthCm } from '../editor/extensions/textBox';
@@ -939,6 +939,12 @@ function shapeStyleAttrs(gp: PropMap, attrs: Record<string, unknown>, defaultSol
   if (fillColor && opacity >= 0 && opacity < 1) attrs.fillOpacity = opacity;
   const shadow = shapeShadow(gp, defaultSolid);
   if (shadow) attrs.shadow = shadow;
+  if (defaultSolid) {
+    const px = (v: string | undefined) => Math.round(cmToPx(lengthToCm(v) ?? 0) * 100) / 100;
+    const r = px(gp['loext:glow-radius']), clear = parseFloat(gp['loext:glow-transparency'] ?? '') || 0;
+    const effects = drawingOfEffects(r ? { r, color: normalizeColor(gp['loext:glow-color'] ?? '') ?? '#000000', opacity: 1 - clear / 100 } : null, px(gp['loext:softedge-radius']), shadow);
+    if (effects) attrs.docxDrawing = mergeDrawings(attrs.docxDrawing, effects);
+  }
   if (strokeColor && widthPt != null && Math.abs(widthPt - 1) > 0.1) {
     attrs.strokeWidthPt = Math.round(widthPt * 100) / 100;
   }

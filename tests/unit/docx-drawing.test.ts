@@ -10,6 +10,9 @@ import { extensions } from '../../src/lib/editor/extensions';
 import { boxClipboardSerializer } from '../../src/lib/editor/extensions/textBox';
 import { importDocx } from '../../src/lib/import/docx';
 import { buildDocx } from '../../src/lib/export/docx';
+import { importOdt } from '../../src/lib/import/odt';
+import { buildOdt } from '../../src/lib/export/odt';
+import { drawingOfEffects, drawnLook } from '../../src/lib/utils/docxDrawing';
 import { docxOf } from '../docxFixture';
 import { hasXmllint, validateDocx } from '../schemaValidate';
 
@@ -132,5 +135,22 @@ describe('DrawingML the editor does not model', () => {
     set('image', { wrapOffset: 3 });
     set('textBox', { wrapOffset: 3 });
     expect(flags(xmlOf(await buildDocx(editor.getJSON() as never)))).toEqual([2, 0, 0]);
+  });
+
+  it('a shape takes its glow, soft edge and shadow through ODT and back to DOCX', async () => {
+    const shadow = { x: 3, y: 4, blur: 2, color: '#112233', opacity: 0.5 };
+    for (const cast of [null, shadow]) {
+      const attrs = { width: 200, height: 100, shapeKind: 'ellipse', wrap: 'left', fillColor: '#FFFF00', strokeColor: '#000000', shadow: cast,
+        docxDrawing: drawingOfEffects({ r: 12, color: '#FF0000', opacity: 0.4 }, 6, null) };
+      const doc = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'textBox', attrs, content: [{ type: 'paragraph' }] }] }] };
+      const box = (d: any) => d.content[0].content[0].attrs;
+      const odt = importOdt(await buildOdt(doc as never)).content;
+      expect(drawnLook('textBox', box(odt))).toMatchObject({ glow: { r: expect.closeTo(12, 1), color: '#FF0000', opacity: 0.4 }, soft: expect.closeTo(6, 1) });
+      const bytes = await buildDocx(odt as never), effects = /<a:effectLst[^>]*>.*?<\/a:effectLst>/s.exec(xmlOf(bytes))![0];
+      expect(['a:glow', 'a:outerShdw', 'a:softEdge'].filter((n) => effects.includes(`<${n} `))).toEqual(cast ? ['a:glow', 'a:outerShdw', 'a:softEdge'] : ['a:glow', 'a:softEdge']);
+      const back = importDocx(bytes).content;
+      expect(drawnLook('textBox', box(back)).glow).toMatchObject({ color: '#FF0000', opacity: 0.4 });
+      expect(!!box(back).shadow).toBe(!!cast);
+    }
   });
 });
