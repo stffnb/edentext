@@ -116,6 +116,26 @@ export const CASES = {
     },
     at: { FN1: [1, 28, 236.7], FN2: [1, 28, 241.2], FN3: [1, 28, 245.7], FN4: [1, 28, 254.6], FN5: [1, 28, 262.4], FN6: [1, 28, 267.5] },
   },
+  'the leader of a wrapped contents entry': {
+    docx: { body: p(run('Head')) },
+    at: { Head: [1, 25, 24.7] },
+    then: async (page, check) => {
+      const got = await page.evaluate(async () => {
+        const text = `${'a heading that goes on '.repeat(5)}and ends`;
+        document.querySelector('.tiptap').editor.commands.setContent({ type: 'doc', content: [
+          { type: 'tableOfContents', attrs: { title: '', entries: [{ text, level: 1, page: 9 }] } }, { type: 'paragraph' }] });
+        await new Promise((r) => setTimeout(r, 500));
+        const [words, leader, number] = ['text', 'leader', 'page'].map((c) => {
+          const range = document.createRange();
+          range.selectNodeContents(document.querySelector(`.toc-${c}`));
+          return [...range.getClientRects()].at(-1);
+        });
+        return { lines: words.top > document.querySelector('.toc-text').getBoundingClientRect().top + 5, before: leader.left - words.right, after: number.left - leader.right };
+      });
+      check(got.lines && Math.abs(got.before) < 2 && got.after >= -1 && got.after < 8,
+        `DOCX places: the leader runs from the last word of a wrapped entry to its number (${JSON.stringify(got)})`);
+    },
+  },
 };
 
 // Each word asked for: its page from 1 and its corner in mm; and where a block's second line begins.

@@ -665,8 +665,11 @@
 /* Leader dots filling the gap: the row grants the span the space that is left and
    clips the dots that do not fit, so the page number stays put. */
 .paper .tiptap .toc-leader {
-  flex: 1 1 0; /* basis 0: the dots are decoration, they must not size the row */
-  min-width: 1em;
+  /* basis 0: the dots are decoration, they must not size the row. Behind a shorter last line
+     they reach back over the text's box (tableOfContents.ts lastLineRoom), at no width of the row's. */
+  flex: 1 1 var(--leader-back, 0px);
+  min-width: calc(1em + var(--leader-back, 0px));
+  margin-inline-start: calc(-1 * var(--leader-back, 0px));
   overflow: hidden;
   white-space: nowrap;
 }

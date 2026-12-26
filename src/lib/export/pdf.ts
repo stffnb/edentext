@@ -1662,6 +1662,11 @@ function tuckLastRows(host: HTMLElement): void {
   const { grid } = readVerticalMargins(live), base = live.getBoundingClientRect(), zoom = drawnZoom(live);
   tocs.forEach((toc, i) => {
     const rows = Array.from(copies[i].querySelectorAll<HTMLElement>('.toc-entry'));
+    // Where a wrapped row's leader starts is measured on the page (tableOfContents.ts lastLineRoom).
+    toc.querySelectorAll<HTMLElement>('.toc-entry').forEach((row, k) => {
+      const back = row.querySelector<HTMLElement>('.toc-leader')?.style.getPropertyValue('--leader-back');
+      if (back) rows[k]?.querySelector<HTMLElement>('.toc-leader')?.style.setProperty('--leader-back', back);
+    });
     if (toc.querySelector('.toc-cols') || toc.closest('td, th')) return;
     toc.querySelectorAll<HTMLElement>('.toc-entry').forEach((row, k) => {
       const below = leadingBelow(row);

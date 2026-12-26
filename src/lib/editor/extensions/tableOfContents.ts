@@ -1042,6 +1042,9 @@ class TocView {
   private fillLeaders(): void {
     layOutRowTabs(this.dom);
     const leaders = Array.from(this.dom.querySelectorAll<HTMLElement>('.toc-leader')).filter(el => el.textContent);
+    // They start behind the text's last line, not beside its longest.
+    const free = leaders.map(lastLineRoom);
+    leaders.forEach((el, i) => { if (free[i] || el.style.length) el.style.setProperty('--leader-back', `${free[i]}px`); });
     // One dot's advance, probed once per font: the levels have styles of their own, and
     // measuring level 1's dot for a smaller level 3 leaves its row short of the number.
     const keys = leaders.map((el) => {
@@ -1226,6 +1229,16 @@ export function drawIndexRows(dom: HTMLElement, attrs: Record<string, any>, entr
     }
     return host.appendChild(row);
   });
+}
+
+// The room (px) an entry's last line leaves in the box of its text, 0 where the entry is one line.
+function lastLineRoom(leader: HTMLElement): number {
+  const text = leader.previousElementSibling as HTMLElement, range = document.createRange();
+  range.selectNodeContents(text);
+  const lines = range.getClientRects(), box = text.getBoundingClientRect(), last = lines[lines.length - 1];
+  if (!last || last.top - lines[0].top < last.height / 2) return 0;
+  const room = getComputedStyle(text).direction === 'rtl' ? last.left - box.left : box.right - last.right;
+  return Math.max(0, Math.round((room * text.offsetWidth) / box.width));
 }
 
 // Everything a row is drawn from but the entries themselves (and the flow flags).
