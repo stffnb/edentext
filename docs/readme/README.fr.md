@@ -73,6 +73,8 @@ EdenText est un traitement de texte puissant qui s’utilise dans le navigateur,
 - **Formulaires, impression et accessibilité** – cases à cocher, listes déroulantes et sélecteurs de
   date que Word et LibreOffice comprennent ; aperçu avant impression avec choix des pages, export PDF
   avec signets et liens, vérification de l’accessibilité
+- **S’adapte à votre façon de travailler** – AutoTexte avec catégories et recherche, barre d’outils
+  Accès rapide et onglet Favoris avec les commandes de votre choix, et vos propres modèles
 - **Outils de révision** – suivi des modifications et fils de commentaires dans des bulles
   en marge, comparaison et fusion avec un autre fichier, marques de révision imprimables,
   vérification orthographique (indonésien, allemand, anglais, espagnol, français, italien,
@@ -309,6 +311,8 @@ bugs, leurs tests et leurs retours.
 <a href="https://github.com/theserialhobbyist"><img src="https://github.com/theserialhobbyist.png?size=96" width="48" alt="@theserialhobbyist"/></a>
 <a href="https://github.com/x9t9"><img src="https://github.com/x9t9.png?size=96" width="48" alt="@x9t9"/></a>
 <a href="https://github.com/rkeemink"><img src="https://github.com/rkeemink.png?size=96" width="48" alt="@rkeemink"/></a>
+<a href="https://github.com/arthrod"><img src="https://github.com/arthrod.png?size=96" width="48" alt="@arthrod"/></a>
+<a href="https://github.com/aparnakiranadvocates-ui"><img src="https://github.com/aparnakiranadvocates-ui.png?size=96" width="48" alt="@aparnakiranadvocates-ui"/></a>
 </p>
 
 Merci également à Patrick R.

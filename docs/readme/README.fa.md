@@ -75,6 +75,8 @@ EdenText واژه‌پردازی قدرتمند و تحت وب است، برای
   نمایهٔ الفبایی، فیلد، فرمول (LaTeX)
 - **فرم، چاپ و دسترس‌پذیری** — کادر انتخاب، فهرست بازشو و انتخابگر تاریخ که Word و LibreOffice هم آن‌ها را
   می‌شناسند؛ پیش‌نمایش چاپ با انتخاب بازهٔ صفحه‌ها، برون‌بری PDF با نشانک و پیوند، بررسی دسترس‌پذیری
+- **هماهنگ با شیوهٔ کار شما** — متن خودکار با دسته‌بندی و جستجو، نوار دسترسی سریع و زبانهٔ «موارد دلخواه»
+  با فرمان‌هایی که خودتان برمی‌گزینید، و الگوهای خودتان
 - **ابزارهای بازبینی** — ردیابی تغییرات و نظرهای رشته‌ای در بادکنک‌های کنار صفحه،
   مقایسه و ادغام با پرونده‌ای دیگر، چاپ نشانه‌گذاری‌ها، غلط‌یابی املایی (اندونزیایی، آلمانی،
   انگلیسی، اسپانیایی، فرانسوی، ایتالیایی، هلندی، لهستانی، پرتغالی، یونانی، روسی، اوکراینی،
@@ -316,6 +318,8 @@ EdenText تماماً در مرورگر اجرا می‌شود: `App.svelte` ر�
 <a href="https://github.com/theserialhobbyist"><img src="https://github.com/theserialhobbyist.png?size=96" width="48" alt="@theserialhobbyist"/></a>
 <a href="https://github.com/x9t9"><img src="https://github.com/x9t9.png?size=96" width="48" alt="@x9t9"/></a>
 <a href="https://github.com/rkeemink"><img src="https://github.com/rkeemink.png?size=96" width="48" alt="@rkeemink"/></a>
+<a href="https://github.com/arthrod"><img src="https://github.com/arthrod.png?size=96" width="48" alt="@arthrod"/></a>
+<a href="https://github.com/aparnakiranadvocates-ui"><img src="https://github.com/aparnakiranadvocates-ui.png?size=96" width="48" alt="@aparnakiranadvocates-ui"/></a>
 </p>
 
 <div dir="rtl">

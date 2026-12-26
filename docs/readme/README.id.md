@@ -72,6 +72,8 @@ EdenText adalah pengolah kata berbasis web yang tangguh untuk segala keperluan, 
 - **Formulir, pencetakan, dan aksesibilitas** — kotak centang, daftar tarik-turun, dan pemilih tanggal
   yang dipahami Word dan LibreOffice; pratinjau cetak dengan rentang halaman, ekspor PDF dengan penanda
   dan tautan, serta pemeriksaan aksesibilitas
+- **Mengikuti cara kerja Anda** — Teks Otomatis dengan kategori dan pencarian, Bilah Akses Cepat
+  dan tab Favorit berisi perintah pilihan Anda, serta templat Anda sendiri
 - **Alat peninjauan** — lacak perubahan dan utas komentar dalam balon di margin,
   membandingkan dan menggabungkan dengan file lain,
   markup yang dapat dicetak, pemeriksaan ejaan (bahasa Indonesia, Jerman, Inggris, Spanyol, Prancis,
@@ -297,6 +299,8 @@ Terima kasih kepada semua yang telah membantu — dengan ide, laporan bug, pengu
 <a href="https://github.com/theserialhobbyist"><img src="https://github.com/theserialhobbyist.png?size=96" width="48" alt="@theserialhobbyist"/></a>
 <a href="https://github.com/x9t9"><img src="https://github.com/x9t9.png?size=96" width="48" alt="@x9t9"/></a>
 <a href="https://github.com/rkeemink"><img src="https://github.com/rkeemink.png?size=96" width="48" alt="@rkeemink"/></a>
+<a href="https://github.com/arthrod"><img src="https://github.com/arthrod.png?size=96" width="48" alt="@arthrod"/></a>
+<a href="https://github.com/aparnakiranadvocates-ui"><img src="https://github.com/aparnakiranadvocates-ui.png?size=96" width="48" alt="@aparnakiranadvocates-ui"/></a>
 </p>
 
 Terima kasih juga kepada Patrick R.

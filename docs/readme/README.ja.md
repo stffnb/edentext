@@ -70,6 +70,8 @@ EdenText はブラウザーで動く高機能なワープロです。ちょっ�
   フィールド、数式（LaTeX）
 - **フォーム・印刷・アクセシビリティ** — Word や LibreOffice でもそのまま使えるチェックボックス・ドロップダウンリスト・
   日付選択、ページ範囲を指定できる印刷プレビュー、しおりとリンク付きの PDF 書き出し、アクセシビリティ チェック
+- **自分の使い方に合わせられる** — カテゴリ分けと検索ができる定型句、よく使うコマンドを並べられるクイック アクセス ツール バーと
+  「お気に入り」タブ、自分で作成したテンプレート
 - **校閲** — 変更履歴、余白の吹き出しでのスレッド形式コメント、別のファイルとの比較と統合、変更履歴とコメントの印刷、
   スペルチェック（インドネシア語、ドイツ語、英語、スペイン語、フランス語、イタリア語、オランダ語、ポーランド語、ポルトガル語、ギリシャ語、
   ロシア語、ウクライナ語、アラビア語、ペルシア語、韓国語）、類義語（このうちオランダ語、ギリシャ語、ペルシア語、韓国語以外）、文法チェック（英語）
@@ -285,6 +287,8 @@ EdenText は完全にブラウザー内で動きます。`App.svelte` が TipTap
 <a href="https://github.com/theserialhobbyist"><img src="https://github.com/theserialhobbyist.png?size=96" width="48" alt="@theserialhobbyist"/></a>
 <a href="https://github.com/x9t9"><img src="https://github.com/x9t9.png?size=96" width="48" alt="@x9t9"/></a>
 <a href="https://github.com/rkeemink"><img src="https://github.com/rkeemink.png?size=96" width="48" alt="@rkeemink"/></a>
+<a href="https://github.com/arthrod"><img src="https://github.com/arthrod.png?size=96" width="48" alt="@arthrod"/></a>
+<a href="https://github.com/aparnakiranadvocates-ui"><img src="https://github.com/aparnakiranadvocates-ui.png?size=96" width="48" alt="@aparnakiranadvocates-ui"/></a>
 </p>
 
 Patrick R. さんにも感謝します。

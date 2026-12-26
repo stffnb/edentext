@@ -69,6 +69,8 @@ EdenText — потужний текстовий процесор у брауз�
 - **Форми, друк і доступність** — прапорці, розкривні списки й поля вибору дати, які розуміють Word
   і LibreOffice; попередній перегляд друку з вибором сторінок, експорт у PDF із закладками й посиланнями,
   перевірка доступності
+- **Підлаштовується під вас** — автотекст із категоріями та пошуком, панель швидкого доступу
+  і вкладка «Вибране» з потрібними вам командами, а також власні шаблони
 - **Рецензування** — відстеження змін і гілки коментарів у виносках на полях, порівняння й об’єднання з іншим файлом, друк
   виправлень, перевірка правопису (індонезійська, німецька, англійська, іспанська, французька,
   італійська, нідерландська, польська, португальська, грецька, російська, українська, арабська, перська та корейська), синоніми (усі ці мови, крім
@@ -289,6 +291,8 @@ EdenText працює повністю в браузері: `App.svelte` буд�
 <a href="https://github.com/theserialhobbyist"><img src="https://github.com/theserialhobbyist.png?size=96" width="48" alt="@theserialhobbyist"/></a>
 <a href="https://github.com/x9t9"><img src="https://github.com/x9t9.png?size=96" width="48" alt="@x9t9"/></a>
 <a href="https://github.com/rkeemink"><img src="https://github.com/rkeemink.png?size=96" width="48" alt="@rkeemink"/></a>
+<a href="https://github.com/arthrod"><img src="https://github.com/arthrod.png?size=96" width="48" alt="@arthrod"/></a>
+<a href="https://github.com/aparnakiranadvocates-ui"><img src="https://github.com/aparnakiranadvocates-ui.png?size=96" width="48" alt="@aparnakiranadvocates-ui"/></a>
 </p>
 
 Дякую також Patrick R.

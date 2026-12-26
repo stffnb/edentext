@@ -72,6 +72,8 @@ EdenText è un elaboratore di testi potente che funziona nel browser, adatto a t
 - **Moduli, stampa e accessibilità**: caselle di controllo, elenchi a discesa e campi di selezione data
   che Word e LibreOffice riconoscono; anteprima di stampa con intervalli di pagine, esportazione in PDF
   con segnalibri e link, verifica dell'accessibilità
+- **Si adatta al tuo modo di lavorare**: testo automatico con categorie e ricerca, una barra di accesso
+  rapido e una scheda Preferiti con i comandi che scegli tu, e i tuoi modelli personali
 - **Strumenti di revisione**: revisioni e commenti con risposte nelle aree commenti a margine,
   confronto e unione con un altro file, stampa delle revisioni, controllo ortografico
   (indonesiano, tedesco, inglese, spagnolo, francese, italiano, olandese, polacco, portoghese, greco, russo, ucraino, arabo, persiano e coreano),
@@ -292,6 +294,8 @@ Grazie a tutti coloro che hanno dato una mano con idee, segnalazioni di bug, tes
 <a href="https://github.com/theserialhobbyist"><img src="https://github.com/theserialhobbyist.png?size=96" width="48" alt="@theserialhobbyist"/></a>
 <a href="https://github.com/x9t9"><img src="https://github.com/x9t9.png?size=96" width="48" alt="@x9t9"/></a>
 <a href="https://github.com/rkeemink"><img src="https://github.com/rkeemink.png?size=96" width="48" alt="@rkeemink"/></a>
+<a href="https://github.com/arthrod"><img src="https://github.com/arthrod.png?size=96" width="48" alt="@arthrod"/></a>
+<a href="https://github.com/aparnakiranadvocates-ui"><img src="https://github.com/aparnakiranadvocates-ui.png?size=96" width="48" alt="@aparnakiranadvocates-ui"/></a>
 </p>
 
 Grazie anche a Patrick R.

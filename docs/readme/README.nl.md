@@ -72,6 +72,8 @@ EdenText is een krachtige tekstverwerker in de browser, voor alles van een snell
 - **Formulieren, afdrukken en toegankelijkheid**: selectievakjes, vervolgkeuzelijsten en datumkiezers
   die Word en LibreOffice begrijpen; afdrukvoorbeeld met paginabereik, PDF-export met bladwijzers en
   koppelingen, een toegankelijkheidscontrole
+- **Past bij jouw manier van werken**: AutoTekst met categorieën en zoekfunctie, een werkbalk Snelle
+  toegang en een tabblad Favorieten met je eigen opdrachten, en je eigen sjablonen
 - **Controleren**: wijzigingen bijhouden en opmerkingen met reacties in ballonnen in de marge,
   vergelijken en combineren met een ander bestand,
   afdrukbare markeringen, spellingcontrole (Indonesisch, Duits, Engels, Spaans, Frans, Italiaans,
@@ -289,6 +291,8 @@ Dank aan iedereen die heeft geholpen, met ideeën, foutmeldingen, testen en feed
 <a href="https://github.com/theserialhobbyist"><img src="https://github.com/theserialhobbyist.png?size=96" width="48" alt="@theserialhobbyist"/></a>
 <a href="https://github.com/x9t9"><img src="https://github.com/x9t9.png?size=96" width="48" alt="@x9t9"/></a>
 <a href="https://github.com/rkeemink"><img src="https://github.com/rkeemink.png?size=96" width="48" alt="@rkeemink"/></a>
+<a href="https://github.com/arthrod"><img src="https://github.com/arthrod.png?size=96" width="48" alt="@arthrod"/></a>
+<a href="https://github.com/aparnakiranadvocates-ui"><img src="https://github.com/aparnakiranadvocates-ui.png?size=96" width="48" alt="@aparnakiranadvocates-ui"/></a>
 </p>
 
 Ook dank aan Patrick R.

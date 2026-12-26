@@ -72,6 +72,8 @@
 - **Φόρμες, εκτύπωση και προσβασιμότητα** — πλαίσια ελέγχου, αναπτυσσόμενες λίστες και πεδία επιλογής
   ημερομηνίας που καταλαβαίνουν το Word και το LibreOffice· προεπισκόπηση εκτύπωσης με εύρος σελίδων,
   εξαγωγή PDF με σελιδοδείκτες και συνδέσμους, έλεγχος προσβασιμότητας
+- **Προσαρμόζεται στον τρόπο που εργάζεστε** — Αυτόματο Κείμενο με κατηγορίες και αναζήτηση,
+  γραμμή γρήγορης πρόσβασης και καρτέλα «Αγαπημένα» με τις εντολές που επιλέγετε, καθώς και δικά σας πρότυπα
 - **Εργαλεία αναθεώρησης** — παρακολούθηση αλλαγών και νήματα σχολίων σε πλαίσια στο περιθώριο,
   σύγκριση και συγχώνευση με άλλο αρχείο,
   εκτυπώσιμες σημάνσεις, ορθογραφικός έλεγχος (ινδονησιακά, γερμανικά, αγγλικά, ισπανικά, γαλλικά,
@@ -304,6 +306,8 @@ pull request.
 <a href="https://github.com/theserialhobbyist"><img src="https://github.com/theserialhobbyist.png?size=96" width="48" alt="@theserialhobbyist"/></a>
 <a href="https://github.com/x9t9"><img src="https://github.com/x9t9.png?size=96" width="48" alt="@x9t9"/></a>
 <a href="https://github.com/rkeemink"><img src="https://github.com/rkeemink.png?size=96" width="48" alt="@rkeemink"/></a>
+<a href="https://github.com/arthrod"><img src="https://github.com/arthrod.png?size=96" width="48" alt="@arthrod"/></a>
+<a href="https://github.com/aparnakiranadvocates-ui"><img src="https://github.com/aparnakiranadvocates-ui.png?size=96" width="48" alt="@aparnakiranadvocates-ui"/></a>
 </p>
 
 Ευχαριστώ επίσης τον Patrick R.

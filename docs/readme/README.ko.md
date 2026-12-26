@@ -69,6 +69,8 @@ EdenText는 간단한 메모부터 책 한 권 분량의 원고까지 쓸 수 �
   수식(LaTeX)
 - **양식, 인쇄, 접근성** — Word와 LibreOffice도 인식하는 확인란·드롭다운 목록·날짜 선택, 페이지 범위를 지정하는
   인쇄 미리 보기, 책갈피와 링크가 포함된 PDF 내보내기, 접근성 검사
+- **작업 방식에 맞춘 사용자 지정** — 범주로 정리하고 검색할 수 있는 상용구, 원하는 명령을 모아 두는 빠른 실행 도구 모음과
+  즐겨찾기 탭, 직접 만든 서식 파일
 - **검토 도구** — 변경 내용 추적, 여백 풍선에 표시되는 스레드형 메모, 다른 파일과의 비교 및 병합,
   변경 내용 인쇄, 맞춤법 검사(인도네시아어, 독일어, 영어, 스페인어, 프랑스어, 이탈리아어,
   네덜란드어, 폴란드어, 포르투갈어, 그리스어, 러시아어, 우크라이나어, 아랍어, 페르시아어, 한국어), 동의어(네덜란드어, 그리스어, 페르시아어, 한국어를 제외한 위 언어), 문법 검사
@@ -279,6 +281,8 @@ EdenText는 전적으로 브라우저 안에서 실행됩니다. `App.svelte`가
 <a href="https://github.com/theserialhobbyist"><img src="https://github.com/theserialhobbyist.png?size=96" width="48" alt="@theserialhobbyist"/></a>
 <a href="https://github.com/x9t9"><img src="https://github.com/x9t9.png?size=96" width="48" alt="@x9t9"/></a>
 <a href="https://github.com/rkeemink"><img src="https://github.com/rkeemink.png?size=96" width="48" alt="@rkeemink"/></a>
+<a href="https://github.com/arthrod"><img src="https://github.com/arthrod.png?size=96" width="48" alt="@arthrod"/></a>
+<a href="https://github.com/aparnakiranadvocates-ui"><img src="https://github.com/aparnakiranadvocates-ui.png?size=96" width="48" alt="@aparnakiranadvocates-ui"/></a>
 </p>
 
 Patrick R. 님께도 감사드립니다.

@@ -72,6 +72,8 @@ EdenText is a web-based, powerful word processor for everything from quick notes
 - **Forms, printing and accessibility** — checkboxes, drop-down lists and date fields that
   Word and LibreOffice understand; print preview with page ranges, PDF export with
   bookmarks and links, an accessibility check
+- **Fits the way you work** — AutoText with categories and search, a quick access toolbar
+  and a Favorites tab with your own commands, and your own templates
 - **Review tools** — track changes and threaded comments with margin balloons,
   comparing and merging with another file,
   printable markup, spell check (Indonesian, German, English, Spanish, French, Italian,
@@ -288,6 +290,8 @@ Thanks to everyone who helped — with ideas, bug reports, testing and feedback.
 <a href="https://github.com/theserialhobbyist"><img src="https://github.com/theserialhobbyist.png?size=96" width="48" alt="@theserialhobbyist"/></a>
 <a href="https://github.com/x9t9"><img src="https://github.com/x9t9.png?size=96" width="48" alt="@x9t9"/></a>
 <a href="https://github.com/rkeemink"><img src="https://github.com/rkeemink.png?size=96" width="48" alt="@rkeemink"/></a>
+<a href="https://github.com/arthrod"><img src="https://github.com/arthrod.png?size=96" width="48" alt="@arthrod"/></a>
+<a href="https://github.com/aparnakiranadvocates-ui"><img src="https://github.com/aparnakiranadvocates-ui.png?size=96" width="48" alt="@aparnakiranadvocates-ui"/></a>
 </p>
 
 Thanks also to Patrick R.

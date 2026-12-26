@@ -64,6 +64,8 @@ EdenText 是在瀏覽器中執行、功能強大的文書處理軟體，從隨�
 - **論文需要的一應俱全**——目錄、標號、交互參照、引文與參考書目、索引、欄位、公式（LaTeX）
 - **表單、列印與協助工具**——Word 和 LibreOffice 都能辨識的核取方塊、下拉式清單和日期選擇器；可指定頁面範圍的
   預覽列印、含書籤和連結的 PDF 匯出、協助工具檢查
+- **配合您的工作習慣**——自動圖文集支援分類和搜尋；快速存取工具列和「我的最愛」索引標籤可放入您常用的命令；
+  還能儲存自己的範本
 - **校閱工具**——追蹤修訂、顯示在頁邊註解方塊中的討論串註解、與其他檔案比較及合併、可列印的標記、拼字檢查（印尼文、
   德文、英文、西班牙文、法文、義大利文、荷蘭文、波蘭文、葡萄牙文、希臘文、俄文、烏克蘭文、阿拉伯文、波斯文和韓文）、同義字（上述語言中除
   荷蘭文、希臘文、波斯文和韓文外皆支援）、文法檢查（英文）
@@ -257,6 +259,8 @@ EdenText 完全在瀏覽器中執行：`App.svelte` 圍繞 TipTap 文件模型�
 <a href="https://github.com/theserialhobbyist"><img src="https://github.com/theserialhobbyist.png?size=96" width="48" alt="@theserialhobbyist"/></a>
 <a href="https://github.com/x9t9"><img src="https://github.com/x9t9.png?size=96" width="48" alt="@x9t9"/></a>
 <a href="https://github.com/rkeemink"><img src="https://github.com/rkeemink.png?size=96" width="48" alt="@rkeemink"/></a>
+<a href="https://github.com/arthrod"><img src="https://github.com/arthrod.png?size=96" width="48" alt="@arthrod"/></a>
+<a href="https://github.com/aparnakiranadvocates-ui"><img src="https://github.com/aparnakiranadvocates-ui.png?size=96" width="48" alt="@aparnakiranadvocates-ui"/></a>
 </p>
 
 同時感謝 Patrick R.

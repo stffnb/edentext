@@ -75,6 +75,8 @@
   والاقتباسات وقائمة المراجع، والفهرس الأبجدي، والحقول، والمعادلات (LaTeX)
 - **النماذج والطباعة وإمكانية الوصول** — خانات اختيار وقوائم منسدلة ومنتقيات تاريخ يفهمها Word وLibreOffice؛
   ومعاينة الطباعة مع تحديد نطاق الصفحات، والتصدير إلى PDF مع إشارات مرجعية وروابط، والتحقق من إمكانية الوصول
+- **يتكيّف مع أسلوب عملك** — نص تلقائي بفئات وإمكانية البحث، وشريط الوصول السريع وعلامة التبويب «المفضلة»
+  بالأوامر التي تختارها، وقوالبك الخاصة
 - **أدوات المراجعة** — تعقّب التغييرات والتعليقات المتسلسلة في بالونات على الهامش،
   ومقارنة المستند بملف آخر ودمجه معه، وطباعة العلامات، والتدقيق الإملائي (الإندونيسية
   والألمانية والإنجليزية والإسبانية والفرنسية والإيطالية والهولندية والبولندية والبرتغالية واليونانية
@@ -311,6 +313,8 @@ flowchart TD
 <a href="https://github.com/theserialhobbyist"><img src="https://github.com/theserialhobbyist.png?size=96" width="48" alt="@theserialhobbyist"/></a>
 <a href="https://github.com/x9t9"><img src="https://github.com/x9t9.png?size=96" width="48" alt="@x9t9"/></a>
 <a href="https://github.com/rkeemink"><img src="https://github.com/rkeemink.png?size=96" width="48" alt="@rkeemink"/></a>
+<a href="https://github.com/arthrod"><img src="https://github.com/arthrod.png?size=96" width="48" alt="@arthrod"/></a>
+<a href="https://github.com/aparnakiranadvocates-ui"><img src="https://github.com/aparnakiranadvocates-ui.png?size=96" width="48" alt="@aparnakiranadvocates-ui"/></a>
 </p>
 
 <div dir="rtl">

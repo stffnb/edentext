@@ -64,6 +64,8 @@ EdenText 是一款基于网页、功能强大的文字处理软件，从随手�
 - **论文所需的一切**——目录、题注、交叉引用、引文与书目、索引、域、公式（LaTeX）
 - **表单、打印与辅助功能**——Word 和 LibreOffice 都能识别的复选框、下拉列表和日期选择器；可指定页面范围的
   打印预览，带书签和链接的 PDF 导出，辅助功能检查
+- **贴合你的工作习惯**——自动图文集支持分类和搜索；快速访问工具栏和“收藏夹”选项卡可放入你常用的命令；
+  还可以保存自己的模板
 - **审阅工具**——修订，显示在页边批注框中、可逐条回复的批注，与其他文件比较和合并，可打印的修订标记，拼写检查
   （印度尼西亚语、德语、英语、西班牙语、法语、意大利语、荷兰语、波兰语、葡萄牙语、希腊语、俄语、乌克兰语、阿拉伯语、波斯语和韩语），同义词
   （以上除荷兰语、希腊语、波斯语和韩语外的所有语言），语法检查（英语）
@@ -255,6 +257,8 @@ EdenText 完全在浏览器中运行：`App.svelte` 围绕 TipTap 文档模型�
 <a href="https://github.com/theserialhobbyist"><img src="https://github.com/theserialhobbyist.png?size=96" width="48" alt="@theserialhobbyist"/></a>
 <a href="https://github.com/x9t9"><img src="https://github.com/x9t9.png?size=96" width="48" alt="@x9t9"/></a>
 <a href="https://github.com/rkeemink"><img src="https://github.com/rkeemink.png?size=96" width="48" alt="@rkeemink"/></a>
+<a href="https://github.com/arthrod"><img src="https://github.com/arthrod.png?size=96" width="48" alt="@arthrod"/></a>
+<a href="https://github.com/aparnakiranadvocates-ui"><img src="https://github.com/aparnakiranadvocates-ui.png?size=96" width="48" alt="@aparnakiranadvocates-ui"/></a>
 </p>
 
 同时感谢 Patrick R.

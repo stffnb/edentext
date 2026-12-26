@@ -73,6 +73,8 @@ EdenText es un potente procesador de textos que funciona en el navegador y sirve
 - **Formularios, impresión y accesibilidad**: casillas, listas desplegables y selectores de fecha que
   Word y LibreOffice entienden; vista previa de impresión con intervalos de páginas, exportación a PDF
   con marcadores y enlaces, y una comprobación de accesibilidad
+- **Se adapta a tu forma de trabajar**: texto automático con categorías y búsqueda, una barra de
+  acceso rápido y una pestaña Favoritos con los comandos que elijas, y tus propias plantillas
 - **Herramientas de revisión**: control de cambios e hilos de comentarios en globos al
   margen, comparación y combinación con otro archivo, marcas imprimibles, corrector ortográfico (indonesio, alemán, inglés, español, francés,
   italiano, neerlandés, polaco, portugués, griego, ruso, ucraniano, árabe, persa y coreano), sinónimos (los mismos idiomas salvo el neerlandés, el griego, el persa y el coreano), corrector
@@ -297,6 +299,8 @@ comentarios.
 <a href="https://github.com/theserialhobbyist"><img src="https://github.com/theserialhobbyist.png?size=96" width="48" alt="@theserialhobbyist"/></a>
 <a href="https://github.com/x9t9"><img src="https://github.com/x9t9.png?size=96" width="48" alt="@x9t9"/></a>
 <a href="https://github.com/rkeemink"><img src="https://github.com/rkeemink.png?size=96" width="48" alt="@rkeemink"/></a>
+<a href="https://github.com/arthrod"><img src="https://github.com/arthrod.png?size=96" width="48" alt="@arthrod"/></a>
+<a href="https://github.com/aparnakiranadvocates-ui"><img src="https://github.com/aparnakiranadvocates-ui.png?size=96" width="48" alt="@aparnakiranadvocates-ui"/></a>
 </p>
 
 Gracias también a Patrick R.

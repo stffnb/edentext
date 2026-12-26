@@ -72,6 +72,8 @@ O EdenText é um processador de texto poderoso que funciona no navegador, das no
 - **Formulários, impressão e acessibilidade** — caixas de verificação, listas pendentes e seletores de
   data que o Word e o LibreOffice reconhecem; pré-visualização da impressão com intervalos de páginas,
   exportação para PDF com marcadores e ligações, verificação de acessibilidade
+- **Adapta-se à sua forma de trabalhar** — texto automático com categorias e pesquisa, uma barra de
+  acesso rápido e um separador Favoritos com os comandos que escolher, e os seus próprios modelos
 - **Revisão** — registo de alterações e conversas de comentários em balões na margem,
   comparação e união com outro ficheiro,
   marcações imprimíveis, verificação ortográfica (indonésio, alemão, inglês, espanhol, francês,
@@ -296,6 +298,8 @@ Obrigado a todos os que ajudaram com ideias, relatos de erros, testes e comentá
 <a href="https://github.com/theserialhobbyist"><img src="https://github.com/theserialhobbyist.png?size=96" width="48" alt="@theserialhobbyist"/></a>
 <a href="https://github.com/x9t9"><img src="https://github.com/x9t9.png?size=96" width="48" alt="@x9t9"/></a>
 <a href="https://github.com/rkeemink"><img src="https://github.com/rkeemink.png?size=96" width="48" alt="@rkeemink"/></a>
+<a href="https://github.com/arthrod"><img src="https://github.com/arthrod.png?size=96" width="48" alt="@arthrod"/></a>
+<a href="https://github.com/aparnakiranadvocates-ui"><img src="https://github.com/aparnakiranadvocates-ui.png?size=96" width="48" alt="@aparnakiranadvocates-ui"/></a>
 </p>
 
 Obrigado também a Patrick R.

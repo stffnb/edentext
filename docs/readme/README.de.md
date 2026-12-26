@@ -72,6 +72,8 @@ EdenText ist eine leistungsstarke Textverarbeitung im Browser, für alles von de
 - **Formulare, Drucken und Barrierefreiheit** – Kontrollkästchen, Dropdown-Listen und Felder mit
   Datumsauswahl, die Word und LibreOffice verstehen; Druckvorschau mit Seitenbereichen, PDF-Export
   mit Lesezeichen und Links, eine Prüfung der Barrierefreiheit
+- **Passt zur eigenen Arbeitsweise** – AutoText mit Kategorien und Suche, eine Schnellzugriffsleiste
+  und ein Reiter „Favoriten“ mit eigenen Befehlen, dazu eigene Vorlagen
 - **Überarbeiten** – Änderungsverfolgung und Kommentar-Threads in Sprechblasen am Rand,
   Vergleichen und Zusammenführen mit einer anderen Datei,
   druckbares Markup, Rechtschreibprüfung (Indonesisch, Deutsch, Englisch, Spanisch, Französisch,
@@ -294,6 +296,8 @@ Danke an alle, die mit Ideen, Fehlerberichten, Tests und Rückmeldungen geholfen
 <a href="https://github.com/theserialhobbyist"><img src="https://github.com/theserialhobbyist.png?size=96" width="48" alt="@theserialhobbyist"/></a>
 <a href="https://github.com/x9t9"><img src="https://github.com/x9t9.png?size=96" width="48" alt="@x9t9"/></a>
 <a href="https://github.com/rkeemink"><img src="https://github.com/rkeemink.png?size=96" width="48" alt="@rkeemink"/></a>
+<a href="https://github.com/arthrod"><img src="https://github.com/arthrod.png?size=96" width="48" alt="@arthrod"/></a>
+<a href="https://github.com/aparnakiranadvocates-ui"><img src="https://github.com/aparnakiranadvocates-ui.png?size=96" width="48" alt="@aparnakiranadvocates-ui"/></a>
 </p>
 
 Dank auch an Patrick R.

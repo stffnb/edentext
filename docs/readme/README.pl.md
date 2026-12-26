@@ -72,6 +72,8 @@ EdenText to rozbudowany edytor tekstu działający w przeglądarce – do wszyst
 - **Formularze, drukowanie i ułatwienia dostępu** – pola wyboru, listy rozwijane i pola z wyborem daty,
   które rozumieją Word i LibreOffice; podgląd wydruku z zakresem stron, eksport do PDF z zakładkami
   i linkami, sprawdzanie ułatwień dostępu
+- **Dopasowanie do własnego stylu pracy** – Autotekst z kategoriami i wyszukiwaniem, pasek szybkiego
+  dostępu i karta Ulubione z wybranymi poleceniami oraz własne szablony
 - **Recenzja** – śledzenie zmian i wątki komentarzy w dymkach na marginesie,
   porównywanie i łączenie z innym plikiem,
   drukowanie adiustacji, sprawdzanie pisowni (indonezyjski, niemiecki, angielski, hiszpański, francuski, włoski,
@@ -292,6 +294,8 @@ Dziękuję wszystkim za pomoc – pomysły, zgłoszenia błędów, testy i opini
 <a href="https://github.com/theserialhobbyist"><img src="https://github.com/theserialhobbyist.png?size=96" width="48" alt="@theserialhobbyist"/></a>
 <a href="https://github.com/x9t9"><img src="https://github.com/x9t9.png?size=96" width="48" alt="@x9t9"/></a>
 <a href="https://github.com/rkeemink"><img src="https://github.com/rkeemink.png?size=96" width="48" alt="@rkeemink"/></a>
+<a href="https://github.com/arthrod"><img src="https://github.com/arthrod.png?size=96" width="48" alt="@arthrod"/></a>
+<a href="https://github.com/aparnakiranadvocates-ui"><img src="https://github.com/aparnakiranadvocates-ui.png?size=96" width="48" alt="@aparnakiranadvocates-ui"/></a>
 </p>
 
 Podziękowania również dla: Patrick R.
