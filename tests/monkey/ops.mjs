@@ -467,6 +467,9 @@ export function monkeyOn(page) {
       return n;
     };
     const chartPictures = new Set();
+    // The editor spells an unset attribute as null, which a file leaves absent: the block's
+    // own font fills it in (unhoist).
+    const setOnly = (attrs) => Object.fromEntries(Object.entries(attrs).filter(([, v]) => v != null));
     const styled = (n, header = false, framed = false, text = {}, nested = false, boxed = false) => {
       // getJSON hands out the nodes' and marks' own attrs, which blocks can share.
       if (n.attrs) n.attrs = { ...n.attrs };
@@ -522,6 +525,7 @@ export function monkeyOn(page) {
       // It is left unset, not absent: its block's own (unhoist) must not fill in for it.
       for (const m of n.marks ?? []) {
         if (m.type !== 'textStyle' || !m.attrs) continue;
+        m.attrs = setOnly(m.attrs);
         // The bundled default font goes into both files as its metric twin (directFontName, odt.ts).
         if (m.attrs.fontFamily === 'Times New Roman') m.attrs.fontFamily = 'Liberation Serif';
         if (m.attrs.fontFamily === (text.fontFamily ?? 'Liberation Serif')) m.attrs.fontFamily = null;
@@ -692,7 +696,9 @@ export function monkeyOn(page) {
       : stripFontHoist(normalize(hoisted(ownMarks(held ? smallestStrut(markSized(structuredClone(drawnFields(d))), ownSize) : structuredClone(d))))));
     // A size all of a block's text shares stands on the block (the ODT export, a zone edited
     // here), and a run without one renders it: spelled out on the runs, as in the body.
-    const hoisted = unhoist;
+    const bareMarks = (n) => ({ ...n, ...(n.marks ? { marks: n.marks.map((m) => (m.attrs ? { ...m, attrs: setOnly(m.attrs) } : m)) } : {}),
+      ...(n.content ? { content: n.content.map(bareMarks) } : {}) });
+    const hoisted = (d) => unhoist(bareMarks(d));
     // Only the variants a set's flags put in play: the file carries them nowhere else.
     const zonesOf = (s, held = false) => {
       const zoneOf = (d) => zoneOfAs(d, held);
