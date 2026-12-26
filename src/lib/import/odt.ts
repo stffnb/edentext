@@ -82,7 +82,7 @@ import { levelLooks, ownLevelTabs, rowFormatOf, rowsDir, rowTabs, type IndexKind
 import { tocMarkCode, tocMarkOf } from '../editor/extensions/tocEntryField';
 import { carriedSwitches, keptSwitches } from './docxTocField';
 import { cleanIndexEntry, EDENTEXT_NS, pagePrint, parseIndexPages } from '../editor/extensions/indexEntry';
-import { UNFORMATTED_MARKS, type RevFormat } from '../editor/extensions/trackChanges';
+import { UNFORMATTED_MARKS, type BlockFormat, type RevFormat } from '../editor/extensions/trackChanges';
 import { isBibType } from '../editor/extensions/bibliographyEntry';
 import { citationStyleFromTemplate } from '../utils/citationStyle';
 import { pictureMarkScale, readMark, type MarkSet, type PageDecor, type PageMark } from '../storage/pageDecor';
@@ -3663,9 +3663,18 @@ const typed = (v: unknown, types?: string[]): v is { type: string } => {
   return typeof type === 'string' && (!types || types.includes(type));
 };
 function ownFormat(json: string | null, types = ['paragraph', 'heading']): Partial<RevFormat> | null {
-  const v = ownJson(json) as Partial<RevFormat> | null, old = v?.old;
+  const v = ownRecord(json), old = v?.old;
   if (!v || !typed(old, types) || (old.list && !(Array.isArray(old.list) && old.list.every((l) => typed(l, ['bulletList', 'orderedList']))))) return null;
-  return { ...v, id: String(v.id ?? ''), author: String(v.author ?? ''), date: String(v.date ?? '') };
+  const { span, ...rest } = old, spans = Array.isArray(span) && span.length === 2 && span.every((n) => Number.isInteger(n) && n > 0);
+  return { ...v, old: spans ? { ...rest, span } : rest };
+}
+// Who changed what and when is text, which may hold what a value may not.
+function ownRecord(json: string | null): RevFormat | null {
+  let v: Record<string, unknown> | null = null;
+  try { v = JSON.parse(json || 'null'); } catch { return null; }
+  if (!v || typeof v !== 'object') return null;
+  const { id, author, date, comment } = v;
+  return { id: String(id ?? ''), author: String(author ?? ''), date: String(date ?? ''), ...(typeof comment === 'string' && comment ? { comment } : {}), old: ownJson(JSON.stringify(v.old ?? null)) as BlockFormat | null };
 }
 // The style a block had, as its runs are measured against it.
 function formerBase(old: { type: string; attrs?: Record<string, unknown> }, ctx: Ctx): NonNullable<Ctx['former']> {
@@ -3682,9 +3691,8 @@ const ownMarks = (json: string | null): Record<string, unknown>[] | null => {
 
 // The format change of a struck run, on a span around it.
 function ownRunFormat(json: string | null): Record<string, unknown> | null {
-  const v = json ? ownJson(json) as Record<string, unknown> | null : null;
-  if (!v || typeof v !== 'object') return null;
-  return { id: String(v.id ?? ''), author: String(v.author ?? ''), date: String(v.date ?? ''), old: ownMarks(JSON.stringify(v.old ?? null)) };
+  const v = ownRecord(json);
+  return v && { ...v, old: ownMarks(JSON.stringify(v.old)) };
 }
 
 // A paragraph mark struck through: the registry holds a block per side, the body one

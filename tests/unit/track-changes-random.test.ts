@@ -62,6 +62,15 @@ it.each<[string, ...Op[]]>([
   ['a new row and a new column', ['insRow', 0.08, 0.25], ['insCol', 0.83, 0.77]],
 ])('through an ODT: %s', async (_name, ...ops) => expect(await checkFile('table', ops, odt)).toEqual({ reject: null, accept: null }));
 
+it('keeps a format change through an ODT whatever its author and comment hold', async () => {
+  const e = open('<p>abcd</p><p>end</p>');
+  setRecordChanges(true);
+  await edit(e, [(x) => x.commands.setTextAlign('center')]);
+  setRecordChanges(false);
+  e.commands.commentRevision(revisions(e.state.doc)[0].id, 'why {this}; calc(1) $$');
+  expect(revisions(e.schema.nodeFromJSON(await odt(e.getJSON()))).map((r) => [r.kind, r.comment])).toEqual([['formatChange', 'why {this}; calc(1) $$']]);
+});
+
 it('one change after the other rejects as all at once, in any order', async () => {
   const e = open(STARTS.blanks);
   setRecordChanges(true);

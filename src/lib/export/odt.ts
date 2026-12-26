@@ -1358,7 +1358,7 @@ function ownAttributes(content: string, list: Map<string, RevisionExport>): stri
       continue;
     }
     const entry = list.get(m[2]), holder = open.findLast(({ tag }) => (entry?.tag ? tag === entry.tag : tag.startsWith('text:')));
-    if (holder) out[holder.at] = out[holder.at].replace(/>$/, ` edentext:format-change="${escapeXml(entry?.own ?? '')}">`);
+    if (holder) out[holder.at] = out[holder.at].replace(/>$/, () => ` edentext:format-change="${escapeXml(entry?.own ?? '')}">`);
   }
   return out.join('') + content.slice(from);
 }
