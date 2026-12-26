@@ -202,6 +202,7 @@ const KEPT: [string, string, ...Op[]][] = [
   ['another style on a pasted block', 'pics', ['pasteC', 0.09, 0.48], ['style', 0.93, 0.49]],
   ['another style on the first of pasted blocks', 'pics', ['delEnd', 0.11, 0.11], ['paste3', 0.71, 0.4], ['style', 0.5, 0.41]],
   ['pasting over a pasted block', 'breaks', ['paste2', 0.36, 0.21], ['insC', 0.86, 0.88], ['backStart', 0.91, 0.4], ['selPaste', 0.35, 0.35]],
+  ['another style above new text in an empty block', 'blanks', ['paste2', 0.77, 0.22], ['selEnter', 0.1, 0.67], ['h1', 0.42, 0.73]],
   ['dragging from the end of a block to the start of one', 'paras', ['move', 0.68, 0.82]],
   ['dragging items of a numbered list', 'num', ['move', 0.32, 0.97]],
   ['centring blocks from one behind a struck mark', 'blanks', ['selPaste', 0.1, 0.88], ['center', 0.33, 0.58]],

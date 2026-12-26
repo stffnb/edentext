@@ -1997,11 +1997,13 @@ function guardTails(tr: Transaction, transactions: readonly Transaction[], attrs
 // an Enter opened, and under another format than `old`.
 function staysAbove(doc: PMNode, pos: number, old: PMNode, recorded = false): boolean {
   const below = doc.nodeAt(pos)!, was = blockFormat(old.type.name, old.attrs);
+  // Rejecting leaves it empty, where all its text is new.
+  const bare = behindInserted(doc, pos + below.nodeSize - 1) === pos + 1;
   if (below.attrs.revFormat && !recorded) return false;
   for (let at = pos, node = doc.resolve(at).nodeBefore; node?.isTextblock; node = doc.resolve(at).nodeBefore) {
     if (!allNew(doc, at - node.nodeSize)) return false;
     // One of another kind goes, and the block above it meets the old one.
-    const stays = !old.content.size || splitFrom(node, below);
+    const stays = !old.content.size || bare || splitFrom(node, below);
     if (stays && !sameBlockFormat(blockFormat(node.type.name, node.attrs), was)) return true;
     at -= node.nodeSize;
   }
