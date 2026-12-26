@@ -765,6 +765,8 @@ export async function checkVectorRows({ page: tab, check }) {
     'none, side margins that are no whole px': { 'edentext-hf-sections': [{ left: 2.11, right: 1.97 }, { left: 0.54, right: 0.53 }].map((m) => ({ header: null, footer: null, headerFirst: null, footerFirst: null, differentFirstPage: false, margins: { top: 2, bottom: 2, ...m } })),
       make: () => [...paras(5), para(60, { sectionBreak: true, breakBefore: 'page' }), ...Array.from({ length: 14 }, (_, i) => para(900 + i * 37))] },
     'none, pictures alone in their lines': () => Array.from({ length: 130 }, (_, i) => [framed('image', { src: dot, width: 300, height: 30 + (i * 37) % 50 }), ...(i % 3 ? [] : [para(4)])]).flat().concat(para(9)),
+    'none, a heading with a space above opening a page after a list': { 'edentext-spacing-model': 'max', make: () => Array.from({ length: 20 }, (_, i) => [{ type: 'heading', attrs: { level: 1, breakBefore: 'page', spaceBefore: 24 }, content: [text(3)] },
+      ...Array.from({ length: 30 + i }, () => para(4)), { type: 'bulletList', content: [{ type: 'listItem', content: [para(4, { spaceAfter: 24 })] }] }]).flat() },
     'none, repeated text beside a hidden deletion': { 'edentext-markup-mode': 'none', make: () => [...Array.from({ length: 40 }, (_, i) => {
       const [first, ...rest] = para(20 + (i * 5) % 9, {}, `r${i}`).content, gone = { type: 'text', text: 'gone away ', marks: [{ type: 'deletion', attrs: { id: `d${i}`, author: 'A', date: '2026-01-01T00:00:00Z' } }] };
       return { type: 'paragraph', content: [gone, ...rest, { type: 'text', text: first.text.replaceAll(' ', ' la la la la la la la la la la la la la la la la ') }] };

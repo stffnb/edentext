@@ -98,9 +98,14 @@ export function takeBreakSpaces(host: El): void {
     if (!from || from === live.firstElementChild) return;
     let above = from.previousElementSibling as El | null;
     while (above?.dataset.pageBreakSpacer) above = above.previousElementSibling as El | null;
+    // A list's last paragraph has the space below it.
+    let below = 0;
+    for (let el = above; el; el = el.matches('ul, ol, li') ? el.lastElementChild as El | null : null) below = Math.max(below, px(getComputedStyle(el).marginBottom));
     const cs = getComputedStyle(from), to = (section ?? copies[i]).style;
     to.setProperty('padding-top', cs.paddingTop, section ? '' : 'important');
-    if (!section) to.setProperty('margin-top', `${Math.max(0, px(cs.marginTop) - (above ? px(getComputedStyle(above).marginBottom) : 0))}px`, 'important');
+    // An index opens its page with its title, whose space falls away above it.
+    if (block.matches('.toc')) (copies[i].firstElementChild as El | null)?.style.setProperty('margin-top', '0');
+    if (!section) to.setProperty('margin-top', `${Math.max(0, px(cs.marginTop) - below)}px`, 'important');
   });
 }
 
