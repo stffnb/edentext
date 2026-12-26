@@ -68,11 +68,11 @@ export function holesOf(view: EditorView, box: HTMLElement, zoneTop: number, pag
   return found.map(({ side, at, top, bottom, sheet }) => ({ side, at: r2(at), top: r2(top), bottom: r2(bottom), sheet }));
 }
 
-/** As the custom property the pass reads: '' where no zone has any. */
+/** As the custom property the pass reads: '' where no zone has any. No `;`, which would end its value. */
 export function writeZoneHoles(sections: SectionHoles[]): string {
   if (!sections.some((s) => s.zones.some((z) => z.length))) return '';
   return sections.map((s) => [`${s.first ? 'f' : ''}${s.even ? 'e' : ''}`, ...s.zones.map((z) => z
-    .map((h) => [SIDES.indexOf(h.side), h.at, h.top, h.bottom, h.sheet ? 1 : 0].join(':')).join(';'))].join('/')).join(',');
+    .map((h) => [SIDES.indexOf(h.side), h.at, h.top, h.bottom, h.sheet ? 1 : 0].join(':')).join('+'))].join('/')).join(',');
 }
 
 export function readZoneHoles(raw: string): SectionHoles[] | null {
@@ -81,7 +81,7 @@ export function readZoneHoles(raw: string): SectionHoles[] | null {
     const [flags, ...zones] = s.split('/');
     return {
       first: flags.includes('f'), even: flags.includes('e'),
-      zones: zones.map((z) => (z ? z.split(';').map((h) => {
+      zones: zones.map((z) => (z ? z.split('+').map((h) => {
         const [side, at, top, bottom, sheet] = h.split(':').map(Number);
         return { side: SIDES[side], at, top, bottom, sheet: sheet === 1 };
       }) : [])),
@@ -97,14 +97,15 @@ export function holesFor(s: SectionHoles | undefined, first: boolean, even: bool
 }
 
 /** One hole as the pass sets it: floats at a place in the text, `gap` below that place, in px;
- *  `print`, one the pages were shortened by, drawn only on the vector PDF's print page. */
-export interface HoleFloat { print?: boolean; docPos: number; side: 'left' | 'right' | 'none'; width: number; gap: number; height: number }
-export const holeKey = (f: HoleFloat): string => `hole|${f.print ? 'p' : ''}${f.side}|${r2(f.width)}|${r2(f.gap)}|${r2(f.height)}`;
+ *  `print`, one a page begins below, drawn only on the vector PDF's print page,
+ *  `printWidth`, its width there, counted from the page's own margin. */
+export interface HoleFloat { print?: boolean; printWidth?: number; docPos: number; side: 'left' | 'right' | 'none'; width: number; gap: number; height: number }
+export const holeKey = (f: HoleFloat): string => `hole|${f.print ? 'p' : ''}${f.side}|${r2(f.width)}|${r2(f.printWidth ?? f.width)}|${r2(f.gap)}|${r2(f.height)}`;
 
 export function holeElement(f: HoleFloat): HTMLElement {
   // A block of no height between blocks, plain floats inside one: a span is valid in both.
   const el = document.createElement('span');
-  el.dataset.pageHole = '';
+  el.dataset.pageHole = f.side === 'none' ? '' : String(r2(f.printWidth ?? f.width));
   el.setAttribute('contenteditable', 'false');
   const side = f.side === 'left' ? 'right' : 'left';
   const add = (width: string, height: number) => {

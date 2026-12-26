@@ -14,6 +14,7 @@ describe('the holes of a header\'s and footer\'s frames', () => {
 
   it('reads back what it wrote, per section', () => {
     const sections = [{ first: false, even: true, zones: [[hole(76), hole(300, 'none')], [], []] }, { first: true, even: false, zones: [[], [{ ...hole(-12, 'right'), sheet: false }], []] }];
+    expect(writeZoneHoles(sections)).not.toContain(';'); // a custom property takes none
     const read = readZoneHoles(writeZoneHoles(sections))!;
     expect(read.map((s) => [s.first, s.even])).toEqual([[false, true], [true, false]]);
     expect(read[0].zones[0]).toEqual(sections[0].zones[0]);

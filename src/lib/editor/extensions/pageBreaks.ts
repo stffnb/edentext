@@ -3096,15 +3096,15 @@ export const PageBreaks = Extension.create({
 
           // The frames of the headers and footers the text keeps clear of; null for none.
           const zoneHoles = readZoneHoles(csRoot.getPropertyValue('--pb-zone-holes'));
-          const holesOn = (pg: number, grid: PageGrid, starts: number[], shared: number[], reach = grid.reachOf(pg)): ZoneHole[] => {
+          const holesOn = (pg: number, grid: PageGrid, starts: number[], shared: number[], reach = grid.reachOf(pg)): (ZoneHole & { inset: number })[] => {
             if (!zoneHoles) return [];
             const at = sectionAtTop(pg, starts.slice(1), shared);
             const even = isLeftPage(printedPageNumber(pg, at, numStarts, (i) => starts[i] ?? 1));
             const top = grid.topOf(pg), [from, to] = [top + reach[0], grid.bottomOf(pg) - reach[1]];
             const first = pg === starts[at], ins = insetAt(at), mir = even ? mirrorAt(at)[first ? 0 : 1] : 0;
-            const left = (first ? ins[0] : ins[2]) + mir;
+            const left = (first ? ins[0] : ins[2]) + mir, right = (first ? ins[1] : ins[3]) - mir;
             return holesFor(zoneHoles[Math.min(at, zoneHoles.length - 1)], first, even)
-              .map((h) => ({ ...h, at: h.at + left - (h.sheet ? mir : 0), top: Math.max(from, top + h.top), bottom: Math.min(to, top + h.bottom) }))
+              .map((h) => ({ ...h, inset: h.side === 'left' ? right : left, at: h.at + left - (h.sheet ? mir : 0), top: Math.max(from, top + h.top), bottom: Math.min(to, top + h.bottom) }))
               .filter((h) => h.bottom - h.top > 1).sort((a, b) => a.top - b.top);
           };
 
@@ -4186,12 +4186,12 @@ export const PageBreaks = Extension.create({
             const lastPage = Math.max(...pages.keys());
             const origin = contentEdges(dom);
             for (const [pg, parts] of pages) {
-              const plain = placed.plainReach.get(pg), [low, high] = [grid.contentTopOf(pg), grid.contentBottomOf(pg)];
+              const plain = placed.plainReach.get(pg), low = grid.contentTopOf(pg);
               for (const h of plain ? holesOn(pg, grid, placed.sectionFirstPages, placed.sharedStarts, plain) : []) {
-                if (h.side !== 'none' || (h.bottom > low + 1 && h.top < high - 1)) continue;
-                const p = h.top < low ? parts[0] : parts.findLast((q) => q.top < high);
+                if (h.side !== 'none' || h.bottom > low + 1) continue;
+                const p = parts[0];
                 const docPos = p && !p.blocked ? p.docPos ?? leafSpacer(p.leaf).docPos : null;
-                if (p && docPos !== null) holeFloats.push({ print: true, docPos, side: 'none', width: 0, gap: h.top < low ? 0 : h.top - p.top, height: h.bottom - h.top });
+                if (p && docPos !== null) holeFloats.push({ print: true, docPos, side: 'none', width: 0, gap: 0, height: h.bottom - h.top });
               }
               const foot = pg < lastPage ? Math.max(...parts.map((p) => p.bottom + p.after)) : Infinity;
               for (const h of holesOn(pg, grid, placed.sectionFirstPages, placed.sharedStarts)) {
@@ -4202,20 +4202,35 @@ export const PageBreaks = Extension.create({
                   const [from, text] = marginModel ? [q.top - q.space, q.top] : [q.top, q.top + q.space];
                   if (bottom > from + 0.5 && bottom <= text) bottom = text + 1;
                 }
-                const at = parts.findIndex((p) => !p.blocked && p.bottom > h.top + 0.5
-                  && !((p.leaf.tableRow || p.leaf.columnsFragment) && p.top < h.top - 1));
-                const p = parts[at];
-                if (!p || p.top >= bottom - 0.5) continue;
-                const top = Math.max(h.top, p.top);
-                if (bottom - top < 1) continue;
-                const split = p.docPos !== null;
-                const docPos = p.docPos ?? leafSpacer(p.leaf).docPos;
-                if (docPos === null) continue;
-                const [left, right] = contentEdges(split ? p.leaf.el : spacerHost(p.leaf.tableRow ? { ...p.leaf, el: p.leaf.tableRow.wrapperEl } : p.leaf, false, false));
-                const width = h.side === 'none' ? 0 : h.side === 'right' ? h.at - (left - origin[0]) : right - origin[0] - h.at;
-                if (h.side !== 'none' && width < 1) continue;
-                const margin = marginModel && !split ? Math.max(0, p.space - (parts[at - 1]?.after ?? 0)) : 0;
-                holeFloats.push({ docPos, side: h.side, width, gap: top - p.top + margin, height: bottom - top });
+                for (let start = h.top; ;) {
+                  const at = parts.findIndex((p) => !p.blocked && p.bottom > start + 0.5
+                    && !((p.leaf.tableRow || p.leaf.columnsFragment) && p.top < start - 1));
+                  const p = parts[at];
+                  if (!p || p.top >= bottom - 0.5) break;
+                  const top = Math.max(start, p.top);
+                  if (bottom - top < 1) break;
+                  const split = p.docPos !== null;
+                  const docPos = p.docPos ?? leafSpacer(p.leaf).docPos;
+                  if (docPos === null) break;
+                  const host = split ? p.leaf.el : spacerHost(p.leaf.tableRow ? { ...p.leaf, el: p.leaf.tableRow.wrapperEl } : p.leaf, false, false);
+                  const [left, right] = contentEdges(host);
+                  // What `pb-shift` moves to its page's own margins is laid out before that.
+                  const drawn = host.closest<HTMLElement>('.pb-shift'), was = drawn ? parseFloat(getComputedStyle(drawn).left) || 0 : 0;
+                  const flow = h.side === 'none' ? 0 : h.side === 'right' ? h.at - (left - was - origin[0]) : right - was - origin[0] - h.at;
+                  const dx = placed.sideShifts.reduce((sum, s) => (s.from <= docPos && docPos < s.to ? sum + s.dx : sum), 0);
+                  // The hole ends within the last line of moved text and goes on beside the next, not moved with it.
+                  const end = dx && h.side !== 'none' && p.bottom < bottom - 1 ? p.bottom - 4 : bottom;
+                  const width = h.side === 'none' ? 0 : h.side === 'right' ? flow - dx : flow + dx;
+                  if (h.side !== 'none' && width < 1) break;
+                  const margin = marginModel && !split ? Math.max(0, p.space - (parts[at - 1]?.after ?? 0)) : 0;
+                  // The page's margins move the block here, on the print page its text area.
+                  let block: HTMLElement | null = host;
+                  while (block && block !== dom && block.parentElement !== dom) block = block.parentElement;
+                  const own = !block || block === dom ? 0 : parseFloat(getComputedStyle(block).getPropertyValue(`--sec-inset-${h.side === 'left' ? 'right' : 'left'}`)) || 0;
+                  holeFloats.push({ docPos, side: h.side, width, printWidth: flow - h.inset + own, gap: top - p.top + margin, height: end - top });
+                  if (end === bottom) break;
+                  start = p.bottom;
+                }
               }
             }
           };
