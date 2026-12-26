@@ -673,7 +673,8 @@ export function importDocx(bytes: Uint8Array, convertedImages: ConvertedImages =
     // Word 2013's layout keeps the space above a block the document breaks to a page only at
     // a section start, an older one everywhere (probed in LibreOffice), its own flag nowhere.
     spacingAtPageStart: docSetting(files, 'suppressSpBfAfterPgBrk') ? false : ctx.compatMode >= 15 ? 'sections' : true,
-    balanceSpaces: docSetting(files, 'balanceSingleByteDoubleByteWidth'),
+    // Word's switch leaves a space its font's own width, so it is only carried (docxCompat).
+    balanceSpaces: false,
     justifyShrink: ctx.compatMode >= 15,
     justifyBeforeBreak: !docSetting(files, 'doNotExpandShiftReturn'),
     rulesOutside: true,

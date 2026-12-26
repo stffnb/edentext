@@ -139,8 +139,7 @@ export interface OdtImportResult {
   decor: PageDecor;
   lineNumbering: LineNumbering;
   lineGrid: LineGrid;
-  // Every space at half the font size (settings.xml BalanceSpacesAndIdeographicSpaces,
-  // Word's w:balanceSingleByteDoubleByteWidth).
+  // Every space at half the font size (settings.xml BalanceSpacesAndIdeographicSpaces).
   balanceSpaces: boolean;
   // Justified lines may shrink their spaces (settings.xml JustifyLinesWithShrinking;
   // a DOCX in compatibilityMode 15).

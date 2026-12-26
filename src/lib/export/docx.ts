@@ -7044,7 +7044,7 @@ export async function buildDocx(
   // No space above the block opening a page is Word's w:suppressSpBfAfterPgBrk.
   const spaced = applyCompatDocx(foldMarked, [
     ...docxCompat.filter((f) => !DOCX_COMPAT_MODELLED.has(f) && !controlPartEntry(f)),
-    ...(balanceSpaces ? ['balanceSingleByteDoubleByteWidth'] : []),
+    ...(balanceSpaces && !docxCompat.includes('balanceSingleByteDoubleByteWidth') ? ['balanceSingleByteDoubleByteWidth'] : []),
     ...(justifyBeforeBreak ? [] : ['doNotExpandShiftReturn']),
     ...(spacingAtPageStart ? [] : ['suppressSpBfAfterPgBrk']),
   ]);
