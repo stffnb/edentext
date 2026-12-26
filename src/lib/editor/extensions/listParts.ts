@@ -59,6 +59,19 @@ export function listPartsJoined(state: EditorState, reach: Reach = 'all'): Trans
   return joinListParts(tr, reach) ? tr.setMeta('addToHistory', false).setMeta(FLOW_TX, true) : null;
 }
 
+/** The same for the page end the caret stands at in a columns section, before (`dir` 1) or after
+ *  it (-1): Backspace and Delete would join only its sections, Enter part off nothing. */
+function sectionsJoined(state: EditorState, dir: -1 | 1): Transaction | null {
+  const { empty, $from } = state.selection;
+  if (!empty || $from.depth < 2 || $from.node(1).type.name !== 'columns') return null;
+  if ($from.parentOffset !== (dir < 0 ? 0 : $from.parent.content.size)) return null;
+  for (let d = 1; d < $from.depth; d++) if ($from.index(d) !== (dir < 0 ? 0 : $from.node(d).childCount - 1)) return null;
+  const pos = dir < 0 ? $from.before(1) : $from.after(1);
+  const { nodeBefore: prev, nodeAfter: next } = state.doc.resolve(pos);
+  if (prev?.type.name !== 'columns' || next?.type !== prev.type || !sameColumns(prev.attrs, next.attrs)) return null;
+  return state.tr.join(pos, 1 + seamDepth(prev.lastChild, next.firstChild)).setMeta('addToHistory', false).setMeta(FLOW_TX, true);
+}
+
 /** The state with the selection's list whole, to read what a command would find. */
 export function wholeListState(state: EditorState): EditorState {
   const tr = listPartsJoined(state);
@@ -118,10 +131,11 @@ export function withListParts<T extends AnyExtension>(extension: T): T {
   return extension;
 }
 
-/** The keys that join, split or remove items at a cut meet one list. */
+/** The keys that join, split or remove items or paragraphs at a cut meet the uncut text. */
 export const ListParts = Extension.create({
   name: 'listParts',
-  priority: 1100,
+  // Ahead of every key that reads the list or paragraph at the caret (checklist.ts).
+  priority: 1110,
   addProseMirrorPlugins() {
     const { editor } = this;
     return [new Plugin({
@@ -137,7 +151,9 @@ export const ListParts = Extension.create({
           // An empty item ends the list at itself.
           if (event.key === 'Enter' && empty && $from.depth === 4 && !parent.content.size && $from.node(3).childCount === 1
             && reached(view.state.doc, $from.pos, $from.pos, 'near').length) return editor.commands.liftListItem('listItem');
-          const tr = edits ? listPartsJoined(view.state, 'near') : null;
+          const tr = (edits ? listPartsJoined(view.state, 'near') : null)
+            ?? (event.key === 'Backspace' || event.key === 'Delete' || (event.key === 'Enter' && parent.attrs.joinPrev)
+              ? sectionsJoined(view.state, event.key === 'Delete' ? 1 : -1) : null);
           if (tr) view.dispatch(tr);
           return false;
         },

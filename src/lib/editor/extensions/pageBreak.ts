@@ -344,17 +344,22 @@ export const PageBreak = Extension.create({
       },
       // Enter hands a block's attributes to the one it opens, and splits the attrs of a
       // block it cuts in two across both halves. A break is the break itself, not
-      // formatting a successor inherits, so the block below the cut gives it up again.
+      // formatting a successor inherits, so the block below the cut gives it up again, as it
+      // does being the rest of a block a page end cut (joinPrev): the flow joined it back.
       splitBlock: (options) => (props) => {
         const { $from } = props.state.selection, start = props.tr.steps.length;
-        const carried = !!breakKind($from.parent.attrs?.breakBefore), atStart = !$from.parentOffset && !!$from.parent.content.size;
+        const carried = !!breakKind($from.parent.attrs?.breakBefore), rest = !!$from.parent.attrs?.joinPrev, atStart = !$from.parentOffset && !!$from.parent.content.size;
         const split = splitOverSelection(options, props);
-        if (!carried || !split || !props.dispatch) return split;
+        if (!(carried || rest) || !split || !props.dispatch) return split;
         // Not by a command: its state still holds the document before the split, which ends
         // ahead of the caret when the last block is empty. At the text's start it keeps the break.
         const at = atStart ? props.tr.mapping.slice(start).map($from.before(), -1) : props.tr.selection.$from.before();
         const block = props.tr.doc.nodeAt(at);
-        if (block?.attrs.breakBefore) props.tr.setNodeMarkup(at, undefined, { ...block.attrs, breakBefore: null });
+        if (rest) {
+          const below = props.tr.selection.$from.before(), opened = props.tr.doc.nodeAt(below);
+          if (opened?.attrs.joinPrev) props.tr.setNodeMarkup(below, undefined, { ...opened.attrs, joinPrev: false });
+        }
+        if (carried && block?.attrs.breakBefore) props.tr.setNodeMarkup(at, undefined, { ...block.attrs, breakBefore: null });
         return split;
       },
       splitListItem: (typeOrName, attrs) => (props) => splitItemCarryingMark(typeOrName, attrs, props),

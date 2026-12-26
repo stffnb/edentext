@@ -238,6 +238,37 @@ describe('a list cut by the columns flow', () => {
     editor.destroy();
   });
 
+  // Paragraphs whose section a page end parted: between two of them, or in one.
+  const box = { type: 'contentControl', attrs: { kind: 'checkbox' } };
+  it.each<[string, string, number, string, number]>([
+    ['Backspace', 'second', 0, 'Backspace', 0],
+    ['Delete before', 'second', 0, 'Delete', -1],
+    ['Enter at the rest', 'second', 3, 'Enter', 0],
+    ['Enter in the rest', 'second', 3, 'Enter', 1],
+    ['Enter in a checklist item\'s rest', ' task', 3, 'Enter', 0],
+  ])('%s at a page end acts as in one section', (_, text, off, name, move) => {
+    const act = (parted: boolean) => {
+      const editor = open({ type: 'doc', content: [{ type: 'columns', attrs: { count: 2, gapCm: 0.5 }, content: [
+        p('first'), p('second'), ul(li({ type: 'paragraph', content: [box, { type: 'text', text: ' task one' }] })) ] }, p('tail')] });
+      const at = textAt(editor.state.doc, text, off);
+      if (parted && text === ' task') cut(editor, text, off);
+      else if (parted) {
+        const attrs = editor.state.doc.child(0).attrs, { columns, paragraph } = editor.schema.nodes;
+        editor.view.dispatch(editor.state.tr.split(off ? at : at - 1, off ? 2 : 1, off
+          ? [{ type: columns, attrs }, { type: paragraph, attrs: { joinPrev: true } }] : [{ type: columns, attrs }]).setMeta('addToHistory', false).setMeta(FLOW_TX, true));
+      }
+      const { doc } = editor.state;
+      const seam = off ? textAt(doc, text === ' task' ? 'sk one' : 'ond') : textAt(doc, 'second');
+      const caret = move < 0 ? textAt(doc, 'first', 5) : (parted ? seam : at) + move;
+      editor.commands.setTextSelection(caret);
+      editor.view.someProp('handleKeyDown', (f) => f(editor.view, new KeyboardEvent('keydown', { key: name })));
+      const after = joinedColumns(editor.state.doc).toJSON();
+      editor.destroy();
+      return after;
+    };
+    expect(act(true)).toEqual(act(false));
+  });
+
   it.each(cuts)('copied over the cut at "%s" + %i: as from the list in one', (text, off) => {
     const copied = (parted: boolean, from: string) => {
       const editor = open();
