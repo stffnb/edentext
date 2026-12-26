@@ -33,7 +33,7 @@ import { ListMarker } from './extensions/listMarker';
 import { ListStyle, sinkListItemWithin, splitListAt } from './extensions/listStyle';
 import { Table, TableHeader, TableCell, createTable } from '@tiptap/extension-table';
 import { tableRepair } from './extensions/tableRepair';
-import { addColumnAfter, addColumnBefore, addRowAfter, addRowBefore, deleteCellSelection } from '@tiptap/pm/tables';
+import { addColumnAfter, addColumnBefore, addRowAfter, addRowBefore, CellSelection, deleteCellSelection } from '@tiptap/pm/tables';
 import { CoreFormats, onTableParts, wholeColumns, wholeColumnsPlugin, withFormatsOverParts } from './extensions/tableParts';
 import { ListParts, withListParts } from './extensions/listParts';
 import { isInTable, KeepCellSelection, onCellsAll, selectedRect } from './extensions/tableSelection';
@@ -498,6 +498,16 @@ export const extensions = [
         const { $from } = props.state.selection;
         let item = 0;
         for (let d = $from.depth; d > 0 && !item; d--) if ($from.node(d).type.name === 'listItem') item = d;
+        // Over selected cells the table goes into one and the others are emptied, so the caret's
+        // place comes from the mapping; TipTap takes the old one, which can lie past the document.
+        const cells = props.state.selection;
+        if (cells instanceof CellSelection) {
+          if (!props.dispatch) return true;
+          const { tr } = props, at = cells.ranges[0].$from.pos;
+          tr.replaceSelectionWith(createTable(props.state.schema, options?.rows ?? 3, options?.cols ?? 3, options?.withHeaderRow ?? true));
+          tr.setSelection(TextSelection.near(tr.doc.resolve(tr.mapping.map(at, -1) + 1))).scrollIntoView();
+          return true;
+        }
         if (!item) {
           if (!parent.insertTable?.(options)(props)) return false;
           // A table ending a columns section keeps a paragraph after it: the caret would

@@ -439,6 +439,18 @@ describe('recording keeps its promise', () => {
     expect(shape(e)).toEqual(shape(plain));
   });
 
+  it.each([false, true])('puts a table over selected cells, the caret in it (recording: %s)', async (recording) => {
+    const html = `<table><tbody><tr><td><p>${'long '.repeat(20)}</p></td><td><p>b</p></td></tr></tbody></table><p>t</p>`;
+    const e = open(html), before = shape(e);
+    setRecordChanges(recording);
+    await edit(e, [cells(0, 1), (ed) => ed.commands.insertTable({ rows: 2, cols: 2, withHeaderRow: false })]);
+    setRecordChanges(false);
+    const { $from } = e.state.selection;
+    expect(Array.from({ length: $from.depth + 1 }, (_, d) => $from.node(d).type.name).filter((n) => n === 'table')).toHaveLength(2);
+    if (recording) e.commands.rejectRevisions(true); else e.commands.undo();
+    expect(shape(e)).toEqual(before);
+  });
+
   it('records a note put over a selection into a table', async () => {
     const lost = vi.spyOn(console, 'error');
     const html = '<p>head</p><table><tbody><tr><td><p>a1</p></td></tr><tr><td><p>a2long</p></td></tr></tbody></table><p>tail</p>';
