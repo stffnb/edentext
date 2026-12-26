@@ -634,10 +634,11 @@ function settleParagraphMark(tr: Transaction, pos: number, drop: MarkedKind): vo
 }
 
 // Whether `second` is what an Enter in `first` opened: a page break or a box stays above the
-// cut, all else passes on, a style included. An Enter taken back leaves the block that was there.
+// cut, all else passes on. An Enter taken back leaves the block that was there.
+const ABOVE_CUT = /^(breakBefore|sectionBreak|joinPrev|backgroundColor|border.*|dropCap|hiddenMark|markRun)$/;
 function splitFrom(first: PMNode, second: PMNode): boolean {
   return first.type === second.type && Object.keys(first.attrs).every((k) =>
-    k === 'revMark' || k === 'revFormat' || (second.attrs[k] == null && k !== 'styleName') || second.attrs[k] === first.attrs[k]);
+    k === 'revMark' || k === 'revFormat' || (second.attrs[k] == null && ABOVE_CUT.test(k)) || second.attrs[k] === first.attrs[k]);
 }
 
 // Whether the mark of the block at `pos` taken back leaves that block, with the text behind it.
