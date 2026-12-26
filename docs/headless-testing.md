@@ -11,8 +11,10 @@ For PDF-export repros specifically: replicate `pdf.ts`'s clone + `html2canvas(..
 
 ## The four committed browser runs
 
-CI skips these and the other editor legs when only the website changed since the last green
-push to `main` (`site/`, `scripts/site/`, `scripts/add-site.mjs`; `scripts/ci-changes.sh`).
+CI skips these and the other editor legs when nothing else changed since the last green push
+to `main` than the website (`site/`, `scripts/site/`, `scripts/add-site.mjs`), the README, the
+changelog, `docs/**/*.md` or our own version number, as in a release commit
+(`scripts/ci-changes.sh`).
 A run started by hand (`workflow_dispatch`) always runs them all.
 
 `npm run test:smoke` and `npm run test:dom` automate these probes: both boot

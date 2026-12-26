@@ -10,9 +10,10 @@ permissions:
   contents: read
 
 jobs:
-  # Whether anything but the website's own pages changed; only then do the editor's legs run.
+  # Whether anything but the website's pages, the documentation or the version number changed;
+  # only then do the editor's legs run.
   # A push is compared with the last green push, so one that failed is still tested in full
-  # before a later website change deploys it.
+  # before a later change of that kind deploys it.
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -181,7 +182,7 @@ jobs:
 
   # Publishes dist/ to GitHub Pages only once the legs it needs are green, so a red
   # push keeps the last good version live. Each must report success, as a job no runner took
-  # reports neither failure nor cancelled; only a website-only change goes without the
+  # reports neither failure nor cancelled; only a change that needs none goes without the
   # editor's legs. Pages source must be "GitHub Actions".
   deploy:
     needs: [changes, check-and-test, lo-roundtrip, browser, collab]
