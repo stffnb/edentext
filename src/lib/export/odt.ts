@@ -68,7 +68,7 @@ import { SHAPES, asStrokeDash, dashBorder, ODF_DASH, asFillGradient, asOpacity, 
 import { levelCentred, levelTabsCm } from '../utils/docxLevel';
 import { normalizeLeader, parseTabStops, type TabStop } from '../editor/extensions/tabStops';
 import { normalizeDropCap } from '../editor/extensions/dropCap';
-import { charStyleProps, listMarkerFormat, styleLevelMarker, type MarkerFormat } from '../editor/extensions/listMarker';
+import { charStyleProps, listMarkerFormat, opensWithAtom, styleLevelMarker, type MarkerFormat } from '../editor/extensions/listMarker';
 import { cellListsBefore, chainLevels, chainNumFormat, chainOf, defaultOrderedTypeAt, EMPTY_LABEL, NO_NUMBER, ownChain, orderedTypeDef, effectiveOrderedDef, odfNumFormatAttrs, effectiveOrderedDefAt, childCycle, formatOrdinal, ROOT_ORDERED_CYCLE, type OrderedCycle } from '../utils/orderedListTypes';
 import { indexSeqCategory, odfSeqName, seqCategoryOf, sequenceFieldText, stampSeqNames, type SeqCategory } from '../editor/extensions/caption';
 import { controlText, showsPlaceholder, isLegacyField, EMPTY_FORM_TEXT, type ContentControlAttrs } from '../editor/extensions/contentControl';
@@ -3181,6 +3181,14 @@ function stampMarkRuns(node: TiptapNode): TiptapNode {
     return { ...node, content: [...(content ?? []), { type: 'text', text: `${MKR}${MKR}`, marks: run as TiptapNode['marks'] }] };
   }
   return content ? { ...node, content } : node;
+}
+
+// Marks the lists whose items open with a field, a note or a formula, before those become
+// stand-in text the label would take its format from.
+function stampAtomLeads(node: TiptapNode): TiptapNode {
+  if (!node.content) return node;
+  const list = (node.type === 'bulletList' || node.type === 'orderedList') && opensWithAtom(node);
+  return { ...node, ...(list ? { attrs: { ...node.attrs, atomLead: true } } : {}), content: node.content.map(stampAtomLeads) };
 }
 
 // A style definition with `props` (attributes) layered over its text properties.
@@ -8005,7 +8013,7 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
   });
   const linkedJson = replaceLinkedSections(linkIndexRows(docJson, styles), linkHrefs);
   const flowedJson = replaceFlowSections(linkedJson, flows);
-  const withZones: TiptapNode = stampMarkRuns(splitNestedLists(statedChains(fileListSpacing(clampListLevels({ ...flowedJson, content: [...bodyTables(flowedJson.content ?? [], looks), ...zoneBlocks] }, MAX_LIST_LEVELS), styles, odfStyleOf))));
+  const withZones: TiptapNode = stampAtomLeads(stampMarkRuns(splitNestedLists(statedChains(fileListSpacing(clampListLevels({ ...flowedJson, content: [...bodyTables(flowedJson.content ?? [], looks), ...zoneBlocks] }, MAX_LIST_LEVELS), styles, odfStyleOf)))));
   const sentinels = replaceRuby(replaceBibEntries(replaceIndexEntries(replaceRevisions(replaceSequenceFields(replaceComments(replaceBookmarks(replaceFormulas(replaceContentControls(replacePlaceholderFields(replaceDateTimeFields(replaceImages(replaceTabs(replaceHardBreaks(replaceSectionBreaks(replaceNotes(replaceColumns(replaceTextBoxes(replaceNestedTables(replacePageBreaks(replaceTableOfContents(replacePageFields(startRelativeFrames(replaceGroups(stampBookmarkEdges(stampSeqNames(withZones), BOOKMARK_EDGE_ATOMS)), contentWidthCm), hf?.pageCount ?? 1), tocs, sectionTextCm)), contentWidthCm), textBoxes), columns, sectionTextCm), notes)))), images), dateFields), placeholderLabels, foreignFields), controls), formulas), crossRefs), commentList), seqFields, seqAnchors), revisionList), indexMarks), bibMarks), rubies);
   const unmerged = markTextEffects(bakeListCharStyles(sentinels, styles), DEFAULT_FONT_SIZE_PT, styles);
   const raw = markOdfLinks(mergeListItemBlocks(unmerged));

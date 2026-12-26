@@ -356,6 +356,17 @@ describe('a font or bullet name a file can hold', () => {
     for (const back of await roundTrips(list(null, [run('Liberation Serif')]))) expect(listOf(back).attrs?.markerFormat ?? null).toBeNull();
   });
 
+  // The label of an item opening with an atom takes no format from it, on the page and in a file.
+  it.each([
+    { type: 'contentControl', attrs: { kind: 'checkbox' } }, { type: 'pageNumber' }, { type: 'formula', attrs: { latex: 'x' } },
+    { type: 'sequenceField', attrs: { category: 'figure', number: 1 } }, { type: 'hardBreak' },
+  ])('an item opening with a $type in colour keeps its plain label', async (atom) => {
+    const marks = [{ type: 'textStyle', attrs: { color: '#C00000' } }];
+    const inner = list(null, [{ ...atom, marks }, { type: 'text', text: 'x', marks }]).content[0];
+    const cell = { type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [inner] }] }] };
+    for (const back of await roundTrips({ type: 'doc', content: [inner, cell] })) expect(JSON.stringify(back)).not.toContain('markerFormat');
+  });
+
   // A frame floating at the paragraph is no portion, wherever a file puts its anchor.
   it('a floating picture leaves the label to the text', async () => {
     const pic = { type: 'image', attrs: { src: PNG, width: 20, height: 20, wrap: 'right' } };

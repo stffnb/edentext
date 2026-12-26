@@ -526,6 +526,10 @@ export function monkeyOn(page) {
         if (m.attrs.fontFamily === 'Times New Roman') m.attrs.fontFamily = 'Liberation Serif';
         if (m.attrs.fontFamily === (text.fontFamily ?? 'Liberation Serif')) m.attrs.fontFamily = null;
         if (parseFloat(m.attrs.fontSize) === (text.fontSizePt ?? 12)) m.attrs.fontSize = null;
+        // An upright or regular weight set over a style that is neither slanted nor bold; a
+        // cell's table style can be either.
+        if (!framed && m.attrs.fontWeight === 'normal' && !text.bold) m.attrs.fontWeight = null;
+        if (!framed && m.attrs.fontStyle === 'normal' && !text.italic) m.attrs.fontStyle = null;
         // A shadow or glow seen through entirely is none, which is how the DOCX import takes one.
         for (const k of ['textShadow', 'textGlow']) if (m.attrs[k]?.alpha === 0) m.attrs[k] = text[k] ? false : null;
         // An automatic style colour draws black, and both importers take an explicit black for it.

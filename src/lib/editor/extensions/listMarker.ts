@@ -144,7 +144,16 @@ const floats = (type: string, attrs: Record<string, unknown> | null | undefined)
 const emptyMarks = (attrs: Record<string, unknown> | null | undefined): MarkLike[] | null =>
   emptyMarkRun(attrs?.markRun as MarkJson[] | null);
 
+// Whether an item opens with something else than text (a field, a note, a formula), which
+// gives its label no format. The ODT export asks while those are still nodes and hands the
+// answer on as the list's `atomLead`.
+export const opensWithAtom = (list: JsonNode): boolean => (list.content ?? []).some((item) => {
+  const first = item.content?.[0]?.content?.find((c) => !floats(String(c.type), c.attrs));
+  return item.type === 'listItem' && !!first && first.type !== 'text';
+});
+
 function portionMarkerFormat(list: JsonNode, charProps?: CharStyleProps, sheet?: StyleSheet): MarkerFormat | null {
+  if (list.attrs?.atomLead) return null;
   let common: MarkerFormat | null = null;
   for (const item of list.content ?? []) {
     if (item.type !== 'listItem') continue;
